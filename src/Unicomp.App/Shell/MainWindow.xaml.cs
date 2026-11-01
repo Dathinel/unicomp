@@ -39,6 +39,8 @@ internal sealed partial class MainWindow : Window, IShellHost
         FillPalette();
         TitleBar.ActionInvoked += Invoke;
         Catalog.Picked += OnCatalogPicked;
+        Catalog.DragStarted += OnCatalogDragStarted;
+        Catalog.SheetRequested += OpenSheet;
         Canvas.Assembly.Painted += () => { Bench.Refresh(); UpdateSimulationText(); };
         CatalogSplitter.Resized += (_, size) => _settings.Current.CatalogWidth = size;
         RightSplitter.Resized += (_, size) => _settings.Current.RightPanelWidth = size;
@@ -278,5 +280,17 @@ internal sealed partial class MainWindow : Window, IShellHost
 
         session.BeginPlace(component.Id);
         Refresh($"Colocando {component.Name}: mueve el ratón sobre la protoboard, R gira, clic clava, Esc cancela.");
+    }
+
+    /// <summary>Arrastre desde el catálogo: el fantasma sigue al puntero y soltarlo sobre un hueco clava (3D) o añade al esquema.</summary>
+    private void OnCatalogDragStarted(ComponentDefinition component)
+    {
+        if (Session is not { } session)
+        {
+            return;
+        }
+
+        session.BeginPlace(component.Id);
+        Refresh($"Suelta {component.Name} sobre un hueco de la protoboard o sobre el esquema; Esc cancela.");
     }
 }

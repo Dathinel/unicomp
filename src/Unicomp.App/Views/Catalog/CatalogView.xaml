@@ -1,5 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Catálogo (panel izquierdo): lista de componentes; clic coloca. Búsqueda, secciones y miniaturas llegan en B1. -->
+<!--
+    Catálogo (panel izquierdo, diseno.md §3.1): búsqueda arriba (Ctrl+F) y secciones plegables (Favoritos, Recientes y
+    las categorías) en cuadrícula o lista; las celdas y las secciones se montan en el código. Las miniaturas son de B2.
+-->
 <UserControl
     x:Class="Unicomp.App.Views.Catalog.CatalogView"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
@@ -9,13 +12,18 @@
         <Grid>
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
                 <RowDefinition Height="*" />
             </Grid.RowDefinitions>
             <Grid Style="{StaticResource PanelHeaderStyle}">
                 <TextBlock Text="Catálogo" Style="{StaticResource PanelTitleTextStyle}" />
-                <TextBlock Text="clic para colocar" HorizontalAlignment="Right" Style="{StaticResource CaptionTextStyle}" />
+                <Button x:Name="LayoutButton" Style="{StaticResource ToolButtonStyle}" HorizontalAlignment="Right" Click="OnLayoutClick" AutomationProperties.Name="Cuadrícula o lista" />
             </Grid>
-            <ListView x:Name="List" Grid.Row="1" SelectionMode="None" IsItemClickEnabled="True" ItemClick="OnItemClick" />
+            <TextBox x:Name="Search" Grid.Row="1" Margin="8,8,8,4" PlaceholderText="Buscar: led, 10k, pulsador… (Ctrl+F)" TextChanged="OnSearchChanged" AutomationProperties.Name="Buscar en el catálogo" />
+            <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                <StackPanel x:Name="Sections" Padding="8,0,8,8" Spacing="4" />
+            </ScrollViewer>
+            <TextBlock x:Name="Empty" Grid.Row="2" Text="Nada coincide con la búsqueda." Style="{StaticResource PlaceholderTextStyle}" VerticalAlignment="Center" Visibility="Collapsed" />
         </Grid>
     </Border>
 </UserControl>

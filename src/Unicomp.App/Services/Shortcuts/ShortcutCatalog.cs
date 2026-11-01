@@ -59,6 +59,7 @@ public static class ShortcutCatalog
         A("edit.rotate", "Rotar", "R"),
         A("edit.flip", "Voltear", "V"),
         A("edit.editValue", "Cambiar valor…", "Intro"),
+        A("edit.sheet", "Ficha del componente…"),
         // shortcut: nudge y nudgeBig agrupan las cuatro flechas sin dirección; C5 las separa (o el router pasa el acorde) al mover con flechas.
         Repeating("edit.nudge", "Mover la selección", "←", "→", "↑", "↓"),
         Repeating("edit.nudgeBig", "Mover la selección a saltos", "Mayús+←", "Mayús+→", "Mayús+↑", "Mayús+↓"),

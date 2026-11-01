@@ -12,6 +12,8 @@
       ToolTabStyle           pestaña de ícono (segmentado Montaje · Esquema · Dividido de la barra de herramientas)
       PanelHeaderStyle       Grid de cabecera de panel (36 px, fondo de barra)
       ToolbarSeparatorStyle  Rectangle de 1 px entre grupos de la barra de herramientas
+      CatalogSectionStyle    Button que pliega una sección del catálogo (chevron, título y cuenta)
+      CatalogItemStyle       Button de una celda del catálogo (sin borde, se ilumina al pasar)
 -->
 <ResourceDictionary
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
@@ -310,6 +312,26 @@
         <Setter Property="Background" Value="{StaticResource BarBrush}" />
         <Setter Property="BorderBrush" Value="{StaticResource StrokeBrush}" />
         <Setter Property="BorderThickness" Value="0,0,0,1" />
+    </Style>
+
+    <Style x:Key="CatalogSectionStyle" TargetType="Button" BasedOn="{StaticResource BaseButtonStyle}">
+        <Setter Property="Background" Value="{StaticResource TransparentBrush}" />
+        <Setter Property="BorderBrush" Value="{StaticResource TransparentBrush}" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="HorizontalAlignment" Value="Stretch" />
+        <Setter Property="HorizontalContentAlignment" Value="Left" />
+        <Setter Property="Padding" Value="4,0" />
+        <Setter Property="MinHeight" Value="28" />
+    </Style>
+
+    <Style x:Key="CatalogItemStyle" TargetType="Button" BasedOn="{StaticResource BaseButtonStyle}">
+        <Setter Property="Background" Value="{StaticResource TransparentBrush}" />
+        <Setter Property="BorderBrush" Value="{StaticResource TransparentBrush}" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="HorizontalAlignment" Value="Stretch" />
+        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+        <Setter Property="Padding" Value="4" />
+        <Setter Property="MinHeight" Value="0" />
     </Style>
 
     <Style x:Key="ToolbarSeparatorStyle" TargetType="Rectangle">

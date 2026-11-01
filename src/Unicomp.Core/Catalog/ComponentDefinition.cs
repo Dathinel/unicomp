@@ -62,6 +62,8 @@ public sealed record ComponentDefinition(
     /// <summary>Ruta del GLB relativa a la carpeta del catálogo.</summary>
     public string? File { get; init; }
     public string? Description { get; init; }
+    /// <summary>Otros nombres con los que se busca en el catálogo («infrarrojo» para el FC-51); de <c>build/electrico.json</c>.</summary>
+    public IReadOnlyList<string>? Aliases { get; init; }
     /// <summary>Medidas sin hoja de datos.</summary>
     public bool Inferred { get; init; }
     /// <summary>Caja envolvente y su esquina mínima en mm, marco de Blender (z arriba).</summary>
