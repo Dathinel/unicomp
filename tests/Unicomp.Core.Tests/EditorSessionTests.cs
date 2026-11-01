@@ -147,11 +147,14 @@ public class EditorSessionTests
         Assert.Equal(-0.0012f, def.Bounds!.Value.Min.Z, 1e-6f);
         Assert.Equal(0.0043f, def.Bounds!.Value.Max.Y, 1e-6f);
         Assert.Equal(0.0013f, def.Bounds!.Value.Max.Z, 1e-6f);
-        // Al clavar, la pata 1 queda en el hueco (menos lo que entra) y el cuerpo encima de la protoboard.
+        // Al clavar, la pata 1 queda en el hueco y entra hasta dejar el asiento (el origen, sin asiento_mm) a 2 mm de la protoboard.
         var placed = Layout3D.AutoPlace3D.PlacementAt(Board, def, "R1", new Hole("c", 10), 0);
         var pin1 = Layout3D.AutoPlace3D.PinPosition(placed, def.Pin("1")).Position;
         Assert.Equal(Board.Position(new Hole("c", 10)).X, pin1.X, 1e-5f);
-        Assert.Equal(-Layout3D.AutoPlace3D.PlugDepth, pin1.Y, 1e-5f);
+        Assert.Equal(-(0.008f - Layout3D.AutoPlace3D.BodyClearance), pin1.Y, 1e-5f);
+        // Pata más corta que el margen: no entra más de su largo y la punta queda en la superficie.
+        var stub = def with { Pins = [new("1", PinKind.Leg, new(-0.00508f, -0.001f, 0), new(0, -1, 0)), new("2", PinKind.Leg, new(0.00508f, -0.001f, 0), new(0, -1, 0))] };
+        Assert.Equal(0.001f, Layout3D.AutoPlace3D.PlacementAt(Board, stub, "R1", new Hole("c", 10), 0).Position.Y, 1e-6f);
 
         // Sin huella se apoya sobre el hueco por la base de su caja.
         var module = new ComponentDefinition("FC-51", "FC-51", "sensores", "S",

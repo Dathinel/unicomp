@@ -73,6 +73,12 @@ public sealed record ComponentDefinition(
         SizeMm is { Count: 3 } s && MinMm is { Count: 3 } m
             ? new Aabb(new Vector3(m[0], m[2], -(m[1] + s[1])) * 0.001f, new Vector3(m[0] + s[0], m[2] + s[2], -m[1]) * 0.001f)
             : null;
+    /// <summary>Plano de asiento (lo que descansa sobre la placa) en el marco del modelo: la prop `asiento_mm` de Blender es lo que entra la punta más baja para dejarlo en la superficie; sin ella, el origen (base del cuerpo en la biblioteca).</summary>
+    [JsonIgnore]
+    public float SeatY =>
+        Properties is { ValueKind: JsonValueKind.Object } p && p.TryGetProperty("asiento_mm", out var mm) && mm is { ValueKind: JsonValueKind.Number } && Bounds is { } b
+            ? b.Min.Y + mm.GetSingle() * 0.001f
+            : 0;
     public IReadOnlyList<NamedPoint>? Anchors { get; init; }
     public IReadOnlyList<NamedPoint>? Pivots { get; init; }
     /// <summary>Props sueltas de la colección de Blender (la protoboard trae su rejilla).</summary>

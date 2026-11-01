@@ -2,6 +2,7 @@
 
 ## Sin publicar
 
+- Fase 4, ronda 0.1 (fallos 1 y 2 del repaso con ratón): las patas entran hasta dejar el asiento (`asiento_mm` de la biblioteca o, sin ella, el origen del modelo) a 2 mm de la protoboard, nunca más de su largo; los módulos con el header de lado (FC-51) se apoyan por la base de su caja con el pin de anclaje sobre el hueco. Regla provisional hasta la pregunta 4 de `docs/diseno.md` §6.
 - Formato único de catálogo: `catalogo.json` v2 es el `ComponentCatalog` de Core, con el modelo eléctrico de `build/electrico.json` (valor, límites, papel de cada pin, huella de protoboard). `LibraryCatalog` y `CatalogEntry` desaparecen.
 - `CircuitAnalysis`: del `Circuit` a los avisos y al simulador (nodos por redes, bonds y alias).
 - Editor 3D sobre la Protoboard 830: colocar con fantasma imantado, girar, seleccionar, borrar, cablear con paleta, red resaltada, etiquetas de pines, deshacer/rehacer, guardar y abrir `.unicomp`.

@@ -9,8 +9,8 @@ namespace Unicomp.Core.Layout3D;
 public static class AutoPlace3D
 {
     private const float OffBoardSpacing = 0.03f;
-    /// <summary>Lo que entra la pata en el hueco al clavar.</summary>
-    public const float PlugDepth = 0.004f;
+    /// <summary>Lo que queda entre el asiento de la pieza y la superficie al clavarla (regla provisional: diseno.md §6, pregunta 4).</summary>
+    public const float BodyClearance = 0.002f;
     /// <summary>Medio paso: el hueco más cercano es inequívoco y es lo que se dobla una pata.</summary>
     public const float HoleTolerance = Breadboard.Pitch / 2;
     // c para piezas de un lado y j para las que cruzan el canal hacia arriba; el resto por si no caben ahí (DIP desde e o f).
@@ -119,22 +119,25 @@ public static class AutoPlace3D
 
     private static FootprintPin AnchorPin(Footprint fp) => fp.Pins.FirstOrDefault(p => p is { ColumnOffset: 0, RowOffset: 0 }) ?? fp.Pins[0];
 
-    /// <summary>Dónde queda el origen del componente con su pin de anclaje (el de huella 0,0) en el hueco; sin huella, apoyado sobre el hueco.</summary>
+    /// <summary>Dónde queda el origen del componente con su pin de anclaje (el de huella 0,0) sobre el hueco. Pata hacia abajo: entra hasta dejar el asiento a <see cref="BodyClearance"/> de la superficie, nunca más de su largo. Sin huella o con el header de lado (módulos): apoyado por la base de su caja.</summary>
     public static Placement PlacementAt(Breadboard board, ComponentDefinition definition, string reference, Hole anchor, float rotationDegrees)
     {
         ArgumentNullException.ThrowIfNull(board);
         ArgumentNullException.ThrowIfNull(definition);
         var hole = board.Position(anchor);
-        Vector3 offset;
-        if (definition.Footprint is { } fp)
+        var pin = definition.Footprint is { } fp ? definition.Pin(AnchorPin(fp).Pin) : null;
+        var over = pin is null ? Vector3.Zero : pin.Position.RotateY(rotationDegrees);
+        float y;
+        if (pin is { Direction.Y: < -0.5f })
         {
-            offset = definition.Pin(AnchorPin(fp).Pin).Position.RotateY(rotationDegrees) * -1 - new Vector3(0, PlugDepth, 0);
+            float leg = MathF.Max(0, definition.SeatY - pin.Position.Y);
+            y = -pin.Position.Y - Math.Clamp(leg - BodyClearance, 0, leg);
         }
         else
         {
-            offset = new Vector3(0, -(definition.Bounds?.Min.Y ?? 0), 0);
+            y = -(definition.Bounds?.Min.Y ?? 0);
         }
-        return new Placement(reference, hole + offset, rotationDegrees, anchor);
+        return new Placement(reference, hole + new Vector3(-over.X, y, -over.Z), rotationDegrees, anchor);
     }
 
     /// <summary>Posición y dirección de salida de un pin en el mundo.</summary>

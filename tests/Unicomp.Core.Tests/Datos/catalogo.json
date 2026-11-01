@@ -1317,6 +1317,118 @@
    "bonds": null,
    "package": "Other",
    "bytes": 108544
+  },
+  {
+   "id": "FC-51",
+   "name": "FC-51",
+   "category": "sensores",
+   "referencePrefix": "U",
+   "pins": [
+    {
+     "name": "GND",
+     "kind": "Male",
+     "position": {
+      "x": 0.0232,
+      "y": 0.00287,
+      "z": 0.0
+     },
+     "direction": {
+      "x": 1.0,
+      "y": 0.0,
+      "z": 0.0
+     },
+     "role": "Ground"
+    },
+    {
+     "name": "OUT",
+     "kind": "Male",
+     "position": {
+      "x": 0.0232,
+      "y": 0.00287,
+      "z": 0.00254
+     },
+     "direction": {
+      "x": 1.0,
+      "y": 0.0,
+      "z": 0.0
+     },
+     "role": "Output"
+    },
+    {
+     "name": "VCC",
+     "kind": "Male",
+     "position": {
+      "x": 0.0232,
+      "y": 0.00287,
+      "z": -0.00254
+     },
+     "direction": {
+      "x": 1.0,
+      "y": 0.0,
+      "z": 0.0
+     },
+     "role": "PowerIn",
+     "maxVoltage": 5.5
+    }
+   ],
+   "electrical": {
+    "model": "Module",
+    "value": 0,
+    "maxVoltage": 0,
+    "maxCurrent": 0,
+    "polarized": false
+   },
+   "symbol": {
+    "kind": "Module"
+   },
+   "footprint": {
+    "pitchMeters": 0.00254,
+    "pins": [
+     {
+      "pin": "GND",
+      "columnOffset": 0,
+      "rowOffset": 0
+     },
+     {
+      "pin": "OUT",
+      "columnOffset": 0,
+      "rowOffset": -1
+     },
+     {
+      "pin": "VCC",
+      "columnOffset": 0,
+      "rowOffset": 1
+     }
+    ]
+   },
+   "file": "sensores/FC-51.glb",
+   "description": "Sensor infrarrojo de obstaculo FC-51",
+   "inferred": false,
+   "sizeMm": [
+    39.2,
+    14.0,
+    10.4
+   ],
+   "minMm": [
+    -16.0,
+    -7.0,
+    -2.5
+   ],
+   "anchors": [],
+   "pivots": [
+    {
+     "name": "optica",
+     "position": {
+      "x": -0.013,
+      "y": 0.0069,
+      "z": 0.0
+     }
+    }
+   ],
+   "properties": {},
+   "bonds": null,
+   "package": "Other",
+   "bytes": 151720
   }
  ]
 }
