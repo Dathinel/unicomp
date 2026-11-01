@@ -37,7 +37,15 @@ public static class TestCatalog
         var espFootprint = new Footprint(p, Esp32Pins.Select((n, i) => new FootprintPin(n, i % 15, i < 15 ? 0 : -9)).ToList());
         var esp = new ComponentDefinition("esp32_devkit_30p", "ESP32 DevKit 30P", "micros", "U",
             espPins, new(ElectricalModel.Microcontroller, 3.3, 3.6, 0.04), new(SymbolKind.Module, Esp32Pins), espFootprint);
-        return new ComponentCatalog(1, [source, resistor, led, esp]);
+        var button = new ComponentDefinition("pulsador_6x6", "Pulsador 6x6", "basicos", "S",
+            [new("1", PinKind.Leg, new(0, 0, 0), Down), new("2", PinKind.Leg, new(0, 0, 5 * p), Down), new("3", PinKind.Leg, new(3 * p, 0, 0), Down), new("4", PinKind.Leg, new(3 * p, 0, 5 * p), Down)],
+            new(ElectricalModel.Switch), new(SymbolKind.Switch),
+            new(p, [new("1", 0, 0), new("2", 0, -5), new("3", 3, 0), new("4", 3, -5)]))
+        { Bonds = [["1", "3"], ["2", "4"]] };
+        var fc51 = new ComponentDefinition("fc-51", "FC-51", "sensores", "U",
+            [new("GND", PinKind.Male, new(0, 0.005f, 0), new(1, 0, 0), Role: PinRole.Ground), new("OUT", PinKind.Male, new(0, 0.005f, p), new(1, 0, 0), Role: PinRole.Output), new("VCC", PinKind.Male, new(0, 0.005f, 2 * p), new(1, 0, 0), Role: PinRole.PowerIn)],
+            new(ElectricalModel.Module), new(SymbolKind.Module));
+        return new ComponentCatalog(1, [source, resistor, led, esp, button, fc51]);
     }
 
     private static PinRole EspRole(string pin) => pin switch

@@ -1,6 +1,7 @@
 using Unicomp.Core.Catalog;
 using Unicomp.Core.Circuit;
 using Unicomp.Core.Geometry;
+using Unicomp.Core.Guides;
 using Unicomp.Core.Layout3D;
 using Unicomp.Core.Nets;
 using Unicomp.Core.Serialization;
@@ -52,6 +53,11 @@ public sealed class EditorSession
     public IReadOnlyList<Hole> HoverNet { get; private set; } = [];
     /// <summary>Sube con cada cambio visible: la App vuelve a pintar cuando lo ve distinto.</summary>
     public int Revision { get; private set; }
+
+    public Guide? Guide { get; private set; }
+    /// <summary>Paso que el alumno tiene delante; avanza con GuideNext solo cuando se cumple.</summary>
+    public int GuideStep { get; private set; }
+    public GuideProgress? GuideProgress => Guide is { } g ? GuideRunner.Evaluate(g, Views.Circuit, _catalog) : null;
 
     public string Status => $"{Views.Circuit.Components.Count} componentes, {Views.Layout.Wires.Count} cables";
 
@@ -202,6 +208,50 @@ public sealed class EditorSession
         var pin = t.Pin!.Value;
         if (Views.Layout.PlacementOf(pin.Component) is not { } p) return null;
         return AutoPlace3D.PinPosition(p, _catalog.Get(Views.Circuit.Component(pin.Component).DefinitionId).Pin(pin.Pin)).Position.ToNumerics();
+    }
+
+    public void OpenGuide(Guide? guide)
+    {
+        Guide = guide;
+        GuideStep = 0;
+        Revision++;
+    }
+
+    /// <summary>Pasa al paso siguiente si el actual está cumplido y queda alguno.</summary>
+    public bool GuideNext()
+    {
+        if (Guide is not { } g || GuideStep >= g.Steps.Count - 1 || GuideProgress is not { } p || !p.Done[GuideStep]) return false;
+        GuideStep++;
+        Revision++;
+        return true;
+    }
+
+    /// <summary>Pines del alumno que toca el paso actual (los dos extremos de un «conectar» ya colocados), para resaltarlos en el esquema.</summary>
+    public IEnumerable<PinRef> GuidePins()
+    {
+        if (Guide is not { } g || GuideStep >= g.Steps.Count || g.Steps[GuideStep] is not { Kind: GuideStepKind.Connect } step || GuideProgress is not { } p) yield break;
+        foreach (var text in new[] { step.From!, step.To! })
+        {
+            var pin = Guides.GuideStep.ParsePin(text);
+            if (p.Mapping.TryGetValue(pin.Component, out var reference)) yield return new PinRef(reference, pin.Pin);
+        }
+    }
+
+    /// <summary>Puntos a marcar en 3D para el paso actual: los huecos de la huella en la zona sugerida al colocar, o las puntas de los pines al conectar.</summary>
+    public IEnumerable<Vec3> GuideMarkers()
+    {
+        if (Guide is not { } g || GuideStep >= g.Steps.Count) yield break;
+        var step = g.Steps[GuideStep];
+        if (step.Kind == GuideStepKind.Place && step.SuggestedHole is { } text)
+        {
+            var hole = Guides.GuideStep.ParseHole(text);
+            if (!Board.IsValid(hole)) yield break;
+            var def = _catalog.Get(step.DefinitionId!);
+            IEnumerable<Hole> holes = def.Footprint is null ? [hole] : AutoPlace3D.PinHoles(AutoPlace3D.PlacementAt(Board, def, "?", hole, step.Rotation), def).Select(x => x.Hole).Where(Board.IsValid);
+            foreach (var h in holes) yield return Board.Position(h).ToNumerics();
+        }
+        foreach (var pin in GuidePins())
+            if (TerminalPosition(Terminal.Of(pin)) is { } p) yield return p;
     }
 
     public void Save(Stream stream, byte[]? thumbnailPng) => UnicompFile.Save(stream, Views.Assembly, thumbnailPng);

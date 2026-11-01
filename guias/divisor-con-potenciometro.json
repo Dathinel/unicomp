@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "title": "Divisor con potenciómetro y lectura en el ESP32",
+  "description": "El potenciómetro de 10 kΩ entre 3V3 y GND; el cursor va a la entrada analógica G34 del ESP32 (solo entrada, 0 a 3,3 V).",
+  "steps": [
+    { "kind": "Place", "text": "Coloca el ESP32 DevKit 30P a caballo del canal, con el 3V3 en j30.", "reference": "U1", "definitionId": "ESP32_DevKit_30P", "suggestedHole": "j30" },
+    { "kind": "Place", "text": "Coloca el potenciómetro de 10 kΩ en la fila c, columnas 5, 7 y 9.", "reference": "RV1", "definitionId": "Potenciometro_B10K", "suggestedHole": "c5" },
+    { "kind": "Connect", "text": "Cable rojo del 3V3 del ESP32 a la pata 1 del potenciómetro.", "from": "U1.3V3", "to": "RV1.1", "color": "rojo" },
+    { "kind": "Connect", "text": "Cable negro del GND del ESP32 a la pata 3 del potenciómetro.", "from": "U1.GND", "to": "RV1.3", "color": "negro" },
+    { "kind": "Connect", "text": "Cable verde del cursor (pata 2) a G34.", "from": "RV1.2", "to": "U1.G34", "color": "verde" },
+    { "kind": "Check", "text": "Comprueba: girando el potenciómetro, G34 ve de 0 a 3,3 V. Nunca lleves 5 V a un pin G del ESP32." }
+  ]
+}
