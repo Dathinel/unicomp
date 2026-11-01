@@ -24,6 +24,23 @@ Preguntas para Daniel: ¿colisión de cuerpos entre piezas o solo huecos?; ¿rie
 - `ThemeResources.Brush`/`SolidColor` castean con `As<T>`: el cast directo de `externo/rodaje` rompe bajo Native AOT (allí funciona por otros usos de `SolidColorBrush`). No volver a copiarlo.
 - Sin probar con ratón nada de A3-A6 (anchos y plegados persistentes, `DialogGate`, barra de título, barra de glifos, vistas): lista en `pruebas-a-mano.md`.
 
+## Revisión de bloque de las rondas 0 y A (codex, 1-nov): se arregla tras unir la ronda B
+
+Por gravedad; cada uno con su prueba que antes fallaba.
+
+- **P1 `MainWindow.Files.SaveAsync`** conserva la ruta, espera la miniatura y después guarda el `session.Views` vigente: si entre medias termina Nuevo u otra apertura, escribe el montaje nuevo sobre la ruta vieja. Serializar las operaciones de documento y comprobar la identidad del montaje tras cada `await` (`DialogGate` solo protege `ContentDialog`).
+- `EditorSession.Reset` cambia `Views` pero no limpia la `SchematicSession` (selección por referencia textual, arrastres a medias): seleccionar R1, Nuevo y añadir otro R1 resucita la selección. Reinicio completo de `SchematicSession` al sustituir el montaje.
+- En Esquema, el tiempo y el banco se refrescan con `Assembly.Painted`, que A6 apaga: la lectura se queda atrás mientras `LiveSimulation` avanza. Refrescar los datos de simulación con un temporizador propio, no con el render 3D.
+- `WindowPlacement` acota la posición guardada al monitor donde nace la ventana y con su DPI: una ventana guardada en otro monitor vuelve al primero. Resolver primero el monitor de la posición guardada.
+- `SceneRenderer.RenderToTexture`: si `drawScene()` lanza, no se llama a `End()` y el contexto D3D conserva el destino y la profundidad enlazados. Desenlazar en el `finally`.
+- `App.OnLaunched` pisa el aviso de biblioteca ausente con el de `ajustes.json` dañado; y `MainWindow.Notifications` reemplaza siempre el aviso anterior aunque tenga acción pendiente. Política de cola (pregunta nueva para Daniel, abajo).
+- «Animar corriente» solo toca `Assembly.AnimateFlow` (arranca en `false`) y nunca lee ni escribe `AppSettings.AnimateFlow` (vale `true`). Iniciar la vista desde los ajustes y guardar cada cambio.
+- `CrashReporter` nombra los informes por milisegundo y escribe con reemplazo: dos errores seguidos comparten destino y temporal. Nombre único también para el temporal.
+- Dos decisiones de «clic o arrastre»: `PointerGestures` recuerda `_dragged` al pasar el umbral y `EditorSession.ReleaseAt` solo mira la distancia final; orbitar desde el vacío y volver cerca del origen acaba en clic. Una sola decisión acumulativa en Core compartida con la cámara.
+- Docs (P3, para D6): «Sin publicar» del `CHANGELOG.md` repite el inventario de `diseno.md`; la regla de código compartido está en `CLAUDE.md`, `diseno.md` §3.10 y §6 a la vez (dejar la breve en `CLAUDE.md`, la tabla como autoridad y en §6 solo la decisión pendiente).
+
+Preguntas nuevas para Daniel: ¿qué conserva el InfoBar cuando llegan varios avisos (cola con prioridad para errores y avisos con acción, o reemplazo)?; ¿Archivo › Nuevo deja la simulación pausada o sigue corriendo con el montaje nuevo?
+
 ## Límites conocidos
 
 - `GlbReader` ignora texturas e imágenes; `dist/Unicomp` arrastra DLL del Windows App SDK sin usar; el atlas de etiquetas tiene 256 celdas.
