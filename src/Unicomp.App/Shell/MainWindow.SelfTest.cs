@@ -300,7 +300,7 @@ internal sealed partial class MainWindow
             throw new InvalidDataException($"Autoprueba: en Dividido OnRendering corrió {inSplit} veces en {waitMs} ms (se esperaba > 0 con el 3D activo).");
         }
 
-        byte[] pixels = WindowCapture.Capture(_hwnd, out int w, out int h);
+        byte[] pixels = CaptureWindow(out int w, out int h);
         File.WriteAllBytes(pngPath, await PngImage.EncodeAsync(pixels, w, h));
         Invoke("view.assembly");
         return $"vistas: en Esquema OnRendering corrió {inSchematic} veces en {waitMs} ms (0 esperado) y en Dividido {inSplit}; captura de Dividido {w}x{h}\n";
@@ -326,7 +326,7 @@ internal sealed partial class MainWindow
         {
             Canvas.Schematic.Fit();
             await Task.Delay(400);
-            byte[] pixels = WindowCapture.Capture(_hwnd, out int w, out int h);
+            byte[] pixels = CaptureWindow(out int w, out int h);
             File.WriteAllBytes(Path.Combine(dist, name), await PngImage.EncodeAsync(pixels, w, h));
         }
 
@@ -444,7 +444,7 @@ internal sealed partial class MainWindow
 
         // Unos cuadros más para que XAML decodifique los últimos PNG antes de la captura.
         await Task.Delay(300);
-        byte[] pixels = WindowCapture.Capture(_hwnd, out int w, out int h);
+        byte[] pixels = CaptureWindow(out int w, out int h);
         File.WriteAllBytes(pngPath, await PngImage.EncodeAsync(pixels, w, h));
         return $"catalogo: {Catalog.ThumbnailsShown} celdas con miniatura ({expected} piezas); captura {w}x{h}\n";
     }
@@ -495,7 +495,7 @@ internal sealed partial class MainWindow
         OpenStart();
         bool open = ModalLayer.Visibility == Visibility.Visible && ModalContent.Content is Views.Start.StartView;
         await Task.Delay(300);
-        byte[] pixels = WindowCapture.Capture(_hwnd, out int w, out int h);
+        byte[] pixels = CaptureWindow(out int w, out int h);
         File.WriteAllBytes(pngPath, await PngImage.EncodeAsync(pixels, w, h));
         ClosePage();
         _settings.Current.RecentFiles.RemoveAll(p => p == saved || p == missing);
@@ -571,7 +571,7 @@ internal sealed partial class MainWindow
         }
 
         await Task.Delay(400);
-        byte[] pixels = WindowCapture.Capture(_hwnd, out int w, out int h);
+        byte[] pixels = CaptureWindow(out int w, out int h);
         // Un punto de la barra de título (fondo de la ventana, sin texto): en Claro es casi blanco.
         int at = ((4 * w) + (w / 2)) * 4;
         if (pixels[at + 1] < 0x80)
@@ -610,7 +610,7 @@ internal sealed partial class MainWindow
         // El título del diálogo lo pinta un pincel de fábrica puesto por un VisualState (WinUI no lo vuelve a resolver): tiene que haberse invertido.
         uint title = Descendants(dialog).OfType<TextBlock>().Where(b => b.Text == "Preferencias").Select(b => ThemeResources.ToArgb(WinRT.CastExtensions.As<SolidColorBrush>(b.Foreground).Color)).FirstOrDefault(0xFFFFFFFF);
         bool previewed = Panel() == Themes.Light["PanelColor"] && dialog.ActualTheme == ElementTheme.Light && ColorMath.Luminance(title) < 0.5;
-        pixels = WindowCapture.Capture(_hwnd, out w, out h);
+        pixels = CaptureWindow(out w, out h);
         File.WriteAllBytes(Path.Combine(dist, "autoprueba-preferencias.png"), await PngImage.EncodeAsync(pixels, w, h));
         dialog.Hide();
         await shown;
@@ -655,7 +655,7 @@ internal sealed partial class MainWindow
         }
 
         await Task.Delay(300);
-        byte[] pixels = WindowCapture.Capture(_hwnd, out int w, out int h);
+        byte[] pixels = CaptureWindow(out int w, out int h);
         File.WriteAllBytes(pngPath, await PngImage.EncodeAsync(pixels, w, h));
         Invoke("edit.undo");
         string afterUndo = session.Views.Circuit.Component(reference).DefinitionId;
@@ -833,7 +833,7 @@ internal sealed partial class MainWindow
         }
 
         await Task.Delay(300);
-        byte[] pixels = WindowCapture.Capture(_hwnd, out int w, out int h);
+        byte[] pixels = CaptureWindow(out int w, out int h);
         File.WriteAllBytes(pngPath, await PngImage.EncodeAsync(pixels, w, h));
         return $"banco: Ctrl+B lo abre a {height} px (proporción {share:0.00}) y soltar el separador abajo lo cierra del todo conservándola; Medir lo reabre y con «Abrir el banco al medir» apagado no; captura sin banco {w}x{h}\n";
     }
@@ -886,6 +886,15 @@ internal sealed partial class MainWindow
             Invoke("view.assembly");
             Refresh();
         }
+    }
+
+    /// <summary>La ventana tal como la compone Windows (PrintWindow con el SwapChainPanel incluido): no depende de qué haya encima.</summary>
+    private byte[] CaptureWindow(out int width, out int height)
+    {
+        var shot = Rodaje.App.Shell.WindowCapture.Client(_hwnd) ?? throw new InvalidOperationException("Autoprueba: Windows no dio la imagen de la ventana.");
+        (width, height) = (shot.Width, shot.Height);
+        for (int i = 3; i < shot.Bgra.Length; i += 4) shot.Bgra[i] = 255;
+        return shot.Bgra;
     }
 
 private static IEnumerable<DependencyObject> Descendants(DependencyObject root)

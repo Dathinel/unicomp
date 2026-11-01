@@ -44,6 +44,7 @@
     <!-- Compartido con Rodaje: enlazado desde el submódulo externo\rodaje (diseno.md §3.10), sin tocar su lógica. -->
     <Compile Include="..\..\externo\rodaje\src\Rodaje.App\Services\Crashes\GuardedSynchronizationContext.cs" Link="Services\Crashes\GuardedSynchronizationContext.cs" />
     <Compile Include="..\..\externo\rodaje\src\Rodaje.App\Services\Crashes\UiTask.cs" Link="Services\Crashes\UiTask.cs" />
+    <Compile Include="..\..\externo\rodaje\src\Rodaje.App\Shell\WindowCapture.cs" Link="Shell\WindowCapture.cs" />
     <Compile Include="..\..\externo\rodaje\src\Rodaje.App\Services\EditorNotification.cs" Link="Services\Notifications\EditorNotification.cs" />
     <Compile Include="..\..\externo\rodaje\src\Rodaje.App\Services\Shortcuts\KeyChord.cs" Link="Services\Shortcuts\KeyChord.cs" />
     <Compile Include="..\..\externo\rodaje\src\Rodaje.App\Services\Shortcuts\KeyNames.cs" Link="Services\Shortcuts\KeyNames.cs" />
