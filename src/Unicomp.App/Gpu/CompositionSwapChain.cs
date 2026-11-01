@@ -67,38 +67,13 @@ internal sealed unsafe partial class CompositionSwapChain : IDisposable
     public byte[] ReadPixels()
     {
         ID3D11Texture2D* buffer = null;
-        ID3D11Texture2D* staging = null;
         try
         {
             GpuDevice.Check(_swapChain->GetBuffer(0, __uuidof<ID3D11Texture2D>(), (void**)&buffer), "GetBuffer");
-            D3D11_TEXTURE2D_DESC desc;
-            buffer->GetDesc(&desc);
-            desc.Usage = D3D11_USAGE.D3D11_USAGE_STAGING;
-            desc.BindFlags = 0;
-            desc.MiscFlags = 0;
-            desc.CPUAccessFlags = (uint)D3D11_CPU_ACCESS_FLAG.D3D11_CPU_ACCESS_READ;
-            GpuDevice.Check(_gpu.Device->CreateTexture2D(&desc, null, &staging), "CreateTexture2D(staging)");
-            _gpu.Context->CopyResource((ID3D11Resource*)staging, (ID3D11Resource*)buffer);
-            D3D11_MAPPED_SUBRESOURCE mapped;
-            GpuDevice.Check(_gpu.Context->Map((ID3D11Resource*)staging, 0, D3D11_MAP.D3D11_MAP_READ, 0, &mapped), "Map");
-            try
-            {
-                var pixels = new byte[Width * Height * 4];
-                for (int y = 0; y < Height; y++)
-                {
-                    new ReadOnlySpan<byte>((byte*)mapped.pData + y * mapped.RowPitch, Width * 4).CopyTo(pixels.AsSpan(y * Width * 4));
-                }
-
-                return pixels;
-            }
-            finally
-            {
-                _gpu.Context->Unmap((ID3D11Resource*)staging, 0);
-            }
+            return _gpu.ReadPixels(buffer, Width, Height);
         }
         finally
         {
-            GpuDevice.Release(ref staging);
             GpuDevice.Release(ref buffer);
         }
     }
@@ -171,33 +146,16 @@ internal sealed unsafe partial class CompositionSwapChain : IDisposable
     private void CreateViews()
     {
         ID3D11Texture2D* buffer = null;
-        ID3D11Texture2D* depthTexture = null;
         try
         {
             GpuDevice.Check(_swapChain->GetBuffer(0, __uuidof<ID3D11Texture2D>(), (void**)&buffer), "GetBuffer");
             ID3D11RenderTargetView* target;
             GpuDevice.Check(_gpu.Device->CreateRenderTargetView((ID3D11Resource*)buffer, null, &target), "CreateRenderTargetView");
             _target = target;
-
-            var desc = new D3D11_TEXTURE2D_DESC
-            {
-                Width = (uint)Width,
-                Height = (uint)Height,
-                MipLevels = 1,
-                ArraySize = 1,
-                Format = DXGI_FORMAT.DXGI_FORMAT_D24_UNORM_S8_UINT,
-                SampleDesc = new DXGI_SAMPLE_DESC(1, 0),
-                Usage = D3D11_USAGE.D3D11_USAGE_DEFAULT,
-                BindFlags = (uint)D3D11_BIND_FLAG.D3D11_BIND_DEPTH_STENCIL,
-            };
-            GpuDevice.Check(_gpu.Device->CreateTexture2D(&desc, null, &depthTexture), "CreateTexture2D(depth)");
-            ID3D11DepthStencilView* depth;
-            GpuDevice.Check(_gpu.Device->CreateDepthStencilView((ID3D11Resource*)depthTexture, null, &depth), "CreateDepthStencilView");
-            _depth = depth;
+            _depth = _gpu.CreateDepthStencil(Width, Height);
         }
         finally
         {
-            GpuDevice.Release(ref depthTexture);
             GpuDevice.Release(ref buffer);
         }
     }
