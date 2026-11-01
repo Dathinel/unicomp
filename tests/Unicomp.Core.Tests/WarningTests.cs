@@ -1,36 +1,26 @@
 using Unicomp.Core.Catalog;
+using Unicomp.Core.Geometry;
 using Unicomp.Core.Warnings;
 
 namespace Unicomp.Core.Tests;
 
 public class WarningTests
 {
-    private static readonly CatalogEntry Supply = new("fuente", "Fuente 5 V")
-    {
-        Model = ElectricalModel.Supply,
-        Pins = [new("+", PinRole.PowerOut, NominalVoltage: 5), new("-", PinRole.Ground)],
-    };
+    private static PinDefinition Pin(string name, PinRole role = PinRole.Passive, double? maxVoltage = null, double? nominalVoltage = null)
+        => new(name, PinKind.Leg, Vector3.Zero, Vector3.Up, Role: role, MaxVoltage: maxVoltage, NominalVoltage: nominalVoltage);
 
-    private static readonly CatalogEntry Wire = new("cable", "Cable") { Model = ElectricalModel.Wire, Pins = [new("a"), new("b")] };
-    private static readonly CatalogEntry Res = new("r", "Resistencia") { Model = ElectricalModel.Resistor, Pins = [new("1"), new("2")] };
-    private static readonly CatalogEntry Led = new("led", "LED") { Model = ElectricalModel.Led, Pins = [new("A", PinRole.Anode), new("K", PinRole.Cathode)] };
+    private static ComponentDefinition Def(string id, ElectricalModel model, params PinDefinition[] pins)
+        => new(id, id, "pruebas", "X", pins, new(model), new(SymbolKind.Module));
 
-    private static readonly CatalogEntry Elco = new("elco", "Electrolítico")
-    {
-        Model = ElectricalModel.Capacitor,
-        Limits = new(Polarized: true),
-        Pins = [new("+", PinRole.Positive), new("-", PinRole.Negative)],
-    };
+    private static readonly ComponentDefinition Supply = Def("fuente", ElectricalModel.Supply, Pin("+", PinRole.PowerOut, nominalVoltage: 5), Pin("-", PinRole.Ground));
+    private static readonly ComponentDefinition Wire = Def("cable", ElectricalModel.Wire, Pin("a"), Pin("b"));
+    private static readonly ComponentDefinition Res = Def("r", ElectricalModel.Resistor, Pin("1"), Pin("2"));
+    private static readonly ComponentDefinition Led = Def("led", ElectricalModel.Led, Pin("A", PinRole.Anode), Pin("K", PinRole.Cathode));
+    private static readonly ComponentDefinition Elco = Def("elco", ElectricalModel.Capacitor, Pin("+", PinRole.Positive), Pin("-", PinRole.Negative)) with { Electrical = new(ElectricalModel.Capacitor, Polarized: true) };
+    private static readonly ComponentDefinition Esp32 = Def("esp32", ElectricalModel.Module, Pin("GND", PinRole.Ground), Pin("IO2", PinRole.Input, 3.3), Pin("IO4", PinRole.Output));
+    private static readonly ComponentDefinition Dip = Def("dip", ElectricalModel.None, Pin("1"), Pin("2")) with { Package = Package.Dip };
 
-    private static readonly CatalogEntry Esp32 = new("esp32", "ESP32")
-    {
-        Model = ElectricalModel.Module,
-        Pins = [new("GND", PinRole.Ground), new("IO2", PinRole.Input, MaxVoltage: 3.3), new("IO4", PinRole.Output)],
-    };
-
-    private static readonly CatalogEntry Dip = new("dip", "555") { Package = Package.Dip, Pins = [new("1"), new("2")] };
-
-    private static ComponentPlacement Place(string id, CatalogEntry entry, params int?[] nets)
+    private static ComponentPlacement Place(string id, ComponentDefinition entry, params int?[] nets)
         => new(id, entry, [.. entry.Pins.Select((p, i) => new PinPlacement(p.Name, nets[i]))]);
 
     private static string[] Codes(params ComponentPlacement[] components) => [.. WarningRules.Check(components).Select(w => w.Code)];

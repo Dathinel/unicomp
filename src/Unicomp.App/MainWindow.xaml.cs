@@ -24,7 +24,7 @@ internal sealed partial class MainWindow : Window
     private bool _dirty = true;
     // dist\Unicomp\Unicomp.exe y dist\biblioteca van juntos.
     private readonly string _libraryDir = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "biblioteca"));
-    private LibraryComponent[] _components = [];
+    private ComponentDefinition[] _components = [];
     // Autoprueba (--autoprueba): pinta FC-51 sobre la Protoboard_830, vuelca el segundo cuadro a dist\autoprueba.png y sale.
     private readonly System.Diagnostics.Stopwatch? _selfTest;
     private int _framesPainted;
@@ -60,7 +60,7 @@ internal sealed partial class MainWindow : Window
 
         try
         {
-            _components = LibraryCatalog.Read(path).Components
+            _components = CatalogJson.ReadFile(path).Components
                 .OrderBy(c => c.Category, StringComparer.Ordinal).ThenBy(c => c.Name, StringComparer.Ordinal).ToArray();
         }
         catch (Exception ex) when (ex is IOException or System.Text.Json.JsonException)
@@ -86,7 +86,7 @@ internal sealed partial class MainWindow : Window
         var component = _components[index];
         try
         {
-            var mesh = TriangleMesh.FromGlb(GlbReader.Read(Path.Combine(_libraryDir, component.File)));
+            var mesh = TriangleMesh.FromGlb(GlbReader.Read(Path.Combine(_libraryDir, component.File!)));
             _model.SetMesh(mesh);
             _dirty = true;
             var size = (mesh.Max - mesh.Min) * 1000f;
@@ -151,7 +151,7 @@ internal sealed partial class MainWindow : Window
     private TriangleMesh LoadMesh(string id)
     {
         var component = Array.Find(_components, c => c.Id == id) ?? throw new InvalidDataException($"El catálogo no trae {id}.");
-        return TriangleMesh.FromGlb(GlbReader.Read(Path.Combine(_libraryDir, component.File)));
+        return TriangleMesh.FromGlb(GlbReader.Read(Path.Combine(_libraryDir, component.File!)));
     }
 
     private async void FinishSelfTest(byte[] bgra, int width, int height)

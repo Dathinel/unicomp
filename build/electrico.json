@@ -1,0 +1,76 @@
+{
+ "_": "Modelo electrico escrito a mano que build/exportar-biblioteca.py funde en catalogo.json. Clave: id exacto o re:<regex> sobre el id; se aplican en orden y la ultima gana. Campos: model (ElectricalModel de Core), value (si falta, Resistor/Capacitor lo sacan del id: 4k7, 100nF), maxVoltage, maxCurrent, polarized, prefix, symbol, package, bonds, footprint (null = sin huella), pins {nombre o re: -> role, maxVoltage, nominalVoltage}. Lo que no aparece queda con model None: sin modelo electrico, se dibuja igual.",
+
+ "*": {"pins": {"re:^(GND|GND_\\d+|GND\\.\\d|I2C\\.GND|−)$": {"role": "Ground"}, "re:^(VCC|\\+5V|5V|I2C\\.VCC)$": {"role": "PowerIn", "maxVoltage": 5.5}}},
+
+ "re:^Resistencia_": {"model": "Resistor"},
+ "re:^(Ceramico_|Condensador_ceramico_)": {"model": "Capacitor", "maxVoltage": 50},
+ "Condensador_ceramico_104": {"value": 1e-7},
+ "re:^Electrolitico_": {"model": "Capacitor", "polarized": true, "maxVoltage": 25, "pins": {"+": {"role": "Positive"}, "-": {"role": "Negative"}}},
+
+ "re:^LED_": {"model": "Led", "maxCurrent": 0.02, "pins": {"A": {"role": "Anode"}, "K": {"role": "Cathode"}}},
+ "re:^LED_.*_Rojo$": {"value": 1.8},
+ "re:^LED_.*_Amarillo$": {"value": 2.0},
+ "re:^LED_.*_Verde$": {"value": 2.2},
+ "re:^LED_.*_Azul$": {"value": 3.0},
+ "re:^LED_.*_Blanco$": {"value": 3.2},
+
+ "re:^Diodo_": {"model": "Diode", "pins": {"A": {"role": "Anode"}, "K": {"role": "Cathode"}}},
+ "Diodo_1N4148": {"maxVoltage": 100, "maxCurrent": 0.2},
+ "Diodo_1N4007": {"maxVoltage": 1000, "maxCurrent": 1},
+ "Diodo_RL205": {"maxVoltage": 600, "maxCurrent": 2},
+
+ "Pulsador_6x6": {"model": "Switch", "maxCurrent": 0.05, "bonds": [["1", "3"], ["2", "4"]]},
+ "re:^Potenciometro_B10K": {"model": "Potentiometer", "value": 10000},
+ "re:^Trimmer_": {"model": "Potentiometer", "value": 10000},
+ "Trimmer_3296_1k": {"value": 1000},
+ "Trimmer_3296_250k": {"value": 250000},
+
+ "Transistor_BC547": {"model": "Bjt", "value": 200, "maxVoltage": 45, "maxCurrent": 0.1, "pins": {"B": {"role": "Input"}}},
+ "Transistor_2N2222": {"model": "Bjt", "value": 150, "maxVoltage": 40, "maxCurrent": 0.8, "pins": {"B": {"role": "Input"}}},
+ "TIP122": {"model": "Bjt", "value": 1000, "maxVoltage": 100, "maxCurrent": 5, "pins": {"B": {"role": "Input"}}},
+ "IRLZ44N": {"model": "Mosfet", "value": 2, "maxVoltage": 55, "maxCurrent": 47, "pins": {"G": {"role": "Input"}}},
+
+ "re:^Buck_": {"model": "Module", "prefix": "PS", "pins": {"IN+": {"role": "PowerIn"}, "IN-": {"role": "Ground"}, "OUT+": {"role": "PowerOut"}, "OUT-": {"role": "Ground"}}},
+ "Buck_LM2596": {"maxVoltage": 40, "maxCurrent": 3},
+ "Buck_XL4015": {"maxVoltage": 38, "maxCurrent": 5},
+ "Buck_XL4016": {"maxVoltage": 40, "maxCurrent": 8},
+ "Fuente_12V_5A": {"model": "Supply", "value": 12, "maxCurrent": 5, "pins": {"re:^\\+V": {"role": "PowerOut", "nominalVoltage": 12}, "re:^-V": {"role": "Ground"}}},
+ "Jack_DC_5.5x2.1": {"model": "Module", "prefix": "J", "pins": {"+": {"role": "PowerIn"}, "-": {"role": "Ground"}}},
+
+ "re:^ESP32_DevKit_": {"model": "Microcontroller", "value": 3.3, "maxVoltage": 3.6, "maxCurrent": 0.04, "pins": {
+   "3V3": {"role": "PowerOut", "nominalVoltage": 3.3}, "5V": {"role": "PowerOut", "nominalVoltage": 5}, "VIN": {"role": "PowerIn", "maxVoltage": 12},
+   "re:^G\\d+$": {"role": "Bidirectional", "maxVoltage": 3.3}, "re:^G(34|35|36|39)$": {"role": "Input", "maxVoltage": 3.3},
+   "EN": {"role": "Input", "maxVoltage": 3.3}, "RX": {"role": "Input", "maxVoltage": 3.3}, "TX": {"role": "Output"},
+   "re:^(CLK|CMD|SD\\d)$": {"role": "Bidirectional", "maxVoltage": 3.3}}},
+ "re:^Placa_GVS_": {"model": "Module", "pins": {
+   "re:\\.G$": {"role": "Ground"}, "re:\\.V$": {"role": "PowerOut", "nominalVoltage": 5}, "re:^5V\\.\\d$": {"role": "PowerOut", "nominalVoltage": 5},
+   "re:^3V3\\.\\d$": {"role": "PowerOut", "nominalVoltage": 3.3}, "re:\\.S$": {"role": "Bidirectional", "maxVoltage": 3.3},
+   "re:^I2C\\.(SDA|SCL)$": {"role": "Bidirectional", "maxVoltage": 3.3}, "I2C.VCC": {"role": "PowerOut", "nominalVoltage": 5},
+   "re:^esp\\.": {"role": "Passive"}}},
+
+ "FC-51": {"model": "Module", "pins": {"OUT": {"role": "Output"}}},
+ "HC-SR501": {"model": "Module", "pins": {"OUT": {"role": "Output"}}},
+ "HC-SR04": {"model": "Module", "pins": {"TRIG": {"role": "Input", "maxVoltage": 5.5}, "ECHO": {"role": "Output"}}},
+ "DHT22": {"model": "Module", "pins": {"DATA": {"role": "Bidirectional", "maxVoltage": 5.5}}},
+ "TCRT5000_modulo": {"model": "Module", "pins": {"AO": {"role": "Output"}, "DO": {"role": "Output"}}},
+ "KY-003_A3144": {"model": "Module", "pins": {"+": {"role": "PowerIn", "maxVoltage": 24}, "S": {"role": "Output"}}},
+ "Joystick_KY-023": {"model": "Module", "pins": {"re:^(SW|VRx|VRy)$": {"role": "Output"}}},
+ "GY-521_MPU6050": {"model": "Module", "pins": {"re:^(SDA|SCL)$": {"role": "Bidirectional", "maxVoltage": 5.5}}},
+ "re:^(LCD_1602_I2C|OLED_0\\.96_SSD1306|DS3231)$": {"model": "Module", "pins": {"re:^(SDA|SCL)$": {"role": "Bidirectional", "maxVoltage": 5.5}}},
+
+ "Servo_SG90": {"model": "Module", "prefix": "M", "maxVoltage": 6, "maxCurrent": 0.65},
+ "Servo_MG996R": {"model": "Module", "prefix": "M", "maxVoltage": 7.2, "maxCurrent": 2.5},
+ "Motor_TT_1-48": {"model": "Motor", "maxVoltage": 6, "maxCurrent": 0.25, "pins": {"M+": {"role": "Positive"}, "M-": {"role": "Negative"}}},
+ "28BYJ-48": {"model": "Module", "prefix": "M", "maxVoltage": 5, "maxCurrent": 0.24},
+ "ULN2003": {"model": "Module", "maxVoltage": 50, "maxCurrent": 0.5, "pins": {"+": {"role": "PowerIn", "maxVoltage": 50}, "re:^IN\\d$": {"role": "Input", "maxVoltage": 30}}},
+ "L298N": {"model": "Module", "maxVoltage": 35, "maxCurrent": 2, "pins": {"12V": {"role": "PowerIn", "maxVoltage": 35}, "5V": {"role": "PowerOut", "nominalVoltage": 5}, "re:^(IN\\d|EN[AB])$": {"role": "Input", "maxVoltage": 7}, "re:^OUT\\d$": {"role": "Output"}}},
+ "TB6612FNG": {"model": "Module", "maxVoltage": 15, "maxCurrent": 1.2, "pins": {"VM": {"role": "PowerIn", "maxVoltage": 15}, "re:^GND_": {"role": "Ground"}, "re:^([AB]IN\\d|PWM[AB]|STBY)$": {"role": "Input", "maxVoltage": 5.5}, "re:^[AB]O\\d$": {"role": "Output"}}},
+ "Rele_1CH": {"model": "Module", "prefix": "K", "maxVoltage": 250, "maxCurrent": 10, "pins": {"IN": {"role": "Input", "maxVoltage": 5.5}}},
+ "Buzzer_12mm": {"model": "Module", "prefix": "BZ", "maxVoltage": 5.5, "maxCurrent": 0.03, "pins": {"+": {"role": "PowerIn", "maxVoltage": 5.5}, "-": {"role": "Ground"}}},
+
+ "re:^CI_DIP": {"package": "Dip"},
+ "re:^(74HC14|74HC86|MCP6002)$": {"model": "Module", "package": "Dip"},
+ "re:^Protoboard_": {"prefix": "BB"},
+ "re:^Header_": {"prefix": "J"}
+}

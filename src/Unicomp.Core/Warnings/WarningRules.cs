@@ -5,8 +5,8 @@ namespace Unicomp.Core.Warnings;
 /// <summary>Pin colocado: red a la que pertenece (null = al aire) y si está bien metido en un hueco.</summary>
 public sealed record PinPlacement(string Pin, int? Net, bool Seated = true);
 
-/// <summary>Vista de un componente para las reglas: su entrada del catálogo, sus pines y el estado que importa.</summary>
-public sealed record ComponentPlacement(string Id, CatalogEntry Entry, IReadOnlyList<PinPlacement> Pins, bool SwitchClosed = false, bool DipCrossesChannel = true);
+/// <summary>Vista de un componente para las reglas: su definición del catálogo, sus pines y el estado que importa.</summary>
+public sealed record ComponentPlacement(string Id, ComponentDefinition Definition, IReadOnlyList<PinPlacement> Pins, bool SwitchClosed = false, bool DipCrossesChannel = true);
 
 /// <summary>Reglas por red con los límites del catálogo.</summary>
 public static class WarningRules
@@ -21,9 +21,19 @@ public static class WarningRules
         var resistive = new UnionFind(nets);
         foreach (var c in components)
         {
-            bool conducts = c.Entry.Model is ElectricalModel.Wire or ElectricalModel.Fuse or ElectricalModel.Inductor
-                || (c.Entry.Model == ElectricalModel.Switch && c.SwitchClosed);
-            bool resists = c.Entry.Model is ElectricalModel.Resistor or ElectricalModel.Potentiometer;
+            bool conducts = c.Definition.Electrical.Model is ElectricalModel.Wire or ElectricalModel.Fuse or ElectricalModel.Inductor
+                || (c.Definition.Electrical.Model == ElectricalModel.Switch && c.SwitchClosed);
+            bool resists = c.Definition.Electrical.Model is ElectricalModel.Resistor or ElectricalModel.Potentiometer;
+            foreach (var bond in c.Definition.Bonds ?? [])
+            {
+                int? bonded = null;
+                foreach (var name in bond)
+                {
+                    if (c.Pins.FirstOrDefault(p => p.Pin == name)?.Net is not int n) continue;
+                    if (bonded is int b) { zero.Union(b, n); resistive.Union(b, n); }
+                    else bonded = n;
+                }
+            }
             if (!conducts && !resists) continue;
             int? first = null;
             foreach (var p in c.Pins)
@@ -59,7 +69,7 @@ public static class WarningRules
         string firstGroundId = "";
         foreach (var c in components)
         {
-            if (c.Entry.Package == Package.Dip && !c.DipCrossesChannel)
+            if (c.Definition.Package == Package.Dip && !c.DipCrossesChannel)
                 result.Add(new("DIP_CANAL", c.Id, $"{c.Id} no cruza el canal central: sus pines enfrentados quedan en corto", Severity.Error));
             foreach (var p in c.Pins)
             {
@@ -98,27 +108,27 @@ public static class WarningRules
                 if (firstGround is int fg) { if (fg != r) result.Add(new("SIN_GND_COMUN", c.Id, $"La masa de {c.Id} no está unida a la de {firstGroundId}", Severity.Warning)); }
                 else { firstGround = r; firstGroundId = c.Id; }
             }
-            if (c.Entry.Model == ElectricalModel.Led && anode?.Net is int an && cathode?.Net is int cn)
+            if (c.Definition.Electrical.Model == ElectricalModel.Led && anode?.Net is int an && cathode?.Net is int cn)
             {
                 if (supplyZ.ContainsKey(zero.Find(an)) && groundZ.Contains(zero.Find(cn)))
                     result.Add(new("LED_SIN_RESISTENCIA", c.Id, $"{c.Id} va directo a la alimentación sin resistencia: se quema", Severity.Error));
                 else if (groundR.Contains(resistive.Find(an)) && supplyR.Contains(resistive.Find(cn)) && !supplyR.Contains(resistive.Find(an)))
                     result.Add(new("LED_INVERTIDO", c.Id, $"{c.Id} está al revés: el ánodo va a GND y el cátodo a la alimentación", Severity.Warning));
             }
-            if (c.Entry.Model == ElectricalModel.Capacitor && c.Entry.Limits.Polarized && positive?.Net is int pp && negative?.Net is int nn
+            if (c.Definition.Electrical.Model == ElectricalModel.Capacitor && c.Definition.Electrical.Polarized && positive?.Net is int pp && negative?.Net is int nn
                 && groundR.Contains(resistive.Find(pp)) && supplyR.Contains(resistive.Find(nn)) && !supplyR.Contains(resistive.Find(pp)))
                 result.Add(new("ELECTROLITICO_INVERTIDO", c.Id, $"{c.Id} está al revés: el positivo va a GND y el negativo a la alimentación", Severity.Error));
         }
         return result;
     }
 
-    private static IEnumerable<(PinSpec Spec, PinPlacement Pin)> Specs(ComponentPlacement c)
+    private static IEnumerable<(PinDefinition Spec, PinPlacement Pin)> Specs(ComponentPlacement c)
     {
         foreach (var pin in c.Pins)
         {
-            foreach (var spec in c.Entry.Pins)
+            foreach (var spec in c.Definition.Pins)
             {
-                if (spec.Name == pin.Pin) { yield return (spec, pin); break; }
+                if (spec.Matches(pin.Pin)) { yield return (spec, pin); break; }
             }
         }
     }

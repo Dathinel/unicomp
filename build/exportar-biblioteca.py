@@ -1,5 +1,6 @@
 # Exporta la biblioteca de Blender (D:\cosas uni\Modelado 3D\componentes) a GLB, una coleccion por archivo,
-# y genera dist\biblioteca\catalogo.json (formato en docs\biblioteca.md). Se corre con Blender en lote:
+# y genera dist\biblioteca\catalogo.json (formato en docs\biblioteca.md: el ComponentCatalog de Unicomp.Core, en ingles),
+# fusionando el modelo electrico escrito a mano en build\electrico.json. Se corre con Blender en lote:
 #   "C:\Program Files\Blender Foundation\Blender 5.1\blender.exe" -b --python build\exportar-biblioteca.py
 #       [-- --solo FC-51 Resistencia_axial] [--salida D:\otra\carpeta]
 # Excluye la categoria mecanica (no entra en v1). Al final imprime cifras (componentes, peso, los mas pesados, tiempo).
@@ -8,6 +9,15 @@ import bpy, json, os, re, sys, time
 RAIZ_BIB = r"D:\cosas uni\Modelado 3D\componentes"
 SALIDA = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "dist", "biblioteca"))
 PROPS_ESTANDAR = {"descripcion", "medidas_mm", "min_mm", "fuente", "pines", "plantilla", "id_defecto", "opciones"}
+ELECTRICO = os.path.join(os.path.dirname(os.path.abspath(__file__)), "electrico.json")
+TIPO_PIN = {"macho": "Male", "hembra": "Female", "pata": "Leg", "borne": "Terminal", "borne_din": "Terminal", "jst": "Jst", "pad": "Pad",
+            "cable": "Wire", "usb": "Usb", "jack": "Jack"}
+PREFIJO = {"Resistor": "R", "Capacitor": "C", "Inductor": "L", "Supply": "V", "Diode": "D", "Led": "D", "Bjt": "Q", "Mosfet": "Q",
+           "Switch": "S", "Potentiometer": "RV", "Relay": "K", "Motor": "M", "Fuse": "F", "Wire": "W"}
+SIMBOLO = {"Resistor": "Resistor", "Capacitor": "Capacitor", "Led": "Led", "Diode": "Diode", "Switch": "Switch", "Supply": "Source"}
+PASO_MM = 2.54
+# Distancia al canal de las filas a-e (= f-j), la misma que Breadboard.RowDepth en Core.
+PROFUNDIDAD_MM = [3.0, 5.5, 8.1, 10.6, 13.2]
 
 args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 solo = set()
@@ -46,14 +56,75 @@ def ajuste_pin(ajustes_pines, nombre):
     return out
 
 
+def vec(v):
+    return {"x": v[0], "y": v[1], "z": v[2]}
+
+
 def pin_json(o, aj):
     d = o.get("dir") or [0, 0, 1]
-    p = {"nombre": aj.get("renombrar", o["pin"]), "tipo": aj.get("tipo", o["tipo"]),
-         "pos": gltf(o.matrix_world.translation), "dir": gltf(aj.get("dir", plano(d)))}
-    for k in ("alias", "interno"):
-        if aj.get(k, o.get(k)) is not None: p[k] = plano(aj.get(k, o.get(k)))
-    if "dir" not in aj and o.get("dir_inferido"): p["inferido"] = True
+    tipo = aj.get("tipo", o["tipo"])
+    p = {"name": aj.get("renombrar", o["pin"]), "kind": TIPO_PIN[tipo],
+         "position": vec(gltf(o.matrix_world.translation)), "direction": vec(gltf(aj.get("dir", plano(d))))}
+    alias = plano(aj.get("alias", o.get("alias")))
+    if alias: p["aliases"] = alias if isinstance(alias, list) else [alias]
+    if aj.get("interno", o.get("interno")): p["internal"] = True
     return p
+
+
+def coincide(clave, nombre):
+    return clave == "*" or (clave.startswith("re:") and re.search(clave[3:], nombre)) or clave == nombre
+
+
+def electrico_de(electrico, id_comp):
+    """Fusiona las entradas de electrico.json que casan con el id (exacto o re:<regex>), en orden del archivo: la ultima gana."""
+    out = {"pins": {}}
+    for clave, e in electrico.items():
+        if not coincide(clave, id_comp): continue
+        for k, v in e.items():
+            if k == "pins": out["pins"].update(v)
+            else: out[k] = v
+    return out
+
+
+def rol_pin(reglas, nombre):
+    out = {}
+    for clave, r in reglas.items():
+        if coincide(clave, nombre): out.update(r)
+    return out
+
+
+UNIDAD = {"p": 1e-12, "n": 1e-9, "u": 1e-6, "µ": 1e-6, "m": 1e-3, "k": 1e3, "K": 1e3, "M": 1e6, "": 1}
+
+
+def valor_del_id(id_comp):
+    """330 -> 330, 4k7 -> 4700, 1M -> 1e6, 100nF -> 1e-7, 10uF -> 1e-5; busca de derecha a izquierda entre los trozos del id."""
+    for trozo in reversed(id_comp.split("_")):
+        m = re.fullmatch(r"(\d+)([pnuµmkKM]?)(\d*)F?", trozo)
+        if m and (m.group(2) or not m.group(3)):
+            entero, unidad, decimal = m.groups()
+            return float(f"{float(entero + ('.' + decimal if decimal else '')) * UNIDAD[unidad]:.6g}")
+    return None
+
+
+def huella(pines):
+    """Hueco de cada pin respecto al primero, para patas y machos a paso 2,54 (o 1,27 si asi se separan sin chocar);
+    las filas salen de la profundidad respecto al canal, como en Breadboard."""
+    if len(pines) < 2 or any(p["kind"] not in ("Leg", "Male") for p in pines): return None
+    xs = [p["position"]["x"] * 1000 for p in pines]
+    zs = [p["position"]["z"] * 1000 for p in pines]
+    if max(zs) - min(zs) < 1.5: filas = [0] * len(pines)
+    else:
+        def fila(z):
+            i = min(range(5), key=lambda k: abs(PROFUNDIDAD_MM[k] - abs(z)))
+            return 5 + i if z >= 0 else i
+        filas = [fila(z) for z in zs]
+    for paso in (PASO_MM, PASO_MM / 2):
+        cols = [round((x - xs[0]) / paso) for x in xs]
+        huecos = list(zip(cols, filas))
+        if len(set(huecos)) == len(huecos): break
+    else:
+        return None
+    return {"pitchMeters": 0.00254, "pins": [{"pin": p["name"], "columnOffset": c, "rowOffset": f - filas[0]} for p, c, f in zip(pines, cols, filas)]}
 
 
 def aligerar_textos(cc):
@@ -67,7 +138,7 @@ def usa_texturas(cc):
                if m and m.use_nodes for n in m.node_tree.nodes)
 
 
-def exportar_coleccion(comp, nombre_col, categoria, ajustes):
+def exportar_coleccion(comp, nombre_col, categoria, ajustes, electrico):
     cc = bpy.data.collections.get(nombre_col)
     if cc is None: print("  SIN COLECCION", nombre_col); return None
     aligerar_textos(cc)
@@ -91,14 +162,29 @@ def exportar_coleccion(comp, nombre_col, categoria, ajustes):
         else:
             pivotes.append({"nombre": o.get("nodo") or o.name, "pos": gltf(o.matrix_world.translation)})
     descripcion = str(cc.get("descripcion") or "")
-    entrada = {"id": nombre_col, "nombre": nombre_col.replace("_", " "), "categoria": categoria,
-               "archivo": f"{categoria}/{nombre_col}.glb", "descripcion": descripcion,
-               "inferido": bool(re.search(r"\[[^\]]*inferid", descripcion, re.I)),
-               "medidas_mm": plano(cc.get("medidas_mm")) or [0, 0, 0], "min_mm": plano(cc.get("min_mm")) or [0, 0, 0],
-               "pines": sorted(pines, key=lambda p: p["nombre"]), "anclas": anclas, "pivotes": pivotes,
-               "propiedades": {k: plano(v) for k, v in cc.items() if k not in PROPS_ESTANDAR},
-               "objetos": len(cc.all_objects), "bytes": os.path.getsize(ruta)}
-    print(f"  {nombre_col}: {len(cc.all_objects)} objetos, {len(pines)} pines, {entrada['bytes'] // 1024} KB, {time.time() - t:.1f} s")
+    el = electrico_de(electrico, nombre_col)
+    modelo = el.get("model", "None")
+    pines.sort(key=lambda p: p["name"])
+    for p in pines:
+        p.update(rol_pin(el["pins"], p["name"]))
+    valor = el.get("value")
+    if valor is None and modelo in ("Resistor", "Capacitor", "Inductor"):
+        valor = valor_del_id(nombre_col)
+        if valor is None: print("  SIN VALOR", nombre_col)
+    entrada = {"id": nombre_col, "name": nombre_col.replace("_", " "), "category": categoria,
+               "referencePrefix": el.get("prefix", PREFIJO.get(modelo, "U")), "pins": pines,
+               "electrical": {"model": modelo, "value": valor or 0, "maxVoltage": el.get("maxVoltage", 0),
+                              "maxCurrent": el.get("maxCurrent", 0), "polarized": el.get("polarized", False)},
+               "symbol": {"kind": el.get("symbol", SIMBOLO.get(modelo, "Ic" if modelo == "None" else "Module"))},
+               "footprint": el["footprint"] if "footprint" in el else huella(pines),
+               "file": f"{categoria}/{nombre_col}.glb", "description": descripcion,
+               "inferred": bool(re.search(r"\[[^\]]*inferid", descripcion, re.I)),
+               "sizeMm": plano(cc.get("medidas_mm")) or [0, 0, 0], "minMm": plano(cc.get("min_mm")) or [0, 0, 0],
+               "anchors": [{"name": a["nombre"], "position": vec(a["pos"])} for a in anclas],
+               "pivots": [{"name": a["nombre"], "position": vec(a["pos"])} for a in pivotes],
+               "properties": {k: plano(v) for k, v in cc.items() if k not in PROPS_ESTANDAR},
+               "bonds": el.get("bonds"), "package": el.get("package", "Other"), "bytes": os.path.getsize(ruta)}
+    print(f"  {nombre_col}: {len(cc.all_objects)} objetos, {len(pines)} pines, {modelo}, {entrada['bytes'] // 1024} KB, {time.time() - t:.1f} s")
     return entrada
 
 
@@ -106,6 +192,8 @@ def main():
     t0 = time.time()
     with open(os.path.join(RAIZ_BIB, "INDICE.json"), encoding="utf-8") as f:
         indice = json.load(f)
+    with open(ELECTRICO, encoding="utf-8") as f:
+        electrico = json.load(f)
     entradas = []
     for comp in indice["componentes"]:
         categoria = comp["categoria"]
@@ -114,19 +202,19 @@ def main():
         bpy.ops.wm.open_mainfile(filepath=os.path.join(RAIZ_BIB, comp["archivo"]))
         ajustes = ajustes_de(categoria)
         for nombre_col in comp["colecciones"]:
-            e = exportar_coleccion(comp, nombre_col, categoria, ajustes)
+            e = exportar_coleccion(comp, nombre_col, categoria, ajustes, electrico)
             if e: entradas.append(e)
     os.makedirs(SALIDA, exist_ok=True)
-    catalogo = {"version": 1, "generado": time.strftime("%Y-%m-%d %H:%M"), "origen": "Blender " + bpy.app.version_string,
-                "ejes": "glTF y-arriba (pos y dir ya convertidos de Blender con (x,y,z)->(x,z,-y)); pos en metros",
-                "componentes": entradas}
+    catalogo = {"version": 2, "generated": time.strftime("%Y-%m-%d %H:%M"), "origin": "Blender " + bpy.app.version_string,
+                "components": entradas}
     with open(os.path.join(SALIDA, "catalogo.json"), "w", encoding="utf-8") as f:
         json.dump(catalogo, f, ensure_ascii=False, indent=1)
     total = sum(e["bytes"] for e in entradas)
-    print(f"\n{len(entradas)} componentes, {total / 1024 / 1024:.1f} MB en total, {time.time() - t0:.0f} s")
+    sin_modelo = sum(e["electrical"]["model"] == "None" for e in entradas)
+    print(f"\n{len(entradas)} componentes ({sin_modelo} sin modelo electrico), {total / 1024 / 1024:.1f} MB en total, {time.time() - t0:.0f} s")
     print("los mas pesados:")
     for e in sorted(entradas, key=lambda e: -e["bytes"])[:10]:
-        print(f"  {e['id']}: {e['bytes'] // 1024} KB ({e['objetos']} objetos)")
+        print(f"  {e['id']}: {e['bytes'] // 1024} KB")
 
 
 main()

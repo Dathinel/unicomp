@@ -20,24 +20,34 @@ public static class TestCatalog
     {
         var p = Breadboard830Pitch;
         var source = new ComponentDefinition("fuente_dc", "Fuente DC", "fuentes", "V",
-            [new("+", PinKind.Terminal, new(0, 0.01f, 0.005f), Up), new("-", PinKind.Terminal, new(0, 0.01f, -0.005f), Up)],
+            [new("+", PinKind.Terminal, new(0, 0.01f, 0.005f), Up, Role: PinRole.PowerOut, NominalVoltage: 5), new("-", PinKind.Terminal, new(0, 0.01f, -0.005f), Up, Role: PinRole.Ground)],
             new(ElectricalModel.Supply, 5), new(SymbolKind.Source));
         var resistor = new ComponentDefinition("resistencia_330", "Resistencia 330 Ω", "pasivos", "R",
             [new("1", PinKind.Leg, new(0, 0, 0), Down), new("2", PinKind.Leg, new(4 * p, 0, 0), Down)],
             new(ElectricalModel.Resistor, 330, 0, 0.25), new(SymbolKind.Resistor),
             new(p, [new("1", 0, 0), new("2", 4, 0)]));
         var led = new ComponentDefinition("led_5mm_rojo", "LED 5 mm rojo", "optoelectrónica", "LED",
-            [new("A", PinKind.Leg, new(p, 0, 0), Down, ["anodo"]), new("K", PinKind.Leg, new(0, 0, 0), Down, ["catodo"])],
+            [new("A", PinKind.Leg, new(p, 0, 0), Down, ["anodo"], PinRole.Anode), new("K", PinKind.Leg, new(0, 0, 0), Down, ["catodo"], PinRole.Cathode)],
             new(ElectricalModel.Led, 1.8, 0, 0.02), new(SymbolKind.Led),
             new(p, [new("A", 1, 0), new("K", 0, 0)]));
         // El ESP32 cruza el canal: lado 1 en la fila del ancla (j), lado 2 nueve filas más abajo (a).
         var espPins = Esp32Pins.Select((n, i) => new PinDefinition(n, PinKind.Male,
-            new((i % 15) * p, 0, i < 15 ? 0.0127f : -0.0127f), Down)).ToList();
+            new((i % 15) * p, 0, i < 15 ? 0.0127f : -0.0127f), Down, Role: EspRole(n), MaxVoltage: n[0] == 'G' && n != "GND" ? 3.3 : null,
+            NominalVoltage: n == "3V3" ? 3.3 : null)).ToList();
         var espFootprint = new Footprint(p, Esp32Pins.Select((n, i) => new FootprintPin(n, i % 15, i < 15 ? 0 : -9)).ToList());
         var esp = new ComponentDefinition("esp32_devkit_30p", "ESP32 DevKit 30P", "micros", "U",
             espPins, new(ElectricalModel.Microcontroller, 3.3, 3.6, 0.04), new(SymbolKind.Module, Esp32Pins), espFootprint);
         return new ComponentCatalog(1, [source, resistor, led, esp]);
     }
+
+    private static PinRole EspRole(string pin) => pin switch
+    {
+        "GND" or "GND_2" => PinRole.Ground,
+        "3V3" => PinRole.PowerOut,
+        "VIN" => PinRole.PowerIn,
+        "G34" or "G35" or "G36" or "G39" => PinRole.Input,
+        _ => PinRole.Bidirectional,
+    };
 
     private const float Breadboard830Pitch = 0.00254f;
 }

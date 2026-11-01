@@ -1,0 +1,61 @@
+using Unicomp.Core.Circuit;
+using Unicomp.Core.Sync;
+
+namespace Unicomp.Core.Tests;
+
+/// <summary>Del Circuit al simulador y a los avisos, con el catálogo de pruebas.</summary>
+public class CircuitAnalysisTests
+{
+    private static Circuit.Circuit LedCircuit(bool withResistor)
+    {
+        var c = new Circuit.Circuit();
+        c.Components.Add(new ComponentInstance("V1", "fuente_dc"));
+        c.Components.Add(new ComponentInstance("D1", "led_5mm_rojo"));
+        if (withResistor)
+        {
+            c.Components.Add(new ComponentInstance("R1", "resistencia_330"));
+            c.Connect(new("V1", "+"), new("R1", "1"));
+            c.Connect(new("R1", "2"), new("D1", "anodo"));
+        }
+        else c.Connect(new("V1", "+"), new("D1", "A"));
+        c.Connect(new("D1", "K"), new("V1", "-"));
+        return c;
+    }
+
+    [Fact]
+    public void Led_con_330_ohm_a_5_V_desde_el_circuit_da_unos_10_mA_y_ningun_aviso()
+    {
+        var catalog = TestCatalog.Create();
+        var circuit = LedCircuit(withResistor: true);
+        var s = CircuitAnalysis.Simulation(circuit, catalog);
+        Assert.Equal(0, s.Nodes.Node(new("V1", "-")));
+        Assert.Equal(s.Nodes.Node(new("R1", "2")), s.Nodes.Node(new("D1", "A")));
+        s.Simulator.Step(1e-3);
+        Assert.True(s.Simulator.Converged);
+        Assert.InRange(s.Elements["D1"].Current, 9e-3, 11e-3);
+        Assert.Empty(CircuitAnalysis.Warnings(circuit, catalog));
+    }
+
+    [Fact]
+    public void Led_sin_resistencia_y_corto_avisan()
+    {
+        var catalog = TestCatalog.Create();
+        Assert.Contains(CircuitAnalysis.Warnings(LedCircuit(withResistor: false), catalog), w => w.Code == "LED_SIN_RESISTENCIA");
+        var shorted = LedCircuit(withResistor: true);
+        shorted.Connect(new("V1", "+"), new("V1", "-"));
+        Assert.Contains(CircuitAnalysis.Warnings(shorted, catalog), w => w.Code == "CORTO" && w.ComponentId == "V1");
+    }
+
+    [Fact]
+    public void Cinco_voltios_a_un_pin_de_3_3_V_del_esp32_avisa()
+    {
+        var c = new Circuit.Circuit();
+        c.Components.Add(new ComponentInstance("V1", "fuente_dc"));
+        c.Components.Add(new ComponentInstance("U1", "esp32_devkit_30p"));
+        c.Connect(new("V1", "+"), new("U1", "G2"));
+        c.Connect(new("V1", "-"), new("U1", "GND"));
+        var w = Assert.Single(CircuitAnalysis.Warnings(c, TestCatalog.Create()));
+        Assert.Equal(("SOBRETENSION_PIN", "U1"), (w.Code, w.ComponentId));
+        Assert.Contains("G2", w.Message, StringComparison.Ordinal);
+    }
+}
