@@ -38,6 +38,9 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
     private readonly Dictionary<string, GpuMesh> _meshes = [];
     // Por modelo: el cuerpo sin bandas y las cuatro bandas en blanco, para teñirlas con el valor propio de cada resistencia; null si el GLB no las separa.
     private readonly Dictionary<string, (GpuMesh Body, GpuMesh[] Bands)?> _banded = [];
+    // Por modelo y pata: el modelo sin la malla de esa pata (B9), con la caja y el color de la pata quitada para pintarla doblada como tubo.
+    private readonly Dictionary<string, (GpuMesh Body, Aabb LegBox, Vector4 LegColor)> _legless = [];
+    private Dictionary<string, string> _bent = [];
     private readonly System.Diagnostics.Stopwatch _flowClock = System.Diagnostics.Stopwatch.StartNew();
     private readonly ToolTip _warningTip = new() { Placement = PlacementMode.Mouse };
     private EditorServices? _services;
@@ -192,6 +195,12 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
         }
 
         _banded.Clear();
+        foreach (var parts in _legless.Values)
+        {
+            parts.Body.Dispose();
+        }
+
+        _legless.Clear();
         _wires?.Dispose();
         _markers?.Dispose();
         _flow?.Dispose();
@@ -348,6 +357,33 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
     /// <summary>Piezas pintadas con bandas propias en el último cuadro (la autoprueba lo comprueba).</summary>
     public int BandedPieces { get; private set; }
 
+    /// <summary>Patas dobladas pintadas como tubo en la última escena (B9; la autoprueba lo comprueba).</summary>
+    public int BentLegsPainted { get; private set; }
+
+    /// <summary>Modelo sin la malla de la pata <paramref name="pin"/> (B9) y la caja y el color de esa pata para pintarla doblada; con <paramref name="separateBands"/>, tampoco lleva las bandas (van aparte, teñidas).</summary>
+    private (GpuMesh Body, Aabb LegBox, Vector4 LegColor) LeglessFor(string id, string pin, bool separateBands)
+    {
+        string key = $"{id}|{pin}|{(separateBands ? "b" : "-")}";
+        if (_legless.TryGetValue(key, out var cached))
+        {
+            return cached;
+        }
+
+        var definition = Session!.Views.Catalog.Get(id);
+        var glb = GlbReader.Read(Path.Combine(EditorServices.LibraryDirectory, definition.File!));
+        var leg = TriangleMesh.FromGlb(glb, n => LegMesh.IsLegNode(n, pin));
+        var body = TriangleMesh.FromGlb(glb, n => !LegMesh.IsLegNode(n, pin) && !(separateBands && ResistorBands.IsBandNode(n)));
+        var at = definition.Pin(pin).Position;
+        // Sin malla propia de la pata (otro nombre en el GLB) se supone recta de la punta al asiento, del color del cuerpo.
+        var box = leg.Positions.Count > 0
+            ? new Aabb(Core.Geometry.Vector3.From(leg.Min), Core.Geometry.Vector3.From(leg.Max))
+            : new Aabb(new Core.Geometry.Vector3(at.X - LegMesh.Radius, at.Y, at.Z - LegMesh.Radius), new Core.Geometry.Vector3(at.X + LegMesh.Radius, definition.SeatY, at.Z + LegMesh.Radius));
+        var color = leg.Colors is [var legColor, ..] ? legColor : body.Colors is [var bodyColor, ..] ? bodyColor : Vector4.One;
+        var parts = (_renderer!.Upload(body), box, color);
+        _legless[key] = parts;
+        return parts;
+    }
+
     private void DrawScene()
     {
         if (Session is not { } session)
@@ -384,20 +420,26 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
                 tint += new Vector4(glow, glow, glow, 0);
             }
 
-            // Una resistencia con valor propio lleva las bandas de ese valor, no las del modelo (B6).
-            if (!instance.Ghost && session.OwnBands(instance.Reference) is { } bands && BandedMeshFor(instance.DefinitionId) is { } parts)
+            // Una resistencia con valor propio lleva las bandas de ese valor, no las del modelo (B6); con una pata doblada (B9) el modelo va sin esa pata, que se pinta como tubo con los cables.
+            var bands = instance.Ghost ? null : session.OwnBands(instance.Reference);
+            var parts = bands is null ? null : BandedMeshFor(instance.DefinitionId);
+            if (!instance.Ghost && _bent.TryGetValue(instance.Reference, out string? bentPin))
             {
-                _renderer.Draw(parts.Body, world, tint);
-                for (int i = 0; i < parts.Bands.Length; i++)
-                {
-                    _renderer.Draw(parts.Bands[i], world, tint * ThemeResources.Vector(ThemeResources.BandKey(bands[i]) + "Color"));
-                }
-
-                banded.Add(instance.Reference);
+                _renderer.Draw(LeglessFor(instance.DefinitionId, bentPin, parts is not null).Body, world, tint);
             }
             else
             {
-                _renderer.Draw(MeshFor(instance.DefinitionId), world, tint);
+                _renderer.Draw(parts?.Body ?? MeshFor(instance.DefinitionId), world, tint);
+            }
+
+            if (parts is { } p && bands is not null)
+            {
+                for (int i = 0; i < p.Bands.Length; i++)
+                {
+                    _renderer.Draw(p.Bands[i], world, tint * ThemeResources.Vector(ThemeResources.BandKey(bands[i]) + "Color"));
+                }
+
+                banded.Add(instance.Reference);
             }
         }
 
@@ -464,6 +506,19 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
             tubes.Add((TubeMesh.Build(pending.Route, radius, WireColorOf(pending.Color)), Vec3.Zero));
         }
 
+        // Patas dobladas (B9): un tubo del cuerpo al hueco por cada pata que no cae donde la trae el modelo; el modelo se pinta sin esa pata.
+        _bent = [];
+        foreach (var (reference, pin, hole) in session.BentLegs())
+        {
+            var placement = session.Views.Layout.PlacementOf(reference)!;
+            var definition = session.Views.Catalog.Get(session.Views.Circuit.Component(reference).DefinitionId);
+            var parts = LeglessFor(definition.Id, pin, session.OwnBands(reference) is not null && BandedMeshFor(definition.Id) is not null);
+            var route = LegMesh.Route(placement, definition.Pin(pin), parts.LegBox, definition.SeatY, session.Board.Position(hole));
+            tubes.Add((TubeMesh.Build(route, LegMesh.Radius, session.Selection.Contains(reference) ? SelectedTint * parts.LegColor : parts.LegColor), Vec3.Zero));
+            _bent[reference] = pin;
+        }
+
+        BentLegsPainted = _bent.Count;
         _wires = tubes.Count == 0 ? null : _renderer!.Upload(TriangleMesh.Combine(tubes));
         // La tira bajo el ratón: verde si lo que se hace vale ahí, roja si ya está en la red de origen o el fantasma no cabe.
         var hoverColor = ThemeResources.Vector(session.HoverBlocked ? "WarningErrorColor" : "GhostColor");

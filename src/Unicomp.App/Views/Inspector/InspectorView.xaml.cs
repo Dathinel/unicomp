@@ -70,6 +70,12 @@ internal sealed partial class InspectorView : UserControl, IEditorView
 
     public string BandNames => BandsText.Text;
 
+    /// <summary>Separación de patas que enseña el campo (huecos); NaN si no hay campo.</summary>
+    public double LegSpanValue => LegSpanPanel.Visibility == Visibility.Visible ? LegSpanBox.Value : double.NaN;
+
+    /// <summary>Como teclear la separación en el campo (autoprueba).</summary>
+    public void CommitLegSpan(int span) => LegSpanBox.Value = span;
+
     public void Attach(EditorServices services)
     {
         _services = services;
@@ -200,6 +206,9 @@ internal sealed partial class InspectorView : UserControl, IEditorView
         string reference = _references[0];
         var placement = Views.Layout.PlacementOf(reference);
         var symbol = Views.Schematic.SymbolOf(reference);
+        int? legSpan = Session.LegSpanOf(reference);
+        Show(LegSpanPanel, legSpan is not null);
+        LegSpanBox.Value = legSpan ?? double.NaN;
         PlacementText.Text = (placement is { Anchor: { } hole } p ? $"Montaje: {hole.Describe()}, {p.RotationDegrees:0}°" : placement is not null ? "Montaje: fuera de la protoboard" : "Montaje: sin colocar")
             + Environment.NewLine + (symbol is { } s ? $"Esquema: ({s.Position.X:0}, {s.Position.Y:0}), {s.Rotation * 90}°{(s.Mirrored ? ", volteado" : "")}" : "Esquema: sin símbolo");
         FlipButton.IsEnabled = _schematic && symbol is not null;
@@ -403,6 +412,31 @@ internal sealed partial class InspectorView : UserControl, IEditorView
         }
 
         Changed($"{reference} ahora es {model.Name}.");
+    }
+
+    /// <summary>Separación de patas (B9): un paso de deshacer si cabe; si no, la barra dice por qué y el campo vuelve a lo que había.</summary>
+    private void OnLegSpanChanged(NumberBox sender, NumberBoxValueChangedEventArgs e)
+    {
+        if (_filling || _services is null || _references.Count != 1 || double.IsNaN(e.NewValue))
+        {
+            return;
+        }
+
+        string reference = _references[0];
+        int span = (int)Math.Round(e.NewValue);
+        if (span == Session.LegSpanOf(reference))
+        {
+            return;
+        }
+
+        if (!Session.SetLegSpan(reference, span))
+        {
+            _services.Shell.Hint(Session.Notice ?? $"{reference} no admite separación de patas.");
+            Refresh(_schematic);
+            return;
+        }
+
+        Changed($"{reference}: patas a {span} huecos.");
     }
 
     private void OnBoardChanged(object sender, SelectionChangedEventArgs e)

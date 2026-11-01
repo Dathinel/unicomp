@@ -193,7 +193,8 @@ internal sealed partial class MainWindow
             string theme = await SelfTestThemeAsync(dist);
             string inspector = await SelfTestInspectorAsync(Path.Combine(dist, "autoprueba-inspector.png"));
             string wires = await SelfTestWiresAsync(dist);
-            string report = $"gpu: {Canvas.Assembly.AdapterName}\ncuadros: {Canvas.Assembly.FramesPainted}\ntriangulos: {Canvas.Assembly.Triangles}\nms: {_selfTest!.ElapsedMilliseconds}\npng: {width}x{height}\n{alpha}{notices}{views}{arrange}{_selfTestCatalog}{sheet}{thumbnails}{catalog}{autosave}{fc51}{theme}{inspector}{wires}{_selfTestReport}";
+            string legs = await SelfTestLegsAsync(dist);
+            string report = $"gpu: {Canvas.Assembly.AdapterName}\ncuadros: {Canvas.Assembly.FramesPainted}\ntriangulos: {Canvas.Assembly.Triangles}\nms: {_selfTest!.ElapsedMilliseconds}\npng: {width}x{height}\n{alpha}{notices}{views}{arrange}{_selfTestCatalog}{sheet}{thumbnails}{catalog}{autosave}{fc51}{theme}{inspector}{wires}{legs}{_selfTestReport}";
             File.WriteAllText(Path.Combine(dist, "autoprueba.txt"), report);
             Environment.Exit(0);
         }
@@ -730,6 +731,68 @@ internal sealed partial class MainWindow
         var camera = new OrbitCamera { Target = placement.Position.ToNumerics(), Distance = 0.17f, Yaw = 0.55f, Pitch = 0.5f };
         File.WriteAllBytes(Path.Combine(dist, "autoprueba-cables.png"), await PngImage.EncodeAsync(Canvas.Assembly.RenderScene(1280, 720, camera), 1280, 720, BitmapAlphaMode.Premultiplied));
         return $"cables: arco de f26 a f50 a {apex * 1000:0.0} mm sobre el ESP32 (caja hasta {box.Max.Y * 1000:0.0} mm), puente d51-d55 por defecto, recto b24-i24; paleta de {painted} colores; captura 1280x720\n";
+    }
+
+    /// <summary>
+    /// B9, sobre un montaje vacío: dos Resistencia_330 (huella de 4 huecos). A R1 se le arrastra la pata 2 por el camino del ratón
+    /// de c24 a c23 (3 huecos) y a R2 se le teclea 7 en el inspector; PinHoles respeta la separación, el 3D pinta dos patas dobladas
+    /// como tubo, Deshacer y Rehacer recorren el paso, la BOM no cambia y queda <c>autoprueba-patas.png</c>.
+    /// </summary>
+    private async Task<string> SelfTestLegsAsync(string dist)
+    {
+        var session = Session!;
+        session.Clear();
+        var views = session.Views;
+        string r1 = views.AddComponent("Resistencia_330", anchor3D: new Hole("c", 20));
+        string r2 = views.AddComponent("Resistencia_330", anchor3D: new Hole("c", 30));
+        session.ViewsChanged();
+        var def = views.Catalog.Get("Resistencia_330");
+        string bom = Core.Bom.BillOfMaterials.Csv(Core.Bom.BillOfMaterials.Build(views.Circuit, views.Layout, views.Catalog));
+        string Holes(string r) => string.Join(" ", AutoPlace3D.PinHoles(session.Board, views.Layout.PlacementOf(r)!, views.Circuit, views.Catalog).Select(x => x.Hole));
+
+        // Arrastre de la pata 2 de R1 (clavada en c24) hasta c23.
+        session.SelectReference(r1);
+        var pin = new Ray(AutoPlace3D.PinPosition(views.Layout.PlacementOf(r1)!, def.Pin("2")).Position.ToNumerics() + Vec3.UnitY * 0.1f, -Vec3.UnitY);
+        var target = new Ray(session.Board.Position(new Hole("c", 23)).ToNumerics() + Vec3.UnitY * 0.1f, -Vec3.UnitY);
+        session.PressAt(pin, new Point2(100, 100));
+        bool kept = session.MoveTo(target, new Point2(120, 100));
+        bool dropped = session.ReleaseAt(target, new Point2(120, 100));
+        if (!kept || !dropped || session.Notice is not null || views.Circuit.Component(r1).LegSpan != 3 || Holes(r1) != "c20 c23")
+        {
+            throw new InvalidDataException($"Autoprueba: arrastrar la pata 2 de {r1} a c23 dejó separación {views.Circuit.Component(r1).LegSpan} en {Holes(r1)} (gesto {kept}/{dropped}, aviso «{session.Notice}»; se esperaban 3 y c20 c23).");
+        }
+
+        // 7 huecos tecleados en el inspector para R2.
+        ShowInspectorTab();
+        session.SelectReference(r2);
+        Refresh();
+        double shown = Inspector.LegSpanValue;
+        Inspector.CommitLegSpan(7);
+        if (shown != 4 || views.Circuit.Component(r2).LegSpan != 7 || Holes(r2) != "c30 c37" || session.Views.History.UndoLabel != $"patas de {r2}")
+        {
+            throw new InvalidDataException($"Autoprueba: el inspector enseñaba {shown} huecos y tras teclear 7 {r2} tiene separación {views.Circuit.Component(r2).LegSpan} en {Holes(r2)} con Deshacer «{session.Views.History.UndoLabel}» (se esperaban 4, 7, c30 c37 y «patas de {r2}»).");
+        }
+
+        Invoke("edit.undo");
+        string afterUndo = Holes(r2);
+        Invoke("edit.redo");
+        string afterRedo = Holes(r2);
+        if (afterUndo != "c30 c34" || afterRedo != "c30 c37")
+        {
+            throw new InvalidDataException($"Autoprueba: Deshacer dejó {r2} en {afterUndo} y Rehacer en {afterRedo} (se esperaban c30 c34 y c30 c37).");
+        }
+
+        string bomAfter = Core.Bom.BillOfMaterials.Csv(Core.Bom.BillOfMaterials.Build(views.Circuit, views.Layout, views.Catalog));
+        Refresh();
+        Canvas.Assembly.Paint(read: false);
+        if (bomAfter != bom || Canvas.Assembly.BentLegsPainted != 2)
+        {
+            throw new InvalidDataException($"Autoprueba: la BOM {(bomAfter == bom ? "no cambió" : "cambió")} y el 3D pintó {Canvas.Assembly.BentLegsPainted} patas dobladas (se esperaban igual y 2).");
+        }
+
+        var camera = new OrbitCamera { Target = session.Board.Position(new Hole("c", 28)).ToNumerics(), Distance = 0.075f, Yaw = 0.35f, Pitch = 0.55f };
+        File.WriteAllBytes(Path.Combine(dist, "autoprueba-patas.png"), await PngImage.EncodeAsync(Canvas.Assembly.RenderScene(1280, 720, camera), 1280, 720, BitmapAlphaMode.Premultiplied));
+        return $"patas: {r1} a 3 huecos arrastrando la pata (c20 c23), {r2} a 7 desde el inspector (c30 c37) con deshacer y rehacer; 2 patas dobladas pintadas; BOM igual; captura 1280x720\n";
     }
 
     private static IEnumerable<DependencyObject> Descendants(DependencyObject root)
