@@ -18,4 +18,10 @@ Decisión: la ruta de datos es GLB + `extras`, con un script bpy por lote que ex
 
 ## 2. WinUI 3 + TerraFX + AOT con un cubo: pendiente (espera aprobación del plan)
 ## 3. MNA de divisor y LED: pendiente
-## 4. Dependencia de FFmpeg en `GpuDevice` de Rodaje: pendiente
+## 4. Dependencia de FFmpeg en el código GPU de Rodaje (31-oct): extracto viable con un corte
+
+- `Rodaje.Media/Gpu/GpuDevice.cs` (518 líneas): solo ~10 líneas tocan FFmpeg (el contexto D3D11VA para decodificar por hardware, `_hardwareDevice`, creado si `videoSupport`). El resto es D3D11 puro por TerraFX. Sacarlo a `Rodaje.Gpu` exige mover esa parte a una extensión en `Rodaje.Media` (`GpuDevice.CreateHardwareContext`), cambio pequeño.
+- `CompositionSwapChain.cs` (308 líneas), `ShaderCompiler.cs` (60), `ShaderCache.cs` (160): sin FFmpeg.
+- `TitleRasterizer` (4 archivos, ~1.960 líneas): 1 mención de FFmpeg en `.Text.cs`; depende de `Rodaje.Render` entero (fuentes, estilos). Para Unicomp basta un rasterizador de etiquetas mucho más simple: no se extrae.
+
+Decisión: el paquete compartido sería `Rodaje.Gpu` con `GpuDevice` (sin la parte D3D11VA), `CompositionSwapChain`, `ShaderCompiler` y `ShaderCache`, ~1.000 líneas, y Rodaje lo consume. Queda para cuando Daniel apruebe el plan (regla de código compartido).
