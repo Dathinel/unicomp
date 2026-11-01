@@ -65,6 +65,7 @@ Al abrir se ve la Protoboard 830 en el centro (en vez del cubo) y la barra de es
 2. **Cumplir un paso:** coloca la resistencia de 1 kΩ en cualquier sitio (no hace falta el sugerido): el paso pasa a «✓», el estado dice «Paso cumplido» y «Siguiente» se enciende. Púlsalo: el paso 2 se resalta y las marcas pasan al LED.
 3. **Conectar:** en un paso «Cable…», los dos pines a unir se marcan en magenta en 3D y, en «Esquema», con un anillo magenta. Al cablearlos (por huecos o pin a pin) el paso se cumple.
 4. **Sobra:** pon un cable entre dos pines que la guía no pida: el estado lo dice («Sobra el cable…») y el paso «Comprueba» no se cumple hasta que lo quites (Ctrl+Z).
-5. **Lista de materiales:** botón «Lista de materiales…» pide un `.csv`; ábrelo con Excel o el Bloc de notas: componentes con cantidad, valor y referencias, y cables por color con el largo total en cm.
+5. **Lista de materiales:** botón «Lista de materiales…» pide un `.csv`; ábrelo con Excel o el Bloc de notas: componentes con cantidad, valor y referencias, y cables por color con el largo total en cm. `distutoprueba-bom.csv` es el de la autoprueba (3 piezas, 3 colores).
+6. **Autoprueba:** `Unicomp.bat -Autoprueba` arma el montaje de `led-basico.json` sin ratón y deja `distutoprueba.png` (LED encendido, puntos de corriente y lectura «12,00 V»), `.svg`, `.txt` y `-bom.csv`; si algo de arriba falla, compara con lo que ella consigue.
 
 Qué no hay todavía: texturas (las serigrafías salen en color plano), aviso de colisión entre cuerpos de piezas (solo entre patas), orbitar arrastrando desde encima de una pieza clavada (mueve la pieza), color del cable exigido por la guía, osciloscopio.

@@ -15,3 +15,4 @@
 - Multímetro («Medir»): dos puntas por clic en hueco o pin; V entre ellas, I si abrazan un solo componente de dos terminales, Ω con la simulación en pausa. Lectura flotante sobre la segunda punta y a la derecha de la barra de estado.
 - Pulsadores e interruptores llevan su estado en `ComponentInstance.Closed`: un clic en la pieza lo alterna (con deshacer); llega al simulador y a los avisos.
 - La autoprueba simula 0,5 s en vivo, exige el LED encendido a ≈10 mA y mide 12 V entre rieles con el multímetro.
+- Unidas las ramas `app-vivo`, `app-edicion` y `core-guiado` en `main`. La autoprueba abre `guias/led-basico.json`, comprueba que su propio montaje cumple los 7 pasos y deja la lista de materiales (3 filas de piezas, 3 de cables) en `distutoprueba-bom.csv`.
