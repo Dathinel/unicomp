@@ -1,0 +1,196 @@
+{
+  "version": 1,
+  "circuit": {
+    "name": "Lab v1",
+    "components": [
+      {
+        "reference": "V1",
+        "definitionId": "fuente_dc",
+        "closed": false
+      },
+      {
+        "reference": "R1",
+        "definitionId": "resistencia_330",
+        "value": 470,
+        "closed": false
+      },
+      {
+        "reference": "LED1",
+        "definitionId": "led_5mm_rojo",
+        "closed": false
+      }
+    ],
+    "wires": [
+      {
+        "id": "w1",
+        "a": {
+          "component": "V1",
+          "pin": "\u002B"
+        },
+        "b": {
+          "component": "R1",
+          "pin": "1"
+        },
+        "color": "rojo"
+      },
+      {
+        "id": "w2",
+        "a": {
+          "component": "R1",
+          "pin": "2"
+        },
+        "b": {
+          "component": "LED1",
+          "pin": "K"
+        }
+      }
+    ],
+    "nextWireId": 3
+  },
+  "layout3D": {
+    "board": "Points830",
+    "placements": [
+      {
+        "reference": "V1",
+        "position": {
+          "x": -0.12,
+          "y": 0,
+          "z": -0.06,
+          "length": 0.13416408
+        },
+        "rotationDegrees": 0
+      },
+      {
+        "reference": "R1",
+        "position": {
+          "x": -0.030480001,
+          "y": 0,
+          "z": 0.00889,
+          "length": 0.03175
+        },
+        "rotationDegrees": 0,
+        "anchor": {
+          "row": "c",
+          "column": 20
+        }
+      },
+      {
+        "reference": "LED1",
+        "position": {
+          "x": -0.00508,
+          "y": 0,
+          "z": 0.00889,
+          "length": 0.0102390675
+        },
+        "rotationDegrees": 0,
+        "anchor": {
+          "row": "c",
+          "column": 30
+        }
+      }
+    ],
+    "wires": [
+      {
+        "id": "c1",
+        "a": {
+          "pin": {
+            "component": "V1",
+            "pin": "\u002B"
+          }
+        },
+        "b": {
+          "hole": {
+            "row": "a",
+            "column": 20
+          }
+        },
+        "color": "rojo",
+        "circuitWireId": "w1"
+      },
+      {
+        "id": "c2",
+        "a": {
+          "hole": {
+            "row": "a",
+            "column": 24
+          }
+        },
+        "b": {
+          "hole": {
+            "row": "a",
+            "column": 30
+          }
+        },
+        "color": "amarillo"
+      }
+    ],
+    "nextWireId": 3
+  },
+  "schematic": {
+    "symbols": [
+      {
+        "reference": "V1",
+        "position": {
+          "x": 0,
+          "y": 0
+        },
+        "rotation": 0,
+        "mirrored": false
+      },
+      {
+        "reference": "R1",
+        "position": {
+          "x": 12,
+          "y": 0
+        },
+        "rotation": 0,
+        "mirrored": false
+      },
+      {
+        "reference": "LED1",
+        "position": {
+          "x": 6,
+          "y": 0
+        },
+        "rotation": 0,
+        "mirrored": false
+      }
+    ],
+    "wires": [
+      {
+        "wireId": "w1",
+        "points": [
+          {
+            "x": 0,
+            "y": -1
+          },
+          {
+            "x": 11,
+            "y": -1
+          },
+          {
+            "x": 11,
+            "y": 0
+          }
+        ]
+      },
+      {
+        "wireId": "w2",
+        "points": [
+          {
+            "x": 13,
+            "y": 0
+          },
+          {
+            "x": 7,
+            "y": 0
+          },
+          {
+            "x": 7,
+            "y": 0
+          }
+        ]
+      }
+    ]
+  }
+}

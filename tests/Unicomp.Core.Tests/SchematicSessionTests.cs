@@ -104,7 +104,7 @@ public class SchematicSessionTests
         Assert.Null(s.BeginEditValue(new Point2(50, 50)));
         Assert.Equal("330 Ω", s.BeginEditValue(new Point2(10, 10)));
         Assert.Equal(r, s.EditingReference);
-        Assert.Contains("4.7 kΩ", s.CommitValue("4.7k"));
+        Assert.Contains("4,7 kΩ", s.CommitValue("4.7k"));
         Assert.Equal(4700, editor.Views.Circuit.Component(r).Value);
         Assert.Null(s.EditingReference);
         s.BeginEditValue(new Point2(10, 10));
@@ -115,5 +115,45 @@ public class SchematicSessionTests
         editor.Views.RemoveComponent(r);
         Assert.Null(s.CommitValue("1k"));
         Assert.Empty(editor.Views.Circuit.Components);
+    }
+
+    [Fact]
+    public void Ctrl_click_select_all_and_rectangle_build_a_multiselection()
+    {
+        var editor = new EditorSession(TestCatalog.Create());
+        var s = editor.Schematic;
+        var r = editor.Views.AddComponent("resistencia_330", new Point2(10, 10));
+        var led = editor.Views.AddComponent("led_5mm_rojo", new Point2(20, 14));
+        var v = editor.Views.AddComponent("fuente_dc", new Point2(40, 40));
+        s.Press(new Point2(10, 10));
+        s.Release(new Point2(10, 10));
+        Assert.Null(s.Press(new Point2(20, 14), extend: true));
+        Assert.Equal(SchematicDrag.None, s.Drag);
+        Assert.Null(s.Release(new Point2(20, 14)));
+        Assert.Equal([r, led], s.Selection);
+        Assert.Equal(led, s.SelectedReference);
+        s.Press(new Point2(20, 14), extend: true);
+        Assert.Equal([r], s.Selection);
+        // Un rectángulo desde el vacío que abarca R y LED enteros, pero no la fuente.
+        Assert.Null(s.Press(new Point2(5, 5)));
+        Assert.Equal(SchematicDrag.Rectangle, s.Drag);
+        Assert.Empty(s.Selection);
+        Assert.True(s.Move(new Point2(25, 18)));
+        Assert.Equal((new Point2(5, 5), new Point2(25, 18)), s.Rectangle);
+        Assert.Equal("2 seleccionados.", s.Release(new Point2(25, 18)));
+        Assert.Null(s.Rectangle);
+        Assert.Equal([r, led], s.Selection);
+        // Pulsar y soltar en el vacío sin arrastrar solo deselecciona.
+        s.Press(new Point2(5, 5));
+        Assert.Null(s.Release(new Point2(5, 5)));
+        Assert.Empty(s.Selection);
+        s.SelectAll();
+        Assert.Equal([r, led, v], s.Selection);
+        Assert.True(s.DeleteSelected());
+        Assert.Empty(editor.Views.Circuit.Components);
+        Assert.Equal("quitar 3 piezas", editor.Views.History.UndoLabel);
+        editor.Undo();
+        Assert.Equal(3, editor.Views.Circuit.Components.Count);
+        Assert.Empty(s.Selection);
     }
 }

@@ -7,7 +7,7 @@ using Unicomp.Core.Serialization;
 
 namespace Unicomp.Core.Sync;
 
-/// <summary>Mantiene Layout3D y Schematic coherentes con el Circuit (D-001): editar en cualquier vista actualiza el Circuit y la otra vista solo rellena lo que le falta.</summary>
+/// <summary>Mantiene Layout3D y Schematic coherentes con el Circuit (D-001): editar en cualquier vista actualiza el Circuit y la otra vista solo rellena lo que le falta. Cada método público es un paso de deshacer con su etiqueta.</summary>
 public sealed class CircuitViews(ComponentCatalog catalog, Assembly assembly)
 {
     public ComponentCatalog Catalog { get; } = catalog;
@@ -26,10 +26,9 @@ public sealed class CircuitViews(ComponentCatalog catalog, Assembly assembly)
     public string AddComponent(string definitionId, Point2? schematicPosition = null, Hole? anchor3D = null, double? value = null, float rotation3D = 0)
     {
         var def = Catalog.Get(definitionId);
-        var reference = "";
-        Edit(anchor3D is not null, () =>
+        var reference = Circuit.NewReference(def.ReferencePrefix);
+        Edit($"colocar {reference}", anchor3D is not null, () =>
         {
-            reference = Circuit.NewReference(def.ReferencePrefix);
             Circuit.Components.Add(new ComponentInstance(reference, definitionId, value));
             if (schematicPosition is { } p) Schematic.Place(new SymbolPlacement(reference, p));
             if (anchor3D is { } h) Plug(reference, h, rotation3D);
@@ -37,43 +36,46 @@ public sealed class CircuitViews(ComponentCatalog catalog, Assembly assembly)
         return reference;
     }
 
-    public void RemoveComponent(string reference) => Edit(false, () =>
+    public void RemoveComponent(string reference) => Edit($"quitar {reference}", false, () =>
     {
         Circuit.Remove(reference);
         Layout.Remove(reference);
         Schematic.Remove(reference);
     });
 
+    /// <summary>Quita varias piezas (la multiselección) en un solo paso de deshacer.</summary>
+    public void RemoveComponents(IReadOnlyCollection<string> references)
+    {
+        ArgumentNullException.ThrowIfNull(references);
+        Group(references.Count == 1 ? $"quitar {references.First()}" : $"quitar {references.Count} piezas", () => { foreach (var r in references) RemoveComponent(r); });
+    }
+
     /// <summary>Desde el esquema: cable lógico pin a pin; el 3D tiende uno recto.</summary>
     public Wire Connect(PinRef a, PinRef b, string? color = null)
     {
         Wire? wire = null;
-        Edit(false, () => wire = Circuit.Connect(a, b, color));
+        Edit($"conectar {a} con {b}", false, () => wire = Circuit.Connect(a, b, color));
         return wire!;
     }
 
     /// <summary>Desde el esquema: quita el cable lógico y su cable 3D; si la protoboard sigue uniendo los pines, el cable vuelve.</summary>
-    public void Disconnect(string circuitWireId) => Edit(false, () =>
+    public void Disconnect(string circuitWireId) => Edit($"quitar el cable {circuitWireId}", false, () =>
     {
         Circuit.Wires.RemoveAll(w => w.Id == circuitWireId);
         Layout.Wires.RemoveAll(w => w.CircuitWireId == circuitWireId);
     });
 
     /// <summary>Abre o cierra un interruptor o pulsador.</summary>
-    public void SetClosed(string reference, bool closed) => Edit(false, () =>
-    {
-        int i = Circuit.Components.FindIndex(c => c.Reference == reference);
-        if (i >= 0) Circuit.Components[i] = Circuit.Components[i] with { Closed = closed };
-    });
+    public void SetClosed(string reference, bool closed) => Edit(closed ? $"cerrar {reference}" : $"abrir {reference}", false, () => Replace(reference, c => c with { Closed = closed }));
 
-    public void MoveSymbol(string reference, Point2 position) => Edit(false, visual: true, apply: () => Schematic.Place(Symbol(reference) with { Position = position }));
+    public void MoveSymbol(string reference, Point2 position) => Edit($"mover {reference}", false, visual: true, apply: () => Schematic.Place(Symbol(reference) with { Position = position }));
 
-    public void RotateSymbol(string reference) => Edit(false, visual: true, apply: () => Schematic.Place(Symbol(reference) with { Rotation = (Symbol(reference).Rotation + 1) % 4 }));
+    public void RotateSymbol(string reference) => Edit($"girar {reference}", false, visual: true, apply: () => Schematic.Place(Symbol(reference) with { Rotation = (Symbol(reference).Rotation + 1) % 4 }));
 
-    public void FlipSymbol(string reference) => Edit(false, visual: true, apply: () => Schematic.Place(Symbol(reference) with { Mirrored = !Symbol(reference).Mirrored }));
+    public void FlipSymbol(string reference) => Edit($"voltear {reference}", false, visual: true, apply: () => Schematic.Place(Symbol(reference) with { Mirrored = !Symbol(reference).Mirrored }));
 
     /// <summary>Mueve un vértice interior de un cable del esquema; los extremos los fijan los pines.</summary>
-    public void MoveWireVertex(string wireId, int index, Point2 position) => Edit(false, visual: true, apply: () =>
+    public void MoveWireVertex(string wireId, int index, Point2 position) => Edit($"mover el cable {wireId}", false, visual: true, apply: () =>
     {
         var i = Schematic.Wires.FindIndex(w => w.WireId == wireId);
         if (i < 0 || index <= 0 || index >= Schematic.Wires[i].Points.Count - 1) throw new ArgumentOutOfRangeException(nameof(index), $"El cable {wireId} no tiene vértice interior {index}.");
@@ -83,22 +85,79 @@ public sealed class CircuitViews(ComponentCatalog catalog, Assembly assembly)
     });
 
     /// <summary>Valor propio de la instancia (ohmios, faradios, voltios…); null vuelve al del catálogo.</summary>
-    public void SetValue(string reference, double? value) => Edit(false, () =>
+    public void SetValue(string reference, double? value) => Edit($"valor de {reference}", false, () => Replace(reference, c => c with { Value = value }));
+
+    /// <summary>El mismo valor para varias piezas en un solo paso de deshacer («valor de 3 piezas»).</summary>
+    public void SetValue(IReadOnlyCollection<string> references, double? value)
     {
-        var i = Circuit.Components.FindIndex(c => c.Reference == reference);
-        if (i < 0) throw new KeyNotFoundException($"No existe {reference}.");
-        Circuit.Components[i] = Circuit.Components[i] with { Value = value };
+        ArgumentNullException.ThrowIfNull(references);
+        Group($"valor de {references.Count} piezas", () => { foreach (var r in references) SetValue(r, value); });
+    }
+
+    /// <summary>Notas del alumno sobre la pieza; vacío o null las quita.</summary>
+    public void SetNotes(string reference, string? notes) => Edit($"notas de {reference}", false, () => Replace(reference, c => c with { Notes = string.IsNullOrWhiteSpace(notes) ? null : notes.Trim() }));
+
+    /// <summary>Cambia la referencia (R1 → R7) en el Circuit, los cables y las dos vistas. False si está vacía, repetida o es la misma: no se edita nada.</summary>
+    public bool SetReference(string reference, string newReference)
+    {
+        ArgumentNullException.ThrowIfNull(newReference);
+        newReference = newReference.Trim();
+        if (newReference.Length == 0 || newReference == reference || Circuit.Components.Any(c => c.Reference == newReference)) return false;
+        Edit($"renombrar {reference} a {newReference}", false, () =>
+        {
+            Replace(reference, c => c with { Reference = newReference });
+            PinRef Pin(PinRef p) => p.Component == reference ? p with { Component = newReference } : p;
+            Terminal At(Terminal t) => t.Pin is { } p ? Terminal.Of(Pin(p)) : t;
+            for (var i = 0; i < Circuit.Wires.Count; i++) Circuit.Wires[i] = Circuit.Wires[i] with { A = Pin(Circuit.Wires[i].A), B = Pin(Circuit.Wires[i].B) };
+            for (var i = 0; i < Layout.Placements.Count; i++) if (Layout.Placements[i].Reference == reference) Layout.Placements[i] = Layout.Placements[i] with { Reference = newReference };
+            for (var i = 0; i < Layout.Wires.Count; i++) Layout.Wires[i] = Layout.Wires[i] with { A = At(Layout.Wires[i].A), B = At(Layout.Wires[i].B) };
+            for (var i = 0; i < Schematic.Symbols.Count; i++) if (Schematic.Symbols[i].Reference == reference) Schematic.Symbols[i] = Schematic.Symbols[i] with { Reference = newReference };
+        });
+        return true;
+    }
+
+    /// <summary>Color del cable físico (nombre de la paleta de EditorSession.WireColors).</summary>
+    public void SetWireColor(string layoutWireId, string color) => Edit($"color del cable {layoutWireId}", false, visual: true, apply: () =>
+    {
+        var i = Layout.Wires.FindIndex(w => w.Id == layoutWireId);
+        if (i < 0) throw new KeyNotFoundException($"No existe el cable {layoutWireId}.");
+        Layout.Wires[i] = Layout.Wires[i] with { Color = color };
     });
+
+    public void SetName(string name) => Edit("nombre del montaje", false, visual: true, apply: () => Circuit.Name = name);
+
+    /// <summary>Alumno, asignatura y notas del montaje; null deja el campo como está.</summary>
+    public void SetInfo(string? student = null, string? subject = null, string? notes = null) => Edit("datos del montaje", false, visual: true, apply: () =>
+    {
+        Assembly.Student = student ?? Assembly.Student;
+        Assembly.Subject = subject ?? Assembly.Subject;
+        Assembly.Notes = notes ?? Assembly.Notes;
+    });
+
+    public void AddMeasurement(NotedMeasurement measurement) => Edit("anotar medida", false, visual: true, apply: () => Assembly.Measurements.Add(measurement));
+
+    /// <summary>Tipo de protoboard y rieles partidos (D-005): las redes se recalculan; lo que quede fuera de la placa nueva sigue donde estaba y avisa.</summary>
+    public void SetBoard(BreadboardKind kind, bool splitRails) => Edit("protoboard", true, () => { Layout.Board = kind; Layout.SplitRails = splitRails; });
 
     private SymbolPlacement Symbol(string reference) => Schematic.SymbolOf(reference) ?? throw new KeyNotFoundException($"{reference} no está en el esquema.");
 
+    private void Replace(string reference, Func<ComponentInstance, ComponentInstance> change)
+    {
+        var i = Circuit.Components.FindIndex(c => c.Reference == reference);
+        if (i < 0) throw new KeyNotFoundException($"No existe {reference}.");
+        Circuit.Components[i] = change(Circuit.Components[i]);
+    }
+
     /// <summary>Desde el 3D: clava el primer pin del componente en un hueco; las uniones por la protoboard pasan al Circuit.</summary>
-    public void Place3D(string reference, Hole anchor, float rotationDegrees = 0) => Edit(true, () => Plug(reference, anchor, rotationDegrees));
+    public void Place3D(string reference, Hole anchor, float rotationDegrees = 0, string? label = null) => Edit(label ?? $"mover {reference}", true, () => Plug(reference, anchor, rotationDegrees));
 
     /// <summary>Desde el 3D: cable físico entre huecos o pines; el Circuit recibe los cables lógicos que haga falta.</summary>
-    public void Connect3D(Terminal a, Terminal b, string? color = null) => Edit(true, () => Layout.AddWire(a, b, color));
+    public void Connect3D(Terminal a, Terminal b, string? color = null) => Edit($"cable de {a} a {b}", true, () => Layout.AddWire(a, b, color));
 
-    public void Disconnect3D(string layoutWireId) => Edit(true, () => Layout.Wires.RemoveAll(w => w.Id == layoutWireId));
+    public void Disconnect3D(string layoutWireId) => Edit($"quitar el cable {layoutWireId}", true, () => Layout.Wires.RemoveAll(w => w.Id == layoutWireId));
+
+    /// <summary>Varias ediciones como un solo paso de deshacer con esa etiqueta.</summary>
+    public void Group(string label, Action edits) => History.Group(label, edits);
 
     public void Undo() => History.Undo();
     public void Redo() => History.Redo();
@@ -107,7 +166,7 @@ public sealed class CircuitViews(ComponentCatalog catalog, Assembly assembly)
 
     private void Plug(string reference, Hole anchor, float rotationDegrees)
     {
-        var board = new Breadboard(Layout.Board ?? throw new InvalidOperationException("El montaje no tiene protoboard."));
+        var board = Layout.NewBoard() ?? throw new InvalidOperationException("El montaje no tiene protoboard.");
         var def = Catalog.Get(Circuit.Component(reference).DefinitionId);
         var old = Layout.PlacementOf(reference) is { } p ? Layout3D.AutoPlace3D.PinHoles(board, p, def).ToList() : [];
         Layout.Place(Layout3D.AutoPlace3D.PlacementAt(board, def, reference, anchor, rotationDegrees));
@@ -126,13 +185,13 @@ public sealed class CircuitViews(ComponentCatalog catalog, Assembly assembly)
     }
 
     /// <summary>Cada edición es un salto entre dos instantáneas de montaje.json: deshacer y rehacer son exactos.</summary>
-    private void Edit(bool from3D, Action apply, bool visual = false)
+    private void Edit(string label, bool from3D, Action apply, bool visual = false)
     {
         var before = AssemblyJson.Write(Assembly);
         apply();
         Reconcile(from3D);
         var after = AssemblyJson.Write(Assembly);
-        History.Execute(() => { Assembly = AssemblyJson.Read(after); Bump(visual); }, () => { Assembly = AssemblyJson.Read(before); Bump(visual); });
+        History.Execute(label, () => { Assembly = AssemblyJson.Read(after); Bump(visual); }, () => { Assembly = AssemblyJson.Read(before); Bump(visual); });
     }
 
     private void Bump(bool visual)

@@ -24,7 +24,7 @@ public sealed class Breadboard
     public BreadboardKind Kind { get; }
     public int Columns { get; }
     public int RailHoles { get; }
-    /// <summary>Rieles partidos por la mitad (algunas 830 vienen así). Provisional (D-005): por defecto continuos, sin guardar en el montaje ni elegir en la app.</summary>
+    /// <summary>Rieles partidos por la mitad (algunas 830 vienen así; D-005). Por defecto continuos; el montaje lo guarda en Layout3D.SplitRails.</summary>
     public bool SplitRails { get; init; }
     public int NetCount => Columns * 2 + RailRows.Length * (SplitRails ? 2 : 1);
     public int HoleCount => Columns * TerminalRows.Length + RailHoles * RailRows.Length;

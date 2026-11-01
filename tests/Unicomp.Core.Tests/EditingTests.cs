@@ -199,7 +199,7 @@ public class EditingTests
 
         views.SetValue(r, SymbolShapes.ParseValue("4,7 kΩ"));
         Assert.Equal(4700, views.Circuit.Component(r).Value!.Value, 1e-6);
-        Assert.Equal("4.7 kΩ", SymbolShapes.ValueText(views.Catalog.Get("resistencia_330"), views.Circuit.Component(r).Value));
+        Assert.Equal("4,7 kΩ", SymbolShapes.ValueText(views.Catalog.Get("resistencia_330"), views.Circuit.Component(r).Value));
         views.Undo();
         Assert.Null(views.Circuit.Component(r).Value);
         Assert.Equal(1e-7, SymbolShapes.ParseValue("100nF")!.Value, 1e-15);

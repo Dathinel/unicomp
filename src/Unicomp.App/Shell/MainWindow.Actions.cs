@@ -113,6 +113,10 @@ internal sealed partial class MainWindow
                 if (Canvas.ShowingSchematic) session.Schematic.DeleteSelected(); else session.DeleteSelected();
                 Refresh();
                 break;
+            case "edit.selectAll":
+                if (Canvas.ShowingSchematic) session.Schematic.SelectAll(); else session.SelectAll();
+                Refresh();
+                break;
             case "edit.rotate":
                 if (Canvas.ShowingSchematic) session.Schematic.RotateSelected(); else session.Rotate();
                 Refresh();

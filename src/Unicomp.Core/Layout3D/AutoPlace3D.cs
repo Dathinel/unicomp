@@ -21,7 +21,7 @@ public static class AutoPlace3D
         ArgumentNullException.ThrowIfNull(circuit);
         ArgumentNullException.ThrowIfNull(layout);
         ArgumentNullException.ThrowIfNull(catalog);
-        var board = layout.Board is { } kind ? new Breadboard(kind) : null;
+        var board = layout.NewBoard();
         var used = new HashSet<Hole>();
         foreach (var p in layout.Placements)
             foreach (var (_, h) in PinHoles(board, p, catalog.Get(circuit.Component(p.Reference).DefinitionId))) used.Add(h);
@@ -69,7 +69,7 @@ public static class AutoPlace3D
         ArgumentNullException.ThrowIfNull(circuit);
         ArgumentNullException.ThrowIfNull(layout);
         ArgumentNullException.ThrowIfNull(catalog);
-        var board = layout.Board is { } kind ? new Breadboard(kind) : null;
+        var board = layout.NewBoard();
         var builder = new NetBuilder(board);
         foreach (var p in layout.Placements)
         {
@@ -87,7 +87,7 @@ public static class AutoPlace3D
         ArgumentNullException.ThrowIfNull(circuit);
         ArgumentNullException.ThrowIfNull(layout);
         ArgumentNullException.ThrowIfNull(catalog);
-        var board = layout.Board is { } kind ? new Breadboard(kind) : null;
+        var board = layout.NewBoard();
         return layout.Placements.Where(p => p.Reference != except)
             .SelectMany(p => PinHoles(board, p, catalog.Get(circuit.Component(p.Reference).DefinitionId)).Select(x => x.Hole))
             .Concat(layout.Wires.SelectMany(w => new[] { w.A.Hole, w.B.Hole }).OfType<Hole>())
@@ -173,7 +173,7 @@ public static class AutoPlace3D
     {
         ArgumentNullException.ThrowIfNull(wire);
         ArgumentNullException.ThrowIfNull(layout);
-        var board = layout.Board is { } kind ? new Breadboard(kind) : null;
+        var board = layout.NewBoard();
         var a = Position(wire.A, circuit, layout, catalog, board);
         var b = Position(wire.B, circuit, layout, catalog, board);
         if (a is null || b is null) return null;
