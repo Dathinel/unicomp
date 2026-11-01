@@ -91,6 +91,14 @@ public sealed class EditorSession
     /// <summary>«N componentes · M cables», con el plural bien (fallo 5 del repaso con ratón).</summary>
     public string Status => $"{Plural(Views.Circuit.Components.Count, "componente")} · {Plural(Views.Layout.Wires.Count, "cable")}";
 
+    /// <summary>Piezas del esquema a las que el montaje no encontró sitio (B10): se clavan a mano con <see cref="BeginMove(string)"/> o se quitan.</summary>
+    public IReadOnlyList<string> Unplaced => Views.Circuit.Components.Where(c => Views.Layout.PlacementOf(c.Reference) is null).Select(c => c.Reference).ToList();
+
+    /// <summary>«3 piezas sin sitio (R7, R8, LED3): colócalas a mano.», o null si todas tienen sitio.</summary>
+    public string? UnplacedNotice => Unplaced is { Count: > 0 } u
+        ? $"{Plural(u.Count, "pieza")} sin sitio ({string.Join(", ", u)}): {(u.Count == 1 ? "colócala" : "colócalas")} a mano."
+        : null;
+
     private static string Plural(int count, string noun) => $"{count} {noun}{(count == 1 ? "" : "s")}";
 
     public void BeginPlace(string definitionId)
@@ -151,7 +159,7 @@ public sealed class EditorSession
     /// <summary>Ratón movido con el botón pulsado. Devuelve si la sesión se queda el gesto (mueve una pieza) o la App puede orbitar.</summary>
     public bool MoveTo(Ray ray, Point2 screen)
     {
-        if (_moveCandidate is { } reference && Dragged(screen)) { _moveCandidate = null; BeginMove(reference); }
+        if (_moveCandidate is { } reference && Dragged(screen)) { _moveCandidate = null; StartMove(reference); }
         MoveCursor(ray);
         return Mode == EditorMode.Move || _moveCandidate is not null;
     }
@@ -223,15 +231,24 @@ public sealed class EditorSession
 
     /// <summary>Botón pulsado sobre un componente clavado: empieza a arrastrarlo. Devuelve si hay algo que mover.</summary>
     public bool BeginMove(Ray ray) =>
-        Mode == EditorMode.Select && PickWire(ray) is null && Pick(ray) is { } reference && BeginMove(reference);
+        Mode == EditorMode.Select && PickWire(ray) is null && Pick(ray) is { } reference && StartMove(reference);
 
-    private bool BeginMove(string reference)
+    /// <summary>Desde el aviso de «sin sitio» o el inspector: mueve la pieza o, si no tiene sitio, la lleva como fantasma hasta el clic que la clava. Falso si no existe o vive fuera de la placa.</summary>
+    public bool BeginMove(string reference)
     {
-        if (Mode != EditorMode.Select || Views.Layout.PlacementOf(reference) is not { Anchor: not null } p) return false;
+        Cancel();
+        return StartMove(reference);
+    }
+
+    private bool StartMove(string reference)
+    {
+        if (Mode != EditorMode.Select || Views.Circuit.Components.All(c => c.Reference != reference)) return false;
+        var p = Views.Layout.PlacementOf(reference);
+        if (p is { Anchor: null }) return false;
         Mode = EditorMode.Move;
         Moving = reference;
         Placing = Views.Circuit.Component(reference).DefinitionId;
-        PlacingRotation = p.RotationDegrees;
+        PlacingRotation = p?.RotationDegrees ?? 0;
         Ghost = p;
         Select(reference);
         SelectedWire = null;
@@ -297,11 +314,11 @@ public sealed class EditorSession
                 Ghost = null;
                 break;
             case EditorMode.Move when Moving is { } moving:
-                var current = Views.Layout.PlacementOf(moving)!;
-                if (Ghost?.Anchor is { } target && (target != current.Anchor || PlacingRotation != current.RotationDegrees))
+                var current = Views.Layout.PlacementOf(moving);
+                if (Ghost?.Anchor is { } target && (current is null || target != current.Anchor || PlacingRotation != current.RotationDegrees))
                 {
                     if (!Fits(Ghost, _catalog.Get(Placing!), moving)) return;
-                    Views.Place3D(moving, target, PlacingRotation);
+                    Views.Place3D(moving, target, PlacingRotation, current is null ? $"colocar {moving}" : null);
                 }
                 Mode = EditorMode.Select;
                 Moving = null;

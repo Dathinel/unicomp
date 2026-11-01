@@ -5,7 +5,7 @@ using Unicomp.Core.Nets;
 
 namespace Unicomp.Core.Layout3D;
 
-/// <summary>Coloca lo que no tiene posición en columnas libres de la protoboard sin pisar nada, y tiende cables rectos para los cables lógicos sin ruta.</summary>
+/// <summary>Coloca lo que no tiene posición en la protoboard sin pisar nada (en espiral desde el centro) y tiende cables rectos para los cables lógicos sin ruta. Idempotente (B10): una Placement por componente y un cable 3D por conexión del esquema; lo que no cabe queda sin Placement.</summary>
 public static class AutoPlace3D
 {
     private const float OffBoardSpacing = 0.03f;
@@ -13,55 +13,87 @@ public static class AutoPlace3D
     public const float BodyClearance = 0.002f;
     /// <summary>Medio paso: el hueco más cercano es inequívoco y es lo que se dobla una pata.</summary>
     public const float HoleTolerance = Breadboard.Pitch / 2;
-    // c para piezas de un lado y j para las que cruzan el canal hacia arriba; el resto por si no caben ahí (DIP desde e o f).
-    private static readonly string[] AnchorRows = ["c", "j", "e", "f", "a", "b", "d", "g", "h", "i"];
 
     public static void Fill(Circuit.Circuit circuit, Layout3D layout, ComponentCatalog catalog)
     {
         ArgumentNullException.ThrowIfNull(circuit);
         ArgumentNullException.ThrowIfNull(layout);
         ArgumentNullException.ThrowIfNull(catalog);
+        // Una Placement por componente (la última) y ninguna de un componente que ya no existe.
+        for (var i = layout.Placements.Count - 1; i >= 0; i--)
+        {
+            var r = layout.Placements[i].Reference;
+            if (circuit.Components.All(c => c.Reference != r) || layout.Placements.FindLastIndex(p => p.Reference == r) != i) layout.Placements.RemoveAt(i);
+        }
         var board = layout.NewBoard();
-        var used = new HashSet<Hole>();
-        foreach (var p in layout.Placements)
-            foreach (var (_, h) in PinHoles(board, p, catalog.Get(circuit.Component(p.Reference).DefinitionId))) used.Add(h);
-        var offBoard = layout.Placements.Count(p => p.Anchor is null);
-
         foreach (var c in circuit.Components)
         {
             if (layout.PlacementOf(c.Reference) is not null) continue;
             var def = catalog.Get(c.DefinitionId);
-            Placement? placed = null;
-            if (board is not null && def.Footprint is not null)
-            {
-                // Ancla en c para piezas de un lado; en j para las que cruzan el canal (filas negativas).
-                foreach (var (row, col) in AnchorRows.SelectMany(r => Enumerable.Range(1, board.Columns).Select(c => (r, c))))
-                {
-                    if (placed is not null) break;
-                    var candidate = PlacementAt(board, def, c.Reference, new Hole(row, col), 0);
-                    var holes = PinHoles(board, candidate, def).Select(x => x.Hole).ToList();
-                    if (!holes.All(h => board.IsValid(h) && !used.Contains(h))) continue;
-                    if (def.Package == Package.Dip && !CrossesChannel(holes)) continue;
-                    placed = candidate;
-                    // Se reserva la columna entera de cada pin: así quedan huecos libres para los cables que lleguen.
-                    foreach (var h in holes)
-                        foreach (var free in Breadboard.TerminalRows.Where(r => SameSide(r, h.Row))) used.Add(new Hole(free, h.Column));
-                }
-            }
-            placed ??= new Placement(c.Reference, new Vector3(-0.12f, 0, -0.06f - OffBoardSpacing * offBoard++));
-            layout.Place(placed);
+            var placed = board is not null && def.Footprint is not null ? FindFree(board, def, c.Reference, circuit, layout, catalog) : OffBoard(def, c.Reference, circuit, layout, catalog);
+            if (placed is not null) layout.Place(placed);
         }
 
         var builder = Nets(circuit, layout, catalog);
         foreach (var w in circuit.Wires)
         {
-            if (builder.Connected(w.A, w.B)) continue;
+            if (layout.Wires.Any(l => l.CircuitWireId == w.Id) || builder.Connected(w.A, w.B)) continue;
             var a = FreeTerminal(w.A, circuit, layout, catalog, board);
             var b = FreeTerminal(w.B, circuit, layout, catalog, board);
             layout.AddWire(a, b, w.Color, w.Id);
             builder.Wire(a, b);
         }
     }
+
+    /// <summary>Primer sitio donde cabe la pieza, probando los huecos de anclaje en espiral desde el centro de la placa y los cuatro giros en cada uno: cada pata en un hueco de las tiras (nunca en un riel) de una tira distinta y sin otra pata ni cable, y su caja (Bounds) sin cruzar la de otra pieza. Null si de verdad no cabe.</summary>
+    public static Placement? FindFree(Breadboard board, ComponentDefinition definition, string reference, Circuit.Circuit circuit, Layout3D layout, ComponentCatalog catalog)
+    {
+        ArgumentNullException.ThrowIfNull(board);
+        ArgumentNullException.ThrowIfNull(definition);
+        ArgumentNullException.ThrowIfNull(circuit);
+        ArgumentNullException.ThrowIfNull(layout);
+        ArgumentNullException.ThrowIfNull(catalog);
+        var blocked = OccupiedHoles(circuit, layout, catalog).Where(board.IsValid).Select(board.NetOf).ToHashSet();
+        var bodies = Bodies(circuit, layout, catalog);
+        var anchors = Breadboard.TerminalRows.SelectMany(r => Enumerable.Range(1, board.Columns).Select(c => new Hole(r, c))).OrderBy(h => board.Position(h).Length);
+        foreach (var anchor in anchors)
+            for (var rotation = 0; rotation < 360; rotation += 90)
+            {
+                var candidate = PlacementAt(board, definition, reference, anchor, rotation);
+                var holes = PinHoles(board, candidate, definition).Select(x => x.Hole).ToList();
+                if (!holes.All(h => Breadboard.TerminalRows.Contains(h.Row) && board.IsValid(h) && !blocked.Contains(board.NetOf(h)))) continue;
+                // Girada, una pieza puede dejar dos patas en la misma tira (resistencia vertical en f30 y j30): sería un cortocircuito.
+                if (holes.Select(board.NetOf).Distinct().Count() != holes.Count) continue;
+                if (definition.Package == Package.Dip && !CrossesChannel(holes)) continue;
+                if (BoxOf(definition, candidate) is { } box && bodies.Any(box.Intersects)) continue;
+                return candidate;
+            }
+        return null;
+    }
+
+    /// <summary>Sin huella (fuente, módulo con el header de lado): junto a la placa, en la primera plaza de la fila de fuera que esté vacía y cuyo cuerpo no cruce otro.</summary>
+    private static Placement OffBoard(ComponentDefinition definition, string reference, Circuit.Circuit circuit, Layout3D layout, ComponentCatalog catalog)
+    {
+        var bodies = Bodies(circuit, layout, catalog);
+        for (var slot = 0; ; slot++)
+        {
+            var candidate = new Placement(reference, new Vector3(-0.12f, 0, -0.06f - OffBoardSpacing * slot));
+            if (layout.Placements.Any(p => p.Position == candidate.Position)) continue;
+            if (BoxOf(definition, candidate) is { } box && bodies.Any(box.Intersects)) continue;
+            return candidate;
+        }
+    }
+
+    /// <summary>Caja de la pieza colocada (sus Bounds giradas y desplazadas), o null si el catálogo no trae medidas.</summary>
+    public static Aabb? BoxOf(ComponentDefinition definition, Placement placement)
+    {
+        ArgumentNullException.ThrowIfNull(definition);
+        ArgumentNullException.ThrowIfNull(placement);
+        return definition.Bounds?.Placed(placement.Position.ToNumerics(), placement.RotationDegrees);
+    }
+
+    private static List<Aabb> Bodies(Circuit.Circuit circuit, Layout3D layout, ComponentCatalog catalog) =>
+        layout.Placements.Select(p => BoxOf(catalog.Get(circuit.Component(p.Reference).DefinitionId), p)).OfType<Aabb>().ToList();
 
     /// <summary>Redes físicas actuales: pines clavados por su huella más los cables.</summary>
     public static NetBuilder Nets(Circuit.Circuit circuit, Layout3D layout, ComponentCatalog catalog)
@@ -158,7 +190,7 @@ public static class AutoPlace3D
         if (placement is null || board is null) return Terminal.Of(pin);
         var def = catalog.Get(circuit.Component(pin.Component).DefinitionId);
         var pinHole = PinHoles(board, placement, def).FirstOrDefault(x => x.Pin == pin.Pin).Hole;
-        if (pinHole == default) return Terminal.Of(pin);
+        if (pinHole == default || !board.IsValid(pinHole)) return Terminal.Of(pin);
         var taken = OccupiedHoles(circuit, layout, catalog);
         foreach (var row in Breadboard.TerminalRows.Where(r => SameSide(r, pinHole.Row)))
         {

@@ -5,6 +5,8 @@ using Microsoft.UI.Xaml.Controls;
 using Rodaje.App.Services;
 using Unicomp.App.Services.Crashes;
 using Unicomp.App.Services.Notifications;
+using Unicomp.App.Services.Settings;
+using Unicomp.Core.Editor;
 
 namespace Unicomp.App.Shell;
 
@@ -18,6 +20,32 @@ internal sealed partial class MainWindow
     private NotificationAction? _notificationAction;
     private NotificationAction? _notificationSecondaryAction;
     private bool _showingProgress;
+    private string? _unplacedNotified;
+
+    /// <summary>Con el montaje a la vista y piezas sin sitio (B10): «3 piezas sin sitio: colócalas a mano» con un botón que lleva la primera como fantasma hasta el clic; se repite solo cuando cambia la lista o se vuelve del esquema.</summary>
+    private void NotifyUnplaced(EditorSession session)
+    {
+        var notice = Canvas.View == CanvasView.Schematic ? null : session.UnplacedNotice;
+        if (notice == _unplacedNotified)
+        {
+            return;
+        }
+
+        _unplacedNotified = notice;
+        if (notice is null)
+        {
+            return;
+        }
+
+        var first = session.Unplaced[0];
+        Notify(NotificationSeverity.Warning, "Protoboard llena", notice, new NotificationAction($"Colocar {first}", () =>
+        {
+            if (session.BeginMove(first))
+            {
+                Refresh($"Colocando {first}: mueve el ratón sobre la protoboard, R gira, clic clava, Esc cancela.");
+            }
+        }));
+    }
 
     private void SetUpNotifications()
     {
