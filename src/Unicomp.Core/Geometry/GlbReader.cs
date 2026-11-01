@@ -1,0 +1,202 @@
+using System.Buffers.Binary;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace Unicomp.Core.Geometry;
+
+/// <summary>Lector GLB mínimo: nodos, mallas (POSITION/NORMAL/TEXCOORD_0/índices), materiales PBR y <c>extras</c>.</summary>
+public static class GlbReader
+{
+    private const uint MagicGltf = 0x46546C67;
+    private const uint ChunkJson = 0x4E4F534A;
+    private const uint ChunkBin = 0x004E4942;
+
+    public static GlbModel Read(string path) => Read(File.ReadAllBytes(path));
+
+    public static GlbModel Read(ReadOnlyMemory<byte> glb)
+    {
+        var data = glb.Span;
+        if (data.Length < 20 || BinaryPrimitives.ReadUInt32LittleEndian(data) != MagicGltf)
+            throw new InvalidDataException("No es un archivo GLB.");
+        if (BinaryPrimitives.ReadUInt32LittleEndian(data[4..]) != 2)
+            throw new InvalidDataException("Solo se admite GLB versión 2.");
+
+        int offset = 12;
+        GltfJson? json = null;
+        ReadOnlyMemory<byte> bin = default;
+        while (offset + 8 <= data.Length)
+        {
+            int length = (int)BinaryPrimitives.ReadUInt32LittleEndian(data[offset..]);
+            uint type = BinaryPrimitives.ReadUInt32LittleEndian(data[(offset + 4)..]);
+            var chunk = glb.Slice(offset + 8, length);
+            if (type == ChunkJson) json = JsonSerializer.Deserialize(chunk.Span, GltfJsonContext.Default.GltfJson);
+            else if (type == ChunkBin) bin = chunk;
+            offset += 8 + length;
+        }
+        if (json is null) throw new InvalidDataException("El GLB no trae el chunk JSON.");
+
+        var meshes = (json.Meshes ?? []).Select(m => new GlbMesh(m.Name ?? "",
+            m.Primitives.Select(p => new GlbPrimitive(
+                Vector3s(json, bin, p.Attributes.GetValueOrDefault("POSITION", -1)),
+                Vector3s(json, bin, p.Attributes.GetValueOrDefault("NORMAL", -1)),
+                Floats(json, bin, p.Attributes.GetValueOrDefault("TEXCOORD_0", -1), 2),
+                Indices(json, bin, p.Indices ?? -1),
+                p.Material ?? -1)).ToArray())).ToArray();
+
+        var materials = (json.Materials ?? []).Select(m => new GlbMaterial(m.Name ?? "",
+            m.PbrMetallicRoughness?.BaseColorFactor ?? [1f, 1f, 1f, 1f],
+            m.PbrMetallicRoughness?.MetallicFactor ?? 1f,
+            m.PbrMetallicRoughness?.RoughnessFactor ?? 1f,
+            m.PbrMetallicRoughness?.BaseColorTexture?.Index ?? -1,
+            m.Extras)).ToArray();
+
+        var nodes = (json.Nodes ?? []).Select(n =>
+        {
+            // shortcut: de `matrix` solo se toma la traslación; Blender exporta TRS, no matrices.
+            var t = n.Matrix is { Length: 16 } m ? new Vector3(m[12], m[13], m[14])
+                : n.Translation is { Length: 3 } tr ? new Vector3(tr[0], tr[1], tr[2]) : default;
+            var s = n.Scale is { Length: 3 } sc ? new Vector3(sc[0], sc[1], sc[2]) : new Vector3(1f, 1f, 1f);
+            return new GlbNode(n.Name ?? "", n.Mesh ?? -1, n.Children ?? [], t, n.Rotation ?? [0f, 0f, 0f, 1f], s, n.Extras);
+        }).ToArray();
+
+        int sceneIndex = json.Scene ?? 0;
+        var roots = json.Scenes is { Count: > 0 } scenes ? scenes[sceneIndex].Nodes ?? [] : [];
+        return new GlbModel(nodes, meshes, materials, roots);
+    }
+
+    private static ReadOnlyMemory<byte> AccessorBytes(GltfJson json, ReadOnlyMemory<byte> bin, int index, out GltfAccessor accessor, out int stride, int elementSize)
+    {
+        accessor = json.Accessors![index];
+        var view = json.BufferViews![accessor.BufferView];
+        stride = view.ByteStride ?? elementSize;
+        return bin.Slice(view.ByteOffset + accessor.ByteOffset, accessor.Count == 0 ? 0 : stride * (accessor.Count - 1) + elementSize);
+    }
+
+    private static ReadOnlyMemory<float> Floats(GltfJson json, ReadOnlyMemory<byte> bin, int index, int components)
+    {
+        if (index < 0) return default;
+        var bytes = AccessorBytes(json, bin, index, out var acc, out int stride, components * 4).Span;
+        if (acc.ComponentType != 5126) throw new InvalidDataException("Solo se admiten atributos float.");
+        var result = new float[acc.Count * components];
+        for (int i = 0; i < acc.Count; i++)
+            for (int c = 0; c < components; c++)
+                result[i * components + c] = BinaryPrimitives.ReadSingleLittleEndian(bytes[(i * stride + c * 4)..]);
+        return result;
+    }
+
+    private static ReadOnlyMemory<Vector3> Vector3s(GltfJson json, ReadOnlyMemory<byte> bin, int index)
+    {
+        var f = Floats(json, bin, index, 3).Span;
+        var result = new Vector3[f.Length / 3];
+        for (int i = 0; i < result.Length; i++) result[i] = new Vector3(f[i * 3], f[i * 3 + 1], f[i * 3 + 2]);
+        return result;
+    }
+
+    private static ReadOnlyMemory<uint> Indices(GltfJson json, ReadOnlyMemory<byte> bin, int index)
+    {
+        if (index < 0) return default;
+        int size = json.Accessors![index].ComponentType switch { 5121 => 1, 5123 => 2, 5125 => 4, _ => throw new InvalidDataException("Tipo de índice no admitido.") };
+        var bytes = AccessorBytes(json, bin, index, out var acc, out int stride, size).Span;
+        var result = new uint[acc.Count];
+        for (int i = 0; i < acc.Count; i++)
+        {
+            var at = bytes[(i * stride)..];
+            result[i] = size switch { 1 => at[0], 2 => BinaryPrimitives.ReadUInt16LittleEndian(at), _ => BinaryPrimitives.ReadUInt32LittleEndian(at) };
+        }
+        return result;
+    }
+}
+
+public sealed record GlbModel(IReadOnlyList<GlbNode> Nodes, IReadOnlyList<GlbMesh> Meshes, IReadOnlyList<GlbMaterial> Materials, IReadOnlyList<int> RootNodes);
+
+/// <summary>Índice de malla −1 = sin malla. <see cref="Rotation"/> es el cuaternión (x, y, z, w).</summary>
+public sealed record GlbNode(string Name, int Mesh, IReadOnlyList<int> Children, Vector3 Translation, IReadOnlyList<float> Rotation, Vector3 Scale, JsonElement? Extras);
+
+public sealed record GlbMesh(string Name, IReadOnlyList<GlbPrimitive> Primitives);
+
+/// <summary>Material −1 = sin material. Normales, UV e índices pueden venir vacíos.</summary>
+public sealed record GlbPrimitive(ReadOnlyMemory<Vector3> Positions, ReadOnlyMemory<Vector3> Normals, ReadOnlyMemory<float> TexCoords, ReadOnlyMemory<uint> Indices, int Material);
+
+/// <summary>Textura −1 = color plano.</summary>
+public sealed record GlbMaterial(string Name, IReadOnlyList<float> BaseColor, float Metallic, float Roughness, int BaseColorTexture, JsonElement? Extras);
+
+internal sealed class GltfJson
+{
+    [JsonPropertyName("scene")] public int? Scene { get; set; }
+    [JsonPropertyName("scenes")] public List<GltfScene>? Scenes { get; set; }
+    [JsonPropertyName("nodes")] public List<GltfNode>? Nodes { get; set; }
+    [JsonPropertyName("meshes")] public List<GltfMesh>? Meshes { get; set; }
+    [JsonPropertyName("materials")] public List<GltfMaterial>? Materials { get; set; }
+    [JsonPropertyName("accessors")] public List<GltfAccessor>? Accessors { get; set; }
+    [JsonPropertyName("bufferViews")] public List<GltfBufferView>? BufferViews { get; set; }
+}
+
+internal sealed class GltfScene
+{
+    [JsonPropertyName("nodes")] public List<int>? Nodes { get; set; }
+}
+
+internal sealed class GltfNode
+{
+    [JsonPropertyName("name")] public string? Name { get; set; }
+    [JsonPropertyName("mesh")] public int? Mesh { get; set; }
+    [JsonPropertyName("children")] public List<int>? Children { get; set; }
+    [JsonPropertyName("translation")] public float[]? Translation { get; set; }
+    [JsonPropertyName("rotation")] public float[]? Rotation { get; set; }
+    [JsonPropertyName("scale")] public float[]? Scale { get; set; }
+    [JsonPropertyName("matrix")] public float[]? Matrix { get; set; }
+    [JsonPropertyName("extras")] public JsonElement? Extras { get; set; }
+}
+
+internal sealed class GltfMesh
+{
+    [JsonPropertyName("name")] public string? Name { get; set; }
+    [JsonPropertyName("primitives")] public List<GltfPrimitive> Primitives { get; set; } = [];
+}
+
+internal sealed class GltfPrimitive
+{
+    [JsonPropertyName("attributes")] public Dictionary<string, int> Attributes { get; set; } = [];
+    [JsonPropertyName("indices")] public int? Indices { get; set; }
+    [JsonPropertyName("material")] public int? Material { get; set; }
+}
+
+internal sealed class GltfMaterial
+{
+    [JsonPropertyName("name")] public string? Name { get; set; }
+    [JsonPropertyName("pbrMetallicRoughness")] public GltfPbr? PbrMetallicRoughness { get; set; }
+    [JsonPropertyName("extras")] public JsonElement? Extras { get; set; }
+}
+
+internal sealed class GltfPbr
+{
+    [JsonPropertyName("baseColorFactor")] public float[]? BaseColorFactor { get; set; }
+    [JsonPropertyName("metallicFactor")] public float? MetallicFactor { get; set; }
+    [JsonPropertyName("roughnessFactor")] public float? RoughnessFactor { get; set; }
+    [JsonPropertyName("baseColorTexture")] public GltfTextureInfo? BaseColorTexture { get; set; }
+}
+
+internal sealed class GltfTextureInfo
+{
+    [JsonPropertyName("index")] public int Index { get; set; }
+}
+
+internal sealed class GltfAccessor
+{
+    [JsonPropertyName("bufferView")] public int BufferView { get; set; }
+    [JsonPropertyName("byteOffset")] public int ByteOffset { get; set; }
+    [JsonPropertyName("componentType")] public int ComponentType { get; set; }
+    [JsonPropertyName("count")] public int Count { get; set; }
+    [JsonPropertyName("type")] public string? Type { get; set; }
+}
+
+internal sealed class GltfBufferView
+{
+    [JsonPropertyName("buffer")] public int Buffer { get; set; }
+    [JsonPropertyName("byteOffset")] public int ByteOffset { get; set; }
+    [JsonPropertyName("byteLength")] public int ByteLength { get; set; }
+    [JsonPropertyName("byteStride")] public int? ByteStride { get; set; }
+}
+
+[JsonSerializable(typeof(GltfJson))]
+internal sealed partial class GltfJsonContext : JsonSerializerContext;
