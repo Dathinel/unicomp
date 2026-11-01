@@ -1,5 +1,6 @@
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
+using Rodaje.App.Services.Crashes;
 using Unicomp.App.Services.Crashes;
 using Unicomp.App.Services.Settings;
 using Unicomp.App.Shell;
@@ -16,6 +17,7 @@ public partial class App : Application
     {
         InitializeComponent();
         UnhandledException += (_, e) => WriteError(e.Exception.ToString());
+        UiTask.Reporter = (ex, _) => WriteError(ex.ToString());
     }
 
     /// <summary>Los ajustes de la persona; cada panel escribe en <see cref="SettingsStore.Current"/> y el temporizador los guarda.</summary>
@@ -30,7 +32,7 @@ public partial class App : Application
         bool selfTest = commandLine.Contains("--autoprueba", StringComparer.OrdinalIgnoreCase);
         bool measure = commandLine.Contains("--medir", StringComparer.OrdinalIgnoreCase);
         SettingsWarning = Settings.Load();
-        var window = new MainWindow(selfTest, measure);
+        var window = new MainWindow(Settings, selfTest, measure);
         _window = window;
         WindowPlacement.Restore(window, Settings.Current);
         var timer = DispatcherQueue.GetForCurrentThread().CreateTimer();

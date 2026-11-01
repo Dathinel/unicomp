@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Guía paso a paso (pestaña del panel derecho): el paso actual va resaltado; «Siguiente» solo se habilita cuando las redes del montaje lo cumplen. -->
+<UserControl
+    x:Class="Unicomp.App.Views.Guide.GuideView"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <Grid Padding="12,8">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+        <Button Content="Abrir guía…" Tag="guide.open" Click="OnActionClick" />
+        <TextBlock x:Name="Title" Grid.Row="1" Margin="0,8,0,4" TextWrapping="Wrap" Style="{StaticResource BodyTextStyle}" Text="Sin guía. Abre una de la carpeta guias." />
+        <ListView x:Name="Steps" Grid.Row="2" SelectionMode="None" IsItemClickEnabled="False" />
+        <TextBlock x:Name="Status" Grid.Row="3" Margin="0,8,0,4" TextWrapping="Wrap" Style="{StaticResource CaptionTextStyle}" />
+        <Button x:Name="NextButton" Grid.Row="4" Content="Siguiente" IsEnabled="False" HorizontalAlignment="Stretch" Tag="guide.next" Click="OnActionClick" />
+    </Grid>
+</UserControl>

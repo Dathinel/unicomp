@@ -1,0 +1,271 @@
+using Microsoft.UI.Windowing;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Rodaje.App.Shell;
+using Unicomp.App.Services.Settings;
+using Unicomp.App.Theme;
+using Unicomp.Core.Catalog;
+using Unicomp.Core.Editor;
+using Windows.Graphics;
+using static TerraFX.Interop.Windows.Windows;
+
+namespace Unicomp.App.Shell;
+
+/// <summary>
+/// La ventana: arma la disposición de diseno.md §2, une las vistas con <see cref="EditorServices"/> y despacha las
+/// acciones por id (<c>MainWindow.Actions.cs</c>); archivos en <c>.Files.cs</c>, páginas en <c>.Pages.cs</c>,
+/// autoprueba y medición en <c>.SelfTest.cs</c>.
+/// </summary>
+internal sealed partial class MainWindow : Window, IShellHost
+{
+    public const string IconFileName = "unicomp.ico";
+
+    private readonly SettingsStore _settings;
+    private readonly nint _hwnd;
+    private EditorServices? _services;
+    private bool _closed;
+
+    public MainWindow(SettingsStore settings, bool selfTest, bool measure)
+    {
+        _settings = settings;
+        InitializeComponent();
+        _hwnd = WinRT.Interop.WindowNative.GetWindowHandle(this);
+        SetUpTitleBar();
+        SetUpShortcuts();
+        RestoreLayout();
+        FillPalette();
+        TitleBar.ActionInvoked += Invoke;
+        Catalog.Picked += OnCatalogPicked;
+        Canvas.Assembly.Painted += () => { Bench.Refresh(); UpdateSimulationText(); };
+        CatalogSplitter.Resized += (_, size) => _settings.Current.CatalogWidth = size;
+        RightSplitter.Resized += (_, size) => _settings.Current.RightPanelWidth = size;
+        CatalogSplitter.DoubleClicked += (_, _) => { _settings.Current.CatalogWidth = AppSettings.DefaultCatalogWidth; FitSidePanels(); };
+        RightSplitter.DoubleClicked += (_, _) => { _settings.Current.RightPanelWidth = AppSettings.DefaultRightPanelWidth; FitSidePanels(); };
+        BenchSplitter.Resized += (_, size) => { _settings.Current.BenchShare = BenchLayout.ShareOf(size, Root.ActualHeight); _settings.Current.BenchCollapsed = false; ApplyBenchShare(); };
+        BenchSplitter.DoubleClicked += (_, _) => ToggleBench();
+        Root.SizeChanged += (_, e) => { FitSidePanels(e.NewSize.Width); ApplyBenchShare(); UpdateDragRegion(); };
+        Closed += (_, _) => { _closed = true; _services?.Session.Live.Dispose(); Canvas.Assembly.StopRendering(); };
+        LoadCatalog();
+        SetUpSelfTest(selfTest, measure);
+        Refresh();
+    }
+
+    private EditorSession? Session => _services?.Session;
+
+    private void LoadCatalog()
+    {
+        string path = Path.Combine(EditorServices.LibraryDirectory, "catalogo.json");
+        if (!File.Exists(path))
+        {
+            Notify($"No está la biblioteca ({path}): génerala con build\\exportar-biblioteca.py.");
+            return;
+        }
+
+        try
+        {
+            _services = new EditorServices(new EditorSession(CatalogJson.ReadFile(path)), _settings, this);
+        }
+        catch (Exception ex) when (ex is IOException or System.Text.Json.JsonException)
+        {
+            Notify("No se pudo leer catalogo.json: " + ex.Message);
+            return;
+        }
+
+        foreach (IEditorView view in new IEditorView[] { Catalog, Canvas, Guide, Warnings, Bench })
+        {
+            view.Attach(_services);
+        }
+    }
+
+    /// <summary>Repinta las dos vistas, los paneles y la barra de estado; <paramref name="hint"/> es la pista del momento.</summary>
+    public void Refresh(string? hint = null)
+    {
+        Canvas.Assembly.Invalidate();
+        if (Session is not { } session)
+        {
+            return;
+        }
+
+        Canvas.Schematic.Warned = session.Warnings.Select(w => w.ComponentId).ToHashSet();
+        Canvas.Schematic.HighlightPins = session.GuidePins().ToList();
+        Canvas.Schematic.Redraw();
+        Guide.Refresh();
+        Bench.Refresh();
+        int warnings = Warnings.Refresh();
+        WarningsTab.Content = warnings == 0 ? "Avisos" : $"Avisos ({warnings})";
+        WarningCountText.Text = warnings == 0 ? "" : $"⚠ {warnings}";
+        CountText.Text = session.Status;
+        HintText.Text = hint ?? session.Notice ?? "";
+        TitleBar.SetDocument(DocumentName, HasChanges);
+        TitleBar.SetHistory(session.Views.History.CanUndo, session.Views.History.CanRedo);
+        SyncModeButtons();
+    }
+
+    public void Notify(string text) => HintText.Text = text;
+
+    /// <summary>Los botones Cable, Medir y Simular reflejan el modo de la sesión.</summary>
+    private void SyncModeButtons()
+    {
+        if (Session is not { } session)
+        {
+            return;
+        }
+
+        WireButton.IsChecked = session.Mode == EditorMode.Wire;
+        MeasureButton.IsChecked = session.Mode == EditorMode.Measure;
+        TitleBar.SetSimulating(session.Live.Running);
+        UpdateSimulationText();
+    }
+
+    private void UpdateSimulationText() =>
+        SimulationText.Text = Session is { Live.Running: true } s ? $"● Simulando {s.Live.Snapshot?.Time ?? 0:0.00} s" : "";
+
+    private void FillPalette()
+    {
+        foreach (var (name, _, _, _) in EditorSession.WireColors)
+        {
+            var button = new Button { Width = 26, Height = 26, Padding = new Thickness(0), Tag = name, Background = ThemeResources.Brush(ThemeResources.WireKey(name) + "Brush") };
+            ToolTipService.SetToolTip(button, "Cable " + name);
+            button.Click += (s, _) =>
+            {
+                if (Session is { } session) { session.WireColor = name; Refresh($"Cable {name}."); }
+            };
+            Palette.Children.Add(button);
+        }
+    }
+
+    private void OnActionClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { Tag: string id })
+        {
+            Invoke(id);
+        }
+    }
+
+    private void OnRightTabChecked(object sender, RoutedEventArgs e)
+    {
+        string tab = (string)((RadioButton)sender).Tag;
+        Guide.Visibility = tab == "guia" ? Visibility.Visible : Visibility.Collapsed;
+        Warnings.Visibility = tab == "avisos" ? Visibility.Visible : Visibility.Collapsed;
+        _settings.Current.RightPanelTab = tab;
+    }
+
+    /// <summary>
+    /// La barra de título propia. La región de arrastre no se deja a <c>SetTitleBar</c>: se calcula en píxeles con
+    /// <see cref="TitleBarDragRegion"/> (B7 le pasará la escala de la interfaz) al cambiar el tamaño de la ventana o de la barra.
+    /// </summary>
+    private void SetUpTitleBar()
+    {
+        AppWindowTitleBar bar = AppWindow.TitleBar;
+        bar.ExtendsContentIntoTitleBar = true;
+        bar.PreferredHeightOption = TitleBarHeightOption.Tall;
+        AppWindow.SetIcon(Path.Combine(AppContext.BaseDirectory, IconFileName));
+        bar.ButtonBackgroundColor = ThemeResources.Color("TransparentColor");
+        bar.ButtonInactiveBackgroundColor = ThemeResources.Color("TransparentColor");
+        bar.ButtonForegroundColor = ThemeResources.SolidColor("TextBrush");
+        bar.ButtonHoverForegroundColor = ThemeResources.SolidColor("TextBrush");
+        bar.ButtonHoverBackgroundColor = ThemeResources.SolidColor("ControlHoverBrush");
+        bar.ButtonPressedBackgroundColor = ThemeResources.SolidColor("ControlPressedBrush");
+        bar.ButtonInactiveForegroundColor = ThemeResources.SolidColor("TextMutedBrush");
+        TitleBar.DragRegion.Loaded += (_, _) => UpdateDragRegion();
+        TitleBar.DragRegion.SizeChanged += (_, _) => UpdateDragRegion();
+    }
+
+    private void UpdateDragRegion()
+    {
+        // Antes de cargarse en el árbol, TransformToVisual lanza E_UNEXPECTED; Loaded lo repite.
+        if (_closed || !TitleBar.DragRegion.IsLoaded)
+        {
+            return;
+        }
+
+        uint dpi = GetDpiForWindow((TerraFX.Interop.Windows.HWND)_hwnd);
+        Windows.Foundation.Point origin = TitleBar.DragRegion.TransformToVisual(Root).TransformPoint(new Windows.Foundation.Point(0, 0));
+        AppWindowTitleBar bar = AppWindow.TitleBar;
+        TitleBarDragRegion.Rect? region = TitleBarDragRegion.Compute(origin.X, origin.Y, TitleBar.DragRegion.ActualWidth, TitleBar.DragRegion.ActualHeight,
+            1.0, Math.Max(1u, dpi) / 96.0, AppWindow.ClientSize.Width, bar.LeftInset, bar.RightInset);
+        bar.SetDragRectangles(region is { } r ? [new RectInt32(r.X, r.Y, r.Width, r.Height)] : []);
+    }
+
+    private void RestoreLayout()
+    {
+        AppSettings s = _settings.Current;
+        CatalogColumn.Width = new GridLength(s.CatalogWidth);
+        RightColumn.Width = new GridLength(s.RightPanelWidth);
+        foreach (var tab in RightTabs.Children.OfType<RadioButton>())
+        {
+            tab.IsChecked = (string)tab.Tag == s.RightPanelTab;
+        }
+
+        if (!RightTabs.Children.OfType<RadioButton>().Any(t => t.IsChecked == true))
+        {
+            RightTabs.Children.OfType<RadioButton>().First().IsChecked = true;
+        }
+    }
+
+    /// <summary>Con la ventana estrecha ceden el catálogo y luego el panel derecho (<see cref="SidePanelLayout"/>); F7/F8 los pliegan del todo.</summary>
+    private void FitSidePanels(double? width = null)
+    {
+        double w = width ?? Root.ActualWidth;
+        if (w <= 0)
+        {
+            return;
+        }
+
+        AppSettings s = _settings.Current;
+        var (catalog, right) = SidePanelLayout.Fit(w, s.CatalogCollapsed ? 0 : s.CatalogWidth, s.RightPanelCollapsed ? 0 : s.RightPanelWidth);
+        Catalog.Visibility = CatalogSplitter.Visibility = catalog > 0 ? Visibility.Visible : Visibility.Collapsed;
+        RightPanel.Visibility = RightSplitter.Visibility = right > 0 ? Visibility.Visible : Visibility.Collapsed;
+        CatalogSplitterColumn.Width = new GridLength(catalog > 0 ? SidePanelLayout.Splitter : 0);
+        RightSplitterColumn.Width = new GridLength(right > 0 ? SidePanelLayout.Splitter : 0);
+        CatalogColumn.Width = new GridLength(catalog);
+        RightColumn.Width = new GridLength(right);
+    }
+
+    /// <summary>El alto del banco sale de su proporción del alto de la ventana (<see cref="BenchLayout"/>); plegado, mide 0.</summary>
+    private void ApplyBenchShare()
+    {
+        if (Root.ActualHeight <= 0)
+        {
+            return;
+        }
+
+        bool collapsed = _settings.Current.BenchCollapsed;
+        Bench.Visibility = collapsed ? Visibility.Collapsed : Visibility.Visible;
+        double others = 0;
+        for (int i = 0; i < Root.RowDefinitions.Count; i++)
+        {
+            if (i != 3 && i != 5)
+            {
+                others += Root.RowDefinitions[i].ActualHeight;
+            }
+        }
+
+        BenchRow.Height = new GridLength(collapsed ? 0 : BenchLayout.Height(_settings.Current.BenchShare, Root.ActualHeight, others));
+    }
+
+    private void ToggleBench()
+    {
+        _settings.Current.BenchCollapsed = !_settings.Current.BenchCollapsed;
+        ApplyBenchShare();
+    }
+
+    private void OnCatalogPicked(ComponentDefinition component)
+    {
+        if (Session is not { } session)
+        {
+            return;
+        }
+
+        if (Canvas.ShowingSchematic)
+        {
+            string reference = session.Views.AddComponent(component.Id);
+            session.ViewsChanged();
+            Refresh($"{reference} ({component.Name}) añadido al esquema; arrastra desde un pin a otro para cablear.");
+            return;
+        }
+
+        session.BeginPlace(component.Id);
+        Refresh($"Colocando {component.Name}: mueve el ratón sobre la protoboard, R gira, clic clava, Esc cancela.");
+    }
+}

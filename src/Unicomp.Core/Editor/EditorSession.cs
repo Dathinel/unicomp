@@ -86,7 +86,10 @@ public sealed class EditorSession
     public int GuideStep { get; private set; }
     public GuideProgress? GuideProgress => Guide is { } g ? GuideRunner.Evaluate(g, Views.Circuit, _catalog) : null;
 
-    public string Status => $"{Views.Circuit.Components.Count} componentes, {Views.Layout.Wires.Count} cables";
+    /// <summary>«N componentes · M cables», con el plural bien (fallo 5 del repaso con ratón).</summary>
+    public string Status => $"{Plural(Views.Circuit.Components.Count, "componente")} · {Plural(Views.Layout.Wires.Count, "cable")}";
+
+    private static string Plural(int count, string noun) => $"{count} {noun}{(count == 1 ? "" : "s")}";
 
     public void BeginPlace(string definitionId)
     {
@@ -460,13 +463,20 @@ public sealed class EditorSession
 
     public void Save(Stream stream, byte[]? thumbnailPng) => UnicompFile.Save(stream, Views.Assembly, thumbnailPng);
 
-    public void Load(Stream stream)
+    public void Load(Stream stream) => Reset(new CircuitViews(_catalog, UnicompFile.Load(stream)));
+
+    /// <summary>Montaje nuevo y vacío, sin guía; la historia empieza de cero.</summary>
+    public void Clear() => Reset(new CircuitViews(_catalog));
+
+    private void Reset(CircuitViews views)
     {
-        Views = new CircuitViews(_catalog, UnicompFile.Load(stream));
+        Views = views;
         Board = new Breadboard(Views.Layout.Board ?? BreadboardKind.Points830);
         Cancel();
         Selected = null;
         SelectedWire = null;
+        Guide = null;
+        GuideStep = 0;
         Analyze();
     }
 

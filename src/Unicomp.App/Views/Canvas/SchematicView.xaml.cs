@@ -3,18 +3,21 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Shapes;
+using Unicomp.App.Shell;
 using Unicomp.App.Theme;
 using Unicomp.Core.Circuit;
 using Unicomp.Core.Editor;
 using Unicomp.Core.Geometry;
 using Unicomp.Core.Schematic;
 using Windows.Foundation;
+using XamlCanvas = Microsoft.UI.Xaml.Controls.Canvas;
 
-namespace Unicomp.App;
+namespace Unicomp.App.Views.Canvas;
 
 /// <summary>Pinta el Schematic de la SchematicSession y traduce píxeles a rejilla; el estado de edición vive en Core (D-001).</summary>
-internal sealed partial class SchematicView : UserControl
+internal sealed partial class SchematicView : UserControl, IEditorView
 {
+    private EditorServices? _services;
     private SchematicSession? _session;
     private float _zoom = 24;
     private Point _pan = new(60, 60);
@@ -29,20 +32,17 @@ internal sealed partial class SchematicView : UserControl
     /// <summary>Referencias con aviso: su símbolo lleva borde rojo.</summary>
     public HashSet<string> Warned { get; set; } = [];
 
-    public event Action<string>? Status;
+    public void Attach(EditorServices services)
+    {
+        _services = services;
+        _session = services.Session.Schematic;
+        Redraw();
+    }
+
+    private void Status(string text) => _services?.Shell.Notify(text);
 
     /// <summary>Se editó desde aquí: la ventana repinta las dos vistas.</summary>
-    public event Action? Changed;
-
-    public SchematicSession? Session
-    {
-        get => _session;
-        set
-        {
-            _session = value;
-            Redraw();
-        }
-    }
+    private void Changed() => _services?.Shell.Refresh();
 
     /// <summary>Pines que la guía pide conectar: se rodean en magenta.</summary>
     public IReadOnlyList<PinRef> HighlightPins { get; set; } = [];
@@ -71,8 +71,8 @@ internal sealed partial class SchematicView : UserControl
                 var (min, max) = shape.Bounds(placed);
                 var (a, b) = (ToPx(min), ToPx(max));
                 var box = new Rectangle { Width = b.X - a.X + 8, Height = b.Y - a.Y + 8, Stroke = ThemeResources.Brush("WarningErrorBrush"), StrokeThickness = 1.5 };
-                Canvas.SetLeft(box, a.X - 4);
-                Canvas.SetTop(box, a.Y - 4);
+                XamlCanvas.SetLeft(box, a.X - 4);
+                XamlCanvas.SetTop(box, a.Y - 4);
                 Surface.Children.Add(box);
             }
             foreach (var p in shape.Pins)
@@ -80,14 +80,14 @@ internal sealed partial class SchematicView : UserControl
                 var end = placed.ToWorld(p.End);
                 var e = ToPx(end);
                 var dot = new Ellipse { Width = 6, Height = 6, Fill = pinBrush };
-                Canvas.SetLeft(dot, e.X - 3);
-                Canvas.SetTop(dot, e.Y - 3);
+                XamlCanvas.SetLeft(dot, e.X - 3);
+                XamlCanvas.SetTop(dot, e.Y - 3);
                 Surface.Children.Add(dot);
                 if (HighlightPins.Contains(new PinRef(s.Reference, p.Name)))
                 {
                     var ring = new Ellipse { Width = 14, Height = 14, Stroke = guideBrush, StrokeThickness = 2 };
-                    Canvas.SetLeft(ring, e.X - 7);
-                    Canvas.SetTop(ring, e.Y - 7);
+                    XamlCanvas.SetLeft(ring, e.X - 7);
+                    XamlCanvas.SetTop(ring, e.Y - 7);
                     Surface.Children.Add(ring);
                 }
                 if (p.Label is not null)
@@ -114,8 +114,8 @@ internal sealed partial class SchematicView : UserControl
             {
                 var v = ToPx(w.Points[i]);
                 var handle = new Rectangle { Width = 7, Height = 7, Fill = accent };
-                Canvas.SetLeft(handle, v.X - 3.5);
-                Canvas.SetTop(handle, v.Y - 3.5);
+                XamlCanvas.SetLeft(handle, v.X - 3.5);
+                XamlCanvas.SetTop(handle, v.Y - 3.5);
                 Surface.Children.Add(handle);
             }
         }
@@ -129,8 +129,8 @@ internal sealed partial class SchematicView : UserControl
     private void AddText(Point at, string text, double size, Brush brush, TextAlignment align, bool bold = false)
     {
         var block = new TextBlock { Text = text, FontSize = size, Foreground = brush, FontWeight = bold ? Microsoft.UI.Text.FontWeights.SemiBold : Microsoft.UI.Text.FontWeights.Normal, Width = 160, TextAlignment = align };
-        Canvas.SetLeft(block, align switch { TextAlignment.Left => at.X, TextAlignment.Right => at.X - 160, _ => at.X - 80 });
-        Canvas.SetTop(block, at.Y - size * 0.7);
+        XamlCanvas.SetLeft(block, align switch { TextAlignment.Left => at.X, TextAlignment.Right => at.X - 160, _ => at.X - 80 });
+        XamlCanvas.SetTop(block, at.Y - size * 0.7);
         Surface.Children.Add(block);
     }
 
@@ -154,7 +154,7 @@ internal sealed partial class SchematicView : UserControl
         if (_session is null) return;
         _panning = point.Properties.IsMiddleButtonPressed;
         if (_panning || !point.Properties.IsLeftButtonPressed) return;
-        if (_session.Press(ToGrid(point.Position)) is { } status) Status?.Invoke(status);
+        if (_session.Press(ToGrid(point.Position)) is { } status) Status(status);
         Redraw();
     }
 
@@ -174,8 +174,8 @@ internal sealed partial class SchematicView : UserControl
         _panning = false;
         if (_session is null) return;
         var version = (_session.Views.ElectricalVersion, _session.Views.VisualVersion);
-        if (_session.Release(ToGrid(e.GetCurrentPoint(Root).Position)) is { } status) Status?.Invoke(status);
-        if ((_session.Views.ElectricalVersion, _session.Views.VisualVersion) != version) Changed?.Invoke();
+        if (_session.Release(ToGrid(e.GetCurrentPoint(Root).Position)) is { } status) Status(status);
+        if ((_session.Views.ElectricalVersion, _session.Views.VisualVersion) != version) Changed();
         Redraw();
     }
 
@@ -202,7 +202,7 @@ internal sealed partial class SchematicView : UserControl
         ValueBox.Visibility = Visibility.Visible;
         ValueBox.Focus(FocusState.Programmatic);
         ValueBox.SelectAll();
-        Status?.Invoke($"Valor de {reference}: escribe 4.7k, 100n, 12… y pulsa Intro (Esc cancela).");
+        Status($"Valor de {reference}: escribe 4.7k, 100n, 12… y pulsa Intro (Esc cancela).");
     }
 
     private void OnValueKeyDown(object sender, KeyRoutedEventArgs e)
@@ -218,8 +218,8 @@ internal sealed partial class SchematicView : UserControl
         ValueBox.Visibility = Visibility.Collapsed;
         if (_session is null || _session.EditingReference is null) return;
         var version = (_session.Views.ElectricalVersion, _session.Views.VisualVersion);
-        if (_session.CommitValue(ValueBox.Text) is { } status) Status?.Invoke(status);
-        if ((_session.Views.ElectricalVersion, _session.Views.VisualVersion) != version) Changed?.Invoke();
+        if (_session.CommitValue(ValueBox.Text) is { } status) Status(status);
+        if ((_session.Views.ElectricalVersion, _session.Views.VisualVersion) != version) Changed();
         Focus(FocusState.Programmatic);
     }
 }

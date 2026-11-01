@@ -8,6 +8,7 @@
     <RootNamespace>Unicomp.App</RootNamespace>
     <AssemblyName>Unicomp</AssemblyName>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>unicomp.ico</ApplicationIcon>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <Platforms>x64</Platforms>
@@ -42,6 +43,13 @@
   <ItemGroup>
     <!-- Compartido con Rodaje: enlazado desde el submódulo externo\rodaje (diseno.md §3.10), sin tocar su lógica. -->
     <Compile Include="..\..\externo\rodaje\src\Rodaje.App\Services\Crashes\UiTask.cs" Link="Services\Crashes\UiTask.cs" />
+    <Compile Include="..\..\externo\rodaje\src\Rodaje.App\Shell\PaneSplitter.cs" Link="Shell\PaneSplitter.cs" />
+    <Compile Include="..\..\externo\rodaje\src\Rodaje.App\Shell\TitleBarDragRegion.cs" Link="Shell\TitleBarDragRegion.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- La ventana y la barra de tareas (AppWindow.SetIcon) usan el .ico suelto junto al exe; lo dibuja build\icono.py. -->
+    <Content Include="unicomp.ico" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>

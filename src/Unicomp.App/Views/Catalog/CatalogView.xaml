@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Catálogo (panel izquierdo): lista de componentes; clic coloca. Búsqueda, secciones y miniaturas llegan en B1. -->
+<UserControl
+    x:Class="Unicomp.App.Views.Catalog.CatalogView"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <Border Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource StrokeBrush}" BorderThickness="0,0,1,0">
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+            <Grid Style="{StaticResource PanelHeaderStyle}">
+                <TextBlock Text="Catálogo" Style="{StaticResource PanelTitleTextStyle}" />
+                <TextBlock Text="clic para colocar" HorizontalAlignment="Right" Style="{StaticResource CaptionTextStyle}" />
+            </Grid>
+            <ListView x:Name="List" Grid.Row="1" SelectionMode="None" IsItemClickEnabled="True" ItemClick="OnItemClick" />
+        </Grid>
+    </Border>
+</UserControl>

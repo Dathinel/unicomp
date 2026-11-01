@@ -42,7 +42,7 @@ public class EditorSessionTests
         var holes = Layout3D.AutoPlace3D.PinHoles(Board, placement, s.Views.Catalog.Get("resistencia_330")).ToDictionary(x => x.Pin, x => x.Hole);
         Assert.Equal(new Hole("a", 10), holes["1"]);
         Assert.Equal(new Hole("e", 10), holes["2"]);
-        Assert.Equal("1 componentes, 0 cables", s.Status);
+        Assert.Equal("1 componente · 0 cables", s.Status);
         s.Undo();
         Assert.Empty(s.Views.Circuit.Components);
         Assert.Null(s.Selected);
@@ -65,6 +65,23 @@ public class EditorSessionTests
         s.DeleteSelected();
         Assert.Empty(s.Views.Circuit.Components);
         Assert.Empty(s.Instances());
+    }
+
+    [Fact]
+    public void Clear_empties_the_assembly_and_the_guide_and_counts_from_zero()
+    {
+        var s = new EditorSession(TestCatalog.Create());
+        Assert.Equal("0 componentes · 0 cables", s.Status);
+        s.BeginPlace("led_5mm_rojo");
+        s.MoveCursor(Over(new Hole("b", 20)));
+        s.Click(Over(new Hole("b", 20)));
+        s.OpenGuide(new Guides.Guide { Title = "g", Steps = [new Guides.GuideStep(Guides.GuideStepKind.Place, "led", DefinitionId: "led_5mm_rojo")] });
+        s.Clear();
+        Assert.Empty(s.Views.Circuit.Components);
+        Assert.Null(s.Guide);
+        Assert.Null(s.Selected);
+        Assert.False(s.Views.History.CanUndo);
+        Assert.Equal("0 componentes · 0 cables", s.Status);
     }
 
     [Fact]
@@ -93,7 +110,7 @@ public class EditorSessionTests
         Assert.Equal(new Hole("e", 14), s.HoverHole);
         Assert.Equal(10, s.HoverNet.Count);
         Assert.Contains(new Hole("b", 31), s.HoverNet);
-        Assert.Equal("2 componentes, 1 cables", s.Status);
+        Assert.Equal("2 componentes · 1 cable", s.Status);
         Assert.Equal(4, s.PinLabels().Count());
     }
 

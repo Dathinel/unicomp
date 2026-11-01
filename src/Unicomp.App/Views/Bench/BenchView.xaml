@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Banco (fila inferior, plegable): Multímetro · Osciloscopio · Materiales. El multímetro completo y el osciloscopio llegan en C4 y D2. -->
+<UserControl
+    x:Class="Unicomp.App.Views.Bench.BenchView"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <Border Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource StrokeBrush}" BorderThickness="0,1,0,0">
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+            <Grid Style="{StaticResource PanelHeaderStyle}" Padding="0">
+                <StackPanel x:Name="TabStrip" Orientation="Horizontal">
+                    <RadioButton Content="Multímetro" Tag="multimetro" Style="{StaticResource PanelTabStyle}" Checked="OnTabChecked" />
+                    <RadioButton Content="Osciloscopio" Tag="osciloscopio" Style="{StaticResource PanelTabStyle}" Checked="OnTabChecked" />
+                    <RadioButton Content="Materiales" Tag="materiales" Style="{StaticResource PanelTabStyle}" Checked="OnTabChecked" />
+                </StackPanel>
+            </Grid>
+            <Grid Grid.Row="1" Padding="12,8">
+                <StackPanel x:Name="MultimeterPage" Spacing="4">
+                    <TextBlock x:Name="ReadingText" Text="—" Style="{StaticResource ReadoutTextStyle}" />
+                    <TextBlock Text="Medir (M): clic en un hueco o pin para cada punta; Ω solo con la simulación en pausa." Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" />
+                </StackPanel>
+                <TextBlock x:Name="OscilloscopePage" Text="El osciloscopio llega en la ronda D." Style="{StaticResource PlaceholderTextStyle}" VerticalAlignment="Center" Visibility="Collapsed" />
+                <StackPanel x:Name="BomPage" Spacing="8" Visibility="Collapsed">
+                    <TextBlock x:Name="BomText" Style="{StaticResource BodyTextStyle}" />
+                    <Button Content="Exportar CSV…" HorizontalAlignment="Left" Tag="file.exportBom" Click="OnActionClick" />
+                </StackPanel>
+            </Grid>
+        </Grid>
+    </Border>
+</UserControl>
