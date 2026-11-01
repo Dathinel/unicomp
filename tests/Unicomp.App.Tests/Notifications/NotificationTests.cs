@@ -1,0 +1,71 @@
+using System.Xml.Linq;
+using Rodaje.App.Services;
+using Rodaje.App.Services.Crashes;
+using Unicomp.App.Services.Notifications;
+using Unicomp.App.Tests.Theme;
+
+namespace Unicomp.App.Tests.Notifications;
+
+/// <summary>Tarea A4: el InfoBar único y lo que decide sin WinUI (cuánto dura un aviso, el porcentaje, la red de continuaciones).</summary>
+public sealed class NotificationTests
+{
+    [Fact]
+    public void Progress_text_is_a_whole_percentage_or_empty()
+    {
+        Assert.Equal("42 %", new LongActionStatus("Miniaturas", "", 0.429).ProgressText);
+        Assert.Equal("100 %", new LongActionStatus("Miniaturas", "", 1).ProgressText);
+        Assert.Equal("", new LongActionStatus("Informe", "", null).ProgressText);
+    }
+
+    [Fact]
+    public void A_notice_without_a_button_closes_alone_after_six_seconds()
+    {
+        var plain = new EditorNotification(NotificationSeverity.Error, "No se pudo abrir el montaje", "acceso denegado");
+        var asking = plain with { Action = new NotificationAction("Recuperar", () => { }) };
+        Assert.True(NotificationPolicy.ClosesAlone(plain));
+        Assert.False(NotificationPolicy.ClosesAlone(asking));
+        Assert.Equal(TimeSpan.FromSeconds(6), NotificationPolicy.AutoClose);
+    }
+
+    [Fact]
+    public void A_failing_continuation_is_reported_and_the_next_one_still_runs()
+    {
+        var reported = new List<Exception>();
+        var context = new GuardedSynchronizationContext(new ImmediateContext(), ex => { reported.Add(ex); return true; });
+        var error = new InvalidOperationException("fallo forzado");
+        bool ran = false;
+
+        context.Post(_ => throw error, null);
+        context.Post(_ => ran = true, null);
+
+        Assert.Same(error, Assert.Single(reported));
+        Assert.True(ran);
+    }
+
+    [Fact]
+    public void A_continuation_the_handler_declines_keeps_throwing()
+    {
+        var context = new GuardedSynchronizationContext(new ImmediateContext(), _ => false);
+        Assert.Throws<InvalidOperationException>(() => context.Post(_ => throw new InvalidOperationException(), null));
+    }
+
+    [Fact]
+    public void The_window_has_the_only_InfoBar()
+    {
+        string app = NoLooseColorsTest.AppDirectory();
+        var bars = Directory.EnumerateFiles(app, "*.xaml", SearchOption.AllDirectories)
+            .Where(f => !f.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.Ordinal))
+            .Select(f => (Name: Path.GetRelativePath(app, f), Count: XElement.Load(f).Descendants().Count(e => e.Name.LocalName == "InfoBar")))
+            .Where(x => x.Count > 0)
+            .ToList();
+        Assert.Equal((Path.Combine("Shell", "MainWindow.xaml"), 1), Assert.Single(bars));
+    }
+
+    // Corre cada callback en el acto, como la cola de la interfaz cuando está vacía.
+    private sealed class ImmediateContext : SynchronizationContext
+    {
+        public override void Post(SendOrPostCallback d, object? state) => d(state);
+
+        public override void Send(SendOrPostCallback d, object? state) => d(state);
+    }
+}

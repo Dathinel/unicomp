@@ -127,7 +127,7 @@ internal sealed partial class MainWindow
             case "guide.open": UiTask.Run(OpenGuideAsync()); break;
             case "guide.next": if (session.GuideNext()) Refresh(); break;
             case "help.about": OpenAbout(); break;
-            default: Notify("Esta acción llega en una ronda posterior."); break;
+            default: Hint("Esta acción llega en una ronda posterior."); break;
         }
     }
 

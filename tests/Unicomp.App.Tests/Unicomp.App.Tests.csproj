@@ -23,7 +23,9 @@
 
   <ItemGroup>
     <!-- Enlazado de Rodaje (externo\rodaje): fuentes autónomos y sus pruebas, sin tocar su lógica. -->
+    <Compile Include="..\..\externo\rodaje\src\Rodaje.App\Services\Crashes\GuardedSynchronizationContext.cs" Link="Services\Crashes\GuardedSynchronizationContext.cs" />
     <Compile Include="..\..\externo\rodaje\src\Rodaje.App\Services\Crashes\UiTask.cs" Link="Services\Crashes\UiTask.cs" />
+    <Compile Include="..\..\externo\rodaje\src\Rodaje.App\Services\EditorNotification.cs" Link="Services\Notifications\EditorNotification.cs" />
     <Compile Include="..\..\externo\rodaje\src\Rodaje.App\Shell\TitleBarDragRegion.cs" Link="Shell\TitleBarDragRegion.cs" />
     <Compile Include="..\..\externo\rodaje\tests\Rodaje.App.Tests\Crashes\UiTaskTests.cs" Link="Crashes\UiTaskTests.cs" />
     <Compile Include="..\..\externo\rodaje\tests\Rodaje.App.Tests\Shell\TitleBarDragRegionTests.cs" Link="Shell\TitleBarDragRegionTests.cs" />

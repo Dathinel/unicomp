@@ -29,7 +29,16 @@
 
         <shell:TitleBar x:Name="TitleBar" />
 
-        <!-- Fila 1: el InfoBar único de la app (A4). -->
+        <!-- Fila 1: el InfoBar único de la app (avisos, avance de acciones largas, versión nueva, copia recuperada); por encima de la capa modal. -->
+        <InfoBar x:Name="Notification" Grid.Row="1" Canvas.ZIndex="1" IsOpen="False" IsClosable="True" Margin="0" CornerRadius="0">
+            <InfoBar.ActionButton>
+                <Button x:Name="NotificationButton" Visibility="Collapsed" Click="OnNotificationButtonClick" />
+            </InfoBar.ActionButton>
+            <StackPanel x:Name="NotificationProgress" Orientation="Horizontal" Spacing="8" Margin="0,0,0,12" Visibility="Collapsed">
+                <ProgressBar x:Name="NotificationProgressBar" Width="280" Maximum="1" VerticalAlignment="Center" AutomationProperties.Name="Avance" />
+                <TextBlock x:Name="NotificationProgressText" Style="{StaticResource CaptionTextStyle}" VerticalAlignment="Center" />
+            </StackPanel>
+        </InfoBar>
 
         <Border Grid.Row="2" Height="36" Background="{StaticResource BarBrush}" BorderBrush="{StaticResource StrokeBrush}" BorderThickness="0,1,0,1">
             <StackPanel Orientation="Horizontal" Spacing="8" Padding="8,0" VerticalAlignment="Center">

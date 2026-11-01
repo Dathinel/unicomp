@@ -4,6 +4,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
+using Rodaje.App.Services;
 using Unicomp.App.Gpu;
 using Unicomp.App.Shell;
 using Unicomp.App.Theme;
@@ -99,7 +100,7 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
             _renderer = new SceneRenderer(_gpu) { Background = ThemeResources.Vector("CanvasColor") };
             SwapChainPanelNative.SetSwapChain(Viewport, _swapChain.NativeSwapChain);
             CompositionTarget.Rendering += OnRendering;
-            _services?.Shell.Notify($"GPU: {_gpu.AdapterName}. Clic en el catálogo para colocar; arrastra para orbitar, la rueda acerca, el botón derecho desplaza.");
+            _services?.Shell.Hint($"GPU: {_gpu.AdapterName}. Clic en el catálogo para colocar; arrastra para orbitar, la rueda acerca, el botón derecho desplaza.");
             Started?.Invoke();
         }
         catch (Exception ex) when (Failed is not null)
@@ -110,7 +111,7 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
         {
             StopRendering();
             App.WriteError(ex.ToString());
-            _services?.Shell.Notify("No se pudo iniciar Direct3D: " + ex.Message);
+            _services?.Shell.Notify(NotificationSeverity.Error, "No se pudo iniciar Direct3D", ex.Message);
         }
     }
 
@@ -174,7 +175,7 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
         catch (Exception ex) when (ex is IOException or InvalidDataException or System.Text.Json.JsonException or InvalidOperationException)
         {
             App.WriteError(ex.ToString());
-            _services?.Shell.Notify("No se pudo pintar la escena: " + ex.Message);
+            _services?.Shell.Notify(NotificationSeverity.Error, "No se pudo pintar la escena", ex.Message);
         }
     }
 
@@ -423,7 +424,7 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
         else if (Session is { } session && session.MoveCursor(RayAt(position)))
         {
             _dirty = true;
-            if (session.HoverWarning is { } warning) _services!.Shell.Notify(warning);
+            if (session.HoverWarning is { } warning) _services!.Shell.Hint(warning);
         }
     }
 

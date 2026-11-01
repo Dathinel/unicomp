@@ -121,4 +121,15 @@
     <SolidColorBrush x:Key="FlyoutPresenterBackground" Color="#252525" />
     <SolidColorBrush x:Key="FlyoutBorderThemeBrush" Color="#5C5C5C" />
     <SolidColorBrush x:Key="ScrollBarThumbFill" Color="#767676" />
+
+    <!-- InfoBar único: fondo de barra para toda severidad; el icono (de forma distinta por severidad) lleva Info, Accent, Warning y WarningError de Palette.xaml. -->
+    <SolidColorBrush x:Key="InfoBarInformationalSeverityBackgroundBrush" Color="#252525" />
+    <SolidColorBrush x:Key="InfoBarSuccessSeverityBackgroundBrush" Color="#252525" />
+    <SolidColorBrush x:Key="InfoBarWarningSeverityBackgroundBrush" Color="#252525" />
+    <SolidColorBrush x:Key="InfoBarErrorSeverityBackgroundBrush" Color="#252525" />
+    <SolidColorBrush x:Key="InfoBarInformationalSeverityIconBackground" Color="#4A90E2" />
+    <SolidColorBrush x:Key="InfoBarSuccessSeverityIconBackground" Color="#3DAA6B" />
+    <SolidColorBrush x:Key="InfoBarWarningSeverityIconBackground" Color="#F2B134" />
+    <SolidColorBrush x:Key="InfoBarErrorSeverityIconBackground" Color="#E5484D" />
+    <SolidColorBrush x:Key="InfoBarBorderBrush" Color="#393939" />
 </ResourceDictionary>
