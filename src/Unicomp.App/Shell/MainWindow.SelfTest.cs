@@ -5,6 +5,7 @@ using Microsoft.UI.Xaml.Media;
 using Rodaje.App.Shell;
 using Unicomp.App.Services;
 using Unicomp.App.Services.Crashes;
+using Rodaje.App.Services;
 using Unicomp.App.Services.Notifications;
 using Unicomp.App.Services.Settings;
 using Unicomp.App.Services.Thumbnails;
@@ -164,7 +165,19 @@ internal sealed partial class MainWindow
             throw new InvalidDataException($"Autoprueba: la lista de materiales tiene {bom.Components.Count} filas de piezas y {bom.Wires.Count} de cables (se esperaban 3 y 3).");
         }
 
+        // «Animar corriente» arranca desde los ajustes y cada cambio se guarda; la captura final la quiere encendida.
+        if (Canvas.Assembly.AnimateFlow != _settings.Current.AnimateFlow)
+        {
+            throw new InvalidDataException($"Autoprueba: «Animar corriente» arrancó en {Canvas.Assembly.AnimateFlow} con los ajustes en {_settings.Current.AnimateFlow}.");
+        }
+
         Invoke("sim.flow");
+        if (Canvas.Assembly.AnimateFlow != _settings.Current.AnimateFlow)
+        {
+            throw new InvalidDataException("Autoprueba: «Animar corriente» no guardó el cambio en los ajustes.");
+        }
+
+        if (!Canvas.Assembly.AnimateFlow) Invoke("sim.flow");
         Refresh();
 
         string svg = SvgWriter.Write(views.Circuit, views.Schematic, views.Catalog);
@@ -263,15 +276,22 @@ internal sealed partial class MainWindow
         }
 
         File.Delete(reports[0]);
+        // Una pista llega mientras el error está a la vista: espera; el avance tapa el error y al terminar lo devuelve; cerrado el error, sale la pista.
+        Notify(NotificationSeverity.Informational, "Autoprueba", "pista en cola");
+        bool queued = Notification.Title == UnexpectedErrorNotice.Title;
         ShowProgress(new LongActionStatus("Miniaturas", "Generando", 0.5));
         bool shown = Notification.IsOpen && NotificationProgress.Visibility == Visibility.Visible && NotificationProgressText.Text == "50 %";
         ShowProgress(null);
-        if (!shown || Notification.IsOpen)
+        bool resumed = Notification.IsOpen && Notification.Title == UnexpectedErrorNotice.Title && NotificationProgress.Visibility == Visibility.Collapsed;
+        CloseNotification();
+        bool next = Notification.IsOpen && Notification.Title == "Autoprueba";
+        CloseNotification();
+        if (!queued || !shown || !resumed || !next || Notification.IsOpen)
         {
-            throw new InvalidDataException("Autoprueba: el avance de la acción larga no se mostró al 50 % o no se cerró.");
+            throw new InvalidDataException($"Autoprueba: cola del InfoBar: pista en espera {queued}, avance al 50 % {shown}, error de vuelta {resumed}, pista después {next}, cerrado {!Notification.IsOpen}.");
         }
 
-        return "infobar: fallo forzado con informe y aviso «Algo falló», app sigue; avance 50 % mostrado y cerrado\n";
+        return "infobar: fallo forzado con informe y aviso «Algo falló», app sigue; la pista espera al error, el avance 50 % lo tapa y lo devuelve, y la cola se vacía\n";
     }
 
     /// <summary>

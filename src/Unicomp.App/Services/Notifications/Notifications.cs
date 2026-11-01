@@ -21,4 +21,52 @@ public static class NotificationPolicy
         ArgumentNullException.ThrowIfNull(notification);
         return notification.Action is null && notification.SecondaryAction is null;
     }
+
+    /// <summary>No se pisa con el siguiente aviso: un error (aunque se cierre solo) o uno que pide decidir.</summary>
+    public static bool Sticky(EditorNotification notification) => notification.Severity == NotificationSeverity.Error || !ClosesAlone(notification);
+}
+
+/// <summary>
+/// Qué conserva el InfoBar cuando llegan varios avisos (política provisional; pregunta para Daniel en pendientes.md): el
+/// que está a la vista se pisa solo si es una pista que se cierra sola o si el nuevo trae el mismo título (el aviso se
+/// actualiza a sí mismo); un error o un aviso con botón se queda hasta cerrarse y los demás esperan por prioridad:
+/// errores, luego avisos con botón, luego pistas (y de las pistas solo la última).
+/// </summary>
+public sealed class PendingNotifications
+{
+    private readonly List<EditorNotification> _waiting = [];
+
+    public EditorNotification? Current { get; private set; }
+
+    public int Waiting => _waiting.Count;
+
+    /// <summary>Llega un aviso: devuelve el que debe verse ahora.</summary>
+    public EditorNotification Post(EditorNotification notification)
+    {
+        ArgumentNullException.ThrowIfNull(notification);
+        if (Current is null || !NotificationPolicy.Sticky(Current) || Current.Title == notification.Title)
+        {
+            Current = notification;
+            return notification;
+        }
+
+        if (!NotificationPolicy.Sticky(notification)) _waiting.RemoveAll(n => !NotificationPolicy.Sticky(n));
+        int rank = Rank(notification);
+        int at = _waiting.FindIndex(n => Rank(n) > rank);
+        _waiting.Insert(at < 0 ? _waiting.Count : at, notification);
+        return Current;
+    }
+
+    /// <summary>El de la vista se cerró (solo, con la X o con su botón): el siguiente, o null si no espera ninguno.</summary>
+    public EditorNotification? Close()
+    {
+        Current = _waiting.Count == 0 ? null : _waiting[0];
+        if (_waiting.Count > 0) _waiting.RemoveAt(0);
+        return Current;
+    }
+
+    /// <summary>El avance de una acción larga tapó el InfoBar y terminó: vuelve el aviso tapado si era de los que no se pisan; si no, el siguiente.</summary>
+    public EditorNotification? Resume() => Current is { } current && NotificationPolicy.Sticky(current) ? current : Close();
+
+    private static int Rank(EditorNotification n) => n.Severity == NotificationSeverity.Error ? 0 : NotificationPolicy.Sticky(n) ? 1 : 2;
 }

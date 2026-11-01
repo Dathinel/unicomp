@@ -7,6 +7,7 @@ using Microsoft.UI.Xaml.Media;
 using Rodaje.App.Services;
 using Rodaje.App.Services.Crashes;
 using Rodaje.App.Shell;
+using Unicomp.App.Services.Documents;
 using Unicomp.App.Services.Settings;
 using Unicomp.App.Services.Thumbnails;
 using Unicomp.App.Theme;
@@ -113,6 +114,7 @@ internal sealed partial class MainWindow : Window, IShellHost
         try
         {
             _services = new EditorServices(new EditorSession(CatalogJson.ReadFile(path)), _settings, this, new Views.Canvas.Thumbnails(Canvas.Assembly, ThumbnailCache.DefaultFolder));
+            _document = new DocumentSession(_services.Session, _autosave);
         }
         catch (Exception ex) when (ex is IOException or System.Text.Json.JsonException)
         {

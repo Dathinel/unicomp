@@ -27,7 +27,6 @@ Preguntas para Daniel: ¿colisión de cuerpos entre piezas o solo huecos?; ¿rie
 Por gravedad; cada uno con su prueba que antes fallaba. Los arreglos del núcleo (codex), RB-App y RB-Esquema están unidos y verificados el 1-nov (`CHANGELOG.md`); quedan:
 
 - `ThumbnailCache` ~73: si falla la escritura, la petición queda en `_pending` sin completar. `Assembly3DView.MeshFor` reutiliza la malla GPU por id: un GLB regenerado puede guardar la miniatura vieja con el hash nuevo. **Tras unir la rama de agy** (toca los mismos archivos).
-- Estructura: el ciclo de recuperación (ruta, versiones, copia pendiente) vive repartido entre parciales de `MainWindow` sin pruebas: servicio de documento sin WinUI (tarea para C o D6).
 
 Preguntas nuevas para Daniel: al cambiar de modelo por valor, ¿basta compartir prefijo, modelo eléctrico y pines, o deben coincidir también límites, polaridad y familia (y pedir confirmación si cambian)?; ¿la separación de patas es libre o debe respetar el largo del alambre de cada pieza?; ¿una medida anotada sigue a la pieza al renombrarla o borrarla, o conserva los nombres históricos?
 
@@ -39,19 +38,14 @@ Preguntas nuevas para Daniel: al cambiar de modelo por valor, ¿basta compartir 
 - Tras el arreglo del símbolo de la fuente (los siete pines tienen extremo), los cinco sin usar (+V2, −V2, L, N, PE) salen como puntos en columna a la izquierda del símbolo: decidir si se ocultan los de red (L, N, PE) o se rotulan. Pregunta para Daniel.
 - De B0: lo que queda de cada edición ya no son las patas sino las instantáneas JSON de deshacer (~1,7 ms) y `NetBuilder.PinsOf` por cable en los avisos con `Layout3D` (~1 ms con 30 cables): para C1.
 
-## Revisión de bloque de las rondas 0 y A (codex, 1-nov): se arregla tras unir la ronda B
+## Revisión de bloque de las rondas 0 y A (codex, 1-nov)
 
-Por gravedad; cada uno con su prueba que antes fallaba.
+Lo que queda tras C0-doc (`CHANGELOG.md`: documento, esquema, InfoBar, «Animar corriente» y clic/arrastre cerrados el 1-nov):
 
-- **P1 `MainWindow.Files.SaveAsync`** conserva la ruta, espera la miniatura y después guarda el `session.Views` vigente: si entre medias termina Nuevo u otra apertura, escribe el montaje nuevo sobre la ruta vieja. Serializar las operaciones de documento y comprobar la identidad del montaje tras cada `await` (`DialogGate` solo protege `ContentDialog`).
-- `EditorSession.Reset` cambia `Views` pero no limpia la `SchematicSession` (selección por referencia textual, arrastres a medias): seleccionar R1, Nuevo y añadir otro R1 resucita la selección. Reinicio completo de `SchematicSession` al sustituir el montaje.
 - En Esquema, el tiempo y el banco se refrescan con `Assembly.Painted`, que A6 apaga: la lectura se queda atrás mientras `LiveSimulation` avanza. Refrescar los datos de simulación con un temporizador propio, no con el render 3D.
-- `App.OnLaunched` pisa el aviso de biblioteca ausente con el de `ajustes.json` dañado; y `MainWindow.Notifications` reemplaza siempre el aviso anterior aunque tenga acción pendiente. Política de cola (pregunta nueva para Daniel, abajo).
-- «Animar corriente» solo toca `Assembly.AnimateFlow` (arranca en `false`) y nunca lee ni escribe `AppSettings.AnimateFlow` (vale `true`). Iniciar la vista desde los ajustes y guardar cada cambio.
-- Dos decisiones de «clic o arrastre»: `PointerGestures` recuerda `_dragged` al pasar el umbral y `EditorSession.ReleaseAt` solo mira la distancia final; orbitar desde el vacío y volver cerca del origen acaba en clic. Una sola decisión acumulativa en Core compartida con la cámara.
 - Docs (P3, para D6): «Sin publicar» del `CHANGELOG.md` repite el inventario de `diseno.md`; la regla de código compartido está en `CLAUDE.md`, `diseno.md` §3.10 y §6 a la vez (dejar la breve en `CLAUDE.md`, la tabla como autoridad y en §6 solo la decisión pendiente).
 
-Preguntas nuevas para Daniel: ¿qué conserva el InfoBar cuando llegan varios avisos (cola con prioridad para errores y avisos con acción, o reemplazo)?; ¿Archivo › Nuevo deja la simulación pausada o sigue corriendo con el montaje nuevo?
+Preguntas nuevas para Daniel: el InfoBar lleva desde C0-doc una política provisional (`PendingNotifications`: un error o un aviso con botón no se pisa y los demás esperan por prioridad; las pistas sí se pisan y solo espera la última; un aviso del mismo título se actualiza a sí mismo; el avance de una acción larga tapa el aviso y al terminar lo devuelve si no se pisa): ¿vale, o prefiere reemplazo simple?; ¿Archivo › Nuevo deja la simulación pausada o sigue corriendo con el montaje nuevo?
 
 ## Límites conocidos
 

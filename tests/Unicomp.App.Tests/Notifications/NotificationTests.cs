@@ -27,6 +27,47 @@ public sealed class NotificationTests
         Assert.Equal(TimeSpan.FromSeconds(6), NotificationPolicy.AutoClose);
     }
 
+    /// <summary>Revisión 0+A: App.OnLaunched ya no pisa «No está la biblioteca» con «Ajustes», y un aviso con botón espera a que lo decidan.</summary>
+    [Fact]
+    public void An_error_or_a_notice_with_a_button_is_not_replaced_and_the_rest_wait_by_priority()
+    {
+        var q = new PendingNotifications();
+        var library = new EditorNotification(NotificationSeverity.Error, "No está la biblioteca", "falta catalogo.json");
+        var settings = new EditorNotification(NotificationSeverity.Warning, "Ajustes", "ajustes.json estaba dañado");
+        Assert.Same(library, q.Post(library));
+        Assert.Same(library, q.Post(settings));
+        Assert.Same(settings, q.Close());
+        Assert.Null(q.Close());
+
+        var asking = new EditorNotification(NotificationSeverity.Warning, "Recuperable", "", new NotificationAction("Recuperar", () => { }));
+        var hintA = new EditorNotification(NotificationSeverity.Informational, "Guardado", "a");
+        var hintB = new EditorNotification(NotificationSeverity.Informational, "Guardado", "b");
+        Assert.Same(hintA, q.Post(hintA));
+        Assert.Same(asking, q.Post(asking));
+        Assert.Same(asking, q.Post(hintA));
+        Assert.Same(asking, q.Post(hintB));
+        Assert.Same(asking, q.Post(library));
+        Assert.Equal(2, q.Waiting);
+        Assert.Same(library, q.Close());
+        Assert.Same(hintB, q.Close());
+        Assert.Null(q.Close());
+    }
+
+    [Fact]
+    public void A_notice_updates_itself_by_title_and_comes_back_after_a_long_action()
+    {
+        var q = new PendingNotifications();
+        var two = new EditorNotification(NotificationSeverity.Warning, "Protoboard llena", "2 piezas sin sitio", new NotificationAction("Colocar U2", () => { }));
+        var one = two with { Message = "1 pieza sin sitio", Action = new NotificationAction("Colocar U3", () => { }) };
+        q.Post(two);
+        Assert.Same(one, q.Post(one));
+        Assert.Same(one, q.Resume());
+        Assert.Null(q.Close());
+        var hint = new EditorNotification(NotificationSeverity.Informational, "Guardado", "");
+        Assert.Same(hint, q.Post(hint));
+        Assert.Null(q.Resume());
+    }
+
     [Fact]
     public void A_failing_continuation_is_reported_and_the_next_one_still_runs()
     {

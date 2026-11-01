@@ -144,8 +144,9 @@ public sealed class EditorSession
     }
 
     /// <summary>Píxeles que hay que arrastrar para que una pulsación deje de ser un clic.</summary>
-    public const float DragThreshold = 4;
-    private Point2 _press;
+    public const float DragThreshold = DragGesture.Threshold;
+    /// <summary>La pulsación en curso y si ya es arrastre; la App la comparte con la cámara: una sola decisión acumulativa.</summary>
+    public DragGesture Gesture { get; } = new();
     private bool _pressed;
     private string? _moveCandidate;
     private (string Reference, string Pin)? _legCandidate;
@@ -156,7 +157,7 @@ public sealed class EditorSession
     /// <summary>Botón izquierdo pulsado: sobre una pata de la pieza seleccionada pasará a doblarla (B9) y sobre una pieza clavada a moverla al superar DragThreshold; si no, es un clic (o la App orbita).</summary>
     public void PressAt(Ray ray, Point2 screen)
     {
-        _press = screen;
+        Gesture.Press(screen);
         _pressed = true;
         _legCandidate = Mode == EditorMode.Select && Selected is { } s && CanSpan(s) && TerminalAt(ray) is { Pin: { } pin } && pin.Component == s ? (s, pin.Pin) : null;
         _moveCandidate = _legCandidate is null && Mode == EditorMode.Select && PickWire(ray) is null && Pick(ray) is { } reference && Views.Layout.PlacementOf(reference) is { Anchor: not null } ? reference : null;
@@ -165,8 +166,9 @@ public sealed class EditorSession
     /// <summary>Ratón movido con el botón pulsado. Devuelve si la sesión se queda el gesto (mueve una pieza o dobla una pata) o la App puede orbitar.</summary>
     public bool MoveTo(Ray ray, Point2 screen)
     {
-        if (_legCandidate is { } leg && Dragged(screen)) { _legCandidate = null; LegDrag = leg; HoverHole = null; }
-        if (_moveCandidate is { } reference && Dragged(screen)) { _moveCandidate = null; StartMove(reference); }
+        Gesture.Move(screen);
+        if (_legCandidate is { } leg && Gesture.Dragged) { _legCandidate = null; LegDrag = leg; HoverHole = null; }
+        if (_moveCandidate is { } reference && Gesture.Dragged) { _moveCandidate = null; StartMove(reference); }
         MoveCursor(ray);
         return Mode == EditorMode.Move || _moveCandidate is not null || _legCandidate is not null || LegDrag is not null;
     }
@@ -174,7 +176,9 @@ public sealed class EditorSession
     /// <summary>Botón soltado: clic si no se arrastró o si se estaba moviendo una pieza; con extend (Ctrl) el clic añade o quita de la selección; arrastrando una pata, la deja en el hueco de debajo. Devuelve si hubo clic (o soltó una pata).</summary>
     public bool ReleaseAt(Ray ray, Point2 screen, bool extend = false)
     {
-        bool click = _pressed && (Mode == EditorMode.Move || !Dragged(screen));
+        Gesture.Move(screen);
+        bool click = _pressed && (Mode == EditorMode.Move || !Gesture.Dragged);
+        Gesture.Release();
         _pressed = false;
         _moveCandidate = null;
         _legCandidate = null;
@@ -316,8 +320,6 @@ public sealed class EditorSession
             yield return (p.Reference, text, p.Position.ToNumerics() + new Vec3(0, (def.Bounds?.Max.Y ?? 0.01f) + 0.003f, 0));
         }
     }
-
-    private bool Dragged(Point2 screen) => MathF.Abs(screen.X - _press.X) + MathF.Abs(screen.Y - _press.Y) > DragThreshold;
 
     /// <summary>Botón pulsado sobre un componente clavado: empieza a arrastrarlo. Devuelve si hay algo que mover.</summary>
     public bool BeginMove(Ray ray) =>
@@ -700,6 +702,7 @@ public sealed class EditorSession
         Cancel();
         Select(null);
         SelectedWire = null;
+        Schematic.Reset();
         OpenGuide(null);
         Analyze();
     }

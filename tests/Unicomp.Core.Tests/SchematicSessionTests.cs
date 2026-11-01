@@ -170,4 +170,28 @@ public class SchematicSessionTests
         Assert.Null(s.SelectedReference);
         Assert.Empty(s.Selection);
     }
+
+
+    /// <summary>Revisión 0+A: Nuevo (o Abrir) reinicia la sesión del esquema entera; un R1 nuevo no resucita la selección ni el arrastre del R1 viejo.</summary>
+    [Fact]
+    public void Replacing_the_assembly_resets_selection_and_drag_even_if_references_repeat()
+    {
+        var editor = new EditorSession(TestCatalog.Create());
+        var s = editor.Schematic;
+        Assert.Equal("R1", editor.Views.AddComponent("resistencia_330", new Point2(10, 10)));
+        s.Press(new Point2(10, 10));
+        s.Release(new Point2(10, 10));
+        Assert.Equal("R1", s.SelectedReference);
+        s.Press(new Point2(10, 10));
+        Assert.Equal(SchematicDrag.Symbol, s.Drag);
+
+        editor.Clear();
+        Assert.Equal("R1", editor.Views.AddComponent("resistencia_330", new Point2(10, 10)));
+        Assert.Null(s.SelectedReference);
+        Assert.Empty(s.Selection);
+        Assert.Equal(SchematicDrag.None, s.Drag);
+        Assert.False(s.Move(new Point2(12, 12)));
+        Assert.Null(s.Release(new Point2(12, 12)));
+        Assert.Equal(new Point2(10, 10), editor.Views.Schematic.SymbolOf("R1")!.Position);
+    }
 }

@@ -62,7 +62,7 @@
         <shell:TitleBar x:Name="TitleBar" />
 
         <!-- Fila 1: el InfoBar único de la app (avisos, avance de acciones largas, versión nueva, copia recuperada); por encima de la capa modal. -->
-        <InfoBar x:Name="Notification" Grid.Row="1" Canvas.ZIndex="1" IsOpen="False" IsClosable="True" Margin="0" CornerRadius="0">
+        <InfoBar x:Name="Notification" Grid.Row="1" Canvas.ZIndex="1" IsOpen="False" IsClosable="True" Margin="0" CornerRadius="0" Closed="OnNotificationClosed">
             <InfoBar.ActionButton>
                 <Button x:Name="NotificationButton" Visibility="Collapsed" Click="OnNotificationButtonClick" />
             </InfoBar.ActionButton>

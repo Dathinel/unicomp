@@ -8,6 +8,14 @@ La app nunca se ha abierto con nadie delante: todo lo de abajo está sin confirm
 2. Debe verse: barra de título propia con «Unicomp», panel «Catálogo» a la izquierda con 131 componentes (nombre · categoría), la barra de herramientas (Abrir, Guardar, 3D | Esquema, Cable, paleta), la Protoboard 830 en el centro y la barra de estado abajo con el nombre de la GPU.
 3. El tema (claro/oscuro) tiene que seguir al del sistema; cámbialo en Windows con la app abierta.
 
+## Tras C0-doc (revisión 0+A, 1-nov): sin confirmar con ratón
+
+1. **Guardar mientras llega otro montaje:** con un montaje guardado en `a.unicomp` y un cambio hecho, Ctrl+S y, antes de que la barra diga «Guardado», Ctrl+N (o abre un reciente) y responde «No guardar». `a.unicomp` tiene que seguir con el montaje anterior (ábrelo) y, si el guardado llegó tarde, el InfoBar dice «No se guardó: el montaje cambió mientras se guardaba». Con un montaje pequeño la miniatura tarda poco: prueba también con el de autoprueba (20 piezas).
+2. **Cola del InfoBar:** arranca con `catalogo.json` renombrado y `ajustes.json` dañado (`%LOCALAPPDATA%\Unicomp\`): primero «No está la biblioteca» y, al cerrarlo (X o 6 s), «Ajustes». Con «Recuperable» a la vista (punto 4 de B3), guarda otra cosa o provoca una pista («Guardado…»): «Recuperable» no se pisa; la pista sale al pulsar Recuperar, Descartar o la X. Di si el ritmo (6 s por aviso) se hace lento.
+3. **Animar corriente:** pulsa `I` (o Preferencias › Lienzo › Animar corriente) y reinicia: la animación arranca como la dejaste; la barra dice «Corriente animada.» / «Corriente sin animar.».
+4. **Orbitar y volver:** con una pieza seleccionada, arrastra desde el vacío lejos y vuelve a soltar casi donde empezaste: la cámara orbita y la pieza sigue seleccionada (antes se deseleccionaba). Un clic con pulso (menos de 4 px) sí deselecciona.
+5. **Nuevo con el esquema a medias:** en Esquema, selecciona R1 y empieza a arrastrarlo; sin soltar, Ctrl+N (No guardar) y añade una resistencia desde el catálogo: el R1 nuevo no sale seleccionado ni se mueve solo.
+
 ## Tras las rondas B y B′ (1-nov): sin confirmar con ratón
 
 Lo que el verificador no pudo juzgar, un recorrido por tarea; las capturas de referencia las deja `Unicomp.bat -Autoprueba` en `dist\` (no tapar la ventana de Unicomp mientras corre: la captura de Claro lee la pantalla).
