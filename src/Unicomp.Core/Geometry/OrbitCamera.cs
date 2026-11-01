@@ -76,8 +76,10 @@ public sealed class OrbitCamera
         Matrix4x4.Invert(View * Projection(aspect), out var inverse);
         var near = Vector4.Transform(new Vector4(ndcX, ndcY, 0, 1), inverse);
         var far = Vector4.Transform(new Vector4(ndcX, ndcY, 1, 1), inverse);
-        var target = new Vec3(far.X, far.Y, far.Z) / far.W - new Vec3(near.X, near.Y, near.Z) / near.W;
-        return new Ray(Position, Vec3.Normalize(target));
+        var start = new Vec3(near.X, near.Y, near.Z) / near.W;
+        var target = new Vec3(far.X, far.Y, far.Z) / far.W - start;
+        // En ortográfica los rayos son paralelos: el origen es el punto del plano cercano, no el ojo.
+        return new Ray(Orthographic ? start : Position, Vec3.Normalize(target));
     }
 
     public Matrix4x4 View => Matrix4x4.CreateLookAt(Position, Target, Vec3.UnitY);
