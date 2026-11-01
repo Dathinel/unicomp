@@ -1,0 +1,56 @@
+using System.Numerics;
+using Vector3 = System.Numerics.Vector3;
+using Unicomp.Core.Geometry;
+
+namespace Unicomp.Core.Tests;
+
+public class OrbitCameraTests
+{
+    [Fact]
+    public void View_puts_target_in_front_of_the_eye_at_distance()
+    {
+        var camera = new OrbitCamera { Target = new Vector3(1, 2, 3), Distance = 5 };
+        Vector3 seen = Vector3.Transform(camera.Target, camera.View);
+        Assert.Equal(0, seen.X, 1e-4);
+        Assert.Equal(0, seen.Y, 1e-4);
+        Assert.Equal(-5, seen.Z, 1e-4);
+        Assert.Equal(5, Vector3.Distance(camera.Position, camera.Target), 1e-4);
+    }
+
+    [Fact]
+    public void Projection_maps_near_and_far_to_zero_and_one()
+    {
+        var camera = new OrbitCamera();
+        Matrix4x4 p = camera.Projection(16f / 9);
+        Vector4 near = Vector4.Transform(new Vector4(0, 0, -0.05f, 1), p);
+        Vector4 far = Vector4.Transform(new Vector4(0, 0, -200f, 1), p);
+        Assert.Equal(0, near.Z / near.W, 1e-4);
+        Assert.Equal(1, far.Z / far.W, 1e-4);
+    }
+
+    [Fact]
+    public void Orbit_clamps_pitch_and_zoom_clamps_distance()
+    {
+        var camera = new OrbitCamera();
+        camera.Orbit(0, 10);
+        Assert.True(camera.Pitch < MathF.PI / 2);
+        camera.Zoom(1000);
+        Assert.Equal(OrbitCamera.MinDistance, camera.Distance);
+        camera.Zoom(-1000);
+        Assert.Equal(OrbitCamera.MaxDistance, camera.Distance);
+    }
+
+    [Fact]
+    public void Pan_moves_target_in_the_screen_plane_and_keeps_distance()
+    {
+        var camera = new OrbitCamera { Distance = 2 };
+        Vector3 oldTarget = camera.Target;
+        Vector3 before = camera.Position - camera.Target;
+        camera.Pan(0.5f, 0.25f);
+        Assert.Equal(before, camera.Position - camera.Target);
+        // La escena sigue al ratón: arrastrar a la derecha y abajo deja el punto anterior a la derecha y abajo del centro.
+        Vector3 seen = Vector3.Transform(oldTarget, camera.View);
+        Assert.True(seen.X > 0);
+        Assert.True(seen.Y < 0);
+    }
+}

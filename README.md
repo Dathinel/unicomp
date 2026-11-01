@@ -8,5 +8,6 @@ Estado: cimientos (0.1.0). Plan por fases en `docs/plan.md`, experimentos en `do
 
 - `Probar.bat`: deja el SDK de .NET 10.0.401 en `.entorno\` la primera vez (copiado de Rodaje si está al lado, o descargado y verificado), compila sin advertencias y corre las pruebas.
 - `build\dotnet-local.cmd <args>`: el `dotnet` del proyecto, sin tocar nada global.
+- `Unicomp.bat`: publica la app con Native AOT en `dist\Unicomp` (solo si cambió `src\`) y la abre; `-SoloPublicar` para no abrirla.
 
 Windows x64, .NET 10, Native AOT. Licencia GPLv3.

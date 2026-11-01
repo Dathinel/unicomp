@@ -33,7 +33,22 @@ Corrido entero sobre las 7 categorías electrónicas (sin `mecanica`), Blender 5
 - `catalogo.json`: 59 componentes con descripción `[inferido]`, 19 pines con `alias`, 32 `interno` (los A4988 enchufados en `Placa_drivers_A4988x2`); ningún pin quedó con `dir` inferido. Formato en `biblioteca.md`.
 - Lector GLB propio (`Unicomp.Core/Geometry/GlbReader.cs`, ~200 líneas, JSON con generador de fuente, sin reflexión): nodos con TRS y `extras`, mallas con POSITION/NORMAL/TEXCOORD_0 e índices (8/16/32 bits, con `byteStride`), materiales PBR. Pruebas contra `FC-51.glb` y `Resistencia_330.glb` (copias en `tests/Unicomp.Core.Tests/Datos`): 50 nodos, 45 mallas, 15 materiales, `pin_OUT` con `extras` {pin, tipo, dir} en (0,0232, 0,0029, 0,0025). No lee imágenes ni animaciones.
 
-## 2. WinUI 3 + TerraFX + AOT con un cubo: pendiente (espera aprobación del plan)
+## 2. WinUI 3 + TerraFX + AOT con un cubo (31-oct): funciona, 4,4 MB de exe
+
+`src/Unicomp.App` (rama `app-cubo`): WinUI 3 sin empaquetar (Windows App SDK por componentes, los mismos paquetes y versiones que Rodaje), `PublishAot=true`, un `SwapChainPanel` con Direct3D 11 por TerraFX (dispositivo, cadena de composición flip model con `ISwapChainPanelNative` por tabla virtual, `D3DCompile` en ejecución) y un cubo con luz que se orbita con el ratón; la cámara (`OrbitCamera`) vive en `Unicomp.Core/Geometry` con pruebas de matrices.
+
+| Cifra | Valor |
+|---|---|
+| `Unicomp.exe` (código nativo, sin `Unicomp.dll`) | **4,4 MB** |
+| Carpeta `dist\Unicomp` completa (Windows App SDK autocontenido) | 61,4 MB en 236 archivos |
+| Advertencias de recorte y AOT | 0 (`CsWinRTAotWarningLevel` 2, `-warnaserror`) |
+| Publicación (`Unicomp.bat -SoloPublicar`) | unos minutos, con el enlazador de VS Build Tools |
+
+- El exe propio pesa poco: lo gordo es el runtime de WinUI (`Microsoft.ui.xaml.dll` 15 MB, `Controls` 7 MB) y trae cosas que no se usan (`WebView2Loader`, `WinUIEdit`, `PushNotifications`); recortarlas es trabajo para la distribución, no para el experimento.
+- Solo se pinta cuando cambia la cámara o el tamaño (bandera en `CompositionTarget.Rendering`); el cubo quieto no gasta GPU.
+- Sin probar con ratón todavía (no había nadie en el PC): lo que hay que mirar es que el cubo se vea iluminado, que arrastrar con el izquierdo orbite, la rueda acerque y el derecho o el central desplacen, y que el tema siga al del sistema.
+
+Decisión: el stack queda confirmado (WinUI 3 + TerraFX + Native AOT). El código GPU es propio y mínimo; cuando Daniel apruebe `Rodaje.Gpu`, se cambia por el paquete.
 ## 3. MNA de divisor y LED: pendiente
 ## 4. Dependencia de FFmpeg en el código GPU de Rodaje (31-oct): extracto viable con un corte
 
