@@ -100,3 +100,17 @@ Tarea 0.2 de `diseno.md` §5. Montaje generado por código: fuente de 12 V, `Pul
 - **Hallazgo para C2:** `guias\led-con-pulsador.json` dice «pata 1 en j10 (la 2 queda en e10)», pero las patas 1-2 del `Pulsador_6x6` real van a 4,5 mm (dos pasos), no cruzan el canal: desde j la 2 cae en el riel `top-` y la 4 fuera de la protoboard (el primer intento de este montaje dio 0 LED encendidos por eso). La colocación correcta es girado 90° a caballo del canal (1/3 a un lado, 2/4 al otro). `GuideValidator` debe detectarlo y la guía corregirse.
 
 Presupuestos fijados: ≥ 60 fps (hoy 236 con animación), `dist\Unicomp` ≤ 80 MB (hoy 66,9), primer cuadro ≤ 1 s (hoy 0,85: D5 mide el splash contra esta cifra) y, nuevo, **≤ 2 ms por edición con 20 piezas** una vez arreglado `NearestHole`.
+
+## 6. Render fuera de pantalla (1-nov): 2 ms a 64×64, 8 ms a 1080p
+
+Tarea A7 de `diseno.md` §5. `SceneRenderer.RenderToTexture(ancho, alto, cámara, escena)` crea una textura B8G8R8A8 con su búfer de profundidad, la limpia a (0, 0, 0, 0), pinta lo mismo que el cuadro de pantalla (las mallas escriben alfa 1 sin fundido; los rótulos se funden premultiplicados) y la lee a CPU por una textura de staging (`Map` espera a la GPU). El PNG lo escribe el codificador WIC que ya usaba la app (`BitmapAlphaMode.Premultiplied`). Medido en el exe AOT por `Unicomp.bat -Autoprueba` (`dist\autoprueba.txt`), NVIDIA GeForce RTX 3050 Laptop GPU, escena de la autoprueba (3 piezas, 5 cables, 38.758 triángulos, rótulos del multímetro).
+
+| Cifra | Valor |
+|---|---|
+| Render 64×64 con lectura a CPU (media de 10 seguidos; textura, profundidad y staging se crean en cada llamada) | **2,06 ms** |
+| Render 1920×1080 con lectura a CPU | **7,9 ms** |
+| Codificar el PNG de 1920×1080 con alfa | 45 ms |
+| Comprobación | las cuatro esquinas con alfa 0 y algún píxel opaco en el BGRA de los dos tamaños y en el PNG de 1080p decodificado; la imagen queda en `dist\autoprueba-alfa.png` |
+
+- **Exportar PNG y Ctrl+C** (vista 3D al portapapeles) usan este camino al tamaño del lienzo: 8 + 45 ms a 1080p, no se nota. Hasta D4 el fondo transparente no es opcional.
+- **B2:** 131 miniaturas de 64×64 seguidas rondan los 0,27 s; por lotes de 5 entre cuadros son unos 10 ms por cuadro (dentro de los 30 fps que pide B2) y 27 cuadros, medio segundo. De los 2 ms, la GPU pinta en 0,1 (§5): el resto es crear los tres recursos y el `Map`; si B2 lo necesitara, bastaría con reutilizar textura y staging entre llamadas del mismo tamaño (sin medir).

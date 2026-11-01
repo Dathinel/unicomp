@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Runtime.InteropServices.WindowsRuntime;
 using Microsoft.UI;
 using Microsoft.UI.Input;
 using Microsoft.UI.Xaml;
@@ -16,6 +17,7 @@ using Unicomp.Core.Nets;
 using Unicomp.Core.Schematic;
 using Unicomp.Core.Serialization;
 using Unicomp.Core.Sync;
+using Windows.ApplicationModel.DataTransfer;
 using Windows.Foundation;
 using Windows.Graphics.Imaging;
 using Windows.Storage.Pickers;
@@ -268,6 +270,30 @@ internal sealed partial class MainWindow : Window
 
     private void OnSaveKey(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args) { OnSave(this, new RoutedEventArgs()); args.Handled = true; }
 
+    /// <summary>Ctrl+C con el 3D a la vista: la escena con fondo transparente al portapapeles como imagen (Paint, Word…).</summary>
+    private async void OnCopyKey(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
+    {
+        if (Typing(args) || _swapChain is null || ShowSchematic.IsChecked == true) return;
+        args.Handled = true;
+        try
+        {
+            int width = _swapChain.Width, height = _swapChain.Height;
+            byte[] png = await EncodePngAsync(RenderScene(width, height), width, height, BitmapAlphaMode.Premultiplied);
+            // El flujo no se cierra: el portapapeles lo lee cuando otra app pega.
+            var stream = new InMemoryRandomAccessStream();
+            await stream.WriteAsync(png.AsBuffer());
+            var package = new DataPackage();
+            package.SetBitmap(RandomAccessStreamReference.CreateFromStream(stream));
+            Clipboard.SetContent(package);
+            Clipboard.Flush();
+            StatusText.Text = $"Vista 3D copiada ({width}×{height}).";
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or System.Runtime.InteropServices.COMException)
+        {
+            StatusText.Text = "No se pudo copiar la vista 3D: " + ex.Message;
+        }
+    }
+
     private void OnTopViewKey(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
     {
         if (Typing(args)) return;
@@ -351,9 +377,9 @@ internal sealed partial class MainWindow : Window
                 return;
             }
 
-            byte[] pixels = Paint(read: true)!;
-            File.WriteAllBytes(path, await EncodePngAsync(pixels, _swapChain.Width, _swapChain.Height));
-            StatusText.Text = $"Vista 3D exportada a {path}.";
+            int width = _swapChain.Width, height = _swapChain.Height;
+            File.WriteAllBytes(path, await EncodePngAsync(RenderScene(width, height), width, height, BitmapAlphaMode.Premultiplied));
+            StatusText.Text = $"Vista 3D exportada a {path} ({width}×{height}, fondo transparente).";
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
         {
@@ -724,12 +750,15 @@ internal sealed partial class MainWindow : Window
         return mesh;
     }
 
-    /// <summary>PNG del cuadro; con <paramref name="maxSide"/> lo reduce para que el lado mayor mida eso (miniatura).</summary>
-    private static async Task<byte[]> EncodePngAsync(byte[] bgra, int width, int height, int maxSide = 0)
+    /// <summary>
+    /// PNG del cuadro; <paramref name="alpha"/> dice qué es el cuarto byte (<c>Ignore</c> para el búfer trasero, opaco;
+    /// <c>Premultiplied</c> para <see cref="RenderScene"/>) y <paramref name="maxSide"/> lo reduce para que el lado mayor mida eso (miniatura).
+    /// </summary>
+    private static async Task<byte[]> EncodePngAsync(byte[] bgra, int width, int height, BitmapAlphaMode alpha = BitmapAlphaMode.Ignore, int maxSide = 0)
     {
         using var stream = new InMemoryRandomAccessStream();
         BitmapEncoder encoder = await BitmapEncoder.CreateAsync(BitmapEncoder.PngEncoderId, stream);
-        encoder.SetPixelData(BitmapPixelFormat.Bgra8, BitmapAlphaMode.Ignore, (uint)width, (uint)height, 96, 96, bgra);
+        encoder.SetPixelData(BitmapPixelFormat.Bgra8, alpha, (uint)width, (uint)height, 96, 96, bgra);
         if (maxSide > 0 && Math.Max(width, height) > maxSide)
         {
             double k = (double)maxSide / Math.Max(width, height);
@@ -751,13 +780,71 @@ internal sealed partial class MainWindow : Window
         {
             string dist = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, ".."));
             File.WriteAllBytes(Path.Combine(dist, "autoprueba.png"), await EncodePngAsync(bgra, width, height));
-            string report = $"gpu: {_gpu!.AdapterName}\ncuadros: {_framesPainted}\ntriangulos: {_triangles}\nms: {_selfTest!.ElapsedMilliseconds}\npng: {width}x{height}\n{_selfTestReport}";
+            string alpha = await SelfTestOffscreenAsync(Path.Combine(dist, "autoprueba-alfa.png"));
+            string report = $"gpu: {_gpu!.AdapterName}\ncuadros: {_framesPainted}\ntriangulos: {_triangles}\nms: {_selfTest!.ElapsedMilliseconds}\npng: {width}x{height}\n{alpha}{_selfTestReport}";
             File.WriteAllText(Path.Combine(dist, "autoprueba.txt"), report);
             Environment.Exit(0);
         }
         catch (Exception ex)
         {
             FailSelfTest(ex);
+        }
+    }
+
+    /// <summary>
+    /// Render fuera de pantalla (tarea A7): la escena encuadrada a 64×64 y a 1920×1080 con fondo transparente; las esquinas
+    /// quedan con alfa 0 y algo es opaco, también tras pasar por el PNG; deja el de 1080p en <paramref name="pngPath"/> y devuelve los tiempos.
+    /// </summary>
+    private async Task<string> SelfTestOffscreenAsync(string pngPath)
+    {
+        var camera = new OrbitCamera();
+        camera.Frame(_session!.SceneBounds());
+        const int small = 64, repeats = 10;
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        byte[] pixels = [];
+        for (int i = 0; i < repeats; i++)
+        {
+            pixels = RenderScene(small, small, camera);
+        }
+
+        double smallMs = clock.Elapsed.TotalMilliseconds / repeats;
+        CheckAlpha(pixels, small, small, "64x64");
+        clock.Restart();
+        pixels = RenderScene(1920, 1080, camera);
+        double largeMs = clock.Elapsed.TotalMilliseconds;
+        CheckAlpha(pixels, 1920, 1080, "1920x1080");
+        clock.Restart();
+        byte[] png = await EncodePngAsync(pixels, 1920, 1080, BitmapAlphaMode.Premultiplied);
+        double pngMs = clock.Elapsed.TotalMilliseconds;
+        File.WriteAllBytes(pngPath, png);
+
+        using var stream = new InMemoryRandomAccessStream();
+        await stream.WriteAsync(png.AsBuffer());
+        var decoder = await BitmapDecoder.CreateAsync(stream);
+        var data = await decoder.GetPixelDataAsync(BitmapPixelFormat.Bgra8, BitmapAlphaMode.Straight, new BitmapTransform(), ExifOrientationMode.IgnoreExifOrientation, ColorManagementMode.DoNotColorManage);
+        CheckAlpha(data.DetachPixelData(), (int)decoder.PixelWidth, (int)decoder.PixelHeight, "PNG 1920x1080");
+        return $"render_64_ms: {smallMs:0.00} (media de {repeats}, con lectura a CPU)\nrender_1080p_ms: {largeMs:0.0}\npng_1080p_ms: {pngMs:0}\n";
+    }
+
+    private static void CheckAlpha(byte[] bgra, int width, int height, string what)
+    {
+        int opaque = 0;
+        for (int i = 3; i < bgra.Length; i += 4)
+        {
+            if (bgra[i] == 255) opaque++;
+        }
+
+        foreach (int corner in new[] { 0, width - 1, (height - 1) * width, height * width - 1 })
+        {
+            if (bgra[corner * 4 + 3] != 0)
+            {
+                throw new InvalidDataException($"Autoprueba: {what} tiene alfa {bgra[corner * 4 + 3]} en una esquina (se esperaba 0).");
+            }
+        }
+
+        if (opaque == 0)
+        {
+            throw new InvalidDataException($"Autoprueba: {what} no tiene ningún píxel opaco.");
         }
     }
 
@@ -984,10 +1071,21 @@ internal sealed partial class MainWindow : Window
     {
         _swapChain!.Resize(PixelWidth(), PixelHeight(), Viewport.CompositionScaleX, Viewport.CompositionScaleY);
         _renderer!.Begin(_swapChain, _camera);
+        DrawScene();
+        _renderer.End();
+        return read ? _swapChain.ReadPixels() : null;
+    }
+
+    /// <summary>La escena a <paramref name="width"/>×<paramref name="height"/> con fondo transparente, BGRA premultiplicada (Exportar PNG, Ctrl+C).</summary>
+    private byte[] RenderScene(int width, int height, OrbitCamera? camera = null) =>
+        _renderer!.RenderToTexture(width, height, camera ?? _camera, DrawScene);
+
+    private void DrawScene()
+    {
         if (_session is not null)
         {
             RebuildDynamicMeshes();
-            _renderer.Draw(MeshFor(BoardId), Matrix4x4.CreateTranslation(0, -Breadboard.SurfaceHeight, 0), NoTint);
+            _renderer!.Draw(MeshFor(BoardId), Matrix4x4.CreateTranslation(0, -Breadboard.SurfaceHeight, 0), NoTint);
             var snapshot = _session.Live.Snapshot;
             foreach (var instance in _session.Instances())
             {
@@ -1029,9 +1127,6 @@ internal sealed partial class MainWindow : Window
                 _renderer.DrawLabels(parts.Select((text, i) => (text, at + Vec3.UnitY * (0.004f + 0.009f * (parts.Length - 1 - i)))).ToList(), 0.036f);
             }
         }
-
-        _renderer.End();
-        return read ? _swapChain.ReadPixels() : null;
     }
 
     /// <summary>Cables (tubos) y marcas (red bajo el ratón y extremo del cable a medias) se rehacen cuando la sesión cambia.</summary>

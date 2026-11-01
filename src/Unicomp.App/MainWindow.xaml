@@ -16,6 +16,7 @@
             <KeyboardAccelerator Key="Y" Modifiers="Control" Invoked="OnRedoKey" />
             <KeyboardAccelerator Key="O" Modifiers="Control" Invoked="OnOpenKey" />
             <KeyboardAccelerator Key="S" Modifiers="Control" Invoked="OnSaveKey" />
+            <KeyboardAccelerator Key="C" Modifiers="Control" Invoked="OnCopyKey" />
             <KeyboardAccelerator Key="V" Invoked="OnFlipKey" />
             <KeyboardAccelerator Key="Number7" Invoked="OnTopViewKey" />
             <KeyboardAccelerator Key="F" Invoked="OnFrameKey" />
@@ -68,7 +69,7 @@
                             <TextBlock Text="Atajos" Style="{ThemeResource BodyStrongTextBlockStyle}" />
                             <TextBlock TextWrapping="Wrap" Text="3D: arrastrar gira, rueda acerca, derecho o central desplaza. Clic en el catálogo coloca (R gira, clic clava, Esc cancela). Clic selecciona pieza o cable; arrastrar una pieza clavada la mueve. R gira la seleccionada. Supr borra. Cable: clic en pin o hueco y clic en otro. 7 vista cenital ortográfica (para el informe), F encuadra." />
                             <TextBlock TextWrapping="Wrap" Text="Esquema: arrastrar mueve símbolo o vértice de cable; de pin a pin cablea. R gira, V voltea, Supr borra. Doble clic en un símbolo edita su valor (4.7k, 100n, 12). Rueda acerca, central desplaza." />
-                            <TextBlock TextWrapping="Wrap" Text="Ctrl+Z deshace, Ctrl+Y rehace (misma historia en las dos vistas), Ctrl+O abre, Ctrl+S guarda." />
+                            <TextBlock TextWrapping="Wrap" Text="Ctrl+Z deshace, Ctrl+Y rehace (misma historia en las dos vistas), Ctrl+O abre, Ctrl+S guarda, Ctrl+C copia la vista 3D como imagen (fondo transparente, como Exportar PNG)." />
                         </StackPanel>
                     </Flyout>
                 </Button.Flyout>

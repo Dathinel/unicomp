@@ -111,21 +111,60 @@ internal sealed unsafe partial class SceneRenderer : IDisposable
     }
 
     /// <summary>Limpia el destino y fija cámara y pipeline de mallas; después van los <see cref="Draw"/> y al final <see cref="End"/>.</summary>
-    public void Begin(CompositionSwapChain swapChain, OrbitCamera camera)
+    public void Begin(CompositionSwapChain swapChain, OrbitCamera camera) =>
+        Begin(swapChain.Target, swapChain.Depth, swapChain.Width, swapChain.Height, camera, new Vector4(0.12f, 0.12f, 0.13f, 1f));
+
+    /// <summary>
+    /// Pinta la escena (lo que <paramref name="drawScene"/> dibuje entre <see cref="Begin"/> y <see cref="End"/>) en una textura propia
+    /// con fondo transparente y la devuelve como BGRA de 8 bits con alfa premultiplicada (las mallas son opacas; los rótulos se funden).
+    /// </summary>
+    public byte[] RenderToTexture(int width, int height, OrbitCamera camera, Action drawScene)
+    {
+        ID3D11Texture2D* texture = null;
+        ID3D11RenderTargetView* target = null;
+        ID3D11DepthStencilView* depth = null;
+        try
+        {
+            var desc = new D3D11_TEXTURE2D_DESC
+            {
+                Width = (uint)width,
+                Height = (uint)height,
+                MipLevels = 1,
+                ArraySize = 1,
+                Format = DXGI_FORMAT.DXGI_FORMAT_B8G8R8A8_UNORM,
+                SampleDesc = new DXGI_SAMPLE_DESC(1, 0),
+                Usage = D3D11_USAGE.D3D11_USAGE_DEFAULT,
+                BindFlags = (uint)D3D11_BIND_FLAG.D3D11_BIND_RENDER_TARGET,
+            };
+            GpuDevice.Check(_gpu.Device->CreateTexture2D(&desc, null, &texture), "CreateTexture2D(render)");
+            GpuDevice.Check(_gpu.Device->CreateRenderTargetView((ID3D11Resource*)texture, null, &target), "CreateRenderTargetView(render)");
+            depth = _gpu.CreateDepthStencil(width, height);
+            Begin(target, depth, width, height, camera, Vector4.Zero);
+            drawScene();
+            End();
+            return _gpu.ReadPixels(texture, width, height);
+        }
+        finally
+        {
+            GpuDevice.Release(ref depth);
+            GpuDevice.Release(ref target);
+            GpuDevice.Release(ref texture);
+        }
+    }
+
+    private void Begin(ID3D11RenderTargetView* target, ID3D11DepthStencilView* depth, int width, int height, OrbitCamera camera, Vector4 background)
     {
         ID3D11DeviceContext* context = _gpu.Context;
-        ID3D11RenderTargetView* target = swapChain.Target;
-        context->OMSetRenderTargets(1, &target, swapChain.Depth);
-        float* background = stackalloc float[] { 0.12f, 0.12f, 0.13f, 1f };
-        context->ClearRenderTargetView(target, background);
-        context->ClearDepthStencilView(swapChain.Depth, (uint)D3D11_CLEAR_FLAG.D3D11_CLEAR_DEPTH, 1f, 0);
-        var viewport = new D3D11_VIEWPORT { Width = swapChain.Width, Height = swapChain.Height, MaxDepth = 1f };
+        context->OMSetRenderTargets(1, &target, depth);
+        context->ClearRenderTargetView(target, (float*)&background);
+        context->ClearDepthStencilView(depth, (uint)D3D11_CLEAR_FLAG.D3D11_CLEAR_DEPTH, 1f, 0);
+        var viewport = new D3D11_VIEWPORT { Width = width, Height = height, MaxDepth = 1f };
         context->RSSetViewports(1, &viewport);
         context->RSSetState(_rasterizer);
         context->OMSetDepthStencilState(null, 0);
         context->OMSetBlendState(null, null, 0xFFFFFFFF);
         _view = camera.View;
-        _viewProjection = _view * camera.Projection((float)swapChain.Width / swapChain.Height);
+        _viewProjection = _view * camera.Projection((float)width / height);
 
         ID3D11Buffer* constants = _constants;
         context->IASetInputLayout(_layout);

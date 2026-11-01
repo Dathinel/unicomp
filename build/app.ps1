@@ -4,8 +4,9 @@
 #   ... -SinPublicar     abre el exe ya publicado sin recompilar
 #   ... -Publicar        recompila aunque src\ no haya cambiado
 #   ... -SoloPublicar    recompila si hace falta y no abre la app
-#   ... -Autoprueba      abre el exe con --autoprueba: clava FC-51 en la protoboard con un cable y etiquetas, deja dist\autoprueba.png y
-#                        dist\autoprueba.txt (GPU, cuadros, triángulos, ms) y se cierra solo
+#   ... -Autoprueba      abre el exe con --autoprueba: arma LED + resistencia + fuente en la protoboard, simula, deja dist\autoprueba.png,
+#                        dist\autoprueba-alfa.png (render fuera de pantalla, fondo transparente) y dist\autoprueba.txt (GPU, cuadros,
+#                        triángulos, ms) y se cierra solo
 #   ... -Medir           abre el exe con --medir: monta 20 piezas y 30 cables, mide fps, ediciones, pulsador y primer cuadro, deja
 #                        dist\medir.txt (cifras de docs\experimentos.md §5) y se cierra solo
 # Solo recompila si el exe falta o algún fuente de src\ es más nuevo que él. Sale con 0 si todo fue bien.
@@ -120,8 +121,9 @@ if ($Autoprueba) {
     Titulo 'Autoprueba del exe publicado (la ventana se abre y se cierra sola)...'
     $errorTxt = Join-Path $Salida 'unicomp-error.txt'
     $png = Join-Path $Raiz 'dist\autoprueba.png'
+    $alfa = Join-Path $Raiz 'dist\autoprueba-alfa.png'
     $txt = Join-Path $Raiz 'dist\autoprueba.txt'
-    Remove-Item -LiteralPath $errorTxt, $png, $txt -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath $errorTxt, $png, $alfa, $txt -ErrorAction SilentlyContinue
     $p = Start-Process -FilePath $Exe -ArgumentList '--autoprueba' -PassThru
     $null = $p.Handle
     if (-not $p.WaitForExit(60000)) { $p.Kill(); Mal 'Unicomp no terminó la autoprueba en 60 s.'; exit 1 }
@@ -131,10 +133,10 @@ if ($Autoprueba) {
         if (Test-Path -LiteralPath $errorTxt) { Get-Content -LiteralPath $errorTxt -Encoding UTF8 | ForEach-Object { Nota $_ } }
         exit 1
     }
-    if (-not (Test-Path -LiteralPath $png) -or -not (Test-Path -LiteralPath $txt)) { Mal 'Faltan dist\autoprueba.png o dist\autoprueba.txt.'; exit 1 }
+    if (-not (Test-Path -LiteralPath $png) -or -not (Test-Path -LiteralPath $alfa) -or -not (Test-Path -LiteralPath $txt)) { Mal 'Faltan dist\autoprueba.png, dist\autoprueba-alfa.png o dist\autoprueba.txt.'; exit 1 }
     Bien 'Autoprueba correcta:'
     Get-Content -LiteralPath $txt -Encoding UTF8 | ForEach-Object { Nota $_ }
-    Nota "Imagen: $(Corto $png)"
+    Nota "Imagen: $(Corto $png); con fondo transparente (1920x1080): $(Corto $alfa)"
     exit 0
 }
 
