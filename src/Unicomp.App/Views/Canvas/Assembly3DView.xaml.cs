@@ -804,6 +804,11 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
             session.Cancel(); // No cabía donde se soltó: la pieza se queda donde estaba.
         }
 
+        if (session.ClickedWarning is { } warned)
+        {
+            _services!.Shell.ShowWarnings(warned);
+        }
+
         _services!.Shell.Refresh(notice ?? (session.Selected is { } s ? $"Seleccionado {s}: arrastra para mover, R gira, Supr borra." : session.SelectedWire is { } w ? $"Cable {w} seleccionado: Supr borra." : null));
     }
 

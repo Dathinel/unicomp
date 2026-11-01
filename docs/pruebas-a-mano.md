@@ -8,6 +8,16 @@ La app nunca se ha abierto con nadie delante: todo lo de abajo está sin confirm
 2. Debe verse: barra de título propia con «Unicomp», panel «Catálogo» a la izquierda con 131 componentes (nombre · categoría), la barra de herramientas (Abrir, Guardar, 3D | Esquema, Cable, paleta), la Protoboard 830 en el centro y la barra de estado abajo con el nombre de la GPU.
 3. El tema (claro/oscuro) tiene que seguir al del sistema; cámbialo en Windows con la app abierta.
 
+## Tras la ronda C (1-nov): sin confirmar con ratón
+
+### C1: avisos con explicación
+
+1. **Lista:** monta un LED directo a los rieles (sin resistencia) y un cable rojo que acabe en el riel `top-`. La pestaña dice «Avisos (2)» y la barra de estado «⚠ 2»; en la lista, «Errores» con «LED1 · LED sin resistencia» (icono rojo) y «Avisos» con «c3 · Color de cable confuso» (icono ámbar). Al desplegar salen tres líneas en negrita: «Qué pasa», «Por qué» y «Cómo arreglarlo», y se leen de un tirón sin cortar palabras con el panel a su ancho de fábrica (320).
+2. **Clic:** un clic en la fila selecciona el LED y lo centra en el 3D sin cambiar el zoom; en Esquema, centra el símbolo. Un clic en la fila del cable selecciona el cable (el inspector muestra su color) y la cámara va a su mitad. Clic en el icono ⚠ que flota sobre el LED en el 3D: se abre la pestaña Avisos con esa fila ya desplegada.
+3. **Arreglar:** en «LED sin resistencia», pulsa «Arreglar»: aparece una resistencia de 220 Ω clavada en un sitio libre, el cable rojo que iba al ánodo va ahora a la resistencia y otro cable une la resistencia con el ánodo; la lista queda sin ese aviso y `Ctrl+Z` lo deshace todo en un paso («resistencia para LED1»). Si otra pieza comparte la tira del ánodo, la barra de estado explica por qué no se arregla solo. Para «Pata fuera de un hueco»: clava una resistencia en c61 (la pata 2 queda fuera de la placa), «Arreglar» la deja a 2 huecos.
+4. **Solo errores:** con el filtro marcado desaparece el aviso del color y queda el del LED; sin ningún error, el panel dice «Sin errores: solo hay avisos».
+5. **Sin tirones:** con 20 piezas y 30 cables, cablear seguido no tiene que notarse más lento que antes; el contador de la pestaña puede ir un instante por detrás del cable recién puesto, nunca quedarse atrás.
+
 ## Tras las rondas B y B′ (1-nov): sin confirmar con ratón
 
 Lo que el verificador no pudo juzgar, un recorrido por tarea; las capturas de referencia las deja `Unicomp.bat -Autoprueba` en `dist\` (no tapar la ventana de Unicomp mientras corre: la captura de Claro lee la pantalla).

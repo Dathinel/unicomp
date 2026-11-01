@@ -39,6 +39,10 @@ public sealed class CircuitViews(ComponentCatalog catalog, Assembly assembly)
     /// <summary>Motivo por el que se rechazó el último cambio de modelo o valor.</summary>
     public string? Notice { get; private set; }
 
+    private string? _snapshot;
+    /// <summary>El montaje.json del estado actual (el que ya escribe cada edición para deshacer): quien analice en otro hilo lo lee de aquí y trabaja con su propia copia, porque la siguiente edición muta <see cref="Assembly"/> en el sitio.</summary>
+    public string Snapshot => _snapshot ??= AssemblyJson.Write(Assembly);
+
     public CircuitViews(ComponentCatalog catalog) : this(catalog, new Assembly()) { }
 
     public string AddComponent(string definitionId, Point2? schematicPosition = null, Hole? anchor3D = null, double? value = null, float rotation3D = 0)
@@ -304,8 +308,8 @@ public sealed class CircuitViews(ComponentCatalog catalog, Assembly assembly)
         var after = AssemblyJson.Write(Assembly);
         var afterPending = _schematicPending;
         History.Execute(label,
-            () => { Assembly = AssemblyJson.Read(after); _schematicPending = afterPending; Bump(visual, warnings); },
-            () => { Assembly = AssemblyJson.Read(before); _schematicPending = beforePending; Bump(visual, warnings); });
+            () => { Assembly = AssemblyJson.Read(after); _snapshot = after; _schematicPending = afterPending; Bump(visual, warnings); },
+            () => { Assembly = AssemblyJson.Read(before); _snapshot = before; _schematicPending = beforePending; Bump(visual, warnings); });
     }
 
     private void Bump(bool visual, bool warnings)

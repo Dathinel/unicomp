@@ -1,12 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Avisos del montaje (pestaña del panel derecho). Explicación en tres frases, «Arreglar» y clic que centra: C1. -->
+<!-- Avisos del montaje (pestaña del panel derecho, diseno.md §3.6): agrupados por gravedad, cada uno con título corto y, desplegado, qué pasa, por qué y cómo arreglarlo («Arreglar» cuando es trivial); el clic selecciona y centra la pieza. Las filas se montan en el código. -->
 <UserControl
     x:Class="Unicomp.App.Views.Warnings.WarningsView"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
 
     <Grid Padding="12,8">
-        <TextBlock x:Name="Empty" Text="Sin avisos: el montaje está bien." Style="{StaticResource PlaceholderTextStyle}" VerticalAlignment="Center" />
-        <ListView x:Name="List" SelectionMode="None" />
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+        <CheckBox x:Name="OnlyErrors" Content="Solo errores" MinWidth="0" Checked="OnFilterChanged" Unchecked="OnFilterChanged" AutomationProperties.Name="Mostrar solo los errores" />
+        <TextBlock x:Name="Empty" Grid.Row="1" Text="Sin avisos: el montaje está bien." Style="{StaticResource PlaceholderTextStyle}" VerticalAlignment="Center" />
+        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+            <StackPanel x:Name="Rows" Spacing="2" />
+        </ScrollViewer>
     </Grid>
 </UserControl>

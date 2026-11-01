@@ -120,6 +120,7 @@ public class BenchmarkTests(ITestOutputHelper output)
             views.Connect3D(Terminal.Of(new Hole("a", b + 5)), Terminal.Of(board.NearestRailHole("top-", b + 5)));
         }
         session.ViewsChanged();
+        session.Settle();
         Assert.Equal(20, views.Circuit.Components.Count);
         Assert.Equal(30, views.Layout.Wires.Count);
         Assert.Empty(session.Warnings);
@@ -138,8 +139,13 @@ public class BenchmarkTests(ITestOutputHelper output)
         double netsUs = MicrosecondsEach(() => AutoPlace3D.Nets(views.Circuit, views.Layout, catalog), 100);
         double warningsUs = MicrosecondsEach(() => CircuitAnalysis.Warnings(views.Circuit, catalog, views.Layout), 100);
         double jsonUs = MicrosecondsEach(() => AssemblyJson.Read(AssemblyJson.Write(views.Assembly)), 100);
-        output.WriteLine($"[20 piezas en la protoboard] alternar pulsador {toggleUs / 1000:0.00} ms · Connect3D {editUs / 1000:0.00} ms · AutoPlace3D.Nets {netsUs / 1000:0.00} ms · avisos con Layout3D {warningsUs / 1000:0.00} ms · JSON del montaje ida y vuelta {jsonUs / 1000:0.00} ms");
+        // C1: lo que paga el hilo que edita (la App) por edición, sin esperar los avisos ni la guía, frente a la edición más el análisis entero.
+        session.OpenGuide(BigScene().Guide);
+        double threadUs = MicrosecondsEach(() => { views.Connect3D(Terminal.Of(new Hole("i", 50)), Terminal.Of(new Hole("i", 60))); session.ViewsChanged(); }, 50);
+        double settledUs = MicrosecondsEach(() => { views.Connect3D(Terminal.Of(new Hole("j", 50)), Terminal.Of(new Hole("j", 60))); session.ViewsChanged(); session.Settle(); }, 50);
+        output.WriteLine($"[20 piezas en la protoboard] alternar pulsador {toggleUs / 1000:0.00} ms · Connect3D {editUs / 1000:0.00} ms · AutoPlace3D.Nets {netsUs / 1000:0.00} ms · avisos con Layout3D {warningsUs / 1000:0.00} ms · JSON del montaje ida y vuelta {jsonUs / 1000:0.00} ms · edición en el hilo del editor {threadUs / 1000:0.00} ms (con avisos y guía en segundo plano terminados: {settledUs / 1000:0.00} ms)");
         Assert.True(toggleUs < 200_000, $"Alternar el pulsador tarda {toggleUs / 1000:0} ms");
+        Assert.True(threadUs < 20_000, $"La edición bloquea el hilo {threadUs / 1000:0.00} ms");
     }
 
     [Fact]

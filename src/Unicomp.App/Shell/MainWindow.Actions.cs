@@ -163,6 +163,46 @@ internal sealed partial class MainWindow
         }
     }
 
+    /// <summary>Panel Avisos: la pieza (o el cable físico, por el id del aviso de color) queda seleccionada y centrada en la vista que se está mirando.</summary>
+    public void Reveal(string id)
+    {
+        if (Session is not { } session)
+        {
+            return;
+        }
+
+        bool isWire = session.Views.Circuit.Components.All(c => c.Reference != id);
+        if (Canvas.ShowingSchematic)
+        {
+            if (!isWire)
+            {
+                session.Schematic.SelectReference(id);
+                Canvas.Schematic.CenterOn(id);
+            }
+        }
+        else if (isWire)
+        {
+            session.SelectWire(id);
+            if (session.Wires().FirstOrDefault(w => w.Id == id) is { } wire)
+            {
+                Canvas.Assembly.Camera.Target = wire.Route.At(0.5f).ToNumerics();
+            }
+        }
+        else
+        {
+            session.SelectReference(id);
+            CenterAssemblyOn(id);
+        }
+
+        Refresh($"{id} seleccionado desde los avisos.");
+    }
+
+    public void ShowWarnings(string reference)
+    {
+        WarningsTab.IsChecked = true;
+        Warnings.Expand(reference);
+    }
+
     public void ShowContextMenu(ContextTarget target, UIElement anchor, Windows.Foundation.Point position)
     {
         MenuFlyout menu = ContextMenu(target switch { ContextTarget.Component => "ComponentMenu", ContextTarget.Wire => "WireMenu", _ => "EmptyMenu" });

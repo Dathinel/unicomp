@@ -238,8 +238,11 @@ public static class AutoPlace3D
     }
 
     /// <summary>Hueco libre de la columna del pin si está clavado; si no, el pin mismo (header hembra, borne de fuente).</summary>
-    private static Terminal FreeTerminal(PinRef pin, Circuit.Circuit circuit, Layout3D layout, ComponentCatalog catalog, Breadboard? board)
+    public static Terminal FreeTerminal(PinRef pin, Circuit.Circuit circuit, Layout3D layout, ComponentCatalog catalog, Breadboard? board)
     {
+        ArgumentNullException.ThrowIfNull(circuit);
+        ArgumentNullException.ThrowIfNull(layout);
+        ArgumentNullException.ThrowIfNull(catalog);
         var placement = layout.PlacementOf(pin.Component);
         if (placement is null || board is null) return Terminal.Of(pin);
         var pinHole = PinHoles(board, placement, circuit, catalog).FirstOrDefault(x => x.Pin == pin.Pin).Hole;

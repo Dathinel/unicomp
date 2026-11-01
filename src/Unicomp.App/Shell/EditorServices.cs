@@ -26,6 +26,12 @@ internal interface IShellHost
     /// <summary>Lanza una acción por su id (los <c>Tag</c> de los menús): la vista no sabe cómo se hace.</summary>
     void Invoke(string id);
 
+    /// <summary>Selecciona una pieza (o un cable físico, por su id) y la centra en la vista activa sin cambiar el zoom (panel Avisos).</summary>
+    void Reveal(string id);
+
+    /// <summary>Abre la pestaña Avisos con los de esa pieza desplegados (clic en su icono del 3D).</summary>
+    void ShowWarnings(string reference);
+
     /// <summary>El menú contextual del lienzo (diseno.md §3.2) junto al puntero, con los mismos ids que el teclado.</summary>
     void ShowContextMenu(ContextTarget target, Microsoft.UI.Xaml.UIElement anchor, Windows.Foundation.Point position);
 }

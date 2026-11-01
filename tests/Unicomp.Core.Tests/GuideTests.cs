@@ -132,15 +132,20 @@ public class GuideTests
     {
         var session = new EditorSession(TestCatalog.Create());
         session.OpenGuide(LedWithButton());
+        session.Settle();
         Assert.Equal(4, session.GuideMarkers().Count()); // las cuatro patas del pulsador en j10
         Assert.False(session.GuideNext());
         session.Views.AddComponent("pulsador_6x6", anchor3D: new Hole("j", 10));
+        session.ViewsChanged();
+        session.Settle();
         Assert.True(session.GuideNext());
         Assert.Equal(1, session.GuideStep);
         Assert.Equal(2, session.GuideMarkers().Count());
         session.Views.AddComponent("resistencia_330", anchor3D: new Hole("c", 20));
         session.Views.AddComponent("led_5mm_rojo", anchor3D: new Hole("c", 30));
         session.Views.AddComponent("fuente_dc");
+        session.ViewsChanged();
+        session.Settle();
         Assert.True(session.GuideNext());
         Assert.True(session.GuideNext());
         Assert.True(session.GuideNext());

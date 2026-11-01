@@ -110,6 +110,7 @@ public class EditorSessionTests
         s.Views.Connect3D(Terminal.Of(new PinRef(supply, "+")), Terminal.Of(new Hole("a", 21)));
         s.Views.Connect3D(Terminal.Of(new PinRef(supply, "-")), Terminal.Of(new Hole("a", 20)));
         s.ViewsChanged();
+        s.Settle();
         var icon = Assert.Single(s.WarningIcons());
         Assert.Equal(Warnings.Severity.Error, icon.Severity);
         s.Click(Over(new Hole("b", 50)));
@@ -356,4 +357,38 @@ public class EditorSessionTests
     }
 
     private static Vec3 AutoPlace3DPin(EditorSession s, string reference, string pin) => s.TerminalPosition(Terminal.Of(new PinRef(reference, pin)))!.Value;
+
+    /// <summary>C1: avisos y progreso de guía llegan de un Task sobre una copia del montaje y se avisan con Analyzed; el icono pulsado queda en ClickedWarning.</summary>
+    [Fact]
+    public void Los_avisos_y_el_progreso_de_la_guia_llegan_de_una_tarea_aparte()
+    {
+        var s = new EditorSession(TestCatalog.Create());
+        int analyzed = 0;
+        s.Analyzed += () => Interlocked.Increment(ref analyzed);
+        s.BeginPlace("led_5mm_rojo");
+        s.MoveCursor(Over(new Hole("c", 20)));
+        s.Click(Over(new Hole("c", 20)));
+        var supply = s.Views.AddComponent("fuente_dc");
+        s.Views.Connect3D(Terminal.Of(new PinRef(supply, "+")), Terminal.Of(new Hole("a", 21)));
+        s.Views.Connect3D(Terminal.Of(new PinRef(supply, "-")), Terminal.Of(new Hole("a", 20)));
+        s.ViewsChanged();
+        s.Settle();
+        Assert.Contains(s.Warnings, w => w.Code == "LED_SIN_RESISTENCIA");
+        Assert.True(analyzed >= 1);
+        Assert.Null(s.GuideProgress);
+
+        s.OpenGuide(new Guides.Guide { Title = "g", Steps = [new Guides.GuideStep(Guides.GuideStepKind.Place, "led", "D1", "led_5mm_rojo")] });
+        s.Settle();
+        var progress = s.GuideProgress;
+        Assert.NotNull(progress);
+        Assert.True(progress.Complete);
+        // Sin cambios no se recalcula: leerlo devuelve el mismo objeto.
+        Assert.Same(progress, s.GuideProgress);
+
+        var icon = Assert.Single(s.WarningIcons());
+        s.Click(new Ray(icon.Position + Vec3.UnitZ * 0.1f, -Vec3.UnitZ));
+        Assert.Equal("LED1", s.ClickedWarning);
+        s.Click(Over(new Hole("b", 50)));
+        Assert.Null(s.ClickedWarning);
+    }
 }

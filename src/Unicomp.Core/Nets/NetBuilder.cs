@@ -15,18 +15,25 @@ public sealed class NetBuilder(Breadboard? board)
 {
     private readonly UnionFind<string> _uf = new();
     private readonly Dictionary<string, PinRef> _pins = [];
+    // Pines por raíz de red, montado una vez al primer PinsOf: antes cada consulta recorría todos los pines (1 ms con 30 cables, C1).
+    private Dictionary<string, List<PinRef>>? _byRoot;
 
     private string Key(Terminal t)
     {
-        if (t.Pin is { } p) { _pins[p.ToString()] = p; return p.ToString(); }
+        if (t.Pin is { } p)
+        {
+            var key = p.ToString();
+            if (_pins.TryAdd(key, p)) _byRoot = null;
+            return key;
+        }
         var h = t.Hole!.Value;
         if (board is null) throw new InvalidOperationException("No hay protoboard para el hueco " + h);
         return "net" + board.NetOf(h);
     }
 
-    public void Plug(PinRef pin, Hole hole) => _uf.Union(Key(Terminal.Of(pin)), Key(Terminal.Of(hole)));
+    public void Plug(PinRef pin, Hole hole) { _uf.Union(Key(Terminal.Of(pin)), Key(Terminal.Of(hole))); _byRoot = null; }
 
-    public void Wire(Terminal a, Terminal b) => _uf.Union(Key(a), Key(b));
+    public void Wire(Terminal a, Terminal b) { _uf.Union(Key(a), Key(b)); _byRoot = null; }
 
     public bool Connected(PinRef a, PinRef b) => _uf.Same(Key(Terminal.Of(a)), Key(Terminal.Of(b)));
 
@@ -34,7 +41,8 @@ public sealed class NetBuilder(Breadboard? board)
     public IEnumerable<PinRef> PinsOf(Terminal t)
     {
         var key = Key(t);
-        return _pins.Values.Where(p => _uf.Same(key, p.ToString())).ToList();
+        _byRoot ??= _pins.GroupBy(kv => _uf.Find(kv.Key)).ToDictionary(g => g.Key, g => g.Select(kv => kv.Value).ToList());
+        return _byRoot.TryGetValue(_uf.Find(key), out var pins) ? pins : [];
     }
 
     /// <summary>Redes con al menos un pin; un pin aislado queda como red de uno.</summary>
