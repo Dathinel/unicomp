@@ -22,6 +22,7 @@
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
             <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
         <Grid.ColumnDefinitions>
             <ColumnDefinition Width="240" />
@@ -32,7 +33,7 @@
             <TextBlock Text="Unicomp" Margin="12,0" VerticalAlignment="Center" FontWeight="SemiBold" />
         </Grid>
 
-        <Border Grid.Row="1" Grid.RowSpan="2" Background="{ThemeResource LayerFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="0,0,1,0">
+        <Border Grid.Row="1" Grid.RowSpan="3" Background="{ThemeResource LayerFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="0,0,1,0">
             <Grid>
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
@@ -50,6 +51,10 @@
             <RadioButton x:Name="ShowSchematic" Content="Esquema" MinWidth="0" Checked="OnViewChanged" />
             <ToggleButton x:Name="WireButton" Content="Cable" Click="OnWireToggle" />
             <StackPanel x:Name="Palette" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center" />
+            <ToggleButton x:Name="MeasureButton" Content="Medir" Click="OnMeasureToggle" />
+            <ToggleButton x:Name="RunButton" Content="Ejecutar" Click="OnRunToggle" />
+            <Button Content="Reiniciar" Click="OnResetSimulation" />
+            <ToggleButton x:Name="FlowButton" Content="Corriente" Click="OnFlowToggle" />
             <Button x:Name="ExportSvgButton" Content="Exportar SVG" Visibility="Collapsed" Click="OnExportSvg" />
         </StackPanel>
 
@@ -59,7 +64,19 @@
         <!-- El esquema tapa al SwapChainPanel, que conserva su tamaño debajo: así no se redimensiona a cero al cambiar de vista. -->
         <local:SchematicView x:Name="SchematicPanel" Grid.Row="2" Grid.Column="1" Visibility="Collapsed" />
 
-        <TextBlock x:Name="StatusText" Grid.Row="3" Grid.ColumnSpan="2" Margin="12,4" Style="{ThemeResource CaptionTextBlockStyle}"
-                   Text="Arrastra con el botón izquierdo para orbitar, la rueda acerca y el botón derecho o central desplaza." />
+        <!-- Panel «Avisos»: solo se ve cuando hay alguno. -->
+        <Border x:Name="WarningPanel" Grid.Row="3" Grid.Column="1" Visibility="Collapsed" Padding="12,4"
+                Background="{ThemeResource LayerFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="0,1,0,0">
+            <StackPanel>
+                <TextBlock Text="Avisos" Style="{ThemeResource BodyStrongTextBlockStyle}" />
+                <ListView x:Name="WarningList" SelectionMode="None" MaxHeight="96" />
+            </StackPanel>
+        </Border>
+
+        <Grid Grid.Row="4" Grid.ColumnSpan="2" Margin="12,4">
+            <TextBlock x:Name="StatusText" Style="{ThemeResource CaptionTextBlockStyle}"
+                       Text="Arrastra con el botón izquierdo para orbitar, la rueda acerca y el botón derecho o central desplaza." />
+            <TextBlock x:Name="ReadingText" HorizontalAlignment="Right" Style="{ThemeResource BodyStrongTextBlockStyle}" />
+        </Grid>
     </Grid>
 </Window>

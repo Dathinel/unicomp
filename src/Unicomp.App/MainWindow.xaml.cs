@@ -39,6 +39,8 @@ internal sealed partial class MainWindow : Window
     private readonly Dictionary<string, GpuMesh> _meshes = [];
     private GpuMesh? _wires;
     private GpuMesh? _markers;
+    private GpuMesh? _flow;
+    private readonly System.Diagnostics.Stopwatch _flowClock = System.Diagnostics.Stopwatch.StartNew();
     private int _sceneRevision = -1;
     private Point _lastPointer;
     private float _dragDistance;
@@ -86,7 +88,7 @@ internal sealed partial class MainWindow : Window
         Viewport.Loaded += (_, _) => StartRendering();
         Viewport.SizeChanged += (_, _) => _dirty = true;
         Viewport.CompositionScaleChanged += (_, _) => _dirty = true;
-        Closed += (_, _) => StopRendering();
+        Closed += (_, _) => { _session?.Live.Dispose(); StopRendering(); };
     }
 
     private void LoadCatalog()
@@ -135,7 +137,7 @@ internal sealed partial class MainWindow : Window
         }
 
         _session.BeginPlace(_components[index].Id);
-        WireButton.IsChecked = false;
+        SyncModeButtons();
         Refresh($"Colocando {_components[index].Name}: mueve el ratón sobre la protoboard, R gira, clic clava, Esc cancela.");
     }
 
@@ -158,8 +160,55 @@ internal sealed partial class MainWindow : Window
         }
 
         _session.BeginWire();
-        WireButton.IsChecked = _session.Mode == EditorMode.Wire;
+        SyncModeButtons();
         Refresh(_session.Mode == EditorMode.Wire ? "Modo cable: clic en un pin o hueco y clic en otro." : "Modo selección.");
+    }
+
+    private void OnMeasureToggle(object sender, RoutedEventArgs e)
+    {
+        if (_session is null)
+        {
+            return;
+        }
+
+        _session.BeginMeasure();
+        SyncModeButtons();
+        Refresh(_session.Mode == EditorMode.Measure ? "Multímetro: clic en un hueco o pin para cada punta; Ω solo con la simulación en pausa." : "Modo selección.");
+    }
+
+    private void OnRunToggle(object sender, RoutedEventArgs e)
+    {
+        if (_session is null)
+        {
+            return;
+        }
+
+        if (_session.Live.Running) _session.Live.Pause();
+        else _session.Live.Run();
+        SyncModeButtons();
+        Refresh(_session.Live.Running ? "Simulando." : "Simulación en pausa.");
+    }
+
+    private void OnResetSimulation(object sender, RoutedEventArgs e)
+    {
+        _session?.Live.Reset();
+        Refresh("Simulación reiniciada.");
+    }
+
+    private void OnFlowToggle(object sender, RoutedEventArgs e) => _dirty = true;
+
+    /// <summary>Los botones Cable, Medir y Ejecutar reflejan el modo de la sesión.</summary>
+    private void SyncModeButtons()
+    {
+        if (_session is null || MeasureButton is null)
+        {
+            return;
+        }
+
+        WireButton.IsChecked = _session.Mode == EditorMode.Wire;
+        MeasureButton.IsChecked = _session.Mode == EditorMode.Measure;
+        RunButton.IsChecked = _session.Live.Running;
+        RunButton.Content = _session.Live.Running ? "Pausar" : "Ejecutar";
     }
 
     private void OnRotateKey(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args) { _session?.Rotate(); Refresh(); args.Handled = true; }
@@ -175,7 +224,7 @@ internal sealed partial class MainWindow : Window
     private void OnCancelKey(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
     {
         _session?.Cancel();
-        WireButton.IsChecked = false;
+        SyncModeButtons();
         Refresh("Modo selección.");
         args.Handled = true;
     }
@@ -199,7 +248,7 @@ internal sealed partial class MainWindow : Window
         SchematicPanel.Visibility = schematic ? Visibility.Visible : Visibility.Collapsed;
         ExportSvgButton.Visibility = SchematicPanel.Visibility;
         _session?.Cancel();
-        WireButton.IsChecked = false;
+        SyncModeButtons();
         Refresh(schematic
             ? "Esquema: clic en el catálogo añade, arrastra símbolos, arrastra de pin a pin para cablear, Supr borra, rueda acerca, botón central desplaza, Ctrl+Z/Y."
             : "3D: clic en el catálogo para colocar; arrastra para orbitar, la rueda acerca, el botón derecho desplaza.");
@@ -248,7 +297,7 @@ internal sealed partial class MainWindow : Window
                 _session.Load(stream);
             }
 
-            WireButton.IsChecked = false;
+            SyncModeButtons();
             Refresh($"Abierto {file.Name}.");
         }
         catch (Exception ex) when (ex is IOException or InvalidDataException or System.Text.Json.JsonException or KeyNotFoundException)
@@ -307,9 +356,30 @@ internal sealed partial class MainWindow : Window
         }
 
         // Abrir un .unicomp cambia el CircuitViews de la sesión: el esquema pasa al nuevo.
+        SchematicPanel.Warned = _session.Warnings.Select(w => w.ComponentId).ToHashSet();
         if (!ReferenceEquals(SchematicPanel.Views, _session.Views)) SchematicPanel.Views = _session.Views;
         else SchematicPanel.Redraw();
         StatusText.Text = hint is null ? _session.Status + "." : $"{_session.Status}. {hint}";
+        WarningList.Items.Clear();
+        foreach (var w in _session.Warnings)
+        {
+            WarningList.Items.Add(w.Message);
+        }
+
+        WarningPanel.Visibility = _session.Warnings.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
+        UpdateReading();
+    }
+
+    private void UpdateReading()
+    {
+        if (_session is null)
+        {
+            return;
+        }
+
+        ReadingText.Text = _session.Mode != EditorMode.Measure ? ""
+            : _session.Reading is { } r ? r.Text
+            : _session.ProbeB is null ? "Multímetro: falta una punta" : "Sin red";
     }
 
     private void ApplyCaptionColors()
@@ -386,18 +456,35 @@ internal sealed partial class MainWindow : Window
             throw new InvalidDataException("Autoprueba: avisos inesperados: " + string.Join("; ", warnings.Select(w => w.Code)));
         }
 
-        // (12 V - 1,8 V) / 1 kΩ ≈ 10 mA.
-        var sim = CircuitAnalysis.Simulation(views.Circuit, views.Catalog);
-        sim.Simulator.Step(1e-3);
-        double milliamps = sim.Elements[views.Circuit.Components.First(c => c.DefinitionId == "LED_5mm_Rojo").Reference].Current * 1000;
-        if (!sim.Simulator.Converged || milliamps < 9 || milliamps > 11)
+        // Medio segundo de simulación en vivo: (12 V - 1,8 V) / 1 kΩ ≈ 10 mA y el LED encendido.
+        var snapshot = _session.Live.Advance(0.5);
+        string led = views.Circuit.Components.First(c => c.DefinitionId == "LED_5mm_Rojo").Reference;
+        double milliamps = snapshot.Current(led) * 1000;
+        if (!snapshot.Converged || milliamps < 9 || milliamps > 11 || snapshot.Leds[led].State != LedState.On)
         {
-            throw new InvalidDataException($"Autoprueba: el LED da {milliamps:0.00} mA (se esperaban ≈10).");
+            throw new InvalidDataException($"Autoprueba: el LED da {milliamps:0.00} mA y está {snapshot.Leds[led].State} (se esperaban ≈10 mA y On).");
         }
+
+        // Multímetro entre los rieles: la tensión de la fuente.
+        _session.BeginMeasure();
+        foreach (var rail in new[] { "top+", "top-" })
+        {
+            _session.Click(new Ray(_session.Board.Position(new Hole(rail, 10)).ToNumerics() + Vec3.UnitY * 0.1f, -Vec3.UnitY));
+        }
+
+        double volts = _session.Reading?.Volts ?? double.NaN;
+        if (Math.Abs(volts - 12) > 0.05)
+        {
+            throw new InvalidDataException($"Autoprueba: el multímetro lee {volts:0.00} V entre rieles (se esperaban 12).");
+        }
+
+        FlowButton.IsChecked = true;
+        SyncModeButtons();
+        Refresh();
 
         string svg = SvgWriter.Write(views.Circuit, views.Schematic, views.Catalog);
         File.WriteAllText(Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "autoprueba.svg")), svg);
-        _selfTestReport = $"estado: {_session.Status}\nesquema: {symbols} simbolos, {schematicWires} cables, svg {svg.Length} caracteres\nled_mA: {milliamps:0.00}\navisos: 0\n";
+        _selfTestReport = $"estado: {_session.Status}\nesquema: {symbols} simbolos, {schematicWires} cables, svg {svg.Length} caracteres\nled_mA: {milliamps:0.00}\nled: {snapshot.Leds[led].State}\nmultimetro_V: {volts:0.00}\nsimulados_s: {snapshot.Time:0.000}\navisos: 0\n";
         SchematicPanel.Redraw();
         _camera.Target = _session.Board.Position(new Hole("c", 15)).ToNumerics();
         _camera.Distance = 0.09f;
@@ -464,6 +551,8 @@ internal sealed partial class MainWindow : Window
         _meshes.Clear();
         _wires?.Dispose();
         _markers?.Dispose();
+        _flow?.Dispose();
+        _flow = null;
         _renderer?.Dispose();
         _swapChain?.Dispose();
         _gpu?.Dispose();
@@ -489,6 +578,12 @@ internal sealed partial class MainWindow : Window
             {
                 Paint(read: false);
                 _swapChain.Present();
+                if (_session?.Live.Running == true)
+                {
+                    _dirty = true;
+                    if (_session.Mode == EditorMode.Measure) UpdateReading();
+                }
+
                 return;
             }
 
@@ -524,10 +619,19 @@ internal sealed partial class MainWindow : Window
         {
             RebuildDynamicMeshes();
             _renderer.Draw(MeshFor(BoardId), Matrix4x4.CreateTranslation(0, -Breadboard.SurfaceHeight, 0), NoTint);
+            var snapshot = _session.Live.Snapshot;
             foreach (var instance in _session.Instances())
             {
                 var world = Matrix4x4.CreateRotationY(instance.RotationDegrees * MathF.PI / 180f) * Matrix4x4.CreateTranslation(instance.Position);
-                _renderer.Draw(MeshFor(instance.DefinitionId), world, instance.Ghost ? GhostTint : instance.Selected ? SelectedTint : NoTint);
+                var tint = instance.Ghost ? GhostTint : instance.Selected ? SelectedTint : NoTint;
+                // El LED que conduce se aclara con su corriente (emisivo); en sobrecorriente, blanco quemado.
+                if (snapshot is not null && snapshot.Leds.TryGetValue(instance.Reference, out var led) && led.State != LedState.Off)
+                {
+                    float glow = led.State == LedState.Overload ? 2.5f : 0.3f + 1.4f * led.Brightness;
+                    tint += new Vector4(glow, glow, glow, 0);
+                }
+
+                _renderer.Draw(MeshFor(instance.DefinitionId), world, tint);
             }
 
             if (_wires is not null)
@@ -540,9 +644,20 @@ internal sealed partial class MainWindow : Window
                 _renderer.Draw(_markers, Matrix4x4.Identity, NoTint);
             }
 
-            if (_camera.Distance < LabelDistance)
+            RebuildFlowMesh();
+            if (_flow is not null)
             {
-                _renderer.DrawLabels(_session.PinLabels().Select(l => (l.Text, l.Position)).ToList(), 0.008f);
+                _renderer.Draw(_flow, Matrix4x4.Identity, NoTint);
+            }
+
+            var labels = _camera.Distance < LabelDistance ? _session.PinLabels().Select(l => (l.Text, l.Position)).ToList() : [];
+            _renderer.DrawLabels(labels, 0.012f);
+            _renderer.DrawLabels(_session.WarningIcons().Select(w => ("AVISO", w.Position)).ToList(), 0.018f);
+            if (_session.ProbeB is { } probe && _session.TerminalPosition(probe) is { } at && _session.Reading is { } reading)
+            {
+                // Una línea por magnitud (V, A, Ω), de abajo arriba sobre la segunda punta.
+                var parts = reading.Text.Split(" · ");
+                _renderer.DrawLabels(parts.Select((text, i) => (text, at + Vec3.UnitY * (0.004f + 0.009f * (parts.Length - 1 - i)))).ToList(), 0.036f);
             }
         }
 
@@ -569,7 +684,75 @@ internal sealed partial class MainWindow : Window
             marks.Add((Marker(p, 0.0024f, new Vector4(1f, 0.6f, 0.1f, 1f)), Vec3.Zero));
         }
 
+        // Puntas del multímetro: roja y negra.
+        foreach (var (probe, color) in new[] { (_session.ProbeA, new Vector4(0.9f, 0.15f, 0.15f, 1f)), (_session.ProbeB, new Vector4(0.1f, 0.1f, 0.1f, 1f)) })
+        {
+            if (probe is { } t && _session.TerminalPosition(t) is { } q)
+            {
+                marks.Add((Marker(q, 0.0024f, color), Vec3.Zero));
+            }
+        }
+
         _markers = marks.Count == 0 ? null : _renderer!.Upload(TriangleMesh.Combine(marks));
+    }
+
+    /// <summary>Animación de corriente: puntos que recorren cada cable a una velocidad según I y con color según V (azul 0 V, rojo la máxima).</summary>
+    private void RebuildFlowMesh()
+    {
+        _flow?.Dispose();
+        _flow = null;
+        if (FlowButton.IsChecked != true || _session!.Live.Snapshot is null)
+        {
+            return;
+        }
+
+        var flows = _session.Flows().ToList();
+        float vmax = MathF.Max(1f, flows.Count == 0 ? 0 : flows.Max(f => MathF.Abs(f.Volts)));
+        float seconds = (float)_flowClock.Elapsed.TotalSeconds;
+        var dots = new List<(TriangleMesh, Vec3)>();
+        foreach (var f in flows)
+        {
+            if (f.Amps == 0)
+            {
+                continue;
+            }
+
+            float s = Math.Clamp(MathF.Abs(f.Volts) / vmax, 0, 1);
+            var color = Vector4.Lerp(new Vector4(0.2f, 0.4f, 1f, 1f), new Vector4(1f, 0.25f, 0.15f, 1f), s);
+            float cyclesPerSecond = Math.Clamp(MathF.Abs(f.Amps) / 0.01f, 0.1f, 3f) * 0.25f;
+            float offset = MathF.Sign(f.Amps) * seconds * cyclesPerSecond;
+            int count = Math.Max(2, (int)MathF.Round(f.Route.Length / 0.005f));
+            for (int k = 0; k < count; k++)
+            {
+                float t = (float)k / count + offset;
+                t -= MathF.Floor(t);
+                dots.Add((Cube(f.Route.At(t).ToNumerics(), 0.0012f, color), Vec3.Zero));
+            }
+        }
+
+        _flow = dots.Count == 0 ? null : _renderer!.Upload(TriangleMesh.Combine(dots));
+    }
+
+    private static TriangleMesh Cube(Vec3 center, float size, Vector4 color)
+    {
+        float h = size / 2;
+        var positions = new List<Vec3>();
+        var normals = new List<Vec3>();
+        var indices = new List<uint>();
+        Vec3[] axes = [Vec3.UnitX, Vec3.UnitY, Vec3.UnitZ];
+        for (int a = 0; a < 3; a++)
+        {
+            Vec3 n = axes[a], u = axes[(a + 1) % 3], v = axes[(a + 2) % 3];
+            foreach (float sign in new[] { 1f, -1f })
+            {
+                uint b = (uint)positions.Count;
+                positions.AddRange([center + (n * sign - u - v) * h, center + (n * sign + u - v) * h, center + (n * sign + u + v) * h, center + (n * sign - u + v) * h]);
+                normals.AddRange([n * sign, n * sign, n * sign, n * sign]);
+                indices.AddRange([b, b + 1, b + 2, b, b + 2, b + 3]);
+            }
+        }
+
+        return new TriangleMesh(positions, normals, Enumerable.Repeat(color, positions.Count).ToList(), indices);
     }
 
     private static Vector4 WireColorOf(string name)
@@ -634,6 +817,7 @@ internal sealed partial class MainWindow : Window
             if (_session is not null && _session.MoveCursor(RayAt(position)))
             {
                 _dirty = true;
+                if (_session.HoverWarning is { } warning) StatusText.Text = warning;
             }
 
             return;
@@ -653,7 +837,7 @@ internal sealed partial class MainWindow : Window
         }
 
         _session.Click(RayAt(point.Position));
-        WireButton.IsChecked = _session.Mode == EditorMode.Wire;
+        SyncModeButtons();
         Refresh(_session.Selected is { } s ? $"Seleccionado {s}: R gira, Supr borra." : null);
     }
 

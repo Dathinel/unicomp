@@ -35,6 +35,9 @@ internal sealed partial class SchematicView : UserControl
         InitializeComponent();
     }
 
+    /// <summary>Referencias con aviso: su símbolo lleva borde rojo.</summary>
+    public HashSet<string> Warned { get; set; } = [];
+
     public event Action<string>? Status;
 
     /// <summary>Se editó el CircuitViews desde aquí: la ventana avisa al editor 3D.</summary>
@@ -66,6 +69,15 @@ internal sealed partial class SchematicView : UserControl
             var origin = Origin(s);
             var stroke = s.Reference == _selectedReference ? accent : ink;
             foreach (var l in shape.Lines) AddLine(ToPx(origin, l.A), ToPx(origin, l.B), stroke, 1.5);
+            if (Warned.Contains(s.Reference))
+            {
+                var (min, max) = shape.Bounds();
+                var (a, b) = (ToPx(origin, min), ToPx(origin, max));
+                var box = new Rectangle { Width = b.X - a.X + 8, Height = b.Y - a.Y + 8, Stroke = new SolidColorBrush(Microsoft.UI.Colors.Red), StrokeThickness = 1.5 };
+                Canvas.SetLeft(box, a.X - 4);
+                Canvas.SetTop(box, a.Y - 4);
+                Surface.Children.Add(box);
+            }
             foreach (var p in shape.Pins)
             {
                 var e = ToPx(origin, p.End);

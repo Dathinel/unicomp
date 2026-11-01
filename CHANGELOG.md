@@ -7,3 +7,8 @@
 - Editor 3D sobre la Protoboard 830: colocar con fantasma imantado, girar, seleccionar, borrar, cablear con paleta, red resaltada, etiquetas de pines, deshacer/rehacer, guardar y abrir `.unicomp`.
 - Esquema 2D (`SchematicView`) sobre el mismo montaje: añadir, arrastrar, cablear pin a pin, borrar, zoom, exportar SVG. Ida y vuelta 3D ↔ esquema (D-001).
 - Autoprueba de la App: arma resistencia + LED + fuente, comprueba esquema, avisos y corriente, y deja PNG, SVG y TXT en `dist\`.
+- Simulación en vivo (`Core/Editor/LiveSimulation`): el Simulator se reconstruye al cambiar el Circuit y avanza con paso fijo de 0,1 ms en un hilo aparte; la UI lee instantáneas inmutables (V por nodo, I por componente, LED apagado/encendido/sobrecorriente). Botones Ejecutar/Pausar y Reiniciar. El LED en 3D se aclara con su corriente; «Corriente» anima puntos por los cables (velocidad según I, color según V).
+- Avisos en vivo: tras cada edición `EditorSession.Warnings`; en 3D un rótulo «AVISO» sobre la pieza (el texto en la barra de estado al pasar el ratón), panel «Avisos» bajo el visor y borde rojo del símbolo en el esquema.
+- Multímetro («Medir»): dos puntas por clic en hueco o pin; V entre ellas, I si abrazan un solo componente de dos terminales, Ω con la simulación en pausa. Lectura flotante sobre la segunda punta y a la derecha de la barra de estado.
+- Pulsadores e interruptores llevan su estado en `ComponentInstance.Closed`: un clic en la pieza lo alterna (con deshacer); llega al simulador y a los avisos.
+- La autoprueba simula 0,5 s en vivo, exige el LED encendido a ≈10 mA y mide 12 V entre rieles con el multímetro.
