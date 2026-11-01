@@ -205,4 +205,29 @@ public class LiveSimulationTests
         Assert.Equal(electrical + 1, s.Views.ElectricalVersion);
         Assert.Null(s.Live.Snapshot);
     }
+
+    [Fact]
+    public void Multimetro_no_da_corriente_con_varias_ramas_entre_las_puntas()
+    {
+        var c = new Circuit.Circuit();
+        c.Components.Add(new ComponentInstance("V1", "fuente_dc"));
+        c.Components.Add(new ComponentInstance("R1", "resistencia_330"));
+        c.Components.Add(new ComponentInstance("R2", "resistencia_330"));
+        c.Components.Add(new ComponentInstance("D1", "led_5mm_rojo"));
+        c.Connect(new("V1", "+"), new("R1", "1"));
+        c.Connect(new("R1", "1"), new("R2", "1"));
+        c.Connect(new("R1", "2"), new("R2", "2"));
+        c.Connect(new("R1", "2"), new("D1", "A"));
+        c.Connect(new("D1", "K"), new("V1", "-"));
+        using var live = new LiveSimulation(TestCatalog.Create());
+        live.Set(c);
+        live.Advance(0.001);
+        var both = live.Measure(live.Node(new PinRef("R1", "1"))!.Value, live.Node(new PinRef("R1", "2"))!.Value);
+        Assert.Null(both.Amps);
+        Assert.True(both.SeveralBranches);
+        Assert.Contains("varias ramas", both.Text, StringComparison.Ordinal);
+        var one = live.Measure(live.Node(new PinRef("D1", "A"))!.Value, live.Node(new PinRef("D1", "K"))!.Value);
+        Assert.InRange(one.Amps!.Value, 1e-3, 0.1);
+        Assert.False(one.SeveralBranches);
+    }
 }
