@@ -36,4 +36,12 @@ Al abrir se ve la Protoboard 830 en el centro (en vez del cubo) y la barra de es
 5. **Exportar SVG:** en Esquema, «Exportar SVG» escribe `dist\esquema.svg`; ábrelo en el navegador y compara con lo que ves.
 6. **Guardar/abrir con esquema:** guarda, cierra, abre: las dos vistas vuelven iguales.
 
+## Guía y lista de materiales
+
+1. **Abrir guía:** en el panel «Guía» de la derecha, «Abrir guía…» y elige `guias\led-basico.json`. Aparecen el título y los pasos; el primero va en negrita con «→» y en la protoboard se marcan en magenta los huecos donde va la resistencia (c10 a c14). «Siguiente» está apagado.
+2. **Cumplir un paso:** coloca la resistencia de 1 kΩ en cualquier sitio (no hace falta el sugerido): el paso pasa a «✓», el estado dice «Paso cumplido» y «Siguiente» se enciende. Púlsalo: el paso 2 se resalta y las marcas pasan al LED.
+3. **Conectar:** en un paso «Cable…», los dos pines a unir se marcan en magenta en 3D y, en «Esquema», con un anillo magenta. Al cablearlos (por huecos o pin a pin) el paso se cumple.
+4. **Sobra:** pon un cable entre dos pines que la guía no pida: el estado lo dice («Sobra el cable…») y el paso «Comprueba» no se cumple hasta que lo quites (Ctrl+Z).
+5. **Lista de materiales:** botón «Lista de materiales…» pide un `.csv`; ábrelo con Excel o el Bloc de notas: componentes con cantidad, valor y referencias, y cables por color con el largo total en cm.
+
 Qué no hay todavía: texturas (las serigrafías salen en color plano), seleccionar o borrar un cable ya tendido en 3D, aviso de colisión entre piezas, cable que siga al ratón antes del segundo clic en 3D, giro de símbolos en el esquema, avisos ni medidas en pantalla (el cálculo existe en Core y lo comprueba la autoprueba).

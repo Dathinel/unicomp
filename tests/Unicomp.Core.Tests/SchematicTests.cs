@@ -19,7 +19,8 @@ public class SchematicTests
             var reference = views.AddComponent(def.Id, new Point2(3, 5));
             var shape = SymbolShapes.Of(def);
             Assert.NotEmpty(shape.Lines);
-            Assert.Equal(def.Pins.Count, shape.Pins.Count);
+            // El pulsador de 4 patas se dibuja con dos: las otras dos van unidas por dentro (bonds).
+            Assert.Equal(def.Symbol.Kind == SymbolKind.Switch ? 2 : def.Pins.Count, shape.Pins.Count);
             foreach (var pin in shape.Pins)
             {
                 var expected = AutoLayoutSchematic.PinPosition(P(reference, pin.Name), views.Circuit, views.Schematic, views.Catalog);

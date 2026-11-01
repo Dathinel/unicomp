@@ -26,9 +26,10 @@
         <Grid.ColumnDefinitions>
             <ColumnDefinition Width="240" />
             <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="260" />
         </Grid.ColumnDefinitions>
 
-        <Grid x:Name="TitleBarArea" Grid.ColumnSpan="2" Background="{ThemeResource LayerFillColorDefaultBrush}">
+        <Grid x:Name="TitleBarArea" Grid.ColumnSpan="3" Background="{ThemeResource LayerFillColorDefaultBrush}">
             <TextBlock Text="Unicomp" Margin="12,0" VerticalAlignment="Center" FontWeight="SemiBold" />
         </Grid>
 
@@ -51,7 +52,29 @@
             <ToggleButton x:Name="WireButton" Content="Cable" Click="OnWireToggle" />
             <StackPanel x:Name="Palette" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center" />
             <Button x:Name="ExportSvgButton" Content="Exportar SVG" Visibility="Collapsed" Click="OnExportSvg" />
+            <Button Content="Lista de materiales…" Click="OnBom" />
         </StackPanel>
+
+        <!-- Guía paso a paso: el paso actual va resaltado; «Siguiente» solo se habilita cuando las redes del montaje lo cumplen. -->
+        <Border Grid.Row="1" Grid.RowSpan="2" Grid.Column="2" Background="{ThemeResource LayerFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1,0,0,0">
+            <Grid Padding="12,8">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <TextBlock Text="Guía" VerticalAlignment="Center" Style="{ThemeResource BodyStrongTextBlockStyle}" />
+                    <Button Content="Abrir guía…" Click="OnOpenGuide" />
+                </StackPanel>
+                <TextBlock x:Name="GuideTitle" Grid.Row="1" Margin="0,8,0,4" TextWrapping="Wrap" Text="Sin guía. Abre una de la carpeta guias." />
+                <ListView x:Name="GuideSteps" Grid.Row="2" SelectionMode="None" IsItemClickEnabled="False" />
+                <TextBlock x:Name="GuideStatus" Grid.Row="3" Margin="0,8,0,4" TextWrapping="Wrap" Style="{ThemeResource CaptionTextBlockStyle}" />
+                <Button x:Name="GuideNextButton" Grid.Row="4" Content="Siguiente" IsEnabled="False" HorizontalAlignment="Stretch" Click="OnGuideNext" />
+            </Grid>
+        </Border>
 
         <SwapChainPanel x:Name="Viewport" Grid.Row="2" Grid.Column="1"
                         PointerPressed="OnPointerPressed" PointerMoved="OnPointerMoved" PointerReleased="OnPointerReleased"
@@ -59,7 +82,7 @@
         <!-- El esquema tapa al SwapChainPanel, que conserva su tamaño debajo: así no se redimensiona a cero al cambiar de vista. -->
         <local:SchematicView x:Name="SchematicPanel" Grid.Row="2" Grid.Column="1" Visibility="Collapsed" />
 
-        <TextBlock x:Name="StatusText" Grid.Row="3" Grid.ColumnSpan="2" Margin="12,4" Style="{ThemeResource CaptionTextBlockStyle}"
+        <TextBlock x:Name="StatusText" Grid.Row="3" Grid.ColumnSpan="3" Margin="12,4" Style="{ThemeResource CaptionTextBlockStyle}"
                    Text="Arrastra con el botón izquierdo para orbitar, la rueda acerca y el botón derecho o central desplaza." />
     </Grid>
 </Window>

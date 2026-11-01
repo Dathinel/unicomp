@@ -11,6 +11,7 @@ using Unicomp.Core.Catalog;
 using Unicomp.Core.Circuit;
 using Unicomp.Core.Editor;
 using Unicomp.Core.Geometry;
+using Unicomp.Core.Guides;
 using Unicomp.Core.Nets;
 using Unicomp.Core.Schematic;
 using Unicomp.Core.Serialization;
@@ -31,6 +32,7 @@ internal sealed partial class MainWindow : Window
     private const float WireRadius = 0.0006f;
     private static readonly Vector4 NoTint = Vector4.One;
     private static readonly Vector4 SelectedTint = new(1.4f, 1.3f, 0.7f, 1f);
+    private static readonly Vector4 GuideMarkColor = new(1f, 0.3f, 0.9f, 1f);
     private static readonly Vector4 GhostTint = new(0.6f, 1.4f, 0.7f, 1f);
     private readonly OrbitCamera _camera = new();
     private GpuDevice? _gpu;
@@ -297,6 +299,115 @@ internal sealed partial class MainWindow : Window
         }
     }
 
+    private async void OnBom(object sender, RoutedEventArgs e)
+    {
+        if (_session is null)
+        {
+            return;
+        }
+
+        try
+        {
+            var picker = new FileSavePicker { SuggestedStartLocation = PickerLocationId.DocumentsLibrary, SuggestedFileName = "lista-de-materiales" };
+            picker.FileTypeChoices.Add("Lista de materiales (CSV)", new List<string> { ".csv" });
+            WinRT.Interop.InitializeWithWindow.Initialize(picker, WinRT.Interop.WindowNative.GetWindowHandle(this));
+            var file = await picker.PickSaveFileAsync();
+            if (file is null)
+            {
+                return;
+            }
+
+            var bom = Core.Bom.BillOfMaterials.Build(_session.Views.Circuit, _session.Views.Layout, _session.Views.Catalog);
+            File.WriteAllText(file.Path, Core.Bom.BillOfMaterials.Csv(bom), System.Text.Encoding.UTF8);
+            Refresh($"Lista de materiales guardada en {file.Name}: {bom.Components.Sum(l => l.Quantity)} piezas y {bom.Wires.Sum(w => w.Count)} cables.");
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            App.WriteError(ex.ToString());
+            StatusText.Text = "No se pudo guardar la lista: " + ex.Message;
+        }
+    }
+
+    private async void OnOpenGuide(object sender, RoutedEventArgs e)
+    {
+        if (_session is null)
+        {
+            return;
+        }
+
+        try
+        {
+            var picker = new FileOpenPicker { SuggestedStartLocation = PickerLocationId.DocumentsLibrary };
+            picker.FileTypeFilter.Add(".json");
+            WinRT.Interop.InitializeWithWindow.Initialize(picker, WinRT.Interop.WindowNative.GetWindowHandle(this));
+            var file = await picker.PickSingleFileAsync();
+            if (file is null)
+            {
+                return;
+            }
+
+            var guide = GuideJson.ReadFile(file.Path);
+            foreach (var step in guide.Steps.Where(s => s.DefinitionId is not null))
+            {
+                _session.Views.Catalog.Get(step.DefinitionId!);
+            }
+
+            _session.OpenGuide(guide);
+            Refresh($"Guía «{guide.Title}» abierta: sigue los pasos del panel de la derecha.");
+        }
+        catch (Exception ex) when (ex is IOException or System.Text.Json.JsonException or FormatException or KeyNotFoundException)
+        {
+            App.WriteError(ex.ToString());
+            StatusText.Text = "No se pudo abrir la guía: " + ex.Message;
+        }
+    }
+
+    private void OnGuideNext(object sender, RoutedEventArgs e)
+    {
+        if (_session is null || !_session.GuideNext())
+        {
+            return;
+        }
+
+        Refresh();
+    }
+
+    private void RefreshGuide()
+    {
+        GuideSteps.Items.Clear();
+        SchematicPanel.HighlightPins = _session?.GuidePins().ToList() ?? [];
+        if (_session?.Guide is not { } guide || _session.GuideProgress is not { } progress)
+        {
+            GuideTitle.Text = "Sin guía. Abre una de la carpeta guias.";
+            GuideStatus.Text = "";
+            GuideNextButton.IsEnabled = false;
+            return;
+        }
+
+        GuideTitle.Text = guide.Title + (guide.Description.Length > 0 ? Environment.NewLine + guide.Description : "");
+        for (int i = 0; i < guide.Steps.Count; i++)
+        {
+            bool current = i == _session.GuideStep;
+            string mark = progress.Done[i] ? "✓ " : current ? "→ " : "   ";
+            // El paso actual en negrita, los hechos atenuados con ✓.
+            GuideSteps.Items.Add(new TextBlock
+            {
+                Text = $"{mark}{i + 1}. {guide.Steps[i].Text}",
+                TextWrapping = TextWrapping.Wrap,
+                FontWeight = current ? Microsoft.UI.Text.FontWeights.SemiBold : Microsoft.UI.Text.FontWeights.Normal,
+                Opacity = progress.Done[i] && !current ? 0.6 : 1,
+                Margin = new Thickness(0, 4, 0, 4),
+            });
+        }
+
+        bool last = _session.GuideStep >= guide.Steps.Count - 1;
+        GuideNextButton.IsEnabled = !last && progress.Done[_session.GuideStep];
+        GuideNextButton.Content = last ? (progress.Complete ? "Guía completada" : "Último paso") : "Siguiente";
+        GuideStatus.Text = progress.Extra.Count > 0 ? string.Join(Environment.NewLine, progress.Extra)
+            : progress.Done[_session.GuideStep] ? "Paso cumplido."
+            : "Pendiente: lo marcado en magenta en el 3D y en el esquema.";
+    }
+
     /// <summary>Repinta las dos vistas y pone en la barra de estado el contador y, si se da, una pista.</summary>
     private void Refresh(string? hint = null)
     {
@@ -308,7 +419,8 @@ internal sealed partial class MainWindow : Window
 
         // Abrir un .unicomp cambia el CircuitViews de la sesión: el esquema pasa al nuevo.
         if (!ReferenceEquals(SchematicPanel.Views, _session.Views)) SchematicPanel.Views = _session.Views;
-        else SchematicPanel.Redraw();
+        RefreshGuide();
+        SchematicPanel.Redraw();
         StatusText.Text = hint is null ? _session.Status + "." : $"{_session.Status}. {hint}";
     }
 
@@ -567,6 +679,11 @@ internal sealed partial class MainWindow : Window
         if (_session.WireStart is { } start && _session.TerminalPosition(start) is { } p)
         {
             marks.Add((Marker(p, 0.0024f, new Vector4(1f, 0.6f, 0.1f, 1f)), Vec3.Zero));
+        }
+
+        foreach (var g in _session.GuideMarkers())
+        {
+            marks.Add((Marker(g, 0.0028f, GuideMarkColor), Vec3.Zero));
         }
 
         _markers = marks.Count == 0 ? null : _renderer!.Upload(TriangleMesh.Combine(marks));
