@@ -1,4 +1,6 @@
 namespace Unicomp.Core.Warnings;
 
-/// <summary>Aviso sobre un error típico de montaje.</summary>
-public sealed record CircuitWarning(string Code, string Message);
+public enum Severity { Info, Warning, Error }
+
+/// <summary>Aviso sobre un error típico de montaje: código, componente, texto de una línea en español y severidad.</summary>
+public sealed record CircuitWarning(string Code, string ComponentId, string Message, Severity Severity);
