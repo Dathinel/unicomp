@@ -20,6 +20,9 @@ internal static class ThemeResources
 
     public static double Size(string key) => (double)Application.Current.Resources[key];
 
+    /// <summary>Un glifo de Icons.xaml (Segoe Fluent Icons), para el atlas de rótulos del 3D.</summary>
+    public static string Glyph(string key) => (string)Application.Current.Resources[key];
+
     /// <summary>Un color de la paleta como RGBA de 0 a 1, para las mallas del render 3D.</summary>
     public static Vector4 Vector(string colorKey)
     {

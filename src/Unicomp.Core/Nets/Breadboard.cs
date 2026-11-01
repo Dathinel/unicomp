@@ -8,6 +8,11 @@ public enum BreadboardKind { Points830, Points400 }
 public readonly record struct Hole(string Row, int Column)
 {
     public override string ToString() => $"{Row}{Column}";
+
+    /// <summary>Para la barra de estado: «Fila c · columna 12» o «Riel + superior · 5».</summary>
+    public string Describe() => Row.Length == 1
+        ? $"Fila {Row} · columna {Column}"
+        : $"Riel {(Row[^1] == '+' ? "+" : "−")} {(Row.StartsWith("top", StringComparison.Ordinal) ? "superior" : "inferior")} · {Column}";
 }
 
 /// <summary>Protoboard: columnas de 5 huecos a cada lado del canal y cuatro rieles; cada hueco cae en una red.</summary>

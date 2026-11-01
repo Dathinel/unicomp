@@ -1,10 +1,11 @@
-// Billboards de rótulos: quad ya orientado en el mundo con su recorte del atlas (alfa premultiplicada).
+// Rótulos: quad ya orientado en el mundo con su recorte del atlas (alfa premultiplicada), teñido con Tint y con un fondo
+// oscuro de alfa Backdrop bajo el texto (0,55 en los pines; 0 en los rótulos de la protoboard y en los iconos de aviso).
 cbuffer Frame : register(b0)
 {
     row_major float4x4 World;
     row_major float4x4 ViewProjection;
     float3 LightDirection;
-    float Padding;
+    float Backdrop;
     float4 Tint;
 };
 
@@ -34,6 +35,5 @@ PsInput VsMain(VsInput input)
 float4 PsMain(PsInput input) : SV_Target
 {
     float4 texel = Atlas.Sample(Linear, input.Uv);
-    // Fondo oscuro semitransparente bajo el texto para que se lea sobre cualquier pieza.
-    return texel + float4(0, 0, 0, 0.55) * (1 - texel.a);
+    return float4(texel.rgb * Tint.rgb, texel.a) + float4(0, 0, 0, Backdrop) * (1 - texel.a);
 }

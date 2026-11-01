@@ -8,5 +8,5 @@
 
     <SwapChainPanel x:Name="Viewport"
                     PointerPressed="OnPointerPressed" PointerMoved="OnPointerMoved" PointerReleased="OnPointerReleased"
-                    PointerCaptureLost="OnPointerReleased" PointerWheelChanged="OnPointerWheel" />
+                    PointerCaptureLost="OnPointerReleased" PointerWheelChanged="OnPointerWheel" PointerExited="OnPointerExited" />
 </UserControl>

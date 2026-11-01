@@ -1,4 +1,5 @@
 using Vec3 = System.Numerics.Vector3;
+using Unicomp.Core.Circuit;
 using Unicomp.Core.Catalog;
 using Unicomp.Core.Editor;
 using Unicomp.Core.Geometry;
@@ -48,6 +49,76 @@ public class EditorSessionTests
         Assert.Null(s.Selected);
         s.Redo();
         Assert.Single(s.Views.Circuit.Components);
+    }
+
+    [Fact]
+    public void Tira_ocupada_por_la_misma_red_se_marca_al_cablear_y_una_libre_no()
+    {
+        var s = new EditorSession(TestCatalog.Create());
+        s.BeginPlace("resistencia_330");
+        s.MoveCursor(Over(new Hole("c", 10)));
+        s.Click(Over(new Hole("c", 10)));                   // patas en c10 y c14
+        s.Views.Connect3D(Terminal.Of(new Hole("e", 14)), Terminal.Of(new Hole("e", 20)));
+        s.ViewsChanged();
+        s.BeginWire();
+        s.Click(Over(new Hole("a", 10)));                   // origen: la tira de la columna 10
+        Assert.Equal(new Hole("a", 10), s.WireStart!.Value.Hole);
+        s.MoveCursor(Over(new Hole("d", 10)));              // la misma tira: no vale
+        Assert.True(s.HoverBlocked);
+        Assert.Equal(5, s.HoverNet.Count);
+        s.MoveCursor(Over(new Hole("b", 30)));              // una tira libre
+        Assert.False(s.HoverBlocked);
+        s.MoveCursor(Over(new Hole("b", 20)));              // otra red (la de la pata 2 por el cable e14-e20): vale
+        Assert.False(s.HoverBlocked);
+
+        // Desde la pata 2 clavada en c14, la columna 20 ya es su red por ese cable.
+        s.Cancel();
+        s.BeginWire();
+        s.Click(Over(new Hole("c", 14)));
+        Assert.Equal(new PinRef("R1", "2"), s.WireStart!.Value.Pin);
+        s.MoveCursor(Over(new Hole("a", 20)));
+        Assert.True(s.HoverBlocked);
+        s.MoveCursor(Over(new Hole("a", 10)));
+        Assert.False(s.HoverBlocked);
+    }
+
+    [Fact]
+    public void Fantasma_que_no_cabe_marca_la_tira_en_rojo()
+    {
+        var s = new EditorSession(TestCatalog.Create());
+        s.BeginPlace("led_5mm_rojo");
+        s.MoveCursor(Over(new Hole("c", 20)));
+        s.Click(Over(new Hole("c", 20)));                   // K en c20, A en c21
+        s.BeginPlace("resistencia_330");
+        s.MoveCursor(Over(new Hole("c", 21)));              // la pata 1 caería en el hueco del ánodo
+        Assert.True(s.HoverBlocked);
+        Assert.Null(s.Notice);
+        s.MoveCursor(Over(new Hole("a", 30)));
+        Assert.False(s.HoverBlocked);
+        s.MoveCursor(Over(new Hole("a", 62)));              // la pata 2 quedaría fuera (columna 66)
+        Assert.True(s.HoverBlocked);
+    }
+
+    [Fact]
+    public void Clic_en_el_icono_de_aviso_selecciona_la_pieza()
+    {
+        var s = new EditorSession(TestCatalog.Create());
+        s.BeginPlace("led_5mm_rojo");
+        s.MoveCursor(Over(new Hole("c", 20)));
+        s.Click(Over(new Hole("c", 20)));
+        var supply = s.Views.AddComponent("fuente_dc");
+        s.Views.Connect3D(Terminal.Of(new PinRef(supply, "+")), Terminal.Of(new Hole("a", 21)));
+        s.Views.Connect3D(Terminal.Of(new PinRef(supply, "-")), Terminal.Of(new Hole("a", 20)));
+        s.ViewsChanged();
+        var icon = Assert.Single(s.WarningIcons());
+        Assert.Equal(Warnings.Severity.Error, icon.Severity);
+        s.Click(Over(new Hole("b", 50)));
+        Assert.Null(s.Selected);
+        // El icono flota 6 mm sobre la caja del LED: el rayo que lo toca no toca la pieza.
+        var ray = new Ray(icon.Position + Vec3.UnitZ * 0.1f, -Vec3.UnitZ);
+        Assert.Null(s.Pick(ray));
+        s.Click(ray);
+        Assert.Equal("LED1", s.Selected);
     }
 
     [Fact]

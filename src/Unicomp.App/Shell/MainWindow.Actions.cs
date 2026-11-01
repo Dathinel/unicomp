@@ -146,6 +146,12 @@ internal sealed partial class MainWindow
                 Refresh();
                 break;
             case "view.top": Canvas.Assembly.Camera.TopView(); Refresh("Vista cenital ortográfica: Exportar PNG la guarda para el informe; arrastrar vuelve a perspectiva."); break;
+            case "view.grid":
+                _settings.Current.ShowGrid = !_settings.Current.ShowGrid;
+                Canvas.Assembly.Invalidate();
+                SyncModeButtons();
+                Hint(_settings.Current.ShowGrid ? "Rejilla visible." : "Rejilla oculta.");
+                break;
             case "view.catalog": _settings.Current.CatalogCollapsed = !_settings.Current.CatalogCollapsed; FitSidePanels(); break;
             case "view.rightPanel": _settings.Current.RightPanelCollapsed = !_settings.Current.RightPanelCollapsed; FitSidePanels(); break;
             case "view.bench": ToggleBench(); break;

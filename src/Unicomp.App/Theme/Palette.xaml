@@ -47,6 +47,9 @@
     <Color x:Key="FlowLowColor">#3366FF</Color>
     <Color x:Key="FlowHighColor">#FF4026</Color>
     <Color x:Key="SchematicPinColor">#4A90E2</Color>
+    <!-- Dominio: rótulos impresos en la protoboard (plástico claro) y rejilla sutil del lienzo (G). -->
+    <Color x:Key="BoardLabelColor">#3A3A3A</Color>
+    <Color x:Key="GridColor">#28282A</Color>
     <Color x:Key="SchematicWireColor">#C84A3F</Color>
     <!-- Dominio: los cables de EditorSession.WireColors (ThemeResources.WireKey traduce el nombre). -->
     <Color x:Key="WireRedColor">#D92626</Color>

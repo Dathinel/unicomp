@@ -37,6 +37,7 @@ internal sealed unsafe partial class SceneRenderer : IDisposable
     private ID3D11SamplerState* _sampler;
     private ID3D11BlendState* _blend;
     private ID3D11DepthStencilState* _noDepth;
+    private ID3D11DepthStencilState* _depthReadOnly;
     private ID3D11RasterizerState* _rasterizer;
     private LabelAtlas? _atlas;
     private Matrix4x4 _viewProjection;
@@ -63,7 +64,8 @@ internal sealed unsafe partial class SceneRenderer : IDisposable
         public Matrix4x4 World;
         public Matrix4x4 ViewProjection;
         public Vector3 LightDirection;
-        public float Padding;
+        /// <summary>Alfa del fondo oscuro bajo un rótulo (solo Label.hlsl).</summary>
+        public float Backdrop;
         public Vector4 Tint;
     }
 
@@ -202,24 +204,37 @@ internal sealed unsafe partial class SceneRenderer : IDisposable
         context->DrawIndexed(mesh.IndexCount, 0, 0);
     }
 
-    /// <summary>Billboards de <paramref name="width"/> metros de ancho centrados en cada posición, siempre de cara a la cámara y por encima de todo.</summary>
-    public void DrawLabels(IReadOnlyList<(string Text, Vector3 Position)> labels, float width)
+    /// <summary>Billboards de <paramref name="width"/> metros de ancho centrados en cada posición, siempre de cara a la cámara y por encima de todo, con fondo oscuro.</summary>
+    public void DrawLabels(IReadOnlyList<(string Text, Vector3 Position)> labels, float width) =>
+        DrawLabels(labels, width, LabelStyle.Text, ScreenRight, ScreenUp, Vector4.One, backdrop: 0.55f, occluded: false, lift: 0.8f);
+
+    /// <summary>Iconos de aviso: glifos de Segoe Fluent Icons como billboards sin fondo teñidos de <paramref name="color"/>, centrados en su posición.</summary>
+    public void DrawIcons(IReadOnlyList<(string Glyph, Vector3 Position)> icons, float width, Vector4 color) =>
+        DrawLabels(icons, width, LabelStyle.Icon, ScreenRight, ScreenUp, color, backdrop: 0, occluded: false, lift: 0);
+
+    /// <summary>Rótulos planos sobre la superficie de la protoboard (x a la derecha y −z arriba, como la vista cenital), sin fondo y tapados por lo que haya encima.</summary>
+    public void DrawBoardLabels(IReadOnlyList<(string Text, Vector3 Position)> labels, float width, Vector4 color) =>
+        DrawLabels(labels, width, LabelStyle.Board, Vector3.UnitX, -Vector3.UnitZ, color, backdrop: 0, occluded: true, lift: 0);
+
+    // Ejes de la pantalla en el mundo: columnas de la parte 3x3 de la matriz de vista.
+    private Vector3 ScreenRight => new(_view.M11, _view.M21, _view.M31);
+
+    private Vector3 ScreenUp => new(_view.M12, _view.M22, _view.M32);
+
+    private void DrawLabels(IReadOnlyList<(string Text, Vector3 Position)> labels, float width, LabelStyle style, Vector3 right, Vector3 up, Vector4 tint, float backdrop, bool occluded, float lift)
     {
         if (labels.Count == 0 || _atlas is null)
         {
             return;
         }
 
-        // Ejes de la pantalla en el mundo: columnas de la parte 3x3 de la matriz de vista.
-        var right = new Vector3(_view.M11, _view.M21, _view.M31);
-        var up = new Vector3(_view.M12, _view.M22, _view.M32);
         float height = width * LabelAtlas.CellHeight / LabelAtlas.CellWidth;
         var vertices = new LabelVertex[labels.Count * 6];
         for (int i = 0; i < labels.Count; i++)
         {
             (string text, Vector3 p) = labels[i];
-            (float u0, float v0, float u1, float v1) = _atlas.Cell(text);
-            Vector3 center = p + up * (height * 0.8f);
+            (float u0, float v0, float u1, float v1) = _atlas.Cell(text, style);
+            Vector3 center = p + up * (height * lift);
             Vector3 a = center - right * (width / 2) - up * (height / 2);
             Vector3 b = center + right * (width / 2) - up * (height / 2);
             Vector3 c = center + right * (width / 2) + up * (height / 2);
@@ -250,7 +265,7 @@ internal sealed unsafe partial class SceneRenderer : IDisposable
 
         context->Unmap((ID3D11Resource*)_labelVertices, 0);
 
-        var frame = new Frame { World = Matrix4x4.Identity, ViewProjection = _viewProjection, Tint = Vector4.One };
+        var frame = new Frame { World = Matrix4x4.Identity, ViewProjection = _viewProjection, Tint = tint, Backdrop = backdrop };
         context->UpdateSubresource((ID3D11Resource*)_constants, 0, null, &frame, 0, 0);
         uint stride = (uint)sizeof(LabelVertex);
         uint offset = 0;
@@ -264,7 +279,7 @@ internal sealed unsafe partial class SceneRenderer : IDisposable
         context->PSSetShaderResources(0, 1, &view);
         context->PSSetSamplers(0, 1, &sampler);
         context->OMSetBlendState(_blend, null, 0xFFFFFFFF);
-        context->OMSetDepthStencilState(_noDepth, 0);
+        context->OMSetDepthStencilState(occluded ? _depthReadOnly : _noDepth, 0);
         context->Draw((uint)vertices.Length, 0);
         ID3D11ShaderResourceView* none = null;
         context->PSSetShaderResources(0, 1, &none);
@@ -277,6 +292,7 @@ internal sealed unsafe partial class SceneRenderer : IDisposable
         _atlas?.Dispose();
         _atlas = null;
         GpuDevice.Release(ref _rasterizer);
+        GpuDevice.Release(ref _depthReadOnly);
         GpuDevice.Release(ref _noDepth);
         GpuDevice.Release(ref _blend);
         GpuDevice.Release(ref _sampler);
@@ -331,6 +347,12 @@ internal sealed unsafe partial class SceneRenderer : IDisposable
         ID3D11DepthStencilState* depthState;
         GpuDevice.Check(_gpu.Device->CreateDepthStencilState(&depth, &depthState), "CreateDepthStencilState");
         _noDepth = depthState;
+
+        // Rótulos planos: las piezas los tapan, pero ellos no escriben profundidad (los que se solapan no se recortan entre sí).
+        var readOnly = new D3D11_DEPTH_STENCIL_DESC { DepthEnable = true, DepthWriteMask = D3D11_DEPTH_WRITE_MASK.D3D11_DEPTH_WRITE_MASK_ZERO, DepthFunc = D3D11_COMPARISON_FUNC.D3D11_COMPARISON_LESS };
+        ID3D11DepthStencilState* readOnlyState;
+        GpuDevice.Check(_gpu.Device->CreateDepthStencilState(&readOnly, &readOnlyState), "CreateDepthStencilState(readOnly)");
+        _depthReadOnly = readOnlyState;
     }
 
     private void CreateShaders()

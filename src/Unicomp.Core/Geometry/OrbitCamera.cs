@@ -47,6 +47,14 @@ public sealed class OrbitCamera
     public void Zoom(float steps) =>
         Distance = Math.Clamp(Distance * MathF.Pow(0.9f, steps), MinDistance, MaxDistance);
 
+    /// <summary>Rueda sobre el lienzo: acerca o aleja dejando quieto en pantalla <paramref name="anchor"/> (el punto bajo el ratón), en perspectiva y en ortográfica.</summary>
+    public void ZoomAt(float steps, Vec3 anchor)
+    {
+        float before = Distance;
+        Zoom(steps);
+        Target = anchor + (Target - anchor) * (Distance / before);
+    }
+
     /// <summary>Tecla 7: cenital ortográfica, con la protoboard alineada con la pantalla.</summary>
     public void TopView()
     {

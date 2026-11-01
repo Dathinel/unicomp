@@ -20,8 +20,8 @@ public sealed record SceneWire(string Id, WireRoute Route, string Color, bool Se
 
 public sealed record PinLabel(string Text, Vec3 Position);
 
-/// <summary>Icono de aviso sobre un componente, con el texto del aviso.</summary>
-public sealed record WarningIcon(string Reference, Vec3 Position, string Text);
+/// <summary>Icono de aviso sobre un componente, con el texto del aviso y la severidad mayor de los suyos (la App elige forma y color).</summary>
+public sealed record WarningIcon(string Reference, Vec3 Position, string Text, Severity Severity);
 
 /// <summary>Cable con lo que circula por él para la animación: corriente (A, de Start a End si es positiva) y tensión de la red (V).</summary>
 public sealed record WireFlow(string Id, WireRoute Route, float Amps, float Volts);
@@ -75,6 +75,8 @@ public sealed class EditorSession
     public string? HoverWarning { get; private set; }
     public Hole? HoverHole { get; private set; }
     public IReadOnlyList<Hole> HoverNet { get; private set; } = [];
+    /// <summary>La tira bajo el ratón no admite lo que se está haciendo (se pinta en rojo): cableando, ya está en la red de origen; colocando, el fantasma no cabe.</summary>
+    public bool HoverBlocked { get; private set; }
     /// <summary>Último aviso al usuario (hueco ocupado…); se borra en la siguiente acción.</summary>
     public string? Notice { get; private set; }
     /// <summary>Sube con cada cambio visible: la App vuelve a pintar cuando lo ve distinto.</summary>
@@ -202,19 +204,22 @@ public sealed class EditorSession
     public bool MoveCursor(Ray ray)
     {
         var before = Revision;
+        bool ghostMoved = false;
         if (Mode is EditorMode.Place or EditorMode.Move && Placing is { } id)
         {
             var hole = HoleAt(ray, HolePickRadius * 50);
             var ghost = hole is { } h ? AutoPlace3D.PlacementAt(Board, _catalog.Get(id), Moving ?? "?", h, PlacingRotation) : null;
-            if (ghost != Ghost) { Ghost = ghost; Revision++; }
+            if (ghost != Ghost) { Ghost = ghost; ghostMoved = true; Revision++; }
         }
-        var warning = WarningIcons().FirstOrDefault(w => ray.DistanceTo(w.Position) < 0.004f)?.Text;
+        var warning = WarningIconAt(ray)?.Text;
         if (warning != HoverWarning) { HoverWarning = warning; Revision++; }
         var hover = HoleAt(ray, HolePickRadius);
-        if (hover != HoverHole)
+        // Si cabe se decide solo al cambiar de hueco o de fantasma: mira todas las patas clavadas (caro con muchas piezas).
+        if (hover != HoverHole || ghostMoved)
         {
             HoverHole = hover;
             HoverNet = hover is { } hh ? NetHoles(hh) : [];
+            HoverBlocked = hover is { } hb && Blocked(hb);
             Revision++;
         }
         if (WireStart is not null)
@@ -262,6 +267,8 @@ public sealed class EditorSession
                 else ProbeB = probe;
                 break;
             case EditorMode.Select:
+                // El icono de aviso flota sobre la pieza, fuera de su caja: pulsarlo la selecciona.
+                if (WarningIconAt(ray) is { } icon) { Selected = icon.Reference; SelectedWire = null; break; }
                 SelectedWire = PickWire(ray);
                 Selected = SelectedWire is null ? Pick(ray) : null;
                 // Un pulsador o interruptor se abre y cierra con el clic.
@@ -344,16 +351,18 @@ public sealed class EditorSession
                 yield return new SceneWire(w.Id, route, w.Color ?? WireColors[0].Name, w.Id == SelectedWire);
     }
 
-    /// <summary>Un icono por componente con aviso, encima de su caja; varios avisos de la misma pieza van en un solo texto.</summary>
+    /// <summary>Un icono por componente con aviso, 6 mm sobre su caja; varios avisos de la misma pieza van en un solo texto con la severidad mayor.</summary>
     public IEnumerable<WarningIcon> WarningIcons()
     {
         foreach (var group in Warnings.GroupBy(w => w.ComponentId))
         {
             if (Views.Layout.PlacementOf(group.Key) is not { } p) continue;
             float top = _catalog.Get(Views.Circuit.Component(group.Key).DefinitionId).Bounds?.Max.Y ?? 0.01f;
-            yield return new WarningIcon(group.Key, p.Position.ToNumerics() + new Vec3(0, top + 0.004f, 0), string.Join(" · ", group.Select(w => w.Message)));
+            yield return new WarningIcon(group.Key, p.Position.ToNumerics() + new Vec3(0, top + 0.006f, 0), string.Join(" · ", group.Select(w => w.Message)), group.Max(w => w.Severity));
         }
     }
+
+    private WarningIcon? WarningIconAt(Ray ray) => WarningIcons().FirstOrDefault(w => ray.DistanceTo(w.Position) < 0.004f);
 
     /// <summary>Corriente y tensión por cada cable según la última instantánea; nada sin simulación.</summary>
     public IEnumerable<WireFlow> Flows()
@@ -537,11 +546,34 @@ public sealed class EditorSession
     /// <summary>Todas las patas caen en huecos válidos y libres; si no, deja el aviso.</summary>
     private bool Fits(Placement placement, ComponentDefinition def, string? except)
     {
-        var holes = AutoPlace3D.PinHoles(Board, placement, def).ToList();
-        if (!holes.All(x => Board.IsValid(x.Hole))) { Notice = "No cabe: alguna pata queda fuera de la protoboard."; return false; }
-        var occupied = AutoPlace3D.OccupiedHoles(Views.Circuit, Views.Layout, _catalog, except);
-        if (holes.FirstOrDefault(x => occupied.Contains(x.Hole)) is { Pin: not null } clash) { Notice = $"El hueco {clash.Hole} está ocupado."; return false; }
+        if (Misfit(placement, def, except) is { } reason) { Notice = reason; return false; }
         return true;
+    }
+
+    /// <summary>Por qué no cabe (pata fuera o hueco ocupado), o null si cabe.</summary>
+    private string? Misfit(Placement placement, ComponentDefinition def, string? except)
+    {
+        var holes = AutoPlace3D.PinHoles(Board, placement, def).ToList();
+        if (!holes.All(x => Board.IsValid(x.Hole))) return "No cabe: alguna pata queda fuera de la protoboard.";
+        var occupied = AutoPlace3D.OccupiedHoles(Views.Circuit, Views.Layout, _catalog, except);
+        return holes.FirstOrDefault(x => occupied.Contains(x.Hole)) is { Pin: not null } clash ? $"El hueco {clash.Hole} está ocupado." : null;
+    }
+
+    /// <summary>Cableando: la tira ya está en la red del origen (hueco o pata clavada). Colocando: el fantasma no cabe. Lo demás siempre vale.</summary>
+    private bool Blocked(Hole hole)
+    {
+        if (WireStart is { } start) return OriginHole(start) is { } origin && StripNets().Same(Board.NetOf(origin), Board.NetOf(hole));
+        return Mode is EditorMode.Place or EditorMode.Move && Ghost is { } g && Placing is { } id && Misfit(g, _catalog.Get(id), Moving) is not null;
+    }
+
+    /// <summary>El hueco de un terminal: el suyo, o el de la pata clavada; null si el pin está fuera de la protoboard.</summary>
+    private Hole? OriginHole(Terminal t)
+    {
+        if (t.Hole is { } h) return h;
+        var pin = t.Pin!.Value;
+        if (Views.Layout.PlacementOf(pin.Component) is not { } p) return null;
+        var hole = AutoPlace3D.PinHoles(Board, p, _catalog.Get(Views.Circuit.Component(pin.Component).DefinitionId)).FirstOrDefault(x => x.Pin == pin.Pin).Hole;
+        return Board.IsValid(hole) ? hole : null;
     }
 
     private Hole? HoleAt(Ray ray, float maxDistance)
@@ -554,11 +586,18 @@ public sealed class EditorSession
     /// <summary>Huecos de la red del hueco: su tira o riel más las tiras unidas por cables hueco-hueco.</summary>
     private List<Hole> NetHoles(Hole hole)
     {
+        var uf = StripNets();
+        int net = Board.NetOf(hole);
+        return Board.Holes().Where(h => uf.Same(Board.NetOf(h), net)).ToList();
+    }
+
+    /// <summary>Las tiras y rieles unidos entre sí por cables hueco-hueco.</summary>
+    private UnionFind<int> StripNets()
+    {
         var uf = new UnionFind<int>();
         foreach (var w in Views.Layout.Wires)
             if (w.A.Hole is { } a && w.B.Hole is { } b) uf.Union(Board.NetOf(a), Board.NetOf(b));
-        int net = Board.NetOf(hole);
-        return Board.Holes().Where(h => uf.Same(Board.NetOf(h), net)).ToList();
+        return uf;
     }
 
     private void AfterHistory()

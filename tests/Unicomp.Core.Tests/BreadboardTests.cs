@@ -75,6 +75,14 @@ public class BreadboardTests
     }
 
     [Fact]
+    public void Hole_describes_itself_for_the_status_bar()
+    {
+        Assert.Equal("Fila c · columna 12", new Hole("c", 12).Describe());
+        Assert.Equal("Riel + superior · 5", new Hole("top+", 5).Describe());
+        Assert.Equal("Riel − inferior · 50", new Hole("bot-", 50).Describe());
+    }
+
+    [Fact]
     public void NetBuilder_joins_pins_by_board_wires_and_female_headers()
     {
         var b = new NetBuilder(new Breadboard(BreadboardKind.Points830));

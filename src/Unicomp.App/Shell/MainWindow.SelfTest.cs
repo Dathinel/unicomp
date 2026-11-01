@@ -165,7 +165,8 @@ internal sealed partial class MainWindow
             string alpha = await SelfTestOffscreenAsync(Path.Combine(dist, "autoprueba-alfa.png"));
             string notices = await SelfTestNotificationsAsync();
             string views = await SelfTestViewsAsync(Path.Combine(dist, "autoprueba-dividido.png"));
-            string report = $"gpu: {Canvas.Assembly.AdapterName}\ncuadros: {Canvas.Assembly.FramesPainted}\ntriangulos: {Canvas.Assembly.Triangles}\nms: {_selfTest!.ElapsedMilliseconds}\npng: {width}x{height}\n{alpha}{notices}{views}{_selfTestReport}";
+            string fc51 = await SelfTestFc51Async(dist);
+            string report = $"gpu: {Canvas.Assembly.AdapterName}\ncuadros: {Canvas.Assembly.FramesPainted}\ntriangulos: {Canvas.Assembly.Triangles}\nms: {_selfTest!.ElapsedMilliseconds}\npng: {width}x{height}\n{alpha}{notices}{views}{fc51}{_selfTestReport}";
             File.WriteAllText(Path.Combine(dist, "autoprueba.txt"), report);
             Environment.Exit(0);
         }
@@ -273,6 +274,41 @@ internal sealed partial class MainWindow
         File.WriteAllBytes(pngPath, await PngImage.EncodeAsync(pixels, w, h));
         Invoke("view.assembly");
         return $"vistas: en Esquema OnRendering corrió {inSchematic} veces en {waitMs} ms (0 esperado) y en Dividido {inSplit}; captura de Dividido {w}x{h}\n";
+    }
+
+    /// <summary>
+    /// Tareas 0.1 y B4, en un paso aparte tras las comprobaciones de 3 piezas, BOM y guía: el FC-51 (header de lado) se coloca
+    /// por el camino del ratón y queda apoyado por la base de su caja; deja <c>autoprueba-cenital.png</c> (vista 7, ortográfica,
+    /// con los rótulos de la protoboard) y <c>autoprueba-fc51.png</c> (perspectiva sobre el módulo), ambas con fondo transparente.
+    /// </summary>
+    private async Task<string> SelfTestFc51Async(string dist)
+    {
+        var session = Session!;
+        var hole = new Hole("h", 45);
+        var ray = new Ray(session.Board.Position(hole).ToNumerics() + Vec3.UnitY * 0.1f, -Vec3.UnitY);
+        session.BeginPlace("FC-51");
+        session.MoveCursor(ray);
+        session.Click(ray);
+        Refresh();
+        var placement = session.Views.Layout.Placements.LastOrDefault(p => session.Views.Circuit.Component(p.Reference).DefinitionId == "FC-51")
+            ?? throw new InvalidDataException($"Autoprueba: el FC-51 no se colocó en {hole} ({session.Notice}).");
+        float bottom = placement.Position.Y + session.Views.Catalog.Get("FC-51").Bounds!.Value.Min.Y;
+        if (MathF.Abs(bottom) > 1e-4f)
+        {
+            throw new InvalidDataException($"Autoprueba: la base del FC-51 queda a {bottom * 1000:0.00} mm de la superficie (se esperaba apoyada).");
+        }
+
+        const int topWidth = 2560, topHeight = 1440;
+        var top = new OrbitCamera();
+        top.Frame(session.SceneBounds());
+        top.TopView();
+        // La protoboard a lo ancho de la imagen (y un margen) para que se lean letras y números.
+        var bounds = session.SceneBounds();
+        top.Distance = (bounds.Max.X - bounds.Min.X + 0.01f) * topHeight / topWidth / (2 * MathF.Tan(top.FieldOfView / 2));
+        File.WriteAllBytes(Path.Combine(dist, "autoprueba-cenital.png"), await PngImage.EncodeAsync(Canvas.Assembly.RenderScene(topWidth, topHeight, top), topWidth, topHeight, BitmapAlphaMode.Premultiplied));
+        var side = new OrbitCamera { Target = placement.Position.ToNumerics(), Distance = 0.075f, Yaw = 0.9f, Pitch = 0.45f };
+        File.WriteAllBytes(Path.Combine(dist, "autoprueba-fc51.png"), await PngImage.EncodeAsync(Canvas.Assembly.RenderScene(1280, 720, side), 1280, 720, BitmapAlphaMode.Premultiplied));
+        return $"fc51: apoyado en {hole} con la base a {bottom * 1000:0.00} mm ({session.Status}, {session.Warnings.Count} avisos); capturas cenital {topWidth}x{topHeight} y perspectiva 1280x720\n";
     }
 
     private static void CheckAlpha(byte[] bgra, int width, int height, string what)

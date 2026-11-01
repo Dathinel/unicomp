@@ -28,6 +28,8 @@ internal sealed partial class MainWindow
 
     public void Hint(string text) => HintText.Text = text;
 
+    public void ShowHole(string text) => HoleText.Text = text;
+
     public void Notify(NotificationSeverity severity, string title, string message, NotificationAction? action = null) =>
         ShowNotification(new EditorNotification(severity, title, message, action));
 

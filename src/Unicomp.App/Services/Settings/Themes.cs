@@ -40,6 +40,7 @@ internal static class Themes
         ["SelectionColor"] = 0xFFF2D16B, ["GhostColor"] = 0xFF6BD98A, ["NetHighlightColor"] = 0xFF33E6FF, ["GuideMarkerColor"] = 0xFFFF4DE6,
         ["PendingColor"] = 0xFFFF991A, ["ProbePlusColor"] = 0xFFE62626, ["ProbeMinusColor"] = 0xFF1A1A1A,
         ["FlowLowColor"] = 0xFF3366FF, ["FlowHighColor"] = 0xFFFF4026, ["SchematicPinColor"] = 0xFF4A90E2, ["SchematicWireColor"] = 0xFFC84A3F,
+        ["BoardLabelColor"] = 0xFF3A3A3A, ["GridColor"] = 0xFF28282A,
         ["WireRedColor"] = 0xFFD92626, ["WireBlackColor"] = 0xFF1F1F1F, ["WireYellowColor"] = 0xFFF2C733,
         ["WireGreenColor"] = 0xFF2E9E4D, ["WireBlueColor"] = 0xFF3373E6, ["WireWhiteColor"] = 0xFFEBEBEB,
     };
@@ -53,7 +54,7 @@ internal static class Themes
         ["TextColor"] = 0xFF1A1A1A, ["TextMutedColor"] = 0xFF5C5C5C, ["TextDisabledColor"] = 0xFF9A9A9A,
         ["AccentColor"] = 0xFF27804D, ["AccentHoverColor"] = 0xFF2F9A5D, ["AccentPressedColor"] = 0xFF1F6A3F,
         ["AccentSubtleColor"] = 0x4D27804D, ["AccentForegroundColor"] = 0xFFFFFFFF,
-        ["WarningColor"] = 0xFF8F6400, ["InfoColor"] = 0xFF2F6FBF,
+        ["WarningColor"] = 0xFF8F6400, ["InfoColor"] = 0xFF2F6FBF, ["GridColor"] = 0xFFE2E2E4,
     });
 
     /// <summary>Un tema es claro si su panel lo es: entonces los controles de WinUI se visten con su tema claro.</summary>

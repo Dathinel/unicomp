@@ -14,6 +14,9 @@ internal interface IShellHost
     /// <summary>Solo la pista de la barra de estado (el modo, qué hacer ahora, la GPU), sin repintar.</summary>
     void Hint(string text);
 
+    /// <summary>El hueco bajo el ratón en la barra de estado («Fila c · columna 12»); vacío al salir del lienzo.</summary>
+    void ShowHole(string text);
+
     /// <summary>Un aviso de la app en el InfoBar único (no se pudo abrir, ajustes dañados…) con un botón opcional; sin botón se cierra solo.</summary>
     void Notify(NotificationSeverity severity, string title, string message, NotificationAction? action = null);
 
