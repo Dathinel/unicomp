@@ -9,8 +9,8 @@ public class ThumbnailCacheTests
     private static ComponentDefinition Definition(string id, string? file) =>
         new(id, id, "basicos", "R", [], new(ElectricalModel.None), new(SymbolKind.Resistor)) { File = file };
 
-    private static ThumbnailCache Cache(TempDirectory dir, Func<ComponentDefinition, Task<byte[]?>>? render = null) =>
-        new(dir.File("miniaturas"), dir.Path, render ?? (_ => Task.FromResult<byte[]?>([1, 2, 3])));
+    private static ThumbnailCache Cache(TempDirectory dir, Func<ComponentDefinition, string, Task<byte[]?>>? render = null) =>
+        new(dir.File("miniaturas"), dir.Path, render ?? ((_, _) => Task.FromResult<byte[]?>([1, 2, 3])));
 
     [Fact]
     public async Task Miss_renders_in_a_batch_and_a_new_cache_hits_the_disk()
@@ -31,7 +31,7 @@ public class ThumbnailCacheTests
         Assert.Equal([1, 2, 3], File.ReadAllBytes(path));
         Assert.Equal((0, 1), (cache.Pending, cache.Rendered));
 
-        var warm = Cache(dir, _ => throw new InvalidOperationException("en caliente no se pinta"));
+        var warm = Cache(dir, (_, _) => throw new InvalidOperationException("en caliente no se pinta"));
         Task<string?> again = warm.GetOrRender(led);
         Assert.True(again.IsCompletedSuccessfully);
         Assert.Equal(path, await again);
@@ -90,7 +90,7 @@ public class ThumbnailCacheTests
             definitions.Add(Definition("P" + i, $"p{i}.glb"));
         }
 
-        var cache = Cache(dir, d => Task.FromResult<byte[]?>(d.Id == "P1" ? null : [9]));
+        var cache = Cache(dir, (d, _) => Task.FromResult<byte[]?>(d.Id == "P1" ? null : [9]));
         var tasks = definitions.Select(cache.GetOrRender).ToList();
         await cache.RenderBatch(TimeSpan.Zero);
         Assert.Equal(2, cache.Pending);
@@ -116,7 +116,7 @@ public class ThumbnailCacheTests
             definitions.Add(Definition("P" + i, $"p{i}.glb"));
         }
 
-        var cache = Cache(dir, async _ =>
+        var cache = Cache(dir, async (_, _) =>
         {
             await Task.Delay(30);
             return [1, 2, 3];
@@ -134,4 +134,55 @@ public class ThumbnailCacheTests
         Assert.Equal(2, cache.Pending);
     }
 
+    [Fact]
+    public async Task Failed_render_or_write_resolves_null_frees_the_request_and_the_queue_goes_on()
+    {
+        using var dir = new TempDirectory();
+        File.WriteAllText(dir.File("p0.glb"), "glb 0");
+        File.WriteAllText(dir.File("p1.glb"), "glb 1");
+        File.WriteAllText(dir.File("miniaturas"), "un archivo donde iba la carpeta: Write no puede crearla");
+        var throws = Definition("P0", "p0.glb");
+        var unwritable = Definition("P1", "p1.glb");
+        var cache = Cache(dir, (d, _) => d.Id == "P0" ? throw new IOException("disco lleno") : Task.FromResult<byte[]?>([9]));
+
+        Task<string?> first = cache.GetOrRender(throws);
+        Task<string?> second = cache.GetOrRender(unwritable);
+        await cache.RenderBatch(TimeSpan.FromMinutes(1));
+
+        Assert.Null(await first);
+        Assert.Null(await second);
+        Assert.Equal((0, 0), (cache.Pending, cache.Rendered));
+        Task<string?> again = cache.GetOrRender(throws);
+        Assert.NotSame(first, again);
+        Assert.False(again.IsCompleted);
+        Assert.Equal(1, cache.Pending);
+    }
+
+    [Fact]
+    public async Task The_renderer_gets_the_content_hash_the_png_is_filed_under()
+    {
+        using var dir = new TempDirectory();
+        string glb = dir.File("led.glb");
+        File.WriteAllText(glb, "glb v1");
+        var led = Definition("LED_5mm_Rojo", "led.glb");
+        var given = new List<string>();
+        var cache = Cache(dir, (_, hash) =>
+        {
+            given.Add(hash);
+            return Task.FromResult<byte[]?>([1]);
+        });
+
+        Task<string?> first = cache.GetOrRender(led);
+        await cache.RenderBatch(ThumbnailCache.BatchBudget);
+
+        Assert.Equal([GlbHash.Of(File.ReadAllBytes(glb))], given);
+        Assert.EndsWith($"-{given[0]}.png", await first);
+
+        // La clave es el contenido: otra fecha no la cambia, otros bytes sí (la vista compara con el hash con el que subió la malla).
+        File.SetLastWriteTimeUtc(glb, DateTime.UtcNow.AddMinutes(1));
+        Assert.Equal(given[0], cache.HashFor(led));
+        File.WriteAllText(glb, "glb v2");
+        File.SetLastWriteTimeUtc(glb, DateTime.UtcNow.AddMinutes(2));
+        Assert.NotEqual(given[0], cache.HashFor(led));
+    }
 }

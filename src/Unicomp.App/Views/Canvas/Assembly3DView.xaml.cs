@@ -8,6 +8,7 @@ using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Rodaje.App.Services;
 using Unicomp.App.Gpu;
+using Unicomp.App.Services.Thumbnails;
 using Unicomp.App.Shell;
 using Unicomp.App.Theme;
 using Unicomp.App.Views.Canvas.Logic;
@@ -36,6 +37,8 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
     private static readonly Vector4 GhostTint = new(0.6f, 1.4f, 0.7f, 1f);
     private PointerGestures _gestures = new(new DragGesture());
     private readonly Dictionary<string, GpuMesh> _meshes = [];
+    // Por modelo: el hash del GLB con el que subió su malla (la misma clave que ThumbnailCache).
+    private readonly Dictionary<string, string> _meshHashes = [];
     // Por modelo: el cuerpo sin bandas y las cuatro bandas en blanco, para teñirlas con el valor propio de cada resistencia; null si el GLB no las separa.
     private readonly Dictionary<string, (GpuMesh Body, GpuMesh[] Bands)?> _banded = [];
     // Por modelo y pata: el modelo sin la malla de esa pata (B9), con la caja y el color de la pata quitada para pintarla doblada como tubo.
@@ -191,6 +194,7 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
         }
 
         _meshes.Clear();
+        _meshHashes.Clear();
         foreach (var parts in _banded.Values)
         {
             parts?.Body.Dispose();
@@ -308,8 +312,14 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
     }
 
     /// <summary>Una pieza sola en tres cuartos, encuadrada por sus <see cref="ComponentDefinition.Bounds"/>, a <paramref name="size"/>² con fondo transparente (miniaturas, B2).</summary>
-    public byte[] RenderComponent(ComponentDefinition definition, int size)
+    public byte[] RenderComponent(ComponentDefinition definition, int size, string glbHash)
     {
+        // Biblioteca regenerada con la app abierta: con la malla vieja la miniatura se guardaría bajo el hash nuevo.
+        if (_meshHashes.TryGetValue(definition.Id, out var uploaded) && uploaded != glbHash && _meshes.Remove(definition.Id, out var stale))
+        {
+            stale.Dispose();
+        }
+
         GpuMesh mesh = MeshFor(definition);
         var camera = new OrbitCamera();
         camera.Frame(definition.Bounds ?? throw new InvalidDataException($"{definition.Id} no trae sizeMm y minMm en el catálogo."));
@@ -325,10 +335,12 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
             return mesh;
         }
 
-        var triangles = TriangleMesh.FromGlb(GlbReader.Read(Path.Combine(EditorServices.LibraryDirectory, component.File!)));
+        byte[] glb = File.ReadAllBytes(Path.Combine(EditorServices.LibraryDirectory, component.File!));
+        var triangles = TriangleMesh.FromGlb(GlbReader.Read(glb));
         Triangles += triangles.Indices.Count / 3;
         mesh = _renderer!.Upload(triangles);
         _meshes[component.Id] = mesh;
+        _meshHashes[component.Id] = GlbHash.Of(glb);
         return mesh;
     }
 
