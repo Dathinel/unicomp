@@ -187,4 +187,22 @@ public class LiveSimulationTests
             Assert.NotNull(await build);
         }
     }
+
+    [Fact]
+    public void Mover_un_simbolo_no_reinicia_la_simulacion()
+    {
+        var s = new EditorSession(TestCatalog.Create());
+        var r = s.Views.AddComponent("resistencia_330");
+        s.ViewsChanged();
+        s.Live.Advance(0.01);
+        int electrical = s.Views.ElectricalVersion;
+        s.Views.MoveSymbol(r, new Point2(0.5f, 0.5f));
+        s.ViewsChanged();
+        Assert.Equal(electrical, s.Views.ElectricalVersion);
+        Assert.InRange(s.Live.Snapshot!.Time, 0.009, 0.011);
+        s.Views.SetValue(r, 1000);
+        s.ViewsChanged();
+        Assert.Equal(electrical + 1, s.Views.ElectricalVersion);
+        Assert.Null(s.Live.Snapshot);
+    }
 }

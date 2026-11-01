@@ -16,8 +16,10 @@ public sealed class CircuitViews(ComponentCatalog catalog, Assembly assembly)
     public Layout3D.Layout3D Layout => Assembly.Layout3D;
     public Schematic.Schematic Schematic => Assembly.Schematic;
     public EditHistory History { get; } = new();
-    /// <summary>Sube con cada edición, deshacer o rehacer: quien analice el Circuit sabe si cambió.</summary>
-    public int Version { get; private set; }
+    /// <summary>Sube con cada edición, deshacer o rehacer que pueda cambiar el Circuit: quien lo analice sabe si reconstruir.</summary>
+    public int ElectricalVersion { get; private set; }
+    /// <summary>Sube con los cambios solo de presentación (mover, girar o voltear símbolos, vértices de cable).</summary>
+    public int VisualVersion { get; private set; }
 
     public CircuitViews(ComponentCatalog catalog) : this(catalog, new Assembly()) { }
 
@@ -64,14 +66,14 @@ public sealed class CircuitViews(ComponentCatalog catalog, Assembly assembly)
         if (i >= 0) Circuit.Components[i] = Circuit.Components[i] with { Closed = closed };
     });
 
-    public void MoveSymbol(string reference, Point2 position) => Edit(false, () => Schematic.Place(Symbol(reference) with { Position = position }));
+    public void MoveSymbol(string reference, Point2 position) => Edit(false, visual: true, apply: () => Schematic.Place(Symbol(reference) with { Position = position }));
 
-    public void RotateSymbol(string reference) => Edit(false, () => Schematic.Place(Symbol(reference) with { Rotation = (Symbol(reference).Rotation + 1) % 4 }));
+    public void RotateSymbol(string reference) => Edit(false, visual: true, apply: () => Schematic.Place(Symbol(reference) with { Rotation = (Symbol(reference).Rotation + 1) % 4 }));
 
-    public void FlipSymbol(string reference) => Edit(false, () => Schematic.Place(Symbol(reference) with { Mirrored = !Symbol(reference).Mirrored }));
+    public void FlipSymbol(string reference) => Edit(false, visual: true, apply: () => Schematic.Place(Symbol(reference) with { Mirrored = !Symbol(reference).Mirrored }));
 
     /// <summary>Mueve un vértice interior de un cable del esquema; los extremos los fijan los pines.</summary>
-    public void MoveWireVertex(string wireId, int index, Point2 position) => Edit(false, () =>
+    public void MoveWireVertex(string wireId, int index, Point2 position) => Edit(false, visual: true, apply: () =>
     {
         var i = Schematic.Wires.FindIndex(w => w.WireId == wireId);
         if (i < 0 || index <= 0 || index >= Schematic.Wires[i].Points.Count - 1) throw new ArgumentOutOfRangeException(nameof(index), $"El cable {wireId} no tiene vértice interior {index}.");
@@ -124,13 +126,19 @@ public sealed class CircuitViews(ComponentCatalog catalog, Assembly assembly)
     }
 
     /// <summary>Cada edición es un salto entre dos instantáneas de montaje.json: deshacer y rehacer son exactos.</summary>
-    private void Edit(bool from3D, Action apply)
+    private void Edit(bool from3D, Action apply, bool visual = false)
     {
         var before = AssemblyJson.Write(Assembly);
         apply();
         Reconcile(from3D);
         var after = AssemblyJson.Write(Assembly);
-        History.Execute(() => { Assembly = AssemblyJson.Read(after); Version++; }, () => { Assembly = AssemblyJson.Read(before); Version++; });
+        History.Execute(() => { Assembly = AssemblyJson.Read(after); Bump(visual); }, () => { Assembly = AssemblyJson.Read(before); Bump(visual); });
+    }
+
+    private void Bump(bool visual)
+    {
+        if (visual) VisualVersion++;
+        else ElectricalVersion++;
     }
 
     /// <summary>Desde el 3D manda lo físico: cables lógicos sin unión física se quitan. Desde el esquema manda el Circuit: el 3D realiza lo que falte. Al final las dos vistas rellenan.</summary>
