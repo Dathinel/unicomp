@@ -6,12 +6,15 @@
 #   ... -SoloPublicar    recompila si hace falta y no abre la app
 #   ... -Autoprueba      abre el exe con --autoprueba: clava FC-51 en la protoboard con un cable y etiquetas, deja dist\autoprueba.png y
 #                        dist\autoprueba.txt (GPU, cuadros, triángulos, ms) y se cierra solo
+#   ... -Medir           abre el exe con --medir: monta 20 piezas y 30 cables, mide fps, ediciones, pulsador y primer cuadro, deja
+#                        dist\medir.txt (cifras de docs\experimentos.md §5) y se cierra solo
 # Solo recompila si el exe falta o algún fuente de src\ es más nuevo que él. Sale con 0 si todo fue bien.
 param(
     [switch]$SinPublicar,
     [switch]$Publicar,
     [switch]$SoloPublicar,
-    [switch]$Autoprueba
+    [switch]$Autoprueba,
+    [switch]$Medir
 )
 
 $ErrorActionPreference = 'Stop'
@@ -132,6 +135,25 @@ if ($Autoprueba) {
     Bien 'Autoprueba correcta:'
     Get-Content -LiteralPath $txt -Encoding UTF8 | ForEach-Object { Nota $_ }
     Nota "Imagen: $(Corto $png)"
+    exit 0
+}
+
+if ($Medir) {
+    Titulo 'Medición del exe publicado (20 piezas y 30 cables; la ventana se abre, orbita unos segundos y se cierra sola)...'
+    $errorTxt = Join-Path $Salida 'unicomp-error.txt'
+    $txt = Join-Path $Raiz 'dist\medir.txt'
+    Remove-Item -LiteralPath $errorTxt, $txt -ErrorAction SilentlyContinue
+    $p = Start-Process -FilePath $Exe -ArgumentList '--medir' -PassThru
+    $null = $p.Handle
+    if (-not $p.WaitForExit(120000)) { $p.Kill(); Mal 'Unicomp no terminó la medición en 120 s.'; exit 1 }
+    $p.Refresh()
+    if ($p.ExitCode -ne 0 -or (Test-Path -LiteralPath $errorTxt) -or -not (Test-Path -LiteralPath $txt)) {
+        Mal "Unicomp terminó con código $($p.ExitCode)."
+        if (Test-Path -LiteralPath $errorTxt) { Get-Content -LiteralPath $errorTxt -Encoding UTF8 | ForEach-Object { Nota $_ } }
+        exit 1
+    }
+    Bien 'Medición correcta:'
+    Get-Content -LiteralPath $txt -Encoding UTF8 | ForEach-Object { Nota $_ }
     exit 0
 }
 

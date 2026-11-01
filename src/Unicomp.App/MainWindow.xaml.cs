@@ -52,13 +52,16 @@ internal sealed partial class MainWindow : Window
     private EditorSession? _session;
     // Autoprueba (--autoprueba): arma LED + resistencia + fuente en la Protoboard_830, simula, vuelca el segundo cuadro a dist\autoprueba.png, el esquema a dist\autoprueba.svg y sale.
     private readonly System.Diagnostics.Stopwatch? _selfTest;
+    // Medición (--medir): tras el primer cuadro monta 20 piezas y 30 cables, mide y escribe dist\medir.txt (ver Measure).
+    private readonly bool _measure;
     private int _framesPainted;
     private int _triangles;
     private string _selfTestReport = "";
 
-    public MainWindow(bool selfTest)
+    public MainWindow(bool selfTest, bool measure)
     {
-        _selfTest = selfTest ? System.Diagnostics.Stopwatch.StartNew() : null;
+        _selfTest = selfTest || measure ? System.Diagnostics.Stopwatch.StartNew() : null;
+        _measure = measure;
         InitializeComponent();
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(TitleBarArea);
@@ -592,7 +595,7 @@ internal sealed partial class MainWindow : Window
             SwapChainPanelNative.SetSwapChain(Viewport, _swapChain.NativeSwapChain);
             StatusText.Text = $"GPU: {_gpu.AdapterName}. Clic en el catálogo para colocar; arrastra para orbitar, la rueda acerca, el botón derecho desplaza.";
             CompositionTarget.Rendering += OnRendering;
-            if (_selfTest is not null)
+            if (_selfTest is not null && !_measure)
             {
                 LoadSelfTestScene();
             }
@@ -764,6 +767,133 @@ internal sealed partial class MainWindow : Window
         Environment.Exit(1);
     }
 
+    /// <summary>
+    /// --medir (tarea 0.2 de diseno.md): fuente, pulsador y 9 ramas de resistencia + LED (20 piezas, 30 cables) en la Protoboard_830;
+    /// mide el coste por edición, el de alternar el pulsador (hoy reconstruye el simulador), los fps orbitando 5 s sin esperar al vsync
+    /// (con y sin la animación de corriente) y la carga de las 131 mallas; escribe dist\medir.txt y sale.
+    /// </summary>
+    private void Measure(string firstFrame)
+    {
+        try
+        {
+            var session = _session ?? throw new InvalidDataException("No hay catálogo para medir.");
+            var views = session.Views;
+            var board = session.Board;
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            string supply = views.AddComponent("Fuente_12V_5A");
+            // El pulsador cruza el canal girado 90° desde e32: contactos 1/3 en la columna 32 y 2/4 en la 30, columnas sin patas de las ramas.
+            string button = views.AddComponent("Pulsador_6x6", anchor3D: new Hole("e", 32), rotation3D: 90);
+            views.Connect3D(Terminal.Of(new PinRef(supply, "+V1")), Terminal.Of(new PinRef(button, "1")), "rojo");
+            views.Connect3D(Terminal.Of(new PinRef(button, "2")), Terminal.Of(board.NearestRailHole("top+", 32)), "rojo");
+            views.Connect3D(Terminal.Of(new PinRef(supply, "-V1")), Terminal.Of(board.NearestRailHole("top-", 3)), "negro");
+            for (int k = 0; k < 9; k++)
+            {
+                int b = 7 * k + 1;
+                views.AddComponent("Resistencia_1k", anchor3D: new Hole("c", b));
+                views.AddComponent("LED_5mm_Rojo", anchor3D: new Hole("c", b + 5));
+                views.Connect3D(Terminal.Of(board.NearestRailHole("top+", b)), Terminal.Of(new Hole("a", b)), "rojo");
+                views.Connect3D(Terminal.Of(new Hole("e", b + 4)), Terminal.Of(new Hole("e", b + 5)), "amarillo");
+                views.Connect3D(Terminal.Of(new Hole("a", b + 6)), Terminal.Of(board.NearestRailHole("top-", b + 6)), "negro");
+            }
+
+            session.ViewsChanged();
+            int edits = views.Circuit.Components.Count + views.Layout.Wires.Count;
+            double editMs = clock.Elapsed.TotalMilliseconds / edits;
+            if (views.Circuit.Components.Count != 20 || views.Layout.Wires.Count != 30)
+            {
+                throw new InvalidDataException($"Medir: {views.Circuit.Components.Count} componentes y {views.Layout.Wires.Count} cables (se esperaban 20 y 30).");
+            }
+
+            const int toggles = 50;
+            static int LedsOn(SimulationSnapshot s) => s.Leds.Count(l => l.Value.State == LedState.On);
+            // Alternar el pulsador por el camino de la app: SetClosed (JSON de deshacer) → avisos → Live.Set → el siguiente paso rearma el MNA.
+            bool closed = false;
+            int onClosed = -1, onOpen = -1;
+            clock.Restart();
+            for (int i = 0; i < toggles; i++)
+            {
+                closed = !closed;
+                views.SetClosed(button, closed);
+                session.ViewsChanged();
+                int on = LedsOn(session.Live.Advance(LiveSimulation.StepSeconds));
+                if (closed) onClosed = on; else onOpen = on;
+            }
+
+            double toggleMs = clock.Elapsed.TotalMilliseconds / toggles;
+            if (onClosed != 9 || onOpen != 0)
+            {
+                throw new InvalidDataException($"Medir: con el pulsador cerrado lucen {onClosed} LED y abierto {onOpen} (se esperaban 9 y 0).");
+            }
+
+            // Solo el rearmado del simulador (Live.Set + primer paso) y, para comparar, un paso con el simulador ya armado.
+            clock.Restart();
+            for (int i = 0; i < toggles; i++)
+            {
+                session.Live.Set(views.Circuit);
+                session.Live.Advance(LiveSimulation.StepSeconds);
+            }
+
+            double rebuildMs = clock.Elapsed.TotalMilliseconds / toggles;
+            clock.Restart();
+            for (int i = 0; i < toggles; i++)
+            {
+                session.Live.Advance(LiveSimulation.StepSeconds);
+            }
+
+            double stepMs = clock.Elapsed.TotalMilliseconds / toggles;
+
+            _camera.Frame(session.SceneBounds());
+            var (fps, paintMs) = OrbitFor(5);
+            FlowButton.IsChecked = true;
+            var (fpsFlow, paintFlowMs) = OrbitFor(5);
+            FlowButton.IsChecked = false;
+
+            // Lo que B2 necesita en frío: leer los 131 GLB y subirlos a la GPU.
+            int sceneTriangles = _triangles;
+            clock.Restart();
+            foreach (var c in _components)
+            {
+                if (c.File is not null) MeshFor(c.Id);
+            }
+
+            double meshesMs = clock.Elapsed.TotalMilliseconds;
+            string report = $"gpu: {_gpu!.AdapterName}\nlienzo: {_swapChain!.Width}x{_swapChain.Height}\n" +
+                $"primer_cuadro_ms: {firstFrame}\n" +
+                $"escena: {views.Circuit.Components.Count} componentes, {views.Layout.Wires.Count} cables, {sceneTriangles} triangulos\n" +
+                $"edicion_ms: {editMs:0.00} (media de {edits} ediciones 3D)\n" +
+                $"pulsador_ms: {toggleMs:0.00} (alternar por el camino de la app, media de {toggles})\n" +
+                $"rearmar_mna_ms: {rebuildMs:0.00} (Live.Set + primer paso)\npaso_ms: {stepMs:0.000} (paso de {LiveSimulation.StepSeconds * 1000} ms simulados)\n" +
+                $"fps: {fps:0} (5 s orbitando sin vsync; pintar {paintMs:0.00} ms por cuadro)\n" +
+                $"fps_animacion: {fpsFlow:0} (igual, con la animación de corriente; pintar {paintFlowMs:0.00} ms)\n" +
+                $"mallas_ms: {meshesMs:0} ({_components.Length} GLB leídos y subidos, {_triangles} triangulos en total)\n";
+            File.WriteAllText(Path.Combine(AppContext.BaseDirectory, "..", "medir.txt"), report);
+            Environment.Exit(0);
+        }
+        catch (Exception ex)
+        {
+            FailSelfTest(ex);
+        }
+    }
+
+    /// <summary>Orbita y presenta sin esperar al vsync durante los segundos dados; devuelve cuadros por segundo y ms de pintado por cuadro.</summary>
+    private (double Fps, double PaintMs) OrbitFor(double seconds)
+    {
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        int frames = 0;
+        double painting = 0;
+        while (clock.Elapsed.TotalSeconds < seconds)
+        {
+            _camera.Orbit(0.01f, 0);
+            long t = System.Diagnostics.Stopwatch.GetTimestamp();
+            Paint(read: false);
+            painting += System.Diagnostics.Stopwatch.GetElapsedTime(t).TotalMilliseconds;
+            _swapChain!.Present(0);
+            frames++;
+        }
+
+        return (frames / clock.Elapsed.TotalSeconds, painting / frames);
+    }
+
     private void StopRendering()
     {
         CompositionTarget.Rendering -= OnRendering;
@@ -808,6 +938,21 @@ internal sealed partial class MainWindow : Window
                     if (_session.Mode == EditorMode.Measure) UpdateReading();
                 }
 
+                return;
+            }
+
+            if (_measure)
+            {
+                // El primer cuadro es la protoboard vacía, lo que ve el usuario al abrir; lo demás se mide con el cuadro ya presentado.
+                Paint(read: false);
+                _swapChain.Present();
+                string firstFrame;
+                using (var process = System.Diagnostics.Process.GetCurrentProcess())
+                {
+                    firstFrame = $"{(DateTime.Now - process.StartTime).TotalMilliseconds:0} (desde el arranque del proceso; {_selfTest.ElapsedMilliseconds} desde la ventana)";
+                }
+
+                DispatcherQueue.TryEnqueue(() => Measure(firstFrame));
                 return;
             }
 

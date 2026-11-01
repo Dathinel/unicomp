@@ -3,7 +3,7 @@
 - `plan.md`: qué es Unicomp, stack (confirmado por D-002) y fases con sus criterios de terminado.
 - `diseno.md`: fase 4 (D-006), panel por panel, con las rondas 0, A, B, C y D, sus dependencias y criterios de terminado, y las preguntas abiertas para Daniel.
 - `decisiones.md`: D-001 modelo bilateral, D-002 stack, D-003 alimentación de módulos, D-004 pares del pulsador, D-005 rieles partidos (provisional), D-006 acabado al nivel de Rodaje.
-- `experimentos.md`: los cuatro experimentos de la fase 0 con sus cifras.
+- `experimentos.md`: los cuatro experimentos de la fase 0 y las cifras de partida de la fase 4 (§5: fps, pulsador, ediciones, arranque, peso).
 - `biblioteca.md`: formato de `catalogo.json` v2, `electrico.json` y cómo `CircuitAnalysis` los usa.
 - `pendientes.md`: límites conocidos y hallazgos de revisión sin arreglar.
 - `pruebas-a-mano.md`: lo que Daniel prueba con el ratón.

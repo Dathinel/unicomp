@@ -14,8 +14,10 @@ public partial class App : Application
 
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
-        bool selfTest = Environment.GetCommandLineArgs().Contains("--autoprueba", StringComparer.OrdinalIgnoreCase);
-        _window = new MainWindow(selfTest);
+        var commandLine = Environment.GetCommandLineArgs();
+        bool selfTest = commandLine.Contains("--autoprueba", StringComparer.OrdinalIgnoreCase);
+        bool measure = commandLine.Contains("--medir", StringComparer.OrdinalIgnoreCase);
+        _window = new MainWindow(selfTest, measure);
         _window.Activate();
     }
 

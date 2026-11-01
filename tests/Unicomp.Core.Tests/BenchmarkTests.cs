@@ -1,0 +1,126 @@
+using System.Diagnostics;
+using Unicomp.Core.Circuit;
+using Unicomp.Core.Editor;
+using Unicomp.Core.Geometry;
+using Unicomp.Core.Guides;
+using Unicomp.Core.Layout3D;
+using Unicomp.Core.Nets;
+using Unicomp.Core.Serialization;
+using Unicomp.Core.Sync;
+using Xunit.Abstractions;
+
+namespace Unicomp.Core.Tests;
+
+/// <summary>Cifras de partida de la fase 4 (diseno.md, tarea 0.2): lo que cuesta cada edición con 20 piezas y 30 cables. Las cifras van a la salida de la prueba; los límites son holgados para que falle una regresión grande, no el ruido de la máquina.</summary>
+public class BenchmarkTests(ITestOutputHelper output)
+{
+    private const int Repeats = 1000;
+    private const int Branches = 9;
+
+    /// <summary>Fuente, pulsador y 9 ramas de resistencia + LED en paralelo (20 piezas), cableadas pin a pin (30 cables), con la guía que las describe paso a paso.</summary>
+    private static (Circuit.Circuit Circuit, Guide Guide) BigScene()
+    {
+        var c = new Circuit.Circuit();
+        var g = new Guide { Title = "Nueve LED" };
+        void Place(string reference, string id) { c.Components.Add(new ComponentInstance(reference, id)); g.Steps.Add(new(GuideStepKind.Place, reference, reference, id)); }
+        void Connect(string from, string to) { c.Connect(GuideStep.ParsePin(from), GuideStep.ParsePin(to)); g.Steps.Add(new(GuideStepKind.Connect, from + "→" + to, From: from, To: to)); }
+        Place("V1", "fuente_dc");
+        Place("S1", "pulsador_6x6");
+        Connect("V1.+", "S1.1");
+        Connect("V1.+", "S1.3");
+        for (int k = 1; k <= Branches; k++)
+        {
+            Place($"R{k}", "resistencia_330");
+            Place($"D{k}", "led_5mm_rojo");
+            Connect("S1.2", $"R{k}.1");
+            Connect($"R{k}.2", $"D{k}.A");
+            Connect($"D{k}.K", "V1.-");
+        }
+        Connect("D1.K", "D2.K");
+        g.Steps.Add(new(GuideStepKind.Check, "Comprueba."));
+        return (c, g);
+    }
+
+    private static double MicrosecondsEach(Action action, int repeats = Repeats)
+    {
+        action();
+        var clock = Stopwatch.StartNew();
+        for (int i = 0; i < repeats; i++) action();
+        return clock.Elapsed.TotalMilliseconds * 1000 / repeats;
+    }
+
+    /// <summary>La misma escena clavada en la Protoboard_830 por el camino de la app (deshacer, reconciliación, avisos): lo que cuesta cada edición y alternar el pulsador.</summary>
+    [Fact]
+    public void Coste_de_editar_y_alternar_el_pulsador_con_20_piezas_en_la_protoboard()
+    {
+        var catalog = TestCatalog.Create();
+        var session = new EditorSession(catalog);
+        var views = session.Views;
+        var board = session.Board;
+        string supply = views.AddComponent("fuente_dc");
+        // Girado 90° desde e32 el pulsador cruza el canal: contactos 1/3 en la columna 32 y 2/4 en la 39, sin patas de las ramas.
+        string button = views.AddComponent("pulsador_6x6", anchor3D: new Hole("e", 32), rotation3D: 90);
+        views.Connect3D(Terminal.Of(new PinRef(supply, "+")), Terminal.Of(new PinRef(button, "1")));
+        views.Connect3D(Terminal.Of(new PinRef(button, "2")), Terminal.Of(board.NearestRailHole("top+", 39)));
+        views.Connect3D(Terminal.Of(new PinRef(supply, "-")), Terminal.Of(board.NearestRailHole("top-", 3)));
+        for (int k = 0; k < Branches; k++)
+        {
+            int b = 7 * k + 1;
+            views.AddComponent("resistencia_330", anchor3D: new Hole("c", b));
+            views.AddComponent("led_5mm_rojo", anchor3D: new Hole("c", b + 5)); // K en b+5, A en b+6
+            views.Connect3D(Terminal.Of(board.NearestRailHole("top+", b)), Terminal.Of(new Hole("a", b)));
+            views.Connect3D(Terminal.Of(new Hole("e", b + 4)), Terminal.Of(new Hole("e", b + 6)));
+            views.Connect3D(Terminal.Of(new Hole("a", b + 5)), Terminal.Of(board.NearestRailHole("top-", b + 5)));
+        }
+        session.ViewsChanged();
+        Assert.Equal(20, views.Circuit.Components.Count);
+        Assert.Equal(30, views.Layout.Wires.Count);
+        Assert.Empty(session.Warnings);
+
+        bool closed = false;
+        int leds = 0;
+        double toggleUs = MicrosecondsEach(() =>
+        {
+            closed = !closed;
+            views.SetClosed(button, closed);
+            session.ViewsChanged();
+            leds = session.Live.Advance(LiveSimulation.StepSeconds).Leds.Count(l => l.Value.State == LedState.On);
+            Assert.Equal(closed ? Branches : 0, leds);
+        }, 50);
+        double editUs = MicrosecondsEach(() => views.Connect3D(Terminal.Of(new Hole("h", 50)), Terminal.Of(new Hole("h", 60))), 50);
+        double netsUs = MicrosecondsEach(() => AutoPlace3D.Nets(views.Circuit, views.Layout, catalog), 100);
+        double warningsUs = MicrosecondsEach(() => CircuitAnalysis.Warnings(views.Circuit, catalog, views.Layout), 100);
+        double jsonUs = MicrosecondsEach(() => AssemblyJson.Read(AssemblyJson.Write(views.Assembly)), 100);
+        output.WriteLine($"[20 piezas en la protoboard] alternar pulsador {toggleUs / 1000:0.00} ms · Connect3D {editUs / 1000:0.00} ms · AutoPlace3D.Nets {netsUs / 1000:0.00} ms · avisos con Layout3D {warningsUs / 1000:0.00} ms · JSON del montaje ida y vuelta {jsonUs / 1000:0.00} ms");
+        Assert.True(toggleUs < 200_000, $"Alternar el pulsador tarda {toggleUs / 1000:0} ms");
+    }
+
+    [Fact]
+    public void Cifras_de_partida_con_20_piezas_y_30_cables()
+    {
+        var catalog = TestCatalog.Create();
+        var (circuit, guide) = BigScene();
+        Assert.Equal(20, circuit.Components.Count);
+        Assert.Equal(30, circuit.Wires.Count);
+        Assert.True(GuideRunner.Evaluate(guide, circuit, catalog).Complete);
+
+        double guideUs = MicrosecondsEach(() => GuideRunner.Evaluate(guide, circuit, catalog));
+        var board = new Breadboard(BreadboardKind.Points830);
+        var point = board.Position(new Hole("e", 40)) + new Vector3(0.0007f, 0, 0.0004f);
+        double holeUs = MicrosecondsEach(() => board.NearestHole(point));
+        double rebuildUs = MicrosecondsEach(() => CircuitAnalysis.Simulation(circuit, catalog).Simulator.Step(LiveSimulation.StepSeconds));
+        var warm = CircuitAnalysis.Simulation(circuit, catalog).Simulator;
+        double stepUs = MicrosecondsEach(() => warm.Step(LiveSimulation.StepSeconds));
+        double warningsUs = MicrosecondsEach(() => CircuitAnalysis.Warnings(circuit, catalog));
+#if DEBUG
+        const string build = "Debug";
+#else
+        const string build = "Release";
+#endif
+        output.WriteLine($"[{build}, {Repeats} repeticiones] GuideProgress {guideUs:0} µs · NearestHole {holeUs:0} µs · rearmar MNA + paso {rebuildUs:0} µs · paso {stepUs:0.0} µs · avisos {warningsUs:0} µs");
+
+        Assert.True(guideUs < 50_000, $"GuideProgress tarda {guideUs:0} µs por edición");
+        Assert.True(holeUs < 10_000, $"NearestHole tarda {holeUs:0} µs");
+        Assert.True(rebuildUs < 50_000, $"Rearmar el MNA tarda {rebuildUs:0} µs");
+    }
+}
