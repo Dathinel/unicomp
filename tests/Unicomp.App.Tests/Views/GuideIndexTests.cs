@@ -16,4 +16,17 @@ public sealed class GuideIndexTests
         Assert.Empty(GuideIndex.TitlesUsing(guides, "no-existe"));
         Assert.Empty(GuideIndex.TitlesUsing(Path.Combine(guides, "carpeta-que-no-existe"), "LED_5mm_Rojo"));
     }
+
+    [Fact]
+    public void Lists_the_installed_guides_with_title_and_path()
+    {
+        string guides = Path.Combine(NoLooseColorsTest.RepositoryRoot(), "guias");
+
+        IReadOnlyList<InstalledGuide> installed = GuideIndex.Installed(guides);
+
+        Assert.True(installed.Count >= 4, string.Join("; ", installed.Select(g => g.Title)));
+        Assert.All(installed, g => { Assert.NotEmpty(g.Title); Assert.True(File.Exists(g.Path), g.Path); });
+        Assert.Contains(installed, g => Path.GetFileName(g.Path) == "led-basico.json");
+        Assert.Empty(GuideIndex.Installed(Path.Combine(guides, "carpeta-que-no-existe")));
+    }
 }

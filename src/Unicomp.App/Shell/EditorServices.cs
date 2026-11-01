@@ -17,8 +17,8 @@ internal interface IShellHost
     /// <summary>El hueco bajo el ratón en la barra de estado («Fila c · columna 12»); vacío al salir del lienzo.</summary>
     void ShowHole(string text);
 
-    /// <summary>Un aviso de la app en el InfoBar único (no se pudo abrir, ajustes dañados…) con un botón opcional; sin botón se cierra solo.</summary>
-    void Notify(NotificationSeverity severity, string title, string message, NotificationAction? action = null);
+    /// <summary>Un aviso de la app en el InfoBar único (no se pudo abrir, ajustes dañados…) con uno o dos botones opcionales; sin botón se cierra solo.</summary>
+    void Notify(NotificationSeverity severity, string title, string message, NotificationAction? action = null, NotificationAction? secondary = null);
 
     /// <summary>El avance de una acción larga (miniaturas, informe) en el InfoBar; <c>null</c> cuando termina.</summary>
     void ShowProgress(LongActionStatus? status);

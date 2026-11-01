@@ -3,25 +3,34 @@ using Unicomp.Core.Guides;
 
 namespace Unicomp.App.Views.Catalog.Logic;
 
-/// <summary>Qué guías de la carpeta de guías colocan un componente (la Ficha lo lista); una guía que no se puede leer se salta.</summary>
+/// <summary>Una guía de la carpeta de guías, tal como la lista la página Inicio.</summary>
+public sealed record InstalledGuide(string Title, string Path);
+
+/// <summary>Las guías de la carpeta de guías: cuáles hay (página Inicio) y cuáles colocan un componente (la Ficha); una que no se puede leer se salta.</summary>
 public static class GuideIndex
 {
-    public static IReadOnlyList<string> TitlesUsing(string directory, string definitionId)
+    public static IReadOnlyList<string> TitlesUsing(string directory, string definitionId) =>
+        [.. Read(directory).Where(g => g.Guide.Steps.Any(s => s.DefinitionId == definitionId)).Select(g => g.Guide.Title)];
+
+    public static IReadOnlyList<InstalledGuide> Installed(string directory) =>
+        [.. Read(directory).Select(g => new InstalledGuide(g.Guide.Title, g.Path))];
+
+    private static IEnumerable<(Core.Guides.Guide Guide, string Path)> Read(string directory)
     {
-        if (!Directory.Exists(directory)) return [];
-        var titles = new List<string>();
+        if (!Directory.Exists(directory)) yield break;
         foreach (string path in Directory.EnumerateFiles(directory, "*.json").Order(StringComparer.OrdinalIgnoreCase))
         {
+            Core.Guides.Guide guide;
             try
             {
-                var guide = GuideJson.ReadFile(path);
-                if (guide.Steps.Any(s => s.DefinitionId == definitionId)) titles.Add(guide.Title);
+                guide = GuideJson.ReadFile(path);
             }
             catch (Exception ex) when (ex is IOException or JsonException or FormatException)
             {
+                continue;
             }
-        }
 
-        return titles;
+            yield return (guide, path);
+        }
     }
 }

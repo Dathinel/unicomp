@@ -50,6 +50,23 @@ internal sealed partial class TitleBar : UserControl
         }
     }
 
+    /// <summary>Archivo › Recientes: una entrada por archivo (la ruta en la pista); vacío, el submenú queda apagado.</summary>
+    public void ShowRecent(IReadOnlyList<string> paths, Action<string> open)
+    {
+        ArgumentNullException.ThrowIfNull(paths);
+        ArgumentNullException.ThrowIfNull(open);
+        RecentMenu.Items.Clear();
+        foreach (string path in paths)
+        {
+            var item = new MenuFlyoutItem { Text = Path.GetFileName(path) };
+            ToolTipService.SetToolTip(item, path);
+            item.Click += (_, _) => open(path);
+            RecentMenu.Items.Add(item);
+        }
+
+        RecentMenu.IsEnabled = paths.Count > 0;
+    }
+
     public void SetHistory(bool canUndo, bool canRedo)
     {
         UndoItem.IsEnabled = canUndo;

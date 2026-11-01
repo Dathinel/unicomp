@@ -2,6 +2,7 @@ using System.Runtime.InteropServices.WindowsRuntime;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
+using Unicomp.App.Services;
 using Unicomp.App.Services.Crashes;
 using Unicomp.App.Services.Notifications;
 using Unicomp.App.Services.Settings;
@@ -183,8 +184,9 @@ internal sealed partial class MainWindow
             string sheet = SelfTestSheet();
             string thumbnails = await SelfTestThumbnailsAsync();
             string catalog = await SelfTestCatalogAsync(Path.Combine(dist, "autoprueba-catalogo.png"));
+            string autosave = await SelfTestAutosaveAsync(Path.Combine(dist, "autoprueba-inicio.png"));
             string fc51 = await SelfTestFc51Async(dist);
-            string report = $"gpu: {Canvas.Assembly.AdapterName}\ncuadros: {Canvas.Assembly.FramesPainted}\ntriangulos: {Canvas.Assembly.Triangles}\nms: {_selfTest!.ElapsedMilliseconds}\npng: {width}x{height}\n{alpha}{notices}{views}{_selfTestCatalog}{sheet}{thumbnails}{catalog}{fc51}{_selfTestReport}";
+            string report = $"gpu: {Canvas.Assembly.AdapterName}\ncuadros: {Canvas.Assembly.FramesPainted}\ntriangulos: {Canvas.Assembly.Triangles}\nms: {_selfTest!.ElapsedMilliseconds}\npng: {width}x{height}\n{alpha}{notices}{views}{_selfTestCatalog}{sheet}{thumbnails}{catalog}{autosave}{fc51}{_selfTestReport}";
             File.WriteAllText(Path.Combine(dist, "autoprueba.txt"), report);
             Environment.Exit(0);
         }
@@ -386,6 +388,67 @@ internal sealed partial class MainWindow
         byte[] pixels = WindowCapture.Capture(_hwnd, out int w, out int h);
         File.WriteAllBytes(pngPath, await PngImage.EncodeAsync(pixels, w, h));
         return $"catalogo: {Catalog.ThumbnailsShown} celdas con miniatura ({expected} piezas); captura {w}x{h}\n";
+    }
+
+    /// <summary>
+    /// B3: con el montaje cambiado, el temporizador escribe la copia (y no la repite sin cambios); vaciado el montaje, la lógica
+    /// de arranque ofrece «Recuperable» con Recuperar / Descartar y Recuperar devuelve las piezas con cambios pendientes;
+    /// después, la página Inicio se monta bajo AOT con las guías instaladas, un reciente con miniatura y otro ausente, y deja
+    /// <c>autoprueba-inicio.png</c>.
+    /// </summary>
+    private async Task<string> SelfTestAutosaveAsync(string pngPath)
+    {
+        var session = Session!;
+        _autosave.Discard(null);
+        int components = session.Views.Circuit.Components.Count;
+        if (!Autosave() || !File.Exists(_autosave.PathFor(null)) || Autosave())
+        {
+            throw new InvalidDataException($"Autoprueba: la copia de autoguardado no se escribió en {_autosave.PathFor(null)} (o se repitió sin cambios).");
+        }
+
+        ReplaceWithEmpty();
+        OfferRecovery();
+        if (!Notification.IsOpen || Notification.Title != "Recuperable" || NotificationButton.Content is not "Recuperar" || NotificationSecondaryButton.Content is not "Descartar")
+        {
+            throw new InvalidDataException($"Autoprueba: tras vaciar el montaje el InfoBar dice «{Notification.Title}» con «{NotificationButton.Content}» / «{NotificationSecondaryButton.Content}» (se esperaba «Recuperable» con Recuperar / Descartar).");
+        }
+
+        RunNotificationAction(_notificationAction);
+        int recovered = session.Views.Circuit.Components.Count;
+        if (recovered != components || !HasChanges || Notification.IsOpen)
+        {
+            throw new InvalidDataException($"Autoprueba: Recuperar dejó {recovered} piezas (se esperaban {components}), cambios {HasChanges}, InfoBar abierto {Notification.IsOpen}.");
+        }
+
+        _autosave.Discard(null);
+
+        // Inicio con un reciente de verdad (zip con miniatura pintada aquí) y otro que ya no está (atenuado); captura y limpieza de la lista.
+        string saved = Path.Combine(AppDataPaths.Root, "autoprueba.unicomp");
+        string missing = Path.Combine(AppDataPaths.Root, "ya-no-esta.unicomp");
+        using (var stream = File.Create(saved))
+        {
+            session.Save(stream, PngWriter.Encode(Canvas.Assembly.RenderScene(192, 128), 192, 128));
+        }
+
+        _settings.Current.AddRecentFile(missing);
+        _settings.Current.AddRecentFile(saved);
+        var recents = Views.Start.Logic.RecentList.Build(_settings.Current.RecentFiles, _autosave);
+        OpenStart();
+        bool open = ModalLayer.Visibility == Visibility.Visible && ModalContent.Content is Views.Start.StartView;
+        await Task.Delay(300);
+        byte[] pixels = WindowCapture.Capture(_hwnd, out int w, out int h);
+        File.WriteAllBytes(pngPath, await PngImage.EncodeAsync(pixels, w, h));
+        ClosePage();
+        _settings.Current.RecentFiles.RemoveAll(p => p == saved || p == missing);
+        ShowRecentFiles();
+        File.Delete(saved);
+        int guides = Views.Catalog.Logic.GuideIndex.Installed(EditorServices.GuidesDirectory).Count;
+        if (!open || guides < 4 || recents.Count < 2 || recents[0].Thumbnail is null || !recents[0].Exists || recents[1].Exists)
+        {
+            throw new InvalidDataException($"Autoprueba: la página Inicio {(open ? "se abrió" : "no se abrió")} con {recents.Count} recientes (miniatura del primero: {recents.ElementAtOrDefault(0)?.Thumbnail?.Length} bytes) y lista {guides} guías (se esperaban 4 o más).");
+        }
+
+        return $"autoguardado: copia con {components} piezas escrita una vez, «Recuperable» ofrecido tras vaciar y {recovered} piezas recuperadas con cambios pendientes\ninicio: abierto con {guides} guías, un reciente con miniatura de {recents[0].Thumbnail!.Length} bytes y otro ausente; captura {w}x{h}\n";
     }
 
     /// <summary>

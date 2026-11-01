@@ -102,10 +102,11 @@ internal sealed partial class MainWindow
             case "file.open": UiTask.Run(OpenAsync()); break;
             case "file.save": UiTask.Run(SaveAsync(saveAs: false)); break;
             case "file.saveAs": UiTask.Run(SaveAsync(saveAs: true)); break;
+            case "file.close": UiTask.Run(CloseDocumentAsync()); break;
             case "file.exportPng": UiTask.Run(ExportPngAsync()); break;
             case "file.exportSvg": UiTask.Run(ExportSvgAsync()); break;
             case "file.exportBom": UiTask.Run(ExportBomAsync()); break;
-            case "file.exit": Close(); break;
+            case "file.exit": UiTask.Run(ConfirmCloseAsync()); break;
             case "edit.undo": session.Undo(); Refresh(); break;
             case "edit.redo": session.Redo(); Refresh(); break;
             case "edit.copy": UiTask.Run(CopyAsync()); break;

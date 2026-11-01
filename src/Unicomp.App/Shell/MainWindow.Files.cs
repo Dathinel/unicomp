@@ -1,5 +1,6 @@
 using Microsoft.UI.Xaml.Controls;
 using Rodaje.App.Services;
+using Rodaje.App.Services.Crashes;
 using System.Runtime.InteropServices.WindowsRuntime;
 using Unicomp.App.Views.Canvas;
 using Unicomp.Core.Guides;
@@ -28,36 +29,98 @@ internal sealed partial class MainWindow
         _savedVersion = Session is { } s ? (s.Views.ElectricalVersion, s.Views.VisualVersion) : default;
     }
 
+    /// <summary>
+    /// Con cambios sin guardar pregunta Guardar / No guardar / Cancelar; <c>true</c> si se puede seguir (guardado de verdad, o
+    /// descartado: entonces la copia de autoguardado también se va, porque la persona ya decidió).
+    /// </summary>
+    private async Task<bool> AskSaveChangesAsync()
+    {
+        if (!HasChanges)
+        {
+            return true;
+        }
+
+        var dialog = new ContentDialog
+        {
+            XamlRoot = Content.XamlRoot,
+            Title = "¿Guardar los cambios?",
+            Content = $"«{DocumentName}» tiene cambios sin guardar. Si no los guardas, se pierden.",
+            PrimaryButtonText = "Guardar",
+            SecondaryButtonText = "No guardar",
+            CloseButtonText = "Cancelar",
+            DefaultButton = ContentDialogButton.Primary,
+        };
+        switch (await DialogGate.ShowAsync(dialog))
+        {
+            case ContentDialogResult.Primary:
+                await SaveAsync(saveAs: false);
+                return !HasChanges;
+            case ContentDialogResult.Secondary:
+                _autosave.Discard(_filePath);
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    /// <summary>Sustituye el montaje por uno vacío; quien llama ya preguntó por los cambios.</summary>
+    private void ReplaceWithEmpty()
+    {
+        Session!.Clear();
+        MarkSaved(null);
+        _autosavedVersion = default;
+    }
+
     private async Task NewAsync()
     {
-        if (Session is not { } session)
+        if (Session is null || !await AskSaveChangesAsync())
         {
             return;
         }
 
-        if (HasChanges)
-        {
-            var dialog = new ContentDialog
-            {
-                XamlRoot = Content.XamlRoot,
-                Title = "Montaje nuevo",
-                Content = "Se perderá lo que no hayas guardado del montaje actual.",
-                PrimaryButtonText = "Empezar de cero",
-                CloseButtonText = "Cancelar",
-                DefaultButton = ContentDialogButton.Close,
-            };
-            if (await DialogGate.ShowAsync(dialog) != ContentDialogResult.Primary)
-            {
-                return;
-            }
-        }
-
-        session.Clear();
-        MarkSaved(null);
+        ReplaceWithEmpty();
         Refresh("Montaje nuevo.");
     }
 
+    /// <summary>Archivo › Cerrar: vuelve a la página Inicio con un montaje vacío detrás.</summary>
+    private async Task CloseDocumentAsync()
+    {
+        if (Session is null || !await AskSaveChangesAsync())
+        {
+            return;
+        }
+
+        ReplaceWithEmpty();
+        Refresh("Montaje cerrado.");
+        OpenStart();
+    }
+
     private async Task OpenAsync()
+    {
+        if (Session is null || !await AskSaveChangesAsync())
+        {
+            return;
+        }
+
+        if (await PickOpenAsync(UnicompFile.Extension) is { } path)
+        {
+            OpenFile(path);
+        }
+    }
+
+    /// <summary>Desde Recientes (menú o Inicio): la misma pregunta por los cambios y la misma apertura.</summary>
+    private async Task OpenRecentAsync(string path)
+    {
+        if (Session is null || !await AskSaveChangesAsync())
+        {
+            return;
+        }
+
+        OpenFile(path);
+    }
+
+    /// <summary>Abre el archivo, lo pone el primero de Recientes y, si hay una copia de autoguardado más nueva, la ofrece.</summary>
+    private void OpenFile(string path)
     {
         if (Session is not { } session)
         {
@@ -66,25 +129,32 @@ internal sealed partial class MainWindow
 
         try
         {
-            if (await PickOpenAsync(UnicompFile.Extension) is not { } path)
-            {
-                return;
-            }
-
             using (var stream = File.OpenRead(path))
             {
                 session.Load(stream);
             }
 
             MarkSaved(path);
+            _autosavedVersion = default;
+            _settings.Current.AddRecentFile(path);
+            ShowRecentFiles();
             Refresh($"Abierto {Path.GetFileName(path)}.");
+            OfferRecovery();
         }
         catch (Exception ex) when (ex is IOException or InvalidDataException or System.Text.Json.JsonException or KeyNotFoundException)
         {
+            if (ex is FileNotFoundException or DirectoryNotFoundException)
+            {
+                _settings.Current.RecentFiles.RemoveAll(p => string.Equals(p, path, StringComparison.OrdinalIgnoreCase));
+                ShowRecentFiles();
+            }
+
             App.WriteError(ex.ToString());
             Notify(NotificationSeverity.Error, "No se pudo abrir el montaje", ex.Message);
         }
     }
+
+    private void ShowRecentFiles() => TitleBar.ShowRecent(_settings.Current.RecentFiles, path => UiTask.Run(OpenRecentAsync(path)));
 
     private async Task SaveAsync(bool saveAs)
     {
@@ -116,7 +186,12 @@ internal sealed partial class MainWindow
                 session.Save(stream, thumbnail);
             }
 
+            // Lo guardado ya no necesita copia (tampoco la de la ruta anterior tras «Guardar como»).
+            _autosave.Discard(_filePath);
             MarkSaved(path);
+            _autosavedVersion = _savedVersion;
+            _settings.Current.AddRecentFile(path);
+            ShowRecentFiles();
             Refresh($"Guardado {Path.GetFileName(path)}.");
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
@@ -204,6 +279,15 @@ internal sealed partial class MainWindow
 
     private async Task OpenGuideAsync()
     {
+        if (Session is not null && await PickOpenAsync(".json") is { } path)
+        {
+            OpenGuideFile(path);
+        }
+    }
+
+    /// <summary>Abre la guía sobre el montaje actual (Guía › Abrir guía…) o sobre uno nuevo (desde Inicio).</summary>
+    private void OpenGuideFile(string path)
+    {
         if (Session is not { } session)
         {
             return;
@@ -211,11 +295,6 @@ internal sealed partial class MainWindow
 
         try
         {
-            if (await PickOpenAsync(".json") is not { } path)
-            {
-                return;
-            }
-
             var guide = GuideJson.ReadFile(path);
             foreach (var step in guide.Steps.Where(s => s.DefinitionId is not null))
             {
