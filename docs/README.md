@@ -6,5 +6,5 @@
 - `biblioteca.md`: formato de `catalogo.json` v2, `electrico.json` y cómo `CircuitAnalysis` los usa.
 - `pendientes.md`: límites conocidos y hallazgos de revisión sin arreglar.
 - `pruebas-a-mano.md`: lo que Daniel prueba con el ratón.
-- `revision-codex.md`, `revision-agy.md`: revisiones independientes del bloque del 31-oct.
+- `revision-fases-0-3.md`: revisión independiente del 31-oct, hallazgo por hallazgo (arreglado, refutado o pendiente).
 - `historico/investigacion.md`: la investigación previa (64 KB); solo para consultar, no se carga en sesión.
