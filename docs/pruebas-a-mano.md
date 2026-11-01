@@ -10,18 +10,86 @@ La app nunca se ha abierto con nadie delante: todo lo de abajo está sin confirm
 
 ## Tras las rondas B y B′ (1-nov): sin confirmar con ratón
 
-Lo que el verificador no pudo juzgar; cada punto con la captura de la autoprueba que lo acompaña en `dist\`.
+Lo que el verificador no pudo juzgar, un recorrido por tarea; las capturas de referencia las deja `Unicomp.bat -Autoprueba` en `dist\` (no tapar la ventana de Unicomp mientras corre: la captura de Claro lee la pantalla).
 
-1. **Catálogo (B1, B2):** fluidez del primer segundo tras abrir (las miniaturas en frío bajan a 10 fps un instante): ¿se nota el tirón? Arrastrar una pieza al lienzo y al esquema, estrella al pasar, menú contextual, doble clic abre la Ficha, plegados y cuadrícula/lista persisten.
-2. **Inicio y autoguardado (B3):** con una pieza colocada, matar `Unicomp.exe` desde el Administrador de tareas y reabrir: «Recuperable» con Recuperar/Descartar y las piezas vuelven con cambios pendientes. Recientes con miniatura y atenuados si falta el archivo (`autoprueba-inicio.png`).
-3. **Inspector (B6, B12):** teclear «4,7k» con el lienzo enfocado y que el campo se abra con el primer dígito; Ctrl+clic en dos resistencias (valor «—») y aplicar 1k a las dos en un paso; doble clic en el esquema con «1k», «4k7», «2,2 µF» y «470»: la barra dice «R1 = … (ahora …)», misma posición y cables; un valor sin modelo conserva la pieza con bandas nuevas; Ctrl+Z devuelve el modelo anterior (`autoprueba-inspector.png`).
-4. **Temas y preferencias (B7):** cambiar el tema con un menú y el desplegable del cable abiertos; «Seguir a Windows» al cambiar el tema del sistema con la app abierta; «Alto contraste» legible; escala 125 % arrastrando la ventana por la barra de título; Preferencias previsualiza y Cancelar deshace (`autoprueba-claro.png`, `autoprueba-preferencias.png`).
-5. **Cables (B8):** orbitar por debajo del nivel de la placa y comprobar que ningún cable se hunde; las esquinas del puente de cerca; un arco sobre un LCD o un ESP32 desde varios ángulos; un cable que sale de un pin de lado (FC-51) sale recto; menú contextual Color ▸ / Forma ▸ y el tooltip de Deshacer «forma del cable» (`autoprueba-cables.png`).
-6. **Separación de patas (B9):** arrastrar la pata con el ratón (pulsar sobre el alambre: tira verde o roja); el aspecto del tubo a 3 huecos (sale de dentro del cuerpo) y en un LED o un electrolítico; que los cables sigan a la pata (`autoprueba-patas.png`).
-7. **Esquema → montaje (B10):** la secuencia real (5 piezas en Esquema → Montaje → Esquema → 2 más → Montaje) y, con la Protoboard 400 y tres ESP32, el InfoBar «2 piezas sin sitio (U2, U3): colócalas a mano» con «Colocar U2» y el fantasma que clava donde quepa; alternar vistas 10 veces sin que nada se mueva.
-8. **Esquema sin solapes (B11):** arrastrar un símbolo sobre otro y sobre un cable ajeno y pulsar Ctrl+L; que las referencias y los valores se lean tras Ordenar; los cinco pines sin usar de la fuente (+V2, −V2, L, N, PE) salen como puntos a la izquierda del símbolo: di si molestan (`autoprueba-esquema-solapado.png` y `-ordenado.png`).
-9. **Banco (B13):** arrastrar el separador hasta la barra de estado (cierra al soltar), soltarlo a media altura (vuelve a 120 px), doble clic en el separador, × de la cabecera, M lo reabre y con «Abrir el banco al medir» apagado no (`autoprueba-sin-banco.png`).
-10. **Autoprueba:** no tapar la ventana de Unicomp mientras corre `Unicomp.bat -Autoprueba` (la captura de Claro lee la pantalla).
+### B1 y B2: catálogo y miniaturas
+
+1. **Buscar:** Ctrl+F lleva el foco a la caja del catálogo; «led», «resistor», «R», «10k», «pulsador», «botón» e «infrarrojo» (FC-51) dejan solo lo esperado y abren las secciones; vacía la caja y vuelven los plegados que tenías.
+2. **Secciones:** Pasivos, Semiconductores, Entrada, Protoboard y cables, Sensores, Alimentación, Actuadores, Drivers, Módulos y Microcontroladores; clic en la cabecera pliega y al reiniciar sigue plegada. El botón de la cabecera del panel alterna cuadrícula (3 por fila) y lista, y también se recuerda.
+3. **Favoritos y recientes:** al pasar el ratón por una celda aparece la estrella; pulsarla la lleva a «Favoritos» (arriba) y sobrevive a reiniciar. Cada pieza colocada entra en «Recientes» (8 como mucho).
+4. **Celda:** pista con la descripción y los pines al pasar el ratón; clic derecho da Colocar · Favorito · Ficha…; doble clic abre la Ficha (pines con su papel, límites, huella, guías que la usan) y «Colocar» desde ella arranca el fantasma. Editar › Ficha del componente… y el menú contextual de una pieza clavada abren la de la seleccionada.
+5. **Arrastrar:** arrastra una resistencia desde el catálogo hasta la protoboard: el fantasma sigue al puntero y al soltar sobre un hueco libre se clava (la barra lo dice); sobre un hueco ocupado no se clava y la barra explica por qué; soltar sobre el esquema añade el símbolo.
+6. **Miniaturas (B2):** cada celda muestra la pieza renderizada en 3D con fondo transparente en vez del gris con las iniciales (captura de referencia `dist\autoprueba-catalogo.png`), y al reabrir la app salen al instante (caché en disco). En frío, el primer lote baja a 10 fps un instante: di si se nota el tirón en el primer segundo tras abrir.
+
+### B3: inicio, recientes y autoguardado
+
+1. **Inicio:** al abrir la app sale la página Inicio encima del editor (captura de referencia `dist\autoprueba-inicio.png`): «Nuevo montaje» y «Abrir…» a la izquierda, «Recientes» en el centro y «Guías» (las 4 de `guias\`) a la derecha. Esc o la × la cierran; «No mostrar al inicio» se recuerda al reiniciar; Archivo › Cerrar (Ctrl+W) la vuelve a abrir con un montaje vacío detrás. Clic en una guía abre un montaje nuevo con ella en el panel derecho.
+2. **Recientes:** guarda un montaje con alguna pieza: entra el primero en Inicio con su miniatura (la vista 3D de cuando guardaste) y en Archivo › Recientes. Borra o mueve el archivo desde el Explorador: en Inicio sale atenuado, la pista lo dice y un clic lo quita de la lista.
+3. **Pregunta al cerrar:** con cambios sin guardar, la ×, Alt+F4, Archivo › Salir, Nuevo, Abrir, Cerrar y los recientes preguntan «¿Guardar los cambios?» con Guardar / No guardar / Cancelar. Guardar sin ruta abre el diálogo de guardar; cancelar ese diálogo deja la app como estaba. Sin cambios, nada pregunta.
+4. **Autoguardado tras un apagón:** coloca una pieza, espera 2 minutos (Preferencias › General cambia los minutos) y mata `Unicomp.exe` desde el Administrador de tareas. Al reabrir, el InfoBar dice «Recuperable» con Recuperar / Descartar: Recuperar devuelve la pieza y deja el montaje con «•» (Guardar lo escribe donde estaba). Lo mismo con un archivo guardado: edítalo, espera, mata la app y vuelve a abrirlo (desde Recientes); la entrada de Inicio ya decía «Recuperable · copia de las hh:mm». Guardar o «No guardar» borran la copia, que vive en `%LOCALAPPDATA%\Unicomp\autoguardado\`.
+
+### B4: protoboard legible y aviso en pieza
+
+1. **Rótulos:** acerca la cámara (rueda) a una esquina de la protoboard: letras a–j a los dos lados, números 1, 5, 10… 60 arriba y abajo, «+» y «−» en los extremos de cada riel con su línea roja o azul. Una pieza encima los tapa. La captura de referencia es `dist\autoprueba-cenital.png` (tecla 7 + Exportar PNG debería dar lo mismo).
+2. **Tira bajo el ratón:** en cualquier modo, la tira de 5 huecos (o el riel entero) bajo el puntero se marca en verde y la barra de estado dice «Fila c · columna 12» (o «Riel + superior · 5»); al salir del lienzo se borra. Con un cable a medias, pasar por la misma tira (o una unida a ella por cables) la pone en rojo; colocando una pieza, se pone en rojo donde no cabe (hueco ocupado o pata fuera).
+3. **Rejilla:** G o el botón Rejilla quitan y ponen la rejilla sutil bajo la protoboard; el botón refleja el estado y sobrevive a reiniciar. No sale en Exportar PNG ni en Ctrl+C.
+4. **Rueda:** acerca hacia el punto que hay bajo el puntero (ese punto se queda quieto), también en cenital (7).
+5. **Aviso en la pieza:** monta un LED directo a la fuente sin resistencia: sobre el LED aparece un círculo tachado rojo (triángulo amarillo para los de severidad media, círculo con «i» para informativos). Al pasar el ratón sale un globo con la causa junto al puntero y la pista en la barra de estado; clic en el icono selecciona la pieza (abrir la pestaña Avisos llega con C1).
+
+### B6: inspector
+
+1. **Pestaña:** el panel derecho abre en Inspector (Inspector · Guía · Avisos) y recuerda la pestaña y las secciones plegadas al reiniciar. Sin nada seleccionado enseña el montaje: cambia el nombre e Intro: la barra de título pone «•» y Ctrl+Z lo deshace; marca «Rieles partidos por la mitad» y comprueba que un cable de un extremo a otro del riel deja de unir.
+2. **Edición directa:** clic en una resistencia clavada y, con el lienzo enfocado (borde verde), teclea `4,7k`: al primer dígito el campo Valor del inspector se abre con el «4» y el cursor detrás; Intro aplica y la barra dice «R1 = 4,7 kΩ (ahora Resistencia 4k7)»; las bandas del inspector y las de la pieza en 3D pasan a amarillo · violeta · rojo · dorado; Ctrl+Z vuelve a la de antes. Teclea `390` e Intro: la pieza no cambia de modelo pero sus bandas en 3D pasan a naranja · blanco · marrón · dorado. Esc a medias de escribir deja el valor que había y devuelve el foco al lienzo. Con una pieza seleccionada, 7 ya no es Cenital (sigue en Ver y en la barra). Captura de referencia: `dist\autoprueba-inspector.png`.
+3. **Referencia y modelo:** cambia «R1» por «R7» e Intro: la pieza se sigue llamando así en el esquema y en los cables; escribir una referencia repetida avisa y la deja como estaba. En un LED, «Modelo del catálogo» cambia el color (rojo → verde) conservando hueco y cables.
+4. **Varias piezas:** Ctrl+clic sobre dos resistencias distintas: el valor dice «—»; escribe `1k` e Intro: las dos cambian y Ctrl+Z las devuelve en un solo paso. Las notas también se aplican a todas.
+5. **Ver en la otra vista:** con una pieza seleccionada, «Ver en esquema» (botón, menú contextual) pasa al esquema con el símbolo seleccionado y centrado; «Ver en montaje» vuelve con la pieza seleccionada. Ctrl+Inicio centra la selección en la vista activa.
+6. **Lectura en vivo:** con F5 y una pieza seleccionada aparece «Lectura en vivo» con la tensión de cada pin, la corriente, la potencia y, en el LED, su estado y la barra frente a su máximo; se mueve mientras simula.
+7. **Cable:** clic en un cable 3D: el inspector dice de dónde a dónde va, el largo estimado y los pines que une; la paleta cambia su color (Ctrl+Z lo deshace). «Forma» cambia el trazado del cable seleccionado (Arco, Puente, Recto) y marca la actual. Un cable que empieza en el «+» de la fuente sale rojo y en el «−» negro sin tocar la paleta.
+
+### B7: temas en caliente y Preferencias
+
+1. **Tema en caliente:** Archivo › Preferencias (Ctrl+,) › General › Tema: Claro. Sin pulsar Guardar, la ventana entera, el fondo del 3D, la rejilla, el esquema, la barra de título con sus botones y el propio diálogo pasan a claro; Cancelar devuelve Grafito; Guardar lo deja y sobrevive a reiniciar. Prueba Alto contraste (negro, blanco y cian) y Seguir a Windows (cambia el modo claro/oscuro en Ajustes de Windows con la app abierta: debe seguirlo sin reiniciar). Captura de referencia: `dist\autoprueba-claro.png`.
+2. **Menús y desplegables:** cambia el tema con un menú de la barra de título y el desplegable del color del cable abiertos, y vuelve a abrirlos después: salen en el tema nuevo, sin texto claro sobre fondo claro ni al revés.
+3. **Acento:** Preferencias › General › Elegir…: el selector cambia el verde de botones, pestañas, casillas y la marca de la barra de título al momento; con un acento flojo (amarillo claro) sobre Claro sale la nota «no llega a 3:1; se usa #…» y el color se oscurece solo. «Del tema» vuelve al verde.
+4. **Escala:** Ver › Escala › 125 %: todo crece (menús y diálogos no), la ventana se sigue pudiendo arrastrar por el centro de la barra de título y minimizar/maximizar/cerrar responden; al 90 % igual; el 3D no se ve borroso. Preferencias › Escala solo se aplica al Guardar.
+5. **Presentación:** Ctrl+Mayús+P: trazos del esquema el doble de gruesos, texto más grande, cables 3D más gordos; otra vez lo quita y sobrevive a reiniciar.
+6. **Preferencias:** las cinco pestañas (General, Lienzo, Simulación, Atajos, Avanzado). Lienzo › «Abrir el banco al medir» desmarcada: Medir ya no despliega el banco. Alumno y asignatura, protoboard por defecto y autoguardado se guardan. Atajos muestra la misma lista que F1 (las teclas no se cambian todavía). Captura de referencia: `dist\autoprueba-preferencias.png`.
+
+### B8: cables con formas y colores
+
+1. **Desplegable del cable:** el botón pequeño junto a Cable abre 12 colores en dos filas y debajo Automática · Arco · Puente · Recto. Elige «rosa» y «Puente» y tiende un cable de hueco a hueco: sale rosa y en ángulo recto pegado a la placa; con «Automática», un jumper de 5 huecos o menos sale puente y uno más largo, arco. La muestra del botón y su pista dicen el color y la forma.
+2. **Por encima de las piezas:** coloca un ESP32 (o un LCD) y tiende un arco de un lado al otro: el cable pasa por encima del módulo sin atravesarlo; míralo desde varios ángulos (captura de referencia `dist\autoprueba-cables.png`) y orbita por debajo del nivel de la placa: ningún cable se hunde en la protoboard. Un cable que sale de un pin de lado (FC-51) sale recto del pin antes de subir.
+3. **Menú contextual:** clic derecho sobre un cable en Montaje: Color ▸ (12) y Forma ▸ (Arco, Puente, Recto) lo cambian al momento; Ctrl+Z lo deshace (el tooltip de Deshacer dice «forma del cable c3»). En Esquema el menú del cable solo trae Borrar.
+4. **Esquinas:** acerca la cámara a un puente: el tubo dobla en ángulo recto con un pequeño inglete; si se ve pinzado o feo, dilo (es la esquina más barata).
+
+### B9: separación de patas
+
+1. **Arrastrar la pata:** clava una Resistencia 330 (c20–c24), selecciónala y arrastra la pata derecha (pulsa sobre el alambre, no sobre el cuerpo) hasta c27: la tira bajo el ratón va en verde mientras valga y en rojo en otra fila o sobre un hueco ocupado; al soltar, la pata se dobla como un tubo del cuerpo al hueco y la barra de Deshacer dice «patas de R1». Arrastra ahora la pata izquierda (la de anclaje) a c21: la pieza se reclava ahí y la derecha se queda en c27. Si al soltar en otra fila la barra no avisa «La pata tiene que ir en la fila o columna de la otra pata», dilo.
+2. **Inspector:** con la pieza seleccionada, Colocación trae «Separación: 4 huecos» con ±; pon 3 e Intro y después 7: la pata se dobla y los cables que llegaban a su columna la siguen; con un hueco ocupado el campo vuelve a lo que había y la barra dice cuál. Referencia: `dist\autoprueba-patas.png` (3 y 7 huecos).
+3. **Cómo se ve el doblez:** acerca la cámara: en una resistencia el tubo sale del cuerpo a la altura de la pata y baja en el hueco nuevo; en un LED o un electrolítico baja recto, dobla justo bajo el cuerpo y entra. Si la pata parece salir de dentro del cuerpo (a 3 huecos lo hace un poco, porque el cuerpo mide más que 2 huecos) o el color del tubo no es el del alambre, dilo.
+4. **Valor y modelo:** cambia el valor de esa resistencia a 1k (modelo nuevo del catálogo): la separación se conserva; vuelve a poner 4 huecos y la pata vuelve a su sitio sin tubo.
+
+### B10: esquema → montaje sin duplicados ni «sin sitio»
+
+1. **La secuencia que fallaba:** en Esquema añade fuente, resistencia, LED, pulsador y otra resistencia y cabléalos; pasa a Montaje: cada pieza una sola vez, el pulsador clavado a caballo del canal (girado), nada encima de nada y un cable 3D por cable del esquema. Vuelve a Esquema, añade un LED y un ESP32 con sus cables y pasa a Montaje: 7 piezas, las nuevas en huecos libres cerca del centro. Cambia de vista diez veces seguidas: nada se mueve y el título no marca cambios.
+2. **Sin sitio:** Archivo › Nuevo con la Protoboard 400 y añade desde Esquema tres ESP32. Al pasar a Montaje el InfoBar dice «2 piezas sin sitio (U2, U3): colócalas a mano» con el botón «Colocar U2»: púlsalo y la pieza sigue al ratón como fantasma (R gira, clic clava donde quepan las patas, Esc la deja sin colocar); clavada, el InfoBar pasa a «1 pieza sin sitio (U3)». Ctrl+Z la devuelve a la lista. Borrar en Esquema una de las clavadas hace que la que faltaba entre sola. Ninguna pieza aparece fuera de la protoboard salvo las que no tienen huella (fuente, módulos).
+
+### B11: esquema sin solapes y Ordenar
+
+1. Monta en 3D cinco o seis piezas con cables (vale la guía «LED básico» más un ESP32) y pasa a Esquema: ningún símbolo pisa a otro ni a su referencia o valor, y los cables van en L o Z rodeando los símbolos, nunca por dentro. Arrastra un vértice de un cable, luego arrastra otro símbolo (no el de ese cable): el vértice movido sigue donde lo dejaste.
+2. Arrastra un símbolo encima de otro y pulsa Ctrl+L (o Editar › Ordenar): solo el que pisaba se mueve al sitio libre más cercano y sus cables se vuelven a trazar; los demás no se tocan, y las referencias y los valores se siguen leyendo. La barra dice cuántos cambiaron; con nada solapado dice «Esquema ya ordenado» y no añade paso de deshacer. Ctrl+Z lo deshace de golpe. Capturas de referencia: `dist\autoprueba-esquema-solapado.png` y `dist\autoprueba-esquema-ordenado.png`.
+3. Arrastra un símbolo sobre un cable ajeno y Ctrl+L: el símbolo se queda y es el cable el que lo rodea.
+4. **Fuente:** los cinco pines sin usar de la fuente (+V2, −V2, L, N, PE) salen como puntos en columna a la izquierda del símbolo: di si molestan. Cablea −V2, L y N a tres piezas: cada cable sale en horizontal de su propio punto, sin tramos en diagonal.
+
+### B12: valor y modelo desde el esquema
+
+1. Coloca una Resistencia 330 en la protoboard con dos cables, pasa a Esquema y haz doble clic en su símbolo: escribe `1k` e Intro. La barra dice «R1 = 1 kΩ (ahora Resistencia 1k)», el símbolo pone 1 kΩ y en Montaje la pieza es la 1k del catálogo en los mismos huecos con los mismos cables; Ctrl+Z devuelve la 330. Escribe `470` (sin modelo): el símbolo pone 470 Ω, la pieza 3D no cambia de modelo y sus bandas pasan a amarillo · violeta · marrón · dorado. Prueba también `4k7` (cambia a la Resistencia 4k7) y, en un condensador cerámico, `2,2 µF` (sin modelo): conserva la pieza y el símbolo pone el valor nuevo.
+
+### B13: banco que se quita
+
+1. **Cerrar del todo:** con el banco abierto (Ctrl+B o M), la × de su cabecera, Ctrl+B, Ver › Banco y el doble clic en el separador lo quitan entero: ni fila ni separador con pestaña (captura de referencia `dist\autoprueba-sin-banco.png`); la barra de estado dice cómo reabrirlo. Al reiniciar sigue cerrado.
+2. **Arrastrar hasta abajo:** arrastra el separador hacia la barra de estado: el banco encoge hasta desaparecer y al soltar se cierra; suéltalo a media altura y vuelve a 120 px como mínimo. Ctrl+B lo reabre con la altura que tenía antes de cerrarlo arrastrando. Si al encoger el contenido del banco se ve feo (se recorta), dilo.
+3. **Medir:** con el banco cerrado, M lo reabre; con Preferencias › Lienzo › «Abrir el banco al medir» desmarcada, M deja el banco cerrado y la lectura solo se ve junto a la punta en el 3D.
 
 ## Tras la ronda A (1-nov): armazón, sin confirmar con ratón
 
@@ -32,81 +100,6 @@ Lo que el verificador no pudo juzgar; cada punto con la captura de la autoprueba
 5. **Avisos de la app:** el InfoBar bajo la barra de título se cierra solo a los 6 s cuando no tiene botón. Abrir un `.unicomp` roto da «No se pudo abrir el montaje» en el InfoBar y la app sigue.
 6. **Portapapeles:** Ctrl+C con la vista 3D enfocada y pegar en Paint: aparece la imagen del montaje con fondo transparente (en Paint, blanco).
 7. **Atajos:** F1 abre Ayuda › Atajos con búsqueda; con la página abierta solo funcionan los de Archivo y Esc la cierra. Escribir en un cuadro de texto no dispara atajos.
-
-## Tras B1 (catálogo), sin confirmar con ratón
-
-1. **Buscar:** Ctrl+F lleva el foco a la caja del catálogo; «led», «resistor», «R», «10k», «pulsador», «botón» e «infrarrojo» (FC-51) dejan solo lo esperado y abren las secciones; vacía la caja y vuelven los plegados que tenías.
-2. **Secciones:** Pasivos, Semiconductores, Entrada, Protoboard y cables, Sensores, Alimentación, Actuadores, Drivers, Módulos y Microcontroladores; clic en la cabecera pliega y al reiniciar sigue plegada. El botón de la cabecera del panel alterna cuadrícula (3 por fila) y lista, y también se recuerda.
-3. **Favoritos y recientes:** al pasar el ratón por una celda aparece la estrella; pulsarla la lleva a «Favoritos» (arriba) y sobrevive a reiniciar. Cada pieza colocada entra en «Recientes» (8 como mucho).
-4. **Celda:** pista con la descripción y los pines al pasar el ratón; clic derecho da Colocar · Favorito · Ficha…; doble clic abre la Ficha (pines con su papel, límites, huella, guías que la usan) y «Colocar» desde ella arranca el fantasma. Editar › Ficha del componente… y el menú contextual de una pieza clavada abren la de la seleccionada.
-5. **Arrastrar:** arrastra una resistencia desde el catálogo hasta la protoboard: el fantasma sigue al puntero y al soltar sobre un hueco libre se clava (la barra lo dice); sobre un hueco ocupado no se clava y la barra explica por qué; soltar sobre el esquema añade el símbolo. Las miniaturas siguen en gris con las iniciales hasta B2.
-
-## Tras B10 (1-nov): esquema → montaje sin duplicados ni «sin sitio», sin confirmar con ratón
-
-1. **La secuencia que fallaba:** en Esquema añade fuente, resistencia, LED, pulsador y otra resistencia y cabléalos; pasa a Montaje: cada pieza una sola vez, el pulsador clavado a caballo del canal (girado), nada encima de nada y un cable 3D por cable del esquema. Vuelve a Esquema, añade un LED y un ESP32 con sus cables y pasa a Montaje: 7 piezas, las nuevas en huecos libres cerca del centro. Cambia de vista diez veces seguidas: nada se mueve y el título no marca cambios.
-2. **Sin sitio:** Archivo › Nuevo con la Protoboard 400 y añade desde Esquema tres ESP32. Al pasar a Montaje el InfoBar dice «2 piezas sin sitio (U2, U3): colócalas a mano» con el botón «Colocar U2»: púlsalo y la pieza sigue al ratón como fantasma (R gira, clic clava donde quepan las patas, Esc la deja sin colocar); clavada, el InfoBar pasa a «1 pieza sin sitio (U3)». Ctrl+Z la devuelve a la lista. Borrar en Esquema una de las clavadas hace que la que faltaba entre sola. Ninguna pieza aparece fuera de la protoboard salvo las que no tienen huella (fuente, módulos).
-
-## Tras B11 (1-nov): esquema sin solapes y Ordenar, sin confirmar con ratón
-
-1. Monta en 3D cinco o seis piezas con cables (vale la guía «LED básico» más un ESP32) y pasa a Esquema: ningún símbolo pisa a otro ni a su referencia o valor, y los cables van en L o Z rodeando los símbolos, nunca por dentro. Arrastra un vértice de un cable, luego arrastra otro símbolo (no el de ese cable): el vértice movido sigue donde lo dejaste.
-2. Arrastra un símbolo encima de otro y pulsa Ctrl+L (o Editar › Ordenar): solo el que pisaba se mueve al sitio libre más cercano y sus cables se vuelven a trazar; los demás no se tocan. La barra dice cuántos cambiaron; con nada solapado dice «Esquema ya ordenado» y no añade paso de deshacer. Ctrl+Z lo deshace de golpe. Capturas de referencia: `dist\autoprueba-esquema-solapado.png` y `dist\autoprueba-esquema-ordenado.png`.
-3. Arrastra un símbolo sobre un cable ajeno y Ctrl+L: el símbolo se queda y es el cable el que lo rodea.
-
-## Tras B12 (1-nov): valor y modelo desde el esquema, sin confirmar con ratón
-
-1. Coloca una Resistencia 330 en la protoboard con dos cables, pasa a Esquema y haz doble clic en su símbolo: escribe `1k` e Intro. La barra dice «R1 = 1 kΩ (ahora Resistencia 1k)», el símbolo pone 1 kΩ y en Montaje la pieza es la 1k del catálogo en los mismos huecos con los mismos cables; Ctrl+Z devuelve la 330. Escribe `470` (sin modelo): el símbolo pone 470 Ω y la pieza 3D no cambia (las bandas en 3D llegan con B6).
-
-## Tras B6 (1-nov): inspector, sin confirmar con ratón
-
-1. **Pestaña:** el panel derecho abre en Inspector (Inspector · Guía · Avisos) y recuerda la pestaña y las secciones plegadas al reiniciar. Sin nada seleccionado enseña el montaje: cambia el nombre e Intro: la barra de título pone «•» y Ctrl+Z lo deshace; marca «Rieles partidos por la mitad» y comprueba que un cable de un extremo a otro del riel deja de unir.
-2. **Edición directa:** clic en una resistencia clavada y, con el lienzo enfocado (borde verde), teclea `4,7k`: al primer dígito el campo Valor del inspector se abre con el «4» y el cursor detrás; Intro aplica y la barra dice «R1 = 4,7 kΩ (ahora Resistencia 4k7)»; las bandas del inspector y las de la pieza en 3D pasan a amarillo · violeta · rojo · dorado; Ctrl+Z vuelve a la de antes. Teclea `390` e Intro: la pieza no cambia de modelo pero sus bandas en 3D pasan a naranja · blanco · marrón · dorado. Esc a medias de escribir deja el valor que había y devuelve el foco al lienzo. Con una pieza seleccionada, 7 ya no es Cenital (sigue en Ver y en la barra).
-3. **Referencia y modelo:** cambia «R1» por «R7» e Intro: la pieza se sigue llamando así en el esquema y en los cables; escribir una referencia repetida avisa y la deja como estaba. En un LED, «Modelo del catálogo» cambia el color (rojo → verde) conservando hueco y cables.
-4. **Varias piezas:** Ctrl+clic sobre dos resistencias distintas: el valor dice «—»; escribe `1k` e Intro: las dos cambian y Ctrl+Z las devuelve en un solo paso. Las notas también se aplican a todas.
-5. **Ver en la otra vista:** con una pieza seleccionada, «Ver en esquema» (botón, menú contextual) pasa al esquema con el símbolo seleccionado y centrado; «Ver en montaje» vuelve con la pieza seleccionada. Ctrl+Inicio centra la selección en la vista activa.
-6. **Lectura en vivo:** con F5 y una pieza seleccionada aparece «Lectura en vivo» con la tensión de cada pin, la corriente, la potencia y, en el LED, su estado y la barra frente a su máximo; se mueve mientras simula.
-7. **Cable:** clic en un cable 3D: el inspector dice de dónde a dónde va, el largo estimado y los pines que une; la paleta cambia su color (Ctrl+Z lo deshace). «Forma» cambia el trazado del cable seleccionado (Arco, Puente, Recto) y marca la actual. Un cable que empieza en el «+» de la fuente sale rojo y en el «−» negro sin tocar la paleta.
-
-## Tras B4 (1-nov): protoboard legible y aviso en pieza, sin confirmar con ratón
-
-1. **Rótulos:** acerca la cámara (rueda) a una esquina de la protoboard: letras a–j a los dos lados, números 1, 5, 10… 60 arriba y abajo, «+» y «−» en los extremos de cada riel con su línea roja o azul. Una pieza encima los tapa. La captura de referencia es `distutoprueba-cenital.png` (tecla 7 + Exportar PNG debería dar lo mismo).
-2. **Tira bajo el ratón:** en cualquier modo, la tira de 5 huecos (o el riel entero) bajo el puntero se marca en verde y la barra de estado dice «Fila c · columna 12» (o «Riel + superior · 5»); al salir del lienzo se borra. Con un cable a medias, pasar por la misma tira (o una unida a ella por cables) la pone en rojo; colocando una pieza, se pone en rojo donde no cabe (hueco ocupado o pata fuera).
-3. **Rejilla:** G o el botón Rejilla quitan y ponen la rejilla sutil bajo la protoboard; el botón refleja el estado y sobrevive a reiniciar. No sale en Exportar PNG ni en Ctrl+C.
-4. **Rueda:** acerca hacia el punto que hay bajo el puntero (ese punto se queda quieto), también en cenital (7).
-5. **Aviso en la pieza:** monta un LED directo a la fuente sin resistencia: sobre el LED aparece un círculo tachado rojo (triángulo amarillo para los de severidad media, círculo con «i» para informativos). Al pasar el ratón sale un globo con la causa junto al puntero y la pista en la barra de estado; clic en el icono selecciona la pieza (con una pieza seleccionada el inspector lo dirá en B6).
-
-## Tras B3 (1-nov): inicio, recientes y autoguardado, sin confirmar con ratón
-
-1. **Inicio:** al abrir la app sale la página Inicio encima del editor (captura de referencia `dist\autoprueba-inicio.png`): «Nuevo montaje» y «Abrir…» a la izquierda, «Recientes» en el centro y «Guías» (las 4 de `guias\`) a la derecha. Esc o la × la cierran; «No mostrar al inicio» se recuerda al reiniciar; Archivo › Cerrar (Ctrl+W) la vuelve a abrir con un montaje vacío detrás. Clic en una guía abre un montaje nuevo con ella en el panel derecho.
-2. **Recientes:** guarda un montaje con alguna pieza: entra el primero en Inicio con su miniatura (la vista 3D de cuando guardaste) y en Archivo › Recientes. Borra o mueve el archivo desde el Explorador: en Inicio sale atenuado, la pista lo dice y un clic lo quita de la lista.
-3. **Pregunta al cerrar:** con cambios sin guardar, la ×, Alt+F4, Archivo › Salir, Nuevo, Abrir, Cerrar y los recientes preguntan «¿Guardar los cambios?» con Guardar / No guardar / Cancelar. Guardar sin ruta abre el diálogo de guardar; cancelar ese diálogo deja la app como estaba. Sin cambios, nada pregunta.
-4. **Autoguardado tras un apagón:** coloca una pieza, espera 2 minutos (Preferencias › General lo cambiará en B7; hoy `autosaveMinutes` en `ajustes.json`) y mata `Unicomp.exe` desde el Administrador de tareas. Al reabrir, el InfoBar dice «Recuperable» con Recuperar / Descartar: Recuperar devuelve la pieza y deja el montaje con «•» (Guardar lo escribe donde estaba). Lo mismo con un archivo guardado: edítalo, espera, mata la app y vuelve a abrirlo (desde Recientes); la entrada de Inicio ya decía «Recuperable · copia de las hh:mm». Guardar o «No guardar» borran la copia, que vive en `%LOCALAPPDATA%\Unicomp\autoguardado\`.
-## Tras B13 (1-nov): banco que se quita, sin confirmar con ratón
-
-1. **Cerrar del todo:** con el banco abierto (Ctrl+B o M), la × de su cabecera, Ctrl+B, Ver › Banco y el doble clic en el separador lo quitan entero: ni fila ni separador con pestaña (captura de referencia `dist\autoprueba-sin-banco.png`); la barra de estado dice cómo reabrirlo. Al reiniciar sigue cerrado.
-2. **Arrastrar hasta abajo:** arrastra el separador hacia la barra de estado: el banco encoge hasta desaparecer y al soltar se cierra; suéltalo a media altura y vuelve a 120 px como mínimo. Ctrl+B lo reabre con la altura que tenía antes de cerrarlo arrastrando. Si al encoger el contenido del banco se ve feo (se recorta), dilo.
-3. **Medir:** con el banco cerrado, M lo reabre; con Preferencias › Lienzo › «Abrir el banco al medir» desmarcada, M deja el banco cerrado y la lectura solo se ve junto a la punta en el 3D.
-## Tras B9 (1-nov): separación de patas, sin confirmar con ratón
-
-1. **Arrastrar la pata:** clava una Resistencia 330 (c20–c24), selecciónala y arrastra la pata derecha (pulsa sobre el alambre, no sobre el cuerpo) hasta c27: la tira bajo el ratón va en verde mientras valga y en rojo en otra fila o sobre un hueco ocupado; al soltar, la pata se dobla como un tubo del cuerpo al hueco y la barra de Deshacer dice «patas de R1». Arrastra ahora la pata izquierda (la de anclaje) a c21: la pieza se reclava ahí y la derecha se queda en c27. Si al soltar en otra fila la barra no avisa «La pata tiene que ir en la fila o columna de la otra pata», dilo.
-2. **Inspector:** con la pieza seleccionada, Colocación trae «Separación: 4 huecos» con ±; pon 3 e Intro y después 7: la pata se dobla y los cables que llegaban a su columna la siguen; con un hueco ocupado el campo vuelve a lo que había y la barra dice cuál. Referencia: `dist\autoprueba-patas.png` (3 y 7 huecos).
-3. **Cómo se ve el doblez:** acerca la cámara: en una resistencia el tubo sale del cuerpo a la altura de la pata y baja en el hueco nuevo; en un LED o un electrolítico baja recto, dobla justo bajo el cuerpo y entra. Si la pata parece salir de dentro del cuerpo (a 3 huecos lo hace un poco, porque el cuerpo mide más que 2 huecos) o el color del tubo no es el del alambre, dilo.
-4. **Valor y modelo:** cambia el valor de esa resistencia a 1k (modelo nuevo del catálogo): la separación se conserva; vuelve a poner 4 huecos y la pata vuelve a su sitio sin tubo.
-
-## Tras B8 (1-nov): cables con formas y colores, sin confirmar con ratón
-
-1. **Desplegable del cable:** el botón pequeño junto a Cable abre 12 colores en dos filas y debajo Automática · Arco · Puente · Recto. Elige «rosa» y «Puente» y tiende un cable de hueco a hueco: sale rosa y en ángulo recto pegado a la placa; con «Automática», un jumper de 5 huecos o menos sale puente y uno más largo, arco. La muestra del botón y su pista dicen el color y la forma.
-2. **Por encima de las piezas:** coloca un ESP32 (o un LCD) y tiende un arco de un lado al otro: el cable pasa por encima del módulo sin atravesarlo (captura de referencia `dist\autoprueba-cables.png`) y ningún cable se hunde en la protoboard. Un cable que sale de un pin de lado (FC-51) sale recto del pin antes de subir.
-3. **Menú contextual:** clic derecho sobre un cable en Montaje: Color ▸ (12) y Forma ▸ (Arco, Puente, Recto) lo cambian al momento; Ctrl+Z lo deshace (el tooltip de Deshacer dice «forma del cable c3»). En Esquema el menú del cable solo trae Borrar.
-4. **Esquinas:** acerca la cámara a un puente: el tubo dobla en ángulo recto con un pequeño inglete; si se ve pinzado o feo, dilo (es la esquina más barata).
-
-## Tras B7 (1-nov): temas en caliente y Preferencias, sin confirmar con ratón
-
-1. **Tema en caliente:** Archivo › Preferencias (Ctrl+,) › General › Tema: Claro. Sin pulsar Guardar, la ventana entera, el fondo del 3D, la rejilla, el esquema, la barra de título con sus botones y el propio diálogo pasan a claro; Cancelar devuelve Grafito; Guardar lo deja y sobrevive a reiniciar. Prueba Alto contraste (negro, blanco y cian) y Seguir a Windows (cambia el modo claro/oscuro en Ajustes de Windows con la app abierta: debe seguirlo sin reiniciar).
-2. **Menús y desplegables:** tras cambiar el tema, abre un menú de la barra de título, el desplegable del color del cable y una pista: salen en el tema nuevo, sin texto claro sobre fondo claro ni al revés.
-3. **Acento:** Preferencias › General › Elegir…: el selector cambia el verde de botones, pestañas, casillas y la marca de la barra de título al momento; con un acento flojo (amarillo claro) sobre Claro sale la nota «no llega a 3:1; se usa #…» y el color se oscurece solo. «Del tema» vuelve al verde.
-4. **Escala:** Ver › Escala › 125 %: todo crece (menús y diálogos no), la ventana se sigue pudiendo arrastrar por el centro de la barra de título y minimizar/maximizar/cerrar responden; al 90 % igual; el 3D no se ve borroso. Preferencias › Escala solo se aplica al Guardar.
-5. **Presentación:** Ctrl+Mayús+P: trazos del esquema el doble de gruesos, texto más grande, cables 3D más gordos; otra vez lo quita y sobrevive a reiniciar.
-6. **Preferencias:** las cinco pestañas (General, Lienzo, Simulación, Atajos, Avanzado). Lienzo › «Abrir el banco al medir» desmarcada: Medir ya no despliega el banco. Alumno y asignatura, protoboard por defecto y autoguardado se guardan. Atajos muestra la misma lista que F1 (las teclas no se cambian todavía).
 
 ## Orbitar
 
@@ -165,7 +158,7 @@ Al abrir se ve la Protoboard 830 en el centro (en vez del cubo) y la barra de es
 2. **Cumplir un paso:** coloca la resistencia de 1 kΩ en cualquier sitio (no hace falta el sugerido): el paso pasa a «✓», el estado dice «Paso cumplido» y «Siguiente» se enciende. Púlsalo: el paso 2 se resalta y las marcas pasan al LED.
 3. **Conectar:** en un paso «Cable…», los dos pines a unir se marcan en magenta en 3D y, en «Esquema», con un anillo magenta. Al cablearlos (por huecos o pin a pin) el paso se cumple.
 4. **Sobra:** pon un cable entre dos pines que la guía no pida: el estado lo dice («Sobra el cable…») y el paso «Comprueba» no se cumple hasta que lo quites (Ctrl+Z).
-5. **Lista de materiales:** botón «Lista de materiales…» pide un `.csv`; ábrelo con Excel o el Bloc de notas: componentes con cantidad, valor y referencias, y cables por color con el largo total en cm. `distutoprueba-bom.csv` es el de la autoprueba (3 piezas, 3 colores).
-6. **Autoprueba:** `Unicomp.bat -Autoprueba` arma el montaje de `led-basico.json` sin ratón y deja `distutoprueba.png` (LED encendido, puntos de corriente y lectura «12,00 V»), `.svg`, `.txt` y `-bom.csv`; si algo de arriba falla, compara con lo que ella consigue.
+5. **Lista de materiales:** botón «Lista de materiales…» pide un `.csv`; ábrelo con Excel o el Bloc de notas: componentes con cantidad, valor y referencias, y cables por color con el largo total en cm. `dist\autoprueba-bom.csv` es el de la autoprueba (3 piezas, 3 colores).
+6. **Autoprueba:** `Unicomp.bat -Autoprueba` arma el montaje de `led-basico.json` sin ratón y deja `dist\autoprueba.png` (LED encendido, puntos de corriente y lectura «12,00 V»), `.svg`, `.txt` y `-bom.csv`; si algo de arriba falla, compara con lo que ella consigue.
 
 Qué no hay todavía: texturas (las serigrafías salen en color plano), aviso de colisión entre cuerpos de piezas (solo entre patas), orbitar arrastrando desde encima de una pieza clavada (mueve la pieza), color del cable exigido por la guía, osciloscopio.

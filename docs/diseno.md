@@ -185,7 +185,9 @@ Resumen: 5 archivos se enlazan tal cual (más `KeyChord.cs` y `ModifierKeys.cs`)
 
 Reglas que heredan todas las tareas (`CLAUDE.md`): `TreatWarningsAsErrors` en `Directory.Build.props`, sin reflexión; **todo JSON nuevo** (`ajustes.json`, `atajos.json`, autoguardado, portapapeles, caché de miniaturas, `ReportModel` si se serializa) lleva su `JsonSerializerContext` como `AssemblyJsonContext`. `Services/` y `Views/*/Logic/` no pueden referenciar WinUI ni `Gpu/`: el proyecto de pruebas los compila con `<Compile Include="..\..\src\Unicomp.App\Services\**\*.cs">` (patrón de `Rodaje.App.Tests.csproj`), así que `Thumbnails` (Logic) es solo la cola por lotes y la caché por hash, y la vista le inyecta el `Func` que renderiza. El proyecto nuevo se añade a `Unicomp.slnx` para que `Probar.bat` lo corra.
 
-## 4. Qué del Core existe y qué falta
+## 4. Qué del Core existía y qué faltaba (fotografía al 1-nov, antes de la ronda B)
+
+Tabla de partida, sin actualizar desde entonces: lo de «Falta» lo van cerrando las tareas de §5 (B1 la búsqueda, B5 la multiselección, los comandos `Set*` y los datos v2, B3 el autoguardado, B8 `WireColorPolicy` y las formas…); el estado vigente de cada tarea está en §5, en `CHANGELOG.md` y en `CLAUDE.md`.
 
 | Área | Ya existe | Falta |
 |---|---|---|
