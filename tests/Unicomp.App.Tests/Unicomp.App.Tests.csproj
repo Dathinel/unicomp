@@ -3,7 +3,8 @@
   <!--
     Pruebas de la lógica de la App que no depende de WinUI: compila aquí los fuentes de src\Unicomp.App\Services y de
     src\Unicomp.App\Views\*\Logic, que por contrato no usan WinUI ni Gpu\ (si alguno lo hiciera, este proyecto dejaría
-    de compilar). Las pruebas de Theme\ leen los XAML de la App desde la raíz del repositorio.
+    de compilar), y lo enlazado desde el submódulo externo\rodaje con sus propias pruebas. Las pruebas de Theme\ leen
+    los XAML de la App desde la raíz del repositorio.
   -->
   <PropertyGroup>
     <IsPackable>false</IsPackable>
@@ -15,6 +16,15 @@
     <Using Include="Xunit" />
     <Compile Include="..\..\src\Unicomp.App\Services\**\*.cs" Link="Services\%(RecursiveDir)%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Unicomp.App\Views\*\Logic\**\*.cs" Link="Views\%(RecursiveDir)%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Enlazado de Rodaje (externo\rodaje): fuentes autónomos y sus pruebas, sin tocar su lógica. -->
+    <Compile Include="..\..\externo\rodaje\src\Rodaje.App\Services\Crashes\UiTask.cs" Link="Services\Crashes\UiTask.cs" />
+    <Compile Include="..\..\externo\rodaje\src\Rodaje.App\Shell\TitleBarDragRegion.cs" Link="Shell\TitleBarDragRegion.cs" />
+    <Compile Include="..\..\externo\rodaje\tests\Rodaje.App.Tests\Crashes\UiTaskTests.cs" Link="Crashes\UiTaskTests.cs" />
+    <Compile Include="..\..\externo\rodaje\tests\Rodaje.App.Tests\Shell\TitleBarDragRegionTests.cs" Link="Shell\TitleBarDragRegionTests.cs" />
+    <Compile Include="..\..\externo\rodaje\tests\Rodaje.App.Tests\Support\TempDirectory.cs" Link="Support\TempDirectory.cs" />
   </ItemGroup>
 
   <ItemGroup>
