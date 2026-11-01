@@ -33,6 +33,7 @@ internal sealed partial class MainWindow : Window
     private readonly System.Diagnostics.Stopwatch? _selfTest;
     private int _framesPainted;
     private int _triangles;
+    private int _svgBytes;
 
     public MainWindow(bool selfTest)
     {
@@ -206,6 +207,23 @@ internal sealed partial class MainWindow : Window
         _triangles = scene.Indices.Count / 3;
         _model!.SetMesh(scene);
         _dirty = true;
+
+        // Y el esquema: fuente, resistencia y LED cableados por CircuitViews, pintados en el Canvas y exportados a SVG.
+        var views = _views ?? throw new InvalidDataException("No hay CircuitViews: falló el puente del catálogo.");
+        string v = views.AddComponent("Fuente_12V_5A");
+        string r = views.AddComponent("Resistencia_330");
+        string led = views.AddComponent("LED_5mm_Rojo");
+        views.Connect(new Core.Circuit.PinRef(v, "+V1"), new Core.Circuit.PinRef(r, "1"), "rojo");
+        views.Connect(new Core.Circuit.PinRef(r, "2"), new Core.Circuit.PinRef(led, "A"));
+        views.Connect(new Core.Circuit.PinRef(led, "K"), new Core.Circuit.PinRef(v, "-V1"), "negro");
+        SchematicPanel.Redraw();
+        string svg = SvgWriter.Write(views.Circuit, views.Schematic, views.Catalog);
+        File.WriteAllText(Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "autoprueba.svg")), svg);
+        _svgBytes = svg.Length;
+        if (views.Schematic.Wires.Count != 3 || views.Layout.Wires.Count != 3)
+        {
+            throw new InvalidDataException($"El esquema tiene {views.Schematic.Wires.Count} cables y el 3D {views.Layout.Wires.Count}; se esperaban 3 y 3.");
+        }
     }
 
     private TriangleMesh LoadMesh(string id)
@@ -229,7 +247,7 @@ internal sealed partial class MainWindow : Window
                 await stream.AsStreamForRead().CopyToAsync(file);
             }
 
-            string report = $"gpu: {_gpu!.AdapterName}\ncuadros: {_framesPainted}\ntriangulos: {_triangles}\nms: {_selfTest!.ElapsedMilliseconds}\npng: {width}x{height}\n";
+            string report = $"gpu: {_gpu!.AdapterName}\ncuadros: {_framesPainted}\ntriangulos: {_triangles}\nms: {_selfTest!.ElapsedMilliseconds}\npng: {width}x{height}\nsvg: {_svgBytes} caracteres, {_views!.Schematic.Symbols.Count} simbolos, {_views.Schematic.Wires.Count} cables\n";
             File.WriteAllText(Path.Combine(dist, "autoprueba.txt"), report);
             Environment.Exit(0);
         }
