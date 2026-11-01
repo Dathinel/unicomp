@@ -1,15 +1,18 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Rodaje.App.Services.Crashes;
 using Unicomp.App.Services.Shortcuts;
 using Unicomp.App.Theme;
 using Unicomp.App.Views.Catalog;
 using Unicomp.App.Views.Catalog.Logic;
 using Unicomp.App.Views.Shortcuts;
+using Unicomp.App.Views.Start;
+using Unicomp.App.Views.Start.Logic;
 using Unicomp.Core.Catalog;
 
 namespace Unicomp.App.Shell;
 
-/// <summary>Páginas que se abren encima del editor en <c>ModalLayer</c> (Acerca de, Atajos; Inicio e Informe en rondas posteriores). Esc cierra; mientras hay una abierta solo pasan los atajos de Archivo.</summary>
+/// <summary>Páginas que se abren encima del editor en <c>ModalLayer</c> (Inicio, Acerca de, Atajos, Ficha; Informe en la ronda D). Esc cierra; mientras hay una abierta solo pasan los atajos de Archivo.</summary>
 internal sealed partial class MainWindow
 {
     private IDisposable? _pageRestriction;
@@ -33,6 +36,35 @@ internal sealed partial class MainWindow
     private void OnCloseModal(object sender, RoutedEventArgs e) => ClosePage();
 
     private void OpenShortcuts() => OpenPage("Atajos de teclado", new ShortcutsView(Shortcuts));
+
+    /// <summary>Inicio (diseno.md §3.8): al arrancar sin archivo y con Archivo › Cerrar. Cada clic cierra la página y sigue por el camino normal.</summary>
+    private void OpenStart()
+    {
+        if (Session is null)
+        {
+            return;
+        }
+
+        var start = new StartView(RecentList.Build(_settings.Current.RecentFiles, _autosave), GuideIndex.Installed(EditorServices.GuidesDirectory), _settings.Current.ShowStartPage);
+        start.NewRequested += () => { ClosePage(); Refresh("Montaje nuevo."); };
+        start.OpenRequested += () => { ClosePage(); UiTask.Run(OpenAsync()); };
+        start.RecentPicked += entry =>
+        {
+            if (!entry.Exists)
+            {
+                _settings.Current.RecentFiles.RemoveAll(p => string.Equals(p, entry.Path, StringComparison.OrdinalIgnoreCase));
+                ShowRecentFiles();
+                OpenStart();
+                return;
+            }
+
+            ClosePage();
+            UiTask.Run(OpenRecentAsync(entry.Path));
+        };
+        start.GuidePicked += path => { ClosePage(); OpenGuideFile(path); };
+        start.ShowAtStartChanged += show => _settings.Current.ShowStartPage = show;
+        OpenPage("Inicio", start);
+    }
 
     /// <summary>Ficha del componente (diseno.md §3.1), desde el catálogo o desde la pieza seleccionada; «Colocar» la cierra y arranca el fantasma.</summary>
     private void OpenSheet(ComponentDefinition definition)

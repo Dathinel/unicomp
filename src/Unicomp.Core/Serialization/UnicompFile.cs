@@ -24,4 +24,15 @@ public static class UnicompFile
         using var reader = new StreamReader(entry.Open());
         return AssemblyJson.Read(reader.ReadToEnd());
     }
+
+    /// <summary>Solo la miniatura (la página Inicio la enseña sin leer el montaje); <c>null</c> si el archivo no trae.</summary>
+    public static byte[]? ReadThumbnail(Stream stream)
+    {
+        using var zip = new ZipArchive(stream, ZipArchiveMode.Read, leaveOpen: true);
+        if (zip.GetEntry(ThumbnailEntry) is not { } entry) return null;
+        using var entryStream = entry.Open();
+        using var memory = new MemoryStream();
+        entryStream.CopyTo(memory);
+        return memory.ToArray();
+    }
 }

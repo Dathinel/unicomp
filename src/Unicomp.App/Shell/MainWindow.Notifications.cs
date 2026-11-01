@@ -16,6 +16,7 @@ internal sealed partial class MainWindow
 {
     private DispatcherQueueTimer? _notificationTimer;
     private NotificationAction? _notificationAction;
+    private NotificationAction? _notificationSecondaryAction;
     private bool _showingProgress;
 
     private void SetUpNotifications()
@@ -30,8 +31,8 @@ internal sealed partial class MainWindow
 
     public void ShowHole(string text) => HoleText.Text = text;
 
-    public void Notify(NotificationSeverity severity, string title, string message, NotificationAction? action = null) =>
-        ShowNotification(new EditorNotification(severity, title, message, action));
+    public void Notify(NotificationSeverity severity, string title, string message, NotificationAction? action = null, NotificationAction? secondary = null) =>
+        ShowNotification(new EditorNotification(severity, title, message, action, secondary));
 
     /// <summary>Un error que nadie esperaba, ya con su informe escrito: el texto fijo de <see cref="UnexpectedErrorNotice"/>.</summary>
     internal void ReportUnexpectedError(string? reportPath) =>
@@ -59,6 +60,10 @@ internal sealed partial class MainWindow
         NotificationButton.Content = notification.Action?.Text;
         NotificationButton.Visibility = notification.Action is null ? Visibility.Collapsed : Visibility.Visible;
         AutomationProperties.SetName(NotificationButton, notification.Action?.Text ?? "");
+        _notificationSecondaryAction = notification.SecondaryAction;
+        NotificationSecondaryButton.Content = notification.SecondaryAction?.Text;
+        NotificationSecondaryButton.Visibility = notification.SecondaryAction is null ? Visibility.Collapsed : Visibility.Visible;
+        AutomationProperties.SetName(NotificationSecondaryButton, notification.SecondaryAction?.Text ?? "");
         Notification.IsOpen = true;
         _notificationTimer!.Stop();
         if (NotificationPolicy.ClosesAlone(notification))
@@ -90,8 +95,10 @@ internal sealed partial class MainWindow
 
         _showingProgress = true;
         _notificationAction = null;
+        _notificationSecondaryAction = null;
         _notificationTimer!.Stop();
         NotificationButton.Visibility = Visibility.Collapsed;
+        NotificationSecondaryButton.Visibility = Visibility.Collapsed;
         Notification.Severity = InfoBarSeverity.Informational;
         Notification.Title = status.Title;
         Notification.Message = status.Message;
@@ -103,10 +110,14 @@ internal sealed partial class MainWindow
     }
 
     /// <summary>El aviso se cierra antes de ejecutar su acción (que puede abrir otro).</summary>
-    private void OnNotificationButtonClick(object sender, RoutedEventArgs e)
+    private void OnNotificationButtonClick(object sender, RoutedEventArgs e) => RunNotificationAction(_notificationAction);
+
+    private void OnNotificationSecondaryButtonClick(object sender, RoutedEventArgs e) => RunNotificationAction(_notificationSecondaryAction);
+
+    private void RunNotificationAction(NotificationAction? action)
     {
-        NotificationAction? action = _notificationAction;
         _notificationAction = null;
+        _notificationSecondaryAction = null;
         _notificationTimer!.Stop();
         Notification.IsOpen = false;
         action?.Run();

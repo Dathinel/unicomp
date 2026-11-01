@@ -17,13 +17,20 @@ public static class AppDataPaths
     /// <summary>Escribe a un temporal, lo lleva al disco y lo pone en su lugar: un apagón deja el archivo anterior o el nuevo, nunca uno cortado.</summary>
     public static void WriteAllTextAtomic(string path, string text)
     {
-        ArgumentException.ThrowIfNullOrEmpty(path);
         ArgumentNullException.ThrowIfNull(text);
+        WriteAtomic(path, stream => stream.Write(new UTF8Encoding(false).GetBytes(text)));
+    }
+
+    /// <summary>Lo mismo con lo que <paramref name="write"/> escriba en el flujo (los zips del autoguardado).</summary>
+    public static void WriteAtomic(string path, Action<Stream> write)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(path);
+        ArgumentNullException.ThrowIfNull(write);
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
         string temp = path + ".tmp";
         using (var stream = new FileStream(temp, FileMode.Create, FileAccess.Write, FileShare.None, 4096, FileOptions.WriteThrough))
         {
-            stream.Write(new UTF8Encoding(false).GetBytes(text));
+            write(stream);
             stream.Flush(flushToDisk: true);
         }
 

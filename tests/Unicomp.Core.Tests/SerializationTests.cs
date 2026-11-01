@@ -40,4 +40,24 @@ public class SerializationTests
         var future = json.Replace($"\"version\": {FormatVersion.Current}", $"\"version\": {FormatVersion.Current + 1}", StringComparison.Ordinal);
         Assert.Throws<System.Text.Json.JsonException>(() => AssemblyJson.Read(future));
     }
+
+    [Fact]
+    public void Unicomp_file_gives_back_its_thumbnail_or_null()
+    {
+        var views = new CircuitViews(TestCatalog.Create());
+        views.AddComponent("fuente_dc");
+        byte[] png = [137, 80, 78, 71, 1, 2, 3];
+
+        using var withThumbnail = new MemoryStream();
+        UnicompFile.Save(withThumbnail, views.Assembly, png);
+        withThumbnail.Position = 0;
+        Assert.Equal(png, UnicompFile.ReadThumbnail(withThumbnail));
+        withThumbnail.Position = 0;
+        Assert.Single(UnicompFile.Load(withThumbnail).Circuit.Components);
+
+        using var without = new MemoryStream();
+        UnicompFile.Save(without, views.Assembly, null);
+        without.Position = 0;
+        Assert.Null(UnicompFile.ReadThumbnail(without));
+    }
 }

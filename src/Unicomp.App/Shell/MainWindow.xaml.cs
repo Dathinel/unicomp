@@ -3,6 +3,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Rodaje.App.Services;
+using Rodaje.App.Services.Crashes;
 using Rodaje.App.Shell;
 using Unicomp.App.Services.Settings;
 using Unicomp.App.Services.Thumbnails;
@@ -27,6 +28,7 @@ internal sealed partial class MainWindow : Window, IShellHost
     private readonly nint _hwnd;
     private EditorServices? _services;
     private bool _closed;
+    private bool _allowClose;
 
     public MainWindow(SettingsStore settings, bool selfTest, bool measure)
     {
@@ -50,13 +52,45 @@ internal sealed partial class MainWindow : Window, IShellHost
         BenchSplitter.Resized += (_, size) => { _settings.Current.BenchShare = BenchLayout.ShareOf(size, Root.ActualHeight); _settings.Current.BenchCollapsed = false; ApplyBenchShare(); };
         BenchSplitter.DoubleClicked += (_, _) => ToggleBench();
         Root.SizeChanged += (_, e) => { FitSidePanels(e.NewSize.Width); ApplyBenchShare(); UpdateDragRegion(); };
-        Closed += (_, _) => { _closed = true; _services?.Session.Live.Dispose(); Canvas.Assembly.StopRendering(); };
+        Closed += (_, _) => { _closed = true; _autosaveTimer?.Stop(); _services?.Session.Live.Dispose(); Canvas.Assembly.StopRendering(); };
+        AppWindow.Closing += OnClosing;
         LoadCatalog();
         SetUpSelfTest(selfTest, measure);
         SetView(_settings.Current.DefaultView);
+        ShowRecentFiles();
+        SetUpAutosave();
+        if (!selfTest && !measure)
+        {
+            if (_settings.Current.ShowStartPage) OpenStart();
+            OfferRecovery();
+        }
     }
 
     private EditorSession? Session => _services?.Session;
+
+    // args.Cancel se decide dentro del evento; la pregunta por los cambios va después, y Close() con _allowClose no vuelve a preguntar.
+    private void OnClosing(AppWindow sender, AppWindowClosingEventArgs args)
+    {
+        if (_allowClose || !HasChanges)
+        {
+            return;
+        }
+
+        args.Cancel = true;
+        UiTask.Run(ConfirmCloseAsync());
+    }
+
+    /// <summary>La X, Alt+F4 y Archivo › Salir: pregunta por los cambios sin guardar y cierra (Window.Close() no pasa por AppWindow.Closing).</summary>
+    private async Task ConfirmCloseAsync()
+    {
+        if (DialogGate.IsOpen || !await AskSaveChangesAsync())
+        {
+            return;
+        }
+
+        _allowClose = true;
+        Close();
+    }
 
     private void LoadCatalog()
     {

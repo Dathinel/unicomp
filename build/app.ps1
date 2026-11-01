@@ -1,4 +1,4 @@
-# Publica Unicomp (src\Unicomp.App: WinUI 3 sin empaquetar, autocontenido, Native AOT) en dist\Unicomp y lo abre.
+﻿# Publica Unicomp (src\Unicomp.App: WinUI 3 sin empaquetar, autocontenido, Native AOT) en dist\Unicomp y lo abre.
 # Uso:
 #   powershell -NoProfile -ExecutionPolicy Bypass -File build\app.ps1
 #   ... -SinPublicar     abre el exe ya publicado sin recompilar
@@ -129,8 +129,9 @@ if ($Autoprueba) {
     $cenital = Join-Path $Raiz 'dist\autoprueba-cenital.png'
     $fc51 = Join-Path $Raiz 'dist\autoprueba-fc51.png'
     $catalogo = Join-Path $Raiz 'dist\autoprueba-catalogo.png'
+    $inicio = Join-Path $Raiz 'dist\autoprueba-inicio.png'
     $txt = Join-Path $Raiz 'dist\autoprueba.txt'
-    Remove-Item -LiteralPath $png, $alfa, $cenital, $fc51, $catalogo, $txt -ErrorAction SilentlyContinue; Remove-Item -LiteralPath $fallos -Recurse -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath $png, $alfa, $cenital, $fc51, $catalogo, $inicio, $txt -ErrorAction SilentlyContinue; Remove-Item -LiteralPath $fallos -Recurse -ErrorAction SilentlyContinue
     $p = Start-Process -FilePath $Exe -ArgumentList '--autoprueba' -PassThru
     $null = $p.Handle
     if (-not $p.WaitForExit(60000)) { $p.Kill(); Mal 'Unicomp no terminó la autoprueba en 60 s.'; exit 1 }
@@ -140,10 +141,10 @@ if ($Autoprueba) {
         if (Informe) { Get-Content -LiteralPath (Informe).FullName -Encoding UTF8 | ForEach-Object { Nota $_ } }
         exit 1
     }
-    if (-not (Test-Path -LiteralPath $png) -or -not (Test-Path -LiteralPath $alfa) -or -not (Test-Path -LiteralPath $cenital) -or -not (Test-Path -LiteralPath $fc51) -or -not (Test-Path -LiteralPath $catalogo) -or -not (Test-Path -LiteralPath $txt)) { Mal 'Faltan dist\autoprueba.png, dist\autoprueba-alfa.png, dist\autoprueba-cenital.png, dist\autoprueba-fc51.png, dist\autoprueba-catalogo.png o dist\autoprueba.txt.'; exit 1 }
+    if (-not (Test-Path -LiteralPath $png) -or -not (Test-Path -LiteralPath $alfa) -or -not (Test-Path -LiteralPath $cenital) -or -not (Test-Path -LiteralPath $fc51) -or -not (Test-Path -LiteralPath $catalogo) -or -not (Test-Path -LiteralPath $inicio) -or -not (Test-Path -LiteralPath $txt)) { Mal 'Faltan dist\autoprueba.png, dist\autoprueba-alfa.png, dist\autoprueba-cenital.png, dist\autoprueba-fc51.png, dist\autoprueba-catalogo.png, dist\autoprueba-inicio.png o dist\autoprueba.txt.'; exit 1 }
     Bien 'Autoprueba correcta:'
     Get-Content -LiteralPath $txt -Encoding UTF8 | ForEach-Object { Nota $_ }
-    Nota "Imagen: $(Corto $png); con fondo transparente (1920x1080): $(Corto $alfa); cenital: $(Corto $cenital); FC-51: $(Corto $fc51); catálogo: $(Corto $catalogo)"
+    Nota "Imagen: $(Corto $png); con fondo transparente (1920x1080): $(Corto $alfa); cenital: $(Corto $cenital); FC-51: $(Corto $fc51); catálogo: $(Corto $catalogo); Inicio: $(Corto $inicio)"
     exit 0
 }
 

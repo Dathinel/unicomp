@@ -34,6 +34,13 @@ La app nunca se ha abierto con nadie delante: todo lo de abajo está sin confirm
 4. **Rueda:** acerca hacia el punto que hay bajo el puntero (ese punto se queda quieto), también en cenital (7).
 5. **Aviso en la pieza:** monta un LED directo a la fuente sin resistencia: sobre el LED aparece un círculo tachado rojo (triángulo amarillo para los de severidad media, círculo con «i» para informativos). Al pasar el ratón sale un globo con la causa junto al puntero y la pista en la barra de estado; clic en el icono selecciona la pieza (con una pieza seleccionada el inspector lo dirá en B6).
 
+## Tras B3 (1-nov): inicio, recientes y autoguardado, sin confirmar con ratón
+
+1. **Inicio:** al abrir la app sale la página Inicio encima del editor (captura de referencia `dist\autoprueba-inicio.png`): «Nuevo montaje» y «Abrir…» a la izquierda, «Recientes» en el centro y «Guías» (las 4 de `guias\`) a la derecha. Esc o la × la cierran; «No mostrar al inicio» se recuerda al reiniciar; Archivo › Cerrar (Ctrl+W) la vuelve a abrir con un montaje vacío detrás. Clic en una guía abre un montaje nuevo con ella en el panel derecho.
+2. **Recientes:** guarda un montaje con alguna pieza: entra el primero en Inicio con su miniatura (la vista 3D de cuando guardaste) y en Archivo › Recientes. Borra o mueve el archivo desde el Explorador: en Inicio sale atenuado, la pista lo dice y un clic lo quita de la lista.
+3. **Pregunta al cerrar:** con cambios sin guardar, la ×, Alt+F4, Archivo › Salir, Nuevo, Abrir, Cerrar y los recientes preguntan «¿Guardar los cambios?» con Guardar / No guardar / Cancelar. Guardar sin ruta abre el diálogo de guardar; cancelar ese diálogo deja la app como estaba. Sin cambios, nada pregunta.
+4. **Autoguardado tras un apagón:** coloca una pieza, espera 2 minutos (Preferencias › General lo cambiará en B7; hoy `autosaveMinutes` en `ajustes.json`) y mata `Unicomp.exe` desde el Administrador de tareas. Al reabrir, el InfoBar dice «Recuperable» con Recuperar / Descartar: Recuperar devuelve la pieza y deja el montaje con «•» (Guardar lo escribe donde estaba). Lo mismo con un archivo guardado: edítalo, espera, mata la app y vuelve a abrirlo (desde Recientes); la entrada de Inicio ya decía «Recuperable · copia de las hh:mm». Guardar o «No guardar» borran la copia, que vive en `%LOCALAPPDATA%\Unicomp\autoguardado\`.
+
 ## Orbitar
 
 - Arrastrar con el botón izquierdo gira alrededor de la protoboard; no debe pasar por el cenit ni dar la vuelta.
