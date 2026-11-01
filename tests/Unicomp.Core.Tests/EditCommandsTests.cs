@@ -12,6 +12,26 @@ namespace Unicomp.Core.Tests;
 public class EditCommandsTests
 {
     [Fact]
+    public void Measurements_follow_a_renamed_part_and_leave_with_a_deleted_one()
+    {
+        var views = new CircuitViews(TestCatalog.Create());
+        var r = views.AddComponent("resistencia_330", anchor3D: new Hole("c", 10));
+        var when = new DateTime(2026, 11, 1, 10, 30, 0);
+        views.AddMeasurement(new NotedMeasurement(Terminal.Of(new PinRef(r, "1")), Terminal.Of(new Hole("a", 24)), new Measurement(4.9, null, null), "caída en R1", when));
+        views.AddMeasurement(new NotedMeasurement(Terminal.Of(new Hole("a", 20)), Terminal.Of(new Hole("a", 24)), new Measurement(null, 0.01, null)));
+
+        Assert.True(views.SetReference(r, "R7"));
+        Assert.Equal(new PinRef("R7", "1"), views.Assembly.Measurements[0].A.Pin);
+        Assert.Equal((when, "caída en R1"), (views.Assembly.Measurements[0].Time, views.Assembly.Measurements[0].Note));
+
+        views.RemoveComponent("R7");
+        Assert.Null(Assert.Single(views.Assembly.Measurements).A.Pin);
+        views.Undo();
+        Assert.Equal(2, views.Assembly.Measurements.Count);
+        Assert.Equal("R7", views.Assembly.Measurements[0].A.Pin!.Value.Component);
+    }
+
+    [Fact]
     public void History_labels_each_step_and_a_group_undoes_as_one()
     {
         var h = new EditHistory();

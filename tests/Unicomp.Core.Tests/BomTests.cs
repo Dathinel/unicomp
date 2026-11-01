@@ -35,6 +35,15 @@ public class BomTests
         Assert.Contains($"Resistencia 330 Ω;2;330 Ω;{r1} {r3}", csv, StringComparison.Ordinal);
         Assert.Contains("Cable;Cantidad;Largo total (cm)", csv, StringComparison.Ordinal);
         Assert.Matches(@"amarillo;2;\d+\.\d", csv);
+
+        // «Copiar como tabla» (C4): tres columnas en todas las filas, cables con su largo en cm y coma decimal.
+        var tsv = BillOfMaterials.Tsv(bom);
+        var rows = tsv.Split('\n', StringSplitOptions.RemoveEmptyEntries);
+        Assert.Equal("Componente\tCantidad\tValor", rows[0].TrimEnd('\r'));
+        Assert.Equal(6, rows.Length);
+        Assert.All(rows, row => Assert.Equal(3, row.Split('\t').Length));
+        Assert.Contains("Resistencia 330 Ω\t2\t330 Ω", tsv, StringComparison.Ordinal);
+        Assert.Matches(@"Cable amarillo\t2\t\d+,\d cm", tsv);
     }
 
     [Fact]

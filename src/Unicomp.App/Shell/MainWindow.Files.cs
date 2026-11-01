@@ -243,6 +243,29 @@ internal sealed partial class MainWindow
         }
     }
 
+    /// <summary>«Copiar como tabla» del banco: la lista de materiales en TSV de tres columnas, que Word y Excel pegan como tabla.</summary>
+    private void CopyBom()
+    {
+        if (Session is not { } session)
+        {
+            return;
+        }
+
+        var bom = Core.Bom.BillOfMaterials.Build(session.Views.Circuit, session.Views.Layout, session.Views.Catalog);
+        try
+        {
+            var package = new DataPackage();
+            package.SetText(Core.Bom.BillOfMaterials.Tsv(bom));
+            Clipboard.SetContent(package);
+            Clipboard.Flush();
+            Hint($"Lista de materiales copiada como tabla ({bom.Components.Count + bom.Wires.Count} filas): pégala en Word o Excel.");
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or System.Runtime.InteropServices.COMException)
+        {
+            Notify(NotificationSeverity.Error, "No se pudo copiar la lista de materiales", ex.Message);
+        }
+    }
+
     private async Task ExportBomAsync()
     {
         if (Session is not { } session)

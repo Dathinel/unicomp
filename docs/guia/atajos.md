@@ -16,7 +16,7 @@ Cada menú muestra su tecla junto a la acción y los botones la llevan en su pis
 | Informe… | Ctrl+I |
 | Preferencias… | Ctrl+, |
 
-Sin tecla de fábrica: Exportar PNG del montaje…, Exportar SVG del esquema…, Exportar materiales CSV…, Exportar medidas CSV…, Salir.
+Sin tecla de fábrica: Exportar PNG del montaje…, Exportar SVG del esquema…, Exportar materiales CSV…, Copiar materiales como tabla, Exportar medidas CSV…, Salir.
 
 ## Edición
 
@@ -83,7 +83,7 @@ Sin tecla de fábrica: Capa de cables, Capa de etiquetas, Capa de avisos, Capa d
 | Reiniciar | Ctrl+F5 |
 | Animar corriente | I |
 
-Sin tecla de fábrica: Velocidad: tiempo real, Velocidad ×0,1, Velocidad: lo más rápido, Sonido.
+Sin tecla de fábrica: Velocidad: tiempo real, Velocidad ×0,1, Velocidad: lo más rápido, Sonido, Anotar medida.
 
 ## Guía
 

@@ -27,7 +27,7 @@ Preguntas para Daniel: ¿colisión de cuerpos entre piezas o solo huecos?; ¿rie
 Por gravedad; cada uno con su prueba que antes fallaba. Los arreglos del núcleo (codex), RB-App y RB-Esquema están unidos y verificados el 1-nov (`CHANGELOG.md`); quedan:
 
 
-Preguntas nuevas para Daniel: al cambiar de modelo por valor, ¿basta compartir prefijo, modelo eléctrico y pines, o deben coincidir también límites, polaridad y familia (y pedir confirmación si cambian)?; ¿la separación de patas es libre o debe respetar el largo del alambre de cada pieza?; ¿una medida anotada sigue a la pieza al renombrarla o borrarla, o conserva los nombres históricos?
+Preguntas nuevas para Daniel: al cambiar de modelo por valor, ¿basta compartir prefijo, modelo eléctrico y pines, o deben coincidir también límites, polaridad y familia (y pedir confirmación si cambian)?; ¿la separación de patas es libre o debe respetar el largo del alambre de cada pieza? (La de las medidas anotadas quedó decidida de forma provisional en C4: siguen a la pieza al renombrarla y se quitan al borrarla; `CHANGELOG.md`.)
 
 ## Tras las rondas B y B′ (verificador, 1-nov)
 
@@ -52,7 +52,7 @@ Preguntas nuevas para Daniel: el InfoBar lleva desde C0-doc una política provis
 - `GlbReader` ignora texturas e imágenes; `dist/Unicomp` arrastra DLL del Windows App SDK sin usar; el atlas de etiquetas tiene 256 celdas.
 - La colisión entre piezas solo mira huecos de patas; la huella del exportador solo cubre patas y machos (módulos con header horizontal como el FC-51 se apoyan sin clavarse).
 - Los bucks (OUT+ ajustable) no se simulan como fuente; las cadenas buck → ESP32 solo alimentan si el buck va antes en la lista (D-003); la autoprueba mide 12 V porque la biblioteca solo tiene `Fuente_12V_5A`; DHT11 y LDR no están en la biblioteca de Blender.
-- El globo del aviso se abre por `ToolTip.IsOpen` sin probar con ratón; la rejilla (G) es la del 3D, el esquema no la tiene; +/− y Ctrl+0 del teclado siguen sin acción; la corriente por cable es la del primer componente de su red (vale en serie, no en nudos); alternar el pulsador reconstruye el simulador (C y L a cero); «Arreglar» del LED sin resistencia pone siempre 220 Ω (con la fuente de 12 V de la biblioteca el LED queda en sobrecarga: la resistencia calculada es de C3) y no actúa si otra pieza comparte la tira del ánodo.
+- El globo del aviso y el de la sonda (C4) se abren por `ToolTip.IsOpen` sin probar con ratón, y el de la sonda se cierra y reabre con cada valor nuevo mientras se simula (si parpadea, cambiar solo el contenido); la rejilla (G) es la del 3D, el esquema no la tiene; +/− y Ctrl+0 del teclado siguen sin acción; la corriente por cable es la del primer componente de su red (vale en serie, no en nudos); alternar el pulsador reconstruye el simulador (C y L a cero); «Arreglar» del LED sin resistencia pone siempre 220 Ω (con la fuente de 12 V de la biblioteca el LED queda en sobrecarga: la resistencia calculada es de C3) y no actúa si otra pieza comparte la tira del ánodo.
 - La guía no exige el color del cable; el símbolo del pulsador dibuja 2 de sus 4 patas; «Abrir guía…» arranca en Documentos.
 - El baricentro del esquema solo actúa al colocar varios a la vez; mover un símbolo vuelve a trazar sus propios cables (los vértices movidos de esos cables se pierden; los de los demás no); el enrutado del esquema cruza cables si rodear cuesta más (coste por cruce, no prohibición) y dos cables del mismo pin pueden compartir tramo.
 - En astables con BJT Newton no converge en algunos subpasos (se acepta).

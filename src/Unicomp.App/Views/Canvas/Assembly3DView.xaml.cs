@@ -755,8 +755,8 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
         SyncHover();
     }
 
-    /// <summary>La barra de estado dice el hueco bajo el ratón; el aviso bajo el ratón sale en un globo junto al puntero (y como pista).</summary>
-    private void SyncHover()
+    /// <summary>La barra de estado dice el hueco bajo el ratón; el aviso bajo el ratón sale en un globo junto al puntero (y como pista), y simulando, la sonda («3,28 V · 12,40 mA») del cable o la pata (C4).</summary>
+    internal void SyncHover()
     {
         if (Session is not { } session)
         {
@@ -769,16 +769,17 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
             _services!.Shell.ShowHole(_shownHole?.Describe() ?? "");
         }
 
-        if (session.HoverWarning != _tipText)
+        string? tip = session.HoverWarning ?? session.HoverProbe?.Text;
+        if (tip != _tipText)
         {
-            _tipText = session.HoverWarning;
+            _tipText = tip;
             _warningTip.IsOpen = false;
-            ToolTipService.SetToolTip(Viewport, _tipText is null ? null : _warningTip);
-            if (_tipText is not null)
+            ToolTipService.SetToolTip(Viewport, tip is null ? null : _warningTip);
+            if (tip is not null)
             {
-                _warningTip.Content = _tipText;
+                _warningTip.Content = tip;
                 _warningTip.IsOpen = true;
-                _services!.Shell.Hint(_tipText);
+                if (session.HoverWarning is not null) _services!.Shell.Hint(tip);
             }
         }
     }

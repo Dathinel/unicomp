@@ -5,8 +5,8 @@ using Unicomp.Core.Nets;
 
 namespace Unicomp.Core.Serialization;
 
-/// <summary>Medida del multímetro que el alumno anota en el montaje: entre qué terminales, qué leyó y su comentario.</summary>
-public sealed record NotedMeasurement(Terminal A, Terminal B, Measurement Reading, string Note = "");
+/// <summary>Medida del multímetro que el alumno anota en el montaje: entre qué terminales (+ y −), qué leyó, su etiqueta y cuándo (null en archivos anteriores a C4).</summary>
+public sealed record NotedMeasurement(Terminal A, Terminal B, Measurement Reading, string Note = "", DateTime? Time = null);
 
 /// <summary>montaje.json: el Circuit y sus dos vistas, con la versión del formato y los datos del alumno (v2).</summary>
 public sealed class Assembly
