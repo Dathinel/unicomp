@@ -32,11 +32,9 @@ Por gravedad; cada uno con su prueba que antes fallaba. «En marcha» = repartid
 - `EditorSession` agarra la pata por la punta enterrada (1,5 mm): en perspectiva no se coge. Detectar el tramo visible y `LegMesh`. *En marcha (codex).*
 - Recolorear un cable (y deshacer) solo sube `VisualVersion`: `COLOR_CABLE` no se recalcula. *En marcha (codex).*
 - Inspector: Valor con varias piezas de magnitud distinta aplica «1k» a una resistencia y a un condensador. *En marcha (RB-App).*
-- `OccupancyGrid`: los pines fraccionarios de la fuente (−V2, L, N) caen en la misma celda y pueden dar tramos diagonales. *En marcha (RB-Esquema).*
 - `ThumbnailCache` ~73: si falla la escritura, la petición queda en `_pending` sin completar. `Assembly3DView.MeshFor` reutiliza la malla GPU por id: un GLB regenerado puede guardar la miniatura vieja con el hash nuevo. **Tras unir la rama de agy** (toca los mismos archivos).
 - Preferencias no reprograma el temporizador del autoguardado; Nuevo ignora `DefaultBoard`; el alto contraste de Windows no reaplica el tema; el inspector no lista `Unplaced` con «Colocar» por referencia. *En marcha (RB-App).*
 - Estructura: la compatibilidad de modelos está duplicada entre `InspectorFields` y `ComponentDefinition.FindByValue` (*en marcha, RB-App*); el ciclo de recuperación (ruta, versiones, copia pendiente) vive repartido entre parciales de `MainWindow` sin pruebas: servicio de documento sin WinUI (tarea para C o D6).
-- Docs: dos listas activas de pruebas a mano para B/B′ con frases caducadas; `diseno.md` §4 describe como «Falta» lo ya hecho. *En marcha (RB-Esquema).*
 
 Preguntas nuevas para Daniel: al cambiar de modelo por valor, ¿basta compartir prefijo, modelo eléctrico y pines, o deben coincidir también límites, polaridad y familia (y pedir confirmación si cambian)?; ¿la separación de patas es libre o debe respetar el largo del alambre de cada pieza?; ¿una medida anotada sigue a la pieza al renombrarla o borrarla, o conserva los nombres históricos?
 

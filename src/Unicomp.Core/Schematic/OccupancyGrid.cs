@@ -3,14 +3,15 @@ using Unicomp.Core.Geometry;
 namespace Unicomp.Core.Schematic;
 
 /// <summary>
-/// Rejilla de ocupación del esquema en puntos enteros: por dentro de un símbolo no pasa ningún cable, su margen de etiqueta
+/// Rejilla de ocupación del esquema a medio paso (los pines laterales de la fuente van a ±0,5): por dentro de un símbolo no pasa ningún cable, su margen de etiqueta
 /// y los puntos por donde ya va otro cable cuestan. <see cref="Route"/> traza una polilínea ortogonal de coste mínimo
 /// (Dijkstra sobre punto y dirección, con precio por codo), así sale en L cuando puede, en Z cuando no, y cruza solo si rodear cuesta más.
 /// </summary>
 internal sealed class OccupancyGrid
 {
     private const byte Blocked = 1, Margin = 2, Label = 4, Wire = 8;
-    private const int BendCost = 2, MarginCost = 2, LabelCost = 6, CrossingCost = 4;
+    private const int Scale = 2;
+    private const int BendCost = 2 * Scale, MarginCost = 2, LabelCost = 6, CrossingCost = 4;
     private static readonly int[] Dx = [1, 0, -1, 0];
     private static readonly int[] Dy = [0, 1, 0, -1];
     private readonly int _minX, _minY, _width, _height;
@@ -28,10 +29,10 @@ internal sealed class OccupancyGrid
         }
         foreach (var p in points) Include(p);
         if (minX > maxX) (minX, minY, maxX, maxY) = (0, 0, 0, 0);
-        _minX = (int)MathF.Floor(minX) - 2;
-        _minY = (int)MathF.Floor(minY) - 2;
-        _width = (int)MathF.Ceiling(maxX) + 2 - _minX + 1;
-        _height = (int)MathF.Ceiling(maxY) + 2 - _minY + 1;
+        _minX = (int)MathF.Floor(minX * Scale) - 2 * Scale;
+        _minY = (int)MathF.Floor(minY * Scale) - 2 * Scale;
+        _width = (int)MathF.Ceiling(maxX * Scale) + 2 * Scale - _minX + 1;
+        _height = (int)MathF.Ceiling(maxY * Scale) + 2 * Scale - _minY + 1;
         _cells = new byte[_width * _height];
         foreach (var ((min, max), label) in symbols)
         {
@@ -47,7 +48,7 @@ internal sealed class OccupancyGrid
         for (var i = 1; i < points.Count; i++)
         {
             var (a, b) = (points[i - 1], points[i]);
-            var n = Math.Max(1, (int)MathF.Round(MathF.Max(MathF.Abs(b.X - a.X), MathF.Abs(b.Y - a.Y))));
+            var n = Math.Max(1, (int)MathF.Round(MathF.Max(MathF.Abs(b.X - a.X), MathF.Abs(b.Y - a.Y)) * Scale));
             for (var k = 0; k <= n; k++)
             {
                 var (x, y) = Cell(new Point2(a.X + (b.X - a.X) * k / n, a.Y + (b.Y - a.Y) * k / n));
@@ -101,7 +102,7 @@ internal sealed class OccupancyGrid
     {
         var cells = new List<Point2>();
         for (var s = state; s >= 0; s = previous[s] - 1)
-            cells.Add(new Point2(s / 4 % _width + _minX, s / 4 / _width + _minY));
+            cells.Add(new Point2((float)(s / 4 % _width + _minX) / Scale, (float)(s / 4 / _width + _minY) / Scale));
         cells.Reverse();
         var path = new List<Point2> { from };
         for (var i = 1; i < cells.Count - 1; i++)
@@ -116,12 +117,12 @@ internal sealed class OccupancyGrid
     private void Mark(float x1, float y1, float x2, float y2, byte flag)
     {
         const float eps = 1e-3f;
-        for (var y = (int)MathF.Ceiling(y1 - eps); y <= (int)MathF.Floor(y2 + eps); y++)
-            for (var x = (int)MathF.Ceiling(x1 - eps); x <= (int)MathF.Floor(x2 + eps); x++)
+        for (var y = (int)MathF.Ceiling(y1 * Scale - eps); y <= (int)MathF.Floor(y2 * Scale + eps); y++)
+            for (var x = (int)MathF.Ceiling(x1 * Scale - eps); x <= (int)MathF.Floor(x2 * Scale + eps); x++)
                 if (Inside(x, y)) _cells[Index(x, y)] |= flag;
     }
 
-    private static (int X, int Y) Cell(Point2 p) => ((int)MathF.Round(p.X), (int)MathF.Round(p.Y));
+    private static (int X, int Y) Cell(Point2 p) => ((int)MathF.Round(p.X * Scale), (int)MathF.Round(p.Y * Scale));
 
     private bool Inside(int x, int y) => x >= _minX && y >= _minY && x < _minX + _width && y < _minY + _height;
 
