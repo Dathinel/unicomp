@@ -24,7 +24,9 @@ public sealed class Breadboard
     public BreadboardKind Kind { get; }
     public int Columns { get; }
     public int RailHoles { get; }
-    public int NetCount => Columns * 2 + RailRows.Length;
+    /// <summary>Rieles partidos por la mitad (algunas 830 vienen así). Provisional (D-003): por defecto continuos, sin guardar en el montaje ni elegir en la app.</summary>
+    public bool SplitRails { get; init; }
+    public int NetCount => Columns * 2 + RailRows.Length * (SplitRails ? 2 : 1);
     public int HoleCount => Columns * TerminalRows.Length + RailHoles * RailRows.Length;
 
     public Breadboard(BreadboardKind kind)
@@ -43,8 +45,8 @@ public sealed class Breadboard
         if (!IsValid(h)) throw new ArgumentOutOfRangeException(nameof(h), $"Hueco {h} fuera de la protoboard.");
         var r = Array.IndexOf(TerminalRows, h.Row);
         if (r >= 0) return (r < 5 ? 0 : Columns) + h.Column;
-        // shortcut: cada riel es una sola red; algunas 830 lo parten en el medio, se contempla cuando haya catálogo de protoboards
-        return Columns * 2 + Array.IndexOf(RailRows, h.Row) + 1;
+        var half = SplitRails && h.Column > RailHoles / 2 ? RailRows.Length : 0;
+        return Columns * 2 + Array.IndexOf(RailRows, h.Row) + half + 1;
     }
 
     public IEnumerable<Hole> Holes()
