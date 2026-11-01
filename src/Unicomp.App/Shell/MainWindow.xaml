@@ -17,6 +17,26 @@
     Title="Unicomp">
 
     <Grid x:Name="Root" Background="{StaticResource BackgroundBrush}">
+        <Grid.Resources>
+            <!-- Menú contextual del lienzo (diseno.md §3.2), uno por lo que hay bajo el clic derecho; mismos ids que el teclado. -->
+            <MenuFlyout x:Key="ComponentMenu">
+                <MenuFlyoutItem Text="Rotar" Tag="edit.rotate" Click="OnActionClick" />
+                <MenuFlyoutItem Text="Voltear" Tag="edit.flip" Click="OnActionClick" />
+                <MenuFlyoutItem Text="Cambiar valor…" Tag="edit.editValue" Click="OnActionClick" />
+                <MenuFlyoutItem Text="Duplicar" Tag="edit.duplicate" Click="OnActionClick" />
+                <MenuFlyoutSeparator />
+                <MenuFlyoutItem Text="Borrar" Tag="edit.delete" Click="OnActionClick" />
+            </MenuFlyout>
+            <MenuFlyout x:Key="WireMenu">
+                <MenuFlyoutItem Text="Borrar" Tag="edit.delete" Click="OnActionClick" />
+            </MenuFlyout>
+            <MenuFlyout x:Key="EmptyMenu">
+                <MenuFlyoutItem Text="Pegar" Tag="edit.paste" Click="OnActionClick" />
+                <MenuFlyoutSeparator />
+                <MenuFlyoutItem Text="Encuadrar" Tag="view.fit" Click="OnActionClick" />
+                <MenuFlyoutItem Text="Cenital" Tag="view.top" Click="OnActionClick" />
+            </MenuFlyout>
+        </Grid.Resources>
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
@@ -40,18 +60,56 @@
             </StackPanel>
         </InfoBar>
 
-        <Border Grid.Row="2" Height="36" Background="{StaticResource BarBrush}" BorderBrush="{StaticResource StrokeBrush}" BorderThickness="0,1,0,1">
-            <StackPanel x:Name="Toolbar" Orientation="Horizontal" Spacing="8" Padding="8,0" VerticalAlignment="Center">
-                <ToggleButton x:Name="WireButton" Content="Cable" Tag="mode.wire" Click="OnActionClick" />
-                <StackPanel x:Name="Palette" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center" />
-                <ToggleButton x:Name="MeasureButton" Content="Medir" Tag="mode.measure" Click="OnActionClick" />
-                <Rectangle Style="{StaticResource ToolbarSeparatorStyle}" />
-                <ToggleButton x:Name="FlowButton" Content="Corriente" Tag="sim.flow" Click="OnActionClick" />
-                <Button Content="Reiniciar" Tag="sim.reset" Click="OnActionClick" />
-                <Rectangle Style="{StaticResource ToolbarSeparatorStyle}" />
-                <RadioButton x:Name="AssemblyTab" Content="Montaje" IsChecked="True" Tag="view.assembly" Style="{StaticResource PanelTabStyle}" Click="OnActionClick" />
-                <RadioButton x:Name="SchematicTab" Content="Esquema" Tag="view.schematic" Style="{StaticResource PanelTabStyle}" Click="OnActionClick" />
-            </StackPanel>
+        <!-- Fila 2: barra de herramientas de diseno.md §3.3, solo glifos (Theme/Icons.xaml); la pista con la tecla la pone el registro de atajos. -->
+        <Border Grid.Row="2" Height="36" Background="{StaticResource BarBrush}" BorderBrush="{StaticResource StrokeBrush}" BorderThickness="0,1,0,1" Padding="8,0">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <StackPanel x:Name="Toolbar" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
+                    <ToggleButton x:Name="SelectButton" Content="{StaticResource SelectIcon}" Tag="mode.select" Style="{StaticResource ToolToggleButtonStyle}" Click="OnActionClick" AutomationProperties.Name="Seleccionar" />
+                    <ToggleButton x:Name="WireButton" Content="{StaticResource WireIcon}" Tag="mode.wire" Style="{StaticResource ToolToggleButtonStyle}" Click="OnActionClick" AutomationProperties.Name="Cable" />
+                    <Button x:Name="WireColorButton" Style="{StaticResource ToolButtonStyle}" Width="18" AutomationProperties.Name="Color del cable">
+                        <Border x:Name="WireSwatch" Width="10" Height="10" CornerRadius="{StaticResource UnicompCornerRadius}" BorderBrush="{StaticResource ControlBorderBrush}" BorderThickness="1" />
+                        <Button.Flyout>
+                            <Flyout>
+                                <StackPanel x:Name="Palette" Orientation="Horizontal" Spacing="4" />
+                            </Flyout>
+                        </Button.Flyout>
+                    </Button>
+                    <ToggleButton x:Name="MeasureButton" Content="{StaticResource MeasureIcon}" Tag="mode.measure" Style="{StaticResource ToolToggleButtonStyle}" Click="OnActionClick" AutomationProperties.Name="Medir" />
+                    <ToggleButton Content="{StaticResource HandIcon}" Tag="mode.hand" Style="{StaticResource ToolToggleButtonStyle}" Click="OnActionClick" AutomationProperties.Name="Mano" />
+                    <Rectangle Style="{StaticResource ToolbarSeparatorStyle}" />
+                    <Button Content="{StaticResource RotateIcon}" Tag="edit.rotate" Style="{StaticResource ToolButtonStyle}" Click="OnActionClick" AutomationProperties.Name="Rotar" />
+                    <Button x:Name="FlipButton" Content="{StaticResource FlipIcon}" Tag="edit.flip" Style="{StaticResource ToolButtonStyle}" Click="OnActionClick" AutomationProperties.Name="Voltear" />
+                    <Button Content="{StaticResource DuplicateIcon}" Tag="edit.duplicate" Style="{StaticResource ToolButtonStyle}" Click="OnActionClick" AutomationProperties.Name="Duplicar" />
+                    <Button Content="{StaticResource DeleteIcon}" Tag="edit.delete" Style="{StaticResource ToolButtonStyle}" Click="OnActionClick" AutomationProperties.Name="Borrar" />
+                    <Rectangle Style="{StaticResource ToolbarSeparatorStyle}" />
+                    <Button x:Name="UndoButton" Content="{StaticResource UndoIcon}" Tag="edit.undo" Style="{StaticResource ToolButtonStyle}" Click="OnActionClick" AutomationProperties.Name="Deshacer" />
+                    <Button x:Name="RedoButton" Content="{StaticResource RedoIcon}" Tag="edit.redo" Style="{StaticResource ToolButtonStyle}" Click="OnActionClick" AutomationProperties.Name="Rehacer" />
+                    <Rectangle Style="{StaticResource ToolbarSeparatorStyle}" />
+                    <Button Content="{StaticResource FitIcon}" Tag="view.fit" Style="{StaticResource ToolButtonStyle}" Click="OnActionClick" AutomationProperties.Name="Encuadrar" />
+                    <Button Content="{StaticResource TopViewIcon}" Tag="view.top" Style="{StaticResource ToolButtonStyle}" Click="OnActionClick" AutomationProperties.Name="Cenital" />
+                    <ToggleButton Content="{StaticResource GridIcon}" Tag="view.grid" Style="{StaticResource ToolToggleButtonStyle}" Click="OnActionClick" AutomationProperties.Name="Rejilla" />
+                    <ToggleButton Content="{StaticResource PinLabelsIcon}" Tag="view.pinLabels" Style="{StaticResource ToolToggleButtonStyle}" Click="OnActionClick" AutomationProperties.Name="Nombres de pines" />
+                    <Button Content="{StaticResource LayersIcon}" Style="{StaticResource ToolButtonStyle}" ToolTipService.ToolTip="Capas" AutomationProperties.Name="Capas">
+                        <Button.Flyout>
+                            <MenuFlyout>
+                                <MenuFlyoutItem Text="Cables" Tag="view.layerWires" Click="OnActionClick" />
+                                <MenuFlyoutItem Text="Etiquetas" Tag="view.layerLabels" Click="OnActionClick" />
+                                <MenuFlyoutItem Text="Avisos" Tag="view.layerWarnings" Click="OnActionClick" />
+                                <MenuFlyoutItem Text="Marcadores de guía" Tag="view.layerGuide" Click="OnActionClick" />
+                            </MenuFlyout>
+                        </Button.Flyout>
+                    </Button>
+                </StackPanel>
+                <StackPanel x:Name="ViewTabs" Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                    <RadioButton x:Name="AssemblyTab" Content="{StaticResource AssemblyViewIcon}" GroupName="view" IsChecked="True" Tag="view.assembly" Style="{StaticResource ToolTabStyle}" Click="OnActionClick" AutomationProperties.Name="Montaje" />
+                    <RadioButton x:Name="SchematicTab" Content="{StaticResource SchematicViewIcon}" GroupName="view" Tag="view.schematic" Style="{StaticResource ToolTabStyle}" Click="OnActionClick" AutomationProperties.Name="Esquema" />
+                    <RadioButton x:Name="SplitTab" Content="{StaticResource SplitViewIcon}" GroupName="view" Tag="view.split" Style="{StaticResource ToolTabStyle}" Click="OnActionClick" AutomationProperties.Name="Dividido" />
+                </StackPanel>
+            </Grid>
         </Border>
 
         <Grid x:Name="MainArea" Grid.Row="3">
@@ -119,7 +177,7 @@
                     </Grid.RowDefinitions>
                     <Grid Style="{StaticResource PanelHeaderStyle}" Height="44">
                         <TextBlock x:Name="ModalTitle" Style="{StaticResource HeaderTextStyle}" />
-                        <Button Style="{StaticResource ToolButtonStyle}" HorizontalAlignment="Right" Content="&#xE711;" Click="OnCloseModal"
+                        <Button Style="{StaticResource ToolButtonStyle}" HorizontalAlignment="Right" Content="{StaticResource CloseIcon}" Click="OnCloseModal"
                                 ToolTipService.ToolTip="Cerrar (Esc)" AutomationProperties.Name="Cerrar" />
                     </Grid>
                     <ContentPresenter x:Name="ModalContent" Grid.Row="1" />

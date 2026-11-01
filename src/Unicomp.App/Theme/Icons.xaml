@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Iconos de la barra de herramientas y de las vistas (diseno.md §3.3): glifos de Segoe Fluent Icons, fuente del
+    sistema que no se redistribuye. Un botón los usa como Content con ToolButtonStyle, ToolToggleButtonStyle o
+    ToolTabStyle, que ponen la fuente de iconos; el nombre accesible y la pista van en el botón.
+-->
+<ResourceDictionary
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <!-- Modos -->
+    <x:String x:Key="SelectIcon">&#xE8B0;</x:String>
+    <x:String x:Key="WireIcon">&#xE95F;</x:String>
+    <x:String x:Key="MeasureIcon">&#xED5E;</x:String>
+    <x:String x:Key="HandIcon">&#xECE9;</x:String>
+
+    <!-- Edición -->
+    <x:String x:Key="RotateIcon">&#xE7AD;</x:String>
+    <x:String x:Key="FlipIcon">&#xE8AB;</x:String>
+    <x:String x:Key="DuplicateIcon">&#xE8C8;</x:String>
+    <x:String x:Key="DeleteIcon">&#xE74D;</x:String>
+    <x:String x:Key="UndoIcon">&#xE7A7;</x:String>
+    <x:String x:Key="RedoIcon">&#xE7A6;</x:String>
+
+    <!-- Cámara y capas -->
+    <x:String x:Key="FitIcon">&#xE9A6;</x:String>
+    <x:String x:Key="TopViewIcon">&#xE80A;</x:String>
+    <x:String x:Key="GridIcon">&#xF0E2;</x:String>
+    <x:String x:Key="PinLabelsIcon">&#xE8EC;</x:String>
+    <x:String x:Key="LayersIcon">&#xE81E;</x:String>
+
+    <!-- Vistas -->
+    <x:String x:Key="AssemblyViewIcon">&#xF2AE;</x:String>
+    <x:String x:Key="SchematicViewIcon">&#xE950;</x:String>
+    <x:String x:Key="SplitViewIcon">&#xED71;</x:String>
+
+    <!-- Comunes -->
+    <x:String x:Key="CloseIcon">&#xE711;</x:String>
+    <x:String x:Key="ChevronDownIcon">&#xE96E;</x:String>
+</ResourceDictionary>

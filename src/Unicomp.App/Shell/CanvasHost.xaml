@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-    El lienzo: montaje 3D y, encima cuando toca, el esquema (que conserva el SwapChainPanel con su tamaño debajo, así no
-    se redimensiona a cero al cambiar de vista). Es enfocable porque el SwapChainPanel no lo es: toma el foco al pulsar
-    y lo muestra con un borde de la paleta (diseno.md §2).
+    El lienzo (diseno.md §3.2): montaje 3D, esquema o los dos lado a lado (Dividido). En Esquema el 3D se oculta y deja
+    de pintar (Assembly3DView.Active). Es enfocable porque el SwapChainPanel no lo es: toma el foco al pulsar y lo
+    muestra con un borde de la paleta (diseno.md §2).
 -->
 <UserControl
     x:Class="Unicomp.App.Shell.CanvasHost"
@@ -13,8 +13,13 @@
 
     <Border x:Name="Frame" BorderThickness="1" BorderBrush="{StaticResource TransparentBrush}">
         <Grid>
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition x:Name="AssemblyColumn" Width="*" />
+                <ColumnDefinition x:Name="SchematicColumn" Width="0" />
+            </Grid.ColumnDefinitions>
             <canvas:Assembly3DView x:Name="Assembly" x:FieldModifier="internal" />
-            <canvas:SchematicView x:Name="Schematic" x:FieldModifier="internal" Visibility="Collapsed" />
+            <canvas:SchematicView x:Name="Schematic" x:FieldModifier="internal" Grid.Column="1" Visibility="Collapsed" />
+            <Rectangle x:Name="SplitLine" Grid.Column="1" Width="1" HorizontalAlignment="Left" Fill="{StaticResource StrokeBrush}" Visibility="Collapsed" />
         </Grid>
     </Border>
 </UserControl>

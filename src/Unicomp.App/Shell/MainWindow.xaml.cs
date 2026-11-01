@@ -1,5 +1,6 @@
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Rodaje.App.Services;
 using Rodaje.App.Shell;
@@ -49,7 +50,7 @@ internal sealed partial class MainWindow : Window, IShellHost
         Closed += (_, _) => { _closed = true; _services?.Session.Live.Dispose(); Canvas.Assembly.StopRendering(); };
         LoadCatalog();
         SetUpSelfTest(selfTest, measure);
-        Refresh();
+        SetView(_settings.Current.DefaultView);
     }
 
     private EditorSession? Session => _services?.Session;
@@ -100,10 +101,13 @@ internal sealed partial class MainWindow : Window, IShellHost
         HintText.Text = hint ?? session.Notice ?? "";
         TitleBar.SetDocument(DocumentName, HasChanges);
         TitleBar.SetHistory(session.Views.History.CanUndo, session.Views.History.CanRedo);
+        UndoButton.IsEnabled = session.Views.History.CanUndo;
+        RedoButton.IsEnabled = session.Views.History.CanRedo;
+        FlipButton.IsEnabled = Canvas.ShowingSchematic;
         SyncModeButtons();
     }
 
-    /// <summary>Los botones Cable, Medir y Simular reflejan el modo de la sesión.</summary>
+    /// <summary>Los botones Seleccionar, Cable (con su color), Medir y Simular reflejan el modo de la sesión.</summary>
     private void SyncModeButtons()
     {
         if (Session is not { } session)
@@ -111,8 +115,12 @@ internal sealed partial class MainWindow : Window, IShellHost
             return;
         }
 
+        SelectButton.IsChecked = session.Mode is not (EditorMode.Wire or EditorMode.Measure);
         WireButton.IsChecked = session.Mode == EditorMode.Wire;
         MeasureButton.IsChecked = session.Mode == EditorMode.Measure;
+        // La muestra lleva borde: el cable negro se vería sobre la barra oscura solo así, no tiñendo el glifo.
+        WireSwatch.Background = ThemeResources.Brush(ThemeResources.WireKey(session.WireColor) + "Brush");
+        ToolTipService.SetToolTip(WireColorButton, $"Color del cable: {session.WireColor}");
         TitleBar.SetSimulating(session.Live.Running);
         UpdateSimulationText();
     }
@@ -120,14 +128,17 @@ internal sealed partial class MainWindow : Window, IShellHost
     private void UpdateSimulationText() =>
         SimulationText.Text = Session is { Live.Running: true } s ? $"● Simulando {s.Live.Snapshot?.Time ?? 0:0.00} s" : "";
 
+    /// <summary>La paleta de colores del cable vive en el desplegable junto al botón Cable; el elegido se pinta en el icono y en la muestra.</summary>
     private void FillPalette()
     {
         foreach (var (name, _, _, _) in EditorSession.WireColors)
         {
             var button = new Button { Width = 26, Height = 26, Padding = new Thickness(0), Tag = name, Background = ThemeResources.Brush(ThemeResources.WireKey(name) + "Brush") };
             ToolTipService.SetToolTip(button, "Cable " + name);
+            AutomationProperties.SetName(button, "Cable " + name);
             button.Click += (s, _) =>
             {
+                WireColorButton.Flyout.Hide();
                 if (Session is { } session) { session.WireColor = name; Refresh($"Cable {name}."); }
             };
             Palette.Children.Add(button);

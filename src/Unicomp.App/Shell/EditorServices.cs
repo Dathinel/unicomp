@@ -22,6 +22,17 @@ internal interface IShellHost
 
     /// <summary>Lanza una acción por su id (los <c>Tag</c> de los menús): la vista no sabe cómo se hace.</summary>
     void Invoke(string id);
+
+    /// <summary>El menú contextual del lienzo (diseno.md §3.2) junto al puntero, con los mismos ids que el teclado.</summary>
+    void ShowContextMenu(ContextTarget target, Microsoft.UI.Xaml.UIElement anchor, Windows.Foundation.Point position);
+}
+
+/// <summary>Qué había bajo el clic derecho; cada uno tiene su menú.</summary>
+internal enum ContextTarget
+{
+    Empty,
+    Component,
+    Wire,
 }
 
 /// <summary>

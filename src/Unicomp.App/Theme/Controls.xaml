@@ -9,6 +9,7 @@
       ToolButtonStyle        botón de ícono de las barras (28×28, sin fondo)
       ToolToggleButtonStyle  interruptor de ícono (rejilla, pines, corriente): marcado en verde
       PanelTabStyle          RadioButton como pestaña de panel (Inspector · Guía · Avisos), con subrayado verde
+      ToolTabStyle           pestaña de ícono (segmentado Montaje · Esquema · Dividido de la barra de herramientas)
       PanelHeaderStyle       Grid de cabecera de panel (36 px, fondo de barra)
       ToolbarSeparatorStyle  Rectangle de 1 px entre grupos de la barra de herramientas
 -->
@@ -18,6 +19,7 @@
 
     <ResourceDictionary.MergedDictionaries>
         <ResourceDictionary Source="ms-appx:///Theme/Typography.xaml" />
+        <ResourceDictionary Source="ms-appx:///Theme/Icons.xaml" />
     </ResourceDictionary.MergedDictionaries>
 
     <Style x:Key="BaseButtonStyle" TargetType="Button">
@@ -293,6 +295,13 @@
                 </ControlTemplate>
             </Setter.Value>
         </Setter>
+    </Style>
+
+    <Style x:Key="ToolTabStyle" TargetType="RadioButton" BasedOn="{StaticResource PanelTabStyle}">
+        <Setter Property="Height" Value="28" />
+        <Setter Property="Padding" Value="8,0" />
+        <Setter Property="FontFamily" Value="{StaticResource IconFontFamily}" />
+        <Setter Property="FontSize" Value="{StaticResource IconFontSize}" />
     </Style>
 
     <Style x:Key="PanelHeaderStyle" TargetType="Grid">

@@ -49,5 +49,8 @@ public sealed class PointerGestures
         return (left && _dragged ? CameraGesture.Orbit : CameraGesture.None, dx, dy);
     }
 
+    /// <summary>Desde el último <see cref="Press"/> el ratón recorrió más que el umbral (un clic derecho con arrastre no abre menú).</summary>
+    public bool Dragged => _dragged;
+
     public void Release() => _pressed = false;
 }
