@@ -106,6 +106,7 @@ internal sealed partial class MainWindow
         views.Connect3D(Terminal.Of(new Hole("e", 14)), Terminal.Of(new Hole("e", 20)), "amarillo");
         views.Connect3D(Terminal.Of(new Hole("a", 21)), Terminal.Of(new Hole("top-", 16)), "negro");
         session.ViewsChanged();
+        session.Analysis.Wait();
 
         int symbols = views.Schematic.Symbols.Count;
         int schematicWires = views.Schematic.Wires.Count;
@@ -146,6 +147,7 @@ internal sealed partial class MainWindow
         string dist = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, ".."));
         var guide = GuideJson.ReadFile(Path.Combine(dist, "..", "guias", "led-basico.json"));
         session.OpenGuide(guide);
+        session.Analysis.Wait();
         int advanced = 0;
         while (session.GuideNext())
         {
@@ -209,7 +211,8 @@ internal sealed partial class MainWindow
             string legs = await SelfTestLegsAsync(dist);
             string bench = await SelfTestBenchAsync(Path.Combine(dist, "autoprueba-sin-banco.png"));
             string unplaced = await SelfTestUnplacedAsync();
-            string report = $"gpu: {Canvas.Assembly.AdapterName}\ncuadros: {Canvas.Assembly.FramesPainted}\ntriangulos: {Canvas.Assembly.Triangles}\nms: {_selfTest!.ElapsedMilliseconds}\npng: {width}x{height}\n{alpha}{notices}{views}{arrange}{_selfTestCatalog}{sheet}{thumbnails}{catalog}{autosave}{fc51}{theme}{inspector}{wires}{legs}{bench}{unplaced}{_selfTestReport}";
+            string warnings = await SelfTestWarningsAsync(Path.Combine(dist, "autoprueba-avisos.png"));
+            string report = $"gpu: {Canvas.Assembly.AdapterName}\ncuadros: {Canvas.Assembly.FramesPainted}\ntriangulos: {Canvas.Assembly.Triangles}\nms: {_selfTest!.ElapsedMilliseconds}\npng: {width}x{height}\n{alpha}{notices}{views}{arrange}{_selfTestCatalog}{sheet}{thumbnails}{catalog}{autosave}{fc51}{theme}{inspector}{wires}{legs}{bench}{unplaced}{warnings}{_selfTestReport}";
             File.WriteAllText(Path.Combine(dist, "autoprueba.txt"), report);
             Environment.Exit(0);
         }
@@ -906,6 +909,54 @@ internal sealed partial class MainWindow
             Invoke("view.assembly");
             Refresh();
         }
+    }
+
+    /// <summary>
+    /// C1, sobre un montaje vacío: LED directo a la fuente. Los avisos llegan del Task aparte, la pestaña y la barra de estado cuentan 1,
+    /// la fila desplegada trae las tres frases y «Arreglar» mete una Resistencia_220 en serie (0 avisos, el LED luce); «Solo errores» deja
+    /// la lista como estaba porque es un error. Queda <c>autoprueba-avisos.png</c> con la pestaña abierta antes del arreglo.
+    /// </summary>
+    private async Task<string> SelfTestWarningsAsync(string pngPath)
+    {
+        var session = Session!;
+        session.Clear();
+        var views = session.Views;
+        string led = views.AddComponent("LED_5mm_Rojo", anchor3D: new Hole("c", 20));
+        string supply = views.AddComponent("Fuente_12V_5A");
+        // El LED_5mm_Rojo real clava el ánodo en el ancla (c20) y el cátodo en c21.
+        views.Connect3D(Terminal.Of(new PinRef(supply, "+V1")), Terminal.Of(new Hole("a", 20)), "rojo");
+        views.Connect3D(Terminal.Of(new PinRef(supply, "-V1")), Terminal.Of(new Hole("a", 21)), "negro");
+        session.ViewsChanged();
+        session.Analysis.Wait();
+        ShowWarnings(led);
+        Refresh();
+        var warning = session.Warnings.FirstOrDefault(w => w.Code == "LED_SIN_RESISTENCIA") ?? throw new InvalidDataException($"Autoprueba: sin LED_SIN_RESISTENCIA ({string.Join(", ", session.Warnings.Select(w => w.Code))}).");
+        var text = Core.Warnings.WarningTexts.Explain(warning);
+        if (session.Warnings.Count != 1 || WarningsTab.Content as string != "Avisos (1)" || WarningCountText.Text != "⚠ 1" || !Core.Warnings.WarningFixes.CanFix(views, warning))
+        {
+            throw new InvalidDataException($"Autoprueba: {session.Warnings.Count} avisos, pestaña «{WarningsTab.Content}», barra «{WarningCountText.Text}» (se esperaban 1, «Avisos (1)» y «⚠ 1» con arreglo).");
+        }
+
+        await Task.Delay(300);
+        byte[] pixels = CaptureWindow(out int w, out int h);
+        File.WriteAllBytes(pngPath, await PngImage.EncodeAsync(pixels, w, h));
+
+        if (!session.Fix(warning))
+        {
+            throw new InvalidDataException($"Autoprueba: «Arreglar» falló: {session.Notice}");
+        }
+
+        session.Analysis.Wait();
+        Refresh();
+        var resistor = views.Circuit.Components.FirstOrDefault(c => c.DefinitionId == "Resistencia_220");
+        var snapshot = session.Live.Advance(0.05);
+        if (session.Warnings.Count != 0 || resistor is null || snapshot.Leds[led].State == LedState.Off || WarningsTab.Content as string != "Avisos")
+        {
+            throw new InvalidDataException($"Autoprueba: tras arreglar quedan {session.Warnings.Count} avisos, resistencia {resistor?.Reference ?? "ninguna"}, LED {snapshot.Leds[led].State} (se esperaban 0, una Resistencia_220 y el LED encendido).");
+        }
+
+        ShowInspectorTab();
+        return $"avisos: «{text.Title}» con qué/por qué/cómo, arreglado con {resistor.Reference} en serie ({snapshot.Current(led) * 1000:0.0} mA, LED {snapshot.Leds[led].State}); captura {w}x{h}\n";
     }
 
     /// <summary>La ventana tal como la compone Windows (PrintWindow con el SwapChainPanel incluido): no depende de qué haya encima.</summary>

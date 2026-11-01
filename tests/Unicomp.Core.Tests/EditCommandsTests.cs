@@ -156,6 +156,7 @@ public class EditCommandsTests
         Assert.Equal("negro", s.SuggestedWireColor(Terminal.Of(new Hole("top-", 8))));
         s.Views.Connect3D(Terminal.Of(new Hole("top-", 8)), Terminal.Of(new Hole("a", 10)), "rojo");
         s.ViewsChanged();
+        s.Settle();
         var warning = Assert.Single(s.Warnings, w => w.Code == WireColorPolicy.Code);
         Assert.Equal("c2", warning.ComponentId);
     }
@@ -167,6 +168,7 @@ public class EditCommandsTests
         var v = s.Views.AddComponent("fuente_dc");
         s.Views.Connect3D(Terminal.Of(new PinRef(v, "-")), Terminal.Of(new Hole("top-", 3)), "negro");
         s.ViewsChanged();
+        s.Settle();
         Assert.DoesNotContain(s.Warnings, w => w.Code == WireColorPolicy.Code);
         var wire = Assert.Single(s.Views.Layout.Wires).Id;
         var version = s.Views.ElectricalVersion;
@@ -175,13 +177,16 @@ public class EditCommandsTests
 
         s.Views.SetWireColor(wire, "rojo");
         s.ViewsChanged();
+        s.Settle();
         Assert.Equal(wire, Assert.Single(s.Warnings, w => w.Code == WireColorPolicy.Code).ComponentId);
         Assert.Equal(version, s.Views.ElectricalVersion);
         Assert.Same(snapshot, s.Live.Snapshot);
         s.Undo();
+        s.Settle();
         Assert.DoesNotContain(s.Warnings, w => w.Code == WireColorPolicy.Code);
         Assert.Same(snapshot, s.Live.Snapshot);
         s.Redo();
+        s.Settle();
         Assert.Equal(wire, Assert.Single(s.Warnings, w => w.Code == WireColorPolicy.Code).ComponentId);
         Assert.Same(snapshot, s.Live.Snapshot);
     }

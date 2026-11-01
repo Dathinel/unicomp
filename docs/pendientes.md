@@ -13,10 +13,10 @@ Preguntas para Daniel: ¿colisión de cuerpos entre piezas o solo huecos?; ¿rie
 
 ## Tras las rondas 0 y A (1-nov; cifras en `experimentos.md` §5-6, verificación en `CHANGELOG.md`)
 
-- Tras B0 (`NearestHole` en O(1); `experimentos.md` §5) lo que pesa en cada edición ya no son las patas (`PinHoles` de las 20 piezas: 16 µs; `Fill`: 0,1 ms) sino las instantáneas JSON de deshacer (dos `Write` y un `Read`, ~1,7 ms) y, en los avisos con `Layout3D`, la comprobación de colores: `NetBuilder.PinsOf` por cada cable recorre todos los pines con claves de texto (~1 ms con 30 cables; para C1).
+- Tras B0 (`NearestHole` en O(1); `experimentos.md` §5) lo que pesa en cada edición ya no son las patas (`PinHoles` de las 20 piezas: 16 µs; `Fill`: 0,1 ms) sino las instantáneas JSON de deshacer (dos `Write` y un `Read`, ~1,7 ms). Los avisos y `GuideProgress` ya no van en el hilo que edita (C1) y `NetBuilder.PinsOf` indexa por red.
 - `guias/led-con-pulsador.json` coloca el pulsador con las patas 1-2 a 4,5 mm cruzando el canal: va girado 90° a caballo del canal (arreglar en C2 con `GuideValidator`).
 - LCD_1602, OLED y HC-SR501 (header debajo) no traen `asiento_mm`: el plástico del header queda 0,5 mm hundido; ponerlo en sus `.blend` como el ESP32 y regenerar la biblioteca.
-- `GuideProgress` se recalcula en cada lectura (0,44 ms con 20 piezas): cachear por `ElectricalVersion` en C2. C3 debe escribir en `LiveSimulation` directo y no por `CircuitViews.Edit` (lo caro es el camino de edición, no rearmar el MNA: 0,06 ms).
+- C3 debe escribir en `LiveSimulation` directo y no por `CircuitViews.Edit` (lo caro es el camino de edición, no rearmar el MNA: 0,06 ms).
 - `DialogGate.cs`, `SettingsStore.cs`, `Controls.xaml`, `Typography.xaml` y `KeyboardShortcutHost.cs` son reescrituras «con el mismo patrón» con 73-91 % de líneas largas iguales a Rodaje; no se pueden enlazar tal cual. Daniel decide si ese parecido vale (pregunta 3 de `diseno.md` §6).
 - Cifras: exe 9,9 → 11,4 MB y `dist\` 66,9 → 68,5 MB entre 0.2 y A6 (presupuesto 80 MB; D5 vigila). `CHANGELOG.md` «Inventario al 31-oct» es una foto fechada con cifras viejas.
 - `ThemeResources.Brush`/`SolidColor` castean con `As<T>`: el cast directo de `externo/rodaje` rompe bajo Native AOT (allí funciona por otros usos de `SolidColorBrush`). No volver a copiarlo.
@@ -35,7 +35,7 @@ Preguntas nuevas para Daniel: al cambiar de modelo por valor, ¿basta compartir 
 - Fps con animación de corriente 236 → 145-172 (`RebuildFlowMesh` 6-7 ms por cuadro tras B8; tope 60): si C3 lo empeora, tarea de recorte.
 - `InspectorSection.xaml.cs` (B6) es el de Rodaje con miembros quitados (73 % de líneas iguales), como `SettingsStore` (94 %) y `Typography.xaml` (89 %): pregunta 3 de `diseno.md` §6.
 - Tras el arreglo del símbolo de la fuente (los siete pines tienen extremo), los cinco sin usar (+V2, −V2, L, N, PE) salen como puntos en columna a la izquierda del símbolo: decidir si se ocultan los de red (L, N, PE) o se rotulan. Pregunta para Daniel.
-- De B0: lo que queda de cada edición ya no son las patas sino las instantáneas JSON de deshacer (~1,7 ms) y `NetBuilder.PinsOf` por cable en los avisos con `Layout3D` (~1 ms con 30 cables): para C1.
+- De B0: lo que queda de cada edición en el hilo que edita son las instantáneas JSON de deshacer (~1,7 ms); los avisos van aparte desde C1.
 
 ## Revisión de bloque de las rondas 0 y A (codex, 1-nov)
 
@@ -52,7 +52,7 @@ Preguntas nuevas para Daniel: el InfoBar lleva desde C0-doc una política provis
 - `GlbReader` ignora texturas e imágenes; `dist/Unicomp` arrastra DLL del Windows App SDK sin usar; el atlas de etiquetas tiene 256 celdas.
 - La colisión entre piezas solo mira huecos de patas; la huella del exportador solo cubre patas y machos (módulos con header horizontal como el FC-51 se apoyan sin clavarse).
 - Los bucks (OUT+ ajustable) no se simulan como fuente; las cadenas buck → ESP32 solo alimentan si el buck va antes en la lista (D-003); la autoprueba mide 12 V porque la biblioteca solo tiene `Fuente_12V_5A`; DHT11 y LDR no están en la biblioteca de Blender.
-- El clic en el icono de aviso selecciona la pieza pero no abre la pestaña Avisos (C1); el globo del aviso se abre por `ToolTip.IsOpen` sin probar con ratón; la rejilla (G) es la del 3D, el esquema no la tiene; +/− y Ctrl+0 del teclado siguen sin acción; la corriente por cable es la del primer componente de su red (vale en serie, no en nudos); alternar el pulsador reconstruye el simulador (C y L a cero); avisos y reconstrucción van en el hilo de la UI tras cada edición eléctrica (1,7 ms con 20 piezas, `experimentos.md` §5).
-- La guía no exige el color del cable; el símbolo del pulsador dibuja 2 de sus 4 patas; «Abrir guía…» arranca en Documentos; `GuideProgress` se recalcula entero en cada `Refresh`.
+- El globo del aviso se abre por `ToolTip.IsOpen` sin probar con ratón; la rejilla (G) es la del 3D, el esquema no la tiene; +/− y Ctrl+0 del teclado siguen sin acción; la corriente por cable es la del primer componente de su red (vale en serie, no en nudos); alternar el pulsador reconstruye el simulador (C y L a cero); «Arreglar» del LED sin resistencia pone siempre 220 Ω (con la fuente de 12 V de la biblioteca el LED queda en sobrecarga: la resistencia calculada es de C3) y no actúa si otra pieza comparte la tira del ánodo.
+- La guía no exige el color del cable; el símbolo del pulsador dibuja 2 de sus 4 patas; «Abrir guía…» arranca en Documentos.
 - El baricentro del esquema solo actúa al colocar varios a la vez; mover un símbolo vuelve a trazar sus propios cables (los vértices movidos de esos cables se pierden; los de los demás no); el enrutado del esquema cruza cables si rodear cuesta más (coste por cruce, no prohibición) y dos cables del mismo pin pueden compartir tramo.
 - En astables con BJT Newton no converge en algunos subpasos (se acepta).

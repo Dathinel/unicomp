@@ -96,6 +96,7 @@ public class LiveSimulationTests
         s.Views.Connect3D(Terminal.Of(new Hole("e", 14)), Terminal.Of(new Hole("e", 21)));
         s.Views.Connect3D(Terminal.Of(new Hole("a", 20)), Terminal.Of(new Hole("top-", 16)));
         s.ViewsChanged();
+        s.Settle();
         Assert.Empty(s.Warnings);
 
         // Ohmios con la simulación parada entre los extremos de la resistencia.
@@ -135,6 +136,7 @@ public class LiveSimulationTests
         s.Views.Connect3D(Terminal.Of(new PinRef(supply, "+")), Terminal.Of(new Hole("a", 21)));
         s.Views.Connect3D(Terminal.Of(new PinRef(supply, "-")), Terminal.Of(new Hole("a", 20)));
         s.ViewsChanged();
+        s.Settle();
         Assert.Contains(s.Warnings, w => w.Code == "LED_SIN_RESISTENCIA");
         var icon = Assert.Single(s.WarningIcons());
         Assert.Equal("LED1", icon.Reference);

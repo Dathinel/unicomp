@@ -1,0 +1,53 @@
+namespace Unicomp.Core.Warnings;
+
+/// <summary>Un aviso explicado para el panel Avisos (diseno.md §3.6): título corto, qué pasa (el mensaje de la regla, con sus cifras), por qué y cómo arreglarlo.</summary>
+public sealed record WarningExplanation(string Title, string What, string Why, string How);
+
+/// <summary>Título, porqué y cómo de cada regla de <see cref="WarningRules"/> (y <see cref="Editor.WireColorPolicy"/>) por <see cref="CircuitWarning.Code"/>; el qué lo trae el propio aviso. La prueba de cobertura exige una entrada por cada código que las reglas emiten.</summary>
+public static class WarningTexts
+{
+    private static readonly Dictionary<string, (string Title, string Why, string How)> Texts = new(StringComparer.Ordinal)
+    {
+        ["DIP_CANAL"] = ("Integrado sin cruzar el canal",
+            "Las cinco filas de cada columna están unidas por dentro: con las dos hileras de patas en el mismo lado, cada pin queda en corto con el de enfrente.",
+            "Colócalo a caballo del canal central, con una hilera de patas en la fila e y la otra en la f."),
+        ["PIN_A_MEDIAS"] = ("Pata fuera de un hueco",
+            "Una pata que no entra en un hueco no toca ninguna tira: el circuito queda abierto por ahí aunque parezca montado.",
+            "Mueve la pieza para que todas las patas caigan en huecos, o sepárale las patas al paso de la protoboard."),
+        ["SALIDA_CONTRA_SALIDA"] = ("Dos salidas unidas",
+            "Cada salida intenta imponer su propia tensión; si una pone 1 y la otra 0, la corriente entre ellas puede quemar los dos pines.",
+            "Desconecta una de las dos salidas; si las necesitas en el mismo punto, pon una resistencia entre ellas o usa una entrada."),
+        ["SOBRETENSION_PIN"] = ("Tensión mayor de la admitida",
+            "El pin solo aguanta hasta su tensión máxima; por encima se perfora el aislamiento interno y el chip se daña.",
+            "Alimenta esa parte desde una tensión menor o pon un divisor de tensión (dos resistencias) antes del pin."),
+        ["CORTO"] = ("Cortocircuito",
+            "La alimentación y la masa están unidas sin ninguna carga en medio: la corriente solo la limita la fuente y se calienta hasta fallar.",
+            "Busca el cable o la tira que une los dos rieles y quítalo; entre + y − siempre tiene que haber una carga."),
+        ["SIN_GND_COMUN"] = ("Masas separadas",
+            "Las tensiones se miden respecto a la masa: con dos masas sin unir, cada parte del circuito tiene su propio cero y las señales entre ellas no significan nada.",
+            "Une las masas de todos los módulos y de la fuente con un cable al mismo riel."),
+        ["LED_SIN_RESISTENCIA"] = ("LED sin resistencia",
+            "El LED no limita la corriente: en directa deja pasar toda la que da la fuente, muy por encima de sus 20 mA, y se quema en segundos.",
+            "Pon una resistencia en serie (220 Ω o más con 5 V) entre la alimentación y el ánodo."),
+        ["LED_INVERTIDO"] = ("LED al revés",
+            "El LED solo conduce del ánodo (pata larga) al cátodo; al revés bloquea y no luce.",
+            "Gíralo 180° para que el ánodo mire a la alimentación y el cátodo a la masa."),
+        ["ELECTROLITICO_INVERTIDO"] = ("Condensador al revés",
+            "Los electrolíticos tienen polaridad: con el positivo a masa el óxido interno se descompone, se calienta y puede reventar.",
+            "Gíralo: la pata larga (+) a la tensión más alta y la banda marcada (−) a la masa."),
+        [Editor.WireColorPolicy.Code] = ("Color de cable confuso",
+            "El rojo se reserva para la alimentación y el negro para la masa: así el montaje se sigue de un vistazo y no se cruzan al revisarlo.",
+            "Cambia el color del cable a negro desde el inspector o el menú del cable."),
+    };
+
+    /// <summary>Códigos con explicación.</summary>
+    public static IReadOnlyCollection<string> Codes => Texts.Keys;
+
+    /// <summary>Falla si la regla no tiene textos: la prueba de cobertura lo impide.</summary>
+    public static WarningExplanation Explain(CircuitWarning warning)
+    {
+        ArgumentNullException.ThrowIfNull(warning);
+        if (!Texts.TryGetValue(warning.Code, out var t)) throw new KeyNotFoundException($"El aviso {warning.Code} no tiene explicación en WarningTexts.");
+        return new WarningExplanation(t.Title, warning.Message, t.Why, t.How);
+    }
+}

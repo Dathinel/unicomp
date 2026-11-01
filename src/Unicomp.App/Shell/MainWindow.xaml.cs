@@ -11,6 +11,7 @@ using Unicomp.App.Services.Documents;
 using Unicomp.App.Services.Settings;
 using Unicomp.App.Services.Thumbnails;
 using Unicomp.App.Theme;
+using Unicomp.App.Views.Warnings.Logic;
 using Unicomp.Core.Catalog;
 using Unicomp.Core.Editor;
 using Unicomp.Core.Layout3D;
@@ -126,6 +127,9 @@ internal sealed partial class MainWindow : Window, IShellHost
         {
             view.Attach(_services);
         }
+
+        // Los avisos y la guía se calculan en otro hilo; cuando llegan, se repinta lo que depende de ellos.
+        _services.Session.Analyzed += () => DispatcherQueue.TryEnqueue(RefreshAnalysis);
     }
 
     /// <summary>Repinta las dos vistas, los paneles y la barra de estado; <paramref name="hint"/> es la pista del momento.</summary>
@@ -137,15 +141,10 @@ internal sealed partial class MainWindow : Window, IShellHost
             return;
         }
 
-        Canvas.Schematic.Warned = session.Warnings.Select(w => w.ComponentId).ToHashSet();
-        Canvas.Schematic.HighlightPins = session.GuidePins().ToList();
-        Canvas.Schematic.Redraw();
+        RefreshAnalysis();
+        UiTask.Run(session.Analysis); // Si el cálculo de avisos falla, llega al informe de fallos en vez de perderse.
         Inspector.Refresh(Canvas.ShowingSchematic);
-        Guide.Refresh();
         Bench.Refresh();
-        int warnings = Warnings.Refresh();
-        WarningsTab.Content = warnings == 0 ? "Avisos" : $"Avisos ({warnings})";
-        WarningCountText.Text = warnings == 0 ? "" : $"⚠ {warnings}";
         CountText.Text = session.Status;
         HintText.Text = hint ?? session.Notice ?? "";
         TitleBar.SetDocument(DocumentName, HasChanges);
@@ -157,6 +156,24 @@ internal sealed partial class MainWindow : Window, IShellHost
         FlipButton.IsEnabled = Canvas.ShowingSchematic;
         SyncModeButtons();
         NotifyUnplaced(session);
+    }
+
+    /// <summary>Lo que depende de los avisos y del progreso de la guía (C1: llegan de <see cref="EditorSession.Analyzed"/>, fuera del hilo): el borde rojo y los pines resaltados del esquema, la pestaña Guía, la lista de avisos y sus contadores en la pestaña y en la barra de estado.</summary>
+    private void RefreshAnalysis()
+    {
+        if (_closed || Session is not { } session)
+        {
+            return;
+        }
+
+        Canvas.Schematic.Warned = session.Warnings.Select(w => w.ComponentId).ToHashSet();
+        Canvas.Schematic.HighlightPins = session.GuidePins().ToList();
+        Canvas.Schematic.Redraw();
+        Guide.Refresh();
+        int warnings = Warnings.Refresh();
+        WarningsTab.Content = WarningList.TabText(warnings);
+        WarningCountText.Text = WarningList.StatusText(warnings);
+        Canvas.Assembly.Invalidate();
     }
 
     /// <summary>Los botones Seleccionar, Cable (con su color), Medir y Simular reflejan el modo de la sesión.</summary>

@@ -66,8 +66,16 @@ public sealed class EditorSession
     /// <summary>Forma de los cables nuevos; null deja elegir a <see cref="Layout3D.Layout3D.DefaultShape"/> (puente si es corto de hueco a hueco).</summary>
     public WireShape? NewWireShape { get; set; }
     public LiveSimulation Live { get; }
-    /// <summary>Avisos del Circuit actual, al día tras cada edición.</summary>
+    /// <summary>Avisos del Circuit: los calcula <see cref="Analysis"/> fuera del hilo de quien edita y llegan con <see cref="Analyzed"/> (C1); hasta entonces se ven los de la edición anterior.</summary>
     public IReadOnlyList<CircuitWarning> Warnings { get; private set; } = [];
+    /// <summary>Progreso de la guía abierta, del mismo cálculo que los avisos; null sin guía o hasta que termine el primero.</summary>
+    public GuideProgress? GuideProgress { get; private set; }
+    /// <summary>Cálculo en curso de avisos y progreso de guía sobre una copia del montaje; el siguiente cambio lo cancela y lanza otro. Quien necesite el resultado al instante (pruebas, autoprueba) lo espera.</summary>
+    public Task Analysis { get; private set; } = Task.CompletedTask;
+    /// <summary>Salta, en el hilo del cálculo, cuando <see cref="Warnings"/> y <see cref="GuideProgress"/> están al día: la App lo lleva a su hilo y repinta.</summary>
+    public event Action? Analyzed;
+    /// <summary>Pieza cuyo icono de aviso recibió el último clic (la App abre la pestaña Avisos); null si el clic fue a otra cosa.</summary>
+    public string? ClickedWarning { get; private set; }
     public Terminal? ProbeA { get; private set; }
     public Terminal? ProbeB { get; private set; }
     /// <summary>Texto del aviso cuyo icono está bajo el ratón.</summary>
@@ -87,7 +95,6 @@ public sealed class EditorSession
     public string? GuidePath { get; private set; }
     /// <summary>Paso que el alumno tiene delante; avanza con GuideNext solo cuando se cumple.</summary>
     public int GuideStep { get; private set; }
-    public GuideProgress? GuideProgress => Guide is { } g ? GuideRunner.Evaluate(g, Views.Circuit, _catalog) : null;
 
     /// <summary>«N componentes · M cables», con el plural bien (fallo 5 del repaso con ratón).</summary>
     public string Status => $"{Plural(Views.Circuit.Components.Count, "componente")} · {Plural(Views.Layout.Wires.Count, "cable")}";
@@ -397,6 +404,7 @@ public sealed class EditorSession
     public void Click(Ray ray)
     {
         Notice = null;
+        ClickedWarning = null;
         switch (Mode)
         {
             case EditorMode.Place when Placing is { } id && Ghost?.Anchor is { } anchor:
@@ -439,7 +447,7 @@ public sealed class EditorSession
                 break;
             case EditorMode.Select:
                 // El icono de aviso flota sobre la pieza, fuera de su caja: pulsarlo la selecciona.
-                if (WarningIconAt(ray) is { } icon) { Select(icon.Reference); SelectedWire = null; break; }
+                if (WarningIconAt(ray) is { } icon) { Select(icon.Reference); SelectedWire = null; ClickedWarning = icon.Reference; break; }
                 SelectedWire = PickWire(ray);
                 Select(SelectedWire is null ? Pick(ray) : null);
                 // Un pulsador o interruptor se abre y cierra con el clic.
@@ -619,6 +627,7 @@ public sealed class EditorSession
         GuidePath = guide is null ? null : path;
         GuideStep = 0;
         Revision++;
+        AnalyzeWarnings();
     }
 
     /// <summary>Color que la convención sugiere para un cable que sale de ese terminal (rojo con alimentación, negro con tierra), o null.</summary>
@@ -862,9 +871,47 @@ public sealed class EditorSession
         Live.Set(Views.Circuit);
     }
 
+    private int _analysisVersion, _appliedVersion;
+    private readonly object _analysisLock = new();
+
+    /// <summary>Avisos y progreso de guía en un Task sobre la instantánea JSON del montaje (la siguiente edición muta el Assembly en el sitio). Cada cambio sube la versión: el cálculo que la ve superada se abandona y un resultado viejo nunca pisa uno más nuevo.</summary>
     private void AnalyzeWarnings()
     {
-        Warnings = CircuitAnalysis.Warnings(Views.Circuit, _catalog, Views.Layout);
         _warningsVersion = Views.WarningsVersion;
+        int version = Interlocked.Increment(ref _analysisVersion);
+        string json = Views.Snapshot;
+        var guide = Guide;
+        Analysis = Task.Run(() =>
+        {
+            var a = AssemblyJson.Read(json);
+            if (version != Volatile.Read(ref _analysisVersion)) return;
+            var warnings = CircuitAnalysis.Warnings(a.Circuit, _catalog, a.Layout3D);
+            var progress = guide is { } g ? GuideRunner.Evaluate(g, a.Circuit, _catalog) : null;
+            lock (_analysisLock)
+            {
+                if (version < _appliedVersion) return;
+                _appliedVersion = version;
+                Warnings = warnings;
+                GuideProgress = progress;
+            }
+            Analyzed?.Invoke();
+        });
+    }
+
+    /// <summary>«Arreglar» de un aviso (<see cref="WarningFixes"/>) en un paso de deshacer; false con el motivo en <see cref="Notice"/>.</summary>
+    public bool Fix(CircuitWarning warning)
+    {
+        Notice = WarningFixes.Apply(Views, warning);
+        if (Notice is not null) { Revision++; return false; }
+        AfterHistory();
+        return true;
+    }
+
+    /// <summary>Selecciona un cable físico por su id (desde el panel Avisos); null o un id que no existe deselecciona.</summary>
+    public void SelectWire(string? wireId)
+    {
+        SelectedWire = wireId is { } id && Views.Layout.Wires.Any(w => w.Id == id) ? id : null;
+        Select(null);
+        Revision++;
     }
 }
