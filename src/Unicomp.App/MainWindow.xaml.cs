@@ -7,6 +7,8 @@ using Microsoft.UI.Xaml.Media;
 using Unicomp.App.Gpu;
 using Unicomp.Core.Catalog;
 using Unicomp.Core.Geometry;
+using Unicomp.Core.Schematic;
+using Unicomp.Core.Sync;
 using Windows.Foundation;
 using Windows.Graphics.Imaging;
 using Windows.Storage.Streams;
@@ -25,6 +27,8 @@ internal sealed partial class MainWindow : Window
     // dist\Unicomp\Unicomp.exe y dist\biblioteca van juntos.
     private readonly string _libraryDir = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "biblioteca"));
     private LibraryComponent[] _components = [];
+    // Montaje en edición: el esquema edita por CircuitViews; el visor 3D aún solo previsualiza un GLB.
+    private CircuitViews? _views;
     // Autoprueba (--autoprueba): pinta FC-51 sobre la Protoboard_830, vuelca el segundo cuadro a dist\autoprueba.png y sale.
     private readonly System.Diagnostics.Stopwatch? _selfTest;
     private int _framesPainted;
@@ -42,6 +46,7 @@ internal sealed partial class MainWindow : Window
             root.ActualThemeChanged += (_, _) => ApplyCaptionColors();
         }
 
+        SchematicPanel.Status += text => StatusText.Text = text;
         LoadCatalog();
         Viewport.Loaded += (_, _) => StartRendering();
         Viewport.SizeChanged += (_, _) => _dirty = true;
@@ -60,8 +65,11 @@ internal sealed partial class MainWindow : Window
 
         try
         {
-            _components = LibraryCatalog.Read(path).Components
+            var library = LibraryCatalog.Read(path);
+            _components = library.Components
                 .OrderBy(c => c.Category, StringComparer.Ordinal).ThenBy(c => c.Name, StringComparer.Ordinal).ToArray();
+            _views = new CircuitViews(library.ToComponentCatalog());
+            SchematicPanel.Views = _views;
         }
         catch (Exception ex) when (ex is IOException or System.Text.Json.JsonException)
         {
@@ -75,15 +83,33 @@ internal sealed partial class MainWindow : Window
         }
     }
 
-    private void OnCatalogSelected(object sender, SelectionChangedEventArgs e)
+    private void OnCatalogClicked(object sender, ItemClickEventArgs e)
     {
-        int index = CatalogList.SelectedIndex;
-        if (_model is null || index < 0 || index >= _components.Length)
+        int index = CatalogList.Items.IndexOf(e.ClickedItem);
+        if (index < 0 || index >= _components.Length)
         {
             return;
         }
 
         var component = _components[index];
+        if (ShowSchematic.IsChecked == true)
+        {
+            if (_views is null)
+            {
+                return;
+            }
+
+            string reference = _views.AddComponent(component.Id);
+            SchematicPanel.Redraw();
+            StatusText.Text = $"{reference} ({component.Name}) añadido al esquema; arrastra desde un pin a otro para cablear.";
+            return;
+        }
+
+        if (_model is null)
+        {
+            return;
+        }
+
         try
         {
             var mesh = TriangleMesh.FromGlb(GlbReader.Read(Path.Combine(_libraryDir, component.File)));
@@ -96,6 +122,40 @@ internal sealed partial class MainWindow : Window
         {
             App.WriteError(ex.ToString());
             StatusText.Text = $"No se pudo cargar {component.File}: {ex.Message}";
+        }
+    }
+
+    private void OnViewChanged(object sender, RoutedEventArgs e)
+    {
+        if (SchematicPanel is null || ExportSvgButton is null)
+        {
+            return; // Checked del 3D salta dentro de InitializeComponent, antes de que existan los demás controles.
+        }
+
+        bool schematic = ShowSchematic.IsChecked == true;
+        SchematicPanel.Visibility = schematic ? Visibility.Visible : Visibility.Collapsed;
+        ExportSvgButton.Visibility = SchematicPanel.Visibility;
+        StatusText.Text = schematic
+            ? "Esquema: clic en el catálogo añade, arrastra símbolos, arrastra de pin a pin para cablear, Supr borra, rueda acerca, botón central desplaza, Ctrl+Z/Y."
+            : "Arrastra con el botón izquierdo para orbitar, la rueda acerca y el botón derecho o central desplaza.";
+    }
+
+    private void OnExportSvg(object sender, RoutedEventArgs e)
+    {
+        if (_views is null)
+        {
+            return;
+        }
+
+        string path = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "esquema.svg"));
+        try
+        {
+            File.WriteAllText(path, SvgWriter.Write(_views.Circuit, _views.Schematic, _views.Catalog));
+            StatusText.Text = $"Esquema exportado a {path}.";
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            StatusText.Text = $"No se pudo escribir {path}: {ex.Message}";
         }
     }
 

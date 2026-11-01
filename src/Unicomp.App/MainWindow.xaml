@@ -1,9 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Barra de título propia; a la izquierda el catálogo, al centro el visor 3D y abajo la barra de estado. -->
+<!-- Barra de título propia; a la izquierda el catálogo, al centro el visor 3D o el esquema (D-001) y abajo la barra de estado. -->
 <Window
     x:Class="Unicomp.App.MainWindow"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:Unicomp.App"
     Title="Unicomp">
 
     <Grid Background="{ThemeResource ApplicationPageBackgroundThemeBrush}">
@@ -28,13 +29,26 @@
                     <RowDefinition Height="*" />
                 </Grid.RowDefinitions>
                 <TextBlock Text="Catálogo" Margin="12,8" Style="{ThemeResource BodyStrongTextBlockStyle}" />
-                <ListView x:Name="CatalogList" Grid.Row="1" SelectionChanged="OnCatalogSelected" />
+                <ListView x:Name="CatalogList" Grid.Row="1" IsItemClickEnabled="True" ItemClick="OnCatalogClicked" />
             </Grid>
         </Border>
 
-        <SwapChainPanel x:Name="Viewport" Grid.Row="1" Grid.Column="1"
-                        PointerPressed="OnPointerPressed" PointerMoved="OnPointerMoved" PointerReleased="OnPointerReleased"
-                        PointerCaptureLost="OnPointerReleased" PointerWheelChanged="OnPointerWheel" />
+        <Grid Grid.Row="1" Grid.Column="1">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+            <StackPanel Orientation="Horizontal" Spacing="8" Padding="12,6" Background="{ThemeResource LayerFillColorDefaultBrush}">
+                <RadioButton x:Name="Show3D" Content="3D" IsChecked="True" MinWidth="0" Checked="OnViewChanged" />
+                <RadioButton x:Name="ShowSchematic" Content="Esquema" MinWidth="0" Checked="OnViewChanged" />
+                <Button x:Name="ExportSvgButton" Content="Exportar SVG" Visibility="Collapsed" Click="OnExportSvg" />
+            </StackPanel>
+            <!-- El SwapChainPanel conserva su tamaño debajo del esquema: así no se redimensiona a cero al cambiar de vista. -->
+            <SwapChainPanel x:Name="Viewport" Grid.Row="1"
+                            PointerPressed="OnPointerPressed" PointerMoved="OnPointerMoved" PointerReleased="OnPointerReleased"
+                            PointerCaptureLost="OnPointerReleased" PointerWheelChanged="OnPointerWheel" />
+            <local:SchematicView x:Name="SchematicPanel" Grid.Row="1" Visibility="Collapsed" />
+        </Grid>
 
         <TextBlock x:Name="StatusText" Grid.Row="2" Grid.ColumnSpan="2" Margin="12,4" Style="{ThemeResource CaptionTextBlockStyle}"
                    Text="Arrastra con el botón izquierdo para orbitar, la rueda acerca y el botón derecho o central desplaza." />

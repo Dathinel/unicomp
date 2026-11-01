@@ -1,0 +1,281 @@
+using Microsoft.UI.Input;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Shapes;
+using Unicomp.Core.Circuit;
+using Unicomp.Core.Geometry;
+using Unicomp.Core.Schematic;
+using Unicomp.Core.Sync;
+using Windows.Foundation;
+using Windows.System;
+using Windows.UI.Core;
+
+namespace Unicomp.App;
+
+/// <summary>Pinta el Schematic de un CircuitViews y traduce el ratón y el teclado a ediciones de CircuitViews (D-001).</summary>
+internal sealed partial class SchematicView : UserControl
+{
+    private enum Drag { None, Pan, Symbol, Wire }
+
+    private const float PinRadius = 0.35f;
+    private CircuitViews? _views;
+    private float _zoom = 24;
+    private Point _pan = new(60, 60);
+    private Drag _drag;
+    private Point _lastPointer;
+    private string? _dragReference;
+    private Point2 _grab;
+    private Point2 _dragOffset;
+    private PinRef? _wireFrom;
+    private Point2 _cursor;
+    private string? _selectedReference;
+    private string? _selectedWire;
+
+    public SchematicView()
+    {
+        InitializeComponent();
+        KeyDown += OnKeyDown;
+    }
+
+    public event Action<string>? Status;
+
+    public CircuitViews? Views
+    {
+        get => _views;
+        set
+        {
+            _views = value;
+            Redraw();
+        }
+    }
+
+    public void Redraw()
+    {
+        Surface.Children.Clear();
+        if (_views is null) return;
+        var ink = Brush("TextFillColorPrimaryBrush");
+        var accent = Brush("AccentFillColorDefaultBrush");
+        var pinBrush = new SolidColorBrush(Microsoft.UI.Colors.DodgerBlue);
+        var wireBrush = new SolidColorBrush(Microsoft.UI.Colors.Firebrick);
+        foreach (var s in _views.Schematic.Symbols)
+        {
+            var c = _views.Circuit.Component(s.Reference);
+            var def = _views.Catalog.Get(c.DefinitionId);
+            var shape = SymbolShapes.Of(def);
+            var origin = Origin(s);
+            var stroke = s.Reference == _selectedReference ? accent : ink;
+            foreach (var l in shape.Lines) AddLine(ToPx(origin, l.A), ToPx(origin, l.B), stroke, 1.5);
+            foreach (var p in shape.Pins)
+            {
+                var e = ToPx(origin, p.End);
+                var dot = new Ellipse { Width = 6, Height = 6, Fill = pinBrush };
+                Canvas.SetLeft(dot, e.X - 3);
+                Canvas.SetTop(dot, e.Y - 3);
+                Surface.Children.Add(dot);
+                if (p.Label is not null) AddText(ToPx(origin, new Point2(p.End.X < 0 ? p.End.X + 0.6f : p.End.X - 0.6f, p.End.Y)), p.Label, 9, ink, p.End.X < 0 ? TextAlignment.Left : TextAlignment.Right);
+            }
+            var label = ToPx(origin, shape.LabelAnchor);
+            var align = def.Symbol.Kind == Core.Catalog.SymbolKind.Source ? TextAlignment.Left : TextAlignment.Center;
+            AddText(label, s.Reference, 12, stroke, align, bold: true);
+            var value = SymbolShapes.ValueText(def, c.Value);
+            if (value.Length > 0) AddText(new Point(label.X, label.Y + 14), value, 11, ink, align);
+        }
+        foreach (var w in _views.Schematic.Wires)
+        {
+            var line = new Polyline { Stroke = w.WireId == _selectedWire ? accent : wireBrush, StrokeThickness = 2 };
+            foreach (var p in w.Points) line.Points.Add(ToPx(default, p));
+            Surface.Children.Add(line);
+        }
+        if (_drag == Drag.Wire && _wireFrom is { } from)
+            AddLine(ToPx(default, PinEnd(from)), ToPx(default, _cursor), accent, 1.5);
+    }
+
+    private static Brush Brush(string key) => (Brush)Application.Current.Resources[key];
+
+    private void AddLine(Point a, Point b, Brush stroke, double width) =>
+        Surface.Children.Add(new Line { X1 = a.X, Y1 = a.Y, X2 = b.X, Y2 = b.Y, Stroke = stroke, StrokeThickness = width, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round });
+
+    private void AddText(Point at, string text, double size, Brush brush, TextAlignment align, bool bold = false)
+    {
+        var block = new TextBlock { Text = text, FontSize = size, Foreground = brush, FontWeight = bold ? Microsoft.UI.Text.FontWeights.SemiBold : Microsoft.UI.Text.FontWeights.Normal, Width = 160, TextAlignment = align };
+        Canvas.SetLeft(block, align switch { TextAlignment.Left => at.X, TextAlignment.Right => at.X - 160, _ => at.X - 80 });
+        Canvas.SetTop(block, at.Y - size * 0.7);
+        Surface.Children.Add(block);
+    }
+
+    // El símbolo arrastrado se pinta desplazado sin tocar el modelo hasta soltar: así deshacer es un solo paso.
+    private Point2 Origin(SymbolPlacement s) =>
+        s.Reference == _dragReference ? new Point2(s.Position.X + _dragOffset.X, s.Position.Y + _dragOffset.Y) : s.Position;
+
+    private Point ToPx(Point2 origin, Point2 p) => new((origin.X + p.X) * _zoom + _pan.X, (origin.Y + p.Y) * _zoom + _pan.Y);
+
+    private Point2 ToGrid(Point px) => new((float)((px.X - _pan.X) / _zoom), (float)((px.Y - _pan.Y) / _zoom));
+
+    private Point2 PinEnd(PinRef pin) => AutoLayoutSchematic.PinPosition(pin, _views!.Circuit, _views.Schematic, _views.Catalog);
+
+    private PinRef? PinAt(Point2 g)
+    {
+        foreach (var s in _views!.Schematic.Symbols)
+        {
+            var def = _views.Catalog.Get(_views.Circuit.Component(s.Reference).DefinitionId);
+            foreach (var p in SymbolShapes.Of(def).Pins)
+            {
+                var (dx, dy) = (s.Position.X + p.End.X - g.X, s.Position.Y + p.End.Y - g.Y);
+                if (dx * dx + dy * dy <= PinRadius * PinRadius) return new PinRef(s.Reference, p.Name);
+            }
+        }
+        return null;
+    }
+
+    private string? SymbolAt(Point2 g)
+    {
+        foreach (var s in _views!.Schematic.Symbols)
+        {
+            var (min, max) = SymbolShapes.Of(_views.Catalog.Get(_views.Circuit.Component(s.Reference).DefinitionId)).Bounds();
+            if (g.X >= s.Position.X + min.X && g.X <= s.Position.X + max.X && g.Y >= s.Position.Y + min.Y && g.Y <= s.Position.Y + max.Y) return s.Reference;
+        }
+        return null;
+    }
+
+    private string? WireAt(Point2 g)
+    {
+        foreach (var w in _views!.Schematic.Wires)
+            for (var i = 1; i < w.Points.Count; i++)
+                if (DistanceToSegment(g, w.Points[i - 1], w.Points[i]) < 0.3f) return w.WireId;
+        return null;
+    }
+
+    private static float DistanceToSegment(Point2 p, Point2 a, Point2 b)
+    {
+        var (abx, aby) = (b.X - a.X, b.Y - a.Y);
+        var len2 = abx * abx + aby * aby;
+        var t = len2 == 0 ? 0 : Math.Clamp(((p.X - a.X) * abx + (p.Y - a.Y) * aby) / len2, 0, 1);
+        var (dx, dy) = (a.X + t * abx - p.X, a.Y + t * aby - p.Y);
+        return MathF.Sqrt(dx * dx + dy * dy);
+    }
+
+    private void OnPointerPressed(object sender, PointerRoutedEventArgs e)
+    {
+        Focus(FocusState.Programmatic);
+        var point = e.GetCurrentPoint(Root);
+        _lastPointer = point.Position;
+        Root.CapturePointer(e.Pointer);
+        if (_views is null) return;
+        if (point.Properties.IsMiddleButtonPressed)
+        {
+            _drag = Drag.Pan;
+            return;
+        }
+        if (!point.Properties.IsLeftButtonPressed) return;
+        var g = ToGrid(point.Position);
+        _cursor = g;
+        if (PinAt(g) is { } pin)
+        {
+            _wireFrom = pin;
+            _drag = Drag.Wire;
+            Status?.Invoke($"Cable desde {pin}: suelta sobre otro pin.");
+        }
+        else if (SymbolAt(g) is { } reference)
+        {
+            (_selectedReference, _selectedWire) = (reference, null);
+            var position = _views.Schematic.SymbolOf(reference)!.Position;
+            (_dragReference, _dragOffset, _grab) = (reference, default, new Point2(g.X - position.X, g.Y - position.Y));
+            _drag = Drag.Symbol;
+        }
+        else
+        {
+            (_selectedReference, _selectedWire) = (null, WireAt(g));
+            _drag = Drag.None;
+        }
+        Redraw();
+    }
+
+    private void OnPointerMoved(object sender, PointerRoutedEventArgs e)
+    {
+        var position = e.GetCurrentPoint(Root).Position;
+        var delta = new Point(position.X - _lastPointer.X, position.Y - _lastPointer.Y);
+        _lastPointer = position;
+        switch (_drag)
+        {
+            case Drag.Pan:
+                _pan = new Point(_pan.X + delta.X, _pan.Y + delta.Y);
+                break;
+            case Drag.Symbol:
+                var g = ToGrid(position);
+                var start = _views!.Schematic.SymbolOf(_dragReference!)!.Position;
+                _dragOffset = new Point2(MathF.Round(g.X - start.X - _grab.X), MathF.Round(g.Y - start.Y - _grab.Y));
+                break;
+            case Drag.Wire:
+                _cursor = ToGrid(position);
+                break;
+            default:
+                return;
+        }
+        Redraw();
+    }
+
+    private void OnPointerReleased(object sender, PointerRoutedEventArgs e)
+    {
+        Root.ReleasePointerCapture(e.Pointer);
+        var drag = _drag;
+        _drag = Drag.None;
+        if (_views is null) return;
+        if (drag == Drag.Symbol && _dragReference is { } reference)
+        {
+            var s = _views.Schematic.SymbolOf(reference)!;
+            if (_dragOffset != default) _views.MoveSymbol(reference, new Point2(s.Position.X + _dragOffset.X, s.Position.Y + _dragOffset.Y));
+            _dragReference = null;
+        }
+        else if (drag == Drag.Wire && _wireFrom is { } from)
+        {
+            var to = PinAt(ToGrid(e.GetCurrentPoint(Root).Position));
+            _wireFrom = null;
+            if (to is { } b && b != from)
+            {
+                var wire = _views.Connect(from, b);
+                Status?.Invoke($"Cable {wire.Id}: {from} → {b} (en el 3D se tiende solo).");
+            }
+        }
+        Redraw();
+    }
+
+    private void OnPointerWheel(object sender, PointerRoutedEventArgs e)
+    {
+        var point = e.GetCurrentPoint(Root);
+        var factor = MathF.Pow(1.1f, point.Properties.MouseWheelDelta / 120f);
+        var zoom = Math.Clamp(_zoom * factor, 6, 120);
+        var k = zoom / _zoom;
+        _pan = new Point(point.Position.X - (point.Position.X - _pan.X) * k, point.Position.Y - (point.Position.Y - _pan.Y) * k);
+        _zoom = zoom;
+        Redraw();
+    }
+
+    private void OnKeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        if (_views is null) return;
+        var ctrl = InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Control).HasFlag(CoreVirtualKeyStates.Down);
+        switch (e.Key)
+        {
+            case VirtualKey.Delete when _selectedReference is { } reference:
+                _views.RemoveComponent(reference);
+                _selectedReference = null;
+                break;
+            case VirtualKey.Delete when _selectedWire is { } wire:
+                _views.Disconnect(wire);
+                _selectedWire = null;
+                break;
+            case VirtualKey.Z when ctrl && _views.History.CanUndo:
+                _views.Undo();
+                break;
+            case VirtualKey.Y when ctrl && _views.History.CanRedo:
+                _views.Redo();
+                break;
+            default:
+                return;
+        }
+        e.Handled = true;
+        Redraw();
+    }
+}
