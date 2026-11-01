@@ -4,11 +4,14 @@
 #   ... -SinPublicar     abre el exe ya publicado sin recompilar
 #   ... -Publicar        recompila aunque src\ no haya cambiado
 #   ... -SoloPublicar    recompila si hace falta y no abre la app
+#   ... -Autoprueba      abre el exe con --autoprueba: pinta FC-51 sobre la protoboard, deja dist\autoprueba.png y
+#                        dist\autoprueba.txt (GPU, cuadros, triángulos, ms) y se cierra solo
 # Solo recompila si el exe falta o algún fuente de src\ es más nuevo que él. Sale con 0 si todo fue bien.
 param(
     [switch]$SinPublicar,
     [switch]$Publicar,
-    [switch]$SoloPublicar
+    [switch]$SoloPublicar,
+    [switch]$Autoprueba
 )
 
 $ErrorActionPreference = 'Stop'
@@ -109,6 +112,29 @@ if ($SoloPublicar) { Bien 'Unicomp está compilado y listo para abrir.'; exit 0 
 
 # Sin DOTNET_ROOT: un exe de Native AOT no debe necesitar nada de .NET para arrancar.
 Remove-Item Env:DOTNET_ROOT -ErrorAction SilentlyContinue
+
+if ($Autoprueba) {
+    Titulo 'Autoprueba del exe publicado (la ventana se abre y se cierra sola)...'
+    $errorTxt = Join-Path $Salida 'unicomp-error.txt'
+    $png = Join-Path $Raiz 'dist\autoprueba.png'
+    $txt = Join-Path $Raiz 'dist\autoprueba.txt'
+    Remove-Item -LiteralPath $errorTxt, $png, $txt -ErrorAction SilentlyContinue
+    $p = Start-Process -FilePath $Exe -ArgumentList '--autoprueba' -PassThru
+    $null = $p.Handle
+    if (-not $p.WaitForExit(60000)) { $p.Kill(); Mal 'Unicomp no terminó la autoprueba en 60 s.'; exit 1 }
+    $p.Refresh()
+    if ($p.ExitCode -ne 0 -or (Test-Path -LiteralPath $errorTxt)) {
+        Mal "Unicomp terminó con código $($p.ExitCode)."
+        if (Test-Path -LiteralPath $errorTxt) { Get-Content -LiteralPath $errorTxt -Encoding UTF8 | ForEach-Object { Nota $_ } }
+        exit 1
+    }
+    if (-not (Test-Path -LiteralPath $png) -or -not (Test-Path -LiteralPath $txt)) { Mal 'Faltan dist\autoprueba.png o dist\autoprueba.txt.'; exit 1 }
+    Bien 'Autoprueba correcta:'
+    Get-Content -LiteralPath $txt -Encoding UTF8 | ForEach-Object { Nota $_ }
+    Nota "Imagen: $(Corto $png)"
+    exit 0
+}
+
 Start-Process -FilePath $Exe
 Bien 'Unicomp abierto.'
 exit 0

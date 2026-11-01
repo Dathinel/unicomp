@@ -62,6 +62,46 @@ internal sealed unsafe partial class CompositionSwapChain : IDisposable
 
     public void Present() => GpuDevice.Check(_swapChain->Present(1, 0), "Present");
 
+    /// <summary>Copia el búfer trasero (lo pintado y aún no presentado) a memoria como BGRA de 8 bits, fila a fila.</summary>
+    public byte[] ReadPixels()
+    {
+        ID3D11Texture2D* buffer = null;
+        ID3D11Texture2D* staging = null;
+        try
+        {
+            GpuDevice.Check(_swapChain->GetBuffer(0, __uuidof<ID3D11Texture2D>(), (void**)&buffer), "GetBuffer");
+            D3D11_TEXTURE2D_DESC desc;
+            buffer->GetDesc(&desc);
+            desc.Usage = D3D11_USAGE.D3D11_USAGE_STAGING;
+            desc.BindFlags = 0;
+            desc.MiscFlags = 0;
+            desc.CPUAccessFlags = (uint)D3D11_CPU_ACCESS_FLAG.D3D11_CPU_ACCESS_READ;
+            GpuDevice.Check(_gpu.Device->CreateTexture2D(&desc, null, &staging), "CreateTexture2D(staging)");
+            _gpu.Context->CopyResource((ID3D11Resource*)staging, (ID3D11Resource*)buffer);
+            D3D11_MAPPED_SUBRESOURCE mapped;
+            GpuDevice.Check(_gpu.Context->Map((ID3D11Resource*)staging, 0, D3D11_MAP.D3D11_MAP_READ, 0, &mapped), "Map");
+            try
+            {
+                var pixels = new byte[Width * Height * 4];
+                for (int y = 0; y < Height; y++)
+                {
+                    new ReadOnlySpan<byte>((byte*)mapped.pData + y * mapped.RowPitch, Width * 4).CopyTo(pixels.AsSpan(y * Width * 4));
+                }
+
+                return pixels;
+            }
+            finally
+            {
+                _gpu.Context->Unmap((ID3D11Resource*)staging, 0);
+            }
+        }
+        finally
+        {
+            GpuDevice.Release(ref staging);
+            GpuDevice.Release(ref buffer);
+        }
+    }
+
     public void Dispose()
     {
         GpuDevice.Release(ref _depth);

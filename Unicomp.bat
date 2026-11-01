@@ -4,6 +4,7 @@ rem   Unicomp.bat                 publica si hace falta y abre la app
 rem   Unicomp.bat -SoloPublicar   publica si hace falta y no abre
 rem   Unicomp.bat -Publicar       recompila aunque no haya cambios
 rem   Unicomp.bat -SinPublicar    abre el exe ya publicado
+rem   Unicomp.bat -Autoprueba     corre la autoprueba (dist\autoprueba.png y .txt) y se cierra sola
 rem Variables: UNICOMP_ENTORNO (otro entorno), UNICOMP_SIN_PAUSA=1 (sin pausa final).
 setlocal
 chcp 65001 >nul

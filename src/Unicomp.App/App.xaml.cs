@@ -14,7 +14,8 @@ public partial class App : Application
 
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
-        _window = new MainWindow();
+        bool selfTest = Environment.GetCommandLineArgs().Contains("--autoprueba", StringComparer.OrdinalIgnoreCase);
+        _window = new MainWindow(selfTest);
         _window.Activate();
     }
 

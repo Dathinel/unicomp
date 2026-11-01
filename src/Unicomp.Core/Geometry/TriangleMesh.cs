@@ -34,6 +34,24 @@ public sealed class TriangleMesh
         return new TriangleMesh(b.Positions, b.Normals, b.Colors, b.Indices);
     }
 
+    /// <summary>Una sola malla con todas las piezas, cada una desplazada por su <c>Offset</c> (en metros).</summary>
+    public static TriangleMesh Combine(IReadOnlyList<(TriangleMesh Mesh, Vec3 Offset)> parts)
+    {
+        var positions = new List<Vec3>();
+        var normals = new List<Vec3>();
+        var colors = new List<Vector4>();
+        var indices = new List<uint>();
+        foreach (var (mesh, offset) in parts)
+        {
+            uint first = (uint)positions.Count;
+            foreach (var p in mesh.Positions) positions.Add(p + offset);
+            normals.AddRange(mesh.Normals);
+            colors.AddRange(mesh.Colors);
+            foreach (uint i in mesh.Indices) indices.Add(first + i);
+        }
+        return new TriangleMesh(positions, normals, colors, indices);
+    }
+
     private sealed class Builder(GlbModel model)
     {
         public readonly List<Vec3> Positions = [];

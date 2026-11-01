@@ -8,6 +8,8 @@ using Unicomp.App.Gpu;
 using Unicomp.Core.Catalog;
 using Unicomp.Core.Geometry;
 using Windows.Foundation;
+using Windows.Graphics.Imaging;
+using Windows.Storage.Streams;
 
 namespace Unicomp.App;
 
@@ -23,9 +25,14 @@ internal sealed partial class MainWindow : Window
     // dist\Unicomp\Unicomp.exe y dist\biblioteca van juntos.
     private readonly string _libraryDir = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "biblioteca"));
     private LibraryComponent[] _components = [];
+    // Autoprueba (--autoprueba): pinta FC-51 sobre la Protoboard_830, vuelca el segundo cuadro a dist\autoprueba.png y sale.
+    private readonly System.Diagnostics.Stopwatch? _selfTest;
+    private int _framesPainted;
+    private int _triangles;
 
-    public MainWindow()
+    public MainWindow(bool selfTest)
     {
+        _selfTest = selfTest ? System.Diagnostics.Stopwatch.StartNew() : null;
         InitializeComponent();
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(TitleBarArea);
@@ -110,6 +117,14 @@ internal sealed partial class MainWindow : Window
             SwapChainPanelNative.SetSwapChain(Viewport, _swapChain.NativeSwapChain);
             StatusText.Text = $"GPU: {_gpu.AdapterName}. Arrastra con el botón izquierdo para orbitar, la rueda acerca y el botón derecho o central desplaza.";
             CompositionTarget.Rendering += OnRendering;
+            if (_selfTest is not null)
+            {
+                LoadSelfTestScene();
+            }
+        }
+        catch (Exception ex) when (_selfTest is not null)
+        {
+            FailSelfTest(ex);
         }
         catch (InvalidOperationException ex)
         {
@@ -117,6 +132,57 @@ internal sealed partial class MainWindow : Window
             App.WriteError(ex.ToString());
             StatusText.Text = "No se pudo iniciar Direct3D: " + ex.Message;
         }
+    }
+
+    private void LoadSelfTestScene()
+    {
+        CatalogList.SelectedIndex = Array.FindIndex(_components, c => c.Id == "FC-51");
+        var board = LoadMesh("Protoboard_830");
+        var module = LoadMesh("FC-51");
+        // El módulo apoyado sobre la protoboard, centrado.
+        var offset = (board.Min + board.Max - module.Min - module.Max) * 0.5f;
+        offset.Y = board.Max.Y - module.Min.Y;
+        var scene = TriangleMesh.Combine([(board, System.Numerics.Vector3.Zero), (module, offset)]);
+        _triangles = scene.Indices.Count / 3;
+        _model!.SetMesh(scene);
+        _dirty = true;
+    }
+
+    private TriangleMesh LoadMesh(string id)
+    {
+        var component = Array.Find(_components, c => c.Id == id) ?? throw new InvalidDataException($"El catálogo no trae {id}.");
+        return TriangleMesh.FromGlb(GlbReader.Read(Path.Combine(_libraryDir, component.File)));
+    }
+
+    private async void FinishSelfTest(byte[] bgra, int width, int height)
+    {
+        try
+        {
+            string dist = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, ".."));
+            using var stream = new InMemoryRandomAccessStream();
+            BitmapEncoder encoder = await BitmapEncoder.CreateAsync(BitmapEncoder.PngEncoderId, stream);
+            encoder.SetPixelData(BitmapPixelFormat.Bgra8, BitmapAlphaMode.Ignore, (uint)width, (uint)height, 96, 96, bgra);
+            await encoder.FlushAsync();
+            stream.Seek(0);
+            await using (FileStream file = File.Create(Path.Combine(dist, "autoprueba.png")))
+            {
+                await stream.AsStreamForRead().CopyToAsync(file);
+            }
+
+            string report = $"gpu: {_gpu!.AdapterName}\ncuadros: {_framesPainted}\ntriangulos: {_triangles}\nms: {_selfTest!.ElapsedMilliseconds}\npng: {width}x{height}\n";
+            File.WriteAllText(Path.Combine(dist, "autoprueba.txt"), report);
+            Environment.Exit(0);
+        }
+        catch (Exception ex)
+        {
+            FailSelfTest(ex);
+        }
+    }
+
+    private static void FailSelfTest(Exception ex)
+    {
+        App.WriteError(ex.ToString());
+        Environment.Exit(1);
     }
 
     private void StopRendering()
@@ -139,9 +205,32 @@ internal sealed partial class MainWindow : Window
         }
 
         _dirty = false;
-        _swapChain.Resize(PixelWidth(), PixelHeight(), Viewport.CompositionScaleX, Viewport.CompositionScaleY);
-        _model.Draw(_swapChain, _camera);
-        _swapChain.Present();
+        try
+        {
+            _swapChain.Resize(PixelWidth(), PixelHeight(), Viewport.CompositionScaleX, Viewport.CompositionScaleY);
+            _model.Draw(_swapChain, _camera);
+            if (_selfTest is null)
+            {
+                _swapChain.Present();
+                return;
+            }
+
+            // El segundo cuadro se lee antes de presentarlo: con flip model, tras Present el búfer 0 ya es el siguiente.
+            byte[]? pixels = ++_framesPainted == 2 && _triangles > 0 ? _swapChain.ReadPixels() : null;
+            _swapChain.Present();
+            if (pixels is null)
+            {
+                _dirty = true;
+            }
+            else
+            {
+                FinishSelfTest(pixels, _swapChain.Width, _swapChain.Height);
+            }
+        }
+        catch (Exception ex) when (_selfTest is not null)
+        {
+            FailSelfTest(ex);
+        }
     }
 
     private int PixelWidth() => (int)Math.Round(Viewport.ActualWidth * Viewport.CompositionScaleX);
