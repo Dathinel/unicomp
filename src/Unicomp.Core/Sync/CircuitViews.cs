@@ -1,5 +1,6 @@
 using Unicomp.Core.Catalog;
 using Unicomp.Core.Circuit;
+using Unicomp.Core.Editor;
 using Unicomp.Core.Geometry;
 using Unicomp.Core.Nets;
 using Unicomp.Core.Schematic;
@@ -94,6 +95,35 @@ public sealed class CircuitViews(ComponentCatalog catalog, Assembly assembly)
     public void SetClosed(string reference, bool closed) => Edit(closed ? $"cerrar {reference}" : $"abrir {reference}", false, () => Replace(reference, c => c with { Closed = closed }));
 
     public void MoveSymbol(string reference, Point2 position) => Edit($"mover {reference}", false, visual: true, apply: () => Schematic.Place(Symbol(reference) with { Position = position }));
+
+    /// <summary>Referencia y valor del símbolo desplazados desde su ancla (arrastre de la etiqueta); null los devuelve al ancla.</summary>
+    public void MoveLabel(string reference, Point2? offset) => Edit($"etiqueta de {reference}", false, visual: true, apply: () => Schematic.Place(Symbol(reference) with { LabelOffset = offset }));
+
+    /// <summary>Conexiones del Circuit sin cable dibujado en el esquema (el trazado no encontró paso limpio): la vista las pinta como ratsnest discontinuo pin a pin hasta que algo se mueva u «Ordenar».</summary>
+    public IReadOnlyList<Wire> PendingConnections()
+    {
+        var drawn = Schematic.Wires.Select(w => w.WireId).ToHashSet();
+        return Circuit.Wires.Where(w => !drawn.Contains(w.Id)).ToList();
+    }
+
+    /// <summary>Pega lo copiado del esquema con referencias nuevas (R3, R4…), los símbolos desplazados y los cables entre ellos, en un paso de deshacer; el 3D coloca lo que pueda. Devuelve las referencias nuevas en el orden del portapapeles.</summary>
+    public IReadOnlyList<string> Paste(SchematicClipboard clipboard, Point2 offset, string? label = null)
+    {
+        ArgumentNullException.ThrowIfNull(clipboard);
+        var references = new List<string>();
+        Edit(label ?? (clipboard.Items.Count == 1 ? "pegar 1 pieza" : $"pegar {clipboard.Items.Count} piezas"), false, () =>
+        {
+            foreach (var item in clipboard.Items)
+            {
+                var reference = Circuit.NewReference(Catalog.Get(item.DefinitionId).ReferencePrefix);
+                references.Add(reference);
+                Circuit.Components.Add(new ComponentInstance(reference, item.DefinitionId, item.Value, Notes: item.Notes, LegSpan: item.LegSpan));
+                Schematic.Place(new SymbolPlacement(reference, new Point2(item.Position.X + offset.X, item.Position.Y + offset.Y), item.Rotation, item.Mirrored, item.LabelOffset));
+            }
+            foreach (var w in clipboard.Wires) Circuit.Connect(new PinRef(references[w.A], w.PinA), new PinRef(references[w.B], w.PinB), w.Color);
+        });
+        return references;
+    }
 
     public void RotateSymbol(string reference) => Edit($"girar {reference}", false, visual: true, apply: () => Schematic.Place(Symbol(reference) with { Rotation = (Symbol(reference).Rotation + 1) % 4 }));
 

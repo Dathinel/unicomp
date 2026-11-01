@@ -5,12 +5,14 @@ using Unicomp.Core.Sync;
 
 namespace Unicomp.Core.Editor;
 
-public enum SchematicDrag { None, Symbol, Wire, Vertex, Rectangle }
+public enum SchematicDrag { None, Symbol, Wire, Vertex, Rectangle, Label }
 
-/// <summary>Estado de edición del esquema sin interfaz, en coordenadas de rejilla: selección (una, Ctrl+clic, Ctrl+A o rectángulo), arrastre de símbolo o vértice, cable pendiente y valor en edición. La App traduce píxeles y pinta.</summary>
+/// <summary>Estado de edición del esquema sin interfaz, en coordenadas de rejilla: selección (una, Ctrl+clic, Ctrl+A o rectángulo), arrastre de símbolo, etiqueta o vértice, cable pendiente, valor en edición y portapapeles. La App traduce píxeles y pinta.</summary>
 public sealed class SchematicSession(EditorSession editor)
 {
     private const float PinRadius = 0.35f;
+    /// <summary>Salto en rejilla de cada pegado sobre el anterior, para que no caiga encima.</summary>
+    public const float PasteStep = 2;
     private string? _selectedReference;
     private List<string> _selection = [];
     private string? _selectedWire;
@@ -18,6 +20,8 @@ public sealed class SchematicSession(EditorSession editor)
     private Point2 _grab;
     private int _dragVertex;
     private string? _editingReference;
+    private SchematicClipboard? _clipboard;
+    private int _pasteCount;
 
     public CircuitViews Views => editor.Views;
     public SchematicDrag Drag { get; private set; }
@@ -39,6 +43,32 @@ public sealed class SchematicSession(EditorSession editor)
     /// <summary>Símbolo tal como se pinta: el arrastrado va desplazado.</summary>
     public SymbolPlacement Placed(SymbolPlacement s) =>
         Drag == SchematicDrag.Symbol && s.Reference == _dragReference ? s with { Position = new Point2(s.Position.X + DragOffset.X, s.Position.Y + DragOffset.Y) } : s;
+
+    /// <summary>Dónde se pintan la referencia y el valor del símbolo (ya desplazado si se arrastra): la etiqueta arrastrada sigue al ratón.</summary>
+    public Point2 LabelPosition(SymbolPlacement s, Point2 anchor)
+    {
+        var p = s.LabelAt(anchor);
+        return Drag == SchematicDrag.Label && s.Reference == _dragReference ? new Point2(p.X + DragOffset.X, p.Y + DragOffset.Y) : p;
+    }
+
+    /// <summary>Símbolo cuya etiqueta (referencia y valor, dos líneas bajo el ancla) está bajo g, o null.</summary>
+    public string? LabelAt(Point2 g)
+    {
+        foreach (var s in Views.Schematic.Symbols)
+        {
+            var c = Views.Circuit.Component(s.Reference);
+            var def = Views.Catalog.Get(c.DefinitionId);
+            var shape = SymbolShapes.Of(def);
+            var at = s.LabelAt(shape.LabelAnchor);
+            // Unos 0,33 de rejilla por carácter al zoom de fábrica, dos líneas de alto; la fuente alinea a la izquierda, el resto centra. El cuerpo del símbolo manda si se pisan.
+            var half = MathF.Max(0.7f, 0.17f * Math.Max(s.Reference.Length, SymbolShapes.ValueText(def, c.Value).Length));
+            var (x0, x1) = def.Symbol.Kind == Catalog.SymbolKind.Source ? (at.X, at.X + 2 * half) : (at.X - half, at.X + half);
+            var (min, max) = shape.Bounds(s);
+            var onBody = g.X >= min.X && g.X <= max.X && g.Y >= min.Y && g.Y <= max.Y;
+            if (!onBody && g.X >= x0 && g.X <= x1 && g.Y >= at.Y - 0.4f && g.Y <= at.Y + 0.7f) return s.Reference;
+        }
+        return null;
+    }
 
     /// <summary>Puntos del cable tal como se pintan: el vértice arrastrado sigue al cursor.</summary>
     public IEnumerable<Point2> Points(WireSegments w) =>
@@ -104,6 +134,13 @@ public sealed class SchematicSession(EditorSession editor)
             Drag = SchematicDrag.Wire;
             return $"Cable desde {pin}: suelta sobre otro pin.";
         }
+        if (LabelAt(g) is { } labeled)
+        {
+            Select(labeled);
+            (_dragReference, DragOffset, _grab) = (labeled, default, g);
+            Drag = SchematicDrag.Label;
+            return "Arrastra la etiqueta a donde quieras (Capas › Etiquetas la oculta).";
+        }
         if (SymbolAt(g) is { } reference)
         {
             Select(reference);
@@ -113,7 +150,7 @@ public sealed class SchematicSession(EditorSession editor)
             return null;
         }
         Select(null);
-        _selectedWire = WireAt(g);
+        SetWire(WireAt(g));
         _grab = g;
         Drag = _selectedWire is null ? SchematicDrag.Rectangle : SchematicDrag.None;
         return null;
@@ -126,6 +163,9 @@ public sealed class SchematicSession(EditorSession editor)
         {
             case SchematicDrag.Symbol when _dragReference is { } r && Views.Schematic.SymbolOf(r) is { } s:
                 DragOffset = new Point2(MathF.Round(g.X - s.Position.X - _grab.X), MathF.Round(g.Y - s.Position.Y - _grab.Y));
+                return true;
+            case SchematicDrag.Label:
+                DragOffset = new Point2(MathF.Round(g.X - _grab.X), MathF.Round(g.Y - _grab.Y));
                 return true;
             case SchematicDrag.Wire:
             case SchematicDrag.Rectangle:
@@ -151,6 +191,11 @@ public sealed class SchematicSession(EditorSession editor)
             case SchematicDrag.Symbol when reference is not null && Views.Schematic.SymbolOf(reference) is { } s && DragOffset != default:
                 Views.MoveSymbol(reference, new Point2(s.Position.X + DragOffset.X, s.Position.Y + DragOffset.Y));
                 break;
+            case SchematicDrag.Label when reference is not null && Views.Schematic.SymbolOf(reference) is { } s && DragOffset != default:
+                var o = s.LabelOffset ?? default;
+                var moved = new Point2(o.X + DragOffset.X, o.Y + DragOffset.Y);
+                Views.MoveLabel(reference, moved == default ? null : moved);
+                break;
             case SchematicDrag.Vertex when SelectedWire is { } wireId:
                 var w = Views.Schematic.Wires.First(x => x.WireId == wireId);
                 if (_dragVertex >= w.Points.Count - 1 || w.Points[_dragVertex] == Cursor) return null;
@@ -174,7 +219,7 @@ public sealed class SchematicSession(EditorSession editor)
     public void Select(Point2 g)
     {
         Select(SymbolAt(g));
-        _selectedWire = _selectedReference is null ? WireAt(g) : null;
+        SetWire(_selectedReference is null ? WireAt(g) : null);
     }
 
     /// <summary>Ctrl+clic: el símbolo bajo g entra en la selección o sale de ella.</summary>
@@ -183,7 +228,7 @@ public sealed class SchematicSession(EditorSession editor)
         if (SymbolAt(g) is not { } reference) return;
         if (!_selection.Remove(reference)) _selection.Add(reference);
         _selectedReference = _selection.Count > 0 ? _selection[^1] : null;
-        _selectedWire = null;
+        SetWire(null);
     }
 
     /// <summary>Ctrl+A: todos los símbolos.</summary>
@@ -191,7 +236,7 @@ public sealed class SchematicSession(EditorSession editor)
     {
         _selection = Views.Schematic.Symbols.Select(s => s.Reference).ToList();
         _selectedReference = _selection.Count > 0 ? _selection[^1] : null;
-        _selectedWire = null;
+        SetWire(null);
     }
 
     /// <summary>Los símbolos cuya caja cae entera dentro del rectángulo de esquinas a y b.</summary>
@@ -204,7 +249,7 @@ public sealed class SchematicSession(EditorSession editor)
             return lo.X >= min.X && hi.X <= max.X && lo.Y >= min.Y && hi.Y <= max.Y;
         }).Select(s => s.Reference).ToList();
         _selectedReference = _selection.Count > 0 ? _selection[^1] : null;
-        _selectedWire = null;
+        SetWire(null);
     }
 
     private void Select(string? reference)
@@ -213,11 +258,19 @@ public sealed class SchematicSession(EditorSession editor)
         _selection = reference is null ? [] : [reference];
     }
 
+    // El cable elegido tiñe su red también en el 3D: ese cambio no pasa por Views, así que se avisa al editor.
+    private void SetWire(string? wireId)
+    {
+        if (wireId == _selectedWire) return;
+        _selectedWire = wireId;
+        editor.Touch();
+    }
+
     /// <summary>Selecciona un símbolo por su referencia (inspector, «Ver en esquema»); null o uno que no está en el esquema deselecciona.</summary>
     public void SelectReference(string? reference)
     {
         Select(reference is { } r && Views.Schematic.SymbolOf(r) is not null ? r : null);
-        _selectedWire = null;
+        SetWire(null);
     }
 
     /// <summary>Esc o pérdida de la captura: se suelta el gesto sin tocar el modelo.</summary>
@@ -245,6 +298,57 @@ public sealed class SchematicSession(EditorSession editor)
         return count;
     }
 
+    /// <summary>Flechas: mueve la selección en rejilla (un paso de deshacer). Devuelve si había símbolos seleccionados.</summary>
+    public bool Nudge(int dx, int dy)
+    {
+        var selection = Selection;
+        if (selection.Count == 0) return false;
+        Views.Group(selection.Count == 1 ? $"mover {selection[0]}" : $"mover {selection.Count} símbolos", () =>
+        {
+            foreach (var r in selection)
+            {
+                var p = Views.Schematic.SymbolOf(r)!.Position;
+                Views.MoveSymbol(r, new Point2(p.X + dx, p.Y + dy));
+            }
+        });
+        editor.ViewsChanged();
+        return true;
+    }
+
+    /// <summary>Ctrl+C: la selección (piezas, símbolos y los cables entre ellas) al portapapeles de la sesión. Devuelve si había algo.</summary>
+    public bool Copy()
+    {
+        var selection = Selection;
+        if (selection.Count == 0) return false;
+        _clipboard = SchematicClipboard.From(Views, selection);
+        _pasteCount = 0;
+        return true;
+    }
+
+    /// <summary>Ctrl+X: copia y borra la selección.</summary>
+    public bool Cut() => Copy() && DeleteSelected();
+
+    /// <summary>Ctrl+V: pega lo copiado con referencias nuevas (pegar dos veces crea R3 y R4), cada vez un salto más abajo y a la derecha, y lo deja seleccionado. Devuelve las referencias nuevas (vacío sin portapapeles).</summary>
+    public IReadOnlyList<string> Paste(string? label = null)
+    {
+        if (_clipboard is null || _clipboard.Items.Count == 0) return [];
+        _pasteCount++;
+        var pasted = Views.Paste(_clipboard, new Point2(PasteStep * _pasteCount, PasteStep * _pasteCount), label);
+        _selection = [.. pasted];
+        _selectedReference = pasted[^1];
+        SetWire(null);
+        editor.ViewsChanged();
+        return pasted;
+    }
+
+    /// <summary>Ctrl+D: copia y pega la selección en un paso.</summary>
+    public IReadOnlyList<string> Duplicate()
+    {
+        if (!Copy()) return [];
+        var selection = Selection;
+        return Paste(selection.Count == 1 ? $"duplicar {selection[0]}" : $"duplicar {selection.Count} piezas");
+    }
+
     /// <summary>Supr: borra toda la selección (un paso de deshacer) o el cable seleccionado. Devuelve si había algo que borrar.</summary>
     public bool DeleteSelected()
     {
@@ -253,7 +357,7 @@ public sealed class SchematicSession(EditorSession editor)
         else if (SelectedWire is { } wire) Views.Disconnect(wire);
         else return false;
         Select(null);
-        _selectedWire = null;
+        SetWire(null);
         editor.ViewsChanged();
         return true;
     }

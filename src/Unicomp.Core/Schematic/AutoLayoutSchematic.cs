@@ -4,7 +4,7 @@ using Unicomp.Core.Geometry;
 
 namespace Unicomp.Core.Schematic;
 
-/// <summary>Fuente a la izquierda, GND abajo, señal de izquierda a derecha por niveles de red; dentro de cada nivel, ordenados por el baricentro de sus vecinos y en la primera fila libre (ningún símbolo con su etiqueta pisa a otro ni a un cable); cables por la rejilla de ocupación (<see cref="OccupancyGrid"/>), nunca por dentro de un símbolo.</summary>
+/// <summary>Fuente a la izquierda, GND abajo, señal de izquierda a derecha por niveles de red; dentro de cada nivel, ordenados por el baricentro de sus vecinos y en la primera fila libre (ningún símbolo con su etiqueta pisa a otro ni a un cable); cables por la rejilla de ocupación (<see cref="OccupancyGrid"/>), nunca por dentro de un símbolo; la conexión sin paso limpio queda sin trazar (<see cref="Sync.CircuitViews.PendingConnections"/>).</summary>
 public static class AutoLayoutSchematic
 {
     public const float ColumnSpacing = 6;
@@ -28,13 +28,14 @@ public static class AutoLayoutSchematic
         if (!routeWires) return;
         var missing = circuit.Wires.Where(w => schematic.Wires.All(s => s.WireId != w.Id)).ToList();
         if (missing.Count == 0) return;
-        var grid = new OccupancyGrid(schematic.Symbols.Select(s => { var shape = Shape(s, circuit, catalog); return (shape.Bounds(s), s.ToWorld(shape.LabelAnchor)); }).ToList(), schematic.Wires.SelectMany(w => w.Points), LabelMargin);
+        var grid = new OccupancyGrid(schematic.Symbols.Select(s => { var shape = Shape(s, circuit, catalog); return (shape.Bounds(s), s.LabelAt(shape.LabelAnchor)); }).ToList(), schematic.Wires.SelectMany(w => w.Points), LabelMargin);
         foreach (var w in schematic.Wires) grid.AddWire(w.Points);
         foreach (var w in missing)
         {
             var a = PinPosition(w.A, circuit, schematic, catalog);
             var b = PinPosition(w.B, circuit, schematic, catalog);
-            var points = grid.Route(a, b) ?? [a, new Point2(b.X, a.Y), b];
+            // Sin paso limpio (un pin tapado por otro símbolo) no se traza nada: queda como conexión pendiente (ratsnest) y se reintenta en cada edición.
+            if (grid.Route(a, b) is not { } points) continue;
             schematic.Wires.Add(new WireSegments(w.Id, points));
             grid.AddWire(points);
         }

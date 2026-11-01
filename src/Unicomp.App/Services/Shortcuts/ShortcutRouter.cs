@@ -39,6 +39,9 @@ public sealed partial class ShortcutRouter(ShortcutRegistry registry)
     /// <summary>Se lanzó una acción, desde el teclado, un menú o un botón.</summary>
     public event EventHandler<string>? Invoked;
 
+    /// <summary>El acorde que está lanzando la acción en curso, o <c>null</c> si viene de un menú o un botón: lo leen las acciones que agrupan varias teclas (mover la selección con las cuatro flechas).</summary>
+    public KeyChord? LastChord { get; private set; }
+
     /// <summary>Une la acción con quien la ejecuta; con <paramref name="canExecute"/> en <c>false</c> la tecla sigue su camino.</summary>
     public void Bind(string actionId, Action execute, Func<bool>? canExecute = null)
     {
@@ -85,7 +88,15 @@ public sealed partial class ShortcutRouter(ShortcutRegistry registry)
             return CanInvoke(actionId);
         }
 
-        return Invoke(actionId);
+        LastChord = chord;
+        try
+        {
+            return Invoke(actionId);
+        }
+        finally
+        {
+            LastChord = null;
+        }
     }
 
     /// <summary>Hasta que se libera lo devuelto, el teclado solo lanza las acciones que cumplen <paramref name="allowed"/>; los menús no cambian.</summary>

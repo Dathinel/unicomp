@@ -158,6 +158,109 @@ public class SchematicSessionTests
     }
 
     [Fact]
+    public void Pasting_twice_creates_R3_and_R4_with_their_wires_and_duplicate_is_one_step()
+    {
+        var editor = new EditorSession(TestCatalog.Create());
+        var s = editor.Schematic;
+        var r1 = editor.Views.AddComponent("resistencia_330", new Point2(10, 10));
+        var r2 = editor.Views.AddComponent("resistencia_330", new Point2(10, 20), value: 4700);
+        var led = editor.Views.AddComponent("led_5mm_rojo", new Point2(20, 20));
+        editor.Views.Connect(new PinRef(r2, "2"), new PinRef(led, "A"));
+        editor.Views.RotateSymbol(led);
+        Assert.Empty(s.Paste());
+        Assert.False(s.Copy());
+        s.SelectRectangle(new Point2(5, 15), new Point2(25, 25));
+        Assert.Equal([r2, led], s.Selection);
+        Assert.True(s.Copy());
+        Assert.Equal(["R3", "LED2"], s.Paste());
+        Assert.Equal(["R4", "LED3"], s.Paste());
+        Assert.Equal("pegar 2 piezas", editor.Views.History.UndoLabel);
+        Assert.Equal(["R4", "LED3"], s.Selection);
+        // Cada pegado cae un salto más abajo y a la derecha que el anterior, con valor, giro y cable entre las dos piezas.
+        Assert.Equal(new Point2(10 + SchematicSession.PasteStep, 20 + SchematicSession.PasteStep), editor.Views.Schematic.SymbolOf("R3")!.Position);
+        Assert.Equal(new Point2(10 + 2 * SchematicSession.PasteStep, 20 + 2 * SchematicSession.PasteStep), editor.Views.Schematic.SymbolOf("R4")!.Position);
+        Assert.Equal(4700, editor.Views.Circuit.Component("R4").Value);
+        Assert.Equal(1, editor.Views.Schematic.SymbolOf("LED3")!.Rotation);
+        Assert.True(editor.Views.Circuit.Connected(new PinRef("R4", "2"), new PinRef("LED3", "A")));
+        Assert.Equal(3, editor.Views.Circuit.Wires.Count);
+        // Las piezas pegadas también se colocan en el 3D (B10): nada queda «sin sitio».
+        Assert.Empty(editor.Unplaced);
+        editor.Undo();
+        editor.Undo();
+        Assert.Equal(3, editor.Views.Circuit.Components.Count);
+        Assert.Single(editor.Views.Circuit.Wires);
+        // Duplicar: copia y pega la selección en un solo paso.
+        s.SelectReference(r1);
+        Assert.Equal(["R3"], s.Duplicate());
+        Assert.Equal($"duplicar {r1}", editor.Views.History.UndoLabel);
+        // Cortar: la pieza se va y vuelve pegada con otra referencia.
+        s.SelectReference("R3");
+        Assert.True(s.Cut());
+        Assert.Null(editor.Views.Schematic.SymbolOf("R3"));
+        Assert.Equal(["R3"], s.Paste());
+    }
+
+    [Fact]
+    public void Arrow_keys_move_the_selection_on_the_grid_in_one_step()
+    {
+        var editor = new EditorSession(TestCatalog.Create());
+        var s = editor.Schematic;
+        var r = editor.Views.AddComponent("resistencia_330", new Point2(10, 10));
+        var led = editor.Views.AddComponent("led_5mm_rojo", new Point2(20, 14));
+        Assert.False(s.Nudge(1, 0));
+        s.SelectReference(r);
+        Assert.True(s.Nudge(1, 0));
+        Assert.Equal(new Point2(11, 10), editor.Views.Schematic.SymbolOf(r)!.Position);
+        Assert.Equal($"mover {r}", editor.Views.History.UndoLabel);
+        s.SelectAll();
+        Assert.True(s.Nudge(0, -4));
+        Assert.Equal(new Point2(11, 6), editor.Views.Schematic.SymbolOf(r)!.Position);
+        Assert.Equal(new Point2(20, 10), editor.Views.Schematic.SymbolOf(led)!.Position);
+        Assert.Equal("mover 2 símbolos", editor.Views.History.UndoLabel);
+        editor.Undo();
+        Assert.Equal(new Point2(11, 10), editor.Views.Schematic.SymbolOf(r)!.Position);
+        Assert.Equal(new Point2(20, 14), editor.Views.Schematic.SymbolOf(led)!.Position);
+    }
+
+    [Fact]
+    public void Dragging_the_label_moves_only_the_label_and_undo_puts_it_back()
+    {
+        var editor = new EditorSession(TestCatalog.Create());
+        var s = editor.Schematic;
+        var r = editor.Views.AddComponent("resistencia_330", new Point2(10, 10));
+        var anchor = SymbolShapes.Of(editor.Views.Catalog.Get("resistencia_330")).LabelAnchor;
+        Assert.Equal(new Point2(10, 9), editor.Views.Schematic.SymbolOf(r)!.LabelAt(anchor));
+        Assert.Null(s.LabelAt(new Point2(10, 10)));
+        Assert.Equal(r, s.LabelAt(new Point2(10.3f, 9.2f)));
+        Assert.Contains("etiqueta", s.Press(new Point2(10.3f, 9.2f)));
+        Assert.Equal(SchematicDrag.Label, s.Drag);
+        Assert.Equal(r, s.SelectedReference);
+        Assert.True(s.Move(new Point2(12.4f, 10.1f)));
+        Assert.Equal(new Point2(12, 10), s.LabelPosition(editor.Views.Schematic.SymbolOf(r)!, anchor));
+        s.Release(new Point2(12.4f, 10.1f));
+        var moved = editor.Views.Schematic.SymbolOf(r)!;
+        Assert.Equal(new Point2(10, 10), moved.Position);
+        Assert.Equal(new Point2(2, 1), moved.LabelOffset);
+        Assert.Equal(new Point2(12, 10), moved.LabelAt(anchor));
+        Assert.Equal($"etiqueta de {r}", editor.Views.History.UndoLabel);
+        // La etiqueta desplazada se encuentra en su sitio nuevo, no en el ancla; devolverla al ancla deja el desplazamiento en null.
+        Assert.Equal(r, s.LabelAt(new Point2(12, 10.5f)));
+        Assert.Null(s.LabelAt(new Point2(10, 9)));
+        s.Press(new Point2(12, 10.5f));
+        s.Move(new Point2(10, 9.5f));
+        s.Release(new Point2(10, 9.5f));
+        Assert.Null(editor.Views.Schematic.SymbolOf(r)!.LabelOffset);
+        editor.Undo();
+        Assert.Equal(new Point2(2, 1), editor.Views.Schematic.SymbolOf(r)!.LabelOffset);
+        // Sobrevive a guardar y abrir.
+        using var file = new MemoryStream();
+        editor.Save(file, null);
+        file.Position = 0;
+        editor.Load(file);
+        Assert.Equal(new Point2(2, 1), editor.Views.Schematic.SymbolOf(r)!.LabelOffset);
+    }
+
+    [Fact]
     public void Select_by_reference_only_takes_symbols_that_exist()
     {
         var editor = new EditorSession(TestCatalog.Create());

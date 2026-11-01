@@ -33,11 +33,11 @@ public static class SvgWriter
                 body.Append(CultureInfo.InvariantCulture, $"<circle cx=\"{e.X:0.#}\" cy=\"{e.Y:0.#}\" r=\"2.5\" fill=\"#1a73e8\"/>\n");
                 if (p.Label is not null)
                 {
-                    var left = e.X < s.Position.X * Scale;
-                    Text(body, new Point2(e.X + (left ? 0.6f : -0.6f) * Scale, e.Y + 0.15f * Scale), p.Label, 9, left ? "start" : "end");
+                    var toRight = (e.X < s.Position.X * Scale) != p.LabelOutside;
+                    Text(body, new Point2(e.X + (toRight ? 0.6f : -0.6f) * Scale, e.Y + 0.15f * Scale), p.Label, 9, toRight ? "start" : "end");
                 }
             }
-            var label = Px(s.ToWorld(shape.LabelAnchor));
+            var label = Px(s.LabelAt(shape.LabelAnchor));
             var anchor = def.Symbol.Kind == SymbolKind.Source ? "start" : "middle";
             Text(body, label, s.Reference, 11, anchor, bold: true);
             var value = SymbolShapes.ValueText(def, c.Value);

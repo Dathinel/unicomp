@@ -26,6 +26,14 @@ La app nunca se ha abierto con nadie delante: todo lo de abajo está sin confirm
 4. **Orbitar y volver:** con una pieza seleccionada, arrastra desde el vacío lejos y vuelve a soltar casi donde empezaste: la cámara orbita y la pieza sigue seleccionada (antes se deseleccionaba). Un clic con pulso (menos de 4 px) sí deselecciona.
 5. **Nuevo con el esquema a medias:** en Esquema, selecciona R1 y empieza a arrastrarlo; sin soltar, Ctrl+N (No guardar) y añade una resistencia desde el catálogo: el R1 nuevo no sale seleccionado ni se mueve solo.
 
+### C5: esquema
+
+1. **Etiquetas:** en Esquema, arrastra la referencia «R1» (o su valor) de un símbolo: se mueve en rejilla y el símbolo se queda; Ctrl+Z la devuelve; guardar y abrir la conserva. Si al pulsar sobre la etiqueta se arrastra el símbolo (o al revés), di a qué zoom pasa: la zona de agarre es de unas dos líneas de texto y el cuerpo manda si se pisan. Capas › Etiquetas (botón de capas de la barra o Ver › Capas) las oculta en el esquema y quita los rótulos de valor del 3D; Cables, Avisos y Marcadores de guía ocultan lo suyo en las dos vistas, y todo se recuerda al reiniciar.
+2. **Ratsnest:** con R1 y un LED cableados, arrastra un módulo grande (ESP32) encima del pin del LED y vuelve a cablear otro par de pines tapados por el módulo (o Ctrl+Z y Ctrl+Y sobre el cable): la conexión sale como recta discontinua de pin a pin en vez de un cable que atraviesa el módulo; aparta el módulo (o Ctrl+L) y se traza en L.
+3. **Red resaltada:** clic en un cable del esquema: él va en acento y los demás de su red en cian, y en Montaje (Dividido lo enseña a la vez) los tubos de esa red también en cian. Clic en un cable del 3D tiñe de cian los cables de su red en el esquema. Clic en el vacío lo quita.
+4. **Copiar y pegar:** selecciona R2 y un LED cableados entre sí (rectángulo o Ctrl+clic), Ctrl+C y Ctrl+V dos veces: aparecen R3+LED2 y R4+LED3 con su cable, cada pareja dos pasos más abajo y a la derecha, seleccionadas; en Montaje están clavadas en huecos libres. Ctrl+D duplica en un paso; Ctrl+X corta y Ctrl+V lo devuelve con otra referencia. Editar › y el menú contextual (Duplicar en la pieza, Pegar en el vacío) hacen lo mismo. En Montaje, Ctrl+C sigue copiando la imagen 3D y Pegar/Duplicar avisan que son del esquema.
+5. **Flechas:** con símbolos seleccionados y el foco en el esquema (clic en él), las flechas los mueven una unidad y Mayús+flechas cuatro; cada pulsación es un paso de deshacer y los cables se vuelven a trazar. Con el foco en un botón o en el catálogo no deben moverse.
+
 ## Tras las rondas B y B′ (1-nov): sin confirmar con ratón
 
 Lo que el verificador no pudo juzgar, un recorrido por tarea; las capturas de referencia las deja `Unicomp.bat -Autoprueba` en `dist\` (no tapar la ventana de Unicomp mientras corre: la captura de Claro lee la pantalla).
@@ -98,7 +106,7 @@ Lo que el verificador no pudo juzgar, un recorrido por tarea; las capturas de re
 1. Monta en 3D cinco o seis piezas con cables (vale la guía «LED básico» más un ESP32) y pasa a Esquema: ningún símbolo pisa a otro ni a su referencia o valor, y los cables van en L o Z rodeando los símbolos, nunca por dentro. Arrastra un vértice de un cable, luego arrastra otro símbolo (no el de ese cable): el vértice movido sigue donde lo dejaste.
 2. Arrastra un símbolo encima de otro y pulsa Ctrl+L (o Editar › Ordenar): solo el que pisaba se mueve al sitio libre más cercano y sus cables se vuelven a trazar; los demás no se tocan, y las referencias y los valores se siguen leyendo. La barra dice cuántos cambiaron; con nada solapado dice «Esquema ya ordenado» y no añade paso de deshacer. Ctrl+Z lo deshace de golpe. Capturas de referencia: `dist\autoprueba-esquema-solapado.png` y `dist\autoprueba-esquema-ordenado.png`.
 3. Arrastra un símbolo sobre un cable ajeno y Ctrl+L: el símbolo se queda y es el cable el que lo rodea.
-4. **Fuente:** los cinco pines sin usar de la fuente (+V2, −V2, L, N, PE) salen como puntos en columna a la izquierda del símbolo: di si molestan. Cablea −V2, L y N a tres piezas: cada cable sale en horizontal de su propio punto, sin tramos en diagonal.
+4. **Fuente:** de los cinco pines sin usar solo salen +V2 y −V2, rotulados a la izquierda del símbolo (L, N y PE se ocultan: decisión provisional de C5). Cablea +V2 y −V2 a dos piezas: cada cable sale en horizontal de su propio punto, sin tramos en diagonal.
 
 ### B12: valor y modelo desde el esquema
 

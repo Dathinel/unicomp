@@ -206,6 +206,18 @@ public class SettingsStoreTests
     public void Accent_parses_only_rgb(string? text, uint? expected) => Assert.Equal(expected, AppSettings.ParseRgb(text));
 
     [Fact]
+    public void Layers_are_visible_by_default_and_toggle()
+    {
+        var s = new AppSettings();
+        Assert.True(s.LayerVisible(AppSettings.LayerLabels));
+        Assert.False(s.ToggleLayer(AppSettings.LayerLabels));
+        Assert.False(s.LayerVisible(AppSettings.LayerLabels));
+        Assert.True(s.LayerVisible(AppSettings.LayerWires));
+        Assert.True(s.ToggleLayer(AppSettings.LayerLabels));
+        Assert.True(s.Layers[AppSettings.LayerLabels]);
+    }
+
+    [Fact]
     public void Data_root_follows_the_override_variable()
     {
         string? before = Environment.GetEnvironmentVariable(AppDataPaths.OverrideVariable);

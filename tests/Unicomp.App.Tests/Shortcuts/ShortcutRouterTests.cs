@@ -158,6 +158,20 @@ public sealed class ShortcutRouterTests
     }
 
     [Fact]
+    public void The_chord_that_fires_the_action_is_visible_only_while_it_runs()
+    {
+        var router = new ShortcutRouter(ShortcutCatalog.CreateRegistry());
+        var seen = new List<KeyChord?>();
+        router.Bind("edit.nudge", () => seen.Add(router.LastChord));
+
+        Assert.True(router.Dispatch(K("→"), isRepeat: false, KeyFocus.Canvas));
+        Assert.True(router.Invoke("edit.nudge"));
+
+        Assert.Equal([K("→"), null], seen);
+        Assert.Null(router.LastChord);
+    }
+
+    [Fact]
     public void Without_an_executor_the_key_goes_on_its_way()
     {
         var router = new ShortcutRouter(ShortcutCatalog.CreateRegistry());
