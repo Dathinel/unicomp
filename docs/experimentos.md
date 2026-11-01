@@ -91,6 +91,7 @@ Tarea 0.2 de `diseno.md` §5. Montaje generado por código: fuente de 12 V, `Pul
 | Avisos sin `Layout3D` | 0,09 ms | — | despreciable |
 | 131 GLB leídos y subidos a la GPU (477.762 triángulos) | **108 ms** con los archivos en caché de disco | — | ver B2 |
 | `NearestHole` tras B0 (1-nov): columna por redondeo al paso y sus dos vecinas en las 14 filas (≤ 42 candidatos; hueco y distancia idénticos a recorrer los 830, prueba con 1000 puntos por protoboard) | **0,14 µs** por llamada en Release (antes 37: ×250; en Debug 2,1 frente a 123 µs); `PinHoles` de las 20 piezas 16 µs y `Fill` 0,1 ms, así que no hace falta caché. Exe AOT, mismo día con B1-B5 unidas: **edición 3D 7,59 → 0,65-0,67 ms** (×11) y alternar el pulsador 17,2 → 1,9 ms (dos corridas) | ≤ 2 ms por edición | dentro |
+| Tras B′ (1-nov, verificador): edición 1,48 ms (0,65 tras B0; B8 ruta con cajas y B10 `Fill` idempotente), pulsador 2,50 ms, rearmar MNA 0,07 ms, 4.503 fps orbitando y 143 con animación de corriente (`RebuildFlowMesh` 6,9 ms por cuadro tras B8), primer cuadro 706 ms, mallas 313 ms con caché fría; presupuestos cumplidos | ≤ 2 ms por edición, ≥ 60 fps, ≤ 1 s | dentro |
 
 | Cifra | Valor | Presupuesto | Estado |
 |---|---|---|---|

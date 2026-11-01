@@ -33,9 +33,6 @@ Preguntas nuevas para Daniel: al cambiar de modelo por valor, ¿basta compartir 
 
 ## Tras las rondas B y B′ (verificador, 1-nov)
 
-- Miniaturas en frío (B2): el cuadro más largo llega a 102-106 ms (10 fps) en el primer lote, seguramente por coincidir con la subida de las mallas (313 ms tras publicar); el «Terminado» pedía no bajar de 30 fps. En marcha con agy: esperar las mallas o acotar el lote por tiempo real.
-- Autoprueba del tema (B7): `WindowCapture` copia la pantalla y la captura de Claro falla si otra ventana tapa la de Unicomp (1 de 3 corridas). En marcha con agy: traer la ventana al frente o `PrintWindow`.
-- B10 solo está cubierto en Core: el InfoBar «N piezas sin sitio» con «Colocar U2» y el fantasma no pasan por la autoprueba. En marcha con agy.
 - Verificar con Claude el exe tras el recorte de edición 3D de RB: dos corridas de `--medir` con `edicion_ms` ≤ 2 ms (antes 2,30-2,33) y autoprueba con las mismas capturas del esquema. El Core ya difiere los trazados hasta consultar el esquema o guardar, mantiene el medio paso y mide 3,29/3,73 → 1,81/1,70 ms por edición al montar en Debug (`experimentos.md` §5); el punto queda pendiente hasta verificar el exe.
 - Fps con animación de corriente 236 → 145-172 (`RebuildFlowMesh` 6-7 ms por cuadro tras B8; tope 60): si C3 lo empeora, tarea de recorte.
 - `InspectorSection.xaml.cs` (B6) es el de Rodaje con miembros quitados (73 % de líneas iguales), como `SettingsStore` (94 %) y `Typography.xaml` (89 %): pregunta 3 de `diseno.md` §6.

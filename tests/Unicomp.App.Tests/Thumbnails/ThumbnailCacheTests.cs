@@ -105,4 +105,33 @@ public class ThumbnailCacheTests
         Assert.Null(await cache.GetOrRender(Definition("sin_glb", null)));
         Assert.Null(await cache.GetOrRender(Definition("perdido", "no-existe.glb")));
     }
+    [Fact]
+    public async Task RenderBatch_respects_budget_with_slow_renderer()
+    {
+        using var dir = new TempDirectory();
+        var definitions = new List<ComponentDefinition>();
+        for (int i = 0; i < 3; i++)
+        {
+            File.WriteAllText(dir.File($"p{i}.glb"), "glb " + i);
+            definitions.Add(Definition("P" + i, $"p{i}.glb"));
+        }
+
+        var cache = Cache(dir, async _ =>
+        {
+            await Task.Delay(30);
+            return [1, 2, 3];
+        });
+
+        foreach (var d in definitions)
+        {
+            _ = cache.GetOrRender(d);
+        }
+
+        Assert.Equal(3, cache.Pending);
+        await cache.RenderBatch(TimeSpan.FromMilliseconds(10));
+
+        Assert.Equal(1, cache.Rendered);
+        Assert.Equal(2, cache.Pending);
+    }
+
 }

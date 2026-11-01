@@ -9,9 +9,16 @@ namespace Unicomp.App.Shell;
 /// </summary>
 internal static unsafe class WindowCapture
 {
+    public static void BringToFront(nint hwnd)
+    {
+        var window = (HWND)hwnd;
+        SetForegroundWindow(window);
+    }
+
     public static byte[] Capture(nint hwnd, out int width, out int height)
     {
         var window = (HWND)hwnd;
+        BringToFront(hwnd);
         RECT client;
         POINT origin = default;
         GetClientRect(window, &client);
