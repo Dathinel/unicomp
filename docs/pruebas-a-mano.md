@@ -26,6 +26,10 @@ La app nunca se ha abierto con nadie delante: todo lo de abajo está sin confirm
 4. **Celda:** pista con la descripción y los pines al pasar el ratón; clic derecho da Colocar · Favorito · Ficha…; doble clic abre la Ficha (pines con su papel, límites, huella, guías que la usan) y «Colocar» desde ella arranca el fantasma. Editar › Ficha del componente… y el menú contextual de una pieza clavada abren la de la seleccionada.
 5. **Arrastrar:** arrastra una resistencia desde el catálogo hasta la protoboard: el fantasma sigue al puntero y al soltar sobre un hueco libre se clava (la barra lo dice); sobre un hueco ocupado no se clava y la barra explica por qué; soltar sobre el esquema añade el símbolo. Las miniaturas siguen en gris con las iniciales hasta B2.
 
+## Tras B12 (1-nov): valor y modelo desde el esquema, sin confirmar con ratón
+
+1. Coloca una Resistencia 330 en la protoboard con dos cables, pasa a Esquema y haz doble clic en su símbolo: escribe `1k` e Intro. La barra dice «R1 = 1 kΩ (ahora Resistencia 1k)», el símbolo pone 1 kΩ y en Montaje la pieza es la 1k del catálogo en los mismos huecos con los mismos cables; Ctrl+Z devuelve la 330. Escribe `470` (sin modelo): el símbolo pone 470 Ω y la pieza 3D no cambia (las bandas en 3D llegan con B6).
+
 ## Tras B4 (1-nov): protoboard legible y aviso en pieza, sin confirmar con ratón
 
 1. **Rótulos:** acerca la cámara (rueda) a una esquina de la protoboard: letras a–j a los dos lados, números 1, 5, 10… 60 arriba y abajo, «+» y «−» en los extremos de cada riel con su línea roja o azul. Una pieza encima los tapa. La captura de referencia es `distutoprueba-cenital.png` (tecla 7 + Exportar PNG debería dar lo mismo).
