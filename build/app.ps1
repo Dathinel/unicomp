@@ -1,0 +1,114 @@
+# Publica Unicomp (src\Unicomp.App: WinUI 3 sin empaquetar, autocontenido, Native AOT) en dist\Unicomp y lo abre.
+# Uso:
+#   powershell -NoProfile -ExecutionPolicy Bypass -File build\app.ps1
+#   ... -SinPublicar     abre el exe ya publicado sin recompilar
+#   ... -Publicar        recompila aunque src\ no haya cambiado
+#   ... -SoloPublicar    recompila si hace falta y no abre la app
+# Solo recompila si el exe falta o algún fuente de src\ es más nuevo que él. Sale con 0 si todo fue bien.
+param(
+    [switch]$SinPublicar,
+    [switch]$Publicar,
+    [switch]$SoloPublicar
+)
+
+$ErrorActionPreference = 'Stop'
+$ProgressPreference = 'SilentlyContinue'
+try { [Console]::OutputEncoding = [System.Text.Encoding]::UTF8 } catch { }
+
+$Raiz = Split-Path -Parent $PSScriptRoot
+if ($env:UNICOMP_ENTORNO) { $Entorno = $env:UNICOMP_ENTORNO } else { $Entorno = Join-Path $Raiz '.entorno' }
+$DotnetDir = Join-Path $Entorno 'dotnet'
+$Dotnet = Join-Path $DotnetDir 'dotnet.exe'
+$Sdk = (Get-Content -LiteralPath (Join-Path $Raiz 'global.json') -Raw -Encoding UTF8 | ConvertFrom-Json).sdk.version
+$Proyecto = Join-Path $Raiz 'src\Unicomp.App\Unicomp.App.csproj'
+$Salida = Join-Path $Raiz 'dist\Unicomp'
+$Exe = Join-Path $Salida 'Unicomp.exe'
+
+function Titulo([string]$texto) { Write-Host ''; Write-Host "  $texto" -ForegroundColor Cyan }
+function Bien([string]$texto) { Write-Host "    $texto" -ForegroundColor Green }
+function Mal([string]$texto) { Write-Host "    $texto" -ForegroundColor Red }
+function Nota([string]$texto) { Write-Host "    $texto" }
+function Corto([string]$texto) { return $texto.Replace($Raiz + '\', '') }
+
+function Publicar {
+    Titulo 'Compilando Unicomp a código nativo (Native AOT, puede tardar unos minutos)...'
+    if (-not (Test-Path -LiteralPath $Dotnet) -or -not (Test-Path -LiteralPath (Join-Path $DotnetDir ".sdk-$Sdk"))) {
+        Mal "No encuentro el SDK de .NET del proyecto en $DotnetDir. Haz doble clic en Probar.bat, que lo prepara solo."
+        return $false
+    }
+
+    # Las mismas variables que build\dotnet-local.cmd.
+    $env:DOTNET_ROOT = $DotnetDir
+    $env:NUGET_PACKAGES = Join-Path $Entorno 'nuget'
+    $env:DOTNET_CLI_HOME = $Entorno
+    $env:DOTNET_MULTILEVEL_LOOKUP = '0'
+    $env:DOTNET_CLI_TELEMETRY_OPTOUT = '1'
+    $env:DOTNET_NOLOGO = '1'
+    $env:DOTNET_SKIP_FIRST_TIME_EXPERIENCE = '1'
+    $env:DOTNET_CLI_FORCE_UTF8_ENCODING = '1'
+    $env:PATH = "$DotnetDir;$env:PATH"
+    # VsDevCmd.bat corre vswhere.exe desde la carpeta actual; con ella en el PATH no falla al buscar link.exe.
+    $instaladorVs = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer'
+    if (Test-Path -LiteralPath (Join-Path $instaladorVs 'vswhere.exe')) { $env:PATH = "$env:PATH;$instaladorVs" }
+
+    $resultados = Join-Path $Raiz 'TestResults'
+    New-Item -ItemType Directory -Force -Path $resultados | Out-Null
+    $log = Join-Path $resultados 'app-publicar.log'
+    if (Test-Path -LiteralPath $Salida) { Remove-Item -LiteralPath $Salida -Recurse -Force }
+
+    $lineas = New-Object System.Collections.Generic.List[string]
+    $anterior = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try {
+        & $Dotnet publish $Proyecto -c Release -o $Salida --nologo -m:4 2>&1 | ForEach-Object { $lineas.Add("$_") }
+        $codigo = $LASTEXITCODE
+    } finally {
+        $ErrorActionPreference = $anterior
+    }
+    [System.IO.File]::WriteAllLines($log, $lineas, (New-Object System.Text.UTF8Encoding($false)))
+    # MSBuild imprime cada diagnóstico dos veces (al momento y en el resumen); la palabra puede venir traducida.
+    $avisos = @($lineas | Where-Object { $_ -match '(?i)\b(error|warning|advertencia)\s+[A-Z]{2,}\d+\s*:' } |
+        ForEach-Object { ($_ -replace '\s+\[[^\]]+\.csproj[^\]]*\]\s*$', '').Trim() } | Select-Object -Unique)
+    if ($codigo -ne 0 -or -not (Test-Path -LiteralPath $Exe)) {
+        Mal 'No se pudo publicar Unicomp.'
+        if (($lineas -join "`n") -match '(?i)link\.exe|vswhere|Platform linker|desktop development with C\+\+|Desarrollo para el escritorio') {
+            Nota 'Native AOT necesita el enlazador de C++ de Microsoft. Instala Visual Studio Build Tools 2022 con'
+            Nota '"Desarrollo para el escritorio con C++":'
+            Nota '  winget install Microsoft.VisualStudio.2022.BuildTools --override "--add Microsoft.VisualStudio.Workload.VCTools --includeRecommended --passive"'
+        }
+        @($avisos | Select-Object -First 15) | ForEach-Object { Nota ('  ' + (Corto $_)) }
+        Nota "Registro completo: $(Corto $log)"
+        return $false
+    }
+    if ($avisos.Count -gt 0) {
+        Mal "La publicación dejó $($avisos.Count) advertencia(s), y el proyecto exige cero:"
+        $avisos | Select-Object -First 15 | ForEach-Object { Nota ('  ' + (Corto $_)) }
+        return $false
+    }
+
+    Get-ChildItem -LiteralPath $Salida -Filter '*.pdb' -Recurse | Remove-Item -Force
+    Get-ChildItem -LiteralPath $Salida -Filter 'Unicomp.*.xml' | Remove-Item -Force
+    $archivos = Get-ChildItem -LiteralPath $Salida -File -Recurse
+    Bien 'Publicado sin advertencias (ni de recorte ni de AOT).'
+    Nota ("Ejecutable: {0} ({1:0.0} MB)" -f (Corto $Exe), ((Get-Item -LiteralPath $Exe).Length / 1MB))
+    Nota ("Carpeta completa: {0:0.0} MB en {1} archivos. Se puede copiar a otro PC tal cual." -f (($archivos | Measure-Object -Property Length -Sum).Sum / 1MB), $archivos.Count)
+    return $true
+}
+
+Titulo 'Unicomp'
+$hayCambios = $Publicar -or -not (Test-Path -LiteralPath $Exe)
+if (-not $hayCambios) {
+    $fechaExe = (Get-Item -LiteralPath $Exe).LastWriteTimeUtc
+    $hayCambios = [bool](Get-ChildItem -LiteralPath (Join-Path $Raiz 'src') -Recurse -File -Include *.cs, *.csproj, *.xaml, *.hlsl, *.manifest |
+        Where-Object { $_.FullName -notmatch '\\(bin|obj)\\' -and $_.LastWriteTimeUtc -gt $fechaExe } | Select-Object -First 1)
+}
+if (($hayCambios -and -not $SinPublicar) -or -not (Test-Path -LiteralPath $Exe)) {
+    if (-not (Publicar)) { Write-Host ''; exit 1 }
+}
+if ($SoloPublicar) { Bien 'Unicomp está compilado y listo para abrir.'; exit 0 }
+
+# Sin DOTNET_ROOT: un exe de Native AOT no debe necesitar nada de .NET para arrancar.
+Remove-Item Env:DOTNET_ROOT -ErrorAction SilentlyContinue
+Start-Process -FilePath $Exe
+Bien 'Unicomp abierto.'
+exit 0
