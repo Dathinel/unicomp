@@ -8,10 +8,13 @@ using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Media;
 using Unicomp.App.Gpu;
 using Unicomp.Core.Catalog;
+using Unicomp.Core.Circuit;
 using Unicomp.Core.Editor;
 using Unicomp.Core.Geometry;
 using Unicomp.Core.Nets;
+using Unicomp.Core.Schematic;
 using Unicomp.Core.Serialization;
+using Unicomp.Core.Sync;
 using Windows.Foundation;
 using Windows.Graphics.Imaging;
 using Windows.Storage.Pickers;
@@ -44,10 +47,11 @@ internal sealed partial class MainWindow : Window
     private readonly string _libraryDir = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "biblioteca"));
     private ComponentDefinition[] _components = [];
     private EditorSession? _session;
-    // Autoprueba (--autoprueba): clava un FC-51 en la Protoboard_830, vuelca el segundo cuadro a dist\autoprueba.png y sale.
+    // Autoprueba (--autoprueba): arma LED + resistencia + fuente en la Protoboard_830, simula, vuelca el segundo cuadro a dist\autoprueba.png, el esquema a dist\autoprueba.svg y sale.
     private readonly System.Diagnostics.Stopwatch? _selfTest;
     private int _framesPainted;
     private int _triangles;
+    private string _selfTestReport = "";
 
     public MainWindow(bool selfTest)
     {
@@ -76,6 +80,8 @@ internal sealed partial class MainWindow : Window
             Palette.Children.Add(button);
         }
 
+        SchematicPanel.Status += text => StatusText.Text = text;
+        SchematicPanel.Changed += () => { _session?.ViewsChanged(); Refresh(); };
         LoadCatalog();
         Viewport.Loaded += (_, _) => StartRendering();
         Viewport.SizeChanged += (_, _) => _dirty = true;
@@ -98,6 +104,7 @@ internal sealed partial class MainWindow : Window
             _components = catalog.Components
                 .OrderBy(c => c.Category, StringComparer.Ordinal).ThenBy(c => c.Name, StringComparer.Ordinal).ToArray();
             _session = new EditorSession(catalog);
+            SchematicPanel.Views = _session.Views;
         }
         catch (Exception ex) when (ex is IOException or System.Text.Json.JsonException)
         {
@@ -116,6 +123,14 @@ internal sealed partial class MainWindow : Window
         int index = CatalogList.Items.IndexOf(e.ClickedItem);
         if (_session is null || index < 0 || index >= _components.Length)
         {
+            return;
+        }
+
+        if (ShowSchematic.IsChecked == true)
+        {
+            string reference = _session.Views.AddComponent(_components[index].Id);
+            _session.ViewsChanged();
+            Refresh($"{reference} ({_components[index].Name}) añadido al esquema; arrastra desde un pin a otro para cablear.");
             return;
         }
 
@@ -149,7 +164,13 @@ internal sealed partial class MainWindow : Window
 
     private void OnRotateKey(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args) { _session?.Rotate(); Refresh(); args.Handled = true; }
 
-    private void OnDeleteKey(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args) { _session?.DeleteSelected(); Refresh(); args.Handled = true; }
+    private void OnDeleteKey(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
+    {
+        if (ShowSchematic.IsChecked == true) SchematicPanel.DeleteSelected();
+        else _session?.DeleteSelected();
+        Refresh();
+        args.Handled = true;
+    }
 
     private void OnCancelKey(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
     {
@@ -166,6 +187,43 @@ internal sealed partial class MainWindow : Window
     private void OnOpenKey(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args) { OnOpen(this, new RoutedEventArgs()); args.Handled = true; }
 
     private void OnSaveKey(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args) { OnSave(this, new RoutedEventArgs()); args.Handled = true; }
+
+    private void OnViewChanged(object sender, RoutedEventArgs e)
+    {
+        if (SchematicPanel is null || ExportSvgButton is null)
+        {
+            return; // Checked del 3D salta dentro de InitializeComponent, antes de que existan los demás controles.
+        }
+
+        bool schematic = ShowSchematic.IsChecked == true;
+        SchematicPanel.Visibility = schematic ? Visibility.Visible : Visibility.Collapsed;
+        ExportSvgButton.Visibility = SchematicPanel.Visibility;
+        _session?.Cancel();
+        WireButton.IsChecked = false;
+        Refresh(schematic
+            ? "Esquema: clic en el catálogo añade, arrastra símbolos, arrastra de pin a pin para cablear, Supr borra, rueda acerca, botón central desplaza, Ctrl+Z/Y."
+            : "3D: clic en el catálogo para colocar; arrastra para orbitar, la rueda acerca, el botón derecho desplaza.");
+    }
+
+    private void OnExportSvg(object sender, RoutedEventArgs e)
+    {
+        if (_session is null)
+        {
+            return;
+        }
+
+        // shortcut: ruta fija en dist\ en vez de FileSavePicker; se cambia cuando Daniel lo pida.
+        string path = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "esquema.svg"));
+        try
+        {
+            File.WriteAllText(path, SvgWriter.Write(_session.Views.Circuit, _session.Views.Schematic, _session.Views.Catalog));
+            StatusText.Text = $"Esquema exportado a {path}.";
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            StatusText.Text = $"No se pudo escribir {path}: {ex.Message}";
+        }
+    }
 
     private async void OnOpen(object sender, RoutedEventArgs e)
     {
@@ -239,14 +297,19 @@ internal sealed partial class MainWindow : Window
         }
     }
 
-    /// <summary>Repinta y pone en la barra de estado el contador y, si se da, una pista.</summary>
+    /// <summary>Repinta las dos vistas y pone en la barra de estado el contador y, si se da, una pista.</summary>
     private void Refresh(string? hint = null)
     {
         _dirty = true;
-        if (_session is not null)
+        if (_session is null)
         {
-            StatusText.Text = hint is null ? _session.Status + "." : $"{_session.Status}. {hint}";
+            return;
         }
+
+        // Abrir un .unicomp cambia el CircuitViews de la sesión: el esquema pasa al nuevo.
+        if (!ReferenceEquals(SchematicPanel.Views, _session.Views)) SchematicPanel.Views = _session.Views;
+        else SchematicPanel.Redraw();
+        StatusText.Text = hint is null ? _session.Status + "." : $"{_session.Status}. {hint}";
     }
 
     private void ApplyCaptionColors()
@@ -291,26 +354,53 @@ internal sealed partial class MainWindow : Window
             throw new InvalidDataException("No hay catálogo para la autoprueba.");
         }
 
-        var hole = _session.Board.Position(new Hole("c", 30)).ToNumerics();
-        var ray = new Ray(hole + Vec3.UnitY * 0.1f, -Vec3.UnitY);
-        _session.BeginPlace("FC-51");
-        _session.MoveCursor(ray);
-        _session.Click(ray);
-        // Un cable amarillo de c20 a c40 y la cámara cerca para que salgan también el tubo y las etiquetas de los pines.
-        _session.BeginWire();
-        _session.WireColor = "amarillo";
-        foreach (int column in new[] { 20, 40 })
+        // Resistencia de 1 kΩ en c10-c14 y LED rojo en c20-c21, clavados por el mismo camino que el ratón.
+        foreach (var (id, column) in new[] { ("Resistencia_1k", 10), ("LED_5mm_Rojo", 20) })
         {
-            var h = _session.Board.Position(new Hole("c", column)).ToNumerics();
-            _session.Click(new Ray(h + Vec3.UnitY * 0.1f, -Vec3.UnitY));
+            var ray = new Ray(_session.Board.Position(new Hole("c", column)).ToNumerics() + Vec3.UnitY * 0.1f, -Vec3.UnitY);
+            _session.BeginPlace(id);
+            _session.MoveCursor(ray);
+            _session.Click(ray);
         }
 
-        if (_session.Views.Circuit.Components.Count != 1 || _session.Views.Layout.Wires.Count != 1)
+        // Fuente de 12 V fuera de la protoboard, a los rieles; los rieles a la resistencia y al LED.
+        var views = _session.Views;
+        string supply = views.AddComponent("Fuente_12V_5A");
+        views.Connect3D(Terminal.Of(new PinRef(supply, "+V1")), Terminal.Of(new Hole("top+", 5)), "rojo");
+        views.Connect3D(Terminal.Of(new PinRef(supply, "-V1")), Terminal.Of(new Hole("top-", 5)), "negro");
+        views.Connect3D(Terminal.Of(new Hole("top+", 8)), Terminal.Of(new Hole("a", 10)), "rojo");
+        views.Connect3D(Terminal.Of(new Hole("e", 14)), Terminal.Of(new Hole("e", 20)), "amarillo");
+        views.Connect3D(Terminal.Of(new Hole("a", 21)), Terminal.Of(new Hole("top-", 16)), "negro");
+        _session.ViewsChanged();
+
+        int symbols = views.Schematic.Symbols.Count;
+        int schematicWires = views.Schematic.Wires.Count;
+        if (views.Circuit.Components.Count != 3 || views.Layout.Wires.Count != 5 || symbols != 3 || schematicWires != 3)
         {
-            throw new InvalidDataException("La autoprueba no pudo clavar el FC-51 o tender el cable.");
+            throw new InvalidDataException($"Autoprueba: {views.Circuit.Components.Count} componentes, {views.Layout.Wires.Count} cables 3D, {symbols} símbolos, {schematicWires} cables de esquema (se esperaban 3, 5, 3, 3).");
         }
 
-        _camera.Distance = 0.1f;
+        var warnings = CircuitAnalysis.Warnings(views.Circuit, views.Catalog);
+        if (warnings.Count != 0)
+        {
+            throw new InvalidDataException("Autoprueba: avisos inesperados: " + string.Join("; ", warnings.Select(w => w.Code)));
+        }
+
+        // (12 V - 1,8 V) / 1 kΩ ≈ 10 mA.
+        var sim = CircuitAnalysis.Simulation(views.Circuit, views.Catalog);
+        sim.Simulator.Step(1e-3);
+        double milliamps = sim.Elements[views.Circuit.Components.First(c => c.DefinitionId == "LED_5mm_Rojo").Reference].Current * 1000;
+        if (!sim.Simulator.Converged || milliamps < 9 || milliamps > 11)
+        {
+            throw new InvalidDataException($"Autoprueba: el LED da {milliamps:0.00} mA (se esperaban ≈10).");
+        }
+
+        string svg = SvgWriter.Write(views.Circuit, views.Schematic, views.Catalog);
+        File.WriteAllText(Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "autoprueba.svg")), svg);
+        _selfTestReport = $"estado: {_session.Status}\nesquema: {symbols} simbolos, {schematicWires} cables, svg {svg.Length} caracteres\nled_mA: {milliamps:0.00}\navisos: 0\n";
+        SchematicPanel.Redraw();
+        _camera.Target = _session.Board.Position(new Hole("c", 15)).ToNumerics();
+        _camera.Distance = 0.09f;
         _dirty = true;
     }
 
@@ -347,7 +437,7 @@ internal sealed partial class MainWindow : Window
         {
             string dist = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, ".."));
             File.WriteAllBytes(Path.Combine(dist, "autoprueba.png"), await EncodePngAsync(bgra, width, height));
-            string report = $"gpu: {_gpu!.AdapterName}\ncuadros: {_framesPainted}\ntriangulos: {_triangles}\nms: {_selfTest!.ElapsedMilliseconds}\npng: {width}x{height}\nestado: {_session!.Status}\n";
+            string report = $"gpu: {_gpu!.AdapterName}\ncuadros: {_framesPainted}\ntriangulos: {_triangles}\nms: {_selfTest!.ElapsedMilliseconds}\npng: {width}x{height}\n{_selfTestReport}";
             File.WriteAllText(Path.Combine(dist, "autoprueba.txt"), report);
             Environment.Exit(0);
         }

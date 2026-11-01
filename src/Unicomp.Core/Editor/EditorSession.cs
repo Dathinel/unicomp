@@ -169,6 +169,9 @@ public sealed class EditorSession
         AfterHistory();
     }
 
+    /// <summary>Otra vista (el esquema) editó Views directamente: se suelta lo que ya no exista y se repinta.</summary>
+    public void ViewsChanged() => AfterHistory();
+
     public IEnumerable<SceneInstance> Instances()
     {
         foreach (var p in Views.Layout.Placements)
