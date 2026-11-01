@@ -32,7 +32,7 @@
         <!-- Fila 1: el InfoBar único de la app (A4). -->
 
         <Border Grid.Row="2" Height="36" Background="{StaticResource BarBrush}" BorderBrush="{StaticResource StrokeBrush}" BorderThickness="0,1,0,1">
-            <StackPanel Orientation="Horizontal" Spacing="8" Padding="8,0" VerticalAlignment="Center">
+            <StackPanel x:Name="Toolbar" Orientation="Horizontal" Spacing="8" Padding="8,0" VerticalAlignment="Center">
                 <ToggleButton x:Name="WireButton" Content="Cable" Tag="mode.wire" Click="OnActionClick" />
                 <StackPanel x:Name="Palette" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center" />
                 <ToggleButton x:Name="MeasureButton" Content="Medir" Tag="mode.measure" Click="OnActionClick" />

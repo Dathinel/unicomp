@@ -1,69 +1,81 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Input;
 using Rodaje.App.Services.Crashes;
+using Unicomp.App.Services.Shortcuts;
 using Unicomp.Core.Editor;
-using Windows.System;
 
 namespace Unicomp.App.Shell;
 
-/// <summary>Las acciones por id: menús, botones y teclado invocan el mismo <see cref="Invoke"/>. A5 lo sustituye por el registro de atajos.</summary>
+/// <summary>
+/// Las acciones por id: menús, botones, vistas y teclado pasan por el mismo <see cref="ShortcutRouter"/>, que emite
+/// <c>Invoked</c> y llama a <see cref="Execute"/>. Las teclas salen de <see cref="ShortcutCatalog"/> (diseno.md §3.9) más
+/// los cambios de la persona en <c>atajos.json</c>; <see cref="KeyboardShortcutHost"/> las escucha en la raíz.
+/// </summary>
 internal sealed partial class MainWindow
 {
-    // Teclas de fábrica (diseno.md §3.9) de lo que ya existe; A5 trae la tabla completa y el rebind.
-    private static readonly (VirtualKey Key, VirtualKeyModifiers Modifiers, string Id)[] FactoryKeys =
-    [
-        (VirtualKey.N, VirtualKeyModifiers.Control, "file.new"), (VirtualKey.O, VirtualKeyModifiers.Control, "file.open"),
-        (VirtualKey.S, VirtualKeyModifiers.Control, "file.save"), (VirtualKey.S, VirtualKeyModifiers.Control | VirtualKeyModifiers.Shift, "file.saveAs"),
-        (VirtualKey.Z, VirtualKeyModifiers.Control, "edit.undo"), (VirtualKey.Y, VirtualKeyModifiers.Control, "edit.redo"),
-        (VirtualKey.C, VirtualKeyModifiers.Control, "edit.copy"), (VirtualKey.Delete, VirtualKeyModifiers.None, "edit.delete"),
-        (VirtualKey.R, VirtualKeyModifiers.None, "edit.rotate"), (VirtualKey.V, VirtualKeyModifiers.None, "edit.flip"),
-        (VirtualKey.S, VirtualKeyModifiers.None, "mode.select"), (VirtualKey.W, VirtualKeyModifiers.None, "mode.wire"),
-        (VirtualKey.M, VirtualKeyModifiers.None, "mode.measure"), (VirtualKey.Escape, VirtualKeyModifiers.None, "mode.cancel"),
-        (VirtualKey.Number1, VirtualKeyModifiers.Control, "view.assembly"), (VirtualKey.Number2, VirtualKeyModifiers.Control, "view.schematic"),
-        (VirtualKey.F, VirtualKeyModifiers.None, "view.fit"), (VirtualKey.Number7, VirtualKeyModifiers.None, "view.top"),
-        (VirtualKey.F7, VirtualKeyModifiers.None, "view.catalog"), (VirtualKey.F8, VirtualKeyModifiers.None, "view.rightPanel"),
-        (VirtualKey.F9, VirtualKeyModifiers.None, "view.bench"),
-        (VirtualKey.F5, VirtualKeyModifiers.None, "sim.toggle"), (VirtualKey.F5, VirtualKeyModifiers.Control, "sim.reset"),
-        (VirtualKey.I, VirtualKeyModifiers.None, "sim.flow"), (VirtualKey.Right, VirtualKeyModifiers.Control, "guide.next"),
-    ];
+    private const int EscapeKey = 0x1B;
+
+    private readonly ShortcutRouter _router = new(ShortcutCatalog.CreateRegistry());
+    private readonly ShortcutStore _shortcutStore = new(ShortcutStore.DefaultPath);
+
+    private ShortcutRegistry Shortcuts => _router.Registry;
 
     private void SetUpShortcuts()
     {
-        foreach (var (key, modifiers, id) in FactoryKeys)
+        foreach (ShortcutAction action in Shortcuts.Actions)
         {
-            var accelerator = new KeyboardAccelerator { Key = key, Modifiers = modifiers };
-            accelerator.Invoked += (_, e) => e.Handled = InvokeFromKeyboard(id);
-            Root.KeyboardAccelerators.Add(accelerator);
-        }
-    }
-
-    /// <summary>Mientras se escribe en un cuadro de texto solo pasan las de Archivo; con una página abierta, Esc la cierra y Archivo sigue.</summary>
-    private bool InvokeFromKeyboard(string id)
-    {
-        bool file = id.StartsWith("file.", StringComparison.Ordinal);
-        if (!file && FocusManager.GetFocusedElement(Content.XamlRoot) is TextBox)
-        {
-            return false;
+            _router.Bind(action.Id, () => Execute(action.Id));
         }
 
-        if (ModalLayer.Visibility == Visibility.Visible)
+        if (_shortcutStore.Load(Shortcuts) is { } warning)
         {
-            if (id == "mode.cancel") ClosePage();
-            else if (file) Invoke(id);
+            Notify(warning);
+        }
+
+        Shortcuts.Changed += (_, _) => SaveShortcuts();
+        // Esc cierra la página abierta antes de contar como atajo; el resto lo decide el router según el foco.
+        _ = new KeyboardShortcutHost(Root, _router, chord =>
+        {
+            if (chord.Key != EscapeKey || ModalLayer.Visibility != Visibility.Visible)
+            {
+                return false;
+            }
+
+            ClosePage();
             return true;
+        });
+        TitleBar.ShowShortcuts(Shortcuts);
+        foreach (FrameworkElement element in Toolbar.Children.OfType<FrameworkElement>())
+        {
+            if (element.Tag is string id && Shortcuts.Find(id) is not null)
+            {
+                ToolTipService.SetToolTip(element, Shortcuts.Describe(id));
+            }
         }
-
-        Invoke(id);
-        return true;
     }
 
-    public void Invoke(string id)
+    private void SaveShortcuts()
+    {
+        try
+        {
+            _shortcutStore.Save(Shortcuts);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Notify("No se pudieron guardar los atajos: " + ex.Message);
+        }
+    }
+
+    /// <summary>Menús, botones y vistas: la misma acción que el teclado, por el router.</summary>
+    public void Invoke(string id) => _router.Invoke(id);
+
+    private void Execute(string id)
     {
         if (Session is not { } session)
         {
             if (id == "file.exit") Close();
             else if (id == "help.about") OpenAbout();
+            else if (id == "help.shortcuts") OpenShortcuts();
             return;
         }
 
@@ -94,6 +106,7 @@ internal sealed partial class MainWindow
                 break;
             case "mode.select":
             case "mode.cancel":
+                Canvas.Schematic.CancelEditing();
                 session.Cancel();
                 session.Schematic.Cancel();
                 Refresh("Modo selección.");
@@ -126,6 +139,7 @@ internal sealed partial class MainWindow
                 break;
             case "guide.open": UiTask.Run(OpenGuideAsync()); break;
             case "guide.next": if (session.GuideNext()) Refresh(); break;
+            case "help.shortcuts": OpenShortcuts(); break;
             case "help.about": OpenAbout(); break;
             default: Notify("Esta acción llega en una ronda posterior."); break;
         }

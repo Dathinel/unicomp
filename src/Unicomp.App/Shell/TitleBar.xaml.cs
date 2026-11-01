@@ -1,5 +1,6 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Unicomp.App.Services.Shortcuts;
 
 namespace Unicomp.App.Shell;
 
@@ -26,6 +27,27 @@ internal sealed partial class TitleBar : UserControl
     {
         SimulateButton.Content = running ? "■ Parar" : "▶ Simular";
         SimulateItem.Text = running ? "Parar" : "Simular";
+    }
+
+    /// <summary>Cada entrada de menú muestra la tecla vigente de su id y los botones la llevan en su pista.</summary>
+    public void ShowShortcuts(ShortcutRegistry registry)
+    {
+        foreach (MenuBarItem menu in Menu.Items)
+        {
+            Apply(menu.Items);
+        }
+
+        ToolTipService.SetToolTip(SimulateButton, registry.Describe("sim.toggle"));
+        ToolTipService.SetToolTip(ReportButton, registry.Describe("file.report"));
+
+        void Apply(IList<MenuFlyoutItemBase> items)
+        {
+            foreach (MenuFlyoutItemBase item in items)
+            {
+                if (item is MenuFlyoutSubItem sub) Apply(sub.Items);
+                else if (item is MenuFlyoutItem { Tag: string id } entry) entry.KeyboardAcceleratorTextOverride = registry.GetKeyText(id);
+            }
+        }
     }
 
     public void SetHistory(bool canUndo, bool canRedo)

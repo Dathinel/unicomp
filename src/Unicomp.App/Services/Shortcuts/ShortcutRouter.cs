@@ -1,0 +1,120 @@
+using Rodaje.App.Services.Shortcuts;
+
+namespace Unicomp.App.Services.Shortcuts;
+
+/// <summary>Dónde está el foco de teclado cuando llega una tecla (reglas en diseno.md §2 «Foco de teclado»).</summary>
+public enum KeyFocus
+{
+    /// <summary>Un botón, una pestaña o nada: todo pasa salvo Espacio, Intro y las teclas de moverse, que son del control.</summary>
+    Other,
+
+    /// <summary>En un cuadro de texto: solo Esc y las acciones que lo permiten con Ctrl, Alt o tecla de función.</summary>
+    TextInput,
+
+    /// <summary>En un menú abierto con el teclado: las teclas sin Ctrl, Alt ni Win son del menú.</summary>
+    KeyboardMenu,
+
+    /// <summary>En una lista (catálogo, avisos, pasos): solo pasan Supr y los acordes con Ctrl.</summary>
+    List,
+
+    /// <summary>En el lienzo: pasan todas las teclas del catálogo.</summary>
+    Canvas,
+}
+
+/// <summary>
+/// Lanza las acciones: une cada id del <see cref="ShortcutRegistry"/> con quien lo ejecuta y decide qué hacer con cada
+/// combinación que llega de la ventana. Menús y botones también pasan por <see cref="Invoke"/>, así una acción se
+/// comporta igual y avisa por <see cref="Invoked"/> venga de donde venga.
+/// </summary>
+public sealed partial class ShortcutRouter(ShortcutRegistry registry)
+{
+    private const int Escape = 0x1B;
+    private const int Delete = 0x2E;
+
+    private readonly Dictionary<string, (Action Execute, Func<bool>? CanExecute)> _bindings = new(StringComparer.Ordinal);
+    private readonly List<Func<ShortcutAction, bool>> _restrictions = [];
+
+    public ShortcutRegistry Registry { get; } = registry ?? throw new ArgumentNullException(nameof(registry));
+
+    /// <summary>Se lanzó una acción, desde el teclado, un menú o un botón.</summary>
+    public event EventHandler<string>? Invoked;
+
+    /// <summary>Une la acción con quien la ejecuta; con <paramref name="canExecute"/> en <c>false</c> la tecla sigue su camino.</summary>
+    public void Bind(string actionId, Action execute, Func<bool>? canExecute = null)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(actionId);
+        ArgumentNullException.ThrowIfNull(execute);
+        _bindings[actionId] = (execute, canExecute);
+    }
+
+    public bool CanInvoke(string actionId) =>
+        _bindings.TryGetValue(actionId, out var binding) && (binding.CanExecute?.Invoke() ?? true);
+
+    /// <summary>Ejecuta la acción si alguien puede; <c>true</c> si se ejecutó.</summary>
+    public bool Invoke(string actionId)
+    {
+        if (!CanInvoke(actionId))
+        {
+            return false;
+        }
+
+        _bindings[actionId].Execute();
+        Invoked?.Invoke(this, actionId);
+        return true;
+    }
+
+    /// <summary>
+    /// Una tecla de la ventana. <c>true</c> si es un atajo y se consumió: la ventana la marca como manejada para que
+    /// ningún control la use también.
+    /// </summary>
+    public bool Dispatch(KeyChord chord, bool isRepeat, KeyFocus focus)
+    {
+        if (Registry.FindAction(chord) is not { } actionId || Registry.Find(actionId) is not { } action || !Passes(chord, action, focus))
+        {
+            return false;
+        }
+
+        if (_restrictions.Exists(allowed => !allowed(action)))
+        {
+            return false;
+        }
+
+        if (isRepeat && !action.Repeats)
+        {
+            // Se consume para que la repetición no llegue a un control, pero no se lanza otra vez.
+            return CanInvoke(actionId);
+        }
+
+        return Invoke(actionId);
+    }
+
+    /// <summary>Hasta que se libera lo devuelto, el teclado solo lanza las acciones que cumplen <paramref name="allowed"/>; los menús no cambian.</summary>
+    public IDisposable Restrict(Func<ShortcutAction, bool> allowed)
+    {
+        ArgumentNullException.ThrowIfNull(allowed);
+        _restrictions.Add(allowed);
+        return new Lift(this, allowed);
+    }
+
+    private static bool Passes(KeyChord chord, ShortcutAction action, KeyFocus focus) => focus switch
+    {
+        KeyFocus.Canvas => true,
+        KeyFocus.TextInput => chord.Key == Escape || (action.WorksInTextInput && (HasControlOrAlt(chord) || IsFunctionKey(chord.Key))),
+        KeyFocus.KeyboardMenu => (chord.Modifiers & (KeyModifiers.Control | KeyModifiers.Alt | KeyModifiers.Windows)) != 0,
+        KeyFocus.List => chord.Key == Delete || chord.Modifiers.HasFlag(KeyModifiers.Control),
+        _ => HasControlOrAlt(chord) || !IsNavigationKey(chord.Key),
+    };
+
+    private static bool HasControlOrAlt(KeyChord chord) => (chord.Modifiers & (KeyModifiers.Control | KeyModifiers.Alt)) != 0;
+
+    private static bool IsFunctionKey(int key) => key is >= 0x70 and <= 0x87;
+
+    // Espacio, Intro, Tab, flechas, Inicio, Fin, RePág y AvPág: un botón o una pestaña con el foco las usa para activarse o moverse.
+    private static bool IsNavigationKey(int key) => key is 0x20 or 0x0D or 0x09 or (>= 0x21 and <= 0x28);
+
+    // partial: bajo CsWinRT IDisposable es IClosable y el analizador AOT lo exige.
+    private sealed partial class Lift(ShortcutRouter router, Func<ShortcutAction, bool> allowed) : IDisposable
+    {
+        public void Dispose() => router._restrictions.Remove(allowed);
+    }
+}

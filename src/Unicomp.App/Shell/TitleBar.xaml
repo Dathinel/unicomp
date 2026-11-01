@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
     Barra de título propia (diseno.md §2): marca, menús que lanzan acciones por su id (Tag, un solo manejador; el
-    registro de atajos de A5 les pondrá la tecla), nombre del montaje con «•» si hay cambios (zona de arrastre),
+    registro de atajos les pone la tecla en ShowShortcuts), nombre del montaje con «•» si hay cambios (zona de arrastre),
     Simular e Informe, y 138 px libres para los botones de la ventana.
 -->
 <UserControl
@@ -135,9 +135,8 @@
         </Border>
 
         <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="8" Margin="0,0,12,0" VerticalAlignment="Center">
-            <Button x:Name="SimulateButton" Content="▶ Simular" MinWidth="96" Style="{StaticResource AccentButtonStyle}" Tag="sim.toggle" Click="OnActionClick"
-                    ToolTipService.ToolTip="Simular o parar (F5)" />
-            <Button x:Name="ReportButton" Content="Informe" Tag="file.report" Click="OnActionClick" ToolTipService.ToolTip="Informe del montaje (Ctrl+I)" />
+            <Button x:Name="SimulateButton" Content="▶ Simular" MinWidth="96" Style="{StaticResource AccentButtonStyle}" Tag="sim.toggle" Click="OnActionClick" />
+            <Button x:Name="ReportButton" Content="Informe" Tag="file.report" Click="OnActionClick" />
         </StackPanel>
     </Grid>
 </UserControl>
