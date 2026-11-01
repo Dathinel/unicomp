@@ -75,6 +75,18 @@ public static class AutoPlace3D
         return builder;
     }
 
+    /// <summary>Huecos con una pata o un extremo de cable, sin contar los del componente <paramref name="except"/>.</summary>
+    public static HashSet<Hole> OccupiedHoles(Circuit.Circuit circuit, Layout3D layout, ComponentCatalog catalog, string? except = null)
+    {
+        ArgumentNullException.ThrowIfNull(circuit);
+        ArgumentNullException.ThrowIfNull(layout);
+        ArgumentNullException.ThrowIfNull(catalog);
+        return layout.Placements.Where(p => p.Reference != except)
+            .SelectMany(p => PinHoles(p, catalog.Get(circuit.Component(p.Reference).DefinitionId)).Select(x => x.Hole))
+            .Concat(layout.Wires.SelectMany(w => new[] { w.A.Hole, w.B.Hole }).OfType<Hole>())
+            .ToHashSet();
+    }
+
     public static IEnumerable<(string Pin, Hole Hole)> PinHoles(Placement placement, ComponentDefinition definition)
     {
         ArgumentNullException.ThrowIfNull(placement);
@@ -130,10 +142,7 @@ public static class AutoPlace3D
         var def = catalog.Get(circuit.Component(pin.Component).DefinitionId);
         var pinHole = PinHoles(placement, def).FirstOrDefault(x => x.Pin == pin.Pin).Hole;
         if (pinHole == default) return Terminal.Of(pin);
-        var taken = layout.Placements
-            .SelectMany(p => PinHoles(p, catalog.Get(circuit.Component(p.Reference).DefinitionId)).Select(x => x.Hole))
-            .Concat(layout.Wires.SelectMany(w => new[] { w.A.Hole, w.B.Hole }).OfType<Hole>())
-            .ToHashSet();
+        var taken = OccupiedHoles(circuit, layout, catalog);
         foreach (var row in Breadboard.TerminalRows.Where(r => SameSide(r, pinHole.Row)))
         {
             var h = new Hole(row, pinHole.Column);

@@ -23,18 +23,21 @@ public static class SvgWriter
             var c = circuit.Component(s.Reference);
             var def = catalog.Get(c.DefinitionId);
             var shape = SymbolShapes.Of(def);
-            var (bMin, bMax) = shape.Bounds();
-            min = new Point2(MathF.Min(min.X, s.Position.X + bMin.X), MathF.Min(min.Y, s.Position.Y + bMin.Y - 1));
-            max = new Point2(MathF.Max(max.X, s.Position.X + bMax.X), MathF.Max(max.Y, s.Position.Y + bMax.Y));
-            foreach (var l in shape.Lines) Line(body, Px(s.Position, l.A), Px(s.Position, l.B), "#222", 1.5f);
+            var (bMin, bMax) = shape.Bounds(s);
+            min = new Point2(MathF.Min(min.X, bMin.X), MathF.Min(min.Y, bMin.Y - 1));
+            max = new Point2(MathF.Max(max.X, bMax.X), MathF.Max(max.Y, bMax.Y));
+            foreach (var l in shape.Lines) Line(body, Px(s.ToWorld(l.A)), Px(s.ToWorld(l.B)), "#222", 1.5f);
             foreach (var p in shape.Pins)
             {
-                var e = Px(s.Position, p.End);
+                var e = Px(s.ToWorld(p.End));
                 body.Append(CultureInfo.InvariantCulture, $"<circle cx=\"{e.X:0.#}\" cy=\"{e.Y:0.#}\" r=\"2.5\" fill=\"#1a73e8\"/>\n");
                 if (p.Label is not null)
-                    Text(body, Px(s.Position, new Point2(p.End.X < 0 ? p.End.X + 0.6f : p.End.X - 0.6f, p.End.Y + 0.15f)), p.Label, 9, p.End.X < 0 ? "start" : "end");
+                {
+                    var left = e.X < s.Position.X * Scale;
+                    Text(body, new Point2(e.X + (left ? 0.6f : -0.6f) * Scale, e.Y + 0.15f * Scale), p.Label, 9, left ? "start" : "end");
+                }
             }
-            var label = Px(s.Position, shape.LabelAnchor);
+            var label = Px(s.ToWorld(shape.LabelAnchor));
             var anchor = def.Symbol.Kind == SymbolKind.Source ? "start" : "middle";
             Text(body, label, s.Reference, 11, anchor, bold: true);
             var value = SymbolShapes.ValueText(def, c.Value);
@@ -42,7 +45,7 @@ public static class SvgWriter
         }
         foreach (var w in schematic.Wires)
             for (var i = 1; i < w.Points.Count; i++)
-                Line(body, Px(default, w.Points[i - 1]), Px(default, w.Points[i]), "#c00", 1.5f);
+                Line(body, Px(w.Points[i - 1]), Px(w.Points[i]), "#c00", 1.5f);
         if (schematic.Symbols.Count == 0) (min, max) = (new Point2(0, 0), new Point2(4, 4));
         foreach (var p in schematic.Wires.SelectMany(w => w.Points))
             (min, max) = (new Point2(MathF.Min(min.X, p.X), MathF.Min(min.Y, p.Y)), new Point2(MathF.Max(max.X, p.X), MathF.Max(max.Y, p.Y)));
@@ -55,7 +58,7 @@ public static class SvgWriter
             $"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"{x:0.#} {y:0.#} {w2:0.#} {h2:0.#}\" width=\"{w2:0.#}\" height=\"{h2:0.#}\" font-family=\"sans-serif\">\n<rect x=\"{x:0.#}\" y=\"{y:0.#}\" width=\"{w2:0.#}\" height=\"{h2:0.#}\" fill=\"white\"/>\n{body}</svg>\n");
     }
 
-    private static Point2 Px(Point2 origin, Point2 p) => new((origin.X + p.X) * Scale, (origin.Y + p.Y) * Scale);
+    private static Point2 Px(Point2 p) => new(p.X * Scale, p.Y * Scale);
 
     private static void Line(StringBuilder sb, Point2 a, Point2 b, string color, float width) =>
         sb.Append(CultureInfo.InvariantCulture, $"<line x1=\"{a.X:0.#}\" y1=\"{a.Y:0.#}\" x2=\"{b.X:0.#}\" y2=\"{b.Y:0.#}\" stroke=\"{color}\" stroke-width=\"{width}\" stroke-linecap=\"round\"/>\n");

@@ -64,7 +64,31 @@ public sealed class CircuitViews(ComponentCatalog catalog, Assembly assembly)
         if (i >= 0) Circuit.Components[i] = Circuit.Components[i] with { Closed = closed };
     });
 
-    public void MoveSymbol(string reference, Point2 position) => Edit(false, () => Schematic.Place(new SymbolPlacement(reference, position)));
+    public void MoveSymbol(string reference, Point2 position) => Edit(false, () => Schematic.Place(Symbol(reference) with { Position = position }));
+
+    public void RotateSymbol(string reference) => Edit(false, () => Schematic.Place(Symbol(reference) with { Rotation = (Symbol(reference).Rotation + 1) % 4 }));
+
+    public void FlipSymbol(string reference) => Edit(false, () => Schematic.Place(Symbol(reference) with { Mirrored = !Symbol(reference).Mirrored }));
+
+    /// <summary>Mueve un vértice interior de un cable del esquema; los extremos los fijan los pines.</summary>
+    public void MoveWireVertex(string wireId, int index, Point2 position) => Edit(false, () =>
+    {
+        var i = Schematic.Wires.FindIndex(w => w.WireId == wireId);
+        if (i < 0 || index <= 0 || index >= Schematic.Wires[i].Points.Count - 1) throw new ArgumentOutOfRangeException(nameof(index), $"El cable {wireId} no tiene vértice interior {index}.");
+        var points = Schematic.Wires[i].Points.ToList();
+        points[index] = position;
+        Schematic.Wires[i] = Schematic.Wires[i] with { Points = points };
+    });
+
+    /// <summary>Valor propio de la instancia (ohmios, faradios, voltios…); null vuelve al del catálogo.</summary>
+    public void SetValue(string reference, double? value) => Edit(false, () =>
+    {
+        var i = Circuit.Components.FindIndex(c => c.Reference == reference);
+        if (i < 0) throw new KeyNotFoundException($"No existe {reference}.");
+        Circuit.Components[i] = Circuit.Components[i] with { Value = value };
+    });
+
+    private SymbolPlacement Symbol(string reference) => Schematic.SymbolOf(reference) ?? throw new KeyNotFoundException($"{reference} no está en el esquema.");
 
     /// <summary>Desde el 3D: clava el primer pin del componente en un hueco; las uniones por la protoboard pasan al Circuit.</summary>
     public void Place3D(string reference, Hole anchor, float rotationDegrees = 0) => Edit(true, () => Plug(reference, anchor, rotationDegrees));

@@ -25,7 +25,12 @@ Al abrir se ve la Protoboard 830 en el centro (en vez del cubo) y la barra de es
 4. **Red resaltada:** sin botones pulsados, al pasar el ratón por un hueco se marcan en cian los 5 huecos de su tira (o todo el riel) y las tiras unidas por cables hueco-hueco.
 5. **Etiquetas:** acerca con la rueda hasta estar a menos de 12 cm: sobre cada pin de cada pieza aparece su nombre (GND, OUT, VCC, 1, 2, A, K) de cara a la cámara. Al alejar desaparecen.
 6. **Guardar y abrir:** «Guardar…» (o `Ctrl+S`) pide un `.unicomp`; es un zip con `montaje.json` y `miniatura.png` (ábrelo con 7-Zip para verlo). «Abrir…» (o `Ctrl+O`) lo carga y los contadores vuelven.
-7. Orbitar sigue igual: arrastrar con el izquierdo gira (no cuenta como clic si te mueves más de 4 px), la rueda acerca, el derecho desplaza.
+7. Orbitar sigue igual: arrastrar con el izquierdo **en el vacío** gira (no cuenta como clic si te mueves más de 4 px), la rueda acerca, el derecho desplaza. Arrastrar **sobre una pieza clavada** no orbita: la mueve (punto 9).
+8. **Cables:** en modo Cable, tras el primer clic el cable sale del hueco y sigue al ratón (tubo del color elegido) hasta el segundo clic. Fuera del modo Cable, clic sobre un tubo lo selecciona (se aclara; la barra dice «Cable c1 seleccionado») y `Supr` lo borra; `Ctrl+Z` lo devuelve. Clic en el vacío lo suelta.
+9. **Mover:** pulsa sobre una pieza clavada y arrastra: aparece su fantasma verde imantado al hueco; `R` lo gira mientras arrastras; al soltar se clava ahí y sus cables se recalculan (el que llegaba a su columna la sigue). `Esc` durante el arrastre la deja donde estaba. Soltarla en el mismo sitio no añade paso de deshacer.
+10. **Huecos ocupados:** intenta clavar una resistencia con una pata sobre otra ya clavada o sobre el extremo de un cable: no se clava, el fantasma sigue y la barra dice «El hueco c14 está ocupado.». Lo mismo al girar con `R` una pieza clavada si una pata caería en hueco ocupado, y si una pata cae fuera de la protoboard («No cabe…»).
+11. **Cámara:** `7` pone la vista cenital ortográfica (protoboard recta, sin perspectiva); `F` encuadra toda la protoboard con lo colocado. Arrastrar con el izquierdo vuelve a perspectiva. «Exportar PNG…» abre Guardar como y escribe el cuadro actual (en cenital es la captura del informe).
+12. **Miniatura:** al guardar, `miniatura.png` dentro del `.unicomp` mide 256 px de lado mayor.
 
 ## Simular, medir y avisos
 
@@ -41,7 +46,17 @@ Al abrir se ve la Protoboard 830 en el centro (en vez del cubo) y la barra de es
 2. **Editar:** arrastra un símbolo (se mueve en rejilla, un solo paso de deshacer). Arrastra desde un punto azul (pin) hasta otro pin: aparece un cable rojo. Clic selecciona símbolo o cable (en color de acento); `Supr` lo borra. Rueda acerca sobre el cursor; botón central desplaza. `Ctrl+Z`/`Ctrl+Y` deshacen igual que en 3D (es la misma historia).
 3. **Añadir:** clic en el catálogo estando en Esquema añade el componente al esquema (la barra dice «R2 (Resistencia 330) añadido»).
 4. **Vuelta:** pulsa «3D». Lo añadido o cableado en el esquema tiene que aparecer en la protoboard: piezas con huella clavadas en huecos libres, las que no tienen huella (fuente, módulos) fuera de la protoboard, y cada cable del esquema como un tubo. Borrar en el esquema borra la pieza en 3D.
-5. **Exportar SVG:** en Esquema, «Exportar SVG» escribe `dist\esquema.svg`; ábrelo en el navegador y compara con lo que ves.
-6. **Guardar/abrir con esquema:** guarda, cierra, abre: las dos vistas vuelven iguales.
+5. **Exportar SVG:** en Esquema, «Exportar SVG…» abre Guardar como; ábrelo en el navegador y compara con lo que ves (giros y volteos incluidos).
+6. **Guardar/abrir con esquema:** guarda, cierra, abre: las dos vistas vuelven iguales (con giros, volteos, vértices movidos y valores).
+7. **Girar y voltear:** con un símbolo seleccionado, `R` lo gira un cuarto de vuelta y `V` lo voltea; sus cables se vuelven a trazar a los pines nuevos. Cada tecla es un paso de deshacer.
+8. **Vértices:** clic en un cable lo selecciona y muestra un cuadrado en su codo; arrástralo (va en rejilla) y el cable queda con dos tramos nuevos. Mover un símbolo vuelve a trazar sus cables en L (se pierde el vértice movido: es lo esperado).
+9. **Valor:** doble clic sobre un símbolo (resistencia, condensador, fuente) abre un cuadro con su valor; escribe `4.7k`, `100n`, `12` o `4,7 kΩ` e Intro: el texto bajo la referencia cambia, `Ctrl+Z` lo deshace, y en el `.unicomp` queda en `montaje.json` (`value`). `Esc` o un texto que no es número lo deja como estaba. Mientras escribes, `Supr`, `R`, `V` y `Ctrl+Z` actúan en el cuadro, no en el esquema.
 
-Qué no hay todavía: texturas (las serigrafías salen en color plano), seleccionar o borrar un cable ya tendido en 3D, aviso de colisión entre piezas, cable que siga al ratón antes del segundo clic en 3D, giro de símbolos en el esquema, osciloscopio.
+## Foco del teclado
+
+- En 3D: haz clic en el visor y pulsa `Supr`, `Ctrl+Z`, `Ctrl+Y`, `R`, `7`, `F`: tienen que actuar aunque el último clic haya sido en el catálogo o en un botón (los atajos son de la ventana).
+- En Esquema: igual, con el esquema enfocado (clic en él) y después de haber usado el catálogo.
+- Con el cuadro de valor abierto, las mismas teclas van al cuadro (punto 9 del esquema).
+- «Ayuda» en la barra de herramientas abre el panel de atajos; compáralo con lo que hace cada tecla.
+
+Qué no hay todavía: texturas (las serigrafías salen en color plano), aviso de colisión entre cuerpos de piezas (solo entre patas), orbitar arrastrando desde encima de una pieza clavada (mueve la pieza), osciloscopio.
