@@ -183,13 +183,14 @@ internal sealed partial class MainWindow
             string alpha = await SelfTestOffscreenAsync(Path.Combine(dist, "autoprueba-alfa.png"));
             string notices = await SelfTestNotificationsAsync();
             string views = await SelfTestViewsAsync(Path.Combine(dist, "autoprueba-dividido.png"));
+            string arrange = await SelfTestArrangeAsync(dist);
             string sheet = SelfTestSheet();
             string thumbnails = await SelfTestThumbnailsAsync();
             string catalog = await SelfTestCatalogAsync(Path.Combine(dist, "autoprueba-catalogo.png"));
             string autosave = await SelfTestAutosaveAsync(Path.Combine(dist, "autoprueba-inicio.png"));
             string fc51 = await SelfTestFc51Async(dist);
             string theme = await SelfTestThemeAsync(dist);
-            string report = $"gpu: {Canvas.Assembly.AdapterName}\ncuadros: {Canvas.Assembly.FramesPainted}\ntriangulos: {Canvas.Assembly.Triangles}\nms: {_selfTest!.ElapsedMilliseconds}\npng: {width}x{height}\n{alpha}{notices}{views}{_selfTestCatalog}{sheet}{thumbnails}{catalog}{autosave}{fc51}{theme}{_selfTestReport}";
+            string report = $"gpu: {Canvas.Assembly.AdapterName}\ncuadros: {Canvas.Assembly.FramesPainted}\ntriangulos: {Canvas.Assembly.Triangles}\nms: {_selfTest!.ElapsedMilliseconds}\npng: {width}x{height}\n{alpha}{notices}{views}{arrange}{_selfTestCatalog}{sheet}{thumbnails}{catalog}{autosave}{fc51}{theme}{_selfTestReport}";
             File.WriteAllText(Path.Combine(dist, "autoprueba.txt"), report);
             Environment.Exit(0);
         }
@@ -297,6 +298,53 @@ internal sealed partial class MainWindow
         File.WriteAllBytes(pngPath, await PngImage.EncodeAsync(pixels, w, h));
         Invoke("view.assembly");
         return $"vistas: en Esquema OnRendering corrió {inSchematic} veces en {waitMs} ms (0 esperado) y en Dividido {inSplit}; captura de Dividido {w}x{h}\n";
+    }
+
+    /// <summary>
+    /// B11: el LED se lleva encima de la resistencia (captura <c>autoprueba-esquema-solapado.png</c>); Ordenar (Ctrl+L) recoloca
+    /// solo el LED y vuelve a trazar sus cables sin tocar el cable ajeno (captura <c>autoprueba-esquema-ordenado.png</c>); dos
+    /// Deshacer devuelven el esquema exacto de antes.
+    /// </summary>
+    private async Task<string> SelfTestArrangeAsync(string dist)
+    {
+        var session = Session!;
+        var views = session.Views;
+        string resistor = views.Circuit.Components.First(c => c.DefinitionId == "Resistencia_1k").Reference;
+        string led = views.Circuit.Components.First(c => c.DefinitionId == "LED_5mm_Rojo").Reference;
+        var before = views.Schematic.Wires.ToDictionary(w => w.WireId, w => w.Points);
+        bool Touches(WireSegments w) => views.Circuit.Wires.First(c => c.Id == w.WireId) is { } c && (c.A.Component == led || c.B.Component == led);
+        bool Kept(bool all) => views.Schematic.Wires.Where(w => all || !Touches(w)).All(w => before.TryGetValue(w.WireId, out var p) && p.SequenceEqual(w.Points));
+
+        // BitBlt lee la pantalla: como en el tema, 400 ms para que la composición presente el esquema nuevo.
+        async Task CaptureAsync(string name)
+        {
+            Canvas.Schematic.Fit();
+            await Task.Delay(400);
+            byte[] pixels = WindowCapture.Capture(_hwnd, out int w, out int h);
+            File.WriteAllBytes(Path.Combine(dist, name), await PngImage.EncodeAsync(pixels, w, h));
+        }
+
+        Invoke("view.schematic");
+        views.MoveSymbol(led, views.Schematic.SymbolOf(resistor)!.Position);
+        session.ViewsChanged();
+        Refresh();
+        int overlapping = AutoLayoutSchematic.Overlaps(views.Circuit, views.Schematic, views.Catalog).Symbols.Count;
+        await CaptureAsync("autoprueba-esquema-solapado.png");
+        Invoke("edit.arrange");
+        await CaptureAsync("autoprueba-esquema-ordenado.png");
+        var (symbols, wires) = AutoLayoutSchematic.Overlaps(views.Circuit, views.Schematic, views.Catalog);
+        bool othersKept = Kept(all: false);
+        string label = views.History.UndoLabel ?? "";
+        Invoke("edit.undo");
+        Invoke("edit.undo");
+        bool restored = Kept(all: true) && views.Schematic.SymbolOf(led)!.Position != views.Schematic.SymbolOf(resistor)!.Position;
+        Invoke("view.assembly");
+        if (overlapping != 1 || symbols.Count + wires.Count != 0 || label != "ordenar el esquema" || !othersKept || !restored)
+        {
+            throw new InvalidDataException($"Autoprueba: Ordenar con {overlapping} símbolo solapado dejó {symbols.Count} símbolos y {wires.Count} cables solapados (paso «{label}»), cables ajenos intactos {othersKept}, deshecho {restored}.");
+        }
+
+        return "ordenar: 1 símbolo solapado antes y 0 después; el cable ajeno conserva sus puntos; dos Deshacer lo devuelven; capturas autoprueba-esquema-solapado.png y autoprueba-esquema-ordenado.png\n";
     }
 
     /// <summary>B1: la Ficha se monta y se cierra bajo AOT (casts de recursos) y lista las guías que colocan el LED.</summary>

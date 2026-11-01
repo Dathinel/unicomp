@@ -58,6 +58,7 @@ public static class ShortcutCatalog
         A("edit.delete", "Borrar", "Supr"),
         A("edit.rotate", "Rotar", "R"),
         A("edit.flip", "Voltear", "V"),
+        A("edit.arrange", "Ordenar", "Ctrl+L"),
         A("edit.editValue", "Cambiar valor…", "Intro"),
         A("edit.sheet", "Ficha del componente…"),
         // shortcut: nudge y nudgeBig agrupan las cuatro flechas sin dirección; C5 las separa (o el router pasa el acorde) al mover con flechas.

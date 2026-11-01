@@ -71,7 +71,11 @@ public class CircuitViewsTests
         Assert.Equal(new Point2(10, 10), views.Schematic.SymbolOf(r)!.Position);
         Assert.NotNull(views.Schematic.SymbolOf(led));
         Assert.Equal(3, views.Schematic.Wires.Count);
-        Assert.All(views.Schematic.Wires, s => Assert.Equal(3, s.Points.Count));
+        // Cables ortogonales que esquivan los símbolos (B11): más de un codo si hace falta, nunca por dentro.
+        Assert.All(views.Schematic.Wires, s => Assert.InRange(s.Points.Count, 3, 6));
+        var (overlappingSymbols, overlappingWires) = Core.Schematic.AutoLayoutSchematic.Overlaps(views.Circuit, views.Schematic, views.Catalog);
+        Assert.Empty(overlappingSymbols);
+        Assert.Empty(overlappingWires);
     }
 
     [Fact]

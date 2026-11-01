@@ -128,6 +128,15 @@ internal sealed partial class MainWindow
                 if (Canvas.ShowingSchematic) session.Schematic.FlipSelected();
                 Refresh();
                 break;
+            case "edit.arrange":
+                int arranged = session.Schematic.Arrange();
+                Refresh(arranged switch
+                {
+                    0 => "Esquema ya ordenado: nada se pisa.",
+                    1 => "Esquema ordenado: 1 símbolo o cable recolocado; el resto no se toca (Ctrl+Z lo deshace).",
+                    _ => $"Esquema ordenado: {arranged} símbolos o cables recolocados; el resto no se toca (Ctrl+Z lo deshace).",
+                });
+                break;
             case "edit.sheet": OpenSelectedSheet(); break;
             case "mode.select":
             case "mode.cancel":

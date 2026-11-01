@@ -32,6 +32,7 @@ Sin tecla de fábrica: Exportar PNG del montaje…, Exportar SVG del esquema…,
 | Borrar | Supr |
 | Rotar | R |
 | Voltear | V |
+| Ordenar | Ctrl+L |
 | Cambiar valor… | Intro |
 | Mover la selección | ←, →, ↑, ↓ |
 | Mover la selección a saltos | Mayús+←, Mayús+→, Mayús+↑, Mayús+↓ |

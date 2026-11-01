@@ -68,6 +68,91 @@ public class SchematicTests
     }
 
     [Fact]
+    public void Auto_layout_of_ten_random_parts_has_no_symbol_or_wire_overlaps()
+    {
+        // B11: semilla fija; 10 piezas (módulos de 30 pines incluidos) y 15 cables entre pines al azar, colocados de golpe.
+        var catalog = TestCatalog.Create();
+        var random = new Random(11);
+        var circuit = new Circuit.Circuit();
+        for (var i = 0; i < 10; i++)
+        {
+            var def = catalog.Components[random.Next(catalog.Components.Count)];
+            circuit.Components.Add(new ComponentInstance(circuit.NewReference(def.ReferencePrefix), def.Id));
+        }
+        PinRef RandomPin(ComponentInstance c) => P(c.Reference, catalog.Get(c.DefinitionId).Pins[random.Next(catalog.Get(c.DefinitionId).Pins.Count)].Name);
+        while (circuit.Wires.Count < 15)
+        {
+            var (a, b) = (circuit.Components[random.Next(10)], circuit.Components[random.Next(10)]);
+            if (a != b) circuit.Connect(RandomPin(a), RandomPin(b));
+        }
+        var schematic = new Schematic.Schematic();
+        AutoLayoutSchematic.Fill(circuit, schematic, catalog);
+        Assert.Equal(10, schematic.Symbols.Count);
+        Assert.Equal(15, schematic.Wires.Count);
+        var (symbols, wires) = AutoLayoutSchematic.Overlaps(circuit, schematic, catalog);
+        Assert.Empty(symbols);
+        Assert.Empty(wires);
+        // Comprobación independiente: cajas con etiqueta disjuntas y tramos ortogonales que no entran en ninguna caja.
+        var boxes = schematic.Symbols.Select(s => AutoLayoutSchematic.Footprint(SymbolShapes.Of(catalog.Get(circuit.Component(s.Reference).DefinitionId)), s)).ToList();
+        for (var i = 0; i < boxes.Count; i++)
+            for (var j = i + 1; j < boxes.Count; j++)
+                Assert.False(boxes[i].Min.X < boxes[j].Max.X && boxes[i].Max.X > boxes[j].Min.X && boxes[i].Min.Y < boxes[j].Max.Y && boxes[i].Max.Y > boxes[j].Min.Y, $"{schematic.Symbols[i].Reference} pisa a {schematic.Symbols[j].Reference}");
+        var bodies = schematic.Symbols.Select(s => SymbolShapes.Of(catalog.Get(circuit.Component(s.Reference).DefinitionId)).Bounds(s)).ToList();
+        foreach (var w in schematic.Wires)
+            for (var i = 1; i < w.Points.Count; i++)
+            {
+                var (a, b) = (w.Points[i - 1], w.Points[i]);
+                Assert.True(a.X == b.X || a.Y == b.Y, $"{w.WireId}: tramo {a}-{b} no es ortogonal");
+                var (lo, hi) = (new Point2(MathF.Min(a.X, b.X), MathF.Min(a.Y, b.Y)), new Point2(MathF.Max(a.X, b.X), MathF.Max(a.Y, b.Y)));
+                foreach (var (min, max) in bodies)
+                    Assert.False(lo.X < max.X - 0.01f && hi.X > min.X + 0.01f && lo.Y < max.Y - 0.01f && hi.Y > min.Y + 0.01f, $"{w.WireId}: tramo {a}-{b} atraviesa un símbolo");
+            }
+    }
+
+    [Fact]
+    public void Moving_a_symbol_and_arranging_keep_the_vertices_of_other_wires()
+    {
+        var views = new CircuitViews(TestCatalog.Create());
+        var r1 = views.AddComponent("resistencia_330", new Point2(10, 10));
+        var led1 = views.AddComponent("led_5mm_rojo", new Point2(20, 12));
+        var r2 = views.AddComponent("resistencia_330", new Point2(10, 20));
+        var led2 = views.AddComponent("led_5mm_rojo", new Point2(20, 24));
+        var w1 = views.Connect(P(r1, "2"), P(led1, "A"));
+        var w2 = views.Connect(P(r2, "2"), P(led2, "A"));
+        views.MoveWireVertex(w2.Id, 1, new Point2(15, 23));
+        IReadOnlyList<Point2> Points(string id) => views.Schematic.Wires.First(w => w.WireId == id).Points;
+        var kept = Points(w2.Id);
+        views.MoveSymbol(r1, new Point2(10, 12));
+        Assert.Equal(kept, Points(w2.Id));
+        Assert.Equal([new Point2(11, 12), new Point2(19, 12)], Points(w1.Id));
+        // Nada se pisa: Ordenar no cambia nada ni añade paso de deshacer.
+        Assert.Equal(0, views.ArrangeSchematic());
+        Assert.Equal($"mover {r1}", views.History.UndoLabel);
+        // R2 encima de R1: Ordenar mueve solo R2 (al hueco libre más cercano) y vuelve a trazar sus cables; w1 queda igual.
+        views.MoveSymbol(r2, new Point2(10, 12));
+        var w1Before = Points(w1.Id);
+        Assert.Single(AutoLayoutSchematic.Overlaps(views.Circuit, views.Schematic, views.Catalog).Symbols, r2);
+        Assert.True(views.ArrangeSchematic() > 0);
+        Assert.Equal("ordenar el esquema", views.History.UndoLabel);
+        Assert.Equal(new Point2(10, 12), views.Schematic.SymbolOf(r1)!.Position);
+        Assert.NotEqual(new Point2(10, 12), views.Schematic.SymbolOf(r2)!.Position);
+        Assert.Equal(w1Before, Points(w1.Id));
+        var (symbols, wires) = AutoLayoutSchematic.Overlaps(views.Circuit, views.Schematic, views.Catalog);
+        Assert.Empty(symbols);
+        Assert.Empty(wires);
+        views.Undo();
+        Assert.Equal(new Point2(10, 12), views.Schematic.SymbolOf(r2)!.Position);
+        // Un símbolo arrastrado sobre un cable ajeno: Ordenar deja el símbolo y vuelve a trazar ese cable, no el otro.
+        views.Undo();
+        views.MoveSymbol(r2, new Point2(15, 12));
+        Assert.Single(AutoLayoutSchematic.Overlaps(views.Circuit, views.Schematic, views.Catalog).Wires, w1.Id);
+        Assert.Equal(1, views.ArrangeSchematic());
+        Assert.Equal(new Point2(15, 12), views.Schematic.SymbolOf(r2)!.Position);
+        Assert.NotEqual(w1Before, Points(w1.Id));
+        Assert.Empty(AutoLayoutSchematic.Overlaps(views.Circuit, views.Schematic, views.Catalog).Wires);
+    }
+
+    [Fact]
     public void Svg_has_symbols_wires_references_and_values()
     {
         var views = new CircuitViews(TestCatalog.Create());
