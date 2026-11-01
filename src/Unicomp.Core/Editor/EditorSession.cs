@@ -118,6 +118,15 @@ public sealed class EditorSession
         Placing = definitionId;
     }
 
+    /// <summary>Colocar con el fantasma ya sobre un hueco y con ese giro (el «Colocar» de la guía); el ratón lo mueve desde ahí.</summary>
+    public void BeginPlace(string definitionId, Hole at, float rotation)
+    {
+        BeginPlace(definitionId);
+        PlacingRotation = rotation;
+        if (Board.IsValid(at)) Ghost = AutoPlace3D.PlacementAt(Board, _catalog.Get(definitionId), "?", at, rotation);
+        Revision++;
+    }
+
     public void BeginWire()
     {
         var wire = Mode != EditorMode.Wire;
@@ -665,6 +674,36 @@ public sealed class EditorSession
         return true;
     }
 
+    public bool GuidePrevious()
+    {
+        if (Guide is null || GuideStep == 0) return false;
+        GuideStep--;
+        Revision++;
+        return true;
+    }
+
+    public void GuideReset()
+    {
+        GuideStep = 0;
+        Revision++;
+    }
+
+    /// <summary>«Colocar» del paso actual: el fantasma sobre el hueco sugerido con el giro del paso o, sin hueco, la pieza ya colocada junto a la placa y seleccionada. False si el paso no es de colocar.</summary>
+    public bool GuidePlace()
+    {
+        if (Guide is not { } g || GuideStep >= g.Steps.Count || g.Steps[GuideStep] is not { Kind: GuideStepKind.Place, DefinitionId: { } id } step) return false;
+        if (step.SuggestedHole is { } text)
+        {
+            BeginPlace(id, Guides.GuideStep.ParseHole(text), step.Rotation);
+            return true;
+        }
+        Cancel();
+        Select(Views.AddComponent(id));
+        SelectedWire = null;
+        Changed();
+        return true;
+    }
+
     /// <summary>Pines del alumno que toca el paso actual (los dos extremos de un «conectar» ya colocados), para resaltarlos en el esquema.</summary>
     public IEnumerable<PinRef> GuidePins()
     {
@@ -890,20 +929,36 @@ public sealed class EditorSession
 
     private int _analysisVersion, _appliedVersion;
     private readonly object _analysisLock = new();
+    private GuideCache? _guideCache;
 
-    /// <summary>Avisos y progreso de guía en un Task sobre la instantánea JSON del montaje (la siguiente edición muta el Assembly en el sitio). Cada cambio sube la versión: el cálculo que la ve superada se abandona y un resultado viejo nunca pisa uno más nuevo.</summary>
+    /// <summary>Lo que decidió el último progreso: las redes solo cambian con ElectricalVersion, y aparte cuentan los colores de los cables y si hay errores.</summary>
+    private sealed record GuideCache(Guide Guide, CircuitViews Views, int Electrical, string Colors, bool Errors, GuideProgress Progress);
+
+    /// <summary>Avisos y progreso de guía en un Task sobre la instantánea JSON del montaje (la siguiente edición muta el Assembly en el sitio). Cada cambio sube la versión: el cálculo que la ve superada se abandona y un resultado viejo nunca pisa uno más nuevo. El progreso se reutiliza mientras no cambie nada de lo que mira.</summary>
     private void AnalyzeWarnings()
     {
         _warningsVersion = Views.WarningsVersion;
         int version = Interlocked.Increment(ref _analysisVersion);
         string json = Views.Snapshot;
         var guide = Guide;
+        var views = Views;
+        int electrical = Views.ElectricalVersion;
         Analysis = Task.Run(() =>
         {
             var a = AssemblyJson.Read(json);
             if (version != Volatile.Read(ref _analysisVersion)) return;
             var warnings = CircuitAnalysis.Warnings(a.Circuit, _catalog, a.Layout3D);
-            var progress = guide is { } g ? GuideRunner.Evaluate(g, a.Circuit, _catalog) : null;
+            GuideProgress? progress = null;
+            if (guide is { } g)
+            {
+                string colors = string.Join(",", a.Layout3D.Wires.Select(w => w.Color));
+                bool errors = warnings.Any(w => w.Severity == Severity.Error);
+                var cache = _guideCache;
+                progress = cache is not null && ReferenceEquals(cache.Guide, g) && ReferenceEquals(cache.Views, views) && cache.Electrical == electrical && cache.Colors == colors && cache.Errors == errors
+                    ? cache.Progress
+                    : GuideRunner.Evaluate(g, a.Circuit, _catalog, a.Layout3D, warnings);
+                _guideCache = new GuideCache(g, views, electrical, colors, errors, progress);
+            }
             lock (_analysisLock)
             {
                 if (version < _appliedVersion) return;

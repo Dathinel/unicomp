@@ -3,11 +3,17 @@
   "title": "ESP32 + sensor de obstáculos FC-51",
   "description": "Lab de sensores: el FC-51 se alimenta a 5 V (VIN del ESP32) y su salida OUT, a 3,3 V, entra por G34. Mismo cableado que el montaje del proyecto final (OUT→G34, GND→GND, VCC→V).",
   "steps": [
-    { "kind": "Place", "text": "Coloca el ESP32 DevKit 30P a caballo del canal, con el 3V3 en j30.", "reference": "U1", "definitionId": "ESP32_DevKit_30P", "suggestedHole": "j30" },
-    { "kind": "Place", "text": "Deja el FC-51 junto a la protoboard (su header es horizontal: va con cables Dupont).", "reference": "U2", "definitionId": "FC-51" },
-    { "kind": "Connect", "text": "Cable rojo de VIN del ESP32 a VCC del FC-51.", "from": "U1.VIN", "to": "U2.VCC", "color": "rojo" },
-    { "kind": "Connect", "text": "Cable negro de GND del ESP32 a GND del FC-51.", "from": "U1.GND", "to": "U2.GND", "color": "negro" },
-    { "kind": "Connect", "text": "Cable amarillo de OUT del FC-51 a G34 del ESP32.", "from": "U2.OUT", "to": "U1.G34", "color": "amarillo" },
-    { "kind": "Check", "text": "Comprueba: tres cables, ningún aviso. Al acercar la mano al sensor, G34 baja a 0." }
+    { "kind": "Place", "text": "Coloca el ESP32 DevKit 30P a caballo del canal, con el 3V3 en j30.", "reference": "U1", "definitionId": "ESP32_DevKit_30P", "suggestedHole": "j30",
+      "explanation": "El ESP32 cruza el canal para que ningún pin comparta tira con el de enfrente; con el 3V3 en j30 cabe entero." },
+    { "kind": "Place", "text": "Coloca el FC-51 donde quieras: su header es horizontal y va con cables Dupont.", "reference": "U2", "definitionId": "FC-51",
+      "explanation": "El FC-51 lleva el header de lado, así que no se clava por sus pines: se cablea pin a pin. Sin hueco sugerido, «Colocar» lo deja en un sitio libre." },
+    { "kind": "Connect", "text": "Cable rojo de VIN del ESP32 a VCC del FC-51.", "from": "U1.VIN", "to": "U2.VCC", "color": "rojo",
+      "explanation": "Rojo para la alimentación. El FC-51 trabaja a 5 V, que salen de VIN (la entrada de la placa, alimentada por USB), no del 3V3." },
+    { "kind": "Connect", "text": "Cable negro de GND del ESP32 a GND del FC-51.", "from": "U1.GND", "to": "U2.GND", "color": "negro",
+      "explanation": "Negro para la masa común: sin ella la salida del sensor no tiene referencia y el ESP32 lee cualquier cosa." },
+    { "kind": "Connect", "text": "Cable amarillo de OUT del FC-51 a G34 del ESP32.", "from": "U2.OUT", "to": "U1.G34", "color": "amarillo",
+      "explanation": "La salida del FC-51 es digital y baja a 0 cuando detecta obstáculo; G34, que solo es entrada, la lee sin riesgo." },
+    { "kind": "Check", "text": "Comprueba: tres cables, ningún aviso. Al acercar la mano al sensor, G34 baja a 0.",
+      "explanation": "Tres cables y la pestaña Avisos vacía. En el montaje real, al acercar la mano el LED del sensor se enciende y G34 pasa de 1 a 0." }
   ]
 }

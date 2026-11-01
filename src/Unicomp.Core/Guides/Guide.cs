@@ -7,7 +7,7 @@ namespace Unicomp.Core.Guides;
 
 public enum GuideStepKind { Place, Connect, Check }
 
-/// <summary>Paso de una guía. Place: Reference (nombre dentro de la guía), DefinitionId y SuggestedHole (c10, top+5). Connect: From y To como "R1.2". Check: comprueba que todo lo anterior esté y no sobre nada.</summary>
+/// <summary>Paso de una guía. Place: Reference (nombre dentro de la guía), DefinitionId y SuggestedHole (c10, top+5). Connect: From y To como "R1.2", con Color obligatorio si viene. Check: comprueba que todo lo anterior esté, no sobre nada y no haya errores. Explanation: el porqué del paso, para el panel.</summary>
 public sealed record GuideStep(
     GuideStepKind Kind,
     string Text,
@@ -17,7 +17,8 @@ public sealed record GuideStep(
     int Rotation = 0,
     string? From = null,
     string? To = null,
-    string? Color = null)
+    string? Color = null,
+    string? Explanation = null)
 {
     public static PinRef ParsePin(string text)
     {
