@@ -1,4 +1,5 @@
 using Unicomp.Core.Catalog;
+using Unicomp.Core.Editor;
 using Unicomp.Core.Layout3D;
 using Unicomp.Core.Nets;
 using Unicomp.Core.Sync;
@@ -61,6 +62,45 @@ public class CatalogJsonTests
         }
         // El ESP32 de 30 pines ocupa 10 pasos entre filas (25,4 mm): de j a b, no de j a e.
         Assert.Equal(-8, Catalog.Get("ESP32_DevKit_30P").Footprint!.Pins.Single(p => p.Pin == "EN").RowOffset);
+    }
+
+    // Fallos 1 y 2 del repaso con ratón (docs/revision-raton-1-nov.md), regla provisional de diseno.md §6, pregunta 4.
+    [Fact]
+    public void Led_legs_sink_until_the_body_is_2_mm_over_the_surface()
+    {
+        var board = new Breadboard(BreadboardKind.Points830);
+        var led = Catalog.Get("LED_5mm_Rojo");  // sin asiento_mm: el asiento es el origen (base del aro), 27 mm sobre la punta del ánodo
+        var placed = AutoPlace3D.PlacementAt(board, led, "LED1", new Hole("c", 10), 0);
+        Assert.Equal(AutoPlace3D.BodyClearance, placed.Position.Y, 1e-6f);
+        Assert.Equal(-0.025f, AutoPlace3D.PinPosition(placed, led.Pin("A")).Position.Y, 1e-6f);
+        // Los rótulos de los pines no bajan con la pata: quedan en la superficie.
+        var session = new EditorSession(Catalog);
+        session.Views.Place3D(session.Views.AddComponent("LED_5mm_Rojo"), new Hole("c", 10));
+        Assert.All(session.PinLabels(), l => Assert.Equal(0, l.Position.Y, 1e-6f));
+    }
+
+    [Fact]
+    public void Resistor_seat_from_asiento_mm_is_2_mm_over_the_surface()
+    {
+        var board = new Breadboard(BreadboardKind.Points830);
+        var r = Catalog.Get("Resistencia_330");  // asiento_mm = 8: las puntas a 8 mm bajo el asiento
+        var placed = AutoPlace3D.PlacementAt(board, r, "R1", new Hole("c", 10), 0);
+        Assert.Equal(AutoPlace3D.BodyClearance, placed.Position.Y, 1e-6f);
+        Assert.Equal(-0.006f, AutoPlace3D.PinPosition(placed, r.Pin("1")).Position.Y, 1e-6f);
+    }
+
+    [Fact]
+    public void Module_with_side_header_rests_on_its_box()
+    {
+        var board = new Breadboard(BreadboardKind.Points830);
+        var fc = Catalog.Get("FC-51");  // pines hacia +x: no se clava
+        var placed = AutoPlace3D.PlacementAt(board, fc, "U1", new Hole("c", 10), 0);
+        Assert.Equal(0, placed.Position.Y + fc.Bounds!.Value.Min.Y, 1e-6f);
+        var gnd = AutoPlace3D.PinPosition(placed, fc.Pin("GND")).Position;
+        var hole = board.Position(new Hole("c", 10));
+        Assert.Equal(hole.X, gnd.X, 1e-6f);
+        Assert.Equal(hole.Z, gnd.Z, 1e-6f);
+        Assert.Equal(new Hole("c", 10), AutoPlace3D.PinHoles(board, placed, fc).Single(x => x.Pin == "GND").Hole);
     }
 
     [Fact]

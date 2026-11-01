@@ -41,7 +41,7 @@ Es el `ComponentCatalog` de `Unicomp.Core.Catalog` serializado tal cual (`Catalo
 | `description`, `inferred` | La prop `descripcion` de la colección; `inferred` es true si trae un `[... inferid...]` (medidas sin hoja de datos) |
 | `sizeMm`, `minMm` | Caja envolvente y su esquina mínima, en mm y **marco de Blender** (x, y, z arriba), tal como las guarda la biblioteca |
 | `anchors[]`, `pivots[]` | Empties `ancla_*` (sin el prefijo) y pivotes que giran (`eje`, `cuerno`, `aspas`…), `name` y `position` en glTF |
-| `properties` | Props de la colección que no son las estándar: la `Protoboard_830` trae `paso_mm`, `x0_mm`, `y_filas_mm`, `rieles`, `x_rieles_mm`, `columnas`… para calcular los huecos (en marco de Blender, mm) |
+| `properties` | Props de la colección que no son las estándar: la `Protoboard_830` trae `paso_mm`, `x0_mm`, `y_filas_mm`, `rieles`, `x_rieles_mm`, `columnas`… para calcular los huecos (en marco de Blender, mm); `asiento_mm` (lo que entra la punta más baja para dejar el asiento en la superficie) lo lee `ComponentDefinition.SeatY` para clavar con el asiento a 2 mm |
 | `bonds` | Grupos de pines unidos por dentro (`[["1","3"],["2","4"]]` en el pulsador): comparten nodo en el simulador y en los avisos |
 | `package` | `Dip` para el aviso de DIP fuera del canal, si no `Other` |
 | `bytes` | Peso del GLB |

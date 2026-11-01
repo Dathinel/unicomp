@@ -374,12 +374,15 @@ public sealed class EditorSession
         return new SceneWire("?", route, WireColor);
     }
 
-    /// <summary>Un rótulo por pin de cada componente colocado, en la punta del pin.</summary>
+    /// <summary>Un rótulo por pin de cada componente colocado, en la punta del pin o, si la pata está clavada, en la superficie.</summary>
     public IEnumerable<PinLabel> PinLabels()
     {
         foreach (var p in Views.Layout.Placements)
             foreach (var pin in _catalog.Get(Views.Circuit.Component(p.Reference).DefinitionId).Pins)
-                yield return new PinLabel(pin.Name, AutoPlace3D.PinPosition(p, pin).Position.ToNumerics());
+            {
+                var at = AutoPlace3D.PinPosition(p, pin).Position;
+                yield return new PinLabel(pin.Name, new Vec3(at.X, MathF.Max(0, at.Y), at.Z));
+            }
     }
 
     /// <summary>Posición del extremo de un cable a medias, para pintarlo hasta el ratón.</summary>
