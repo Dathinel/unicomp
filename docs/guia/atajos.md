@@ -36,7 +36,7 @@ Sin tecla de fábrica: Exportar PNG del montaje…, Exportar SVG del esquema…,
 | Mover la selección | ←, →, ↑, ↓ |
 | Mover la selección a saltos | Mayús+←, Mayús+→, Mayús+↑, Mayús+↓ |
 
-Sin tecla de fábrica: Ficha del componente….
+Sin tecla de fábrica: Ficha del componente…, Cable en arco, Cable en puente, Cable recto.
 
 ## Herramientas
 

@@ -1,0 +1,157 @@
+using Unicomp.Core.Catalog;
+using Unicomp.Core.Circuit;
+using Unicomp.Core.Editor;
+using Unicomp.Core.Geometry;
+using Unicomp.Core.Layout3D;
+using Unicomp.Core.Nets;
+using Unicomp.Core.Serialization;
+using Unicomp.Core.Sync;
+
+namespace Unicomp.Core.Tests;
+
+/// <summary>B8: los cables pasan por encima de la placa y de las piezas, con tres formas y doce colores guardados en montaje.json.</summary>
+public class WireRouteTests
+{
+    private static readonly Breadboard Board = new(BreadboardKind.Points830);
+
+    /// <summary>El catálogo de prueba con el ESP32 con caja: 52 × 13 mm de planta y 12 mm de alto sobre su origen.</summary>
+    private static ComponentCatalog CatalogWithEspBox()
+    {
+        var catalog = TestCatalog.Create();
+        var esp = catalog.Get("esp32_devkit_30p") with { SizeMm = [52.4f, 28.3f, 13.2f], MinMm = [-30.9f, -14.2f, -1f] };
+        return catalog with { Components = [.. catalog.Components.Where(c => c.Id != esp.Id), esp] };
+    }
+
+    private static IEnumerable<Vector3> Along(WireRoute route, int samples = 400) => Enumerable.Range(0, samples + 1).Select(i => route.At(i / (float)samples));
+
+    private static bool Inside(Aabb box, Vector3 p) =>
+        p.X > box.Min.X && p.X < box.Max.X && p.Y > box.Min.Y && p.Y < box.Max.Y && p.Z > box.Min.Z && p.Z < box.Max.Z;
+
+    [Theory]
+    [InlineData(WireShape.Arc)]
+    [InlineData(WireShape.Bridge)]
+    [InlineData(WireShape.Straight)]
+    public void No_shape_enters_an_esp32_between_two_holes_nor_goes_under_the_surface(WireShape shape)
+    {
+        var views = new CircuitViews(CatalogWithEspBox());
+        var esp = views.AddComponent("esp32_devkit_30p", anchor3D: new Hole("j", 30));
+        var placement = views.Layout.PlacementOf(esp)!;
+        var box = views.Catalog.Get("esp32_devkit_30p").Bounds!.Value.Placed(placement.Position.ToNumerics(), placement.RotationDegrees);
+        var a = new Hole("f", 16);
+        var b = new Hole("f", 41);
+        Assert.False(Inside(box, Board.Position(a)) || Inside(box, Board.Position(b)));
+        // El segmento proyectado cruza la caja y los huecos quedan cerca de ella: sin esquivar, las tres formas pasan por dentro.
+        Assert.True(Board.Position(a).X < box.Min.X && Board.Position(b).X > box.Max.X);
+        var blind = WireRoute.Build(shape, Board.Position(a), Vector3.Up, Board.Position(b), Vector3.Up, []);
+        Assert.Contains(Along(blind), p => Inside(box, p));
+
+        views.Connect3D(Terminal.Of(a), Terminal.Of(b), "verde", shape);
+        var wire = views.Layout.Wires.Single();
+        Assert.Equal(shape, wire.Shape);
+        var route = AutoPlace3D.Route(wire, views.Circuit, views.Layout, views.Catalog)!;
+        Assert.Equal(shape, route.Shape);
+        Assert.All(Along(route), p => Assert.False(Inside(box, p), $"{p} dentro de la caja {box}"));
+        Assert.All(Along(route), p => Assert.True(p.Y >= -1e-6f, $"{p} bajo la superficie"));
+        Assert.True(Along(route).Max(p => p.Y) >= box.Max.Y + WireRoute.Clearance - 1e-5f);
+        Assert.Equal(Board.Position(a), route.Start);
+        Assert.Equal(Board.Position(b), route.End);
+        Assert.True(Along(blind).Max(p => p.Y) < Along(route).Max(p => p.Y));
+    }
+
+    [Fact]
+    public void A_bridge_hugs_the_board_with_right_angles_and_a_straight_wire_is_taut()
+    {
+        var a = Board.Position(new Hole("c", 10));
+        var b = Board.Position(new Hole("c", 14));
+        var bridge = WireRoute.Build(WireShape.Bridge, a, Vector3.Up, b, Vector3.Up, []);
+        Assert.Equal(4, bridge.Points.Count);
+        Assert.Equal((a.X, a.Z), (bridge.Points[1].X, bridge.Points[1].Z));
+        Assert.Equal((b.X, b.Z), (bridge.Points[2].X, bridge.Points[2].Z));
+        Assert.Equal(bridge.Points[1].Y, bridge.Points[2].Y);
+        Assert.InRange(bridge.Points[1].Y, 0.001f, 0.004f);
+        Assert.Equal(bridge.Points, bridge.Sample(24));
+        Assert.Equal(2 * bridge.Points[1].Y + (b - a).Length, bridge.Length, 1e-6);
+        Assert.True((bridge.Points[1] - bridge.At(bridge.Points[1].Y / bridge.Length)).Length < 1e-6f);
+
+        var straight = WireRoute.Build(WireShape.Straight, a, Vector3.Up, b, Vector3.Up, []);
+        Assert.Equal(4, straight.Points.Count);
+        Assert.Equal(straight.Points[1].Y, straight.Points[2].Y);
+        Assert.InRange(straight.Points[1].Y, 0.002f, 0.004f);
+        Assert.Equal((b - a).Length + 2 * straight.Points[1].Y, straight.Length, 1e-6);
+    }
+
+    [Fact]
+    public void A_wire_leaves_a_sideways_pin_along_its_direction_without_dipping()
+    {
+        // Pin de lado (header del FC-51) a 2,9 mm de alto hacia un hueco a la izquierda, detrás del pin.
+        var pin = new Vector3(0.02f, 0.0029f, 0);
+        var dir = new Vector3(1, 0, 0);
+        var hole = new Vector3(-0.03f, 0, 0.01f);
+        foreach (var shape in Enum.GetValues<WireShape>())
+        {
+            var route = WireRoute.Build(shape, pin, dir, hole, Vector3.Up, []);
+            Assert.True((route.At(0.01f) - pin).X > 0, $"{shape} no sale por el pin");
+            Assert.All(Along(route), p => Assert.True(p.Y >= -1e-6f, $"{shape}: {p} bajo la superficie"));
+        }
+    }
+
+    [Fact]
+    public void Short_hole_to_hole_wires_default_to_bridge_and_the_rest_to_arc()
+    {
+        var views = new CircuitViews(TestCatalog.Create());
+        var r = views.AddComponent("resistencia_330", anchor3D: new Hole("c", 20));
+        views.Connect3D(Terminal.Of(new Hole("a", 20)), Terminal.Of(new Hole("a", 25)), "rojo");
+        views.Connect3D(Terminal.Of(new Hole("e", 24)), Terminal.Of(new Hole("f", 24)), "rojo");
+        views.Connect3D(Terminal.Of(new Hole("a", 30)), Terminal.Of(new Hole("a", 36)), "rojo");
+        views.Connect3D(Terminal.Of(new PinRef(r, "1")), Terminal.Of(new Hole("b", 21)), "rojo");
+        Assert.Equal([WireShape.Bridge, WireShape.Bridge, WireShape.Arc, WireShape.Arc], views.Layout.Wires.Select(w => w.Shape));
+    }
+
+    [Fact]
+    public void Shape_and_color_change_with_undo_and_survive_the_file()
+    {
+        var views = new CircuitViews(TestCatalog.Create());
+        views.Connect3D(Terminal.Of(new Hole("a", 20)), Terminal.Of(new Hole("a", 40)), "rojo");
+        var id = views.Layout.Wires.Single().Id;
+        Assert.Equal(WireShape.Arc, views.Layout.Wires.Single().Shape);
+
+        views.SetWireShape(id, WireShape.Straight);
+        Assert.Equal($"forma del cable {id}", views.History.UndoLabel);
+        Assert.Equal(WireShape.Straight, views.Layout.Wires.Single().Shape);
+        views.SetWireColor(id, "cian");
+        Assert.Equal("cian", views.Layout.Wires.Single().Color);
+
+        var json = AssemblyJson.Write(views.Assembly);
+        Assert.Contains("\"shape\": \"Straight\"", json, StringComparison.Ordinal);
+        var back = AssemblyJson.Read(json);
+        Assert.Equal((WireShape.Straight, "cian"), (back.Layout3D.Wires.Single().Shape, back.Layout3D.Wires.Single().Color));
+
+        views.History.Undo();
+        views.History.Undo();
+        Assert.Equal((WireShape.Arc, "rojo"), (views.Layout.Wires.Single().Shape, views.Layout.Wires.Single().Color));
+        views.History.Redo();
+        Assert.Equal(WireShape.Straight, views.Layout.Wires.Single().Shape);
+        Assert.Throws<KeyNotFoundException>(() => views.SetWireShape("c99", WireShape.Bridge));
+    }
+
+    [Fact]
+    public void The_palette_has_twelve_distinct_colors_and_a_session_draws_pending_wires_in_its_shape()
+    {
+        Assert.Equal(12, WireColors.Names.Count);
+        Assert.Equal(12, WireColors.Names.Distinct(StringComparer.Ordinal).Count());
+        Assert.Equal("rojo", WireColors.Default);
+        Assert.Equal(["arco", "puente", "recto"], Enum.GetValues<WireShape>().Select(WireRoute.Display));
+
+        var s = new EditorSession(TestCatalog.Create());
+        s.NewWireShape = WireShape.Bridge;
+        s.WireColor = "rosa";
+        s.BeginWire();
+        var ray = new Ray(s.Board.Position(new Hole("a", 10)).ToNumerics() + System.Numerics.Vector3.UnitY * 0.1f, -System.Numerics.Vector3.UnitY);
+        s.Click(ray);
+        s.MoveCursor(new Ray(s.Board.Position(new Hole("a", 30)).ToNumerics() + System.Numerics.Vector3.UnitY * 0.1f, -System.Numerics.Vector3.UnitY));
+        var pending = s.PendingWire()!;
+        Assert.Equal((WireShape.Bridge, "rosa"), (pending.Route.Shape, pending.Color));
+        s.Click(new Ray(s.Board.Position(new Hole("a", 30)).ToNumerics() + System.Numerics.Vector3.UnitY * 0.1f, -System.Numerics.Vector3.UnitY));
+        Assert.Equal((WireShape.Bridge, "rosa"), (s.Views.Layout.Wires.Single().Shape, s.Views.Layout.Wires.Single().Color));
+    }
+}

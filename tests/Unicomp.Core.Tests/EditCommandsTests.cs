@@ -176,6 +176,7 @@ public class EditCommandsTests
         Assert.Equal(470, a.Circuit.Component("R1").Value);
         Assert.Null(a.Circuit.Component("R1").Notes);
         Assert.Equal(new Hole("c", 20), a.Layout3D.PlacementOf("R1")!.Anchor);
+        Assert.All(a.Layout3D.Wires, w => Assert.Equal(Layout3D.WireShape.Arc, w.Shape));
         var s = new EditorSession(TestCatalog.Create(), a);
         Assert.Equal("3 componentes · 2 cables", s.Status);
     }

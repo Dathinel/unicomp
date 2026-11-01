@@ -39,6 +39,12 @@ internal static partial class ThemeResources
         "verde" => "WireGreen",
         "azul" => "WireBlue",
         "blanco" => "WireWhite",
+        "naranja" => "WireOrange",
+        "morado" => "WirePurple",
+        "gris" => "WireGray",
+        "marrón" => "WireBrown",
+        "rosa" => "WirePink",
+        "cian" => "WireCyan",
         _ => "TextMuted",
     };
 }

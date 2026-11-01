@@ -43,6 +43,8 @@ internal static class Themes
         ["BoardLabelColor"] = 0xFF3A3A3A, ["GridColor"] = 0xFF28282A,
         ["WireRedColor"] = 0xFFD92626, ["WireBlackColor"] = 0xFF1F1F1F, ["WireYellowColor"] = 0xFFF2C733,
         ["WireGreenColor"] = 0xFF2E9E4D, ["WireBlueColor"] = 0xFF3373E6, ["WireWhiteColor"] = 0xFFEBEBEB,
+        ["WireOrangeColor"] = 0xFFF07A1A, ["WirePurpleColor"] = 0xFF8A4FD6, ["WireGrayColor"] = 0xFF8C8C8C,
+        ["WireBrownColor"] = 0xFF8B5A2B, ["WirePinkColor"] = 0xFFF26FB5, ["WireCyanColor"] = 0xFF2BC4D9,
     };
 
     /// <summary>Grises invertidos, verde oscurecido hasta AA sobre el panel claro y avisos más oscuros; el dominio no cambia.</summary>

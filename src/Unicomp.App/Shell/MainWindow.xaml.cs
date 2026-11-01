@@ -2,6 +2,7 @@ using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Media;
 using Rodaje.App.Services;
 using Rodaje.App.Services.Crashes;
@@ -11,6 +12,7 @@ using Unicomp.App.Services.Thumbnails;
 using Unicomp.App.Theme;
 using Unicomp.Core.Catalog;
 using Unicomp.Core.Editor;
+using Unicomp.Core.Layout3D;
 using Windows.Graphics;
 using static TerraFX.Interop.Windows.Windows;
 
@@ -167,7 +169,12 @@ internal sealed partial class MainWindow : Window, IShellHost
         MeasureButton.IsChecked = session.Mode == EditorMode.Measure;
         // La muestra lleva borde: el cable negro se vería sobre la barra oscura solo así, no tiñendo el glifo.
         WireSwatch.Background = ThemeResources.Brush(ThemeResources.WireKey(session.WireColor) + "Brush");
-        ToolTipService.SetToolTip(WireColorButton, $"Color del cable: {session.WireColor}");
+        ToolTipService.SetToolTip(WireColorButton, $"Cable {session.WireColor}, forma {ShapeName(session.NewWireShape)}");
+        foreach (ToggleButton toggle in Shapes.Children.OfType<ToggleButton>())
+        {
+            toggle.IsChecked = Equals(toggle.Tag, session.NewWireShape);
+        }
+
         TitleBar.SetSimulating(session.Live.Running);
         UpdateSimulationText();
     }
@@ -175,12 +182,19 @@ internal sealed partial class MainWindow : Window, IShellHost
     private void UpdateSimulationText() =>
         SimulationText.Text = Session is { Live.Running: true } s ? $"● Simulando {s.Live.Snapshot?.Time ?? 0:0.00} s" : "";
 
-    /// <summary>La paleta de colores del cable vive en el desplegable junto al botón Cable; el elegido se pinta en el icono y en la muestra.</summary>
+    private static string ShapeName(WireShape? shape) => shape is { } s ? WireRoute.Display(s) : "automática";
+
+    /// <summary>
+    /// El desplegable junto al botón Cable: los 12 colores de <see cref="WireColors"/> y la forma de los cables nuevos (automática,
+    /// arco, puente o recto); el elegido se pinta en la muestra. Color del menú contextual del cable usa la misma paleta sobre el
+    /// cable seleccionado (Forma va por las acciones <c>edit.wireShape*</c>).
+    /// </summary>
     private void FillPalette()
     {
-        foreach (var (name, _, _, _) in EditorSession.WireColors)
+        MenuFlyoutSubItem colorMenu = ContextMenu("WireMenu").Items.OfType<MenuFlyoutSubItem>().First(i => i.Text == "Color");
+        foreach (string name in WireColors.Names)
         {
-            var button = new Button { Width = 26, Height = 26, Padding = new Thickness(0), Tag = name, Background = ThemeResources.Brush(ThemeResources.WireKey(name) + "Brush") };
+            var button = new Button { Width = 26, Height = 26, Margin = new Thickness(2), Padding = new Thickness(0), Tag = name, Background = ThemeResources.Brush(ThemeResources.WireKey(name) + "Brush") };
             ToolTipService.SetToolTip(button, "Cable " + name);
             AutomationProperties.SetName(button, "Cable " + name);
             button.Click += (s, _) =>
@@ -189,6 +203,29 @@ internal sealed partial class MainWindow : Window, IShellHost
                 if (Session is { } session) { session.WireColor = name; Refresh($"Cable {name}."); }
             };
             Palette.Children.Add(button);
+            var item = new MenuFlyoutItem { Text = name, Tag = name };
+            item.Click += (_, _) =>
+            {
+                if (Session is { SelectedWire: { } wire } session && !Canvas.ShowingSchematic)
+                {
+                    session.Views.SetWireColor(wire, name);
+                    session.ViewsChanged();
+                    Refresh($"Cable {wire} {name}.");
+                }
+            };
+            colorMenu.Items.Add(item);
+        }
+
+        foreach ((WireShape? shape, string label) in new (WireShape?, string)[] { (null, "Automática"), (WireShape.Arc, "Arco"), (WireShape.Bridge, "Puente"), (WireShape.Straight, "Recto") })
+        {
+            var toggle = new ToggleButton { Content = label, Tag = shape };
+            ToolTipService.SetToolTip(toggle, shape is null ? "Cables nuevos: puente si unen dos huecos a 5 o menos, arco si no" : $"Cables nuevos en {ShapeName(shape)}");
+            AutomationProperties.SetName(toggle, "Forma " + ShapeName(shape));
+            toggle.Click += (_, _) =>
+            {
+                if (Session is { } session) { session.NewWireShape = shape; Refresh($"Cables nuevos: forma {ShapeName(shape)}."); }
+            };
+            Shapes.Children.Add(toggle);
         }
     }
 
