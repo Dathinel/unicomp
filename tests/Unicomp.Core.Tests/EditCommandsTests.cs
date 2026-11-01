@@ -202,4 +202,25 @@ public class EditCommandsTests
         Assert.Equal("Ana", back.Views.Assembly.Student);
         Assert.Equal(FormatVersion.Current, back.Views.Assembly.Version);
     }
+
+    [Fact]
+    public void Bands_of_a_piece_and_notes_for_several_pieces()
+    {
+        var catalog = TestCatalog.Create();
+        Assert.Equal([BandColor.Orange, BandColor.Orange, BandColor.Brown, BandColor.Gold], ResistorBands.Of(catalog.Get("resistencia_330"), null));
+        Assert.Equal([BandColor.Yellow, BandColor.Violet, BandColor.Red, BandColor.Gold], ResistorBands.Of(catalog.Get("resistencia_330"), 4700));
+        Assert.Null(ResistorBands.Of(catalog.Get("led_5mm_rojo"), 2));
+        Assert.True(ResistorBands.IsBandNode("Resistencia_1k_Banda2", 2));
+        Assert.False(ResistorBands.IsBandNode("Resistencia_1k_Banda2", 0));
+        Assert.False(ResistorBands.IsBandNode("Resistencia_1k_Cuerpo"));
+
+        var views = new CircuitViews(catalog);
+        var a = views.AddComponent("resistencia_330", anchor3D: new Hole("c", 10));
+        var b = views.AddComponent("led_5mm_rojo", anchor3D: new Hole("c", 20));
+        views.SetNotes([a, b], "lab 1");
+        Assert.Equal("notas de 2 piezas", views.History.UndoLabel);
+        Assert.All(views.Circuit.Components, c => Assert.Equal("lab 1", c.Notes));
+        views.Undo();
+        Assert.All(views.Circuit.Components, c => Assert.Null(c.Notes));
+    }
 }

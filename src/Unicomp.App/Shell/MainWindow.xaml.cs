@@ -51,7 +51,7 @@ internal sealed partial class MainWindow : Window, IShellHost
         Catalog.Picked += OnCatalogPicked;
         Catalog.DragStarted += OnCatalogDragStarted;
         Catalog.SheetRequested += OpenSheet;
-        Canvas.Assembly.Painted += () => { Bench.Refresh(); UpdateSimulationText(); };
+        Canvas.Assembly.Painted += () => { Bench.Refresh(); Inspector.RefreshLive(); UpdateSimulationText(); };
         CatalogSplitter.Resized += (_, size) => _settings.Current.CatalogWidth = size;
         RightSplitter.Resized += (_, size) => _settings.Current.RightPanelWidth = size;
         CatalogSplitter.DoubleClicked += (_, _) => { _settings.Current.CatalogWidth = AppSettings.DefaultCatalogWidth; FitSidePanels(); };
@@ -118,7 +118,7 @@ internal sealed partial class MainWindow : Window, IShellHost
             return;
         }
 
-        foreach (IEditorView view in new IEditorView[] { Catalog, Canvas, Guide, Warnings, Bench })
+        foreach (IEditorView view in new IEditorView[] { Catalog, Canvas, Inspector, Guide, Warnings, Bench })
         {
             view.Attach(_services);
         }
@@ -136,6 +136,7 @@ internal sealed partial class MainWindow : Window, IShellHost
         Canvas.Schematic.Warned = session.Warnings.Select(w => w.ComponentId).ToHashSet();
         Canvas.Schematic.HighlightPins = session.GuidePins().ToList();
         Canvas.Schematic.Redraw();
+        Inspector.Refresh(Canvas.ShowingSchematic);
         Guide.Refresh();
         Bench.Refresh();
         int warnings = Warnings.Refresh();
@@ -203,6 +204,7 @@ internal sealed partial class MainWindow : Window, IShellHost
     private void OnRightTabChecked(object sender, RoutedEventArgs e)
     {
         string tab = (string)((RadioButton)sender).Tag;
+        Inspector.Visibility = tab == "inspector" ? Visibility.Visible : Visibility.Collapsed;
         Guide.Visibility = tab == "guia" ? Visibility.Visible : Visibility.Collapsed;
         Warnings.Visibility = tab == "avisos" ? Visibility.Visible : Visibility.Collapsed;
         _settings.Current.RightPanelTab = tab;

@@ -1,4 +1,4 @@
-using Unicomp.Core.Catalog;
+﻿using Unicomp.Core.Catalog;
 using Unicomp.Core.Circuit;
 using Unicomp.Core.Geometry;
 using Unicomp.Core.Guides;
@@ -198,6 +198,32 @@ public sealed class EditorSession
         _selection = reference is null ? [] : [reference];
     }
 
+    /// <summary>Selecciona una pieza colocada por su referencia (inspector, «Ver en montaje»); null o una referencia sin colocar deselecciona.</summary>
+    public void SelectReference(string? reference)
+    {
+        Select(reference is { } r && Views.Layout.PlacementOf(r) is not null ? r : null);
+        SelectedWire = null;
+        Revision++;
+    }
+
+    /// <summary>Bandas de una resistencia con valor propio (el GLB trae las del modelo del catálogo, que ya no valen); null si no es el caso.</summary>
+    public IReadOnlyList<BandColor>? OwnBands(string reference) =>
+        Views.Circuit.Component(reference) is { Value: not null } c ? ResistorBands.Of(_catalog.Get(c.DefinitionId), c.Value) : null;
+
+    /// <summary>Rótulo con el valor propio de cada pieza colocada cuyo valor no es el del modelo («4,7 kΩ» sobre su caja).</summary>
+    public IEnumerable<(string Reference, string Text, Vec3 Position)> ValueLabels()
+    {
+        foreach (var p in Views.Layout.Placements)
+        {
+            var c = Views.Circuit.Component(p.Reference);
+            if (c.Value is null) continue;
+            var def = _catalog.Get(c.DefinitionId);
+            var text = Unicomp.Core.Schematic.SymbolShapes.ValueText(def, c.Value);
+            if (text.Length == 0) continue;
+            yield return (p.Reference, text, p.Position.ToNumerics() + new Vec3(0, (def.Bounds?.Max.Y ?? 0.01f) + 0.003f, 0));
+        }
+    }
+
     private bool Dragged(Point2 screen) => MathF.Abs(screen.X - _press.X) + MathF.Abs(screen.Y - _press.Y) > DragThreshold;
 
     /// <summary>Botón pulsado sobre un componente clavado: empieza a arrastrarlo. Devuelve si hay algo que mover.</summary>
@@ -289,7 +315,14 @@ public sealed class EditorSession
                 break;
             case EditorMode.Wire:
                 if (TerminalAt(ray) is not { } t) return;
-                if (WireStart is not { } start) { WireStart = t; _cursor = TerminalPosition(t); break; }
+                if (WireStart is not { } start)
+                {
+                    // Desde la alimentación el cable sale rojo y desde tierra negro (WireColorPolicy); lo demás conserva el color elegido.
+                    WireColor = SuggestedWireColor(t) ?? WireColor;
+                    WireStart = t;
+                    _cursor = TerminalPosition(t);
+                    break;
+                }
                 if (start != t) Views.Connect3D(start, t, WireColor);
                 WireStart = null;
                 break;

@@ -36,6 +36,8 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
     private static readonly Vector4 GhostTint = new(0.6f, 1.4f, 0.7f, 1f);
     private readonly PointerGestures _gestures = new();
     private readonly Dictionary<string, GpuMesh> _meshes = [];
+    // Por modelo: el cuerpo sin bandas y las cuatro bandas en blanco, para teñirlas con el valor propio de cada resistencia; null si el GLB no las separa.
+    private readonly Dictionary<string, (GpuMesh Body, GpuMesh[] Bands)?> _banded = [];
     private readonly System.Diagnostics.Stopwatch _flowClock = System.Diagnostics.Stopwatch.StartNew();
     private readonly ToolTip _warningTip = new() { Placement = PlacementMode.Mouse };
     private EditorServices? _services;
@@ -183,6 +185,13 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
         }
 
         _meshes.Clear();
+        foreach (var parts in _banded.Values)
+        {
+            parts?.Body.Dispose();
+            foreach (var band in parts?.Bands ?? []) band.Dispose();
+        }
+
+        _banded.Clear();
         _wires?.Dispose();
         _markers?.Dispose();
         _flow?.Dispose();
@@ -311,6 +320,34 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
         return mesh;
     }
 
+    /// <summary>Cuerpo y bandas de un modelo con nodos <c>_Banda0..3</c> (las resistencias de la biblioteca); las bandas suben blancas y se tiñen al pintar.</summary>
+    private (GpuMesh Body, GpuMesh[] Bands)? BandedMeshFor(string id)
+    {
+        if (_banded.TryGetValue(id, out var cached))
+        {
+            return cached;
+        }
+
+        (GpuMesh, GpuMesh[])? parts = null;
+        var definition = Session!.Views.Catalog.Get(id);
+        if (definition.File is not null)
+        {
+            var glb = GlbReader.Read(Path.Combine(EditorServices.LibraryDirectory, definition.File));
+            var bands = Enumerable.Range(0, 4).Select(i => TriangleMesh.FromGlb(glb, n => ResistorBands.IsBandNode(n, i))).ToList();
+            if (bands.All(b => b.Indices.Count > 0))
+            {
+                parts = (_renderer!.Upload(TriangleMesh.FromGlb(glb, n => !ResistorBands.IsBandNode(n))),
+                    bands.Select(b => _renderer.Upload(new TriangleMesh(b.Positions, b.Normals, Enumerable.Repeat(Vector4.One, b.Positions.Count).ToList(), b.Indices))).ToArray());
+            }
+        }
+
+        _banded[id] = parts;
+        return parts;
+    }
+
+    /// <summary>Piezas pintadas con bandas propias en el último cuadro (la autoprueba lo comprueba).</summary>
+    public int BandedPieces { get; private set; }
+
     private void DrawScene()
     {
         if (Session is not { } session)
@@ -335,6 +372,7 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
         _renderer!.Draw(MeshFor(BoardId), Matrix4x4.CreateTranslation(0, -Breadboard.SurfaceHeight, 0), NoTint);
         _renderer.Draw(_railLines!, Matrix4x4.Identity, NoTint);
         var snapshot = session.Live.Snapshot;
+        var banded = new HashSet<string>(StringComparer.Ordinal);
         foreach (var instance in session.Instances())
         {
             var world = Matrix4x4.CreateRotationY(instance.RotationDegrees * MathF.PI / 180f) * Matrix4x4.CreateTranslation(instance.Position);
@@ -346,7 +384,21 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
                 tint += new Vector4(glow, glow, glow, 0);
             }
 
-            _renderer.Draw(MeshFor(instance.DefinitionId), world, tint);
+            // Una resistencia con valor propio lleva las bandas de ese valor, no las del modelo (B6).
+            if (!instance.Ghost && session.OwnBands(instance.Reference) is { } bands && BandedMeshFor(instance.DefinitionId) is { } parts)
+            {
+                _renderer.Draw(parts.Body, world, tint);
+                for (int i = 0; i < parts.Bands.Length; i++)
+                {
+                    _renderer.Draw(parts.Bands[i], world, tint * ThemeResources.Vector(ThemeResources.BandKey(bands[i]) + "Color"));
+                }
+
+                banded.Add(instance.Reference);
+            }
+            else
+            {
+                _renderer.Draw(MeshFor(instance.DefinitionId), world, tint);
+            }
         }
 
         if (_wires is not null)
@@ -371,12 +423,20 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
         _renderer.DrawBoardLabels(_boardLabels.Minus, BoardLabelWidth, ThemeResources.Vector("WireBlueColor"));
         var labels = Camera.Distance < LabelDistance ? session.PinLabels().Select(l => (l.Text, l.Position)).ToList() : [];
         _renderer.DrawLabels(labels, 0.012f);
+        // Rótulo con el valor propio sobre las piezas cuyo modelo no lo enseña (un cerámico a 47 nF); las resistencias ya lo dicen con las bandas.
+        var valueLabels = session.ValueLabels().Where(l => !banded.Contains(l.Reference)).Select(l => (l.Text, l.Position)).ToList();
+        if (valueLabels.Count > 0)
+        {
+            _renderer.DrawLabels(valueLabels, 0.024f);
+        }
+
         foreach (var group in session.WarningIcons().GroupBy(w => w.Severity))
         {
             string key = group.Key switch { Severity.Error => "WarningError", Severity.Warning => "Warning", _ => "Info" };
             _renderer.DrawIcons(group.Select(w => (ThemeResources.Icon(key + "Glyph"), w.Position)).ToList(), WarningIconWidth, ThemeResources.Vector(key + "Color"));
         }
 
+        BandedPieces = banded.Count;
         if (session.ProbeB is { } probe && session.TerminalPosition(probe) is { } at && session.Reading is { } reading)
         {
             // Una línea por magnitud (V, A, Ω), de abajo arriba sobre la segunda punta.

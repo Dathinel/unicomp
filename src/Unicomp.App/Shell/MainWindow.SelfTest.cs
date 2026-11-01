@@ -189,7 +189,8 @@ internal sealed partial class MainWindow
             string autosave = await SelfTestAutosaveAsync(Path.Combine(dist, "autoprueba-inicio.png"));
             string fc51 = await SelfTestFc51Async(dist);
             string theme = await SelfTestThemeAsync(dist);
-            string report = $"gpu: {Canvas.Assembly.AdapterName}\ncuadros: {Canvas.Assembly.FramesPainted}\ntriangulos: {Canvas.Assembly.Triangles}\nms: {_selfTest!.ElapsedMilliseconds}\npng: {width}x{height}\n{alpha}{notices}{views}{_selfTestCatalog}{sheet}{thumbnails}{catalog}{autosave}{fc51}{theme}{_selfTestReport}";
+            string inspector = await SelfTestInspectorAsync(Path.Combine(dist, "autoprueba-inspector.png"));
+            string report = $"gpu: {Canvas.Assembly.AdapterName}\ncuadros: {Canvas.Assembly.FramesPainted}\ntriangulos: {Canvas.Assembly.Triangles}\nms: {_selfTest!.ElapsedMilliseconds}\npng: {width}x{height}\n{alpha}{notices}{views}{_selfTestCatalog}{sheet}{thumbnails}{catalog}{autosave}{fc51}{theme}{inspector}{_selfTestReport}";
             File.WriteAllText(Path.Combine(dist, "autoprueba.txt"), report);
             Environment.Exit(0);
         }
@@ -565,6 +566,79 @@ internal sealed partial class MainWindow
         }
 
         return $"tema: Claro en caliente ({recolored} pinceles recoloreados, raíz Light, captura {w}x{h}); escala 125 % con la región de arrastre en x={big.X} (100 %: x={normal.X}); Preferencias previsualiza Claro (diálogo en Light, título #{title:X8}) y Cancelar lo deshace\n";
+    }
+
+    /// <summary>
+    /// B6: el inspector sobre una Resistencia 220 colocada por el camino del ratón enseña «220 Ω» y sus bandas; teclear un dígito abre el
+    /// campo Valor con él y «4,7k» + Intro cambia valor y modelo (Resistencia_4k7, bandas amarillo · violeta · rojo · dorado) en un paso que
+    /// Ctrl+Z y Ctrl+Y recorren (captura <c>autoprueba-inspector.png</c>); un valor sin modelo (390) conserva la pieza y el 3D tiñe sus
+    /// bandas; con todo seleccionado el valor es «—»; «Ver en esquema» centra el símbolo y «Ver en montaje» vuelve con la pieza seleccionada.
+    /// </summary>
+    private async Task<string> SelfTestInspectorAsync(string pngPath)
+    {
+        var session = Session!;
+        var hole = new Hole("g", 5);
+        var ray = new Ray(session.Board.Position(hole).ToNumerics() + Vec3.UnitY * 0.1f, -Vec3.UnitY);
+        session.BeginPlace("Resistencia_220");
+        session.MoveCursor(ray);
+        session.Click(ray);
+        string reference = session.Selected ?? throw new InvalidDataException($"Autoprueba: la Resistencia_220 no se colocó en {hole} ({session.Notice}).");
+        ShowInspectorTab();
+        Refresh();
+        if (!Inspector.CanType || Inspector.ValueText != "220 Ω" || Inspector.BandNames != "rojo · rojo · marrón · dorado")
+        {
+            throw new InvalidDataException($"Autoprueba: el inspector de {reference} dice «{Inspector.ValueText}» con bandas «{Inspector.BandNames}» (se esperaban «220 Ω» y rojo · rojo · marrón · dorado).");
+        }
+
+        Inspector.BeginTyping('4');
+        string typed = Inspector.ValueText;
+        Inspector.CommitValue("4,7k");
+        var piece = session.Views.Circuit.Component(reference);
+        if (typed != "4" || piece.DefinitionId != "Resistencia_4k7" || Inspector.ValueText != "4,7 kΩ" || Inspector.BandNames != "amarillo · violeta · rojo · dorado" || session.Views.History.UndoLabel != $"valor de {reference}")
+        {
+            throw new InvalidDataException($"Autoprueba: tras teclear «{typed}» y aplicar 4,7k la pieza es {piece.DefinitionId}, el inspector dice «{Inspector.ValueText}» con bandas «{Inspector.BandNames}» y Deshacer es «{session.Views.History.UndoLabel}».");
+        }
+
+        await Task.Delay(300);
+        byte[] pixels = WindowCapture.Capture(_hwnd, out int w, out int h);
+        File.WriteAllBytes(pngPath, await PngImage.EncodeAsync(pixels, w, h));
+        Invoke("edit.undo");
+        string afterUndo = session.Views.Circuit.Component(reference).DefinitionId;
+        Invoke("edit.redo");
+        string afterRedo = session.Views.Circuit.Component(reference).DefinitionId;
+        if (afterUndo != "Resistencia_220" || afterRedo != "Resistencia_4k7")
+        {
+            throw new InvalidDataException($"Autoprueba: Deshacer dejó {afterUndo} y Rehacer {afterRedo} (se esperaban Resistencia_220 y Resistencia_4k7).");
+        }
+
+        // Un valor sin modelo en el catálogo: la pieza conserva su geometría y el 3D tiñe las bandas del GLB con el valor nuevo.
+        Inspector.CommitValue("390");
+        Canvas.Assembly.Paint(read: false);
+        piece = session.Views.Circuit.Component(reference);
+        if (piece.DefinitionId != "Resistencia_4k7" || piece.Value != 390 || Canvas.Assembly.BandedPieces != 1 || Inspector.BandNames != "naranja · blanco · marrón · dorado")
+        {
+            throw new InvalidDataException($"Autoprueba: con 390 la pieza es {piece.DefinitionId} con valor {piece.Value}, el 3D tiñe {Canvas.Assembly.BandedPieces} piezas y las bandas son «{Inspector.BandNames}».");
+        }
+
+        session.SelectAll();
+        Refresh();
+        string common = Inspector.ValueText;
+        session.SelectReference(reference);
+        Refresh();
+        Invoke("edit.viewInSchematic");
+        var pixel = Canvas.Schematic.SymbolPixel(reference) ?? throw new InvalidDataException($"Autoprueba: {reference} no tiene símbolo en el esquema.");
+        double dx = pixel.X - Canvas.Schematic.ActualWidth / 2, dy = pixel.Y - Canvas.Schematic.ActualHeight / 2;
+        bool centered = Canvas.View == CanvasView.Schematic && session.Schematic.SelectedReference == reference && Math.Abs(dx) <= 1 && Math.Abs(dy) <= 1;
+        Invoke("edit.viewInAssembly");
+        bool back = Canvas.View == CanvasView.Assembly && session.Selected == reference;
+        if (common != Views.Inspector.Logic.InspectorFields.Mixed || !centered || !back)
+        {
+            throw new InvalidDataException($"Autoprueba: con todo seleccionado el valor es «{common}» (se esperaba «—»); «Ver en esquema» {(centered ? "centró" : $"no centró ({dx:0.0}, {dy:0.0} px, vista {Canvas.View})")} y «Ver en montaje» {(back ? "volvió" : "no volvió")}.");
+        }
+
+        session.DeleteSelected();
+        Refresh();
+        return $"inspector: {reference} 220 → 4,7k (Resistencia_4k7, bandas amarillo · violeta · rojo · dorado, deshacer y rehacer), 390 sin modelo con bandas teñidas en 3D, varias piezas «—», Ver en esquema centra ({dx:0.0}, {dy:0.0} px) y Ver en montaje vuelve; captura {w}x{h}\n";
     }
 
     private static IEnumerable<DependencyObject> Descendants(DependencyObject root)

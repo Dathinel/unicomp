@@ -4,7 +4,10 @@ using Microsoft.UI.Xaml.Controls.Primitives;
 using Rodaje.App.Services;
 using Rodaje.App.Services.Crashes;
 using Unicomp.App.Services.Settings;
+using Microsoft.UI.Xaml.Input;
+using Rodaje.App.Services.Shortcuts;
 using Unicomp.App.Services.Shortcuts;
+using Unicomp.App.Views.Inspector.Logic;
 using Unicomp.Core.Editor;
 
 namespace Unicomp.App.Shell;
@@ -36,9 +39,23 @@ internal sealed partial class MainWindow
         }
 
         Shortcuts.Changed += (_, _) => SaveShortcuts();
-        // Esc cierra la página abierta antes de contar como atajo; el resto lo decide el router según el foco.
+        // Antes que los atajos: Esc deja un cuadro del inspector como estaba o cierra la página abierta; un dígito con el foco en el
+        // lienzo y una pieza seleccionada abre el campo Valor del inspector con ese dígito (diseno.md §3.4; así 7 no es Cenital).
         _ = new KeyboardShortcutHost(Root, _router, chord =>
         {
+            if (chord.Key == EscapeKey && Inspector.CancelEditing())
+            {
+                Canvas.Focus(FocusState.Programmatic);
+                return true;
+            }
+
+            if (chord.Modifiers == KeyModifiers.None && InspectorFields.DigitOf(chord.Key) is { } digit && ModalLayer.Visibility != Visibility.Visible && FocusInCanvas() && Inspector.CanType)
+            {
+                ShowInspectorTab();
+                Inspector.BeginTyping(digit);
+                return true;
+            }
+
             if (chord.Key != EscapeKey || ModalLayer.Visibility != Visibility.Visible)
             {
                 return false;
@@ -66,6 +83,84 @@ internal sealed partial class MainWindow
     }
 
     private MenuFlyout ContextMenu(string key) => WinRT.CastExtensions.As<MenuFlyout>(Root.Resources[key]);
+
+    private bool FocusInCanvas() =>
+        Root.XamlRoot is { } root && FocusManager.GetFocusedElement(root) is DependencyObject focused and not TextBox && KeyboardShortcutHost.IsInsideCanvas(focused);
+
+    /// <summary>El panel derecho a la vista con la pestaña Inspector delante (edición directa, Cambiar valor…).</summary>
+    private void ShowInspectorTab()
+    {
+        if (_settings.Current.RightPanelCollapsed)
+        {
+            _settings.Current.RightPanelCollapsed = false;
+            FitSidePanels();
+        }
+
+        InspectorTab.IsChecked = true;
+    }
+
+    /// <summary>«Ver en esquema» / «Ver en montaje»: la pieza seleccionada queda seleccionada y centrada en la otra vista.</summary>
+    private void ViewSelectionIn(bool schematic)
+    {
+        if (Session is not { } session)
+        {
+            return;
+        }
+
+        string? reference = Canvas.ShowingSchematic ? session.Schematic.SelectedReference : session.Selected;
+        if (reference is null)
+        {
+            Hint("Selecciona una pieza para verla en la otra vista.");
+            return;
+        }
+
+        if (schematic)
+        {
+            if (Canvas.View == CanvasView.Assembly) SetView(CanvasView.Schematic);
+            session.Schematic.SelectReference(reference);
+            Canvas.Schematic.CenterOn(reference);
+        }
+        else
+        {
+            if (Canvas.View == CanvasView.Schematic) SetView(CanvasView.Assembly);
+            session.SelectReference(reference);
+            CenterAssemblyOn(reference);
+        }
+
+        Refresh($"{reference} en {(schematic ? "el esquema" : "el montaje")}.");
+    }
+
+    /// <summary>Ctrl+Inicio: la cámara (o el visor del esquema) sobre la pieza seleccionada sin cambiar el zoom.</summary>
+    private void CenterSelection()
+    {
+        if (Session is not { } session)
+        {
+            return;
+        }
+
+        if (Canvas.ShowingSchematic)
+        {
+            if (session.Schematic.SelectedReference is { } r) Canvas.Schematic.CenterOn(r); else Hint("Selecciona un símbolo para centrarlo.");
+        }
+        else if (session.Selected is { } reference)
+        {
+            CenterAssemblyOn(reference);
+            Refresh();
+        }
+        else
+        {
+            Hint("Selecciona una pieza para centrarla.");
+        }
+    }
+
+    private void CenterAssemblyOn(string reference)
+    {
+        if (Session?.Views.Layout.PlacementOf(reference) is { } p)
+        {
+            Canvas.Assembly.Camera.Target = p.Position.ToNumerics();
+            Canvas.Assembly.Invalidate();
+        }
+    }
 
     public void ShowContextMenu(ContextTarget target, UIElement anchor, Windows.Foundation.Point position) =>
         ContextMenu(target switch { ContextTarget.Component => "ComponentMenu", ContextTarget.Wire => "WireMenu", _ => "EmptyMenu" })
@@ -129,6 +224,10 @@ internal sealed partial class MainWindow
                 Refresh();
                 break;
             case "edit.sheet": OpenSelectedSheet(); break;
+            case "edit.editValue": ShowInspectorTab(); Inspector.FocusValue(); break;
+            case "edit.viewInSchematic": ViewSelectionIn(schematic: true); break;
+            case "edit.viewInAssembly": ViewSelectionIn(schematic: false); break;
+            case "view.centerSelection": CenterSelection(); break;
             case "mode.select":
             case "mode.cancel":
                 Canvas.Schematic.CancelEditing();

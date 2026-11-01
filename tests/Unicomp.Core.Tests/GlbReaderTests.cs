@@ -63,4 +63,16 @@ public class GlbReaderTests
     {
         Assert.Throws<InvalidDataException>(() => GlbReader.Read(new byte[] { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20 }));
     }
+
+    [Fact]
+    public void Node_filter_splits_a_resistor_into_body_and_four_bands()
+    {
+        var model = Load("Resistencia_330.glb");
+        var all = TriangleMesh.FromGlb(model);
+        var body = TriangleMesh.FromGlb(model, n => !Unicomp.Core.Editor.ResistorBands.IsBandNode(n));
+        var bands = Enumerable.Range(0, 4).Select(i => TriangleMesh.FromGlb(model, n => Unicomp.Core.Editor.ResistorBands.IsBandNode(n, i))).ToList();
+        Assert.All(bands, b => Assert.NotEmpty(b.Indices));
+        Assert.True(body.Indices.Count < all.Indices.Count);
+        Assert.Equal(all.Positions.Count, body.Positions.Count + bands.Sum(b => b.Positions.Count));
+    }
 }

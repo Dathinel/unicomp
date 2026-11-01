@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Sección plegable del inspector (mismo patrón que la de Rodaje, sin keyframes): cabecera con chevron y título; debajo, el contenido. -->
+<UserControl
+    x:Class="Unicomp.App.Views.Inspector.InspectorSection"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <StackPanel>
+        <Button x:Name="Header" Style="{StaticResource CatalogSectionStyle}" Click="OnToggleClick">
+            <StackPanel Orientation="Horizontal" Spacing="6">
+                <FontIcon x:Name="Chevron" FontSize="{StaticResource IconFontSize}" Foreground="{StaticResource TextMutedBrush}" />
+                <TextBlock x:Name="TitleText" Style="{StaticResource PanelTitleTextStyle}" />
+            </StackPanel>
+        </Button>
+        <ContentPresenter x:Name="BodyHost" Padding="4,0,4,8" />
+    </StackPanel>
+</UserControl>

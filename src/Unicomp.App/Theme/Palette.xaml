@@ -58,6 +58,19 @@
     <Color x:Key="WireGreenColor">#2E9E4D</Color>
     <Color x:Key="WireBlueColor">#3373E6</Color>
     <Color x:Key="WireWhiteColor">#EBEBEB</Color>
+    <!-- Dominio: el código de colores de las resistencias (Core BandColor; ThemeResources.BandKey traduce el nombre). -->
+    <Color x:Key="BandBlackColor">#1A1A1A</Color>
+    <Color x:Key="BandBrownColor">#7B4B1F</Color>
+    <Color x:Key="BandRedColor">#D12F2F</Color>
+    <Color x:Key="BandOrangeColor">#F07E1A</Color>
+    <Color x:Key="BandYellowColor">#F2D21B</Color>
+    <Color x:Key="BandGreenColor">#2F9E44</Color>
+    <Color x:Key="BandBlueColor">#2F6FD6</Color>
+    <Color x:Key="BandVioletColor">#8A3FC2</Color>
+    <Color x:Key="BandGrayColor">#8C8C8C</Color>
+    <Color x:Key="BandWhiteColor">#F2F2F2</Color>
+    <Color x:Key="BandGoldColor">#C9A227</Color>
+    <Color x:Key="BandSilverColor">#BFC4C9</Color>
 
     <SolidColorBrush x:Key="BackgroundBrush" Color="{StaticResource BackgroundColor}" />
     <SolidColorBrush x:Key="BarBrush" Color="{StaticResource BarColor}" />
@@ -95,6 +108,18 @@
     <SolidColorBrush x:Key="WireGreenBrush" Color="{StaticResource WireGreenColor}" />
     <SolidColorBrush x:Key="WireBlueBrush" Color="{StaticResource WireBlueColor}" />
     <SolidColorBrush x:Key="WireWhiteBrush" Color="{StaticResource WireWhiteColor}" />
+    <SolidColorBrush x:Key="BandBlackBrush" Color="{StaticResource BandBlackColor}" />
+    <SolidColorBrush x:Key="BandBrownBrush" Color="{StaticResource BandBrownColor}" />
+    <SolidColorBrush x:Key="BandRedBrush" Color="{StaticResource BandRedColor}" />
+    <SolidColorBrush x:Key="BandOrangeBrush" Color="{StaticResource BandOrangeColor}" />
+    <SolidColorBrush x:Key="BandYellowBrush" Color="{StaticResource BandYellowColor}" />
+    <SolidColorBrush x:Key="BandGreenBrush" Color="{StaticResource BandGreenColor}" />
+    <SolidColorBrush x:Key="BandBlueBrush" Color="{StaticResource BandBlueColor}" />
+    <SolidColorBrush x:Key="BandVioletBrush" Color="{StaticResource BandVioletColor}" />
+    <SolidColorBrush x:Key="BandGrayBrush" Color="{StaticResource BandGrayColor}" />
+    <SolidColorBrush x:Key="BandWhiteBrush" Color="{StaticResource BandWhiteColor}" />
+    <SolidColorBrush x:Key="BandGoldBrush" Color="{StaticResource BandGoldColor}" />
+    <SolidColorBrush x:Key="BandSilverBrush" Color="{StaticResource BandSilverColor}" />
 
     <!-- Esquinas de 2 px en controles y paneles flotantes; bordes de 1 px; espaciado en la rejilla de 4 px. -->
     <CornerRadius x:Key="ControlCornerRadius">2</CornerRadius>
