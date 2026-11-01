@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using Unicomp.Core.Catalog;
 using Unicomp.Core.Circuit;
 using Unicomp.Core.Editor;
 using Unicomp.Core.Geometry;
@@ -48,6 +49,51 @@ public class BenchmarkTests(ITestOutputHelper output)
         var clock = Stopwatch.StartNew();
         for (int i = 0; i < repeats; i++) action();
         return clock.Elapsed.TotalMilliseconds * 1000 / repeats;
+    }
+
+    [Fact]
+    public void Coste_de_edicion_3D_completa_con_20_piezas_y_30_cables()
+    {
+        var catalog = CatalogJson.ReadFile(Path.Combine(AppContext.BaseDirectory, "Datos", "catalogo.json"));
+        CircuitViews BuildScene()
+        {
+            var scene = new CircuitViews(catalog);
+            var board = scene.Layout.NewBoard()!;
+            var supply = scene.AddComponent("Fuente_12V_5A");
+            var button = scene.AddComponent("Pulsador_6x6", anchor3D: new Hole("e", 32), rotation3D: 90);
+            scene.Connect3D(Terminal.Of(new PinRef(supply, "+V1")), Terminal.Of(new PinRef(button, "1")), "rojo");
+            scene.Connect3D(Terminal.Of(new PinRef(button, "2")), Terminal.Of(board.NearestRailHole("top+", 32)), "rojo");
+            scene.Connect3D(Terminal.Of(new PinRef(supply, "-V1")), Terminal.Of(board.NearestRailHole("top-", 3)), "negro");
+            for (var k = 0; k < Branches; k++)
+            {
+                var b = 7 * k + 1;
+                scene.AddComponent("Resistencia_330", anchor3D: new Hole("c", b));
+                scene.AddComponent("LED_5mm_Rojo", anchor3D: new Hole("c", b + 5));
+                scene.Connect3D(Terminal.Of(board.NearestRailHole("top+", b)), Terminal.Of(new Hole("a", b)), "rojo");
+                scene.Connect3D(Terminal.Of(new Hole("e", b + 4)), Terminal.Of(new Hole("e", b + 5)), "amarillo");
+                scene.Connect3D(Terminal.Of(new Hole("a", b + 6)), Terminal.Of(board.NearestRailHole("top-", b + 6)), "negro");
+            }
+            return scene;
+        }
+
+        var views = BuildScene();
+        Assert.Equal(20, views.Circuit.Components.Count);
+        Assert.Equal(30, views.Layout.Wires.Count);
+        // Como --medir: 20 colocaciones y 30 conexiones, con historial y Reconcile/Fill.
+        var buildMs = MicrosecondsEach(() => views = BuildScene(), 10) / 1000 / 50;
+        var resistor = views.Circuit.Components.First(c => c.DefinitionId == "Resistencia_330").Reference;
+        var alternate = false;
+        var moveMs = MicrosecondsEach(() =>
+        {
+            alternate = !alternate;
+            views.Place3D(resistor, new Hole(alternate ? "d" : "c", 1));
+        }, 100) / 1000;
+        output.WriteLine($"[Core Debug, catálogo real, 20 piezas y 30 cables] edición 3D al montar {buildMs:0.00} ms (10 montajes, 50 ediciones cada uno) · Place3D {moveMs:0.00} ms (100 movimientos)");
+        Assert.Equal(20, views.Circuit.Components.Count);
+        Assert.Equal(30, views.Layout.Wires.Count);
+        Assert.Equal(views.Circuit.Wires.Count, views.Schematic.Wires.Count);
+        Assert.True(buildMs < 20, $"La edición 3D al montar tarda {buildMs:0.00} ms (margen: 20 ms)");
+        Assert.True(moveMs < 20, $"Place3D tarda {moveMs:0.00} ms (margen: 20 ms)");
     }
 
     /// <summary>La misma escena clavada en la Protoboard_830 por el camino de la app (deshacer, reconciliación, avisos): lo que cuesta cada edición y alternar el pulsador.</summary>

@@ -668,6 +668,7 @@ public sealed class EditorSession
     /// <summary>Guarda el montaje con la guía y el paso en curso (no pasan por deshacer: se escriben aquí).</summary>
     public void Save(Stream stream, byte[]? thumbnailPng)
     {
+        _ = Views.Schematic;
         Views.Assembly.GuidePath = GuidePath;
         Views.Assembly.GuideStep = GuideStep;
         UnicompFile.Save(stream, Views.Assembly, thumbnailPng);
