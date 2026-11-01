@@ -147,33 +147,112 @@ public sealed class EditorSession
     private Point2 _press;
     private bool _pressed;
     private string? _moveCandidate;
+    private (string Reference, string Pin)? _legCandidate;
 
-    /// <summary>Botón izquierdo pulsado: si cae sobre una pieza clavada, pasará a moverla al superar DragThreshold; si no, es un clic (o la App orbita).</summary>
+    /// <summary>Pata de la pieza seleccionada que se está arrastrando a otro hueco (B9); null si no.</summary>
+    public (string Reference, string Pin)? LegDrag { get; private set; }
+
+    /// <summary>Botón izquierdo pulsado: sobre una pata de la pieza seleccionada pasará a doblarla (B9) y sobre una pieza clavada a moverla al superar DragThreshold; si no, es un clic (o la App orbita).</summary>
     public void PressAt(Ray ray, Point2 screen)
     {
         _press = screen;
         _pressed = true;
-        _moveCandidate = Mode == EditorMode.Select && PickWire(ray) is null && Pick(ray) is { } reference && Views.Layout.PlacementOf(reference) is { Anchor: not null } ? reference : null;
+        _legCandidate = Mode == EditorMode.Select && Selected is { } s && CanSpan(s) && TerminalAt(ray) is { Pin: { } pin } && pin.Component == s ? (s, pin.Pin) : null;
+        _moveCandidate = _legCandidate is null && Mode == EditorMode.Select && PickWire(ray) is null && Pick(ray) is { } reference && Views.Layout.PlacementOf(reference) is { Anchor: not null } ? reference : null;
     }
 
-    /// <summary>Ratón movido con el botón pulsado. Devuelve si la sesión se queda el gesto (mueve una pieza) o la App puede orbitar.</summary>
+    /// <summary>Ratón movido con el botón pulsado. Devuelve si la sesión se queda el gesto (mueve una pieza o dobla una pata) o la App puede orbitar.</summary>
     public bool MoveTo(Ray ray, Point2 screen)
     {
+        if (_legCandidate is { } leg && Dragged(screen)) { _legCandidate = null; LegDrag = leg; HoverHole = null; }
         if (_moveCandidate is { } reference && Dragged(screen)) { _moveCandidate = null; StartMove(reference); }
         MoveCursor(ray);
-        return Mode == EditorMode.Move || _moveCandidate is not null;
+        return Mode == EditorMode.Move || _moveCandidate is not null || _legCandidate is not null || LegDrag is not null;
     }
 
-    /// <summary>Botón soltado: clic si no se arrastró o si se estaba moviendo una pieza; con extend (Ctrl) el clic añade o quita de la selección. Devuelve si hubo clic.</summary>
+    /// <summary>Botón soltado: clic si no se arrastró o si se estaba moviendo una pieza; con extend (Ctrl) el clic añade o quita de la selección; arrastrando una pata, la deja en el hueco de debajo. Devuelve si hubo clic (o soltó una pata).</summary>
     public bool ReleaseAt(Ray ray, Point2 screen, bool extend = false)
     {
         bool click = _pressed && (Mode == EditorMode.Move || !Dragged(screen));
         _pressed = false;
         _moveCandidate = null;
+        _legCandidate = null;
+        if (LegDrag is { } leg)
+        {
+            LegDrag = null;
+            DropLeg(leg, ray);
+            return true;
+        }
         if (click && extend && Mode == EditorMode.Select) ToggleSelect(ray);
         else if (click) Click(ray);
         return click;
     }
+
+    /// <summary>Suelta la pata en el hueco bajo el rayo: la pieza queda con esa separación (o con el ancla nueva, si era la pata de anclaje) en un paso de deshacer; si no vale, Notice dice por qué.</summary>
+    private void DropLeg((string Reference, string Pin) leg, Ray ray)
+    {
+        string? reason = "Suelta la pata sobre un hueco.";
+        if (HoleAt(ray, HolePickRadius) is { } hole && LegTarget(leg, hole, out reason) is { } target) Views.SetLegSpan(leg.Reference, target.Span, target.Anchor);
+        Notice = reason;
+        Changed();
+    }
+
+    /// <summary>Separación y ancla que deja soltar esa pata en <paramref name="hole"/>, o null con el motivo: el hueco tiene que estar en la fila o columna de la otra pata y todas las patas caber.</summary>
+    private (int Span, Hole Anchor)? LegTarget((string Reference, string Pin) leg, Hole hole, out string? reason)
+    {
+        var p = Views.Layout.PlacementOf(leg.Reference)!;
+        var def = Definition(leg.Reference);
+        bool anchorLeg = def.Footprint!.Pins.First(x => x.ColumnOffset == 0).Pin == leg.Pin;
+        var other = AutoPlace3D.PinHoles(Board, p, Views.Circuit, _catalog).First(x => x.Pin != leg.Pin).Hole;
+        var anchor = anchorLeg ? hole : p.Anchor!.Value;
+        if (!Board.IsValid(other) || AutoPlace3D.LegSpanBetween(Board, def, anchor, anchorLeg ? other : hole, p.RotationDegrees) is not { } span)
+        {
+            reason = "La pata tiene que ir en la fila o columna de la otra pata.";
+            return null;
+        }
+        reason = Misfit(AutoPlace3D.PlacementAt(Board, def, leg.Reference, anchor, p.RotationDegrees), def, leg.Reference, span);
+        return reason is null ? (span, anchor) : null;
+    }
+
+    /// <summary>Separación de patas de una pieza clavada (inspector, B9): un paso de deshacer si cabe; si no, deja el motivo en Notice y devuelve false.</summary>
+    public bool SetLegSpan(string reference, int span)
+    {
+        Notice = null;
+        if (Views.Layout.PlacementOf(reference) is not { Anchor: not null } p || !CanSpan(reference)) return false;
+        if (span < 1) { Notice = "La separación mínima es 1 hueco."; return false; }
+        if (!Fits(p, Definition(reference), reference, span)) return false;
+        Views.SetLegSpan(reference, span);
+        Changed();
+        return true;
+    }
+
+    /// <summary>Separación vigente de la pieza en huecos, o null si no la admite o no está clavada.</summary>
+    public int? LegSpanOf(string reference) =>
+        Views.Layout.PlacementOf(reference) is { Anchor: not null } ? AutoPlace3D.LegSpanOf(Definition(reference), Views.Circuit.Component(reference).LegSpan) : null;
+
+    /// <summary>Patas que no caen donde las trae el modelo (B9): la App las pinta como tubo del cuerpo al hueco (<see cref="LegMesh"/>) y oculta la malla original.</summary>
+    public IEnumerable<(string Reference, string Pin, Hole Hole)> BentLegs()
+    {
+        foreach (var p in Views.Layout.Placements)
+        {
+            var c = Views.Circuit.Component(p.Reference);
+            if (c.LegSpan is null) continue;
+            var def = _catalog.Get(c.DefinitionId);
+            foreach (var (pin, hole) in AutoPlace3D.PinHoles(Board, p, def, c.LegSpan))
+            {
+                if (!Board.IsValid(hole)) continue;
+                var at = AutoPlace3D.PinPosition(p, def.Pin(pin)).Position;
+                var h = Board.Position(hole);
+                if (MathF.Abs(at.X - h.X) + MathF.Abs(at.Z - h.Z) > 0.0005f) yield return (p.Reference, pin, hole);
+            }
+        }
+    }
+
+    private bool CanSpan(string reference) => Views.Layout.PlacementOf(reference) is { Anchor: not null } && AutoPlace3D.CanSpan(Definition(reference).Footprint);
+
+    private ComponentDefinition Definition(string reference) => _catalog.Get(Views.Circuit.Component(reference).DefinitionId);
+
+    private int? SpanOf(string? reference) => reference is null ? null : Views.Circuit.Component(reference).LegSpan;
 
     /// <summary>Ctrl+clic: la pieza bajo el rayo entra en la selección o sale de ella; los cables no se multiseleccionan.</summary>
     public void ToggleSelect(Ray ray)
@@ -262,6 +341,8 @@ public sealed class EditorSession
         Placing = null;
         Moving = null;
         _moveCandidate = null;
+        _legCandidate = null;
+        LegDrag = null;
         PlacingRotation = 0;
         Ghost = null;
         WireStart = null;
@@ -306,7 +387,7 @@ public sealed class EditorSession
         switch (Mode)
         {
             case EditorMode.Place when Placing is { } id && Ghost?.Anchor is { } anchor:
-                if (!Fits(Ghost, _catalog.Get(id), null)) return;
+                if (!Fits(Ghost, _catalog.Get(id), null, null)) return;
                 Select(Views.AddComponent(id, anchor3D: anchor, rotation3D: PlacingRotation));
                 SelectedWire = null;
                 Mode = EditorMode.Select;
@@ -317,7 +398,7 @@ public sealed class EditorSession
                 var current = Views.Layout.PlacementOf(moving);
                 if (Ghost?.Anchor is { } target && (current is null || target != current.Anchor || PlacingRotation != current.RotationDegrees))
                 {
-                    if (!Fits(Ghost, _catalog.Get(Placing!), moving)) return;
+                    if (!Fits(Ghost, _catalog.Get(Placing!), moving, SpanOf(moving))) return;
                     Views.Place3D(moving, target, PlacingRotation, current is null ? $"colocar {moving}" : null);
                 }
                 Mode = EditorMode.Select;
@@ -379,7 +460,7 @@ public sealed class EditorSession
         {
             var def = _catalog.Get(Views.Circuit.Component(reference).DefinitionId);
             var rotation = (p.RotationDegrees + 90) % 360;
-            if (!Fits(AutoPlace3D.PlacementAt(Board, def, reference, anchor, rotation), def, reference)) return;
+            if (!Fits(AutoPlace3D.PlacementAt(Board, def, reference, anchor, rotation), def, reference, SpanOf(reference))) return;
             Views.Place3D(reference, anchor, rotation, $"girar {reference}");
         }
         else return;
@@ -476,9 +557,9 @@ public sealed class EditorSession
     public IEnumerable<PinLabel> PinLabels()
     {
         foreach (var p in Views.Layout.Placements)
-            foreach (var pin in _catalog.Get(Views.Circuit.Component(p.Reference).DefinitionId).Pins)
+            foreach (var pin in Definition(p.Reference).Pins)
             {
-                var at = AutoPlace3D.PinPosition(p, pin).Position;
+                var at = PinAt(p, pin.Name);
                 yield return new PinLabel(pin.Name, new Vec3(at.X, MathF.Max(0, at.Y), at.Z));
             }
     }
@@ -489,7 +570,14 @@ public sealed class EditorSession
         if (t.Hole is { } h) return Board.Position(h).ToNumerics();
         var pin = t.Pin!.Value;
         if (Views.Layout.PlacementOf(pin.Component) is not { } p) return null;
-        return AutoPlace3D.PinPosition(p, _catalog.Get(Views.Circuit.Component(pin.Component).DefinitionId).Pin(pin.Pin)).Position.ToNumerics();
+        return PinAt(p, pin.Pin).ToNumerics();
+    }
+
+    /// <summary>Punta del pin en el mundo: la del modelo o, con la pata doblada (B9), la del hueco al que se dobló.</summary>
+    private Vector3 PinAt(Placement p, string pin)
+    {
+        var c = Views.Circuit.Component(p.Reference);
+        return AutoPlace3D.PinPosition(Board, p, _catalog.Get(c.DefinitionId), c.LegSpan, pin).Position;
     }
 
     /// <summary>Caja de la protoboard y de todo lo colocado, para encuadrar la cámara.</summary>
@@ -605,9 +693,9 @@ public sealed class EditorSession
         PinRef? best = null;
         float bestDistance = PinPickRadius;
         foreach (var p in Views.Layout.Placements)
-            foreach (var pin in _catalog.Get(Views.Circuit.Component(p.Reference).DefinitionId).Pins)
+            foreach (var pin in Definition(p.Reference).Pins)
             {
-                float d = ray.DistanceTo(AutoPlace3D.PinPosition(p, pin).Position.ToNumerics());
+                float d = ray.DistanceTo(PinAt(p, pin.Name).ToNumerics());
                 if (d < bestDistance) (best, bestDistance) = (new PinRef(p.Reference, pin.Name), d);
             }
         if (best is { } pinRef) return Terminal.Of(pinRef);
@@ -646,26 +734,27 @@ public sealed class EditorSession
     }
 
     /// <summary>Todas las patas caen en huecos válidos y libres; si no, deja el aviso.</summary>
-    private bool Fits(Placement placement, ComponentDefinition def, string? except)
+    private bool Fits(Placement placement, ComponentDefinition def, string? except, int? legSpan)
     {
-        if (Misfit(placement, def, except) is { } reason) { Notice = reason; return false; }
+        if (Misfit(placement, def, except, legSpan) is { } reason) { Notice = reason; return false; }
         return true;
     }
 
     /// <summary>Por qué no cabe (pata fuera o hueco ocupado), o null si cabe.</summary>
-    private string? Misfit(Placement placement, ComponentDefinition def, string? except)
+    private string? Misfit(Placement placement, ComponentDefinition def, string? except, int? legSpan)
     {
-        var holes = AutoPlace3D.PinHoles(Board, placement, def).ToList();
+        var holes = AutoPlace3D.PinHoles(Board, placement, def, legSpan).ToList();
         if (!holes.All(x => Board.IsValid(x.Hole))) return "No cabe: alguna pata queda fuera de la protoboard.";
         var occupied = AutoPlace3D.OccupiedHoles(Views.Circuit, Views.Layout, _catalog, except);
         return holes.FirstOrDefault(x => occupied.Contains(x.Hole)) is { Pin: not null } clash ? $"El hueco {clash.Hole} está ocupado." : null;
     }
 
-    /// <summary>Cableando: la tira ya está en la red del origen (hueco o pata clavada). Colocando: el fantasma no cabe. Lo demás siempre vale.</summary>
+    /// <summary>Cableando: la tira ya está en la red del origen (hueco o pata clavada). Colocando: el fantasma no cabe. Doblando una pata: ahí no puede ir. Lo demás siempre vale.</summary>
     private bool Blocked(Hole hole)
     {
         if (WireStart is { } start) return OriginHole(start) is { } origin && StripNets().Same(Board.NetOf(origin), Board.NetOf(hole));
-        return Mode is EditorMode.Place or EditorMode.Move && Ghost is { } g && Placing is { } id && Misfit(g, _catalog.Get(id), Moving) is not null;
+        if (LegDrag is { } leg) return LegTarget(leg, hole, out _) is null;
+        return Mode is EditorMode.Place or EditorMode.Move && Ghost is { } g && Placing is { } id && Misfit(g, _catalog.Get(id), Moving, SpanOf(Moving)) is not null;
     }
 
     /// <summary>El hueco de un terminal: el suyo, o el de la pata clavada; null si el pin está fuera de la protoboard.</summary>
@@ -674,7 +763,7 @@ public sealed class EditorSession
         if (t.Hole is { } h) return h;
         var pin = t.Pin!.Value;
         if (Views.Layout.PlacementOf(pin.Component) is not { } p) return null;
-        var hole = AutoPlace3D.PinHoles(Board, p, _catalog.Get(Views.Circuit.Component(pin.Component).DefinitionId)).FirstOrDefault(x => x.Pin == pin.Pin).Hole;
+        var hole = AutoPlace3D.PinHoles(Board, p, Views.Circuit, _catalog).FirstOrDefault(x => x.Pin == pin.Pin).Hole;
         return Board.IsValid(hole) ? hole : null;
     }
 

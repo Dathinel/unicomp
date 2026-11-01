@@ -52,6 +52,11 @@
             <local:InspectorSection x:Name="PlacementSection" Key="colocacion" Title="Colocación">
                 <StackPanel Spacing="6">
                     <TextBlock x:Name="PlacementText" Style="{StaticResource BodyTextStyle}" TextWrapping="Wrap" TextTrimming="None" />
+                    <StackPanel x:Name="LegSpanPanel" Orientation="Horizontal" Spacing="6">
+                        <TextBlock Text="Separación" Style="{StaticResource CaptionTextStyle}" VerticalAlignment="Center" />
+                        <NumberBox x:Name="LegSpanBox" Minimum="1" Maximum="30" SmallChange="1" SpinButtonPlacementMode="Inline" ValueChanged="OnLegSpanChanged" AutomationProperties.Name="Separación de patas en huecos" />
+                        <TextBlock Text="huecos" Style="{StaticResource CaptionTextStyle}" VerticalAlignment="Center" />
+                    </StackPanel>
                     <StackPanel Orientation="Horizontal" Spacing="6">
                         <Button Content="Rotar" Tag="edit.rotate" Click="OnActionClick" />
                         <Button x:Name="FlipButton" Content="Voltear" Tag="edit.flip" Click="OnActionClick" />

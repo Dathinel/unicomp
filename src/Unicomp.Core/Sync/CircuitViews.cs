@@ -118,6 +118,15 @@ public sealed class CircuitViews(ComponentCatalog catalog, Assembly assembly)
         if (Layout.PlacementOf(reference) is { Anchor: { } anchor } p) Plug(reference, anchor, p.RotationDegrees);
     }
 
+    /// <summary>Separación de patas en huecos (B9); null o la de la huella vuelven al catálogo. Con <paramref name="anchor"/> la pieza se clava ahí a la vez (arrastre de la pata de anclaje). Los cables que llegaban a la columna de la pata la siguen; <see cref="ReplaceDefinition"/> la conserva.</summary>
+    public void SetLegSpan(string reference, int? legSpan, Hole? anchor = null) => Edit($"patas de {reference}", true, () =>
+    {
+        var old = Layout.PlacementOf(reference) is { } p ? Layout3D.AutoPlace3D.PinHoles(Layout.NewBoard(), p, Circuit, Catalog).ToList() : [];
+        var def = Catalog.Get(Circuit.Component(reference).DefinitionId);
+        Replace(reference, c => c with { LegSpan = legSpan == Layout3D.AutoPlace3D.LegSpanOf(def, null) ? null : legSpan });
+        if (Layout.PlacementOf(reference) is { Anchor: { } a } placed) Plug(reference, anchor ?? a, placed.RotationDegrees, old);
+    });
+
     /// <summary>El mismo valor para varias piezas en un solo paso de deshacer («valor de 3 piezas»).</summary>
     public void SetValue(IReadOnlyCollection<string> references, double? value)
     {
@@ -207,14 +216,15 @@ public sealed class CircuitViews(ComponentCatalog catalog, Assembly assembly)
 
     public IReadOnlyList<Net> Nets() => Circuit.Nets();
 
-    private void Plug(string reference, Hole anchor, float rotationDegrees)
+    /// <summary><paramref name="old"/>: los huecos de antes si quien llama ya cambió lo que los decide (la separación de patas).</summary>
+    private void Plug(string reference, Hole anchor, float rotationDegrees, List<(string Pin, Hole Hole)>? old = null)
     {
         var board = Layout.NewBoard() ?? throw new InvalidOperationException("El montaje no tiene protoboard.");
         var def = Catalog.Get(Circuit.Component(reference).DefinitionId);
-        var old = Layout.PlacementOf(reference) is { } p ? Layout3D.AutoPlace3D.PinHoles(board, p, def).ToList() : [];
+        old ??= Layout.PlacementOf(reference) is { } p ? Layout3D.AutoPlace3D.PinHoles(board, p, Circuit, Catalog).ToList() : [];
         Layout.Place(Layout3D.AutoPlace3D.PlacementAt(board, def, reference, anchor, rotationDegrees));
         // Los cables que llegaban a la columna de un pin siguen al pin a su columna nueva.
-        var moved = Layout3D.AutoPlace3D.PinHoles(board, Layout.PlacementOf(reference)!, def).ToDictionary(x => x.Pin, x => x.Hole);
+        var moved = Layout3D.AutoPlace3D.PinHoles(board, Layout.PlacementOf(reference)!, Circuit, Catalog).ToDictionary(x => x.Pin, x => x.Hole);
         Terminal Follow(Terminal t)
         {
             if (t.Hole is not { } h) return t;

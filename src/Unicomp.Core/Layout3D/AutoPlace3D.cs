@@ -60,7 +60,7 @@ public static class AutoPlace3D
             for (var rotation = 0; rotation < 360; rotation += 90)
             {
                 var candidate = PlacementAt(board, definition, reference, anchor, rotation);
-                var holes = PinHoles(board, candidate, definition).Select(x => x.Hole).ToList();
+                var holes = PinHoles(board, candidate, definition, circuit.Component(reference).LegSpan).Select(x => x.Hole).ToList();
                 if (!holes.All(h => Breadboard.TerminalRows.Contains(h.Row) && board.IsValid(h) && !blocked.Contains(board.NetOf(h)))) continue;
                 // Girada, una pieza puede dejar dos patas en la misma tira (resistencia vertical en f30 y j30): sería un cortocircuito.
                 if (holes.Select(board.NetOf).Distinct().Count() != holes.Count) continue;
@@ -104,11 +104,8 @@ public static class AutoPlace3D
         var board = layout.NewBoard();
         var builder = new NetBuilder(board);
         foreach (var p in layout.Placements)
-        {
-            var def = catalog.Get(circuit.Component(p.Reference).DefinitionId);
-            foreach (var (pin, hole) in PinHoles(board, p, def))
+            foreach (var (pin, hole) in PinHoles(board, p, circuit, catalog))
                 if (board!.IsValid(hole)) builder.Plug(new PinRef(p.Reference, pin), hole);
-        }
         foreach (var w in layout.Wires) builder.Wire(w.A, w.B);
         return builder;
     }
@@ -121,25 +118,61 @@ public static class AutoPlace3D
         ArgumentNullException.ThrowIfNull(catalog);
         var board = layout.NewBoard();
         return layout.Placements.Where(p => p.Reference != except)
-            .SelectMany(p => PinHoles(board, p, catalog.Get(circuit.Component(p.Reference).DefinitionId)).Select(x => x.Hole))
+            .SelectMany(p => PinHoles(board, p, circuit, catalog).Select(x => x.Hole))
             .Concat(layout.Wires.SelectMany(w => new[] { w.A.Hole, w.B.Hole }).OfType<Hole>())
             .ToHashSet();
     }
 
-    /// <summary>Hueco donde cae cada pin de la huella: columna de la huella (las patas se abren a un paso) y z del modelo (las filas no son equidistantes: el canal mide 3 pasos), girados desde el ancla; el que no cae a medio paso de ningún hueco queda en «?» (inválido).</summary>
-    public static IEnumerable<(string Pin, Hole Hole)> PinHoles(Breadboard? board, Placement placement, ComponentDefinition definition)
+    /// <summary>Hueco donde cae cada pin de la huella: columna de la huella (las patas se abren a un paso) y z del modelo (las filas no son equidistantes: el canal mide 3 pasos), girados desde el ancla; el que no cae a medio paso de ningún hueco queda en «?» (inválido). Con <paramref name="legSpan"/> (B9) la pata que no es de anclaje de una huella de <see cref="CanSpan"/> cae a esa cantidad de huecos.</summary>
+    public static IEnumerable<(string Pin, Hole Hole)> PinHoles(Breadboard? board, Placement placement, ComponentDefinition definition, int? legSpan = null)
     {
         ArgumentNullException.ThrowIfNull(placement);
         ArgumentNullException.ThrowIfNull(definition);
         if (board is null || placement.Anchor is not { } anchor || definition.Footprint is not { } fp) yield break;
         var origin = board.Position(anchor);
         var anchorZ = definition.Pin(AnchorPin(fp).Pin).Position.Z;
+        bool spanned = legSpan is not null && CanSpan(fp);
         foreach (var p in fp.Pins)
         {
-            var offset = new Vector3(p.ColumnOffset * Breadboard.Pitch, 0, definition.Pin(p.Pin).Position.Z - anchorZ).RotateY(placement.RotationDegrees);
+            int columns = spanned && p.ColumnOffset != 0 ? Math.Sign(p.ColumnOffset) * legSpan!.Value : p.ColumnOffset;
+            var offset = new Vector3(columns * Breadboard.Pitch, 0, definition.Pin(p.Pin).Position.Z - anchorZ).RotateY(placement.RotationDegrees);
             var (hole, distance) = board.NearestHole(origin + offset);
             yield return (p.Pin, distance <= HoleTolerance ? hole : new Hole("?", 0));
         }
+    }
+
+    /// <summary>Los huecos de una pieza colocada con la separación de patas de su instancia.</summary>
+    public static IEnumerable<(string Pin, Hole Hole)> PinHoles(Breadboard? board, Placement placement, Circuit.Circuit circuit, ComponentCatalog catalog)
+    {
+        ArgumentNullException.ThrowIfNull(placement);
+        ArgumentNullException.ThrowIfNull(circuit);
+        ArgumentNullException.ThrowIfNull(catalog);
+        var c = circuit.Component(placement.Reference);
+        return PinHoles(board, placement, catalog.Get(c.DefinitionId), c.LegSpan);
+    }
+
+    /// <summary>Huella cuya separación de patas se puede editar (B9): dos patas en la misma fila, una de ellas la de anclaje (axiales y radiales).</summary>
+    public static bool CanSpan(Footprint? footprint) =>
+        footprint is { Pins: [{ RowOffset: 0 } a, { RowOffset: 0 } b] } && a.ColumnOffset != b.ColumnOffset && (a.ColumnOffset == 0 || b.ColumnOffset == 0);
+
+    /// <summary>Separación vigente en huecos: la de la instancia o, sin ella, la de la huella; null si la pieza no la admite.</summary>
+    public static int? LegSpanOf(ComponentDefinition definition, int? legSpan)
+    {
+        ArgumentNullException.ThrowIfNull(definition);
+        return CanSpan(definition.Footprint) ? legSpan ?? definition.Footprint!.Pins.Max(p => Math.Abs(p.ColumnOffset)) : null;
+    }
+
+    /// <summary>Separación que deja la otra pata en <paramref name="other"/> con el ancla en <paramref name="anchor"/>: los dos huecos en la misma fila o columna según el giro, a un número entero de pasos y hacia el lado al que abre la huella; null si no.</summary>
+    public static int? LegSpanBetween(Breadboard board, ComponentDefinition definition, Hole anchor, Hole other, float rotationDegrees)
+    {
+        ArgumentNullException.ThrowIfNull(board);
+        ArgumentNullException.ThrowIfNull(definition);
+        if (!CanSpan(definition.Footprint)) return null;
+        int sign = Math.Sign(definition.Footprint!.Pins.Sum(p => p.ColumnOffset));
+        var local = (board.Position(other) - board.Position(anchor)).RotateY(-rotationDegrees);
+        float steps = local.X / (Breadboard.Pitch * sign);
+        int span = (int)MathF.Round(steps);
+        return span >= 1 && MathF.Abs(local.Z) <= HoleTolerance && MathF.Abs(steps - span) * Breadboard.Pitch <= HoleTolerance ? span : null;
     }
 
     /// <summary>Huecos a los dos lados del canal: lo que necesita un DIP para no cortocircuitar sus pines enfrentados.</summary>
@@ -180,6 +213,18 @@ public static class AutoPlace3D
         return (placement.Position + pin.Position.RotateY(placement.RotationDegrees), pin.Direction.RotateY(placement.RotationDegrees));
     }
 
+    /// <summary>Como <see cref="PinPosition(Placement, PinDefinition)"/> pero, con separación propia (B9), en el hueco al que se dobló la pata, a la misma profundidad de punta.</summary>
+    public static (Vector3 Position, Vector3 Direction) PinPosition(Breadboard? board, Placement placement, ComponentDefinition definition, int? legSpan, string pin)
+    {
+        ArgumentNullException.ThrowIfNull(definition);
+        var (position, direction) = PinPosition(placement, definition.Pin(pin));
+        if (legSpan is null || board is null) return (position, direction);
+        var hole = PinHoles(board, placement, definition, legSpan).FirstOrDefault(x => x.Pin == pin).Hole;
+        if (!board.IsValid(hole)) return (position, direction);
+        var h = board.Position(hole);
+        return (new Vector3(h.X, position.Y, h.Z), direction);
+    }
+
     private static bool SameSide(string a, string b) =>
         (Array.IndexOf(Breadboard.TerminalRows, a) < 5) == (Array.IndexOf(Breadboard.TerminalRows, b) < 5);
 
@@ -188,8 +233,7 @@ public static class AutoPlace3D
     {
         var placement = layout.PlacementOf(pin.Component);
         if (placement is null || board is null) return Terminal.Of(pin);
-        var def = catalog.Get(circuit.Component(pin.Component).DefinitionId);
-        var pinHole = PinHoles(board, placement, def).FirstOrDefault(x => x.Pin == pin.Pin).Hole;
+        var pinHole = PinHoles(board, placement, circuit, catalog).FirstOrDefault(x => x.Pin == pin.Pin).Hole;
         if (pinHole == default || !board.IsValid(pinHole)) return Terminal.Of(pin);
         var taken = OccupiedHoles(circuit, layout, catalog);
         foreach (var row in Breadboard.TerminalRows.Where(r => SameSide(r, pinHole.Row)))
@@ -229,6 +273,7 @@ public static class AutoPlace3D
         if (t.Hole is { } h) return board is null ? null : (board.Position(h), Vector3.Up);
         var pin = t.Pin!.Value;
         if (layout.PlacementOf(pin.Component) is not { } p) return null;
-        return PinPosition(p, catalog.Get(circuit.Component(pin.Component).DefinitionId).Pin(pin.Pin));
+        var c = circuit.Component(pin.Component);
+        return PinPosition(board, p, catalog.Get(c.DefinitionId), c.LegSpan, pin.Pin);
     }
 }
