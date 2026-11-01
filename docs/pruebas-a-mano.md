@@ -1,12 +1,22 @@
 # Pruebas a mano (Daniel, con el ratón)
 
-La app nunca se ha abierto con nadie delante: todo lo de abajo está sin confirmar. Si algo falla, queda `unicomp-error.txt` junto al exe.
+La app nunca se ha abierto con nadie delante: todo lo de abajo está sin confirmar. Si algo falla, queda un informe en `%LOCALAPPDATA%\Unicomp\fallos\` y el InfoBar dice «Algo falló» con la ruta.
 
 ## Abrir
 
 1. Doble clic en `Unicomp.bat` (publica si cambió `src\` y abre `dist\Unicomp\Unicomp.exe`).
 2. Debe verse: barra de título propia con «Unicomp», panel «Catálogo» a la izquierda con 131 componentes (nombre · categoría), la barra de herramientas (Abrir, Guardar, 3D | Esquema, Cable, paleta), la Protoboard 830 en el centro y la barra de estado abajo con el nombre de la GPU.
 3. El tema (claro/oscuro) tiene que seguir al del sistema; cámbialo en Windows con la app abierta.
+
+## Tras la ronda A (1-nov): armazón, sin confirmar con ratón
+
+1. **Ventana:** cierra y vuelve a abrir: reabre con la misma posición, tamaño y maximizada. Cambia el ancho del catálogo y del panel derecho arrastrando el separador, pliega el banco: al reiniciar siguen igual.
+2. **Barra de herramientas:** solo glifos (Seleccionar · Cable · Medir · Mano | Rotar · Voltear · Duplicar · Borrar | Deshacer · Rehacer | Encuadrar · Cenital · Rejilla · Nombres · Capas) y a la derecha Montaje · Esquema · Dividido. Cada botón tiene pista «Acción (tecla)» al pasar el ratón.
+3. **Vistas:** Ctrl+1/2/3 cambian a Montaje/Esquema/Dividido y Ctrl+Tab rota. En Esquema el 3D desaparece y, quieto, la app no gasta GPU (Administrador de tareas); el esquema sale centrado. En Dividido vuelven las dos lado a lado.
+4. **Menús:** barra de título propia con Archivo, Edición, Ver, Montaje, Simular, Guía, Ayuda; cada entrada muestra su tecla. Archivo › Nuevo pregunta si hay cambios. Clic derecho sobre pieza, cable o vacío abre el menú contextual.
+5. **Avisos de la app:** el InfoBar bajo la barra de título se cierra solo a los 6 s cuando no tiene botón. Abrir un `.unicomp` roto da «No se pudo abrir el montaje» en el InfoBar y la app sigue.
+6. **Portapapeles:** Ctrl+C con la vista 3D enfocada y pegar en Paint: aparece la imagen del montaje con fondo transparente (en Paint, blanco).
+7. **Atajos:** F1 abre Ayuda › Atajos con búsqueda; con la página abierta solo funcionan los de Archivo y Esc la cierra. Escribir en un cuadro de texto no dispara atajos.
 
 ## Orbitar
 
@@ -17,7 +27,7 @@ La app nunca se ha abierto con nadie delante: todo lo de abajo está sin confirm
 
 ## Armar
 
-Al abrir se ve la Protoboard 830 en el centro (en vez del cubo) y la barra de estado dice «0 componentes, 0 cables».
+Al abrir se ve la Protoboard 830 en el centro (en vez del cubo) y la barra de estado dice «0 componentes · 0 cables».
 
 1. **Colocar:** clic en `Resistencia 330 · basicos`. Al mover el ratón sobre la protoboard aparece la resistencia en verde siguiendo al hueco más cercano (sus dos patas a cuatro columnas). `R` la gira 90° (las patas pasan a dos filas de la misma columna). Clic la clava y queda resaltada en amarillo; `Esc` antes del clic cancela. Repite con `LED 5mm Rojo` y con `FC-51 · sensores` (el FC-51 no tiene patas hacia abajo: se apoya sobre el hueco).
 2. **Seleccionar y borrar:** clic sobre una pieza la resalta (la barra dice «Seleccionado R1»); clic en el vacío la suelta. `Supr` borra la seleccionada. `Ctrl+Z` deshace y `Ctrl+Y` rehace cada colocación, giro, borrado o cable.
