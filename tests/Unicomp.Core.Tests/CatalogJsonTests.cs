@@ -1,4 +1,6 @@
 using Unicomp.Core.Catalog;
+using Unicomp.Core.Layout3D;
+using Unicomp.Core.Nets;
 using Unicomp.Core.Sync;
 
 namespace Unicomp.Core.Tests;
@@ -25,6 +27,40 @@ public class CatalogJsonTests
         Assert.Equal(ElectricalModel.None, board.Electrical.Model);
         Assert.True(board.Properties!.Value.TryGetProperty("paso_mm", out _));
         Assert.True(board.Bytes > 0 && board.SizeMm!.Count == 3);
+    }
+
+    /// <summary>Cada pin de cada huella exportada cae en el hueco que declara: los machos a menos de 0,5 mm; las patas, que se doblan (pulsador 6x6, TO-92), a menos de un paso.</summary>
+    [Fact]
+    public void Exporter_footprints_put_every_pin_in_its_declared_hole()
+    {
+        var board = new Breadboard(BreadboardKind.Points830);
+        static int Row(Hole h) => Array.IndexOf(Breadboard.TerminalRows, h.Row);
+        static Hole Declared(Hole anchor, FootprintPin p)
+        {
+            int r = Row(anchor) + p.RowOffset;
+            return new(r >= 0 && r < 10 ? Breadboard.TerminalRows[r] : "?", anchor.Column + p.ColumnOffset);
+        }
+        var withFootprint = Catalog.Components.Where(c => c.Footprint is not null).ToList();
+        Assert.Contains(withFootprint, c => c.Id == "ESP32_DevKit_30P");
+        foreach (var def in withFootprint)
+        {
+            var anchor = Breadboard.TerminalRows.SelectMany(r => Enumerable.Range(1, board.Columns).Select(c => new Hole(r, c)))
+                .First(a => def.Footprint!.Pins.All(p => board.IsValid(Declared(a, p))));
+            var placement = AutoPlace3D.PlacementAt(board, def, "X", anchor, 0);
+            var holes = AutoPlace3D.PinHoles(board, placement, def).ToDictionary(x => x.Pin, x => x.Hole);
+            foreach (var p in def.Footprint!.Pins)
+            {
+                var pin = def.Pin(p.Pin);
+                var expected = board.Position(Declared(anchor, p));
+                var actual = AutoPlace3D.PinPosition(placement, pin).Position;
+                float tolerance = pin.Kind == PinKind.Male ? 0.0005f : Breadboard.Pitch;
+                float off = MathF.Max(MathF.Abs(actual.X - expected.X), MathF.Abs(actual.Z - expected.Z));
+                Assert.True(off < tolerance, $"{def.Id}.{p.Pin} queda a {off * 1000:0.00} mm de {Declared(anchor, p)}");
+                Assert.Equal(Declared(anchor, p), holes[p.Pin]);
+            }
+        }
+        // El ESP32 de 30 pines ocupa 10 pasos entre filas (25,4 mm): de j a b, no de j a e.
+        Assert.Equal(-8, Catalog.Get("ESP32_DevKit_30P").Footprint!.Pins.Single(p => p.Pin == "EN").RowOffset);
     }
 
     [Fact]

@@ -1,5 +1,6 @@
 using Unicomp.Core.Catalog;
 using Unicomp.Core.Circuit;
+using Unicomp.Core.Layout3D;
 using Unicomp.Core.Nets;
 using Unicomp.Core.Simulation;
 using Unicomp.Core.Warnings;
@@ -58,13 +59,17 @@ public static class CircuitAnalysis
 {
     public static CircuitNodes Nodes(Circuit.Circuit circuit, ComponentCatalog catalog) => new(circuit, catalog);
 
-    public static List<CircuitWarning> Warnings(Circuit.Circuit circuit, ComponentCatalog catalog)
+    /// <summary>Con el Layout3D, un pin de la huella está metido si cae en un hueco real y un DIP cruza el canal si tiene huecos a los dos lados; sin él, todo se da por bien montado.</summary>
+    public static List<CircuitWarning> Warnings(Circuit.Circuit circuit, ComponentCatalog catalog, Layout3D.Layout3D? layout = null)
     {
         var nodes = Nodes(circuit, catalog);
+        var board = layout?.Board is { } kind ? new Breadboard(kind) : null;
         var placements = circuit.Components.Select(c =>
         {
             var def = catalog.Get(c.DefinitionId);
-            return new ComponentPlacement(c.Reference, def, [.. def.Pins.Select(p => new PinPlacement(p.Name, nodes.Node(new(c.Reference, p.Name))))], c.Closed);
+            Dictionary<string, Hole> holes = layout?.PlacementOf(c.Reference) is { } p ? AutoPlace3D.PinHoles(board, p, def).ToDictionary(x => x.Pin, x => x.Hole) : [];
+            var pins = def.Pins.Select(p => new PinPlacement(p.Name, nodes.Node(new(c.Reference, p.Name)), !holes.TryGetValue(p.Name, out var h) || board!.IsValid(h))).ToList();
+            return new ComponentPlacement(c.Reference, def, pins, c.Closed, holes.Count == 0 || AutoPlace3D.CrossesChannel(holes.Values));
         }).ToList();
         return WarningRules.Check(placements);
     }

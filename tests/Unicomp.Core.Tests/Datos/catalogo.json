@@ -1,6 +1,6 @@
 {
  "version": 2,
- "generated": "2026-10-31 21:47",
+ "generated": "2026-10-31 22:50",
  "origin": "Blender 5.1.2",
  "components": [
   {
@@ -288,7 +288,7 @@
      {
       "pin": "2",
       "columnOffset": 0,
-      "rowOffset": -5
+      "rowOffset": 2
      },
      {
       "pin": "3",
@@ -298,7 +298,7 @@
      {
       "pin": "4",
       "columnOffset": 3,
-      "rowOffset": -5
+      "rowOffset": 2
      }
     ]
    },
@@ -924,22 +924,22 @@
      {
       "pin": "EN",
       "columnOffset": -14,
-      "rowOffset": 5
+      "rowOffset": -8
      },
      {
       "pin": "G12",
       "columnOffset": -3,
-      "rowOffset": 5
+      "rowOffset": -8
      },
      {
       "pin": "G13",
       "columnOffset": -2,
-      "rowOffset": 5
+      "rowOffset": -8
      },
      {
       "pin": "G14",
       "columnOffset": -4,
-      "rowOffset": 5
+      "rowOffset": -8
      },
      {
       "pin": "G15",
@@ -989,47 +989,47 @@
      {
       "pin": "G25",
       "columnOffset": -7,
-      "rowOffset": 5
+      "rowOffset": -8
      },
      {
       "pin": "G26",
       "columnOffset": -6,
-      "rowOffset": 5
+      "rowOffset": -8
      },
      {
       "pin": "G27",
       "columnOffset": -5,
-      "rowOffset": 5
+      "rowOffset": -8
      },
      {
       "pin": "G32",
       "columnOffset": -9,
-      "rowOffset": 5
+      "rowOffset": -8
      },
      {
       "pin": "G33",
       "columnOffset": -8,
-      "rowOffset": 5
+      "rowOffset": -8
      },
      {
       "pin": "G34",
       "columnOffset": -11,
-      "rowOffset": 5
+      "rowOffset": -8
      },
      {
       "pin": "G35",
       "columnOffset": -10,
-      "rowOffset": 5
+      "rowOffset": -8
      },
      {
       "pin": "G36",
       "columnOffset": -13,
-      "rowOffset": 5
+      "rowOffset": -8
      },
      {
       "pin": "G39",
       "columnOffset": -12,
-      "rowOffset": 5
+      "rowOffset": -8
      },
      {
       "pin": "G4",
@@ -1044,7 +1044,7 @@
      {
       "pin": "GND",
       "columnOffset": -1,
-      "rowOffset": 5
+      "rowOffset": -8
      },
      {
       "pin": "GND_2",
@@ -1064,7 +1064,7 @@
      {
       "pin": "VIN",
       "columnOffset": 0,
-      "rowOffset": 5
+      "rowOffset": -8
      }
     ]
    },

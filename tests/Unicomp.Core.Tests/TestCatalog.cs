@@ -30,9 +30,9 @@ public static class TestCatalog
             [new("A", PinKind.Leg, new(p, 0, 0), Down, ["anodo"], PinRole.Anode), new("K", PinKind.Leg, new(0, 0, 0), Down, ["catodo"], PinRole.Cathode)],
             new(ElectricalModel.Led, 1.8, 0, 0.02), new(SymbolKind.Led),
             new(p, [new("A", 1, 0), new("K", 0, 0)]));
-        // El ESP32 cruza el canal: lado 1 en la fila del ancla (j), lado 2 nueve filas más abajo (a).
+        // El ESP32 cruza el canal: lado 1 en la fila del ancla (j, z = -13,97 mm), lado 2 nueve filas más abajo (a, +13,97 mm).
         var espPins = Esp32Pins.Select((n, i) => new PinDefinition(n, PinKind.Male,
-            new((i % 15) * p, 0, i < 15 ? 0.0127f : -0.0127f), Down, Role: EspRole(n), MaxVoltage: n[0] == 'G' && n != "GND" ? 3.3 : null,
+            new((i % 15) * p, 0, i < 15 ? -0.01397f : 0.01397f), Down, Role: EspRole(n), MaxVoltage: n[0] == 'G' && n != "GND" ? 3.3 : null,
             NominalVoltage: n == "3V3" ? 3.3 : null)).ToList();
         var espFootprint = new Footprint(p, Esp32Pins.Select((n, i) => new FootprintPin(n, i % 15, i < 15 ? 0 : -9)).ToList());
         var esp = new ComponentDefinition("esp32_devkit_30p", "ESP32 DevKit 30P", "micros", "U",
@@ -42,14 +42,20 @@ public static class TestCatalog
             new(ElectricalModel.Switch, 0, 0, 0.05), new(SymbolKind.Switch),
             new(p, [new("1", 0, 0), new("2", 2, 0)]));
         var button6 = new ComponentDefinition("pulsador_6x6", "Pulsador 6x6", "basicos", "S",
-            [new("1", PinKind.Leg, new(0, 0, 0), Down), new("2", PinKind.Leg, new(0, 0, 5 * p), Down), new("3", PinKind.Leg, new(3 * p, 0, 0), Down), new("4", PinKind.Leg, new(3 * p, 0, 5 * p), Down)],
+            [new("1", PinKind.Leg, new(0, 0, 0), Down), new("2", PinKind.Leg, new(0, 0, 7 * p), Down), new("3", PinKind.Leg, new(3 * p, 0, 0), Down), new("4", PinKind.Leg, new(3 * p, 0, 7 * p), Down)],
             new(ElectricalModel.Switch), new(SymbolKind.Switch),
-            new(p, [new("1", 0, 0), new("2", 0, -5), new("3", 3, 0), new("4", 3, -5)]))
+            new(p, [new("1", 0, 0), new("2", 0, -5), new("3", 3, 0), new("4", 3, -5)]))  // de j a e: 7 pasos cruzando el canal
         { Bonds = [["1", "3"], ["2", "4"]] };
+        // DIP de 8: dos filas a 7,62 mm (de e a f), pines 1-4 en el ancla y 5-8 enfrente.
+        var dip = new ComponentDefinition("dip8", "DIP 8", "integrados", "U",
+            [.. Enumerable.Range(1, 8).Select(n => new PinDefinition(n.ToString(System.Globalization.CultureInfo.InvariantCulture), PinKind.Leg, new((n <= 4 ? n - 1 : 8 - n) * p, 0, n <= 4 ? 0 : -3 * p), Down))],
+            new(ElectricalModel.None), new(SymbolKind.Ic),
+            new(p, [.. Enumerable.Range(1, 8).Select(n => new FootprintPin(n.ToString(System.Globalization.CultureInfo.InvariantCulture), n <= 4 ? n - 1 : 8 - n, n <= 4 ? 0 : 1))]))
+        { Package = Package.Dip };
         var fc51 = new ComponentDefinition("fc-51", "FC-51", "sensores", "U",
             [new("GND", PinKind.Male, new(0, 0.005f, 0), new(1, 0, 0), Role: PinRole.Ground), new("OUT", PinKind.Male, new(0, 0.005f, p), new(1, 0, 0), Role: PinRole.Output), new("VCC", PinKind.Male, new(0, 0.005f, 2 * p), new(1, 0, 0), Role: PinRole.PowerIn)],
             new(ElectricalModel.Module), new(SymbolKind.Module));
-        return new ComponentCatalog(1, [source, resistor, led, esp, button, button6, fc51]);
+        return new ComponentCatalog(1, [source, resistor, led, esp, button, button6, fc51, dip]);
     }
 
     private static PinRole EspRole(string pin) => pin switch

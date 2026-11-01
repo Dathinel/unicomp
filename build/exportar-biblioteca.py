@@ -16,8 +16,10 @@ PREFIJO = {"Resistor": "R", "Capacitor": "C", "Inductor": "L", "Supply": "V", "D
            "Switch": "S", "Potentiometer": "RV", "Relay": "K", "Motor": "M", "Fuse": "F", "Wire": "W"}
 SIMBOLO = {"Resistor": "Resistor", "Capacitor": "Capacitor", "Led": "Led", "Diode": "Diode", "Switch": "Switch", "Supply": "Source"}
 PASO_MM = 2.54
-# Distancia al canal de las filas a-e (= f-j), la misma que Breadboard.RowDepth en Core.
-PROFUNDIDAD_MM = [3.0, 5.5, 8.1, 10.6, 13.2]
+# z de las filas a..j (a-e en +z, f-j en -z), la misma tabla que Breadboard.RowDepth en Core.
+FILA_Z_MM = [13.97, 11.43, 8.89, 6.35, 3.81, -3.81, -6.35, -8.89, -11.43, -13.97]
+# Lo que puede alejarse un pin de su hueco: los machos son rigidos; las patas se doblan hasta medio paso.
+TOLERANCIA_MM = {"Male": 0.5, "Leg": PASO_MM / 2}
 
 args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 solo = set()
@@ -106,24 +108,27 @@ def valor_del_id(id_comp):
     return None
 
 
-def huella(pines):
-    """Hueco de cada pin respecto al primero, para patas y machos a paso 2,54 (o 1,27 si asi se separan sin chocar);
-    las filas salen de la profundidad respecto al canal, como en Breadboard."""
-    if len(pines) < 2 or any(p["kind"] not in ("Leg", "Male") for p in pines): return None
-    xs = [p["position"]["x"] * 1000 for p in pines]
-    zs = [p["position"]["z"] * 1000 for p in pines]
+def huella(pines, nombre):
+    """Hueco de cada pin respecto al primero, para patas y machos: columnas a paso 2,54 (o 1,27 si asi se separan sin
+    chocar: patas que se abren, como el TO-92) y filas buscando un ancla en la que todos los pines caigan sobre filas
+    reales de Breadboard (el canal mide 3 pasos); None si no cabe."""
+    if len(pines) < 2 or any(p["kind"] not in TOLERANCIA_MM for p in pines): return None
+    tol = [TOLERANCIA_MM[p["kind"]] for p in pines]
+    xs = [p["position"]["x"] * 1000 - pines[0]["position"]["x"] * 1000 for p in pines]
+    zs = [p["position"]["z"] * 1000 - pines[0]["position"]["z"] * 1000 for p in pines]
     if max(zs) - min(zs) < 1.5: filas = [0] * len(pines)
     else:
-        def fila(z):
-            i = min(range(5), key=lambda k: abs(PROFUNDIDAD_MM[k] - abs(z)))
-            return 5 + i if z >= 0 else i
-        filas = [fila(z) for z in zs]
+        for f0 in range(10):
+            objetivo = [FILA_Z_MM[f0] + z for z in zs]
+            filas = [min(range(10), key=lambda k: abs(FILA_Z_MM[k] - o)) for o in objetivo]
+            if all(abs(FILA_Z_MM[f] - o) <= t for f, o, t in zip(filas, objetivo, tol)): break
+        else:
+            print("  SIN HUELLA (los pines no caen en filas de protoboard)", nombre); return None
     for paso in (PASO_MM, PASO_MM / 2):
-        cols = [round((x - xs[0]) / paso) for x in xs]
-        huecos = list(zip(cols, filas))
-        if len(set(huecos)) == len(huecos): break
+        cols = [round(x / paso) for x in xs]
+        if len(set(zip(cols, filas))) == len(pines) and all(abs(x - c * paso) <= t for x, c, t in zip(xs, cols, tol)): break
     else:
-        return None
+        print("  SIN HUELLA (los pines no caen en columnas de protoboard)", nombre); return None
     return {"pitchMeters": 0.00254, "pins": [{"pin": p["name"], "columnOffset": c, "rowOffset": f - filas[0]} for p, c, f in zip(pines, cols, filas)]}
 
 
@@ -176,7 +181,7 @@ def exportar_coleccion(comp, nombre_col, categoria, ajustes, electrico):
                "electrical": {"model": modelo, "value": valor or 0, "maxVoltage": el.get("maxVoltage", 0),
                               "maxCurrent": el.get("maxCurrent", 0), "polarized": el.get("polarized", False)},
                "symbol": {"kind": el.get("symbol", SIMBOLO.get(modelo, "Ic" if modelo == "None" else "Module"))},
-               "footprint": el["footprint"] if "footprint" in el else huella(pines),
+               "footprint": el["footprint"] if "footprint" in el else huella(pines, nombre_col),
                "file": f"{categoria}/{nombre_col}.glb", "description": descripcion,
                "inferred": bool(re.search(r"\[[^\]]*inferid", descripcion, re.I)),
                "sizeMm": plano(cc.get("medidas_mm")) or [0, 0, 0], "minMm": plano(cc.get("min_mm")) or [0, 0, 0],

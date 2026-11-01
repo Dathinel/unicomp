@@ -107,10 +107,10 @@ public sealed class CircuitViews(ComponentCatalog catalog, Assembly assembly)
     {
         var board = new Breadboard(Layout.Board ?? throw new InvalidOperationException("El montaje no tiene protoboard."));
         var def = Catalog.Get(Circuit.Component(reference).DefinitionId);
-        var old = Layout.PlacementOf(reference) is { } p ? Layout3D.AutoPlace3D.PinHoles(p, def).ToList() : [];
+        var old = Layout.PlacementOf(reference) is { } p ? Layout3D.AutoPlace3D.PinHoles(board, p, def).ToList() : [];
         Layout.Place(Layout3D.AutoPlace3D.PlacementAt(board, def, reference, anchor, rotationDegrees));
         // Los cables que llegaban a la columna de un pin siguen al pin a su columna nueva.
-        var moved = Layout3D.AutoPlace3D.PinHoles(Layout.PlacementOf(reference)!, def).ToDictionary(x => x.Pin, x => x.Hole);
+        var moved = Layout3D.AutoPlace3D.PinHoles(board, Layout.PlacementOf(reference)!, def).ToDictionary(x => x.Pin, x => x.Hole);
         Terminal Follow(Terminal t)
         {
             if (t.Hole is not { } h) return t;
