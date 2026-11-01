@@ -5,12 +5,12 @@ La app nunca se ha abierto con nadie delante: todo lo de abajo está sin confirm
 ## Abrir
 
 1. Doble clic en `Unicomp.bat` (publica si cambió `src\` y abre `dist\Unicomp\Unicomp.exe`).
-2. Debe verse: barra de título propia con «Unicomp», panel «Catálogo» a la izquierda con 131 componentes (nombre · categoría), un cubo naranja iluminado en el centro y la barra de estado abajo con el nombre de la GPU.
+2. Debe verse: barra de título propia con «Unicomp», panel «Catálogo» a la izquierda con 131 componentes (nombre · categoría), la barra de herramientas (Abrir, Guardar, 3D | Esquema, Cable, paleta), la Protoboard 830 en el centro y la barra de estado abajo con el nombre de la GPU.
 3. El tema (claro/oscuro) tiene que seguir al del sistema; cámbialo en Windows con la app abierta.
 
 ## Orbitar
 
-- Arrastrar con el botón izquierdo gira alrededor del cubo; no debe pasar por el cenit ni dar la vuelta.
+- Arrastrar con el botón izquierdo gira alrededor de la protoboard; no debe pasar por el cenit ni dar la vuelta.
 - La rueda acerca y aleja (cada tic un 10 %).
 - Arrastrar con el derecho o el central desplaza la vista.
 - Quieto, la app no debe gastar GPU (Administrador de tareas).
@@ -27,4 +27,13 @@ Al abrir se ve la Protoboard 830 en el centro (en vez del cubo) y la barra de es
 6. **Guardar y abrir:** «Guardar…» (o `Ctrl+S`) pide un `.unicomp`; es un zip con `montaje.json` y `miniatura.png` (ábrelo con 7-Zip para verlo). «Abrir…» (o `Ctrl+O`) lo carga y los contadores vuelven.
 7. Orbitar sigue igual: arrastrar con el izquierdo gira (no cuenta como clic si te mueves más de 4 px), la rueda acerca, el derecho desplaza.
 
-Qué no hay todavía: texturas (las serigrafías salen en color plano), seleccionar o borrar un cable ya tendido, aviso de colisión entre piezas, cable que siga al ratón antes del segundo clic.
+## Esquema (D-001: las dos vistas son el mismo montaje)
+
+1. **Ida:** con lo armado en 3D, pulsa «Esquema». Tienen que estar los mismos componentes (R1, D1, S1…) con sus símbolos y los cables lógicos que la protoboard y los cables físicos hayan unido (dos piezas en la misma tira de 5 huecos cuentan como unidas).
+2. **Editar:** arrastra un símbolo (se mueve en rejilla, un solo paso de deshacer). Arrastra desde un punto azul (pin) hasta otro pin: aparece un cable rojo. Clic selecciona símbolo o cable (en color de acento); `Supr` lo borra. Rueda acerca sobre el cursor; botón central desplaza. `Ctrl+Z`/`Ctrl+Y` deshacen igual que en 3D (es la misma historia).
+3. **Añadir:** clic en el catálogo estando en Esquema añade el componente al esquema (la barra dice «R2 (Resistencia 330) añadido»).
+4. **Vuelta:** pulsa «3D». Lo añadido o cableado en el esquema tiene que aparecer en la protoboard: piezas con huella clavadas en huecos libres, las que no tienen huella (fuente, módulos) fuera de la protoboard, y cada cable del esquema como un tubo. Borrar en el esquema borra la pieza en 3D.
+5. **Exportar SVG:** en Esquema, «Exportar SVG» escribe `dist\esquema.svg`; ábrelo en el navegador y compara con lo que ves.
+6. **Guardar/abrir con esquema:** guarda, cierra, abre: las dos vistas vuelven iguales.
+
+Qué no hay todavía: texturas (las serigrafías salen en color plano), seleccionar o borrar un cable ya tendido en 3D, aviso de colisión entre piezas, cable que siga al ratón antes del segundo clic en 3D, giro de símbolos en el esquema, avisos ni medidas en pantalla (el cálculo existe en Core y lo comprueba la autoprueba).
