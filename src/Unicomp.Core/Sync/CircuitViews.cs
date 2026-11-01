@@ -10,11 +10,25 @@ namespace Unicomp.Core.Sync;
 /// <summary>Mantiene Layout3D y Schematic coherentes con el Circuit (D-001): editar en cualquier vista actualiza el Circuit y la otra vista solo rellena lo que le falta. Cada método público es un paso de deshacer con su etiqueta.</summary>
 public sealed class CircuitViews(ComponentCatalog catalog, Assembly assembly)
 {
+    private bool _schematicPending = true;
+
     public ComponentCatalog Catalog { get; } = catalog;
     public Assembly Assembly { get; private set; } = assembly;
     public Circuit.Circuit Circuit => Assembly.Circuit;
     public Layout3D.Layout3D Layout => Assembly.Layout3D;
-    public Schematic.Schematic Schematic => Assembly.Schematic;
+    /// <summary>Completa los trazados pendientes del 3D una vez, al consultar el esquema.</summary>
+    public Schematic.Schematic Schematic
+    {
+        get
+        {
+            if (_schematicPending)
+            {
+                AutoLayoutSchematic.Fill(Circuit, Assembly.Schematic, Catalog);
+                _schematicPending = false;
+            }
+            return Assembly.Schematic;
+        }
+    }
     public EditHistory History { get; } = new();
     /// <summary>Sube con cada edición, deshacer o rehacer que pueda cambiar el Circuit: quien lo analice sabe si reconstruir.</summary>
     public int ElectricalVersion { get; private set; }
@@ -47,7 +61,7 @@ public sealed class CircuitViews(ComponentCatalog catalog, Assembly assembly)
         Layout.Remove(reference);
         // Los cables 3D que nacieron de sus conexiones se van con ellas; los tendidos a mano entre huecos se quedan.
         Layout.Wires.RemoveAll(w => w.CircuitWireId is { } id && wires.Contains(id));
-        Schematic.Remove(reference);
+        Assembly.Schematic.Remove(reference);
     });
 
     /// <summary>Quita varias piezas (la multiselección) en un solo paso de deshacer.</summary>
@@ -200,7 +214,7 @@ public sealed class CircuitViews(ComponentCatalog catalog, Assembly assembly)
             for (var i = 0; i < Circuit.Wires.Count; i++) Circuit.Wires[i] = Circuit.Wires[i] with { A = Pin(Circuit.Wires[i].A), B = Pin(Circuit.Wires[i].B) };
             for (var i = 0; i < Layout.Placements.Count; i++) if (Layout.Placements[i].Reference == reference) Layout.Placements[i] = Layout.Placements[i] with { Reference = newReference };
             for (var i = 0; i < Layout.Wires.Count; i++) Layout.Wires[i] = Layout.Wires[i] with { A = At(Layout.Wires[i].A), B = At(Layout.Wires[i].B) };
-            for (var i = 0; i < Schematic.Symbols.Count; i++) if (Schematic.Symbols[i].Reference == reference) Schematic.Symbols[i] = Schematic.Symbols[i] with { Reference = newReference };
+            for (var i = 0; i < Assembly.Schematic.Symbols.Count; i++) if (Assembly.Schematic.Symbols[i].Reference == reference) Assembly.Schematic.Symbols[i] = Assembly.Schematic.Symbols[i] with { Reference = newReference };
         });
         return true;
     }
@@ -284,10 +298,14 @@ public sealed class CircuitViews(ComponentCatalog catalog, Assembly assembly)
     {
         Notice = null;
         var before = AssemblyJson.Write(Assembly);
+        var beforePending = _schematicPending;
         apply();
         Reconcile(from3D);
         var after = AssemblyJson.Write(Assembly);
-        History.Execute(label, () => { Assembly = AssemblyJson.Read(after); Bump(visual, warnings); }, () => { Assembly = AssemblyJson.Read(before); Bump(visual, warnings); });
+        var afterPending = _schematicPending;
+        History.Execute(label,
+            () => { Assembly = AssemblyJson.Read(after); _schematicPending = afterPending; Bump(visual, warnings); },
+            () => { Assembly = AssemblyJson.Read(before); _schematicPending = beforePending; Bump(visual, warnings); });
     }
 
     private void Bump(bool visual, bool warnings)
@@ -309,6 +327,7 @@ public sealed class CircuitViews(ComponentCatalog catalog, Assembly assembly)
         foreach (var net in Layout3D.AutoPlace3D.Nets(Circuit, Layout, Catalog).Build())
             for (var i = 1; i < net.Pins.Count; i++)
                 if (!Circuit.Connected(net.Pins[0], net.Pins[i])) Circuit.Connect(net.Pins[0], net.Pins[i]);
-        AutoLayoutSchematic.Fill(Circuit, Schematic, Catalog);
+        AutoLayoutSchematic.Fill(Circuit, Assembly.Schematic, Catalog, routeWires: !from3D);
+        _schematicPending = from3D;
     }
 }

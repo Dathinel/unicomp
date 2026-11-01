@@ -12,11 +12,36 @@ public static class AutoLayoutSchematic
     /// <summary>Unidades libres alrededor de la caja del símbolo: ahí van la referencia y el valor.</summary>
     public const float LabelMargin = 1;
 
-    public static void Fill(Circuit.Circuit circuit, Schematic schematic, ComponentCatalog catalog)
+    public static void Fill(Circuit.Circuit circuit, Schematic schematic, ComponentCatalog catalog, bool routeWires = true)
     {
         ArgumentNullException.ThrowIfNull(circuit);
         ArgumentNullException.ThrowIfNull(schematic);
         ArgumentNullException.ThrowIfNull(catalog);
+        if (circuit.Components.Any(c => schematic.SymbolOf(c.Reference) is null)) PlaceMissingSymbols(circuit, schematic, catalog);
+
+        // Un cable se vuelve a trazar si ya no existe o si alguno de sus símbolos se movió; los demás conservan sus vértices.
+        schematic.Wires.RemoveAll(s =>
+        {
+            var w = circuit.Wires.FirstOrDefault(w => w.Id == s.WireId);
+            return w is null || s.Points[0] != PinPosition(w.A, circuit, schematic, catalog) || s.Points[^1] != PinPosition(w.B, circuit, schematic, catalog);
+        });
+        if (!routeWires) return;
+        var missing = circuit.Wires.Where(w => schematic.Wires.All(s => s.WireId != w.Id)).ToList();
+        if (missing.Count == 0) return;
+        var grid = new OccupancyGrid(schematic.Symbols.Select(s => { var shape = Shape(s, circuit, catalog); return (shape.Bounds(s), s.ToWorld(shape.LabelAnchor)); }).ToList(), schematic.Wires.SelectMany(w => w.Points), LabelMargin);
+        foreach (var w in schematic.Wires) grid.AddWire(w.Points);
+        foreach (var w in missing)
+        {
+            var a = PinPosition(w.A, circuit, schematic, catalog);
+            var b = PinPosition(w.B, circuit, schematic, catalog);
+            var points = grid.Route(a, b) ?? [a, new Point2(b.X, a.Y), b];
+            schematic.Wires.Add(new WireSegments(w.Id, points));
+            grid.AddWire(points);
+        }
+    }
+
+    private static void PlaceMissingSymbols(Circuit.Circuit circuit, Schematic schematic, ComponentCatalog catalog)
+    {
         var adjacent = Adjacent(circuit, catalog);
         var levels = Levels(circuit, catalog, adjacent);
         var pending = circuit.Components.Where(c => schematic.SymbolOf(c.Reference) is null).GroupBy(c => levels[c.Reference]).OrderBy(g => g.Key);
@@ -39,25 +64,6 @@ public static class AutoLayoutSchematic
                     break;
                 }
             }
-        }
-
-        // Un cable se vuelve a trazar si ya no existe o si alguno de sus símbolos se movió; los demás conservan sus vértices.
-        schematic.Wires.RemoveAll(s =>
-        {
-            var w = circuit.Wires.FirstOrDefault(w => w.Id == s.WireId);
-            return w is null || s.Points[0] != PinPosition(w.A, circuit, schematic, catalog) || s.Points[^1] != PinPosition(w.B, circuit, schematic, catalog);
-        });
-        var missing = circuit.Wires.Where(w => schematic.Wires.All(s => s.WireId != w.Id)).ToList();
-        if (missing.Count == 0) return;
-        var grid = new OccupancyGrid(schematic.Symbols.Select(s => { var shape = Shape(s, circuit, catalog); return (shape.Bounds(s), s.ToWorld(shape.LabelAnchor)); }).ToList(), schematic.Wires.SelectMany(w => w.Points), LabelMargin);
-        foreach (var w in schematic.Wires) grid.AddWire(w.Points);
-        foreach (var w in missing)
-        {
-            var a = PinPosition(w.A, circuit, schematic, catalog);
-            var b = PinPosition(w.B, circuit, schematic, catalog);
-            var points = grid.Route(a, b) ?? [a, new Point2(b.X, a.Y), b];
-            schematic.Wires.Add(new WireSegments(w.Id, points));
-            grid.AddWire(points);
         }
     }
 

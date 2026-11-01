@@ -225,7 +225,7 @@ internal sealed partial class InspectorView : UserControl, IEditorView
 
         string reference = _references[0];
         var placement = Views.Layout.PlacementOf(reference);
-        var symbol = Views.Schematic.SymbolOf(reference);
+        var symbol = Views.Assembly.Schematic.SymbolOf(reference);
         int? legSpan = Session.LegSpanOf(reference);
         Show(LegSpanPanel, legSpan is not null);
         LegSpanBox.Value = legSpan ?? double.NaN;
