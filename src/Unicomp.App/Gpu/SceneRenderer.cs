@@ -151,6 +151,7 @@ internal sealed unsafe partial class SceneRenderer : IDisposable
         }
         finally
         {
+            End();
             GpuDevice.Release(ref depth);
             GpuDevice.Release(ref target);
             GpuDevice.Release(ref texture);

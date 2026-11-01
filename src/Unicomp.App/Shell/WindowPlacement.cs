@@ -1,5 +1,7 @@
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
+using TerraFX.Interop.Windows;
+using Unicomp.App.Services;
 using Unicomp.App.Services.Settings;
 using Windows.Graphics;
 using static TerraFX.Interop.Windows.Windows;
@@ -9,18 +11,41 @@ namespace Unicomp.App.Shell;
 /// <summary>Abre la ventana donde se cerró (tamaño y posición en DIP, maximizada) y lo anota al cerrar.</summary>
 internal static class WindowPlacement
 {
-    public static void Restore(Window window, AppSettings s)
+    public static unsafe void Restore(Window window, AppSettings s)
     {
-        double dpi = Dpi(window);
-        RectInt32 work = DisplayArea.GetFromWindowId(window.AppWindow.Id, DisplayAreaFallback.Nearest).WorkArea;
-        int width = Math.Min((int)((s.WindowWidth > 0 ? s.WindowWidth : AppSettings.DefaultWindowWidth) * dpi), work.Width);
-        int height = Math.Min((int)((s.WindowHeight > 0 ? s.WindowHeight : AppSettings.DefaultWindowHeight) * dpi), work.Height);
-        // Sin posición guardada (o en un monitor que ya no está) se centra en el área de trabajo.
-        int x = s.WindowX is { } sx ? (int)(sx * dpi) : work.X + (work.Width - width) / 2;
-        int y = s.WindowY is { } sy ? (int)(sy * dpi) : work.Y + (work.Height - height) / 2;
-        x = Math.Clamp(x, work.X, Math.Max(work.X, work.X + work.Width - width));
-        y = Math.Clamp(y, work.Y, Math.Max(work.Y, work.Y + work.Height - height));
-        window.AppWindow.MoveAndResize(new RectInt32(x, y, width, height));
+        var monitors = new List<MonitorWorkArea>();
+        // Por índice y no con foreach: bajo Native AOT el IReadOnlyList de WinRT no se deja convertir a IEnumerable (InvalidCastException).
+        IReadOnlyList<DisplayArea> displays = DisplayArea.FindAll();
+        for (int i = 0; i < displays.Count; i++)
+        {
+            DisplayArea display = displays[i];
+            RectInt32 work = display.WorkArea;
+            var rect = new RECT { left = work.X, top = work.Y, right = work.X + work.Width, bottom = work.Y + work.Height };
+            HMONITOR monitor = MonitorFromRect(&rect, 0);
+            uint dpiX = 96;
+            uint dpiY = 96;
+            _ = GetDpiForMonitor(monitor, MONITOR_DPI_TYPE.MDT_EFFECTIVE_DPI, &dpiX, &dpiY);
+            monitors.Add(new MonitorWorkArea(new WindowRectangle(work.X, work.Y, work.Width, work.Height), dpiX / 96.0, display.IsPrimary));
+        }
+
+        var saved = new WindowRectangle(s.WindowX ?? 0, s.WindowY ?? 0,
+            s.WindowWidth > 0 ? s.WindowWidth : AppSettings.DefaultWindowWidth,
+            s.WindowHeight > 0 ? s.WindowHeight : AppSettings.DefaultWindowHeight);
+        (MonitorWorkArea selected, bool hasIntersection) = WindowPlacementLayout.SelectMonitor(
+            saved, s.WindowX.HasValue && s.WindowY.HasValue, monitors);
+        WindowRectangle probe = hasIntersection
+            ? new(saved.X * selected.Scale, saved.Y * selected.Scale, saved.Width * selected.Scale, saved.Height * selected.Scale)
+            : selected.Bounds;
+        var savedBounds = new RectInt32((int)probe.X, (int)probe.Y, (int)probe.Width, (int)probe.Height);
+        // Resuelve el monitor del rectángulo guardado antes de acotar y aplicar su DPI definitivo.
+        RectInt32 targetWork = DisplayArea.GetFromRect(savedBounds, DisplayAreaFallback.Primary).WorkArea;
+        var targetRect = new RECT { left = targetWork.X, top = targetWork.Y, right = targetWork.X + targetWork.Width, bottom = targetWork.Y + targetWork.Height };
+        uint targetDpiX = 96;
+        uint targetDpiY = 96;
+        _ = GetDpiForMonitor(MonitorFromRect(&targetRect, 0), MONITOR_DPI_TYPE.MDT_EFFECTIVE_DPI, &targetDpiX, &targetDpiY);
+        MonitorWorkArea[] targetMonitors = [new(new(targetWork.X, targetWork.Y, targetWork.Width, targetWork.Height), targetDpiX / 96.0, true)];
+        WindowRectangle placement = WindowPlacementLayout.Restore(saved, hasIntersection, targetMonitors);
+        window.AppWindow.MoveAndResize(new RectInt32((int)placement.X, (int)placement.Y, (int)placement.Width, (int)placement.Height));
         if (s.WindowMaximized && window.AppWindow.Presenter is OverlappedPresenter presenter)
         {
             presenter.Maximize();
