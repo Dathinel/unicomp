@@ -79,4 +79,24 @@ public class CircuitAnalysisTests
         views.Place3D(u, new Hole("e", 20));
         Assert.Empty(CircuitAnalysis.Warnings(views.Circuit, views.Catalog, views.Layout));
     }
+
+    [Fact]
+    public void El_esp32_solo_da_3_3_V_si_su_vin_cuelga_de_una_fuente()
+    {
+        var catalog = TestCatalog.Create();
+        var c = new Circuit.Circuit();
+        c.Components.Add(new ComponentInstance("U1", "esp32_devkit_30p"));
+        c.Components.Add(new ComponentInstance("R1", "resistencia_330"));
+        c.Components.Add(new ComponentInstance("V1", "fuente_dc"));
+        c.Connect(new("U1", "3V3"), new("R1", "1"));
+        c.Connect(new("R1", "2"), new("U1", "GND"));
+        c.Connect(new("V1", "-"), new("U1", "GND"));
+        var s = CircuitAnalysis.Simulation(c, catalog);
+        s.Simulator.Step(1e-3);
+        Assert.Equal(0, s.Elements["R1"].Current, 1e-9);
+        c.Connect(new("V1", "+"), new("U1", "VIN"));
+        s = CircuitAnalysis.Simulation(c, catalog);
+        s.Simulator.Step(1e-3);
+        Assert.InRange(s.Elements["R1"].Current, 9.9e-3, 10.1e-3);
+    }
 }

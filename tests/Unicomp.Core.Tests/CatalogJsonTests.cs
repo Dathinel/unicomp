@@ -70,6 +70,10 @@ public class CatalogJsonTests
         c.Components.Add(new("U1", "ESP32_DevKit_30P"));
         c.Components.Add(new("R1", "Resistencia_330"));
         c.Components.Add(new("D1", "LED_5mm_Rojo"));
+        c.Components.Add(new("V1", "Fuente_12V_5A"));
+        // D-003: el ESP32 solo da 3V3 con VIN alimentado.
+        c.Connect(new("V1", "+V1"), new("U1", "VIN"));
+        c.Connect(new("V1", "-V1"), new("U1", "GND"));
         c.Connect(new("U1", "3V3"), new("R1", "1"));
         c.Connect(new("R1", "2"), new("D1", "A"));
         c.Connect(new("D1", "K"), new("U1", "GND"));

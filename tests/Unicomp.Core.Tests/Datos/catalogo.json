@@ -1149,6 +1149,174 @@
    "bonds": null,
    "package": "Other",
    "bytes": 157016
+  },
+  {
+   "id": "Fuente_12V_5A",
+   "name": "Fuente 12V 5A",
+   "category": "alimentacion",
+   "referencePrefix": "V",
+   "pins": [
+    {
+     "name": "+V1",
+     "kind": "Terminal",
+     "position": {
+      "x": 0.05,
+      "y": 0.0161,
+      "z": -0.019
+     },
+     "direction": {
+      "x": 1.0,
+      "y": 0.0,
+      "z": 0.0
+     },
+     "role": "PowerOut",
+     "nominalVoltage": 12
+    },
+    {
+     "name": "+V2",
+     "kind": "Terminal",
+     "position": {
+      "x": 0.05,
+      "y": 0.0161,
+      "z": -0.0285
+     },
+     "direction": {
+      "x": 1.0,
+      "y": 0.0,
+      "z": 0.0
+     },
+     "role": "PowerOut",
+     "nominalVoltage": 12
+    },
+    {
+     "name": "-V1",
+     "kind": "Terminal",
+     "position": {
+      "x": 0.05,
+      "y": 0.0161,
+      "z": 0.0
+     },
+     "direction": {
+      "x": 1.0,
+      "y": 0.0,
+      "z": 0.0
+     },
+     "role": "Ground"
+    },
+    {
+     "name": "-V2",
+     "kind": "Terminal",
+     "position": {
+      "x": 0.05,
+      "y": 0.0161,
+      "z": -0.0095
+     },
+     "direction": {
+      "x": 1.0,
+      "y": 0.0,
+      "z": 0.0
+     },
+     "role": "Ground"
+    },
+    {
+     "name": "L",
+     "kind": "Terminal",
+     "position": {
+      "x": 0.05,
+      "y": 0.0161,
+      "z": 0.0285
+     },
+     "direction": {
+      "x": 1.0,
+      "y": 0.0,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "N",
+     "kind": "Terminal",
+     "position": {
+      "x": 0.05,
+      "y": 0.0161,
+      "z": 0.019
+     },
+     "direction": {
+      "x": 1.0,
+      "y": 0.0,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "PE",
+     "kind": "Terminal",
+     "position": {
+      "x": 0.05,
+      "y": 0.0161,
+      "z": 0.0095
+     },
+     "direction": {
+      "x": 1.0,
+      "y": 0.0,
+      "z": 0.0
+     }
+    }
+   ],
+   "electrical": {
+    "model": "Supply",
+    "value": 12,
+    "maxVoltage": 0,
+    "maxCurrent": 5,
+    "polarized": false
+   },
+   "symbol": {
+    "kind": "Source"
+   },
+   "footprint": null,
+   "file": "alimentacion/Fuente_12V_5A.glb",
+   "description": "Fuente 12 V 5 A (60 W) de caja metalica, generica S-60-12 (ahorro 2026-10-24, reemplaza a la LRS-150-12)",
+   "inferred": false,
+   "sizeMm": [
+    110.5,
+    78.0,
+    36.0
+   ],
+   "minMm": [
+    -55.0,
+    -39.0,
+    0.0
+   ],
+   "anchors": [
+    {
+     "name": "tornillo_1",
+     "position": {
+      "x": -0.035,
+      "y": 0.0,
+      "z": 0.024
+     }
+    },
+    {
+     "name": "tornillo_2",
+     "position": {
+      "x": -0.035,
+      "y": 0.0,
+      "z": -0.024
+     }
+    }
+   ],
+   "pivots": [
+    {
+     "name": "tapa",
+     "position": {
+      "x": 0.0,
+      "y": 0.0,
+      "z": 0.0
+     }
+    }
+   ],
+   "properties": {},
+   "bonds": null,
+   "package": "Other",
+   "bytes": 108544
   }
  ]
 }

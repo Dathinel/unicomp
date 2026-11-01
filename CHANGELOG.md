@@ -16,3 +16,15 @@
 - Pulsadores e interruptores llevan su estado en `ComponentInstance.Closed`: un clic en la pieza lo alterna (con deshacer); llega al simulador y a los avisos.
 - La autoprueba simula 0,5 s en vivo, exige el LED encendido a ≈10 mA y mide 12 V entre rieles con el multímetro.
 - Unidas las ramas `app-vivo`, `app-edicion` y `core-guiado` en `main`. La autoprueba abre `guias/led-basico.json`, comprueba que su propio montaje cumple los 7 pasos y deja la lista de materiales (3 filas de piezas, 3 de cables) en `distutoprueba-bom.csv`.
+- Revisión independiente del bloque del 31-oct (`docs/revision-codex.md`, `docs/revision-agy.md`); lo sin arreglar está en `docs/pendientes.md`.
+- D-003: el ESP32 y los módulos solo dan tensión en sus `PowerOut` si alguno de sus `PowerIn` cuelga de una red con fuente. D-004: el pulsador 6x6 mantiene los pares 1-3 y 2-4.
+- Documentación: `CLAUDE.md` reducido a estado, reglas, comandos y siguiente paso; inventario abajo; `docs/README.md` como índice; `docs/investigacion.md` pasa a `docs/historico/`.
+
+### Inventario al 31-oct
+
+- `Unicomp.Core`: `Catalog` (`ComponentDefinition` = `catalogo.json` v2, `CatalogJson.ReadFile`), `Circuit` + `EditHistory`, `Nets` (`Breadboard` 830/400, `NetBuilder`), `Layout3D` + `AutoPlace3D` + `WireRoute`, `Schematic` + `AutoLayoutSchematic` + `SymbolShapes` + `SvgWriter`, `Sync/CircuitViews` (D-001) y `Sync/CircuitAnalysis`, `Simulation/` (MNA propio), `Warnings/WarningRules` (9 avisos), `Geometry` (`GlbReader`, `TriangleMesh`, `OrbitCamera`, `Ray`, `Aabb`, `TubeMesh`), `Serialization/UnicompFile`, `Editor/EditorSession` + `LiveSimulation`, `Guides`, `Bom`.
+- `build/exportar-biblioteca.py` + `build/electrico.json`: 131 componentes (78 con modelo) a `dist/biblioteca/` + `catalogo.json` v2 (16,5 MB, 8 s). `dist/` no se versiona.
+- `Unicomp.App` (WinUI 3 + D3D11 por TerraFX, Native AOT): editor 3D sobre la Protoboard_830 y esquema 2D sobre el mismo `CircuitViews`; todo el estado en `EditorSession` salvo la edición del esquema (`SchematicView`); `Gpu/SceneRenderer` y `Gpu/LabelAtlas`.
+- `guias/`: LED básico, LED con pulsador, divisor con potenciómetro, ESP32 + FC-51.
+- Autoprueba (`Unicomp.bat -Autoprueba`): resistencia + LED + fuente de 12 V, 3 símbolos y 3 cables, 0 avisos, 0,5 s simulados con el LED a ≈10 mA, 12 V con el multímetro, guía `led-basico.json` cumplida en 7 pasos, BOM 3+3 filas; deja `dist\autoprueba.png`, `.svg`, `.txt` y `-bom.csv`. Última: 38758 triángulos, 391 ms, 10,23 mA, 12,00 V.
+- 80 pruebas, 0 advertencias con `-warnaserror`. Publicado AOT: exe 9,8 MB, carpeta 66,8 MB, 0 advertencias.
