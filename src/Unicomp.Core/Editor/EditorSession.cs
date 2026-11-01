@@ -29,13 +29,6 @@ public sealed record WireFlow(string Id, WireRoute Route, float Amps, float Volt
 /// <summary>Estado del editor 3D sin interfaz: modo, fantasma, selección, cable a medias y red resaltada. La App solo traduce ratón y teclado.</summary>
 public sealed class EditorSession
 {
-    /// <summary>Paleta de cables: nombre y color RGB (0..1).</summary>
-    public static readonly IReadOnlyList<(string Name, float R, float G, float B)> WireColors =
-    [
-        ("rojo", 0.85f, 0.15f, 0.15f), ("negro", 0.12f, 0.12f, 0.12f), ("amarillo", 0.95f, 0.78f, 0.2f),
-        ("verde", 0.18f, 0.62f, 0.3f), ("azul", 0.2f, 0.45f, 0.9f), ("blanco", 0.92f, 0.92f, 0.92f),
-    ];
-
     private const float PinPickRadius = 0.0015f;
     private const float WirePickRadius = 0.0015f;
     private const float HolePickRadius = Breadboard.Pitch;
@@ -68,7 +61,9 @@ public sealed class EditorSession
     private List<string> _selection = [];
     public string? SelectedWire { get; private set; }
     public Terminal? WireStart { get; private set; }
-    public string WireColor { get; set; } = WireColors[0].Name;
+    public string WireColor { get; set; } = WireColors.Default;
+    /// <summary>Forma de los cables nuevos; null deja elegir a <see cref="Layout3D.Layout3D.DefaultShape"/> (puente si es corto de hueco a hueco).</summary>
+    public WireShape? NewWireShape { get; set; }
     public LiveSimulation Live { get; }
     /// <summary>Avisos del Circuit actual, al día tras cada edición.</summary>
     public IReadOnlyList<CircuitWarning> Warnings { get; private set; } = [];
@@ -323,7 +318,7 @@ public sealed class EditorSession
                     _cursor = TerminalPosition(t);
                     break;
                 }
-                if (start != t) Views.Connect3D(start, t, WireColor);
+                if (start != t) Views.Connect3D(start, t, WireColor, NewWireShape);
                 WireStart = null;
                 break;
             case EditorMode.Measure:
@@ -414,7 +409,7 @@ public sealed class EditorSession
     {
         foreach (var w in Views.Layout.Wires)
             if (AutoPlace3D.Route(w, Views.Circuit, Views.Layout, _catalog) is { } route)
-                yield return new SceneWire(w.Id, route, w.Color ?? WireColors[0].Name, w.Id == SelectedWire);
+                yield return new SceneWire(w.Id, route, w.Color ?? WireColors.Default, w.Id == SelectedWire);
     }
 
     /// <summary>Un icono por componente con aviso, 6 mm sobre su caja; varios avisos de la misma pieza van en un solo texto con la severidad mayor.</summary>
@@ -456,7 +451,7 @@ public sealed class EditorSession
     public SceneWire? PendingWire()
     {
         if (WireStart is not { } start || TerminalPosition(start) is not { } a || _cursor is not { } b) return null;
-        var route = new WireRoute(Vector3.From(a), Vector3.Up, Vector3.From(b), Vector3.Up, MathF.Max(0.01f, Vec3.Distance(a, b) * 0.4f));
+        var route = WireRoute.Build(NewWireShape ?? WireShape.Arc, Vector3.From(a), Vector3.Up, Vector3.From(b), Vector3.Up, []);
         return new SceneWire("?", route, WireColor);
     }
 

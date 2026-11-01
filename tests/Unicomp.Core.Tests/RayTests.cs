@@ -36,7 +36,7 @@ public class RayTests
     [Fact]
     public void Tube_follows_the_route_at_its_radius()
     {
-        var route = new WireRoute(new Vector3(0, 0, 0), Vector3.Up, new Vector3(0.05f, 0, 0), Vector3.Up, 0.02f);
+        var route = WireRoute.Build(WireShape.Arc, new Vector3(0, 0, 0), Vector3.Up, new Vector3(0.05f, 0, 0), Vector3.Up, []);
         var mesh = TubeMesh.Build(route, 0.001f, Vector4.One, segments: 10, sides: 6);
         Assert.Equal(11 * 6, mesh.Positions.Count);
         Assert.Equal(10 * 6 * 6, mesh.Indices.Count);

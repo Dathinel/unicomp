@@ -142,13 +142,18 @@ public sealed class CircuitViews(ComponentCatalog catalog, Assembly assembly)
         return true;
     }
 
-    /// <summary>Color del cable físico (nombre de la paleta de EditorSession.WireColors).</summary>
-    public void SetWireColor(string layoutWireId, string color) => Edit($"color del cable {layoutWireId}", false, visual: true, apply: () =>
+    /// <summary>Color del cable físico (nombre de WireColors.Names).</summary>
+    public void SetWireColor(string layoutWireId, string color) => Edit($"color del cable {layoutWireId}", false, visual: true, apply: () => ReplaceWire(layoutWireId, w => w with { Color = color }));
+
+    /// <summary>Trazado del cable físico: Arco, Puente o Recto.</summary>
+    public void SetWireShape(string layoutWireId, Layout3D.WireShape shape) => Edit($"forma del cable {layoutWireId}", false, visual: true, apply: () => ReplaceWire(layoutWireId, w => w with { Shape = shape }));
+
+    private void ReplaceWire(string layoutWireId, Func<Layout3D.LayoutWire, Layout3D.LayoutWire> change)
     {
         var i = Layout.Wires.FindIndex(w => w.Id == layoutWireId);
         if (i < 0) throw new KeyNotFoundException($"No existe el cable {layoutWireId}.");
-        Layout.Wires[i] = Layout.Wires[i] with { Color = color };
-    });
+        Layout.Wires[i] = change(Layout.Wires[i]);
+    }
 
     public void SetName(string name) => Edit("nombre del montaje", false, visual: true, apply: () => Circuit.Name = name);
 
@@ -178,7 +183,7 @@ public sealed class CircuitViews(ComponentCatalog catalog, Assembly assembly)
     public void Place3D(string reference, Hole anchor, float rotationDegrees = 0, string? label = null) => Edit(label ?? $"mover {reference}", true, () => Plug(reference, anchor, rotationDegrees));
 
     /// <summary>Desde el 3D: cable físico entre huecos o pines; el Circuit recibe los cables lógicos que haga falta.</summary>
-    public void Connect3D(Terminal a, Terminal b, string? color = null) => Edit($"cable de {a} a {b}", true, () => Layout.AddWire(a, b, color));
+    public void Connect3D(Terminal a, Terminal b, string? color = null, Layout3D.WireShape? shape = null) => Edit($"cable de {a} a {b}", true, () => Layout.AddWire(a, b, color, shape: shape));
 
     public void Disconnect3D(string layoutWireId) => Edit($"quitar el cable {layoutWireId}", true, () => Layout.Wires.RemoveAll(w => w.Id == layoutWireId));
 

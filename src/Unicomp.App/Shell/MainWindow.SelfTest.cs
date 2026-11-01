@@ -14,6 +14,7 @@ using Unicomp.Core.Circuit;
 using Unicomp.Core.Editor;
 using Unicomp.Core.Geometry;
 using Unicomp.Core.Guides;
+using Unicomp.Core.Layout3D;
 using Unicomp.Core.Nets;
 using Unicomp.Core.Schematic;
 using Unicomp.Core.Sync;
@@ -190,7 +191,8 @@ internal sealed partial class MainWindow
             string fc51 = await SelfTestFc51Async(dist);
             string theme = await SelfTestThemeAsync(dist);
             string inspector = await SelfTestInspectorAsync(Path.Combine(dist, "autoprueba-inspector.png"));
-            string report = $"gpu: {Canvas.Assembly.AdapterName}\ncuadros: {Canvas.Assembly.FramesPainted}\ntriangulos: {Canvas.Assembly.Triangles}\nms: {_selfTest!.ElapsedMilliseconds}\npng: {width}x{height}\n{alpha}{notices}{views}{_selfTestCatalog}{sheet}{thumbnails}{catalog}{autosave}{fc51}{theme}{inspector}{_selfTestReport}";
+            string wires = await SelfTestWiresAsync(dist);
+            string report = $"gpu: {Canvas.Assembly.AdapterName}\ncuadros: {Canvas.Assembly.FramesPainted}\ntriangulos: {Canvas.Assembly.Triangles}\nms: {_selfTest!.ElapsedMilliseconds}\npng: {width}x{height}\n{alpha}{notices}{views}{_selfTestCatalog}{sheet}{thumbnails}{catalog}{autosave}{fc51}{theme}{inspector}{wires}{_selfTestReport}";
             File.WriteAllText(Path.Combine(dist, "autoprueba.txt"), report);
             Environment.Exit(0);
         }
@@ -639,6 +641,47 @@ internal sealed partial class MainWindow
         session.DeleteSelected();
         Refresh();
         return $"inspector: {reference} 220 → 4,7k (Resistencia_4k7, bandas amarillo · violeta · rojo · dorado, deshacer y rehacer), 390 sin modelo con bandas teñidas en 3D, varias piezas «—», Ver en esquema centra ({dx:0.0}, {dy:0.0} px) y Ver en montaje vuelve; captura {w}x{h}\n";
+    }
+
+    /// <summary>
+    /// B8, al final y sobre un montaje vacío: un ESP32 y tres cables (arco de hueco a hueco por encima del módulo, jumper de 4 huecos
+    /// que sale Puente solo, Recto a través del canal). Ningún punto del arco entra en la caja del ESP32 ni baja de la superficie, la
+    /// paleta del desplegable tiene 12 colores con pincel propio y queda <c>autoprueba-cables.png</c> con las tres formas.
+    /// </summary>
+    private async Task<string> SelfTestWiresAsync(string dist)
+    {
+        var session = Session!;
+        session.Clear();
+        var views = session.Views;
+        string esp = views.AddComponent("ESP32_DevKit_30P", anchor3D: new Hole("j", 47));
+        var placement = views.Layout.PlacementOf(esp)!;
+        Aabb box = views.Catalog.Get("ESP32_DevKit_30P").Bounds!.Value.Placed(placement.Position.ToNumerics(), placement.RotationDegrees);
+        views.Connect3D(Terminal.Of(new Hole("f", 26)), Terminal.Of(new Hole("f", 50)), "verde");
+        views.Connect3D(Terminal.Of(new Hole("d", 51)), Terminal.Of(new Hole("d", 55)), "naranja");
+        views.Connect3D(Terminal.Of(new Hole("b", 24)), Terminal.Of(new Hole("i", 24)), "morado", WireShape.Straight);
+        session.ViewsChanged();
+        var shapes = views.Layout.Wires.Select(w => w.Shape).ToList();
+        var arc = AutoPlace3D.Route(views.Layout.Wires[0], views.Circuit, views.Layout, views.Catalog)!;
+        int inside = 0, under = 0;
+        float apex = 0;
+        for (int i = 0; i <= 400; i++)
+        {
+            var p = arc.At(i / 400f);
+            apex = MathF.Max(apex, p.Y);
+            if (p.X > box.Min.X && p.X < box.Max.X && p.Y > box.Min.Y && p.Y < box.Max.Y && p.Z > box.Min.Z && p.Z < box.Max.Z) inside++;
+            if (p.Y < -1e-6f) under++;
+        }
+
+        int painted = Palette.Children.OfType<Button>().Count(b => !ReferenceEquals(b.Background, ThemeResources.Brush("TextMutedBrush")));
+        if (!shapes.SequenceEqual([WireShape.Arc, WireShape.Bridge, WireShape.Straight]) || inside != 0 || under != 0 || painted != 12)
+        {
+            throw new InvalidDataException($"Autoprueba: cables {string.Join(", ", shapes)} (se esperaban Arc, Bridge, Straight); {inside} puntos del arco dentro del ESP32 y {under} bajo la superficie (se esperaban 0 y 0); {painted} colores con pincel en la paleta (se esperaban 12).");
+        }
+
+        Refresh();
+        var camera = new OrbitCamera { Target = placement.Position.ToNumerics(), Distance = 0.17f, Yaw = 0.55f, Pitch = 0.5f };
+        File.WriteAllBytes(Path.Combine(dist, "autoprueba-cables.png"), await PngImage.EncodeAsync(Canvas.Assembly.RenderScene(1280, 720, camera), 1280, 720, BitmapAlphaMode.Premultiplied));
+        return $"cables: arco de f26 a f50 a {apex * 1000:0.0} mm sobre el ESP32 (caja hasta {box.Max.Y * 1000:0.0} mm), puente d51-d55 por defecto, recto b24-i24; paleta de {painted} colores; captura 1280x720\n";
     }
 
     private static IEnumerable<DependencyObject> Descendants(DependencyObject root)

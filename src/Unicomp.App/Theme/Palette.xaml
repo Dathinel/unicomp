@@ -71,6 +71,12 @@
     <Color x:Key="BandWhiteColor">#F2F2F2</Color>
     <Color x:Key="BandGoldColor">#C9A227</Color>
     <Color x:Key="BandSilverColor">#BFC4C9</Color>
+    <Color x:Key="WireOrangeColor">#F07A1A</Color>
+    <Color x:Key="WirePurpleColor">#8A4FD6</Color>
+    <Color x:Key="WireGrayColor">#8C8C8C</Color>
+    <Color x:Key="WireBrownColor">#8B5A2B</Color>
+    <Color x:Key="WirePinkColor">#F26FB5</Color>
+    <Color x:Key="WireCyanColor">#2BC4D9</Color>
 
     <SolidColorBrush x:Key="BackgroundBrush" Color="{StaticResource BackgroundColor}" />
     <SolidColorBrush x:Key="BarBrush" Color="{StaticResource BarColor}" />
@@ -120,6 +126,12 @@
     <SolidColorBrush x:Key="BandWhiteBrush" Color="{StaticResource BandWhiteColor}" />
     <SolidColorBrush x:Key="BandGoldBrush" Color="{StaticResource BandGoldColor}" />
     <SolidColorBrush x:Key="BandSilverBrush" Color="{StaticResource BandSilverColor}" />
+    <SolidColorBrush x:Key="WireOrangeBrush" Color="{StaticResource WireOrangeColor}" />
+    <SolidColorBrush x:Key="WirePurpleBrush" Color="{StaticResource WirePurpleColor}" />
+    <SolidColorBrush x:Key="WireGrayBrush" Color="{StaticResource WireGrayColor}" />
+    <SolidColorBrush x:Key="WireBrownBrush" Color="{StaticResource WireBrownColor}" />
+    <SolidColorBrush x:Key="WirePinkBrush" Color="{StaticResource WirePinkColor}" />
+    <SolidColorBrush x:Key="WireCyanBrush" Color="{StaticResource WireCyanColor}" />
 
     <!-- Esquinas de 2 px en controles y paneles flotantes; bordes de 1 px; espaciado en la rejilla de 4 px. -->
     <CornerRadius x:Key="ControlCornerRadius">2</CornerRadius>

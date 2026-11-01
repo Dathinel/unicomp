@@ -8,7 +8,8 @@
 #                        dist\autoprueba-alfa.png (render fuera de pantalla, fondo transparente), dist\autoprueba-cenital.png y
 #                        dist\autoprueba-fc51.png (protoboard con rótulos y FC-51 apoyado), dist\autoprueba-claro.png (la ventana
 #                        tras pasar al tema Claro en caliente), dist\autoprueba-preferencias.png (el diálogo de Preferencias),
-#                        dist\autoprueba-inspector.png (el inspector tras cambiar 220 → 4,7k) y
+#                        dist\autoprueba-inspector.png (el inspector tras cambiar 220 → 4,7k),
+#                        dist\autoprueba-cables.png (ESP32 con cables en arco, puente y recto) y
 #                        dist\autoprueba.txt (GPU, cuadros, triángulos, ms) y se cierra solo. El exe admite además --tema claro|grafito
 #                        para arrancar la autoprueba con ese tema
 #   ... -Medir           abre el exe con --medir: monta 20 piezas y 30 cables, mide fps, ediciones, pulsador y primer cuadro, deja

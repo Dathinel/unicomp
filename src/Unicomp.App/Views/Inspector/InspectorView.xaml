@@ -77,10 +77,9 @@
                 <StackPanel Spacing="4">
                     <TextBlock x:Name="WireText" Style="{StaticResource BodyTextStyle}" TextWrapping="Wrap" TextTrimming="None" />
                     <TextBlock x:Name="WireColorLabel" Text="Color" Style="{StaticResource CaptionTextStyle}" />
-                    <StackPanel x:Name="WirePalette" Orientation="Horizontal" Spacing="4" />
+                    <VariableSizedWrapGrid x:Name="WirePalette" Orientation="Horizontal" MaximumRowsOrColumns="6" />
                     <TextBlock x:Name="WireShapeLabel" Text="Forma" Style="{StaticResource CaptionTextStyle}" Margin="0,4,0,0" />
-                    <!-- Hueco para B8: Arco (hoy la única), Puente y Recto. -->
-                    <TextBlock x:Name="WireShapeText" Text="Arco" Style="{StaticResource LabelTextStyle}" ToolTipService.ToolTip="Las formas Puente y Recto llegan con B8" />
+                    <StackPanel x:Name="WireShapes" Orientation="Horizontal" Spacing="4" />
                     <TextBlock x:Name="WireNetText" Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" TextTrimming="None" Margin="0,4,0,0" />
                 </StackPanel>
             </local:InspectorSection>

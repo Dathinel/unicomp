@@ -9,6 +9,7 @@ using Rodaje.App.Services.Shortcuts;
 using Unicomp.App.Services.Shortcuts;
 using Unicomp.App.Views.Inspector.Logic;
 using Unicomp.Core.Editor;
+using Unicomp.Core.Layout3D;
 
 namespace Unicomp.App.Shell;
 
@@ -162,9 +163,17 @@ internal sealed partial class MainWindow
         }
     }
 
-    public void ShowContextMenu(ContextTarget target, UIElement anchor, Windows.Foundation.Point position) =>
-        ContextMenu(target switch { ContextTarget.Component => "ComponentMenu", ContextTarget.Wire => "WireMenu", _ => "EmptyMenu" })
-            .ShowAt(anchor, new FlyoutShowOptions { Position = position });
+    public void ShowContextMenu(ContextTarget target, UIElement anchor, Windows.Foundation.Point position)
+    {
+        MenuFlyout menu = ContextMenu(target switch { ContextTarget.Component => "ComponentMenu", ContextTarget.Wire => "WireMenu", _ => "EmptyMenu" });
+        // Color y forma son del cable físico: en Esquema el seleccionado es el lógico.
+        foreach (MenuFlyoutSubItem sub in menu.Items.OfType<MenuFlyoutSubItem>())
+        {
+            sub.Visibility = Canvas.ShowingSchematic ? Visibility.Collapsed : Visibility.Visible;
+        }
+
+        menu.ShowAt(anchor, new FlyoutShowOptions { Position = position });
+    }
 
     private void SaveShortcuts()
     {
@@ -228,6 +237,9 @@ internal sealed partial class MainWindow
             case "edit.viewInSchematic": ViewSelectionIn(schematic: true); break;
             case "edit.viewInAssembly": ViewSelectionIn(schematic: false); break;
             case "view.centerSelection": CenterSelection(); break;
+            case "edit.wireShapeArc": SetWireShape(WireShape.Arc); break;
+            case "edit.wireShapeBridge": SetWireShape(WireShape.Bridge); break;
+            case "edit.wireShapeStraight": SetWireShape(WireShape.Straight); break;
             case "mode.select":
             case "mode.cancel":
                 Canvas.Schematic.CancelEditing();
@@ -290,6 +302,22 @@ internal sealed partial class MainWindow
             case "help.about": OpenAbout(); break;
             default: Hint("Esta acción llega en una ronda posterior."); break;
         }
+    }
+
+    /// <summary>Con un cable seleccionado en Montaje cambia su trazado (un paso de deshacer); si no, fija la forma de los cables nuevos.</summary>
+    private void SetWireShape(WireShape shape)
+    {
+        EditorSession session = Session!;
+        if (session.SelectedWire is { } wire && !Canvas.ShowingSchematic)
+        {
+            session.Views.SetWireShape(wire, shape);
+            session.ViewsChanged();
+            Refresh($"Cable {wire} en {WireRoute.Display(shape)}.");
+            return;
+        }
+
+        session.NewWireShape = shape;
+        Refresh($"Cables nuevos en {WireRoute.Display(shape)}.");
     }
 
     /// <summary>Montaje, Esquema o Dividido (Ctrl+1/2/3, Ctrl+Tab cicla): el lienzo cambia, el segmentado lo refleja y la pista explica la vista.</summary>

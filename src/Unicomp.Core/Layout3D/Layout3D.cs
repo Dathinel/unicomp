@@ -6,8 +6,8 @@ namespace Unicomp.Core.Layout3D;
 /// <summary>Componente en el 3D: posición del origen, giro sobre y, y hueco donde está clavado su primer pin (si lo está).</summary>
 public sealed record Placement(string Reference, Vector3 Position, float RotationDegrees = 0, Hole? Anchor = null);
 
-/// <summary>Cable físico entre dos terminales; CircuitWireId enlaza con el cable lógico que realiza, si nació de uno.</summary>
-public sealed record LayoutWire(string Id, Terminal A, Terminal B, string? Color = null, string? CircuitWireId = null);
+/// <summary>Cable físico entre dos terminales; CircuitWireId enlaza con el cable lógico que realiza, si nació de uno. Shape (v2) decide el trazado; un v1 carga con Arco.</summary>
+public sealed record LayoutWire(string Id, Terminal A, Terminal B, string? Color = null, string? CircuitWireId = null, WireShape Shape = WireShape.Arc);
 
 /// <summary>Vista 3D del Circuit: posición y rotación en protoboard y ruta de cada cable.</summary>
 public sealed class Layout3D
@@ -31,11 +31,19 @@ public sealed class Layout3D
         Placements.Add(placement);
     }
 
-    public LayoutWire AddWire(Terminal a, Terminal b, string? color = null, string? circuitWireId = null)
+    public LayoutWire AddWire(Terminal a, Terminal b, string? color = null, string? circuitWireId = null, WireShape? shape = null)
     {
-        var w = new LayoutWire("c" + NextWireId++, a, b, color, circuitWireId);
+        var w = new LayoutWire("c" + NextWireId++, a, b, color, circuitWireId, shape ?? DefaultShape(a, b));
         Wires.Add(w);
         return w;
+    }
+
+    /// <summary>Forma si nadie la elige: Puente para un jumper de hueco a hueco de 5 huecos o menos; Arco para el resto.</summary>
+    public WireShape DefaultShape(Terminal a, Terminal b)
+    {
+        if (a.Hole is not { } ha || b.Hole is not { } hb || NewBoard() is not { } board || !board.IsValid(ha) || !board.IsValid(hb)) return WireShape.Arc;
+        var d = board.Position(ha) - board.Position(hb);
+        return MathF.Max(MathF.Abs(d.X), MathF.Abs(d.Z)) <= 5 * Breadboard.Pitch + 1e-5f ? WireShape.Bridge : WireShape.Arc;
     }
 
     public void Remove(string reference)

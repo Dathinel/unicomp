@@ -1,6 +1,7 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
 using Unicomp.App.Shell;
 using Unicomp.App.Theme;
@@ -77,9 +78,9 @@ internal sealed partial class InspectorView : UserControl, IEditorView
             section.Remember(services.Settings.Current);
         }
 
-        foreach (var (name, _, _, _) in EditorSession.WireColors)
+        foreach (string name in WireColors.Names)
         {
-            var button = new Button { Width = 26, Height = 26, Padding = new Thickness(0), Tag = name, Background = ThemeResources.Brush(ThemeResources.WireKey(name) + "Brush") };
+            var button = new Button { Width = 26, Height = 26, Margin = new Thickness(2), Padding = new Thickness(0), Tag = name, Background = ThemeResources.Brush(ThemeResources.WireKey(name) + "Brush") };
             ToolTipService.SetToolTip(button, "Cable " + name);
             AutomationProperties.SetName(button, "Cable " + name);
             button.Click += (_, _) =>
@@ -91,6 +92,21 @@ internal sealed partial class InspectorView : UserControl, IEditorView
                 }
             };
             WirePalette.Children.Add(button);
+        }
+
+        foreach (WireShape shape in new[] { WireShape.Arc, WireShape.Bridge, WireShape.Straight })
+        {
+            var toggle = new ToggleButton { Content = WireRoute.Display(shape), Tag = shape };
+            AutomationProperties.SetName(toggle, "Forma " + WireRoute.Display(shape));
+            toggle.Click += (_, _) =>
+            {
+                if (_wire is { } wire && !_schematic)
+                {
+                    Views.SetWireShape(wire, shape);
+                    Changed($"Cable {wire} en {WireRoute.Display(shape)}.");
+                }
+            };
+            WireShapes.Children.Add(toggle);
         }
     }
 
@@ -235,7 +251,7 @@ internal sealed partial class InspectorView : UserControl, IEditorView
     {
         string id = _wire!;
         bool physical = !_schematic;
-        WireColorLabel.Visibility = WirePalette.Visibility = WireShapeLabel.Visibility = WireShapeText.Visibility = physical ? Visibility.Visible : Visibility.Collapsed;
+        WireColorLabel.Visibility = WirePalette.Visibility = WireShapeLabel.Visibility = WireShapes.Visibility = physical ? Visibility.Visible : Visibility.Collapsed;
         if (!physical)
         {
             var w = Views.Circuit.Wires.FirstOrDefault(x => x.Id == id);
@@ -251,13 +267,18 @@ internal sealed partial class InspectorView : UserControl, IEditorView
             return;
         }
 
-        string color = wire.Color ?? EditorSession.WireColors[0].Name;
+        string color = wire.Color ?? WireColors.Default;
         var route = AutoPlace3D.Route(wire, Views.Circuit, Views.Layout, Views.Catalog);
         WireText.Text = $"Cable {id}: {wire.A} → {wire.B}" + (route is null ? "" : $" · {InspectorFields.Length(route.Length)}");
         foreach (var button in WirePalette.Children.OfType<Button>())
         {
             button.BorderThickness = new Thickness((string)button.Tag == color ? 2 : 0);
             button.BorderBrush = ThemeResources.Brush("SelectionBrush");
+        }
+
+        foreach (var toggle in WireShapes.Children.OfType<ToggleButton>())
+        {
+            toggle.IsChecked = (WireShape)toggle.Tag == wire.Shape;
         }
 
         var pins = AutoPlace3D.Nets(Views.Circuit, Views.Layout, Views.Catalog).PinsOf(wire.A).Select(p => p.ToString()).ToList();

@@ -46,6 +46,8 @@ internal static class Themes
         ["BandBlackColor"] = 0xFF1A1A1A, ["BandBrownColor"] = 0xFF7B4B1F, ["BandRedColor"] = 0xFFD12F2F, ["BandOrangeColor"] = 0xFFF07E1A,
         ["BandYellowColor"] = 0xFFF2D21B, ["BandGreenColor"] = 0xFF2F9E44, ["BandBlueColor"] = 0xFF2F6FD6, ["BandVioletColor"] = 0xFF8A3FC2,
         ["BandGrayColor"] = 0xFF8C8C8C, ["BandWhiteColor"] = 0xFFF2F2F2, ["BandGoldColor"] = 0xFFC9A227, ["BandSilverColor"] = 0xFFBFC4C9,
+        ["WireOrangeColor"] = 0xFFF07A1A, ["WirePurpleColor"] = 0xFF8A4FD6, ["WireGrayColor"] = 0xFF8C8C8C,
+        ["WireBrownColor"] = 0xFF8B5A2B, ["WirePinkColor"] = 0xFFF26FB5, ["WireCyanColor"] = 0xFF2BC4D9,
     };
 
     /// <summary>Grises invertidos, verde oscurecido hasta AA sobre el panel claro y avisos más oscuros; el dominio no cambia.</summary>

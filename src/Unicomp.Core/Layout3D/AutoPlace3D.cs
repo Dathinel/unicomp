@@ -177,8 +177,19 @@ public static class AutoPlace3D
         var a = Position(wire.A, circuit, layout, catalog, board);
         var b = Position(wire.B, circuit, layout, catalog, board);
         if (a is null || b is null) return null;
-        var rise = MathF.Max(0.01f, (a.Value.Pos - b.Value.Pos).Length * 0.4f);
-        return new WireRoute(a.Value.Pos, a.Value.Dir, b.Value.Pos, b.Value.Dir, rise);
+        return WireRoute.Build(wire.Shape, a.Value.Pos, a.Value.Dir, b.Value.Pos, b.Value.Dir, Obstacles(wire, circuit, layout, catalog));
+    }
+
+    /// <summary>Cajas de las piezas colocadas, sin las que el cable toca por un pin (la curva nace dentro de ellas).</summary>
+    private static List<Aabb> Obstacles(LayoutWire wire, Circuit.Circuit circuit, Layout3D layout, ComponentCatalog catalog)
+    {
+        var boxes = new List<Aabb>();
+        foreach (var p in layout.Placements)
+        {
+            if (p.Reference == wire.A.Pin?.Component || p.Reference == wire.B.Pin?.Component) continue;
+            if (catalog.Get(circuit.Component(p.Reference).DefinitionId).Bounds is { } box) boxes.Add(box.Placed(p.Position.ToNumerics(), p.RotationDegrees));
+        }
+        return boxes;
     }
 
     private static (Vector3 Pos, Vector3 Dir)? Position(Terminal t, Circuit.Circuit circuit, Layout3D layout, ComponentCatalog catalog, Breadboard? board)
