@@ -70,6 +70,7 @@ public sealed class ThumbnailCache(string folder, string libraryDirectory, Func<
         long start = Stopwatch.GetTimestamp();
         while (_queue.TryDequeue(out var item))
         {
+            long itemStart = Stopwatch.GetTimestamp();
             byte[]? png = await renderPng(item.Definition);
             if (png is not null)
             {
@@ -79,7 +80,7 @@ public sealed class ThumbnailCache(string folder, string libraryDirectory, Func<
 
             _pending.Remove(item.Path, out var source);
             source?.TrySetResult(png is null ? null : item.Path);
-            if (Stopwatch.GetElapsedTime(start) >= budget)
+            if (Stopwatch.GetElapsedTime(start) >= budget || Stopwatch.GetElapsedTime(itemStart) >= budget)
             {
                 return;
             }

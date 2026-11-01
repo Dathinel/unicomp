@@ -195,7 +195,8 @@ internal sealed partial class MainWindow
             string wires = await SelfTestWiresAsync(dist);
             string legs = await SelfTestLegsAsync(dist);
             string bench = await SelfTestBenchAsync(Path.Combine(dist, "autoprueba-sin-banco.png"));
-            string report = $"gpu: {Canvas.Assembly.AdapterName}\ncuadros: {Canvas.Assembly.FramesPainted}\ntriangulos: {Canvas.Assembly.Triangles}\nms: {_selfTest!.ElapsedMilliseconds}\npng: {width}x{height}\n{alpha}{notices}{views}{arrange}{_selfTestCatalog}{sheet}{thumbnails}{catalog}{autosave}{fc51}{theme}{inspector}{wires}{legs}{bench}{_selfTestReport}";
+            string unplaced = await SelfTestUnplacedAsync();
+            string report = $"gpu: {Canvas.Assembly.AdapterName}\ncuadros: {Canvas.Assembly.FramesPainted}\ntriangulos: {Canvas.Assembly.Triangles}\nms: {_selfTest!.ElapsedMilliseconds}\npng: {width}x{height}\n{alpha}{notices}{views}{arrange}{_selfTestCatalog}{sheet}{thumbnails}{catalog}{autosave}{fc51}{theme}{inspector}{wires}{legs}{bench}{unplaced}{_selfTestReport}";
             File.WriteAllText(Path.Combine(dist, "autoprueba.txt"), report);
             Environment.Exit(0);
         }
@@ -383,6 +384,8 @@ internal sealed partial class MainWindow
             Directory.Delete(folder, recursive: true);
         }
 
+        Canvas.Assembly.PreloadMeshes();
+        await Task.Delay(50);
         // El catálogo ya pidió las suyas al abrirse: cuentan solo las pintadas desde aquí.
         int before = thumbnails.Cache.Rendered;
         long longestGap = 0, lastTick = 0;
@@ -401,9 +404,9 @@ internal sealed partial class MainWindow
         double gapMs = longestGap * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
         int pngs = Directory.GetFiles(folder, "*.png").Length;
         int rendered = thumbnails.Cache.Rendered - before;
-        if (cold.Any(s => s is null) || pngs != catalog.Count || rendered != catalog.Count)
+        if (cold.Any(s => s is null) || pngs != catalog.Count || rendered != catalog.Count || gapMs > 40)
         {
-            throw new InvalidDataException($"Autoprueba: en frío {cold.Count(s => s is not null)} miniaturas, {pngs} PNG y {rendered} pintadas (se esperaban {catalog.Count}).");
+            throw new InvalidDataException($"Autoprueba: en frío {cold.Count(s => s is not null)} miniaturas, {pngs} PNG, {rendered} pintadas y hueco {gapMs:0.0} ms (se esperaban {catalog.Count}, {catalog.Count} y ≤ 40 ms).");
         }
 
         var warm = new Thumbnails(Canvas.Assembly, folder);
@@ -835,7 +838,51 @@ internal sealed partial class MainWindow
         return $"banco: Ctrl+B lo abre a {height} px (proporción {share:0.00}) y soltar el separador abajo lo cierra del todo conservándola; Medir lo reabre y con «Abrir el banco al medir» apagado no; captura sin banco {w}x{h}\n";
     }
 
-    private static IEnumerable<DependencyObject> Descendants(DependencyObject root)
+        /// <summary>
+    /// B10: la Protoboard 400 con tres ESP32 desde Esquema → Montaje exige el aviso del InfoBar «N piezas sin sitio (…): colócalas a mano»
+    /// con el botón «Colocar U2», que Unplaced tenga esas piezas y que pulsar «Colocar» arranque el fantasma (BeginPlace / BeginMove); después vuelve al montaje de siempre.
+    /// </summary>
+    private async Task<string> SelfTestUnplacedAsync()
+    {
+        var session = Session!;
+        var savedAssembly = session.Views.Assembly;
+        try
+        {
+            Invoke("view.schematic");
+            session.Clear();
+            session.Views.Layout.Board = BreadboardKind.Points400;
+            session.ViewsChanged();
+            string u1 = session.Views.AddComponent("ESP32_DevKit_30P");
+            string u2 = session.Views.AddComponent("ESP32_DevKit_30P");
+            string u3 = session.Views.AddComponent("ESP32_DevKit_30P");
+            session.ViewsChanged();
+            Invoke("view.assembly");
+            await Task.Delay(100);
+            var unplaced = session.Unplaced;
+            string? notice = session.UnplacedNotice;
+            bool infoBarMatches = Notification.IsOpen && Notification.Title == "Protoboard llena" && Notification.Message == notice && NotificationButton.Visibility == Visibility.Visible && NotificationButton.Content is "Colocar U2";
+            if (unplaced.Count != 2 || !unplaced.Contains(u2) || !unplaced.Contains(u3) || notice is null || !notice.Contains("sin sitio") || !infoBarMatches)
+            {
+                throw new InvalidDataException($"Autoprueba: sin sitio dejó {unplaced.Count} piezas ({string.Join(", ", unplaced)}), aviso «{Notification.Message}», botón «{NotificationButton.Content}» (se esperaban U2 y U3, aviso del InfoBar y botón Colocar U2).");
+            }
+            OnNotificationButtonClick(NotificationButton, new RoutedEventArgs());
+            bool placingGhost = session.Mode == EditorMode.Move && session.Moving == u2 && session.Ghost is not null;
+            if (!placingGhost)
+            {
+                throw new InvalidDataException($"Autoprueba: pulsar Colocar U2 dejó modo {session.Mode}, pieza {session.Moving}, fantasma {session.Ghost is not null} (se esperaba Move, U2 y fantasma activo).");
+            }
+            return $"sin_sitio: Protoboard 400 con 3 ESP32 dejó {unplaced.Count} piezas sin sitio ({string.Join(", ", unplaced)}); InfoBar «{notice}» con botón «{NotificationButton.Content}» arranca el fantasma\n";
+        }
+        finally
+        {
+            session.Clear();
+            session.Load(new MemoryStream(System.Text.Encoding.UTF8.GetBytes(Core.Serialization.AssemblyJson.Write(savedAssembly))));
+            Invoke("view.assembly");
+            Refresh();
+        }
+    }
+
+private static IEnumerable<DependencyObject> Descendants(DependencyObject root)
     {
         int count = VisualTreeHelper.GetChildrenCount(root);
         for (int i = 0; i < count; i++)
