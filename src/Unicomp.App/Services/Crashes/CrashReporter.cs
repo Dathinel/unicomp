@@ -7,8 +7,9 @@ namespace Unicomp.App.Services.Crashes;
 /// conserva los <see cref="KeepReports"/> más nuevos. Sin WinUI, para poder probarlo. Nunca lanza: si no puede
 /// escribir, devuelve <c>null</c>.
 /// </summary>
-public sealed class CrashReporter(string folder, string version)
+public sealed class CrashReporter(string folder, string version, TimeProvider? timeProvider = null)
 {
+    private static readonly object WriteGate = new();
     public const string FolderName = "fallos";
 
     public const int KeepReports = 30;
@@ -22,13 +23,22 @@ public sealed class CrashReporter(string folder, string version)
     /// <summary>Escribe un informe con <paramref name="details"/> (pila o mensaje); la ruta donde quedó, o <c>null</c>.</summary>
     public string? Write(string? details)
     {
+        lock (WriteGate)
+        {
+            return WriteReport(details);
+        }
+    }
+
+    private string? WriteReport(string? details)
+    {
         try
         {
             Directory.CreateDirectory(Folder);
-            DateTime now = DateTime.Now;
-            string path = Path.Combine(Folder, now.ToString("yyyy-MM-dd_HH-mm-ss-fff", CultureInfo.InvariantCulture) + ".txt");
+            DateTime now = (timeProvider ?? TimeProvider.System).GetLocalNow().DateTime;
+            string path = Path.Combine(Folder, now.ToString("yyyy-MM-dd_HH-mm-ss-fff", CultureInfo.InvariantCulture) + $"_{Guid.NewGuid():N}.txt");
             AppDataPaths.WriteAllTextAtomic(path, $"Unicomp {Version}\n{now:O}\n\n{details ?? "(sin detalles)"}\n");
-            foreach (string old in Directory.GetFiles(Folder, "*.txt").OrderDescending(StringComparer.Ordinal).Skip(KeepReports))
+            foreach (string old in Directory.GetFiles(Folder, "*.txt").Where(p => p != path)
+                .OrderDescending(StringComparer.Ordinal).Skip(KeepReports - 1))
             {
                 File.Delete(old);
             }

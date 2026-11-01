@@ -5,6 +5,64 @@ namespace Unicomp.App.Tests.Crashes;
 
 public class CrashReporterTests
 {
+    private sealed class FixedTimeProvider : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => new(2026, 11, 1, 12, 0, 0, TimeSpan.Zero);
+    }
+
+    [Fact]
+    public void Reports_at_the_same_instant_have_distinct_paths_and_contents()
+    {
+        using var dir = new TempDirectory();
+        var reporter = new CrashReporter(dir.Path, "0.1.0", new FixedTimeProvider());
+
+        string? first = reporter.Write("primero");
+        string? second = reporter.Write("segundo");
+
+        Assert.NotNull(first);
+        Assert.NotNull(second);
+        Assert.NotEqual(first, second);
+        Assert.Equal(2, Directory.GetFiles(dir.Path, "*.txt").Length);
+        Assert.Contains("primero", File.ReadAllText(first), StringComparison.Ordinal);
+        Assert.Contains("segundo", File.ReadAllText(second), StringComparison.Ordinal);
+        Assert.Empty(Directory.GetFiles(dir.Path, "*.tmp"));
+    }
+
+    [Fact]
+    public void Concurrent_reporters_at_the_same_instant_keep_complete_reports()
+    {
+        using var dir = new TempDirectory();
+        string?[] paths = new string?[CrashReporter.KeepReports];
+        Parallel.For(0, paths.Length, i =>
+            paths[i] = new CrashReporter(dir.Path, "0.1.0", new FixedTimeProvider()).Write($"fallo {i}"));
+
+        Assert.Equal(paths.Length, paths.Distinct().Count());
+        for (int i = 0; i < paths.Length; i++)
+        {
+            Assert.NotNull(paths[i]);
+            Assert.Contains($"fallo {i}\n", File.ReadAllText(paths[i]!), StringComparison.Ordinal);
+        }
+
+        Assert.Equal(CrashReporter.KeepReports, Directory.GetFiles(dir.Path, "*.txt").Length);
+        Assert.Empty(Directory.GetFiles(dir.Path, "*.tmp"));
+    }
+
+    [Fact]
+    public void Trimming_preserves_the_current_report_even_if_the_clock_moves_backwards()
+    {
+        using var dir = new TempDirectory();
+        for (int i = 0; i < CrashReporter.KeepReports; i++)
+        {
+            File.WriteAllText(dir.File($"2099-01-01_00-00-{i:00}-000.txt"), "futuro");
+        }
+
+        string? path = new CrashReporter(dir.Path, "0.1.0", new FixedTimeProvider()).Write("actual");
+
+        Assert.NotNull(path);
+        Assert.True(File.Exists(path));
+        Assert.Equal(CrashReporter.KeepReports, Directory.GetFiles(dir.Path, "*.txt").Length);
+    }
+
     [Fact]
     public void Write_leaves_a_report_with_version_and_details()
     {
