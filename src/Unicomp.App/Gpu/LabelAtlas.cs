@@ -8,9 +8,9 @@ namespace Unicomp.App.Gpu;
 /// <summary>Rótulos cortos rasterizados con DirectWrite (por Direct2D) en una rejilla de celdas de una textura, para los billboards de los pines.</summary>
 internal sealed unsafe partial class LabelAtlas : IDisposable
 {
-    public const int CellWidth = 64;
+    public const int CellWidth = 96;
     public const int CellHeight = 24;
-    private const int Columns = 16;
+    private const int Columns = 10;
     private const int Rows = 16;
     private readonly GpuDevice _gpu;
     private readonly Dictionary<string, int> _cells = [];
@@ -46,6 +46,11 @@ internal sealed unsafe partial class LabelAtlas : IDisposable
         if (!_cells.TryGetValue(text, out int index))
         {
             index = Math.Min(_cells.Count, Columns * Rows - 1);
+            if (index == Columns * Rows - 1)
+            {
+                foreach (var old in _cells.Where(c => c.Value == index).Select(c => c.Key).ToList()) _cells.Remove(old);
+            }
+
             _cells[text] = index;
             Rasterize(text, index);
         }
@@ -127,6 +132,7 @@ internal sealed unsafe partial class LabelAtlas : IDisposable
             _format = format;
             GpuDevice.Check(_format->SetTextAlignment(DWRITE_TEXT_ALIGNMENT.DWRITE_TEXT_ALIGNMENT_CENTER), "SetTextAlignment");
             GpuDevice.Check(_format->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT.DWRITE_PARAGRAPH_ALIGNMENT_CENTER), "SetParagraphAlignment");
+            GpuDevice.Check(_format->SetWordWrapping(DWRITE_WORD_WRAPPING.DWRITE_WORD_WRAPPING_NO_WRAP), "SetWordWrapping");
 
             var transparent = new DXGI_RGBA();
             _target->BeginDraw();

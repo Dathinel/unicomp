@@ -27,6 +27,14 @@ Al abrir se ve la Protoboard 830 en el centro (en vez del cubo) y la barra de es
 6. **Guardar y abrir:** «Guardar…» (o `Ctrl+S`) pide un `.unicomp`; es un zip con `montaje.json` y `miniatura.png` (ábrelo con 7-Zip para verlo). «Abrir…» (o `Ctrl+O`) lo carga y los contadores vuelven.
 7. Orbitar sigue igual: arrastrar con el izquierdo gira (no cuenta como clic si te mueves más de 4 px), la rueda acerca, el derecho desplaza.
 
+## Simular, medir y avisos
+
+1. **Ejecutar:** con resistencia + LED + fuente cableados (como la autoprueba: `+V1` al riel `top+`, `-V1` a `top-`, riel a la resistencia, resistencia al ánodo, cátodo al riel `top-`), pulsa «Ejecutar». El LED se aclara (más cuanta más corriente). «Pausar» lo congela y «Reiniciar» vuelve a t = 0. Quieto y en pausa, la app no debe gastar GPU; simulando, repinta seguido.
+2. **Corriente:** con «Corriente» pulsado, puntos recorren cada cable: más rápido cuanta más corriente, azul cerca de 0 V y rojo en la tensión máxima.
+3. **Avisos:** quita la resistencia y une el LED directo a los rieles. Sobre el LED aparece «AVISO» y abajo el panel «Avisos» con «LED1 va directo a la alimentación sin resistencia: se quema». Al pasar el ratón por el rótulo, el texto sale en la barra de estado. En «Esquema» el símbolo del LED lleva un borde rojo. Al ejecutar, el LED se pone blanco (sobrecorriente).
+4. **Medir:** botón «Medir»; clic en un hueco del riel `top+` (marca roja) y otro en `top-` (marca negra): sobre la segunda punta y a la derecha de la barra de estado sale «12,00 V» y, en pausa, los Ω vistos desde los rieles; simulando, además los mA de la fuente. Con las puntas en los dos extremos de la resistencia: 330 Ω en pausa y ≈10 mA simulando. Un tercer clic empieza otra medida; `Esc` o el botón salen del modo.
+5. **Pulsador:** coloca `Pulsador 6x6` en serie con el LED. Un clic sobre él lo cierra (y otro lo abre): simulando, el LED se enciende y se apaga; `Ctrl+Z` deshace el cambio.
+
 ## Esquema (D-001: las dos vistas son el mismo montaje)
 
 1. **Ida:** con lo armado en 3D, pulsa «Esquema». Tienen que estar los mismos componentes (R1, D1, S1…) con sus símbolos y los cables lógicos que la protoboard y los cables físicos hayan unido (dos piezas en la misma tira de 5 huecos cuentan como unidas).
@@ -36,4 +44,4 @@ Al abrir se ve la Protoboard 830 en el centro (en vez del cubo) y la barra de es
 5. **Exportar SVG:** en Esquema, «Exportar SVG» escribe `dist\esquema.svg`; ábrelo en el navegador y compara con lo que ves.
 6. **Guardar/abrir con esquema:** guarda, cierra, abre: las dos vistas vuelven iguales.
 
-Qué no hay todavía: texturas (las serigrafías salen en color plano), seleccionar o borrar un cable ya tendido en 3D, aviso de colisión entre piezas, cable que siga al ratón antes del segundo clic en 3D, giro de símbolos en el esquema, avisos ni medidas en pantalla (el cálculo existe en Core y lo comprueba la autoprueba).
+Qué no hay todavía: texturas (las serigrafías salen en color plano), seleccionar o borrar un cable ya tendido en 3D, aviso de colisión entre piezas, cable que siga al ratón antes del segundo clic en 3D, giro de símbolos en el esquema, osciloscopio.
