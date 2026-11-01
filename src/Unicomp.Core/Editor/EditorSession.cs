@@ -47,10 +47,13 @@ public sealed class EditorSession
         Views = assembly is null ? new CircuitViews(catalog) : new CircuitViews(catalog, assembly);
         Board = new Breadboard(Views.Layout.Board ?? BreadboardKind.Points830);
         Live = new LiveSimulation(catalog);
+        Schematic = new SchematicSession(this);
         Analyze();
     }
 
     public CircuitViews Views { get; private set; }
+    /// <summary>Edición del esquema: selección, arrastres y valor en edición, sobre el mismo Views.</summary>
+    public SchematicSession Schematic { get; }
     public Breadboard Board { get; }
     public EditorMode Mode { get; private set; }
     /// <summary>Definición del fantasma: lo que se coloca o lo que se está moviendo.</summary>

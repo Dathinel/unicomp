@@ -84,7 +84,7 @@ internal sealed partial class MainWindow : Window
         }
 
         SchematicPanel.Status += text => StatusText.Text = text;
-        SchematicPanel.Changed += () => { _session?.ViewsChanged(); Refresh(); };
+        SchematicPanel.Changed += () => Refresh();
         LoadCatalog();
         Viewport.Loaded += (_, _) => StartRendering();
         Viewport.SizeChanged += (_, _) => _dirty = true;
@@ -107,7 +107,7 @@ internal sealed partial class MainWindow : Window
             _components = catalog.Components
                 .OrderBy(c => c.Category, StringComparer.Ordinal).ThenBy(c => c.Name, StringComparer.Ordinal).ToArray();
             _session = new EditorSession(catalog);
-            SchematicPanel.Views = _session.Views;
+            SchematicPanel.Session = _session.Schematic;
         }
         catch (Exception ex) when (ex is IOException or System.Text.Json.JsonException)
         {
@@ -224,7 +224,7 @@ internal sealed partial class MainWindow : Window
     private void OnRotateKey(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
     {
         if (Typing(args)) return;
-        if (ShowSchematic.IsChecked == true) SchematicPanel.RotateSelected();
+        if (ShowSchematic.IsChecked == true) _session?.Schematic.RotateSelected();
         else _session?.Rotate();
         Refresh();
         args.Handled = true;
@@ -233,7 +233,7 @@ internal sealed partial class MainWindow : Window
     private void OnFlipKey(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
     {
         if (Typing(args)) return;
-        if (ShowSchematic.IsChecked == true) SchematicPanel.FlipSelected();
+        if (ShowSchematic.IsChecked == true) _session?.Schematic.FlipSelected();
         Refresh();
         args.Handled = true;
     }
@@ -241,7 +241,7 @@ internal sealed partial class MainWindow : Window
     private void OnDeleteKey(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
     {
         if (Typing(args)) return;
-        if (ShowSchematic.IsChecked == true) SchematicPanel.DeleteSelected();
+        if (ShowSchematic.IsChecked == true) _session?.Schematic.DeleteSelected();
         else _session?.DeleteSelected();
         Refresh();
         args.Handled = true;
@@ -251,8 +251,8 @@ internal sealed partial class MainWindow : Window
     {
         if (Typing(args)) return;
         _session?.Cancel();
+        _session?.Schematic.Cancel();
         SyncModeButtons();
-        _moving = false;
         Refresh("Modo selección.");
         args.Handled = true;
     }
@@ -547,10 +547,8 @@ internal sealed partial class MainWindow : Window
             return;
         }
 
-        // Abrir un .unicomp cambia el CircuitViews de la sesión: el esquema pasa al nuevo.
         SchematicPanel.Warned = _session.Warnings.Select(w => w.ComponentId).ToHashSet();
-        if (!ReferenceEquals(SchematicPanel.Views, _session.Views)) SchematicPanel.Views = _session.Views;
-        else SchematicPanel.Redraw();
+        SchematicPanel.Redraw();
         hint ??= _session.Notice;
         RefreshGuide();
         StatusText.Text = hint is null ? _session.Status + "." : $"{_session.Status}. {hint}";
