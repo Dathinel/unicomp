@@ -152,6 +152,37 @@ tests/Unicomp.App.Tests  (nuevo: compila Services/ y Views/*/Logic/ tal cual, re
 
 `MainWindow.xaml.cs` se reparte: pintado y mallas a `Views/Canvas/Assembly3DView`, punteros y picking a `Logic/PointerGestures` (probable: umbral de 4 px, orbit/pan), cada panel es un `UserControl` con `Attach(EditorServices)`. Donde este documento dice «copiado de Rodaje» se entiende **enlazado desde el submódulo `externo/rodaje`** con `Compile/Page Include … Link` (con sus pruebas, sin tocar su lógica: ya son AOT limpios), o, si el archivo no es autónomo, **reescrito propio con el mismo patrón**; nunca pegado (regla de la raíz y pregunta 3). El submódulo se fija a un commit de Rodaje y se sube a mano.
 
+**Enlazables** (A0: comprobado archivo por archivo en el commit `91096d7` del submódulo; rutas bajo `externo/rodaje/src/Rodaje.App/`; «tal cual» = solo depende de WinUI, BCL, TerraFX o de otro de esta tabla):
+
+| Archivo | Veredicto | Qué arrastra / nota |
+|---|---|---|
+| `Shell/TitleBarDragRegion.cs` | tal cual | BCL puro. |
+| `Shell/SidePanelLayout.cs` | tal cual, con reserva | BCL puro, pero con las cifras de Rodaje fijas (centro mín. 320, paneles 220/240); A3 pide centro 480: parametrizarlo en Rodaje (y subir el submódulo) o propio. |
+| `Shell/PaneSplitter.cs` | tal cual | WinUI + `TerraFX.Interop.Windows.GetDoubleClickTime` (Unicomp ya trae TerraFX, misma versión) y lee por nombre `StrokeBrush`, `TextMutedBrush` y `AccentBrush` de `Application.Current.Resources`: la paleta de A1 debe definir esas claves. |
+| `Services/Crashes/UiTask.cs` | tal cual | BCL puro. |
+| `Services/Updates/IReleaseSource.cs` | tal cual | BCL puro; su `<see cref="GitHubReleaseSource"/>` solo avisaría en un proyecto con `GenerateDocumentationFile` (`Unicomp.App` no lo activa). |
+| `Services/Shortcuts/KeyChord.cs`, `ModifierKeys.cs` | tal cual | `KeyChord`, `KeyModifiers`, `ModifierKeys`: BCL puro. No estaban en la lista, pero todo lo de atajos las necesita. |
+| `Services/Shortcuts/KeyNames.cs`, `KeyCapture.cs` | propio | BCL, pero `KeyNames` recibe `IKeyboardLayout` (`KeyboardLayout.cs`, el teclado dibujado → `ShortcutAction`, `ShortcutRegistry`) y `KeyCapture` formatea con `KeyNames`. |
+| `Services/Shortcuts/ShortcutRouter.cs` | propio | Sin Rodaje.Core, pero depende de `ShortcutRegistry` (abajo) y su `KeyFocus` no tiene `Canvas` (§3.9). |
+| `Services/Shortcuts/ShortcutRegistry.cs` | propio | `MouseMap` (→ `MouseGestures.cs`, `MouseChord.cs`, `BindingSlots.cs`: contextos Timeline/Viewer/Library y gestos de la línea de tiempo) y `ShortcutPreset` (estilos Rodaje/Classic/Agile con convertidor JSON) vía `ShortcutAction.cs`. |
+| `Services/Shortcuts/ShortcutStore.cs` | propio | Registry, `AppDataPaths` (carpeta de Rodaje), `ReservedKeys`, `MouseChord`/`MouseNames`, `ShortcutPresetNames`; su `atajos.json` guarda tres estilos y el mapa del ratón. |
+| `Services/Shortcuts/ShortcutGuide.cs` | propio | `ShortcutCatalog` (`ViewShortcuts.cs` → `AppSettings`), `ShortcutGroups` (`EditorShortcuts.cs` → `Services.Crashes`), `MouseDefaults`, `CheatSheet`: el contenido es el de Rodaje. |
+| `Shell/KeyboardShortcutHost.cs` | propio | WinUI puro salvo `ShortcutRouter`/`KeyFocus`; define `IFocusedShortcutTarget`. Enlazable solo con el Router de Rodaje; con Router propio (`KeyFocus.Canvas`), propio con el mismo patrón. |
+| `Shell/DialogGate.cs` | propio | `Rodaje.App.Theme.ThemeResources.RequestedTheme` (40 líneas). |
+| `Shell/MainWindow.xaml` l. 105-106 (`ModalLayer`, `ModalFrame`) y `MainWindow.xaml.cs` (`OpenPage`/`ClosePage`) | propio | No es un archivo: son elementos de la ventana de Rodaje. |
+| `Services/Onboarding/OnboardingGuide.cs` | propio | `AppSettings` de Rodaje (`HintsEnabled`, `HintsShown`) y el tour de Rodaje. |
+| `Services/Updates/UpdateChecker.cs` | propio | `Rodaje.Packages.PackageVersion`, `AppSettings` (`CheckForUpdates`, `LastUpdateCheck`, `DismissedUpdateVersion`) y la URL de `Dathinel/rodaje`. |
+| `Services/Settings/SettingsStore.cs` | propio | `AppSettings` de Rodaje, `SettingsJsonContext` con `Rodaje.Core.Serialization.RationalJsonConverter`/`TimeJsonConverter`, `AppDataPaths`. |
+| `Services/AppDataPaths.cs` | propio | `Rodaje.Media.EnvironmentVariables` y la carpeta `%LOCALAPPDATA%\Rodaje`; `WriteAllTextAtomic` y `SetAside` son BCL: mismo patrón. |
+| `Services/Settings/ControlTint.cs` | propio | `ThemeDefinition` (`Themes.cs` → `Rodaje.Core.Model`, `Rodaje.Packages`) y `Personalization` (→ `Services.Format`, `Rodaje.Core.Timing`); la tabla de grises es el dato a reproducir. |
+| `Services/Settings/WindowsThemeFollower.cs` | propio | Solo `Personalization.FollowWindowsTheme` (19 líneas). |
+| `Services/Settings/Themes.cs` (`ContrastPairs` l. 68, `FitAccent` l. 163) | propio | `ThemeDefinition`, `Rodaje.Core.Model`, `Rodaje.Packages`. |
+| `Services/LongActions/LongActionService.cs` (`LongActionStatus`, record de una línea, l. 8) | propio | El archivo arrastra `EditorSession`, `EditorNotification`, `SpanishNumbers`, `Modules.ModuleActivity`. |
+| `Services/Crashes/UnexpectedErrorNotice.cs` | propio | BCL puro, pero los textos dicen «Rodaje» y `%LOCALAPPDATA%\Rodaje\fallos` (18 líneas). |
+| `Shell/StartupSplash.cs` | propio | `AppSettings`, `Views.Player.TimelineProportion`, `Program.Metrics`, `AppIcon`, clase de ventana «Rodaje.Armazon» y los colores de `Palette.xaml` de Rodaje. |
+
+Resumen: 5 archivos se enlazan tal cual (más `KeyChord.cs` y `ModifierKeys.cs`); los otros 18 se escriben propios con el mismo patrón. Un enlace va en el `.csproj` de la App como `<Compile Include="..\..\externo\rodaje\src\Rodaje.App\Shell\TitleBarDragRegion.cs" Link="Shell\TitleBarDragRegion.cs" />`; `Rodaje.App.Tests` ya compila así `SidePanelLayout` y `TitleBarDragRegion`, y sus pruebas (`tests/Rodaje.App.Tests/Shell/TitleBarDragRegionTests.cs`, `Shell/NarrowWindowTests.cs`, `Crashes/UiTaskTests.cs`) se enlazan igual desde A2.
+
 Reglas que heredan todas las tareas (`CLAUDE.md`): `TreatWarningsAsErrors` en `Directory.Build.props`, sin reflexión; **todo JSON nuevo** (`ajustes.json`, `atajos.json`, autoguardado, portapapeles, caché de miniaturas, `ReportModel` si se serializa) lleva su `JsonSerializerContext` como `AssemblyJsonContext`. `Services/` y `Views/*/Logic/` no pueden referenciar WinUI ni `Gpu/`: el proyecto de pruebas los compila con `<Compile Include="..\..\src\Unicomp.App\Services\**\*.cs">` (patrón de `Rodaje.App.Tests.csproj`), así que `Thumbnails` (Logic) es solo la cola por lotes y la caché por hash, y la vista le inyecta el `Func` que renderiza. El proyecto nuevo se añade a `Unicomp.slnx` para que `Probar.bat` lo corra.
 
 ## 4. Qué del Core existe y qué falta

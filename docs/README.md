@@ -9,3 +9,5 @@
 - `pruebas-a-mano.md`: lo que Daniel prueba con el ratón.
 - `revision-fases-0-3.md`: revisión independiente del 31-oct, hallazgo por hallazgo (arreglado, refutado o pendiente).
 - `historico/investigacion.md`: la investigación previa (64 KB); solo para consultar, no se carga en sesión.
+
+Fuera de `docs/`: `externo/rodaje` es Rodaje como submódulo superficial fijado a un commit (`.gitmodules`, `shallow = true`). Tras clonar hay que hacer `git submodule update --init --depth 1`; `Probar.bat` y `Unicomp.bat` no lo necesitan. Qué se enlaza desde él y qué se escribe propio: `diseno.md` §3.10.
