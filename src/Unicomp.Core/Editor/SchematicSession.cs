@@ -268,7 +268,11 @@ public sealed class SchematicSession(EditorSession editor)
         _editingReference = null;
         if (SymbolShapes.ParseValue(text) is not { } value) return $"«{text}» no es un valor; se deja el de antes.";
         var before = Views.Circuit.Component(reference).DefinitionId;
-        Views.SetValue(reference, value);
+        if (!Views.SetValue(reference, value))
+        {
+            editor.ViewsChanged();
+            return editor.Notice;
+        }
         editor.ViewsChanged();
         var def = Views.Catalog.Get(Views.Circuit.Component(reference).DefinitionId);
         return $"{reference} = {SymbolShapes.ValueText(def, value)}{(def.Id == before ? "" : $" (ahora {def.Name})")}.";

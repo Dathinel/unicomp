@@ -14,6 +14,33 @@ public class WireRouteTests
 {
     private static readonly Breadboard Board = new(BreadboardKind.Points830);
 
+    [Theory]
+    [InlineData(WireShape.Arc)]
+    [InlineData(WireShape.Bridge)]
+    [InlineData(WireShape.Straight)]
+    public void Inserted_resistor_and_led_pins_connect_at_the_surface_with_the_real_catalog(WireShape shape)
+    {
+        var catalog = CatalogJson.ReadFile(Path.Combine(AppContext.BaseDirectory, "Datos", "catalogo.json"));
+        var views = new CircuitViews(catalog);
+        var r = views.AddComponent("Resistencia_330", anchor3D: new Hole("c", 20));
+        var led = views.AddComponent("LED_5mm_Rojo", anchor3D: new Hole("c", 40));
+        var resistor = views.Layout.PlacementOf(r)!;
+        var diode = views.Layout.PlacementOf(led)!;
+        Assert.Equal(-0.006f, AutoPlace3D.PinPosition(resistor, catalog.Get("Resistencia_330").Pin("2")).Position.Y, 6);
+        Assert.Equal(-0.025f, AutoPlace3D.PinPosition(diode, catalog.Get("LED_5mm_Rojo").Pin("A")).Position.Y, 6);
+        views.Connect3D(Terminal.Of(new PinRef(r, "2")), Terminal.Of(new PinRef(led, "A")), shape: shape);
+
+        foreach (var span in new[] { 4, 7 })
+        {
+            views.SetLegSpan(r, span);
+            var route = AutoPlace3D.Route(Assert.Single(views.Layout.Wires), views.Circuit, views.Layout, catalog)!;
+            Assert.Equal(Board.Position(new Hole("c", 20 + span)), route.Start);
+            Assert.Equal(Board.Position(new Hole("c", 40)), route.End);
+            Assert.All(route.Points, p => Assert.True(p.Y >= 0, $"{shape}: {p} bajo la placa"));
+            Assert.All(Along(route), p => Assert.True(p.Y >= -1e-7f, $"{shape}: {p} bajo la placa"));
+        }
+    }
+
     /// <summary>El catálogo de prueba con el ESP32 con caja: 52 × 13 mm de planta y 12 mm de alto sobre su origen.</summary>
     private static ComponentCatalog CatalogWithEspBox()
     {

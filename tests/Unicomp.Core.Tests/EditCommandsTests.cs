@@ -161,6 +161,32 @@ public class EditCommandsTests
     }
 
     [Fact]
+    public void Recoloring_a_ground_wire_refreshes_the_warning_on_edit_undo_and_redo()
+    {
+        var s = new EditorSession(TestCatalog.Create());
+        var v = s.Views.AddComponent("fuente_dc");
+        s.Views.Connect3D(Terminal.Of(new PinRef(v, "-")), Terminal.Of(new Hole("top-", 3)), "negro");
+        s.ViewsChanged();
+        Assert.DoesNotContain(s.Warnings, w => w.Code == WireColorPolicy.Code);
+        var wire = Assert.Single(s.Views.Layout.Wires).Id;
+        var version = s.Views.ElectricalVersion;
+        s.Live.Advance(0.01);
+        var snapshot = s.Live.Snapshot;
+
+        s.Views.SetWireColor(wire, "rojo");
+        s.ViewsChanged();
+        Assert.Equal(wire, Assert.Single(s.Warnings, w => w.Code == WireColorPolicy.Code).ComponentId);
+        Assert.Equal(version, s.Views.ElectricalVersion);
+        Assert.Same(snapshot, s.Live.Snapshot);
+        s.Undo();
+        Assert.DoesNotContain(s.Warnings, w => w.Code == WireColorPolicy.Code);
+        Assert.Same(snapshot, s.Live.Snapshot);
+        s.Redo();
+        Assert.Equal(wire, Assert.Single(s.Warnings, w => w.Code == WireColorPolicy.Code).ComponentId);
+        Assert.Same(snapshot, s.Live.Snapshot);
+    }
+
+    [Fact]
     public void A_v1_file_loads_with_the_new_fields_at_their_defaults()
     {
         var json = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Datos", "montaje-v1.json"));
