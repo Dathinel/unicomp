@@ -58,6 +58,7 @@
                 <MenuFlyoutSeparator />
                 <MenuFlyoutItem Text="Rotar" Tag="edit.rotate" Click="OnActionClick" />
                 <MenuFlyoutItem Text="Voltear" Tag="edit.flip" Click="OnActionClick" />
+                <MenuFlyoutItem Text="Ordenar" Tag="edit.arrange" Click="OnActionClick" />
                 <MenuFlyoutItem Text="Cambiar valor…" Tag="edit.editValue" Click="OnActionClick" />
                 <MenuFlyoutItem Text="Ficha del componente…" Tag="edit.sheet" Click="OnActionClick" />
             </MenuBarItem>

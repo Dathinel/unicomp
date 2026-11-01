@@ -77,6 +77,15 @@ public sealed class CircuitViews(ComponentCatalog catalog, Assembly assembly)
 
     public void FlipSymbol(string reference) => Edit($"voltear {reference}", false, visual: true, apply: () => Schematic.Place(Symbol(reference) with { Mirrored = !Symbol(reference).Mirrored }));
 
+    /// <summary>«Ordenar»: recoloca solo lo solapado del esquema (<see cref="AutoLayoutSchematic.Arrange"/>) en un paso de deshacer. Devuelve cuántos símbolos y cables cambiaron; con 0 no hay paso.</summary>
+    public int ArrangeSchematic()
+    {
+        var (symbols, wires) = AutoLayoutSchematic.Overlaps(Circuit, Schematic, Catalog);
+        if (symbols.Count + wires.Count == 0) return 0;
+        Edit("ordenar el esquema", false, visual: true, apply: () => AutoLayoutSchematic.Arrange(Circuit, Schematic, Catalog));
+        return symbols.Count + wires.Count;
+    }
+
     /// <summary>Mueve un vértice interior de un cable del esquema; los extremos los fijan los pines.</summary>
     public void MoveWireVertex(string wireId, int index, Point2 position) => Edit($"mover el cable {wireId}", false, visual: true, apply: () =>
     {

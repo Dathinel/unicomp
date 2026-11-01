@@ -229,6 +229,14 @@ public sealed class SchematicSession(EditorSession editor)
     /// <summary>V: voltea el símbolo seleccionado.</summary>
     public bool FlipSelected() => Apply(SelectedReference, Views.FlipSymbol);
 
+    /// <summary>Ctrl+L: recoloca solo lo que se pisa, sin tocar los vértices de los demás cables. Devuelve cuántos símbolos y cables cambiaron.</summary>
+    public int Arrange()
+    {
+        var count = Views.ArrangeSchematic();
+        if (count > 0) editor.ViewsChanged();
+        return count;
+    }
+
     /// <summary>Supr: borra toda la selección (un paso de deshacer) o el cable seleccionado. Devuelve si había algo que borrar.</summary>
     public bool DeleteSelected()
     {
