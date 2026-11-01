@@ -674,13 +674,36 @@ internal sealed partial class MainWindow : Window
             throw new InvalidDataException($"Autoprueba: el multímetro lee {volts:0.00} V entre rieles (se esperaban 12).");
         }
 
+        // La guía «LED básico» describe este mismo montaje: cada paso debe estar cumplido y «Siguiente» llegar al último.
+        string dist = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, ".."));
+        var guide = GuideJson.ReadFile(Path.Combine(dist, "..", "guias", "led-basico.json"));
+        _session.OpenGuide(guide);
+        int advanced = 0;
+        while (_session.GuideNext())
+        {
+            advanced++;
+        }
+
+        var progress = _session.GuideProgress!;
+        if (!progress.Complete || advanced != guide.Steps.Count - 1 || progress.Extra.Count != 0)
+        {
+            throw new InvalidDataException($"Autoprueba: la guía avanzó {advanced} de {guide.Steps.Count - 1} pasos, completa {progress.Complete}, sobran {progress.Extra.Count}.");
+        }
+
+        var bom = Core.Bom.BillOfMaterials.Build(views.Circuit, views.Layout, views.Catalog);
+        File.WriteAllText(Path.Combine(dist, "autoprueba-bom.csv"), Core.Bom.BillOfMaterials.Csv(bom), System.Text.Encoding.UTF8);
+        if (bom.Components.Count != 3 || bom.Wires.Count != 3)
+        {
+            throw new InvalidDataException($"Autoprueba: la lista de materiales tiene {bom.Components.Count} filas de piezas y {bom.Wires.Count} de cables (se esperaban 3 y 3).");
+        }
+
         FlowButton.IsChecked = true;
         SyncModeButtons();
         Refresh();
 
         string svg = SvgWriter.Write(views.Circuit, views.Schematic, views.Catalog);
-        File.WriteAllText(Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "autoprueba.svg")), svg);
-        _selfTestReport = $"estado: {_session.Status}\nesquema: {symbols} simbolos, {schematicWires} cables, svg {svg.Length} caracteres\nled_mA: {milliamps:0.00}\nled: {snapshot.Leds[led].State}\nmultimetro_V: {volts:0.00}\nsimulados_s: {snapshot.Time:0.000}\navisos: 0\n";
+        File.WriteAllText(Path.Combine(dist, "autoprueba.svg"), svg);
+        _selfTestReport = $"estado: {_session.Status}\nesquema: {symbols} simbolos, {schematicWires} cables, svg {svg.Length} caracteres\nled_mA: {milliamps:0.00}\nled: {snapshot.Leds[led].State}\nmultimetro_V: {volts:0.00}\nsimulados_s: {snapshot.Time:0.000}\navisos: 0\nguia: {guide.Title}, {advanced + 1}/{guide.Steps.Count} pasos cumplidos\nbom: {bom.Components.Count} filas de piezas, {bom.Wires.Count} de cables\n";
         SchematicPanel.Redraw();
         _camera.Target = _session.Board.Position(new Hole("c", 15)).ToNumerics();
         _camera.Distance = 0.09f;
