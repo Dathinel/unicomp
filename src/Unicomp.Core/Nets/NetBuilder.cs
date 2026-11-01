@@ -30,6 +30,13 @@ public sealed class NetBuilder(Breadboard? board)
 
     public bool Connected(PinRef a, PinRef b) => _uf.Same(Key(Terminal.Of(a)), Key(Terminal.Of(b)));
 
+    /// <summary>Pines que comparten red con el terminal (ninguno si el hueco está libre).</summary>
+    public IEnumerable<PinRef> PinsOf(Terminal t)
+    {
+        var key = Key(t);
+        return _pins.Values.Where(p => _uf.Same(key, p.ToString())).ToList();
+    }
+
     /// <summary>Redes con al menos un pin; un pin aislado queda como red de uno.</summary>
     public IReadOnlyList<Net> Build() =>
         _uf.Groups()

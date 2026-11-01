@@ -46,6 +46,8 @@ public sealed class CircuitNodes
     }
 
     public int Node(PinRef pin) => _nodes.TryGetValue(pin, out int n) ? n : throw new KeyNotFoundException($"{pin} no está en el circuito.");
+
+    public bool TryNode(PinRef pin, out int node) => _nodes.TryGetValue(pin, out node);
 }
 
 /// <summary>Simulador montado desde un Circuit, con el elemento de cada referencia (R1 → Resistor).</summary>
@@ -62,7 +64,7 @@ public static class CircuitAnalysis
         var placements = circuit.Components.Select(c =>
         {
             var def = catalog.Get(c.DefinitionId);
-            return new ComponentPlacement(c.Reference, def, [.. def.Pins.Select(p => new PinPlacement(p.Name, nodes.Node(new(c.Reference, p.Name))))]);
+            return new ComponentPlacement(c.Reference, def, [.. def.Pins.Select(p => new PinPlacement(p.Name, nodes.Node(new(c.Reference, p.Name))))], c.Closed);
         }).ToList();
         return WarningRules.Check(placements);
     }
@@ -89,7 +91,7 @@ public static class CircuitAnalysis
                 ElectricalModel.Supply => new VoltageSource(ByRole(PinRole.PowerOut, 0), ByRole(PinRole.Ground, 1), new Dc(value)),
                 ElectricalModel.Led => Diode.Led(ByRole(PinRole.Anode, 0), ByRole(PinRole.Cathode, 1), value, e.MaxCurrent),
                 ElectricalModel.Diode => new Diode(ByRole(PinRole.Anode, 0), ByRole(PinRole.Cathode, 1)),
-                ElectricalModel.Switch => new Switch(N(def.Pins[0]), N(def.Pins.FirstOrDefault(p => N(p) != N(def.Pins[0])) ?? def.Pins[^1])),
+                ElectricalModel.Switch => new Switch(N(def.Pins[0]), N(def.Pins.FirstOrDefault(p => N(p) != N(def.Pins[0])) ?? def.Pins[^1]), c.Closed),
                 ElectricalModel.Potentiometer => new Potentiometer(N(def.Pins[0]), N(def.Pins[1]), N(def.Pins[2]), value),
                 ElectricalModel.Bjt => new Bjt(ByName("C"), ByName("B"), ByName("E"), beta: value > 0 ? value : 100),
                 ElectricalModel.Mosfet => new Mosfet(ByName("D"), ByName("G"), ByName("S"), threshold: value > 0 ? value : 2),

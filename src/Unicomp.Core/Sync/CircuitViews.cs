@@ -16,6 +16,8 @@ public sealed class CircuitViews(ComponentCatalog catalog, Assembly assembly)
     public Layout3D.Layout3D Layout => Assembly.Layout3D;
     public Schematic.Schematic Schematic => Assembly.Schematic;
     public EditHistory History { get; } = new();
+    /// <summary>Sube con cada edición, deshacer o rehacer: quien analice el Circuit sabe si cambió.</summary>
+    public int Version { get; private set; }
 
     public CircuitViews(ComponentCatalog catalog) : this(catalog, new Assembly()) { }
 
@@ -53,6 +55,13 @@ public sealed class CircuitViews(ComponentCatalog catalog, Assembly assembly)
     {
         Circuit.Wires.RemoveAll(w => w.Id == circuitWireId);
         Layout.Wires.RemoveAll(w => w.CircuitWireId == circuitWireId);
+    });
+
+    /// <summary>Abre o cierra un interruptor o pulsador.</summary>
+    public void SetClosed(string reference, bool closed) => Edit(false, () =>
+    {
+        int i = Circuit.Components.FindIndex(c => c.Reference == reference);
+        if (i >= 0) Circuit.Components[i] = Circuit.Components[i] with { Closed = closed };
     });
 
     public void MoveSymbol(string reference, Point2 position) => Edit(false, () => Schematic.Place(new SymbolPlacement(reference, position)));
@@ -97,7 +106,7 @@ public sealed class CircuitViews(ComponentCatalog catalog, Assembly assembly)
         apply();
         Reconcile(from3D);
         var after = AssemblyJson.Write(Assembly);
-        History.Execute(() => Assembly = AssemblyJson.Read(after), () => Assembly = AssemblyJson.Read(before));
+        History.Execute(() => { Assembly = AssemblyJson.Read(after); Version++; }, () => { Assembly = AssemblyJson.Read(before); Version++; });
     }
 
     /// <summary>Desde el 3D manda lo físico: cables lógicos sin unión física se quitan. Desde el esquema manda el Circuit: el 3D realiza lo que falte. Al final las dos vistas rellenan.</summary>

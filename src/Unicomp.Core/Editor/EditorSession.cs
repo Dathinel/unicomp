@@ -5,11 +5,12 @@ using Unicomp.Core.Layout3D;
 using Unicomp.Core.Nets;
 using Unicomp.Core.Serialization;
 using Unicomp.Core.Sync;
+using Unicomp.Core.Warnings;
 using Vec3 = System.Numerics.Vector3;
 
 namespace Unicomp.Core.Editor;
 
-public enum EditorMode { Select, Place, Wire }
+public enum EditorMode { Select, Place, Wire, Measure }
 
 /// <summary>Pieza a pintar: el componente y su transformación, y si está seleccionada o es el fantasma de colocar.</summary>
 public sealed record SceneInstance(string Reference, string DefinitionId, Vec3 Position, float RotationDegrees, bool Selected, bool Ghost);
@@ -17,6 +18,12 @@ public sealed record SceneInstance(string Reference, string DefinitionId, Vec3 P
 public sealed record SceneWire(string Id, WireRoute Route, string Color);
 
 public sealed record PinLabel(string Text, Vec3 Position);
+
+/// <summary>Icono de aviso sobre un componente, con el texto del aviso.</summary>
+public sealed record WarningIcon(string Reference, Vec3 Position, string Text);
+
+/// <summary>Cable con lo que circula por él para la animación: corriente (A, de Start a End si es positiva) y tensión de la red (V).</summary>
+public sealed record WireFlow(string Id, WireRoute Route, float Amps, float Volts);
 
 /// <summary>Estado del editor 3D sin interfaz: modo, fantasma, selección, cable a medias y red resaltada. La App solo traduce ratón y teclado.</summary>
 public sealed class EditorSession
@@ -37,6 +44,8 @@ public sealed class EditorSession
         _catalog = catalog;
         Views = assembly is null ? new CircuitViews(catalog) : new CircuitViews(catalog, assembly);
         Board = new Breadboard(Views.Layout.Board ?? BreadboardKind.Points830);
+        Live = new LiveSimulation(catalog);
+        Analyze();
     }
 
     public CircuitViews Views { get; private set; }
@@ -48,6 +57,13 @@ public sealed class EditorSession
     public string? Selected { get; private set; }
     public Terminal? WireStart { get; private set; }
     public string WireColor { get; set; } = WireColors[0].Name;
+    public LiveSimulation Live { get; }
+    /// <summary>Avisos del Circuit actual, al día tras cada edición.</summary>
+    public IReadOnlyList<CircuitWarning> Warnings { get; private set; } = [];
+    public Terminal? ProbeA { get; private set; }
+    public Terminal? ProbeB { get; private set; }
+    /// <summary>Texto del aviso cuyo icono está bajo el ratón.</summary>
+    public string? HoverWarning { get; private set; }
     public Hole? HoverHole { get; private set; }
     public IReadOnlyList<Hole> HoverNet { get; private set; } = [];
     /// <summary>Sube con cada cambio visible: la App vuelve a pintar cuando lo ve distinto.</summary>
@@ -66,22 +82,39 @@ public sealed class EditorSession
         Revision++;
     }
 
-    public void BeginWire()
+    public void BeginWire() => SetMode(Mode == EditorMode.Wire ? EditorMode.Select : EditorMode.Wire);
+
+    /// <summary>Multímetro: clic en un hueco o pin para cada punta.</summary>
+    public void BeginMeasure() => SetMode(Mode == EditorMode.Measure ? EditorMode.Select : EditorMode.Measure);
+
+    public void Cancel() => SetMode(EditorMode.Select);
+
+    private void SetMode(EditorMode mode)
     {
-        Mode = Mode == EditorMode.Wire ? EditorMode.Select : EditorMode.Wire;
+        Mode = mode;
         Placing = null;
         Ghost = null;
         WireStart = null;
+        ProbeA = ProbeB = null;
         Revision++;
     }
 
-    public void Cancel()
+    /// <summary>Lectura entre las dos puntas; null si falta una punta o alguna cae en un hueco sin red.</summary>
+    public Measurement? Reading
     {
-        Mode = EditorMode.Select;
-        Placing = null;
-        Ghost = null;
-        WireStart = null;
-        Revision++;
+        get
+        {
+            if (ProbeA is not { } a || ProbeB is not { } b) return null;
+            return NodeOf(a) is int na && NodeOf(b) is int nb ? Live.Measure(na, nb) : null;
+        }
+    }
+
+    private int? NodeOf(Terminal t)
+    {
+        IEnumerable<PinRef> pins = t.Pin is { } p ? [p] : AutoPlace3D.Nets(Views.Circuit, Views.Layout, _catalog).PinsOf(t);
+        foreach (var pin in pins)
+            if (Live.Node(pin) is int n) return n;
+        return null;
     }
 
     /// <summary>El ratón se movió sin botones: mueve el fantasma o resalta el hueco y su red. Devuelve si algo cambió.</summary>
@@ -94,6 +127,8 @@ public sealed class EditorSession
             var ghost = hole is { } h ? AutoPlace3D.PlacementAt(Board, _catalog.Get(id), "?", h, PlacingRotation) : null;
             if (ghost != Ghost) { Ghost = ghost; Revision++; }
         }
+        var warning = WarningIcons().FirstOrDefault(w => ray.DistanceTo(w.Position) < 0.004f)?.Text;
+        if (warning != HoverWarning) { HoverWarning = warning; Revision++; }
         var hover = HoleAt(ray, HolePickRadius);
         if (hover != HoverHole)
         {
@@ -122,13 +157,21 @@ public sealed class EditorSession
                 if (start != t) Views.Connect3D(start, t, WireColor);
                 WireStart = null;
                 break;
+            case EditorMode.Measure:
+                if (TerminalAt(ray) is not { } probe) return;
+                if (ProbeA is null || ProbeB is not null) (ProbeA, ProbeB) = (probe, null);
+                else ProbeB = probe;
+                break;
             case EditorMode.Select:
                 Selected = Pick(ray);
+                // Un pulsador o interruptor se abre y cierra con el clic.
+                if (Selected is { } s && Views.Circuit.Component(s) is { } c && _catalog.Get(c.DefinitionId).Electrical.Model == ElectricalModel.Switch)
+                    Views.SetClosed(s, !c.Closed);
                 break;
             default:
                 return;
         }
-        Revision++;
+        Changed();
     }
 
     /// <summary>R: gira 90° el fantasma o el componente seleccionado.</summary>
@@ -144,7 +187,7 @@ public sealed class EditorSession
             Views.Place3D(reference, anchor, (p.RotationDegrees + 90) % 360);
         }
         else return;
-        Revision++;
+        Changed();
     }
 
     public void DeleteSelected()
@@ -152,7 +195,7 @@ public sealed class EditorSession
         if (Selected is not { } reference) return;
         Views.RemoveComponent(reference);
         Selected = null;
-        Revision++;
+        Changed();
     }
 
     public void Undo()
@@ -187,6 +230,39 @@ public sealed class EditorSession
                 yield return new SceneWire(w.Id, route, w.Color ?? WireColors[0].Name);
     }
 
+    /// <summary>Un icono por componente con aviso, encima de su caja; varios avisos de la misma pieza van en un solo texto.</summary>
+    public IEnumerable<WarningIcon> WarningIcons()
+    {
+        foreach (var group in Warnings.GroupBy(w => w.ComponentId))
+        {
+            if (Views.Layout.PlacementOf(group.Key) is not { } p) continue;
+            float top = _catalog.Get(Views.Circuit.Component(group.Key).DefinitionId).Bounds?.Max.Y ?? 0.01f;
+            yield return new WarningIcon(group.Key, p.Position.ToNumerics() + new Vec3(0, top + 0.004f, 0), string.Join(" · ", group.Select(w => w.Message)));
+        }
+    }
+
+    /// <summary>Corriente y tensión por cada cable según la última instantánea; nada sin simulación.</summary>
+    public IEnumerable<WireFlow> Flows()
+    {
+        if (Live.Snapshot is not { } snap) yield break;
+        var nets = AutoPlace3D.Nets(Views.Circuit, Views.Layout, _catalog);
+        foreach (var w in Wires())
+        {
+            var layoutWire = Views.Layout.Wires.First(x => x.Id == w.Id);
+            if (VoltageAt(layoutWire.A) is not double a || VoltageAt(layoutWire.B) is not double b) continue;
+            // shortcut: la corriente del cable es la del primer componente de su red y va de más a menos tensión; vale para ramas en serie, no para nudos.
+            double amps = Math.Abs(nets.PinsOf(layoutWire.A).Select(p => snap.Current(p.Component)).FirstOrDefault(i => i != 0));
+            yield return new WireFlow(w.Id, w.Route, (float)(a >= b ? amps : -amps), (float)a);
+        }
+        double? VoltageAt(Terminal t)
+        {
+            IEnumerable<PinRef> pins = t.Pin is { } p ? [p] : nets.PinsOf(t);
+            foreach (var pin in pins)
+                if (snap.Voltage(pin) is double v) return v;
+            return null;
+        }
+    }
+
     /// <summary>Un rótulo por pin de cada componente colocado, en la punta del pin.</summary>
     public IEnumerable<PinLabel> PinLabels()
     {
@@ -211,6 +287,7 @@ public sealed class EditorSession
         Views = new CircuitViews(_catalog, UnicompFile.Load(stream));
         Cancel();
         Selected = null;
+        Analyze();
     }
 
     /// <summary>Pin más cercano al rayo si lo roza; si no, el hueco bajo el ratón.</summary>
@@ -263,6 +340,22 @@ public sealed class EditorSession
     {
         if (Selected is { } s && Views.Layout.PlacementOf(s) is null) Selected = null;
         WireStart = null;
+        Changed();
+    }
+
+    private (CircuitViews Views, int Version) _analyzed = (null!, -1);
+
+    /// <summary>Repinta y, si el Circuit cambió, recalcula avisos y reinicia la simulación con el nuevo.</summary>
+    private void Changed()
+    {
         Revision++;
+        if (!ReferenceEquals(_analyzed.Views, Views) || _analyzed.Version != Views.Version) Analyze();
+    }
+
+    private void Analyze()
+    {
+        _analyzed = (Views, Views.Version);
+        Warnings = CircuitAnalysis.Warnings(Views.Circuit, _catalog);
+        Live.Set(Views.Circuit);
     }
 }

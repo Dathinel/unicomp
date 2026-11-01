@@ -3,7 +3,7 @@ using Unicomp.Core.Geometry;
 
 namespace Unicomp.Core.Tests;
 
-/// <summary>Catálogo mínimo con las piezas de los labs: fuente, resistencia, LED 5 mm y ESP32 DevKit 30P.</summary>
+/// <summary>Catálogo mínimo con las piezas de los labs: fuente, resistencia, LED 5 mm, ESP32 DevKit 30P y pulsador.</summary>
 public static class TestCatalog
 {
     private static readonly Vector3 Down = new(0, -1, 0);
@@ -37,7 +37,11 @@ public static class TestCatalog
         var espFootprint = new Footprint(p, Esp32Pins.Select((n, i) => new FootprintPin(n, i % 15, i < 15 ? 0 : -9)).ToList());
         var esp = new ComponentDefinition("esp32_devkit_30p", "ESP32 DevKit 30P", "micros", "U",
             espPins, new(ElectricalModel.Microcontroller, 3.3, 3.6, 0.04), new(SymbolKind.Module, Esp32Pins), espFootprint);
-        return new ComponentCatalog(1, [source, resistor, led, esp]);
+        var button = new ComponentDefinition("pulsador", "Pulsador", "basicos", "S",
+            [new("1", PinKind.Leg, new(0, 0, 0), Down), new("2", PinKind.Leg, new(2 * p, 0, 0), Down)],
+            new(ElectricalModel.Switch, 0, 0, 0.05), new(SymbolKind.Switch),
+            new(p, [new("1", 0, 0), new("2", 2, 0)]));
+        return new ComponentCatalog(1, [source, resistor, led, esp, button]);
     }
 
     private static PinRole EspRole(string pin) => pin switch
