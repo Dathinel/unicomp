@@ -60,7 +60,8 @@ internal sealed unsafe partial class CompositionSwapChain : IDisposable
         SetScale(scaleX, scaleY);
     }
 
-    public void Present() => GpuDevice.Check(_swapChain->Present(1, 0), "Present");
+    /// <param name="syncInterval">1 espera al vsync (lo normal); 0 presenta sin esperar, para medir cuadros por segundo.</param>
+    public void Present(uint syncInterval = 1) => GpuDevice.Check(_swapChain->Present(syncInterval, 0), "Present");
 
     /// <summary>Copia el búfer trasero (lo pintado y aún no presentado) a memoria como BGRA de 8 bits, fila a fila.</summary>
     public byte[] ReadPixels()

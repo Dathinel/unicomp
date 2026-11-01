@@ -70,3 +70,33 @@ Decisión: el motor queda confirmado (D-002). Límite conocido: en astables con 
 - `TitleRasterizer` (4 archivos, ~1.960 líneas): 1 mención de FFmpeg en `.Text.cs`; depende de `Rodaje.Render` entero (fuentes, estilos). Para Unicomp basta un rasterizador de etiquetas mucho más simple: no se extrae.
 
 Decisión: el paquete compartido sería `Rodaje.Gpu` con `GpuDevice` (sin la parte D3D11VA), `CompositionSwapChain`, `ShaderCompiler` y `ShaderCache`, ~1.000 líneas, y Rodaje lo consume. Queda para cuando Daniel apruebe el plan (regla de código compartido).
+
+## 5. Cifras de partida de la fase 4 (1-nov): 20 piezas y 30 cables en la RTX 3050
+
+Tarea 0.2 de `diseno.md` §5. Montaje generado por código: fuente de 12 V, `Pulsador_6x6` cruzando el canal (girado 90° desde e32) y nueve ramas de `Resistencia_1k` + `LED_5mm_Rojo` en paralelo sobre la `Protoboard_830` (20 piezas, 30 cables, 39.178 triángulos). Dos fuentes: el exe publicado (`Unicomp.bat -Medir` → `dist\medir.txt`, Native AOT, NVIDIA GeForce RTX 3050 Laptop GPU, lienzo 924×645) y `BenchmarkTests` del Core (`-c Release`, 1000 repeticiones con `Stopwatch`; las cifras salen con `--logger "console;verbosity=detailed"`). Dos corridas del exe dieron lo mismo a ±5 %.
+
+| Cifra | Valor | Presupuesto (0.2) | Estado |
+|---|---|---|---|
+| fps orbitando 5 s sin vsync, 20 piezas y 30 cables | **8.877 fps** (0,11 ms por cuadro; pintar en CPU 0,01 ms) | ≥ 60 | holgado ×150 |
+| fps igual, simulando con la animación de corriente | **236 fps** (4,2 ms de CPU por cuadro: `RebuildFlowMesh` rehace y sube la malla de puntos cada cuadro) | ≥ 60 | holgado ×4 |
+| Tiempo hasta el primer cuadro (protoboard vacía) | **847 ms** desde que arranca el proceso (322 ms desde el constructor de la ventana: 525 ms son WinUI antes de la ventana) | ≤ 1 s | dentro, al 85 % |
+| `dist\Unicomp` | **66,9 MB en 236 archivos**, exe 9,9 MB (+ `dist\biblioteca` 17,0 MB aparte) | ≤ 80 MB | dentro |
+| Alternar el pulsador por el camino de la app (`SetClosed` → deshacer → reconciliar → avisos → `Live.Set` → paso) | **12,8 ms** (exe AOT; 19 ms en la prueba del Core) | — | ver C3 |
+| …de eso, rearmar el MNA (`Live.Set` + primer paso) | **0,06 ms** (0,12 ms en el Core: `CircuitAnalysis.Simulation` + `Rebuild` + LU) | — | despreciable |
+| Un paso de 0,1 ms simulados, simulador armado | 0,005 ms (0,013 ms en el Core) | tiempo real | holgado ×20 |
+| Una edición 3D (`AddComponent`/`Connect3D` con deshacer) | **7,2 ms** de media al montar las 50 (7,05 ms un `Connect3D` con las 20 piezas ya puestas) | < 16 ms | dentro, crece con las piezas |
+| `GuideProgress` (`GuideRunner.Evaluate`) por edición | **0,44 ms** (0,4-0,7 ms según carga) | — | despreciable |
+| `NearestHole` | **37 µs** por llamada; cada edición la llama unas 120-200 veces (`PinHoles` de todas las patas en cada pasada de `AutoPlace3D.Nets`, `Fill` y los avisos) | — | es el grueso de la edición |
+| `AutoPlace3D.Nets` / avisos con `Layout3D` / JSON del montaje ida y vuelta (deshacer) | 1,5 ms / 1,7 ms / 0,4 ms | — | — |
+| Avisos sin `Layout3D` | 0,09 ms | — | despreciable |
+| 131 GLB leídos y subidos a la GPU (477.762 triángulos) | **108 ms** con los archivos en caché de disco | — | ver B2 |
+
+### Conclusiones
+
+- **C3: no hace falta re-stamping.** Rearmar el simulador cuesta 0,06 ms; lo que cuesta alternar el pulsador (12,8 ms) es el camino de edición (instantánea JSON para deshacer, `Reconcile` con sus pasadas de `AutoPlace3D` y los avisos), no el MNA. `Stamper` se queda como está. Para el pulsador mantenido y el potenciómetro por rueda (muchos eventos por segundo) lo que conviene es que la interacción en vivo no pase por `CircuitViews.Edit`: cambiar el valor directamente en `Live` (o en el elemento del simulador) y dejar un solo paso de deshacer al soltar. Con eso cada cambio cuesta lo que un rearmado, 0,06 ms.
+- **B2: entra de sobra.** Las 131 mallas se cargan en 108 ms (0,8 ms por pieza) y un cuadro entero con 20 piezas tarda 0,1 ms de GPU, así que 131 miniaturas de 64×64 con lectura a CPU (`Map` sincroniza la GPU, del orden de 0,2-1 ms cada una) rondan los 0,3 s incluso seguidas; por lotes de 10 entre cuadros son unos 10 ms por cuadro y los 30 fps no peligran. La caché PNG por hash sigue valiendo para el disco frío (17 MB de GLB), no para el presupuesto de 2 s.
+- **Lo que sí hay que vigilar: el coste por edición.** 7-19 ms con 20 piezas, lineal con el número de patas, porque cada pasada de `PinHoles` recorre los 830 huecos por pata (`Breadboard.NearestHole`) y una edición hace 4-6 pasadas. Con 40 piezas se pasa de un cuadro. El arreglo es corto y previo a C1 (que quería sacar avisos y `GuideProgress` del hilo de UI: no hace falta, pesan 1,7 y 0,4 ms): `NearestHole` en O(1) invirtiendo `Position` (columna y fila por redondeo al paso) o `PinHoles` cacheado por colocación. Entra como tarea de la ronda 0.
+- **`GuideProgress`** se reevalúa en cada acceso al getter (`GuideMarkers` lo llama en cada repintado): 0,4 ms no se notan, así que el «incremental» de C2 se reduce a cachearlo por `ElectricalVersion`.
+- **Hallazgo para C2:** `guias\led-con-pulsador.json` dice «pata 1 en j10 (la 2 queda en e10)», pero las patas 1-2 del `Pulsador_6x6` real van a 4,5 mm (dos pasos), no cruzan el canal: desde j la 2 cae en el riel `top-` y la 4 fuera de la protoboard (el primer intento de este montaje dio 0 LED encendidos por eso). La colocación correcta es girado 90° a caballo del canal (1/3 a un lado, 2/4 al otro). `GuideValidator` debe detectarlo y la guía corregirse.
+
+Presupuestos fijados: ≥ 60 fps (hoy 236 con animación), `dist\Unicomp` ≤ 80 MB (hoy 66,9), primer cuadro ≤ 1 s (hoy 0,85: D5 mide el splash contra esta cifra) y, nuevo, **≤ 2 ms por edición con 20 piezas** una vez arreglado `NearestHole`.
