@@ -55,13 +55,13 @@ internal sealed class Thumbnails
     /// <summary>El GLB cambió: la próxima petición de esa pieza se pinta de nuevo.</summary>
     public void Invalidate(string glbPath) => Cache.Invalidate(glbPath);
 
-    private Task<byte[]?> RenderPngAsync(ComponentDefinition definition)
+    private Task<byte[]?> RenderPngAsync(ComponentDefinition definition, string glbHash)
     {
         try
         {
             // PngWriter y no PngImage: el BitmapEncoder de WinRT, llamado decenas de veces seguidas entre cuadros bajo Native AOT,
             // mataba la app con un error «stowed» (0xC000027B) sin excepción gestionada; el PNG propio es síncrono y no toca WinRT.
-            return Task.FromResult<byte[]?>(PngWriter.Encode(_view.RenderComponent(definition, Size), Size, Size));
+            return Task.FromResult<byte[]?>(PngWriter.Encode(_view.RenderComponent(definition, Size, glbHash), Size, Size));
         }
         catch (Exception ex) when (ex is IOException or InvalidDataException or System.Text.Json.JsonException or InvalidOperationException)
         {

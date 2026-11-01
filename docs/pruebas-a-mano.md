@@ -20,6 +20,7 @@ Lo que el verificador no pudo juzgar, un recorrido por tarea; las capturas de re
 4. **Celda:** pista con la descripción y los pines al pasar el ratón; clic derecho da Colocar · Favorito · Ficha…; doble clic abre la Ficha (pines con su papel, límites, huella, guías que la usan) y «Colocar» desde ella arranca el fantasma. Editar › Ficha del componente… y el menú contextual de una pieza clavada abren la de la seleccionada.
 5. **Arrastrar:** arrastra una resistencia desde el catálogo hasta la protoboard: el fantasma sigue al puntero y al soltar sobre un hueco libre se clava (la barra lo dice); sobre un hueco ocupado no se clava y la barra explica por qué; soltar sobre el esquema añade el símbolo.
 6. **Miniaturas (B2):** cada celda muestra la pieza renderizada en 3D con fondo transparente en vez del gris con las iniciales (captura de referencia `dist\autoprueba-catalogo.png`), y al reabrir la app salen al instante (caché en disco). En frío, el primer lote baja a 10 fps un instante: di si se nota el tirón en el primer segundo tras abrir.
+7. **Biblioteca regenerada en caliente:** con la app abierta, corre `build\exportar-biblioteca.py` (o toca un `.glb` de `dist\biblioteca`) y cambia el texto de búsqueda del catálogo: la celda de esa pieza se repinta con el modelo nuevo (no con el viejo bajo otro nombre en `miniaturas\`). Con `%LOCALAPPDATA%\Unicomp\miniaturas` convertida en archivo de solo lectura, el catálogo abre con las celdas grises, sin colgarse ni avisar en cada pieza.
 
 ### B3: inicio, recientes y autoguardado
 

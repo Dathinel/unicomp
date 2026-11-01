@@ -26,7 +26,6 @@ Preguntas para Daniel: ¿colisión de cuerpos entre piezas o solo huecos?; ¿rie
 
 Por gravedad; cada uno con su prueba que antes fallaba. Los arreglos del núcleo (codex), RB-App y RB-Esquema están unidos y verificados el 1-nov (`CHANGELOG.md`); quedan:
 
-- `ThumbnailCache` ~73: si falla la escritura, la petición queda en `_pending` sin completar. `Assembly3DView.MeshFor` reutiliza la malla GPU por id: un GLB regenerado puede guardar la miniatura vieja con el hash nuevo. **Tras unir la rama de agy** (toca los mismos archivos).
 - Estructura: el ciclo de recuperación (ruta, versiones, copia pendiente) vive repartido entre parciales de `MainWindow` sin pruebas: servicio de documento sin WinUI (tarea para C o D6).
 
 Preguntas nuevas para Daniel: al cambiar de modelo por valor, ¿basta compartir prefijo, modelo eléctrico y pines, o deben coincidir también límites, polaridad y familia (y pedir confirmación si cambian)?; ¿la separación de patas es libre o debe respetar el largo del alambre de cada pieza?; ¿una medida anotada sigue a la pieza al renombrarla o borrarla, o conserva los nombres históricos?
