@@ -54,7 +54,7 @@
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" MinHeight="240" />
-            <RowDefinition Height="8" />
+            <RowDefinition Height="Auto" />
             <RowDefinition x:Name="BenchRow" Height="0" />
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
@@ -167,8 +167,9 @@
             </Border>
         </Grid>
 
-        <rodaje:PaneSplitter x:Name="BenchSplitter" Grid.Row="4" ResizesColumn="False" ShowGrip="True" TargetIndex="5" GrowsTowardEnd="False" MinSize="120" MaxSize="1400" ReserveForStar="240"
-                            ToolTipService.ToolTip="Arrastra para cambiar el alto del banco. Doble clic: plegar o desplegar" AutomationProperties.Name="Separador del lienzo y el banco" />
+        <!-- MinSize 0: arrastrarlo hasta abajo cierra el banco (BenchLayout.AfterDrag); el alto mínimo lo repone ApplyBenchShare. Se oculta con el banco. -->
+        <rodaje:PaneSplitter x:Name="BenchSplitter" Grid.Row="4" Height="8" ResizesColumn="False" ShowGrip="True" TargetIndex="5" GrowsTowardEnd="False" MinSize="0" MaxSize="1400" ReserveForStar="240"
+                            ToolTipService.ToolTip="Arrastra para cambiar el alto del banco; hasta abajo lo cierra. Doble clic: cerrar (Ctrl+B lo reabre)" AutomationProperties.Name="Separador del lienzo y el banco" />
 
         <bench:BenchView x:Name="Bench" Grid.Row="5" Visibility="Collapsed" />
 

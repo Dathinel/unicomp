@@ -119,7 +119,7 @@ Lista agrupada por `Severity` (ya existe en `CircuitWarning`) con icono distinto
 | mode | select / wire / measure / hand / cancel | S / W / M / H / Esc |
 | view | assembly / schematic / split / cycle | Ctrl+1 / Ctrl+2 / Ctrl+3 / Ctrl+Tab |
 | view | fit / top / centerSelection / zoomIn / zoomOut / zoom100 | F / 7 / Ctrl+Inicio / + / − / Ctrl+0 |
-| view | grid / pinLabels / catalog / rightPanel / bench / presentation / searchCatalog | G / L / F7 / F8 / F9 / Ctrl+Mayús+P / Ctrl+F |
+| view | grid / pinLabels / catalog / rightPanel / bench / presentation / searchCatalog | G / L / F7 / F8 / Ctrl+B (y F9) / Ctrl+Mayús+P / Ctrl+F |
 | sim | toggle / pause / step / reset / flow | F5 (y Espacio en el lienzo) / Mayús+F5 / F6 / Ctrl+F5 / I |
 | guide | next / previous | Ctrl+→ / Ctrl+← |
 | help | shortcuts / tour / hints / updates / about | F1 / — / — / — / — |

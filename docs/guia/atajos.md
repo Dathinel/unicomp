@@ -67,7 +67,7 @@ Sin tecla de fábrica: Ficha del componente…, Ver en esquema, Ver en montaje, 
 | Nombres de pines | L |
 | Catálogo | F7 |
 | Panel derecho | F8 |
-| Banco | F9 |
+| Banco | Ctrl+B, F9 |
 | Presentación | Ctrl+Mayús+P |
 | Buscar en el catálogo | Ctrl+F |
 

@@ -94,7 +94,7 @@ public static class ShortcutCatalog
         A("view.layerGuide", "Capa de marcadores de guía"),
         A("view.catalog", "Catálogo", "F7"),
         A("view.rightPanel", "Panel derecho", "F8"),
-        A("view.bench", "Banco", "F9"),
+        A("view.bench", "Banco", "Ctrl+B", "F9"),
         A("view.presentation", "Presentación", "Ctrl+Mayús+P"),
         A("view.searchCatalog", "Buscar en el catálogo", "Ctrl+F"),
         A("view.scale90", "Escala 90 %"),

@@ -53,4 +53,20 @@ public sealed class LayoutTests
         Assert.Equal(0.25, BenchLayout.Normalize(double.NaN));
         Assert.Equal(BenchLayout.MaxShare, BenchLayout.Normalize(2));
     }
+
+    /// <summary>B13: el separador arrastrado hasta abajo cierra el banco del todo y, al reabrirlo, vuelve con la proporción de antes.</summary>
+    [Fact]
+    public void Dragging_the_splitter_to_the_bottom_closes_the_bench_and_reopening_keeps_its_share()
+    {
+        Assert.Equal((true, 0.3), BenchLayout.AfterDrag(0, 900, 0.3));
+        Assert.Equal((true, 0.3), BenchLayout.AfterDrag(BenchLayout.CloseBelow - 1, 900, 0.3));
+        Assert.Equal((true, 0.25), BenchLayout.AfterDrag(0, 900, double.NaN));
+        // Soltarlo por encima del umbral lo deja abierto con la proporción nueva (nunca por debajo de la mínima).
+        Assert.Equal((false, BenchLayout.MinShare), BenchLayout.AfterDrag(BenchLayout.CloseBelow, 900, 0.3));
+        Assert.Equal((false, 0.3), BenchLayout.AfterDrag(270, 900, 0.5));
+        // Reabrir tras cerrarlo del todo: la misma altura que tenía.
+        (bool closed, double share) = BenchLayout.AfterDrag(0, 900, 0.3);
+        Assert.True(closed);
+        Assert.Equal(270, BenchLayout.Height(share, 900, 100));
+    }
 }

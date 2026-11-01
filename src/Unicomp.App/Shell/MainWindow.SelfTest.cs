@@ -193,7 +193,8 @@ internal sealed partial class MainWindow
             string theme = await SelfTestThemeAsync(dist);
             string inspector = await SelfTestInspectorAsync(Path.Combine(dist, "autoprueba-inspector.png"));
             string wires = await SelfTestWiresAsync(dist);
-            string report = $"gpu: {Canvas.Assembly.AdapterName}\ncuadros: {Canvas.Assembly.FramesPainted}\ntriangulos: {Canvas.Assembly.Triangles}\nms: {_selfTest!.ElapsedMilliseconds}\npng: {width}x{height}\n{alpha}{notices}{views}{arrange}{_selfTestCatalog}{sheet}{thumbnails}{catalog}{autosave}{fc51}{theme}{inspector}{wires}{_selfTestReport}";
+            string bench = await SelfTestBenchAsync(Path.Combine(dist, "autoprueba-sin-banco.png"));
+            string report = $"gpu: {Canvas.Assembly.AdapterName}\ncuadros: {Canvas.Assembly.FramesPainted}\ntriangulos: {Canvas.Assembly.Triangles}\nms: {_selfTest!.ElapsedMilliseconds}\npng: {width}x{height}\n{alpha}{notices}{views}{arrange}{_selfTestCatalog}{sheet}{thumbnails}{catalog}{autosave}{fc51}{theme}{inspector}{wires}{bench}{_selfTestReport}";
             File.WriteAllText(Path.Combine(dist, "autoprueba.txt"), report);
             Environment.Exit(0);
         }
@@ -730,6 +731,45 @@ internal sealed partial class MainWindow
         var camera = new OrbitCamera { Target = placement.Position.ToNumerics(), Distance = 0.17f, Yaw = 0.55f, Pitch = 0.5f };
         File.WriteAllBytes(Path.Combine(dist, "autoprueba-cables.png"), await PngImage.EncodeAsync(Canvas.Assembly.RenderScene(1280, 720, camera), 1280, 720, BitmapAlphaMode.Premultiplied));
         return $"cables: arco de f26 a f50 a {apex * 1000:0.0} mm sobre el ESP32 (caja hasta {box.Max.Y * 1000:0.0} mm), puente d51-d55 por defecto, recto b24-i24; paleta de {painted} colores; captura 1280x720\n";
+    }
+
+    /// <summary>
+    /// B13: Ver › Banco (Ctrl+B) abre el banco con su separador y lo cierra del todo (fila a 0 y separador oculto); soltar el separador
+    /// abajo lo cierra conservando la proporción; Medir lo reabre solo si «Abrir el banco al medir» lo permite. Captura sin banco.
+    /// </summary>
+    private async Task<string> SelfTestBenchAsync(string pngPath)
+    {
+        AppSettings s = _settings.Current;
+        bool Open() => !s.BenchCollapsed && Bench.Visibility == Visibility.Visible && BenchSplitter.Visibility == Visibility.Visible && BenchRow.Height.Value > 0;
+        bool Closed() => s.BenchCollapsed && Bench.Visibility == Visibility.Collapsed && BenchSplitter.Visibility == Visibility.Collapsed && BenchRow.Height.Value == 0;
+        if (!s.BenchCollapsed) Invoke("view.bench");
+        Invoke("view.bench");
+        bool opened = Open();
+        double height = BenchRow.Height.Value;
+        double share = s.BenchShare;
+        OnBenchResized(0);
+        bool closedByDrag = Closed() && s.BenchShare == share;
+        OnBenchResized(height + 40);
+        bool reopenedByDrag = Open() && BenchRow.Height.Value > height;
+        OnBenchResized(0);
+        Invoke("mode.measure");
+        bool reopenedByMeasure = Open();
+        Invoke("mode.cancel");
+        Invoke("view.bench");
+        s.OpenBenchOnMeasure = false;
+        Invoke("mode.measure");
+        bool keptClosed = Closed();
+        s.OpenBenchOnMeasure = true;
+        Invoke("mode.cancel");
+        if (!opened || !closedByDrag || !reopenedByDrag || !reopenedByMeasure || !keptClosed)
+        {
+            throw new InvalidDataException($"Autoprueba: banco abierto con Ctrl+B {opened} ({height} px), cerrado al soltar abajo {closedByDrag} (proporción {s.BenchShare:0.00} de {share:0.00}), reabierto al soltar {reopenedByDrag}, reabierto por Medir {reopenedByMeasure}, cerrado con la preferencia apagada {keptClosed}.");
+        }
+
+        await Task.Delay(300);
+        byte[] pixels = WindowCapture.Capture(_hwnd, out int w, out int h);
+        File.WriteAllBytes(pngPath, await PngImage.EncodeAsync(pixels, w, h));
+        return $"banco: Ctrl+B lo abre a {height} px (proporción {share:0.00}) y soltar el separador abajo lo cierra del todo conservándola; Medir lo reabre y con «Abrir el banco al medir» apagado no; captura sin banco {w}x{h}\n";
     }
 
     private static IEnumerable<DependencyObject> Descendants(DependencyObject root)

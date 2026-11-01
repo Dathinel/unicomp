@@ -10,6 +10,15 @@ internal static class BenchLayout
     public const double MinCenter = 240;
     public const double MinShare = 0.1;
     public const double MaxShare = 0.6;
+    /// <summary>Soltar el separador con el banco más bajo que esto (arrastrado hasta abajo) lo cierra del todo.</summary>
+    public const double CloseBelow = MinHeight / 2;
+
+    /// <summary>
+    /// Lo que queda tras soltar el separador a <paramref name="height"/>: cerrado del todo si se arrastró hasta abajo, con la
+    /// proporción de antes para que al reabrir vuelva igual; si no, abierto con la proporción nueva.
+    /// </summary>
+    public static (bool Closed, double Share) AfterDrag(double height, double windowHeight, double previousShare) =>
+        height < CloseBelow ? (true, Normalize(previousShare)) : (false, ShareOf(height, windowHeight));
 
     /// <summary><paramref name="others"/> es lo que miden las demás filas (barras, separador, estado).</summary>
     public static double Height(double share, double windowHeight, double others)

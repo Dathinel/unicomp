@@ -17,6 +17,8 @@
                     <RadioButton Content="Osciloscopio" Tag="osciloscopio" Style="{StaticResource PanelTabStyle}" Checked="OnTabChecked" />
                     <RadioButton Content="Materiales" Tag="materiales" Style="{StaticResource PanelTabStyle}" Checked="OnTabChecked" />
                 </StackPanel>
+                <Button Style="{StaticResource ToolButtonStyle}" HorizontalAlignment="Right" Margin="0,0,4,0" Content="{StaticResource CloseIcon}" Tag="view.bench" Click="OnActionClick"
+                        ToolTipService.ToolTip="Cerrar el banco (Ctrl+B)" AutomationProperties.Name="Cerrar el banco" />
             </Grid>
             <Grid Grid.Row="1" Padding="12,8">
                 <StackPanel x:Name="MultimeterPage" Spacing="4">
