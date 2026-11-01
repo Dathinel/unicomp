@@ -12,10 +12,14 @@ public sealed record SymbolPin(string Name, Point2 End, string? Label = null);
 /// <summary>Símbolo normalizado en unidades de rejilla, con el origen en su centro y sin girar: el que dibujan la App y el SVG.</summary>
 public sealed record SymbolShape(IReadOnlyList<Segment> Lines, IReadOnlyList<SymbolPin> Pins, Point2 LabelAnchor)
 {
-    public (Point2 Min, Point2 Max) Bounds()
+    public (Point2 Min, Point2 Max) Bounds() => Bounds(new SymbolPlacement("", default));
+
+    /// <summary>Caja en coordenadas del esquema, ya girado y volteado.</summary>
+    public (Point2 Min, Point2 Max) Bounds(SymbolPlacement placement)
     {
-        var pts = Lines.SelectMany(l => new[] { l.A, l.B }).Concat(Pins.Select(p => p.End)).ToList();
-        if (pts.Count == 0) return (new Point2(-1, -1), new Point2(1, 1));
+        ArgumentNullException.ThrowIfNull(placement);
+        var pts = Lines.SelectMany(l => new[] { l.A, l.B }).Concat(Pins.Select(p => p.End)).Select(placement.ToWorld).ToList();
+        if (pts.Count == 0) return (placement.ToWorld(new Point2(-1, -1)), placement.ToWorld(new Point2(1, 1)));
         return (new Point2(pts.Min(p => p.X), pts.Min(p => p.Y)), new Point2(pts.Max(p => p.X), pts.Max(p => p.Y)));
     }
 }
@@ -49,6 +53,19 @@ public static class SymbolShapes
         (double factor, string prefix)[] scale = [(1e6, "M"), (1e3, "k"), (1, ""), (1e-3, "m"), (1e-6, "µ"), (1e-9, "n"), (1e-12, "p")];
         var (f, p) = scale.FirstOrDefault(s => v >= s.factor * 0.9999, scale[^1]);
         return (v / f).ToString("0.##", CultureInfo.InvariantCulture) + " " + p + unit;
+    }
+
+    /// <summary>Lee «4.7k», «100 nF», «12V» o «330»; null si no es un número.</summary>
+    public static double? ParseValue(string text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        var t = text.Trim().TrimEnd('Ω', 'F', 'V', 'H', 'f', 'v', 'h').Replace("ohm", "", StringComparison.OrdinalIgnoreCase).Replace(',', '.').Trim();
+        if (t.Length == 0) return null;
+        (char prefix, double factor)[] scale = [('M', 1e6), ('k', 1e3), ('K', 1e3), ('m', 1e-3), ('u', 1e-6), ('µ', 1e-6), ('n', 1e-9), ('p', 1e-12)];
+        var factor = 1.0;
+        foreach (var (c, f) in scale)
+            if (t[^1] == c) { factor = f; t = t[..^1].Trim(); break; }
+        return double.TryParse(t, NumberStyles.Float, CultureInfo.InvariantCulture, out var v) && v > 0 ? v * factor : null;
     }
 
     private static Segment S(float x1, float y1, float x2, float y2) => new(new Point2(x1, y1), new Point2(x2, y2));

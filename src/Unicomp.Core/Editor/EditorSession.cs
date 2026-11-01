@@ -9,12 +9,12 @@ using Vec3 = System.Numerics.Vector3;
 
 namespace Unicomp.Core.Editor;
 
-public enum EditorMode { Select, Place, Wire }
+public enum EditorMode { Select, Place, Wire, Move }
 
 /// <summary>Pieza a pintar: el componente y su transformación, y si está seleccionada o es el fantasma de colocar.</summary>
 public sealed record SceneInstance(string Reference, string DefinitionId, Vec3 Position, float RotationDegrees, bool Selected, bool Ghost);
 
-public sealed record SceneWire(string Id, WireRoute Route, string Color);
+public sealed record SceneWire(string Id, WireRoute Route, string Color, bool Selected = false);
 
 public sealed record PinLabel(string Text, Vec3 Position);
 
@@ -29,6 +29,7 @@ public sealed class EditorSession
     ];
 
     private const float PinPickRadius = 0.0015f;
+    private const float WirePickRadius = 0.0015f;
     private const float HolePickRadius = Breadboard.Pitch;
     private readonly ComponentCatalog _catalog;
 
@@ -42,56 +43,76 @@ public sealed class EditorSession
     public CircuitViews Views { get; private set; }
     public Breadboard Board { get; }
     public EditorMode Mode { get; private set; }
+    /// <summary>Definición del fantasma: lo que se coloca o lo que se está moviendo.</summary>
     public string? Placing { get; private set; }
+    /// <summary>Componente que se arrastra en modo Move.</summary>
+    public string? Moving { get; private set; }
     public float PlacingRotation { get; private set; }
     public Placement? Ghost { get; private set; }
     public string? Selected { get; private set; }
+    public string? SelectedWire { get; private set; }
     public Terminal? WireStart { get; private set; }
     public string WireColor { get; set; } = WireColors[0].Name;
     public Hole? HoverHole { get; private set; }
     public IReadOnlyList<Hole> HoverNet { get; private set; } = [];
+    /// <summary>Último aviso al usuario (hueco ocupado…); se borra en la siguiente acción.</summary>
+    public string? Notice { get; private set; }
     /// <summary>Sube con cada cambio visible: la App vuelve a pintar cuando lo ve distinto.</summary>
     public int Revision { get; private set; }
+    private Vec3? _cursor;
 
     public string Status => $"{Views.Circuit.Components.Count} componentes, {Views.Layout.Wires.Count} cables";
 
     public void BeginPlace(string definitionId)
     {
         _catalog.Get(definitionId);
+        Cancel();
         Mode = EditorMode.Place;
         Placing = definitionId;
-        PlacingRotation = 0;
-        Ghost = null;
-        WireStart = null;
-        Revision++;
     }
 
     public void BeginWire()
     {
-        Mode = Mode == EditorMode.Wire ? EditorMode.Select : EditorMode.Wire;
-        Placing = null;
-        Ghost = null;
-        WireStart = null;
+        var wire = Mode != EditorMode.Wire;
+        Cancel();
+        if (wire) Mode = EditorMode.Wire;
+    }
+
+    /// <summary>Botón pulsado sobre un componente clavado: empieza a arrastrarlo. Devuelve si hay algo que mover.</summary>
+    public bool BeginMove(Ray ray)
+    {
+        if (Mode != EditorMode.Select || Pick(ray) is not { } reference || Views.Layout.PlacementOf(reference) is not { Anchor: not null } p) return false;
+        Mode = EditorMode.Move;
+        Moving = reference;
+        Placing = Views.Circuit.Component(reference).DefinitionId;
+        PlacingRotation = p.RotationDegrees;
+        Ghost = p;
+        Selected = reference;
+        SelectedWire = null;
         Revision++;
+        return true;
     }
 
     public void Cancel()
     {
         Mode = EditorMode.Select;
         Placing = null;
+        Moving = null;
+        PlacingRotation = 0;
         Ghost = null;
         WireStart = null;
+        Notice = null;
         Revision++;
     }
 
-    /// <summary>El ratón se movió sin botones: mueve el fantasma o resalta el hueco y su red. Devuelve si algo cambió.</summary>
+    /// <summary>El ratón se movió: mueve el fantasma, el extremo del cable a medias o resalta el hueco y su red. Devuelve si algo cambió.</summary>
     public bool MoveCursor(Ray ray)
     {
         var before = Revision;
-        if (Mode == EditorMode.Place && Placing is { } id)
+        if (Mode is EditorMode.Place or EditorMode.Move && Placing is { } id)
         {
             var hole = HoleAt(ray, HolePickRadius * 50);
-            var ghost = hole is { } h ? AutoPlace3D.PlacementAt(Board, _catalog.Get(id), "?", h, PlacingRotation) : null;
+            var ghost = hole is { } h ? AutoPlace3D.PlacementAt(Board, _catalog.Get(id), Moving ?? "?", h, PlacingRotation) : null;
             if (ghost != Ghost) { Ghost = ghost; Revision++; }
         }
         var hover = HoleAt(ray, HolePickRadius);
@@ -101,29 +122,48 @@ public sealed class EditorSession
             HoverNet = hover is { } hh ? NetHoles(hh) : [];
             Revision++;
         }
+        if (WireStart is not null)
+        {
+            var cursor = TerminalAt(ray) is { } t ? TerminalPosition(t) : ray.HitPlaneY(0) is { } d ? ray.At(d) : null;
+            if (cursor != _cursor) { _cursor = cursor; Revision++; }
+        }
         return Revision != before;
     }
 
     public void Click(Ray ray)
     {
+        Notice = null;
         switch (Mode)
         {
             case EditorMode.Place when Placing is { } id && Ghost?.Anchor is { } anchor:
-                var def = _catalog.Get(id);
-                if (!AutoPlace3D.PinHoles(Ghost, def).All(x => Board.IsValid(x.Hole))) return;
+                if (!Fits(Ghost, _catalog.Get(id), null)) return;
                 Selected = Views.AddComponent(id, anchor3D: anchor, rotation3D: PlacingRotation);
+                SelectedWire = null;
                 Mode = EditorMode.Select;
+                Placing = null;
+                Ghost = null;
+                break;
+            case EditorMode.Move when Moving is { } moving:
+                var current = Views.Layout.PlacementOf(moving)!;
+                if (Ghost?.Anchor is { } target && (target != current.Anchor || PlacingRotation != current.RotationDegrees))
+                {
+                    if (!Fits(Ghost, _catalog.Get(Placing!), moving)) return;
+                    Views.Place3D(moving, target, PlacingRotation);
+                }
+                Mode = EditorMode.Select;
+                Moving = null;
                 Placing = null;
                 Ghost = null;
                 break;
             case EditorMode.Wire:
                 if (TerminalAt(ray) is not { } t) return;
-                if (WireStart is not { } start) { WireStart = t; break; }
+                if (WireStart is not { } start) { WireStart = t; _cursor = TerminalPosition(t); break; }
                 if (start != t) Views.Connect3D(start, t, WireColor);
                 WireStart = null;
                 break;
             case EditorMode.Select:
-                Selected = Pick(ray);
+                SelectedWire = PickWire(ray);
+                Selected = SelectedWire is null ? Pick(ray) : null;
                 break;
             default:
                 return;
@@ -134,14 +174,18 @@ public sealed class EditorSession
     /// <summary>R: gira 90° el fantasma o el componente seleccionado.</summary>
     public void Rotate()
     {
-        if (Mode == EditorMode.Place)
+        Notice = null;
+        if (Mode is EditorMode.Place or EditorMode.Move)
         {
             PlacingRotation = (PlacingRotation + 90) % 360;
-            if (Ghost?.Anchor is { } h && Placing is { } id) Ghost = AutoPlace3D.PlacementAt(Board, _catalog.Get(id), "?", h, PlacingRotation);
+            if (Ghost?.Anchor is { } h && Placing is { } id) Ghost = AutoPlace3D.PlacementAt(Board, _catalog.Get(id), Moving ?? "?", h, PlacingRotation);
         }
         else if (Selected is { } reference && Views.Layout.PlacementOf(reference) is { Anchor: { } anchor } p)
         {
-            Views.Place3D(reference, anchor, (p.RotationDegrees + 90) % 360);
+            var def = _catalog.Get(Views.Circuit.Component(reference).DefinitionId);
+            var rotation = (p.RotationDegrees + 90) % 360;
+            if (!Fits(AutoPlace3D.PlacementAt(Board, def, reference, anchor, rotation), def, reference)) return;
+            Views.Place3D(reference, anchor, rotation);
         }
         else return;
         Revision++;
@@ -149,9 +193,11 @@ public sealed class EditorSession
 
     public void DeleteSelected()
     {
-        if (Selected is not { } reference) return;
-        Views.RemoveComponent(reference);
+        if (Selected is { } reference) Views.RemoveComponent(reference);
+        else if (SelectedWire is { } wire) Views.Disconnect3D(wire);
+        else return;
         Selected = null;
+        SelectedWire = null;
         Revision++;
     }
 
@@ -176,15 +222,23 @@ public sealed class EditorSession
     {
         foreach (var p in Views.Layout.Placements)
             yield return new SceneInstance(p.Reference, Views.Circuit.Component(p.Reference).DefinitionId, p.Position.ToNumerics(), p.RotationDegrees, p.Reference == Selected, false);
-        if (Ghost is { } g && Placing is { } id)
-            yield return new SceneInstance("?", id, g.Position.ToNumerics(), g.RotationDegrees, false, true);
+        if (Ghost is { } g && Placing is { } id && (Moving is null || g.Anchor != Views.Layout.PlacementOf(Moving)?.Anchor || g.RotationDegrees != Views.Layout.PlacementOf(Moving)?.RotationDegrees))
+            yield return new SceneInstance(Moving ?? "?", id, g.Position.ToNumerics(), g.RotationDegrees, false, true);
     }
 
     public IEnumerable<SceneWire> Wires()
     {
         foreach (var w in Views.Layout.Wires)
             if (AutoPlace3D.Route(w, Views.Circuit, Views.Layout, _catalog) is { } route)
-                yield return new SceneWire(w.Id, route, w.Color ?? WireColors[0].Name);
+                yield return new SceneWire(w.Id, route, w.Color ?? WireColors[0].Name, w.Id == SelectedWire);
+    }
+
+    /// <summary>Cable a medias, del primer terminal al ratón; null si no hay.</summary>
+    public SceneWire? PendingWire()
+    {
+        if (WireStart is not { } start || TerminalPosition(start) is not { } a || _cursor is not { } b) return null;
+        var route = new WireRoute(Vector3.From(a), Vector3.Up, Vector3.From(b), Vector3.Up, MathF.Max(0.01f, Vec3.Distance(a, b) * 0.4f));
+        return new SceneWire("?", route, WireColor);
     }
 
     /// <summary>Un rótulo por pin de cada componente colocado, en la punta del pin.</summary>
@@ -204,6 +258,26 @@ public sealed class EditorSession
         return AutoPlace3D.PinPosition(p, _catalog.Get(Views.Circuit.Component(pin.Component).DefinitionId).Pin(pin.Pin)).Position.ToNumerics();
     }
 
+    /// <summary>Caja de la protoboard y de todo lo colocado, para encuadrar la cámara.</summary>
+    public Aabb SceneBounds()
+    {
+        var min = new Vec3(float.MaxValue);
+        var max = new Vec3(float.MinValue);
+        foreach (var h in Board.Holes())
+        {
+            var p = Board.Position(h).ToNumerics();
+            min = Vec3.Min(min, p - new Vec3(Breadboard.Pitch, Breadboard.SurfaceHeight, Breadboard.Pitch));
+            max = Vec3.Max(max, p + new Vec3(Breadboard.Pitch, 0, Breadboard.Pitch));
+        }
+        foreach (var p in Views.Layout.Placements)
+        {
+            var box = BoxOf(p);
+            min = Vec3.Min(min, box.Min.ToNumerics());
+            max = Vec3.Max(max, box.Max.ToNumerics());
+        }
+        return new Aabb(Vector3.From(min), Vector3.From(max));
+    }
+
     public void Save(Stream stream, byte[]? thumbnailPng) => UnicompFile.Save(stream, Views.Assembly, thumbnailPng);
 
     public void Load(Stream stream)
@@ -211,6 +285,7 @@ public sealed class EditorSession
         Views = new CircuitViews(_catalog, UnicompFile.Load(stream));
         Cancel();
         Selected = null;
+        SelectedWire = null;
     }
 
     /// <summary>Pin más cercano al rayo si lo roza; si no, el hueco bajo el ratón.</summary>
@@ -234,12 +309,39 @@ public sealed class EditorSession
         string? best = null;
         float bestT = float.MaxValue;
         foreach (var p in Views.Layout.Placements)
-        {
-            var def = _catalog.Get(Views.Circuit.Component(p.Reference).DefinitionId);
-            var box = (def.Bounds ?? new Aabb(new Vector3(-0.005f, -0.005f, -0.005f), new Vector3(0.005f, 0.005f, 0.005f))).Placed(p.Position.ToNumerics(), p.RotationDegrees);
-            if (ray.HitAabb(box) is { } t && t < bestT) (best, bestT) = (p.Reference, t);
-        }
+            if (ray.HitAabb(BoxOf(p)) is { } t && t < bestT) (best, bestT) = (p.Reference, t);
         return best;
+    }
+
+    /// <summary>Cable cuyo tubo roza el rayo: distancia al eje de la bezier, muestreada.</summary>
+    public string? PickWire(Ray ray)
+    {
+        string? best = null;
+        float bestDistance = WirePickRadius;
+        foreach (var w in Wires())
+            // shortcut: 48 muestras por cable, de sobra con cables de centímetros; se cambia a distancia rayo-segmento si hay cientos de cables
+            for (var i = 0; i <= 48; i++)
+            {
+                float d = ray.DistanceTo(w.Route.At(i / 48f).ToNumerics());
+                if (d < bestDistance) (best, bestDistance) = (w.Id, d);
+            }
+        return best;
+    }
+
+    private Aabb BoxOf(Placement p)
+    {
+        var def = _catalog.Get(Views.Circuit.Component(p.Reference).DefinitionId);
+        return (def.Bounds ?? new Aabb(new Vector3(-0.005f, -0.005f, -0.005f), new Vector3(0.005f, 0.005f, 0.005f))).Placed(p.Position.ToNumerics(), p.RotationDegrees);
+    }
+
+    /// <summary>Todas las patas caen en huecos válidos y libres; si no, deja el aviso.</summary>
+    private bool Fits(Placement placement, ComponentDefinition def, string? except)
+    {
+        var holes = AutoPlace3D.PinHoles(placement, def).ToList();
+        if (!holes.All(x => Board.IsValid(x.Hole))) { Notice = "No cabe: alguna pata queda fuera de la protoboard."; return false; }
+        var occupied = AutoPlace3D.OccupiedHoles(Views.Circuit, Views.Layout, _catalog, except);
+        if (holes.FirstOrDefault(x => occupied.Contains(x.Hole)) is { Pin: not null } clash) { Notice = $"El hueco {clash.Hole} está ocupado."; return false; }
+        return true;
     }
 
     private Hole? HoleAt(Ray ray, float maxDistance)
@@ -262,6 +364,7 @@ public sealed class EditorSession
     private void AfterHistory()
     {
         if (Selected is { } s && Views.Layout.PlacementOf(s) is null) Selected = null;
+        if (SelectedWire is { } w && Views.Layout.Wires.All(x => x.Id != w)) SelectedWire = null;
         WireStart = null;
         Revision++;
     }

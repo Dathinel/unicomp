@@ -96,19 +96,17 @@ public static class AutoLayoutSchematic
         return p.Pin.StartsWith("GND", StringComparison.OrdinalIgnoreCase) || (def.Symbol.Kind == SymbolKind.Source && def.Pins[^1].Name == p.Pin);
     }
 
-    /// <summary>Dos terminales: izquierda y derecha; fuente: arriba (+, Y crece hacia abajo) y abajo (−); ic/module: mitad a la izquierda, mitad a la derecha. Coincide con SymbolShapes.</summary>
+    /// <summary>Extremo del pin según SymbolShapes, girado y volteado como el símbolo.</summary>
     public static Point2 PinPosition(PinRef pin, Circuit.Circuit circuit, Schematic schematic, ComponentCatalog catalog)
     {
         ArgumentNullException.ThrowIfNull(circuit);
         ArgumentNullException.ThrowIfNull(schematic);
         ArgumentNullException.ThrowIfNull(catalog);
         var def = catalog.Get(circuit.Component(pin.Component).DefinitionId);
-        var origin = schematic.SymbolOf(pin.Component)?.Position ?? throw new InvalidOperationException($"{pin.Component} no está en el esquema.");
-        var index = def.Pins.ToList().FindIndex(p => p.Name == pin.Pin);
-        if (index < 0) throw new KeyNotFoundException($"{pin} no existe.");
-        if (def.Symbol.Kind == SymbolKind.Source) return new Point2(origin.X, origin.Y + (index == 0 ? -1 : 1));
-        if (def.Symbol.Kind is not (SymbolKind.Ic or SymbolKind.Module)) return new Point2(origin.X + (index == 0 ? -1 : 1), origin.Y);
-        var half = (def.Pins.Count + 1) / 2;
-        return index < half ? new Point2(origin.X - 2, origin.Y + index) : new Point2(origin.X + 2, origin.Y + index - half);
+        var symbol = schematic.SymbolOf(pin.Component) ?? throw new InvalidOperationException($"{pin.Component} no está en el esquema.");
+        if (def.Pins.All(p => p.Name != pin.Pin)) throw new KeyNotFoundException($"{pin} no existe.");
+        // Un tercer pin de un símbolo de dos terminales (potenciómetro) cae en el extremo derecho.
+        var local = SymbolShapes.Of(def).Pins.FirstOrDefault(p => p.Name == pin.Pin)?.End ?? new Point2(1, 0);
+        return symbol.ToWorld(local);
     }
 }

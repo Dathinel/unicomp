@@ -24,6 +24,9 @@ public sealed class OrbitCamera
 
     public float FieldOfView { get; set; } = MathF.PI / 4;
 
+    /// <summary>Proyección ortográfica (vista cenital para el informe); cualquier giro vuelve a perspectiva.</summary>
+    public bool Orthographic { get; set; }
+
     public Vec3 Position => Target + Distance * Direction;
 
     private Vec3 Direction => new(MathF.Cos(Pitch) * MathF.Sin(Yaw), MathF.Sin(Pitch), MathF.Cos(Pitch) * MathF.Cos(Yaw));
@@ -35,6 +38,7 @@ public sealed class OrbitCamera
     /// <summary>Gira con el arrastre del ratón, en radianes.</summary>
     public void Orbit(float deltaYaw, float deltaPitch)
     {
+        Orthographic = false;
         Yaw += deltaYaw;
         Pitch = Math.Clamp(Pitch + deltaPitch, -MaxPitch, MaxPitch);
     }
@@ -42,6 +46,22 @@ public sealed class OrbitCamera
     /// <summary>Acerca (<paramref name="steps"/> &gt; 0) o aleja; cada paso es un 10 %.</summary>
     public void Zoom(float steps) =>
         Distance = Math.Clamp(Distance * MathF.Pow(0.9f, steps), MinDistance, MaxDistance);
+
+    /// <summary>Tecla 7: cenital ortográfica, con la protoboard alineada con la pantalla.</summary>
+    public void TopView()
+    {
+        Orthographic = true;
+        Yaw = 0;
+        Pitch = MaxPitch;
+    }
+
+    /// <summary>Tecla F: centra la caja y la aleja lo justo para que entre entera.</summary>
+    public void Frame(Aabb box)
+    {
+        var (min, max) = (box.Min.ToNumerics(), box.Max.ToNumerics());
+        Target = (min + max) / 2;
+        Distance = Math.Clamp(Vec3.Distance(min, max) / 2 / MathF.Sin(FieldOfView / 2), MinDistance, MaxDistance);
+    }
 
     /// <summary>Desplaza el objetivo en el plano de la pantalla; las deltas van en fracción del alto visible.</summary>
     public void Pan(float deltaX, float deltaY)
@@ -62,6 +82,10 @@ public sealed class OrbitCamera
 
     public Matrix4x4 View => Matrix4x4.CreateLookAt(Position, Target, Vec3.UnitY);
 
-    public Matrix4x4 Projection(float aspect) =>
-        Matrix4x4.CreatePerspectiveFieldOfView(FieldOfView, aspect, Near, Far);
+    public Matrix4x4 Projection(float aspect)
+    {
+        if (!Orthographic) return Matrix4x4.CreatePerspectiveFieldOfView(FieldOfView, aspect, Near, Far);
+        float height = 2 * Distance * MathF.Tan(FieldOfView / 2);
+        return Matrix4x4.CreateOrthographic(height * aspect, height, Near, Far);
+    }
 }
