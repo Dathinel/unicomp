@@ -59,10 +59,12 @@ public sealed class LiveSimulation(ComponentCatalog catalog) : IDisposable
     public bool Running => _running;
     public SimulationSnapshot? Snapshot => _snapshot;
 
-    /// <summary>El Circuit cambió: la próxima vez se simula desde cero con el nuevo.</summary>
+    /// <summary>El Circuit cambió: la próxima vez se simula desde cero con una copia, para que las ediciones no toquen lo que lee el hilo.</summary>
     public void Set(Circuit.Circuit circuit)
     {
-        lock (_gate) { _circuit = circuit; _sim = null; _snapshot = null; }
+        ArgumentNullException.ThrowIfNull(circuit);
+        var copy = circuit.Copy();
+        lock (_gate) { _circuit = copy; _sim = null; _snapshot = null; }
     }
 
     public void Reset() => Set(_circuit);

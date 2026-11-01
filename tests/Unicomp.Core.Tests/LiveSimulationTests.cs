@@ -3,6 +3,7 @@ using Unicomp.Core.Circuit;
 using Unicomp.Core.Editor;
 using Unicomp.Core.Geometry;
 using Unicomp.Core.Nets;
+using Unicomp.Core.Sync;
 
 namespace Unicomp.Core.Tests;
 
@@ -161,5 +162,29 @@ public class LiveSimulationTests
         while (live.Snapshot!.Time < 3.02 && DateTime.UtcNow < deadline) Thread.Sleep(10);
         live.Pause();
         Assert.InRange(live.Snapshot!.Time, 3.02, 10);
+    }
+
+    [Fact]
+    public async Task Set_copia_el_circuito_y_editar_mientras_se_construye_no_rompe()
+    {
+        var views = new CircuitViews(TestCatalog.Create());
+        var r = views.AddComponent("resistencia_330");
+        using var live = new LiveSimulation(views.Catalog);
+
+        var circuit = views.Circuit;
+        live.Set(circuit);
+        circuit.Components.Add(new ComponentInstance("X1", "led_5mm_rojo"));
+        Assert.Null(live.Node(new PinRef("X1", "A")));
+        Assert.NotNull(live.Node(new PinRef(r, "1")));
+
+        string? led = null;
+        for (int i = 0; i < 200; i++)
+        {
+            live.Set(views.Circuit);
+            var build = Task.Run(() => live.Node(new PinRef(r, "1")));
+            if (led is null) led = views.AddComponent("led_5mm_rojo");
+            else { views.RemoveComponent(led); led = null; }
+            Assert.NotNull(await build);
+        }
     }
 }
