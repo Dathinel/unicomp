@@ -866,6 +866,8 @@ internal sealed partial class MainWindow
                 throw new InvalidDataException($"Autoprueba: sin sitio dejó {unplaced.Count} piezas ({string.Join(", ", unplaced)}), aviso «{Notification.Message}», botón «{NotificationButton.Content}» (se esperaban U2 y U3, aviso del InfoBar y botón Colocar U2).");
             }
             OnNotificationButtonClick(NotificationButton, new RoutedEventArgs());
+            // El fantasma nace con el primer movimiento del ratón, como al colocar desde el catálogo.
+            session.MoveCursor(new Ray(session.Board.Position(new Hole("e", 10)).ToNumerics() + Vec3.UnitY * 0.1f, -Vec3.UnitY));
             bool placingGhost = session.Mode == EditorMode.Move && session.Moving == u2 && session.Ghost is not null;
             if (!placingGhost)
             {
@@ -876,7 +878,11 @@ internal sealed partial class MainWindow
         finally
         {
             session.Clear();
-            session.Load(new MemoryStream(System.Text.Encoding.UTF8.GetBytes(Core.Serialization.AssemblyJson.Write(savedAssembly))));
+            // Load lee un .unicomp (zip), no el JSON suelto.
+            var saved = new MemoryStream();
+            Core.Serialization.UnicompFile.Save(saved, savedAssembly, null);
+            saved.Position = 0;
+            session.Load(saved);
             Invoke("view.assembly");
             Refresh();
         }
