@@ -39,7 +39,7 @@ Corrido entero sobre las 7 categorías electrónicas (sin `mecanica`), Blender 5
 
 | Cifra | Valor |
 |---|---|
-| `Unicomp.exe` (código nativo, sin `Unicomp.dll`) | **4,4 MB** |
+| `Unicomp.exe` (código nativo, sin `Unicomp.dll`) | **4,4 MB** (5,5 MB con el visor de GLB y el catálogo) |
 | Carpeta `dist\Unicomp` completa (Windows App SDK autocontenido) | 61,4 MB en 236 archivos |
 | Advertencias de recorte y AOT | 0 (`CsWinRTAotWarningLevel` 2, `-warnaserror`) |
 | Publicación (`Unicomp.bat -SoloPublicar`) | unos minutos, con el enlazador de VS Build Tools |
