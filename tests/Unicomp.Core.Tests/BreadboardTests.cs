@@ -74,6 +74,44 @@ public class BreadboardTests
         Assert.InRange(MathF.Abs(board.Position(rail).X - board.Position(new Hole("a", 34)).X), 0, Breadboard.Pitch);
     }
 
+    /// <summary>La búsqueda vieja (recorrer los 830 huecos), que queda solo aquí como referencia de NearestHole.</summary>
+    internal static (Hole Hole, float Distance) NearestHoleByBruteForce(Breadboard board, Vector3 point)
+    {
+        var best = new Hole("a", 1);
+        var bestDistance = float.MaxValue;
+        foreach (var h in board.Holes())
+        {
+            var p = board.Position(h);
+            var d = MathF.Sqrt((p.X - point.X) * (p.X - point.X) + (p.Z - point.Z) * (p.Z - point.Z));
+            if (d < bestDistance) (best, bestDistance) = (h, d);
+        }
+        return (best, bestDistance);
+    }
+
+    [Theory]
+    [InlineData(BreadboardKind.Points830)]
+    [InlineData(BreadboardKind.Points400)]
+    public void NearestHole_matches_the_brute_force_search_on_random_points(BreadboardKind kind)
+    {
+        var board = new Breadboard(kind);
+        var holes = board.Holes().ToList();
+        var random = new Random(830);
+        for (int i = 0; i < 1000; i++)
+        {
+            // Por toda la mesa (también lejos de la protoboard), a menos de medio paso de un hueco (donde se decide la pata) y en los empates exactos a medio paso.
+            var hole = board.Position(holes[random.Next(holes.Count)]);
+            var point = (i % 4) switch
+            {
+                0 => new Vector3(random.NextSingle() * 0.4f - 0.2f, 0, random.NextSingle() * 0.12f - 0.06f),
+                1 => hole + new Vector3(Breadboard.Pitch / 2, 0, 0),
+                2 => hole + new Vector3((random.NextSingle() - 0.5f) * Breadboard.Pitch, 0.004f, (random.NextSingle() - 0.5f) * Breadboard.Pitch),
+                _ => hole + new Vector3(0, 0, Breadboard.Pitch / 2),
+            };
+            Assert.Equal(NearestHoleByBruteForce(board, point), board.NearestHole(point));
+        }
+        Assert.Equal((new Hole("a", 1), float.MaxValue), board.NearestHole(new Vector3(float.NaN, 0, 0)));
+    }
+
     [Fact]
     public void Hole_describes_itself_for_the_status_bar()
     {

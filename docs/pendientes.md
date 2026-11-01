@@ -14,7 +14,7 @@ Preguntas para Daniel: ¿colisión de cuerpos entre piezas o solo huecos?; ¿rie
 
 ## Tras las rondas 0 y A (1-nov; cifras en `experimentos.md` §5-6, verificación en `CHANGELOG.md`)
 
-- **Antes de C1:** `Breadboard.NearestHole` recorre los 830 huecos por pata y `PinHoles` lo llama 120-200 veces por edición: 7-19 ms por edición con 20 piezas, lineal en patas. Pasarlo a O(1) (rejilla por coordenada) o cachear `PinHoles`.
+- Tras B0 (`NearestHole` en O(1); `experimentos.md` §5) lo que pesa en cada edición ya no son las patas (`PinHoles` de las 20 piezas: 16 µs; `Fill`: 0,1 ms) sino las instantáneas JSON de deshacer (dos `Write` y un `Read`, ~1,7 ms) y, en los avisos con `Layout3D`, la comprobación de colores: `NetBuilder.PinsOf` por cada cable recorre todos los pines con claves de texto (~1 ms con 30 cables; para C1).
 - `guias/led-con-pulsador.json` coloca el pulsador con las patas 1-2 a 4,5 mm cruzando el canal: va girado 90° a caballo del canal (arreglar en C2 con `GuideValidator`).
 - LCD_1602, OLED y HC-SR501 (header debajo) no traen `asiento_mm`: el plástico del header queda 0,5 mm hundido; ponerlo en sus `.blend` como el ESP32 y regenerar la biblioteca.
 - `GuideProgress` se recalcula en cada lectura (0,44 ms con 20 piezas): cachear por `ElectricalVersion` en C2. C3 debe escribir en `LiveSimulation` directo y no por `CircuitViews.Edit` (lo caro es el camino de edición, no rearmar el MNA: 0,06 ms).

@@ -67,29 +67,40 @@ public sealed class Breadboard
     {
         if (!IsValid(h)) throw new ArgumentOutOfRangeException(nameof(h), $"Hueco {h} fuera de la protoboard.");
         var r = Array.IndexOf(TerminalRows, h.Row);
-        if (r >= 0)
-        {
-            var z = r < 5 ? RowDepth[r] : -RowDepth[9 - r];
-            return new Vector3((h.Column - (Columns + 1) / 2f) * Pitch, 0, z);
-        }
-        var railZ = Array.IndexOf(RailRows, h.Row) switch { 0 => -0.02159f, 1 => -0.01905f, 2 => 0.01905f, _ => 0.02159f };
-        // Los rieles van en grupos de 5 con un hueco de separación.
-        var x = (h.Column - 1 + (h.Column - 1) / 5 - (RailHoles + RailHoles / 5 - 2) / 2f) * Pitch;
-        return new Vector3(x, 0, railZ);
+        if (r >= 0) return new Vector3(TerminalX(h.Column), 0, TerminalZ(r));
+        return new Vector3(RailX(h.Column), 0, RailZ(Array.IndexOf(RailRows, h.Row)));
     }
 
-    /// <summary>Hueco más cercano a un punto de la superficie (solo cuentan x y z) y a qué distancia queda.</summary>
+    private float TerminalX(int column) => (column - (Columns + 1) / 2f) * Pitch;
+    private static float TerminalZ(int row) => row < 5 ? RowDepth[row] : -RowDepth[9 - row];
+    // Los rieles van en grupos de 5 con un hueco de separación: la columna ocupa el puesto c-1 más un hueco por cada grupo anterior.
+    private float RailX(int column) => (RailSlot(column) - (RailHoles + RailHoles / 5 - 2) / 2f) * Pitch;
+    private static float RailZ(int rail) => rail switch { 0 => -0.02159f, 1 => -0.01905f, 2 => 0.01905f, _ => 0.02159f };
+    private static int RailSlot(int column) => column - 1 + (column - 1) / 5;
+    private static bool IsRailGap(int slot) => slot % 6 == 5;
+    private static int RailColumn(int slot) => slot - slot / 6 + 1;
+
+    /// <summary>Hueco más cercano a un punto de la superficie (solo cuentan x y z) y a qué distancia queda. Las 14 filas tienen z fija y las columnas van a paso, así que basta la columna que cae por redondeo y sus dos vecinas (por si el punto queda a medio paso) en cada fila, con la misma fórmula y el mismo orden que recorrer los 830 huecos.</summary>
     public (Hole Hole, float Distance) NearestHole(Vector3 point)
     {
         var best = new Hole("a", 1);
         var bestDistance = float.MaxValue;
-        foreach (var h in Holes())
+        int column = Math.Clamp((int)MathF.Round(point.X / Pitch + (Columns + 1) / 2f), 1, Columns);
+        int lastSlot = RailSlot(RailHoles);
+        int slot = Math.Clamp((int)MathF.Round(point.X / Pitch + (RailHoles + RailHoles / 5 - 2) / 2f), 0, lastSlot);
+        for (var r = 0; r < TerminalRows.Length; r++)
+            for (var c = Math.Max(1, column - 1); c <= Math.Min(Columns, column + 1); c++)
+                Consider(new Hole(TerminalRows[r], c), TerminalX(c), TerminalZ(r));
+        for (var i = 0; i < RailRows.Length; i++)
+            for (var s = Math.Max(0, slot - 1); s <= Math.Min(lastSlot, slot + 1); s++)
+                if (!IsRailGap(s)) Consider(new Hole(RailRows[i], RailColumn(s)), RailX(RailColumn(s)), RailZ(i));
+        return (best, bestDistance);
+
+        void Consider(Hole h, float x, float z)
         {
-            var p = Position(h);
-            var d = MathF.Sqrt((p.X - point.X) * (p.X - point.X) + (p.Z - point.Z) * (p.Z - point.Z));
+            var d = MathF.Sqrt((x - point.X) * (x - point.X) + (z - point.Z) * (z - point.Z));
             if (d < bestDistance) (best, bestDistance) = (h, d);
         }
-        return (best, bestDistance);
     }
 
     /// <summary>Hueco de riel más cercano a una columna de las tiras.</summary>
