@@ -3,6 +3,7 @@ using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Media;
+using Rodaje.App.Services.Crashes;
 using Unicomp.App.Services.Settings;
 using Unicomp.App.Shell;
 using Unicomp.App.Theme;
@@ -16,7 +17,7 @@ namespace Unicomp.App.Views.Catalog;
 /// Catálogo (diseno.md §3.1): búsqueda, secciones plegables (<see cref="CatalogSections"/>) en cuadrícula o lista, estrella
 /// de favorito, pista con la descripción y el patillaje, menú contextual, doble clic abre la Ficha y clic o arrastre al
 /// lienzo colocan. Vista, plegados, favoritos y recientes viven en <see cref="AppSettings"/>. Las miniaturas no se generan
-/// aquí: cada celda deja un <see cref="Image"/> llamado «Thumbnail» y lo anuncia por <see cref="ThumbnailSlotCreated"/> (B2).
+/// aquí: cada celda pide su miniatura a <see cref="Thumbnails"/> (B2) y muestra las iniciales hasta que llega.
 /// </summary>
 internal sealed partial class CatalogView : UserControl, IEditorView
 {
@@ -38,9 +39,6 @@ internal sealed partial class CatalogView : UserControl, IEditorView
     public event Action<ComponentDefinition>? DragStarted;
 
     public event Action<ComponentDefinition>? SheetRequested;
-
-    /// <summary>Hueco de miniatura creado (id del componente e <see cref="Image"/> de 48×48): B2 le pone el Source.</summary>
-    public event Action<string, Image>? ThumbnailSlotCreated;
 
     public int ItemCount => _items.Count;
 
@@ -145,9 +143,18 @@ internal sealed partial class CatalogView : UserControl, IEditorView
         bool grid = Settings.CatalogGrid;
         int size = grid ? GridThumbnail : ListThumbnail;
         var slot = new Grid { Width = size, Height = size, Background = ThemeResources.Brush("ControlBrush") };
-        slot.Children.Add(new TextBlock { Text = CatalogSections.Initials(definition), Style = ThemeResources.Style(grid ? "BodyTextStyle" : "MicroTextStyle"), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center });
+        var initials = new TextBlock { Text = CatalogSections.Initials(definition), Style = ThemeResources.Style(grid ? "BodyTextStyle" : "MicroTextStyle"), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+        slot.Children.Add(initials);
         var image = new Image { Name = "Thumbnail", Width = size, Height = size, Stretch = Stretch.Uniform };
         slot.Children.Add(image);
+        UiTask.Run(async () =>
+        {
+            if (await _services!.Thumbnails.GetOrRender(definition) is { } source)
+            {
+                image.Source = source;
+                initials.Visibility = Visibility.Collapsed;
+            }
+        });
         var name = new TextBlock { Text = definition.Name, Style = ThemeResources.Style("BodyTextStyle") };
         var value = new TextBlock { Text = CatalogTexts.Value(definition), Style = ThemeResources.Style("CaptionTextStyle") };
         var star = new Button { Style = ThemeResources.Style("ToolButtonStyle"), Width = 20, Height = 20 };
@@ -212,7 +219,6 @@ internal sealed partial class CatalogView : UserControl, IEditorView
         };
         item.PointerEntered += (_, _) => star.Visibility = Visibility.Visible;
         item.PointerExited += (_, _) => star.Visibility = IsFavorite(definition.Id) ? Visibility.Visible : Visibility.Collapsed;
-        ThumbnailSlotCreated?.Invoke(definition.Id, image);
         return new Item(section, definition, item, star);
     }
 

@@ -1,9 +1,11 @@
 using System.Runtime.InteropServices.WindowsRuntime;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
 using Unicomp.App.Services.Crashes;
 using Unicomp.App.Services.Notifications;
 using Unicomp.App.Services.Settings;
+using Unicomp.App.Services.Thumbnails;
 using Unicomp.App.Views.Canvas;
 using Unicomp.Core.Circuit;
 using Unicomp.Core.Editor;
@@ -179,7 +181,8 @@ internal sealed partial class MainWindow
             string notices = await SelfTestNotificationsAsync();
             string views = await SelfTestViewsAsync(Path.Combine(dist, "autoprueba-dividido.png"));
             string sheet = SelfTestSheet();
-            string report = $"gpu: {Canvas.Assembly.AdapterName}\ncuadros: {Canvas.Assembly.FramesPainted}\ntriangulos: {Canvas.Assembly.Triangles}\nms: {_selfTest!.ElapsedMilliseconds}\npng: {width}x{height}\n{alpha}{notices}{views}{_selfTestCatalog}{sheet}{_selfTestReport}";
+            string thumbnails = await SelfTestThumbnailsAsync();
+            string report = $"gpu: {Canvas.Assembly.AdapterName}\ncuadros: {Canvas.Assembly.FramesPainted}\ntriangulos: {Canvas.Assembly.Triangles}\nms: {_selfTest!.ElapsedMilliseconds}\npng: {width}x{height}\n{alpha}{notices}{views}{_selfTestCatalog}{sheet}{thumbnails}{_selfTestReport}";
             File.WriteAllText(Path.Combine(dist, "autoprueba.txt"), report);
             Environment.Exit(0);
         }
@@ -303,6 +306,62 @@ internal sealed partial class MainWindow
         }
 
         return $"ficha: LED_5mm_Rojo abierta y cerrada; {guides} guías lo usan\n";
+    }
+
+    /// <summary>
+    /// Tarea B2: las miniaturas de todo el catálogo en frío (caché borrada) por lotes entre cuadros, midiendo el hueco más largo
+    /// entre tics de <c>CompositionTarget.Rendering</c> mientras tanto; después en caliente (servicio nuevo sobre los mismos PNG,
+    /// sin pintar ninguna); un PNG por pieza y la del LED con esquinas transparentes y algo opaco.
+    /// </summary>
+    private async Task<string> SelfTestThumbnailsAsync()
+    {
+        var catalog = Session!.Views.Catalog.Components;
+        var thumbnails = _services!.Thumbnails;
+        string folder = thumbnails.Cache.Folder;
+        if (Directory.Exists(folder))
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+
+        // El catálogo ya pidió las suyas al abrirse: cuentan solo las pintadas desde aquí.
+        int before = thumbnails.Cache.Rendered;
+        long longestGap = 0, lastTick = 0;
+        void Tick(object? sender, object e)
+        {
+            long now = System.Diagnostics.Stopwatch.GetTimestamp();
+            if (lastTick != 0) longestGap = Math.Max(longestGap, now - lastTick);
+            lastTick = now;
+        }
+
+        CompositionTarget.Rendering += Tick;
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        var cold = await Task.WhenAll(catalog.Select(thumbnails.GetOrRender));
+        double coldMs = clock.Elapsed.TotalMilliseconds;
+        CompositionTarget.Rendering -= Tick;
+        double gapMs = longestGap * 1000.0 / System.Diagnostics.Stopwatch.Frequency;
+        int pngs = Directory.GetFiles(folder, "*.png").Length;
+        int rendered = thumbnails.Cache.Rendered - before;
+        if (cold.Any(s => s is null) || pngs != catalog.Count || rendered != catalog.Count)
+        {
+            throw new InvalidDataException($"Autoprueba: en frío {cold.Count(s => s is not null)} miniaturas, {pngs} PNG y {rendered} pintadas (se esperaban {catalog.Count}).");
+        }
+
+        var warm = new Thumbnails(Canvas.Assembly, folder);
+        clock.Restart();
+        var hot = await Task.WhenAll(catalog.Select(warm.GetOrRender));
+        double warmMs = clock.Elapsed.TotalMilliseconds;
+        if (hot.Any(s => s is null) || warm.Cache.Rendered != 0)
+        {
+            throw new InvalidDataException($"Autoprueba: en caliente {hot.Count(s => s is not null)} miniaturas y {warm.Cache.Rendered} pintadas (se esperaban {catalog.Count} y 0).");
+        }
+
+        using var stream = new InMemoryRandomAccessStream();
+        await stream.WriteAsync(File.ReadAllBytes(Directory.GetFiles(folder, "LED_5mm_Rojo-*.png").Single()).AsBuffer());
+        var decoder = await BitmapDecoder.CreateAsync(stream);
+        var data = await decoder.GetPixelDataAsync(BitmapPixelFormat.Bgra8, BitmapAlphaMode.Straight, new BitmapTransform(), ExifOrientationMode.IgnoreExifOrientation, ColorManagementMode.DoNotColorManage);
+        CheckAlpha(data.DetachPixelData(), (int)decoder.PixelWidth, (int)decoder.PixelHeight, "miniatura del LED");
+        return $"miniaturas_frio_ms: {coldMs:0} ({catalog.Count} PNG de {Thumbnails.Size}x{Thumbnails.Size} por lotes de {ThumbnailCache.BatchBudget.TotalMilliseconds} ms entre cuadros; hueco más largo entre cuadros {gapMs:0.0} ms = {1000 / gapMs:0} fps mín.)\n" +
+            $"miniaturas_caliente_ms: {warmMs:0} ({catalog.Count} desde la caché, {warm.Cache.Rendered} pintadas)\n";
     }
 
     private static void CheckAlpha(byte[] bgra, int width, int height, string what)

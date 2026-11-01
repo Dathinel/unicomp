@@ -9,6 +9,7 @@ using Unicomp.App.Gpu;
 using Unicomp.App.Shell;
 using Unicomp.App.Theme;
 using Unicomp.App.Views.Canvas.Logic;
+using Unicomp.Core.Catalog;
 using Unicomp.Core.Editor;
 using Unicomp.Core.Geometry;
 using Unicomp.Core.Nets;
@@ -242,18 +243,28 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
         }
     }
 
-    private GpuMesh MeshFor(string id)
+    /// <summary>Una pieza sola en tres cuartos, encuadrada por sus <see cref="ComponentDefinition.Bounds"/>, a <paramref name="size"/>² con fondo transparente (miniaturas, B2).</summary>
+    public byte[] RenderComponent(ComponentDefinition definition, int size)
     {
-        if (_meshes.TryGetValue(id, out var mesh))
+        GpuMesh mesh = MeshFor(definition);
+        var camera = new OrbitCamera();
+        camera.Frame(definition.Bounds ?? throw new InvalidDataException($"{definition.Id} no trae sizeMm y minMm en el catálogo."));
+        return _renderer!.RenderToTexture(size, size, camera, () => _renderer.Draw(mesh, Matrix4x4.Identity, NoTint));
+    }
+
+    private GpuMesh MeshFor(string id) => _meshes.TryGetValue(id, out var mesh) ? mesh : MeshFor(Session!.Views.Catalog.Get(id));
+
+    private GpuMesh MeshFor(ComponentDefinition component)
+    {
+        if (_meshes.TryGetValue(component.Id, out var mesh))
         {
             return mesh;
         }
 
-        var component = Session!.Views.Catalog.Get(id);
         var triangles = TriangleMesh.FromGlb(GlbReader.Read(Path.Combine(EditorServices.LibraryDirectory, component.File!)));
         Triangles += triangles.Indices.Count / 3;
         mesh = _renderer!.Upload(triangles);
-        _meshes[id] = mesh;
+        _meshes[component.Id] = mesh;
         return mesh;
     }
 

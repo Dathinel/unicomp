@@ -39,7 +39,7 @@ internal enum ContextTarget
 /// Todo lo que una vista necesita, en un solo objeto. La ventana crea las vistas desde XAML y luego llama a
 /// <see cref="IEditorView.Attach"/>; ninguna vista busca servicios por su cuenta. Mismo patrón que Rodaje.
 /// </summary>
-internal sealed class EditorServices(EditorSession session, SettingsStore settings, IShellHost shell)
+internal sealed class EditorServices(EditorSession session, SettingsStore settings, IShellHost shell, Views.Canvas.Thumbnails thumbnails)
 {
     // dist\Unicomp\Unicomp.exe y dist\biblioteca van juntos.
     public static string LibraryDirectory { get; } = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "biblioteca"));
@@ -55,6 +55,9 @@ internal sealed class EditorServices(EditorSession session, SettingsStore settin
     public SettingsStore Settings { get; } = settings;
 
     public IShellHost Shell { get; } = shell;
+
+    /// <summary>Miniaturas de las piezas del catálogo (B2): <c>GetOrRender(definición)</c> y <c>Invalidate(glb)</c>.</summary>
+    public Views.Canvas.Thumbnails Thumbnails { get; } = thumbnails;
 }
 
 /// <summary>Una vista del editor. <see cref="Attach"/> se llama una vez, en el hilo de la interfaz, tras crearla.</summary>

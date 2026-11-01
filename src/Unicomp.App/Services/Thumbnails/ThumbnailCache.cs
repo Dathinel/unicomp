@@ -1,0 +1,126 @@
+using System.Diagnostics;
+using System.Security.Cryptography;
+using Unicomp.Core.Catalog;
+
+namespace Unicomp.App.Services.Thumbnails;
+
+/// <summary>
+/// Caché en disco de las miniaturas del catálogo (diseno.md §3.1): <c>miniaturas\&lt;id&gt;-&lt;hash del GLB&gt;.png</c>, así que un
+/// GLB regenerado da una ruta nueva y la vieja se borra. Quien pide una recibe la ruta si ya existe o una tarea que se cumple
+/// cuando <see cref="RenderBatch"/> la pinta; sin WinUI: la vista inyecta <paramref name="renderPng"/> y dispara los lotes
+/// entre cuadros, porque el dispositivo D3D es del hilo de la interfaz.
+/// </summary>
+public sealed class ThumbnailCache(string folder, string libraryDirectory, Func<ComponentDefinition, Task<byte[]?>> renderPng)
+{
+    /// <summary>Tiempo por lote: a 2 ms por miniatura (experimentos.md §6) caben unas 5 por cuadro sin bajar de 30 fps.</summary>
+    public static readonly TimeSpan BatchBudget = TimeSpan.FromMilliseconds(10);
+
+    private const int HashChars = 16;
+    private readonly Dictionary<string, (long Length, DateTime Written, string Hash)> _hashes = [];
+    private readonly Dictionary<string, TaskCompletionSource<string?>> _pending = [];
+    private readonly Queue<(ComponentDefinition Definition, string Path)> _queue = new();
+
+    /// <summary><c>miniaturas\</c> bajo <see cref="AppDataPaths.Root"/>.</summary>
+    public static string DefaultFolder => Path.Combine(AppDataPaths.Root, "miniaturas");
+
+    public string Folder { get; } = folder;
+
+    /// <summary>Miniaturas pedidas y aún sin pintar.</summary>
+    public int Pending => _queue.Count;
+
+    /// <summary>Miniaturas pintadas por esta instancia (en caliente debe quedarse en 0).</summary>
+    public int Rendered { get; private set; }
+
+    /// <summary>Ruta del PNG que le toca a la pieza con su GLB de hoy, exista o no; <c>null</c> sin GLB.</summary>
+    public string? PathFor(ComponentDefinition definition)
+    {
+        ArgumentNullException.ThrowIfNull(definition);
+        if (definition.File is null)
+        {
+            return null;
+        }
+
+        string glb = Path.GetFullPath(Path.Combine(libraryDirectory, definition.File));
+        return File.Exists(glb) ? Path.Combine(Folder, $"{definition.Id}-{HashOf(glb)}.png") : null;
+    }
+
+    /// <summary>La ruta del PNG: ya hecha, o cuando un lote la pinte; <c>null</c> sin GLB o si no se pudo pintar.</summary>
+    public Task<string?> GetOrRender(ComponentDefinition definition)
+    {
+        ArgumentNullException.ThrowIfNull(definition);
+        string? path = PathFor(definition);
+        if (path is null || File.Exists(path))
+        {
+            return Task.FromResult(path);
+        }
+
+        if (!_pending.TryGetValue(path, out var source))
+        {
+            source = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
+            _pending[path] = source;
+            _queue.Enqueue((definition, path));
+        }
+
+        return source.Task;
+    }
+
+    /// <summary>Pinta pendientes hasta agotar <paramref name="budget"/> (al menos una); la vista lo llama en cada cuadro mientras haya <see cref="Pending"/>.</summary>
+    public async Task RenderBatch(TimeSpan budget)
+    {
+        long start = Stopwatch.GetTimestamp();
+        while (_queue.TryDequeue(out var item))
+        {
+            byte[]? png = await renderPng(item.Definition);
+            if (png is not null)
+            {
+                Write(item.Definition.Id, item.Path, png);
+                Rendered++;
+            }
+
+            _pending.Remove(item.Path, out var source);
+            source?.TrySetResult(png is null ? null : item.Path);
+            if (Stopwatch.GetElapsedTime(start) >= budget)
+            {
+                return;
+            }
+        }
+    }
+
+    /// <summary>El GLB cambió (biblioteca regenerada): la próxima petición vuelve a leer su hash aunque conserve tamaño y fecha.</summary>
+    public void Invalidate(string glbPath)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(glbPath);
+        _hashes.Remove(Path.GetFullPath(glbPath));
+    }
+
+    private void Write(string id, string path, byte[] png)
+    {
+        Directory.CreateDirectory(Folder);
+        foreach (string old in Directory.GetFiles(Folder, id + "-*.png"))
+        {
+            if (old != path && Path.GetFileNameWithoutExtension(old).Length == id.Length + 1 + HashChars)
+            {
+                File.Delete(old);
+            }
+        }
+
+        // Un apagón deja el PNG anterior o el nuevo, nunca uno cortado.
+        string temp = path + ".tmp";
+        File.WriteAllBytes(temp, png);
+        File.Move(temp, path, overwrite: true);
+    }
+
+    private string HashOf(string glb)
+    {
+        var info = new FileInfo(glb);
+        if (_hashes.TryGetValue(glb, out var known) && known.Length == info.Length && known.Written == info.LastWriteTimeUtc)
+        {
+            return known.Hash;
+        }
+
+        using var stream = File.OpenRead(glb);
+        string hash = Convert.ToHexStringLower(SHA256.HashData(stream).AsSpan(0, HashChars / 2));
+        _hashes[glb] = (info.Length, info.LastWriteTimeUtc, hash);
+        return hash;
+    }
+}
