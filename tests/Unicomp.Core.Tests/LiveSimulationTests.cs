@@ -3,6 +3,7 @@ using Unicomp.Core.Circuit;
 using Unicomp.Core.Editor;
 using Unicomp.Core.Geometry;
 using Unicomp.Core.Nets;
+using Unicomp.Core.Sync;
 
 namespace Unicomp.Core.Tests;
 
@@ -148,5 +149,85 @@ public class LiveSimulationTests
         Assert.True(s.Views.Circuit.Component("S1").Closed);
         s.Undo();
         Assert.False(s.Views.Circuit.Component("S1").Closed);
+    }
+
+    [Fact]
+    public void Reanudar_tras_pausar_sigue_sin_esperar_el_tiempo_ya_simulado()
+    {
+        using var live = new LiveSimulation(TestCatalog.Create());
+        live.Set(LedCircuit(withResistor: true));
+        live.Advance(3);
+        live.Run();
+        var deadline = DateTime.UtcNow.AddSeconds(1.5);
+        while (live.Snapshot!.Time < 3.02 && DateTime.UtcNow < deadline) Thread.Sleep(10);
+        live.Pause();
+        Assert.InRange(live.Snapshot!.Time, 3.02, 10);
+    }
+
+    [Fact]
+    public async Task Set_copia_el_circuito_y_editar_mientras_se_construye_no_rompe()
+    {
+        var views = new CircuitViews(TestCatalog.Create());
+        var r = views.AddComponent("resistencia_330");
+        using var live = new LiveSimulation(views.Catalog);
+
+        var circuit = views.Circuit;
+        live.Set(circuit);
+        circuit.Components.Add(new ComponentInstance("X1", "led_5mm_rojo"));
+        Assert.Null(live.Node(new PinRef("X1", "A")));
+        Assert.NotNull(live.Node(new PinRef(r, "1")));
+
+        string? led = null;
+        for (int i = 0; i < 200; i++)
+        {
+            live.Set(views.Circuit);
+            var build = Task.Run(() => live.Node(new PinRef(r, "1")));
+            if (led is null) led = views.AddComponent("led_5mm_rojo");
+            else { views.RemoveComponent(led); led = null; }
+            Assert.NotNull(await build);
+        }
+    }
+
+    [Fact]
+    public void Mover_un_simbolo_no_reinicia_la_simulacion()
+    {
+        var s = new EditorSession(TestCatalog.Create());
+        var r = s.Views.AddComponent("resistencia_330");
+        s.ViewsChanged();
+        s.Live.Advance(0.01);
+        int electrical = s.Views.ElectricalVersion;
+        s.Views.MoveSymbol(r, new Point2(0.5f, 0.5f));
+        s.ViewsChanged();
+        Assert.Equal(electrical, s.Views.ElectricalVersion);
+        Assert.InRange(s.Live.Snapshot!.Time, 0.009, 0.011);
+        s.Views.SetValue(r, 1000);
+        s.ViewsChanged();
+        Assert.Equal(electrical + 1, s.Views.ElectricalVersion);
+        Assert.Null(s.Live.Snapshot);
+    }
+
+    [Fact]
+    public void Multimetro_no_da_corriente_con_varias_ramas_entre_las_puntas()
+    {
+        var c = new Circuit.Circuit();
+        c.Components.Add(new ComponentInstance("V1", "fuente_dc"));
+        c.Components.Add(new ComponentInstance("R1", "resistencia_330"));
+        c.Components.Add(new ComponentInstance("R2", "resistencia_330"));
+        c.Components.Add(new ComponentInstance("D1", "led_5mm_rojo"));
+        c.Connect(new("V1", "+"), new("R1", "1"));
+        c.Connect(new("R1", "1"), new("R2", "1"));
+        c.Connect(new("R1", "2"), new("R2", "2"));
+        c.Connect(new("R1", "2"), new("D1", "A"));
+        c.Connect(new("D1", "K"), new("V1", "-"));
+        using var live = new LiveSimulation(TestCatalog.Create());
+        live.Set(c);
+        live.Advance(0.001);
+        var both = live.Measure(live.Node(new PinRef("R1", "1"))!.Value, live.Node(new PinRef("R1", "2"))!.Value);
+        Assert.Null(both.Amps);
+        Assert.True(both.SeveralBranches);
+        Assert.Contains("varias ramas", both.Text, StringComparison.Ordinal);
+        var one = live.Measure(live.Node(new PinRef("D1", "A"))!.Value, live.Node(new PinRef("D1", "K"))!.Value);
+        Assert.InRange(one.Amps!.Value, 1e-3, 0.1);
+        Assert.False(one.SeveralBranches);
     }
 }

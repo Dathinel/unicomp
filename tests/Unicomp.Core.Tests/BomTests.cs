@@ -43,4 +43,19 @@ public class BomTests
         var csv = BillOfMaterials.Csv(new BomList([new BomLine("Raro; con \"comillas\"", 1, "", ["X1"])], []));
         Assert.Contains("\"Raro; con \"\"comillas\"\"\";1;;X1", csv, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void Potenciometro_lleva_su_valor_y_dos_resistencias_distintas_no_se_agrupan()
+    {
+        var views = new CircuitViews(TestCatalog.Create());
+        var pot = views.AddComponent("potenciometro_10k");
+        var r330 = views.AddComponent("resistencia_330");
+        var r1k = views.AddComponent("resistencia_330", value: 1000);
+
+        var bom = BillOfMaterials.Build(views.Circuit, views.Layout, views.Catalog);
+        Assert.Equal(3, bom.Components.Count);
+        Assert.Equal([pot], bom.Components.Single(l => l.Value == "10 kΩ").References);
+        Assert.Equal([r330], bom.Components.Single(l => l.Value == "330 Ω").References);
+        Assert.Equal([r1k], bom.Components.Single(l => l.Value == "1 kΩ").References);
+    }
 }

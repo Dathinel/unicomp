@@ -22,6 +22,9 @@ public sealed class Circuit
     public List<Wire> Wires { get; init; } = [];
     public int NextWireId { get; set; } = 1;
 
+    /// <summary>Copia independiente: instancias y cables son inmutables, solo se copian las listas.</summary>
+    public Circuit Copy() => new() { Name = Name, Components = [.. Components], Wires = [.. Wires], NextWireId = NextWireId };
+
     public ComponentInstance Component(string reference) =>
         Components.FirstOrDefault(c => c.Reference == reference) ?? throw new KeyNotFoundException($"No existe {reference}.");
 

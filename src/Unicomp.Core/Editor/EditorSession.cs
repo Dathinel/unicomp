@@ -513,12 +513,12 @@ public sealed class EditorSession
     private void Changed()
     {
         Revision++;
-        if (!ReferenceEquals(_analyzed.Views, Views) || _analyzed.Version != Views.Version) Analyze();
+        if (!ReferenceEquals(_analyzed.Views, Views) || _analyzed.Version != Views.ElectricalVersion) Analyze();
     }
 
     private void Analyze()
     {
-        _analyzed = (Views, Views.Version);
+        _analyzed = (Views, Views.ElectricalVersion);
         Warnings = CircuitAnalysis.Warnings(Views.Circuit, _catalog, Views.Layout);
         Live.Set(Views.Circuit);
     }

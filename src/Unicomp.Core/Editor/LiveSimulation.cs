@@ -21,7 +21,7 @@ public sealed record SimulationSnapshot(double Time, bool Converged, CircuitNode
 }
 
 /// <summary>Lectura del multímetro: Ω solo con la simulación parada; A solo si las puntas abrazan un único componente de dos terminales.</summary>
-public sealed record Measurement(double? Volts, double? Amps, double? Ohms)
+public sealed record Measurement(double? Volts, double? Amps, double? Ohms, bool SeveralBranches = false)
 {
     public string Text
     {
@@ -30,6 +30,7 @@ public sealed record Measurement(double? Volts, double? Amps, double? Ohms)
             var parts = new List<string>();
             if (Volts is double v) parts.Add(Format(v, "V"));
             if (Amps is double a) parts.Add(Format(a, "A"));
+            else if (SeveralBranches) parts.Add("varias ramas");
             if (Ohms is double r) parts.Add(double.IsFinite(r) ? Format(r, "Ω") : "∞ Ω");
             return string.Join(" · ", parts);
         }
@@ -59,10 +60,12 @@ public sealed class LiveSimulation(ComponentCatalog catalog) : IDisposable
     public bool Running => _running;
     public SimulationSnapshot? Snapshot => _snapshot;
 
-    /// <summary>El Circuit cambió: la próxima vez se simula desde cero con el nuevo.</summary>
+    /// <summary>El Circuit cambió: la próxima vez se simula desde cero con una copia, para que las ediciones no toquen lo que lee el hilo.</summary>
     public void Set(Circuit.Circuit circuit)
     {
-        lock (_gate) { _circuit = circuit; _sim = null; _snapshot = null; }
+        ArgumentNullException.ThrowIfNull(circuit);
+        var copy = circuit.Copy();
+        lock (_gate) { _circuit = copy; _sim = null; _snapshot = null; }
     }
 
     public void Reset() => Set(_circuit);
@@ -106,15 +109,16 @@ public sealed class LiveSimulation(ComponentCatalog catalog) : IDisposable
         {
             var sim = Ensure();
             double? amps = null;
+            int branches = 0;
             foreach (var e in sim.Simulator.Elements)
             {
                 if (e.Nodes.Length != 2 || e.Nodes[0] == e.Nodes[1]) continue;
-                if (e.Nodes[0] == a && e.Nodes[1] == b) amps = e.Current;
-                else if (e.Nodes[0] == b && e.Nodes[1] == a) amps = -e.Current;
+                if (e.Nodes[0] == a && e.Nodes[1] == b) { amps = e.Current; branches++; }
+                else if (e.Nodes[0] == b && e.Nodes[1] == a) { amps = -e.Current; branches++; }
             }
             double? volts = _snapshot is { } s ? s.Voltage(a) - s.Voltage(b) : null;
             double? ohms = _running ? null : sim.Simulator.MeasureResistance(a, b);
-            return new Measurement(volts, amps, ohms);
+            return new Measurement(volts, branches == 1 ? amps : null, ohms, branches > 1);
         }
     }
 
@@ -143,11 +147,12 @@ public sealed class LiveSimulation(ComponentCatalog catalog) : IDisposable
     private void Loop()
     {
         var clock = Stopwatch.StartNew();
+        double origin = _snapshot?.Time ?? 0;
         while (_running)
         {
-            double have = _snapshot?.Time ?? 0, due = clock.Elapsed.TotalSeconds;
+            double have = _snapshot?.Time ?? 0, due = origin + clock.Elapsed.TotalSeconds;
             // Tras reconstruir (o si no da abasto) el reloj vuelve a la hora simulada en vez de intentar recuperar.
-            if (due - have > 0.5) { clock.Restart(); due = have; }
+            if (due - have > 0.5 || due < have) { origin = have; clock.Restart(); due = have; }
             if (due - have < 0.005) { Thread.Sleep(5); continue; }
             Advance(Math.Min(due - have, ChunkSeconds));
         }

@@ -55,7 +55,11 @@ public static class TestCatalog
         var fc51 = new ComponentDefinition("fc-51", "FC-51", "sensores", "U",
             [new("GND", PinKind.Male, new(0, 0.005f, 0), new(1, 0, 0), Role: PinRole.Ground), new("OUT", PinKind.Male, new(0, 0.005f, p), new(1, 0, 0), Role: PinRole.Output), new("VCC", PinKind.Male, new(0, 0.005f, 2 * p), new(1, 0, 0), Role: PinRole.PowerIn)],
             new(ElectricalModel.Module), new(SymbolKind.Module));
-        return new ComponentCatalog(1, [source, resistor, led, esp, button, button6, fc51, dip]);
+        var pot = new ComponentDefinition("potenciometro_10k", "Potenciómetro 10 kΩ", "pasivos", "RV",
+            [new("1", PinKind.Leg, new(0, 0, 0), Down), new("2", PinKind.Leg, new(p, 0, 0), Down), new("3", PinKind.Leg, new(2 * p, 0, 0), Down)],
+            new(ElectricalModel.Potentiometer, 10000), new(SymbolKind.Module),
+            new(p, [new("1", 0, 0), new("2", 1, 0), new("3", 2, 0)]));
+        return new ComponentCatalog(1, [source, resistor, led, esp, button, button6, fc51, dip, pot]);
     }
 
     private static PinRole EspRole(string pin) => pin switch
