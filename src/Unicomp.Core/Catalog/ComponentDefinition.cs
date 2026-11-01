@@ -34,7 +34,8 @@ public sealed record ComponentDefinition(
     IReadOnlyList<PinDefinition> Pins,
     ElectricalSpec Electrical,
     SymbolDefinition Symbol,
-    Footprint? Footprint = null)
+    Footprint? Footprint = null,
+    Aabb? Bounds = null)
 {
     public PinDefinition Pin(string name) =>
         Pins.FirstOrDefault(p => p.Name == name || (p.Aliases?.Contains(name) ?? false))

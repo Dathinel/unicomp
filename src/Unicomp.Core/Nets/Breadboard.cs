@@ -14,8 +14,8 @@ public readonly record struct Hole(string Row, int Column)
 public sealed class Breadboard
 {
     public const float Pitch = 0.00254f;
-    // Distancia al canal de las filas a-e / f-j, medida en la biblioteca 3D.
-    private static readonly float[] RowDepth = [0.003f, 0.0055f, 0.0081f, 0.0106f, 0.0132f];
+    // Filas a-e en +z (a la más lejana del canal) y f-j en -z, como el catálogo de la biblioteca (y de Blender = -z de glTF).
+    private static readonly float[] RowDepth = [0.01397f, 0.01143f, 0.00889f, 0.00635f, 0.00381f];
     public static readonly string[] TerminalRows = ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j"];
     public static readonly string[] RailRows = ["top+", "top-", "bot-", "bot+"];
 
@@ -60,13 +60,27 @@ public sealed class Breadboard
         var r = Array.IndexOf(TerminalRows, h.Row);
         if (r >= 0)
         {
-            var z = RowDepth[r % 5] * (r < 5 ? -1 : 1);
+            var z = r < 5 ? RowDepth[r] : -RowDepth[9 - r];
             return new Vector3((h.Column - (Columns + 1) / 2f) * Pitch, 0, z);
         }
-        var railZ = Array.IndexOf(RailRows, h.Row) switch { 0 => 0.0215f, 1 => 0.0195f, 2 => -0.0195f, _ => -0.0215f };
+        var railZ = Array.IndexOf(RailRows, h.Row) switch { 0 => -0.02159f, 1 => -0.01905f, 2 => 0.01905f, _ => 0.02159f };
         // Los rieles van en grupos de 5 con un hueco de separación.
-        var x = (h.Column - 1 + (h.Column - 1) / 5 - (RailHoles + RailHoles / 5 - 1) / 2f) * Pitch;
+        var x = (h.Column - 1 + (h.Column - 1) / 5 - (RailHoles + RailHoles / 5 - 2) / 2f) * Pitch;
         return new Vector3(x, 0, railZ);
+    }
+
+    /// <summary>Hueco más cercano a un punto de la superficie (solo cuentan x y z) y a qué distancia queda.</summary>
+    public (Hole Hole, float Distance) NearestHole(Vector3 point)
+    {
+        var best = new Hole("a", 1);
+        var bestDistance = float.MaxValue;
+        foreach (var h in Holes())
+        {
+            var p = Position(h);
+            var d = MathF.Sqrt((p.X - point.X) * (p.X - point.X) + (p.Z - point.Z) * (p.Z - point.Z));
+            if (d < bestDistance) (best, bestDistance) = (h, d);
+        }
+        return (best, bestDistance);
     }
 
     /// <summary>Hueco de riel más cercano a una columna de las tiras.</summary>
