@@ -1,0 +1,83 @@
+namespace Unicomp.App.Services.Settings;
+
+/// <summary>
+/// Los temas de serie como datos (clave <c>*Color</c> de Palette.xaml → ARGB), las parejas que deben cumplir AA y el
+/// ajuste del acento. Grafito es la fuente de Palette.xaml (una prueba exige que coincidan); Claro se aplica en caliente
+/// desde B7 (diseno.md §5).
+/// </summary>
+internal static class Themes
+{
+    public const uint AccentDefault = 0xFF3DAA6B;
+
+    /// <summary>Parejas que deben cumplir AA: texto sobre fondo (4,5:1) y acento, bordes y avisos sobre su fondo (3:1).</summary>
+    public static IReadOnlyList<(string Foreground, string Background, double Minimum)> ContrastPairs { get; } =
+    [
+        ("TextColor", "PanelColor", ColorMath.TextContrast),
+        ("TextColor", "BackgroundColor", ColorMath.TextContrast),
+        ("TextColor", "BarColor", ColorMath.TextContrast),
+        ("TextColor", "ControlColor", ColorMath.TextContrast),
+        ("TextColor", "CanvasColor", ColorMath.TextContrast),
+        ("TextMutedColor", "PanelColor", ColorMath.TextContrast),
+        ("TextMutedColor", "BarColor", ColorMath.TextContrast),
+        ("AccentForegroundColor", "AccentColor", ColorMath.TextContrast),
+        ("AccentColor", "PanelColor", ColorMath.UiContrast),
+        ("AccentColor", "BarColor", ColorMath.UiContrast),
+        ("ControlBorderColor", "PanelColor", ColorMath.UiContrast),
+        ("WarningErrorColor", "PanelColor", ColorMath.UiContrast),
+        ("WarningColor", "PanelColor", ColorMath.UiContrast),
+        ("InfoColor", "PanelColor", ColorMath.UiContrast),
+    ];
+
+    public static IReadOnlyDictionary<string, uint> Graphite { get; } = new Dictionary<string, uint>(StringComparer.Ordinal)
+    {
+        ["BackgroundColor"] = 0xFF121212, ["BarColor"] = 0xFF252525, ["PanelColor"] = 0xFF1C1C1C, ["CanvasColor"] = 0xFF1F1F21,
+        ["ControlColor"] = 0xFF2B2B2B, ["ControlHoverColor"] = 0xFF393939, ["ControlPressedColor"] = 0xFF484848,
+        ["StrokeColor"] = 0xFF393939, ["ControlBorderColor"] = 0xFF767676,
+        ["TextColor"] = 0xFFEDEDED, ["TextMutedColor"] = 0xFFB3B3B3, ["TextDisabledColor"] = 0xFF7B7B7B,
+        ["AccentColor"] = AccentDefault, ["AccentHoverColor"] = 0xFF55BD82, ["AccentPressedColor"] = 0xFF2F8E57,
+        ["AccentSubtleColor"] = 0x4D3DAA6B, ["AccentForegroundColor"] = 0xFF0E1A12, ["TransparentColor"] = 0x00000000,
+        ["WarningErrorColor"] = 0xFFE5484D, ["WarningColor"] = 0xFFF2B134, ["InfoColor"] = 0xFF4A90E2,
+        ["SelectionColor"] = 0xFFF2D16B, ["GhostColor"] = 0xFF6BD98A, ["NetHighlightColor"] = 0xFF33E6FF, ["GuideMarkerColor"] = 0xFFFF4DE6,
+        ["PendingColor"] = 0xFFFF991A, ["ProbePlusColor"] = 0xFFE62626, ["ProbeMinusColor"] = 0xFF1A1A1A,
+        ["FlowLowColor"] = 0xFF3366FF, ["FlowHighColor"] = 0xFFFF4026, ["SchematicPinColor"] = 0xFF4A90E2, ["SchematicWireColor"] = 0xFFC84A3F,
+        ["WireRedColor"] = 0xFFD92626, ["WireBlackColor"] = 0xFF1F1F1F, ["WireYellowColor"] = 0xFFF2C733,
+        ["WireGreenColor"] = 0xFF2E9E4D, ["WireBlueColor"] = 0xFF3373E6, ["WireWhiteColor"] = 0xFFEBEBEB,
+    };
+
+    /// <summary>Grises invertidos, verde oscurecido hasta AA sobre el panel claro y avisos más oscuros; el dominio no cambia.</summary>
+    public static IReadOnlyDictionary<string, uint> Light { get; } = With(Graphite, new Dictionary<string, uint>(StringComparer.Ordinal)
+    {
+        ["BackgroundColor"] = 0xFFE6E6E6, ["BarColor"] = 0xFFDCDCDC, ["PanelColor"] = 0xFFF3F3F3, ["CanvasColor"] = 0xFFECECEE,
+        ["ControlColor"] = 0xFFFFFFFF, ["ControlHoverColor"] = 0xFFE9E9E9, ["ControlPressedColor"] = 0xFFDADADA,
+        ["StrokeColor"] = 0xFFCFCFCF, ["ControlBorderColor"] = 0xFF858585,
+        ["TextColor"] = 0xFF1A1A1A, ["TextMutedColor"] = 0xFF5C5C5C, ["TextDisabledColor"] = 0xFF9A9A9A,
+        ["AccentColor"] = 0xFF27804D, ["AccentHoverColor"] = 0xFF2F9A5D, ["AccentPressedColor"] = 0xFF1F6A3F,
+        ["AccentSubtleColor"] = 0x4D27804D, ["AccentForegroundColor"] = 0xFFFFFFFF,
+        ["WarningColor"] = 0xFF8F6400, ["InfoColor"] = 0xFF2F6FBF,
+    });
+
+    /// <summary>Un tema es claro si su panel lo es: entonces los controles de WinUI se visten con su tema claro.</summary>
+    public static bool IsLight(IReadOnlyDictionary<string, uint> theme)
+    {
+        ArgumentNullException.ThrowIfNull(theme);
+        return ColorMath.Luminance(theme["PanelColor"]) > 0.5;
+    }
+
+    /// <summary>El acento que llega a 3:1 sobre los paneles del tema (si el elegido no llega, se aleja del fondo) y si hubo que tocarlo.</summary>
+    public static (uint Accent, bool Adjusted) FitAccent(IReadOnlyDictionary<string, uint> theme, uint accent)
+    {
+        ArgumentNullException.ThrowIfNull(theme);
+        return ColorMath.EnsureContrast(ColorMath.WithAlpha(accent, 0xFF), theme["PanelColor"], ColorMath.UiContrast);
+    }
+
+    private static Dictionary<string, uint> With(IReadOnlyDictionary<string, uint> theme, Dictionary<string, uint> changes)
+    {
+        var result = new Dictionary<string, uint>(theme, StringComparer.Ordinal);
+        foreach ((string key, uint color) in changes)
+        {
+            result[key] = color;
+        }
+
+        return result;
+    }
+}

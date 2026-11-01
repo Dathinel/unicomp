@@ -7,7 +7,7 @@
     xmlns:local="using:Unicomp.App"
     Title="Unicomp">
 
-    <Grid Background="{ThemeResource ApplicationPageBackgroundThemeBrush}">
+    <Grid Background="{StaticResource BackgroundBrush}">
         <Grid.KeyboardAccelerators>
             <KeyboardAccelerator Key="R" Invoked="OnRotateKey" />
             <KeyboardAccelerator Key="Delete" Invoked="OnDeleteKey" />
@@ -33,22 +33,22 @@
             <ColumnDefinition Width="260" />
         </Grid.ColumnDefinitions>
 
-        <Grid x:Name="TitleBarArea" Grid.ColumnSpan="3" Background="{ThemeResource LayerFillColorDefaultBrush}">
-            <TextBlock Text="Unicomp" Margin="12,0" VerticalAlignment="Center" FontWeight="SemiBold" />
+        <Grid x:Name="TitleBarArea" Grid.ColumnSpan="3" Background="{StaticResource BarBrush}">
+            <TextBlock Text="Unicomp" Margin="12,0" Style="{StaticResource PanelTitleTextStyle}" />
         </Grid>
 
-        <Border Grid.Row="1" Grid.RowSpan="3" Background="{ThemeResource LayerFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="0,0,1,0">
+        <Border Grid.Row="1" Grid.RowSpan="3" Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource StrokeBrush}" BorderThickness="0,0,1,0">
             <Grid>
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="*" />
                 </Grid.RowDefinitions>
-                <TextBlock Text="Catálogo (clic para colocar)" Margin="12,8" Style="{ThemeResource BodyStrongTextBlockStyle}" />
+                <TextBlock Text="Catálogo (clic para colocar)" Margin="12,8" Style="{StaticResource PanelTitleTextStyle}" />
                 <ListView x:Name="CatalogList" Grid.Row="1" SelectionMode="None" IsItemClickEnabled="True" ItemClick="OnCatalogClick" />
             </Grid>
         </Border>
 
-        <StackPanel Grid.Row="1" Grid.Column="1" Orientation="Horizontal" Spacing="8" Padding="8,4" Background="{ThemeResource LayerFillColorDefaultBrush}">
+        <StackPanel Grid.Row="1" Grid.Column="1" Orientation="Horizontal" Spacing="8" Padding="8,4" Background="{StaticResource BarBrush}">
             <Button Content="Abrir…" Click="OnOpen" />
             <Button Content="Guardar…" Click="OnSave" />
             <RadioButton x:Name="Show3D" Content="3D" IsChecked="True" MinWidth="0" Checked="OnViewChanged" />
@@ -65,10 +65,10 @@
                 <Button.Flyout>
                     <Flyout>
                         <StackPanel Spacing="4" MinWidth="320">
-                            <TextBlock Text="Atajos" Style="{ThemeResource BodyStrongTextBlockStyle}" />
-                            <TextBlock TextWrapping="Wrap" Text="3D: arrastrar gira, rueda acerca, derecho o central desplaza. Clic en el catálogo coloca (R gira, clic clava, Esc cancela). Clic selecciona pieza o cable; arrastrar una pieza clavada la mueve. R gira la seleccionada. Supr borra. Cable: clic en pin o hueco y clic en otro. 7 vista cenital ortográfica (para el informe), F encuadra." />
-                            <TextBlock TextWrapping="Wrap" Text="Esquema: arrastrar mueve símbolo o vértice de cable; de pin a pin cablea. R gira, V voltea, Supr borra. Doble clic en un símbolo edita su valor (4.7k, 100n, 12). Rueda acerca, central desplaza." />
-                            <TextBlock TextWrapping="Wrap" Text="Ctrl+Z deshace, Ctrl+Y rehace (misma historia en las dos vistas), Ctrl+O abre, Ctrl+S guarda." />
+                            <TextBlock Text="Atajos" Style="{StaticResource PanelTitleTextStyle}" />
+                            <TextBlock TextWrapping="Wrap" Style="{StaticResource BodyTextStyle}" Text="3D: arrastrar gira, rueda acerca, derecho o central desplaza. Clic en el catálogo coloca (R gira, clic clava, Esc cancela). Clic selecciona pieza o cable; arrastrar una pieza clavada la mueve. R gira la seleccionada. Supr borra. Cable: clic en pin o hueco y clic en otro. 7 vista cenital ortográfica (para el informe), F encuadra." />
+                            <TextBlock TextWrapping="Wrap" Style="{StaticResource BodyTextStyle}" Text="Esquema: arrastrar mueve símbolo o vértice de cable; de pin a pin cablea. R gira, V voltea, Supr borra. Doble clic en un símbolo edita su valor (4.7k, 100n, 12). Rueda acerca, central desplaza." />
+                            <TextBlock TextWrapping="Wrap" Style="{StaticResource BodyTextStyle}" Text="Ctrl+Z deshace, Ctrl+Y rehace (misma historia en las dos vistas), Ctrl+O abre, Ctrl+S guarda." />
                         </StackPanel>
                     </Flyout>
                 </Button.Flyout>
@@ -77,7 +77,7 @@
         </StackPanel>
 
         <!-- Guía paso a paso: el paso actual va resaltado; «Siguiente» solo se habilita cuando las redes del montaje lo cumplen. -->
-        <Border Grid.Row="1" Grid.RowSpan="3" Grid.Column="2" Background="{ThemeResource LayerFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1,0,0,0">
+        <Border Grid.Row="1" Grid.RowSpan="3" Grid.Column="2" Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource StrokeBrush}" BorderThickness="1,0,0,0">
             <Grid Padding="12,8">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
@@ -87,12 +87,12 @@
                     <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
                 <StackPanel Orientation="Horizontal" Spacing="8">
-                    <TextBlock Text="Guía" VerticalAlignment="Center" Style="{ThemeResource BodyStrongTextBlockStyle}" />
+                    <TextBlock Text="Guía" Style="{StaticResource PanelTitleTextStyle}" />
                     <Button Content="Abrir guía…" Click="OnOpenGuide" />
                 </StackPanel>
-                <TextBlock x:Name="GuideTitle" Grid.Row="1" Margin="0,8,0,4" TextWrapping="Wrap" Text="Sin guía. Abre una de la carpeta guias." />
+                <TextBlock x:Name="GuideTitle" Grid.Row="1" Margin="0,8,0,4" TextWrapping="Wrap" Style="{StaticResource BodyTextStyle}" Text="Sin guía. Abre una de la carpeta guias." />
                 <ListView x:Name="GuideSteps" Grid.Row="2" SelectionMode="None" IsItemClickEnabled="False" />
-                <TextBlock x:Name="GuideStatus" Grid.Row="3" Margin="0,8,0,4" TextWrapping="Wrap" Style="{ThemeResource CaptionTextBlockStyle}" />
+                <TextBlock x:Name="GuideStatus" Grid.Row="3" Margin="0,8,0,4" TextWrapping="Wrap" Style="{StaticResource CaptionTextStyle}" />
                 <Button x:Name="GuideNextButton" Grid.Row="4" Content="Siguiente" IsEnabled="False" HorizontalAlignment="Stretch" Click="OnGuideNext" />
             </Grid>
         </Border>
@@ -105,17 +105,17 @@
 
         <!-- Panel «Avisos»: solo se ve cuando hay alguno. -->
         <Border x:Name="WarningPanel" Grid.Row="3" Grid.Column="1" Visibility="Collapsed" Padding="12,4"
-                Background="{ThemeResource LayerFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="0,1,0,0">
+                Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource StrokeBrush}" BorderThickness="0,1,0,0">
             <StackPanel>
-                <TextBlock Text="Avisos" Style="{ThemeResource BodyStrongTextBlockStyle}" />
+                <TextBlock Text="Avisos" Style="{StaticResource PanelTitleTextStyle}" />
                 <ListView x:Name="WarningList" SelectionMode="None" MaxHeight="96" />
             </StackPanel>
         </Border>
 
         <Grid Grid.Row="4" Grid.ColumnSpan="3" Margin="12,4">
-            <TextBlock x:Name="StatusText" Style="{ThemeResource CaptionTextBlockStyle}"
+            <TextBlock x:Name="StatusText" Style="{StaticResource CaptionTextStyle}"
                        Text="Arrastra con el botón izquierdo para orbitar, la rueda acerca y el botón derecho o central desplaza." />
-            <TextBlock x:Name="ReadingText" HorizontalAlignment="Right" Style="{ThemeResource BodyStrongTextBlockStyle}" />
+            <TextBlock x:Name="ReadingText" HorizontalAlignment="Right" Style="{StaticResource PanelTitleTextStyle}" />
         </Grid>
     </Grid>
 </Window>

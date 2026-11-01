@@ -4,6 +4,7 @@
     <Project Path="src/Unicomp.Core/Unicomp.Core.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/Unicomp.App.Tests/Unicomp.App.Tests.csproj" />
     <Project Path="tests/Unicomp.Core.Tests/Unicomp.Core.Tests.csproj" />
   </Folder>
 </Solution>

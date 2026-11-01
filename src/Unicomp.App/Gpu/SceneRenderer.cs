@@ -67,6 +67,9 @@ internal sealed unsafe partial class SceneRenderer : IDisposable
         public Vector4 Tint;
     }
 
+    /// <summary>Color con el que <see cref="Begin"/> limpia el destino: el lienzo de la paleta.</summary>
+    public Vector4 Background { get; set; } = new(0.12f, 0.12f, 0.13f, 1f);
+
     public SceneRenderer(GpuDevice gpu)
     {
         _gpu = gpu;
@@ -116,8 +119,8 @@ internal sealed unsafe partial class SceneRenderer : IDisposable
         ID3D11DeviceContext* context = _gpu.Context;
         ID3D11RenderTargetView* target = swapChain.Target;
         context->OMSetRenderTargets(1, &target, swapChain.Depth);
-        float* background = stackalloc float[] { 0.12f, 0.12f, 0.13f, 1f };
-        context->ClearRenderTargetView(target, background);
+        Vector4 background = Background;
+        context->ClearRenderTargetView(target, (float*)&background);
         context->ClearDepthStencilView(swapChain.Depth, (uint)D3D11_CLEAR_FLAG.D3D11_CLEAR_DEPTH, 1f, 0);
         var viewport = new D3D11_VIEWPORT { Width = swapChain.Width, Height = swapChain.Height, MaxDepth = 1f };
         context->RSSetViewports(1, &viewport);

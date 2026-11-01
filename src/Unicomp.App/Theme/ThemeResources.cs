@@ -1,0 +1,38 @@
+using System.Numerics;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Media;
+using Windows.UI;
+
+namespace Unicomp.App.Theme;
+
+/// <summary>Las claves de Palette.xaml y Typography.xaml desde el código; el 3D y el esquema leen aquí sus colores.</summary>
+internal static class ThemeResources
+{
+    public static Brush Brush(string key) => (Brush)Application.Current.Resources[key];
+
+    public static Color Color(string key) => (Color)Application.Current.Resources[key];
+
+    /// <summary>El color de un pincel de la paleta: sigue a los cambios de tema en caliente, a diferencia de las claves <c>*Color</c>.</summary>
+    public static Color SolidColor(string brushKey) => ((SolidColorBrush)Application.Current.Resources[brushKey]).Color;
+
+    public static double Size(string key) => (double)Application.Current.Resources[key];
+
+    /// <summary>Un color de la paleta como RGBA de 0 a 1, para las mallas del render 3D.</summary>
+    public static Vector4 Vector(string colorKey)
+    {
+        Color c = Color(colorKey);
+        return new Vector4(c.R / 255f, c.G / 255f, c.B / 255f, c.A / 255f);
+    }
+
+    /// <summary>La clave de la paleta (sin sufijo) del color de cable que Core nombra en español: «rojo» → <c>WireRed</c>.</summary>
+    public static string WireKey(string coreName) => coreName switch
+    {
+        "rojo" => "WireRed",
+        "negro" => "WireBlack",
+        "amarillo" => "WireYellow",
+        "verde" => "WireGreen",
+        "azul" => "WireBlue",
+        "blanco" => "WireWhite",
+        _ => "TextMuted",
+    };
+}

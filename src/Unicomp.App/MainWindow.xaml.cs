@@ -1,5 +1,4 @@
 using System.Numerics;
-using Microsoft.UI;
 using Microsoft.UI.Input;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Input;
@@ -7,6 +6,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Media;
 using Unicomp.App.Gpu;
+using Unicomp.App.Theme;
 using Unicomp.Core.Catalog;
 using Unicomp.Core.Circuit;
 using Unicomp.Core.Editor;
@@ -32,7 +32,6 @@ internal sealed partial class MainWindow : Window
     private const float WireRadius = 0.0006f;
     private static readonly Vector4 NoTint = Vector4.One;
     private static readonly Vector4 SelectedTint = new(1.4f, 1.3f, 0.7f, 1f);
-    private static readonly Vector4 GuideMarkColor = new(1f, 0.3f, 0.9f, 1f);
     private static readonly Vector4 GhostTint = new(0.6f, 1.4f, 0.7f, 1f);
     private readonly OrbitCamera _camera = new();
     private GpuDevice? _gpu;
@@ -66,12 +65,7 @@ internal sealed partial class MainWindow : Window
         ExtendsContentIntoTitleBar = true;
         SetTitleBar(TitleBarArea);
         ApplyCaptionColors();
-        if (Content is FrameworkElement root)
-        {
-            root.ActualThemeChanged += (_, _) => ApplyCaptionColors();
-        }
-
-        foreach (var (name, r, g, b) in EditorSession.WireColors)
+        foreach (var (name, _, _, _) in EditorSession.WireColors)
         {
             var button = new Button
             {
@@ -79,7 +73,7 @@ internal sealed partial class MainWindow : Window
                 Height = 26,
                 Padding = new Thickness(0),
                 Tag = name,
-                Background = new SolidColorBrush(Windows.UI.Color.FromArgb(255, (byte)(r * 255), (byte)(g * 255), (byte)(b * 255))),
+                Background = ThemeResources.Brush(ThemeResources.WireKey(name) + "Brush"),
             };
             ToolTipService.SetToolTip(button, "Cable " + name);
             button.Click += OnPaletteClick;
@@ -579,10 +573,9 @@ internal sealed partial class MainWindow : Window
 
     private void ApplyCaptionColors()
     {
-        bool dark = Content is FrameworkElement { ActualTheme: ElementTheme.Dark };
-        AppWindow.TitleBar.ButtonBackgroundColor = Colors.Transparent;
-        AppWindow.TitleBar.ButtonInactiveBackgroundColor = Colors.Transparent;
-        AppWindow.TitleBar.ButtonForegroundColor = dark ? Colors.White : Colors.Black;
+        AppWindow.TitleBar.ButtonBackgroundColor = ThemeResources.Color("TransparentColor");
+        AppWindow.TitleBar.ButtonInactiveBackgroundColor = ThemeResources.Color("TransparentColor");
+        AppWindow.TitleBar.ButtonForegroundColor = ThemeResources.SolidColor("TextBrush");
     }
 
     private void StartRendering()
@@ -591,7 +584,7 @@ internal sealed partial class MainWindow : Window
         {
             _gpu = GpuDevice.Create();
             _swapChain = new CompositionSwapChain(_gpu, PixelWidth(), PixelHeight(), Viewport.CompositionScaleX, Viewport.CompositionScaleY);
-            _renderer = new SceneRenderer(_gpu);
+            _renderer = new SceneRenderer(_gpu) { Background = ThemeResources.Vector("CanvasColor") };
             SwapChainPanelNative.SetSwapChain(Viewport, _swapChain.NativeSwapChain);
             StatusText.Text = $"GPU: {_gpu.AdapterName}. Clic en el catálogo para colocar; arrastra para orbitar, la rueda acerca, el botón derecho desplaza.";
             CompositionTarget.Rendering += OnRendering;
@@ -1052,14 +1045,14 @@ internal sealed partial class MainWindow : Window
         }
 
         _wires = tubes.Count == 0 ? null : _renderer!.Upload(TriangleMesh.Combine(tubes));
-        var marks = _session.HoverNet.Select(h => (Marker(_session.Board.Position(h).ToNumerics(), 0.0016f, new Vector4(0.2f, 0.9f, 1f, 1f)), Vec3.Zero)).ToList();
+        var marks = _session.HoverNet.Select(h => (Marker(_session.Board.Position(h).ToNumerics(), 0.0016f, ThemeResources.Vector("NetHighlightColor")), Vec3.Zero)).ToList();
         if (_session.WireStart is { } start && _session.TerminalPosition(start) is { } p)
         {
-            marks.Add((Marker(p, 0.0024f, new Vector4(1f, 0.6f, 0.1f, 1f)), Vec3.Zero));
+            marks.Add((Marker(p, 0.0024f, ThemeResources.Vector("PendingColor")), Vec3.Zero));
         }
 
         // Puntas del multímetro: roja y negra.
-        foreach (var (probe, color) in new[] { (_session.ProbeA, new Vector4(0.9f, 0.15f, 0.15f, 1f)), (_session.ProbeB, new Vector4(0.1f, 0.1f, 0.1f, 1f)) })
+        foreach (var (probe, color) in new[] { (_session.ProbeA, ThemeResources.Vector("ProbePlusColor")), (_session.ProbeB, ThemeResources.Vector("ProbeMinusColor")) })
         {
             if (probe is { } t && _session.TerminalPosition(t) is { } q)
             {
@@ -1069,7 +1062,7 @@ internal sealed partial class MainWindow : Window
 
         foreach (var g in _session.GuideMarkers())
         {
-            marks.Add((Marker(g, 0.0028f, GuideMarkColor), Vec3.Zero));
+            marks.Add((Marker(g, 0.0028f, ThemeResources.Vector("GuideMarkerColor")), Vec3.Zero));
         }
 
         _markers = marks.Count == 0 ? null : _renderer!.Upload(TriangleMesh.Combine(marks));
@@ -1089,6 +1082,7 @@ internal sealed partial class MainWindow : Window
         float vmax = MathF.Max(1f, flows.Count == 0 ? 0 : flows.Max(f => MathF.Abs(f.Volts)));
         float seconds = (float)_flowClock.Elapsed.TotalSeconds;
         var dots = new List<(TriangleMesh, Vec3)>();
+        Vector4 low = ThemeResources.Vector("FlowLowColor"), high = ThemeResources.Vector("FlowHighColor");
         foreach (var f in flows)
         {
             if (f.Amps == 0)
@@ -1097,7 +1091,7 @@ internal sealed partial class MainWindow : Window
             }
 
             float s = Math.Clamp(MathF.Abs(f.Volts) / vmax, 0, 1);
-            var color = Vector4.Lerp(new Vector4(0.2f, 0.4f, 1f, 1f), new Vector4(1f, 0.25f, 0.15f, 1f), s);
+            var color = Vector4.Lerp(low, high, s);
             float cyclesPerSecond = Math.Clamp(MathF.Abs(f.Amps) / 0.01f, 0.1f, 3f) * 0.25f;
             float offset = MathF.Sign(f.Amps) * seconds * cyclesPerSecond;
             int count = Math.Max(2, (int)MathF.Round(f.Route.Length / 0.005f));
@@ -1134,18 +1128,7 @@ internal sealed partial class MainWindow : Window
         return new TriangleMesh(positions, normals, Enumerable.Repeat(color, positions.Count).ToList(), indices);
     }
 
-    private static Vector4 WireColorOf(string name)
-    {
-        foreach (var (n, r, g, b) in EditorSession.WireColors)
-        {
-            if (n == name)
-            {
-                return new Vector4(r, g, b, 1f);
-            }
-        }
-
-        return new Vector4(0.6f, 0.6f, 0.6f, 1f);
-    }
+    private static Vector4 WireColorOf(string name) => ThemeResources.Vector(ThemeResources.WireKey(name) + "Color");
 
     /// <summary>Cuadrado plano justo sobre la superficie, para marcar un hueco o un pin.</summary>
     private static TriangleMesh Marker(Vec3 center, float size, Vector4 color)

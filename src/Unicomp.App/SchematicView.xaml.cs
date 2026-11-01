@@ -3,6 +3,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Shapes;
+using Unicomp.App.Theme;
 using Unicomp.Core.Circuit;
 using Unicomp.Core.Editor;
 using Unicomp.Core.Geometry;
@@ -51,11 +52,12 @@ internal sealed partial class SchematicView : UserControl
         Surface.Children.Clear();
         if (_session is null) return;
         var views = _session.Views;
-        var guideBrush = new SolidColorBrush(Microsoft.UI.Colors.Magenta);
-        var ink = Brush("TextFillColorPrimaryBrush");
-        var accent = Brush("AccentFillColorDefaultBrush");
-        var pinBrush = new SolidColorBrush(Microsoft.UI.Colors.DodgerBlue);
-        var wireBrush = new SolidColorBrush(Microsoft.UI.Colors.Firebrick);
+        var guideBrush = ThemeResources.Brush("GuideMarkerBrush");
+        var ink = ThemeResources.Brush("TextBrush");
+        var accent = ThemeResources.Brush("SelectionBrush");
+        var pinBrush = ThemeResources.Brush("SchematicPinBrush");
+        var wireBrush = ThemeResources.Brush("SchematicWireBrush");
+        double micro = ThemeResources.Size("MicroFontSize"), caption = ThemeResources.Size("CaptionFontSize"), body = ThemeResources.Size("BodyFontSize");
         foreach (var s in views.Schematic.Symbols)
         {
             var c = views.Circuit.Component(s.Reference);
@@ -68,7 +70,7 @@ internal sealed partial class SchematicView : UserControl
             {
                 var (min, max) = shape.Bounds(placed);
                 var (a, b) = (ToPx(min), ToPx(max));
-                var box = new Rectangle { Width = b.X - a.X + 8, Height = b.Y - a.Y + 8, Stroke = new SolidColorBrush(Microsoft.UI.Colors.Red), StrokeThickness = 1.5 };
+                var box = new Rectangle { Width = b.X - a.X + 8, Height = b.Y - a.Y + 8, Stroke = ThemeResources.Brush("WarningErrorBrush"), StrokeThickness = 1.5 };
                 Canvas.SetLeft(box, a.X - 4);
                 Canvas.SetTop(box, a.Y - 4);
                 Surface.Children.Add(box);
@@ -91,14 +93,14 @@ internal sealed partial class SchematicView : UserControl
                 if (p.Label is not null)
                 {
                     var left = end.X < placed.Position.X;
-                    AddText(ToPx(new Point2(end.X + (left ? 0.6f : -0.6f), end.Y)), p.Label, 9, ink, left ? TextAlignment.Left : TextAlignment.Right);
+                    AddText(ToPx(new Point2(end.X + (left ? 0.6f : -0.6f), end.Y)), p.Label, micro, ink, left ? TextAlignment.Left : TextAlignment.Right);
                 }
             }
             var label = ToPx(placed.ToWorld(shape.LabelAnchor));
             var align = def.Symbol.Kind == Core.Catalog.SymbolKind.Source ? TextAlignment.Left : TextAlignment.Center;
-            AddText(label, s.Reference, 12, stroke, align, bold: true);
+            AddText(label, s.Reference, body, stroke, align, bold: true);
             var value = SymbolShapes.ValueText(def, c.Value);
-            if (value.Length > 0) AddText(new Point(label.X, label.Y + 14), value, 11, ink, align);
+            if (value.Length > 0) AddText(new Point(label.X, label.Y + 14), value, caption, ink, align);
         }
         foreach (var w in views.Schematic.Wires)
         {
@@ -120,8 +122,6 @@ internal sealed partial class SchematicView : UserControl
         if (_session.Drag == SchematicDrag.Wire && _session.WireFrom is { } from && views.Schematic.SymbolOf(from.Component) is not null)
             AddLine(ToPx(_session.PinEnd(from)), ToPx(_session.Cursor), accent, 1.5);
     }
-
-    private static Brush Brush(string key) => (Brush)Application.Current.Resources[key];
 
     private void AddLine(Point a, Point b, Brush stroke, double width) =>
         Surface.Children.Add(new Line { X1 = a.X, Y1 = a.Y, X2 = b.X, Y2 = b.Y, Stroke = stroke, StrokeThickness = width, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round });
