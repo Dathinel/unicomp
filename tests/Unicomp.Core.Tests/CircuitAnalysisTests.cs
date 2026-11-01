@@ -1,4 +1,5 @@
 using Unicomp.Core.Circuit;
+using Unicomp.Core.Nets;
 using Unicomp.Core.Sync;
 
 namespace Unicomp.Core.Tests;
@@ -57,5 +58,25 @@ public class CircuitAnalysisTests
         var w = Assert.Single(CircuitAnalysis.Warnings(c, TestCatalog.Create()));
         Assert.Equal(("SOBRETENSION_PIN", "U1"), (w.Code, w.ComponentId));
         Assert.Contains("G2", w.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Montaje_con_pata_en_el_canal_y_dip_sin_cruzarlo_avisa_solo_con_el_layout()
+    {
+        var views = new CircuitViews(TestCatalog.Create());
+        // Resistencia girada desde c10: la segunda pata cae en el canal. DIP en a10: sus dos filas quedan del mismo lado.
+        var r = views.AddComponent("resistencia_330", anchor3D: new Hole("c", 10), rotation3D: 90);
+        var u = views.AddComponent("dip8", anchor3D: new Hole("a", 20));
+        Assert.Empty(CircuitAnalysis.Warnings(views.Circuit, views.Catalog));
+        var warnings = CircuitAnalysis.Warnings(views.Circuit, views.Catalog, views.Layout);
+        var half = Assert.Single(warnings, w => w.Code == "PIN_A_MEDIAS");
+        Assert.Equal(r, half.ComponentId);
+        Assert.Contains("pin 2", half.Message, StringComparison.Ordinal);
+        Assert.Equal(u, Assert.Single(warnings, w => w.Code == "DIP_CANAL").ComponentId);
+        Assert.Equal(2, warnings.Count);
+        // Bien montados (resistencia desde a10, DIP cruzando de e a f) no hay nada que avisar.
+        views.Place3D(r, new Hole("a", 10), 90);
+        views.Place3D(u, new Hole("e", 20));
+        Assert.Empty(CircuitAnalysis.Warnings(views.Circuit, views.Catalog, views.Layout));
     }
 }

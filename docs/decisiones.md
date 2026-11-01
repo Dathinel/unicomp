@@ -16,3 +16,9 @@ Una por número; no se borran, se marcan superadas.
 - **Cálculo:** análisis nodal modificado propio (`Simulation/`): Newton-Raphson, LU densa con pivoteo, Euler hacia atrás o trapezoidal, modelos R/C/L, fuentes, diodo/LED, BJT, MOSFET nivel 1, relé, motor DC. Sin ngspice ni SpiceSharp.
 - **Descartado:** Veldrid, Silk.NET, Stride, Evergine, Godot/Unity, WebView2 + three.js (razones en `plan.md`).
 - **Pendiente de Daniel:** sacar `GpuDevice`/`CompositionSwapChain`/`ShaderCompiler` a un paquete `Rodaje.Gpu` compartido con Rodaje (regla de código compartido de la raíz). Mientras tanto la App lleva su copia mínima propia.
+
+## D-003 (31-oct, provisional): rieles de la 830 continuos por defecto
+
+- **Qué:** cada riel de alimentación es una sola red de punta a punta. `Breadboard.SplitRails` (init, por defecto `false`) parte los cuatro rieles por la mitad (entre los huecos 25 y 26 de la 830) en dos redes cada uno, como traen algunas protoboards.
+- **Por qué:** la pregunta la trajo la revisión independiente (agy, 31-oct); la protoboard de la biblioteca es continua y es lo que ven los estudiantes de Daniel. Queda modelado para no tener que tocar `NetOf` cuando aparezca una partida.
+- **Pendiente de Daniel:** si hace falta elegirlo por montaje (guardarlo en `montaje.json` y un conmutador en la app) o basta con el valor fijo. Hasta entonces no se guarda ni se elige.

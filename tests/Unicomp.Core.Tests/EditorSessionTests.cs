@@ -27,17 +27,21 @@ public class EditorSessionTests
         Assert.Empty(s.Views.Circuit.Components);
         s.Rotate();
         Assert.Equal(90, s.Ghost!.RotationDegrees);
+        // Girada 90° desde c10, la segunda pata (10,16 mm hacia -z) cae en el canal: no se clava.
         s.Click(Over(new Hole("c", 10)));
+        Assert.Equal(EditorMode.Place, s.Mode);
+        Assert.Equal("No cabe: alguna pata queda fuera de la protoboard.", s.Notice);
+        s.MoveCursor(Over(new Hole("a", 10)));
+        s.Click(Over(new Hole("a", 10)));
         Assert.Equal(EditorMode.Select, s.Mode);
         Assert.Equal("R1", s.Selected);
         var placement = s.Views.Layout.PlacementOf("R1")!;
-        Assert.Equal(new Hole("c", 10), placement.Anchor);
+        Assert.Equal(new Hole("a", 10), placement.Anchor);
         Assert.Equal(90, placement.RotationDegrees);
-        // Girada 90°, el segundo pin baja cuatro filas en la misma columna en vez de cuatro columnas.
-        var holes = Layout3D.AutoPlace3D.PinHoles(placement, s.Views.Catalog.Get("resistencia_330")).ToDictionary(x => x.Pin, x => x.Hole);
-        Assert.Equal(new Hole("c", 10), holes["1"]);
-        Assert.Equal(10, holes["2"].Column);
-        Assert.NotEqual("c", holes["2"].Row);
+        // Desde a10 la segunda pata baja cuatro filas en la misma columna: e10.
+        var holes = Layout3D.AutoPlace3D.PinHoles(Board, placement, s.Views.Catalog.Get("resistencia_330")).ToDictionary(x => x.Pin, x => x.Hole);
+        Assert.Equal(new Hole("a", 10), holes["1"]);
+        Assert.Equal(new Hole("e", 10), holes["2"]);
         Assert.Equal("1 componentes, 0 cables", s.Status);
         s.Undo();
         Assert.Empty(s.Views.Circuit.Components);
@@ -113,6 +117,21 @@ public class EditorSessionTests
         other.Load(file);
         Assert.Equal(new Hole("c", 10), other.Views.Layout.PlacementOf("R1")!.Anchor);
         Assert.Equal(EditorMode.Select, other.Mode);
+    }
+
+    [Fact]
+    public void Loading_an_assembly_with_another_breadboard_replaces_the_board()
+    {
+        var small = new Serialization.Assembly();
+        small.Layout3D.Board = BreadboardKind.Points400;
+        using var file = new MemoryStream();
+        new EditorSession(TestCatalog.Create(), small).Save(file, null);
+        file.Position = 0;
+        var s = new EditorSession(TestCatalog.Create());
+        Assert.Equal(BreadboardKind.Points830, s.Board.Kind);
+        s.Load(file);
+        Assert.Equal(BreadboardKind.Points400, s.Board.Kind);
+        Assert.False(s.Board.IsValid(new Hole("a", 40)));
     }
 
     [Fact]

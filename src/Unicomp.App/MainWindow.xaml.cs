@@ -646,7 +646,7 @@ internal sealed partial class MainWindow : Window
             throw new InvalidDataException($"Autoprueba: {views.Circuit.Components.Count} componentes, {views.Layout.Wires.Count} cables 3D, {symbols} símbolos, {schematicWires} cables de esquema (se esperaban 3, 5, 3, 3).");
         }
 
-        var warnings = CircuitAnalysis.Warnings(views.Circuit, views.Catalog);
+        var warnings = CircuitAnalysis.Warnings(views.Circuit, views.Catalog, views.Layout);
         if (warnings.Count != 0)
         {
             throw new InvalidDataException("Autoprueba: avisos inesperados: " + string.Join("; ", warnings.Select(w => w.Code)));

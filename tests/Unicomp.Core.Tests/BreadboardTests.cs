@@ -40,6 +40,18 @@ public class BreadboardTests
     }
 
     [Fact]
+    public void Split_rails_break_each_rail_in_two_nets_at_the_middle()
+    {
+        var board = new Breadboard(BreadboardKind.Points830) { SplitRails = true };
+        Assert.Equal(board.NetOf(new Hole("top+", 1)), board.NetOf(new Hole("top+", 25)));
+        Assert.NotEqual(board.NetOf(new Hole("top+", 25)), board.NetOf(new Hole("top+", 26)));
+        Assert.Equal(board.NetOf(new Hole("top+", 26)), board.NetOf(new Hole("top+", 50)));
+        Assert.NotEqual(board.NetOf(new Hole("top+", 26)), board.NetOf(new Hole("bot+", 26)));
+        Assert.Equal(134, board.NetCount);
+        Assert.Equal(134, board.Holes().Select(board.NetOf).Distinct().Count());
+    }
+
+    [Fact]
     public void Hole_positions_follow_the_library_geometry()
     {
         var board = new Breadboard(BreadboardKind.Points830);

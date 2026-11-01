@@ -51,7 +51,7 @@ public sealed class EditorSession
     }
 
     public CircuitViews Views { get; private set; }
-    public Breadboard Board { get; }
+    public Breadboard Board { get; private set; }
     public EditorMode Mode { get; private set; }
     /// <summary>Definición del fantasma: lo que se coloca o lo que se está moviendo.</summary>
     public string? Placing { get; private set; }
@@ -407,7 +407,7 @@ public sealed class EditorSession
             var hole = Guides.GuideStep.ParseHole(text);
             if (!Board.IsValid(hole)) yield break;
             var def = _catalog.Get(step.DefinitionId!);
-            IEnumerable<Hole> holes = def.Footprint is null ? [hole] : AutoPlace3D.PinHoles(AutoPlace3D.PlacementAt(Board, def, "?", hole, step.Rotation), def).Select(x => x.Hole).Where(Board.IsValid);
+            IEnumerable<Hole> holes = def.Footprint is null ? [hole] : AutoPlace3D.PinHoles(Board, AutoPlace3D.PlacementAt(Board, def, "?", hole, step.Rotation), def).Select(x => x.Hole).Where(Board.IsValid);
             foreach (var h in holes) yield return Board.Position(h).ToNumerics();
         }
         foreach (var pin in GuidePins())
@@ -419,6 +419,7 @@ public sealed class EditorSession
     public void Load(Stream stream)
     {
         Views = new CircuitViews(_catalog, UnicompFile.Load(stream));
+        Board = new Breadboard(Views.Layout.Board ?? BreadboardKind.Points830);
         Cancel();
         Selected = null;
         SelectedWire = null;
@@ -474,7 +475,7 @@ public sealed class EditorSession
     /// <summary>Todas las patas caen en huecos válidos y libres; si no, deja el aviso.</summary>
     private bool Fits(Placement placement, ComponentDefinition def, string? except)
     {
-        var holes = AutoPlace3D.PinHoles(placement, def).ToList();
+        var holes = AutoPlace3D.PinHoles(Board, placement, def).ToList();
         if (!holes.All(x => Board.IsValid(x.Hole))) { Notice = "No cabe: alguna pata queda fuera de la protoboard."; return false; }
         var occupied = AutoPlace3D.OccupiedHoles(Views.Circuit, Views.Layout, _catalog, except);
         if (holes.FirstOrDefault(x => occupied.Contains(x.Hole)) is { Pin: not null } clash) { Notice = $"El hueco {clash.Hole} está ocupado."; return false; }
@@ -518,7 +519,7 @@ public sealed class EditorSession
     private void Analyze()
     {
         _analyzed = (Views, Views.Version);
-        Warnings = CircuitAnalysis.Warnings(Views.Circuit, _catalog);
+        Warnings = CircuitAnalysis.Warnings(Views.Circuit, _catalog, Views.Layout);
         Live.Set(Views.Circuit);
     }
 }

@@ -39,6 +39,21 @@ public class OrbitCameraTests
     }
 
     [Fact]
+    public void Orthographic_rays_are_parallel_and_start_where_the_screen_point_is()
+    {
+        var camera = new OrbitCamera { Distance = 0.3f };
+        camera.TopView();
+        Ray center = camera.Ray(0, 0, 1);
+        Ray right = camera.Ray(0.5f, 0, 1);
+        Assert.InRange(Vector3.Dot(center.Direction, right.Direction), 0.9999f, 1);
+        // Medio ancho de pantalla a la derecha: la mitad del alto visible (2·d·tan(fov/2)) / 2.
+        float expected = 0.5f * camera.Distance * MathF.Tan(camera.FieldOfView / 2);
+        var hitCenter = center.At(center.HitPlaneY(0)!.Value);
+        var hitRight = right.At(right.HitPlaneY(0)!.Value);
+        Assert.Equal(expected, Vector3.Distance(hitCenter, hitRight), 1e-3);
+    }
+
+    [Fact]
     public void Orbit_clamps_pitch_and_zoom_clamps_distance()
     {
         var camera = new OrbitCamera();

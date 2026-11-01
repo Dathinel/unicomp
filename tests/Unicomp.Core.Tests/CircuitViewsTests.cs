@@ -8,6 +8,8 @@ namespace Unicomp.Core.Tests;
 
 public class CircuitViewsTests
 {
+    private static readonly Breadboard Board = new(BreadboardKind.Points830);
+
     private static PinRef P(string reference, string pin) => new(reference, pin);
 
     private static CircuitViews LedCircuitFromSchematic(out string v, out string r, out string led)
@@ -47,7 +49,7 @@ public class CircuitViewsTests
         Assert.NotNull(pr.Anchor);
         Assert.NotNull(pl.Anchor);
         Assert.Null(views.Layout.PlacementOf(v)!.Anchor);
-        var holes = views.Layout.Placements.SelectMany(p => AutoPlace3D.PinHoles(p, views.Catalog.Get(views.Circuit.Component(p.Reference).DefinitionId))).Select(x => x.Hole).ToList();
+        var holes = views.Layout.Placements.SelectMany(p => AutoPlace3D.PinHoles(Board, p, views.Catalog.Get(views.Circuit.Component(p.Reference).DefinitionId))).Select(x => x.Hole).ToList();
         Assert.Equal(holes.Count, holes.Distinct().Count());
         Assert.Equal(3, views.Layout.Wires.Count);
         Assert.All(views.Circuit.Wires, w => Assert.Contains(views.Layout.Wires, l => l.CircuitWireId == w.Id));
@@ -81,7 +83,7 @@ public class CircuitViewsTests
 
         // En el 3D: un segundo LED en paralelo, clavado y cableado por huecos.
         var led2 = views.AddComponent("led_5mm_rojo", anchor3D: new Hole("c", 50));
-        var r2Hole = AutoPlace3D.PinHoles(views.Layout.PlacementOf(r)!, views.Catalog.Get("resistencia_330")).Single(x => x.Pin == "2").Hole;
+        var r2Hole = AutoPlace3D.PinHoles(Board, views.Layout.PlacementOf(r)!, views.Catalog.Get("resistencia_330")).Single(x => x.Pin == "2").Hole;
         views.Connect3D(Terminal.Of(new Hole("e", r2Hole.Column)), Terminal.Of(new Hole("e", 51)));
         views.Connect3D(Terminal.Of(new Hole("e", 50)), Terminal.Of(P(v, "-")), "negro");
 
@@ -155,8 +157,8 @@ public class CircuitViewsTests
         var esp = views.AddComponent("esp32_devkit_30p", anchor3D: new Hole("j", 13));   // EN en j13; lado G23..3V3 en la fila a
         var led = views.AddComponent("led_5mm_rojo", anchor3D: new Hole("c", 34));       // K en c34, A en c35
         var r = views.AddComponent("resistencia_330", anchor3D: new Hole("b", 35));       // 1 en b35, 2 en b39
-        var g2 = AutoPlace3D.PinHoles(views.Layout.PlacementOf(esp)!, views.Catalog.Get("esp32_devkit_30p")).Single(x => x.Pin == "G2").Hole;
-        var gnd = AutoPlace3D.PinHoles(views.Layout.PlacementOf(esp)!, views.Catalog.Get("esp32_devkit_30p")).Single(x => x.Pin == "GND_2").Hole;
+        var g2 = AutoPlace3D.PinHoles(board, views.Layout.PlacementOf(esp)!, views.Catalog.Get("esp32_devkit_30p")).Single(x => x.Pin == "G2").Hole;
+        var gnd = AutoPlace3D.PinHoles(board, views.Layout.PlacementOf(esp)!, views.Catalog.Get("esp32_devkit_30p")).Single(x => x.Pin == "GND_2").Hole;
         Assert.Equal(new Hole("a", 24), g2);
         Assert.Equal(new Hole("a", 26), gnd);
 
@@ -177,7 +179,7 @@ public class CircuitViewsTests
         Assert.Equal(3, views.Schematic.Wires.Count);
         Assert.Equal(30, views.Catalog.Get("esp32_devkit_30p").Symbol.PinLabels!.Count);
         // Ningún cable físico se repite ni pisa un pin clavado.
-        var pinHoles = views.Layout.Placements.SelectMany(p => AutoPlace3D.PinHoles(p, views.Catalog.Get(views.Circuit.Component(p.Reference).DefinitionId))).Select(x => x.Hole).ToHashSet();
+        var pinHoles = views.Layout.Placements.SelectMany(p => AutoPlace3D.PinHoles(board, p, views.Catalog.Get(views.Circuit.Component(p.Reference).DefinitionId))).Select(x => x.Hole).ToHashSet();
         Assert.All(views.Layout.Wires.SelectMany(w => new[] { w.A.Hole, w.B.Hole }).OfType<Hole>(), h => Assert.DoesNotContain(h, pinHoles));
         Assert.Equal(4, views.Layout.Wires.Count);
     }
