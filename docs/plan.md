@@ -13,7 +13,7 @@ La tabla es la propuesta original; lo que D-002 cambió va marcado **Sustituido*
 | Motor de cálculo | Análisis nodal modificado propio en C#, dentro del exe: R, C, L, fuentes DC/seno/pulso, interruptor, potenciómetro, diodo/LED, BJT y MOSFET nivel 1, relé, motor DC simplificado; paso fijo, Newton-Raphson, LU denso | Latencia de milisegundos, paso a paso, el bloque «micro» lee nodos y fija salidas cada paso; aritmética pura, AOT sin problema; para < 200 nodos sobra un núcleo | ngspice (licencia mixta BSD/LGPL/GPL, estado global, puede abortar: solo como módulo opcional aparte por named pipe, el patrón de los módulos de IA, y no en v1); SpiceSharp (MIT, pero reflexión y AOT abierto; sirve de referencia de modelos) |
 | Micros | v1: micro como «pines con comportamiento» (GPIO, PWM, ADC, I2C de los módulos del catálogo) guionado por el usuario con reglas simples y monitor serie | Días de trabajo, no semanas; cubre los labs de sensores | Emulador AVR propio para Uno/Nano (semanas; opción para v2), ESP32 con firmware real (QEMU-xtensa, GPL y pesado: fuera) |
 | Datos de componentes | Solo la biblioteca propia de Daniel, exportada a GLB desde Blender por lote con los pines, anclas y pivotes como nodos con `extras` (`pin`, `tipo`, `dir`), más un `catalogo.json` con valor eléctrico, límites, polaridad y huella | Todo modelado propio, sin marcas ajenas; evita la duda de licencia de KiCad/SparkFun (CC-BY-SA) y Adafruit (MIT con logos) en v1 | Importar KiCad/SparkFun/Adafruit (paquetes aparte con su licencia, para después si hace falta) |
-| Código compartido con Rodaje | **Sustituido por D-002:** mientras Daniel no apruebe `Rodaje.Gpu`, la App lleva su copia mínima propia (`Unicomp.App/Gpu`, sin TitleRasterizer: las etiquetas usan `LabelAtlas`). Propuesta: paquete NuGet `Rodaje.Gpu` (GpuDevice, CompositionSwapChain, ShaderCompiler, ShaderCache) | Es lo más barato que cumple la regla de no copiar a mano; versiona bien | Submódulo (acopla historias), copiar con atribución (prohibido por la regla) |
+| Código compartido con Rodaje | **Sustituido por D-002:** mientras Daniel no apruebe `Rodaje.Gpu`, la App lleva su copia mínima propia (`Unicomp.App/Gpu`, sin TitleRasterizer: las etiquetas usan `LabelAtlas`). Propuesta: paquete NuGet `Rodaje.Gpu` (GpuDevice, CompositionSwapChain, ShaderCompiler, ShaderCache) | Es lo más barato que cumple la regla de no copiar a mano; versiona bien | Submódulo (acopla historias), copiar con atribución (prohibido por la regla). **Fase 4 (D-006):** mientras Daniel no conteste la pregunta 3 de `diseno.md` §6, Rodaje entra como submódulo `externo/rodaje` (como en Lanzador) y los archivos compartidos se enlazan desde él con `Compile/Page Include … Link`; lo que no sea autónomo se escribe propio. La lista de enlazados es la candidata al paquete al cerrar la fase |
 | Formatos propios | `montaje.json` (componentes con posición/rotación, cables, redes, pasos guiados) y `catalogo.json`, ambos versionados y con generador de fuente | Son las dos decisiones de datos que condicionan todo y las más baratas de fijar primero | — |
 | Cables | Bezier rígido que sale por el `dir` del pin con la terminación del tipo (Dupont hembra/macho, férula, JST); largo estimado para la lista de materiales; sin física | Es exactamente `H['conectar']` de Blender, ya probado en los labs | Cuerdas con física (coste alto, aporta nada al aprendizaje) |
 | Licencia | Código GPLv3 como las demás apps; la biblioteca de modelos como paquete de datos aparte con CC BY 4.0 | Separar código y datos deja reutilizar los modelos en otros programas | — |
@@ -46,17 +46,22 @@ Terminado cuando: cobertura de Core, 0 advertencias, los montajes de los labs 1-
 
 Terminado cuando: un montaje de 20 componentes y 30 cables va a 60 fps en la RTX 3050 y a 30 fps en una Intel integrada; `pruebas-a-mano.md` con lo que Daniel prueba con el ratón.
 
-### Fase 3: enseñar
+### Fase 3: enseñar (hecho el 31-oct: guía paso a paso desde JSON con marcadores, esquema bilateral exportado a SVG/PNG; el resto pasa a la fase 4 o a Después)
 
-- Micro guionado (GPIO/PWM/ADC/I2C) con monitor serie; osciloscopio de 2 canales con exportar CSV.
-- Modo guiado paso a paso desde un archivo de pasos (colocar X en hueco, cablear A→B color), que avanza cuando la red coincide (no la posición exacta); los labs de la uni como primeras guías.
-- Vista explosionada por `dir` de montaje con líneas guía, medir distancias en mm, esquema 2D generado desde las redes y exportado a SVG/PNG.
+- Modo guiado paso a paso desde un archivo de pasos (colocar X en hueco, cablear A→B color), que avanza cuando la red coincide (no la posición exacta); los labs de la uni como primeras guías. **Hecho.**
+- Esquema 2D generado desde las redes y exportado a SVG/PNG. **Hecho.**
 
-Terminado cuando: un compañero sin ayuda completa un lab guiado y la app detecta sus errores.
+### Fase 4: acabado al nivel de Rodaje (D-006, 1-nov)
+
+Daniel, tras el primer repaso con ratón: «le falta muchísimo orden y diseño; tiene potencial de ser igual de pesada que Rodaje». Unicomp deja de ser «ligera y simple»: la App se reconstruye con la arquitectura de interfaz de Rodaje (Shell, Theme, Services sin WinUI, atajos por id, temas en caliente, preferencias, onboarding, versión nueva, splash) y gana catálogo con búsqueda y miniaturas, inspector, banco de instrumentos, avisos explicados, pantalla de inicio, autoguardado e informe HTML. El diseño completo, panel por panel, con las rondas de tareas y sus criterios está en **`docs/diseno.md`**: ronda 0 (decidir y medir), A (armazón), B (primer minuto), C (lab guiado), D (informe y acabado), 28 tareas.
+
+Lo que quedaba de la vieja fase 3 entra aquí: osciloscopio de 2 canales con CSV (D2), guías rediseñadas con validador (C2). Micro guionado con monitor serie, vista explosionada y medir en mm pasan a Después.
+
+Terminado cuando: las cuatro rondas pasan sus criterios y la revisión de bloque, Daniel completa los tres momentos de `diseno.md` §1 con `pruebas-a-mano.md`, y las cifras de `experimentos.md` cumplen el presupuesto (≥ 60 fps con 20 piezas y 30 cables en la RTX 3050, `dist\` ≤ 80 MB, primer cuadro ≤ 1 s).
 
 ### Después (no en v1)
 
-Emulador AVR propio, ngspice como módulo opcional, importar `.fzz` y netlists de KiCad, paquetes de modelos de terceros con su licencia, mecánica del chasis (60 piezas de la maqueta), inglés.
+Micro guionado (GPIO/PWM/ADC/I2C) con monitor serie, vista explosionada por `dir` de montaje, medir distancias en mm, modo reto, «grabar guía» desde un montaje, emulador AVR propio, ngspice como módulo opcional, importar `.fzz` y netlists de KiCad, paquetes de modelos de terceros con su licencia, mecánica del chasis (60 piezas de la maqueta), inglés.
 
 ## Riesgos reales
 
