@@ -116,21 +116,24 @@ if ($SoloPublicar) { Bien 'Unicomp está compilado y listo para abrir.'; exit 0 
 
 # Sin DOTNET_ROOT: un exe de Native AOT no debe necesitar nada de .NET para arrancar.
 Remove-Item Env:DOTNET_ROOT -ErrorAction SilentlyContinue
+# Ajustes y fallos del exe en dist\autoprueba-datos (AppDataPaths lee UNICOMP_DATOS): no toca los datos de la persona.
+$env:UNICOMP_DATOS = Join-Path $Raiz 'dist\autoprueba-datos'
+$fallos = Join-Path $env:UNICOMP_DATOS 'fallos'
+function Informe { return Get-ChildItem -LiteralPath $fallos -Filter *.txt -ErrorAction SilentlyContinue | Sort-Object Name | Select-Object -Last 1 }
 
 if ($Autoprueba) {
     Titulo 'Autoprueba del exe publicado (la ventana se abre y se cierra sola)...'
-    $errorTxt = Join-Path $Salida 'unicomp-error.txt'
     $png = Join-Path $Raiz 'dist\autoprueba.png'
     $alfa = Join-Path $Raiz 'dist\autoprueba-alfa.png'
     $txt = Join-Path $Raiz 'dist\autoprueba.txt'
-    Remove-Item -LiteralPath $errorTxt, $png, $alfa, $txt -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath $png, $alfa, $txt -ErrorAction SilentlyContinue; Remove-Item -LiteralPath $fallos -Recurse -ErrorAction SilentlyContinue
     $p = Start-Process -FilePath $Exe -ArgumentList '--autoprueba' -PassThru
     $null = $p.Handle
     if (-not $p.WaitForExit(60000)) { $p.Kill(); Mal 'Unicomp no terminó la autoprueba en 60 s.'; exit 1 }
     $p.Refresh()
-    if ($p.ExitCode -ne 0 -or (Test-Path -LiteralPath $errorTxt)) {
+    if ($p.ExitCode -ne 0 -or (Informe)) {
         Mal "Unicomp terminó con código $($p.ExitCode)."
-        if (Test-Path -LiteralPath $errorTxt) { Get-Content -LiteralPath $errorTxt -Encoding UTF8 | ForEach-Object { Nota $_ } }
+        if (Informe) { Get-Content -LiteralPath (Informe).FullName -Encoding UTF8 | ForEach-Object { Nota $_ } }
         exit 1
     }
     if (-not (Test-Path -LiteralPath $png) -or -not (Test-Path -LiteralPath $alfa) -or -not (Test-Path -LiteralPath $txt)) { Mal 'Faltan dist\autoprueba.png, dist\autoprueba-alfa.png o dist\autoprueba.txt.'; exit 1 }
@@ -142,16 +145,15 @@ if ($Autoprueba) {
 
 if ($Medir) {
     Titulo 'Medición del exe publicado (20 piezas y 30 cables; la ventana se abre, orbita unos segundos y se cierra sola)...'
-    $errorTxt = Join-Path $Salida 'unicomp-error.txt'
     $txt = Join-Path $Raiz 'dist\medir.txt'
-    Remove-Item -LiteralPath $errorTxt, $txt -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath $txt -ErrorAction SilentlyContinue; Remove-Item -LiteralPath $fallos -Recurse -ErrorAction SilentlyContinue
     $p = Start-Process -FilePath $Exe -ArgumentList '--medir' -PassThru
     $null = $p.Handle
     if (-not $p.WaitForExit(120000)) { $p.Kill(); Mal 'Unicomp no terminó la medición en 120 s.'; exit 1 }
     $p.Refresh()
-    if ($p.ExitCode -ne 0 -or (Test-Path -LiteralPath $errorTxt) -or -not (Test-Path -LiteralPath $txt)) {
+    if ($p.ExitCode -ne 0 -or (Informe) -or -not (Test-Path -LiteralPath $txt)) {
         Mal "Unicomp terminó con código $($p.ExitCode)."
-        if (Test-Path -LiteralPath $errorTxt) { Get-Content -LiteralPath $errorTxt -Encoding UTF8 | ForEach-Object { Nota $_ } }
+        if (Informe) { Get-Content -LiteralPath (Informe).FullName -Encoding UTF8 | ForEach-Object { Nota $_ } }
         exit 1
     }
     Bien 'Medición correcta:'

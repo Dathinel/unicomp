@@ -8,12 +8,13 @@ namespace Unicomp.App.Theme;
 /// <summary>Las claves de Palette.xaml y Typography.xaml desde el código; el 3D y el esquema leen aquí sus colores.</summary>
 internal static class ThemeResources
 {
-    public static Brush Brush(string key) => (Brush)Application.Current.Resources[key];
+    // Bajo Native AOT el cast directo del objeto WinRT falla (InvalidCastException): As<T> va por QueryInterface, como en Rodaje.
+    public static Brush Brush(string key) => WinRT.CastExtensions.As<Brush>(Application.Current.Resources[key]);
 
     public static Color Color(string key) => (Color)Application.Current.Resources[key];
 
     /// <summary>El color de un pincel de la paleta: sigue a los cambios de tema en caliente, a diferencia de las claves <c>*Color</c>.</summary>
-    public static Color SolidColor(string brushKey) => ((SolidColorBrush)Application.Current.Resources[brushKey]).Color;
+    public static Color SolidColor(string brushKey) => WinRT.CastExtensions.As<SolidColorBrush>(Application.Current.Resources[brushKey]).Color;
 
     public static double Size(string key) => (double)Application.Current.Resources[key];
 
