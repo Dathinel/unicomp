@@ -356,4 +356,29 @@ public class EditorSessionTests
     }
 
     private static Vec3 AutoPlace3DPin(EditorSession s, string reference, string pin) => s.TerminalPosition(Terminal.Of(new PinRef(reference, pin)))!.Value;
+
+
+    /// <summary>Revisión 0+A: la decisión clic/arrastre es acumulativa (y la misma que usa la cámara): orbitar desde el vacío y volver junto al origen no es un clic que deseleccione.</summary>
+    [Fact]
+    public void Orbiting_from_empty_space_and_returning_near_the_origin_is_not_a_click()
+    {
+        var s = new EditorSession(TestCatalog.Create());
+        s.BeginPlace("resistencia_330");
+        s.MoveCursor(Over(new Hole("a", 10)));
+        s.Click(Over(new Hole("a", 10)));
+        Assert.Equal("R1", s.Selected);
+
+        var empty = Over(new Hole("j", 60));
+        s.PressAt(empty, new Point2(100, 100));
+        Assert.False(s.MoveTo(empty, new Point2(160, 100)));
+        Assert.True(s.Gesture.Dragged);
+        s.MoveTo(empty, new Point2(101, 100));
+        Assert.False(s.ReleaseAt(empty, new Point2(101, 100)));
+        Assert.Equal("R1", s.Selected);
+
+        // Un clic de verdad en el vacío sí deselecciona.
+        s.PressAt(empty, new Point2(100, 100));
+        Assert.True(s.ReleaseAt(empty, new Point2(101, 100)));
+        Assert.Null(s.Selected);
+    }
 }

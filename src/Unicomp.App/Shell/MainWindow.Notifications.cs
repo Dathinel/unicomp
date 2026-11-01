@@ -12,11 +12,13 @@ using Unicomp.Core.Editor;
 namespace Unicomp.App.Shell;
 
 /// <summary>
-/// El InfoBar único (diseno.md §2): avisos de la app con un botón opcional y el avance de las acciones largas. Las pistas
-/// del momento van a la barra de estado (<see cref="Hint"/>).
+/// El InfoBar único (diseno.md §2): avisos de la app con un botón opcional y el avance de las acciones largas, en el orden
+/// que decide <see cref="PendingNotifications"/> (un error o un aviso con botón no se pisa). Las pistas del momento van a la
+/// barra de estado (<see cref="Hint"/>).
 /// </summary>
 internal sealed partial class MainWindow
 {
+    private readonly PendingNotifications _notifications = new();
     private DispatcherQueueTimer? _notificationTimer;
     private NotificationAction? _notificationAction;
     private NotificationAction? _notificationSecondaryAction;
@@ -35,6 +37,7 @@ internal sealed partial class MainWindow
         _unplacedNotified = notice;
         if (notice is null)
         {
+            if (Notification.IsOpen && Notification.Title == "Protoboard llena") CloseNotification();
             return;
         }
 
@@ -53,7 +56,7 @@ internal sealed partial class MainWindow
         _notificationTimer = DispatcherQueue.CreateTimer();
         _notificationTimer.IsRepeating = false;
         _notificationTimer.Interval = NotificationPolicy.AutoClose;
-        _notificationTimer.Tick += (_, _) => Notification.IsOpen = false;
+        _notificationTimer.Tick += (_, _) => CloseNotification();
     }
 
     public void Hint(string text) => HintText.Text = text;
@@ -69,11 +72,28 @@ internal sealed partial class MainWindow
 
     private void ShowNotification(EditorNotification notification)
     {
-        if (_closed)
+        if (!_closed && ReferenceEquals(_notifications.Post(notification), notification))
         {
-            return;
+            Display(notification);
         }
+    }
 
+    /// <summary>Se cerró el aviso a la vista (solo, con la X o con su botón): sigue el que esperaba, si hay.</summary>
+    private void CloseNotification() => Show(_notifications.Close());
+
+    private void OnNotificationClosed(InfoBar sender, InfoBarClosedEventArgs args)
+    {
+        if (args.Reason == InfoBarCloseReason.CloseButton && !_showingProgress) CloseNotification();
+    }
+
+    private void Show(EditorNotification? notification)
+    {
+        _notificationTimer!.Stop();
+        if (notification is null) Notification.IsOpen = false; else Display(notification);
+    }
+
+    private void Display(EditorNotification notification)
+    {
         _showingProgress = false;
         NotificationProgress.Visibility = Visibility.Collapsed;
         Notification.Severity = notification.Severity switch
@@ -101,7 +121,7 @@ internal sealed partial class MainWindow
         }
     }
 
-    /// <summary>El avance de una acción larga en el InfoBar; <c>null</c> cuando termina. Tapa el aviso que hubiera.</summary>
+    /// <summary>El avance de una acción larga en el InfoBar; <c>null</c> cuando termina. Tapa el aviso que hubiera; al terminar vuelve si no se pisa (error o botón) y si no sigue la cola.</summary>
     // shortcut: cerrar el InfoBar a mano no silencia la acción larga (el siguiente avance lo reabre); se repasa cuando B2 lo use.
     public void ShowProgress(LongActionStatus? status)
     {
@@ -116,7 +136,7 @@ internal sealed partial class MainWindow
             {
                 _showingProgress = false;
                 NotificationProgress.Visibility = Visibility.Collapsed;
-                Notification.IsOpen = false;
+                Show(_notifications.Resume());
             }
 
             return;
@@ -147,8 +167,7 @@ internal sealed partial class MainWindow
     {
         _notificationAction = null;
         _notificationSecondaryAction = null;
-        _notificationTimer!.Stop();
-        Notification.IsOpen = false;
+        CloseNotification();
         action?.Run();
     }
 }

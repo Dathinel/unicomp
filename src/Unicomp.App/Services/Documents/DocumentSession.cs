@@ -1,0 +1,114 @@
+using Unicomp.App.Services.Autosave;
+using Unicomp.Core.Editor;
+using Unicomp.Core.Nets;
+using Unicomp.Core.Sync;
+
+namespace Unicomp.App.Services.Documents;
+
+public enum SaveOutcome
+{
+    Saved,
+    /// <summary>Mientras se esperaba la miniatura terminó Nuevo, Abrir o Recuperar: no se escribió nada.</summary>
+    Superseded,
+}
+
+/// <summary>
+/// El documento abierto, sin WinUI (diseno.md §3.8): ruta, versión guardada, versión de la última copia de autoguardado
+/// y la copia apartada mientras se ofrece recuperarla. Guardar va de uno en uno y comprueba tras cada espera que el
+/// montaje sigue siendo el que se pidió guardar; los diálogos (elegir ruta, preguntar por los cambios) siguen en Shell.
+/// </summary>
+public sealed class DocumentSession(EditorSession editor, AutosaveStore autosave)
+{
+    private Task _saving = Task.CompletedTask;
+    private (int Electrical, int Visual) _savedVersion;
+    private (int Electrical, int Visual) _autosavedVersion;
+    private CircuitViews? _offered;
+
+    public EditorSession Editor => editor;
+    public AutosaveStore Autosave => autosave;
+    public string? Path { get; private set; }
+    public string Name => Path is null ? "Montaje sin guardar" : System.IO.Path.GetFileName(Path);
+    public bool HasChanges => Version != _savedVersion;
+    private (int Electrical, int Visual) Version => (editor.Views.ElectricalVersion, editor.Views.VisualVersion);
+
+    /// <summary>Nuevo o Cerrar: montaje vacío sobre esa protoboard y sin ruta; quien llama ya preguntó por los cambios.</summary>
+    public void Replace(BreadboardKind board)
+    {
+        editor.Clear(board);
+        MarkSaved(null);
+    }
+
+    /// <summary>Abre el archivo; los errores de lectura o de formato los avisa quien llama.</summary>
+    public void Open(string path)
+    {
+        using (var stream = File.OpenRead(path)) editor.Load(stream);
+        MarkSaved(path);
+    }
+
+    /// <summary>
+    /// Guarda en <paramref name="path"/> el montaje que la persona tenía delante al pedirlo (<paramref name="views"/>) con la
+    /// miniatura que produzca <paramref name="thumbnail"/>; si al volver de una espera el montaje ya es otro, no escribe.
+    /// </summary>
+    public async Task<SaveOutcome> SaveAsync(string path, CircuitViews views, Func<Task<byte[]?>> thumbnail)
+    {
+        ArgumentNullException.ThrowIfNull(thumbnail);
+        Task previous = _saving;
+        var turn = new TaskCompletionSource();
+        _saving = turn.Task;
+        try
+        {
+            await previous;
+            if (!ReferenceEquals(views, editor.Views)) return SaveOutcome.Superseded;
+            byte[]? png = await thumbnail();
+            if (!ReferenceEquals(views, editor.Views)) return SaveOutcome.Superseded;
+            using (var stream = File.Create(path)) editor.Save(stream, png);
+            // Lo guardado ya no necesita copia (tampoco la de la ruta anterior tras «Guardar como»).
+            autosave.Discard(Path);
+            MarkSaved(path);
+            _autosavedVersion = _savedVersion;
+            return SaveOutcome.Saved;
+        }
+        finally
+        {
+            turn.SetResult();
+        }
+    }
+
+    /// <summary>El temporizador: copia si hay cambios sin guardar distintos de la última copia; <c>true</c> si escribió.</summary>
+    public bool WriteAutosave()
+    {
+        if (!HasChanges || Version == _autosavedVersion) return false;
+        autosave.Write(Path, stream => editor.Save(stream, null));
+        _autosavedVersion = Version;
+        return true;
+    }
+
+    /// <summary>Si hay una copia más nueva que el documento, la aparta (el temporizador no la pisa mientras se decide) y dice de cuándo es.</summary>
+    public DateTime? RecoverableCopy()
+    {
+        if (autosave.NewerCopy(Path) is not { } when) return null;
+        autosave.Hold(Path);
+        _offered = editor.Views;
+        return when;
+    }
+
+    /// <summary>Recuperar: carga la copia sobre el documento si sigue siendo el ofrecido (misma ruta y mismo montaje) y lo deja con cambios: Guardar la escribe donde estaba.</summary>
+    public bool Recover(string? path)
+    {
+        if (path != Path || !ReferenceEquals(_offered, editor.Views)) return false;
+        using (var stream = File.OpenRead(autosave.Restore(path))) editor.Load(stream);
+        _savedVersion = (-1, -1);
+        _autosavedVersion = Version;
+        return true;
+    }
+
+    /// <summary>«No guardar»: la persona ya decidió, la copia también se va.</summary>
+    public void DiscardChanges() => autosave.Discard(Path);
+
+    private void MarkSaved(string? path)
+    {
+        Path = path;
+        _savedVersion = Version;
+        _autosavedVersion = default;
+    }
+}

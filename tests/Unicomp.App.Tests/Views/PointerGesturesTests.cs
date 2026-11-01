@@ -10,7 +10,7 @@ public sealed class PointerGesturesTests
     [Fact]
     public void Left_drag_orbits_only_after_the_threshold()
     {
-        var g = new PointerGestures();
+        var g = new PointerGestures(new DragGesture());
         g.Press(new Point2(100, 100));
         Assert.Equal(CameraGesture.None, g.Move(new Point2(102, 101), left: true, right: false, middle: false).Gesture);
         Assert.Equal(CameraGesture.None, g.Move(new Point2(103, 101), left: true, right: false, middle: false).Gesture);
@@ -26,7 +26,7 @@ public sealed class PointerGesturesTests
     [Fact]
     public void Right_or_middle_button_pans_from_the_first_pixel()
     {
-        var g = new PointerGestures();
+        var g = new PointerGestures(new DragGesture());
         g.Press(new Point2(10, 10));
         var (gesture, dx, dy) = g.Move(new Point2(11, 13), left: false, right: true, middle: false);
         Assert.Equal((CameraGesture.Pan, 1f, 3f), (gesture, dx, dy));
@@ -36,7 +36,7 @@ public sealed class PointerGesturesTests
     [Fact]
     public void Threshold_is_the_one_the_session_uses_for_moving_pieces()
     {
-        var g = new PointerGestures();
+        var g = new PointerGestures(new DragGesture());
         g.Press(new Point2(0, 0));
         float justUnder = EditorSession.DragThreshold;
         Assert.Equal(CameraGesture.None, g.Move(new Point2(justUnder, 0), left: true, right: false, middle: false).Gesture);

@@ -302,8 +302,9 @@ internal sealed partial class MainWindow
                 break;
             case "sim.reset": session.Live.Reset(); Refresh("Simulación reiniciada."); break;
             case "sim.flow":
-                Canvas.Assembly.AnimateFlow = !Canvas.Assembly.AnimateFlow;
-                Canvas.Assembly.Invalidate();
+                _settings.Current.AnimateFlow = !_settings.Current.AnimateFlow;
+                Canvas.Assembly.ApplyAppearance();
+                Hint(_settings.Current.AnimateFlow ? "Corriente animada." : "Corriente sin animar.");
                 break;
             case "guide.open": UiTask.Run(OpenGuideAsync()); break;
             case "guide.next": if (session.GuideNext()) Refresh(); break;

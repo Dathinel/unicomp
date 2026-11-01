@@ -2,6 +2,7 @@ using Microsoft.UI.Xaml.Controls;
 using Rodaje.App.Services;
 using Rodaje.App.Services.Crashes;
 using System.Runtime.InteropServices.WindowsRuntime;
+using Unicomp.App.Services.Documents;
 using Unicomp.App.Views.Canvas;
 using Unicomp.Core.Guides;
 using Unicomp.Core.Nets;
@@ -14,21 +15,18 @@ using Windows.Storage.Streams;
 
 namespace Unicomp.App.Shell;
 
-/// <summary>Archivo: nuevo, abrir, guardar, exportar, guía y portapapeles. Los errores esperables van al InfoBar (y a <c>fallos\</c> si tienen pila que leer).</summary>
+/// <summary>
+/// Archivo: nuevo, abrir, guardar, exportar, guía y portapapeles. El estado del documento (ruta, versiones, copia de
+/// autoguardado) vive en <see cref="DocumentSession"/>, sin WinUI; aquí quedan los diálogos. Los errores esperables van
+/// al InfoBar (y a <c>fallos\</c> si tienen pila que leer).
+/// </summary>
 internal sealed partial class MainWindow
 {
-    private string? _filePath;
-    private (int Electrical, int Visual) _savedVersion;
+    private DocumentSession? _document;
 
-    private string DocumentName => _filePath is null ? "Montaje sin guardar" : Path.GetFileName(_filePath);
+    private string DocumentName => _document?.Name ?? "Montaje sin guardar";
 
-    private bool HasChanges => Session is { } s && (s.Views.ElectricalVersion, s.Views.VisualVersion) != _savedVersion;
-
-    private void MarkSaved(string? path)
-    {
-        _filePath = path;
-        _savedVersion = Session is { } s ? (s.Views.ElectricalVersion, s.Views.VisualVersion) : default;
-    }
+    private bool HasChanges => _document?.HasChanges == true;
 
     /// <summary>
     /// Con cambios sin guardar pregunta Guardar / No guardar / Cancelar; <c>true</c> si se puede seguir (guardado de verdad, o
@@ -57,7 +55,7 @@ internal sealed partial class MainWindow
                 await SaveAsync(saveAs: false);
                 return !HasChanges;
             case ContentDialogResult.Secondary:
-                _autosave.Discard(_filePath);
+                _document?.DiscardChanges();
                 return true;
             default:
                 return false;
@@ -65,16 +63,11 @@ internal sealed partial class MainWindow
     }
 
     /// <summary>Sustituye el montaje por uno vacío sobre la protoboard de Preferencias; quien llama ya preguntó por los cambios.</summary>
-    private void ReplaceWithEmpty()
-    {
-        Session!.Clear(Breadboard.KindOf(_settings.Current.DefaultBoard) ?? BreadboardKind.Points830);
-        MarkSaved(null);
-        _autosavedVersion = default;
-    }
+    private void ReplaceWithEmpty() => _document?.Replace(Breadboard.KindOf(_settings.Current.DefaultBoard) ?? BreadboardKind.Points830);
 
     private async Task NewAsync()
     {
-        if (Session is null || !await AskSaveChangesAsync())
+        if (_document is null || !await AskSaveChangesAsync())
         {
             return;
         }
@@ -86,7 +79,7 @@ internal sealed partial class MainWindow
     /// <summary>Archivo › Cerrar: vuelve a la página Inicio con un montaje vacío detrás.</summary>
     private async Task CloseDocumentAsync()
     {
-        if (Session is null || !await AskSaveChangesAsync())
+        if (_document is null || !await AskSaveChangesAsync())
         {
             return;
         }
@@ -98,7 +91,7 @@ internal sealed partial class MainWindow
 
     private async Task OpenAsync()
     {
-        if (Session is null || !await AskSaveChangesAsync())
+        if (_document is null || !await AskSaveChangesAsync())
         {
             return;
         }
@@ -112,7 +105,7 @@ internal sealed partial class MainWindow
     /// <summary>Desde Recientes (menú o Inicio): la misma pregunta por los cambios y la misma apertura.</summary>
     private async Task OpenRecentAsync(string path)
     {
-        if (Session is null || !await AskSaveChangesAsync())
+        if (_document is null || !await AskSaveChangesAsync())
         {
             return;
         }
@@ -123,20 +116,14 @@ internal sealed partial class MainWindow
     /// <summary>Abre el archivo, lo pone el primero de Recientes y, si hay una copia de autoguardado más nueva, la ofrece.</summary>
     private void OpenFile(string path)
     {
-        if (Session is not { } session)
+        if (_document is not { } document)
         {
             return;
         }
 
         try
         {
-            using (var stream = File.OpenRead(path))
-            {
-                session.Load(stream);
-            }
-
-            MarkSaved(path);
-            _autosavedVersion = default;
+            document.Open(path);
             _settings.Current.AddRecentFile(path);
             ShowRecentFiles();
             Refresh($"Abierto {Path.GetFileName(path)}.");
@@ -157,14 +144,16 @@ internal sealed partial class MainWindow
 
     private void ShowRecentFiles() => TitleBar.ShowRecent(_settings.Current.RecentFiles, path => UiTask.Run(OpenRecentAsync(path)));
 
+    /// <summary>Guarda el montaje que hay delante al pedirlo: si mientras se elige la ruta o se pinta la miniatura termina Nuevo u otra apertura, no se escribe.</summary>
     private async Task SaveAsync(bool saveAs)
     {
-        if (Session is not { } session)
+        if (_document is not { } document)
         {
             return;
         }
 
-        string? path = _filePath;
+        var views = document.Editor.Views;
+        string? path = document.Path;
         try
         {
             if (saveAs || path is null)
@@ -176,21 +165,12 @@ internal sealed partial class MainWindow
                 }
             }
 
-            byte[]? thumbnail = null;
-            if (Canvas.Assembly.Ready && Canvas.Assembly.Paint(read: true) is { } pixels)
+            if (await document.SaveAsync(path, views, CaptureThumbnailAsync) == SaveOutcome.Superseded)
             {
-                thumbnail = await PngImage.EncodeAsync(pixels, Canvas.Assembly.SurfaceWidth, Canvas.Assembly.SurfaceHeight, maxSide: 256);
+                Notify(NotificationSeverity.Warning, "No se guardó", "El montaje cambió mientras se guardaba: vuelve a guardar.");
+                return;
             }
 
-            using (var stream = File.Create(path))
-            {
-                session.Save(stream, thumbnail);
-            }
-
-            // Lo guardado ya no necesita copia (tampoco la de la ruta anterior tras «Guardar como»).
-            _autosave.Discard(_filePath);
-            MarkSaved(path);
-            _autosavedVersion = _savedVersion;
             _settings.Current.AddRecentFile(path);
             ShowRecentFiles();
             Refresh($"Guardado {Path.GetFileName(path)}.");
@@ -200,6 +180,16 @@ internal sealed partial class MainWindow
             App.WriteError(ex.ToString());
             Notify(NotificationSeverity.Error, "No se pudo guardar el montaje", ex.Message);
         }
+    }
+
+    private async Task<byte[]?> CaptureThumbnailAsync()
+    {
+        if (!Canvas.Assembly.Ready || Canvas.Assembly.Paint(read: true) is not { } pixels)
+        {
+            return null;
+        }
+
+        return await PngImage.EncodeAsync(pixels, Canvas.Assembly.SurfaceWidth, Canvas.Assembly.SurfaceHeight, maxSide: 256);
     }
 
     private async Task ExportSvgAsync()

@@ -34,7 +34,7 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
     private static readonly Vector4 NoTint = Vector4.One;
     private static readonly Vector4 SelectedTint = new(1.4f, 1.3f, 0.7f, 1f);
     private static readonly Vector4 GhostTint = new(0.6f, 1.4f, 0.7f, 1f);
-    private readonly PointerGestures _gestures = new();
+    private PointerGestures _gestures = new(new DragGesture());
     private readonly Dictionary<string, GpuMesh> _meshes = [];
     // Por modelo: el cuerpo sin bandas y las cuatro bandas en blanco, para teñirlas con el valor propio de cada resistencia; null si el GLB no las separa.
     private readonly Dictionary<string, (GpuMesh Body, GpuMesh[] Bands)?> _banded = [];
@@ -123,14 +123,17 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
     public void Attach(EditorServices services)
     {
         _services = services;
-        _dirty = true;
+        // La cámara y la sesión deciden «clic o arrastre» con el mismo gesto.
+        _gestures = new PointerGestures(services.Session.Gesture);
+        ApplyAppearance();
     }
 
     public void Invalidate() => _dirty = true;
 
-    /// <summary>Tras cambiar el tema o Presentación: fondo del lienzo, rejilla (su color va en la malla) y cables (más gruesos en Presentación).</summary>
+    /// <summary>Tras cambiar el tema, Presentación o «Animar corriente»: fondo del lienzo, rejilla (su color va en la malla), cables (más gruesos en Presentación) y animación.</summary>
     public void ApplyAppearance()
     {
+        if (_services is { } services) AnimateFlow = services.Settings.Current.AnimateFlow;
         if (_renderer is not null)
         {
             _renderer.Background = ThemeResources.Vector("CanvasColor");

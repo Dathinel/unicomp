@@ -13,21 +13,18 @@ public enum CameraGesture
 
 /// <summary>
 /// Traduce el ratón sobre el lienzo 3D a gestos de cámara, sin WinUI: el izquierdo orbita solo tras recorrer
-/// <see cref="EditorSession.DragThreshold"/> (un clic con pulso no mueve la cámara); el derecho o el central desplazan
-/// desde el primer píxel. Qué pasa con la pieza bajo el ratón lo decide <see cref="EditorSession"/>.
+/// <see cref="DragGesture.Threshold"/> (un clic con pulso no mueve la cámara); el derecho o el central desplazan
+/// desde el primer píxel. La decisión «clic o arrastre» es la de <paramref name="gesture"/>, la misma que usa
+/// <see cref="EditorSession"/> para la pieza bajo el ratón: nunca deciden distinto.
 /// </summary>
-public sealed class PointerGestures
+public sealed class PointerGestures(DragGesture gesture)
 {
-    private Point2 _press;
     private Point2 _last;
-    private bool _pressed;
-    private bool _dragged;
 
     public void Press(Point2 at)
     {
-        _press = _last = at;
-        _pressed = true;
-        _dragged = false;
+        _last = at;
+        gesture.Press(at);
     }
 
     /// <summary>Devuelve el gesto y el desplazamiento desde el último movimiento, en píxeles.</summary>
@@ -35,22 +32,22 @@ public sealed class PointerGestures
     {
         float dx = at.X - _last.X, dy = at.Y - _last.Y;
         _last = at;
-        if (!_pressed)
+        if (!gesture.Pressed)
         {
             return (CameraGesture.None, dx, dy);
         }
 
-        _dragged |= MathF.Abs(at.X - _press.X) + MathF.Abs(at.Y - _press.Y) > EditorSession.DragThreshold;
+        gesture.Move(at);
         if (right || middle)
         {
             return (CameraGesture.Pan, dx, dy);
         }
 
-        return (left && _dragged ? CameraGesture.Orbit : CameraGesture.None, dx, dy);
+        return (left && gesture.Dragged ? CameraGesture.Orbit : CameraGesture.None, dx, dy);
     }
 
     /// <summary>Desde el último <see cref="Press"/> el ratón recorrió más que el umbral (un clic derecho con arrastre no abre menú).</summary>
-    public bool Dragged => _dragged;
+    public bool Dragged => gesture.Dragged;
 
-    public void Release() => _pressed = false;
+    public void Release() => gesture.Release();
 }

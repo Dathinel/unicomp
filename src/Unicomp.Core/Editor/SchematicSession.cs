@@ -223,6 +223,14 @@ public sealed class SchematicSession(EditorSession editor)
     /// <summary>Esc o pérdida de la captura: se suelta el gesto sin tocar el modelo.</summary>
     public void Cancel() => (Drag, WireFrom, _dragReference) = (SchematicDrag.None, null, null);
 
+    /// <summary>Al sustituir el montaje (Nuevo, Abrir, Recuperar): nada seleccionado ni en edición y ningún gesto a medias, aunque el montaje nuevo repita las referencias.</summary>
+    internal void Reset()
+    {
+        Cancel();
+        Select(null);
+        (_selectedWire, _editingReference, DragOffset, Cursor) = (null, null, default, default);
+    }
+
     /// <summary>R: gira el símbolo seleccionado un cuarto de vuelta. Devuelve si había símbolo.</summary>
     public bool RotateSelected() => Apply(SelectedReference, Views.RotateSymbol);
 
