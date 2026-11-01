@@ -51,7 +51,7 @@ public sealed class EditorSession
     }
 
     public CircuitViews Views { get; private set; }
-    public Breadboard Board { get; }
+    public Breadboard Board { get; private set; }
     public EditorMode Mode { get; private set; }
     /// <summary>Definición del fantasma: lo que se coloca o lo que se está moviendo.</summary>
     public string? Placing { get; private set; }
@@ -419,6 +419,7 @@ public sealed class EditorSession
     public void Load(Stream stream)
     {
         Views = new CircuitViews(_catalog, UnicompFile.Load(stream));
+        Board = new Breadboard(Views.Layout.Board ?? BreadboardKind.Points830);
         Cancel();
         Selected = null;
         SelectedWire = null;

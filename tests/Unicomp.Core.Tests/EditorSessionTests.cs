@@ -120,6 +120,21 @@ public class EditorSessionTests
     }
 
     [Fact]
+    public void Loading_an_assembly_with_another_breadboard_replaces_the_board()
+    {
+        var small = new Serialization.Assembly();
+        small.Layout3D.Board = BreadboardKind.Points400;
+        using var file = new MemoryStream();
+        new EditorSession(TestCatalog.Create(), small).Save(file, null);
+        file.Position = 0;
+        var s = new EditorSession(TestCatalog.Create());
+        Assert.Equal(BreadboardKind.Points830, s.Board.Kind);
+        s.Load(file);
+        Assert.Equal(BreadboardKind.Points400, s.Board.Kind);
+        Assert.False(s.Board.IsValid(new Hole("a", 40)));
+    }
+
+    [Fact]
     public void Bounds_come_from_blender_box_and_anchor_pin_plugs_into_hole()
     {
         var def = new ComponentDefinition("Resistencia_330", "Resistencia 330", "basicos", "R",
