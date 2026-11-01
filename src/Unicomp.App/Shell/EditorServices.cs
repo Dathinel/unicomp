@@ -1,3 +1,5 @@
+using Rodaje.App.Services;
+using Unicomp.App.Services.Notifications;
 using Unicomp.App.Services.Settings;
 using Unicomp.Core.Editor;
 
@@ -9,8 +11,14 @@ internal interface IShellHost
     /// <summary>Repinta las vistas y pone en la barra de estado el contador y, si se da, una pista.</summary>
     void Refresh(string? hint = null);
 
-    /// <summary>Solo la pista de la barra de estado (un error al guardar, la GPU…), sin repintar.</summary>
-    void Notify(string text);
+    /// <summary>Solo la pista de la barra de estado (el modo, qué hacer ahora, la GPU), sin repintar.</summary>
+    void Hint(string text);
+
+    /// <summary>Un aviso de la app en el InfoBar único (no se pudo abrir, ajustes dañados…) con un botón opcional; sin botón se cierra solo.</summary>
+    void Notify(NotificationSeverity severity, string title, string message, NotificationAction? action = null);
+
+    /// <summary>El avance de una acción larga (miniaturas, informe) en el InfoBar; <c>null</c> cuando termina.</summary>
+    void ShowProgress(LongActionStatus? status);
 
     /// <summary>Lanza una acción por su id (los <c>Tag</c> de los menús): la vista no sabe cómo se hace.</summary>
     void Invoke(string id);

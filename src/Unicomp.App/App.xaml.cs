@@ -1,5 +1,6 @@
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
+using Rodaje.App.Services;
 using Rodaje.App.Services.Crashes;
 using Unicomp.App.Services.Crashes;
 using Unicomp.App.Services.Settings;
@@ -9,29 +10,31 @@ namespace Unicomp.App;
 
 public partial class App : Application
 {
-    private static readonly CrashReporter s_crashes = new(CrashReporter.DefaultFolder, typeof(App).Assembly.GetName().Version?.ToString(3) ?? "?");
     private MainWindow? _window;
     private DispatcherQueueTimer? _saveTimer;
 
     public App()
     {
         InitializeComponent();
-        UnhandledException += (_, e) => WriteError(e.Exception.ToString());
-        UiTask.Reporter = (ex, _) => WriteError(ex.ToString());
+        // Una excepción en una continuación del hilo de la interfaz (await, async void) no pasa por UnhandledException:
+        // DispatcherQueue cerraría la app con un error «stowed» de WinRT. Envuelto, deja informe y aviso, y la app sigue.
+        SynchronizationContext.SetSynchronizationContext(new GuardedSynchronizationContext(SynchronizationContext.Current!, ex => ReportUnexpected(ex.ToString())));
+        UnhandledException += (_, e) => e.Handled = ReportUnexpected(e.Exception?.ToString() ?? e.Message);
+        UiTask.Reporter = (ex, notify) => ReportUnexpected(ex.ToString(), notify);
     }
+
+    /// <summary>Los informes de fallo en <c>%LOCALAPPDATA%\Unicomp\fallos</c>: una app de ventana no tiene consola.</summary>
+    public static CrashReporter Crashes { get; } = new(CrashReporter.DefaultFolder, typeof(App).Assembly.GetName().Version?.ToString(3) ?? "?");
 
     /// <summary>Los ajustes de la persona; cada panel escribe en <see cref="SettingsStore.Current"/> y el temporizador los guarda.</summary>
     public static SettingsStore Settings { get; } = new(SettingsStore.DefaultPath);
-
-    /// <summary>El aviso de <see cref="SettingsStore.Load"/> si el archivo estaba dañado (lo muestra la ventana cuando tenga InfoBar).</summary>
-    public static string? SettingsWarning { get; private set; }
 
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
         var commandLine = Environment.GetCommandLineArgs();
         bool selfTest = commandLine.Contains("--autoprueba", StringComparer.OrdinalIgnoreCase);
         bool measure = commandLine.Contains("--medir", StringComparer.OrdinalIgnoreCase);
-        SettingsWarning = Settings.Load();
+        string? settingsWarning = Settings.Load();
         var window = new MainWindow(Settings, selfTest, measure);
         _window = window;
         WindowPlacement.Restore(window, Settings.Current);
@@ -47,6 +50,10 @@ public partial class App : Application
             SaveSettings(force: true);
         };
         window.Activate();
+        if (settingsWarning is not null)
+        {
+            window.Notify(NotificationSeverity.Warning, "Ajustes", settingsWarning);
+        }
     }
 
     private static void SaveSettings(bool force = false)
@@ -61,6 +68,33 @@ public partial class App : Application
         }
     }
 
-    /// <summary>Una app de ventana no tiene consola: el error queda como informe en <c>%LOCALAPPDATA%\Unicomp\fallos</c>.</summary>
-    internal static void WriteError(string text) => s_crashes.Write(text);
+    /// <summary>Deja un informe en <c>fallos\</c>; la ruta donde quedó, o <c>null</c>.</summary>
+    internal static string? WriteError(string text) => Crashes.Write(text);
+
+    /// <summary>
+    /// Un error que nadie esperaba: informe en <c>fallos\</c> y, con ventana y <paramref name="notify"/>, «Algo falló» en
+    /// el InfoBar (desde cualquier hilo). <c>true</c> si la app puede seguir; sin ventana no hay a quién avisar y cae.
+    /// </summary>
+    private bool ReportUnexpected(string details, bool notify = true)
+    {
+        string? path = WriteError(details);
+        if (_window is not { } window)
+        {
+            return false;
+        }
+
+        if (notify)
+        {
+            if (window.DispatcherQueue.HasThreadAccess)
+            {
+                window.ReportUnexpectedError(path);
+            }
+            else
+            {
+                window.DispatcherQueue.TryEnqueue(() => window.ReportUnexpectedError(path));
+            }
+        }
+
+        return true;
+    }
 }

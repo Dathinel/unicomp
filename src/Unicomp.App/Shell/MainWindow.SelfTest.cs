@@ -1,4 +1,8 @@
 using System.Runtime.InteropServices.WindowsRuntime;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Unicomp.App.Services.Crashes;
+using Unicomp.App.Services.Notifications;
 using Unicomp.App.Views.Canvas;
 using Unicomp.Core.Circuit;
 using Unicomp.Core.Editor;
@@ -158,7 +162,8 @@ internal sealed partial class MainWindow
             string dist = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, ".."));
             File.WriteAllBytes(Path.Combine(dist, "autoprueba.png"), await PngImage.EncodeAsync(bgra, width, height));
             string alpha = await SelfTestOffscreenAsync(Path.Combine(dist, "autoprueba-alfa.png"));
-            string report = $"gpu: {Canvas.Assembly.AdapterName}\ncuadros: {Canvas.Assembly.FramesPainted}\ntriangulos: {Canvas.Assembly.Triangles}\nms: {_selfTest!.ElapsedMilliseconds}\npng: {width}x{height}\n{alpha}{_selfTestReport}";
+            string notices = await SelfTestNotificationsAsync();
+            string report = $"gpu: {Canvas.Assembly.AdapterName}\ncuadros: {Canvas.Assembly.FramesPainted}\ntriangulos: {Canvas.Assembly.Triangles}\nms: {_selfTest!.ElapsedMilliseconds}\npng: {width}x{height}\n{alpha}{notices}{_selfTestReport}";
             File.WriteAllText(Path.Combine(dist, "autoprueba.txt"), report);
             Environment.Exit(0);
         }
@@ -201,6 +206,39 @@ internal sealed partial class MainWindow
         var data = await decoder.GetPixelDataAsync(BitmapPixelFormat.Bgra8, BitmapAlphaMode.Straight, new BitmapTransform(), ExifOrientationMode.IgnoreExifOrientation, ColorManagementMode.DoNotColorManage);
         CheckAlpha(data.DetachPixelData(), (int)decoder.PixelWidth, (int)decoder.PixelHeight, "PNG 1920x1080");
         return $"render_64_ms: {smallMs:0.00} (media de {repeats}, con lectura a CPU)\nrender_1080p_ms: {largeMs:0.0}\npng_1080p_ms: {pngMs:0}\n";
+    }
+
+    /// <summary>
+    /// Tarea A4: una excepción forzada en una continuación del hilo de la interfaz deja informe en fallos\ y «Algo falló» en el
+    /// InfoBar, y la app sigue; el informe se borra para que app.ps1 no lo tome por un fallo real. Después, el avance de una acción larga.
+    /// </summary>
+    private async Task<string> SelfTestNotificationsAsync()
+    {
+        string folder = App.Crashes.Folder;
+        int before = Directory.Exists(folder) ? Directory.GetFiles(folder, "*.txt").Length : 0;
+        SynchronizationContext.Current!.Post(_ => throw new InvalidOperationException("Autoprueba: fallo forzado"), null);
+        await Task.Yield();
+        string[] reports = [.. Directory.GetFiles(folder, "*.txt").OrderDescending(StringComparer.Ordinal)];
+        if (reports.Length != before + 1 || !File.ReadAllText(reports[0]).Contains("fallo forzado", StringComparison.Ordinal))
+        {
+            throw new InvalidDataException($"Autoprueba: la excepción forzada dejó {reports.Length - before} informes en {folder} (se esperaba 1 con «fallo forzado»).");
+        }
+
+        if (!Notification.IsOpen || Notification.Title != UnexpectedErrorNotice.Title || Notification.Severity != InfoBarSeverity.Error)
+        {
+            throw new InvalidDataException($"Autoprueba: el InfoBar dice «{Notification.Title}» (abierto: {Notification.IsOpen}); se esperaba «{UnexpectedErrorNotice.Title}» como error.");
+        }
+
+        File.Delete(reports[0]);
+        ShowProgress(new LongActionStatus("Miniaturas", "Generando", 0.5));
+        bool shown = Notification.IsOpen && NotificationProgress.Visibility == Visibility.Visible && NotificationProgressText.Text == "50 %";
+        ShowProgress(null);
+        if (!shown || Notification.IsOpen)
+        {
+            throw new InvalidDataException("Autoprueba: el avance de la acción larga no se mostró al 50 % o no se cerró.");
+        }
+
+        return "infobar: fallo forzado con informe y aviso «Algo falló», app sigue; avance 50 % mostrado y cerrado\n";
     }
 
     private static void CheckAlpha(byte[] bgra, int width, int height, string what)

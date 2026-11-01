@@ -1,6 +1,7 @@
 using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Rodaje.App.Services;
 using Rodaje.App.Shell;
 using Unicomp.App.Services.Settings;
 using Unicomp.App.Theme;
@@ -29,6 +30,7 @@ internal sealed partial class MainWindow : Window, IShellHost
     {
         _settings = settings;
         InitializeComponent();
+        SetUpNotifications();
         _hwnd = WinRT.Interop.WindowNative.GetWindowHandle(this);
         SetUpTitleBar();
         SetUpShortcuts();
@@ -57,7 +59,7 @@ internal sealed partial class MainWindow : Window, IShellHost
         string path = Path.Combine(EditorServices.LibraryDirectory, "catalogo.json");
         if (!File.Exists(path))
         {
-            Notify($"No está la biblioteca ({path}): génerala con build\\exportar-biblioteca.py.");
+            Notify(NotificationSeverity.Error, "No está la biblioteca", $"Falta {path}: génerala con build\\exportar-biblioteca.py.");
             return;
         }
 
@@ -67,7 +69,7 @@ internal sealed partial class MainWindow : Window, IShellHost
         }
         catch (Exception ex) when (ex is IOException or System.Text.Json.JsonException)
         {
-            Notify("No se pudo leer catalogo.json: " + ex.Message);
+            Notify(NotificationSeverity.Error, "No se pudo leer catalogo.json", ex.Message);
             return;
         }
 
@@ -100,8 +102,6 @@ internal sealed partial class MainWindow : Window, IShellHost
         TitleBar.SetHistory(session.Views.History.CanUndo, session.Views.History.CanRedo);
         SyncModeButtons();
     }
-
-    public void Notify(string text) => HintText.Text = text;
 
     /// <summary>Los botones Cable, Medir y Simular reflejan el modo de la sesión.</summary>
     private void SyncModeButtons()

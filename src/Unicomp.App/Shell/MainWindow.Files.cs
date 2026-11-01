@@ -1,4 +1,5 @@
 using Microsoft.UI.Xaml.Controls;
+using Rodaje.App.Services;
 using System.Runtime.InteropServices.WindowsRuntime;
 using Unicomp.App.Views.Canvas;
 using Unicomp.Core.Guides;
@@ -11,7 +12,7 @@ using Windows.Storage.Streams;
 
 namespace Unicomp.App.Shell;
 
-/// <summary>Archivo: nuevo, abrir, guardar, exportar, guía y portapapeles. Los errores van a la barra de estado y a <c>fallos\</c>.</summary>
+/// <summary>Archivo: nuevo, abrir, guardar, exportar, guía y portapapeles. Los errores esperables van al InfoBar (y a <c>fallos\</c> si tienen pila que leer).</summary>
 internal sealed partial class MainWindow
 {
     private string? _filePath;
@@ -81,7 +82,7 @@ internal sealed partial class MainWindow
         catch (Exception ex) when (ex is IOException or InvalidDataException or System.Text.Json.JsonException or KeyNotFoundException)
         {
             App.WriteError(ex.ToString());
-            Notify("No se pudo abrir el montaje: " + ex.Message);
+            Notify(NotificationSeverity.Error, "No se pudo abrir el montaje", ex.Message);
         }
     }
 
@@ -121,7 +122,7 @@ internal sealed partial class MainWindow
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
         {
             App.WriteError(ex.ToString());
-            Notify("No se pudo guardar el montaje: " + ex.Message);
+            Notify(NotificationSeverity.Error, "No se pudo guardar el montaje", ex.Message);
         }
     }
 
@@ -142,11 +143,11 @@ internal sealed partial class MainWindow
             }
 
             File.WriteAllText(path, SvgWriter.Write(session.Views.Circuit, session.Views.Schematic, session.Views.Catalog));
-            Notify($"Esquema exportado a {path}.");
+            Hint($"Esquema exportado a {path}.");
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            Notify($"No se pudo escribir {path}: {ex.Message}");
+            Notify(NotificationSeverity.Error, "No se pudo exportar el esquema", $"{path}: {ex.Message}");
         }
     }
 
@@ -168,11 +169,11 @@ internal sealed partial class MainWindow
 
             int width = Canvas.Assembly.SurfaceWidth, height = Canvas.Assembly.SurfaceHeight;
             File.WriteAllBytes(path, await PngImage.EncodeAsync(Canvas.Assembly.RenderScene(width, height), width, height, BitmapAlphaMode.Premultiplied));
-            Notify($"Vista 3D exportada a {path} ({width}×{height}, fondo transparente).");
+            Hint($"Vista 3D exportada a {path} ({width}×{height}, fondo transparente).");
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
         {
-            Notify($"No se pudo escribir {path}: {ex.Message}");
+            Notify(NotificationSeverity.Error, "No se pudo exportar la vista 3D", $"{path}: {ex.Message}");
         }
     }
 
@@ -197,7 +198,7 @@ internal sealed partial class MainWindow
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             App.WriteError(ex.ToString());
-            Notify("No se pudo guardar la lista: " + ex.Message);
+            Notify(NotificationSeverity.Error, "No se pudo guardar la lista de materiales", ex.Message);
         }
     }
 
@@ -227,7 +228,7 @@ internal sealed partial class MainWindow
         catch (Exception ex) when (ex is IOException or System.Text.Json.JsonException or FormatException or KeyNotFoundException)
         {
             App.WriteError(ex.ToString());
-            Notify("No se pudo abrir la guía: " + ex.Message);
+            Notify(NotificationSeverity.Error, "No se pudo abrir la guía", ex.Message);
         }
     }
 
@@ -250,11 +251,11 @@ internal sealed partial class MainWindow
             package.SetBitmap(RandomAccessStreamReference.CreateFromStream(stream));
             Clipboard.SetContent(package);
             Clipboard.Flush();
-            Notify($"Vista 3D copiada ({width}×{height}).");
+            Hint($"Vista 3D copiada ({width}×{height}).");
         }
         catch (Exception ex) when (ex is InvalidOperationException or System.Runtime.InteropServices.COMException)
         {
-            Notify("No se pudo copiar la vista 3D: " + ex.Message);
+            Notify(NotificationSeverity.Error, "No se pudo copiar la vista 3D", ex.Message);
         }
     }
 

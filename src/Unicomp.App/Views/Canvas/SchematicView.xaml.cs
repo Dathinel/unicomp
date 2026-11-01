@@ -39,7 +39,7 @@ internal sealed partial class SchematicView : UserControl, IEditorView
         Redraw();
     }
 
-    private void Status(string text) => _services?.Shell.Notify(text);
+    private void Status(string text) => _services?.Shell.Hint(text);
 
     /// <summary>Se editó desde aquí: la ventana repinta las dos vistas.</summary>
     private void Changed() => _services?.Shell.Refresh();
