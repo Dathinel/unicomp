@@ -1,7 +1,57 @@
+using Unicomp.Core.Nets;
+
 namespace Unicomp.Core.Circuit;
+
+/// <summary>Pin de un componente instanciado: referencia (R1) y nombre del pin.</summary>
+public readonly record struct PinRef(string Component, string Pin)
+{
+    public override string ToString() => $"{Component}.{Pin}";
+}
+
+public sealed record ComponentInstance(string Reference, string DefinitionId, double? Value = null);
+
+/// <summary>Cable lógico pin a pin; en el 3D puede ser un puente por la protoboard.</summary>
+public sealed record Wire(string Id, PinRef A, PinRef B, string? Color = null);
 
 /// <summary>Fuente de verdad (D-001): componentes con sus pines, redes y cables lógicos.</summary>
 public sealed class Circuit
 {
     public string Name { get; set; } = "";
+    public List<ComponentInstance> Components { get; init; } = [];
+    public List<Wire> Wires { get; init; } = [];
+    public int NextWireId { get; set; } = 1;
+
+    public ComponentInstance Component(string reference) =>
+        Components.FirstOrDefault(c => c.Reference == reference) ?? throw new KeyNotFoundException($"No existe {reference}.");
+
+    public string NewReference(string prefix)
+    {
+        var n = 1;
+        while (Components.Any(c => c.Reference == prefix + n)) n++;
+        return prefix + n;
+    }
+
+    public Wire Connect(PinRef a, PinRef b, string? color = null)
+    {
+        var wire = new Wire("w" + NextWireId++, a, b, color);
+        Wires.Add(wire);
+        return wire;
+    }
+
+    /// <summary>Quita el componente y sus cables.</summary>
+    public void Remove(string reference)
+    {
+        Components.RemoveAll(c => c.Reference == reference);
+        Wires.RemoveAll(w => w.A.Component == reference || w.B.Component == reference);
+    }
+
+    /// <summary>Redes por unión de cables; un pin sin cable no aparece.</summary>
+    public IReadOnlyList<Net> Nets()
+    {
+        var uf = new UnionFind<PinRef>();
+        foreach (var w in Wires) uf.Union(w.A, w.B);
+        return uf.Groups().Select((g, i) => new Net(i + 1, g)).ToList();
+    }
+
+    public bool Connected(PinRef a, PinRef b) => Nets().Any(n => n.Pins.Contains(a) && n.Pins.Contains(b));
 }

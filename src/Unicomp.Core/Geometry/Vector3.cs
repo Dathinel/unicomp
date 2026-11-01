@@ -1,4 +1,25 @@
 namespace Unicomp.Core.Geometry;
 
-/// <summary>Vector en metros; crece cuando lleguen los rayos y las bezier de cables.</summary>
-public readonly record struct Vector3(float X, float Y, float Z);
+/// <summary>Vector en metros, y arriba.</summary>
+public readonly record struct Vector3(float X, float Y, float Z)
+{
+    public static readonly Vector3 Zero = new(0, 0, 0);
+    public static readonly Vector3 Up = new(0, 1, 0);
+
+    public float Length => MathF.Sqrt(X * X + Y * Y + Z * Z);
+
+    public static Vector3 operator +(Vector3 a, Vector3 b) => new(a.X + b.X, a.Y + b.Y, a.Z + b.Z);
+    public static Vector3 operator -(Vector3 a, Vector3 b) => new(a.X - b.X, a.Y - b.Y, a.Z - b.Z);
+    public static Vector3 operator *(Vector3 a, float s) => new(a.X * s, a.Y * s, a.Z * s);
+    public static Vector3 Add(Vector3 a, Vector3 b) => a + b;
+    public static Vector3 Subtract(Vector3 a, Vector3 b) => a - b;
+    public static Vector3 Multiply(Vector3 a, float s) => a * s;
+
+    /// <summary>Gira alrededor del eje y (grados, sentido antihorario visto desde arriba).</summary>
+    public Vector3 RotateY(float degrees)
+    {
+        var r = degrees * MathF.PI / 180f;
+        var (s, c) = (MathF.Sin(r), MathF.Cos(r));
+        return new(X * c + Z * s, Y, -X * s + Z * c);
+    }
+}
