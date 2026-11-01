@@ -1,0 +1,184 @@
+using Unicomp.Core.Circuit;
+using Unicomp.Core.Geometry;
+using Unicomp.Core.Layout3D;
+using Unicomp.Core.Nets;
+using Unicomp.Core.Sync;
+
+namespace Unicomp.Core.Tests;
+
+public class CircuitViewsTests
+{
+    private static PinRef P(string reference, string pin) => new(reference, pin);
+
+    private static CircuitViews LedCircuitFromSchematic(out string v, out string r, out string led)
+    {
+        var views = new CircuitViews(TestCatalog.Create());
+        v = views.AddComponent("fuente_dc", new Point2(0, 0));
+        r = views.AddComponent("resistencia_330", new Point2(10, 10));
+        led = views.AddComponent("led_5mm_rojo");
+        views.Connect(P(v, "+"), P(r, "1"), "rojo");
+        views.Connect(P(r, "2"), P(led, "A"));
+        views.Connect(P(led, "K"), P(v, "-"), "negro");
+        return views;
+    }
+
+    [Fact]
+    public void References_are_generated_per_prefix()
+    {
+        var views = new CircuitViews(TestCatalog.Create());
+        Assert.Equal("R1", views.AddComponent("resistencia_330"));
+        Assert.Equal("R2", views.AddComponent("resistencia_330"));
+        Assert.Equal("LED1", views.AddComponent("led_5mm_rojo"));
+        views.RemoveComponent("R1");
+        Assert.Equal("R1", views.AddComponent("resistencia_330"));
+    }
+
+    [Fact]
+    public void Schematic_edits_fill_the_3d_view_without_touching_placed_symbols()
+    {
+        var views = LedCircuitFromSchematic(out var v, out var r, out var led);
+        var nets = views.Nets();
+        Assert.Equal(3, nets.Count);
+        Assert.True(views.Circuit.Connected(P(r, "2"), P(led, "A")));
+
+        // El 3D se rellenó solo: R y LED en la protoboard sin pisarse, la fuente fuera, tres cables físicos.
+        var pr = views.Layout.PlacementOf(r)!;
+        var pl = views.Layout.PlacementOf(led)!;
+        Assert.NotNull(pr.Anchor);
+        Assert.NotNull(pl.Anchor);
+        Assert.Null(views.Layout.PlacementOf(v)!.Anchor);
+        var holes = views.Layout.Placements.SelectMany(p => AutoPlace3D.PinHoles(p, views.Catalog.Get(views.Circuit.Component(p.Reference).DefinitionId))).Select(x => x.Hole).ToList();
+        Assert.Equal(holes.Count, holes.Distinct().Count());
+        Assert.Equal(3, views.Layout.Wires.Count);
+        Assert.All(views.Circuit.Wires, w => Assert.Contains(views.Layout.Wires, l => l.CircuitWireId == w.Id));
+
+        // Las redes físicas coinciden con las lógicas y cada cable tiene ruta con largo.
+        var physical = AutoPlace3D.Nets(views.Circuit, views.Layout, views.Catalog);
+        Assert.True(physical.Connected(P(v, "+"), P(r, "1")));
+        Assert.True(physical.Connected(P(led, "K"), P(v, "-")));
+        Assert.False(physical.Connected(P(r, "1"), P(r, "2")));
+        foreach (var w in views.Layout.Wires)
+        {
+            var route = AutoPlace3D.Route(w, views.Circuit, views.Layout, views.Catalog);
+            Assert.NotNull(route);
+            Assert.InRange(route.Length, 0.005f, 0.5f);
+        }
+
+        // Lo que ya estaba puesto en el esquema no se movió; lo que faltaba se colocó.
+        Assert.Equal(new Point2(0, 0), views.Schematic.SymbolOf(v)!.Position);
+        Assert.Equal(new Point2(10, 10), views.Schematic.SymbolOf(r)!.Position);
+        Assert.NotNull(views.Schematic.SymbolOf(led));
+        Assert.Equal(3, views.Schematic.Wires.Count);
+        Assert.All(views.Schematic.Wires, s => Assert.Equal(3, s.Points.Count));
+    }
+
+    [Fact]
+    public void Round_trip_schematic_to_3d_to_schematic_keeps_nets_and_positions()
+    {
+        var views = LedCircuitFromSchematic(out var v, out var r, out var led);
+        var before = views.Nets().Select(n => n.Pins.OrderBy(p => p.ToString()).Select(p => p.ToString()).ToList()).ToList();
+        var rAnchor = views.Layout.PlacementOf(r)!.Anchor!.Value;
+
+        // En el 3D: un segundo LED en paralelo, clavado y cableado por huecos.
+        var led2 = views.AddComponent("led_5mm_rojo", anchor3D: new Hole("c", 50));
+        var r2Hole = AutoPlace3D.PinHoles(views.Layout.PlacementOf(r)!, views.Catalog.Get("resistencia_330")).Single(x => x.Pin == "2").Hole;
+        views.Connect3D(Terminal.Of(new Hole("e", r2Hole.Column)), Terminal.Of(new Hole("e", 51)));
+        views.Connect3D(Terminal.Of(new Hole("e", 50)), Terminal.Of(P(v, "-")), "negro");
+
+        // De vuelta al esquema: redes viejas intactas más el LED2, símbolos donde estaban.
+        Assert.True(views.Circuit.Connected(P(r, "2"), P(led2, "A")));
+        Assert.True(views.Circuit.Connected(P(led2, "K"), P(v, "-")));
+        Assert.Equal(3, views.Nets().Count);
+        foreach (var net in before) Assert.Contains(views.Nets(), n => net.All(p => n.Pins.Any(x => x.ToString() == p)));
+        Assert.Equal(new Point2(10, 10), views.Schematic.SymbolOf(r)!.Position);
+        Assert.Equal(new Point2(0, 0), views.Schematic.SymbolOf(v)!.Position);
+        Assert.NotNull(views.Schematic.SymbolOf(led2));
+        Assert.Equal(rAnchor, views.Layout.PlacementOf(r)!.Anchor);
+        Assert.Equal(views.Circuit.Wires.Count, views.Schematic.Wires.Count);
+    }
+
+    [Fact]
+    public void Removing_a_3d_wire_or_a_schematic_wire_updates_the_other_view()
+    {
+        var views = LedCircuitFromSchematic(out var v, out var r, out var led);
+        var redWire = views.Layout.Wires.Single(w => w.Color == "rojo");
+        views.Disconnect3D(redWire.Id);
+        Assert.False(views.Circuit.Connected(P(v, "+"), P(r, "1")));
+        Assert.Equal(2, views.Circuit.Wires.Count);
+        Assert.Equal(2, views.Schematic.Wires.Count);
+
+        var logical = views.Circuit.Wires.Single(w => w.A == P(r, "2") && w.B == P(led, "A"));
+        views.Disconnect(logical.Id);
+        Assert.False(views.Circuit.Connected(P(r, "2"), P(led, "A")));
+        Assert.DoesNotContain(views.Layout.Wires, w => w.CircuitWireId == logical.Id);
+    }
+
+    [Fact]
+    public void Undo_and_redo_restore_the_whole_assembly()
+    {
+        var views = LedCircuitFromSchematic(out _, out var r, out _);
+        views.Undo();
+        Assert.Equal(2, views.Circuit.Wires.Count);
+        Assert.Equal(2, views.Layout.Wires.Count);
+        views.Undo();
+        views.Undo();
+        Assert.Empty(views.Circuit.Wires);
+        Assert.Equal(3, views.Circuit.Components.Count);
+        views.Redo();
+        Assert.Single(views.Circuit.Wires);
+        Assert.True(views.History.CanRedo);
+        views.Place3D(r, new Hole("c", 40));
+        Assert.False(views.History.CanRedo);
+        Assert.Equal(new Hole("c", 40), views.Layout.PlacementOf(r)!.Anchor);
+        views.Undo();
+        Assert.NotEqual(new Hole("c", 40), views.Layout.PlacementOf(r)!.Anchor);
+    }
+
+    [Fact]
+    public void Moving_a_plugged_component_in_3d_drags_its_wires_along()
+    {
+        var views = LedCircuitFromSchematic(out var v, out var r, out var led);
+        views.Place3D(r, new Hole("c", 40));
+        Assert.Equal(3, views.Circuit.Wires.Count);
+        Assert.True(views.Circuit.Connected(P(v, "+"), P(r, "1")));
+        Assert.True(views.Circuit.Connected(P(r, "2"), P(led, "A")));
+        Assert.Contains(views.Layout.Wires, w => w.A.Hole?.Column == 40 || w.B.Hole?.Column == 40);
+        Assert.Contains(views.Layout.Wires, w => w.A.Hole?.Column == 44 || w.B.Hole?.Column == 44);
+    }
+
+    /// <summary>Lab «ESP32 30P + LED + 330 Ω» de probar_montaje_lab.py: ESP32 centrado en la columna 20, LED en 34-35, resistencia en 35-39, cables por huecos y riel azul.</summary>
+    [Fact]
+    public void Lab_esp32_led_resistor_built_in_3d_gives_the_expected_nets()
+    {
+        var views = new CircuitViews(TestCatalog.Create());
+        var board = new Breadboard(BreadboardKind.Points830);
+        var esp = views.AddComponent("esp32_devkit_30p", anchor3D: new Hole("j", 13));   // EN en j13; lado G23..3V3 en la fila a
+        var led = views.AddComponent("led_5mm_rojo", anchor3D: new Hole("c", 34));       // K en c34, A en c35
+        var r = views.AddComponent("resistencia_330", anchor3D: new Hole("b", 35));       // 1 en b35, 2 en b39
+        var g2 = AutoPlace3D.PinHoles(views.Layout.PlacementOf(esp)!, views.Catalog.Get("esp32_devkit_30p")).Single(x => x.Pin == "G2").Hole;
+        var gnd = AutoPlace3D.PinHoles(views.Layout.PlacementOf(esp)!, views.Catalog.Get("esp32_devkit_30p")).Single(x => x.Pin == "GND_2").Hole;
+        Assert.Equal(new Hole("a", 24), g2);
+        Assert.Equal(new Hole("a", 26), gnd);
+
+        views.Connect3D(Terminal.Of(new Hole("d", g2.Column)), Terminal.Of(new Hole("d", 39)), "amarillo");
+        views.Connect3D(Terminal.Of(new Hole("d", 35)), Terminal.Of(new Hole("e", 35)), "rojo");     // puente en la misma columna: no crea red nueva
+        views.Connect3D(Terminal.Of(new Hole("d", 34)), Terminal.Of(board.NearestRailHole("bot-", 34)), "negro");
+        views.Connect3D(Terminal.Of(new Hole("d", gnd.Column)), Terminal.Of(board.NearestRailHole("bot-", 12)), "negro");
+
+        var nets = views.Nets().Select(n => n.Pins.Select(p => p.ToString()).OrderBy(s => s, StringComparer.Ordinal).ToList()).ToList();
+        Assert.Equal(3, nets.Count);
+        Assert.Contains(nets, n => n.SequenceEqual(new[] { $"{r}.2", $"{esp}.G2" }));
+        Assert.Contains(nets, n => n.SequenceEqual(new[] { $"{led}.A", $"{r}.1" }));
+        Assert.Contains(nets, n => n.SequenceEqual(new[] { $"{led}.K", $"{esp}.GND_2" }));
+        Assert.Equal(3, views.Circuit.Wires.Count);
+
+        // El esquema se rellenó solo: el módulo con sus 30 pines rotulados y un cable por red.
+        Assert.Equal(3, views.Schematic.Symbols.Count);
+        Assert.Equal(3, views.Schematic.Wires.Count);
+        Assert.Equal(30, views.Catalog.Get("esp32_devkit_30p").Symbol.PinLabels!.Count);
+        // Ningún cable físico se repite ni pisa un pin clavado.
+        var pinHoles = views.Layout.Placements.SelectMany(p => AutoPlace3D.PinHoles(p, views.Catalog.Get(views.Circuit.Component(p.Reference).DefinitionId))).Select(x => x.Hole).ToHashSet();
+        Assert.All(views.Layout.Wires.SelectMany(w => new[] { w.A.Hole, w.B.Hole }).OfType<Hole>(), h => Assert.DoesNotContain(h, pinHoles));
+        Assert.Equal(4, views.Layout.Wires.Count);
+    }
+}

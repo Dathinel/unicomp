@@ -1,0 +1,43 @@
+using Unicomp.Core.Catalog;
+using Unicomp.Core.Geometry;
+
+namespace Unicomp.Core.Tests;
+
+/// <summary>Catálogo mínimo con las piezas de los labs: fuente, resistencia, LED 5 mm y ESP32 DevKit 30P.</summary>
+public static class TestCatalog
+{
+    private static readonly Vector3 Down = new(0, -1, 0);
+    private static readonly Vector3 Up = new(0, 1, 0);
+
+    // Orden del índice de la biblioteca: EN..VIN (lado 1) y G23..3V3 (lado 2).
+    public static readonly string[] Esp32Pins =
+    [
+        "EN", "G36", "G39", "G34", "G35", "G32", "G33", "G25", "G26", "G27", "G14", "G12", "G13", "GND", "VIN",
+        "G23", "G22", "TX", "RX", "G21", "G19", "G18", "G5", "G17", "G16", "G4", "G2", "G15", "GND_2", "3V3",
+    ];
+
+    public static ComponentCatalog Create()
+    {
+        var p = Breadboard830Pitch;
+        var source = new ComponentDefinition("fuente_dc", "Fuente DC", "fuentes", "V",
+            [new("+", PinKind.Terminal, new(0, 0.01f, 0.005f), Up), new("-", PinKind.Terminal, new(0, 0.01f, -0.005f), Up)],
+            new(ElectricalModel.VoltageSource, 5), new(SymbolKind.Source));
+        var resistor = new ComponentDefinition("resistencia_330", "Resistencia 330 Ω", "pasivos", "R",
+            [new("1", PinKind.Leg, new(0, 0, 0), Down), new("2", PinKind.Leg, new(4 * p, 0, 0), Down)],
+            new(ElectricalModel.Resistor, 330, 0, 0.25), new(SymbolKind.Resistor),
+            new(p, [new("1", 0, 0), new("2", 4, 0)]));
+        var led = new ComponentDefinition("led_5mm_rojo", "LED 5 mm rojo", "optoelectrónica", "LED",
+            [new("A", PinKind.Leg, new(p, 0, 0), Down, ["anodo"]), new("K", PinKind.Leg, new(0, 0, 0), Down, ["catodo"])],
+            new(ElectricalModel.Led, 1.8, 0, 0.02), new(SymbolKind.Led),
+            new(p, [new("A", 1, 0), new("K", 0, 0)]));
+        // El ESP32 cruza el canal: lado 1 en la fila del ancla (j), lado 2 nueve filas más abajo (a).
+        var espPins = Esp32Pins.Select((n, i) => new PinDefinition(n, PinKind.Male,
+            new((i % 15) * p, 0, i < 15 ? 0.0127f : -0.0127f), Down)).ToList();
+        var espFootprint = new Footprint(p, Esp32Pins.Select((n, i) => new FootprintPin(n, i % 15, i < 15 ? 0 : -9)).ToList());
+        var esp = new ComponentDefinition("esp32_devkit_30p", "ESP32 DevKit 30P", "micros", "U",
+            espPins, new(ElectricalModel.Microcontroller, 3.3, 3.6, 0.04), new(SymbolKind.Module, Esp32Pins), espFootprint);
+        return new ComponentCatalog(1, [source, resistor, led, esp]);
+    }
+
+    private const float Breadboard830Pitch = 0.00254f;
+}
