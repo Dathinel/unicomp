@@ -43,11 +43,11 @@ public static class SymbolShapes
         };
     }
 
-    /// <summary>Valor a mostrar: el de la instancia o el del catálogo, con prefijo SI y unidad según el símbolo; vacío si no hay.</summary>
-    public static string ValueText(ComponentDefinition definition, double? value)
+    /// <summary>Unidad de la magnitud que edita el valor (Ω, F, H o V según el modelo eléctrico); vacía si la pieza no tiene valor editable.</summary>
+    public static string Unit(ComponentDefinition definition)
     {
         ArgumentNullException.ThrowIfNull(definition);
-        var unit = definition.Electrical.Model switch
+        return definition.Electrical.Model switch
         {
             ElectricalModel.Resistor or ElectricalModel.Potentiometer => "Ω",
             ElectricalModel.Capacitor => "F",
@@ -55,6 +55,12 @@ public static class SymbolShapes
             ElectricalModel.Supply => "V",
             _ => "",
         };
+    }
+
+    /// <summary>Valor a mostrar: el de la instancia o el del catálogo, con prefijo SI y unidad según el símbolo; vacío si no hay.</summary>
+    public static string ValueText(ComponentDefinition definition, double? value)
+    {
+        string unit = Unit(definition);
         return unit.Length == 0 ? "" : Editor.UnitValue.Format(value ?? definition.Electrical.Value, unit);
     }
 

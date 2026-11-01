@@ -106,6 +106,7 @@ internal sealed partial class SchematicView : UserControl, IEditorView
 
     public void Redraw()
     {
+        if (Visibility != Visibility.Visible) return;
         Surface.Children.Clear();
         if (_session is null) return;
         var views = _session.Views;

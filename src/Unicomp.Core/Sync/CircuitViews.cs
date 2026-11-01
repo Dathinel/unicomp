@@ -10,16 +10,34 @@ namespace Unicomp.Core.Sync;
 /// <summary>Mantiene Layout3D y Schematic coherentes con el Circuit (D-001): editar en cualquier vista actualiza el Circuit y la otra vista solo rellena lo que le falta. Cada método público es un paso de deshacer con su etiqueta.</summary>
 public sealed class CircuitViews(ComponentCatalog catalog, Assembly assembly)
 {
+    private bool _schematicPending = true;
+
     public ComponentCatalog Catalog { get; } = catalog;
     public Assembly Assembly { get; private set; } = assembly;
     public Circuit.Circuit Circuit => Assembly.Circuit;
     public Layout3D.Layout3D Layout => Assembly.Layout3D;
-    public Schematic.Schematic Schematic => Assembly.Schematic;
+    /// <summary>Completa los trazados pendientes del 3D una vez, al consultar el esquema.</summary>
+    public Schematic.Schematic Schematic
+    {
+        get
+        {
+            if (_schematicPending)
+            {
+                AutoLayoutSchematic.Fill(Circuit, Assembly.Schematic, Catalog);
+                _schematicPending = false;
+            }
+            return Assembly.Schematic;
+        }
+    }
     public EditHistory History { get; } = new();
     /// <summary>Sube con cada edición, deshacer o rehacer que pueda cambiar el Circuit: quien lo analice sabe si reconstruir.</summary>
     public int ElectricalVersion { get; private set; }
     /// <summary>Sube con los cambios solo de presentación (mover, girar o voltear símbolos, vértices de cable).</summary>
     public int VisualVersion { get; private set; }
+    /// <summary>Sube cuando hay que recalcular avisos, incluidos los colores de cables y su deshacer o rehacer.</summary>
+    public int WarningsVersion { get; private set; }
+    /// <summary>Motivo por el que se rechazó el último cambio de modelo o valor.</summary>
+    public string? Notice { get; private set; }
 
     public CircuitViews(ComponentCatalog catalog) : this(catalog, new Assembly()) { }
 
@@ -43,7 +61,7 @@ public sealed class CircuitViews(ComponentCatalog catalog, Assembly assembly)
         Layout.Remove(reference);
         // Los cables 3D que nacieron de sus conexiones se van con ellas; los tendidos a mano entre huecos se quedan.
         Layout.Wires.RemoveAll(w => w.CircuitWireId is { } id && wires.Contains(id));
-        Schematic.Remove(reference);
+        Assembly.Schematic.Remove(reference);
     });
 
     /// <summary>Quita varias piezas (la multiselección) en un solo paso de deshacer.</summary>
@@ -97,25 +115,57 @@ public sealed class CircuitViews(ComponentCatalog catalog, Assembly assembly)
     });
 
     /// <summary>Valor propio de la instancia (ohmios, faradios, voltios…); null vuelve al del catálogo. Si el catálogo modela ese valor exacto en una pieza del mismo tipo (ComponentCatalog.FindByValue), la pieza pasa a ese modelo en el mismo paso; si no, conserva su geometría con el valor nuevo (B12).</summary>
-    public void SetValue(string reference, double? value) => Edit($"valor de {reference}", false, () =>
+    public bool SetValue(string reference, double? value)
     {
+        Notice = null;
         var def = Catalog.Get(Circuit.Component(reference).DefinitionId);
-        if (value is { } v && Catalog.FindByValue(def, v) is { } modeled) Swap(reference, modeled.Id);
-        else Replace(reference, c => c with { Value = value });
-    });
+        var modeled = value is { } v ? Catalog.FindByValue(def, v) : null;
+        if (modeled is not null && !ReplacementFits(reference, modeled)) return false;
+        Edit($"valor de {reference}", false, () =>
+        {
+            if (modeled is not null) Swap(reference, modeled.Id);
+            else Replace(reference, c => c with { Value = value });
+        });
+        return true;
+    }
 
-    /// <summary>Otro modelo del catálogo para la pieza (330 → 1k, LED rojo → verde) conservando referencia, hueco, giro y cables; el valor propio vuelve al del catálogo. Falla si al modelo nuevo le falta un pin que usan sus cables.</summary>
-    public void ReplaceDefinition(string reference, string definitionId) => Edit($"modelo de {reference}", false, () => Swap(reference, definitionId));
+    /// <summary>Otro modelo conservando referencia, ancla, giro y cables; el valor propio vuelve al del catálogo. False con Notice si no cabe; falla si le falta un pin usado.</summary>
+    public bool ReplaceDefinition(string reference, string definitionId)
+    {
+        Notice = null;
+        if (!ReplacementFits(reference, Catalog.Get(definitionId))) return false;
+        Edit($"modelo de {reference}", false, () => Swap(reference, definitionId));
+        return true;
+    }
+
+    private bool ReplacementFits(string reference, ComponentDefinition def)
+    {
+        var missing = Circuit.Wires.SelectMany(w => new[] { w.A, w.B }).Concat(Layout.Wires.SelectMany(w => new[] { w.A.Pin, w.B.Pin }).OfType<PinRef>())
+            .Where(p => p.Component == reference && !def.Pins.Any(d => d.Matches(p.Pin))).Select(p => p.Pin).FirstOrDefault();
+        if (missing is not null) throw new ArgumentException($"{def.Id} no tiene el pin {missing} que usan los cables de {reference}.", nameof(def));
+        if (Layout.NewBoard() is not { } board || Layout.PlacementOf(reference) is not { Anchor: { } anchor } p) return true;
+        var candidate = Layout3D.AutoPlace3D.PlacementAt(board, def, reference, anchor, p.RotationDegrees);
+        var holes = Layout3D.AutoPlace3D.PinHoles(board, candidate, def, Circuit.Component(reference).LegSpan).ToList();
+        if (!holes.All(x => board.IsValid(x.Hole)))
+        {
+            Notice = "No cabe: alguna pata queda fuera de la protoboard.";
+            return false;
+        }
+        var occupied = Layout3D.AutoPlace3D.OccupiedHoles(Circuit, Layout, Catalog, reference);
+        // Un cable ya conectado en el propio hueco puede quedarse con la misma pata.
+        var old = Layout3D.AutoPlace3D.PinHoles(board, p, Circuit, Catalog).ToList();
+        var clash = holes.FirstOrDefault(x => occupied.Contains(x.Hole) && !old.Contains(x));
+        if (clash.Pin is null) return true;
+        Notice = $"El hueco {clash.Hole} está ocupado.";
+        return false;
+    }
 
     private void Swap(string reference, string definitionId)
     {
-        var def = Catalog.Get(definitionId);
-        var missing = Circuit.Wires.SelectMany(w => new[] { w.A, w.B }).Concat(Layout.Wires.SelectMany(w => new[] { w.A.Pin, w.B.Pin }).OfType<PinRef>())
-            .Where(p => p.Component == reference && !def.Pins.Any(d => d.Matches(p.Pin))).Select(p => p.Pin).FirstOrDefault();
-        if (missing is not null) throw new ArgumentException($"{definitionId} no tiene el pin {missing} que usan los cables de {reference}.", nameof(definitionId));
+        var old = Layout.PlacementOf(reference) is { } p ? Layout3D.AutoPlace3D.PinHoles(Layout.NewBoard(), p, Circuit, Catalog).ToList() : [];
         Replace(reference, c => c with { DefinitionId = definitionId, Value = null });
         // La posición depende del modelo (asiento, largo de pata): se vuelve a clavar en el mismo hueco y los cables siguen a las patas.
-        if (Layout.PlacementOf(reference) is { Anchor: { } anchor } p) Plug(reference, anchor, p.RotationDegrees);
+        if (Layout.PlacementOf(reference) is { Anchor: { } anchor } placed) Plug(reference, anchor, placed.RotationDegrees, old);
     }
 
     /// <summary>Separación de patas en huecos (B9); null o la de la huella vuelven al catálogo. Con <paramref name="anchor"/> la pieza se clava ahí a la vez (arrastre de la pata de anclaje). Los cables que llegaban a la columna de la pata la siguen; <see cref="ReplaceDefinition"/> la conserva.</summary>
@@ -128,10 +178,16 @@ public sealed class CircuitViews(ComponentCatalog catalog, Assembly assembly)
     });
 
     /// <summary>El mismo valor para varias piezas en un solo paso de deshacer («valor de 3 piezas»).</summary>
-    public void SetValue(IReadOnlyCollection<string> references, double? value)
+    public bool SetValue(IReadOnlyCollection<string> references, double? value)
     {
         ArgumentNullException.ThrowIfNull(references);
-        Group($"valor de {references.Count} piezas", () => { foreach (var r in references) SetValue(r, value); });
+        Notice = null;
+        if (references.Count == 0) return true;
+        var candidate = new CircuitViews(Catalog, AssemblyJson.Read(AssemblyJson.Write(Assembly)));
+        foreach (var r in references)
+            if (!candidate.SetValue(r, value)) { Notice = candidate.Notice; return false; }
+        Edit($"valor de {references.Count} piezas", false, () => Assembly = candidate.Assembly);
+        return true;
     }
 
     /// <summary>Las mismas notas para varias piezas en un solo paso de deshacer.</summary>
@@ -158,13 +214,13 @@ public sealed class CircuitViews(ComponentCatalog catalog, Assembly assembly)
             for (var i = 0; i < Circuit.Wires.Count; i++) Circuit.Wires[i] = Circuit.Wires[i] with { A = Pin(Circuit.Wires[i].A), B = Pin(Circuit.Wires[i].B) };
             for (var i = 0; i < Layout.Placements.Count; i++) if (Layout.Placements[i].Reference == reference) Layout.Placements[i] = Layout.Placements[i] with { Reference = newReference };
             for (var i = 0; i < Layout.Wires.Count; i++) Layout.Wires[i] = Layout.Wires[i] with { A = At(Layout.Wires[i].A), B = At(Layout.Wires[i].B) };
-            for (var i = 0; i < Schematic.Symbols.Count; i++) if (Schematic.Symbols[i].Reference == reference) Schematic.Symbols[i] = Schematic.Symbols[i] with { Reference = newReference };
+            for (var i = 0; i < Assembly.Schematic.Symbols.Count; i++) if (Assembly.Schematic.Symbols[i].Reference == reference) Assembly.Schematic.Symbols[i] = Assembly.Schematic.Symbols[i] with { Reference = newReference };
         });
         return true;
     }
 
     /// <summary>Color del cable físico (nombre de WireColors.Names).</summary>
-    public void SetWireColor(string layoutWireId, string color) => Edit($"color del cable {layoutWireId}", false, visual: true, apply: () => ReplaceWire(layoutWireId, w => w with { Color = color }));
+    public void SetWireColor(string layoutWireId, string color) => Edit($"color del cable {layoutWireId}", false, visual: true, warnings: true, apply: () => ReplaceWire(layoutWireId, w => w with { Color = color }));
 
     /// <summary>Trazado del cable físico: Arco, Puente o Recto.</summary>
     public void SetWireShape(string layoutWireId, Layout3D.WireShape shape) => Edit($"forma del cable {layoutWireId}", false, visual: true, apply: () => ReplaceWire(layoutWireId, w => w with { Shape = shape }));
@@ -211,12 +267,12 @@ public sealed class CircuitViews(ComponentCatalog catalog, Assembly assembly)
     /// <summary>Varias ediciones como un solo paso de deshacer con esa etiqueta.</summary>
     public void Group(string label, Action edits) => History.Group(label, edits);
 
-    public void Undo() => History.Undo();
-    public void Redo() => History.Redo();
+    public void Undo() { Notice = null; History.Undo(); }
+    public void Redo() { Notice = null; History.Redo(); }
 
     public IReadOnlyList<Net> Nets() => Circuit.Nets();
 
-    /// <summary><paramref name="old"/>: los huecos de antes si quien llama ya cambió lo que los decide (la separación de patas).</summary>
+    /// <summary><paramref name="old"/>: los huecos de antes si quien llama ya cambió la definición o la separación de patas.</summary>
     private void Plug(string reference, Hole anchor, float rotationDegrees, List<(string Pin, Hole Hole)>? old = null)
     {
         var board = Layout.NewBoard() ?? throw new InvalidOperationException("El montaje no tiene protoboard.");
@@ -238,19 +294,25 @@ public sealed class CircuitViews(ComponentCatalog catalog, Assembly assembly)
     }
 
     /// <summary>Cada edición es un salto entre dos instantáneas de montaje.json: deshacer y rehacer son exactos.</summary>
-    private void Edit(string label, bool from3D, Action apply, bool visual = false)
+    private void Edit(string label, bool from3D, Action apply, bool visual = false, bool warnings = false)
     {
+        Notice = null;
         var before = AssemblyJson.Write(Assembly);
+        var beforePending = _schematicPending;
         apply();
         Reconcile(from3D);
         var after = AssemblyJson.Write(Assembly);
-        History.Execute(label, () => { Assembly = AssemblyJson.Read(after); Bump(visual); }, () => { Assembly = AssemblyJson.Read(before); Bump(visual); });
+        var afterPending = _schematicPending;
+        History.Execute(label,
+            () => { Assembly = AssemblyJson.Read(after); _schematicPending = afterPending; Bump(visual, warnings); },
+            () => { Assembly = AssemblyJson.Read(before); _schematicPending = beforePending; Bump(visual, warnings); });
     }
 
-    private void Bump(bool visual)
+    private void Bump(bool visual, bool warnings)
     {
         if (visual) VisualVersion++;
         else ElectricalVersion++;
+        if (!visual || warnings) WarningsVersion++;
     }
 
     /// <summary>Desde el 3D manda lo físico: cables lógicos sin unión física se quitan. Desde el esquema manda el Circuit: el 3D realiza lo que falte. Al final las dos vistas rellenan.</summary>
@@ -265,6 +327,7 @@ public sealed class CircuitViews(ComponentCatalog catalog, Assembly assembly)
         foreach (var net in Layout3D.AutoPlace3D.Nets(Circuit, Layout, Catalog).Build())
             for (var i = 1; i < net.Pins.Count; i++)
                 if (!Circuit.Connected(net.Pins[0], net.Pins[i])) Circuit.Connect(net.Pins[0], net.Pins[i]);
-        AutoLayoutSchematic.Fill(Circuit, Schematic, Catalog);
+        AutoLayoutSchematic.Fill(Circuit, Assembly.Schematic, Catalog, routeWires: !from3D);
+        _schematicPending = from3D;
     }
 }

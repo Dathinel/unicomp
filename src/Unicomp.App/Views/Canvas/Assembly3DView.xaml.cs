@@ -508,12 +508,11 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
 
         // Patas dobladas (B9): un tubo del cuerpo al hueco por cada pata que no cae donde la trae el modelo; el modelo se pinta sin esa pata.
         _bent = [];
-        foreach (var (reference, pin, hole) in session.BentLegs())
+        foreach (var (reference, pin, _) in session.BentLegs())
         {
-            var placement = session.Views.Layout.PlacementOf(reference)!;
             var definition = session.Views.Catalog.Get(session.Views.Circuit.Component(reference).DefinitionId);
             var parts = LeglessFor(definition.Id, pin, session.OwnBands(reference) is not null && BandedMeshFor(definition.Id) is not null);
-            var route = LegMesh.Route(placement, definition.Pin(pin), parts.LegBox, definition.SeatY, session.Board.Position(hole));
+            var route = session.LegRoute(reference, pin, parts.LegBox);
             tubes.Add((TubeMesh.Build(route, LegMesh.Radius, session.Selection.Contains(reference) ? SelectedTint * parts.LegColor : parts.LegColor), Vec3.Zero));
             _bent[reference] = pin;
         }

@@ -54,6 +54,32 @@ public class SchematicTests
     }
 
     [Fact]
+    public void Wires_from_the_half_step_supply_pins_leave_each_from_its_own_row_without_diagonals()
+    {
+        var catalog = CatalogJson.ReadFile(Path.Combine(AppContext.BaseDirectory, "Datos", "catalogo.json"));
+        var views = new CircuitViews(catalog);
+        var v = views.AddComponent("Fuente_12V_5A", new Point2(0, 0));
+        // -V2, L y N caen a -0,5, 0 y +0,5 del centro: en una rejilla entera compartían celda y el primer tramo salía en diagonal.
+        var ends = new Dictionary<string, Point2>();
+        foreach (var (pin, y) in new[] { ("-V2", -6f), ("L", 0f), ("N", 6f) })
+        {
+            var r = views.AddComponent("Resistencia_330", new Point2(-8, y));
+            var wire = views.Connect(P(v, pin), P(r, "2"));
+            ends[wire.Id] = AutoLayoutSchematic.PinPosition(P(v, pin), views.Circuit, views.Schematic, views.Catalog);
+        }
+        Assert.Equal(3, views.Schematic.Wires.Count);
+        foreach (var w in views.Schematic.Wires)
+        {
+            var pts = w.Points;
+            var (pinEnd, next) = pts[0] == ends[w.WireId] ? (pts[0], pts[1]) : (pts[^1], pts[^2]);
+            Assert.Equal(ends[w.WireId], pinEnd);
+            Assert.Equal(pinEnd.Y, next.Y);
+            for (var i = 1; i < pts.Count; i++)
+                Assert.True(pts[i - 1].X == pts[i].X || pts[i - 1].Y == pts[i].Y, $"{w.WireId}: tramo {pts[i - 1]}-{pts[i]} en diagonal");
+        }
+    }
+
+    [Fact]
     public void Value_text_uses_si_prefixes_and_units()
     {
         var catalog = TestCatalog.Create();

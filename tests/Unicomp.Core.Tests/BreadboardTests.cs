@@ -1,4 +1,5 @@
 using Unicomp.Core.Circuit;
+using Unicomp.Core.Editor;
 using Unicomp.Core.Geometry;
 using Unicomp.Core.Nets;
 
@@ -6,6 +7,24 @@ namespace Unicomp.Core.Tests;
 
 public class BreadboardTests
 {
+    [Fact]
+    public void KindOf_reads_the_catalog_id_and_Clear_starts_the_new_assembly_on_that_board()
+    {
+        Assert.Equal(BreadboardKind.Points400, Breadboard.KindOf("Protoboard_400"));
+        Assert.Equal(BreadboardKind.Points830, Breadboard.KindOf("protoboard_830"));
+        Assert.Null(Breadboard.KindOf("Protoboard_170"));
+        Assert.Null(Breadboard.KindOf(null));
+
+        var s = new EditorSession(TestCatalog.Create());
+        s.Views.AddComponent("resistencia_330", anchor3D: new Hole("c", 20));
+        s.Clear(BreadboardKind.Points400);
+        Assert.Empty(s.Views.Circuit.Components);
+        Assert.Equal((BreadboardKind.Points400, 30), (s.Views.Layout.Board, s.Board.Columns));
+        Assert.False(s.Views.History.CanUndo);
+        s.Clear();
+        Assert.Equal(BreadboardKind.Points830, s.Views.Layout.Board);
+    }
+
     [Theory]
     [InlineData(BreadboardKind.Points830, 830, 130)]
     [InlineData(BreadboardKind.Points400, 400, 64)]

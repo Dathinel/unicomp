@@ -40,6 +40,14 @@ public sealed class Breadboard
         (Columns, RailHoles) = kind == BreadboardKind.Points830 ? (63, 50) : (30, 25);
     }
 
+    /// <summary>El tipo por el id del catálogo (<c>Protoboard_830</c>, <c>Protoboard_400</c>; la protoboard por defecto de los ajustes); null si no es una conocida.</summary>
+    public static BreadboardKind? KindOf(string? definitionId) => definitionId?.ToUpperInvariant() switch
+    {
+        "PROTOBOARD_830" => BreadboardKind.Points830,
+        "PROTOBOARD_400" => BreadboardKind.Points400,
+        _ => null,
+    };
+
     public bool IsValid(Hole h) =>
         TerminalRows.Contains(h.Row) ? h.Column >= 1 && h.Column <= Columns
         : RailRows.Contains(h.Row) && h.Column >= 1 && h.Column <= RailHoles;

@@ -1,7 +1,10 @@
 using Unicomp.Core.Circuit;
 using Unicomp.Core.Geometry;
+using Unicomp.Core.Editor;
 using Unicomp.Core.Layout3D;
 using Unicomp.Core.Nets;
+using Unicomp.Core.Schematic;
+using Unicomp.Core.Serialization;
 using Unicomp.Core.Sync;
 
 namespace Unicomp.Core.Tests;
@@ -11,6 +14,103 @@ public class CircuitViewsTests
     private static readonly Breadboard Board = new(BreadboardKind.Points830);
 
     private static PinRef P(string reference, string pin) => new(reference, pin);
+
+    private static CircuitViews PendingSchematic(out string resistor, out string led)
+    {
+        var views = new CircuitViews(TestCatalog.Create());
+        resistor = views.AddComponent("resistencia_330", anchor3D: new Hole("c", 1));
+        led = views.AddComponent("led_5mm_rojo", anchor3D: new Hole("c", 20));
+        views.Connect3D(Terminal.Of(P(resistor, "2")), Terminal.Of(P(led, "A")));
+        return views;
+    }
+
+    [Fact]
+    public void Editing_in_3d_defers_routing_until_schematic_is_read_and_caches_the_result()
+    {
+        var views = PendingSchematic(out var resistor, out var led);
+        Assert.Equal(2, views.Assembly.Schematic.Symbols.Count);
+        Assert.Single(views.Circuit.Wires);
+        Assert.Empty(views.Assembly.Schematic.Wires);
+        var versions = (views.ElectricalVersion, views.VisualVersion, views.WarningsVersion);
+        var label = views.History.UndoLabel;
+
+        var route = Assert.Single(views.Schematic.Wires);
+        var wire = Assert.Single(views.Circuit.Wires);
+        Assert.Equal(AutoLayoutSchematic.PinPosition(wire.A, views.Circuit, views.Schematic, views.Catalog), route.Points[0]);
+        Assert.Equal(AutoLayoutSchematic.PinPosition(wire.B, views.Circuit, views.Schematic, views.Catalog), route.Points[^1]);
+        Assert.True(views.Circuit.Connected(P(resistor, "2"), P(led, "A")));
+        Assert.Same(route, Assert.Single(views.Schematic.Wires));
+        Assert.Equal(versions, (views.ElectricalVersion, views.VisualVersion, views.WarningsVersion));
+        Assert.Equal(label, views.History.UndoLabel);
+    }
+
+    [Fact]
+    public void Pending_routes_survive_undo_redo_and_disconnection_before_reading()
+    {
+        var views = PendingSchematic(out _, out _);
+        Assert.Empty(views.Assembly.Schematic.Wires);
+        views.Undo();
+        Assert.Empty(views.Circuit.Wires);
+        Assert.Empty(views.Schematic.Wires);
+        views.Redo();
+        Assert.Empty(views.Assembly.Schematic.Wires);
+        Assert.Single(views.Schematic.Wires);
+        views.Undo();
+        views.Redo();
+        views.Disconnect3D(Assert.Single(views.Layout.Wires).Id);
+        Assert.Empty(views.Circuit.Wires);
+        Assert.Empty(views.Schematic.Wires);
+        views.Undo();
+        Assert.Single(views.Schematic.Wires);
+    }
+
+    [Fact]
+    public void Pending_routes_can_be_removed_or_renamed_without_reading_stale_symbols()
+    {
+        var views = PendingSchematic(out var resistor, out var led);
+        Assert.Empty(views.Assembly.Schematic.Wires);
+        Assert.True(views.SetReference(resistor, "R7"));
+        Assert.NotNull(views.Schematic.SymbolOf("R7"));
+        Assert.Null(views.Schematic.SymbolOf(resistor));
+        Assert.Single(views.Schematic.Wires);
+
+        views = PendingSchematic(out resistor, out led);
+        views.RemoveComponent(resistor);
+        Assert.Null(views.Schematic.SymbolOf(resistor));
+        Assert.NotNull(views.Schematic.SymbolOf(led));
+        Assert.Empty(views.Schematic.Wires);
+    }
+
+    [Fact]
+    public void Moving_in_3d_keeps_manual_schematic_vertices_through_undo_and_redo()
+    {
+        var views = PendingSchematic(out var resistor, out _);
+        var route = Assert.Single(views.Schematic.Wires);
+        var vertex = new Point2(-4, -7);
+        views.MoveWireVertex(route.WireId, 1, vertex);
+        var points = Assert.Single(views.Schematic.Wires).Points.ToArray();
+        views.Place3D(resistor, new Hole("d", 1));
+        Assert.Equal(points, Assert.Single(views.Schematic.Wires).Points);
+        views.Undo();
+        Assert.Equal(points, Assert.Single(views.Schematic.Wires).Points);
+        views.Redo();
+        Assert.Equal(points, Assert.Single(views.Schematic.Wires).Points);
+    }
+
+    [Fact]
+    public void Saving_after_3d_edits_includes_pending_routes_and_loading_keeps_them()
+    {
+        var views = PendingSchematic(out _, out _);
+        Assert.Empty(views.Assembly.Schematic.Wires);
+        var session = new EditorSession(views.Catalog, views.Assembly);
+        using var file = new MemoryStream();
+        session.Save(file, null);
+        file.Position = 0;
+        var saved = UnicompFile.Load(file);
+        Assert.Equal(saved.Circuit.Wires.Count, saved.Schematic.Wires.Count);
+        var loaded = new CircuitViews(views.Catalog, saved);
+        Assert.Equal(Assert.Single(saved.Schematic.Wires).Points, Assert.Single(loaded.Schematic.Wires).Points);
+    }
 
     private static CircuitViews LedCircuitFromSchematic(out string v, out string r, out string led)
     {

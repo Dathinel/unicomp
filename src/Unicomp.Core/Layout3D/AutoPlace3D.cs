@@ -228,6 +228,15 @@ public static class AutoPlace3D
     private static bool SameSide(string a, string b) =>
         (Array.IndexOf(Breadboard.TerminalRows, a) < 5) == (Array.IndexOf(Breadboard.TerminalRows, b) < 5);
 
+    /// <summary>Extremo accesible del cable: en la superficie si el pin está clavado; en su punta si está al aire.</summary>
+    public static (Vector3 Position, Vector3 Direction) PinConnection(Breadboard? board, Placement placement, ComponentDefinition definition, int? legSpan, string pin)
+    {
+        var at = PinPosition(board, placement, definition, legSpan, pin);
+        if (board is null || at.Direction.Y >= -0.5f) return at;
+        var hole = PinHoles(board, placement, definition, legSpan).FirstOrDefault(x => definition.Pin(x.Pin).Matches(pin)).Hole;
+        return board.IsValid(hole) ? (board.Position(hole), Vector3.Up) : at;
+    }
+
     /// <summary>Hueco libre de la columna del pin si está clavado; si no, el pin mismo (header hembra, borne de fuente).</summary>
     private static Terminal FreeTerminal(PinRef pin, Circuit.Circuit circuit, Layout3D layout, ComponentCatalog catalog, Breadboard? board)
     {
@@ -274,6 +283,6 @@ public static class AutoPlace3D
         var pin = t.Pin!.Value;
         if (layout.PlacementOf(pin.Component) is not { } p) return null;
         var c = circuit.Component(pin.Component);
-        return PinPosition(board, p, catalog.Get(c.DefinitionId), c.LegSpan, pin.Pin);
+        return PinConnection(board, p, catalog.Get(c.DefinitionId), c.LegSpan, pin.Pin);
     }
 }

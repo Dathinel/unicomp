@@ -159,6 +159,26 @@ internal sealed partial class InspectorView : UserControl, IEditorView
         BoardBox.SelectedIndex = Views.Layout.Board is { } kind ? (int)kind : -1;
         SplitRailsBox.IsChecked = Views.Layout.SplitRails;
         SummaryText.Text = Session.Status;
+        // Sin sitio tras esquema → montaje (B10): un botón por pieza, como el del InfoBar; en el esquema no hay fantasma que llevar.
+        IReadOnlyList<string> unplaced = _schematic ? [] : Session.Unplaced;
+        Show(UnplacedLabel, unplaced.Count > 0);
+        Show(UnplacedPanel, unplaced.Count > 0);
+        UnplacedPanel.Children.Clear();
+        foreach (string reference in unplaced)
+        {
+            var button = new Button { Content = $"Colocar {reference}", HorizontalAlignment = HorizontalAlignment.Left };
+            button.Click += (_, _) => Place(reference);
+            UnplacedPanel.Children.Add(button);
+        }
+    }
+
+    /// <summary>«Colocar R7» de la lista de piezas sin sitio: la lleva como fantasma hasta el clic que la clava (B10).</summary>
+    private void Place(string reference)
+    {
+        if (_services is not null && Session.BeginMove(reference))
+        {
+            _services.Shell.Refresh(InspectorFields.PlacingHint(reference));
+        }
     }
 
     private void FillPieces()
@@ -174,7 +194,7 @@ internal sealed partial class InspectorView : UserControl, IEditorView
 
         string value = InspectorFields.Common(pieces.Select(p => SymbolShapes.ValueText(p.Definition, p.Instance.Value)));
         ShowText(ValueBox, value);
-        ValueBox.Visibility = pieces.Any(p => SymbolShapes.ValueText(p.Definition, p.Instance.Value).Length > 0) ? Visibility.Visible : Visibility.Collapsed;
+        ValueBox.Visibility = InspectorFields.ShareMagnitude(pieces.Select(p => p.Definition)) ? Visibility.Visible : Visibility.Collapsed;
         var bands = single ? ResistorBands.Of(pieces[0].Definition, pieces[0].Instance.Value) : null;
         BandsPanel.Visibility = BandsText.Visibility = bands is null ? Visibility.Collapsed : Visibility.Visible;
         if (bands is not null)
@@ -205,7 +225,7 @@ internal sealed partial class InspectorView : UserControl, IEditorView
 
         string reference = _references[0];
         var placement = Views.Layout.PlacementOf(reference);
-        var symbol = Views.Schematic.SymbolOf(reference);
+        var symbol = Views.Assembly.Schematic.SymbolOf(reference);
         int? legSpan = Session.LegSpanOf(reference);
         Show(LegSpanPanel, legSpan is not null);
         LegSpanBox.Value = legSpan ?? double.NaN;
@@ -349,7 +369,13 @@ internal sealed partial class InspectorView : UserControl, IEditorView
         }
 
         string? before = _references.Count == 1 ? Views.Circuit.Component(_references[0]).DefinitionId : null;
-        if (_references.Count == 1) Views.SetValue(_references[0], value); else Views.SetValue(_references, value);
+        bool applied = _references.Count == 1 ? Views.SetValue(_references[0], value) : Views.SetValue(_references, value);
+        if (!applied)
+        {
+            Changed(Views.Notice!);
+            Refresh(_schematic);
+            return;
+        }
         var def = Views.Catalog.Get(Views.Circuit.Component(_references[0]).DefinitionId);
         string shown = SymbolShapes.ValueText(def, Views.Circuit.Component(_references[0]).Value);
         Changed(_references.Count == 1
@@ -402,7 +428,12 @@ internal sealed partial class InspectorView : UserControl, IEditorView
 
         try
         {
-            Views.ReplaceDefinition(reference, model.Id);
+            if (!Views.ReplaceDefinition(reference, model.Id))
+            {
+                Changed(Views.Notice!);
+                Refresh(_schematic);
+                return;
+            }
         }
         catch (ArgumentException ex)
         {

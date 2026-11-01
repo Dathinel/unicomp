@@ -23,6 +23,8 @@
                     <TextBlock Text="Protoboard" Style="{StaticResource CaptionTextStyle}" />
                     <ComboBox x:Name="BoardBox" HorizontalAlignment="Stretch" SelectionChanged="OnBoardChanged" AutomationProperties.Name="Protoboard" />
                     <CheckBox x:Name="SplitRailsBox" Content="Rieles partidos por la mitad" Click="OnSplitRailsClick" />
+                    <TextBlock x:Name="UnplacedLabel" Text="Sin colocar" Style="{StaticResource CaptionTextStyle}" />
+                    <StackPanel x:Name="UnplacedPanel" Spacing="4" AutomationProperties.Name="Piezas sin colocar" />
                     <TextBlock Text="Notas" Style="{StaticResource CaptionTextStyle}" />
                     <TextBox x:Name="AssemblyNotesBox" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="60" AutomationProperties.Name="Notas del montaje" />
                     <TextBlock x:Name="SummaryText" Style="{StaticResource CaptionTextStyle}" Margin="0,4,0,0" />
