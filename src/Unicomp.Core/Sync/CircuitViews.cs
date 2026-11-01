@@ -38,8 +38,11 @@ public sealed class CircuitViews(ComponentCatalog catalog, Assembly assembly)
 
     public void RemoveComponent(string reference) => Edit($"quitar {reference}", false, () =>
     {
+        var wires = Circuit.Wires.Where(w => w.A.Component == reference || w.B.Component == reference).Select(w => w.Id).ToHashSet();
         Circuit.Remove(reference);
         Layout.Remove(reference);
+        // Los cables 3D que nacieron de sus conexiones se van con ellas; los tendidos a mano entre huecos se quedan.
+        Layout.Wires.RemoveAll(w => w.CircuitWireId is { } id && wires.Contains(id));
         Schematic.Remove(reference);
     });
 

@@ -19,6 +19,10 @@ public readonly record struct Aabb(Vector3 Min, Vector3 Max)
         }
         return new Aabb(Vector3.From(min), Vector3.From(max));
     }
+
+    /// <summary>Las dos cajas comparten volumen (tocarse por una cara no cuenta).</summary>
+    public bool Intersects(Aabb other) =>
+        Min.X < other.Max.X && other.Min.X < Max.X && Min.Y < other.Max.Y && other.Min.Y < Max.Y && Min.Z < other.Max.Z && other.Min.Z < Max.Z;
 }
 
 /// <summary>Rayo de picking: origen y dirección unitaria.</summary>

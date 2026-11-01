@@ -151,6 +151,7 @@ internal sealed partial class MainWindow : Window, IShellHost
         ToolTipService.SetToolTip(RedoButton, session.Views.History.RedoLabel is { } redo ? $"Rehacer «{redo}» ({Shortcuts.GetKeyText("edit.redo")})" : Shortcuts.Describe("edit.redo"));
         FlipButton.IsEnabled = Canvas.ShowingSchematic;
         SyncModeButtons();
+        NotifyUnplaced(session);
     }
 
     /// <summary>Los botones Seleccionar, Cable (con su color), Medir y Simular reflejan el modo de la sesión.</summary>
