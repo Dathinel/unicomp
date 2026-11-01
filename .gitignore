@@ -1,5 +1,20 @@
+# Entorno propio (se reconstruye con build/preparar-entorno.ps1)
 .entorno/
-dist/
+
+# Salidas
 bin/
 obj/
+dist/
+TestResults/
+*.trx
+
+# Agentes de Claude Code
 .claude/worktrees/
+
+# IDEs y SO
+.vs/
+.vscode/
+.idea/
+*.user
+Thumbs.db
+desktop.ini
