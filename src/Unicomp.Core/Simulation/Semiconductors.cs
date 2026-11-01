@@ -2,7 +2,7 @@ namespace Unicomp.Core.Simulation;
 
 public enum LedColor { Red, Yellow, Green, Blue, White }
 
-/// <summary>Diodo de Shockley con exponencial limitada; <see cref="Led"/> fija Vf por color e I máxima.</summary>
+/// <summary>Diodo de Shockley con exponencial limitada; <c>Led</c> fija Vf por color (o la dada) e I máxima.</summary>
 public sealed class Diode(int anode, int cathode, double saturationAmps = 1e-14, double emission = 1) : Element(anode, cathode)
 {
     private const double Vt = 25.85e-3;
@@ -27,8 +27,14 @@ public sealed class Diode(int anode, int cathode, double saturationAmps = 1e-14,
             LedColor.Blue => 3.0,
             _ => 3.2,
         };
+        return Led(anode, cathode, vf, maxAmps);
+    }
+
+    /// <summary>LED con la tensión directa dada a 20 mA.</summary>
+    public static Diode Led(int anode, int cathode, double forwardVolts, double maxAmps = 0.02)
+    {
         const double n = 2;
-        return new Diode(anode, cathode, 0.02 / (Math.Exp(vf / (n * Vt)) - 1), n) { MaxAmps = maxAmps };
+        return new Diode(anode, cathode, 0.02 / (Math.Exp(forwardVolts / (n * Vt)) - 1), n) { MaxAmps = maxAmps };
     }
 
     internal override bool IsNonlinear => true;

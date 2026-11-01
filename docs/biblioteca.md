@@ -2,23 +2,26 @@
 
 La genera `build\exportar-biblioteca.py` (Blender 5.1 en lote, ver la cabecera del script) desde `D:\cosas uni\Modelado 3D\componentes`: **un GLB por colección** en `<categoria>\<Id>.glb` (variantes incluidas: `Resistencia_220.glb`, `LED_5mm_Rojo.glb`…), sin cámara ni luces, con `extras` en los nodos (pines, pivotes, props del JS) y mallas compartidas entre instancias (duplicados enlazados de Blender). La categoría `mecanica` no se exporta. Los rótulos de texto salen con resolución de curva 3 (eran 12). Solo se exportan UV cuando la colección usa texturas (serigrafías). Cifras en `experimentos.md`.
 
-## `catalogo.json`
+## `catalogo.json`: un solo formato
+
+Es el `ComponentCatalog` de `Unicomp.Core.Catalog` serializado tal cual (`CatalogJson`, camelCase, enums como texto): lo que lee la App, `CircuitViews`, `AutoPlace3D`, `WarningRules` y `CircuitAnalysis`. La geometría sale de Blender y el modelo eléctrico de **`build\electrico.json`**, escrito a mano; el exportador los funde. Un componente que no esté en `electrico.json` queda con `model: "None"` (sin modelo eléctrico): se dibuja igual, pero no simula ni avisa. Hoy: 131 componentes, 78 con modelo.
 
 ```json
 {
- "version": 1, "generado": "2026-10-31 21:05", "origen": "Blender 5.1.2",
- "ejes": "glTF y-arriba (pos y dir ya convertidos de Blender con (x,y,z)->(x,z,-y)); pos en metros",
- "componentes": [
+ "version": 2, "generated": "2026-10-31 21:47", "origin": "Blender 5.1.2",
+ "components": [
   {
-   "id": "FC-51", "nombre": "FC-51", "categoria": "sensores", "archivo": "sensores/FC-51.glb",
-   "descripcion": "…", "inferido": false,
-   "medidas_mm": [39.2, 14.0, 10.4], "min_mm": [-16.0, -7.0, -2.5],
-   "pines": [
-    {"nombre": "OUT", "tipo": "macho", "pos": [0.0232, 0.00287, 0.00254], "dir": [1.0, 0.0, 0.0]}
+   "id": "LED_5mm_Rojo", "name": "LED 5mm Rojo", "category": "basicos", "referencePrefix": "D",
+   "pins": [
+    {"name": "A", "kind": "Leg", "position": {"x": -0.00127, "y": -0.027, "z": 0.0}, "direction": {"x": 0, "y": -1, "z": 0}, "role": "Anode"},
+    {"name": "K", "kind": "Leg", "position": {"x": 0.00127, "y": -0.025, "z": 0.0}, "direction": {"x": 0, "y": -1, "z": 0}, "role": "Cathode"}
    ],
-   "anclas": [{"nombre": "tornillo_1", "pos": [0, 0, 0]}],
-   "pivotes": [{"nombre": "optica", "pos": [-0.013, 0.0069, 0.0]}],
-   "propiedades": {}, "objetos": 50, "bytes": 151720
+   "electrical": {"model": "Led", "value": 1.8, "maxVoltage": 0, "maxCurrent": 0.02, "polarized": false},
+   "symbol": {"kind": "Led"},
+   "footprint": {"pitchMeters": 0.00254, "pins": [{"pin": "A", "columnOffset": 0, "rowOffset": 0}, {"pin": "K", "columnOffset": 1, "rowOffset": 0}]},
+   "file": "basicos/LED_5mm_Rojo.glb", "description": "…", "inferred": false,
+   "sizeMm": [5.4, 5.8, 35.6], "minMm": [-2.9, -2.9, -27.0],
+   "anchors": [], "pivots": [], "properties": {}, "bonds": null, "package": "Other", "bytes": 95460
   }
  ]
 }
@@ -27,14 +30,28 @@ La genera `build\exportar-biblioteca.py` (Blender 5.1 en lote, ver la cabecera d
 | Campo | Qué es |
 |---|---|
 | `id` | Nombre de la colección de Blender, único; es el nombre del GLB |
-| `nombre` | `id` con los guiones bajos como espacios (para mostrar) |
-| `categoria` | Carpeta de origen: `actuadores`, `alimentacion`, `basicos`, `drivers`, `micros`, `modulos`, `sensores` |
-| `archivo` | Ruta del GLB relativa a `dist\biblioteca` |
-| `descripcion`, `inferido` | La prop `descripcion` de la colección; `inferido` es true si trae un `[... inferid...]` (medidas sin hoja de datos) |
-| `medidas_mm`, `min_mm` | Caja envolvente y su esquina mínima, en mm y **marco de Blender** (x, y, z arriba), tal como las guarda la biblioteca |
-| `pines[]` | `nombre` (prop `pin`), `tipo` (`macho`, `hembra`, `borne`, `jst`, `cable`, `pad`, `usb`, `jack`, `pata`), `pos` en metros y `dir` (salida del cable), los dos **ya en glTF y-arriba**; opcionales: `alias` (otro nombre con el que se cablea), `interno: true` (pin de un submódulo enchufado, no se cablea desde fuera), `inferido: true` (el `dir` no venía del modelo). `tipo`, `dir`, `alias` e `interno` se fusionan con `componentes\<categoria>\ajustes.json` (claves `*`, `re:<regex>`, nombre exacto y `renombrar`) por si el `.blend` no se regeneró |
-| `anclas[]`, `pivotes[]` | Empties `ancla_*` (sin el prefijo) y pivotes que giran (`eje`, `cuerno`, `aspas`…), con `pos` en glTF |
-| `propiedades` | Props de la colección que no son las estándar: la `Protoboard_830` trae `paso_mm`, `x0_mm`, `y_filas_mm`, `rieles`, `x_rieles_mm`, `columnas`… para calcular los huecos (en marco de Blender, mm) |
-| `objetos`, `bytes` | Objetos de la colección y peso del GLB |
+| `name` | `id` con los guiones bajos como espacios (para mostrar) |
+| `category` | Carpeta de origen: `actuadores`, `alimentacion`, `basicos`, `drivers`, `micros`, `modulos`, `sensores` |
+| `referencePrefix` | Prefijo de referencia en el circuito (R, C, D, Q, U…); sale del modelo o de `electrico.json` |
+| `pins[]` | `name` (prop `pin`), `kind` (`Male`, `Female`, `Leg`, `Terminal`, `Jst`, `Pad`, `Wire`, `Usb`, `Jack`), `position` en metros y `direction` (salida del cable), los dos **ya en glTF y-arriba**; opcionales: `aliases` (otros nombres con los que se cablea), `internal: true` (pin de un submódulo enchufado), y del modelo eléctrico `role` (`Passive`, `Anode`, `Cathode`, `Positive`, `Negative`, `PowerOut`, `PowerIn`, `Ground`, `Input`, `Output`, `Bidirectional`), `maxVoltage` (lo que admite: 3,3 V en el ESP32) y `nominalVoltage` (lo que saca un `PowerOut`: 5 V). `kind`, `direction`, `aliases` e `internal` se fusionan con `componentes\<categoria>\ajustes.json` (claves `*`, `re:<regex>`, nombre exacto y `renombrar`) por si el `.blend` no se regeneró |
+| `electrical` | `model` (`ElectricalModel`: `None`, `Wire`, `Resistor`, `Capacitor`, `Inductor`, `Supply`, `Diode`, `Led`, `Bjt`, `Mosfet`, `Switch`, `Potentiometer`, `Relay`, `Motor`, `Fuse`, `Microcontroller`, `Module`), `value` (Ω, F, H, V de fuente, Vf del LED, umbral del MOSFET o beta del BJT; las resistencias y condensadores lo sacan del `id`: `4k7`, `100nF`), `maxVoltage`, `maxCurrent`, `polarized` |
+| `symbol` | `kind` para el esquema (`Resistor`, `Capacitor`, `Led`, `Diode`, `Switch`, `Source`, `Ic`, `Module`) |
+| `footprint` | Hueco de cada pin respecto al primero (columnas y filas de protoboard, `Shift` de `AutoPlace3D`). El exportador lo calcula para patas y machos: columnas a paso 2,54 mm (1,27 si así se separan sin chocar) y filas por la distancia al canal, la misma tabla que `Breadboard.RowDepth`; `null` si no cabe en protoboard |
+| `file` | Ruta del GLB relativa a `dist\biblioteca` |
+| `description`, `inferred` | La prop `descripcion` de la colección; `inferred` es true si trae un `[... inferid...]` (medidas sin hoja de datos) |
+| `sizeMm`, `minMm` | Caja envolvente y su esquina mínima, en mm y **marco de Blender** (x, y, z arriba), tal como las guarda la biblioteca |
+| `anchors[]`, `pivots[]` | Empties `ancla_*` (sin el prefijo) y pivotes que giran (`eje`, `cuerno`, `aspas`…), `name` y `position` en glTF |
+| `properties` | Props de la colección que no son las estándar: la `Protoboard_830` trae `paso_mm`, `x0_mm`, `y_filas_mm`, `rieles`, `x_rieles_mm`, `columnas`… para calcular los huecos (en marco de Blender, mm) |
+| `bonds` | Grupos de pines unidos por dentro (`[["1","3"],["2","4"]]` en el pulsador): comparten nodo en el simulador y en los avisos |
+| `package` | `Dip` para el aviso de DIP fuera del canal, si no `Other` |
+| `bytes` | Peso del GLB |
 
 En el GLB los pines también van como nodos `pin_<PIN>` con `extras` `{pin, tipo, dir}`, pero ahí `dir` sigue en el marco de Blender: la app usa el catálogo.
+
+## `build\electrico.json`
+
+Clave: `id` exacto o `re:<regex>` sobre el `id`; se aplican en el orden del archivo y la última gana (así `re:^LED_` pone pines y límites y `re:^LED_.*_Rojo$` solo el Vf). Campos: `model`, `value`, `maxVoltage`, `maxCurrent`, `polarized`, `prefix`, `symbol`, `package`, `bonds`, `footprint` (`null` quita la huella calculada) y `pins` (nombre exacto o `re:` → `role`, `maxVoltage`, `nominalVoltage`). La clave `*` da `Ground` a todo `GND*` y `PowerIn` a todo `VCC`/`5V` de cualquier componente. Cubre resistencias, LED, cerámicos y electrolíticos, diodos, pulsador, potenciómetros y trimmers, BC547/2N2222/TIP122/IRLZ44N, bucks y fuente de 12 V, ESP32 DevKit 30P/38P y placas GVS, FC-51, HC-SR04, HC-SR501, DHT22, TCRT5000, KY-003, joystick, I2C (LCD, OLED, DS3231, MPU6050), servos, motor TT, 28BYJ-48 + ULN2003, L298N, TB6612FNG, relé, buzzer, CI DIP. La biblioteca no tiene DHT11 ni LDR.
+
+## Del `Circuit` al simulador y a los avisos: `Sync/CircuitAnalysis`
+
+`CircuitAnalysis.Nodes` numera las redes del `Circuit` (0 la del primer pin `Ground`, pines sin cable con nodo propio; alias, `bonds` y modelos `Wire` comparten nodo). `Warnings` monta los `ComponentPlacement` y llama a `WarningRules.Check`; `Simulation` crea un `Simulator` con un elemento por componente según `electrical.model` (R, C, L, fuente, diodo, LED con su Vf, pulsador, potenciómetro, BJT por `C`/`B`/`E`, MOSFET por `D`/`G`/`S`, motor, fusible) y, en cualquier componente con pin `Ground`, una fuente por cada `PowerOut` con `nominalVoltage` (el 3V3 del ESP32). Los `Module`/`Microcontroller`/`None` no aportan más que eso.

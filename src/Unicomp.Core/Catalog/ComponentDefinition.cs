@@ -1,10 +1,14 @@
+using System.Text.Json;
 using Unicomp.Core.Geometry;
 
 namespace Unicomp.Core.Catalog;
 
-public enum PinKind { Male, Female, Leg, Terminal, Jst, Pad, Wire }
+public enum PinKind { Male, Female, Leg, Terminal, Jst, Pad, Wire, Usb, Jack }
 
-/// <summary>Modelo eléctrico con que el simulador y los avisos tratan un componente.</summary>
+/// <summary>Papel eléctrico de un pin, para las reglas de avisos y para enchufar la alimentación en el simulador.</summary>
+public enum PinRole { Passive, Anode, Cathode, Positive, Negative, PowerOut, PowerIn, Ground, Input, Output, Bidirectional }
+
+/// <summary>Modelo eléctrico con que el simulador y los avisos tratan un componente; None = sin modelo eléctrico (solo se dibuja).</summary>
 public enum ElectricalModel
 {
     None, Wire, Resistor, Capacitor, Inductor, Supply, Diode, Led, Bjt, Mosfet, Switch, Potentiometer, Relay, Motor, Fuse, Microcontroller, Module,
@@ -12,20 +16,38 @@ public enum ElectricalModel
 
 public enum SymbolKind { Resistor, Capacitor, Led, Diode, Switch, Source, Ic, Module }
 
-/// <summary>Pin con su posición en metros y su dirección de salida, ya en y arriba.</summary>
-public sealed record PinDefinition(string Name, PinKind Kind, Vector3 Position, Vector3 Direction, IReadOnlyList<string>? Aliases = null);
+public enum Package { Other, Dip }
+
+/// <summary>Pin con su posición en metros y su dirección de salida, ya en y arriba. MaxVoltage para entradas (3,3 V), NominalVoltage para salidas de alimentación (5 V). Internal: pin de un submódulo enchufado, no se cablea desde fuera.</summary>
+public sealed record PinDefinition(
+    string Name,
+    PinKind Kind,
+    Vector3 Position,
+    Vector3 Direction,
+    IReadOnlyList<string>? Aliases = null,
+    PinRole Role = PinRole.Passive,
+    double? MaxVoltage = null,
+    double? NominalVoltage = null,
+    bool Internal = false)
+{
+    public bool Matches(string name) => Name == name || (Aliases?.Contains(name) ?? false);
+}
 
 /// <summary>Hueco que ocupa cada pin respecto al de anclaje (el primero), en pasos de protoboard.</summary>
 public sealed record FootprintPin(string Pin, int ColumnOffset, int RowOffset);
 
 public sealed record Footprint(float PitchMeters, IReadOnlyList<FootprintPin> Pins);
 
-/// <summary>Valor y límites para la simulación y los avisos (ohmios, faradios, voltios según el modelo).</summary>
-public sealed record ElectricalSpec(ElectricalModel Model, double Value = 0, double MaxVoltage = 0, double MaxCurrent = 0);
+/// <summary>Valor y límites para la simulación y los avisos: Value en ohmios, faradios, henrios, voltios (fuente, Vf del LED, umbral del MOSFET) o beta (BJT) según el modelo.</summary>
+public sealed record ElectricalSpec(ElectricalModel Model, double Value = 0, double MaxVoltage = 0, double MaxCurrent = 0, bool Polarized = false);
 
 /// <summary>Ic: n pines sin rótulo; Module: pines rotulados (PinLabels o los nombres de los pines).</summary>
 public sealed record SymbolDefinition(SymbolKind Kind, IReadOnlyList<string>? PinLabels = null);
 
+/// <summary>Empty del modelo (ancla de tornillo o pivote que gira), en metros y y arriba.</summary>
+public sealed record NamedPoint(string Name, Vector3 Position);
+
+/// <summary>Entrada del catálogo (catalogo.json, formato en docs/biblioteca.md): geometría del GLB más el modelo eléctrico.</summary>
 public sealed record ComponentDefinition(
     string Id,
     string Name,
@@ -36,13 +58,33 @@ public sealed record ComponentDefinition(
     SymbolDefinition Symbol,
     Footprint? Footprint = null)
 {
+    /// <summary>Ruta del GLB relativa a la carpeta del catálogo.</summary>
+    public string? File { get; init; }
+    public string? Description { get; init; }
+    /// <summary>Medidas sin hoja de datos.</summary>
+    public bool Inferred { get; init; }
+    /// <summary>Caja envolvente y su esquina mínima en mm, marco de Blender (z arriba).</summary>
+    public IReadOnlyList<float>? SizeMm { get; init; }
+    public IReadOnlyList<float>? MinMm { get; init; }
+    public IReadOnlyList<NamedPoint>? Anchors { get; init; }
+    public IReadOnlyList<NamedPoint>? Pivots { get; init; }
+    /// <summary>Props sueltas de la colección de Blender (la protoboard trae su rejilla).</summary>
+    public JsonElement? Properties { get; init; }
+    /// <summary>Grupos de pines unidos por dentro (las dos patas de cada lado de un pulsador).</summary>
+    public IReadOnlyList<IReadOnlyList<string>>? Bonds { get; init; }
+    public Package Package { get; init; }
+    public long Bytes { get; init; }
+
     public PinDefinition Pin(string name) =>
-        Pins.FirstOrDefault(p => p.Name == name || (p.Aliases?.Contains(name) ?? false))
+        Pins.FirstOrDefault(p => p.Matches(name))
         ?? throw new KeyNotFoundException($"El componente {Id} no tiene el pin {name}.");
 }
 
 public sealed record ComponentCatalog(int Version, IReadOnlyList<ComponentDefinition> Components)
 {
+    public string? Generated { get; init; }
+    public string? Origin { get; init; }
+
     public ComponentDefinition Get(string id) =>
         Components.FirstOrDefault(c => c.Id == id) ?? throw new KeyNotFoundException($"El catálogo no tiene el componente {id}.");
 }

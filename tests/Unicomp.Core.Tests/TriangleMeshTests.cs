@@ -31,21 +31,4 @@ public class TriangleMeshTests
         Assert.Equal([0u, 1u, 2u, 4u, 3u, 4u], m.Indices);
         Assert.Equal(new Vec3(5, 1, 1), m.Max);
     }
-
-    [Fact]
-    public void Library_catalog_reads_spanish_keys()
-    {
-        string path = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
-        File.WriteAllText(path, """{"version":1,"componentes":[{"id":"FC-51","nombre":"FC-51","categoria":"sensores","archivo":"sensores/FC-51.glb","bytes":151720}]}""");
-        try
-        {
-            var catalog = LibraryCatalog.Read(path);
-            var c = Assert.Single(catalog.Components);
-            Assert.Equal(("FC-51", "sensores", "sensores/FC-51.glb", 151720L), (c.Id, c.Category, c.File, c.Bytes));
-        }
-        finally
-        {
-            File.Delete(path);
-        }
-    }
 }

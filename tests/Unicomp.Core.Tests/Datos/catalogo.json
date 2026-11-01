@@ -1,0 +1,1154 @@
+{
+ "version": 2,
+ "generated": "2026-10-31 21:47",
+ "origin": "Blender 5.1.2",
+ "components": [
+  {
+   "id": "LED_5mm_Rojo",
+   "name": "LED 5mm Rojo",
+   "category": "basicos",
+   "referencePrefix": "D",
+   "pins": [
+    {
+     "name": "A",
+     "kind": "Leg",
+     "position": {
+      "x": -0.00127,
+      "y": -0.027,
+      "z": 0.0
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Anode"
+    },
+    {
+     "name": "K",
+     "kind": "Leg",
+     "position": {
+      "x": 0.00127,
+      "y": -0.025,
+      "z": 0.0
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Cathode"
+    }
+   ],
+   "electrical": {
+    "model": "Led",
+    "value": 1.8,
+    "maxVoltage": 0,
+    "maxCurrent": 0.02,
+    "polarized": false
+   },
+   "symbol": {
+    "kind": "Led"
+   },
+   "footprint": {
+    "pitchMeters": 0.00254,
+    "pins": [
+     {
+      "pin": "A",
+      "columnOffset": 0,
+      "rowOffset": 0
+     },
+     {
+      "pin": "K",
+      "columnOffset": 1,
+      "rowOffset": 0
+     }
+    ]
+   },
+   "file": "basicos/LED_5mm_Rojo.glb",
+   "description": "LED 5 mm difuso: cuerpo Ø5 x 8,6 (cilindro 6,1 + domo 2,5), aro Ø5,8 x 1 con lado plano del cátodo (+x), patas Ø0,5 paso 2,54: A (ánodo, -x) 27 mm, K (cátodo, +x) 25 mm. Origen = base del aro; pines en la punta de cada pata (dir -z).",
+   "inferred": false,
+   "sizeMm": [
+    5.4,
+    5.8,
+    35.6
+   ],
+   "minMm": [
+    -2.9,
+    -2.9,
+    -27.0
+   ],
+   "anchors": [],
+   "pivots": [],
+   "properties": {},
+   "bonds": null,
+   "package": "Other",
+   "bytes": 95460
+  },
+  {
+   "id": "Protoboard_830",
+   "name": "Protoboard 830",
+   "category": "basicos",
+   "referencePrefix": "BB",
+   "pins": [],
+   "electrical": {
+    "model": "None",
+    "value": 0,
+    "maxVoltage": 0,
+    "maxCurrent": 0,
+    "polarized": false
+   },
+   "symbol": {
+    "kind": "Ic"
+   },
+   "footprint": null,
+   "file": "basicos/Protoboard_830.glb",
+   "description": "Protoboard de 830 puntos (full size), 165 x 55 x 8,5 blanca, origen = centro de la base (z=0), superficie en z=8,5. 63 columnas (1..63, la 1 en -x) x 10 filas (a-e en -y, f-j en +y) paso 2,54 con canal central de 7,62 entre e y f (e y f a -/+3,81); 2 rieles por lado (rojo exterior a +/-21,59, azul interior a +/-19,05) de 50 huecos en 10 grupos de 5 [posición exacta de los rieles y colores inferidos, iguales a Protoboard_400]. Posición de un hueco (mm, marco del componente): columna n y fila f: x = x0_mm + (n-1)*paso_mm ; y = y_filas_mm[filas.index(f)] ; z = z_superficie_mm. Hueco k (1..50) del riel r: x = x_rieles_mm[k-1] ; y = y_rieles_mm[rieles.index(r)]. Sin Empties de pin (serían 830): usar H['hueco'], H['hueco_riel'], H['clavar'] o conectar('hueco:<id>,<col>,<fila>' / 'riel:<id>,<riel>,<col>'). Huecos = duplicados enlazados de una malla. Un ESP32 DevKit (filas a 25,4 mm) entra en las filas a+i o b+j.",
+   "inferred": true,
+   "sizeMm": [
+    165.0,
+    55.0,
+    8.6
+   ],
+   "minMm": [
+    -82.5,
+    -27.5,
+    0.0
+   ],
+   "anchors": [],
+   "pivots": [],
+   "properties": {
+    "paso_mm": 2.54,
+    "x0_mm": -78.74,
+    "z_superficie_mm": 8.5,
+    "filas": "abcdefghij",
+    "y_filas_mm": [
+     -13.97,
+     -11.43,
+     -8.89,
+     -6.35,
+     -3.81,
+     3.81,
+     6.35,
+     8.89,
+     11.43,
+     13.97
+    ],
+    "rieles": [
+     "rojo_sup",
+     "azul_sup",
+     "azul_inf",
+     "rojo_inf"
+    ],
+    "y_rieles_mm": [
+     21.59,
+     19.05,
+     -19.05,
+     -21.59
+    ],
+    "x_rieles_mm": [
+     -73.66,
+     -71.12,
+     -68.58,
+     -66.04,
+     -63.5,
+     -58.42,
+     -55.88,
+     -53.34,
+     -50.8,
+     -48.26,
+     -43.18,
+     -40.64,
+     -38.1,
+     -35.56,
+     -33.02,
+     -27.94,
+     -25.4,
+     -22.86,
+     -20.32,
+     -17.78,
+     -12.7,
+     -10.16,
+     -7.62,
+     -5.08,
+     -2.54,
+     2.54,
+     5.08,
+     7.62,
+     10.16,
+     12.7,
+     17.78,
+     20.32,
+     22.86,
+     25.4,
+     27.94,
+     33.02,
+     35.56,
+     38.1,
+     40.64,
+     43.18,
+     48.26,
+     50.8,
+     53.34,
+     55.88,
+     58.42,
+     63.5,
+     66.04,
+     68.58,
+     71.12,
+     73.66
+    ],
+    "columnas": 63
+   },
+   "bonds": null,
+   "package": "Other",
+   "bytes": 340452
+  },
+  {
+   "id": "Pulsador_6x6",
+   "name": "Pulsador 6x6",
+   "category": "basicos",
+   "referencePrefix": "S",
+   "pins": [
+    {
+     "name": "1",
+     "kind": "Leg",
+     "position": {
+      "x": -0.00325,
+      "y": -0.0035,
+      "z": 0.00225
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "2",
+     "kind": "Leg",
+     "position": {
+      "x": -0.00325,
+      "y": -0.0035,
+      "z": -0.00225
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "3",
+     "kind": "Leg",
+     "position": {
+      "x": 0.00325,
+      "y": -0.0035,
+      "z": 0.00225
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "4",
+     "kind": "Leg",
+     "position": {
+      "x": 0.00325,
+      "y": -0.0035,
+      "z": -0.00225
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     }
+    }
+   ],
+   "electrical": {
+    "model": "Switch",
+    "value": 0,
+    "maxVoltage": 0,
+    "maxCurrent": 0.05,
+    "polarized": false
+   },
+   "symbol": {
+    "kind": "Switch"
+   },
+   "footprint": {
+    "pitchMeters": 0.00254,
+    "pins": [
+     {
+      "pin": "1",
+      "columnOffset": 0,
+      "rowOffset": 0
+     },
+     {
+      "pin": "2",
+      "columnOffset": 0,
+      "rowOffset": -5
+     },
+     {
+      "pin": "3",
+      "columnOffset": 3,
+      "rowOffset": 0
+     },
+     {
+      "pin": "4",
+      "columnOffset": 3,
+      "rowOffset": -5
+     }
+    ]
+   },
+   "file": "basicos/Pulsador_6x6.glb",
+   "description": "Pulsador táctil 6 x 6 x 5 (cuerpo 6 x 6 x 3,5 negro, placa metálica y botón Ø3,5 hasta z=5), 4 patas paso 6,5 (x) x 4,5 (y) que bajan 3,5 mm. Pines 1 (-x,-y), 2 (-x,+y), 3 (+x,-y), 4 (+x,+y); los pares 1-2 y 3-4 (misma x) están unidos internamente [inferido de Omron B3F — confirmar con multímetro]. Origen = base del cuerpo.",
+   "inferred": true,
+   "sizeMm": [
+    7.1,
+    6.0,
+    8.5
+   ],
+   "minMm": [
+    -3.6,
+    -3.0,
+    -3.5
+   ],
+   "anchors": [],
+   "pivots": [],
+   "properties": {},
+   "bonds": [
+    [
+     "1",
+     "3"
+    ],
+    [
+     "2",
+     "4"
+    ]
+   ],
+   "package": "Other",
+   "bytes": 27024
+  },
+  {
+   "id": "Resistencia_330",
+   "name": "Resistencia 330",
+   "category": "basicos",
+   "referencePrefix": "R",
+   "pins": [
+    {
+     "name": "1",
+     "kind": "Leg",
+     "position": {
+      "x": -0.00508,
+      "y": -0.008,
+      "z": 0.0
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "2",
+     "kind": "Leg",
+     "position": {
+      "x": 0.00508,
+      "y": -0.008,
+      "z": 0.0
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     }
+    }
+   ],
+   "electrical": {
+    "model": "Resistor",
+    "value": 330.0,
+    "maxVoltage": 0,
+    "maxCurrent": 0,
+    "polarized": false
+   },
+   "symbol": {
+    "kind": "Resistor"
+   },
+   "footprint": {
+    "pitchMeters": 0.00254,
+    "pins": [
+     {
+      "pin": "1",
+      "columnOffset": 0,
+      "rowOffset": 0
+     },
+     {
+      "pin": "2",
+      "columnOffset": 4,
+      "rowOffset": 0
+     }
+    ]
+   },
+   "file": "basicos/Resistencia_330.glb",
+   "description": "Resistencia 330 Ω 1/4 W carbón: cuerpo Ø2,4 x 6,3 beige, bandas naranja naranja cafe dorado (leídas desde -x), patas Ø0,55 dobladas a 90°, paso 10,16 entre puntas, cuerpo a 3 mm sobre z=0 (origen = plano de montaje). Pines 1 (-x) y 2 (+x) en la punta, 8 mm bajo el plano [largo bajo el plano inferido: pata cortada]; asiento_mm=8.",
+   "inferred": true,
+   "sizeMm": [
+    11.2,
+    2.5,
+    12.3
+   ],
+   "minMm": [
+    -5.6,
+    -1.3,
+    -8.0
+   ],
+   "anchors": [],
+   "pivots": [],
+   "properties": {
+    "asiento_mm": 8.0
+   },
+   "bonds": null,
+   "package": "Other",
+   "bytes": 78280
+  },
+  {
+   "id": "ESP32_DevKit_30P",
+   "name": "ESP32 DevKit 30P",
+   "category": "micros",
+   "referencePrefix": "U",
+   "pins": [
+    {
+     "name": "3V3",
+     "kind": "Male",
+     "position": {
+      "x": 0.01778,
+      "y": -0.0085,
+      "z": -0.0127
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "PowerOut",
+     "nominalVoltage": 3.3
+    },
+    {
+     "name": "EN",
+     "kind": "Male",
+     "position": {
+      "x": -0.01778,
+      "y": -0.0085,
+      "z": 0.0127
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Input",
+     "maxVoltage": 3.3
+    },
+    {
+     "name": "G12",
+     "kind": "Male",
+     "position": {
+      "x": 0.01016,
+      "y": -0.0085,
+      "z": 0.0127
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 3.3
+    },
+    {
+     "name": "G13",
+     "kind": "Male",
+     "position": {
+      "x": 0.0127,
+      "y": -0.0085,
+      "z": 0.0127
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 3.3
+    },
+    {
+     "name": "G14",
+     "kind": "Male",
+     "position": {
+      "x": 0.00762,
+      "y": -0.0085,
+      "z": 0.0127
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 3.3
+    },
+    {
+     "name": "G15",
+     "kind": "Male",
+     "position": {
+      "x": 0.0127,
+      "y": -0.0085,
+      "z": -0.0127
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 3.3
+    },
+    {
+     "name": "G16",
+     "kind": "Male",
+     "position": {
+      "x": 0.00508,
+      "y": -0.0085,
+      "z": -0.0127
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 3.3
+    },
+    {
+     "name": "G17",
+     "kind": "Male",
+     "position": {
+      "x": 0.00254,
+      "y": -0.0085,
+      "z": -0.0127
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 3.3
+    },
+    {
+     "name": "G18",
+     "kind": "Male",
+     "position": {
+      "x": -0.00254,
+      "y": -0.0085,
+      "z": -0.0127
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 3.3
+    },
+    {
+     "name": "G19",
+     "kind": "Male",
+     "position": {
+      "x": -0.00508,
+      "y": -0.0085,
+      "z": -0.0127
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 3.3
+    },
+    {
+     "name": "G2",
+     "kind": "Male",
+     "position": {
+      "x": 0.01016,
+      "y": -0.0085,
+      "z": -0.0127
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 3.3
+    },
+    {
+     "name": "G21",
+     "kind": "Male",
+     "position": {
+      "x": -0.00762,
+      "y": -0.0085,
+      "z": -0.0127
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 3.3
+    },
+    {
+     "name": "G22",
+     "kind": "Male",
+     "position": {
+      "x": -0.01524,
+      "y": -0.0085,
+      "z": -0.0127
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 3.3
+    },
+    {
+     "name": "G23",
+     "kind": "Male",
+     "position": {
+      "x": -0.01778,
+      "y": -0.0085,
+      "z": -0.0127
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 3.3
+    },
+    {
+     "name": "G25",
+     "kind": "Male",
+     "position": {
+      "x": 0.0,
+      "y": -0.0085,
+      "z": 0.0127
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 3.3
+    },
+    {
+     "name": "G26",
+     "kind": "Male",
+     "position": {
+      "x": 0.00254,
+      "y": -0.0085,
+      "z": 0.0127
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 3.3
+    },
+    {
+     "name": "G27",
+     "kind": "Male",
+     "position": {
+      "x": 0.00508,
+      "y": -0.0085,
+      "z": 0.0127
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 3.3
+    },
+    {
+     "name": "G32",
+     "kind": "Male",
+     "position": {
+      "x": -0.00508,
+      "y": -0.0085,
+      "z": 0.0127
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 3.3
+    },
+    {
+     "name": "G33",
+     "kind": "Male",
+     "position": {
+      "x": -0.00254,
+      "y": -0.0085,
+      "z": 0.0127
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 3.3
+    },
+    {
+     "name": "G34",
+     "kind": "Male",
+     "position": {
+      "x": -0.01016,
+      "y": -0.0085,
+      "z": 0.0127
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Input",
+     "maxVoltage": 3.3
+    },
+    {
+     "name": "G35",
+     "kind": "Male",
+     "position": {
+      "x": -0.00762,
+      "y": -0.0085,
+      "z": 0.0127
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Input",
+     "maxVoltage": 3.3
+    },
+    {
+     "name": "G36",
+     "kind": "Male",
+     "position": {
+      "x": -0.01524,
+      "y": -0.0085,
+      "z": 0.0127
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Input",
+     "maxVoltage": 3.3
+    },
+    {
+     "name": "G39",
+     "kind": "Male",
+     "position": {
+      "x": -0.0127,
+      "y": -0.0085,
+      "z": 0.0127
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Input",
+     "maxVoltage": 3.3
+    },
+    {
+     "name": "G4",
+     "kind": "Male",
+     "position": {
+      "x": 0.00762,
+      "y": -0.0085,
+      "z": -0.0127
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 3.3
+    },
+    {
+     "name": "G5",
+     "kind": "Male",
+     "position": {
+      "x": 0.0,
+      "y": -0.0085,
+      "z": -0.0127
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 3.3
+    },
+    {
+     "name": "GND",
+     "kind": "Male",
+     "position": {
+      "x": 0.01524,
+      "y": -0.0085,
+      "z": 0.0127
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "aliases": [
+      "GND_14"
+     ],
+     "role": "Ground"
+    },
+    {
+     "name": "GND_2",
+     "kind": "Male",
+     "position": {
+      "x": 0.01524,
+      "y": -0.0085,
+      "z": -0.0127
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "aliases": [
+      "GND_17"
+     ],
+     "role": "Ground"
+    },
+    {
+     "name": "RX",
+     "kind": "Male",
+     "position": {
+      "x": -0.01016,
+      "y": -0.0085,
+      "z": -0.0127
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Input",
+     "maxVoltage": 3.3
+    },
+    {
+     "name": "TX",
+     "kind": "Male",
+     "position": {
+      "x": -0.0127,
+      "y": -0.0085,
+      "z": -0.0127
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Output"
+    },
+    {
+     "name": "VIN",
+     "kind": "Male",
+     "position": {
+      "x": 0.01778,
+      "y": -0.0085,
+      "z": 0.0127
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "PowerIn",
+     "maxVoltage": 12
+    }
+   ],
+   "electrical": {
+    "model": "Microcontroller",
+    "value": 3.3,
+    "maxVoltage": 3.6,
+    "maxCurrent": 0.04,
+    "polarized": false
+   },
+   "symbol": {
+    "kind": "Module"
+   },
+   "footprint": {
+    "pitchMeters": 0.00254,
+    "pins": [
+     {
+      "pin": "3V3",
+      "columnOffset": 0,
+      "rowOffset": 0
+     },
+     {
+      "pin": "EN",
+      "columnOffset": -14,
+      "rowOffset": 5
+     },
+     {
+      "pin": "G12",
+      "columnOffset": -3,
+      "rowOffset": 5
+     },
+     {
+      "pin": "G13",
+      "columnOffset": -2,
+      "rowOffset": 5
+     },
+     {
+      "pin": "G14",
+      "columnOffset": -4,
+      "rowOffset": 5
+     },
+     {
+      "pin": "G15",
+      "columnOffset": -2,
+      "rowOffset": 0
+     },
+     {
+      "pin": "G16",
+      "columnOffset": -5,
+      "rowOffset": 0
+     },
+     {
+      "pin": "G17",
+      "columnOffset": -6,
+      "rowOffset": 0
+     },
+     {
+      "pin": "G18",
+      "columnOffset": -8,
+      "rowOffset": 0
+     },
+     {
+      "pin": "G19",
+      "columnOffset": -9,
+      "rowOffset": 0
+     },
+     {
+      "pin": "G2",
+      "columnOffset": -3,
+      "rowOffset": 0
+     },
+     {
+      "pin": "G21",
+      "columnOffset": -10,
+      "rowOffset": 0
+     },
+     {
+      "pin": "G22",
+      "columnOffset": -13,
+      "rowOffset": 0
+     },
+     {
+      "pin": "G23",
+      "columnOffset": -14,
+      "rowOffset": 0
+     },
+     {
+      "pin": "G25",
+      "columnOffset": -7,
+      "rowOffset": 5
+     },
+     {
+      "pin": "G26",
+      "columnOffset": -6,
+      "rowOffset": 5
+     },
+     {
+      "pin": "G27",
+      "columnOffset": -5,
+      "rowOffset": 5
+     },
+     {
+      "pin": "G32",
+      "columnOffset": -9,
+      "rowOffset": 5
+     },
+     {
+      "pin": "G33",
+      "columnOffset": -8,
+      "rowOffset": 5
+     },
+     {
+      "pin": "G34",
+      "columnOffset": -11,
+      "rowOffset": 5
+     },
+     {
+      "pin": "G35",
+      "columnOffset": -10,
+      "rowOffset": 5
+     },
+     {
+      "pin": "G36",
+      "columnOffset": -13,
+      "rowOffset": 5
+     },
+     {
+      "pin": "G39",
+      "columnOffset": -12,
+      "rowOffset": 5
+     },
+     {
+      "pin": "G4",
+      "columnOffset": -4,
+      "rowOffset": 0
+     },
+     {
+      "pin": "G5",
+      "columnOffset": -7,
+      "rowOffset": 0
+     },
+     {
+      "pin": "GND",
+      "columnOffset": -1,
+      "rowOffset": 5
+     },
+     {
+      "pin": "GND_2",
+      "columnOffset": -1,
+      "rowOffset": 0
+     },
+     {
+      "pin": "RX",
+      "columnOffset": -11,
+      "rowOffset": 0
+     },
+     {
+      "pin": "TX",
+      "columnOffset": -12,
+      "rowOffset": 0
+     },
+     {
+      "pin": "VIN",
+      "columnOffset": 0,
+      "rowOffset": 5
+     }
+    ]
+   },
+   "file": "micros/ESP32_DevKit_30P.glb",
+   "description": "ESP32 DevKit V1 DOIT de 30 pines (WROOM-32, CP2102, EN/BOOT, micro-USB)",
+   "inferred": false,
+   "sizeMm": [
+    52.4,
+    28.3,
+    13.2
+   ],
+   "minMm": [
+    -30.9,
+    -14.2,
+    -8.5
+   ],
+   "anchors": [
+    {
+     "name": "usb",
+     "position": {
+      "x": 0.02138,
+      "y": 0.00295,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "antena",
+     "position": {
+      "x": -0.03092,
+      "y": 0.0024,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "centro_pcb",
+     "position": {
+      "x": -0.00517,
+      "y": 0.0016,
+      "z": 0.0
+     }
+    }
+   ],
+   "pivots": [
+    {
+     "name": "modulo_wroom",
+     "position": {
+      "x": 0.0,
+      "y": 0.0,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "ams1117",
+     "position": {
+      "x": 0.0,
+      "y": 0.0,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "boton_EN",
+     "position": {
+      "x": 0.0,
+      "y": 0.0,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "boton_BOOT",
+     "position": {
+      "x": 0.0,
+      "y": 0.0,
+      "z": 0.0
+     }
+    }
+   ],
+   "properties": {
+    "ajustes": "El JS no trae `dir` en los pines del ESP32 suelto (el importador puso (0,0,1) e dir_inferido). Los 30 pines machos estan en la punta (z=-8,5 mm) y entran hacia abajo en la protoboard: dir (0,0,-1).",
+    "asiento_mm": 6.0,
+    "numeracion": "prop 'numero' de cada pin = pin físico del DevKit, antihorario visto desde arriba: lado EN del 1 (junto a la antena) al 15 (junto al USB), lado opuesto del 16 (junto al USB) al 30 (junto a la antena). Los GND repetidos tienen prop 'alias' = GND_<número> (conectar('esp.GND_<n>', …))."
+   },
+   "bonds": null,
+   "package": "Other",
+   "bytes": 157016
+  }
+ ]
+}
