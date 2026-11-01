@@ -22,6 +22,16 @@ Preguntas para Daniel: ¿colisión de cuerpos entre piezas o solo huecos?; ¿rie
 - `ThemeResources.Brush`/`SolidColor` castean con `As<T>`: el cast directo de `externo/rodaje` rompe bajo Native AOT (allí funciona por otros usos de `SolidColorBrush`). No volver a copiarlo.
 - Sin probar con ratón nada de A3-A6 (anchos y plegados persistentes, `DialogGate`, barra de título, barra de glifos, vistas): lista en `pruebas-a-mano.md`.
 
+## Tras las rondas B y B′ (verificador, 1-nov)
+
+- Miniaturas en frío (B2): el cuadro más largo llega a 102-106 ms (10 fps) en el primer lote, seguramente por coincidir con la subida de las mallas (313 ms tras publicar); el «Terminado» pedía no bajar de 30 fps. En marcha con agy: esperar las mallas o acotar el lote por tiempo real.
+- Autoprueba del tema (B7): `WindowCapture` copia la pantalla y la captura de Claro falla si otra ventana tapa la de Unicomp (1 de 3 corridas). En marcha con agy: traer la ventana al frente o `PrintWindow`.
+- B10 solo está cubierto en Core: el InfoBar «N piezas sin sitio» con «Colocar U2» y el fantasma no pasan por la autoprueba. En marcha con agy.
+- Cifras que bajaron sin salirse del presupuesto: edición 0,65 → 1,48 ms (B8 ruta con cajas y B10 `Fill` idempotente; tope 2 ms) y fps con animación de corriente 236 → 143 (`RebuildFlowMesh` 6,9 ms por cuadro tras B8; tope 60). Si C3 las empeora, tarea de recorte.
+- `InspectorSection.xaml.cs` (B6) es el de Rodaje con miembros quitados (73 % de líneas iguales), como `SettingsStore` (94 %) y `Typography.xaml` (89 %): pregunta 3 de `diseno.md` §6.
+- Tras el arreglo del símbolo de la fuente (los siete pines tienen extremo), los cinco sin usar (+V2, −V2, L, N, PE) salen como puntos en columna a la izquierda del símbolo: decidir si se ocultan los de red (L, N, PE) o se rotulan. Pregunta para Daniel.
+- De B0: lo que queda de cada edición ya no son las patas sino las instantáneas JSON de deshacer (~1,7 ms) y `NetBuilder.PinsOf` por cable en los avisos con `Layout3D` (~1 ms con 30 cables): para C1.
+
 ## Revisión de bloque de las rondas 0 y A (codex, 1-nov): se arregla tras unir la ronda B
 
 Por gravedad; cada uno con su prueba que antes fallaba.

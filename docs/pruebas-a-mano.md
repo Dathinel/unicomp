@@ -8,6 +8,21 @@ La app nunca se ha abierto con nadie delante: todo lo de abajo está sin confirm
 2. Debe verse: barra de título propia con «Unicomp», panel «Catálogo» a la izquierda con 131 componentes (nombre · categoría), la barra de herramientas (Abrir, Guardar, 3D | Esquema, Cable, paleta), la Protoboard 830 en el centro y la barra de estado abajo con el nombre de la GPU.
 3. El tema (claro/oscuro) tiene que seguir al del sistema; cámbialo en Windows con la app abierta.
 
+## Tras las rondas B y B′ (1-nov): sin confirmar con ratón
+
+Lo que el verificador no pudo juzgar; cada punto con la captura de la autoprueba que lo acompaña en `dist\`.
+
+1. **Catálogo (B1, B2):** fluidez del primer segundo tras abrir (las miniaturas en frío bajan a 10 fps un instante): ¿se nota el tirón? Arrastrar una pieza al lienzo y al esquema, estrella al pasar, menú contextual, doble clic abre la Ficha, plegados y cuadrícula/lista persisten.
+2. **Inicio y autoguardado (B3):** con una pieza colocada, matar `Unicomp.exe` desde el Administrador de tareas y reabrir: «Recuperable» con Recuperar/Descartar y las piezas vuelven con cambios pendientes. Recientes con miniatura y atenuados si falta el archivo (`autoprueba-inicio.png`).
+3. **Inspector (B6, B12):** teclear «4,7k» con el lienzo enfocado y que el campo se abra con el primer dígito; Ctrl+clic en dos resistencias (valor «—») y aplicar 1k a las dos en un paso; doble clic en el esquema con «1k», «4k7», «2,2 µF» y «470»: la barra dice «R1 = … (ahora …)», misma posición y cables; un valor sin modelo conserva la pieza con bandas nuevas; Ctrl+Z devuelve el modelo anterior (`autoprueba-inspector.png`).
+4. **Temas y preferencias (B7):** cambiar el tema con un menú y el desplegable del cable abiertos; «Seguir a Windows» al cambiar el tema del sistema con la app abierta; «Alto contraste» legible; escala 125 % arrastrando la ventana por la barra de título; Preferencias previsualiza y Cancelar deshace (`autoprueba-claro.png`, `autoprueba-preferencias.png`).
+5. **Cables (B8):** orbitar por debajo del nivel de la placa y comprobar que ningún cable se hunde; las esquinas del puente de cerca; un arco sobre un LCD o un ESP32 desde varios ángulos; un cable que sale de un pin de lado (FC-51) sale recto; menú contextual Color ▸ / Forma ▸ y el tooltip de Deshacer «forma del cable» (`autoprueba-cables.png`).
+6. **Separación de patas (B9):** arrastrar la pata con el ratón (pulsar sobre el alambre: tira verde o roja); el aspecto del tubo a 3 huecos (sale de dentro del cuerpo) y en un LED o un electrolítico; que los cables sigan a la pata (`autoprueba-patas.png`).
+7. **Esquema → montaje (B10):** la secuencia real (5 piezas en Esquema → Montaje → Esquema → 2 más → Montaje) y, con la Protoboard 400 y tres ESP32, el InfoBar «2 piezas sin sitio (U2, U3): colócalas a mano» con «Colocar U2» y el fantasma que clava donde quepa; alternar vistas 10 veces sin que nada se mueva.
+8. **Esquema sin solapes (B11):** arrastrar un símbolo sobre otro y sobre un cable ajeno y pulsar Ctrl+L; que las referencias y los valores se lean tras Ordenar; los cinco pines sin usar de la fuente (+V2, −V2, L, N, PE) salen como puntos a la izquierda del símbolo: di si molestan (`autoprueba-esquema-solapado.png` y `-ordenado.png`).
+9. **Banco (B13):** arrastrar el separador hasta la barra de estado (cierra al soltar), soltarlo a media altura (vuelve a 120 px), doble clic en el separador, × de la cabecera, M lo reabre y con «Abrir el banco al medir» apagado no (`autoprueba-sin-banco.png`).
+10. **Autoprueba:** no tapar la ventana de Unicomp mientras corre `Unicomp.bat -Autoprueba` (la captura de Claro lee la pantalla).
+
 ## Tras la ronda A (1-nov): armazón, sin confirmar con ratón
 
 1. **Ventana:** cierra y vuelve a abrir: reabre con la misma posición, tamaño y maximizada. Cambia el ancho del catálogo y del panel derecho arrastrando el separador, pliega el banco: al reiniciar siguen igual.
