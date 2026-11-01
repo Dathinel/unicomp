@@ -184,7 +184,7 @@ public static class AutoLayoutSchematic
     private static bool IsGround(PinRef p, Circuit.Circuit circuit, ComponentCatalog catalog)
     {
         var def = catalog.Get(circuit.Component(p.Component).DefinitionId);
-        return p.Pin.StartsWith("GND", StringComparison.OrdinalIgnoreCase) || (def.Symbol.Kind == SymbolKind.Source && def.Pins[^1].Name == p.Pin);
+        return p.Pin.StartsWith("GND", StringComparison.OrdinalIgnoreCase) || def.Pins.Any(d => d.Name == p.Pin && d.Role == PinRole.Ground);
     }
 
     /// <summary>Extremo del pin según SymbolShapes, girado y volteado como el símbolo.</summary>

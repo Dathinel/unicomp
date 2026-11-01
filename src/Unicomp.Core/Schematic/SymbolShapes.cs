@@ -91,8 +91,14 @@ public static class SymbolShapes
         lines.Add(S(-0.15f, -0.2f, 0.15f, -0.2f));
         lines.Add(S(0, -0.35f, 0, -0.05f));
         lines.Add(S(-0.15f, 0.25f, 0.15f, 0.25f));
-        var ends = new List<SymbolPin>();
-        for (var i = 0; i < pins.Count && i < 2; i++) ends.Add(new SymbolPin(pins[i].Name, new Point2(0, i == 0 ? -1 : 1)));
+        // La fuente real trae siete pines (+V1, +V2, -V1, -V2, L, N, PE): arriba el primer PowerOut, abajo el primer Ground y el resto
+        // a la izquierda en columna (el rótulo va a la derecha); con solo los dos primeros, el cable a -V1 acababa colgando en el rótulo.
+        var top = pins.FirstOrDefault(p => p.Role == PinRole.PowerOut) ?? pins[0];
+        var bottom = pins.FirstOrDefault(p => p.Role == PinRole.Ground && p != top) ?? pins[^1];
+        var ends = new List<SymbolPin> { new(top.Name, new Point2(0, -1)) };
+        if (bottom != top) ends.Add(new SymbolPin(bottom.Name, new Point2(0, 1)));
+        var rest = pins.Where(p => p != top && p != bottom).ToList();
+        for (var i = 0; i < rest.Count; i++) ends.Add(new SymbolPin(rest[i].Name, new Point2(-1, (i - ((rest.Count - 1) / 2f)) * 0.5f)));
         return new SymbolShape(lines, ends, new Point2(1, 0));
     }
 

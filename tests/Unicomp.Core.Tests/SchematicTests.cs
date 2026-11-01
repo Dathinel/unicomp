@@ -35,6 +35,25 @@ public class SchematicTests
     }
 
     [Fact]
+    public void The_seven_pin_supply_puts_plus_V1_on_top_minus_V1_below_and_wires_reach_them()
+    {
+        var catalog = CatalogJson.ReadFile(Path.Combine(AppContext.BaseDirectory, "Datos", "catalogo.json"));
+        var shape = SymbolShapes.Of(catalog.Get("Fuente_12V_5A"));
+        Assert.Equal(7, shape.Pins.Count);
+        Assert.Equal(7, shape.Pins.Select(p => p.End).Distinct().Count());
+
+        var views = new CircuitViews(catalog);
+        var v = views.AddComponent("Fuente_12V_5A", new Point2(0, 0));
+        var led = views.AddComponent("LED_5mm_Rojo", new Point2(5, 0));
+        var wire = views.Connect(P(led, "K"), P(v, "-V1"));
+        var plus = AutoLayoutSchematic.PinPosition(P(v, "+V1"), views.Circuit, views.Schematic, views.Catalog);
+        var minus = AutoLayoutSchematic.PinPosition(P(v, "-V1"), views.Circuit, views.Schematic, views.Catalog);
+        Assert.Equal(new Point2(plus.X, plus.Y + 2), minus);
+        var points = views.Schematic.Wires.Single(w => w.WireId == wire.Id).Points;
+        Assert.Contains(minus, new[] { points[0], points[^1] });
+    }
+
+    [Fact]
     public void Value_text_uses_si_prefixes_and_units()
     {
         var catalog = TestCatalog.Create();
