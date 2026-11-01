@@ -1,0 +1,5 @@
+.entorno/
+dist/
+bin/
+obj/
+.claude/worktrees/
