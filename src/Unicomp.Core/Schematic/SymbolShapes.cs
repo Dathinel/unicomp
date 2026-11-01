@@ -48,7 +48,14 @@ public static class SymbolShapes
     {
         ArgumentNullException.ThrowIfNull(definition);
         var v = value ?? definition.Electrical.Value;
-        var unit = definition.Symbol.Kind switch { SymbolKind.Resistor => "Ω", SymbolKind.Capacitor => "F", SymbolKind.Source => "V", _ => "" };
+        var unit = definition.Electrical.Model switch
+        {
+            ElectricalModel.Resistor or ElectricalModel.Potentiometer => "Ω",
+            ElectricalModel.Capacitor => "F",
+            ElectricalModel.Inductor => "H",
+            ElectricalModel.Supply => "V",
+            _ => "",
+        };
         if (v <= 0 || unit.Length == 0) return "";
         (double factor, string prefix)[] scale = [(1e6, "M"), (1e3, "k"), (1, ""), (1e-3, "m"), (1e-6, "µ"), (1e-9, "n"), (1e-12, "p")];
         var (f, p) = scale.FirstOrDefault(s => v >= s.factor * 0.9999, scale[^1]);
