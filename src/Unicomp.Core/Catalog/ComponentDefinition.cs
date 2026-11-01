@@ -102,4 +102,24 @@ public sealed record ComponentCatalog(int Version, IReadOnlyList<ComponentDefini
 
     public ComponentDefinition Get(string id) =>
         Components.FirstOrDefault(c => c.Id == id) ?? throw new KeyNotFoundException($"El catálogo no tiene el componente {id}.");
+
+    /// <summary>El valor de fábrica es ese, a una millonésima (lo que deja el parser de «4k7»).</summary>
+    public static bool HasValue(ComponentDefinition definition, double value)
+    {
+        ArgumentNullException.ThrowIfNull(definition);
+        return Math.Abs(definition.Electrical.Value - value) <= Math.Abs(value) * 1e-6;
+    }
+
+    /// <summary>La pieza modelada con ese valor exacto del mismo tipo que like (prefijo de referencia, modelo eléctrico y nombres de pin, para que sus cables sigan valiendo): like si ya lo tiene; si no, la primera del catálogo, antes las de la misma huella (330 horizontal → 1k horizontal, no vertical); null si no hay.</summary>
+    public ComponentDefinition? FindByValue(ComponentDefinition like, double value)
+    {
+        ArgumentNullException.ThrowIfNull(like);
+        if (HasValue(like, value)) return like;
+        var pins = like.Pins.Select(p => p.Name).ToHashSet();
+        IReadOnlyList<FootprintPin> footprint = like.Footprint?.Pins ?? [];
+        return Components
+            .Where(c => c.ReferencePrefix == like.ReferencePrefix && c.Electrical.Model == like.Electrical.Model && HasValue(c, value) && pins.SetEquals(c.Pins.Select(p => p.Name)))
+            .OrderBy(c => (c.Footprint?.Pins ?? []).SequenceEqual(footprint) ? 0 : 1)
+            .FirstOrDefault();
+    }
 }

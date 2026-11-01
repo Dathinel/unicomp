@@ -252,9 +252,11 @@ public sealed class SchematicSession(EditorSession editor)
         if (EditingReference is not { } reference) { _editingReference = null; return null; }
         _editingReference = null;
         if (SymbolShapes.ParseValue(text) is not { } value) return $"«{text}» no es un valor; se deja el de antes.";
+        var before = Views.Circuit.Component(reference).DefinitionId;
         Views.SetValue(reference, value);
         editor.ViewsChanged();
-        return $"{reference} = {SymbolShapes.ValueText(Views.Catalog.Get(Views.Circuit.Component(reference).DefinitionId), value)}.";
+        var def = Views.Catalog.Get(Views.Circuit.Component(reference).DefinitionId);
+        return $"{reference} = {SymbolShapes.ValueText(def, value)}{(def.Id == before ? "" : $" (ahora {def.Name})")}.";
     }
 
     private bool Apply(string? reference, Action<string> edit)

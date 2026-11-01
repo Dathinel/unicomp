@@ -84,8 +84,27 @@ public sealed class CircuitViews(ComponentCatalog catalog, Assembly assembly)
         Schematic.Wires[i] = Schematic.Wires[i] with { Points = points };
     });
 
-    /// <summary>Valor propio de la instancia (ohmios, faradios, voltios…); null vuelve al del catálogo.</summary>
-    public void SetValue(string reference, double? value) => Edit($"valor de {reference}", false, () => Replace(reference, c => c with { Value = value }));
+    /// <summary>Valor propio de la instancia (ohmios, faradios, voltios…); null vuelve al del catálogo. Si el catálogo modela ese valor exacto en una pieza del mismo tipo (ComponentCatalog.FindByValue), la pieza pasa a ese modelo en el mismo paso; si no, conserva su geometría con el valor nuevo (B12).</summary>
+    public void SetValue(string reference, double? value) => Edit($"valor de {reference}", false, () =>
+    {
+        var def = Catalog.Get(Circuit.Component(reference).DefinitionId);
+        if (value is { } v && Catalog.FindByValue(def, v) is { } modeled) Swap(reference, modeled.Id);
+        else Replace(reference, c => c with { Value = value });
+    });
+
+    /// <summary>Otro modelo del catálogo para la pieza (330 → 1k, LED rojo → verde) conservando referencia, hueco, giro y cables; el valor propio vuelve al del catálogo. Falla si al modelo nuevo le falta un pin que usan sus cables.</summary>
+    public void ReplaceDefinition(string reference, string definitionId) => Edit($"modelo de {reference}", false, () => Swap(reference, definitionId));
+
+    private void Swap(string reference, string definitionId)
+    {
+        var def = Catalog.Get(definitionId);
+        var missing = Circuit.Wires.SelectMany(w => new[] { w.A, w.B }).Concat(Layout.Wires.SelectMany(w => new[] { w.A.Pin, w.B.Pin }).OfType<PinRef>())
+            .Where(p => p.Component == reference && !def.Pins.Any(d => d.Matches(p.Pin))).Select(p => p.Pin).FirstOrDefault();
+        if (missing is not null) throw new ArgumentException($"{definitionId} no tiene el pin {missing} que usan los cables de {reference}.", nameof(definitionId));
+        Replace(reference, c => c with { DefinitionId = definitionId, Value = null });
+        // La posición depende del modelo (asiento, largo de pata): se vuelve a clavar en el mismo hueco y los cables siguen a las patas.
+        if (Layout.PlacementOf(reference) is { Anchor: { } anchor } p) Plug(reference, anchor, p.RotationDegrees);
+    }
 
     /// <summary>El mismo valor para varias piezas en un solo paso de deshacer («valor de 3 piezas»).</summary>
     public void SetValue(IReadOnlyCollection<string> references, double? value)
