@@ -19,14 +19,15 @@ public sealed class PreferencesDraftTests
         draft.OpenBenchOnMeasure = false;
         draft.SimulationSpeed = 0.1;
         draft.StudentName = " Ana ";
+        draft.AutosaveMinutes = 7;
         draft.WindowWidth = 10;
         draft.CatalogWidth = 999;
         draft.RecentFiles.Clear();
 
         PreferencesDraft.Commit(draft, live);
 
-        Assert.Equal((AppSettings.LightTheme, "#4F9DDE", 125, true, false, 0.1, "Ana"),
-            (live.Theme, live.AccentColor, live.UiScale, live.Presentation, live.OpenBenchOnMeasure, live.SimulationSpeed, live.StudentName));
+        Assert.Equal((AppSettings.LightTheme, "#4F9DDE", 125, true, false, 0.1, "Ana", 7),
+            (live.Theme, live.AccentColor, live.UiScale, live.Presentation, live.OpenBenchOnMeasure, live.SimulationSpeed, live.StudentName, live.AutosaveMinutes));
         Assert.Equal((1600d, 300d), (live.WindowWidth, live.CatalogWidth));
         Assert.Equal([@"C:\a.unicomp"], live.RecentFiles);
         Assert.Equal(0xFF4F9DDEu, live.Accent);

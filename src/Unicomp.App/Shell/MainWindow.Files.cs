@@ -4,6 +4,7 @@ using Rodaje.App.Services.Crashes;
 using System.Runtime.InteropServices.WindowsRuntime;
 using Unicomp.App.Views.Canvas;
 using Unicomp.Core.Guides;
+using Unicomp.Core.Nets;
 using Unicomp.Core.Schematic;
 using Unicomp.Core.Serialization;
 using Windows.ApplicationModel.DataTransfer;
@@ -63,10 +64,10 @@ internal sealed partial class MainWindow
         }
     }
 
-    /// <summary>Sustituye el montaje por uno vacío; quien llama ya preguntó por los cambios.</summary>
+    /// <summary>Sustituye el montaje por uno vacío sobre la protoboard de Preferencias; quien llama ya preguntó por los cambios.</summary>
     private void ReplaceWithEmpty()
     {
-        Session!.Clear();
+        Session!.Clear(Breadboard.KindOf(_settings.Current.DefaultBoard) ?? BreadboardKind.Points830);
         MarkSaved(null);
         _autosavedVersion = default;
     }

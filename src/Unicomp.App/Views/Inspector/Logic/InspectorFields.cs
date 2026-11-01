@@ -1,5 +1,6 @@
 using System.Globalization;
 using Unicomp.Core.Catalog;
+using Unicomp.Core.Schematic;
 
 namespace Unicomp.App.Views.Inspector.Logic;
 
@@ -24,6 +25,21 @@ public static class InspectorFields
         return first ?? "";
     }
 
+    /// <summary>El campo Valor vale para todas: cada pieza tiene valor y todas de la misma magnitud (resistencia y condensador no: «1k» sería 1 kΩ y 1 kF).</summary>
+    public static bool ShareMagnitude(IEnumerable<ComponentDefinition> definitions)
+    {
+        ArgumentNullException.ThrowIfNull(definitions);
+        string? unit = null;
+        foreach (ComponentDefinition definition in definitions)
+        {
+            string u = SymbolShapes.Unit(definition);
+            if (u.Length == 0 || (unit is not null && u != unit)) return false;
+            unit = u;
+        }
+
+        return unit is not null;
+    }
+
     /// <summary>El dígito de una tecla virtual (fila superior o teclado numérico), o null si no es un dígito.</summary>
     public static char? DigitOf(int virtualKey) => virtualKey switch
     {
@@ -39,19 +55,17 @@ public static class InspectorFields
         return references.Count == 1 ? references[0] : $"{references.Count} piezas: {string.Join(", ", references)}";
     }
 
+    /// <summary>La pista de la barra de estado al llevar una pieza sin sitio como fantasma (InfoBar e inspector, B10).</summary>
+    public static string PlacingHint(string reference) => $"Colocando {reference}: mueve el ratón sobre la protoboard, R gira, clic clava, Esc cancela.";
+
     /// <summary>Largo estimado de un cable: «4,2 cm» o «8 mm».</summary>
     public static string Length(float meters) =>
         (meters >= 0.01f ? (meters * 100).ToString("0.0", CultureInfo.InvariantCulture) + " cm" : (meters * 1000).ToString("0", CultureInfo.InvariantCulture) + " mm").Replace('.', ',');
 
-    /// <summary>Modelos del catálogo por los que la pieza puede cambiarse sin perder sus cables (mismo prefijo, modelo eléctrico y nombres de pin: color del LED, valor modelado), por nombre; la propia incluida.</summary>
+    /// <summary>Modelos del catálogo por los que la pieza puede cambiarse sin perder sus cables (<see cref="ComponentCatalog.Compatible"/>), por nombre; la propia incluida.</summary>
     public static IReadOnlyList<ComponentDefinition> Models(ComponentCatalog catalog, ComponentDefinition like)
     {
         ArgumentNullException.ThrowIfNull(catalog);
-        ArgumentNullException.ThrowIfNull(like);
-        var pins = like.Pins.Select(p => p.Name).ToHashSet(StringComparer.Ordinal);
-        return catalog.Components
-            .Where(c => c.ReferencePrefix == like.ReferencePrefix && c.Electrical.Model == like.Electrical.Model && pins.SetEquals(c.Pins.Select(p => p.Name)))
-            .OrderBy(c => c.Name, StringComparer.OrdinalIgnoreCase)
-            .ToList();
+        return catalog.Compatible(like).OrderBy(c => c.Name, StringComparer.OrdinalIgnoreCase).ToList();
     }
 }

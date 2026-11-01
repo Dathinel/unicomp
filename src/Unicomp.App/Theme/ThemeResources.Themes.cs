@@ -56,11 +56,16 @@ internal static partial class ThemeResources
     {
         ArgumentNullException.ThrowIfNull(settings);
         bool windowsIsLight = settings.Theme == AppSettings.FollowWindowsTheme && WindowsIsLight();
-        Follower.Applied(settings.Theme, windowsIsLight);
-        ApplyTheme(Themes.Resolve(settings.Theme, windowsIsLight, new AccessibilitySettings().HighContrast), settings.Accent);
+        bool highContrast = WindowsHighContrast();
+        Follower.Applied(settings.Theme, windowsIsLight, highContrast);
+        ApplyTheme(Themes.Resolve(settings.Theme, windowsIsLight, highContrast), settings.Accent);
     }
 
-    /// <summary>«Seguir a Windows» en caliente: el aviso de Windows llega en otro hilo y pasa por la cola de la interfaz.</summary>
+    /// <summary>
+    /// «Seguir a Windows» y el contraste alto en caliente: el aviso de Windows llega en otro hilo y pasa por la cola de la interfaz.
+    /// Activar o quitar el contraste alto cambia los colores del sistema, así que llega por el mismo aviso; suscribirse a
+    /// <c>AccessibilitySettings.HighContrastChanged</c> falla sin CoreWindow (0x80070490 al abrir la ventana bajo AOT).
+    /// </summary>
     public static void FollowWindows(DispatcherQueue dispatcher, Func<AppSettings> settings)
     {
         ArgumentNullException.ThrowIfNull(dispatcher);
@@ -69,7 +74,7 @@ internal static partial class ThemeResources
         _windows.ColorValuesChanged += (_, _) => dispatcher.TryEnqueue(() =>
         {
             AppSettings current = settings();
-            if (Follower.ShouldReapply(current.Theme, WindowsIsLight()))
+            if (Follower.ShouldReapply(current.Theme, WindowsIsLight(), WindowsHighContrast()))
             {
                 ApplyCurrent(current);
             }
@@ -78,6 +83,9 @@ internal static partial class ThemeResources
 
     /// <summary>Windows está en modo claro (fondo de las apps claro).</summary>
     public static bool WindowsIsLight() => ColorMath.Luminance(ToArgb(new UISettings().GetColorValue(UIColorType.Background))) > 0.5;
+
+    /// <summary>El contraste alto de Windows está activo: manda sobre el ajuste (<see cref="Themes.Resolve"/>).</summary>
+    public static bool WindowsHighContrast() => new AccessibilitySettings().HighContrast;
 
     public static void ApplyTheme(IReadOnlyDictionary<string, uint> theme, uint? accent)
     {
