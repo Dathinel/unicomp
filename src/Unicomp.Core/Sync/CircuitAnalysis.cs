@@ -69,12 +69,15 @@ public static class CircuitAnalysis
         return WarningRules.Check(placements);
     }
 
-    /// <summary>Componentes sin modelo eléctrico (None, Module, Microcontroller…) solo aportan sus pines de alimentación como fuentes.</summary>
+    /// <summary>Componentes sin modelo eléctrico (None, Module, Microcontroller…) solo aportan sus pines de alimentación como fuentes, y solo si alguno de sus PowerIn cuelga de una red con fuente (D-003).</summary>
     public static CircuitSimulation Simulation(Circuit.Circuit circuit, ComponentCatalog catalog)
     {
         var nodes = Nodes(circuit, catalog);
         var sim = new Simulator(nodes.Count);
         var elements = new Dictionary<string, Element>();
+        // shortcut: una cadena (buck → ESP32) solo alimenta si el buck va antes en la lista; si hace falta, iterar hasta que no cambie.
+        var powered = circuit.Components.Where(c => catalog.Get(c.DefinitionId).Electrical.Model == ElectricalModel.Supply)
+            .SelectMany(c => catalog.Get(c.DefinitionId).Pins.Where(p => p.Role == PinRole.PowerOut).Select(p => nodes.Node(new(c.Reference, p.Name)))).ToHashSet();
         foreach (var c in circuit.Components)
         {
             var def = catalog.Get(c.DefinitionId);
@@ -101,10 +104,13 @@ public static class CircuitAnalysis
             };
             if (element is not null) elements[c.Reference] = sim.Add(element);
             if (e.Model == ElectricalModel.Supply || def.Pins.FirstOrDefault(p => p.Role == PinRole.Ground) is not { } gnd) continue;
+            var inputs = def.Pins.Where(p => p.Role == PinRole.PowerIn).ToList();
+            if (inputs.Count > 0 && !inputs.Any(p => powered.Contains(N(p)))) continue;
             foreach (var p in def.Pins)
             {
-                if (p.Role == PinRole.PowerOut && p.NominalVoltage is double v)
-                    sim.Add(new VoltageSource(N(p), N(gnd), new Dc(v)));
+                if (p.Role != PinRole.PowerOut || p.NominalVoltage is not double v) continue;
+                sim.Add(new VoltageSource(N(p), N(gnd), new Dc(v)));
+                powered.Add(N(p));
             }
         }
         return new CircuitSimulation(sim, nodes, elements);

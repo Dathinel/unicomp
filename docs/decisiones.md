@@ -16,3 +16,15 @@ Una por número; no se borran, se marcan superadas.
 - **Cálculo:** análisis nodal modificado propio (`Simulation/`): Newton-Raphson, LU densa con pivoteo, Euler hacia atrás o trapezoidal, modelos R/C/L, fuentes, diodo/LED, BJT, MOSFET nivel 1, relé, motor DC. Sin ngspice ni SpiceSharp.
 - **Descartado:** Veldrid, Silk.NET, Stride, Evergine, Godot/Unity, WebView2 + three.js (razones en `plan.md`).
 - **Pendiente de Daniel:** sacar `GpuDevice`/`CompositionSwapChain`/`ShaderCompiler` a un paquete `Rodaje.Gpu` compartido con Rodaje (regla de código compartido de la raíz). Mientras tanto la App lleva su copia mínima propia.
+
+## D-003 (31-oct): un módulo o micro solo alimenta si su entrada cuelga de una fuente
+
+- **Qué:** en `CircuitAnalysis.Simulation`, de los componentes sin modelo eléctrico propio (`Module`, `Microcontroller`…) solo se convierten en fuente los pines `PowerOut` con `nominalVoltage`, y solo si alguno de sus pines `PowerIn` (el `VIN` del ESP32) está en una red ya alimentada por un `Supply` (o por otro `PowerOut` ya activado). Un componente sin pines `PowerIn` sigue alimentando siempre.
+- **Por qué:** pregunta de la revisión de Codex (31-oct): el ESP32 daba 3,3 V sin nada enchufado. Un estudiante tiene que alimentar la placa; si no, el LED de su montaje no enciende y el aviso de «sin alimentación» tiene sentido. No se modela alimentación externa implícita (USB): la biblioteca no tiene pin USB, así que el `VIN` hace de entrada.
+- **Coste:** las cadenas (buck → ESP32) solo se resuelven si el que alimenta va antes en la lista de componentes (`shortcut` anotado en el código). Prueba: `El_esp32_solo_da_3_3_V_si_su_vin_cuelga_de_una_fuente`; el extracto `tests/Datos/catalogo.json` lleva ahora la `Fuente_12V_5A` real del exportador.
+
+## D-004 (31-oct): el pulsador 6x6 une por dentro las patas 1-3 y 2-4 (las separadas 6,5 mm)
+
+- **Qué:** `build/electrico.json` se queda como está (`bonds` `[["1","3"],["2","4"]]`). La descripción del catálogo de Blender («los pares 1-2 y 3-4 (misma x) están unidos internamente [inferido de Omron B3F — confirmar con multímetro]») se da por errónea: en el Omron B3F los pines unidos por dentro son los separados 6,5 mm (en el modelo, 1-3 y 2-4 van a 6,5 mm en x; 1-2 y 3-4 a 4,5 mm en y) y el contacto cierra entre los de 4,5 mm. Así es como lo usan la guía `led-con-pulsador.json` (patas 1 y 2) y el símbolo del esquema (dos patas).
+- **Por qué:** hallazgo de Codex (pregunta de diseño): el modelo y la descripción se contradecían. Cambiar `electrico.json` habría roto la guía, el símbolo y la prueba del extracto, y además iría contra la hoja de datos.
+- **Pendiente:** Daniel lo confirma con el multímetro en su pieza; después se corrige la descripción en `D:\cosas uni\Modelado 3D` (INDICE) y se regenera la biblioteca (`build/exportar-biblioteca.py`). Si el multímetro dice lo contrario, se invierte `bonds` en `electrico.json`, `TestCatalog`, `CatalogJsonTests` y la guía, y se regenera.
