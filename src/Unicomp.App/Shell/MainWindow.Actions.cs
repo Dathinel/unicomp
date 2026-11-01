@@ -121,6 +121,7 @@ internal sealed partial class MainWindow
                 if (Canvas.ShowingSchematic) session.Schematic.FlipSelected();
                 Refresh();
                 break;
+            case "edit.sheet": OpenSelectedSheet(); break;
             case "mode.select":
             case "mode.cancel":
                 Canvas.Schematic.CancelEditing();
@@ -149,6 +150,10 @@ internal sealed partial class MainWindow
             case "view.catalog": _settings.Current.CatalogCollapsed = !_settings.Current.CatalogCollapsed; FitSidePanels(); break;
             case "view.rightPanel": _settings.Current.RightPanelCollapsed = !_settings.Current.RightPanelCollapsed; FitSidePanels(); break;
             case "view.bench": ToggleBench(); break;
+            case "view.searchCatalog":
+                if (_settings.Current.CatalogCollapsed) { _settings.Current.CatalogCollapsed = false; FitSidePanels(); }
+                Catalog.FocusSearch();
+                break;
             case "sim.toggle":
                 if (session.Live.Running) session.Live.Pause(); else session.Live.Run();
                 Refresh(session.Live.Running ? "Simulando." : "Simulación en pausa.");

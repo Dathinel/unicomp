@@ -68,6 +68,21 @@ internal sealed partial class SchematicView : UserControl, IEditorView
 
     private void Status(string text) => _services?.Shell.Hint(text);
 
+    // Arrastre desde el catálogo (la sesión está colocando en 3D): soltar aquí añade el símbolo al esquema en su sitio automático.
+    private void OnDragOver(object sender, DragEventArgs e)
+    {
+        if (_services?.Session is { Mode: EditorMode.Place }) e.AcceptedOperation = Windows.ApplicationModel.DataTransfer.DataPackageOperation.Copy;
+    }
+
+    private void OnDrop(object sender, DragEventArgs e)
+    {
+        if (_services?.Session is not { Mode: EditorMode.Place, Placing: { } id } session) return;
+        session.Cancel();
+        string reference = session.Views.AddComponent(id);
+        session.ViewsChanged();
+        _services.Shell.Refresh($"{reference} añadido al esquema; arrastra desde un pin a otro para cablear.");
+    }
+
     /// <summary>Se editó desde aquí: la ventana repinta las dos vistas.</summary>
     private void Changed() => _services?.Shell.Refresh();
 

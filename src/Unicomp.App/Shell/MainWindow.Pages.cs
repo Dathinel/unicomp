@@ -2,7 +2,10 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Unicomp.App.Services.Shortcuts;
 using Unicomp.App.Theme;
+using Unicomp.App.Views.Catalog;
+using Unicomp.App.Views.Catalog.Logic;
 using Unicomp.App.Views.Shortcuts;
+using Unicomp.Core.Catalog;
 
 namespace Unicomp.App.Shell;
 
@@ -30,6 +33,35 @@ internal sealed partial class MainWindow
     private void OnCloseModal(object sender, RoutedEventArgs e) => ClosePage();
 
     private void OpenShortcuts() => OpenPage("Atajos de teclado", new ShortcutsView(Shortcuts));
+
+    /// <summary>Ficha del componente (diseno.md §3.1), desde el catálogo o desde la pieza seleccionada; «Colocar» la cierra y arranca el fantasma.</summary>
+    private void OpenSheet(ComponentDefinition definition)
+    {
+        var sheet = new ComponentSheetView(definition, GuideIndex.TitlesUsing(EditorServices.GuidesDirectory, definition.Id));
+        sheet.PlaceRequested += () =>
+        {
+            ClosePage();
+            OnCatalogPicked(definition);
+        };
+        OpenPage("Ficha del componente", sheet);
+    }
+
+    private void OpenSelectedSheet()
+    {
+        if (Session is not { } session)
+        {
+            return;
+        }
+
+        string? reference = Canvas.ShowingSchematic ? session.Schematic.SelectedReference : session.Selected;
+        if (reference is null)
+        {
+            Hint("Selecciona una pieza para ver su ficha (o haz doble clic en el catálogo).");
+            return;
+        }
+
+        OpenSheet(session.Views.Catalog.Get(session.Views.Circuit.Component(reference).DefinitionId));
+    }
 
     private void OpenAbout()
     {

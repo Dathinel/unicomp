@@ -1,0 +1,57 @@
+using Unicomp.Core.Catalog;
+
+namespace Unicomp.Core.Tests;
+
+/// <summary>Búsqueda de diseno.md §3.1 contra el extracto real del exportador (Datos/catalogo.json, con los alias de build/electrico.json) y el catálogo de pruebas.</summary>
+public class CatalogSearchTests
+{
+    private static readonly ComponentCatalog Exported = CatalogJson.ReadFile(Path.Combine(AppContext.BaseDirectory, "Datos", "catalogo.json"));
+
+    private static string[] Ids(ComponentCatalog catalog, string query) => CatalogSearch.Filter(catalog.Components, query).Select(c => c.Id).Order(StringComparer.Ordinal).ToArray();
+
+    // Las diez consultas del «Terminado» de B1 (y las que la tabla de sinónimos y los alias prometen).
+    [Theory]
+    [InlineData("led", "LED_5mm_Rojo")]
+    [InlineData("resistor", "Resistencia_330")]
+    [InlineData("R", "Resistencia_330")]
+    [InlineData("330", "Resistencia_330")]
+    [InlineData("pulsador", "Pulsador_6x6")]
+    [InlineData("Botón", "Pulsador_6x6")]
+    [InlineData("switch", "Pulsador_6x6")]
+    [InlineData("infrarrojo", "FC-51")]
+    [InlineData("micro", "ESP32_DevKit_30P")]
+    [InlineData("12", "Fuente_12V_5A")]
+    [InlineData("breadboard", "Protoboard_830")]
+    [InlineData("esp32 micro", "ESP32_DevKit_30P")]
+    [InlineData("sensores", "FC-51")]
+    [InlineData("rojo led", "LED_5mm_Rojo")]
+    [InlineData("xyz", "")]
+    public void Queries_return_the_expected_component(string query, string expected) =>
+        Assert.Equal(expected.Length == 0 ? [] : [expected], Ids(Exported, query));
+
+    [Fact]
+    public void Empty_query_returns_everything() => Assert.Equal(Exported.Components.Count, Ids(Exported, "  ").Length);
+
+    [Fact]
+    public void Exporter_writes_the_aliases_of_electrico_json()
+    {
+        Assert.Contains("infrarrojo", Exported.Get("FC-51").Aliases!);
+        Assert.Contains("botón", Exported.Get("Pulsador_6x6").Aliases!);
+        Assert.Null(Exported.Get("Resistencia_330").Aliases);
+    }
+
+    [Fact]
+    public void A_value_with_suffix_filters_by_factory_value_and_short_words_only_by_prefix()
+    {
+        var catalog = TestCatalog.Create();
+        Assert.Equal(["potenciometro_10k"], Ids(catalog, "10k"));
+        Assert.Equal(["resistencia_330"], Ids(catalog, "330"));
+        Assert.Equal(["led_5mm_rojo"], Ids(catalog, "LED"));
+        Assert.Equal(["resistencia_330"], Ids(catalog, "r"));
+        Assert.Empty(Ids(catalog, "c"));
+        Assert.Equal(["fuente_dc"], Ids(catalog, "5"));
+    }
+
+    [Fact]
+    public void Normalize_drops_accents_and_case() => Assert.Equal("boton ceramico", CatalogSearch.Normalize("Botón Cerámico"));
+}

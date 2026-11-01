@@ -1,6 +1,6 @@
 {
  "version": 2,
- "generated": "2026-10-31 22:50",
+ "generated": "2026-11-01 08:28",
  "origin": "Blender 5.1.2",
  "components": [
   {
@@ -83,7 +83,11 @@
    "properties": {},
    "bonds": null,
    "package": "Other",
-   "bytes": 95460
+   "bytes": 95460,
+   "aliases": [
+    "diodo luminoso",
+    "luz"
+   ]
   },
   {
    "id": "Protoboard_830",
@@ -202,7 +206,11 @@
    },
    "bonds": null,
    "package": "Other",
-   "bytes": 340452
+   "bytes": 340452,
+   "aliases": [
+    "breadboard",
+    "placa de pruebas"
+   ]
   },
   {
    "id": "Pulsador_6x6",
@@ -329,7 +337,11 @@
     ]
    ],
    "package": "Other",
-   "bytes": 27024
+   "bytes": 27024,
+   "aliases": [
+    "botón",
+    "tact switch"
+   ]
   },
   {
    "id": "Resistencia_330",
@@ -411,7 +423,8 @@
    },
    "bonds": null,
    "package": "Other",
-   "bytes": 78280
+   "bytes": 78280,
+   "aliases": null
   },
   {
    "id": "ESP32_DevKit_30P",
@@ -1148,7 +1161,13 @@
    },
    "bonds": null,
    "package": "Other",
-   "bytes": 157016
+   "bytes": 157016,
+   "aliases": [
+    "microcontrolador",
+    "micro",
+    "wifi",
+    "devkit"
+   ]
   },
   {
    "id": "Fuente_12V_5A",
@@ -1316,7 +1335,11 @@
    "properties": {},
    "bonds": null,
    "package": "Other",
-   "bytes": 108544
+   "bytes": 108544,
+   "aliases": [
+    "alimentación",
+    "adaptador"
+   ]
   },
   {
    "id": "FC-51",
@@ -1428,7 +1451,12 @@
    "properties": {},
    "bonds": null,
    "package": "Other",
-   "bytes": 151720
+   "bytes": 151720,
+   "aliases": [
+    "infrarrojo",
+    "IR",
+    "obstáculos"
+   ]
   }
  ]
 }

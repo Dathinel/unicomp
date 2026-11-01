@@ -12,6 +12,7 @@ using Unicomp.App.Views.Canvas.Logic;
 using Unicomp.Core.Editor;
 using Unicomp.Core.Geometry;
 using Unicomp.Core.Nets;
+using Windows.ApplicationModel.DataTransfer;
 using Windows.Foundation;
 using Vec3 = System.Numerics.Vector3;
 
@@ -509,5 +510,44 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
     {
         Camera.Zoom(e.GetCurrentPoint(Viewport).Properties.MouseWheelDelta / 120f);
         _dirty = true;
+    }
+
+    // Arrastre desde el catálogo: la sesión ya está colocando (MainWindow.OnCatalogDragStarted); el fantasma sigue al puntero.
+    private void OnDragOver(object sender, DragEventArgs e)
+    {
+        if (Session is not { Mode: EditorMode.Place } session)
+        {
+            return;
+        }
+
+        e.AcceptedOperation = DataPackageOperation.Copy;
+        e.DragUIOverride.IsCaptionVisible = false;
+        if (session.MoveCursor(RayAt(e.GetPosition(Viewport)))) _dirty = true;
+    }
+
+    private void OnDrop(object sender, DragEventArgs e) => DropAt(e.GetPosition(Viewport));
+
+    /// <summary>Soltar sobre un hueco coloca por el mismo camino que el clic; si no cabe, el fantasma sigue y la barra dice por qué.</summary>
+    public void DropAt(Point position)
+    {
+        if (Session is not { Mode: EditorMode.Place } session)
+        {
+            return;
+        }
+
+        var ray = RayAt(position);
+        session.MoveCursor(ray);
+        session.Click(ray);
+        _dirty = true;
+        _services!.Shell.Refresh(session.Notice ?? (session.Selected is { } s ? $"{s} colocado: arrastra para mover, R gira, Supr borra." : null));
+    }
+
+    /// <summary>Punto de pantalla (DIP, respecto al lienzo) de un punto del mundo con la cámara actual; la autoprueba suelta ahí.</summary>
+    public Point ScreenPoint(Vec3 world)
+    {
+        float width = (float)Math.Max(1, Viewport.ActualWidth);
+        float height = (float)Math.Max(1, Viewport.ActualHeight);
+        var clip = Vector4.Transform(new Vector4(world, 1), Camera.View * Camera.Projection(width / height));
+        return new Point((clip.X / clip.W + 1) / 2 * width, (1 - clip.Y / clip.W) / 2 * height);
     }
 }

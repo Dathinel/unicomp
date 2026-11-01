@@ -28,6 +28,7 @@ internal sealed partial class MainWindow
     private System.Diagnostics.Stopwatch? _selfTest;
     private bool _measure;
     private string _selfTestReport = "";
+    private string _selfTestCatalog = "";
 
     private void SetUpSelfTest(bool selfTest, bool measure)
     {
@@ -76,6 +77,18 @@ internal sealed partial class MainWindow
             session.MoveCursor(ray);
             session.Click(ray);
         }
+
+        // B1: soltar del catálogo sobre un hueco coloca (el camino de Drop, con el punto de pantalla del hueco c30); después se quita.
+        session.BeginPlace("Resistencia_330");
+        Canvas.Assembly.DropAt(Canvas.Assembly.ScreenPoint(session.Board.Position(new Hole("c", 30)).ToNumerics()));
+        var dropped = session.Views.Layout.PlacementOf(session.Selected ?? "?");
+        if (session.Mode != EditorMode.Select || session.Views.Circuit.Components.Count != 3 || dropped?.Anchor != new Hole("c", 30))
+        {
+            throw new InvalidDataException($"Autoprueba: soltar sobre c30 dejó {session.Views.Circuit.Components.Count} componentes en modo {session.Mode}, ancla {dropped?.Anchor} (se esperaban 3, Select y c30).");
+        }
+
+        session.DeleteSelected();
+        _selfTestCatalog = $"catalogo: {Catalog.ItemCount} celdas en {Catalog.SectionCount} secciones; soltar sobre c30 colocó y se deshizo\n";
 
         // Fuente de 12 V fuera de la protoboard, a los rieles; los rieles a la resistencia y al LED.
         var views = session.Views;
@@ -165,7 +178,8 @@ internal sealed partial class MainWindow
             string alpha = await SelfTestOffscreenAsync(Path.Combine(dist, "autoprueba-alfa.png"));
             string notices = await SelfTestNotificationsAsync();
             string views = await SelfTestViewsAsync(Path.Combine(dist, "autoprueba-dividido.png"));
-            string report = $"gpu: {Canvas.Assembly.AdapterName}\ncuadros: {Canvas.Assembly.FramesPainted}\ntriangulos: {Canvas.Assembly.Triangles}\nms: {_selfTest!.ElapsedMilliseconds}\npng: {width}x{height}\n{alpha}{notices}{views}{_selfTestReport}";
+            string sheet = SelfTestSheet();
+            string report = $"gpu: {Canvas.Assembly.AdapterName}\ncuadros: {Canvas.Assembly.FramesPainted}\ntriangulos: {Canvas.Assembly.Triangles}\nms: {_selfTest!.ElapsedMilliseconds}\npng: {width}x{height}\n{alpha}{notices}{views}{_selfTestCatalog}{sheet}{_selfTestReport}";
             File.WriteAllText(Path.Combine(dist, "autoprueba.txt"), report);
             Environment.Exit(0);
         }
@@ -273,6 +287,22 @@ internal sealed partial class MainWindow
         File.WriteAllBytes(pngPath, await PngImage.EncodeAsync(pixels, w, h));
         Invoke("view.assembly");
         return $"vistas: en Esquema OnRendering corrió {inSchematic} veces en {waitMs} ms (0 esperado) y en Dividido {inSplit}; captura de Dividido {w}x{h}\n";
+    }
+
+    /// <summary>B1: la Ficha se monta y se cierra bajo AOT (casts de recursos) y lista las guías que colocan el LED.</summary>
+    private string SelfTestSheet()
+    {
+        var led = Session!.Views.Catalog.Get("LED_5mm_Rojo");
+        OpenSheet(led);
+        bool open = ModalLayer.Visibility == Visibility.Visible && ModalContent.Content is Views.Catalog.ComponentSheetView;
+        ClosePage();
+        int guides = Views.Catalog.Logic.GuideIndex.TitlesUsing(EditorServices.GuidesDirectory, led.Id).Count;
+        if (!open || guides < 2)
+        {
+            throw new InvalidDataException($"Autoprueba: la ficha del LED {(open ? "se abrió" : "no se abrió")} y {guides} guías lo usan (se esperaban 2 o más en {EditorServices.GuidesDirectory}).");
+        }
+
+        return $"ficha: LED_5mm_Rojo abierta y cerrada; {guides} guías lo usan\n";
     }
 
     private static void CheckAlpha(byte[] bgra, int width, int height, string what)

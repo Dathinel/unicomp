@@ -45,12 +45,13 @@ Es el `ComponentCatalog` de `Unicomp.Core.Catalog` serializado tal cual (`Catalo
 | `bonds` | Grupos de pines unidos por dentro (`[["1","3"],["2","4"]]` en el pulsador): comparten nodo en el simulador y en los avisos |
 | `package` | `Dip` para el aviso de DIP fuera del canal, si no `Other` |
 | `bytes` | Peso del GLB |
+| `aliases` | Otros nombres con los que el catálogo de la App lo encuentra («infrarrojo» para el FC-51, «botón» para el pulsador); salen de `electrico.json` (101 componentes los traen). La búsqueda (`Core/Catalog/CatalogSearch`) mira nombre, id, categoría, alias y prefijo de referencia sin tildes ni mayúsculas, con sinónimos fijos (resistencia/resistor/R, condensador/capacitor/C, led, pulsador/botón/switch) y un valor con sufijo (`10k`, `100n`) filtra por `electrical.value` |
 
 En el GLB los pines también van como nodos `pin_<PIN>` con `extras` `{pin, tipo, dir}`, pero ahí `dir` sigue en el marco de Blender: la app usa el catálogo.
 
 ## `build\electrico.json`
 
-Clave: `id` exacto o `re:<regex>` sobre el `id`; se aplican en el orden del archivo y la última gana (así `re:^LED_` pone pines y límites y `re:^LED_.*_Rojo$` solo el Vf). Campos: `model`, `value`, `maxVoltage`, `maxCurrent`, `polarized`, `prefix`, `symbol`, `package`, `bonds`, `footprint` (`null` quita la huella calculada) y `pins` (nombre exacto o `re:` → `role`, `maxVoltage`, `nominalVoltage`). La clave `*` da `Ground` a todo `GND*` y `PowerIn` a todo `VCC`/`5V` de cualquier componente. Cubre resistencias, LED, cerámicos y electrolíticos, diodos, pulsador, potenciómetros y trimmers, BC547/2N2222/TIP122/IRLZ44N, bucks y fuente de 12 V, ESP32 DevKit 30P/38P y placas GVS, FC-51, HC-SR04, HC-SR501, DHT22, TCRT5000, KY-003, joystick, I2C (LCD, OLED, DS3231, MPU6050), servos, motor TT, 28BYJ-48 + ULN2003, L298N, TB6612FNG, relé, buzzer, CI DIP. La biblioteca no tiene DHT11 ni LDR.
+Clave: `id` exacto o `re:<regex>` sobre el `id`; se aplican en el orden del archivo y la última gana (así `re:^LED_` pone pines y límites y `re:^LED_.*_Rojo$` solo el Vf). Campos: `model`, `aliases`, `value`, `maxVoltage`, `maxCurrent`, `polarized`, `prefix`, `symbol`, `package`, `bonds`, `footprint` (`null` quita la huella calculada) y `pins` (nombre exacto o `re:` → `role`, `maxVoltage`, `nominalVoltage`). La clave `*` da `Ground` a todo `GND*` y `PowerIn` a todo `VCC`/`5V` de cualquier componente. Cubre resistencias, LED, cerámicos y electrolíticos, diodos, pulsador, potenciómetros y trimmers, BC547/2N2222/TIP122/IRLZ44N, bucks y fuente de 12 V, ESP32 DevKit 30P/38P y placas GVS, FC-51, HC-SR04, HC-SR501, DHT22, TCRT5000, KY-003, joystick, I2C (LCD, OLED, DS3231, MPU6050), servos, motor TT, 28BYJ-48 + ULN2003, L298N, TB6612FNG, relé, buzzer, CI DIP. La biblioteca no tiene DHT11 ni LDR.
 
 ## Del `Circuit` al simulador y a los avisos: `Sync/CircuitAnalysis`
 

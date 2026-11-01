@@ -188,7 +188,8 @@ def exportar_coleccion(comp, nombre_col, categoria, ajustes, electrico):
                "anchors": [{"name": a["nombre"], "position": vec(a["pos"])} for a in anclas],
                "pivots": [{"name": a["nombre"], "position": vec(a["pos"])} for a in pivotes],
                "properties": {k: plano(v) for k, v in cc.items() if k not in PROPS_ESTANDAR},
-               "bonds": el.get("bonds"), "package": el.get("package", "Other"), "bytes": os.path.getsize(ruta)}
+               "bonds": el.get("bonds"), "package": el.get("package", "Other"), "bytes": os.path.getsize(ruta),
+               "aliases": el.get("aliases")}
     print(f"  {nombre_col}: {len(cc.all_objects)} objetos, {len(pines)} pines, {modelo}, {entrada['bytes'] // 1024} KB, {time.time() - t:.1f} s")
     return entrada
 

@@ -18,6 +18,14 @@ La app nunca se ha abierto con nadie delante: todo lo de abajo está sin confirm
 6. **Portapapeles:** Ctrl+C con la vista 3D enfocada y pegar en Paint: aparece la imagen del montaje con fondo transparente (en Paint, blanco).
 7. **Atajos:** F1 abre Ayuda › Atajos con búsqueda; con la página abierta solo funcionan los de Archivo y Esc la cierra. Escribir en un cuadro de texto no dispara atajos.
 
+## Tras B1 (catálogo), sin confirmar con ratón
+
+1. **Buscar:** Ctrl+F lleva el foco a la caja del catálogo; «led», «resistor», «R», «10k», «pulsador», «botón» e «infrarrojo» (FC-51) dejan solo lo esperado y abren las secciones; vacía la caja y vuelven los plegados que tenías.
+2. **Secciones:** Pasivos, Semiconductores, Entrada, Protoboard y cables, Sensores, Alimentación, Actuadores, Drivers, Módulos y Microcontroladores; clic en la cabecera pliega y al reiniciar sigue plegada. El botón de la cabecera del panel alterna cuadrícula (3 por fila) y lista, y también se recuerda.
+3. **Favoritos y recientes:** al pasar el ratón por una celda aparece la estrella; pulsarla la lleva a «Favoritos» (arriba) y sobrevive a reiniciar. Cada pieza colocada entra en «Recientes» (8 como mucho).
+4. **Celda:** pista con la descripción y los pines al pasar el ratón; clic derecho da Colocar · Favorito · Ficha…; doble clic abre la Ficha (pines con su papel, límites, huella, guías que la usan) y «Colocar» desde ella arranca el fantasma. Editar › Ficha del componente… y el menú contextual de una pieza clavada abren la de la seleccionada.
+5. **Arrastrar:** arrastra una resistencia desde el catálogo hasta la protoboard: el fantasma sigue al puntero y al soltar sobre un hueco libre se clava (la barra lo dice); sobre un hueco ocupado no se clava y la barra explica por qué; soltar sobre el esquema añade el símbolo. Las miniaturas siguen en gris con las iniciales hasta B2.
+
 ## Orbitar
 
 - Arrastrar con el botón izquierdo gira alrededor de la protoboard; no debe pasar por el cenit ni dar la vuelta.

@@ -24,6 +24,7 @@
                 <MenuFlyoutItem Text="Voltear" Tag="edit.flip" Click="OnActionClick" />
                 <MenuFlyoutItem Text="Cambiar valor…" Tag="edit.editValue" Click="OnActionClick" />
                 <MenuFlyoutItem Text="Duplicar" Tag="edit.duplicate" Click="OnActionClick" />
+                <MenuFlyoutItem Text="Ficha…" Tag="edit.sheet" Click="OnActionClick" />
                 <MenuFlyoutSeparator />
                 <MenuFlyoutItem Text="Borrar" Tag="edit.delete" Click="OnActionClick" />
             </MenuFlyout>

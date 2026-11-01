@@ -6,7 +6,8 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     IsTabStop="False">
 
-    <SwapChainPanel x:Name="Viewport"
+    <SwapChainPanel x:Name="Viewport" AllowDrop="True"
                     PointerPressed="OnPointerPressed" PointerMoved="OnPointerMoved" PointerReleased="OnPointerReleased"
-                    PointerCaptureLost="OnPointerReleased" PointerWheelChanged="OnPointerWheel" />
+                    PointerCaptureLost="OnPointerReleased" PointerWheelChanged="OnPointerWheel"
+                    DragOver="OnDragOver" Drop="OnDrop" />
 </UserControl>
