@@ -8,7 +8,10 @@
 
     <Grid x:Name="Root" Background="{ThemeResource LayerFillColorDefaultBrush}"
           PointerPressed="OnPointerPressed" PointerMoved="OnPointerMoved" PointerReleased="OnPointerReleased"
-          PointerCaptureLost="OnPointerReleased" PointerWheelChanged="OnPointerWheel">
+          PointerCaptureLost="OnPointerReleased" PointerWheelChanged="OnPointerWheel" DoubleTapped="OnDoubleTapped">
         <Canvas x:Name="Surface" />
+        <!-- Cuadro para el valor (doble clic en un símbolo); va fuera del Canvas porque Redraw lo vacía. -->
+        <TextBox x:Name="ValueBox" Visibility="Collapsed" HorizontalAlignment="Left" VerticalAlignment="Top" MinWidth="90" FontSize="11"
+                 KeyDown="OnValueKeyDown" LostFocus="OnValueLostFocus" />
     </Grid>
 </UserControl>

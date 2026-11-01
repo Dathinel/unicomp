@@ -42,6 +42,7 @@ internal sealed partial class MainWindow : Window
     private int _sceneRevision = -1;
     private Point _lastPointer;
     private float _dragDistance;
+    private bool _moving;
     private bool _dirty = true;
     // dist\Unicomp\Unicomp.exe y dist\biblioteca van juntos.
     private readonly string _libraryDir = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "biblioteca"));
@@ -162,10 +163,34 @@ internal sealed partial class MainWindow : Window
         Refresh(_session.Mode == EditorMode.Wire ? "Modo cable: clic en un pin o hueco y clic en otro." : "Modo selección.");
     }
 
-    private void OnRotateKey(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args) { _session?.Rotate(); Refresh(); args.Handled = true; }
+    // Los atajos valen con el 3D o el esquema enfocados, pero no mientras se escribe en un cuadro de texto (el valor del esquema).
+    private bool Typing(KeyboardAcceleratorInvokedEventArgs args)
+    {
+        if (FocusManager.GetFocusedElement(Content.XamlRoot) is not TextBox) return false;
+        args.Handled = false;
+        return true;
+    }
+
+    private void OnRotateKey(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
+    {
+        if (Typing(args)) return;
+        if (ShowSchematic.IsChecked == true) SchematicPanel.RotateSelected();
+        else _session?.Rotate();
+        Refresh();
+        args.Handled = true;
+    }
+
+    private void OnFlipKey(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
+    {
+        if (Typing(args)) return;
+        if (ShowSchematic.IsChecked == true) SchematicPanel.FlipSelected();
+        Refresh();
+        args.Handled = true;
+    }
 
     private void OnDeleteKey(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
     {
+        if (Typing(args)) return;
         if (ShowSchematic.IsChecked == true) SchematicPanel.DeleteSelected();
         else _session?.DeleteSelected();
         Refresh();
@@ -174,19 +199,37 @@ internal sealed partial class MainWindow : Window
 
     private void OnCancelKey(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
     {
+        if (Typing(args)) return;
         _session?.Cancel();
+        _moving = false;
         WireButton.IsChecked = false;
         Refresh("Modo selección.");
         args.Handled = true;
     }
 
-    private void OnUndoKey(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args) { _session?.Undo(); Refresh(); args.Handled = true; }
+    private void OnUndoKey(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args) { if (Typing(args)) return; _session?.Undo(); Refresh(); args.Handled = true; }
 
-    private void OnRedoKey(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args) { _session?.Redo(); Refresh(); args.Handled = true; }
+    private void OnRedoKey(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args) { if (Typing(args)) return; _session?.Redo(); Refresh(); args.Handled = true; }
 
     private void OnOpenKey(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args) { OnOpen(this, new RoutedEventArgs()); args.Handled = true; }
 
     private void OnSaveKey(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args) { OnSave(this, new RoutedEventArgs()); args.Handled = true; }
+
+    private void OnTopViewKey(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
+    {
+        if (Typing(args)) return;
+        _camera.TopView();
+        Refresh("Vista cenital ortográfica: Exportar PNG la guarda para el informe; arrastrar vuelve a perspectiva.");
+        args.Handled = true;
+    }
+
+    private void OnFrameKey(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
+    {
+        if (Typing(args)) return;
+        if (_session is not null) _camera.Frame(_session.SceneBounds());
+        Refresh();
+        args.Handled = true;
+    }
 
     private void OnViewChanged(object sender, RoutedEventArgs e)
     {
@@ -198,6 +241,7 @@ internal sealed partial class MainWindow : Window
         bool schematic = ShowSchematic.IsChecked == true;
         SchematicPanel.Visibility = schematic ? Visibility.Visible : Visibility.Collapsed;
         ExportSvgButton.Visibility = SchematicPanel.Visibility;
+        ExportPngButton.Visibility = schematic ? Visibility.Collapsed : Visibility.Visible;
         _session?.Cancel();
         WireButton.IsChecked = false;
         Refresh(schematic
@@ -205,21 +249,60 @@ internal sealed partial class MainWindow : Window
             : "3D: clic en el catálogo para colocar; arrastra para orbitar, la rueda acerca, el botón derecho desplaza.");
     }
 
-    private void OnExportSvg(object sender, RoutedEventArgs e)
+    private async Task<string?> PickSaveAsync(string description, string extension, string suggestedName)
+    {
+        var picker = new FileSavePicker { SuggestedStartLocation = PickerLocationId.DocumentsLibrary, SuggestedFileName = suggestedName };
+        picker.FileTypeChoices.Add(description, new List<string> { extension });
+        WinRT.Interop.InitializeWithWindow.Initialize(picker, WinRT.Interop.WindowNative.GetWindowHandle(this));
+        return (await picker.PickSaveFileAsync())?.Path;
+    }
+
+    private async void OnExportSvg(object sender, RoutedEventArgs e)
     {
         if (_session is null)
         {
             return;
         }
 
-        // shortcut: ruta fija en dist\ en vez de FileSavePicker; se cambia cuando Daniel lo pida.
-        string path = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "esquema.svg"));
+        string? path = null;
         try
         {
+            path = await PickSaveAsync("Esquema SVG", ".svg", "esquema");
+            if (path is null)
+            {
+                return;
+            }
+
             File.WriteAllText(path, SvgWriter.Write(_session.Views.Circuit, _session.Views.Schematic, _session.Views.Catalog));
             StatusText.Text = $"Esquema exportado a {path}.";
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            StatusText.Text = $"No se pudo escribir {path}: {ex.Message}";
+        }
+    }
+
+    private async void OnExportPng(object sender, RoutedEventArgs e)
+    {
+        if (_session is null || _swapChain is null)
+        {
+            return;
+        }
+
+        string? path = null;
+        try
+        {
+            path = await PickSaveAsync("Imagen PNG", ".png", "montaje");
+            if (path is null)
+            {
+                return;
+            }
+
+            byte[] pixels = Paint(read: true)!;
+            File.WriteAllBytes(path, await EncodePngAsync(pixels, _swapChain.Width, _swapChain.Height));
+            StatusText.Text = $"Vista 3D exportada a {path}.";
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
         {
             StatusText.Text = $"No se pudo escribir {path}: {ex.Message}";
         }
@@ -276,11 +359,10 @@ internal sealed partial class MainWindow : Window
                 return;
             }
 
-            // shortcut: la miniatura es el cuadro entero del visor; se reduce cuando haya galería de montajes.
             byte[]? thumbnail = null;
             if (_swapChain is not null && Paint(read: true) is { } pixels)
             {
-                thumbnail = await EncodePngAsync(pixels, _swapChain.Width, _swapChain.Height);
+                thumbnail = await EncodePngAsync(pixels, _swapChain.Width, _swapChain.Height, maxSide: 256);
             }
 
             using (var stream = File.Create(file.Path))
@@ -309,6 +391,7 @@ internal sealed partial class MainWindow : Window
         // Abrir un .unicomp cambia el CircuitViews de la sesión: el esquema pasa al nuevo.
         if (!ReferenceEquals(SchematicPanel.Views, _session.Views)) SchematicPanel.Views = _session.Views;
         else SchematicPanel.Redraw();
+        hint ??= _session.Notice;
         StatusText.Text = hint is null ? _session.Status + "." : $"{_session.Status}. {hint}";
     }
 
@@ -419,11 +502,20 @@ internal sealed partial class MainWindow : Window
         return mesh;
     }
 
-    private static async Task<byte[]> EncodePngAsync(byte[] bgra, int width, int height)
+    /// <summary>PNG del cuadro; con <paramref name="maxSide"/> lo reduce para que el lado mayor mida eso (miniatura).</summary>
+    private static async Task<byte[]> EncodePngAsync(byte[] bgra, int width, int height, int maxSide = 0)
     {
         using var stream = new InMemoryRandomAccessStream();
         BitmapEncoder encoder = await BitmapEncoder.CreateAsync(BitmapEncoder.PngEncoderId, stream);
         encoder.SetPixelData(BitmapPixelFormat.Bgra8, BitmapAlphaMode.Ignore, (uint)width, (uint)height, 96, 96, bgra);
+        if (maxSide > 0 && Math.Max(width, height) > maxSide)
+        {
+            double k = (double)maxSide / Math.Max(width, height);
+            encoder.BitmapTransform.ScaledWidth = (uint)Math.Max(1, Math.Round(width * k));
+            encoder.BitmapTransform.ScaledHeight = (uint)Math.Max(1, Math.Round(height * k));
+            encoder.BitmapTransform.InterpolationMode = BitmapInterpolationMode.Fant;
+        }
+
         await encoder.FlushAsync();
         stream.Seek(0);
         using var memory = new MemoryStream();
@@ -561,7 +653,12 @@ internal sealed partial class MainWindow : Window
         _sceneRevision = _session.Revision;
         _wires?.Dispose();
         _markers?.Dispose();
-        var tubes = _session.Wires().Select(w => (TubeMesh.Build(w.Route, WireRadius, WireColorOf(w.Color)), Vec3.Zero)).ToList();
+        var tubes = _session.Wires().Select(w => (TubeMesh.Build(w.Route, WireRadius, w.Selected ? SelectedTint * WireColorOf(w.Color) : WireColorOf(w.Color)), Vec3.Zero)).ToList();
+        if (_session.PendingWire() is { } pending)
+        {
+            tubes.Add((TubeMesh.Build(pending.Route, WireRadius, WireColorOf(pending.Color)), Vec3.Zero));
+        }
+
         _wires = tubes.Count == 0 ? null : _renderer!.Upload(TriangleMesh.Combine(tubes));
         var marks = _session.HoverNet.Select(h => (Marker(_session.Board.Position(h).ToNumerics(), 0.0016f, new Vector4(0.2f, 0.9f, 1f, 1f)), Vec3.Zero)).ToList();
         if (_session.WireStart is { } start && _session.TerminalPosition(start) is { } p)
@@ -607,9 +704,12 @@ internal sealed partial class MainWindow : Window
 
     private void OnPointerPressed(object sender, PointerRoutedEventArgs e)
     {
-        _lastPointer = e.GetCurrentPoint(Viewport).Position;
+        PointerPoint point = e.GetCurrentPoint(Viewport);
+        _lastPointer = point.Position;
         _dragDistance = 0;
         Viewport.CapturePointer(e.Pointer);
+        // Pulsar sobre una pieza clavada empieza a moverla; en el vacío, arrastrar orbita.
+        _moving = point.Properties.IsLeftButtonPressed && _session is not null && _session.BeginMove(RayAt(point.Position));
     }
 
     private void OnPointerMoved(object sender, PointerRoutedEventArgs e)
@@ -620,7 +720,11 @@ internal sealed partial class MainWindow : Window
         float dy = (float)(position.Y - _lastPointer.Y);
         _lastPointer = position;
         _dragDistance += MathF.Abs(dx) + MathF.Abs(dy);
-        if (point.Properties.IsLeftButtonPressed)
+        if (_moving)
+        {
+            _session!.MoveCursor(RayAt(position));
+        }
+        else if (point.Properties.IsLeftButtonPressed)
         {
             _camera.Orbit(-dx * 0.01f, dy * 0.01f);
         }
@@ -646,15 +750,23 @@ internal sealed partial class MainWindow : Window
     {
         Viewport.ReleasePointerCapture(e.Pointer);
         PointerPoint point = e.GetCurrentPoint(Viewport);
-        // Un clic es soltar el izquierdo sin haber arrastrado; arrastrar es orbitar.
-        if (_session is null || _dragDistance > 4 || point.Properties.PointerUpdateKind != PointerUpdateKind.LeftButtonReleased)
+        bool moving = _moving;
+        _moving = false;
+        // Un clic es soltar el izquierdo sin haber arrastrado; arrastrar es orbitar, salvo que se esté moviendo una pieza.
+        if (_session is null || (!moving && _dragDistance > 4) || point.Properties.PointerUpdateKind != PointerUpdateKind.LeftButtonReleased)
         {
             return;
         }
 
         _session.Click(RayAt(point.Position));
+        string? notice = _session.Notice;
+        if (_session.Mode == EditorMode.Move)
+        {
+            _session.Cancel(); // No cabía donde se soltó: la pieza se queda donde estaba.
+        }
+
         WireButton.IsChecked = _session.Mode == EditorMode.Wire;
-        Refresh(_session.Selected is { } s ? $"Seleccionado {s}: R gira, Supr borra." : null);
+        Refresh(notice ?? (_session.Selected is { } s ? $"Seleccionado {s}: arrastra para mover, R gira, Supr borra." : _session.SelectedWire is { } w ? $"Cable {w} seleccionado: Supr borra." : null));
     }
 
     private void OnPointerWheel(object sender, PointerRoutedEventArgs e)

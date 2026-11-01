@@ -81,7 +81,7 @@ public sealed class EditorSession
     /// <summary>Botón pulsado sobre un componente clavado: empieza a arrastrarlo. Devuelve si hay algo que mover.</summary>
     public bool BeginMove(Ray ray)
     {
-        if (Mode != EditorMode.Select || Pick(ray) is not { } reference || Views.Layout.PlacementOf(reference) is not { Anchor: not null } p) return false;
+        if (Mode != EditorMode.Select || PickWire(ray) is not null || Pick(ray) is not { } reference || Views.Layout.PlacementOf(reference) is not { Anchor: not null } p) return false;
         Mode = EditorMode.Move;
         Moving = reference;
         Placing = Views.Circuit.Component(reference).DefinitionId;

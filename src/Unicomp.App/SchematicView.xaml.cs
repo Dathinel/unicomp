@@ -14,7 +14,7 @@ namespace Unicomp.App;
 /// <summary>Pinta el Schematic de un CircuitViews y traduce el ratón y el teclado a ediciones de CircuitViews (D-001).</summary>
 internal sealed partial class SchematicView : UserControl
 {
-    private enum Drag { None, Pan, Symbol, Wire }
+    private enum Drag { None, Pan, Symbol, Wire, Vertex }
 
     private const float PinRadius = 0.35f;
     private CircuitViews? _views;
@@ -29,6 +29,8 @@ internal sealed partial class SchematicView : UserControl
     private Point2 _cursor;
     private string? _selectedReference;
     private string? _selectedWire;
+    private int _dragVertex;
+    private string? _editingReference;
 
     public SchematicView()
     {
@@ -63,19 +65,24 @@ internal sealed partial class SchematicView : UserControl
             var c = _views.Circuit.Component(s.Reference);
             var def = _views.Catalog.Get(c.DefinitionId);
             var shape = SymbolShapes.Of(def);
-            var origin = Origin(s);
+            var placed = Placed(s);
             var stroke = s.Reference == _selectedReference ? accent : ink;
-            foreach (var l in shape.Lines) AddLine(ToPx(origin, l.A), ToPx(origin, l.B), stroke, 1.5);
+            foreach (var l in shape.Lines) AddLine(ToPx(placed.ToWorld(l.A)), ToPx(placed.ToWorld(l.B)), stroke, 1.5);
             foreach (var p in shape.Pins)
             {
-                var e = ToPx(origin, p.End);
+                var end = placed.ToWorld(p.End);
+                var e = ToPx(end);
                 var dot = new Ellipse { Width = 6, Height = 6, Fill = pinBrush };
                 Canvas.SetLeft(dot, e.X - 3);
                 Canvas.SetTop(dot, e.Y - 3);
                 Surface.Children.Add(dot);
-                if (p.Label is not null) AddText(ToPx(origin, new Point2(p.End.X < 0 ? p.End.X + 0.6f : p.End.X - 0.6f, p.End.Y)), p.Label, 9, ink, p.End.X < 0 ? TextAlignment.Left : TextAlignment.Right);
+                if (p.Label is not null)
+                {
+                    var left = end.X < placed.Position.X;
+                    AddText(ToPx(new Point2(end.X + (left ? 0.6f : -0.6f), end.Y)), p.Label, 9, ink, left ? TextAlignment.Left : TextAlignment.Right);
+                }
             }
-            var label = ToPx(origin, shape.LabelAnchor);
+            var label = ToPx(placed.ToWorld(shape.LabelAnchor));
             var align = def.Symbol.Kind == Core.Catalog.SymbolKind.Source ? TextAlignment.Left : TextAlignment.Center;
             AddText(label, s.Reference, 12, stroke, align, bold: true);
             var value = SymbolShapes.ValueText(def, c.Value);
@@ -84,11 +91,37 @@ internal sealed partial class SchematicView : UserControl
         foreach (var w in _views.Schematic.Wires)
         {
             var line = new Polyline { Stroke = w.WireId == _selectedWire ? accent : wireBrush, StrokeThickness = 2 };
-            foreach (var p in w.Points) line.Points.Add(ToPx(default, p));
+            for (var i = 0; i < w.Points.Count; i++) line.Points.Add(ToPx(_drag == Drag.Vertex && w.WireId == _selectedWire && i == _dragVertex ? _cursor : w.Points[i]));
             Surface.Children.Add(line);
+            if (w.WireId != _selectedWire) continue;
+            // Los vértices interiores del cable seleccionado se pueden arrastrar.
+            for (var i = 1; i < w.Points.Count - 1; i++)
+            {
+                var v = ToPx(w.Points[i]);
+                var handle = new Rectangle { Width = 7, Height = 7, Fill = accent };
+                Canvas.SetLeft(handle, v.X - 3.5);
+                Canvas.SetTop(handle, v.Y - 3.5);
+                Surface.Children.Add(handle);
+            }
         }
         if (_drag == Drag.Wire && _wireFrom is { } from)
-            AddLine(ToPx(default, PinEnd(from)), ToPx(default, _cursor), accent, 1.5);
+            AddLine(ToPx(PinEnd(from)), ToPx(_cursor), accent, 1.5);
+    }
+
+    /// <summary>R: gira el símbolo seleccionado un cuarto de vuelta.</summary>
+    public void RotateSelected()
+    {
+        if (_views is null || _selectedReference is not { } reference) return;
+        _views.RotateSymbol(reference);
+        Changed?.Invoke();
+    }
+
+    /// <summary>V: voltea el símbolo seleccionado.</summary>
+    public void FlipSelected()
+    {
+        if (_views is null || _selectedReference is not { } reference) return;
+        _views.FlipSymbol(reference);
+        Changed?.Invoke();
     }
 
     private static Brush Brush(string key) => (Brush)Application.Current.Resources[key];
@@ -105,10 +138,10 @@ internal sealed partial class SchematicView : UserControl
     }
 
     // El símbolo arrastrado se pinta desplazado sin tocar el modelo hasta soltar: así deshacer es un solo paso.
-    private Point2 Origin(SymbolPlacement s) =>
-        s.Reference == _dragReference ? new Point2(s.Position.X + _dragOffset.X, s.Position.Y + _dragOffset.Y) : s.Position;
+    private SymbolPlacement Placed(SymbolPlacement s) =>
+        s.Reference == _dragReference ? s with { Position = new Point2(s.Position.X + _dragOffset.X, s.Position.Y + _dragOffset.Y) } : s;
 
-    private Point ToPx(Point2 origin, Point2 p) => new((origin.X + p.X) * _zoom + _pan.X, (origin.Y + p.Y) * _zoom + _pan.Y);
+    private Point ToPx(Point2 p) => new(p.X * _zoom + _pan.X, p.Y * _zoom + _pan.Y);
 
     private Point2 ToGrid(Point px) => new((float)((px.X - _pan.X) / _zoom), (float)((px.Y - _pan.Y) / _zoom));
 
@@ -121,7 +154,8 @@ internal sealed partial class SchematicView : UserControl
             var def = _views.Catalog.Get(_views.Circuit.Component(s.Reference).DefinitionId);
             foreach (var p in SymbolShapes.Of(def).Pins)
             {
-                var (dx, dy) = (s.Position.X + p.End.X - g.X, s.Position.Y + p.End.Y - g.Y);
+                var end = s.ToWorld(p.End);
+                var (dx, dy) = (end.X - g.X, end.Y - g.Y);
                 if (dx * dx + dy * dy <= PinRadius * PinRadius) return new PinRef(s.Reference, p.Name);
             }
         }
@@ -132,10 +166,23 @@ internal sealed partial class SchematicView : UserControl
     {
         foreach (var s in _views!.Schematic.Symbols)
         {
-            var (min, max) = SymbolShapes.Of(_views.Catalog.Get(_views.Circuit.Component(s.Reference).DefinitionId)).Bounds();
-            if (g.X >= s.Position.X + min.X && g.X <= s.Position.X + max.X && g.Y >= s.Position.Y + min.Y && g.Y <= s.Position.Y + max.Y) return s.Reference;
+            var (min, max) = SymbolShapes.Of(_views.Catalog.Get(_views.Circuit.Component(s.Reference).DefinitionId)).Bounds(s);
+            if (g.X >= min.X && g.X <= max.X && g.Y >= min.Y && g.Y <= max.Y) return s.Reference;
         }
         return null;
+    }
+
+    /// <summary>Vértice interior del cable seleccionado bajo el cursor, o -1.</summary>
+    private int VertexAt(Point2 g)
+    {
+        var w = _views!.Schematic.Wires.FirstOrDefault(w => w.WireId == _selectedWire);
+        if (w is null) return -1;
+        for (var i = 1; i < w.Points.Count - 1; i++)
+        {
+            var (dx, dy) = (w.Points[i].X - g.X, w.Points[i].Y - g.Y);
+            if (dx * dx + dy * dy <= PinRadius * PinRadius) return i;
+        }
+        return -1;
     }
 
     private string? WireAt(Point2 g)
@@ -157,6 +204,13 @@ internal sealed partial class SchematicView : UserControl
 
     private void OnPointerPressed(object sender, PointerRoutedEventArgs e)
     {
+        if (_editingReference is not null)
+        {
+            // Un clic dentro del cuadro del valor es suyo; fuera, se da por terminado.
+            var inBox = e.GetCurrentPoint(ValueBox).Position;
+            if (inBox.X >= 0 && inBox.Y >= 0 && inBox.X <= ValueBox.ActualWidth && inBox.Y <= ValueBox.ActualHeight) return;
+            CommitValue();
+        }
         Focus(FocusState.Programmatic);
         var point = e.GetCurrentPoint(Root);
         _lastPointer = point.Position;
@@ -170,7 +224,12 @@ internal sealed partial class SchematicView : UserControl
         if (!point.Properties.IsLeftButtonPressed) return;
         var g = ToGrid(point.Position);
         _cursor = g;
-        if (PinAt(g) is { } pin)
+        if (VertexAt(g) is var vertex && vertex >= 0)
+        {
+            _dragVertex = vertex;
+            _drag = Drag.Vertex;
+        }
+        else if (PinAt(g) is { } pin)
         {
             _wireFrom = pin;
             _drag = Drag.Wire;
@@ -209,6 +268,10 @@ internal sealed partial class SchematicView : UserControl
             case Drag.Wire:
                 _cursor = ToGrid(position);
                 break;
+            case Drag.Vertex:
+                var v = ToGrid(position);
+                _cursor = new Point2(MathF.Round(v.X), MathF.Round(v.Y));
+                break;
             default:
                 return;
         }
@@ -230,6 +293,15 @@ internal sealed partial class SchematicView : UserControl
                 Changed?.Invoke();
             }
             _dragReference = null;
+        }
+        else if (drag == Drag.Vertex && _selectedWire is { } wireId)
+        {
+            var w = _views.Schematic.Wires.FirstOrDefault(x => x.WireId == wireId);
+            if (w is not null && _dragVertex < w.Points.Count - 1 && w.Points[_dragVertex] != _cursor)
+            {
+                _views.MoveWireVertex(wireId, _dragVertex, _cursor);
+                Changed?.Invoke();
+            }
         }
         else if (drag == Drag.Wire && _wireFrom is { } from)
         {
@@ -254,6 +326,43 @@ internal sealed partial class SchematicView : UserControl
         _pan = new Point(point.Position.X - (point.Position.X - _pan.X) * k, point.Position.Y - (point.Position.Y - _pan.Y) * k);
         _zoom = zoom;
         Redraw();
+    }
+
+    /// <summary>Doble clic en un símbolo: cuadro de texto sobre su valor.</summary>
+    private void OnDoubleTapped(object sender, DoubleTappedRoutedEventArgs e)
+    {
+        if (_views is null || SymbolAt(ToGrid(e.GetPosition(Root))) is not { } reference) return;
+        var c = _views.Circuit.Component(reference);
+        var def = _views.Catalog.Get(c.DefinitionId);
+        var at = ToPx(_views.Schematic.SymbolOf(reference)!.ToWorld(SymbolShapes.Of(def).LabelAnchor));
+        _editingReference = reference;
+        ValueBox.Text = SymbolShapes.ValueText(def, c.Value);
+        ValueBox.Margin = new Thickness(Math.Max(0, at.X - 45), Math.Max(0, at.Y + 4), 0, 0);
+        ValueBox.Visibility = Visibility.Visible;
+        ValueBox.Focus(FocusState.Programmatic);
+        ValueBox.SelectAll();
+        Status?.Invoke($"Valor de {reference}: escribe 4.7k, 100n, 12… y pulsa Intro (Esc cancela).");
+    }
+
+    private void OnValueKeyDown(object sender, KeyRoutedEventArgs e)
+    {
+        if (e.Key == Windows.System.VirtualKey.Enter) { CommitValue(); e.Handled = true; }
+        else if (e.Key == Windows.System.VirtualKey.Escape) { _editingReference = null; ValueBox.Visibility = Visibility.Collapsed; Focus(FocusState.Programmatic); e.Handled = true; }
+    }
+
+    private void OnValueLostFocus(object sender, RoutedEventArgs e) => CommitValue();
+
+    private void CommitValue()
+    {
+        ValueBox.Visibility = Visibility.Collapsed;
+        if (_views is null || _editingReference is not { } reference) return;
+        _editingReference = null;
+        var value = SymbolShapes.ParseValue(ValueBox.Text);
+        if (value is null) { Status?.Invoke($"«{ValueBox.Text}» no es un valor; se deja el de antes."); return; }
+        _views.SetValue(reference, value);
+        Changed?.Invoke();
+        Status?.Invoke($"{reference} = {SymbolShapes.ValueText(_views.Catalog.Get(_views.Circuit.Component(reference).DefinitionId), value)}.");
+        Focus(FocusState.Programmatic);
     }
 
     /// <summary>Supr: borra el símbolo o el cable seleccionado. Devuelve si había algo que borrar.</summary>
