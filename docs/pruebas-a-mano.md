@@ -49,7 +49,7 @@ La app nunca se ha abierto con nadie delante: todo lo de abajo está sin confirm
 4. **Varias piezas:** Ctrl+clic sobre dos resistencias distintas: el valor dice «—»; escribe `1k` e Intro: las dos cambian y Ctrl+Z las devuelve en un solo paso. Las notas también se aplican a todas.
 5. **Ver en la otra vista:** con una pieza seleccionada, «Ver en esquema» (botón, menú contextual) pasa al esquema con el símbolo seleccionado y centrado; «Ver en montaje» vuelve con la pieza seleccionada. Ctrl+Inicio centra la selección en la vista activa.
 6. **Lectura en vivo:** con F5 y una pieza seleccionada aparece «Lectura en vivo» con la tensión de cada pin, la corriente, la potencia y, en el LED, su estado y la barra frente a su máximo; se mueve mientras simula.
-7. **Cable:** clic en un cable 3D: el inspector dice de dónde a dónde va, el largo estimado y los pines que une; la paleta cambia su color (Ctrl+Z lo deshace). «Forma» está en gris hasta B8. Un cable que empieza en el «+» de la fuente sale rojo y en el «−» negro sin tocar la paleta.
+7. **Cable:** clic en un cable 3D: el inspector dice de dónde a dónde va, el largo estimado y los pines que une; la paleta cambia su color (Ctrl+Z lo deshace). «Forma» cambia el trazado del cable seleccionado (Arco, Puente, Recto) y marca la actual. Un cable que empieza en el «+» de la fuente sale rojo y en el «−» negro sin tocar la paleta.
 
 ## Tras B4 (1-nov): protoboard legible y aviso en pieza, sin confirmar con ratón
 
