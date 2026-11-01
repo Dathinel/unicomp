@@ -100,13 +100,14 @@ internal sealed partial class SchematicView : UserControl, IEditorView
         var pinBrush = ThemeResources.Brush("SchematicPinBrush");
         var wireBrush = ThemeResources.Brush("SchematicWireBrush");
         double micro = ThemeResources.Size("MicroFontSize"), caption = ThemeResources.Size("CaptionFontSize"), body = ThemeResources.Size("BodyFontSize");
+        var selection = _session.Selection;
         foreach (var s in views.Schematic.Symbols)
         {
             var c = views.Circuit.Component(s.Reference);
             var def = views.Catalog.Get(c.DefinitionId);
             var shape = SymbolShapes.Of(def);
             var placed = _session.Placed(s);
-            var stroke = s.Reference == _session.SelectedReference ? accent : ink;
+            var stroke = selection.Contains(s.Reference) ? accent : ink;
             foreach (var l in shape.Lines) AddLine(ToPx(placed.ToWorld(l.A)), ToPx(placed.ToWorld(l.B)), stroke, 1.5);
             if (Warned.Contains(s.Reference))
             {
@@ -163,6 +164,14 @@ internal sealed partial class SchematicView : UserControl, IEditorView
         }
         if (_session.Drag == SchematicDrag.Wire && _session.WireFrom is { } from && views.Schematic.SymbolOf(from.Component) is not null)
             AddLine(ToPx(_session.PinEnd(from)), ToPx(_session.Cursor), accent, 1.5);
+        if (_session.Rectangle is { } rect)
+        {
+            var (a, b) = (ToPx(rect.Min), ToPx(rect.Max));
+            var box = new Rectangle { Width = b.X - a.X, Height = b.Y - a.Y, Stroke = accent, StrokeThickness = 1, StrokeDashArray = new DoubleCollection { 3, 3 } };
+            XamlCanvas.SetLeft(box, a.X);
+            XamlCanvas.SetTop(box, a.Y);
+            Surface.Children.Add(box);
+        }
     }
 
     private void AddLine(Point a, Point b, Brush stroke, double width) =>
@@ -196,7 +205,7 @@ internal sealed partial class SchematicView : UserControl, IEditorView
         if (_session is null) return;
         _panning = point.Properties.IsMiddleButtonPressed;
         if (_panning || !point.Properties.IsLeftButtonPressed) return;
-        if (_session.Press(ToGrid(point.Position)) is { } status) Status(status);
+        if (_session.Press(ToGrid(point.Position), e.KeyModifiers.HasFlag(Windows.System.VirtualKeyModifiers.Control)) is { } status) Status(status);
         Redraw();
     }
 

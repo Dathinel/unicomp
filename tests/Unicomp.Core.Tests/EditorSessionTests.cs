@@ -119,6 +119,7 @@ public class EditorSessionTests
         Assert.Null(s.Pick(ray));
         s.Click(ray);
         Assert.Equal("LED1", s.Selected);
+        Assert.Equal(["LED1"], s.Selection);
     }
 
     [Fact]
@@ -266,5 +267,43 @@ public class EditorSessionTests
             new ElectricalSpec(ElectricalModel.None), new SymbolDefinition(SymbolKind.Module))
         { SizeMm = [39.2f, 14.0f, 10.4f], MinMm = [-16.0f, -7.0f, -2.5f] };
         Assert.Equal(0.0025f, Layout3D.AutoPlace3D.PlacementAt(Board, module, "S1", new Hole("c", 10), 0).Position.Y, 1e-5f);
+    }
+
+    [Fact]
+    public void Ctrl_click_and_select_all_build_a_multiselection_deleted_in_one_step()
+    {
+        var s = new EditorSession(TestCatalog.Create());
+        foreach (var column in new[] { 10, 20, 30 })
+        {
+            s.BeginPlace("resistencia_330");
+            s.MoveCursor(Over(new Hole("c", column)));
+            s.Click(Over(new Hole("c", column)));
+        }
+        Assert.Equal(["R3"], s.Selection);
+        s.PressAt(Over(new Hole("c", 10)), new Point2(0, 0));
+        Assert.True(s.ReleaseAt(Over(new Hole("c", 10)), new Point2(0, 0), extend: true));
+        Assert.Equal(["R3", "R1"], s.Selection);
+        Assert.Equal("R1", s.Selected);
+        Assert.Equal(2, s.Instances().Count(i => i.Selected));
+        s.PressAt(Over(new Hole("c", 10)), new Point2(0, 0));
+        s.ReleaseAt(Over(new Hole("c", 10)), new Point2(0, 0), extend: true);
+        Assert.Equal(["R3"], s.Selection);
+        Assert.Equal("R3", s.Selected);
+        // Ctrl+clic en el vacío no toca la selección; un clic normal vuelve a una sola pieza.
+        s.PressAt(Over(new Hole("j", 60)), new Point2(0, 0));
+        s.ReleaseAt(Over(new Hole("j", 60)), new Point2(0, 0), extend: true);
+        Assert.Equal(["R3"], s.Selection);
+        s.SelectAll();
+        Assert.Equal(["R1", "R2", "R3"], s.Selection);
+        s.Click(Over(new Hole("c", 20)));
+        Assert.Equal(["R2"], s.Selection);
+        s.SelectAll();
+        s.DeleteSelected();
+        Assert.Empty(s.Views.Circuit.Components);
+        Assert.Equal("quitar 3 piezas", s.Views.History.UndoLabel);
+        s.Undo();
+        Assert.Equal(3, s.Views.Circuit.Components.Count);
+        Assert.Empty(s.Selection);
+        Assert.Null(s.Selected);
     }
 }

@@ -6,7 +6,7 @@ Límites conocidos y hallazgos de revisión sin arreglar. Se quitan al cerrarlos
 
 - Seis módulos con los headers a lo largo de z (A4988, TB6612FNG, TMC2208, Lector_microSD, DS3231, TCRT5000_x5_linea) se quedan `SIN HUELLA` con el exportador nuevo: girarlos en Blender o aceptar huellas giradas en `huella()`.
 - Las patas (`Leg`) se clavan por la columna de la huella, no por su posición en el modelo (TO-92: 1,27 mm de desvío visual, como al abrirlas de verdad).
-- `SplitRails` (D-005) no se guarda en `montaje.json` ni se elige en la app.
+- `SplitRails` (D-005) se guarda en `montaje.json` desde B5 (`CircuitViews.SetBoard`), pero no se elige en la app hasta B6.
 - Montajes guardados con la huella vieja pueden abrirse con piezas en huecos imposibles y avisar `PIN_A_MEDIAS`: sin probar.
 - La App no usa `VisualVersion` ni `Measurement.SeveralBranches` de forma explícita (el texto «varias ramas» sale por `Measurement.Text`).
 

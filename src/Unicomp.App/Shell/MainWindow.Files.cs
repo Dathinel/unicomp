@@ -222,7 +222,7 @@ internal sealed partial class MainWindow
                 session.Views.Catalog.Get(step.DefinitionId!);
             }
 
-            session.OpenGuide(guide);
+            session.OpenGuide(guide, path);
             Refresh($"Guía «{guide.Title}» abierta: sigue los pasos del panel de la derecha.");
         }
         catch (Exception ex) when (ex is IOException or System.Text.Json.JsonException or FormatException or KeyNotFoundException)

@@ -63,7 +63,7 @@ public static class CircuitAnalysis
     public static List<CircuitWarning> Warnings(Circuit.Circuit circuit, ComponentCatalog catalog, Layout3D.Layout3D? layout = null)
     {
         var nodes = Nodes(circuit, catalog);
-        var board = layout?.Board is { } kind ? new Breadboard(kind) : null;
+        var board = layout?.NewBoard();
         var placements = circuit.Components.Select(c =>
         {
             var def = catalog.Get(c.DefinitionId);
@@ -71,7 +71,16 @@ public static class CircuitAnalysis
             var pins = def.Pins.Select(p => new PinPlacement(p.Name, nodes.Node(new(c.Reference, p.Name)), !holes.TryGetValue(p.Name, out var h) || board!.IsValid(h))).ToList();
             return new ComponentPlacement(c.Reference, def, pins, c.Closed, holes.Count == 0 || AutoPlace3D.CrossesChannel(holes.Values));
         }).ToList();
-        return WarningRules.Check(placements);
+        var warnings = WarningRules.Check(placements);
+        if (layout is null) return warnings;
+        // Convención de colores (WireColorPolicy): un cable rojo que acaba en tierra.
+        var nets = AutoPlace3D.Nets(circuit, layout, catalog);
+        foreach (var w in layout.Wires)
+        {
+            var roles = nets.PinsOf(w.A).Select(p => catalog.Get(circuit.Component(p.Component).DefinitionId).Pin(p.Pin).Role);
+            if (Editor.WireColorPolicy.Mismatch(w.Color, roles) is { } message) warnings.Add(new CircuitWarning(Editor.WireColorPolicy.Code, w.Id, message, Severity.Warning));
+        }
+        return warnings;
     }
 
     /// <summary>Componentes sin modelo eléctrico (None, Module, Microcontroller…) solo aportan sus pines de alimentación como fuentes, y solo si alguno de sus PowerIn cuelga de una red con fuente (D-003).</summary>

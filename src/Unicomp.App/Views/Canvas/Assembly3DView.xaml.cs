@@ -662,8 +662,9 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
             return;
         }
 
-        // Un clic es soltar el izquierdo sin haber arrastrado; arrastrar es orbitar, salvo que se esté moviendo una pieza.
-        if (point.Properties.PointerUpdateKind != PointerUpdateKind.LeftButtonReleased || !session.ReleaseAt(RayAt(point.Position), Screen(point.Position)))
+        // Un clic es soltar el izquierdo sin haber arrastrado; arrastrar es orbitar, salvo que se esté moviendo una pieza. Con Ctrl, el clic suma o quita de la selección.
+        bool extend = e.KeyModifiers.HasFlag(Windows.System.VirtualKeyModifiers.Control);
+        if (point.Properties.PointerUpdateKind != PointerUpdateKind.LeftButtonReleased || !session.ReleaseAt(RayAt(point.Position), Screen(point.Position), extend))
         {
             return;
         }

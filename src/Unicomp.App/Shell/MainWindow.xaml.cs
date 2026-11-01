@@ -106,6 +106,8 @@ internal sealed partial class MainWindow : Window, IShellHost
         TitleBar.SetHistory(session.Views.History.CanUndo, session.Views.History.CanRedo);
         UndoButton.IsEnabled = session.Views.History.CanUndo;
         RedoButton.IsEnabled = session.Views.History.CanRedo;
+        ToolTipService.SetToolTip(UndoButton, session.Views.History.UndoLabel is { } undo ? $"Deshacer «{undo}» ({Shortcuts.GetKeyText("edit.undo")})" : Shortcuts.Describe("edit.undo"));
+        ToolTipService.SetToolTip(RedoButton, session.Views.History.RedoLabel is { } redo ? $"Rehacer «{redo}» ({Shortcuts.GetKeyText("edit.redo")})" : Shortcuts.Describe("edit.redo"));
         FlipButton.IsEnabled = Canvas.ShowingSchematic;
         SyncModeButtons();
     }

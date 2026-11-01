@@ -45,7 +45,7 @@ public sealed class EditorSession
     {
         _catalog = catalog;
         Views = assembly is null ? new CircuitViews(catalog) : new CircuitViews(catalog, assembly);
-        Board = new Breadboard(Views.Layout.Board ?? BreadboardKind.Points830);
+        Board = Views.Layout.NewBoard() ?? new Breadboard(BreadboardKind.Points830);
         Live = new LiveSimulation(catalog);
         Schematic = new SchematicSession(this);
         Analyze();
@@ -62,7 +62,10 @@ public sealed class EditorSession
     public string? Moving { get; private set; }
     public float PlacingRotation { get; private set; }
     public Placement? Ghost { get; private set; }
+    /// <summary>Pieza principal de la selección (la última elegida); Selection trae todas las de Ctrl+clic o Ctrl+A.</summary>
     public string? Selected { get; private set; }
+    public IReadOnlyList<string> Selection => _selection;
+    private List<string> _selection = [];
     public string? SelectedWire { get; private set; }
     public Terminal? WireStart { get; private set; }
     public string WireColor { get; set; } = WireColors[0].Name;
@@ -84,6 +87,8 @@ public sealed class EditorSession
     private Vec3? _cursor;
 
     public Guide? Guide { get; private set; }
+    /// <summary>Ruta de la guía abierta; con el paso, va a montaje.json al guardar y se reabre al cargar.</summary>
+    public string? GuidePath { get; private set; }
     /// <summary>Paso que el alumno tiene delante; avanza con GuideNext solo cuando se cumple.</summary>
     public int GuideStep { get; private set; }
     public GuideProgress? GuideProgress => Guide is { } g ? GuideRunner.Evaluate(g, Views.Circuit, _catalog) : null;
@@ -156,14 +161,41 @@ public sealed class EditorSession
         return Mode == EditorMode.Move || _moveCandidate is not null;
     }
 
-    /// <summary>Botón soltado: clic si no se arrastró o si se estaba moviendo una pieza. Devuelve si hubo clic.</summary>
-    public bool ReleaseAt(Ray ray, Point2 screen)
+    /// <summary>Botón soltado: clic si no se arrastró o si se estaba moviendo una pieza; con extend (Ctrl) el clic añade o quita de la selección. Devuelve si hubo clic.</summary>
+    public bool ReleaseAt(Ray ray, Point2 screen, bool extend = false)
     {
         bool click = _pressed && (Mode == EditorMode.Move || !Dragged(screen));
         _pressed = false;
         _moveCandidate = null;
-        if (click) Click(ray);
+        if (click && extend && Mode == EditorMode.Select) ToggleSelect(ray);
+        else if (click) Click(ray);
         return click;
+    }
+
+    /// <summary>Ctrl+clic: la pieza bajo el rayo entra en la selección o sale de ella; los cables no se multiseleccionan.</summary>
+    public void ToggleSelect(Ray ray)
+    {
+        if (Pick(ray) is not { } reference) return;
+        if (!_selection.Remove(reference)) _selection.Add(reference);
+        Selected = _selection.Count > 0 ? _selection[^1] : null;
+        SelectedWire = null;
+        Notice = null;
+        Revision++;
+    }
+
+    /// <summary>Ctrl+A: todas las piezas colocadas.</summary>
+    public void SelectAll()
+    {
+        _selection = Views.Layout.Placements.Select(p => p.Reference).ToList();
+        Selected = _selection.Count > 0 ? _selection[^1] : null;
+        SelectedWire = null;
+        Revision++;
+    }
+
+    private void Select(string? reference)
+    {
+        Selected = reference;
+        _selection = reference is null ? [] : [reference];
     }
 
     private bool Dragged(Point2 screen) => MathF.Abs(screen.X - _press.X) + MathF.Abs(screen.Y - _press.Y) > DragThreshold;
@@ -180,7 +212,7 @@ public sealed class EditorSession
         Placing = Views.Circuit.Component(reference).DefinitionId;
         PlacingRotation = p.RotationDegrees;
         Ghost = p;
-        Selected = reference;
+        Select(reference);
         SelectedWire = null;
         Revision++;
         return true;
@@ -237,7 +269,7 @@ public sealed class EditorSession
         {
             case EditorMode.Place when Placing is { } id && Ghost?.Anchor is { } anchor:
                 if (!Fits(Ghost, _catalog.Get(id), null)) return;
-                Selected = Views.AddComponent(id, anchor3D: anchor, rotation3D: PlacingRotation);
+                Select(Views.AddComponent(id, anchor3D: anchor, rotation3D: PlacingRotation));
                 SelectedWire = null;
                 Mode = EditorMode.Select;
                 Placing = null;
@@ -268,9 +300,9 @@ public sealed class EditorSession
                 break;
             case EditorMode.Select:
                 // El icono de aviso flota sobre la pieza, fuera de su caja: pulsarlo la selecciona.
-                if (WarningIconAt(ray) is { } icon) { Selected = icon.Reference; SelectedWire = null; break; }
+                if (WarningIconAt(ray) is { } icon) { Select(icon.Reference); SelectedWire = null; break; }
                 SelectedWire = PickWire(ray);
-                Selected = SelectedWire is null ? Pick(ray) : null;
+                Select(SelectedWire is null ? Pick(ray) : null);
                 // Un pulsador o interruptor se abre y cierra con el clic.
                 if (Selected is { } s && Views.Circuit.Component(s) is { } c && _catalog.Get(c.DefinitionId).Electrical.Model == ElectricalModel.Switch)
                     Views.SetClosed(s, !c.Closed);
@@ -285,7 +317,7 @@ public sealed class EditorSession
     public void SelectAt(Ray ray)
     {
         SelectedWire = PickWire(ray);
-        Selected = SelectedWire is null ? Pick(ray) : null;
+        Select(SelectedWire is null ? Pick(ray) : null);
         Revision++;
     }
 
@@ -303,18 +335,19 @@ public sealed class EditorSession
             var def = _catalog.Get(Views.Circuit.Component(reference).DefinitionId);
             var rotation = (p.RotationDegrees + 90) % 360;
             if (!Fits(AutoPlace3D.PlacementAt(Board, def, reference, anchor, rotation), def, reference)) return;
-            Views.Place3D(reference, anchor, rotation);
+            Views.Place3D(reference, anchor, rotation, $"girar {reference}");
         }
         else return;
         Changed();
     }
 
+    /// <summary>Supr: quita toda la selección (un paso de deshacer) o el cable seleccionado.</summary>
     public void DeleteSelected()
     {
-        if (Selected is { } reference) Views.RemoveComponent(reference);
+        if (_selection.Count > 0) Views.RemoveComponents(_selection);
         else if (SelectedWire is { } wire) Views.Disconnect3D(wire);
         else return;
-        Selected = null;
+        Select(null);
         SelectedWire = null;
         Changed();
     }
@@ -339,7 +372,7 @@ public sealed class EditorSession
     public IEnumerable<SceneInstance> Instances()
     {
         foreach (var p in Views.Layout.Placements)
-            yield return new SceneInstance(p.Reference, Views.Circuit.Component(p.Reference).DefinitionId, p.Position.ToNumerics(), p.RotationDegrees, p.Reference == Selected, false);
+            yield return new SceneInstance(p.Reference, Views.Circuit.Component(p.Reference).DefinitionId, p.Position.ToNumerics(), p.RotationDegrees, _selection.Contains(p.Reference), false);
         if (Ghost is { } g && Placing is { } id && (Moving is null || g.Anchor != Views.Layout.PlacementOf(Moving)?.Anchor || g.RotationDegrees != Views.Layout.PlacementOf(Moving)?.RotationDegrees))
             yield return new SceneInstance(Moving ?? "?", id, g.Position.ToNumerics(), g.RotationDegrees, false, true);
     }
@@ -434,11 +467,21 @@ public sealed class EditorSession
         return new Aabb(Vector3.From(min), Vector3.From(max));
     }
 
-    public void OpenGuide(Guide? guide)
+    public void OpenGuide(Guide? guide, string? path = null)
     {
         Guide = guide;
+        GuidePath = guide is null ? null : path;
         GuideStep = 0;
         Revision++;
+    }
+
+    /// <summary>Color que la convención sugiere para un cable que sale de ese terminal (rojo con alimentación, negro con tierra), o null.</summary>
+    public string? SuggestedWireColor(Terminal terminal) => WireColorPolicy.Suggest(RolesOf(terminal));
+
+    private IEnumerable<PinRole> RolesOf(Terminal t)
+    {
+        IEnumerable<PinRef> pins = t.Pin is { } p ? [p] : AutoPlace3D.Nets(Views.Circuit, Views.Layout, _catalog).PinsOf(t);
+        return pins.Select(pin => _catalog.Get(Views.Circuit.Component(pin.Component).DefinitionId).Pin(pin.Pin).Role);
     }
 
     /// <summary>Pasa al paso siguiente si el actual está cumplido y queda alguno.</summary>
@@ -478,9 +521,25 @@ public sealed class EditorSession
             if (TerminalPosition(Terminal.Of(pin)) is { } p) yield return p;
     }
 
-    public void Save(Stream stream, byte[]? thumbnailPng) => UnicompFile.Save(stream, Views.Assembly, thumbnailPng);
+    /// <summary>Guarda el montaje con la guía y el paso en curso (no pasan por deshacer: se escriben aquí).</summary>
+    public void Save(Stream stream, byte[]? thumbnailPng)
+    {
+        Views.Assembly.GuidePath = GuidePath;
+        Views.Assembly.GuideStep = GuideStep;
+        UnicompFile.Save(stream, Views.Assembly, thumbnailPng);
+    }
 
-    public void Load(Stream stream) => Reset(new CircuitViews(_catalog, UnicompFile.Load(stream)));
+    /// <summary>Abre un montaje; si guarda una guía que existe, la reabre en su paso.</summary>
+    public void Load(Stream stream)
+    {
+        Reset(new CircuitViews(_catalog, UnicompFile.Load(stream)));
+        var a = Views.Assembly;
+        if (a.GuidePath is { } path && File.Exists(path))
+        {
+            OpenGuide(GuideJson.ReadFile(path), path);
+            GuideStep = Math.Clamp(a.GuideStep, 0, Math.Max(0, Guide!.Steps.Count - 1));
+        }
+    }
 
     /// <summary>Montaje nuevo y vacío, sin guía; la historia empieza de cero.</summary>
     public void Clear() => Reset(new CircuitViews(_catalog));
@@ -488,12 +547,10 @@ public sealed class EditorSession
     private void Reset(CircuitViews views)
     {
         Views = views;
-        Board = new Breadboard(Views.Layout.Board ?? BreadboardKind.Points830);
         Cancel();
-        Selected = null;
+        Select(null);
         SelectedWire = null;
-        Guide = null;
-        GuideStep = 0;
+        OpenGuide(null);
         Analyze();
     }
 
@@ -602,7 +659,8 @@ public sealed class EditorSession
 
     private void AfterHistory()
     {
-        if (Selected is { } s && Views.Layout.PlacementOf(s) is null) Selected = null;
+        _selection.RemoveAll(r => Views.Layout.PlacementOf(r) is null);
+        if (Selected is { } s && !_selection.Contains(s)) Selected = _selection.Count > 0 ? _selection[^1] : null;
         if (SelectedWire is { } w && Views.Layout.Wires.All(x => x.Id != w)) SelectedWire = null;
         WireStart = null;
         Changed();
@@ -619,6 +677,7 @@ public sealed class EditorSession
 
     private void Analyze()
     {
+        Board = Views.Layout.NewBoard() ?? new Breadboard(BreadboardKind.Points830);
         _analyzed = (Views, Views.ElectricalVersion);
         Warnings = CircuitAnalysis.Warnings(Views.Circuit, _catalog, Views.Layout);
         Live.Set(Views.Circuit);

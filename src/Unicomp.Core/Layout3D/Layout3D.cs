@@ -13,9 +13,14 @@ public sealed record LayoutWire(string Id, Terminal A, Terminal B, string? Color
 public sealed class Layout3D
 {
     public BreadboardKind? Board { get; set; } = BreadboardKind.Points830;
+    /// <summary>Rieles partidos por la mitad (D-005); se guarda desde el formato 2.</summary>
+    public bool SplitRails { get; set; }
     public List<Placement> Placements { get; init; } = [];
     public List<LayoutWire> Wires { get; init; } = [];
     public int NextWireId { get; set; } = 1;
+
+    /// <summary>La protoboard de este montaje, o null si no tiene.</summary>
+    public Breadboard? NewBoard() => Board is { } kind ? new Breadboard(kind) { SplitRails = SplitRails } : null;
 
     public Placement? PlacementOf(string reference) => Placements.FirstOrDefault(p => p.Reference == reference);
 

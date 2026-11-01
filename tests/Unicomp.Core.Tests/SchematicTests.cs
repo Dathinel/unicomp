@@ -39,7 +39,7 @@ public class SchematicTests
     {
         var catalog = TestCatalog.Create();
         Assert.Equal("330 Ω", SymbolShapes.ValueText(catalog.Get("resistencia_330"), null));
-        Assert.Equal("4.7 kΩ", SymbolShapes.ValueText(catalog.Get("resistencia_330"), 4700));
+        Assert.Equal("4,7 kΩ", SymbolShapes.ValueText(catalog.Get("resistencia_330"), 4700));
         Assert.Equal("5 V", SymbolShapes.ValueText(catalog.Get("fuente_dc"), null));
         Assert.Equal("", SymbolShapes.ValueText(catalog.Get("led_5mm_rojo"), null));
     }
