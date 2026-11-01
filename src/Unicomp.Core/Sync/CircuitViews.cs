@@ -19,7 +19,7 @@ public sealed class CircuitViews(ComponentCatalog catalog, Assembly assembly)
 
     public CircuitViews(ComponentCatalog catalog) : this(catalog, new Assembly()) { }
 
-    public string AddComponent(string definitionId, Point2? schematicPosition = null, Hole? anchor3D = null, double? value = null)
+    public string AddComponent(string definitionId, Point2? schematicPosition = null, Hole? anchor3D = null, double? value = null, float rotation3D = 0)
     {
         var def = Catalog.Get(definitionId);
         var reference = "";
@@ -28,7 +28,7 @@ public sealed class CircuitViews(ComponentCatalog catalog, Assembly assembly)
             reference = Circuit.NewReference(def.ReferencePrefix);
             Circuit.Components.Add(new ComponentInstance(reference, definitionId, value));
             if (schematicPosition is { } p) Schematic.Place(new SymbolPlacement(reference, p));
-            if (anchor3D is { } h) Plug(reference, h, 0);
+            if (anchor3D is { } h) Plug(reference, h, rotation3D);
         });
         return reference;
     }
@@ -75,7 +75,7 @@ public sealed class CircuitViews(ComponentCatalog catalog, Assembly assembly)
         var board = new Breadboard(Layout.Board ?? throw new InvalidOperationException("El montaje no tiene protoboard."));
         var def = Catalog.Get(Circuit.Component(reference).DefinitionId);
         var old = Layout.PlacementOf(reference) is { } p ? Layout3D.AutoPlace3D.PinHoles(p, def).ToList() : [];
-        Layout.Place(new Layout3D.Placement(reference, board.Position(anchor), rotationDegrees, anchor));
+        Layout.Place(Layout3D.AutoPlace3D.PlacementAt(board, def, reference, anchor, rotationDegrees));
         // Los cables que llegaban a la columna de un pin siguen al pin a su columna nueva.
         var moved = Layout3D.AutoPlace3D.PinHoles(Layout.PlacementOf(reference)!, def).ToDictionary(x => x.Pin, x => x.Hole);
         Terminal Follow(Terminal t)

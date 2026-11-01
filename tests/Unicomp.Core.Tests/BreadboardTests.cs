@@ -1,4 +1,5 @@
 using Unicomp.Core.Circuit;
+using Unicomp.Core.Geometry;
 using Unicomp.Core.Nets;
 
 namespace Unicomp.Core.Tests;
@@ -45,9 +46,18 @@ public class BreadboardTests
         var a1 = board.Position(new Hole("a", 1));
         var a2 = board.Position(new Hole("a", 2));
         Assert.Equal(Breadboard.Pitch, a2.X - a1.X, 1e-6f);
-        Assert.Equal(-0.003f, a1.Z, 1e-6f);
-        Assert.Equal(0.003f, board.Position(new Hole("f", 1)).Z, 1e-6f);
-        Assert.Equal(-0.0132f, board.Position(new Hole("e", 1)).Z, 1e-6f);
+        // Catálogo: columna 1 en x0_mm = -78,74; fila a en y = -13,97 de Blender (= +z en glTF); riel rojo superior en 21,59.
+        Assert.Equal(-0.07874f, a1.X, 1e-6f);
+        Assert.Equal(0.01397f, a1.Z, 1e-6f);
+        Assert.Equal(-0.00381f, board.Position(new Hole("f", 1)).Z, 1e-6f);
+        Assert.Equal(0.00381f, board.Position(new Hole("e", 1)).Z, 1e-6f);
+        Assert.Equal(-0.02159f, board.Position(new Hole("top+", 1)).Z, 1e-6f);
+        Assert.Equal(-0.07366f, board.Position(new Hole("top+", 1)).X, 1e-6f);
+        Assert.Equal(-0.05842f, board.Position(new Hole("top+", 6)).X, 1e-6f);
+        Assert.Equal(0.07366f, board.Position(new Hole("top+", 50)).X, 1e-6f);
+        var (nearest, distance) = board.NearestHole(new Vector3(-0.0780f, 0.004f, 0.0135f));
+        Assert.Equal(new Hole("a", 1), nearest);
+        Assert.InRange(distance, 0, 0.001f);
         var rail = board.NearestRailHole("bot-", 34);
         Assert.InRange(MathF.Abs(board.Position(rail).X - board.Position(new Hole("a", 34)).X), 0, Breadboard.Pitch);
     }

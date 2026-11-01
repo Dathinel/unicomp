@@ -6,8 +6,10 @@ namespace Unicomp.Core.Geometry;
 /// <summary>Cámara que orbita alrededor de un punto (y arriba, mano derecha); matrices listas para Direct3D con <c>row_major</c> en HLSL.</summary>
 public sealed class OrbitCamera
 {
-    public const float MinDistance = 0.2f;
-    public const float MaxDistance = 50f;
+    public const float MinDistance = 0.02f;
+    public const float MaxDistance = 5f;
+    public const float Near = 0.005f;
+    public const float Far = 20f;
     private const float MaxPitch = MathF.PI / 2 - 0.01f;
 
     public Vec3 Target { get; set; }
@@ -18,7 +20,7 @@ public sealed class OrbitCamera
     /// <summary>Elevación en radianes, acotada para no pasar por el cenit.</summary>
     public float Pitch { get; set; } = 0.5f;
 
-    public float Distance { get; set; } = 4f;
+    public float Distance { get; set; } = 0.3f;
 
     public float FieldOfView { get; set; } = MathF.PI / 4;
 
@@ -48,8 +50,18 @@ public sealed class OrbitCamera
         Target += (-deltaX * Right + deltaY * Up) * visibleHeight;
     }
 
+    /// <summary>Rayo que sale del ojo por un punto de la pantalla en coordenadas normalizadas (-1..1, y arriba).</summary>
+    public Ray Ray(float ndcX, float ndcY, float aspect)
+    {
+        Matrix4x4.Invert(View * Projection(aspect), out var inverse);
+        var near = Vector4.Transform(new Vector4(ndcX, ndcY, 0, 1), inverse);
+        var far = Vector4.Transform(new Vector4(ndcX, ndcY, 1, 1), inverse);
+        var target = new Vec3(far.X, far.Y, far.Z) / far.W - new Vec3(near.X, near.Y, near.Z) / near.W;
+        return new Ray(Position, Vec3.Normalize(target));
+    }
+
     public Matrix4x4 View => Matrix4x4.CreateLookAt(Position, Target, Vec3.UnitY);
 
     public Matrix4x4 Projection(float aspect) =>
-        Matrix4x4.CreatePerspectiveFieldOfView(FieldOfView, aspect, 0.05f, 200f);
+        Matrix4x4.CreatePerspectiveFieldOfView(FieldOfView, aspect, Near, Far);
 }

@@ -1,0 +1,27 @@
+using System.IO.Compression;
+
+namespace Unicomp.Core.Serialization;
+
+/// <summary>Archivo .unicomp: zip con montaje.json y, si hay, miniatura.png.</summary>
+public static class UnicompFile
+{
+    public const string Extension = ".unicomp";
+    private const string AssemblyEntry = "montaje.json";
+    private const string ThumbnailEntry = "miniatura.png";
+
+    public static void Save(Stream stream, Assembly assembly, byte[]? thumbnailPng)
+    {
+        using var zip = new ZipArchive(stream, ZipArchiveMode.Create, leaveOpen: true);
+        using (var writer = new StreamWriter(zip.CreateEntry(AssemblyEntry).Open())) writer.Write(AssemblyJson.Write(assembly));
+        if (thumbnailPng is { Length: > 0 })
+            using (var entry = zip.CreateEntry(ThumbnailEntry, CompressionLevel.NoCompression).Open()) entry.Write(thumbnailPng);
+    }
+
+    public static Assembly Load(Stream stream)
+    {
+        using var zip = new ZipArchive(stream, ZipArchiveMode.Read, leaveOpen: true);
+        var entry = zip.GetEntry(AssemblyEntry) ?? throw new InvalidDataException($"El archivo no trae {AssemblyEntry}.");
+        using var reader = new StreamReader(entry.Open());
+        return AssemblyJson.Read(reader.ReadToEnd());
+    }
+}

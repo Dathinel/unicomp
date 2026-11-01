@@ -1,0 +1,144 @@
+using Vec3 = System.Numerics.Vector3;
+using Unicomp.Core.Catalog;
+using Unicomp.Core.Editor;
+using Unicomp.Core.Geometry;
+using Unicomp.Core.Nets;
+
+namespace Unicomp.Core.Tests;
+
+public class EditorSessionTests
+{
+    private static readonly Breadboard Board = new(BreadboardKind.Points830);
+
+    /// <summary>Rayo vertical hacia abajo sobre un hueco (con un desvío opcional en metros).</summary>
+    private static Ray Over(Hole hole, float dx = 0, float dz = 0)
+    {
+        var p = Board.Position(hole);
+        return new Ray(new Vec3(p.X + dx, 0.2f, p.Z + dz), -Vec3.UnitY);
+    }
+
+    [Fact]
+    public void Place_snaps_to_the_nearest_hole_rotates_and_commits_with_undo()
+    {
+        var s = new EditorSession(TestCatalog.Create());
+        s.BeginPlace("resistencia_330");
+        Assert.True(s.MoveCursor(Over(new Hole("c", 10), dx: 0.0008f)));
+        Assert.Equal(new Hole("c", 10), s.Ghost!.Anchor);
+        Assert.Empty(s.Views.Circuit.Components);
+        s.Rotate();
+        Assert.Equal(90, s.Ghost!.RotationDegrees);
+        s.Click(Over(new Hole("c", 10)));
+        Assert.Equal(EditorMode.Select, s.Mode);
+        Assert.Equal("R1", s.Selected);
+        var placement = s.Views.Layout.PlacementOf("R1")!;
+        Assert.Equal(new Hole("c", 10), placement.Anchor);
+        Assert.Equal(90, placement.RotationDegrees);
+        // Girada 90°, el segundo pin baja cuatro filas en la misma columna en vez de cuatro columnas.
+        var holes = Layout3D.AutoPlace3D.PinHoles(placement, s.Views.Catalog.Get("resistencia_330")).ToDictionary(x => x.Pin, x => x.Hole);
+        Assert.Equal(new Hole("c", 10), holes["1"]);
+        Assert.Equal(10, holes["2"].Column);
+        Assert.NotEqual("c", holes["2"].Row);
+        Assert.Equal("1 componentes, 0 cables", s.Status);
+        s.Undo();
+        Assert.Empty(s.Views.Circuit.Components);
+        Assert.Null(s.Selected);
+        s.Redo();
+        Assert.Single(s.Views.Circuit.Components);
+    }
+
+    [Fact]
+    public void Select_by_ray_then_delete()
+    {
+        var s = new EditorSession(TestCatalog.Create());
+        s.BeginPlace("led_5mm_rojo");
+        s.MoveCursor(Over(new Hole("b", 20)));
+        s.Click(Over(new Hole("b", 20)));
+        s.Click(Over(new Hole("b", 50)));
+        Assert.Null(s.Selected);
+        s.Click(Over(new Hole("b", 20)));
+        Assert.Equal("LED1", s.Selected);
+        Assert.Contains(s.Instances(), i => i.Reference == "LED1" && i.Selected);
+        s.DeleteSelected();
+        Assert.Empty(s.Views.Circuit.Components);
+        Assert.Empty(s.Instances());
+    }
+
+    [Fact]
+    public void Wire_mode_joins_two_holes_and_highlights_the_net()
+    {
+        var s = new EditorSession(TestCatalog.Create());
+        s.BeginPlace("resistencia_330");
+        s.MoveCursor(Over(new Hole("c", 10)));
+        s.Click(Over(new Hole("c", 10)));
+        s.BeginPlace("led_5mm_rojo");
+        s.MoveCursor(Over(new Hole("c", 30)));
+        s.Click(Over(new Hole("c", 30)));
+        s.BeginWire();
+        s.WireColor = "amarillo";
+        s.Click(Over(new Hole("a", 14)));
+        Assert.NotNull(s.WireStart);
+        s.Click(Over(new Hole("a", 31)));
+        Assert.Null(s.WireStart);
+        var wire = Assert.Single(s.Views.Layout.Wires);
+        Assert.Equal("amarillo", wire.Color);
+        var route = Assert.Single(s.Wires());
+        Assert.InRange(route.Route.Length, 0.04f, 0.2f);
+        // R1.2 (columna 14) y LED1.A (columna 31) quedan en la misma red lógica.
+        Assert.True(s.Views.Circuit.Connected(new("R1", "2"), new("LED1", "A")));
+        s.MoveCursor(Over(new Hole("e", 14)));
+        Assert.Equal(new Hole("e", 14), s.HoverHole);
+        Assert.Equal(10, s.HoverNet.Count);
+        Assert.Contains(new Hole("b", 31), s.HoverNet);
+        Assert.Equal("2 componentes, 1 cables", s.Status);
+        Assert.Equal(4, s.PinLabels().Count());
+    }
+
+    [Fact]
+    public void Save_and_load_round_trip_keeps_the_assembly_and_thumbnail()
+    {
+        var s = new EditorSession(TestCatalog.Create());
+        s.BeginPlace("resistencia_330");
+        s.MoveCursor(Over(new Hole("c", 10)));
+        s.Click(Over(new Hole("c", 10)));
+        using var file = new MemoryStream();
+        s.Save(file, [1, 2, 3]);
+        file.Position = 0;
+        using (var zip = new System.IO.Compression.ZipArchive(file, System.IO.Compression.ZipArchiveMode.Read, true))
+        {
+            Assert.NotNull(zip.GetEntry("montaje.json"));
+            Assert.Equal(3, zip.GetEntry("miniatura.png")!.Length);
+        }
+        file.Position = 0;
+        var other = new EditorSession(TestCatalog.Create());
+        other.Load(file);
+        Assert.Equal(new Hole("c", 10), other.Views.Layout.PlacementOf("R1")!.Anchor);
+        Assert.Equal(EditorMode.Select, other.Mode);
+    }
+
+    [Fact]
+    public void Bounds_come_from_blender_box_and_anchor_pin_plugs_into_hole()
+    {
+        var def = new ComponentDefinition("Resistencia_330", "Resistencia 330", "basicos", "R",
+            [new("1", PinKind.Leg, new(-0.00508f, -0.008f, 0), new(0, -1, 0)), new("2", PinKind.Leg, new(0.00508f, -0.008f, 0), new(0, -1, 0))],
+            new ElectricalSpec(ElectricalModel.Resistor, 330), new SymbolDefinition(SymbolKind.Resistor),
+            new Footprint(Breadboard.Pitch, [new("1", 0, 0), new("2", 4, 0)]))
+        { SizeMm = [11.2f, 2.5f, 12.3f], MinMm = [-5.6f, -1.3f, -8.0f] };
+        Assert.Equal(-0.0056f, def.Bounds!.Value.Min.X, 1e-6f);
+        Assert.Equal(-0.008f, def.Bounds!.Value.Min.Y, 1e-6f);
+        Assert.Equal(-0.0012f, def.Bounds!.Value.Min.Z, 1e-6f);
+        Assert.Equal(0.0043f, def.Bounds!.Value.Max.Y, 1e-6f);
+        Assert.Equal(0.0013f, def.Bounds!.Value.Max.Z, 1e-6f);
+        // Al clavar, la pata 1 queda en el hueco (menos lo que entra) y el cuerpo encima de la protoboard.
+        var placed = Layout3D.AutoPlace3D.PlacementAt(Board, def, "R1", new Hole("c", 10), 0);
+        var pin1 = Layout3D.AutoPlace3D.PinPosition(placed, def.Pin("1")).Position;
+        Assert.Equal(Board.Position(new Hole("c", 10)).X, pin1.X, 1e-5f);
+        Assert.Equal(-Layout3D.AutoPlace3D.PlugDepth, pin1.Y, 1e-5f);
+
+        // Sin huella se apoya sobre el hueco por la base de su caja.
+        var module = new ComponentDefinition("FC-51", "FC-51", "sensores", "S",
+            [new("OUT", PinKind.Male, new(0.0232f, 0.00287f, 0.00254f), new(1, 0, 0))],
+            new ElectricalSpec(ElectricalModel.None), new SymbolDefinition(SymbolKind.Module))
+        { SizeMm = [39.2f, 14.0f, 10.4f], MinMm = [-16.0f, -7.0f, -2.5f] };
+        Assert.Equal(0.0025f, Layout3D.AutoPlace3D.PlacementAt(Board, module, "S1", new Hole("c", 10), 0).Position.Y, 1e-5f);
+    }
+}

@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using Unicomp.Core.Geometry;
 
 namespace Unicomp.Core.Catalog;
@@ -66,6 +67,12 @@ public sealed record ComponentDefinition(
     /// <summary>Caja envolvente y su esquina mínima en mm, marco de Blender (z arriba).</summary>
     public IReadOnlyList<float>? SizeMm { get; init; }
     public IReadOnlyList<float>? MinMm { get; init; }
+    /// <summary>Caja envolvente en metros y glTF (y arriba): Blender (x, y, z) -> (x, z, -y).</summary>
+    [JsonIgnore]
+    public Aabb? Bounds =>
+        SizeMm is { Count: 3 } s && MinMm is { Count: 3 } m
+            ? new Aabb(new Vector3(m[0], m[2], -(m[1] + s[1])) * 0.001f, new Vector3(m[0] + s[0], m[2] + s[2], -m[1]) * 0.001f)
+            : null;
     public IReadOnlyList<NamedPoint>? Anchors { get; init; }
     public IReadOnlyList<NamedPoint>? Pivots { get; init; }
     /// <summary>Props sueltas de la colección de Blender (la protoboard trae su rejilla).</summary>

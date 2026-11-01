@@ -1,0 +1,66 @@
+using Vec3 = System.Numerics.Vector3;
+
+namespace Unicomp.Core.Geometry;
+
+/// <summary>Caja alineada con los ejes, en metros (con el Vector3 propio para que entre en el JSON del catálogo).</summary>
+public readonly record struct Aabb(Vector3 Min, Vector3 Max)
+{
+    /// <summary>La caja girada sobre y y desplazada, vuelta a alinear con los ejes.</summary>
+    public Aabb Placed(Vec3 position, float rotationDegrees)
+    {
+        var min = new Vec3(float.MaxValue);
+        var max = new Vec3(float.MinValue);
+        for (int i = 0; i < 8; i++)
+        {
+            var local = new Vector3((i & 1) == 0 ? Min.X : Max.X, (i & 2) == 0 ? Min.Y : Max.Y, (i & 4) == 0 ? Min.Z : Max.Z);
+            var corner = local.RotateY(rotationDegrees).ToNumerics() + position;
+            min = Vec3.Min(min, corner);
+            max = Vec3.Max(max, corner);
+        }
+        return new Aabb(Vector3.From(min), Vector3.From(max));
+    }
+}
+
+/// <summary>Rayo de picking: origen y dirección unitaria.</summary>
+public readonly record struct Ray(Vec3 Origin, Vec3 Direction)
+{
+    public Vec3 At(float t) => Origin + Direction * t;
+
+    /// <summary>Distancia a lo largo del rayo hasta el plano horizontal y = <paramref name="y"/>, o null si es paralelo o queda detrás.</summary>
+    public float? HitPlaneY(float y)
+    {
+        if (MathF.Abs(Direction.Y) < 1e-8f) return null;
+        float t = (y - Origin.Y) / Direction.Y;
+        return t >= 0 ? t : null;
+    }
+
+    /// <summary>Distancia hasta la entrada en la caja (método de las losas), o null si no la toca.</summary>
+    public float? HitAabb(Aabb box)
+    {
+        float tMin = 0, tMax = float.MaxValue;
+        for (int axis = 0; axis < 3; axis++)
+        {
+            float o = Axis(Origin, axis), d = Axis(Direction, axis), lo = Axis(box.Min.ToNumerics(), axis), hi = Axis(box.Max.ToNumerics(), axis);
+            if (MathF.Abs(d) < 1e-9f)
+            {
+                if (o < lo || o > hi) return null;
+                continue;
+            }
+            float t1 = (lo - o) / d, t2 = (hi - o) / d;
+            if (t1 > t2) (t1, t2) = (t2, t1);
+            tMin = MathF.Max(tMin, t1);
+            tMax = MathF.Min(tMax, t2);
+            if (tMin > tMax) return null;
+        }
+        return tMin;
+    }
+
+    /// <summary>Distancia mínima del punto al rayo (hacia delante).</summary>
+    public float DistanceTo(Vec3 point)
+    {
+        float t = MathF.Max(0, Vec3.Dot(point - Origin, Direction));
+        return Vec3.Distance(At(t), point);
+    }
+
+    private static float Axis(Vec3 v, int axis) => axis == 0 ? v.X : axis == 1 ? v.Y : v.Z;
+}

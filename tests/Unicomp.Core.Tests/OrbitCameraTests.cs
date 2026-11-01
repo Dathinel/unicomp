@@ -22,10 +22,20 @@ public class OrbitCameraTests
     {
         var camera = new OrbitCamera();
         Matrix4x4 p = camera.Projection(16f / 9);
-        Vector4 near = Vector4.Transform(new Vector4(0, 0, -0.05f, 1), p);
-        Vector4 far = Vector4.Transform(new Vector4(0, 0, -200f, 1), p);
+        Vector4 near = Vector4.Transform(new Vector4(0, 0, -OrbitCamera.Near, 1), p);
+        Vector4 far = Vector4.Transform(new Vector4(0, 0, -OrbitCamera.Far, 1), p);
         Assert.Equal(0, near.Z / near.W, 1e-4);
         Assert.Equal(1, far.Z / far.W, 1e-4);
+    }
+
+    [Fact]
+    public void Ray_through_screen_center_points_at_the_target()
+    {
+        var camera = new OrbitCamera { Target = new Vector3(0.1f, 0, 0.2f), Distance = 1 };
+        Ray ray = camera.Ray(0, 0, 16f / 9);
+        Assert.Equal(camera.Position, ray.Origin);
+        Assert.Equal(1, ray.Direction.Length(), 1e-4);
+        Assert.InRange(ray.DistanceTo(camera.Target), 0, 1e-3f);
     }
 
     [Fact]

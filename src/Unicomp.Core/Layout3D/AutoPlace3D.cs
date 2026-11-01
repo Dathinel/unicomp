@@ -9,6 +9,8 @@ namespace Unicomp.Core.Layout3D;
 public static class AutoPlace3D
 {
     private const float OffBoardSpacing = 0.03f;
+    /// <summary>Lo que entra la pata en el hueco al clavar.</summary>
+    public const float PlugDepth = 0.004f;
     private static readonly string[] AnchorRows = ["c", "j"];
 
     public static void Fill(Circuit.Circuit circuit, Layout3D layout, ComponentCatalog catalog)
@@ -36,7 +38,7 @@ public static class AutoPlace3D
                     var anchor = new Hole(row, col);
                     var holes = def.Footprint.Pins.Select(fp => Shift(anchor, fp.ColumnOffset, fp.RowOffset)).ToList();
                     if (!holes.All(h => board.IsValid(h) && !used.Contains(h))) continue;
-                    placed = new Placement(c.Reference, board.Position(anchor), 0, anchor);
+                    placed = PlacementAt(board, def, c.Reference, anchor, 0);
                     // Se reserva la columna entera de cada pin: así quedan huecos libres para los cables que lleguen.
                     foreach (var h in holes)
                         foreach (var free in Breadboard.TerminalRows.Where(r => SameSide(r, h.Row))) used.Add(new Hole(free, h.Column));
@@ -78,11 +80,40 @@ public static class AutoPlace3D
         ArgumentNullException.ThrowIfNull(placement);
         ArgumentNullException.ThrowIfNull(definition);
         if (placement.Anchor is not { } anchor || definition.Footprint is null) yield break;
-        foreach (var fp in definition.Footprint.Pins) yield return (fp.Pin, Shift(anchor, fp.ColumnOffset, fp.RowOffset));
+        foreach (var fp in definition.Footprint.Pins) yield return (fp.Pin, Shift(anchor, fp.ColumnOffset, fp.RowOffset, placement.RotationDegrees));
     }
 
-    private static Hole Shift(Hole anchor, int columns, int rows)
+    /// <summary>Dónde queda el origen del componente con su pin de anclaje (el de huella 0,0) en el hueco; sin huella, apoyado sobre el hueco.</summary>
+    public static Placement PlacementAt(Breadboard board, ComponentDefinition definition, string reference, Hole anchor, float rotationDegrees)
     {
+        ArgumentNullException.ThrowIfNull(board);
+        ArgumentNullException.ThrowIfNull(definition);
+        var hole = board.Position(anchor);
+        Vector3 offset;
+        if (definition.Footprint is { } fp)
+        {
+            var anchorPin = fp.Pins.FirstOrDefault(p => p is { ColumnOffset: 0, RowOffset: 0 }) ?? fp.Pins[0];
+            offset = definition.Pin(anchorPin.Pin).Position.RotateY(rotationDegrees) * -1 - new Vector3(0, PlugDepth, 0);
+        }
+        else
+        {
+            offset = new Vector3(0, -(definition.Bounds?.Min.Y ?? 0), 0);
+        }
+        return new Placement(reference, hole + offset, rotationDegrees, anchor);
+    }
+
+    /// <summary>Posición y dirección de salida de un pin en el mundo.</summary>
+    public static (Vector3 Position, Vector3 Direction) PinPosition(Placement placement, PinDefinition pin)
+    {
+        ArgumentNullException.ThrowIfNull(placement);
+        ArgumentNullException.ThrowIfNull(pin);
+        return (placement.Position + pin.Position.RotateY(placement.RotationDegrees), pin.Direction.RotateY(placement.RotationDegrees));
+    }
+
+    private static Hole Shift(Hole anchor, int columns, int rows, float rotationDegrees = 0)
+    {
+        // Cuartos de vuelta sobre y: +x pasa a -z, que es el sentido en que crecen las filas.
+        for (int q = ((int)MathF.Round(rotationDegrees / 90) % 4 + 4) % 4; q > 0; q--) (columns, rows) = (-rows, columns);
         var r = Array.IndexOf(Breadboard.TerminalRows, anchor.Row) + rows;
         var row = r >= 0 && r < Breadboard.TerminalRows.Length ? Breadboard.TerminalRows[r] : "?";
         return new Hole(row, anchor.Column + columns);
@@ -129,7 +160,6 @@ public static class AutoPlace3D
         if (t.Hole is { } h) return board is null ? null : (board.Position(h), Vector3.Up);
         var pin = t.Pin!.Value;
         if (layout.PlacementOf(pin.Component) is not { } p) return null;
-        var def = catalog.Get(circuit.Component(pin.Component).DefinitionId).Pin(pin.Pin);
-        return (p.Position + def.Position.RotateY(p.RotationDegrees), def.Direction.RotateY(p.RotationDegrees));
+        return PinPosition(p, catalog.Get(circuit.Component(pin.Component).DefinitionId).Pin(pin.Pin));
     }
 }

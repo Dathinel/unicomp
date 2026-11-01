@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Barra de título propia; a la izquierda el catálogo, al centro el visor 3D y abajo la barra de estado. -->
+<!-- Barra de título propia; a la izquierda el catálogo, al centro la barra de herramientas y el visor 3D, abajo la barra de estado. -->
 <Window
     x:Class="Unicomp.App.MainWindow"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
@@ -7,8 +7,18 @@
     Title="Unicomp">
 
     <Grid Background="{ThemeResource ApplicationPageBackgroundThemeBrush}">
+        <Grid.KeyboardAccelerators>
+            <KeyboardAccelerator Key="R" Invoked="OnRotateKey" />
+            <KeyboardAccelerator Key="Delete" Invoked="OnDeleteKey" />
+            <KeyboardAccelerator Key="Escape" Invoked="OnCancelKey" />
+            <KeyboardAccelerator Key="Z" Modifiers="Control" Invoked="OnUndoKey" />
+            <KeyboardAccelerator Key="Y" Modifiers="Control" Invoked="OnRedoKey" />
+            <KeyboardAccelerator Key="O" Modifiers="Control" Invoked="OnOpenKey" />
+            <KeyboardAccelerator Key="S" Modifiers="Control" Invoked="OnSaveKey" />
+        </Grid.KeyboardAccelerators>
         <Grid.RowDefinitions>
             <RowDefinition Height="32" />
+            <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
@@ -21,22 +31,29 @@
             <TextBlock Text="Unicomp" Margin="12,0" VerticalAlignment="Center" FontWeight="SemiBold" />
         </Grid>
 
-        <Border Grid.Row="1" Background="{ThemeResource LayerFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="0,0,1,0">
+        <Border Grid.Row="1" Grid.RowSpan="2" Background="{ThemeResource LayerFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="0,0,1,0">
             <Grid>
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="*" />
                 </Grid.RowDefinitions>
-                <TextBlock Text="Catálogo" Margin="12,8" Style="{ThemeResource BodyStrongTextBlockStyle}" />
-                <ListView x:Name="CatalogList" Grid.Row="1" SelectionChanged="OnCatalogSelected" />
+                <TextBlock Text="Catálogo (clic para colocar)" Margin="12,8" Style="{ThemeResource BodyStrongTextBlockStyle}" />
+                <ListView x:Name="CatalogList" Grid.Row="1" SelectionMode="None" IsItemClickEnabled="True" ItemClick="OnCatalogClick" />
             </Grid>
         </Border>
 
-        <SwapChainPanel x:Name="Viewport" Grid.Row="1" Grid.Column="1"
+        <StackPanel Grid.Row="1" Grid.Column="1" Orientation="Horizontal" Spacing="8" Padding="8,4" Background="{ThemeResource LayerFillColorDefaultBrush}">
+            <Button Content="Abrir…" Click="OnOpen" />
+            <Button Content="Guardar…" Click="OnSave" />
+            <ToggleButton x:Name="WireButton" Content="Cable" Click="OnWireToggle" />
+            <StackPanel x:Name="Palette" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center" />
+        </StackPanel>
+
+        <SwapChainPanel x:Name="Viewport" Grid.Row="2" Grid.Column="1"
                         PointerPressed="OnPointerPressed" PointerMoved="OnPointerMoved" PointerReleased="OnPointerReleased"
                         PointerCaptureLost="OnPointerReleased" PointerWheelChanged="OnPointerWheel" />
 
-        <TextBlock x:Name="StatusText" Grid.Row="2" Grid.ColumnSpan="2" Margin="12,4" Style="{ThemeResource CaptionTextBlockStyle}"
+        <TextBlock x:Name="StatusText" Grid.Row="3" Grid.ColumnSpan="2" Margin="12,4" Style="{ThemeResource CaptionTextBlockStyle}"
                    Text="Arrastra con el botón izquierdo para orbitar, la rueda acerca y el botón derecho o central desplaza." />
     </Grid>
 </Window>

@@ -15,6 +15,10 @@ public readonly record struct Vector3(float X, float Y, float Z)
     public static Vector3 Subtract(Vector3 a, Vector3 b) => a - b;
     public static Vector3 Multiply(Vector3 a, float s) => a * s;
 
+    public System.Numerics.Vector3 ToNumerics() => new(X, Y, Z);
+
+    public static Vector3 From(System.Numerics.Vector3 v) => new(v.X, v.Y, v.Z);
+
     /// <summary>Gira alrededor del eje y (grados, sentido antihorario visto desde arriba).</summary>
     public Vector3 RotateY(float degrees)
     {

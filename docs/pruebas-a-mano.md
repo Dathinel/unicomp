@@ -15,11 +15,16 @@ La app nunca se ha abierto con nadie delante: todo lo de abajo está sin confirm
 - Arrastrar con el derecho o el central desplaza la vista.
 - Quieto, la app no debe gastar GPU (Administrador de tareas).
 
-## Elegir un componente
+## Armar
 
-1. Clic en `FC-51 · sensores`: el cubo se cambia por el sensor, encajado al tamaño de la vista, con sus colores (placa azul, LED, potenciómetro). La barra de estado dice triángulos, medidas en mm y KB.
-2. Clic en `Protoboard 830 · basicos`: tiene que cargar en menos de un segundo y verse con sus 830 huecos y rótulos.
-3. Clic en `Resistencia 330 · basicos`: las bandas de color tienen que distinguirse.
-4. Prueba un par más de cada categoría. Lo que se ve mal (caras que faltan, colores raros, piezas giradas) apúntalo con el nombre: lo arreglo en el exportador o en el lector.
+Al abrir se ve la Protoboard 830 en el centro (en vez del cubo) y la barra de estado dice «0 componentes, 0 cables».
 
-Qué no hay todavía: texturas (las serigrafías salen en color plano), etiquetas de pines, colocar en la protoboard ni cables.
+1. **Colocar:** clic en `Resistencia 330 · basicos`. Al mover el ratón sobre la protoboard aparece la resistencia en verde siguiendo al hueco más cercano (sus dos patas a cuatro columnas). `R` la gira 90° (las patas pasan a dos filas de la misma columna). Clic la clava y queda resaltada en amarillo; `Esc` antes del clic cancela. Repite con `LED 5mm Rojo` y con `FC-51 · sensores` (el FC-51 no tiene patas hacia abajo: se apoya sobre el hueco).
+2. **Seleccionar y borrar:** clic sobre una pieza la resalta (la barra dice «Seleccionado R1»); clic en el vacío la suelta. `Supr` borra la seleccionada. `Ctrl+Z` deshace y `Ctrl+Y` rehace cada colocación, giro, borrado o cable.
+3. **Cablear:** botón «Cable» (o volver a pulsarlo para salir). Elige un color de la paleta (rojo, negro, amarillo, verde, azul, blanco). Clic en un hueco (queda una marca naranja) y clic en otro hueco o en un pin: aparece un tubo del color elegido con forma de arco. El contador de cables sube. Clic en un pin del FC-51 y en un hueco: el cable sale por el lado del header.
+4. **Red resaltada:** sin botones pulsados, al pasar el ratón por un hueco se marcan en cian los 5 huecos de su tira (o todo el riel) y las tiras unidas por cables hueco-hueco.
+5. **Etiquetas:** acerca con la rueda hasta estar a menos de 12 cm: sobre cada pin de cada pieza aparece su nombre (GND, OUT, VCC, 1, 2, A, K) de cara a la cámara. Al alejar desaparecen.
+6. **Guardar y abrir:** «Guardar…» (o `Ctrl+S`) pide un `.unicomp`; es un zip con `montaje.json` y `miniatura.png` (ábrelo con 7-Zip para verlo). «Abrir…» (o `Ctrl+O`) lo carga y los contadores vuelven.
+7. Orbitar sigue igual: arrastrar con el izquierdo gira (no cuenta como clic si te mueves más de 4 px), la rueda acerca, el derecho desplaza.
+
+Qué no hay todavía: texturas (las serigrafías salen en color plano), seleccionar o borrar un cable ya tendido, aviso de colisión entre piezas, cable que siga al ratón antes del segundo clic.
