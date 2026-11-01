@@ -2,6 +2,7 @@ using Microsoft.UI.Windowing;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
 using Rodaje.App.Services;
 using Rodaje.App.Shell;
 using Unicomp.App.Services.Settings;
@@ -26,6 +27,7 @@ internal sealed partial class MainWindow : Window, IShellHost
     private readonly SettingsStore _settings;
     private readonly nint _hwnd;
     private EditorServices? _services;
+    private TitleBarDragRegion.Rect? _dragRegion;
     private bool _closed;
 
     public MainWindow(SettingsStore settings, bool selfTest, bool measure)
@@ -37,6 +39,11 @@ internal sealed partial class MainWindow : Window, IShellHost
         SetUpTitleBar();
         SetUpShortcuts();
         RestoreLayout();
+        ThemeResources.ApplyRequestedTheme(Root);
+        ThemeResources.ThemeChanged += OnThemeChanged;
+        ThemeResources.FollowWindows(DispatcherQueue, () => _settings.Current);
+        SizeChanged += (_, _) => ApplyUiScale();
+        Root.Loaded += (_, _) => ApplyUiScale();
         FillPalette();
         TitleBar.ActionInvoked += Invoke;
         Catalog.Picked += OnCatalogPicked;
@@ -50,7 +57,7 @@ internal sealed partial class MainWindow : Window, IShellHost
         BenchSplitter.Resized += (_, size) => { _settings.Current.BenchShare = BenchLayout.ShareOf(size, Root.ActualHeight); _settings.Current.BenchCollapsed = false; ApplyBenchShare(); };
         BenchSplitter.DoubleClicked += (_, _) => ToggleBench();
         Root.SizeChanged += (_, e) => { FitSidePanels(e.NewSize.Width); ApplyBenchShare(); UpdateDragRegion(); };
-        Closed += (_, _) => { _closed = true; _services?.Session.Live.Dispose(); Canvas.Assembly.StopRendering(); };
+        Closed += (_, _) => { _closed = true; ThemeResources.ThemeChanged -= OnThemeChanged; _services?.Session.Live.Dispose(); Canvas.Assembly.StopRendering(); };
         LoadCatalog();
         SetUpSelfTest(selfTest, measure);
         SetView(_settings.Current.DefaultView);
@@ -169,7 +176,7 @@ internal sealed partial class MainWindow : Window, IShellHost
 
     /// <summary>
     /// La barra de título propia. La región de arrastre no se deja a <c>SetTitleBar</c>: se calcula en píxeles con
-    /// <see cref="TitleBarDragRegion"/> (B7 le pasará la escala de la interfaz) al cambiar el tamaño de la ventana o de la barra.
+    /// <see cref="TitleBarDragRegion"/> (con la escala de la interfaz) al cambiar el tamaño de la ventana o de la barra.
     /// </summary>
     private void SetUpTitleBar()
     {
@@ -179,13 +186,34 @@ internal sealed partial class MainWindow : Window, IShellHost
         AppWindow.SetIcon(Path.Combine(AppContext.BaseDirectory, IconFileName));
         bar.ButtonBackgroundColor = ThemeResources.Color("TransparentColor");
         bar.ButtonInactiveBackgroundColor = ThemeResources.Color("TransparentColor");
+        ApplyTitleBarColors();
+        TitleBar.DragRegion.Loaded += (_, _) => UpdateDragRegion();
+        TitleBar.DragRegion.SizeChanged += (_, _) => UpdateDragRegion();
+    }
+
+    // Los botones de la ventana (minimizar, maximizar, cerrar) siguen al tema, también cuando cambia en caliente.
+    private void ApplyTitleBarColors()
+    {
+        AppWindowTitleBar bar = AppWindow.TitleBar;
         bar.ButtonForegroundColor = ThemeResources.SolidColor("TextBrush");
         bar.ButtonHoverForegroundColor = ThemeResources.SolidColor("TextBrush");
         bar.ButtonHoverBackgroundColor = ThemeResources.SolidColor("ControlHoverBrush");
         bar.ButtonPressedBackgroundColor = ThemeResources.SolidColor("ControlPressedBrush");
         bar.ButtonInactiveForegroundColor = ThemeResources.SolidColor("TextMutedBrush");
-        TitleBar.DragRegion.Loaded += (_, _) => UpdateDragRegion();
-        TitleBar.DragRegion.SizeChanged += (_, _) => UpdateDragRegion();
+    }
+
+    private void OnThemeChanged(object? sender, EventArgs e)
+    {
+        if (_closed)
+        {
+            return;
+        }
+
+        ThemeResources.ApplyRequestedTheme(Root);
+        DialogGate.ApplyTheme();
+        ApplyTitleBarColors();
+        Canvas.Assembly.ApplyAppearance();
+        Canvas.Schematic.Redraw();
     }
 
     private void UpdateDragRegion()
@@ -199,9 +227,46 @@ internal sealed partial class MainWindow : Window, IShellHost
         uint dpi = GetDpiForWindow((TerraFX.Interop.Windows.HWND)_hwnd);
         Windows.Foundation.Point origin = TitleBar.DragRegion.TransformToVisual(Root).TransformPoint(new Windows.Foundation.Point(0, 0));
         AppWindowTitleBar bar = AppWindow.TitleBar;
-        TitleBarDragRegion.Rect? region = TitleBarDragRegion.Compute(origin.X, origin.Y, TitleBar.DragRegion.ActualWidth, TitleBar.DragRegion.ActualHeight,
-            1.0, Math.Max(1u, dpi) / 96.0, AppWindow.ClientSize.Width, bar.LeftInset, bar.RightInset);
-        bar.SetDragRectangles(region is { } r ? [new RectInt32(r.X, r.Y, r.Width, r.Height)] : []);
+        _dragRegion = TitleBarDragRegion.Compute(origin.X, origin.Y, TitleBar.DragRegion.ActualWidth, TitleBar.DragRegion.ActualHeight,
+            _settings.Current.UiScale / 100.0, Math.Max(1u, dpi) / 96.0, AppWindow.ClientSize.Width, bar.LeftInset, bar.RightInset);
+        bar.SetDragRectangles(_dragRegion is { } r ? [new RectInt32(r.X, r.Y, r.Width, r.Height)] : []);
+    }
+
+    /// <summary>
+    /// Escala de la interfaz (Preferencias, Ver › Escala): la raíz se dibuja escalada y mide el tamaño de la ventana
+    /// dividido por la escala, así todo se recoloca de verdad. Los diálogos y menús flotantes quedan al 100 % (patrón de Rodaje).
+    /// </summary>
+    private void ApplyUiScale()
+    {
+        double scale = _settings.Current.UiScale / 100.0;
+        if (scale == 1 && Root.RenderTransform is null)
+        {
+            UpdateDragRegion();
+            return;
+        }
+
+        uint dpi = GetDpiForWindow((TerraFX.Interop.Windows.HWND)_hwnd);
+        double width = AppWindow.ClientSize.Width * 96.0 / Math.Max(1u, dpi);
+        double height = AppWindow.ClientSize.Height * 96.0 / Math.Max(1u, dpi);
+        if (scale == 1 || width <= 0 || height <= 0)
+        {
+            Root.RenderTransform = null;
+            Root.Width = double.NaN;
+            Root.Height = double.NaN;
+            Root.HorizontalAlignment = HorizontalAlignment.Stretch;
+            Root.VerticalAlignment = VerticalAlignment.Stretch;
+        }
+        else
+        {
+            Root.RenderTransform = new ScaleTransform { ScaleX = scale, ScaleY = scale };
+            Root.HorizontalAlignment = HorizontalAlignment.Left;
+            Root.VerticalAlignment = VerticalAlignment.Top;
+            Root.Width = width / scale;
+            Root.Height = height / scale;
+        }
+
+        // La barra no cambia de tamaño al escalar (la raíz mide lo mismo dividido por la escala): la región se recalcula aquí.
+        UpdateDragRegion();
     }
 
     private void RestoreLayout()

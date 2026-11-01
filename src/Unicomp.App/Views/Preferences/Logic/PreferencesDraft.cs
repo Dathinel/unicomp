@@ -1,0 +1,62 @@
+using Unicomp.App.Services.Settings;
+
+namespace Unicomp.App.Views.Preferences.Logic;
+
+/// <summary>
+/// Lo que edita el diálogo de Preferencias (diseno.md §3.9): trabaja sobre un <see cref="AppSettings.Clone"/> y Guardar
+/// copia solo estos campos a los ajustes vivos (la ventana, los paneles, los recientes y lo del primer arranque no se tocan).
+/// </summary>
+public static class PreferencesDraft
+{
+    public static IReadOnlyList<(string Setting, string Label)> ThemeChoices { get; } =
+    [
+        (AppSettings.GraphiteTheme, "Grafito"), (AppSettings.LightTheme, "Claro"),
+        (AppSettings.FollowWindowsTheme, "Seguir a Windows"), (AppSettings.HighContrastTheme, "Alto contraste"),
+    ];
+
+    public static IReadOnlyList<(string Label, double Speed)> Speeds { get; } =
+        [("Tiempo real", 1), ("Lento (×0,1)", 0.1), ("Lo más rápido posible", 0)];
+
+    public static IReadOnlyList<(string Label, CanvasView View)> Views { get; } =
+        [("Montaje", CanvasView.Assembly), ("Esquema", CanvasView.Schematic), ("Dividido", CanvasView.Split)];
+
+    /// <summary>La velocidad más cercana de <see cref="Speeds"/>, por si el archivo trae otra.</summary>
+    public static int SpeedIndex(double speed)
+    {
+        int best = 0;
+        for (int i = 1; i < Speeds.Count; i++)
+        {
+            if (Math.Abs(Speeds[i].Speed - speed) < Math.Abs(Speeds[best].Speed - speed))
+            {
+                best = i;
+            }
+        }
+
+        return best;
+    }
+
+    public static void Commit(AppSettings draft, AppSettings target)
+    {
+        ArgumentNullException.ThrowIfNull(draft);
+        ArgumentNullException.ThrowIfNull(target);
+        target.Theme = draft.Theme;
+        target.AccentColor = draft.AccentColor;
+        target.UiScale = draft.UiScale;
+        target.StudentName = draft.StudentName;
+        target.Subject = draft.Subject;
+        target.ShowStartPage = draft.ShowStartPage;
+        target.DefaultView = draft.DefaultView;
+        target.ShowGrid = draft.ShowGrid;
+        target.ShowPinLabels = draft.ShowPinLabels;
+        target.AnimateFlow = draft.AnimateFlow;
+        target.Presentation = draft.Presentation;
+        target.OpenBenchOnMeasure = draft.OpenBenchOnMeasure;
+        target.SimulationStepMicros = draft.SimulationStepMicros;
+        target.SimulationSpeed = draft.SimulationSpeed;
+        target.Sound = draft.Sound;
+        target.AutosaveMinutes = draft.AutosaveMinutes;
+        target.CheckForUpdates = draft.CheckForUpdates;
+        target.DefaultBoard = draft.DefaultBoard;
+        target.Normalize();
+    }
+}

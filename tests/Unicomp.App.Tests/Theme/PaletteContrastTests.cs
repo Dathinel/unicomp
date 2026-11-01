@@ -13,7 +13,7 @@ public sealed class PaletteContrastTests
     public void GrafitoYClaroCumplenAAEnCadaPareja()
     {
         var failures = new List<string>();
-        foreach ((string name, IReadOnlyDictionary<string, uint> theme) in new[] { ("Grafito", Themes.Graphite), ("Claro", Themes.Light) })
+        foreach ((string name, IReadOnlyDictionary<string, uint> theme) in new[] { ("Grafito", Themes.Graphite), ("Claro", Themes.Light), ("Alto contraste", Themes.HighContrast) })
         {
             foreach ((string fg, string bg, double minimum) in Themes.ContrastPairs)
             {
@@ -27,6 +27,26 @@ public sealed class PaletteContrastTests
 
         Assert.Empty(failures);
         Assert.Empty(Themes.Light.Keys.Except(Themes.Graphite.Keys));
+        Assert.Empty(Themes.HighContrast.Keys.Except(Themes.Graphite.Keys));
+    }
+
+    [Fact]
+    public void ElTemaDeLosAjustesSeResuelveYElAcentoPropioTraeSuFamilia()
+    {
+        Assert.Same(Themes.Light, Themes.Resolve(AppSettings.FollowWindowsTheme, windowsIsLight: true));
+        Assert.Same(Themes.Graphite, Themes.Resolve(AppSettings.FollowWindowsTheme, windowsIsLight: false));
+        Assert.Same(Themes.HighContrast, Themes.Resolve(AppSettings.HighContrastTheme, windowsIsLight: false));
+        Assert.Same(Themes.HighContrast, Themes.Resolve(AppSettings.LightTheme, windowsIsLight: true, windowsHighContrast: true));
+        Assert.Same(Themes.Graphite, Themes.Resolve("lo que sea", windowsIsLight: true));
+
+        IReadOnlyDictionary<string, uint> blue = Themes.WithAccent(Themes.Light, 0xFF4F9DDE);
+        Assert.True(ColorMath.Contrast(blue["AccentColor"], Themes.Light["PanelColor"]) >= ColorMath.UiContrast);
+        Assert.True(ColorMath.Contrast(blue["AccentForegroundColor"], blue["AccentColor"]) >= ColorMath.TextContrast);
+        Assert.Equal(0x4D, ColorMath.Alpha(blue["AccentSubtleColor"]));
+        Assert.True(ColorMath.Luminance(blue["AccentHoverColor"]) < ColorMath.Luminance(blue["AccentColor"]));
+        Assert.Equal(Themes.Light["PanelColor"], blue["PanelColor"]);
+        Assert.Equal("#4F9DDE", ColorMath.ToHex(0xFF4F9DDE));
+        Assert.Equal("#4D4F9DDE", ColorMath.ToHex(0x4D4F9DDE));
     }
 
     [Fact]

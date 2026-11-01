@@ -123,6 +123,20 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
 
     public void Invalidate() => _dirty = true;
 
+    /// <summary>Tras cambiar el tema o Presentación: fondo del lienzo, rejilla (su color va en la malla) y cables (más gruesos en Presentación).</summary>
+    public void ApplyAppearance()
+    {
+        if (_renderer is not null)
+        {
+            _renderer.Background = ThemeResources.Vector("CanvasColor");
+        }
+
+        _grid?.Dispose();
+        _grid = null;
+        _sceneRevision = -1;
+        _dirty = true;
+    }
+
     private EditorSession? Session => _services?.Session;
 
     private void StartRendering()
@@ -383,10 +397,11 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
         _sceneRevision = session.Revision;
         _wires?.Dispose();
         _markers?.Dispose();
-        var tubes = session.Wires().Select(w => (TubeMesh.Build(w.Route, WireRadius, w.Selected ? SelectedTint * WireColorOf(w.Color) : WireColorOf(w.Color)), Vec3.Zero)).ToList();
+        float radius = WireRadius * (_services!.Settings.Current.Presentation ? 1.6f : 1f);
+        var tubes = session.Wires().Select(w => (TubeMesh.Build(w.Route, radius, w.Selected ? SelectedTint * WireColorOf(w.Color) : WireColorOf(w.Color)), Vec3.Zero)).ToList();
         if (session.PendingWire() is { } pending)
         {
-            tubes.Add((TubeMesh.Build(pending.Route, WireRadius, WireColorOf(pending.Color)), Vec3.Zero));
+            tubes.Add((TubeMesh.Build(pending.Route, radius, WireColorOf(pending.Color)), Vec3.Zero));
         }
 
         _wires = tubes.Count == 0 ? null : _renderer!.Upload(TriangleMesh.Combine(tubes));

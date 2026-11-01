@@ -5,8 +5,8 @@ using Windows.UI;
 
 namespace Unicomp.App.Theme;
 
-/// <summary>Las claves de Palette.xaml y Typography.xaml desde el código; el 3D y el esquema leen aquí sus colores.</summary>
-internal static class ThemeResources
+/// <summary>Las claves de Palette.xaml y Typography.xaml desde el código; el 3D y el esquema leen aquí sus colores (que siguen al tema en caliente: <c>ThemeResources.Themes.cs</c>).</summary>
+internal static partial class ThemeResources
 {
     // Bajo Native AOT el cast directo del objeto WinRT falla (InvalidCastException): As<T> va por QueryInterface, como en Rodaje.
     public static Brush Brush(string key) => WinRT.CastExtensions.As<Brush>(Application.Current.Resources[key]);

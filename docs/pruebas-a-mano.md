@@ -34,6 +34,15 @@ La app nunca se ha abierto con nadie delante: todo lo de abajo está sin confirm
 4. **Rueda:** acerca hacia el punto que hay bajo el puntero (ese punto se queda quieto), también en cenital (7).
 5. **Aviso en la pieza:** monta un LED directo a la fuente sin resistencia: sobre el LED aparece un círculo tachado rojo (triángulo amarillo para los de severidad media, círculo con «i» para informativos). Al pasar el ratón sale un globo con la causa junto al puntero y la pista en la barra de estado; clic en el icono selecciona la pieza (con una pieza seleccionada el inspector lo dirá en B6).
 
+## Tras B7 (1-nov): temas en caliente y Preferencias, sin confirmar con ratón
+
+1. **Tema en caliente:** Archivo › Preferencias (Ctrl+,) › General › Tema: Claro. Sin pulsar Guardar, la ventana entera, el fondo del 3D, la rejilla, el esquema, la barra de título con sus botones y el propio diálogo pasan a claro; Cancelar devuelve Grafito; Guardar lo deja y sobrevive a reiniciar. Prueba Alto contraste (negro, blanco y cian) y Seguir a Windows (cambia el modo claro/oscuro en Ajustes de Windows con la app abierta: debe seguirlo sin reiniciar).
+2. **Menús y desplegables:** tras cambiar el tema, abre un menú de la barra de título, el desplegable del color del cable y una pista: salen en el tema nuevo, sin texto claro sobre fondo claro ni al revés.
+3. **Acento:** Preferencias › General › Elegir…: el selector cambia el verde de botones, pestañas, casillas y la marca de la barra de título al momento; con un acento flojo (amarillo claro) sobre Claro sale la nota «no llega a 3:1; se usa #…» y el color se oscurece solo. «Del tema» vuelve al verde.
+4. **Escala:** Ver › Escala › 125 %: todo crece (menús y diálogos no), la ventana se sigue pudiendo arrastrar por el centro de la barra de título y minimizar/maximizar/cerrar responden; al 90 % igual; el 3D no se ve borroso. Preferencias › Escala solo se aplica al Guardar.
+5. **Presentación:** Ctrl+Mayús+P: trazos del esquema el doble de gruesos, texto más grande, cables 3D más gordos; otra vez lo quita y sobrevive a reiniciar.
+6. **Preferencias:** las cinco pestañas (General, Lienzo, Simulación, Atajos, Avanzado). Lienzo › «Abrir el banco al medir» desmarcada: Medir ya no despliega el banco. Alumno y asignatura, protoboard por defecto y autoguardado se guardan. Atajos muestra la misma lista que F1 (las teclas no se cambian todavía).
+
 ## Orbitar
 
 - Arrastrar con el botón izquierdo gira alrededor de la protoboard; no debe pasar por el cenit ni dar la vuelta.

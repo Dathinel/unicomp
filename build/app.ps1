@@ -6,8 +6,10 @@
 #   ... -SoloPublicar    recompila si hace falta y no abre la app
 #   ... -Autoprueba      abre el exe con --autoprueba: arma LED + resistencia + fuente en la protoboard, simula, deja dist\autoprueba.png,
 #                        dist\autoprueba-alfa.png (render fuera de pantalla, fondo transparente), dist\autoprueba-cenital.png y
-#                        dist\autoprueba-fc51.png (protoboard con rótulos y FC-51 apoyado) y dist\autoprueba.txt (GPU, cuadros,
-#                        triángulos, ms) y se cierra solo
+#                        dist\autoprueba-fc51.png (protoboard con rótulos y FC-51 apoyado), dist\autoprueba-claro.png (la ventana
+#                        tras pasar al tema Claro en caliente), dist\autoprueba-preferencias.png (el diálogo de Preferencias) y
+#                        dist\autoprueba.txt (GPU, cuadros, triángulos, ms) y se cierra solo. El exe admite además --tema claro|grafito
+#                        para arrancar la autoprueba con ese tema
 #   ... -Medir           abre el exe con --medir: monta 20 piezas y 30 cables, mide fps, ediciones, pulsador y primer cuadro, deja
 #                        dist\medir.txt (cifras de docs\experimentos.md §5) y se cierra solo
 # Solo recompila si el exe falta o algún fuente de src\ es más nuevo que él. Sale con 0 si todo fue bien.
@@ -129,8 +131,10 @@ if ($Autoprueba) {
     $cenital = Join-Path $Raiz 'dist\autoprueba-cenital.png'
     $fc51 = Join-Path $Raiz 'dist\autoprueba-fc51.png'
     $catalogo = Join-Path $Raiz 'dist\autoprueba-catalogo.png'
+    $claro = Join-Path $Raiz 'dist\autoprueba-claro.png'
+    $preferencias = Join-Path $Raiz 'dist\autoprueba-preferencias.png'
     $txt = Join-Path $Raiz 'dist\autoprueba.txt'
-    Remove-Item -LiteralPath $png, $alfa, $cenital, $fc51, $catalogo, $txt -ErrorAction SilentlyContinue; Remove-Item -LiteralPath $fallos -Recurse -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath $png, $alfa, $cenital, $fc51, $catalogo, $claro, $preferencias, $txt -ErrorAction SilentlyContinue; Remove-Item -LiteralPath $fallos -Recurse -ErrorAction SilentlyContinue
     $p = Start-Process -FilePath $Exe -ArgumentList '--autoprueba' -PassThru
     $null = $p.Handle
     if (-not $p.WaitForExit(60000)) { $p.Kill(); Mal 'Unicomp no terminó la autoprueba en 60 s.'; exit 1 }
@@ -140,10 +144,11 @@ if ($Autoprueba) {
         if (Informe) { Get-Content -LiteralPath (Informe).FullName -Encoding UTF8 | ForEach-Object { Nota $_ } }
         exit 1
     }
-    if (-not (Test-Path -LiteralPath $png) -or -not (Test-Path -LiteralPath $alfa) -or -not (Test-Path -LiteralPath $cenital) -or -not (Test-Path -LiteralPath $fc51) -or -not (Test-Path -LiteralPath $catalogo) -or -not (Test-Path -LiteralPath $txt)) { Mal 'Faltan dist\autoprueba.png, dist\autoprueba-alfa.png, dist\autoprueba-cenital.png, dist\autoprueba-fc51.png, dist\autoprueba-catalogo.png o dist\autoprueba.txt.'; exit 1 }
+    $faltan = @($png, $alfa, $cenital, $fc51, $catalogo, $claro, $preferencias, $txt | Where-Object { -not (Test-Path -LiteralPath $_) })
+    if ($faltan.Count -gt 0) { Mal ('Faltan: ' + (($faltan | ForEach-Object { Corto $_ }) -join ', ') + '.'); exit 1 }
     Bien 'Autoprueba correcta:'
     Get-Content -LiteralPath $txt -Encoding UTF8 | ForEach-Object { Nota $_ }
-    Nota "Imagen: $(Corto $png); con fondo transparente (1920x1080): $(Corto $alfa); cenital: $(Corto $cenital); FC-51: $(Corto $fc51); catálogo: $(Corto $catalogo)"
+    Nota "Imagen: $(Corto $png); con fondo transparente (1920x1080): $(Corto $alfa); cenital: $(Corto $cenital); FC-51: $(Corto $fc51); catálogo: $(Corto $catalogo); Claro: $(Corto $claro); Preferencias: $(Corto $preferencias)"
     exit 0
 }
 

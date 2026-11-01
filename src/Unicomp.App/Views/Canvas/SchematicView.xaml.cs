@@ -26,6 +26,9 @@ internal sealed partial class SchematicView : UserControl, IEditorView
     private bool _panning;
     private bool _fitPending;
     private Point _lastPointer;
+    // Presentación (diseno.md §3.2): trazos ×2 y texto +2 pt.
+    private double _strokeScale = 1;
+    private double _textExtra;
 
     public SchematicView()
     {
@@ -94,6 +97,9 @@ internal sealed partial class SchematicView : UserControl, IEditorView
         Surface.Children.Clear();
         if (_session is null) return;
         var views = _session.Views;
+        bool presentation = _services?.Settings.Current.Presentation == true;
+        _strokeScale = presentation ? 2 : 1;
+        _textExtra = presentation ? 2 : 0;
         var guideBrush = ThemeResources.Brush("GuideMarkerBrush");
         var ink = ThemeResources.Brush("TextBrush");
         var accent = ThemeResources.Brush("SelectionBrush");
@@ -148,7 +154,7 @@ internal sealed partial class SchematicView : UserControl, IEditorView
         foreach (var w in views.Schematic.Wires)
         {
             var selected = w.WireId == _session.SelectedWire;
-            var line = new Polyline { Stroke = selected ? accent : wireBrush, StrokeThickness = 2 };
+            var line = new Polyline { Stroke = selected ? accent : wireBrush, StrokeThickness = 2 * _strokeScale };
             foreach (var p in _session.Points(w)) line.Points.Add(ToPx(p));
             Surface.Children.Add(line);
             if (!selected) continue;
@@ -175,10 +181,11 @@ internal sealed partial class SchematicView : UserControl, IEditorView
     }
 
     private void AddLine(Point a, Point b, Brush stroke, double width) =>
-        Surface.Children.Add(new Line { X1 = a.X, Y1 = a.Y, X2 = b.X, Y2 = b.Y, Stroke = stroke, StrokeThickness = width, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round });
+        Surface.Children.Add(new Line { X1 = a.X, Y1 = a.Y, X2 = b.X, Y2 = b.Y, Stroke = stroke, StrokeThickness = width * _strokeScale, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round });
 
     private void AddText(Point at, string text, double size, Brush brush, TextAlignment align, bool bold = false)
     {
+        size += _textExtra;
         var block = new TextBlock { Text = text, FontSize = size, Foreground = brush, FontWeight = bold ? Microsoft.UI.Text.FontWeights.SemiBold : Microsoft.UI.Text.FontWeights.Normal, Width = 160, TextAlignment = align };
         XamlCanvas.SetLeft(block, align switch { TextAlignment.Left => at.X, TextAlignment.Right => at.X - 160, _ => at.X - 80 });
         XamlCanvas.SetTop(block, at.Y - size * 0.7);
