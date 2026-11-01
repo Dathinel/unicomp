@@ -87,8 +87,19 @@ public sealed class AppSettings
     // Lienzo.
     public bool ShowGrid { get; set; } = true;
     public bool ShowPinLabels { get; set; }
-    /// <summary>Capas visibles (cables, etiquetas, avisos, marcadores); las que faltan se ven.</summary>
+    /// <summary>Capas visibles (<see cref="LayerWires"/>, <see cref="LayerLabels"/>, <see cref="LayerWarnings"/>, <see cref="LayerGuide"/>); las que faltan se ven.</summary>
     public Dictionary<string, bool> Layers { get; set; } = [];
+
+    public const string LayerWires = "cables";
+    public const string LayerLabels = "etiquetas";
+    public const string LayerWarnings = "avisos";
+    public const string LayerGuide = "guia";
+
+    /// <summary>La capa se ve (de fábrica, todas).</summary>
+    public bool LayerVisible(string layer) => !Layers.TryGetValue(layer, out bool visible) || visible;
+
+    /// <summary>Oculta la capa o la vuelve a mostrar; devuelve si queda visible.</summary>
+    public bool ToggleLayer(string layer) => Layers[layer] = !LayerVisible(layer);
     public bool AnimateFlow { get; set; } = true;
     public bool Sound { get; set; }
     /// <summary>Medir reabre el banco si está cerrado (B13).</summary>

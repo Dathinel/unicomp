@@ -4,6 +4,7 @@ using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Shapes;
+using Unicomp.App.Services.Settings;
 using Unicomp.App.Shell;
 using Unicomp.App.Theme;
 using Unicomp.App.Views.Canvas.Logic;
@@ -26,6 +27,7 @@ internal sealed partial class SchematicView : UserControl, IEditorView
     private bool _panning;
     private bool _fitPending;
     private Point _lastPointer;
+    private int _pressRevision;
     // Presentación (diseno.md §3.2): trazos ×2 y texto +2 pt.
     private double _strokeScale = 1;
     private double _textExtra;
@@ -118,8 +120,15 @@ internal sealed partial class SchematicView : UserControl, IEditorView
         var accent = ThemeResources.Brush("SelectionBrush");
         var pinBrush = ThemeResources.Brush("SchematicPinBrush");
         var wireBrush = ThemeResources.Brush("SchematicWireBrush");
+        var netBrush = ThemeResources.Brush("NetHighlightBrush");
         double micro = ThemeResources.Size("MicroFontSize"), caption = ThemeResources.Size("CaptionFontSize"), body = ThemeResources.Size("BodyFontSize");
         var selection = _session.Selection;
+        var settings = _services?.Settings.Current;
+        bool showLabels = settings?.LayerVisible(AppSettings.LayerLabels) != false;
+        bool showWires = settings?.LayerVisible(AppSettings.LayerWires) != false;
+        bool showWarnings = settings?.LayerVisible(AppSettings.LayerWarnings) != false;
+        bool showGuide = settings?.LayerVisible(AppSettings.LayerGuide) != false;
+        var net = _services?.Session.HighlightedNet() ?? new HashSet<PinRef>();
         foreach (var s in views.Schematic.Symbols)
         {
             var c = views.Circuit.Component(s.Reference);
@@ -128,7 +137,7 @@ internal sealed partial class SchematicView : UserControl, IEditorView
             var placed = _session.Placed(s);
             var stroke = selection.Contains(s.Reference) ? accent : ink;
             foreach (var l in shape.Lines) AddLine(ToPx(placed.ToWorld(l.A)), ToPx(placed.ToWorld(l.B)), stroke, 1.5);
-            if (Warned.Contains(s.Reference))
+            if (showWarnings && Warned.Contains(s.Reference))
             {
                 var (min, max) = shape.Bounds(placed);
                 var (a, b) = (ToPx(min), ToPx(max));
@@ -145,7 +154,7 @@ internal sealed partial class SchematicView : UserControl, IEditorView
                 XamlCanvas.SetLeft(dot, e.X - 3);
                 XamlCanvas.SetTop(dot, e.Y - 3);
                 Surface.Children.Add(dot);
-                if (HighlightPins.Contains(new PinRef(s.Reference, p.Name)))
+                if (showGuide && HighlightPins.Contains(new PinRef(s.Reference, p.Name)))
                 {
                     var ring = new Ellipse { Width = 14, Height = 14, Stroke = guideBrush, StrokeThickness = 2 };
                     XamlCanvas.SetLeft(ring, e.X - 7);
@@ -154,20 +163,31 @@ internal sealed partial class SchematicView : UserControl, IEditorView
                 }
                 if (p.Label is not null)
                 {
-                    var left = end.X < placed.Position.X;
-                    AddText(ToPx(new Point2(end.X + (left ? 0.6f : -0.6f), end.Y)), p.Label, micro, ink, left ? TextAlignment.Left : TextAlignment.Right);
+                    // El rótulo va hacia dentro del cuerpo (módulos) o hacia fuera (fuente).
+                    var toRight = (end.X < placed.Position.X) != p.LabelOutside;
+                    AddText(ToPx(new Point2(end.X + (toRight ? 0.6f : -0.6f), end.Y)), p.Label, micro, ink, toRight ? TextAlignment.Left : TextAlignment.Right);
                 }
             }
-            var label = ToPx(placed.ToWorld(shape.LabelAnchor));
+            if (!showLabels) continue;
+            var label = ToPx(_session.LabelPosition(placed, shape.LabelAnchor));
             var align = def.Symbol.Kind == Core.Catalog.SymbolKind.Source ? TextAlignment.Left : TextAlignment.Center;
             AddText(label, s.Reference, body, stroke, align, bold: true);
             var value = SymbolShapes.ValueText(def, c.Value);
             if (value.Length > 0) AddText(new Point(label.X, label.Y + 14), value, caption, ink, align);
         }
-        foreach (var w in views.Schematic.Wires)
+        // Conexiones del montaje sin cable dibujado (ratsnest): recta discontinua de pin a pin.
+        foreach (var w in showWires ? views.PendingConnections() : [])
+        {
+            var (a, b) = (ToPx(_session.PinEnd(w.A)), ToPx(_session.PinEnd(w.B)));
+            Surface.Children.Add(new Line { X1 = a.X, Y1 = a.Y, X2 = b.X, Y2 = b.Y, Stroke = net.Contains(w.A) ? netBrush : wireBrush, StrokeThickness = _strokeScale, StrokeDashArray = new DoubleCollection { 4, 3 } });
+        }
+        var logical = views.Circuit.Wires.ToDictionary(w => w.Id, w => w.A);
+        foreach (var w in showWires ? views.Schematic.Wires : [])
         {
             var selected = w.WireId == _session.SelectedWire;
-            var line = new Polyline { Stroke = selected ? accent : wireBrush, StrokeThickness = 2 * _strokeScale };
+            // El cable seleccionado va en acento y los demás de su red en NetHighlight, igual que sus tubos en el 3D.
+            var highlighted = !selected && logical.TryGetValue(w.WireId, out var pin) && net.Contains(pin);
+            var line = new Polyline { Stroke = selected ? accent : highlighted ? netBrush : wireBrush, StrokeThickness = (highlighted ? 3 : 2) * _strokeScale };
             foreach (var p in _session.Points(w)) line.Points.Add(ToPx(p));
             Surface.Children.Add(line);
             if (!selected) continue;
@@ -224,6 +244,7 @@ internal sealed partial class SchematicView : UserControl, IEditorView
         Root.CapturePointer(e.Pointer);
         if (_session is null) return;
         _panning = point.Properties.IsMiddleButtonPressed;
+        _pressRevision = _services!.Session.Revision;
         if (_panning || !point.Properties.IsLeftButtonPressed) return;
         if (_session.Press(ToGrid(point.Position), e.KeyModifiers.HasFlag(Windows.System.VirtualKeyModifiers.Control)) is { } status) Status(status);
         Redraw();
@@ -247,15 +268,16 @@ internal sealed partial class SchematicView : UserControl, IEditorView
         var point = e.GetCurrentPoint(Root);
         if (point.Properties.PointerUpdateKind == PointerUpdateKind.RightButtonReleased)
         {
-            // Clic derecho: selecciona lo que haya debajo y abre su menú (los mismos ids que el teclado).
+            // Clic derecho: selecciona lo que haya debajo y abre su menú (los mismos ids que el teclado); el 3D tiñe la red del cable elegido.
             _session.Select(ToGrid(point.Position));
-            Redraw();
+            Changed();
             _services!.Shell.ShowContextMenu(_session.SelectedWire is not null ? ContextTarget.Wire : _session.SelectedReference is not null ? ContextTarget.Component : ContextTarget.Empty, Root, point.Position);
             return;
         }
         var version = (_session.Views.ElectricalVersion, _session.Views.VisualVersion);
         if (_session.Release(ToGrid(point.Position)) is { } status) Status(status);
-        if ((_session.Views.ElectricalVersion, _session.Views.VisualVersion) != version) Changed();
+        // Cambió el montaje, o solo el cable elegido (desde Press): las dos vistas se repintan.
+        if ((_session.Views.ElectricalVersion, _session.Views.VisualVersion) != version || _services!.Session.Revision != _pressRevision) Changed();
         Redraw();
     }
 
@@ -276,7 +298,7 @@ internal sealed partial class SchematicView : UserControl, IEditorView
         if (_session is null || _session.BeginEditValue(ToGrid(e.GetPosition(Root))) is not { } text) return;
         var views = _session.Views;
         var reference = _session.EditingReference!;
-        var at = ToPx(views.Schematic.SymbolOf(reference)!.ToWorld(SymbolShapes.Of(views.Catalog.Get(views.Circuit.Component(reference).DefinitionId)).LabelAnchor));
+        var at = ToPx(views.Schematic.SymbolOf(reference)!.LabelAt(SymbolShapes.Of(views.Catalog.Get(views.Circuit.Component(reference).DefinitionId)).LabelAnchor));
         ValueBox.Text = text;
         ValueBox.Margin = new Thickness(Math.Max(0, at.X - 45), Math.Max(0, at.Y + 4), 0, 0);
         ValueBox.Visibility = Visibility.Visible;

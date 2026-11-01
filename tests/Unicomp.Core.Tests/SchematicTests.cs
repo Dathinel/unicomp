@@ -35,12 +35,17 @@ public class SchematicTests
     }
 
     [Fact]
-    public void The_seven_pin_supply_puts_plus_V1_on_top_minus_V1_below_and_wires_reach_them()
+    public void The_seven_pin_supply_puts_plus_V1_on_top_minus_V1_below_hides_mains_and_labels_the_rest()
     {
         var catalog = CatalogJson.ReadFile(Path.Combine(AppContext.BaseDirectory, "Datos", "catalogo.json"));
         var shape = SymbolShapes.Of(catalog.Get("Fuente_12V_5A"));
-        Assert.Equal(7, shape.Pins.Count);
-        Assert.Equal(7, shape.Pins.Select(p => p.End).Distinct().Count());
+        // Provisional (pendientes.md): L, N y PE no se dibujan; +V2 y −V2 van rotulados por fuera, a la izquierda y a paso entero.
+        Assert.Equal(["+V1", "-V1", "+V2", "-V2"], shape.Pins.Select(p => p.Name));
+        Assert.Equal(4, shape.Pins.Select(p => p.End).Distinct().Count());
+        Assert.Equal(new Point2(-1, -0.5f), shape.Pins[2].End);
+        Assert.Equal(new Point2(-1, 0.5f), shape.Pins[3].End);
+        Assert.All(shape.Pins.Skip(2), p => Assert.True(p.Label == p.Name && p.LabelOutside));
+        Assert.All(shape.Pins.Take(2), p => Assert.Null(p.Label));
 
         var views = new CircuitViews(catalog);
         var v = views.AddComponent("Fuente_12V_5A", new Point2(0, 0));
@@ -59,15 +64,15 @@ public class SchematicTests
         var catalog = CatalogJson.ReadFile(Path.Combine(AppContext.BaseDirectory, "Datos", "catalogo.json"));
         var views = new CircuitViews(catalog);
         var v = views.AddComponent("Fuente_12V_5A", new Point2(0, 0));
-        // -V2, L y N caen a -0,5, 0 y +0,5 del centro: en una rejilla entera compartían celda y el primer tramo salía en diagonal.
+        // +V2 y -V2 caen a -0,5 y +0,5 del centro: en una rejilla entera compartían celda y el primer tramo salía en diagonal.
         var ends = new Dictionary<string, Point2>();
-        foreach (var (pin, y) in new[] { ("-V2", -6f), ("L", 0f), ("N", 6f) })
+        foreach (var (pin, y) in new[] { ("+V2", -6f), ("-V2", 6f) })
         {
             var r = views.AddComponent("Resistencia_330", new Point2(-8, y));
             var wire = views.Connect(P(v, pin), P(r, "2"));
             ends[wire.Id] = AutoLayoutSchematic.PinPosition(P(v, pin), views.Circuit, views.Schematic, views.Catalog);
         }
-        Assert.Equal(3, views.Schematic.Wires.Count);
+        Assert.Equal(2, views.Schematic.Wires.Count);
         foreach (var w in views.Schematic.Wires)
         {
             var pts = w.Points;

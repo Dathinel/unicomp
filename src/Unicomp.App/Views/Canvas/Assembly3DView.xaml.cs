@@ -8,6 +8,7 @@ using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Rodaje.App.Services;
 using Unicomp.App.Gpu;
+using Unicomp.App.Services.Settings;
 using Unicomp.App.Shell;
 using Unicomp.App.Theme;
 using Unicomp.App.Views.Canvas.Logic;
@@ -58,6 +59,7 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
     private string? _tipText;
     private bool _exporting;
     private int _sceneRevision = -1;
+    private string _sceneLayers = "";
     private bool _dirty = true;
     private bool _rendering;
 
@@ -466,13 +468,13 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
         var labels = Camera.Distance < LabelDistance ? session.PinLabels().Select(l => (l.Text, l.Position)).ToList() : [];
         _renderer.DrawLabels(labels, 0.012f);
         // Rótulo con el valor propio sobre las piezas cuyo modelo no lo enseña (un cerámico a 47 nF); las resistencias ya lo dicen con las bandas.
-        var valueLabels = session.ValueLabels().Where(l => !banded.Contains(l.Reference)).Select(l => (l.Text, l.Position)).ToList();
+        var valueLabels = _services!.Settings.Current.LayerVisible(AppSettings.LayerLabels) ? session.ValueLabels().Where(l => !banded.Contains(l.Reference)).Select(l => (l.Text, l.Position)).ToList() : [];
         if (valueLabels.Count > 0)
         {
             _renderer.DrawLabels(valueLabels, 0.024f);
         }
 
-        foreach (var group in session.WarningIcons().GroupBy(w => w.Severity))
+        foreach (var group in (_services.Settings.Current.LayerVisible(AppSettings.LayerWarnings) ? session.WarningIcons() : []).GroupBy(w => w.Severity))
         {
             string key = group.Key switch { Severity.Error => "WarningError", Severity.Warning => "Warning", _ => "Info" };
             _renderer.DrawIcons(group.Select(w => (ThemeResources.Icon(key + "Glyph"), w.Position)).ToList(), WarningIconWidth, ThemeResources.Vector(key + "Color"));
@@ -491,16 +493,22 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
     private void RebuildDynamicMeshes()
     {
         var session = Session!;
-        if (session.Revision == _sceneRevision)
+        var settings = _services!.Settings.Current;
+        bool showWires = settings.LayerVisible(AppSettings.LayerWires), showGuide = settings.LayerVisible(AppSettings.LayerGuide);
+        string layers = $"{showWires}{showGuide}";
+        if (session.Revision == _sceneRevision && layers == _sceneLayers)
         {
             return;
         }
 
         _sceneRevision = session.Revision;
+        _sceneLayers = layers;
         _wires?.Dispose();
         _markers?.Dispose();
-        float radius = WireRadius * (_services!.Settings.Current.Presentation ? 1.6f : 1f);
-        var tubes = session.Wires().Select(w => (TubeMesh.Build(w.Route, radius, w.Selected ? SelectedTint * WireColorOf(w.Color) : WireColorOf(w.Color)), Vec3.Zero)).ToList();
+        float radius = WireRadius * (settings.Presentation ? 1.6f : 1f);
+        // El cable seleccionado se aclara; los de su red (o la del cable elegido en el esquema) se tiñen de NetHighlight.
+        var highlight = ThemeResources.Vector("NetHighlightColor");
+        var tubes = (showWires ? session.Wires() : []).Select(w => (TubeMesh.Build(w.Route, radius, w.Selected ? SelectedTint * WireColorOf(w.Color) : w.Highlighted ? highlight : WireColorOf(w.Color)), Vec3.Zero)).ToList();
         if (session.PendingWire() is { } pending)
         {
             tubes.Add((TubeMesh.Build(pending.Route, radius, WireColorOf(pending.Color)), Vec3.Zero));
@@ -536,7 +544,7 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
             }
         }
 
-        foreach (var g in session.GuideMarkers())
+        foreach (var g in showGuide ? session.GuideMarkers() : [])
         {
             marks.Add((Marker(g, 0.0028f, ThemeResources.Vector("GuideMarkerColor")), Vec3.Zero));
         }

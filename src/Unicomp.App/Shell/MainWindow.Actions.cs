@@ -215,7 +215,22 @@ internal sealed partial class MainWindow
             case "file.exit": UiTask.Run(ConfirmCloseAsync()); break;
             case "edit.undo": session.Undo(); Refresh(); break;
             case "edit.redo": session.Redo(); Refresh(); break;
-            case "edit.copy": UiTask.Run(CopyAsync()); break;
+            case "edit.copy":
+                if (Canvas.ShowingSchematic) Refresh(session.Schematic.Copy() ? "Copiado: Ctrl+V pega con referencias nuevas (cada vez un poco más abajo)." : "Selecciona símbolos para copiarlos (en el montaje, Ctrl+C copia la vista 3D como imagen).");
+                else UiTask.Run(CopyAsync());
+                break;
+            case "edit.cut":
+                if (Canvas.ShowingSchematic) Refresh(session.Schematic.Cut() ? "Cortado: Ctrl+V lo pega con referencias nuevas." : "Selecciona símbolos del esquema para cortarlos.");
+                else Hint("Cortar actúa sobre el esquema: pasa a Esquema (Ctrl+2) y selecciona símbolos.");
+                break;
+            case "edit.paste":
+            case "edit.duplicate":
+                if (!Canvas.ShowingSchematic) { Hint("Pegar y Duplicar actúan sobre el esquema: pasa a Esquema (Ctrl+2); en el montaje llegan en una ronda posterior."); break; }
+                IReadOnlyList<string> pasted = id == "edit.paste" ? session.Schematic.Paste() : session.Schematic.Duplicate();
+                Refresh(pasted.Count == 0 ? (id == "edit.paste" ? "Nada que pegar: copia símbolos del esquema con Ctrl+C." : "Selecciona símbolos para duplicarlos.") : $"{(id == "edit.paste" ? "Pegado" : "Duplicado")}: {string.Join(", ", pasted)} (Ctrl+Z lo deshace).");
+                break;
+            case "edit.nudge": Nudge(1); break;
+            case "edit.nudgeBig": Nudge((int)Core.Schematic.AutoLayoutSchematic.RowSpacing); break;
             case "edit.delete":
                 if (Canvas.ShowingSchematic) session.Schematic.DeleteSelected(); else session.DeleteSelected();
                 Refresh();
@@ -280,6 +295,10 @@ internal sealed partial class MainWindow
                 SyncModeButtons();
                 Hint(_settings.Current.ShowGrid ? "Rejilla visible." : "Rejilla oculta.");
                 break;
+            case "view.layerWires": ToggleLayer(AppSettings.LayerWires, "cables"); break;
+            case "view.layerLabels": ToggleLayer(AppSettings.LayerLabels, "etiquetas"); break;
+            case "view.layerWarnings": ToggleLayer(AppSettings.LayerWarnings, "avisos"); break;
+            case "view.layerGuide": ToggleLayer(AppSettings.LayerGuide, "marcadores de guía"); break;
             case "view.presentation":
                 _settings.Current.Presentation = !_settings.Current.Presentation;
                 ApplyAppearance();
@@ -311,6 +330,32 @@ internal sealed partial class MainWindow
             case "help.about": OpenAbout(); break;
             default: Hint("Esta acción llega en una ronda posterior."); break;
         }
+    }
+
+    /// <summary>Capas (diseno.md §3.3): oculta o muestra en las dos vistas; se guarda en ajustes.</summary>
+    private void ToggleLayer(string layer, string name)
+    {
+        bool visible = _settings.Current.ToggleLayer(layer);
+        Refresh($"Capa de {name} {(visible ? "visible" : "oculta")}.");
+    }
+
+    /// <summary>Flechas (y Mayús+flechas a saltos): mueven la selección del esquema en rejilla; la dirección es la tecla que lanzó la acción.</summary>
+    private void Nudge(int step)
+    {
+        const int Left = 0x25, Up = 0x26, Right = 0x27, Down = 0x28;
+        (int dx, int dy) = _router.LastChord?.Key switch { Left => (-1, 0), Right => (1, 0), Up => (0, -1), Down => (0, 1), _ => (0, 0) };
+        if (dx == 0 && dy == 0)
+        {
+            return;
+        }
+
+        if (!Canvas.ShowingSchematic)
+        {
+            Hint("Las flechas mueven la selección del esquema; en el montaje, arrastra la pieza a otro hueco.");
+            return;
+        }
+
+        if (Session!.Schematic.Nudge(dx * step, dy * step)) Refresh(); else Hint("Selecciona símbolos para moverlos con las flechas.");
     }
 
     /// <summary>Con un cable seleccionado en Montaje cambia su trazado (un paso de deshacer); si no, fija la forma de los cables nuevos.</summary>

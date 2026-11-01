@@ -45,6 +45,27 @@ public class CircuitViewsTests
     }
 
     [Fact]
+    public void A_connection_without_a_clean_route_stays_pending_until_the_blocking_symbol_moves()
+    {
+        var views = new CircuitViews(TestCatalog.Create());
+        var r = views.AddComponent("resistencia_330", new Point2(0, 0));
+        var led = views.AddComponent("led_5mm_rojo", new Point2(10, 0));
+        // La caja del módulo (x 7,5-10,5; y -5,5-9,5) tapa el extremo del pin A del LED (9, 0): no hay paso limpio.
+        var module = views.AddComponent("esp32_devkit_30p", new Point2(9, -5));
+        var wire = views.Connect(P(r, "2"), P(led, "A"));
+        Assert.Empty(views.Schematic.Wires);
+        Assert.Equal([wire], views.PendingConnections());
+        Assert.True(views.Circuit.Connected(P(r, "2"), P(led, "A")));
+        views.MoveSymbol(module, new Point2(30, 30));
+        Assert.Empty(views.PendingConnections());
+        var route = Assert.Single(views.Schematic.Wires);
+        Assert.Equal(wire.Id, route.WireId);
+        Assert.Equal(new Point2(9, 0), route.Points[^1]);
+        views.Undo();
+        Assert.Equal([wire], views.PendingConnections());
+    }
+
+    [Fact]
     public void Pending_routes_survive_undo_redo_and_disconnection_before_reading()
     {
         var views = PendingSchematic(out _, out _);

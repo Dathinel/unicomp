@@ -16,7 +16,8 @@ public enum EditorMode { Select, Place, Wire, Move, Measure }
 /// <summary>Pieza a pintar: el componente y su transformación, y si está seleccionada o es el fantasma de colocar.</summary>
 public sealed record SceneInstance(string Reference, string DefinitionId, Vec3 Position, float RotationDegrees, bool Selected, bool Ghost);
 
-public sealed record SceneWire(string Id, WireRoute Route, string Color, bool Selected = false);
+/// <summary>Highlighted: pertenece a la red del cable seleccionado en cualquiera de las dos vistas (NetHighlight, C5).</summary>
+public sealed record SceneWire(string Id, WireRoute Route, string Color, bool Selected = false, bool Highlighted = false);
 
 public sealed record PinLabel(string Text, Vec3 Position);
 
@@ -506,6 +507,9 @@ public sealed class EditorSession
     /// <summary>Otra vista (el esquema) editó Views directamente: se suelta lo que ya no exista y se repinta.</summary>
     public void ViewsChanged() => AfterHistory();
 
+    /// <summary>Cambió algo visible fuera de Views (el cable elegido en el esquema): el 3D vuelve a pintar.</summary>
+    internal void Touch() => Revision++;
+
     public IEnumerable<SceneInstance> Instances()
     {
         foreach (var p in Views.Layout.Placements)
@@ -516,9 +520,22 @@ public sealed class EditorSession
 
     public IEnumerable<SceneWire> Wires()
     {
+        var net = HighlightedNet();
+        var nets = net.Count == 0 ? null : AutoPlace3D.Nets(Views.Circuit, Views.Layout, _catalog);
         foreach (var w in Views.Layout.Wires)
             if (AutoPlace3D.Route(w, Views.Circuit, Views.Layout, _catalog) is { } route)
-                yield return new SceneWire(w.Id, route, w.Color ?? WireColors.Default, w.Id == SelectedWire);
+                yield return new SceneWire(w.Id, route, w.Color ?? WireColors.Default, w.Id == SelectedWire, nets is not null && nets.PinsOf(w.A).Any(net.Contains));
+    }
+
+    /// <summary>Pines de la red del cable seleccionado en el esquema y del seleccionado en el 3D: las dos vistas la tiñen de NetHighlight; vacío sin cable seleccionado.</summary>
+    public IReadOnlySet<PinRef> HighlightedNet()
+    {
+        var pins = new HashSet<PinRef>();
+        if (Schematic.SelectedWire is { } id && Views.Circuit.Wires.FirstOrDefault(w => w.Id == id) is { } logical)
+            pins.UnionWith(Views.Circuit.Nets().FirstOrDefault(n => n.Pins.Contains(logical.A))?.Pins ?? [logical.A, logical.B]);
+        if (SelectedWire is { } layoutId && Views.Layout.Wires.FirstOrDefault(w => w.Id == layoutId) is { } physical)
+            pins.UnionWith(AutoPlace3D.Nets(Views.Circuit, Views.Layout, _catalog).PinsOf(physical.A));
+        return pins;
     }
 
     /// <summary>Un icono por componente con aviso, 6 mm sobre su caja; varios avisos de la misma pieza van en un solo texto con la severidad mayor.</summary>

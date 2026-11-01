@@ -6,8 +6,8 @@ namespace Unicomp.Core.Schematic;
 
 public readonly record struct Segment(Point2 A, Point2 B);
 
-/// <summary>Extremo de un pin (donde llega el cable) y su rótulo, si lo lleva.</summary>
-public sealed record SymbolPin(string Name, Point2 End, string? Label = null);
+/// <summary>Extremo de un pin (donde llega el cable) y su rótulo, si lo lleva; LabelOutside lo pone del lado de fuera (la fuente no tiene caja donde escribirlo).</summary>
+public sealed record SymbolPin(string Name, Point2 End, string? Label = null, bool LabelOutside = false);
 
 /// <summary>Símbolo normalizado en unidades de rejilla, con el origen en su centro y sin girar: el que dibujan la App y el SVG.</summary>
 public sealed record SymbolShape(IReadOnlyList<Segment> Lines, IReadOnlyList<SymbolPin> Pins, Point2 LabelAnchor)
@@ -27,6 +27,9 @@ public sealed record SymbolShape(IReadOnlyList<Segment> Lines, IReadOnlyList<Sym
 /// <summary>Geometría de cada SymbolKind; los pines caen donde los pone AutoLayoutSchematic.PinPosition.</summary>
 public static class SymbolShapes
 {
+    // Provisional (pendientes.md): los pines de red de la fuente no se dibujan; el alumno no los cablea.
+    private static readonly HashSet<string> MainsPins = new(["L", "N", "PE"], StringComparer.OrdinalIgnoreCase);
+
     public static SymbolShape Of(ComponentDefinition definition)
     {
         ArgumentNullException.ThrowIfNull(definition);
@@ -97,14 +100,14 @@ public static class SymbolShapes
         lines.Add(S(-0.15f, -0.2f, 0.15f, -0.2f));
         lines.Add(S(0, -0.35f, 0, -0.05f));
         lines.Add(S(-0.15f, 0.25f, 0.15f, 0.25f));
-        // La fuente real trae siete pines (+V1, +V2, -V1, -V2, L, N, PE): arriba el primer PowerOut, abajo el primer Ground y el resto
-        // a la izquierda en columna (el rótulo va a la derecha); con solo los dos primeros, el cable a -V1 acababa colgando en el rótulo.
+        // La fuente real trae siete pines (+V1, +V2, -V1, -V2, L, N, PE): arriba el primer PowerOut, abajo el primer Ground, los de red
+        // ocultos y el resto (+V2, -V2) rotulados a la izquierda (el rótulo de la pieza va a la derecha); con solo los dos primeros, el cable a -V1 acababa colgando en el rótulo.
         var top = pins.FirstOrDefault(p => p.Role == PinRole.PowerOut) ?? pins[0];
         var bottom = pins.FirstOrDefault(p => p.Role == PinRole.Ground && p != top) ?? pins[^1];
         var ends = new List<SymbolPin> { new(top.Name, new Point2(0, -1)) };
         if (bottom != top) ends.Add(new SymbolPin(bottom.Name, new Point2(0, 1)));
-        var rest = pins.Where(p => p != top && p != bottom).ToList();
-        for (var i = 0; i < rest.Count; i++) ends.Add(new SymbolPin(rest[i].Name, new Point2(-1, (i - ((rest.Count - 1) / 2f)) * 0.5f)));
+        var rest = pins.Where(p => p != top && p != bottom && !MainsPins.Contains(p.Name)).ToList();
+        for (var i = 0; i < rest.Count; i++) ends.Add(new SymbolPin(rest[i].Name, new Point2(-1, i - (rest.Count - 1) / 2f), rest[i].Name, LabelOutside: true));
         return new SymbolShape(lines, ends, new Point2(1, 0));
     }
 

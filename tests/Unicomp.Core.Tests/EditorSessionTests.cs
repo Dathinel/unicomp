@@ -356,4 +356,39 @@ public class EditorSessionTests
     }
 
     private static Vec3 AutoPlace3DPin(EditorSession s, string reference, string pin) => s.TerminalPosition(Terminal.Of(new PinRef(reference, pin)))!.Value;
+
+    [Fact]
+    public void Selecting_a_wire_in_either_view_highlights_its_net_in_the_other()
+    {
+        var s = new EditorSession(TestCatalog.Create());
+        var r = s.Views.AddComponent("resistencia_330", anchor3D: new Hole("c", 1));
+        var led = s.Views.AddComponent("led_5mm_rojo", anchor3D: new Hole("c", 20));
+        var other = s.Views.AddComponent("resistencia_330", anchor3D: new Hole("c", 40));
+        s.Views.Connect3D(Terminal.Of(new PinRef(r, "2")), Terminal.Of(new PinRef(led, "A")));
+        s.Views.Connect3D(Terminal.Of(new PinRef(led, "K")), Terminal.Of(new PinRef(other, "1")));
+        Assert.Empty(s.HighlightedNet());
+        Assert.All(s.Wires(), w => Assert.False(w.Highlighted));
+        // Clic en el cable del esquema: su tubo en el 3D (y solo ese) queda resaltado.
+        var logical = s.Views.Circuit.Wires.Single(w => w.A == new PinRef(r, "2") || w.B == new PinRef(r, "2"));
+        var segments = s.Views.Schematic.Wires.Single(w => w.WireId == logical.Id);
+        int revision = s.Revision;
+        s.Schematic.Press(segments.Points[1]);
+        s.Schematic.Release(segments.Points[1]);
+        Assert.Equal(logical.Id, s.Schematic.SelectedWire);
+        // Elegir el cable no toca Views, pero el 3D tiene que repintar sus tubos: sube Revision.
+        Assert.True(s.Revision > revision);
+        Assert.Equal([new PinRef(led, "A"), new PinRef(r, "2")], s.HighlightedNet().OrderBy(p => p.Component));
+        // El cable 3D se tendió a mano: el lógico nació de él (Reconcile), así que se busca por su terminal.
+        var physical = s.Views.Layout.Wires.Single(w => w.A.Pin == new PinRef(r, "2"));
+        Assert.Equal([physical.Id], s.Wires().Where(w => w.Highlighted).Select(w => w.Id));
+        // Clic en el otro cable en 3D: su red se suma a la resaltada; soltar la selección del esquema deja solo esa.
+        var second = s.Views.Layout.Wires.Single(w => w.Id != physical.Id);
+        var mid = s.Wires().Single(w => w.Id == second.Id).Route.At(0.5f);
+        s.SelectAt(new Ray(new Vec3(mid.X, 0.2f, mid.Z), -Vec3.UnitY));
+        Assert.Equal(second.Id, s.SelectedWire);
+        Assert.Equal(4, s.HighlightedNet().Count);
+        s.Schematic.SelectReference(null);
+        Assert.Equal([new PinRef(led, "K"), new PinRef(other, "1")], s.HighlightedNet().OrderBy(p => p.Component));
+        Assert.Equal([second.Id], s.Wires().Where(w => w.Highlighted).Select(w => w.Id));
+    }
 }
