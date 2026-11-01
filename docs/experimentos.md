@@ -49,7 +49,20 @@ Corrido entero sobre las 7 categorías electrónicas (sin `mecanica`), Blender 5
 - Sin probar con ratón todavía (no había nadie en el PC): lo que hay que mirar es que el cubo se vea iluminado, que arrastrar con el izquierdo orbite, la rueda acerque y el derecho o el central desplacen, y que el tema siga al del sistema.
 
 Decisión: el stack queda confirmado (WinUI 3 + TerraFX + Native AOT). El código GPU es propio y mínimo; cuando Daniel apruebe `Rodaje.Gpu`, se cambia por el paquete.
-## 3. MNA de divisor y LED: pendiente
+## 3. MNA de divisor y LED (31-oct): funciona, motor propio confirmado
+
+`src/Unicomp.Core/Simulation` (~1.090 líneas, 11 archivos): análisis nodal modificado con Newton-Raphson, LU densa con pivoteo (`DenseLu`), Euler hacia atrás o trapezoidal, y modelos R/C/L, fuentes DC/seno/pulso y controladas, diodo/LED, BJT, MOSFET nivel 1, interruptor, potenciómetro, fusible, relé, motor DC y sondas. Sin ngspice ni SpiceSharp.
+
+| Prueba (`SimulationTests`) | Resultado |
+|---|---|
+| Divisor 10 V con 2 × 1 kΩ | 5,000 V en el nudo, 5 mA y 25 mW en R1 (a 6 y 9 decimales) |
+| LED (Vf 1,8 V) con 330 Ω a 5 V | ≈10 mA; el mismo montaje desde el `Circuit` da 10,23 mA en la autoprueba |
+| RC y RL | 63 % en τ con los dos integradores |
+| Puente de diodos, seguidor de emisor, astable con 2 BJT, óhmetro/amperímetro, potenciómetro y fusible, MOSFET, relé con motor | pasan (9 pruebas) |
+| 200 nodos, 10.000 pasos | prueba de rendimiento con `UNICOMP_PRUEBAS_LARGAS` |
+
+Decisión: el motor queda confirmado (D-002). Límite conocido: en astables con BJT Newton no converge en algunos subpasos (se acepta).
+
 ## 4. Dependencia de FFmpeg en el código GPU de Rodaje (31-oct): extracto viable con un corte
 
 - `Rodaje.Media/Gpu/GpuDevice.cs` (518 líneas): solo ~10 líneas tocan FFmpeg (el contexto D3D11VA para decodificar por hardware, `_hardwareDevice`, creado si `videoSupport`). El resto es D3D11 puro por TerraFX. Sacarlo a `Rodaje.Gpu` exige mover esa parte a una extensión en `Rodaje.Media` (`GpuDevice.CreateHardwareContext`), cambio pequeño.
