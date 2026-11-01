@@ -1,0 +1,191 @@
+using System.Globalization;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace Unicomp.App.Services.Settings;
+
+/// <summary>Qué se ve en el lienzo (diseno.md §3.2).</summary>
+public enum CanvasView
+{
+    Assembly,
+    Schematic,
+    Split,
+}
+
+/// <summary>Preferencias de la persona que sobreviven entre sesiones (<c>ajustes.json</c>; contenido en diseno.md §3.9).</summary>
+public sealed class AppSettings
+{
+    /// <summary>1: primera versión de la fase 4. Al subirla, <see cref="Normalize"/> migra lo viejo por tramos de versión.</summary>
+    public const int CurrentVersion = 1;
+
+    public const double DefaultWindowWidth = 1440;
+    public const double DefaultWindowHeight = 900;
+    public const double DefaultCatalogWidth = 280;
+    public const double DefaultRightPanelWidth = 320;
+    public const double DefaultBenchShare = 0.25;
+    public const int MaxRecentFiles = 10;
+    public const int MaxRecentComponents = 8;
+
+    public const string GraphiteTheme = "grafito";
+    public const string LightTheme = "claro";
+    public const string FollowWindowsTheme = "windows";
+    public const string HighContrastTheme = "contraste";
+    public static IReadOnlyList<string> Themes { get; } = [GraphiteTheme, LightTheme, FollowWindowsTheme, HighContrastTheme];
+
+    /// <summary>Escalas de la interfaz, en por ciento.</summary>
+    public static IReadOnlyList<int> Scales { get; } = [90, 100, 110, 125];
+
+    public int Version { get; set; } = CurrentVersion;
+
+    // Ventana, en DIP; 0 (tamaño) o nulo (posición) para el de fábrica.
+    public double WindowWidth { get; set; }
+    public double WindowHeight { get; set; }
+    public double? WindowX { get; set; }
+    public double? WindowY { get; set; }
+    public bool WindowMaximized { get; set; }
+
+    // Paneles acoplables.
+    public double CatalogWidth { get; set; } = DefaultCatalogWidth;
+    public double RightPanelWidth { get; set; } = DefaultRightPanelWidth;
+    /// <summary>Alto del banco como parte del alto de la ventana.</summary>
+    public double BenchShare { get; set; } = DefaultBenchShare;
+    public bool CatalogCollapsed { get; set; }
+    public bool RightPanelCollapsed { get; set; }
+    public bool BenchCollapsed { get; set; } = true;
+    public string RightPanelTab { get; set; } = "inspector";
+    public string BenchTab { get; set; } = "multimetro";
+    public CanvasView DefaultView { get; set; } = CanvasView.Assembly;
+
+    // Catálogo.
+    public bool CatalogGrid { get; set; } = true;
+    /// <summary>Secciones abiertas (true) o plegadas (false), del catálogo y del inspector; las que faltan siguen su valor de fábrica.</summary>
+    public Dictionary<string, bool> Sections { get; set; } = [];
+    public List<string> Favorites { get; set; } = [];
+    public List<string> RecentComponents { get; set; } = [];
+
+    // Archivos y última carpeta por diálogo.
+    public List<string> RecentFiles { get; set; } = [];
+    public string? LastOpenFolder { get; set; }
+    public string? LastSaveFolder { get; set; }
+    public string? LastGuideFolder { get; set; }
+    public string? LastExportFolder { get; set; }
+    public string? LastReportFolder { get; set; }
+
+    // Apariencia.
+    public string Theme { get; set; } = GraphiteTheme;
+    /// <summary>Acento propio en <c>#RRGGBB</c>; nulo, el del tema.</summary>
+    public string? AccentColor { get; set; }
+    public int UiScale { get; set; } = 100;
+    public bool Presentation { get; set; }
+
+    // Lienzo.
+    public bool ShowGrid { get; set; } = true;
+    public bool ShowPinLabels { get; set; }
+    /// <summary>Capas visibles (cables, etiquetas, avisos, marcadores); las que faltan se ven.</summary>
+    public Dictionary<string, bool> Layers { get; set; } = [];
+    public bool AnimateFlow { get; set; } = true;
+    public bool Sound { get; set; }
+
+    // Simulación.
+    /// <summary>Paso del integrador en microsegundos (<c>LiveSimulation.StepSeconds</c> de fábrica).</summary>
+    public int SimulationStepMicros { get; set; } = 100;
+    /// <summary>Tiempo simulado por tiempo real: 1 es tiempo real, 0,1 lento; 0, lo más rápido posible.</summary>
+    public double SimulationSpeed { get; set; } = 1;
+
+    public int AutosaveMinutes { get; set; } = 2;
+    public bool CheckForUpdates { get; set; } = true;
+    public DateTimeOffset? LastUpdateCheck { get; set; }
+    public string? DismissedUpdateVersion { get; set; }
+
+    // Primer arranque.
+    public bool ShowStartPage { get; set; } = true;
+    public bool TutorialSeen { get; set; }
+    public bool HintsEnabled { get; set; } = true;
+    public List<string> HintsShown { get; set; } = [];
+
+    // Informe y montajes nuevos.
+    public string? StudentName { get; set; }
+    public string? Subject { get; set; }
+    public string DefaultBoard { get; set; } = "Protoboard_830";
+
+    /// <summary>Pone el archivo el primero de los recientes, sin repetirlo y con un máximo.</summary>
+    public void AddRecentFile(string path) => Push(RecentFiles, path, MaxRecentFiles);
+
+    public void AddRecentComponent(string id) => Push(RecentComponents, id, MaxRecentComponents);
+
+    /// <summary>Una copia independiente (por el mismo JSON con que se guarda): Preferencias trabaja sobre ella hasta Guardar.</summary>
+    public AppSettings Clone() =>
+        JsonSerializer.Deserialize(JsonSerializer.Serialize(this, SettingsJsonContext.Default.AppSettings), SettingsJsonContext.Default.AppSettings)
+        ?? throw new InvalidOperationException("No se pudieron copiar los ajustes.");
+
+    /// <summary>Corrige lo que no tenga sentido (un archivo editado a mano, o de otra pantalla).</summary>
+    public void Normalize()
+    {
+        Version = Math.Max(Version, CurrentVersion);
+        WindowWidth = WindowWidth == 0 ? 0 : Clamp(WindowWidth, 800, 10000, 0);
+        WindowHeight = WindowHeight == 0 ? 0 : Clamp(WindowHeight, 500, 10000, 0);
+        WindowX = WindowX is { } x && double.IsFinite(x) ? Math.Clamp(x, -20000, 20000) : null;
+        WindowY = WindowY is { } y && double.IsFinite(y) ? Math.Clamp(y, -20000, 20000) : null;
+        CatalogWidth = Clamp(CatalogWidth, 200, 600, DefaultCatalogWidth);
+        RightPanelWidth = Clamp(RightPanelWidth, 240, 700, DefaultRightPanelWidth);
+        BenchShare = Clamp(BenchShare, 0.1, 0.6, DefaultBenchShare);
+        RightPanelTab = Clean(RightPanelTab) ?? "inspector";
+        BenchTab = Clean(BenchTab) ?? "multimetro";
+        if (!Enum.IsDefined(DefaultView))
+        {
+            DefaultView = CanvasView.Assembly;
+        }
+
+        Sections ??= [];
+        Layers ??= [];
+        Favorites = CleanList(Favorites, int.MaxValue);
+        RecentComponents = CleanList(RecentComponents, MaxRecentComponents);
+        RecentFiles = CleanList(RecentFiles, MaxRecentFiles);
+        LastOpenFolder = Folder(LastOpenFolder);
+        LastSaveFolder = Folder(LastSaveFolder);
+        LastGuideFolder = Folder(LastGuideFolder);
+        LastExportFolder = Folder(LastExportFolder);
+        LastReportFolder = Folder(LastReportFolder);
+        Theme = Themes.Contains(Theme?.Trim().ToLowerInvariant() ?? "") ? Theme!.Trim().ToLowerInvariant() : GraphiteTheme;
+        AccentColor = ParseRgb(AccentColor) is { } rgb ? $"#{rgb:X6}" : null;
+        UiScale = Scales.Contains(UiScale) ? UiScale : 100;
+        SimulationStepMicros = Math.Clamp(SimulationStepMicros, 1, 10000);
+        SimulationSpeed = Clamp(SimulationSpeed, 0, 100, 1);
+        AutosaveMinutes = Math.Clamp(AutosaveMinutes, 1, 30);
+        DismissedUpdateVersion = Clean(DismissedUpdateVersion);
+        HintsShown = CleanList(HintsShown, int.MaxValue);
+        StudentName = Clean(StudentName);
+        Subject = Clean(Subject);
+        DefaultBoard = Clean(DefaultBoard) ?? "Protoboard_830";
+    }
+
+    /// <summary>El acento como RGB de 24 bits, o nulo si no es <c>#RRGGBB</c> (con o sin almohadilla).</summary>
+    public static uint? ParseRgb(string? text)
+    {
+        string hex = (text ?? "").Trim().TrimStart('#');
+        return hex.Length == 6 && uint.TryParse(hex, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out uint rgb) ? rgb : null;
+    }
+
+    private static void Push(List<string> list, string item, int max)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(item);
+        list.RemoveAll(p => string.Equals(p, item, StringComparison.OrdinalIgnoreCase));
+        list.Insert(0, item);
+        if (list.Count > max)
+        {
+            list.RemoveRange(max, list.Count - max);
+        }
+    }
+
+    private static double Clamp(double value, double min, double max, double fallback) =>
+        double.IsFinite(value) ? Math.Clamp(value, min, max) : fallback;
+
+    private static string? Clean(string? text) => string.IsNullOrWhiteSpace(text) ? null : text.Trim();
+
+    private static List<string> CleanList(List<string>? list, int max) =>
+        [.. (list ?? []).Where(s => !string.IsNullOrWhiteSpace(s)).Select(s => s.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).Take(max)];
+
+    // Una carpeta solo vale si es una ruta completa (un archivo externo no puede apuntar a una relativa).
+    private static string? Folder(string? folder) =>
+        Clean(folder) is { } f && f.IndexOfAny(Path.GetInvalidPathChars()) < 0 && Path.IsPathFullyQualified(f) ? f : null;
+}

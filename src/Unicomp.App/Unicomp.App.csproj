@@ -40,6 +40,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- Compartido con Rodaje: enlazado desde el submódulo externo\rodaje (diseno.md §3.10), sin tocar su lógica. -->
+    <Compile Include="..\..\externo\rodaje\src\Rodaje.App\Services\Crashes\UiTask.cs" Link="Services\Crashes\UiTask.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
     <!-- Componentes del Windows App SDK en vez del metapaquete, que arrastra Windows ML, Widgets, Search y AI. -->
     <PackageReference Include="Microsoft.WindowsAppSDK.WinUI" Version="2.3.9" />
     <PackageReference Include="Microsoft.WindowsAppSDK.Foundation" Version="2.3.12" />
