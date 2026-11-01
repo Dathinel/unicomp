@@ -274,6 +274,14 @@ public sealed class EditorSession
         Changed();
     }
 
+    /// <summary>Clic derecho: selecciona lo que haya bajo el rayo (cable antes que pieza) sin alternar pulsadores ni cambiar de modo.</summary>
+    public void SelectAt(Ray ray)
+    {
+        SelectedWire = PickWire(ray);
+        Selected = SelectedWire is null ? Pick(ray) : null;
+        Revision++;
+    }
+
     /// <summary>R: gira 90° el fantasma o el componente seleccionado.</summary>
     public void Rotate()
     {

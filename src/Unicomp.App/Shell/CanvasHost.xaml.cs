@@ -1,12 +1,15 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
+using Unicomp.App.Services.Settings;
 using Unicomp.App.Theme;
 
 namespace Unicomp.App.Shell;
 
 internal sealed partial class CanvasHost : UserControl, IEditorView
 {
+    private bool _schematicPressed;
+
     public CanvasHost()
     {
         InitializeComponent();
@@ -20,6 +23,8 @@ internal sealed partial class CanvasHost : UserControl, IEditorView
                 Focus(FocusState.Pointer);
             }
         };
+        Assembly.PointerPressed += (_, _) => _schematicPressed = false;
+        Schematic.PointerPressed += (_, _) => _schematicPressed = true;
     }
 
     public void Attach(EditorServices services)
@@ -28,10 +33,26 @@ internal sealed partial class CanvasHost : UserControl, IEditorView
         Schematic.Attach(services);
     }
 
-    /// <summary>Esquema a la vista (si no, el 3D).</summary>
-    public bool ShowingSchematic
+    public CanvasView View { get; private set; }
+
+    /// <summary>Montaje, Esquema o Dividido: en Esquema el 3D deja de pintar; al mostrar el esquema se encuadra.</summary>
+    public void Show(CanvasView view)
     {
-        get => Schematic.Visibility == Visibility.Visible;
-        set => Schematic.Visibility = value ? Visibility.Visible : Visibility.Collapsed;
+        View = view;
+        AssemblyColumn.Width = new GridLength(view == CanvasView.Schematic ? 0 : 1, GridUnitType.Star);
+        SchematicColumn.Width = new GridLength(view == CanvasView.Assembly ? 0 : 1, GridUnitType.Star);
+        SplitLine.Visibility = view == CanvasView.Split ? Visibility.Visible : Visibility.Collapsed;
+        Assembly.Active = view != CanvasView.Schematic;
+        Schematic.Visibility = view == CanvasView.Assembly ? Visibility.Collapsed : Visibility.Visible;
+        if (view != CanvasView.Assembly)
+        {
+            // La columna acaba de cambiar de ancho: se encuadra con el tamaño ya aplicado, no con el de la vista anterior.
+            UpdateLayout();
+            Schematic.Fit();
+        }
     }
+
+    /// <summary>El esquema recibe las acciones de edición: solo en Esquema o, en Dividido, si fue la última vista pulsada.</summary>
+    // shortcut: en Dividido manda el último clic, no una selección compartida; D3 la comparte entre las dos vistas.
+    public bool ShowingSchematic => View == CanvasView.Schematic || (View == CanvasView.Split && _schematicPressed);
 }

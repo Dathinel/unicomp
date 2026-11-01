@@ -1,3 +1,4 @@
+using Microsoft.UI.Input;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
@@ -5,6 +6,7 @@ using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Shapes;
 using Unicomp.App.Shell;
 using Unicomp.App.Theme;
+using Unicomp.App.Views.Canvas.Logic;
 using Unicomp.Core.Circuit;
 using Unicomp.Core.Editor;
 using Unicomp.Core.Geometry;
@@ -19,14 +21,39 @@ internal sealed partial class SchematicView : UserControl, IEditorView
 {
     private EditorServices? _services;
     private SchematicSession? _session;
-    private float _zoom = 24;
+    private float _zoom = SchematicFit.DefaultZoom;
     private Point _pan = new(60, 60);
     private bool _panning;
+    private bool _fitPending;
     private Point _lastPointer;
 
     public SchematicView()
     {
         InitializeComponent();
+        SizeChanged += (_, _) => { if (_fitPending) Fit(); };
+    }
+
+    /// <summary>Centra y encuadra el esquema en el visor (fallo 3 del repaso); si aún no tiene tamaño, al primer SizeChanged.</summary>
+    public void Fit()
+    {
+        if (_session is null) return;
+        if (ActualWidth <= 0 || ActualHeight <= 0) { _fitPending = true; return; }
+        _fitPending = false;
+        var views = _session.Views;
+        float minX = float.MaxValue, minY = float.MaxValue, maxX = float.MinValue, maxY = float.MinValue;
+        void Include(Point2 p) => (minX, minY, maxX, maxY) = (MathF.Min(minX, p.X), MathF.Min(minY, p.Y), MathF.Max(maxX, p.X), MathF.Max(maxY, p.Y));
+        foreach (var s in views.Schematic.Symbols)
+        {
+            var (a, b) = SymbolShapes.Of(views.Catalog.Get(views.Circuit.Component(s.Reference).DefinitionId)).Bounds(s);
+            Include(a);
+            Include(b);
+        }
+        foreach (var p in views.Schematic.Wires.SelectMany(w => w.Points)) Include(p);
+        if (minX > maxX) (minX, minY, maxX, maxY) = (0, 0, 0, 0);
+        var (zoom, panX, panY) = SchematicFit.Compute(minX, minY, maxX, maxY, (float)ActualWidth, (float)ActualHeight);
+        _zoom = zoom;
+        _pan = new Point(panX, panY);
+        Redraw();
     }
 
     /// <summary>Referencias con aviso: su símbolo lleva borde rojo.</summary>
@@ -173,8 +200,17 @@ internal sealed partial class SchematicView : UserControl, IEditorView
         Root.ReleasePointerCapture(e.Pointer);
         _panning = false;
         if (_session is null) return;
+        var point = e.GetCurrentPoint(Root);
+        if (point.Properties.PointerUpdateKind == PointerUpdateKind.RightButtonReleased)
+        {
+            // Clic derecho: selecciona lo que haya debajo y abre su menú (los mismos ids que el teclado).
+            _session.Select(ToGrid(point.Position));
+            Redraw();
+            _services!.Shell.ShowContextMenu(_session.SelectedWire is not null ? ContextTarget.Wire : _session.SelectedReference is not null ? ContextTarget.Component : ContextTarget.Empty, Root, point.Position);
+            return;
+        }
         var version = (_session.Views.ElectricalVersion, _session.Views.VisualVersion);
-        if (_session.Release(ToGrid(e.GetCurrentPoint(Root).Position)) is { } status) Status(status);
+        if (_session.Release(ToGrid(point.Position)) is { } status) Status(status);
         if ((_session.Views.ElectricalVersion, _session.Views.VisualVersion) != version) Changed();
         Redraw();
     }

@@ -153,6 +153,13 @@ public sealed class SchematicSession(EditorSession editor)
         return null;
     }
 
+    /// <summary>Clic derecho: selecciona el símbolo o, si no hay, el cable bajo g, sin empezar ningún arrastre.</summary>
+    public void Select(Point2 g)
+    {
+        _selectedReference = SymbolAt(g);
+        _selectedWire = _selectedReference is null ? WireAt(g) : null;
+    }
+
     /// <summary>Esc o pérdida de la captura: se suelta el gesto sin tocar el modelo.</summary>
     public void Cancel() => (Drag, WireFrom, _dragReference) = (SchematicDrag.None, null, null);
 

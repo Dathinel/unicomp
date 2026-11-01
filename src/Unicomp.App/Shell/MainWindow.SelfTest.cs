@@ -3,6 +3,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Unicomp.App.Services.Crashes;
 using Unicomp.App.Services.Notifications;
+using Unicomp.App.Services.Settings;
 using Unicomp.App.Views.Canvas;
 using Unicomp.Core.Circuit;
 using Unicomp.Core.Editor;
@@ -163,7 +164,8 @@ internal sealed partial class MainWindow
             File.WriteAllBytes(Path.Combine(dist, "autoprueba.png"), await PngImage.EncodeAsync(bgra, width, height));
             string alpha = await SelfTestOffscreenAsync(Path.Combine(dist, "autoprueba-alfa.png"));
             string notices = await SelfTestNotificationsAsync();
-            string report = $"gpu: {Canvas.Assembly.AdapterName}\ncuadros: {Canvas.Assembly.FramesPainted}\ntriangulos: {Canvas.Assembly.Triangles}\nms: {_selfTest!.ElapsedMilliseconds}\npng: {width}x{height}\n{alpha}{notices}{_selfTestReport}";
+            string views = await SelfTestViewsAsync(Path.Combine(dist, "autoprueba-dividido.png"));
+            string report = $"gpu: {Canvas.Assembly.AdapterName}\ncuadros: {Canvas.Assembly.FramesPainted}\ntriangulos: {Canvas.Assembly.Triangles}\nms: {_selfTest!.ElapsedMilliseconds}\npng: {width}x{height}\n{alpha}{notices}{views}{_selfTestReport}";
             File.WriteAllText(Path.Combine(dist, "autoprueba.txt"), report);
             Environment.Exit(0);
         }
@@ -239,6 +241,38 @@ internal sealed partial class MainWindow
         }
 
         return "infobar: fallo forzado con informe y aviso «Algo falló», app sigue; avance 50 % mostrado y cerrado\n";
+    }
+
+    /// <summary>
+    /// Tarea A6 (fallo 3 del repaso): en Esquema el 3D no corre (<see cref="Assembly3DView.RenderingTicks"/> quieto y panel oculto),
+    /// en Dividido vuelve a correr con las dos vistas; deja la captura de Dividido en <paramref name="pngPath"/>.
+    /// </summary>
+    private async Task<string> SelfTestViewsAsync(string pngPath)
+    {
+        const int waitMs = 250;
+        Invoke("view.schematic");
+        await Task.Delay(50);
+        int before = Canvas.Assembly.RenderingTicks;
+        await Task.Delay(waitMs);
+        int inSchematic = Canvas.Assembly.RenderingTicks - before;
+        if (inSchematic != 0 || Canvas.Assembly.Active || !Canvas.ShowingSchematic)
+        {
+            throw new InvalidDataException($"Autoprueba: en Esquema OnRendering corrió {inSchematic} veces en {waitMs} ms (activo: {Canvas.Assembly.Active}); se esperaba 0 y oculto.");
+        }
+
+        Invoke("view.split");
+        before = Canvas.Assembly.RenderingTicks;
+        await Task.Delay(waitMs);
+        int inSplit = Canvas.Assembly.RenderingTicks - before;
+        if (inSplit == 0 || Canvas.View != CanvasView.Split || !Canvas.Assembly.Active)
+        {
+            throw new InvalidDataException($"Autoprueba: en Dividido OnRendering corrió {inSplit} veces en {waitMs} ms (se esperaba > 0 con el 3D activo).");
+        }
+
+        byte[] pixels = WindowCapture.Capture(_hwnd, out int w, out int h);
+        File.WriteAllBytes(pngPath, await PngImage.EncodeAsync(pixels, w, h));
+        Invoke("view.assembly");
+        return $"vistas: en Esquema OnRendering corrió {inSchematic} veces en {waitMs} ms (0 esperado) y en Dividido {inSplit}; captura de Dividido {w}x{h}\n";
     }
 
     private static void CheckAlpha(byte[] bgra, int width, int height, string what)

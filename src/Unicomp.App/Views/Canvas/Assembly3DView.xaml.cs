@@ -39,6 +39,7 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
     private GpuMesh? _flow;
     private int _sceneRevision = -1;
     private bool _dirty = true;
+    private bool _rendering;
 
     public Assembly3DView()
     {
@@ -78,6 +79,24 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
 
     public int FramesPainted { get; private set; }
 
+    /// <summary>Veces que corrió <see cref="OnRendering"/>: la autoprueba comprueba que en Esquema no avanza (fallo 3 del repaso).</summary>
+    public int RenderingTicks { get; private set; }
+
+    /// <summary>
+    /// A la vista y pintando. Apagado (vista Esquema), el SwapChainPanel se oculta, <c>_dirty</c> se apaga y
+    /// <c>CompositionTarget.Rendering</c> se desengancha; la GPU y las mallas siguen vivas para el render fuera de pantalla.
+    /// </summary>
+    public bool Active
+    {
+        get => Viewport.Visibility == Visibility.Visible;
+        set
+        {
+            Viewport.Visibility = value ? Visibility.Visible : Visibility.Collapsed;
+            _dirty = value;
+            Hook(value && _swapChain is not null);
+        }
+    }
+
     /// <summary>Triángulos subidos a la GPU hasta ahora.</summary>
     public int Triangles { get; private set; }
 
@@ -99,7 +118,7 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
             _swapChain = new CompositionSwapChain(_gpu, PixelWidth(), PixelHeight(), Viewport.CompositionScaleX, Viewport.CompositionScaleY);
             _renderer = new SceneRenderer(_gpu) { Background = ThemeResources.Vector("CanvasColor") };
             SwapChainPanelNative.SetSwapChain(Viewport, _swapChain.NativeSwapChain);
-            CompositionTarget.Rendering += OnRendering;
+            Hook(Active);
             _services?.Shell.Hint($"GPU: {_gpu.AdapterName}. Clic en el catálogo para colocar; arrastra para orbitar, la rueda acerca, el botón derecho desplaza.");
             Started?.Invoke();
         }
@@ -115,9 +134,20 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
         }
     }
 
+    private void Hook(bool on)
+    {
+        if (on == _rendering)
+        {
+            return;
+        }
+
+        _rendering = on;
+        if (on) CompositionTarget.Rendering += OnRendering; else CompositionTarget.Rendering -= OnRendering;
+    }
+
     public void StopRendering()
     {
-        CompositionTarget.Rendering -= OnRendering;
+        Hook(false);
         foreach (var mesh in _meshes.Values)
         {
             mesh.Dispose();
@@ -141,7 +171,9 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
     // Solo se pinta cuando algo cambió: la escena quieta no gasta GPU.
     private void OnRendering(object? sender, object e)
     {
-        if (!_dirty || _swapChain is null || _renderer is null)
+        RenderingTicks++;
+        // Recién mostrado tras Esquema, el panel aún no tiene tamaño: se espera al siguiente cuadro.
+        if (!_dirty || _swapChain is null || _renderer is null || PixelWidth() == 0 || PixelHeight() == 0)
         {
             return;
         }
@@ -182,11 +214,16 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
     /// <summary>Pinta la escena en el búfer trasero (sin presentarla) y, si se pide, la devuelve como BGRA.</summary>
     public byte[]? Paint(bool read)
     {
-        _swapChain!.Resize(PixelWidth(), PixelHeight(), Viewport.CompositionScaleX, Viewport.CompositionScaleY);
-        _renderer!.Begin(_swapChain, Camera);
+        // Oculto (vista Esquema) el panel mide 0: la miniatura de Guardar se pinta al último tamaño.
+        if (PixelWidth() > 0 && PixelHeight() > 0)
+        {
+            _swapChain!.Resize(PixelWidth(), PixelHeight(), Viewport.CompositionScaleX, Viewport.CompositionScaleY);
+        }
+
+        _renderer!.Begin(_swapChain!, Camera);
         DrawScene();
         _renderer.End();
-        return read ? _swapChain.ReadPixels() : null;
+        return read ? _swapChain!.ReadPixels() : null;
     }
 
     public void Present(uint syncInterval = 1) => _swapChain!.Present(syncInterval);
@@ -431,10 +468,30 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
     private void OnPointerReleased(object sender, PointerRoutedEventArgs e)
     {
         Viewport.ReleasePointerCapture(e.Pointer);
+        bool dragged = _gestures.Dragged;
         _gestures.Release();
         PointerPoint point = e.GetCurrentPoint(Viewport);
+        if (Session is not { } session)
+        {
+            return;
+        }
+
+        // Clic derecho sin arrastre (arrastrar con él desplaza): selecciona lo que haya debajo y abre su menú.
+        if (point.Properties.PointerUpdateKind == PointerUpdateKind.RightButtonReleased)
+        {
+            if (dragged || session.Mode != EditorMode.Select)
+            {
+                return;
+            }
+
+            session.SelectAt(RayAt(point.Position));
+            _services!.Shell.Refresh();
+            _services.Shell.ShowContextMenu(session.SelectedWire is not null ? ContextTarget.Wire : session.Selected is not null ? ContextTarget.Component : ContextTarget.Empty, Viewport, point.Position);
+            return;
+        }
+
         // Un clic es soltar el izquierdo sin haber arrastrado; arrastrar es orbitar, salvo que se esté moviendo una pieza.
-        if (Session is not { } session || point.Properties.PointerUpdateKind != PointerUpdateKind.LeftButtonReleased || !session.ReleaseAt(RayAt(point.Position), Screen(point.Position)))
+        if (point.Properties.PointerUpdateKind != PointerUpdateKind.LeftButtonReleased || !session.ReleaseAt(RayAt(point.Position), Screen(point.Position)))
         {
             return;
         }

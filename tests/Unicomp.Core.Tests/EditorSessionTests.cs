@@ -51,6 +51,22 @@ public class EditorSessionTests
     }
 
     [Fact]
+    public void Right_click_selects_a_switch_without_toggling_it()
+    {
+        var s = new EditorSession(TestCatalog.Create());
+        s.BeginPlace("pulsador");
+        s.MoveCursor(Over(new Hole("e", 20)));
+        s.Click(Over(new Hole("e", 20)));
+        var button = s.Views.Circuit.Components.Single().Reference;
+        s.SelectAt(Over(new Hole("b", 50)));
+        Assert.Null(s.Selected);
+        s.SelectAt(Over(new Hole("e", 20)));
+        Assert.Equal(button, s.Selected);
+        Assert.False(s.Views.Circuit.Component(button).Closed);
+        Assert.Equal(EditorMode.Select, s.Mode);
+    }
+
+    [Fact]
     public void Select_by_ray_then_delete()
     {
         var s = new EditorSession(TestCatalog.Create());

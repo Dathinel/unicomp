@@ -1,7 +1,9 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
 using Rodaje.App.Services;
 using Rodaje.App.Services.Crashes;
+using Unicomp.App.Services.Settings;
 using Unicomp.App.Services.Shortcuts;
 using Unicomp.Core.Editor;
 
@@ -46,14 +48,28 @@ internal sealed partial class MainWindow
             return true;
         });
         TitleBar.ShowShortcuts(Shortcuts);
-        foreach (FrameworkElement element in Toolbar.Children.OfType<FrameworkElement>())
+        foreach (FrameworkElement element in Toolbar.Children.Concat(ViewTabs.Children).OfType<FrameworkElement>())
         {
             if (element.Tag is string id && Shortcuts.Find(id) is not null)
             {
                 ToolTipService.SetToolTip(element, Shortcuts.Describe(id));
             }
         }
+
+        foreach (string key in new[] { "ComponentMenu", "WireMenu", "EmptyMenu" })
+        {
+            foreach (MenuFlyoutItem item in ContextMenu(key).Items.OfType<MenuFlyoutItem>())
+            {
+                item.KeyboardAcceleratorTextOverride = Shortcuts.GetKeyText((string)item.Tag);
+            }
+        }
     }
+
+    private MenuFlyout ContextMenu(string key) => WinRT.CastExtensions.As<MenuFlyout>(Root.Resources[key]);
+
+    public void ShowContextMenu(ContextTarget target, UIElement anchor, Windows.Foundation.Point position) =>
+        ContextMenu(target switch { ContextTarget.Component => "ComponentMenu", ContextTarget.Wire => "WireMenu", _ => "EmptyMenu" })
+            .ShowAt(anchor, new FlyoutShowOptions { Position = position });
 
     private void SaveShortcuts()
     {
@@ -121,9 +137,14 @@ internal sealed partial class MainWindow
                 if (session.Mode == EditorMode.Measure && _settings.Current.BenchCollapsed) ToggleBench();
                 Refresh(session.Mode == EditorMode.Measure ? "Multímetro: clic en un hueco o pin para cada punta; Ω solo con la simulación en pausa." : "Modo selección.");
                 break;
-            case "view.assembly": SetView(schematic: false); break;
-            case "view.schematic": SetView(schematic: true); break;
-            case "view.fit": Canvas.Assembly.Camera.Frame(session.SceneBounds()); Refresh(); break;
+            case "view.assembly": SetView(CanvasView.Assembly); break;
+            case "view.schematic": SetView(CanvasView.Schematic); break;
+            case "view.split": SetView(CanvasView.Split); break;
+            case "view.cycle": SetView((CanvasView)(((int)Canvas.View + 1) % 3)); break;
+            case "view.fit":
+                if (Canvas.ShowingSchematic) Canvas.Schematic.Fit(); else Canvas.Assembly.Camera.Frame(session.SceneBounds());
+                Refresh();
+                break;
             case "view.top": Canvas.Assembly.Camera.TopView(); Refresh("Vista cenital ortográfica: Exportar PNG la guarda para el informe; arrastrar vuelve a perspectiva."); break;
             case "view.catalog": _settings.Current.CatalogCollapsed = !_settings.Current.CatalogCollapsed; FitSidePanels(); break;
             case "view.rightPanel": _settings.Current.RightPanelCollapsed = !_settings.Current.RightPanelCollapsed; FitSidePanels(); break;
@@ -135,7 +156,6 @@ internal sealed partial class MainWindow
             case "sim.reset": session.Live.Reset(); Refresh("Simulación reiniciada."); break;
             case "sim.flow":
                 Canvas.Assembly.AnimateFlow = !Canvas.Assembly.AnimateFlow;
-                FlowButton.IsChecked = Canvas.Assembly.AnimateFlow;
                 Canvas.Assembly.Invalidate();
                 break;
             case "guide.open": UiTask.Run(OpenGuideAsync()); break;
@@ -146,14 +166,19 @@ internal sealed partial class MainWindow
         }
     }
 
-    private void SetView(bool schematic)
+    /// <summary>Montaje, Esquema o Dividido (Ctrl+1/2/3, Ctrl+Tab cicla): el lienzo cambia, el segmentado lo refleja y la pista explica la vista.</summary>
+    private void SetView(CanvasView view)
     {
-        Canvas.ShowingSchematic = schematic;
-        AssemblyTab.IsChecked = !schematic;
-        SchematicTab.IsChecked = schematic;
+        Canvas.Show(view);
+        AssemblyTab.IsChecked = view == CanvasView.Assembly;
+        SchematicTab.IsChecked = view == CanvasView.Schematic;
+        SplitTab.IsChecked = view == CanvasView.Split;
         Session?.Cancel();
-        Refresh(schematic
-            ? "Esquema: clic en el catálogo añade, arrastra símbolos, arrastra de pin a pin para cablear, Supr borra, rueda acerca, botón central desplaza, Ctrl+Z/Y."
-            : "3D: clic en el catálogo para colocar; arrastra para orbitar, la rueda acerca, el botón derecho desplaza.");
+        Refresh(view switch
+        {
+            CanvasView.Schematic => "Esquema: clic en el catálogo añade, arrastra símbolos, arrastra de pin a pin para cablear, Supr borra, rueda acerca, botón central desplaza, Ctrl+Z/Y.",
+            CanvasView.Split => "Dividido: montaje a la izquierda y esquema a la derecha; las teclas actúan sobre la última vista pulsada.",
+            _ => "3D: clic en el catálogo para colocar; arrastra para orbitar, la rueda acerca, el botón derecho desplaza.",
+        });
     }
 }
