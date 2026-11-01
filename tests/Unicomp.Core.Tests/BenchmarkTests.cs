@@ -43,7 +43,8 @@ public class BenchmarkTests(ITestOutputHelper output)
 
     private static double MicrosecondsEach(Action action, int repeats = Repeats)
     {
-        action();
+        // Calentar hasta que el JIT promueva el método: la primera versión sin optimizar tarda varias veces más y el AOT publicado sale optimizado.
+        for (var warm = Stopwatch.StartNew(); warm.ElapsedMilliseconds < 150;) action();
         var clock = Stopwatch.StartNew();
         for (int i = 0; i < repeats; i++) action();
         return clock.Elapsed.TotalMilliseconds * 1000 / repeats;
@@ -107,7 +108,9 @@ public class BenchmarkTests(ITestOutputHelper output)
         double guideUs = MicrosecondsEach(() => GuideRunner.Evaluate(guide, circuit, catalog));
         var board = new Breadboard(BreadboardKind.Points830);
         var point = board.Position(new Hole("e", 40)) + new Vector3(0.0007f, 0, 0.0004f);
-        double holeUs = MicrosecondsEach(() => board.NearestHole(point));
+        // El mejor de cinco: una llamada de menos de un microsegundo se mide mal si el sistema la interrumpe.
+        double holeUs = Enumerable.Range(0, 5).Min(_ => MicrosecondsEach(() => board.NearestHole(point)));
+        double bruteUs = Enumerable.Range(0, 5).Min(_ => MicrosecondsEach(() => BreadboardTests.NearestHoleByBruteForce(board, point)));
         double rebuildUs = MicrosecondsEach(() => CircuitAnalysis.Simulation(circuit, catalog).Simulator.Step(LiveSimulation.StepSeconds));
         var warm = CircuitAnalysis.Simulation(circuit, catalog).Simulator;
         double stepUs = MicrosecondsEach(() => warm.Step(LiveSimulation.StepSeconds));
@@ -117,10 +120,11 @@ public class BenchmarkTests(ITestOutputHelper output)
 #else
         const string build = "Release";
 #endif
-        output.WriteLine($"[{build}, {Repeats} repeticiones] GuideProgress {guideUs:0} µs · NearestHole {holeUs:0} µs · rearmar MNA + paso {rebuildUs:0} µs · paso {stepUs:0.0} µs · avisos {warningsUs:0} µs");
+        output.WriteLine($"[{build}, {Repeats} repeticiones] GuideProgress {guideUs:0} µs · NearestHole {holeUs:0.00} µs (recorriendo los 830 huecos: {bruteUs:0} µs) · rearmar MNA + paso {rebuildUs:0} µs · paso {stepUs:0.0} µs · avisos {warningsUs:0} µs");
 
         Assert.True(guideUs < 50_000, $"GuideProgress tarda {guideUs:0} µs por edición");
-        Assert.True(holeUs < 10_000, $"NearestHole tarda {holeUs:0} µs");
+        Assert.True(holeUs < 10, $"NearestHole tarda {holeUs:0.00} µs");
+        Assert.True(holeUs * 10 <= bruteUs, $"NearestHole ({holeUs:0.00} µs) no baja de la décima parte de recorrer los huecos ({bruteUs:0} µs)");
         Assert.True(rebuildUs < 50_000, $"Rearmar el MNA tarda {rebuildUs:0} µs");
     }
 }
