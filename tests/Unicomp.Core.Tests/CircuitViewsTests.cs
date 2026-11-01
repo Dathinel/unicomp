@@ -183,4 +183,15 @@ public class CircuitViewsTests
         Assert.All(views.Layout.Wires.SelectMany(w => new[] { w.A.Hole, w.B.Hole }).OfType<Hole>(), h => Assert.DoesNotContain(h, pinHoles));
         Assert.Equal(4, views.Layout.Wires.Count);
     }
+
+    [Fact]
+    public void Auto_placement_puts_a_dip_across_the_channel()
+    {
+        var views = new CircuitViews(TestCatalog.Create());
+        var u = views.AddComponent("dip8");
+        var holes = AutoPlace3D.PinHoles(Board, views.Layout.PlacementOf(u)!, views.Catalog.Get("dip8")).Select(x => x.Hole).ToList();
+        Assert.Equal(8, holes.Count);
+        Assert.DoesNotContain(new Hole("?", 0), holes);
+        Assert.True(AutoPlace3D.CrossesChannel(holes));
+    }
 }
