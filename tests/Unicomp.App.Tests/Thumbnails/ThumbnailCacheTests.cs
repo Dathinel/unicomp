@@ -1,0 +1,108 @@
+using Rodaje.App.Tests.Support;
+using Unicomp.App.Services.Thumbnails;
+using Unicomp.Core.Catalog;
+
+namespace Unicomp.App.Tests.Thumbnails;
+
+public class ThumbnailCacheTests
+{
+    private static ComponentDefinition Definition(string id, string? file) =>
+        new(id, id, "basicos", "R", [], new(ElectricalModel.None), new(SymbolKind.Resistor)) { File = file };
+
+    private static ThumbnailCache Cache(TempDirectory dir, Func<ComponentDefinition, Task<byte[]?>>? render = null) =>
+        new(dir.File("miniaturas"), dir.Path, render ?? (_ => Task.FromResult<byte[]?>([1, 2, 3])));
+
+    [Fact]
+    public async Task Miss_renders_in_a_batch_and_a_new_cache_hits_the_disk()
+    {
+        using var dir = new TempDirectory();
+        File.WriteAllText(dir.File("led.glb"), "glb v1");
+        var led = Definition("LED_5mm_Rojo", "led.glb");
+        var cache = Cache(dir);
+
+        Task<string?> first = cache.GetOrRender(led);
+        Assert.False(first.IsCompleted);
+        Assert.Same(first, cache.GetOrRender(led));
+        Assert.Equal(1, cache.Pending);
+        await cache.RenderBatch(ThumbnailCache.BatchBudget);
+
+        string path = (await first)!;
+        Assert.Matches(@"^LED_5mm_Rojo-[0-9a-f]{16}\.png$", Path.GetFileName(path));
+        Assert.Equal([1, 2, 3], File.ReadAllBytes(path));
+        Assert.Equal((0, 1), (cache.Pending, cache.Rendered));
+
+        var warm = Cache(dir, _ => throw new InvalidOperationException("en caliente no se pinta"));
+        Task<string?> again = warm.GetOrRender(led);
+        Assert.True(again.IsCompletedSuccessfully);
+        Assert.Equal(path, await again);
+    }
+
+    [Fact]
+    public async Task Changed_glb_gets_a_new_png_and_the_old_one_goes_away()
+    {
+        using var dir = new TempDirectory();
+        string glb = dir.File("led.glb");
+        File.WriteAllText(glb, "glb v1");
+        var led = Definition("LED_5mm_Rojo", "led.glb");
+        var cache = Cache(dir);
+        Task<string?> first = cache.GetOrRender(led);
+        await cache.RenderBatch(ThumbnailCache.BatchBudget);
+        string old = (await first)!;
+
+        File.WriteAllText(glb, "glb v2");
+        File.SetLastWriteTimeUtc(glb, DateTime.UtcNow.AddMinutes(1));
+        Task<string?> second = cache.GetOrRender(led);
+        Assert.False(second.IsCompleted);
+        await cache.RenderBatch(ThumbnailCache.BatchBudget);
+        string fresh = (await second)!;
+
+        Assert.NotEqual(old, fresh);
+        Assert.False(File.Exists(old));
+        Assert.True(File.Exists(fresh));
+    }
+
+    [Fact]
+    public void Invalidate_rehashes_even_when_size_and_date_did_not_change()
+    {
+        using var dir = new TempDirectory();
+        string glb = dir.File("led.glb");
+        File.WriteAllText(glb, "glb v1");
+        var led = Definition("LED_5mm_Rojo", "led.glb");
+        var cache = Cache(dir);
+        string first = cache.PathFor(led)!;
+        DateTime written = File.GetLastWriteTimeUtc(glb);
+
+        File.WriteAllText(glb, "glb v2");
+        File.SetLastWriteTimeUtc(glb, written);
+        Assert.Equal(first, cache.PathFor(led));
+        cache.Invalidate(glb);
+        Assert.NotEqual(first, cache.PathFor(led));
+    }
+
+    [Fact]
+    public async Task Batch_stops_at_the_budget_and_null_renders_leave_no_png()
+    {
+        using var dir = new TempDirectory();
+        var definitions = new List<ComponentDefinition>();
+        for (int i = 0; i < 3; i++)
+        {
+            File.WriteAllText(dir.File($"p{i}.glb"), "glb " + i);
+            definitions.Add(Definition("P" + i, $"p{i}.glb"));
+        }
+
+        var cache = Cache(dir, d => Task.FromResult<byte[]?>(d.Id == "P1" ? null : [9]));
+        var tasks = definitions.Select(cache.GetOrRender).ToList();
+        await cache.RenderBatch(TimeSpan.Zero);
+        Assert.Equal(2, cache.Pending);
+        await cache.RenderBatch(TimeSpan.FromMinutes(1));
+        Assert.Equal(0, cache.Pending);
+
+        string?[] paths = await Task.WhenAll(tasks);
+        Assert.NotNull(paths[0]);
+        Assert.Null(paths[1]);
+        Assert.NotNull(paths[2]);
+        Assert.Equal(2, Directory.GetFiles(dir.File("miniaturas"), "*.png").Length);
+        Assert.Null(await cache.GetOrRender(Definition("sin_glb", null)));
+        Assert.Null(await cache.GetOrRender(Definition("perdido", "no-existe.glb")));
+    }
+}

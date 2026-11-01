@@ -114,3 +114,19 @@ Tarea A7 de `diseno.md` §5. `SceneRenderer.RenderToTexture(ancho, alto, cámara
 
 - **Exportar PNG y Ctrl+C** (vista 3D al portapapeles) usan este camino al tamaño del lienzo: 8 + 45 ms a 1080p, no se nota. Hasta D4 el fondo transparente no es opcional.
 - **B2:** 131 miniaturas de 64×64 seguidas rondan los 0,27 s; por lotes de 5 entre cuadros son unos 10 ms por cuadro (dentro de los 30 fps que pide B2) y 27 cuadros, medio segundo. De los 2 ms, la GPU pinta en 0,1 (§5): el resto es crear los tres recursos y el `Map`; si B2 lo necesitara, bastaría con reutilizar textura y staging entre llamadas del mismo tamaño (sin medir).
+
+## 7. Miniaturas del catálogo (1-nov): 131 PNG en 0,65-0,74 s sin bajar de 56 fps, 40 ms en caliente
+
+Tarea B2 de `diseno.md` §5. `Services/Thumbnails/ThumbnailCache` (sin WinUI, con pruebas) guarda `miniaturas\<id>-<hash>.png` bajo `AppDataPaths.Root`, con el hash (SHA-256, 16 hex) del contenido del GLB: un GLB regenerado da otra ruta y la vieja se borra; `Invalidate(glb)` fuerza releer el hash aunque tamaño y fecha no cambien. `Views/Canvas/Thumbnails` (WinUI) pinta cada pieza sola con `Assembly3DView.RenderComponent` (cámara en tres cuartos, `OrbitCamera.Frame` sobre `ComponentDefinition.Bounds`, `RenderToTexture` a 64×64 con fondo transparente, A7) en lotes de 10 ms por tic de `CompositionTarget.Rendering`, codifica el PNG con WIC y devuelve un `BitmapImage` por `Uri` (XAML decodifica cuando un `Image` lo muestra). `EditorServices.Thumbnails.GetOrRender(definición)` → `Task<ImageSource?>`. Medido en el exe AOT por `Unicomp.bat -Autoprueba` (`dist\autoprueba.txt`, dos corridas), NVIDIA GeForce RTX 3050 Laptop GPU, las 131 piezas del catálogo pedidas a la vez.
+
+| Cifra | Valor | Criterio (B2) |
+|---|---|---|
+| En frío (caché borrada): 131 PNG, con leer y subir las 131 mallas (108 ms, §5) | **647 y 743 ms** | < 2 s |
+| Hueco más largo entre dos tics de `CompositionTarget.Rendering` mientras tanto | **14,6 y 18,0 ms** (69 y 56 fps mín.) | ≥ 30 fps |
+| En caliente (servicio nuevo sobre los PNG ya hechos: hash de los 131 GLB, 17 MB, y `BitmapImage` por ruta) | **39 y 41 ms**, 0 pintadas | < 50 ms |
+| Caché en disco | 131 PNG, 138 KB en total (0,6-2,5 KB cada uno) | |
+| Comprobación | la miniatura del LED tiene las cuatro esquinas con alfa 0 y píxeles opacos tras decodificar el PNG; las 131 vuelven como `ImageSource` en frío y en caliente | |
+
+- En caliente, casi todo es el hash de los GLB (17 MB): si en el equipo de Intel integrada pasara de 50 ms, bastaría con fiarse de tamaño y fecha (ya se memorizan por sesión) y hashear solo lo que cambió.
+- La invalidación con un archivo temporal está en `ThumbnailCacheTests` (GLB reescrito → PNG nuevo y el viejo borrado; mismo tamaño y fecha → solo con `Invalidate`).
+- Sin vista todavía: B1 pedirá las miniaturas por celda; mientras no está hecha no hay avance en el InfoBar (`LongActionStatus`), porque el lote entero dura menos de un segundo.
