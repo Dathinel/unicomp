@@ -17,4 +17,27 @@ public sealed class WindowsThemeFollowerTests
         follower.Applied(AppSettings.GraphiteTheme, windowsIsLight: true);
         Assert.True(follower.ShouldReapply(AppSettings.FollowWindowsTheme, windowsIsLight: true));
     }
+
+    [Fact]
+    public void El_contraste_alto_de_Windows_reaplica_con_cualquier_ajuste_y_Resolve_lo_deja_mandar()
+    {
+        var follower = new WindowsThemeFollower();
+        follower.Applied(AppSettings.GraphiteTheme, windowsIsLight: false, windowsHighContrast: false);
+        Assert.False(follower.ShouldReapply(AppSettings.GraphiteTheme, windowsIsLight: true, windowsHighContrast: false));
+
+        // Windows activa el contraste alto: aunque no se siga a Windows, el tema aplicado deja de ser el que toca.
+        Assert.True(follower.ShouldReapply(AppSettings.GraphiteTheme, windowsIsLight: false, windowsHighContrast: true));
+        Assert.Same(Themes.HighContrast, Themes.Resolve(AppSettings.GraphiteTheme, windowsIsLight: false, windowsHighContrast: true));
+        follower.Applied(AppSettings.GraphiteTheme, windowsIsLight: false, windowsHighContrast: true);
+        Assert.False(follower.ShouldReapply(AppSettings.GraphiteTheme, windowsIsLight: false, windowsHighContrast: true));
+
+        // Al quitarlo vuelve el del ajuste; con «Seguir a Windows» el modo claro sigue contando.
+        Assert.True(follower.ShouldReapply(AppSettings.GraphiteTheme, windowsIsLight: false, windowsHighContrast: false));
+        Assert.Same(Themes.Graphite, Themes.Resolve(AppSettings.GraphiteTheme, windowsIsLight: false, windowsHighContrast: false));
+        follower.Applied(AppSettings.FollowWindowsTheme, windowsIsLight: true, windowsHighContrast: true);
+        Assert.True(follower.ShouldReapply(AppSettings.FollowWindowsTheme, windowsIsLight: true, windowsHighContrast: false));
+        Assert.Same(Themes.Light, Themes.Resolve(AppSettings.FollowWindowsTheme, windowsIsLight: true, windowsHighContrast: false));
+        follower.Applied(AppSettings.FollowWindowsTheme, windowsIsLight: true, windowsHighContrast: false);
+        Assert.True(follower.ShouldReapply(AppSettings.FollowWindowsTheme, windowsIsLight: false, windowsHighContrast: false));
+    }
 }

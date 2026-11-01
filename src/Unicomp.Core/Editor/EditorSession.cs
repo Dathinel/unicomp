@@ -674,8 +674,13 @@ public sealed class EditorSession
         }
     }
 
-    /// <summary>Montaje nuevo y vacío, sin guía; la historia empieza de cero.</summary>
-    public void Clear() => Reset(new CircuitViews(_catalog));
+    /// <summary>Montaje nuevo y vacío sobre esa protoboard, sin guía; la historia empieza de cero.</summary>
+    public void Clear(BreadboardKind board = BreadboardKind.Points830)
+    {
+        var views = new CircuitViews(_catalog);
+        views.Layout.Board = board;
+        Reset(views);
+    }
 
     private void Reset(CircuitViews views)
     {

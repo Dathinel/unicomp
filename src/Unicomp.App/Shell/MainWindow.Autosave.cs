@@ -18,9 +18,21 @@ internal sealed partial class MainWindow
     private void SetUpAutosave()
     {
         _autosaveTimer = DispatcherQueue.CreateTimer();
-        _autosaveTimer.Interval = TimeSpan.FromMinutes(_settings.Current.AutosaveMinutes);
         _autosaveTimer.Tick += (_, _) => Autosave();
-        _autosaveTimer.Start();
+        ApplyAutosaveInterval();
+    }
+
+    /// <summary>Lleva <c>AutosaveMinutes</c> al temporizador (al arrancar y al guardar Preferencias); la cuenta empieza de cero.</summary>
+    private void ApplyAutosaveInterval()
+    {
+        if (_autosaveTimer is not { } timer)
+        {
+            return;
+        }
+
+        timer.Stop();
+        timer.Interval = AutosaveStore.Interval(_settings.Current.AutosaveMinutes);
+        timer.Start();
     }
 
     /// <summary>Copia el montaje si hay cambios sin guardar y distintos de la última copia; <c>true</c> si escribió.</summary>
@@ -51,7 +63,7 @@ internal sealed partial class MainWindow
         }
     }
 
-    /// <summary>Si hay una copia más nueva que el documento abierto, «Recuperable» con Recuperar / Descartar.</summary>
+    /// <summary>Si hay una copia más nueva que el documento abierto, «Recuperable» con Recuperar / Descartar; la copia se aparta hasta decidir para que el temporizador no la pise.</summary>
     private void OfferRecovery()
     {
         if (_autosave.NewerCopy(_filePath) is not { } when)
@@ -60,9 +72,10 @@ internal sealed partial class MainWindow
         }
 
         string? path = _filePath;
+        _autosave.Hold(path);
         Notify(NotificationSeverity.Warning, "Recuperable", $"Hay una copia de «{DocumentName}» de las {when:HH:mm} con cambios que no se guardaron.",
             new NotificationAction("Recuperar", () => Recover(path)),
-            new NotificationAction("Descartar", () => _autosave.Discard(path)));
+            new NotificationAction("Descartar", () => _autosave.DiscardHeld(path)));
     }
 
     /// <summary>Carga la copia sobre el documento (que conserva su ruta) y lo deja con cambios: Guardar lo escribe donde estaba.</summary>
@@ -75,7 +88,7 @@ internal sealed partial class MainWindow
 
         try
         {
-            using (var stream = File.OpenRead(_autosave.PathFor(path)))
+            using (var stream = File.OpenRead(_autosave.Restore(path)))
             {
                 session.Load(stream);
             }

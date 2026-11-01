@@ -30,6 +30,7 @@ internal sealed partial class MainWindow
 
         view.Apply();
         ApplyAppearance();
+        ApplyAutosaveInterval();
     }
 
     private IReadOnlyList<string> BoardIds() => Session is { } s

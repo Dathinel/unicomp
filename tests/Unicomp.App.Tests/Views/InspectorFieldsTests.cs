@@ -50,5 +50,27 @@ public sealed class InspectorFieldsTests
 
         Assert.Equal(["led_rojo", "led_verde"], InspectorFields.Models(catalog, red).Select(m => m.Id));
         Assert.Equal(["led_rgb"], InspectorFields.Models(catalog, rgb).Select(m => m.Id));
+        // La regla vive en Core (la misma que usa FindByValue); la App solo ordena por nombre.
+        Assert.Equal(["led_verde", "led_rojo"], catalog.Compatible(red).Select(m => m.Id));
+    }
+
+    [Fact]
+    public void Value_field_only_when_every_piece_has_a_value_of_the_same_magnitude()
+    {
+        var down = new Vector3(0, -1, 0);
+        static PinDefinition Pin(string name, Vector3 dir) => new(name, PinKind.Leg, new Vector3(0, 0, 0), dir);
+        var resistor = new ComponentDefinition("r330", "Resistencia 330", "basicos", "R", [Pin("1", down), Pin("2", down)], new(ElectricalModel.Resistor, 330), new(SymbolKind.Resistor));
+        var pot = new ComponentDefinition("pot", "Potenciómetro", "basicos", "RV", [Pin("1", down), Pin("2", down), Pin("3", down)], new(ElectricalModel.Potentiometer, 10000), new(SymbolKind.Module));
+        var capacitor = new ComponentDefinition("c100n", "Cerámico 100 nF", "basicos", "C", [Pin("1", down), Pin("2", down)], new(ElectricalModel.Capacitor, 100e-9), new(SymbolKind.Capacitor));
+        var led = new ComponentDefinition("led", "LED", "basicos", "LED", [Pin("A", down), Pin("K", down)], new(ElectricalModel.Led, 1.8), new(SymbolKind.Led));
+
+        Assert.True(InspectorFields.ShareMagnitude([resistor]));
+        Assert.True(InspectorFields.ShareMagnitude([resistor, resistor, pot]));
+        // Resistencia y condensador: «1k» sería 1 kΩ y 1 kF a la vez.
+        Assert.False(InspectorFields.ShareMagnitude([resistor, capacitor]));
+        Assert.False(InspectorFields.ShareMagnitude([resistor, led]));
+        Assert.False(InspectorFields.ShareMagnitude([led]));
+        Assert.False(InspectorFields.ShareMagnitude([]));
+        Assert.Equal("Colocando R7: mueve el ratón sobre la protoboard, R gira, clic clava, Esc cancela.", InspectorFields.PlacingHint("R7"));
     }
 }

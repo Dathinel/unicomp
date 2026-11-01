@@ -6,6 +6,7 @@ using Rodaje.App.Services;
 using Unicomp.App.Services.Crashes;
 using Unicomp.App.Services.Notifications;
 using Unicomp.App.Services.Settings;
+using Unicomp.App.Views.Inspector.Logic;
 using Unicomp.Core.Editor;
 
 namespace Unicomp.App.Shell;
@@ -42,7 +43,7 @@ internal sealed partial class MainWindow
         {
             if (session.BeginMove(first))
             {
-                Refresh($"Colocando {first}: mueve el ratón sobre la protoboard, R gira, clic clava, Esc cancela.");
+                Refresh(InspectorFields.PlacingHint(first));
             }
         }));
     }

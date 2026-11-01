@@ -81,4 +81,47 @@ public sealed class AutosaveStoreTests
         Assert.Null(entries[2].Thumbnail);
         Assert.Equal([false, true, false], entries.Select(e => e.Recoverable is not null));
     }
+
+    [Fact]
+    public void Held_copy_survives_later_writes_until_recovered_or_discarded()
+    {
+        using var dir = new TempDirectory();
+        var store = new AutosaveStore(dir.File("autoguardado"));
+        string document = dir.File("montaje.unicomp");
+        File.WriteAllText(document, "viejo");
+        File.SetLastWriteTimeUtc(document, DateTime.UtcNow.AddMinutes(-5));
+        store.Write(document, s => s.Write("ofrecida"u8));
+
+        // Al abrir se ofrece y se aparta; el temporizador sigue escribiendo lo editado después sin pisarla.
+        store.Hold(document);
+        store.Write(document, s => s.Write("editado despues"u8));
+        Assert.Equal("ofrecida", File.ReadAllText(store.HeldPathFor(document)));
+        Assert.Equal("editado despues", File.ReadAllText(store.PathFor(document)));
+        Assert.NotNull(store.NewerCopy(document));
+
+        // Recuperar: la apartada vuelve a ser la viva.
+        Assert.Equal("ofrecida", File.ReadAllText(store.Restore(document)));
+        Assert.False(File.Exists(store.HeldPathFor(document)));
+        Assert.Equal("ofrecida", File.ReadAllText(store.PathFor(document)));
+
+        // Descartar la oferta deja la viva; Discard se lleva las dos.
+        store.Hold(document);
+        store.Write(document, s => s.Write("viva"u8));
+        store.DiscardHeld(document);
+        Assert.False(File.Exists(store.HeldPathFor(document)));
+        Assert.Equal("viva", File.ReadAllText(store.PathFor(document)));
+        store.Hold(document);
+        Assert.NotNull(store.NewerCopy(document));
+        store.Discard(document);
+        Assert.Empty(Directory.GetFiles(store.Folder));
+        Assert.Null(store.NewerCopy(document));
+    }
+
+    [Fact]
+    public void Interval_comes_from_the_minutes_setting_clamped_like_Normalize()
+    {
+        Assert.Equal(TimeSpan.FromMinutes(2), AutosaveStore.Interval(2));
+        Assert.Equal(TimeSpan.FromMinutes(1), AutosaveStore.Interval(0));
+        Assert.Equal(TimeSpan.FromMinutes(30), AutosaveStore.Interval(99));
+    }
 }
