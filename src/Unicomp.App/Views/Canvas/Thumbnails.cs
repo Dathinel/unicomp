@@ -4,7 +4,6 @@ using Rodaje.App.Services.Crashes;
 using Unicomp.App.Services.Thumbnails;
 using Unicomp.App.Shell;
 using Unicomp.Core.Catalog;
-using Windows.Graphics.Imaging;
 
 namespace Unicomp.App.Views.Canvas;
 
@@ -56,18 +55,19 @@ internal sealed class Thumbnails
     /// <summary>El GLB cambió: la próxima petición de esa pieza se pinta de nuevo.</summary>
     public void Invalidate(string glbPath) => Cache.Invalidate(glbPath);
 
-    private async Task<byte[]?> RenderPngAsync(ComponentDefinition definition)
+    private Task<byte[]?> RenderPngAsync(ComponentDefinition definition)
     {
         try
         {
-            byte[] bgra = _view.RenderComponent(definition, Size);
-            return await PngImage.EncodeAsync(bgra, Size, Size, BitmapAlphaMode.Premultiplied);
+            // PngWriter y no PngImage: el BitmapEncoder de WinRT, llamado decenas de veces seguidas entre cuadros bajo Native AOT,
+            // mataba la app con un error «stowed» (0xC000027B) sin excepción gestionada; el PNG propio es síncrono y no toca WinRT.
+            return Task.FromResult<byte[]?>(PngWriter.Encode(_view.RenderComponent(definition, Size), Size, Size));
         }
         catch (Exception ex) when (ex is IOException or InvalidDataException or System.Text.Json.JsonException or InvalidOperationException)
         {
             // Un GLB roto deja su pieza sin miniatura, no para la cola.
             App.WriteError(ex.ToString());
-            return null;
+            return Task.FromResult<byte[]?>(null);
         }
     }
 

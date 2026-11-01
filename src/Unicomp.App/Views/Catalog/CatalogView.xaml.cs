@@ -42,6 +42,9 @@ internal sealed partial class CatalogView : UserControl, IEditorView
 
     public int ItemCount => _items.Count;
 
+    /// <summary>Celdas que ya muestran su miniatura desde que se abrió el catálogo (la autoprueba espera a que lleguen).</summary>
+    public int ThumbnailsShown { get; private set; }
+
     public int SectionCount => _sections.Count;
 
     private AppSettings Settings => _services!.Settings.Current;
@@ -153,6 +156,7 @@ internal sealed partial class CatalogView : UserControl, IEditorView
             {
                 image.Source = source;
                 initials.Visibility = Visibility.Collapsed;
+                ThumbnailsShown++;
             }
         });
         var name = new TextBlock { Text = definition.Name, Style = ThemeResources.Style("BodyTextStyle") };

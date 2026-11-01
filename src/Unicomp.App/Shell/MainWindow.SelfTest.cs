@@ -182,8 +182,9 @@ internal sealed partial class MainWindow
             string views = await SelfTestViewsAsync(Path.Combine(dist, "autoprueba-dividido.png"));
             string sheet = SelfTestSheet();
             string thumbnails = await SelfTestThumbnailsAsync();
+            string catalog = await SelfTestCatalogAsync(Path.Combine(dist, "autoprueba-catalogo.png"));
             string fc51 = await SelfTestFc51Async(dist);
-            string report = $"gpu: {Canvas.Assembly.AdapterName}\ncuadros: {Canvas.Assembly.FramesPainted}\ntriangulos: {Canvas.Assembly.Triangles}\nms: {_selfTest!.ElapsedMilliseconds}\npng: {width}x{height}\n{alpha}{notices}{views}{_selfTestCatalog}{sheet}{thumbnails}{fc51}{_selfTestReport}";
+            string report = $"gpu: {Canvas.Assembly.AdapterName}\ncuadros: {Canvas.Assembly.FramesPainted}\ntriangulos: {Canvas.Assembly.Triangles}\nms: {_selfTest!.ElapsedMilliseconds}\npng: {width}x{height}\n{alpha}{notices}{views}{_selfTestCatalog}{sheet}{thumbnails}{catalog}{fc51}{_selfTestReport}";
             File.WriteAllText(Path.Combine(dist, "autoprueba.txt"), report);
             Environment.Exit(0);
         }
@@ -363,6 +364,28 @@ internal sealed partial class MainWindow
         CheckAlpha(data.DetachPixelData(), (int)decoder.PixelWidth, (int)decoder.PixelHeight, "miniatura del LED");
         return $"miniaturas_frio_ms: {coldMs:0} ({catalog.Count} PNG de {Thumbnails.Size}x{Thumbnails.Size} por lotes de {ThumbnailCache.BatchBudget.TotalMilliseconds} ms entre cuadros; hueco más largo entre cuadros {gapMs:0.0} ms = {1000 / gapMs:0} fps mín.)\n" +
             $"miniaturas_caliente_ms: {warmMs:0} ({catalog.Count} desde la caché, {warm.Cache.Rendered} pintadas)\n";
+    }
+
+    /// <summary>B1 + B2: cada celda del catálogo pidió su miniatura al abrirse; cuando todas llegaron, captura de la ventana con el catálogo a la vista.</summary>
+    private async Task<string> SelfTestCatalogAsync(string pngPath)
+    {
+        int expected = Session!.Views.Catalog.Components.Count;
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        while (Catalog.ThumbnailsShown < expected && clock.ElapsedMilliseconds < 5000)
+        {
+            await Task.Delay(50);
+        }
+
+        if (Catalog.ThumbnailsShown < expected)
+        {
+            throw new InvalidDataException($"Autoprueba: el catálogo muestra {Catalog.ThumbnailsShown} miniaturas tras {clock.ElapsedMilliseconds} ms (se esperaban {expected} o más).");
+        }
+
+        // Unos cuadros más para que XAML decodifique los últimos PNG antes de la captura.
+        await Task.Delay(300);
+        byte[] pixels = WindowCapture.Capture(_hwnd, out int w, out int h);
+        File.WriteAllBytes(pngPath, await PngImage.EncodeAsync(pixels, w, h));
+        return $"catalogo: {Catalog.ThumbnailsShown} celdas con miniatura ({expected} piezas); captura {w}x{h}\n";
     }
 
     /// <summary>
