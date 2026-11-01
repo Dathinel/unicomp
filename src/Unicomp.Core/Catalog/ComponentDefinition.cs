@@ -4,7 +4,11 @@ namespace Unicomp.Core.Catalog;
 
 public enum PinKind { Male, Female, Leg, Terminal, Jst, Pad, Wire }
 
-public enum ElectricalModel { None, Resistor, Capacitor, Inductor, Diode, Led, Switch, VoltageSource, Microcontroller, Module }
+/// <summary>Modelo eléctrico con que el simulador y los avisos tratan un componente.</summary>
+public enum ElectricalModel
+{
+    None, Wire, Resistor, Capacitor, Inductor, Supply, Diode, Led, Bjt, Mosfet, Switch, Potentiometer, Relay, Motor, Fuse, Microcontroller, Module,
+}
 
 public enum SymbolKind { Resistor, Capacitor, Led, Diode, Switch, Source, Ic, Module }
 

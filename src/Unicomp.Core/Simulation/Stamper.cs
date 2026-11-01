@@ -1,0 +1,78 @@
+namespace Unicomp.Core.Simulation;
+
+public enum IntegrationMethod { BackwardEuler, Trapezoidal }
+
+/// <summary>Modo del análisis: transitorio normal, o circuito apagado para medir resistencia.</summary>
+public enum AnalysisMode { Transient, Resistance }
+
+/// <summary>Acceso de los elementos a la matriz MNA, al vector de términos y a la estimación actual de incógnitas.</summary>
+public sealed class Stamper
+{
+    internal double[] Matrix = [];
+    internal double[] Rhs = [];
+    internal double[] X = [];
+    internal int Size;
+
+    public double Dt { get; internal set; }
+    public double Time { get; internal set; }
+    public IntegrationMethod Method { get; internal set; }
+    public AnalysisMode Mode { get; internal set; }
+
+    /// <summary>Tensión del nodo en la estimación actual (0 es tierra).</summary>
+    public double V(int node) => node == 0 ? 0 : X[node - 1];
+
+    /// <summary>Valor de una incógnita cualquiera (tensión de nodo o corriente de rama).</summary>
+    public double Unknown(int index) => X[index];
+
+    public void Add(int row, int col, double value)
+    {
+        if (row < 0 || col < 0) return;
+        Matrix[row * Size + col] += value;
+    }
+
+    public void AddRhs(int row, double value)
+    {
+        if (row >= 0) Rhs[row] += value;
+    }
+
+    public static int Index(int node) => node - 1;
+
+    /// <summary>Conductancia g entre a y b.</summary>
+    public void Conductance(int a, int b, double g)
+    {
+        int i = a - 1, j = b - 1;
+        Add(i, i, g);
+        Add(j, j, g);
+        Add(i, j, -g);
+        Add(j, i, -g);
+    }
+
+    /// <summary>Corriente que sale de a y entra en b = g·(V(p) − V(q)).</summary>
+    public void Transconductance(int a, int b, int p, int q, double g)
+    {
+        int ia = a - 1, ib = b - 1, ip = p - 1, iq = q - 1;
+        Add(ia, ip, g);
+        Add(ia, iq, -g);
+        Add(ib, ip, -g);
+        Add(ib, iq, g);
+    }
+
+    /// <summary>Fuente de corriente i que sale de a y entra en b.</summary>
+    public void CurrentFlow(int a, int b, double i)
+    {
+        AddRhs(a - 1, -i);
+        AddRhs(b - 1, i);
+    }
+
+    /// <summary>Rama k con restricción de tensión V(a) − V(b) = e (el valor e va en <see cref="BranchRhs"/>).</summary>
+    public void BranchVoltage(int k, int a, int b)
+    {
+        int ia = a - 1, ib = b - 1;
+        Add(ia, k, 1);
+        Add(ib, k, -1);
+        Add(k, ia, 1);
+        Add(k, ib, -1);
+    }
+
+    public void BranchRhs(int k, double e) => AddRhs(k, e);
+}

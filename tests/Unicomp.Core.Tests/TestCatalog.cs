@@ -21,7 +21,7 @@ public static class TestCatalog
         var p = Breadboard830Pitch;
         var source = new ComponentDefinition("fuente_dc", "Fuente DC", "fuentes", "V",
             [new("+", PinKind.Terminal, new(0, 0.01f, 0.005f), Up), new("-", PinKind.Terminal, new(0, 0.01f, -0.005f), Up)],
-            new(ElectricalModel.VoltageSource, 5), new(SymbolKind.Source));
+            new(ElectricalModel.Supply, 5), new(SymbolKind.Source));
         var resistor = new ComponentDefinition("resistencia_330", "Resistencia 330 Ω", "pasivos", "R",
             [new("1", PinKind.Leg, new(0, 0, 0), Down), new("2", PinKind.Leg, new(4 * p, 0, 0), Down)],
             new(ElectricalModel.Resistor, 330, 0, 0.25), new(SymbolKind.Resistor),
