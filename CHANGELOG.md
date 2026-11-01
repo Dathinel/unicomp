@@ -2,6 +2,8 @@
 
 ## Sin publicar
 
+- Fase 4, tarea 0.2 (cifras de partida): `Unicomp.bat -Medir` (modo `--medir`: 20 piezas y 30 cables, fps, ediciones, pulsador y primer cuadro en `dist\medir.txt`), `BenchmarkTests` del Core y la tabla con presupuestos en `docs/experimentos.md` §5. Conclusiones: C3 no necesita re-stamping, B2 entra de sobra, `NearestHole` es el grueso de cada edición (tarea nueva de la ronda 0).
+- Fase 4, tarea A0: Rodaje como submódulo superficial en `externo/rodaje` (fijado a `91096d7`, `git submodule update --init --depth 1` tras clonar; no hace falta para compilar) y lista archivo por archivo de lo enlazable tal cual y lo que se escribe propio en `docs/diseno.md` §3.10.
 - Fase 4, ronda 0.1 (fallos 1 y 2 del repaso con ratón): las patas entran hasta dejar el asiento (`asiento_mm` de la biblioteca o, sin ella, el origen del modelo) a 2 mm de la protoboard, nunca más de su largo; los módulos con el header de lado (FC-51) se apoyan por la base de su caja con el pin de anclaje sobre el hueco. Regla provisional hasta la pregunta 4 de `docs/diseno.md` §6.
 - Formato único de catálogo: `catalogo.json` v2 es el `ComponentCatalog` de Core, con el modelo eléctrico de `build/electrico.json` (valor, límites, papel de cada pin, huella de protoboard). `LibraryCatalog` y `CatalogEntry` desaparecen.
 - `CircuitAnalysis`: del `Circuit` a los avisos y al simulador (nodos por redes, bonds y alias).
