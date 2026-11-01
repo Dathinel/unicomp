@@ -58,7 +58,7 @@ internal sealed partial class MainWindow : Window, IShellHost
         RightSplitter.Resized += (_, size) => _settings.Current.RightPanelWidth = size;
         CatalogSplitter.DoubleClicked += (_, _) => { _settings.Current.CatalogWidth = AppSettings.DefaultCatalogWidth; FitSidePanels(); };
         RightSplitter.DoubleClicked += (_, _) => { _settings.Current.RightPanelWidth = AppSettings.DefaultRightPanelWidth; FitSidePanels(); };
-        BenchSplitter.Resized += (_, size) => { _settings.Current.BenchShare = BenchLayout.ShareOf(size, Root.ActualHeight); _settings.Current.BenchCollapsed = false; ApplyBenchShare(); };
+        BenchSplitter.Resized += (_, size) => OnBenchResized(size);
         BenchSplitter.DoubleClicked += (_, _) => ToggleBench();
         Root.SizeChanged += (_, e) => { FitSidePanels(e.NewSize.Width); ApplyBenchShare(); UpdateDragRegion(); };
         Closed += (_, _) => { _closed = true; ThemeResources.ThemeChanged -= OnThemeChanged; _autosaveTimer?.Stop(); _services?.Session.Live.Dispose(); Canvas.Assembly.StopRendering(); };
@@ -378,7 +378,7 @@ internal sealed partial class MainWindow : Window, IShellHost
         RightColumn.Width = new GridLength(right);
     }
 
-    /// <summary>El alto del banco sale de su proporción del alto de la ventana (<see cref="BenchLayout"/>); plegado, mide 0.</summary>
+    /// <summary>El alto del banco sale de su proporción del alto de la ventana (<see cref="BenchLayout"/>); cerrado, desaparece con su separador.</summary>
     private void ApplyBenchShare()
     {
         if (Root.ActualHeight <= 0)
@@ -387,7 +387,7 @@ internal sealed partial class MainWindow : Window, IShellHost
         }
 
         bool collapsed = _settings.Current.BenchCollapsed;
-        Bench.Visibility = collapsed ? Visibility.Collapsed : Visibility.Visible;
+        Bench.Visibility = BenchSplitter.Visibility = collapsed ? Visibility.Collapsed : Visibility.Visible;
         double others = 0;
         for (int i = 0; i < Root.RowDefinitions.Count; i++)
         {
@@ -404,6 +404,25 @@ internal sealed partial class MainWindow : Window, IShellHost
     {
         _settings.Current.BenchCollapsed = !_settings.Current.BenchCollapsed;
         ApplyBenchShare();
+        if (_settings.Current.BenchCollapsed)
+        {
+            Hint("Banco cerrado: Ver › Banco (Ctrl+B) lo vuelve a abrir.");
+        }
+    }
+
+    /// <summary>Se soltó el separador del banco: hasta abajo lo cierra del todo y conserva la proporción para reabrirlo igual.</summary>
+    private void OnBenchResized(double height)
+    {
+        (bool closed, double share) = BenchLayout.AfterDrag(height, Root.ActualHeight, _settings.Current.BenchShare);
+        _settings.Current.BenchShare = share;
+        if (closed == _settings.Current.BenchCollapsed)
+        {
+            ApplyBenchShare();
+        }
+        else
+        {
+            ToggleBench();
+        }
     }
 
     private void OnCatalogPicked(ComponentDefinition component)

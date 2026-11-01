@@ -42,7 +42,7 @@
                 <CheckBox x:Name="FlowBox" Content="Animar la corriente por los cables (I)" />
                 <CheckBox x:Name="PresentationBox" Content="Modo Presentación: trazos y texto más grandes (Ctrl+Mayús+P)" />
                 <CheckBox x:Name="BenchBox" Content="Abrir el banco al medir" />
-                <TextBlock Text="Con el banco plegado, Medir o pulsar un instrumento lo despliega." Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" />
+                <TextBlock Text="Con el banco cerrado, Medir lo vuelve a abrir. Ver › Banco (Ctrl+B) y la × de su cabecera lo quitan." Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" />
             </StackPanel>
         </TabViewItem>
         <TabViewItem Header="Simulación" IsClosable="False">

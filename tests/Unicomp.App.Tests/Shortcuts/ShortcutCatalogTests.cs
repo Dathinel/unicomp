@@ -30,6 +30,7 @@ public sealed class ShortcutCatalogTests
     [InlineData("view.zoomIn", "+")]
     [InlineData("view.zoomOut", "-")]
     [InlineData("view.catalog", "F7")]
+    [InlineData("view.bench", "Ctrl+B")]
     [InlineData("view.presentation", "Ctrl+Mayús+P")]
     [InlineData("sim.toggle", "F5")]
     [InlineData("sim.pause", "Mayús+F5")]

@@ -51,6 +51,7 @@ public sealed class AppSettings
     public double BenchShare { get; set; } = DefaultBenchShare;
     public bool CatalogCollapsed { get; set; }
     public bool RightPanelCollapsed { get; set; }
+    /// <summary>Banco cerrado del todo (sin fila ni separador); Ctrl+B, la × y el separador hasta abajo (B13).</summary>
     public bool BenchCollapsed { get; set; } = true;
     public string RightPanelTab { get; set; } = "inspector";
     public string BenchTab { get; set; } = "multimetro";
@@ -90,7 +91,7 @@ public sealed class AppSettings
     public Dictionary<string, bool> Layers { get; set; } = [];
     public bool AnimateFlow { get; set; } = true;
     public bool Sound { get; set; }
-    /// <summary>Medir o pulsar un instrumento despliega el banco si está plegado (B13).</summary>
+    /// <summary>Medir reabre el banco si está cerrado (B13).</summary>
     public bool OpenBenchOnMeasure { get; set; } = true;
 
     // Simulación.
