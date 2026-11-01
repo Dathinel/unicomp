@@ -149,4 +149,17 @@ public class LiveSimulationTests
         s.Undo();
         Assert.False(s.Views.Circuit.Component("S1").Closed);
     }
+
+    [Fact]
+    public void Reanudar_tras_pausar_sigue_sin_esperar_el_tiempo_ya_simulado()
+    {
+        using var live = new LiveSimulation(TestCatalog.Create());
+        live.Set(LedCircuit(withResistor: true));
+        live.Advance(3);
+        live.Run();
+        var deadline = DateTime.UtcNow.AddSeconds(1.5);
+        while (live.Snapshot!.Time < 3.02 && DateTime.UtcNow < deadline) Thread.Sleep(10);
+        live.Pause();
+        Assert.InRange(live.Snapshot!.Time, 3.02, 10);
+    }
 }

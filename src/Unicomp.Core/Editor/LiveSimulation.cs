@@ -143,11 +143,12 @@ public sealed class LiveSimulation(ComponentCatalog catalog) : IDisposable
     private void Loop()
     {
         var clock = Stopwatch.StartNew();
+        double origin = _snapshot?.Time ?? 0;
         while (_running)
         {
-            double have = _snapshot?.Time ?? 0, due = clock.Elapsed.TotalSeconds;
+            double have = _snapshot?.Time ?? 0, due = origin + clock.Elapsed.TotalSeconds;
             // Tras reconstruir (o si no da abasto) el reloj vuelve a la hora simulada en vez de intentar recuperar.
-            if (due - have > 0.5) { clock.Restart(); due = have; }
+            if (due - have > 0.5 || due < have) { origin = have; clock.Restart(); due = have; }
             if (due - have < 0.005) { Thread.Sleep(5); continue; }
             Advance(Math.Min(due - have, ChunkSeconds));
         }
