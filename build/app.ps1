@@ -137,8 +137,9 @@ if ($Autoprueba) {
     $claro = Join-Path $Raiz 'dist\autoprueba-claro.png'
     $preferencias = Join-Path $Raiz 'dist\autoprueba-preferencias.png'
     $inspector = Join-Path $Raiz 'dist\autoprueba-inspector.png'
+    $cables = Join-Path $Raiz 'dist\autoprueba-cables.png'
     $txt = Join-Path $Raiz 'dist\autoprueba.txt'
-    Remove-Item -LiteralPath $png, $alfa, $cenital, $fc51, $catalogo, $inicio, $claro, $preferencias, $inspector, $txt -ErrorAction SilentlyContinue; Remove-Item -LiteralPath $fallos -Recurse -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath $png, $alfa, $cenital, $fc51, $catalogo, $inicio, $claro, $preferencias, $inspector, $cables, $txt -ErrorAction SilentlyContinue; Remove-Item -LiteralPath $fallos -Recurse -ErrorAction SilentlyContinue
     $p = Start-Process -FilePath $Exe -ArgumentList '--autoprueba' -PassThru
     $null = $p.Handle
     if (-not $p.WaitForExit(60000)) { $p.Kill(); Mal 'Unicomp no terminó la autoprueba en 60 s.'; exit 1 }
@@ -148,11 +149,11 @@ if ($Autoprueba) {
         if (Informe) { Get-Content -LiteralPath (Informe).FullName -Encoding UTF8 | ForEach-Object { Nota $_ } }
         exit 1
     }
-    $faltan = @($png, $alfa, $cenital, $fc51, $catalogo, $inicio, $claro, $preferencias, $inspector, $txt | Where-Object { -not (Test-Path -LiteralPath $_) })
+    $faltan = @($png, $alfa, $cenital, $fc51, $catalogo, $inicio, $claro, $preferencias, $inspector, $cables, $txt | Where-Object { -not (Test-Path -LiteralPath $_) })
     if ($faltan.Count -gt 0) { Mal ('Faltan: ' + (($faltan | ForEach-Object { Corto $_ }) -join ', ') + '.'); exit 1 }
     Bien 'Autoprueba correcta:'
     Get-Content -LiteralPath $txt -Encoding UTF8 | ForEach-Object { Nota $_ }
-    Nota "Imagen: $(Corto $png); con fondo transparente (1920x1080): $(Corto $alfa); cenital: $(Corto $cenital); FC-51: $(Corto $fc51); catálogo: $(Corto $catalogo); Inicio: $(Corto $inicio); Claro: $(Corto $claro); Preferencias: $(Corto $preferencias); Inspector: $(Corto $inspector)"
+    Nota "Imagen: $(Corto $png); con fondo transparente (1920x1080): $(Corto $alfa); cenital: $(Corto $cenital); FC-51: $(Corto $fc51); catálogo: $(Corto $catalogo); Inicio: $(Corto $inicio); Claro: $(Corto $claro); Preferencias: $(Corto $preferencias); Inspector: $(Corto $inspector); cables: $(Corto $cables)"
     exit 0
 }
 
