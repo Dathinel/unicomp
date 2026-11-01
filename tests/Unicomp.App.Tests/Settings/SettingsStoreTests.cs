@@ -30,6 +30,7 @@ public class SettingsStoreTests
         s.AccentColor = "#3daa6b";
         s.UiScale = 125;
         s.Layers["avisos"] = false;
+        s.OpenBenchOnMeasure = false;
         s.SimulationSpeed = 0.1;
         s.LastUpdateCheck = new DateTimeOffset(2026, 11, 1, 10, 0, 0, TimeSpan.Zero);
         s.StudentName = "Ana";
@@ -46,6 +47,7 @@ public class SettingsStoreTests
         Assert.Equal(@"D:\Montajes con espacios\ñ", l.LastOpenFolder);
         Assert.Equal((AppSettings.LightTheme, "#3DAA6B", 125), (l.Theme, l.AccentColor, l.UiScale));
         Assert.False(l.Layers["avisos"]);
+        Assert.False(l.OpenBenchOnMeasure);
         Assert.Equal(0.1, l.SimulationSpeed);
         Assert.Equal(s.LastUpdateCheck, l.LastUpdateCheck);
         Assert.Equal("Ana", l.StudentName);

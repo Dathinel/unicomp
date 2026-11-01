@@ -1,0 +1,140 @@
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Unicomp.App.Services;
+using Unicomp.App.Services.Settings;
+using Unicomp.App.Services.Shortcuts;
+using Unicomp.App.Theme;
+using Unicomp.App.Views.Preferences.Logic;
+using Unicomp.App.Views.Shortcuts;
+
+namespace Unicomp.App.Views.Preferences;
+
+/// <summary>
+/// Preferencias sobre un <see cref="AppSettings.Clone"/>: el tema y el acento se previsualizan al momento, Guardar copia
+/// la copia a los ajustes vivos (<see cref="PreferencesDraft.Commit"/>) y Cancelar vuelve a aplicar los vivos.
+/// </summary>
+internal sealed partial class PreferencesView : UserControl
+{
+    private AppSettings? _live;
+    private AppSettings _draft = new();
+    private IReadOnlyList<string> _boards = [];
+    private bool _loading;
+
+    public PreferencesView()
+    {
+        InitializeComponent();
+        foreach ((_, string label) in PreferencesDraft.ThemeChoices) ThemeBox.Items.Add(label);
+        foreach (int scale in AppSettings.Scales) ScaleBox.Items.Add($"{scale} %");
+        foreach ((string label, _) in PreferencesDraft.Views) ViewBox.Items.Add(label);
+        foreach ((string label, _) in PreferencesDraft.Speeds) SpeedBox.Items.Add(label);
+        DataFolderText.Text = AppDataPaths.Root;
+    }
+
+    public void Attach(AppSettings live, ShortcutRegistry registry, IReadOnlyList<string> boards)
+    {
+        _live = live;
+        _draft = live.Clone();
+        _boards = boards.Contains(_draft.DefaultBoard) ? boards : [.. boards, _draft.DefaultBoard];
+        ShortcutsTab.Content = new ShortcutsView(registry);
+        _loading = true;
+        AppSettings s = _draft;
+        ThemeBox.SelectedIndex = Math.Max(0, PreferencesDraft.ThemeChoices.ToList().FindIndex(c => c.Setting == s.Theme));
+        ScaleBox.SelectedIndex = Math.Max(0, AppSettings.Scales.ToList().IndexOf(s.UiScale));
+        AccentPicker.Color = ThemeResources.ToColor(s.Accent ?? ThemeResources.Current["AccentColor"]);
+        StudentBox.Text = s.StudentName ?? "";
+        SubjectBox.Text = s.Subject ?? "";
+        StartPageBox.IsChecked = s.ShowStartPage;
+        ViewBox.SelectedIndex = Math.Max(0, PreferencesDraft.Views.ToList().FindIndex(v => v.View == s.DefaultView));
+        GridBox.IsChecked = s.ShowGrid;
+        PinLabelsBox.IsChecked = s.ShowPinLabels;
+        FlowBox.IsChecked = s.AnimateFlow;
+        PresentationBox.IsChecked = s.Presentation;
+        BenchBox.IsChecked = s.OpenBenchOnMeasure;
+        SpeedBox.SelectedIndex = PreferencesDraft.SpeedIndex(s.SimulationSpeed);
+        StepBox.Value = s.SimulationStepMicros;
+        SoundBox.IsChecked = s.Sound;
+        AutosaveBox.Value = s.AutosaveMinutes;
+        UpdatesBox.IsChecked = s.CheckForUpdates;
+        BoardBox.Items.Clear();
+        foreach (string board in _boards) BoardBox.Items.Add(board.Replace('_', ' '));
+        BoardBox.SelectedIndex = _boards.ToList().IndexOf(s.DefaultBoard);
+        UpdateAccent();
+        _loading = false;
+    }
+
+    /// <summary>Guardar: lo que muestran los controles a la copia y de ahí a los ajustes vivos; el tema queda aplicado.</summary>
+    public void Apply()
+    {
+        if (_live is not { } live) return;
+        AppSettings s = _draft;
+        s.UiScale = AppSettings.Scales[Math.Max(0, ScaleBox.SelectedIndex)];
+        s.StudentName = StudentBox.Text;
+        s.Subject = SubjectBox.Text;
+        s.ShowStartPage = StartPageBox.IsChecked == true;
+        s.DefaultView = PreferencesDraft.Views[Math.Max(0, ViewBox.SelectedIndex)].View;
+        s.ShowGrid = GridBox.IsChecked == true;
+        s.ShowPinLabels = PinLabelsBox.IsChecked == true;
+        s.AnimateFlow = FlowBox.IsChecked == true;
+        s.Presentation = PresentationBox.IsChecked == true;
+        s.OpenBenchOnMeasure = BenchBox.IsChecked == true;
+        s.SimulationSpeed = PreferencesDraft.Speeds[Math.Max(0, SpeedBox.SelectedIndex)].Speed;
+        s.SimulationStepMicros = double.IsFinite(StepBox.Value) ? (int)Math.Round(StepBox.Value) : s.SimulationStepMicros;
+        s.Sound = SoundBox.IsChecked == true;
+        s.AutosaveMinutes = double.IsFinite(AutosaveBox.Value) ? (int)Math.Round(AutosaveBox.Value) : s.AutosaveMinutes;
+        s.CheckForUpdates = UpdatesBox.IsChecked == true;
+        s.DefaultBoard = BoardBox.SelectedIndex >= 0 ? _boards[BoardBox.SelectedIndex] : s.DefaultBoard;
+        PreferencesDraft.Commit(s, live);
+        ThemeResources.ApplyCurrent(live);
+    }
+
+    /// <summary>Cancelar: fuera la vista previa del tema y del acento.</summary>
+    public void Discard()
+    {
+        if (_live is { } live) ThemeResources.ApplyCurrent(live);
+    }
+
+    /// <summary>Para la autoprueba: elige un tema en el desplegable (y con ello lo previsualiza).</summary>
+    internal void SelectThemeForSelfTest(string theme) =>
+        ThemeBox.SelectedIndex = PreferencesDraft.ThemeChoices.ToList().FindIndex(c => c.Setting == theme);
+
+    private void OnThemeChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_loading) return;
+        _draft.Theme = PreferencesDraft.ThemeChoices[Math.Max(0, ThemeBox.SelectedIndex)].Setting;
+        Preview();
+    }
+
+    private void OnAccentChanged(ColorPicker sender, ColorChangedEventArgs args)
+    {
+        if (_loading) return;
+        _draft.AccentColor = ColorMath.ToHex(ThemeResources.ToArgb(args.NewColor));
+        Preview();
+    }
+
+    private void OnAccentFromThemeClick(object sender, RoutedEventArgs e)
+    {
+        _draft.AccentColor = null;
+        Preview();
+    }
+
+    private void Preview()
+    {
+        ThemeResources.ApplyCurrent(_draft);
+        UpdateAccent();
+    }
+
+    // La muestra lleva el acento aplicado (ya ajustado a 3:1 si hizo falta) y la nota dice cuándo se tocó.
+    private void UpdateAccent()
+    {
+        AccentSwatch.Background = ThemeResources.Brush("AccentBrush");
+        if (_draft.Accent is { } accent && Themes.FitAccent(Themes.Resolve(_draft.Theme, ThemeResources.WindowsIsLight()), accent) is (uint fitted, true))
+        {
+            AccentNote.Text = $"El acento no llega a 3:1 sobre los paneles; se usa {ColorMath.ToHex(fitted)}.";
+            AccentNote.Visibility = Visibility.Visible;
+        }
+        else
+        {
+            AccentNote.Visibility = Visibility.Collapsed;
+        }
+    }
+}

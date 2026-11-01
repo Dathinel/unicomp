@@ -91,6 +91,7 @@ internal sealed partial class MainWindow
         if (Session is not { } session)
         {
             if (id == "file.exit") Close();
+            else if (id == "file.preferences") UiTask.Run(ShowPreferencesAsync());
             else if (id == "help.about") OpenAbout();
             else if (id == "help.shortcuts") OpenShortcuts();
             return;
@@ -106,6 +107,7 @@ internal sealed partial class MainWindow
             case "file.exportPng": UiTask.Run(ExportPngAsync()); break;
             case "file.exportSvg": UiTask.Run(ExportSvgAsync()); break;
             case "file.exportBom": UiTask.Run(ExportBomAsync()); break;
+            case "file.preferences": UiTask.Run(ShowPreferencesAsync()); break;
             case "file.exit": UiTask.Run(ConfirmCloseAsync()); break;
             case "edit.undo": session.Undo(); Refresh(); break;
             case "edit.redo": session.Redo(); Refresh(); break;
@@ -140,7 +142,7 @@ internal sealed partial class MainWindow
                 break;
             case "mode.measure":
                 session.BeginMeasure();
-                if (session.Mode == EditorMode.Measure && _settings.Current.BenchCollapsed) ToggleBench();
+                if (session.Mode == EditorMode.Measure && _settings.Current.BenchCollapsed && _settings.Current.OpenBenchOnMeasure) ToggleBench();
                 Refresh(session.Mode == EditorMode.Measure ? "Multímetro: clic en un hueco o pin para cada punta; Ω solo con la simulación en pausa." : "Modo selección.");
                 break;
             case "view.assembly": SetView(CanvasView.Assembly); break;
@@ -158,6 +160,15 @@ internal sealed partial class MainWindow
                 SyncModeButtons();
                 Hint(_settings.Current.ShowGrid ? "Rejilla visible." : "Rejilla oculta.");
                 break;
+            case "view.presentation":
+                _settings.Current.Presentation = !_settings.Current.Presentation;
+                ApplyAppearance();
+                Hint(_settings.Current.Presentation ? "Modo Presentación: trazos y texto más grandes (Ctrl+Mayús+P lo quita)." : "Modo Presentación desactivado.");
+                break;
+            case "view.scale90": SetScale(90); break;
+            case "view.scale100": SetScale(100); break;
+            case "view.scale110": SetScale(110); break;
+            case "view.scale125": SetScale(125); break;
             case "view.catalog": _settings.Current.CatalogCollapsed = !_settings.Current.CatalogCollapsed; FitSidePanels(); break;
             case "view.rightPanel": _settings.Current.RightPanelCollapsed = !_settings.Current.RightPanelCollapsed; FitSidePanels(); break;
             case "view.bench": ToggleBench(); break;

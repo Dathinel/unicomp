@@ -2,11 +2,13 @@ using System.Runtime.InteropServices.WindowsRuntime;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Media;
+using Rodaje.App.Shell;
 using Unicomp.App.Services;
 using Unicomp.App.Services.Crashes;
 using Unicomp.App.Services.Notifications;
 using Unicomp.App.Services.Settings;
 using Unicomp.App.Services.Thumbnails;
+using Unicomp.App.Theme;
 using Unicomp.App.Views.Canvas;
 using Unicomp.Core.Circuit;
 using Unicomp.Core.Editor;
@@ -186,7 +188,8 @@ internal sealed partial class MainWindow
             string catalog = await SelfTestCatalogAsync(Path.Combine(dist, "autoprueba-catalogo.png"));
             string autosave = await SelfTestAutosaveAsync(Path.Combine(dist, "autoprueba-inicio.png"));
             string fc51 = await SelfTestFc51Async(dist);
-            string report = $"gpu: {Canvas.Assembly.AdapterName}\ncuadros: {Canvas.Assembly.FramesPainted}\ntriangulos: {Canvas.Assembly.Triangles}\nms: {_selfTest!.ElapsedMilliseconds}\npng: {width}x{height}\n{alpha}{notices}{views}{_selfTestCatalog}{sheet}{thumbnails}{catalog}{autosave}{fc51}{_selfTestReport}";
+            string theme = await SelfTestThemeAsync(dist);
+            string report = $"gpu: {Canvas.Assembly.AdapterName}\ncuadros: {Canvas.Assembly.FramesPainted}\ntriangulos: {Canvas.Assembly.Triangles}\nms: {_selfTest!.ElapsedMilliseconds}\npng: {width}x{height}\n{alpha}{notices}{views}{_selfTestCatalog}{sheet}{thumbnails}{catalog}{autosave}{fc51}{theme}{_selfTestReport}";
             File.WriteAllText(Path.Combine(dist, "autoprueba.txt"), report);
             Environment.Exit(0);
         }
@@ -484,6 +487,98 @@ internal sealed partial class MainWindow
         var side = new OrbitCamera { Target = placement.Position.ToNumerics(), Distance = 0.075f, Yaw = 0.9f, Pitch = 0.45f };
         File.WriteAllBytes(Path.Combine(dist, "autoprueba-fc51.png"), await PngImage.EncodeAsync(Canvas.Assembly.RenderScene(1280, 720, side), 1280, 720, BitmapAlphaMode.Premultiplied));
         return $"fc51: apoyado en {hole} con la base a {bottom * 1000:0.00} mm ({session.Status}, {session.Warnings.Count} avisos); capturas cenital {topWidth}x{topHeight} y perspectiva 1280x720\n";
+    }
+
+    /// <summary>
+    /// B7: el tema cambia en caliente (claves <c>*Color</c>, pinceles, tema de WinUI de la raíz) y la ventana se repinta en Claro
+    /// (captura <c>autoprueba-claro.png</c>); la escala 125 % escala la raíz y desplaza la región de arrastre; el diálogo de
+    /// Preferencias se monta bajo AOT, previsualiza Claro (captura <c>autoprueba-preferencias.png</c>) y Cancelar lo deshace.
+    /// </summary>
+    private async Task<string> SelfTestThemeAsync(string dist)
+    {
+        // Sobre una copia: el temporizador de ajustes no debe guardar el tema de la prueba (la siguiente autoprueba arrancaría en Claro).
+        AppSettings probe = _settings.Current.Clone();
+        void Switch(string theme)
+        {
+            probe.Theme = theme;
+            ThemeResources.ApplyCurrent(probe);
+        }
+
+        uint Panel() => ThemeResources.ToArgb(ThemeResources.SolidColor("PanelBrush"));
+        Switch(AppSettings.GraphiteTheme);
+        Switch(AppSettings.LightTheme);
+        int recolored = ThemeResources.LastRecolored;
+        uint canvas = ThemeResources.ToArgb(ThemeResources.Color("CanvasColor"));
+        if (Panel() != Themes.Light["PanelColor"] || canvas != Themes.Light["CanvasColor"] || Root.ActualTheme != ElementTheme.Light || recolored < 100)
+        {
+            throw new InvalidDataException($"Autoprueba: al pasar a Claro el panel es #{Panel():X8}, el lienzo #{canvas:X8}, la raíz {Root.ActualTheme} y se recolorearon {recolored} pinceles (se esperaban #{Themes.Light["PanelColor"]:X8}, #{Themes.Light["CanvasColor"]:X8}, Light y más de 100).");
+        }
+
+        await Task.Delay(400);
+        byte[] pixels = WindowCapture.Capture(_hwnd, out int w, out int h);
+        // Un punto de la barra de título (fondo de la ventana, sin texto): en Claro es casi blanco.
+        int at = ((4 * w) + (w / 2)) * 4;
+        if (pixels[at + 1] < 0x80)
+        {
+            throw new InvalidDataException($"Autoprueba: la ventana sigue oscura tras pasar a Claro (verde {pixels[at + 1]} en la barra de título).");
+        }
+
+        File.WriteAllBytes(Path.Combine(dist, "autoprueba-claro.png"), await PngImage.EncodeAsync(pixels, w, h));
+
+        double widthAt100 = Root.ActualWidth;
+        _settings.Current.UiScale = 125;
+        ApplyUiScale();
+        Root.UpdateLayout();
+        UpdateDragRegion();
+        TitleBarDragRegion.Rect? at125 = _dragRegion;
+        double widthAt125 = Root.ActualWidth;
+        _settings.Current.UiScale = 100;
+        ApplyUiScale();
+        Root.UpdateLayout();
+        UpdateDragRegion();
+        TitleBarDragRegion.Rect? at100 = _dragRegion;
+        if (at125 is not { } big || at100 is not { } normal || big.X <= normal.X || big.Width <= 0 || Math.Abs((widthAt125 * 1.25) - widthAt100) > 2)
+        {
+            throw new InvalidDataException($"Autoprueba: a 125 % la raíz mide {widthAt125} (100 %: {widthAt100}) y la región de arrastre es {at125} (100 %: {at100}); se esperaba la raíz dividida por 1,25 y la región desplazada a la derecha.");
+        }
+
+        ThemeResources.ApplyCurrent(_settings.Current);
+        uint before = Panel();
+        var view = new Views.Preferences.PreferencesView();
+        view.Attach(_settings.Current, Shortcuts, BoardIds());
+        var dialog = new ContentDialog { XamlRoot = Root.XamlRoot, Title = "Preferencias", Content = view, PrimaryButtonText = "Guardar", CloseButtonText = "Cancelar" };
+        Task<ContentDialogResult?> shown = DialogGate.ShowAsync(dialog);
+        await Task.Delay(400);
+        view.SelectThemeForSelfTest(AppSettings.LightTheme);
+        await Task.Delay(400);
+        // El título del diálogo lo pinta un pincel de fábrica puesto por un VisualState (WinUI no lo vuelve a resolver): tiene que haberse invertido.
+        uint title = Descendants(dialog).OfType<TextBlock>().Where(b => b.Text == "Preferencias").Select(b => ThemeResources.ToArgb(WinRT.CastExtensions.As<SolidColorBrush>(b.Foreground).Color)).FirstOrDefault(0xFFFFFFFF);
+        bool previewed = Panel() == Themes.Light["PanelColor"] && dialog.ActualTheme == ElementTheme.Light && ColorMath.Luminance(title) < 0.5;
+        pixels = WindowCapture.Capture(_hwnd, out w, out h);
+        File.WriteAllBytes(Path.Combine(dist, "autoprueba-preferencias.png"), await PngImage.EncodeAsync(pixels, w, h));
+        dialog.Hide();
+        await shown;
+        view.Discard();
+        if (!previewed || Panel() != before)
+        {
+            throw new InvalidDataException($"Autoprueba: Preferencias {(previewed ? "previsualizó" : "no previsualizó")} Claro (diálogo en {dialog.ActualTheme}, título #{title:X8}) y tras Cancelar el panel es #{Panel():X8} (se esperaba #{before:X8}).");
+        }
+
+        return $"tema: Claro en caliente ({recolored} pinceles recoloreados, raíz Light, captura {w}x{h}); escala 125 % con la región de arrastre en x={big.X} (100 %: x={normal.X}); Preferencias previsualiza Claro (diálogo en Light, título #{title:X8}) y Cancelar lo deshace\n";
+    }
+
+    private static IEnumerable<DependencyObject> Descendants(DependencyObject root)
+    {
+        int count = VisualTreeHelper.GetChildrenCount(root);
+        for (int i = 0; i < count; i++)
+        {
+            DependencyObject child = VisualTreeHelper.GetChild(root, i);
+            yield return child;
+            foreach (DependencyObject grandchild in Descendants(child))
+            {
+                yield return grandchild;
+            }
+        }
     }
 
     private static void CheckAlpha(byte[] bgra, int width, int height, string what)

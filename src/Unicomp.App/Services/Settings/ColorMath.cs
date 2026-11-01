@@ -65,6 +65,23 @@ internal static class ColorMath
         return FromArgb(Alpha(argb), Lerp(Red(argb), Red(target)), Lerp(Green(argb), Green(target)), Lerp(Blue(argb), Blue(target)));
     }
 
+    public static uint Lighten(uint argb, double amount) => Mix(argb, 0xFFFFFFFF, amount);
+
+    public static uint Darken(uint argb, double amount) => Mix(argb, 0xFF000000, amount);
+
+    /// <summary>Un gris: los tres canales casi iguales.</summary>
+    public static bool IsAchromatic(uint argb)
+    {
+        int max = Math.Max(Red(argb), Math.Max(Green(argb), Blue(argb)));
+        int min = Math.Min(Red(argb), Math.Min(Green(argb), Blue(argb)));
+        return max - min <= 8;
+    }
+
+    /// <summary>El gris opuesto (claro ↔ oscuro) con el mismo alfa.</summary>
+    public static uint Invert(uint argb) => FromArgb(Alpha(argb), (byte)(255 - Red(argb)), (byte)(255 - Green(argb)), (byte)(255 - Blue(argb)));
+
+    public static string ToHex(uint argb) => Alpha(argb) == 0xFF ? $"#{argb & 0xFFFFFF:X6}" : $"#{argb:X8}";
+
     /// <summary>
     /// Si <paramref name="color"/> no llega a <paramref name="minimum"/> sobre <paramref name="background"/>, lo aleja del
     /// fondo (lo oscurece sobre fondo claro, lo aclara sobre oscuro) en pasos de 2 % hasta llegar; dice si hubo que tocarlo.

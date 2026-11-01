@@ -76,7 +76,12 @@ public sealed class AppSettings
     /// <summary>Acento propio en <c>#RRGGBB</c>; nulo, el del tema.</summary>
     public string? AccentColor { get; set; }
     public int UiScale { get; set; } = 100;
+    /// <summary>Trazos del esquema ×2, cables 3D más gruesos y texto +2 pt (diseno.md §3.2).</summary>
     public bool Presentation { get; set; }
+
+    /// <summary>El acento como ARGB opaco, o nulo si se usa el del tema.</summary>
+    [JsonIgnore]
+    public uint? Accent => ParseRgb(AccentColor) is { } rgb ? 0xFF000000 | rgb : null;
 
     // Lienzo.
     public bool ShowGrid { get; set; } = true;
@@ -85,6 +90,8 @@ public sealed class AppSettings
     public Dictionary<string, bool> Layers { get; set; } = [];
     public bool AnimateFlow { get; set; } = true;
     public bool Sound { get; set; }
+    /// <summary>Medir o pulsar un instrumento despliega el banco si está plegado (B13).</summary>
+    public bool OpenBenchOnMeasure { get; set; } = true;
 
     // Simulación.
     /// <summary>Paso del integrador en microsegundos (<c>LiveSimulation.StepSeconds</c> de fábrica).</summary>

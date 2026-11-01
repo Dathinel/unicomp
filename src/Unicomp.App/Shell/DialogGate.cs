@@ -9,7 +9,10 @@ namespace Unicomp.App.Shell;
 /// </summary>
 internal static class DialogGate
 {
-    public static bool IsOpen { get; private set; }
+    public static bool IsOpen => Current is not null;
+
+    /// <summary>El diálogo abierto, o <c>null</c>.</summary>
+    public static ContentDialog? Current { get; private set; }
 
     /// <summary>Muestra el diálogo; <c>null</c> si ya había otro abierto o WinUI no pudo mostrarlo.</summary>
     public static async Task<ContentDialogResult?> ShowAsync(ContentDialog dialog)
@@ -20,7 +23,8 @@ internal static class DialogGate
             return null;
         }
 
-        IsOpen = true;
+        ApplyTheme(dialog);
+        Current = dialog;
         try
         {
             return await dialog.ShowAsync();
@@ -31,7 +35,16 @@ internal static class DialogGate
         }
         finally
         {
-            IsOpen = false;
+            Current = null;
+        }
+    }
+
+    /// <summary>Un diálogo no hereda el tema de la raíz: toma el de WinUI que va con el tema aplicado (también si cambia con él abierto: Preferencias lo previsualiza).</summary>
+    public static void ApplyTheme(ContentDialog? dialog = null)
+    {
+        if ((dialog ?? Current) is { } open)
+        {
+            open.RequestedTheme = Theme.ThemeResources.RequestedTheme;
         }
     }
 }

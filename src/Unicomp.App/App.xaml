@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Tema oscuro fijo: la paleta grafito de Theme/ manda; el tema claro llega en caliente desde los ajustes (B7). -->
+<!-- Tema de WinUI oscuro de partida; ThemeResources.ApplyCurrent recolorea la paleta en caliente y la raíz de la ventana pide Light o Dark según el tema elegido. -->
 <Application
     x:Class="Unicomp.App.App"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"

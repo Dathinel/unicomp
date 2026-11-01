@@ -2,8 +2,8 @@ namespace Unicomp.App.Services.Settings;
 
 /// <summary>
 /// Los temas de serie como datos (clave <c>*Color</c> de Palette.xaml → ARGB), las parejas que deben cumplir AA y el
-/// ajuste del acento. Grafito es la fuente de Palette.xaml (una prueba exige que coincidan); Claro se aplica en caliente
-/// desde B7 (diseno.md §5).
+/// ajuste del acento. Grafito es la fuente de Palette.xaml (una prueba exige que coincidan); <c>ThemeResources.ApplyTheme</c>
+/// lleva cualquiera de ellos a los pinceles en caliente (B7, diseno.md §5).
 /// </summary>
 internal static class Themes
 {
@@ -56,6 +56,49 @@ internal static class Themes
         ["AccentSubtleColor"] = 0x4D27804D, ["AccentForegroundColor"] = 0xFFFFFFFF,
         ["WarningColor"] = 0xFF8F6400, ["InfoColor"] = 0xFF2F6FBF, ["GridColor"] = 0xFFE2E2E4,
     });
+
+    /// <summary>Negro, blanco y cian (la combinación «Alto contraste» de Windows); los colores de dominio no cambian.</summary>
+    public static IReadOnlyDictionary<string, uint> HighContrast { get; } = With(Graphite, new Dictionary<string, uint>(StringComparer.Ordinal)
+    {
+        ["BackgroundColor"] = 0xFF000000, ["BarColor"] = 0xFF000000, ["PanelColor"] = 0xFF000000, ["CanvasColor"] = 0xFF000000,
+        ["ControlColor"] = 0xFF000000, ["ControlHoverColor"] = 0xFF1A1A1A, ["ControlPressedColor"] = 0xFF333333,
+        ["StrokeColor"] = 0xFFFFFFFF, ["ControlBorderColor"] = 0xFFFFFFFF,
+        ["TextColor"] = 0xFFFFFFFF, ["TextMutedColor"] = 0xFFFFFFFF, ["TextDisabledColor"] = 0xFFA6A6A6,
+        ["AccentColor"] = 0xFF1AEBFF, ["AccentHoverColor"] = 0xFF66F0FF, ["AccentPressedColor"] = 0xFF00C8DC,
+        ["AccentSubtleColor"] = 0x4D1AEBFF, ["AccentForegroundColor"] = 0xFF000000, ["GridColor"] = 0xFF333333,
+    });
+
+    /// <summary>
+    /// El tema de los ajustes: «windows» da Claro o Grafito según el modo de Windows; con el contraste alto de Windows
+    /// activo manda Alto contraste, diga lo que diga el ajuste.
+    /// </summary>
+    public static IReadOnlyDictionary<string, uint> Resolve(string? setting, bool windowsIsLight, bool windowsHighContrast = false) =>
+        windowsHighContrast ? HighContrast : setting switch
+        {
+            AppSettings.LightTheme => Light,
+            AppSettings.HighContrastTheme => HighContrast,
+            AppSettings.FollowWindowsTheme => windowsIsLight ? Light : Graphite,
+            _ => Graphite,
+        };
+
+    /// <summary>
+    /// El tema con un acento propio ya pasado por <see cref="FitAccent"/>: el color, sus variantes al pasar y pulsado, la
+    /// selección translúcida y el texto encima (negro o blanco, el que llegue a 4,5:1).
+    /// </summary>
+    public static IReadOnlyDictionary<string, uint> WithAccent(IReadOnlyDictionary<string, uint> theme, uint accent)
+    {
+        ArgumentNullException.ThrowIfNull(theme);
+        uint fitted = FitAccent(theme, accent).Accent;
+        bool light = IsLight(theme);
+        return With(theme, new Dictionary<string, uint>(StringComparer.Ordinal)
+        {
+            ["AccentColor"] = fitted,
+            ["AccentHoverColor"] = light ? ColorMath.Darken(fitted, 0.12) : ColorMath.Lighten(fitted, 0.18),
+            ["AccentPressedColor"] = ColorMath.Darken(fitted, light ? 0.25 : 0.13),
+            ["AccentSubtleColor"] = ColorMath.WithAlpha(fitted, 0x4D),
+            ["AccentForegroundColor"] = ColorMath.Luminance(fitted) > 0.18 ? 0xFF000000 : 0xFFFFFFFF,
+        });
+    }
 
     /// <summary>Un tema es claro si su panel lo es: entonces los controles de WinUI se visten con su tema claro.</summary>
     public static bool IsLight(IReadOnlyDictionary<string, uint> theme)

@@ -35,6 +35,17 @@ public partial class App : Application
         bool selfTest = commandLine.Contains("--autoprueba", StringComparer.OrdinalIgnoreCase);
         bool measure = commandLine.Contains("--medir", StringComparer.OrdinalIgnoreCase);
         string? settingsWarning = Settings.Load();
+        // Solo la autoprueba arranca con --tema claro|grafito (capturas), sobre una copia: no pisa ni guarda el tema de ajustes.json.
+        AppSettings launch = Settings.Current;
+        int themeArg = Array.FindIndex(commandLine, a => a.Equals("--tema", StringComparison.OrdinalIgnoreCase));
+        if (selfTest && themeArg >= 0 && themeArg + 1 < commandLine.Length)
+        {
+            launch = Settings.Current.Clone();
+            launch.Theme = commandLine[themeArg + 1];
+            launch.Normalize();
+        }
+
+        Theme.ThemeResources.ApplyCurrent(launch);
         var window = new MainWindow(Settings, selfTest, measure);
         _window = window;
         WindowPlacement.Restore(window, Settings.Current);
