@@ -22,7 +22,14 @@
         </Grid>
 
         <Border Grid.Row="1" Background="{ThemeResource LayerFillColorDefaultBrush}" BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="0,0,1,0">
-            <TextBlock Text="Catálogo" Margin="12,8" Style="{ThemeResource BodyStrongTextBlockStyle}" />
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+                <TextBlock Text="Catálogo" Margin="12,8" Style="{ThemeResource BodyStrongTextBlockStyle}" />
+                <ListView x:Name="CatalogList" Grid.Row="1" SelectionChanged="OnCatalogSelected" />
+            </Grid>
         </Border>
 
         <SwapChainPanel x:Name="Viewport" Grid.Row="1" Grid.Column="1"

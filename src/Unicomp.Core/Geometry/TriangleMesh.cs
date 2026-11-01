@@ -1,0 +1,77 @@
+using System.Numerics;
+using Vec3 = System.Numerics.Vector3;
+
+namespace Unicomp.Core.Geometry;
+
+/// <summary>Triángulos de un modelo ya en el mundo, con el color base de su material: lo que la GPU pinta de una vez.</summary>
+public sealed class TriangleMesh
+{
+    public TriangleMesh(IReadOnlyList<Vec3> positions, IReadOnlyList<Vec3> normals, IReadOnlyList<Vector4> colors, IReadOnlyList<uint> indices)
+    {
+        Positions = positions;
+        Normals = normals;
+        Colors = colors;
+        Indices = indices;
+        foreach (var p in positions)
+        {
+            Min = Vec3.Min(Min, p);
+            Max = Vec3.Max(Max, p);
+        }
+    }
+
+    public IReadOnlyList<Vec3> Positions { get; }
+    public IReadOnlyList<Vec3> Normals { get; }
+    public IReadOnlyList<Vector4> Colors { get; }
+    public IReadOnlyList<uint> Indices { get; }
+    public Vec3 Min { get; } = new(float.MaxValue);
+    public Vec3 Max { get; } = new(float.MinValue);
+
+    /// <summary>Aplana la jerarquía de nodos (TRS acumulado) de un GLB. Las texturas se ignoran: solo el color base.</summary>
+    public static TriangleMesh FromGlb(GlbModel model)
+    {
+        var b = new Builder(model);
+        foreach (int root in model.RootNodes) b.AddNode(root, Matrix4x4.Identity);
+        return new TriangleMesh(b.Positions, b.Normals, b.Colors, b.Indices);
+    }
+
+    private sealed class Builder(GlbModel model)
+    {
+        public readonly List<Vec3> Positions = [];
+        public readonly List<Vec3> Normals = [];
+        public readonly List<Vector4> Colors = [];
+        public readonly List<uint> Indices = [];
+
+        public void AddNode(int index, Matrix4x4 parent)
+        {
+            var node = model.Nodes[index];
+            var r = node.Rotation;
+            var world = Matrix4x4.CreateScale(node.Scale.X, node.Scale.Y, node.Scale.Z)
+                * Matrix4x4.CreateFromQuaternion(new Quaternion(r[0], r[1], r[2], r[3]))
+                * Matrix4x4.CreateTranslation(node.Translation.X, node.Translation.Y, node.Translation.Z)
+                * parent;
+            if (node.Mesh >= 0)
+                foreach (var p in model.Meshes[node.Mesh].Primitives) AddPrimitive(p, world);
+            foreach (int child in node.Children) AddNode(child, world);
+        }
+
+        private void AddPrimitive(GlbPrimitive p, Matrix4x4 world)
+        {
+            uint first = (uint)Positions.Count;
+            IReadOnlyList<float> c = p.Material >= 0 ? model.Materials[p.Material].BaseColor : [0.6f, 0.6f, 0.6f, 1f];
+            var color = new Vector4(c[0], c[1], c[2], c.Count > 3 ? c[3] : 1f);
+            var pos = p.Positions.Span;
+            var nor = p.Normals.Span;
+            for (int i = 0; i < pos.Length; i++)
+            {
+                Positions.Add(Vec3.Transform(new Vec3(pos[i].X, pos[i].Y, pos[i].Z), world));
+                var n = i < nor.Length ? new Vec3(nor[i].X, nor[i].Y, nor[i].Z) : Vec3.UnitY;
+                Normals.Add(Vec3.Normalize(Vec3.TransformNormal(n, world)));
+                Colors.Add(color);
+            }
+            if (p.Indices.IsEmpty)
+                for (int i = 0; i < pos.Length; i++) Indices.Add(first + (uint)i);
+            else
+                foreach (uint i in p.Indices.Span) Indices.Add(first + i);
+        }
+    }
+}
