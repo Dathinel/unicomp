@@ -16,6 +16,60 @@ public class LegSpanTests
 {
     private static readonly Breadboard Board = new(BreadboardKind.Points830);
 
+    [Theory]
+    [InlineData(null)]
+    [InlineData(7)]
+    public void An_oblique_ray_grabs_the_visible_leg_instead_of_the_buried_tip(int? span)
+    {
+        var catalog = CatalogJson.ReadFile(Path.Combine(AppContext.BaseDirectory, "Datos", "catalogo.json"));
+        var s = new EditorSession(catalog);
+        var r = s.Views.AddComponent("Resistencia_330", anchor3D: new Hole("c", 20));
+        if (span is { } n) s.Views.SetLegSpan(r, n);
+        s.ViewsChanged();
+        s.SelectReference(r);
+        var target = Board.Position(new Hole("c", 20 + (span ?? 4))).ToNumerics() + Vec3.UnitY * 0.0005f;
+        var direction = new Vec3(0, -MathF.Sin(0.5f), -MathF.Cos(0.5f));
+        var ray = new Ray(target - direction * 0.1f, direction);
+        var tip = AutoPlace3D.PinPosition(Board, s.Views.Layout.PlacementOf(r)!, catalog.Get("Resistencia_330"), span, "2").Position;
+        Assert.True(ray.DistanceTo(tip.ToNumerics()) > 0.005f);
+
+        s.PressAt(ray, new Point2(100, 100));
+        Assert.True(s.MoveTo(Over(new Hole("c", 26)), new Point2(120, 100)));
+        Assert.Equal((r, "2"), s.LegDrag);
+        Assert.True(s.ReleaseAt(Over(new Hole("c", 26)), new Point2(120, 100)));
+        Assert.Equal(6, s.Views.Circuit.Component(r).LegSpan);
+        Assert.Null(s.Notice);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_bent_leg_is_picked_along_the_visible_geometry_drawn_by_LegMesh(bool axial)
+    {
+        var catalog = CatalogJson.ReadFile(Path.Combine(AppContext.BaseDirectory, "Datos", "catalogo.json"));
+        var s = new EditorSession(catalog);
+        var r = s.Views.AddComponent("Resistencia_330", anchor3D: new Hole("c", 20));
+        s.Views.SetLegSpan(r, 9);
+        s.ViewsChanged();
+        s.SelectReference(r);
+        var pin = catalog.Get("Resistencia_330").Pin("2");
+        var box = new Aabb(new Vector3(axial ? 0.003f : pin.Position.X - LegMesh.Radius, pin.Position.Y, -LegMesh.Radius),
+            new Vector3(pin.Position.X + LegMesh.Radius, 0.003f + LegMesh.Radius, LegMesh.Radius));
+        var route = s.LegRoute(r, "2", box);
+        int horizontal = axial ? 0 : 1;
+        var target = ((route.Points[horizontal] + route.Points[horizontal + 1]) * 0.5f).ToNumerics();
+        var direction = new Vec3(0, -MathF.Sin(0.5f), -MathF.Cos(0.5f));
+        var ray = new Ray(target - direction * 0.1f, direction);
+        Assert.True(ray.DistanceTo(s.TerminalPosition(Terminal.Of(new PinRef(r, "2")))!.Value) > 0.004f);
+
+        Assert.Equal(Terminal.Of(new PinRef(r, "2")), s.TerminalAt(ray));
+        s.PressAt(ray, new Point2(100, 100));
+        s.MoveTo(Over(new Hole("c", 28)), new Point2(120, 100));
+        Assert.Equal((r, "2"), s.LegDrag);
+        s.ReleaseAt(Over(new Hole("c", 28)), new Point2(120, 100));
+        Assert.Equal(8, s.Views.Circuit.Component(r).LegSpan);
+    }
+
     private static Ray Over(Hole hole) => Over(Board.Position(hole).ToNumerics());
 
     private static Ray Over(Vec3 p) => new(new Vec3(p.X, 0.2f, p.Z), -Vec3.UnitY);

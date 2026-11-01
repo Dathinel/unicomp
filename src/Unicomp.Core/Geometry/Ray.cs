@@ -66,5 +66,25 @@ public readonly record struct Ray(Vec3 Origin, Vec3 Direction)
         return Vec3.Distance(At(t), point);
     }
 
+    /// <summary>Distancia mínima a un segmento, sin prolongarlo ni mirar detrás del origen del rayo.</summary>
+    public float DistanceTo(Vec3 start, Vec3 end)
+    {
+        var span = end - start;
+        float lengthSquared = span.LengthSquared();
+        if (lengthSquared < 1e-16f) return DistanceTo(start);
+        var offset = start - Origin;
+        float along = Vec3.Dot(span, Direction);
+        float projected = lengthSquared - along * along;
+        float best = MathF.Min(DistanceTo(start), DistanceTo(end));
+        float nearestOrigin = Math.Clamp(-Vec3.Dot(offset, span) / lengthSquared, 0, 1);
+        best = MathF.Min(best, Vec3.Distance(Origin, start + nearestOrigin * span));
+        if (projected > lengthSquared * 1e-6f)
+        {
+            float u = Math.Clamp((along * Vec3.Dot(offset, Direction) - Vec3.Dot(offset, span)) / projected, 0, 1);
+            best = MathF.Min(best, DistanceTo(start + u * span));
+        }
+        return best;
+    }
+
     private static float Axis(Vec3 v, int axis) => axis == 0 ? v.X : axis == 1 ? v.Y : v.Z;
 }

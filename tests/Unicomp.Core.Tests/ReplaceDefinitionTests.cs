@@ -5,6 +5,7 @@ using Unicomp.Core.Geometry;
 using Unicomp.Core.Layout3D;
 using Unicomp.Core.Nets;
 using Unicomp.Core.Schematic;
+using Unicomp.Core.Serialization;
 using Unicomp.Core.Sync;
 
 namespace Unicomp.Core.Tests;
@@ -13,6 +14,95 @@ namespace Unicomp.Core.Tests;
 public class ReplaceDefinitionTests
 {
     private static readonly ComponentCatalog Catalog = Build();
+
+    [Fact]
+    public void Changing_footprint_moves_the_schematic_wire_with_the_leg_and_undo_restores_it()
+    {
+        var views = new CircuitViews(Catalog);
+        var r = views.AddComponent("resistencia_330_vertical", anchor3D: new Hole("c", 20));
+        var v = views.AddComponent("fuente_dc");
+        var wire = views.Connect(new PinRef(r, "2"), new PinRef(v, "+"));
+        var physical = Assert.Single(views.Layout.Wires, w => w.CircuitWireId == wire.Id);
+        Assert.Equal(new Hole("a", 21), physical.A.Hole);
+        var before = AssemblyJson.Write(views.Assembly);
+
+        Assert.True(views.ReplaceDefinition(r, "resistencia_1k"));
+
+        var moved = Assert.Single(views.Layout.Wires, w => w.CircuitWireId == wire.Id);
+        Assert.Equal(physical.Id, moved.Id);
+        Assert.Equal(new Hole("a", 24), moved.A.Hole);
+        Assert.True(AutoPlace3D.Nets(views.Circuit, views.Layout, Catalog).Connected(wire.A, wire.B));
+        Assert.Equal(views.Circuit.Wires, new[] { wire });
+        views.Undo();
+        Assert.Equal(before, AssemblyJson.Write(views.Assembly));
+        views.Redo();
+        Assert.Equal(new Hole("a", 24), Assert.Single(views.Layout.Wires).A.Hole);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void An_occupied_new_hole_rejects_the_entire_model_or_value_change(bool byValue)
+    {
+        var views = new CircuitViews(Catalog);
+        var r = views.AddComponent("resistencia_330_vertical", anchor3D: new Hole("c", 20));
+        var other = views.AddComponent("resistencia_330_vertical", anchor3D: new Hole("c", 24));
+        var v = views.AddComponent("fuente_dc");
+        views.Connect(new PinRef(r, "2"), new PinRef(v, "+"));
+        views.Connect(new PinRef(other, "1"), new PinRef(v, "-"));
+        views.SetNotes(r, "nota");
+        views.Undo();
+        var before = AssemblyJson.Write(views.Assembly);
+        var versions = (views.ElectricalVersion, views.VisualVersion);
+        var label = views.History.UndoLabel;
+        var redo = views.History.RedoLabel;
+
+        Assert.False(byValue ? views.SetValue(r, 1000) : views.ReplaceDefinition(r, "resistencia_1k"));
+        Assert.Equal("El hueco c24 está ocupado.", views.Notice);
+
+        Assert.Equal(before, AssemblyJson.Write(views.Assembly));
+        Assert.Equal(versions, (views.ElectricalVersion, views.VisualVersion));
+        Assert.Equal(label, views.History.UndoLabel);
+        Assert.Equal(redo, views.History.RedoLabel);
+        Assert.False(views.Circuit.Connected(new PinRef(v, "+"), new PinRef(v, "-")));
+    }
+
+    [Fact]
+    public void A_model_outside_the_board_is_rejected_with_its_reason_and_no_history_step()
+    {
+        var s = new EditorSession(Catalog);
+        var r = s.Views.AddComponent("resistencia_330_vertical", anchor3D: new Hole("c", 62));
+        var before = AssemblyJson.Write(s.Views.Assembly);
+        var label = s.Views.History.UndoLabel;
+
+        Assert.False(s.Views.ReplaceDefinition(r, "resistencia_1k"));
+        s.ViewsChanged();
+
+        Assert.Equal("No cabe: alguna pata queda fuera de la protoboard.", s.Notice);
+        Assert.Equal(before, AssemblyJson.Write(s.Views.Assembly));
+        Assert.Equal(label, s.Views.History.UndoLabel);
+    }
+
+    [Fact]
+    public void Schematic_and_multiple_value_edits_report_a_blocked_model_without_partial_changes()
+    {
+        var s = new EditorSession(Catalog);
+        var free = s.Views.AddComponent("resistencia_330_vertical", anchor3D: new Hole("c", 10));
+        var blocked = s.Views.AddComponent("resistencia_330_vertical", anchor3D: new Hole("c", 20));
+        s.Views.AddComponent("resistencia_330_vertical", anchor3D: new Hole("c", 24));
+        s.ViewsChanged();
+        var before = AssemblyJson.Write(s.Views.Assembly);
+        var label = s.Views.History.UndoLabel;
+        var version = s.Views.ElectricalVersion;
+
+        s.Schematic.BeginEditValue(s.Views.Schematic.SymbolOf(blocked)!.Position);
+        Assert.Equal("El hueco c24 está ocupado.", s.Schematic.CommitValue("1k"));
+        Assert.Equal("El hueco c24 está ocupado.", s.Notice);
+        Assert.False(s.Views.SetValue(new[] { free, blocked }, 1000));
+        Assert.Equal(before, AssemblyJson.Write(s.Views.Assembly));
+        Assert.Equal(label, s.Views.History.UndoLabel);
+        Assert.Equal(version, s.Views.ElectricalVersion);
+    }
 
     /// <summary>El catálogo de prueba más una 330 vertical (huella de 1 columna, antes de la horizontal como en la biblioteca), una 1k y dos cerámicos.</summary>
     private static ComponentCatalog Build()

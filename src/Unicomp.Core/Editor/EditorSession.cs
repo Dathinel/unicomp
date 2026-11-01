@@ -33,6 +33,7 @@ public sealed class EditorSession
     private const float WirePickRadius = 0.0015f;
     private const float HolePickRadius = Breadboard.Pitch;
     private readonly ComponentCatalog _catalog;
+    private readonly Dictionary<(string Definition, string Pin), Aabb> _legBounds = [];
 
     public EditorSession(ComponentCatalog catalog, Assembly? assembly = null)
     {
@@ -246,6 +247,16 @@ public sealed class EditorSession
                 if (MathF.Abs(at.X - h.X) + MathF.Abs(at.Z - h.Z) > 0.0005f) yield return (p.Reference, pin, hole);
             }
         }
+    }
+
+    /// <summary>Ruta que pinta la vista para una pata doblada; guarda su caja original para seleccionar la misma geometría.</summary>
+    public WireRoute LegRoute(string reference, string pin, Aabb legBox)
+    {
+        var def = Definition(reference);
+        _legBounds[(def.Id, pin)] = legBox;
+        var placement = Views.Layout.PlacementOf(reference)!;
+        var hole = AutoPlace3D.PinHoles(Board, placement, Views.Circuit, _catalog).First(x => def.Pin(x.Pin).Matches(pin)).Hole;
+        return LegMesh.Route(placement, def.Pin(pin), legBox, def.SeatY, Board.Position(hole));
     }
 
     private bool CanSpan(string reference) => Views.Layout.PlacementOf(reference) is { Anchor: not null } && AutoPlace3D.CanSpan(Definition(reference).Footprint);
@@ -573,11 +584,11 @@ public sealed class EditorSession
         return PinAt(p, pin.Pin).ToNumerics();
     }
 
-    /// <summary>Punta del pin en el mundo: la del modelo o, con la pata doblada (B9), la del hueco al que se dobló.</summary>
+    /// <summary>Punto accesible del pin: superficie si está clavado, punta del modelo si está al aire.</summary>
     private Vector3 PinAt(Placement p, string pin)
     {
         var c = Views.Circuit.Component(p.Reference);
-        return AutoPlace3D.PinPosition(Board, p, _catalog.Get(c.DefinitionId), c.LegSpan, pin).Position;
+        return AutoPlace3D.PinConnection(Board, p, _catalog.Get(c.DefinitionId), c.LegSpan, pin).Position;
     }
 
     /// <summary>Caja de la protoboard y de todo lo colocado, para encuadrar la cámara.</summary>
@@ -700,11 +711,33 @@ public sealed class EditorSession
         foreach (var p in Views.Layout.Placements)
             foreach (var pin in Definition(p.Reference).Pins)
             {
-                float d = ray.DistanceTo(PinAt(p, pin.Name).ToNumerics());
+                float d = PinDistance(ray, p, pin);
                 if (d < bestDistance) (best, bestDistance) = (new PinRef(p.Reference, pin.Name), d);
             }
         if (best is { } pinRef) return Terminal.Of(pinRef);
         return HoleAt(ray, HolePickRadius) is { } h ? Terminal.Of(h) : null;
+    }
+
+    private float PinDistance(Ray ray, Placement placement, PinDefinition pin)
+    {
+        var def = Definition(placement.Reference);
+        var hole = AutoPlace3D.PinHoles(Board, placement, Views.Circuit, _catalog).FirstOrDefault(x => def.Pin(x.Pin).Matches(pin.Name)).Hole;
+        if (pin.Direction.Y >= -0.5f || !Board.IsValid(hole)) return ray.DistanceTo(PinAt(placement, pin.Name).ToNumerics());
+        var box = _legBounds.GetValueOrDefault((def.Id, pin.Name),
+            new Aabb(new Vector3(pin.Position.X - LegMesh.Radius, pin.Position.Y, pin.Position.Z - LegMesh.Radius),
+                new Vector3(pin.Position.X + LegMesh.Radius, def.SeatY + LegMesh.Radius, pin.Position.Z + LegMesh.Radius)));
+        var route = LegMesh.Route(placement, pin, box, def.SeatY, Board.Position(hole));
+        float distance = float.MaxValue;
+        for (var i = 1; i < route.Points.Count; i++)
+        {
+            var a = route.Points[i - 1].ToNumerics();
+            var b = route.Points[i].ToNumerics();
+            if (a.Y < 0 && b.Y < 0) continue;
+            if (a.Y < 0) a = Vec3.Lerp(a, b, -a.Y / (b.Y - a.Y));
+            if (b.Y < 0) b = Vec3.Lerp(b, a, -b.Y / (a.Y - b.Y));
+            distance = MathF.Min(distance, ray.DistanceTo(a, b));
+        }
+        return distance;
     }
 
     /// <summary>Componente cuya caja toca el rayo más cerca del ojo.</summary>
@@ -798,6 +831,7 @@ public sealed class EditorSession
 
     private void AfterHistory()
     {
+        Notice = Views.Notice;
         _selection.RemoveAll(r => Views.Layout.PlacementOf(r) is null);
         if (Selected is { } s && !_selection.Contains(s)) Selected = _selection.Count > 0 ? _selection[^1] : null;
         if (SelectedWire is { } w && Views.Layout.Wires.All(x => x.Id != w)) SelectedWire = null;
@@ -806,19 +840,27 @@ public sealed class EditorSession
     }
 
     private (CircuitViews Views, int Version) _analyzed = (null!, -1);
+    private int _warningsVersion = -1;
 
     /// <summary>Repinta y, si el Circuit cambió, recalcula avisos y reinicia la simulación con el nuevo.</summary>
     private void Changed()
     {
         Revision++;
         if (!ReferenceEquals(_analyzed.Views, Views) || _analyzed.Version != Views.ElectricalVersion) Analyze();
+        else if (_warningsVersion != Views.WarningsVersion) AnalyzeWarnings();
     }
 
     private void Analyze()
     {
         Board = Views.Layout.NewBoard() ?? new Breadboard(BreadboardKind.Points830);
         _analyzed = (Views, Views.ElectricalVersion);
-        Warnings = CircuitAnalysis.Warnings(Views.Circuit, _catalog, Views.Layout);
+        AnalyzeWarnings();
         Live.Set(Views.Circuit);
+    }
+
+    private void AnalyzeWarnings()
+    {
+        Warnings = CircuitAnalysis.Warnings(Views.Circuit, _catalog, Views.Layout);
+        _warningsVersion = Views.WarningsVersion;
     }
 }

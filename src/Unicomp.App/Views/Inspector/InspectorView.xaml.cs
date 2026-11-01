@@ -369,7 +369,13 @@ internal sealed partial class InspectorView : UserControl, IEditorView
         }
 
         string? before = _references.Count == 1 ? Views.Circuit.Component(_references[0]).DefinitionId : null;
-        if (_references.Count == 1) Views.SetValue(_references[0], value); else Views.SetValue(_references, value);
+        bool applied = _references.Count == 1 ? Views.SetValue(_references[0], value) : Views.SetValue(_references, value);
+        if (!applied)
+        {
+            Changed(Views.Notice!);
+            Refresh(_schematic);
+            return;
+        }
         var def = Views.Catalog.Get(Views.Circuit.Component(_references[0]).DefinitionId);
         string shown = SymbolShapes.ValueText(def, Views.Circuit.Component(_references[0]).Value);
         Changed(_references.Count == 1
@@ -422,7 +428,12 @@ internal sealed partial class InspectorView : UserControl, IEditorView
 
         try
         {
-            Views.ReplaceDefinition(reference, model.Id);
+            if (!Views.ReplaceDefinition(reference, model.Id))
+            {
+                Changed(Views.Notice!);
+                Refresh(_schematic);
+                return;
+            }
         }
         catch (ArgumentException ex)
         {
