@@ -1,4 +1,4 @@
-﻿using Unicomp.Core.Catalog;
+using Unicomp.Core.Catalog;
 using Unicomp.Core.Circuit;
 using Unicomp.Core.Geometry;
 using Unicomp.Core.Guides;
@@ -162,11 +162,24 @@ public sealed class EditorSession
     /// <summary>Pata de la pieza seleccionada que se está arrastrando a otro hueco (B9); null si no.</summary>
     public (string Reference, string Pin)? LegDrag { get; private set; }
 
-    /// <summary>Botón izquierdo pulsado: sobre una pata de la pieza seleccionada pasará a doblarla (B9) y sobre una pieza clavada a moverla al superar DragThreshold; si no, es un clic (o la App orbita).</summary>
+    /// <summary>Pulsador cerrado mientras dura el clic (C3); null si no hay ninguno apretado.</summary>
+    public string? HeldSwitch { get; private set; }
+    /// <summary>Pieza interactiva (pulsador, interruptor, potenciómetro) bajo el ratón en modo selección: la App pone el cursor de mano.</summary>
+    public string? HoverInteractive { get; private set; }
+    private (string Reference, double Position)? _turn;
+
+    /// <summary>Botón izquierdo pulsado: un pulsador se cierra en caliente hasta soltar; sobre una pata de la pieza seleccionada pasará a doblarla (B9) y sobre una pieza clavada a moverla al superar DragThreshold; si no, es un clic (o la App orbita).</summary>
     public void PressAt(Ray ray, Point2 screen)
     {
+        CommitTurn();
         Gesture.Press(screen);
         _pressed = true;
+        if (Mode == EditorMode.Select && Pick(ray) is { } held && Definition(held).IsMomentary)
+        {
+            HeldSwitch = held;
+            Live.SetClosed(held, true);
+            Revision++;
+        }
         _legCandidate = Mode == EditorMode.Select && Selected is { } s && CanSpan(s) && TerminalAt(ray) is { Pin: { } pin } && pin.Component == s ? (s, pin.Pin) : null;
         _moveCandidate = _legCandidate is null && Mode == EditorMode.Select && PickWire(ray) is null && Pick(ray) is { } reference && Views.Layout.PlacementOf(reference) is { Anchor: not null } ? reference : null;
     }
@@ -190,6 +203,7 @@ public sealed class EditorSession
         _pressed = false;
         _moveCandidate = null;
         _legCandidate = null;
+        ReleaseSwitch();
         if (LegDrag is { } leg)
         {
             LegDrag = null;
@@ -200,6 +214,51 @@ public sealed class EditorSession
         else if (click) Click(ray);
         return click;
     }
+
+    private void ReleaseSwitch()
+    {
+        if (HeldSwitch is not { } held) return;
+        HeldSwitch = null;
+        Live.SetClosed(held, false);
+        Revision++;
+    }
+
+    /// <summary>Rueda sobre el potenciómetro bajo el ratón: cada muesca mueve el cursor un 5 % en caliente (sin rearmar); <see cref="CommitTurn"/> deja el giro como un solo paso de deshacer. Devuelve si había potenciómetro.</summary>
+    public bool TurnHovered(float notches)
+    {
+        if (HoverInteractive is not { } reference || Definition(reference).Electrical.Model != ElectricalModel.Potentiometer) return false;
+        double position = Math.Clamp(PositionOf(reference) + notches * 0.05, 0, 1);
+        _turn = (reference, position);
+        Live.SetPosition(reference, position);
+        Notice = null;
+        Revision++;
+        return true;
+    }
+
+    /// <summary>Cierra el giro en curso en un paso de deshacer «girar RV1» sin rearmar la simulación (el elemento vivo ya lleva la posición). Devuelve si había giro.</summary>
+    public bool CommitTurn()
+    {
+        if (_turn is not { } turn) return false;
+        _turn = null;
+        Views.SetPosition(turn.Reference, turn.Position);
+        KeepSimulation();
+        Changed();
+        return true;
+    }
+
+    /// <summary>Cursor del potenciómetro tal como se ve: el giro en curso, o el guardado (al medio si nunca se giró).</summary>
+    public double PositionOf(string reference) => _turn is { } t && t.Reference == reference ? t.Position : Views.Circuit.Component(reference).Position ?? 0.5;
+
+    /// <summary>Interruptor (no pulsador): alterna en caliente y deja un paso de deshacer; la simulación sigue sin rearmar ni volver a t = 0.</summary>
+    private void ToggleSwitch(string reference, bool closed)
+    {
+        Live.SetClosed(reference, closed);
+        Views.SetClosed(reference, closed);
+        KeepSimulation();
+    }
+
+    // La edición ya está en el elemento vivo: el siguiente Changed() solo recalcula avisos (deshacer sí rearma, como cualquier edición).
+    private void KeepSimulation() => _analyzed = (Views, Views.ElectricalVersion);
 
     /// <summary>Suelta la pata en el hueco bajo el rayo: la pieza queda con esa separación (o con el ancla nueva, si era la pata de anclaje) en un paso de deshacer; si no vale, Notice dice por qué.</summary>
     private void DropLeg((string Reference, string Pin) leg, Ray ray)
@@ -358,6 +417,8 @@ public sealed class EditorSession
 
     public void Cancel()
     {
+        ReleaseSwitch();
+        CommitTurn();
         Mode = EditorMode.Select;
         Placing = null;
         Moving = null;
@@ -385,6 +446,8 @@ public sealed class EditorSession
         }
         var warning = WarningIconAt(ray)?.Text;
         if (warning != HoverWarning) { HoverWarning = warning; Revision++; }
+        var interactive = Mode == EditorMode.Select && Pick(ray) is { } picked && Definition(picked).IsInteractive ? picked : null;
+        if (interactive != HoverInteractive) { HoverInteractive = interactive; Revision++; }
         var hover = HoleAt(ray, HolePickRadius);
         // Si cabe se decide solo al cambiar de hueco o de fantasma: mira todas las patas clavadas (caro con muchas piezas).
         if (hover != HoverHole || ghostMoved)
@@ -451,9 +514,9 @@ public sealed class EditorSession
                 if (WarningIconAt(ray) is { } icon) { Select(icon.Reference); SelectedWire = null; ClickedWarning = icon.Reference; break; }
                 SelectedWire = PickWire(ray);
                 Select(SelectedWire is null ? Pick(ray) : null);
-                // Un pulsador o interruptor se abre y cierra con el clic.
-                if (Selected is { } s && Views.Circuit.Component(s) is { } c && _catalog.Get(c.DefinitionId).Electrical.Model == ElectricalModel.Switch)
-                    Views.SetClosed(s, !c.Closed);
+                // Un interruptor alterna con el clic; el pulsador ya se cerró al apretar y se abre al soltar (PressAt/ReleaseAt).
+                if (Selected is { } s && Views.Circuit.Component(s) is { } c && _catalog.Get(c.DefinitionId) is { Electrical.Model: ElectricalModel.Switch, IsMomentary: false })
+                    ToggleSwitch(s, !c.Closed);
                 break;
             default:
                 return;

@@ -10,11 +10,22 @@ public sealed class Diode(int anode, int cathode, double saturationAmps = 1e-14,
     private bool _limited;
     internal override bool Limited => _limited;
 
+    /// <summary>Tiempo simulado por encima de MaxAmps que quema el LED; los picos más cortos (inrush) se perdonan.</summary>
+    public const double BurnSeconds = 1e-3;
+    private double _overSeconds;
+
     public double SaturationAmps { get; } = saturationAmps;
     public double Emission { get; } = emission;
     /// <summary>Corriente máxima del catálogo (LED); 0 = sin límite.</summary>
     public double MaxAmps { get; init; }
-    public bool Overloaded => MaxAmps > 0 && Current > MaxAmps;
+    /// <summary>Tensión directa típica del catálogo (LED), para calcular la resistencia que le faltaba.</summary>
+    public double ForwardVolts { get; init; }
+    public bool Overloaded => !Burnt && MaxAmps > 0 && Current > MaxAmps;
+    /// <summary>Quemado: circuito abierto hasta que se rearme el simulador (Reiniciar o una edición eléctrica).</summary>
+    public bool Burnt { get; private set; }
+    /// <summary>Corriente y tensión en el momento de quemarse.</summary>
+    public double BurntAmps { get; private set; }
+    public double BurntVolts { get; private set; }
 
     /// <summary>LED con la tensión directa típica de su color a 20 mA.</summary>
     public static Diode Led(int anode, int cathode, LedColor color, double maxAmps = 0.02)
@@ -34,13 +45,14 @@ public sealed class Diode(int anode, int cathode, double saturationAmps = 1e-14,
     public static Diode Led(int anode, int cathode, double forwardVolts, double maxAmps = 0.02)
     {
         const double n = 2;
-        return new Diode(anode, cathode, 0.02 / (Math.Exp(forwardVolts / (n * Vt)) - 1), n) { MaxAmps = maxAmps };
+        return new Diode(anode, cathode, 0.02 / (Math.Exp(forwardVolts / (n * Vt)) - 1), n) { MaxAmps = maxAmps, ForwardVolts = forwardVolts };
     }
 
     internal override bool IsNonlinear => true;
 
     internal override void StampMatrix(Stamper s)
     {
+        if (Burnt) { _ieq = 0; _limited = false; s.Conductance(Nodes[0], Nodes[1], Switch.OpenConductance); return; }
         double nvt = Emission * Vt;
         double vcrit = nvt * Math.Log(nvt / (Math.Sqrt(2) * SaturationAmps));
         double vActual = s.V(Nodes[0]) - s.V(Nodes[1]);
@@ -58,8 +70,15 @@ public sealed class Diode(int anode, int cathode, double saturationAmps = 1e-14,
     internal override void Accept(Stamper s)
     {
         double v = s.V(Nodes[0]) - s.V(Nodes[1]);
-        Current = SaturationAmps * (SafeExp(v / (Emission * Vt)) - 1);
+        Current = Burnt ? v * Switch.OpenConductance : SaturationAmps * (SafeExp(v / (Emission * Vt)) - 1);
         Power = v * Current;
+        if (Burnt || MaxAmps <= 0) return;
+        _overSeconds = Current > MaxAmps ? _overSeconds + s.Dt : 0;
+        if (_overSeconds < BurnSeconds * (1 - 1e-9)) return;
+        Burnt = true;
+        BurntAmps = Current;
+        BurntVolts = v;
+        Invalidate();
     }
 }
 

@@ -3,17 +3,25 @@ using Unicomp.Core.Catalog;
 using Unicomp.Core.Circuit;
 using Unicomp.Core.Simulation;
 using Unicomp.Core.Sync;
+using Unicomp.Core.Warnings;
 
 namespace Unicomp.Core.Editor;
 
-public enum LedState { Off, On, Overload }
+public enum LedState { Off, On, Overload, Burnt }
 
-/// <summary>Estado de un LED: encendido a partir del 5 % de su corriente máxima; Brightness 0..1 respecto a esa máxima.</summary>
+/// <summary>Estado de un LED: encendido a partir del 5 % de su corriente máxima; Brightness 0..1 respecto a esa máxima. Burnt: pasó de la máxima más de <see cref="Diode.BurnSeconds"/> y queda abierto hasta Reiniciar.</summary>
 public readonly record struct LedStatus(LedState State, float Brightness);
 
-/// <summary>Instantánea inmutable de un paso: tensión por nodo, corriente por componente y estado de cada LED.</summary>
+/// <summary>Cifras de un LED quemado: corriente y tensión al quemarse y la resistencia mínima que le faltaba.</summary>
+public sealed record LedBurn(double Amps, double MaxAmps, double Volts, double MinOhms)
+{
+    /// <summary>«LED1: 45,00 mA, máximo 20,00 mA; pon una resistencia de al menos 220 Ω».</summary>
+    public string Message(string reference) => $"{reference}: {Measurement.Format(Amps, "A")}, máximo {Measurement.Format(MaxAmps, "A")}; pon una resistencia de al menos {UnitValue.Format(MinOhms, "Ω")}";
+}
+
+/// <summary>Instantánea inmutable de un paso: tensión por nodo, corriente por componente, estado de cada LED, LED quemados y resistencias por encima de su potencia.</summary>
 public sealed record SimulationSnapshot(double Time, bool Converged, CircuitNodes Nodes, IReadOnlyList<double> NodeVoltages,
-    IReadOnlyDictionary<string, double> Currents, IReadOnlyDictionary<string, LedStatus> Leds)
+    IReadOnlyDictionary<string, double> Currents, IReadOnlyDictionary<string, LedStatus> Leds, IReadOnlyDictionary<string, LedBurn> Burns, IReadOnlySet<string> Overheated)
 {
     public double Voltage(int node) => node == 0 ? 0 : NodeVoltages[node];
     public double? Voltage(PinRef pin) => Nodes.TryNode(pin, out int n) ? Voltage(n) : null;
@@ -45,20 +53,46 @@ public sealed record Measurement(double? Volts, double? Amps, double? Ohms, bool
     }
 }
 
-/// <summary>Simulación en vivo: reconstruye el Simulator cuando cambia el Circuit y avanza con paso fijo en un hilo aparte; la UI lee <see cref="Snapshot"/>.</summary>
+/// <summary>Simulación en vivo: reconstruye el Simulator cuando cambia el Circuit y avanza con paso fijo en un hilo aparte; la UI lee <see cref="Snapshot"/>. Pulsadores, interruptores y potenciómetros se tocan en caliente con <see cref="SetClosed"/> y <see cref="SetPosition"/>, sin rearmar (C3).</summary>
 public sealed class LiveSimulation(ComponentCatalog catalog) : IDisposable
 {
     public const double StepSeconds = 1e-4;
     private const double ChunkSeconds = 0.05;
+    private const double SlowMilliseconds = 16;
     private readonly object _gate = new();
     private Circuit.Circuit _circuit = new();
     private CircuitSimulation? _sim;
     private Thread? _thread;
     private volatile bool _running;
+    private volatile bool _slow;
     private volatile SimulationSnapshot? _snapshot;
 
     public bool Running => _running;
     public SimulationSnapshot? Snapshot => _snapshot;
+    /// <summary>Paso del integrador en segundos (Preferencias › Simulación).</summary>
+    public double Step { get; set; } = StepSeconds;
+    /// <summary>Segundos simulados por segundo real: 1 tiempo real, 0,1 lento, 0 lo más rápido posible.</summary>
+    public double Speed { get; set; } = 1;
+    /// <summary>El último tramo del hilo tardó más de 16 ms de reloj: la barra de estado lo dice en color de aviso.</summary>
+    public bool Slow => _slow;
+    /// <summary>Veces que se armó un Simulator: la prueba de C3 exige que pulsar o girar no lo suba.</summary>
+    public int Rebuilds { get; private set; }
+
+    /// <summary>Cierra o abre un interruptor en caliente: el elemento vivo cambia su sello y el circuito guardado queda igual para el próximo rearmado.</summary>
+    public void SetClosed(string reference, bool closed) => Touch(reference, c => c with { Closed = closed }, e => { if (e is Simulation.Switch s) s.Closed = closed; });
+
+    /// <summary>Mueve el cursor del potenciómetro (0..1) en caliente, sin rearmar.</summary>
+    public void SetPosition(string reference, double position) => Touch(reference, c => c with { Position = position }, e => { if (e is Potentiometer p) p.Position = position; });
+
+    private void Touch(string reference, Func<ComponentInstance, ComponentInstance> change, Action<Element> live)
+    {
+        lock (_gate)
+        {
+            int i = _circuit.Components.FindIndex(c => c.Reference == reference);
+            if (i >= 0) _circuit.Components[i] = change(_circuit.Components[i]);
+            if (_sim is { } sim && sim.Elements.TryGetValue(reference, out var e)) live(e);
+        }
+    }
 
     /// <summary>El Circuit cambió: la próxima vez se simula desde cero con una copia, para que las ediciones no toquen lo que lee el hilo.</summary>
     public void Set(Circuit.Circuit circuit)
@@ -91,9 +125,9 @@ public sealed class LiveSimulation(ComponentCatalog catalog) : IDisposable
         lock (_gate)
         {
             var sim = Ensure();
-            int steps = Math.Max(1, (int)Math.Round(seconds / StepSeconds));
+            int steps = Math.Max(1, (int)Math.Round(seconds / Step));
             bool converged = true;
-            for (int i = 0; i < steps; i++) { sim.Simulator.Step(StepSeconds); converged &= sim.Simulator.Converged; }
+            for (int i = 0; i < steps; i++) { sim.Simulator.Step(Step); converged &= sim.Simulator.Converged; }
             return _snapshot = Capture(sim, converged);
         }
     }
@@ -124,7 +158,11 @@ public sealed class LiveSimulation(ComponentCatalog catalog) : IDisposable
 
     public void Dispose() => Pause();
 
-    private CircuitSimulation Ensure() => _sim ??= CircuitAnalysis.Simulation(_circuit, catalog);
+    private CircuitSimulation Ensure()
+    {
+        if (_sim is null) { _sim = CircuitAnalysis.Simulation(_circuit, catalog); Rebuilds++; }
+        return _sim;
+    }
 
     private static SimulationSnapshot Capture(CircuitSimulation sim, bool converged)
     {
@@ -132,16 +170,20 @@ public sealed class LiveSimulation(ComponentCatalog catalog) : IDisposable
         for (int n = 1; n < volts.Length; n++) volts[n] = sim.Simulator.Voltage(n);
         var currents = new Dictionary<string, double>();
         var leds = new Dictionary<string, LedStatus>();
+        var burns = new Dictionary<string, LedBurn>();
+        var hot = new HashSet<string>();
         foreach (var (reference, e) in sim.Elements)
         {
             currents[reference] = e.Current;
+            if (e is Resistor { Overloaded: true }) hot.Add(reference);
             if (e is Diode { MaxAmps: > 0 } d)
             {
                 float brightness = (float)Math.Clamp(d.Current / d.MaxAmps, 0, 1);
-                leds[reference] = new(d.Overloaded ? LedState.Overload : brightness >= 0.05f ? LedState.On : LedState.Off, brightness);
+                leds[reference] = new(d.Burnt ? LedState.Burnt : d.Overloaded ? LedState.Overload : brightness >= 0.05f ? LedState.On : LedState.Off, brightness);
+                if (d.Burnt) burns[reference] = new LedBurn(d.BurntAmps, d.MaxAmps, d.BurntVolts, WarningFixes.MinimumSeriesOhms(d.BurntVolts, d.ForwardVolts, d.MaxAmps));
             }
         }
-        return new SimulationSnapshot(sim.Simulator.Time, converged, sim.Nodes, volts, currents, leds);
+        return new SimulationSnapshot(sim.Simulator.Time, converged, sim.Nodes, volts, currents, leds, burns, hot);
     }
 
     private void Loop()
@@ -150,11 +192,13 @@ public sealed class LiveSimulation(ComponentCatalog catalog) : IDisposable
         double origin = _snapshot?.Time ?? 0;
         while (_running)
         {
-            double have = _snapshot?.Time ?? 0, due = origin + clock.Elapsed.TotalSeconds;
+            double have = _snapshot?.Time ?? 0, speed = Speed, due = speed > 0 ? origin + clock.Elapsed.TotalSeconds * speed : have + ChunkSeconds;
             // Tras reconstruir (o si no da abasto) el reloj vuelve a la hora simulada en vez de intentar recuperar.
             if (due - have > 0.5 || due < have) { origin = have; clock.Restart(); due = have; }
             if (due - have < 0.005) { Thread.Sleep(5); continue; }
+            long started = Stopwatch.GetTimestamp();
             Advance(Math.Min(due - have, ChunkSeconds));
+            _slow = Stopwatch.GetElapsedTime(started).TotalMilliseconds > SlowMilliseconds;
         }
     }
 }

@@ -27,10 +27,14 @@ public class SerializationTests
         var r = views.AddComponent("resistencia_330", new Point2(12, 0));
         views.Place3D(r, new Hole("c", 20));
         views.Connect(new PinRef(v, "+"), new PinRef(r, "1"), "rojo");
+        var pot = views.AddComponent("potenciometro_10k");
+        views.SetPosition(pot, 0.25);
 
         var json = AssemblyJson.Write(views.Assembly);
         var back = AssemblyJson.Read(json);
         Assert.Equal(json, AssemblyJson.Write(back));
+        Assert.Equal(0.25, back.Circuit.Component(pot).Position);
+        Assert.Null(back.Circuit.Component(r).Position);
         Assert.Equal(FormatVersion.Current, back.Version);
         Assert.Equal(new Hole("c", 20), back.Layout3D.PlacementOf(r)!.Anchor);
         Assert.Equal(new Point2(12, 0), back.Schematic.SymbolOf(r)!.Position);

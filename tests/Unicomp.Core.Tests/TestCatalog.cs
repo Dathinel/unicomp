@@ -3,7 +3,7 @@ using Unicomp.Core.Geometry;
 
 namespace Unicomp.Core.Tests;
 
-/// <summary>Catálogo mínimo con las piezas de los labs: fuente, resistencia, LED 5 mm, ESP32 DevKit 30P y pulsador.</summary>
+/// <summary>Catálogo mínimo con las piezas de los labs: fuente, resistencia, LED 5 mm, ESP32 DevKit 30P, pulsador, interruptor, potenciómetro y zumbador.</summary>
 public static class TestCatalog
 {
     private static readonly Vector3 Down = new(0, -1, 0);
@@ -55,11 +55,19 @@ public static class TestCatalog
         var fc51 = new ComponentDefinition("fc-51", "FC-51", "sensores", "U",
             [new("GND", PinKind.Male, new(0, 0.005f, 0), new(1, 0, 0), Role: PinRole.Ground), new("OUT", PinKind.Male, new(0, 0.005f, p), new(1, 0, 0), Role: PinRole.Output), new("VCC", PinKind.Male, new(0, 0.005f, 2 * p), new(1, 0, 0), Role: PinRole.PowerIn)],
             new(ElectricalModel.Module), new(SymbolKind.Module));
+        var toggle = new ComponentDefinition("interruptor", "Interruptor", "basicos", "S",
+            [new("1", PinKind.Leg, new(0, 0, 0), Down), new("2", PinKind.Leg, new(2 * p, 0, 0), Down)],
+            new(ElectricalModel.Switch, 0, 0, 0.05), new(SymbolKind.Switch),
+            new(p, [new("1", 0, 0), new("2", 2, 0)]));
+        var buzzer = new ComponentDefinition("zumbador", "Zumbador 12 mm", "basicos", "BZ",
+            [new("+", PinKind.Leg, new(0, 0, 0), Down), new("-", PinKind.Leg, new(3 * p, 0, 0), Down)],
+            new(ElectricalModel.Module, 0, 5, 0.03), new(SymbolKind.Module),
+            new(p, [new("+", 0, 0), new("-", 3, 0)]));
         var pot = new ComponentDefinition("potenciometro_10k", "Potenciómetro 10 kΩ", "pasivos", "RV",
             [new("1", PinKind.Leg, new(0, 0, 0), Down), new("2", PinKind.Leg, new(p, 0, 0), Down), new("3", PinKind.Leg, new(2 * p, 0, 0), Down)],
             new(ElectricalModel.Potentiometer, 10000), new(SymbolKind.Module),
             new(p, [new("1", 0, 0), new("2", 1, 0), new("3", 2, 0)]));
-        return new ComponentCatalog(1, [source, resistor, led, esp, button, button6, fc51, dip, pot]);
+        return new ComponentCatalog(1, [source, resistor, led, esp, button, button6, fc51, dip, pot, toggle, buzzer]);
     }
 
     private static PinRole EspRole(string pin) => pin switch

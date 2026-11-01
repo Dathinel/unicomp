@@ -6,10 +6,37 @@ using Unicomp.Core.Sync;
 
 namespace Unicomp.Core.Warnings;
 
-/// <summary>«Arreglar» de los avisos triviales (diseno.md §3.6): LED sin resistencia (220 Ω en serie con el ánodo) y pata fuera de hueco (separar las patas). Cada arreglo es un paso de deshacer.</summary>
+/// <summary>«Arreglar» de los avisos triviales (diseno.md §3.6): LED sin resistencia (la mínima calculada en serie con el ánodo, C3) y pata fuera de hueco (separar las patas). Cada arreglo es un paso de deshacer.</summary>
 public static class WarningFixes
 {
-    public const double SeriesResistance = 220;
+    private static readonly double[] E12 = [1, 1.2, 1.5, 1.8, 2.2, 2.7, 3.3, 3.9, 4.7, 5.6, 6.8, 8.2];
+
+    /// <summary>Resistencia mínima en serie para que el LED no pase de su corriente máxima: (Vfuente − Vf) / Imax subida al E12 siguiente; con una fuente que no llega a Vf, el E12 más bajo (1 Ω).</summary>
+    public static double MinimumSeriesOhms(double supplyVolts, double forwardVolts, double maxAmps)
+    {
+        double ohms = (supplyVolts - forwardVolts) / Math.Max(maxAmps, 1e-6);
+        if (!(ohms >= 1)) return 1;
+        double decade = Math.Pow(10, Math.Floor(Math.Log10(ohms)));
+        foreach (double step in E12)
+            if (step * decade >= ohms * (1 - 1e-9)) return Math.Round(step * decade, 6);
+        return 10 * decade;
+    }
+
+    /// <summary>La tensión que alimenta el circuito: la mayor fuente, o la mayor salida de alimentación de un módulo (3,3 V del ESP32); 5 V si no hay ninguna.</summary>
+    public static double SupplyVolts(Circuit.Circuit circuit, ComponentCatalog catalog)
+    {
+        ArgumentNullException.ThrowIfNull(circuit);
+        ArgumentNullException.ThrowIfNull(catalog);
+        double best = 0;
+        foreach (var c in circuit.Components)
+        {
+            var def = catalog.Get(c.DefinitionId);
+            if (def.Electrical.Model == ElectricalModel.Supply) best = Math.Max(best, c.Value ?? def.Electrical.Value);
+            foreach (var p in def.Pins)
+                if (p.Role == PinRole.PowerOut && p.NominalVoltage is double v) best = Math.Max(best, v);
+        }
+        return best > 0 ? best : 5;
+    }
 
     /// <summary>Si el aviso tiene arreglo automático para esa pieza.</summary>
     public static bool CanFix(CircuitViews views, CircuitWarning warning)
@@ -41,7 +68,9 @@ public static class WarningFixes
         var anode = new PinRef(led, def.Pins.First(p => p.Role == PinRole.Anode).Name);
         var like = catalog.Components.FirstOrDefault(d => d.Electrical.Model == ElectricalModel.Resistor && d.Pins.Count == 2);
         if (like is null) return "El catálogo no tiene resistencias.";
-        var resistor = catalog.FindByValue(like, SeriesResistance) ?? like;
+        var instance = views.Circuit.Component(led);
+        double ohms = MinimumSeriesOhms(SupplyVolts(views.Circuit, catalog), instance.Value ?? def.Electrical.Value, def.Electrical.MaxCurrent > 0 ? def.Electrical.MaxCurrent : 0.02);
+        var resistor = catalog.FindByValue(like, ohms) ?? like;
         var board = views.Layout.NewBoard();
         int? strip = board is not null && views.Layout.PlacementOf(led) is { } p
             ? AutoPlace3D.PinHoles(board, p, views.Circuit, catalog).Where(x => x.Pin == anode.Pin && board.IsValid(x.Hole)).Select(x => (int?)board.NetOf(x.Hole)).FirstOrDefault()
@@ -53,7 +82,7 @@ public static class WarningFixes
 
         views.Group($"resistencia para {led}", () =>
         {
-            var r = views.AddComponent(resistor.Id, value: ComponentCatalog.HasValue(resistor, SeriesResistance) ? null : SeriesResistance);
+            var r = views.AddComponent(resistor.Id, value: ComponentCatalog.HasValue(resistor, ohms) ? null : ohms);
             var r1 = new PinRef(r, resistor.Pins[0].Name);
             foreach (var w in views.Layout.Wires.Where(w => InStrip(w.A) || InStrip(w.B)).ToList())
             {

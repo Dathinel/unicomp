@@ -102,18 +102,20 @@ public static class CircuitAnalysis
             int ByName(string name) => N(def.Pin(name));
             Element? element = e.Model switch
             {
-                ElectricalModel.Resistor => new Resistor(N(def.Pins[0]), N(def.Pins[1]), value),
+                // shortcut: el catálogo no trae potencia; todas las resistencias se dan por 1/4 W.
+                ElectricalModel.Resistor => new Resistor(N(def.Pins[0]), N(def.Pins[1]), value) { MaxWatts = 0.25 },
                 ElectricalModel.Capacitor => new Capacitor(N(def.Pins[0]), N(def.Pins[1]), value),
                 ElectricalModel.Inductor => new Inductor(N(def.Pins[0]), N(def.Pins[1]), value),
                 ElectricalModel.Supply => new VoltageSource(ByRole(PinRole.PowerOut, 0), ByRole(PinRole.Ground, 1), new Dc(value)),
                 ElectricalModel.Led => Diode.Led(ByRole(PinRole.Anode, 0), ByRole(PinRole.Cathode, 1), value, e.MaxCurrent),
                 ElectricalModel.Diode => new Diode(ByRole(PinRole.Anode, 0), ByRole(PinRole.Cathode, 1)),
                 ElectricalModel.Switch => new Switch(N(def.Pins[0]), N(def.Pins.FirstOrDefault(p => N(p) != N(def.Pins[0])) ?? def.Pins[^1]), c.Closed),
-                ElectricalModel.Potentiometer => new Potentiometer(N(def.Pins[0]), N(def.Pins[1]), N(def.Pins[2]), value),
+                ElectricalModel.Potentiometer => new Potentiometer(N(def.Pins[0]), N(def.Pins[1]), N(def.Pins[2]), value, c.Position ?? 0.5),
                 ElectricalModel.Bjt => new Bjt(ByName("C"), ByName("B"), ByName("E"), beta: value > 0 ? value : 100),
                 ElectricalModel.Mosfet => new Mosfet(ByName("D"), ByName("G"), ByName("S"), threshold: value > 0 ? value : 2),
                 ElectricalModel.Motor => new DcMotor(ByRole(PinRole.Positive, 0), ByRole(PinRole.Negative, 1)),
                 ElectricalModel.Fuse => new Fuse(N(def.Pins[0]), N(def.Pins[1]), e.MaxCurrent),
+                ElectricalModel.Module when def.IsTwoPinLoad => new Resistor(N(def.Pins[0]), N(def.Pins[1]), e.MaxVoltage / e.MaxCurrent),
                 _ => null,
             };
             if (element is not null) elements[c.Reference] = sim.Add(element);
