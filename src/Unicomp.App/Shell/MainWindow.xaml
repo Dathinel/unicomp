@@ -11,6 +11,7 @@
     xmlns:shell="using:Unicomp.App.Shell"
     xmlns:rodaje="using:Rodaje.App.Shell"
     xmlns:catalog="using:Unicomp.App.Views.Catalog"
+    xmlns:inspector="using:Unicomp.App.Views.Inspector"
     xmlns:guide="using:Unicomp.App.Views.Guide"
     xmlns:warnings="using:Unicomp.App.Views.Warnings"
     xmlns:bench="using:Unicomp.App.Views.Bench"
@@ -25,6 +26,8 @@
                 <MenuFlyoutItem Text="Cambiar valor…" Tag="edit.editValue" Click="OnActionClick" />
                 <MenuFlyoutItem Text="Duplicar" Tag="edit.duplicate" Click="OnActionClick" />
                 <MenuFlyoutItem Text="Ficha…" Tag="edit.sheet" Click="OnActionClick" />
+                <MenuFlyoutItem Text="Ver en esquema" Tag="edit.viewInSchematic" Click="OnActionClick" />
+                <MenuFlyoutItem Text="Ver en montaje" Tag="edit.viewInAssembly" Click="OnActionClick" />
                 <MenuFlyoutSeparator />
                 <MenuFlyoutItem Text="Borrar" Tag="edit.delete" Click="OnActionClick" />
             </MenuFlyout>
@@ -141,11 +144,13 @@
                     </Grid.RowDefinitions>
                     <Grid Style="{StaticResource PanelHeaderStyle}" Padding="0">
                         <StackPanel x:Name="RightTabs" Orientation="Horizontal">
+                            <RadioButton x:Name="InspectorTab" Content="Inspector" Tag="inspector" Style="{StaticResource PanelTabStyle}" Checked="OnRightTabChecked" />
                             <RadioButton Content="Guía" Tag="guia" Style="{StaticResource PanelTabStyle}" Checked="OnRightTabChecked" />
                             <RadioButton x:Name="WarningsTab" Content="Avisos" Tag="avisos" Style="{StaticResource PanelTabStyle}" Checked="OnRightTabChecked" />
                         </StackPanel>
                     </Grid>
-                    <guide:GuideView x:Name="Guide" Grid.Row="1" />
+                    <inspector:InspectorView x:Name="Inspector" Grid.Row="1" />
+                    <guide:GuideView x:Name="Guide" Grid.Row="1" Visibility="Collapsed" />
                     <warnings:WarningsView x:Name="Warnings" Grid.Row="1" Visibility="Collapsed" />
                 </Grid>
             </Border>

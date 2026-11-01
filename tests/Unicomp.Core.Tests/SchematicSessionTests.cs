@@ -156,4 +156,18 @@ public class SchematicSessionTests
         Assert.Equal(3, editor.Views.Circuit.Components.Count);
         Assert.Empty(s.Selection);
     }
+
+    [Fact]
+    public void Select_by_reference_only_takes_symbols_that_exist()
+    {
+        var editor = new EditorSession(TestCatalog.Create());
+        var s = editor.Schematic;
+        var r = editor.Views.AddComponent("resistencia_330", new Point2(10, 10));
+        s.SelectReference(r);
+        Assert.Equal(r, s.SelectedReference);
+        Assert.Equal([r], s.Selection);
+        s.SelectReference("R9");
+        Assert.Null(s.SelectedReference);
+        Assert.Empty(s.Selection);
+    }
 }

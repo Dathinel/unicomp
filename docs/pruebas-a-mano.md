@@ -30,6 +30,16 @@ La app nunca se ha abierto con nadie delante: todo lo de abajo está sin confirm
 
 1. Coloca una Resistencia 330 en la protoboard con dos cables, pasa a Esquema y haz doble clic en su símbolo: escribe `1k` e Intro. La barra dice «R1 = 1 kΩ (ahora Resistencia 1k)», el símbolo pone 1 kΩ y en Montaje la pieza es la 1k del catálogo en los mismos huecos con los mismos cables; Ctrl+Z devuelve la 330. Escribe `470` (sin modelo): el símbolo pone 470 Ω y la pieza 3D no cambia (las bandas en 3D llegan con B6).
 
+## Tras B6 (1-nov): inspector, sin confirmar con ratón
+
+1. **Pestaña:** el panel derecho abre en Inspector (Inspector · Guía · Avisos) y recuerda la pestaña y las secciones plegadas al reiniciar. Sin nada seleccionado enseña el montaje: cambia el nombre e Intro: la barra de título pone «•» y Ctrl+Z lo deshace; marca «Rieles partidos por la mitad» y comprueba que un cable de un extremo a otro del riel deja de unir.
+2. **Edición directa:** clic en una resistencia clavada y, con el lienzo enfocado (borde verde), teclea `4,7k`: al primer dígito el campo Valor del inspector se abre con el «4» y el cursor detrás; Intro aplica y la barra dice «R1 = 4,7 kΩ (ahora Resistencia 4k7)»; las bandas del inspector y las de la pieza en 3D pasan a amarillo · violeta · rojo · dorado; Ctrl+Z vuelve a la de antes. Teclea `390` e Intro: la pieza no cambia de modelo pero sus bandas en 3D pasan a naranja · blanco · marrón · dorado. Esc a medias de escribir deja el valor que había y devuelve el foco al lienzo. Con una pieza seleccionada, 7 ya no es Cenital (sigue en Ver y en la barra).
+3. **Referencia y modelo:** cambia «R1» por «R7» e Intro: la pieza se sigue llamando así en el esquema y en los cables; escribir una referencia repetida avisa y la deja como estaba. En un LED, «Modelo del catálogo» cambia el color (rojo → verde) conservando hueco y cables.
+4. **Varias piezas:** Ctrl+clic sobre dos resistencias distintas: el valor dice «—»; escribe `1k` e Intro: las dos cambian y Ctrl+Z las devuelve en un solo paso. Las notas también se aplican a todas.
+5. **Ver en la otra vista:** con una pieza seleccionada, «Ver en esquema» (botón, menú contextual) pasa al esquema con el símbolo seleccionado y centrado; «Ver en montaje» vuelve con la pieza seleccionada. Ctrl+Inicio centra la selección en la vista activa.
+6. **Lectura en vivo:** con F5 y una pieza seleccionada aparece «Lectura en vivo» con la tensión de cada pin, la corriente, la potencia y, en el LED, su estado y la barra frente a su máximo; se mueve mientras simula.
+7. **Cable:** clic en un cable 3D: el inspector dice de dónde a dónde va, el largo estimado y los pines que une; la paleta cambia su color (Ctrl+Z lo deshace). «Forma» está en gris hasta B8. Un cable que empieza en el «+» de la fuente sale rojo y en el «−» negro sin tocar la paleta.
+
 ## Tras B4 (1-nov): protoboard legible y aviso en pieza, sin confirmar con ratón
 
 1. **Rótulos:** acerca la cámara (rueda) a una esquina de la protoboard: letras a–j a los dos lados, números 1, 5, 10… 60 arriba y abajo, «+» y «−» en los extremos de cada riel con su línea roja o azul. Una pieza encima los tapa. La captura de referencia es `distutoprueba-cenital.png` (tecla 7 + Exportar PNG debería dar lo mismo).

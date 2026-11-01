@@ -1,0 +1,89 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Inspector (panel derecho, diseno.md §3.4): sin selección, el montaje; con una pieza, identidad, valor (con las bandas
+    de la resistencia), colocación, lectura en vivo y notas; con varias, solo lo común; con un cable, color, largo y red.
+    Cada cuadro de texto aplica con Intro (o al perder el foco) y Esc lo deja como estaba; todo pasa por comandos con deshacer.
+-->
+<UserControl
+    x:Class="Unicomp.App.Views.Inspector.InspectorView"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:local="using:Unicomp.App.Views.Inspector">
+
+    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <StackPanel Padding="8,4,8,8" Spacing="2">
+            <local:InspectorSection x:Name="AssemblySection" Key="montaje" Title="Montaje">
+                <StackPanel Spacing="4">
+                    <TextBlock Text="Nombre" Style="{StaticResource CaptionTextStyle}" />
+                    <TextBox x:Name="NameBox" PlaceholderText="Montaje sin nombre" AutomationProperties.Name="Nombre del montaje" />
+                    <TextBlock Text="Alumno" Style="{StaticResource CaptionTextStyle}" />
+                    <TextBox x:Name="StudentBox" AutomationProperties.Name="Alumno" />
+                    <TextBlock Text="Asignatura" Style="{StaticResource CaptionTextStyle}" />
+                    <TextBox x:Name="SubjectBox" AutomationProperties.Name="Asignatura" />
+                    <TextBlock Text="Protoboard" Style="{StaticResource CaptionTextStyle}" />
+                    <ComboBox x:Name="BoardBox" HorizontalAlignment="Stretch" SelectionChanged="OnBoardChanged" AutomationProperties.Name="Protoboard" />
+                    <CheckBox x:Name="SplitRailsBox" Content="Rieles partidos por la mitad" Click="OnSplitRailsClick" />
+                    <TextBlock Text="Notas" Style="{StaticResource CaptionTextStyle}" />
+                    <TextBox x:Name="AssemblyNotesBox" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="60" AutomationProperties.Name="Notas del montaje" />
+                    <TextBlock x:Name="SummaryText" Style="{StaticResource CaptionTextStyle}" Margin="0,4,0,0" />
+                </StackPanel>
+            </local:InspectorSection>
+
+            <local:InspectorSection x:Name="IdentitySection" Key="pieza" Title="Pieza">
+                <StackPanel Spacing="4">
+                    <TextBlock x:Name="SelectionText" Style="{StaticResource BodyTextStyle}" TextWrapping="Wrap" TextTrimming="None" />
+                    <TextBlock Text="Referencia" Style="{StaticResource CaptionTextStyle}" />
+                    <TextBox x:Name="ReferenceBox" AutomationProperties.Name="Referencia" />
+                    <TextBlock x:Name="TypeText" Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" TextTrimming="None" />
+                    <Button Content="Ficha…" Tag="edit.sheet" Click="OnActionClick" />
+                </StackPanel>
+            </local:InspectorSection>
+
+            <local:InspectorSection x:Name="ValueSection" Key="valor" Title="Valor">
+                <StackPanel Spacing="4">
+                    <TextBox x:Name="ValueBox" PlaceholderText="470, 4,7k, 100n, 2M2…" AutomationProperties.Name="Valor" />
+                    <StackPanel x:Name="BandsPanel" Orientation="Horizontal" Spacing="4" Margin="0,4,0,0" AutomationProperties.Name="Bandas de la resistencia" />
+                    <TextBlock x:Name="BandsText" Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" TextTrimming="None" />
+                    <TextBlock x:Name="ModelLabel" Text="Modelo del catálogo" Style="{StaticResource CaptionTextStyle}" Margin="0,4,0,0" />
+                    <ComboBox x:Name="ModelBox" HorizontalAlignment="Stretch" SelectionChanged="OnModelChanged" AutomationProperties.Name="Modelo del catálogo" />
+                </StackPanel>
+            </local:InspectorSection>
+
+            <local:InspectorSection x:Name="PlacementSection" Key="colocacion" Title="Colocación">
+                <StackPanel Spacing="6">
+                    <TextBlock x:Name="PlacementText" Style="{StaticResource BodyTextStyle}" TextWrapping="Wrap" TextTrimming="None" />
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <Button Content="Rotar" Tag="edit.rotate" Click="OnActionClick" />
+                        <Button x:Name="FlipButton" Content="Voltear" Tag="edit.flip" Click="OnActionClick" />
+                        <Button x:Name="ViewInSchematicButton" Content="Ver en esquema" Tag="edit.viewInSchematic" Click="OnActionClick" />
+                        <Button x:Name="ViewInAssemblyButton" Content="Ver en montaje" Tag="edit.viewInAssembly" Click="OnActionClick" />
+                    </StackPanel>
+                </StackPanel>
+            </local:InspectorSection>
+
+            <local:InspectorSection x:Name="LiveSection" Key="lectura" Title="Lectura en vivo">
+                <StackPanel Spacing="4">
+                    <TextBlock x:Name="LiveText" Style="{StaticResource BodyTextStyle}" FontFamily="{StaticResource MonoFontFamily}" TextWrapping="Wrap" TextTrimming="None" />
+                    <ProgressBar x:Name="CurrentBar" Maximum="1" AutomationProperties.Name="Corriente frente al máximo de la pieza" />
+                    <TextBlock x:Name="CurrentBarText" Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" TextTrimming="None" />
+                </StackPanel>
+            </local:InspectorSection>
+
+            <local:InspectorSection x:Name="NotesSection" Key="notas" Title="Notas">
+                <TextBox x:Name="NotesBox" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="60" PlaceholderText="Notas del alumno sobre la pieza" AutomationProperties.Name="Notas de la pieza" />
+            </local:InspectorSection>
+
+            <local:InspectorSection x:Name="WireSection" Key="cable" Title="Cable">
+                <StackPanel Spacing="4">
+                    <TextBlock x:Name="WireText" Style="{StaticResource BodyTextStyle}" TextWrapping="Wrap" TextTrimming="None" />
+                    <TextBlock x:Name="WireColorLabel" Text="Color" Style="{StaticResource CaptionTextStyle}" />
+                    <StackPanel x:Name="WirePalette" Orientation="Horizontal" Spacing="4" />
+                    <TextBlock x:Name="WireShapeLabel" Text="Forma" Style="{StaticResource CaptionTextStyle}" Margin="0,4,0,0" />
+                    <!-- Hueco para B8: Arco (hoy la única), Puente y Recto. -->
+                    <TextBlock x:Name="WireShapeText" Text="Arco" Style="{StaticResource LabelTextStyle}" ToolTipService.ToolTip="Las formas Puente y Recto llegan con B8" />
+                    <TextBlock x:Name="WireNetText" Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" TextTrimming="None" Margin="0,4,0,0" />
+                </StackPanel>
+            </local:InspectorSection>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

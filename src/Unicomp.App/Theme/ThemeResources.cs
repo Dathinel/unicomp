@@ -41,4 +41,7 @@ internal static partial class ThemeResources
         "blanco" => "WireWhite",
         _ => "TextMuted",
     };
+
+    /// <summary>La clave de la paleta (sin sufijo) de una banda del código de colores: <c>BandColor.Violet</c> → <c>BandViolet</c>.</summary>
+    public static string BandKey(Unicomp.Core.Editor.BandColor band) => "Band" + band;
 }

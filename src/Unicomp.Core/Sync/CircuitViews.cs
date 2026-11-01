@@ -113,6 +113,13 @@ public sealed class CircuitViews(ComponentCatalog catalog, Assembly assembly)
         Group($"valor de {references.Count} piezas", () => { foreach (var r in references) SetValue(r, value); });
     }
 
+    /// <summary>Las mismas notas para varias piezas en un solo paso de deshacer.</summary>
+    public void SetNotes(IReadOnlyCollection<string> references, string? notes)
+    {
+        ArgumentNullException.ThrowIfNull(references);
+        Group($"notas de {references.Count} piezas", () => { foreach (var r in references) SetNotes(r, notes); });
+    }
+
     /// <summary>Notas del alumno sobre la pieza; vacío o null las quita.</summary>
     public void SetNotes(string reference, string? notes) => Edit($"notas de {reference}", false, () => Replace(reference, c => c with { Notes = string.IsNullOrWhiteSpace(notes) ? null : notes.Trim() }));
 

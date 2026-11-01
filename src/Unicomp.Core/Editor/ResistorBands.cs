@@ -21,4 +21,16 @@ public static class ResistorBands
     }
 
     public static string Name(BandColor color) => Spanish[(int)color];
+
+    /// <summary>Las bandas de una pieza: solo si es una resistencia, con su valor propio o, sin él, el del catálogo.</summary>
+    public static IReadOnlyList<BandColor>? Of(Catalog.ComponentDefinition definition, double? value)
+    {
+        ArgumentNullException.ThrowIfNull(definition);
+        return definition.Electrical.Model == Catalog.ElectricalModel.Resistor ? FromValue(value ?? definition.Electrical.Value) : null;
+    }
+
+    /// <summary>Nombre del nodo del GLB que lleva la banda <paramref name="index"/> (la biblioteca exporta <c>&lt;id&gt;_Banda0..3</c>).</summary>
+    public static bool IsBandNode(string nodeName, int index) => nodeName.EndsWith("_Banda" + index, StringComparison.Ordinal);
+
+    public static bool IsBandNode(string nodeName) => nodeName.Contains("_Banda", StringComparison.Ordinal);
 }

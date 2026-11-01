@@ -1,4 +1,4 @@
-using Vec3 = System.Numerics.Vector3;
+﻿using Vec3 = System.Numerics.Vector3;
 using Unicomp.Core.Circuit;
 using Unicomp.Core.Catalog;
 using Unicomp.Core.Editor;
@@ -306,4 +306,54 @@ public class EditorSessionTests
         Assert.Empty(s.Selection);
         Assert.Null(s.Selected);
     }
+
+    [Fact]
+    public void Select_by_reference_own_bands_and_value_labels_for_the_inspector()
+    {
+        var s = new EditorSession(TestCatalog.Create());
+        s.BeginPlace("resistencia_330");
+        s.MoveCursor(Over(new Hole("c", 10)));
+        s.Click(Over(new Hole("c", 10)));
+        s.SelectReference(null);
+        Assert.Null(s.Selected);
+        s.SelectReference("R9");
+        Assert.Null(s.Selected);
+        s.SelectReference("R1");
+        Assert.Equal("R1", s.Selected);
+        Assert.Equal(["R1"], s.Selection);
+
+        // Con el valor del catálogo el GLB ya trae las bandas buenas: ni bandas propias ni rótulo.
+        Assert.Null(s.OwnBands("R1"));
+        Assert.Empty(s.ValueLabels());
+        s.Views.SetValue("R1", 390);
+        s.ViewsChanged();
+        Assert.Equal([BandColor.Orange, BandColor.White, BandColor.Brown, BandColor.Gold], s.OwnBands("R1"));
+        var label = Assert.Single(s.ValueLabels());
+        Assert.Equal(("R1", "390 Ω"), (label.Reference, label.Text));
+        Assert.True(label.Position.Y > s.Views.Layout.PlacementOf("R1")!.Position.Y);
+    }
+
+    [Fact]
+    public void A_wire_from_the_supply_plus_starts_red_and_from_ground_black()
+    {
+        var s = new EditorSession(TestCatalog.Create());
+        var v = s.Views.AddComponent("fuente_dc", new Point2(0, 0));
+        s.ViewsChanged();
+        s.BeginWire();
+        s.WireColor = "amarillo";
+        s.Click(new Ray(AutoPlace3DPin(s, v, "+") + new Vec3(0, 0.1f, 0), -Vec3.UnitY));
+        Assert.Equal(new PinRef(v, "+"), s.WireStart!.Value.Pin);
+        Assert.Equal("rojo", s.WireColor);
+        s.Cancel();
+        s.BeginWire();
+        s.Click(new Ray(AutoPlace3DPin(s, v, "-") + new Vec3(0, 0.1f, 0), -Vec3.UnitY));
+        Assert.Equal("negro", s.WireColor);
+        // Un hueco libre no manda: se queda el último color.
+        s.Cancel();
+        s.BeginWire();
+        s.Click(Over(new Hole("c", 10)));
+        Assert.Equal("negro", s.WireColor);
+    }
+
+    private static Vec3 AutoPlace3DPin(EditorSession s, string reference, string pin) => s.TerminalPosition(Terminal.Of(new PinRef(reference, pin)))!.Value;
 }

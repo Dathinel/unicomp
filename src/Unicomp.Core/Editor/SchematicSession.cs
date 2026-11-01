@@ -213,6 +213,13 @@ public sealed class SchematicSession(EditorSession editor)
         _selection = reference is null ? [] : [reference];
     }
 
+    /// <summary>Selecciona un símbolo por su referencia (inspector, «Ver en esquema»); null o uno que no está en el esquema deselecciona.</summary>
+    public void SelectReference(string? reference)
+    {
+        Select(reference is { } r && Views.Schematic.SymbolOf(r) is not null ? r : null);
+        _selectedWire = null;
+    }
+
     /// <summary>Esc o pérdida de la captura: se suelta el gesto sin tocar el modelo.</summary>
     public void Cancel() => (Drag, WireFrom, _dragReference) = (SchematicDrag.None, null, null);
 

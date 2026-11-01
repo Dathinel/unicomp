@@ -86,7 +86,7 @@ internal sealed partial class KeyboardShortcutHost
             _ => KeyFocus.Other,
         };
 
-    private static bool IsInsideCanvas(DependencyObject element)
+    internal static bool IsInsideCanvas(DependencyObject element)
     {
         for (DependencyObject? current = element; current is not null; current = VisualTreeHelper.GetParent(current))
         {

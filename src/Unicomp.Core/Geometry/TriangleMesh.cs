@@ -27,9 +27,10 @@ public sealed class TriangleMesh
     public Vec3 Max { get; } = new(float.MinValue);
 
     /// <summary>Aplana la jerarquía de nodos (TRS acumulado) de un GLB. Las texturas se ignoran: solo el color base.</summary>
-    public static TriangleMesh FromGlb(GlbModel model)
+    /// <summary>Todo el modelo o, con <paramref name="includeNode"/>, solo las mallas de los nodos que pasan el filtro por nombre (las bandas de una resistencia); los hijos se recorren igual.</summary>
+    public static TriangleMesh FromGlb(GlbModel model, Func<string, bool>? includeNode = null)
     {
-        var b = new Builder(model);
+        var b = new Builder(model, includeNode);
         foreach (int root in model.RootNodes) b.AddNode(root, Matrix4x4.Identity);
         return new TriangleMesh(b.Positions, b.Normals, b.Colors, b.Indices);
     }
@@ -52,7 +53,7 @@ public sealed class TriangleMesh
         return new TriangleMesh(positions, normals, colors, indices);
     }
 
-    private sealed class Builder(GlbModel model)
+    private sealed class Builder(GlbModel model, Func<string, bool>? includeNode)
     {
         public readonly List<Vec3> Positions = [];
         public readonly List<Vec3> Normals = [];
@@ -67,7 +68,7 @@ public sealed class TriangleMesh
                 * Matrix4x4.CreateFromQuaternion(new Quaternion(r[0], r[1], r[2], r[3]))
                 * Matrix4x4.CreateTranslation(node.Translation.X, node.Translation.Y, node.Translation.Z)
                 * parent;
-            if (node.Mesh >= 0)
+            if (node.Mesh >= 0 && (includeNode?.Invoke(node.Name) ?? true))
                 foreach (var p in model.Meshes[node.Mesh].Primitives) AddPrimitive(p, world);
             foreach (int child in node.Children) AddNode(child, world);
         }

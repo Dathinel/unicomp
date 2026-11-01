@@ -59,6 +59,18 @@ internal sealed partial class SchematicView : UserControl, IEditorView
         Redraw();
     }
 
+    /// <summary>Centra el símbolo en el visor sin cambiar el zoom («Ver en esquema», Ctrl+Inicio).</summary>
+    public void CenterOn(string reference)
+    {
+        if (_session?.Views.Schematic.SymbolOf(reference) is not { } s) return;
+        _fitPending = false;
+        _pan = new Point(ActualWidth / 2 - s.Position.X * _zoom, ActualHeight / 2 - s.Position.Y * _zoom);
+        Redraw();
+    }
+
+    /// <summary>Punto de pantalla (DIP, respecto al visor) del origen de un símbolo; la autoprueba comprueba el centrado.</summary>
+    public Point? SymbolPixel(string reference) => _session?.Views.Schematic.SymbolOf(reference) is { } s ? ToPx(s.Position) : null;
+
     /// <summary>Referencias con aviso: su símbolo lleva borde rojo.</summary>
     public HashSet<string> Warned { get; set; } = [];
 
