@@ -113,6 +113,33 @@ public class EditingTests
     }
 
     [Fact]
+    public void Press_and_release_without_drag_is_a_click_and_only_a_real_drag_moves()
+    {
+        var s = Place(new EditorSession(TestCatalog.Create()), "pulsador", new Hole("c", 10));
+        var body = Over(s.Views.Layout.PlacementOf("S1")!.Position.ToNumerics() + new Vec3(0.002f, 0, 0));
+        // Clic sin arrastre (menos del umbral): alterna el pulsador y no entra en Move.
+        s.PressAt(body, new Point2(100, 100));
+        Assert.True(s.MoveTo(body, new Point2(102, 101)));
+        Assert.Equal(EditorMode.Select, s.Mode);
+        Assert.True(s.ReleaseAt(body, new Point2(102, 101)));
+        Assert.True(s.Views.Circuit.Component("S1").Closed);
+        Assert.Equal("S1", s.Selected);
+        // Arrastre por encima del umbral: mueve y no alterna.
+        s.PressAt(body, new Point2(100, 100));
+        Assert.True(s.MoveTo(Over(new Hole("c", 20)), new Point2(110, 100)));
+        Assert.Equal(EditorMode.Move, s.Mode);
+        Assert.True(s.ReleaseAt(Over(new Hole("c", 20)), new Point2(110, 100)));
+        Assert.Equal(new Hole("c", 20), s.Views.Layout.PlacementOf("S1")!.Anchor);
+        Assert.True(s.Views.Circuit.Component("S1").Closed);
+        Assert.Equal(EditorMode.Select, s.Mode);
+        // Arrastre en el vacío: la sesión lo cede (orbitar) y al soltar no hay clic.
+        s.PressAt(Over(new Hole("j", 60)), new Point2(0, 0));
+        Assert.False(s.MoveTo(Over(new Hole("j", 55)), new Point2(20, 0)));
+        Assert.False(s.ReleaseAt(Over(new Hole("j", 55)), new Point2(20, 0)));
+        Assert.Equal("S1", s.Selected);
+    }
+
+    [Fact]
     public void Top_view_is_orthographic_and_frame_fits_the_scene()
     {
         var s = Place(new EditorSession(TestCatalog.Create()), "resistencia_330", new Hole("c", 10));

@@ -45,8 +45,6 @@ internal sealed partial class MainWindow : Window
     private readonly System.Diagnostics.Stopwatch _flowClock = System.Diagnostics.Stopwatch.StartNew();
     private int _sceneRevision = -1;
     private Point _lastPointer;
-    private float _dragDistance;
-    private bool _moving;
     private bool _dirty = true;
     // dist\Unicomp\Unicomp.exe y dist\biblioteca van juntos.
     private readonly string _libraryDir = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "biblioteca"));
@@ -86,7 +84,7 @@ internal sealed partial class MainWindow : Window
         }
 
         SchematicPanel.Status += text => StatusText.Text = text;
-        SchematicPanel.Changed += () => { _session?.ViewsChanged(); Refresh(); };
+        SchematicPanel.Changed += () => Refresh();
         LoadCatalog();
         Viewport.Loaded += (_, _) => StartRendering();
         Viewport.SizeChanged += (_, _) => _dirty = true;
@@ -109,7 +107,7 @@ internal sealed partial class MainWindow : Window
             _components = catalog.Components
                 .OrderBy(c => c.Category, StringComparer.Ordinal).ThenBy(c => c.Name, StringComparer.Ordinal).ToArray();
             _session = new EditorSession(catalog);
-            SchematicPanel.Views = _session.Views;
+            SchematicPanel.Session = _session.Schematic;
         }
         catch (Exception ex) when (ex is IOException or System.Text.Json.JsonException)
         {
@@ -226,7 +224,7 @@ internal sealed partial class MainWindow : Window
     private void OnRotateKey(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
     {
         if (Typing(args)) return;
-        if (ShowSchematic.IsChecked == true) SchematicPanel.RotateSelected();
+        if (ShowSchematic.IsChecked == true) _session?.Schematic.RotateSelected();
         else _session?.Rotate();
         Refresh();
         args.Handled = true;
@@ -235,7 +233,7 @@ internal sealed partial class MainWindow : Window
     private void OnFlipKey(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
     {
         if (Typing(args)) return;
-        if (ShowSchematic.IsChecked == true) SchematicPanel.FlipSelected();
+        if (ShowSchematic.IsChecked == true) _session?.Schematic.FlipSelected();
         Refresh();
         args.Handled = true;
     }
@@ -243,7 +241,7 @@ internal sealed partial class MainWindow : Window
     private void OnDeleteKey(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs args)
     {
         if (Typing(args)) return;
-        if (ShowSchematic.IsChecked == true) SchematicPanel.DeleteSelected();
+        if (ShowSchematic.IsChecked == true) _session?.Schematic.DeleteSelected();
         else _session?.DeleteSelected();
         Refresh();
         args.Handled = true;
@@ -253,8 +251,8 @@ internal sealed partial class MainWindow : Window
     {
         if (Typing(args)) return;
         _session?.Cancel();
+        _session?.Schematic.Cancel();
         SyncModeButtons();
-        _moving = false;
         Refresh("Modo selección.");
         args.Handled = true;
     }
@@ -549,10 +547,8 @@ internal sealed partial class MainWindow : Window
             return;
         }
 
-        // Abrir un .unicomp cambia el CircuitViews de la sesión: el esquema pasa al nuevo.
         SchematicPanel.Warned = _session.Warnings.Select(w => w.ComponentId).ToHashSet();
-        if (!ReferenceEquals(SchematicPanel.Views, _session.Views)) SchematicPanel.Views = _session.Views;
-        else SchematicPanel.Redraw();
+        SchematicPanel.Redraw();
         hint ??= _session.Notice;
         RefreshGuide();
         StatusText.Text = hint is null ? _session.Status + "." : $"{_session.Status}. {hint}";
@@ -1030,11 +1026,11 @@ internal sealed partial class MainWindow : Window
     {
         PointerPoint point = e.GetCurrentPoint(Viewport);
         _lastPointer = point.Position;
-        _dragDistance = 0;
         Viewport.CapturePointer(e.Pointer);
-        // Pulsar sobre una pieza clavada empieza a moverla; en el vacío, arrastrar orbita.
-        _moving = point.Properties.IsLeftButtonPressed && _session is not null && _session.BeginMove(RayAt(point.Position));
+        if (point.Properties.IsLeftButtonPressed) _session?.PressAt(RayAt(point.Position), Screen(point.Position));
     }
+
+    private static Point2 Screen(Point p) => new((float)p.X, (float)p.Y);
 
     private void OnPointerMoved(object sender, PointerRoutedEventArgs e)
     {
@@ -1043,14 +1039,10 @@ internal sealed partial class MainWindow : Window
         float dx = (float)(position.X - _lastPointer.X);
         float dy = (float)(position.Y - _lastPointer.Y);
         _lastPointer = position;
-        _dragDistance += MathF.Abs(dx) + MathF.Abs(dy);
-        if (_moving)
+        if (point.Properties.IsLeftButtonPressed)
         {
-            _session!.MoveCursor(RayAt(position));
-        }
-        else if (point.Properties.IsLeftButtonPressed)
-        {
-            _camera.Orbit(-dx * 0.01f, dy * 0.01f);
+            // Pulsar sobre una pieza clavada y arrastrar la mueve (la sesión decide al superar el umbral); en el vacío, orbita.
+            if (_session is null || !_session.MoveTo(RayAt(position), Screen(position))) _camera.Orbit(-dx * 0.01f, dy * 0.01f);
         }
         else if (point.Properties.IsRightButtonPressed || point.Properties.IsMiddleButtonPressed)
         {
@@ -1075,15 +1067,12 @@ internal sealed partial class MainWindow : Window
     {
         Viewport.ReleasePointerCapture(e.Pointer);
         PointerPoint point = e.GetCurrentPoint(Viewport);
-        bool moving = _moving;
-        _moving = false;
         // Un clic es soltar el izquierdo sin haber arrastrado; arrastrar es orbitar, salvo que se esté moviendo una pieza.
-        if (_session is null || (!moving && _dragDistance > 4) || point.Properties.PointerUpdateKind != PointerUpdateKind.LeftButtonReleased)
+        if (_session is null || point.Properties.PointerUpdateKind != PointerUpdateKind.LeftButtonReleased || !_session.ReleaseAt(RayAt(point.Position), Screen(point.Position)))
         {
             return;
         }
 
-        _session.Click(RayAt(point.Position));
         string? notice = _session.Notice;
         if (_session.Mode == EditorMode.Move)
         {

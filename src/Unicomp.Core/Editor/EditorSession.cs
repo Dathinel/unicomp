@@ -47,10 +47,13 @@ public sealed class EditorSession
         Views = assembly is null ? new CircuitViews(catalog) : new CircuitViews(catalog, assembly);
         Board = new Breadboard(Views.Layout.Board ?? BreadboardKind.Points830);
         Live = new LiveSimulation(catalog);
+        Schematic = new SchematicSession(this);
         Analyze();
     }
 
     public CircuitViews Views { get; private set; }
+    /// <summary>Edición del esquema: selección, arrastres y valor en edición, sobre el mismo Views.</summary>
+    public SchematicSession Schematic { get; }
     public Breadboard Board { get; private set; }
     public EditorMode Mode { get; private set; }
     /// <summary>Definición del fantasma: lo que se coloca o lo que se está moviendo.</summary>
@@ -126,10 +129,47 @@ public sealed class EditorSession
         return null;
     }
 
-    /// <summary>Botón pulsado sobre un componente clavado: empieza a arrastrarlo. Devuelve si hay algo que mover.</summary>
-    public bool BeginMove(Ray ray)
+    /// <summary>Píxeles que hay que arrastrar para que una pulsación deje de ser un clic.</summary>
+    public const float DragThreshold = 4;
+    private Point2 _press;
+    private bool _pressed;
+    private string? _moveCandidate;
+
+    /// <summary>Botón izquierdo pulsado: si cae sobre una pieza clavada, pasará a moverla al superar DragThreshold; si no, es un clic (o la App orbita).</summary>
+    public void PressAt(Ray ray, Point2 screen)
     {
-        if (Mode != EditorMode.Select || PickWire(ray) is not null || Pick(ray) is not { } reference || Views.Layout.PlacementOf(reference) is not { Anchor: not null } p) return false;
+        _press = screen;
+        _pressed = true;
+        _moveCandidate = Mode == EditorMode.Select && PickWire(ray) is null && Pick(ray) is { } reference && Views.Layout.PlacementOf(reference) is { Anchor: not null } ? reference : null;
+    }
+
+    /// <summary>Ratón movido con el botón pulsado. Devuelve si la sesión se queda el gesto (mueve una pieza) o la App puede orbitar.</summary>
+    public bool MoveTo(Ray ray, Point2 screen)
+    {
+        if (_moveCandidate is { } reference && Dragged(screen)) { _moveCandidate = null; BeginMove(reference); }
+        MoveCursor(ray);
+        return Mode == EditorMode.Move || _moveCandidate is not null;
+    }
+
+    /// <summary>Botón soltado: clic si no se arrastró o si se estaba moviendo una pieza. Devuelve si hubo clic.</summary>
+    public bool ReleaseAt(Ray ray, Point2 screen)
+    {
+        bool click = _pressed && (Mode == EditorMode.Move || !Dragged(screen));
+        _pressed = false;
+        _moveCandidate = null;
+        if (click) Click(ray);
+        return click;
+    }
+
+    private bool Dragged(Point2 screen) => MathF.Abs(screen.X - _press.X) + MathF.Abs(screen.Y - _press.Y) > DragThreshold;
+
+    /// <summary>Botón pulsado sobre un componente clavado: empieza a arrastrarlo. Devuelve si hay algo que mover.</summary>
+    public bool BeginMove(Ray ray) =>
+        Mode == EditorMode.Select && PickWire(ray) is null && Pick(ray) is { } reference && BeginMove(reference);
+
+    private bool BeginMove(string reference)
+    {
+        if (Mode != EditorMode.Select || Views.Layout.PlacementOf(reference) is not { Anchor: not null } p) return false;
         Mode = EditorMode.Move;
         Moving = reference;
         Placing = Views.Circuit.Component(reference).DefinitionId;
@@ -146,6 +186,7 @@ public sealed class EditorSession
         Mode = EditorMode.Select;
         Placing = null;
         Moving = null;
+        _moveCandidate = null;
         PlacingRotation = 0;
         Ghost = null;
         WireStart = null;
