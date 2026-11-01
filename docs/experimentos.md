@@ -16,6 +16,23 @@
 
 Decisión: la ruta de datos es GLB + `extras`, con un script bpy por lote que exporte por colección y genere `catalogo.json` (pines con `dir` ya convertido, alias, interno, valor eléctrico y límites desde `ajustes.json` y a mano).
 
+### Ampliación (31-oct): exportador por lote (`build/exportar-biblioteca.py`) y lector GLB propio
+
+Corrido entero sobre las 7 categorías electrónicas (sin `mecanica`), Blender 5.1.2:
+
+| Cifra | Valor |
+|---|---|
+| Componentes (una colección = un GLB) | **131** (69 básicos, 19 sensores, 12 alimentación, 10 actuadores, 10 drivers, 7 módulos, 4 micros), 1.067 pines |
+| Peso total | **16,5 MB** de GLB + 304 KB de `catalogo.json`; mediana 80 KB por componente |
+| Tiempo | **9 s** todo el lote (abrir cada `.blend`, exportar, catálogo) |
+| Más pesados | Motor_TT_1-48 662 KB, Placa_drivers_A4988x2 536 KB, Webcam_1080p_anillo 533 KB, LCD_1602_I2C 503 KB, Motor_DC_JGA25-370_encoder 453 KB, LCD_1602 388 KB, Placa_GVS_38P 357 KB, Electrolitico_1000uF 333 KB, Protoboard_830 332 KB |
+
+- `Protoboard_830` (891 objetos): los 830 huecos ya son duplicados enlazados y el exportador los comparte solo (830 nodos → 1 malla de 48 vértices). Lo que pesaba eran los **rótulos** (54 textos a resolución de curva 12, 700 vértices por número): 963 KB con todo → 764 KB sin UV (no usa texturas) → **332 KB** con los textos a resolución 3; de eso 158 KB es el JSON de los 891 nodos.
+- `export_apply=True` rompe las instancias (cada objeto evaluado es una malla distinta): se exporta sin aplicar modificadores.
+- Las resistencias bajan de 1,2 MB (archivo entero, 12 variantes juntas) a 76 KB cada una.
+- `catalogo.json`: 59 componentes con descripción `[inferido]`, 19 pines con `alias`, 32 `interno` (los A4988 enchufados en `Placa_drivers_A4988x2`); ningún pin quedó con `dir` inferido. Formato en `biblioteca.md`.
+- Lector GLB propio (`Unicomp.Core/Geometry/GlbReader.cs`, ~200 líneas, JSON con generador de fuente, sin reflexión): nodos con TRS y `extras`, mallas con POSITION/NORMAL/TEXCOORD_0 e índices (8/16/32 bits, con `byteStride`), materiales PBR. Pruebas contra `FC-51.glb` y `Resistencia_330.glb` (copias en `tests/Unicomp.Core.Tests/Datos`): 50 nodos, 45 mallas, 15 materiales, `pin_OUT` con `extras` {pin, tipo, dir} en (0,0232, 0,0029, 0,0025). No lee imágenes ni animaciones.
+
 ## 2. WinUI 3 + TerraFX + AOT con un cubo: pendiente (espera aprobación del plan)
 ## 3. MNA de divisor y LED: pendiente
 ## 4. Dependencia de FFmpeg en el código GPU de Rodaje (31-oct): extracto viable con un corte
