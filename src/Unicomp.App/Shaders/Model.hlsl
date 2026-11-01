@@ -5,6 +5,7 @@ cbuffer Frame : register(b0)
     row_major float4x4 ViewProjection;
     float3 LightDirection;
     float Padding;
+    float4 Tint;
 };
 
 struct VsInput
@@ -33,5 +34,5 @@ PsInput VsMain(VsInput input)
 float4 PsMain(PsInput input) : SV_Target
 {
     float diffuse = abs(dot(normalize(input.Normal), LightDirection));
-    return float4(input.Color.rgb * (0.3 + 0.7 * diffuse), 1);
+    return float4(input.Color.rgb * Tint.rgb * (0.3 + 0.7 * diffuse), 1);
 }

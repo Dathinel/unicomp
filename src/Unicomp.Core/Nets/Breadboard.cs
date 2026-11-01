@@ -14,6 +14,8 @@ public readonly record struct Hole(string Row, int Column)
 public sealed class Breadboard
 {
     public const float Pitch = 0.00254f;
+    /// <summary>Alto de la superficie sobre el origen del GLB de la biblioteca (origen en el centro de la base).</summary>
+    public const float SurfaceHeight = 0.0085f;
     // Filas a-e en +z (a la más lejana del canal) y f-j en -z, como el catálogo de la biblioteca (y de Blender = -z de glTF).
     private static readonly float[] RowDepth = [0.01397f, 0.01143f, 0.00889f, 0.00635f, 0.00381f];
     public static readonly string[] TerminalRows = ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j"];

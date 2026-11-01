@@ -4,7 +4,7 @@
 #   ... -SinPublicar     abre el exe ya publicado sin recompilar
 #   ... -Publicar        recompila aunque src\ no haya cambiado
 #   ... -SoloPublicar    recompila si hace falta y no abre la app
-#   ... -Autoprueba      abre el exe con --autoprueba: pinta FC-51 sobre la protoboard, deja dist\autoprueba.png y
+#   ... -Autoprueba      abre el exe con --autoprueba: clava FC-51 en la protoboard con un cable y etiquetas, deja dist\autoprueba.png y
 #                        dist\autoprueba.txt (GPU, cuadros, triángulos, ms) y se cierra solo
 # Solo recompila si el exe falta o algún fuente de src\ es más nuevo que él. Sale con 0 si todo fue bien.
 param(

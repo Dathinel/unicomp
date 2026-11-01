@@ -1,0 +1,355 @@
+using System.Numerics;
+using Vector3 = System.Numerics.Vector3;
+using System.Runtime.InteropServices;
+using TerraFX.Interop.DirectX;
+using TerraFX.Interop.Windows;
+using Unicomp.Core.Geometry;
+
+namespace Unicomp.App.Gpu;
+
+/// <summary>Malla subida a la GPU: se pinta tantas veces como instancias haya.</summary>
+internal sealed unsafe partial class GpuMesh : IDisposable
+{
+    public ID3D11Buffer* Vertices;
+    public ID3D11Buffer* Indices;
+    public uint IndexCount;
+
+    public void Dispose()
+    {
+        GpuDevice.Release(ref Indices);
+        GpuDevice.Release(ref Vertices);
+    }
+}
+
+/// <summary>Pinta la escena en metros con la cámara orbital: mallas con su matriz de mundo y tinte, y rótulos como billboards con la textura del atlas.</summary>
+internal sealed unsafe partial class SceneRenderer : IDisposable
+{
+    private readonly GpuDevice _gpu;
+    private ID3D11Buffer* _constants;
+    private ID3D11VertexShader* _vertexShader;
+    private ID3D11PixelShader* _pixelShader;
+    private ID3D11InputLayout* _layout;
+    private ID3D11VertexShader* _labelVertexShader;
+    private ID3D11PixelShader* _labelPixelShader;
+    private ID3D11InputLayout* _labelLayout;
+    private ID3D11Buffer* _labelVertices;
+    private uint _labelCapacity;
+    private ID3D11SamplerState* _sampler;
+    private ID3D11BlendState* _blend;
+    private ID3D11DepthStencilState* _noDepth;
+    private ID3D11RasterizerState* _rasterizer;
+    private LabelAtlas? _atlas;
+    private Matrix4x4 _viewProjection;
+    private Matrix4x4 _view;
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct Vertex(Vector3 position, Vector3 normal, Vector4 color)
+    {
+        public Vector3 Position = position;
+        public Vector3 Normal = normal;
+        public Vector4 Color = color;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct LabelVertex(Vector3 position, Vector2 uv)
+    {
+        public Vector3 Position = position;
+        public Vector2 Uv = uv;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct Frame
+    {
+        public Matrix4x4 World;
+        public Matrix4x4 ViewProjection;
+        public Vector3 LightDirection;
+        public float Padding;
+        public Vector4 Tint;
+    }
+
+    public SceneRenderer(GpuDevice gpu)
+    {
+        _gpu = gpu;
+        try
+        {
+            CreateShaders();
+            CreateStates();
+            _constants = CreateBuffer(D3D11_BIND_FLAG.D3D11_BIND_CONSTANT_BUFFER, (uint)sizeof(Frame), null, dynamic: false);
+            _atlas = new LabelAtlas(gpu);
+        }
+        catch
+        {
+            Dispose();
+            throw;
+        }
+    }
+
+    public GpuMesh Upload(TriangleMesh mesh)
+    {
+        var vertices = new Vertex[mesh.Positions.Count];
+        for (int i = 0; i < vertices.Length; i++)
+        {
+            vertices[i] = new Vertex(mesh.Positions[i], mesh.Normals[i], mesh.Colors[i]);
+        }
+
+        var indices = mesh.Indices.ToArray();
+        var result = new GpuMesh();
+        if (vertices.Length == 0 || indices.Length == 0)
+        {
+            return result;
+        }
+
+        fixed (Vertex* v = vertices)
+        fixed (uint* i = indices)
+        {
+            result.Vertices = CreateBuffer(D3D11_BIND_FLAG.D3D11_BIND_VERTEX_BUFFER, (uint)(vertices.Length * sizeof(Vertex)), v, dynamic: false);
+            result.Indices = CreateBuffer(D3D11_BIND_FLAG.D3D11_BIND_INDEX_BUFFER, (uint)(indices.Length * sizeof(uint)), i, dynamic: false);
+        }
+
+        result.IndexCount = (uint)indices.Length;
+        return result;
+    }
+
+    /// <summary>Limpia el destino y fija cámara y pipeline de mallas; después van los <see cref="Draw"/> y al final <see cref="End"/>.</summary>
+    public void Begin(CompositionSwapChain swapChain, OrbitCamera camera)
+    {
+        ID3D11DeviceContext* context = _gpu.Context;
+        ID3D11RenderTargetView* target = swapChain.Target;
+        context->OMSetRenderTargets(1, &target, swapChain.Depth);
+        float* background = stackalloc float[] { 0.12f, 0.12f, 0.13f, 1f };
+        context->ClearRenderTargetView(target, background);
+        context->ClearDepthStencilView(swapChain.Depth, (uint)D3D11_CLEAR_FLAG.D3D11_CLEAR_DEPTH, 1f, 0);
+        var viewport = new D3D11_VIEWPORT { Width = swapChain.Width, Height = swapChain.Height, MaxDepth = 1f };
+        context->RSSetViewports(1, &viewport);
+        context->RSSetState(_rasterizer);
+        context->OMSetDepthStencilState(null, 0);
+        context->OMSetBlendState(null, null, 0xFFFFFFFF);
+        _view = camera.View;
+        _viewProjection = _view * camera.Projection((float)swapChain.Width / swapChain.Height);
+
+        ID3D11Buffer* constants = _constants;
+        context->IASetInputLayout(_layout);
+        context->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY.D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+        context->VSSetShader(_vertexShader, null, 0);
+        context->VSSetConstantBuffers(0, 1, &constants);
+        context->PSSetShader(_pixelShader, null, 0);
+        context->PSSetConstantBuffers(0, 1, &constants);
+    }
+
+    public void Draw(GpuMesh mesh, Matrix4x4 world, Vector4 tint)
+    {
+        if (mesh.IndexCount == 0)
+        {
+            return;
+        }
+
+        ID3D11DeviceContext* context = _gpu.Context;
+        var frame = new Frame
+        {
+            World = world,
+            ViewProjection = _viewProjection,
+            LightDirection = Vector3.Normalize(new Vector3(-0.5f, -1f, -0.7f)),
+            Tint = tint,
+        };
+        context->UpdateSubresource((ID3D11Resource*)_constants, 0, null, &frame, 0, 0);
+        uint stride = (uint)sizeof(Vertex);
+        uint offset = 0;
+        ID3D11Buffer* vertices = mesh.Vertices;
+        context->IASetVertexBuffers(0, 1, &vertices, &stride, &offset);
+        context->IASetIndexBuffer(mesh.Indices, DXGI_FORMAT.DXGI_FORMAT_R32_UINT, 0);
+        context->DrawIndexed(mesh.IndexCount, 0, 0);
+    }
+
+    /// <summary>Billboards de <paramref name="width"/> metros de ancho centrados en cada posición, siempre de cara a la cámara y por encima de todo.</summary>
+    public void DrawLabels(IReadOnlyList<(string Text, Vector3 Position)> labels, float width)
+    {
+        if (labels.Count == 0 || _atlas is null)
+        {
+            return;
+        }
+
+        // Ejes de la pantalla en el mundo: columnas de la parte 3x3 de la matriz de vista.
+        var right = new Vector3(_view.M11, _view.M21, _view.M31);
+        var up = new Vector3(_view.M12, _view.M22, _view.M32);
+        float height = width * LabelAtlas.CellHeight / LabelAtlas.CellWidth;
+        var vertices = new LabelVertex[labels.Count * 6];
+        for (int i = 0; i < labels.Count; i++)
+        {
+            (string text, Vector3 p) = labels[i];
+            (float u0, float v0, float u1, float v1) = _atlas.Cell(text);
+            Vector3 center = p + up * (height * 0.8f);
+            Vector3 a = center - right * (width / 2) - up * (height / 2);
+            Vector3 b = center + right * (width / 2) - up * (height / 2);
+            Vector3 c = center + right * (width / 2) + up * (height / 2);
+            Vector3 d = center - right * (width / 2) + up * (height / 2);
+            vertices[i * 6] = new LabelVertex(a, new Vector2(u0, v1));
+            vertices[i * 6 + 1] = new LabelVertex(d, new Vector2(u0, v0));
+            vertices[i * 6 + 2] = new LabelVertex(c, new Vector2(u1, v0));
+            vertices[i * 6 + 3] = new LabelVertex(a, new Vector2(u0, v1));
+            vertices[i * 6 + 4] = new LabelVertex(c, new Vector2(u1, v0));
+            vertices[i * 6 + 5] = new LabelVertex(b, new Vector2(u1, v1));
+        }
+
+        ID3D11DeviceContext* context = _gpu.Context;
+        uint bytes = (uint)(vertices.Length * sizeof(LabelVertex));
+        if (bytes > _labelCapacity)
+        {
+            GpuDevice.Release(ref _labelVertices);
+            _labelVertices = CreateBuffer(D3D11_BIND_FLAG.D3D11_BIND_VERTEX_BUFFER, bytes, null, dynamic: true);
+            _labelCapacity = bytes;
+        }
+
+        D3D11_MAPPED_SUBRESOURCE mapped;
+        GpuDevice.Check(context->Map((ID3D11Resource*)_labelVertices, 0, D3D11_MAP.D3D11_MAP_WRITE_DISCARD, 0, &mapped), "Map(labels)");
+        fixed (LabelVertex* v = vertices)
+        {
+            Buffer.MemoryCopy(v, mapped.pData, _labelCapacity, bytes);
+        }
+
+        context->Unmap((ID3D11Resource*)_labelVertices, 0);
+
+        var frame = new Frame { World = Matrix4x4.Identity, ViewProjection = _viewProjection, Tint = Vector4.One };
+        context->UpdateSubresource((ID3D11Resource*)_constants, 0, null, &frame, 0, 0);
+        uint stride = (uint)sizeof(LabelVertex);
+        uint offset = 0;
+        ID3D11Buffer* buffer = _labelVertices;
+        ID3D11ShaderResourceView* view = _atlas.View;
+        ID3D11SamplerState* sampler = _sampler;
+        context->IASetInputLayout(_labelLayout);
+        context->IASetVertexBuffers(0, 1, &buffer, &stride, &offset);
+        context->VSSetShader(_labelVertexShader, null, 0);
+        context->PSSetShader(_labelPixelShader, null, 0);
+        context->PSSetShaderResources(0, 1, &view);
+        context->PSSetSamplers(0, 1, &sampler);
+        context->OMSetBlendState(_blend, null, 0xFFFFFFFF);
+        context->OMSetDepthStencilState(_noDepth, 0);
+        context->Draw((uint)vertices.Length, 0);
+        ID3D11ShaderResourceView* none = null;
+        context->PSSetShaderResources(0, 1, &none);
+    }
+
+    public void End() => _gpu.Context->OMSetRenderTargets(0, null, null);
+
+    public void Dispose()
+    {
+        _atlas?.Dispose();
+        _atlas = null;
+        GpuDevice.Release(ref _rasterizer);
+        GpuDevice.Release(ref _noDepth);
+        GpuDevice.Release(ref _blend);
+        GpuDevice.Release(ref _sampler);
+        GpuDevice.Release(ref _labelVertices);
+        GpuDevice.Release(ref _labelLayout);
+        GpuDevice.Release(ref _labelPixelShader);
+        GpuDevice.Release(ref _labelVertexShader);
+        GpuDevice.Release(ref _layout);
+        GpuDevice.Release(ref _pixelShader);
+        GpuDevice.Release(ref _vertexShader);
+        GpuDevice.Release(ref _constants);
+    }
+
+    private void CreateStates()
+    {
+        // glTF trae las caras en sentido antihorario y hay piezas de una sola cara: no se descarta ninguna.
+        var rasterizer = new D3D11_RASTERIZER_DESC { FillMode = D3D11_FILL_MODE.D3D11_FILL_SOLID, CullMode = D3D11_CULL_MODE.D3D11_CULL_NONE, DepthClipEnable = true };
+        ID3D11RasterizerState* rasterizerState;
+        GpuDevice.Check(_gpu.Device->CreateRasterizerState(&rasterizer, &rasterizerState), "CreateRasterizerState");
+        _rasterizer = rasterizerState;
+
+        var sampler = new D3D11_SAMPLER_DESC
+        {
+            Filter = D3D11_FILTER.D3D11_FILTER_MIN_MAG_MIP_LINEAR,
+            AddressU = D3D11_TEXTURE_ADDRESS_MODE.D3D11_TEXTURE_ADDRESS_CLAMP,
+            AddressV = D3D11_TEXTURE_ADDRESS_MODE.D3D11_TEXTURE_ADDRESS_CLAMP,
+            AddressW = D3D11_TEXTURE_ADDRESS_MODE.D3D11_TEXTURE_ADDRESS_CLAMP,
+            MaxLOD = float.MaxValue,
+        };
+        ID3D11SamplerState* samplerState;
+        GpuDevice.Check(_gpu.Device->CreateSamplerState(&sampler, &samplerState), "CreateSamplerState");
+        _sampler = samplerState;
+
+        // El atlas lleva alfa premultiplicada (Direct2D).
+        var blend = new D3D11_BLEND_DESC();
+        blend.RenderTarget[0] = new D3D11_RENDER_TARGET_BLEND_DESC
+        {
+            BlendEnable = true,
+            SrcBlend = D3D11_BLEND.D3D11_BLEND_ONE,
+            DestBlend = D3D11_BLEND.D3D11_BLEND_INV_SRC_ALPHA,
+            BlendOp = D3D11_BLEND_OP.D3D11_BLEND_OP_ADD,
+            SrcBlendAlpha = D3D11_BLEND.D3D11_BLEND_ONE,
+            DestBlendAlpha = D3D11_BLEND.D3D11_BLEND_INV_SRC_ALPHA,
+            BlendOpAlpha = D3D11_BLEND_OP.D3D11_BLEND_OP_ADD,
+            RenderTargetWriteMask = (byte)D3D11_COLOR_WRITE_ENABLE.D3D11_COLOR_WRITE_ENABLE_ALL,
+        };
+        ID3D11BlendState* blendState;
+        GpuDevice.Check(_gpu.Device->CreateBlendState(&blend, &blendState), "CreateBlendState");
+        _blend = blendState;
+
+        var depth = new D3D11_DEPTH_STENCIL_DESC { DepthEnable = false, DepthWriteMask = D3D11_DEPTH_WRITE_MASK.D3D11_DEPTH_WRITE_MASK_ZERO, DepthFunc = D3D11_COMPARISON_FUNC.D3D11_COMPARISON_ALWAYS };
+        ID3D11DepthStencilState* depthState;
+        GpuDevice.Check(_gpu.Device->CreateDepthStencilState(&depth, &depthState), "CreateDepthStencilState");
+        _noDepth = depthState;
+    }
+
+    private void CreateShaders()
+    {
+        string source = ShaderCompiler.Load("Model.hlsl");
+        byte[] vs = ShaderCompiler.Compile(source, "VsMain", "vs_5_0", "Model.hlsl");
+        byte[] ps = ShaderCompiler.Compile(source, "PsMain", "ps_5_0", "Model.hlsl");
+        string labelSource = ShaderCompiler.Load("Label.hlsl");
+        byte[] lvs = ShaderCompiler.Compile(labelSource, "VsMain", "vs_5_0", "Label.hlsl");
+        byte[] lps = ShaderCompiler.Compile(labelSource, "PsMain", "ps_5_0", "Label.hlsl");
+        fixed (byte* v = vs, p = ps, lv = lvs, lp = lps)
+        {
+            ID3D11VertexShader* vertexShader;
+            GpuDevice.Check(_gpu.Device->CreateVertexShader(v, (nuint)vs.Length, null, &vertexShader), "CreateVertexShader");
+            _vertexShader = vertexShader;
+            ID3D11PixelShader* pixelShader;
+            GpuDevice.Check(_gpu.Device->CreatePixelShader(p, (nuint)ps.Length, null, &pixelShader), "CreatePixelShader");
+            _pixelShader = pixelShader;
+            ID3D11VertexShader* labelVertexShader;
+            GpuDevice.Check(_gpu.Device->CreateVertexShader(lv, (nuint)lvs.Length, null, &labelVertexShader), "CreateVertexShader(Label)");
+            _labelVertexShader = labelVertexShader;
+            ID3D11PixelShader* labelPixelShader;
+            GpuDevice.Check(_gpu.Device->CreatePixelShader(lp, (nuint)lps.Length, null, &labelPixelShader), "CreatePixelShader(Label)");
+            _labelPixelShader = labelPixelShader;
+
+            fixed (byte* position = "POSITION\0"u8, normal = "NORMAL\0"u8, color = "COLOR\0"u8, texcoord = "TEXCOORD\0"u8)
+            {
+                D3D11_INPUT_ELEMENT_DESC* elements = stackalloc D3D11_INPUT_ELEMENT_DESC[]
+                {
+                    new() { SemanticName = (sbyte*)position, Format = DXGI_FORMAT.DXGI_FORMAT_R32G32B32_FLOAT, AlignedByteOffset = 0, InputSlotClass = D3D11_INPUT_CLASSIFICATION.D3D11_INPUT_PER_VERTEX_DATA },
+                    new() { SemanticName = (sbyte*)normal, Format = DXGI_FORMAT.DXGI_FORMAT_R32G32B32_FLOAT, AlignedByteOffset = 12, InputSlotClass = D3D11_INPUT_CLASSIFICATION.D3D11_INPUT_PER_VERTEX_DATA },
+                    new() { SemanticName = (sbyte*)color, Format = DXGI_FORMAT.DXGI_FORMAT_R32G32B32A32_FLOAT, AlignedByteOffset = 24, InputSlotClass = D3D11_INPUT_CLASSIFICATION.D3D11_INPUT_PER_VERTEX_DATA },
+                };
+                ID3D11InputLayout* layout;
+                GpuDevice.Check(_gpu.Device->CreateInputLayout(elements, 3, v, (nuint)vs.Length, &layout), "CreateInputLayout");
+                _layout = layout;
+
+                D3D11_INPUT_ELEMENT_DESC* labelElements = stackalloc D3D11_INPUT_ELEMENT_DESC[]
+                {
+                    new() { SemanticName = (sbyte*)position, Format = DXGI_FORMAT.DXGI_FORMAT_R32G32B32_FLOAT, AlignedByteOffset = 0, InputSlotClass = D3D11_INPUT_CLASSIFICATION.D3D11_INPUT_PER_VERTEX_DATA },
+                    new() { SemanticName = (sbyte*)texcoord, Format = DXGI_FORMAT.DXGI_FORMAT_R32G32_FLOAT, AlignedByteOffset = 12, InputSlotClass = D3D11_INPUT_CLASSIFICATION.D3D11_INPUT_PER_VERTEX_DATA },
+                };
+                ID3D11InputLayout* labelLayout;
+                GpuDevice.Check(_gpu.Device->CreateInputLayout(labelElements, 2, lv, (nuint)lvs.Length, &labelLayout), "CreateInputLayout(Label)");
+                _labelLayout = labelLayout;
+            }
+        }
+    }
+
+    private ID3D11Buffer* CreateBuffer(D3D11_BIND_FLAG bind, uint size, void* data, bool dynamic)
+    {
+        var desc = new D3D11_BUFFER_DESC
+        {
+            ByteWidth = size,
+            Usage = dynamic ? D3D11_USAGE.D3D11_USAGE_DYNAMIC : D3D11_USAGE.D3D11_USAGE_DEFAULT,
+            BindFlags = (uint)bind,
+            CPUAccessFlags = dynamic ? (uint)D3D11_CPU_ACCESS_FLAG.D3D11_CPU_ACCESS_WRITE : 0,
+        };
+        var initial = new D3D11_SUBRESOURCE_DATA { pSysMem = data };
+        ID3D11Buffer* buffer;
+        GpuDevice.Check(_gpu.Device->CreateBuffer(&desc, data == null ? null : &initial, &buffer), "CreateBuffer");
+        return buffer;
+    }
+}
