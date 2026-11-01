@@ -8,8 +8,8 @@ App para estudiantes: circuitos y montajes electrónicos en 3D con los component
 
 **Comandos:** `Probar.bat` (o `build\probar.ps1 [-Filtro texto]`) compila y corre las pruebas; `Unicomp.bat` publica AOT si cambió `src\` y abre la app (`-SoloPublicar`, `-SinPublicar`, `-Publicar`, `-Autoprueba`); `build\exportar-biblioteca.py` regenera `dist\biblioteca` (no se versiona: tras clonar hay que correrlo); tras clonar también `git submodule update --init --depth 1`, que trae `externo/rodaje` (Rodaje fijado a un commit): la App y sus pruebas enlazan archivos desde ahí, así que `Probar.bat` y `Unicomp.bat` lo necesitan.
 
-**Siguiente paso:** revisión de bloque de las rondas 0 y A con la Cuadrilla (lectura) y ronda B de `docs/diseno.md` §5 (B1 catálogo → B7 temas); antes de C1, `NearestHole` en O(1) (`docs/pendientes.md`). Preguntas para Daniel en `diseno.md` §6.
+**Siguiente paso:** ronda B (B0 NearestHole, B3 inicio y autoguardado, B6 inspector, B7 temas) y ronda B′ (`diseno.md` §5 y §7: lo que Daniel vio en su segundo repaso); después los hallazgos de codex de `docs/pendientes.md` y la ronda C. Preguntas para Daniel en `diseno.md` §6 (1-9).
 
-**Dónde está cada cosa:** índice en `docs/README.md`; plan en `docs/plan.md`; decisiones D-001..D-006 en `docs/decisiones.md`; diseño de la fase 4 en `docs/diseno.md`; cambios en `CHANGELOG.md`; biblioteca en `docs/biblioteca.md`; cifras en `docs/experimentos.md`.
+**Dónde está cada cosa:** índice en `docs/README.md`; plan en `docs/plan.md`; decisiones D-001..D-007 en `docs/decisiones.md`; diseño de la fase 4 en `docs/diseno.md`; cambios en `CHANGELOG.md`; biblioteca en `docs/biblioteca.md`; cifras en `docs/experimentos.md`.
 
 Reglas de la raíz (`..\CLAUDE.md`): ejecutable nativo en `dist\`, entorno en `.entorno\`, `LICENCIAS.md` y `docs/legal.md` antes de publicar. Repositorio `Dathinel/unicomp`, GPLv3, **no se sube a GitHub hasta que esté terminada y casi depurada** (Daniel, 31-oct): solo `.git` local, sin remoto.
