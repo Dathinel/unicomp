@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "title": "LED con pulsador",
+  "description": "El pulsador cierra el circuito del LED. Las patas 1-3 y 2-4 del pulsador están unidas por dentro: usa la 1 y la 2.",
+  "steps": [
+    { "kind": "Place", "text": "Coloca el pulsador a caballo del canal, con la pata 1 en j10 (la 2 queda en e10).", "reference": "S1", "definitionId": "Pulsador_6x6", "suggestedHole": "j10" },
+    { "kind": "Place", "text": "Coloca la resistencia de 1 kΩ en la fila c, columnas 20 a 24.", "reference": "R1", "definitionId": "Resistencia_1k", "suggestedHole": "c20" },
+    { "kind": "Place", "text": "Coloca el LED rojo en la fila c, columnas 30 (ánodo) y 31 (cátodo).", "reference": "D1", "definitionId": "LED_5mm_Rojo", "suggestedHole": "c30" },
+    { "kind": "Place", "text": "Pon la fuente de 12 V fuera de la protoboard.", "reference": "V1", "definitionId": "Fuente_12V_5A" },
+    { "kind": "Connect", "text": "Cable rojo de +V1 de la fuente a la pata 1 del pulsador.", "from": "V1.+V1", "to": "S1.1", "color": "rojo" },
+    { "kind": "Connect", "text": "Cable amarillo de la pata 2 del pulsador a la pata 1 de la resistencia.", "from": "S1.2", "to": "R1.1", "color": "amarillo" },
+    { "kind": "Connect", "text": "Cable amarillo de la pata 2 de la resistencia al ánodo del LED.", "from": "R1.2", "to": "D1.A", "color": "amarillo" },
+    { "kind": "Connect", "text": "Cable negro del cátodo del LED a -V1 de la fuente.", "from": "D1.K", "to": "V1.-V1", "color": "negro" },
+    { "kind": "Check", "text": "Comprueba: con el pulsador suelto el LED está apagado; pulsado, enciende." }
+  ]
+}

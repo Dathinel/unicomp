@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "title": "LED básico",
+  "description": "Un LED rojo con su resistencia limitadora, alimentado a 12 V por los rieles de la protoboard. Corriente esperada: unos 10 mA.",
+  "steps": [
+    { "kind": "Place", "text": "Coloca la resistencia de 1 kΩ en la fila c, columnas 10 a 14.", "reference": "R1", "definitionId": "Resistencia_1k", "suggestedHole": "c10" },
+    { "kind": "Place", "text": "Coloca el LED rojo en la fila c, columnas 20 (ánodo) y 21 (cátodo).", "reference": "D1", "definitionId": "LED_5mm_Rojo", "suggestedHole": "c20" },
+    { "kind": "Place", "text": "Pon la fuente de 12 V fuera de la protoboard.", "reference": "V1", "definitionId": "Fuente_12V_5A" },
+    { "kind": "Connect", "text": "Cable rojo del borne +V1 de la fuente al riel superior +.", "from": "V1.+V1", "to": "R1.1", "color": "rojo" },
+    { "kind": "Connect", "text": "Cable amarillo de la pata 2 de la resistencia al ánodo del LED.", "from": "R1.2", "to": "D1.A", "color": "amarillo" },
+    { "kind": "Connect", "text": "Cable negro del cátodo del LED al borne -V1 de la fuente por el riel -.", "from": "D1.K", "to": "V1.-V1", "color": "negro" },
+    { "kind": "Check", "text": "Comprueba: 0 avisos y el LED enciende con unos 10 mA." }
+  ]
+}

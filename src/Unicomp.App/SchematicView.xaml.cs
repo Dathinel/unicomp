@@ -55,10 +55,14 @@ internal sealed partial class SchematicView : UserControl
         }
     }
 
+    /// <summary>Pines que la guía pide conectar: se rodean en magenta.</summary>
+    public IReadOnlyList<PinRef> HighlightPins { get; set; } = [];
+
     public void Redraw()
     {
         Surface.Children.Clear();
         if (_views is null) return;
+        var guideBrush = new SolidColorBrush(Microsoft.UI.Colors.Magenta);
         var ink = Brush("TextFillColorPrimaryBrush");
         var accent = Brush("AccentFillColorDefaultBrush");
         var pinBrush = new SolidColorBrush(Microsoft.UI.Colors.DodgerBlue);
@@ -88,6 +92,13 @@ internal sealed partial class SchematicView : UserControl
                 Canvas.SetLeft(dot, e.X - 3);
                 Canvas.SetTop(dot, e.Y - 3);
                 Surface.Children.Add(dot);
+                if (HighlightPins.Contains(new PinRef(s.Reference, p.Name)))
+                {
+                    var ring = new Ellipse { Width = 14, Height = 14, Stroke = guideBrush, StrokeThickness = 2 };
+                    Canvas.SetLeft(ring, e.X - 7);
+                    Canvas.SetTop(ring, e.Y - 7);
+                    Surface.Children.Add(ring);
+                }
                 if (p.Label is not null)
                 {
                     var left = end.X < placed.Position.X;
