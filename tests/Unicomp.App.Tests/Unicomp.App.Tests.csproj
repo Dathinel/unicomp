@@ -16,6 +16,9 @@
     <Using Include="Xunit" />
     <Compile Include="..\..\src\Unicomp.App\Services\**\*.cs" Link="Services\%(RecursiveDir)%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Unicomp.App\Views\*\Logic\**\*.cs" Link="Views\%(RecursiveDir)%(Filename)%(Extension)" />
+    <!-- Disposición de la ventana sin WinUI (patrón de Rodaje.App.Tests con SidePanelLayout). -->
+    <Compile Include="..\..\src\Unicomp.App\Shell\SidePanelLayout.cs" Link="Shell\SidePanelLayout.cs" />
+    <Compile Include="..\..\src\Unicomp.App\Shell\BenchLayout.cs" Link="Shell\BenchLayout.cs" />
   </ItemGroup>
 
   <ItemGroup>

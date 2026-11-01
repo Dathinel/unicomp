@@ -1,0 +1,40 @@
+using Unicomp.App.Services.Settings;
+using Unicomp.Core.Editor;
+
+namespace Unicomp.App.Shell;
+
+/// <summary>Lo que la ventana ofrece a las vistas.</summary>
+internal interface IShellHost
+{
+    /// <summary>Repinta las vistas y pone en la barra de estado el contador y, si se da, una pista.</summary>
+    void Refresh(string? hint = null);
+
+    /// <summary>Solo la pista de la barra de estado (un error al guardar, la GPU…), sin repintar.</summary>
+    void Notify(string text);
+
+    /// <summary>Lanza una acción por su id (los <c>Tag</c> de los menús): la vista no sabe cómo se hace.</summary>
+    void Invoke(string id);
+}
+
+/// <summary>
+/// Todo lo que una vista necesita, en un solo objeto. La ventana crea las vistas desde XAML y luego llama a
+/// <see cref="IEditorView.Attach"/>; ninguna vista busca servicios por su cuenta. Mismo patrón que Rodaje.
+/// </summary>
+internal sealed class EditorServices(EditorSession session, SettingsStore settings, IShellHost shell)
+{
+    // dist\Unicomp\Unicomp.exe y dist\biblioteca van juntos.
+    public static string LibraryDirectory { get; } = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "biblioteca"));
+
+    /// <summary>Única fuente de verdad: montaje, historia, selección, simulación y guía.</summary>
+    public EditorSession Session { get; } = session;
+
+    public SettingsStore Settings { get; } = settings;
+
+    public IShellHost Shell { get; } = shell;
+}
+
+/// <summary>Una vista del editor. <see cref="Attach"/> se llama una vez, en el hilo de la interfaz, tras crearla.</summary>
+internal interface IEditorView
+{
+    void Attach(EditorServices services);
+}

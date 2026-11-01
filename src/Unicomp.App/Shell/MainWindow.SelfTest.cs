@@ -1,0 +1,357 @@
+using System.Runtime.InteropServices.WindowsRuntime;
+using Unicomp.App.Views.Canvas;
+using Unicomp.Core.Circuit;
+using Unicomp.Core.Editor;
+using Unicomp.Core.Geometry;
+using Unicomp.Core.Guides;
+using Unicomp.Core.Nets;
+using Unicomp.Core.Schematic;
+using Unicomp.Core.Sync;
+using Windows.Graphics.Imaging;
+using Windows.Storage.Streams;
+using Vec3 = System.Numerics.Vector3;
+
+namespace Unicomp.App.Shell;
+
+/// <summary>
+/// Autoprueba (<c>--autoprueba</c>): arma LED + resistencia + fuente en la Protoboard_830, simula, vuelca el segundo cuadro a
+/// <c>dist\autoprueba.png</c>, el esquema a <c>dist\autoprueba.svg</c> y sale. Medición (<c>--medir</c>): tras el primer cuadro
+/// monta 20 piezas y 30 cables, mide y escribe <c>dist\medir.txt</c> (ver <see cref="Measure"/>).
+/// </summary>
+internal sealed partial class MainWindow
+{
+    private System.Diagnostics.Stopwatch? _selfTest;
+    private bool _measure;
+    private string _selfTestReport = "";
+
+    private void SetUpSelfTest(bool selfTest, bool measure)
+    {
+        if (!selfTest && !measure)
+        {
+            return;
+        }
+
+        _selfTest = System.Diagnostics.Stopwatch.StartNew();
+        _measure = measure;
+        Assembly3DView view = Canvas.Assembly;
+        view.Failed += FailSelfTest;
+        view.CaptureFrame = measure ? 1 : 2;
+        if (!measure)
+        {
+            view.Started += LoadSelfTestScene;
+        }
+
+        view.FrameCaptured += (pixels, width, height) =>
+        {
+            if (!_measure)
+            {
+                FinishSelfTest(pixels, width, height);
+                return;
+            }
+
+            // El primer cuadro es la protoboard vacía, lo que ve el usuario al abrir; lo demás se mide con el cuadro ya presentado.
+            string firstFrame;
+            using (var process = System.Diagnostics.Process.GetCurrentProcess())
+            {
+                firstFrame = $"{(DateTime.Now - process.StartTime).TotalMilliseconds:0} (desde el arranque del proceso; {_selfTest!.ElapsedMilliseconds} desde la ventana)";
+            }
+
+            DispatcherQueue.TryEnqueue(() => Measure(firstFrame));
+        };
+    }
+
+    private void LoadSelfTestScene()
+    {
+        var session = Session ?? throw new InvalidDataException("No hay catálogo para la autoprueba.");
+        // Resistencia de 1 kΩ en c10-c14 y LED rojo en c20-c21, clavados por el mismo camino que el ratón.
+        foreach (var (id, column) in new[] { ("Resistencia_1k", 10), ("LED_5mm_Rojo", 20) })
+        {
+            var ray = new Ray(session.Board.Position(new Hole("c", column)).ToNumerics() + Vec3.UnitY * 0.1f, -Vec3.UnitY);
+            session.BeginPlace(id);
+            session.MoveCursor(ray);
+            session.Click(ray);
+        }
+
+        // Fuente de 12 V fuera de la protoboard, a los rieles; los rieles a la resistencia y al LED.
+        var views = session.Views;
+        string supply = views.AddComponent("Fuente_12V_5A");
+        views.Connect3D(Terminal.Of(new PinRef(supply, "+V1")), Terminal.Of(new Hole("top+", 5)), "rojo");
+        views.Connect3D(Terminal.Of(new PinRef(supply, "-V1")), Terminal.Of(new Hole("top-", 5)), "negro");
+        views.Connect3D(Terminal.Of(new Hole("top+", 8)), Terminal.Of(new Hole("a", 10)), "rojo");
+        views.Connect3D(Terminal.Of(new Hole("e", 14)), Terminal.Of(new Hole("e", 20)), "amarillo");
+        views.Connect3D(Terminal.Of(new Hole("a", 21)), Terminal.Of(new Hole("top-", 16)), "negro");
+        session.ViewsChanged();
+
+        int symbols = views.Schematic.Symbols.Count;
+        int schematicWires = views.Schematic.Wires.Count;
+        if (views.Circuit.Components.Count != 3 || views.Layout.Wires.Count != 5 || symbols != 3 || schematicWires != 3)
+        {
+            throw new InvalidDataException($"Autoprueba: {views.Circuit.Components.Count} componentes, {views.Layout.Wires.Count} cables 3D, {symbols} símbolos, {schematicWires} cables de esquema (se esperaban 3, 5, 3, 3).");
+        }
+
+        var warnings = CircuitAnalysis.Warnings(views.Circuit, views.Catalog, views.Layout);
+        if (warnings.Count != 0)
+        {
+            throw new InvalidDataException("Autoprueba: avisos inesperados: " + string.Join("; ", warnings.Select(w => w.Code)));
+        }
+
+        // Medio segundo de simulación en vivo: (12 V - 1,8 V) / 1 kΩ ≈ 10 mA y el LED encendido.
+        var snapshot = session.Live.Advance(0.5);
+        string led = views.Circuit.Components.First(c => c.DefinitionId == "LED_5mm_Rojo").Reference;
+        double milliamps = snapshot.Current(led) * 1000;
+        if (!snapshot.Converged || milliamps < 9 || milliamps > 11 || snapshot.Leds[led].State != LedState.On)
+        {
+            throw new InvalidDataException($"Autoprueba: el LED da {milliamps:0.00} mA y está {snapshot.Leds[led].State} (se esperaban ≈10 mA y On).");
+        }
+
+        // Multímetro entre los rieles: la tensión de la fuente.
+        session.BeginMeasure();
+        foreach (var rail in new[] { "top+", "top-" })
+        {
+            session.Click(new Ray(session.Board.Position(new Hole(rail, 10)).ToNumerics() + Vec3.UnitY * 0.1f, -Vec3.UnitY));
+        }
+
+        double volts = session.Reading?.Volts ?? double.NaN;
+        if (Math.Abs(volts - 12) > 0.05)
+        {
+            throw new InvalidDataException($"Autoprueba: el multímetro lee {volts:0.00} V entre rieles (se esperaban 12).");
+        }
+
+        // La guía «LED básico» describe este mismo montaje: cada paso debe estar cumplido y «Siguiente» llegar al último.
+        string dist = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, ".."));
+        var guide = GuideJson.ReadFile(Path.Combine(dist, "..", "guias", "led-basico.json"));
+        session.OpenGuide(guide);
+        int advanced = 0;
+        while (session.GuideNext())
+        {
+            advanced++;
+        }
+
+        var progress = session.GuideProgress!;
+        if (!progress.Complete || advanced != guide.Steps.Count - 1 || progress.Extra.Count != 0)
+        {
+            throw new InvalidDataException($"Autoprueba: la guía avanzó {advanced} de {guide.Steps.Count - 1} pasos, completa {progress.Complete}, sobran {progress.Extra.Count}.");
+        }
+
+        var bom = Core.Bom.BillOfMaterials.Build(views.Circuit, views.Layout, views.Catalog);
+        File.WriteAllText(Path.Combine(dist, "autoprueba-bom.csv"), Core.Bom.BillOfMaterials.Csv(bom), System.Text.Encoding.UTF8);
+        if (bom.Components.Count != 3 || bom.Wires.Count != 3)
+        {
+            throw new InvalidDataException($"Autoprueba: la lista de materiales tiene {bom.Components.Count} filas de piezas y {bom.Wires.Count} de cables (se esperaban 3 y 3).");
+        }
+
+        Invoke("sim.flow");
+        Refresh();
+
+        string svg = SvgWriter.Write(views.Circuit, views.Schematic, views.Catalog);
+        File.WriteAllText(Path.Combine(dist, "autoprueba.svg"), svg);
+        _selfTestReport = $"estado: {session.Status}\nesquema: {symbols} simbolos, {schematicWires} cables, svg {svg.Length} caracteres\nled_mA: {milliamps:0.00}\nled: {snapshot.Leds[led].State}\nmultimetro_V: {volts:0.00}\nsimulados_s: {snapshot.Time:0.000}\navisos: 0\nguia: {guide.Title}, {advanced + 1}/{guide.Steps.Count} pasos cumplidos\nbom: {bom.Components.Count} filas de piezas, {bom.Wires.Count} de cables\n";
+        Canvas.Assembly.Camera.Target = session.Board.Position(new Hole("c", 15)).ToNumerics();
+        Canvas.Assembly.Camera.Distance = 0.09f;
+        Canvas.Assembly.Invalidate();
+    }
+
+    private async void FinishSelfTest(byte[] bgra, int width, int height)
+    {
+        try
+        {
+            string dist = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, ".."));
+            File.WriteAllBytes(Path.Combine(dist, "autoprueba.png"), await PngImage.EncodeAsync(bgra, width, height));
+            string alpha = await SelfTestOffscreenAsync(Path.Combine(dist, "autoprueba-alfa.png"));
+            string report = $"gpu: {Canvas.Assembly.AdapterName}\ncuadros: {Canvas.Assembly.FramesPainted}\ntriangulos: {Canvas.Assembly.Triangles}\nms: {_selfTest!.ElapsedMilliseconds}\npng: {width}x{height}\n{alpha}{_selfTestReport}";
+            File.WriteAllText(Path.Combine(dist, "autoprueba.txt"), report);
+            Environment.Exit(0);
+        }
+        catch (Exception ex)
+        {
+            FailSelfTest(ex);
+        }
+    }
+
+    /// <summary>
+    /// Render fuera de pantalla (tarea A7): la escena encuadrada a 64×64 y a 1920×1080 con fondo transparente; las esquinas
+    /// quedan con alfa 0 y algo es opaco, también tras pasar por el PNG; deja el de 1080p en <paramref name="pngPath"/> y devuelve los tiempos.
+    /// </summary>
+    private async Task<string> SelfTestOffscreenAsync(string pngPath)
+    {
+        var camera = new OrbitCamera();
+        camera.Frame(Session!.SceneBounds());
+        const int small = 64, repeats = 10;
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        byte[] pixels = [];
+        for (int i = 0; i < repeats; i++)
+        {
+            pixels = Canvas.Assembly.RenderScene(small, small, camera);
+        }
+
+        double smallMs = clock.Elapsed.TotalMilliseconds / repeats;
+        CheckAlpha(pixels, small, small, "64x64");
+        clock.Restart();
+        pixels = Canvas.Assembly.RenderScene(1920, 1080, camera);
+        double largeMs = clock.Elapsed.TotalMilliseconds;
+        CheckAlpha(pixels, 1920, 1080, "1920x1080");
+        clock.Restart();
+        byte[] png = await PngImage.EncodeAsync(pixels, 1920, 1080, BitmapAlphaMode.Premultiplied);
+        double pngMs = clock.Elapsed.TotalMilliseconds;
+        File.WriteAllBytes(pngPath, png);
+
+        using var stream = new InMemoryRandomAccessStream();
+        await stream.WriteAsync(png.AsBuffer());
+        var decoder = await BitmapDecoder.CreateAsync(stream);
+        var data = await decoder.GetPixelDataAsync(BitmapPixelFormat.Bgra8, BitmapAlphaMode.Straight, new BitmapTransform(), ExifOrientationMode.IgnoreExifOrientation, ColorManagementMode.DoNotColorManage);
+        CheckAlpha(data.DetachPixelData(), (int)decoder.PixelWidth, (int)decoder.PixelHeight, "PNG 1920x1080");
+        return $"render_64_ms: {smallMs:0.00} (media de {repeats}, con lectura a CPU)\nrender_1080p_ms: {largeMs:0.0}\npng_1080p_ms: {pngMs:0}\n";
+    }
+
+    private static void CheckAlpha(byte[] bgra, int width, int height, string what)
+    {
+        int opaque = 0;
+        for (int i = 3; i < bgra.Length; i += 4)
+        {
+            if (bgra[i] == 255) opaque++;
+        }
+
+        foreach (int corner in new[] { 0, width - 1, (height - 1) * width, height * width - 1 })
+        {
+            if (bgra[corner * 4 + 3] != 0)
+            {
+                throw new InvalidDataException($"Autoprueba: {what} tiene alfa {bgra[corner * 4 + 3]} en una esquina (se esperaba 0).");
+            }
+        }
+
+        if (opaque == 0)
+        {
+            throw new InvalidDataException($"Autoprueba: {what} no tiene ningún píxel opaco.");
+        }
+    }
+
+    private static void FailSelfTest(Exception ex)
+    {
+        App.WriteError(ex.ToString());
+        Environment.Exit(1);
+    }
+
+    /// <summary>
+    /// --medir (tarea 0.2 de diseno.md): fuente, pulsador y 9 ramas de resistencia + LED (20 piezas, 30 cables) en la Protoboard_830;
+    /// mide el coste por edición, el de alternar el pulsador (hoy reconstruye el simulador), los fps orbitando 5 s sin esperar al vsync
+    /// (con y sin la animación de corriente) y la carga de las 131 mallas; escribe dist\medir.txt y sale.
+    /// </summary>
+    private void Measure(string firstFrame)
+    {
+        try
+        {
+            var session = Session ?? throw new InvalidDataException("No hay catálogo para medir.");
+            Assembly3DView view = Canvas.Assembly;
+            var views = session.Views;
+            var board = session.Board;
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            string supply = views.AddComponent("Fuente_12V_5A");
+            // El pulsador cruza el canal girado 90° desde e32: contactos 1/3 en la columna 32 y 2/4 en la 30, columnas sin patas de las ramas.
+            string button = views.AddComponent("Pulsador_6x6", anchor3D: new Hole("e", 32), rotation3D: 90);
+            views.Connect3D(Terminal.Of(new PinRef(supply, "+V1")), Terminal.Of(new PinRef(button, "1")), "rojo");
+            views.Connect3D(Terminal.Of(new PinRef(button, "2")), Terminal.Of(board.NearestRailHole("top+", 32)), "rojo");
+            views.Connect3D(Terminal.Of(new PinRef(supply, "-V1")), Terminal.Of(board.NearestRailHole("top-", 3)), "negro");
+            for (int k = 0; k < 9; k++)
+            {
+                int b = 7 * k + 1;
+                views.AddComponent("Resistencia_1k", anchor3D: new Hole("c", b));
+                views.AddComponent("LED_5mm_Rojo", anchor3D: new Hole("c", b + 5));
+                views.Connect3D(Terminal.Of(board.NearestRailHole("top+", b)), Terminal.Of(new Hole("a", b)), "rojo");
+                views.Connect3D(Terminal.Of(new Hole("e", b + 4)), Terminal.Of(new Hole("e", b + 5)), "amarillo");
+                views.Connect3D(Terminal.Of(new Hole("a", b + 6)), Terminal.Of(board.NearestRailHole("top-", b + 6)), "negro");
+            }
+
+            session.ViewsChanged();
+            int edits = views.Circuit.Components.Count + views.Layout.Wires.Count;
+            double editMs = clock.Elapsed.TotalMilliseconds / edits;
+            if (views.Circuit.Components.Count != 20 || views.Layout.Wires.Count != 30)
+            {
+                throw new InvalidDataException($"Medir: {views.Circuit.Components.Count} componentes y {views.Layout.Wires.Count} cables (se esperaban 20 y 30).");
+            }
+
+            const int toggles = 50;
+            static int LedsOn(SimulationSnapshot s) => s.Leds.Count(l => l.Value.State == LedState.On);
+            // Alternar el pulsador por el camino de la app: SetClosed (JSON de deshacer) → avisos → Live.Set → el siguiente paso rearma el MNA.
+            bool closed = false;
+            int onClosed = -1, onOpen = -1;
+            clock.Restart();
+            for (int i = 0; i < toggles; i++)
+            {
+                closed = !closed;
+                views.SetClosed(button, closed);
+                session.ViewsChanged();
+                int on = LedsOn(session.Live.Advance(LiveSimulation.StepSeconds));
+                if (closed) onClosed = on; else onOpen = on;
+            }
+
+            double toggleMs = clock.Elapsed.TotalMilliseconds / toggles;
+            if (onClosed != 9 || onOpen != 0)
+            {
+                throw new InvalidDataException($"Medir: con el pulsador cerrado lucen {onClosed} LED y abierto {onOpen} (se esperaban 9 y 0).");
+            }
+
+            // Solo el rearmado del simulador (Live.Set + primer paso) y, para comparar, un paso con el simulador ya armado.
+            clock.Restart();
+            for (int i = 0; i < toggles; i++)
+            {
+                session.Live.Set(views.Circuit);
+                session.Live.Advance(LiveSimulation.StepSeconds);
+            }
+
+            double rebuildMs = clock.Elapsed.TotalMilliseconds / toggles;
+            clock.Restart();
+            for (int i = 0; i < toggles; i++)
+            {
+                session.Live.Advance(LiveSimulation.StepSeconds);
+            }
+
+            double stepMs = clock.Elapsed.TotalMilliseconds / toggles;
+
+            view.Camera.Frame(session.SceneBounds());
+            var (fps, paintMs) = OrbitFor(5);
+            view.AnimateFlow = true;
+            var (fpsFlow, paintFlowMs) = OrbitFor(5);
+            view.AnimateFlow = false;
+
+            // Lo que B2 necesita en frío: leer los 131 GLB y subirlos a la GPU.
+            int sceneTriangles = view.Triangles;
+            clock.Restart();
+            view.PreloadMeshes();
+            double meshesMs = clock.Elapsed.TotalMilliseconds;
+            string report = $"gpu: {view.AdapterName}\nlienzo: {view.SurfaceWidth}x{view.SurfaceHeight}\n" +
+                $"primer_cuadro_ms: {firstFrame}\n" +
+                $"escena: {views.Circuit.Components.Count} componentes, {views.Layout.Wires.Count} cables, {sceneTriangles} triangulos\n" +
+                $"edicion_ms: {editMs:0.00} (media de {edits} ediciones 3D)\n" +
+                $"pulsador_ms: {toggleMs:0.00} (alternar por el camino de la app, media de {toggles})\n" +
+                $"rearmar_mna_ms: {rebuildMs:0.00} (Live.Set + primer paso)\npaso_ms: {stepMs:0.000} (paso de {LiveSimulation.StepSeconds * 1000} ms simulados)\n" +
+                $"fps: {fps:0} (5 s orbitando sin vsync; pintar {paintMs:0.00} ms por cuadro)\n" +
+                $"fps_animacion: {fpsFlow:0} (igual, con la animación de corriente; pintar {paintFlowMs:0.00} ms)\n" +
+                $"mallas_ms: {meshesMs:0} ({views.Catalog.Components.Count} GLB leídos y subidos, {view.Triangles} triangulos en total)\n";
+            File.WriteAllText(Path.Combine(AppContext.BaseDirectory, "..", "medir.txt"), report);
+            Environment.Exit(0);
+        }
+        catch (Exception ex)
+        {
+            FailSelfTest(ex);
+        }
+    }
+
+    /// <summary>Orbita y presenta sin esperar al vsync durante los segundos dados; devuelve cuadros por segundo y ms de pintado por cuadro.</summary>
+    private (double Fps, double PaintMs) OrbitFor(double seconds)
+    {
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        int frames = 0;
+        double painting = 0;
+        while (clock.Elapsed.TotalSeconds < seconds)
+        {
+            Canvas.Assembly.Camera.Orbit(0.01f, 0);
+            long t = System.Diagnostics.Stopwatch.GetTimestamp();
+            Canvas.Assembly.Paint(read: false);
+            painting += System.Diagnostics.Stopwatch.GetElapsedTime(t).TotalMilliseconds;
+            Canvas.Assembly.Present(0);
+            frames++;
+        }
+
+        return (frames / clock.Elapsed.TotalSeconds, painting / frames);
+    }
+}

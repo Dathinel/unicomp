@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Esquema 2D: todo se pinta en el Canvas con Line/Polyline/Ellipse/TextBlock (AOT-seguro, sin Win2D). -->
 <UserControl
-    x:Class="Unicomp.App.SchematicView"
+    x:Class="Unicomp.App.Views.Canvas.SchematicView"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     IsTabStop="True" UseSystemFocusVisuals="False">
