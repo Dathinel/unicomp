@@ -119,6 +119,7 @@ internal sealed partial class MainWindow : Window, IShellHost
         }
 
         SelectButton.IsChecked = session.Mode is not (EditorMode.Wire or EditorMode.Measure);
+        GridButton.IsChecked = _settings.Current.ShowGrid;
         WireButton.IsChecked = session.Mode == EditorMode.Wire;
         MeasureButton.IsChecked = session.Mode == EditorMode.Measure;
         // La muestra lleva borde: el cable negro se vería sobre la barra oscura solo así, no tiñendo el glifo.

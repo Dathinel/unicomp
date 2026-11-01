@@ -65,6 +65,22 @@ public class OrbitCameraTests
         Assert.Equal(OrbitCamera.MaxDistance, camera.Distance);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ZoomAt_keeps_the_point_under_the_cursor_still(bool orthographic)
+    {
+        var camera = new OrbitCamera { Distance = 0.5f };
+        if (orthographic) camera.TopView();
+        const float ndcX = 0.6f, ndcY = -0.4f, aspect = 16f / 9;
+        Ray before = camera.Ray(ndcX, ndcY, aspect);
+        Vector3 anchor = before.At(before.HitPlaneY(0)!.Value);
+        camera.ZoomAt(3, anchor);
+        Assert.Equal(0.5f * MathF.Pow(0.9f, 3), camera.Distance, 1e-5);
+        Ray after = camera.Ray(ndcX, ndcY, aspect);
+        Assert.InRange(Vector3.Distance(after.At(after.HitPlaneY(0)!.Value), anchor), 0, 1e-4f);
+    }
+
     [Fact]
     public void Pan_moves_target_in_the_screen_plane_and_keeps_distance()
     {

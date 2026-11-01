@@ -1,7 +1,9 @@
+using System.Globalization;
 using System.Numerics;
 using Microsoft.UI.Input;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Rodaje.App.Services;
@@ -14,6 +16,7 @@ using Unicomp.Core.Editor;
 using Unicomp.Core.Geometry;
 using Unicomp.Core.Nets;
 using Windows.ApplicationModel.DataTransfer;
+using Unicomp.Core.Warnings;
 using Windows.Foundation;
 using Vec3 = System.Numerics.Vector3;
 
@@ -26,12 +29,15 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
     private const string BoardId = "Protoboard_830";
     private const float LabelDistance = 0.12f;
     private const float WireRadius = 0.0006f;
+    private const float BoardLabelWidth = 4 * Breadboard.Pitch;
+    private const float WarningIconWidth = 0.028f;
     private static readonly Vector4 NoTint = Vector4.One;
     private static readonly Vector4 SelectedTint = new(1.4f, 1.3f, 0.7f, 1f);
     private static readonly Vector4 GhostTint = new(0.6f, 1.4f, 0.7f, 1f);
     private readonly PointerGestures _gestures = new();
     private readonly Dictionary<string, GpuMesh> _meshes = [];
     private readonly System.Diagnostics.Stopwatch _flowClock = System.Diagnostics.Stopwatch.StartNew();
+    private readonly ToolTip _warningTip = new() { Placement = PlacementMode.Mouse };
     private EditorServices? _services;
     private GpuDevice? _gpu;
     private CompositionSwapChain? _swapChain;
@@ -39,6 +45,13 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
     private GpuMesh? _wires;
     private GpuMesh? _markers;
     private GpuMesh? _flow;
+    private GpuMesh? _grid;
+    private GpuMesh? _railLines;
+    private Breadboard? _labeledBoard;
+    private (List<(string Text, Vec3 Position)> Text, List<(string Text, Vec3 Position)> Plus, List<(string Text, Vec3 Position)> Minus) _boardLabels;
+    private Hole? _shownHole;
+    private string? _tipText;
+    private bool _exporting;
     private int _sceneRevision = -1;
     private bool _dirty = true;
     private bool _rendering;
@@ -159,7 +172,12 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
         _wires?.Dispose();
         _markers?.Dispose();
         _flow?.Dispose();
+        _grid?.Dispose();
+        _railLines?.Dispose();
         _flow = null;
+        _grid = null;
+        _railLines = null;
+        _labeledBoard = null;
         _renderer?.Dispose();
         _swapChain?.Dispose();
         _gpu?.Dispose();
@@ -231,8 +249,19 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
     public void Present(uint syncInterval = 1) => _swapChain!.Present(syncInterval);
 
     /// <summary>La escena a <paramref name="width"/>×<paramref name="height"/> con fondo transparente, BGRA premultiplicada (Exportar PNG, Ctrl+C).</summary>
-    public byte[] RenderScene(int width, int height, OrbitCamera? camera = null) =>
-        _renderer!.RenderToTexture(width, height, camera ?? Camera, DrawScene);
+    public byte[] RenderScene(int width, int height, OrbitCamera? camera = null)
+    {
+        // Sin la rejilla: es una ayuda del lienzo y llenaría el fondo transparente.
+        _exporting = true;
+        try
+        {
+            return _renderer!.RenderToTexture(width, height, camera ?? Camera, DrawScene);
+        }
+        finally
+        {
+            _exporting = false;
+        }
+    }
 
     /// <summary>Lee y sube a la GPU todas las mallas del catálogo (lo que B2 necesita en frío).</summary>
     public void PreloadMeshes()
@@ -276,7 +305,21 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
         }
 
         RebuildDynamicMeshes();
+        if (!ReferenceEquals(_labeledBoard, session.Board))
+        {
+            _labeledBoard = session.Board;
+            _boardLabels = BoardLabels(session.Board);
+            _railLines?.Dispose();
+            _railLines = _renderer!.Upload(RailLines(session.Board));
+        }
+
+        if (!_exporting && _services!.Settings.Current.ShowGrid)
+        {
+            _renderer!.Draw(_grid ??= _renderer.Upload(GridMesh()), Matrix4x4.Identity, NoTint);
+        }
+
         _renderer!.Draw(MeshFor(BoardId), Matrix4x4.CreateTranslation(0, -Breadboard.SurfaceHeight, 0), NoTint);
+        _renderer.Draw(_railLines!, Matrix4x4.Identity, NoTint);
         var snapshot = session.Live.Snapshot;
         foreach (var instance in session.Instances())
         {
@@ -308,9 +351,18 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
             _renderer.Draw(_flow, Matrix4x4.Identity, NoTint);
         }
 
+        // Los rótulos van al final: comparten pipeline y los planos se tapan con lo ya pintado.
+        _renderer.DrawBoardLabels(_boardLabels.Text, BoardLabelWidth, ThemeResources.Vector("BoardLabelColor"));
+        _renderer.DrawBoardLabels(_boardLabels.Plus, BoardLabelWidth, ThemeResources.Vector("WireRedColor"));
+        _renderer.DrawBoardLabels(_boardLabels.Minus, BoardLabelWidth, ThemeResources.Vector("WireBlueColor"));
         var labels = Camera.Distance < LabelDistance ? session.PinLabels().Select(l => (l.Text, l.Position)).ToList() : [];
         _renderer.DrawLabels(labels, 0.012f);
-        _renderer.DrawLabels(session.WarningIcons().Select(w => ("AVISO", w.Position)).ToList(), 0.018f);
+        foreach (var group in session.WarningIcons().GroupBy(w => w.Severity))
+        {
+            string key = group.Key switch { Severity.Error => "WarningError", Severity.Warning => "Warning", _ => "Info" };
+            _renderer.DrawIcons(group.Select(w => (ThemeResources.Icon(key + "Glyph"), w.Position)).ToList(), WarningIconWidth, ThemeResources.Vector(key + "Color"));
+        }
+
         if (session.ProbeB is { } probe && session.TerminalPosition(probe) is { } at && session.Reading is { } reading)
         {
             // Una línea por magnitud (V, A, Ω), de abajo arriba sobre la segunda punta.
@@ -338,7 +390,9 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
         }
 
         _wires = tubes.Count == 0 ? null : _renderer!.Upload(TriangleMesh.Combine(tubes));
-        var marks = session.HoverNet.Select(h => (Marker(session.Board.Position(h).ToNumerics(), 0.0016f, ThemeResources.Vector("NetHighlightColor")), Vec3.Zero)).ToList();
+        // La tira bajo el ratón: verde si lo que se hace vale ahí, roja si ya está en la red de origen o el fantasma no cabe.
+        var hoverColor = ThemeResources.Vector(session.HoverBlocked ? "WarningErrorColor" : "GhostColor");
+        var marks = session.HoverNet.Select(h => (Marker(session.Board.Position(h).ToNumerics(), 0.0016f, hoverColor), Vec3.Zero)).ToList();
         if (session.WireStart is { } start && session.TerminalPosition(start) is { } p)
         {
             marks.Add((Marker(p, 0.0024f, ThemeResources.Vector("PendingColor")), Vec3.Zero));
@@ -424,12 +478,83 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
     private static Vector4 WireColorOf(string name) => ThemeResources.Vector(ThemeResources.WireKey(name) + "Color");
 
     /// <summary>Cuadrado plano justo sobre la superficie, para marcar un hueco o un pin.</summary>
-    private static TriangleMesh Marker(Vec3 center, float size, Vector4 color)
+    private static TriangleMesh Marker(Vec3 center, float size, Vector4 color) =>
+        Quad(new Vec3(center.X, MathF.Max(center.Y, 0) + 0.0003f, center.Z), size, size, color);
+
+    /// <summary>Rectángulo horizontal centrado en <paramref name="center"/>.</summary>
+    private static TriangleMesh Quad(Vec3 center, float sizeX, float sizeZ, Vector4 color)
     {
-        float h = size / 2;
-        var y = MathF.Max(center.Y, 0) + 0.0003f;
-        Vec3[] positions = [new(center.X - h, y, center.Z - h), new(center.X - h, y, center.Z + h), new(center.X + h, y, center.Z + h), new(center.X + h, y, center.Z - h)];
+        float hx = sizeX / 2, hz = sizeZ / 2;
+        Vec3[] positions = [new(center.X - hx, center.Y, center.Z - hz), new(center.X - hx, center.Y, center.Z + hz), new(center.X + hx, center.Y, center.Z + hz), new(center.X + hx, center.Y, center.Z - hz)];
         return new TriangleMesh(positions, [Vec3.UnitY, Vec3.UnitY, Vec3.UnitY, Vec3.UnitY], [color, color, color, color], [0u, 1u, 2u, 0u, 2u, 3u]);
+    }
+
+    /// <summary>Letras a–j a los dos lados de las tiras, números cada cinco columnas sobre la fila j y bajo la a (como las protoboards reales) y «+»/«−» en los extremos de cada riel.</summary>
+    private static (List<(string, Vec3)> Text, List<(string, Vec3)> Plus, List<(string, Vec3)> Minus) BoardLabels(Breadboard board)
+    {
+        List<(string, Vec3)> text = [], plus = [], minus = [];
+        float left = board.Position(new Hole("a", 1)).X - 1.2f * Breadboard.Pitch;
+        float right = board.Position(new Hole("a", board.Columns)).X + 1.2f * Breadboard.Pitch;
+        foreach (string row in Breadboard.TerminalRows)
+        {
+            float z = board.Position(new Hole(row, 1)).Z;
+            text.Add((row, new Vec3(left, 0, z)));
+            text.Add((row, new Vec3(right, 0, z)));
+        }
+
+        foreach (float z in new[] { board.Position(new Hole("j", 1)).Z - 0.8f * Breadboard.Pitch, board.Position(new Hole("a", 1)).Z + 0.8f * Breadboard.Pitch })
+        {
+            for (int c = 1; c <= board.Columns; c = c == 1 ? 5 : c + 5)
+            {
+                text.Add((c.ToString(CultureInfo.InvariantCulture), new Vec3(board.Position(new Hole("a", c)).X, 0, z)));
+            }
+        }
+
+        foreach (string row in Breadboard.RailRows)
+        {
+            var list = row.EndsWith('+') ? plus : minus;
+            string sign = row.EndsWith('+') ? "+" : "−";
+            float z = board.Position(new Hole(row, 1)).Z;
+            list.Add((sign, new Vec3(board.Position(new Hole(row, 1)).X - 1.6f * Breadboard.Pitch, 0, z)));
+            list.Add((sign, new Vec3(board.Position(new Hole(row, board.RailHoles)).X + 1.6f * Breadboard.Pitch, 0, z)));
+        }
+
+        return (text, plus, minus);
+    }
+
+    /// <summary>Línea roja por fuera de cada riel + y azul por dentro de cada riel −, a lo largo de sus huecos.</summary>
+    private static TriangleMesh RailLines(Breadboard board)
+    {
+        float x0 = board.Position(new Hole("top+", 1)).X - Breadboard.Pitch;
+        float x1 = board.Position(new Hole("top+", board.RailHoles)).X + Breadboard.Pitch;
+        var quads = new List<(TriangleMesh, Vec3)>();
+        foreach (string row in Breadboard.RailRows)
+        {
+            bool plus = row.EndsWith('+');
+            float z = board.Position(new Hole(row, 1)).Z;
+            float side = (z < 0 ? -1 : 1) * (plus ? 1 : -1);
+            quads.Add((Quad(new Vec3((x0 + x1) / 2, 0.0002f, z + side * 0.0017f), x1 - x0, 0.0004f, ThemeResources.Vector(plus ? "WireRedColor" : "WireBlueColor")), Vec3.Zero));
+        }
+
+        return TriangleMesh.Combine(quads);
+    }
+
+    /// <summary>Rejilla sutil bajo la protoboard al paso de sus huecos (G la conmuta); la propia protoboard la tapa.</summary>
+    private static TriangleMesh GridMesh()
+    {
+        const int lines = 63;
+        const float thickness = 0.0003f;
+        float half = lines * Breadboard.Pitch;
+        float y = -Breadboard.SurfaceHeight - 0.0004f;
+        var color = ThemeResources.Vector("GridColor");
+        var quads = new List<(TriangleMesh, Vec3)>();
+        for (int k = -lines; k <= lines; k++)
+        {
+            quads.Add((Quad(new Vec3(k * Breadboard.Pitch, y, 0), thickness, 2 * half, color), Vec3.Zero));
+            quads.Add((Quad(new Vec3(0, y, (k + 0.5f) * Breadboard.Pitch), 2 * half, thickness, color), Vec3.Zero));
+        }
+
+        return TriangleMesh.Combine(quads);
     }
 
     private int PixelWidth() => (int)Math.Round(Viewport.ActualWidth * Viewport.CompositionScaleX);
@@ -473,8 +598,43 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
         else if (Session is { } session && session.MoveCursor(RayAt(position)))
         {
             _dirty = true;
-            if (session.HoverWarning is { } warning) _services!.Shell.Hint(warning);
         }
+
+        SyncHover();
+    }
+
+    /// <summary>La barra de estado dice el hueco bajo el ratón; el aviso bajo el ratón sale en un globo junto al puntero (y como pista).</summary>
+    private void SyncHover()
+    {
+        if (Session is not { } session)
+        {
+            return;
+        }
+
+        if (session.HoverHole != _shownHole)
+        {
+            _shownHole = session.HoverHole;
+            _services!.Shell.ShowHole(_shownHole?.Describe() ?? "");
+        }
+
+        if (session.HoverWarning != _tipText)
+        {
+            _tipText = session.HoverWarning;
+            _warningTip.IsOpen = false;
+            ToolTipService.SetToolTip(Viewport, _tipText is null ? null : _warningTip);
+            if (_tipText is not null)
+            {
+                _warningTip.Content = _tipText;
+                _warningTip.IsOpen = true;
+                _services!.Shell.Hint(_tipText);
+            }
+        }
+    }
+
+    private void OnPointerExited(object sender, PointerRoutedEventArgs e)
+    {
+        _shownHole = null;
+        _services?.Shell.ShowHole("");
     }
 
     private void OnPointerReleased(object sender, PointerRoutedEventArgs e)
@@ -519,7 +679,11 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
 
     private void OnPointerWheel(object sender, PointerRoutedEventArgs e)
     {
-        Camera.Zoom(e.GetCurrentPoint(Viewport).Properties.MouseWheelDelta / 120f);
+        PointerPoint point = e.GetCurrentPoint(Viewport);
+        float steps = point.Properties.MouseWheelDelta / 120f;
+        Ray ray = RayAt(point.Position);
+        // Hacia el punto de la superficie bajo el ratón; mirando al cielo, hacia el centro.
+        if (ray.HitPlaneY(0) is { } t) Camera.ZoomAt(steps, ray.At(t)); else Camera.Zoom(steps);
         _dirty = true;
     }
 

@@ -5,7 +5,15 @@ using static TerraFX.Interop.Windows.Windows;
 
 namespace Unicomp.App.Gpu;
 
-/// <summary>Rótulos cortos rasterizados con DirectWrite (por Direct2D) en una rejilla de celdas de una textura, para los billboards de los pines.</summary>
+/// <summary>Con qué fuente se rasteriza un rótulo: la de los pines (Segoe UI 15 px), la de la protoboard (20 px) o la de iconos (Segoe Fluent Icons 20 px).</summary>
+internal enum LabelStyle
+{
+    Text,
+    Board,
+    Icon,
+}
+
+/// <summary>Rótulos cortos rasterizados con DirectWrite (por Direct2D) en una rejilla de celdas de una textura: billboards de pines y avisos y rótulos de la protoboard.</summary>
 internal sealed unsafe partial class LabelAtlas : IDisposable
 {
     public const int CellWidth = 96;
@@ -19,6 +27,8 @@ internal sealed unsafe partial class LabelAtlas : IDisposable
     private ID2D1RenderTarget* _target;
     private ID2D1SolidColorBrush* _brush;
     private IDWriteTextFormat* _format;
+    private IDWriteTextFormat* _boardFormat;
+    private IDWriteTextFormat* _iconFormat;
 
     public LabelAtlas(GpuDevice gpu)
     {
@@ -41,9 +51,10 @@ internal sealed unsafe partial class LabelAtlas : IDisposable
     public static int Height => CellHeight * Rows;
 
     /// <summary>Rectángulo (u0, v0, u1, v1) del texto en la textura; lo rasteriza la primera vez. Llena la rejilla: reutiliza la última celda.</summary>
-    public (float U0, float V0, float U1, float V1) Cell(string text)
+    public (float U0, float V0, float U1, float V1) Cell(string text, LabelStyle style = LabelStyle.Text)
     {
-        if (!_cells.TryGetValue(text, out int index))
+        string key = (char)('0' + (int)style) + text;
+        if (!_cells.TryGetValue(key, out int index))
         {
             index = Math.Min(_cells.Count, Columns * Rows - 1);
             if (index == Columns * Rows - 1)
@@ -51,8 +62,8 @@ internal sealed unsafe partial class LabelAtlas : IDisposable
                 foreach (var old in _cells.Where(c => c.Value == index).Select(c => c.Key).ToList()) _cells.Remove(old);
             }
 
-            _cells[text] = index;
-            Rasterize(text, index);
+            _cells[key] = index;
+            Rasterize(text, index, style switch { LabelStyle.Board => _boardFormat, LabelStyle.Icon => _iconFormat, _ => _format });
         }
 
         int col = index % Columns, row = index / Columns;
@@ -61,6 +72,8 @@ internal sealed unsafe partial class LabelAtlas : IDisposable
 
     public void Dispose()
     {
+        GpuDevice.Release(ref _iconFormat);
+        GpuDevice.Release(ref _boardFormat);
         GpuDevice.Release(ref _format);
         GpuDevice.Release(ref _brush);
         GpuDevice.Release(ref _target);
@@ -68,13 +81,13 @@ internal sealed unsafe partial class LabelAtlas : IDisposable
         GpuDevice.Release(ref _texture);
     }
 
-    private void Rasterize(string text, int index)
+    private void Rasterize(string text, int index, IDWriteTextFormat* format)
     {
         var rect = new D2D_RECT_F { left = index % Columns * CellWidth + 2, top = index / Columns * CellHeight, right = (index % Columns + 1) * CellWidth - 2, bottom = (index / Columns + 1) * CellHeight };
         _target->BeginDraw();
         fixed (char* t = text)
         {
-            _target->DrawText(t, (uint)text.Length, _format, &rect, (ID2D1Brush*)_brush, D2D1_DRAW_TEXT_OPTIONS.D2D1_DRAW_TEXT_OPTIONS_CLIP, DWRITE_MEASURING_MODE.DWRITE_MEASURING_MODE_NATURAL);
+            _target->DrawText(t, (uint)text.Length, format, &rect, (ID2D1Brush*)_brush, D2D1_DRAW_TEXT_OPTIONS.D2D1_DRAW_TEXT_OPTIONS_CLIP, DWRITE_MEASURING_MODE.DWRITE_MEASURING_MODE_NATURAL);
         }
 
         GpuDevice.Check(_target->EndDraw(null, null), "EndDraw");
@@ -122,17 +135,10 @@ internal sealed unsafe partial class LabelAtlas : IDisposable
             _brush = brush;
 
             GpuDevice.Check(DWriteCreateFactory(DWRITE_FACTORY_TYPE.DWRITE_FACTORY_TYPE_SHARED, __uuidof<IDWriteFactory>(), (IUnknown**)&dwrite), "DWriteCreateFactory");
-            IDWriteTextFormat* format;
-            fixed (char* family = "Segoe UI", locale = "es-ES")
-            {
-                GpuDevice.Check(dwrite->CreateTextFormat(family, null, DWRITE_FONT_WEIGHT.DWRITE_FONT_WEIGHT_SEMI_BOLD, DWRITE_FONT_STYLE.DWRITE_FONT_STYLE_NORMAL,
-                    DWRITE_FONT_STRETCH.DWRITE_FONT_STRETCH_NORMAL, 15f, locale, &format), "CreateTextFormat");
-            }
-
-            _format = format;
-            GpuDevice.Check(_format->SetTextAlignment(DWRITE_TEXT_ALIGNMENT.DWRITE_TEXT_ALIGNMENT_CENTER), "SetTextAlignment");
-            GpuDevice.Check(_format->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT.DWRITE_PARAGRAPH_ALIGNMENT_CENTER), "SetParagraphAlignment");
-            GpuDevice.Check(_format->SetWordWrapping(DWRITE_WORD_WRAPPING.DWRITE_WORD_WRAPPING_NO_WRAP), "SetWordWrapping");
+            _format = CreateFormat(dwrite, "Segoe UI", 15f);
+            _boardFormat = CreateFormat(dwrite, "Segoe UI", 20f);
+            // La fuente de iconos del sistema (la misma de Theme/Icons.xaml); no se redistribuye.
+            _iconFormat = CreateFormat(dwrite, "Segoe Fluent Icons", 20f);
 
             var transparent = new DXGI_RGBA();
             _target->BeginDraw();
@@ -145,5 +151,20 @@ internal sealed unsafe partial class LabelAtlas : IDisposable
             GpuDevice.Release(ref surface);
             GpuDevice.Release(ref d2d);
         }
+    }
+
+    private static IDWriteTextFormat* CreateFormat(IDWriteFactory* dwrite, string family, float size)
+    {
+        IDWriteTextFormat* format;
+        fixed (char* f = family, locale = "es-ES")
+        {
+            GpuDevice.Check(dwrite->CreateTextFormat(f, null, DWRITE_FONT_WEIGHT.DWRITE_FONT_WEIGHT_SEMI_BOLD, DWRITE_FONT_STYLE.DWRITE_FONT_STYLE_NORMAL,
+                DWRITE_FONT_STRETCH.DWRITE_FONT_STRETCH_NORMAL, size, locale, &format), "CreateTextFormat");
+        }
+
+        GpuDevice.Check(format->SetTextAlignment(DWRITE_TEXT_ALIGNMENT.DWRITE_TEXT_ALIGNMENT_CENTER), "SetTextAlignment");
+        GpuDevice.Check(format->SetParagraphAlignment(DWRITE_PARAGRAPH_ALIGNMENT.DWRITE_PARAGRAPH_ALIGNMENT_CENTER), "SetParagraphAlignment");
+        GpuDevice.Check(format->SetWordWrapping(DWRITE_WORD_WRAPPING.DWRITE_WORD_WRAPPING_NO_WRAP), "SetWordWrapping");
+        return format;
     }
 }

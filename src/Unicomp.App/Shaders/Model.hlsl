@@ -4,7 +4,7 @@ cbuffer Frame : register(b0)
     row_major float4x4 World;
     row_major float4x4 ViewProjection;
     float3 LightDirection;
-    float Padding;
+    float Backdrop;
     float4 Tint;
 };
 

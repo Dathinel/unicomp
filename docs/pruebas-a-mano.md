@@ -26,6 +26,14 @@ La app nunca se ha abierto con nadie delante: todo lo de abajo está sin confirm
 4. **Celda:** pista con la descripción y los pines al pasar el ratón; clic derecho da Colocar · Favorito · Ficha…; doble clic abre la Ficha (pines con su papel, límites, huella, guías que la usan) y «Colocar» desde ella arranca el fantasma. Editar › Ficha del componente… y el menú contextual de una pieza clavada abren la de la seleccionada.
 5. **Arrastrar:** arrastra una resistencia desde el catálogo hasta la protoboard: el fantasma sigue al puntero y al soltar sobre un hueco libre se clava (la barra lo dice); sobre un hueco ocupado no se clava y la barra explica por qué; soltar sobre el esquema añade el símbolo. Las miniaturas siguen en gris con las iniciales hasta B2.
 
+## Tras B4 (1-nov): protoboard legible y aviso en pieza, sin confirmar con ratón
+
+1. **Rótulos:** acerca la cámara (rueda) a una esquina de la protoboard: letras a–j a los dos lados, números 1, 5, 10… 60 arriba y abajo, «+» y «−» en los extremos de cada riel con su línea roja o azul. Una pieza encima los tapa. La captura de referencia es `distutoprueba-cenital.png` (tecla 7 + Exportar PNG debería dar lo mismo).
+2. **Tira bajo el ratón:** en cualquier modo, la tira de 5 huecos (o el riel entero) bajo el puntero se marca en verde y la barra de estado dice «Fila c · columna 12» (o «Riel + superior · 5»); al salir del lienzo se borra. Con un cable a medias, pasar por la misma tira (o una unida a ella por cables) la pone en rojo; colocando una pieza, se pone en rojo donde no cabe (hueco ocupado o pata fuera).
+3. **Rejilla:** G o el botón Rejilla quitan y ponen la rejilla sutil bajo la protoboard; el botón refleja el estado y sobrevive a reiniciar. No sale en Exportar PNG ni en Ctrl+C.
+4. **Rueda:** acerca hacia el punto que hay bajo el puntero (ese punto se queda quieto), también en cenital (7).
+5. **Aviso en la pieza:** monta un LED directo a la fuente sin resistencia: sobre el LED aparece un círculo tachado rojo (triángulo amarillo para los de severidad media, círculo con «i» para informativos). Al pasar el ratón sale un globo con la causa junto al puntero y la pista en la barra de estado; clic en el icono selecciona la pieza (con una pieza seleccionada el inspector lo dirá en B6).
+
 ## Orbitar
 
 - Arrastrar con el botón izquierdo gira alrededor de la protoboard; no debe pasar por el cenit ni dar la vuelta.

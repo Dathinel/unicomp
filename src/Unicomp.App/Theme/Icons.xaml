@@ -29,6 +29,11 @@
     <x:String x:Key="PinLabelsIcon">&#xE8EC;</x:String>
     <x:String x:Key="LayersIcon">&#xE81E;</x:String>
 
+    <!-- Avisos sobre la pieza en el 3D (LabelAtlas los rasteriza): forma distinta por severidad, nunca solo color. -->
+    <x:String x:Key="WarningErrorGlyph">&#xEA39;</x:String>
+    <x:String x:Key="WarningGlyph">&#xE7BA;</x:String>
+    <x:String x:Key="InfoGlyph">&#xE946;</x:String>
+
     <!-- Vistas -->
     <x:String x:Key="AssemblyViewIcon">&#xF2AE;</x:String>
     <x:String x:Key="SchematicViewIcon">&#xE950;</x:String>
