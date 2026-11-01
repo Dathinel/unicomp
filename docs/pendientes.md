@@ -24,12 +24,8 @@ Preguntas para Daniel: ¿colisión de cuerpos entre piezas o solo huecos?; ¿rie
 
 ## Revisión de bloque B y B′ (codex, 1-nov)
 
-Por gravedad; cada uno con su prueba que antes fallaba. «En marcha» = repartido el 1-nov (codex en Core; RB-App y RB-Esquema ya unidas).
+Por gravedad; cada uno con su prueba que antes fallaba. Los arreglos del núcleo (codex), RB-App y RB-Esquema están unidos y verificados el 1-nov (`CHANGELOG.md`); quedan:
 
-- **P1 `CircuitViews.Swap`/`Plug`:** cambiar de modelo con otra huella deja el cable del esquema en el hueco anterior y no comprueba ocupación (puede cortocircuitar). Capturar los huecos con la definición vieja y validar la colocación antes de sustituir. *En marcha (codex).*
-- `AutoPlace3D` entrega a `WireRoute` la punta enterrada de la pata: los cables pin a pin nacen bajo la placa. *En marcha (codex).*
-- `EditorSession` agarra la pata por la punta enterrada (1,5 mm): en perspectiva no se coge. Detectar el tramo visible y `LegMesh`. *En marcha (codex).*
-- Recolorear un cable (y deshacer) solo sube `VisualVersion`: `COLOR_CABLE` no se recalcula. *En marcha (codex).*
 - `ThumbnailCache` ~73: si falla la escritura, la petición queda en `_pending` sin completar. `Assembly3DView.MeshFor` reutiliza la malla GPU por id: un GLB regenerado puede guardar la miniatura vieja con el hash nuevo. **Tras unir la rama de agy** (toca los mismos archivos).
 - Estructura: el ciclo de recuperación (ruta, versiones, copia pendiente) vive repartido entre parciales de `MainWindow` sin pruebas: servicio de documento sin WinUI (tarea para C o D6).
 
@@ -40,7 +36,7 @@ Preguntas nuevas para Daniel: al cambiar de modelo por valor, ¿basta compartir 
 - Miniaturas en frío (B2): el cuadro más largo llega a 102-106 ms (10 fps) en el primer lote, seguramente por coincidir con la subida de las mallas (313 ms tras publicar); el «Terminado» pedía no bajar de 30 fps. En marcha con agy: esperar las mallas o acotar el lote por tiempo real.
 - Autoprueba del tema (B7): `WindowCapture` copia la pantalla y la captura de Claro falla si otra ventana tapa la de Unicomp (1 de 3 corridas). En marcha con agy: traer la ventana al frente o `PrintWindow`.
 - B10 solo está cubierto en Core: el InfoBar «N piezas sin sitio» con «Colocar U2» y el fantasma no pasan por la autoprueba. En marcha con agy.
-- Cifras que bajaron sin salirse del presupuesto: edición 0,65 → 1,48 ms (B8 ruta con cajas y B10 `Fill` idempotente; tope 2 ms) y fps con animación de corriente 236 → 143 (`RebuildFlowMesh` 6,9 ms por cuadro tras B8; tope 60). Si C3 las empeora, tarea de recorte.
+- **Edición fuera de presupuesto tras RB-Esquema:** 0,65 → 1,48 ms (B8 ruta con cajas y B10 `Fill` idempotente) → **2,30-2,33 ms** con la rejilla de ocupación a medio paso (tope 2 ms; el mismo exe con `OccupancyGrid.Scale = 1` da 1,20-2,06). Recorte: medio paso solo en las filas con pines a ±0,5 (la fuente), acotar la zona de Dijkstra a la caja de los dos extremos más margen, o reutilizar la rejilla entre los cables de una misma edición. Fps con animación de corriente 236 → 145-172 (`RebuildFlowMesh` 6-7 ms por cuadro tras B8; tope 60): si C3 lo empeora, tarea de recorte.
 - `InspectorSection.xaml.cs` (B6) es el de Rodaje con miembros quitados (73 % de líneas iguales), como `SettingsStore` (94 %) y `Typography.xaml` (89 %): pregunta 3 de `diseno.md` §6.
 - Tras el arreglo del símbolo de la fuente (los siete pines tienen extremo), los cinco sin usar (+V2, −V2, L, N, PE) salen como puntos en columna a la izquierda del símbolo: decidir si se ocultan los de red (L, N, PE) o se rotulan. Pregunta para Daniel.
 - De B0: lo que queda de cada edición ya no son las patas sino las instantáneas JSON de deshacer (~1,7 ms) y `NetBuilder.PinsOf` por cable en los avisos con `Layout3D` (~1 ms con 30 cables): para C1.
