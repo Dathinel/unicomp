@@ -13,6 +13,8 @@ internal static class ThemeResources
 
     public static Color Color(string key) => (Color)Application.Current.Resources[key];
 
+    public static Style Style(string key) => WinRT.CastExtensions.As<Style>(Application.Current.Resources[key]);
+
     /// <summary>El color de un pincel de la paleta: sigue a los cambios de tema en caliente, a diferencia de las claves <c>*Color</c>.</summary>
     public static Color SolidColor(string brushKey) => WinRT.CastExtensions.As<SolidColorBrush>(Application.Current.Resources[brushKey]).Color;
 

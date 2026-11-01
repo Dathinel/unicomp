@@ -3,7 +3,7 @@ using Unicomp.App.Tests.Theme;
 
 namespace Unicomp.App.Tests.Shell;
 
-/// <summary>Los menús lanzan acciones por id (diseno.md §2): cada entrada lleva un Tag único y el mismo manejador; A5 exigirá que estén en el registro.</summary>
+/// <summary>Los menús lanzan acciones por id (diseno.md §2): cada entrada lleva un Tag único y el mismo manejador; <c>ShortcutCatalogTests</c> exige que cada Tag esté en el registro.</summary>
 public sealed class TitleBarMenuTests
 {
     private static readonly XNamespace X = "http://schemas.microsoft.com/winfx/2006/xaml";

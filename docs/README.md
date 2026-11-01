@@ -7,6 +7,7 @@
 - `biblioteca.md`: formato de `catalogo.json` v2, `electrico.json` y cómo `CircuitAnalysis` los usa.
 - `pendientes.md`: límites conocidos y hallazgos de revisión sin arreglar.
 - `pruebas-a-mano.md`: lo que Daniel prueba con el ratón.
+- `guia/atajos.md`: todos los atajos de teclado por grupo; lo genera `ShortcutGuide.ToMarkdown` desde el catálogo de la app (regenerar con `UNICOMP_ESCRIBIR_ATAJOS=1` y `ShortcutGuideTests`).
 - `revision-fases-0-3.md`: revisión independiente del 31-oct, hallazgo por hallazgo (arreglado, refutado o pendiente).
 - `historico/investigacion.md`: la investigación previa (64 KB); solo para consultar, no se carga en sesión.
 

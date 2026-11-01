@@ -208,7 +208,15 @@ internal sealed partial class SchematicView : UserControl, IEditorView
     private void OnValueKeyDown(object sender, KeyRoutedEventArgs e)
     {
         if (e.Key == Windows.System.VirtualKey.Enter) { CommitValue(); e.Handled = true; }
-        else if (e.Key == Windows.System.VirtualKey.Escape) { _session?.CancelEditValue(); ValueBox.Visibility = Visibility.Collapsed; Focus(FocusState.Programmatic); e.Handled = true; }
+    }
+
+    /// <summary>Esc llega por el router como <c>mode.cancel</c>: cierra el cuadro del valor sin aplicarlo.</summary>
+    public void CancelEditing()
+    {
+        if (_session?.EditingReference is null) return;
+        _session.CancelEditValue();
+        ValueBox.Visibility = Visibility.Collapsed;
+        Focus(FocusState.Programmatic);
     }
 
     private void OnValueLostFocus(object sender, RoutedEventArgs e) => CommitValue();

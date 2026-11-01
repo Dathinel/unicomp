@@ -26,8 +26,13 @@
     <Compile Include="..\..\externo\rodaje\src\Rodaje.App\Services\Crashes\GuardedSynchronizationContext.cs" Link="Services\Crashes\GuardedSynchronizationContext.cs" />
     <Compile Include="..\..\externo\rodaje\src\Rodaje.App\Services\Crashes\UiTask.cs" Link="Services\Crashes\UiTask.cs" />
     <Compile Include="..\..\externo\rodaje\src\Rodaje.App\Services\EditorNotification.cs" Link="Services\Notifications\EditorNotification.cs" />
+    <Compile Include="..\..\externo\rodaje\src\Rodaje.App\Services\Shortcuts\KeyChord.cs" Link="Services\Shortcuts\KeyChord.cs" />
+    <Compile Include="..\..\externo\rodaje\src\Rodaje.App\Services\Shortcuts\KeyNames.cs" Link="Services\Shortcuts\KeyNames.cs" />
+    <Compile Include="..\..\externo\rodaje\src\Rodaje.App\Services\Shortcuts\ModifierKeys.cs" Link="Services\Shortcuts\ModifierKeys.cs" />
     <Compile Include="..\..\externo\rodaje\src\Rodaje.App\Shell\TitleBarDragRegion.cs" Link="Shell\TitleBarDragRegion.cs" />
     <Compile Include="..\..\externo\rodaje\tests\Rodaje.App.Tests\Crashes\UiTaskTests.cs" Link="Crashes\UiTaskTests.cs" />
+    <Compile Include="..\..\externo\rodaje\tests\Rodaje.App.Tests\Shortcuts\KeyNamesTests.cs" Link="Shortcuts\KeyNamesTests.cs" />
+    <Compile Include="..\..\externo\rodaje\tests\Rodaje.App.Tests\Shortcuts\ModifierKeysTests.cs" Link="Shortcuts\ModifierKeysTests.cs" />
     <Compile Include="..\..\externo\rodaje\tests\Rodaje.App.Tests\Shell\TitleBarDragRegionTests.cs" Link="Shell\TitleBarDragRegionTests.cs" />
     <Compile Include="..\..\externo\rodaje\tests\Rodaje.App.Tests\Support\TempDirectory.cs" Link="Support\TempDirectory.cs" />
   </ItemGroup>

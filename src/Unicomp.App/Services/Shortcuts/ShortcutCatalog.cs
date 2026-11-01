@@ -1,0 +1,145 @@
+namespace Unicomp.App.Services.Shortcuts;
+
+/// <summary>Los grupos de acciones, en el orden de los menús, con su nombre para la guía y la página de atajos.</summary>
+public static class ShortcutGroups
+{
+    public const string File = "file";
+    public const string Edit = "edit";
+    public const string Mode = "mode";
+    public const string View = "view";
+    public const string Sim = "sim";
+    public const string Guide = "guide";
+    public const string Help = "help";
+
+    public static IReadOnlyList<string> Order { get; } = [File, Edit, Mode, View, Sim, Guide, Help];
+
+    public static string Display(string group) => group switch
+    {
+        File => "Archivo",
+        Edit => "Edición",
+        Mode => "Herramientas",
+        View => "Ver",
+        Sim => "Simular",
+        Guide => "Guía",
+        Help => "Ayuda",
+        _ => group,
+    };
+}
+
+/// <summary>
+/// La tabla única de diseno.md §3.9: cada id de los menús, botones y la barra de herramientas con su texto y sus teclas de
+/// fábrica. Es la fuente del registro, de la guía (<see cref="ShortcutGuide"/>) y de las pistas; las pruebas exigen que
+/// todo <c>Tag</c> de la interfaz esté aquí.
+/// </summary>
+public static class ShortcutCatalog
+{
+    public static IReadOnlyList<ShortcutAction> All { get; } =
+    [
+        A("file.new", "Nuevo", "Ctrl+N"),
+        A("file.open", "Abrir…", "Ctrl+O"),
+        A("file.save", "Guardar", "Ctrl+S"),
+        A("file.saveAs", "Guardar como…", "Ctrl+Mayús+S"),
+        A("file.close", "Cerrar", "Ctrl+W"),
+        A("file.exportPng", "Exportar PNG del montaje…"),
+        A("file.exportSvg", "Exportar SVG del esquema…"),
+        A("file.exportBom", "Exportar materiales CSV…"),
+        A("file.exportMeasurements", "Exportar medidas CSV…"),
+        A("file.report", "Informe…", "Ctrl+I"),
+        A("file.preferences", "Preferencias…", "Ctrl+,"),
+        A("file.exit", "Salir"),
+
+        A("edit.undo", "Deshacer", "Ctrl+Z"),
+        A("edit.redo", "Rehacer", "Ctrl+Y"),
+        A("edit.cut", "Cortar", "Ctrl+X"),
+        A("edit.copy", "Copiar", "Ctrl+C"),
+        A("edit.paste", "Pegar", "Ctrl+V"),
+        A("edit.duplicate", "Duplicar", "Ctrl+D"),
+        A("edit.selectAll", "Seleccionar todo", "Ctrl+A"),
+        A("edit.delete", "Borrar", "Supr"),
+        A("edit.rotate", "Rotar", "R"),
+        A("edit.flip", "Voltear", "V"),
+        A("edit.editValue", "Cambiar valor…", "Intro"),
+        // shortcut: nudge y nudgeBig agrupan las cuatro flechas sin dirección; C5 las separa (o el router pasa el acorde) al mover con flechas.
+        Repeating("edit.nudge", "Mover la selección", "←", "→", "↑", "↓"),
+        Repeating("edit.nudgeBig", "Mover la selección a saltos", "Mayús+←", "Mayús+→", "Mayús+↑", "Mayús+↓"),
+
+        A("mode.select", "Seleccionar", "S"),
+        A("mode.wire", "Cable", "W"),
+        A("mode.measure", "Medir", "M"),
+        A("mode.hand", "Mano", "H"),
+        A("mode.cancel", "Cancelar", "Esc"),
+
+        A("view.assembly", "Montaje", "Ctrl+1"),
+        A("view.schematic", "Esquema", "Ctrl+2"),
+        A("view.split", "Dividido", "Ctrl+3"),
+        A("view.cycle", "Siguiente vista", "Ctrl+Tab"),
+        A("view.fit", "Encuadrar", "F"),
+        A("view.top", "Cenital", "7"),
+        A("view.centerSelection", "Centrar selección", "Ctrl+Inicio"),
+        Repeating("view.zoomIn", "Acercar", "+"),
+        Repeating("view.zoomOut", "Alejar", "-"),
+        A("view.zoom100", "Zoom 100 %", "Ctrl+0"),
+        A("view.grid", "Rejilla", "G"),
+        A("view.pinLabels", "Nombres de pines", "L"),
+        A("view.layerWires", "Capa de cables"),
+        A("view.layerLabels", "Capa de etiquetas"),
+        A("view.layerWarnings", "Capa de avisos"),
+        A("view.layerGuide", "Capa de marcadores de guía"),
+        A("view.catalog", "Catálogo", "F7"),
+        A("view.rightPanel", "Panel derecho", "F8"),
+        A("view.bench", "Banco", "F9"),
+        A("view.presentation", "Presentación", "Ctrl+Mayús+P"),
+        A("view.searchCatalog", "Buscar en el catálogo", "Ctrl+F"),
+        A("view.scale90", "Escala 90 %"),
+        A("view.scale100", "Escala 100 %"),
+        A("view.scale110", "Escala 110 %"),
+        A("view.scale125", "Escala 125 %"),
+
+        A("sim.toggle", "Simular o parar", "F5", "Espacio"),
+        A("sim.pause", "Pausar", "Mayús+F5"),
+        Repeating("sim.step", "Paso", "F6"),
+        A("sim.reset", "Reiniciar", "Ctrl+F5"),
+        A("sim.speedReal", "Velocidad: tiempo real"),
+        A("sim.speedSlow", "Velocidad ×0,1"),
+        A("sim.speedMax", "Velocidad: lo más rápido"),
+        A("sim.flow", "Animar corriente", "I"),
+        A("sim.sound", "Sonido"),
+
+        A("guide.open", "Abrir guía…"),
+        A("guide.next", "Paso siguiente", "Ctrl+→"),
+        A("guide.previous", "Paso anterior", "Ctrl+←"),
+        A("guide.reset", "Reiniciar guía"),
+        A("guide.validate", "Validar guía…"),
+
+        A("help.userGuide", "Guía de usuario"),
+        A("help.shortcuts", "Atajos", "F1"),
+        A("help.shortcutSheet", "Hoja de atajos"),
+        A("help.tour", "Recorrido inicial"),
+        A("help.hints", "Volver a mostrar las pistas"),
+        A("help.updates", "Buscar actualizaciones"),
+        A("help.reportBug", "Informar de un fallo"),
+        A("help.about", "Acerca de Unicomp"),
+    ];
+
+    public static ShortcutRegistry CreateRegistry()
+    {
+        var registry = new ShortcutRegistry();
+        registry.RegisterRange(All);
+        return registry;
+    }
+
+    private static ShortcutAction A(string id, string label, params string[] keys) => Build(id, label, repeats: false, keys);
+
+    private static ShortcutAction Repeating(string id, string label, params string[] keys) => Build(id, label, repeats: true, keys);
+
+    // El grupo es el prefijo del id; en un cuadro de texto solo pasan Archivo, Ver, Simular y Ayuda (diseno.md §2).
+    private static ShortcutAction Build(string id, string label, bool repeats, string[] keys)
+    {
+        string group = id[..id.IndexOf('.', StringComparison.Ordinal)];
+        return new ShortcutAction(id, label, group, keys)
+        {
+            Repeats = repeats,
+            WorksInTextInput = group is ShortcutGroups.File or ShortcutGroups.View or ShortcutGroups.Sim or ShortcutGroups.Help,
+        };
+    }
+}

@@ -1,0 +1,100 @@
+# Atajos de teclado
+
+<!-- Generado desde el catálogo de atajos de la app (ShortcutGuide.ToMarkdown); no se edita a mano. Para regenerarlo: UNICOMP_ESCRIBIR_ATAJOS=1 y la prueba ShortcutGuideTests. -->
+
+Cada menú muestra su tecla junto a la acción y los botones la llevan en su pista. **Ayuda › Atajos** (F1) abre la lista con búsqueda. Espacio, Intro y las flechas solo actúan con el foco en el lienzo (un clic en él se lo da); mientras se escribe en un cuadro de texto solo pasan Esc y, de Archivo, Ver, Simular y Ayuda, las combinaciones con Ctrl o con tecla de función; en una lista, Supr y las combinaciones con Ctrl. Los cambios de la persona se guardan en `atajos.json` junto a los ajustes.
+
+## Archivo
+
+| Acción | Tecla |
+|---|---|
+| Nuevo | Ctrl+N |
+| Abrir… | Ctrl+O |
+| Guardar | Ctrl+S |
+| Guardar como… | Ctrl+Mayús+S |
+| Cerrar | Ctrl+W |
+| Informe… | Ctrl+I |
+| Preferencias… | Ctrl+, |
+
+Sin tecla de fábrica: Exportar PNG del montaje…, Exportar SVG del esquema…, Exportar materiales CSV…, Exportar medidas CSV…, Salir.
+
+## Edición
+
+| Acción | Tecla |
+|---|---|
+| Deshacer | Ctrl+Z |
+| Rehacer | Ctrl+Y |
+| Cortar | Ctrl+X |
+| Copiar | Ctrl+C |
+| Pegar | Ctrl+V |
+| Duplicar | Ctrl+D |
+| Seleccionar todo | Ctrl+A |
+| Borrar | Supr |
+| Rotar | R |
+| Voltear | V |
+| Cambiar valor… | Intro |
+| Mover la selección | ←, →, ↑, ↓ |
+| Mover la selección a saltos | Mayús+←, Mayús+→, Mayús+↑, Mayús+↓ |
+
+## Herramientas
+
+| Acción | Tecla |
+|---|---|
+| Seleccionar | S |
+| Cable | W |
+| Medir | M |
+| Mano | H |
+| Cancelar | Esc |
+
+## Ver
+
+| Acción | Tecla |
+|---|---|
+| Montaje | Ctrl+1 |
+| Esquema | Ctrl+2 |
+| Dividido | Ctrl+3 |
+| Siguiente vista | Ctrl+Tab |
+| Encuadrar | F |
+| Cenital | 7 |
+| Centrar selección | Ctrl+Inicio |
+| Acercar | + |
+| Alejar | - |
+| Zoom 100 % | Ctrl+0 |
+| Rejilla | G |
+| Nombres de pines | L |
+| Catálogo | F7 |
+| Panel derecho | F8 |
+| Banco | F9 |
+| Presentación | Ctrl+Mayús+P |
+| Buscar en el catálogo | Ctrl+F |
+
+Sin tecla de fábrica: Capa de cables, Capa de etiquetas, Capa de avisos, Capa de marcadores de guía, Escala 90 %, Escala 100 %, Escala 110 %, Escala 125 %.
+
+## Simular
+
+| Acción | Tecla |
+|---|---|
+| Simular o parar | F5, Espacio |
+| Pausar | Mayús+F5 |
+| Paso | F6 |
+| Reiniciar | Ctrl+F5 |
+| Animar corriente | I |
+
+Sin tecla de fábrica: Velocidad: tiempo real, Velocidad ×0,1, Velocidad: lo más rápido, Sonido.
+
+## Guía
+
+| Acción | Tecla |
+|---|---|
+| Paso siguiente | Ctrl+→ |
+| Paso anterior | Ctrl+← |
+
+Sin tecla de fábrica: Abrir guía…, Reiniciar guía, Validar guía….
+
+## Ayuda
+
+| Acción | Tecla |
+|---|---|
+| Atajos | F1 |
+
+Sin tecla de fábrica: Guía de usuario, Hoja de atajos, Recorrido inicial, Volver a mostrar las pistas, Buscar actualizaciones, Informar de un fallo, Acerca de Unicomp.
