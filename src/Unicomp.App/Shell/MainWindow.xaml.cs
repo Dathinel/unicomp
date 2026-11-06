@@ -201,8 +201,11 @@ internal sealed partial class MainWindow : Window, IShellHost
         UpdateSimulationText();
     }
 
+    /// <summary>«● Simulando t s»; si el último paso no convergió lo dice con un aviso, no solo con NaN en los números (A5).</summary>
     private void UpdateSimulationText() =>
-        SimulationText.Text = Session is { Live.Running: true } s ? $"● Simulando {s.Live.Snapshot?.Time ?? 0:0.00} s" : "";
+        SimulationText.Text = Session is { Live.Running: true } s
+            ? s.Live.Snapshot is { Converged: false } snap ? $"⚠ Simulando {snap.Time:0.00} s: no converge" : $"● Simulando {s.Live.Snapshot?.Time ?? 0:0.00} s"
+            : "";
 
     private static string ShapeName(WireShape? shape) => shape is { } s ? WireRoute.Display(s) : "automática";
 

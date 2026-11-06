@@ -125,4 +125,22 @@ public class AuditRegresionTests
         finally { File.Delete(bad); }
     }
 
+    // ---------- A5: fuentes enfrentadas ----------
+
+    [Fact]
+    public void Dos_fuentes_a_distinta_tension_en_la_misma_red_avisan()
+    {
+        var fuente5 = Def("f5", ElectricalModel.Supply, Pin("+", PinRole.PowerOut, nomV: 5), Pin("-", PinRole.Ground));
+        var fuente12 = Def("f12", ElectricalModel.Supply, Pin("+", PinRole.PowerOut, nomV: 12), Pin("-", PinRole.Ground));
+        var codes = Codes(Place("F1", fuente5, 1, 0), Place("F2", fuente12, 1, 0));
+        Assert.Contains("FUENTES_ENFRENTADAS", codes);
+        // A la misma tensión no enfrentan.
+        Assert.DoesNotContain("FUENTES_ENFRENTADAS", Codes(Place("F1", fuente5, 1, 0), Place("F2", fuente5, 1, 0)));
+        // Un PowerOut sin alimentación no impone tensión: la GVS apagada no enfrenta con los 12 V (A7).
+        var gvs = Def("gvs", ElectricalModel.Module, Pin("VIN", PinRole.PowerIn), Pin("GND", PinRole.Ground), Pin("V", PinRole.PowerOut, nomV: 5));
+        Assert.DoesNotContain("FUENTES_ENFRENTADAS", Codes(Place("F1", fuente12, 1, 0), Place("G1", gvs, null, 0, 1)));
+        // Alimentada sí emite sus 5 V contra los 12.
+        Assert.Contains("FUENTES_ENFRENTADAS", Codes(Place("F1", fuente12, 1, 0), Place("G1", gvs, 1, 0, 1)));
+    }
+
 }

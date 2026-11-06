@@ -5,8 +5,8 @@ namespace Unicomp.Core.Warnings;
 /// <summary>Pin colocado: red a la que pertenece (null = al aire) y si está bien metido en un hueco.</summary>
 public sealed record PinPlacement(string Pin, int? Net, bool Seated = true);
 
-/// <summary>Vista de un componente para las reglas: su definición del catálogo, sus pines y el estado que importa.</summary>
-public sealed record ComponentPlacement(string Id, ComponentDefinition Definition, IReadOnlyList<PinPlacement> Pins, bool SwitchClosed = false, bool DipCrossesChannel = true);
+/// <summary>Vista de un componente para las reglas: su definición del catálogo, sus pines, el estado que importa y su valor efectivo (null si el que llama no lo sabe).</summary>
+public sealed record ComponentPlacement(string Id, ComponentDefinition Definition, IReadOnlyList<PinPlacement> Pins, bool SwitchClosed = false, bool DipCrossesChannel = true, double? Value = null);
 
 /// <summary>Reglas por red con los límites del catálogo.</summary>
 public static class WarningRules
@@ -44,21 +44,54 @@ public static class WarningRules
             }
         }
 
+        // Qué PowerOut emiten de verdad (D-003): los de Supply siempre; los demás solo si no tienen PowerIn o alguno ya está alimentado. Punto fijo: cada emisor puede alimentar al siguiente (buck → ESP32) y cada uno emite una vez, así que termina.
+        var emitting = new bool[components.Count];
+        var poweredRoots = new HashSet<int>();
+        for (var i = 0; i < components.Count; i++)
+        {
+            if (components[i].Definition.Electrical.Model != ElectricalModel.Supply) continue;
+            emitting[i] = true;
+            foreach (var (spec, pin) in Specs(components[i]))
+                if (spec.Role == PinRole.PowerOut && pin.Net is int n) poweredRoots.Add(zero.Find(n));
+        }
+        for (var changed = true; changed;)
+        {
+            changed = false;
+            for (var i = 0; i < components.Count; i++)
+            {
+                if (emitting[i]) continue;
+                var outs = Specs(components[i]).Where(x => x.Spec.Role == PinRole.PowerOut && x.Spec.NominalVoltage is not null).ToList();
+                if (outs.Count == 0) continue;
+                var ins = Specs(components[i]).Where(x => x.Spec.Role == PinRole.PowerIn).ToList();
+                if (ins.Count > 0 && !ins.Any(x => x.Pin.Net is int n && poweredRoots.Contains(zero.Find(n)))) continue;
+                emitting[i] = true;
+                changed = true;
+                foreach (var o in outs) if (o.Pin.Net is int n) poweredRoots.Add(zero.Find(n));
+            }
+        }
+
         var supplyZ = new Dictionary<int, double>();
         var supplyR = new HashSet<int>();
         var groundZ = new HashSet<int>();
         var groundR = new HashSet<int>();
-        foreach (var c in components)
+        var driving = new Dictionary<int, (double Volts, string Id, string Pin)>();
+        for (var i = 0; i < components.Count; i++)
         {
+            var c = components[i];
             foreach (var (spec, pin) in Specs(c))
             {
                 if (pin.Net is not int n) continue;
                 if (spec.Role == PinRole.PowerOut)
                 {
+                    // Solo cuenta lo que emite: un PowerOut sin alimentación no impone tensión (A7); la de un Supply sin nominalVoltage es su value (A8).
+                    double? v = spec.NominalVoltage ?? (c.Definition.Electrical.Model == ElectricalModel.Supply ? c.Definition.Electrical.Value : null);
+                    if (!emitting[i] || v is not double volts) continue;
                     int r = zero.Find(n);
-                    double v = spec.NominalVoltage ?? 0;
-                    supplyZ[r] = Math.Max(v, supplyZ.GetValueOrDefault(r));
+                    supplyZ[r] = Math.Max(volts, supplyZ.GetValueOrDefault(r));
                     supplyR.Add(resistive.Find(n));
+                    if (driving.TryGetValue(r, out var other) && Math.Abs(other.Volts - volts) > 0.1)
+                        result.Add(new("FUENTES_ENFRENTADAS", c.Id, $"La salida {pin.Pin} de {c.Id} saca {volts:0.#} V y {other.Pin} de {other.Id} saca {other.Volts:0.#} V en la misma red", Severity.Error));
+                    else driving[r] = (volts, c.Id, pin.Pin);
                 }
                 else if (spec.Role == PinRole.Ground) { groundZ.Add(zero.Find(n)); groundR.Add(resistive.Find(n)); }
             }
