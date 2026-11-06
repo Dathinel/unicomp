@@ -2,6 +2,7 @@ using Unicomp.Core.Catalog;
 using Unicomp.Core.Editor;
 using Unicomp.Core.Layout3D;
 using Unicomp.Core.Nets;
+using Unicomp.Core.Simulation;
 using Unicomp.Core.Sync;
 
 namespace Unicomp.Core.Tests;
@@ -45,8 +46,22 @@ public class CatalogJsonTests
         Assert.Contains(withFootprint, c => c.Id == "ESP32_DevKit_30P");
         foreach (var def in withFootprint)
         {
+            float MaxOff(Hole a)
+            {
+                var pl = AutoPlace3D.PlacementAt(board, def, "X", a, 0);
+                return def.Footprint!.Pins.Max(p =>
+                {
+                    var expected = board.Position(Declared(a, p));
+                    var actual = AutoPlace3D.PinPosition(pl, def.Pin(p.Pin)).Position;
+                    return MathF.Max(MathF.Abs(actual.X - expected.X), MathF.Abs(actual.Z - expected.Z));
+                });
+            }
+            // Varios anclajes pueden dejar todos los huecos "validos": el bueno es el que mejor cuadra las patas
+            // (el Reparto_I2C monta a horcajadas del canal: la tira principal en b, A en e y B en f).
             var anchor = Breadboard.TerminalRows.SelectMany(r => Enumerable.Range(1, board.Columns).Select(c => new Hole(r, c)))
-                .First(a => def.Footprint!.Pins.All(p => board.IsValid(Declared(a, p))));
+                .Where(a => def.Footprint!.Pins.All(p => board.IsValid(Declared(a, p))))
+                .OrderBy(MaxOff)
+                .First();
             var placement = AutoPlace3D.PlacementAt(board, def, "X", anchor, 0);
             var holes = AutoPlace3D.PinHoles(board, placement, def).ToDictionary(x => x.Pin, x => x.Hole);
             foreach (var p in def.Footprint!.Pins)
@@ -101,6 +116,31 @@ public class CatalogJsonTests
         Assert.Equal(hole.X, gnd.X, 1e-6f);
         Assert.Equal(hole.Z, gnd.Z, 1e-6f);
         Assert.Equal(new Hole("c", 10), AutoPlace3D.PinHoles(board, placed, fc).Single(x => x.Pin == "GND").Hole);
+    }
+
+    /// <summary>Las 15 piezas del reparto de los behaviors exportan su etiqueta y, con los nombres de pin reales del
+    /// catálogo, la fábrica de Simulation/Behaviors.cs crea su elemento (si un pin faltara, Create devuelve null).</summary>
+    [Theory]
+    [InlineData("LED_RGB_5mm", "rgb-led")]
+    [InlineData("Display_7seg_5611", "seven-segment")]
+    [InlineData("Regulador_7805", "ldo")]
+    [InlineData("Buck_LM2596", "buck")]
+    [InlineData("Buck_XL4015", "buck")]
+    [InlineData("Buck_XL4016", "buck")]
+    [InlineData("74HC14", "schmitt-inverter")]
+    [InlineData("74HC86", "xor-gate")]
+    [InlineData("PC817_x2", "optocoupler")]
+    [InlineData("L298N", "hbridge")]
+    [InlineData("L293D", "hbridge")]
+    [InlineData("TB6612FNG", "hbridge")]
+    [InlineData("NE555", "timer555")]
+    [InlineData("LM358", "opamp")]
+    [InlineData("MCP6002", "opamp")]
+    public void Catalogo_exportado_lleva_los_behaviors_y_la_fabrica_los_despacha(string id, string behavior)
+    {
+        var def = Catalog.Get(id);
+        Assert.Equal((ElectricalModel.Module, behavior), (def.Electrical.Model, def.Electrical.Behavior));
+        Assert.NotNull(ModuleBehaviors.Create(def, name => { def.Pin(name); return 1; }, def.Electrical.Value));
     }
 
     [Fact]

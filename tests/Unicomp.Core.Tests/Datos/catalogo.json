@@ -1,8 +1,1858 @@
 {
  "version": 2,
- "generated": "2026-11-01 08:28",
+ "generated": "2026-11-06 07:04",
  "origin": "Blender 5.1.2",
  "components": [
+  {
+   "id": "Buck_LM2596",
+   "name": "Buck LM2596",
+   "category": "alimentacion",
+   "referencePrefix": "PS",
+   "pins": [
+    {
+     "name": "IN+",
+     "kind": "Pad",
+     "position": {
+      "x": -0.019,
+      "y": 0.002,
+      "z": -0.008
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     },
+     "role": "PowerIn"
+    },
+    {
+     "name": "IN-",
+     "kind": "Pad",
+     "position": {
+      "x": -0.019,
+      "y": 0.002,
+      "z": 0.008
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     },
+     "role": "Ground"
+    },
+    {
+     "name": "OUT+",
+     "kind": "Pad",
+     "position": {
+      "x": 0.019,
+      "y": 0.002,
+      "z": -0.008
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     },
+     "role": "PowerOut",
+     "nominalVoltage": 5
+    },
+    {
+     "name": "OUT-",
+     "kind": "Pad",
+     "position": {
+      "x": 0.019,
+      "y": 0.002,
+      "z": 0.008
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     },
+     "role": "Ground"
+    }
+   ],
+   "electrical": {
+    "model": "Module",
+    "value": 5,
+    "maxVoltage": 40,
+    "maxCurrent": 3,
+    "polarized": false,
+    "pnp": false,
+    "zener": false,
+    "behavior": "buck"
+   },
+   "symbol": {
+    "kind": "Module"
+   },
+   "footprint": null,
+   "file": "alimentacion/Buck_LM2596.glb",
+   "description": "Buck LM2596 5 V 3 A",
+   "inferred": false,
+   "sizeMm": [
+    43.0,
+    21.0,
+    12.6
+   ],
+   "minMm": [
+    -21.5,
+    -10.5,
+    0.0
+   ],
+   "anchors": [],
+   "pivots": [
+    {
+     "name": "ajuste",
+     "position": {
+      "x": 0.0,
+      "y": 0.0,
+      "z": 0.0
+     }
+    }
+   ],
+   "properties": {},
+   "bonds": null,
+   "package": "Other",
+   "bytes": 82240,
+   "aliases": [
+    "regulador",
+    "reductor",
+    "step-down"
+   ]
+  },
+  {
+   "id": "Buck_XL4015",
+   "name": "Buck XL4015",
+   "category": "alimentacion",
+   "referencePrefix": "PS",
+   "pins": [
+    {
+     "name": "IN+",
+     "kind": "Terminal",
+     "position": {
+      "x": -0.02675,
+      "y": 0.005,
+      "z": 0.0025
+     },
+     "direction": {
+      "x": -1.0,
+      "y": 0.0,
+      "z": 0.0
+     },
+     "role": "PowerIn"
+    },
+    {
+     "name": "IN-",
+     "kind": "Terminal",
+     "position": {
+      "x": -0.02675,
+      "y": 0.005,
+      "z": -0.0025
+     },
+     "direction": {
+      "x": -1.0,
+      "y": 0.0,
+      "z": 0.0
+     },
+     "role": "Ground"
+    },
+    {
+     "name": "OUT+",
+     "kind": "Terminal",
+     "position": {
+      "x": 0.02675,
+      "y": 0.005,
+      "z": 0.0025
+     },
+     "direction": {
+      "x": 1.0,
+      "y": 0.0,
+      "z": 0.0
+     },
+     "role": "PowerOut",
+     "nominalVoltage": 5
+    },
+    {
+     "name": "OUT-",
+     "kind": "Terminal",
+     "position": {
+      "x": 0.02675,
+      "y": 0.005,
+      "z": -0.0025
+     },
+     "direction": {
+      "x": 1.0,
+      "y": 0.0,
+      "z": 0.0
+     },
+     "role": "Ground"
+    }
+   ],
+   "electrical": {
+    "model": "Module",
+    "value": 5,
+    "maxVoltage": 38,
+    "maxCurrent": 5,
+    "polarized": false,
+    "pnp": false,
+    "zener": false,
+    "behavior": "buck"
+   },
+   "symbol": {
+    "kind": "Module"
+   },
+   "footprint": null,
+   "file": "alimentacion/Buck_XL4015.glb",
+   "description": "Buck CC/CV XL4015 6 V 5 A (servos; ahorro 2026-10-24, reemplaza al XL4016)",
+   "inferred": false,
+   "sizeMm": [
+    54.0,
+    23.0,
+    12.6
+   ],
+   "minMm": [
+    -27.0,
+    -11.5,
+    0.0
+   ],
+   "anchors": [],
+   "pivots": [
+    {
+     "name": "ajuste_cv",
+     "position": {
+      "x": 0.0,
+      "y": 0.0,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "ajuste_cc",
+     "position": {
+      "x": 0.0,
+      "y": 0.0,
+      "z": 0.0
+     }
+    }
+   ],
+   "properties": {},
+   "bonds": null,
+   "package": "Other",
+   "bytes": 79684,
+   "aliases": [
+    "regulador",
+    "reductor",
+    "step-down"
+   ]
+  },
+  {
+   "id": "Buck_XL4016",
+   "name": "Buck XL4016",
+   "category": "alimentacion",
+   "referencePrefix": "PS",
+   "pins": [
+    {
+     "name": "IN+",
+     "kind": "Terminal",
+     "position": {
+      "x": -0.02975,
+      "y": 0.005,
+      "z": 0.003
+     },
+     "direction": {
+      "x": -1.0,
+      "y": 0.0,
+      "z": 0.0
+     },
+     "role": "PowerIn"
+    },
+    {
+     "name": "IN-",
+     "kind": "Terminal",
+     "position": {
+      "x": -0.02975,
+      "y": 0.005,
+      "z": -0.002
+     },
+     "direction": {
+      "x": -1.0,
+      "y": 0.0,
+      "z": 0.0
+     },
+     "role": "Ground"
+    },
+    {
+     "name": "OUT+",
+     "kind": "Terminal",
+     "position": {
+      "x": 0.02975,
+      "y": 0.005,
+      "z": 0.003
+     },
+     "direction": {
+      "x": 1.0,
+      "y": 0.0,
+      "z": 0.0
+     },
+     "role": "PowerOut",
+     "nominalVoltage": 5
+    },
+    {
+     "name": "OUT-",
+     "kind": "Terminal",
+     "position": {
+      "x": 0.02975,
+      "y": 0.005,
+      "z": -0.002
+     },
+     "direction": {
+      "x": 1.0,
+      "y": 0.0,
+      "z": 0.0
+     },
+     "role": "Ground"
+    }
+   ],
+   "electrical": {
+    "model": "Module",
+    "value": 5,
+    "maxVoltage": 40,
+    "maxCurrent": 8,
+    "polarized": false,
+    "pnp": false,
+    "zener": false,
+    "behavior": "buck"
+   },
+   "symbol": {
+    "kind": "Module"
+   },
+   "footprint": null,
+   "file": "alimentacion/Buck_XL4016.glb",
+   "description": "Buck XL4016 6 V 8 A (servos)",
+   "inferred": false,
+   "sizeMm": [
+    60.0,
+    51.0,
+    17.6
+   ],
+   "minMm": [
+    -30.0,
+    -25.5,
+    0.0
+   ],
+   "anchors": [],
+   "pivots": [
+    {
+     "name": "ajuste",
+     "position": {
+      "x": 0.0,
+      "y": 0.0,
+      "z": 0.0
+     }
+    }
+   ],
+   "properties": {},
+   "bonds": null,
+   "package": "Other",
+   "bytes": 110872,
+   "aliases": [
+    "regulador",
+    "reductor",
+    "step-down"
+   ]
+  },
+  {
+   "id": "Fuente_12V_5A",
+   "name": "Fuente 12V 5A",
+   "category": "alimentacion",
+   "referencePrefix": "V",
+   "pins": [
+    {
+     "name": "+V1",
+     "kind": "Terminal",
+     "position": {
+      "x": 0.05,
+      "y": 0.0161,
+      "z": -0.019
+     },
+     "direction": {
+      "x": 1.0,
+      "y": 0.0,
+      "z": 0.0
+     },
+     "role": "PowerOut",
+     "nominalVoltage": 12
+    },
+    {
+     "name": "+V2",
+     "kind": "Terminal",
+     "position": {
+      "x": 0.05,
+      "y": 0.0161,
+      "z": -0.0285
+     },
+     "direction": {
+      "x": 1.0,
+      "y": 0.0,
+      "z": 0.0
+     },
+     "role": "PowerOut",
+     "nominalVoltage": 12
+    },
+    {
+     "name": "-V1",
+     "kind": "Terminal",
+     "position": {
+      "x": 0.05,
+      "y": 0.0161,
+      "z": 0.0
+     },
+     "direction": {
+      "x": 1.0,
+      "y": 0.0,
+      "z": 0.0
+     },
+     "role": "Ground"
+    },
+    {
+     "name": "-V2",
+     "kind": "Terminal",
+     "position": {
+      "x": 0.05,
+      "y": 0.0161,
+      "z": -0.0095
+     },
+     "direction": {
+      "x": 1.0,
+      "y": 0.0,
+      "z": 0.0
+     },
+     "role": "Ground"
+    },
+    {
+     "name": "L",
+     "kind": "Terminal",
+     "position": {
+      "x": 0.05,
+      "y": 0.0161,
+      "z": 0.0285
+     },
+     "direction": {
+      "x": 1.0,
+      "y": 0.0,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "N",
+     "kind": "Terminal",
+     "position": {
+      "x": 0.05,
+      "y": 0.0161,
+      "z": 0.019
+     },
+     "direction": {
+      "x": 1.0,
+      "y": 0.0,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "PE",
+     "kind": "Terminal",
+     "position": {
+      "x": 0.05,
+      "y": 0.0161,
+      "z": 0.0095
+     },
+     "direction": {
+      "x": 1.0,
+      "y": 0.0,
+      "z": 0.0
+     }
+    }
+   ],
+   "electrical": {
+    "model": "Supply",
+    "value": 12,
+    "maxVoltage": 0,
+    "maxCurrent": 5,
+    "polarized": false,
+    "pnp": false,
+    "zener": false
+   },
+   "symbol": {
+    "kind": "Source"
+   },
+   "footprint": null,
+   "file": "alimentacion/Fuente_12V_5A.glb",
+   "description": "Fuente 12 V 5 A (60 W) de caja metalica, generica S-60-12 (ahorro 2026-10-24, reemplaza a la LRS-150-12)",
+   "inferred": false,
+   "sizeMm": [
+    110.5,
+    78.0,
+    36.0
+   ],
+   "minMm": [
+    -55.0,
+    -39.0,
+    0.0
+   ],
+   "anchors": [
+    {
+     "name": "tornillo_1",
+     "position": {
+      "x": -0.035,
+      "y": 0.0,
+      "z": 0.024
+     }
+    },
+    {
+     "name": "tornillo_2",
+     "position": {
+      "x": -0.035,
+      "y": 0.0,
+      "z": -0.024
+     }
+    }
+   ],
+   "pivots": [
+    {
+     "name": "tapa",
+     "position": {
+      "x": 0.0,
+      "y": 0.0,
+      "z": 0.0
+     }
+    }
+   ],
+   "properties": {},
+   "bonds": null,
+   "package": "Other",
+   "bytes": 108544,
+   "aliases": [
+    "alimentación",
+    "adaptador"
+   ]
+  },
+  {
+   "id": "74HC14",
+   "name": "74HC14",
+   "category": "basicos",
+   "referencePrefix": "U",
+   "pins": [
+    {
+     "name": "1",
+     "kind": "Leg",
+     "position": {
+      "x": -0.00762,
+      "y": -0.003,
+      "z": 0.00381
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Input",
+     "maxVoltage": 7
+    },
+    {
+     "name": "10",
+     "kind": "Leg",
+     "position": {
+      "x": 0.00254,
+      "y": -0.003,
+      "z": -0.00381
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Output"
+    },
+    {
+     "name": "11",
+     "kind": "Leg",
+     "position": {
+      "x": 0.0,
+      "y": -0.003,
+      "z": -0.00381
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Input",
+     "maxVoltage": 7
+    },
+    {
+     "name": "12",
+     "kind": "Leg",
+     "position": {
+      "x": -0.00254,
+      "y": -0.003,
+      "z": -0.00381
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Output"
+    },
+    {
+     "name": "13",
+     "kind": "Leg",
+     "position": {
+      "x": -0.00508,
+      "y": -0.003,
+      "z": -0.00381
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Input",
+     "maxVoltage": 7
+    },
+    {
+     "name": "14",
+     "kind": "Leg",
+     "position": {
+      "x": -0.00762,
+      "y": -0.003,
+      "z": -0.00381
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "PowerIn",
+     "maxVoltage": 6
+    },
+    {
+     "name": "2",
+     "kind": "Leg",
+     "position": {
+      "x": -0.00508,
+      "y": -0.003,
+      "z": 0.00381
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Output"
+    },
+    {
+     "name": "3",
+     "kind": "Leg",
+     "position": {
+      "x": -0.00254,
+      "y": -0.003,
+      "z": 0.00381
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Input",
+     "maxVoltage": 7
+    },
+    {
+     "name": "4",
+     "kind": "Leg",
+     "position": {
+      "x": 0.0,
+      "y": -0.003,
+      "z": 0.00381
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Output"
+    },
+    {
+     "name": "5",
+     "kind": "Leg",
+     "position": {
+      "x": 0.00254,
+      "y": -0.003,
+      "z": 0.00381
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Input",
+     "maxVoltage": 7
+    },
+    {
+     "name": "6",
+     "kind": "Leg",
+     "position": {
+      "x": 0.00508,
+      "y": -0.003,
+      "z": 0.00381
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Output"
+    },
+    {
+     "name": "7",
+     "kind": "Leg",
+     "position": {
+      "x": 0.00762,
+      "y": -0.003,
+      "z": 0.00381
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Ground"
+    },
+    {
+     "name": "8",
+     "kind": "Leg",
+     "position": {
+      "x": 0.00762,
+      "y": -0.003,
+      "z": -0.00381
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Output"
+    },
+    {
+     "name": "9",
+     "kind": "Leg",
+     "position": {
+      "x": 0.00508,
+      "y": -0.003,
+      "z": -0.00381
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Input",
+     "maxVoltage": 7
+    }
+   ],
+   "electrical": {
+    "model": "Module",
+    "value": 0,
+    "maxVoltage": 0,
+    "maxCurrent": 0,
+    "polarized": false,
+    "pnp": false,
+    "zener": false,
+    "behavior": "schmitt-inverter"
+   },
+   "symbol": {
+    "kind": "Module"
+   },
+   "footprint": {
+    "pitchMeters": 0.00254,
+    "pins": [
+     {
+      "pin": "1",
+      "columnOffset": 0,
+      "rowOffset": 0
+     },
+     {
+      "pin": "10",
+      "columnOffset": 4,
+      "rowOffset": 3
+     },
+     {
+      "pin": "11",
+      "columnOffset": 3,
+      "rowOffset": 3
+     },
+     {
+      "pin": "12",
+      "columnOffset": 2,
+      "rowOffset": 3
+     },
+     {
+      "pin": "13",
+      "columnOffset": 1,
+      "rowOffset": 3
+     },
+     {
+      "pin": "14",
+      "columnOffset": 0,
+      "rowOffset": 3
+     },
+     {
+      "pin": "2",
+      "columnOffset": 1,
+      "rowOffset": 0
+     },
+     {
+      "pin": "3",
+      "columnOffset": 2,
+      "rowOffset": 0
+     },
+     {
+      "pin": "4",
+      "columnOffset": 3,
+      "rowOffset": 0
+     },
+     {
+      "pin": "5",
+      "columnOffset": 4,
+      "rowOffset": 0
+     },
+     {
+      "pin": "6",
+      "columnOffset": 5,
+      "rowOffset": 0
+     },
+     {
+      "pin": "7",
+      "columnOffset": 6,
+      "rowOffset": 0
+     },
+     {
+      "pin": "8",
+      "columnOffset": 6,
+      "rowOffset": 3
+     },
+     {
+      "pin": "9",
+      "columnOffset": 5,
+      "rowOffset": 3
+     }
+    ]
+   },
+   "file": "basicos/74HC14.glb",
+   "description": "74HC14: seis inversores Schmitt (VCC pin 14, GND pin 7). En DIP14 (CI_DIP14 de la biblioteca con la marca impresa arriba): cuerpo negro 19.08 x 6,35 x 3,3 sobre 0,5 de separación, muesca semicircular y punto en -x (pin 1). Pines '1'..'n' en la punta (dir -z), 3 mm bajo el plano; 1 abajo-izquierda con la muesca a la izquierda, antihorario. En protoboard: pin 1 en la fila e. asiento_mm=3.",
+   "inferred": false,
+   "sizeMm": [
+    19.1,
+    7.9,
+    6.8
+   ],
+   "minMm": [
+    -9.5,
+    -3.9,
+    -3.0
+   ],
+   "anchors": [],
+   "pivots": [],
+   "properties": {
+    "asiento_mm": 3.0
+   },
+   "bonds": null,
+   "package": "Dip",
+   "bytes": 50480,
+   "aliases": [
+    "inversor",
+    "Schmitt",
+    "integrado"
+   ]
+  },
+  {
+   "id": "74HC86",
+   "name": "74HC86",
+   "category": "basicos",
+   "referencePrefix": "U",
+   "pins": [
+    {
+     "name": "1",
+     "kind": "Leg",
+     "position": {
+      "x": -0.00762,
+      "y": -0.003,
+      "z": 0.00381
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Input",
+     "maxVoltage": 7
+    },
+    {
+     "name": "10",
+     "kind": "Leg",
+     "position": {
+      "x": 0.00254,
+      "y": -0.003,
+      "z": -0.00381
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Input",
+     "maxVoltage": 7
+    },
+    {
+     "name": "11",
+     "kind": "Leg",
+     "position": {
+      "x": 0.0,
+      "y": -0.003,
+      "z": -0.00381
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Output"
+    },
+    {
+     "name": "12",
+     "kind": "Leg",
+     "position": {
+      "x": -0.00254,
+      "y": -0.003,
+      "z": -0.00381
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Input",
+     "maxVoltage": 7
+    },
+    {
+     "name": "13",
+     "kind": "Leg",
+     "position": {
+      "x": -0.00508,
+      "y": -0.003,
+      "z": -0.00381
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Input",
+     "maxVoltage": 7
+    },
+    {
+     "name": "14",
+     "kind": "Leg",
+     "position": {
+      "x": -0.00762,
+      "y": -0.003,
+      "z": -0.00381
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "PowerIn",
+     "maxVoltage": 6
+    },
+    {
+     "name": "2",
+     "kind": "Leg",
+     "position": {
+      "x": -0.00508,
+      "y": -0.003,
+      "z": 0.00381
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Input",
+     "maxVoltage": 7
+    },
+    {
+     "name": "3",
+     "kind": "Leg",
+     "position": {
+      "x": -0.00254,
+      "y": -0.003,
+      "z": 0.00381
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Output"
+    },
+    {
+     "name": "4",
+     "kind": "Leg",
+     "position": {
+      "x": 0.0,
+      "y": -0.003,
+      "z": 0.00381
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Input",
+     "maxVoltage": 7
+    },
+    {
+     "name": "5",
+     "kind": "Leg",
+     "position": {
+      "x": 0.00254,
+      "y": -0.003,
+      "z": 0.00381
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Input",
+     "maxVoltage": 7
+    },
+    {
+     "name": "6",
+     "kind": "Leg",
+     "position": {
+      "x": 0.00508,
+      "y": -0.003,
+      "z": 0.00381
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Output"
+    },
+    {
+     "name": "7",
+     "kind": "Leg",
+     "position": {
+      "x": 0.00762,
+      "y": -0.003,
+      "z": 0.00381
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Ground"
+    },
+    {
+     "name": "8",
+     "kind": "Leg",
+     "position": {
+      "x": 0.00762,
+      "y": -0.003,
+      "z": -0.00381
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Output"
+    },
+    {
+     "name": "9",
+     "kind": "Leg",
+     "position": {
+      "x": 0.00508,
+      "y": -0.003,
+      "z": -0.00381
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Input",
+     "maxVoltage": 7
+    }
+   ],
+   "electrical": {
+    "model": "Module",
+    "value": 0,
+    "maxVoltage": 0,
+    "maxCurrent": 0,
+    "polarized": false,
+    "pnp": false,
+    "zener": false,
+    "behavior": "xor-gate"
+   },
+   "symbol": {
+    "kind": "Module"
+   },
+   "footprint": {
+    "pitchMeters": 0.00254,
+    "pins": [
+     {
+      "pin": "1",
+      "columnOffset": 0,
+      "rowOffset": 0
+     },
+     {
+      "pin": "10",
+      "columnOffset": 4,
+      "rowOffset": 3
+     },
+     {
+      "pin": "11",
+      "columnOffset": 3,
+      "rowOffset": 3
+     },
+     {
+      "pin": "12",
+      "columnOffset": 2,
+      "rowOffset": 3
+     },
+     {
+      "pin": "13",
+      "columnOffset": 1,
+      "rowOffset": 3
+     },
+     {
+      "pin": "14",
+      "columnOffset": 0,
+      "rowOffset": 3
+     },
+     {
+      "pin": "2",
+      "columnOffset": 1,
+      "rowOffset": 0
+     },
+     {
+      "pin": "3",
+      "columnOffset": 2,
+      "rowOffset": 0
+     },
+     {
+      "pin": "4",
+      "columnOffset": 3,
+      "rowOffset": 0
+     },
+     {
+      "pin": "5",
+      "columnOffset": 4,
+      "rowOffset": 0
+     },
+     {
+      "pin": "6",
+      "columnOffset": 5,
+      "rowOffset": 0
+     },
+     {
+      "pin": "7",
+      "columnOffset": 6,
+      "rowOffset": 0
+     },
+     {
+      "pin": "8",
+      "columnOffset": 6,
+      "rowOffset": 3
+     },
+     {
+      "pin": "9",
+      "columnOffset": 5,
+      "rowOffset": 3
+     }
+    ]
+   },
+   "file": "basicos/74HC86.glb",
+   "description": "74HC86: cuatro compuertas XOR de 2 entradas (VCC pin 14, GND pin 7). En DIP14 (CI_DIP14 de la biblioteca con la marca impresa arriba): cuerpo negro 19.08 x 6,35 x 3,3 sobre 0,5 de separación, muesca semicircular y punto en -x (pin 1). Pines '1'..'n' en la punta (dir -z), 3 mm bajo el plano; 1 abajo-izquierda con la muesca a la izquierda, antihorario. En protoboard: pin 1 en la fila e. asiento_mm=3.",
+   "inferred": false,
+   "sizeMm": [
+    19.1,
+    7.9,
+    6.8
+   ],
+   "minMm": [
+    -9.5,
+    -3.9,
+    -3.0
+   ],
+   "anchors": [],
+   "pivots": [],
+   "properties": {
+    "asiento_mm": 3.0
+   },
+   "bonds": null,
+   "package": "Dip",
+   "bytes": 57860,
+   "aliases": [
+    "XOR",
+    "puerta lógica",
+    "integrado"
+   ]
+  },
+  {
+   "id": "Display_7seg_5611",
+   "name": "Display 7seg 5611",
+   "category": "basicos",
+   "referencePrefix": "U",
+   "pins": [
+    {
+     "name": "1",
+     "kind": "Leg",
+     "position": {
+      "x": -0.00508,
+      "y": -0.003,
+      "z": 0.00381
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Cathode"
+    },
+    {
+     "name": "10",
+     "kind": "Leg",
+     "position": {
+      "x": -0.00508,
+      "y": -0.003,
+      "z": -0.00381
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Cathode"
+    },
+    {
+     "name": "2",
+     "kind": "Leg",
+     "position": {
+      "x": -0.00254,
+      "y": -0.003,
+      "z": 0.00381
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Cathode"
+    },
+    {
+     "name": "3",
+     "kind": "Leg",
+     "position": {
+      "x": 0.0,
+      "y": -0.003,
+      "z": 0.00381
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Anode"
+    },
+    {
+     "name": "4",
+     "kind": "Leg",
+     "position": {
+      "x": 0.00254,
+      "y": -0.003,
+      "z": 0.00381
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Cathode"
+    },
+    {
+     "name": "5",
+     "kind": "Leg",
+     "position": {
+      "x": 0.00508,
+      "y": -0.003,
+      "z": 0.00381
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Cathode"
+    },
+    {
+     "name": "6",
+     "kind": "Leg",
+     "position": {
+      "x": 0.00508,
+      "y": -0.003,
+      "z": -0.00381
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Cathode"
+    },
+    {
+     "name": "7",
+     "kind": "Leg",
+     "position": {
+      "x": 0.00254,
+      "y": -0.003,
+      "z": -0.00381
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Cathode"
+    },
+    {
+     "name": "8",
+     "kind": "Leg",
+     "position": {
+      "x": 0.0,
+      "y": -0.003,
+      "z": -0.00381
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Anode"
+    },
+    {
+     "name": "9",
+     "kind": "Leg",
+     "position": {
+      "x": -0.00254,
+      "y": -0.003,
+      "z": -0.00381
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Cathode"
+    }
+   ],
+   "electrical": {
+    "model": "Module",
+    "value": 0,
+    "maxVoltage": 0,
+    "maxCurrent": 0.02,
+    "polarized": false,
+    "pnp": false,
+    "zener": false,
+    "behavior": "seven-segment"
+   },
+   "symbol": {
+    "kind": "Module"
+   },
+   "footprint": {
+    "pitchMeters": 0.00254,
+    "pins": [
+     {
+      "pin": "1",
+      "columnOffset": 0,
+      "rowOffset": 0
+     },
+     {
+      "pin": "10",
+      "columnOffset": 0,
+      "rowOffset": 3
+     },
+     {
+      "pin": "2",
+      "columnOffset": 1,
+      "rowOffset": 0
+     },
+     {
+      "pin": "3",
+      "columnOffset": 2,
+      "rowOffset": 0
+     },
+     {
+      "pin": "4",
+      "columnOffset": 3,
+      "rowOffset": 0
+     },
+     {
+      "pin": "5",
+      "columnOffset": 4,
+      "rowOffset": 0
+     },
+     {
+      "pin": "6",
+      "columnOffset": 4,
+      "rowOffset": 3
+     },
+     {
+      "pin": "7",
+      "columnOffset": 3,
+      "rowOffset": 3
+     },
+     {
+      "pin": "8",
+      "columnOffset": 2,
+      "rowOffset": 3
+     },
+     {
+      "pin": "9",
+      "columnOffset": 1,
+      "rowOffset": 3
+     }
+    ]
+   },
+   "file": "basicos/Display_7seg_5611.glb",
+   "description": "Display de 7 segmentos 5611 12,7 mm ánodo común (12,6 x 19): 10 patas en dos filas a paso 2,54 entre filas 7,62, segmentos rojos.",
+   "inferred": false,
+   "sizeMm": [
+    12.6,
+    8.0,
+    19.0
+   ],
+   "minMm": [
+    -6.3,
+    -4.0,
+    -3.5
+   ],
+   "anchors": [],
+   "pivots": [],
+   "properties": {},
+   "bonds": [
+    [
+     "3",
+     "8"
+    ]
+   ],
+   "package": "Dip",
+   "bytes": 59736,
+   "aliases": [
+    "display",
+    "7 segmentos",
+    "ánodo común"
+   ]
+  },
+  {
+   "id": "L293D",
+   "name": "L293D",
+   "category": "basicos",
+   "referencePrefix": "U",
+   "pins": [
+    {
+     "name": "1",
+     "kind": "Leg",
+     "position": {
+      "x": -0.00889,
+      "y": -0.0035,
+      "z": 0.00381
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Input",
+     "maxVoltage": 7
+    },
+    {
+     "name": "10",
+     "kind": "Leg",
+     "position": {
+      "x": 0.00635,
+      "y": -0.0035,
+      "z": -0.00381
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Input",
+     "maxVoltage": 7
+    },
+    {
+     "name": "11",
+     "kind": "Leg",
+     "position": {
+      "x": 0.00381,
+      "y": -0.0035,
+      "z": -0.00381
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Output"
+    },
+    {
+     "name": "12",
+     "kind": "Leg",
+     "position": {
+      "x": 0.00127,
+      "y": -0.0035,
+      "z": -0.00381
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Ground"
+    },
+    {
+     "name": "13",
+     "kind": "Leg",
+     "position": {
+      "x": -0.00127,
+      "y": -0.0035,
+      "z": -0.00381
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Ground"
+    },
+    {
+     "name": "14",
+     "kind": "Leg",
+     "position": {
+      "x": -0.00381,
+      "y": -0.0035,
+      "z": -0.00381
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Output"
+    },
+    {
+     "name": "15",
+     "kind": "Leg",
+     "position": {
+      "x": -0.00635,
+      "y": -0.0035,
+      "z": -0.00381
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Input",
+     "maxVoltage": 7
+    },
+    {
+     "name": "16",
+     "kind": "Leg",
+     "position": {
+      "x": -0.00889,
+      "y": -0.0035,
+      "z": -0.00381
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "PowerIn",
+     "maxVoltage": 7
+    },
+    {
+     "name": "2",
+     "kind": "Leg",
+     "position": {
+      "x": -0.00635,
+      "y": -0.0035,
+      "z": 0.00381
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Input",
+     "maxVoltage": 7
+    },
+    {
+     "name": "3",
+     "kind": "Leg",
+     "position": {
+      "x": -0.00381,
+      "y": -0.0035,
+      "z": 0.00381
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Output"
+    },
+    {
+     "name": "4",
+     "kind": "Leg",
+     "position": {
+      "x": -0.00127,
+      "y": -0.0035,
+      "z": 0.00381
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Ground"
+    },
+    {
+     "name": "5",
+     "kind": "Leg",
+     "position": {
+      "x": 0.00127,
+      "y": -0.0035,
+      "z": 0.00381
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Ground"
+    },
+    {
+     "name": "6",
+     "kind": "Leg",
+     "position": {
+      "x": 0.00381,
+      "y": -0.0035,
+      "z": 0.00381
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Output"
+    },
+    {
+     "name": "7",
+     "kind": "Leg",
+     "position": {
+      "x": 0.00635,
+      "y": -0.0035,
+      "z": 0.00381
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Input",
+     "maxVoltage": 7
+    },
+    {
+     "name": "8",
+     "kind": "Leg",
+     "position": {
+      "x": 0.00889,
+      "y": -0.0035,
+      "z": 0.00381
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "PowerIn",
+     "maxVoltage": 36
+    },
+    {
+     "name": "9",
+     "kind": "Leg",
+     "position": {
+      "x": 0.00889,
+      "y": -0.0035,
+      "z": -0.00381
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Input",
+     "maxVoltage": 7
+    }
+   ],
+   "electrical": {
+    "model": "Module",
+    "value": 0,
+    "maxVoltage": 36,
+    "maxCurrent": 0.6,
+    "polarized": false,
+    "pnp": false,
+    "zener": false,
+    "behavior": "hbridge"
+   },
+   "symbol": {
+    "kind": "Module"
+   },
+   "footprint": {
+    "pitchMeters": 0.00254,
+    "pins": [
+     {
+      "pin": "1",
+      "columnOffset": 0,
+      "rowOffset": 0
+     },
+     {
+      "pin": "10",
+      "columnOffset": 6,
+      "rowOffset": 3
+     },
+     {
+      "pin": "11",
+      "columnOffset": 5,
+      "rowOffset": 3
+     },
+     {
+      "pin": "12",
+      "columnOffset": 4,
+      "rowOffset": 3
+     },
+     {
+      "pin": "13",
+      "columnOffset": 3,
+      "rowOffset": 3
+     },
+     {
+      "pin": "14",
+      "columnOffset": 2,
+      "rowOffset": 3
+     },
+     {
+      "pin": "15",
+      "columnOffset": 1,
+      "rowOffset": 3
+     },
+     {
+      "pin": "16",
+      "columnOffset": 0,
+      "rowOffset": 3
+     },
+     {
+      "pin": "2",
+      "columnOffset": 1,
+      "rowOffset": 0
+     },
+     {
+      "pin": "3",
+      "columnOffset": 2,
+      "rowOffset": 0
+     },
+     {
+      "pin": "4",
+      "columnOffset": 3,
+      "rowOffset": 0
+     },
+     {
+      "pin": "5",
+      "columnOffset": 4,
+      "rowOffset": 0
+     },
+     {
+      "pin": "6",
+      "columnOffset": 5,
+      "rowOffset": 0
+     },
+     {
+      "pin": "7",
+      "columnOffset": 6,
+      "rowOffset": 0
+     },
+     {
+      "pin": "8",
+      "columnOffset": 7,
+      "rowOffset": 0
+     },
+     {
+      "pin": "9",
+      "columnOffset": 7,
+      "rowOffset": 3
+     }
+    ]
+   },
+   "file": "basicos/L293D.glb",
+   "description": "Puente H L293D en DIP-16 (19,8 x 6,4): 16 patas, muesca hacia -y.",
+   "inferred": false,
+   "sizeMm": [
+    19.8,
+    8.1,
+    10.0
+   ],
+   "minMm": [
+    -9.9,
+    -4.1,
+    -3.5
+   ],
+   "anchors": [],
+   "pivots": [],
+   "properties": {},
+   "bonds": [
+    [
+     "4",
+     "5",
+     "12",
+     "13"
+    ]
+   ],
+   "package": "Dip",
+   "bytes": 86480,
+   "aliases": [
+    "puente H",
+    "driver de motor",
+    "integrado"
+   ]
+  },
   {
    "id": "LED_5mm_Rojo",
    "name": "LED 5mm Rojo",
@@ -45,7 +1895,9 @@
     "value": 1.8,
     "maxVoltage": 0,
     "maxCurrent": 0.02,
-    "polarized": false
+    "polarized": false,
+    "pnp": false,
+    "zener": false
    },
    "symbol": {
     "kind": "Led"
@@ -90,6 +1942,888 @@
    ]
   },
   {
+   "id": "LED_RGB_5mm",
+   "name": "LED RGB 5mm",
+   "category": "basicos",
+   "referencePrefix": "U",
+   "pins": [
+    {
+     "name": "B",
+     "kind": "Leg",
+     "position": {
+      "x": 0.00381,
+      "y": -0.0194,
+      "z": 0.0
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Anode"
+    },
+    {
+     "name": "C",
+     "kind": "Leg",
+     "position": {
+      "x": -0.00127,
+      "y": -0.0224,
+      "z": 0.0
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Cathode"
+    },
+    {
+     "name": "G",
+     "kind": "Leg",
+     "position": {
+      "x": 0.00127,
+      "y": -0.0194,
+      "z": 0.0
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Anode"
+    },
+    {
+     "name": "R",
+     "kind": "Leg",
+     "position": {
+      "x": -0.00381,
+      "y": -0.0194,
+      "z": 0.0
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Anode"
+    }
+   ],
+   "electrical": {
+    "model": "Module",
+    "value": 0,
+    "maxVoltage": 0,
+    "maxCurrent": 0.02,
+    "polarized": false,
+    "pnp": false,
+    "zener": false,
+    "behavior": "rgb-led"
+   },
+   "symbol": {
+    "kind": "Module"
+   },
+   "footprint": {
+    "pitchMeters": 0.00254,
+    "pins": [
+     {
+      "pin": "B",
+      "columnOffset": 0,
+      "rowOffset": 0
+     },
+     {
+      "pin": "C",
+      "columnOffset": -2,
+      "rowOffset": 0
+     },
+     {
+      "pin": "G",
+      "columnOffset": -1,
+      "rowOffset": 0
+     },
+     {
+      "pin": "R",
+      "columnOffset": -3,
+      "rowOffset": 0
+     }
+    ]
+   },
+   "file": "basicos/LED_RGB_5mm.glb",
+   "description": "LED RGB 5 mm de cátodo común (difuso): 4 patas, la del medio (C, la más larga) es el común. Pines R, C, G, B.",
+   "inferred": false,
+   "sizeMm": [
+    8.1,
+    6.1,
+    33.9
+   ],
+   "minMm": [
+    -4.1,
+    -3.0,
+    -22.4
+   ],
+   "anchors": [],
+   "pivots": [],
+   "properties": {},
+   "bonds": null,
+   "package": "Other",
+   "bytes": 85200,
+   "aliases": [
+    "LED RGB",
+    "led de colores"
+   ]
+  },
+  {
+   "id": "LM358",
+   "name": "LM358",
+   "category": "basicos",
+   "referencePrefix": "U",
+   "pins": [
+    {
+     "name": "1",
+     "kind": "Leg",
+     "position": {
+      "x": -0.00381,
+      "y": -0.0035,
+      "z": 0.00381
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Output"
+    },
+    {
+     "name": "2",
+     "kind": "Leg",
+     "position": {
+      "x": -0.00127,
+      "y": -0.0035,
+      "z": 0.00381
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Input",
+     "maxVoltage": 32
+    },
+    {
+     "name": "3",
+     "kind": "Leg",
+     "position": {
+      "x": 0.00127,
+      "y": -0.0035,
+      "z": 0.00381
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Input",
+     "maxVoltage": 32
+    },
+    {
+     "name": "4",
+     "kind": "Leg",
+     "position": {
+      "x": 0.00381,
+      "y": -0.0035,
+      "z": 0.00381
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Ground"
+    },
+    {
+     "name": "5",
+     "kind": "Leg",
+     "position": {
+      "x": 0.00381,
+      "y": -0.0035,
+      "z": -0.00381
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Input",
+     "maxVoltage": 32
+    },
+    {
+     "name": "6",
+     "kind": "Leg",
+     "position": {
+      "x": 0.00127,
+      "y": -0.0035,
+      "z": -0.00381
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Input",
+     "maxVoltage": 32
+    },
+    {
+     "name": "7",
+     "kind": "Leg",
+     "position": {
+      "x": -0.00127,
+      "y": -0.0035,
+      "z": -0.00381
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Output"
+    },
+    {
+     "name": "8",
+     "kind": "Leg",
+     "position": {
+      "x": -0.00381,
+      "y": -0.0035,
+      "z": -0.00381
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "PowerIn",
+     "maxVoltage": 32
+    }
+   ],
+   "electrical": {
+    "model": "Module",
+    "value": 0,
+    "maxVoltage": 0,
+    "maxCurrent": 0,
+    "polarized": false,
+    "pnp": false,
+    "zener": false,
+    "behavior": "opamp"
+   },
+   "symbol": {
+    "kind": "Module"
+   },
+   "footprint": {
+    "pitchMeters": 0.00254,
+    "pins": [
+     {
+      "pin": "1",
+      "columnOffset": 0,
+      "rowOffset": 0
+     },
+     {
+      "pin": "2",
+      "columnOffset": 1,
+      "rowOffset": 0
+     },
+     {
+      "pin": "3",
+      "columnOffset": 2,
+      "rowOffset": 0
+     },
+     {
+      "pin": "4",
+      "columnOffset": 3,
+      "rowOffset": 0
+     },
+     {
+      "pin": "5",
+      "columnOffset": 3,
+      "rowOffset": 3
+     },
+     {
+      "pin": "6",
+      "columnOffset": 2,
+      "rowOffset": 3
+     },
+     {
+      "pin": "7",
+      "columnOffset": 1,
+      "rowOffset": 3
+     },
+     {
+      "pin": "8",
+      "columnOffset": 0,
+      "rowOffset": 3
+     }
+    ]
+   },
+   "file": "basicos/LM358.glb",
+   "description": "CI LM358 en DIP-8 (9,9 x 6,4): 8 patas a paso 2,54 entre filas 7,62, muesca hacia -y, punto marca el pin 1 (abajo a la izquierda mirando la muesca).",
+   "inferred": false,
+   "sizeMm": [
+    9.9,
+    8.4,
+    10.8
+   ],
+   "minMm": [
+    -4.9,
+    -4.3,
+    -3.5
+   ],
+   "anchors": [],
+   "pivots": [],
+   "properties": {},
+   "bonds": null,
+   "package": "Dip",
+   "bytes": 61772,
+   "aliases": [
+    "amplificador operacional",
+    "opamp",
+    "integrado"
+   ]
+  },
+  {
+   "id": "MCP6002",
+   "name": "MCP6002",
+   "category": "basicos",
+   "referencePrefix": "U",
+   "pins": [
+    {
+     "name": "1",
+     "kind": "Leg",
+     "position": {
+      "x": -0.00381,
+      "y": -0.003,
+      "z": 0.00381
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Output"
+    },
+    {
+     "name": "2",
+     "kind": "Leg",
+     "position": {
+      "x": -0.00127,
+      "y": -0.003,
+      "z": 0.00381
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Input",
+     "maxVoltage": 7
+    },
+    {
+     "name": "3",
+     "kind": "Leg",
+     "position": {
+      "x": 0.00127,
+      "y": -0.003,
+      "z": 0.00381
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Input",
+     "maxVoltage": 7
+    },
+    {
+     "name": "4",
+     "kind": "Leg",
+     "position": {
+      "x": 0.00381,
+      "y": -0.003,
+      "z": 0.00381
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Ground"
+    },
+    {
+     "name": "5",
+     "kind": "Leg",
+     "position": {
+      "x": 0.00381,
+      "y": -0.003,
+      "z": -0.00381
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Input",
+     "maxVoltage": 7
+    },
+    {
+     "name": "6",
+     "kind": "Leg",
+     "position": {
+      "x": 0.00127,
+      "y": -0.003,
+      "z": -0.00381
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Input",
+     "maxVoltage": 7
+    },
+    {
+     "name": "7",
+     "kind": "Leg",
+     "position": {
+      "x": -0.00127,
+      "y": -0.003,
+      "z": -0.00381
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Output"
+    },
+    {
+     "name": "8",
+     "kind": "Leg",
+     "position": {
+      "x": -0.00381,
+      "y": -0.003,
+      "z": -0.00381
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "PowerIn",
+     "maxVoltage": 7
+    }
+   ],
+   "electrical": {
+    "model": "Module",
+    "value": 0,
+    "maxVoltage": 0,
+    "maxCurrent": 0,
+    "polarized": false,
+    "pnp": false,
+    "zener": false,
+    "behavior": "opamp"
+   },
+   "symbol": {
+    "kind": "Module"
+   },
+   "footprint": {
+    "pitchMeters": 0.00254,
+    "pins": [
+     {
+      "pin": "1",
+      "columnOffset": 0,
+      "rowOffset": 0
+     },
+     {
+      "pin": "2",
+      "columnOffset": 1,
+      "rowOffset": 0
+     },
+     {
+      "pin": "3",
+      "columnOffset": 2,
+      "rowOffset": 0
+     },
+     {
+      "pin": "4",
+      "columnOffset": 3,
+      "rowOffset": 0
+     },
+     {
+      "pin": "5",
+      "columnOffset": 3,
+      "rowOffset": 3
+     },
+     {
+      "pin": "6",
+      "columnOffset": 2,
+      "rowOffset": 3
+     },
+     {
+      "pin": "7",
+      "columnOffset": 1,
+      "rowOffset": 3
+     },
+     {
+      "pin": "8",
+      "columnOffset": 0,
+      "rowOffset": 3
+     }
+    ]
+   },
+   "file": "basicos/MCP6002.glb",
+   "description": "MCP6002: doble amplificador operacional rail a rail 1,8-6 V (OUTA 1, VDD 8, VSS 4, OUTB 7). En DIP8 (CI_DIP8 de la biblioteca con la marca impresa arriba): cuerpo negro 11.46 x 6,35 x 3,3 sobre 0,5 de separación, muesca semicircular y punto en -x (pin 1). Pines '1'..'n' en la punta (dir -z), 3 mm bajo el plano; 1 abajo-izquierda con la muesca a la izquierda, antihorario. En protoboard: pin 1 en la fila e. asiento_mm=3.",
+   "inferred": false,
+   "sizeMm": [
+    11.5,
+    7.9,
+    6.8
+   ],
+   "minMm": [
+    -5.7,
+    -3.9,
+    -3.0
+   ],
+   "anchors": [],
+   "pivots": [],
+   "properties": {
+    "asiento_mm": 3.0
+   },
+   "bonds": null,
+   "package": "Dip",
+   "bytes": 53880,
+   "aliases": [
+    "amplificador operacional",
+    "opamp",
+    "integrado"
+   ]
+  },
+  {
+   "id": "NE555",
+   "name": "NE555",
+   "category": "basicos",
+   "referencePrefix": "U",
+   "pins": [
+    {
+     "name": "1",
+     "kind": "Leg",
+     "position": {
+      "x": -0.00381,
+      "y": -0.0035,
+      "z": 0.00381
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Ground"
+    },
+    {
+     "name": "2",
+     "kind": "Leg",
+     "position": {
+      "x": -0.00127,
+      "y": -0.0035,
+      "z": 0.00381
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Input",
+     "maxVoltage": 16
+    },
+    {
+     "name": "3",
+     "kind": "Leg",
+     "position": {
+      "x": 0.00127,
+      "y": -0.0035,
+      "z": 0.00381
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Output"
+    },
+    {
+     "name": "4",
+     "kind": "Leg",
+     "position": {
+      "x": 0.00381,
+      "y": -0.0035,
+      "z": 0.00381
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Input",
+     "maxVoltage": 16
+    },
+    {
+     "name": "5",
+     "kind": "Leg",
+     "position": {
+      "x": 0.00381,
+      "y": -0.0035,
+      "z": -0.00381
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Passive"
+    },
+    {
+     "name": "6",
+     "kind": "Leg",
+     "position": {
+      "x": 0.00127,
+      "y": -0.0035,
+      "z": -0.00381
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Input",
+     "maxVoltage": 16
+    },
+    {
+     "name": "7",
+     "kind": "Leg",
+     "position": {
+      "x": -0.00127,
+      "y": -0.0035,
+      "z": -0.00381
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional"
+    },
+    {
+     "name": "8",
+     "kind": "Leg",
+     "position": {
+      "x": -0.00381,
+      "y": -0.0035,
+      "z": -0.00381
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "PowerIn",
+     "maxVoltage": 16
+    }
+   ],
+   "electrical": {
+    "model": "Module",
+    "value": 0,
+    "maxVoltage": 0,
+    "maxCurrent": 0,
+    "polarized": false,
+    "pnp": false,
+    "zener": false,
+    "behavior": "timer555"
+   },
+   "symbol": {
+    "kind": "Module"
+   },
+   "footprint": {
+    "pitchMeters": 0.00254,
+    "pins": [
+     {
+      "pin": "1",
+      "columnOffset": 0,
+      "rowOffset": 0
+     },
+     {
+      "pin": "2",
+      "columnOffset": 1,
+      "rowOffset": 0
+     },
+     {
+      "pin": "3",
+      "columnOffset": 2,
+      "rowOffset": 0
+     },
+     {
+      "pin": "4",
+      "columnOffset": 3,
+      "rowOffset": 0
+     },
+     {
+      "pin": "5",
+      "columnOffset": 3,
+      "rowOffset": 3
+     },
+     {
+      "pin": "6",
+      "columnOffset": 2,
+      "rowOffset": 3
+     },
+     {
+      "pin": "7",
+      "columnOffset": 1,
+      "rowOffset": 3
+     },
+     {
+      "pin": "8",
+      "columnOffset": 0,
+      "rowOffset": 3
+     }
+    ]
+   },
+   "file": "basicos/NE555.glb",
+   "description": "CI NE555 en DIP-8 (9,9 x 6,4): 8 patas a paso 2,54 entre filas 7,62, muesca hacia -y, punto marca el pin 1 (abajo a la izquierda mirando la muesca).",
+   "inferred": false,
+   "sizeMm": [
+    9.9,
+    8.4,
+    10.8
+   ],
+   "minMm": [
+    -4.9,
+    -4.3,
+    -3.5
+   ],
+   "anchors": [],
+   "pivots": [],
+   "properties": {},
+   "bonds": null,
+   "package": "Dip",
+   "bytes": 57404,
+   "aliases": [
+    "temporizador",
+    "timer",
+    "555",
+    "integrado"
+   ]
+  },
+  {
+   "id": "Potenciometro_B10K",
+   "name": "Potenciometro B10K",
+   "category": "basicos",
+   "referencePrefix": "RV",
+   "pins": [
+    {
+     "name": "1",
+     "kind": "Leg",
+     "position": {
+      "x": -0.005,
+      "y": -0.004,
+      "z": 0.009
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "2",
+     "kind": "Leg",
+     "position": {
+      "x": 0.0,
+      "y": -0.004,
+      "z": 0.009
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "3",
+     "kind": "Leg",
+     "position": {
+      "x": 0.005,
+      "y": -0.004,
+      "z": 0.009
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     }
+    }
+   ],
+   "electrical": {
+    "model": "Potentiometer",
+    "value": 10000,
+    "maxVoltage": 0,
+    "maxCurrent": 0,
+    "polarized": false,
+    "pnp": false,
+    "zener": false
+   },
+   "symbol": {
+    "kind": "Module"
+   },
+   "footprint": {
+    "pitchMeters": 0.00254,
+    "pins": [
+     {
+      "pin": "1",
+      "columnOffset": 0,
+      "rowOffset": 0
+     },
+     {
+      "pin": "2",
+      "columnOffset": 2,
+      "rowOffset": 0
+     },
+     {
+      "pin": "3",
+      "columnOffset": 4,
+      "rowOffset": 0
+     }
+    ]
+   },
+   "file": "basicos/Potenciometro_B10K.glb",
+   "description": "Potenciometro rotativo B10K (tipo WH148/RV16) acostado, eje hacia +z: base de fenolico marron Ø16 x 1,4 con lengueta (-y), carcasa de acero plateado Ø16 hasta z=9 con 3 grapas y pestana antirrotacion (+y), texto 'B10K'; buje roscado M7 x 0,75 con arandela y tuerca hexagonal; eje de aluminio Ø6 moleteado de 18 estrias con ranura hasta z=30. 3 terminales planos 1,2 x 0,3 que salen del fenolico por -y y bajan a z=-4 (paso 5). Pines 1 (-x), 2 (cursor), 3 (+x). Origen = base del cuerpo. [salida de terminales inferida]",
+   "inferred": true,
+   "sizeMm": [
+    16.6,
+    17.5,
+    34.0
+   ],
+   "minMm": [
+    -8.3,
+    -9.2,
+    -4.0
+   ],
+   "anchors": [],
+   "pivots": [],
+   "properties": {},
+   "bonds": null,
+   "package": "Other",
+   "bytes": 178600,
+   "aliases": [
+    "potenciómetro",
+    "pot",
+    "perilla"
+   ]
+  },
+  {
    "id": "Protoboard_830",
    "name": "Protoboard 830",
    "category": "basicos",
@@ -100,7 +2834,9 @@
     "value": 0,
     "maxVoltage": 0,
     "maxCurrent": 0,
-    "polarized": false
+    "polarized": false,
+    "pnp": false,
+    "zener": false
    },
    "symbol": {
     "kind": "Ic"
@@ -280,7 +3016,9 @@
     "value": 0,
     "maxVoltage": 0,
     "maxCurrent": 0.05,
-    "polarized": false
+    "polarized": false,
+    "pnp": false,
+    "zener": false
    },
    "symbol": {
     "kind": "Switch"
@@ -311,7 +3049,7 @@
     ]
    },
    "file": "basicos/Pulsador_6x6.glb",
-   "description": "Pulsador táctil 6 x 6 x 5 (cuerpo 6 x 6 x 3,5 negro, placa metálica y botón Ø3,5 hasta z=5), 4 patas paso 6,5 (x) x 4,5 (y) que bajan 3,5 mm. Pines 1 (-x,-y), 2 (-x,+y), 3 (+x,-y), 4 (+x,+y); los pares 1-2 y 3-4 (misma x) están unidos internamente [inferido de Omron B3F — confirmar con multímetro]. Origen = base del cuerpo.",
+   "description": "Pulsador táctil 6 x 6 x 5 (cuerpo 6 x 6 x 3,5 negro, placa metálica y botón ~3,5 hasta z=5), 4 patas paso 6,5 (x) x 4,5 (y) que bajan 3,5 mm. Pines 1 (-x,-y), 2 (-x,+y), 3 (+x,-y), 4 (+x,+y); los pares 1-3 y 2-4 van unidos por dentro (provisional, pendiente de confirmar con multímetro). Origen = base del cuerpo.",
    "inferred": true,
    "sizeMm": [
     7.1,
@@ -344,60 +3082,68 @@
    ]
   },
   {
-   "id": "Potenciometro_B10K",
-   "name": "Potenciometro B10K",
+   "id": "Regulador_7805",
+   "name": "Regulador 7805",
    "category": "basicos",
-   "referencePrefix": "RV",
+   "referencePrefix": "U",
    "pins": [
     {
-     "name": "1",
+     "name": "GND",
      "kind": "Leg",
      "position": {
-      "x": -0.005,
-      "y": -0.004,
-      "z": 0.009
+      "x": 0.0,
+      "y": -0.012,
+      "z": 0.0005
      },
      "direction": {
       "x": 0.0,
       "y": -1.0,
       "z": 0.0
-     }
+     },
+     "role": "Ground"
     },
     {
-     "name": "2",
+     "name": "IN",
      "kind": "Leg",
      "position": {
-      "x": 0.0,
-      "y": -0.004,
-      "z": 0.009
+      "x": -0.00254,
+      "y": -0.012,
+      "z": 0.0005
      },
      "direction": {
       "x": 0.0,
       "y": -1.0,
       "z": 0.0
-     }
+     },
+     "role": "PowerIn",
+     "maxVoltage": 35
     },
     {
-     "name": "3",
+     "name": "OUT",
      "kind": "Leg",
      "position": {
-      "x": 0.005,
-      "y": -0.004,
-      "z": 0.009
+      "x": 0.00254,
+      "y": -0.012,
+      "z": 0.0005
      },
      "direction": {
       "x": 0.0,
       "y": -1.0,
       "z": 0.0
-     }
+     },
+     "role": "PowerOut",
+     "nominalVoltage": 5
     }
    ],
    "electrical": {
-    "model": "Potentiometer",
-    "value": 10000,
+    "model": "Module",
+    "value": 5,
     "maxVoltage": 0,
-    "maxCurrent": 0,
-    "polarized": false
+    "maxCurrent": 1,
+    "polarized": false,
+    "pnp": false,
+    "zener": false,
+    "behavior": "ldo"
    },
    "symbol": {
     "kind": "Module"
@@ -406,45 +3152,45 @@
     "pitchMeters": 0.00254,
     "pins": [
      {
-      "pin": "1",
+      "pin": "GND",
       "columnOffset": 0,
       "rowOffset": 0
      },
      {
-      "pin": "2",
-      "columnOffset": 2,
+      "pin": "IN",
+      "columnOffset": -1,
       "rowOffset": 0
      },
      {
-      "pin": "3",
-      "columnOffset": 4,
+      "pin": "OUT",
+      "columnOffset": 1,
       "rowOffset": 0
      }
     ]
    },
-   "file": "basicos/Potenciometro_B10K.glb",
-   "description": "Potenciometro rotativo B10K (tipo WH148/RV16) acostado, eje hacia +z. 3 terminales que bajan a paso 5 mm. Pines 1 (-x), 2 (cursor), 3 (+x). Origen = base del cuerpo.",
-   "inferred": true,
+   "file": "basicos/Regulador_7805.glb",
+   "description": "Regulador 7805 (5 V) en TO-220 (10,2 x 4,6, pestaña metálica a masa térmica): patas a paso 2,54, orden IN-GND-OUT mirando la cara marcada.",
+   "inferred": false,
    "sizeMm": [
-    16.6,
-    17.5,
-    34.0
+    10.2,
+    4.6,
+    30.8
    ],
    "minMm": [
-    -8.3,
-    -9.2,
-    -4.0
+    -5.1,
+    -2.3,
+    -12.0
    ],
    "anchors": [],
    "pivots": [],
    "properties": {},
    "bonds": null,
    "package": "Other",
-   "bytes": 178600,
+   "bytes": 34388,
    "aliases": [
-    "potenciómetro",
-    "pot",
-    "perilla"
+    "regulador",
+    "5V",
+    "7805"
    ]
   },
   {
@@ -487,7 +3233,9 @@
     "value": 330.0,
     "maxVoltage": 0,
     "maxCurrent": 0,
-    "polarized": false
+    "polarized": false,
+    "pnp": false,
+    "zener": false
    },
    "symbol": {
     "kind": "Resistor"
@@ -570,7 +3318,9 @@
     "value": 1000.0,
     "maxVoltage": 0,
     "maxCurrent": 0,
-    "polarized": false
+    "polarized": false,
+    "pnp": false,
+    "zener": false
    },
    "symbol": {
     "kind": "Resistor"
@@ -612,6 +3362,715 @@
    "package": "Other",
    "bytes": 78460,
    "aliases": null
+  },
+  {
+   "id": "L298N",
+   "name": "L298N",
+   "category": "drivers",
+   "referencePrefix": "U",
+   "pins": [
+    {
+     "name": "12V",
+     "kind": "Terminal",
+     "position": {
+      "x": -0.016,
+      "y": 0.0054,
+      "z": 0.0218
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 0.0,
+      "z": 1.0
+     },
+     "role": "PowerIn",
+     "maxVoltage": 35
+    },
+    {
+     "name": "5V",
+     "kind": "Terminal",
+     "position": {
+      "x": -0.006,
+      "y": 0.0054,
+      "z": 0.0218
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 0.0,
+      "z": 1.0
+     },
+     "role": "PowerOut",
+     "maxVoltage": 5.5,
+     "nominalVoltage": 5
+    },
+    {
+     "name": "ENA",
+     "kind": "Male",
+     "position": {
+      "x": 0.0035,
+      "y": 0.0101,
+      "z": 0.0175
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     },
+     "role": "Input",
+     "maxVoltage": 7
+    },
+    {
+     "name": "ENB",
+     "kind": "Male",
+     "position": {
+      "x": 0.0162,
+      "y": 0.0101,
+      "z": 0.0175
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     },
+     "role": "Input",
+     "maxVoltage": 7
+    },
+    {
+     "name": "GND",
+     "kind": "Terminal",
+     "position": {
+      "x": -0.011,
+      "y": 0.0054,
+      "z": 0.0218
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 0.0,
+      "z": 1.0
+     },
+     "role": "Ground"
+    },
+    {
+     "name": "IN1",
+     "kind": "Male",
+     "position": {
+      "x": 0.00604,
+      "y": 0.0101,
+      "z": 0.0175
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     },
+     "role": "Input",
+     "maxVoltage": 7
+    },
+    {
+     "name": "IN2",
+     "kind": "Male",
+     "position": {
+      "x": 0.00858,
+      "y": 0.0101,
+      "z": 0.0175
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     },
+     "role": "Input",
+     "maxVoltage": 7
+    },
+    {
+     "name": "IN3",
+     "kind": "Male",
+     "position": {
+      "x": 0.01112,
+      "y": 0.0101,
+      "z": 0.0175
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     },
+     "role": "Input",
+     "maxVoltage": 7
+    },
+    {
+     "name": "IN4",
+     "kind": "Male",
+     "position": {
+      "x": 0.01366,
+      "y": 0.0101,
+      "z": 0.0175
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     },
+     "role": "Input",
+     "maxVoltage": 7
+    },
+    {
+     "name": "OUT1",
+     "kind": "Terminal",
+     "position": {
+      "x": -0.0218,
+      "y": 0.0054,
+      "z": -0.0055
+     },
+     "direction": {
+      "x": -1.0,
+      "y": 0.0,
+      "z": 0.0
+     },
+     "role": "Output"
+    },
+    {
+     "name": "OUT2",
+     "kind": "Terminal",
+     "position": {
+      "x": -0.0218,
+      "y": 0.0054,
+      "z": -0.0105
+     },
+     "direction": {
+      "x": -1.0,
+      "y": 0.0,
+      "z": 0.0
+     },
+     "role": "Output"
+    },
+    {
+     "name": "OUT3",
+     "kind": "Terminal",
+     "position": {
+      "x": 0.0218,
+      "y": 0.0054,
+      "z": -0.0055
+     },
+     "direction": {
+      "x": 1.0,
+      "y": 0.0,
+      "z": 0.0
+     },
+     "role": "Output"
+    },
+    {
+     "name": "OUT4",
+     "kind": "Terminal",
+     "position": {
+      "x": 0.0218,
+      "y": 0.0054,
+      "z": -0.0105
+     },
+     "direction": {
+      "x": 1.0,
+      "y": 0.0,
+      "z": 0.0
+     },
+     "role": "Output"
+    }
+   ],
+   "electrical": {
+    "model": "Module",
+    "value": 0,
+    "maxVoltage": 35,
+    "maxCurrent": 2,
+    "polarized": false,
+    "pnp": false,
+    "zener": false,
+    "behavior": "hbridge"
+   },
+   "symbol": {
+    "kind": "Module"
+   },
+   "footprint": null,
+   "file": "drivers/L298N.glb",
+   "description": "Driver de motores L298N: PCB roja 43x43x1,6 (4 agujeros O3 a 38x38), L298 Multiwatt15 de pie con disipador negro 23x15x25 (5 aletas), bornes azules OUT1/OUT2 (boca -x), OUT3/OUT4 (boca +x) y 12V/GND/5V (boca -y) paso 5, header ENA IN1 IN2 IN3 IN4 ENB hacia +z (tip z=10,1) con jumpers en ENA/ENB y jumper 5V-EN, LED rojo. Posicion exacta de diodos/condensadores [inferida].",
+   "inferred": true,
+   "sizeMm": [
+    43.8,
+    43.4,
+    27.4
+   ],
+   "minMm": [
+    -21.9,
+    -21.9,
+    -0.8
+   ],
+   "anchors": [],
+   "pivots": [],
+   "properties": {},
+   "bonds": null,
+   "package": "Other",
+   "bytes": 313228,
+   "aliases": [
+    "puente H",
+    "driver de motor"
+   ]
+  },
+  {
+   "id": "PC817_x2",
+   "name": "PC817 x2",
+   "category": "drivers",
+   "referencePrefix": "U",
+   "pins": [
+    {
+     "name": "+12",
+     "kind": "Terminal",
+     "position": {
+      "x": -0.014,
+      "y": 0.005,
+      "z": -0.01275
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 0.0,
+      "z": -1.0
+     },
+     "role": "PowerIn",
+     "maxVoltage": 30
+    },
+    {
+     "name": "3V3",
+     "kind": "Male",
+     "position": {
+      "x": -0.00126,
+      "y": 0.0101,
+      "z": 0.01
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     },
+     "role": "PowerIn",
+     "maxVoltage": 5.5
+    },
+    {
+     "name": "GND",
+     "kind": "Male",
+     "position": {
+      "x": -0.0038,
+      "y": 0.0101,
+      "z": 0.01
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     },
+     "role": "Ground"
+    },
+    {
+     "name": "IN1",
+     "kind": "Terminal",
+     "position": {
+      "x": -0.009,
+      "y": 0.005,
+      "z": -0.01275
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 0.0,
+      "z": -1.0
+     },
+     "role": "Input"
+    },
+    {
+     "name": "IN2",
+     "kind": "Terminal",
+     "position": {
+      "x": -0.004,
+      "y": 0.005,
+      "z": -0.01275
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 0.0,
+      "z": -1.0
+     },
+     "role": "Input"
+    },
+    {
+     "name": "OUT1",
+     "kind": "Male",
+     "position": {
+      "x": 0.00128,
+      "y": 0.0101,
+      "z": 0.01
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     },
+     "role": "Output"
+    },
+    {
+     "name": "OUT2",
+     "kind": "Male",
+     "position": {
+      "x": 0.00382,
+      "y": 0.0101,
+      "z": 0.01
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     },
+     "role": "Output"
+    }
+   ],
+   "electrical": {
+    "model": "Module",
+    "value": 0,
+    "maxVoltage": 0,
+    "maxCurrent": 0,
+    "polarized": false,
+    "pnp": false,
+    "zener": false,
+    "behavior": "optocoupler"
+   },
+   "symbol": {
+    "kind": "Module"
+   },
+   "footprint": null,
+   "file": "drivers/PC817_x2.glb",
+   "description": "Placa con 2 optoacopladores PC817 y bornes (sensores 12 V a 3,3 V)",
+   "inferred": false,
+   "sizeMm": [
+    40.0,
+    30.0,
+    13.6
+   ],
+   "minMm": [
+    -20.0,
+    -15.0,
+    -1.4
+   ],
+   "anchors": [],
+   "pivots": [],
+   "properties": {},
+   "bonds": null,
+   "package": "Other",
+   "bytes": 72508,
+   "aliases": [
+    "optoacoplador"
+   ]
+  },
+  {
+   "id": "TB6612FNG",
+   "name": "TB6612FNG",
+   "category": "drivers",
+   "referencePrefix": "U",
+   "pins": [
+    {
+     "name": "AIN1",
+     "kind": "Male",
+     "position": {
+      "x": -0.0089,
+      "y": 0.0101,
+      "z": 0.00381
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     },
+     "role": "Input",
+     "maxVoltage": 5.5
+    },
+    {
+     "name": "AIN2",
+     "kind": "Male",
+     "position": {
+      "x": -0.0089,
+      "y": 0.0101,
+      "z": 0.00635
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     },
+     "role": "Input",
+     "maxVoltage": 5.5
+    },
+    {
+     "name": "AO1",
+     "kind": "Male",
+     "position": {
+      "x": 0.0089,
+      "y": 0.0101,
+      "z": 0.00127
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     },
+     "role": "Output"
+    },
+    {
+     "name": "AO2",
+     "kind": "Male",
+     "position": {
+      "x": 0.0089,
+      "y": 0.0101,
+      "z": -0.00127
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     },
+     "role": "Output"
+    },
+    {
+     "name": "BIN1",
+     "kind": "Male",
+     "position": {
+      "x": -0.0089,
+      "y": 0.0101,
+      "z": -0.00127
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     },
+     "role": "Input",
+     "maxVoltage": 5.5
+    },
+    {
+     "name": "BIN2",
+     "kind": "Male",
+     "position": {
+      "x": -0.0089,
+      "y": 0.0101,
+      "z": -0.00381
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     },
+     "role": "Input",
+     "maxVoltage": 5.5
+    },
+    {
+     "name": "BO1",
+     "kind": "Male",
+     "position": {
+      "x": 0.0089,
+      "y": 0.0101,
+      "z": -0.00635
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     },
+     "role": "Output"
+    },
+    {
+     "name": "BO2",
+     "kind": "Male",
+     "position": {
+      "x": 0.0089,
+      "y": 0.0101,
+      "z": -0.00381
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     },
+     "role": "Output"
+    },
+    {
+     "name": "GND_L",
+     "kind": "Male",
+     "position": {
+      "x": -0.0089,
+      "y": 0.0101,
+      "z": -0.00889
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     },
+     "role": "Ground"
+    },
+    {
+     "name": "GND_P",
+     "kind": "Male",
+     "position": {
+      "x": 0.0089,
+      "y": 0.0101,
+      "z": 0.00381
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     },
+     "role": "Ground"
+    },
+    {
+     "name": "GND_P2",
+     "kind": "Male",
+     "position": {
+      "x": 0.0089,
+      "y": 0.0101,
+      "z": -0.00889
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     },
+     "role": "Ground"
+    },
+    {
+     "name": "PWMA",
+     "kind": "Male",
+     "position": {
+      "x": -0.0089,
+      "y": 0.0101,
+      "z": 0.00889
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     },
+     "role": "Input",
+     "maxVoltage": 5.5
+    },
+    {
+     "name": "PWMB",
+     "kind": "Male",
+     "position": {
+      "x": -0.0089,
+      "y": 0.0101,
+      "z": -0.00635
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     },
+     "role": "Input",
+     "maxVoltage": 5.5
+    },
+    {
+     "name": "STBY",
+     "kind": "Male",
+     "position": {
+      "x": -0.0089,
+      "y": 0.0101,
+      "z": 0.00127
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     },
+     "role": "Input",
+     "maxVoltage": 5.5
+    },
+    {
+     "name": "VCC",
+     "kind": "Male",
+     "position": {
+      "x": 0.0089,
+      "y": 0.0101,
+      "z": 0.00635
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     },
+     "role": "PowerIn",
+     "maxVoltage": 5.5
+    },
+    {
+     "name": "VM",
+     "kind": "Male",
+     "position": {
+      "x": 0.0089,
+      "y": 0.0101,
+      "z": 0.00889
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     },
+     "role": "PowerIn",
+     "maxVoltage": 15
+    }
+   ],
+   "electrical": {
+    "model": "Module",
+    "value": 0,
+    "maxVoltage": 15,
+    "maxCurrent": 1.2,
+    "polarized": false,
+    "pnp": false,
+    "zener": false,
+    "behavior": "hbridge"
+   },
+   "symbol": {
+    "kind": "Module"
+   },
+   "footprint": null,
+   "file": "drivers/TB6612FNG.glb",
+   "description": "Puente H doble TB6612FNG (Pololu #713) (detallada en Blender, más que en el visor)",
+   "inferred": false,
+   "sizeMm": [
+    20.3,
+    20.3,
+    11.5
+   ],
+   "minMm": [
+    -10.2,
+    -10.2,
+    -1.4
+   ],
+   "anchors": [],
+   "pivots": [
+    {
+     "name": "chip",
+     "position": {
+      "x": 0.0,
+      "y": 0.0,
+      "z": 0.0
+     }
+    }
+   ],
+   "properties": {},
+   "bonds": [
+    [
+     "GND_L",
+     "GND_P",
+     "GND_P2"
+    ]
+   ],
+   "package": "Other",
+   "bytes": 226676,
+   "aliases": [
+    "puente H",
+    "driver de motor"
+   ]
   },
   {
    "id": "ESP32_DevKit_30P",
@@ -1108,7 +4567,9 @@
     "value": 3.3,
     "maxVoltage": 3.6,
     "maxCurrent": 0.04,
-    "polarized": false
+    "polarized": false,
+    "pnp": false,
+    "zener": false
    },
    "symbol": {
     "kind": "Module"
@@ -1357,178 +4818,6 @@
    ]
   },
   {
-   "id": "Fuente_12V_5A",
-   "name": "Fuente 12V 5A",
-   "category": "alimentacion",
-   "referencePrefix": "V",
-   "pins": [
-    {
-     "name": "+V1",
-     "kind": "Terminal",
-     "position": {
-      "x": 0.05,
-      "y": 0.0161,
-      "z": -0.019
-     },
-     "direction": {
-      "x": 1.0,
-      "y": 0.0,
-      "z": 0.0
-     },
-     "role": "PowerOut",
-     "nominalVoltage": 12
-    },
-    {
-     "name": "+V2",
-     "kind": "Terminal",
-     "position": {
-      "x": 0.05,
-      "y": 0.0161,
-      "z": -0.0285
-     },
-     "direction": {
-      "x": 1.0,
-      "y": 0.0,
-      "z": 0.0
-     },
-     "role": "PowerOut",
-     "nominalVoltage": 12
-    },
-    {
-     "name": "-V1",
-     "kind": "Terminal",
-     "position": {
-      "x": 0.05,
-      "y": 0.0161,
-      "z": 0.0
-     },
-     "direction": {
-      "x": 1.0,
-      "y": 0.0,
-      "z": 0.0
-     },
-     "role": "Ground"
-    },
-    {
-     "name": "-V2",
-     "kind": "Terminal",
-     "position": {
-      "x": 0.05,
-      "y": 0.0161,
-      "z": -0.0095
-     },
-     "direction": {
-      "x": 1.0,
-      "y": 0.0,
-      "z": 0.0
-     },
-     "role": "Ground"
-    },
-    {
-     "name": "L",
-     "kind": "Terminal",
-     "position": {
-      "x": 0.05,
-      "y": 0.0161,
-      "z": 0.0285
-     },
-     "direction": {
-      "x": 1.0,
-      "y": 0.0,
-      "z": 0.0
-     }
-    },
-    {
-     "name": "N",
-     "kind": "Terminal",
-     "position": {
-      "x": 0.05,
-      "y": 0.0161,
-      "z": 0.019
-     },
-     "direction": {
-      "x": 1.0,
-      "y": 0.0,
-      "z": 0.0
-     }
-    },
-    {
-     "name": "PE",
-     "kind": "Terminal",
-     "position": {
-      "x": 0.05,
-      "y": 0.0161,
-      "z": 0.0095
-     },
-     "direction": {
-      "x": 1.0,
-      "y": 0.0,
-      "z": 0.0
-     }
-    }
-   ],
-   "electrical": {
-    "model": "Supply",
-    "value": 12,
-    "maxVoltage": 0,
-    "maxCurrent": 5,
-    "polarized": false
-   },
-   "symbol": {
-    "kind": "Source"
-   },
-   "footprint": null,
-   "file": "alimentacion/Fuente_12V_5A.glb",
-   "description": "Fuente 12 V 5 A (60 W) de caja metalica, generica S-60-12 (ahorro 2026-10-24, reemplaza a la LRS-150-12)",
-   "inferred": false,
-   "sizeMm": [
-    110.5,
-    78.0,
-    36.0
-   ],
-   "minMm": [
-    -55.0,
-    -39.0,
-    0.0
-   ],
-   "anchors": [
-    {
-     "name": "tornillo_1",
-     "position": {
-      "x": -0.035,
-      "y": 0.0,
-      "z": 0.024
-     }
-    },
-    {
-     "name": "tornillo_2",
-     "position": {
-      "x": -0.035,
-      "y": 0.0,
-      "z": -0.024
-     }
-    }
-   ],
-   "pivots": [
-    {
-     "name": "tapa",
-     "position": {
-      "x": 0.0,
-      "y": 0.0,
-      "z": 0.0
-     }
-    }
-   ],
-   "properties": {},
-   "bonds": null,
-   "package": "Other",
-   "bytes": 108544,
-   "aliases": [
-    "alimentación",
-    "adaptador"
-   ]
-  },
-  {
    "id": "FC-51",
    "name": "FC-51",
    "category": "sensores",
@@ -1586,7 +4875,9 @@
     "value": 0,
     "maxVoltage": 0,
     "maxCurrent": 0,
-    "polarized": false
+    "polarized": false,
+    "pnp": false,
+    "zener": false
    },
    "symbol": {
     "kind": "Module"

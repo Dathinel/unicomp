@@ -11,7 +11,7 @@ public class CatalogSearchTests
 
     // Las diez consultas del «Terminado» de B1 (y las que la tabla de sinónimos y los alias prometen).
     [Theory]
-    [InlineData("led", "LED_5mm_Rojo")]
+    [InlineData("led", "LED_5mm_Rojo;LED_RGB_5mm")]
     [InlineData("resistor", "Resistencia_1k;Resistencia_330")]
     [InlineData("R", "Resistencia_1k;Resistencia_330")]
     [InlineData("330", "Resistencia_330")]
