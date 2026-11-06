@@ -67,6 +67,23 @@ internal sealed partial class TitleBar : UserControl
         RecentMenu.IsEnabled = paths.Count > 0;
     }
 
+    /// <summary>Guía › Guías instaladas: una entrada por guía de la carpeta de guías (el nombre del archivo en la pista); vacío, el submenú queda apagado.</summary>
+    public void ShowGuides(IReadOnlyList<Views.Catalog.Logic.InstalledGuide> guides, Action<string> open)
+    {
+        ArgumentNullException.ThrowIfNull(guides);
+        ArgumentNullException.ThrowIfNull(open);
+        GuidesMenu.Items.Clear();
+        foreach (var guide in guides)
+        {
+            var item = new MenuFlyoutItem { Text = guide.Title };
+            ToolTipService.SetToolTip(item, Path.GetFileName(guide.Path));
+            item.Click += (_, _) => open(guide.Path);
+            GuidesMenu.Items.Add(item);
+        }
+
+        GuidesMenu.IsEnabled = guides.Count > 0;
+    }
+
     public void SetHistory(bool canUndo, bool canRedo)
     {
         UndoItem.IsEnabled = canUndo;

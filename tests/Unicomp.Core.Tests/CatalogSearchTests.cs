@@ -12,8 +12,8 @@ public class CatalogSearchTests
     // Las diez consultas del «Terminado» de B1 (y las que la tabla de sinónimos y los alias prometen).
     [Theory]
     [InlineData("led", "LED_5mm_Rojo")]
-    [InlineData("resistor", "Resistencia_330")]
-    [InlineData("R", "Resistencia_330")]
+    [InlineData("resistor", "Resistencia_1k;Resistencia_330")]
+    [InlineData("R", "Resistencia_1k;Resistencia_330")]
     [InlineData("330", "Resistencia_330")]
     [InlineData("pulsador", "Pulsador_6x6")]
     [InlineData("Botón", "Pulsador_6x6")]
@@ -27,7 +27,7 @@ public class CatalogSearchTests
     [InlineData("rojo led", "LED_5mm_Rojo")]
     [InlineData("xyz", "")]
     public void Queries_return_the_expected_component(string query, string expected) =>
-        Assert.Equal(expected.Length == 0 ? [] : [expected], Ids(Exported, query));
+        Assert.Equal(expected.Split(';', StringSplitOptions.RemoveEmptyEntries), Ids(Exported, query));
 
     [Fact]
     public void Empty_query_returns_everything() => Assert.Equal(Exported.Components.Count, Ids(Exported, "  ").Length);

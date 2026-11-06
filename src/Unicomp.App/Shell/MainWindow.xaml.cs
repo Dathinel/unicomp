@@ -69,6 +69,7 @@ internal sealed partial class MainWindow : Window, IShellHost
         SetUpSelfTest(selfTest, measure);
         SetView(_settings.Current.DefaultView);
         ShowRecentFiles();
+        ShowInstalledGuides();
         SetUpAutosave();
         if (!selfTest && !measure)
         {

@@ -92,7 +92,7 @@ Sin tecla de fábrica: Velocidad: tiempo real, Velocidad ×0,1, Velocidad: lo m�
 | Paso siguiente | Ctrl+→ |
 | Paso anterior | Ctrl+← |
 
-Sin tecla de fábrica: Abrir guía…, Reiniciar guía, Validar guía….
+Sin tecla de fábrica: Abrir guía…, Reiniciar guía, Mostrar dónde va lo del paso, Validar guía….
 
 ## Ayuda
 

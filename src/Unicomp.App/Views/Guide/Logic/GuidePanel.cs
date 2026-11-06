@@ -48,8 +48,8 @@ public static class GuidePanel
     /// <summary>Encabezado de la lista de avisos del paso «comprobar»: con errores no se termina.</summary>
     public static string CheckText(int warnings, int errors) =>
         warnings == 0 ? "Sin avisos: el montaje está bien."
-        : errors > 0 ? $"{Plural(errors, "error")} por arreglar: con errores no se puede terminar."
-        : $"{Plural(warnings, "aviso")} sin errores: se puede terminar.";
+        : errors > 0 ? $"{Plural(errors, "error", "errores")} por arreglar: con errores no se puede terminar."
+        : $"{Plural(warnings, "aviso", "avisos")} sin errores: se puede terminar.";
 
     public static string StatusText(GuideProgress progress, int step)
     {
@@ -59,5 +59,5 @@ public static class GuidePanel
             : "Pendiente: lo marcado en magenta en el 3D y en el esquema.";
     }
 
-    private static string Plural(int count, string noun) => $"{count} {noun}{(count == 1 ? "" : "es")}";
+    private static string Plural(int count, string singular, string plural) => $"{count} {(count == 1 ? singular : plural)}";
 }

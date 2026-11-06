@@ -1,8 +1,10 @@
+using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Rodaje.App.Services;
 using Rodaje.App.Services.Crashes;
 using System.Runtime.InteropServices.WindowsRuntime;
 using Unicomp.App.Services.Documents;
+using Unicomp.App.Theme;
 using Unicomp.App.Views.Canvas;
 using Unicomp.Core.Guides;
 using Unicomp.Core.Nets;
@@ -143,6 +145,9 @@ internal sealed partial class MainWindow
     }
 
     private void ShowRecentFiles() => TitleBar.ShowRecent(_settings.Current.RecentFiles, path => UiTask.Run(OpenRecentAsync(path)));
+
+    /// <summary>Guía › Guías instaladas: las de la carpeta de guías (dist\guias publicadas; en desarrollo, las del repo).</summary>
+    private void ShowInstalledGuides() => TitleBar.ShowGuides(Views.Catalog.Logic.GuideIndex.Installed(EditorServices.GuidesDirectory), OpenGuideFile);
 
     /// <summary>Guarda el montaje que hay delante al pedirlo: si mientras se elige la ruta o se pinta la miniatura termina Nuevo u otra apertura, no se escribe.</summary>
     private async Task SaveAsync(bool saveAs)
@@ -293,6 +298,7 @@ internal sealed partial class MainWindow
             }
 
             session.OpenGuide(guide, path);
+            ShowGuideTab();
             Refresh($"Guía «{guide.Title}» abierta: sigue los pasos del panel de la derecha.");
         }
         catch (Exception ex) when (ex is IOException or System.Text.Json.JsonException or FormatException or KeyNotFoundException)
@@ -343,5 +349,47 @@ internal sealed partial class MainWindow
         picker.FileTypeChoices.Add(description, new List<string> { extension });
         WinRT.Interop.InitializeWithWindow.Initialize(picker, _hwnd);
         return (await picker.PickSaveFileAsync())?.Path;
+    }
+
+    /// <summary>Guía › Validar guía… (diseno.md §3.5): revisa un JSON de guía escrito a mano y enseña cada fallo con su línea; sin fallos, ofrece abrirla.</summary>
+    private async Task ValidateGuideAsync()
+    {
+        if (Session is not { } session || await PickOpenAsync(".json") is not { } path)
+        {
+            return;
+        }
+
+        List<GuideError> errors;
+        try
+        {
+            errors = GuideValidator.Validate(await File.ReadAllTextAsync(path), session.Views.Catalog, session.Views.Layout.Board ?? BreadboardKind.Points830);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            App.WriteError(ex.ToString());
+            Notify(NotificationSeverity.Error, "No se pudo leer la guía", ex.Message);
+            return;
+        }
+
+        if (errors.Count == 0)
+        {
+            Notify(NotificationSeverity.Success, "Guía correcta", $"«{Path.GetFileName(path)}» no tiene fallos.", new NotificationAction("Abrir", () => OpenGuideFile(path)));
+            return;
+        }
+
+        var list = new StackPanel { Spacing = 6 };
+        foreach (var error in errors)
+        {
+            list.Children.Add(new TextBlock { Text = error.ToString(), Style = ThemeResources.Style("BodyTextStyle"), TextWrapping = TextWrapping.Wrap, IsTextSelectionEnabled = true });
+        }
+
+        var dialog = new ContentDialog
+        {
+            XamlRoot = Content.XamlRoot,
+            Title = $"Validar guía: {errors.Count} {(errors.Count == 1 ? "fallo" : "fallos")}",
+            Content = new ScrollViewer { Content = list, MaxHeight = 400 },
+            CloseButtonText = "Cerrar",
+        };
+        await DialogGate.ShowAsync(dialog);
     }
 }

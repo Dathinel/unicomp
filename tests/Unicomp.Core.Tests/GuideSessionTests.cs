@@ -192,8 +192,8 @@ public class GuideSessionTests
         Assert.Equal(new Hole("f", 10), holes["3"]);
         Assert.Equal(new Hole("f", 8), holes["4"]);
         Assert.NotEqual(board.NetOf(holes["1"]), board.NetOf(holes["2"]));
-        // Recto, las patas 1 y 2 (a 4,5 mm) no caen a medio paso de ningún hueco: la guía vieja era imposible.
-        Assert.Contains(AutoPlace3D.PinHoles(board, AutoPlace3D.PlacementAt(board, def, "S1", new Hole("j", 10), 0), def), x => !board.IsValid(x.Hole));
+        // Recto en el mismo hueco de la guía, las patas 2 y 4 (a 4,5 mm) caen en el canal: la guía vieja era imposible.
+        Assert.Contains(AutoPlace3D.PinHoles(board, AutoPlace3D.PlacementAt(board, def, "S1", new Hole("e", 10), 0), def), x => !board.IsValid(x.Hole));
         var shipped = GuideJson.ReadFile(Path.Combine(RepositoryRoot(), "guias", "led-con-pulsador.json")).Steps[0];
         Assert.Equal(("e10", 90), (shipped.SuggestedHole, shipped.Rotation));
     }

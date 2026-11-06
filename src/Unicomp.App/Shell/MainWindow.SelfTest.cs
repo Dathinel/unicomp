@@ -212,7 +212,8 @@ internal sealed partial class MainWindow
             string bench = await SelfTestBenchAsync(Path.Combine(dist, "autoprueba-sin-banco.png"));
             string unplaced = await SelfTestUnplacedAsync();
             string warnings = await SelfTestWarningsAsync(Path.Combine(dist, "autoprueba-avisos.png"));
-            string report = $"gpu: {Canvas.Assembly.AdapterName}\ncuadros: {Canvas.Assembly.FramesPainted}\ntriangulos: {Canvas.Assembly.Triangles}\nms: {_selfTest!.ElapsedMilliseconds}\npng: {width}x{height}\n{alpha}{notices}{views}{arrange}{_selfTestCatalog}{sheet}{thumbnails}{catalog}{autosave}{fc51}{theme}{inspector}{wires}{legs}{bench}{unplaced}{warnings}{_selfTestReport}";
+            string guides = SelfTestGuides();
+            string report = $"gpu: {Canvas.Assembly.AdapterName}\ncuadros: {Canvas.Assembly.FramesPainted}\ntriangulos: {Canvas.Assembly.Triangles}\nms: {_selfTest!.ElapsedMilliseconds}\npng: {width}x{height}\n{alpha}{notices}{views}{arrange}{_selfTestCatalog}{sheet}{thumbnails}{catalog}{autosave}{fc51}{theme}{inspector}{wires}{legs}{bench}{unplaced}{warnings}{guides}{_selfTestReport}";
             File.WriteAllText(Path.Combine(dist, "autoprueba.txt"), report);
             Environment.Exit(0);
         }
@@ -958,6 +959,55 @@ internal sealed partial class MainWindow
         ShowInspectorTab();
         return $"avisos: «{text.Title}» con qué/por qué/cómo, arreglado con {resistor.Reference} en serie ({snapshot.Current(led) * 1000:0.0} mA, LED {snapshot.Leds[led].State}); captura {w}x{h}\n";
     }
+
+    /// <summary>
+    /// C2, al final y sobre un montaje vacío por guía: cada una de las instaladas se termina haciendo solo lo que el panel
+    /// ofrece («Colocar», cablear lo que el paso pide con su color, «Siguiente»), y el validador señala los 5 fallos de una
+    /// guía sembrada con su línea (Guía › Validar guía…).
+    /// </summary>
+    private string SelfTestGuides()
+    {
+        var session = Session!;
+        var installed = Views.Catalog.Logic.GuideIndex.Installed(EditorServices.GuidesDirectory);
+        var titles = new List<string>();
+        foreach (var entry in installed)
+        {
+            session.Clear();
+            var guide = GuideJson.ReadFile(entry.Path);
+            int reached = Views.Guide.Logic.GuideReplay.Run(session, guide);
+            var progress = session.GuideProgress;
+            if (progress is null || !progress.Complete || reached != guide.Steps.Count - 1 || progress.Extra.Count != 0)
+            {
+                throw new InvalidDataException($"Autoprueba: «{guide.Title}» llegó al paso {reached + 1} de {guide.Steps.Count} siguiendo solo el panel (completa {progress?.Complete}, falta {string.Join("; ", progress?.Missing ?? [])}, sobra {string.Join("; ", progress?.Extra ?? [])}).");
+            }
+
+            titles.Add($"{guide.Title} ({guide.Steps.Count} pasos)");
+        }
+
+        var errors = GuideValidator.Validate(SeededBrokenGuide, session.Views.Catalog, session.Views.Layout.Board ?? BreadboardKind.Points830);
+        if (errors.Count != 5 || errors.Any(e => e.Line <= 0))
+        {
+            throw new InvalidDataException($"Autoprueba: el validador dio {errors.Count} fallos sobre la guía sembrada ({string.Join(" | ", errors)}): se esperaban 5 con línea.");
+        }
+
+        return $"guias: {installed.Count} instaladas terminadas siguiendo solo el panel ({string.Join(" · ", titles)}); validador: 5 fallos con línea\n";
+    }
+
+    // Guía rota a propósito contra el catálogo real: un componente que no existe, un hueco fuera de la 830, una referencia sin colocar, un pin inventado y un color fuera de la paleta.
+    private const string SeededBrokenGuide = """
+        {
+          "title": "Rota a propósito",
+          "steps": [
+            { "kind": "Place", "text": "LED que no existe.", "reference": "D1", "definitionId": "led_inventado" },
+            { "kind": "Place", "text": "Resistencia fuera.", "reference": "R1", "definitionId": "Resistencia_330", "suggestedHole": "c99" },
+            { "kind": "Place", "text": "Fuente.", "reference": "V1", "definitionId": "Fuente_12V_5A" },
+            { "kind": "Connect", "text": "Sin colocar.", "from": "R9.1", "to": "V1.+V1" },
+            { "kind": "Connect", "text": "Pin inventado.", "from": "R1.2", "to": "V1.X" },
+            { "kind": "Connect", "text": "Color raro.", "from": "R1.1", "to": "V1.-V1", "color": "fucsia" },
+            { "kind": "Check", "text": "Fin." }
+          ]
+        }
+        """;
 
     /// <summary>La ventana tal como la compone Windows (PrintWindow con el SwapChainPanel incluido): no depende de qué haya encima.</summary>
     private byte[] CaptureWindow(out int width, out int height)
