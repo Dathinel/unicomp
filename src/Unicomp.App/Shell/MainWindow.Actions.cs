@@ -293,6 +293,7 @@ internal sealed partial class MainWindow
             case "file.exportPng": UiTask.Run(ExportPngAsync()); break;
             case "file.exportSvg": UiTask.Run(ExportSvgAsync()); break;
             case "file.exportBom": UiTask.Run(ExportBomAsync()); break;
+            case "file.exportMeasurements": UiTask.Run(ExportMeasurementsAsync()); break;
             case "file.exportScopeCsv": UiTask.Run(ExportScopeCsvAsync()); break;
             case "file.copyBom": CopyBom(); break;
             case "file.preferences": UiTask.Run(ShowPreferencesAsync()); break;

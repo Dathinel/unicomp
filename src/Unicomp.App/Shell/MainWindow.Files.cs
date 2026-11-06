@@ -13,7 +13,6 @@ using Unicomp.Core.Schematic;
 using Unicomp.Core.Serialization;
 using Windows.ApplicationModel.DataTransfer;
 using Windows.Graphics.Imaging;
-using Windows.Storage.Pickers;
 using Windows.Storage.Streams;
 
 namespace Unicomp.App.Shell;
@@ -99,8 +98,9 @@ internal sealed partial class MainWindow
             return;
         }
 
-        if (await PickOpenAsync(UnicompFile.Extension) is { } path)
+        if (await PickOpenAsync(UnicompFile.Extension, _settings.Current.LastOpenFolder) is { } path)
         {
+            _settings.Current.LastOpenFolder = Path.GetDirectoryName(path);
             OpenFile(path);
         }
     }
@@ -168,11 +168,13 @@ internal sealed partial class MainWindow
         {
             if (saveAs || path is null)
             {
-                path = await PickSaveAsync("Montaje de Unicomp", UnicompFile.Extension, path is null ? "montaje" : Path.GetFileNameWithoutExtension(path));
+                path = await PickSaveAsync("Montaje de Unicomp", UnicompFile.Extension, path is null ? "montaje" : Path.GetFileNameWithoutExtension(path), _settings.Current.LastSaveFolder);
                 if (path is null)
                 {
                     return;
                 }
+
+                _settings.Current.LastSaveFolder = Path.GetDirectoryName(path);
             }
 
             if (await document.SaveAsync(path, views, CaptureThumbnailAsync) == SaveOutcome.Superseded)
@@ -212,14 +214,15 @@ internal sealed partial class MainWindow
         string? path = null;
         try
         {
-            path = await PickSaveAsync("Esquema SVG", ".svg", "esquema");
+            path = await PickSaveAsync("Esquema SVG", ".svg", "esquema", _settings.Current.LastExportFolder);
             if (path is null)
             {
                 return;
             }
 
-            File.WriteAllText(path, SvgWriter.Write(session.Views.Circuit, session.Views.Schematic, session.Views.Catalog));
-            Hint($"Esquema exportado a {path}.");
+            File.WriteAllText(path, SvgWriter.Write(session.Views.Circuit, session.Views.Schematic, session.Views.Catalog, "none"));
+            _settings.Current.LastExportFolder = Path.GetDirectoryName(path);
+            Hint($"Esquema exportado a {path} (fondo transparente).");
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -227,6 +230,7 @@ internal sealed partial class MainWindow
         }
     }
 
+    /// <summary>PNG de la vista 3D (D4): pregunta si quiere fondo transparente y el tamaño antes de elegir la ruta.</summary>
     private async Task ExportPngAsync()
     {
         if (Session is null || !Canvas.Assembly.Ready)
@@ -234,23 +238,75 @@ internal sealed partial class MainWindow
             return;
         }
 
+        var transparent = new CheckBox { Content = "Fondo transparente", IsChecked = true };
+        var size = new ComboBox { SelectedIndex = 0, MinWidth = 150 };
+        size.Items.Add("Tamaño de pantalla");
+        size.Items.Add("Doble (2×)");
+        var options = new StackPanel { Spacing = 10, Children = { transparent, new TextBlock { Text = "Tamaño de la imagen" }, size } };
+        var dialog = new ContentDialog
+        {
+            XamlRoot = Content.XamlRoot,
+            Title = "Exportar PNG del montaje",
+            Content = options,
+            PrimaryButtonText = "Continuar",
+            CloseButtonText = "Cancelar",
+            DefaultButton = ContentDialogButton.Primary,
+        };
+        DialogGate.ApplyTheme(dialog);
+        if (await DialogGate.ShowAsync(dialog) is not ContentDialogResult.Primary)
+        {
+            return;
+        }
+
         string? path = null;
         try
         {
-            path = await PickSaveAsync("Imagen PNG", ".png", "montaje");
+            path = await PickSaveAsync("Imagen PNG", ".png", "montaje", _settings.Current.LastExportFolder);
             if (path is null)
             {
                 return;
             }
 
+            _settings.Current.LastExportFolder = Path.GetDirectoryName(path);
             int width = Canvas.Assembly.SurfaceWidth, height = Canvas.Assembly.SurfaceHeight;
-            File.WriteAllBytes(path, await PngImage.EncodeAsync(Canvas.Assembly.RenderScene(width, height), width, height, BitmapAlphaMode.Premultiplied));
-            Hint($"Vista 3D exportada a {path} ({width}×{height}, fondo transparente).");
+            if (size.SelectedIndex == 1)
+            {
+                width *= 2;
+                height *= 2;
+            }
+
+            byte[] pixels = Canvas.Assembly.RenderScene(width, height);
+            if (transparent.IsChecked is not true)
+            {
+                FlattenAlpha(pixels, CanvasColor());
+            }
+
+            File.WriteAllBytes(path, await PngImage.EncodeAsync(pixels, width, height, BitmapAlphaMode.Premultiplied));
+            Hint($"Vista 3D exportada a {path} ({width}×{height}{(transparent.IsChecked is true ? ", fondo transparente" : "")}).");
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
         {
             Notify(NotificationSeverity.Error, "No se pudo exportar la vista 3D", $"{path}: {ex.Message}");
         }
+    }
+
+    /// <summary>Compone los píxeles BGRA premultiplicados sobre un color liso (salida 100 % opaca).</summary>
+    private static void FlattenAlpha(byte[] bgra, (byte B, byte G, byte R) background)
+    {
+        for (int i = 0; i + 3 < bgra.Length; i += 4)
+        {
+            int back = 255 - bgra[i + 3];
+            bgra[i] = (byte)(bgra[i] + background.B * back / 255);
+            bgra[i + 1] = (byte)(bgra[i + 1] + background.G * back / 255);
+            bgra[i + 2] = (byte)(bgra[i + 2] + background.R * back / 255);
+            bgra[i + 3] = 255;
+        }
+    }
+
+    private static (byte B, byte G, byte R) CanvasColor()
+    {
+        Windows.UI.Color color = ThemeResources.Color("CanvasColor");
+        return (color.B, color.G, color.R);
     }
 
     /// <summary>«Copiar como tabla» del banco: la lista de materiales en TSV de tres columnas, que Word y Excel pegan como tabla.</summary>
@@ -285,11 +341,12 @@ internal sealed partial class MainWindow
 
         try
         {
-            if (await PickSaveAsync("Lista de materiales (CSV)", ".csv", "lista-de-materiales") is not { } path)
+            if (await PickSaveAsync("Lista de materiales (CSV)", ".csv", "lista-de-materiales", _settings.Current.LastExportFolder) is not { } path)
             {
                 return;
             }
 
+            _settings.Current.LastExportFolder = Path.GetDirectoryName(path);
             var bom = Core.Bom.BillOfMaterials.Build(session.Views.Circuit, session.Views.Layout, session.Views.Catalog);
             File.WriteAllText(path, Core.Bom.BillOfMaterials.Csv(bom), System.Text.Encoding.UTF8);
             Refresh($"Lista de materiales guardada en {Path.GetFileName(path)}: {bom.Components.Sum(l => l.Quantity)} piezas y {bom.Wires.Sum(w => w.Count)} cables.");
@@ -317,11 +374,12 @@ internal sealed partial class MainWindow
 
         try
         {
-            if (await PickSaveAsync("Osciloscopio (CSV)", ".csv", "osciloscopio") is not { } path)
+            if (await PickSaveAsync("Osciloscopio (CSV)", ".csv", "osciloscopio", _settings.Current.LastExportFolder) is not { } path)
             {
                 return;
             }
 
+            _settings.Current.LastExportFolder = Path.GetDirectoryName(path);
             File.WriteAllText(path, ScopeTrace.Csv(session.Live.Scope, session.Live.Step), System.Text.Encoding.UTF8);
             Refresh($"Traza del osciloscopio guardada en {Path.GetFileName(path)} ({session.Live.Scope.Count} muestras).");
         }
@@ -332,10 +390,43 @@ internal sealed partial class MainWindow
         }
     }
 
+    /// <summary>Archivo › Exportar › Medidas CSV… (D4): las medidas anotadas con el multímetro (etiqueta, puntas, lectura y hora).</summary>
+    private async Task ExportMeasurementsAsync()
+    {
+        if (Session is not { } session)
+        {
+            return;
+        }
+
+        if (session.Views.Assembly.Measurements.Count == 0)
+        {
+            Hint("No hay medidas anotadas: con el multímetro (M) toca dos puntas y pulsa «Anotar».");
+            return;
+        }
+
+        try
+        {
+            if (await PickSaveAsync("Medidas anotadas (CSV)", ".csv", "medidas", _settings.Current.LastExportFolder) is not { } path)
+            {
+                return;
+            }
+
+            _settings.Current.LastExportFolder = Path.GetDirectoryName(path);
+            File.WriteAllText(path, MeasurementsCsv.Write(session.Views.Assembly.Measurements), System.Text.Encoding.UTF8);
+            Refresh($"{session.Views.Assembly.Measurements.Count} medidas guardadas en {Path.GetFileName(path)}.");
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            App.WriteError(ex.ToString());
+            Notify(NotificationSeverity.Error, "No se pudo guardar las medidas", ex.Message);
+        }
+    }
+
     private async Task OpenGuideAsync()
     {
-        if (Session is not null && await PickOpenAsync(".json") is { } path)
+        if (Session is not null && await PickOpenAsync(".json", _settings.Current.LastGuideFolder) is { } path)
         {
+            _settings.Current.LastGuideFolder = Path.GetDirectoryName(path);
             OpenGuideFile(path);
         }
     }
@@ -394,30 +485,23 @@ internal sealed partial class MainWindow
         }
     }
 
-    private async Task<string?> PickOpenAsync(string extension)
-    {
-        var picker = new FileOpenPicker { SuggestedStartLocation = PickerLocationId.DocumentsLibrary };
-        picker.FileTypeFilter.Add(extension);
-        WinRT.Interop.InitializeWithWindow.Initialize(picker, _hwnd);
-        return (await picker.PickSingleFileAsync())?.Path;
-    }
+    /// <summary>Diálogo de abrir (IFileOpenDialog por COM): arranca en <paramref name="lastFolder"/> si existe.</summary>
+    private Task<string?> PickOpenAsync(string extension, string? lastFolder = null) =>
+        Task.FromResult(FileDialogs.Open(_hwnd, "Abrir", extension, lastFolder));
 
-    private async Task<string?> PickSaveAsync(string description, string extension, string suggestedName)
-    {
-        var picker = new FileSavePicker { SuggestedStartLocation = PickerLocationId.DocumentsLibrary, SuggestedFileName = suggestedName };
-        picker.FileTypeChoices.Add(description, new List<string> { extension });
-        WinRT.Interop.InitializeWithWindow.Initialize(picker, _hwnd);
-        return (await picker.PickSaveFileAsync())?.Path;
-    }
+    /// <summary>Diálogo de guardar (IFileSaveDialog por COM): arranca en <paramref name="lastFolder"/> si existe; el llamador guarda la carpeta elegida en ajustes.</summary>
+    private Task<string?> PickSaveAsync(string description, string extension, string suggestedName, string? lastFolder = null) =>
+        Task.FromResult(FileDialogs.Save(_hwnd, description, suggestedName, extension, lastFolder, (description, "*" + extension)));
 
     /// <summary>Guía › Validar guía… (diseno.md §3.5): revisa un JSON de guía escrito a mano y enseña cada fallo con su línea; sin fallos, ofrece abrirla.</summary>
     private async Task ValidateGuideAsync()
     {
-        if (Session is not { } session || await PickOpenAsync(".json") is not { } path)
+        if (Session is not { } session || await PickOpenAsync(".json", _settings.Current.LastGuideFolder) is not { } path)
         {
             return;
         }
 
+        _settings.Current.LastGuideFolder = Path.GetDirectoryName(path);
         List<GuideError> errors;
         try
         {

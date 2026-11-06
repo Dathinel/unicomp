@@ -98,7 +98,7 @@ internal sealed partial class MainWindow
     {
         var model = view.Model;
         string suggested = model.Title.Length > 0 ? string.Concat(model.Title.Split(Path.GetInvalidFileNameChars())) : "informe";
-        if (await PickSaveAsync("Informe HTML", ".html", suggested) is not { } path)
+        if (await PickSaveAsync("Informe HTML", ".html", suggested, _settings.Current.LastReportFolder) is not { } path)
         {
             return;
         }
