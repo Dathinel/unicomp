@@ -64,7 +64,7 @@
  "ULN2003": {"aliases": ["driver", "darlington"], "model": "Module", "maxVoltage": 50, "maxCurrent": 0.5, "pins": {"+": {"role": "PowerIn", "maxVoltage": 50}, "re:^IN\\d$": {"role": "Input", "maxVoltage": 30}}},
  "L298N": {"aliases": ["puente H", "driver de motor"], "model": "Module", "maxVoltage": 35, "maxCurrent": 2, "pins": {"12V": {"role": "PowerIn", "maxVoltage": 35}, "5V": {"role": "PowerOut", "nominalVoltage": 5}, "re:^(IN\\d|EN[AB])$": {"role": "Input", "maxVoltage": 7}, "re:^OUT\\d$": {"role": "Output"}}},
  "TB6612FNG": {"aliases": ["puente H", "driver de motor"], "model": "Module", "maxVoltage": 15, "maxCurrent": 1.2, "pins": {"VM": {"role": "PowerIn", "maxVoltage": 15}, "re:^GND_": {"role": "Ground"}, "re:^([AB]IN\\d|PWM[AB]|STBY)$": {"role": "Input", "maxVoltage": 5.5}, "re:^[AB]O\\d$": {"role": "Output"}}},
- "Rele_1CH": {"aliases": ["relé", "relay"], "model": "Module", "prefix": "K", "maxVoltage": 250, "maxCurrent": 10, "pins": {"IN": {"role": "Input", "maxVoltage": 5.5}}},
+ "Rele_1CH": {"aliases": ["relé", "relay"], "model": "Relay", "prefix": "K", "maxVoltage": 250, "maxCurrent": 10, "pins": {"IN": {"role": "Input", "maxVoltage": 5.5}}},
  "Buzzer_12mm": {"aliases": ["zumbador", "altavoz", "pitido"], "model": "Module", "prefix": "BZ", "maxVoltage": 5.5, "maxCurrent": 0.03, "pins": {"+": {"role": "PowerIn", "maxVoltage": 5.5}, "-": {"role": "Ground"}}},
 
  "re:^CI_DIP": {"aliases": ["integrado", "chip", "zócalo"], "package": "Dip"},

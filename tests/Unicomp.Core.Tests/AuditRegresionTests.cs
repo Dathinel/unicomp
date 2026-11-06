@@ -205,4 +205,30 @@ public class AuditRegresionTests
             "un PNP con la base a masa conduce y el colector sube; con NPN quedaría en ~0");
     }
 
+    // ---------- M1: relé ----------
+
+    [Fact]
+    public void Rele_1CH_siguiendo_su_senal_in()
+    {
+        var rele = DefE("rele_1ch", new ElectricalSpec(ElectricalModel.Relay),
+            Pin("COM"), Pin("NC"), Pin("NO"), Pin("VCC", PinRole.PowerIn), Pin("GND", PinRole.Ground), Pin("IN", PinRole.Input));
+        var fuente = TestCatalog.Create().Get("fuente_dc");
+        var catalog = new ComponentCatalog(1, [fuente, rele]);
+        var c = new Circuit.Circuit();
+        c.Components.Add(new ComponentInstance("V1", "fuente_dc"));
+        c.Components.Add(new ComponentInstance("K1", "rele_1ch"));
+        c.Connect(new PinRef("V1", "+"), new PinRef("K1", "IN"));
+        c.Connect(new PinRef("K1", "GND"), new PinRef("V1", "-"));
+        var s = CircuitAnalysis.Simulation(c, catalog);
+        Assert.IsType<Relay>(s.Elements["K1"]);
+        for (int i = 0; i < 40; i++) s.Simulator.Step(1e-3);
+        Assert.True(((Relay)s.Elements["K1"]).Energized);
+        // Sin señal en IN no se energiza.
+        var c2 = new Circuit.Circuit();
+        c2.Components.Add(new ComponentInstance("K1", "rele_1ch"));
+        var s2 = CircuitAnalysis.Simulation(c2, catalog);
+        s2.Simulator.Step(1e-3);
+        Assert.False(((Relay)s2.Elements["K1"]).Energized);
+    }
+
 }
