@@ -9,6 +9,9 @@ public abstract class Composite(params int[] nodes) : Element(nodes)
     /// <summary>Crea las partes una vez conocidos los nodos internos (InternalStart, InternalStart+1, …).</summary>
     protected abstract Element[] CreateParts(int internalStart);
 
+    /// <summary>Las partes creadas en Bind (vacío antes): las leen las pruebas y la instantánea de LEDs.</summary>
+    public IReadOnlyList<Element> Parts => _parts;
+
     internal override int BranchCount => _branches;
     // Las partes no lineales (diodos del zener) marcan el conjunto: sin esto el circuito se resolvería como lineal.
     internal override bool IsNonlinear => _parts.Any(p => p.IsNonlinear);

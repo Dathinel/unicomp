@@ -182,6 +182,16 @@ public sealed class LiveSimulation(ComponentCatalog catalog) : IDisposable
                 leds[reference] = new(d.Burnt ? LedState.Burnt : d.Overloaded ? LedState.Overload : brightness >= 0.05f ? LedState.On : LedState.Off, brightness);
                 if (d.Burnt) burns[reference] = new LedBurn(d.BurntAmps, d.MaxAmps, d.BurntVolts, WarningFixes.MinimumSeriesOhms(d.BurntVolts, d.ForwardVolts, d.MaxAmps));
             }
+            // Los módulos con LEDs dentro (RGB, 7 segmentos, optoacoplador) enseñan el peor de sus diodos.
+            else if (e is Composite { Parts.Count: > 0 } comp)
+            {
+                var ds = comp.Parts.OfType<Diode>().Where(d => d.MaxAmps > 0).ToList();
+                if (ds.Count == 0) continue;
+                var worst = ds.FirstOrDefault(d => d.Burnt) ?? ds.MaxBy(d => d.Current / d.MaxAmps)!;
+                float brightness = (float)Math.Clamp(worst.Current / worst.MaxAmps, 0, 1);
+                leds[reference] = new(worst.Burnt ? LedState.Burnt : worst.Overloaded ? LedState.Overload : brightness >= 0.05f ? LedState.On : LedState.Off, brightness);
+                if (worst.Burnt) burns[reference] = new LedBurn(worst.BurntAmps, worst.MaxAmps, worst.BurntVolts, WarningFixes.MinimumSeriesOhms(worst.BurntVolts, worst.ForwardVolts, worst.MaxAmps));
+            }
         }
         return new SimulationSnapshot(sim.Simulator.Time, converged, sim.Nodes, volts, currents, leds, burns, hot);
     }

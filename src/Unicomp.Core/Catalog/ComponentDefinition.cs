@@ -39,9 +39,10 @@ public sealed record FootprintPin(string Pin, int ColumnOffset, int RowOffset);
 
 public sealed record Footprint(float PitchMeters, IReadOnlyList<FootprintPin> Pins);
 
-/// <summary>Valor y límites para la simulación y los avisos: Value en ohmios, faradios, henrios, voltios (fuente, Vf del LED, umbral del MOSFET) o beta (BJT) según el modelo.</summary>
-/// <summary>Pnp: BJT PNP o MOSFET de canal P (su hermano N va con false). Zener: diodo con clamp en inversa a su tensión (MaxVoltage o Value). Polarized: electrolítico/tántalo.</summary>
-public sealed record ElectricalSpec(ElectricalModel Model, double Value = 0, double MaxVoltage = 0, double MaxCurrent = 0, bool Polarized = false, bool Pnp = false, bool Zener = false);
+/// <summary>Valor y límites para la simulación y los avisos: Value en ohmios, faradios, henrios, voltios (fuente, Vf del LED, umbral del MOSFET, tensión de salida del buck) o beta (BJT) según el modelo.</summary>
+/// <summary>Pnp: BJT PNP o MOSFET de canal P (su hermano N va con false). Zener: diodo con clamp en inversa a su tensión (MaxVoltage o Value). Polarized: electrolítico/tántalo.
+/// Behavior: en un Module, el comportamiento con que lo simula <c>ModuleBehaviors</c> (rgb-led, ldo, hbridge…); null = caja negra (solo «alimentado»).</summary>
+public sealed record ElectricalSpec(ElectricalModel Model, double Value = 0, double MaxVoltage = 0, double MaxCurrent = 0, bool Polarized = false, bool Pnp = false, bool Zener = false, string? Behavior = null);
 
 /// <summary>Ic: n pines sin rótulo; Module: pines rotulados (PinLabels o los nombres de los pines).</summary>
 public sealed record SymbolDefinition(SymbolKind Kind, IReadOnlyList<string>? PinLabels = null);

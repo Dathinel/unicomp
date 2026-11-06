@@ -83,14 +83,14 @@ public static class CircuitAnalysis
         return warnings;
     }
 
-    /// <summary>Componentes sin modelo eléctrico (None, Module, Microcontroller…) solo aportan sus pines de alimentación como fuentes, y solo si alguno de sus PowerIn cuelga de una red con fuente (D-003). La fuente crea una fuente por cada salida con su tierra, y los emisores se resuelven en punto fijo (A8/M2).</summary>
+    /// <summary>Componentes sin modelo eléctrico (None, Module, Microcontroller…) solo aportan sus pines de alimentación como fuentes, y solo si alguno de sus PowerIn cuelga de una red con fuente (D-003). La fuente crea una fuente por cada salida con su tierra, y los emisores se resuelven en punto fijo (A8/M2). Un Module con behavior marca igual su salida como alimentada para el punto fijo, pero no recibe la fuente rígida: su propio elemento ya estampa el regulador/driver.</summary>
     public static CircuitSimulation Simulation(Circuit.Circuit circuit, ComponentCatalog catalog)
     {
         var nodes = Nodes(circuit, catalog);
         var sim = new Simulator(nodes.Count);
         var elements = new Dictionary<string, Element>();
         var powered = new HashSet<int>();
-        var emitters = new List<(ComponentInstance C, List<PinDefinition> Ins, List<PinDefinition> Outs, PinDefinition Gnd)>();
+        var emitters = new List<(ComponentInstance C, List<PinDefinition> Ins, List<PinDefinition> Outs, PinDefinition Gnd, bool Simulated)>();
         foreach (var c in circuit.Components)
         {
             var def = catalog.Get(c.DefinitionId);
@@ -128,6 +128,8 @@ public static class CircuitAnalysis
                 ElectricalModel.Relay when grounds.Count > 0 => new Relay(ByName("IN"), N(grounds[0]), ByName("COM"), ByName("NO")),
                 ElectricalModel.Motor => new DcMotor(ByRole(PinRole.Positive, 0), ByRole(PinRole.Negative, 1)),
                 ElectricalModel.Fuse => new Fuse(N(def.Pins[0]), N(def.Pins[1]), e.MaxCurrent),
+                // El behavior (electrico.json) estampa el modelo real del módulo; un behavior desconocido queda inerte (null).
+                ElectricalModel.Module when e.Behavior is not null => ModuleBehaviors.Create(def, ByName, value),
                 ElectricalModel.Module when def.IsTwoPinLoad => new Resistor(N(def.Pins[0]), N(def.Pins[1]), e.MaxVoltage / e.MaxCurrent),
                 _ => null,
             };
@@ -136,7 +138,8 @@ public static class CircuitAnalysis
             if (e.Model == ElectricalModel.Diode && e.Zener)
                 sim.Add(new Zener(ByRole(PinRole.Cathode, 1), ByRole(PinRole.Anode, 0), Math.Max(e.MaxVoltage > 0 ? e.MaxVoltage : value, 0.5)));
             if (grounds.Count > 0 && outputs.Any(o => o.NominalVoltage is not null))
-                emitters.Add((c, def.Pins.Where(p => p.Role == PinRole.PowerIn).ToList(), outputs.Where(o => o.NominalVoltage is not null).ToList(), grounds[0]));
+                emitters.Add((c, def.Pins.Where(p => p.Role == PinRole.PowerIn).ToList(), outputs.Where(o => o.NominalVoltage is not null).ToList(), grounds[0],
+                    e.Model == ElectricalModel.Module && e.Behavior is not null));
         }
         // Punto fijo (M2): cada emisor puede alimentar la entrada del siguiente (buck → ESP32); cada uno emite una sola vez, así que termina.
         for (var pending = emitters; pending.Count > 0;)
@@ -146,7 +149,8 @@ public static class CircuitAnalysis
             foreach (var e in ready)
                 foreach (var o in e.Outs)
                 {
-                    sim.Add(new VoltageSource(nodes.Node(new(e.C.Reference, o.Name)), nodes.Node(new(e.C.Reference, e.Gnd.Name)), new Dc(o.NominalVoltage!.Value)));
+                    if (!e.Simulated)
+                        sim.Add(new VoltageSource(nodes.Node(new(e.C.Reference, o.Name)), nodes.Node(new(e.C.Reference, e.Gnd.Name)), new Dc(o.NominalVoltage!.Value)));
                     powered.Add(nodes.Node(new(e.C.Reference, o.Name)));
                 }
             pending = pending.Where(e => !ready.Contains(e)).ToList();
