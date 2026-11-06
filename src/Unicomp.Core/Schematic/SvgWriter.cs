@@ -11,7 +11,7 @@ public static class SvgWriter
 {
     public const float Scale = 24;
 
-    public static string Write(Circuit.Circuit circuit, Schematic schematic, ComponentCatalog catalog)
+    public static string Write(Circuit.Circuit circuit, Schematic schematic, ComponentCatalog catalog, string background = "white")
     {
         ArgumentNullException.ThrowIfNull(circuit);
         ArgumentNullException.ThrowIfNull(schematic);
@@ -55,7 +55,7 @@ public static class SvgWriter
         var w2 = (max.X - min.X + 2) * Scale;
         var h2 = (max.Y - min.Y + 2) * Scale;
         return string.Create(CultureInfo.InvariantCulture,
-            $"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"{x:0.#} {y:0.#} {w2:0.#} {h2:0.#}\" width=\"{w2:0.#}\" height=\"{h2:0.#}\" font-family=\"sans-serif\">\n<rect x=\"{x:0.#}\" y=\"{y:0.#}\" width=\"{w2:0.#}\" height=\"{h2:0.#}\" fill=\"white\"/>\n{body}</svg>\n");
+            $"<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"{x:0.#} {y:0.#} {w2:0.#} {h2:0.#}\" width=\"{w2:0.#}\" height=\"{h2:0.#}\" font-family=\"sans-serif\">\n<rect x=\"{x:0.#}\" y=\"{y:0.#}\" width=\"{w2:0.#}\" height=\"{h2:0.#}\" fill=\"{background}\"/>\n{body}</svg>\n");
     }
 
     private static Point2 Px(Point2 p) => new(p.X * Scale, p.Y * Scale);

@@ -1,0 +1,39 @@
+<UserControl
+    x:Class="Unicomp.App.Views.Report.ReportView"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Grid ColumnSpacing="16" MaxHeight="640">
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="300" />
+            <ColumnDefinition Width="*" />
+        </Grid.ColumnDefinitions>
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
+            <StackPanel Spacing="10" Margin="0,0,12,0">
+                <TextBlock Style="{StaticResource SubtitleTextStyle}" Text="Datos de la portada" />
+                <TextBox x:Name="StudentBox" Header="Alumno" PlaceholderText="Nombre y apellidos" TextChanged="OnFieldChanged" />
+                <TextBox x:Name="SubjectBox" Header="Asignatura" PlaceholderText="Micros, Física…" TextChanged="OnFieldChanged" />
+                <TextBox x:Name="TitleBox" Header="Título del informe" PlaceholderText="LED básico" TextChanged="OnFieldChanged" />
+                <TextBox x:Name="DateBox" Header="Fecha" TextChanged="OnFieldChanged" />
+                <TextBox x:Name="NotesBox" Header="Notas" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="60" TextChanged="OnFieldChanged" />
+                <Border Height="1" Background="{StaticResource StrokeBrush}" />
+                <TextBlock Style="{StaticResource SubtitleTextStyle}" Text="Secciones" />
+                <CheckBox x:Name="TopViewBox" Content="Montaje, vista cenital" Checked="OnSectionChanged" Unchecked="OnSectionChanged" />
+                <CheckBox x:Name="PerspectiveBox" Content="Montaje, en perspectiva" Checked="OnSectionChanged" Unchecked="OnSectionChanged" />
+                <CheckBox x:Name="SchematicBox" Content="Esquema" Checked="OnSectionChanged" Unchecked="OnSectionChanged" />
+                <CheckBox x:Name="MaterialsBox" Content="Lista de materiales" Checked="OnSectionChanged" Unchecked="OnSectionChanged" />
+                <CheckBox x:Name="MeasurementsBox" Content="Medidas" Checked="OnSectionChanged" Unchecked="OnSectionChanged" />
+                <CheckBox x:Name="ScopeBox" Content="Capturas del osciloscopio" Checked="OnSectionChanged" Unchecked="OnSectionChanged" />
+                <CheckBox x:Name="WarningsBox" Content="Avisos pendientes" Checked="OnSectionChanged" Unchecked="OnSectionChanged" />
+                <CheckBox x:Name="GuideBox" Content="Guía" Checked="OnSectionChanged" Unchecked="OnSectionChanged" />
+                <CheckBox x:Name="NotesBoxSection" Content="Notas" Checked="OnSectionChanged" Unchecked="OnSectionChanged" />
+                <Border Height="1" Background="{StaticResource StrokeBrush}" />
+                <Button x:Name="SaveButton" Style="{StaticResource AccentButtonStyle}" Content="Guardar HTML…" Click="OnSave" HorizontalAlignment="Stretch" />
+            </StackPanel>
+        </ScrollViewer>
+        <Border Grid.Column="1" Background="White" CornerRadius="{StaticResource UnicompCornerRadius}" BorderBrush="{StaticResource StrokeBrush}" BorderThickness="1">
+            <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="20">
+                <StackPanel x:Name="Preview" Spacing="14" />
+            </ScrollViewer>
+        </Border>
+    </Grid>
+</UserControl>

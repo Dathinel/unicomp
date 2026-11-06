@@ -18,6 +18,7 @@ using Unicomp.Core.Geometry;
 using Unicomp.Core.Guides;
 using Unicomp.Core.Layout3D;
 using Unicomp.Core.Nets;
+using Unicomp.Core.Report;
 using Unicomp.Core.Schematic;
 using Unicomp.Core.Sync;
 using Windows.Graphics.Imaging;
@@ -216,7 +217,8 @@ internal sealed partial class MainWindow
             string warnings = await SelfTestWarningsAsync(Path.Combine(dist, "autoprueba-avisos.png"));
             string live = await SelfTestLiveAsync(dist);
             string guides = SelfTestGuides();
-            string report = $"gpu: {Canvas.Assembly.AdapterName}\ncuadros: {Canvas.Assembly.FramesPainted}\ntriangulos: {Canvas.Assembly.Triangles}\nms: {_selfTest!.ElapsedMilliseconds}\npng: {width}x{height}\n{alpha}{notices}{views}{arrange}{_selfTestCatalog}{sheet}{thumbnails}{catalog}{autosave}{fc51}{theme}{inspector}{wires}{legs}{bench}{probe}{unplaced}{warnings}{live}{guides}{_selfTestReport}";
+            string informe = await SelfTestReportAsync(dist);
+            string report = $"gpu: {Canvas.Assembly.AdapterName}\ncuadros: {Canvas.Assembly.FramesPainted}\ntriangulos: {Canvas.Assembly.Triangles}\nms: {_selfTest!.ElapsedMilliseconds}\npng: {width}x{height}\n{alpha}{notices}{views}{arrange}{_selfTestCatalog}{sheet}{thumbnails}{catalog}{autosave}{fc51}{theme}{inspector}{wires}{legs}{bench}{probe}{unplaced}{warnings}{live}{guides}{informe}{_selfTestReport}";
             File.WriteAllText(Path.Combine(dist, "autoprueba.txt"), report);
             Environment.Exit(0);
         }
@@ -378,6 +380,50 @@ internal sealed partial class MainWindow
         }
 
         return "ordenar: 1 símbolo solapado antes y 0 después; el cable ajeno conserva sus puntos; dos Deshacer lo devuelven; capturas autoprueba-esquema-solapado.png y autoprueba-esquema-ordenado.png\n";
+    }
+
+    /// <summary>
+    /// D1: el montaje de la autoprueba genera un informe HTML autocontenido (cenital + perspectiva 640×360, esquema SVG,
+    /// materiales, medidas, avisos, guía) que debe pesar menos de 2 MB; queda en <c>dist\autoprueba-informe.html</c>.
+    /// </summary>
+    private async Task<string> SelfTestReportAsync(string dist)
+    {
+        var session = Session!;
+        var views = session.Views;
+        var top = new OrbitCamera();
+        top.Frame(session.SceneBounds());
+        top.TopView();
+        byte[] topPng = await PngImage.EncodeAsync(Canvas.Assembly.RenderScene(640, 360, top), 640, 360, BitmapAlphaMode.Premultiplied);
+        byte[] perspectivePng = await PngImage.EncodeAsync(Canvas.Assembly.RenderScene(640, 360, null), 640, 360, BitmapAlphaMode.Premultiplied);
+        var bom = Core.Bom.BillOfMaterials.Build(views.Circuit, views.Layout, views.Catalog);
+        var model = new ReportModel
+        {
+            Title = "LED básico (autoprueba)",
+            Student = "Autoprueba",
+            Subject = "Unicomp",
+            Date = "autoprueba",
+            Notes = "Montaje generado por --autoprueba.",
+            BoardName = "Protoboard 830",
+            TopViewPng = topPng,
+            PerspectivePng = perspectivePng,
+            SchematicSvg = SvgWriter.Write(views.Circuit, views.Schematic, views.Catalog, "none"),
+            Materials = new ReportTable(["Componente", "Cantidad", "Valor", "Referencias"],
+                [.. bom.Components.Select(l => (IReadOnlyList<string>)[l.Name, l.Quantity.ToString(System.Globalization.CultureInfo.InvariantCulture), l.Value, string.Join(" ", l.References)])]),
+            Measurements = new ReportTable(["Etiqueta", "Punta +", "Punta −", "Lectura"],
+                [.. views.Assembly.Measurements.Select(m => (IReadOnlyList<string>)[m.Note, m.A.ToString(), m.B.ToString(), m.Reading.Text])]),
+            Warnings = [.. session.Warnings.Select(w => w.Message)],
+            GuideLine = session.Guide is { } g ? $"{g.Title}: {session.GuideProgress?.Done.Count(d => d) ?? 0} de {g.Steps.Count} pasos cumplidos" : null,
+        };
+        string html = ReportWriter.ToHtml(model);
+        string path = Path.Combine(dist, "autoprueba-informe.html");
+        File.WriteAllText(path, html, System.Text.Encoding.UTF8);
+        int bytes = System.Text.Encoding.UTF8.GetByteCount(html);
+        if (bytes >= 2_000_000)
+        {
+            throw new InvalidDataException($"Autoprueba: el informe pesa {bytes} bytes (tope 2 MB).");
+        }
+
+        return $"informe: {bytes} bytes ({topPng.Length + perspectivePng.Length} bytes de capturas 640x360), todas las secciones, {path}\n";
     }
 
     /// <summary>B1: la Ficha se monta y se cierra bajo AOT (casts de recursos) y lista las guías que colocan el LED.</summary>

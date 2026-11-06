@@ -274,12 +274,13 @@ public sealed class CircuitViews(ComponentCatalog catalog, Assembly assembly)
 
     public void SetName(string name) => Edit("nombre del montaje", false, visual: true, apply: () => Circuit.Name = name);
 
-    /// <summary>Alumno, asignatura y notas del montaje; null deja el campo como está.</summary>
-    public void SetInfo(string? student = null, string? subject = null, string? notes = null) => Edit("datos del montaje", false, visual: true, apply: () =>
+    /// <summary>Alumno, asignatura, notas y fecha del informe; null deja el campo como está.</summary>
+    public void SetInfo(string? student = null, string? subject = null, string? notes = null, string? date = null) => Edit("datos del montaje", false, visual: true, apply: () =>
     {
         Assembly.Student = student ?? Assembly.Student;
         Assembly.Subject = subject ?? Assembly.Subject;
         Assembly.Notes = notes ?? Assembly.Notes;
+        Assembly.ReportDate = date ?? Assembly.ReportDate;
     });
 
     public void AddMeasurement(NotedMeasurement measurement) => Edit("anotar medida", false, visual: true, apply: () => Assembly.Measurements.Add(measurement));

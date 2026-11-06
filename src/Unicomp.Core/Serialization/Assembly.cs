@@ -16,6 +16,8 @@ public sealed class Assembly
     public string Student { get; set; } = "";
     public string Subject { get; set; } = "";
     public string Notes { get; set; } = "";
+    /// <summary>Fecha que el informe lleva escrita (D1); vacío usa el día en que se genera.</summary>
+    public string ReportDate { get; set; } = "";
     /// <summary>Ruta de la guía abierta y el paso por el que iba; la sesión los escribe al guardar.</summary>
     public string? GuidePath { get; set; }
     public int GuideStep { get; set; }

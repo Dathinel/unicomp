@@ -279,7 +279,7 @@ internal sealed partial class MainWindow
             if (id == "file.exit") Close();
             else if (id == "file.preferences") UiTask.Run(ShowPreferencesAsync());
             else if (id.StartsWith("help.", StringComparison.Ordinal)) ExecuteHelp(id);
-            else if (id == "file.report") Hint("El informe llega en la ronda D: con el montaje terminado generará la entrega con fotos, esquema y materiales.");
+            else if (id == "file.report") Hint("Abre un montaje para hacer su informe.");
             return;
         }
 
@@ -436,7 +436,7 @@ internal sealed partial class MainWindow
                 break;
             case "guide.showWhere": ShowGuideMarkers(session); break;
             case "guide.validate": UiTask.Run(ValidateGuideAsync()); break;
-            case "file.report": Hint("El informe llega en la ronda D: con el montaje terminado generará la entrega con fotos, esquema y materiales."); break;
+            case "file.report": OpenReport(); break;
             default:
                 if (id.StartsWith("help.", StringComparison.Ordinal)) ExecuteHelp(id);
                 else Hint("Esta acción llega en una ronda posterior.");

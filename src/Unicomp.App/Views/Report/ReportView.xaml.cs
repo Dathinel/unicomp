@@ -1,0 +1,242 @@
+using System.Runtime.InteropServices.WindowsRuntime;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
+using Microsoft.UI.Xaml.Media.Imaging;
+using Rodaje.App.Services.Crashes;
+using Unicomp.Core.Report;
+using Windows.Storage.Streams;
+
+namespace Unicomp.App.Views.Report;
+
+/// <summary>La página Informe (D1): formulario de portada y casillas de sección a la izquierda, la vista previa a la derecha.</summary>
+internal sealed partial class ReportView : UserControl
+{
+    private static readonly Brush Ink = new SolidColorBrush(Microsoft.UI.Colors.Black);
+    private static readonly Brush InkSoft = new SolidColorBrush(Microsoft.UI.ColorHelper.FromArgb(255, 85, 85, 85));
+    private ReportModel _model = new();
+    private bool _loading;
+
+    public ReportView() => InitializeComponent();
+
+    public ReportModel Model => _model;
+
+    public event Action? SaveRequested;
+
+    public void Show(ReportModel model)
+    {
+        _model = model;
+        _loading = true;
+        StudentBox.Text = model.Student;
+        SubjectBox.Text = model.Subject;
+        TitleBox.Text = model.Title;
+        DateBox.Text = model.Date;
+        NotesBox.Text = model.Notes;
+        (TopViewBox.IsChecked, PerspectiveBox.IsChecked, SchematicBox.IsChecked, MaterialsBox.IsChecked, MeasurementsBox.IsChecked) =
+            (Has(ReportSections.TopView), Has(ReportSections.Perspective), Has(ReportSections.Schematic), Has(ReportSections.Materials), Has(ReportSections.Measurements));
+        (ScopeBox.IsChecked, WarningsBox.IsChecked, GuideBox.IsChecked, NotesBoxSection.IsChecked) =
+            (Has(ReportSections.Scope), Has(ReportSections.Warnings), Has(ReportSections.Guide), Has(ReportSections.Notes));
+        _loading = false;
+        RebuildPreview();
+        bool Has(ReportSections section) => model.Sections.HasFlag(section);
+    }
+
+    private void OnFieldChanged(object sender, TextChangedEventArgs e)
+    {
+        if (_loading) return;
+        _model.Student = StudentBox.Text.Trim();
+        _model.Subject = SubjectBox.Text.Trim();
+        _model.Title = TitleBox.Text.Trim();
+        _model.Date = DateBox.Text.Trim();
+        _model.Notes = NotesBox.Text.Trim();
+        RebuildPreview();
+    }
+
+    private void OnSectionChanged(object sender, RoutedEventArgs e)
+    {
+        if (_loading || sender is not CheckBox box) return;
+        var section = box switch
+        {
+            _ when box == TopViewBox => ReportSections.TopView,
+            _ when box == PerspectiveBox => ReportSections.Perspective,
+            _ when box == SchematicBox => ReportSections.Schematic,
+            _ when box == MaterialsBox => ReportSections.Materials,
+            _ when box == MeasurementsBox => ReportSections.Measurements,
+            _ when box == ScopeBox => ReportSections.Scope,
+            _ when box == WarningsBox => ReportSections.Warnings,
+            _ when box == GuideBox => ReportSections.Guide,
+            _ => ReportSections.Notes,
+        };
+        _model.Sections = box.IsChecked == true ? _model.Sections | section : _model.Sections & ~section;
+        RebuildPreview();
+    }
+
+    private void OnSave(object sender, RoutedEventArgs e) => SaveRequested?.Invoke();
+
+    /// <summary>Las mismas secciones del HTML como elementos XAML sobre fondo blanco; las imágenes se decodifican en segundo plano.</summary>
+    private void RebuildPreview()
+    {
+        Preview.Children.Clear();
+        var model = _model;
+        Preview.Children.Add(Block(model.Title.Length > 0 ? model.Title : "Informe", 22, bold: true));
+        string meta = string.Join(" · ", new[] { model.Student, model.Subject, model.Date, model.BoardName }.Where(t => t.Length > 0));
+        Preview.Children.Add(Block(meta, 12, brush: InkSoft));
+        var s = model.Sections;
+        if (s.HasFlag(ReportSections.TopView) || s.HasFlag(ReportSections.Perspective))
+        {
+            Section("Montaje");
+            if (s.HasFlag(ReportSections.TopView) && model.TopViewPng is { } top)
+            {
+                AddImage(top, "Vista cenital");
+            }
+
+            if (s.HasFlag(ReportSections.Perspective) && model.PerspectivePng is { } perspective)
+            {
+                AddImage(perspective, "Vista en perspectiva");
+            }
+        }
+
+        if (s.HasFlag(ReportSections.Schematic) && model.SchematicSvg is { } svg)
+        {
+            Section("Esquema");
+            AddSvg(svg);
+        }
+
+        if (s.HasFlag(ReportSections.Materials))
+        {
+            Section("Lista de materiales");
+            AddTable(model.Materials, "El montaje no tiene piezas ni cables.");
+        }
+
+        if (s.HasFlag(ReportSections.Measurements))
+        {
+            Section("Medidas");
+            AddTable(model.Measurements, "No hay medidas anotadas.");
+        }
+
+        if (s.HasFlag(ReportSections.Scope))
+        {
+            Section("Osciloscopio");
+            if (model.ScopeCaptures.Count == 0)
+            {
+                Preview.Children.Add(Block("Sin capturas del osciloscopio.", 12, brush: InkSoft));
+            }
+
+            foreach (var capture in model.ScopeCaptures)
+            {
+                AddImage(capture, "Captura del osciloscopio");
+            }
+        }
+
+        if (s.HasFlag(ReportSections.Warnings))
+        {
+            Section("Avisos pendientes");
+            if (model.Warnings.Count == 0)
+            {
+                Preview.Children.Add(Block("Sin avisos: el montaje está limpio.", 12, brush: InkSoft));
+            }
+
+            foreach (var warning in model.Warnings)
+            {
+                Preview.Children.Add(Block("· " + warning, 12));
+            }
+        }
+
+        if (s.HasFlag(ReportSections.Guide))
+        {
+            Section("Guía");
+            Preview.Children.Add(Block(model.GuideLine ?? "Sin guía abierta.", 12));
+        }
+
+        if (s.HasFlag(ReportSections.Notes))
+        {
+            Section("Notas");
+            Preview.Children.Add(Block(model.Notes.Length > 0 ? model.Notes : "Sin notas.", 12, wrap: true));
+        }
+    }
+
+    private void Section(string title)
+    {
+        var block = Block(title, 15, bold: true);
+        block.Foreground = new SolidColorBrush(Microsoft.UI.ColorHelper.FromArgb(255, 10, 110, 189));
+        Preview.Children.Add(block);
+    }
+
+    private static TextBlock Block(string text, double size, bool bold = false, bool wrap = false, Brush? brush = null) =>
+        new()
+        {
+            Text = text,
+            FontSize = size,
+            Foreground = brush ?? Ink,
+            FontWeight = bold ? Microsoft.UI.Text.FontWeights.SemiBold : Microsoft.UI.Text.FontWeights.Normal,
+            TextWrapping = wrap ? TextWrapping.Wrap : TextWrapping.NoWrap,
+        };
+
+    private void AddImage(byte[] png, string caption)
+    {
+        var image = new Image { Stretch = Stretch.Uniform, MaxHeight = 360 };
+        Preview.Children.Add(image);
+        UiTask.Run(async () =>
+        {
+            var source = new BitmapImage();
+            using var stream = new InMemoryRandomAccessStream();
+            await stream.WriteAsync(png.AsBuffer());
+            stream.Seek(0);
+            await source.SetSourceAsync(stream);
+            image.Source = source;
+        });
+        Preview.Children.Add(Block(caption, 11, brush: InkSoft));
+    }
+
+    private void AddSvg(string svg)
+    {
+        var image = new Image { Stretch = Stretch.Uniform, MaxHeight = 360 };
+        Preview.Children.Add(image);
+        UiTask.Run(async () =>
+        {
+            var source = new SvgImageSource { RasterizePixelWidth = 900 };
+            using var stream = new InMemoryRandomAccessStream();
+            await stream.WriteAsync(System.Text.Encoding.UTF8.GetBytes(svg).AsBuffer());
+            stream.Seek(0);
+            await source.SetSourceAsync(stream);
+            image.Source = source;
+        });
+    }
+
+    private void AddTable(ReportTable? table, string empty)
+    {
+        if (table is null || table.Rows.Count == 0)
+        {
+            Preview.Children.Add(Block(empty, 12, brush: InkSoft));
+            return;
+        }
+
+        var grid = new Grid { ColumnSpacing = 16 };
+        for (int i = 0; i < table.Header.Count; i++)
+        {
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        }
+
+        grid.RowDefinitions.Add(new RowDefinition());
+        for (int i = 0; i < table.Header.Count; i++)
+        {
+            var cell = Block(table.Header[i], 12, bold: true);
+            Grid.SetColumn(cell, i);
+            grid.Children.Add(cell);
+        }
+
+        foreach (var row in table.Rows)
+        {
+            grid.RowDefinitions.Add(new RowDefinition());
+            for (int i = 0; i < row.Count && i < table.Header.Count; i++)
+            {
+                var cell = Block(row[i], 12);
+                Grid.SetRow(cell, grid.RowDefinitions.Count - 1);
+                Grid.SetColumn(cell, i);
+                grid.Children.Add(cell);
+            }
+        }
+
+        Preview.Children.Add(grid);
+    }
+}
