@@ -8,6 +8,38 @@ La app nunca se ha abierto con nadie delante: todo lo de abajo está sin confirm
 2. Debe verse: barra de título propia con «Unicomp», panel «Catálogo» a la izquierda con 131 componentes (nombre · categoría), la barra de herramientas (Abrir, Guardar, 3D | Esquema, Cable, paleta), la Protoboard 830 en el centro y la barra de estado abajo con el nombre de la GPU.
 3. El tema (claro/oscuro) tiene que seguir al del sistema; cámbialo en Windows con la app abierta.
 
+## Tras la ronda D (6-nov): sin confirmar con ratón
+
+### D5: portada de arranque y presupuesto
+
+1. **Sin cuadro blanco:** abre `dist\Unicomp\Unicomp.exe` (mejor grabándolo o mirando con atención): antes del primer cuadro de WinUI tiene que verse una ventana oscura con los paneles en su sitio (catálogo, lienzo, panel derecho y banco con los anchos guardados) y el icono en el centro del lienzo; luego la ventana real aparece en el mismo lugar, sin salto ni parpadeo. Mide ~40 ms en caliente (`arranque.armazon_visible_ms` en `dist\medir.txt`, tras `Unicomp.bat -Medir`).
+2. **Cifras:** `Unicomp.bat -Medir` deja `dist\medir.txt` con los hitos `arranque.*_ms` y `primer_cuadro_ms` (≤ 1 s en caliente); compara con `docs\experimentos.md` §8. El exe pesa 14,2 MB y la carpeta `dist\Unicomp` 71,3 MB (presupuesto 0.2: ≤ 80 MB).
+
+### D2: osciloscopio
+
+1. **Con señal:** monta el divisor con potenciómetro (guía «Divisor con potenciómetro») o una fuente con `Waveform` Sine/Pulse, simula (`F5`) y abre el banco en la pestaña Osciloscopio. Modo Medir (`M`): clic en un hueco para CH1 y otro en otro nodo para CH2: aparecen las dos trazas (CH1 en acento, CH2 en ámbar) moviéndose. Sal del modo Medir: las trazas siguen grabando.
+2. **Controles:** «Base de tiempo» cambia la escala horizontal y «V/div» la vertical (valores 1-2-5); «Autoescala» encuadra la señal; «Pausa» congela las trazas y se reanuda al soltar. Un clic en la gráfica pone el cursor con su lectura en la línea de abajo; la frecuencia estimada sale junto a los botones con señales periódicas.
+3. **CSV:** «Exportar CSV…» guarda `t (s);Canal 1 (V);Canal 2 (V)` separado por punto y coma (Excel español lo abre en columnas). Recuerda la última carpeta de exportaciones.
+
+### D4: exportar y diálogos con memoria
+
+1. **Menú:** Archivo › Exportar lista PNG del montaje…, SVG del esquema…, Materiales CSV…, Copiar materiales como tabla y Medidas CSV…. Cada uno recuerda su carpeta la próxima vez (las exportaciones comparten una, distinta de la de abrir/guardar/informes).
+2. **PNG:** al exportar pregunta tamaño (pantalla o doble) y fondo (con el del lienzo o transparente); el transparente se comprueba pegándolo sobre fondo de color en Word/PowerPoint.
+3. **SVG:** el archivo no lleva rectángulo de fondo (`background="none"`): sobre una página oscura se ve sin caja.
+4. **Medidas CSV:** con medidas anotadas, exporta etiqueta, puntas +/−, lectura y hora por fila.
+
+### D3: vértices de cable en 3D
+
+1. **Arrastrar un doblez:** con un cable seleccionado en el 3D salen unos tiradores en su trazado; arrastra uno: el cable se dobla por ahí y al soltar queda un solo paso de deshacer («vértice del cable»). Con dos puntos movidos queda un arco suave; con tres o más, una poligonal.
+2. **Persistir:** guarda, cierra y abre: los dobleces vuelven igual, con los extremos vivos (mueve un componente al que llega el cable y el tramo se adapta sin perder los puntos).
+3. **Enderezar:** menú contextual del cable › «Enderezar» quita los puntos y vuelve al trazado calculado; `Ctrl+Z` devuelve los dobleces. En Esquema el cable seleccionado en 3D sigue resaltando su red en cian.
+
+### D1: informe HTML
+
+1. **Abrir:** `Ctrl+I` (o Archivo › Informe…, o «Hacer el informe» al terminar una guía): a la izquierda el formulario (alumno, asignatura, título, fecha, notas) y las casillas de secciones; a la derecha la vista previa sobre «papel» claro en cualquier tema.
+2. **Contenido:** marca y desmarca casillas (cenital, perspectiva, esquema, materiales, medidas, osciloscopio, avisos, guía, notas) y mira que la vista previa las refleja.
+3. **Guardar:** «Guardar HTML…» escribe un archivo autocontenido (imágenes `data:` dentro); ábrelo en el navegador sin red e imprime a PDF: tiene que quedar en un par de páginas. Referencia: `dist\autoprueba-informe.html` (56 KB con capturas). La carpeta se recuerda aparte.
+
 ## Tras la ronda C (1-nov): sin confirmar con ratón
 
 ### C1: avisos con explicación
@@ -212,4 +244,4 @@ Al abrir se ve la Protoboard 830 en el centro (en vez del cubo) y la barra de es
 5. **Lista de materiales:** botón «Lista de materiales…» pide un `.csv`; ábrelo con Excel o el Bloc de notas: componentes con cantidad, valor y referencias, y cables por color con el largo total en cm. `dist\autoprueba-bom.csv` es el de la autoprueba (3 piezas, 3 colores).
 6. **Autoprueba:** `Unicomp.bat -Autoprueba` arma el montaje de `led-basico.json` sin ratón y deja `dist\autoprueba.png` (LED encendido, puntos de corriente y lectura «12,00 V»), `.svg`, `.txt` y `-bom.csv`; si algo de arriba falla, compara con lo que ella consigue.
 
-Qué no hay todavía: texturas (las serigrafías salen en color plano), aviso de colisión entre cuerpos de piezas (solo entre patas), orbitar arrastrando desde encima de una pieza clavada (mueve la pieza), color del cable exigido por la guía, osciloscopio.
+Qué no hay todavía: texturas (las serigrafías salen en color plano), aviso de colisión entre cuerpos de piezas (solo entre patas), orbitar arrastrando desde encima de una pieza clavada (mueve la pieza).
