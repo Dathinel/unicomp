@@ -56,3 +56,31 @@ Una por número; no se borran, se marcan superadas.
 - **Sonido:** `SimulationSounds` con `Console.Beep` en un hilo propio (zumbido en ráfagas, chasquido al quemarse un LED), ajuste Sonido apagado por defecto y modelo puro `SimulationSoundModel.Buzzing` probado sin WinUI. Motor: el giro del nodo `rotor` queda pendiente (la biblioteca no lo necesita todavía).
 - **Por qué:** rearmar el MNA costaba 0,06 ms (0.2 de `experimentos.md`), pero el camino de `CircuitViews.Edit` — instantáneas JSON, historia, avisos — es lo caro por muesca de rueda; además un giro debe ser UN paso de deshacer, no veinte. La vía directa cumple «el potenciómetro cambia el brillo a ≥ 30 fps» de `diseno.md` §5 sin tocar el editor.
 - **Coste:** el estado en caliente (interruptor cerrado, cursor) vive duplicado entre `Views.Circuit` y `LiveSimulation` hasta comprometerse; al rearmar (Reiniciar, una edición) el `Circuit` guardado manda. Deshacer sí rearma, como cualquier edición.
+
+## D-009 (6-nov): se cierran todas las preguntas abiertas con la opción recomendada
+
+- **Qué:** Daniel, el 6-nov: «escoja la opción recomendada en todas y termínelo». Las preguntas que quedaban en `diseno.md` §6, al final de `pendientes.md` y en D-002/D-004/D-005 se dan por cerradas con la recomendación que ya traía cada una. Ninguna estaba bloqueando código: todas se habían implementado de forma provisional con la recomendada, así que esta decisión confirma lo que hay y quita el «provisional».
+
+| Pregunta | Decidido | Estado en el código |
+|---|---|---|
+| §6.1 Acento | Verde protoboard `#3DAA6B` propio, no el naranja de Rodaje | Ya |
+| §6.2 Bandas de las resistencias | Reexportar la biblioteca con las bandas como mallas, no rótulo | Ya (tinte por submalla) |
+| §6.3 Código compartido con Rodaje | **(c) submódulo `externo/rodaje`** con archivos enlazados; lo que arrastre dependencias se escribe propio con el mismo patrón. Se acepta el parecido del 73-94 % de las reescrituras (`DialogGate`, `SettingsStore`, `Typography.xaml`, `InspectorSection`): es obra del mismo titular y la alternativa es peor (dos copias que divergen) | Ya |
+| §6.4 Patas y módulos | Regla única «cuerpo a 2 mm» y módulo apoyado en `Bounds.Min.Y` | Ya (0.1) |
+| §6.5 Informe | HTML autocontenido, impreso a PDF desde el navegador; sin librería de PDF en v1 | D1 |
+| §6.6 Guías de serie | Las 4 que hay; más guías cuando un profesor las pida | Ya (C2) |
+| §6.7 Motor | MNA propio en la 1.0; ngspice como módulo opcional aparte en una fase posterior | Ya (D-007) |
+| §6.8 MATLAB | Primero exportar netlist SPICE y medidas CSV; co-simulación solo si un profesor la pide | Después |
+| §6.9 Separación de patas | Por instancia, con la del catálogo como valor por defecto; **libre**, sin atarla al largo del alambre de la pieza | Ya (B9) |
+| D-002 `Rodaje.Gpu` | No se saca todavía: Unicomp sigue con su copia mínima propia. Se extrae a paquete compartido al cerrar la fase 4, cuando se sepa qué necesita cada una | Ya |
+| D-004 pulsador 6x6 | Se mantiene `bonds` `[["1","3"],["2","4"]]` (lo que dice la hoja del Omron B3F). Deja de ser provisional: si el multímetro de Daniel dijera lo contrario, se invierte entonces. Queda quitar el *override* de `description` corrigiendo el INDICE de Blender | Ya |
+| D-005 rieles partidos | **Elegible por montaje**, continuos por defecto, guardado en `montaje.json` | Ya (casilla en el inspector, `Layout3D.SplitRails`) |
+| Colisión entre piezas | Solo huecos de patas, como hoy; la colisión de cuerpos queda en «Después» (límite documentado) | Ya |
+| Política del InfoBar | Se queda la de `PendingNotifications` (un error o un aviso con botón no se pisa; las pistas sí; el avance de una acción larga tapa y devuelve) en vez de reemplazo simple: es la que no pierde un error | Ya |
+| Archivo › Nuevo con la simulación corriendo | **Pausa la simulación**: el montaje nuevo arranca quieto, como al abrir un archivo | D-009 |
+| Criterio para cambiar de modelo por valor | Basta compartir prefijo de referencia, modelo eléctrico y pines compatibles; si cambian los límites (tensión/corriente máximas) o la polaridad, la sustitución se hace igual pero avisando. No se exige la misma familia | Ya (B12) |
+| Licencia de la biblioteca 3D y de las guías | **CC BY 4.0**, aparte de la GPLv3 del código | Ya (`LICENCIAS.md`) |
+| Términos de la Sección 7 (atribución) | Unicomp **no** los lleva: GPL-3.0-only simple. No hay ecosistema de complementos ni marca que proteger todavía | Ya (`LICENSE`) |
+
+- **Por qué:** todas las recomendaciones se habían razonado en su sitio y el código ya iba por ahí; mantenerlas abiertas solo dejaba el repositorio lleno de «provisional» sin cambiar nada. Las que sí tenían coste real (§6.3 y D-002) se cierran por la opción que cumple la regla de la casa de no copiar código a mano.
+- **Coste:** lo que se dé por cerrado aquí se reabre solo con una decisión nueva. Dos puntos siguen fuera de esta decisión porque no dependen de un criterio sino de un hecho: la confirmación con multímetro de D-004 y la revisión legal de los términos del Windows App SDK (`docs/legal.md`).
