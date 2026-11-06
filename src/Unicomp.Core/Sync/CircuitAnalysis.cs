@@ -130,6 +130,9 @@ public static class CircuitAnalysis
                 _ => null,
             };
             if (element is not null) elements[c.Reference] = sim.Add(element);
+            // Un zener en inversa conduce a su tensión: rama diodo + fuente entre K y A (M9).
+            if (e.Model == ElectricalModel.Diode && e.Zener)
+                sim.Add(new Zener(ByRole(PinRole.Cathode, 1), ByRole(PinRole.Anode, 0), Math.Max(e.MaxVoltage > 0 ? e.MaxVoltage : value, 0.5)));
             if (grounds.Count > 0 && outputs.Any(o => o.NominalVoltage is not null))
                 emitters.Add((c, def.Pins.Where(p => p.Role == PinRole.PowerIn).ToList(), outputs.Where(o => o.NominalVoltage is not null).ToList(), grounds[0]));
         }

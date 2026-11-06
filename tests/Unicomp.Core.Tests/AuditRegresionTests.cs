@@ -231,4 +231,26 @@ public class AuditRegresionTests
         Assert.False(((Relay)s2.Elements["K1"]).Energized);
     }
 
+    // ---------- M9: zener ----------
+
+    [Fact]
+    public void Zener_recorta_en_inversa_a_su_tension()
+    {
+        var zener = DefE("zener", new ElectricalSpec(ElectricalModel.Diode, 5.1, MaxVoltage: 5.1, Zener: true), Pin("A", PinRole.Anode), Pin("K", PinRole.Cathode));
+        var fuente12 = DefE("f12", new ElectricalSpec(ElectricalModel.Supply, 12), Pin("+", PinRole.PowerOut, nomV: 12), Pin("-", PinRole.Ground));
+        var r = Def("r", ElectricalModel.Resistor, Pin("1"), Pin("2"));
+        var catalog = new ComponentCatalog(1, [fuente12, zener, r]);
+        var c = new Circuit.Circuit();
+        c.Components.Add(new ComponentInstance("V1", "f12"));
+        c.Components.Add(new ComponentInstance("D1", "zener"));
+        c.Components.Add(new ComponentInstance("R1", "r", 1000));
+        c.Connect(new PinRef("V1", "+"), new PinRef("R1", "1"));
+        c.Connect(new PinRef("R1", "2"), new PinRef("D1", "K"));   // cátodo a +12 por 1 k: inversa
+        c.Connect(new PinRef("D1", "A"), new PinRef("V1", "-"));
+        var s = CircuitAnalysis.Simulation(c, catalog);
+        s.Simulator.Step(1e-3);
+        Assert.True(s.Simulator.Converged);
+        Assert.InRange(s.Simulator.Voltage(s.Nodes.Node(new PinRef("D1", "K"))), 4.5, 5.8);
+    }
+
 }

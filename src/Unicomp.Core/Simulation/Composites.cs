@@ -10,6 +10,9 @@ public abstract class Composite(params int[] nodes) : Element(nodes)
     protected abstract Element[] CreateParts(int internalStart);
 
     internal override int BranchCount => _branches;
+    // Las partes no lineales (diodos del zener) marcan el conjunto: sin esto el circuito se resolvería como lineal.
+    internal override bool IsNonlinear => _parts.Any(p => p.IsNonlinear);
+    internal override bool Limited => _parts.Any(p => p.Limited);
 
     internal override void Bind(Simulator owner, int internalStart, int branchStart)
     {
@@ -59,6 +62,26 @@ public sealed class Relay(int coilA, int coilB, int contactA, int contactB, doub
             Energized = energized;
             _contact!.Closed = Energized != normallyClosed;
         }
+    }
+}
+
+/// <summary>Rama inversa del zener: diodo en serie con una fuente Vz−Vf entre cátodo y ánodo. Conduce cuando K−A supera Vz (M9); el paso directo lo da el diodo normal que acompaña.</summary>
+public sealed class Zener(int cathode, int anode, double volts) : Composite(cathode, anode)
+{
+    private Diode? _knee;
+    internal override int InternalNodeCount => 1;
+
+    protected override Element[] CreateParts(int internalStart)
+    {
+        _knee = new Diode(Nodes[0], internalStart);
+        return [_knee, new VoltageSource(internalStart, Nodes[1], new Dc(Math.Max(volts - 0.7, 0)))];
+    }
+
+    internal override void Accept(Stamper s)
+    {
+        base.Accept(s);
+        Current = _knee!.Current;
+        Power = (s.V(Nodes[0]) - s.V(Nodes[1])) * Current;
     }
 }
 

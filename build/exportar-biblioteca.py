@@ -180,7 +180,7 @@ def exportar_coleccion(comp, nombre_col, categoria, ajustes, electrico):
                "referencePrefix": el.get("prefix", PREFIJO.get(modelo, "U")), "pins": pines,
                "electrical": {"model": modelo, "value": valor or 0, "maxVoltage": el.get("maxVoltage", 0),
                               "maxCurrent": el.get("maxCurrent", 0), "polarized": el.get("polarized", False),
-                              "pnp": el.get("pnp", False)},
+                              "pnp": el.get("pnp", False), "zener": el.get("zener", False)},
                "symbol": {"kind": el.get("symbol", SIMBOLO.get(modelo, "Ic" if modelo == "None" else "Module"))},
                "footprint": el["footprint"] if "footprint" in el else huella(pines, nombre_col),
                "file": f"{categoria}/{nombre_col}.glb", "description": descripcion,
