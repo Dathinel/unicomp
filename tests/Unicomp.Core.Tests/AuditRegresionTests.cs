@@ -267,4 +267,13 @@ public class AuditRegresionTests
         Assert.DoesNotContain("PIEZA_PUENTEADA", Codes(Place("S1", pulsador, 1, 1, 1, 1)));
     }
 
+    [Fact]
+    public void Led_rgb_module_cae_en_las_reglas_del_led()
+    {
+        var rgb = Def("led_rgb", ElectricalModel.Module, Pin("R", PinRole.Anode), Pin("G", PinRole.Anode), Pin("B", PinRole.Anode), Pin("C", PinRole.Cathode));
+        var fuente = Def("f", ElectricalModel.Supply, Pin("+", PinRole.PowerOut, nomV: 5), Pin("-", PinRole.Ground));
+        Assert.Contains("LED_SIN_RESISTENCIA", Codes(Place("F1", fuente, 1, 0), Place("D1", rgb, null, null, 1, 0)));
+        Assert.Contains("LED_INVERTIDO", Codes(Place("F1", fuente, 1, 0), Place("D1", rgb, null, null, 0, 1)));
+    }
+
 }

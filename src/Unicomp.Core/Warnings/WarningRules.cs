@@ -163,7 +163,8 @@ public static class WarningRules
                 if (firstGround is int fg) { if (fg != r) result.Add(new("SIN_GND_COMUN", c.Id, $"La masa de {c.Id} no está unida a la de {firstGroundId}", Severity.Warning)); }
                 else { firstGround = r; firstGroundId = c.Id; }
             }
-            if (c.Definition.Electrical.Model == ElectricalModel.Led && anode?.Net is int an && cathode?.Net is int cn)
+            // Las reglas del LED miran los papeles Anode/Cathode, así un Module con esos pines (el LED RGB) también las cumple (M10).
+            if ((c.Definition.Electrical.Model == ElectricalModel.Led || c.Definition.Electrical.Model == ElectricalModel.Module) && anode?.Net is int an && cathode?.Net is int cn)
             {
                 if (supplyZ.ContainsKey(zero.Find(an)) && groundZ.Contains(zero.Find(cn)))
                     result.Add(new("LED_SIN_RESISTENCIA", c.Id, $"{c.Id} va directo a la alimentación sin resistencia: se quema", Severity.Error));
