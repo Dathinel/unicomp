@@ -13,7 +13,7 @@ public sealed class PaletteContrastTests
     public void GrafitoYClaroCumplenAAEnCadaPareja()
     {
         var failures = new List<string>();
-        foreach ((string name, IReadOnlyDictionary<string, uint> theme) in new[] { ("Grafito", Themes.Graphite), ("Claro", Themes.Light), ("Alto contraste", Themes.HighContrast) })
+        foreach ((string name, IReadOnlyDictionary<string, uint> theme) in new[] { ("Grafito", Themes.Graphite), ("Claro", Themes.Light), ("Alto contraste", Themes.HighContrast), ("Crema", Themes.Cream), ("Medianoche", Themes.Midnight) })
         {
             foreach ((string fg, string bg, double minimum) in Themes.ContrastPairs)
             {
@@ -28,6 +28,10 @@ public sealed class PaletteContrastTests
         Assert.Empty(failures);
         Assert.Empty(Themes.Light.Keys.Except(Themes.Graphite.Keys));
         Assert.Empty(Themes.HighContrast.Keys.Except(Themes.Graphite.Keys));
+        Assert.Empty(Themes.Cream.Keys.Except(Themes.Graphite.Keys));
+        Assert.Empty(Themes.Midnight.Keys.Except(Themes.Graphite.Keys));
+        Assert.True(Themes.IsLight(Themes.Cream));
+        Assert.False(Themes.IsLight(Themes.Midnight));
     }
 
     [Fact]
@@ -37,6 +41,8 @@ public sealed class PaletteContrastTests
         Assert.Same(Themes.Graphite, Themes.Resolve(AppSettings.FollowWindowsTheme, windowsIsLight: false));
         Assert.Same(Themes.HighContrast, Themes.Resolve(AppSettings.HighContrastTheme, windowsIsLight: false));
         Assert.Same(Themes.HighContrast, Themes.Resolve(AppSettings.LightTheme, windowsIsLight: true, windowsHighContrast: true));
+        Assert.Same(Themes.Cream, Themes.Resolve(AppSettings.CreamTheme, windowsIsLight: false));
+        Assert.Same(Themes.Midnight, Themes.Resolve(AppSettings.MidnightTheme, windowsIsLight: true));
         Assert.Same(Themes.Graphite, Themes.Resolve("lo que sea", windowsIsLight: true));
 
         IReadOnlyDictionary<string, uint> blue = Themes.WithAccent(Themes.Light, 0xFF4F9DDE);
