@@ -782,10 +782,19 @@ public sealed class EditorSession
         var dropped = AssemblyJson.DropUnknown(assembly, _catalog);
         Reset(new CircuitViews(_catalog, assembly));
         var a = Views.Assembly;
+        // Una guía ilegible o no válida no impide abrir el montaje: se ignora con aviso.
         if (a.GuidePath is { } path && File.Exists(path))
         {
-            OpenGuide(GuideJson.ReadFile(path), path);
-            GuideStep = Math.Clamp(a.GuideStep, 0, Math.Max(0, Guide!.Steps.Count - 1));
+            try
+            {
+                var guide = GuideJson.ReadFile(path);
+                OpenGuide(guide, path);
+                GuideStep = Math.Clamp(a.GuideStep, 0, Math.Max(0, Guide!.Steps.Count - 1));
+            }
+            catch (Exception ex) when (ex is System.Text.Json.JsonException or InvalidDataException or FormatException or IOException)
+            {
+                Notice = $"La guía «{Path.GetFileName(path)}» no se pudo leer ({ex.Message}): el montaje abre sin guía.";
+            }
         }
         if (dropped.Count > 0) Notice = $"Se quitaron {dropped.Count} piezas que el catálogo no reconoce: {string.Join(", ", dropped.Select(d => $"{d.Reference} ({d.DefinitionId})"))}.";
     }

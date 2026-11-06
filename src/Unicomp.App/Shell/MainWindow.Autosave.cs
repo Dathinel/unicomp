@@ -77,9 +77,13 @@ internal sealed partial class MainWindow
             if (_document?.Recover(path) == true)
             {
                 Refresh("Copia recuperada: guarda para conservarla.");
+                if (_document.Editor.Notice is { } notice)
+                {
+                    Notify(NotificationSeverity.Warning, "La copia abrió con cambios", notice);
+                }
             }
         }
-        catch (Exception ex) when (ex is IOException or InvalidDataException or System.Text.Json.JsonException or KeyNotFoundException)
+        catch (Exception ex) when (ex is IOException or InvalidDataException or System.Text.Json.JsonException or FormatException or KeyNotFoundException)
         {
             App.WriteError(ex.ToString());
             Notify(NotificationSeverity.Error, "No se pudo recuperar la copia", ex.Message);

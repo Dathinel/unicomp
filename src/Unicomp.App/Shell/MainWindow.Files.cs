@@ -129,9 +129,13 @@ internal sealed partial class MainWindow
             _settings.Current.AddRecentFile(path);
             ShowRecentFiles();
             Refresh($"Abierto {Path.GetFileName(path)}.");
+            if (document.Editor.Notice is { } notice)
+            {
+                Notify(NotificationSeverity.Warning, "El montaje abrió con cambios", notice);
+            }
             OfferRecovery();
         }
-        catch (Exception ex) when (ex is IOException or InvalidDataException or System.Text.Json.JsonException or KeyNotFoundException)
+        catch (Exception ex) when (ex is IOException or InvalidDataException or System.Text.Json.JsonException or FormatException or KeyNotFoundException)
         {
             if (ex is FileNotFoundException or DirectoryNotFoundException)
             {

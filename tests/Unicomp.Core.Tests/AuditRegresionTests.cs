@@ -98,4 +98,31 @@ public class AuditRegresionTests
         Assert.Null(session.TerminalPosition(Terminal.Of(new PinRef("R1", "1"))));
     }
 
+    // ---------- A4: guía inválida al abrir el montaje ----------
+
+    [Fact]
+    public void Montaje_con_guia_rota_abre_sin_guia_y_avisa()
+    {
+        var bad = Path.Combine(Path.GetTempPath(), "guia-rota-" + Guid.NewGuid().ToString("N") + ".json");
+        File.WriteAllText(bad, """{"title":"Rota","steps":[{"kind":"Connect","from":"sin punto","to":"S1.1"}]}""");
+        try
+        {
+            var session = new EditorSession(TestCatalog.Create());
+            using var file = new MemoryStream();
+            session.Save(file, null);
+            file.Position = 0;
+            var a = UnicompFile.Load(file);
+            a.GuidePath = bad;
+            using var file2 = new MemoryStream();
+            UnicompFile.Save(file2, a, null);
+            file2.Position = 0;
+            var back = new EditorSession(TestCatalog.Create());
+            back.Load(file2);
+            Assert.Null(back.Guide);
+            Assert.NotNull(back.Notice);
+            Assert.Contains("guía", back.Notice, StringComparison.OrdinalIgnoreCase);
+        }
+        finally { File.Delete(bad); }
+    }
+
 }
