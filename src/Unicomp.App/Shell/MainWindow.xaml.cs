@@ -9,6 +9,7 @@ using Rodaje.App.Services.Crashes;
 using Rodaje.App.Shell;
 using Unicomp.App.Services.Documents;
 using Unicomp.App.Services.Settings;
+using Unicomp.App.Services.Sound;
 using Unicomp.App.Services.Thumbnails;
 using Unicomp.App.Theme;
 using Unicomp.App.Views.Warnings.Logic;
@@ -25,12 +26,15 @@ namespace Unicomp.App.Shell;
 /// acciones por id (<c>MainWindow.Actions.cs</c>); archivos en <c>.Files.cs</c>, páginas en <c>.Pages.cs</c>,
 /// autoprueba y medición en <c>.SelfTest.cs</c>.
 /// </summary>
-internal sealed partial class MainWindow : Window, IShellHost
+internal sealed partial class MainWindow : Window, IShellHost, IDisposable
 {
     public const string IconFileName = "unicomp.ico";
 
     private readonly SettingsStore _settings;
     private readonly nint _hwnd;
+    // Pitidos de la simulación (C3) y los LEDs quemados ya avisados, para no repetir el InfoBar hasta rearmar.
+    private readonly SimulationSounds _sounds = new();
+    private readonly HashSet<string> _burnsSeen = new(StringComparer.Ordinal);
     private EditorServices? _services;
     private TitleBarDragRegion.Rect? _dragRegion;
     private bool _closed;
@@ -63,7 +67,7 @@ internal sealed partial class MainWindow : Window, IShellHost
         BenchSplitter.Resized += (_, size) => OnBenchResized(size);
         BenchSplitter.DoubleClicked += (_, _) => ToggleBench();
         Root.SizeChanged += (_, e) => { FitSidePanels(e.NewSize.Width); ApplyBenchShare(); UpdateDragRegion(); };
-        Closed += (_, _) => { _closed = true; ThemeResources.ThemeChanged -= OnThemeChanged; _autosaveTimer?.Stop(); _services?.Session.Live.Dispose(); Canvas.Assembly.StopRendering(); };
+        Closed += (_, _) => { _closed = true; ThemeResources.ThemeChanged -= OnThemeChanged; Dispose(); };
         AppWindow.Closing += OnClosing;
         LoadCatalog();
         SetUpSelfTest(selfTest, measure);
@@ -76,6 +80,15 @@ internal sealed partial class MainWindow : Window, IShellHost
             if (_settings.Current.ShowStartPage) OpenStart();
             OfferRecovery();
         }
+    }
+
+    /// <summary>La ventana suelta lo que tiene hilo propio (pitidos C3, simulación, autoguardado) y el renderizador; la llama <c>Closed</c>.</summary>
+    public void Dispose()
+    {
+        _autosaveTimer?.Stop();
+        _sounds.Dispose();
+        _services?.Session.Live.Dispose();
+        Canvas.Assembly.StopRendering();
     }
 
     private EditorSession? Session => _services?.Session;
@@ -131,6 +144,7 @@ internal sealed partial class MainWindow : Window, IShellHost
 
         // Los avisos y la guía se calculan en otro hilo; cuando llegan, se repinta lo que depende de ellos.
         _services.Session.Analyzed += () => DispatcherQueue.TryEnqueue(RefreshAnalysis);
+        ApplySimulationSettings();
     }
 
     /// <summary>Repinta las dos vistas, los paneles y la barra de estado; <paramref name="hint"/> es la pista del momento.</summary>
@@ -201,8 +215,67 @@ internal sealed partial class MainWindow : Window, IShellHost
         UpdateSimulationText();
     }
 
-    private void UpdateSimulationText() =>
-        SimulationText.Text = Session is { Live.Running: true } s ? $"● Simulando {s.Live.Snapshot?.Time ?? 0:0.00} s" : "";
+    /// <summary>Preferencias › Simulación a la simulación en vivo (al cargar el catálogo y tras Guardar): paso del integrador y factor de velocidad (C3).</summary>
+    private void ApplySimulationSettings()
+    {
+        if (Session is { } session)
+        {
+            session.Live.Step = Math.Max(1e-6, _settings.Current.SimulationStepMicros * 1e-6);
+            session.Live.Speed = _settings.Current.SimulationSpeed;
+        }
+    }
+
+    /// <summary>La barra de estado (diseno.md §3.7): «● Simulando 1,24 s ×1» en acento (en aviso si un tramo pasa de 16 ms), «■ En pausa» con el tiempo guardado; además dispara el aviso del LED quemado y el pitido del zumbador.</summary>
+    private void UpdateSimulationText()
+    {
+        if (Session is not { } session)
+        {
+            SimulationText.Text = "";
+            _sounds.Buzz(false);
+            return;
+        }
+
+        var snapshot = session.Live.Snapshot;
+        NotifyBurns(session, snapshot);
+        _sounds.Buzz(_settings.Current.Sound && session.Live.Running && snapshot is not null && SimulationSoundModel.Buzzing(snapshot, session.Views.Circuit, session.Views.Catalog).Count != 0);
+        if (session.Live.Running)
+        {
+            SimulationText.Text = $"● Simulando {snapshot?.Time ?? 0:0.00} s {SpeedText(session.Live.Speed)}{(session.Live.Slow ? " (lento)" : "")}";
+            SimulationText.Foreground = ThemeResources.Brush(session.Live.Slow ? "WarningBrush" : "AccentBrush");
+        }
+        else
+        {
+            SimulationText.Text = snapshot is null ? "" : $"■ En pausa {snapshot.Time:0.00} s";
+            SimulationText.Foreground = ThemeResources.Brush("TextMutedBrush");
+        }
+    }
+
+    private static string SpeedText(double speed) => speed switch { >= 1 => "×1", <= 0 => "×máx", _ => $"×{speed:0.##}" };
+
+    /// <summary>Un InfoBar «LED quemado» por LED con las cifras del quemado (corriente, máxima y resistencia que faltaba) y «Ver …» que la centra; no se repite hasta que Reiniciar rearma la simulación.</summary>
+    private void NotifyBurns(EditorSession session, SimulationSnapshot? snapshot)
+    {
+        _burnsSeen.RemoveWhere(r => snapshot is null || !snapshot.Burns.ContainsKey(r));
+        if (snapshot is null)
+        {
+            return;
+        }
+
+        foreach (var (reference, burn) in snapshot.Burns)
+        {
+            if (!_burnsSeen.Add(reference))
+            {
+                continue;
+            }
+
+            if (_settings.Current.Sound)
+            {
+                _sounds.Pop();
+            }
+
+            Notify(NotificationSeverity.Warning, "LED quemado", burn.Message(reference) + "; quedó abierto hasta Reiniciar (Ctrl+F5).", new NotificationAction($"Ver {reference}", () => Reveal(reference)));
+        }
+    }
 
     private static string ShapeName(WireShape? shape) => shape is { } s ? WireRoute.Display(s) : "automática";
 

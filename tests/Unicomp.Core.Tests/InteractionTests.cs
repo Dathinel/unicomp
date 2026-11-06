@@ -195,6 +195,24 @@ public class InteractionTests
     }
 
     [Fact]
+    public void Salir_del_potenciometro_cierra_el_giro_como_un_paso_de_deshacer()
+    {
+        var s = Scene("potenciometro_10k", 41);
+        s.Live.Advance(0.01);
+        var ray = Over(new Hole("c", 41));
+        s.MoveCursor(ray);
+        Assert.Equal("RV1", s.HoverInteractive);
+        Assert.True(s.TurnHovered(1));
+        Assert.Null(s.Views.Circuit.Component("RV1").Position); // el giro sigue en caliente
+
+        // El ratón se va al vacío sin CommitTurn explícito: el paso de deshacer se cierra igual.
+        s.MoveCursor(Over(new Hole("j", 1)));
+        Assert.Null(s.HoverInteractive);
+        Assert.Equal(0.55, s.Views.Circuit.Component("RV1").Position!.Value, 9);
+        Assert.Equal("girar RV1", s.Views.History.UndoLabel);
+    }
+
+    [Fact]
     public void Resistencia_por_encima_de_su_potencia_y_zumbador_con_consumo()
     {
         var c = new Circuit.Circuit();

@@ -34,6 +34,14 @@
     <x:String x:Key="WarningGlyph">&#xE7BA;</x:String>
     <x:String x:Key="InfoGlyph">&#xE946;</x:String>
 
+    <!-- Pasos de la guía en el panel (GuideView.Row): círculo con marca para hecho y anillo para pendiente. -->
+    <x:String x:Key="GuideDoneGlyph">&#xF13E;</x:String>
+    <x:String x:Key="GuidePendingGlyph">&#xEA36;</x:String>
+
+    <!-- Efectos de la simulación sobre la pieza (C3): nube de humo sobre lo quemado y altavoz sobre el zumbador que suena. -->
+    <x:String x:Key="SmokeGlyph">&#xE753;</x:String>
+    <x:String x:Key="SoundGlyph">&#xE767;</x:String>
+
     <!-- Vistas -->
     <x:String x:Key="AssemblyViewIcon">&#xF2AE;</x:String>
     <x:String x:Key="SchematicViewIcon">&#xE950;</x:String>

@@ -458,6 +458,8 @@ public sealed class EditorSession
         var warning = WarningIconAt(ray)?.Text;
         if (warning != HoverWarning) { HoverWarning = warning; Revision++; }
         var interactive = Mode == EditorMode.Select && Pick(ray) is { } picked && Definition(picked).IsInteractive ? picked : null;
+        // Al dejar el potenciómetro, su giro cierra el paso de deshacer (si no, girar dos seguidos perdería el primero).
+        if (_turn is { } turning && turning.Reference != interactive) CommitTurn();
         if (interactive != HoverInteractive) { HoverInteractive = interactive; Revision++; }
         var probe = warning is null && Mode is not (EditorMode.Place or EditorMode.Move) ? ProbeUnder(ray) : null;
         if (probe != HoverProbe) { HoverProbe = probe; Revision++; }

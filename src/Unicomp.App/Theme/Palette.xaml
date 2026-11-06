@@ -46,6 +46,8 @@
     <Color x:Key="ProbeMinusColor">#1A1A1A</Color>
     <Color x:Key="FlowLowColor">#3366FF</Color>
     <Color x:Key="FlowHighColor">#FF4026</Color>
+    <!-- Dominio: humo del LED quemado (C3); gris medio, legible sobre el lienzo oscuro. -->
+    <Color x:Key="SmokeColor">#9AA0A6</Color>
     <Color x:Key="SchematicPinColor">#4A90E2</Color>
     <!-- Dominio: rótulos impresos en la protoboard (plástico claro) y rejilla sutil del lienzo (G). -->
     <Color x:Key="BoardLabelColor">#3A3A3A</Color>

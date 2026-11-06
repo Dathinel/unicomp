@@ -401,7 +401,24 @@ internal sealed partial class MainWindow
                 if (session.Live.Running) session.Live.Pause(); else session.Live.Run();
                 Refresh(session.Live.Running ? "Simulando." : "Simulación en pausa.");
                 break;
+            // Mayús+F5: solo pausa (nunca arranca); F6: pausa y un paso de la duración de Preferencias.
+            case "sim.pause":
+                session.Live.Pause();
+                Refresh("Simulación en pausa: F5 sigue, F6 avanza un paso, Ctrl+F5 reinicia.");
+                break;
+            case "sim.step":
+                session.Live.Pause();
+                var stepped = session.Live.Advance(session.Live.Step);
+                Refresh($"Un paso: {Measurement.Format(stepped.Time, "s")} simulados. F5 sigue o F6 da otro.");
+                break;
             case "sim.reset": session.Live.Reset(); Refresh("Simulación reiniciada."); break;
+            case "sim.speedReal": SetSimSpeed(1, "tiempo real (×1)"); break;
+            case "sim.speedSlow": SetSimSpeed(0.1, "lenta (×0,1)"); break;
+            case "sim.speedMax": SetSimSpeed(0, "lo más rápido"); break;
+            case "sim.sound":
+                _settings.Current.Sound = !_settings.Current.Sound;
+                Refresh(_settings.Current.Sound ? "Sonido: el zumbador pita y el LED quemado chasquea." : "Sonido desactivado.");
+                break;
             case "sim.noteMeasurement": Refresh(Bench.NoteMeasurement()); break;
             case "sim.flow":
                 _settings.Current.AnimateFlow = !_settings.Current.AnimateFlow;
@@ -421,6 +438,18 @@ internal sealed partial class MainWindow
             case "help.about": OpenAbout(); break;
             default: Hint("Esta acción llega en una ronda posterior."); break;
         }
+    }
+
+    /// <summary>Simular › Velocidad (C3): el factor va a los ajustes y a la simulación en marcha sin rearmar ni tocar su reloj.</summary>
+    private void SetSimSpeed(double speed, string name)
+    {
+        _settings.Current.SimulationSpeed = speed;
+        if (Session is { } session)
+        {
+            session.Live.Speed = speed;
+        }
+
+        Refresh($"Velocidad de simulación: {name}.");
     }
 
     /// <summary>Capas (diseno.md §3.3): oculta o muestra en las dos vistas; se guarda en ajustes.</summary>
