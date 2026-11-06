@@ -51,6 +51,7 @@
     <Compile Include="..\..\externo\rodaje\src\Rodaje.App\Services\Shortcuts\KeyChord.cs" Link="Services\Shortcuts\KeyChord.cs" />
     <Compile Include="..\..\externo\rodaje\src\Rodaje.App\Services\Shortcuts\KeyNames.cs" Link="Services\Shortcuts\KeyNames.cs" />
     <Compile Include="..\..\externo\rodaje\src\Rodaje.App\Services\Shortcuts\ModifierKeys.cs" Link="Services\Shortcuts\ModifierKeys.cs" />
+    <Compile Include="..\..\externo\rodaje\src\Rodaje.App\Services\Updates\IReleaseSource.cs" Link="Services\Updates\IReleaseSource.cs" />
     <Compile Include="..\..\externo\rodaje\src\Rodaje.App\Shell\PaneSplitter.cs" Link="Shell\PaneSplitter.cs" />
     <Compile Include="..\..\externo\rodaje\src\Rodaje.App\Shell\TitleBarDragRegion.cs" Link="Shell\TitleBarDragRegion.cs" />
   </ItemGroup>
