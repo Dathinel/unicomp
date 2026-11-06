@@ -83,15 +83,13 @@ public static class CircuitAnalysis
         return warnings;
     }
 
-    /// <summary>Componentes sin modelo eléctrico (None, Module, Microcontroller…) solo aportan sus pines de alimentación como fuentes, y solo si alguno de sus PowerIn cuelga de una red con fuente (D-003).</summary>
+    /// <summary>Componentes sin modelo eléctrico (None, Module, Microcontroller…) solo aportan sus pines de alimentación como fuentes, y solo si alguno de sus PowerIn cuelga de una red con fuente (D-003). La fuente crea una fuente por cada salida con su tierra, y los emisores se resuelven en punto fijo (A8/M2).</summary>
     public static CircuitSimulation Simulation(Circuit.Circuit circuit, ComponentCatalog catalog)
     {
         var nodes = Nodes(circuit, catalog);
         var sim = new Simulator(nodes.Count);
         var elements = new Dictionary<string, Element>();
-        // shortcut: una cadena (buck → ESP32) solo alimenta si el buck va antes en la lista; si hace falta, iterar hasta que no cambie.
-        var powered = circuit.Components.Where(c => catalog.Get(c.DefinitionId).Electrical.Model == ElectricalModel.Supply)
-            .SelectMany(c => catalog.Get(c.DefinitionId).Pins.Where(p => p.Role == PinRole.PowerOut).Select(p => nodes.Node(new(c.Reference, p.Name)))).ToHashSet();
+        var powered = new HashSet<int>();
         foreach (var c in circuit.Components)
         {
             var def = catalog.Get(c.DefinitionId);
@@ -100,12 +98,24 @@ public static class CircuitAnalysis
             int N(PinDefinition p) => nodes.Node(new(c.Reference, p.Name));
             int ByRole(PinRole role, int fallback) => def.Pins.FirstOrDefault(p => p.Role == role) is { } p ? N(p) : N(def.Pins[fallback]);
             int ByName(string name) => N(def.Pin(name));
+            var grounds = def.Pins.Where(p => p.Role == PinRole.Ground).ToList();
+            var outputs = def.Pins.Where(p => p.Role == PinRole.PowerOut).ToList();
+            // Una fuente por cada salida, pareada con su tierra por orden; sin pin de masa no hay referencia y FUENTE_SIN_GND lo avisa (M20).
+            if (e.Model == ElectricalModel.Supply)
+            {
+                for (int i = 0; i < outputs.Count && grounds.Count > 0; i++)
+                {
+                    var source = sim.Add(new VoltageSource(N(outputs[i]), N(grounds[Math.Min(i, grounds.Count - 1)]), new Dc(outputs[i].NominalVoltage ?? value)));
+                    if (i == 0) elements[c.Reference] = source;
+                    powered.Add(N(outputs[i]));
+                }
+                continue;
+            }
             Element? element = e.Model switch
             {
                 ElectricalModel.Resistor => new Resistor(N(def.Pins[0]), N(def.Pins[1]), value),
                 ElectricalModel.Capacitor => new Capacitor(N(def.Pins[0]), N(def.Pins[1]), value),
                 ElectricalModel.Inductor => new Inductor(N(def.Pins[0]), N(def.Pins[1]), value),
-                ElectricalModel.Supply => new VoltageSource(ByRole(PinRole.PowerOut, 0), ByRole(PinRole.Ground, 1), new Dc(value)),
                 ElectricalModel.Led => Diode.Led(ByRole(PinRole.Anode, 0), ByRole(PinRole.Cathode, 1), value, e.MaxCurrent),
                 ElectricalModel.Diode => new Diode(ByRole(PinRole.Anode, 0), ByRole(PinRole.Cathode, 1)),
                 ElectricalModel.Switch => new Switch(N(def.Pins[0]), N(def.Pins.FirstOrDefault(p => N(p) != N(def.Pins[0])) ?? def.Pins[^1]), c.Closed),
@@ -117,15 +127,6 @@ public static class CircuitAnalysis
                 _ => null,
             };
             if (element is not null) elements[c.Reference] = sim.Add(element);
-            if (e.Model == ElectricalModel.Supply || def.Pins.FirstOrDefault(p => p.Role == PinRole.Ground) is not { } gnd) continue;
-            var inputs = def.Pins.Where(p => p.Role == PinRole.PowerIn).ToList();
-            if (inputs.Count > 0 && !inputs.Any(p => powered.Contains(N(p)))) continue;
-            foreach (var p in def.Pins)
-            {
-                if (p.Role != PinRole.PowerOut || p.NominalVoltage is not double v) continue;
-                sim.Add(new VoltageSource(N(p), N(gnd), new Dc(v)));
-                powered.Add(N(p));
-            }
         }
         return new CircuitSimulation(sim, nodes, elements);
     }

@@ -104,6 +104,8 @@ public static class WarningRules
         {
             if (c.Definition.Package == Package.Dip && !c.DipCrossesChannel)
                 result.Add(new("DIP_CANAL", c.Id, $"{c.Id} no cruza el canal central: sus pines enfrentados quedan en corto", Severity.Error));
+            if (c.Definition.Electrical.Model == ElectricalModel.Supply && !c.Definition.Pins.Any(p => p.Role == PinRole.Ground))
+                result.Add(new("FUENTE_SIN_GND", c.Id, $"La fuente {c.Id} no tiene pin de masa: sus salidas no tienen referencia y no se simulan", Severity.Error));
             foreach (var p in c.Pins)
             {
                 if (!p.Seated) result.Add(new("PIN_A_MEDIAS", c.Id, $"El pin {p.Pin} de {c.Id} no está metido en un hueco", Severity.Warning));

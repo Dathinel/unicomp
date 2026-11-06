@@ -143,4 +143,18 @@ public class AuditRegresionTests
         Assert.Contains("FUENTES_ENFRENTADAS", Codes(Place("F1", fuente12, 1, 0), Place("G1", gvs, 1, 0, 1)));
     }
 
+    // ---------- A8 + M2 + M20: una fuente por salida, alimentación en punto fijo y masa obligatoria ----------
+
+    [Fact]
+    public void Fuente_sin_masa_avisa_y_no_simula_su_salida()
+    {
+        var sinMasa = DefE("fuente_flotante", new ElectricalSpec(ElectricalModel.Supply, 9), Pin("+", PinRole.PowerOut));
+        Assert.Contains("FUENTE_SIN_GND", Codes(Place("V1", sinMasa, 1)));
+        var c = new Circuit.Circuit();
+        c.Components.Add(new ComponentInstance("V1", "fuente_flotante"));
+        var s = CircuitAnalysis.Simulation(c, new ComponentCatalog(1, [sinMasa]));
+        Assert.DoesNotContain("V1", s.Elements.Keys);   // ya no usa un pin cualquiera de referencia (M20)
+        s.Simulator.Step(1e-3);
+    }
+
 }
