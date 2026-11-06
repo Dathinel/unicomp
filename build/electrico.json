@@ -95,5 +95,24 @@
  "Porta_18650_x2_BMS": {"aliases": ["batería", "pilas"]},
  "LRS-150-12": {"aliases": ["fuente", "alimentación"]},
  "Bombillo_9V_E10": {"aliases": ["bombilla", "lámpara"]},
- "re:^Disipador_": {"aliases": ["heatsink"]}
+ "re:^Disipador_": {"aliases": ["heatsink"]},
+
+ "LDR_GL5516": {"aliases": ["fotorresistencia", "LDR", "luz"], "model": "Resistor", "value": 10000},
+ "Termistor_NTC_MF52": {"aliases": ["termistor", "NTC", "temperatura"], "model": "Resistor", "value": 10000},
+ "Diodo_Zener_1N4733": {"aliases": ["zener", "regulador de voltaje"], "value": 5.1, "maxVoltage": 5.1},
+ "Transistor_PNP_BC557": {"aliases": ["transistor", "PNP", "BJT"], "model": "Bjt", "value": 100, "maxVoltage": 45, "maxCurrent": 0.1, "pins": {"B": {"role": "Input"}}},
+ "NE555": {"aliases": ["temporizador", "timer", "555", "integrado"], "model": "Module", "package": "Dip"},
+ "LM358": {"aliases": ["amplificador operacional", "opamp", "integrado"], "model": "Module", "package": "Dip"},
+ "L293D": {"aliases": ["puente H", "driver de motor", "integrado"], "model": "Module", "package": "Dip", "maxVoltage": 36, "maxCurrent": 0.6},
+ "Regulador_7805": {"aliases": ["regulador", "5V", "7805"], "model": "Module", "prefix": "U", "value": 5, "pins": {"IN": {"role": "PowerIn", "maxVoltage": 35}, "GND": {"role": "Ground"}, "OUT": {"role": "PowerOut", "nominalVoltage": 5}}},
+ "Inductor_axial": {"aliases": ["bobina", "inductor"], "model": "Inductor", "value": 0.0001},
+ "Cristal_HC49S": {"aliases": ["cristal", "cuarzo", "16MHz"], "model": "Module", "value": 16000000},
+ "Buzzer_pasivo_9mm": {"aliases": ["zumbador pasivo", "piezo", "speaker"], "model": "Module", "prefix": "BZ", "maxVoltage": 30, "pins": {"+": {"role": "PowerIn"}, "-": {"role": "Ground"}}},
+ "LED_RGB_5mm": {"aliases": ["LED RGB", "led de colores"], "model": "Module", "maxCurrent": 0.02, "pins": {"R": {"role": "Anode"}, "G": {"role": "Anode"}, "B": {"role": "Anode"}, "C": {"role": "Cathode"}}},
+ "Interruptor_SPDT_SS12D00": {"aliases": ["interruptor", "deslizante", "SPDT"], "model": "Switch", "maxCurrent": 0.3, "bonds": [["1", "2"]]},
+ "Fusible_5x20": {"aliases": ["fusible", "5x20"], "model": "Fuse", "maxVoltage": 250, "maxCurrent": 5},
+ "re:^Bornera_KF301_": {"aliases": ["borna", "terminal", "tornillo"], "prefix": "J"},
+ "Display_7seg_5611": {"aliases": ["display", "7 segmentos", "ánodo común"], "model": "Module", "package": "Dip", "maxCurrent": 0.02},
+ "DHT11": {"aliases": ["temperatura", "humedad", "DHT"], "model": "Module", "pins": {"VCC": {"role": "PowerIn", "maxVoltage": 5.5}, "DATA": {"role": "Bidirectional", "maxVoltage": 5.5}, "GND": {"role": "Ground"}, "NC": {"role": "Passive"}}},
+ "Bateria_9V_clip": {"aliases": ["batería", "pila", "9V"], "model": "Supply", "value": 9, "pins": {"VCC": {"role": "PowerOut", "nominalVoltage": 9}, "GND": {"role": "Ground"}}}
 }
