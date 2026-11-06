@@ -39,10 +39,13 @@ internal sealed partial class MainWindow : Window, IShellHost, IDisposable
     private TitleBarDragRegion.Rect? _dragRegion;
     private bool _closed;
     private bool _allowClose;
+    // --autoprueba o --medir: ni recorrido ni pistas ni red (taparían las capturas y romperían la autoprueba).
+    private readonly bool _automated;
 
     public MainWindow(SettingsStore settings, bool selfTest, bool measure)
     {
         _settings = settings;
+        _automated = selfTest || measure;
         InitializeComponent();
         SetUpNotifications();
         _hwnd = WinRT.Interop.WindowNative.GetWindowHandle(this);
@@ -75,10 +78,12 @@ internal sealed partial class MainWindow : Window, IShellHost, IDisposable
         ShowRecentFiles();
         ShowInstalledGuides();
         SetUpAutosave();
-        if (!selfTest && !measure)
+        if (!_automated)
         {
             if (_settings.Current.ShowStartPage) OpenStart();
             OfferRecovery();
+            UiTask.Run(OfferTourAsync());
+            StartUpdateCheck();
         }
     }
 
@@ -171,6 +176,7 @@ internal sealed partial class MainWindow : Window, IShellHost, IDisposable
         FlipButton.IsEnabled = Canvas.ShowingSchematic;
         SyncModeButtons();
         NotifyUnplaced(session);
+        MaybeShowHints(session);
     }
 
     /// <summary>Lo que depende de los avisos y del progreso de la guía (C1: llegan de <see cref="EditorSession.Analyzed"/>, fuera del hilo): el borde rojo y los pines resaltados del esquema, la pestaña Guía, la lista de avisos y sus contadores en la pestaña y en la barra de estado.</summary>

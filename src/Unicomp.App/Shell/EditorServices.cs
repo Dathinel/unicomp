@@ -14,6 +14,9 @@ internal interface IShellHost
     /// <summary>Solo la pista de la barra de estado (el modo, qué hacer ahora, la GPU), sin repintar.</summary>
     void Hint(string text);
 
+    /// <summary>Una pista contextual de una sola vez (onboarding, diseno.md §3.9); <paramref name="id"/> es el de <c>OnboardingGuide.Hints</c>.</summary>
+    void ShowHint(string id);
+
     /// <summary>El hueco bajo el ratón en la barra de estado («Fila c · columna 12»); vacío al salir del lienzo.</summary>
     void ShowHole(string text);
 

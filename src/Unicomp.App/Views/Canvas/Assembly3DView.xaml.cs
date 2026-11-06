@@ -8,6 +8,7 @@ using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Rodaje.App.Services;
 using Unicomp.App.Gpu;
+using Unicomp.App.Services.Onboarding;
 using Unicomp.App.Services.Sound;
 using Unicomp.App.Services.Thumbnails;
 using Unicomp.App.Services.Settings;
@@ -811,7 +812,7 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
         {
             // Pulsar sobre una pieza clavada y arrastrar la mueve (la sesión decide al superar el umbral); en el vacío, orbita.
             if (Session is { } s && s.MoveTo(RayAt(position), Screen(position))) _dirty = true;
-            else if (gesture == CameraGesture.Orbit) { Camera.Orbit(-dx * 0.01f, dy * 0.01f); _dirty = true; }
+            else if (gesture == CameraGesture.Orbit) { Camera.Orbit(-dx * 0.01f, dy * 0.01f); _dirty = true; _services?.Shell.ShowHint(OnboardingGuide.FirstOrbit); }
         }
         else if (gesture == CameraGesture.Pan)
         {
