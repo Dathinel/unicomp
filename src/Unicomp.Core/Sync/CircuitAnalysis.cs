@@ -151,4 +151,8 @@ public static class CircuitAnalysis
         }
         return new CircuitSimulation(sim, nodes, elements);
     }
+
+    /// <summary>Aviso degradado cuando el cálculo de avisos falla (M17): mejor un AVISOS_FALLO que una lista vacía en silencio.</summary>
+    public static CircuitWarning AnalysisFailed(Exception error) =>
+        new("AVISOS_FALLO", "", $"El análisis de avisos falló ({error.GetType().Name}): puede haber problemas sin marcar", Severity.Warning);
 }

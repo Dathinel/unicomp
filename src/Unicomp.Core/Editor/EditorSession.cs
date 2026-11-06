@@ -994,29 +994,45 @@ public sealed class EditorSession
         int electrical = Views.ElectricalVersion;
         Analysis = Task.Run(() =>
         {
-            var a = AssemblyJson.Read(json);
-            AssemblyJson.DropUnknown(a, _catalog);
-            if (version != Volatile.Read(ref _analysisVersion)) return;
-            var warnings = CircuitAnalysis.Warnings(a.Circuit, _catalog, a.Layout3D);
-            GuideProgress? progress = null;
-            if (guide is { } g)
+            try
             {
-                string colors = string.Join(",", a.Layout3D.Wires.Select(w => w.Color));
-                bool errors = warnings.Any(w => w.Severity == Severity.Error);
-                var cache = _guideCache;
-                progress = cache is not null && ReferenceEquals(cache.Guide, g) && ReferenceEquals(cache.Views, views) && cache.Electrical == electrical && cache.Colors == colors && cache.Errors == errors
-                    ? cache.Progress
-                    : GuideRunner.Evaluate(g, a.Circuit, _catalog, a.Layout3D, warnings);
-                _guideCache = new GuideCache(g, views, electrical, colors, errors, progress);
+                var a = AssemblyJson.Read(json);
+                AssemblyJson.DropUnknown(a, _catalog);
+                if (version != Volatile.Read(ref _analysisVersion)) return;
+                var warnings = CircuitAnalysis.Warnings(a.Circuit, _catalog, a.Layout3D);
+                GuideProgress? progress = null;
+                if (guide is { } g)
+                {
+                    string colors = string.Join(",", a.Layout3D.Wires.Select(w => w.Color));
+                    bool errors = warnings.Any(w => w.Severity == Severity.Error);
+                    var cache = _guideCache;
+                    progress = cache is not null && ReferenceEquals(cache.Guide, g) && ReferenceEquals(cache.Views, views) && cache.Electrical == electrical && cache.Colors == colors && cache.Errors == errors
+                        ? cache.Progress
+                        : GuideRunner.Evaluate(g, a.Circuit, _catalog, a.Layout3D, warnings);
+                    _guideCache = new GuideCache(g, views, electrical, colors, errors, progress);
+                }
+                lock (_analysisLock)
+                {
+                    if (version < _appliedVersion) return;
+                    _appliedVersion = version;
+                    Warnings = warnings;
+                    GuideProgress = progress;
+                }
+                Analyzed?.Invoke();
             }
-            lock (_analysisLock)
+            // Un fallo del análisis no se traga: deja el aviso degradado AVISOS_FALLO en vez de una lista vacía en silencio (M17).
+            catch (Exception ex)
             {
-                if (version < _appliedVersion) return;
-                _appliedVersion = version;
-                Warnings = warnings;
-                GuideProgress = progress;
+                System.Diagnostics.Debug.WriteLine(ex);
+                lock (_analysisLock)
+                {
+                    if (version < _appliedVersion) return;
+                    _appliedVersion = version;
+                    Warnings = [CircuitAnalysis.AnalysisFailed(ex)];
+                    GuideProgress = null;
+                }
+                Analyzed?.Invoke();
             }
-            Analyzed?.Invoke();
         });
     }
 

@@ -307,4 +307,17 @@ public class AuditRegresionTests
         Assert.False(views.History.CanUndo);
     }
 
+    // ---------- M17: un fallo del análisis deja AVISOS_FALLO, no silencio ----------
+
+    [Fact]
+    public async Task Analisis_que_falla_deja_aviso_degradado()
+    {
+        var session = new EditorSession(TestCatalog.Create());
+        // Una guía con un pin mal escrito que GuideRunner no puede parsear rompe el análisis.
+        session.OpenGuide(new Guide { Steps = [new GuideStep(GuideStepKind.Connect, "x", From: "sin punto", To: "S1.1")] });
+        await session.Analysis;
+        var w = Assert.Single(session.Warnings);
+        Assert.Equal("AVISOS_FALLO", w.Code);
+        Assert.Equal("Avisos sin calcular", WarningTexts.Explain(w).Title);
+    }
 }
