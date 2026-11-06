@@ -94,6 +94,9 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
     /// <summary>Se presentó un cuadro con la simulación en marcha: la ventana refresca lo que lee de la instantánea.</summary>
     public event Action? Painted;
 
+    /// <summary>Se presentó el primer cuadro, simulando o no (D5): el armazón de arranque se cierra aquí.</summary>
+    public event Action? FirstPresented;
+
     /// <summary>Con un manejador, cualquier error de la GPU va aquí en vez de a la barra de estado (la autoprueba sale con 1).</summary>
     public event Action<Exception>? Failed;
 
@@ -252,6 +255,12 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
             // El cuadro pedido se lee antes de presentarlo: con flip model, tras Present el búfer 0 ya es el siguiente.
             byte[]? pixels = Paint(read: CaptureFrame > 0 && ++FramesPainted == CaptureFrame);
             _swapChain.Present();
+            if (FirstPresented is { } first)
+            {
+                FirstPresented = null;
+                first();
+            }
+
             if (pixels is not null)
             {
                 FrameCaptured?.Invoke(pixels, _swapChain.Width, _swapChain.Height);

@@ -2,6 +2,12 @@
 
 Límites conocidos y hallazgos de revisión sin arreglar. Se quitan al cerrarlos; lo cerrado va a `CHANGELOG.md`.
 
+## Tras la revisión de bloque de la ronda D (6-nov, codex)
+
+- Arreglado en el momento: fecha del informe en español (globalización invariable daba el mes en inglés), acción `file.exportScopeCsv` sin registrar (botón muerto + entrada en Archivo › Exportar), `ScopeBuffer` sincronizado con `Snapshot` coherente, índices de sonda soltados al reconstruir el circuito, revelado del armazón al primer cuadro (`FirstPresented`, antes esperaba 3 s sin simulación), pausa del osciloscopio con cursor sobre la copia congelada, traza por min/max (el seno rápido ya no se dibuja recto), armazón en la posición guardada (sin salto al revelar), `SettingsStore.Load` idempotente (el aviso de ajustes dañado ya llega).
+- Decisiones/pendientes de la revisión: los vértices arrastrados del cable no comprueban colisión con piezas (a propósito, como en Proteus — el usuario manda; si molesta, decidir si se valida); `StartupSplash` y `FileDialogs` adaptan bloques de Rodaje (la regla permite «propio con el mismo patrón» cuando no se puede enlazar — conviene mantenerlos a la par si cambian allá); el primer cuadro en frío mide 1,24 s > 1 s de presupuesto (tarea de recorte abierta: perfilar la lectura inicial de exe/DLL de Windows App SDK o aceptar el umbral en caliente).
+- «Abrir el informe en Edge sin red» e «imprimir a PDF de 2 páginas» son comprobaciones manuales (`pruebas-a-mano.md`): el HTML no referencia nada externo y trae `@media print`, pero hace falta el repaso con ratón.
+
 ## Tras la validación por pieza (6-nov)
 
 - Comportamientos diferidos por necesitar diseño propio, no porque falten ganas: sensores con estímulo (DHT11, DHT22, HC-SR04, MPU6050, TCRT5000 y su placa x5, HC-SR501, FC-51, KY-003, VL53L0X, Joystick_KY-023), pantallas (LCD_1602, OLED_0.96), DS3231, servos y paso a paso con su driver (28BYJ-48 + placa ULN2003, NEMA17, A4988, TMC2208, PCA9685, encoder del JGA25) y los teclados matriciales 4x4 (necesitan una forma de pulsar teclas en el 3D — decisión de interfaz para Daniel).

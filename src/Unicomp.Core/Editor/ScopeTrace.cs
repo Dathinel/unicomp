@@ -14,11 +14,17 @@ public static class ScopeTrace
     public static double? FrequencyHz(ScopeBuffer buffer, int channel, double dtSeconds)
     {
         ArgumentNullException.ThrowIfNull(buffer);
-        if (buffer.Count < 10 || dtSeconds <= 0) return null;
+        return FrequencyHz(buffer.Snapshot(channel), dtSeconds);
+    }
+
+    /// <summary>La misma lectura sobre una instantánea coherente del canal.</summary>
+    public static double? FrequencyHz(double[] samples, double dtSeconds)
+    {
+        ArgumentNullException.ThrowIfNull(samples);
+        if (samples.Length < 10 || dtSeconds <= 0) return null;
         double min = double.MaxValue, max = double.MinValue;
-        for (int i = 0; i < buffer.Count; i++)
+        foreach (double v in samples)
         {
-            double v = buffer[channel, i];
             if (v < min) min = v;
             if (v > max) max = v;
         }
@@ -29,12 +35,12 @@ public static class ScopeTrace
         double hyst = amplitude * 0.1;
 
         // Estado: armado cuando la señal está por debajo de mid-histéresis; un cruce cuenta al superar mid+histéresis.
-        bool armed = buffer[channel, 0] < mid - hyst;
+        bool armed = samples[0] < mid - hyst;
         int crossings = 0;
         double firstCross = -1, lastCross = -1;
-        for (int i = 1; i < buffer.Count; i++)
+        for (int i = 1; i < samples.Length; i++)
         {
-            double v = buffer[channel, i];
+            double v = samples[i];
             if (armed && v > mid + hyst)
             {
                 armed = false;
@@ -57,17 +63,45 @@ public static class ScopeTrace
     public static (double Min, double Max)? Range(ScopeBuffer buffer, int channel, int count)
     {
         ArgumentNullException.ThrowIfNull(buffer);
-        if (buffer.Count == 0 || count <= 0) return null;
-        int n = Math.Min(count, buffer.Count);
+        return Range(buffer.Snapshot(channel), count);
+    }
+
+    /// <summary>La misma lectura sobre una instantánea coherente del canal.</summary>
+    public static (double Min, double Max)? Range(double[] samples, int count)
+    {
+        ArgumentNullException.ThrowIfNull(samples);
+        if (samples.Length == 0 || count <= 0) return null;
         double min = double.MaxValue, max = double.MinValue;
-        for (int i = buffer.Count - n; i < buffer.Count; i++)
+        for (int i = Math.Max(0, samples.Length - count); i < samples.Length; i++)
         {
-            double v = buffer[channel, i];
+            double v = samples[i];
             if (v < min) min = v;
             if (v > max) max = v;
         }
 
         return (min, max);
+    }
+
+    /// <summary>
+    /// Diezmado por min/max para dibujar la traza (D2, revisión de bloque): cada grupo de <paramref name="stride"/>
+    /// muestras aporta su mínimo y su máximo. Diezmar por pasos convertiría un seno rápido en una recta (alias).
+    /// </summary>
+    public static IEnumerable<(double Min, double Max)> MinMax(IReadOnlyList<double> samples, int start, int count, int stride)
+    {
+        ArgumentNullException.ThrowIfNull(samples);
+        int end = Math.Min(samples.Count, start + count);
+        for (int i = Math.Max(0, start); i < end; i += Math.Max(1, stride))
+        {
+            double min = double.MaxValue, max = double.MinValue;
+            for (int j = i; j < Math.Min(i + stride, end); j++)
+            {
+                double v = samples[j];
+                if (v < min) min = v;
+                if (v > max) max = v;
+            }
+
+            yield return (min, max);
+        }
     }
 
     /// <summary>Voltios por división «bonitos» (1-2-5) para que la señal quepa en <paramref name="divisions"/> divisiones.</summary>
@@ -84,17 +118,22 @@ public static class ScopeTrace
         return 10 * mag;
     }
 
-    /// <summary>CSV de tres columnas: t (s) desde la primera muestra, canal 1 (V), canal 2 (V).</summary>
-    public static string Csv(ScopeBuffer buffer, double dtSeconds)
+    /// <summary>CSV de tres columnas: t (s) desde la primera muestra, canal 1 (V), canal 2 (V). Los canales se fotografían aparte: si el hilo avanzó entre ambas, se corta por el más corto.</summary>
+    public static string Csv(ScopeBuffer buffer, double dtSeconds) => Csv(buffer.Snapshot(0), buffer.Snapshot(1), dtSeconds);
+
+    /// <summary>El mismo volcado sobre las dos instantáneas.</summary>
+    public static string Csv(double[] channel1, double[] channel2, double dtSeconds)
     {
-        ArgumentNullException.ThrowIfNull(buffer);
+        ArgumentNullException.ThrowIfNull(channel1);
+        ArgumentNullException.ThrowIfNull(channel2);
         var sb = new StringBuilder();
         sb.AppendLine("t (s);Canal 1 (V);Canal 2 (V)");
-        for (int i = 0; i < buffer.Count; i++)
+        int n = Math.Min(channel1.Length, channel2.Length);
+        for (int i = 0; i < n; i++)
         {
             sb.Append((i * dtSeconds).ToString("0.######", CultureInfo.InvariantCulture)).Append(';')
-              .Append(buffer[0, i].ToString("0.######", CultureInfo.InvariantCulture)).Append(';')
-              .AppendLine(buffer[1, i].ToString("0.######", CultureInfo.InvariantCulture));
+              .Append(channel1[i].ToString("0.######", CultureInfo.InvariantCulture)).Append(';')
+              .AppendLine(channel2[i].ToString("0.######", CultureInfo.InvariantCulture));
         }
 
         return sb.ToString();

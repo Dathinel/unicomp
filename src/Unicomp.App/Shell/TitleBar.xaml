@@ -39,6 +39,7 @@
                     <MenuFlyoutItem Text="Materiales CSV…" Tag="file.exportBom" Click="OnActionClick" />
                     <MenuFlyoutItem Text="Copiar materiales como tabla" Tag="file.copyBom" Click="OnActionClick" />
                     <MenuFlyoutItem Text="Medidas CSV…" Tag="file.exportMeasurements" Click="OnActionClick" />
+                    <MenuFlyoutItem Text="Osciloscopio CSV…" Tag="file.exportScopeCsv" Click="OnActionClick" />
                 </MenuFlyoutSubItem>
                 <MenuFlyoutItem Text="Informe…" Tag="file.report" Click="OnActionClick" />
                 <MenuFlyoutSeparator />

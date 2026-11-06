@@ -120,6 +120,14 @@ public class ReportWriterTests
     }
 
     [Fact]
+    public void Fecha_Del_Informe_En_Espanol_Con_Globalizacion_Invariable()
+    {
+        // La app compila con InvariantGlobalization: un «es-ES» daría «November» (revisión de bloque D1).
+        Assert.Equal("6 de noviembre de 2026", ReportWriter.DateLabel(new DateTime(2026, 11, 6)));
+        Assert.Equal("1 de enero de 2027", ReportWriter.DateLabel(new DateTime(2027, 1, 1)));
+    }
+
+    [Fact]
     public void Informe_Pesa_Menos_De_Dos_MB()
     {
         // Un PNG del tamaño de las capturas de la autoprueba (≈400 KB cada una en el peor caso; las reales pesan bastante menos).

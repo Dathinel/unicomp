@@ -43,7 +43,7 @@ internal sealed partial class MainWindow
             Title = views.Circuit.Name,
             Student = assembly.Student.Length > 0 ? assembly.Student : _settings.Current.StudentName ?? "",
             Subject = assembly.Subject.Length > 0 ? assembly.Subject : _settings.Current.Subject ?? "",
-            Date = assembly.ReportDate.Length > 0 ? assembly.ReportDate : DateTime.Now.ToString("d 'de' MMMM 'de' yyyy", CultureInfo.GetCultureInfo("es-ES")),
+            Date = assembly.ReportDate.Length > 0 ? assembly.ReportDate : ReportWriter.DateLabel(DateTime.Now),
             Notes = assembly.Notes,
             BoardName = session.Board.Kind == BreadboardKind.Points400 ? "Protoboard 400" : "Protoboard 830",
             TopViewPng = await CapturePngAsync(top, width, height),

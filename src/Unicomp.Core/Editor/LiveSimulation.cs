@@ -99,7 +99,8 @@ public sealed class LiveSimulation(ComponentCatalog catalog) : IDisposable
     {
         ArgumentNullException.ThrowIfNull(circuit);
         var copy = circuit.Copy();
-        lock (_gate) { _circuit = copy; _sim = null; _snapshot = null; Scope.Clear(); }
+        // Los índices de sonda apuntan al circuito viejo: soltarlos evita grabar (o lanzar por) el nodo equivocado; la vista los repone al notar el cambio de versión.
+        lock (_gate) { _circuit = copy; _sim = null; _snapshot = null; _scopeA = null; _scopeB = null; Scope.Clear(); }
     }
 
     public void Reset() => Set(_circuit);

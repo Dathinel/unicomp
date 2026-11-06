@@ -71,6 +71,13 @@ public static class ReportWriter
         @media print{body{background:#fff;padding:0}section{break-inside:avoid;border:0;padding:8px 0}}
         """;
 
+    /// <summary>Meses en español para la fecha del informe: la app compila con globalización invariable y un «es-ES» daría el mes en inglés.</summary>
+    private static readonly string[] Months =
+        ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
+
+    /// <summary>«6 de noviembre de 2026» — la fecha sugerida del informe, correcta con `InvariantGlobalization`.</summary>
+    public static string DateLabel(DateTime date) => $"{date.Day} de {Months[date.Month - 1]} de {date.Year}";
+
     /// <summary>El documento completo, determinista: mismo modelo, mismo texto (la prueba lo compara con la referencia).</summary>
     public static string ToHtml(ReportModel model)
     {

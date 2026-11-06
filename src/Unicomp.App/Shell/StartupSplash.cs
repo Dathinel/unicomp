@@ -72,7 +72,10 @@ internal static unsafe partial class StartupSplash
             int height = (int)((settings.WindowHeight > 0 ? settings.WindowHeight : AppSettings.DefaultWindowHeight) * scale);
             const uint OverlappedWindow = 0x00CF0000;
             const int UseDefault = unchecked((int)0x80000000);
-            _hwnd = CreateWindowExW(0, ClassName, "Unicomp", OverlappedWindow, UseDefault, UseDefault, width, height, 0, 0, instance, 0);
+            // Donde quedó la ventana la vez pasada: si el armazón sale en otro sitio, el revelado «salta» (revisión de bloque D5).
+            int x = settings.WindowX is { } wx ? (int)(wx * scale) : UseDefault;
+            int y = settings.WindowY is { } wy ? (int)(wy * scale) : UseDefault;
+            _hwnd = CreateWindowExW(0, ClassName, "Unicomp", OverlappedWindow, x, y, width, height, 0, 0, instance, 0);
             if (_hwnd == 0)
             {
                 return;

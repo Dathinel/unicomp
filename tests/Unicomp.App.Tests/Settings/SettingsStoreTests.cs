@@ -134,6 +134,19 @@ public class SettingsStoreTests
     }
 
     [Fact]
+    public void Second_load_returns_the_same_warning()
+    {
+        // Program.Main y App.OnLaunched llaman Load() las dos: el aviso de archivo dañado debe sobrevivir a la segunda.
+        using var dir = new TempDirectory();
+        string path = dir.File(SettingsStore.FileName);
+        File.WriteAllText(path, "no es json");
+        var store = new SettingsStore(path);
+        string? warning = store.Load();
+        Assert.NotNull(warning);
+        Assert.Equal(warning, store.Load());
+    }
+
+    [Fact]
     public void SaveIfChanged_only_writes_when_something_changed()
     {
         using var dir = new TempDirectory();

@@ -9,6 +9,8 @@ public sealed class SettingsStore
     public const string FileName = "ajustes.json";
 
     private string? _written;
+    private bool _loaded;
+    private string? _loadWarning;
 
     public SettingsStore(string path)
     {
@@ -28,6 +30,13 @@ public sealed class SettingsStore
     /// </summary>
     public string? Load()
     {
+        // Idempotente: Program.Main la llama antes del armazón y App.OnLaunched otra vez — si la primera aparta un archivo dañado, la segunda no lo encuentra y el aviso se perdería (revisión de bloque D5).
+        if (_loaded)
+        {
+            return _loadWarning;
+        }
+
+        _loaded = true;
         Current = new AppSettings();
         Current.Normalize();
         if (!File.Exists(Path))
@@ -51,11 +60,11 @@ public sealed class SettingsStore
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            return $"No se pudieron leer los ajustes ({ex.Message}); se usan los de fábrica.";
+            return _loadWarning = $"No se pudieron leer los ajustes ({ex.Message}); se usan los de fábrica.";
         }
 
         string? aside = AppDataPaths.SetAside(Path, ".dañado");
-        return "El archivo de ajustes estaba dañado; se usan los de fábrica" + (aside is null ? "." : $" y el archivo quedó en {aside}.");
+        return _loadWarning = "El archivo de ajustes estaba dañado; se usan los de fábrica" + (aside is null ? "." : $" y el archivo quedó en {aside}.");
     }
 
     public void Save() => SaveIfChanged(force: true);

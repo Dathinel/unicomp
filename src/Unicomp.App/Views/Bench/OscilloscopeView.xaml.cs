@@ -43,6 +43,10 @@ internal sealed partial class OscilloscopeView : UserControl
     private double? _cursorRatio;
     private Line? _cursorLine;
     private bool _visible;
+    // Lo último fotografiado del búfer (D2, revisión de bloque): la pausa dibuja el cursor sobre esta copia congelada.
+    private double[] _snapA = [];
+    private double[] _snapB = [];
+    private int _window;
 
     public OscilloscopeView()
     {
@@ -88,7 +92,13 @@ internal sealed partial class OscilloscopeView : UserControl
 
         ProbeAText.Text = "CH1 " + (_termA is { } ta ? ta.ToString() : "—");
         ProbeBText.Text = "CH2 " + (_termB is { } tb ? tb.ToString() : "—");
-        if (PauseButton.IsChecked == true) return;
+        // En pausa no se relee el búfer: la traza queda congelada, pero el cursor y las escalas siguen respondiendo sobre la copia.
+        if (PauseButton.IsChecked == true)
+        {
+            DrawCursor(session);
+            return;
+        }
+
         Draw(session);
     }
 
@@ -104,12 +114,12 @@ internal sealed partial class OscilloscopeView : UserControl
 
     private double TimebasePerDiv => TimebaseBox.SelectedItem is ComboBoxItem { Tag: double s } ? s : 0.01;
 
-    private double EffectiveVoltsPerDiv(Unicomp.Core.Simulation.ScopeBuffer scope, int window)
+    private double EffectiveVoltsPerDiv(int window)
     {
         if (VoltsBox.SelectedItem is ComboBoxItem { Tag: double v } && v > 0) return v;
         // «Auto»: el rango combinado de los dos canales en la ventana visible.
         double min = double.MaxValue, max = double.MinValue;
-        foreach (var r in new[] { ScopeTrace.Range(scope, 0, window), ScopeTrace.Range(scope, 1, window) })
+        foreach (var r in new[] { ScopeTrace.Range(_snapA, window), ScopeTrace.Range(_snapB, window) })
         {
             if (r is { } range) { min = Math.Min(min, range.Min); max = Math.Max(max, range.Max); }
         }
@@ -122,34 +132,53 @@ internal sealed partial class OscilloscopeView : UserControl
         var scope = session.Live.Scope;
         double w = ScopeCanvas.ActualWidth, h = ScopeCanvas.ActualHeight;
         if (w <= 0 || h <= 0) return;
-        int window = Math.Max(10, (int)Math.Round(TimebasePerDiv * HorizontalDivisions / session.Live.Step));
-        int n = Math.Min(window, scope.Count);
-        double voltsPerDiv = EffectiveVoltsPerDiv(scope, window);
+        _snapA = scope.Snapshot(0);
+        _snapB = scope.Snapshot(1);
+        _window = Math.Max(10, (int)Math.Round(TimebasePerDiv * HorizontalDivisions / session.Live.Step));
+        int n = Math.Min(_window, _snapA.Length);
+        double voltsPerDiv = EffectiveVoltsPerDiv(n);
         // Los dos canales comparten escala y centro (la media del rango combinado).
         double mid = 0;
-        var ra = ScopeTrace.Range(scope, 0, n);
-        var rb = ScopeTrace.Range(scope, 1, n);
+        var ra = ScopeTrace.Range(_snapA, n);
+        var rb = ScopeTrace.Range(_snapB, n);
         if (ra is { } a && rb is { } b) mid = (Math.Min(a.Min, b.Min) + Math.Max(a.Max, b.Max)) / 2;
         else if (ra is { } only) mid = (only.Min + only.Max) / 2;
 
         var traces = ScopeCanvas.Children.OfType<Polyline>().ToList();
+        var channels = new[] { _snapA, _snapB };
         for (int ch = 0; ch < 2; ch++)
         {
             var line = ch < traces.Count ? traces[ch] : new Polyline { Stroke = ch == 0 ? ThemeResources.Brush("AccentBrush") : ThemeResources.Brush("WarningBrush"), StrokeThickness = 1.5 };
             line.Points.Clear();
-            int stride = Math.Max(1, n / 1000); // ~1.000 puntos como máximo
-            for (int i = scope.Count - n; i < scope.Count; i += stride)
+            // Min/max por columna (revisión de bloque): sin él, un seno rápido se dibujaba como recta al diezmar.
+            int stride = Math.Max(1, n / 1000);
+            int col = 0;
+            foreach (var (lo, hi) in ScopeTrace.MinMax(channels[ch], channels[ch].Length - n, n, stride))
             {
-                double x = (i - (scope.Count - n)) / (double)Math.Max(1, n - 1) * w;
-                double y = h / 2 - (scope[ch, i] - mid) / voltsPerDiv * (h / VerticalDivisions);
-                line.Points.Add(new Point(x, Math.Clamp(y, -h, h * 2)));
+                double x = col / (double)Math.Max(1, n / stride - 1) * w;
+                col++;
+                line.Points.Add(new Point(x, Math.Clamp(h / 2 - (lo - mid) / voltsPerDiv * (h / VerticalDivisions), -h, h * 2)));
+                if (hi > lo)
+                {
+                    line.Points.Add(new Point(x, Math.Clamp(h / 2 - (hi - mid) / voltsPerDiv * (h / VerticalDivisions), -h, h * 2)));
+                }
             }
 
             if (ch >= traces.Count) ScopeCanvas.Children.Add(line);
         }
 
-        // Cursor vertical con lectura de t y de los dos canales.
-        if (_cursorRatio is { } ratio)
+        DrawCursor(session);
+        double? hz = ScopeTrace.FrequencyHz(_snapA, session.Live.Step);
+        FreqText.Text = hz is { } f ? $"CH1 ≈ {(f >= 1000 ? $"{f / 1000:0.##} kHz" : $"{f:0.#} Hz")}" : "";
+    }
+
+    /// <summary>Cursor vertical con lectura de t y de los dos canales sobre la última instantánea (también en pausa).</summary>
+    private void DrawCursor(EditorSession session)
+    {
+        double w = ScopeCanvas.ActualWidth, h = ScopeCanvas.ActualHeight;
+        if (w <= 0 || h <= 0) return;
+        int n = Math.Min(_window, _snapA.Length);
+        if (_cursorRatio is { } ratio && n > 0)
         {
             double cx = ratio * w;
             if (_cursorLine is null)
@@ -159,9 +188,10 @@ internal sealed partial class OscilloscopeView : UserControl
             }
 
             (_cursorLine.X1, _cursorLine.X2, _cursorLine.Y1, _cursorLine.Y2) = (cx, cx, 0, h);
-            int idx = (int)Math.Round(ratio * (n - 1));
-            double t = (scope.Count - n + idx) * session.Live.Step;
-            CursorText.Text = $"t = {t * 1000:0.##} ms · CH1 = {scope[0, scope.Count - n + idx]:0.###} V · CH2 = {scope[1, scope.Count - n + idx]:0.###} V";
+            int idx = _snapA.Length - n + (int)Math.Round(ratio * (n - 1));
+            double t = idx * session.Live.Step;
+            string ch2 = _snapB.Length > 0 ? $"{_snapB[Math.Min(idx, _snapB.Length - 1)]:0.###} V" : "—";
+            CursorText.Text = $"t = {t * 1000:0.##} ms · CH1 = {_snapA[idx]:0.###} V · CH2 = {ch2}";
         }
         else if (_cursorLine is not null)
         {
@@ -169,9 +199,6 @@ internal sealed partial class OscilloscopeView : UserControl
             _cursorLine = null;
             CursorText.Text = "";
         }
-
-        double? hz = ScopeTrace.FrequencyHz(scope, 0, session.Live.Step);
-        FreqText.Text = hz is { } f ? $"CH1 ≈ {(f >= 1000 ? $"{f / 1000:0.##} kHz" : $"{f:0.#} Hz")}" : "";
     }
 
     private void DrawGrid()

@@ -12,15 +12,18 @@ public readonly record struct Ohmmeter(int A, int B)
     public double Read(Simulator sim) => sim.MeasureResistance(A, B);
 }
 
-/// <summary>Búfer circular de n canales para el osciloscopio.</summary>
+/// <summary>Búfer circular de n canales para el osciloscopio. Lo escribe el hilo de simulación y lo lee la interfaz: todo pasa por <see cref="_gate"/>.</summary>
 public sealed class ScopeBuffer
 {
+    private readonly object _gate = new();
     private readonly double[] _data;
     private int _start;
+    private int _count;
 
     public int Channels { get; }
     public int Capacity { get; }
-    public int Count { get; private set; }
+
+    public int Count { get { lock (_gate) return _count; } }
 
     public ScopeBuffer(int channels, int capacity)
     {
@@ -35,9 +38,12 @@ public sealed class ScopeBuffer
     public void Push(ReadOnlySpan<double> sample)
     {
         ArgumentOutOfRangeException.ThrowIfNotEqual(sample.Length, Channels, nameof(sample));
-        int slot = (_start + Count) % Capacity;
-        if (Count == Capacity) _start = (_start + 1) % Capacity; else Count++;
-        sample.CopyTo(_data.AsSpan(slot * Channels, Channels));
+        lock (_gate)
+        {
+            int slot = (_start + _count) % Capacity;
+            if (_count == Capacity) _start = (_start + 1) % Capacity; else _count++;
+            sample.CopyTo(_data.AsSpan(slot * Channels, Channels));
+        }
     }
 
     /// <summary>Muestra <paramref name="index"/> (0 = la más vieja) del canal.</summary>
@@ -45,10 +51,24 @@ public sealed class ScopeBuffer
     {
         get
         {
-            ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(index, Count);
-            return _data[((_start + index) % Capacity) * Channels + channel];
+            lock (_gate)
+            {
+                ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual(index, _count);
+                return _data[((_start + index) % Capacity) * Channels + channel];
+            }
         }
     }
 
-    public void Clear() { _start = 0; Count = 0; }
+    /// <summary>Instantánea coherente de un canal en orden viejo→nuevo: lo que leen la vista y el CSV mientras el hilo sigue escribiendo.</summary>
+    public double[] Snapshot(int channel)
+    {
+        lock (_gate)
+        {
+            var copy = new double[_count];
+            for (int i = 0; i < _count; i++) copy[i] = _data[((_start + i) % Capacity) * Channels + channel];
+            return copy;
+        }
+    }
+
+    public void Clear() { lock (_gate) { _start = 0; _count = 0; } }
 }

@@ -58,8 +58,8 @@ internal sealed partial class MainWindow : Window, IShellHost, IDisposable
         if (StartupSplash.IsShown)
         {
             Action? reveal = null;
-            reveal = () => { Canvas.Assembly.Painted -= reveal; StartupSplash.Reveal(_hwnd); };
-            Canvas.Assembly.Painted += reveal;
+            reveal = () => { Canvas.Assembly.FirstPresented -= reveal; StartupSplash.Reveal(_hwnd); };
+            Canvas.Assembly.FirstPresented += reveal;
             // Por si WinUI no pintara mientras está oculta: a los 3 s se muestra igual.
             var failsafe = DispatcherQueue.CreateTimer();
             failsafe.Interval = TimeSpan.FromSeconds(3);

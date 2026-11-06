@@ -57,6 +57,42 @@ public class ScopeTraceTests
     }
 
     [Fact]
+    public void MinMax_Conserva_La_Amplitud_Al_Diezmar()
+    {
+        // 1 kHz en muestras de 0,1 ms: diezmar por pasos aliasa la señal a una recta; min/max conserva la envolvente.
+        var sine = Enumerable.Range(0, 10_000).Select(i => 2.5 * Math.Sin(2 * Math.PI * 1000 * i * Dt)).ToArray();
+        var buckets = ScopeTrace.MinMax(sine, 0, sine.Length, 10).ToArray();
+        Assert.Equal(1_000, buckets.Length);
+        // Cada cubo abarca la envolvente completa del seno (la fase muestreada da picos de ±2,38, no la recta del alias).
+        Assert.All(buckets, b => Assert.True(b.Max - b.Min > 4.5, $"cubo con solo {b.Max - b.Min:0.##} V de recorrido"));
+        double lo = buckets.Min(b => b.Min), hi = buckets.Max(b => b.Max);
+        Assert.InRange(lo, -2.51, -2.3);
+        Assert.InRange(hi, 2.3, 2.51);
+    }
+
+    [Fact]
+    public void Instantanea_Conserva_El_Orden_Tras_Dar_La_Vuelta()
+    {
+        var buffer = new ScopeBuffer(2, 5);
+        for (int i = 0; i < 8; i++) buffer.Push([i, -i]);
+        var snap = buffer.Snapshot(0);
+        Assert.Equal([3d, 4, 5, 6, 7], snap);
+    }
+
+    [Fact]
+    public void Reconstruir_El_Circuito_Suelta_Los_Nodos_Sondeados()
+    {
+        // Con los índices viejos, avanzar tras Set podía lanzar o grabar otro nodo (revisión de bloque D2).
+        using var live = new LiveSimulation(TestCatalog.Create());
+        var circuit = new Circuit.Circuit();
+        live.Set(circuit);
+        live.SetScopeNodes(0, 1);
+        live.Set(circuit);
+        // El segundo circuito tiene menos nodos: si los índices hubieran quedado, el paso lanzaría.
+        Assert.Equal(0, live.Scope.Count);
+    }
+
+    [Fact]
     public void Csv_Tiene_Tres_Columnas()
     {
         var buffer = new ScopeBuffer(2, 10);
