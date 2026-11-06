@@ -1,0 +1,86 @@
+using Unicomp.Core.Simulation;
+
+namespace Unicomp.Core.Tests.Ngspice;
+
+/// <summary>
+/// Los behaviors con equivalente ngspice directo (docs/validacion-ngspice.md): el LDO, el buck y el op-amp se escriben
+/// en el deck como fuentes B con la MISMA función limitada del motor, de modo que el .op de los dos tiene el mismo
+/// punto fijo. El resto de behaviors (lógica, 555, optoacoplador, puente H) no tiene primitiva ngspice comparable y
+/// queda cubierto por la teoría a mano de BehaviorsTests. Sin UNICOMP_NGSPICE se omiten.
+/// </summary>
+public class NgspiceBehaviorTests
+{
+    private static void Compare(NgspiceBench.Circuit c, int steps = 4)
+    {
+        if (!NgspiceBench.Available) return;
+        for (int i = 0; i < steps; i++) c.Sim.Step(1e-3);
+        Assert.True(c.Sim.Converged, $"Unicomp no converge en un circuito en el que ngspice sí (it={c.Sim.LastIterations})");
+        NgspiceBench.CompareOp(c);
+    }
+
+    [Theory]
+    [InlineData(12, 1000)] // regulando: 5 V sobre 1 kΩ
+    [InlineData(6, 1000)]  // dropout: 4 V sobre 1 kΩ
+    [InlineData(1.5, 1000)] // apagado
+    [InlineData(12, 2)]    // recorte: 1 A sobre 2 Ω → 2 V
+    public void Ldo_7805_contra_su_fuente_limitada_equivalente(double vin, double load)
+    {
+        var c = new NgspiceBench.Circuit(3);
+        c.AddDc(1, 0, vin);
+        c.AddLdo(1, 0, 2);
+        c.AddResistor(2, 0, load);
+        Compare(c);
+    }
+
+    [Theory]
+    [InlineData(12, 10)] // regulando: ~5 V; la entrada absorbe P/(0,9·Vin)
+    [InlineData(5, 10)]  // dropout: 5−1,2 = 3,8 V
+    [InlineData(12, 1)]  // recorte de 3 A: 3 V sobre 1 Ω
+    public void Buck_lm2596_contra_su_fuente_limitada_equivalente(double vin, double load)
+    {
+        var c = new NgspiceBench.Circuit(3);
+        c.AddDc(1, 0, vin);
+        c.AddBuck(1, 0, 2, 0, vset: 5, limitAmps: 3);
+        c.AddResistor(2, 0, load);
+        Compare(c, 6);
+    }
+
+    [Fact]
+    public void Opamp_seguidor_de_tension()
+    {
+        // V+ = 2,5 V, V− = salida: el lazo deja vout = 2,5 V en los dos motores.
+        var c = new NgspiceBench.Circuit(4);
+        c.AddDc(1, 0, 5);
+        c.AddDc(2, 0, 2.5);
+        c.AddOpAmp(2, 3, 3, 1, 0);
+        Compare(c);
+    }
+
+    [Fact]
+    public void Opamp_inversor_de_ganancia_menos_dos()
+    {
+        // V+ = 1,5 V de bias; entrada 2 V por 10 kΩ y realimentación de 20 kΩ: vout = 1,5 − 0,5·2 = 0,5 V.
+        var c = new NgspiceBench.Circuit(6);
+        c.AddDc(1, 0, 5);
+        c.AddDc(2, 0, 1.5);
+        c.AddDc(3, 0, 2);
+        c.AddResistor(3, 4, 10e3);
+        c.AddResistor(4, 5, 20e3);
+        c.AddOpAmp(2, 4, 5, 1, 0);
+        Compare(c);
+    }
+
+    [Theory]
+    [InlineData(3, 1, true)]  // V+ > V−: satura arriba, a ~3,5 V con Vcc = 5 (LM358 no es rail-to-rail)
+    [InlineData(1, 3, false)] // V+ < V−: satura abajo, a ~0,01 V
+    public void Opamp_comparador_satura_al_riel(double vPos, double vNeg, bool _)
+    {
+        var c = new NgspiceBench.Circuit(5);
+        c.AddDc(1, 0, 5);
+        c.AddDc(2, 0, vPos);
+        c.AddDc(3, 0, vNeg);
+        c.AddOpAmp(2, 3, 4, 1, 0);
+        c.AddResistor(4, 0, 10e3);
+        Compare(c, 6);
+    }
+}

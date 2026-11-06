@@ -14,28 +14,8 @@ public class NgspiceDcTests
         if (!NgspiceBench.Available) return;
         c.Sim.Step(1e-3);
         Assert.True(c.Sim.Converged, $"Unicomp no converge en un circuito en el que ngspice sí (it={c.Sim.LastIterations})");
-
-        var refValues = NgspiceBench.OperatingPoint(c, extras.Select(e => e.Vector).ToArray());
-        for (int n = 1; n < c.Nodes; n++)
-        {
-            Close(refValues[$"v({n})"], c.Sim.Voltage(n), $"v({n})");
-        }
-
-        foreach (var (name, element) in c.SourceProbes)
-        {
-            Close(refValues[$"i({name})"], element.Current, $"i({name})", 1e-9);
-        }
-
-        foreach (var (vector, probe) in extras)
-        {
-            Close(refValues[vector], probe(), vector, 1e-9);
-        }
+        NgspiceBench.CompareOp(c, extras);
     }
-
-    /// <summary>Criterio del documento: relativa 0,1 % o absoluta (1 µV tensión / 1 nA corriente).</summary>
-    private static void Close(double expected, double actual, string name, double abs = 1e-6) =>
-        Assert.True(Math.Abs(expected - actual) <= Math.Max(1e-3 * Math.Abs(expected), abs),
-            $"{name}: ngspice={expected:0.#########} Unicomp={actual:0.#########} (Δ {Math.Abs(expected - actual):0.#########})");
 
     [Fact]
     public void Divisor_9_V_con_1k_y_2k()

@@ -29,7 +29,9 @@ internal static class NgspiceBench
         private readonly StringBuilder _deck = new();
         private readonly List<string> _models = [];
         private readonly List<(string Name, Element Element)> _probes = [];
-        private int _r, _c, _l, _d, _q, _m, _v;
+        private int _r, _c, _l, _d, _q, _m, _v, _b;
+        // Nodos internos del modelo ngspice (etapas de los behaviors) lejos de los externos del circuito.
+        private int _sp = 89;
 
         public int Nodes { get; }
         public Simulator Sim { get; }
@@ -160,6 +162,59 @@ internal static class NgspiceBench
             return (forward, knee);
         }
 
+        /// <summary>El <see cref="Ldo"/> escrito en ngspice tal como lo estampa el motor: la corriente entregada a OUT es la
+        /// misma función limitada (una fuente B), repetida como consumo por IN, más el reposo IN→GND.</summary>
+        public Ldo AddLdo(int @in, int gnd, int @out, double drop = 2, double nominal = 5, double limitAmps = 1, double ohms = 0.2, double quiescentAmps = 5e-3)
+        {
+            var e = Sim.Add(new Ldo(@in, gnd, @out, drop, nominal, limitAmps, ohms, quiescentAmps));
+            double g = 1 / ohms;
+            string eReg = $"min(max(v({@in})-v({gnd})-{F(drop)},0),{F(nominal)})";
+            string iDel = $"min(max({F(g)}*({eReg}-v({@out})+v({gnd})),-{F(limitAmps)}),{F(limitAmps)})";
+            _deck.AppendLine(FormattableString.Invariant($"BD{++_b} {gnd} {@out} I = {iDel}"));
+            _deck.AppendLine(FormattableString.Invariant($"BF{++_b} {@in} {gnd} I = {iDel}"));
+            _deck.AppendLine(FormattableString.Invariant($"BQ{++_b} {@in} {gnd} I = {F(quiescentAmps)}*min(max(v({@in})-v({gnd}),0),0.5)/0.5"));
+            return e;
+        }
+
+        /// <summary>El <see cref="Buck"/> en ngspice: misma fuente limitada hacia OUT+ y la carga de potencia Pout/(η·Vin) en IN.</summary>
+        public Buck AddBuck(int nIn, int nInLow, int nOut, int nOutLow, double vset, double limitAmps, double drop = 1.2, double eff = 0.9, double ohms = 0.1)
+        {
+            var e = Sim.Add(new Buck(nIn, nInLow, nOut, nOutLow, vset, limitAmps, drop, eff, ohms));
+            double g = 1 / ohms;
+            string eReg = $"min(max(v({nIn})-v({nInLow})-{F(drop)},0),{F(vset)})";
+            string iDel = $"min(max({F(g)}*({eReg}-v({nOut})+v({nOutLow})),-{F(limitAmps)}),{F(limitAmps)})";
+            _deck.AppendLine(FormattableString.Invariant($"BD{++_b} {nOutLow} {nOut} I = {iDel}"));
+            _deck.AppendLine(FormattableString.Invariant($"BI{++_b} {nIn} {nInLow} I = max({eReg}*({iDel}),0)/({F(eff)}*max(v({nIn})-v({nInLow}),1))"));
+            return e;
+        }
+
+        /// <summary>Un <see cref="OpAmp"/> con el canal B a tierra en Unicomp: gm saturada sobre R‖C, etapa de salida
+        /// limitada a los rieles detrás de su resistencia y consumo por VCC solo cuando excita. El canal en reposo también
+        /// se escribe: su etapa de salida sigue empujando dropLo y por eso drena sus ~0,2 mA de VCC.</summary>
+        public OpAmp AddOpAmp(int pos, int neg, int @out, int vcc, int gnd,
+            double avol = 1e5, double poleHz = 10, double dropHi = 1.5, double dropLo = 0.01, double ohms = 50)
+        {
+            var e = Sim.Add(new OpAmp(pos, neg, @out, gnd, gnd, gnd, vcc, gnd, avol, poleHz, dropHi, dropLo, ohms));
+            AddOpAmpChannel(pos, neg, @out, vcc, gnd, avol, poleHz, dropHi, dropLo, ohms);
+            AddOpAmpChannel(gnd, gnd, gnd, vcc, gnd, avol, poleHz, dropHi, dropLo, ohms);
+            return e;
+        }
+
+        private void AddOpAmpChannel(int pos, int neg, int @out, int vcc, int gnd,
+            double avol, double poleHz, double dropHi, double dropLo, double ohms)
+        {
+            int n0 = ++_sp, nOut = ++_sp;
+            const double r = 1000;
+            double gm = avol / r, vSat = 40 / avol, c = 1 / (2 * Math.PI * r * poleHz), g = 1 / ohms;
+            string eOut = $"min(max(v({n0})-v({gnd}),{F(dropLo)}),v({vcc})-v({gnd})-{F(dropHi)})";
+            _deck.AppendLine(FormattableString.Invariant($"BG{++_b} {gnd} {n0} I = {F(gm)}*min(max(v({pos})-v({neg}),-{F(vSat)}),{F(vSat)})"));
+            _deck.AppendLine(FormattableString.Invariant($"RG{++_b} {n0} {gnd} {F(r)}"));
+            _deck.AppendLine(FormattableString.Invariant($"CG{++_b} {n0} {gnd} {F(c)}"));
+            _deck.AppendLine(FormattableString.Invariant($"BO{++_b} {nOut} {gnd} V = v({gnd}) + {eOut}"));
+            _deck.AppendLine(FormattableString.Invariant($"RO{++_b} {nOut} {@out} {F(ohms)}"));
+            _deck.AppendLine(FormattableString.Invariant($"BH{++_b} {vcc} {gnd} I = max({F(g)}*({eOut}-v({@out})+v({gnd})),0)"));
+        }
+
         /// <summary>El deck completo con las tarjetas de modelo del documento y el análisis pedido en .control.</summary>
         public string Deck(string control)
         {
@@ -228,6 +283,32 @@ internal static class NgspiceBench
 
         return values;
     }
+
+    /// <summary>El punto de trabajo de los dos motores cara a cara: tensiones de todos los nodos externos, corrientes de
+    /// las fuentes y las sondas extra, con el criterio del documento (0,1 % o 1 µV / 1 nA).</summary>
+    internal static void CompareOp(Circuit c, params (string Vector, Func<double> Unicomp)[] extras)
+    {
+        var refValues = OperatingPoint(c, extras.Select(e => e.Vector).ToArray());
+        for (int n = 1; n < c.Nodes; n++)
+        {
+            Close(refValues[$"v({n})"], c.Sim.Voltage(n), $"v({n})");
+        }
+
+        foreach (var (name, element) in c.SourceProbes)
+        {
+            Close(refValues[$"i({name})"], element.Current, $"i({name})", 1e-9);
+        }
+
+        foreach (var (vector, probe) in extras)
+        {
+            Close(refValues[vector], probe(), vector, 1e-9);
+        }
+    }
+
+    /// <summary>Criterio del documento: relativa 0,1 % o absoluta (1 µV tensión / 1 nA corriente).</summary>
+    internal static void Close(double expected, double actual, string name, double abs = 1e-6) =>
+        Assert.True(Math.Abs(expected - actual) <= Math.Max(1e-3 * Math.Abs(expected), abs),
+            $"{name}: ngspice={expected:0.#########} Unicomp={actual:0.#########} (Δ {Math.Abs(expected - actual):0.#########})");
 
     /// <summary>El transitorio con paso fijo de los dos motores: (tiempo, valores) por cada vector pedido, leído del wrdata.</summary>
     public static Dictionary<string, List<(double Time, double Value)>> Transient(Circuit c, double dt, double stop, params string[] vectors)

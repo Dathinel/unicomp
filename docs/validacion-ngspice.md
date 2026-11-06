@@ -13,7 +13,7 @@ Comparar dos simuladores con sus valores por defecto no demuestra nada: las dife
 3. **Gmin igual.** Unicomp usa `Gmin = 1e-12` (`Simulator.cs:26`). En ngspice: `.options gmin=1e-12`.
 4. **ngspice más exacto que Unicomp, a propósito.** Unicomp converge con `Tolerance = 1e-4`; ngspice se configura más fino (`reltol=1e-6 abstol=1e-12 vntol=1e-9`) para que haga de referencia y no de contrincante.
 5. **Mismo método de integración en transitorio.** Se compara con `IntegrationMethod.Trapezoidal` en Unicomp y el trapezoidal por defecto de ngspice, con el **mismo paso fijo** (`.tran <dt> <fin> 0 <dt>`). Comparar Euler hacia atrás contra trapezoidal mediría la diferencia entre métodos, no un error.
-6. **Solo se comparan elementos que los dos modelan igual.** Relé, motor, zumbador y módulos son modelos propios de Unicomp sin equivalente directo: quedan fuera de esta validación y se cubren con sus pruebas analíticas.
+6. **Solo se comparan elementos que los dos modelan igual.** Relé, motor y zumbador son modelos propios de Unicomp sin equivalente directo, como la mayoría de los behaviors de `modelos.md`. LDO, buck y op-amp sí entran: su curva limitada se escribe en ngspice con fuentes B con la **misma expresión** que el motor sella (sección propia abajo), de modo que el `.op` de los dos cae en el mismo punto fijo. Lo que no tiene equivalente se cubre con sus pruebas analíticas.
 
 ## Tarjetas de modelo (derivadas del código de Unicomp)
 
@@ -82,6 +82,14 @@ Cada circuito se resuelve en los dos motores y se comparan **todas** las tension
 16. Rectificador de media onda: senoidal de 10 V y 50 Hz, diodo y carga de 1 kΩ con condensador de 100 µF. Se compara el rizado, que es donde se nota un integrador mal hecho.
 17. Astable con dos BJT, que es el circuito donde `pendientes.md` admite que Newton a veces no converge: aquí interesa tanto el valor como **si converge**.
 
+**Behaviors con equivalente de fuentes B (`.op`, punto fijo compartido)**
+
+Estos tres modelos de `modelos.md` se escriben en el deck como fuentes B con la **misma expresión limitada** que el elemento sella en Unicomp (`NgspiceBench.Circuit.AddLdo/AddBuck/AddOpAmp`): no es un modelo «parecido», es la misma curva, así que comparar mide el solucionador y el sellado, no el modelo.
+
+18. **LDO 7805** (`min(max(G·(E−Vout),−Ilim),Ilim)` entregada a OUT y repetida como consumo por IN, más el reposo con rodilla en 0,5 V): regulando (12 V sobre 1 kΩ), dropout (6 V sobre 1 kΩ), apagado (1,5 V) y recorte (12 V sobre 2 Ω → 1 A).
+19. **Buck** (misma fuente limitada hacia OUT+ y `Pout/(η·Vin)` en IN): regulando (12 V sobre 10 Ω), dropout (5 V sobre 10 Ω) y recorte (12 V sobre 1 Ω → 3 A).
+20. **Op-amp** (gm saturada sobre R‖C por canal, fuente B de tensión saturada a los rieles detrás de 50 Ω y consumo por VCC; **los dos canales se escriben**, porque el canal en reposo también drena corriente): seguidor de tensión, inversor de ganancia −2 y comparador saturando a cada riel.
+
 ## Criterio de acierto
 
 - **Continua:** diferencia relativa ≤ 0,1 % en tensiones de nodo, o ≤ 1 µV en valor absoluto cuando la tensión es casi cero (una diferencia relativa sobre 1e-9 V no significa nada). En corrientes, ≤ 0,1 % o ≤ 1 nA.
@@ -100,7 +108,7 @@ UNICOMP_NGSPICE=D:\cosas uni\Micros\instalados\ngspice\Library\bin\ngspice_con.e
 
 ## Resultados
 
-Primera ejecución completa (ngspice 38, `ngspice_con.exe -b`, .op y .tran con `uic`): **17 circuitos, 16 comparables, los 16 dentro del criterio** (0,1 % / 1 µV / 1 nA en continua; 1 % en transitorio). Unicomp converge en todos, incluido el astable.
+Primera ejecución completa (ngspice 38, `ngspice_con.exe -b`, .op y .tran con `uic`): **17 circuitos, 16 comparables, los 16 dentro del criterio** (0,1 % / 1 µV / 1 nA en continua; 1 % en transitorio). Unicomp converge en todos, incluido el astable. Los casos de behaviors con fuentes B (18-20) entran después: **10 casos, los 10 dentro del criterio** y Unicomp converge en todos.
 
 ### Continua (`.op`)
 
@@ -144,6 +152,22 @@ Primera ejecución completa (ngspice 38, `ngspice_con.exe -b`, .op y .tran con `
 | 15 | RL 1k·1 H, escalón 5 V | v(2) e i(v1) en 0,1/0,5/1/3/5 τ dentro del 1 % |
 | 16 | Rectificador media onda | rizado v(2) dentro del 1 % en 7 instantes del régimen |
 | 17 | Astable dos BJT | **Unicomp converge** en los 2500 pasos; v(2),v(3) dentro del 1 % en los instantes comparados |
+
+### Behaviors (`.op`, fuentes B con la misma curva)
+
+| # | Caso | Magnitud | ngspice | Unicomp | Δ | ¿Pasa? |
+|---|---|---|---|---|---|---|
+| 18a | LDO 12 V, 1 kΩ | v(out) / i(v1) | 4,999000 V / −9,999 mA | 4,999000 V / −9,999 mA | ~0 | sí |
+| 18b | LDO 6 V, 1 kΩ (dropout) | v(out) / i(v1) | 3,999200 V / −8,9992 mA | 3,999200 V / −8,9992 mA | ~0 | sí |
+| 18c | LDO 1,5 V (apagado) | v(out) / i(v1) | 0 / −5,000 mA | 0 / −5,000 mA | ~0 | sí |
+| 18d | LDO 12 V, 2 Ω (recorte 1 A) | v(out) / i(v1) | 2,000 V / −1,005 A | 2,000 V / −1,005 A | ~0 | sí |
+| 19a | Buck 12 V, 10 Ω | v(out) / i(v1) | 4,950495 V / −0,22919 A | 4,950495 V / −0,229190 A | <1 µV, <1 µA | sí |
+| 19b | Buck 5 V, 10 Ω (dropout) | v(out) / i(v1) | 3,762376 V / −0,317712 A | 3,762376 V / −0,317712 A | <1 µA | sí |
+| 19c | Buck 12 V, 1 Ω (recorte 3 A) | v(out) / i(v1) | 3,000 V / −1,38889 A | 3,000 V / −1,388889 A | ~0 | sí |
+| 20a | Op-amp seguidor | v(out) / i(v1) | 2,499975 V / −0,200 mA | 2,499975 V / −0,200 mA | ~0 | sí |
+| 20b | Op-amp inversor ×(−2) | v(out), v(−) / i(v1) | 0,499985 / 1,499995 V / −0,200 mA | igual | ~0 | sí |
+| 20c | Op-amp comparador, satura alto | v(out) / i(v1) | 3,482587 V / −0,5483 mA | 3,482587 V / −0,5483 mA | <1 µV | sí |
+| 20d | Op-amp comparador, satura bajo | v(out) / i(v1) | 0,009950 V / −0,201 mA | 0,009950 V / −0,201 mA | <1 µV | sí |
 
 ### Diferencias legítimas de modelo (no comparables)
 
