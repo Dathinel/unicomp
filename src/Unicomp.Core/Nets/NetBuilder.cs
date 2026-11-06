@@ -28,7 +28,8 @@ public sealed class NetBuilder(Breadboard? board)
         }
         var h = t.Hole!.Value;
         if (board is null) throw new InvalidOperationException("No hay protoboard para el hueco " + h);
-        return "net" + board.NetOf(h);
+        // Un hueco fuera de placa (montaje escrito a mano) no toca ninguna red: red propia, no un fallo.
+        return board.IsValid(h) ? "net" + board.NetOf(h) : "bad" + h;
     }
 
     public void Plug(PinRef pin, Hole hole) { _uf.Union(Key(Terminal.Of(pin)), Key(Terminal.Of(hole))); _byRoot = null; }

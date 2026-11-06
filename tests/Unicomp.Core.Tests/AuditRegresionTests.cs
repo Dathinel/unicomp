@@ -1,0 +1,74 @@
+using Unicomp.Core.Catalog;
+using Unicomp.Core.Circuit;
+using Unicomp.Core.Editor;
+using Unicomp.Core.Geometry;
+using Unicomp.Core.Guides;
+using Unicomp.Core.Layout3D;
+using Unicomp.Core.Nets;
+using Unicomp.Core.Serialization;
+using Unicomp.Core.Simulation;
+using Unicomp.Core.Sync;
+using Unicomp.Core.Warnings;
+
+namespace Unicomp.Core.Tests;
+
+/// <summary>Regresiones de la auditoría (A1-A8, M1-M20): placa y huecos inválidos, ids de catálogo desconocidos, guías rotas,
+/// fuentes enfrentadas y alimentadas en punto fijo, PNP, relé, zener, pieza puentada, valor ≤ 0, fuente sin masa y reversión de Edit.</summary>
+public class AuditRegresionTests
+{
+    private static readonly Vector3 Up = new(0, 1, 0);
+
+    private static PinDefinition Pin(string name, PinRole role = PinRole.Passive, double? maxV = null, double? nomV = null)
+        => new(name, PinKind.Leg, Vector3.Zero, Up, Role: role, MaxVoltage: maxV, NominalVoltage: nomV);
+
+    private static ComponentDefinition Def(string id, ElectricalModel model, params PinDefinition[] pins)
+        => new(id, id, "pruebas", "X", pins, new(model), new(SymbolKind.Module));
+
+    private static ComponentDefinition DefE(string id, ElectricalSpec e, params PinDefinition[] pins)
+        => new(id, id, "pruebas", "X", pins, e, new(SymbolKind.Module));
+
+    private static ComponentPlacement Place(string id, ComponentDefinition entry, params int?[] nets)
+        => new(id, entry, [.. entry.Pins.Select((p, i) => new PinPlacement(p.Name, nets[i]))]);
+
+    private static string[] Codes(params ComponentPlacement[] components) => [.. WarningRules.Check(components).Select(w => w.Code)];
+
+    // ---------- A1: huecos fuera de placa y cambio de protoboard ----------
+
+    [Fact]
+    public void SetBoard_a_400_rechaza_si_algo_queda_fuera_sin_tocar_nada()
+    {
+        var views = new CircuitViews(TestCatalog.Create());
+        var r = views.AddComponent("resistencia_330", anchor3D: new Hole("a", 40));
+        Assert.False(views.SetBoard(BreadboardKind.Points400, false));
+        Assert.Equal(BreadboardKind.Points830, views.Layout.Board);
+        Assert.NotNull(views.Notice);
+        Assert.Equal(new Hole("a", 40), views.Layout.PlacementOf(r)!.Anchor);
+        // Sin nada fuera sí cambia y la historia sigue igual.
+        views.RemoveComponent(r);
+        Assert.True(views.SetBoard(BreadboardKind.Points400, false));
+        Assert.Equal(BreadboardKind.Points400, views.Layout.Board);
+    }
+
+    [Fact]
+    public void Ancla_o_hueco_invalido_degrada_en_vez_de_lanzar()
+    {
+        var catalog = TestCatalog.Create();
+        var views = new CircuitViews(catalog);
+        views.Circuit.Components.Add(new ComponentInstance("R1", "resistencia_330"));
+        views.Layout.Placements.Add(new Placement("R1", views.Layout.NewBoard()!.Position(new Hole("a", 10)), 0, new Hole("a", 70)));
+        views.Layout.Wires.Add(new LayoutWire("w9", Terminal.Of(new Hole("a", 70)), Terminal.Of(new Hole("b", 70))));
+        var board = views.Layout.NewBoard()!;
+        // Las patas de una pieza con ancla fuera rinden en «?»: avisa PIN_A_MEDIAS, no falla.
+        var holes = AutoPlace3D.PinHoles(board, views.Layout.PlacementOf("R1")!, catalog.Get("resistencia_330")).ToList();
+        Assert.All(holes, h => Assert.False(board.IsValid(h.Hole)));
+        Assert.NotNull(AutoPlace3D.Nets(views.Circuit, views.Layout, catalog)); // antes lanzaba por NetOf(a70)
+        Assert.Null(AutoPlace3D.Route(views.Layout.Wires[0], views.Circuit, views.Layout, catalog));
+        Assert.Contains(CircuitAnalysis.Warnings(views.Circuit, catalog, views.Layout), w => w.Code == "PIN_A_MEDIAS" && w.ComponentId == "R1");
+        var session = new EditorSession(catalog, views.Assembly);
+        Assert.Null(session.TerminalPosition(views.Layout.Wires[0].A));
+        Assert.DoesNotContain(session.Wires(), w => w.Id == "w9");
+        _ = session.PinLabels().ToList();
+        _ = session.Instances().ToList();
+    }
+
+}

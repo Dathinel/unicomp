@@ -265,7 +265,7 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
         {
             Failed(ex);
         }
-        catch (Exception ex) when (ex is IOException or InvalidDataException or System.Text.Json.JsonException or InvalidOperationException)
+        catch (Exception ex) when (ex is IOException or InvalidDataException or System.Text.Json.JsonException or InvalidOperationException or ArgumentException or KeyNotFoundException or NullReferenceException)
         {
             App.WriteError(ex.ToString());
             _services?.Shell.Notify(NotificationSeverity.Error, "No se pudo pintar la escena", ex.Message);

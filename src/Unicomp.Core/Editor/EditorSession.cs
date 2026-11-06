@@ -636,7 +636,7 @@ public sealed class EditorSession
     /// <summary>Posición del extremo de un cable a medias, para pintarlo hasta el ratón.</summary>
     public Vec3? TerminalPosition(Terminal t)
     {
-        if (t.Hole is { } h) return Board.Position(h).ToNumerics();
+        if (t.Hole is { } h) return Board.IsValid(h) ? Board.Position(h).ToNumerics() : null;
         var pin = t.Pin!.Value;
         if (Views.Layout.PlacementOf(pin.Component) is not { } p) return null;
         return PinAt(p, pin.Pin).ToNumerics();
@@ -916,7 +916,7 @@ public sealed class EditorSession
     {
         var uf = new UnionFind<int>();
         foreach (var w in Views.Layout.Wires)
-            if (w.A.Hole is { } a && w.B.Hole is { } b) uf.Union(Board.NetOf(a), Board.NetOf(b));
+            if (w.A.Hole is { } a && w.B.Hole is { } b && Board.IsValid(a) && Board.IsValid(b)) uf.Union(Board.NetOf(a), Board.NetOf(b));
         return uf;
     }
 

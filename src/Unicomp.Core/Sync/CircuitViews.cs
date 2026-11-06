@@ -281,8 +281,21 @@ public sealed class CircuitViews(ComponentCatalog catalog, Assembly assembly)
 
     public void AddMeasurement(NotedMeasurement measurement) => Edit("anotar medida", false, visual: true, apply: () => Assembly.Measurements.Add(measurement));
 
-    /// <summary>Tipo de protoboard y rieles partidos (D-005): las redes se recalculan; lo que quede fuera de la placa nueva sigue donde estaba y avisa.</summary>
-    public void SetBoard(BreadboardKind kind, bool splitRails) => Edit("protoboard", true, () => { Layout.Board = kind; Layout.SplitRails = splitRails; });
+    /// <summary>Tipo de protoboard y rieles partidos (D-005): las redes se recalculan. False con <see cref="Notice"/> y sin tocar nada si una pieza clavada o un cable quedaría fuera de la placa nueva (quitarlos o moverlos antes).</summary>
+    public bool SetBoard(BreadboardKind kind, bool splitRails)
+    {
+        Notice = null;
+        var board = new Breadboard(kind);
+        var outside = Layout.Placements.Where(p => p.Anchor is { } a && !board.IsValid(a)).Select(p => p.Reference)
+            .Concat(Layout.Wires.Where(w => w.A.Hole is { } a && !board.IsValid(a) || w.B.Hole is { } b && !board.IsValid(b)).Select(w => $"el cable {w.Id}")).ToList();
+        if (outside.Count > 0)
+        {
+            Notice = $"Con esa protoboard quedarían fuera {string.Join(", ", outside)}: quítalos o muévelos dentro antes de cambiar.";
+            return false;
+        }
+        Edit("protoboard", true, () => { Layout.Board = kind; Layout.SplitRails = splitRails; });
+        return true;
+    }
 
     private SymbolPlacement Symbol(string reference) => Schematic.SymbolOf(reference) ?? throw new KeyNotFoundException($"{reference} no está en el esquema.");
 
@@ -320,8 +333,8 @@ public sealed class CircuitViews(ComponentCatalog catalog, Assembly assembly)
         var moved = Layout3D.AutoPlace3D.PinHoles(board, Layout.PlacementOf(reference)!, Circuit, Catalog).ToDictionary(x => x.Pin, x => x.Hole);
         Terminal Follow(Terminal t)
         {
-            if (t.Hole is not { } h) return t;
-            var pin = old.FirstOrDefault(o => o.Hole.Column == h.Column && board.NetOf(o.Hole) == board.NetOf(h)).Pin;
+            if (t.Hole is not { } h || !board.IsValid(h)) return t;
+            var pin = old.FirstOrDefault(o => o.Hole.Column == h.Column && board.IsValid(o.Hole) && board.NetOf(o.Hole) == board.NetOf(h)).Pin;
             if (pin is null || !moved.TryGetValue(pin, out var target)) return t;
             var dest = new Hole(h.Row, target.Column);
             return board.IsValid(dest) && board.NetOf(dest) == board.NetOf(target) ? Terminal.Of(dest) : Terminal.Of(new PinRef(reference, pin));

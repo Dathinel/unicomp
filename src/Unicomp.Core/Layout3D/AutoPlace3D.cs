@@ -106,7 +106,8 @@ public static class AutoPlace3D
         foreach (var p in layout.Placements)
             foreach (var (pin, hole) in PinHoles(board, p, circuit, catalog))
                 if (board!.IsValid(hole)) builder.Plug(new PinRef(p.Reference, pin), hole);
-        foreach (var w in layout.Wires) builder.Wire(w.A, w.B);
+        foreach (var w in layout.Wires)
+            if ((w.A.Hole is not { } a || board!.IsValid(a)) && (w.B.Hole is not { } b || board!.IsValid(b))) builder.Wire(w.A, w.B);
         return builder;
     }
 
@@ -129,6 +130,12 @@ public static class AutoPlace3D
         ArgumentNullException.ThrowIfNull(placement);
         ArgumentNullException.ThrowIfNull(definition);
         if (board is null || placement.Anchor is not { } anchor || definition.Footprint is not { } fp) yield break;
+        // Ancla fuera de placa (montaje escrito a mano): las patas quedan en «?» y avisa PIN_A_MEDIAS, no un fallo.
+        if (!board.IsValid(anchor))
+        {
+            foreach (var p in fp.Pins) yield return (p.Pin, new Hole("?", 0));
+            yield break;
+        }
         var origin = board.Position(anchor);
         var anchorZ = definition.Pin(AnchorPin(fp).Pin).Position.Z;
         bool spanned = legSpan is not null && CanSpan(fp);
@@ -148,7 +155,8 @@ public static class AutoPlace3D
         ArgumentNullException.ThrowIfNull(circuit);
         ArgumentNullException.ThrowIfNull(catalog);
         var c = circuit.Component(placement.Reference);
-        return PinHoles(board, placement, catalog.Get(c.DefinitionId), c.LegSpan);
+        // Un modelo que el catálogo no tiene (montaje escrito a mano) deja la pieza sin huecos, no un fallo.
+        return catalog.Find(c.DefinitionId) is { } def ? PinHoles(board, placement, def, c.LegSpan) : [];
     }
 
     /// <summary>Huella cuya separación de patas se puede editar (B9): dos patas en la misma fila, una de ellas la de anclaje (axiales y radiales).</summary>
@@ -282,7 +290,7 @@ public static class AutoPlace3D
 
     private static (Vector3 Pos, Vector3 Dir)? Position(Terminal t, Circuit.Circuit circuit, Layout3D layout, ComponentCatalog catalog, Breadboard? board)
     {
-        if (t.Hole is { } h) return board is null ? null : (board.Position(h), Vector3.Up);
+        if (t.Hole is { } h) return board is null || !board.IsValid(h) ? null : (board.Position(h), Vector3.Up);
         var pin = t.Pin!.Value;
         if (layout.PlacementOf(pin.Component) is not { } p) return null;
         var c = circuit.Component(pin.Component);

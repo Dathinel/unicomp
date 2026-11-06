@@ -498,8 +498,7 @@ internal sealed partial class InspectorView : UserControl, IEditorView
             return;
         }
 
-        Views.SetBoard(kind, split);
-        Changed(split ? "Rieles partidos por la mitad: cada riel son dos redes." : "Rieles enteros.");
+        Changed(Views.SetBoard(kind, split) ? split ? "Rieles partidos por la mitad: cada riel son dos redes." : "Rieles enteros." : Views.Notice!);
     }
 
     private void OnActionClick(object sender, RoutedEventArgs e)
