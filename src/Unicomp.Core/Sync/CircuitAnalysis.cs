@@ -90,6 +90,7 @@ public static class CircuitAnalysis
         var sim = new Simulator(nodes.Count);
         var elements = new Dictionary<string, Element>();
         var powered = new HashSet<int>();
+        var emitters = new List<(ComponentInstance C, List<PinDefinition> Ins, List<PinDefinition> Outs, PinDefinition Gnd)>();
         foreach (var c in circuit.Components)
         {
             var def = catalog.Get(c.DefinitionId);
@@ -127,6 +128,21 @@ public static class CircuitAnalysis
                 _ => null,
             };
             if (element is not null) elements[c.Reference] = sim.Add(element);
+            if (grounds.Count > 0 && outputs.Any(o => o.NominalVoltage is not null))
+                emitters.Add((c, def.Pins.Where(p => p.Role == PinRole.PowerIn).ToList(), outputs.Where(o => o.NominalVoltage is not null).ToList(), grounds[0]));
+        }
+        // Punto fijo (M2): cada emisor puede alimentar la entrada del siguiente (buck → ESP32); cada uno emite una sola vez, así que termina.
+        for (var pending = emitters; pending.Count > 0;)
+        {
+            var ready = pending.Where(e => e.Ins.Count == 0 || e.Ins.Any(p => powered.Contains(nodes.Node(new(e.C.Reference, p.Name))))).ToList();
+            if (ready.Count == 0) break;
+            foreach (var e in ready)
+                foreach (var o in e.Outs)
+                {
+                    sim.Add(new VoltageSource(nodes.Node(new(e.C.Reference, o.Name)), nodes.Node(new(e.C.Reference, e.Gnd.Name)), new Dc(o.NominalVoltage!.Value)));
+                    powered.Add(nodes.Node(new(e.C.Reference, o.Name)));
+                }
+            pending = pending.Where(e => !ready.Contains(e)).ToList();
         }
         return new CircuitSimulation(sim, nodes, elements);
     }

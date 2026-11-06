@@ -157,4 +157,25 @@ public class AuditRegresionTests
         s.Simulator.Step(1e-3);
     }
 
+    [Fact]
+    public void Fuente_con_dos_salidas_alimenta_las_dos_y_el_emisor_en_cascada_tambien()
+    {
+        var fuente = DefE("fuente_dual", new ElectricalSpec(ElectricalModel.Supply, 12),
+            Pin("+V1", PinRole.PowerOut, nomV: 12), Pin("+V2", PinRole.PowerOut, nomV: 12), Pin("-V1", PinRole.Ground), Pin("-V2", PinRole.Ground));
+        var modulo = Def("modulo", ElectricalModel.Module, Pin("GND", PinRole.Ground), Pin("VIN", PinRole.PowerIn), Pin("3V3", PinRole.PowerOut, nomV: 3.3));
+        var catalog = new ComponentCatalog(1, [fuente, modulo]);
+        var c = new Circuit.Circuit();
+        // El módulo va ANTES que la fuente: con la propagación de una pasada no emitía nunca (M2).
+        c.Components.Add(new ComponentInstance("M1", "modulo"));
+        c.Components.Add(new ComponentInstance("V1", "fuente_dual"));
+        c.Connect(new PinRef("V1", "-V1"), new PinRef("V1", "-V2"));
+        c.Connect(new PinRef("V1", "+V2"), new PinRef("M1", "VIN"));
+        c.Connect(new PinRef("M1", "GND"), new PinRef("V1", "-V1"));
+        var s = CircuitAnalysis.Simulation(c, catalog);
+        s.Simulator.Step(1e-3);
+        Assert.True(s.Simulator.Converged);
+        Assert.Equal(12, s.Simulator.Voltage(s.Nodes.Node(new PinRef("V1", "+V2"))), 3);
+        Assert.Equal(3.3, s.Simulator.Voltage(s.Nodes.Node(new PinRef("M1", "3V3"))), 2);
+    }
+
 }

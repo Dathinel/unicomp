@@ -21,7 +21,7 @@ Una por número; no se borran, se marcan superadas.
 
 - **Qué:** en `CircuitAnalysis.Simulation`, de los componentes sin modelo eléctrico propio (`Module`, `Microcontroller`…) solo se convierten en fuente los pines `PowerOut` con `nominalVoltage`, y solo si alguno de sus pines `PowerIn` (el `VIN` del ESP32) está en una red ya alimentada por un `Supply` (o por otro `PowerOut` ya activado). Un componente sin pines `PowerIn` sigue alimentando siempre.
 - **Por qué:** pregunta de la revisión de Codex (31-oct): el ESP32 daba 3,3 V sin nada enchufado. Un estudiante tiene que alimentar la placa; si no, el LED de su montaje no enciende y el aviso de «sin alimentación» tiene sentido. No se modela alimentación externa implícita (USB): la biblioteca no tiene pin USB, así que el `VIN` hace de entrada.
-- **Coste:** las cadenas (buck → ESP32) solo se resuelven si el que alimenta va antes en la lista de componentes (`shortcut` anotado en el código). Prueba: `El_esp32_solo_da_3_3_V_si_su_vin_cuelga_de_una_fuente`; el extracto `tests/Datos/catalogo.json` lleva ahora la `Fuente_12V_5A` real del exportador.
+- **Coste:** superado (1-nov): la propagación de alimentados se resuelve en punto fijo acotado, así las cadenas (buck → ESP32) funcionan en cualquier orden de la lista. Pruebas: `El_esp32_solo_da_3_3_V_si_su_vin_cuelga_de_una_fuente` y `Fuente_con_dos_salidas_alimenta_las_dos_y_el_emisor_en_cascada_tambien`; el extracto `tests/Datos/catalogo.json` lleva ahora la `Fuente_12V_5A` real del exportador.
 
 ## D-004 (31-oct): el pulsador 6x6 une por dentro las patas 1-3 y 2-4 (las separadas 6,5 mm)
 
