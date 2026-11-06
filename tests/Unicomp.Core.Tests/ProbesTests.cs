@@ -54,8 +54,9 @@ public class ProbesTests
         sim.Add(new VoltageSource(1, 0, new Dc(5)));
         sim.Step(1e-3);
 
-        // Pedir la tensión del nodo 9 en un circuito de 2 nodos se señala, no da un 0 silencioso.
-        Assert.Throws<IndexOutOfRangeException>(() => new Voltmeter(9, 0).Read(sim));
+        // Pedir la tensión del nodo 9 en un circuito de 2 nodos es una violación de contrato: se señala, no da un 0 silencioso.
+        Assert.Throws<ArgumentOutOfRangeException>(() => new Voltmeter(9, 0).Read(sim));
+        Assert.Throws<ArgumentOutOfRangeException>(() => new Voltmeter(-1, 0).Read(sim));
     }
 
     [Fact]

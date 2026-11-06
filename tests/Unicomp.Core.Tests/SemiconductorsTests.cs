@@ -51,22 +51,43 @@ public class SemiconductorsTests
         Assert.InRange(red.Current, 9e-3, 11e-3);
     }
 
-    // BUG encontrado por esta prueba (reportado): el LED azul (Is ≈ 3e-28 por su Vf de 3 V) converge a un punto fijo
-    // espurio en ~5 V sin conducir: con x = v/nvt > 40, SafeExp da una corriente linealizada aún despreciable y
-    // LimitJunction acepta el salto cuando |vnew−vold| < 2·vt. El azul y el blanco nunca encienden en la simulación.
-    [Fact(Skip = "Bug confirmado: el LED azul converge abierto a ~5 V (ver comentario); pendiente del arreglo")]
-    public void Led_azul_queda_cerca_de_su_Vf()
+    // Regresión del bug del tope absoluto de SafeExp (x > 40): con Is minúsculo el punto de trabajo x = ln(I/Is) queda
+    // por encima (verde 41,3 · azul 56,8 · blanco 60,7) y el LED convergía abierto a ~5 V sin conducir.
+    [Theory]
+    [InlineData(LedColor.Red, 1.8)]
+    [InlineData(LedColor.Yellow, 2.0)]
+    [InlineData(LedColor.Green, 2.2)]
+    [InlineData(LedColor.Blue, 3.0)]
+    [InlineData(LedColor.White, 3.2)]
+    public void Cada_color_de_Led_queda_cerca_de_su_Vf_y_enciende(LedColor color, double vf)
     {
+        // 5 V − 330 Ω − LED: a I ≈ 5-10 mA la caída es Vf menos unos 40-70 mV (nvt·ln(I/20 mA) con n = 2).
         var sim = new Simulator(3);
         sim.Add(new VoltageSource(1, 0, new Dc(5)));
         sim.Add(new Resistor(1, 2, 330));
-        var blue = sim.Add(Diode.Led(2, 0, LedColor.Blue));
+        var led = sim.Add(Diode.Led(2, 0, color));
         sim.Step(1e-3);
 
-        Assert.True(sim.Converged, $"no converge: it={sim.LastIterations} V={sim.Voltage(2)} I={blue.Current}");
-        Assert.InRange(sim.Voltage(2), 2.6, 3.2);
-        Assert.InRange(blue.Current, 5e-3, 8e-3);
-        Assert.True(blue.Current > 1e-3, $"rojo y azul no caen igual: azul da {blue.Current} A");
+        Assert.True(sim.Converged, $"{color} no converge: it={sim.LastIterations} V={sim.Voltage(2)} I={led.Current}");
+        Assert.InRange(sim.Voltage(2), vf - 0.3, vf + 0.15);
+        Assert.InRange(led.Current, 4e-3, 12e-3);
+    }
+
+    [Fact]
+    public void Un_diodo_con_Is_minusculo_conduce_de_verdad()
+    {
+        // El principio del arreglo: el tope se calcula desde la corriente, no desde el exponente. Con Is = 1e-27 el
+        // punto de trabajo x = ln(6 mA/1e-27) ≈ 56,9, por encima del viejo tope de 40: conduce miliamperios, no nada.
+        var sim = new Simulator(3);
+        sim.Add(new VoltageSource(1, 0, new Dc(5)));
+        sim.Add(new Resistor(1, 2, 330));
+        var d = sim.Add(new Diode(2, 0, saturationAmps: 1e-27, emission: 2));
+        sim.Step(1e-3);
+
+        Assert.True(sim.Converged, $"no converge: it={sim.LastIterations} V={sim.Voltage(2)} I={d.Current}");
+        // nvt·ln(I/Is) con I ≈ (5−Vd)/330 resuelto a mano: Vd ≈ 2,9 V, I ≈ 6 mA.
+        Assert.InRange(sim.Voltage(2), 2.5, 3.3);
+        Assert.InRange(d.Current, 4e-3, 8e-3);
     }
 
     [Fact]
