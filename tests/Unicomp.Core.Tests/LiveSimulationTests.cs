@@ -48,7 +48,21 @@ public class LiveSimulationTests
         Assert.InRange(snap.Voltage(new PinRef("V1", "+"))!.Value, 4.99, 5.01);
 
         live.Set(LedCircuit(withResistor: false));
-        Assert.Equal(LedState.Overload, live.Advance(0.001).Leds["D1"].State);
+        Assert.Equal(LedState.Overload, live.Advance(LiveSimulation.StepSeconds).Leds["D1"].State);
+        // Más de 1 ms por encima de los 20 mA: queda quemado (abierto, sin corriente) con sus cifras y la resistencia que le faltaba.
+        var burnt = live.Advance(0.002);
+        Assert.Equal(LedState.Burnt, burnt.Leds["D1"].State);
+        Assert.InRange(burnt.Current("D1"), -1e-6, 1e-6);
+        var burn = burnt.Burns["D1"];
+        Assert.True(burn.Amps > 0.02);
+        Assert.Equal(0.02, burn.MaxAmps);
+        Assert.Equal(180, burn.MinOhms); // (5 − 1,8) / 20 mA = 160 → E12 siguiente
+        Assert.StartsWith("D1: ", burn.Message("D1"), StringComparison.Ordinal);
+        Assert.EndsWith(", máximo 20,00 mA; pon una resistencia de al menos 180 Ω", burn.Message("D1"), StringComparison.Ordinal);
+        Assert.Equal(LedState.Burnt, live.Advance(0.1).Leds["D1"].State);
+        live.Reset();
+        Assert.Null(live.Snapshot);
+        Assert.Equal(LedState.Overload, live.Advance(LiveSimulation.StepSeconds).Leds["D1"].State);
     }
 
     [Fact]
@@ -195,10 +209,10 @@ public class LiveSimulationTests
         s.MoveCursor(Over(new Hole("c", 40)));
         s.Click(Over(new Hole("c", 40)));
         Assert.False(s.Views.Circuit.Component("S1").Closed);
+        // El pulsador no alterna con el clic: se cierra mientras se aprieta (InteractionTests) y el Circuit no cambia.
         s.Click(Over(new Hole("c", 40)));
-        Assert.True(s.Views.Circuit.Component("S1").Closed);
-        s.Undo();
         Assert.False(s.Views.Circuit.Component("S1").Closed);
+        Assert.Equal("colocar S1", s.Views.History.UndoLabel);
     }
 
     [Fact]

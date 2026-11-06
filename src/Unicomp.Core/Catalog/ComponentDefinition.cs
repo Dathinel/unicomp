@@ -94,6 +94,25 @@ public sealed record ComponentDefinition(
     public PinDefinition Pin(string name) =>
         Pins.FirstOrDefault(p => p.Matches(name))
         ?? throw new KeyNotFoundException($"El componente {Id} no tiene el pin {name}.");
+
+    /// <summary>Se cierra solo mientras dura el clic (pulsador); los demás interruptores alternan.</summary>
+    // shortcut: el catálogo no distingue pulsador de interruptor; lo dice el nombre. Si entra un campo en electrico.json, leerlo aquí.
+    [JsonIgnore]
+    public bool IsMomentary => Electrical.Model == ElectricalModel.Switch && (Has("pulsador") || Has("button") || Has("tact"));
+
+    /// <summary>Módulo de dos pines con consumo conocido (zumbador, bombillo): se simula como carga resistiva MaxVoltage/MaxCurrent.</summary>
+    [JsonIgnore]
+    public bool IsTwoPinLoad => Electrical.Model == ElectricalModel.Module && Pins.Count == 2 && Electrical.MaxVoltage > 0 && Electrical.MaxCurrent > 0;
+
+    /// <summary>Carga de dos pines que suena: anillos en el 3D y pitido opcional (C3).</summary>
+    [JsonIgnore]
+    public bool IsBuzzer => IsTwoPinLoad && (Has("buzzer") || Has("zumbador"));
+
+    /// <summary>Se maneja con el ratón simulando: pulsador o interruptor (clic) y potenciómetro (rueda).</summary>
+    [JsonIgnore]
+    public bool IsInteractive => Electrical.Model is ElectricalModel.Switch or ElectricalModel.Potentiometer;
+
+    private bool Has(string word) => Id.Contains(word, StringComparison.OrdinalIgnoreCase) || Name.Contains(word, StringComparison.OrdinalIgnoreCase);
 }
 
 public sealed record ComponentCatalog(int Version, IReadOnlyList<ComponentDefinition> Components)

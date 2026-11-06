@@ -22,6 +22,8 @@
     <EnableMsixTooling>true</EnableMsixTooling>
 
     <PublishAot>true</PublishAot>
+    <!-- Con ILCompiler fijado a mano el SDK no resuelve el paquete runtime NativeAOT y la publicación falla pidiendo PrivateSdkAssemblies. -->
+    <PublishAotUsingRuntimePack>true</PublishAotUsingRuntimePack>
     <CsWinRTAotWarningLevel>2</CsWinRTAotWarningLevel>
     <IsTrimmable>true</IsTrimmable>
     <EnableTrimAnalyzer>true</EnableTrimAnalyzer>

@@ -4,6 +4,9 @@ public sealed class Resistor(int a, int b, double ohms) : Element(a, b)
 {
     private double _ohms = ohms;
     public double Ohms { get => _ohms; set { _ohms = value; Invalidate(); } }
+    /// <summary>Potencia nominal (W); 0 = sin límite.</summary>
+    public double MaxWatts { get; init; }
+    public bool Overloaded => MaxWatts > 0 && Power > MaxWatts;
 
     internal override void StampMatrix(Stamper s) => s.Conductance(Nodes[0], Nodes[1], 1 / Math.Max(_ohms, 1e-9));
 

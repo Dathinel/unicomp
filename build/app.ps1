@@ -11,7 +11,8 @@
 #                        dist\autoprueba-inspector.png (el inspector tras cambiar 220 → 4,7k),
 #                        dist\autoprueba-cables.png (ESP32 con cables en arco, puente y recto), dist\autoprueba-patas.png
 #                        (dos resistencias con las patas a 3 y a 7 huecos), dist\autoprueba-sin-banco.png (la ventana con el
-#                        banco cerrado del todo) y
+#                        banco cerrado del todo), dist\autoprueba-humo.png (C3: LED quemado con humo, resistencia al rojo
+#                        y altavoz sobre el zumbador) y
 #                        dist\autoprueba.txt (GPU, cuadros, triángulos, ms) y se cierra solo. El exe admite además --tema claro|grafito
 #                        para arrancar la autoprueba con ese tema
 #   ... -Medir           abre el exe con --medir: monta 20 piezas y 30 cables, mide fps, ediciones, pulsador y primer cuadro, deja
@@ -147,8 +148,9 @@ if ($Autoprueba) {
     $cables = Join-Path $Raiz 'dist\autoprueba-cables.png'
     $patas = Join-Path $Raiz 'dist\autoprueba-patas.png'
     $sinBanco = Join-Path $Raiz 'dist\autoprueba-sin-banco.png'
+    $humo = Join-Path $Raiz 'dist\autoprueba-humo.png'
     $txt = Join-Path $Raiz 'dist\autoprueba.txt'
-    Remove-Item -LiteralPath $png, $alfa, $cenital, $fc51, $catalogo, $inicio, $claro, $preferencias, $inspector, $cables, $patas, $sinBanco, $txt -ErrorAction SilentlyContinue; Remove-Item -LiteralPath $fallos -Recurse -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath $png, $alfa, $cenital, $fc51, $catalogo, $inicio, $claro, $preferencias, $inspector, $cables, $patas, $sinBanco, $humo, $txt -ErrorAction SilentlyContinue; Remove-Item -LiteralPath $fallos -Recurse -ErrorAction SilentlyContinue
     $p = Start-Process -FilePath $Exe -ArgumentList '--autoprueba' -PassThru
     $null = $p.Handle
     if (-not $p.WaitForExit(60000)) { $p.Kill(); Mal 'Unicomp no terminó la autoprueba en 60 s.'; exit 1 }
@@ -158,11 +160,11 @@ if ($Autoprueba) {
         if (Informe) { Get-Content -LiteralPath (Informe).FullName -Encoding UTF8 | ForEach-Object { Nota $_ } }
         exit 1
     }
-    $faltan = @($png, $alfa, $cenital, $fc51, $catalogo, $inicio, $claro, $preferencias, $inspector, $cables, $patas, $sinBanco, $txt | Where-Object { -not (Test-Path -LiteralPath $_) })
+    $faltan = @($png, $alfa, $cenital, $fc51, $catalogo, $inicio, $claro, $preferencias, $inspector, $cables, $patas, $sinBanco, $humo, $txt | Where-Object { -not (Test-Path -LiteralPath $_) })
     if ($faltan.Count -gt 0) { Mal ('Faltan: ' + (($faltan | ForEach-Object { Corto $_ }) -join ', ') + '.'); exit 1 }
     Bien 'Autoprueba correcta:'
     Get-Content -LiteralPath $txt -Encoding UTF8 | ForEach-Object { Nota $_ }
-    Nota "Imagen: $(Corto $png); con fondo transparente (1920x1080): $(Corto $alfa); cenital: $(Corto $cenital); FC-51: $(Corto $fc51); catálogo: $(Corto $catalogo); Inicio: $(Corto $inicio); Claro: $(Corto $claro); Preferencias: $(Corto $preferencias); Inspector: $(Corto $inspector); cables: $(Corto $cables); patas: $(Corto $patas); sin banco: $(Corto $sinBanco)"
+    Nota "Imagen: $(Corto $png); con fondo transparente (1920x1080): $(Corto $alfa); cenital: $(Corto $cenital); FC-51: $(Corto $fc51); catálogo: $(Corto $catalogo); Inicio: $(Corto $inicio); Claro: $(Corto $claro); Preferencias: $(Corto $preferencias); Inspector: $(Corto $inspector); cables: $(Corto $cables); patas: $(Corto $patas); sin banco: $(Corto $sinBanco); humo: $(Corto $humo)"
     exit 0
 }
 

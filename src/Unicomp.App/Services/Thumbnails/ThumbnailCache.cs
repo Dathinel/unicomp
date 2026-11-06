@@ -29,6 +29,9 @@ public sealed class ThumbnailCache(string folder, string libraryDirectory, Func<
     /// <summary>Miniaturas pintadas por esta instancia (en caliente debe quedarse en 0).</summary>
     public int Rendered { get; private set; }
 
+    /// <summary>Diagnóstico de la autoprueba: el ítem más lento del último lote y su tiempo (ms).</summary>
+    public (string Id, double Ms)? SlowestItem { get; private set; }
+
     /// <summary>Hash del GLB de hoy de la pieza (<see cref="GlbHash"/>); <c>null</c> sin GLB.</summary>
     public string? HashFor(ComponentDefinition definition)
     {
@@ -95,7 +98,13 @@ public sealed class ThumbnailCache(string folder, string libraryDirectory, Func<
                 source?.TrySetResult(result);
             }
 
-            if (Stopwatch.GetElapsedTime(start) >= budget || Stopwatch.GetElapsedTime(itemStart) >= budget)
+            double itemMs = Stopwatch.GetElapsedTime(itemStart).TotalMilliseconds;
+            if (SlowestItem is not { } slow || itemMs > slow.Ms)
+            {
+                SlowestItem = (item.Definition.Id, itemMs);
+            }
+
+            if (Stopwatch.GetElapsedTime(start) >= budget || itemMs >= budget.TotalMilliseconds)
             {
                 return;
             }

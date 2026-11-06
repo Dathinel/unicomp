@@ -44,12 +44,13 @@ internal sealed partial class MainWindow
         Hint($"Escala de la interfaz al {percent} %.");
     }
 
-    /// <summary>Lo que cambia a la vista sin reiniciar tras Preferencias o Ver › Presentación: 3D, esquema, escala y los botones que reflejan ajustes.</summary>
+    /// <summary>Lo que cambia a la vista sin reiniciar tras Preferencias o Ver › Presentación: 3D, esquema, escala, los botones que reflejan ajustes y el paso y la velocidad de la simulación (C3).</summary>
     private void ApplyAppearance()
     {
         Canvas.Assembly.ApplyAppearance();
         Canvas.Schematic.Redraw();
         SyncModeButtons();
         ApplyUiScale();
+        ApplySimulationSettings();
     }
 }

@@ -106,7 +106,7 @@ public static class CircuitAnalysis
             {
                 for (int i = 0; i < outputs.Count && grounds.Count > 0; i++)
                 {
-                    var source = sim.Add(new VoltageSource(N(outputs[i]), N(grounds[Math.Min(i, grounds.Count - 1)]), new Dc(outputs[i].NominalVoltage ?? value)));
+                    var source = sim.Add(new VoltageSource(N(outputs[i]), N(grounds[Math.Min(i, grounds.Count - 1)]), new Dc(c.Value ?? outputs[i].NominalVoltage ?? value)));
                     if (i == 0) elements[c.Reference] = source;
                     powered.Add(N(outputs[i]));
                 }
@@ -114,19 +114,21 @@ public static class CircuitAnalysis
             }
             Element? element = e.Model switch
             {
-                ElectricalModel.Resistor => new Resistor(N(def.Pins[0]), N(def.Pins[1]), Math.Max(value, 1e-9)),
+                // shortcut: el catálogo no trae potencia; todas las resistencias se dan por 1/4 W.
+                ElectricalModel.Resistor => new Resistor(N(def.Pins[0]), N(def.Pins[1]), Math.Max(value, 1e-9)) { MaxWatts = 0.25 },
                 ElectricalModel.Capacitor => new Capacitor(N(def.Pins[0]), N(def.Pins[1]), Math.Max(value, 1e-12)),
                 ElectricalModel.Inductor => new Inductor(N(def.Pins[0]), N(def.Pins[1]), Math.Max(value, 1e-9)),
                 ElectricalModel.Led => Diode.Led(ByRole(PinRole.Anode, 0), ByRole(PinRole.Cathode, 1), Math.Max(value, 0.5), e.MaxCurrent),
                 ElectricalModel.Diode => new Diode(ByRole(PinRole.Anode, 0), ByRole(PinRole.Cathode, 1)),
                 ElectricalModel.Switch => new Switch(N(def.Pins[0]), N(def.Pins.FirstOrDefault(p => N(p) != N(def.Pins[0])) ?? def.Pins[^1]), c.Closed),
-                ElectricalModel.Potentiometer => new Potentiometer(N(def.Pins[0]), N(def.Pins[1]), N(def.Pins[2]), Math.Max(value, 1e-3)),
+                ElectricalModel.Potentiometer => new Potentiometer(N(def.Pins[0]), N(def.Pins[1]), N(def.Pins[2]), Math.Max(value, 1e-3), c.Position ?? 0.5),
                 ElectricalModel.Bjt => new Bjt(ByName("C"), ByName("B"), ByName("E"), pnp: e.Pnp, beta: value > 0 ? value : 100),
                 ElectricalModel.Mosfet => new Mosfet(ByName("D"), ByName("G"), ByName("S"), pChannel: e.Pnp, threshold: value > 0 ? value : 2),
                 // El módulo trae su driver: la bobina cuelga de IN y el contacto sigue a la señal, como en la placa real (M1).
                 ElectricalModel.Relay when grounds.Count > 0 => new Relay(ByName("IN"), N(grounds[0]), ByName("COM"), ByName("NO")),
                 ElectricalModel.Motor => new DcMotor(ByRole(PinRole.Positive, 0), ByRole(PinRole.Negative, 1)),
                 ElectricalModel.Fuse => new Fuse(N(def.Pins[0]), N(def.Pins[1]), e.MaxCurrent),
+                ElectricalModel.Module when def.IsTwoPinLoad => new Resistor(N(def.Pins[0]), N(def.Pins[1]), e.MaxVoltage / e.MaxCurrent),
                 _ => null,
             };
             if (element is not null) elements[c.Reference] = sim.Add(element);

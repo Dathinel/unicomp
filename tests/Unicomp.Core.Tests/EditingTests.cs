@@ -115,9 +115,9 @@ public class EditingTests
     [Fact]
     public void Press_and_release_without_drag_is_a_click_and_only_a_real_drag_moves()
     {
-        var s = Place(new EditorSession(TestCatalog.Create()), "pulsador", new Hole("c", 10));
+        var s = Place(new EditorSession(TestCatalog.Create()), "interruptor", new Hole("c", 10));
         var body = Over(s.Views.Layout.PlacementOf("S1")!.Position.ToNumerics() + new Vec3(0.002f, 0, 0));
-        // Clic sin arrastre (menos del umbral): alterna el pulsador y no entra en Move.
+        // Clic sin arrastre (menos del umbral): alterna el interruptor y no entra en Move.
         s.PressAt(body, new Point2(100, 100));
         Assert.True(s.MoveTo(body, new Point2(102, 101)));
         Assert.Equal(EditorMode.Select, s.Mode);

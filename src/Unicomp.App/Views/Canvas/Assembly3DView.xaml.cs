@@ -8,6 +8,7 @@ using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Rodaje.App.Services;
 using Unicomp.App.Gpu;
+using Unicomp.App.Services.Sound;
 using Unicomp.App.Services.Thumbnails;
 using Unicomp.App.Services.Settings;
 using Unicomp.App.Shell;
@@ -33,9 +34,14 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
     private const float WireRadius = 0.0006f;
     private const float BoardLabelWidth = 4 * Breadboard.Pitch;
     private const float WarningIconWidth = 0.028f;
+    private const float SmokeIconWidth = 0.022f;
     private static readonly Vector4 NoTint = Vector4.One;
     private static readonly Vector4 SelectedTint = new(1.4f, 1.3f, 0.7f, 1f);
     private static readonly Vector4 GhostTint = new(0.6f, 1.4f, 0.7f, 1f);
+    // El LED quemado (C3) se apaga y se oscurece; la resistencia por encima de su potencia suma un brillo rojo de calor.
+    private static readonly Vector4 BurntTint = new(0.3f, 0.3f, 0.3f, 1f);
+    private static readonly Vector4 HeatTint = new(0.9f, 0.05f, 0.02f, 0f);
+    private InputSystemCursor? _hand;
     private PointerGestures _gestures = new(new DragGesture());
     private readonly Dictionary<string, GpuMesh> _meshes = [];
     // Por modelo: el hash del GLB con el que subió su malla (la misma clave que ThumbnailCache).
@@ -311,6 +317,10 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
         {
             if (c.File is not null) MeshFor(c.Id);
         }
+
+        // Las subidas de vértices esperan en la cola del dispositivo hasta el primer Map: se vacía aquí con una
+        // lectura mínima para que la autoprueba mida los lotes de miniaturas y no el vaciado de todo el catálogo.
+        _ = _renderer!.RenderToTexture(1, 1, new OrbitCamera(), () => { });
     }
 
     /// <summary>Una pieza sola en tres cuartos, encuadrada por sus <see cref="ComponentDefinition.Bounds"/>, a <paramref name="size"/>² con fondo transparente (miniaturas, B2).</summary>
@@ -377,6 +387,27 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
     /// <summary>Patas dobladas pintadas como tubo en la última escena (B9; la autoprueba lo comprueba).</summary>
     public int BentLegsPainted { get; private set; }
 
+    /// <summary>Nubes de humo pintadas en el último cuadro (C3: una por pieza quemada; la autoprueba lo comprueba).</summary>
+    public int SmokePuffs { get; private set; }
+
+    /// <summary>Piezas teñidas de calor en el último cuadro (C3: resistencias por encima de su potencia).</summary>
+    public int HeatTinted { get; private set; }
+
+    /// <summary>Altavoces pintados sobre zumbadores con corriente en el último cuadro (C3).</summary>
+    public int BuzzerMarks { get; private set; }
+
+    /// <summary>Cima de la pieza (su caja) sobre la posición clavada: donde flotan el aviso, la humo y el altavoz; null si no está colocada.</summary>
+    private static Vec3? TopOf(EditorSession session, string reference)
+    {
+        if (session.Views.Layout.PlacementOf(reference) is not { } p)
+        {
+            return null;
+        }
+
+        float top = session.Views.Catalog.Get(session.Views.Circuit.Component(reference).DefinitionId).Bounds?.Max.Y ?? 0.01f;
+        return p.Position.ToNumerics() + Vec3.UnitY * (top + 0.008f);
+    }
+
     /// <summary>Modelo sin la malla de la pata <paramref name="pin"/> (B9) y la caja y el color de esa pata para pintarla doblada; con <paramref name="separateBands"/>, tampoco lleva las bandas (van aparte, teñidas).</summary>
     private (GpuMesh Body, Aabb LegBox, Vector4 LegColor) LeglessFor(string id, string pin, bool separateBands)
     {
@@ -426,15 +457,30 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
         _renderer.Draw(_railLines!, Matrix4x4.Identity, NoTint);
         var snapshot = session.Live.Snapshot;
         var banded = new HashSet<string>(StringComparer.Ordinal);
+        HeatTinted = 0;
         foreach (var instance in session.Instances())
         {
             var world = Matrix4x4.CreateRotationY(instance.RotationDegrees * MathF.PI / 180f) * Matrix4x4.CreateTranslation(instance.Position);
             var tint = instance.Ghost ? GhostTint : instance.Selected ? SelectedTint : NoTint;
-            // El LED que conduce se aclara con su corriente (emisivo); en sobrecorriente, blanco quemado.
+            // El LED que conduce se aclara con su corriente (emisivo); en sobrecorriente, blanco quemado; quemado (C3), apagado y oscuro.
             if (snapshot is not null && snapshot.Leds.TryGetValue(instance.Reference, out var led) && led.State != LedState.Off)
             {
-                float glow = led.State == LedState.Overload ? 2.5f : 0.3f + 1.4f * led.Brightness;
-                tint += new Vector4(glow, glow, glow, 0);
+                if (led.State == LedState.Burnt)
+                {
+                    tint *= BurntTint;
+                }
+                else
+                {
+                    float glow = led.State == LedState.Overload ? 2.5f : 0.3f + 1.4f * led.Brightness;
+                    tint += new Vector4(glow, glow, glow, 0);
+                }
+            }
+
+            // La resistencia por encima de su potencia (C3) se pone al rojo.
+            if (snapshot is not null && snapshot.Overheated.Contains(instance.Reference))
+            {
+                tint += HeatTint;
+                HeatTinted++;
             }
 
             // Una resistencia con valor propio lleva las bandas de ese valor, no las del modelo (B6); con una pata doblada (B9) el modelo va sin esa pata, que se pinta como tubo con los cables.
@@ -493,6 +539,32 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
         {
             string key = group.Key switch { Severity.Error => "WarningError", Severity.Warning => "Warning", _ => "Info" };
             _renderer.DrawIcons(group.Select(w => (ThemeResources.Icon(key + "Glyph"), w.Position)).ToList(), WarningIconWidth, ThemeResources.Vector(key + "Color"));
+        }
+
+        // C3: la nube de humo sobre cada pieza quemada (billboard, sin partículas) y el altavoz que late sobre el zumbador con corriente.
+        SmokePuffs = 0;
+        BuzzerMarks = 0;
+        if (snapshot is { } snap)
+        {
+            var smokes = snap.Burns.Keys.Select(r => (ThemeResources.Icon("SmokeGlyph"), TopOf(session, r))).Where(x => x.Item2 is not null).Select(x => (x.Item1, x.Item2!.Value)).ToList();
+            if (smokes.Count > 0)
+            {
+                _renderer.DrawIcons(smokes, SmokeIconWidth, ThemeResources.Vector("SmokeColor"));
+                SmokePuffs = smokes.Count;
+            }
+
+            var buzzing = new List<(string, Vec3)>();
+            foreach (string reference in SimulationSoundModel.Buzzing(snap, session.Views.Circuit, session.Views.Catalog))
+            {
+                if (TopOf(session, reference) is { } top) buzzing.Add((ThemeResources.Icon("SoundGlyph"), top));
+            }
+
+            if (buzzing.Count > 0)
+            {
+                float pulse = 0.5f + 0.5f * MathF.Sin((float)_flowClock.Elapsed.TotalSeconds * 6);
+                _renderer.DrawIcons(buzzing, SmokeIconWidth + 0.008f * pulse, ThemeResources.Vector("InfoColor"));
+                BuzzerMarks = buzzing.Count;
+            }
         }
 
         BandedPieces = banded.Count;
@@ -760,8 +832,13 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
     {
         if (Session is not { } session)
         {
+            Viewport.SetCursor(null);
             return;
         }
+
+        // Sobre una pieza interactiva (pulsador, interruptor, potenciómetro) el puntero es una mano (C3).
+        _hand ??= InputSystemCursor.Create(InputSystemCursorShape.Hand);
+        Viewport.SetCursor(session.HoverInteractive is not null ? _hand : null);
 
         if (session.HoverHole != _shownHole)
         {
@@ -788,6 +865,7 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
     {
         _shownHole = null;
         _services?.Shell.ShowHole("");
+        Viewport.SetCursor(null);
     }
 
     private void OnPointerReleased(object sender, PointerRoutedEventArgs e)
@@ -841,6 +919,22 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
         PointerPoint point = e.GetCurrentPoint(Viewport);
         float steps = point.Properties.MouseWheelDelta / 120f;
         Ray ray = RayAt(point.Position);
+        // Sobre un potenciómetro la rueda lo gira en caliente (sin rearmar la simulación) y no acerca la cámara; al pasar a otra pieza o al vacío el giro queda en un solo paso de deshacer (C3).
+        if (Session is { } session)
+        {
+            if (session.MoveCursor(ray)) _dirty = true;
+            if (session.TurnHovered(steps))
+            {
+                _dirty = true;
+                SyncHover();
+                if (session.HoverInteractive is { } turned)
+                {
+                    _services!.Shell.Hint($"{turned}: cursor al {session.PositionOf(turned):0%}.");
+                }
+                return;
+            }
+        }
+
         // Hacia el punto de la superficie bajo el ratón; mirando al cielo, hacia el centro.
         if (ray.HitPlaneY(0) is { } t) Camera.ZoomAt(steps, ray.At(t)); else Camera.Zoom(steps);
         _dirty = true;
@@ -884,4 +978,11 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
         var clip = Vector4.Transform(new Vector4(world, 1), Camera.View * Camera.Projection(width / height));
         return new Point((clip.X / clip.W + 1) / 2 * width, (1 - clip.Y / clip.W) / 2 * height);
     }
+}
+
+/// <summary>El SwapChainPanel del 3D, que además deja cambiar el cursor: <c>ProtectedCursor</c> es protected en WinUI y solo se toca desde dentro del propio elemento (C3, la mano sobre piezas interactivas).</summary>
+internal sealed partial class CursorPanel : SwapChainPanel
+{
+    /// <summary>El cursor del sistema bajo el puntero (null: la flecha de siempre).</summary>
+    public void SetCursor(InputSystemCursor? cursor) => ProtectedCursor = cursor;
 }

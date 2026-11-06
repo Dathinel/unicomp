@@ -7,7 +7,7 @@ using Unicomp.Core.Warnings;
 
 namespace Unicomp.Core.Tests;
 
-/// <summary>C1, «Arreglar»: resistencia de 220 Ω en serie con el LED y separar las patas, en un paso de deshacer; cuando no se puede, un motivo y nada editado.</summary>
+/// <summary>C1, «Arreglar»: la resistencia mínima calculada en serie con el LED (C3) y separar las patas, en un paso de deshacer; cuando no se puede, un motivo y nada editado.</summary>
 public class WarningFixesTests
 {
     /// <summary>LED en c20 (K) y c21 (A) con la fuente directa a sus tiras: LED_SIN_RESISTENCIA.</summary>
@@ -26,9 +26,30 @@ public class WarningFixesTests
     private static CircuitWarning Warning(EditorSession s, string code) => Assert.Single(s.Warnings, w => w.Code == code);
 
     [Theory]
+    [InlineData(5, 1.8, 0.02, 180)]
+    [InlineData(12, 1.8, 0.02, 560)]
+    [InlineData(3.3, 3.2, 0.02, 5.6)]
+    [InlineData(1, 2, 0.02, 1)]
+    [InlineData(9, 0, 0.01, 1000)]
+    public void La_resistencia_minima_sube_al_E12_siguiente(double supply, double forward, double maxAmps, double expected) =>
+        Assert.Equal(expected, WarningFixes.MinimumSeriesOhms(supply, forward, maxAmps));
+
+    [Fact]
+    public void La_tension_de_alimentacion_es_la_mayor_fuente_o_salida_y_5_V_sin_ninguna()
+    {
+        var catalog = TestCatalog.Create();
+        var c = new Circuit.Circuit();
+        Assert.Equal(5, WarningFixes.SupplyVolts(c, catalog));
+        c.Components.Add(new ComponentInstance("U1", "esp32_devkit_30p"));
+        Assert.Equal(3.3, WarningFixes.SupplyVolts(c, catalog));
+        c.Components.Add(new ComponentInstance("V1", "fuente_dc", Value: 12));
+        Assert.Equal(12, WarningFixes.SupplyVolts(c, catalog));
+    }
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void Arreglar_LED_sin_resistencia_pone_220_ohm_en_serie_y_el_LED_sigue_luciendo(bool anodeByPin)
+    public void Arreglar_LED_sin_resistencia_pone_la_minima_calculada_en_serie_y_el_LED_sigue_luciendo(bool anodeByPin)
     {
         var (s, led, supply) = LedWithoutResistor(anodeByPin);
         var warning = Warning(s, "LED_SIN_RESISTENCIA");
@@ -38,7 +59,7 @@ public class WarningFixesTests
         s.Settle();
         Assert.DoesNotContain(s.Warnings, w => w.Code == "LED_SIN_RESISTENCIA");
         var resistor = Assert.Single(s.Views.Circuit.Components, c => c.DefinitionId == "resistencia_330");
-        Assert.Equal(WarningFixes.SeriesResistance, resistor.Value);
+        Assert.Equal(180, resistor.Value); // (5 − 1,8) / 20 mA = 160 → E12 siguiente
         Assert.NotNull(s.Views.Layout.PlacementOf(resistor.Reference));
         // La fuente llega a la resistencia, la resistencia al ánodo y el cátodo sigue en la masa: el circuito queda en serie.
         var nets = AutoPlace3D.Nets(s.Views.Circuit, s.Views.Layout, s.Views.Catalog);
@@ -48,7 +69,7 @@ public class WarningFixesTests
         Assert.True(nets.Connected(new PinRef(supply, "-"), new PinRef(led, "K")));
         var snapshot = s.Live.Advance(0.05);
         Assert.Equal(LedState.On, snapshot.Leds[led].State);
-        Assert.InRange(snapshot.Current(led) * 1000, 10, 16); // (5 - 1,8) / 220 ≈ 14,5 mA
+        Assert.InRange(snapshot.Current(led) * 1000, 15, 20); // (5 − 1,8) / 180 ≈ 17,8 mA, por debajo de los 20 máximos
 
         Assert.Equal($"resistencia para {led}", s.Views.History.UndoLabel);
         s.Undo();
