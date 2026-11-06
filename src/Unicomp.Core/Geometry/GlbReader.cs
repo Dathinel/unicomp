@@ -13,7 +13,17 @@ public static class GlbReader
 
     public static GlbModel Read(string path) => Read(File.ReadAllBytes(path));
 
+    /// <summary>Lee un GLB; cualquier archivo mal formado sale como <see cref="InvalidDataException"/>, nunca un fallo de puntero o de rango.</summary>
     public static GlbModel Read(ReadOnlyMemory<byte> glb)
+    {
+        try { return Parse(glb); }
+        catch (Exception ex) when (ex is not InvalidDataException)
+        {
+            throw new InvalidDataException("El GLB está mal formado: " + ex.Message, ex);
+        }
+    }
+
+    private static GlbModel Parse(ReadOnlyMemory<byte> glb)
     {
         var data = glb.Span;
         if (data.Length < 20 || BinaryPrimitives.ReadUInt32LittleEndian(data) != MagicGltf)
@@ -28,6 +38,8 @@ public static class GlbReader
         {
             int length = (int)BinaryPrimitives.ReadUInt32LittleEndian(data[offset..]);
             uint type = BinaryPrimitives.ReadUInt32LittleEndian(data[(offset + 4)..]);
+            if (length < 0 || offset + 8 + length > data.Length)
+                throw new InvalidDataException("Un chunk del GLB se sale del archivo.");
             var chunk = glb.Slice(offset + 8, length);
             if (type == ChunkJson) json = JsonSerializer.Deserialize(chunk.Span, GltfJsonContext.Default.GltfJson);
             else if (type == ChunkBin) bin = chunk;
@@ -35,13 +47,16 @@ public static class GlbReader
         }
         if (json is null) throw new InvalidDataException("El GLB no trae el chunk JSON.");
 
+        int materialCount = json.Materials?.Count ?? 0;
         var meshes = (json.Meshes ?? []).Select(m => new GlbMesh(m.Name ?? "",
             m.Primitives.Select(p => new GlbPrimitive(
                 Vector3s(json, bin, p.Attributes.GetValueOrDefault("POSITION", -1)),
                 Vector3s(json, bin, p.Attributes.GetValueOrDefault("NORMAL", -1)),
                 Floats(json, bin, p.Attributes.GetValueOrDefault("TEXCOORD_0", -1), 2),
                 Indices(json, bin, p.Indices ?? -1),
-                p.Material ?? -1)).ToArray())).ToArray();
+                p.Material is { } mi && (mi < 0 || mi >= materialCount)
+                    ? throw new InvalidDataException($"Una primitiva apunta al material {mi} de {materialCount}.")
+                    : p.Material ?? -1)).ToArray())).ToArray();
 
         var materials = (json.Materials ?? []).Select(m => new GlbMaterial(m.Name ?? "",
             m.PbrMetallicRoughness?.BaseColorFactor ?? [1f, 1f, 1f, 1f],
@@ -56,20 +71,41 @@ public static class GlbReader
             var t = n.Matrix is { Length: 16 } m ? new Vector3(m[12], m[13], m[14])
                 : n.Translation is { Length: 3 } tr ? new Vector3(tr[0], tr[1], tr[2]) : default;
             var s = n.Scale is { Length: 3 } sc ? new Vector3(sc[0], sc[1], sc[2]) : new Vector3(1f, 1f, 1f);
+            if (n.Mesh is { } mi && (mi < 0 || mi >= meshes.Length))
+                throw new InvalidDataException($"El nodo «{n.Name}» apunta a la malla {mi} de {meshes.Length}.");
             return new GlbNode(n.Name ?? "", n.Mesh ?? -1, n.Children ?? [], t, n.Rotation ?? [0f, 0f, 0f, 1f], s, n.Extras);
         }).ToArray();
 
         int sceneIndex = json.Scene ?? 0;
-        var roots = json.Scenes is { Count: > 0 } scenes ? scenes[sceneIndex].Nodes ?? [] : [];
+        var roots = json.Scenes is { Count: > 0 } scenes
+            ? sceneIndex >= 0 && sceneIndex < scenes.Count ? scenes[sceneIndex].Nodes ?? []
+                : throw new InvalidDataException($"El GLB apunta a la escena {sceneIndex} de {scenes.Count}.")
+            : [];
+        foreach (var n in roots.Concat(nodes.SelectMany(x => x.Children)))
+            if (n < 0 || n >= nodes.Length) throw new InvalidDataException($"El GLB apunta al nodo {n} de {nodes.Length}.");
         return new GlbModel(nodes, meshes, materials, roots);
+    }
+
+    private static GltfAccessor AccessorAt(GltfJson json, int index)
+    {
+        if (json.Accessors is not { } accessors || index < 0 || index >= accessors.Count)
+            throw new InvalidDataException($"El GLB no trae el accessor {index}.");
+        return accessors[index];
     }
 
     private static ReadOnlyMemory<byte> AccessorBytes(GltfJson json, ReadOnlyMemory<byte> bin, int index, out GltfAccessor accessor, out int stride, int elementSize)
     {
-        accessor = json.Accessors![index];
-        var view = json.BufferViews![accessor.BufferView];
+        accessor = AccessorAt(json, index);
+        if (json.BufferViews is not { } views || accessor.BufferView < 0 || accessor.BufferView >= views.Count)
+            throw new InvalidDataException($"El accessor {index} apunta a un bufferView que no existe.");
+        var view = views[accessor.BufferView];
+        if (view.Buffer != 0) throw new InvalidDataException("Solo se admite un único buffer BIN.");
         stride = view.ByteStride ?? elementSize;
-        return bin.Slice(view.ByteOffset + accessor.ByteOffset, accessor.Count == 0 ? 0 : stride * (accessor.Count - 1) + elementSize);
+        long start = (long)view.ByteOffset + accessor.ByteOffset;
+        long length = accessor.Count == 0 ? 0 : (long)stride * (accessor.Count - 1) + elementSize;
+        if (accessor.Count < 0 || start < 0 || length < 0 || start + length > bin.Length)
+            throw new InvalidDataException($"El accessor {index} se sale del buffer BIN.");
+        return bin.Slice((int)start, (int)length);
     }
 
     private static ReadOnlyMemory<float> Floats(GltfJson json, ReadOnlyMemory<byte> bin, int index, int components)
@@ -95,7 +131,7 @@ public static class GlbReader
     private static ReadOnlyMemory<uint> Indices(GltfJson json, ReadOnlyMemory<byte> bin, int index)
     {
         if (index < 0) return default;
-        int size = json.Accessors![index].ComponentType switch { 5121 => 1, 5123 => 2, 5125 => 4, _ => throw new InvalidDataException("Tipo de índice no admitido.") };
+        int size = AccessorAt(json, index).ComponentType switch { 5121 => 1, 5123 => 2, 5125 => 4, _ => throw new InvalidDataException("Tipo de índice no admitido.") };
         var bytes = AccessorBytes(json, bin, index, out var acc, out int stride, size).Span;
         var result = new uint[acc.Count];
         for (int i = 0; i < acc.Count; i++)

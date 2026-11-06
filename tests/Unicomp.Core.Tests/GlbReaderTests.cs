@@ -64,6 +64,41 @@ public class GlbReaderTests
         Assert.Throws<InvalidDataException>(() => GlbReader.Read(new byte[] { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20 }));
     }
 
+    /// <summary>Un GLB mínimo: cabecera + chunk JSON (y BIN si se pasa), longitudes reales.</summary>
+    private static byte[] GlbBytes(byte[] json, byte[]? bin = null, int jsonChunkLength = -1)
+    {
+        using var ms = new MemoryStream();
+        void U32(uint v) => ms.Write(BitConverter.GetBytes(v));
+        U32(0x46546C67); U32(2); U32(0); // magic, versión, largo total al final
+        U32((uint)(jsonChunkLength < 0 ? json.Length : jsonChunkLength)); U32(0x4E4F534A); ms.Write(json);
+        if (bin is not null) { U32((uint)bin.Length); U32(0x004E4942); ms.Write(bin); }
+        var bytes = ms.ToArray();
+        BitConverter.GetBytes((uint)bytes.Length).CopyTo(bytes, 8);
+        return bytes;
+    }
+
+    [Fact]
+    public void Malformed_glb_never_throws_low_level_exceptions()
+    {
+        byte[] J(string json) => System.Text.Encoding.UTF8.GetBytes(json);
+        // Chunk que declara más de lo que trae el archivo.
+        Assert.Throws<InvalidDataException>(() => GlbReader.Read(GlbBytes(J("{}"), jsonChunkLength: 100000)));
+        // Escena fuera de rango.
+        Assert.Throws<InvalidDataException>(() => GlbReader.Read(GlbBytes(J("""{"scene":5,"scenes":[{}]}"""))));
+        // Primitiva que pide un accessor que no existe.
+        Assert.Throws<InvalidDataException>(() => GlbReader.Read(GlbBytes(J("""{"meshes":[{"primitives":[{"attributes":{"POSITION":0}}]}]}"""))));
+        // Accessor que apunta a un bufferView que no existe.
+        Assert.Throws<InvalidDataException>(() => GlbReader.Read(GlbBytes(J("""{"meshes":[{"primitives":[{"attributes":{"POSITION":0}}]}],"accessors":[{"bufferView":9,"componentType":5126,"count":1,"type":"VEC3"}],"bufferViews":[]}"""))));
+        // Accessor correcto pero sin chunk BIN.
+        Assert.Throws<InvalidDataException>(() => GlbReader.Read(GlbBytes(J("""{"meshes":[{"primitives":[{"attributes":{"POSITION":0}}]}],"accessors":[{"bufferView":0,"componentType":5126,"count":1,"type":"VEC3"}],"bufferViews":[{"buffer":0,"byteOffset":0,"byteLength":12}]}"""))));
+        // Accessor dentro de un BIN corto.
+        Assert.Throws<InvalidDataException>(() => GlbReader.Read(GlbBytes(J("""{"meshes":[{"primitives":[{"attributes":{"POSITION":0}}]}],"accessors":[{"bufferView":0,"componentType":5126,"count":100,"type":"VEC3"}],"bufferViews":[{"buffer":0,"byteOffset":0,"byteLength":1200}]}"""), [1, 2, 3, 4])));
+        // Nodo que apunta a una malla que no existe.
+        Assert.Throws<InvalidDataException>(() => GlbReader.Read(GlbBytes(J("""{"nodes":[{"mesh":7}]}"""))));
+        // JSON que ni siquiera lo es.
+        Assert.Throws<InvalidDataException>(() => GlbReader.Read(GlbBytes([1, 2, 3])));
+    }
+
     [Fact]
     public void Node_filter_splits_a_resistor_into_body_and_four_bands()
     {
