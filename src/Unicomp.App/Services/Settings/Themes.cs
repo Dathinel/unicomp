@@ -48,6 +48,8 @@ internal static class Themes
         ["BandGrayColor"] = 0xFF8C8C8C, ["BandWhiteColor"] = 0xFFF2F2F2, ["BandGoldColor"] = 0xFFC9A227, ["BandSilverColor"] = 0xFFBFC4C9,
         ["WireOrangeColor"] = 0xFFF07A1A, ["WirePurpleColor"] = 0xFF8A4FD6, ["WireGrayColor"] = 0xFF8C8C8C,
         ["WireBrownColor"] = 0xFF8B5A2B, ["WirePinkColor"] = 0xFFF26FB5, ["WireCyanColor"] = 0xFF2BC4D9,
+        // «Papel» de la vista previa del informe (D1): fijo en todos los temas porque el HTML exportado también es blanco.
+        ["PaperColor"] = 0xFFFFFFFF, ["PaperInkColor"] = 0xFF000000, ["PaperInkSoftColor"] = 0xFF555555, ["PaperAccentColor"] = 0xFF0A6EBD,
     };
 
     /// <summary>Grises invertidos, verde oscurecido hasta AA sobre el panel claro y avisos más oscuros; el dominio no cambia.</summary>

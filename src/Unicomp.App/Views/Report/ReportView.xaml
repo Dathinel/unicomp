@@ -30,7 +30,7 @@
                 <Button x:Name="SaveButton" Style="{StaticResource AccentButtonStyle}" Content="Guardar HTML…" Click="OnSave" HorizontalAlignment="Stretch" />
             </StackPanel>
         </ScrollViewer>
-        <Border Grid.Column="1" Background="White" CornerRadius="{StaticResource UnicompCornerRadius}" BorderBrush="{StaticResource StrokeBrush}" BorderThickness="1">
+        <Border Grid.Column="1" Background="{StaticResource PaperBrush}" CornerRadius="{StaticResource UnicompCornerRadius}" BorderBrush="{StaticResource StrokeBrush}" BorderThickness="1">
             <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="20">
                 <StackPanel x:Name="Preview" Spacing="14" />
             </ScrollViewer>

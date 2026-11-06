@@ -12,8 +12,9 @@ namespace Unicomp.App.Views.Report;
 /// <summary>La página Informe (D1): formulario de portada y casillas de sección a la izquierda, la vista previa a la derecha.</summary>
 internal sealed partial class ReportView : UserControl
 {
-    private static readonly Brush Ink = new SolidColorBrush(Microsoft.UI.Colors.Black);
-    private static readonly Brush InkSoft = new SolidColorBrush(Microsoft.UI.ColorHelper.FromArgb(255, 85, 85, 85));
+    // Tinta sobre el «papel» de la vista previa: fija como el HTML exportado, pero pasa por la paleta (regla §3.9).
+    private static readonly Brush Ink = Theme.ThemeResources.Brush("PaperInkBrush");
+    private static readonly Brush InkSoft = Theme.ThemeResources.Brush("PaperInkSoftBrush");
     private ReportModel _model = new();
     private bool _loading;
 
@@ -158,7 +159,7 @@ internal sealed partial class ReportView : UserControl
     private void Section(string title)
     {
         var block = Block(title, 15, bold: true);
-        block.Foreground = new SolidColorBrush(Microsoft.UI.ColorHelper.FromArgb(255, 10, 110, 189));
+        block.Foreground = Theme.ThemeResources.Brush("PaperAccentBrush");
         Preview.Children.Add(block);
     }
 
