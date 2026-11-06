@@ -50,6 +50,12 @@ public sealed class Diode(int anode, int cathode, double saturationAmps = 1e-14,
 
     internal override bool IsNonlinear => true;
 
+    /// <summary>Corriente más allá de la cual la exponencial pasa a continuación lineal (nadie simula más; es solo la barrera anti-desbordamiento).</summary>
+    private const double CurrentLimit = 1e6;
+
+    /// <summary>Tope del exponente calculado desde la corriente máxima: Is·e^xMax = 1e6 A. Así un LED azul (Is ≈ 1e-27) tiene margen de sobra sobre su punto de trabajo (x ≈ 57) y un diodo normal queda casi como el 40 de antes (46).</summary>
+    private double XMax => Math.Log(CurrentLimit / SaturationAmps);
+
     internal override void StampMatrix(Stamper s)
     {
         if (Burnt) { _ieq = 0; _limited = false; s.Conductance(Nodes[0], Nodes[1], Switch.OpenConductance); return; }
@@ -59,7 +65,7 @@ public sealed class Diode(int anode, int cathode, double saturationAmps = 1e-14,
         double v = LimitJunction(vActual, _vLast, nvt, vcrit);
         _limited = v != vActual;
         _vLast = v;
-        var (e, slope) = SafeExpWithSlope(v / nvt);
+        var (e, slope) = SafeExpWithSlope(v / nvt, XMax);
         double i = SaturationAmps * (e - 1);
         double g = SaturationAmps * slope / nvt;
         _ieq = StampLinearized(s, Nodes[0], Nodes[1], i, [(Nodes[0], Nodes[1], g, v)]);
@@ -70,7 +76,7 @@ public sealed class Diode(int anode, int cathode, double saturationAmps = 1e-14,
     internal override void Accept(Stamper s)
     {
         double v = s.V(Nodes[0]) - s.V(Nodes[1]);
-        Current = Burnt ? v * Switch.OpenConductance : SaturationAmps * (SafeExp(v / (Emission * Vt)) - 1);
+        Current = Burnt ? v * Switch.OpenConductance : SaturationAmps * (SafeExp(v / (Emission * Vt), XMax) - 1);
         Power = v * Current;
         if (Burnt || MaxAmps <= 0) return;
         _overSeconds = Current > MaxAmps ? _overSeconds + s.Dt : 0;

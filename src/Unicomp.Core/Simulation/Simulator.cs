@@ -50,8 +50,16 @@ public sealed class Simulator
         return element;
     }
 
-    /// <summary>Tensión del nodo respecto a tierra (V).</summary>
-    public double Voltage(int node) => node == 0 || _s.X.Length == 0 ? 0 : _s.X[node - 1];
+    /// <summary>Tensión del nodo respecto a tierra (V). Un nodo que no existe es una violación de contrato: se señala, no devuelve 0.</summary>
+    public double Voltage(int node)
+    {
+        if (node < 0 || node >= _externalNodes)
+        {
+            throw new ArgumentOutOfRangeException(nameof(node), node, $"El circuito tiene {_externalNodes} nodos (0 a {_externalNodes - 1}).");
+        }
+
+        return node == 0 || _s.X.Length == 0 ? 0 : _s.X[node - 1];
+    }
 
     /// <summary>Tensión entre dos nodos (V).</summary>
     public double Voltage(int a, int b) => Voltage(a) - Voltage(b);

@@ -49,13 +49,17 @@ public abstract class Element
         if (Owner is not null) Owner.MatrixDirty = true;
     }
 
-    /// <summary>Exponencial con continuación lineal más allá de 40 para que Newton no desborde.</summary>
-    protected static double SafeExp(double x) => x > 40 ? 2.3538526683702e17 * (1 + x - 40) : Math.Exp(x);
+    /// <summary>Exponencial con continuación lineal más allá de <paramref name="xMax"/> para que Newton no desborde. El umbral lo fija quien llama a partir de la corriente máxima (ver <see cref="Diode"/>): un tope absoluto en el exponente es injusto para un <c>Is</c> minúsculo, cuyo punto de trabajo puede estar más arriba.</summary>
+    protected static double SafeExp(double x, double xMax = 40) => x > xMax ? Math.Exp(xMax) * (1 + x - xMax) : Math.Exp(x);
 
     /// <summary>Exponencial limitada y su derivada.</summary>
-    protected static (double Value, double Slope) SafeExpWithSlope(double x)
+    protected static (double Value, double Slope) SafeExpWithSlope(double x, double xMax = 40)
     {
-        if (x > 40) return (2.3538526683702e17 * (1 + x - 40), 2.3538526683702e17);
+        if (x > xMax)
+        {
+            double anchor = Math.Exp(xMax);
+            return (anchor * (1 + x - xMax), anchor);
+        }
         double e = Math.Exp(x);
         return (e, e);
     }
