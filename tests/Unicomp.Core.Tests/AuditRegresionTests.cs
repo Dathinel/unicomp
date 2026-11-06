@@ -276,4 +276,20 @@ public class AuditRegresionTests
         Assert.Contains("LED_INVERTIDO", Codes(Place("F1", fuente, 1, 0), Place("D1", rgb, null, null, 0, 1)));
     }
 
+    [Fact]
+    public void Valor_cero_o_negativo_avisa_y_se_simula_con_el_minimo()
+    {
+        var res = Def("r", ElectricalModel.Resistor, Pin("1"), Pin("2"));
+        Assert.Contains("VALOR_NO_VALIDO", Codes(new ComponentPlacement("R1", res, [new("1", 1), new("2", 2)], Value: 0)));
+        var fuente = TestCatalog.Create().Get("fuente_dc");
+        var c = new Circuit.Circuit();
+        c.Components.Add(new ComponentInstance("V1", "fuente_dc"));
+        c.Components.Add(new ComponentInstance("R1", "r", 0));
+        c.Connect(new PinRef("V1", "+"), new PinRef("R1", "1"));
+        c.Connect(new PinRef("R1", "2"), new PinRef("V1", "-"));
+        var s = CircuitAnalysis.Simulation(c, new ComponentCatalog(1, [fuente, res]));
+        s.Simulator.Step(1e-3);   // no cuelga ni NaN con R ≤ 0
+        Assert.True(s.Simulator.Converged);
+    }
+
 }

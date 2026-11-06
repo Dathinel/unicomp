@@ -69,7 +69,7 @@ public static class CircuitAnalysis
             var def = catalog.Get(c.DefinitionId);
             Dictionary<string, Hole> holes = layout?.PlacementOf(c.Reference) is { } p ? AutoPlace3D.PinHoles(board, p, def, c.LegSpan).ToDictionary(x => x.Pin, x => x.Hole) : [];
             var pins = def.Pins.Select(p => new PinPlacement(p.Name, nodes.Node(new(c.Reference, p.Name)), !holes.TryGetValue(p.Name, out var h) || board!.IsValid(h))).ToList();
-            return new ComponentPlacement(c.Reference, def, pins, c.Closed, holes.Count == 0 || AutoPlace3D.CrossesChannel(holes.Values));
+            return new ComponentPlacement(c.Reference, def, pins, c.Closed, holes.Count == 0 || AutoPlace3D.CrossesChannel(holes.Values), c.Value ?? def.Electrical.Value);
         }).ToList();
         var warnings = WarningRules.Check(placements);
         if (layout is null) return warnings;
@@ -114,13 +114,13 @@ public static class CircuitAnalysis
             }
             Element? element = e.Model switch
             {
-                ElectricalModel.Resistor => new Resistor(N(def.Pins[0]), N(def.Pins[1]), value),
-                ElectricalModel.Capacitor => new Capacitor(N(def.Pins[0]), N(def.Pins[1]), value),
-                ElectricalModel.Inductor => new Inductor(N(def.Pins[0]), N(def.Pins[1]), value),
-                ElectricalModel.Led => Diode.Led(ByRole(PinRole.Anode, 0), ByRole(PinRole.Cathode, 1), value, e.MaxCurrent),
+                ElectricalModel.Resistor => new Resistor(N(def.Pins[0]), N(def.Pins[1]), Math.Max(value, 1e-9)),
+                ElectricalModel.Capacitor => new Capacitor(N(def.Pins[0]), N(def.Pins[1]), Math.Max(value, 1e-12)),
+                ElectricalModel.Inductor => new Inductor(N(def.Pins[0]), N(def.Pins[1]), Math.Max(value, 1e-9)),
+                ElectricalModel.Led => Diode.Led(ByRole(PinRole.Anode, 0), ByRole(PinRole.Cathode, 1), Math.Max(value, 0.5), e.MaxCurrent),
                 ElectricalModel.Diode => new Diode(ByRole(PinRole.Anode, 0), ByRole(PinRole.Cathode, 1)),
                 ElectricalModel.Switch => new Switch(N(def.Pins[0]), N(def.Pins.FirstOrDefault(p => N(p) != N(def.Pins[0])) ?? def.Pins[^1]), c.Closed),
-                ElectricalModel.Potentiometer => new Potentiometer(N(def.Pins[0]), N(def.Pins[1]), N(def.Pins[2]), value),
+                ElectricalModel.Potentiometer => new Potentiometer(N(def.Pins[0]), N(def.Pins[1]), N(def.Pins[2]), Math.Max(value, 1e-3)),
                 ElectricalModel.Bjt => new Bjt(ByName("C"), ByName("B"), ByName("E"), pnp: e.Pnp, beta: value > 0 ? value : 100),
                 ElectricalModel.Mosfet => new Mosfet(ByName("D"), ByName("G"), ByName("S"), pChannel: e.Pnp, threshold: value > 0 ? value : 2),
                 // El módulo trae su driver: la bobina cuelga de IN y el contacto sigue a la señal, como en la placa real (M1).
