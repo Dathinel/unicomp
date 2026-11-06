@@ -470,7 +470,8 @@ internal sealed partial class MainWindow
     {
         int expected = Session!.Views.Catalog.Components.Count;
         var clock = System.Diagnostics.Stopwatch.StartNew();
-        while (Catalog.ThumbnailsShown < expected && clock.ElapsedMilliseconds < 5000)
+        // En frío se repinta la biblioteca entera (los PNG van por hash de GLB): el tope escala con las piezas.
+        while (Catalog.ThumbnailsShown < expected && clock.ElapsedMilliseconds < Math.Max(10_000, expected * 100))
         {
             await Task.Delay(50);
         }

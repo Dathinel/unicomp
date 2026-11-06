@@ -3,7 +3,7 @@
 # fusionando el modelo electrico escrito a mano en build\electrico.json. Se corre con Blender en lote:
 #   "C:\Program Files\Blender Foundation\Blender 5.1\blender.exe" -b --python build\exportar-biblioteca.py
 #       [-- --solo FC-51 Resistencia_axial] [--salida D:\otra\carpeta]
-# Excluye la categoria mecanica (no entra en v1). Al final imprime cifras (componentes, peso, los mas pesados, tiempo).
+# Excluye mecanica/* y slider_capacitivo (montajes de laboratorio, no componentes). Al final imprime cifras.
 import bpy, json, os, re, sys, time
 
 RAIZ_BIB = r"D:\cosas uni\Modelado 3D\componentes"
@@ -204,7 +204,7 @@ def main():
     entradas = []
     for comp in indice["componentes"]:
         categoria = comp["categoria"]
-        if categoria.startswith("mecanica") or (solo and comp["nombre"] not in solo): continue
+        if categoria.startswith(("mecanica", "slider_capacitivo")) or (solo and comp["nombre"] not in solo): continue
         print(comp["archivo"])
         bpy.ops.wm.open_mainfile(filepath=os.path.join(RAIZ_BIB, comp["archivo"]))
         ajustes = ajustes_de(categoria)
