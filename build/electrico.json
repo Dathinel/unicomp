@@ -20,7 +20,8 @@
  "Diodo_1N4007": {"maxVoltage": 1000, "maxCurrent": 1},
  "Diodo_RL205": {"maxVoltage": 600, "maxCurrent": 2},
 
- "Pulsador_6x6": {"aliases": ["botón", "tact switch"], "model": "Switch", "maxCurrent": 0.05, "bonds": [["1", "3"], ["2", "4"]]}},
+ "Pulsador_6x6": {"aliases": ["botón", "tact switch"], "model": "Switch", "maxCurrent": 0.05, "bonds": [["1", "3"], ["2", "4"]],
+  "description": "Pulsador táctil 6 x 6 x 5 (cuerpo 6 x 6 x 3,5 negro, placa metálica y botón ~3,5 hasta z=5), 4 patas paso 6,5 (x) x 4,5 (y) que bajan 3,5 mm. Pines 1 (-x,-y), 2 (-x,+y), 3 (+x,-y), 4 (+x,+y); los pares 1-3 y 2-4 van unidos por dentro (provisional, pendiente de confirmar con multímetro). Origen = base del cuerpo."},
  "re:^Potenciometro_B10K": {"aliases": ["potenciómetro", "pot", "perilla"], "model": "Potentiometer", "value": 10000},
  "re:^Trimmer_": {"aliases": ["potenciómetro ajustable", "preset"], "model": "Potentiometer", "value": 10000},
  "Trimmer_3296_1k": {"value": 1000},

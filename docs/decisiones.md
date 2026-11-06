@@ -27,7 +27,7 @@ Una por número; no se borran, se marcan superadas.
 
 - **Qué:** `build/electrico.json` se queda como está (`bonds` `[["1","3"],["2","4"]]`). La descripción del catálogo de Blender («los pares 1-2 y 3-4 (misma x) están unidos internamente [inferido de Omron B3F — confirmar con multímetro]») se da por errónea: en el Omron B3F los pines unidos por dentro son los separados 6,5 mm (en el modelo, 1-3 y 2-4 van a 6,5 mm en x; 1-2 y 3-4 a 4,5 mm en y) y el contacto cierra entre los de 4,5 mm. Así es como lo usan la guía `led-con-pulsador.json` (patas 1 y 2) y el símbolo del esquema (dos patas).
 - **Por qué:** hallazgo de Codex (pregunta de diseño): el modelo y la descripción se contradecían. Cambiar `electrico.json` habría roto la guía, el símbolo y la prueba del extracto, y además iría contra la hoja de datos.
-- **Pendiente:** Daniel lo confirma con el multímetro en su pieza; después se corrige la descripción en `D:\cosas uni\Modelado 3D` (INDICE) y se regenera la biblioteca (`build/exportar-biblioteca.py`). Si el multímetro dice lo contrario, se invierte `bonds` en `electrico.json`, `TestCatalog`, `CatalogJsonTests` y la guía, y se regenera.
+- **Pendiente:** Daniel lo confirma con el multímetro en su pieza. Mientras (1-nov), la descripción ya sale corregida en el catálogo por la clave `description` de `electrico.json` (el exportador la deja pisar la de Blender), marcada «provisional, pendiente de confirmar con multímetro»; lo que queda es corregir la descripción en `D:\cosas uni\Modelado 3D` (INDICE) para quitar el override. Si el multímetro dice lo contrario, se invierte `bonds` en `electrico.json`, `TestCatalog`, `CatalogJsonTests` y la guía, y se regenera.
 
 ## D-005 (31-oct, provisional): rieles de la 830 continuos por defecto
 
