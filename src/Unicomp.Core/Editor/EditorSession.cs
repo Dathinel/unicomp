@@ -83,6 +83,8 @@ public sealed class EditorSession
     public string? HoverWarning { get; private set; }
     public Hole? HoverHole { get; private set; }
     public IReadOnlyList<Hole> HoverNet { get; private set; } = [];
+    /// <summary>Sonda (C4): tensión a masa y corriente del cable o la pata bajo el ratón, solo con instantánea de simulación y sin fantasma; null si no hay nada que medir.</summary>
+    public Measurement? HoverProbe { get; private set; }
     /// <summary>La tira bajo el ratón no admite lo que se está haciendo (se pinta en rojo): cableando, ya está en la red de origen; colocando, el fantasma no cabe.</summary>
     public bool HoverBlocked { get; private set; }
     /// <summary>Último aviso al usuario (hueco ocupado…); se borra en la siguiente acción.</summary>
@@ -385,6 +387,8 @@ public sealed class EditorSession
         }
         var warning = WarningIconAt(ray)?.Text;
         if (warning != HoverWarning) { HoverWarning = warning; Revision++; }
+        var probe = warning is null && Mode is not (EditorMode.Place or EditorMode.Move) ? ProbeUnder(ray) : null;
+        if (probe != HoverProbe) { HoverProbe = probe; Revision++; }
         var hover = HoleAt(ray, HolePickRadius);
         // Si cabe se decide solo al cambiar de hueco o de fantasma: mira todas las patas clavadas (caro con muchas piezas).
         if (hover != HoverHole || ghostMoved)
@@ -581,6 +585,24 @@ public sealed class EditorSession
                 if (snap.Voltage(pin) is double v) return v;
             return null;
         }
+    }
+
+    /// <summary>La pata (su componente) o el cable (el primer componente de su red, como <see cref="Flows"/>) bajo el rayo, medido a masa; null sin instantánea o sin nada debajo.</summary>
+    private Measurement? ProbeUnder(Ray ray)
+    {
+        if (Live.Snapshot is not { } snap) return null;
+        Terminal terminal;
+        if (TerminalAt(ray) is { Pin: { } pin }) terminal = Terminal.Of(pin);
+        else if (PickWire(ray) is { } id) terminal = Views.Layout.Wires.First(w => w.Id == id).A;
+        else return null;
+        IEnumerable<PinRef> pins = terminal.Pin is { } p ? [p] : AutoPlace3D.Nets(Views.Circuit, Views.Layout, _catalog).PinsOf(terminal);
+        double? volts = null, amps = null;
+        foreach (var candidate in pins)
+        {
+            volts ??= snap.Voltage(candidate);
+            if (amps is null && (terminal.Pin is not null || snap.Current(candidate.Component) != 0)) amps = Math.Abs(snap.Current(candidate.Component));
+        }
+        return volts is null ? null : new Measurement(volts, amps, null);
     }
 
     /// <summary>Cable a medias, del primer terminal al ratón; null si no hay.</summary>

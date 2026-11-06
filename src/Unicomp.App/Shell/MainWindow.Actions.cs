@@ -251,6 +251,7 @@ internal sealed partial class MainWindow
             case "file.exportPng": UiTask.Run(ExportPngAsync()); break;
             case "file.exportSvg": UiTask.Run(ExportSvgAsync()); break;
             case "file.exportBom": UiTask.Run(ExportBomAsync()); break;
+            case "file.copyBom": CopyBom(); break;
             case "file.preferences": UiTask.Run(ShowPreferencesAsync()); break;
             case "file.exit": UiTask.Run(ConfirmCloseAsync()); break;
             case "edit.undo": session.Undo(); Refresh(); break;
@@ -360,6 +361,7 @@ internal sealed partial class MainWindow
                 Refresh(session.Live.Running ? "Simulando." : "Simulación en pausa.");
                 break;
             case "sim.reset": session.Live.Reset(); Refresh("Simulación reiniciada."); break;
+            case "sim.noteMeasurement": Refresh(Bench.NoteMeasurement()); break;
             case "sim.flow":
                 _settings.Current.AnimateFlow = !_settings.Current.AnimateFlow;
                 Canvas.Assembly.ApplyAppearance();
