@@ -265,6 +265,12 @@ public sealed class CircuitViews(ComponentCatalog catalog, Assembly assembly)
     /// <summary>Trazado del cable físico: Arco, Puente o Recto.</summary>
     public void SetWireShape(string layoutWireId, Layout3D.WireShape shape) => Edit($"forma del cable {layoutWireId}", false, visual: true, apply: () => ReplaceWire(layoutWireId, w => w with { Shape = shape }));
 
+    /// <summary>Vértices interiores arrastrados del cable 3D (D3): los extremos siempre los resuelven los terminales; vacío o null vuelve al trazado calculado. Un paso de deshacer por arrastre.</summary>
+    public void SetWireRoutePoints(string layoutWireId, IReadOnlyList<Vector3>? points) => Edit($"ruta del cable {layoutWireId}", false, visual: true, apply: () => ReplaceWire(layoutWireId, w => w with { Points = points is { Count: > 0 } ? [.. points] : null }));
+
+    /// <summary>«Enderezar» (D3): borra los vértices arrastrados — el cable vuelve a su trazado calculado.</summary>
+    public void StraightenWire(string layoutWireId) => Edit($"enderezar el cable {layoutWireId}", false, visual: true, apply: () => ReplaceWire(layoutWireId, w => w with { Points = null }));
+
     private void ReplaceWire(string layoutWireId, Func<Layout3D.LayoutWire, Layout3D.LayoutWire> change)
     {
         var i = Layout.Wires.FindIndex(w => w.Id == layoutWireId);

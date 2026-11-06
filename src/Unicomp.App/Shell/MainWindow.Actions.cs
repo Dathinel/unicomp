@@ -349,6 +349,10 @@ internal sealed partial class MainWindow
             case "edit.wireShapeArc": SetWireShape(WireShape.Arc); break;
             case "edit.wireShapeBridge": SetWireShape(WireShape.Bridge); break;
             case "edit.wireShapeStraight": SetWireShape(WireShape.Straight); break;
+            case "edit.straightenWire":
+                if (!Canvas.ShowingSchematic && session.StraightenSelectedWire()) Refresh("Cable enderezado: vuelve a su trazado calculado.");
+                else Hint("Selecciona un cable en el montaje para enderezarlo.");
+                break;
             case "mode.select":
             case "mode.cancel":
                 Canvas.Schematic.CancelEditing();

@@ -32,6 +32,7 @@
                 <MenuFlyoutItem Text="Borrar" Tag="edit.delete" Click="OnActionClick" />
             </MenuFlyout>
             <MenuFlyout x:Key="WireMenu">
+                <MenuFlyoutItem Text="Enderezar" Tag="edit.straightenWire" Click="OnActionClick" />
                 <!-- Color se llena en FillPalette con WireColors.Names; en Esquema los dos submenús se ocultan (el cable lógico no tiene trazado). -->
                 <MenuFlyoutSubItem Text="Color" />
                 <MenuFlyoutSubItem Text="Forma">

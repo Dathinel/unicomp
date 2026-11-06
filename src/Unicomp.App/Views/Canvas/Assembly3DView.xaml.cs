@@ -637,6 +637,12 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
             marks.Add((Marker(g, 0.0028f, ThemeResources.Vector("GuideMarkerColor")), Vec3.Zero));
         }
 
+        // Tiradores de vértice del cable seleccionado (D3): esferas azules en sus puntos de doblez — se arrastran.
+        foreach (var v in session.SelectedWireVertices())
+        {
+            marks.Add((Marker(v.ToNumerics(), 0.0026f, ThemeResources.Vector("InfoColor")), Vec3.Zero));
+        }
+
         _markers = marks.Count == 0 ? null : _renderer!.Upload(TriangleMesh.Combine(marks));
     }
 

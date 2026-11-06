@@ -6,8 +6,8 @@ namespace Unicomp.Core.Layout3D;
 /// <summary>Componente en el 3D: posición del origen, giro sobre y, y hueco donde está clavado su primer pin (si lo está).</summary>
 public sealed record Placement(string Reference, Vector3 Position, float RotationDegrees = 0, Hole? Anchor = null);
 
-/// <summary>Cable físico entre dos terminales; CircuitWireId enlaza con el cable lógico que realiza, si nació de uno. Shape (v2) decide el trazado; un v1 carga con Arco.</summary>
-public sealed record LayoutWire(string Id, Terminal A, Terminal B, string? Color = null, string? CircuitWireId = null, WireShape Shape = WireShape.Arc);
+/// <summary>Cable físico entre dos terminales; CircuitWireId enlaza con el cable lógico que realiza, si nació de uno. Shape (v2) decide el trazado; un v1 carga con Arco. Points (D3) son los vértices interiores arrastrados por el usuario — los extremos siempre salen de los terminales; null usa el trazado calculado.</summary>
+public sealed record LayoutWire(string Id, Terminal A, Terminal B, string? Color = null, string? CircuitWireId = null, WireShape Shape = WireShape.Arc, List<Vector3>? Points = null);
 
 /// <summary>Vista 3D del Circuit: posición y rotación en protoboard y ruta de cada cable.</summary>
 public sealed class Layout3D

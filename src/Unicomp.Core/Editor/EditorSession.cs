@@ -32,6 +32,7 @@ public sealed class EditorSession
 {
     private const float PinPickRadius = 0.0015f;
     private const float WirePickRadius = 0.0015f;
+    private const float VertexPickRadius = 0.0028f;
     private const float HolePickRadius = Breadboard.Pitch;
     private readonly ComponentCatalog _catalog;
     private readonly Dictionary<(string Definition, string Pin), Aabb> _legBounds = [];
@@ -176,6 +177,12 @@ public sealed class EditorSession
     /// <summary>Pata de la pieza seleccionada que se está arrastrando a otro hueco (B9); null si no.</summary>
     public (string Reference, string Pin)? LegDrag { get; private set; }
 
+    /// <summary>Vértice interior del cable seleccionado que se está arrastrando (D3); null si no.</summary>
+    public (string WireId, int Index)? VertexDrag { get; private set; }
+    private (string WireId, int Index)? _vertexCandidate;
+    /// <summary>Copia viva de los vértices interiores mientras dura el arrastre; los extremos los resuelve la ruta.</summary>
+    private List<Vector3>? _vertexDragPoints;
+
     /// <summary>Pulsador cerrado mientras dura el clic (C3); null si no hay ninguno apretado.</summary>
     public string? HeldSwitch { get; private set; }
     /// <summary>Pieza interactiva (pulsador, interruptor, potenciómetro) bajo el ratón en modo selección: la App pone el cursor de mano.</summary>
@@ -195,7 +202,8 @@ public sealed class EditorSession
             Revision++;
         }
         _legCandidate = Mode == EditorMode.Select && Selected is { } s && CanSpan(s) && TerminalAt(ray) is { Pin: { } pin } && pin.Component == s ? (s, pin.Pin) : null;
-        _moveCandidate = _legCandidate is null && Mode == EditorMode.Select && PickWire(ray) is null && Pick(ray) is { } reference && Views.Layout.PlacementOf(reference) is { Anchor: not null } ? reference : null;
+        _vertexCandidate = Mode == EditorMode.Select && SelectedWire is { } sw && WireVertexAt(ray) is { } vi ? (sw, vi) : null;
+        _moveCandidate = _legCandidate is null && _vertexCandidate is null && Mode == EditorMode.Select && PickWire(ray) is null && Pick(ray) is { } reference && Views.Layout.PlacementOf(reference) is { Anchor: not null } ? reference : null;
     }
 
     /// <summary>Ratón movido con el botón pulsado. Devuelve si la sesión se queda el gesto (mueve una pieza o dobla una pata) o la App puede orbitar.</summary>
@@ -204,8 +212,10 @@ public sealed class EditorSession
         Gesture.Move(screen);
         if (_legCandidate is { } leg && Gesture.Dragged) { _legCandidate = null; LegDrag = leg; HoverHole = null; }
         if (_moveCandidate is { } reference && Gesture.Dragged) { _moveCandidate = null; StartMove(reference); }
+        if (_vertexCandidate is { } vc && Gesture.Dragged) { _vertexCandidate = null; BeginVertexDrag(vc); }
+        UpdateVertexDrag(ray);
         MoveCursor(ray);
-        return Mode == EditorMode.Move || _moveCandidate is not null || _legCandidate is not null || LegDrag is not null;
+        return Mode == EditorMode.Move || _moveCandidate is not null || _legCandidate is not null || LegDrag is not null || VertexDrag is not null;
     }
 
     /// <summary>Botón soltado: clic si no se arrastró o si se estaba moviendo una pieza; con extend (Ctrl) el clic añade o quita de la selección; arrastrando una pata, la deja en el hueco de debajo. Devuelve si hubo clic (o soltó una pata).</summary>
@@ -217,11 +227,20 @@ public sealed class EditorSession
         _pressed = false;
         _moveCandidate = null;
         _legCandidate = null;
+        _vertexCandidate = null;
         ReleaseSwitch();
         if (LegDrag is { } leg)
         {
             LegDrag = null;
             DropLeg(leg, ray);
+            return true;
+        }
+        if (VertexDrag is { } vd)
+        {
+            var points = _vertexDragPoints;
+            VertexDrag = null;
+            _vertexDragPoints = null;
+            if (points is not null) { Views.SetWireRoutePoints(vd.WireId, points); AfterHistory(); }
             return true;
         }
         if (click && extend && Mode == EditorMode.Select) ToggleSelect(ray);
@@ -440,6 +459,9 @@ public sealed class EditorSession
         Moving = null;
         _moveCandidate = null;
         _legCandidate = null;
+        _vertexCandidate = null;
+        VertexDrag = null;
+        _vertexDragPoints = null;
         LegDrag = null;
         PlacingRotation = 0;
         Ghost = null;
@@ -618,7 +640,12 @@ public sealed class EditorSession
         var nets = net.Count == 0 ? null : AutoPlace3D.Nets(Views.Circuit, Views.Layout, _catalog);
         foreach (var w in Views.Layout.Wires)
             if (AutoPlace3D.Route(w, Views.Circuit, Views.Layout, _catalog) is { } route)
+            {
+                // Durante el arrastre la ruta sale de la copia viva de vértices (D3); los extremos se re-resuelven siempre.
+                if (VertexDrag is { } vd && vd.WireId == w.Id && _vertexDragPoints is { } dpts)
+                    route = new WireRoute(route.Shape, [route.Start, ..dpts, route.End]);
                 yield return new SceneWire(w.Id, route, w.Color ?? WireColors.Default, w.Id == SelectedWire, nets is not null && nets.PinsOf(w.A).Any(net.Contains));
+            }
     }
 
     /// <summary>Pines de la red del cable seleccionado en el esquema y del seleccionado en el 3D: las dos vistas la tiñen de NetHighlight; vacío sin cable seleccionado.</summary>
@@ -946,6 +973,60 @@ public sealed class EditorSession
                 if (d < bestDistance) (best, bestDistance) = (w.Id, d);
             }
         return best;
+    }
+
+    /// <summary>Índice del vértice interior del cable seleccionado que toca el rayo (D3); los extremos no se ofrecen — los fijan los terminales.</summary>
+    public int? WireVertexAt(Ray ray)
+    {
+        if (SelectedWire is not { } id || Views.Layout.Wires.FirstOrDefault(w => w.Id == id) is not { } wire) return null;
+        if (AutoPlace3D.Route(wire, Views.Circuit, Views.Layout, _catalog) is not { } route) return null;
+        int? best = null;
+        float bestDistance = VertexPickRadius;
+        for (var i = 1; i < route.Points.Count - 1; i++)
+        {
+            float d = ray.DistanceTo(route.Points[i].ToNumerics());
+            if (d < bestDistance) (best, bestDistance) = (i - 1, d);
+        }
+        return best;
+    }
+
+    /// <summary>Vértices interiores de la ruta del cable seleccionado (D3): donde la App pinta los tiradores y donde el arrastre pica.</summary>
+    public IReadOnlyList<Vector3> SelectedWireVertices()
+    {
+        if (VertexDrag is { } vd && _vertexDragPoints is { } dpts) return dpts;
+        if (SelectedWire is not { } id || Views.Layout.Wires.FirstOrDefault(w => w.Id == id) is not { } wire) return [];
+        if (AutoPlace3D.Route(wire, Views.Circuit, Views.Layout, _catalog) is not { } route) return [];
+        return route.Points.Skip(1).Take(route.Points.Count - 2).ToList();
+    }
+
+    /// <summary>«Enderezar» sobre el cable seleccionado (D3): borra sus vértices arrastrados y vuelve al trazado calculado. Devuelve si había cable.</summary>
+    public bool StraightenSelectedWire()
+    {
+        if (SelectedWire is not { } id) return false;
+        Views.StraightenWire(id);
+        AfterHistory();
+        return true;
+    }
+
+    /// <summary>Empieza el arrastre de un vértice: copia los interiores actuales de la ruta como lista viva (los extremos siempre se re-resuelven).</summary>
+    private void BeginVertexDrag((string WireId, int Index) v)
+    {
+        VertexDrag = v;
+        if (Views.Layout.Wires.FirstOrDefault(w => w.Id == v.WireId) is { } wire &&
+            AutoPlace3D.Route(wire, Views.Circuit, Views.Layout, _catalog) is { } route)
+        {
+            _vertexDragPoints = route.Points.Skip(1).Take(route.Points.Count - 2).ToList();
+        }
+        Revision++;
+    }
+
+    /// <summary>Arrastre en curso: el vértice sigue el rayo en su propio plano horizontal (conserva su altura).</summary>
+    private void UpdateVertexDrag(Ray ray)
+    {
+        if (VertexDrag is not { } vd || _vertexDragPoints is not { } pts || vd.Index >= pts.Count) return;
+        if (ray.HitPlaneY(pts[vd.Index].Y) is not { } d) return;
+        var next = Vector3.From(ray.At(d));
+        if ((next - pts[vd.Index]).Length > 1e-6f) { pts[vd.Index] = next; Revision++; }
     }
 
     private Aabb BoxOf(Placement p)

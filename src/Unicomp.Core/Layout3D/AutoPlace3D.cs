@@ -273,6 +273,16 @@ public static class AutoPlace3D
         var a = Position(wire.A, circuit, layout, catalog, board);
         var b = Position(wire.B, circuit, layout, catalog, board);
         if (a is null || b is null) return null;
+        // D3: vértices arrastrados por el usuario — los extremos siempre se resuelven de los terminales en vivo;
+        // el Arco conserva su bezier solo con exactamente sus 2 puntos de control interiores.
+        if (wire.Points is { Count: > 0 } free)
+        {
+            var points = new List<Vector3>(free.Count + 2) { a.Value.Pos };
+            points.AddRange(free);
+            points.Add(b.Value.Pos);
+            var shape = wire.Shape == WireShape.Arc ? (free.Count == 2 ? WireShape.Arc : WireShape.Straight) : wire.Shape;
+            return new WireRoute(shape, points);
+        }
         return WireRoute.Build(wire.Shape, a.Value.Pos, a.Value.Dir, b.Value.Pos, b.Value.Dir, Obstacles(wire, circuit, layout, catalog));
     }
 
