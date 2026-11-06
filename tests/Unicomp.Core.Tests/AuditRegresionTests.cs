@@ -71,4 +71,31 @@ public class AuditRegresionTests
         _ = session.Instances().ToList();
     }
 
+    // ---------- A2: definitionId desconocido ----------
+
+    [Fact]
+    public void Montaje_con_modelo_desconocido_abre_sin_la_pieza_y_avisa()
+    {
+        var views = new CircuitViews(TestCatalog.Create());
+        var r = views.AddComponent("resistencia_330", anchor3D: new Hole("a", 10));
+        var v = views.AddComponent("fuente_dc");
+        views.Connect(new PinRef(v, "+"), new PinRef(r, "1"));
+        var json = AssemblyJson.Write(views.Assembly);
+        var a = AssemblyJson.Read(json.Replace("resistencia_330", "led_misterioso"));
+        var dropped = AssemblyJson.DropUnknown(a, TestCatalog.Create());
+        Assert.Equal([("R1", "led_misterioso")], dropped);
+        Assert.Empty(a.Circuit.Wires);            // los cables de la pieza se van con ella
+        Assert.Empty(a.Schematic.Wires);
+        Assert.DoesNotContain(a.Layout3D.Placements, p => p.Reference == "R1");
+        var session = new EditorSession(TestCatalog.Create(), AssemblyJson.Read(json.Replace("resistencia_330", "led_misterioso")));
+        Assert.NotNull(session.Notice);
+        Assert.Contains("led_misterioso", session.Notice);
+        _ = session.PinLabels().ToList();          // ninguna vista lanza por el id que falta
+        _ = session.Instances().ToList();
+        _ = session.ValueLabels().ToList();
+        _ = session.WarningIcons().ToList();
+        _ = session.BentLegs().ToList();
+        Assert.Null(session.TerminalPosition(Terminal.Of(new PinRef("R1", "1"))));
+    }
+
 }

@@ -103,6 +103,9 @@ public sealed record ComponentCatalog(int Version, IReadOnlyList<ComponentDefini
     public ComponentDefinition Get(string id) =>
         Components.FirstOrDefault(c => c.Id == id) ?? throw new KeyNotFoundException($"El catálogo no tiene el componente {id}.");
 
+    /// <summary>La entrada con ese id, o null (como <see cref="Get"/> pero sin lanzar).</summary>
+    public ComponentDefinition? Find(string id) => Components.FirstOrDefault(c => c.Id == id);
+
     /// <summary>El valor de fábrica es ese, a una millonésima (lo que deja el parser de «4k7»).</summary>
     public static bool HasValue(ComponentDefinition definition, double value)
     {

@@ -39,11 +39,14 @@ public sealed class EditorSession
     public EditorSession(ComponentCatalog catalog, Assembly? assembly = null)
     {
         _catalog = catalog;
+        // Las piezas con un modelo que el catálogo no reconoce (montaje escrito a mano) se quitan, no fallan al pintar.
+        var dropped = assembly is null ? [] : AssemblyJson.DropUnknown(assembly, catalog);
         Views = assembly is null ? new CircuitViews(catalog) : new CircuitViews(catalog, assembly);
         Board = Views.Layout.NewBoard() ?? new Breadboard(BreadboardKind.Points830);
         Live = new LiveSimulation(catalog);
         Schematic = new SchematicSession(this);
         Analyze();
+        if (dropped.Count > 0) Notice = $"Se quitaron {dropped.Count} piezas que el catálogo no reconoce: {string.Join(", ", dropped.Select(d => $"{d.Reference} ({d.DefinitionId})"))}.";
     }
 
     public CircuitViews Views { get; private set; }
@@ -225,8 +228,8 @@ public sealed class EditorSession
     private (int Span, Hole Anchor)? LegTarget((string Reference, string Pin) leg, Hole hole, out string? reason)
     {
         var p = Views.Layout.PlacementOf(leg.Reference)!;
-        var def = Definition(leg.Reference);
-        bool anchorLeg = def.Footprint!.Pins.First(x => x.ColumnOffset == 0).Pin == leg.Pin;
+        if (Definition(leg.Reference) is not { Footprint: { } fp } def) { reason = "La pieza no está en el catálogo."; return null; }
+        bool anchorLeg = fp.Pins.First(x => x.ColumnOffset == 0).Pin == leg.Pin;
         var other = AutoPlace3D.PinHoles(Board, p, Views.Circuit, _catalog).First(x => x.Pin != leg.Pin).Hole;
         var anchor = anchorLeg ? hole : p.Anchor!.Value;
         if (!Board.IsValid(other) || AutoPlace3D.LegSpanBetween(Board, def, anchor, anchorLeg ? other : hole, p.RotationDegrees) is not { } span)
@@ -244,7 +247,7 @@ public sealed class EditorSession
         Notice = null;
         if (Views.Layout.PlacementOf(reference) is not { Anchor: not null } p || !CanSpan(reference)) return false;
         if (span < 1) { Notice = "La separación mínima es 1 hueco."; return false; }
-        if (!Fits(p, Definition(reference), reference, span)) return false;
+        if (Definition(reference) is not { } def || !Fits(p, def, reference, span)) return false;
         Views.SetLegSpan(reference, span);
         Changed();
         return true;
@@ -252,7 +255,7 @@ public sealed class EditorSession
 
     /// <summary>Separación vigente de la pieza en huecos, o null si no la admite o no está clavada.</summary>
     public int? LegSpanOf(string reference) =>
-        Views.Layout.PlacementOf(reference) is { Anchor: not null } ? AutoPlace3D.LegSpanOf(Definition(reference), Views.Circuit.Component(reference).LegSpan) : null;
+        Views.Layout.PlacementOf(reference) is { Anchor: not null } && Definition(reference) is { } def ? AutoPlace3D.LegSpanOf(def, Views.Circuit.Component(reference).LegSpan) : null;
 
     /// <summary>Patas que no caen donde las trae el modelo (B9): la App las pinta como tubo del cuerpo al hueco (<see cref="LegMesh"/>) y oculta la malla original.</summary>
     public IEnumerable<(string Reference, string Pin, Hole Hole)> BentLegs()
@@ -261,7 +264,7 @@ public sealed class EditorSession
         {
             var c = Views.Circuit.Component(p.Reference);
             if (c.LegSpan is null) continue;
-            var def = _catalog.Get(c.DefinitionId);
+            if (_catalog.Find(c.DefinitionId) is not { } def) continue;
             foreach (var (pin, hole) in AutoPlace3D.PinHoles(Board, p, def, c.LegSpan))
             {
                 if (!Board.IsValid(hole)) continue;
@@ -275,16 +278,18 @@ public sealed class EditorSession
     /// <summary>Ruta que pinta la vista para una pata doblada; guarda su caja original para seleccionar la misma geometría.</summary>
     public WireRoute LegRoute(string reference, string pin, Aabb legBox)
     {
-        var def = Definition(reference);
+        var def = Definition(reference)!;
         _legBounds[(def.Id, pin)] = legBox;
         var placement = Views.Layout.PlacementOf(reference)!;
         var hole = AutoPlace3D.PinHoles(Board, placement, Views.Circuit, _catalog).First(x => def.Pin(x.Pin).Matches(pin)).Hole;
         return LegMesh.Route(placement, def.Pin(pin), legBox, def.SeatY, Board.Position(hole));
     }
 
-    private bool CanSpan(string reference) => Views.Layout.PlacementOf(reference) is { Anchor: not null } && AutoPlace3D.CanSpan(Definition(reference).Footprint);
+    private bool CanSpan(string reference) => Views.Layout.PlacementOf(reference) is { Anchor: not null } && Definition(reference) is { } def && AutoPlace3D.CanSpan(def.Footprint);
 
-    private ComponentDefinition Definition(string reference) => _catalog.Get(Views.Circuit.Component(reference).DefinitionId);
+    /// <summary>El modelo de esa pieza, o null si la referencia no existe o el catálogo no lo reconoce: quien la usa degrada, no lanza.</summary>
+    private ComponentDefinition? Definition(string reference) =>
+        Views.Circuit.Components.FirstOrDefault(c => c.Reference == reference) is { } c ? _catalog.Find(c.DefinitionId) : null;
 
     private int? SpanOf(string? reference) => reference is null ? null : Views.Circuit.Component(reference).LegSpan;
 
@@ -324,7 +329,7 @@ public sealed class EditorSession
 
     /// <summary>Bandas de una resistencia con valor propio (el GLB trae las del modelo del catálogo, que ya no valen); null si no es el caso.</summary>
     public IReadOnlyList<BandColor>? OwnBands(string reference) =>
-        Views.Circuit.Component(reference) is { Value: not null } c ? ResistorBands.Of(_catalog.Get(c.DefinitionId), c.Value) : null;
+        Views.Circuit.Component(reference) is { Value: not null } c && _catalog.Find(c.DefinitionId) is { } def ? ResistorBands.Of(def, c.Value) : null;
 
     /// <summary>Rótulo con el valor propio de cada pieza colocada cuyo valor no es el del modelo («4,7 kΩ» sobre su caja).</summary>
     public IEnumerable<(string Reference, string Text, Vec3 Position)> ValueLabels()
@@ -333,7 +338,7 @@ public sealed class EditorSession
         {
             var c = Views.Circuit.Component(p.Reference);
             if (c.Value is null) continue;
-            var def = _catalog.Get(c.DefinitionId);
+            if (_catalog.Find(c.DefinitionId) is not { } def) continue;
             var text = Unicomp.Core.Schematic.SymbolShapes.ValueText(def, c.Value);
             if (text.Length == 0) continue;
             yield return (p.Reference, text, p.Position.ToNumerics() + new Vec3(0, (def.Bounds?.Max.Y ?? 0.01f) + 0.003f, 0));
@@ -465,7 +470,7 @@ public sealed class EditorSession
                 SelectedWire = PickWire(ray);
                 Select(SelectedWire is null ? Pick(ray) : null);
                 // Un pulsador o interruptor se abre y cierra con el clic.
-                if (Selected is { } s && Views.Circuit.Component(s) is { } c && _catalog.Get(c.DefinitionId).Electrical.Model == ElectricalModel.Switch)
+                if (Selected is { } s && Views.Circuit.Component(s) is { } c && _catalog.Find(c.DefinitionId)?.Electrical.Model == ElectricalModel.Switch)
                     Views.SetClosed(s, !c.Closed);
                 break;
             default:
@@ -493,7 +498,8 @@ public sealed class EditorSession
         }
         else if (Selected is { } reference && Views.Layout.PlacementOf(reference) is { Anchor: { } anchor } p)
         {
-            var def = _catalog.Get(Views.Circuit.Component(reference).DefinitionId);
+            var def = _catalog.Find(Views.Circuit.Component(reference).DefinitionId);
+            if (def is null) return;
             var rotation = (p.RotationDegrees + 90) % 360;
             if (!Fits(AutoPlace3D.PlacementAt(Board, def, reference, anchor, rotation), def, reference, SpanOf(reference))) return;
             Views.Place3D(reference, anchor, rotation, $"girar {reference}");
@@ -567,7 +573,7 @@ public sealed class EditorSession
         foreach (var group in Warnings.GroupBy(w => w.ComponentId))
         {
             if (Views.Layout.PlacementOf(group.Key) is not { } p) continue;
-            float top = _catalog.Get(Views.Circuit.Component(group.Key).DefinitionId).Bounds?.Max.Y ?? 0.01f;
+            float top = _catalog.Find(Views.Circuit.Component(group.Key).DefinitionId)?.Bounds?.Max.Y ?? 0.01f;
             yield return new WarningIcon(group.Key, p.Position.ToNumerics() + new Vec3(0, top + 0.006f, 0), string.Join(" · ", group.Select(w => w.Message)), group.Max(w => w.Severity));
         }
     }
@@ -626,11 +632,14 @@ public sealed class EditorSession
     public IEnumerable<PinLabel> PinLabels()
     {
         foreach (var p in Views.Layout.Placements)
-            foreach (var pin in Definition(p.Reference).Pins)
+        {
+            if (Definition(p.Reference) is not { } def) continue;
+            foreach (var pin in def.Pins)
             {
                 var at = PinAt(p, pin.Name);
                 yield return new PinLabel(pin.Name, new Vec3(at.X, MathF.Max(0, at.Y), at.Z));
             }
+        }
     }
 
     /// <summary>Posición del extremo de un cable a medias, para pintarlo hasta el ratón.</summary>
@@ -646,7 +655,7 @@ public sealed class EditorSession
     private Vector3 PinAt(Placement p, string pin)
     {
         var c = Views.Circuit.Component(p.Reference);
-        return AutoPlace3D.PinConnection(Board, p, _catalog.Get(c.DefinitionId), c.LegSpan, pin).Position;
+        return _catalog.Find(c.DefinitionId) is { } def ? AutoPlace3D.PinConnection(Board, p, def, c.LegSpan, pin).Position : p.Position;
     }
 
     /// <summary>Caja de la protoboard y de todo lo colocado, para encuadrar la cámara.</summary>
@@ -684,7 +693,9 @@ public sealed class EditorSession
     private IEnumerable<PinRole> RolesOf(Terminal t)
     {
         IEnumerable<PinRef> pins = t.Pin is { } p ? [p] : AutoPlace3D.Nets(Views.Circuit, Views.Layout, _catalog).PinsOf(t);
-        return pins.Select(pin => _catalog.Get(Views.Circuit.Component(pin.Component).DefinitionId).Pin(pin.Pin).Role);
+        foreach (var pin in pins)
+            if (_catalog.Find(Views.Circuit.Component(pin.Component).DefinitionId) is { } def && def.Pins.Any(x => x.Matches(pin.Pin)))
+                yield return def.Pin(pin.Pin).Role;
     }
 
     /// <summary>Pasa al paso siguiente si el actual está cumplido y queda alguno.</summary>
@@ -746,7 +757,8 @@ public sealed class EditorSession
         {
             var hole = Guides.GuideStep.ParseHole(text);
             if (!Board.IsValid(hole)) yield break;
-            var def = _catalog.Get(step.DefinitionId!);
+            var def = _catalog.Find(step.DefinitionId!);
+            if (def is null) yield break;
             IEnumerable<Hole> holes = def.Footprint is null ? [hole] : AutoPlace3D.PinHoles(Board, AutoPlace3D.PlacementAt(Board, def, "?", hole, step.Rotation), def).Select(x => x.Hole).Where(Board.IsValid);
             foreach (var h in holes) yield return Board.Position(h).ToNumerics();
         }
@@ -766,13 +778,16 @@ public sealed class EditorSession
     /// <summary>Abre un montaje; si guarda una guía que existe, la reabre en su paso.</summary>
     public void Load(Stream stream)
     {
-        Reset(new CircuitViews(_catalog, UnicompFile.Load(stream)));
+        var assembly = UnicompFile.Load(stream);
+        var dropped = AssemblyJson.DropUnknown(assembly, _catalog);
+        Reset(new CircuitViews(_catalog, assembly));
         var a = Views.Assembly;
         if (a.GuidePath is { } path && File.Exists(path))
         {
             OpenGuide(GuideJson.ReadFile(path), path);
             GuideStep = Math.Clamp(a.GuideStep, 0, Math.Max(0, Guide!.Steps.Count - 1));
         }
+        if (dropped.Count > 0) Notice = $"Se quitaron {dropped.Count} piezas que el catálogo no reconoce: {string.Join(", ", dropped.Select(d => $"{d.Reference} ({d.DefinitionId})"))}.";
     }
 
     /// <summary>Montaje nuevo y vacío sobre esa protoboard, sin guía; la historia empieza de cero.</summary>
@@ -800,18 +815,21 @@ public sealed class EditorSession
         PinRef? best = null;
         float bestDistance = PinPickRadius;
         foreach (var p in Views.Layout.Placements)
-            foreach (var pin in Definition(p.Reference).Pins)
+        {
+            if (Definition(p.Reference) is not { } def) continue;
+            foreach (var pin in def.Pins)
             {
                 float d = PinDistance(ray, p, pin);
                 if (d < bestDistance) (best, bestDistance) = (new PinRef(p.Reference, pin.Name), d);
             }
+        }
         if (best is { } pinRef) return Terminal.Of(pinRef);
         return HoleAt(ray, HolePickRadius) is { } h ? Terminal.Of(h) : null;
     }
 
     private float PinDistance(Ray ray, Placement placement, PinDefinition pin)
     {
-        var def = Definition(placement.Reference);
+        if (Definition(placement.Reference) is not { } def) return ray.DistanceTo(placement.Position.ToNumerics());
         var hole = AutoPlace3D.PinHoles(Board, placement, Views.Circuit, _catalog).FirstOrDefault(x => def.Pin(x.Pin).Matches(pin.Name)).Hole;
         if (pin.Direction.Y >= -0.5f || !Board.IsValid(hole)) return ray.DistanceTo(PinAt(placement, pin.Name).ToNumerics());
         var box = _legBounds.GetValueOrDefault((def.Id, pin.Name),
@@ -858,8 +876,8 @@ public sealed class EditorSession
 
     private Aabb BoxOf(Placement p)
     {
-        var def = _catalog.Get(Views.Circuit.Component(p.Reference).DefinitionId);
-        return (def.Bounds ?? new Aabb(new Vector3(-0.005f, -0.005f, -0.005f), new Vector3(0.005f, 0.005f, 0.005f))).Placed(p.Position.ToNumerics(), p.RotationDegrees);
+        var def = _catalog.Find(Views.Circuit.Component(p.Reference).DefinitionId);
+        return (def?.Bounds ?? new Aabb(new Vector3(-0.005f, -0.005f, -0.005f), new Vector3(0.005f, 0.005f, 0.005f))).Placed(p.Position.ToNumerics(), p.RotationDegrees);
     }
 
     /// <summary>Todas las patas caen en huecos válidos y libres; si no, deja el aviso.</summary>
@@ -968,6 +986,7 @@ public sealed class EditorSession
         Analysis = Task.Run(() =>
         {
             var a = AssemblyJson.Read(json);
+            AssemblyJson.DropUnknown(a, _catalog);
             if (version != Volatile.Read(ref _analysisVersion)) return;
             var warnings = CircuitAnalysis.Warnings(a.Circuit, _catalog, a.Layout3D);
             GuideProgress? progress = null;

@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Unicomp.Core.Catalog;
 using Unicomp.Core.Editor;
 using Unicomp.Core.Nets;
 
@@ -39,5 +40,24 @@ public static class AssemblyJson
         if (a.Version > FormatVersion.Current) throw new JsonException($"montaje.json versión {a.Version}; esta app lee hasta la {FormatVersion.Current}.");
         a.Version = FormatVersion.Current;
         return a;
+    }
+
+    /// <summary>Quita del montaje las piezas cuyo modelo no está en el catálogo (con sus cables lógicos y físicos, símbolos, medidas y rótulos) y devuelve (referencia, definitionId) de cada una; vacío si todas eran conocidas.</summary>
+    public static List<(string Reference, string DefinitionId)> DropUnknown(Assembly assembly, ComponentCatalog catalog)
+    {
+        ArgumentNullException.ThrowIfNull(assembly);
+        ArgumentNullException.ThrowIfNull(catalog);
+        var known = catalog.Components.Select(c => c.Id).ToHashSet(StringComparer.Ordinal);
+        var dropped = assembly.Circuit.Components.Where(c => !known.Contains(c.DefinitionId)).Select(c => (c.Reference, c.DefinitionId)).ToList();
+        if (dropped.Count == 0) return dropped;
+        var gone = dropped.Select(d => d.Reference).ToHashSet(StringComparer.Ordinal);
+        var wires = assembly.Circuit.Wires.Where(w => gone.Contains(w.A.Component) || gone.Contains(w.B.Component)).Select(w => w.Id).ToHashSet(StringComparer.Ordinal);
+        foreach (var (reference, _) in dropped) assembly.Circuit.Remove(reference);
+        assembly.Layout3D.Placements.RemoveAll(p => gone.Contains(p.Reference));
+        assembly.Layout3D.Wires.RemoveAll(w => w.A.Pin is { } a && gone.Contains(a.Component) || w.B.Pin is { } b && gone.Contains(b.Component) || w.CircuitWireId is { } id && wires.Contains(id));
+        assembly.Schematic.Symbols.RemoveAll(s => gone.Contains(s.Reference));
+        assembly.Schematic.Wires.RemoveAll(w => wires.Contains(w.WireId));
+        assembly.Measurements.RemoveAll(m => m.A.Pin is { } a && gone.Contains(a.Component) || m.B.Pin is { } b && gone.Contains(b.Component));
+        return dropped;
     }
 }
