@@ -6,7 +6,7 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
 
     <StackPanel>
-        <Button x:Name="Header" Style="{StaticResource CatalogSectionStyle}" Click="OnToggleClick">
+        <Button x:Name="Header" Style="{StaticResource CatalogSectionStyle}" Click="OnToggleClick" AutomationProperties.Name="Sección">
             <StackPanel Orientation="Horizontal" Spacing="6">
                 <FontIcon x:Name="Chevron" FontSize="{StaticResource IconFontSize}" Foreground="{StaticResource TextMutedBrush}" />
                 <TextBlock x:Name="TitleText" Style="{StaticResource PanelTitleTextStyle}" />
