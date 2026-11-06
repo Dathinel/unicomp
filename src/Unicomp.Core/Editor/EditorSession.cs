@@ -188,7 +188,7 @@ public sealed class EditorSession
         CommitTurn();
         Gesture.Press(screen);
         _pressed = true;
-        if (Mode == EditorMode.Select && Pick(ray) is { } held && Definition(held).IsMomentary)
+        if (Mode == EditorMode.Select && Pick(ray) is { } held && Definition(held) is { IsMomentary: true })
         {
             HeldSwitch = held;
             Live.SetClosed(held, true);
@@ -240,7 +240,7 @@ public sealed class EditorSession
     /// <summary>Rueda sobre el potenciómetro bajo el ratón: cada muesca mueve el cursor un 5 % en caliente (sin rearmar); <see cref="CommitTurn"/> deja el giro como un solo paso de deshacer. Devuelve si había potenciómetro.</summary>
     public bool TurnHovered(float notches)
     {
-        if (HoverInteractive is not { } reference || Definition(reference).Electrical.Model != ElectricalModel.Potentiometer) return false;
+        if (HoverInteractive is not { } reference || Definition(reference) is not { Electrical.Model: ElectricalModel.Potentiometer }) return false;
         double position = Math.Clamp(PositionOf(reference) + notches * 0.05, 0, 1);
         _turn = (reference, position);
         Live.SetPosition(reference, position);
@@ -462,7 +462,7 @@ public sealed class EditorSession
         }
         var warning = WarningIconAt(ray)?.Text;
         if (warning != HoverWarning) { HoverWarning = warning; Revision++; }
-        var interactive = Mode == EditorMode.Select && Pick(ray) is { } picked && Definition(picked).IsInteractive ? picked : null;
+        var interactive = Mode == EditorMode.Select && Pick(ray) is { } picked && Definition(picked) is { IsInteractive: true } ? picked : null;
         // Al dejar el potenciómetro, su giro cierra el paso de deshacer (si no, girar dos seguidos perdería el primero).
         if (_turn is { } turning && turning.Reference != interactive) CommitTurn();
         if (interactive != HoverInteractive) { HoverInteractive = interactive; Revision++; }
