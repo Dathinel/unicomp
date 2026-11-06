@@ -118,6 +118,7 @@ public static class ShortcutCatalog
         A("guide.next", "Paso siguiente", "Ctrl+→"),
         A("guide.previous", "Paso anterior", "Ctrl+←"),
         A("guide.reset", "Reiniciar guía"),
+        A("guide.showWhere", "Mostrar dónde va lo del paso"),
         A("guide.validate", "Validar guía…"),
 
         A("help.userGuide", "Guía de usuario"),

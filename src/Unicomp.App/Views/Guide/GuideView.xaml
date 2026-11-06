@@ -1,5 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Guía paso a paso (pestaña del panel derecho): el paso actual va resaltado; «Siguiente» solo se habilita cuando las redes del montaje lo cumplen. -->
+<!--
+    Guía paso a paso (pestaña del panel derecho, diseno.md §3.5): cabecera con «Paso 3 de 9» y barra; el paso actual grande con
+    su explicación y lo que pide (miniatura y «Colocar», los dos pines y el color, los avisos al comprobar); la lista de pasos con
+    su icono (hecho, actual, pendiente) y Anterior · Mostrar dónde · Siguiente. Al terminar, «Lab completado» con «Hacer el informe».
+    Las filas se montan en el código.
+-->
 <UserControl
     x:Class="Unicomp.App.Views.Guide.GuideView"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
@@ -13,10 +18,29 @@
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
-        <Button Content="Abrir guía…" Tag="guide.open" Click="OnActionClick" />
-        <TextBlock x:Name="Title" Grid.Row="1" Margin="0,8,0,4" TextWrapping="Wrap" Style="{StaticResource BodyTextStyle}" Text="Sin guía. Abre una de la carpeta guias." />
-        <ListView x:Name="Steps" Grid.Row="2" SelectionMode="None" IsItemClickEnabled="False" />
+        <StackPanel x:Name="EmptyPanel" Spacing="8">
+            <TextBlock Text="Sin guía abierta. Elige una en Inicio o en Guía › Guías instaladas, o abre un JSON propio." Style="{StaticResource PlaceholderTextStyle}" TextWrapping="Wrap" />
+            <Button Content="Abrir guía…" Tag="guide.open" Click="OnActionClick" />
+        </StackPanel>
+        <StackPanel x:Name="HeaderPanel" Spacing="2" Visibility="Collapsed">
+            <TextBlock x:Name="Title" Style="{StaticResource TitleTextStyle}" TextWrapping="Wrap" />
+            <TextBlock x:Name="Counter" Style="{StaticResource CaptionTextStyle}" />
+            <ProgressBar x:Name="Bar" Maximum="1" Margin="0,2,0,6" AutomationProperties.Name="Pasos cumplidos de la guía" />
+        </StackPanel>
+        <StackPanel x:Name="Current" Grid.Row="1" Spacing="6" Margin="0,0,0,8" />
+        <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto">
+            <StackPanel x:Name="Steps" Spacing="2" AutomationProperties.Name="Pasos de la guía" />
+        </ScrollViewer>
         <TextBlock x:Name="Status" Grid.Row="3" Margin="0,8,0,4" TextWrapping="Wrap" Style="{StaticResource CaptionTextStyle}" />
-        <Button x:Name="NextButton" Grid.Row="4" Content="Siguiente" IsEnabled="False" HorizontalAlignment="Stretch" Tag="guide.next" Click="OnActionClick" />
+        <Grid x:Name="Buttons" Grid.Row="4" ColumnSpacing="6" Visibility="Collapsed">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <Button x:Name="PreviousButton" Content="Anterior" HorizontalAlignment="Stretch" Tag="guide.previous" Click="OnActionClick" ToolTipService.ToolTip="Volver al paso anterior (Ctrl+←)" />
+            <Button x:Name="ShowWhereButton" Grid.Column="1" Content="Mostrar dónde" HorizontalAlignment="Stretch" Tag="guide.showWhere" Click="OnActionClick" ToolTipService.ToolTip="Centrar la cámara en lo marcado en magenta" />
+            <Button x:Name="NextButton" Grid.Column="2" Content="Siguiente" HorizontalAlignment="Stretch" Style="{StaticResource AccentButtonStyle}" Tag="guide.next" Click="OnActionClick" ToolTipService.ToolTip="Pasar al siguiente cuando este se cumple (Ctrl+→)" />
+        </Grid>
     </Grid>
 </UserControl>

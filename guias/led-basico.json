@@ -3,12 +3,19 @@
   "title": "LED básico",
   "description": "Un LED rojo con su resistencia limitadora, alimentado a 12 V por los rieles de la protoboard. Corriente esperada: unos 10 mA.",
   "steps": [
-    { "kind": "Place", "text": "Coloca la resistencia de 1 kΩ en la fila c, columnas 10 a 14.", "reference": "R1", "definitionId": "Resistencia_1k", "suggestedHole": "c10" },
-    { "kind": "Place", "text": "Coloca el LED rojo en la fila c, columnas 20 (ánodo) y 21 (cátodo).", "reference": "D1", "definitionId": "LED_5mm_Rojo", "suggestedHole": "c20" },
-    { "kind": "Place", "text": "Pon la fuente de 12 V fuera de la protoboard.", "reference": "V1", "definitionId": "Fuente_12V_5A" },
-    { "kind": "Connect", "text": "Cable rojo del borne +V1 de la fuente al riel superior +.", "from": "V1.+V1", "to": "R1.1", "color": "rojo" },
-    { "kind": "Connect", "text": "Cable amarillo de la pata 2 de la resistencia al ánodo del LED.", "from": "R1.2", "to": "D1.A", "color": "amarillo" },
-    { "kind": "Connect", "text": "Cable negro del cátodo del LED al borne -V1 de la fuente por el riel -.", "from": "D1.K", "to": "V1.-V1", "color": "negro" },
-    { "kind": "Check", "text": "Comprueba: 0 avisos y el LED enciende con unos 10 mA." }
+    { "kind": "Place", "text": "Coloca la resistencia de 1 kΩ en la fila c, columnas 10 a 14.", "reference": "R1", "definitionId": "Resistencia_1k", "suggestedHole": "c10",
+      "explanation": "La resistencia limita la corriente del LED: con 12 V y 1 kΩ pasan unos 10 mA. Cada pata va en una columna distinta; las cinco letras de una columna son la misma tira." },
+    { "kind": "Place", "text": "Coloca el LED rojo en la fila c, columnas 20 (ánodo) y 21 (cátodo).", "reference": "D1", "definitionId": "LED_5mm_Rojo", "suggestedHole": "c20",
+      "explanation": "El LED solo conduce en un sentido: la pata larga es el ánodo (A) y mira al positivo; la corta, el cátodo (K), al negativo. Al revés no se enciende ni se rompe." },
+    { "kind": "Place", "text": "Pon la fuente de 12 V fuera de la protoboard.", "reference": "V1", "definitionId": "Fuente_12V_5A",
+      "explanation": "La fuente no se clava: queda junto a la placa y se cablea desde sus bornes. Con «Colocar» aparece ya en su sitio." },
+    { "kind": "Connect", "text": "Cable rojo del borne +V1 de la fuente al riel superior +.", "from": "V1.+V1", "to": "R1.1", "color": "rojo",
+      "explanation": "Rojo es el color de la alimentación. El riel + reparte el positivo por toda la placa; de ahí, otro cable a la columna de la pata 1 de la resistencia. Un solo cable del borne a la columna también vale." },
+    { "kind": "Connect", "text": "Cable amarillo de la pata 2 de la resistencia al ánodo del LED.", "from": "R1.2", "to": "D1.A", "color": "amarillo",
+      "explanation": "Resistencia y LED van en serie: la misma corriente pasa por los dos. Une la columna de la pata 2 con la del ánodo (columna 20)." },
+    { "kind": "Connect", "text": "Cable negro del cátodo del LED al borne -V1 de la fuente por el riel -.", "from": "D1.K", "to": "V1.-V1", "color": "negro",
+      "explanation": "Negro para el retorno al negativo (−). Con el cátodo en el riel − y el riel al borne −V1 el circuito queda cerrado." },
+    { "kind": "Check", "text": "Comprueba: 0 avisos y el LED enciende con unos 10 mA.",
+      "explanation": "Simula (F5): el LED tiene que lucir. Con el multímetro en A, en serie con el LED, lees unos 10 mA; en V, entre los rieles, 12 V. Si hay avisos, la pestaña Avisos dice qué pasa y cómo arreglarlo." }
   ]
 }

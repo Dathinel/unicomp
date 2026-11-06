@@ -344,6 +344,110 @@
    ]
   },
   {
+   "id": "Potenciometro_B10K",
+   "name": "Potenciometro B10K",
+   "category": "basicos",
+   "referencePrefix": "RV",
+   "pins": [
+    {
+     "name": "1",
+     "kind": "Leg",
+     "position": {
+      "x": -0.005,
+      "y": -0.004,
+      "z": 0.009
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "2",
+     "kind": "Leg",
+     "position": {
+      "x": 0.0,
+      "y": -0.004,
+      "z": 0.009
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "3",
+     "kind": "Leg",
+     "position": {
+      "x": 0.005,
+      "y": -0.004,
+      "z": 0.009
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     }
+    }
+   ],
+   "electrical": {
+    "model": "Potentiometer",
+    "value": 10000,
+    "maxVoltage": 0,
+    "maxCurrent": 0,
+    "polarized": false
+   },
+   "symbol": {
+    "kind": "Module"
+   },
+   "footprint": {
+    "pitchMeters": 0.00254,
+    "pins": [
+     {
+      "pin": "1",
+      "columnOffset": 0,
+      "rowOffset": 0
+     },
+     {
+      "pin": "2",
+      "columnOffset": 2,
+      "rowOffset": 0
+     },
+     {
+      "pin": "3",
+      "columnOffset": 4,
+      "rowOffset": 0
+     }
+    ]
+   },
+   "file": "basicos/Potenciometro_B10K.glb",
+   "description": "Potenciometro rotativo B10K (tipo WH148/RV16) acostado, eje hacia +z. 3 terminales que bajan a paso 5 mm. Pines 1 (-x), 2 (cursor), 3 (+x). Origen = base del cuerpo.",
+   "inferred": true,
+   "sizeMm": [
+    16.6,
+    17.5,
+    34.0
+   ],
+   "minMm": [
+    -8.3,
+    -9.2,
+    -4.0
+   ],
+   "anchors": [],
+   "pivots": [],
+   "properties": {},
+   "bonds": null,
+   "package": "Other",
+   "bytes": 178600,
+   "aliases": [
+    "potenciómetro",
+    "pot",
+    "perilla"
+   ]
+  },
+  {
    "id": "Resistencia_330",
    "name": "Resistencia 330",
    "category": "basicos",
@@ -424,6 +528,89 @@
    "bonds": null,
    "package": "Other",
    "bytes": 78280,
+   "aliases": null
+  },
+  {
+   "id": "Resistencia_1k",
+   "name": "Resistencia 1k",
+   "category": "basicos",
+   "referencePrefix": "R",
+   "pins": [
+    {
+     "name": "1",
+     "kind": "Leg",
+     "position": {
+      "x": -0.00508,
+      "y": -0.008,
+      "z": 0.0
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "2",
+     "kind": "Leg",
+     "position": {
+      "x": 0.00508,
+      "y": -0.008,
+      "z": 0.0
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     }
+    }
+   ],
+   "electrical": {
+    "model": "Resistor",
+    "value": 1000.0,
+    "maxVoltage": 0,
+    "maxCurrent": 0,
+    "polarized": false
+   },
+   "symbol": {
+    "kind": "Resistor"
+   },
+   "footprint": {
+    "pitchMeters": 0.00254,
+    "pins": [
+     {
+      "pin": "1",
+      "columnOffset": 0,
+      "rowOffset": 0
+     },
+     {
+      "pin": "2",
+      "columnOffset": 4,
+      "rowOffset": 0
+     }
+    ]
+   },
+   "file": "basicos/Resistencia_1k.glb",
+   "description": "Resistencia 1k Ω 1/4 W carbón: cuerpo Ø2,4 x 6,3 beige, bandas cafe negro rojo dorado (leídas desde -x), patas Ø0,55 dobladas a 90°, paso 10,16 entre puntas, cuerpo a 3 mm sobre z=0 (origen = plano de montaje). Pines 1 (-x) y 2 (+x) en la punta, 8 mm bajo el plano [largo bajo el plano inferido: pata cortada]; asiento_mm=8.",
+   "inferred": true,
+   "sizeMm": [
+    11.2,
+    2.5,
+    12.3
+   ],
+   "minMm": [
+    -5.6,
+    -1.3,
+    -8.0
+   ],
+   "anchors": [],
+   "pivots": [],
+   "properties": {
+    "asiento_mm": 8.0
+   },
+   "bonds": null,
+   "package": "Other",
+   "bytes": 78460,
    "aliases": null
   },
   {

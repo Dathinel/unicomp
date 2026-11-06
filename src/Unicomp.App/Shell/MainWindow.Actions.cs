@@ -10,6 +10,7 @@ using Unicomp.App.Services.Shortcuts;
 using Unicomp.App.Views.Inspector.Logic;
 using Unicomp.Core.Editor;
 using Unicomp.Core.Layout3D;
+using Vec3 = System.Numerics.Vector3;
 
 namespace Unicomp.App.Shell;
 
@@ -100,6 +101,18 @@ internal sealed partial class MainWindow
         InspectorTab.IsChecked = true;
     }
 
+    /// <summary>El panel derecho a la vista con la pestaña Guía delante (al abrir una guía).</summary>
+    private void ShowGuideTab()
+    {
+        if (_settings.Current.RightPanelCollapsed)
+        {
+            _settings.Current.RightPanelCollapsed = false;
+            FitSidePanels();
+        }
+
+        GuideTab.IsChecked = true;
+    }
+
     /// <summary>«Ver en esquema» / «Ver en montaje»: la pieza seleccionada queda seleccionada y centrada en la otra vista.</summary>
     private void ViewSelectionIn(bool schematic)
     {
@@ -161,6 +174,34 @@ internal sealed partial class MainWindow
             Canvas.Assembly.Camera.Target = p.Position.ToNumerics();
             Canvas.Assembly.Invalidate();
         }
+    }
+
+    /// <summary>«Mostrar dónde» de la guía (diseno.md §3.5): en Esquema centra el símbolo del pin magenta; en Montaje la cámara va al centro de los puntos magenta del paso.</summary>
+    private void ShowGuideMarkers(EditorSession session)
+    {
+        if (session.Guide is null)
+        {
+            Hint("No hay guía abierta.");
+            return;
+        }
+
+        if (Canvas.ShowingSchematic)
+        {
+            if (session.GuidePins().FirstOrDefault() is { } pin) { Canvas.Schematic.CenterOn(pin.Component); Refresh("El paso marca esos pines en magenta."); }
+            else Hint("Este paso no marca pines en el esquema.");
+            return;
+        }
+
+        var marks = session.GuideMarkers().ToList();
+        if (marks.Count == 0)
+        {
+            Hint("Este paso no marca nada en el montaje.");
+            return;
+        }
+
+        Canvas.Assembly.Camera.Target = new Vec3(marks.Average(m => m.X), marks.Average(m => m.Y), marks.Average(m => m.Z));
+        Canvas.Assembly.Invalidate();
+        Refresh("Cámara sobre lo marcado en magenta.");
     }
 
     /// <summary>Panel Avisos: la pieza (o el cable físico, por el id del aviso de color) queda seleccionada y centrada en la vista que se está mirando.</summary>
@@ -369,6 +410,13 @@ internal sealed partial class MainWindow
                 break;
             case "guide.open": UiTask.Run(OpenGuideAsync()); break;
             case "guide.next": if (session.GuideNext()) Refresh(); break;
+            case "guide.previous": if (session.GuidePrevious()) Refresh(); break;
+            case "guide.reset":
+                if (session.Guide is null) Hint("No hay guía abierta.");
+                else { session.GuideReset(); Refresh("Guía de vuelta al paso 1 (el montaje se queda)."); }
+                break;
+            case "guide.showWhere": ShowGuideMarkers(session); break;
+            case "guide.validate": UiTask.Run(ValidateGuideAsync()); break;
             case "help.shortcuts": OpenShortcuts(); break;
             case "help.about": OpenAbout(); break;
             default: Hint("Esta acción llega en una ronda posterior."); break;

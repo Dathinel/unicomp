@@ -112,7 +112,7 @@
                 <MenuFlyoutItem Text="Anotar medida" Tag="sim.noteMeasurement" Click="OnActionClick" />
             </MenuBarItem>
             <MenuBarItem Title="Guía">
-                <MenuFlyoutSubItem Text="Guías instaladas" IsEnabled="False" />
+                <MenuFlyoutSubItem x:Name="GuidesMenu" Text="Guías instaladas" />
                 <MenuFlyoutItem Text="Abrir guía…" Tag="guide.open" Click="OnActionClick" />
                 <MenuFlyoutSeparator />
                 <MenuFlyoutItem Text="Paso siguiente" Tag="guide.next" Click="OnActionClick" />

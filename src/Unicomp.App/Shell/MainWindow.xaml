@@ -156,7 +156,7 @@
                     <Grid Style="{StaticResource PanelHeaderStyle}" Padding="0">
                         <StackPanel x:Name="RightTabs" Orientation="Horizontal">
                             <RadioButton x:Name="InspectorTab" Content="Inspector" Tag="inspector" Style="{StaticResource PanelTabStyle}" Checked="OnRightTabChecked" />
-                            <RadioButton Content="Guía" Tag="guia" Style="{StaticResource PanelTabStyle}" Checked="OnRightTabChecked" />
+                            <RadioButton x:Name="GuideTab" Content="Guía" Tag="guia" Style="{StaticResource PanelTabStyle}" Checked="OnRightTabChecked" />
                             <RadioButton x:Name="WarningsTab" Content="Avisos" Tag="avisos" Style="{StaticResource PanelTabStyle}" Checked="OnRightTabChecked" />
                         </StackPanel>
                     </Grid>

@@ -53,7 +53,7 @@ internal sealed class EditorServices(EditorSession session, SettingsStore settin
     // dist\Unicomp\Unicomp.exe y dist\biblioteca van juntos.
     public static string LibraryDirectory { get; } = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "biblioteca"));
 
-    // shortcut: hasta C2 las guías de serie viven en guias\ del repositorio (dos niveles sobre el exe); C2 las copia a dist\guias, que va primero.
+    // Las guías de serie se publican en dist\guias (app.ps1); en desarrollo valen las de guias\ del repositorio (dos niveles sobre el exe).
     public static string GuidesDirectory { get; } =
         new[] { Path.Combine(AppContext.BaseDirectory, "..", "guias"), Path.Combine(AppContext.BaseDirectory, "..", "..", "guias") }
             .Select(Path.GetFullPath).FirstOrDefault(Directory.Exists) ?? Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "guias"));
