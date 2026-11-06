@@ -55,7 +55,3 @@ Preguntas nuevas para Daniel: el InfoBar lleva desde C0-doc una política provis
 - El símbolo del pulsador dibuja 2 de sus 4 patas; «Abrir guía…» arranca en Documentos (con Guías instaladas e Inicio solo es para JSON propios).
 - El baricentro del esquema solo actúa al colocar varios a la vez; mover un símbolo vuelve a trazar sus propios cables (los vértices movidos de esos cables se pierden; los de los demás no); el enrutado del esquema cruza cables si rodear cuesta más (coste por cruce, no prohibición) y dos cables del mismo pin pueden compartir tramo.
 - En astables con BJT Newton no converge en algunos subpasos (se acepta).
-
-## Ideas apuntadas (sin compromiso)
-
-- Mapa del campus UMNG (vía Cajicá) con salones y zonas marcadas como fondo o contexto de la app: necesita referencia cartográfica. Camino sin fotos: trazados de edificios desde OpenStreetMap + corrección manual de nombres; o un mapa esquemático inventado pero coherente (Aulas A/B/C, Cafetería, Auditorio).
