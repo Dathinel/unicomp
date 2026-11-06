@@ -1392,7 +1392,8 @@ private static IEnumerable<DependencyObject> Descendants(DependencyObject root)
                 $"rearmar_mna_ms: {rebuildMs:0.00} (Live.Set + primer paso)\npaso_ms: {stepMs:0.000} (paso de {LiveSimulation.StepSeconds * 1000} ms simulados)\n" +
                 $"fps: {fps:0} (5 s orbitando sin vsync; pintar {paintMs:0.00} ms por cuadro)\n" +
                 $"fps_animacion: {fpsFlow:0} (igual, con la animación de corriente; pintar {paintFlowMs:0.00} ms)\n" +
-                $"mallas_ms: {meshesMs:0} ({views.Catalog.Components.Count} GLB leídos y subidos, {view.Triangles} triangulos en total)\n";
+                $"mallas_ms: {meshesMs:0} ({views.Catalog.Components.Count} GLB leídos y subidos, {view.Triangles} triangulos en total)\n" +
+                Program.Metrics.Report();
             File.WriteAllText(Path.Combine(AppContext.BaseDirectory, "..", "medir.txt"), report);
             Environment.Exit(0);
         }

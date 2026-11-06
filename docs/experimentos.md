@@ -140,3 +140,20 @@ Tarea B2 de `diseno.md` §5. `Services/Thumbnails/ThumbnailCache` (sin WinUI, co
 - En caliente, casi todo es el hash de los GLB (17 MB): si en el equipo de Intel integrada pasara de 50 ms, bastaría con fiarse de tamaño y fecha (ya se memorizan por sesión) y hashear solo lo que cambió.
 - La invalidación con un archivo temporal está en `ThumbnailCacheTests` (GLB reescrito → PNG nuevo y el viejo borrado; mismo tamaño y fecha → solo con `Invalidate`).
 - Sin vista todavía: B1 pedirá las miniaturas por celda; mientras no está hecha no hay avance en el InfoBar (`LongActionStatus`), porque el lote entero dura menos de un segundo.
+
+## 8. Portada de arranque y presupuesto (6-nov): armazón a los 41 ms, primer cuadro 0,73 s, dist 71,3 MB
+
+Tarea D5 de `diseno.md` §4. `Program.Main` propio (`DISABLE_XAML_GENERATED_MAIN`) carga los ajustes y levanta `StartupSplash`: una ventana Win32+GDI oscura con los paneles dibujados en su sitio (catálogo, lienzo, panel derecho y banco con los anchos guardados) y el icono en el centro del lienzo — la adaptación de `Rodaje.App/Shell/StartupSplash.cs`. Después inicializa `ComWrappers`, pone el `DispatcherQueueSynchronizationContext` y arranca WinUI con `Application.Start`. `MainWindow` se coloca sobre el armazón con `MoveAndResize`, queda oculta para DWM (`DwmSetWindowAttribute` cloak) hasta el primer `Assembly3DView.Painted` y entonces se muestra y el armazón se cierra; un temporizador de 3 s la muestra igual si el lienzo nunca pintara. `Diagnostics/Metrics` anota cada hito desde el arranque del proceso y `--medir` los vuelca al final de `dist\medir.txt`. Medido en el exe AOT (`build\app.ps1 -Medir`, tres corridas), NVIDIA GeForce RTX 3050 Laptop GPU: la primera corrida tras publicar es la fría (Defender y caché de disco), las otras dos en caliente.
+
+| Cifra | Valor | Presupuesto (0.2) |
+|---|---|---|
+| Armazón visible desde el arranque del proceso | **41 y 41 ms** en caliente; 87 ms en frío | sin cuadro blanco (el parpadeo blanco lo comprueba Daniel, `pruebas-a-mano.md` §D5) |
+| Primer cuadro del lienzo 3D desde el arranque | **727 y 730 ms** en caliente (226-234 ms desde la ventana); 1.238 ms en frío | ≤ 1 s |
+| Hitos intermedios en caliente | `main` 21 ms, `ajustes` 23 ms, `winui_start` 41 ms, `ventana_xaml` 325-330 ms | |
+| Escena y render (sin cambios respecto a §5) | 20 piezas y 30 cables: edición 0,91-1,75 ms, 196-204 fps (193-201 con corriente animada), 284-291 ms las 150 mallas | ≥ 60 fps |
+| `dist\Unicomp\Unicomp.exe` | **14,2 MB** | |
+| `dist\` completa | **71,3 MB** en 237 archivos | ≤ 80 MB |
+
+- En frío el primer cuadro pasa del segundo (1,24 s) por la lectura inicial del exe y los DLL de Windows App SDK; el armazón tapa ese tiempo igual: a los 87 ms ya hay ventana oscura con la distribución en su sitio.
+- La parte legal de D5 ya estaba cerrada: `LICENCIAS.md` documenta las fuentes Segoe del sistema (no se redistribuyen), la biblioteca y las guías de serie como obra propia CC BY 4.0 y el icono propio; `docs\legal.md` trae la lista de comprobación de publicación.
+- `--autoprueba` sigue en verde con el `Main` propio (sale con código 0 y todas las comprobaciones de `dist\autoprueba.txt`).

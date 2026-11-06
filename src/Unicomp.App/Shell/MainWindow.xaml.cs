@@ -52,6 +52,22 @@ internal sealed partial class MainWindow : Window, IShellHost, IDisposable
         SetUpTitleBar();
         SetUpShortcuts();
         RestoreLayout();
+        Program.Metrics.Milestone("ventana_xaml");
+        // D5: la ventana se pone donde está el armazón y queda oculta para DWM hasta su primer cuadro.
+        StartupSplash.PlaceOver(AppWindow, _hwnd);
+        if (StartupSplash.IsShown)
+        {
+            Action? reveal = null;
+            reveal = () => { Canvas.Assembly.Painted -= reveal; StartupSplash.Reveal(_hwnd); };
+            Canvas.Assembly.Painted += reveal;
+            // Por si WinUI no pintara mientras está oculta: a los 3 s se muestra igual.
+            var failsafe = DispatcherQueue.CreateTimer();
+            failsafe.Interval = TimeSpan.FromSeconds(3);
+            failsafe.IsRepeating = false;
+            failsafe.Tick += (_, _) => StartupSplash.Reveal(_hwnd);
+            failsafe.Start();
+        }
+
         ThemeResources.ApplyRequestedTheme(Root);
         ThemeResources.ThemeChanged += OnThemeChanged;
         ThemeResources.FollowWindows(DispatcherQueue, () => _settings.Current);
