@@ -6,6 +6,7 @@ using Rodaje.App.Services.Crashes;
 using Unicomp.App.Services.Settings;
 using Microsoft.UI.Xaml.Input;
 using Rodaje.App.Services.Shortcuts;
+using Unicomp.App.Services.Onboarding;
 using Unicomp.App.Services.Shortcuts;
 using Unicomp.App.Views.Inspector.Logic;
 using Unicomp.Core.Editor;
@@ -277,8 +278,8 @@ internal sealed partial class MainWindow
         {
             if (id == "file.exit") Close();
             else if (id == "file.preferences") UiTask.Run(ShowPreferencesAsync());
-            else if (id == "help.about") OpenAbout();
-            else if (id == "help.shortcuts") OpenShortcuts();
+            else if (id.StartsWith("help.", StringComparison.Ordinal)) ExecuteHelp(id);
+            else if (id == "file.report") Hint("El informe llega en la ronda D: con el montaje terminado generará la entrega con fotos, esquema y materiales.");
             return;
         }
 
@@ -355,6 +356,7 @@ internal sealed partial class MainWindow
                 break;
             case "mode.wire":
                 session.BeginWire();
+                if (session.Mode == EditorMode.Wire) ShowHint(OnboardingGuide.FirstWire);
                 Refresh(session.Mode == EditorMode.Wire ? "Modo cable: clic en un pin o hueco y clic en otro." : "Modo selección.");
                 break;
             case "mode.measure":
@@ -434,7 +436,29 @@ internal sealed partial class MainWindow
                 break;
             case "guide.showWhere": ShowGuideMarkers(session); break;
             case "guide.validate": UiTask.Run(ValidateGuideAsync()); break;
+            case "file.report": Hint("El informe llega en la ronda D: con el montaje terminado generará la entrega con fotos, esquema y materiales."); break;
+            default:
+                if (id.StartsWith("help.", StringComparison.Ordinal)) ExecuteHelp(id);
+                else Hint("Esta acción llega en una ronda posterior.");
+                break;
+        }
+    }
+
+    /// <summary>Las acciones de Ayuda, iguales con y sin montaje abierto.</summary>
+    private void ExecuteHelp(string id)
+    {
+        switch (id)
+        {
+            case "help.userGuide": OpenUserGuide(); break;
             case "help.shortcuts": OpenShortcuts(); break;
+            case "help.shortcutSheet": OpenShortcutSheet(); break;
+            case "help.tour": StartTour(); break;
+            case "help.hints":
+                OnboardingGuide.ResetHints(_settings.Current);
+                Notify(NotificationSeverity.Informational, "Pistas", "Las pistas vuelven a aparecer la primera vez que uses cada cosa.");
+                break;
+            case "help.updates": UiTask.Run(CheckForUpdatesAsync(manual: true)); break;
+            case "help.reportBug": OpenCrashFolder(); break;
             case "help.about": OpenAbout(); break;
             default: Hint("Esta acción llega en una ronda posterior."); break;
         }

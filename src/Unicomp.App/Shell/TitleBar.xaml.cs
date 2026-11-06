@@ -20,6 +20,12 @@ internal sealed partial class TitleBar : UserControl
     /// <summary>Se pulsó un menú o un botón con ese id.</summary>
     public event Action<string>? ActionInvoked;
 
+    /// <summary>El botón Simular, para anclarle un paso del recorrido.</summary>
+    public FrameworkElement SimulateAnchor => SimulateButton;
+
+    /// <summary>El botón Informe, para anclarle un paso del recorrido.</summary>
+    public FrameworkElement ReportAnchor => ReportButton;
+
     /// <summary>Nombre del montaje en el centro, con «•» si hay cambios sin guardar.</summary>
     public void SetDocument(string name, bool dirty) => DocumentText.Text = dirty ? name + " •" : name;
 

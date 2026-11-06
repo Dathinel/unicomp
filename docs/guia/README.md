@@ -1,0 +1,48 @@
+# Guía de Unicomp
+
+Unicomp monta circuitos electrónicos en 3D sobre una protoboard, con los componentes reales de la biblioteca, cables con lógica de red, esquema bilateral, simulación en vivo, guías paso a paso, banco de medida e informe. Todo se deshace con Ctrl+Z y el archivo es un `.unicomp` autocontenido.
+
+## El primer montaje
+
+1. Archivo › **Nuevo** (Ctrl+N) y elige la protoboard.
+2. En el **catálogo** de la izquierda busca «LED» y arrástralo al montaje; haz lo mismo con una resistencia de 220 Ω y una fuente.
+3. Con la pieza seleccionada teclea el valor (por ejemplo `220`) o cambia el valor en el inspector; R la gira y arrastrarla la mueve.
+4. Activa la herramienta **Cable** (W): clic en un hueco, clic en otro. El botón de color cambia el color del siguiente cable; clic derecho o Esc suelta el cable a medias.
+5. Pulsa **Simular** (F5 o Espacio): el LED se enciende si el circuito cierra; los avisos de la pestaña Avisos dicen qué falta o qué sobra.
+6. Archivo › **Guardar** (Ctrl+S). El autoguardado cada 2 minutos protege de un apagón; al abrir un archivo con copia más nueva se ofrece recuperarla.
+
+## Catálogo y búsqueda
+
+Ctrl+F lleva a la búsqueda del catálogo (también entiende alias y valores como «220»). La estrella de cada pieza la marca como favorita y las últimas usadas salen arriba; doble clic en una pieza abre su ficha con pines, especificación y las guías que la usan.
+
+## Cables y colores
+
+Los cables van por encima de la placa con tres formas (arco, puente, recta) y doce colores; la forma y el color se eligen junto a la herramienta Cable y se pueden cambiar después en el inspector. El color nunca es la única señal: la selección lleva además etiqueta y las redes resaltadas se ven en los dos extremos.
+
+## Esquema
+
+Ctrl+2 pasa al esquema y Ctrl+3 lo pone al lado del montaje (Ctrl+Tab cicla). Todo es bilateral: colocar en el esquema pone la pieza en el montaje y viceversa, y los avisos marcan lo que falte por cablear en cualquiera de las dos vistas. V voltea un símbolo, los valores se editan con Intro y los cables llevan su color del montaje.
+
+## Simulación
+
+F5 simula en vivo: LED, relés, zumbador y motores responden, y las corrientes se pueden animar (I). Mayús+F5 pausa, F6 avanza un paso y Ctrl+F5 reinicia. El paso del integrador y la velocidad se ajustan en Preferencias › Simulación; las medidas del banco se pueden anotar (botón «Anotar medida») para el informe.
+
+## Guías
+
+Guía › **Guías instaladas** abre un montaje con guía: cada paso explica qué hacer, marca en magenta dónde va y se cumple solo al montarlo bien. Ctrl+→ y Ctrl+← cambian de paso y «Mostrar dónde» centra la cámara.
+
+## Banco y medidas
+
+Ctrl+B abre el banco: multímetro (V, A, Ω), osciloscopio y lista de materiales exportable a CSV. Con la herramienta Medir (M) se pinchan los dos puntos directamente en el montaje.
+
+## Informe
+
+Con el montaje terminado, Archivo › Informe (Ctrl+I) genera la entrega: fotos del montaje, esquema, materiales, medidas anotadas y notas, en un HTML listo para abrir en el navegador e imprimir a PDF.
+
+## Atajos
+
+F1 (Ayuda › Atajos) abre la lista completa con búsqueda y reasignación; Ayuda › **Hoja de atajos** deja un HTML imprimible. La lista de fábrica está en [atajos.md](atajos.md).
+
+## Ayuda y novedades
+
+Ayuda › **Recorrido inicial** repite el tour de seis pasos y **Volver a mostrar las pistas** reactiva las pistas contextuales. **Informar de un fallo** abre la carpeta de informes (`%LOCALAPPDATA%\Unicomp\fallos`). Mientras no haya repositorio público, **Buscar actualizaciones** responde «No se pudo comprobar».
