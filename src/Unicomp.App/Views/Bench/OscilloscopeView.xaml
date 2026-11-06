@@ -1,0 +1,22 @@
+<UserControl
+    x:Class="Unicomp.App.Views.Bench.OscilloscopeView"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <StackPanel Spacing="6">
+        <StackPanel Orientation="Horizontal" Spacing="10">
+            <TextBlock x:Name="ProbeAText" Text="CH1 —" Style="{StaticResource LabelTextStyle}" VerticalAlignment="Center" Foreground="{StaticResource AccentBrush}" AutomationProperties.Name="Canal 1" />
+            <TextBlock x:Name="ProbeBText" Text="CH2 —" Style="{StaticResource LabelTextStyle}" VerticalAlignment="Center" Foreground="{StaticResource WarningBrush}" AutomationProperties.Name="Canal 2" />
+            <ComboBox x:Name="TimebaseBox" Header="Base de tiempo" Width="120" SelectedIndex="4" SelectionChanged="OnScaleChanged" AutomationProperties.Name="Base de tiempo" />
+            <ComboBox x:Name="VoltsBox" Header="V/div" Width="100" SelectedIndex="0" SelectionChanged="OnScaleChanged" AutomationProperties.Name="Voltios por división" />
+            <Button Content="Autoescala" Click="OnAutoscale" VerticalAlignment="Bottom" AutomationProperties.Name="Autoescala" />
+            <ToggleButton x:Name="PauseButton" Content="Pausa" VerticalAlignment="Bottom" AutomationProperties.Name="Pausa" />
+            <Button Content="Exportar CSV…" Click="OnExportCsv" VerticalAlignment="Bottom" AutomationProperties.Name="Exportar CSV del osciloscopio" />
+            <TextBlock x:Name="FreqText" Style="{StaticResource LabelTextStyle}" VerticalAlignment="Center" Margin="8,0,0,0" />
+        </StackPanel>
+        <Border x:Name="ScopeArea" Background="{StaticResource CanvasBrush}" BorderBrush="{StaticResource StrokeBrush}" BorderThickness="1" CornerRadius="{StaticResource UnicompCornerRadius}">
+            <Canvas x:Name="ScopeCanvas" Height="180" PointerPressed="OnCanvasPressed" PointerMoved="OnCanvasMoved" />
+        </Border>
+        <TextBlock x:Name="CursorText" Style="{StaticResource CaptionTextStyle}" />
+        <TextBlock Text="Las sondas son las puntas del multímetro: modo Medir (M) y clic en un hueco o pin para cada canal." Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" />
+    </StackPanel>
+</UserControl>

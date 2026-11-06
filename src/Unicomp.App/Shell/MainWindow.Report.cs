@@ -64,8 +64,8 @@ internal sealed partial class MainWindow
     private async Task<byte[]> CapturePngAsync(OrbitCamera camera, int width, int height) =>
         await PngImage.EncodeAsync(Canvas.Assembly.RenderScene(width, height, camera), width, height, BitmapAlphaMode.Premultiplied);
 
-    /// <summary>Las capturas del osciloscopio; la pestaña de D2 las genera desde su lienzo cuando exista.</summary>
-    private static Task<IReadOnlyList<byte[]>> ScopeCapturesAsync() => Task.FromResult<IReadOnlyList<byte[]>>([]);
+    /// <summary>Las capturas del osciloscopio (D2) desde su lienzo; vacío si no hay traza.</summary>
+    private Task<IReadOnlyList<byte[]>> ScopeCapturesAsync() => Bench.ScopeCapturesAsync();
 
     private static ReportTable MaterialsTable(BomList bom)
     {

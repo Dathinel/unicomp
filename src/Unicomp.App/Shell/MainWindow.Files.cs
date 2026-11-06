@@ -6,6 +6,7 @@ using System.Runtime.InteropServices.WindowsRuntime;
 using Unicomp.App.Services.Documents;
 using Unicomp.App.Theme;
 using Unicomp.App.Views.Canvas;
+using Unicomp.Core.Editor;
 using Unicomp.Core.Guides;
 using Unicomp.Core.Nets;
 using Unicomp.Core.Schematic;
@@ -297,6 +298,37 @@ internal sealed partial class MainWindow
         {
             App.WriteError(ex.ToString());
             Notify(NotificationSeverity.Error, "No se pudo guardar la lista de materiales", ex.Message);
+        }
+    }
+
+    /// <summary>Volcado CSV del osciloscopio (D2): t, canal 1, canal 2 de todo el buffer de LiveSimulation.Scope.</summary>
+    private async Task ExportScopeCsvAsync()
+    {
+        if (Session is not { } session)
+        {
+            return;
+        }
+
+        if (session.Live.Scope.Count == 0)
+        {
+            Hint("El osciloscopio no tiene traza todavía: pon las sondas con el modo Medir (M).");
+            return;
+        }
+
+        try
+        {
+            if (await PickSaveAsync("Osciloscopio (CSV)", ".csv", "osciloscopio") is not { } path)
+            {
+                return;
+            }
+
+            File.WriteAllText(path, ScopeTrace.Csv(session.Live.Scope, session.Live.Step), System.Text.Encoding.UTF8);
+            Refresh($"Traza del osciloscopio guardada en {Path.GetFileName(path)} ({session.Live.Scope.Count} muestras).");
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            App.WriteError(ex.ToString());
+            Notify(NotificationSeverity.Error, "No se pudo guardar la traza", ex.Message);
         }
     }
 

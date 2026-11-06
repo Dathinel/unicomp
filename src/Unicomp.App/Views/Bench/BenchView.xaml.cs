@@ -30,7 +30,12 @@ internal sealed partial class BenchView : UserControl, IEditorView
         {
             Tabs().First().IsChecked = true;
         }
+
+        OscilloscopePage.Attach(services);
     }
+
+    /// <summary>Captura PNG del osciloscopio para el informe; vacío si no hay traza.</summary>
+    public Task<IReadOnlyList<byte[]>> ScopeCapturesAsync() => OscilloscopePage.CapturePngAsync();
 
     /// <summary>Lectura del multímetro, puntas y tabla de materiales según la sesión; la ventana la llama en cada cuadro.</summary>
     public void Refresh()
@@ -117,6 +122,7 @@ internal sealed partial class BenchView : UserControl, IEditorView
         string tab = (string)((RadioButton)sender).Tag;
         MultimeterPage.Visibility = tab == "multimetro" ? Visibility.Visible : Visibility.Collapsed;
         OscilloscopePage.Visibility = tab == "osciloscopio" ? Visibility.Visible : Visibility.Collapsed;
+        OscilloscopePage.Visible = tab == "osciloscopio";
         BomPage.Visibility = tab == "materiales" ? Visibility.Visible : Visibility.Collapsed;
         if (_services is not null)
         {

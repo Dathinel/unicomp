@@ -99,10 +99,26 @@ public sealed class LiveSimulation(ComponentCatalog catalog) : IDisposable
     {
         ArgumentNullException.ThrowIfNull(circuit);
         var copy = circuit.Copy();
-        lock (_gate) { _circuit = copy; _sim = null; _snapshot = null; }
+        lock (_gate) { _circuit = copy; _sim = null; _snapshot = null; Scope.Clear(); }
     }
 
     public void Reset() => Set(_circuit);
+
+    /// <summary>Osciloscopio (D2): 2 canales que graban la tensión de los nodos sondeados en cada paso del integrador.</summary>
+    public ScopeBuffer Scope { get; } = new(2, 20_000);
+    private int? _scopeA;
+    private int? _scopeB;
+
+    /// <summary>Asigna los nodos que graba cada canal del osciloscopio; null apaga el canal. Cambiar sondas limpia la traza.</summary>
+    public void SetScopeNodes(int? nodeA, int? nodeB)
+    {
+        lock (_gate)
+        {
+            _scopeA = nodeA;
+            _scopeB = nodeB;
+            Scope.Clear();
+        }
+    }
 
     public void Run()
     {
@@ -127,7 +143,16 @@ public sealed class LiveSimulation(ComponentCatalog catalog) : IDisposable
             var sim = Ensure();
             int steps = Math.Max(1, (int)Math.Round(seconds / Step));
             bool converged = true;
-            for (int i = 0; i < steps; i++) { sim.Simulator.Step(Step); converged &= sim.Simulator.Converged; }
+            bool scoped = _scopeA is not null || _scopeB is not null;
+            for (int i = 0; i < steps; i++)
+            {
+                sim.Simulator.Step(Step);
+                converged &= sim.Simulator.Converged;
+                if (scoped)
+                {
+                    Scope.Push([_scopeA is { } a ? sim.Simulator.Voltage(a) : 0, _scopeB is { } b ? sim.Simulator.Voltage(b) : 0]);
+                }
+            }
             return _snapshot = Capture(sim, converged);
         }
     }
