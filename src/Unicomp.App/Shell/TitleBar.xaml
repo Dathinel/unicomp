@@ -37,6 +37,7 @@
                     <MenuFlyoutItem Text="PNG del montaje…" Tag="file.exportPng" Click="OnActionClick" />
                     <MenuFlyoutItem Text="SVG del esquema…" Tag="file.exportSvg" Click="OnActionClick" />
                     <MenuFlyoutItem Text="Materiales CSV…" Tag="file.exportBom" Click="OnActionClick" />
+                    <MenuFlyoutItem Text="Copiar materiales como tabla" Tag="file.copyBom" Click="OnActionClick" />
                     <MenuFlyoutItem Text="Medidas CSV…" Tag="file.exportMeasurements" Click="OnActionClick" />
                 </MenuFlyoutSubItem>
                 <MenuFlyoutItem Text="Informe…" Tag="file.report" Click="OnActionClick" />
@@ -107,9 +108,11 @@
                 <MenuFlyoutSeparator />
                 <MenuFlyoutItem Text="Animar corriente" Tag="sim.flow" Click="OnActionClick" />
                 <MenuFlyoutItem Text="Sonido" Tag="sim.sound" Click="OnActionClick" />
+                <MenuFlyoutSeparator />
+                <MenuFlyoutItem Text="Anotar medida" Tag="sim.noteMeasurement" Click="OnActionClick" />
             </MenuBarItem>
             <MenuBarItem Title="Guía">
-                <MenuFlyoutSubItem Text="Guías instaladas" IsEnabled="False" />
+                <MenuFlyoutSubItem x:Name="GuidesMenu" Text="Guías instaladas" />
                 <MenuFlyoutItem Text="Abrir guía…" Tag="guide.open" Click="OnActionClick" />
                 <MenuFlyoutSeparator />
                 <MenuFlyoutItem Text="Paso siguiente" Tag="guide.next" Click="OnActionClick" />

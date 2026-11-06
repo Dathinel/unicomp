@@ -67,6 +67,8 @@ public sealed class CircuitViews(ComponentCatalog catalog, Assembly assembly)
         // Los cables 3D que nacieron de sus conexiones se van con ellas; los tendidos a mano entre huecos se quedan.
         Layout.Wires.RemoveAll(w => w.CircuitWireId is { } id && wires.Contains(id));
         Assembly.Schematic.Remove(reference);
+        // Provisional (pregunta de pendientes.md): la medida anotada en una pata se va con la pieza; las de hueco a hueco se quedan.
+        Assembly.Measurements.RemoveAll(m => m.A.Pin?.Component == reference || m.B.Pin?.Component == reference);
     });
 
     /// <summary>Quita varias piezas (la multiselección) en un solo paso de deshacer.</summary>
@@ -252,6 +254,7 @@ public sealed class CircuitViews(ComponentCatalog catalog, Assembly assembly)
             for (var i = 0; i < Layout.Placements.Count; i++) if (Layout.Placements[i].Reference == reference) Layout.Placements[i] = Layout.Placements[i] with { Reference = newReference };
             for (var i = 0; i < Layout.Wires.Count; i++) Layout.Wires[i] = Layout.Wires[i] with { A = At(Layout.Wires[i].A), B = At(Layout.Wires[i].B) };
             for (var i = 0; i < Assembly.Schematic.Symbols.Count; i++) if (Assembly.Schematic.Symbols[i].Reference == reference) Assembly.Schematic.Symbols[i] = Assembly.Schematic.Symbols[i] with { Reference = newReference };
+            for (var i = 0; i < Assembly.Measurements.Count; i++) Assembly.Measurements[i] = Assembly.Measurements[i] with { A = At(Assembly.Measurements[i].A), B = At(Assembly.Measurements[i].B) };
         });
         return true;
     }

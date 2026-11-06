@@ -18,6 +18,14 @@ La app nunca se ha abierto con nadie delante: todo lo de abajo está sin confirm
 4. **Solo errores:** con el filtro marcado desaparece el aviso del color y queda el del LED; sin ningún error, el panel dice «Sin errores: solo hay avisos».
 5. **Sin tirones:** con 20 piezas y 30 cables, cablear seguido no tiene que notarse más lento que antes; el contador de la pestaña puede ir un instante por detrás del cable recién puesto, nunca quedarse atrás.
 
+### C2: guía paso a paso
+
+1. **Seguir una guía de principio a fin:** abre «LED básico» desde Guía › Guías instaladas (o desde Inicio). La pestaña Guía se pone delante con «Paso 1 de 7» y su explicación. Pulsa «Colocar» en cada paso de colocar: el fantasma nace ya en el hueco sugerido (la resistencia en c10, el LED en c20) y el magenta marca la huella; para la fuente aparece colocada junto a la placa. En los de conectar, cablea los pines que nombra el panel (los puntos magenta en 3D, los pines rodeados en el esquema) con el color pedido: «Siguiente» solo se enciende al cumplirse; un cable de otro color no vale y el paso lo dice en la barra del panel. Ctrl+→ y Ctrl+← hacen lo mismo que los botones.
+2. **El pulsador de verdad:** en «LED con pulsador», «Colocar» deja el fantasma en e10 **girado 90°** (a caballo del canal, patas en las columnas 8 y 10): la explicación dice por qué (los pares internos 1-3 y 2-4, hipótesis de la D-004 pendiente de tu multímetro). Recto no cabría en los huecos.
+3. **«Mostrar dónde» y atrás:** con un paso de cablear, «Mostrar dónde» lleva la cámara a los puntos magenta en 3D; en Esquema centra el símbolo. «Anterior» vuelve un paso sin perder el montaje; Guía › Reiniciar guía vuelve al paso 1. Al terminar sale «Lab completado» con «Hacer el informe» (el informe es de la ronda D).
+4. **Guía y paso en el archivo:** guarda a mitad de guía y reabre: la guía vuelve en el paso en que estabas.
+5. **Validar guía…:** escribe un JSON con fallos a mano (un componente que no existe, un hueco `c99`, un pin inventado, un color que no es de la paleta) y ábrelo con Guía › Validar guía…: el diálogo lista cada fallo con su línea («línea 4: paso 1: el componente … no está en el catálogo»). Con una guía buena sale «Guía correcta» con botón «Abrir».
+
 ### C0-doc: revisión 0+A
 
 1. **Guardar mientras llega otro montaje:** con un montaje guardado en `a.unicomp` y un cambio hecho, Ctrl+S y, antes de que la barra diga «Guardado», Ctrl+N (o abre un reciente) y responde «No guardar». `a.unicomp` tiene que seguir con el montaje anterior (ábrelo) y, si el guardado llegó tarde, el InfoBar dice «No se guardó: el montaje cambió mientras se guardaba». Con un montaje pequeño la miniatura tarda poco: prueba también con el de autoprueba (20 piezas).
@@ -33,6 +41,13 @@ La app nunca se ha abierto con nadie delante: todo lo de abajo está sin confirm
 3. **Red resaltada:** clic en un cable del esquema: él va en acento y los demás de su red en cian, y en Montaje (Dividido lo enseña a la vez) los tubos de esa red también en cian. Clic en un cable del 3D tiñe de cian los cables de su red en el esquema. Clic en el vacío lo quita.
 4. **Copiar y pegar:** selecciona R2 y un LED cableados entre sí (rectángulo o Ctrl+clic), Ctrl+C y Ctrl+V dos veces: aparecen R3+LED2 y R4+LED3 con su cable, cada pareja dos pasos más abajo y a la derecha, seleccionadas; en Montaje están clavadas en huecos libres. Ctrl+D duplica en un paso; Ctrl+X corta y Ctrl+V lo devuelve con otra referencia. Editar › y el menú contextual (Duplicar en la pieza, Pegar en el vacío) hacen lo mismo. En Montaje, Ctrl+C sigue copiando la imagen 3D y Pegar/Duplicar avisan que son del esquema.
 5. **Flechas:** con símbolos seleccionados y el foco en el esquema (clic en él), las flechas los mueven una unidad y Mayús+flechas cuatro; cada pulsación es un paso de deshacer y los cables se vuelven a trazar. Con el foco en un botón o en el catálogo no deben moverse.
+
+### C4: banco y multímetro
+
+1. **Multímetro:** M abre el banco en la pestaña Multímetro; clic en un hueco y luego en una pata: las puntas dicen «+ Fila a · columna 10» y «− R1.1» y la lectura grande cambia con el selector V/A/Ω (en A, con las puntas abrazando un nudo, dice «varias ramas»; en Ω simulando, «Ω: pausa la simulación»). Di si la lectura de 28 px se lee desde lejos y si el selector se entiende sin rótulo.
+2. **Anotar:** escribe una etiqueta y pulsa «Anotar medida» (o Simular › Anotar medida): la barra dice «Anotada: 12,00 V (entre rieles) · 1 medida anotada», el contador del banco sube y Ctrl+Z la quita. Guarda, cierra y abre: el contador sigue (la lista de medidas llega con el informe, D1/D4). Renombra desde el inspector la pieza de una punta: la medida la sigue; bórrala: desaparece (decisión provisional; las de hueco a hueco se quedan).
+3. **Sonda:** con la simulación en marcha, pasa el ratón por un cable o por una pata clavada: globo «3,28 V · 12,40 mA» junto al puntero sin clics, que se va al salir; sobre un hueco vacío o colocando una pieza no sale nada. Di si simulando parpadea (el globo se reabre con cada valor nuevo) o si estorba al cablear o arrastrar.
+4. **Materiales:** la pestaña muestra la tabla (Componente · Cantidad · Valor, y los cables por color con su largo); «Copiar como tabla» y pegar en Word y en Excel: tiene que salir como tabla de tres columnas, no como texto corrido; «Exportar CSV…» guarda el CSV de siempre. Referencias: `dist\autoprueba-sonda.png` (globo sobre el cable con el banco abierto) y `dist\autoprueba-materiales.tsv`.
 
 ## Tras las rondas B y B′ (1-nov): sin confirmar con ratón
 

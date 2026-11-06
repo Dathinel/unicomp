@@ -73,6 +73,30 @@ internal static class Themes
         ["AccentSubtleColor"] = 0x4D1AEBFF, ["AccentForegroundColor"] = 0xFF000000, ["GridColor"] = 0xFF333333,
     });
 
+    /// <summary>Crema sobre Light: papel y marrón, inspirado en CreamUI de @sammwyy (Apache-2.0) con colores propios.</summary>
+    public static IReadOnlyDictionary<string, uint> Cream { get; } = With(Light, new Dictionary<string, uint>(StringComparer.Ordinal)
+    {
+        ["BackgroundColor"] = 0xFFFBF6EE, ["BarColor"] = 0xFFEDE0CF, ["PanelColor"] = 0xFFF5EBDD, ["CanvasColor"] = 0xFFF3E9DB,
+        ["ControlColor"] = 0xFFFDF9F3, ["ControlHoverColor"] = 0xFFE9D9C5, ["ControlPressedColor"] = 0xFFDDC7AE,
+        ["StrokeColor"] = 0xFFD8C6B0, ["ControlBorderColor"] = 0xFF92765D,
+        ["TextColor"] = 0xFF39291F, ["TextMutedColor"] = 0xFF705441, ["TextDisabledColor"] = 0xFF836B58,
+        ["AccentColor"] = 0xFF9C482B, ["AccentHoverColor"] = 0xFF8A3E24, ["AccentPressedColor"] = 0xFF7A3320,
+        ["AccentSubtleColor"] = 0x4D9C482B, ["AccentForegroundColor"] = 0xFFFFF9F0,
+        ["WarningColor"] = 0xFF8F6400, ["InfoColor"] = 0xFF4A6FA8, ["GridColor"] = 0xFFEADBC9,
+    });
+
+    /// <summary>Medianoche sobre Grafito: azul noche con acento cielo; los colores de dominio no cambian.</summary>
+    public static IReadOnlyDictionary<string, uint> Midnight { get; } = With(Graphite, new Dictionary<string, uint>(StringComparer.Ordinal)
+    {
+        ["BackgroundColor"] = 0xFF0D1420, ["BarColor"] = 0xFF1C2C43, ["PanelColor"] = 0xFF162235, ["CanvasColor"] = 0xFF101A2B,
+        ["ControlColor"] = 0xFF22344D, ["ControlHoverColor"] = 0xFF2C4260, ["ControlPressedColor"] = 0xFF365172,
+        ["StrokeColor"] = 0xFF2A3D57, ["ControlBorderColor"] = 0xFF728CAA,
+        ["TextColor"] = 0xFFE6EFFA, ["TextMutedColor"] = 0xFFA7BCD6, ["TextDisabledColor"] = 0xFF8098B5,
+        ["AccentColor"] = 0xFF87C5FF, ["AccentHoverColor"] = 0xFFA5D4FF, ["AccentPressedColor"] = 0xFF6AAEE0,
+        ["AccentSubtleColor"] = 0x4D87C5FF, ["AccentForegroundColor"] = 0xFF0D1420,
+        ["GridColor"] = 0xFF1B2B40,
+    });
+
     /// <summary>
     /// El tema de los ajustes: «windows» da Claro o Grafito según el modo de Windows; con el contraste alto de Windows
     /// activo manda Alto contraste, diga lo que diga el ajuste.
@@ -82,6 +106,8 @@ internal static class Themes
         {
             AppSettings.LightTheme => Light,
             AppSettings.HighContrastTheme => HighContrast,
+            AppSettings.CreamTheme => Cream,
+            AppSettings.MidnightTheme => Midnight,
             AppSettings.FollowWindowsTheme => windowsIsLight ? Light : Graphite,
             _ => Graphite,
         };

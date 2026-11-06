@@ -106,6 +106,11 @@ function Publicar {
     Bien 'Publicado sin advertencias (ni de recorte ni de AOT).'
     Nota ("Ejecutable: {0} ({1:0.0} MB)" -f (Corto $Exe), ((Get-Item -LiteralPath $Exe).Length / 1MB))
     Nota ("Carpeta completa: {0:0.0} MB en {1} archivos. Se puede copiar a otro PC tal cual." -f (($archivos | Measure-Object -Property Length -Sum).Sum / 1MB), $archivos.Count)
+    # Las guías de serie se copian a dist\guias: el exe las busca junto a dist\Unicomp (EditorServices.GuidesDirectory).
+    $guiasDestino = Join-Path $Raiz 'dist\guias'
+    if (Test-Path -LiteralPath $guiasDestino) { Remove-Item -LiteralPath $guiasDestino -Recurse -Force }
+    Copy-Item -LiteralPath (Join-Path $Raiz 'guias') -Destination $guiasDestino -Recurse
+    Nota ("Guías: {0} copiadas a {1}." -f (@(Get-ChildItem -LiteralPath $guiasDestino -Filter '*.json').Count), (Corto $guiasDestino))
     return $true
 }
 

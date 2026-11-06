@@ -30,7 +30,9 @@ public sealed class AppSettings
     public const string LightTheme = "claro";
     public const string FollowWindowsTheme = "windows";
     public const string HighContrastTheme = "contraste";
-    public static IReadOnlyList<string> Themes { get; } = [GraphiteTheme, LightTheme, FollowWindowsTheme, HighContrastTheme];
+    public const string CreamTheme = "crema";
+    public const string MidnightTheme = "medianoche";
+    public static IReadOnlyList<string> Themes { get; } = [GraphiteTheme, LightTheme, FollowWindowsTheme, HighContrastTheme, CreamTheme, MidnightTheme];
 
     /// <summary>Escalas de la interfaz, en por ciento.</summary>
     public static IReadOnlyList<int> Scales { get; } = [90, 100, 110, 125];

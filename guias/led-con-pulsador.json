@@ -3,14 +3,23 @@
   "title": "LED con pulsador",
   "description": "El pulsador cierra el circuito del LED. Las patas 1-3 y 2-4 del pulsador están unidas por dentro: usa la 1 y la 2.",
   "steps": [
-    { "kind": "Place", "text": "Coloca el pulsador a caballo del canal, con la pata 1 en j10 (la 2 queda en e10).", "reference": "S1", "definitionId": "Pulsador_6x6", "suggestedHole": "j10" },
-    { "kind": "Place", "text": "Coloca la resistencia de 1 kΩ en la fila c, columnas 20 a 24.", "reference": "R1", "definitionId": "Resistencia_1k", "suggestedHole": "c20" },
-    { "kind": "Place", "text": "Coloca el LED rojo en la fila c, columnas 30 (ánodo) y 31 (cátodo).", "reference": "D1", "definitionId": "LED_5mm_Rojo", "suggestedHole": "c30" },
-    { "kind": "Place", "text": "Pon la fuente de 12 V fuera de la protoboard.", "reference": "V1", "definitionId": "Fuente_12V_5A" },
-    { "kind": "Connect", "text": "Cable rojo de +V1 de la fuente a la pata 1 del pulsador.", "from": "V1.+V1", "to": "S1.1", "color": "rojo" },
-    { "kind": "Connect", "text": "Cable amarillo de la pata 2 del pulsador a la pata 1 de la resistencia.", "from": "S1.2", "to": "R1.1", "color": "amarillo" },
-    { "kind": "Connect", "text": "Cable amarillo de la pata 2 de la resistencia al ánodo del LED.", "from": "R1.2", "to": "D1.A", "color": "amarillo" },
-    { "kind": "Connect", "text": "Cable negro del cátodo del LED a -V1 de la fuente.", "from": "D1.K", "to": "V1.-V1", "color": "negro" },
-    { "kind": "Check", "text": "Comprueba: con el pulsador suelto el LED está apagado; pulsado, enciende." }
+    { "kind": "Place", "text": "Coloca el pulsador girado 90° a caballo del canal, con la pata 1 en e10 (la 3 queda en f10 y las patas 2 y 4 en la columna 8).", "reference": "S1", "definitionId": "Pulsador_6x6", "suggestedHole": "e10", "rotation": 90,
+      "explanation": "El pulsador 6x6 tiene cuatro patas pero solo dos contactos: 1-3 y 2-4 van unidos por dentro. Girado 90° (tecla R) cruza el canal y cada contacto cae en una tira distinta; recto, las patas no caen en los huecos o quedan en la misma tira y el LED luce siempre." },
+    { "kind": "Place", "text": "Coloca la resistencia de 1 kΩ en la fila c, columnas 20 a 24.", "reference": "R1", "definitionId": "Resistencia_1k", "suggestedHole": "c20",
+      "explanation": "La resistencia limita la corriente del LED a unos 10 mA cuando el pulsador cierra el circuito." },
+    { "kind": "Place", "text": "Coloca el LED rojo en la fila c, columnas 30 (ánodo) y 31 (cátodo).", "reference": "D1", "definitionId": "LED_5mm_Rojo", "suggestedHole": "c30",
+      "explanation": "Ánodo (A, pata larga) hacia el positivo y cátodo (K) hacia el negativo." },
+    { "kind": "Place", "text": "Pon la fuente de 12 V fuera de la protoboard.", "reference": "V1", "definitionId": "Fuente_12V_5A",
+      "explanation": "La fuente no se clava: queda junto a la placa y se cablea desde sus bornes." },
+    { "kind": "Connect", "text": "Cable rojo de +V1 de la fuente a la pata 1 del pulsador.", "from": "V1.+V1", "to": "S1.1", "color": "rojo",
+      "explanation": "Rojo para la alimentación. El pulsador va en serie, antes de la resistencia, y corta el circuito mientras no se pulsa. La pata 1 está en la columna 10 (filas a-e o f-j por la 3)." },
+    { "kind": "Connect", "text": "Cable amarillo de la pata 2 del pulsador a la pata 1 de la resistencia.", "from": "S1.2", "to": "R1.1", "color": "amarillo",
+      "explanation": "La pata 2 (columna 8) es el otro contacto: al pulsar, 1 y 2 se unen y la corriente sigue hacia la resistencia." },
+    { "kind": "Connect", "text": "Cable amarillo de la pata 2 de la resistencia al ánodo del LED.", "from": "R1.2", "to": "D1.A", "color": "amarillo",
+      "explanation": "En serie con la resistencia, el LED recibe la corriente ya limitada." },
+    { "kind": "Connect", "text": "Cable negro del cátodo del LED a -V1 de la fuente.", "from": "D1.K", "to": "V1.-V1", "color": "negro",
+      "explanation": "Negro para el retorno al negativo: cierra el circuito." },
+    { "kind": "Check", "text": "Comprueba: con el pulsador suelto el LED está apagado; pulsado, enciende.",
+      "explanation": "Simula (F5) y haz clic sobre el pulsador: apagado en reposo, encendido mientras está cerrado. Si luce siempre, revisa que el pulsador cruce el canal girado." }
   ]
 }

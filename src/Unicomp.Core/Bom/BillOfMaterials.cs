@@ -50,6 +50,19 @@ public static class BillOfMaterials
         return sb.ToString();
     }
 
+    /// <summary>Tres columnas separadas por tabulador (Componente · Cantidad · Valor; los cables van por color con su largo): pegado en Word o Excel sale como tabla.</summary>
+    public static string Tsv(BomList bom)
+    {
+        ArgumentNullException.ThrowIfNull(bom);
+        var sb = new StringBuilder();
+        sb.AppendLine("Componente\tCantidad\tValor");
+        foreach (var l in bom.Components)
+            sb.Append(l.Name).Append('\t').Append(l.Quantity.ToString(CultureInfo.InvariantCulture)).Append('\t').Append(l.Value).AppendLine();
+        foreach (var w in bom.Wires)
+            sb.Append("Cable ").Append(w.Color).Append('\t').Append(w.Count.ToString(CultureInfo.InvariantCulture)).Append('\t').Append((w.LengthMeters * 100).ToString("0.0", CultureInfo.InvariantCulture).Replace('.', ',')).Append(" cm").AppendLine();
+        return sb.ToString();
+    }
+
     private static string Cell(string text) => text.Contains(';', StringComparison.Ordinal) || text.Contains('"', StringComparison.Ordinal)
         ? "\"" + text.Replace("\"", "\"\"", StringComparison.Ordinal) + "\""
         : text;

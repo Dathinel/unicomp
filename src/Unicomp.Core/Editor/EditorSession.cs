@@ -83,6 +83,8 @@ public sealed class EditorSession
     public string? HoverWarning { get; private set; }
     public Hole? HoverHole { get; private set; }
     public IReadOnlyList<Hole> HoverNet { get; private set; } = [];
+    /// <summary>Sonda (C4): tensión a masa y corriente del cable o la pata bajo el ratón, solo con instantánea de simulación y sin fantasma; null si no hay nada que medir.</summary>
+    public Measurement? HoverProbe { get; private set; }
     /// <summary>La tira bajo el ratón no admite lo que se está haciendo (se pinta en rojo): cableando, ya está en la red de origen; colocando, el fantasma no cabe.</summary>
     public bool HoverBlocked { get; private set; }
     /// <summary>Último aviso al usuario (hueco ocupado…); se borra en la siguiente acción.</summary>
@@ -116,6 +118,15 @@ public sealed class EditorSession
         Cancel();
         Mode = EditorMode.Place;
         Placing = definitionId;
+    }
+
+    /// <summary>Colocar con el fantasma ya sobre un hueco y con ese giro (el «Colocar» de la guía); el ratón lo mueve desde ahí.</summary>
+    public void BeginPlace(string definitionId, Hole at, float rotation)
+    {
+        BeginPlace(definitionId);
+        PlacingRotation = rotation;
+        if (Board.IsValid(at)) Ghost = AutoPlace3D.PlacementAt(Board, _catalog.Get(definitionId), "?", at, rotation);
+        Revision++;
     }
 
     public void BeginWire()
@@ -448,6 +459,8 @@ public sealed class EditorSession
         if (warning != HoverWarning) { HoverWarning = warning; Revision++; }
         var interactive = Mode == EditorMode.Select && Pick(ray) is { } picked && Definition(picked).IsInteractive ? picked : null;
         if (interactive != HoverInteractive) { HoverInteractive = interactive; Revision++; }
+        var probe = warning is null && Mode is not (EditorMode.Place or EditorMode.Move) ? ProbeUnder(ray) : null;
+        if (probe != HoverProbe) { HoverProbe = probe; Revision++; }
         var hover = HoleAt(ray, HolePickRadius);
         // Si cabe se decide solo al cambiar de hueco o de fantasma: mira todas las patas clavadas (caro con muchas piezas).
         if (hover != HoverHole || ghostMoved)
@@ -646,6 +659,24 @@ public sealed class EditorSession
         }
     }
 
+    /// <summary>La pata (su componente) o el cable (el primer componente de su red, como <see cref="Flows"/>) bajo el rayo, medido a masa; null sin instantánea o sin nada debajo.</summary>
+    private Measurement? ProbeUnder(Ray ray)
+    {
+        if (Live.Snapshot is not { } snap) return null;
+        Terminal terminal;
+        if (TerminalAt(ray) is { Pin: { } pin }) terminal = Terminal.Of(pin);
+        else if (PickWire(ray) is { } id) terminal = Views.Layout.Wires.First(w => w.Id == id).A;
+        else return null;
+        IEnumerable<PinRef> pins = terminal.Pin is { } p ? [p] : AutoPlace3D.Nets(Views.Circuit, Views.Layout, _catalog).PinsOf(terminal);
+        double? volts = null, amps = null;
+        foreach (var candidate in pins)
+        {
+            volts ??= snap.Voltage(candidate);
+            if (amps is null && (terminal.Pin is not null || snap.Current(candidate.Component) != 0)) amps = Math.Abs(snap.Current(candidate.Component));
+        }
+        return volts is null ? null : new Measurement(volts, amps, null);
+    }
+
     /// <summary>Cable a medias, del primer terminal al ratón; null si no hay.</summary>
     public SceneWire? PendingWire()
     {
@@ -725,6 +756,36 @@ public sealed class EditorSession
         if (Guide is not { } g || GuideStep >= g.Steps.Count - 1 || GuideProgress is not { } p || !p.Done[GuideStep]) return false;
         GuideStep++;
         Revision++;
+        return true;
+    }
+
+    public bool GuidePrevious()
+    {
+        if (Guide is null || GuideStep == 0) return false;
+        GuideStep--;
+        Revision++;
+        return true;
+    }
+
+    public void GuideReset()
+    {
+        GuideStep = 0;
+        Revision++;
+    }
+
+    /// <summary>«Colocar» del paso actual: el fantasma sobre el hueco sugerido con el giro del paso o, sin hueco, la pieza ya colocada junto a la placa y seleccionada. False si el paso no es de colocar.</summary>
+    public bool GuidePlace()
+    {
+        if (Guide is not { } g || GuideStep >= g.Steps.Count || g.Steps[GuideStep] is not { Kind: GuideStepKind.Place, DefinitionId: { } id } step) return false;
+        if (step.SuggestedHole is { } text)
+        {
+            BeginPlace(id, Guides.GuideStep.ParseHole(text), step.Rotation);
+            return true;
+        }
+        Cancel();
+        Select(Views.AddComponent(id));
+        SelectedWire = null;
+        Changed();
         return true;
     }
 
@@ -953,20 +1014,36 @@ public sealed class EditorSession
 
     private int _analysisVersion, _appliedVersion;
     private readonly object _analysisLock = new();
+    private GuideCache? _guideCache;
 
-    /// <summary>Avisos y progreso de guía en un Task sobre la instantánea JSON del montaje (la siguiente edición muta el Assembly en el sitio). Cada cambio sube la versión: el cálculo que la ve superada se abandona y un resultado viejo nunca pisa uno más nuevo.</summary>
+    /// <summary>Lo que decidió el último progreso: las redes solo cambian con ElectricalVersion, y aparte cuentan los colores de los cables y si hay errores.</summary>
+    private sealed record GuideCache(Guide Guide, CircuitViews Views, int Electrical, string Colors, bool Errors, GuideProgress Progress);
+
+    /// <summary>Avisos y progreso de guía en un Task sobre la instantánea JSON del montaje (la siguiente edición muta el Assembly en el sitio). Cada cambio sube la versión: el cálculo que la ve superada se abandona y un resultado viejo nunca pisa uno más nuevo. El progreso se reutiliza mientras no cambie nada de lo que mira.</summary>
     private void AnalyzeWarnings()
     {
         _warningsVersion = Views.WarningsVersion;
         int version = Interlocked.Increment(ref _analysisVersion);
         string json = Views.Snapshot;
         var guide = Guide;
+        var views = Views;
+        int electrical = Views.ElectricalVersion;
         Analysis = Task.Run(() =>
         {
             var a = AssemblyJson.Read(json);
             if (version != Volatile.Read(ref _analysisVersion)) return;
             var warnings = CircuitAnalysis.Warnings(a.Circuit, _catalog, a.Layout3D);
-            var progress = guide is { } g ? GuideRunner.Evaluate(g, a.Circuit, _catalog) : null;
+            GuideProgress? progress = null;
+            if (guide is { } g)
+            {
+                string colors = string.Join(",", a.Layout3D.Wires.Select(w => w.Color));
+                bool errors = warnings.Any(w => w.Severity == Severity.Error);
+                var cache = _guideCache;
+                progress = cache is not null && ReferenceEquals(cache.Guide, g) && ReferenceEquals(cache.Views, views) && cache.Electrical == electrical && cache.Colors == colors && cache.Errors == errors
+                    ? cache.Progress
+                    : GuideRunner.Evaluate(g, a.Circuit, _catalog, a.Layout3D, warnings);
+                _guideCache = new GuideCache(g, views, electrical, colors, errors, progress);
+            }
             lock (_analysisLock)
             {
                 if (version < _appliedVersion) return;

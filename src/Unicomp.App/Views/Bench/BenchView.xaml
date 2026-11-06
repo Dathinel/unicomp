@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Banco (fila inferior, plegable): Multímetro · Osciloscopio · Materiales. El multímetro completo y el osciloscopio llegan en C4 y D2. -->
+<!-- Banco (fila inferior, plegable): Multímetro · Osciloscopio · Materiales. El osciloscopio llega en D2. -->
 <UserControl
     x:Class="Unicomp.App.Views.Bench.BenchView"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
@@ -22,14 +22,35 @@
             </Grid>
             <Grid Grid.Row="1" Padding="12,8">
                 <StackPanel x:Name="MultimeterPage" Spacing="4">
-                    <TextBlock x:Name="ReadingText" Text="—" Style="{StaticResource ReadoutTextStyle}" />
-                    <TextBlock Text="Medir (M): clic en un hueco o pin para cada punta; Ω solo con la simulación en pausa." Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" />
+                    <StackPanel x:Name="ModeStrip" Orientation="Horizontal" Spacing="12">
+                        <RadioButton Content="V" Tag="volts" GroupName="MeterMode" IsChecked="True" Checked="OnModeChecked" AutomationProperties.Name="Voltios" />
+                        <RadioButton Content="A" Tag="amps" GroupName="MeterMode" Checked="OnModeChecked" AutomationProperties.Name="Amperios" />
+                        <RadioButton Content="Ω" Tag="ohms" GroupName="MeterMode" Checked="OnModeChecked" AutomationProperties.Name="Ohmios" />
+                        <TextBlock x:Name="ProbeAText" Text="+ —" Style="{StaticResource LabelTextStyle}" VerticalAlignment="Center" AutomationProperties.Name="Punta positiva" />
+                        <TextBlock x:Name="ProbeBText" Text="− —" Style="{StaticResource LabelTextStyle}" VerticalAlignment="Center" AutomationProperties.Name="Punta negativa" />
+                    </StackPanel>
+                    <TextBlock x:Name="ReadingText" Text="—" Style="{StaticResource ReadoutTextStyle}" AutomationProperties.Name="Lectura del multímetro" />
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <TextBox x:Name="NoteBox" PlaceholderText="Etiqueta (caída en R1)" AutomationProperties.Name="Etiqueta de la medida" />
+                        <Button x:Name="NoteButton" Content="Anotar medida" Tag="sim.noteMeasurement" Click="OnActionClick" IsEnabled="False" />
+                        <TextBlock x:Name="NotedText" Style="{StaticResource CaptionTextStyle}" VerticalAlignment="Center" />
+                    </StackPanel>
+                    <TextBlock Text="Medir (M): clic en un hueco o pin para cada punta; Ω solo con la simulación en pausa. Simulando, pasa el ratón por un cable o una pata para ver V e I." Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" />
                 </StackPanel>
                 <TextBlock x:Name="OscilloscopePage" Text="El osciloscopio llega en la ronda D." Style="{StaticResource PlaceholderTextStyle}" VerticalAlignment="Center" Visibility="Collapsed" />
-                <StackPanel x:Name="BomPage" Spacing="8" Visibility="Collapsed">
-                    <TextBlock x:Name="BomText" Style="{StaticResource BodyTextStyle}" />
-                    <Button Content="Exportar CSV…" HorizontalAlignment="Left" Tag="file.exportBom" Click="OnActionClick" />
-                </StackPanel>
+                <Grid x:Name="BomPage" RowSpacing="8" Visibility="Collapsed">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="*" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+                    <ScrollViewer>
+                        <Grid x:Name="BomTable" ColumnSpacing="16" RowSpacing="2" HorizontalAlignment="Left" AutomationProperties.Name="Lista de materiales" />
+                    </ScrollViewer>
+                    <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="8">
+                        <Button Content="Copiar como tabla" Tag="file.copyBom" Click="OnActionClick" />
+                        <Button Content="Exportar CSV…" Tag="file.exportBom" Click="OnActionClick" />
+                    </StackPanel>
+                </Grid>
             </Grid>
         </Grid>
     </Border>

@@ -140,6 +140,54 @@ public class LiveSimulationTests
     }
 
     [Fact]
+    public void Sonda_al_pasar_por_cable_o_pata_da_V_e_I_solo_con_instantanea()
+    {
+        var s = new EditorSession(TestCatalog.Create());
+        s.BeginPlace("resistencia_330");
+        s.MoveCursor(Over(new Hole("c", 10)));
+        s.Click(Over(new Hole("c", 10)));
+        s.BeginPlace("led_5mm_rojo");
+        s.MoveCursor(Over(new Hole("c", 20)));
+        s.Click(Over(new Hole("c", 20)));
+        var supply = s.Views.AddComponent("fuente_dc");
+        s.Views.Connect3D(Terminal.Of(new PinRef(supply, "+")), Terminal.Of(new Hole("top+", 5)));
+        s.Views.Connect3D(Terminal.Of(new PinRef(supply, "-")), Terminal.Of(new Hole("top-", 5)));
+        s.Views.Connect3D(Terminal.Of(new Hole("top+", 8)), Terminal.Of(new Hole("a", 10)));
+        s.Views.Connect3D(Terminal.Of(new Hole("e", 14)), Terminal.Of(new Hole("e", 21)));
+        s.Views.Connect3D(Terminal.Of(new Hole("a", 20)), Terminal.Of(new Hole("top-", 16)));
+        s.ViewsChanged();
+        s.Settle();
+        string yellow = s.Views.Layout.Wires.Single(w => w.A == Terminal.Of(new Hole("e", 14))).Id;
+        var middle = s.Wires().Single(w => w.Id == yellow).Route.At(0.5f).ToNumerics();
+        var overWire = new Ray(middle + Vec3.UnitY * 0.2f, -Vec3.UnitY);
+
+        // Sin instantánea no hay sonda, aunque el cable esté debajo.
+        s.MoveCursor(overWire);
+        Assert.Null(s.HoverProbe);
+
+        s.Live.Advance(0.5);
+        Assert.True(s.MoveCursor(overWire));
+        var wire = s.HoverProbe!;
+        Assert.InRange(wire.Amps!.Value, 9e-3, 11e-3);
+        Assert.NotNull(wire.Volts);
+        Assert.Contains(" V · ", wire.Text, StringComparison.Ordinal);
+        Assert.EndsWith("mA", wire.Text, StringComparison.Ordinal);
+
+        // La pata de la resistencia en c10 está a 5 V y lleva los mismos 10 mA; un hueco vacío no da nada.
+        s.MoveCursor(Over(new Hole("c", 10)));
+        var leg = s.HoverProbe!;
+        Assert.InRange(leg.Volts!.Value, 4.9, 5.1);
+        Assert.InRange(leg.Amps!.Value, 9e-3, 11e-3);
+        s.MoveCursor(Over(new Hole("c", 40)));
+        Assert.Null(s.HoverProbe);
+
+        // Colocando una pieza el globo no estorba.
+        s.BeginPlace("resistencia_330");
+        s.MoveCursor(overWire);
+        Assert.Null(s.HoverProbe);
+    }
+
+    [Fact]
     public void Avisos_con_icono_y_pulsador_que_se_alterna_con_clic()
     {
         var s = new EditorSession(TestCatalog.Create());

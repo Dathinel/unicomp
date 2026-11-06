@@ -210,9 +210,11 @@ internal sealed partial class MainWindow
             string wires = await SelfTestWiresAsync(dist);
             string legs = await SelfTestLegsAsync(dist);
             string bench = await SelfTestBenchAsync(Path.Combine(dist, "autoprueba-sin-banco.png"));
+            string probe = await SelfTestProbeAsync(dist);
             string unplaced = await SelfTestUnplacedAsync();
             string warnings = await SelfTestWarningsAsync(Path.Combine(dist, "autoprueba-avisos.png"));
-            string report = $"gpu: {Canvas.Assembly.AdapterName}\ncuadros: {Canvas.Assembly.FramesPainted}\ntriangulos: {Canvas.Assembly.Triangles}\nms: {_selfTest!.ElapsedMilliseconds}\npng: {width}x{height}\n{alpha}{notices}{views}{arrange}{_selfTestCatalog}{sheet}{thumbnails}{catalog}{autosave}{fc51}{theme}{inspector}{wires}{legs}{bench}{unplaced}{warnings}{_selfTestReport}";
+            string guides = SelfTestGuides();
+            string report = $"gpu: {Canvas.Assembly.AdapterName}\ncuadros: {Canvas.Assembly.FramesPainted}\ntriangulos: {Canvas.Assembly.Triangles}\nms: {_selfTest!.ElapsedMilliseconds}\npng: {width}x{height}\n{alpha}{notices}{views}{arrange}{_selfTestCatalog}{sheet}{thumbnails}{catalog}{autosave}{fc51}{theme}{inspector}{wires}{legs}{bench}{probe}{unplaced}{warnings}{guides}{_selfTestReport}";
             File.WriteAllText(Path.Combine(dist, "autoprueba.txt"), report);
             Environment.Exit(0);
         }
@@ -861,7 +863,64 @@ internal sealed partial class MainWindow
         return $"banco: Ctrl+B lo abre a {height} px (proporción {share:0.00}) y soltar el separador abajo lo cierra del todo conservándola; Medir lo reabre y con «Abrir el banco al medir» apagado no; captura sin banco {w}x{h}\n";
     }
 
-        /// <summary>
+    /// <summary>
+    /// C4: con instantánea de simulación, el cable bajo el ratón da V e I en el globo (captura con el banco en Multímetro y 12 V entre rieles);
+    /// «Anotar medida» guarda 12 V con etiqueta y hora y sobrevive a guardar y abrir el .unicomp; la lista de materiales en TSV tiene tres columnas.
+    /// </summary>
+    private async Task<string> SelfTestProbeAsync(string dist)
+    {
+        var session = Session!;
+        var views = session.Views;
+        static Ray Down(Vec3 p) => new(p + Vec3.UnitY * 0.1f, -Vec3.UnitY);
+        Invoke("view.assembly");
+        if (_settings.Current.BenchCollapsed) Invoke("view.bench");
+        Bench.ShowTab("multimetro");
+        session.Live.Advance(0.1);
+        Invoke("mode.measure");
+        foreach (var rail in new[] { "top+", "top-" }) session.Click(Down(session.Board.Position(new Hole(rail, 10)).ToNumerics()));
+        Measurement? probe = null;
+        foreach (var w in session.Wires())
+        {
+            session.MoveCursor(Down(w.Route.At(0.5f).ToNumerics()));
+            if (session.HoverProbe is { Volts: not null, Amps: not null } p) { probe = p; break; }
+        }
+
+        if (probe is null || session.Reading?.Volts is not double volts || Math.Abs(volts - 12) > 0.05)
+        {
+            throw new InvalidDataException($"Autoprueba: la sonda dio «{session.HoverProbe?.Text ?? "nada"}» sobre los cables y el multímetro {session.Reading?.Text ?? "nada"} entre rieles (se esperaban V e I, y 12 V).");
+        }
+
+        Canvas.Assembly.SyncHover();
+        Refresh();
+        await Task.Delay(300);
+        byte[] pixels = CaptureWindow(out int width, out int height);
+        File.WriteAllBytes(Path.Combine(dist, "autoprueba-sonda.png"), await PngImage.EncodeAsync(pixels, width, height));
+
+        string hint = Bench.NoteMeasurement("entre rieles");
+        var noted = views.Assembly.Measurements.LastOrDefault();
+        using var file = new MemoryStream();
+        Core.Serialization.UnicompFile.Save(file, views.Assembly, null);
+        file.Position = 0;
+        var reopened = Core.Serialization.UnicompFile.Load(file).Measurements.LastOrDefault();
+        string tsv = Core.Bom.BillOfMaterials.Tsv(Core.Bom.BillOfMaterials.Build(views.Circuit, views.Layout, views.Catalog));
+        File.WriteAllText(Path.Combine(dist, "autoprueba-materiales.tsv"), tsv, System.Text.Encoding.UTF8);
+        string[] rows = tsv.Split('\n', StringSplitOptions.RemoveEmptyEntries);
+        bool threeColumns = rows.Length > 1 && rows.All(r => r.Split('\t').Length == 3);
+        if (noted is null || noted.Reading.Volts is not double v || Math.Abs(v - 12) > 0.05 || noted.Note != "entre rieles" || noted.Time is null || reopened != noted || !threeColumns)
+        {
+            throw new InvalidDataException($"Autoprueba: anotar dejó «{hint}» ({noted?.Reading.Text}, etiqueta «{noted?.Note}», hora {noted?.Time}), reabierta igual {reopened == noted}, TSV de tres columnas {threeColumns}.");
+        }
+
+        // Todo como estaba: sin la anotación, sin puntas, sin globo y con el banco cerrado.
+        session.Undo();
+        Invoke("mode.cancel");
+        session.MoveCursor(new Ray(new Vec3(1, 1, 1), -Vec3.UnitY));
+        Canvas.Assembly.SyncHover();
+        Invoke("view.bench");
+        return $"sonda: globo «{probe.Text}» sobre un cable con instantánea; «{hint}» con hora {noted.Time:HH:mm:ss}, reabierta igual desde .unicomp; materiales TSV de {rows.Length} filas × 3 columnas; captura {width}x{height}\n";
+    }
+
+    /// <summary>
     /// B10: la Protoboard 400 con tres ESP32 desde Esquema → Montaje exige el aviso del InfoBar «N piezas sin sitio (…): colócalas a mano»
     /// con el botón «Colocar U2», que Unplaced tenga esas piezas y que pulsar «Colocar» arranque el fantasma (BeginPlace / BeginMove); después vuelve al montaje de siempre.
     /// </summary>
@@ -958,6 +1017,55 @@ internal sealed partial class MainWindow
         ShowInspectorTab();
         return $"avisos: «{text.Title}» con qué/por qué/cómo, arreglado con {resistor.Reference} en serie ({snapshot.Current(led) * 1000:0.0} mA, LED {snapshot.Leds[led].State}); captura {w}x{h}\n";
     }
+
+    /// <summary>
+    /// C2, al final y sobre un montaje vacío por guía: cada una de las instaladas se termina haciendo solo lo que el panel
+    /// ofrece («Colocar», cablear lo que el paso pide con su color, «Siguiente»), y el validador señala los 5 fallos de una
+    /// guía sembrada con su línea (Guía › Validar guía…).
+    /// </summary>
+    private string SelfTestGuides()
+    {
+        var session = Session!;
+        var installed = Views.Catalog.Logic.GuideIndex.Installed(EditorServices.GuidesDirectory);
+        var titles = new List<string>();
+        foreach (var entry in installed)
+        {
+            session.Clear();
+            var guide = GuideJson.ReadFile(entry.Path);
+            int reached = Views.Guide.Logic.GuideReplay.Run(session, guide);
+            var progress = session.GuideProgress;
+            if (progress is null || !progress.Complete || reached != guide.Steps.Count - 1 || progress.Extra.Count != 0)
+            {
+                throw new InvalidDataException($"Autoprueba: «{guide.Title}» llegó al paso {reached + 1} de {guide.Steps.Count} siguiendo solo el panel (completa {progress?.Complete}, falta {string.Join("; ", progress?.Missing ?? [])}, sobra {string.Join("; ", progress?.Extra ?? [])}).");
+            }
+
+            titles.Add($"{guide.Title} ({guide.Steps.Count} pasos)");
+        }
+
+        var errors = GuideValidator.Validate(SeededBrokenGuide, session.Views.Catalog, session.Views.Layout.Board ?? BreadboardKind.Points830);
+        if (errors.Count != 5 || errors.Any(e => e.Line <= 0))
+        {
+            throw new InvalidDataException($"Autoprueba: el validador dio {errors.Count} fallos sobre la guía sembrada ({string.Join(" | ", errors)}): se esperaban 5 con línea.");
+        }
+
+        return $"guias: {installed.Count} instaladas terminadas siguiendo solo el panel ({string.Join(" · ", titles)}); validador: 5 fallos con línea\n";
+    }
+
+    // Guía rota a propósito contra el catálogo real: un componente que no existe, un hueco fuera de la 830, una referencia sin colocar, un pin inventado y un color fuera de la paleta.
+    private const string SeededBrokenGuide = """
+        {
+          "title": "Rota a propósito",
+          "steps": [
+            { "kind": "Place", "text": "LED que no existe.", "reference": "D1", "definitionId": "led_inventado" },
+            { "kind": "Place", "text": "Resistencia fuera.", "reference": "R1", "definitionId": "Resistencia_330", "suggestedHole": "c99" },
+            { "kind": "Place", "text": "Fuente.", "reference": "V1", "definitionId": "Fuente_12V_5A" },
+            { "kind": "Connect", "text": "Sin colocar.", "from": "R9.1", "to": "V1.+V1" },
+            { "kind": "Connect", "text": "Pin inventado.", "from": "R1.2", "to": "V1.X" },
+            { "kind": "Connect", "text": "Color raro.", "from": "R1.1", "to": "V1.-V1", "color": "fucsia" },
+            { "kind": "Check", "text": "Fin." }
+          ]
+        }
+        """;
 
     /// <summary>La ventana tal como la compone Windows (PrintWindow con el SwapChainPanel incluido): no depende de qué haya encima.</summary>
     private byte[] CaptureWindow(out int width, out int height)

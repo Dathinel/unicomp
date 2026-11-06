@@ -1,5 +1,6 @@
 using Unicomp.Core.Catalog;
 using Unicomp.Core.Circuit;
+using Unicomp.Core.Editor;
 using Unicomp.Core.Geometry;
 using Unicomp.Core.Nets;
 using Unicomp.Core.Serialization;
@@ -43,6 +44,28 @@ public class SerializationTests
 
         var future = json.Replace($"\"version\": {FormatVersion.Current}", $"\"version\": {FormatVersion.Current + 1}", StringComparison.Ordinal);
         Assert.Throws<System.Text.Json.JsonException>(() => AssemblyJson.Read(future));
+    }
+
+    [Fact]
+    public void Noted_measurement_survives_save_and_open_with_its_time_and_label()
+    {
+        var views = new CircuitViews(TestCatalog.Create());
+        var r = views.AddComponent("resistencia_330", anchor3D: new Hole("c", 10));
+        var noted = new NotedMeasurement(Terminal.Of(new PinRef(r, "1")), Terminal.Of(new Hole("a", 24)), new Measurement(null, 0.0102, null), "I por R1", new DateTime(2026, 11, 1, 10, 30, 15, 123));
+        views.AddMeasurement(noted);
+
+        using var file = new MemoryStream();
+        UnicompFile.Save(file, views.Assembly, null);
+        file.Position = 0;
+        Assert.Equal(noted, Assert.Single(UnicompFile.Load(file).Measurements));
+
+        // Una medida guardada antes de C4 no trae hora: se lee con Time null.
+        var json = AssemblyJson.Write(views.Assembly);
+        Assert.Contains("\"time\": \"2026-11-01T10:30:15.123\"", json, StringComparison.Ordinal);
+        var old = AssemblyJson.Read(System.Text.RegularExpressions.Regex.Replace(json, ",\\s*\"time\": \"[^\"]*\"", ""));
+        var back = Assert.Single(old.Measurements);
+        Assert.Null(back.Time);
+        Assert.Equal("I por R1", back.Note);
     }
 
     [Fact]

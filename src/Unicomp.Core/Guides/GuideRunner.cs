@@ -1,7 +1,9 @@
 using Unicomp.Core.Catalog;
 using Unicomp.Core.Circuit;
+using Unicomp.Core.Layout3D;
 using Unicomp.Core.Nets;
 using Unicomp.Core.Sync;
+using Unicomp.Core.Warnings;
 
 namespace Unicomp.Core.Guides;
 
@@ -20,7 +22,8 @@ public sealed record GuideProgress(
 /// <summary>Compara redes, no posiciones: cada referencia de la guía se empareja con una pieza del alumno del mismo componente, la que más conexiones esperadas cumpla.</summary>
 public static class GuideRunner
 {
-    public static GuideProgress Evaluate(Guide guide, Circuit.Circuit circuit, ComponentCatalog catalog)
+    /// <summary>Con <paramref name="layout"/>, un «conectar» con color solo se cumple si algún cable físico de esa red lo lleva; con <paramref name="warnings"/>, el paso «comprobar» no pasa mientras haya errores.</summary>
+    public static GuideProgress Evaluate(Guide guide, Circuit.Circuit circuit, ComponentCatalog catalog, Layout3D.Layout3D? layout = null, IReadOnlyList<CircuitWarning>? warnings = null)
     {
         ArgumentNullException.ThrowIfNull(guide);
         ArgumentNullException.ThrowIfNull(circuit);
@@ -63,16 +66,35 @@ public static class GuideRunner
             if (!expectedNets.Same(new PinRef(ga, w.A.Pin), new PinRef(gb, w.B.Pin))) extra.Add($"Sobra el cable {w.A} → {w.B}.");
         }
 
+        // El color pedido lo tiene que llevar algún cable físico de la red que une los dos pines.
+        var physical = layout is null ? null : AutoPlace3D.Nets(circuit, layout, catalog);
+        bool Colored(GuideStep step)
+        {
+            if (step.Color is not { } color || layout is null) return true;
+            var a = GuideStep.ParsePin(step.From!);
+            var pin = new PinRef(mapping[a.Component], a.Pin);
+            return layout.Wires.Any(w => w.Color == color && physical!.PinsOf(w.A).Contains(pin));
+        }
+
         var done = new List<bool>();
         var missing = new List<string>();
+        bool errors = warnings?.Any(w => w.Severity == Severity.Error) ?? false;
         foreach (var step in guide.Steps)
         {
-            var ok = step.Kind switch
+            bool ok;
+            switch (step.Kind)
             {
-                GuideStepKind.Place => mapping.ContainsKey(step.Reference!),
-                GuideStepKind.Connect => Linked(GuideStep.ParsePin(step.From!), GuideStep.ParsePin(step.To!)),
-                _ => done.All(d => d) && extra.Count == 0,
-            };
+                case GuideStepKind.Place:
+                    ok = mapping.ContainsKey(step.Reference!);
+                    break;
+                case GuideStepKind.Connect:
+                    ok = Linked(GuideStep.ParsePin(step.From!), GuideStep.ParsePin(step.To!));
+                    if (ok && !Colored(step)) { ok = false; extra.Add($"El cable de {step.From} a {step.To} tiene que ser {step.Color}."); }
+                    break;
+                default:
+                    ok = done.All(d => d) && extra.Count == 0 && !errors;
+                    break;
+            }
             done.Add(ok);
             if (!ok && step.Kind != GuideStepKind.Check) missing.Add(step.Text);
         }

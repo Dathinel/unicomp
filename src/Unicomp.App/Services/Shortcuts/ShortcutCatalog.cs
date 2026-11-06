@@ -43,6 +43,7 @@ public static class ShortcutCatalog
         A("file.exportPng", "Exportar PNG del montaje…"),
         A("file.exportSvg", "Exportar SVG del esquema…"),
         A("file.exportBom", "Exportar materiales CSV…"),
+        A("file.copyBom", "Copiar materiales como tabla"),
         A("file.exportMeasurements", "Exportar medidas CSV…"),
         A("file.report", "Informe…", "Ctrl+I"),
         A("file.preferences", "Preferencias…", "Ctrl+,"),
@@ -111,11 +112,13 @@ public static class ShortcutCatalog
         A("sim.speedMax", "Velocidad: lo más rápido"),
         A("sim.flow", "Animar corriente", "I"),
         A("sim.sound", "Sonido"),
+        A("sim.noteMeasurement", "Anotar medida"),
 
         A("guide.open", "Abrir guía…"),
         A("guide.next", "Paso siguiente", "Ctrl+→"),
         A("guide.previous", "Paso anterior", "Ctrl+←"),
         A("guide.reset", "Reiniciar guía"),
+        A("guide.showWhere", "Mostrar dónde va lo del paso"),
         A("guide.validate", "Validar guía…"),
 
         A("help.userGuide", "Guía de usuario"),

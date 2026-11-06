@@ -12,6 +12,7 @@ public static class PreferencesDraft
     [
         (AppSettings.GraphiteTheme, "Grafito"), (AppSettings.LightTheme, "Claro"),
         (AppSettings.FollowWindowsTheme, "Seguir a Windows"), (AppSettings.HighContrastTheme, "Alto contraste"),
+        (AppSettings.CreamTheme, "Crema"), (AppSettings.MidnightTheme, "Medianoche"),
     ];
 
     public static IReadOnlyList<(string Label, double Speed)> Speeds { get; } =
