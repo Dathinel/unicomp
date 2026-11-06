@@ -2,6 +2,14 @@
 
 Límites conocidos y hallazgos de revisión sin arreglar. Se quitan al cerrarlos; lo cerrado va a `CHANGELOG.md`.
 
+## Tras la validación por pieza (6-nov)
+
+- Comportamientos diferidos por necesitar diseño propio, no porque falten ganas: sensores con estímulo (DHT11, DHT22, HC-SR04, MPU6050, TCRT5000 y su placa x5, HC-SR501, FC-51, KY-003, VL53L0X, Joystick_KY-023), pantallas (LCD_1602, OLED_0.96), DS3231, servos y paso a paso con su driver (28BYJ-48 + placa ULN2003, NEMA17, A4988, TMC2208, PCA9685, encoder del JGA25) y los teclados matriciales 4x4 (necesitan una forma de pulsar teclas en el 3D — decisión de interfaz para Daniel).
+- NEMA17_17HS4401 tiene un solo pin en el modelo (`JST`): sus dos bobinas no se pueden simular hasta reexportarlo con las patas eléctricas.
+- Portafusibles_ATO_x4: cuatro fusibles que comparten `IN`; pide un compuesto (4 fusibles) todavía sin hacer.
+- Matices de metadatos vistos al auditar contra hoja de datos: ESP32 usa el máximo absoluto por pin (40 mA; lo recomendado es ~20 mA), `Diodo_Zener_1N4733` no tiene `maxCurrent` (≈0,18 A para 1 W), `Motor_TT_1-48` usa corriente de marcha (el pico de bloqueo es ~3 veces mayor, importa para el aviso de sobrecorriente), `Bombillo_9V_E10` 0,1 A y `Motor_DC_JGA25-370_encoder` 12 V/1 A son valores típicos por confirmar contra la pieza física (etiqueta/multímetro).
+- Puentes internos (`bonds`) por añadir en la siguiente exportación: `Reparto_I2C` (sus cuatro líneas) y `Placa_GVS_30P/38P` (GND, 3V3, 5V, rail V, jacks de alimentación y cada `Gn.S` con su `esp.Gn`).
+
 ## Tras la revisión del 31-oct (tabla completa en `revision-fases-0-3.md`)
 
 - Seis módulos con los headers a lo largo de z (A4988, TB6612FNG, TMC2208, Lector_microSD, DS3231, TCRT5000_x5_linea) se quedan `SIN HUELLA` con el exportador nuevo: girarlos en Blender o aceptar huellas giradas en `huella()`.
