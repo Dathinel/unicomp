@@ -100,4 +100,52 @@ UNICOMP_NGSPICE=D:\cosas uni\Micros\instalados\ngspice\Library\bin\ngspice_con.e
 
 ## Resultados
 
-Pendiente de la primera ejecución completa.
+Primera ejecución completa (ngspice 38, `ngspice_con.exe -b`, .op y .tran con `uic`): **17 circuitos, 16 comparables, los 16 dentro del criterio** (0,1 % / 1 µV / 1 nA en continua; 1 % en transitorio). Unicomp converge en todos, incluido el astable.
+
+### Continua (`.op`)
+
+| # | Circuito | Magnitud | ngspice | Unicomp | Δ | ¿Pasa? |
+|---|---|---|---|---|---|---|
+| 1 | Divisor 9 V, 1k+2k | v(2) | 6,000000 V | 5,999999996 V | 4 nV | sí |
+|   |   | i(v1) | −3,000 mA | −3,000 mA | <1 nA | sí |
+| 2 | Red de 5 resistencias | v(2) | 9,709797 V | 9,709797 V | <1 µV | sí |
+|   |   | v(3) | 8,969645 V | 8,969645 V | <1 µV | sí |
+| 3a | Wheatstone equilibrado | v(2)=v(3) | 2,500000 V | 2,500000 V | ~0 | sí |
+|    |   | i(puente) | 0 | 0 | ~0 | sí |
+| 3b | Wheatstone −1 % | v(2) | 2,506203 V | 2,506203 V | <1 µV | sí |
+|    |   | i(puente) | −12,41 µA | −12,41 µA | <1 nA | sí |
+| 4 | Dos fuentes (superposición) | v(2) | 3,000000 V | 3,000000 V | ~0 | sí |
+| 5 | Carga 1 GΩ frente a Gmin | v(2) | 5,000000 V | 5,000000 V | <1 µV | sí |
+| 6 | Diodo 5 V − 1k | v(2) | 0,692543 V | 0,692490 V | 53 µV | sí |
+|   |   | @d1[id] | 4,307457 mA | 4,307511 mA | 54 nA | sí |
+| 7 | LED rojo | v(2) | 1,763299 V | 1,763165 V | 134 µV | sí |
+|   | LED amarillo | v(2) | 1,960071 V | 1,959923 V | 148 µV | sí |
+|   | LED verde | v(2) | 2,156631 V | 2,156467 V | 164 µV | sí |
+|   | LED azul | v(2) | 2,940028 V | 2,939808 V | 220 µV | sí |
+|   | LED blanco | — | **no comparable** (ver abajo) | 3,134671 V / 5,65 mA | — | n/a |
+| 8 | Zener en inversa, 10 V | v(2) | 5,095897 V | 5,095844 V | 53 µV | sí |
+|   |   | i(vz) | 4,904 mA | 4,904 mA | <1 nA | sí |
+|   | Zener 4 V (< Vz) | v(2) | 4,000000 V | 4,000000 V | ~0 | sí |
+| 9 | BJT NPN activa | v(c)/v(b) | 2,846272 / 0,692543 V | 2,846245 / 0,692490 V | <55 µV | sí |
+|   |   | @q1[ic] / @q1[ib] | 4,307 mA / 43,07 µA | 4,307 mA / 43,07 µA | <0,1 % | sí |
+|   | BJT NPN saturación | v(c) | 0,089862 V | 0,089855 V | 7 µV | sí |
+| 10 | BJT PNP (polaridad invertida) | v(c)/v(b) | −2,846270 / −0,692543 V | −2,846245 / −0,692490 V | <55 µV | sí |
+| 11 | NMOS cortado (Vg=1) | id | ~0 | ~0 | ~0 | sí |
+|    | NMOS lineal (Vg=5, Rd=1k) | v(d) | 0,016655 V | 0,016655 V | <1 µV | sí |
+|    | NMOS saturación (Rd=10 Ω) | @m1[id] | −473,684 mA | −473,684 mA | ~0 | sí |
+| 12 | PMOS cortado / conduciendo | v(d), id | iguales | iguales | <1 µV | sí |
+| 13 | Potenciómetro 25 % / 50 % / 75 % | v(cursor) | 3,75 / 2,50 / 1,25 V | igual | <1 µV | sí |
+
+### Transitorio (`.tran`, trapezoidal, mismo paso)
+
+| # | Circuito | Resultado |
+|---|---|---|
+| 14 | RC 1k·100 µF, escalón 5 V | v(2) e i(v1) en 0,1/0,5/1/3/5 τ dentro del 1 % |
+| 15 | RL 1k·1 H, escalón 5 V | v(2) e i(v1) en 0,1/0,5/1/3/5 τ dentro del 1 % |
+| 16 | Rectificador media onda | rizado v(2) dentro del 1 % en 7 instantes del régimen |
+| 17 | Astable dos BJT | **Unicomp converge** en los 2500 pasos; v(2),v(3) dentro del 1 % en los instantes comparados |
+
+### Diferencias legítimas de modelo (no comparables)
+
+- **LED blanco (IS ≈ 3e-29):** el modelo `D` de ngspice no resuelve esta saturación tan baja: con `IS` entre 1e-29 y 3,14e-29 devuelve siempre la misma solución (v=3,0677 V, i=5,855 mA) que no es el punto de Shockley (a ese `IS` y ~5,8 mA corresponde `Vd = 0,0517·ln(I/IS) ≈ 3,10 V`), y con `IS=5e-29` converge a ~0 V sin conducir. Es el mismo tipo de punto fijo espurio que ya se corrigió en Unicomp (commit `58c4e43`): aquí es **ngspice** el que no puede representar el dispositivo, así que el caso deja de ser comparable. Unicomp queda cubierto por la prueba analítica `SemiconductorsTests.Cada_color_de_Led…` (blanco: 3,135 V, 5,65 mA, que cuadra con la cuenta a mano).
+- **Corriente del diodo del rectificador en un instante:** el pulso de conducción dura ~0,5 ms y ngspice adapta el paso por debajo del tope, así que la fila más cercana de `wrdata` puede caer fuera del pulso. Se compara el rizado en `v(2)`, que es lo que pide la batería.
