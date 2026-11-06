@@ -292,4 +292,19 @@ public class AuditRegresionTests
         Assert.True(s.Simulator.Converged);
     }
 
+    // ---------- M16: Edit revierte si el cambio falla ----------
+
+    [Fact]
+    public void Edit_que_falla_deja_el_montaje_como_estaba()
+    {
+        var views = new CircuitViews(TestCatalog.Create());
+        var before = views.Snapshot;
+        // Colocar en un hueco que no existe: la pieza se añade y Plug lanza; sin reversión quedaría a medias.
+        Assert.ThrowsAny<Exception>(() => views.AddComponent("resistencia_330", anchor3D: new Hole("a", 70)));
+        Assert.Empty(views.Circuit.Components);
+        Assert.Empty(views.Layout.Placements);
+        Assert.Equal(before, views.Snapshot);
+        Assert.False(views.History.CanUndo);
+    }
+
 }

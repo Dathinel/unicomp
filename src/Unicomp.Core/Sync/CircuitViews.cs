@@ -343,14 +343,24 @@ public sealed class CircuitViews(ComponentCatalog catalog, Assembly assembly)
             Layout.Wires[i] = Layout.Wires[i] with { A = Follow(Layout.Wires[i].A), B = Follow(Layout.Wires[i].B) };
     }
 
-    /// <summary>Cada edición es un salto entre dos instantáneas de montaje.json: deshacer y rehacer son exactos.</summary>
+    /// <summary>Cada edición es un salto entre dos instantáneas de montaje.json: deshacer y rehacer son exactos. Si el cambio o la reconciliación fallan, la instantánea previa se restaura antes de relanzar (M16): nunca queda un estado a medias.</summary>
     private void Edit(string label, bool from3D, Action apply, bool visual = false, bool warnings = false)
     {
         Notice = null;
         var before = AssemblyJson.Write(Assembly);
         var beforePending = _schematicPending;
-        apply();
-        Reconcile(from3D);
+        try
+        {
+            apply();
+            Reconcile(from3D);
+        }
+        catch
+        {
+            Assembly = AssemblyJson.Read(before);
+            _snapshot = before;
+            _schematicPending = beforePending;
+            throw;
+        }
         var after = AssemblyJson.Write(Assembly);
         var afterPending = _schematicPending;
         History.Execute(label,
