@@ -74,8 +74,9 @@ public class CircuitAnalysisTests
         Assert.Contains("pin 2", half.Message, StringComparison.Ordinal);
         Assert.Equal(u, Assert.Single(warnings, w => w.Code == "DIP_CANAL").ComponentId);
         Assert.Equal(2, warnings.Count);
-        // Bien montados (resistencia desde a10, DIP cruzando de e a f) no hay nada que avisar.
-        views.Place3D(r, new Hole("a", 10), 90);
+        // Bien montados (resistencia desde a10 a lo largo de la fila, DIP cruzando de e a f) no hay nada que avisar.
+        // A 90° sus patas caerían en la misma tira (a10-e10) y sería PIEZA_PUENTEADA.
+        views.Place3D(r, new Hole("a", 10));
         views.Place3D(u, new Hole("e", 20));
         Assert.Empty(CircuitAnalysis.Warnings(views.Circuit, views.Catalog, views.Layout));
     }

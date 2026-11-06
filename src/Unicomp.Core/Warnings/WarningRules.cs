@@ -106,6 +106,26 @@ public static class WarningRules
                 result.Add(new("DIP_CANAL", c.Id, $"{c.Id} no cruza el canal central: sus pines enfrentados quedan en corto", Severity.Error));
             if (c.Definition.Electrical.Model == ElectricalModel.Supply && !c.Definition.Pins.Any(p => p.Role == PinRole.Ground))
                 result.Add(new("FUENTE_SIN_GND", c.Id, $"La fuente {c.Id} no tiene pin de masa: sus salidas no tienen referencia y no se simulan", Severity.Error));
+            // Dos patas de la misma pieza en la misma red la dejan puentada (los enlaces internos del catálogo, los pines repetidos de los módulos y los conductores, que unen sus pines a propósito, no cuentan).
+            if (c.Definition.Electrical.Model is not (ElectricalModel.Module or ElectricalModel.Microcontroller or ElectricalModel.None or ElectricalModel.Supply
+                or ElectricalModel.Wire or ElectricalModel.Fuse or ElectricalModel.Inductor or ElectricalModel.Switch))
+            {
+                var index = new Dictionary<string, int>();
+                for (var i = 0; i < c.Pins.Count; i++) index.TryAdd(c.Pins[i].Pin, i);
+                var bonded = new UnionFind(c.Pins.Count);
+                foreach (var bond in c.Definition.Bonds ?? [])
+                {
+                    int? first = null;
+                    foreach (var name in bond)
+                        if (index.TryGetValue(name, out var i)) { if (first is int f) bonded.Union(f, i); else first = i; }
+                }
+                var byNet = new Dictionary<int, List<string>>();
+                foreach (var p in c.Pins)
+                    if (p.Net is int n && index.ContainsKey(p.Pin)) { var r = zero.Find(n); (byNet.TryGetValue(r, out var l) ? l : byNet[r] = []).Add(p.Pin); }
+                foreach (var (_, pins) in byNet)
+                    if (pins.Count > 1 && !pins.Skip(1).All(p => bonded.Same(index[pins[0]], index[p])))
+                        result.Add(new("PIEZA_PUENTEADA", c.Id, $"Las patas {string.Join(" y ", pins)} de {c.Id} quedan en la misma red: la pieza está puentada y no hace nada", Severity.Warning));
+            }
             foreach (var p in c.Pins)
             {
                 if (!p.Seated) result.Add(new("PIN_A_MEDIAS", c.Id, $"El pin {p.Pin} de {c.Id} no está metido en un hueco", Severity.Warning));

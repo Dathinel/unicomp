@@ -253,4 +253,18 @@ public class AuditRegresionTests
         Assert.InRange(s.Simulator.Voltage(s.Nodes.Node(new PinRef("D1", "K"))), 4.5, 5.8);
     }
 
+    // ---------- M5 + M10 + M18: pieza puentada, LED RGB y valor ≤ 0 ----------
+
+    [Fact]
+    public void Dos_patas_de_la_misma_pieza_en_una_red_avisan()
+    {
+        var res = Def("r", ElectricalModel.Resistor, Pin("1"), Pin("2"));
+        var led = Def("led", ElectricalModel.Led, Pin("A", PinRole.Anode), Pin("K", PinRole.Cathode));
+        var pulsador = Def("pulsador", ElectricalModel.Switch, Pin("1"), Pin("2"), Pin("3"), Pin("4")) with { Bonds = [["1", "3"], ["2", "4"]] };
+        Assert.Contains("PIEZA_PUENTEADA", Codes(Place("R1", res, 1, 1)));
+        Assert.Contains("PIEZA_PUENTEADA", Codes(Place("D1", led, 1, 1)));
+        // Las patas ya unidas por dentro (1-3) no avisan; el 2-4 en la misma red es el otro contacto cerrado, tampoco.
+        Assert.DoesNotContain("PIEZA_PUENTEADA", Codes(Place("S1", pulsador, 1, 1, 1, 1)));
+    }
+
 }
