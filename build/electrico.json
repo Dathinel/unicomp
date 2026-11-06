@@ -43,11 +43,7 @@
    "re:^G\\d+$": {"role": "Bidirectional", "maxVoltage": 3.3}, "re:^G(34|35|36|39)$": {"role": "Input", "maxVoltage": 3.3},
    "EN": {"role": "Input", "maxVoltage": 3.3}, "RX": {"role": "Input", "maxVoltage": 3.3}, "TX": {"role": "Output"},
    "re:^(CLK|CMD|SD\\d)$": {"role": "Bidirectional", "maxVoltage": 3.3}}},
- "re:^Placa_GVS_": {"aliases": ["expansión", "base"], "model": "Module", "pins": {
-   "re:\\.G$": {"role": "Ground"}, "re:\\.V$": {"role": "PowerOut", "nominalVoltage": 5}, "re:^5V\\.\\d$": {"role": "PowerOut", "nominalVoltage": 5},
-   "re:^3V3\\.\\d$": {"role": "PowerOut", "nominalVoltage": 3.3}, "re:\\.S$": {"role": "Bidirectional", "maxVoltage": 3.3},
-   "re:^I2C\\.(SDA|SCL)$": {"role": "Bidirectional", "maxVoltage": 3.3}, "I2C.VCC": {"role": "PowerOut", "nominalVoltage": 5},
-   "re:^esp\\.": {"role": "Passive"}}},
+ "re:^Placa_GVS_": {"aliases": ["expansión", "base"], "model": "Module", "pins": {"re:\\.G$": {"role": "Ground"}, "re:\\.V$": {"role": "PowerIn"}, "re:^5V\\.\\d$": {"role": "PowerOut", "nominalVoltage": 5}, "re:^3V3\\.\\d$": {"role": "PowerOut", "nominalVoltage": 3.3}, "re:\\.S$": {"role": "Bidirectional", "maxVoltage": 3.3}, "re:^I2C\\.(SDA|SCL)$": {"role": "Bidirectional", "maxVoltage": 3.3}, "I2C.VCC": {"role": "PowerOut", "nominalVoltage": 5}, "re:^esp\\.": {"role": "Passive"}}},
 
 
 
@@ -102,7 +98,7 @@
  "LDR_GL5516": {"aliases": ["fotorresistencia", "LDR", "luz"], "model": "Resistor", "value": 10000},
  "Termistor_NTC_MF52": {"aliases": ["termistor", "NTC", "temperatura"], "model": "Resistor", "value": 10000},
  "Diodo_Zener_1N4733": {"aliases": ["zener", "regulador de voltaje"], "value": 5.1, "maxVoltage": 5.1},
- "Transistor_PNP_BC557": {"aliases": ["transistor", "PNP", "BJT"], "model": "Bjt", "value": 100, "maxVoltage": 45, "maxCurrent": 0.1, "pins": {"B": {"role": "Input"}}},
+ "Transistor_PNP_BC557": {"aliases": ["transistor", "PNP", "BJT"], "model": "Bjt", "value": 100, "maxVoltage": 45, "maxCurrent": 0.1, "pnp": true, "pins": {"B": {"role": "Input"}}},
  "NE555": {"aliases": ["temporizador", "timer", "555", "integrado"], "model": "Module", "package": "Dip"},
  "LM358": {"aliases": ["amplificador operacional", "opamp", "integrado"], "model": "Module", "package": "Dip"},
  "L293D": {"aliases": ["puente H", "driver de motor", "integrado"], "model": "Module", "package": "Dip", "maxVoltage": 36, "maxCurrent": 0.6},

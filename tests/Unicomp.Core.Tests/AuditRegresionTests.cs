@@ -178,4 +178,31 @@ public class AuditRegresionTests
         Assert.Equal(3.3, s.Simulator.Voltage(s.Nodes.Node(new PinRef("M1", "3V3"))), 2);
     }
 
+    // ---------- A6: PNP ----------
+
+    [Fact]
+    public void Bc557_pnp_conduce_con_la_base_a_masa()
+    {
+        var pnp = DefE("bc557", new ElectricalSpec(ElectricalModel.Bjt, 100, Pnp: true), Pin("C"), Pin("B"), Pin("E"));
+        var r = Def("r", ElectricalModel.Resistor, Pin("1"), Pin("2"));
+        var fuente = TestCatalog.Create().Get("fuente_dc");
+        var catalog = new ComponentCatalog(1, [fuente, pnp, r]);
+        var c = new Circuit.Circuit();
+        c.Components.Add(new ComponentInstance("V1", "fuente_dc"));
+        c.Components.Add(new ComponentInstance("Q1", "bc557"));
+        c.Components.Add(new ComponentInstance("R1", "r", 1000));
+        c.Components.Add(new ComponentInstance("R2", "r", 10000));
+        c.Connect(new PinRef("V1", "+"), new PinRef("Q1", "E"));   // emisor a +5 V
+        c.Connect(new PinRef("Q1", "B"), new PinRef("R2", "1"));  // base a masa por 10 k
+        c.Connect(new PinRef("R2", "2"), new PinRef("V1", "-"));
+        c.Connect(new PinRef("Q1", "C"), new PinRef("R1", "1"));  // colector a masa por 1 k
+        c.Connect(new PinRef("R1", "2"), new PinRef("V1", "-"));
+        var s = CircuitAnalysis.Simulation(c, catalog);
+        Assert.IsType<Bjt>(s.Elements["Q1"]);
+        s.Simulator.Step(1e-3);
+        Assert.True(s.Simulator.Converged);
+        Assert.True(s.Simulator.Voltage(s.Nodes.Node(new PinRef("Q1", "C"))) > 3,
+            "un PNP con la base a masa conduce y el colector sube; con NPN quedaría en ~0");
+    }
+
 }
