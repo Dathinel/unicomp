@@ -147,7 +147,7 @@ Tarea D5 de `diseno.md` §4. `Program.Main` propio (`DISABLE_XAML_GENERATED_MAIN
 
 | Cifra | Valor | Presupuesto (0.2) |
 |---|---|---|
-| Armazón visible desde el arranque del proceso | **41 y 41 ms** en caliente; 87 ms en frío | sin cuadro blanco (el parpadeo blanco lo comprueba Daniel, `pruebas-a-mano.md` §D5) |
+| Armazón visible desde el arranque del proceso | **41 y 41 ms** en caliente; 87 ms en frío | sin cuadro blanco (el parpadeo blanco lo comprueba Daniel, `pruebas-a-mano.md`, punto 1) |
 | Primer cuadro del lienzo 3D desde el arranque | **727 y 730 ms** en caliente (226-234 ms desde la ventana); 1.238 ms en frío | ≤ 1 s |
 | Hitos intermedios en caliente | `main` 21 ms, `ajustes` 23 ms, `winui_start` 41 ms, `ventana_xaml` 325-330 ms | |
 | Escena y render (sin cambios respecto a §5) | 20 piezas y 30 cables: edición 0,91-1,75 ms, 196-204 fps (193-201 con corriente animada), 284-291 ms las 150 mallas | ≥ 60 fps |
