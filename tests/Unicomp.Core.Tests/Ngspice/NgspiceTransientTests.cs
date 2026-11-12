@@ -79,6 +79,15 @@ public class NgspiceTransientTests
             [9, 9], [0.02, 0.03, 0.04, 0.05]);
     }
 
+    [Fact]
+    public void Wrdata_command_quotes_folder_with_spaces()
+    {
+        string dir = @"C:\Users\Daniel Pérez\tmp";
+        string data = Path.Combine(dir, "tran-123.dat");
+        string cmd = NgspiceBench.WrdataCommand(data, "v(1)", "v(2)");
+        Assert.Equal("wrdata \"C:\\Users\\Daniel Pérez\\tmp\\tran-123.dat\" v(1) v(2)", cmd);
+    }
+
     /// <summary>
     /// Corre el transitorio en Unicomp paso a paso (falla si no converge donde ngspice sí) guardando los valores en
     /// los instantes comparados, pide a ngspice la misma corrida con el mismo paso y cierra con el criterio.

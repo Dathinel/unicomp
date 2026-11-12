@@ -58,6 +58,26 @@ public class GuideValidatorTests
     }
 
     [Fact]
+    public void Null_steps_and_null_step_elements_report_line_and_reason()
+    {
+        var nullSteps = Assert.Single(GuideValidator.Validate("""{"title":"x","steps":null}""", TestCatalog.Create()));
+        Assert.Equal((1, "La guía no tiene pasos."), (nullSteps.Line, nullSteps.Message));
+
+        var nullStep = Assert.Single(GuideValidator.Validate("""{"title":"x","steps":[null]}""", TestCatalog.Create()));
+        Assert.Equal((1, "El paso 1 está vacío."), (nullStep.Line, nullStep.Message));
+
+        var multiline = Assert.Single(GuideValidator.Validate("""
+            {
+              "title": "x",
+              "steps": [
+                null
+              ]
+            }
+            """, TestCatalog.Create()));
+        Assert.Equal((4, "El paso 1 está vacío."), (multiline.Line, multiline.Message));
+    }
+
+    [Fact]
     public void Malformed_json_reports_the_line_and_a_good_guide_reports_nothing()
     {
         var broken = Assert.Single(GuideValidator.Validate("{\n  \"title\": \"x\",\n  \"steps\": [ { \"kind\": \"Plaace\", \"text\": \"x\" } ]\n}", TestCatalog.Create()));

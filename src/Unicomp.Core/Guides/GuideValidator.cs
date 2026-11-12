@@ -34,6 +34,11 @@ public static class GuideValidator
         }
         if (guide is null) return [new(1, "La guía está vacía.")];
         if (string.IsNullOrWhiteSpace(guide.Title)) errors.Add(new(1, "La guía no tiene título."));
+        if (guide.Steps is null || guide.Steps.Count == 0)
+        {
+            errors.Add(new(1, "La guía no tiene pasos."));
+            return errors;
+        }
         var lines = StepLines(json);
         var board = new Breadboard(boardKind);
         string boardName = boardKind == BreadboardKind.Points830 ? "830" : "400";
@@ -42,6 +47,7 @@ public static class GuideValidator
         {
             var step = guide.Steps[i];
             int line = i < lines.Count ? lines[i] : 0;
+            if (step is null) { errors.Add(new(line, $"El paso {i + 1} está vacío.")); continue; }
             void Add(string message) => errors.Add(new(line, $"paso {i + 1}: {message}"));
             if (string.IsNullOrWhiteSpace(step.Text)) Add("sin texto.");
             switch (step.Kind)
@@ -69,8 +75,7 @@ public static class GuideValidator
                     break;
             }
         }
-        if (guide.Steps.Count == 0) errors.Add(new(1, "La guía no tiene pasos."));
-        else if (guide.Steps[^1].Kind != GuideStepKind.Check) errors.Add(new(lines.Count == guide.Steps.Count ? lines[^1] : 0, $"paso {guide.Steps.Count}: el último paso tiene que ser Check."));
+        if (guide.Steps[^1] is { } last && last.Kind != GuideStepKind.Check) errors.Add(new(lines.Count == guide.Steps.Count ? lines[^1] : 0, $"paso {guide.Steps.Count}: el último paso tiene que ser Check."));
         return errors;
     }
 
@@ -85,7 +90,7 @@ public static class GuideValidator
         if (outside.Count > 0) add($"desde {text} la pata {string.Join(", ", outside)} de {def.Id} queda fuera de la {boardName}.");
     }
 
-    /// <summary>Línea en la que empieza cada objeto de «steps», para señalar el fallo donde el profesor lo escribió.</summary>
+    /// <summary>Línea en la que empieza cada elemento de «steps», para señalar el fallo donde el profesor lo escribió.</summary>
     private static List<int> StepLines(string json)
     {
         var bytes = Encoding.UTF8.GetBytes(json);
@@ -95,7 +100,7 @@ public static class GuideValidator
         while (reader.Read())
         {
             if (reader.TokenType == JsonTokenType.PropertyName && reader.CurrentDepth == 1) inSteps = reader.ValueTextEquals("steps");
-            else if (inSteps && reader.TokenType == JsonTokenType.StartObject && reader.CurrentDepth == 2) lines.Add(1 + bytes.AsSpan(0, (int)reader.TokenStartIndex).Count((byte)'\n'));
+            else if (inSteps && (reader.TokenType == JsonTokenType.StartObject || reader.TokenType == JsonTokenType.Null) && reader.CurrentDepth == 2) lines.Add(1 + bytes.AsSpan(0, (int)reader.TokenStartIndex).Count((byte)'\n'));
         }
         return lines;
     }
