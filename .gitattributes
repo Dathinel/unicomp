@@ -1,0 +1,2 @@
+# Cada rama añade su línea arriba de «Sin publicar»: se conservan las dos sin conflicto.
+CHANGELOG.md merge=union
