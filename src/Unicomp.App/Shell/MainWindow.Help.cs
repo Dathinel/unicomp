@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.Text;
 using Rodaje.App.Services;
+using Unicomp.App.Services;
 using Unicomp.App.Services.Crashes;
 using Unicomp.App.Services.Shortcuts;
 
@@ -10,12 +11,12 @@ namespace Unicomp.App.Shell;
 /// <summary>Ayuda: guía de usuario en el navegador, hoja de atajos imprimible y la carpeta de informes de fallos.</summary>
 internal sealed partial class MainWindow
 {
-    /// <summary>Ayuda › Guía de usuario: <c>docs/guia/README.md</c> del repositorio, abierto con el visor por defecto.</summary>
+    /// <summary>Ayuda › Guía de usuario: la copia de <c>dist\guia-de-usuario</c> o <c>docs/guia/README.md</c> del repositorio, abierta con el visor por defecto.</summary>
     private void OpenUserGuide()
     {
-        if (FindRepoFile(@"docs\guia\README.md") is not { } path)
+        if (UserGuide.Find(AppContext.BaseDirectory) is not { } path)
         {
-            Notify(NotificationSeverity.Warning, "Guía de usuario", "No está docs\\guia\\README.md junto al programa.");
+            Notify(NotificationSeverity.Warning, "Guía de usuario", $"No está la guía de usuario: se buscó «{UserGuide.BundledReadme(AppContext.BaseDirectory)}».");
             return;
         }
 
@@ -52,21 +53,6 @@ internal sealed partial class MainWindow
         {
             Notify(NotificationSeverity.Warning, "Informes de fallos", $"No se pudo abrir «{folder}»: {ex.Message}");
         }
-    }
-
-    /// <summary>Un archivo del repositorio subiendo desde la carpeta del exe (la app se publica en <c>dist\</c>).</summary>
-    private static string? FindRepoFile(string relative)
-    {
-        for (DirectoryInfo? dir = new(AppContext.BaseDirectory); dir is not null; dir = dir.Parent)
-        {
-            string candidate = Path.Combine(dir.FullName, relative);
-            if (File.Exists(candidate))
-            {
-                return candidate;
-            }
-        }
-
-        return null;
     }
 
     private void OpenWithShell(string path, string what)
