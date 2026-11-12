@@ -82,11 +82,30 @@ public static class OnboardingGuide
         return hint;
     }
 
+    /// <summary>Igual, pero a lo sumo una pista por <paramref name="turn"/>: la siguiente del mismo refresco queda sin anotar y sale después.</summary>
+    public static Hint? TakeHint(AppSettings settings, string id, HintTurn turn)
+    {
+        ArgumentNullException.ThrowIfNull(turn);
+        if (turn.Taken || TakeHint(settings, id) is not { } hint)
+        {
+            return null;
+        }
+
+        turn.Taken = true;
+        return hint;
+    }
+
     /// <summary>«Volver a mostrar las pistas».</summary>
     public static void ResetHints(AppSettings settings)
     {
         ArgumentNullException.ThrowIfNull(settings);
         settings.HintsShown.Clear();
         settings.HintsEnabled = true;
+    }
+
+    /// <summary>Un refresco de la ventana: la primera pista que sale lo reclama y ninguna otra sale hasta el siguiente.</summary>
+    public sealed class HintTurn
+    {
+        internal bool Taken { get; set; }
     }
 }

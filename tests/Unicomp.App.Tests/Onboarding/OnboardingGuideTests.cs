@@ -41,6 +41,21 @@ public sealed class OnboardingGuideTests
     }
 
     [Fact]
+    public void En_un_mismo_refresco_solo_sale_una_pista_y_la_otra_queda_para_despues()
+    {
+        var settings = new AppSettings();
+        var turn = new OnboardingGuide.HintTurn();
+
+        Assert.Null(OnboardingGuide.TakeHint(settings, "no-existe", turn));
+        Assert.Equal(OnboardingGuide.FirstSimulate, OnboardingGuide.TakeHint(settings, OnboardingGuide.FirstSimulate, turn)?.Id);
+        Assert.Null(OnboardingGuide.TakeHint(settings, OnboardingGuide.FirstValue, turn));
+        Assert.DoesNotContain(OnboardingGuide.FirstValue, settings.HintsShown);
+
+        var next = new OnboardingGuide.HintTurn();
+        Assert.Equal(OnboardingGuide.FirstValue, OnboardingGuide.TakeHint(settings, OnboardingGuide.FirstValue, next)?.Id);
+    }
+
+    [Fact]
     public void Una_pista_desconocida_o_con_las_pistas_apagadas_no_se_da()
     {
         var settings = new AppSettings();
