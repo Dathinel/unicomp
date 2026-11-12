@@ -69,7 +69,7 @@ Dos canales completos. Por canal: transconductancia `gm·(V+−V−)` con la dif
 - **KCD11:** dos terminales sin `bonds`; `Closed` controla su continuidad (1 mΩ cerrado, 1 GΩ abierto).
 - **SPDT SS12D00:** común en pin 2, conectado a 1 con `Closed = false` y a 3 con `Closed = true`; contactos complementarios actualizables en vivo, sin `bonds` permanentes.
 - **Rele_1CH:** COM–NC cerrado en reposo y COM–NO cerrado al excitar; ambos contactos siguen la misma bobina con histéresis.
-- **Zener:** un único elemento agrupa el diodo directo y la rama inversa; publica la corriente terminal total positiva K→A y el multímetro lo cuenta como una sola pieza.
+- **Zener:** un único elemento agrupa el diodo directo y la rama inversa; publica la corriente terminal total positiva K→A y el multímetro lo cuenta como una sola pieza. Por encima de su `maxCurrent` en inversa (0,18 A el 1N4733) se pone al rojo como una resistencia sobrecargada.
 
 ## Cómo se verifica
 
