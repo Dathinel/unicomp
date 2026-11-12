@@ -42,6 +42,7 @@ Lo que queda abierto, por tema. Cada punto se quita al cerrarlo y lo cerrado va 
 
 22. (Media) **Dos fuentes ideales iguales en paralelo no simulan.** Fuentes en paralelo o en lazo dejan la matriz singular: la simulación queda «sin converger» con las lecturas a cero (ya no NaN). A distinta tensión sale `FUENTES_ENFRENTADAS`; a la misma tensión ningún aviso lo explica. Opciones: resistencia serie mínima en la fuente o un aviso propio.
 23. (Baja) **El cable de una pata tapada nace dentro de su pieza.** Con el ESP32 de 30 pines en j30, las filas f-i quedan bajo la placa: el cable automático ya no cae en un hueco tapado y sale de la pata (p. ej. `U1.3V3` en la guía del potenciómetro), dibujado desde la superficie a través de la placa del propio ESP32. Decidir si debe nacer en lo alto del header.
+24. (Baja) **La autoprueba cuenta mal las miniaturas en frío justo tras publicar.** Una de dos pasadas seguidas falló con «150 miniaturas, 150 PNG, 141 pintadas» (`SelfTestThumbnailsAsync`): las que el catálogo pidió al abrirse terminan de pintarse entre el borrado de la caché y la toma de `Cache.Rendered`, y ya no cuentan. La segunda pasada, con el mismo exe, salió correcta. Esperar a que no quede ninguna petición en vuelo antes de contar.
 
 ## Comportamientos diferidos
 
