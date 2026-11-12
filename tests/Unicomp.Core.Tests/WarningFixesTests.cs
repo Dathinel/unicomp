@@ -1,3 +1,4 @@
+using Unicomp.Core.Catalog;
 using Unicomp.Core.Circuit;
 using Unicomp.Core.Editor;
 using Unicomp.Core.Layout3D;
@@ -76,6 +77,35 @@ public class WarningFixesTests
         s.Settle();
         Assert.DoesNotContain(s.Views.Circuit.Components, c => c.DefinitionId == "resistencia_330");
         Assert.Single(s.Warnings, w => w.Code == "LED_SIN_RESISTENCIA");
+    }
+
+    /// <summary>Como la biblioteca real: un LDR (Resistor de 10 kΩ, radial) antes que las resistencias fijas, que son la familia de 4 huecos.</summary>
+    private static ComponentCatalog WithLdrFirst()
+    {
+        var parts = TestCatalog.Create().Components;
+        var r330 = parts.Single(c => c.Id == "resistencia_330");
+        var ldr = r330 with { Id = "ldr", Electrical = r330.Electrical with { Value = 10_000 }, Footprint = new(r330.Footprint!.PitchMeters, [new("1", 0, 0), new("2", 1, 0)]) };
+        var r180 = r330 with { Id = "resistencia_180", Electrical = r330.Electrical with { Value = 180 } };
+        return new ComponentCatalog(1, [ldr, .. parts, r180]);
+    }
+
+    [Theory]
+    [InlineData(5, "resistencia_180", null, "marrón gris marrón dorado")]   // el catálogo modela 180 Ω: esa pieza, con sus bandas de fábrica
+    [InlineData(12, "resistencia_330", 560.0, "verde azul marrón dorado")]  // sin modelo de 560 Ω: una resistencia fija con las bandas recalculadas
+    public void Arreglar_pone_el_modelo_de_ese_valor_o_una_resistencia_fija_con_sus_bandas(double supplyVolts, string definition, double? value, string bands)
+    {
+        var s = new EditorSession(WithLdrFirst());
+        string led = s.Views.AddComponent("led_5mm_rojo", anchor3D: new Hole("c", 20));
+        string supply = s.Views.AddComponent("fuente_dc", value: supplyVolts);
+        s.Views.Connect3D(Terminal.Of(new PinRef(supply, "+")), Terminal.Of(new Hole("a", 21)), "rojo");
+        s.Views.Connect3D(Terminal.Of(new PinRef(supply, "-")), Terminal.Of(new Hole("a", 20)), "negro");
+        s.ViewsChanged();
+        s.Settle();
+
+        Assert.True(s.Fix(Warning(s, "LED_SIN_RESISTENCIA")));
+        var resistor = Assert.Single(s.Views.Circuit.Components, c => c.Reference != led && c.Reference != supply);
+        Assert.Equal((definition, value), (resistor.DefinitionId, resistor.Value));
+        Assert.Equal(bands, string.Join(' ', ResistorBands.Of(s.Views.Catalog.Get(resistor.DefinitionId), resistor.Value)!.Select(ResistorBands.Name)));
     }
 
     [Fact]

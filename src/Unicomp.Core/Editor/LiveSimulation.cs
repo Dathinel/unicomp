@@ -19,7 +19,7 @@ public sealed record LedBurn(double Amps, double MaxAmps, double Volts, double M
     public string Message(string reference) => $"{reference}: {Measurement.Format(Amps, "A")}, máximo {Measurement.Format(MaxAmps, "A")}; pon una resistencia de al menos {UnitValue.Format(MinOhms, "Ω")}";
 }
 
-/// <summary>Instantánea inmutable de un paso: tensión por nodo, corriente por componente, estado de cada LED, LED quemados y resistencias por encima de su potencia.</summary>
+/// <summary>Instantánea inmutable de un paso: tensión por nodo, corriente por componente, estado de cada LED, LED quemados y piezas al rojo (resistencias por encima de su potencia, zeners por encima de su corriente).</summary>
 public sealed record SimulationSnapshot(double Time, bool Converged, CircuitNodes Nodes, IReadOnlyList<double> NodeVoltages,
     IReadOnlyDictionary<string, double> Currents, IReadOnlyDictionary<string, LedStatus> Leds, IReadOnlyDictionary<string, LedBurn> Burns, IReadOnlySet<string> Overheated)
 {
@@ -218,6 +218,12 @@ public sealed class LiveSimulation(ComponentCatalog catalog) : IDisposable
                 leds[reference] = new(worst.Burnt ? LedState.Burnt : worst.Overloaded ? LedState.Overload : brightness >= 0.05f ? LedState.On : LedState.Off, brightness);
                 if (worst.Burnt) burns[reference] = new LedBurn(worst.BurntAmps, worst.MaxAmps, worst.BurntVolts, WarningFixes.MinimumSeriesOhms(worst.BurntVolts, worst.ForwardVolts, worst.MaxAmps));
             }
+        }
+        // El zener regula por su rama inversa: se resta a la directa (A→K) y, por encima de su máximo, se pone al rojo como la resistencia.
+        foreach (var (reference, zener) in sim.Zeners)
+        {
+            currents[reference] = currents.GetValueOrDefault(reference) - zener.Current;
+            if (zener.Overloaded) hot.Add(reference);
         }
         return new SimulationSnapshot(sim.Simulator.Time, converged, sim.Nodes, volts, currents, leds, burns, hot);
     }

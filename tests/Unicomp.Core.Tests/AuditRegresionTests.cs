@@ -253,6 +253,30 @@ public class AuditRegresionTests
         Assert.InRange(s.Simulator.Voltage(s.Nodes.Node(new PinRef("D1", "K"))), 4.5, 5.8);
     }
 
+    [Theory]
+    [InlineData(22, true)]     // (12 − 5,1) / 22 ≈ 0,31 A > 0,18 A
+    [InlineData(1000, false)]  // ≈ 6,9 mA
+    public void Zener_por_encima_de_su_corriente_maxima_se_pone_al_rojo(double ohms, bool hot)
+    {
+        var zener = DefE("zener", new ElectricalSpec(ElectricalModel.Diode, 5.1, MaxVoltage: 5.1, MaxCurrent: 0.18, Zener: true), Pin("A", PinRole.Anode), Pin("K", PinRole.Cathode));
+        var fuente12 = DefE("f12", new ElectricalSpec(ElectricalModel.Supply, 12), Pin("+", PinRole.PowerOut, nomV: 12), Pin("-", PinRole.Ground));
+        var r = Def("r", ElectricalModel.Resistor, Pin("1"), Pin("2"));
+        var c = new Circuit.Circuit();
+        c.Components.Add(new ComponentInstance("V1", "f12"));
+        c.Components.Add(new ComponentInstance("D1", "zener"));
+        c.Components.Add(new ComponentInstance("R1", "r", ohms));
+        c.Connect(new PinRef("V1", "+"), new PinRef("R1", "1"));
+        c.Connect(new PinRef("R1", "2"), new PinRef("D1", "K"));
+        c.Connect(new PinRef("D1", "A"), new PinRef("V1", "-"));
+        using var live = new LiveSimulation(new ComponentCatalog(1, [fuente12, zener, r]));
+        live.Set(c);
+        var snap = live.Advance(1e-3);
+
+        Assert.Equal(hot, snap.Overheated.Contains("D1"));
+        // La corriente de la pieza es la de su rama inversa (K→A, negativa): la barra del inspector la compara con el máximo.
+        Assert.Equal(-(12 - snap.Voltage(new PinRef("D1", "K"))!.Value) / ohms, snap.Current("D1"), 3);
+    }
+
     // ---------- M5 + M10 + M18: pieza puentada, LED RGB y valor ≤ 0 ----------
 
     [Fact]

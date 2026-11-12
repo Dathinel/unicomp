@@ -12,6 +12,7 @@ using Unicomp.App.Services.Settings;
 using Unicomp.App.Services.Sound;
 using Unicomp.App.Services.Thumbnails;
 using Unicomp.App.Theme;
+using Unicomp.App.Views.Canvas.Logic;
 using Unicomp.App.Views.Warnings.Logic;
 using Unicomp.Core.Catalog;
 using Unicomp.Core.Editor;
@@ -38,6 +39,8 @@ internal sealed partial class MainWindow : Window, IShellHost, IDisposable
     private EditorServices? _services;
     private TitleBarDragRegion.Rect? _dragRegion;
     private bool _closed;
+    // En Esquema el 3D no pinta: este temporizador refresca las lecturas de la simulación en su lugar.
+    private readonly Microsoft.UI.Dispatching.DispatcherQueueTimer _liveReadoutTimer;
     private bool _allowClose;
     // --autoprueba o --medir: ni recorrido ni pistas ni red (taparían las capturas y romperían la autoprueba).
     private readonly bool _automated;
@@ -78,7 +81,10 @@ internal sealed partial class MainWindow : Window, IShellHost, IDisposable
         Catalog.Picked += OnCatalogPicked;
         Catalog.DragStarted += OnCatalogDragStarted;
         Catalog.SheetRequested += OpenSheet;
-        Canvas.Assembly.Painted += () => { Bench.Refresh(); Inspector.RefreshLive(); UpdateSimulationText(); };
+        Canvas.Assembly.Painted += RefreshLiveReadout;
+        _liveReadoutTimer = DispatcherQueue.CreateTimer();
+        _liveReadoutTimer.Interval = LiveReadout.Interval;
+        _liveReadoutTimer.Tick += (_, _) => { SyncLiveReadoutTimer(); RefreshLiveReadout(); };
         CatalogSplitter.Resized += (_, size) => _settings.Current.CatalogWidth = size;
         RightSplitter.Resized += (_, size) => _settings.Current.RightPanelWidth = size;
         CatalogSplitter.DoubleClicked += (_, _) => { _settings.Current.CatalogWidth = AppSettings.DefaultCatalogWidth; FitSidePanels(); };
@@ -107,6 +113,7 @@ internal sealed partial class MainWindow : Window, IShellHost, IDisposable
     public void Dispose()
     {
         _autosaveTimer?.Stop();
+        _liveReadoutTimer.Stop();
         _sounds.Dispose();
         _services?.Session.Live.Dispose();
         Canvas.Assembly.StopRendering();
@@ -234,7 +241,20 @@ internal sealed partial class MainWindow : Window, IShellHost, IDisposable
         }
 
         TitleBar.SetSimulating(session.Live.Running);
+        SyncLiveReadoutTimer();
         UpdateSimulationText();
+    }
+
+    private void RefreshLiveReadout()
+    {
+        Bench.Refresh();
+        Inspector.RefreshLive();
+        UpdateSimulationText();
+    }
+
+    private void SyncLiveReadoutTimer()
+    {
+        if (LiveReadout.NeedsTimer(Session?.Live.Running == true, Canvas.Assembly.Active)) _liveReadoutTimer.Start(); else _liveReadoutTimer.Stop();
     }
 
     /// <summary>Preferencias › Simulación a la simulación en vivo (al cargar el catálogo y tras Guardar): paso del integrador y factor de velocidad (C3).</summary>

@@ -74,6 +74,10 @@ public sealed class Zener(int cathode, int anode, double volts) : Composite(cath
     private Diode? _knee;
     internal override int InternalNodeCount => 1;
 
+    /// <summary>Corriente máxima en inversa del catálogo (potencia nominal / Vz); 0 = sin límite.</summary>
+    public double MaxAmps { get; init; }
+    public bool Overloaded => MaxAmps > 0 && Current > MaxAmps;
+
     protected override Element[] CreateParts(int internalStart)
     {
         _knee = new Diode(Nodes[0], internalStart);

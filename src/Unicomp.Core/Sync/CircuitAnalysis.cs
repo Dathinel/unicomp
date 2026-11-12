@@ -51,8 +51,8 @@ public sealed class CircuitNodes
     public bool TryNode(PinRef pin, out int node) => _nodes.TryGetValue(pin, out node);
 }
 
-/// <summary>Simulador montado desde un Circuit, con el elemento de cada referencia (R1 → Resistor).</summary>
-public sealed record CircuitSimulation(Simulator Simulator, CircuitNodes Nodes, IReadOnlyDictionary<string, Element> Elements);
+/// <summary>Simulador montado desde un Circuit, con el elemento de cada referencia (R1 → Resistor) y, aparte, la rama inversa de cada zener.</summary>
+public sealed record CircuitSimulation(Simulator Simulator, CircuitNodes Nodes, IReadOnlyDictionary<string, Element> Elements, IReadOnlyDictionary<string, Zener> Zeners);
 
 /// <summary>Del Circuit (D-001) a las reglas de avisos y al simulador: nodos desde las redes, elementos desde el modelo eléctrico del catálogo.</summary>
 public static class CircuitAnalysis
@@ -89,6 +89,7 @@ public static class CircuitAnalysis
         var nodes = Nodes(circuit, catalog);
         var sim = new Simulator(nodes.Count);
         var elements = new Dictionary<string, Element>();
+        var zeners = new Dictionary<string, Zener>();
         var powered = new HashSet<int>();
         var emitters = new List<(ComponentInstance C, List<PinDefinition> Ins, List<PinDefinition> Outs, PinDefinition Gnd, bool Simulated)>();
         foreach (var c in circuit.Components)
@@ -136,7 +137,7 @@ public static class CircuitAnalysis
             if (element is not null) elements[c.Reference] = sim.Add(element);
             // Un zener en inversa conduce a su tensión: rama diodo + fuente entre K y A (M9).
             if (e.Model == ElectricalModel.Diode && e.Zener)
-                sim.Add(new Zener(ByRole(PinRole.Cathode, 1), ByRole(PinRole.Anode, 0), Math.Max(e.MaxVoltage > 0 ? e.MaxVoltage : value, 0.5)));
+                zeners[c.Reference] = sim.Add(new Zener(ByRole(PinRole.Cathode, 1), ByRole(PinRole.Anode, 0), Math.Max(e.MaxVoltage > 0 ? e.MaxVoltage : value, 0.5)) { MaxAmps = e.MaxCurrent });
             if (grounds.Count > 0 && outputs.Any(o => o.NominalVoltage is not null))
                 emitters.Add((c, def.Pins.Where(p => p.Role == PinRole.PowerIn).ToList(), outputs.Where(o => o.NominalVoltage is not null).ToList(), grounds[0],
                     e.Model == ElectricalModel.Module && e.Behavior is not null));
@@ -155,7 +156,7 @@ public static class CircuitAnalysis
                 }
             pending = pending.Where(e => !ready.Contains(e)).ToList();
         }
-        return new CircuitSimulation(sim, nodes, elements);
+        return new CircuitSimulation(sim, nodes, elements, zeners);
     }
 
     /// <summary>Aviso degradado cuando el cálculo de avisos falla (M17): mejor un AVISOS_FALLO que una lista vacía en silencio.</summary>

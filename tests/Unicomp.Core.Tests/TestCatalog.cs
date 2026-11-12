@@ -36,7 +36,7 @@ public static class TestCatalog
             NominalVoltage: n == "3V3" ? 3.3 : null)).ToList();
         var espFootprint = new Footprint(p, Esp32Pins.Select((n, i) => new FootprintPin(n, i % 15, i < 15 ? 0 : -9)).ToList());
         var esp = new ComponentDefinition("esp32_devkit_30p", "ESP32 DevKit 30P", "micros", "U",
-            espPins, new(ElectricalModel.Microcontroller, 3.3, 3.6, 0.04), new(SymbolKind.Module, Esp32Pins), espFootprint);
+            espPins, new(ElectricalModel.Microcontroller, 3.3, 3.6, 0.02), new(SymbolKind.Module, Esp32Pins), espFootprint);
         var button = new ComponentDefinition("pulsador", "Pulsador", "basicos", "S",
             [new("1", PinKind.Leg, new(0, 0, 0), Down), new("2", PinKind.Leg, new(2 * p, 0, 0), Down)],
             new(ElectricalModel.Switch, 0, 0, 0.05), new(SymbolKind.Switch),

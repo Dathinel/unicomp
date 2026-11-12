@@ -1,5 +1,5 @@
 {
- "_": "Modelo electrico escrito a mano que build/exportar-biblioteca.py funde en catalogo.json. Clave: id exacto o re:<regex> sobre el id; se aplican en orden y la ultima gana. Campos: model (ElectricalModel de Core), behavior (comportamiento de un Module: despacha una fabrica de elementos en Simulation/Behaviors.cs: rgb-led, seven-segment, ldo, buck, schmitt-inverter, xor-gate, optocoupler, hbridge, timer555, opamp), aliases (otros nombres con los que se busca en el catalogo), value (si falta, Resistor/Capacitor lo sacan del id: 4k7, 100nF; en los buck es la tension de salida ajustada), maxVoltage, maxCurrent, polarized, prefix, symbol, package, bonds, footprint (null = sin huella), pins {nombre o re: -> role, maxVoltage, nominalVoltage}. Lo que no aparece queda con model None: sin modelo electrico, se dibuja igual.",
+ "_": "Modelo electrico escrito a mano que build/exportar-biblioteca.py funde en catalogo.json. Clave: id exacto o re:<regex> sobre el id; se aplican en orden y la ultima gana. Campos: model (ElectricalModel de Core), behavior (comportamiento de un Module: despacha una fabrica de elementos en Simulation/Behaviors.cs: rgb-led, seven-segment, ldo, buck, schmitt-inverter, xor-gate, optocoupler, hbridge, timer555, opamp), aliases (otros nombres con los que se busca en el catalogo), value (si falta, Resistor/Capacitor lo sacan del id: 4k7, 100nF; en los buck es la tension de salida ajustada), maxVoltage, maxCurrent, polarized, prefix, symbol, package, bonds, description (pisa la de Blender), note (frase que se anade a la descripcion), footprint (null = sin huella), pins {nombre o re: -> role, maxVoltage, nominalVoltage}. Lo que no aparece queda con model None: sin modelo electrico, se dibuja igual.",
 
  "*": {"pins": {"re:^(GND|GND_\\d+|GND\\.\\d|I2C\\.GND|−)$": {"role": "Ground"}, "re:^(VCC|\\+5V|5V|I2C\\.VCC)$": {"role": "PowerIn", "maxVoltage": 5.5}}},
 
@@ -37,9 +37,9 @@
  "Buck_XL4015": {"maxVoltage": 38, "maxCurrent": 5},
  "Buck_XL4016": {"maxVoltage": 40, "maxCurrent": 8},
  "Fuente_12V_5A": {"aliases": ["alimentación", "adaptador"], "model": "Supply", "value": 12, "maxCurrent": 5, "pins": {"re:^\\+V": {"role": "PowerOut", "nominalVoltage": 12}, "re:^-V": {"role": "Ground"}}},
- "Jack_DC_5.5x2.1": {"aliases": ["conector de alimentación", "barrel"], "model": "Module", "prefix": "J", "pins": {"+": {"role": "PowerIn"}, "-": {"role": "Ground"}}},
+ "Jack_DC_5.5x2.1": {"aliases": ["conector de alimentación", "barrel"], "model": "Module", "prefix": "J", "note": "Con el conector insertado el contacto SW queda abierto: no hace falta cablearlo.", "pins": {"+": {"role": "PowerIn"}, "-": {"role": "Ground"}}},
 
- "re:^ESP32_DevKit_": {"aliases": ["microcontrolador", "micro", "wifi", "devkit"], "model": "Microcontroller", "value": 3.3, "maxVoltage": 3.6, "maxCurrent": 0.04, "pins": {
+ "re:^ESP32_DevKit_": {"aliases": ["microcontrolador", "micro", "wifi", "devkit"], "model": "Microcontroller", "value": 3.3, "maxVoltage": 3.6, "maxCurrent": 0.02, "note": "Corriente por pin: 20 mA recomendados (el límite que usa Unicomp); el máximo absoluto es 40 mA.", "pins": {
    "3V3": {"role": "PowerOut", "nominalVoltage": 3.3}, "5V": {"role": "PowerOut", "nominalVoltage": 5}, "VIN": {"role": "PowerIn", "maxVoltage": 12},
    "re:^G\\d+$": {"role": "Bidirectional", "maxVoltage": 3.3}, "re:^G(34|35|36|39)$": {"role": "Input", "maxVoltage": 3.3},
    "EN": {"role": "Input", "maxVoltage": 3.3}, "RX": {"role": "Input", "maxVoltage": 3.3}, "TX": {"role": "Output"},
@@ -102,7 +102,7 @@
 
  "LDR_GL5516": {"aliases": ["fotorresistencia", "LDR", "luz"], "model": "Resistor", "value": 10000},
  "Termistor_NTC_MF52": {"aliases": ["termistor", "NTC", "temperatura"], "model": "Resistor", "value": 10000},
- "Diodo_Zener_1N4733": {"aliases": ["zener", "regulador de voltaje"], "value": 5.1, "maxVoltage": 5.1, "zener": true},
+ "Diodo_Zener_1N4733": {"aliases": ["zener", "regulador de voltaje"], "value": 5.1, "maxVoltage": 5.1, "maxCurrent": 0.18, "zener": true},
  "Transistor_PNP_BC557": {"aliases": ["transistor", "PNP", "BJT"], "model": "Bjt", "value": 100, "maxVoltage": 45, "maxCurrent": 0.1, "pnp": true, "pins": {"B": {"role": "Input"}}},
  "NE555": {"aliases": ["temporizador", "timer", "555", "integrado"], "model": "Module", "behavior": "timer555", "package": "Dip", "pins": {"8": {"role": "PowerIn", "maxVoltage": 16}, "1": {"role": "Ground"}, "3": {"role": "Output"}, "re:^(2|4|6)$": {"role": "Input", "maxVoltage": 16}, "5": {"role": "Passive"}, "7": {"role": "Bidirectional"}}},
  "LM358": {"aliases": ["amplificador operacional", "opamp", "integrado"], "model": "Module", "behavior": "opamp", "package": "Dip", "pins": {"8": {"role": "PowerIn", "maxVoltage": 32}, "4": {"role": "Ground"}, "re:^(1|7)$": {"role": "Output"}, "re:^(2|3|5|6)$": {"role": "Input", "maxVoltage": 32}}},
