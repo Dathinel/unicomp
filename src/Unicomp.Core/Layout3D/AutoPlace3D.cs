@@ -245,7 +245,7 @@ public static class AutoPlace3D
         return board.IsValid(hole) ? (board.Position(hole), Vector3.Up) : at;
     }
 
-    /// <summary>Hueco libre de la columna del pin si está clavado; si no, el pin mismo (header hembra, borne de fuente).</summary>
+    /// <summary>Hueco libre de la tira del pin si está clavado (su columna, o el más cercano de su tramo de riel); si no, el pin mismo (header hembra, borne de fuente).</summary>
     public static Terminal FreeTerminal(PinRef pin, Circuit.Circuit circuit, Layout3D layout, ComponentCatalog catalog, Breadboard? board)
     {
         ArgumentNullException.ThrowIfNull(circuit);
@@ -256,11 +256,11 @@ public static class AutoPlace3D
         var pinHole = PinHoles(board, placement, circuit, catalog).FirstOrDefault(x => x.Pin == pin.Pin).Hole;
         if (pinHole == default || !board.IsValid(pinHole)) return Terminal.Of(pin);
         var taken = OccupiedHoles(circuit, layout, catalog);
-        foreach (var row in Breadboard.TerminalRows.Where(r => SameSide(r, pinHole.Row)))
-        {
-            var h = new Hole(row, pinHole.Column);
+        var strip = Breadboard.TerminalRows.Contains(pinHole.Row)
+            ? Breadboard.TerminalRows.Where(r => SameSide(r, pinHole.Row)).Select(r => new Hole(r, pinHole.Column))
+            : Enumerable.Range(1, board.RailHoles).OrderBy(c => Math.Abs(c - pinHole.Column)).Select(c => new Hole(pinHole.Row, c)).Where(h => board.NetOf(h) == board.NetOf(pinHole));
+        foreach (var h in strip)
             if (!taken.Contains(h)) return Terminal.Of(h);
-        }
         return Terminal.Of(pin);
     }
 

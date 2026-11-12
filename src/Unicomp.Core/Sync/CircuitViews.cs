@@ -393,6 +393,9 @@ public sealed class CircuitViews(ComponentCatalog catalog, Assembly assembly)
             var physical = Layout3D.AutoPlace3D.Nets(Circuit, Layout, Catalog);
             Circuit.Wires.RemoveAll(w => !physical.Connected(w.A, w.B));
         }
+        // El cable 3D cuyo cable lógico ya no existe se queda como tendido a mano: su enlace no puede apuntar a nada.
+        for (var i = 0; i < Layout.Wires.Count; i++)
+            if (Layout.Wires[i].CircuitWireId is { } id && Circuit.Wires.All(w => w.Id != id)) Layout.Wires[i] = Layout.Wires[i] with { CircuitWireId = null };
         Layout3D.AutoPlace3D.Fill(Circuit, Layout, Catalog);
         foreach (var net in Layout3D.AutoPlace3D.Nets(Circuit, Layout, Catalog).Build())
             for (var i = 1; i < net.Pins.Count; i++)

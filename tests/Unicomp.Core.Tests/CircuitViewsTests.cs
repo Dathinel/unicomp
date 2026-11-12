@@ -319,4 +319,41 @@ public class CircuitViewsTests
         Assert.DoesNotContain(new Hole("?", 0), holes);
         Assert.True(AutoPlace3D.CrossesChannel(holes));
     }
+
+    [Fact]
+    public void A_schematic_connection_to_a_pin_plugged_in_a_rail_is_laid_on_that_rail()
+    {
+        var views = new CircuitViews(TestCatalog.Create());
+        var r1 = views.AddComponent("resistencia_330", anchor3D: new Hole("h", 48), rotation3D: 90);
+        var r2 = views.AddComponent("resistencia_330", anchor3D: new Hole("c", 10));
+        var rail = AutoPlace3D.PinHoles(Board, views.Layout.PlacementOf(r1)!, views.Circuit, views.Catalog).Single(x => x.Pin == "2").Hole;
+        Assert.Contains(rail.Row, Breadboard.RailRows);
+
+        var wire = views.Connect(P(r1, "2"), P(r2, "1"));
+
+        // Antes el extremo caía en la tira «a» de la columna del riel, que no toca el pin: conexión lógica sin unión física.
+        var laid = Assert.Single(views.Layout.Wires);
+        Assert.Equal(rail.Row, laid.A.Hole!.Value.Row);
+        Assert.NotEqual(rail, laid.A.Hole.Value);
+        Assert.True(AutoPlace3D.Nets(views.Circuit, views.Layout, views.Catalog).Connected(wire.A, wire.B));
+    }
+
+    [Fact]
+    public void A_3d_wire_whose_logical_wire_was_broken_from_3d_stays_as_a_hand_laid_wire()
+    {
+        var views = new CircuitViews(TestCatalog.Create());
+        var r1 = views.AddComponent("resistencia_330", anchor3D: new Hole("c", 10));
+        var r2 = views.AddComponent("resistencia_330", anchor3D: new Hole("h", 30));
+        var r3 = views.AddComponent("resistencia_330", anchor3D: new Hole("j", 30));
+        var wire = views.Connect(P(r1, "2"), P(r2, "1"));
+        Assert.Equal(wire.Id, Assert.Single(views.Layout.Wires).CircuitWireId);
+
+        // R3 comparte la tira con R2.1: al moverla el cable sigue a su pata y deja de unir R1 con R2.
+        views.Place3D(r3, new Hole("j", 50));
+
+        Assert.DoesNotContain(views.Circuit.Wires, w => w.Id == wire.Id);
+        Assert.Null(Assert.Single(views.Layout.Wires).CircuitWireId);
+        var only = Assert.Single(views.Circuit.Wires);
+        Assert.Equal(new[] { $"{r1}.2", $"{r3}.1" }, new[] { only.A.ToString(), only.B.ToString() }.Order(StringComparer.Ordinal));
+    }
 }

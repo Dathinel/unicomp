@@ -103,19 +103,21 @@ public class StudentEditorSequenceTests
                 }
                 session.ViewsChanged();
                 session.Settle();
-                // FALLO REAL: al mezclar giros 3D con otras ediciones quedan cables lógicos sin conexión física o cables 3D huérfanos.
                 StudentTestSupport.AssertConsistent(session.Views);
             }
             Assert.All(operations, count => Assert.True(count > 0));
             var final = AssemblyJson.Write(session.Views.Assembly);
+            // Se rehace lo mismo que se deshizo: si la secuencia acabó en un «deshacer», rehacerlo todo iría más allá del estado final.
+            var undone = 0;
             while (session.Views.History.CanUndo)
             {
                 session.Undo();
+                undone++;
                 session.Settle();
                 StudentTestSupport.AssertConsistent(session.Views);
             }
             Assert.Equal(initial, AssemblyJson.Write(session.Views.Assembly));
-            while (session.Views.History.CanRedo)
+            for (; undone > 0; undone--)
             {
                 session.Redo();
                 session.Settle();
