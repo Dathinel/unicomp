@@ -210,7 +210,7 @@ public sealed class LiveSimulation(ComponentCatalog catalog) : IDisposable
             {
                 float brightness = (float)Math.Clamp(d.Current / d.MaxAmps, 0, 1);
                 leds[reference] = new(d.Burnt ? LedState.Burnt : d.Overloaded ? LedState.Overload : brightness >= 0.05f ? LedState.On : LedState.Off, brightness);
-                if (d.Burnt) burns[reference] = new LedBurn(d.BurntAmps, d.MaxAmps, d.BurntVolts, WarningFixes.MinimumSeriesOhms(d.BurntVolts, d.ForwardVolts, d.MaxAmps));
+                if (d.Burnt) burns[reference] = new LedBurn(d.BurntAmps, d.MaxAmps, d.BurntVolts, AdditionalSeriesOhms(sim, d));
             }
             // Los módulos con LEDs dentro (RGB, 7 segmentos, optoacoplador) enseñan el peor de sus diodos.
             else if (e is Composite { Parts.Count: > 0 } comp)
@@ -220,10 +220,45 @@ public sealed class LiveSimulation(ComponentCatalog catalog) : IDisposable
                 var worst = ds.FirstOrDefault(d => d.Burnt) ?? ds.MaxBy(d => d.Current / d.MaxAmps)!;
                 float brightness = (float)Math.Clamp(worst.Current / worst.MaxAmps, 0, 1);
                 leds[reference] = new(worst.Burnt ? LedState.Burnt : worst.Overloaded ? LedState.Overload : brightness >= 0.05f ? LedState.On : LedState.Off, brightness);
-                if (worst.Burnt) burns[reference] = new LedBurn(worst.BurntAmps, worst.MaxAmps, worst.BurntVolts, WarningFixes.MinimumSeriesOhms(worst.BurntVolts, worst.ForwardVolts, worst.MaxAmps));
+                if (worst.Burnt) burns[reference] = new LedBurn(worst.BurntAmps, worst.MaxAmps, worst.BurntVolts, AdditionalSeriesOhms(sim, worst));
             }
         }
         return new SimulationSnapshot(sim.Simulator.Time, converged, sim.Nodes, volts, currents, leds, burns, hot);
+    }
+
+    private static double AdditionalSeriesOhms(CircuitSimulation sim, Diode diode)
+    {
+        var parts = Flatten(sim.Simulator.Elements).ToArray();
+        var visited = new HashSet<Element> { diode };
+        double seriesOhms = 0;
+        foreach (int start in diode.Nodes)
+        {
+            int node = start;
+            Element previous = diode;
+            while (true)
+            {
+                var next = parts.Where(e => e != previous && e.Nodes.Contains(node)).ToList();
+                if (next.Count != 1 || next[0] is not Resistor resistor || !visited.Add(resistor)) break;
+                seriesOhms += Math.Max(resistor.Ohms, 1e-9);
+                node = resistor.Nodes[0] == node ? resistor.Nodes[1] : resistor.Nodes[0];
+                previous = resistor;
+            }
+        }
+        // Al quemarse: V rama = V LED + I quemado · R serie. La resistencia adicional se redondea después de descontar la existente.
+        double branchVolts = diode.BurntVolts + diode.BurntAmps * seriesOhms;
+        return WarningFixes.MinimumSeriesOhms(branchVolts - diode.MaxAmps * seriesOhms, diode.ForwardVolts, diode.MaxAmps);
+    }
+
+    private static IEnumerable<Element> Flatten(IEnumerable<Element> elements)
+    {
+        foreach (var element in elements)
+        {
+            if (element is Composite composite)
+            {
+                foreach (var part in Flatten(composite.Parts)) yield return part;
+            }
+            else yield return element;
+        }
     }
 
     private void Loop()

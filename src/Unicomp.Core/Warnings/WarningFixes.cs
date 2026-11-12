@@ -31,9 +31,8 @@ public static class WarningFixes
         foreach (var c in circuit.Components)
         {
             var def = catalog.Get(c.DefinitionId);
-            if (def.Electrical.Model == ElectricalModel.Supply) best = Math.Max(best, c.Value ?? def.Electrical.Value);
             foreach (var p in def.Pins)
-                if (p.Role == PinRole.PowerOut && p.NominalVoltage is double v) best = Math.Max(best, v);
+                if (ElectricalValues.OutputVolts(def, p, c.Value) is double v) best = Math.Max(best, v);
         }
         return best > 0 ? best : 5;
     }
@@ -57,15 +56,15 @@ public static class WarningFixes
     public static string? Apply(CircuitViews views, CircuitWarning warning)
     {
         if (!CanFix(views, warning)) return "Este aviso no tiene arreglo automático.";
-        return warning.Code == "LED_SIN_RESISTENCIA" ? InsertResistor(views, warning.ComponentId) : SpreadLegs(views, warning.ComponentId);
+        return warning.Code == "LED_SIN_RESISTENCIA" ? InsertResistor(views, warning.ComponentId, warning.PinId) : SpreadLegs(views, warning.ComponentId);
     }
 
-    /// <summary>Los cables que llegan al ánodo (al pin o a su tira) pasan a una resistencia nueva y esta se une al ánodo; los cables lógicos del esquema igual.</summary>
-    private static string? InsertResistor(CircuitViews views, string led)
+    /// <summary>Los cables que llegan al pin del aviso (o a su tira) pasan a una resistencia nueva y esta se une al pin; los cables lógicos del esquema igual.</summary>
+    private static string? InsertResistor(CircuitViews views, string led, string? pin)
     {
         var catalog = views.Catalog;
         var def = catalog.Get(views.Circuit.Component(led).DefinitionId);
-        var anode = new PinRef(led, def.Pins.First(p => p.Role == PinRole.Anode).Name);
+        var terminal = new PinRef(led, pin ?? def.Pins.First(p => p.Role == PinRole.Anode).Name);
         var like = catalog.Components.FirstOrDefault(d => d.Electrical.Model == ElectricalModel.Resistor && d.Pins.Count == 2);
         if (like is null) return "El catálogo no tiene resistencias.";
         var instance = views.Circuit.Component(led);
@@ -73,12 +72,12 @@ public static class WarningFixes
         var resistor = catalog.FindByValue(like, ohms) ?? like;
         var board = views.Layout.NewBoard();
         int? strip = board is not null && views.Layout.PlacementOf(led) is { } p
-            ? AutoPlace3D.PinHoles(board, p, views.Circuit, catalog).Where(x => x.Pin == anode.Pin && board.IsValid(x.Hole)).Select(x => (int?)board.NetOf(x.Hole)).FirstOrDefault()
+            ? AutoPlace3D.PinHoles(board, p, views.Circuit, catalog).Where(x => x.Pin == terminal.Pin && board.IsValid(x.Hole)).Select(x => (int?)board.NetOf(x.Hole)).FirstOrDefault()
             : null;
-        bool InStrip(Terminal t) => t.Pin == anode || (strip is int s && t.Hole is { } h && board!.IsValid(h) && board.NetOf(h) == s);
+        bool InStrip(Terminal t) => t.Pin == terminal || (strip is int s && t.Hole is { } h && board!.IsValid(h) && board.NetOf(h) == s);
         if (strip is int net && views.Layout.Placements.Where(x => x.Reference != led)
                 .Any(x => AutoPlace3D.PinHoles(board, x, views.Circuit, catalog).Any(y => board!.IsValid(y.Hole) && board.NetOf(y.Hole) == net)))
-            return "Otra pieza comparte la tira del ánodo: mueve el LED a una tira libre y vuelve a intentarlo.";
+            return "Otra pieza comparte la tira del pin: mueve el LED a una tira libre y vuelve a intentarlo.";
 
         views.Group($"resistencia para {led}", () =>
         {
@@ -89,12 +88,12 @@ public static class WarningFixes
                 views.Disconnect3D(w.Id);
                 views.Connect3D(InStrip(w.A) ? w.B : w.A, AutoPlace3D.FreeTerminal(r1, views.Circuit, views.Layout, catalog, board), w.Color, w.Shape);
             }
-            foreach (var w in views.Circuit.Wires.Where(w => w.A == anode || w.B == anode).ToList())
+            foreach (var w in views.Circuit.Wires.Where(w => w.A == terminal || w.B == terminal).ToList())
             {
                 views.Disconnect(w.Id);
-                views.Connect(w.A == anode ? w.B : w.A, r1, w.Color);
+                views.Connect(w.A == terminal ? w.B : w.A, r1, w.Color);
             }
-            views.Connect(new PinRef(r, resistor.Pins[1].Name), anode);
+            views.Connect(new PinRef(r, resistor.Pins[1].Name), terminal);
         });
         return null;
     }

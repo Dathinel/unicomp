@@ -5,7 +5,7 @@ namespace Unicomp.Core.Warnings;
 /// <summary>Pin colocado: red a la que pertenece (null = al aire) y si está bien metido en un hueco.</summary>
 public sealed record PinPlacement(string Pin, int? Net, bool Seated = true);
 
-/// <summary>Vista de un componente para las reglas: su definición del catálogo, sus pines, el estado que importa y su valor efectivo (null si el que llama no lo sabe).</summary>
+/// <summary>Vista de un componente para las reglas: su definición del catálogo, sus pines, el estado que importa y su valor efectivo (en fuentes, el propio de la instancia; null deja usar el nominal del pin).</summary>
 public sealed record ComponentPlacement(string Id, ComponentDefinition Definition, IReadOnlyList<PinPlacement> Pins, bool SwitchClosed = false, bool DipCrossesChannel = true, double? Value = null);
 
 /// <summary>Reglas por red con los límites del catálogo.</summary>
@@ -83,8 +83,8 @@ public static class WarningRules
                 if (pin.Net is not int n) continue;
                 if (spec.Role == PinRole.PowerOut)
                 {
-                    // Solo cuenta lo que emite: un PowerOut sin alimentación no impone tensión (A7); la de un Supply sin nominalVoltage es su value (A8).
-                    double? v = spec.NominalVoltage ?? (c.Definition.Electrical.Model == ElectricalModel.Supply ? c.Definition.Electrical.Value : null);
+                    // Solo cuenta lo que emite: un PowerOut sin alimentación no impone tensión (A7).
+                    double? v = ElectricalValues.OutputVolts(c.Definition, spec, c.Value);
                     if (!emitting[i] || v is not double volts) continue;
                     int r = zero.Find(n);
                     supplyZ[r] = Math.Max(volts, supplyZ.GetValueOrDefault(r));
@@ -132,15 +132,17 @@ public static class WarningRules
             {
                 if (!p.Seated) result.Add(new("PIN_A_MEDIAS", c.Id, $"El pin {p.Pin} de {c.Id} no está metido en un hueco", Severity.Warning));
             }
-            PinPlacement? power = null, ground = null, anode = null, cathode = null, positive = null, negative = null;
+            PinPlacement? power = null, ground = null, positive = null, negative = null;
+            var anodes = new List<PinPlacement>();
+            var cathodes = new List<PinPlacement>();
             foreach (var (spec, pin) in Specs(c))
             {
                 switch (spec.Role)
                 {
                     case PinRole.PowerOut: power ??= pin; break;
                     case PinRole.Ground: ground ??= pin; break;
-                    case PinRole.Anode: anode = pin; break;
-                    case PinRole.Cathode: cathode = pin; break;
+                    case PinRole.Anode: anodes.Add(pin); break;
+                    case PinRole.Cathode: cathodes.Add(pin); break;
                     case PinRole.Positive: positive = pin; break;
                     case PinRole.Negative: negative = pin; break;
                     case PinRole.Output:
@@ -166,12 +168,19 @@ public static class WarningRules
                 else { firstGround = r; firstGroundId = c.Id; }
             }
             // Las reglas del LED miran los papeles Anode/Cathode, así un Module con esos pines (el LED RGB) también las cumple (M10).
-            if ((c.Definition.Electrical.Model == ElectricalModel.Led || c.Definition.Electrical.Model == ElectricalModel.Module) && anode?.Net is int an && cathode?.Net is int cn)
+            var ledWarnings = new HashSet<(string Code, string Pin)>();
+            if (c.Definition.Electrical.Model is ElectricalModel.Led or ElectricalModel.Module)
+            foreach (var anode in anodes)
+            foreach (var cathode in cathodes)
             {
-                if (supplyZ.ContainsKey(zero.Find(an)) && groundZ.Contains(zero.Find(cn)))
-                    result.Add(new("LED_SIN_RESISTENCIA", c.Id, $"{c.Id} va directo a la alimentación sin resistencia: se quema", Severity.Error));
-                else if (groundR.Contains(resistive.Find(an)) && supplyR.Contains(resistive.Find(cn)) && !supplyR.Contains(resistive.Find(an)))
-                    result.Add(new("LED_INVERTIDO", c.Id, $"{c.Id} está al revés: el ánodo va a GND y el cátodo a la alimentación", Severity.Warning));
+                if (anode.Net is not int an || cathode.Net is not int cn) continue;
+                var channel = cathodes.Count > 1 ? cathode : anode;
+                // El pin solo se nombra en las piezas de varios canales: en un LED suelto sobra.
+                string who = anodes.Count + cathodes.Count > 2 ? $"{c.Id}, pin {channel.Pin}," : c.Id;
+                if (supplyZ.ContainsKey(zero.Find(an)) && groundZ.Contains(zero.Find(cn)) && ledWarnings.Add(("LED_SIN_RESISTENCIA", channel.Pin)))
+                    result.Add(new("LED_SIN_RESISTENCIA", c.Id, $"{who} va directo a la alimentación sin resistencia: se quema", Severity.Error, channel.Pin));
+                else if (groundR.Contains(resistive.Find(an)) && supplyR.Contains(resistive.Find(cn)) && !supplyR.Contains(resistive.Find(an)) && ledWarnings.Add(("LED_INVERTIDO", channel.Pin)))
+                    result.Add(new("LED_INVERTIDO", c.Id, $"{who} está al revés: el ánodo va a GND y el cátodo a la alimentación", Severity.Warning, channel.Pin));
             }
             if (c.Definition.Electrical.Model == ElectricalModel.Capacitor && c.Definition.Electrical.Polarized && positive?.Net is int pp && negative?.Net is int nn
                 && groundR.Contains(resistive.Find(pp)) && supplyR.Contains(resistive.Find(nn)) && !supplyR.Contains(resistive.Find(pp)))
