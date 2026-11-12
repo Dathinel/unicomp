@@ -4,6 +4,10 @@
 
 Una entrada por tarea: qué cambia para quien usa la app y la evidencia. El detalle de clases está en el historial de git y el diseño en `docs/diseno.md`.
 
+### Arranque (11-nov)
+
+- La ventana aparece en la mitad de tiempo: el primer cuadro llega a los 0,39 s en caliente (antes 0,73-0,80) y a los 0,67 s con los archivos recién escritos (antes 1,26), dentro del presupuesto de 1 s. El catálogo, el dispositivo Direct3D, los shaders y la protoboard se preparan en otros hilos mientras carga la ventana, el catálogo se rellena justo después del primer cuadro (0,2 s) y con Grafito no se recorren los pinceles. Evidencia (`docs/experimentos.md` §9): 17 parejas de mediciones alternadas con `main` en caliente y 8 con copias nuevas de la carpeta, todas fuera de pantalla; fps, edición y pulsador no empeoran; 1029 pruebas y autoprueba en verde. Falta medir tras un reinicio (caché de disco vacía).
+
 ### Pruebas de estudiante y lo que destaparon (11-nov)
 
 - Pruebas de estudiante (ChatGPT): 233 casos nuevos y deterministas en nueve familias (secuencias con semillas e invariantes entre vistas, colocación repetida, archivos hostiles y culturas, extremos eléctricos, avisos, catálogo, guías, exportaciones y rutas). 40 fallaban: 32 eran defectos del programa, arreglados abajo, y 8 expectativas equivocadas, corregidas. Del repaso de las que pasaban se quitaron 14 casos repetidos (10 de colocación con 2 y 3 repeticiones que ya cubre la de 10, y 4 de avisos que repetían la comprobación de las guías).

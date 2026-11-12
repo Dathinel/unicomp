@@ -69,6 +69,15 @@ internal sealed unsafe partial class SceneRenderer : IDisposable
         public Vector4 Tint;
     }
 
+    // Una vez por proceso: el bytecode no depende del dispositivo.
+    private static readonly Lazy<(byte[] Vs, byte[] Ps, byte[] LabelVs, byte[] LabelPs)> Bytecode = new(() =>
+    {
+        string source = ShaderCompiler.Load("Model.hlsl");
+        string labelSource = ShaderCompiler.Load("Label.hlsl");
+        return (ShaderCompiler.Compile(source, "VsMain", "vs_5_0", "Model.hlsl"), ShaderCompiler.Compile(source, "PsMain", "ps_5_0", "Model.hlsl"),
+            ShaderCompiler.Compile(labelSource, "VsMain", "vs_5_0", "Label.hlsl"), ShaderCompiler.Compile(labelSource, "PsMain", "ps_5_0", "Label.hlsl"));
+    });
+
     /// <summary>Color con el que <see cref="Begin"/> limpia el destino: el lienzo de la paleta.</summary>
     public Vector4 Background { get; set; } = new(0.12f, 0.12f, 0.13f, 1f);
 
@@ -356,14 +365,12 @@ internal sealed unsafe partial class SceneRenderer : IDisposable
         _depthReadOnly = readOnlyState;
     }
 
+    /// <summary>Compila los shaders si aún no lo están; StartupWarmup lo adelanta en otro hilo mientras carga la ventana.</summary>
+    public static void CompileShaders() => _ = Bytecode.Value;
+
     private void CreateShaders()
     {
-        string source = ShaderCompiler.Load("Model.hlsl");
-        byte[] vs = ShaderCompiler.Compile(source, "VsMain", "vs_5_0", "Model.hlsl");
-        byte[] ps = ShaderCompiler.Compile(source, "PsMain", "ps_5_0", "Model.hlsl");
-        string labelSource = ShaderCompiler.Load("Label.hlsl");
-        byte[] lvs = ShaderCompiler.Compile(labelSource, "VsMain", "vs_5_0", "Label.hlsl");
-        byte[] lps = ShaderCompiler.Compile(labelSource, "PsMain", "ps_5_0", "Label.hlsl");
+        (byte[] vs, byte[] ps, byte[] lvs, byte[] lps) = Bytecode.Value;
         fixed (byte* v = vs, p = ps, lv = lvs, lp = lps)
         {
             ID3D11VertexShader* vertexShader;

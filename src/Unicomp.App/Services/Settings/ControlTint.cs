@@ -4,7 +4,8 @@ namespace Unicomp.App.Services.Settings;
 /// Los colores de fábrica de <c>ControlColors.xaml</c> (los controles de WinUI) derivados del tema por su nivel: cada
 /// gris sale de la clave de la paleta que lo originó (o de la mezcla de dos) y la familia del verde, el texto sobre el
 /// acento y los iconos del InfoBar toman el acento y los avisos del tema. Con Grafito cada color vuelve a ser el de
-/// fábrica, byte a byte (prueba); con Claro los grises se invierten y con un acento propio toda la familia lo sigue.
+/// fábrica, byte a byte (prueba; por eso el arranque con Grafito no recorre los pinceles); con Claro los grises se
+/// invierten y con un acento propio toda la familia lo sigue.
 /// Mismo patrón que el <c>ControlTint</c> de Rodaje, con la tabla de Unicomp.
 /// </summary>
 internal static class ControlTint
@@ -13,7 +14,8 @@ internal static class ControlTint
     private const string Pole = "*";
 
     // Un color de fábrica, de qué clave sale y, con destino, la mezcla entre dos (la cantidad reproduce el color en Grafito;
-    // un destino «#RRGGBB» es un color fijo: los tonos intermedios del acento que WinUI usa en casillas y barras de progreso).
+    // un destino «#RRGGBB» es un color fijo: los tonos intermedios del acento que WinUI usa en casillas y barras de progreso,
+    // que en ControlColors.xaml son ya esa mezcla exacta).
     private static readonly (uint Stock, string From, string? To, double Amount)[] Levels =
     [
         (0x121212, "BackgroundColor", null, 0),
@@ -33,10 +35,10 @@ internal static class ControlTint
         (0x3DAA6B, "AccentColor", null, 0),
         (0x55BD82, "AccentHoverColor", null, 0),
         (0x2F8E57, "AccentPressedColor", null, 0),
-        (0x7CCB9C, "AccentColor", "#FFFFFF", 0.33),
-        (0xA6DBB9, "AccentColor", "#FFFFFF", 0.55),
-        (0x257244, "AccentColor", "#000000", 0.33),
-        (0x1B5632, "AccentColor", "#000000", 0.50),
+        (0x7DC69C, "AccentColor", "#FFFFFF", 0.33),
+        (0xA8D9BC, "AccentColor", "#FFFFFF", 0.55),
+        (0x297248, "AccentColor", "#000000", 0.33),
+        (0x1E5536, "AccentColor", "#000000", 0.50),
         (0x0E1A12, "AccentForegroundColor", null, 0),
         (0x4A90E2, "InfoColor", null, 0),
         (0xF2B134, "WarningColor", null, 0),
@@ -45,9 +47,6 @@ internal static class ControlTint
 
     /// <summary>Los colores de fábrica que se derivan, sin alfa.</summary>
     public static IReadOnlyList<uint> Stock { get; } = Levels.Select(l => l.Stock).ToArray();
-
-    /// <summary>Los de la tabla que son mezclas hacia un color fijo: en Grafito vuelven casi (no byte a byte) al de fábrica.</summary>
-    public static IReadOnlyList<uint> Approximate { get; } = Levels.Where(l => l.To is ['#', ..]).Select(l => l.Stock).ToArray();
 
     /// <summary>
     /// El color del tema para un color de fábrica de los controles, con el alfa de <paramref name="original"/>; <c>null</c>

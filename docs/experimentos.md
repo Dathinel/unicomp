@@ -158,3 +158,40 @@ Tarea D5 de `diseno.md` §4. `Program.Main` propio (`DISABLE_XAML_GENERATED_MAIN
 - La parte legal de D5 ya estaba cerrada: `LICENCIAS.md` documenta las fuentes Segoe del sistema (no se redistribuyen), la biblioteca y las guías de serie como obra propia CC BY 4.0 y el icono propio; `docs\legal.md` trae la lista de comprobación de publicación.
 - `--autoprueba` sigue en verde con el `Main` propio (sale con código 0 y todas las comprobaciones de `dist\autoprueba.txt`).
 - 11-nov (D6, con C3 y la ronda D dentro), dos corridas de `-Medir`: **198 y 206 fps con la animación de corriente** (214 y 202 sin ella; presupuesto ≥ 60), edición 0,91 y 1,28 ms, primer cuadro 823 y 955 ms en caliente. C3 no empeoró la animación: el punto de `pendientes.md` queda cerrado.
+
+## 9. Arranque: primer cuadro a los 0,39 s en caliente y a los 0,67 s con los archivos recién escritos (11-nov)
+
+Tarea D6-arranque. En §8 el primer cuadro en frío medía 1,24 s contra 1 s de presupuesto. Cuatro cambios, ninguno quita nada de lo que se ve:
+
+- **`StartupWarmup`**: lo que el primer cuadro necesita y no depende de WinUI corre en otros hilos desde `Program.Main`, mientras carga la ventana: leer `catalogo.json`, crear el dispositivo Direct3D, compilar los cuatro shaders y leer la malla de la protoboard. Además mapea como imagen (sin ejecutar nada) los ocho DLL de más de 1 MB de Windows App SDK, para que su lectura y el antivirus corran a la vez que el armazón y no en fila en el hilo de la interfaz.
+- **El catálogo se adjunta después del primer cuadro** (`MainWindow.FinishStartup`, en baja prioridad): sus 150 celdas, el menú de guías y el aviso de versión no hacen falta para pintar la protoboard.
+- **Con Grafito y su acento no se recorren los ~1.800 pinceles** al arrancar: los XAML ya traen esos colores byte a byte (`ControlColors.xaml` lleva ahora la mezcla exacta de los cuatro tonos intermedios del acento, y `ControlTintTests` lo exige sin tolerancia). Con otro tema o acento se recorren como antes.
+- La ventana se muestra con el primer cuadro presentado también si se arranca en Esquema (segundo tic de XAML), con el tope de 3 s de siempre.
+
+**Método.** `main` (677a130) y la rama publicados en carpetas distintas y medidos alternando (A, B, A, B…) con `--medir`, para que la carga del equipo, que estaba en uso, afecte a las dos por igual. Todas las corridas fuera de pantalla (`Program.Background`), con un vigía que muestrea las ventanas del proceso cada 10 ms y lo habría matado al asomar: 0 ventanas en pantalla en todos los lanzamientos. Mediana y rango; RTX 3050 Laptop.
+
+| Primer cuadro desde el arranque del proceso | `main` | Rama | Mejora |
+|---|---|---|---|
+| En caliente, 8 parejas | 727 ms (724-767) | **379 ms** (376-383) | −48 % |
+| En caliente, 9 parejas más con el equipo más cargado | 803 ms (745-863) | **388 ms** (375-439) | −52 % |
+| Archivos recién escritos (frío de antivirus), 8 copias nuevas de la carpeta por variante | 1.262 ms (1.207-1.460) | **669 ms** (620-2.055; siete de ocho por debajo de 1 s) | −47 % |
+| La misma, sin el mapeo previo de los DLL | | 833 ms (781-3.474) | el mapeo aporta 165 ms |
+| Primera corrida tras publicar (el «frío» de §8), una por publicación | 1.297 ms | 732 y 677 ms | |
+
+| Hito en caliente (mediana de 9) | `main` | Rama |
+|---|---|---|
+| Armazón visible | 27 ms | 29 ms |
+| Catálogo leído / shaders compilados / protoboard leída (otros hilos) | | 31 / 42 / 42 ms |
+| `OnLaunched` | | 67 ms |
+| `InitializeComponent` de la ventana | | 151 ms |
+| Dispositivo Direct3D creado (otro hilo) | | 193 ms |
+| Ventana montada (`ventana_xaml`) | 345 ms | 290 ms |
+| Lienzo cargado | | 368 ms |
+| **Primer cuadro y ventana a la vista** | **803 ms** | **388 ms** |
+| Catálogo con sus 150 celdas | antes del primer cuadro | 605 ms (587-672) |
+
+- El catálogo completo llega a los 0,61 s en caliente y a los 0,93 s con los archivos recién escritos (833-2.447): antes que el primer cuadro de `main` en los dos casos. Entre el primer cuadro y ese momento el panel del catálogo está vacío (0,2 s).
+- Lo demás no empeora (mediana de las 9 parejas, `main` → rama): 175 → 236 fps orbitando y 171 → 217 con la animación de corriente (≥ 60), edición 0,94 → 0,59 ms (≤ 2), pulsador 3,10 → 3,15 ms, las 150 mallas 297 → 257 ms. La ventaja en fps no es mérito de la rama: la escena y el pintado son los mismos, y probablemente se debe a que en la rama las miniaturas del catálogo aún no han llegado cuando empieza la medición. `--medir` espera a `FinishStartup` para medir con el catálogo adjunto.
+- 1029 pruebas y autoprueba completa en verde; exe 14,3 MB, `dist\` 71,4 MB.
+- **Lo que no se midió: el frío de verdad**, con la caché de disco vacía tras reiniciar el equipo. No se puede provocar sin reiniciar. Las copias nuevas reproducen el coste del antivirus (en `main` dan 1,26 s, lo mismo que la primera corrida tras publicar: 1,24-1,30 s) pero se leen de memoria. Para cerrarlo: tras un reinicio, antes de abrir nada, `Unicomp.bat -Medir -SinPublicar` (corre fuera de pantalla) y mirar `primer_cuadro_ms` en `dist\medir.txt`.
+- Las dos corridas lentas de la rama (0,96 y 2,06 s) y las dos de la variante sin mapeo (1,72 y 3,47 s) coinciden con carga del equipo; en la peor de la rama el armazón estaba a la vista a los 0,49 s.

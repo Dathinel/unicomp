@@ -62,7 +62,7 @@ Terminado cuando: las rondas pasan sus criterios y la revisión de bloque, Danie
 **Estado (11-nov):** las rondas 0, A, B, B′, C y D están hechas y unidas en `main`, cada una con su verificación independiente y su revisión de bloque (la de D, el 6-nov; los arreglos de la de C, el 11-nov): 792 pruebas, 0 advertencias, exe AOT de 14,2 MB y autoprueba completa en verde, que desde el 11-nov corre fuera de pantalla. El repaso final (D6) está unido: documentación al día y arreglos cortos de `pendientes.md` cerrados. Para el «Terminado» faltan tres cosas:
 
 1. **Las pruebas a mano de Daniel.** Nada está confirmado con ratón todavía: `pruebas-a-mano.md` recorre los tres momentos en 107 puntos.
-2. **El presupuesto de arranque.** El primer cuadro llega a los 0,73 s en caliente (cumple) y a los 1,24 s en frío (no cumple; el recorte está en `pendientes.md`). Lo demás del presupuesto se cumple: unos 200 fps con 20 piezas y 30 cables y `dist\` en 71,3 MB (`experimentos.md` §8).
+2. **El presupuesto de arranque.** El primer cuadro llega a los 0,39 s en caliente y a los 0,67 s con los archivos recién escritos (antes 0,73-0,80 y 1,26 s): cumple en todo lo que se puede medir sin reiniciar; falta la cifra tras un reinicio (`pendientes.md`). Lo demás del presupuesto se cumple: unos 200 fps con 20 piezas y 30 cables y `dist\` en 71,4 MB (`experimentos.md` §8 y §9).
 3. **La revisión de bloque final** (otro modelo, lectura) sobre el repaso D6 y los arreglos del 11-nov, y las decisiones de Daniel de la lista de `pendientes.md` (19 a 21 son nuevas).
 
 ### Después (no en v1)

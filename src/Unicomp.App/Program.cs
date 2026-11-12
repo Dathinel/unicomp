@@ -27,6 +27,7 @@ internal static class Program
         Metrics.Milestone("main");
         Background = (args.Contains("--autoprueba", StringComparer.OrdinalIgnoreCase) || args.Contains("--medir", StringComparer.OrdinalIgnoreCase))
             && !args.Contains("--visible", StringComparer.OrdinalIgnoreCase);
+        StartupWarmup.Start();
         try
         {
             // Los ajustes hacen falta ya (tamaño y paneles del armazón); App.OnLaunched los reutiliza cargados.

@@ -11,17 +11,8 @@ public sealed class ControlTintTests
     {
         foreach (uint stock in ControlTint.Stock)
         {
-            uint derived = ControlTint.Derive(0xFF000000 | stock, Themes.Graphite)!.Value;
-            if (ControlTint.Approximate.Contains(stock))
-            {
-                // Los tonos intermedios del acento son mezclas hacia blanco o negro: a 6 unidades por canal del de fábrica.
-                int off = Math.Max(Math.Abs(ColorMath.Red(derived) - ColorMath.Red(stock)), Math.Max(Math.Abs(ColorMath.Green(derived) - ColorMath.Green(stock)), Math.Abs(ColorMath.Blue(derived) - ColorMath.Blue(stock))));
-                Assert.True(off <= 6, $"#{stock:X6} → #{derived:X8}");
-            }
-            else
-            {
-                Assert.Equal(0xFF000000 | stock, derived);
-            }
+            // Byte a byte, también los tonos intermedios del acento: por eso el arranque con Grafito no recorre los pinceles (ThemeResources.ApplyTheme).
+            Assert.Equal(0xFF000000 | stock, ControlTint.Derive(0xFF000000 | stock, Themes.Graphite));
         }
 
         // El alfa se conserva y lo que no es de los controles no se toca.
@@ -58,7 +49,7 @@ public sealed class ControlTintTests
         Assert.Equal(0xFF4F9DDEu, ControlTint.Derive(0xFF3DAA6B, blue));
         Assert.Equal(blue["AccentHoverColor"], ControlTint.Derive(0xFF55BD82, blue));
         Assert.Equal(0x4D4F9DDEu, ControlTint.Derive(0x4D3DAA6B, blue));
-        Assert.False(ColorMath.IsAchromatic(ControlTint.Derive(0xFF7CCB9C, blue)!.Value));
+        Assert.False(ColorMath.IsAchromatic(ControlTint.Derive(0xFF7DC69C, blue)!.Value));
         // Para los pinceles de fábrica de WinUI solo se deriva el acento: sus grises ya cambian con su tema claro u oscuro.
         Assert.Null(ControlTint.Derive(0xFF2B2B2B, blue, graysToo: false));
         Assert.Equal(0xFF4F9DDEu, ControlTint.Derive(0xFF3DAA6B, blue, graysToo: false));
