@@ -19,7 +19,7 @@ public sealed record LedBurn(double Amps, double MaxAmps, double Volts, double M
     public string Message(string reference) => $"{reference}: {Measurement.Format(Amps, "A")}, máximo {Measurement.Format(MaxAmps, "A")}; pon una resistencia de al menos {UnitValue.Format(MinOhms, "Ω")}";
 }
 
-/// <summary>Instantánea inmutable de un paso: tensión por nodo, corriente por componente, estado de cada LED, LED quemados y resistencias por encima de su potencia.</summary>
+/// <summary>Instantánea inmutable de un paso: tensión por nodo, corriente por componente, estado de cada LED, LED quemados y piezas al rojo (resistencias por encima de su potencia, zeners por encima de su corriente).</summary>
 public sealed record SimulationSnapshot(double Time, bool Converged, CircuitNodes Nodes, IReadOnlyList<double> NodeVoltages,
     IReadOnlyDictionary<string, double> Currents, IReadOnlyDictionary<string, LedStatus> Leds, IReadOnlyDictionary<string, LedBurn> Burns, IReadOnlySet<string> Overheated)
 {
@@ -205,7 +205,7 @@ public sealed class LiveSimulation(ComponentCatalog catalog) : IDisposable
         foreach (var (reference, e) in sim.Elements)
         {
             currents[reference] = e.Current;
-            if (e is Resistor { Overloaded: true }) hot.Add(reference);
+            if (e is Resistor { Overloaded: true } or Zener { Overloaded: true }) hot.Add(reference);
             if (e is Diode { MaxAmps: > 0 } d)
             {
                 float brightness = (float)Math.Clamp(d.Current / d.MaxAmps, 0, 1);

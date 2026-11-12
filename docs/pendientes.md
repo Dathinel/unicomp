@@ -14,8 +14,8 @@ Límites conocidos y hallazgos de revisión sin arreglar. Se quitan al cerrarlos
 - NEMA17_17HS4401 tiene un solo pin en el modelo (`JST`): sus dos bobinas no se pueden simular hasta reexportarlo con las patas eléctricas.
 - Portafusibles_ATO_x4: cuatro fusibles que comparten `IN`; pide un compuesto (4 fusibles) todavía sin hacer.
 - `IEC_C14_interruptor` exporta solo L, N y PE: el interruptor en serie con L que lleva la pieza real es decorativo (la geometría no saca el terminal conmutado; reexportar si se quiere simular).
-- `Jack_DC_5.5x2.1` deja su pin `SW` flotante: es lo correcto con el conector insertado (el contacto conmutado abre), pero conviene decirlo en la descripción de la pieza.
-- Matices de metadatos vistos al auditar contra hoja de datos: ESP32 usa el máximo absoluto por pin (40 mA; lo recomendado es ~20 mA), `Diodo_Zener_1N4733` no tiene `maxCurrent` (≈0,18 A para 1 W), `Motor_TT_1-48` usa corriente de marcha (el pico de bloqueo es ~3 veces mayor, importa para el aviso de sobrecorriente), `Bombillo_9V_E10` 0,1 A y `Motor_DC_JGA25-370_encoder` 12 V/1 A son valores típicos por confirmar contra la pieza física (etiqueta/multímetro).
+- El límite por pin del ESP32 (20 mA recomendados) solo sale en la ficha y en la descripción: los GPIO no se simulan (micro guionado, «Después»), así que ningún aviso lo usa todavía; `ElectricalSpec` tiene un solo umbral, sin sitio para el máximo absoluto (40 mA).
+- Matices de metadatos vistos al auditar contra hoja de datos: `Motor_TT_1-48` usa corriente de marcha (el pico de bloqueo es ~3 veces mayor, importa para el aviso de sobrecorriente), `Bombillo_9V_E10` 0,1 A y `Motor_DC_JGA25-370_encoder` 12 V/1 A son valores típicos por confirmar contra la pieza física (etiqueta/multímetro).
 
 ## Tras la revisión del 31-oct (tabla completa en `revision-fases-0-3.md`)
 
@@ -40,13 +40,12 @@ Preguntas para Daniel: ¿colisión de cuerpos entre piezas o solo huecos?; ¿rie
 
 Por gravedad; cada uno con su prueba que antes fallaba. Los arreglos del núcleo (codex), RB-App y RB-Esquema están unidos y verificados el 1-nov (`CHANGELOG.md`); quedan:
 
+- El LDR y el termistor son `Resistor` de 10 kΩ con la huella de la resistencia vertical: teclear «10k» en una `Resistencia_330_vertical` la cambia por `LDR_GL5516` (`FindByValue` prefiere la misma huella). Depende de la pregunta de abajo sobre la familia.
 
 Preguntas nuevas para Daniel: al cambiar de modelo por valor, ¿basta compartir prefijo, modelo eléctrico y pines, o deben coincidir también límites, polaridad y familia (y pedir confirmación si cambian)?; ¿la separación de patas es libre o debe respetar el largo del alambre de cada pieza? (La de las medidas anotadas quedó decidida de forma provisional en C4: siguen a la pieza al renombrarla y se quitan al borrarla; `CHANGELOG.md`.)
 
 ## Tras las rondas B y B′ (verificador, 1-nov)
 
-- Verificar con Claude el exe tras el recorte de edición 3D de RB: dos corridas de `--medir` con `edicion_ms` ≤ 2 ms (antes 2,30-2,33) y autoprueba con las mismas capturas del esquema. El Core ya difiere los trazados hasta consultar el esquema o guardar, mantiene el medio paso y mide 3,29/3,73 → 1,81/1,70 ms por edición al montar en Debug (`experimentos.md` §5); el punto queda pendiente hasta verificar el exe.
-- Fps con animación de corriente 236 → 145-172 (`RebuildFlowMesh` 6-7 ms por cuadro tras B8; tope 60): si C3 lo empeora, tarea de recorte.
 - `InspectorSection.xaml.cs` (B6) es el de Rodaje con miembros quitados (73 % de líneas iguales), como `SettingsStore` (94 %) y `Typography.xaml` (89 %): pregunta 3 de `diseno.md` §6.
 - Fuente (decisión provisional en C5, pendiente de Daniel): el símbolo oculta los pines de red (L, N, PE) y rotula +V2 y −V2 a la izquierda; un cable que llegue a L, N o PE en 3D acaba en el esquema en el lado del rótulo (extremo por defecto de `PinPosition`). Si Daniel prefiere verlos, basta quitar `MainsPins` de `SymbolShapes`.
 - De B0: lo que queda de cada edición en el hilo que edita son las instantáneas JSON de deshacer (~1,7 ms); los avisos van aparte desde C1.
@@ -55,7 +54,6 @@ Preguntas nuevas para Daniel: al cambiar de modelo por valor, ¿basta compartir 
 
 Lo que queda tras C0-doc (`CHANGELOG.md`: documento, esquema, InfoBar, «Animar corriente» y clic/arrastre cerrados el 1-nov):
 
-- En Esquema, el tiempo y el banco se refrescan con `Assembly.Painted`, que A6 apaga: la lectura se queda atrás mientras `LiveSimulation` avanza. Refrescar los datos de simulación con un temporizador propio, no con el render 3D.
 - Docs (P3, para D6): «Sin publicar» del `CHANGELOG.md` repite el inventario de `diseno.md`; la regla de código compartido está en `CLAUDE.md`, `diseno.md` §3.10 y §6 a la vez (dejar la breve en `CLAUDE.md`, la tabla como autoridad y en §6 solo la decisión pendiente).
 
 Preguntas nuevas para Daniel: el InfoBar lleva desde C0-doc una política provisional (`PendingNotifications`: un error o un aviso con botón no se pisa y los demás esperan por prioridad; las pistas sí se pisan y solo espera la última; un aviso del mismo título se actualiza a sí mismo; el avance de una acción larga tapa el aviso y al terminar lo devuelve si no se pisa): ¿vale, o prefiere reemplazo simple?; ¿Archivo › Nuevo deja la simulación pausada o sigue corriendo con el montaje nuevo?
@@ -66,7 +64,7 @@ Preguntas nuevas para Daniel: el InfoBar lleva desde C0-doc una política provis
 - `GlbReader` ignora texturas e imágenes; `dist/Unicomp` arrastra DLL del Windows App SDK sin usar; el atlas de etiquetas tiene 256 celdas.
 - La colisión entre piezas solo mira huecos de patas; la huella del exportador solo cubre patas y machos (módulos con header horizontal como el FC-51 se apoyan sin clavarse).
 - Los bucks (OUT+ ajustable) no se simulan como fuente; las cadenas buck → ESP32 sí alimentan en cualquier orden desde la propagación en punto fijo (D-003); la autoprueba mide 12 V porque la biblioteca solo tiene `Fuente_12V_5A` (ahora también `Bateria_9V_clip`; el DHT11 y el LDR ya están en la biblioteca de Blender).
-- El globo del aviso y el de la sonda (C4) se abren por `ToolTip.IsOpen` sin probar con ratón, y el de la sonda se cierra y reabre con cada valor nuevo mientras se simula (si parpadea, cambiar solo el contenido); la rejilla (G) es la del 3D, el esquema no la tiene; +/− y Ctrl+0 del teclado siguen sin acción; la corriente por cable es la del primer componente de su red (vale en serie, no en nudos); alternar el pulsador reconstruye el simulador (C y L a cero); «Arreglar» del LED sin resistencia mete la mínima calculada (`WarningFixes.MinimumSeriesOhms`, p. ej. 560 Ω a 12 V) pero sobre el cuerpo de la primera resistencia del catálogo — las bandas pintadas no casan con el valor si falta el modelo exacto — y no actúa si otra pieza comparte la tira del ánodo.
+- El globo del aviso y el de la sonda (C4) se abren por `ToolTip.IsOpen` sin probar con ratón, y el de la sonda se cierra y reabre con cada valor nuevo mientras se simula (si parpadea, cambiar solo el contenido); la rejilla (G) es la del 3D, el esquema no la tiene; Ctrl+0 (zoom 100 %) solo actúa en el esquema; la corriente por cable es la del primer componente de su red (vale en serie, no en nudos); alternar el pulsador reconstruye el simulador (C y L a cero); «Arreglar» del LED sin resistencia no actúa si otra pieza comparte la tira del ánodo.
 - El símbolo del pulsador dibuja 2 de sus 4 patas; «Abrir guía…» arranca en Documentos (con Guías instaladas e Inicio solo es para JSON propios).
 - El baricentro del esquema solo actúa al colocar varios a la vez; mover un símbolo vuelve a trazar sus propios cables (los vértices movidos de esos cables se pierden; los de los demás no); el enrutado del esquema cruza cables si rodear cuesta más (coste por cruce, no prohibición) y dos cables del mismo pin pueden compartir tramo.
 - En astables con BJT Newton no converge en algunos subpasos (se acepta).

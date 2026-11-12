@@ -157,3 +157,4 @@ Tarea D5 de `diseno.md` §4. `Program.Main` propio (`DISABLE_XAML_GENERATED_MAIN
 - En frío el primer cuadro pasa del segundo (1,24 s) por la lectura inicial del exe y los DLL de Windows App SDK; el armazón tapa ese tiempo igual: a los 87 ms ya hay ventana oscura con la distribución en su sitio.
 - La parte legal de D5 ya estaba cerrada: `LICENCIAS.md` documenta las fuentes Segoe del sistema (no se redistribuyen), la biblioteca y las guías de serie como obra propia CC BY 4.0 y el icono propio; `docs\legal.md` trae la lista de comprobación de publicación.
 - `--autoprueba` sigue en verde con el `Main` propio (sale con código 0 y todas las comprobaciones de `dist\autoprueba.txt`).
+- 11-nov (D6, con C3 y la ronda D dentro), dos corridas de `-Medir`: **198 y 206 fps con la animación de corriente** (214 y 202 sin ella; presupuesto ≥ 60), edición 0,91 y 1,28 ms, primer cuadro 823 y 955 ms en caliente. C3 no empeoró la animación: el punto de `pendientes.md` queda cerrado.

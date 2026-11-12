@@ -25,6 +25,9 @@ public class CatalogJsonTests
         Assert.Equal((PinRole.Bidirectional, 3.3), (esp.Pin("G2").Role, esp.Pin("G2").MaxVoltage));
         Assert.Equal((PinRole.PowerOut, 3.3), (esp.Pin("3V3").Role, esp.Pin("3V3").NominalVoltage));
         Assert.Equal(PinRole.Ground, esp.Pin("GND_14").Role);
+        // El límite por pin es el recomendado (20 mA), no el máximo absoluto (40 mA), y la descripción lo dice.
+        Assert.Equal(0.02, esp.Electrical.MaxCurrent);
+        Assert.Contains("20 mA recomendados", esp.Description, StringComparison.Ordinal);
         var board = Catalog.Get("Protoboard_830");
         Assert.Equal(ElectricalModel.None, board.Electrical.Model);
         Assert.True(board.Properties!.Value.TryGetProperty("paso_mm", out _));

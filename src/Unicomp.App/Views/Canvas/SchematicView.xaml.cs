@@ -284,11 +284,22 @@ internal sealed partial class SchematicView : UserControl, IEditorView
     private void OnPointerWheel(object sender, PointerRoutedEventArgs e)
     {
         var point = e.GetCurrentPoint(Root);
-        var factor = MathF.Pow(1.1f, point.Properties.MouseWheelDelta / 120f);
-        var zoom = Math.Clamp(_zoom * factor, 6, 120);
-        var k = zoom / _zoom;
-        _pan = new Point(point.Position.X - (point.Position.X - _pan.X) * k, point.Position.Y - (point.Position.Y - _pan.Y) * k);
-        _zoom = zoom;
+        ZoomAt(point.Position, MathF.Pow(1.1f, point.Properties.MouseWheelDelta / 120f));
+    }
+
+    public float Zoom => _zoom;
+
+    /// <summary>+/− del teclado: pasos de rueda (10 %) sobre el centro del visor.</summary>
+    public void ZoomBy(float steps) => ZoomAt(new Point(ActualWidth / 2, ActualHeight / 2), MathF.Pow(1.1f, steps));
+
+    /// <summary>Ctrl+0: vuelve al zoom de fábrica (100 %) sin mover el centro del visor.</summary>
+    public void ZoomDefault() => ZoomAt(new Point(ActualWidth / 2, ActualHeight / 2), SchematicFit.DefaultZoom / _zoom);
+
+    private void ZoomAt(Point at, float factor)
+    {
+        _fitPending = false;
+        (_zoom, float panX, float panY) = SchematicFit.ZoomAt(_zoom, (float)_pan.X, (float)_pan.Y, factor, (float)at.X, (float)at.Y);
+        _pan = new Point(panX, panY);
         Redraw();
     }
 

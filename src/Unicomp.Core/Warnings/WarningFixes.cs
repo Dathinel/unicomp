@@ -65,7 +65,10 @@ public static class WarningFixes
         var catalog = views.Catalog;
         var def = catalog.Get(views.Circuit.Component(led).DefinitionId);
         var terminal = new PinRef(led, pin ?? def.Pins.First(p => p.Role == PinRole.Anode).Name);
-        var like = catalog.Components.FirstOrDefault(d => d.Electrical.Model == ElectricalModel.Resistor && d.Pins.Count == 2);
+        // shortcut: las resistencias fijas se reconocen por ser la familia más numerosa de la misma huella (el LDR y el termistor también son Resistor); si el catálogo gana un campo de familia, usarlo.
+        var like = catalog.Components.Where(d => d.Electrical.Model == ElectricalModel.Resistor && d.Pins.Count == 2)
+            .GroupBy(d => string.Join(' ', (d.Footprint?.Pins ?? []).Select(p => $"{p.ColumnOffset},{p.RowOffset}")))
+            .MaxBy(g => g.Count())?.First();
         if (like is null) return "El catálogo no tiene resistencias.";
         var instance = views.Circuit.Component(led);
         double ohms = MinimumSeriesOhms(SupplyVolts(views.Circuit, catalog), instance.Value ?? def.Electrical.Value, def.Electrical.MaxCurrent > 0 ? def.Electrical.MaxCurrent : 0.02);
