@@ -54,7 +54,8 @@ public sealed class CircuitViews(ComponentCatalog catalog, Assembly assembly)
         {
             Circuit.Components.Add(new ComponentInstance(reference, definitionId, value));
             if (schematicPosition is { } p) Schematic.Place(new SymbolPlacement(reference, p));
-            if (anchor3D is { } h) Plug(reference, h, rotation3D);
+            if (anchor3D is { } h && def.Footprint is not null) Plug(reference, h, rotation3D);
+            else if (def.Footprint is null) Layout.Place(Layout3D.AutoPlace3D.FreeStanding(def, reference, Circuit, Layout, Catalog, rotation3D));
         });
         return reference;
     }
@@ -182,6 +183,11 @@ public sealed class CircuitViews(ComponentCatalog catalog, Assembly assembly)
         var missing = Circuit.Wires.SelectMany(w => new[] { w.A, w.B }).Concat(Layout.Wires.SelectMany(w => new[] { w.A.Pin, w.B.Pin }).OfType<PinRef>())
             .Where(p => p.Component == reference && !def.Pins.Any(d => d.Matches(p.Pin))).Select(p => p.Pin).FirstOrDefault();
         if (missing is not null) throw new ArgumentException($"{def.Id} no tiene el pin {missing} que usan los cables de {reference}.", nameof(def));
+        if (!Catalog.Compatible(Catalog.Get(Circuit.Component(reference).DefinitionId)).Any(d => d.Id == def.Id))
+        {
+            Notice = "El modelo no pertenece a la misma familia de componentes.";
+            return false;
+        }
         if (Layout.NewBoard() is not { } board || Layout.PlacementOf(reference) is not { Anchor: { } anchor } p) return true;
         var candidate = Layout3D.AutoPlace3D.PlacementAt(board, def, reference, anchor, p.RotationDegrees);
         var holes = Layout3D.AutoPlace3D.PinHoles(board, candidate, def, Circuit.Component(reference).LegSpan).ToList();

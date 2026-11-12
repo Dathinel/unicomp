@@ -113,6 +113,10 @@ public sealed record ComponentDefinition(
     [JsonIgnore]
     public bool IsInteractive => Electrical.Model is ElectricalModel.Switch or ElectricalModel.Potentiometer;
 
+    /// <summary>Familia de resistencias fijas de la biblioteca; LDR y NTC comparten el modelo Resistor, pero no son intercambiables.</summary>
+    [JsonIgnore]
+    public bool IsFixedResistor => Electrical.Model == ElectricalModel.Resistor && Id.StartsWith("resistencia_", StringComparison.OrdinalIgnoreCase);
+
     private bool Has(string word) => Id.Contains(word, StringComparison.OrdinalIgnoreCase) || Name.Contains(word, StringComparison.OrdinalIgnoreCase);
 }
 
@@ -134,12 +138,16 @@ public sealed record ComponentCatalog(int Version, IReadOnlyList<ComponentDefini
         return Math.Abs(definition.Electrical.Value - value) <= Math.Abs(value) * 1e-6;
     }
 
-    /// <summary>Las piezas por las que like puede cambiarse sin perder sus cables: mismo prefijo de referencia, modelo eléctrico y nombres de pin (color del LED, valor modelado); like incluida, en el orden del catálogo.</summary>
+    /// <summary>Las piezas de la misma familia, encapsulado, modelo eléctrico y nombres de pin; like incluida, en el orden del catálogo. Un sensor resistivo solo admite su propia definición.</summary>
     public IEnumerable<ComponentDefinition> Compatible(ComponentDefinition like)
     {
         ArgumentNullException.ThrowIfNull(like);
         var pins = like.Pins.Select(p => p.Name).ToHashSet(StringComparer.Ordinal);
-        return Components.Where(c => c.ReferencePrefix == like.ReferencePrefix && c.Electrical.Model == like.Electrical.Model && pins.SetEquals(c.Pins.Select(p => p.Name)));
+        return Components.Where(c => c.ReferencePrefix == like.ReferencePrefix && c.Electrical.Model == like.Electrical.Model
+            && c.Package == like.Package && c.Electrical.Polarized == like.Electrical.Polarized && c.Electrical.Pnp == like.Electrical.Pnp
+            && c.Electrical.Zener == like.Electrical.Zener && c.Electrical.Behavior == like.Electrical.Behavior
+            && (like.Electrical.Model != ElectricalModel.Resistor || (like.IsFixedResistor && c.IsFixedResistor) || c.Id == like.Id)
+            && pins.SetEquals(c.Pins.Select(p => p.Name)));
     }
 
     /// <summary>La pieza compatible con like modelada con ese valor exacto: like si ya lo tiene; si no, la primera del catálogo, antes las de la misma huella (330 horizontal → 1k horizontal, no vertical); null si no hay.</summary>

@@ -4,6 +4,17 @@
 
 Una entrada por tarea: qué cambia para quien usa la app y la evidencia. El detalle de clases está en el historial de git y el diseño en `docs/diseno.md`.
 
+### Primer tramo del repaso con ratón (12-nov)
+
+- Recorrido inicial (3): cada globo nace con su destino después del cierre completo del anterior; los pasos 3–6 dejan de señalar el paso anterior. La posición final requiere repaso con ratón.
+- Colocación (10, 48): las piezas sin huella se apoyan fuera de la protoboard y sin pisar otros cuerpos, tanto desde el catálogo como al completar el montaje; el fantasma usa el mismo sitio libre, incluidos los giros. Regresión con fuentes repetidas y placas de 400/830 puntos.
+- Cambio de valor (27): la familia de resistencias fijas se distingue de LDR y NTC en la búsqueda por valor, el inspector, la sustitución explícita y «Arreglar»; se conservan patas, cables y deshacer. Regresiones con sensores de 10 kΩ antes de las resistencias y sin preferir la familia de huella más numerosa.
+- Globos del lienzo (41, 78): aviso y sonda se dibujan dentro del lienzo junto al puntero, se ajustan a sus bordes y se cierran al salir, arrastrar, perder captura u ocultar la vista; siguen ocultos en ejecución de fondo. Pruebas de posición y bordes; seguimiento y cierre pendientes de ratón.
+- LED quemado (42): la corriente ideal superior a 1 A se muestra como «más de 1 A», conservando la máxima y la resistencia recomendada. Regresión en el umbral y con los 180564,54 kA de la captura; la corriente del simulador se conserva.
+- FC-51 suelto (42): la referencia de masa se toma primero de una fuente, evitando que un módulo inerte colocado antes deje flotante el circuito alimentado y rompa la convergencia del LED directo. Regresión con el catálogo exportado, ambos órdenes de colocación y con/sin resistencia; no se inventa un behavior para el sensor.
+
+Verificación: 1051 pruebas (751 Core + 300 App), compilación con 0 advertencias y autoprueba Native AOT completa fuera de pantalla. La publicación conserva el aviso sin código del SDK sobre la referencia explícita a ILCompiler 10.0.14, ya fijada por seguridad; el script no cuenta ese aviso. El repaso visual con ratón sigue pendiente en `docs/pruebas-a-mano.md`.
+
 ### Arranque (11-nov)
 
 - La ventana aparece en la mitad de tiempo: el primer cuadro llega a los 0,39 s en caliente (antes 0,73-0,80) y a los 0,67 s con los archivos recién escritos (antes 1,26), dentro del presupuesto de 1 s. El catálogo, el dispositivo Direct3D, los shaders y la protoboard se preparan en otros hilos mientras carga la ventana, el catálogo se rellena justo después del primer cuadro (0,2 s) y con Grafito no se recorren los pinceles. Evidencia (`docs/experimentos.md` §9): 17 parejas de mediciones alternadas con `main` en caliente y 8 con copias nuevas de la carpeta, todas fuera de pantalla; fps, edición y pulsador no empeoran; 1029 pruebas y autoprueba en verde. Falta medir tras un reinicio (caché de disco vacía).

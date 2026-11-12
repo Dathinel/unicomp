@@ -7,9 +7,18 @@
     xmlns:local="using:Unicomp.App.Views.Canvas"
     IsTabStop="False">
 
-    <local:CursorPanel x:Name="Viewport" AllowDrop="True"
+    <Grid>
+        <local:CursorPanel x:Name="Viewport" AllowDrop="True"
                     PointerPressed="OnPointerPressed" PointerMoved="OnPointerMoved" PointerReleased="OnPointerReleased"
                     PointerCaptureLost="OnPointerCaptureLost" PointerCanceled="OnPointerCaptureLost"
                     PointerWheelChanged="OnPointerWheel" PointerExited="OnPointerExited"
                     DragOver="OnDragOver" Drop="OnDrop" />
+        <Canvas IsHitTestVisible="False">
+            <Border x:Name="HoverTip" Visibility="Collapsed" MaxWidth="320" Padding="8,6"
+                    Background="{ThemeResource ToolTipBackground}" BorderBrush="{ThemeResource StrokeBrush}"
+                    BorderThickness="1" CornerRadius="4">
+                <TextBlock x:Name="HoverTipText" TextWrapping="Wrap" Foreground="{ThemeResource ToolTipForeground}" FontSize="{StaticResource BodyFontSize}" />
+            </Border>
+        </Canvas>
+    </Grid>
 </UserControl>

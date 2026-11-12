@@ -780,7 +780,23 @@ internal sealed partial class MainWindow
 
         session.DeleteSelected();
         Refresh();
-        return $"inspector: {reference} 220 → 4,7k (Resistencia_4k7, bandas amarillo · violeta · rojo · dorado, deshacer y rehacer), 390 sin modelo con bandas teñidas en 3D, varias piezas «—», Ver en esquema centra ({dx:0.0}, {dy:0.0} px) y Ver en montaje vuelve; captura {w}x{h}\n";
+        var vertical = session.Views.AddComponent("Resistencia_330_vertical", anchor3D: new Hole("g", 5));
+        session.SelectReference(vertical);
+        Refresh();
+        Inspector.CommitValue("10k");
+        var changed = session.Views.Circuit.Component(vertical);
+        if (changed.DefinitionId != "Resistencia_10k" || Inspector.ValueText != "10 kΩ")
+        {
+            throw new InvalidDataException($"Autoprueba: 10k en la vertical dejó {changed.DefinitionId} / «{Inspector.ValueText}».");
+        }
+        Invoke("edit.undo");
+        if (session.Views.Circuit.Component(vertical).DefinitionId != "Resistencia_330_vertical")
+        {
+            throw new InvalidDataException("Autoprueba: deshacer 10k no recuperó la resistencia vertical.");
+        }
+        session.DeleteSelected();
+        Refresh();
+        return $"inspector: {reference} 220 → 4,7k (Resistencia_4k7, bandas amarillo · violeta · rojo · dorado, deshacer y rehacer), 390 sin modelo con bandas teñidas en 3D, vertical → 10k sin LDR y deshacer, varias piezas «—», Ver en esquema centra ({dx:0.0}, {dy:0.0} px) y Ver en montaje vuelve; captura {w}x{h}\n";
     }
 
     /// <summary>
@@ -990,7 +1006,7 @@ internal sealed partial class MainWindow
         session.MoveCursor(new Ray(new Vec3(1, 1, 1), -Vec3.UnitY));
         Canvas.Assembly.SyncHover();
         Invoke("view.bench");
-        return $"sonda: globo «{probe.Text}» sobre un cable con instantánea; «{hint}» con hora {noted.Time:HH:mm:ss}, reabierta igual desde .unicomp; materiales TSV de {rows.Length} filas × 3 columnas; captura {width}x{height}\n";
+        return $"sonda: lectura «{probe.Text}» sobre un cable con instantánea (globo oculto en ejecución de fondo); «{hint}» con hora {noted.Time:HH:mm:ss}, reabierta igual desde .unicomp; materiales TSV de {rows.Length} filas × 3 columnas; captura {width}x{height}\n";
     }
 
     /// <summary>
@@ -1210,7 +1226,7 @@ internal sealed partial class MainWindow
         }
 
         Refresh();
-        bool noticeShown = Notification.IsOpen && Notification.Title == "LED quemado" && Notification.Message.Contains("resistencia de al menos", StringComparison.Ordinal);
+        bool noticeShown = Notification.IsOpen && Notification.Title == "LED quemado" && Notification.Message.Contains("más de 1 A, máximo 20,00 mA; pon una resistencia de al menos", StringComparison.Ordinal);
         string noticeText = Notification.Message;
         Canvas.Assembly.Camera.Target = session.Board.Position(new Hole("c", 32)).ToNumerics();
         Canvas.Assembly.Camera.Distance = 0.1f;

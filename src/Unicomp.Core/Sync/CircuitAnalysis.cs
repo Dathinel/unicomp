@@ -7,7 +7,7 @@ using Unicomp.Core.Warnings;
 
 namespace Unicomp.Core.Sync;
 
-/// <summary>Nodo de cada pin del Circuit: 0 la tierra (la red del primer pin Ground), 1.. las demás redes; un pin sin cable es nodo propio.</summary>
+/// <summary>Nodo de cada pin del Circuit: 0 la tierra (primero la de una fuente; si no hay, el primer Ground), 1.. las demás redes; un pin sin cable es nodo propio.</summary>
 public sealed class CircuitNodes
 {
     private readonly Dictionary<PinRef, int> _nodes = [];
@@ -18,6 +18,7 @@ public sealed class CircuitNodes
     {
         var uf = new UnionFind<PinRef>();
         PinRef? ground = null;
+        PinRef? supplyGround = null;
         foreach (var c in circuit.Components)
         {
             var def = catalog.Get(c.DefinitionId);
@@ -26,6 +27,7 @@ public sealed class CircuitNodes
                 var pin = new PinRef(c.Reference, p.Name);
                 uf.Find(pin);
                 if (p.Role == PinRole.Ground) ground ??= pin;
+                if (p.Role == PinRole.Ground && def.Electrical.Model == ElectricalModel.Supply) supplyGround ??= pin;
                 // Los alias (anodo → A) y los conductores de ~0 Ω comparten nodo con su pin.
                 foreach (var alias in p.Aliases ?? []) uf.Union(pin, new PinRef(c.Reference, alias));
                 if (def.Electrical.Model == ElectricalModel.Wire) uf.Union(pin, new PinRef(c.Reference, def.Pins[0].Name));
@@ -36,7 +38,8 @@ public sealed class CircuitNodes
         foreach (var w in circuit.Wires) uf.Union(w.A, w.B);
         int next = 1;
         var byRoot = new Dictionary<PinRef, int>();
-        if (ground is { } g) byRoot[uf.Find(g)] = 0;
+        // La referencia debe estar en el circuito alimentado, aunque antes se haya colocado un módulo al aire.
+        if ((supplyGround ?? ground) is { } g) byRoot[uf.Find(g)] = 0;
         foreach (var group in uf.Groups())
         {
             var root = uf.Find(group[0]);
