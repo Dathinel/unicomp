@@ -169,12 +169,18 @@ public sealed class Simulator
         extraRhs?.Invoke();
     }
 
-    /// <summary>Matriz singular (fuentes ideales en paralelo o en lazo): no hay solución que publicar. Todo a cero y sin converger, nunca NaN, que además envenenaría el estado de C y L.</summary>
+    /// <summary>Matriz singular (fuentes ideales en paralelo o en lazo) o tan mal condicionada que la LU no da números (un condensador enorme entre nodos al aire frente a Gmin): no hay solución que publicar. Todo a cero y sin converger, nunca NaN ni infinito, que además envenenarían el estado de C y L.</summary>
     private void Singular()
     {
         Array.Clear(_s.X);
         _singular = true;
         Converged = false;
+    }
+
+    private static bool Finite(ReadOnlySpan<double> x)
+    {
+        foreach (double v in x) if (!double.IsFinite(v)) return false;
+        return true;
     }
 
     private void Solve(Action? extraRhs = null)
@@ -199,6 +205,7 @@ public sealed class Simulator
             }
             _s.Rhs.CopyTo(_s.X, 0);
             _lu!.Solve(_s.X);
+            if (!Finite(_s.X)) { Singular(); return; }
             LastIterations = 1;
             Converged = true;
             return;
@@ -216,6 +223,7 @@ public sealed class Simulator
             if (!_lu!.Factor(_s.Matrix)) { Singular(); return; }
             _s.Rhs.CopyTo(x, 0);
             _lu.Solve(x);
+            if (!Finite(x)) { Singular(); return; }
             double maxDelta = 0;
             bool clamped = false;
             for (int i = 0; i < size; i++)

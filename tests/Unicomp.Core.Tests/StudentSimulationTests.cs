@@ -177,4 +177,21 @@ public class StudentSimulationTests
         Assert.False(sim.Converged);
         for (int node = 0; node < 3; node++) Assert.Equal(0, sim.Voltage(node));
     }
+
+    [Fact]
+    public void An_ill_conditioned_floating_circuit_reports_failure_without_poisoning_readings()
+    {
+        // Sin fuentes y con un condensador enorme entre nodos al aire (C/dt ≈ 3e5 S frente a Gmin = 1e-12 S) la matriz no llega
+        // a pivote cero, pero la LU da basura que desborda las exponenciales: antes Newton publicaba NaN en todo el circuito.
+        var sim = new Simulator(6);
+        sim.Add(new Capacitor(2, 5, 296));
+        sim.Add(new Zener(4, 1, 1.22));
+        sim.Add(new Diode(2, 1));
+        sim.Add(new Inductor(0, 1, 1.9e-6));
+        for (int i = 0; i < 3; i++)
+        {
+            sim.Step(1e-3);
+            AssertFinite(sim, 6);
+        }
+    }
 }
