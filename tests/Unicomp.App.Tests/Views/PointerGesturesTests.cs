@@ -34,6 +34,20 @@ public sealed class PointerGesturesTests
     }
 
     [Fact]
+    public void Losing_capture_closes_the_gesture_without_a_click()
+    {
+        var shared = new DragGesture(); // La misma instancia que usa la sesión: «clic o arrastre» es una sola decisión.
+        var g = new PointerGestures(shared);
+        g.Press(new Point2(100, 100));
+        g.Move(new Point2(102, 101), left: true, right: false, middle: false);
+        // Alt+Tab o un diálogo quitan la captura sin «botón soltado»: se aborta, no es un clic.
+        Assert.True(g.Cancel());
+        Assert.False(shared.Pressed);
+        Assert.Equal(CameraGesture.None, g.Move(new Point2(150, 101), left: true, right: false, middle: false).Gesture);
+        Assert.False(g.Cancel()); // Sin pulsación en curso no hay gesto que abortar.
+    }
+
+    [Fact]
     public void Threshold_is_the_one_the_session_uses_for_moving_pieces()
     {
         var g = new PointerGestures(new DragGesture());

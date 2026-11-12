@@ -9,6 +9,7 @@
 
     <local:CursorPanel x:Name="Viewport" AllowDrop="True"
                     PointerPressed="OnPointerPressed" PointerMoved="OnPointerMoved" PointerReleased="OnPointerReleased"
-                    PointerCaptureLost="OnPointerReleased" PointerWheelChanged="OnPointerWheel" PointerExited="OnPointerExited"
+                    PointerCaptureLost="OnPointerCaptureLost" PointerCanceled="OnPointerCaptureLost"
+                    PointerWheelChanged="OnPointerWheel" PointerExited="OnPointerExited"
                     DragOver="OnDragOver" Drop="OnDrop" />
 </UserControl>

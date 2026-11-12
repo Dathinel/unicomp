@@ -50,4 +50,12 @@ public sealed class PointerGestures(DragGesture gesture)
     public bool Dragged => gesture.Dragged;
 
     public void Release() => gesture.Release();
+
+    /// <summary>Windows quitó la captura o canceló el puntero sin un «botón soltado» (Alt+Tab, un diálogo): la pulsación queda cerrada sin contar como clic. Devuelve si había gesto en curso que la sesión deba abortar (soltar el pulsador, limpiar el arrastre).</summary>
+    public bool Cancel()
+    {
+        bool wasPressed = gesture.Pressed;
+        gesture.Release();
+        return wasPressed;
+    }
 }
