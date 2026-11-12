@@ -84,11 +84,14 @@ public class StudentSerializationTests
     [InlineData("{\"layout3D\":null}")]
     [InlineData("{\"schematic\":null}")]
     [InlineData("{\"measurements\":null}")]
+    [InlineData("{\"layout3D\":{\"wires\":null}}")]
+    [InlineData("{\"schematic\":{\"symbols\":null}}")]
+    [InlineData("{\"circuit\":{\"components\":[null]}}")]
+    [InlineData("{\"measurements\":[null]}")]
     public void Null_required_collections_are_rejected_at_the_file_boundary(string json)
     {
-        // FALLO REAL: Read admite null en objetos y listas obligatorios; el editor falla después con NullReferenceException.
         var error = Assert.Throws<JsonException>(() => AssemblyJson.Read(json));
-        Assert.False(string.IsNullOrWhiteSpace(error.Message));
+        Assert.StartsWith("montaje.json: «", error.Message, StringComparison.Ordinal);
     }
 
     [Theory]
@@ -190,7 +193,7 @@ public class StudentSerializationTests
     }
 
     [Fact]
-    public void Active_multimeter_probes_survive_saving_and_loading()
+    public void Multimeter_probes_are_session_state_and_only_noted_measurements_are_saved()
     {
         var session = new EditorSession(TestCatalog.Create(), CompleteAssembly(WireShape.Arc));
         session.BeginMeasure();
@@ -207,8 +210,15 @@ public class StudentSerializationTests
         loaded.Settle();
         using var live = session.Live;
         using var loadedLive = loaded.Live;
-        // FALLO REAL: montaje.json no guarda las sondas activas y Load las deja en null.
-        Assert.Equal(session.ProbeA, loaded.ProbeA);
-        Assert.Equal(session.ProbeB, loaded.ProbeB);
+        // Las puntas son la herramienta Medir a medias, como un cable sin soltar: guardar no las quita y abrir empieza sin ellas.
+        // Lo que viaja en el .unicomp es la medida anotada (diseno.md, banco y multímetro; criterio de terminado de C4).
+        Assert.Equal(EditorMode.Measure, session.Mode);
+        Assert.NotNull(session.ProbeA);
+        Assert.NotNull(session.ProbeB);
+        Assert.Equal(EditorMode.Select, loaded.Mode);
+        Assert.Null(loaded.ProbeA);
+        Assert.Null(loaded.ProbeB);
+        Assert.Equal(session.Views.Assembly.Measurements, loaded.Views.Assembly.Measurements);
+        Assert.Single(loaded.Views.Assembly.Measurements);
     }
 }

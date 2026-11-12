@@ -52,13 +52,19 @@ public sealed partial class GuideJsonContext : JsonSerializerContext;
 
 public static class GuideJson
 {
+    /// <summary>Versión de guia.json que lee esta app.</summary>
+    public const int Version = 1;
+
     public static string Write(Guide guide) => JsonSerializer.Serialize(guide, GuideJsonContext.Default.Guide);
 
     public static Guide Read(string json)
     {
         var g = JsonSerializer.Deserialize(json, GuideJsonContext.Default.Guide) ?? throw new JsonException("guia.json vacío.");
+        if (g.Version != Version) throw new JsonException($"guia.json versión {g.Version}; esta app lee la {Version}.");
+        if (g.Steps is null) throw new JsonException("guia.json: «steps» no puede ser null.");
         foreach (var s in g.Steps)
         {
+            if (s is null) throw new JsonException($"guia.json: el paso {g.Steps.IndexOf(s!) + 1} está vacío.");
             var ok = s.Kind switch
             {
                 GuideStepKind.Place => s.Reference is { Length: > 0 } && s.DefinitionId is { Length: > 0 },

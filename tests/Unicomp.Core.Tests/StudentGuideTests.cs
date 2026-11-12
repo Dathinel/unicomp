@@ -55,9 +55,8 @@ public class StudentGuideTests
     [InlineData("{\"title\":\"x\",\"steps\":[null]}")]
     public void Guide_reader_rejects_null_steps_with_a_clear_JSON_error(string json)
     {
-        // FALLO REAL: GuideJson.Read desreferencia Steps o el paso null; el validador sí los diagnostica.
         var error = Assert.Throws<JsonException>(() => GuideJson.Read(json));
-        Assert.False(string.IsNullOrWhiteSpace(error.Message));
+        Assert.StartsWith("guia.json: ", error.Message, StringComparison.Ordinal);
     }
 
     [Theory]
@@ -86,10 +85,20 @@ public class StudentGuideTests
             Title = "Conexión repetida",
             Steps = [new(GuideStepKind.Place, "R", "R1", "resistencia_330"), new(GuideStepKind.Place, "LED", "D1", "led_5mm_rojo"), new(GuideStepKind.Connect, "Primero", From: "R1.2", To: "D1.A"), new(GuideStepKind.Connect, "Otra vez", From: reverse ? "D1.A" : "R1.2", To: reverse ? "R1.2" : "D1.A"), new(GuideStepKind.Check, "Fin")],
         };
-        // FALLO REAL: Validate acepta el mismo paso de conexión dos veces; un cable cumple ambos pasos.
         var error = Assert.Single(GuideValidator.Validate(GuideJson.Write(guide), TestCatalog.Create()));
-        Assert.Contains("paso 4", error.Message, StringComparison.Ordinal);
+        Assert.Equal($"paso 4: la conexión de {guide.Steps[3].From} a {guide.Steps[3].To} repite la del paso 3.", error.Message);
         Assert.True(error.Line > 0);
+    }
+
+    [Fact]
+    public void A_connection_repeated_through_a_pin_alias_is_diagnosed()
+    {
+        var guide = new Guide
+        {
+            Title = "Conexión repetida por alias",
+            Steps = [new(GuideStepKind.Place, "R", "R1", "resistencia_330"), new(GuideStepKind.Place, "LED", "D1", "led_5mm_rojo"), new(GuideStepKind.Connect, "Primero", From: "R1.2", To: "D1.A"), new(GuideStepKind.Connect, "Otra vez", From: "D1.anodo", To: "R1.2"), new(GuideStepKind.Check, "Fin")],
+        };
+        Assert.Equal("paso 4: la conexión de D1.anodo a R1.2 repite la del paso 3.", Assert.Single(GuideValidator.Validate(GuideJson.Write(guide), TestCatalog.Create())).Message);
     }
 
     [Theory]
@@ -98,9 +107,11 @@ public class StudentGuideTests
     public void Unsupported_guide_version_has_a_version_diagnostic(int version)
     {
         var guide = new Guide { Version = version, Title = "Versión hostil", Steps = [new(GuideStepKind.Check, "Fin")] };
-        // FALLO REAL: GuideValidator ignora Version y acepta versiones que la app no declara compatibles.
-        var error = Assert.Single(GuideValidator.Validate(GuideJson.Write(guide), TestCatalog.Create()));
-        Assert.Contains("versión", error.Message, StringComparison.OrdinalIgnoreCase);
+        string json = GuideJson.Write(guide);
+        var error = Assert.Single(GuideValidator.Validate(json, TestCatalog.Create()));
+        Assert.Equal($"La guía es de la versión {version}; esta app lee la 1.", error.Message);
+        Assert.Equal(2, error.Line);
+        Assert.Equal($"guia.json versión {version}; esta app lee la 1.", Assert.Throws<JsonException>(() => GuideJson.Read(json)).Message);
     }
 
     [Fact]

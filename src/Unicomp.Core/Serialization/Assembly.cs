@@ -40,6 +40,18 @@ public static class AssemblyJson
     {
         var a = JsonSerializer.Deserialize(json, AssemblyJsonContext.Default.Assembly) ?? throw new JsonException("montaje.json vacío.");
         if (a.Version > FormatVersion.Current) throw new JsonException($"montaje.json versión {a.Version}; esta app lee hasta la {FormatVersion.Current}.");
+        // Un null explícito (archivo escrito a mano o dañado) pasa el deserializador y fallaría después, lejos, con NullReferenceException.
+        foreach (var (name, value) in new (string, object?)[]
+        {
+            ("circuit", a.Circuit), ("circuit.components", a.Circuit?.Components), ("circuit.wires", a.Circuit?.Wires),
+            ("layout3D", a.Layout3D), ("layout3D.placements", a.Layout3D?.Placements), ("layout3D.wires", a.Layout3D?.Wires),
+            ("schematic", a.Schematic), ("schematic.symbols", a.Schematic?.Symbols), ("schematic.wires", a.Schematic?.Wires),
+            ("measurements", a.Measurements),
+        })
+        {
+            if (value is null) throw new JsonException($"montaje.json: «{name}» no puede ser null.");
+            if (value is IEnumerable<object?> items && items.Contains(null)) throw new JsonException($"montaje.json: «{name}» trae un elemento null.");
+        }
         a.Version = FormatVersion.Current;
         return a;
     }

@@ -33,16 +33,18 @@ public static class GuideValidator
             return errors;
         }
         if (guide is null) return [new(1, "La guía está vacía.")];
+        var lines = StepLines(json, out int versionLine);
+        if (guide.Version != GuideJson.Version) errors.Add(new(versionLine, $"La guía es de la versión {guide.Version}; esta app lee la {GuideJson.Version}."));
         if (string.IsNullOrWhiteSpace(guide.Title)) errors.Add(new(1, "La guía no tiene título."));
         if (guide.Steps is null || guide.Steps.Count == 0)
         {
             errors.Add(new(1, "La guía no tiene pasos."));
             return errors;
         }
-        var lines = StepLines(json);
         var board = new Breadboard(boardKind);
         string boardName = boardKind == BreadboardKind.Points830 ? "830" : "400";
         var placed = new Dictionary<string, ComponentDefinition?>(StringComparer.Ordinal);
+        var connections = new Dictionary<(string, string), int>();
         for (var i = 0; i < guide.Steps.Count; i++)
         {
             var step = guide.Steps[i];
@@ -62,6 +64,7 @@ public static class GuideValidator
                     if (step.SuggestedHole is { } text) CheckHole(text, def, step.Rotation, board, boardName, Add);
                     break;
                 case GuideStepKind.Connect:
+                    var ends = new List<string>(2);
                     foreach (var (name, pinText) in new[] { ("from", step.From), ("to", step.To) })
                     {
                         if (pinText is null) { Add($"falta {name}."); continue; }
@@ -70,6 +73,14 @@ public static class GuideValidator
                         catch (FormatException ex) { Add(ex.Message); continue; }
                         if (!placed.TryGetValue(pin.Component, out var owner)) Add($"{pin.Component} no se ha colocado en un paso anterior.");
                         else if (owner is { } d && !d.Pins.Any(p => p.Matches(pin.Pin))) Add($"{d.Id} no tiene el pin {pin.Pin}.");
+                        // Por su nombre de catálogo: «D1.anodo» y «D1.A» son el mismo extremo.
+                        ends.Add($"{pin.Component}.{owner?.Pins.FirstOrDefault(p => p.Matches(pin.Pin))?.Name ?? pin.Pin}");
+                    }
+                    // Un solo cable daría por hechos los dos pasos.
+                    if (ends.Count == 2)
+                    {
+                        ends.Sort(StringComparer.Ordinal);
+                        if (!connections.TryAdd((ends[0], ends[1]), i + 1)) Add($"la conexión de {step.From} a {step.To} repite la del paso {connections[(ends[0], ends[1])]}.");
                     }
                     if (step.Color is { } color && !WireColors.Names.Contains(color)) Add($"el color «{color}» no está en la paleta ({string.Join(", ", WireColors.Names)}).");
                     break;
@@ -90,16 +101,21 @@ public static class GuideValidator
         if (outside.Count > 0) add($"desde {text} la pata {string.Join(", ", outside)} de {def.Id} queda fuera de la {boardName}.");
     }
 
-    /// <summary>Línea en la que empieza cada elemento de «steps», para señalar el fallo donde el profesor lo escribió.</summary>
-    private static List<int> StepLines(string json)
+    /// <summary>Línea en la que empieza cada elemento de «steps», para señalar el fallo donde el profesor lo escribió, y la de «version» (1 si no viene).</summary>
+    private static List<int> StepLines(string json, out int versionLine)
     {
         var bytes = Encoding.UTF8.GetBytes(json);
         var reader = new Utf8JsonReader(bytes);
         var lines = new List<int>();
         bool inSteps = false;
+        versionLine = 1;
         while (reader.Read())
         {
-            if (reader.TokenType == JsonTokenType.PropertyName && reader.CurrentDepth == 1) inSteps = reader.ValueTextEquals("steps");
+            if (reader.TokenType == JsonTokenType.PropertyName && reader.CurrentDepth == 1)
+            {
+                inSteps = reader.ValueTextEquals("steps");
+                if (reader.ValueTextEquals("version")) versionLine = 1 + bytes.AsSpan(0, (int)reader.TokenStartIndex).Count((byte)'\n');
+            }
             else if (inSteps && (reader.TokenType == JsonTokenType.StartObject || reader.TokenType == JsonTokenType.Null) && reader.CurrentDepth == 2) lines.Add(1 + bytes.AsSpan(0, (int)reader.TokenStartIndex).Count((byte)'\n'));
         }
         return lines;
