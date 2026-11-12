@@ -181,4 +181,23 @@ public class WireRouteTests
         s.Click(new Ray(s.Board.Position(new Hole("a", 30)).ToNumerics() + System.Numerics.Vector3.UnitY * 0.1f, -System.Numerics.Vector3.UnitY));
         Assert.Equal((WireShape.Bridge, "rosa"), (s.Views.Layout.Wires.Single().Shape, s.Views.Layout.Wires.Single().Color));
     }
+
+    [Theory]
+    [InlineData(WireShape.Arc)]
+    [InlineData(WireShape.Bridge)]
+    [InlineData(WireShape.Straight)]
+    public void A_wire_that_starts_beside_a_body_and_crosses_it_goes_over_it(WireShape shape)
+    {
+        // El hueco queda a 1 mm de la pieza, dentro de la holgura del tubo: antes la caja se daba por «el cable nace ahí» y el cable la atravesaba.
+        var box = new Aabb(new Vector3(0, -0.004f, 0), new Vector3(0.05f, 0.009f, 0.028f));
+        var route = WireRoute.Build(shape, new Vector3(0.02f, 0, -0.001f), Vector3.Up, new Vector3(0.03f, 0, 0.04f), Vector3.Up, [box]);
+        float peak = 0;
+        for (var i = 0; i <= 256; i++)
+        {
+            var p = route.At(i / 256f);
+            peak = MathF.Max(peak, p.Y);
+            Assert.False(p.X > box.Min.X && p.X < box.Max.X && p.Z > box.Min.Z && p.Z < box.Max.Z && p.Y < box.Max.Y, $"muestra {i}: {p}");
+        }
+        Assert.InRange(peak, box.Max.Y + WireRoute.Clearance - 1e-5f, 0.05f);
+    }
 }

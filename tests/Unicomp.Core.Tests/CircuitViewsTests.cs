@@ -356,4 +356,25 @@ public class CircuitViewsTests
         var only = Assert.Single(views.Circuit.Wires);
         Assert.Equal(new[] { $"{r1}.2", $"{r3}.1" }, new[] { only.A.ToString(), only.B.ToString() }.Order(StringComparer.Ordinal));
     }
+
+    [Fact]
+    public void A_schematic_connection_never_lands_in_a_hole_under_a_body()
+    {
+        var views = new CircuitViews(StudentTestSupport.ExportedCatalog());
+        var esp = views.AddComponent("ESP32_DevKit_30P", anchor3D: new Hole("j", 30));
+        var r = views.AddComponent("Resistencia_1k", anchor3D: new Hole("c", 5));
+        var holes = AutoPlace3D.PinHoles(Board, views.Layout.PlacementOf(esp)!, views.Circuit, views.Catalog).ToDictionary(x => x.Pin, x => x.Hole);
+        Assert.Equal(new Hole("j", 30), holes["3V3"]);
+        Assert.Equal(new Hole("b", 30), holes["VIN"]);
+
+        // Las tiras f-i de la columna 30 quedan bajo la placa del ESP32: el cable sale de la pata, no de un hueco tapado.
+        views.Connect(P(esp, "3V3"), P(r, "1"));
+        Assert.Equal(Terminal.Of(P(esp, "3V3")), views.Layout.Wires[0].A);
+        // Del otro lado la fila «a» queda libre junto a la placa.
+        views.Connect(P(esp, "VIN"), P(r, "2"));
+        Assert.Equal(Terminal.Of(new Hole("a", 30)), views.Layout.Wires[1].A);
+
+        var physical = AutoPlace3D.Nets(views.Circuit, views.Layout, views.Catalog);
+        Assert.All(views.Circuit.Wires, w => Assert.True(physical.Connected(w.A, w.B)));
+    }
 }

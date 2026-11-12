@@ -36,7 +36,10 @@ public sealed record WireRoute(WireShape Shape, IReadOnlyList<Vector3> Points)
     public static WireRoute Build(WireShape shape, Vector3 start, Vector3 startDir, Vector3 end, Vector3 endDir, IReadOnlyList<Aabb> obstacles)
     {
         ArgumentNullException.ThrowIfNull(obstacles);
-        var boxes = obstacles.Where(o => !ContainsXZ(o, start) && !ContainsXZ(o, end)).ToList();
+        // Con un extremo pegado a la pieza (hueco junto a un ESP32) la caja cuenta sin holgura: con ella el cable «nacería dentro»
+        // y no la esquivaría, o tendría que subir en vertical desde el primer milímetro.
+        var boxes = obstacles.Where(o => !ContainsXZ(o, start, 0) && !ContainsXZ(o, end, 0))
+            .Select(o => (o, ContainsXZ(o, start, Margin) || ContainsXZ(o, end, Margin) ? 0 : Margin)).ToList();
         switch (shape)
         {
             case WireShape.Bridge:
@@ -120,15 +123,15 @@ public sealed record WireRoute(WireShape Shape, IReadOnlyList<Vector3> Points)
 
     private static Vector3 Horizontal(Vector3 v) => new(v.X, 0, v.Z);
 
-    private static bool ContainsXZ(Aabb box, Vector3 p) =>
-        p.X >= box.Min.X - Margin && p.X <= box.Max.X + Margin && p.Z >= box.Min.Z - Margin && p.Z <= box.Max.Z + Margin;
+    private static bool ContainsXZ(Aabb box, Vector3 p, float margin) =>
+        p.X >= box.Min.X - margin && p.X <= box.Max.X + margin && p.Z >= box.Min.Z - margin && p.Z <= box.Max.Z + margin;
 
     /// <summary>Altura a la que debe pasar el cable sobre ese punto, o null si no sobrevuela ninguna caja.</summary>
-    private static float? TopOver(Vector3 p, List<Aabb> boxes)
+    private static float? TopOver(Vector3 p, List<(Aabb Box, float Margin)> boxes)
     {
         float? top = null;
-        foreach (var box in boxes)
-            if (ContainsXZ(box, p)) top = MathF.Max(top ?? float.NegativeInfinity, box.Max.Y + Clearance);
+        foreach (var (box, margin) in boxes)
+            if (ContainsXZ(box, p, margin)) top = MathF.Max(top ?? float.NegativeInfinity, box.Max.Y + Clearance);
         return top;
     }
 

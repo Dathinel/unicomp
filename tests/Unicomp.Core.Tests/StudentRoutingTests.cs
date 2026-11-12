@@ -35,7 +35,6 @@ public class StudentRoutingTests
                 Assert.True(float.IsFinite(point.X) && float.IsFinite(point.Y) && float.IsFinite(point.Z));
                 Assert.True(point.Y >= -1e-6f, $"{file}, {wire.Id}, {shape}, muestra {sample}: y={point.Y}.");
                 foreach (var obstacle in obstacles)
-                    // FALLO REAL: en las guías del potenciómetro y del FC-51 hay cables que atraviesan cajas de componentes.
                     Assert.False(Inside(obstacle.Box!.Value, point), $"{file}, {wire.Id}, {shape}, muestra {sample}: atraviesa {obstacle.Reference} en {point}.");
             }
             Assert.True((session.TerminalPosition(wire.A)!.Value - route.At(0).ToNumerics()).Length() < 1e-5f);
