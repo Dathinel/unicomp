@@ -3,6 +3,7 @@ using Unicomp.Core.Circuit;
 using Unicomp.Core.Editor;
 using Unicomp.Core.Geometry;
 using Unicomp.Core.Nets;
+using Unicomp.Core.Serialization;
 using Unicomp.Core.Sync;
 
 namespace Unicomp.Core.Tests;
@@ -210,6 +211,192 @@ public class InteractionTests
         Assert.Null(s.HoverInteractive);
         Assert.Equal(0.55, s.Views.Circuit.Component("RV1").Position!.Value, 9);
         Assert.Equal("girar RV1", s.Views.History.UndoLabel);
+    }
+
+    [Fact]
+    public void Guardar_con_giro_pendiente_guarda_la_posicion_girada()
+    {
+        var s = Scene("potenciometro_10k", 41);
+        s.Live.Advance(0.01);
+        int rebuilds = s.Live.Rebuilds;
+        s.MoveCursor(Over(new Hole("c", 41)));
+        for (int i = 0; i < 4; i++) Assert.True(s.TurnHovered(1));
+
+        using var file = new MemoryStream();
+        s.Save(file, null);
+        file.Position = 0;
+        Assert.Equal(0.7, UnicompFile.Load(file).Circuit.Component("RV1").Position!.Value, 9);
+        Assert.Equal("girar RV1", s.Views.History.UndoLabel);
+        Assert.False(s.CommitTurn());
+        Assert.Equal(rebuilds, s.Live.Rebuilds);
+        Assert.InRange(s.Live.Advance(0.01).Time, 0.019, 0.021);
+        s.Undo();
+        Assert.Null(s.Views.Circuit.Component("RV1").Position);
+    }
+
+    [Fact]
+    public void Deshacer_con_giro_pendiente_deshace_solo_el_giro_y_permite_rehacerlo()
+    {
+        var s = Scene("potenciometro_10k", 41);
+        string? previousUndo = s.Views.History.UndoLabel;
+        s.MoveCursor(Over(new Hole("c", 41)));
+        for (int i = 0; i < 4; i++) Assert.True(s.TurnHovered(1));
+
+        s.Undo();
+
+        Assert.Equal(previousUndo, s.Views.History.UndoLabel);
+        Assert.Equal("girar RV1", s.Views.History.RedoLabel);
+        Assert.Null(s.Views.Circuit.Component("RV1").Position);
+        Assert.Equal(0.5, s.PositionOf("RV1"));
+        Assert.False(s.CommitTurn());
+        s.Redo();
+        Assert.Equal(0.7, s.PositionOf("RV1"), 9);
+        s.Undo();
+        Assert.Equal(0.5, s.PositionOf("RV1"));
+    }
+
+    [Fact]
+    public void Abrir_con_giro_pendiente_no_modifica_la_misma_referencia_del_otro_montaje()
+    {
+        var s = Scene("potenciometro_10k", 41);
+        var original = s.Views;
+        string? previousUndo = original.History.UndoLabel;
+        s.MoveCursor(Over(new Hole("c", 41)));
+        Assert.True(s.TurnHovered(1));
+        var other = new EditorSession(TestCatalog.Create());
+        other.Views.AddComponent("potenciometro_10k");
+        other.Views.SetPosition("RV1", 0.2);
+        using var file = new MemoryStream();
+        other.Save(file, null);
+        string expected = other.Views.Snapshot;
+        file.Position = 0;
+
+        s.Load(file);
+
+        Assert.Equal(expected, s.Views.Snapshot);
+        Assert.Equal(0.2, s.PositionOf("RV1"));
+        Assert.False(s.Views.History.CanUndo);
+        Assert.False(s.CommitTurn());
+        Assert.Null(original.Circuit.Component("RV1").Position);
+        Assert.Equal(previousUndo, original.History.UndoLabel);
+    }
+
+    [Fact]
+    public void Abrir_con_giro_pendiente_sin_la_referencia_no_lanza()
+    {
+        var s = Scene("potenciometro_10k", 41);
+        s.MoveCursor(Over(new Hole("c", 41)));
+        Assert.True(s.TurnHovered(1));
+        var other = new EditorSession(TestCatalog.Create());
+        other.Views.AddComponent("resistencia_330");
+        using var file = new MemoryStream();
+        other.Save(file, null);
+        string expected = other.Views.Snapshot;
+        file.Position = 0;
+
+        s.Load(file);
+
+        Assert.Equal(expected, s.Views.Snapshot);
+        Assert.False(s.Views.History.CanUndo);
+        Assert.False(s.CommitTurn());
+    }
+
+    [Fact]
+    public void Rehacer_con_giro_pendiente_confirma_el_giro_y_descarta_la_rama_anterior()
+    {
+        var s = Scene("potenciometro_10k", 41);
+        s.Views.SetPosition("RV1", 0.2);
+        s.Undo();
+        Assert.True(s.Views.History.CanRedo);
+        s.MoveCursor(Over(new Hole("c", 41)));
+        Assert.True(s.TurnHovered(1));
+
+        s.Redo();
+
+        Assert.Equal(0.55, s.Views.Circuit.Component("RV1").Position!.Value, 9);
+        Assert.Equal("girar RV1", s.Views.History.UndoLabel);
+        Assert.False(s.Views.History.CanRedo);
+        Assert.False(s.CommitTurn());
+        s.Undo();
+        Assert.Null(s.Views.Circuit.Component("RV1").Position);
+    }
+
+    [Fact]
+    public void Nuevo_con_giro_pendiente_descarta_el_giro_sin_editar_el_montaje_original()
+    {
+        var s = Scene("potenciometro_10k", 41);
+        var original = s.Views;
+        string? previousUndo = original.History.UndoLabel;
+        s.MoveCursor(Over(new Hole("c", 41)));
+        Assert.True(s.TurnHovered(1));
+
+        s.Clear();
+
+        Assert.Empty(s.Views.Circuit.Components);
+        Assert.False(s.Views.History.CanUndo);
+        Assert.False(s.CommitTurn());
+        Assert.Null(original.Circuit.Component("RV1").Position);
+        Assert.Equal(previousUndo, original.History.UndoLabel);
+    }
+
+    [Theory]
+    [InlineData("guardar")]
+    [InlineData("deshacer")]
+    [InlineData("rehacer")]
+    public void Las_fronteras_sueltan_el_pulsador_sin_dejar_un_paso_de_deshacer(string boundary)
+    {
+        var s = Scene("pulsador", 42);
+        if (boundary == "rehacer")
+        {
+            s.Views.SetClosed("S1", true);
+            s.Undo();
+        }
+        string? undo = s.Views.History.UndoLabel;
+        string? redo = s.Views.History.RedoLabel;
+        var ray = Over(new Hole("c", 41));
+        s.PressAt(ray, new Point2(10, 10));
+        Assert.Equal("S1", s.HeldSwitch);
+        Assert.Equal(LedState.On, s.Live.Advance(0.01).Leds["LED1"].State);
+
+        using var file = new MemoryStream();
+        switch (boundary)
+        {
+            case "guardar": s.Save(file, null); break;
+            case "deshacer": s.Undo(); break;
+            case "rehacer": s.Redo(); break;
+        }
+
+        Assert.Null(s.HeldSwitch);
+        Assert.Equal(boundary == "rehacer", s.Views.Circuit.Component("S1").Closed);
+        Assert.Equal(boundary == "rehacer" ? LedState.On : LedState.Off, s.Live.Advance(0.01).Leds["LED1"].State);
+        if (boundary == "guardar")
+        {
+            Assert.Equal(undo, s.Views.History.UndoLabel);
+            file.Position = 0;
+            Assert.False(UnicompFile.Load(file).Circuit.Component("S1").Closed);
+        }
+        else if (boundary == "deshacer") Assert.Equal(undo, s.Views.History.RedoLabel);
+        else Assert.Equal(redo, s.Views.History.UndoLabel);
+    }
+
+    [Fact]
+    public void Abrir_suelta_el_pulsador_sin_abrir_la_misma_referencia_del_otro_montaje()
+    {
+        var s = Scene("pulsador", 42);
+        var other = new EditorSession(TestCatalog.Create());
+        other.Views.AddComponent("interruptor");
+        other.Views.SetClosed("S1", true);
+        using var file = new MemoryStream();
+        other.Save(file, null);
+        file.Position = 0;
+        s.PressAt(Over(new Hole("c", 41)), new Point2(10, 10));
+        Assert.Equal("S1", s.HeldSwitch);
+
+        s.Load(file);
+
+        Assert.Null(s.HeldSwitch);
+        Assert.True(s.Views.Circuit.Component("S1").Closed);
+        Assert.False(s.Views.History.CanUndo);
     }
 
     [Fact]
