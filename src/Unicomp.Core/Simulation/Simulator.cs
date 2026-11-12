@@ -12,6 +12,7 @@ public sealed class Simulator
     private DenseLu? _lu;
     private readonly Stamper _s = new();
     private double[] _work = [];
+    private bool _singular;
 
     internal bool MatrixDirty = true;
     private bool _structureDirty = true;
@@ -142,7 +143,7 @@ public sealed class Simulator
         MatrixDirty = true;
         const double test = 1e-3;
         Solve(() => _s.CurrentFlow(b, a, test));
-        double r = (_s.X.AsSpan().IndexOf(double.NaN) >= 0 ? double.NaN : Voltage(a, b) / test);
+        double r = _singular ? double.NaN : Voltage(a, b) / test;
         saved.CopyTo(_s.X, 0);
         _s.Mode = AnalysisMode.Transient;
         _s.Time = time;
@@ -168,17 +169,32 @@ public sealed class Simulator
         extraRhs?.Invoke();
     }
 
+    /// <summary>Matriz singular (fuentes ideales en paralelo o en lazo) o tan mal condicionada que la LU no da números (un condensador enorme entre nodos al aire frente a Gmin): no hay solución que publicar. Todo a cero y sin converger, nunca NaN ni infinito, que además envenenarían el estado de C y L.</summary>
+    private void Singular()
+    {
+        Array.Clear(_s.X);
+        _singular = true;
+        Converged = false;
+    }
+
+    private static bool Finite(ReadOnlySpan<double> x)
+    {
+        foreach (double v in x) if (!double.IsFinite(v)) return false;
+        return true;
+    }
+
     private void Solve(Action? extraRhs = null)
     {
         if (_structureDirty) Rebuild();
         int size = _s.Size;
         if (size == 0) { Converged = true; return; }
+        _singular = false;
         if (!_hasNonlinear)
         {
             if (MatrixDirty)
             {
                 Stamp(extraRhs);
-                if (!_lu!.Factor(_s.Matrix)) { Array.Fill(_s.X, double.NaN); Converged = false; return; }
+                if (!_lu!.Factor(_s.Matrix)) { Singular(); return; }
                 MatrixDirty = false;
             }
             else
@@ -189,6 +205,7 @@ public sealed class Simulator
             }
             _s.Rhs.CopyTo(_s.X, 0);
             _lu!.Solve(_s.X);
+            if (!Finite(_s.X)) { Singular(); return; }
             LastIterations = 1;
             Converged = true;
             return;
@@ -197,24 +214,33 @@ public sealed class Simulator
         Converged = false;
         int voltages = _externalNodes - 1 + _internalNodes;
         var x = _work;
-        for (int it = 0; it < MaxIterations; it++)
+        int budget = MaxIterations;
+        for (int it = 0; it < budget; it++)
         {
             LastIterations = it + 1;
             Stamp(extraRhs);
             bool limited = AnyLimited();
-            if (!_lu!.Factor(_s.Matrix)) { Array.Fill(_s.X, double.NaN); return; }
+            if (!_lu!.Factor(_s.Matrix)) { Singular(); return; }
             _s.Rhs.CopyTo(x, 0);
             _lu.Solve(x);
+            if (!Finite(x)) { Singular(); return; }
             double maxDelta = 0;
+            bool clamped = false;
             for (int i = 0; i < size; i++)
             {
                 double d = x[i] - _s.X[i];
-                if (i < voltages) d = Math.Clamp(d, -MaxVoltageStep, MaxVoltageStep);
+                if (i < voltages && Math.Abs(d) > MaxVoltageStep)
+                {
+                    d = Math.Clamp(d, -MaxVoltageStep, MaxVoltageStep);
+                    clamped = true;
+                }
                 double scaled = Math.Abs(d) / (1 + Math.Abs(_s.X[i]));
                 if (scaled > maxDelta) maxDelta = scaled;
                 _s.X[i] += d;
             }
             if (maxDelta < Tolerance && !limited) { Converged = true; break; }
+            // Una vuelta recortada solo acerca los nodos a una fuente lejana (1000 V a 10 V por vuelta): no gasta presupuesto, hasta doblarlo.
+            if (clamped && budget < 2 * MaxIterations) budget++;
         }
         // Los sellos y el estado de los elementos quedan en la solución final.
         Stamp(extraRhs);

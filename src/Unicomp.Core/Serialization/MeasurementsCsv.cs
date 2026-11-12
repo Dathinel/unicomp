@@ -27,6 +27,7 @@ public static class MeasurementsCsv
         return sb.ToString();
     }
 
-    private static string Field(string text) =>
+    /// <summary>Campo de un CSV con «;» (RFC 4180): entre comillas si trae separador, comillas o salto de línea.</summary>
+    internal static string Field(string text) =>
         text.IndexOfAny([';', '"', '\r', '\n']) >= 0 ? $"\"{text.Replace("\"", "\"\"", StringComparison.Ordinal)}\"" : text;
 }

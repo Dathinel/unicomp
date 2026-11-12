@@ -47,7 +47,7 @@ public sealed class EditorSession
         Live = new LiveSimulation(catalog);
         Schematic = new SchematicSession(this);
         Analyze();
-        if (dropped.Count > 0) Notice = $"Se quitaron {dropped.Count} piezas que el catálogo no reconoce: {string.Join(", ", dropped.Select(d => $"{d.Reference} ({d.DefinitionId})"))}.";
+        if (dropped.Count > 0) Notice = DroppedNotice(dropped);
     }
 
     public CircuitViews Views { get; private set; }
@@ -866,6 +866,9 @@ public sealed class EditorSession
             if (TerminalPosition(Terminal.Of(pin)) is { } p) yield return p;
     }
 
+    private static string DroppedNotice(List<(string Reference, string DefinitionId)> dropped) =>
+        $"{(dropped.Count == 1 ? "Se quitó 1 pieza" : $"Se quitaron {dropped.Count} piezas")} que el catálogo no reconoce: {string.Join(", ", dropped.Select(d => $"{d.Reference} ({d.DefinitionId})"))}.";
+
     /// <summary>Guarda el montaje con la guía y el paso en curso (no pasan por deshacer: se escriben aquí).</summary>
     public void Save(Stream stream, byte[]? thumbnailPng)
     {
@@ -897,7 +900,7 @@ public sealed class EditorSession
                 Notice = $"La guía «{Path.GetFileName(path)}» no se pudo leer ({ex.Message}): el montaje abre sin guía.";
             }
         }
-        if (dropped.Count > 0) Notice = $"Se quitaron {dropped.Count} piezas que el catálogo no reconoce: {string.Join(", ", dropped.Select(d => $"{d.Reference} ({d.DefinitionId})"))}.";
+        if (dropped.Count > 0) Notice = DroppedNotice(dropped);
     }
 
     /// <summary>Montaje nuevo y vacío sobre esa protoboard, sin guía; la historia empieza de cero.</summary>

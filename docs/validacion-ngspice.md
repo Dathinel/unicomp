@@ -10,7 +10,7 @@ Comparar dos simuladores con sus valores por defecto no demuestra nada: las dife
 
 1. **Los parámetros de dispositivo del netlist se copian de los del código de Unicomp**, no de los de ngspice por defecto. Las tarjetas de modelo están abajo, derivadas de `src\Unicomp.Core\Simulation\Semiconductors.cs`.
 2. **Temperatura fijada.** Unicomp usa `Vt = 25,85 mV` constante, que corresponde a 300,0 K. En ngspice: `.options temp=26.85 tnom=26.85`. Con el 27 °C por defecto, Vt sería 25,864 mV y aparecería una diferencia que no es del solucionador.
-3. **Gmin igual.** Unicomp usa `Gmin = 1e-12` (`Simulator.cs:26`). En ngspice: `.options gmin=1e-12`.
+3. **Gmin igual.** Unicomp usa `Gmin = 1e-12` (`Simulator.Gmin`). En ngspice: `.options gmin=1e-12`. No son lo mismo del todo: ngspice lo pone en paralelo con cada unión y Unicomp de cada nodo a tierra (por eso admite nodos al aire, que ngspice rechaza). Solo se nota por encima de 10 GΩ: un divisor de dos resistencias de 1e12 Ω da 6 V en ngspice y 4 V en Unicomp, lo mismo que ngspice con `.options rshunt=1e12` (`StudentSimulationTests`).
 4. **ngspice más exacto que Unicomp, a propósito.** Unicomp converge con `Tolerance = 1e-4`; ngspice se configura más fino (`reltol=1e-6 abstol=1e-12 vntol=1e-9`) para que haga de referencia y no de contrincante.
 5. **Mismo método de integración en transitorio.** Se compara con `IntegrationMethod.Trapezoidal` en Unicomp y el trapezoidal por defecto de ngspice, con el **mismo paso fijo** (`.tran <dt> <fin> 0 <dt>`). Comparar Euler hacia atrás contra trapezoidal mediría la diferencia entre métodos, no un error.
 6. **Solo se comparan elementos que los dos modelan igual.** Relé, motor y zumbador son modelos propios de Unicomp sin equivalente directo, como la mayoría de los behaviors de `modelos.md`. LDO, buck y op-amp sí entran: su curva limitada se escribe en ngspice con fuentes B con la **misma expresión** que el motor sella (sección propia abajo), de modo que el `.op` de los dos cae en el mismo punto fijo. Lo que no tiene equivalente se cubre con sus pruebas analíticas.
@@ -131,6 +131,7 @@ Primera ejecución completa (ngspice 38, `ngspice_con.exe -b`, .op y .tran con `
 |   | LED verde | v(2) | 2,156631 V | 2,156467 V | 164 µV | sí |
 |   | LED azul | v(2) | 2,940028 V | 2,939808 V | 220 µV | sí |
 |   | LED blanco | — | **no comparable** (ver abajo) | 3,134671 V / 5,65 mA | — | n/a |
+|   | LED azul, 1000 V − 100k (11-nov) | @d1[id] | 9,97035 mA | 9,970360 mA | <0,1 % | sí |
 | 8 | Zener en inversa, 10 V | v(2) | 5,095897 V | 5,095844 V | 53 µV | sí |
 |   |   | i(vz) | 4,904 mA | 4,904 mA | <1 nA | sí |
 |   | Zener 4 V (< Vz) | v(2) | 4,000000 V | 4,000000 V | ~0 | sí |
