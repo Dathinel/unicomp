@@ -487,7 +487,9 @@ internal sealed partial class MainWindow
         int rendered = thumbnails.Cache.Rendered - before;
         // El hueco suelto (una llegada de BitmapImage, el antivirus o el propio SO) no habla de los lotes: se pide la
         // mediana ≤ 40 ms y que ningún tic supere 250 (un cuadro congelado de verdad, lo que este chequeo nació a evitar).
-        if (cold.Any(s => s is null) || pngs != catalog.Count || rendered != catalog.Count || medianGapMs > 40 || gapMs > 250)
+        // Fuera de pantalla Windows baja el reloj de composición a unos 10 Hz cuando el escritorio está quieto: la mediana solo
+        // habla de la app con la ventana a la vista (--visible).
+        if (cold.Any(s => s is null) || pngs != catalog.Count || rendered != catalog.Count || (!Program.Background && medianGapMs > 40) || gapMs > 250)
         {
             App.WriteError($"Autoprueba: {gaps.Count} tics, mayores huecos (ms): {string.Join(", ", orden.Take(10).Select(g => g.ToString("0.0")))}; ítem más lento: {thumbnails.Cache.SlowestItem}");
             throw new InvalidDataException($"Autoprueba: en frío {cold.Count(s => s is not null)} miniaturas, {pngs} PNG, {rendered} pintadas, mediana de hueco {medianGapMs:0.0} ms y peor {gapMs:0.0} ms (se esperaban {catalog.Count}, {catalog.Count}, ≤ 40 y ≤ 250).");

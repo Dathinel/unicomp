@@ -34,6 +34,7 @@ public partial class App : Application
         var commandLine = Environment.GetCommandLineArgs();
         bool selfTest = commandLine.Contains("--autoprueba", StringComparer.OrdinalIgnoreCase);
         bool measure = commandLine.Contains("--medir", StringComparer.OrdinalIgnoreCase);
+        bool background = Program.Background;
         string? settingsWarning = Settings.Load();
         // Solo la autoprueba arranca con --tema claro|grafito (capturas), sobre una copia: no pisa ni guarda el tema de ajustes.json.
         AppSettings launch = Settings.Current;
@@ -57,10 +58,17 @@ public partial class App : Application
         window.Closed += (_, _) =>
         {
             timer.Stop();
-            WindowPlacement.Save(window, Settings.Current);
+            if (!background) WindowPlacement.Save(window, Settings.Current);
             SaveSettings(force: true);
         };
-        window.Activate();
+        if (background)
+        {
+            WindowPlacement.ShowInBackground(window);
+        }
+        else
+        {
+            window.Activate();
+        }
         if (settingsWarning is not null)
         {
             window.Notify(NotificationSeverity.Warning, "Ajustes", settingsWarning);

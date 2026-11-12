@@ -138,6 +138,8 @@ Remove-Item Env:DOTNET_ROOT -ErrorAction SilentlyContinue
 # Ajustes y fallos del exe en dist\autoprueba-datos (AppDataPaths lee UNICOMP_DATOS): no toca los datos de la persona.
 $env:UNICOMP_DATOS = Join-Path $Raiz 'dist\autoprueba-datos'
 $fallos = Join-Path $env:UNICOMP_DATOS 'fallos'
+# Cada autoprueba o medición parte de los ajustes de fábrica: lo que dejó la anterior (la proporción del banco al tope) la hacía fallar.
+if ($Autoprueba -or $Medir) { Remove-Item -LiteralPath (Join-Path $env:UNICOMP_DATOS 'ajustes.json') -ErrorAction SilentlyContinue }
 function Informe { return Get-ChildItem -LiteralPath $fallos -Filter *.txt -ErrorAction SilentlyContinue | Sort-Object Name | Select-Object -Last 1 }
 
 if ($Autoprueba) {
