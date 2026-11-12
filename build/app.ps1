@@ -113,6 +113,11 @@ function Publicar {
     if (Test-Path -LiteralPath $guiasDestino) { Remove-Item -LiteralPath $guiasDestino -Recurse -Force }
     Copy-Item -LiteralPath (Join-Path $Raiz 'guias') -Destination $guiasDestino -Recurse
     Nota ("Guías: {0} copiadas a {1}." -f (@(Get-ChildItem -LiteralPath $guiasDestino -Filter '*.json').Count), (Corto $guiasDestino))
+    # La guía de usuario viaja igual: docs\guia se copia a dist\guia-de-usuario, que el exe busca junto a dist\Unicomp (Services\UserGuide).
+    $guiaDestino = Join-Path $Raiz 'dist\guia-de-usuario'
+    if (Test-Path -LiteralPath $guiaDestino) { Remove-Item -LiteralPath $guiaDestino -Recurse -Force }
+    Copy-Item -LiteralPath (Join-Path $Raiz 'docs\guia') -Destination $guiaDestino -Recurse
+    Nota ("Guía de usuario: {0} archivos copiados a {1}." -f (@(Get-ChildItem -LiteralPath $guiaDestino -Recurse -File).Count), (Corto $guiaDestino))
     return $true
 }
 
