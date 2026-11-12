@@ -80,12 +80,12 @@ public class NgspiceTransientTests
     }
 
     [Fact]
-    public void Wrdata_command_quotes_folder_with_spaces()
+    public void Wrdata_command_names_only_the_file_so_a_folder_with_spaces_cannot_split_it()
     {
         string dir = @"C:\Users\Daniel Pérez\tmp";
         string data = Path.Combine(dir, "tran-123.dat");
         string cmd = NgspiceBench.WrdataCommand(data, "v(1)", "v(2)");
-        Assert.Equal("wrdata \"C:\\Users\\Daniel Pérez\\tmp\\tran-123.dat\" v(1) v(2)", cmd);
+        Assert.Equal("wrdata tran-123.dat v(1) v(2)", cmd);
     }
 
     /// <summary>

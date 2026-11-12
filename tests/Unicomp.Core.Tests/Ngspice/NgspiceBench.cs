@@ -232,17 +232,19 @@ internal static class NgspiceBench
         }
     }
 
-    /// <summary>Cita y escapa una ruta para ngspice cuando contiene espacios o comillas.</summary>
+    /// <summary>Cita una ruta para la línea de órdenes del proceso (el argumento de -b).</summary>
     public static string QuotePath(string path) =>
         "\"" + path.Replace("\"", "\\\"") + "\"";
 
-    /// <summary>Construye la orden wrdata con la ruta citada y escapada.</summary>
+    /// <summary>
+    /// La orden wrdata con solo el nombre del archivo: ngspice toma las comillas como parte del nombre y parte la ruta en
+    /// los espacios, así que escribe relativo a su carpeta de trabajo (la temporal de <see cref="Run"/>).
+    /// </summary>
     public static string WrdataCommand(string dataPath, params string[] vectors) =>
         WrdataCommand(dataPath, (IEnumerable<string>)vectors);
 
-    /// <summary>Construye la orden wrdata con la ruta citada y escapada.</summary>
     public static string WrdataCommand(string dataPath, IEnumerable<string> vectors) =>
-        $"wrdata {QuotePath(dataPath)} {string.Join(' ', vectors)}";
+        $"wrdata {Path.GetFileName(dataPath)} {string.Join(' ', vectors)}";
 
     /// <summary>El deck corrido en lote y la salida estándar.</summary>
     private static (string StdOut, string WorkDir) Run(string deck)
