@@ -37,6 +37,7 @@ Ocho `Diode.Led` de Vf 2,0 V del común (ánodo; los pines 3 y 8 van unidos por 
 OUT = `clamp(V(IN) − 2 V, 0, nominal)` detrás de la resistencia de regulación (0,2 Ω), corriente de reposo de 5 mA desde IN (por debajo de 0,5 V de entrada se comporta como la resistencia equivalente, para que la curva sea continua). El límite (1 A por `maxCurrent`) se decide al aceptar el paso y mientras dura se sella como fuente de corriente pura IN→OUT. Simplificación: con OUT por encima de la curva el driver **hunde** corriente con la misma resistencia; el 7805 real apenas hunde. El consumo de carga entra por IN vía `StampFeed`, no por GND.
 
 ### `buck` — `Buck` (LM2596, XL4015, XL4016)
+IN− y OUT− comparten nodo por `bonds` del catálogo: la salida no está aislada y la carga puede retornar por cualquiera de las dos masas.
 OUT = `min(Vset, V(IN) − 1,2 V)` detrás de 0,1 Ω, con el mismo recorte por paso que el LDO (3/5/8 A según `maxCurrent`). La entrada absorbe `Pout / (η·Vin)` con η = 0,9 evaluada en el paso aceptado anterior (una dependencia directa dentro de Newton oscilaría). Simplificación: sin rizado, sin frecuencia de conmutación y sin corriente de reposo propia.
 
 ### `schmitt-inverter` — `SchmittInverters` (74HC14)
@@ -52,6 +53,7 @@ Por canal: resistencia serie de 68 Ω + LED de Vf 1,15 V (unos 3 mA a la entrada
 Tabla de verdad por canal con dos estilos y mapa de pines por pieza:
 
 - **Bipolar (L298N, L293D):** cada salida sigue a su entrada con saturación real (L298N ~1,35/1,2 V; L293D ~1,3/1,5 V), umbral TTL de 2,0 V y EN por canal. El L298N modela además su regulador auxiliar de 5 V (desde VS, caída de 2 V detrás de 5 Ω).
+- **L293D:** los dos canales quedan en alta impedancia con VCC1 (pin 16 respecto a GND) por debajo de 4,5 V o sin conectar, aunque EN y las entradas estén activos.
 - **MOSFET (TB6612FNG):** sin caída fija (rdsOn dentro de los 0,5 Ω serie), umbral CMOS 0,5·VCC, STBY global y PWM por canal: PWM bajo = freno (las dos salidas bajas), IN1 = IN2 = alto también frena y ambas bajas deja alta impedancia.
 
 El recorte por corriente es por salida, decidido al aceptar (fuente pura mientras dura, como el LDO). Lo alto sale de VS (`StampFeed`); lo bajo ya drena a masa. Estado inicial: alta impedancia, como un puente real sin habilitar.
@@ -61,6 +63,13 @@ Latch RS: dispara con TRIG < ⅓·VCC (o CTRL/2), rearma con THR > ⅔·VCC (o C
 
 ### `opamp` — `OpAmp` (LM358, MCP6002)
 Dos canales completos. Por canal: transconductancia `gm·(V+−V−)` con la diferencial saturada a ±Vsat (= 40 V/Avol, como el par real) sobre R‖C (R = 1 kΩ, Avol = 1e5, polo dominante a 10 Hz) y etapa de salida que sigue al nodo amplificado saturando a los rieles detrás de 50 Ω: VCC−1,5 V arriba y 0,01 V abajo en el LM358; el MCP6002 es rail-to-rail (`dropHi` = 0,1). La saturación de la diferencial es lo que mantiene finito el nodo de ganancia en lazo abierto. Al excitar, la corriente de salida baja del riel alto por `StampFeed`; el canal en reposo también drena sus ~0,2 mA. Simplificación: entrada sin corrientes de bias ni offset, un solo polo.
+
+## Contactos y zener
+
+- **KCD11:** dos terminales sin `bonds`; `Closed` controla su continuidad (1 mΩ cerrado, 1 GΩ abierto).
+- **SPDT SS12D00:** común en pin 2, conectado a 1 con `Closed = false` y a 3 con `Closed = true`; contactos complementarios actualizables en vivo, sin `bonds` permanentes.
+- **Rele_1CH:** COM–NC cerrado en reposo y COM–NO cerrado al excitar; ambos contactos siguen la misma bobina con histéresis.
+- **Zener:** un único elemento agrupa el diodo directo y la rama inversa; publica la corriente terminal total positiva K→A y el multímetro lo cuenta como una sola pieza.
 
 ## Cómo se verifica
 

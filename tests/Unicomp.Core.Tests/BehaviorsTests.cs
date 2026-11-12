@@ -31,7 +31,7 @@ public class BehaviorsTests
             [Dip("IN", PinRole.PowerIn, maxV: 35), Dip("GND", PinRole.Ground), Dip("OUT", PinRole.PowerOut, nomV: 5)], value: 5);
         var buck = Module("buck_lm2596", "buck",
             [Dip("IN+", PinRole.PowerIn, maxV: 40), Dip("IN-", PinRole.Ground), Dip("OUT+", PinRole.PowerOut, nomV: 5), Dip("OUT-", PinRole.Ground)],
-            value: 5, maxI: 3);
+            value: 5, maxI: 3, bonds: [["IN-", "OUT-"]]);
         var xor = Module("74hc86", "xor-gate",
             [.. Enumerable.Range(1, 14).Select(n => Dip(n.ToString(System.Globalization.CultureInfo.InvariantCulture),
                 n switch { 14 => PinRole.PowerIn, 7 => PinRole.Ground, 3 or 6 or 8 or 11 => PinRole.Output, _ => PinRole.Input }))]);
@@ -140,7 +140,6 @@ public class BehaviorsTests
         c.Components.Add(new("R2", "resistencia_330", Value: 100));
         c.Connect(new("V1", "+"), new("B1", "IN+"));
         c.Connect(new("V1", "-"), new("B1", "IN-"));
-        c.Connect(new("V1", "-"), new("B1", "OUT-"));
         c.Connect(new("B1", "OUT+"), new("U1", "VIN"));
         c.Connect(new("B1", "OUT-"), new("U1", "GND"));
         c.Connect(new("U1", "3V3"), new("R1", "1"));

@@ -27,18 +27,16 @@ public class CompositesTests
     }
 
     [Fact]
-    public void Zener_con_su_diodo_companero_conduce_en_directa()
+    public void Zener_conduce_en_directa_con_corriente_terminal_negativa()
     {
-        // Como lo cablea CircuitAnalysis: un diodo normal en paralelo (A→K) para el paso directo y la rama Zener
-        // para la inversa. Con −10 V en el cátodo es directa del conjunto: el nodo queda a ≈ −0,7 V.
+        // Con −10 V en el cátodo es directa del conjunto: el nodo queda a ≈ −0,7 V.
         var rev = new Simulator(3);
         rev.Add(new VoltageSource(1, 0, new Dc(-10)));
         rev.Add(new Resistor(1, 2, 1000));
-        rev.Add(new Diode(0, 2));
-        rev.Add(new Zener(2, 0, 5.1));
+        var z = rev.Add(new Zener(2, 0, 5.1));
         rev.Step(1e-3);
         Assert.InRange(rev.Voltage(2), -0.8, -0.6);
-        Assert.InRange(rev.Elements.OfType<Diode>().Single().Current, 8e-3, 10e-3);
+        Assert.InRange(z.Current, -10e-3, -8e-3);
     }
 
     [Fact]
