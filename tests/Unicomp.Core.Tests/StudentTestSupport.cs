@@ -1,0 +1,94 @@
+using Unicomp.Core.Catalog;
+using Unicomp.Core.Circuit;
+using Unicomp.Core.Editor;
+using Unicomp.Core.Geometry;
+using Unicomp.Core.Guides;
+using Unicomp.Core.Layout3D;
+using Unicomp.Core.Nets;
+using Unicomp.Core.Sync;
+
+namespace Unicomp.Core.Tests;
+
+internal static class StudentTestSupport
+{
+    public static string Root
+    {
+        get
+        {
+            var directory = new DirectoryInfo(AppContext.BaseDirectory);
+            while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "Unicomp.slnx"))) directory = directory.Parent;
+            return directory?.FullName ?? throw new DirectoryNotFoundException("No está la raíz de Unicomp.");
+        }
+    }
+
+    public static ComponentCatalog ExportedCatalog() => CatalogJson.ReadFile(Path.Combine(AppContext.BaseDirectory, "Datos", "catalogo.json"));
+
+    public static Ray Over(Breadboard board, Hole hole) => new((board.Position(hole) + new Vector3(0, 0.1f, 0)).ToNumerics(), new System.Numerics.Vector3(0, -1, 0));
+
+    public static void ApplyStep(EditorSession session, GuideStep step, Dictionary<string, string> mapping)
+    {
+        if (step.Kind == GuideStepKind.Place)
+            mapping.Add(step.Reference!, session.Views.AddComponent(step.DefinitionId!, anchor3D: step.SuggestedHole is { } h ? GuideStep.ParseHole(h) : null, rotation3D: step.Rotation));
+        else if (step.Kind == GuideStepKind.Connect)
+        {
+            PinRef Map(string text)
+            {
+                var pin = GuideStep.ParsePin(text);
+                return pin with { Component = mapping[pin.Component] };
+            }
+            session.Views.Connect(Map(step.From!), Map(step.To!), step.Color);
+        }
+        session.ViewsChanged();
+        session.Settle();
+    }
+
+    public static EditorSession CompleteGuide(string file)
+    {
+        var guide = GuideJson.ReadFile(Path.Combine(Root, "guias", file));
+        var session = new EditorSession(ExportedCatalog());
+        var mapping = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var step in guide.Steps) ApplyStep(session, step, mapping);
+        return session;
+    }
+
+    public static void AssertConsistent(CircuitViews views)
+    {
+        var references = views.Circuit.Components.Select(c => c.Reference).ToArray();
+        Assert.Equal(references.Length, references.Distinct(StringComparer.Ordinal).Count());
+        Assert.Equal(references.Order(), views.Layout.Placements.Select(p => p.Reference).Order());
+        Assert.Equal(references.Order(), views.Schematic.Symbols.Select(s => s.Reference).Order());
+        var ids = views.Circuit.Wires.Select(w => w.Id).ToArray();
+        Assert.Equal(ids.Length, ids.Distinct(StringComparer.Ordinal).Count());
+        Assert.Equal(ids.Order(), views.Schematic.Wires.Select(w => w.WireId).Concat(views.PendingConnections().Select(w => w.Id)).Order());
+        Assert.Equal(views.Layout.Wires.Count, views.Layout.Wires.Select(w => w.Id).Distinct(StringComparer.Ordinal).Count());
+        var ends = views.Layout.Wires.Select(w => string.CompareOrdinal(w.A.ToString(), w.B.ToString()) <= 0 ? (w.A, w.B) : (w.B, w.A)).ToArray();
+        Assert.Equal(ends.Length, ends.Distinct().Count());
+        var linked = views.Layout.Wires.Where(w => w.CircuitWireId is not null).Select(w => w.CircuitWireId!).ToArray();
+        Assert.Equal(linked.Length, linked.Distinct(StringComparer.Ordinal).Count());
+        Assert.All(linked, id => Assert.Contains(id, ids));
+        void CheckPin(PinRef pin)
+        {
+            Assert.Contains(pin.Component, references);
+            Assert.Contains(views.Catalog.Get(views.Circuit.Component(pin.Component).DefinitionId).Pins, p => p.Matches(pin.Pin));
+        }
+        var physical = AutoPlace3D.Nets(views.Circuit, views.Layout, views.Catalog);
+        foreach (var wire in views.Circuit.Wires)
+        {
+            CheckPin(wire.A);
+            CheckPin(wire.B);
+            Assert.True(physical.Connected(wire.A, wire.B), $"{wire.Id}: {wire.A} → {wire.B} no existe en 3D.");
+        }
+        var logical = CircuitAnalysis.Nodes(views.Circuit, views.Catalog);
+        foreach (var net in physical.Build())
+            Assert.Single(net.Pins.Select(logical.Node).Distinct());
+        foreach (var wire in views.Layout.Wires)
+        {
+            if (wire.A.Pin is { } a) CheckPin(a);
+            if (wire.B.Pin is { } b) CheckPin(b);
+        }
+        var board = views.Layout.NewBoard()!;
+        var holes = views.Layout.Placements.SelectMany(p => AutoPlace3D.PinHoles(board, p, views.Circuit, views.Catalog)).Select(p => p.Hole).ToArray();
+        Assert.All(holes, h => Assert.True(board.IsValid(h), $"Pata fuera de placa: {h}."));
+        Assert.Equal(holes.Length, holes.Distinct().Count());
+    }
+}
