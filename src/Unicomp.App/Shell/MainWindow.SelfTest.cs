@@ -12,6 +12,7 @@ using Unicomp.App.Services.Sound;
 using Unicomp.App.Services.Thumbnails;
 using Unicomp.App.Theme;
 using Unicomp.App.Views.Canvas;
+using Unicomp.App.Views.Canvas.Logic;
 using Unicomp.Core.Circuit;
 using Unicomp.Core.Editor;
 using Unicomp.Core.Geometry;
@@ -487,7 +488,9 @@ internal sealed partial class MainWindow
         int rendered = thumbnails.Cache.Rendered - before;
         // El hueco suelto (una llegada de BitmapImage, el antivirus o el propio SO) no habla de los lotes: se pide la
         // mediana ≤ 40 ms y que ningún tic supere 250 (un cuadro congelado de verdad, lo que este chequeo nació a evitar).
-        if (cold.Any(s => s is null) || pngs != catalog.Count || rendered != catalog.Count || medianGapMs > 40 || gapMs > 250)
+        // Fuera de pantalla Windows baja el reloj de composición a unos 10 Hz cuando el escritorio está quieto: la mediana solo
+        // habla de la app con la ventana a la vista (--visible).
+        if (cold.Any(s => s is null) || pngs != catalog.Count || rendered != catalog.Count || (!Program.Background && medianGapMs > 40) || gapMs > 250)
         {
             App.WriteError($"Autoprueba: {gaps.Count} tics, mayores huecos (ms): {string.Join(", ", orden.Take(10).Select(g => g.ToString("0.0")))}; ítem más lento: {thumbnails.Cache.SlowestItem}");
             throw new InvalidDataException($"Autoprueba: en frío {cold.Count(s => s is not null)} miniaturas, {pngs} PNG, {rendered} pintadas, mediana de hueco {medianGapMs:0.0} ms y peor {gapMs:0.0} ms (se esperaban {catalog.Count}, {catalog.Count}, ≤ 40 y ≤ 250).");
@@ -1079,12 +1082,14 @@ internal sealed partial class MainWindow
         session.Analysis.Wait();
         Refresh();
         // «Arreglar» mete la resistencia mínima calculada (560 Ω para el LED rojo a 12 V): sin modelo exacto en el catálogo
-        // toma la primera resistencia de dos pines con ese valor, así que se comprueba el modelo y el valor, no el id.
+        // va sobre una resistencia fija (no el LDR, que también es Resistor) y el 3D tiñe sus bandas con el valor nuevo.
         var resistor = views.Circuit.Components.FirstOrDefault(c => views.Catalog.Get(c.DefinitionId).Electrical.Model == Core.Catalog.ElectricalModel.Resistor);
         var snapshot = session.Live.Advance(0.05);
-        if (session.Warnings.Count != 0 || resistor is null || Math.Abs((resistor.Value ?? 0) - 560) > 1 || snapshot.Leds[led].State == LedState.Off || WarningsTab.Content as string != "Avisos")
+        Canvas.Assembly.Paint(read: false);
+        if (session.Warnings.Count != 0 || resistor is null || Math.Abs((resistor.Value ?? 0) - 560) > 1 || !resistor.DefinitionId.StartsWith("Resistencia_", StringComparison.Ordinal) || Canvas.Assembly.BandedPieces != 1
+            || snapshot.Leds[led].State == LedState.Off || WarningsTab.Content as string != "Avisos")
         {
-            throw new InvalidDataException($"Autoprueba: tras arreglar quedan {session.Warnings.Count} avisos, resistencia {resistor?.Reference ?? "ninguna"} de {resistor?.Value?.ToString("0") ?? "—"} Ω, LED {snapshot.Leds[led].State} (se esperaban 0, una resistencia de ≈560 Ω y el LED encendido).");
+            throw new InvalidDataException($"Autoprueba: tras arreglar quedan {session.Warnings.Count} avisos, resistencia {resistor?.Reference ?? "ninguna"} ({resistor?.DefinitionId}) de {resistor?.Value?.ToString("0") ?? "—"} Ω, {Canvas.Assembly.BandedPieces} piezas con bandas teñidas, LED {snapshot.Leds[led].State} (se esperaban 0, una Resistencia_* de ≈560 Ω con sus bandas y el LED encendido).");
         }
 
         ShowInspectorTab();
@@ -1120,6 +1125,34 @@ internal sealed partial class MainWindow
         if (!started || !(t1 > 0) || !paused || !(t2 > t1) || !resumed || !stopped || !running.Contains("Simulando", StringComparison.Ordinal) || !running.Contains('×'))
         {
             throw new InvalidDataException($"Autoprueba: el ciclo dio «{running}» en la barra, t {t1:0.000} → paso {t2:0.000}, pausa {paused}, reanudar {resumed}, reiniciar {stopped}.");
+        }
+
+        // En Esquema, + y − acercan y alejan y Ctrl+0 vuelve al 100 %.
+        Invoke("view.schematic");
+        float zoom = Canvas.Schematic.Zoom;
+        Invoke("view.zoomIn");
+        float zoomedIn = Canvas.Schematic.Zoom;
+        Invoke("view.zoomOut");
+        Invoke("view.zoomOut");
+        float zoomedOut = Canvas.Schematic.Zoom;
+        Invoke("view.zoom100");
+        if (!(zoomedIn > zoom) || !(zoomedOut < zoom) || Math.Abs(Canvas.Schematic.Zoom - SchematicFit.DefaultZoom) > 0.01f)
+        {
+            throw new InvalidDataException($"Autoprueba: el zoom del esquema por teclado dio {zoom:0.0} → + {zoomedIn:0.0} → − − {zoomedOut:0.0} → Ctrl+0 {Canvas.Schematic.Zoom:0.0} (se esperaba subir, bajar y volver a {SchematicFit.DefaultZoom:0}).");
+        }
+
+        // En Esquema el 3D no pinta: el tiempo de la barra de estado avanza con el temporizador propio.
+        Invoke("sim.toggle");
+        await Task.Delay(300);
+        string schematicFirst = SimulationText.Text;
+        await Task.Delay(400);
+        string schematicLater = SimulationText.Text;
+        Invoke("sim.pause");
+        Invoke("sim.reset");
+        Invoke("view.assembly");
+        if (schematicFirst == schematicLater || !schematicLater.Contains("Simulando", StringComparison.Ordinal))
+        {
+            throw new InvalidDataException($"Autoprueba: en Esquema el tiempo de la simulación no avanza en la barra de estado («{schematicFirst}» → «{schematicLater}»).");
         }
 
         // Preferencias › Simulación llega a la simulación viva; el menú Velocidad y Sonido escribe los ajustes.
@@ -1194,7 +1227,7 @@ internal sealed partial class MainWindow
         CloseNotification();
         session.Clear();
         Refresh();
-        return $"simulacion: F5 simula ({running.TrimStart('●').Trim()}), Mayús+F5 pausa en {t1:0.00} s, F6 da un paso a {t2:0.00} s y Ctrl+F5 reinicia; paso y velocidad de Preferencias al vivo; LED quemado con humo, aviso «{noticeText[..Math.Min(80, noticeText.Length)]}…», 330 Ω al rojo y altavoz sobre el zumbador; captura {w}x{h}\n";
+        return $"simulacion: F5 simula ({running.TrimStart('●').Trim()}), Mayús+F5 pausa en {t1:0.00} s, F6 da un paso a {t2:0.00} s y Ctrl+F5 reinicia; en Esquema el tiempo sigue ({schematicFirst.TrimStart('●').Trim()} → {schematicLater.TrimStart('●').Trim()}) y +/−/Ctrl+0 mueven el zoom; paso y velocidad de Preferencias al vivo; LED quemado con humo, aviso «{noticeText[..Math.Min(80, noticeText.Length)]}…», 330 Ω al rojo y altavoz sobre el zumbador; captura {w}x{h}\n";
     }
 
     /// <summary>

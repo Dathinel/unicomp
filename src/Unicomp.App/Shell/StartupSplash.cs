@@ -73,9 +73,11 @@ internal static unsafe partial class StartupSplash
             const uint OverlappedWindow = 0x00CF0000;
             const int UseDefault = unchecked((int)0x80000000);
             // Donde quedó la ventana la vez pasada: si el armazón sale en otro sitio, el revelado «salta» (revisión de bloque D5).
-            int x = settings.WindowX is { } wx ? (int)(wx * scale) : UseDefault;
-            int y = settings.WindowY is { } wy ? (int)(wy * scale) : UseDefault;
-            _hwnd = CreateWindowExW(0, ClassName, "Unicomp", OverlappedWindow, x, y, width, height, 0, 0, instance, 0);
+            bool background = Program.Background;
+            int x = background ? Program.OffScreen : settings.WindowX is { } wx ? (int)(wx * scale) : UseDefault;
+            int y = background ? Program.OffScreen : settings.WindowY is { } wy ? (int)(wy * scale) : UseDefault;
+            // De fondo: WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW, ni foco ni botón en la barra de tareas.
+            _hwnd = CreateWindowExW(background ? 0x08000080u : 0, ClassName, "Unicomp", OverlappedWindow, x, y, width, height, 0, 0, instance, 0);
             if (_hwnd == 0)
             {
                 return;
@@ -83,7 +85,7 @@ internal static unsafe partial class StartupSplash
 
             // CW_USEDEFAULT no mira el área de trabajo: encajar en el monitor más cercano.
             var monitor = new MONITORINFO { cbSize = (uint)sizeof(MONITORINFO) };
-            if (GetWindowRect(_hwnd, out RECT placed) != 0 && GetMonitorInfoW(MonitorFromWindow(_hwnd, 2), &monitor) != 0) // MONITOR_DEFAULTTONEAREST
+            if (!background && GetWindowRect(_hwnd, out RECT placed) != 0 && GetMonitorInfoW(MonitorFromWindow(_hwnd, 2), &monitor) != 0) // MONITOR_DEFAULTTONEAREST
             {
                 RECT w = monitor.rcWork;
                 int fitW = Math.Min(placed.Right - placed.Left, w.Right - w.Left);
@@ -100,7 +102,7 @@ internal static unsafe partial class StartupSplash
             _ = DwmSetWindowAttribute(_hwnd, DwmCaptionColor, &caption, sizeof(uint));
             _ = DwmSetWindowAttribute(_hwnd, DwmTextColor, &text, sizeof(uint));
             // SW_SHOWDEFAULT respeta el modo con que se abrió el programa (un acceso directo puede pedirlo maximizado).
-            _ = ShowWindow(_hwnd, settings.WindowMaximized ? 3 : 10);
+            _ = ShowWindow(_hwnd, background ? 4 : settings.WindowMaximized ? 3 : 10); // 4 = SW_SHOWNOACTIVATE
             _ = UpdateWindow(_hwnd);
             Program.Metrics.Milestone("armazon_visible");
         }

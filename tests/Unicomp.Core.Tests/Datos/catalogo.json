@@ -4566,7 +4566,7 @@
     "model": "Microcontroller",
     "value": 3.3,
     "maxVoltage": 3.6,
-    "maxCurrent": 0.04,
+    "maxCurrent": 0.02,
     "polarized": false,
     "pnp": false,
     "zener": false
@@ -4730,7 +4730,7 @@
     ]
    },
    "file": "micros/ESP32_DevKit_30P.glb",
-   "description": "ESP32 DevKit V1 DOIT de 30 pines (WROOM-32, CP2102, EN/BOOT, micro-USB)",
+   "description": "ESP32 DevKit V1 DOIT de 30 pines (WROOM-32, CP2102, EN/BOOT, micro-USB). Corriente por pin: 20 mA recomendados (el límite que usa Unicomp); el máximo absoluto es 40 mA.",
    "inferred": false,
    "sizeMm": [
     52.4,

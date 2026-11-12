@@ -88,6 +88,12 @@ def electrico_de(electrico, id_comp):
     return out
 
 
+def con_nota(descripcion, nota):
+    """La descripcion con la frase note de electrico.json al final, como una frase mas."""
+    if not nota: return descripcion
+    return f"{descripcion.rstrip('. ')}. {nota}" if descripcion else nota
+
+
 def rol_pin(reglas, nombre):
     out = {}
     for clave, r in reglas.items():
@@ -183,7 +189,7 @@ def exportar_coleccion(comp, nombre_col, categoria, ajustes, electrico):
                               "pnp": el.get("pnp", False), "zener": el.get("zener", False)},
                "symbol": {"kind": el.get("symbol", SIMBOLO.get(modelo, "Ic" if modelo == "None" else "Module"))},
                "footprint": el["footprint"] if "footprint" in el else huella(pines, nombre_col),
-               "file": f"{categoria}/{nombre_col}.glb", "description": el.get("description", descripcion),
+               "file": f"{categoria}/{nombre_col}.glb", "description": con_nota(el.get("description", descripcion), el.get("note")),
                "inferred": bool(re.search(r"\[[^\]]*inferid", descripcion, re.I)),
                "sizeMm": plano(cc.get("medidas_mm")) or [0, 0, 0], "minMm": plano(cc.get("min_mm")) or [0, 0, 0],
                "anchors": [{"name": a["nombre"], "position": vec(a["pos"])} for a in anclas],

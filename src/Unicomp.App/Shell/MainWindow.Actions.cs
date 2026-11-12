@@ -378,6 +378,14 @@ internal sealed partial class MainWindow
                 if (Canvas.ShowingSchematic) Canvas.Schematic.Fit(); else Canvas.Assembly.Camera.Frame(session.SceneBounds());
                 Refresh();
                 break;
+            case "view.zoomIn":
+            case "view.zoomOut":
+                float steps = id == "view.zoomIn" ? 1 : -1;
+                if (Canvas.ShowingSchematic) Canvas.Schematic.ZoomBy(steps); else { Canvas.Assembly.Camera.Zoom(steps); Canvas.Assembly.Invalidate(); }
+                break;
+            case "view.zoom100":
+                if (Canvas.ShowingSchematic) Canvas.Schematic.ZoomDefault(); else Hint("Zoom 100 % es del esquema; en el montaje, F encuadra.");
+                break;
             case "view.top": Canvas.Assembly.Camera.TopView(); Refresh("Vista cenital ortográfica: Exportar PNG la guarda para el informe; arrastrar vuelve a perspectiva."); break;
             case "view.grid":
                 _settings.Current.ShowGrid = !_settings.Current.ShowGrid;

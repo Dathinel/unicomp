@@ -52,6 +52,19 @@ internal static class WindowPlacement
         }
     }
 
+    /// <summary>
+    /// Autoprueba y medición: la ventana se pinta fuera de pantalla, sin botón en la barra de tareas y sin poder
+    /// activarse (deshabilitada para Win32: el foco de XAML no arrastra el del teclado de quien usa el equipo).
+    /// </summary>
+    public static void ShowInBackground(Window window)
+    {
+        var hwnd = (HWND)WinRT.Interop.WindowNative.GetWindowHandle(window);
+        _ = SetWindowLongPtrW(hwnd, GWL.GWL_EXSTYLE, GetWindowLongPtrW(hwnd, GWL.GWL_EXSTYLE) | WS.WS_EX_NOACTIVATE | WS.WS_EX_TOOLWINDOW);
+        _ = EnableWindow(hwnd, BOOL.FALSE);
+        window.AppWindow.Move(new PointInt32(Program.OffScreen, Program.OffScreen));
+        window.AppWindow.Show(false);
+    }
+
     public static void Save(Window window, AppSettings s)
     {
         if (window.AppWindow.Presenter is not OverlappedPresenter presenter)

@@ -147,7 +147,7 @@ Tarea D5 de `diseno.md` §4. `Program.Main` propio (`DISABLE_XAML_GENERATED_MAIN
 
 | Cifra | Valor | Presupuesto (0.2) |
 |---|---|---|
-| Armazón visible desde el arranque del proceso | **41 y 41 ms** en caliente; 87 ms en frío | sin cuadro blanco (el parpadeo blanco lo comprueba Daniel, `pruebas-a-mano.md` §D5) |
+| Armazón visible desde el arranque del proceso | **41 y 41 ms** en caliente; 87 ms en frío | sin cuadro blanco (el parpadeo blanco lo comprueba Daniel, `pruebas-a-mano.md`, punto 1) |
 | Primer cuadro del lienzo 3D desde el arranque | **727 y 730 ms** en caliente (226-234 ms desde la ventana); 1.238 ms en frío | ≤ 1 s |
 | Hitos intermedios en caliente | `main` 21 ms, `ajustes` 23 ms, `winui_start` 41 ms, `ventana_xaml` 325-330 ms | |
 | Escena y render (sin cambios respecto a §5) | 20 piezas y 30 cables: edición 0,91-1,75 ms, 196-204 fps (193-201 con corriente animada), 284-291 ms las 150 mallas | ≥ 60 fps |
@@ -157,3 +157,4 @@ Tarea D5 de `diseno.md` §4. `Program.Main` propio (`DISABLE_XAML_GENERATED_MAIN
 - En frío el primer cuadro pasa del segundo (1,24 s) por la lectura inicial del exe y los DLL de Windows App SDK; el armazón tapa ese tiempo igual: a los 87 ms ya hay ventana oscura con la distribución en su sitio.
 - La parte legal de D5 ya estaba cerrada: `LICENCIAS.md` documenta las fuentes Segoe del sistema (no se redistribuyen), la biblioteca y las guías de serie como obra propia CC BY 4.0 y el icono propio; `docs\legal.md` trae la lista de comprobación de publicación.
 - `--autoprueba` sigue en verde con el `Main` propio (sale con código 0 y todas las comprobaciones de `dist\autoprueba.txt`).
+- 11-nov (D6, con C3 y la ronda D dentro), dos corridas de `-Medir`: **198 y 206 fps con la animación de corriente** (214 y 202 sin ella; presupuesto ≥ 60), edición 0,91 y 1,28 ms, primer cuadro 823 y 955 ms en caliente. C3 no empeoró la animación: el punto de `pendientes.md` queda cerrado.

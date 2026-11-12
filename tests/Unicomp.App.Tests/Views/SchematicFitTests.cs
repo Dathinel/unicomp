@@ -15,6 +15,27 @@ public sealed class SchematicFitTests
         Assert.Equal(300, 4 * zoom + panY);
     }
 
+    [Theory]
+    [InlineData(1.1f)]
+    [InlineData(1 / 1.1f)]
+    public void Zooming_keeps_the_grid_point_under_the_anchor_still(float factor)
+    {
+        const float zoom = 24, panX = 60, panY = 40, x = 400, y = 300;
+        var (next, nextPanX, nextPanY) = SchematicFit.ZoomAt(zoom, panX, panY, factor, x, y);
+
+        Assert.Equal(zoom * factor, next, 3);
+        Assert.Equal((x - panX) / zoom, (x - nextPanX) / next, 3);
+        Assert.Equal((y - panY) / zoom, (y - nextPanY) / next, 3);
+    }
+
+    [Fact]
+    public void Zoom_stays_within_its_limits_and_returns_to_the_default()
+    {
+        Assert.Equal(SchematicFit.MaxZoom, SchematicFit.ZoomAt(100, 0, 0, 10, 0, 0).Zoom);
+        Assert.Equal(SchematicFit.MinZoom, SchematicFit.ZoomAt(8, 0, 0, 0.1f, 0, 0).Zoom);
+        Assert.Equal(SchematicFit.DefaultZoom, SchematicFit.ZoomAt(37, 5, 5, SchematicFit.DefaultZoom / 37, 400, 300).Zoom, 3);
+    }
+
     [Fact]
     public void A_wide_circuit_shrinks_until_it_fits_with_its_margin()
     {

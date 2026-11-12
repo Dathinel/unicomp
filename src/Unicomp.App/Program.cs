@@ -15,10 +15,18 @@ internal static class Program
 {
     public static Metrics Metrics { get; } = new();
 
+    /// <summary>Coordenada fuera de cualquier monitor para las ventanas de una ejecución <see cref="Background"/>.</summary>
+    public const int OffScreen = -20000;
+
+    /// <summary>Autoprueba y medición: armazón y ventana fuera de pantalla y sin foco, para no estorbar a quien usa el equipo; <c>--visible</c> las deja a la vista.</summary>
+    public static bool Background { get; private set; }
+
     [STAThread]
     private static int Main(string[] args)
     {
         Metrics.Milestone("main");
+        Background = (args.Contains("--autoprueba", StringComparer.OrdinalIgnoreCase) || args.Contains("--medir", StringComparer.OrdinalIgnoreCase))
+            && !args.Contains("--visible", StringComparer.OrdinalIgnoreCase);
         try
         {
             // Los ajustes hacen falta ya (tamaño y paneles del armazón); App.OnLaunched los reutiliza cargados.

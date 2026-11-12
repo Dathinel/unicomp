@@ -871,7 +871,8 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
             if (tip is not null)
             {
                 _warningTip.Content = tip;
-                _warningTip.IsOpen = true;
+                // El globo es una ventana aparte que Windows encaja en un monitor: en una ejecución de fondo asomaría en pantalla.
+                _warningTip.IsOpen = !Program.Background;
                 if (session.HoverWarning is not null) _services!.Shell.Hint(tip);
             }
         }
