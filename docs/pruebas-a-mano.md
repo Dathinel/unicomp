@@ -180,3 +180,25 @@ Un recorrido de arriba abajo por lo que solo se puede juzgar con la app delante,
 107. **Cifras.** `Unicomp.bat -Medir` deja `dist\medir.txt` con los hitos `arranque.*_ms` y `primer_cuadro_ms`; compáralos con `docs\experimentos.md` §8 y §9 (presupuesto: primer cuadro ≤ 1 s, ≥ 60 fps con 20 piezas y 30 cables, `dist\` ≤ 80 MB). La medición corre fuera de pantalla. Falta una cifra que solo sale tras reiniciar el equipo: antes de abrir nada, `Unicomp.bat -Medir -SinPublicar` y anota `primer_cuadro_ms`.
 
 Lo que la app no hace todavía (texturas, colisión entre cuerpos, sensores con estímulo, cambiar teclas…) está en `pendientes.md`: «Comportamientos diferidos» y «Límites conocidos».
+
+## Repaso con ratón de Claude (11-nov-2026)
+
+Avance parcial (en curso). La herramienta de control abortó todas las teclas sueltas y combinaciones (Esc, Ctrl+…, F5…): solo hubo ratón y texto tecleado en cuadros de texto.
+
+| Punto | Resultado | Nota |
+|---|---|---|
+| 2 | Bien | Inicio con Nuevo/Abrir, Recientes y 4 guías; la × cierra |
+| 3 | Falla | Globos 3 a 6 del recorrido apuntan al destino anterior |
+| 4 | Bien | Menús, barra, pistas y barra de estado |
+| 5 | Bien | Búsquedas (sin Ctrl+F) |
+| 6 | Bien | Plegar y lista/cuadrícula (falta comprobar al reiniciar) |
+| 7 | Bien | Estrella y Favoritos |
+| 8 | Bien | Menú contextual y Ficha; pines en orden alfabético |
+| 10 | Falla | La fuente colocada desde el catálogo queda encima de la protoboard |
+| 27 | Falla | 10k en la resistencia vertical la cambia por el LDR GL5516 |
+| 33, 35 | Bien | Separación desde el inspector |
+| 41 | Falla | El globo del aviso sale arriba en el centro, no junto al puntero |
+| 42 | Falla | «LED quemado D1: 180564,54 kA» sigue igual; con un FC-51 suelto, «no converge» |
+| 60 | Bien | Guardar: zip con montaje.json y miniatura de 256 px |
+| 73 | Bien | Arreglar pone 560 Ω en serie |
+| 78 | Falla | La sonda sale arriba en el centro y no se va |
