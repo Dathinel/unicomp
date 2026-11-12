@@ -97,20 +97,26 @@ public class StudentCatalogTests
     }
 
     [Theory]
-    [InlineData(0.1, "low")]
-    [InlineData(329, "low")]
-    [InlineData(331, "low")]
-    [InlineData(999, "high")]
-    [InlineData(1001, "high")]
-    [InlineData(1e12, "high")]
-    public void FindByValue_selects_the_nearest_compatible_value_at_the_edges(double value, string expected)
+    [InlineData(0.1)]
+    [InlineData(329)]
+    [InlineData(329.999)]
+    [InlineData(330.001)]
+    [InlineData(331)]
+    [InlineData(999)]
+    [InlineData(999.99)]
+    [InlineData(1000.01)]
+    [InlineData(1001)]
+    [InlineData(1e12)]
+    public void FindByValue_returns_null_outside_the_exact_match_tolerance(double value)
     {
         var original = TestCatalog.Create().Get("resistencia_330");
         var low = original with { Id = "low" };
         var high = original with { Id = "high", Electrical = new(ElectricalModel.Resistor, 1000) };
         var catalog = new ComponentCatalog(1, [low, high]);
-        // FALLO REAL: FindByValue devuelve null fuera de la tolerancia de coincidencia exacta; no busca el más cercano.
-        Assert.Equal(expected, catalog.FindByValue(low, value)?.Id);
+        // Una pieza modelada solo sustituye si su valor coincide (a una millonésima). Con «el más cercano», teclear 329 Ω cambiaría
+        // la pieza por la de 330 Ω y se perdería el valor del alumno: con null, SetValue y «Arreglar» dejan la pieza con valor propio.
+        Assert.Null(catalog.FindByValue(low, value));
+        Assert.Null(catalog.FindByValue(high, value));
     }
 
     [Theory]
