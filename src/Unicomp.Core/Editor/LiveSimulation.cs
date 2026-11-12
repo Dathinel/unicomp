@@ -79,7 +79,11 @@ public sealed class LiveSimulation(ComponentCatalog catalog) : IDisposable
     public int Rebuilds { get; private set; }
 
     /// <summary>Cierra o abre un interruptor en caliente: el elemento vivo cambia su sello y el circuito guardado queda igual para el próximo rearmado.</summary>
-    public void SetClosed(string reference, bool closed) => Touch(reference, c => c with { Closed = closed }, e => { if (e is Simulation.Switch s) s.Closed = closed; });
+    public void SetClosed(string reference, bool closed) => Touch(reference, c => c with { Closed = closed }, e =>
+    {
+        if (e is Simulation.Switch s) s.Closed = closed;
+        else if (e is ChangeoverSwitch spdt) spdt.Closed = closed;
+    });
 
     /// <summary>Mueve el cursor del potenciómetro (0..1) en caliente, sin rearmar.</summary>
     public void SetPosition(string reference, double position) => Touch(reference, c => c with { Position = position }, e => { if (e is Potentiometer p) p.Position = position; });

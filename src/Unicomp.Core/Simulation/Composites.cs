@@ -34,12 +34,45 @@ public abstract class Composite(params int[] nodes) : Element(nodes)
     internal override void Accept(Stamper s) { foreach (var p in _parts) p.Accept(s); }
 }
 
-/// <summary>Relé: bobina R+L entre CoilA y CoilB; contacto entre ContactA y ContactB que cierra al llegar a la corriente de atracción.</summary>
-public sealed class Relay(int coilA, int coilB, int contactA, int contactB, double coilOhms = 70, double coilHenries = 0.05, double pullInAmps = 0.04, bool normallyClosed = false)
-    : Composite(coilA, coilB, contactA, contactB)
+/// <summary>Conmutador: el común conecta con A en reposo y con B al cerrar.</summary>
+public sealed class ChangeoverSwitch(int common, int a, int b, bool closed = false) : Composite(common, a, b)
+{
+    private bool _closed = closed;
+    private Switch? _a, _b;
+
+    public bool Closed
+    {
+        get => _closed;
+        set
+        {
+            _closed = value;
+            if (_a is not null) _a.Closed = !value;
+            if (_b is not null) _b.Closed = value;
+        }
+    }
+
+    protected override Element[] CreateParts(int internalStart)
+    {
+        _a = new Switch(Nodes[0], Nodes[1], !Closed);
+        _b = new Switch(Nodes[0], Nodes[2], Closed);
+        return [_a, _b];
+    }
+
+    internal override void Accept(Stamper s)
+    {
+        base.Accept(s);
+        Current = _a!.Current + _b!.Current;
+        Power = _a.Power + _b.Power;
+    }
+}
+
+/// <summary>Relé: bobina R+L y contacto con histéresis; el NC opcional conmuta con la misma excitación.</summary>
+public sealed class Relay(int coilA, int coilB, int contactA, int contactB, double coilOhms = 70, double coilHenries = 0.05, double pullInAmps = 0.04, bool normallyClosed = false, int contactNc = -1)
+    : Composite(contactNc < 0 ? [coilA, coilB, contactA, contactB] : [coilA, coilB, contactA, contactB, contactNc])
 {
     private Inductor? _coil;
     private Switch? _contact;
+    private Switch? _contactNc;
     public bool Energized { get; private set; }
     public bool ContactClosed => _contact?.Closed ?? normallyClosed;
 
@@ -49,6 +82,11 @@ public sealed class Relay(int coilA, int coilB, int contactA, int contactB, doub
     {
         _coil = new Inductor(internalStart, Nodes[1], coilHenries);
         _contact = new Switch(Nodes[2], Nodes[3], Energized != normallyClosed);
+        if (contactNc >= 0)
+        {
+            _contactNc = new Switch(Nodes[2], Nodes[4], Energized == normallyClosed);
+            return [new Resistor(Nodes[0], internalStart, coilOhms), _coil, _contact, _contactNc];
+        }
         return [new Resistor(Nodes[0], internalStart, coilOhms), _coil, _contact];
     }
 
@@ -64,26 +102,29 @@ public sealed class Relay(int coilA, int coilB, int contactA, int contactB, doub
         {
             Energized = energized;
             _contact!.Closed = Energized != normallyClosed;
+            if (_contactNc is not null) _contactNc.Closed = Energized == normallyClosed;
         }
     }
 }
 
-/// <summary>Rama inversa del zener: diodo en serie con una fuente Vz−Vf entre cátodo y ánodo. Conduce cuando K−A supera Vz (M9); el paso directo lo da el diodo normal que acompaña.</summary>
+/// <summary>Zener completo: diodo directo A→K y rama inversa con fuente Vz−Vf; corriente terminal positiva K→A.</summary>
 public sealed class Zener(int cathode, int anode, double volts) : Composite(cathode, anode)
 {
     private Diode? _knee;
+    private Diode? _forward;
     internal override int InternalNodeCount => 1;
 
     protected override Element[] CreateParts(int internalStart)
     {
         _knee = new Diode(Nodes[0], internalStart);
-        return [_knee, new VoltageSource(internalStart, Nodes[1], new Dc(Math.Max(volts - 0.7, 0)))];
+        _forward = new Diode(Nodes[1], Nodes[0]);
+        return [_knee, new VoltageSource(internalStart, Nodes[1], new Dc(Math.Max(volts - 0.7, 0))), _forward];
     }
 
     internal override void Accept(Stamper s)
     {
         base.Accept(s);
-        Current = _knee!.Current;
+        Current = _knee!.Current - _forward!.Current;
         Power = (s.V(Nodes[0]) - s.V(Nodes[1])) * Current;
     }
 }

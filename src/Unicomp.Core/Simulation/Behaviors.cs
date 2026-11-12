@@ -89,9 +89,9 @@ public static class ModuleBehaviors
             [new(pin("ENA"), -1, pin("IN1"), pin("IN2"), pin("OUT1"), pin("OUT2")), new(pin("ENB"), -1, pin("IN3"), pin("IN4"), pin("OUT3"), pin("OUT4"))],
             satHi: 1.35, satLo: 1.2, ohms: 0.5, limitAmps: def.Electrical.MaxCurrent, inputVolts: 2.0, HBridgeStyle.Bipolar),
         // L293D (DIP16): VM en el pin 8, VCC lógica en el 16, EN en 1 y 9; GND unido por bonds (4,5,12,13).
-        "L293D" => new HBridge(pin("8"), pin("4"), vcc: -1, stby: -1, aux: -1,
+        "L293D" => new HBridge(pin("8"), pin("4"), vcc: pin("16"), stby: -1, aux: -1,
             [new(pin("1"), -1, pin("2"), pin("7"), pin("3"), pin("6")), new(pin("9"), -1, pin("10"), pin("15"), pin("11"), pin("14"))],
-            satHi: 1.3, satLo: 1.5, ohms: 0.5, limitAmps: def.Electrical.MaxCurrent, inputVolts: 2.0, HBridgeStyle.Bipolar),
+            satHi: 1.3, satLo: 1.5, ohms: 0.5, limitAmps: def.Electrical.MaxCurrent, inputVolts: 2.0, HBridgeStyle.Bipolar, logicMinVolts: 4.5),
         // TB6612FNG: MOSFET (rdsOn ~0,5 Ω, sin caída fija), STBY y un PWM por canal; umbral CMOS 0,5·VCC.
         "TB6612FNG" => new HBridge(pin("VM"), pin("GND_L"), vcc: pin("VCC"), stby: pin("STBY"), aux: -1,
             [new(-1, pin("PWMA"), pin("AIN1"), pin("AIN2"), pin("AO1"), pin("AO2")), new(-1, pin("PWMB"), pin("BIN1"), pin("BIN2"), pin("BO1"), pin("BO2"))],
@@ -388,12 +388,12 @@ public sealed record HBridgeChannel(int En, int Pwm, int In1, int In2, int Out1,
 
 /// <summary>Puente H por tabla de verdad: bipolar (L298N/L293D: cada salida sigue su entrada con satHi/satLo) o MOSFET
 /// (TB6612: rdsOn, STBY y freno por PWM). La salida cae la saturación real, no el riel ideal. Estado pegado al paso.
-/// Nodos: VS, GND [, VCC lógica si umbral CMOS, STBY si lo hay, salida auxiliar si la hay] + pines de canales (en, pwm, in1, in2, o1, o2).</summary>
+/// Nodos: VS, GND [, VCC lógica, STBY si lo hay, salida auxiliar si la hay] + pines de canales (en, pwm, in1, in2, o1, o2).</summary>
 public sealed class HBridge : Element
 {
     private readonly int _vs, _gnd, _vcc, _stby, _aux;
     private readonly HBridgeChannel[] _channels;
-    private readonly double _satHi, _satLo, _ohms, _limitAmps, _inputVolts;
+    private readonly double _satHi, _satLo, _ohms, _limitAmps, _inputVolts, _logicMinVolts;
     private readonly HBridgeStyle _style;
     private readonly Driver[] _outs;         // una por cada pin de salida
     private readonly Driver? _auxDriver;     // regulador auxiliar (5V del L298N); null si no hay
@@ -404,12 +404,13 @@ public sealed class HBridge : Element
     private readonly int[] _lim;
 
     public HBridge(int vs, int gnd, int vcc, int stby, int aux, HBridgeChannel[] channels,
-        double satHi, double satLo, double ohms, double limitAmps, double inputVolts, HBridgeStyle style)
+        double satHi, double satLo, double ohms, double limitAmps, double inputVolts, HBridgeStyle style, double logicMinVolts = 0)
         : base([vs, gnd, vcc < 0 ? gnd : vcc, stby < 0 ? gnd : stby, aux < 0 ? gnd : aux,
             .. channels.SelectMany(c => new[] { c.En < 0 ? gnd : c.En, c.Pwm < 0 ? gnd : c.Pwm, c.In1, c.In2, c.Out1, c.Out2 })])
     {
         _vs = vs; _gnd = gnd; _vcc = vcc; _stby = stby; _aux = aux;
         _channels = channels; _satHi = satHi; _satLo = satLo; _ohms = ohms; _limitAmps = limitAmps; _inputVolts = inputVolts; _style = style;
+        _logicMinVolts = logicMinVolts;
         _outPins = [.. channels.SelectMany(c => new[] { c.Out1, c.Out2 })];
         _outs = _outPins.Select(o => new Driver(o, gnd)).ToArray();
         _lvl = [.. Enumerable.Repeat((byte)2, _outPins.Length)];
@@ -460,11 +461,12 @@ public sealed class HBridge : Element
     internal override void Accept(Stamper s)
     {
         bool standby = _stby >= 0 && !High(s, _stby), changed = false;
+        bool powered = _logicMinVolts <= 0 || (_vcc >= 0 && s.V(_vcc) - s.V(_gnd) >= _logicMinVolts);
         for (int i = 0; i < _channels.Length; i++)
         {
             var c = _channels[i];
             int o1 = 2, o2 = 2;
-            bool enabled = !standby && (c.En < 0 || High(s, c.En));
+            bool enabled = powered && !standby && (c.En < 0 || High(s, c.En));
             if (enabled && c.Pwm >= 0 && !High(s, c.Pwm)) { o1 = o2 = 0; enabled = false; } // TB6612: PWM bajo = freno
             if (enabled)
             {

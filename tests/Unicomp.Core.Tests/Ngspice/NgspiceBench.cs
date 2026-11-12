@@ -149,9 +149,8 @@ internal static class NgspiceBench
         }
 
         /// <summary>El zener tal como lo cablea <c>CircuitAnalysis</c>: diodo normal A→K + rodilla K→interno con fuente Vz−0,7.</summary>
-        public (Diode Forward, Zener Knee) AddZener(int k, int a, double volts)
+        public Zener AddZener(int k, int a, double volts)
         {
-            var forward = Sim.Add(new Diode(a, k));
             var knee = Sim.Add(new Zener(k, a, volts));
             string ix = $"iz{++_d}";
             _deck.AppendLine(FormattableString.Invariant($"DK{ix} {k} {ix} DUNI"));
@@ -159,7 +158,7 @@ internal static class NgspiceBench
             string name = $"VZ{ix}";
             _probes.Add((name.ToLowerInvariant(), knee));
             _deck.AppendLine(FormattableString.Invariant($"{name} {ix} {a} dc {F(Math.Max(volts - 0.7, 0))}"));
-            return (forward, knee);
+            return knee;
         }
 
         /// <summary>El <see cref="Ldo"/> escrito en ngspice tal como lo estampa el motor: la corriente entregada a OUT es la

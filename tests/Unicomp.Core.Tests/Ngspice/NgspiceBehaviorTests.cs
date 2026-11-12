@@ -1,4 +1,6 @@
+using Unicomp.Core.Catalog;
 using Unicomp.Core.Simulation;
+using Unicomp.Core.Sync;
 
 namespace Unicomp.Core.Tests.Ngspice;
 
@@ -38,10 +40,24 @@ public class NgspiceBehaviorTests
     [InlineData(12, 1)]  // recorte de 3 A: 3 V sobre 1 Ω
     public void Buck_lm2596_contra_su_fuente_limitada_equivalente(double vin, double load)
     {
-        var c = new NgspiceBench.Circuit(3);
-        c.AddDc(1, 0, vin);
-        c.AddBuck(1, 0, 2, 0, vset: 5, limitAmps: 3);
-        c.AddResistor(2, 0, load);
+        var buck = CatalogJson.ReadFile(Path.Combine(AppContext.BaseDirectory, "Datos", "catalogo.json")).Get("Buck_LM2596");
+        var catalog = new ComponentCatalog(1, [.. TestCatalog.Create().Components, buck]);
+        var circuit = new Circuit.Circuit();
+        circuit.Components.Add(new("V1", "fuente_dc", Value: vin));
+        circuit.Components.Add(new("B1", buck.Id));
+        circuit.Components.Add(new("R1", "resistencia_330", Value: load));
+        circuit.Connect(new("V1", "+"), new("B1", "IN+"));
+        circuit.Connect(new("V1", "-"), new("B1", "IN-"));
+        circuit.Connect(new("B1", "OUT+"), new("R1", "1"));
+        circuit.Connect(new("R1", "2"), new("B1", "IN-"));
+        var nodes = CircuitAnalysis.Nodes(circuit, catalog);
+        int input = nodes.Node(new("B1", "IN+")), inputLow = nodes.Node(new("B1", "IN-"));
+        int output = nodes.Node(new("B1", "OUT+")), outputLow = nodes.Node(new("B1", "OUT-"));
+        Assert.Equal(inputLow, outputLow);
+        var c = new NgspiceBench.Circuit(nodes.Count);
+        c.AddDc(input, inputLow, vin);
+        c.AddBuck(input, inputLow, output, outputLow, vset: 5, limitAmps: 3);
+        c.AddResistor(output, inputLow, load);
         Compare(c, 6);
     }
 
