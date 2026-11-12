@@ -22,7 +22,6 @@ public class StudentExportTests
     {
         var bom = new BomList([new(text, 2, text, [text])], [new(text, 3, 0.125f)]);
         string expected = $"Componente;Cantidad;Valor;Referencias\n{encoded};2;{encoded};{encoded}\n\nCable;Cantidad;Largo total (cm)\n{encoded};3;12.5\n";
-        // FALLO REAL: BillOfMaterials.Csv no entrecomilla los campos que contienen solo CR o LF.
         Assert.Equal(expected.ReplaceLineEndings(Environment.NewLine), BillOfMaterials.Csv(bom).ReplaceLineEndings(Environment.NewLine));
     }
 

@@ -3,6 +3,7 @@ using System.Text;
 using Unicomp.Core.Catalog;
 using Unicomp.Core.Layout3D;
 using Unicomp.Core.Schematic;
+using Unicomp.Core.Serialization;
 
 namespace Unicomp.Core.Bom;
 
@@ -42,11 +43,11 @@ public static class BillOfMaterials
         var sb = new StringBuilder();
         sb.AppendLine("Componente;Cantidad;Valor;Referencias");
         foreach (var l in bom.Components)
-            sb.Append(Cell(l.Name)).Append(';').Append(l.Quantity.ToString(CultureInfo.InvariantCulture)).Append(';').Append(Cell(l.Value)).Append(';').Append(Cell(string.Join(" ", l.References))).AppendLine();
+            sb.Append(MeasurementsCsv.Field(l.Name)).Append(';').Append(l.Quantity.ToString(CultureInfo.InvariantCulture)).Append(';').Append(MeasurementsCsv.Field(l.Value)).Append(';').Append(MeasurementsCsv.Field(string.Join(" ", l.References))).AppendLine();
         sb.AppendLine();
         sb.AppendLine("Cable;Cantidad;Largo total (cm)");
         foreach (var w in bom.Wires)
-            sb.Append(Cell(w.Color)).Append(';').Append(w.Count.ToString(CultureInfo.InvariantCulture)).Append(';').Append((w.LengthMeters * 100).ToString("0.0", CultureInfo.InvariantCulture)).AppendLine();
+            sb.Append(MeasurementsCsv.Field(w.Color)).Append(';').Append(w.Count.ToString(CultureInfo.InvariantCulture)).Append(';').Append((w.LengthMeters * 100).ToString("0.0", CultureInfo.InvariantCulture)).AppendLine();
         return sb.ToString();
     }
 
@@ -62,8 +63,4 @@ public static class BillOfMaterials
             sb.Append("Cable ").Append(w.Color).Append('\t').Append(w.Count.ToString(CultureInfo.InvariantCulture)).Append('\t').Append((w.LengthMeters * 100).ToString("0.0", CultureInfo.InvariantCulture).Replace('.', ',')).Append(" cm").AppendLine();
         return sb.ToString();
     }
-
-    private static string Cell(string text) => text.Contains(';', StringComparison.Ordinal) || text.Contains('"', StringComparison.Ordinal)
-        ? "\"" + text.Replace("\"", "\"\"", StringComparison.Ordinal) + "\""
-        : text;
 }
