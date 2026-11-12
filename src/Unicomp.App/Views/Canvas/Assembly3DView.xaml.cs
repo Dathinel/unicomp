@@ -886,9 +886,10 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
 
     private void OnPointerReleased(object sender, PointerRoutedEventArgs e)
     {
-        Viewport.ReleasePointerCapture(e.Pointer);
         bool dragged = _gestures.Dragged;
         _gestures.Release();
+        // Soltar la captura dispara PointerCaptureLost: con el gesto ya cerrado, ese manejador no hace nada.
+        Viewport.ReleasePointerCapture(e.Pointer);
         PointerPoint point = e.GetCurrentPoint(Viewport);
         if (Session is not { } session)
         {
@@ -928,6 +929,19 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
         }
 
         _services!.Shell.Refresh(notice ?? (session.Selected is { } s ? $"Seleccionado {s}: arrastra para mover, R gira, Supr borra." : session.SelectedWire is { } w ? $"Cable {w} seleccionado: Supr borra." : null));
+    }
+
+    /// <summary>Windows quitó la captura sin un «botón soltado» (Alt+Tab, un diálogo) o canceló el puntero: no es un clic; la sesión aborta como con Esc (suelta el pulsador mantenido y limpia el arrastre) sin seleccionar ni colocar nada.</summary>
+    private void OnPointerCaptureLost(object sender, PointerRoutedEventArgs e)
+    {
+        if (!_gestures.Cancel())
+        {
+            return;
+        }
+
+        Session?.Cancel();
+        _services?.Shell.Refresh();
+        _dirty = true;
     }
 
     private void OnPointerWheel(object sender, PointerRoutedEventArgs e)
