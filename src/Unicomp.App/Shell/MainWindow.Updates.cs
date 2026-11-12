@@ -17,7 +17,7 @@ internal sealed partial class MainWindow
 {
     private bool _checkingUpdates;
 
-    /// <summary>Cuando la ventana ya se ve (no en la autoprueba ni en las mediciones, que no tocan la red).</summary>
+    /// <summary>Cuando la ventana ya se ve (FinishStartup; no en la autoprueba ni en las mediciones, que no tocan la red).</summary>
     private void StartUpdateCheck()
     {
         if (!_automated)

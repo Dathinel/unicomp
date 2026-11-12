@@ -17,7 +17,7 @@ Referencia:
 - `biblioteca.md`: formato de `catalogo.json` v2, `electrico.json` y cómo `CircuitAnalysis` los usa.
 - `modelos.md`: los behaviors de los módulos (LED RGB, 7 segmentos, LDO, buck, lógica HC, optoacoplador, puente H, 555, op-amp), sus principios de sellado y sus simplificaciones.
 - `validacion-ngspice.md`: la comparación del motor contra ngspice, con los equivalentes de fuentes B de LDO, buck y op-amp.
-- `experimentos.md`: los cuatro experimentos de la fase 0 y las cifras de la fase 4: partida (§5: fps, pulsador, ediciones, arranque, peso), render fuera de pantalla (§6), miniaturas (§7) y portada de arranque con el presupuesto (§8).
+- `experimentos.md`: los cuatro experimentos de la fase 0 y las cifras de la fase 4: partida (§5: fps, pulsador, ediciones, arranque, peso), render fuera de pantalla (§6), miniaturas (§7), portada de arranque con el presupuesto (§8) y recorte del arranque (§9).
 - `legal.md`: licencia del código y de la biblioteca, código compartido con Rodaje, datos personales y la lista de comprobación antes de publicar (`../LICENCIAS.md` lleva las dependencias).
 - `guia/README.md`: la guía de usuario que abre Ayuda › Guía de usuario.
 - `guia/atajos.md`: todos los atajos de teclado por grupo; lo genera `ShortcutGuide.ToMarkdown` desde el catálogo de la app (regenerar con `UNICOMP_ESCRIBIR_ATAJOS=1` y `ShortcutGuideTests`).

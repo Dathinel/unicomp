@@ -39,6 +39,7 @@ internal sealed partial class MainWindow : Window, IShellHost, IDisposable
     private EditorServices? _services;
     private TitleBarDragRegion.Rect? _dragRegion;
     private bool _closed;
+    private bool _firstFrame;
     // En Esquema el 3D no pinta: este temporizador refresca las lecturas de la simulación en su lugar.
     private readonly Microsoft.UI.Dispatching.DispatcherQueueTimer _liveReadoutTimer;
     private bool _allowClose;
@@ -50,6 +51,7 @@ internal sealed partial class MainWindow : Window, IShellHost, IDisposable
         _settings = settings;
         _automated = selfTest || measure;
         InitializeComponent();
+        Program.Metrics.Milestone("ventana_componentes");
         SetUpNotifications();
         _hwnd = WinRT.Interop.WindowNative.GetWindowHandle(this);
         SetUpTitleBar();
@@ -58,18 +60,29 @@ internal sealed partial class MainWindow : Window, IShellHost, IDisposable
         Program.Metrics.Milestone("ventana_xaml");
         // D5: la ventana se pone donde está el armazón y queda oculta para DWM hasta su primer cuadro.
         StartupSplash.PlaceOver(AppWindow, _hwnd);
-        if (StartupSplash.IsShown)
+        Canvas.Assembly.FirstPresented += OnFirstFrame;
+        if (_settings.Current.DefaultView == CanvasView.Schematic)
         {
-            Action? reveal = null;
-            reveal = () => { Canvas.Assembly.FirstPresented -= reveal; StartupSplash.Reveal(_hwnd); };
-            Canvas.Assembly.FirstPresented += reveal;
-            // Por si WinUI no pintara mientras está oculta: a los 3 s se muestra igual.
-            var failsafe = DispatcherQueue.CreateTimer();
-            failsafe.Interval = TimeSpan.FromSeconds(3);
-            failsafe.IsRepeating = false;
-            failsafe.Tick += (_, _) => StartupSplash.Reveal(_hwnd);
-            failsafe.Start();
+            // Arrancando en Esquema el lienzo 3D no pinta: vale el segundo tic de XAML (el primero ya está compuesto).
+            int ticks = 0;
+            EventHandler<object>? tick = null;
+            tick = (_, _) =>
+            {
+                if (++ticks == 2)
+                {
+                    CompositionTarget.Rendering -= tick;
+                    OnFirstFrame();
+                }
+            };
+            CompositionTarget.Rendering += tick;
         }
+
+        // Por si WinUI no pintara mientras está oculta: a los 3 s se muestra igual.
+        var failsafe = DispatcherQueue.CreateTimer();
+        failsafe.Interval = TimeSpan.FromSeconds(3);
+        failsafe.IsRepeating = false;
+        failsafe.Tick += (_, _) => OnFirstFrame();
+        failsafe.Start();
 
         ThemeResources.ApplyRequestedTheme(Root);
         ThemeResources.ThemeChanged += OnThemeChanged;
@@ -98,15 +111,45 @@ internal sealed partial class MainWindow : Window, IShellHost, IDisposable
         SetUpSelfTest(selfTest, measure);
         SetView(_settings.Current.DefaultView);
         ShowRecentFiles();
-        ShowInstalledGuides();
         SetUpAutosave();
         if (!_automated)
         {
             if (_settings.Current.ShowStartPage) OpenStart();
             OfferRecovery();
             UiTask.Run(OfferTourAsync());
-            StartUpdateCheck();
         }
+    }
+
+    /// <summary>El primer cuadro ya está presentado (o venció el tope): la ventana se muestra y después corre lo que no hacía falta para pintarlo.</summary>
+    private void OnFirstFrame()
+    {
+        if (_firstFrame || _closed)
+        {
+            return;
+        }
+
+        _firstFrame = true;
+        StartupSplash.Reveal(_hwnd);
+        // En baja prioridad: XAML compone este cuadro antes de que el catálogo ocupe el hilo.
+        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, FinishStartup);
+    }
+
+    /// <summary>Lo que el primer cuadro no necesita (experimentos.md §9): las 150 celdas del catálogo con el hash de sus GLB, el menú de guías y el aviso de versión.</summary>
+    private void FinishStartup()
+    {
+        if (_closed)
+        {
+            return;
+        }
+
+        if (_services is { } services)
+        {
+            Catalog.Attach(services);
+        }
+
+        ShowInstalledGuides();
+        Program.Metrics.Milestone("catalogo_listo");
+        StartUpdateCheck();
     }
 
     /// <summary>La ventana suelta lo que tiene hilo propio (pitidos C3, simulación, autoguardado) y el renderizador; la llama <c>Closed</c>.</summary>
@@ -147,7 +190,7 @@ internal sealed partial class MainWindow : Window, IShellHost, IDisposable
 
     private void LoadCatalog()
     {
-        string path = Path.Combine(EditorServices.LibraryDirectory, "catalogo.json");
+        string path = EditorServices.CatalogPath;
         if (!File.Exists(path))
         {
             Notify(NotificationSeverity.Error, "No está la biblioteca", $"Falta {path}: génerala con build\\exportar-biblioteca.py.");
@@ -156,7 +199,7 @@ internal sealed partial class MainWindow : Window, IShellHost, IDisposable
 
         try
         {
-            _services = new EditorServices(new EditorSession(CatalogJson.ReadFile(path)), _settings, this, new Views.Canvas.Thumbnails(Canvas.Assembly, ThumbnailCache.DefaultFolder));
+            _services = new EditorServices(new EditorSession(StartupWarmup.TakeCatalog() ?? CatalogJson.ReadFile(path)), _settings, this, new Views.Canvas.Thumbnails(Canvas.Assembly, ThumbnailCache.DefaultFolder));
             _document = new DocumentSession(_services.Session, _autosave);
         }
         catch (Exception ex) when (ex is IOException or System.Text.Json.JsonException)
@@ -165,7 +208,8 @@ internal sealed partial class MainWindow : Window, IShellHost, IDisposable
             return;
         }
 
-        foreach (IEditorView view in new IEditorView[] { Catalog, Canvas, Inspector, Guide, Warnings, Bench })
+        // El catálogo se adjunta tras el primer cuadro (FinishStartup).
+        foreach (IEditorView view in new IEditorView[] { Canvas, Inspector, Guide, Warnings, Bench })
         {
             view.Attach(_services);
         }

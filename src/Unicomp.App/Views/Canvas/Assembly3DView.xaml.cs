@@ -30,7 +30,7 @@ namespace Unicomp.App.Views.Canvas;
 [System.Diagnostics.CodeAnalysis.SuppressMessage("Design", "CA1001", Justification = "Los recursos de la GPU se liberan en Unloaded.")]
 internal sealed partial class Assembly3DView : UserControl, IEditorView
 {
-    private const string BoardId = "Protoboard_830";
+    internal const string BoardId = "Protoboard_830";
     private const float LabelDistance = 0.12f;
     private const float WireRadius = 0.0006f;
     private const float BoardLabelWidth = 4 * Breadboard.Pitch;
@@ -166,7 +166,8 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
     {
         try
         {
-            _gpu = GpuDevice.Create();
+            Program.Metrics.Milestone("lienzo_cargado");
+            _gpu = StartupWarmup.TakeDevice() ?? GpuDevice.Create();
             _swapChain = new CompositionSwapChain(_gpu, PixelWidth(), PixelHeight(), Viewport.CompositionScaleX, Viewport.CompositionScaleY);
             _renderer = new SceneRenderer(_gpu) { Background = ThemeResources.Vector("CanvasColor") };
             SwapChainPanelNative.SetSwapChain(Viewport, _swapChain.NativeSwapChain);
@@ -357,13 +358,19 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
             return mesh;
         }
 
-        byte[] glb = File.ReadAllBytes(Path.Combine(EditorServices.LibraryDirectory, component.File!));
-        var triangles = TriangleMesh.FromGlb(GlbReader.Read(glb));
-        Triangles += triangles.Indices.Count / 3;
-        mesh = _renderer!.Upload(triangles);
+        LoadedMesh loaded = (component.Id == BoardId ? StartupWarmup.TakeBoard() : null) ?? ReadMesh(component);
+        Triangles += loaded.Triangles.Indices.Count / 3;
+        mesh = _renderer!.Upload(loaded.Triangles);
         _meshes[component.Id] = mesh;
-        _meshHashes[component.Id] = GlbHash.Of(glb);
+        _meshHashes[component.Id] = loaded.Hash;
         return mesh;
+    }
+
+    /// <summary>La malla de una pieza leída de su GLB, con el hash bajo el que se archiva su miniatura; no toca la GPU, vale en cualquier hilo.</summary>
+    internal static LoadedMesh ReadMesh(ComponentDefinition component)
+    {
+        byte[] glb = File.ReadAllBytes(Path.Combine(EditorServices.LibraryDirectory, component.File!));
+        return new LoadedMesh(TriangleMesh.FromGlb(GlbReader.Read(glb)), GlbHash.Of(glb));
     }
 
     /// <summary>Cuerpo y bandas de un modelo con nodos <c>_Banda0..3</c> (las resistencias de la biblioteca); las bandas suben blancas y se tiñen al pintar.</summary>
@@ -1017,3 +1024,6 @@ internal sealed partial class CursorPanel : SwapChainPanel
     /// <summary>El cursor del sistema bajo el puntero (null: la flecha de siempre).</summary>
     public void SetCursor(InputSystemCursor? cursor) => ProtectedCursor = cursor;
 }
+
+/// <summary>Los triángulos de un GLB y su hash (<see cref="Assembly3DView.ReadMesh"/>).</summary>
+internal sealed record LoadedMesh(TriangleMesh Triangles, string Hash);

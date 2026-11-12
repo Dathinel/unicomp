@@ -10,11 +10,11 @@
 
     <Color x:Key="SystemAccentColor">#3DAA6B</Color>
     <Color x:Key="SystemAccentColorLight1">#55BD82</Color>
-    <Color x:Key="SystemAccentColorLight2">#7CCB9C</Color>
-    <Color x:Key="SystemAccentColorLight3">#A6DBB9</Color>
+    <Color x:Key="SystemAccentColorLight2">#7DC69C</Color>
+    <Color x:Key="SystemAccentColorLight3">#A8D9BC</Color>
     <Color x:Key="SystemAccentColorDark1">#2F8E57</Color>
-    <Color x:Key="SystemAccentColorDark2">#257244</Color>
-    <Color x:Key="SystemAccentColorDark3">#1B5632</Color>
+    <Color x:Key="SystemAccentColorDark2">#297248</Color>
+    <Color x:Key="SystemAccentColorDark3">#1E5536</Color>
 
     <SolidColorBrush x:Key="ApplicationPageBackgroundThemeBrush" Color="#121212" />
 

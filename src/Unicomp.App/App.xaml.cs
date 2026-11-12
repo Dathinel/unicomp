@@ -31,6 +31,7 @@ public partial class App : Application
 
     protected override void OnLaunched(LaunchActivatedEventArgs args)
     {
+        Program.Metrics.Milestone("lanzada");
         var commandLine = Environment.GetCommandLineArgs();
         bool selfTest = commandLine.Contains("--autoprueba", StringComparer.OrdinalIgnoreCase);
         bool measure = commandLine.Contains("--medir", StringComparer.OrdinalIgnoreCase);
@@ -69,6 +70,7 @@ public partial class App : Application
         {
             window.Activate();
         }
+        Program.Metrics.Milestone("ventana_activada");
         if (settingsWarning is not null)
         {
             window.Notify(NotificationSeverity.Warning, "Ajustes", settingsWarning);

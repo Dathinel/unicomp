@@ -38,7 +38,6 @@ internal sealed partial class MainWindow
     private System.Diagnostics.Stopwatch? _selfTest;
     private bool _measure;
     private string _selfTestReport = "";
-    private string _selfTestCatalog = "";
 
     private void SetUpSelfTest(bool selfTest, bool measure)
     {
@@ -72,7 +71,8 @@ internal sealed partial class MainWindow
                 firstFrame = $"{(DateTime.Now - process.StartTime).TotalMilliseconds:0} (desde el arranque del proceso; {_selfTest!.ElapsedMilliseconds} desde la ventana)";
             }
 
-            DispatcherQueue.TryEnqueue(() => Measure(firstFrame));
+            // En baja prioridad, detrás de FinishStartup: se mide con el catálogo ya adjunto, como lo usa la persona.
+            DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => Measure(firstFrame));
         };
     }
 
@@ -98,7 +98,6 @@ internal sealed partial class MainWindow
         }
 
         session.DeleteSelected();
-        _selfTestCatalog = $"catalogo: {Catalog.ItemCount} celdas en {Catalog.SectionCount} secciones; soltar sobre c30 colocó y se deshizo\n";
 
         // Fuente de 12 V fuera de la protoboard, a los rieles; los rieles a la resistencia y al LED.
         var views = session.Views;
@@ -219,7 +218,7 @@ internal sealed partial class MainWindow
             string live = await SelfTestLiveAsync(dist);
             string guides = SelfTestGuides();
             string informe = await SelfTestReportAsync(dist);
-            string report = $"gpu: {Canvas.Assembly.AdapterName}\ncuadros: {Canvas.Assembly.FramesPainted}\ntriangulos: {Canvas.Assembly.Triangles}\nms: {_selfTest!.ElapsedMilliseconds}\npng: {width}x{height}\n{alpha}{notices}{views}{arrange}{_selfTestCatalog}{sheet}{thumbnails}{catalog}{autosave}{fc51}{theme}{inspector}{wires}{legs}{bench}{probe}{unplaced}{warnings}{live}{guides}{informe}{_selfTestReport}";
+            string report = $"gpu: {Canvas.Assembly.AdapterName}\ncuadros: {Canvas.Assembly.FramesPainted}\ntriangulos: {Canvas.Assembly.Triangles}\nms: {_selfTest!.ElapsedMilliseconds}\npng: {width}x{height}\n{alpha}{notices}{views}{arrange}catalogo: {Catalog.ItemCount} celdas en {Catalog.SectionCount} secciones; soltar sobre c30 colocó y se deshizo\n{sheet}{thumbnails}{catalog}{autosave}{fc51}{theme}{inspector}{wires}{legs}{bench}{probe}{unplaced}{warnings}{live}{guides}{informe}{_selfTestReport}";
             File.WriteAllText(Path.Combine(dist, "autoprueba.txt"), report);
             Environment.Exit(0);
         }

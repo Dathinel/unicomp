@@ -4,9 +4,9 @@ Lo que queda abierto, por tema. Cada punto se quita al cerrarlo y lo cerrado va 
 
 ## Por arreglar
 
-### En curso (rama `fase4/d6-arranque`)
+### Pendiente de medir
 
-- El primer cuadro en frío mide 1,24 s > 1 s de presupuesto (tarea de recorte abierta: perfilar la lectura inicial de exe/DLL de Windows App SDK o aceptar el umbral en caliente).
+- **Primer cuadro tras un reinicio.** El arranque mide 0,39 s en caliente y 0,67 s con los archivos recién escritos (`experimentos.md` §9), dentro del presupuesto de 1 s; falta la cifra con la caché de disco vacía, que solo se consigue reiniciando: tras un reinicio, antes de abrir nada, `Unicomp.bat -Medir -SinPublicar` y anotar `primer_cuadro_ms` de `dist\medir.txt`.
 
 ### Prioridad alta: se ve en el primer minuto
 

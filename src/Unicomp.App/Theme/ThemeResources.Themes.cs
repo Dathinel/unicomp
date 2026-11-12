@@ -110,6 +110,15 @@ internal static partial class ThemeResources
             }
         }
 
+        // Arranque con Grafito y su acento: los XAML ya traen esos colores (ControlTint devuelve el de fábrica byte a byte), así
+        // que no se recorren los ~1.800 pinceles (140 ms antes del primer cuadro). Tras el primer cambio se recorren siempre.
+        if (Originals.Count == 0 && ReferenceEquals(theme, Themes.Graphite))
+        {
+            LastRecolored = recolored;
+            ThemeChanged?.Invoke(null, EventArgs.Empty);
+            return;
+        }
+
         // Los propios (ControlColors.xaml, tres veces: Default, Light y Dark) se derivan enteros. De los de fábrica de WinUI, la
         // familia del acento siempre y, con un tema claro, los grises de sus diccionarios oscuros invertidos: WinUI no vuelve a
         // resolver los ThemeResource puestos por un VisualState al cambiar el tema (título de un diálogo, pestañas, casillas),

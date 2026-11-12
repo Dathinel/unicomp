@@ -294,6 +294,11 @@ internal sealed partial class CatalogView : UserControl, IEditorView
 
     private void OnLayoutClick(object sender, RoutedEventArgs e)
     {
+        if (_services is null)
+        {
+            return;
+        }
+
         Settings.CatalogGrid = !Settings.CatalogGrid;
         Rebuild();
     }
