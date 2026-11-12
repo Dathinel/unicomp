@@ -279,6 +279,13 @@ public sealed class EditorSession
         return true;
     }
 
+    private void CloseLiveInteraction(bool commit)
+    {
+        ReleaseSwitch();
+        if (commit) CommitTurn();
+        else _turn = null;
+    }
+
     /// <summary>Cursor del potenciómetro tal como se ve: el giro en curso, o el guardado (al medio si nunca se giró).</summary>
     public double PositionOf(string reference) => _turn is { } t && t.Reference == reference ? t.Position : Views.Circuit.Component(reference).Position ?? 0.5;
 
@@ -452,8 +459,7 @@ public sealed class EditorSession
 
     public void Cancel()
     {
-        ReleaseSwitch();
-        CommitTurn();
+        CloseLiveInteraction(commit: true);
         Mode = EditorMode.Select;
         Placing = null;
         Moving = null;
@@ -608,6 +614,7 @@ public sealed class EditorSession
 
     public void Undo()
     {
+        CloseLiveInteraction(commit: true);
         if (!Views.History.CanUndo) return;
         Views.Undo();
         AfterHistory();
@@ -615,6 +622,7 @@ public sealed class EditorSession
 
     public void Redo()
     {
+        CloseLiveInteraction(commit: true);
         if (!Views.History.CanRedo) return;
         Views.Redo();
         AfterHistory();
@@ -861,6 +869,7 @@ public sealed class EditorSession
     /// <summary>Guarda el montaje con la guía y el paso en curso (no pasan por deshacer: se escriben aquí).</summary>
     public void Save(Stream stream, byte[]? thumbnailPng)
     {
+        CloseLiveInteraction(commit: true);
         _ = Views.Schematic;
         Views.Assembly.GuidePath = GuidePath;
         Views.Assembly.GuideStep = GuideStep;
@@ -901,6 +910,7 @@ public sealed class EditorSession
 
     private void Reset(CircuitViews views)
     {
+        CloseLiveInteraction(commit: false);
         Views = views;
         Cancel();
         Select(null);
