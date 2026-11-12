@@ -233,14 +233,26 @@ internal static class NgspiceBench
         }
     }
 
-    /// <summary>El deck corrido en lote y la salida estándar; la carpeta temporal es la del usuario (sin espacios en esta máquina).</summary>
+    /// <summary>Cita y escapa una ruta para ngspice cuando contiene espacios o comillas.</summary>
+    public static string QuotePath(string path) =>
+        "\"" + path.Replace("\"", "\\\"") + "\"";
+
+    /// <summary>Construye la orden wrdata con la ruta citada y escapada.</summary>
+    public static string WrdataCommand(string dataPath, params string[] vectors) =>
+        WrdataCommand(dataPath, (IEnumerable<string>)vectors);
+
+    /// <summary>Construye la orden wrdata con la ruta citada y escapada.</summary>
+    public static string WrdataCommand(string dataPath, IEnumerable<string> vectors) =>
+        $"wrdata {QuotePath(dataPath)} {string.Join(' ', vectors)}";
+
+    /// <summary>El deck corrido en lote y la salida estándar.</summary>
     private static (string StdOut, string WorkDir) Run(string deck)
     {
         string dir = Path.Combine(Path.GetTempPath(), "unicomp-ngspice");
         Directory.CreateDirectory(dir);
         string file = Path.Combine(dir, $"val-{Guid.NewGuid():N}.cir");
         File.WriteAllText(file, deck, new UTF8Encoding(false));
-        var psi = new ProcessStartInfo(ExePath!, $"-b \"{file}\"")
+        var psi = new ProcessStartInfo(ExePath!, $"-b {QuotePath(file)}")
         {
             RedirectStandardOutput = true,
             RedirectStandardError = true,
@@ -315,7 +327,7 @@ internal static class NgspiceBench
     {
         string dir = Path.Combine(Path.GetTempPath(), "unicomp-ngspice");
         string data = Path.Combine(dir, $"tran-{Guid.NewGuid():N}.dat");
-        var (stdout, _) = Run(c.Deck($"tran {F(dt)} {F(stop)} 0 {F(dt)} uic\nwrdata {data} {string.Join(' ', vectors)}"));
+        var (stdout, _) = Run(c.Deck($"tran {F(dt)} {F(stop)} 0 {F(dt)} uic\n{WrdataCommand(data, vectors)}"));
         Assert.True(File.Exists(data), $"ngspice no escribió {data}:\n{stdout}");
 
         var series = vectors.ToDictionary(v => v, _ => new List<(double, double)>(), StringComparer.OrdinalIgnoreCase);

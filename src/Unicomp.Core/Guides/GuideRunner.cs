@@ -73,7 +73,7 @@ public static class GuideRunner
             if (step.Color is not { } color || layout is null) return true;
             var a = GuideStep.ParsePin(step.From!);
             var pin = new PinRef(mapping[a.Component], a.Pin);
-            return layout.Wires.Any(w => w.Color == color && physical!.PinsOf(w.A).Contains(pin));
+            return layout.Wires.Any(w => w.Color == color && physical!.PinsOf(w.A).Any(p => SameNode(nodes, p, pin)));
         }
 
         var done = new List<bool>();

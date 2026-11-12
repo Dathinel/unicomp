@@ -57,6 +57,34 @@ public class GuideSessionTests
     }
 
     [Fact]
+    public void Required_color_accepts_pin_named_by_alias()
+    {
+        var guide = GuideJson.Read("""
+            {
+              "title": "LED con alias",
+              "steps": [
+                { "kind": "Place", "text": "Coloca el LED.", "reference": "D1", "definitionId": "led_5mm_rojo", "suggestedHole": "c30" },
+                { "kind": "Place", "text": "Pon la fuente.", "reference": "V1", "definitionId": "fuente_dc" },
+                { "kind": "Connect", "text": "+ al ánodo.", "from": "D1.anodo", "to": "V1.+", "color": "rojo" },
+                { "kind": "Check", "text": "Comprueba." }
+              ]
+            }
+            """);
+        var views = new CircuitViews(TestCatalog.Create());
+        var d = views.AddComponent("led_5mm_rojo", anchor3D: new Hole("c", 30));
+        var v = views.AddComponent("fuente_dc");
+        views.Connect3D(Terminal.Of(P(v, "+")), Terminal.Of(P(d, "A")), "verde");
+        var progress = GuideRunner.Evaluate(guide, views.Circuit, views.Catalog, views.Layout);
+        Assert.False(progress.Done[2]);
+        Assert.Equal("El cable de D1.anodo a V1.+ tiene que ser rojo.", Assert.Single(progress.Extra));
+
+        views.SetWireColor(views.Layout.Wires[0].Id, "rojo");
+        progress = GuideRunner.Evaluate(guide, views.Circuit, views.Catalog, views.Layout);
+        Assert.True(progress.Done[2]);
+        Assert.Empty(progress.Extra);
+    }
+
+    [Fact]
     public void Check_step_does_not_pass_with_an_error_warning()
     {
         var guide = GuideJson.Read("""{"title":"g","steps":[{"kind":"Place","text":"led","reference":"D1","definitionId":"led_5mm_rojo"},{"kind":"Check","text":"ok"}]}""");
