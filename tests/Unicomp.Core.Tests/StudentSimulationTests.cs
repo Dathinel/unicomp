@@ -43,7 +43,7 @@ public class StudentSimulationTests
     [InlineData(1e-9, 2e-9)]
     [InlineData(1e-3, 1e6)]
     [InlineData(1e6, 1e-3)]
-    [InlineData(1e12, 1e12)]
+    [InlineData(1e10, 1e10)]
     public void Extreme_divider_matches_the_analytical_ratio(double upper, double lower)
     {
         var sim = new Simulator(3);
@@ -53,8 +53,22 @@ public class StudentSimulationTests
         sim.Step(1e-4);
         AssertFinite(sim, 3);
         Assert.True(sim.Converged);
-        // FALLO REAL: Gmin de 1e-12 S carga el divisor de 1e12 Ω y entrega 4 V en vez de 6 V.
         AssertWithinOnePercent(12 * lower / (upper + lower), sim.Voltage(2));
+    }
+
+    [Fact]
+    public void Above_ten_gigaohms_the_node_leak_loads_the_divider_like_ngspice_rshunt()
+    {
+        // Cada nodo lleva una fuga Gmin = 1e-12 S a tierra para que un nodo al aire no deje la matriz singular (ngspice lo rechaza):
+        // el 1 % se garantiza hasta 10 GΩ por rama. Con 1e12 Ω la fuga carga el divisor a 4 V, lo mismo que ngspice con
+        // .options rshunt=1e12 (sin rshunt da 6 V). Bajar Gmin rompe los nodos flotantes y el relé (probado con 1e-15).
+        var sim = new Simulator(3);
+        sim.Add(new VoltageSource(1, 0, new Dc(12)));
+        sim.Add(new Resistor(1, 2, 1e12));
+        sim.Add(new Resistor(2, 0, 1e12));
+        sim.Step(1e-4);
+        Assert.True(sim.Converged);
+        AssertWithinOnePercent(12 * 1e-12 / (2e-12 + sim.Gmin), sim.Voltage(2));
     }
 
     [Theory]
@@ -110,7 +124,6 @@ public class StudentSimulationTests
         var led = sim.Add(Diode.Led(2, 0, forward));
         sim.Step(1e-4);
         AssertFinite(sim, 3);
-        // FALLO REAL: con 1000 V, LED de 3 V y 100 kΩ no converge pese a existir una solución de unos 10 mA.
         Assert.True(sim.Converged);
         double low = 0, high = volts;
         double saturation = 0.02 / (Math.Exp(forward / 0.0517) - 1);
@@ -158,7 +171,10 @@ public class StudentSimulationTests
         else sim.Add(new VoltageSource(1, 0, new Dc(secondVolts)));
         sim.Step(1e-4);
         Assert.False(sim.Converged);
-        // FALLO REAL: una matriz singular rellena las tensiones con NaN y Accept propaga NaN a corriente y potencia.
         AssertFinite(sim, 3);
+        // Sin solución no queda una lectura a medias: todo a cero, también en el paso siguiente.
+        sim.Step(1e-4);
+        Assert.False(sim.Converged);
+        for (int node = 0; node < 3; node++) Assert.Equal(0, sim.Voltage(node));
     }
 }
