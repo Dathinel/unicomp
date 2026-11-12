@@ -6,6 +6,7 @@ using Unicomp.App.Views.Bench.Logic;
 using Unicomp.Core.Bom;
 using Unicomp.Core.Editor;
 using Unicomp.Core.Serialization;
+using Unicomp.Core.Sync;
 
 namespace Unicomp.App.Views.Bench;
 
@@ -13,6 +14,7 @@ internal sealed partial class BenchView : UserControl, IEditorView
 {
     private EditorServices? _services;
     private MeterMode _mode;
+    private CircuitViews? _bomViews;
     private (int Electrical, int Visual)? _bomVersion;
 
     public BenchView() => InitializeComponent();
@@ -82,15 +84,16 @@ internal sealed partial class BenchView : UserControl, IEditorView
         return MultimeterReadout.Noted(selected, note, session.Views.Assembly.Measurements.Count);
     }
 
-    /// <summary>La tabla solo se rehace cuando el montaje cambió (Refresh llega con cada cuadro pintado).</summary>
+    /// <summary>La tabla solo se rehace cuando el montaje cambió (Refresh llega con cada cuadro pintado); la identidad de Views distingue dos documentos seguidos con las versiones a cero.</summary>
     private void RefreshBom(EditorSession session)
     {
         var version = (session.Views.ElectricalVersion, session.Views.VisualVersion);
-        if (version == _bomVersion)
+        if (ReferenceEquals(session.Views, _bomViews) && version == _bomVersion)
         {
             return;
         }
 
+        _bomViews = session.Views;
         _bomVersion = version;
         BomTable.Children.Clear();
         BomTable.RowDefinitions.Clear();

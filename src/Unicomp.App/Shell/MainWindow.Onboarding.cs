@@ -102,10 +102,15 @@ internal sealed partial class MainWindow
         OnboardingGuide.MarkTourDone(_settings.Current);
     }
 
-    /// <summary>Una pista en la esquina, una sola vez por cosa; se cierra sola a los 8 s y nunca tapa el recorrido ni la autoprueba.</summary>
-    public void ShowHint(string id)
+    /// <summary>Una pista en la esquina, una sola vez por cosa y a lo sumo una a la vez; se cierra sola a los 8 s y nunca tapa el recorrido ni la autoprueba.</summary>
+    public void ShowHint(string id) => ShowHint(id, null);
+
+    private void ShowHint(string id, OnboardingGuide.HintTurn? turn)
     {
-        if (_automated || _tourStep >= 0 || _closed || OnboardingGuide.TakeHint(_settings.Current, id) is not { } hint)
+        if (_automated || _tourStep >= 0 || _closed || _hintTip?.IsOpen == true ||
+            (turn is null
+                ? OnboardingGuide.TakeHint(_settings.Current, id)
+                : OnboardingGuide.TakeHint(_settings.Current, id, turn)) is not { } hint)
         {
             return;
         }
@@ -135,14 +140,15 @@ internal sealed partial class MainWindow
     /// <summary>Las pistas contextuales que tocan tras este refresco: la primera pieza invita a simular; la primera selección, a teclear su valor.</summary>
     private void MaybeShowHints(EditorSession session)
     {
+        var turn = new OnboardingGuide.HintTurn();
         if (session.Views.Circuit.Components.Count > 0)
         {
-            ShowHint(OnboardingGuide.FirstSimulate);
+            ShowHint(OnboardingGuide.FirstSimulate, turn);
         }
 
         if (session.Selected is not null)
         {
-            ShowHint(OnboardingGuide.FirstValue);
+            ShowHint(OnboardingGuide.FirstValue, turn);
         }
     }
 }
