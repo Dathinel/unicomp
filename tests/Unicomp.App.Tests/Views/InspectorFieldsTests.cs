@@ -55,6 +55,20 @@ public sealed class InspectorFieldsTests
     }
 
     [Fact]
+    public void Resistor_models_exclude_sensors_even_when_the_pins_and_nominal_value_match()
+    {
+        var resistor = new ComponentDefinition("Resistencia_330_vertical", "Resistencia 330 vertical", "basicos", "R",
+            [new("1", PinKind.Leg, Vector3.Zero, new(0, -1, 0)), new("2", PinKind.Leg, Vector3.Zero, new(0, -1, 0))],
+            new(ElectricalModel.Resistor, 330), new(SymbolKind.Resistor));
+        var ldr = resistor with { Id = "LDR_GL5516", Name = "LDR GL5516", Electrical = new(ElectricalModel.Resistor, 10_000) };
+        var ntc = ldr with { Id = "Termistor_NTC_MF52" };
+        var fixed10k = ldr with { Id = "Resistencia_10k", Name = "Resistencia 10k" };
+        var catalog = new ComponentCatalog(1, [ldr, ntc, resistor, fixed10k]);
+        Assert.Equal(["Resistencia_10k", "Resistencia_330_vertical"], InspectorFields.Models(catalog, resistor).Select(d => d.Id));
+        Assert.Equal(["LDR_GL5516"], InspectorFields.Models(catalog, ldr).Select(d => d.Id));
+    }
+
+    [Fact]
     public void Value_field_only_when_every_piece_has_a_value_of_the_same_magnitude()
     {
         var down = new Vector3(0, -1, 0);

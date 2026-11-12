@@ -30,7 +30,7 @@ public static class AutoPlace3D
         {
             if (layout.PlacementOf(c.Reference) is not null) continue;
             var def = catalog.Get(c.DefinitionId);
-            var placed = board is not null && def.Footprint is not null ? FindFree(board, def, c.Reference, circuit, layout, catalog) : OffBoard(def, c.Reference, circuit, layout, catalog);
+            var placed = board is not null && def.Footprint is not null ? FindFree(board, def, c.Reference, circuit, layout, catalog) : FreeStanding(def, c.Reference, circuit, layout, catalog);
             if (placed is not null) layout.Place(placed);
         }
 
@@ -71,15 +71,27 @@ public static class AutoPlace3D
         return null;
     }
 
-    /// <summary>Sin huella (fuente, módulo con el header de lado): junto a la placa, en la primera plaza de la fila de fuera que esté vacía y cuyo cuerpo no cruce otro.</summary>
-    private static Placement OffBoard(ComponentDefinition definition, string reference, Circuit.Circuit circuit, Layout3D layout, ComponentCatalog catalog)
+    /// <summary>Sin huella: apoyada por la base en el primer sitio exterior donde su caja no pise la placa ni otro cuerpo, también al colocar con el ratón.</summary>
+    public static Placement FreeStanding(ComponentDefinition definition, string reference, Circuit.Circuit circuit, Layout3D layout, ComponentCatalog catalog, float rotationDegrees = 0)
     {
-        var bodies = Bodies(circuit, layout, catalog);
+        ArgumentNullException.ThrowIfNull(definition);
+        ArgumentNullException.ThrowIfNull(circuit);
+        ArgumentNullException.ThrowIfNull(layout);
+        ArgumentNullException.ThrowIfNull(catalog);
+        var bodies = layout.Placements.Where(p => p.Reference != reference)
+            .Select(p => BoxOf(catalog.Get(circuit.Component(p.Reference).DefinitionId), p)).OfType<Aabb>().ToList();
+        if (layout.Board is { } kind)
+        {
+            float halfWidth = kind == BreadboardKind.Points830 ? 0.0825f : 0.0415f;
+            bodies.Add(catalog.Components.FirstOrDefault(c => Breadboard.KindOf(c.Id) == kind)?.Bounds
+                ?? new Aabb(new Vector3(-halfWidth, 0, -0.0275f), new Vector3(halfWidth, Breadboard.SurfaceHeight, 0.0275f)));
+        }
+        float y = -(definition.Bounds?.Min.Y ?? 0);
         for (var slot = 0; ; slot++)
         {
-            var candidate = new Placement(reference, new Vector3(-0.12f, 0, -0.06f - OffBoardSpacing * slot));
-            if (layout.Placements.Any(p => p.Position == candidate.Position)) continue;
-            if (BoxOf(definition, candidate) is { } box && bodies.Any(box.Intersects)) continue;
+            var candidate = new Placement(reference, new Vector3(-0.12f, y, -0.06f - OffBoardSpacing * slot), rotationDegrees);
+            if (layout.Placements.Any(p => p.Reference != reference && p.Position == candidate.Position)) continue;
+            if (BoxOf(definition, candidate) is { } box && bodies.Any(b => box.Min.X < b.Max.X && b.Min.X < box.Max.X && box.Min.Z < b.Max.Z && b.Min.Z < box.Max.Z)) continue;
             return candidate;
         }
     }

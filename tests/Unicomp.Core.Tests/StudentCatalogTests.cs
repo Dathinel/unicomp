@@ -110,8 +110,8 @@ public class StudentCatalogTests
     public void FindByValue_returns_null_outside_the_exact_match_tolerance(double value)
     {
         var original = TestCatalog.Create().Get("resistencia_330");
-        var low = original with { Id = "low" };
-        var high = original with { Id = "high", Electrical = new(ElectricalModel.Resistor, 1000) };
+        var low = original with { Id = "resistencia_low" };
+        var high = original with { Id = "resistencia_high", Electrical = new(ElectricalModel.Resistor, 1000) };
         var catalog = new ComponentCatalog(1, [low, high]);
         // Una pieza modelada solo sustituye si su valor coincide (a una millonésima). Con «el más cercano», teclear 329 Ω cambiaría
         // la pieza por la de 330 Ω y se perdería el valor del alumno: con null, SetValue y «Arreglar» dejan la pieza con valor propio.
@@ -120,15 +120,15 @@ public class StudentCatalogTests
     }
 
     [Theory]
-    [InlineData(329.9998, "low")]
-    [InlineData(330.0002, "low")]
-    [InlineData(999.9995, "high")]
-    [InlineData(1000.0005, "high")]
+    [InlineData(329.9998, "resistencia_low")]
+    [InlineData(330.0002, "resistencia_low")]
+    [InlineData(999.9995, "resistencia_high")]
+    [InlineData(1000.0005, "resistencia_high")]
     public void FindByValue_accepts_rounding_inside_its_relative_tolerance(double value, string expected)
     {
         var original = TestCatalog.Create().Get("resistencia_330");
-        var low = original with { Id = "low" };
-        var high = original with { Id = "high", Electrical = new(ElectricalModel.Resistor, 1000) };
+        var low = original with { Id = "resistencia_low" };
+        var high = original with { Id = "resistencia_high", Electrical = new(ElectricalModel.Resistor, 1000) };
         Assert.Equal(expected, new ComponentCatalog(1, [low, high]).FindByValue(low, value)?.Id);
     }
 }

@@ -19,6 +19,7 @@ internal sealed partial class MainWindow
     private TeachingTip? _hintTip;
     private DispatcherQueueTimer? _hintTimer;
     private int _tourStep = -1;
+    private int? _pendingTourStep;
 
     /// <summary>Al primer arranque, cuando la ventana ya se ve y no hay otra pregunta abierta (800 ms, diseno.md §3.9).</summary>
     private async Task OfferTourAsync()
@@ -43,40 +44,27 @@ internal sealed partial class MainWindow
     private void StartTour()
     {
         ClosePage();
-        if (_tourTip is null)
-        {
-            _tourTip = new TeachingTip
-            {
-                ActionButtonContent = "Siguiente",
-                CloseButtonContent = "Saltar el recorrido",
-                IsLightDismissEnabled = false,
-                PreferredPlacement = TeachingTipPlacementMode.Auto,
-            };
-            _tourTip.ActionButtonClick += (_, _) => ShowTourStep(_tourStep + 1);
-            _tourTip.CloseButtonClick += (_, _) => EndTour();
-            Root.Children.Add(_tourTip);
-        }
-
         ShowTourStep(0);
     }
 
     private void ShowTourStep(int index)
     {
-        if (_tourTip is null)
-        {
-            return;
-        }
-
         if (index >= OnboardingGuide.Tour.Count)
         {
             EndTour();
             return;
         }
 
+        if (_tourTip is not null)
+        {
+            _pendingTourStep = index;
+            _tourTip.IsOpen = false;
+            return;
+        }
+
         _tourStep = index;
         TourStep step = OnboardingGuide.Tour[index];
-        _tourTip.IsOpen = false;
-        _tourTip.Target = step.Target switch
+        FrameworkElement target = step.Target switch
         {
             TourTarget.Catalog => Catalog,
             TourTarget.Canvas => Canvas,
@@ -85,15 +73,39 @@ internal sealed partial class MainWindow
             TourTarget.Guide => GuideTab,
             _ => TitleBar.ReportAnchor,
         };
-        _tourTip.Title = step.Title;
-        _tourTip.Subtitle = step.Text;
-        _tourTip.ActionButtonContent = index == OnboardingGuide.Tour.Count - 1 ? "Empezar" : "Siguiente";
-        _tourTip.IsOpen = true;
+        var tip = new TeachingTip
+        {
+            Target = target,
+            Title = step.Title,
+            Subtitle = step.Text,
+            ActionButtonContent = index == OnboardingGuide.Tour.Count - 1 ? "Empezar" : "Siguiente",
+            CloseButtonContent = "Saltar el recorrido",
+            IsLightDismissEnabled = false,
+            PreferredPlacement = TeachingTipPlacementMode.Auto,
+        };
+        tip.ActionButtonClick += (_, _) => ShowTourStep(_tourStep + 1);
+        tip.CloseButtonClick += (_, _) => EndTour();
+        // Closed llega tras la animación: el nuevo globo nace con su destino y sin la posición del anterior.
+        tip.Closed += (_, _) =>
+        {
+            Root.Children.Remove(tip);
+            if (_tourTip != tip) return;
+            _tourTip = null;
+            if (_pendingTourStep is { } next && !_closed)
+            {
+                _pendingTourStep = null;
+                ShowTourStep(next);
+            }
+        };
+        _tourTip = tip;
+        Root.Children.Add(tip);
+        tip.IsOpen = true;
     }
 
     private void EndTour()
     {
         _tourStep = -1;
+        _pendingTourStep = null;
         if (_tourTip is not null)
         {
             _tourTip.IsOpen = false;

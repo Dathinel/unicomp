@@ -26,7 +26,7 @@ public static class ResistorBands
     public static IReadOnlyList<BandColor>? Of(Catalog.ComponentDefinition definition, double? value)
     {
         ArgumentNullException.ThrowIfNull(definition);
-        return definition.Electrical.Model == Catalog.ElectricalModel.Resistor ? FromValue(value ?? definition.Electrical.Value) : null;
+        return definition.IsFixedResistor ? FromValue(value ?? definition.Electrical.Value) : null;
     }
 
     /// <summary>Nombre del nodo del GLB que lleva la banda <paramref name="index"/> (la biblioteca exporta <c>&lt;id&gt;_Banda0..3</c>).</summary>

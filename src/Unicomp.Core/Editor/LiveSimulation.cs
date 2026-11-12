@@ -16,7 +16,7 @@ public readonly record struct LedStatus(LedState State, float Brightness);
 public sealed record LedBurn(double Amps, double MaxAmps, double Volts, double MinOhms)
 {
     /// <summary>«LED1: 45,00 mA, máximo 20,00 mA; pon una resistencia de al menos 220 Ω».</summary>
-    public string Message(string reference) => $"{reference}: {Measurement.Format(Amps, "A")}, máximo {Measurement.Format(MaxAmps, "A")}; pon una resistencia de al menos {UnitValue.Format(MinOhms, "Ω")}";
+    public string Message(string reference) => $"{reference}: {(Amps > 1 ? "más de 1 A" : Measurement.Format(Amps, "A"))}, máximo {Measurement.Format(MaxAmps, "A")}; pon una resistencia de al menos {UnitValue.Format(MinOhms, "Ω")}";
 }
 
 /// <summary>Instantánea inmutable de un paso: tensión por nodo, corriente por componente, estado de cada LED, LED quemados y piezas al rojo (resistencias por encima de su potencia, zeners por encima de su corriente).</summary>

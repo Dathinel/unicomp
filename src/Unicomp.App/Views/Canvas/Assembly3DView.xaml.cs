@@ -3,7 +3,6 @@ using System.Numerics;
 using Microsoft.UI.Input;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
-using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Rodaje.App.Services;
@@ -53,7 +52,7 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
     private readonly Dictionary<string, (GpuMesh Body, Aabb LegBox, Vector4 LegColor)> _legless = [];
     private Dictionary<string, string> _bent = [];
     private readonly System.Diagnostics.Stopwatch _flowClock = System.Diagnostics.Stopwatch.StartNew();
-    private readonly ToolTip _warningTip = new() { Placement = PlacementMode.Mouse };
+    private Point? _pointerPosition;
     private EditorServices? _services;
     private GpuDevice? _gpu;
     private CompositionSwapChain? _swapChain;
@@ -79,6 +78,7 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
         Viewport.Loaded += (_, _) => StartRendering();
         Viewport.SizeChanged += (_, _) => _dirty = true;
         Viewport.CompositionScaleChanged += (_, _) => _dirty = true;
+        Unloaded += (_, _) => HideHover();
     }
 
     public OrbitCamera Camera { get; } = new();
@@ -127,6 +127,7 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
         set
         {
             Viewport.Visibility = value ? Visibility.Visible : Visibility.Collapsed;
+            if (!value) HideHover();
             _dirty = value;
             Hook(value && _swapChain is not null);
         }
@@ -200,6 +201,7 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
 
     public void StopRendering()
     {
+        HideHover();
         Hook(false);
         foreach (var mesh in _meshes.Values)
         {
@@ -819,6 +821,7 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
 
     private void OnPointerPressed(object sender, PointerRoutedEventArgs e)
     {
+        HideHover();
         PointerPoint point = e.GetCurrentPoint(Viewport);
         _gestures.Press(Screen(point.Position));
         Viewport.CapturePointer(e.Pointer);
@@ -829,6 +832,8 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
     {
         PointerPoint point = e.GetCurrentPoint(Viewport);
         Point position = point.Position;
+        _pointerPosition = !point.Properties.IsLeftButtonPressed && !point.Properties.IsRightButtonPressed && !point.Properties.IsMiddleButtonPressed
+            && position.X >= 0 && position.Y >= 0 && position.X < Viewport.ActualWidth && position.Y < Viewport.ActualHeight ? position : null;
         var (gesture, dx, dy) = _gestures.Move(Screen(position), point.Properties.IsLeftButtonPressed, point.Properties.IsRightButtonPressed, point.Properties.IsMiddleButtonPressed);
         if (point.Properties.IsLeftButtonPressed)
         {
@@ -855,6 +860,7 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
     {
         if (Session is not { } session)
         {
+            HideHover();
             Viewport.SetCursor(null);
             return;
         }
@@ -873,20 +879,32 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
         if (tip != _tipText)
         {
             _tipText = tip;
-            _warningTip.IsOpen = false;
-            ToolTipService.SetToolTip(Viewport, tip is null ? null : _warningTip);
-            if (tip is not null)
-            {
-                _warningTip.Content = tip;
-                // El globo es una ventana aparte que Windows encaja en un monitor: en una ejecución de fondo asomaría en pantalla.
-                _warningTip.IsOpen = !Program.Background;
-                if (session.HoverWarning is not null) _services!.Shell.Hint(tip);
-            }
+            if (session.HoverWarning is not null) _services!.Shell.Hint(tip!);
         }
+
+        HoverTip.Visibility = Visibility.Collapsed;
+        if (tip is null || Program.Background || _pointerPosition is not { } pointer || !Active) return;
+        HoverTipText.Text = tip;
+        HoverTip.MaxWidth = Math.Min(320, Viewport.ActualWidth);
+        HoverTip.MaxHeight = Viewport.ActualHeight;
+        HoverTip.Visibility = Visibility.Visible;
+        HoverTip.Measure(new Size(Viewport.ActualWidth, Viewport.ActualHeight));
+        var at = HoverTipLayout.Place(Screen(pointer), new Point2((float)HoverTip.DesiredSize.Width, (float)HoverTip.DesiredSize.Height),
+            new Point2((float)Viewport.ActualWidth, (float)Viewport.ActualHeight));
+        Microsoft.UI.Xaml.Controls.Canvas.SetLeft(HoverTip, at.X);
+        Microsoft.UI.Xaml.Controls.Canvas.SetTop(HoverTip, at.Y);
+    }
+
+    private void HideHover()
+    {
+        _pointerPosition = null;
+        _tipText = null;
+        HoverTip.Visibility = Visibility.Collapsed;
     }
 
     private void OnPointerExited(object sender, PointerRoutedEventArgs e)
     {
+        HideHover();
         _shownHole = null;
         _services?.Shell.ShowHole("");
         Viewport.SetCursor(null);
@@ -942,6 +960,7 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
     /// <summary>Windows quitó la captura sin un «botón soltado» (Alt+Tab, un diálogo) o canceló el puntero: no es un clic; la sesión aborta como con Esc (suelta el pulsador mantenido y limpia el arrastre) sin seleccionar ni colocar nada.</summary>
     private void OnPointerCaptureLost(object sender, PointerRoutedEventArgs e)
     {
+        HideHover();
         if (!_gestures.Cancel())
         {
             return;

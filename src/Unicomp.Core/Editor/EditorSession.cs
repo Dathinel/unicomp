@@ -129,8 +129,16 @@ public sealed class EditorSession
     {
         BeginPlace(definitionId);
         PlacingRotation = rotation;
-        if (Board.IsValid(at)) Ghost = AutoPlace3D.PlacementAt(Board, _catalog.Get(definitionId), "?", at, rotation);
+        Ghost = PlacementPreview(definitionId, Board.IsValid(at) ? at : null);
         Revision++;
+    }
+
+    private Placement? PlacementPreview(string definitionId, Hole? hole)
+    {
+        var def = _catalog.Get(definitionId);
+        return def.Footprint is null
+            ? AutoPlace3D.FreeStanding(def, Moving ?? "?", Views.Circuit, Views.Layout, _catalog, PlacingRotation)
+            : hole is { } h ? AutoPlace3D.PlacementAt(Board, def, Moving ?? "?", h, PlacingRotation) : null;
     }
 
     public void BeginWire()
@@ -485,7 +493,7 @@ public sealed class EditorSession
         if (Mode is EditorMode.Place or EditorMode.Move && Placing is { } id)
         {
             var hole = HoleAt(ray, HolePickRadius * 50);
-            var ghost = hole is { } h ? AutoPlace3D.PlacementAt(Board, _catalog.Get(id), Moving ?? "?", h, PlacingRotation) : null;
+            var ghost = PlacementPreview(id, hole);
             if (ghost != Ghost) { Ghost = ghost; ghostMoved = true; Revision++; }
         }
         var warning = WarningIconAt(ray)?.Text;
@@ -519,9 +527,9 @@ public sealed class EditorSession
         ClickedWarning = null;
         switch (Mode)
         {
-            case EditorMode.Place when Placing is { } id && Ghost?.Anchor is { } anchor:
+            case EditorMode.Place when Placing is { } id && Ghost is not null:
                 if (!Fits(Ghost, _catalog.Get(id), null, null)) return;
-                Select(Views.AddComponent(id, anchor3D: anchor, rotation3D: PlacingRotation));
+                Select(Views.AddComponent(id, anchor3D: Ghost.Anchor, rotation3D: PlacingRotation));
                 SelectedWire = null;
                 Mode = EditorMode.Select;
                 Placing = null;
@@ -587,7 +595,7 @@ public sealed class EditorSession
         if (Mode is EditorMode.Place or EditorMode.Move)
         {
             PlacingRotation = (PlacingRotation + 90) % 360;
-            if (Ghost?.Anchor is { } h && Placing is { } id) Ghost = AutoPlace3D.PlacementAt(Board, _catalog.Get(id), Moving ?? "?", h, PlacingRotation);
+            if (Placing is { } id) Ghost = PlacementPreview(id, Ghost?.Anchor);
         }
         else if (Selected is { } reference && Views.Layout.PlacementOf(reference) is { Anchor: { } anchor } p)
         {

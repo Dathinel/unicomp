@@ -21,7 +21,7 @@ Un recorrido de arriba abajo por lo que solo se puede juzgar con la app delante,
 | `autoprueba-dividido.png` | Montaje y esquema lado a lado | 45 |
 | `autoprueba-esquema-solapado.png`, `autoprueba-esquema-ordenado.png` | Antes y después de Ordenar | 51 |
 | `autoprueba-avisos.png` | Pestaña Avisos con el LED sin resistencia | 71 |
-| `autoprueba-sonda.png` | Globo de la sonda sobre un cable, banco en Multímetro | 78 |
+| `autoprueba-sonda.png` | Banco en Multímetro y lectura de sonda comprobada; en ejecución de fondo el globo se oculta | 78 |
 | `autoprueba-informe.html` | Informe con todas las secciones (56 KB) | 84 |
 | `autoprueba-materiales.tsv`, `autoprueba-bom.csv` | Materiales como tabla y como CSV | 85 |
 | `autoprueba-alfa.png`, `autoprueba.svg` | PNG con fondo transparente y esquema en SVG | 87, 88 |
@@ -89,7 +89,7 @@ Un recorrido de arriba abajo por lo que solo se puede juzgar con la app delante,
 39. **Piezas vivas.** El puntero es una mano sobre pulsador, interruptor y potenciómetro (sección «Entrada» del catálogo). Mantén pulsado el pulsador simulando: el LED se enciende solo mientras aprietas, sin paso de deshacer. Un clic en el interruptor lo alterna (un paso «cerrar S1») sin que el tiempo de la simulación vuelva a cero. La rueda sobre el potenciómetro mueve su cursor un 5 % por muesca (la barra dice «RV1: cursor al 55 %») sin acercar la cámara, y al apartar el ratón queda un solo «girar RV1» para Ctrl+Z; girar dos potenciómetros seguidos deja dos pasos.
 40. **Velocidad.** Simular › Velocidad › ×0,1 avanza el tiempo diez veces más lento (la barra dice «×0,1») y «Lo más rápido» enseña «×máx», con «(lento)» en ámbar si el equipo no da abasto. Preferencias › Simulación › Guardar deja paso, velocidad y sonido como los elegiste al reabrir.
 41. **Aviso en la pieza.** Quita la resistencia y une el LED directo a los rieles: sobre el LED aparece un círculo tachado rojo (triángulo amarillo para los avisos, círculo con «i» para los informativos). Al pasar el ratón sale un globo con la causa junto al puntero y la pista en la barra de estado; clic en el icono selecciona la pieza y abre la pestaña Avisos con esa fila desplegada. En Esquema el símbolo lleva un borde rojo.
-42. **LED quemado con cifras.** Con ese LED directo a los rieles, `F5`: al instante se apaga y se oscurece, le sale una nube gris encima y el InfoBar dice «LED quemado — D1: xx mA, máximo 20,00 mA; pon una resistencia de al menos xxx Ω» con botón «Ver D1», que va a la pieza. No se repite hasta `Ctrl+F5`. `autoprueba-humo.png`.
+42. **LED quemado con cifras.** Con ese LED directo a los rieles, `F5`: al instante se apaga y se oscurece, le sale una nube gris encima y el InfoBar dice «LED quemado — D1: más de 1 A, máximo 20,00 mA; pon una resistencia de al menos xxx Ω» con botón «Ver D1», que va a la pieza. Hasta 1 A muestra la corriente con sus unidades. No se repite hasta `Ctrl+F5`. Repite colocando primero un FC-51 suelto, sin cables: el LED se quema igualmente y la simulación converge. `autoprueba-humo.png`.
 43. **Resistencia al rojo.** Una Resistencia 330 sola entre los rieles de 12 V se tiñe rojiza (0,44 W > 0,25 W); con una de 1 kΩ no pasa. El zener 1N4733 en inversa a 12 V con una resistencia de 22 Ω también (0,31 A > 0,18 A); con 1 kΩ no.
 44. **Zumbador y sonido.** Un `Buzzer_12mm` detrás de una resistencia de 330 Ω: simulando lleva un altavoz que late encima. Simular › Sonido lo hace pitar y el LED quemado chasquea; apagado por defecto. Di si el pitido llega sin tirones o si conviene otra vía de audio.
 
@@ -188,17 +188,17 @@ Avance parcial (en curso). La herramienta de control abortó todas las teclas su
 | Punto | Resultado | Nota |
 |---|---|---|
 | 2 | Bien | Inicio con Nuevo/Abrir, Recientes y 4 guías; la × cierra |
-| 3 | Falla | Globos 3 a 6 del recorrido apuntan al destino anterior |
+| 3 | Corregido; falta ratón | Cada globo se crea tras cerrar el anterior. Revisar los seis destinos y repetir el recorrido |
 | 4 | Bien | Menús, barra, pistas y barra de estado |
 | 5 | Bien | Búsquedas (sin Ctrl+F) |
 | 6 | Bien | Plegar y lista/cuadrícula (falta comprobar al reiniciar) |
 | 7 | Bien | Estrella y Favoritos |
 | 8 | Bien | Menú contextual y Ficha; pines en orden alfabético |
-| 10 | Falla | La fuente colocada desde el catálogo queda encima de la protoboard |
-| 27 | Falla | 10k en la resistencia vertical la cambia por el LDR GL5516 |
+| 10 | Corregido; falta ratón | Colocar varias fuentes desde el catálogo y arrastrando, también giradas, en placas de 400 y 830: quedan fuera y sin pisar cuerpos ni esquinas |
+| 27 | Corregido; falta ratón | 10k en la resistencia vertical usa una resistencia fija; revisar cables, separación, deshacer y que el inspector no ofrezca LDR/NTC |
 | 33, 35 | Bien | Separación desde el inspector |
-| 41 | Falla | El globo del aviso sale arriba en el centro, no junto al puntero |
-| 42 | Falla | «LED quemado D1: 180564,54 kA» sigue igual; con un FC-51 suelto, «no converge» |
+| 41 | Corregido; falta ratón | El aviso sigue al puntero dentro del lienzo, se ajusta en los bordes y desaparece al salir, arrastrar o pasar a Esquema |
+| 42 | Corregido; falta ratón | LED directo: «más de 1 A» y máxima/resistencia como antes; FC-51 suelto añadido antes o después de la fuente: converge |
 | 60 | Bien | Guardar: zip con montaje.json y miniatura de 256 px |
 | 73 | Bien | Arreglar pone 560 Ω en serie |
-| 78 | Falla | La sonda sale arriba en el centro y no se va |
+| 78 | Corregido; falta ratón | La sonda sigue al puntero y desaparece al salir del cable/pin, del lienzo o al ocultar Montaje; no aparece en ejecución de fondo |
