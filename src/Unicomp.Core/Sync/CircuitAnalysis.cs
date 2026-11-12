@@ -69,7 +69,8 @@ public static class CircuitAnalysis
             var def = catalog.Get(c.DefinitionId);
             Dictionary<string, Hole> holes = layout?.PlacementOf(c.Reference) is { } p ? AutoPlace3D.PinHoles(board, p, def, c.LegSpan).ToDictionary(x => x.Pin, x => x.Hole) : [];
             var pins = def.Pins.Select(p => new PinPlacement(p.Name, nodes.Node(new(c.Reference, p.Name)), !holes.TryGetValue(p.Name, out var h) || board!.IsValid(h))).ToList();
-            return new ComponentPlacement(c.Reference, def, pins, c.Closed, holes.Count == 0 || AutoPlace3D.CrossesChannel(holes.Values), c.Value ?? def.Electrical.Value);
+            return new ComponentPlacement(c.Reference, def, pins, c.Closed, holes.Count == 0 || AutoPlace3D.CrossesChannel(holes.Values),
+                def.Electrical.Model == ElectricalModel.Supply ? c.Value : c.Value ?? def.Electrical.Value);
         }).ToList();
         var warnings = WarningRules.Check(placements);
         if (layout is null) return warnings;
@@ -106,7 +107,7 @@ public static class CircuitAnalysis
             {
                 for (int i = 0; i < outputs.Count && grounds.Count > 0; i++)
                 {
-                    var source = sim.Add(new VoltageSource(N(outputs[i]), N(grounds[Math.Min(i, grounds.Count - 1)]), new Dc(c.Value ?? outputs[i].NominalVoltage ?? value)));
+                    var source = sim.Add(new VoltageSource(N(outputs[i]), N(grounds[Math.Min(i, grounds.Count - 1)]), new Dc(ElectricalValues.OutputVolts(def, outputs[i], c.Value)!.Value)));
                     if (i == 0) elements[c.Reference] = source;
                     powered.Add(N(outputs[i]));
                 }
