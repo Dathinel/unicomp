@@ -108,6 +108,17 @@ public class NgspiceDcTests
         Compare(c, ("@d1[id]", () => led.Current));
     }
 
+    [Fact]
+    public void Led_azul_con_1000_V_y_100k()
+    {
+        // La fuente queda a 100 vueltas recortadas de Newton (10 V por vuelta): antes no convergía.
+        var c = new NgspiceBench.Circuit(3);
+        c.AddDc(1, 0, 1000);
+        c.AddResistor(1, 2, 100e3);
+        var led = c.AddLed(2, 0, LedColor.Blue);
+        Compare(c, ("@d1[id]", () => led.Current));
+    }
+
     [Theory]
     [InlineData(10)] // por encima de Vz: fija el nodo en ≈5,1 V
     [InlineData(4)]  // por debajo: no conduce, el nodo sigue a la fuente

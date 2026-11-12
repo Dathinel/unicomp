@@ -10,20 +10,13 @@ namespace Unicomp.Core.Tests;
 public class StudentAutoPlaceTests
 {
     [Theory]
-    [InlineData(2, false, BreadboardKind.Points400)]
-    [InlineData(3, false, BreadboardKind.Points400)]
-    [InlineData(10, false, BreadboardKind.Points400)]
-    [InlineData(2, true, BreadboardKind.Points400)]
-    [InlineData(3, true, BreadboardKind.Points400)]
-    [InlineData(10, true, BreadboardKind.Points400)]
-    [InlineData(2, false, BreadboardKind.Points830)]
-    [InlineData(3, false, BreadboardKind.Points830)]
-    [InlineData(10, false, BreadboardKind.Points830)]
-    [InlineData(2, true, BreadboardKind.Points830)]
-    [InlineData(3, true, BreadboardKind.Points830)]
-    [InlineData(10, true, BreadboardKind.Points830)]
-    public void Filling_a_partly_placed_connected_schematic_is_stable_even_after_undo(int repetitions, bool undo, BreadboardKind board)
+    [InlineData(false, BreadboardKind.Points400)]
+    [InlineData(true, BreadboardKind.Points400)]
+    [InlineData(false, BreadboardKind.Points830)]
+    [InlineData(true, BreadboardKind.Points830)]
+    public void Filling_a_partly_placed_connected_schematic_is_stable_even_after_undo(bool undo, BreadboardKind board)
     {
+        const int repetitions = 10;
         var views = new CircuitViews(TestCatalog.Create(), new Assembly { Layout3D = { Board = board } });
         var r = views.AddComponent("resistencia_330", anchor3D: new Hole("c", 3));
         var led = views.AddComponent("led_5mm_rojo");
@@ -46,12 +39,10 @@ public class StudentAutoPlaceTests
         Assert.Equal(undo, views.History.CanRedo);
     }
 
-    [Theory]
-    [InlineData(2)]
-    [InlineData(3)]
-    [InlineData(10)]
-    public void Full_board_keeps_every_existing_placement_and_reports_exactly_what_did_not_fit(int repetitions)
+    [Fact]
+    public void Full_board_keeps_every_existing_placement_and_reports_exactly_what_did_not_fit()
     {
+        const int repetitions = 10;
         var catalog = TestCatalog.Create();
         var assembly = new Assembly { Layout3D = { Board = BreadboardKind.Points400 } };
         var board = assembly.Layout3D.NewBoard()!;

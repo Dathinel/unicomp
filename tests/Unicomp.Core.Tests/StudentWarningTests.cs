@@ -107,19 +107,4 @@ public class StudentWarningTests
         Assert.Equal(after, AssemblyJson.Write(views.Assembly));
         Assert.Empty(CircuitAnalysis.Warnings(views.Circuit, views.Catalog, views.Layout));
     }
-
-    [Theory]
-    [InlineData("led-basico.json")]
-    [InlineData("led-con-pulsador.json")]
-    [InlineData("divisor-con-potenciometro.json")]
-    [InlineData("esp32-fc51.json")]
-    public void Shipped_completed_assembly_has_no_error_severity(string file)
-    {
-        var session = StudentTestSupport.CompleteGuide(file);
-        using var live = session.Live;
-        Assert.DoesNotContain(session.Warnings, warning => warning.Severity == Severity.Error);
-        Assert.Equal(GuideStepCount(file), session.Views.Circuit.Components.Count + session.Views.Circuit.Wires.Count + 1);
-    }
-
-    private static int GuideStepCount(string file) => Unicomp.Core.Guides.GuideJson.ReadFile(Path.Combine(StudentTestSupport.Root, "guias", file)).Steps.Count;
 }

@@ -189,7 +189,7 @@ public class StudentSerializationTests
         Assert.Empty(session.Views.Layout.Wires);
         Assert.Empty(session.Views.Schematic.Wires);
         Assert.Equal(reference == "R1" ? 0 : 1, session.Views.Assembly.Measurements.Count);
-        Assert.Equal($"Se quitaron 1 piezas que el catálogo no reconoce: {reference} (pieza_que_ya_no_existe).", session.Notice);
+        Assert.Equal($"Se quitó 1 pieza que el catálogo no reconoce: {reference} (pieza_que_ya_no_existe).", session.Notice);
     }
 
     [Fact]
