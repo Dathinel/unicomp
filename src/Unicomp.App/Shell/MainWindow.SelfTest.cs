@@ -1104,7 +1104,7 @@ internal sealed partial class MainWindow
         if (session.Board.Boards.Count != 2 || session.Board.Boards[index].Kind != BreadboardKind.Points400 || placed?.Anchor?.Board != index || loose is not { Anchor: null }
             || Canvas.Assembly.ReferenceLabelsPainted != pieces)
         {
-            throw new InvalidDataException($"Autoprueba: con la segunda placa hay {session.Board.Boards.Count} placas, la resistencia en {placed?.Anchor}, el ESP32 {(loose?.Anchor is null ? "suelto" : "clavado")} y {Canvas.Assembly.ReferenceLabelsPainted} rótulos de referencia para {pieces} piezas (se esperaban 2 placas, un hueco de la placa 2, suelto y un rótulo por pieza).");
+            throw new InvalidDataException($"Autoprueba: con la segunda placa hay {session.Board.Boards.Count} placas, la resistencia en {placed?.Anchor}, el ESP32 {(loose?.Anchor is null ? "suelto" : "clavado")} y {Canvas.Assembly.ReferenceLabelsPainted} rótulos de referencia para {pieces} piezas (se esperaban 2 placas, un hueco de la placa 2, suelto y un rótulo por pieza; {Canvas.Assembly.OverlayStats}).");
         }
 
         const int width = 2560, height = 1440;

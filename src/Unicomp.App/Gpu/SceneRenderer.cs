@@ -228,6 +228,9 @@ internal sealed unsafe partial class SceneRenderer : IDisposable
     private Vector3 ScreenUp => new(_view.M12, _view.M22, _view.M32);
 
     /// <summary>Rótulos visibles por prioridad, sin rectángulos superpuestos en pantalla; intenta niveles hacia fuera del cuerpo antes de ocultarlos.</summary>
+    /// <summary>Cuántos rótulos de referencia llegaron, se proyectaron y se colocaron en el último <see cref="DrawOverlays"/> (para la autoprueba).</summary>
+    public string OverlayStats { get; private set; } = "";
+
     public int DrawOverlays(IReadOnlyList<OverlayLabel> labels)
     {
         if (_atlas is null) return 0;
@@ -251,8 +254,9 @@ internal sealed unsafe partial class SceneRenderer : IDisposable
             centers[i] = (center, screen, scale);
         }
 
-        var placed = LabelLayout.Place(candidates, _viewport)
-            .Where(p => _atlas.Cell(labels[p.Id].Text, labels[p.Id].Icon ? LabelStyle.Icon : LabelStyle.Text) is not null).ToList();
+        var laid = LabelLayout.Place(candidates, _viewport);
+        var placed = laid.Where(p => _atlas.Cell(labels[p.Id].Text, labels[p.Id].Icon ? LabelStyle.Icon : LabelStyle.Text) is not null).ToList();
+        OverlayStats = $"{labels.Count(l => l.Reference)} rótulos de referencia, {candidates.Count(c => labels[c.Id].Reference)} en pantalla, {laid.Count(p => labels[p.Id].Reference)} colocados de {candidates.Count} candidatos en {_viewport.X:0}x{_viewport.Y:0}";
         int references = 0;
         foreach (var group in placed.GroupBy(p => (labels[p.Id].Width, labels[p.Id].Icon, labels[p.Id].Color, labels[p.Id].Reference)))
         {

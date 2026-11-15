@@ -409,6 +409,9 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
     /// <summary>Rótulos de referencia (R1, U1) pintados en el último cuadro.</summary>
     public int ReferenceLabelsPainted { get; private set; }
 
+    /// <summary>Recuento del último reparto de rótulos (<see cref="SceneRenderer.OverlayStats"/>).</summary>
+    public string OverlayStats => _renderer?.OverlayStats ?? "";
+
     /// <summary>Patas dobladas pintadas como tubo en la última escena (B9; la autoprueba lo comprueba).</summary>
     public int BentLegsPainted { get; private set; }
 

@@ -55,7 +55,7 @@ Clave: `id` exacto o `re:<regex>` sobre el `id`; se aplican en el orden del arch
 
 ## Extracto de pruebas: `tests\Unicomp.Core.Tests\Datos\catalogo.json`
 
-Son 40 entradas copiadas tal cual de `dist\biblioteca\catalogo.json` (mismo formato, `indent=1`): tras regenerar la biblioteca se rehace tomando del catálogo nuevo los `id` que ya trae el extracto más los que se quieran añadir, en ese orden. `CatalogJsonTests`, `CatalogSearchTests` y las pruebas de estudiante leen ese archivo, no `dist\`.
+Son 53 entradas copiadas tal cual de un `catalogo.json` exportado entero (mismo formato, `indent=1`): tras regenerar la biblioteca se rehace tomando del catálogo nuevo los `id` que ya trae el extracto más los que se quieran añadir, en ese orden. Para no tocar `dist\` se exporta a una carpeta temporal con `--salida`; las variantes (`Resistencia_10k`, `LED_3mm_Rojo`, `Ceramico_100nF`…) salen de su plantilla, así que `--solo` con sus `id` no las trae y hace falta la exportación entera. Es el único extracto: lo leen `CatalogJsonTests`, `CatalogSearchTests`, las pruebas de estudiante, las de la estación (`Estacion*Tests`, `StationCircuit`) y las de ngspice, no `dist\`.
 
 ### Campos de simulación por pieza (15-nov)
 
@@ -66,7 +66,7 @@ Tres campos más de `electrico.json` pasan tal cual a `electrical` (el exportado
 - `behavior` nuevos: `comparator`, `hall-module`, `hall-switch-module`, `module-load`.
 - En `pins`: `maxCurrent` (lo que da un `PowerOut`, en amperios) y `adc: true` (entrada analógica de un micro).
 
-Estas entradas van al final del archivo con clave `re:^<id>$` para no pisar la entrada exacta de la pieza (en JSON una clave repetida sustituye a la anterior entera; con otra clave se funden campo a campo y la última gana). `EstacionModelosTests` comprueba que el extracto `tests\Unicomp.Core.Tests\Datos\estacion\catalogo.json` lleva exactamente el `behavior`, los `params` y el `sensor` que salen de `electrico.json`.
+Estas entradas van al final del archivo con clave `re:^<id>$` para no pisar la entrada exacta de la pieza (en JSON una clave repetida sustituye a la anterior entera; con otra clave se funden campo a campo y la última gana). `EstacionModelosTests` comprueba que el extracto `tests\Unicomp.Core.Tests\Datos\catalogo.json` lleva exactamente el `behavior`, los `params` y el `sensor` que salen de `electrico.json`.
 
 ## Del `Circuit` al simulador y a los avisos: `Sync/CircuitAnalysis`
 
