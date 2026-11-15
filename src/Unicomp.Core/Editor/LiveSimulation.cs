@@ -262,7 +262,7 @@ public sealed class LiveSimulation(ComponentCatalog catalog) : IDisposable
     /// <summary>
     /// Multímetro entre dos nodos. V⎓ es la media de la ventana (la instantánea si aún no hay ventana) y V~ el valor eficaz de la parte
     /// alterna; Hz, la frecuencia de esa tensión. Ω y continuidad miden con las fuentes apagadas: en pausa siempre, y corriendo solo si
-    /// el tramo está sin tensión ni corriente; si no, el texto pide desconectar la alimentación. A es la corriente de la única pieza de
+    /// el tramo no cuelga de ninguna fuente y está sin tensión ni corriente; si no, el texto pide desconectar la alimentación. A es la corriente de la única pieza de
     /// dos patas entre las puntas (para medir en serie con un pin o un cable, <see cref="ReadAmps(PinRef)"/>). La ventana empieza a grabarse con
     /// la primera lectura entre esas puntas.
     /// </summary>
@@ -309,14 +309,22 @@ public sealed class LiveSimulation(ComponentCatalog catalog) : IDisposable
         }
     }
 
-    /// <summary>El tramo entre a y b tiene tensión o pasa corriente por alguna pieza que toca sus extremos: un óhmetro real daría una lectura falsa.</summary>
+    /// <summary>
+    /// El tramo entre a y b tiene tensión, pasa corriente por alguna pieza que toca sus extremos o cuelga, por las piezas que sean, de
+    /// una fuente: un óhmetro real daría una lectura falsa. Lo de la fuente no mira el instante: un pulso en su semiperiodo bajo o un
+    /// LED que parpadea darían lectura a ratos.
+    /// </summary>
     private bool Energized(CircuitSimulation sim, int a, int b)
     {
         if (_snapshot is null) return false;
         if (Math.Abs(sim.Simulator.Voltage(a, b)) > 1e-3) return true;
+        var islands = new Nets.UnionFind<int>();
         foreach (var e in sim.Simulator.Elements)
+        {
             if (Math.Abs(e.Current) > 1e-6 && (Array.IndexOf(e.Nodes, a) >= 0 || Array.IndexOf(e.Nodes, b) >= 0)) return true;
-        return false;
+            foreach (int node in e.Nodes) islands.Union(e.Nodes[0], node);
+        }
+        return sim.Simulator.Elements.Any(e => e is VoltageSource and not Ammeter or CurrentSource && (islands.Same(e.Nodes[0], a) || islands.Same(e.Nodes[0], b)));
     }
 
     public void Dispose() => Pause();

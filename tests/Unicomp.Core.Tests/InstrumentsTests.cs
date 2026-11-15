@@ -235,6 +235,28 @@ public class InstrumentsTests
     }
 
     [Fact]
+    public void Ohmios_corriendo_sobre_un_tramo_que_cuelga_de_una_fuente_piden_desconectar_aunque_en_ese_instante_valga_cero()
+    {
+        // Pulso de 0 a 5 V que aún no ha llegado: R1 está a 0 V y sin corriente, pero colgada de la fuente. R2 está suelta.
+        var c = SpiceExportTests.Montar(["V1 Bateria_9V_clip 5", "R1 Resistencia_1k", "R2 Resistencia_4k7"], "V1.VCC R1.1", "R1.2 V1.GND");
+        c.Components[0] = c.Components[0] with { Signal = new SignalSpec(SignalShape.Pulse, 5, 0, 1, Delay: 1000) };
+        using var live = new LiveSimulation(SpiceExportTests.Catalog);
+        live.Set(c);
+        int N(string component, string pin) => live.Node(new(component, pin))!.Value;
+        live.Run();
+        try
+        {
+            var deadline = DateTime.UtcNow.AddSeconds(5);
+            while ((live.Snapshot?.Time ?? 0) < 0.01 && DateTime.UtcNow < deadline) Thread.Sleep(5);
+            Assert.Equal(0, live.Snapshot!.Voltage(N("R1", "1")), 9);
+            Assert.Equal(LiveSimulation.DisconnectPower, live.Read(MeterFunction.Ohms, N("R1", "1"), N("R1", "2")).Text);
+            Assert.Equal("4,700 kΩ", live.Read(MeterFunction.Ohms, N("R2", "1"), N("R2", "2")).Text);
+        }
+        finally { live.Pause(); }
+        Assert.Equal("1,000 kΩ", live.Read(MeterFunction.Ohms, N("R1", "1"), N("R1", "2")).Text);
+    }
+
+    [Fact]
     public void La_continuidad_contra_la_salida_baja_de_un_puente_H_en_pausa_no_depende_del_orden_de_las_puntas()
     {
         // L298N con ENA en alto e IN1 en bajo: OUT1 queda saturada a masa. Apagado, esa etapa es su resistencia (0,5 Ω), no una fuente de 1,2 V.
