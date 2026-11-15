@@ -175,6 +175,14 @@ public class SchematicReviewTests
     }
 
     [Fact]
+    public void The_value_of_a_lying_potentiometer_clears_its_body()
+    {
+        var shape = SymbolShapes.Of(StudentTestSupport.ExportedCatalog().Get("Potenciometro_B10K"));
+        var body = shape.Lines.Where(l => l.A.Y == l.B.Y && MathF.Abs(l.A.X - l.B.X) > 1).Min(l => l.A.Y);
+        Assert.True(shape.LabelBox(new SymbolPlacement("RV1", default), "RV1", "10 kΩ").Max.Y <= body - 0.15f);
+    }
+
+    [Fact]
     public void Undo_and_redo_of_a_3d_edit_leave_the_schematic_laid_out_as_before()
     {
         var views = new CircuitViews(StudentTestSupport.ExportedCatalog());

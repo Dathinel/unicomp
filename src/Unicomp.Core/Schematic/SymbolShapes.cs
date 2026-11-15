@@ -184,7 +184,7 @@ public static class SymbolShapes
     private static SymbolShape Potentiometer(IReadOnlyList<PinDefinition> pins) => new(
         [.. Box(-0.6f, -0.25f, 0.6f, 0.25f), S(-1, 0, -0.6f, 0), S(0.6f, 0, 1, 0), .. Arrow(0, -1, 0, -0.25f)],
         [new SymbolPin(pins[0].Name, new Point2(-1, 0)), new SymbolPin(pins[1].Name, new Point2(0, -1)), new SymbolPin(pins[2].Name, new Point2(1, 0))],
-        new Point2(0.35f, -0.8f), LabelStart: true);
+        new Point2(0.35f, -1.05f), LabelStart: true);
 
     /// <summary>Contacto con su palanca. Dos patas: una a cada lado. Con patas unidas por dentro (el pulsador 6x6, D-004) cada grupo va a un lado con su puente; el conmutador de tres lleva el común (la 2) a la izquierda.</summary>
     private static SymbolShape Switch(ComponentDefinition def)
