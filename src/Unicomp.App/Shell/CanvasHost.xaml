@@ -19,6 +19,7 @@
             </Grid.ColumnDefinitions>
             <canvas:Assembly3DView x:Name="Assembly" x:FieldModifier="internal" />
             <canvas:SchematicView x:Name="Schematic" x:FieldModifier="internal" Grid.Column="1" Visibility="Collapsed" />
+            <canvas:SketchView x:Name="Sketch" x:FieldModifier="internal" Grid.ColumnSpan="2" Visibility="Collapsed" />
             <Rectangle x:Name="SplitLine" Grid.Column="1" Width="1" HorizontalAlignment="Left" Fill="{StaticResource StrokeBrush}" Visibility="Collapsed" />
         </Grid>
     </Border>

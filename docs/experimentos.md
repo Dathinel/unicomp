@@ -249,3 +249,14 @@ Por toolkit (MB): TKDESTEP 5,27 · TKGeomAlgo 4,22 · TKGeomBase 4,18 · TKBool 
 - **Contención:** `OSD::SetSignal` no se usa: su traductor de SEH es por hilo y se quedaría puesto en los hilos de .NET. El envoltorio pone el suyo (`_set_se_translator`) al entrar en cada función y devuelve el anterior al salir; un acceso indebido provocado vuelve como `Crash` (0xC0000005) y el kernel sigue.
 - **Lo que no se contiene es un desbordamiento de pila:** la primera tanda de entradas dañadas tumbó el proceso con una extrusión de dirección NaN (OCCT recurre sin fin). Por eso el envoltorio rechaza en la frontera todo valor no finito o fuera de ±10 km (`InvalidArgument`), con su prueba.
 - **Hilos:** 8 hilos con formas propias dan las mismas huellas (volumen, área y caras, bit a bit) que un hilo. STEP va con un candado porque registra estado global.
+
+## 12. Resolvedor de bocetos (C1, 15-nov): 201 entidades y 651 restricciones en 12,8 ms
+
+`SketchSolverTests.Two_hundred_entities_solve_in_under_50_ms`: placa con 25 rectángulos y 25 ranuras tangentes, todo acotado desde un origen fijo (una sola componente de 902 incógnitas y 902 ecuaciones), desde el dibujo a mano sin resolver. Lo mejor de cinco en este equipo:
+
+| Configuración | Resolver y analizar | Volver a analizar ya resuelto | Arrastre de una esquina (sin análisis) |
+|---|---|---|---|
+| Release | 12,8 ms | 8,2 ms | 11,6 ms |
+| Debug (pruebas) | 15,4 ms | 9,1 ms | 15,4 ms |
+
+Criterio de la ronda: < 50 ms. El objetivo de `diseno-cad.md` §3.3 (< 5 ms con 400 restricciones) no se alcanza aún: el coste se va en evaluar las ecuaciones con duales (≈ 1,2 ms por pasada de las 902) y en la eliminación dispersa del análisis; el muro de la autoprueba (9 entidades, 28 restricciones) se resuelve en 0,2 ms.

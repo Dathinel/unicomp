@@ -10,6 +10,8 @@ public enum CanvasView
     Assembly,
     Schematic,
     Split,
+    /// <summary>Contexto Boceto del CAD (diseno-cad.md §8.1, C1); no se ofrece como vista de arranque.</summary>
+    Mechanics,
 }
 
 /// <summary>Preferencias de la persona que sobreviven entre sesiones (<c>ajustes.json</c>; contenido en diseno.md §3.9).</summary>

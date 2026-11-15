@@ -368,7 +368,7 @@ Las designaciones técnicas (`E01-ML01DP5`, `TB6612FNG`, `74HC14`) se quedan, po
 
 ### 8.1 Cómo convive con Montaje, Esquema y Mecánica
 
-- **Siguen siendo tres pestañas:** Montaje (Ctrl+1), Esquema (Ctrl+2) y Mecánica (Ctrl+3). El CAD no es una cuarta: es un **contexto de edición dentro de Mecánica**, como la edición en contexto de SolidWorks o Fusion.
+- **Siguen siendo tres pestañas:** Montaje (Ctrl+1), Esquema (Ctrl+2) y Mecánica (Ctrl+4; Ctrl+3 es Dividido, D-015). El CAD no es una cuarta: es un **contexto de edición dentro de Mecánica**, como la edición en contexto de SolidWorks o Fusion.
   - **Ensamblaje:** el nivel de Mecánica, con las subvistas Piezas, Cargas, Esfuerzos, Planos y Fabricar.
   - **Pieza:** se entra con doble clic sobre una pieza o con «Nueva pieza». El resto del montaje se ve fantasma y el árbol pasa a ser el de operaciones.
   - **Boceto:** un subcontexto con la vista normal al plano, la rejilla y la barra de boceto.

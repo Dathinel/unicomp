@@ -21,6 +21,33 @@ public sealed class ShortcutRouterTests
         return (router, invoked);
     }
 
+    [Theory]
+    [InlineData("R", "edit.rotate", "sketch.rectangle")]
+    [InlineData("L", "view.pinLabels", "sketch.line")]
+    [InlineData("S", "mode.select", "sketch.new")]
+    [InlineData("H", "mode.hand", "sketch.horizontal")]
+    [InlineData("Ctrl+Z", "edit.undo", "edit.undo")]
+    [InlineData("Supr", "edit.delete", "edit.delete")]
+    public void Sketch_keys_only_win_inside_the_sketch(string key, string outside, string inside)
+    {
+        var (router, invoked) = Router();
+
+        Assert.True(router.Dispatch(K(key), false, KeyFocus.Canvas));
+        router.Context = ShortcutGroups.Sketch;
+        Assert.True(router.Dispatch(K(key), false, KeyFocus.Canvas));
+        router.Context = null;
+        Assert.Equal([outside, inside], invoked);
+    }
+
+    [Fact]
+    public void Sketch_only_keys_do_nothing_outside_the_sketch()
+    {
+        var (router, invoked) = Router();
+
+        Assert.False(router.Dispatch(K("D"), false, KeyFocus.Canvas));
+        Assert.Empty(invoked);
+    }
+
     [Fact]
     public void Keyboard_menu_and_button_emit_the_same_invoked()
     {
