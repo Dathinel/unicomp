@@ -96,6 +96,7 @@ static double cpu_s(void) {
 }
 
 static int64_t cuanto_ns, n_cuantos;
+static LONG secuencia;   // de la barrera; aparte de n_cuantos, que --medir pone a cero
 static int con_barrera = 1;
 static qtimer t_cuanto;
 static volatile LONG req, ack, mundo_duerme, micro_duerme;
@@ -123,8 +124,9 @@ static DWORD WINAPI hilo_mundo(void *p) {
 static void tic_cuanto(void *o) {
     (void)o; n_cuantos++;
     if (con_barrera) {
-        avisar(&req, (LONG)n_cuantos, &mundo_duerme, ev_req);
-        esperar(&ack, (LONG)n_cuantos, &micro_duerme, ev_ack);
+        LONG k = ++secuencia;
+        avisar(&req, k, &mundo_duerme, ev_req);
+        esperar(&ack, k, &micro_duerme, ev_ack);
     }
     q_timer_mod(&t_cuanto, q_clock_ns(VIRTUAL) + cuanto_ns);
 }
