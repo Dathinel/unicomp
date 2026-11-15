@@ -1,0 +1,137 @@
+using Vec3 = System.Numerics.Vector3;
+using Unicomp.Core.Circuit;
+using Unicomp.Core.Editor;
+using Unicomp.Core.Geometry;
+using Unicomp.Core.Nets;
+using Unicomp.Core.Tests.Ngspice;
+
+namespace Unicomp.Core.Tests;
+
+/// <summary>Corriente por tramo: la de cada pin es la de la rama de su elemento y la de cada cable sale de Kirchhoff sobre el árbol de cables de su red, no «la del primer componente de la red».</summary>
+public class BranchCurrentsTests
+{
+    private static readonly Breadboard Board = new(BreadboardKind.Points830);
+
+    private static Ray Over(Hole hole) => new(Board.Position(hole).ToNumerics() + Vec3.UnitY * 0.2f, -Vec3.UnitY);
+
+    private static (SimulationSnapshot Snap, Dictionary<string, double> Wires) Resolver(Circuit.Circuit circuit)
+    {
+        using var live = new LiveSimulation(SpiceExportTests.Catalog);
+        live.Set(circuit);
+        live.Advance(0.05);
+        var snap = live.Advance(0.01);
+        return (snap, BranchCurrents.Wires(circuit, SpiceExportTests.Catalog, snap.PinCurrents));
+    }
+
+    [Fact]
+    public void Divisor_con_tres_ramas_cada_tramo_lleva_la_suma_de_las_ramas_que_cuelgan_de_el()
+    {
+        // 5 V sobre 1k, 2k y 500 Ω encadenadas con cables: 5, 2,5 y 10 mA.
+        var c = SpiceExportTests.Montar(["V1 Bateria_9V_clip 5", "R1 Resistencia_1k", "R2 Resistencia_1k 2000", "R3 Resistencia_1k 500"],
+            "V1.VCC R1.1", "R1.1 R2.1", "R2.1 R3.1", "R3.2 R2.2", "R2.2 R1.2", "R1.2 V1.GND");
+        var (snap, wires) = Resolver(c);
+        Assert.Equal(0.0175, wires["w1"], 6);
+        Assert.Equal(0.0125, wires["w2"], 6);
+        Assert.Equal(0.0100, wires["w3"], 6);
+        Assert.Equal(0.0100, wires["w4"], 6);
+        Assert.Equal(0.0125, wires["w5"], 6);
+        Assert.Equal(0.0175, wires["w6"], 6);
+        // Por los pines: entra por la pata 1 de cada resistencia y sale por la 2; la fuente la entrega por VCC y la recoge por GND.
+        Assert.Equal(0.0025, snap.PinCurrent(new("R2", "1"))!.Value, 6);
+        Assert.Equal(-0.0025, snap.PinCurrent(new("R2", "2"))!.Value, 6);
+        Assert.Equal(-0.0175, snap.PinCurrent(new("V1", "VCC"))!.Value, 6);
+        Assert.Equal(0.0175, snap.PinCurrent(new("V1", "GND"))!.Value, 6);
+    }
+
+    [Fact]
+    public void Nudo_de_masa_con_cuatro_retornos_cada_cable_lleva_la_corriente_de_su_rama_y_hacia_la_masa()
+    {
+        // Estrella: cuatro cables de VCC a cada resistencia y cuatro retornos al pin de masa. 5, 2,5, 10 y 1 mA.
+        var c = SpiceExportTests.Montar(["V1 Bateria_9V_clip 5", "R1 Resistencia_1k", "R2 Resistencia_1k 2000", "R3 Resistencia_1k 500", "R4 Resistencia_1k 5000"],
+            "V1.VCC R1.1 R2.1 R3.1 R4.1", "V1.GND R1.2 R2.2 R3.2 R4.2");
+        var (_, wires) = Resolver(c);
+        double[] ramas = [0.005, 0.0025, 0.010, 0.001];
+        for (int k = 0; k < 4; k++)
+        {
+            // w1..w4 salen de VCC (A) hacia la resistencia (B): positiva. w5..w8 están tendidos de GND (A) a la resistencia (B) y la corriente vuelve: negativa.
+            Assert.Equal(ramas[k], wires[$"w{k + 1}"], 6);
+            Assert.Equal(-ramas[k], wires[$"w{k + 5}"], 6);
+        }
+    }
+
+    [Fact]
+    public void Un_cable_sin_corriente_marca_cero_y_el_que_cierra_un_lazo_de_cables_tambien()
+    {
+        // R2 cuelga de VCC con la otra pata al aire; w4 repite w1 (dos cables en paralelo entre los mismos pines).
+        var c = SpiceExportTests.Montar(["V1 Bateria_9V_clip 5", "R1 Resistencia_1k", "R2 Resistencia_1k"],
+            "V1.VCC R1.1", "R1.2 V1.GND", "R1.1 R2.1", "V1.VCC R1.1");
+        var (snap, wires) = Resolver(c);
+        Assert.Equal(0.005, wires["w1"], 6);
+        Assert.Equal(0.005, wires["w2"], 6);
+        Assert.Equal(0, wires["w3"], 9);
+        Assert.Equal(0, wires["w4"], 9);
+        Assert.Equal(0, snap.PinCurrent(new("R2", "1"))!.Value, 9);
+    }
+
+    [Fact]
+    public void La_estacion_cumple_Kirchhoff_en_transistores_potenciometro_y_en_los_pines_del_LM358()
+    {
+        var c = EstacionMeteoTests.Estacion();
+        var (snap, wires) = Resolver(c);
+        double I(string component, string pin) => snap.PinCurrent(new(component, pin))!.Value;
+        // BJT: colector + base + emisor = 0, con el colector de Q5 tragando la corriente de RPU, RH1 y el LED.
+        Assert.Equal(0, I("Q5", "C") + I("Q5", "B") + I("Q5", "E"), 12);
+        Assert.Equal(-(I("RPU", "2") + I("RH1", "1") + I("LED2", "K")), I("Q5", "C"), 9);
+        Assert.True(I("Q5", "C") > 1e-3);
+        // Potenciómetro: lo que entra por 1 sale por el cursor y por 3.
+        Assert.Equal(0, I("RV1", "1") + I("RV1", "2") + I("RV1", "3"), 12);
+        // El op-amp no reparte su corriente por dentro: sus entradas no llevan nada y la salida y la alimentación salen de Kirchhoff en su nodo.
+        Assert.Equal(0, I("U1", "3"), 12);
+        Assert.Equal(0, I("U1", "6"), 12);
+        Assert.Equal(-(I("RT4", "2") + I("RD1", "1")), I("U1", "1"), 9);
+        Assert.Equal(-(I("RD3", "1") + I("U1", "6")), I("U1", "7"), 9);
+        Assert.True(Math.Abs(I("U1", "1")) > 1e-6);
+        Assert.Equal(-(I("U3", "5V") + I("CD1", "1")), I("U1", "8"), 9);
+        // La salida de 5 V del micro entrega lo que consume el LM358 (lo que entra por su pin 8).
+        Assert.Equal(-I("U1", "8"), I("U3", "5V"), 9);
+        // En el cable de 3V3 al NTC va solo la corriente del NTC, no «la del primer componente de la red».
+        var ntc = c.Wires.Single(w => w.A == new PinRef("U3", "3V3") && w.B == new PinRef("NTC1", "1"));
+        Assert.Equal(I("NTC1", "1"), wires[ntc.Id], 9);
+        Assert.Equal(3.3 / (12540 + 5600), wires[ntc.Id], 5);
+    }
+
+    [Fact]
+    public void En_el_montaje_3D_el_cable_del_riel_lleva_la_suma_y_cada_rama_la_suya()
+    {
+        var s = new EditorSession(TestCatalog.Create());
+        foreach (int col in new[] { 10, 20 })
+        {
+            s.BeginPlace("resistencia_330");
+            s.MoveCursor(Over(new Hole("c", col)));
+            s.Click(Over(new Hole("c", col)));
+        }
+        var supply = s.Views.AddComponent("fuente_dc");
+        string Cable(Terminal a, Terminal b) { s.Views.Connect3D(a, b); return s.Views.Layout.Wires[^1].Id; }
+        string rail = Cable(Terminal.Of(new PinRef(supply, "+")), Terminal.Of(new Hole("top+", 5)));
+        string back = Cable(Terminal.Of(new Hole("top-", 5)), Terminal.Of(new PinRef(supply, "-")));
+        string first = Cable(Terminal.Of(new Hole("top+", 8)), Terminal.Of(new Hole("a", 10)));
+        string second = Cable(Terminal.Of(new Hole("top+", 18)), Terminal.Of(new Hole("a", 20)));
+        string firstBack = Cable(Terminal.Of(new Hole("e", 14)), Terminal.Of(new Hole("top-", 14)));
+        string secondBack = Cable(Terminal.Of(new Hole("top-", 24)), Terminal.Of(new Hole("e", 24)));
+        string idle = Cable(Terminal.Of(new Hole("top+", 30)), Terminal.Of(new Hole("a", 40)));
+        s.ViewsChanged();
+        s.Settle();
+        s.Live.Advance(0.05);
+
+        var flows = s.Flows().ToDictionary(f => f.Id, f => (double)f.Amps);
+        double branch = 5.0 / 330;
+        Assert.Equal(2 * branch, flows[rail], 5);
+        Assert.Equal(2 * branch, flows[back], 5);
+        Assert.Equal(branch, flows[first], 5);
+        Assert.Equal(branch, flows[second], 5);
+        Assert.Equal(branch, flows[firstBack], 5);
+        // Tendido del riel a la tira: la corriente va al revés, de B a A.
+        Assert.Equal(-branch, flows[secondBack], 5);
+        Assert.Equal(0, flows[idle], 9);
+    }
+}

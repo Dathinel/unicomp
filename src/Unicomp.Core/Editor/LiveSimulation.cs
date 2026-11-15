@@ -26,6 +26,12 @@ public sealed record SimulationSnapshot(double Time, bool Converged, CircuitNode
     public double Voltage(int node) => node == 0 ? 0 : NodeVoltages[node];
     public double? Voltage(PinRef pin) => Nodes.TryNode(pin, out int n) ? Voltage(n) : null;
     public double Current(string reference) => Currents.GetValueOrDefault(reference);
+
+    /// <summary>Corriente (A) que entra a cada componente por cada pin (<see cref="BranchCurrents.Pins"/>); un pin sin dato no aparece.</summary>
+    public IReadOnlyDictionary<PinRef, double> PinCurrents { get; init; } = new Dictionary<PinRef, double>();
+
+    /// <summary>Corriente (A) que entra al componente por el pin; null si no se conoce.</summary>
+    public double? PinCurrent(PinRef pin) => PinCurrents.TryGetValue(pin, out double amps) ? amps : null;
 }
 
 /// <summary>Lectura del multímetro: Ω solo con la simulación parada; A solo si las puntas abrazan un único componente de dos terminales.</summary>
@@ -166,7 +172,7 @@ public sealed class LiveSimulation(ComponentCatalog catalog) : IDisposable
                     Scope.Push([_scopeA is { } a ? sim.Simulator.Voltage(a) : 0, _scopeB is { } b ? sim.Simulator.Voltage(b) : 0]);
                 }
             }
-            return _snapshot = Capture(sim, converged);
+            return _snapshot = Capture(sim, converged) with { PinCurrents = BranchCurrents.Pins(_circuit, catalog, sim) };
         }
     }
 
