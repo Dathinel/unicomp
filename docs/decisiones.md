@@ -162,7 +162,7 @@ Una por número; no se borran, se marcan superadas.
   - Lo que F0 descubra que le falta al QEMU de lcgamboa se escribe en C en un fork propio (`Dathinel/qemu-unicomp`).
 - **Pendiente de Daniel:** el orden de las placas tras el ESP32 y si el módulo del ESP32 va dentro del instalador (`diseno-micros-fisica.md` §10).
 
-## D-017 (15-nov, propuesta): animación con la lógica de Blender, trabajo en grupo con anfitrión dentro de la app, y Mac y Linux con apps nativas sobre un motor compartido
+## D-017 (15-nov, aceptada por Daniel): animación con la lógica de Blender, trabajo en grupo con anfitrión dentro de la app, y Mac y Linux con apps nativas sobre un motor compartido
 
 - **Qué:**
   - **Animación** con el modelo de Blender (acciones, F-curves por canal, Hoja de claves, Curvas, marcadores, cámaras por marcador), en un panel inferior de Montaje y Mecánica, con el tiempo en *ticks* de Rodaje. Animaciones generadas (montaje paso a paso desde la guía, explosionado y ensamblado, giro, simulación grabada) que dejan claves editables. `montaje.json` v5 con la sección `animation`; la animación solo **lee** el resto (D-001).
@@ -184,3 +184,5 @@ Una por número; no se borran, se marcan superadas.
   - Rust en la cadena de compilación (`unicomp_p2p`) y su inventario de licencias.
   - Los relés públicos de iroh no garantizan servicio; un relé propio es opcional.
 - **Pendiente de Daniel:** si consigue un Mac y paga la cuota de Apple ya o Linux primero (`diseno-equipo-animacion-plataformas.md` §11).
+
+- **Aceptada por Daniel (15-nov):** la sala entre pares con iroh, igual que lo que se diseñó para Rodaje. Un cambio frente a la propuesta: iroh no entra como DLL dentro del proceso sino como **proceso aparte** (`unicomp-p2p`, en Rust), como en el diseño de Rodaje y como los módulos de QEMU: un fallo de red o del runtime de Rust no tumba la app, y el mismo ayudante puede compartirse con Rodaje (mismo código de invitación con la clave pública del anfitrión, sin cuentas ni puertos abiertos, relé de n0 por defecto y relé propio opcional). E5.1 se ajusta a eso. Mac o Linux primero: Linux primero (opción recomendada).
