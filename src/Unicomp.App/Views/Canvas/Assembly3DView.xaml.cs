@@ -48,8 +48,10 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
     private readonly Dictionary<string, GpuMesh> _meshes = [];
     // Por modelo: el hash del GLB con el que subió su malla (la misma clave que ThumbnailCache).
     private readonly Dictionary<string, string> _meshHashes = [];
-    // Por modelo: el cuerpo sin bandas y las cuatro bandas en blanco, para teñirlas con el valor propio de cada resistencia; null si el GLB no las separa.
+    // Por modelo: el cuerpo sin bandas y las cuatro o cinco bandas en blanco, para teñirlas con el valor propio de cada resistencia; null si el GLB no las separa.
     private readonly Dictionary<string, (GpuMesh Body, GpuMesh[] Bands)?> _banded = [];
+    // Por modelo: cuántas bandas trae su GLB (5 con nodo _Banda4, película metálica al 1 %); también lo pregunta el inspector.
+    private static readonly Dictionary<string, int> _bandCounts = new(StringComparer.Ordinal);
     // Por modelo y pata: el modelo sin la malla de esa pata (B9), con la caja y el color de la pata quitada para pintarla doblada como tubo.
     private readonly Dictionary<string, (GpuMesh Body, Aabb LegBox, Vector4 LegColor)> _legless = [];
     private Dictionary<string, string> _bent = [];
@@ -378,7 +380,20 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
         return new LoadedMesh(TriangleMesh.FromGlb(GlbReader.Read(glb)), GlbHash.Of(glb));
     }
 
-    /// <summary>Cuerpo y bandas de un modelo con nodos <c>_Banda0..3</c> (las resistencias de la biblioteca); las bandas suben blancas y se tiñen al pintar.</summary>
+    /// <summary>Cuántas bandas trae el modelo de la pieza: cinco si su GLB tiene un nodo <c>_Banda4</c> (resistencias de película metálica al 1 %), cuatro si no.</summary>
+    internal static int BandCountOf(ComponentDefinition definition)
+    {
+        if (!_bandCounts.TryGetValue(definition.Id, out int count))
+        {
+            count = definition.File is { } file
+                && GlbReader.Read(Path.Combine(EditorServices.LibraryDirectory, file)).Nodes.Any(n => ResistorBands.IsBandNode(n.Name, 4)) ? 5 : 4;
+            _bandCounts[definition.Id] = count;
+        }
+
+        return count;
+    }
+
+    /// <summary>Cuerpo y bandas de un modelo con nodos <c>_Banda0..3</c> (las resistencias de la biblioteca; <c>_Banda4</c> en las de cinco); las bandas suben blancas y se tiñen al pintar.</summary>
     private (GpuMesh Body, GpuMesh[] Bands)? BandedMeshFor(string id)
     {
         if (_banded.TryGetValue(id, out var cached))
@@ -391,7 +406,7 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
         if (definition.File is not null)
         {
             var glb = GlbReader.Read(Path.Combine(EditorServices.LibraryDirectory, definition.File));
-            var bands = Enumerable.Range(0, 4).Select(i => TriangleMesh.FromGlb(glb, n => ResistorBands.IsBandNode(n, i))).ToList();
+            var bands = Enumerable.Range(0, glb.Nodes.Any(n => ResistorBands.IsBandNode(n.Name, 4)) ? 5 : 4).Select(i => TriangleMesh.FromGlb(glb, n => ResistorBands.IsBandNode(n, i))).ToList();
             if (bands.All(b => b.Indices.Count > 0))
             {
                 parts = (_renderer!.Upload(TriangleMesh.FromGlb(glb, n => !ResistorBands.IsBandNode(n))),
@@ -524,20 +539,20 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
             }
 
             // Una resistencia con valor propio lleva las bandas de ese valor, no las del modelo (B6); con una pata doblada (B9) el modelo va sin esa pata, que se pinta como tubo con los cables.
-            var bands = instance.Ghost ? null : session.OwnBands(instance.Reference);
-            var parts = bands is null ? null : BandedMeshFor(instance.DefinitionId);
+            var parts = instance.Ghost ? null : BandedMeshFor(instance.DefinitionId);
+            var bands = parts is { } m ? session.OwnBands(instance.Reference, m.Bands.Length == 5) : null;
             if (!instance.Ghost && _bent.TryGetValue(instance.Reference, out string? bentPin))
             {
-                _renderer.Draw(LeglessFor(instance.DefinitionId, bentPin, parts is not null).Body, world, tint);
+                _renderer.Draw(LeglessFor(instance.DefinitionId, bentPin, bands is not null).Body, world, tint);
             }
             else
             {
-                _renderer.Draw(parts?.Body ?? MeshFor(instance.DefinitionId), world, tint);
+                _renderer.Draw(bands is not null ? parts!.Value.Body : MeshFor(instance.DefinitionId), world, tint);
             }
 
             if (parts is { } p && bands is not null)
             {
-                for (int i = 0; i < p.Bands.Length; i++)
+                for (int i = 0; i < Math.Min(p.Bands.Length, bands.Count); i++)
                 {
                     _renderer.Draw(p.Bands[i], world, tint * ThemeResources.Vector(ThemeResources.BandKey(bands[i]) + "Color"));
                 }
@@ -664,7 +679,8 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
         foreach (var (reference, pin, _) in session.BentLegs())
         {
             var definition = session.Views.Catalog.Get(session.Views.Circuit.Component(reference).DefinitionId);
-            var parts = LeglessFor(definition.Id, pin, session.OwnBands(reference) is not null && BandedMeshFor(definition.Id) is not null);
+            var banded = BandedMeshFor(definition.Id);
+            var parts = LeglessFor(definition.Id, pin, banded is { } m && session.OwnBands(reference, m.Bands.Length == 5) is not null);
             var route = session.LegRoute(reference, pin, parts.LegBox);
             tubes.Add((TubeMesh.Build(route, LegMesh.Radius, session.Selection.Contains(reference) ? SelectedTint * parts.LegColor : parts.LegColor), Vec3.Zero));
             _bent[reference] = pin;

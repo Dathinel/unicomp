@@ -22,7 +22,7 @@ namespace Unicomp.App.Views.Inspector;
 /// </summary>
 internal sealed partial class InspectorView : UserControl, IEditorView
 {
-    private const int BandCount = 4;
+    private const int BandCount = 5;
     private readonly Dictionary<TextBox, string> _shown = [];
     private readonly Border[] _bands = new Border[BandCount];
     private EditorServices? _services;
@@ -212,13 +212,17 @@ internal sealed partial class InspectorView : UserControl, IEditorView
         string value = InspectorFields.Common(pieces.Select(p => SymbolShapes.ValueText(p.Definition, p.Instance.Value)));
         ShowText(ValueBox, value);
         ValueBox.Visibility = InspectorFields.ShareMagnitude(pieces.Select(p => p.Definition)) ? Visibility.Visible : Visibility.Collapsed;
-        var bands = single ? ResistorBands.Of(pieces[0].Definition, pieces[0].Instance.Value) : null;
+        var bands = single ? ResistorBands.Of(pieces[0].Definition, pieces[0].Instance.Value, Canvas.Assembly3DView.BandCountOf(pieces[0].Definition) == 5) : null;
         BandsPanel.Visibility = BandsText.Visibility = bands is null ? Visibility.Collapsed : Visibility.Visible;
         if (bands is not null)
         {
             for (int i = 0; i < BandCount; i++)
             {
-                _bands[i].Background = ThemeResources.Brush(ThemeResources.BandKey(bands[i]) + "Brush");
+                _bands[i].Visibility = i < bands.Count ? Visibility.Visible : Visibility.Collapsed;
+                if (i < bands.Count)
+                {
+                    _bands[i].Background = ThemeResources.Brush(ThemeResources.BandKey(bands[i]) + "Brush");
+                }
             }
 
             BandsText.Text = string.Join(" · ", bands.Select(ResistorBands.Name));

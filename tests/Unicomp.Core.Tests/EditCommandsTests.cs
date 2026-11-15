@@ -155,6 +155,22 @@ public class EditCommandsTests
     }
 
     [Fact]
+    public void Resistor_bands_follow_the_five_band_code_of_metal_film()
+    {
+        // Película metálica al 1 %: tres cifras, multiplicador y tolerancia marrón (los de la estación meteorológica).
+        Assert.Equal([BandColor.Green, BandColor.Blue, BandColor.Black, BandColor.Brown, BandColor.Brown], ResistorBands.FromValue(5600, fiveBand: true));
+        Assert.Equal([BandColor.White, BandColor.Brown, BandColor.Black, BandColor.Black, BandColor.Brown], ResistorBands.FromValue(910, true));
+        Assert.Equal([BandColor.Brown, BandColor.Black, BandColor.Black, BandColor.Yellow, BandColor.Brown], ResistorBands.FromValue(1e6, true));
+        Assert.Equal([BandColor.Brown, BandColor.Black, BandColor.Black, BandColor.Gold, BandColor.Brown], ResistorBands.FromValue(10, true));
+        Assert.Equal([BandColor.Brown, BandColor.Black, BandColor.Black, BandColor.Black, BandColor.Brown], ResistorBands.FromValue(100, true));
+        Assert.Equal([BandColor.Yellow, BandColor.Violet, BandColor.Black, BandColor.Brown, BandColor.Brown], ResistorBands.FromValue(4700, true));
+        Assert.Equal([BandColor.Red, BandColor.Black, BandColor.Black, BandColor.Red, BandColor.Brown], ResistorBands.FromValue(20000, true));
+        Assert.Null(ResistorBands.FromValue(0.47, true));
+        var catalog = TestCatalog.Create();
+        Assert.Equal([BandColor.Orange, BandColor.Orange, BandColor.Black, BandColor.Black, BandColor.Brown], ResistorBands.Of(catalog.Get("resistencia_330"), null, fiveBand: true));
+    }
+
+    [Fact]
     public void Wire_color_policy_suggests_by_net_and_warns_on_red_to_ground()
     {
         Assert.Equal("rojo", WireColorPolicy.Suggest([PinRole.PowerOut, PinRole.Passive]));

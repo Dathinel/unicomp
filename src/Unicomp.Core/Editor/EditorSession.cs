@@ -530,9 +530,9 @@ public sealed class EditorSession
         Revision++;
     }
 
-    /// <summary>Bandas de una resistencia con valor propio (el GLB trae las del modelo del catálogo, que ya no valen); null si no es el caso.</summary>
-    public IReadOnlyList<BandColor>? OwnBands(string reference) =>
-        Views.Circuit.Component(reference) is { Value: not null } c && _catalog.Find(c.DefinitionId) is { } def ? ResistorBands.Of(def, c.Value) : null;
+    /// <summary>Bandas de una resistencia con valor propio (el GLB trae las del modelo del catálogo, que ya no valen); null si no es el caso. Con <paramref name="fiveBand"/>, el código de cinco (película metálica al 1 %).</summary>
+    public IReadOnlyList<BandColor>? OwnBands(string reference, bool fiveBand = false) =>
+        Views.Circuit.Component(reference) is { Value: not null } c && _catalog.Find(c.DefinitionId) is { } def ? ResistorBands.Of(def, c.Value, fiveBand) : null;
 
     /// <summary>Rótulo con el valor propio de cada pieza colocada cuyo valor no es el del modelo («4,7 kΩ» sobre su caja).</summary>
     public IEnumerable<(string Reference, string Text, Vec3 Position)> ValueLabels()
