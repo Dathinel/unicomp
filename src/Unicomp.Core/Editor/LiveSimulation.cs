@@ -23,6 +23,9 @@ public sealed record LedBurn(double Amps, double MaxAmps, double Volts, double M
 public sealed record SimulationSnapshot(double Time, bool Converged, CircuitNodes Nodes, IReadOnlyList<double> NodeVoltages,
     IReadOnlyDictionary<string, double> Currents, IReadOnlyDictionary<string, LedStatus> Leds, IReadOnlyDictionary<string, LedBurn> Burns, IReadOnlySet<string> Overheated)
 {
+    /// <summary>Avisos que solo se ven en marcha (un pin que pasa de su máximo al conmutar); quedan hasta Reiniciar.</summary>
+    public IReadOnlyList<CircuitWarning> Warnings { get; init; } = [];
+
     public double Voltage(int node) => node == 0 ? 0 : NodeVoltages[node];
     public double? Voltage(PinRef pin) => Nodes.TryNode(pin, out int n) ? Voltage(n) : null;
     public double Current(string reference) => Currents.GetValueOrDefault(reference);
@@ -66,6 +69,23 @@ public sealed class LiveSimulation(ComponentCatalog catalog) : IDisposable
     private volatile bool _running;
     private volatile bool _slow;
     private volatile SimulationSnapshot? _snapshot;
+    private PinWatch[] _watches = [];
+
+    /// <summary>Pin con tensión máxima: Run cuenta los pasos seguidos por encima (tres para no saltar con un pico numérico) y Peak queda retenido.</summary>
+    private sealed class PinWatch(PinRef pin, int node, int ground, double max)
+    {
+        public PinRef Pin => pin;
+        public double Max => max;
+        public double? Peak;
+        private int _run;
+
+        public void Check(Simulator sim)
+        {
+            double v = sim.Voltage(node) - sim.Voltage(ground);
+            if (v <= max + 0.1) { _run = 0; return; }
+            if (++_run >= 3) Peak = Math.Max(Peak ?? v, v);
+        }
+    }
 
     public bool Running => _running;
     public SimulationSnapshot? Snapshot => _snapshot;
@@ -185,12 +205,14 @@ public sealed class LiveSimulation(ComponentCatalog catalog) : IDisposable
             {
                 sim.Simulator.Step(Step);
                 converged &= sim.Simulator.Converged;
+                foreach (var w in _watches) w.Check(sim.Simulator);
                 if (scoped)
                 {
                     Scope.Push([_scopeA is { } a ? sim.Simulator.Voltage(a) : 0, _scopeB is { } b ? sim.Simulator.Voltage(b) : 0]);
                 }
             }
-            return _snapshot = Capture(sim, converged);
+            return _snapshot = Capture(sim, converged) with { Warnings = [.. _watches.Where(w => w.Peak is not null).Select(w =>
+                new CircuitWarning("SOBRETENSION_PIN", w.Pin.Component, $"El pin {w.Pin.Pin} de {w.Pin.Component} admite {w.Max:0.#} V y en marcha recibe {w.Peak:0.#} V", Severity.Error, w.Pin.Pin))] };
         }
     }
 
@@ -222,7 +244,18 @@ public sealed class LiveSimulation(ComponentCatalog catalog) : IDisposable
 
     private CircuitSimulation Ensure()
     {
-        if (_sim is null) { _sim = CircuitAnalysis.Simulation(_circuit, catalog); Rebuilds++; }
+        if (_sim is null)
+        {
+            _sim = CircuitAnalysis.Simulation(_circuit, catalog);
+            Rebuilds++;
+            var nodes = _sim.Nodes;
+            _watches = [.. _circuit.Components.SelectMany(c =>
+            {
+                var def = catalog.Get(c.DefinitionId);
+                int ground = def.Pins.FirstOrDefault(p => p.Role == PinRole.Ground) is { } g ? nodes.Node(new(c.Reference, g.Name)) : 0;
+                return def.Pins.Where(p => p.MaxVoltage is not null).Select(p => new PinWatch(new(c.Reference, p.Name), nodes.Node(new(c.Reference, p.Name)), ground, p.MaxVoltage!.Value));
+            })];
+        }
         return _sim;
     }
 

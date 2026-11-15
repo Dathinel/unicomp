@@ -129,12 +129,12 @@ public class EstacionMeteoTests(ITestOutputHelper output)
     }
 
     /// <summary>La estación con el módulo KY-024 del catálogo en lugar de sus piezas sueltas: solo queda fuera RH1, entre DO y el pad CURSOR.</summary>
-    private static Circuit.Circuit EstacionConKy024(double kmh)
+    private static Circuit.Circuit EstacionConKy024(double kmh, string supply = "U3.3V3")
     {
         var c = Estacion(comparador: Comparador.Ninguno);
         foreach (string r in new[] { "HALL", "R150", "RAO", "RV1", "RPU", "RLED", "LED2" }) c.Remove(r);
         c.Components.Add(new ComponentInstance("KY1", "KY-024", Stimulus: kmh));
-        foreach (var (a, b) in new[] { ("U3.3V3", "KY1.+"), ("U3.GND", "KY1.G"), ("U3.G34", "KY1.AO"), ("U3.G27", "KY1.DO"), ("RH1.2", "KY1.CURSOR") })
+        foreach (var (a, b) in new[] { (supply, "KY1.+"), ("U3.GND", "KY1.G"), ("U3.G34", "KY1.AO"), ("U3.G27", "KY1.DO"), ("RH1.2", "KY1.CURSOR") })
             c.Connect(GuideStep.ParsePin(a), GuideStep.ParsePin(b));
         return c;
     }
@@ -621,6 +621,26 @@ public class EstacionMeteoTests(ITestOutputHelper output)
         var nodes = CircuitAnalysis.Nodes(Estacion(), Catalog);
         Assert.Equal(nodes.Node(new("U3", "GND")), nodes.Node(new("U3", "GND_2")));
         Assert.Equal(nodes.Node(new("U3", "GND")), nodes.Node(new("U3", "GND_3")));
+    }
+
+    [Fact]
+    public void El_KY024_a_5V_con_DO_a_un_GPIO_avisa_en_marcha_aunque_en_reposo_no()
+    {
+        // En reposo DO está bajo; con viento sube a 5 V por el pull-up del módulo en cada imán.
+        var c = EstacionConKy024(20, "U3.5V");
+        Assert.DoesNotContain(CircuitAnalysis.Warnings(c, Catalog), w => w.Code == "SOBRETENSION_PIN");
+        using var live = new LiveSimulation(Catalog);
+        live.Set(c);
+        var warning = Assert.Single(live.Advance(0.2).Warnings);
+        Assert.Equal(("SOBRETENSION_PIN", "U3", "G27"), (warning.Code, warning.ComponentId, warning.PinId));
+        // Retenido: sin viento sigue ahí hasta Reiniciar.
+        live.SetStimulus("KY1", 0);
+        Assert.Single(live.Advance(0.1).Warnings);
+        live.Reset();
+        Assert.Empty(live.Advance(0.1).Warnings);
+        // A 3V3, como en la estación, no avisa.
+        live.Set(EstacionConKy024(150));
+        Assert.Empty(live.Advance(0.2).Warnings);
     }
 
     [Fact]
