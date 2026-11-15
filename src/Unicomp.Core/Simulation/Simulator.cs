@@ -12,9 +12,14 @@ public sealed class Simulator
     private DenseLu? _lu;
     private readonly Stamper _s = new();
     private double[] _work = [];
+    // Solución al entrar en Solve (lo que queda si nada converge) y ancla móvil de la continuación.
+    private double[] _entry = [];
+    private double[] _anchor = [];
     private bool _singular;
 
     internal bool MatrixDirty = true;
+    /// <summary>Sube cada vez que un elemento cambia de estado (Invalidate): el punto de operación repite hasta que se queda quieto.</summary>
+    internal int StateVersion;
     private bool _structureDirty = true;
 
     public IntegrationMethod Method { get; set; } = IntegrationMethod.BackwardEuler;
@@ -91,12 +96,36 @@ public sealed class Simulator
         _s.Matrix = new double[size * size];
         _s.Rhs = new double[size];
         _work = new double[size];
+        _entry = new double[size];
+        _anchor = new double[size];
         _lu = new DenseLu(size);
         _structureDirty = false;
         MatrixDirty = true;
     }
 
-    /// <summary>Avanza el circuito dt segundos. Si Newton no converge, reparte el paso en mitades (hasta <see cref="MaxSubdivisions"/> veces); <see cref="Converged"/> dice si todas las partes convergieron.</summary>
+    /// <summary>Punto de operación en continua (el .op de SPICE): condensadores abiertos, bobinas en corto y las fuentes en su valor del instante actual. Deja en esa solución el estado de C y L y el de los elementos que conmutan al aceptar el paso (latches, relés, recortes), repitiendo hasta que ninguno cambie; un oscilador no tiene punto fijo y se queda con la última vuelta. Sin llamarlo, el transitorio arranca de cero. Devuelve si convergió; si no, las tensiones quedan como estaban.</summary>
+    public bool OperatingPoint()
+    {
+        if (_structureDirty) Rebuild();
+        _s.Mode = AnalysisMode.OperatingPoint;
+        _s.Dt = 0;
+        _s.Time = Time;
+        for (int round = 0; round < 20; round++)
+        {
+            MatrixDirty = true;
+            Solve();
+            if (!Converged) break;
+            int version = StateVersion;
+            foreach (var e in _elements) e.Accept(_s);
+            if (StateVersion == version) break;
+        }
+        _s.Mode = AnalysisMode.Transient;
+        MatrixDirty = true;
+        _lastDt = -1;
+        return Converged;
+    }
+
+    /// <summary>Avanza el circuito dt segundos. Si Newton no converge ni de un salto ni por continuación, reparte el paso en mitades (hasta <see cref="MaxSubdivisions"/> veces); <see cref="Converged"/> dice si todas las partes convergieron. Un tramo que no converge deja las tensiones del anterior, nunca un iterado a medias.</summary>
     public void Step(double dt)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(dt);
@@ -114,14 +143,12 @@ public sealed class Simulator
     private void Step(double dt, int depth)
     {
         if (_structureDirty) Rebuild();
-        double[]? saved = depth < MaxSubdivisions && _hasNonlinear ? (double[])_s.X.Clone() : null;
         _s.Dt = dt;
         _s.Time = Time + dt;
         if (dt != _lastDt) { MatrixDirty = true; _lastDt = dt; }
         Solve();
-        if (!Converged && saved is not null)
+        if (!Converged && depth < MaxSubdivisions && _hasNonlinear)
         {
-            saved.CopyTo(_s.X, 0);
             Step(dt / 2, depth + 1);
             Step(dt / 2, depth + 1);
             return;
@@ -131,7 +158,7 @@ public sealed class Simulator
         Time += dt;
     }
 
-    /// <summary>Óhmetro: resistencia entre a y b con las fuentes apagadas, C abiertos y L en corto.</summary>
+    /// <summary>Óhmetro: resistencia entre a y b con las fuentes apagadas, C abiertos y L en corto. Se mide en pequeña señal alrededor de 0 V (una sola solución lineal): las uniones sin polarizar no conducen, como ante la tensión de prueba de un óhmetro real, y la lectura no tiene tope.</summary>
     public double MeasureResistance(int a, int b)
     {
         if (_structureDirty) Rebuild();
@@ -140,9 +167,16 @@ public sealed class Simulator
         double time = _s.Time, dt = _s.Dt;
         _s.Mode = AnalysisMode.Resistance;
         _s.Dt = 1;
-        MatrixDirty = true;
         const double test = 1e-3;
-        Solve(() => _s.CurrentFlow(b, a, test));
+        Array.Clear(_s.X);
+        Stamp(() => _s.CurrentFlow(b, a, test), 0);
+        _singular = !_lu!.Factor(_s.Matrix);
+        if (!_singular)
+        {
+            _s.Rhs.CopyTo(_s.X, 0);
+            _lu.Solve(_s.X);
+            _singular = !Finite(_s.X);
+        }
         double r = _singular ? double.NaN : Voltage(a, b) / test;
         saved.CopyTo(_s.X, 0);
         _s.Mode = AnalysisMode.Transient;
@@ -158,14 +192,16 @@ public sealed class Simulator
         return false;
     }
 
-    private void Stamp(Action? extraRhs)
+    /// <summary>Con hold &gt; 0 cada nodo queda además sujeto con esa conductancia a su tensión del ancla (continuación).</summary>
+    private void Stamp(Action? extraRhs, double hold)
     {
         Array.Clear(_s.Matrix);
         Array.Clear(_s.Rhs);
         foreach (var e in _elements) e.StampMatrix(_s);
-        int size = _s.Size;
-        for (int i = 0; i < _externalNodes - 1 + _internalNodes; i++) _s.Matrix[i * size + i] += Gmin;
+        int size = _s.Size, voltages = _externalNodes - 1 + _internalNodes;
+        for (int i = 0; i < voltages; i++) _s.Matrix[i * size + i] += Gmin + hold;
         foreach (var e in _elements) e.StampRhs(_s);
+        if (hold > 0) for (int i = 0; i < voltages; i++) _s.Rhs[i] += hold * _anchor[i];
         extraRhs?.Invoke();
     }
 
@@ -183,7 +219,7 @@ public sealed class Simulator
         return true;
     }
 
-    private void Solve(Action? extraRhs = null)
+    private void Solve()
     {
         if (_structureDirty) Rebuild();
         int size = _s.Size;
@@ -193,7 +229,7 @@ public sealed class Simulator
         {
             if (MatrixDirty)
             {
-                Stamp(extraRhs);
+                Stamp(null, 0);
                 if (!_lu!.Factor(_s.Matrix)) { Singular(); return; }
                 MatrixDirty = false;
             }
@@ -201,7 +237,6 @@ public sealed class Simulator
             {
                 Array.Clear(_s.Rhs);
                 foreach (var e in _elements) e.StampRhs(_s);
-                extraRhs?.Invoke();
             }
             _s.Rhs.CopyTo(_s.X, 0);
             _lu!.Solve(_s.X);
@@ -211,19 +246,57 @@ public sealed class Simulator
             return;
         }
 
+        _s.X.CopyTo(_entry, 0);
+        LastIterations = 0;
+        if (!Newton(0, MaxIterations) && !_singular && !Continuation())
+        {
+            _entry.CopyTo(_s.X, 0);
+            Converged = false;
+        }
+        // Los sellos y el estado de los elementos quedan en la solución final.
+        Stamp(null, 0);
+        MatrixDirty = true;
+    }
+
+    /// <summary>Continuación en pseudo-tiempo cuando Newton no llega de un salto: un disparador regenerativo sin capacidades cambia de rama y no hay camino continuo en la solución, pero sí en el tiempo. Cada nodo se sujeta con una conductancia a la solución anterior y se va soltando: es Euler implícito con la misma capacidad en todos los nodos y pasos de pseudo-tiempo crecientes, así que acaba en el equilibrio estable al que iría el circuito real.</summary>
+    private bool Continuation()
+    {
+        _entry.CopyTo(_s.X, 0);
+        _entry.CopyTo(_anchor, 0);
+        double hold = 1e-2;
+        // Paso de pseudo-tiempo adaptativo: crece (se suelta) solo si Newton llegó en pocas vueltas y encoge si no llegó; así cruza despacio el tramo regenerativo.
+        for (int n = 0; n < 300 && hold > 1e-11; n++)
+        {
+            int before = LastIterations;
+            if (Newton(hold, 20))
+            {
+                _s.X.CopyTo(_anchor, 0);
+                if (LastIterations - before <= 6) hold /= 4;
+                continue;
+            }
+            if (_singular || hold > 1e3) return false;
+            _anchor.CopyTo(_s.X, 0);
+            hold *= 4;
+        }
+        return hold <= 1e-11 && Newton(0, 50);
+    }
+
+    private bool Newton(double hold, int maxIterations)
+    {
+        int size = _s.Size;
         Converged = false;
         int voltages = _externalNodes - 1 + _internalNodes;
         var x = _work;
-        int budget = MaxIterations;
+        int budget = maxIterations;
         for (int it = 0; it < budget; it++)
         {
-            LastIterations = it + 1;
-            Stamp(extraRhs);
+            LastIterations++;
+            Stamp(null, hold);
             bool limited = AnyLimited();
-            if (!_lu!.Factor(_s.Matrix)) { Singular(); return; }
+            if (!_lu!.Factor(_s.Matrix)) { Singular(); return false; }
             _s.Rhs.CopyTo(x, 0);
             _lu.Solve(x);
-            if (!Finite(x)) { Singular(); return; }
+            if (!Finite(x)) { Singular(); return false; }
             double maxDelta = 0;
             bool clamped = false;
             for (int i = 0; i < size; i++)
@@ -238,12 +311,10 @@ public sealed class Simulator
                 if (scaled > maxDelta) maxDelta = scaled;
                 _s.X[i] += d;
             }
-            if (maxDelta < Tolerance && !limited) { Converged = true; break; }
+            if (maxDelta < Tolerance && !limited) { Converged = true; return true; }
             // Una vuelta recortada solo acerca los nodos a una fuente lejana (1000 V a 10 V por vuelta): no gasta presupuesto, hasta doblarlo.
-            if (clamped && budget < 2 * MaxIterations) budget++;
+            if (clamped && budget < 2 * maxIterations) budget++;
         }
-        // Los sellos y el estado de los elementos quedan en la solución final.
-        Stamp(extraRhs);
-        MatrixDirty = true;
+        return false;
     }
 }

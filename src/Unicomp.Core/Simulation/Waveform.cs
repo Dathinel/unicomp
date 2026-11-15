@@ -40,13 +40,16 @@ public sealed class Piecewise((double Time, double Value)[] points) : Waveform
     {
         if (points.Length == 0) return 0;
         if (t <= points[0].Time) return points[0].Value;
-        for (int i = 1; i < points.Length; i++)
+        if (t > points[^1].Time) return points[^1].Value;
+        // Búsqueda binaria del primer punto con tiempo >= t: una onda de archivo trae miles de puntos y se consulta en cada paso.
+        int lo = 0, hi = points.Length - 1;
+        while (hi - lo > 1)
         {
-            var (t1, v1) = points[i];
-            if (t > t1) continue;
-            var (t0, v0) = points[i - 1];
-            return t1 == t0 ? v1 : v0 + (v1 - v0) * (t - t0) / (t1 - t0);
+            int mid = (lo + hi) / 2;
+            if (points[mid].Time < t) lo = mid; else hi = mid;
         }
-        return points[^1].Value;
+        var (t0, v0) = points[lo];
+        var (t1, v1) = points[hi];
+        return t1 == t0 ? v1 : v0 + (v1 - v0) * (t - t0) / (t1 - t0);
     }
 }

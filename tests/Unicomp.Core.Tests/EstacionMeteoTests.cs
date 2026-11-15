@@ -283,7 +283,7 @@ public class EstacionMeteoTests(ITestOutputHelper output)
         Assert.Equal(hz, p.ScopeHz!.Value, hz * 0.002);
     }
 
-    [Theory(Skip = "PENDIENTE: con paso de 10 µs el 393 discreto (regenerativo y sin capacidades: Bjt no tiene Cje/Cjc) no converge al conmutar (7 pasos a 20 km/h, 24 a 150) y el paso sin converger se acepta igual (Simulator.cs:129-131). 150 km/h: DO llega a 8,29 V en un circuito de 3,3 V, f = 114,46 Hz (+0,67 %), ancho 0,77 ms y 6,5 ms de reloj por paso; 20 km/h: pico de 3,45 V, f y ancho bien (15,155 Hz, 5,42 ms).")]
+    [Theory]
     [InlineData("hall_20kmh.txt", 15.16, 5.41)]
     [InlineData("hall_150kmh.txt", 113.7, 0.72)]
     public void Ky024_pulsos_con_paso_de_10_microsegundos_sin_picos_ni_pasos_sin_converger(string archivo, double hz, double anchoMs)
@@ -296,7 +296,7 @@ public class EstacionMeteoTests(ITestOutputHelper output)
         Assert.InRange(p.DoAlto, 3.27, 3.37);
     }
 
-    [Fact(Skip = "PENDIENTE: a 20 km/h con el paso de fábrica 5 pasos no convergen en los flancos (ninguno a 150 km/h); los valores salen bien, pero la instantánea queda marcada como no convergida.")]
+    [Fact]
     public void Ky024_a_20_kmh_convergen_todos_los_pasos_con_el_paso_de_fabrica()
     {
         Assert.Equal(0, Transitorio(Onda("hall_20kmh.txt", Reposo), LiveSimulation.StepSeconds, Comparador.Discreto).SinConverger);
@@ -368,7 +368,7 @@ public class EstacionMeteoTests(ITestOutputHelper output)
         Assert.Equal(0, sim.Simulator.Voltage(sim.Nodes.Node(new("U3", "G36"))), 1e-9);
     }
 
-    [Fact(Skip = "PENDIENTE: con cualquier pieza no lineal en el circuito el óhmetro no pasa de 2 MΩ: la corriente de prueba es 1 mA (Simulator.cs:144) y Newton recorta 10 V por vuelta con 200 vueltas de tope (Simulator.cs:232-243). Un GPIO al aire, 4,7 MΩ y 10 MΩ leen 2,00 MΩ; en un circuito lineal lee bien.")]
+    [Fact]
     public void El_ohmetro_lee_un_GPIO_al_aire_como_abierto()
     {
         var sim = CircuitAnalysis.Simulation(Estacion(), Catalog);

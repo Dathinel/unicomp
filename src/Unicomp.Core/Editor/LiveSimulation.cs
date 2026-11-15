@@ -75,6 +75,8 @@ public sealed class LiveSimulation(ComponentCatalog catalog) : IDisposable
     public double Speed { get; set; } = 1;
     /// <summary>El último tramo del hilo tardó más de 16 ms de reloj: la barra de estado lo dice en color de aviso.</summary>
     public bool Slow => _slow;
+    /// <summary>Tras armar (Set, Reset, una edición) la marcha arranca en su punto de operación de continua: condensadores ya cargados y cada nodo en su reposo, como «Initial DC solution» de Proteus. Con false arranca de cero y se ve la carga desde el instante de encender.</summary>
+    public bool StartAtOperatingPoint { get; set; } = true;
     /// <summary>Veces que se armó un Simulator: la prueba de C3 exige que pulsar o girar no lo suba.</summary>
     public int Rebuilds { get; private set; }
 
@@ -146,6 +148,8 @@ public sealed class LiveSimulation(ComponentCatalog catalog) : IDisposable
         lock (_gate)
         {
             var sim = Ensure();
+            // El punto de operación es el primer instante de la marcha: parado y sin haber corrido, el multímetro sigue sin corriente.
+            if (StartAtOperatingPoint && sim.Simulator.Time == 0) sim.Simulator.OperatingPoint();
             int steps = Math.Max(1, (int)Math.Round(seconds / Step));
             bool converged = true;
             bool scoped = _scopeA is not null || _scopeB is not null;

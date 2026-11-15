@@ -18,7 +18,7 @@ public class VoltageSource(int positive, int negative, Waveform waveform) : Elem
 
     internal override void StampRhs(Stamper s)
     {
-        if (s.Mode == AnalysisMode.Transient) s.BranchRhs(Branch, Waveform.Value(s.Time));
+        if (s.Mode != AnalysisMode.Resistance) s.BranchRhs(Branch, Waveform.Value(s.Time));
     }
 
     internal override void Accept(Stamper s)
@@ -43,7 +43,7 @@ public sealed class CurrentSource(int from, int to, Waveform waveform) : Element
 
     internal override void StampRhs(Stamper s)
     {
-        if (s.Mode == AnalysisMode.Transient) s.CurrentFlow(Nodes[0], Nodes[1], Waveform.Value(s.Time));
+        if (s.Mode != AnalysisMode.Resistance) s.CurrentFlow(Nodes[0], Nodes[1], Waveform.Value(s.Time));
     }
 
     internal override void Accept(Stamper s)
