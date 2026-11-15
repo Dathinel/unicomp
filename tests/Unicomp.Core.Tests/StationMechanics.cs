@@ -94,16 +94,16 @@ internal static class StationMechanics
         };
 
         private static ProfilePath Path(Layer layer, bool closed, IEnumerable<P2> pts) =>
-            new(layer, closed, [.. Clean(pts).Select(p => new ProfileVertex(p.X.Expr(), p.Y.Expr()))]);
+            new(layer, closed, [.. Clean(pts, closed).Select(p => new ProfileVertex(p.X.Expr(), p.Y.Expr()))]);
     }
 
     /// <summary>limpiar() de mecanica.py: sin repetidos ni intermedios colineales (con T = 3, que es como lo evalúa el script).</summary>
-    private static List<P2> Clean(IEnumerable<P2> pts)
+    private static List<P2> Clean(IEnumerable<P2> pts, bool closed)
     {
         var o = new List<P2>();
         foreach (var p in pts)
             if (o.Count == 0 || Math.Abs(p.X.At(3) - o[^1].X.At(3)) + Math.Abs(p.Y.At(3) - o[^1].Y.At(3)) > 1e-6 || p.X.B != o[^1].X.B || p.Y.B != o[^1].Y.B) o.Add(p);
-        if (o.Count > 1 && o[0] == o[^1]) o.RemoveAt(o.Count - 1);
+        if (closed && o.Count > 1 && o[0] == o[^1]) o.RemoveAt(o.Count - 1);
         return o;
     }
 

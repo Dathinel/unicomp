@@ -279,4 +279,14 @@ public class StationMechanicsTests
         using var read = File.OpenRead(path);
         Assert.Equal(json, AssemblyJson.Write(UnicompFile.Load(read)));
     }
+
+    /// <summary>Con UNICOMP_MECANICA_SALIDA, deja las salidas de las dos casetas en esa carpeta para mirarlas (prueba de desarrollo).</summary>
+    [Fact]
+    public void Writes_the_station_outputs_when_asked()
+    {
+        if (Environment.GetEnvironmentVariable("UNICOMP_MECANICA_SALIDA") is not { Length: > 0 } dir) return;
+        Export(StationMechanics.Mdf()).Write(Path.Combine(dir, "mdf"));
+        Export(StationMechanics.Cardboard()).Write(Path.Combine(dir, "carton"));
+        Assert.True(File.Exists(Path.Combine(dir, "carton", "plantillas.pdf")));
+    }
 }
