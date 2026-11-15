@@ -100,6 +100,9 @@ public sealed class CircuitViews(ComponentCatalog catalog, Assembly assembly)
     /// <summary>Cursor del potenciómetro (0 = pin 1, 1 = pin 3); un paso de deshacer por giro con la rueda (C3).</summary>
     public void SetPosition(string reference, double position) => Edit($"girar {reference}", false, () => Replace(reference, c => c with { Position = Math.Clamp(position, 0, 1) }));
 
+    /// <summary>Valor de la magnitud de un sensor (°C, lx, km/h…): un paso de deshacer por cambio.</summary>
+    public void SetStimulus(string reference, double stimulus) => Edit($"estímulo de {reference}", false, () => Replace(reference, c => c with { Stimulus = stimulus }));
+
     public void MoveSymbol(string reference, Point2 position) => Edit($"mover {reference}", false, visual: true, apply: () => Schematic.Place(Symbol(reference) with { Position = position }));
 
     /// <summary>Referencia y valor del símbolo desplazados desde su ancla (arrastre de la etiqueta); null los devuelve al ancla.</summary>
@@ -123,7 +126,7 @@ public sealed class CircuitViews(ComponentCatalog catalog, Assembly assembly)
             {
                 var reference = Circuit.NewReference(Catalog.Get(item.DefinitionId).ReferencePrefix);
                 references.Add(reference);
-                Circuit.Components.Add(new ComponentInstance(reference, item.DefinitionId, item.Value, Notes: item.Notes, LegSpan: item.LegSpan));
+                Circuit.Components.Add(new ComponentInstance(reference, item.DefinitionId, item.Value, Notes: item.Notes, LegSpan: item.LegSpan, Position: item.Cursor, Stimulus: item.Stimulus));
                 Schematic.Place(new SymbolPlacement(reference, new Point2(item.Position.X + offset.X, item.Position.Y + offset.Y), item.Rotation, item.Mirrored, item.LabelOffset));
             }
             foreach (var w in clipboard.Wires) Circuit.Connect(new PinRef(references[w.A], w.PinA), new PinRef(references[w.B], w.PinB), w.Color);

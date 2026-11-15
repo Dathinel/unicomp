@@ -1,0 +1,3610 @@
+{
+ "version": 2,
+ "generated": "2026-11-11 19:12",
+ "origin": "Blender 5.1.2",
+ "components": [
+  {
+   "id": "LM358",
+   "name": "LM358",
+   "category": "basicos",
+   "referencePrefix": "U",
+   "pins": [
+    {
+     "name": "1",
+     "kind": "Leg",
+     "position": {
+      "x": -0.00381,
+      "y": -0.0035,
+      "z": 0.00381
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Output"
+    },
+    {
+     "name": "2",
+     "kind": "Leg",
+     "position": {
+      "x": -0.00127,
+      "y": -0.0035,
+      "z": 0.00381
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Input",
+     "maxVoltage": 32
+    },
+    {
+     "name": "3",
+     "kind": "Leg",
+     "position": {
+      "x": 0.00127,
+      "y": -0.0035,
+      "z": 0.00381
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Input",
+     "maxVoltage": 32
+    },
+    {
+     "name": "4",
+     "kind": "Leg",
+     "position": {
+      "x": 0.00381,
+      "y": -0.0035,
+      "z": 0.00381
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Ground"
+    },
+    {
+     "name": "5",
+     "kind": "Leg",
+     "position": {
+      "x": 0.00381,
+      "y": -0.0035,
+      "z": -0.00381
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Input",
+     "maxVoltage": 32
+    },
+    {
+     "name": "6",
+     "kind": "Leg",
+     "position": {
+      "x": 0.00127,
+      "y": -0.0035,
+      "z": -0.00381
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Input",
+     "maxVoltage": 32
+    },
+    {
+     "name": "7",
+     "kind": "Leg",
+     "position": {
+      "x": -0.00127,
+      "y": -0.0035,
+      "z": -0.00381
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Output"
+    },
+    {
+     "name": "8",
+     "kind": "Leg",
+     "position": {
+      "x": -0.00381,
+      "y": -0.0035,
+      "z": -0.00381
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "PowerIn",
+     "maxVoltage": 32
+    }
+   ],
+   "electrical": {
+    "model": "Module",
+    "value": 0,
+    "maxVoltage": 0,
+    "maxCurrent": 0,
+    "polarized": false,
+    "pnp": false,
+    "zener": false,
+    "behavior": "opamp",
+    "params": {
+     "vos": 0.002,
+     "ib": 4.5e-08,
+     "dropHi": 0.9755,
+     "dropLo": -0.0197,
+     "knee": 0.02585,
+     "gbw": 1000000.0,
+     "slew": 630000.0,
+     "iq": 0.0007,
+     "rout": 17.5,
+     "iab": 3.84e-05,
+     "isc": 0.04,
+     "isink": 0.02,
+     "iclamp": 0.0001,
+     "vpair": 0.05165
+    }
+   },
+   "symbol": {
+    "kind": "Module"
+   },
+   "footprint": {
+    "pitchMeters": 0.00254,
+    "pins": [
+     {
+      "pin": "1",
+      "columnOffset": 0,
+      "rowOffset": 0
+     },
+     {
+      "pin": "2",
+      "columnOffset": 1,
+      "rowOffset": 0
+     },
+     {
+      "pin": "3",
+      "columnOffset": 2,
+      "rowOffset": 0
+     },
+     {
+      "pin": "4",
+      "columnOffset": 3,
+      "rowOffset": 0
+     },
+     {
+      "pin": "5",
+      "columnOffset": 3,
+      "rowOffset": 3
+     },
+     {
+      "pin": "6",
+      "columnOffset": 2,
+      "rowOffset": 3
+     },
+     {
+      "pin": "7",
+      "columnOffset": 1,
+      "rowOffset": 3
+     },
+     {
+      "pin": "8",
+      "columnOffset": 0,
+      "rowOffset": 3
+     }
+    ]
+   },
+   "file": "basicos/LM358.glb",
+   "description": "CI LM358 en DIP-8 (9,9 x 6,4): 8 patas a paso 2,54 entre filas 7,62, muesca hacia -y, punto marca el pin 1 (abajo a la izquierda mirando la muesca).",
+   "inferred": false,
+   "sizeMm": [
+    9.9,
+    8.4,
+    10.8
+   ],
+   "minMm": [
+    -4.9,
+    -4.3,
+    -3.5
+   ],
+   "anchors": [],
+   "pivots": [],
+   "properties": {},
+   "bonds": null,
+   "package": "Dip",
+   "bytes": 61772,
+   "aliases": [
+    "amplificador operacional",
+    "opamp",
+    "integrado"
+   ]
+  },
+  {
+   "id": "Resistencia_10k",
+   "name": "Resistencia 10k",
+   "category": "basicos",
+   "referencePrefix": "R",
+   "pins": [
+    {
+     "name": "1",
+     "kind": "Leg",
+     "position": {
+      "x": -0.00508,
+      "y": -0.008,
+      "z": 0.0
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "2",
+     "kind": "Leg",
+     "position": {
+      "x": 0.00508,
+      "y": -0.008,
+      "z": 0.0
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     }
+    }
+   ],
+   "electrical": {
+    "model": "Resistor",
+    "value": 10000.0,
+    "maxVoltage": 0,
+    "maxCurrent": 0,
+    "polarized": false,
+    "pnp": false,
+    "zener": false
+   },
+   "symbol": {
+    "kind": "Resistor"
+   },
+   "footprint": {
+    "pitchMeters": 0.00254,
+    "pins": [
+     {
+      "pin": "1",
+      "columnOffset": 0,
+      "rowOffset": 0
+     },
+     {
+      "pin": "2",
+      "columnOffset": 4,
+      "rowOffset": 0
+     }
+    ]
+   },
+   "file": "basicos/Resistencia_10k.glb",
+   "description": "Resistencia 10k Ω 1/4 W carbón: cuerpo Ø2,4 x 6,3 beige, bandas cafe negro naranja dorado (leídas desde -x), patas Ø0,55 dobladas a 90°, paso 10,16 entre puntas, cuerpo a 3 mm sobre z=0 (origen = plano de montaje). Pines 1 (-x) y 2 (+x) en la punta, 8 mm bajo el plano [largo bajo el plano inferido: pata cortada]; asiento_mm=8.",
+   "inferred": true,
+   "sizeMm": [
+    11.2,
+    2.5,
+    12.3
+   ],
+   "minMm": [
+    -5.6,
+    -1.3,
+    -8.0
+   ],
+   "anchors": [],
+   "pivots": [],
+   "properties": {
+    "asiento_mm": 8.0
+   },
+   "bonds": null,
+   "package": "Other",
+   "bytes": 78476,
+   "aliases": null
+  },
+  {
+   "id": "Resistencia_1k",
+   "name": "Resistencia 1k",
+   "category": "basicos",
+   "referencePrefix": "R",
+   "pins": [
+    {
+     "name": "1",
+     "kind": "Leg",
+     "position": {
+      "x": -0.00508,
+      "y": -0.008,
+      "z": 0.0
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "2",
+     "kind": "Leg",
+     "position": {
+      "x": 0.00508,
+      "y": -0.008,
+      "z": 0.0
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     }
+    }
+   ],
+   "electrical": {
+    "model": "Resistor",
+    "value": 1000.0,
+    "maxVoltage": 0,
+    "maxCurrent": 0,
+    "polarized": false,
+    "pnp": false,
+    "zener": false
+   },
+   "symbol": {
+    "kind": "Resistor"
+   },
+   "footprint": {
+    "pitchMeters": 0.00254,
+    "pins": [
+     {
+      "pin": "1",
+      "columnOffset": 0,
+      "rowOffset": 0
+     },
+     {
+      "pin": "2",
+      "columnOffset": 4,
+      "rowOffset": 0
+     }
+    ]
+   },
+   "file": "basicos/Resistencia_1k.glb",
+   "description": "Resistencia 1k Ω 1/4 W carbón: cuerpo Ø2,4 x 6,3 beige, bandas cafe negro rojo dorado (leídas desde -x), patas Ø0,55 dobladas a 90°, paso 10,16 entre puntas, cuerpo a 3 mm sobre z=0 (origen = plano de montaje). Pines 1 (-x) y 2 (+x) en la punta, 8 mm bajo el plano [largo bajo el plano inferido: pata cortada]; asiento_mm=8.",
+   "inferred": true,
+   "sizeMm": [
+    11.2,
+    2.5,
+    12.3
+   ],
+   "minMm": [
+    -5.6,
+    -1.3,
+    -8.0
+   ],
+   "anchors": [],
+   "pivots": [],
+   "properties": {
+    "asiento_mm": 8.0
+   },
+   "bonds": null,
+   "package": "Other",
+   "bytes": 78460,
+   "aliases": null
+  },
+  {
+   "id": "Resistencia_1M",
+   "name": "Resistencia 1M",
+   "category": "basicos",
+   "referencePrefix": "R",
+   "pins": [
+    {
+     "name": "1",
+     "kind": "Leg",
+     "position": {
+      "x": -0.00508,
+      "y": -0.008,
+      "z": 0.0
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "2",
+     "kind": "Leg",
+     "position": {
+      "x": 0.00508,
+      "y": -0.008,
+      "z": 0.0
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     }
+    }
+   ],
+   "electrical": {
+    "model": "Resistor",
+    "value": 1000000.0,
+    "maxVoltage": 0,
+    "maxCurrent": 0,
+    "polarized": false,
+    "pnp": false,
+    "zener": false
+   },
+   "symbol": {
+    "kind": "Resistor"
+   },
+   "footprint": {
+    "pitchMeters": 0.00254,
+    "pins": [
+     {
+      "pin": "1",
+      "columnOffset": 0,
+      "rowOffset": 0
+     },
+     {
+      "pin": "2",
+      "columnOffset": 4,
+      "rowOffset": 0
+     }
+    ]
+   },
+   "file": "basicos/Resistencia_1M.glb",
+   "description": "Resistencia 1M Ω 1/4 W carbón: cuerpo Ø2,4 x 6,3 beige, bandas cafe negro verde dorado (leídas desde -x), patas Ø0,55 dobladas a 90°, paso 10,16 entre puntas, cuerpo a 3 mm sobre z=0 (origen = plano de montaje). Pines 1 (-x) y 2 (+x) en la punta, 8 mm bajo el plano [largo bajo el plano inferido: pata cortada]; asiento_mm=8.",
+   "inferred": true,
+   "sizeMm": [
+    11.2,
+    2.5,
+    12.3
+   ],
+   "minMm": [
+    -5.6,
+    -1.3,
+    -8.0
+   ],
+   "anchors": [],
+   "pivots": [],
+   "properties": {
+    "asiento_mm": 8.0
+   },
+   "bonds": null,
+   "package": "Other",
+   "bytes": 78444,
+   "aliases": null
+  },
+  {
+   "id": "Resistencia_4k7",
+   "name": "Resistencia 4k7",
+   "category": "basicos",
+   "referencePrefix": "R",
+   "pins": [
+    {
+     "name": "1",
+     "kind": "Leg",
+     "position": {
+      "x": -0.00508,
+      "y": -0.008,
+      "z": 0.0
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "2",
+     "kind": "Leg",
+     "position": {
+      "x": 0.00508,
+      "y": -0.008,
+      "z": 0.0
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     }
+    }
+   ],
+   "electrical": {
+    "model": "Resistor",
+    "value": 4700.0,
+    "maxVoltage": 0,
+    "maxCurrent": 0,
+    "polarized": false,
+    "pnp": false,
+    "zener": false
+   },
+   "symbol": {
+    "kind": "Resistor"
+   },
+   "footprint": {
+    "pitchMeters": 0.00254,
+    "pins": [
+     {
+      "pin": "1",
+      "columnOffset": 0,
+      "rowOffset": 0
+     },
+     {
+      "pin": "2",
+      "columnOffset": 4,
+      "rowOffset": 0
+     }
+    ]
+   },
+   "file": "basicos/Resistencia_4k7.glb",
+   "description": "Resistencia 4k7 Ω 1/4 W carbón: cuerpo Ø2,4 x 6,3 beige, bandas amarillo violeta rojo dorado (leídas desde -x), patas Ø0,55 dobladas a 90°, paso 10,16 entre puntas, cuerpo a 3 mm sobre z=0 (origen = plano de montaje). Pines 1 (-x) y 2 (+x) en la punta, 8 mm bajo el plano [largo bajo el plano inferido: pata cortada]; asiento_mm=8.",
+   "inferred": true,
+   "sizeMm": [
+    11.2,
+    2.5,
+    12.3
+   ],
+   "minMm": [
+    -5.6,
+    -1.3,
+    -8.0
+   ],
+   "anchors": [],
+   "pivots": [],
+   "properties": {
+    "asiento_mm": 8.0
+   },
+   "bonds": null,
+   "package": "Other",
+   "bytes": 78492,
+   "aliases": null
+  },
+  {
+   "id": "Resistencia_100",
+   "name": "Resistencia 100",
+   "category": "basicos",
+   "referencePrefix": "R",
+   "pins": [
+    {
+     "name": "1",
+     "kind": "Leg",
+     "position": {
+      "x": -0.00508,
+      "y": -0.008,
+      "z": 0.0
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "2",
+     "kind": "Leg",
+     "position": {
+      "x": 0.00508,
+      "y": -0.008,
+      "z": 0.0
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     }
+    }
+   ],
+   "electrical": {
+    "model": "Resistor",
+    "value": 100.0,
+    "maxVoltage": 0,
+    "maxCurrent": 0,
+    "polarized": false,
+    "pnp": false,
+    "zener": false
+   },
+   "symbol": {
+    "kind": "Resistor"
+   },
+   "footprint": {
+    "pitchMeters": 0.00254,
+    "pins": [
+     {
+      "pin": "1",
+      "columnOffset": 0,
+      "rowOffset": 0
+     },
+     {
+      "pin": "2",
+      "columnOffset": 4,
+      "rowOffset": 0
+     }
+    ]
+   },
+   "file": "basicos/Resistencia_100.glb",
+   "description": "Resistencia 100 Ω 1/4 W carbón: cuerpo Ø2,4 x 6,3 beige, bandas cafe negro cafe dorado (leídas desde -x), patas Ø0,55 dobladas a 90°, paso 10,16 entre puntas, cuerpo a 3 mm sobre z=0 (origen = plano de montaje). Pines 1 (-x) y 2 (+x) en la punta, 8 mm bajo el plano [largo bajo el plano inferido: pata cortada]; asiento_mm=8.",
+   "inferred": true,
+   "sizeMm": [
+    11.2,
+    2.5,
+    12.3
+   ],
+   "minMm": [
+    -5.6,
+    -1.3,
+    -8.0
+   ],
+   "anchors": [],
+   "pivots": [],
+   "properties": {
+    "asiento_mm": 8.0
+   },
+   "bonds": null,
+   "package": "Other",
+   "bytes": 78280,
+   "aliases": null
+  },
+  {
+   "id": "Ceramico_100nF",
+   "name": "Ceramico 100nF",
+   "category": "basicos",
+   "referencePrefix": "C",
+   "pins": [
+    {
+     "name": "1",
+     "kind": "Leg",
+     "position": {
+      "x": -0.00127,
+      "y": -0.005,
+      "z": 0.0
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "2",
+     "kind": "Leg",
+     "position": {
+      "x": 0.00127,
+      "y": -0.005,
+      "z": 0.0
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     }
+    }
+   ],
+   "electrical": {
+    "model": "Capacitor",
+    "value": 1e-07,
+    "maxVoltage": 50,
+    "maxCurrent": 0,
+    "polarized": false,
+    "pnp": false,
+    "zener": false
+   },
+   "symbol": {
+    "kind": "Capacitor"
+   },
+   "footprint": {
+    "pitchMeters": 0.00254,
+    "pins": [
+     {
+      "pin": "1",
+      "columnOffset": 0,
+      "rowOffset": 0
+     },
+     {
+      "pin": "2",
+      "columnOffset": 1,
+      "rowOffset": 0
+     }
+    ]
+   },
+   "file": "basicos/Ceramico_100nF.glb",
+   "description": "Condensador cerámico de disco 100 nF ('104' en la cara -y): disco 5 x 3.5 x 2,5 naranja, patas Ø0,5 paso 2,54 que bajan 5 mm bajo el origen (origen = base del disco); pines 1 (-x) y 2 (+x) en la punta, dir -z.",
+   "inferred": false,
+   "sizeMm": [
+    5.0,
+    2.5,
+    8.5
+   ],
+   "minMm": [
+    -2.5,
+    -1.3,
+    -5.0
+   ],
+   "anchors": [],
+   "pivots": [],
+   "properties": {},
+   "bonds": null,
+   "package": "Other",
+   "bytes": 17344,
+   "aliases": [
+    "condensador",
+    "cerámico"
+   ]
+  },
+  {
+   "id": "ESP32_DevKit_38P",
+   "name": "ESP32 DevKit 38P",
+   "category": "micros",
+   "referencePrefix": "U",
+   "pins": [
+    {
+     "name": "3V3",
+     "kind": "Male",
+     "position": {
+      "x": -0.02286,
+      "y": -0.0085,
+      "z": 0.0127
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "PowerOut",
+     "nominalVoltage": 3.3,
+     "maxCurrent": 0.5
+    },
+    {
+     "name": "5V",
+     "kind": "Male",
+     "position": {
+      "x": 0.02286,
+      "y": -0.0085,
+      "z": 0.0127
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "PowerOut",
+     "maxVoltage": 5.5,
+     "nominalVoltage": 5,
+     "maxCurrent": 0.5
+    },
+    {
+     "name": "CLK",
+     "kind": "Male",
+     "position": {
+      "x": 0.02286,
+      "y": -0.0085,
+      "z": -0.0127
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 3.3
+    },
+    {
+     "name": "CMD",
+     "kind": "Male",
+     "position": {
+      "x": 0.02032,
+      "y": -0.0085,
+      "z": 0.0127
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 3.3
+    },
+    {
+     "name": "EN",
+     "kind": "Male",
+     "position": {
+      "x": -0.02032,
+      "y": -0.0085,
+      "z": 0.0127
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Input",
+     "maxVoltage": 3.3
+    },
+    {
+     "name": "G0",
+     "kind": "Male",
+     "position": {
+      "x": 0.01016,
+      "y": -0.0085,
+      "z": -0.0127
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 3.3,
+     "adc": true
+    },
+    {
+     "name": "G12",
+     "kind": "Male",
+     "position": {
+      "x": 0.00762,
+      "y": -0.0085,
+      "z": 0.0127
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 3.3,
+     "adc": true
+    },
+    {
+     "name": "G13",
+     "kind": "Male",
+     "position": {
+      "x": 0.0127,
+      "y": -0.0085,
+      "z": 0.0127
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 3.3,
+     "adc": true
+    },
+    {
+     "name": "G14",
+     "kind": "Male",
+     "position": {
+      "x": 0.00508,
+      "y": -0.0085,
+      "z": 0.0127
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 3.3,
+     "adc": true
+    },
+    {
+     "name": "G15",
+     "kind": "Male",
+     "position": {
+      "x": 0.01524,
+      "y": -0.0085,
+      "z": -0.0127
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 3.3,
+     "adc": true
+    },
+    {
+     "name": "G16",
+     "kind": "Male",
+     "position": {
+      "x": 0.00508,
+      "y": -0.0085,
+      "z": -0.0127
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 3.3
+    },
+    {
+     "name": "G17",
+     "kind": "Male",
+     "position": {
+      "x": 0.00254,
+      "y": -0.0085,
+      "z": -0.0127
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 3.3
+    },
+    {
+     "name": "G18",
+     "kind": "Male",
+     "position": {
+      "x": -0.00254,
+      "y": -0.0085,
+      "z": -0.0127
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 3.3
+    },
+    {
+     "name": "G19",
+     "kind": "Male",
+     "position": {
+      "x": -0.00508,
+      "y": -0.0085,
+      "z": -0.0127
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 3.3
+    },
+    {
+     "name": "G2",
+     "kind": "Male",
+     "position": {
+      "x": 0.0127,
+      "y": -0.0085,
+      "z": -0.0127
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 3.3,
+     "adc": true
+    },
+    {
+     "name": "G21",
+     "kind": "Male",
+     "position": {
+      "x": -0.01016,
+      "y": -0.0085,
+      "z": -0.0127
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 3.3
+    },
+    {
+     "name": "G22",
+     "kind": "Male",
+     "position": {
+      "x": -0.01778,
+      "y": -0.0085,
+      "z": -0.0127
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 3.3
+    },
+    {
+     "name": "G23",
+     "kind": "Male",
+     "position": {
+      "x": -0.02032,
+      "y": -0.0085,
+      "z": -0.0127
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 3.3
+    },
+    {
+     "name": "G25",
+     "kind": "Male",
+     "position": {
+      "x": -0.00254,
+      "y": -0.0085,
+      "z": 0.0127
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 3.3,
+     "adc": true
+    },
+    {
+     "name": "G26",
+     "kind": "Male",
+     "position": {
+      "x": 0.0,
+      "y": -0.0085,
+      "z": 0.0127
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 3.3,
+     "adc": true
+    },
+    {
+     "name": "G27",
+     "kind": "Male",
+     "position": {
+      "x": 0.00254,
+      "y": -0.0085,
+      "z": 0.0127
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 3.3,
+     "adc": true
+    },
+    {
+     "name": "G32",
+     "kind": "Male",
+     "position": {
+      "x": -0.00762,
+      "y": -0.0085,
+      "z": 0.0127
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 3.3,
+     "adc": true
+    },
+    {
+     "name": "G33",
+     "kind": "Male",
+     "position": {
+      "x": -0.00508,
+      "y": -0.0085,
+      "z": 0.0127
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 3.3,
+     "adc": true
+    },
+    {
+     "name": "G34",
+     "kind": "Male",
+     "position": {
+      "x": -0.0127,
+      "y": -0.0085,
+      "z": 0.0127
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Input",
+     "maxVoltage": 3.3,
+     "adc": true
+    },
+    {
+     "name": "G35",
+     "kind": "Male",
+     "position": {
+      "x": -0.01016,
+      "y": -0.0085,
+      "z": 0.0127
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Input",
+     "maxVoltage": 3.3,
+     "adc": true
+    },
+    {
+     "name": "G36",
+     "kind": "Male",
+     "position": {
+      "x": -0.01778,
+      "y": -0.0085,
+      "z": 0.0127
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Input",
+     "maxVoltage": 3.3,
+     "adc": true
+    },
+    {
+     "name": "G39",
+     "kind": "Male",
+     "position": {
+      "x": -0.01524,
+      "y": -0.0085,
+      "z": 0.0127
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Input",
+     "maxVoltage": 3.3,
+     "adc": true
+    },
+    {
+     "name": "G4",
+     "kind": "Male",
+     "position": {
+      "x": 0.00762,
+      "y": -0.0085,
+      "z": -0.0127
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 3.3,
+     "adc": true
+    },
+    {
+     "name": "G5",
+     "kind": "Male",
+     "position": {
+      "x": 0.0,
+      "y": -0.0085,
+      "z": -0.0127
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 3.3
+    },
+    {
+     "name": "GND",
+     "kind": "Male",
+     "position": {
+      "x": 0.01016,
+      "y": -0.0085,
+      "z": 0.0127
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "aliases": [
+      "GND_14"
+     ],
+     "role": "Ground"
+    },
+    {
+     "name": "GND_2",
+     "kind": "Male",
+     "position": {
+      "x": -0.02286,
+      "y": -0.0085,
+      "z": -0.0127
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "aliases": [
+      "GND_38"
+     ],
+     "role": "Ground"
+    },
+    {
+     "name": "GND_3",
+     "kind": "Male",
+     "position": {
+      "x": -0.00762,
+      "y": -0.0085,
+      "z": -0.0127
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "aliases": [
+      "GND_32"
+     ],
+     "role": "Ground"
+    },
+    {
+     "name": "RX",
+     "kind": "Male",
+     "position": {
+      "x": -0.0127,
+      "y": -0.0085,
+      "z": -0.0127
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Input",
+     "maxVoltage": 3.3
+    },
+    {
+     "name": "SD0",
+     "kind": "Male",
+     "position": {
+      "x": 0.02032,
+      "y": -0.0085,
+      "z": -0.0127
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 3.3
+    },
+    {
+     "name": "SD1",
+     "kind": "Male",
+     "position": {
+      "x": 0.01778,
+      "y": -0.0085,
+      "z": -0.0127
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 3.3
+    },
+    {
+     "name": "SD2",
+     "kind": "Male",
+     "position": {
+      "x": 0.01524,
+      "y": -0.0085,
+      "z": 0.0127
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 3.3
+    },
+    {
+     "name": "SD3",
+     "kind": "Male",
+     "position": {
+      "x": 0.01778,
+      "y": -0.0085,
+      "z": 0.0127
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 3.3
+    },
+    {
+     "name": "TX",
+     "kind": "Male",
+     "position": {
+      "x": -0.01524,
+      "y": -0.0085,
+      "z": -0.0127
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Output"
+    }
+   ],
+   "electrical": {
+    "model": "Microcontroller",
+    "value": 3.3,
+    "maxVoltage": 3.6,
+    "maxCurrent": 0.02,
+    "polarized": false,
+    "pnp": false,
+    "zener": false,
+    "params": {
+     "inputOhms": 10000000000.0,
+     "adcFullScale": 3.3,
+     "adcBits": 12,
+     "adcMin": 0.15,
+     "adcMax": 2.45
+    }
+   },
+   "symbol": {
+    "kind": "Module"
+   },
+   "footprint": {
+    "pitchMeters": 0.00254,
+    "pins": [
+     {
+      "pin": "3V3",
+      "columnOffset": 0,
+      "rowOffset": 0
+     },
+     {
+      "pin": "5V",
+      "columnOffset": 18,
+      "rowOffset": 0
+     },
+     {
+      "pin": "CLK",
+      "columnOffset": 18,
+      "rowOffset": 8
+     },
+     {
+      "pin": "CMD",
+      "columnOffset": 17,
+      "rowOffset": 0
+     },
+     {
+      "pin": "EN",
+      "columnOffset": 1,
+      "rowOffset": 0
+     },
+     {
+      "pin": "G0",
+      "columnOffset": 13,
+      "rowOffset": 8
+     },
+     {
+      "pin": "G12",
+      "columnOffset": 12,
+      "rowOffset": 0
+     },
+     {
+      "pin": "G13",
+      "columnOffset": 14,
+      "rowOffset": 0
+     },
+     {
+      "pin": "G14",
+      "columnOffset": 11,
+      "rowOffset": 0
+     },
+     {
+      "pin": "G15",
+      "columnOffset": 15,
+      "rowOffset": 8
+     },
+     {
+      "pin": "G16",
+      "columnOffset": 11,
+      "rowOffset": 8
+     },
+     {
+      "pin": "G17",
+      "columnOffset": 10,
+      "rowOffset": 8
+     },
+     {
+      "pin": "G18",
+      "columnOffset": 8,
+      "rowOffset": 8
+     },
+     {
+      "pin": "G19",
+      "columnOffset": 7,
+      "rowOffset": 8
+     },
+     {
+      "pin": "G2",
+      "columnOffset": 14,
+      "rowOffset": 8
+     },
+     {
+      "pin": "G21",
+      "columnOffset": 5,
+      "rowOffset": 8
+     },
+     {
+      "pin": "G22",
+      "columnOffset": 2,
+      "rowOffset": 8
+     },
+     {
+      "pin": "G23",
+      "columnOffset": 1,
+      "rowOffset": 8
+     },
+     {
+      "pin": "G25",
+      "columnOffset": 8,
+      "rowOffset": 0
+     },
+     {
+      "pin": "G26",
+      "columnOffset": 9,
+      "rowOffset": 0
+     },
+     {
+      "pin": "G27",
+      "columnOffset": 10,
+      "rowOffset": 0
+     },
+     {
+      "pin": "G32",
+      "columnOffset": 6,
+      "rowOffset": 0
+     },
+     {
+      "pin": "G33",
+      "columnOffset": 7,
+      "rowOffset": 0
+     },
+     {
+      "pin": "G34",
+      "columnOffset": 4,
+      "rowOffset": 0
+     },
+     {
+      "pin": "G35",
+      "columnOffset": 5,
+      "rowOffset": 0
+     },
+     {
+      "pin": "G36",
+      "columnOffset": 2,
+      "rowOffset": 0
+     },
+     {
+      "pin": "G39",
+      "columnOffset": 3,
+      "rowOffset": 0
+     },
+     {
+      "pin": "G4",
+      "columnOffset": 12,
+      "rowOffset": 8
+     },
+     {
+      "pin": "G5",
+      "columnOffset": 9,
+      "rowOffset": 8
+     },
+     {
+      "pin": "GND",
+      "columnOffset": 13,
+      "rowOffset": 0
+     },
+     {
+      "pin": "GND_2",
+      "columnOffset": 0,
+      "rowOffset": 8
+     },
+     {
+      "pin": "GND_3",
+      "columnOffset": 6,
+      "rowOffset": 8
+     },
+     {
+      "pin": "RX",
+      "columnOffset": 4,
+      "rowOffset": 8
+     },
+     {
+      "pin": "SD0",
+      "columnOffset": 17,
+      "rowOffset": 8
+     },
+     {
+      "pin": "SD1",
+      "columnOffset": 16,
+      "rowOffset": 8
+     },
+     {
+      "pin": "SD2",
+      "columnOffset": 15,
+      "rowOffset": 0
+     },
+     {
+      "pin": "SD3",
+      "columnOffset": 16,
+      "rowOffset": 0
+     },
+     {
+      "pin": "TX",
+      "columnOffset": 3,
+      "rowOffset": 8
+     }
+    ]
+   },
+   "file": "micros/ESP32_DevKit_38P.glb",
+   "description": "ESP32 DevKit V1 / DevKitC de 38 pines. Corriente por pin: 20 mA recomendados (el límite que usa Unicomp); el máximo absoluto es 40 mA.",
+   "inferred": false,
+   "sizeMm": [
+    55.9,
+    28.0,
+    13.2
+   ],
+   "minMm": [
+    -29.5,
+    -14.0,
+    -8.5
+   ],
+   "anchors": [
+    {
+     "name": "usb",
+     "position": {
+      "x": 0.02626,
+      "y": 0.00295,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "antena",
+     "position": {
+      "x": -0.02954,
+      "y": 0.0024,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "centro_pcb",
+     "position": {
+      "x": -0.00204,
+      "y": 0.0016,
+      "z": 0.0
+     }
+    }
+   ],
+   "pivots": [
+    {
+     "name": "modulo_wroom",
+     "position": {
+      "x": 0.0,
+      "y": 0.0,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "ams1117",
+     "position": {
+      "x": 0.0,
+      "y": 0.0,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "boton_EN",
+     "position": {
+      "x": 0.0,
+      "y": 0.0,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "boton_BOOT",
+     "position": {
+      "x": 0.0,
+      "y": 0.0,
+      "z": 0.0
+     }
+    }
+   ],
+   "properties": {
+    "ajustes": "Igual que el 30P: 38 pines machos hacia abajo, dir (0,0,-1).",
+    "asiento_mm": 6.0,
+    "numeracion": "prop 'numero' de cada pin = pin físico del DevKit, antihorario visto desde arriba: lado EN del 1 (junto a la antena) al 19 (junto al USB), lado opuesto del 20 (junto al USB) al 38 (junto a la antena). Los GND repetidos tienen prop 'alias' = GND_<número> (conectar('esp.GND_<n>', …))."
+   },
+   "bonds": [
+    [
+     "GND",
+     "GND_2",
+     "GND_3"
+    ]
+   ],
+   "package": "Other",
+   "bytes": 169980,
+   "aliases": [
+    "microcontrolador",
+    "micro",
+    "wifi",
+    "devkit"
+   ]
+  },
+  {
+   "id": "LED_3mm_Rojo",
+   "name": "LED 3mm Rojo",
+   "category": "basicos",
+   "referencePrefix": "D",
+   "pins": [
+    {
+     "name": "A",
+     "kind": "Leg",
+     "position": {
+      "x": -0.00127,
+      "y": -0.027,
+      "z": 0.0
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Anode"
+    },
+    {
+     "name": "K",
+     "kind": "Leg",
+     "position": {
+      "x": 0.00127,
+      "y": -0.025,
+      "z": 0.0
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Cathode"
+    }
+   ],
+   "electrical": {
+    "model": "Led",
+    "value": 1.8,
+    "maxVoltage": 0,
+    "maxCurrent": 0.02,
+    "polarized": false,
+    "pnp": false,
+    "zener": false
+   },
+   "symbol": {
+    "kind": "Led"
+   },
+   "footprint": {
+    "pitchMeters": 0.00254,
+    "pins": [
+     {
+      "pin": "A",
+      "columnOffset": 0,
+      "rowOffset": 0
+     },
+     {
+      "pin": "K",
+      "columnOffset": 1,
+      "rowOffset": 0
+     }
+    ]
+   },
+   "file": "basicos/LED_3mm_Rojo.glb",
+   "description": "LED 3 mm difuso: cuerpo Ø3 x 5,3 (cilindro 3,8 + domo 1,5), aro Ø3,8 x 0,8 con lado plano del cátodo (+x), patas Ø0,5 paso 2,54: A 27 mm, K 25 mm [largo de patas inferido, igual al de 5 mm]. Origen = base del aro.",
+   "inferred": true,
+   "sizeMm": [
+    3.4,
+    3.8,
+    32.3
+   ],
+   "minMm": [
+    -1.9,
+    -1.9,
+    -27.0
+   ],
+   "anchors": [],
+   "pivots": [],
+   "properties": {},
+   "bonds": null,
+   "package": "Other",
+   "bytes": 95244,
+   "aliases": [
+    "diodo luminoso",
+    "luz"
+   ]
+  },
+  {
+   "id": "Termistor_NTC_MF52",
+   "name": "Termistor NTC MF52",
+   "category": "basicos",
+   "referencePrefix": "R",
+   "pins": [
+    {
+     "name": "1",
+     "kind": "Leg",
+     "position": {
+      "x": -0.00127,
+      "y": -0.028,
+      "z": 0.0
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "2",
+     "kind": "Leg",
+     "position": {
+      "x": 0.00127,
+      "y": -0.028,
+      "z": 0.0
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     }
+    }
+   ],
+   "electrical": {
+    "model": "Resistor",
+    "value": 10000,
+    "maxVoltage": 0,
+    "maxCurrent": 0,
+    "polarized": false,
+    "pnp": false,
+    "zener": false,
+    "params": {
+     "r25": 10000,
+     "b": 3950
+    },
+    "sensor": {
+     "kind": "ntc",
+     "quantities": [
+      {
+       "name": "Temperatura",
+       "unit": "°C",
+       "min": -40,
+       "max": 125,
+       "default": 25
+      }
+     ]
+    }
+   },
+   "symbol": {
+    "kind": "Resistor"
+   },
+   "footprint": {
+    "pitchMeters": 0.00254,
+    "pins": [
+     {
+      "pin": "1",
+      "columnOffset": 0,
+      "rowOffset": 0
+     },
+     {
+      "pin": "2",
+      "columnOffset": 1,
+      "rowOffset": 0
+     }
+    ]
+   },
+   "file": "basicos/Termistor_NTC_MF52.glb",
+   "description": "Termistor NTC MF52 10 kohm: gota epoxi 3,6 x 1,5, patas a paso 2,54. Sin polaridad.",
+   "inferred": false,
+   "sizeMm": [
+    3.6,
+    3.6,
+    34.8
+   ],
+   "minMm": [
+    -1.8,
+    -1.8,
+    -28.0
+   ],
+   "anchors": [],
+   "pivots": [],
+   "properties": {},
+   "bonds": null,
+   "package": "Other",
+   "bytes": 14068,
+   "aliases": [
+    "termistor",
+    "NTC",
+    "temperatura"
+   ]
+  },
+  {
+   "id": "LDR_GL5516",
+   "name": "LDR GL5516",
+   "category": "basicos",
+   "referencePrefix": "R",
+   "pins": [
+    {
+     "name": "1",
+     "kind": "Leg",
+     "position": {
+      "x": -0.0015,
+      "y": -0.028,
+      "z": 0.0
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "2",
+     "kind": "Leg",
+     "position": {
+      "x": 0.0015,
+      "y": -0.028,
+      "z": 0.0
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     }
+    }
+   ],
+   "electrical": {
+    "model": "Resistor",
+    "value": 7500,
+    "maxVoltage": 0,
+    "maxCurrent": 0,
+    "polarized": false,
+    "pnp": false,
+    "zener": false,
+    "params": {
+     "r10": 7500,
+     "gamma": 0.5,
+     "dark": 500000.0
+    },
+    "sensor": {
+     "kind": "ldr",
+     "quantities": [
+      {
+       "name": "Luz",
+       "unit": "lx",
+       "min": 0,
+       "max": 100000,
+       "default": 10
+      }
+     ]
+    }
+   },
+   "symbol": {
+    "kind": "Resistor"
+   },
+   "footprint": {
+    "pitchMeters": 0.00254,
+    "pins": [
+     {
+      "pin": "1",
+      "columnOffset": 0,
+      "rowOffset": 0
+     },
+     {
+      "pin": "2",
+      "columnOffset": 1,
+      "rowOffset": 0
+     }
+    ]
+   },
+   "file": "basicos/LDR_GL5516.glb",
+   "description": "Fotorresistencia GL5516 (LDR): disco 5 x 2 con serpentín, patas 28 mm, paso ~3. Sin polaridad. 5-10 kohm luz / ~200 kohm oscuridad.",
+   "inferred": false,
+   "sizeMm": [
+    5.0,
+    5.0,
+    37.2
+   ],
+   "minMm": [
+    -2.5,
+    -2.5,
+    -28.0
+   ],
+   "anchors": [],
+   "pivots": [],
+   "properties": {},
+   "bonds": null,
+   "package": "Other",
+   "bytes": 29604,
+   "aliases": [
+    "fotorresistencia",
+    "LDR",
+    "luz"
+   ]
+  },
+  {
+   "id": "Trimmer_3296",
+   "name": "Trimmer 3296",
+   "category": "basicos",
+   "referencePrefix": "RV",
+   "pins": [
+    {
+     "name": "1",
+     "kind": "Leg",
+     "position": {
+      "x": 0.00254,
+      "y": -0.005,
+      "z": 0.0
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "2",
+     "kind": "Leg",
+     "position": {
+      "x": 0.0,
+      "y": -0.005,
+      "z": 0.0
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "3",
+     "kind": "Leg",
+     "position": {
+      "x": -0.00254,
+      "y": -0.005,
+      "z": 0.0
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     }
+    }
+   ],
+   "electrical": {
+    "model": "Potentiometer",
+    "value": 10000,
+    "maxVoltage": 0,
+    "maxCurrent": 0,
+    "polarized": false,
+    "pnp": false,
+    "zener": false
+   },
+   "symbol": {
+    "kind": "Module"
+   },
+   "footprint": {
+    "pitchMeters": 0.00254,
+    "pins": [
+     {
+      "pin": "1",
+      "columnOffset": 0,
+      "rowOffset": 0
+     },
+     {
+      "pin": "2",
+      "columnOffset": -1,
+      "rowOffset": 0
+     },
+     {
+      "pin": "3",
+      "columnOffset": -2,
+      "rowOffset": 0
+     }
+    ]
+   },
+   "file": "basicos/Trimmer_3296.glb",
+   "description": "Trimmer multivuelta 3296W 10 kΩ (103): cuerpo 9,5 x 4,8 x 10 azul, tornillo de ajuste arriba junto al pin 1 (+x), 3 patas paso 2,54 de 5 mm [largo inferido]. Pines 1 (+x, lado del tornillo), 2 (cursor, centro), 3 (-x) [orden de pines inferido de la ficha 3296W]. Origen = base del cuerpo.",
+   "inferred": true,
+   "sizeMm": [
+    9.5,
+    4.8,
+    15.4
+   ],
+   "minMm": [
+    -4.7,
+    -2.4,
+    -5.0
+   ],
+   "anchors": [],
+   "pivots": [],
+   "properties": {},
+   "bonds": null,
+   "package": "Other",
+   "bytes": 40332,
+   "aliases": [
+    "potenciómetro ajustable",
+    "preset"
+   ]
+  },
+  {
+   "id": "Transistor_BC547",
+   "name": "Transistor BC547",
+   "category": "basicos",
+   "referencePrefix": "Q",
+   "pins": [
+    {
+     "name": "B",
+     "kind": "Leg",
+     "position": {
+      "x": 0.0,
+      "y": -0.012,
+      "z": 0.0
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Input"
+    },
+    {
+     "name": "C",
+     "kind": "Leg",
+     "position": {
+      "x": -0.00127,
+      "y": -0.012,
+      "z": 0.0
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "E",
+     "kind": "Leg",
+     "position": {
+      "x": 0.00127,
+      "y": -0.012,
+      "z": 0.0
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     }
+    }
+   ],
+   "electrical": {
+    "model": "Bjt",
+    "value": 200,
+    "maxVoltage": 45,
+    "maxCurrent": 0.1,
+    "polarized": false,
+    "pnp": false,
+    "zener": false
+   },
+   "symbol": {
+    "kind": "Module"
+   },
+   "footprint": {
+    "pitchMeters": 0.00254,
+    "pins": [
+     {
+      "pin": "B",
+      "columnOffset": 0,
+      "rowOffset": 0
+     },
+     {
+      "pin": "C",
+      "columnOffset": -1,
+      "rowOffset": 0
+     },
+     {
+      "pin": "E",
+      "columnOffset": 1,
+      "rowOffset": 0
+     }
+    ]
+   },
+   "file": "basicos/Transistor_BC547.glb",
+   "description": "Transistor NPN BC547 en TO-92: 4,7 x 3,7 x 4,8 negro, cara plana hacia -y con el nombre; 3 patas paso 1,27 de 12 mm [largo inferido]. Con la cara plana al frente, de -x a +x: C, B, E. Origen = base del cuerpo.",
+   "inferred": true,
+   "sizeMm": [
+    4.7,
+    3.7,
+    16.8
+   ],
+   "minMm": [
+    -2.3,
+    -1.4,
+    -12.0
+   ],
+   "anchors": [],
+   "pivots": [],
+   "properties": {},
+   "bonds": null,
+   "package": "Other",
+   "bytes": 25240,
+   "aliases": [
+    "transistor",
+    "NPN",
+    "BJT"
+   ]
+  },
+  {
+   "id": "Transistor_PNP_BC557",
+   "name": "Transistor PNP BC557",
+   "category": "basicos",
+   "referencePrefix": "Q",
+   "pins": [
+    {
+     "name": "B",
+     "kind": "Leg",
+     "position": {
+      "x": 0.0,
+      "y": -0.014,
+      "z": 0.0
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Input"
+    },
+    {
+     "name": "C",
+     "kind": "Leg",
+     "position": {
+      "x": -0.00127,
+      "y": -0.014,
+      "z": 0.0
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "E",
+     "kind": "Leg",
+     "position": {
+      "x": 0.00127,
+      "y": -0.014,
+      "z": 0.0
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     }
+    }
+   ],
+   "electrical": {
+    "model": "Bjt",
+    "value": 100,
+    "maxVoltage": 45,
+    "maxCurrent": 0.1,
+    "polarized": false,
+    "pnp": true,
+    "zener": false
+   },
+   "symbol": {
+    "kind": "Module"
+   },
+   "footprint": {
+    "pitchMeters": 0.00254,
+    "pins": [
+     {
+      "pin": "B",
+      "columnOffset": 0,
+      "rowOffset": 0
+     },
+     {
+      "pin": "C",
+      "columnOffset": -1,
+      "rowOffset": 0
+     },
+     {
+      "pin": "E",
+      "columnOffset": 1,
+      "rowOffset": 0
+     }
+    ]
+   },
+   "file": "basicos/Transistor_PNP_BC557.glb",
+   "description": "Transistor PNP BC557 en TO-92 (4,5 x 4,6): patas a paso 1,27, orden C-B-E mirando la cara plana. Origen = base del cuerpo.",
+   "inferred": false,
+   "sizeMm": [
+    4.5,
+    2.5,
+    21.5
+   ],
+   "minMm": [
+    -2.2,
+    -1.7,
+    -14.0
+   ],
+   "anchors": [],
+   "pivots": [],
+   "properties": {},
+   "bonds": null,
+   "package": "Other",
+   "bytes": 30364,
+   "aliases": [
+    "transistor",
+    "PNP",
+    "BJT"
+   ]
+  },
+  {
+   "id": "Bateria_9V_clip",
+   "name": "Bateria 9V clip",
+   "category": "alimentacion",
+   "referencePrefix": "V",
+   "pins": [
+    {
+     "name": "GND",
+     "kind": "Wire",
+     "position": {
+      "x": 0.03,
+      "y": 0.004,
+      "z": 0.02
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -0.5,
+      "z": 1.0
+     },
+     "role": "Ground"
+    },
+    {
+     "name": "VCC",
+     "kind": "Wire",
+     "position": {
+      "x": 0.02,
+      "y": 0.004,
+      "z": 0.02
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -0.5,
+      "z": 1.0
+     },
+     "role": "PowerOut",
+     "nominalVoltage": 9
+    }
+   ],
+   "electrical": {
+    "model": "Supply",
+    "value": 9,
+    "maxVoltage": 0,
+    "maxCurrent": 0,
+    "polarized": false,
+    "pnp": false,
+    "zener": false
+   },
+   "symbol": {
+    "kind": "Source"
+   },
+   "footprint": null,
+   "file": "alimentacion/Bateria_9V_clip.glb",
+   "description": "Batería 9V con clip a presión (26,5 x 17,5 x 48): terminales arriba, clip con cables rojo VCC y negro GND. Origen = base.",
+   "inferred": false,
+   "sizeMm": [
+    27.3,
+    17.5,
+    53.0
+   ],
+   "minMm": [
+    -13.2,
+    -8.8,
+    1.0
+   ],
+   "anchors": [],
+   "pivots": [],
+   "properties": {},
+   "bonds": null,
+   "package": "Other",
+   "bytes": 102604,
+   "aliases": [
+    "batería",
+    "pila",
+    "9V"
+   ]
+  },
+  {
+   "id": "KY-003_A3144",
+   "name": "KY-003 A3144",
+   "category": "sensores",
+   "referencePrefix": "U",
+   "pins": [
+    {
+     "name": "+",
+     "kind": "Male",
+     "position": {
+      "x": 0.0162,
+      "y": 0.00287,
+      "z": 0.0
+     },
+     "direction": {
+      "x": 1.0,
+      "y": 0.0,
+      "z": 0.0
+     },
+     "role": "PowerIn",
+     "maxVoltage": 24
+    },
+    {
+     "name": "S",
+     "kind": "Male",
+     "position": {
+      "x": 0.0162,
+      "y": 0.00287,
+      "z": 0.00254
+     },
+     "direction": {
+      "x": 1.0,
+      "y": 0.0,
+      "z": 0.0
+     },
+     "role": "Output"
+    },
+    {
+     "name": "−",
+     "kind": "Male",
+     "position": {
+      "x": 0.0162,
+      "y": 0.00287,
+      "z": -0.00254
+     },
+     "direction": {
+      "x": 1.0,
+      "y": 0.0,
+      "z": 0.0
+     },
+     "role": "Ground"
+    }
+   ],
+   "electrical": {
+    "model": "Module",
+    "value": 0,
+    "maxVoltage": 0,
+    "maxCurrent": 0,
+    "polarized": false,
+    "pnp": false,
+    "zener": false,
+    "behavior": "hall-switch-module",
+    "params": {
+     "on": 0.3,
+     "off": 0.2,
+     "width": 0.1203,
+     "ron": 25,
+     "rled": 1000,
+     "vled": 1.8,
+     "iq": 0.005
+    },
+    "sensor": {
+     "kind": "hall",
+     "quantities": [
+      {
+       "name": "Imanes",
+       "unit": "Hz",
+       "min": 0,
+       "max": 200,
+       "default": 0
+      }
+     ]
+    }
+   },
+   "symbol": {
+    "kind": "Module"
+   },
+   "footprint": {
+    "pitchMeters": 0.00254,
+    "pins": [
+     {
+      "pin": "+",
+      "columnOffset": 0,
+      "rowOffset": 0
+     },
+     {
+      "pin": "S",
+      "columnOffset": 0,
+      "rowOffset": -1
+     },
+     {
+      "pin": "−",
+      "columnOffset": 0,
+      "rowOffset": 1
+     }
+    ]
+   },
+   "file": "sensores/KY-003_A3144.glb",
+   "description": "Modulo Hall KY-003 (A3144)",
+   "inferred": false,
+   "sizeMm": [
+    25.5,
+    15.0,
+    6.6
+   ],
+   "minMm": [
+    -9.3,
+    -7.5,
+    -2.5
+   ],
+   "anchors": [],
+   "pivots": [
+    {
+     "name": "optica",
+     "position": {
+      "x": -0.0062,
+      "y": -0.0021,
+      "z": 0.0
+     }
+    }
+   ],
+   "properties": {},
+   "bonds": null,
+   "package": "Other",
+   "bytes": 93836,
+   "aliases": [
+    "hall",
+    "imán",
+    "magnético"
+   ]
+  },
+  {
+   "id": "OLED_0.96_SSD1306",
+   "name": "OLED 0.96 SSD1306",
+   "category": "modulos",
+   "referencePrefix": "U",
+   "pins": [
+    {
+     "name": "GND",
+     "kind": "Male",
+     "position": {
+      "x": -0.00381,
+      "y": -0.0085,
+      "z": -0.0115
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Ground"
+    },
+    {
+     "name": "SCL",
+     "kind": "Male",
+     "position": {
+      "x": 0.00127,
+      "y": -0.0085,
+      "z": -0.0115
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 5.5
+    },
+    {
+     "name": "SDA",
+     "kind": "Male",
+     "position": {
+      "x": 0.00381,
+      "y": -0.0085,
+      "z": -0.0115
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 5.5
+    },
+    {
+     "name": "VCC",
+     "kind": "Male",
+     "position": {
+      "x": -0.00127,
+      "y": -0.0085,
+      "z": -0.0115
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "PowerIn",
+     "maxVoltage": 5.5
+    }
+   ],
+   "electrical": {
+    "model": "Module",
+    "value": 0,
+    "maxVoltage": 0,
+    "maxCurrent": 0,
+    "polarized": false,
+    "pnp": false,
+    "zener": false
+   },
+   "symbol": {
+    "kind": "Module"
+   },
+   "footprint": {
+    "pitchMeters": 0.00254,
+    "pins": [
+     {
+      "pin": "GND",
+      "columnOffset": 0,
+      "rowOffset": 0
+     },
+     {
+      "pin": "SCL",
+      "columnOffset": 2,
+      "rowOffset": 0
+     },
+     {
+      "pin": "SDA",
+      "columnOffset": 3,
+      "rowOffset": 0
+     },
+     {
+      "pin": "VCC",
+      "columnOffset": 1,
+      "rowOffset": 0
+     }
+    ]
+   },
+   "file": "modulos/OLED_0.96_SSD1306.glb",
+   "description": "OLED 0,96'' SSD1306 I2C monocolor: PCB azul 27x27x1,6 con 4 agujeros O2, vidrio 26,7x19,3, area activa 21,7x10,9, header GND/VCC/SCL/SDA en el borde y=+11,5 con pines hacia abajo (tip z=-8,5) [inferido: montaje del header]. Detalle: vidrio negro de 2 capas con el driver COG, area activa 21,74x10,86 con pixeles celestes (SSD1306 / OLED 128x64 / HOLA MUNDO / barra), cinta flex naranja doblada por el canto inferior y soldada por detras, aros de los 4 agujeros, serigrafia GND VCC SCL SDA.",
+   "inferred": true,
+   "sizeMm": [
+    27.0,
+    27.3,
+    12.6
+   ],
+   "minMm": [
+    -13.5,
+    -13.8,
+    -8.5
+   ],
+   "anchors": [],
+   "pivots": [],
+   "properties": {},
+   "bonds": null,
+   "package": "Other",
+   "bytes": 321896,
+   "aliases": [
+    "pantalla",
+    "display",
+    "I2C"
+   ]
+  },
+  {
+   "id": "LM393",
+   "name": "LM393",
+   "category": "basicos",
+   "referencePrefix": "U",
+   "pins": [
+    {
+     "name": "1",
+     "kind": "Leg",
+     "position": {
+      "x": -0.00381,
+      "y": -0.0035,
+      "z": 0.00381
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Output"
+    },
+    {
+     "name": "2",
+     "kind": "Leg",
+     "position": {
+      "x": -0.00127,
+      "y": -0.0035,
+      "z": 0.00381
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Input",
+     "maxVoltage": 36
+    },
+    {
+     "name": "3",
+     "kind": "Leg",
+     "position": {
+      "x": 0.00127,
+      "y": -0.0035,
+      "z": 0.00381
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Input",
+     "maxVoltage": 36
+    },
+    {
+     "name": "4",
+     "kind": "Leg",
+     "position": {
+      "x": 0.00381,
+      "y": -0.0035,
+      "z": 0.00381
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Ground"
+    },
+    {
+     "name": "5",
+     "kind": "Leg",
+     "position": {
+      "x": 0.00381,
+      "y": -0.0035,
+      "z": -0.00381
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Input",
+     "maxVoltage": 36
+    },
+    {
+     "name": "6",
+     "kind": "Leg",
+     "position": {
+      "x": 0.00127,
+      "y": -0.0035,
+      "z": -0.00381
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Input",
+     "maxVoltage": 36
+    },
+    {
+     "name": "7",
+     "kind": "Leg",
+     "position": {
+      "x": -0.00127,
+      "y": -0.0035,
+      "z": -0.00381
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Output"
+    },
+    {
+     "name": "8",
+     "kind": "Leg",
+     "position": {
+      "x": -0.00381,
+      "y": -0.0035,
+      "z": -0.00381
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "PowerIn",
+     "maxVoltage": 36
+    }
+   ],
+   "electrical": {
+    "model": "Module",
+    "value": 0,
+    "maxVoltage": 0,
+    "maxCurrent": 0,
+    "polarized": false,
+    "pnp": false,
+    "zener": false,
+    "behavior": "comparator",
+    "params": {
+     "vos": 0.002,
+     "ron": 40,
+     "response": 1.3e-06,
+     "ib": 2.5e-08,
+     "iq": 0.00045,
+     "isink": 0.016
+    }
+   },
+   "symbol": {
+    "kind": "Module"
+   },
+   "footprint": {
+    "pitchMeters": 0.00254,
+    "pins": [
+     {
+      "pin": "1",
+      "columnOffset": 0,
+      "rowOffset": 0
+     },
+     {
+      "pin": "2",
+      "columnOffset": 1,
+      "rowOffset": 0
+     },
+     {
+      "pin": "3",
+      "columnOffset": 2,
+      "rowOffset": 0
+     },
+     {
+      "pin": "4",
+      "columnOffset": 3,
+      "rowOffset": 0
+     },
+     {
+      "pin": "5",
+      "columnOffset": 3,
+      "rowOffset": 3
+     },
+     {
+      "pin": "6",
+      "columnOffset": 2,
+      "rowOffset": 3
+     },
+     {
+      "pin": "7",
+      "columnOffset": 1,
+      "rowOffset": 3
+     },
+     {
+      "pin": "8",
+      "columnOffset": 0,
+      "rowOffset": 3
+     }
+    ]
+   },
+   "file": "basicos/LM393.glb",
+   "description": "LM393 (definición mínima de prueba)",
+   "inferred": false,
+   "sizeMm": [
+    9.9,
+    8.4,
+    10.8
+   ],
+   "minMm": [
+    -4.9,
+    -4.3,
+    -3.5
+   ],
+   "anchors": [],
+   "pivots": [],
+   "properties": {},
+   "bonds": null,
+   "package": "Dip",
+   "bytes": 61772,
+   "aliases": null
+  },
+  {
+   "id": "Sonda_NTC_10k_B3950",
+   "name": "Sonda NTC 10k B3950",
+   "category": "basicos",
+   "referencePrefix": "R",
+   "pins": [
+    {
+     "name": "1",
+     "kind": "Leg",
+     "position": {
+      "x": -0.00127,
+      "y": -0.028,
+      "z": 0.0
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "2",
+     "kind": "Leg",
+     "position": {
+      "x": 0.00127,
+      "y": -0.028,
+      "z": 0.0
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     }
+    }
+   ],
+   "electrical": {
+    "model": "Resistor",
+    "value": 10000,
+    "maxVoltage": 0,
+    "maxCurrent": 0,
+    "polarized": false,
+    "pnp": false,
+    "zener": false,
+    "params": {
+     "r25": 10000,
+     "b": 3950
+    },
+    "sensor": {
+     "kind": "ntc",
+     "quantities": [
+      {
+       "name": "Temperatura",
+       "unit": "°C",
+       "min": -40,
+       "max": 125,
+       "default": 25
+      }
+     ]
+    }
+   },
+   "symbol": {
+    "kind": "Resistor"
+   },
+   "footprint": {
+    "pitchMeters": 0.00254,
+    "pins": [
+     {
+      "pin": "1",
+      "columnOffset": 0,
+      "rowOffset": 0
+     },
+     {
+      "pin": "2",
+      "columnOffset": 1,
+      "rowOffset": 0
+     }
+    ]
+   },
+   "file": "basicos/Sonda_NTC_10k_B3950.glb",
+   "description": "Sonda_NTC_10k_B3950 (definición mínima de prueba)",
+   "inferred": false,
+   "sizeMm": [
+    3.6,
+    3.6,
+    34.8
+   ],
+   "minMm": [
+    -1.8,
+    -1.8,
+    -28.0
+   ],
+   "anchors": [],
+   "pivots": [],
+   "properties": {},
+   "bonds": null,
+   "package": "Other",
+   "bytes": 14068,
+   "aliases": null
+  },
+  {
+   "id": "LDR_GL5528",
+   "name": "LDR GL5528",
+   "category": "basicos",
+   "referencePrefix": "R",
+   "pins": [
+    {
+     "name": "1",
+     "kind": "Leg",
+     "position": {
+      "x": -0.0015,
+      "y": -0.028,
+      "z": 0.0
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "2",
+     "kind": "Leg",
+     "position": {
+      "x": 0.0015,
+      "y": -0.028,
+      "z": 0.0
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     }
+    }
+   ],
+   "electrical": {
+    "model": "Resistor",
+    "value": 15000,
+    "maxVoltage": 0,
+    "maxCurrent": 0,
+    "polarized": false,
+    "pnp": false,
+    "zener": false,
+    "params": {
+     "r10": 15000,
+     "gamma": 0.6,
+     "dark": 1000000.0
+    },
+    "sensor": {
+     "kind": "ldr",
+     "quantities": [
+      {
+       "name": "Luz",
+       "unit": "lx",
+       "min": 0,
+       "max": 100000,
+       "default": 10
+      }
+     ]
+    }
+   },
+   "symbol": {
+    "kind": "Resistor"
+   },
+   "footprint": {
+    "pitchMeters": 0.00254,
+    "pins": [
+     {
+      "pin": "1",
+      "columnOffset": 0,
+      "rowOffset": 0
+     },
+     {
+      "pin": "2",
+      "columnOffset": 1,
+      "rowOffset": 0
+     }
+    ]
+   },
+   "file": "basicos/LDR_GL5528.glb",
+   "description": "LDR_GL5528 (definición mínima de prueba)",
+   "inferred": false,
+   "sizeMm": [
+    5.0,
+    5.0,
+    37.2
+   ],
+   "minMm": [
+    -2.5,
+    -2.5,
+    -28.0
+   ],
+   "anchors": [],
+   "pivots": [],
+   "properties": {},
+   "bonds": null,
+   "package": "Other",
+   "bytes": 29604,
+   "aliases": null
+  },
+  {
+   "id": "KY-024",
+   "name": "KY-024",
+   "category": "sensores",
+   "referencePrefix": "U",
+   "pins": [
+    {
+     "name": "AO",
+     "kind": "Male",
+     "position": {
+      "x": 0.0162,
+      "y": 0.00287,
+      "z": 0.0
+     },
+     "direction": {
+      "x": 1.0,
+      "y": 0.0,
+      "z": 0.0
+     },
+     "role": "Output"
+    },
+    {
+     "name": "G",
+     "kind": "Male",
+     "position": {
+      "x": 0.0162,
+      "y": 0.00287,
+      "z": 0.00254
+     },
+     "direction": {
+      "x": 1.0,
+      "y": 0.0,
+      "z": 0.0
+     },
+     "role": "Ground"
+    },
+    {
+     "name": "+",
+     "kind": "Male",
+     "position": {
+      "x": 0.0162,
+      "y": 0.00287,
+      "z": 0.00508
+     },
+     "direction": {
+      "x": 1.0,
+      "y": 0.0,
+      "z": 0.0
+     },
+     "role": "PowerIn",
+     "maxVoltage": 5.5
+    },
+    {
+     "name": "DO",
+     "kind": "Male",
+     "position": {
+      "x": 0.0162,
+      "y": 0.00287,
+      "z": 0.00762
+     },
+     "direction": {
+      "x": 1.0,
+      "y": 0.0,
+      "z": 0.0
+     },
+     "role": "Output"
+    },
+    {
+     "name": "CURSOR",
+     "kind": "Male",
+     "position": {
+      "x": 0.0162,
+      "y": 0.00287,
+      "z": 0.01016
+     },
+     "direction": {
+      "x": 1.0,
+      "y": 0.0,
+      "z": 0.0
+     },
+     "role": "Passive"
+    }
+   ],
+   "electrical": {
+    "model": "Module",
+    "value": 0,
+    "maxVoltage": 0,
+    "maxCurrent": 0,
+    "polarized": false,
+    "pnp": false,
+    "zener": false,
+    "behavior": "hall-module",
+    "params": {
+     "rout": 150,
+     "rao": 1000,
+     "trimmer": 100000.0,
+     "position": 0.5,
+     "pullup": 10000.0,
+     "rled": 1000,
+     "vled": 1.8,
+     "null": 0.5,
+     "dip": 0.1266,
+     "width": 0.1203,
+     "swing": 0.21,
+     "vos": 0.002,
+     "ron": 40,
+     "response": 1.3e-06,
+     "ib": 2.5e-08,
+     "iq": 0.008
+    },
+    "sensor": {
+     "kind": "hall",
+     "quantities": [
+      {
+       "name": "Imanes",
+       "unit": "Hz",
+       "min": 0,
+       "max": 200,
+       "default": 0
+      }
+     ]
+    }
+   },
+   "symbol": {
+    "kind": "Module"
+   },
+   "footprint": {
+    "pitchMeters": 0.00254,
+    "pins": [
+     {
+      "pin": "AO",
+      "columnOffset": 0,
+      "rowOffset": 0
+     },
+     {
+      "pin": "G",
+      "columnOffset": 1,
+      "rowOffset": 0
+     },
+     {
+      "pin": "+",
+      "columnOffset": 2,
+      "rowOffset": 0
+     },
+     {
+      "pin": "DO",
+      "columnOffset": 3,
+      "rowOffset": 0
+     },
+     {
+      "pin": "CURSOR",
+      "columnOffset": 4,
+      "rowOffset": 0
+     }
+    ]
+   },
+   "file": "sensores/KY-024.glb",
+   "description": "KY-024 (definición mínima de prueba)",
+   "inferred": false,
+   "sizeMm": [
+    25.5,
+    15.0,
+    6.6
+   ],
+   "minMm": [
+    -9.3,
+    -7.5,
+    -2.5
+   ],
+   "anchors": [],
+   "pivots": [
+    {
+     "name": "optica",
+     "position": {
+      "x": -0.0062,
+      "y": -0.0021,
+      "z": 0.0
+     }
+    }
+   ],
+   "properties": {},
+   "bonds": null,
+   "package": "Other",
+   "bytes": 93836,
+   "aliases": null
+  },
+  {
+   "id": "AHT20_BMP280",
+   "name": "AHT20 BMP280",
+   "category": "modulos",
+   "referencePrefix": "U",
+   "pins": [
+    {
+     "name": "VDD",
+     "kind": "Male",
+     "position": {
+      "x": -0.00381,
+      "y": -0.0085,
+      "z": 0.0
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "PowerIn",
+     "maxVoltage": 3.6
+    },
+    {
+     "name": "GND",
+     "kind": "Male",
+     "position": {
+      "x": -0.00381,
+      "y": -0.0085,
+      "z": 0.00254
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Ground"
+    },
+    {
+     "name": "SDA",
+     "kind": "Male",
+     "position": {
+      "x": -0.00381,
+      "y": -0.0085,
+      "z": 0.00508
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 3.6
+    },
+    {
+     "name": "SCL",
+     "kind": "Male",
+     "position": {
+      "x": -0.00381,
+      "y": -0.0085,
+      "z": 0.00762
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 3.6
+    }
+   ],
+   "electrical": {
+    "model": "Module",
+    "value": 0,
+    "maxVoltage": 0,
+    "maxCurrent": 0,
+    "polarized": false,
+    "pnp": false,
+    "zener": false,
+    "behavior": "module-load",
+    "params": {
+     "iq": 0.001,
+     "pullup": 10000
+    }
+   },
+   "symbol": {
+    "kind": "Module"
+   },
+   "footprint": {
+    "pitchMeters": 0.00254,
+    "pins": [
+     {
+      "pin": "VDD",
+      "columnOffset": 0,
+      "rowOffset": 0
+     },
+     {
+      "pin": "GND",
+      "columnOffset": 1,
+      "rowOffset": 0
+     },
+     {
+      "pin": "SDA",
+      "columnOffset": 2,
+      "rowOffset": 0
+     },
+     {
+      "pin": "SCL",
+      "columnOffset": 3,
+      "rowOffset": 0
+     }
+    ]
+   },
+   "file": "modulos/AHT20_BMP280.glb",
+   "description": "AHT20_BMP280 (definición mínima de prueba)",
+   "inferred": true,
+   "sizeMm": [
+    27.0,
+    27.3,
+    12.6
+   ],
+   "minMm": [
+    -13.5,
+    -13.8,
+    -8.5
+   ],
+   "anchors": [],
+   "pivots": [],
+   "properties": {},
+   "bonds": null,
+   "package": "Other",
+   "bytes": 321896,
+   "aliases": null
+  },
+  {
+   "id": "E01-ML01DP5",
+   "name": "E01-ML01DP5",
+   "category": "modulos",
+   "referencePrefix": "U",
+   "pins": [
+    {
+     "name": "GND",
+     "kind": "Male",
+     "position": {
+      "x": -0.00381,
+      "y": -0.0085,
+      "z": 0.0
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Ground"
+    },
+    {
+     "name": "VCC",
+     "kind": "Male",
+     "position": {
+      "x": -0.00381,
+      "y": -0.0085,
+      "z": 0.00254
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "PowerIn",
+     "maxVoltage": 3.6
+    },
+    {
+     "name": "CE",
+     "kind": "Male",
+     "position": {
+      "x": -0.00381,
+      "y": -0.0085,
+      "z": 0.00508
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Input",
+     "maxVoltage": 3.6
+    },
+    {
+     "name": "CSN",
+     "kind": "Male",
+     "position": {
+      "x": -0.00381,
+      "y": -0.0085,
+      "z": 0.00762
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Input",
+     "maxVoltage": 3.6
+    },
+    {
+     "name": "SCK",
+     "kind": "Male",
+     "position": {
+      "x": -0.00381,
+      "y": -0.0085,
+      "z": 0.01016
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Input",
+     "maxVoltage": 3.6
+    },
+    {
+     "name": "MOSI",
+     "kind": "Male",
+     "position": {
+      "x": -0.00381,
+      "y": -0.0085,
+      "z": 0.0127
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Input",
+     "maxVoltage": 3.6
+    },
+    {
+     "name": "MISO",
+     "kind": "Male",
+     "position": {
+      "x": -0.00381,
+      "y": -0.0085,
+      "z": 0.01524
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Output"
+    },
+    {
+     "name": "IRQ",
+     "kind": "Male",
+     "position": {
+      "x": -0.00381,
+      "y": -0.0085,
+      "z": 0.01778
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Output"
+    }
+   ],
+   "electrical": {
+    "model": "Module",
+    "value": 0,
+    "maxVoltage": 0,
+    "maxCurrent": 0,
+    "polarized": false,
+    "pnp": false,
+    "zener": false,
+    "behavior": "module-load",
+    "params": {
+     "iq": 0.02
+    }
+   },
+   "symbol": {
+    "kind": "Module"
+   },
+   "footprint": {
+    "pitchMeters": 0.00254,
+    "pins": [
+     {
+      "pin": "GND",
+      "columnOffset": 0,
+      "rowOffset": 0
+     },
+     {
+      "pin": "VCC",
+      "columnOffset": 1,
+      "rowOffset": 0
+     },
+     {
+      "pin": "CE",
+      "columnOffset": 2,
+      "rowOffset": 0
+     },
+     {
+      "pin": "CSN",
+      "columnOffset": 3,
+      "rowOffset": 0
+     },
+     {
+      "pin": "SCK",
+      "columnOffset": 4,
+      "rowOffset": 0
+     },
+     {
+      "pin": "MOSI",
+      "columnOffset": 5,
+      "rowOffset": 0
+     },
+     {
+      "pin": "MISO",
+      "columnOffset": 6,
+      "rowOffset": 0
+     },
+     {
+      "pin": "IRQ",
+      "columnOffset": 7,
+      "rowOffset": 0
+     }
+    ]
+   },
+   "file": "modulos/E01-ML01DP5.glb",
+   "description": "E01-ML01DP5 (definición mínima de prueba)",
+   "inferred": true,
+   "sizeMm": [
+    27.0,
+    27.3,
+    12.6
+   ],
+   "minMm": [
+    -13.5,
+    -13.8,
+    -8.5
+   ],
+   "anchors": [],
+   "pivots": [],
+   "properties": {},
+   "bonds": null,
+   "package": "Other",
+   "bytes": 321896,
+   "aliases": null
+  }
+ ]
+}

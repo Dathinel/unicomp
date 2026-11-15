@@ -264,11 +264,11 @@ public sealed class EditorSession
         Revision++;
     }
 
-    /// <summary>Rueda sobre el potenciómetro bajo el ratón: cada muesca mueve el cursor un 5 % en caliente (sin rearmar); <see cref="CommitTurn"/> deja el giro como un solo paso de deshacer. Devuelve si había potenciómetro.</summary>
+    /// <summary>Rueda sobre el potenciómetro bajo el ratón: cada muesca mueve el cursor su <see cref="ComponentDefinition.TurnStep"/> en caliente (sin rearmar); <see cref="CommitTurn"/> deja el giro como un solo paso de deshacer. Devuelve si había potenciómetro.</summary>
     public bool TurnHovered(float notches)
     {
-        if (HoverInteractive is not { } reference || Definition(reference) is not { Electrical.Model: ElectricalModel.Potentiometer }) return false;
-        double position = Math.Clamp(PositionOf(reference) + notches * 0.05, 0, 1);
+        if (HoverInteractive is not { } reference || Definition(reference) is not { HasCursor: true } def) return false;
+        double position = Math.Clamp(PositionOf(reference) + notches * def.TurnStep, 0, 1);
         _turn = (reference, position);
         Live.SetPosition(reference, position);
         Notice = null;
@@ -281,7 +281,10 @@ public sealed class EditorSession
     {
         if (_turn is not { } turn) return false;
         _turn = null;
+        if (!Views.Circuit.Components.Exists(c => c.Reference == turn.Reference)) return false;
         Views.SetPosition(turn.Reference, turn.Position);
+        // Otra edición pudo rearmar la simulación con la posición vieja mientras se giraba.
+        Live.SetPosition(turn.Reference, turn.Position);
         KeepSimulation();
         Changed();
         return true;
@@ -290,12 +293,48 @@ public sealed class EditorSession
     private void CloseLiveInteraction(bool commit)
     {
         ReleaseSwitch();
-        if (commit) CommitTurn();
-        else _turn = null;
+        if (commit) { CommitTurn(); CommitStimulus(); }
+        else { _turn = null; _stimulus = null; }
     }
 
     /// <summary>Cursor del potenciómetro tal como se ve: el giro en curso, o el guardado (al medio si nunca se giró).</summary>
-    public double PositionOf(string reference) => _turn is { } t && t.Reference == reference ? t.Position : Views.Circuit.Component(reference).Position ?? 0.5;
+    public double PositionOf(string reference) => _turn is { } t && t.Reference == reference ? t.Position : Views.Circuit.Component(reference).Position ?? Definition(reference)?.DefaultPosition ?? 0.5;
+
+    private (string Reference, double Value)? _stimulus;
+
+    /// <summary>Magnitud del sensor tal como se ve (el cambio en curso, el guardado o el de fábrica), ya dentro de su rango; null si la pieza no es un sensor. La etiqueta sale de <c>Definition.Electrical.Sensor.Quantity.Label(valor)</c>.</summary>
+    public double? StimulusOf(string reference)
+    {
+        if (Definition(reference) is not { Electrical.Sensor: not null } def) return null;
+        var c = Views.Circuit.Component(reference);
+        return Simulation.SensorModels.Stimulus(def, _stimulus is { } s && s.Reference == reference ? c with { Stimulus = s.Value } : c);
+    }
+
+    /// <summary>Cambia en caliente la magnitud de un sensor (temperatura del NTC, luz de la LDR, viento del KY-024), sin rearmar la simulación ni volver a t = 0. Con commit deja un paso de deshacer «estímulo de NTC1»; sin él (mientras se arrastra un deslizador) el cambio queda vivo y pendiente hasta <see cref="CommitStimulus"/>. Devuelve si la pieza es un sensor.</summary>
+    public bool SetStimulus(string reference, double value, bool commit = true)
+    {
+        if (Definition(reference) is not { Electrical.Sensor: { } sensor }) return false;
+        if (_stimulus is { } other && other.Reference != reference) CommitStimulus();
+        _stimulus = (reference, Math.Clamp(value, sensor.Quantity.Min, sensor.Quantity.Max));
+        Live.SetStimulus(reference, _stimulus.Value.Value);
+        Notice = null;
+        Revision++;
+        if (commit) CommitStimulus();
+        return true;
+    }
+
+    /// <summary>Cierra el cambio de estímulo en curso en un paso de deshacer, sin rearmar la simulación (el elemento vivo ya lo lleva). Devuelve si había cambio.</summary>
+    public bool CommitStimulus()
+    {
+        if (_stimulus is not { } s) return false;
+        _stimulus = null;
+        if (!Views.Circuit.Components.Exists(c => c.Reference == s.Reference)) return false;
+        Views.SetStimulus(s.Reference, s.Value);
+        Live.SetStimulus(s.Reference, s.Value);
+        KeepSimulation();
+        Changed();
+        return true;
+    }
 
     /// <summary>Interruptor (no pulsador): alterna en caliente y deja un paso de deshacer; la simulación sigue sin rearmar ni volver a t = 0.</summary>
     private void ToggleSwitch(string reference, bool closed)

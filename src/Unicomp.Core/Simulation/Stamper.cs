@@ -2,8 +2,8 @@ namespace Unicomp.Core.Simulation;
 
 public enum IntegrationMethod { BackwardEuler, Trapezoidal }
 
-/// <summary>Modo del análisis: transitorio normal, o circuito apagado para medir resistencia.</summary>
-public enum AnalysisMode { Transient, Resistance }
+/// <summary>Modo del análisis: transitorio normal, circuito apagado para medir resistencia, o punto de operación en continua (C abiertos, L en corto, fuentes encendidas).</summary>
+public enum AnalysisMode { Transient, Resistance, OperatingPoint }
 
 /// <summary>Acceso de los elementos a la matriz MNA, al vector de términos y a la estimación actual de incógnitas.</summary>
 public sealed class Stamper

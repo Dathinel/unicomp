@@ -36,6 +36,7 @@ internal sealed partial class MainWindow : Window, IShellHost, IDisposable
     // Pitidos de la simulación (C3) y los LEDs quemados ya avisados, para no repetir el InfoBar hasta rearmar.
     private readonly SimulationSounds _sounds = new();
     private readonly HashSet<string> _burnsSeen = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _liveWarningsSeen = new(StringComparer.Ordinal);
     private EditorServices? _services;
     private TitleBarDragRegion.Rect? _dragRegion;
     private bool _closed;
@@ -324,6 +325,7 @@ internal sealed partial class MainWindow : Window, IShellHost, IDisposable
 
         var snapshot = session.Live.Snapshot;
         NotifyBurns(session, snapshot);
+        NotifyLiveWarnings(snapshot);
         _sounds.Buzz(_settings.Current.Sound && session.Live.Running && snapshot is not null && SimulationSoundModel.Buzzing(snapshot, session.Views.Circuit, session.Views.Catalog).Count != 0);
         if (session.Live.Running)
         {
@@ -364,6 +366,20 @@ internal sealed partial class MainWindow : Window, IShellHost, IDisposable
             }
 
             Notify(NotificationSeverity.Warning, "LED quemado", burn.Message(reference) + "; quedó abierto hasta Reiniciar (Ctrl+F5).", new NotificationAction($"Ver {reference}", () => Reveal(reference)));
+        }
+    }
+
+    /// <summary>Un InfoBar por pin que en marcha pasa de su tensión máxima; no se repite hasta que Reiniciar rearma la simulación.</summary>
+    private void NotifyLiveWarnings(SimulationSnapshot? snapshot)
+    {
+        var current = snapshot?.Warnings.Select(w => $"{w.ComponentId}.{w.PinId}").ToHashSet(StringComparer.Ordinal) ?? [];
+        _liveWarningsSeen.RemoveWhere(k => !current.Contains(k));
+        foreach (var w in snapshot?.Warnings ?? [])
+        {
+            if (_liveWarningsSeen.Add($"{w.ComponentId}.{w.PinId}"))
+            {
+                Notify(NotificationSeverity.Error, "Sobretensión en marcha", w.Message + "; queda marcado hasta Reiniciar (Ctrl+F5).", new NotificationAction($"Ver {w.ComponentId}", () => Reveal(w.ComponentId)));
+            }
         }
     }
 

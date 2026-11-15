@@ -23,6 +23,9 @@ public sealed record LedBurn(double Amps, double MaxAmps, double Volts, double M
 public sealed record SimulationSnapshot(double Time, bool Converged, CircuitNodes Nodes, IReadOnlyList<double> NodeVoltages,
     IReadOnlyDictionary<string, double> Currents, IReadOnlyDictionary<string, LedStatus> Leds, IReadOnlyDictionary<string, LedBurn> Burns, IReadOnlySet<string> Overheated)
 {
+    /// <summary>Avisos que solo se ven en marcha (un pin que pasa de su máximo al conmutar); quedan hasta Reiniciar.</summary>
+    public IReadOnlyList<CircuitWarning> Warnings { get; init; } = [];
+
     public double Voltage(int node) => node == 0 ? 0 : NodeVoltages[node];
     public double? Voltage(PinRef pin) => Nodes.TryNode(pin, out int n) ? Voltage(n) : null;
     public double Current(string reference) => Currents.GetValueOrDefault(reference);
@@ -66,6 +69,23 @@ public sealed class LiveSimulation(ComponentCatalog catalog) : IDisposable
     private volatile bool _running;
     private volatile bool _slow;
     private volatile SimulationSnapshot? _snapshot;
+    private PinWatch[] _watches = [];
+
+    /// <summary>Pin con tensión máxima: Run cuenta los pasos seguidos por encima (tres para no saltar con un pico numérico) y Peak queda retenido.</summary>
+    private sealed class PinWatch(PinRef pin, int node, int ground, double max)
+    {
+        public PinRef Pin => pin;
+        public double Max => max;
+        public double? Peak;
+        private int _run;
+
+        public void Check(Simulator sim)
+        {
+            double v = sim.Voltage(node) - sim.Voltage(ground);
+            if (v <= max + 0.1) { _run = 0; return; }
+            if (++_run >= 3) Peak = Math.Max(Peak ?? v, v);
+        }
+    }
 
     public bool Running => _running;
     public SimulationSnapshot? Snapshot => _snapshot;
@@ -75,6 +95,8 @@ public sealed class LiveSimulation(ComponentCatalog catalog) : IDisposable
     public double Speed { get; set; } = 1;
     /// <summary>El último tramo del hilo tardó más de 16 ms de reloj: la barra de estado lo dice en color de aviso.</summary>
     public bool Slow => _slow;
+    /// <summary>Con true, tras armar (Set, Reset, una edición) la marcha arranca en su punto de operación de continua: condensadores ya cargados y cada nodo en su reposo, como «Initial DC solution» de Proteus. De fábrica arranca de cero, como al enchufar la fuente: se ve cargar el condensador y un astable de transistores arranca solo (desde su punto de operación, que es un equilibrio exacto, no oscilaría nunca).</summary>
+    public bool StartAtOperatingPoint { get; set; }
     /// <summary>Veces que se armó un Simulator: la prueba de C3 exige que pulsar o girar no lo suba.</summary>
     public int Rebuilds { get; private set; }
 
@@ -86,7 +108,35 @@ public sealed class LiveSimulation(ComponentCatalog catalog) : IDisposable
     });
 
     /// <summary>Mueve el cursor del potenciómetro (0..1) en caliente, sin rearmar.</summary>
-    public void SetPosition(string reference, double position) => Touch(reference, c => c with { Position = position }, e => { if (e is Potentiometer p) p.Position = position; });
+    public void SetPosition(string reference, double position) => Touch(reference, c => c with { Position = position }, e =>
+    {
+        if (e is Potentiometer p) p.Position = position;
+        else if (e is HallModule module) module.Position = position;
+    });
+
+    /// <summary>Cambia en caliente la magnitud de un sensor (°C de un NTC, lx de una LDR, km/h del KY-024…), en la unidad de su <c>electrical.sensor</c> y sin rearmar ni volver a t = 0. Una pieza que no es un sensor no cambia.</summary>
+    public void SetStimulus(string reference, double value)
+    {
+        lock (_gate)
+        {
+            int i = _circuit.Components.FindIndex(c => c.Reference == reference);
+            if (i < 0 || catalog.Find(_circuit.Components[i].DefinitionId) is not { Electrical.Sensor: not null } def) return;
+            _circuit.Components[i] = _circuit.Components[i] with { Stimulus = value };
+            if (_sim is { } sim && sim.Elements.TryGetValue(reference, out var e)) SensorModels.Apply(def, e, SensorModels.Stimulus(def, _circuit.Components[i]), _circuit.Components[i].Value);
+        }
+    }
+
+    /// <summary>Lo que leería el firmware en esa entrada analógica de un micro (mV y cuentas) con la tensión de la última instantánea; null si no se ha simulado o el pin no es una entrada analógica.</summary>
+    public AdcReading? Adc(PinRef pin)
+    {
+        lock (_gate)
+        {
+            if (_snapshot is not { } snap || snap.Voltage(pin) is not double v) return null;
+            if (_circuit.Components.Find(c => c.Reference == pin.Component) is not { } c || catalog.Find(c.DefinitionId) is not { } def) return null;
+            double ground = def.Pins.FirstOrDefault(p => p.Role == PinRole.Ground) is { } g ? snap.Voltage(new PinRef(pin.Component, g.Name)) ?? 0 : 0;
+            return McuAdc.Read(def, pin.Pin, v - ground);
+        }
+    }
 
     private void Touch(string reference, Func<ComponentInstance, ComponentInstance> change, Action<Element> live)
     {
@@ -146,6 +196,8 @@ public sealed class LiveSimulation(ComponentCatalog catalog) : IDisposable
         lock (_gate)
         {
             var sim = Ensure();
+            // El punto de operación es el primer instante de la marcha: parado y sin haber corrido, el multímetro sigue sin corriente.
+            if (StartAtOperatingPoint && sim.Simulator.Time == 0) sim.Simulator.OperatingPoint();
             int steps = Math.Max(1, (int)Math.Round(seconds / Step));
             bool converged = true;
             bool scoped = _scopeA is not null || _scopeB is not null;
@@ -153,12 +205,14 @@ public sealed class LiveSimulation(ComponentCatalog catalog) : IDisposable
             {
                 sim.Simulator.Step(Step);
                 converged &= sim.Simulator.Converged;
+                foreach (var w in _watches) w.Check(sim.Simulator);
                 if (scoped)
                 {
                     Scope.Push([_scopeA is { } a ? sim.Simulator.Voltage(a) : 0, _scopeB is { } b ? sim.Simulator.Voltage(b) : 0]);
                 }
             }
-            return _snapshot = Capture(sim, converged);
+            return _snapshot = Capture(sim, converged) with { Warnings = [.. _watches.Where(w => w.Peak is not null).Select(w =>
+                new CircuitWarning("SOBRETENSION_PIN", w.Pin.Component, $"El pin {w.Pin.Pin} de {w.Pin.Component} admite {w.Max:0.#} V y en marcha recibe {w.Peak:0.#} V", Severity.Error, w.Pin.Pin))] };
         }
     }
 
@@ -190,7 +244,18 @@ public sealed class LiveSimulation(ComponentCatalog catalog) : IDisposable
 
     private CircuitSimulation Ensure()
     {
-        if (_sim is null) { _sim = CircuitAnalysis.Simulation(_circuit, catalog); Rebuilds++; }
+        if (_sim is null)
+        {
+            _sim = CircuitAnalysis.Simulation(_circuit, catalog);
+            Rebuilds++;
+            var nodes = _sim.Nodes;
+            _watches = [.. _circuit.Components.SelectMany(c =>
+            {
+                var def = catalog.Get(c.DefinitionId);
+                int ground = def.Pins.FirstOrDefault(p => p.Role == PinRole.Ground) is { } g ? nodes.Node(new(c.Reference, g.Name)) : 0;
+                return def.Pins.Where(p => p.MaxVoltage is not null).Select(p => new PinWatch(new(c.Reference, p.Name), nodes.Node(new(c.Reference, p.Name)), ground, p.MaxVoltage!.Value));
+            })];
+        }
         return _sim;
     }
 

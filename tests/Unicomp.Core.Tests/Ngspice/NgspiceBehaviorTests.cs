@@ -69,7 +69,8 @@ public class NgspiceBehaviorTests
         c.AddDc(1, 0, 5);
         c.AddDc(2, 0, 2.5);
         c.AddOpAmp(2, 3, 3, 1, 0);
-        Compare(c);
+        // El nodo de ganancia del canal en reposo se asienta contra su suelo con τ ≈ 0,7 ms: 16 pasos de 1 ms lo dejan en su punto fijo.
+        Compare(c, 16);
     }
 
     [Fact]
@@ -83,7 +84,24 @@ public class NgspiceBehaviorTests
         c.AddResistor(3, 4, 10e3);
         c.AddResistor(4, 5, 20e3);
         c.AddOpAmp(2, 4, 5, 1, 0);
-        Compare(c);
+        Compare(c, 16);
+    }
+
+    [Theory]
+    [InlineData(0)]      // suelo: la unión baja sujeta el nodo de ganancia contra la etapa de entrada (21 mV)
+    [InlineData(0.0158)] // la oscuridad de la estación (31 mV)
+    [InlineData(0.05)]
+    [InlineData(2.5)]    // zona lineal: entrada + Vos
+    [InlineData(5)]      // saturación alta (3,988 V con 30 kΩ)
+    public void Opamp_con_los_parametros_del_LM358_seguidor_con_30k(double vin)
+    {
+        // Los parámetros del catálogo (electrico.json): Vos 2 mV, rodilla de 25,85 mV, suelo −21,1 mV y techo VCC − 1,0054 V.
+        var c = new NgspiceBench.Circuit(4);
+        c.AddDc(1, 0, 5);
+        c.AddDc(2, 0, vin);
+        c.AddOpAmp(2, 3, 3, 1, 0, dropHi: 1.0054, dropLo: -0.0211, vos: 0.002, knee: 0.02585, inputRange: 0.1003);
+        c.AddResistor(3, 0, 30e3);
+        Compare(c, 16);
     }
 
     [Theory]
@@ -97,6 +115,6 @@ public class NgspiceBehaviorTests
         c.AddDc(3, 0, vNeg);
         c.AddOpAmp(2, 3, 4, 1, 0);
         c.AddResistor(4, 0, 10e3);
-        Compare(c, 6);
+        Compare(c, 16);
     }
 }

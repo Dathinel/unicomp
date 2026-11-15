@@ -230,6 +230,28 @@ public class AuditRegresionTests
         Assert.Equal(3.3, s.Simulator.Voltage(s.Nodes.Node(new PinRef("M1", "3V3"))), 3);
     }
 
+    /// <summary>Una fuente externa de 5 V en el pin 5V del ESP32 que alimenta un motor de 1 A: la fuente rígida es la de la pila, y el 5V del micro no se apunta como salida suya (aviso falso de SOBRECORRIENTE_SALIDA).</summary>
+    [Fact]
+    public void Fuente_externa_sobre_el_5V_del_micro_no_cuenta_como_salida_del_micro()
+    {
+        var pila = DefE("pila", new ElectricalSpec(ElectricalModel.Supply, 9), Pin("+", PinRole.PowerOut), Pin("-", PinRole.Ground));
+        var placa = Def("placa", ElectricalModel.Microcontroller, Pin("GND", PinRole.Ground), Pin("5V", PinRole.PowerOut, nomV: 5) with { MaxCurrent = 0.5 },
+            Pin("3V3", PinRole.PowerOut, nomV: 3.3) with { MaxCurrent = 0.5 });
+        var carga = DefE("carga", new ElectricalSpec(ElectricalModel.Resistor, 5), Pin("1"), Pin("2"));
+        var c = new Circuit.Circuit();
+        c.Components.Add(new ComponentInstance("V1", "pila") { Value = 5 });
+        c.Components.Add(new ComponentInstance("M1", "placa"));
+        c.Components.Add(new ComponentInstance("R1", "carga"));
+        c.Connect(new PinRef("V1", "+"), new PinRef("M1", "5V"));
+        c.Connect(new PinRef("V1", "-"), new PinRef("M1", "GND"));
+        c.Connect(new PinRef("V1", "+"), new PinRef("R1", "1"));
+        c.Connect(new PinRef("V1", "-"), new PinRef("R1", "2"));
+        var catalog = new ComponentCatalog(1, [pila, placa, carga]);
+        var s = CircuitAnalysis.Simulation(c, catalog);
+        Assert.Equal(["V1.+", "M1.3V3"], s.Outputs.Select(o => $"{o.Pin.Component}.{o.Pin.Pin}"));
+        Assert.DoesNotContain(CircuitAnalysis.Warnings(c, catalog), w => w.Code == "SOBRECORRIENTE_SALIDA");
+    }
+
     /// <summary>Solo se funden las fuentes de la misma tensión: dos salidas de 5 y 12 V puenteadas siguen sin converger, como dice FUENTES_ENFRENTADAS.</summary>
     [Fact]
     public void Salidas_de_distinta_tension_puenteadas_no_convergen()

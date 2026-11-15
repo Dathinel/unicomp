@@ -195,3 +195,21 @@ Tarea D6-arranque. En §8 el primer cuadro en frío medía 1,24 s contra 1 s de 
 - 1029 pruebas y autoprueba completa en verde; exe 14,3 MB, `dist\` 71,4 MB.
 - **Lo que no se midió: el frío de verdad**, con la caché de disco vacía tras reiniciar el equipo. No se puede provocar sin reiniciar. Las copias nuevas reproducen el coste del antivirus (en `main` dan 1,26 s, lo mismo que la primera corrida tras publicar: 1,24-1,30 s) pero se leen de memoria. Para cerrarlo: tras un reinicio, antes de abrir nada, `Unicomp.bat -Medir -SinPublicar` (corre fuera de pantalla) y mirar `primer_cuadro_ms` en `dist\medir.txt`.
 - Las dos corridas lentas de la rama (0,96 y 2,06 s) y las dos de la variante sin mapeo (1,72 y 3,47 s) coinciden con carga del equipo; en la peor de la rama el armazón estaba a la vista a los 0,49 s.
+
+## 10. Estación meteorológica a tiempo real (15-nov): 11 µs por paso en Release
+
+La estación de Sensores (ESP32, LM358 con sus dos mitades, NTC, LDR, monitor de 3V3 y el KY-024) con paso de 100 µs, que es el de fábrica de `LiveSimulation`: para ir a tiempo real cada paso tiene que costar menos de 100 µs, y menos de 32 µs para que la barra de estado no la marque lenta (16 ms por tramo de 50 ms). Medido con `EstacionMeteoTests` en este equipo, en un hilo y con otras tareas compilando a la vez (las cifras bailan un 10–20 %); la primera fila es el mejor tramo de 1000 pasos y las demás la media de cuatro pasos de imán:
+
+| Montaje | Nodos | Iteraciones/paso | µs/paso (Release) | µs/paso (Debug) |
+|---|---|---|---|---|
+| Con el módulo `KY-024` del catálogo a 150 km/h (113,7 Hz) | 43 | 1,63 | **11** | 50 |
+| Con el `LM393` del catálogo y las piezas del KY-024 sueltas, 150 km/h | 46 | 2,12 | 12 | 75 |
+| Con el LM358 de comparador + BC547, 150 km/h | 48 | 2,42 | 17 | 105 |
+| Con el 393 discreto (BC557/BC547), 150 km/h | 48 | 5,15 | 33 | 220 |
+| Con el 393 discreto, 20 km/h | 48 | 3,27 | 25 | 137 |
+
+- El evaluador había medido 175 µs/paso con el 393 discreto y pasos sin converger; con el comparador como behavior son 11–12 µs y con el discreto 33, todos convergidos (`La_estacion_con_el_KY024_a_150_kmh_va_a_tiempo_real_con_el_paso_de_fabrica` exige menos de 100 µs y ningún paso sin converger en un segundo simulado).
+- El 393 discreto es regenerativo y sin capacidades: cada flanco cuesta entre 20 y 70 solves de la continuación en pseudo-tiempo (antes, siete Newton fallidos de 200 vueltas y un iterado a medias); de ahí sus 5 iteraciones por paso a 113 Hz.
+- El punto de operación de los avisos simulados cuesta una solución de continua por edición: en la escena de 20 piezas de la sección 5, «avisos con Layout3D» pasa de unos 1,2 a 1,5 ms (dos corridas de cada; la diferencia es del orden del ruido de la medida).
+- La onda de archivo de 12 000 puntos (`Piecewise`) costaba unos 20 µs por consulta recorriéndola (cifra del evaluador); con bisección no se nota.
+

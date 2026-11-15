@@ -46,7 +46,9 @@ public abstract class Element
     /// <summary>Marca la matriz como cambiada (interruptores, potenciómetro, fusible...).</summary>
     protected void Invalidate()
     {
-        if (Owner is not null) Owner.MatrixDirty = true;
+        if (Owner is null) return;
+        Owner.MatrixDirty = true;
+        Owner.StateVersion++;
     }
 
     /// <summary>Exponencial con continuación lineal más allá de <paramref name="xMax"/> para que Newton no desborde. El umbral lo fija quien llama a partir de la corriente máxima (ver <see cref="Diode"/>): un tope absoluto en el exponente es injusto para un <c>Is</c> minúsculo, cuyo punto de trabajo puede estar más arriba.</summary>

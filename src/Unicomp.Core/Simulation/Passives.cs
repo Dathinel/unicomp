@@ -28,13 +28,13 @@ public sealed class Capacitor(int a, int b, double farads) : Element(a, b)
 
     internal override void StampMatrix(Stamper s)
     {
-        _g = s.Mode == AnalysisMode.Resistance ? 0 : Geq(s);
+        _g = s.Mode == AnalysisMode.Transient ? Geq(s) : 0;
         s.Conductance(Nodes[0], Nodes[1], _g);
     }
 
     internal override void StampRhs(Stamper s)
     {
-        if (s.Mode == AnalysisMode.Resistance) return;
+        if (s.Mode != AnalysisMode.Transient) return;
         double ieq = s.Method == IntegrationMethod.Trapezoidal ? -_g * _vPrev - _iPrev : -_g * _vPrev;
         s.CurrentFlow(Nodes[0], Nodes[1], ieq);
     }
@@ -42,6 +42,8 @@ public sealed class Capacitor(int a, int b, double farads) : Element(a, b)
     internal override void Accept(Stamper s)
     {
         double v = s.V(Nodes[0]) - s.V(Nodes[1]);
+        // Punto de operación: queda cargado a su tensión de continua y sin corriente.
+        if (s.Mode != AnalysisMode.Transient) { (_vPrev, _iPrev, Current, Power) = (v, 0, 0, 0); return; }
         double ieq = s.Method == IntegrationMethod.Trapezoidal ? -_g * _vPrev - _iPrev : -_g * _vPrev;
         Current = _g * v + ieq;
         Power = v * Current;
@@ -58,14 +60,14 @@ public sealed class Inductor(int a, int b, double henries) : Element(a, b)
 
     internal override void StampMatrix(Stamper s)
     {
-        _g = s.Mode == AnalysisMode.Resistance ? 1e6
+        _g = s.Mode != AnalysisMode.Transient ? 1e6
             : s.Method == IntegrationMethod.Trapezoidal ? s.Dt / (2 * Henries) : s.Dt / Henries;
         s.Conductance(Nodes[0], Nodes[1], _g);
     }
 
     internal override void StampRhs(Stamper s)
     {
-        if (s.Mode == AnalysisMode.Resistance) return;
+        if (s.Mode != AnalysisMode.Transient) { _ieq = 0; return; }
         _ieq = s.Method == IntegrationMethod.Trapezoidal ? _iPrev + _g * _vPrev : _iPrev;
         s.CurrentFlow(Nodes[0], Nodes[1], _ieq);
     }
@@ -75,7 +77,8 @@ public sealed class Inductor(int a, int b, double henries) : Element(a, b)
         double v = s.V(Nodes[0]) - s.V(Nodes[1]);
         Current = _g * v + _ieq;
         Power = v * Current;
-        _vPrev = v;
+        // Punto de operación: lleva su corriente de continua y ninguna tensión.
+        _vPrev = s.Mode == AnalysisMode.Transient ? v : 0;
         _iPrev = Current;
     }
 }
