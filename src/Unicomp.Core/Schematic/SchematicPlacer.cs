@@ -134,11 +134,17 @@ internal static class SchematicPlacer
             var right = attached.Except(left).OrderBy(HubOrder).Concat(blocks.Except(attached)).ToList();
             foreach (var block in attached.Except(left).OrderBy(HubOrder)) PlaceBlock(block, true);
             foreach (var block in blocks.Except(attached)) PlaceBlock(block, false);
-            // Los desacoplos se arriman a su pieza antes de repartir y viajan con ella; la fuente y el canal sin usar van a la esquina de la hoja ya repartida.
+            // Los desacoplos se arriman a su pieza antes de repartir y viajan con ella; la fuente y el canal sin usar, no (son la esquina).
             bool Corner(Unit u) => SymbolShapes.KindOf(_defs[u]) == SymbolKind.Source || SymbolShapes.Units(_defs[u]) > 1;
             foreach (var unit in _units.Where(u => !IsPlaced(u) && !Corner(u))) PlaceLoose(unit);
             // Los bloques salieron apilados en una columna; en un esquema nuevo con micro se reparten en filas (lo que le entrega señal a su izquierda, lo demás a su derecha) como en una hoja apaisada.
-            if (fresh && _hub is not null && blocks.Count > 1) Pack(left, right);
+            // La esquina (fuente, canal sin usar) entra en el reparto como una caja más de la derecha: debajo de todo alargaría la hoja.
+            if (fresh && _hub is not null && blocks.Count > 1)
+            {
+                var corner = _units.Where(u => !IsPlaced(u)).ToList();
+                foreach (var unit in corner) PlaceLoose(unit);
+                Pack(left, [.. right, .. corner.Select(u => new List<Unit> { u })]);
+            }
             foreach (var unit in _units.Where(u => !IsPlaced(u))) PlaceLoose(unit);
         }
 
@@ -187,7 +193,7 @@ internal static class SchematicPlacer
             var leftSlots = groups.Take(left.Count).Select(SlotsOf).Where(s => s.Count > 0).ToList();
             var rightSlots = groups.Skip(left.Count).Select(SlotsOf).Where(s => s.Count > 0).ToList();
             var hub = SlotsOf(hubGroup);
-            var (leftBoxes, rightBoxes) = (leftSlots.Select(BoxOf).ToList(), rightSlots.Select(BoxOf).ToList());
+            var leftBoxes = leftSlots.Select(BoxOf).ToList();
             var hubBox = hub.Count > 0 ? BoxOf(hub) : default;
             static IEnumerable<float> Widths(List<(Point2 Min, Point2 Max)> boxes) =>
                 boxes.Count == 0 ? [0] : Enumerable.Range(1, boxes.Count).Select(n => boxes.Take(n).Sum(b => W(b) + PackGap) - PackGap).Where(w => w >= boxes.Max(W));
@@ -211,32 +217,31 @@ internal static class SchematicPlacer
             // Lo que mide la hoja apaisada (proporción √2, la de un A4) en la que cabe el esquema; a igual hoja, la de menos área ocupada.
             static float Sheet(float width, float height) => width == float.MaxValue ? float.MaxValue : MathF.Max(width / MathF.Sqrt(2), height) + width * height * 1e-4f;
 
-            // De todos los anchos de fila, en el orden del micro o de más alto a más bajo, el que deja la hoja más pequeña.
-            var chosen = (Score: float.MaxValue, Left: 0f, Right: 0f, Tall: false);
-            var inOrder = leftSlots;
-            foreach (var tall in new[] { false, true })
-            {
-                leftSlots = tall ? [.. inOrder.OrderByDescending(s => H(BoxOf(s)))] : inOrder;
-                leftBoxes = [.. leftSlots.Select(BoxOf)];
-                foreach (var lw in Widths(leftBoxes))
-                    foreach (var rw in Widths(rightBoxes))
-                    {
-                        var r = Shelves(rightBoxes, rw);
-                        var (_, width, height) = Around(Shelves(leftBoxes, lw), r.Width, r.Height);
-                        if (Sheet(width, height) < chosen.Score - 0.01f) chosen = (Sheet(width, height), lw, rw, tall);
-                    }
-            }
-            leftSlots = chosen.Tall ? [.. inOrder.OrderByDescending(s => H(BoxOf(s)))] : inOrder;
-            leftBoxes = [.. leftSlots.Select(BoxOf)];
-
             var origin = new Point2(MathF.Floor(_placed.Min(s => MathF.Min(s.Body.Min.X, s.Label.Min.X))), MathF.Floor(_placed.Min(s => MathF.Min(s.Body.Min.Y, s.Label.Min.Y))));
-            var lefts = Shelves(leftBoxes, chosen.Left);
-            var rights = Shelves(rightBoxes, chosen.Right);
-            var around = Around(lefts, rights.Width, rights.Height);
-            for (var i = 0; i < leftSlots.Count; i++) Move(leftSlots[i], leftBoxes[i], new Point2(origin.X + lefts.At[i].X, origin.Y + lefts.At[i].Y));
-            if (hub.Count > 0) Move(hub, hubBox, new Point2(origin.X + around.Hub.X, origin.Y + around.Hub.Y));
-            var x0 = origin.X + around.Width - rights.Width;
-            for (var i = 0; i < rightSlots.Count; i++) Move(rightSlots[i], rightBoxes[i], new Point2(x0 + rights.At[i].X, origin.Y + rights.At[i].Y));
+            // Adónde va cada grupo (sus símbolos, su caja y la esquina a la que llega) con esos órdenes y esos anchos de fila, y lo que mide la hoja.
+            (List<(List<Slot> Slots, (Point2 Min, Point2 Max) Box, Point2 To)> Moves, float Width, float Height) Layout(List<List<Slot>> ls, List<List<Slot>> rs, float lw, float rw)
+            {
+                (leftSlots, leftBoxes) = (ls, [.. ls.Select(BoxOf)]);
+                var rb = rs.Select(BoxOf).ToList();
+                var (lefts, rights) = (Shelves(leftBoxes, lw), Shelves(rb, rw));
+                var around = Around(lefts, rights.Width, rights.Height);
+                var moves = ls.Select((g, i) => (g, leftBoxes[i], new Point2(origin.X + lefts.At[i].X, origin.Y + lefts.At[i].Y))).ToList();
+                if (hub.Count > 0) moves.Add((hub, hubBox, new Point2(origin.X + around.Hub.X, origin.Y + around.Hub.Y)));
+                var x0 = origin.X + around.Width - rights.Width;
+                moves.AddRange(rs.Select((g, i) => (g, rb[i], new Point2(x0 + rights.At[i].X, origin.Y + rights.At[i].Y))));
+                return (moves, around.Width, around.Height);
+            }
+
+            // De todos los anchos de fila, en el orden de los pines del micro o de más alto a más bajo, el que deja la hoja más pequeña.
+            var chosen = (Sheet: float.MaxValue, Ls: leftSlots, Left: 0f, Right: 0f);
+            foreach (var ls in new[] { leftSlots, [.. leftSlots.OrderByDescending(s => H(BoxOf(s)))] })
+                foreach (var lw in Widths([.. ls.Select(BoxOf)]))
+                    foreach (var rw in Widths([.. rightSlots.Select(BoxOf)]))
+                    {
+                        var (_, width, height) = Layout(ls, rightSlots, lw, rw);
+                        if (Sheet(width, height) < chosen.Sheet - 0.01f) chosen = (Sheet(width, height), ls, lw, rw);
+                    }
+            foreach (var (slots, box, to) in Layout(chosen.Ls, rightSlots, chosen.Left, chosen.Right).Moves) Move(slots, box, to);
         }
 
         /// <summary>Lleva el grupo entero (sus símbolos sin cambiar de sitio entre ellos) a que su caja empiece en <paramref name="to"/>, redondeado hacia fuera a la rejilla.</summary>
@@ -295,7 +300,8 @@ internal static class SchematicPlacer
             {
                 HashSet<int> With(PinRole role) => [.. _signal.Where(n => n.Value.Any(m => m.Unit == u && RoleOf(u, m.Pin) == role)).Select(n => n.Key)];
                 var outputs = With(PinRole.Output);
-                var inputs = With(PinRole.Input);
+                // Con salidas, el resto de sus pines de señal hace de entrada (el CURSOR pasivo de un módulo): lo que lo une con una salida es realimentación y va debajo.
+                var inputs = outputs.Count > 0 && u != _hub ? [.. SignalNets(u)] : With(PinRole.Input);
                 inputs.ExceptWith(outputs);
                 foreach (var v in block.Where(v => v != u))
                 {

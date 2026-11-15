@@ -97,7 +97,8 @@ public sealed class SchematicNets
             else if (railName.Text is not null) texts.Add((net, railName.Text, railName.Owner, false));
             else if (named.Def is not null) texts.Add((net, named.Ref.Pin, named.Ref.Component, false));
             // Sin riel ni micro, la red se llama por el pin de la pieza de más patas («U3.CURSOR»): un pin es de una sola red, así que no se repite.
-            else _names[net.Id] = pins.OrderByDescending(x => x.Def.Pins.Count).First().Ref.ToString();
+            // A igual número de patas desempata la referencia: el nombre no cambia al recablear.
+            else _names[net.Id] = pins.OrderByDescending(x => x.Def.Pins.Count).ThenBy(x => x.Ref.Component, StringComparer.Ordinal).ThenBy(x => x.Ref.Pin, StringComparer.Ordinal).First().Ref.ToString();
         }
         // El nombre es la conexión: dos redes distintas nunca llevan el mismo; al repetirse se añade quién lo da («5 V (U4)»).
         var nodeOf = Nets.ToDictionary(n => n.Id, Node);

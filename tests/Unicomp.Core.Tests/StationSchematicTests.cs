@@ -190,18 +190,44 @@ public class StationSchematicTests
             var (symbols, wires) = AutoLayoutSchematic.Overlaps(views.Circuit, views.Schematic, views.Catalog);
             Assert.True(symbols.Count == 0 && wires.Count == 0, $"{Path.GetFileName(file)}: se pisan {string.Join(", ", symbols.Concat(wires))}");
             Assert.Empty(views.PendingConnections());
+            // Con micro, la hoja sale apaisada como la de Proteus, también con la fuente y el canal sin usar (la esquina).
+            var (width, height) = Sheet(views);
+            if (views.Circuit.Components.Any(c => views.Catalog.Get(c.DefinitionId).Electrical.Model == ElectricalModel.Microcontroller))
+                Assert.True(width >= height, $"{Path.GetFileName(file)}: la hoja mide {width} × {height}");
         }
     }
+
+    private static (float Width, float Height) Sheet(Sync.CircuitViews views)
+    {
+        var svg = SvgWriter.Write(views.Circuit, views.Schematic, views.Catalog);
+        var box = svg[(svg.IndexOf("viewBox=\"", StringComparison.Ordinal) + 9)..].Split('"')[0].Split(' ').Select(v => float.Parse(v, System.Globalization.CultureInfo.InvariantCulture)).ToArray();
+        return (box[2] / SvgWriter.Scale, box[3] / SvgWriter.Scale);
+    }
+
+    [Fact]
+    public void A_short_straight_wire_to_the_micro_is_one_wire_not_two_facing_labels()
+    {
+        // esp32-fc51: U2.OUT queda a 4 pasos de G34, en línea recta; dos etiquetas G34 cara a cara se pisarían.
+        var views = StudentTestSupport.CompleteGuide("esp32-fc51.json").Views;
+        Assert.DoesNotContain(new SchematicNets(views.Circuit, views.Catalog).Flags(views.Schematic), f => f.Text == "G34");
+        var signal = views.Circuit.Wires.Single(w => w.A.Pin == "G34" || w.B.Pin == "G34");
+        Assert.Equal(0, views.Schematic.Wires.Single(w => w.WireId == signal.Id).Gap);
+    }
+
     [Fact]
     public void The_station_guide_fits_a_smaller_landscape_sheet_than_the_stacked_blocks()
     {
         // Antes los bloques salían apilados en una columna con el micro a un lado: la hoja ocupada medía 43,6 × 66 de rejilla (1047,6 × 1585,2 px en el SVG).
         var views = StudentTestSupport.CompleteGuide("estacion-meteorologica.json").Views;
-        var svg = SvgWriter.Write(views.Circuit, views.Schematic, views.Catalog);
-        var box = svg[(svg.IndexOf("viewBox=\"", StringComparison.Ordinal) + 9)..].Split('"')[0].Split(' ').Select(v => float.Parse(v, System.Globalization.CultureInfo.InvariantCulture)).ToArray();
-        var (width, height) = (box[2] / SvgWriter.Scale, box[3] / SvgWriter.Scale);
+        var (width, height) = Sheet(views);
         Assert.True(width < 43.6f && height < 66, $"la hoja mide {width} × {height}");
         Assert.True(width >= height, "la hoja sale apaisada, como la de Proteus");
+        // Ningún cable ni tramo de etiqueta cruza otra red (la bandera G34 de AO bajaba hasta el cable de DO).
+        Assert.Equal(0, SchematicMetrics.Wires(views.Circuit, views.Schematic).Crossings);
+        // RH1 (la histéresis del KY-024, de DO al CURSOR) cuelga bajo M3 con sus dos cables, como la realimentación de un operacional: sin etiquetas M3.CURSOR.
+        Assert.DoesNotContain(new SchematicNets(views.Circuit, views.Catalog).Flags(views.Schematic), f => f.Text.StartsWith("M3.", StringComparison.Ordinal));
+        var (m3, rh1) = (views.Schematic.SymbolOf("M3")!, views.Schematic.SymbolOf("RH1")!);
+        Assert.True(rh1.Position.Y > m3.Position.Y && MathF.Abs(rh1.Position.X - m3.Position.X) <= 2, $"RH1 en {rh1.Position}, M3 en {m3.Position}");
     }
 
     [Fact]
@@ -218,6 +244,10 @@ public class StationSchematicTests
             var top = shape.Pins.Min(p => symbol.ToWorld(p.End).Y);
             foreach (var wire in views.Schematic.Wires.Where(w => views.Circuit.Wires.First(c => c.Id == w.WireId) is var c && (c.A.Component == reference || c.B.Component == reference)))
                 Assert.All(wire.Points, p => Assert.True(p.Y <= top, $"{wire.WireId} baja por debajo de las patas de {reference}"));
+            // El número más cercano a cada pata es el suyo (de lado, el «2» quedaba más cerca de la pata 1).
+            var numbers = SchematicDrawing.Build(views.Circuit, views.Schematic, views.Catalog).OfType<DrawText>().Where(t => t.Owner == reference && t.Ink == Ink.PinLabel).ToList();
+            foreach (var dot in SchematicDrawing.Build(views.Circuit, views.Schematic, views.Catalog).OfType<DrawDot>().Where(d => d.Owner == reference && d.Ink == Ink.Pin))
+                Assert.Equal(dot.Pin, numbers.MinBy(t => MathF.Abs(t.At.X - dot.At.X) + MathF.Abs(t.At.Y - dot.At.Y))!.Text);
         }
     }
 

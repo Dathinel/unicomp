@@ -33,7 +33,10 @@ internal static class StudentTestSupport
             var def = session.Views.Catalog.Get(step.DefinitionId!);
             var fit = hole is { } at ? step.Fit(session.Board, def, at) : null;
             Vector3? table = step.Table is [var x, var z] ? AutoPlace3D.OnTable(def, "?", (float)(x / 1000), (float)(z / 1000), step.Rotation).Position : null;
-            mapping.Add(step.Reference!, session.Views.AddComponent(step.DefinitionId!, anchor3D: hole, value: step.Value, rotation3D: fit?.Rotation ?? step.Rotation, free3D: table, legSpan: fit?.Span));
+            var reference = session.Views.AddComponent(step.DefinitionId!, anchor3D: hole, value: step.Value, rotation3D: fit?.Rotation ?? step.Rotation, free3D: table, legSpan: fit?.Span);
+            // Con la referencia de la guía si está libre, como la pone la app (EditorSession.AddGuided): el esquema de las pruebas es el que ve el alumno.
+            if (step.Reference is { } name && name != reference && session.Views.Circuit.Components.TrueForAll(c => c.Reference != name) && session.Views.SetReference(reference, name)) reference = name;
+            mapping.Add(step.Reference!, reference);
         }
         else if (step.Kind == GuideStepKind.Connect)
         {

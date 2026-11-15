@@ -98,6 +98,22 @@ internal sealed class OccupancyGrid
         return net != 0 && Inside(x, y) && _nets[Index(x, y)] == net;
     }
 
+    /// <summary>El tramo de una etiqueta (sin su arranque) y la caja de su texto no tocan cuerpo, texto ni cable de otra red: la etiqueta no parece de otro cable.</summary>
+    public bool Clear(IReadOnlyList<Point2> stub, (Point2 Min, Point2 Max) flag, int net)
+    {
+        // Lo de su propia red (sus cables, el extremo de sus pines) no estorba.
+        bool Free(int x, int y) => !Inside(x, y) || (net != 0 && _nets[Index(x, y)] == net) || (_cells[Index(x, y)] & (Blocked | Label | WireH | WireV)) == 0;
+        if (!Cells(stub).Skip(1).Select(Cell).All(c => Free(c.X, c.Y))) return false;
+        const float eps = 1e-3f;
+        for (var y = (int)MathF.Ceiling(flag.Min.Y * Scale - eps); y <= (int)MathF.Floor(flag.Max.Y * Scale + eps); y++)
+            for (var x = (int)MathF.Ceiling(flag.Min.X * Scale - eps); x <= (int)MathF.Floor(flag.Max.X * Scale + eps); x++)
+                if (!Free(x, y)) return false;
+        return true;
+    }
+
+    /// <summary>Por el punto pasa ya un cable de esa red (un nudo), no solo el extremo de un pin.</summary>
+    public bool OnWire(Point2 point, int net) => Owns(point, net) && (_cells[Index(Cell(point).X, Cell(point).Y)] & (WireH | WireV)) != 0;
+
     /// <summary>Largo del camino que no va sobre cables ya tendidos de su red.</summary>
     public float NewLength(IReadOnlyList<Point2> points, int net) => Cells(points).Skip(1).Count(p => !Owns(p, net)) / (float)Scale;
 

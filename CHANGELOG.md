@@ -11,6 +11,9 @@ Una entrada por tarea: qué cambia para quien usa la app y la evidencia. El deta
 - El conector de dos patas (J1 de la NTC, J2 de la LDR) cuelga con las patas hacia arriba debajo de las redes que une: ningún cable rodea la caja.
 - Una red sin riel ni micro se llama por el pin de su pieza de más patas («U3.CURSOR»), no «N18»; también en la tabla de conexiones.
 - El margen entre símbolos tiene una holgura de 0,01: el redondeo de float daba solape o no según dónde cayera el bloque.
+- Tras la revisión: un cable al micro corto y en línea recta vuelve a ser un cable (en `esp32-fc51` salían dos G34 cara a cara); el tramo de una etiqueta sale del nudo por donde no toque otra red ni un texto, y desde un nudo de cables, de lado (la G34 de AO ya no se apoya en DO; G33 sale a la derecha); «Ordenar» y las pruebas cuentan como solape una etiqueta que pisa otra o que toca un cable de otra red.
+- RH1 (de DO al CURSOR del KY-024) cuelga bajo M3 con dos cables, como la realimentación de un operacional, sin el par de etiquetas «M3.CURSOR». La estación queda en 41 × 35,3 y sin cruces.
+- Los números de pata de un conector girado van dentro de la caja, bajo cada pata (se leía «1 ●2 ●»). La fuente y el canal sin usar entran en el reparto (esquina de la derecha) y no alargan la hoja: `estacion-simulada` pasa de 42,5 × 47 a 50,6 × 37,6. Las pruebas de guías ponen las referencias de la guía, como la app.
 
 ### Guías versión 2 y la guía de la estación (15-nov, rama `estacion/guias`)
 
