@@ -317,7 +317,7 @@ public sealed class CircuitViews(ComponentCatalog catalog, Assembly assembly)
         ArgumentNullException.ThrowIfNull(references);
         Notice = null;
         if (references.Count == 0) return true;
-        var candidate = new CircuitViews(Catalog, AssemblyJson.Read(AssemblyJson.Write(Assembly)));
+        var candidate = new CircuitViews(Catalog, Restore(AssemblyJson.Write(Assembly)));
         foreach (var r in references)
             if (!candidate.SetValue(r, value)) { Notice = candidate.Notice; return false; }
         Edit($"valor de {references.Count} piezas", false, () => Assembly = candidate.Assembly);
@@ -605,6 +605,14 @@ public sealed class CircuitViews(ComponentCatalog catalog, Assembly assembly)
 
     /// <summary>Cada edición es un salto entre dos instantáneas de montaje.json: deshacer y rehacer son exactos. Si el cambio o la reconciliación fallan, la instantánea previa se restaura antes de relanzar (M16): nunca queda un estado a medias.</summary>
     /// <summary>Un cambio de la sección mecánica (material en cadena, kerf…) como un solo paso de deshacer (diseno-mecanica.md §8).</summary>
+    /// <summary>Lee una instantánea conservando las mallas importadas (no van en el JSON: son archivos del .unicomp y nunca cambian).</summary>
+    private Assembly Restore(string json)
+    {
+        var a = AssemblyJson.Read(json);
+        a.Mechanics.Meshes = Assembly.Mechanics.Meshes;
+        return a;
+    }
+
     public void EditMechanics(string label, Action<Mechanics.MechanicsModel> apply)
     {
         ArgumentNullException.ThrowIfNull(apply);
@@ -623,7 +631,7 @@ public sealed class CircuitViews(ComponentCatalog catalog, Assembly assembly)
         }
         catch
         {
-            Assembly = AssemblyJson.Read(before);
+            Assembly = Restore(before);
             _snapshot = before;
             _schematicPending = beforePending;
             _laidOut = null;
@@ -632,8 +640,8 @@ public sealed class CircuitViews(ComponentCatalog catalog, Assembly assembly)
         var after = AssemblyJson.Write(Assembly);
         var afterPending = _schematicPending;
         History.Execute(label,
-            () => { Assembly = AssemblyJson.Read(after); _snapshot = after; _schematicPending = afterPending || _reveal.Count > 0; _laidOut = null; Bump(visual, warnings); },
-            () => { Assembly = AssemblyJson.Read(before); _snapshot = before; _schematicPending = beforePending || _reveal.Count > 0; _laidOut = null; Bump(visual, warnings); },
+            () => { Assembly = Restore(after); _snapshot = after; _schematicPending = afterPending || _reveal.Count > 0; _laidOut = null; Bump(visual, warnings); },
+            () => { Assembly = Restore(before); _snapshot = before; _schematicPending = beforePending || _reveal.Count > 0; _laidOut = null; Bump(visual, warnings); },
             before.Length + after.Length);
     }
 
@@ -646,7 +654,7 @@ public sealed class CircuitViews(ComponentCatalog catalog, Assembly assembly)
         try { apply(); }
         catch
         {
-            Assembly = AssemblyJson.Read(before);
+            Assembly = Restore(before);
             _snapshot = before;
             throw;
         }
@@ -654,8 +662,8 @@ public sealed class CircuitViews(ComponentCatalog catalog, Assembly assembly)
         if (after == before) return;
         _snapshot = after;
         History.Execute(label,
-            () => { Assembly = AssemblyJson.Read(after); _snapshot = after; VisualVersion++; },
-            () => { Assembly = AssemblyJson.Read(before); _snapshot = before; VisualVersion++; },
+            () => { Assembly = Restore(after); _snapshot = after; VisualVersion++; },
+            () => { Assembly = Restore(before); _snapshot = before; VisualVersion++; },
             before.Length + after.Length);
     }
 

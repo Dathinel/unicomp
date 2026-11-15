@@ -38,7 +38,8 @@ public sealed class FabricationBlockedException : Exception
 /// <summary>
 /// Salidas de fabricación de la mecánica (diseno-mecanica.md §6): SVG y DXF R12 por hoja de láser (piezas Laser de cada material y
 /// espesor, acomodadas en hojas de 600 × 400 con 5 mm de margen y 3 entre piezas, y compensadas por kerf) y plantillas PDF 1:1 de las
-/// piezas HandCut. Antes de escribir mira <see cref="Blockers"/>: nada sale con una comprobación en rojo.
+/// piezas HandCut, y las piezas FDM: un STL binario por pieza (como va en la cama) y un 3MF por tanda (§6, ronda M2.2). Antes de
+/// escribir mira <see cref="Blockers"/>: nada sale con una comprobación en rojo (una malla abierta o que no cabe en la cama lo es).
 /// </summary>
 public sealed class FabricationExport(MechanicsModel model, MaterialLibrary materials, CommercialLibrary commercials)
 {
@@ -56,6 +57,7 @@ public sealed class FabricationExport(MechanicsModel model, MaterialLibrary mate
         {
             _ = LaserBatches();
             _ = TemplateItems();
+            _ = PrintBatches.Build(model);
         }
         catch (NestingException ex)
         {
@@ -119,6 +121,29 @@ public sealed class FabricationExport(MechanicsModel model, MaterialLibrary mate
                 File.WriteAllText(Path.Combine(laser, name + ".dxf"), DxfWriter.Write(sheet, $"mm; {mat} {batch.Thickness:0.##} mm; kerf {model.Kerf:0.###}"));
                 files.Add(new ExportedFile(Path.Combine(laser, name + ".svg"), "SVG láser"));
                 files.Add(new ExportedFile(Path.Combine(laser, name + ".dxf"), "DXF R12"));
+            }
+        }
+
+        var batches = PrintBatches.Build(model);
+        if (batches.Count > 0)
+        {
+            string fdm = Path.Combine(folder, "impresion"), stl = Path.Combine(fdm, "stl");
+            Directory.CreateDirectory(stl);
+            var lib = materials.With(model.Materials);
+            foreach (var p in model.Parts.Where(p => p.Kind == PartKind.Imported && p.Process == Mechanics.Process.Fdm && model.MeshOf(p) is not null))
+            {
+                string file = Path.Combine(stl, PrintBatches.Slug(p.Name) + ".stl");
+                File.WriteAllBytes(file, Fdm.OnBed(model.MeshOf(p)!, p.Print).ToStl($"Unicomp {p.Name} x{p.Quantity}"));
+                files.Add(new ExportedFile(file, "STL binario"));
+            }
+
+            foreach (var b in batches)
+            {
+                string file = Path.Combine(fdm, b.Name + ".3mf");
+                string mat = lib.Find(b.MaterialId)?.Name ?? b.MaterialId;
+                using (var fs = File.Create(file))
+                    ThreeMf.Write(fs, [.. b.Items.Select(i => new ThreeMfObject(i.Name, i.Mesh, b.Transform(i, model.Printer), mat))], $"{Title}: {b.Name}");
+                files.Add(new ExportedFile(file, "3MF por tanda"));
             }
         }
 

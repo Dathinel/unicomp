@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using Unicomp.Core.Cad;
 using Unicomp.Core.Geometry;
 
@@ -15,7 +16,7 @@ public enum JointKind { Bolted, Bearing, Slot, Glued, PrintedRivet, Contact }
 
 public enum SupportKind { Fixed, Pinned, Roller, Table }
 
-public enum LoadKind { Force, Torque, Pressure, Mass, Wind, SelfWeight }
+public enum LoadKind { Force, Torque, Pressure, Mass, Wind, SelfWeight, Heat }
 
 public enum LoadDuration { ShortTerm, Sustained }
 
@@ -71,7 +72,10 @@ public sealed record MechJoint(string Id, JointKind Kind, IReadOnlyList<string> 
 /// <summary>Apoyo en un punto o cara de una pieza (mm) con su normal.</summary>
 public sealed record MechSupport(string PartId, SupportKind Kind, Vector3 Point = default, Vector3 Normal = default);
 
-/// <summary>Carga en N, N·mm, Pa, kg o m/s según Kind; una Mass cuelga de un cuerpo electrónico (BodyReference) o de una pieza.</summary>
+/// <summary>
+/// Carga en N, N·mm, Pa, kg, m/s o W según Kind; una Mass cuelga de un cuerpo electrónico (BodyReference) o de una pieza. Una Force
+/// empuja en Direction (si es nula, hacia abajo: −y). Heat es una fuente de calor de Value W con su resistencia térmica a ambiente (°C/W).
+/// </summary>
 public sealed record MechLoad(string Id, LoadKind Kind, double Value, LoadDuration Duration = LoadDuration.ShortTerm)
 {
     public string? PartId { get; init; }
@@ -81,11 +85,13 @@ public sealed record MechLoad(string Id, LoadKind Kind, double Value, LoadDurati
     /// <summary>Viento: área expuesta (mm²) y coeficiente de arrastre; la fuerza es ½ρv²·Cd·A con v = Value en m/s (§5.1).</summary>
     public double Area { get; init; }
     public double Cd { get; init; }
+    /// <summary>Heat: resistencia térmica de la fuente al aire (°C/W) (esfuerzos.py §7).</summary>
+    public double ThermalResistance { get; init; }
     public string Name { get; init; } = "";
 }
 
 /// <summary>Modelos del nivel 1 (diseno-mecanica.md §5.1).</summary>
-public enum CheckModel { Cantilever, EdgeCrush, Bearing, Axial, Euler }
+public enum CheckModel { Cantilever, EdgeCrush, Bearing, Axial, Euler, ContinuousBeam, MeshSection, PrintedRivet, PlasticThread, Heat }
 
 /// <summary>
 /// Comprobación de nivel 1: una instancia de un modelo con sus parámetros (expresiones en las variables de la pieza), las cargas que la
@@ -125,6 +131,20 @@ public sealed class MechanicsModel
     // shortcut: los bocetos viven aquí hasta que C2 traiga las PartDefinition (diseno-cad.md §8.4); entonces pasan a la pieza que los usa.
     public List<Sketch> Sketches { get; set; } = [];
 
+    /// <summary>La impresora de las piezas FDM (cama, caudal): la tanda de 3MF y la estimación de masa y tiempo.</summary>
+    public PrinterSettings Printer { get; set; } = new();
+
+    /// <summary>Mallas de las piezas Imported por su MeshFile («mecanica/P3.stl»): van como archivos del .unicomp, no en el JSON.</summary>
+    [JsonIgnore]
+    public Dictionary<string, PartMesh> Meshes { get; set; } = new(StringComparer.Ordinal);
+
+    /// <summary>La malla de una pieza importada, o null si no es importada o falta su archivo.</summary>
+    public PartMesh? MeshOf(MechPart part)
+    {
+        ArgumentNullException.ThrowIfNull(part);
+        return part.Kind == PartKind.Imported && part.MeshFile is { } f ? Meshes.GetValueOrDefault(f) : null;
+    }
+
     /// <summary>La pieza electrónica <paramref name="reference"/> salió del circuito: se quitan su cuerpo y sus cargas de masa.</summary>
     public void RemoveBody(string reference)
     {
@@ -144,7 +164,7 @@ public sealed class MechanicsModel
     [
         ("mechanics.materials", Materials), ("mechanics.parts", Parts), ("mechanics.bodies", Bodies),
         ("mechanics.joints", Joints), ("mechanics.supports", Supports), ("mechanics.loads", Loads), ("mechanics.checks", Checks),
-        ("mechanics.variables", Variables), ("mechanics.sketches", Sketches), .. SketchLists("mechanics.sketches", Sketches),
+        ("mechanics.variables", Variables), ("mechanics.printer", Printer), ("mechanics.sketches", Sketches), .. SketchLists("mechanics.sketches", Sketches),
     ];
 
     /// <summary>Las listas de dentro de cada boceto (entidades, restricciones y sus referencias).</summary>

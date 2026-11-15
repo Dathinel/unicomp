@@ -1,0 +1,207 @@
+using System.Globalization;
+using System.IO.Compression;
+using System.Numerics;
+using System.Text;
+using System.Xml;
+using System.Xml.Linq;
+using Unicomp.Core.Mechanics;
+
+namespace Unicomp.Core.Fabrication;
+
+/// <summary>Un objeto de un 3MF: su nombre, su malla (mm) y dónde va en la cama (la matriz del item de build).</summary>
+public sealed record ThreeMfObject(string Name, PartMesh Mesh, Matrix4x4 Transform, string Material = "");
+
+/// <summary>
+/// 3MF del núcleo (diseno-mecanica.md §6, [S22]): zip con [Content_Types].xml, _rels/.rels y 3D/3dmodel.model en milímetros, con los
+/// vértices indexados, un objeto por pieza con su nombre y su material de basematerials, y el build con la matriz de cada item.
+/// Se lee lo mismo (también objetos hechos de components, como los exporta OpenSCAD o un laminador), con las matrices aplicadas.
+/// </summary>
+public static class ThreeMf
+{
+    public const string CoreNamespace = "http://schemas.microsoft.com/3dmanufacturing/core/2015/02";
+    private const string ModelPath = "3D/3dmodel.model";
+    private static readonly XNamespace Ns = CoreNamespace;
+    private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
+
+    public static void Write(Stream stream, IReadOnlyList<ThreeMfObject> objects, string title = "Unicomp")
+    {
+        ArgumentNullException.ThrowIfNull(stream);
+        ArgumentNullException.ThrowIfNull(objects);
+        using var zip = new ZipArchive(stream, ZipArchiveMode.Create, leaveOpen: true);
+        Entry(zip, "[Content_Types].xml",
+            "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\">"
+            + "<Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/>"
+            + "<Default Extension=\"model\" ContentType=\"application/vnd.ms-package.3dmanufacturing-3dmodel+xml\"/></Types>");
+        Entry(zip, "_rels/.rels",
+            "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">"
+            + "<Relationship Target=\"/3D/3dmodel.model\" Id=\"rel0\" Type=\"http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel\"/></Relationships>");
+        using var model = zip.CreateEntry(ModelPath, CompressionLevel.Optimal).Open();
+        using var w = XmlWriter.Create(model, new XmlWriterSettings { Encoding = new UTF8Encoding(false) });
+        w.WriteStartDocument();
+        w.WriteStartElement("model", CoreNamespace);
+        w.WriteAttributeString("unit", "millimeter");
+        w.WriteAttributeString("xml", "lang", null, "es-CO");
+        Meta(w, "Title", title);
+        Meta(w, "Application", "Unicomp");
+        w.WriteStartElement("resources", CoreNamespace);
+        var materials = objects.Select(o => o.Material).Where(m => m.Length > 0).Distinct(StringComparer.Ordinal).ToList();
+        const int materialsId = 1;
+        if (materials.Count > 0)
+        {
+            w.WriteStartElement("basematerials", CoreNamespace);
+            w.WriteAttributeString("id", materialsId.ToString(Inv));
+            foreach (var m in materials)
+            {
+                w.WriteStartElement("base", CoreNamespace);
+                w.WriteAttributeString("name", m);
+                w.WriteAttributeString("displaycolor", "#D9D9D2");
+                w.WriteEndElement();
+            }
+
+            w.WriteEndElement();
+        }
+
+        for (int i = 0; i < objects.Count; i++)
+        {
+            var o = objects[i];
+            w.WriteStartElement("object", CoreNamespace);
+            w.WriteAttributeString("id", (i + 2).ToString(Inv));
+            w.WriteAttributeString("name", o.Name);
+            w.WriteAttributeString("type", "model");
+            if (o.Material.Length > 0)
+            {
+                w.WriteAttributeString("pid", materialsId.ToString(Inv));
+                w.WriteAttributeString("pindex", materials.IndexOf(o.Material).ToString(Inv));
+            }
+
+            w.WriteStartElement("mesh", CoreNamespace);
+            w.WriteStartElement("vertices", CoreNamespace);
+            var p = o.Mesh.Positions;
+            for (int v = 0; v < p.Length; v += 3)
+            {
+                w.WriteStartElement("vertex", CoreNamespace);
+                w.WriteAttributeString("x", p[v].ToString("R", Inv));
+                w.WriteAttributeString("y", p[v + 1].ToString("R", Inv));
+                w.WriteAttributeString("z", p[v + 2].ToString("R", Inv));
+                w.WriteEndElement();
+            }
+
+            w.WriteEndElement();
+            w.WriteStartElement("triangles", CoreNamespace);
+            var t = o.Mesh.Triangles;
+            for (int k = 0; k < t.Length; k += 3)
+            {
+                w.WriteStartElement("triangle", CoreNamespace);
+                w.WriteAttributeString("v1", t[k].ToString(Inv));
+                w.WriteAttributeString("v2", t[k + 1].ToString(Inv));
+                w.WriteAttributeString("v3", t[k + 2].ToString(Inv));
+                w.WriteEndElement();
+            }
+
+            w.WriteEndElement();
+            w.WriteEndElement();
+            w.WriteEndElement();
+        }
+
+        w.WriteEndElement();
+        w.WriteStartElement("build", CoreNamespace);
+        for (int i = 0; i < objects.Count; i++)
+        {
+            w.WriteStartElement("item", CoreNamespace);
+            w.WriteAttributeString("objectid", (i + 2).ToString(Inv));
+            w.WriteAttributeString("transform", Matrix(objects[i].Transform));
+            w.WriteEndElement();
+        }
+
+        w.WriteEndElement();
+        w.WriteEndElement();
+        w.WriteEndDocument();
+    }
+
+    /// <summary>Los objetos del build, cada uno con su malla ya puesta en la cama (Transform = identidad) y su nombre.</summary>
+    public static List<ThreeMfObject> Read(Stream stream)
+    {
+        ArgumentNullException.ThrowIfNull(stream);
+        using var zip = new ZipArchive(stream, ZipArchiveMode.Read, leaveOpen: true);
+        var entry = zip.GetEntry(ModelPath) ?? zip.Entries.FirstOrDefault(e => e.FullName.EndsWith(".model", StringComparison.OrdinalIgnoreCase))
+            ?? throw new InvalidDataException("El 3MF no trae 3D/3dmodel.model.");
+        XDocument doc;
+        using (var s = entry.Open()) doc = XDocument.Load(s);
+        var root = doc.Root ?? throw new InvalidDataException("3dmodel.model vacío.");
+        var ns = root.Name.Namespace;
+        double scale = (string?)root.Attribute("unit") switch
+        {
+            null or "millimeter" => 1,
+            "micron" => 1e-3,
+            "centimeter" => 10,
+            "inch" => 25.4,
+            "foot" => 304.8,
+            "meter" => 1000,
+            var u => throw new InvalidDataException($"Unidad del 3MF desconocida: «{u}»."),
+        };
+        var objects = root.Element(ns + "resources")?.Elements(ns + "object").ToDictionary(o => (string)o.Attribute("id")!, StringComparer.Ordinal)
+            ?? throw new InvalidDataException("El 3MF no trae resources.");
+        var result = new List<ThreeMfObject>();
+        foreach (var item in root.Element(ns + "build")?.Elements(ns + "item") ?? [])
+        {
+            string id = (string?)item.Attribute("objectid") ?? throw new InvalidDataException("Item del build sin objectid.");
+            var soup = new List<float>();
+            Flatten(objects, ns, id, Parse((string?)item.Attribute("transform")) * Matrix4x4.CreateScale((float)scale), soup, 0);
+            var obj = objects.GetValueOrDefault(id);
+            string name = (string?)obj?.Attribute("name") is { Length: > 0 } n ? n : $"objeto {id}";
+            result.Add(new ThreeMfObject(name, PartMesh.FromSoup([.. soup]), Matrix4x4.Identity));
+        }
+
+        return result;
+    }
+
+    private static void Flatten(Dictionary<string, XElement> objects, XNamespace ns, string id, Matrix4x4 m, List<float> soup, int depth)
+    {
+        if (depth > 16) throw new InvalidDataException("El 3MF tiene componentes que se contienen a sí mismos.");
+        var obj = objects.GetValueOrDefault(id) ?? throw new InvalidDataException($"El 3MF no tiene el objeto {id}.");
+        if (obj.Element(ns + "mesh") is { } mesh)
+        {
+            var v = mesh.Element(ns + "vertices")?.Elements(ns + "vertex")
+                .Select(x => Vector3.Transform(new Vector3(F(x, "x"), F(x, "y"), F(x, "z")), m)).ToList() ?? [];
+            foreach (var t in mesh.Element(ns + "triangles")?.Elements(ns + "triangle") ?? [])
+                foreach (string k in (ReadOnlySpan<string>)["v1", "v2", "v3"])
+                {
+                    int i = (int?)t.Attribute(k) ?? throw new InvalidDataException("Triángulo sin sus tres vértices.");
+                    if (i < 0 || i >= v.Count) throw new InvalidDataException($"Índice de vértice {i} fuera de rango en el objeto {id}.");
+                    soup.Add(v[i].X);
+                    soup.Add(v[i].Y);
+                    soup.Add(v[i].Z);
+                }
+        }
+
+        foreach (var c in obj.Element(ns + "components")?.Elements(ns + "component") ?? [])
+            Flatten(objects, ns, (string)c.Attribute("objectid")!, Parse((string?)c.Attribute("transform")) * m, soup, depth + 1);
+    }
+
+    private static float F(XElement e, string name) => float.Parse((string?)e.Attribute(name) ?? "0", NumberStyles.Float, Inv);
+
+    /// <summary>«m00 m01 m02 m10 m11 m12 m20 m21 m22 m30 m31 m32» (fila por fila; la última es la traslación), como Matrix4x4 de .NET.</summary>
+    public static Matrix4x4 Parse(string? transform)
+    {
+        if (string.IsNullOrWhiteSpace(transform)) return Matrix4x4.Identity;
+        var v = transform.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Select(s => float.Parse(s, NumberStyles.Float, Inv)).ToArray();
+        if (v.Length != 12) throw new InvalidDataException($"Matriz del 3MF con {v.Length} números en vez de 12.");
+        return new Matrix4x4(v[0], v[1], v[2], 0, v[3], v[4], v[5], 0, v[6], v[7], v[8], 0, v[9], v[10], v[11], 1);
+    }
+
+    public static string Matrix(Matrix4x4 m) => string.Join(' ', new[] { m.M11, m.M12, m.M13, m.M21, m.M22, m.M23, m.M31, m.M32, m.M33, m.M41, m.M42, m.M43 }.Select(x => x.ToString("0.#####", Inv)));
+
+    private static void Entry(ZipArchive zip, string path, string text)
+    {
+        using var s = new StreamWriter(zip.CreateEntry(path).Open(), new UTF8Encoding(false));
+        s.Write(text);
+    }
+
+    private static void Meta(XmlWriter w, string name, string value)
+    {
+        w.WriteStartElement("metadata", CoreNamespace);
+        w.WriteAttributeString("name", name);
+        w.WriteString(value);
+        w.WriteEndElement();
+    }
+}

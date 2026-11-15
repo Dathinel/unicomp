@@ -13,11 +13,11 @@ public enum CheckStatus { Pass, Warning, Fail }
 public sealed record CheckResult(string Id, string Name, string? PartId, CheckStatus Status, double Stress, double Allowable, string Unit,
     double Fs, double Target, string Where, string Why, string Fix, string Source)
 {
-    public const string SlotUnit = "mm de juego";
+    public const string SlotUnit = "mm de juego", SeatUnit = "mm de holgura";
 
     public bool Blocks => Status == CheckStatus.Fail;
 
-    public string Summary => Status == CheckStatus.Fail || Unit == SlotUnit
+    public string Summary => Status == CheckStatus.Fail || Unit is SlotUnit or SeatUnit
         ? $"{Name}: {Why}"
         : string.Create(SpanishNumbers.Culture, $"{Name}: {Stress:0.###} {Unit} contra {Allowable:0.###} {Unit}, FS {Fs:0.0} (objetivo {Target:0.#})");
 }
@@ -27,7 +27,7 @@ public sealed record CheckResult(string Id, string Name, string? PartId, CheckSt
 /// <see cref="JointKind.Slot"/>, que cada material tenga lo que se le pide y que una lámina con dobleces sea de un material que se dobla.
 /// Criterio: metales FS ≥ 2 contra Sy; madera, cartón y acrílico FS ≥ 3 contra Su (Rankine); plásticos FDM con sus admisibles.
 /// </summary>
-public sealed class StrengthChecks(MechanicsModel model, MaterialLibrary materials, CommercialLibrary commercials)
+public sealed partial class StrengthChecks(MechanicsModel model, MaterialLibrary materials, CommercialLibrary commercials)
 {
     public const double DuctileTarget = 2, BrittleTarget = 3;
     private const double SlotMin = 0, SlotMax = 0.2;
@@ -55,9 +55,12 @@ public sealed class StrengthChecks(MechanicsModel model, MaterialLibrary materia
     public List<CheckResult> Run()
     {
         _out.Clear();
+        _reactions.Clear();
         var results = new List<CheckResult>();
         results.AddRange(MaterialChecks());
         results.AddRange(SlotChecks());
+        results.AddRange(MeshChecks());
+        results.AddRange(BearingSeatChecks());
         foreach (var check in model.Checks)
         {
             try
@@ -68,6 +71,11 @@ public sealed class StrengthChecks(MechanicsModel model, MaterialLibrary materia
                     CheckModel.EdgeCrush => EdgeCrush(check),
                     CheckModel.Bearing => Bearing(check),
                     CheckModel.Axial => Axial(check),
+                    CheckModel.ContinuousBeam => Beam(check),
+                    CheckModel.MeshSection => SectionStress(check),
+                    CheckModel.PrintedRivet => Rivets(check),
+                    CheckModel.PlasticThread => Thread(check),
+                    CheckModel.Heat => Heat(check),
                     _ => Euler(check),
                 });
             }
@@ -138,7 +146,7 @@ public sealed class StrengthChecks(MechanicsModel model, MaterialLibrary materia
         {
             MaterialKind.Ductile => (m, m.Sy ?? throw new KeyNotFoundException($"{m.Name} no tiene Sy."), DuctileTarget, "Sy"),
             MaterialKind.Brittle => (m, m.Su ?? throw new KeyNotFoundException($"{m.Name} no tiene resistencia (Su): mídala (§5.4)."), BrittleTarget, "Su"),
-            _ => (m, load?.Duration == LoadDuration.Sustained ? 5 : 10, 1, "admisible FDM"),
+            _ => (m, Fdm.Allowable(m, load?.Duration ?? LoadDuration.ShortTerm), 1, load?.Duration == LoadDuration.Sustained ? "admisible FDM sostenido" : "admisible FDM corto"),
         };
     }
 
@@ -150,9 +158,10 @@ public sealed class StrengthChecks(MechanicsModel model, MaterialLibrary materia
         return commercials.Bolts.FirstOrDefault(b => CommercialLibrary.Code(b.Standard) == code)?.MaterialId;
     }
 
-    private SectionProperties Section(MechPart part)
+    private SectionProperties Section(MechPart part, StressCheck? c = null)
     {
         if (part.Section is { } s) return SectionProperties.Of(s);
+        if (part.Kind == PartKind.Imported) return CutSection(part, c ?? throw new KeyNotFoundException($"{part.Name}: la sección de una pieza importada sale de cortar su malla («sectionAxis» y «sectionAt»)."));
         if (part.DefinitionId is { } id)
         {
             if (commercials.Profiles.FirstOrDefault(p => p.Id == id) is { } prof)
@@ -303,13 +312,19 @@ public sealed class StrengthChecks(MechanicsModel model, MaterialLibrary materia
     private CheckResult Euler(StressCheck c)
     {
         var part = Part(c.PartId ?? throw new KeyNotFoundException($"«{c.Name}» necesita la pieza."));
-        var sec = Section(part);
+        var sec = Section(part, c);
         var (mat, allow, target, _) = Allowable(part, null);
         double e = mat.E ?? throw new KeyNotFoundException($"{mat.Name} no tiene E.");
-        double force = Param(c, "force", part), pcr = Formulas.CriticalLoad(e, allow, sec.A, sec.I, Param(c, "k", part), Param(c, "length", part));
+        // Un plástico impreso: Johnson con su rotura en el plano (no con el admisible) y FS 3 sobre Pcr, como esfuerzos.py.
+        if (mat.Kind == MaterialKind.Printed) (allow, target) = (mat.Su ?? mat.Sy ?? allow, BrittleTarget);
+        double force = ReactionOrParam(c, part, "force"), length = Param(c, "length", part);
+        if (force <= 0)
+            return new CheckResult(c.Id, c.Name, part.Id, CheckStatus.Pass, -force, allow, "N", double.PositiveInfinity, target, part.Name,
+                string.Create(Es, $"a tracción ({-force:0.#} N): no pandea"), "", $"reacción de «{c.From}»");
+        double pcr = Formulas.CriticalLoad(e, allow, sec.A, sec.I, Param(c, "k", part), length);
         double fs = pcr / force;
-        var status = fs < target ? CheckStatus.Fail : CheckStatus.Pass;
+        var status = fs < target ? CheckStatus.Fail : mat.Confidence == Confidence.Approximate ? CheckStatus.Warning : CheckStatus.Pass;
         return new CheckResult(c.Id, c.Name, part.Id, status, force, pcr / target, "N", fs, target, part.Name,
-            string.Create(Es, $"Pcr = {pcr:0} N para {force:0} N"), "Acorte la columna o use una sección más rígida.", $"Pcr = π²EI/(KL)² (Johnson si es corta); {mat.Source}");
+            string.Create(Es, $"Pcr = {pcr:0} N para {force:0.#} N (FS {fs:0}); I = {sec.I:0} mm⁴, L = {length:0} mm"), "Acorte la columna o use una sección más rígida.", $"Pcr = π²EI/(KL)² (Johnson si es corta); {mat.Source}{Note(c)}");
     }
 }

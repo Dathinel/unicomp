@@ -52,12 +52,49 @@ public static class MechanicsBom
             lines.Add(new MechBomLine("Comerciales", Designation(commercials, g.Key), qty, g.Key, each * qty));
         }
 
+        foreach (var p in model.Parts.Where(p => p.Kind == PartKind.Imported).OrderBy(p => p.Group, StringComparer.Ordinal).ThenBy(p => p.Name, StringComparer.Ordinal))
+        {
+            var mat = lib.Find(p.MaterialId ?? "");
+            if (p.Process == Process.Fdm && p.Print is { } print && Printed(model, p, lib) is { } est)
+                lines.Add(new MechBomLine("Piezas impresas", p.Name, p.Quantity,
+                    string.Create(Es, $"{mat?.Name.Split(' ')[0] ?? p.MaterialId}, capa {print.LayerHeight:0.##}, {print.Perimeters} perímetros, {print.Infill:0} %: {est.Grams:0.#} g y {est.Minutes:0} min c/u{(p.Group.Length > 0 ? $" ({p.Group})" : "")}"),
+                    est.Grams * p.Quantity));
+            else if (model.MeshOf(p) is { } mesh)
+                lines.Add(new MechBomLine("Piezas importadas", p.Name, p.Quantity, p.Notes, mat is null ? null : Math.Abs(mesh.Volume) * mat.Density * 1e-6 * p.Quantity));
+        }
+
         foreach (var p in model.Parts.Where(p => p.Process == Process.Bought && p.Kind == PartKind.Sheet))
             lines.Add(new MechBomLine("Objetos de uso", p.Name, p.Quantity, p.Notes, null));
         return lines;
     }
 
     public static double? TotalMass(IEnumerable<MechBomLine> lines) => lines.Where(l => l.MassGrams is not null).Sum(l => l.MassGrams);
+
+    /// <summary>Masa y tiempo de una pieza impresa (null si no se imprime o le falta la malla o el material).</summary>
+    public static PrintEstimate? Printed(MechanicsModel model, MechPart part, MaterialLibrary materials)
+    {
+        ArgumentNullException.ThrowIfNull(model);
+        ArgumentNullException.ThrowIfNull(part);
+        ArgumentNullException.ThrowIfNull(materials);
+        if (part.Process != Process.Fdm || part.Print is not { } print || model.MeshOf(part) is not { } mesh || materials.Find(part.MaterialId ?? "") is not { } mat) return null;
+        return Fdm.Estimate(Fdm.OnBed(mesh, print), print, mat.Density, model.Printer);
+    }
+
+    /// <summary>Lo impreso en total: gramos y horas (con las cantidades), y bobinas de 1 kg con un 10 % de desperdicio (material.md de las monedas).</summary>
+    public static (double Grams, double Hours, int Spools) PrintTotals(MechanicsModel model, MaterialLibrary materials)
+    {
+        ArgumentNullException.ThrowIfNull(model);
+        var lib = materials.With(model.Materials);
+        double g = 0, min = 0;
+        foreach (var p in model.Parts)
+            if (Printed(model, p, lib) is { } e)
+            {
+                g += e.Grams * p.Quantity;
+                min += e.Minutes * p.Quantity;
+            }
+
+        return (g, min / 60, (int)Math.Ceiling(g * 1.1 / 1000));
+    }
 
     /// <summary>Área neta (exteriores menos agujeros) del perfil en mm².</summary>
     public static double NetArea(MechanicsModel model, MechPart part)

@@ -22,6 +22,8 @@ public sealed record Material(string Id, string Name, MaterialKind Kind, double 
 {
     public double? Ect { get; init; }
     public bool Foldable { get; init; }
+    /// <summary>Plásticos: temperatura máxima con carga (°C), lejos de la Tg (esfuerzos.py: 45 °C en PLA).</summary>
+    public double? MaxLoadedTemperature { get; init; }
 }
 
 public sealed record MaterialLibrary(int Version, IReadOnlyList<Material> Materials)
