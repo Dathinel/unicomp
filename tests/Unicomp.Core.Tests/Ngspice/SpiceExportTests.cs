@@ -177,6 +177,24 @@ public class SpiceExportTests
     }
 
     [Fact]
+    public void Una_red_que_no_es_la_masa_no_sale_llamada_GND_que_ngspice_une_con_el_nodo_0()
+    {
+        // Batería y ESP32 sin masa común: la masa es la de la batería y el pin GND del micro es otra red, que Unicomp simula flotante.
+        var c = Montar(["V1 Bateria_9V_clip", "U3 ESP32_DevKit_38P", "R1 Resistencia_1k", "R2 Resistencia_1k"],
+            "V1.VCC R1.1", "R1.2 V1.GND", "U3.3V3 R2.1", "R2.2 V1.GND");
+        var nodes = CircuitAnalysis.Nodes(c, Catalog);
+        Assert.NotEqual(0, nodes.Node(new("U3", "GND")));
+        var deck = SpiceExporter.Export(c, Catalog);
+        string[] lines = Lines(deck);
+        Assert.DoesNotContain(lines, l => l.Split(' ').Contains("GND", StringComparer.OrdinalIgnoreCase));
+        Assert.Contains(lines, l => l.StartsWith("V_N3V3 N3V3 GND_", StringComparison.Ordinal));
+        Assert.NotEqual("GND", deck.NodeOf(nodes, new("U3", "GND")), StringComparer.OrdinalIgnoreCase);
+        // Lo mismo con un rótulo dado a mano.
+        var named = SpiceExporter.Export(c, Catalog, new SpiceOptions { NetNames = new Dictionary<PinRef, string> { [new("R1", "1")] = "gnd" } });
+        Assert.NotEqual("gnd", named.NodeOf(nodes, new("R1", "1")), StringComparer.OrdinalIgnoreCase);
+    }
+
+    [Fact]
     public void Diodo_zener_MOSFET_bobina_interruptor_y_reguladores_tienen_su_linea_y_el_rele_queda_sin_modelo()
     {
         var c = Montar(["V1 Bateria_9V_clip 12", "D1 diodo", "DZ1 zener_5v1", "M1 nmos", "L1 bobina_1H", "S1 interruptor", "U1 ldo_7805", "U2 buck", "K1 rele", "R1 Resistencia_1k"],

@@ -281,7 +281,8 @@ public static partial class SpiceExporter
             }
         }
         var names = new string[nodes.Count];
-        var taken = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "0" };
+        // «gnd» es en ngspice otro nombre del nodo 0: una red que no sea la masa no puede llamarse así, o el deck la uniría con ella.
+        var taken = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "0", "gnd" };
         names[0] = "0";
         for (int n = 1; n < names.Length; n++)
         {
