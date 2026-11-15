@@ -10,9 +10,12 @@ public static class AppDataPaths
 
     /// <summary><c>%LOCALAPPDATA%\Unicomp</c>, o la carpeta de <see cref="OverrideVariable"/>.</summary>
     public static string Root =>
-        Environment.GetEnvironmentVariable(OverrideVariable) is { } custom && !string.IsNullOrWhiteSpace(custom)
-            ? Path.GetFullPath(custom)
+        Overridden
+            ? Path.GetFullPath(Environment.GetEnvironmentVariable(OverrideVariable)!)
             : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Unicomp");
+
+    /// <summary>La carpeta de datos es la de <see cref="OverrideVariable"/> y no la de la persona: una ejecución de fondo solo deja informes en <c>fallos\</c> si es así.</summary>
+    public static bool Overridden => !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(OverrideVariable));
 
     /// <summary>Escribe a un temporal, lo lleva al disco y lo pone en su lugar: un apagón deja el archivo anterior o el nuevo, nunca uno cortado.</summary>
     public static void WriteAllTextAtomic(string path, string text)

@@ -1,3 +1,4 @@
+using Unicomp.App.Services;
 using Unicomp.App.Services.Capture;
 using Unicomp.App.Services.Thumbnails;
 using Unicomp.Core.Geometry;
@@ -80,7 +81,8 @@ internal sealed partial class MainWindow
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            App.WriteError($"{reason}\n{ex}");
+            // Sin UNICOMP_DATOS, fallos\ es la de la persona (y cada informe nuevo poda los suyos): ahí basta el código 1.
+            if (AppDataPaths.Overridden) App.WriteError($"{reason}\n{ex}");
         }
 
         Environment.Exit(1);
