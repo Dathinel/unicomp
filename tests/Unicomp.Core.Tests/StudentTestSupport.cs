@@ -30,16 +30,21 @@ internal static class StudentTestSupport
         if (step.Kind == GuideStepKind.Place)
         {
             Hole? hole = step.SuggestedHole is { } h ? GuideStep.ParseHole(h) : null;
-            mapping.Add(step.Reference!, session.Views.AddComponent(step.DefinitionId!, anchor3D: hole, rotation3D: hole is { } at ? session.Board.TableRotation(at, step.Rotation) : step.Rotation));
+            var def = session.Views.Catalog.Get(step.DefinitionId!);
+            var fit = hole is { } at ? step.Fit(session.Board, def, at) : null;
+            Vector3? table = step.Table is [var x, var z] ? AutoPlace3D.OnTable(def, "?", (float)(x / 1000), (float)(z / 1000), step.Rotation).Position : null;
+            mapping.Add(step.Reference!, session.Views.AddComponent(step.DefinitionId!, anchor3D: hole, value: step.Value, rotation3D: fit?.Rotation ?? step.Rotation, free3D: table, legSpan: fit?.Span));
         }
         else if (step.Kind == GuideStepKind.Connect)
         {
-            PinRef Map(string text)
+            Terminal Map(string text)
             {
-                var pin = GuideStep.ParsePin(text);
-                return pin with { Component = mapping[pin.Component] };
+                var end = GuideStep.ParseEnd(text);
+                return end.Pin is { } pin ? Terminal.Of(pin with { Component = mapping[pin.Component] }) : end;
             }
-            session.Views.Connect(Map(step.From!), Map(step.To!), step.Color);
+            var (a, b) = (Map(step.From!), Map(step.To!));
+            if (a.Pin is { } pa && b.Pin is { } pb) session.Views.Connect(pa, pb, step.Color);
+            else session.Views.Connect3D(a, b, step.Color);
         }
         session.ViewsChanged();
         session.Settle();

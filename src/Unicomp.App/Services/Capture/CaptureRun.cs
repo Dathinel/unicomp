@@ -1,6 +1,5 @@
 using System.Globalization;
 using System.Text.Json;
-using Unicomp.App.Views.Guide.Logic;
 using Unicomp.Core.Catalog;
 using Unicomp.Core.Circuit;
 using Unicomp.Core.Editor;

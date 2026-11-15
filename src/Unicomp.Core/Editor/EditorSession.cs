@@ -28,7 +28,7 @@ public sealed record WarningIcon(string Reference, Vec3 Position, string Text, S
 public sealed record WireFlow(string Id, WireRoute Route, float Amps, float Volts);
 
 /// <summary>Estado del editor 3D sin interfaz: modo, fantasma, selección, cable a medias y red resaltada. La App solo traduce ratón y teclado.</summary>
-public sealed class EditorSession
+public sealed partial class EditorSession
 {
     private const float PinPickRadius = 0.0015f;
     private const float PinTieRadius = 0.0003f;
@@ -607,6 +607,7 @@ public sealed class EditorSession
         BoardGhost = null;
         WireStart = null;
         ProbeA = ProbeB = null;
+        _guidePlacing = null;
         Notice = null;
         Revision++;
     }
@@ -662,8 +663,8 @@ public sealed class EditorSession
         switch (Mode)
         {
             case EditorMode.Place when Placing is { } id && Ghost is not null:
-                if (!Fits(Ghost, _catalog.Get(id), null, null)) return;
-                Select(Views.AddComponent(id, anchor3D: Ghost.Anchor, rotation3D: Ghost.RotationDegrees, free3D: Ghost.Anchor is null ? Ghost.Position : null));
+                if (!Fits(Ghost, _catalog.Get(id), null, GuidedSpan(id, Ghost))) return;
+                Select(AddGuided(id, Ghost));
                 SelectedWire = null;
                 Mode = EditorMode.Select;
                 Placing = null;
@@ -995,6 +996,7 @@ public sealed class EditorSession
         Guide = guide;
         GuidePath = guide is null ? null : path;
         GuideStep = 0;
+        _guideReadings.Clear();
         Revision++;
         AnalyzeWarnings();
     }
@@ -1030,13 +1032,16 @@ public sealed class EditorSession
     public void GuideReset()
     {
         GuideStep = 0;
+        _guideReadings.Clear();
         Revision++;
+        AnalyzeWarnings();
     }
 
-    /// <summary>«Colocar» del paso actual: el fantasma sobre el hueco sugerido con el giro del paso (respecto a su placa) o, sin hueco, la pieza ya colocada y seleccionada. False si el paso no es de colocar o si su hueco no existe en este montaje (<see cref="Notice"/> dice qué falta).</summary>
+    /// <summary>«Colocar» del paso actual: el fantasma sobre el hueco sugerido con el giro (y la separación de patas) del paso o, sin hueco, la pieza ya colocada (en su sitio de la mesa si lo trae) y seleccionada; queda con la referencia y el valor de la guía. False si el paso no es de colocar o si su hueco no existe en este montaje (<see cref="Notice"/> dice qué falta).</summary>
     public bool GuidePlace()
     {
         if (Guide is not { } g || GuideStep >= g.Steps.Count || g.Steps[GuideStep] is not { Kind: GuideStepKind.Place, DefinitionId: { } id } step) return false;
+        var def = _catalog.Get(id);
         if (step.SuggestedHole is { } text)
         {
             var hole = Guides.GuideStep.ParseHole(text);
@@ -1048,28 +1053,26 @@ public sealed class EditorSession
                     : $"El hueco {text} del paso no existe en esta protoboard.";
                 return false;
             }
-            BeginPlace(id, hole, Board.TableRotation(hole, step.Rotation));
+            BeginPlace(id, hole, step.Fit(Board, def, hole)?.Rotation ?? Board.TableRotation(hole, step.Rotation));
+            _guidePlacing = step;
             return true;
         }
         Cancel();
-        Select(Views.AddComponent(id));
+        _guidePlacing = step;
+        Select(AddGuided(id, step.Table is [var x, var z] ? AutoPlace3D.OnTable(def, "?", (float)(x / 1000), (float)(z / 1000), step.Rotation) : null));
         SelectedWire = null;
         Changed();
         return true;
     }
 
-    /// <summary>Pines del alumno que toca el paso actual (los dos extremos de un «conectar» ya colocados), para resaltarlos en el esquema.</summary>
+    /// <summary>Pines del alumno que toca el paso actual (los extremos de un «conectar» o las puntas de un «medir» que son pines de piezas ya colocadas), para resaltarlos en el esquema.</summary>
     public IEnumerable<PinRef> GuidePins()
     {
-        if (Guide is not { } g || GuideStep >= g.Steps.Count || g.Steps[GuideStep] is not { Kind: GuideStepKind.Connect } step || GuideProgress is not { } p) yield break;
-        foreach (var text in new[] { step.From!, step.To! })
-        {
-            var pin = Guides.GuideStep.ParsePin(text);
-            if (p.Mapping.TryGetValue(pin.Component, out var reference)) yield return new PinRef(reference, pin.Pin);
-        }
+        foreach (var t in GuideEnds())
+            if (t.Pin is { } pin) yield return pin;
     }
 
-    /// <summary>Puntos a marcar en 3D para el paso actual: los huecos de la huella en la zona sugerida al colocar, o las puntas de los pines al conectar.</summary>
+    /// <summary>Puntos a marcar en 3D para el paso actual: los huecos de la huella en la zona sugerida al colocar, o los extremos (pines o huecos) al conectar o medir.</summary>
     public IEnumerable<Vec3> GuideMarkers()
     {
         if (Guide is not { } g || GuideStep >= g.Steps.Count) yield break;
@@ -1080,11 +1083,11 @@ public sealed class EditorSession
             if (!Board.IsValid(hole)) yield break;
             var def = _catalog.Find(step.DefinitionId!);
             if (def is null) yield break;
-            IEnumerable<Hole> holes = def.Footprint is null ? [hole] : AutoPlace3D.PinHoles(Board, AutoPlace3D.PlacementAt(Board, def, "?", hole, Board.TableRotation(hole, step.Rotation)), def).Select(x => x.Hole).Where(Board.IsValid);
+            IEnumerable<Hole> holes = def.Footprint is null ? [hole] : step.PinHoles(Board, def).Select(x => x.Hole);
             foreach (var h in holes) yield return Board.Position(h).ToNumerics();
         }
-        foreach (var pin in GuidePins())
-            if (TerminalPosition(Terminal.Of(pin)) is { } p) yield return p;
+        foreach (var t in GuideEnds())
+            if (TerminalPosition(t) is { } p) yield return p;
     }
 
     private static string DroppedNotice(List<(string Reference, string DefinitionId)> dropped) =>
@@ -1366,7 +1369,8 @@ public sealed class EditorSession
     {
         Revision++;
         if (!ReferenceEquals(_analyzed.Views, Views) || _analyzed.Version != Views.ElectricalVersion) Analyze();
-        else if (_warningsVersion != Views.WarningsVersion) AnalyzeWarnings();
+        // Un estímulo, un giro o un interruptor no rearman la simulación, pero sí cuentan para un paso «ajustar» de la guía.
+        else if (_warningsVersion != Views.WarningsVersion || Guide is not null && _guideElectrical != Views.ElectricalVersion) AnalyzeWarnings();
     }
 
     private void Analyze()
@@ -1394,17 +1398,20 @@ public sealed class EditorSession
     private GuideCache? _guideCache;
 
     /// <summary>Lo que decidió el último progreso: las redes solo cambian con ElectricalVersion, y aparte cuentan los colores de los cables y si hay errores.</summary>
-    private sealed record GuideCache(Guide Guide, CircuitViews Views, int Electrical, string Colors, bool Errors, GuideProgress Progress);
+    private sealed record GuideCache(Guide Guide, CircuitViews Views, int Electrical, string Colors, bool Errors, string Measured, GuideProgress Progress);
 
     /// <summary>Avisos y progreso de guía en un Task sobre la instantánea JSON del montaje (la siguiente edición muta el Assembly en el sitio). Cada cambio sube la versión: el cálculo que la ve superada se abandona y un resultado viejo nunca pisa uno más nuevo. El progreso se reutiliza mientras no cambie nada de lo que mira.</summary>
     private void AnalyzeWarnings()
     {
         _warningsVersion = Views.WarningsVersion;
+        _guideElectrical = Views.ElectricalVersion;
         int version = Interlocked.Increment(ref _analysisVersion);
         string json = Views.Snapshot;
         var guide = Guide;
         var views = Views;
         int electrical = Views.ElectricalVersion;
+        var readings = new Dictionary<int, double>(_guideReadings);
+        string measured = string.Join(",", readings.Select(r => $"{r.Key}:{(guide is { } gg && r.Key < gg.Steps.Count && GuideRunner.InRange(gg.Steps[r.Key], r.Value) ? 1 : 0)}"));
         Analysis = Task.Run(() =>
         {
             try
@@ -1419,10 +1426,10 @@ public sealed class EditorSession
                     string colors = string.Join(",", a.Layout3D.Wires.Select(w => w.Color));
                     bool errors = warnings.Any(w => w.Severity == Severity.Error);
                     var cache = _guideCache;
-                    progress = cache is not null && ReferenceEquals(cache.Guide, g) && ReferenceEquals(cache.Views, views) && cache.Electrical == electrical && cache.Colors == colors && cache.Errors == errors
+                    progress = cache is not null && ReferenceEquals(cache.Guide, g) && ReferenceEquals(cache.Views, views) && cache.Electrical == electrical && cache.Colors == colors && cache.Errors == errors && cache.Measured == measured
                         ? cache.Progress
-                        : GuideRunner.Evaluate(g, a.Circuit, _catalog, a.Layout3D, warnings);
-                    _guideCache = new GuideCache(g, views, electrical, colors, errors, progress);
+                        : GuideRunner.Evaluate(g, a.Circuit, _catalog, a.Layout3D, warnings, readings);
+                    _guideCache = new GuideCache(g, views, electrical, colors, errors, measured, progress);
                 }
                 lock (_analysisLock)
                 {

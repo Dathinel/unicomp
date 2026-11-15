@@ -281,7 +281,7 @@ public class GuideSessionTests
     public void Example_guides_explain_every_step()
     {
         var files = Directory.GetFiles(Path.Combine(RepositoryRoot(), "guias"), "*.json");
-        Assert.Equal(4, files.Length);
+        Assert.Equal(5, files.Length);
         foreach (var file in files)
         {
             var g = GuideJson.ReadFile(file);

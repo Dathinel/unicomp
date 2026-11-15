@@ -1,5 +1,8 @@
+using System.Globalization;
 using Unicomp.Core.Catalog;
+using Unicomp.Core.Editor;
 using Unicomp.Core.Guides;
+using GuideDoc = Unicomp.Core.Guides.Guide;
 
 namespace Unicomp.App.Views.Guide.Logic;
 
@@ -10,6 +13,13 @@ public static class GuidePanel
 
     public static string Counter(int step, int count) => $"Paso {step + 1} de {count}";
 
+    /// <summary>«Paso 12 de 109 · 3. Temperatura»: con la etapa, si la guía las tiene.</summary>
+    public static string Counter(GuideDoc guide, int step)
+    {
+        ArgumentNullException.ThrowIfNull(guide);
+        return guide.StageOf(step) is { } stage ? $"{Counter(step, guide.Steps.Count)} · {stage}" : Counter(step, guide.Steps.Count);
+    }
+
     /// <summary>Pasos cumplidos sobre el total, para la barra.</summary>
     public static double Fraction(GuideProgress progress)
     {
@@ -17,18 +27,19 @@ public static class GuidePanel
         return progress.Done.Count == 0 ? 0 : progress.Done.Count(d => d) / (double)progress.Done.Count;
     }
 
-    /// <summary>«Une V1.+V1 con R1.1», con la referencia del alumno (y la de la guía entre paréntesis) cuando la pieza ya está y se llama distinto.</summary>
+    /// <summary>«Une V1.+V1 con R1.1», con la referencia del alumno (y la de la guía entre paréntesis) cuando la pieza ya está y se llama distinto; un hueco va tal cual.</summary>
     public static string ConnectText(GuideStep step, GuideProgress progress)
     {
         ArgumentNullException.ThrowIfNull(step);
         ArgumentNullException.ThrowIfNull(progress);
-        return $"Une {Pin(step.From!)} con {Pin(step.To!)}.";
+        return $"Une {End(step.From!, progress)} con {End(step.To!, progress)}.";
+    }
 
-        string Pin(string text)
-        {
-            var p = GuideStep.ParsePin(text);
-            return progress.Mapping.TryGetValue(p.Component, out var r) && r != p.Component ? $"{r}.{p.Pin} ({p.Component})" : text;
-        }
+    private static string End(string text, GuideProgress progress)
+    {
+        if (GuideStep.IsHole(text)) return $"el hueco {text}";
+        var p = GuideStep.ParsePin(text);
+        return progress.Mapping.TryGetValue(p.Component, out var r) && r != p.Component ? $"{r}.{p.Pin} ({p.Component})" : text;
     }
 
     public static string ColorText(GuideStep step)
@@ -37,15 +48,76 @@ public static class GuidePanel
         return step.Color is { } c ? $"Cable {c}: la guía lo exige." : "Cualquier color.";
     }
 
+    /// <summary>El botón del paso Place: «Colocar RT1», con la referencia que la pieza tendrá.</summary>
+    public static string PlaceButton(GuideStep step)
+    {
+        ArgumentNullException.ThrowIfNull(step);
+        return step.Reference is { Length: > 0 } reference ? $"Colocar {reference}" : "Colocar";
+    }
+
     /// <summary>Pista de la barra de estado al pulsar «Colocar».</summary>
     public static string PlaceHint(GuideStep step, ComponentDefinition definition)
     {
         ArgumentNullException.ThrowIfNull(step);
         ArgumentNullException.ThrowIfNull(definition);
         if (step.SuggestedHole is { } hole) return $"{definition.Name} como fantasma en {hole}: clic para clavarlo, R gira, Esc cancela.";
+        if (step.Table is not null) return $"{definition.Name} colocado en la mesa donde dice la guía.";
         // Sin hueco sugerido, lo que tiene huella se clava en el primer sitio libre de la placa; solo lo demás va a la mesa.
         return definition.Footprint is null ? $"{definition.Name} colocado en la mesa, junto a la protoboard." : $"{definition.Name} colocado en un sitio libre de la protoboard: arrástralo si lo quieres en otro sitio o fuera de ella.";
     }
+
+    /// <summary>Qué pide el paso Measure: «Multímetro en V⎓: punta roja en U1.3, negra en el hueco bot-10. Esperado 1,019 V ± 5,000 mV.»</summary>
+    public static string MeasureText(GuideStep step, GuideProgress progress)
+    {
+        ArgumentNullException.ThrowIfNull(step);
+        ArgumentNullException.ThrowIfNull(progress);
+        string instrument = step.Instrument == GuideInstrument.Scope ? "Osciloscopio" : "Multímetro";
+        string unit = Unit(step.Function);
+        return $"{instrument} en {FunctionName(step.Function)}: punta roja en {End(step.From!, progress)}, negra en {End(step.To!, progress)}. "
+            + $"Esperado {MeterReading.Format(step.Expected ?? 0, unit)} ± {MeterReading.Format(step.Tolerance ?? 0, unit)}.";
+    }
+
+    /// <summary>La lectura anotada frente a lo esperado; sin lectura, qué hacer.</summary>
+    public static string ReadingText(GuideStep step, double? reading)
+    {
+        ArgumentNullException.ThrowIfNull(step);
+        if (reading is not { } value) return "Sin lectura: pulsa «Medir».";
+        string shown = MeterReading.Format(value, Unit(step.Function));
+        return GuideRunner.InRange(step, value) ? $"Lectura {shown}: dentro de lo esperado." : $"Lectura {shown}: fuera de lo esperado. Revisa la etapa o el ajuste anterior.";
+    }
+
+    /// <summary>Qué deja el paso Set: «NTC1: Temperatura a 20 °C», «M3: cursor al 51,4 %», «S1: cerrado», «V1: seno ±2 V 50 Hz».</summary>
+    public static string SetText(GuideStep step, ComponentDefinition? definition)
+    {
+        ArgumentNullException.ThrowIfNull(step);
+        string what = step switch
+        {
+            { Stimulus: { } s } => definition?.Electrical.Sensor is { } sensor ? $"{sensor.Quantity.Name} a {s.ToString("0.##", CultureInfo.GetCultureInfo("es-CO"))} {sensor.Quantity.Unit}" : $"estímulo a {s.ToString("0.##", CultureInfo.GetCultureInfo("es-CO"))}",
+            { Position: { } p } => $"cursor al {(p * 100).ToString("0.#", CultureInfo.GetCultureInfo("es-CO"))} %",
+            { Closed: { } closed } => closed ? "cerrado" : "abierto",
+            { Signal: { } signal } => signal.Label(),
+            _ => "",
+        };
+        return $"{step.Reference}: {what}.";
+    }
+
+    private static string Unit(MeterFunction? function) => function switch
+    {
+        MeterFunction.Amps => "A",
+        MeterFunction.Ohms or MeterFunction.Continuity => "Ω",
+        MeterFunction.Frequency => "Hz",
+        _ => "V",
+    };
+
+    private static string FunctionName(MeterFunction? function) => function switch
+    {
+        MeterFunction.VoltsAc => "V~",
+        MeterFunction.Amps => "A",
+        MeterFunction.Ohms => "Ω",
+        MeterFunction.Continuity => "continuidad",
+        MeterFunction.Frequency => "Hz",
+        _ => "V⎓",
+    };
 
     /// <summary>Encabezado de la lista de avisos del paso «comprobar»: con errores no se termina.</summary>
     public static string CheckText(int warnings, int errors) =>

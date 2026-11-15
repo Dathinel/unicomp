@@ -103,15 +103,15 @@ public class StudentGuideTests
 
     [Theory]
     [InlineData(0)]
-    [InlineData(2)]
+    [InlineData(3)]
     public void Unsupported_guide_version_has_a_version_diagnostic(int version)
     {
         var guide = new Guide { Version = version, Title = "Versión hostil", Steps = [new(GuideStepKind.Check, "Fin")] };
         string json = GuideJson.Write(guide);
         var error = Assert.Single(GuideValidator.Validate(json, TestCatalog.Create()));
-        Assert.Equal($"La guía es de la versión {version}; esta app lee la 1.", error.Message);
+        Assert.Equal($"La guía es de la versión {version}; esta app lee de la 1 a la 2.", error.Message);
         Assert.Equal(2, error.Line);
-        Assert.Equal($"guia.json versión {version}; esta app lee la 1.", Assert.Throws<JsonException>(() => GuideJson.Read(json)).Message);
+        Assert.Equal($"guia.json versión {version}; esta app lee de la 1 a la 2.", Assert.Throws<JsonException>(() => GuideJson.Read(json)).Message);
     }
 
     [Fact]

@@ -38,6 +38,26 @@ public sealed class GuidePanelTests
     }
 
     [Fact]
+    public void Version_2_steps_have_their_texts()
+    {
+        var guide = new Unicomp.Core.Guides.Guide { Version = 2, Steps = [new(GuideStepKind.Info, "a", Stage: "1. Rieles"), new(GuideStepKind.Check, "b")] };
+        Assert.Equal("Paso 2 de 2 · 1. Rieles", GuidePanel.Counter(guide, 1));
+        Assert.Equal("Colocar RT1", GuidePanel.PlaceButton(new GuideStep(GuideStepKind.Place, "x", "RT1", "Resistencia_1k")));
+        Assert.Equal("Une R3.2 (R1) con el hueco top+5.", GuidePanel.ConnectText(new GuideStep(GuideStepKind.Connect, "x", From: "R1.2", To: "top+5"), Progress));
+
+        var measure = new GuideStep(GuideStepKind.Measure, "x", From: "R1.2", To: "bot-10", Function: Unicomp.Core.Editor.MeterFunction.VoltsDc, Expected: 0.5444, Tolerance: 0.005);
+        Assert.Equal("Multímetro en V⎓: punta roja en R3.2 (R1), negra en el hueco bot-10. Esperado 544,4 mV ± 5,000 mV.", GuidePanel.MeasureText(measure, Progress));
+        Assert.Equal("Sin lectura: pulsa «Medir».", GuidePanel.ReadingText(measure, null));
+        Assert.Equal("Lectura 545,0 mV: dentro de lo esperado.", GuidePanel.ReadingText(measure, 0.545));
+        Assert.StartsWith("Lectura 600,0 mV: fuera", GuidePanel.ReadingText(measure, 0.6), StringComparison.Ordinal);
+        Assert.StartsWith("Osciloscopio en Hz", GuidePanel.MeasureText(measure with { Instrument = GuideInstrument.Scope, Function = Unicomp.Core.Editor.MeterFunction.Frequency }, Progress), StringComparison.Ordinal);
+
+        var catalog = Unicomp.Core.Catalog.CatalogJson.ReadFile(Path.Combine(Unicomp.App.Tests.Theme.NoLooseColorsTest.RepositoryRoot(), "tests", "Unicomp.Core.Tests", "Datos", "catalogo.json"));
+        Assert.Equal("NTC1: Temperatura a 20 °C.", GuidePanel.SetText(new GuideStep(GuideStepKind.Set, "x", "NTC1", Stimulus: 20), catalog.Get("Sonda_NTC_10k_B3950")));
+        Assert.Equal("M3: cursor al 51,4 %.", GuidePanel.SetText(new GuideStep(GuideStepKind.Set, "x", "M3", Position: 0.5144), catalog.Get("KY-024")));
+    }
+
+    [Fact]
     public void Check_and_status_texts()
     {
         Assert.Equal("Sin avisos: el montaje está bien.", GuidePanel.CheckText(0, 0));

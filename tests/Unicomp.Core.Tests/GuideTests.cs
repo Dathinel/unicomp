@@ -161,7 +161,7 @@ public class GuideTests
         var dir = AppContext.BaseDirectory;
         while (!Directory.Exists(Path.Combine(dir, "guias"))) dir = Path.GetDirectoryName(dir) ?? throw new DirectoryNotFoundException("No está guias/.");
         var files = Directory.GetFiles(Path.Combine(dir, "guias"), "*.json");
-        Assert.Equal(4, files.Length);
+        Assert.Equal(5, files.Length);
         foreach (var file in files)
         {
             var g = GuideJson.ReadFile(file);
@@ -169,8 +169,8 @@ public class GuideTests
             var placed = g.Steps.Where(s => s.Kind == GuideStepKind.Place).Select(s => s.Reference).ToHashSet(StringComparer.Ordinal);
             foreach (var s in g.Steps.Where(s => s.Kind == GuideStepKind.Connect))
             {
-                Assert.Contains(GuideStep.ParsePin(s.From!).Component, placed);
-                Assert.Contains(GuideStep.ParsePin(s.To!).Component, placed);
+                if (!GuideStep.IsHole(s.From!)) Assert.Contains(GuideStep.ParsePin(s.From!).Component, placed);
+                if (!GuideStep.IsHole(s.To!)) Assert.Contains(GuideStep.ParsePin(s.To!).Component, placed);
             }
             Assert.Equal(GuideStepKind.Check, g.Steps[^1].Kind);
         }
