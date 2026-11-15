@@ -187,6 +187,58 @@ public class SignalGeneratorTests
     }
 
     [Fact]
+    public void Los_avisos_ven_el_nivel_de_la_senal_y_no_el_valor_que_la_simulacion_ignora()
+    {
+        Circuit.Circuit Montaje(double? value, SignalSpec? signal)
+        {
+            var c = new Circuit.Circuit();
+            c.Components.Add(new ComponentInstance("V1", "fuente_dc", value, Signal: signal));
+            c.Components.Add(new ComponentInstance("U1", "esp32_devkit_30p"));
+            c.Connect(new("V1", "+"), new("U1", "G4"));
+            c.Connect(new("V1", "-"), new("U1", "GND"));
+            return c;
+        }
+        bool Sobretension(Circuit.Circuit c) => CircuitAnalysis.Warnings(c, Catalog).Any(w => w.Code == "SOBRETENSION_PIN");
+        // 3,3 V de valor con un pulso de 12 V: la simulación mete 12 V en un pin de 3,3 V.
+        Assert.False(Sobretension(Montaje(3.3, null)));
+        Assert.True(Sobretension(Montaje(3.3, new SignalSpec(SignalShape.Pulse, 12, 0, 1000))));
+        Assert.True(Sobretension(Montaje(3.3, new SignalSpec(SignalShape.Sine, 2, 2, 50))));
+        Assert.True(Sobretension(Montaje(3.3, new SignalSpec(SignalShape.File, Table: "0 1\n1e-3 9\n2e-3 0\n"))));
+        // Los 5 V del catálogo con un pulso de 3,3 V: no hay sobretensión que avisar.
+        Assert.True(Sobretension(Montaje(null, null)));
+        Assert.False(Sobretension(Montaje(null, new SignalSpec(SignalShape.Pulse, 3.3, 0, 1000))));
+        Assert.Equal(3.3, Warnings.WarningFixes.SupplyVolts(Montaje(null, new SignalSpec(SignalShape.Pulse, 3.3, 0, 1000)), Catalog));
+    }
+
+    [Fact]
+    public void La_etiqueta_y_la_lista_de_materiales_ensenan_la_senal_y_cambiar_el_valor_la_quita()
+    {
+        var def = Catalog.Get("fuente_dc");
+        var sine = new ComponentInstance("V1", "fuente_dc", 5, Signal: new SignalSpec(SignalShape.Sine, 2, 1, 50));
+        Assert.Equal("seno ±2 V 50 Hz", Schematic.SymbolShapes.LabelText(def, sine));
+        Assert.Equal("5 V", Schematic.SymbolShapes.LabelText(def, sine with { Signal = null }));
+        Assert.Equal("pulso 3,3 V 1 kHz", new SignalSpec(SignalShape.Pulse, 3.3, 0, 1000).Label());
+        Assert.Equal("archivo", new SignalSpec(SignalShape.File, Table: "0 1\n").Label());
+        Assert.Equal("2,5 V", new SignalSpec(SignalShape.Dc, Offset: 2.5).Label());
+
+        var s = new EditorSession(Catalog);
+        string v = s.Views.AddComponent("fuente_dc"), other = s.Views.AddComponent("fuente_dc");
+        s.Views.SetSignal(v, sine.Signal);
+        var bom = Bom.BillOfMaterials.Build(s.Views.Circuit, s.Views.Layout, Catalog).Components;
+        Assert.Equal("seno ±2 V 50 Hz", bom.Single(l => l.References.Contains(v)).Value);
+        Assert.Equal("5 V", bom.Single(l => l.References.Contains(other)).Value);
+        Assert.Contains("seno ±2 V 50 Hz", Schematic.SvgWriter.Write(s.Views.Circuit, s.Views.Schematic, Catalog), StringComparison.Ordinal);
+
+        // Confirmar el mismo valor no toca la señal; escribir otro la convierte en una continua de ese valor.
+        Assert.True(s.Views.SetValue(v, null));
+        Assert.NotNull(s.Views.Circuit.Component(v).Signal);
+        Assert.True(s.Views.SetValue(v, 12));
+        Assert.Equal(new ComponentInstance(v, "fuente_dc", 12), s.Views.Circuit.Component(v));
+        s.Views.Undo();
+        Assert.Equal(sine.Signal, s.Views.Circuit.Component(v).Signal);
+    }
+
+    [Fact]
     public void Cambiar_la_senal_en_caliente_no_rearma_ni_vuelve_a_cero()
     {
         using var live = new LiveSimulation(Catalog);

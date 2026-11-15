@@ -447,9 +447,9 @@ public sealed class EditorSession
         foreach (var p in Views.Layout.Placements)
         {
             var c = Views.Circuit.Component(p.Reference);
-            if (c.Value is null) continue;
+            if (c.Value is null && c.Signal is null) continue;
             if (_catalog.Find(c.DefinitionId) is not { } def) continue;
-            var text = Unicomp.Core.Schematic.SymbolShapes.ValueText(def, c.Value);
+            var text = Unicomp.Core.Schematic.SymbolShapes.LabelText(def, c);
             if (text.Length == 0) continue;
             yield return (p.Reference, text, p.Position.ToNumerics() + new Vec3(0, (def.Bounds?.Max.Y ?? 0.01f) + 0.003f, 0));
         }

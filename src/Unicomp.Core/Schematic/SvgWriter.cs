@@ -40,7 +40,7 @@ public static class SvgWriter
             var label = Px(s.LabelAt(shape.LabelAnchor));
             var anchor = def.Symbol.Kind == SymbolKind.Source ? "start" : "middle";
             Text(body, label, s.Reference, 11, anchor, bold: true);
-            var value = SymbolShapes.ValueText(def, c.Value);
+            var value = SymbolShapes.LabelText(def, c);
             if (value.Length > 0) Text(body, new Point2(label.X, label.Y + 11), value, 10, anchor);
         }
         foreach (var w in schematic.Wires)

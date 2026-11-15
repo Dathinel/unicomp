@@ -77,7 +77,7 @@ public static class CircuitAnalysis
             Dictionary<string, Hole> holes = layout?.PlacementOf(c.Reference) is { } p ? AutoPlace3D.PinHoles(board, p, def, c.LegSpan).ToDictionary(x => x.Pin, x => x.Hole) : [];
             var pins = def.Pins.Select(p => new PinPlacement(p.Name, nodes.Node(new(c.Reference, p.Name)), !holes.TryGetValue(p.Name, out var h) || board!.IsValid(h))).ToList();
             return new ComponentPlacement(c.Reference, def, pins, c.Closed, holes.Count == 0 || AutoPlace3D.CrossesChannel(holes.Values),
-                def.Electrical.Model == ElectricalModel.Supply ? c.Value : c.Value ?? def.Electrical.Value);
+                def.Electrical.Model == ElectricalModel.Supply ? c.Value : c.Value ?? def.Electrical.Value, c.Signal);
         }).ToList();
         var warnings = WarningRules.Check(placements);
         if (layout is null) return warnings;

@@ -157,7 +157,7 @@ public sealed class CircuitViews(ComponentCatalog catalog, Assembly assembly)
         Schematic.Wires[i] = Schematic.Wires[i] with { Points = points };
     });
 
-    /// <summary>Valor propio de la instancia (ohmios, faradios, voltios…); null vuelve al del catálogo. Si el catálogo modela ese valor exacto en una pieza del mismo tipo (ComponentCatalog.FindByValue), la pieza pasa a ese modelo en el mismo paso; si no, conserva su geometría con el valor nuevo (B12).</summary>
+    /// <summary>Valor propio de la instancia (ohmios, faradios, voltios…); null vuelve al del catálogo. En una fuente con señal, un valor distinto la deja en continua de ese valor (la señal se quita: es ella, no el valor, lo que se simulaba). Si el catálogo modela ese valor exacto en una pieza del mismo tipo (ComponentCatalog.FindByValue), la pieza pasa a ese modelo en el mismo paso; si no, conserva su geometría con el valor nuevo (B12).</summary>
     public bool SetValue(string reference, double? value)
     {
         Notice = null;
@@ -167,7 +167,7 @@ public sealed class CircuitViews(ComponentCatalog catalog, Assembly assembly)
         Edit($"valor de {reference}", false, () =>
         {
             if (modeled is not null) Swap(reference, modeled.Id);
-            else Replace(reference, c => c with { Value = value });
+            else Replace(reference, c => c with { Value = value, Signal = c.Value == value ? c.Signal : null });
         });
         return true;
     }

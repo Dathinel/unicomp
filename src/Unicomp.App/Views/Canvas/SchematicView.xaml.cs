@@ -172,7 +172,7 @@ internal sealed partial class SchematicView : UserControl, IEditorView
             var label = ToPx(_session.LabelPosition(placed, shape.LabelAnchor));
             var align = def.Symbol.Kind == Core.Catalog.SymbolKind.Source ? TextAlignment.Left : TextAlignment.Center;
             AddText(label, s.Reference, body, stroke, align, bold: true);
-            var value = SymbolShapes.ValueText(def, c.Value);
+            var value = SymbolShapes.LabelText(def, c);
             if (value.Length > 0) AddText(new Point(label.X, label.Y + 14), value, caption, ink, align);
         }
         // Conexiones del montaje sin cable dibujado (ratsnest): recta discontinua de pin a pin.

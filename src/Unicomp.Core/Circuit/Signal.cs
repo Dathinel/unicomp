@@ -40,6 +40,29 @@ public sealed record SignalSpec(SignalShape Shape, double Amplitude = 0, double 
         return double.TryParse(dotted[..text.Length], NumberStyles.Float, CultureInfo.InvariantCulture, out value);
     }
 
+    /// <summary>El nivel más alto que alcanza (V): la tensión de la fuente para los avisos, que no pueden mirar el Value que la simulación ignora.</summary>
+    public double PeakVolts() =>
+        Shape == SignalShape.File ? Points().Select(p => p.Value).DefaultIfEmpty(0).Max()
+        : Shape == SignalShape.Dc || Frequency <= 0 ? Offset
+        : Shape == SignalShape.Pulse ? Math.Max(Offset, Offset + Amplitude)
+        : Offset + Math.Abs(Amplitude);
+
+    /// <summary>Texto corto para la etiqueta del esquema y la lista de materiales: «seno ±2 V 50 Hz», «pulso 3,3 V 1 kHz», «archivo».</summary>
+    public string Label()
+    {
+        static string Volts(double v) => Editor.UnitValue.Format(Math.Abs(v), "V") is { Length: > 0 } text ? (v < 0 ? "-" : "") + text : "0 V";
+        if (Shape == SignalShape.File) return "archivo";
+        if (Shape == SignalShape.Dc || Frequency <= 0) return Volts(Offset);
+        string hz = Editor.UnitValue.Format(Frequency, "Hz");
+        return Shape switch
+        {
+            SignalShape.Sine => $"seno ±{Volts(Amplitude)} {hz}",
+            SignalShape.Square => $"cuadrada ±{Volts(Amplitude)} {hz}",
+            SignalShape.Triangle => $"triangular ±{Volts(Amplitude)} {hz}",
+            _ => $"pulso {Volts(Amplitude)} {hz}",
+        };
+    }
+
     /// <summary>La forma de onda que sella el simulador. Una frecuencia ≤ 0 deja la señal en su Offset.</summary>
     public Waveform ToWaveform()
     {

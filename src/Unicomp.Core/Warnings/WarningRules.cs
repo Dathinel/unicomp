@@ -6,7 +6,7 @@ namespace Unicomp.Core.Warnings;
 public sealed record PinPlacement(string Pin, int? Net, bool Seated = true);
 
 /// <summary>Vista de un componente para las reglas: su definición del catálogo, sus pines, el estado que importa y su valor efectivo (en fuentes, el propio de la instancia; null deja usar el nominal del pin).</summary>
-public sealed record ComponentPlacement(string Id, ComponentDefinition Definition, IReadOnlyList<PinPlacement> Pins, bool SwitchClosed = false, bool DipCrossesChannel = true, double? Value = null);
+public sealed record ComponentPlacement(string Id, ComponentDefinition Definition, IReadOnlyList<PinPlacement> Pins, bool SwitchClosed = false, bool DipCrossesChannel = true, double? Value = null, Circuit.SignalSpec? Signal = null);
 
 /// <summary>Reglas por red con los límites del catálogo.</summary>
 public static class WarningRules
@@ -84,7 +84,7 @@ public static class WarningRules
                 if (spec.Role == PinRole.PowerOut)
                 {
                     // Solo cuenta lo que emite: un PowerOut sin alimentación no impone tensión (A7).
-                    double? v = ElectricalValues.OutputVolts(c.Definition, spec, c.Value);
+                    double? v = ElectricalValues.OutputVolts(c.Definition, spec, c.Value, c.Signal);
                     if (!emitting[i] || v is not double volts) continue;
                     int r = zero.Find(n);
                     supplyZ[r] = Math.Max(volts, supplyZ.GetValueOrDefault(r));

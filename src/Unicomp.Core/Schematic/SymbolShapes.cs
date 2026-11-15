@@ -67,6 +67,10 @@ public static class SymbolShapes
         return unit.Length == 0 ? "" : Editor.UnitValue.Format(value ?? definition.Electrical.Value, unit);
     }
 
+    /// <summary>Lo que se rotula junto a una pieza colocada: una fuente con señal enseña la señal, que es lo que simula, no su valor en continua.</summary>
+    public static string LabelText(ComponentDefinition definition, Circuit.ComponentInstance component) =>
+        component.Signal?.Label() ?? ValueText(definition, component.Value);
+
     /// <summary>Lee «4.7k», «100 nF», «12V» o «330» (UnitValue); null si no es un número.</summary>
     public static double? ParseValue(string text) => Editor.UnitValue.TryParse(text, out var v) ? v : null;
 

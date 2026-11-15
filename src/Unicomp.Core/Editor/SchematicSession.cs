@@ -61,7 +61,7 @@ public sealed class SchematicSession(EditorSession editor)
             var shape = SymbolShapes.Of(def);
             var at = s.LabelAt(shape.LabelAnchor);
             // Unos 0,33 de rejilla por carácter al zoom de fábrica, dos líneas de alto; la fuente alinea a la izquierda, el resto centra. El cuerpo del símbolo manda si se pisan.
-            var half = MathF.Max(0.7f, 0.17f * Math.Max(s.Reference.Length, SymbolShapes.ValueText(def, c.Value).Length));
+            var half = MathF.Max(0.7f, 0.17f * Math.Max(s.Reference.Length, SymbolShapes.LabelText(def, c).Length));
             var (x0, x1) = def.Symbol.Kind == Catalog.SymbolKind.Source ? (at.X, at.X + 2 * half) : (at.X - half, at.X + half);
             var (min, max) = shape.Bounds(s);
             var onBody = g.X >= min.X && g.X <= max.X && g.Y >= min.Y && g.Y <= max.Y;
