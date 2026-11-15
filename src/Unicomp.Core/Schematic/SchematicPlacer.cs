@@ -360,12 +360,11 @@ internal static class SchematicPlacer
             Put(template with { Position = Spiral(new Point2(anchors[0].At.X, anchors[0].At.Y + 2), p => IsFree(SlotOf(_nets, template with { Position = p }), _placed, _schematic)) });
         }
 
+        // El ancla pasa de 0,35 a la derecha del cuerpo a 0,35 a su izquierda; ahí el texto se alinea a la derecha (SymbolShape.Align).
         private SymbolPlacement LabelOnLeft(SymbolPlacement s)
         {
-            var shape = _nets.Shape(s);
-            var (min, max) = shape.Bounds(s);
-            var (reference, value) = _nets.Texts(s);
-            return s with { LabelOffset = new Point2(min.X - max.X - 0.7f - SymbolShape.CharWidth * Math.Max(reference.Length, value.Length), 0) };
+            var (min, max) = _nets.Shape(s).Bounds(s);
+            return s with { LabelOffset = new Point2(min.X - max.X - 0.7f, 0) };
         }
 
         /// <summary>El micro, a la derecha de lo que le entrega señal y centrado en altura con ello; si solo maneja cargas, con los pines a la derecha.</summary>

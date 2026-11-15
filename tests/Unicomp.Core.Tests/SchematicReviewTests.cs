@@ -237,6 +237,31 @@ public class SchematicReviewTests
         Assert.True(down.LabelAt.Y > down.Lines.Max(l => l.B.Y));
     }
 
+    private static (Circuit.Circuit Circuit, Schematic.Schematic Schematic, SchematicNets Nets) Station()
+    {
+        var catalog = StationCircuit.Catalog();
+        var circuit = StationCircuit.Build();
+        var schematic = new Schematic.Schematic();
+        AutoLayoutSchematic.Fill(circuit, schematic, catalog);
+        return (circuit, schematic, new SchematicNets(circuit, catalog));
+    }
+
+    [Fact]
+    public void A_label_put_on_the_left_of_an_upright_part_ends_next_to_its_own_body()
+    {
+        var (_, schematic, nets) = Station();
+        var left = schematic.Symbols.Where(s => s.Rotation % 2 != 0 && nets.Boxes(s).Label.Max.X <= nets.Shape(s).Bounds(s).Min.X).ToList();
+        Assert.NotEmpty(left);
+        Assert.All(left, s =>
+        {
+            var shape = nets.Shape(s);
+            // Alineada a la derecha: acaba a 0,35 de su cuerpo por largo que sea el texto, y no a un ancho estimado de distancia.
+            Assert.Equal(-1, shape.Align(s));
+            Assert.Equal(shape.Bounds(s).Min.X - 0.35f, shape.LabelAt(s).X, 3);
+            Assert.Equal(shape.LabelAt(s).X, nets.Boxes(s).Label.Max.X, 3);
+        });
+    }
+
     [Fact]
     public void Undo_and_redo_of_a_3d_edit_leave_the_schematic_laid_out_as_before()
     {

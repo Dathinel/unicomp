@@ -76,7 +76,7 @@ public static class SchematicDrawing
             var shape = nets.Shape(s);
             var (reference, value) = nets.Texts(s);
             var at = shape.LabelAt(s);
-            var align = shape.StartAligned(s) ? 1 : 0;
+            var align = shape.Align(s);
             items.Add(new DrawText(at, reference, Ink.Reference, align, s.Reference));
             if (value.Length > 0) items.Add(new DrawText(new Point2(at.X, at.Y + 0.5f), value, Ink.Value, align, s.Reference));
         }

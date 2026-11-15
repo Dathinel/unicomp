@@ -32,11 +32,12 @@ public sealed record SymbolShape(IReadOnlyList<Segment> Lines, IReadOnlyList<Sym
         return (new Point2(pts.Min(p => p.X), pts.Min(p => p.Y)), new Point2(pts.Max(p => p.X), pts.Max(p => p.Y)));
     }
 
-    /// <summary>La referencia y el valor de un símbolo girado van a su derecha, alineados a la izquierda; los demás, donde diga el ancla.</summary>
-    public bool StartAligned(SymbolPlacement placement)
+    /// <summary>Cómo se alinean la referencia y el valor con su ancla: −1 acaban en ella, 0 centrados, 1 empiezan. Las de un símbolo de pie van a su derecha y empiezan en el ancla; llevadas a su izquierda acaban en ella, pegadas a su cuerpo.</summary>
+    public int Align(SymbolPlacement placement)
     {
         ArgumentNullException.ThrowIfNull(placement);
-        return LabelStart || placement.Rotation % 2 != 0;
+        if (placement.Rotation % 2 == 0) return LabelStart ? 1 : 0;
+        return LabelAt(placement).X < Bounds(placement).Min.X ? -1 : 1;
     }
 
     /// <summary>Dónde van la referencia y el valor: el ancla (sobre el símbolo; a su derecha si está girado) más el desplazamiento que les dio el alumno.</summary>
@@ -61,7 +62,7 @@ public sealed record SymbolShape(IReadOnlyList<Segment> Lines, IReadOnlyList<Sym
         ArgumentNullException.ThrowIfNull(value);
         var at = LabelAt(placement);
         var width = CharWidth * Math.Max(reference.Length, value.Length);
-        var x = StartAligned(placement) ? at.X : at.X - width / 2;
+        var x = Align(placement) switch { > 0 => at.X, < 0 => at.X - width, _ => at.X - width / 2 };
         return (new Point2(x, at.Y - 0.45f), new Point2(x + width, at.Y + (value.Length > 0 ? 0.6f : 0.1f)));
     }
 }
