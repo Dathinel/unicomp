@@ -183,6 +183,22 @@ public class SchematicReviewTests
     }
 
     [Fact]
+    public void An_ic_or_connector_pin_is_labelled_with_its_name_and_numbered_pins_go_in_numeric_order()
+    {
+        // El catálogo trae los pines en orden alfabético («1», «10», «11»… «2»): el índice en la lista no es el número de la pata.
+        var exported = StudentTestSupport.ExportedCatalog();
+        foreach (var kind in new[] { SymbolKind.Ic, SymbolKind.Connector })
+        {
+            var shape = SymbolShapes.Of(exported.Get("74HC14") with { Symbol = new(kind) });
+            Assert.All(shape.Pins, p => Assert.Equal(p.Name, p.Label));
+            var left = shape.Pins.Where(p => p.End.X < 0).OrderBy(p => p.End.Y).Select(p => p.Name).ToList();
+            Assert.Equal(["1", "2", "3", "4", "5", "6", "7"], left.Take(7));
+        }
+        // Y el pin con nombre lo enseña, no un número de orden.
+        Assert.Equal(["GND", "OUT", "VCC"], SymbolShapes.Of(exported.Get("FC-51") with { Symbol = new(SymbolKind.Ic) }).Pins.Select(p => p.Label));
+    }
+
+    [Fact]
     public void Undo_and_redo_of_a_3d_edit_leave_the_schematic_laid_out_as_before()
     {
         var views = new CircuitViews(StudentTestSupport.ExportedCatalog());

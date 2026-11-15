@@ -271,15 +271,22 @@ public static class SymbolShapes
         return new SymbolShape(lines, ends, new Point2(1, 0), LabelStart: true);
     }
 
-    private static string PinLabel(ComponentDefinition def, int index) =>
-        KindOf(def) is SymbolKind.Ic or SymbolKind.Connector ? (index + 1).ToString(CultureInfo.InvariantCulture) : def.Symbol.PinLabels is { } labels && index < labels.Count ? labels[index] : def.Pins[index].Name;
+    private static string PinLabel(ComponentDefinition def, int index) => def.Symbol.PinLabels is { } labels && index < labels.Count ? labels[index] : def.Pins[index].Name;
 
-    /// <summary>CI y módulo: caja con la mitad de los pines a la izquierda y la otra a la derecha; el CI rotula números, el módulo nombres. Compacta (<paramref name="used"/>): solo esos pines, con las salidas y la alimentación que entrega a la derecha y lo demás a la izquierda.</summary>
+    /// <summary>Índices de los pines en el orden en que se dibujan: el del catálogo, o el numérico si todos se llaman con un número (el catálogo los trae alfabéticos: 1, 10, 11… 2).</summary>
+    private static List<int> Order(ComponentDefinition def)
+    {
+        var indices = Enumerable.Range(0, def.Pins.Count).ToList();
+        int Number(int i) => int.Parse(def.Pins[i].Name, CultureInfo.InvariantCulture);
+        return def.Pins.All(p => int.TryParse(p.Name, NumberStyles.None, CultureInfo.InvariantCulture, out _)) ? [.. indices.OrderBy(Number)] : indices;
+    }
+
+    /// <summary>CI y módulo: caja con la mitad de los pines a la izquierda y la otra a la derecha; cada pin con su nombre (o el rótulo del catálogo). Compacta (<paramref name="used"/>): solo esos pines, con las salidas y la alimentación que entrega a la derecha y lo demás a la izquierda.</summary>
     private static SymbolShape Box(ComponentDefinition def, IReadOnlySet<string>? used)
     {
         var pins = def.Pins;
         var compact = used is { Count: > 0 };
-        var shown = Enumerable.Range(0, pins.Count).Where(i => !compact || used!.Contains(pins[i].Name)).ToList();
+        var shown = Order(def).Where(i => !compact || used!.Contains(pins[i].Name)).ToList();
         var left = compact ? shown.Where(i => pins[i].Role is not (PinRole.Output or PinRole.PowerOut)).ToList() : shown.Take((shown.Count + 1) / 2).ToList();
         var right = shown.Except(left).ToList();
         var rows = Math.Max(1, Math.Max(left.Count, right.Count));
@@ -294,11 +301,11 @@ public static class SymbolShapes
         return new SymbolShape(lines, ends, new Point2(0, -1));
     }
 
-    /// <summary>Tira de pines numerados, todos a la izquierda.</summary>
+    /// <summary>Tira de pines, todos a la izquierda, cada uno con su nombre.</summary>
     private static SymbolShape Connector(ComponentDefinition def, IReadOnlySet<string>? used)
     {
         var pins = def.Pins;
-        var shown = Enumerable.Range(0, pins.Count).Where(i => used is not { Count: > 0 } || used.Contains(pins[i].Name)).ToList();
+        var shown = Order(def).Where(i => used is not { Count: > 0 } || used.Contains(pins[i].Name)).ToList();
         var lines = new List<Segment>(Box(-0.5f, -0.5f, 0.5f, Math.Max(1, shown.Count) - 0.5f));
         var ends = new List<SymbolPin>();
         for (var y = 0; y < shown.Count; y++)
