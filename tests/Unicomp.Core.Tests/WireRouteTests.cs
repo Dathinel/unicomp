@@ -219,4 +219,42 @@ public class WireRouteTests
         }
         Assert.InRange(peak, box.Max.Y + WireRoute.Clearance - 1e-5f, 0.05f);
     }
+
+    [Fact]
+    public void An_arc_that_starts_beside_a_tall_body_goes_up_and_over_instead_of_ballooning()
+    {
+        // Un potenciómetro de 32 mm a 1 mm del hueco del que sale un cable de 6 cm: la bezier tendría que subir a más de 10 cm.
+        var tall = new Aabb(new Vector3(0.001f, 0, -0.008f), new Vector3(0.018f, 0.032f, 0.008f));
+        var route = WireRoute.Build(WireShape.Arc, Vector3.Zero, Vector3.Up, new Vector3(0.06f, 0, 0), Vector3.Up, [tall]);
+
+        var points = Along(route).ToList();
+        Assert.InRange(points.Max(p => p.Y), tall.Max.Y + WireRoute.Clearance - 1e-5f, tall.Max.Y + WireRoute.Clearance + WireRoute.MaxArcRise);
+        Assert.All(points, p => Assert.False(p.X > tall.Min.X && p.X < tall.Max.X && p.Z > tall.Min.Z && p.Z < tall.Max.Z && p.Y < tall.Max.Y, $"{p} atraviesa la pieza"));
+        Assert.Equal((Vector3.Zero, new Vector3(0.06f, 0, 0)), (route.Start, route.End));
+    }
+
+    [Theory]
+    [InlineData(WireShape.Arc)]
+    [InlineData(WireShape.Bridge)]
+    [InlineData(WireShape.Straight)]
+    public void A_wire_from_a_terminal_sunk_in_its_own_body_leaves_it_and_goes_over_instead_of_through(WireShape shape)
+    {
+        var catalog = StudentTestSupport.ExportedCatalog();
+        var views = new CircuitViews(catalog);
+        var supply = catalog.Get("Fuente_12V_5A");
+        // La fuente a la derecha de la placa: sus bornes miran a +x, hacia fuera, y el hueco queda al otro lado.
+        var v = views.AddComponent(supply.Id, free3D: AutoPlace3D.OnTable(supply, "?", 0.16f, 0, 0).Position);
+        views.Connect3D(Terminal.Of(new PinRef(v, "+V1")), Terminal.Of(new Hole("a", 60)), "rojo", shape);
+        var placed = views.Layout.PlacementOf(v)!;
+        var box = AutoPlace3D.BoxOf(supply, placed)!.Value;
+        var pin = AutoPlace3D.PinPosition(placed, supply.Pin("+V1")).Position;
+        Assert.True(pin.Y < box.Max.Y - 0.01f && pin.X < box.Max.X - 0.003f);
+
+        var route = AutoPlace3D.Route(Assert.Single(views.Layout.Wires), views.Circuit, views.Layout, catalog)!;
+
+        Assert.Equal(pin, route.Start);
+        // Por detrás del borne está la carcasa: ahí el cable solo puede ir por encima de la tapa.
+        Assert.All(Along(route), p => Assert.False(p.X < pin.X - 0.002f && p.X > box.Min.X && p.Z > box.Min.Z && p.Z < box.Max.Z && p.Y < box.Max.Y, $"{shape}: {p} atraviesa la fuente"));
+        Assert.InRange(Along(route).Max(p => p.Y), box.Max.Y, box.Max.Y + WireRoute.Clearance + WireRoute.MaxArcRise);
+    }
 }

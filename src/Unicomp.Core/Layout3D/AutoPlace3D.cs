@@ -350,27 +350,28 @@ public static class AutoPlace3D
             var shape = wire.Shape == WireShape.Arc ? (free.Count == 2 ? WireShape.Arc : WireShape.Straight) : wire.Shape;
             return new WireRoute(shape, points);
         }
-        return WireRoute.Build(wire.Shape, a.Value.Pos, a.Value.Dir, b.Value.Pos, b.Value.Dir, Obstacles(wire, circuit, layout, catalog));
+        return WireRoute.Build(wire.Shape, a.Value.Pos, a.Value.Dir, b.Value.Pos, b.Value.Dir, Bodies(circuit, layout, catalog), a.Value.Reach, b.Value.Reach);
     }
 
-    /// <summary>Cajas de las piezas colocadas, sin las que el cable toca por un pin (la curva nace dentro de ellas).</summary>
-    private static List<Aabb> Obstacles(LayoutWire wire, Circuit.Circuit circuit, Layout3D layout, ComponentCatalog catalog)
+    /// <summary>Dónde nace el extremo, hacia dónde sale y lo que le falta para dejar atrás la caja de su propia pieza si sale de lado (el borne de una fuente, hundido en su carcasa).</summary>
+    private static (Vector3 Pos, Vector3 Dir, float Reach)? Position(Terminal t, Circuit.Circuit circuit, Layout3D layout, ComponentCatalog catalog, BoardSet? board)
     {
-        var boxes = new List<Aabb>();
-        foreach (var p in layout.Placements)
-        {
-            if (p.Reference == wire.A.Pin?.Component || p.Reference == wire.B.Pin?.Component) continue;
-            if (catalog.Get(circuit.Component(p.Reference).DefinitionId).Bounds is { } box) boxes.Add(box.Placed(p.Position.ToNumerics(), p.RotationDegrees));
-        }
-        return boxes;
-    }
-
-    private static (Vector3 Pos, Vector3 Dir)? Position(Terminal t, Circuit.Circuit circuit, Layout3D layout, ComponentCatalog catalog, BoardSet? board)
-    {
-        if (t.Hole is { } h) return board is null || !board.IsValid(h) ? null : (board.Position(h), Vector3.Up);
+        if (t.Hole is { } h) return board is null || !board.IsValid(h) ? null : (board.Position(h), Vector3.Up, 0);
         var pin = t.Pin!.Value;
         if (layout.PlacementOf(pin.Component) is not { } p) return null;
         var c = circuit.Component(pin.Component);
-        return PinConnection(board, p, catalog.Get(c.DefinitionId), c.LegSpan, pin.Pin);
+        var def = catalog.Get(c.DefinitionId);
+        var (at, direction) = PinConnection(board, p, def, c.LegSpan, pin.Pin);
+        return (at, direction, Reach(at, direction, BoxOf(def, p)));
+    }
+
+    private static float Reach(Vector3 at, Vector3 direction, Aabb? own)
+    {
+        if (own is not { } box || MathF.Abs(direction.Y) > 0.5f) return 0;
+        if (at.X < box.Min.X || at.X > box.Max.X || at.Z < box.Min.Z || at.Z > box.Max.Z) return 0;
+        float reach = float.MaxValue;
+        if (MathF.Abs(direction.X) > 1e-6f) reach = MathF.Min(reach, ((direction.X > 0 ? box.Max.X : box.Min.X) - at.X) / direction.X);
+        if (MathF.Abs(direction.Z) > 1e-6f) reach = MathF.Min(reach, ((direction.Z > 0 ? box.Max.Z : box.Min.Z) - at.Z) / direction.Z);
+        return reach == float.MaxValue ? 0 : reach;
     }
 }
