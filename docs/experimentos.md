@@ -260,3 +260,29 @@ Por toolkit (MB): TKDESTEP 5,27 · TKGeomAlgo 4,22 · TKGeomBase 4,18 · TKBool 
 | Debug (pruebas) | 15,4 ms | 9,1 ms | 15,4 ms |
 
 Criterio de la ronda: < 50 ms. El objetivo de `diseno-cad.md` §3.3 (< 5 ms con 400 restricciones) no se alcanza aún: el coste se va en evaluar las ecuaciones con duales (≈ 1,2 ms por pasada de las 902) y en la eliminación dispersa del análisis; el muro de la autoprueba (9 entidades, 28 restricciones) se resuelve en 0,2 ms.
+
+## 13. Ronda F0 de micros y física (15-nov): solo se cerraron las licencias
+
+Plan en `diseno-micros-fisica.md` §9.2. De las seis tareas, solo F0.6 (licencias) tiene resultado verificado. Las demás **no tienen cifras**: las tareas de QEMU (F0.1–F0.4) y de motores (F0.5) no devolvieron resultado ni dejaron rama, y en `.entorno\` no hay nada de QEMU, Jolt ni Wasmtime (comprobado: solo `dotnet`, `nuget`, `occt` y `manifold`). No se rellenan con estimaciones.
+
+### 13.1 QEMU-ESP32 (F0.1–F0.4): sin medir
+
+| Tarea | Estado | Qué falta |
+|---|---|---|
+| F0.1 `libqemu-xtensa.dll` de lcgamboa en MSYS2 y anfitrión mínimo en C | **Bloqueada**: la tarea no devolvió resultado | Compilar el commit `885a6e7` de `picsimlab-esp32` (14-nov) con `build_libqemu-esp32.sh` (ver la nota de abajo) y arrancar la imagen unida de `estacion_meteo` |
+| F0.2 Inventario de periféricos para el firmware de la estación | **Bloqueada** (depende de F0.1) | La tabla funciona / con parche / no |
+| F0.3 Velocidad con `-icount shift=N,sleep=off` y TCG libre; coste de la barrera a 1 ms y 2 µs | **Bloqueada** (depende de F0.1) | Las cifras que deciden el §2.4 |
+| F0.4 MicroPython 1.29.0 `ESP32_GENERIC` y su REPL | **Bloqueada** (depende de F0.1) | Sí o no con la causa |
+
+Lo que sí se sabe del script de lcgamboa (leído por el verificador de licencias, líneas 16–21 de `build_libqemu-esp32.sh`): desactiva todas las opciones de `configure` que no nombra, pasa `--disable-slirp` y después `--enable-slirp` (gana el último), activa `--enable-gcrypt` y compila **con depuración** (`--enable-debug --enable-debug-info`). Las cifras de velocidad de F0.3 tienen que tomarse con un binario sin `--enable-debug`, o anotar que se midieron con él; la lista de DLL de MSYS2 se mide sobre el binario que se vaya a entregar (`ntldd -R libqemu-xtensa.dll`).
+
+### 13.2 Motores (F0.5): sin medir
+
+| Pieza | Versión fijada | Estado |
+|---|---|---|
+| Jolt + `joltc` (un cubo que cae en un exe AOT con `LibraryImport`) | Jolt 5.7.0; `joltc` sin etiquetas, se fija por commit | **Bloqueada**: la tarea no devolvió resultado; sin tamaño de DLL ni comprobación de 0 advertencias AOT |
+| Wasmtime, API C (un `.wasm` con combustible en un exe AOT) | v50.0.1 (`wasmtime-v50.0.1-x86_64-windows-c-api.zip`) | **Bloqueada**: igual |
+
+### 13.3 Licencias (F0.6): hecho y verificado
+
+24 archivos de licencia descargados de las fuentes primarias y cotejados uno a uno por un segundo agente (24 de 24 coinciden). Resultado en `docs/legal.md` («Micros, IDE y física») y `LICENCIAS.md`. La conclusión que importa al diseño: QEMU es GPL-2.0 en conjunto y `Unicomp.exe` ya lleva Apache-2.0 (Manifold), así que libqemu **no puede** cargarse en el proceso de la app; el proceso aparte de D-016 es obligatorio. Para reproducir: `curl -sfL https://raw.githubusercontent.com/<repo>/<rama|etiqueta>/LICENSE | head -4`; commit del fork: `curl -sf https://api.github.com/repos/lcgamboa/qemu/commits/picsimlab-esp32`.

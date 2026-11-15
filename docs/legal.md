@@ -67,6 +67,77 @@ Unicomp **no envía nada a ninguna parte**. No tiene telemetría, no hay analít
 
 Antes de publicar hay que comprobar que ningún informe de fallo ni ninguna captura de ejemplo del repositorio lleve rutas con el nombre de usuario real.
 
+## Micros, IDE y física (D-016): licencias verificadas el 15-nov
+
+Revisión de la ronda F0.6, hecha sobre los archivos de licencia de cada repositorio (leídos el 15-nov-2026 y cotejados por un segundo agente: 24 de 24 coinciden). Las filas de cada pieza están en `LICENCIAS.md`. Resumen: **nada de esto cambia la licencia de Unicomp (GPL-3.0-only)**, siempre que se cumplan tres reglas.
+
+1. QEMU vive **siempre en un proceso aparte**.
+2. Lo que es pesado y tiene copyleft (la cadena de Arduino, Renode, MicroPython) se **descarga del origen oficial** en lugar de redistribuirse.
+3. Lo que va en el instalador (Jolt, joltc, Wasmtime) es permisivo y solo pide sus avisos.
+
+### QEMU de lcgamboa y el módulo `unicomp-mcu-esp32`
+
+**Licencia.** El `LICENSE` de la rama `picsimlab-esp32` (commit `885a6e7061fb`, 14-nov) dice que el emulador «as a whole» es **GPL-2.0**. Los archivos sin cabecera son GPL-2.0-or-later; en este fork lo son, por ejemplo, `hw/misc/esp32_wifi.c` y `esp32_ledc.c`. Los periféricos de Espressif (`hw/xtensa/esp32.c`, `hw/misc/esp32_sens.c`, `hw/gpio/esp32_gpio.c`), `hw/xtensa/esp32_picsimlab.c` y los de PICSimLab (`hw/i2c/picsimlab_i2c.c`, `hw/ssi/picsimlab_spi.c`) son GPL-2.0-or-later. `hw/misc/esp32_wifi_ap.c` y `esp32_wlan_packet.c` son MIT. Partes de TCG son BSD, MIT o LGPL. Como el conjunto se distribuye bajo la GPL-2.0, `libqemu-xtensa.dll` se trata como **GPL-2.0-only**.
+
+**Por qué no puede cargarse dentro de `Unicomp.exe`.** Una DLL cargada en el mismo proceso y llamada por retrollamadas forma con el programa una sola obra. Esa obra tendría que distribuirse a la vez bajo la GPL-2.0 de QEMU y la GPL-3.0-only de Unicomp, y son incompatibles: los términos de la GPLv3 son «restricciones adicionales» para la GPLv2. Además, `Unicomp.exe` ya carga Apache-2.0 en su proceso (Manifold, y Wasmtime en el futuro), que la GPLv2 tampoco admite; ni relicenciar Unicomp como GPL-2.0-or-later lo arreglaría. No es que QEMU «contamine» a Unicomp: es que **esa combinación no se podría distribuir**. Por eso D-016 lo pone en un proceso aparte, y no es negociable.
+
+**Por qué el proceso aparte sí vale.** Dos programas que se comunican por tuberías, sockets o argumentos son programas separados, y distribuirlos juntos es una «agregación» que ambas GPL permiten (GPL-2 §2, último párrafo; GPL-3 §5). La FAQ de la GPL (entrada *MereAggregation*) advierte que, si la comunicación es tan íntima que se intercambian estructuras internas complejas, podría considerarse un solo programa. Para no acercarse a ese límite:
+
+- La memoria compartida del paso cerrado lleva un **ABI propio, genérico, versionado y documentado**: eventos de pin con sello de tiempo, descriptores de PWM y transacciones de bus. Nunca estructuras internas de QEMU.
+- Esa cabecera (`unicomp_mcu_abi.h`) se publica bajo **MIT**, para que la incluyan los dos lados sin mezclar licencias.
+- La app funciona sin el módulo, y los otros motores (AVR, RP2040, Renode) implementan la misma interfaz `IMcuEngine`: es un protocolo general, no una pieza de QEMU.
+- **Pendiente:** la entrada de la FAQ no se pudo releer el 15-nov (gnu.org devolvió 429/403 y después quedó bloqueado). Cotejarla antes de cerrar esta sección.
+
+**El módulo propio.** `native\unicomp-mcu-esp32` es C, del titular, bajo **GPL-2.0-or-later**; enlazado con libqemu, el binario sale de hecho como GPL-2.0. Dentro de él **no puede entrar** código GPL-3.0-only (ni de Unicomp ni `Rodaje.Modules.Protocol`: el protocolo v1 se implementa en C de cero, como el ejemplo de Python de Rodaje) ni código Apache-2.0 (ESP-IDF, Wasmtime, Manifold). El fork `Dathinel/qemu-unicomp` marca cada archivo modificado con un aviso de cambio y su fecha (GPL-2 §2a), y los arreglos se ofrecen aguas arriba.
+
+**Cómo se cumple al repartirlo** (como paquete descargable, que es lo que decidió Daniel el 15-nov, o dentro del instalador; para la GPL da igual, las dos formas son agregación):
+
+1. El `.paquete` lleva `COPYING` (GPL-2), el `LICENSE` y el `COPYING.LIB` de QEMU, `licencias/` con el aviso de cada DLL de MSYS2 que acompañe al ejecutable y un `LEEME.md` con la URL y el SHA-256 de la fuente.
+2. **Fuente completa en la misma release** (GPL-2 §3, último párrafo), en `unicomp-mcu-esp32-<versión>-fuente.tar`: el árbol exacto del commit de `qemu-unicomp`, la fuente del módulo, `build_libqemu-esp32.sh` y el script propio, la lista de paquetes de MSYS2 con su versión y los `*.src.tar.zst` de cada DLL de MSYS2 que vaya junto al módulo. La excepción de bibliotecas del sistema de la GPL-2 §3 **no cubre** las que acompañan al ejecutable (glib, libgcrypt, libgpg-error, libintl, libiconv…; la lista exacta se mide con `ntldd -R` cuando exista la DLL). Es el mismo esquema que `rodaje-codificadores-gpl`.
+3. `build_libqemu-esp32.sh` (líneas 16–21) desactiva todas las opciones de `configure` salvo las que nombra, pasa `--disable-slirp` y luego `--enable-slirp` (gana el último), activa gcrypt y compila con `--enable-debug --enable-debug-info`. El script propio decide si se mantiene la versión de depuración; la lista de DLL y la fuente que se adjunta corresponden al binario que realmente se entrega.
+4. libgcc y libstdc++ entran bajo la excepción de runtime de GCC 3.1, que permite combinarlas con código GPL-2.
+5. «QEMU» es marca de Fabrice Bellard: se usa solo de forma descriptiva («basado en QEMU») y el módulo no se llama QEMU.
+
+**ROM del ESP32.** Ni lcgamboa ni Espressif dicen con qué licencia distribuyen `pc-bios/esp32-v3-rom.bin` y `esp32-v3-rom-app.bin` (el `pc-bios/README` del fork no las menciona). Espressif publica las mismas ROM, en ELF, bajo **Apache-2.0** en `espressif/esp-rom-elfs`; su README aclara que la fuente de la ROM no es abierta pero los ELF se pueden usar bajo Apache-2.0. En F1, el `.bin` se genera desde ese ELF (o se comprueba que coincide byte a byte) y se lleva con el aviso de Apache-2.0 y el copyright de Espressif. Es un programa aparte que QEMU carga como datos.
+
+### Cadena de Arduino: `arduino-cli`, `arduino-language-server`, `clangd`
+
+- **`arduino-cli` 1.6.0 — GPL-3.0.** Su README ofrece una licencia comercial para quien no quiera publicar su código; Unicomp es GPL-3.0 y no la necesita. Se usa como programa externo (línea de órdenes, o su daemon gRPC).
+- **`arduino-language-server` 0.7.7 — AGPL-3.0.** Compatible con la GPLv3 (§13 de las dos). El requisito propio de la AGPL (ofrecer la fuente a quien lo usa por red) solo se activa si **se modifica**. Se usa sin modificar, como proceso local por stdio. **Regla:** el LSP nunca se expone a otros equipos, tampoco a los miembros de la sala de D-017.
+- **`clangd` y `clang-format` — Apache-2.0 WITH LLVM-exception.** Compatibles con la GPLv3. Llevan el `LICENSE.TXT` de la LLVM (no hay NOTICE). La versión del binario del Arduino IDE (se anotó 14.0.0) **no se ha comprobado** con `clangd --version`; la licencia no cambia con la versión.
+
+**Lo más barato y seguro: no redistribuirlos.** El paquete `unicomp-cadena-arduino` puede ser un **descargador** desde downloads.arduino.cc con el SHA-256 fijado, o reutilizar el Arduino IDE si ya está. Así Unicomp no distribuye y no tiene que ofrecer fuente. Si se empaquetan: binarios oficiales sin modificar, los textos de la GPLv3, la AGPLv3 y Apache-2.0 con la excepción LLVM, y la **fuente correspondiente en la misma release** (GPLv3 §6(d)): las etiquetas `v1.6.0` y `0.7.7` con `go mod vendor` y la fuente de clang que usó `arduino/clang-static-binaries`.
+
+**El núcleo esp32 de Espressif (3.3.12) no lo redistribuye Unicomp:** lo baja `arduino-cli core install` del índice oficial a la carpeta del usuario. Contiene el núcleo arduino-esp32 (**LGPL-2.1**), las bibliotecas de ESP-IDF y los blobs de Wi-Fi (**Apache-2.0**), esptool (**GPL-2.0-or-later**) y GCC, binutils y `xtensa-esp-elf-gdb` (**GPL-3**, con sus licencias en `tools/esp-x32/<versión>/share/licenses/`, que no se abrieron en esta revisión). Todo se usa como procesos. El firmware que compila el alumno lleva el núcleo LGPL estático y responde de él quien lo reparte; por eso **no se suben a git imágenes `.bin` de ejemplo** (se generan en `.entorno\`). **ESP-IDF** (Apache-2.0), si llega «ESP-IDF en C», lo instala el usuario.
+
+**Marca:** «Arduino» es marca de Arduino. La pestaña se llama «Código» y se dice «compatible con Arduino» o «usa arduino-cli», nunca «Arduino IDE».
+
+### Física y comportamientos: Jolt, joltc y Wasmtime (van en el instalador)
+
+- **Jolt Physics 5.7.0 — MIT** (© 2021 Jorrit Rouwe). Sin dependencias de terceros.
+- **joltc — MIT** (© Amer Koleci and Contributors). Lleva Jolt estático dentro de `joltc.dll`: junto a la DLL van **los dos avisos MIT**. joltc no tiene etiquetas, así que el script de compilación lo fija por commit y SHA-256.
+- **Wasmtime v50.0.1 — Apache-2.0 WITH LLVM-exception**, sin NOTICE. Los crates que admite su `deny.toml` (MIT, Apache-2.0, BSD-3-Clause, ISC, Zlib, Unicode-3.0, MPL-2.0, CDLA-Permissive-2.0) son todos compatibles con la GPLv3. Junto a `wasmtime.dll` van su LICENSE y un `THIRD-PARTY-wasmtime.txt` generado con `cargo about` sobre `crates/c-api` en la etiqueta fijada; si entra algún crate MPL-2.0, ese archivo dice dónde está su fuente (MPL §3.2). Los `.wasm` de terceros son datos que se ejecutan aislados: su licencia la cumple quien los distribuye.
+
+### Renode, MicroPython y simavr
+
+- **Renode 1.17.0 — MIT** (© Antmicro), pero su motor **tlib** (derivado de QEMU) es **LGPL-2.1**. Proceso aparte, mejor **descargado** de su release oficial con SHA-256 fijado. Si se redistribuye: sus licencias y `renode_1.17.0_source.tar.xz` en la misma release.
+- **MicroPython 1.29.0 — MIT** (© Damien P. George). El firmware `ESP32_GENERIC` corre dentro del micro emulado o en la placa: es un programa aparte. Lleva ESP-IDF (Apache-2.0), lwip (BSD-3) y, según la configuración, berkeley-db (**BSD-4-clause**: su aviso debe acompañar al binario). Mejor descargarlo de micropython.org; si se empaqueta, van su LICENSE y los avisos de lo compilado (comprobar en F7 qué módulos entran).
+- **simavr — GPL-3.0-or-later.** Solo oráculo en pruebas; no sale del equipo. La regla de código propio prohíbe copiarlo al núcleo AVR. avr8js y rp2040js (MIT) y Velxio (AGPL-3.0) solo se estudian.
+
+### Tabla de riesgo
+
+| Pieza | Uso | Riesgo | Por qué |
+|---|---|---|---|
+| libqemu (GPL-2) | Proceso aparte con un ABI propio en MIT | **Medio** | Legal si se respeta el proceso y el ABI sigue siendo genérico. Lo delicado es la memoria compartida (la frontera de la FAQ) y la ROM sin licencia declarada. |
+| libqemu dentro de `Unicomp.exe` | — | **Prohibido** | GPL-2.0 frente a GPL-3.0-only y Apache-2.0: no se puede distribuir. |
+| Módulo `unicomp-mcu-esp32` | Paquete con fuente | Bajo | Obra propia; adjuntar la fuente completa, incluidas las DLL de MSYS2. |
+| arduino-cli / arduino-language-server / clangd | Procesos, descargados del origen | Bajo | Sin obligación si no se redistribuyen; la AGPL no se activa sin modificación ni acceso por red. |
+| Núcleo esp32, ESP-IDF, gdb, esptool | Los baja arduino-cli | Bajo | Unicomp no los distribuye; cuidado con las imágenes `.bin` en git. |
+| Jolt, joltc, Wasmtime | DLL en el instalador | Bajo | Permisivas: solo avisos (más el inventario de crates de Wasmtime). |
+| Renode | Proceso, descargado | Bajo | La LGPL de tlib solo cuenta si se redistribuye. |
+| MicroPython | Firmware descargado | Bajo | MIT; avisos de terceros si se empaqueta. |
+| simavr | Solo pruebas | Nulo | No se distribuye. |
+
 ## Lista de comprobación antes de publicar
 
 - [ ] `LICENSE` con el texto oficial de la GPLv3 y la cabecera correcta — **hecho** (6-nov).
@@ -79,3 +150,11 @@ Antes de publicar hay que comprobar que ningún informe de fallo ni ninguna capt
 - [ ] Acompañar el ejecutable de los avisos MIT del runtime de .NET y de TerraFX, y de los avisos de terceros del runtime.
 - [ ] Comprobar que no se sube ningún `.env`, token, informe de fallo ni ruta personal (`C:\Users\…`, `D:\cosas uni\…`). En las rutas duras del repositorio: `build\exportar-biblioteca.py` apunta a `D:\cosas uni\Modelado 3D` — es la ruta de la máquina del autor y debe quedar documentada como tal o parametrizada.
 - [ ] Si para entonces hay guías o materiales de clase de terceros, verificar su licencia antes de incluirlos (hoy las 4 guías son propias).
+- [ ] `unicomp-mcu-esp32`: COPYING, el LICENSE y el COPYING.LIB de QEMU, `licencias/` de MSYS2, `LEEME.md` con URL y SHA-256, y `-fuente.tar` en la misma release (commit de `qemu-unicomp`, módulo, scripts y `*.src.tar.zst` de cada DLL de MSYS2 que lo acompañe).
+- [ ] El ABI de memoria compartida, documentado, versionado y en MIT; ninguna estructura interna de QEMU lo cruza. Ningún código GPL-3.0-only ni Apache-2.0 dentro del módulo GPL-2.
+- [ ] La ROM del ESP32 generada desde `espressif/esp-rom-elfs` (Apache-2.0), o verificada byte a byte, con su aviso.
+- [ ] La cadena de Arduino, Renode y MicroPython se descargan del origen oficial con SHA-256 fijado; si alguno se empaqueta, su fuente va en la misma release. El servidor de lenguaje nunca se expone por red (AGPL §13).
+- [ ] Ninguna imagen de firmware (`.bin`) en git sin los avisos de LGPL-2.1 y Apache-2.0.
+- [ ] Los avisos MIT de Jolt y joltc, el LICENSE de Wasmtime y `THIRD-PARTY-wasmtime.txt` (`cargo about`) junto a sus DLL, y en «Acerca de».
+- [ ] Nombres de marca solo de forma descriptiva: QEMU, Arduino, Espressif/ESP32.
+- [ ] Cotejar la entrada *MereAggregation* de la FAQ de la GPL (no se pudo leer el 15-nov) y la versión real de `clangd` del Arduino IDE.

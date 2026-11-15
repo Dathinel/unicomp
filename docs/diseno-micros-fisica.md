@@ -793,3 +793,19 @@ Todo lo demás se decide con la opción recomendada de cada apartado (lenguaje, 
 
 1. Orden de placas después del ESP32: **Uno y Nano, luego Pico, luego STM32** (la opción recomendada).
 2. Módulo del ESP32: **fuera del instalador, descargable**, porque la app está creciendo en peso. Cuando esté hecho, Daniel decide si queda integrado o como descarga opcional.
+
+## Resultado de F0 (fecha 2026-11-15)
+
+**Hecho: F0.6, licencias.** Verificadas en sus fuentes primarias y cotejadas por un segundo agente (24 de 24 coinciden); escritas en `legal.md` («Micros, IDE y física») y `LICENCIAS.md`. Confirman el §2.6 y lo endurecen: QEMU es GPL-2.0 en conjunto y `Unicomp.exe` ya carga Apache-2.0 (Manifold), así que libqemu dentro del proceso de la app **no se podría distribuir**; el proceso aparte no es prudencia, es obligatorio. El ABI de la memoria compartida va en una cabecera propia bajo MIT y sin estructuras internas de QEMU. Errata corregida de paso: `diseno-equipo-animacion-plataformas.md` ponía QEMU entre las bibliotecas del motor compartido.
+
+**Bloqueado: F0.1–F0.5.** Las tareas de QEMU (compilar `libqemu-xtensa.dll`, inventario de periféricos, velocidad con `icount`, MicroPython) y de motores (Jolt + joltc y Wasmtime en AOT) no devolvieron resultado ni rama, y en `.entorno\` no quedó nada de ellas. No hay cifras; `experimentos.md` §13 lo deja como tabla de pendientes sin estimaciones.
+
+**Pendiente de las licencias:** cotejar la entrada *MereAggregation* de la FAQ de la GPL (gnu.org no respondió), comprobar la versión real de `clangd` del Arduino IDE, fijar el origen de la ROM del ESP32 (`espressif/esp-rom-elfs`, Apache-2.0) y medir las DLL de MSYS2 de libqemu con `ntldd -R`. Ojo: `build_libqemu-esp32.sh` de lcgamboa compila con `--enable-debug`; la velocidad de F0.3 debe medirse sin depuración o anotarlo.
+
+**¿Replantear el §2.4 u otra cosa antes de F1?** Con lo que hay, **no se puede decir**: el criterio de F0.3 (≥ 0,5× tiempo real con `icount`) sigue sin medir, y es justo lo que decide el §2.4. Nada de lo verificado obliga a cambiar el diseño.
+
+**Recomendación:**
+
+1. Repetir F0.1–F0.3 (y F0.4, que sale casi gratis una vez hay DLL) antes de F1.2–F1.8, que dependen del módulo del ESP32 y de la cifra de velocidad.
+2. Repetir F0.5 antes de F5 (física) y F4 (comportamientos); no bloquea F1.
+3. F1.1 (`Unicomp.Core.Cosim` con un micro falso en proceso: reloj, cuanto adaptable, barrera, `IMcuEngine`) **puede empezar ya**: no depende de QEMU y su cuanto es un parámetro, así que sirve igual si F0.3 obliga a cambiar el valor de Q o el modo fino.
