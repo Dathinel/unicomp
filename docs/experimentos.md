@@ -322,7 +322,7 @@ El combustible corta el bucle infinito y el proceso sigue: el `Store` se puede r
 
 - **0 advertencias de AOT ni de recorte**: los dos se publican con `-warnaserror` y `AnalysisLevel latest-recommended`. Como `Unicomp.App`, fijan `Microsoft.DotNet.ILCompiler` 10.0.14 (el 10.0.12 del SDK tiene una CVE: `NU1903` es error con `-warnaserror`) y por eso suprimen el aviso «Delete explicit ILCompiler package reference», que es justo lo que se quiere.
 - **Wasmtime pesa 20 MB**, casi todo Cranelift (el compilador); con la cifra del §11 (`dist\Unicomp` 122,8 MB de los 140 aprobados), sumar `wasmtime.dll` y `joltc.dll` da 145,1 MB: **no entra**. La salida es la DLL de `min\` (0,68 MB) con los comportamientos compilados a `.cwasm` al publicarlos; pero entonces la app no compila `.wasm` de terceros sin una segunda DLL. Decisión para F4.
-- Los 794,7 ms de la primera carga de `wasmtime.dll` son la DLL recién escrita (antivirus y caché de disco); no se repite. Igual que el kernel del CAD, se carga cuando se usa, no al arrancar.
+- Los 794,7 ms de la primera carga de `wasmtime.dll` son de la DLL recién escrita (la causa, antivirus o caché de disco, no se aisló); en las cinco corridas siguientes no se repite. Igual que el kernel del CAD, se carga cuando se usa, no al arrancar.
 - Pendiente para distribuir (no para F0): `THIRD-PARTY-wasmtime.txt` con `cargo about` (legal.md); aquí no hay Rust instalado.
 
 Reproducir (desde un worktree; `UNICOMP_ENTORNO` al `.entorno` de `main`; `link.exe` necesita `vswhere.exe` en el PATH, como en `build\app.ps1`):
