@@ -219,6 +219,17 @@ public class SpiceCompareTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public void Generador_triangular_exportado_es_un_triangulo_tambien_en_ngspice()
+    {
+        if (SinNgspice()) return;
+        // ±1 V a 100 Hz sobre una resistencia: cero a T/4 y 3T/4, cresta a T/2 y valle a T.
+        var c = SpiceExportTests.Montar(["V1 Bateria_9V_clip 5", "R1 Resistencia_1k"], "V1.VCC R1.1", "R1.2 V1.GND");
+        c.Components[0] = c.Components[0] with { Signal = new SignalSpec(SignalShape.Triangle, 1, 0, 100) };
+        foreach (var (time, ngspice, unicomp) in Transitorio(c, new("R1", "1"), 1e-5, 2e-2, [2.5e-3, 5e-3, 7.5e-3, 1e-2, 1.75e-2]))
+            Assert.True(Math.Abs(unicomp - ngspice) <= 0.02, $"t = {time}: ngspice {ngspice}, Unicomp {unicomp}");
+    }
+
+    [Fact]
     public void Generador_senoidal_sobre_RC_dentro_del_1_por_ciento_de_la_amplitud()
     {
         if (SinNgspice()) return;

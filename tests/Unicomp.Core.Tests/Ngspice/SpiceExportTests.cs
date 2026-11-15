@@ -154,6 +154,18 @@ public class SpiceExportTests
     }
 
     [Fact]
+    public void La_triangular_y_el_ciclo_cero_no_salen_con_ancho_0_que_ngspice_cambia_por_el_tiempo_final()
+    {
+        var c = Montar(["V1 Bateria_9V_clip 5", "V2 Bateria_9V_clip 5", "R1 Resistencia_1k", "R2 Resistencia_1k"],
+            "V1.GND V2.GND R1.2 R2.2", "V1.VCC R1.1", "V2.VCC R2.1");
+        c.Components[0] = c.Components[0] with { Signal = new SignalSpec(SignalShape.Triangle, 1, 0, 1000) };
+        c.Components[1] = c.Components[1] with { Signal = new SignalSpec(SignalShape.Square, 1, 0, 100, Duty: 0) };
+        string[] lines = Lines(SpiceExporter.Export(c, Catalog, new SpiceOptions { TranStop = 0.002 }));
+        Assert.Contains("V1 V1_VCC 0 PULSE(-1 1 0 0.0005 0.0005 1E-12 0.001)", lines);
+        Assert.Contains("V2 V2_VCC 0 PULSE(-1 1 0 1E-09 1E-09 1E-12 0.01)", lines);
+    }
+
+    [Fact]
     public void Diodo_zener_MOSFET_bobina_interruptor_y_reguladores_tienen_su_linea_y_el_rele_queda_sin_modelo()
     {
         var c = Montar(["V1 Bateria_9V_clip 12", "D1 diodo", "DZ1 zener_5v1", "M1 nmos", "L1 bobina_1H", "S1 interruptor", "U1 ldo_7805", "U2 buck", "K1 rele", "R1 Resistencia_1k"],
