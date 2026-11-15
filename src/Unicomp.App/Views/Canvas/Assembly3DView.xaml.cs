@@ -563,33 +563,30 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
         _renderer.DrawBoardLabels(_boardLabels.Text, BoardLabelWidth, ThemeResources.Vector("BoardLabelColor"));
         _renderer.DrawBoardLabels(_boardLabels.Plus, BoardLabelWidth, ThemeResources.Vector("WireRedColor"));
         _renderer.DrawBoardLabels(_boardLabels.Minus, BoardLabelWidth, ThemeResources.Vector("WireBlueColor"));
-        var labels = camera.Distance < LabelDistance ?session.PinLabels().Select(l => (l.Text, l.Position)).ToList() : [];
-        _renderer.DrawLabels(labels, 0.012f);
+        string? hovered = !_exporting && _pointerPosition is { } pointer ? session.Pick(RayAt(pointer)) : null;
+        var labels = camera.Distance < LabelDistance ? LabelLayout.Pins(session, hovered).ToList() : [];
         // Rótulo con el valor propio sobre las piezas cuyo modelo no lo enseña (un cerámico a 47 nF); las resistencias ya lo dicen con las bandas.
         // Con varias placas, cada una lleva su número junto a un borde libre (el izquierdo si puede): es el prefijo de sus huecos («2:j30»).
         if (session.Board.Boards.Count > 1)
         {
-            _renderer.DrawLabels(session.Board.Boards.Select(b => ("Placa " + (b.Index + 1).ToString(CultureInfo.InvariantCulture),
-                session.Board.TagSpot(b.Index).ToNumerics() + Vec3.UnitY * 0.002f)).ToList(), BoardSet.TagWidth);
+            labels.AddRange(session.Board.Boards.Select(b => new OverlayLabel("Placa " + (b.Index + 1).ToString(CultureInfo.InvariantCulture),
+                session.Board.TagSpot(b.Index).ToNumerics() + Vec3.UnitY * 0.002f, BoardSet.TagWidth, LabelPriority.Reference, Vec3.UnitY)));
         }
 
         // Con la capa de etiquetas, cada pieza lleva su referencia (R1, U1) sobre la caja, y el valor propio al lado («C1 · 47 nF»).
         if (_services!.Settings.Current.LayerVisible(AppSettings.LayerLabels))
         {
             var values = session.ValueLabels().Where(l => !banded.Contains(l.Reference)).ToDictionary(l => l.Reference, l => l.Text, StringComparer.Ordinal);
-            var references = session.ReferenceLabels().Select(l => (values.TryGetValue(l.Reference, out string? value) ? $"{l.Reference} · {value}" : l.Reference, l.Position)).ToList();
-            _renderer.DrawLabels(references, ReferenceLabelWidth);
-            ReferenceLabelsPainted = references.Count;
-        }
-        else
-        {
-            ReferenceLabelsPainted = 0;
+            labels.AddRange(session.ReferenceLabels().Select(l => new OverlayLabel(values.TryGetValue(l.Reference, out string? value) ? $"{l.Reference} · {value}" : l.Reference,
+                l.Position, ReferenceLabelWidth, l.Reference == hovered || session.Selection.Contains(l.Reference) ? LabelPriority.Focused : LabelPriority.Reference,
+                Vec3.UnitY, Reference: true)));
         }
 
         foreach (var group in (_services.Settings.Current.LayerVisible(AppSettings.LayerWarnings) ? session.WarningIcons() : []).GroupBy(w => w.Severity))
         {
             string key = group.Key switch { Severity.Error => "WarningError", Severity.Warning => "Warning", _ => "Info" };
-            _renderer.DrawIcons(group.Select(w => (ThemeResources.Icon(key + "Glyph"), w.Position)).ToList(), WarningIconWidth, ThemeResources.Vector(key + "Color"));
+            labels.AddRange(group.Select(w => new OverlayLabel(ThemeResources.Icon(key + "Glyph"), w.Position, WarningIconWidth, LabelPriority.Status,
+                Icon: true, Color: ThemeResources.Vector(key + "Color"))));
         }
 
         // C3: la nube de humo sobre cada pieza quemada (billboard, sin partículas) y el altavoz que late sobre el zumbador con corriente.
@@ -600,7 +597,8 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
             var smokes = snap.Burns.Keys.Select(r => (ThemeResources.Icon("SmokeGlyph"), TopOf(session, r))).Where(x => x.Item2 is not null).Select(x => (x.Item1, x.Item2!.Value)).ToList();
             if (smokes.Count > 0)
             {
-                _renderer.DrawIcons(smokes, SmokeIconWidth, ThemeResources.Vector("SmokeColor"));
+                labels.AddRange(smokes.Select(s => new OverlayLabel(s.Item1, s.Value, SmokeIconWidth, LabelPriority.Status, Vec3.UnitY,
+                    Icon: true, Color: ThemeResources.Vector("SmokeColor"))));
                 SmokePuffs = smokes.Count;
             }
 
@@ -613,7 +611,8 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
             if (buzzing.Count > 0)
             {
                 float pulse = 0.5f + 0.5f * MathF.Sin((float)_flowClock.Elapsed.TotalSeconds * 6);
-                _renderer.DrawIcons(buzzing, SmokeIconWidth + 0.008f * pulse, ThemeResources.Vector("InfoColor"));
+                labels.AddRange(buzzing.Select(b => new OverlayLabel(b.Item1, b.Item2, SmokeIconWidth + 0.008f * pulse, LabelPriority.Status, Vec3.UnitY,
+                    Icon: true, Color: ThemeResources.Vector("InfoColor"))));
                 BuzzerMarks = buzzing.Count;
             }
         }
@@ -623,8 +622,10 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
         {
             // Una línea por magnitud (V, A, Ω), de abajo arriba sobre la segunda punta.
             var parts = reading.Text.Split(" · ");
-            _renderer.DrawLabels(parts.Select((text, i) => (text, at + Vec3.UnitY * (0.004f + 0.009f * (parts.Length - 1 - i)))).ToList(), 0.036f);
+            labels.AddRange(parts.Select((text, i) => new OverlayLabel(text, at + Vec3.UnitY * (0.004f + 0.009f * (parts.Length - 1 - i)),
+                0.036f, LabelPriority.Status, Vec3.UnitY)));
         }
+        ReferenceLabelsPainted = _renderer.DrawOverlays(labels);
     }
 
     /// <summary>Cables (tubos) y marcas (red bajo el ratón y extremo del cable a medias) se rehacen cuando la sesión cambia.</summary>

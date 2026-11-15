@@ -4,6 +4,7 @@ using System.Runtime.InteropServices;
 using TerraFX.Interop.DirectX;
 using TerraFX.Interop.Windows;
 using Unicomp.Core.Geometry;
+using Unicomp.App.Views.Canvas.Logic;
 
 namespace Unicomp.App.Gpu;
 
@@ -42,6 +43,7 @@ internal sealed unsafe partial class SceneRenderer : IDisposable
     private LabelAtlas? _atlas;
     private Matrix4x4 _viewProjection;
     private Matrix4x4 _view;
+    private Vector2 _viewport;
 
     [StructLayout(LayoutKind.Sequential)]
     private struct Vertex(Vector3 position, Vector3 normal, Vector4 color)
@@ -179,7 +181,9 @@ internal sealed unsafe partial class SceneRenderer : IDisposable
         context->OMSetDepthStencilState(null, 0);
         context->OMSetBlendState(null, null, 0xFFFFFFFF);
         _view = camera.View;
+        _viewport = new Vector2(width, height);
         _viewProjection = _view * camera.Projection((float)width / height);
+        _atlas?.BeginFrame();
 
         ID3D11Buffer* constants = _constants;
         context->IASetInputLayout(_layout);
@@ -214,14 +218,6 @@ internal sealed unsafe partial class SceneRenderer : IDisposable
         context->DrawIndexed(mesh.IndexCount, 0, 0);
     }
 
-    /// <summary>Billboards de <paramref name="width"/> metros de ancho centrados en cada posición, siempre de cara a la cámara y por encima de todo, con fondo oscuro.</summary>
-    public void DrawLabels(IReadOnlyList<(string Text, Vector3 Position)> labels, float width) =>
-        DrawLabels(labels, width, LabelStyle.Text, ScreenRight, ScreenUp, Vector4.One, backdrop: 0.55f, occluded: false, lift: 0.8f);
-
-    /// <summary>Iconos de aviso: glifos de Segoe Fluent Icons como billboards sin fondo teñidos de <paramref name="color"/>, centrados en su posición.</summary>
-    public void DrawIcons(IReadOnlyList<(string Glyph, Vector3 Position)> icons, float width, Vector4 color) =>
-        DrawLabels(icons, width, LabelStyle.Icon, ScreenRight, ScreenUp, color, backdrop: 0, occluded: false, lift: 0);
-
     /// <summary>Rótulos planos sobre la superficie de la protoboard (x a la derecha y −z arriba, como la vista cenital), sin fondo y tapados por lo que haya encima.</summary>
     public void DrawBoardLabels(IReadOnlyList<(string Text, Vector3 Position)> labels, float width, Vector4 color) =>
         DrawLabels(labels, width, LabelStyle.Board, Vector3.UnitX, -Vector3.UnitZ, color, backdrop: 0, occluded: true, lift: 0);
@@ -231,34 +227,86 @@ internal sealed unsafe partial class SceneRenderer : IDisposable
 
     private Vector3 ScreenUp => new(_view.M12, _view.M22, _view.M32);
 
-    private void DrawLabels(IReadOnlyList<(string Text, Vector3 Position)> labels, float width, LabelStyle style, Vector3 right, Vector3 up, Vector4 tint, float backdrop, bool occluded, float lift)
+    /// <summary>Rótulos visibles por prioridad, sin rectángulos superpuestos en pantalla; intenta niveles hacia fuera del cuerpo antes de ocultarlos.</summary>
+    public int DrawOverlays(IReadOnlyList<OverlayLabel> labels)
+    {
+        if (_atlas is null) return 0;
+        var candidates = new List<LabelCandidate>();
+        var centers = new Dictionary<int, (Vector3 World, Vector2 Screen, float Scale)>();
+        for (int i = 0; i < labels.Count; i++)
+        {
+            var label = labels[i];
+            float height = label.Width * LabelAtlas.CellHeight / LabelAtlas.CellWidth;
+            var center = label.Position + ScreenUp * (label.Icon ? 0 : height * 0.8f);
+            var clip = Vector4.Transform(new Vector4(center, 1), _viewProjection);
+            if (clip.W <= 0 || clip.Z < 0 || clip.Z > clip.W) continue;
+            var screen = Project(center);
+            float pixelHeight = Vector2.Distance(screen, Project(center + ScreenUp * height));
+            if (pixelHeight < 1) continue;
+            float scale = pixelHeight / height;
+            float width = label.Width * _atlas.Measure(label.Text, label.Icon ? LabelStyle.Icon : LabelStyle.Text) / LabelAtlas.CellWidth;
+            var outward = label.Outward == Vector3.Zero ? Vector2.Zero : Project(center + label.Outward * 0.003f) - screen;
+            if (label.Outward != Vector3.Zero && outward.LengthSquared() < 1e-6f) outward = -Vector2.UnitY;
+            candidates.Add(new(i, screen, new Vector2(width * scale, pixelHeight), (int)label.Priority, outward, label.Spacing * scale));
+            centers[i] = (center, screen, scale);
+        }
+
+        var placed = LabelLayout.Place(candidates, _viewport)
+            .Where(p => _atlas.Cell(labels[p.Id].Text, labels[p.Id].Icon ? LabelStyle.Icon : LabelStyle.Text) is not null).ToList();
+        int references = 0;
+        foreach (var group in placed.GroupBy(p => (labels[p.Id].Width, labels[p.Id].Icon, labels[p.Id].Color, labels[p.Id].Reference)))
+        {
+            var positions = group.Select(p =>
+            {
+                var (world, screen, scale) = centers[p.Id];
+                var delta = (p.Bounds.Center - screen) / scale;
+                return (labels[p.Id].Text, world + ScreenRight * delta.X - ScreenUp * delta.Y);
+            }).ToList();
+            var (width, icon, color, reference) = group.Key;
+            int painted = DrawLabels(positions, width, icon ? LabelStyle.Icon : LabelStyle.Text, ScreenRight, ScreenUp, color ?? Vector4.One, icon ? 0 : 0.55f, occluded: false, lift: 0);
+            if (reference) references += painted;
+        }
+        return references;
+    }
+
+    private Vector2 Project(Vector3 position)
+    {
+        var clip = Vector4.Transform(new Vector4(position, 1), _viewProjection);
+        return new Vector2((clip.X / clip.W + 1) * _viewport.X / 2, (1 - clip.Y / clip.W) * _viewport.Y / 2);
+    }
+
+    private int DrawLabels(IReadOnlyList<(string Text, Vector3 Position)> labels, float width, LabelStyle style, Vector3 right, Vector3 up, Vector4 tint, float backdrop, bool occluded, float lift)
     {
         if (labels.Count == 0 || _atlas is null)
         {
-            return;
+            return 0;
         }
 
         float height = width * LabelAtlas.CellHeight / LabelAtlas.CellWidth;
         var vertices = new LabelVertex[labels.Count * 6];
+        int count = 0;
         for (int i = 0; i < labels.Count; i++)
         {
             (string text, Vector3 p) = labels[i];
-            (float u0, float v0, float u1, float v1) = _atlas.Cell(text, style);
+            if (_atlas.Cell(text, style) is not { } cell) continue;
+            (float u0, float v0, float u1, float v1, float pixels) = cell;
+            float textWidth = width * pixels / LabelAtlas.CellWidth;
             Vector3 center = p + up * (height * lift);
-            Vector3 a = center - right * (width / 2) - up * (height / 2);
-            Vector3 b = center + right * (width / 2) - up * (height / 2);
-            Vector3 c = center + right * (width / 2) + up * (height / 2);
-            Vector3 d = center - right * (width / 2) + up * (height / 2);
-            vertices[i * 6] = new LabelVertex(a, new Vector2(u0, v1));
-            vertices[i * 6 + 1] = new LabelVertex(d, new Vector2(u0, v0));
-            vertices[i * 6 + 2] = new LabelVertex(c, new Vector2(u1, v0));
-            vertices[i * 6 + 3] = new LabelVertex(a, new Vector2(u0, v1));
-            vertices[i * 6 + 4] = new LabelVertex(c, new Vector2(u1, v0));
-            vertices[i * 6 + 5] = new LabelVertex(b, new Vector2(u1, v1));
+            Vector3 a = center - right * (textWidth / 2) - up * (height / 2);
+            Vector3 b = center + right * (textWidth / 2) - up * (height / 2);
+            Vector3 c = center + right * (textWidth / 2) + up * (height / 2);
+            Vector3 d = center - right * (textWidth / 2) + up * (height / 2);
+            vertices[count++] = new LabelVertex(a, new Vector2(u0, v1));
+            vertices[count++] = new LabelVertex(d, new Vector2(u0, v0));
+            vertices[count++] = new LabelVertex(c, new Vector2(u1, v0));
+            vertices[count++] = new LabelVertex(a, new Vector2(u0, v1));
+            vertices[count++] = new LabelVertex(c, new Vector2(u1, v0));
+            vertices[count++] = new LabelVertex(b, new Vector2(u1, v1));
         }
+        if (count == 0) return 0;
 
         ID3D11DeviceContext* context = _gpu.Context;
-        uint bytes = (uint)(vertices.Length * sizeof(LabelVertex));
+        uint bytes = (uint)(count * sizeof(LabelVertex));
         if (bytes > _labelCapacity)
         {
             GpuDevice.Release(ref _labelVertices);
@@ -290,9 +338,10 @@ internal sealed unsafe partial class SceneRenderer : IDisposable
         context->PSSetSamplers(0, 1, &sampler);
         context->OMSetBlendState(_blend, null, 0xFFFFFFFF);
         context->OMSetDepthStencilState(occluded ? _depthReadOnly : _noDepth, 0);
-        context->Draw((uint)vertices.Length, 0);
+        context->Draw((uint)count, 0);
         ID3D11ShaderResourceView* none = null;
         context->PSSetShaderResources(0, 1, &none);
+        return count / 6;
     }
 
     public void End() => _gpu.Context->OMSetRenderTargets(0, null, null);

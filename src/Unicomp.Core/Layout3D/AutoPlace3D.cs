@@ -83,15 +83,16 @@ public static class AutoPlace3D
         ArgumentNullException.ThrowIfNull(circuit);
         ArgumentNullException.ThrowIfNull(layout);
         ArgumentNullException.ThrowIfNull(catalog);
-        var bodies = layout.Placements.Where(p => p.Reference != reference)
-            .Select(p => BoxOf(catalog.Get(circuit.Component(p.Reference).DefinitionId), p)).OfType<Aabb>().ToList();
+        var floors = layout.Placements.Where(p => p.Reference != reference)
+            .Select(p => FloorOf(catalog.Get(circuit.Component(p.Reference).DefinitionId), p)).OfType<FloorRect>().ToList();
         var boards = layout.NewBoard()?.Boards.Select(b => b.Bounds).ToList() ?? [];
-        bodies.AddRange(boards);
+        floors.AddRange(layout.Boards.Select(BoardSet.Floor));
         float minX = boards.Count == 0 ? 0 : boards.Min(b => b.Min.X), maxX = boards.Count == 0 ? 0 : boards.Max(b => b.Max.X);
         float minZ = boards.Count == 0 ? 0 : boards.Min(b => b.Min.Z), maxZ = boards.Count == 0 ? 0 : boards.Max(b => b.Max.Z);
         var size = BoxOf(definition, OnTable(definition, reference, 0, 0, rotationDegrees)) is { } own ? own.Max - own.Min : new Vector3(0.01f, 0.01f, 0.01f);
-        float halfX = size.X / 2 + TableGap, halfZ = size.Z / 2 + TableGap;
-        bool Free(float x, float z) => !bodies.Any(b => x - halfX < b.Max.X && b.Min.X < x + halfX && z - halfZ < b.Max.Z && b.Min.Z < z + halfZ);
+        float halfX = size.X / 2 + TableGap;
+        var footprint = FloorOf(definition, OnTable(definition, reference, 0, 0, rotationDegrees)) ?? new FloorRect(0, 0, 0.005f, 0.005f, rotationDegrees);
+        bool Free(float x, float z) => !floors.Any((footprint with { X = x, Z = z, HalfX = footprint.HalfX + TableGap, HalfZ = footprint.HalfZ + TableGap }).Overlaps);
 
         var spots = new List<(float Score, float X, float Z)>();
         for (float x = minX - TableReach; x <= maxX + TableReach; x += TableStep)
