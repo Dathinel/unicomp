@@ -110,7 +110,8 @@ public static class CircuitAnalysis
             {
                 for (int i = 0; i < outputs.Count && grounds.Count > 0; i++)
                 {
-                    var source = sim.Add(new VoltageSource(N(outputs[i]), N(grounds[Math.Min(i, grounds.Count - 1)]), new Dc(ElectricalValues.OutputVolts(def, outputs[i], c.Value)!.Value)));
+                    var source = sim.Add(new VoltageSource(N(outputs[i]), N(grounds[Math.Min(i, grounds.Count - 1)]),
+                        i == 0 && c.Signal is { } signal ? signal.ToWaveform() : new Dc(ElectricalValues.OutputVolts(def, outputs[i], c.Value)!.Value)));
                     if (i == 0) elements[c.Reference] = source;
                     powered.Add(N(outputs[i]));
                 }

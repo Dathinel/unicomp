@@ -1,0 +1,49 @@
+using System.Globalization;
+using Unicomp.Core.Simulation;
+
+namespace Unicomp.Core.Circuit;
+
+public enum SignalShape { Dc, Sine, Square, Triangle, Pulse, File }
+
+/// <summary>
+/// Generador de señales como dato del Circuit: la forma de la tensión de una fuente (lo que en Proteus son los generadores DC, SINE,
+/// PULSE y FILE). Dc vale Offset; Sine, Square y Triangle oscilan ±Amplitude en torno a Offset; Pulse va de Offset a Offset + Amplitude;
+/// Duty (0..1) es la parte del periodo en alto de Square y Pulse. File es lineal a trozos con la tabla de <see cref="Table"/>: el texto
+/// de un archivo de dos columnas (tiempo en s, tensión en V), una fila por línea, que viaja dentro de montaje.json;
+/// Delay la retrasa (el circuito reposa en su primer valor hasta entonces).
+/// </summary>
+public sealed record SignalSpec(SignalShape Shape, double Amplitude = 0, double Offset = 0, double Frequency = 0, double Duty = 0.5, double Delay = 0, string? Table = null)
+{
+    /// <summary>Lee un archivo de dos columnas tiempo-tensión (separadas por espacios, tabulador, coma o punto y coma; se saltan las líneas que no empiezan por número).</summary>
+    public static SignalSpec FromFile(string path) => new(SignalShape.File, Table: System.IO.File.ReadAllText(path));
+
+    /// <summary>Los puntos de <see cref="Table"/> ordenados como vienen; vacío si no hay tabla.</summary>
+    public (double Time, double Value)[] Points()
+    {
+        var points = new List<(double, double)>();
+        Span<Range> cols = stackalloc Range[3];
+        foreach (var line in (Table ?? "").AsSpan().EnumerateLines())
+        {
+            if (line.SplitAny(cols, " \t,;", StringSplitOptions.RemoveEmptyEntries) < 2) continue;
+            if (double.TryParse(line[cols[0]], NumberStyles.Float, CultureInfo.InvariantCulture, out double t)
+                && double.TryParse(line[cols[1]], NumberStyles.Float, CultureInfo.InvariantCulture, out double v)) points.Add((t, v));
+        }
+        return [.. points];
+    }
+
+    /// <summary>La forma de onda que sella el simulador. Una frecuencia ≤ 0 deja la señal en su Offset.</summary>
+    public Waveform ToWaveform()
+    {
+        if (Shape == SignalShape.File) return new Piecewise(Delay == 0 ? Points() : [.. Points().Select(p => (p.Time + Delay, p.Value))]);
+        if (Shape == SignalShape.Dc || Frequency <= 0) return new Dc(Offset);
+        double period = 1 / Frequency, duty = Math.Clamp(Duty, 0, 1);
+        return Shape switch
+        {
+            SignalShape.Sine => new Sine(Amplitude, Frequency, Offset, -360 * Frequency * Delay),
+            SignalShape.Square => new Pulse(Offset - Amplitude, Offset + Amplitude, period, duty * period, Delay),
+            // Sube medio periodo y baja el otro medio, empezando en el valle.
+            SignalShape.Triangle => new Pulse(Offset - Amplitude, Offset + Amplitude, period, 0, Delay, period / 2, period / 2),
+            _ => new Pulse(Offset, Offset + Amplitude, period, duty * period, Delay),
+        };
+    }
+}

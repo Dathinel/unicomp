@@ -1,0 +1,131 @@
+using Unicomp.Core.Catalog;
+using Unicomp.Core.Circuit;
+using Unicomp.Core.Editor;
+using Unicomp.Core.Serialization;
+using Unicomp.Core.Simulation;
+using Unicomp.Core.Sync;
+
+namespace Unicomp.Core.Tests;
+
+/// <summary>Generador de señales: la forma de una fuente como dato del Circuit (SignalSpec), su viaje por montaje.json y el cambio en caliente.</summary>
+public class SignalGeneratorTests
+{
+    private static readonly ComponentCatalog Catalog = TestCatalog.Create();
+
+    private static Circuit.Circuit Generador(SignalSpec? signal)
+    {
+        var c = new Circuit.Circuit();
+        c.Components.Add(new ComponentInstance("V1", "fuente_dc", 5, Signal: signal));
+        c.Components.Add(new ComponentInstance("R1", "resistencia_330"));
+        c.Connect(new("V1", "+"), new("R1", "1"));
+        c.Connect(new("V1", "-"), new("R1", "2"));
+        return c;
+    }
+
+    [Fact]
+    public void Cada_forma_vale_lo_que_dice_su_amplitud_offset_y_frecuencia()
+    {
+        Assert.Equal(2.5, new SignalSpec(SignalShape.Dc, Offset: 2.5).ToWaveform().Value(0.3));
+        // Seno de 2 V de pico sobre 1 V a 50 Hz: cresta a T/4.
+        Assert.Equal(3, new SignalSpec(SignalShape.Sine, 2, 1, 50).ToWaveform().Value(0.005), 9);
+        // Cuadrada ±2 V sobre 1 V, 100 Hz, 25 % en alto.
+        var square = new SignalSpec(SignalShape.Square, 2, 1, 100, Duty: 0.25).ToWaveform();
+        Assert.Equal(3, square.Value(0.001));
+        Assert.Equal(-1, square.Value(0.005));
+        Assert.Equal(3, square.Value(0.011));
+        // Triangular ±1 V a 10 Hz: valle en 0, cero a T/4, cresta a T/2.
+        var triangle = new SignalSpec(SignalShape.Triangle, 1, 0, 10).ToWaveform();
+        Assert.Equal(-1, triangle.Value(0), 9);
+        Assert.Equal(0, triangle.Value(0.025), 9);
+        Assert.Equal(1, triangle.Value(0.05), 9);
+        Assert.Equal(0, triangle.Value(0.075), 9);
+        // Pulso de 0 a 3,3 V con retardo.
+        var pulse = new SignalSpec(SignalShape.Pulse, 3.3, 0, 1000, Duty: 0.5, Delay: 0.01).ToWaveform();
+        Assert.Equal(0, pulse.Value(0.005));
+        Assert.Equal(3.3, pulse.Value(0.0102));
+        Assert.Equal(0, pulse.Value(0.0107));
+    }
+
+    [Fact]
+    public void La_tabla_de_archivo_admite_espacios_tabulador_coma_y_cabecera()
+    {
+        var points = new SignalSpec(SignalShape.File, Table: "t v\n0 1.5\n1e-3\t2.5\r\n2e-3,3.5\n\n3e-3;4.5 sobra\n").Points();
+        Assert.Equal([(0, 1.5), (1e-3, 2.5), (2e-3, 3.5), (3e-3, 4.5)], points);
+        // Delay retrasa la tabla: hasta entonces vale su primer punto.
+        var delayed = new SignalSpec(SignalShape.File, Delay: 0.05, Table: "0 1.5\n1e-3 2.5\n").ToWaveform();
+        Assert.Equal(1.5, delayed.Value(0.02));
+        Assert.Equal(2, delayed.Value(0.0505), 9);
+    }
+
+    [Fact]
+    public void Piecewise_busca_igual_que_la_interpolacion_lineal_en_una_onda_de_12000_puntos()
+    {
+        string path = Path.Combine(AppContext.BaseDirectory, "Datos", "estacion", "hall_150kmh.txt");
+        var signal = SignalSpec.FromFile(path);
+        var points = signal.Points();
+        Assert.Equal(12000, points.Length);
+        var wave = signal.ToWaveform();
+        Assert.Equal(points[0].Value, wave.Value(-1));
+        Assert.Equal(points[^1].Value, wave.Value(points[^1].Time + 1));
+        for (int i = 1; i < points.Length; i += 37)
+        {
+            var (t0, v0) = points[i - 1];
+            var (t1, v1) = points[i];
+            Assert.Equal(v1, wave.Value(t1), 12);
+            Assert.Equal(v0 + (v1 - v0) * 0.3, wave.Value(t0 + (t1 - t0) * 0.3), 9);
+        }
+        // Un escalón (dos puntos en el mismo instante) vale el de después, como antes de la búsqueda binaria.
+        var step = new Piecewise([(0, 0), (1, 0), (1, 5), (2, 5)]);
+        Assert.Equal(0, step.Value(0.999));
+        Assert.Equal(0, step.Value(1));
+        Assert.Equal(5, step.Value(1.001));
+    }
+
+    [Fact]
+    public void Una_fuente_con_senal_sigue_la_onda_en_el_simulador()
+    {
+        var sim = CircuitAnalysis.Simulation(Generador(new SignalSpec(SignalShape.Sine, 2, 1, 50)), Catalog);
+        int node = sim.Nodes.Node(new("R1", "1"));
+        for (int i = 0; i < 50; i++) sim.Simulator.Step(1e-4);
+        Assert.Equal(3, sim.Simulator.Voltage(node), 6);
+        // Sin señal sigue siendo la continua de Value.
+        var dc = CircuitAnalysis.Simulation(Generador(null), Catalog);
+        dc.Simulator.Step(1e-4);
+        Assert.Equal(5, dc.Simulator.Voltage(dc.Nodes.Node(new("R1", "1"))), 9);
+    }
+
+    [Fact]
+    public void La_senal_viaja_en_montaje_json_y_un_montaje_sin_ella_carga_igual()
+    {
+        var assembly = new Assembly { Circuit = Generador(new SignalSpec(SignalShape.File, Table: "0 1\n1e-3 2\n")) };
+        string json = AssemblyJson.Write(assembly);
+        Assert.Contains("\"signal\"", json, StringComparison.Ordinal);
+        var back = AssemblyJson.Read(json);
+        Assert.Equal(assembly.Circuit.Components[0], back.Circuit.Components[0]);
+        Assert.Equal(1.5, back.Circuit.Components[0].Signal!.ToWaveform().Value(0.5e-3), 9);
+
+        string old = AssemblyJson.Write(new Assembly { Circuit = Generador(null) });
+        Assert.DoesNotContain("signal", old, StringComparison.Ordinal);
+        Assert.Null(AssemblyJson.Read(old).Circuit.Components[0].Signal);
+    }
+
+    [Fact]
+    public void Cambiar_la_senal_en_caliente_no_rearma_ni_vuelve_a_cero()
+    {
+        using var live = new LiveSimulation(Catalog);
+        var circuit = Generador(null);
+        live.Set(circuit);
+        var before = live.Advance(0.01);
+        Assert.Equal(5, before.Voltage(new PinRef("R1", "1"))!.Value, 9);
+        int rebuilds = live.Rebuilds;
+
+        live.SetSignal("V1", new SignalSpec(SignalShape.Square, 1, 2, 100));
+        var after = live.Advance(0.0012);
+        Assert.Equal(rebuilds, live.Rebuilds);
+        Assert.Equal(0.0112, after.Time, 6);
+        Assert.Equal(3, after.Voltage(new PinRef("R1", "1"))!.Value, 9);
+        // Tras Reiniciar el circuito guardado conserva la señal nueva.
+        live.Reset();
+        Assert.Equal(3, live.Advance(0.0012).Voltage(new PinRef("R1", "1"))!.Value, 9);
+    }
+}

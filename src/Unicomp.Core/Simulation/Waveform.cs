@@ -14,12 +14,23 @@ public sealed class Dc(double value) : Waveform
 
 public sealed class Sine(double amplitude, double frequency, double offset = 0, double phaseDegrees = 0) : Waveform
 {
+    public double Amplitude => amplitude;
+    public double Frequency => frequency;
+    public double Offset => offset;
+    public double PhaseDegrees => phaseDegrees;
     public override double Value(double t) => offset + amplitude * Math.Sin(2 * Math.PI * frequency * t + phaseDegrees * Math.PI / 180);
 }
 
 /// <summary>Pulso periódico con flancos lineales, como PULSE de SPICE.</summary>
 public sealed class Pulse(double low, double high, double period, double width, double delay = 0, double rise = 0, double fall = 0) : Waveform
 {
+    public double Low => low;
+    public double High => high;
+    public double Period => period;
+    public double Width => width;
+    public double Delay => delay;
+    public double Rise => rise;
+    public double Fall => fall;
     public override double Value(double t)
     {
         if (t < delay) return low;
@@ -33,20 +44,25 @@ public sealed class Pulse(double low, double high, double period, double width, 
     }
 }
 
-/// <summary>Lineal a trozos: puntos (t, v) ordenados por tiempo; constante fuera del rango.</summary>
+/// <summary>Lineal a trozos: puntos (t, v) ordenados por tiempo; constante fuera del rango. Búsqueda binaria: una onda de archivo trae miles de puntos y se evalúa en cada paso.</summary>
 public sealed class Piecewise((double Time, double Value)[] points) : Waveform
 {
+    public IReadOnlyList<(double Time, double Value)> Points => points;
+
     public override double Value(double t)
     {
         if (points.Length == 0) return 0;
         if (t <= points[0].Time) return points[0].Value;
-        for (int i = 1; i < points.Length; i++)
+        if (t > points[^1].Time) return points[^1].Value;
+        // Primer índice con Time >= t (hi) y su anterior.
+        int lo = 0, hi = points.Length - 1;
+        while (hi - lo > 1)
         {
-            var (t1, v1) = points[i];
-            if (t > t1) continue;
-            var (t0, v0) = points[i - 1];
-            return t1 == t0 ? v1 : v0 + (v1 - v0) * (t - t0) / (t1 - t0);
+            int mid = (lo + hi) >>> 1;
+            if (points[mid].Time < t) lo = mid; else hi = mid;
         }
-        return points[^1].Value;
+        var (t0, v0) = points[lo];
+        var (t1, v1) = points[hi];
+        return t1 == t0 ? v1 : v0 + (v1 - v0) * (t - t0) / (t1 - t0);
     }
 }
