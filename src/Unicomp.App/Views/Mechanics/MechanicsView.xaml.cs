@@ -27,6 +27,9 @@ internal sealed partial class MechanicsView : UserControl, IEditorView
     /// <summary>Pide una ruta para guardar (la pone la ventana: diálogo de Windows); null si se canceló.</summary>
     public Func<string, Task<string?>>? PickSave { get; set; }
 
+    /// <summary>Pide un STL o un 3MF para importar (la pone la ventana: diálogo de Windows); null si se canceló.</summary>
+    public Func<Task<string?>>? PickImport { get; set; }
+
     /// <summary>Abre un montaje (la pone la ventana).</summary>
     public Action<string>? OpenAssembly { get; set; }
 
@@ -43,6 +46,9 @@ internal sealed partial class MechanicsView : UserControl, IEditorView
         (_materials, _commercials, _libraryError) = MechanicsPanel.Load(EditorServices.LibraryDirectory);
         foreach (var (_, _, text) in MechanicsPanel.SheetChoices) ToStock.Items.Add(text);
         ToStock.SelectedIndex = 0;
+        if (_materials is { } lib)
+            foreach (var m in lib.Materials.Where(m => m.Kind == MaterialKind.Printed)) ToPrinted.Items.Add(m.Name);
+        if (ToPrinted.Items.Count > 0) ToPrinted.SelectedIndex = 0;
     }
 
     /// <summary>Rehace el panel con el montaje actual (tras abrir, deshacer o cambiar algo).</summary>
@@ -56,6 +62,8 @@ internal sealed partial class MechanicsView : UserControl, IEditorView
         Bom.Children.Clear();
         Inspector.Children.Clear();
         Blockers.Children.Clear();
+        Alternatives.Children.Clear();
+        ChainResult.Text = "";
         Examples.Visibility = model.Parts.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         if (_panel is null)
         {
@@ -67,8 +75,9 @@ internal sealed partial class MechanicsView : UserControl, IEditorView
         if (SelectedPart is { } sel && model.Parts.All(p => p.Id != sel)) SelectedPart = null;
         var bom = _panel.Bom();
         int blocking = _panel.Checks.Count(x => x.Blocks);
+        string printed = _panel.PrintTotals() is { } t ? string.Create(Es, $" Impresión: {t.Grams / 1000:0.##} kg en {t.Hours:0} h ({t.Spools} bobina{(t.Spools == 1 ? "" : "s")} de 1 kg).") : "";
         Summary.Text = model.Parts.Count == 0 ? "" : string.Create(Es,
-            $"{model.Parts.Sum(p => p.Quantity)} piezas en {model.Parts.Count} referencias; masa {MechanicsBom.TotalMass(bom) ?? 0:0} g sin los objetos de uso. {(blocking == 0 ? "Todas las comprobaciones pasan." : $"{blocking} comprobaciones en rojo: no se exporta.")}");
+            $"{model.Parts.Sum(p => p.Quantity)} piezas en {model.Parts.Count} referencias; masa {MechanicsBom.TotalMass(bom) ?? 0:0} g sin los objetos de uso.{printed} {(blocking == 0 ? "Todas las comprobaciones pasan." : $"{blocking} comprobaciones en rojo: no se exporta.")}");
         Kerf.Text = model.Kerf.ToString("0.###", Es);
         FillTree();
         FillInspector();
@@ -76,6 +85,7 @@ internal sealed partial class MechanicsView : UserControl, IEditorView
         FillBom(bom);
         FillBlockers();
         FillStocks();
+        FillAlternatives();
         SceneChanged?.Invoke(_panel, SelectedPart);
     }
 
@@ -178,6 +188,77 @@ internal sealed partial class MechanicsView : UserControl, IEditorView
             FromStock.Items.Add(string.Create(Es, $"{_panel.Materials.Find(mat)?.Name ?? mat} de {t:0.##} mm"));
         if (FromStock.Items.Count > 0) FromStock.SelectedIndex = 0;
         Chain.IsEnabled = FromStock.Items.Count > 0;
+        FromPrinted.Items.Clear();
+        foreach (string mat in _panel.PrintedMaterials()) FromPrinted.Items.Add(_panel.Materials.Find(mat)?.Name ?? mat);
+        if (FromPrinted.Items.Count > 0) FromPrinted.SelectedIndex = 0;
+        ChainPrinted.IsEnabled = FromPrinted.Items.Count > 0;
+    }
+
+    /// <summary>Lleva a la vista el inspector con las alternativas de la pieza elegida.</summary>
+    public void ShowAlternatives() => Inspector.StartBringIntoView(new BringIntoViewOptions { VerticalAlignmentRatio = 0, AnimationDesired = false });
+
+    private void FillAlternatives()
+    {
+        if (SelectedPart is not { } id) return;
+        var part = _panel!.Model.Parts.First(p => p.Id == id);
+        foreach (var a in _panel.Alternatives(id).OrderByDescending(a => a.Ok).Take(12))
+        {
+            var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+            row.Children.Add(StatusIcon(a.Ok ? CheckStatus.Pass : CheckStatus.Fail));
+            var text = new TextBlock { Text = MechanicsPanel.AlternativeText(a), Style = ThemeResources.Style("BodyTextStyle"), TextWrapping = TextWrapping.Wrap, MaxWidth = 300 };
+            if (!a.Ok) text.TextDecorations = Windows.UI.Text.TextDecorations.Strikethrough;
+            row.Children.Add(text);
+            var button = new Button { Content = row, Style = ThemeResources.Style("CatalogItemStyle") };
+            var scope = part.DefinitionId is not null ? ChangeScope.SameReference : ChangeScope.Part;
+            AutomationProperties.SetName(button, "Cambiar por " + a.Text);
+            ToolTipService.SetToolTip(button, scope == ChangeScope.SameReference ? "Cambia todas las piezas de esta referencia (Ctrl+Z lo deshace)" : "Cambia esta pieza (Ctrl+Z lo deshace)");
+            button.Click += (_, _) => ApplyChange(a.Change, scope, a.Text);
+            Alternatives.Children.Add(button);
+        }
+    }
+
+    /// <summary>Aplica un cambio en cadena (un paso de deshacer) y dice lo que recalculó.</summary>
+    public ChainReport? ApplyChange(PartChange change, ChangeScope scope, string label)
+    {
+        ArgumentNullException.ThrowIfNull(change);
+        if (_materials is not { } m || _commercials is not { } c) return null;
+        ChainReport? report = null;
+        _services!.Session.Views.EditMechanics($"cambiar a {label}", model => report = MechanicsAlternatives.Chain(model, change, scope, m, c));
+        Refresh();
+        ChainResult.Text = report?.Text ?? "";
+        _services.Shell.Refresh(report?.Text);
+        return report;
+    }
+
+    private void OnChainPrinted(object sender, RoutedEventArgs e)
+    {
+        if (_panel is null || FromPrinted.SelectedIndex < 0 || ToPrinted.SelectedIndex < 0) return;
+        string from = _panel.PrintedMaterials()[FromPrinted.SelectedIndex];
+        var to = _panel.PrintedChoices()[ToPrinted.SelectedIndex];
+        var first = _panel.Model.Parts.First(p => p.Process == Process.Fdm && p.MaterialId == from);
+        ApplyChange(new PartChange(first.Id, to.Id), ChangeScope.SameMaterial, to.Name);
+    }
+
+    private async void OnImport(object sender, RoutedEventArgs e)
+    {
+        if (_services is null || PickImport is null || await PickImport() is not { } path) return;
+        try
+        {
+            var objects = MechanicsImport.Read(path);
+            string group = Path.GetFileNameWithoutExtension(path);
+            _services.Session.Views.EditMechanics($"importar {Path.GetFileName(path)}", m =>
+            {
+                foreach (var o in objects) MechanicsImport.Add(m, o, group);
+            });
+            Refresh();
+            int open = objects.Count(o => !o.Mesh.IsClosed), repaired = objects.Count(o => o.Repaired);
+            _services.Shell.Refresh($"{objects.Count} pieza{(objects.Count == 1 ? "" : "s")} importada{(objects.Count == 1 ? "" : "s")} de {Path.GetFileName(path)} en PLA"
+                + (repaired > 0 ? $"; {repaired} reparada{(repaired == 1 ? "" : "s")} con Manifold" : "") + (open > 0 ? $"; {open} sin cerrar (no se exportan)" : "") + ".");
+        }
+        catch (Exception ex) when (ex is IOException or InvalidDataException or System.Xml.XmlException or ArgumentException or UnauthorizedAccessException)
+        {
+            _services.Shell.Refresh($"No se pudo importar {Path.GetFileName(path)}: {ex.Message}");
+        }
     }
 
     private static FontIcon StatusIcon(CheckStatus status)
@@ -231,6 +312,7 @@ internal sealed partial class MechanicsView : UserControl, IEditorView
     {
         if (_panel is null || PickSave is null || await PickSave("plantillas.pdf") is not { } path) return;
         string folder = Path.GetDirectoryName(path)!;
+        // shortcut: el asistente por proceso de §9 (preguntas antes de exportar) llega con M3.7; aquí se exporta todo a la carpeta.
         var (files, blocked) = ExportTo(folder);
         Exported.Text = blocked.Count > 0
             ? "No se exportó: " + string.Join("; ", blocked)

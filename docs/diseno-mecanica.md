@@ -393,6 +393,8 @@ La caja del monitor de estrés (M5) la hace C6.
 | M2.6 | Alternativas: buscar y cambiar en cadena, con la tabla de §8 | PLA → PETG en todas las piezas recalcula y lo cuenta; 623 → 625 bloquea el asiento |
 | M2.7 | Montaje de ejemplo de las monedas | Se cruza con `docs/inventario-monedas.md`; la lista de materiales coincide con `materiales.py` |
 
+**Estado de M2 (15-nov, rama `mecanica/m2-monedas`).** Hechas M2.1 a M2.7 con sus pruebas (ver `CHANGELOG.md`). Lo que queda: abrir un 3MF de tanda en Creality Print (M2.2, prueba a mano); la caja de control de acrílico del inventario no está en el montaje (la hace C6); los cuerpos de la electrónica de las monedas (§2.1, `Bodies`) entran cuando su circuito esté en Unicomp. Decisiones: el corte de malla y las cargas van en coordenadas del ensamble; una comprobación puede pedir la sección llena (`solid`, como `esfuerzos.py`) en vez de la impresa; las tandas van por material y grupo, como en `exportar.py`.
+
 ### Ronda M3: planos NTC
 
 | # | Tarea | Terminado cuando |

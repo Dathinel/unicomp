@@ -267,9 +267,11 @@ internal static class CoinsMechanics
     private static void Commercials(MechanicsModel m)
     {
         int n = 0;
+        // Lo comprado va en fila delante de la maqueta (los 623, en el carro).
         void Buy(string group, string name, string? id, int qty, string notes, Pose pose = default)
         {
-            m.Parts.Add(new MechPart($"C{++n}", name, PartKind.Commercial, pose.Qw == 0 ? pose with { Qw = 1 } : pose)
+            if (pose.Qw == 0) pose = new Pose(W(-250 + 45 * n, -250, 0));
+            m.Parts.Add(new MechPart($"C{++n}", name, PartKind.Commercial, pose)
             {
                 Group = group, Quantity = qty, DefinitionId = id, Process = Process.Bought, Notes = notes,
             });

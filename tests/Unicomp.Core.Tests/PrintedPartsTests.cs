@@ -111,6 +111,7 @@ public class PrintedPartsTests
         // 240 útiles: 2 × 2 bloques de 102 mm con 6 de separación por cama.
         Assert.Equal([4, 2], batches.Select(b => b.Items.Count));
         Assert.Equal(["prueba-1", "prueba-2"], batches.Select(b => b.Name));
+        Assert.Equal("almacen-de-monedas-pinon", PrintBatches.Slug("Almacén de monedas: piñón"));
         foreach (var b in batches)
             foreach (var it in b.Items)
             {

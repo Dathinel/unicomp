@@ -67,11 +67,13 @@ public static class PrintBatches
     public static string Slug(string text)
     {
         ArgumentNullException.ThrowIfNull(text);
-        var normalized = text.Normalize(System.Text.NormalizationForm.FormD);
+        // Sin Normalize: el exe AOT corre con la globalización invariante y no descompone las tildes.
+        const string accented = "áéíóúüñÁÉÍÓÚÜÑ", plain = "aeiouunAEIOUUN";
         var sb = new System.Text.StringBuilder();
-        foreach (char ch in normalized)
+        foreach (char c in text)
         {
-            if (CharUnicodeInfo.GetUnicodeCategory(ch) == UnicodeCategory.NonSpacingMark) continue;
+            int k = accented.IndexOf(c, StringComparison.Ordinal);
+            char ch = k >= 0 ? plain[k] : c;
             sb.Append(char.IsAsciiLetterOrDigit(ch) ? char.ToLowerInvariant(ch) : '-');
         }
 

@@ -85,4 +85,25 @@ public sealed class MechanicsPanelTests
         Assert.Contains(bom, l => l.Group == "Comerciales" && l.Name.StartsWith("Imán de neodimio Ø 5 × 3", StringComparison.Ordinal) && l.Quantity == 3);
         Assert.Contains(bom, l => l.Group == "Perfiles" && l.Name.StartsWith("Tubo PVC", StringComparison.Ordinal));
     }
+
+    /// <summary>El organizador de monedas (ronda M2): piezas impresas con su malla, masa y tiempo; lo impreso en total y las alternativas.</summary>
+    [Fact]
+    public void Coin_printed_parts_show_mesh_print_and_alternatives()
+    {
+        var panel = Station("monedas-mecanica.unicomp");
+        var tube = panel.Model.Parts.Single(p => p.Name == "t_P1-P2_2");
+        Assert.Contains(panel.Tree(), r => r.Text == "t_P1-P2_2 · PLA · impresión 3D");
+        var lines = panel.Inspector(tube.Id);
+        Assert.Contains(lines, l => l.Label == "Malla" && l.Value.EndsWith("estanca", StringComparison.Ordinal));
+        Assert.Contains(lines, l => l.Label == "Impresión" && l.Value == "capa 0,2 mm, 4 perímetros, relleno 15 %");
+        Assert.Contains(lines, l => l.Label == "Masa y tiempo" && l.Value.Contains(" g y ", StringComparison.Ordinal));
+        var totals = panel.PrintTotals();
+        Assert.NotNull(totals);
+        Assert.InRange(totals.Value.Grams, 3200, 3400);
+        Assert.Equal(4, totals.Value.Spools);
+        var alternatives = panel.Alternatives(tube.Id);
+        Assert.Contains(alternatives, a => MechanicsPanel.AlternativeText(a).StartsWith("Imprimir en PETG impreso: no (", StringComparison.Ordinal));
+        Assert.Contains(alternatives, a => a.Ok && MechanicsPanel.AlternativeText(a).StartsWith("Relleno del 40 % · FS", StringComparison.Ordinal));
+        Assert.Equal(["pla-fdm"], panel.PrintedMaterials());
+    }
 }
