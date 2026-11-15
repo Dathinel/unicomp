@@ -53,9 +53,14 @@ internal static class LabelLayout
             var direction = label.Outward.LengthSquared() > 1e-6f ? Vector2.Normalize(label.Outward) : Vector2.Zero;
             int levels = direction == Vector2.Zero ? 0 : Math.Clamp((int)MathF.Ceiling(label.Size.X / MathF.Max(1, label.Spacing)), 2, 12);
             float step = MathF.Abs(direction.X) * label.Size.X + MathF.Abs(direction.Y) * label.Size.Y + 2;
-            for (int level = 0; level <= levels; level++)
+            // De lado: con el sitio de fuera ocupado o fuera de la imagen, el rótulo busca el lado libre antes de ocultarse.
+            var side = new Vector2(-direction.Y, direction.X);
+            float sideStep = MathF.Abs(side.X) * label.Size.X + MathF.Abs(side.Y) * label.Size.Y + 2;
+            var offsets = Enumerable.Range(0, levels + 1).SelectMany(level => level == 0 ? [Vector2.Zero]
+                : new[] { direction * (step * level), side * (sideStep * level), -side * (sideStep * level) });
+            foreach (var offset in offsets)
             {
-                var center = label.Center + direction * (step * level);
+                var center = label.Center + offset;
                 var rect = new LabelRect(center.X - label.Size.X / 2, center.Y - label.Size.Y / 2, label.Size.X, label.Size.Y);
                 if (rect.Left < 0 || rect.Top < 0 || rect.Left + rect.Width > viewport.X || rect.Top + rect.Height > viewport.Y) continue;
                 var padded = new LabelRect(rect.Left - 1, rect.Top - 1, rect.Width + 2, rect.Height + 2);

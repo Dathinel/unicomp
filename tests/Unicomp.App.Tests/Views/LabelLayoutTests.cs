@@ -55,6 +55,21 @@ public sealed class LabelLayoutTests
     }
 
     [Fact]
+    public void A_label_with_its_outward_spot_taken_and_off_screen_takes_a_free_side()
+    {
+        LabelCandidate[] labels = [
+            new(0, new(200, 20), new(50, 16), 4, Vector2.Zero),
+            new(1, new(200, 20), new(30, 16), 2, -Vector2.UnitY, 10),
+        ];
+
+        var placed = LabelLayout.Place(labels, new Vector2(800, 600));
+
+        Assert.Equal(2, placed.Count);
+        Assert.Equal(20, placed[1].Bounds.Center.Y, 3);
+        Assert.False(placed[0].Bounds.Overlaps(placed[1].Bounds));
+    }
+
+    [Fact]
     public void A_label_that_cannot_fit_on_screen_is_hidden()
     {
         LabelCandidate[] labels = [new(0, new(-10, 10), new(40, 16), 1, Vector2.Zero)];

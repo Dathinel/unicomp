@@ -40,7 +40,7 @@ public sealed record WireRoute(WireShape Shape, IReadOnlyList<Vector3> Points)
         ArgumentNullException.ThrowIfNull(obstacles);
         // Con un extremo pegado a la pieza (hueco junto a un ESP32) la caja cuenta sin holgura: con ella el cable «nacería dentro»
         // y no la esquivaría, o tendría que subir en vertical desde el primer milímetro.
-        var boxes = obstacles.Select(o => new Obstacle(o, ContainsXZ(o, start, Margin) || ContainsXZ(o, end, Margin) ? 0 : Margin, ContainsXZ(o, start, 0), ContainsXZ(o, end, 0))).ToList();
+        var boxes = Boxes(obstacles, start, end);
         Vector3 outA = Horizontal(startDir), outB = Horizontal(endDir);
         var a = start + outA * (startReach + Exit);
         var b = end + outB * (endReach + Exit);
@@ -90,6 +90,69 @@ public sealed record WireRoute(WireShape Shape, IReadOnlyList<Vector3> Points)
             }
         }
     }
+
+    /// <summary>Distancia en planta desde la que un Arco que sale de una pieza suelta va en mazo (<see cref="Harness"/>) en vez de en diagonal.</summary>
+    public const float HarnessMin = 0.04f;
+    /// <summary>Separación entre carriles de un mazo: el tubo mide 1,2 mm, así que quedan 0,8 mm entre cable y cable.</summary>
+    public const float LaneSpacing = 0.002f;
+
+    /// <summary>Cable de mazo: sube del pin, se va en planta a su carril (<paramref name="lane"/>, la coordenada perpendicular al recorrido), corre por él a lo largo de X (<paramref name="alongX"/>) o de Z hasta la altura del destino, gira en ángulo recto y baja al otro extremo. Pasa a la altura justa para librar lo que sobrevuela.</summary>
+    public static WireRoute Harness(Vector3 start, Vector3 end, bool alongX, float lane, IReadOnlyList<Aabb> obstacles)
+    {
+        ArgumentNullException.ThrowIfNull(obstacles);
+        var c1 = alongX ? new Vector3(start.X, 0, lane) : new Vector3(lane, 0, start.Z);
+        var c2 = alongX ? new Vector3(end.X, 0, lane) : new Vector3(lane, 0, end.Z);
+        Vector3[] plan = [new(start.X, 0, start.Z), c1, c2, new(end.X, 0, end.Z)];
+        float h = MathF.Max(start.Y, end.Y) + Exit;
+        var samples = new List<Vector3>();
+        for (var i = 1; i < plan.Length; i++) samples.AddRange(Line(plan[i - 1], plan[i]));
+        // La pieza de la que sale no se perdona (el carril pasa por encima de ella) salvo que sea alta: saltar una antena no lo hace ningún cable.
+        var boxes = Boxes(obstacles, start, end).Select(b => b with { OwnsStart = b.OwnsStart && b.Box.Max.Y > start.Y + MaxArcRise }).ToList();
+        foreach (var top in TopsOver([.. samples], boxes, true, start, Vector3.Zero, end, Vector3.Zero))
+            if (top is { } t) h = MathF.Max(h, t);
+        Vector3 At(Vector3 p) => new(p.X, h, p.Z);
+        return new WireRoute(WireShape.Straight, Dedupe([start, At(start), At(c1), At(c2), At(end), end]));
+    }
+
+    /// <summary>Carriles de un mazo centrado en <paramref name="center"/>, uno por cable a <see cref="LaneSpacing"/>: cada cable da (dónde gira, a lo largo del recorrido y con el signo de este; adónde va, en la coordenada del carril). Los que giran hacia coordenadas menores van primero y, entre ellos, el que gira antes más afuera; los demás al revés. Así ningún tramo de bajada cruza otro carril.</summary>
+    public static float[] Lanes(float center, IReadOnlyList<(float Turn, float Target)> wires)
+    {
+        ArgumentNullException.ThrowIfNull(wires);
+        var order = Enumerable.Range(0, wires.Count)
+            .OrderBy(i => wires[i].Target < center ? 0 : 1)
+            .ThenBy(i => wires[i].Target < center ? wires[i].Turn : -wires[i].Turn)
+            .ThenBy(i => wires[i].Target)
+            .ToList();
+        var lanes = new float[wires.Count];
+        for (var k = 0; k < order.Count; k++) lanes[order[k]] = center + (k - (order.Count - 1) / 2f) * LaneSpacing;
+        return lanes;
+    }
+
+    /// <summary>Centro de la banda de carriles de cada mazo, en orden (el primero se queda en su sitio): una banda que corre por el mismo eje a la vez que otra ya puesta y la pisaría se aparta de ella hacia donde van sus cables, dejando <see cref="LaneSpacing"/> entre las dos.</summary>
+    public static float[] Bands(IReadOnlyList<(bool AlongX, float Center, float Half, float From, float To, float Target)> groups)
+    {
+        ArgumentNullException.ThrowIfNull(groups);
+        var centers = new float[groups.Count];
+        for (var i = 0; i < groups.Count; i++)
+        {
+            var g = groups[i];
+            float c = g.Center;
+            // Cada vuelta deja atrás una banda: como mucho tantas vueltas como bandas puestas.
+            for (var pass = 0; pass <= i; pass++)
+            {
+                int hit = Enumerable.Range(0, i).FirstOrDefault(j => groups[j].AlongX == g.AlongX && groups[j].From < g.To && g.From < groups[j].To
+                    && MathF.Abs(centers[j] - c) < groups[j].Half + g.Half + LaneSpacing - 1e-6f, -1);
+                if (hit < 0) break;
+                float gap = groups[hit].Half + g.Half + LaneSpacing;
+                c = g.Target >= centers[hit] ? centers[hit] + gap : centers[hit] - gap;
+            }
+            centers[i] = c;
+        }
+        return centers;
+    }
+
+    private static List<Obstacle> Boxes(IReadOnlyList<Aabb> obstacles, Vector3 start, Vector3 end) =>
+        obstacles.Select(o => new Obstacle(o, ContainsXZ(o, start, Margin) || ContainsXZ(o, end, Margin) ? 0 : Margin, ContainsXZ(o, start, 0), ContainsXZ(o, end, 0))).ToList();
 
     /// <summary>Caja de una pieza con la holgura con que cuenta y si alguno de los extremos del cable nace dentro de ella.</summary>
     private readonly record struct Obstacle(Aabb Box, float Margin, bool OwnsStart, bool OwnsEnd);

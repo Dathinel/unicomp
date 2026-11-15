@@ -235,12 +235,24 @@ public class FreePlacementTests
             var (x, z) = Center(s.Views, reference);
             Assert.Equal(x, at.X, 5);
             Assert.Equal(z, at.Z, 5);
-            Assert.Equal(box.Max.Y + 0.002f, at.Y, 5);
+            Assert.Equal(MathF.Min(box.Max.Y, box.Min.Y + EditorSession.ReferenceLabelLift) + 0.002f, at.Y, 5);
         }
         s.DeleteSelected();
         s.SelectReference(r);
         s.DeleteSelected();
         Assert.DoesNotContain(r, s.ReferenceLabels().Select(l => l.Reference));
+    }
+
+    [Fact]
+    public void A_tall_piece_carries_its_reference_on_its_body_not_on_the_tip_of_its_antenna()
+    {
+        var s = new EditorSession(Exported);
+        var m = s.Views.AddComponent("E01-ML01DP5");
+        s.ViewsChanged();
+        var box = Box(s.Views, m);
+        Assert.True(box.Max.Y - box.Min.Y > 0.05f, "la antena levanta la caja");
+        var at = s.ReferenceLabels().Single(l => l.Reference == m).Position;
+        Assert.Equal(box.Min.Y + EditorSession.ReferenceLabelLift + 0.002f, at.Y, 5);
     }
 
     [Fact]

@@ -120,6 +120,26 @@ public sealed class CaptureTests
         }
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Cameras_centre_what_the_boxes_project_so_a_tall_antenna_does_not_leave_the_board_small(bool top)
+    {
+        Aabb[] boxes = [
+            new(new Core.Geometry.Vector3(0, -0.01f, 0), new Core.Geometry.Vector3(0.165f, 0, 0.055f)),
+            new(new Core.Geometry.Vector3(-0.1f, -0.01f, -0.06f), new Core.Geometry.Vector3(-0.09f, 0.1f, -0.05f)),
+        ];
+        const float aspect = 16f / 9;
+        var camera = top ? CaptureCamera.Top(boxes, aspect) : CaptureCamera.Perspective(boxes, aspect);
+        var projection = camera.View * camera.Projection(aspect);
+        var ndc = boxes.SelectMany(b => Enumerable.Range(0, 8).Select(i => new Vector4((i & 1) == 0 ? b.Min.X : b.Max.X, (i & 2) == 0 ? b.Min.Y : b.Max.Y, (i & 4) == 0 ? b.Min.Z : b.Max.Z, 1)))
+            .Select(c => Vector4.Transform(c, projection)).Select(c => new Vector2(c.X / c.W, c.Y / c.W)).ToList();
+        var (min, max) = (ndc.Aggregate(Vector2.Min), ndc.Aggregate(Vector2.Max));
+        Assert.InRange((min.X + max.X) / 2, -0.02f, 0.02f);
+        Assert.InRange((min.Y + max.Y) / 2, -0.02f, 0.02f);
+        Assert.InRange(MathF.Max(MathF.Max(-min.X, max.X), MathF.Max(-min.Y, max.Y)), CaptureCamera.Fill - 0.01f, CaptureCamera.Fill + 0.01f);
+    }
+
     [Fact]
     public void A_guide_is_replayed_whole_and_measured_net_by_net()
     {

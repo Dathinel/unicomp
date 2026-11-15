@@ -128,4 +128,41 @@ public class StationGuideTests(ITestOutputHelper output)
         var listed = LayoutNets.Values.SelectMany(p => p).Select(GuideStep.ParsePin).ToHashSet();
         Assert.All(session.Views.Circuit.Wires.SelectMany(w => new[] { w.A, w.B }), p => Assert.Contains(p, listed));
     }
+
+    [Fact]
+    public void The_long_wires_of_the_loose_pieces_run_as_harnesses_with_one_lane_each()
+    {
+        var session = new EditorSession(StudentTestSupport.ExportedCatalog());
+        using var live = session.Live;
+        GuideReplay.Run(session, GuideJson.ReadFile(GuidePath));
+        var views = session.Views;
+        var loose = views.Layout.Placements.Where(p => p.Anchor is null).Select(p => p.Reference).ToHashSet();
+        var runs = new List<(string Piece, float Lane, float From, float To, bool AlongX)>();
+        foreach (var wire in views.Layout.Wires)
+        {
+            var route = AutoPlace3D.Route(wire, views.Circuit, views.Layout, views.Catalog)!;
+            // Entre el micro y un módulo suelto el mazo sale del micro.
+            string? piece = new[] { wire.A.Pin?.Component, wire.B.Pin?.Component }.Where(c => c is not null && loose.Contains(c)).OrderBy(c => c == "M1" ? 0 : 1).FirstOrDefault();
+            float dx = route.End.X - route.Start.X, dz = route.End.Z - route.Start.Z;
+            if (piece is null || dx * dx + dz * dz < WireRoute.HarnessMin * WireRoute.HarnessMin) continue;
+            // En planta, solo tramos a lo largo de X o de Z: nada de diagonales sobre la placa.
+            for (int i = 1; i < route.Points.Count; i++)
+            {
+                var d = route.Points[i] - route.Points[i - 1];
+                Assert.True(MathF.Abs(d.X) < 1e-6f || MathF.Abs(d.Z) < 1e-6f, $"{wire.Id} ({piece}) cruza en diagonal: {route.Points[i - 1]} → {route.Points[i]}");
+            }
+            Assert.True(route.Points.Max(p => p.Y) < 0.06f, $"{wire.A}–{wire.B} sube a {route.Points.Max(p => p.Y)}: {string.Join(" ", route.Points)}");
+            // El tramo largo, el que corre por el carril.
+            var (p0, p1) = Enumerable.Range(1, route.Points.Count - 1).Select(i => (route.Points[i - 1], route.Points[i])).MaxBy(s => (s.Item2 - s.Item1).Length);
+            bool alongX = MathF.Abs(p1.X - p0.X) > MathF.Abs(p1.Z - p0.Z);
+            runs.Add((piece, alongX ? p0.Z : p0.X, MathF.Min(alongX ? p0.X : p0.Z, alongX ? p1.X : p1.Z), MathF.Max(alongX ? p0.X : p0.Z, alongX ? p1.X : p1.Z), alongX));
+        }
+
+        Assert.True(runs.Count(r => r.Piece == "M1") >= 8, $"{runs.Count(r => r.Piece == "M1")} cables del micro en mazo");
+        // Dos cables de la misma pieza que corren en paralelo y se solapan van en carriles distintos.
+        foreach (var r in runs)
+            foreach (var o in runs)
+                if (!r.Equals(o) && r.Piece == o.Piece && r.AlongX == o.AlongX && r.From < o.To - 0.005f && o.From < r.To - 0.005f)
+                    Assert.True(MathF.Abs(r.Lane - o.Lane) >= WireRoute.LaneSpacing * 0.99f, $"{r.Piece}: dos cables en el carril {r.Lane}");
+    }
 }

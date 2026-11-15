@@ -46,11 +46,11 @@ internal sealed partial class MainWindow
         session.Live.Pause();
         var snapshot = session.Live.Advance(options.Seconds);
 
-        Aabb box = session.SceneBounds();
+        IReadOnlyList<Aabb> box = session.SceneBoxes();
         string? zoomError = null;
         if (options.ZoomTo is { } reference)
         {
-            if (CaptureRun.BoundsOf(session, reference) is { } piece) box = piece;
+            if (CaptureRun.BoundsOf(session, reference) is { } piece) box = [piece];
             else zoomError = $"«{reference}» no está en el montaje: se capturó entero.";
         }
 
