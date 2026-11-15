@@ -31,7 +31,6 @@ public sealed record PrintSettings(Vector3 BuildDirection, double Infill = 20, i
 /// Pieza mecánica (diseno-mecanica.md §2.2). Thickness es una expresión en T («T», «T+0.2»); Section y Length, de un Stock;
 /// DefinitionId, de una Commercial (id de comerciales.json o del catálogo); MeshFile, de una Imported (mecanica/&lt;Id&gt;.stl en el .unicomp).
 /// </summary>
-// shortcut: falta Profile (el Drawing2D de una lámina), que llega con la ronda M1.2.
 public sealed record MechPart(string Id, string Name, PartKind Kind, Pose Pose = default)
 {
     public int Quantity { get; init; } = 1;
@@ -39,6 +38,10 @@ public sealed record MechPart(string Id, string Name, PartKind Kind, Pose Pose =
     public string? MaterialId { get; init; }
     public Process Process { get; init; } = Process.Bought;
     public string? Thickness { get; init; }
+    /// <summary>Espesor nominal de la lámina en mm: el valor de T en el perfil y en Thickness.</summary>
+    public double NominalThickness { get; init; }
+    /// <summary>Perfil de una lámina (Sheet), con medidas en T y Kerf.</summary>
+    public SheetProfile? Profile { get; init; }
     public StockSection? Section { get; init; }
     public double Length { get; init; }
     public string? DefinitionId { get; init; }
@@ -47,13 +50,22 @@ public sealed record MechPart(string Id, string Name, PartKind Kind, Pose Pose =
     public string Finish { get; init; } = "";
     public string? Tolerance { get; init; }
     public string Notes { get; init; } = "";
+    /// <summary>Dónde van en el ensamble las demás copias (Quantity − 1 como mucho): la misma pieza en otro sitio.</summary>
+    public IReadOnlyList<Pose>? Copies { get; init; }
 }
 
 /// <summary>Cuerpo de una pieza electrónica del <c>Circuit</c> (por su referencia), con su posición propia en el ensamble.</summary>
 public sealed record MechBody(string Reference, Pose Pose = default);
 
-/// <summary>Unión entre piezas; Hardware son los ids comerciales que la forman (tornillo, tuerca, arandelas, rodamiento) y Axis, el eje del explosionado.</summary>
-public sealed record MechJoint(string Id, JointKind Kind, IReadOnlyList<string> Parts, IReadOnlyList<string>? Hardware = null, Vector3 Axis = default);
+/// <summary>
+/// Unión entre piezas; Hardware son los ids comerciales que la forman (tornillo, tuerca, arandelas, rodamiento) y Axis, el eje del explosionado.
+/// En un Slot, Parts[0] lleva la ranura y Parts[1] la pestaña; Params["width"] es el ancho dibujado de la ranura (en las variables de Parts[0]).
+/// </summary>
+public sealed record MechJoint(string Id, JointKind Kind, IReadOnlyList<string> Parts, IReadOnlyList<string>? Hardware = null, Vector3 Axis = default)
+{
+    public IReadOnlyDictionary<string, Expr>? Params { get; init; }
+    public string Name { get; init; } = "";
+}
 
 /// <summary>Apoyo en un punto o cara de una pieza (mm) con su normal.</summary>
 public sealed record MechSupport(string PartId, SupportKind Kind, Vector3 Point = default, Vector3 Normal = default);
@@ -65,13 +77,34 @@ public sealed record MechLoad(string Id, LoadKind Kind, double Value, LoadDurati
     public string? BodyReference { get; init; }
     public Vector3 Point { get; init; }
     public Vector3 Direction { get; init; }
+    /// <summary>Viento: área expuesta (mm²) y coeficiente de arrastre; la fuerza es ½ρv²·Cd·A con v = Value en m/s (§5.1).</summary>
+    public double Area { get; init; }
+    public double Cd { get; init; }
+    public string Name { get; init; } = "";
+}
+
+/// <summary>Modelos del nivel 1 (diseno-mecanica.md §5.1).</summary>
+public enum CheckModel { Cantilever, EdgeCrush, Bearing, Axial, Euler }
+
+/// <summary>
+/// Comprobación de nivel 1: una instancia de un modelo con sus parámetros (expresiones en las variables de la pieza), las cargas que la
+/// alimentan y, si toma su fuerza de otra comprobación (la reacción de un mástil en el zócalo), From y Reaction («top» o «bottom»).
+/// </summary>
+public sealed record StressCheck(string Id, CheckModel Model, string Name)
+{
+    public string? PartId { get; init; }
+    public IReadOnlyList<string> Loads { get; init; } = [];
+    public IReadOnlyDictionary<string, Expr> Params { get; init; } = new Dictionary<string, Expr>();
+    public string? From { get; init; }
+    public string? Reaction { get; init; }
+    public string Note { get; init; } = "";
 }
 
 /// <summary>
 /// Sección mecánica de montaje.json v4 (D-013): la verdad de los cuerpos. Solo lee el <c>Circuit</c> (D-001): al quitar una pieza
 /// electrónica se van su cuerpo y las cargas de masa que colgaban de él.
 /// </summary>
-// shortcut: Checks (StressCheck, M1.7) y Sheets (planos, M3) entran con sus rondas.
+// shortcut: Sheets (planos, M3) entra con su ronda.
 public sealed class MechanicsModel
 {
     public string Units { get; set; } = "mm";
@@ -83,6 +116,9 @@ public sealed class MechanicsModel
     public List<MechJoint> Joints { get; set; } = [];
     public List<MechSupport> Supports { get; set; } = [];
     public List<MechLoad> Loads { get; set; } = [];
+    public List<StressCheck> Checks { get; set; } = [];
+    /// <summary>Lo que quema el láser (mm): los contornos se compensan con Kerf/2 al exportar (§6).</summary>
+    public double Kerf { get; set; } = 0.15;
 
     /// <summary>La pieza electrónica <paramref name="reference"/> salió del circuito: se quitan su cuerpo y sus cargas de masa.</summary>
     public void RemoveBody(string reference)
@@ -102,6 +138,6 @@ public sealed class MechanicsModel
     internal IEnumerable<(string Name, object? Value)> Lists() =>
     [
         ("mechanics.materials", Materials), ("mechanics.parts", Parts), ("mechanics.bodies", Bodies),
-        ("mechanics.joints", Joints), ("mechanics.supports", Supports), ("mechanics.loads", Loads),
+        ("mechanics.joints", Joints), ("mechanics.supports", Supports), ("mechanics.loads", Loads), ("mechanics.checks", Checks),
     ];
 }
