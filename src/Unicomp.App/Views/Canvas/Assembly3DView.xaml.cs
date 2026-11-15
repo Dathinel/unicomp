@@ -33,6 +33,9 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
     private const float LabelDistance = 0.12f;
     private const float WireRadius = 0.0006f;
     private const float BoardLabelWidth = 4 * Breadboard.Pitch;
+    // Algo mayor que el rótulo de un pin (12 mm): con una docena de resistencias juntas, el de 24 mm de la lectura las tapaba.
+    private const float ReferenceLabelWidth = 0.014f;
+    private const float BoardTagWidth = 0.022f;
     private const float WarningIconWidth = 0.028f;
     private const float SmokeIconWidth = 0.022f;
     private static readonly Vector4 NoTint = Vector4.One;
@@ -562,12 +565,19 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
         var labels = Camera.Distance < LabelDistance ? session.PinLabels().Select(l => (l.Text, l.Position)).ToList() : [];
         _renderer.DrawLabels(labels, 0.012f);
         // Rótulo con el valor propio sobre las piezas cuyo modelo no lo enseña (un cerámico a 47 nF); las resistencias ya lo dicen con las bandas.
+        // Con varias placas, cada una lleva su número junto al borde izquierdo: es el prefijo de sus huecos («2:j30»).
+        if (session.Board.Boards.Count > 1)
+        {
+            _renderer.DrawLabels(session.Board.Boards.Select(b => ("Placa " + (b.Index + 1).ToString(CultureInfo.InvariantCulture),
+                b.ToWorld(new Core.Geometry.Vector3(-Breadboard.HalfSize(b.Kind).X - 0.012f, 0.002f, 0)).ToNumerics())).ToList(), BoardTagWidth);
+        }
+
         // Con la capa de etiquetas, cada pieza lleva su referencia (R1, U1) sobre la caja, y el valor propio al lado («C1 · 47 nF»).
         if (_services!.Settings.Current.LayerVisible(AppSettings.LayerLabels))
         {
             var values = session.ValueLabels().Where(l => !banded.Contains(l.Reference)).ToDictionary(l => l.Reference, l => l.Text, StringComparer.Ordinal);
             var references = session.ReferenceLabels().Select(l => (values.TryGetValue(l.Reference, out string? value) ? $"{l.Reference} · {value}" : l.Reference, l.Position)).ToList();
-            _renderer.DrawLabels(references, 0.024f);
+            _renderer.DrawLabels(references, ReferenceLabelWidth);
             ReferenceLabelsPainted = references.Count;
         }
         else
@@ -767,7 +777,7 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
     private static Matrix4x4 BoardWorld(Vec3 origin, float rotationDegrees) =>
         Matrix4x4.CreateRotationY(rotationDegrees * MathF.PI / 180f) * Matrix4x4.CreateTranslation(origin.X, -Breadboard.SurfaceHeight, origin.Z);
 
-    /// <summary>Por cada placa: letras a–j a los dos lados de las tiras, números cada cinco columnas sobre la fila j y bajo la a (como las protoboards reales) y «+»/«−» en los extremos de cada riel; con varias placas, su número («P2») en el canal, que es el prefijo de sus huecos («2:j30»).</summary>
+    /// <summary>Por cada placa: letras a–j a los dos lados de las tiras, números cada cinco columnas sobre la fila j y bajo la a (como las protoboards reales) y «+»/«−» en los extremos de cada riel.</summary>
     private static (List<(string, Vec3)> Text, List<(string, Vec3)> Plus, List<(string, Vec3)> Minus) BoardLabels(BoardSet boards)
     {
         List<(string, Vec3)> text = [], plus = [], minus = [];
@@ -799,11 +809,6 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
                 float z = Local(row, 1).Z;
                 list.Add((sign, World(Local(row, 1).X - 1.6f * Breadboard.Pitch, z)));
                 list.Add((sign, World(Local(row, board.RailHoles).X + 1.6f * Breadboard.Pitch, z)));
-            }
-
-            if (boards.Boards.Count > 1)
-            {
-                text.Add(("P" + (board.Index + 1).ToString(CultureInfo.InvariantCulture), World(Local("a", 3).X, 0)));
             }
         }
 

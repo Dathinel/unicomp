@@ -214,11 +214,12 @@ internal sealed partial class MainWindow
             string bench = await SelfTestBenchAsync(Path.Combine(dist, "autoprueba-sin-banco.png"));
             string probe = await SelfTestProbeAsync(dist);
             string unplaced = await SelfTestUnplacedAsync();
+            string boards = await SelfTestBoardsAsync(dist);
             string warnings = await SelfTestWarningsAsync(Path.Combine(dist, "autoprueba-avisos.png"));
             string live = await SelfTestLiveAsync(dist);
             string guides = SelfTestGuides();
             string informe = await SelfTestReportAsync(dist);
-            string report = $"gpu: {Canvas.Assembly.AdapterName}\ncuadros: {Canvas.Assembly.FramesPainted}\ntriangulos: {Canvas.Assembly.Triangles}\nms: {_selfTest!.ElapsedMilliseconds}\npng: {width}x{height}\n{alpha}{notices}{views}{arrange}catalogo: {Catalog.ItemCount} celdas en {Catalog.SectionCount} secciones; soltar sobre c30 colocó y se deshizo\n{sheet}{thumbnails}{catalog}{autosave}{fc51}{theme}{inspector}{wires}{legs}{bench}{probe}{unplaced}{warnings}{live}{guides}{informe}{_selfTestReport}";
+            string report = $"gpu: {Canvas.Assembly.AdapterName}\ncuadros: {Canvas.Assembly.FramesPainted}\ntriangulos: {Canvas.Assembly.Triangles}\nms: {_selfTest!.ElapsedMilliseconds}\npng: {width}x{height}\n{alpha}{notices}{views}{arrange}catalogo: {Catalog.ItemCount} celdas en {Catalog.SectionCount} secciones; soltar sobre c30 colocó y se deshizo\n{sheet}{thumbnails}{catalog}{autosave}{fc51}{theme}{inspector}{wires}{legs}{bench}{probe}{unplaced}{boards}{warnings}{live}{guides}{informe}{_selfTestReport}";
             File.WriteAllText(Path.Combine(dist, "autoprueba.txt"), report);
             Environment.Exit(0);
         }
@@ -1010,8 +1011,8 @@ internal sealed partial class MainWindow
     }
 
     /// <summary>
-    /// B10: la Protoboard 400 con tres ESP32 desde Esquema → Montaje exige el aviso del InfoBar «N piezas sin sitio (…): colócalas a mano»
-    /// con el botón «Colocar U2», que Unplaced tenga esas piezas y que pulsar «Colocar» arranque el fantasma (BeginPlace / BeginMove); después vuelve al montaje de siempre.
+    /// B10 con colocación libre: en la Protoboard 400, de tres ESP32 que vienen de Esquema → Montaje uno se clava y los otros dos quedan sueltos
+    /// en la mesa (ya no hay «sin sitio» ni aviso de protoboard llena); uno de los sueltos se lleva con el fantasma (BeginMove) y sobre la placa se clava; después vuelve al montaje de siempre.
     /// </summary>
     private async Task<string> SelfTestUnplacedAsync()
     {
@@ -1029,22 +1030,24 @@ internal sealed partial class MainWindow
             session.ViewsChanged();
             Invoke("view.assembly");
             await Task.Delay(100);
-            var unplaced = session.Unplaced;
-            string? notice = session.UnplacedNotice;
-            bool infoBarMatches = Notification.IsOpen && Notification.Title == "Protoboard llena" && Notification.Message == notice && NotificationButton.Visibility == Visibility.Visible && NotificationButton.Content is "Colocar U2";
-            if (unplaced.Count != 2 || !unplaced.Contains(u2) || !unplaced.Contains(u3) || notice is null || !notice.Contains("sin sitio") || !infoBarMatches)
+            var loose = new[] { u1, u2, u3 }.Where(r => session.Views.Layout.PlacementOf(r) is { Anchor: null }).ToList();
+            bool full = Notification.IsOpen && Notification.Title == "Protoboard llena";
+            if (session.Unplaced.Count != 0 || loose.Count != 2 || full)
             {
-                throw new InvalidDataException($"Autoprueba: sin sitio dejó {unplaced.Count} piezas ({string.Join(", ", unplaced)}), aviso «{Notification.Message}», botón «{NotificationButton.Content}» (se esperaban U2 y U3, aviso del InfoBar y botón Colocar U2).");
+                throw new InvalidDataException($"Autoprueba: la 400 con 3 ESP32 dejó {session.Unplaced.Count} piezas sin sitio y {loose.Count} sueltas en la mesa, aviso de protoboard llena {full} (se esperaban 0, 2 y sin aviso).");
             }
-            OnNotificationButtonClick(NotificationButton, new RoutedEventArgs());
-            // El fantasma nace con el primer movimiento del ratón, como al colocar desde el catálogo.
+
+            // El fantasma nace con el primer movimiento del ratón, como al colocar desde el catálogo; sobre la placa se clava.
+            bool moving = session.BeginMove(loose[0]);
             session.MoveCursor(new Ray(session.Board.Position(new Hole("e", 10)).ToNumerics() + Vec3.UnitY * 0.1f, -Vec3.UnitY));
-            bool placingGhost = session.Mode == EditorMode.Move && session.Moving == u2 && session.Ghost is not null;
+            bool placingGhost = moving && session.Mode == EditorMode.Move && session.Moving == loose[0] && session.Ghost is { Anchor: not null };
             if (!placingGhost)
             {
-                throw new InvalidDataException($"Autoprueba: pulsar Colocar U2 dejó modo {session.Mode}, pieza {session.Moving}, fantasma {session.Ghost is not null} (se esperaba Move, U2 y fantasma activo).");
+                throw new InvalidDataException($"Autoprueba: mover {loose[0]} dejó modo {session.Mode}, pieza {session.Moving}, fantasma clavado {session.Ghost?.Anchor is not null} (se esperaba Move, {loose[0]} y fantasma sobre un hueco).");
             }
-            return $"sin_sitio: Protoboard 400 con 3 ESP32 dejó {unplaced.Count} piezas sin sitio ({string.Join(", ", unplaced)}); InfoBar «{notice}» con botón «{NotificationButton.Content}» arranca el fantasma\n";
+
+            session.Cancel();
+            return $"sin_sitio: Protoboard 400 con 3 ESP32 deja {loose.Count} sueltos en la mesa ({string.Join(", ", loose)}) y ninguno sin sitio; el fantasma de {loose[0]} se clava sobre la placa\n";
         }
         finally
         {
@@ -1057,6 +1060,89 @@ internal sealed partial class MainWindow
             Invoke("view.assembly");
             Refresh();
         }
+    }
+
+    /// <summary>
+    /// Varias protoboards y mesa, sobre el montaje de siempre: añade una 400 pegada a la 830, clava en ella una resistencia, tiende un cable de
+    /// placa a placa, deja un ESP32 suelto en la mesa (con el ratón) con un cable a uno de sus pines y exige un rótulo de referencia por pieza;
+    /// después lleva la segunda placa a otro sitio girada 90° con lo clavado en ella. Deja <c>autoprueba-placas.png</c> (cenital, pegadas),
+    /// <c>autoprueba-placas-giradas.png</c> (cenital, tras moverla) y <c>autoprueba-placas-inspector.png</c> (la ventana con la sección Montaje
+    /// y sus botones de placa), y lo deshace todo.
+    /// </summary>
+    private async Task<string> SelfTestBoardsAsync(string dist)
+    {
+        var session = Session!;
+        int components = session.Views.Circuit.Components.Count, wires = session.Views.Layout.Wires.Count, steps = 0;
+        int index = session.AddBoard(BreadboardKind.Points400);
+        string resistor = session.Views.AddComponent("Resistencia_330", anchor3D: new Hole("c", 10, index));
+        session.Views.Connect3D(Terminal.Of(new Hole("a", 30)), Terminal.Of(new Hole("a", 10, index)), "verde");
+        session.ViewsChanged();
+        steps += 3;
+        var table = new Ray(new Vec3(-0.14f, 0.1f, 0.03f), -Vec3.UnitY);
+        session.BeginPlace("ESP32_DevKit_30P");
+        session.MoveCursor(table);
+        session.Click(table);
+        string micro = session.Selected ?? throw new InvalidDataException($"Autoprueba: el ESP32 no se dejó en la mesa ({session.Notice}).");
+        session.Views.Connect3D(Terminal.Of(new PinRef(micro, "G23")), Terminal.Of(new Hole("a", 5)), "azul");
+        session.ViewsChanged();
+        steps += 2;
+        session.SelectReference(null);
+        ShowInspectorTab();
+        Refresh();
+        Canvas.Assembly.Paint(read: false);
+        var placed = session.Views.Layout.PlacementOf(resistor);
+        var loose = session.Views.Layout.PlacementOf(micro);
+        int pieces = session.Views.Layout.Placements.Count;
+        if (session.Board.Boards.Count != 2 || session.Board.Boards[index].Kind != BreadboardKind.Points400 || placed?.Anchor?.Board != index || loose is not { Anchor: null }
+            || Canvas.Assembly.ReferenceLabelsPainted != pieces)
+        {
+            throw new InvalidDataException($"Autoprueba: con la segunda placa hay {session.Board.Boards.Count} placas, la resistencia en {placed?.Anchor}, el ESP32 {(loose?.Anchor is null ? "suelto" : "clavado")} y {Canvas.Assembly.ReferenceLabelsPainted} rótulos de referencia para {pieces} piezas (se esperaban 2 placas, un hueco de la placa 2, suelto y un rótulo por pieza).");
+        }
+
+        const int width = 2560, height = 1440;
+        async Task TopAsync(string name)
+        {
+            var top = new OrbitCamera();
+            top.Frame(session.SceneBounds());
+            top.TopView();
+            var bounds = session.SceneBounds();
+            top.Distance = MathF.Max((bounds.Max.X - bounds.Min.X + 0.01f) * height / width, bounds.Max.Z - bounds.Min.Z + 0.01f) / (2 * MathF.Tan(top.FieldOfView / 2));
+            File.WriteAllBytes(Path.Combine(dist, name), await PngImage.EncodeAsync(Canvas.Assembly.RenderScene(width, height, top), width, height, BitmapAlphaMode.Premultiplied));
+        }
+
+        await TopAsync("autoprueba-placas.png");
+        await Task.Delay(300);
+        byte[] pixels = CaptureWindow(out int w, out int h);
+        File.WriteAllBytes(Path.Combine(dist, "autoprueba-placas-inspector.png"), await PngImage.EncodeAsync(pixels, w, h));
+
+        // La segunda placa, a la derecha y girada: la resistencia va con ella y sigue en sus huecos.
+        var away = new Ray(new Vec3(0.2f, 0.1f, 0.02f), -Vec3.UnitY);
+        bool carrying = session.BeginMoveBoard(index);
+        session.MoveCursor(away);
+        session.Rotate();
+        session.Click(away);
+        steps++;
+        var moved = session.Views.Layout.Boards[index];
+        var holes = AutoPlace3D.PinHoles(session.Board, session.Views.Layout.PlacementOf(resistor)!, session.Views.Circuit, session.Views.Catalog).Select(x => x.Hole).ToList();
+        if (!carrying || moved.RotationDegrees != 90 || session.Mode != EditorMode.Select || holes.Count != 2 || !holes.All(x => x.Board == index && session.Board.IsValid(x)))
+        {
+            throw new InvalidDataException($"Autoprueba: tras mover la placa 2 quedó a {moved.RotationDegrees}° en modo {session.Mode} y la resistencia en {string.Join(", ", holes)} ({session.Notice}).");
+        }
+
+        Canvas.Assembly.Paint(read: false);
+        await TopAsync("autoprueba-placas-giradas.png");
+        for (; steps > 0; steps--)
+        {
+            session.Undo();
+        }
+
+        Refresh();
+        if (session.Board.Boards.Count != 1 || session.Views.Circuit.Components.Count != components || session.Views.Layout.Wires.Count != wires)
+        {
+            throw new InvalidDataException($"Autoprueba: deshacer las placas dejó {session.Board.Boards.Count} placas, {session.Views.Circuit.Components.Count} piezas y {session.Views.Layout.Wires.Count} cables (se esperaban 1, {components} y {wires}).");
+        }
+
+        return $"placas: segunda protoboard de 400 pegada a la 830 con {resistor} en {placed.Anchor}, un cable de placa a placa y {micro} suelto en la mesa; {pieces} rótulos de referencia; movida y girada 90° con lo clavado; todo deshecho\n";
     }
 
     /// <summary>
