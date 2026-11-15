@@ -334,4 +334,40 @@ public class FreePlacementTests
         var middle = wire.Route.At(0.5f);
         Assert.Null(s.PickWire(Down(middle.X, middle.Z + 0.004f)));
     }
+
+    [Fact]
+    public void Moving_a_loose_piece_or_a_board_does_not_restart_the_simulation()
+    {
+        var s = new EditorSession(Exported);
+        var v = s.Views.AddComponent(Supply);
+        var r = s.Views.AddComponent("Resistencia_330", anchor3D: new Hole("c", 10));
+        s.Views.Connect(P(v, "+V1"), P(r, "1"));
+        s.Views.Connect(P(r, "2"), P(v, "-V1"));
+        s.ViewsChanged();
+        s.Live.Advance(0.01);
+        int rebuilds = s.Live.Rebuilds;
+
+        // La fuente suelta a otro sitio de la mesa, un giro fino, una placa más y esa placa a otro sitio.
+        Assert.True(s.BeginMove(v));
+        s.MoveCursor(Down(-0.3f, 0.25f));
+        s.Click(Down(-0.3f, 0.25f));
+        Assert.Null(s.Notice);
+        AssertCenter(s.Views, v, -0.3f, 0.25f);
+        s.SelectReference(v);
+        s.Rotate(15);
+        int second = s.AddBoard(BreadboardKind.Points400);
+        Assert.True(s.BeginMoveBoard(second));
+        s.MoveCursor(Down(0.3f, 0.3f));
+        s.Click(Down(0.3f, 0.3f));
+        Assert.Equal(0.3f, s.Views.Layout.Boards[second].Position.X, 4);
+
+        Assert.NotNull(s.Live.Snapshot);
+        s.Live.Advance(0.01);
+        Assert.Equal(rebuilds, s.Live.Rebuilds);
+        Assert.InRange(s.Live.Snapshot!.Time, 0.019, 0.021);
+        // Lo que sí cambia el Circuit rearma, como siempre.
+        s.Views.RemoveComponent(r);
+        s.ViewsChanged();
+        Assert.Null(s.Live.Snapshot);
+    }
 }

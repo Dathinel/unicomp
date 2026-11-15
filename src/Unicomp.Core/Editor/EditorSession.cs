@@ -350,7 +350,11 @@ public sealed class EditorSession
     }
 
     // La edición ya está en el elemento vivo: el siguiente Changed() solo recalcula avisos (deshacer sí rearma, como cualquier edición).
-    private void KeepSimulation() => _analyzed = (Views, Views.ElectricalVersion);
+    private void KeepSimulation()
+    {
+        _analyzed = (Views, Views.ElectricalVersion);
+        _simulated = CircuitSignature();
+    }
 
     /// <summary>Suelta la pata en el hueco bajo el rayo: la pieza queda con esa separación (o con el ancla nueva, si era la pata de anclaje) en un paso de deshacer; si no vale, Notice dice por qué.</summary>
     private void DropLeg((string Reference, string Pin) leg, Ray ray)
@@ -1046,6 +1050,7 @@ public sealed class EditorSession
         SelectedWire = null;
         Schematic.Reset();
         OpenGuide(null);
+        _simulated = null;
         Analyze();
     }
 
@@ -1259,7 +1264,7 @@ public sealed class EditorSession
     private (CircuitViews Views, int Version) _analyzed = (null!, -1);
     private int _warningsVersion = -1;
 
-    /// <summary>Repinta y, si el Circuit cambió, recalcula avisos y reinicia la simulación con el nuevo.</summary>
+    /// <summary>Repinta y, si el montaje cambió, recalcula avisos; la simulación solo se reinicia si cambió el Circuit.</summary>
     private void Changed()
     {
         Revision++;
@@ -1275,8 +1280,17 @@ public sealed class EditorSession
         HoverNet = HoverHole is { } hole ? NetHoles(hole) : [];
         _analyzed = (Views, Views.ElectricalVersion);
         AnalyzeWarnings();
+        // Mover o añadir una placa, o mover una pieza suelta, sube la versión sin tocar el Circuit: la simulación sigue donde iba.
+        string signature = CircuitSignature();
+        if (signature == _simulated) return;
+        _simulated = signature;
         Live.Set(Views.Circuit);
     }
+
+    /// <summary>El Circuit con que está armada la simulación; null obliga a rearmar.</summary>
+    private string? _simulated;
+
+    private string CircuitSignature() => string.Join('|', Views.Circuit.Components) + '#' + string.Join('|', Views.Circuit.Wires);
 
     private int _analysisVersion, _appliedVersion;
     private readonly object _analysisLock = new();
