@@ -57,12 +57,12 @@ internal sealed partial class MainWindow
         // Sin los puntos de la animación de corriente: tapan el color de los cables, que es lo que se viene a comprobar.
         Canvas.Assembly.AnimateFlow = false;
         const float aspect = (float)CaptureWidth / CaptureHeight;
-        WriteCapture(options, "perspectiva.png", CaptureCamera.Perspective(box, aspect, options.Azimuth, options.Elevation));
-        WriteCapture(options, "cenital.png", CaptureCamera.Top(box, aspect));
+        WriteCapture(options, CaptureRun.PerspectiveFile, CaptureCamera.Perspective(box, aspect, options.Azimuth, options.Elevation));
+        WriteCapture(options, CaptureRun.TopFile, CaptureCamera.Top(box, aspect));
         var views = session.Views;
-        File.WriteAllText(Path.Combine(options.Output, "esquema.svg"), SvgWriter.Write(views.Circuit, views.Schematic, views.Catalog));
-        File.WriteAllText(Path.Combine(options.Output, "avisos.txt"), CaptureRun.Warnings(session.Warnings));
-        File.WriteAllText(Path.Combine(options.Output, "medidas.txt"), CaptureRun.Measurements(views.Circuit, views.Catalog, snapshot));
+        File.WriteAllText(Path.Combine(options.Output, CaptureRun.SchematicFile), SvgWriter.Write(views.Circuit, views.Schematic, views.Catalog));
+        File.WriteAllText(Path.Combine(options.Output, CaptureRun.WarningsFile), CaptureRun.Warnings(session.Warnings));
+        File.WriteAllText(Path.Combine(options.Output, CaptureRun.MeasurementsFile), CaptureRun.Measurements(views.Circuit, views.Catalog, snapshot));
         File.WriteAllText(Path.Combine(options.Output, CaptureRun.SummaryFile), CaptureRun.Summary(session, options, snapshot, openError, zoomError, clock.ElapsedMilliseconds));
         Environment.Exit(CaptureRun.Clean(snapshot, openError, zoomError) ? 0 : 2);
     }

@@ -182,4 +182,18 @@ public sealed class CaptureTests
         var ex = Assert.ThrowsAny<Exception>(() => CaptureRun.Open(NewSession(), new CaptureOptions(file, dir.Path)));
         Assert.True(ex is InvalidDataException or System.Text.Json.JsonException, ex.ToString());
     }
+
+    [Fact]
+    public void A_failure_leaves_nothing_from_the_previous_capture()
+    {
+        using var dir = new TempDirectory();
+        foreach (string name in new[] { "perspectiva.png", "cenital.png", "esquema.svg", "avisos.txt", "medidas.txt", "resumen.txt", "notas.txt" })
+        {
+            File.WriteAllText(dir.File(name), "de la captura anterior");
+        }
+
+        CaptureRun.WriteFailure(dir.Path, "No existe el montaje.");
+        Assert.Equal(["notas.txt", "resumen.txt"], Directory.GetFiles(dir.Path).Select(Path.GetFileName).Order(StringComparer.Ordinal));
+        Assert.Equal("resultado: error\nmotivo: No existe el montaje.\n", File.ReadAllText(dir.File(CaptureRun.SummaryFile)));
+    }
 }

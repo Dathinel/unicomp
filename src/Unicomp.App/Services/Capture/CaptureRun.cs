@@ -14,6 +14,11 @@ namespace Unicomp.App.Services.Capture;
 /// <summary>Lo que <c>--capturar</c> hace sin WinUI: abrir el montaje o rejugar la guía y escribir los textos (medidas, avisos, resumen).</summary>
 public static class CaptureRun
 {
+    public const string PerspectiveFile = "perspectiva.png";
+    public const string TopFile = "cenital.png";
+    public const string SchematicFile = "esquema.svg";
+    public const string WarningsFile = "avisos.txt";
+    public const string MeasurementsFile = "medidas.txt";
     public const string SummaryFile = "resumen.txt";
 
     /// <summary>Margen horizontal alrededor de la pieza de <c>--acercar</c>, para ver el cableado que le llega.</summary>
@@ -187,10 +192,25 @@ public static class CaptureRun
         return string.Join("\n", lines) + "\n";
     }
 
-    /// <summary>resumen.txt de una captura que no se pudo hacer.</summary>
+    /// <summary>
+    /// resumen.txt de una captura que no se pudo hacer. Quita lo que hubiera de una captura anterior (o de esta, a medias):
+    /// unas imágenes y medidas de otro montaje junto a un resumen de error se toman por las de este.
+    /// </summary>
     public static void WriteFailure(string output, string reason)
     {
         Directory.CreateDirectory(output);
+        foreach (string stale in (string[])[PerspectiveFile, TopFile, SchematicFile, WarningsFile, MeasurementsFile])
+        {
+            try
+            {
+                File.Delete(Path.Combine(output, stale));
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                // Abierto en un visor: se queda, pero el resumen de error se escribe igual.
+            }
+        }
+
         File.WriteAllText(Path.Combine(output, SummaryFile), $"resultado: error\nmotivo: {reason}\n");
     }
 
