@@ -4,6 +4,12 @@
 
 Una entrada por tarea: qué cambia para quien usa la app y la evidencia. El detalle de clases está en el historial de git y el diseño en `docs/diseno.md`.
 
+### Guías versión 2 y la guía de la estación (15-nov, rama `estacion/guias`)
+
+- `guia.json` versión 2 (la 1 sigue valiendo): `value` (una de 10k ya no cumple donde va 5,6k), `endHole` (separación de patas), `table` (pieza suelta en la mesa, mm), huecos en Connect y Measure, etapas (`stage`) con su Check, `optional`, y los pasos `Measure` (multímetro u osciloscopio, esperado ± tolerancia, la lectura se anota sola), `Set` (estímulo, cursor, interruptor o señal) e `Info`. Dos piezas iguales ya no cruzan referencias (`GuideV2Tests`).
+- Panel Guía: «Colocar RT1» deja la referencia, el valor y las patas de la guía en un solo paso de deshacer; «Medir» pone las puntas y enseña lectura frente a esperado; «Ajustar» para `Set`; contador con la etapa.
+- `guias/estacion-meteorologica.json`: 109 pasos en 9 etapas, como `montaje/MONTAJE.md`. `StationGuideTests` la rejuega entera: 16 medidas dentro de tolerancia (GPIO32 0,5444 V a 20 °C, GPIO33 0,5031 V a 10 lx, GPIO35 1,650 V, DO 15,16 Hz) y las 22 redes de `layout.js`. Capturas en `dist\capturas-guia-estacion`.
+
 ### Catálogo de la estación meteorológica (15-nov)
 
 - Piezas nuevas (163 en el catálogo, 111 con modelo eléctrico): KY-024 con su pad `CURSOR`, AHT20+BMP280, E01-ML01DP5 con antena, NodeMCU-32S (hileras a 22,86 mm, mismos nombres que el DevKit de 38), sonda NTC 10 k, LDR GL5528, LM393, motor 130 con hélice, tiras macho 1x2 y 1x4, imán N50 5x3, rotor del anemómetro y mástil con abrigo (anclas para montar lo demás). Vistas en `componentes\<categoria>\vistas` de la biblioteca; prueba del contrato de pines en `CatalogJsonTests`.
