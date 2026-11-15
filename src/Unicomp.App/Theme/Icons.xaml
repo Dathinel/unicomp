@@ -46,6 +46,7 @@
     <x:String x:Key="AssemblyViewIcon">&#xF2AE;</x:String>
     <x:String x:Key="SchematicViewIcon">&#xE950;</x:String>
     <x:String x:Key="SplitViewIcon">&#xED71;</x:String>
+    <!-- Mecánica: la estación armada y su boceto (Segoe Fluent «Repair»). -->
     <x:String x:Key="MechanicsViewIcon">&#xE90F;</x:String>
 
     <!-- Catálogo -->

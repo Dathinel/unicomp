@@ -56,8 +56,8 @@ Sin tecla de fábrica: Caja del módulo completa o compacta, Ficha del component
 |---|---|
 | Montaje | Ctrl+1 |
 | Esquema | Ctrl+2 |
-| Mecánica | Ctrl+3 |
-| Dividido | Ctrl+4 |
+| Dividido | Ctrl+3 |
+| Mecánica | Ctrl+4 |
 | Siguiente vista | Ctrl+Tab |
 | Encuadrar | F |
 | Cenital | 7 |
@@ -73,7 +73,7 @@ Sin tecla de fábrica: Caja del módulo completa o compacta, Ficha del component
 | Presentación | Ctrl+Mayús+P |
 | Buscar en el catálogo | Ctrl+F |
 
-Sin tecla de fábrica: Capa de cables, Capa de etiquetas, Capa de avisos, Capa de marcadores de guía, Capa de tensiones y corrientes, Escala 90 %, Escala 100 %, Escala 110 %, Escala 125 %.
+Sin tecla de fábrica: Boceto de la mecánica, Capa de cables, Capa de etiquetas, Capa de avisos, Capa de marcadores de guía, Capa de tensiones y corrientes, Escala 90 %, Escala 100 %, Escala 110 %, Escala 125 %.
 
 ## Simular
 
@@ -86,6 +86,26 @@ Sin tecla de fábrica: Capa de cables, Capa de etiquetas, Capa de avisos, Capa d
 | Animar corriente | I |
 
 Sin tecla de fábrica: Reintentar tras un corto, Ir al corto, Velocidad: tiempo real, Velocidad ×0,1, Velocidad: lo más rápido, Sonido, Anotar medida, Multímetro, Osciloscopio, Generador de señales, Cargar señal de archivo….
+
+## Boceto
+
+| Acción | Tecla |
+|---|---|
+| Boceto nuevo | S |
+| Línea | L |
+| Rectángulo | R |
+| Circunferencia | C |
+| Arco | A |
+| Ranura | Mayús+R |
+| Punto | Mayús+P |
+| Cota | D |
+| Construcción | X |
+| Coincidente | Mayús+C |
+| Horizontal | H |
+| Vertical | V |
+| Tangente | Mayús+T |
+
+Sin tecla de fábrica: Seleccionar en el boceto, Paralelo, Perpendicular, Igual, Simétrico, Fijo, Punto medio, Punto sobre curva, Concéntrico, Colineal, Cota conductora o de referencia.
 
 ## Guía
 

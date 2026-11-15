@@ -18,7 +18,7 @@ Material de partida leído:
 | 4 | Un solo modelo 2D, `Drawing2D` (entidades con capa y tipo de línea), y cuatro escritores: SVG, DXF, PDF y la pantalla | Plantilla, láser y plano son el mismo dibujo con distinto estilo |
 | 5 | Los esfuerzos se calculan en dos niveles: **fórmulas** (siempre al día y deciden si se exporta) y **elementos finitos** bajo demanda, con tetraedros lineales sobre vóxeles | El nivel 1 ya demostró en `esfuerzos.py` que basta para las dos pruebas de fuego. Mallar en vóxeles es robusto sin un mallador de Delaunay (TetGen es AGPL) |
 | 6 | **Nada sale a fabricación con una comprobación en rojo**, sin opción de saltarla. Un resultado del nivel 2 desactualizado solo avisa | Lo pidió Daniel: «sin dejar exportar una pieza que falla» |
-| 7 | Hay una pestaña **«Mecánica» (Ctrl+3)**, con sus subvistas Piezas, Cargas, Esfuerzos, Planos y Fabricar | La protoboard no se toca y el alumno no se confunde |
+| 7 | Hay una pestaña **«Mecánica» (Ctrl+4; Ctrl+3 es Dividido, D-015)**, con sus subvistas Piezas, Cargas, Esfuerzos, Planos y Fabricar | La protoboard no se toca y el alumno no se confunde |
 
 ## 2. Modelo de datos
 
@@ -332,7 +332,7 @@ No hay botón para saltarse un bloqueo: se arregla o se cambia la pieza. Un mate
 
 ## 9. Interfaz
 
-- **Barra de herramientas:** tercer `ToolTab`, «Mecánica» (Ctrl+3, acción `view.mechanics`), junto a Montaje (Ctrl+1) y Esquema (Ctrl+2). «Dividido» admite Mecánica más Montaje.
+- **Barra de herramientas:** tercer `ToolTab`, «Mecánica» (Ctrl+4, acción `view.mechanics`), junto a Montaje (Ctrl+1), Esquema (Ctrl+2) y Dividido (Ctrl+3). «Dividido» admite Mecánica más Montaje.
 - **Lienzo:** el renderizador 3D actual, con la escena de `Mechanics`. Los cuerpos electrónicos se ven en gris translúcido y no se editan aquí. La protoboard aparece como cuerpo si está dentro de la caseta.
 - **Panel izquierdo:** árbol por grupo (Caseta, Mástil, Rotor) y catálogo filtrado por pestañas: Materiales, Comerciales, Láminas y Piezas de la biblioteca.
 - **Inspector:** material, proceso, espesor, impresión, acabado, tolerancia y «Alternativas».

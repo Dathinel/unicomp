@@ -49,6 +49,7 @@ public sealed partial class EditorSession
         Board = Views.Layout.NewBoard() ?? new Breadboard(BreadboardKind.Points830);
         Live = new LiveSimulation(catalog);
         Schematic = new SchematicSession(this);
+        Sketch = new Cad.SketchSession(this);
         Analyze();
         if (dropped.Count > 0) Notice = DroppedNotice(dropped);
     }
@@ -56,6 +57,8 @@ public sealed partial class EditorSession
     public CircuitViews Views { get; private set; }
     /// <summary>Edición del esquema: selección, arrastres y valor en edición, sobre el mismo Views.</summary>
     public SchematicSession Schematic { get; }
+    /// <summary>Edición de bocetos del CAD (C1) sobre el mismo Views y el mismo historial.</summary>
+    public Cad.SketchSession Sketch { get; }
     /// <summary>Las protoboards del montaje (una de 830 si no tiene ninguna).</summary>
     public BoardSet Board { get; private set; }
     public EditorMode Mode { get; private set; }
@@ -563,13 +566,16 @@ public sealed partial class EditorSession
         }
     }
 
-    /// <summary>Rótulo con la referencia (R1, U1) de cada pieza colocada, 2 mm sobre el centro de su caja.</summary>
+    /// <summary>Lo más que sube el rótulo de referencia sobre la base de su pieza: una antena o un mástil lo llevarían al aire, lejos del cuerpo.</summary>
+    public const float ReferenceLabelLift = 0.012f;
+
+    /// <summary>Rótulo con la referencia (R1, U1) de cada pieza colocada, 2 mm sobre el centro de su caja; en una pieza suelta alta, a <see cref="ReferenceLabelLift"/> de la mesa (en una pinchada, Min.Y es la punta de las patas bajo la placa), sobre el cuerpo.</summary>
     public IEnumerable<(string Reference, Vec3 Position)> ReferenceLabels()
     {
         foreach (var p in Views.Layout.Placements)
         {
             var box = BoxOf(p);
-            yield return (p.Reference, new Vec3((box.Min.X + box.Max.X) / 2, box.Max.Y + 0.002f, (box.Min.Z + box.Max.Z) / 2));
+            yield return (p.Reference, new Vec3((box.Min.X + box.Max.X) / 2, (p.Anchor is null ? MathF.Min(box.Max.Y, box.Min.Y + ReferenceLabelLift) : box.Max.Y) + 0.002f, (box.Min.Z + box.Max.Z) / 2));
         }
     }
 
@@ -1030,6 +1036,14 @@ public sealed partial class EditorSession
     {
         var c = Views.Circuit.Component(p.Reference);
         return _catalog.Find(c.DefinitionId) is { } def ? AutoPlace3D.PinConnection(Board, p, def, c.LegSpan, pin).Position : p.Position;
+    }
+
+    /// <summary>Cajas de las protoboards y de cada pieza colocada, por separado: encuadrar sus esquinas deja fuera el aire que hay entre ellas.</summary>
+    public IReadOnlyList<Aabb> SceneBoxes()
+    {
+        var half = new Vec3(BoardSet.TagWidth / 2, 0, BoardSet.TagWidth / 2);
+        var tags = Board.Boards.Count < 2 ? [] : Board.Boards.Select(b => Board.TagSpot(b.Index).ToNumerics()).Select(t => new Aabb(Vector3.From(t - half), Vector3.From(t + half)));
+        return [.. Board.Boards.Select(b => b.Bounds), .. tags, .. Views.Layout.Placements.Select(BoxOf)];
     }
 
     /// <summary>Caja de las protoboards (su cuerpo y su rótulo) y de todo lo colocado, para encuadrar la cámara.</summary>

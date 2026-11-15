@@ -45,6 +45,7 @@ internal sealed partial class CanvasHost : UserControl, IEditorView
                 _mechanicsFramed = panel?.Model;
             }
         };
+        Sketch.Attach(services);
     }
 
     // El modelo mecánico que se encuadró la última vez: al abrir otro montaje (o deshacer) se encuadra de nuevo.
@@ -52,26 +53,38 @@ internal sealed partial class CanvasHost : UserControl, IEditorView
 
     public CanvasView View { get; private set; }
 
-    /// <summary>Montaje, Esquema, Dividido o Mecánica: en Esquema el 3D deja de pintar; al mostrar el esquema se encuadra; en Mecánica el 3D pinta Mechanics.</summary>
-    public void Show(CanvasView view)
+    /// <summary>En Mecánica, si está abierto el contexto Boceto en lugar de la escena con su panel.</summary>
+    public bool SketchOpen { get; private set; }
+
+    /// <summary>Montaje, Esquema, Dividido o Mecánica: en Esquema el 3D deja de pintar; al mostrar el esquema se encuadra; en Mecánica el 3D pinta Mechanics o, con <paramref name="sketch"/>, se abre el boceto.</summary>
+    public void Show(CanvasView view, bool sketch = false)
     {
         View = view;
         bool mechanics = view == CanvasView.Mechanics;
+        // El boceto es un contexto de Mecánica (diseno-cad.md §8.1): tapa el lienzo entero y el 3D deja de pintar.
+        SketchOpen = mechanics && sketch;
+        Sketch.Visibility = SketchOpen ? Visibility.Visible : Visibility.Collapsed;
         AssemblyColumn.Width = new GridLength(view == CanvasView.Schematic ? 0 : 1, GridUnitType.Star);
         SchematicColumn.Width = new GridLength(view is CanvasView.Assembly or CanvasView.Mechanics ? 0 : 1, GridUnitType.Star);
         MechanicsColumn.Width = new GridLength(mechanics ? 400 : 0);
-        Mechanics.Visibility = mechanics ? Visibility.Visible : Visibility.Collapsed;
+        Mechanics.Visibility = mechanics && !SketchOpen ? Visibility.Visible : Visibility.Collapsed;
         _mechanicsFramed = null;
-        if (mechanics)
+        SplitLine.Visibility = view == CanvasView.Split ? Visibility.Visible : Visibility.Collapsed;
+        Assembly.Active = view != CanvasView.Schematic && !SketchOpen;
+        Schematic.Visibility = view is CanvasView.Assembly or CanvasView.Mechanics ? Visibility.Collapsed : Visibility.Visible;
+        if (SketchOpen)
+        {
+            UpdateLayout();
+            Sketch.Fit();
+        }
+        else if (mechanics)
         {
             // Se encuadra con el ancho nuevo del lienzo, no con el de la vista anterior.
             UpdateLayout();
             Mechanics.Refresh();
         }
-        else Assembly.ShowMechanics(null);
-        SplitLine.Visibility = view == CanvasView.Split ? Visibility.Visible : Visibility.Collapsed;
-        Assembly.Active = view != CanvasView.Schematic;
-        Schematic.Visibility = view is CanvasView.Assembly or CanvasView.Mechanics ? Visibility.Collapsed : Visibility.Visible;
+
+        if (!mechanics) Assembly.ShowMechanics(null);
         if (view is CanvasView.Schematic or CanvasView.Split)
         {
             // La columna acaba de cambiar de ancho: se encuadra con el tamaño ya aplicado, no con el de la vista anterior.

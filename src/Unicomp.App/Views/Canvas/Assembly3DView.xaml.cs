@@ -17,6 +17,7 @@ using Unicomp.App.Views.Bench.Logic;
 using Unicomp.App.Views.Canvas.Logic;
 using Unicomp.Core.Catalog;
 using Unicomp.Core.Editor;
+using Unicomp.App.Services.Capture;
 using Unicomp.Core.Geometry;
 using Unicomp.Core.Nets;
 using Windows.ApplicationModel.DataTransfer;
@@ -889,6 +890,9 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
 
         return TriangleMesh.Combine(quads);
     }
+
+    /// <summary>Encuadra las cajas con el mismo ajuste que las capturas, sin cambiar el giro ni la elevación.</summary>
+    public void Fit(IReadOnlyList<Aabb> boxes) => CaptureCamera.Fit(Camera, boxes, (float)(Math.Max(1, Viewport.ActualWidth) / Math.Max(1, Viewport.ActualHeight)));
 
     private int PixelWidth() => (int)Math.Round(Viewport.ActualWidth * Viewport.CompositionScaleX);
 

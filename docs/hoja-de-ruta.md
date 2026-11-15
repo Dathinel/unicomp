@@ -37,6 +37,20 @@ Toda función nueva se mide contra eso: ¿acerca a que un universitario saque su
 ### Alternativas y cambios en cadena
 - Buscar varias opciones para un componente o material y cambiarlo de una vez en todo el proyecto: lista de materiales, planos, simulación e informe se actualizan solos.
 
+### Micros, código y mundo físico (Daniel, 15-nov, tarde)
+- Emular el microcontrolador según la placa real (ESP32, Arduino Uno o Nano, Raspberry Pi Pico…), con sus capacidades: pines, ADC, PWM, I²C, SPI, UART, temporizadores, Wi-Fi y ESP-NOW.
+- Un entorno de programación dentro de la app, al estilo del Arduino IDE o de Thonny: editor, compilar o interpretar, subir al micro emulado, monitor serie y depurador. Varios lenguajes: C++ de Arduino, MicroPython y los que tengan sentido después.
+- Modelos de comportamiento y animaciones para cada componente que lo necesite (servos, paso a paso, PCA9685, sensores I²C, pantallas, cámaras…), con un sistema abierto para añadir más en el futuro, y una pestaña por componente donde va su código o su comportamiento y cómo interactúa con el resto del circuito.
+- Física: que un servo mueva una pieza de madera, que esa pieza pulse un botón y el botón active el micro. Gravedad, contactos, fricción, bandas, ruedas.
+- Una cámara virtual (como la cámara de Blender) que ve la escena y alimenta al micro o al programa de visión; un micrófono con entrada de audio (senoidal o archivo); otros sensores con su estímulo físico.
+- Herramientas al estilo de Blender para crear desde cero las piezas que no existan (no un Blender entero: lo que haga falta para modelar componentes).
+
+### Animación, trabajo en grupo y otras plataformas (Daniel, 15-nov, tarde)
+- Animaciones exportables con la lógica de Blender: línea de tiempo con fotogramas clave, cámara, explosionado, montaje paso a paso, la simulación grabada, y vídeo.
+- Trabajo en grupo: varias personas en un mismo proyecto, más allá de pasarse el archivo: comentarios, versiones, ramas, trabajo simultáneo, roles y quién hizo qué.
+- Compatibilidad con Mac y Linux.
+Diseño en `diseno-equipo-animacion-plataformas.md`.
+
 ### Nunca dejar pasar un error
 - No se exporta a fabricación una pieza que no aguanta su carga: se indica dónde falla y por qué.
 - Un corto en la simulación se señala en el sitio exacto (qué red, entre qué pines) y la simulación se detiene ahí en vez de seguir con datos falsos.

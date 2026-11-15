@@ -213,3 +213,50 @@ La estación de Sensores (ESP32, LM358 con sus dos mitades, NTC, LDR, monitor de
 - El punto de operación de los avisos simulados cuesta una solución de continua por edición: en la escena de 20 piezas de la sección 5, «avisos con Layout3D» pasa de unos 1,2 a 1,5 ms (dos corridas de cada; la diferencia es del orden del ruido de la medida).
 - La onda de archivo de 12 000 puntos (`Piecewise`) costaba unos 20 µs por consulta recorriéndola (cifra del evaluador); con bisección no se nota.
 
+
+## 11. Kernel del CAD (15-nov, ronda C0): OCCT 8.0.1 + Manifold 3.5.5 suman 48,5 MB; 22 ms de carga en caliente y 9–11 ms por booleana
+
+Compilado con `build\compilar-occt.ps1` (MSVC 19.44 de Build Tools 2022, CMake 3.31 y Ninja que trae, 6 hilos, Release con las excepciones de OCCT activas). OCCT tardó **27,4 min** en este equipo con otros agentes compilando a la vez; Manifold, 0,4 min; el envoltorio, segundos.
+
+**Peso en `dist\Unicomp`** (diseno-cad.md §2.3 estimaba 35–50 MB):
+
+| Carpeta | DLL | MB |
+|---|---|---|
+| `occt\` (27 toolkits, `unicomp_occt.dll` y el runtime de C++) | 31 | **45,2** |
+| `manifold\` (`manifold.dll` con Clipper2 estático, `manifoldc.dll` y el runtime de C++) | 5 | **3,3** |
+| Las dos sin el runtime de C++, comprimidas en zip | | 18,3 |
+
+Por toolkit (MB): TKDESTEP 5,27 · TKGeomAlgo 4,22 · TKGeomBase 4,18 · TKBool 3,39 · TKShHealing 2,42 · TKV3d 2,41 · TKTopAlgo 2,33 · TKFillet 2,20 · TKBRep 2,01 · TKBO 1,92 · TKOffset 1,69 · TKernel 1,50 · TKXSBase 1,49 · TKMath 1,38 · TKG3d 1,28 · TKService 0,97 · TKFeat 0,96 · TKHLR 0,95 · TKXCAF 0,76 · TKMesh 0,62 · TKLCAF 0,61 · TKCAF 0,46 · TKG2d 0,42 · TKPrim 0,30 · TKCDF 0,25 · TKVCAF 0,19 · TKDE 0,17 · `unicomp_occt` 0,11. Runtime de C++ en cada carpeta: `msvcp140` 0,53 · `vcruntime140` 0,12 · `vcruntime140_1` 0,05 (Windows no lo garantiza; va local).
+
+- `dist\Unicomp` pasa de 74,3 a **122,8 MB** (276 archivos; exe AOT 17,2 MB), dentro de los 140 MB que aprobó Daniel. La biblioteca (19,8 MB) va aparte, en `dist\biblioteca`.
+- TKV3d, TKService, TKVCAF y TKCDF (3,8 MB) no estaban en la lista del diseño: los arrastra TKXCAF, del que depende TKDESTEP. Van sin OpenGL ni FreeType. Quitarlos exigiría parchear OCCT; no compensa.
+
+**Tiempos** (exe AOT, `build\app.ps1 -Autoprueba`, línea `kernel:` de `dist\autoprueba.txt`):
+
+| Medida | Cifra |
+|---|---|
+| Primera carga de `unicomp_occt.dll` y sus 27 TK*.dll, con los archivos recién escritos (dos corridas) | 392–425 ms |
+| La misma carga en la segunda corrida (caché de disco caliente) | **22 ms** |
+| Booleana típica (placa de 80×60×5 menos un taladro de M3 o un hueco rectangular, media de 5; tres corridas) | **8,8–11,4 ms** |
+| Teselación de esa tapa para el visor (0,05 mm / 0,35 rad) | 624 triángulos |
+
+- El kernel se carga la primera vez que se usa, no al arrancar: no toca el primer cuadro (§9).
+- Pruebas (Debug, `tests\Unicomp.Core.Tests\Cad`): las 17 tardan 6 s; las 1000 entradas dañadas y las 2000 regeneraciones en 8 hilos (10 000 operaciones) son la mayor parte.
+
+**Lo que confirmó C0** (lo marcado «verificar» en diseno-cad.md):
+
+- **AP242:** OCCT 8.0.1 escribe `AP242DIS` (`DESTEP_Parameters::WriteMode_StepSchema_AP242DIS`) y lo vuelve a leer con el mismo volumen; el de serie sigue siendo AP214IS.
+- **Contención:** `OSD::SetSignal` no se usa: su traductor de SEH es por hilo y se quedaría puesto en los hilos de .NET. El envoltorio pone el suyo (`_set_se_translator`) al entrar en cada función y devuelve el anterior al salir; un acceso indebido provocado vuelve como `Crash` (0xC0000005) y el kernel sigue.
+- **Lo que no se contiene es un desbordamiento de pila:** la primera tanda de entradas dañadas tumbó el proceso con una extrusión de dirección NaN (OCCT recurre sin fin). Por eso el envoltorio rechaza en la frontera todo valor no finito o fuera de ±10 km (`InvalidArgument`), con su prueba.
+- **Hilos:** 8 hilos con formas propias dan las mismas huellas (volumen, área y caras, bit a bit) que un hilo. STEP va con un candado porque registra estado global.
+
+## 12. Resolvedor de bocetos (C1, 15-nov): 201 entidades y 651 restricciones en 12,8 ms
+
+`SketchSolverTests.Two_hundred_entities_solve_in_under_50_ms`: placa con 25 rectángulos y 25 ranuras tangentes, todo acotado desde un origen fijo (una sola componente de 902 incógnitas y 902 ecuaciones), desde el dibujo a mano sin resolver. Lo mejor de cinco en este equipo:
+
+| Configuración | Resolver y analizar | Volver a analizar ya resuelto | Arrastre de una esquina (sin análisis) |
+|---|---|---|---|
+| Release | 12,8 ms | 8,2 ms | 11,6 ms |
+| Debug (pruebas) | 15,4 ms | 9,1 ms | 15,4 ms |
+
+Criterio de la ronda: < 50 ms. El objetivo de `diseno-cad.md` §3.3 (< 5 ms con 400 restricciones) no se alcanza aún: el coste se va en evaluar las ecuaciones con duales (≈ 1,2 ms por pasada de las 902) y en la eliminación dispersa del análisis; el muro de la autoprueba (9 entidades, 28 restricciones) se resuelve en 0,2 ms.

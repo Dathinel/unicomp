@@ -1,7 +1,8 @@
-using System.Globalization;
 using Unicomp.Core.Catalog;
 using Unicomp.Core.Editor;
 using Unicomp.Core.Guides;
+using Unicomp.Core.Mechanics;
+using Unicomp.Core.Nets;
 using GuideDoc = Unicomp.Core.Guides.Guide;
 
 namespace Unicomp.App.Views.Guide.Logic;
@@ -28,16 +29,16 @@ public static class GuidePanel
     }
 
     /// <summary>«Une V1.+V1 con R1.1», con la referencia del alumno (y la de la guía entre paréntesis) cuando la pieza ya está y se llama distinto; un hueco va tal cual.</summary>
-    public static string ConnectText(GuideStep step, GuideProgress progress)
+    public static string ConnectText(GuideStep step, GuideProgress progress, BoardSet? boards = null)
     {
         ArgumentNullException.ThrowIfNull(step);
         ArgumentNullException.ThrowIfNull(progress);
-        return $"Une {End(step.From!, progress)} con {End(step.To!, progress)}.";
+        return $"Une {End(step.From!, progress, boards)} con {End(step.To!, progress, boards)}.";
     }
 
-    private static string End(string text, GuideProgress progress)
+    private static string End(string text, GuideProgress progress, BoardSet? boards)
     {
-        if (GuideStep.IsHole(text)) return $"el hueco {text}";
+        if (GuideStep.IsHole(text)) return Hole.TryParse(text, out var hole) && boards?.ColumnBeside(hole) is { } beside ? $"el hueco {text} (junto a la columna {beside})" : $"el hueco {text}";
         var p = GuideStep.ParsePin(text);
         return progress.Mapping.TryGetValue(p.Component, out var r) && r != p.Component ? $"{r}.{p.Pin} ({p.Component})" : text;
     }
@@ -67,14 +68,25 @@ public static class GuidePanel
     }
 
     /// <summary>Qué pide el paso Measure: «Multímetro en V⎓: punta roja en U1.3, negra en el hueco bot-10. Esperado 1,019 V ± 5,000 mV.»</summary>
-    public static string MeasureText(GuideStep step, GuideProgress progress)
+    public static string MeasureText(GuideStep step, GuideProgress progress, BoardSet? boards = null)
     {
         ArgumentNullException.ThrowIfNull(step);
         ArgumentNullException.ThrowIfNull(progress);
         string instrument = step.Instrument == GuideInstrument.Scope ? "Osciloscopio" : "Multímetro";
         string unit = Unit(step.Function);
-        return $"{instrument} en {FunctionName(step.Function)}: punta roja en {End(step.From!, progress)}, negra en {End(step.To!, progress)}. "
-            + $"Esperado {MeterReading.Format(step.Expected ?? 0, unit)} ± {MeterReading.Format(step.Tolerance ?? 0, unit)}.";
+        return $"{instrument} en {FunctionName(step.Function)}: punta roja en {End(step.From!, progress, boards)}, negra en {End(step.To!, progress, boards)}. "
+            + $"Esperado {Expected(step)}.";
+    }
+
+    /// <summary>Lo esperado que «Medir» dejó en el banco es de otro paso (o ya no hay guía): hay que quitarlo.</summary>
+    public static bool ExpectationIsStale(int? measuring, int? step) => measuring is { } m && m != step;
+
+    /// <summary>Lo esperado de un paso Measure, como lo guarda «Anotar medida»: «544,4 mV ± 5,000 mV».</summary>
+    public static string Expected(GuideStep step)
+    {
+        ArgumentNullException.ThrowIfNull(step);
+        string unit = Unit(step.Function);
+        return $"{MeterReading.Format(step.Expected ?? 0, unit)} ± {MeterReading.Format(step.Tolerance ?? 0, unit)}";
     }
 
     /// <summary>La lectura anotada frente a lo esperado; sin lectura, qué hacer.</summary>
@@ -92,8 +104,8 @@ public static class GuidePanel
         ArgumentNullException.ThrowIfNull(step);
         string what = step switch
         {
-            { Stimulus: { } s } => definition?.Electrical.Sensor is { } sensor ? $"{sensor.Quantity.Name} a {s.ToString("0.##", CultureInfo.GetCultureInfo("es-CO"))} {sensor.Quantity.Unit}" : $"estímulo a {s.ToString("0.##", CultureInfo.GetCultureInfo("es-CO"))}",
-            { Position: { } p } => $"cursor al {(p * 100).ToString("0.#", CultureInfo.GetCultureInfo("es-CO"))} %",
+            { Stimulus: { } s } => definition?.Electrical.Sensor is { } sensor ? $"{sensor.Quantity.Name} a {s.ToString("0.##", SpanishNumbers.Culture)} {sensor.Quantity.Unit}" : $"estímulo a {s.ToString("0.##", SpanishNumbers.Culture)}",
+            { Position: { } p } => $"cursor al {(p * 100).ToString("0.#", SpanishNumbers.Culture)} %",
             { Closed: { } closed } => closed ? "cerrado" : "abierto",
             { Signal: { } signal } => signal.Label(),
             _ => "",

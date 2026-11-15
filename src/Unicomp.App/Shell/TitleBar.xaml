@@ -71,8 +71,9 @@
             <MenuBarItem Title="Ver">
                 <MenuFlyoutItem Text="Montaje" Tag="view.assembly" Click="OnActionClick" />
                 <MenuFlyoutItem Text="Esquema" Tag="view.schematic" Click="OnActionClick" />
-                <MenuFlyoutItem Text="Mecánica" Tag="view.mechanics" Click="OnActionClick" />
                 <MenuFlyoutItem Text="Dividido" Tag="view.split" Click="OnActionClick" />
+                <MenuFlyoutItem Text="Mecánica" Tag="view.mechanics" Click="OnActionClick" />
+                <MenuFlyoutItem Text="Boceto de la mecánica" Tag="view.sketch" Click="OnActionClick" />
                 <MenuFlyoutSeparator />
                 <MenuFlyoutItem Text="Encuadrar" Tag="view.fit" Click="OnActionClick" />
                 <MenuFlyoutItem Text="Cenital" Tag="view.top" Click="OnActionClick" />

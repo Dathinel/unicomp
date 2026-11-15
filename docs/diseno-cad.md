@@ -53,17 +53,17 @@ La vara de medir es Rodaje: formato de paquete con manifiesto validado y nunca c
 | **CGAL** | GPL/LGPL según el paquete **(verificar)** | Exacta (Nef), sin redondeo | No | — | Meses de envoltorio C++ | Con envoltorio | Pesada y sin las operaciones que faltan |
 | **truck** (Rust) | Apache-2.0 **(verificar)** | B-rep NURBS joven | Escritor STEP propio **(verificar)** | — | Envoltorio C desde Rust | Con C | Inmaduro para redondeo y vaciado |
 | **Fornjot** [C11] | 0BSD | B-rep joven | No | — | — | — | Abandonado |
-| **OCCT 8.0.x** [C1][C2] | LGPL 2.1 + excepción OCCT | B-rep NURBS exacto, 30 años de uso (FreeCAD, KiCad) | Sí, AP214, con nombres y colores [C5]; AP242 **(verificar)** | Propio | Semanas: envoltorio C de unas 120 funciones | Sí por `LibraryImport` | **Elegido** |
+| **OCCT 8.0.x** [C1][C2] | LGPL 2.1 + excepción OCCT | B-rep NURBS exacto, 30 años de uso (FreeCAD, KiCad) | Sí, AP214, con nombres y colores [C5]; AP242 (`AP242DIS`, confirmado en C0) | Propio | Semanas: envoltorio C de unas 120 funciones | Sí por `LibraryImport` | **Elegido** |
 
 Los comerciales usan Parasolid (SolidWorks, Onshape) o ShapeManager, un derivado de ACIS (Fusion), con D-Cubed para las restricciones [C13]; FreeCAD usa OCCT con PlaneGCS, LGPL [C9][C10]. Unicomp queda como FreeCAD en el kernel y propio en el resolvedor y en todo lo de encima.
 
 ### 2.3 Cómo entra OCCT
 
-- **Compilación.** `build\compilar-occt.ps1` baja la etiqueta fijada de `Open-Cascade-SAS/OCCT` (comprobando su SHA-256) y la compila con CMake y MSVC en `.entorno\occt`. Se compilan solo los toolkits de modelado y STEP (sin visualización, sin Draw y sin dependencias de terceros: `TKernel`, `TKMath`, `TKG2d`, `TKG3d`, `TKGeomBase`, `TKBRep`, `TKGeomAlgo`, `TKTopAlgo`, `TKPrim`, `TKBO`, `TKBool`, `TKFillet`, `TKOffset`, `TKFeat`, `TKShHealing`, `TKMesh`, `TKHLR`, `TKXSBase`, `TKXCAF`, `TKLCAF`, `TKCAF`, `TKDE`, `TKDESTEP` [C4]), más `unicomp_occt.dll`. Los binarios no se versionan; el script es reproducible.
-- **Envoltorio C** (`native\unicomp_occt\`, C++17 compilado con `/EHa`): funciones `extern "C"` con tipos simples (`int64` como asa de forma, `double*` y longitudes) que devuelven un código de estado; el mensaje del último error se lee aparte. Activa `OSD::SetSignal` para que un acceso indebido dentro de OCCT llegue como excepción de C++ y no tumbe el proceso **(verificar en C0 con 1000 entradas dañadas)**. En C# hay un `OcctKernel : ISolidKernel` con `[LibraryImport]` y `SafeHandle` por forma; no hay reflexión.
-- **Hilos.** Cada pieza se regenera en una tarea aparte, sin compartir formas entre hilos. C0 lo pone a prueba (8 hilos y 10 000 operaciones) antes de fiarse.
+- **Compilación.** `build\compilar-occt.ps1` baja la etiqueta fijada de `Open-Cascade-SAS/OCCT` (comprobando su SHA-256) y la compila con CMake y MSVC en `.entorno\occt`. Se compilan solo los toolkits de modelado y STEP (sin visualización, sin Draw y sin dependencias de terceros: `TKernel`, `TKMath`, `TKG2d`, `TKG3d`, `TKGeomBase`, `TKBRep`, `TKGeomAlgo`, `TKTopAlgo`, `TKPrim`, `TKBO`, `TKBool`, `TKFillet`, `TKOffset`, `TKFeat`, `TKShHealing`, `TKMesh`, `TKHLR`, `TKXSBase`, `TKXCAF`, `TKLCAF`, `TKCAF`, `TKDE`, `TKDESTEP` [C4]), más `unicomp_occt.dll`. Los binarios no se versionan; el script es reproducible. **C0:** OCCT 8.0.1 en 27,4 min con 6 hilos; TKXCAF arrastra además `TKCDF`, `TKService`, `TKV3d` y `TKVCAF` (27 toolkits, sin OpenGL ni FreeType). Manifold 3.5.5 se compila en `.entorno\manifold`, y las DLL de ejecución quedan en `native\bin\occt` y `native\bin\manifold`, con su licencia y el runtime de C++ local.
+- **Envoltorio C** (`native\unicomp_occt\`, C++17 compilado con `/EHa`): funciones `extern "C"` con tipos simples (`int64` como asa de forma, `double*` y longitudes) que devuelven un código de estado; el mensaje del último error se lee aparte. Un traductor de SEH propio (`_set_se_translator`, puesto al entrar en cada función y devuelto al salir; `OSD::SetSignal` lo dejaría puesto en los hilos de .NET) hace que un acceso indebido dentro de OCCT llegue como excepción de C++ y vuelva como `UO_CRASH` sin tumbar el proceso. **Verificado en C0:** 1000 entradas dañadas sin caída. Un desbordamiento de pila no se puede contener (lo provocaba una extrusión con dirección NaN), así que todo valor no finito o fuera de ±10 km se rechaza en la frontera. En C# hay un `OcctKernel : ISolidKernel` con `[LibraryImport]` y `SafeHandle` por forma; no hay reflexión.
+- **Hilos.** Cada pieza se regenera en una tarea aparte, sin compartir formas entre hilos. C0 lo puso a prueba: 8 hilos y 10 000 operaciones dan las mismas huellas que uno. STEP va con candado (estado global de OCCT).
 - **Si OCCT falla.** La operación queda en rojo con el mensaje en español («El redondeo de 3 mm no cabe en la arista: el radio máximo es 1,4 mm»), y las de después se suprimen hasta arreglarla, como en SolidWorks. Si el proceso cae de todos modos, al volver a abrir el autoguardado ofrece «abrir con la última operación suprimida».
-- **Peso.** El paquete de conda-forge de OCCT 8.0.1 para win-64, con todos los toolkits, pesa unos 24 MB comprimido [C3]. El subconjunto de arriba, descomprimido, se estima en 35–50 MB **(medir en C0)**; Manifold añade unos 2 MB. El presupuesto de D-006 (`dist\` ≤ 80 MB, hoy 72,9) no alcanza: ver la pregunta 1.
+- **Peso.** El paquete de conda-forge de OCCT 8.0.1 para win-64, con todos los toolkits, pesa unos 24 MB comprimido [C3]. El subconjunto de arriba, descomprimido, pesa **45,2 MB** con el runtime de C++, y Manifold 3,3 MB (medido en C0, `experimentos.md` §11): `dist\Unicomp` queda en 122,8 MB. El presupuesto de D-006 (`dist\` ≤ 80 MB, hoy 72,9) no alcanza: ver la pregunta 1.
 - **Licencia.** LGPL 2.1 enlazada dinámicamente: las DLL de OCCT van tal cual en `dist\Unicomp\occt\`, con su licencia y su aviso en `LICENCIAS.md` y `docs/legal.md`, y la release adjunta la fuente exacta compilada y el script, como hace `rodaje-codificadores-gpl`. La excepción de OCCT [C1] cubre el código de sus cabeceras que queda dentro de `unicomp_occt.dll`.
 
 ## 3. Bocetos 2D y resolvedor propio
@@ -283,7 +283,7 @@ Hoy cada pieza trae `sizeMm`, `minMm`, pines con `kind` (`Usb`, `Jack`, `Jst`…
 
 | Formato | Contenido | Cómo |
 |---|---|---|
-| **STEP AP214** (AP242 si C0 confirma el esquema en OCCT 8) | Pieza o ensamblaje con nombres, colores y material como atributo | `STEPCAFControl_Writer` [C5] |
+| **STEP AP214** (o AP242: C0 confirmó `AP242DIS` en OCCT 8.0.1) | Pieza o ensamblaje con nombres, colores y material como atributo | `STEPCAFControl_Writer` [C5] |
 | **STL** binario | Por pieza, con tolerancia de teselación elegible (0,01 mm por defecto) | Escritor de M2.2 sobre `BRepMesh` |
 | **3MF** | Tanda en la cama, con `basematerials` y colores (extensión *Materials and Properties* 1.2.1 [C14]), nombre por objeto y unidades en mm | Escritor de M2.2, ampliado |
 | **DXF y SVG** | Bocetos, láminas, desarrollos de chapa y caras planas proyectadas | Escritores de M1.3 |
@@ -368,7 +368,7 @@ Las designaciones técnicas (`E01-ML01DP5`, `TB6612FNG`, `74HC14`) se quedan, po
 
 ### 8.1 Cómo convive con Montaje, Esquema y Mecánica
 
-- **Siguen siendo tres pestañas:** Montaje (Ctrl+1), Esquema (Ctrl+2) y Mecánica (Ctrl+3). El CAD no es una cuarta: es un **contexto de edición dentro de Mecánica**, como la edición en contexto de SolidWorks o Fusion.
+- **Siguen siendo tres pestañas:** Montaje (Ctrl+1), Esquema (Ctrl+2) y Mecánica (Ctrl+4; Ctrl+3 es Dividido, D-015). El CAD no es una cuarta: es un **contexto de edición dentro de Mecánica**, como la edición en contexto de SolidWorks o Fusion.
   - **Ensamblaje:** el nivel de Mecánica, con las subvistas Piezas, Cargas, Esfuerzos, Planos y Fabricar.
   - **Pieza:** se entra con doble clic sobre una pieza o con «Nueva pieza». El resto del montaje se ve fantasma y el árbol pasa a ser el de operaciones.
   - **Boceto:** un subcontexto con la vista normal al plano, la rejilla y la barra de boceto.
@@ -484,7 +484,7 @@ P0 paquetes              ├─► C4 ensamblajes
 - **Tras C2:** C3, C4, C5, C7 y C8 van en paralelo; comparten el árbol pero tocan operaciones distintas.
 - **C6** necesita C5 y P1. **C9** va al final.
 
-### C0: kernel (1–2 semanas)
+### C0: kernel (1–2 semanas) — hecha el 15-nov en `cad/c0-kernel` (cifras en `experimentos.md` §11)
 
 | # | Tarea | Terminado cuando |
 |---|---|---|

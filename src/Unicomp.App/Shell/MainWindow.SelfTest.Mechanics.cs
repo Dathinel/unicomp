@@ -3,7 +3,7 @@ using Unicomp.App.Views.Canvas;
 namespace Unicomp.App.Shell;
 
 /// <summary>
-/// Autoprueba de la pestaña Mecánica (ronda M1.8): abre guias\estacion-mecanica.unicomp, pasa a Mecánica (Ctrl+3), comprueba que
+/// Autoprueba de la pestaña Mecánica (ronda M1.8): abre guias\estacion-mecanica.unicomp, pasa a Mecánica (Ctrl+4), comprueba que
 /// todo pasa, exporta a dist\autoprueba-mecanica\ (2 SVG y 2 DXF de 600 × 400 y la plantilla PDF del faldón), cambia el MDF por
 /// cartón de 3,3 mm en cadena (la base de una capa se aplasta: queda en rojo y Fabricar no exporta), lo deshace y deja
 /// <c>autoprueba-mecanica.png</c> (la ventana) y <c>autoprueba-mecanica-3d.png</c> (la escena a 1920 × 1080).

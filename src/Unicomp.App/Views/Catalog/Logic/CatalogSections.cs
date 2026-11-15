@@ -30,7 +30,8 @@ public static class CatalogSections
         new("drivers", "Drivers"),
         new("modulos", "Módulos"),
         new("micros", "Microcontroladores"),
-        new(Mechanics, "Mecánica"),
+        // «Piezas mecánicas» y no «Mecánica», que es la pestaña del CAD; la clave sigue igual para no perder el plegado guardado.
+        new(Mechanics, "Piezas mecánicas"),
     ];
 
     /// <summary>Clave de la sección de un componente por su categoría y, en «basicos», por su prefijo.</summary>

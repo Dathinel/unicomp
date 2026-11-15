@@ -1,0 +1,105 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Contexto Boceto del CAD (diseno-cad.md §3 y §8.1, ronda C1): ruta, barra de boceto propia (la de Montaje se oculta),
+    lienzo 2D con marco del acento y panel con el estado, los problemas, las restricciones y las variables. Todo se pinta
+    en el Canvas con Line/Path/Ellipse/TextBlock (AOT-seguro, como el esquema). Los botones lanzan acciones del router
+    (Tag), así la tecla, el menú y el botón hacen lo mismo.
+-->
+<UserControl
+    x:Class="Unicomp.App.Views.Canvas.SketchView"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    IsTabStop="True" UseSystemFocusVisuals="False">
+
+    <UserControl.Resources>
+        <Style x:Key="SketchToolStyle" TargetType="ToggleButton" BasedOn="{StaticResource ToolToggleButtonStyle}">
+            <Setter Property="Width" Value="NaN" />
+            <Setter Property="MinWidth" Value="28" />
+            <Setter Property="Padding" Value="8,0" />
+            <Setter Property="FontFamily" Value="{StaticResource UiFontFamily}" />
+            <Setter Property="FontSize" Value="{StaticResource BodyFontSize}" />
+        </Style>
+    </UserControl.Resources>
+
+    <Grid Background="{StaticResource PanelBrush}">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="280" />
+        </Grid.ColumnDefinitions>
+
+        <!-- Ruta siempre visible (§8.1) y elección del boceto. -->
+        <Grid Grid.ColumnSpan="2" Padding="12,6" ColumnSpacing="8" Background="{StaticResource BarBrush}">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <TextBlock x:Name="Breadcrumb" Style="{StaticResource BodyTextStyle}" VerticalAlignment="Center" />
+            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8">
+                <ComboBox x:Name="SketchBox" MinWidth="140" SelectionChanged="OnSketchChosen" AutomationProperties.Name="Boceto activo" />
+                <Button Content="Boceto nuevo" Tag="sketch.new" Click="OnActionClick" />
+                <Button Content="Volver a Mecánica" Tag="view.mechanics" Click="OnActionClick" />
+            </StackPanel>
+        </Grid>
+
+        <!-- La barra cambia entera con el contexto: herramientas de dibujo y restricciones. -->
+        <StackPanel x:Name="Tools" Grid.Row="1" Grid.ColumnSpan="2" Padding="8,4" Spacing="4" Background="{StaticResource BarBrush}" BorderBrush="{StaticResource StrokeBrush}" BorderThickness="0,1,0,1">
+            <StackPanel x:Name="DrawTools" Orientation="Horizontal" Spacing="2">
+                <ToggleButton Content="Seleccionar" Tag="sketch.select" Style="{StaticResource SketchToolStyle}" Click="OnActionClick" />
+                <ToggleButton Content="Línea" Tag="sketch.line" Style="{StaticResource SketchToolStyle}" Click="OnActionClick" />
+                <ToggleButton Content="Arco" Tag="sketch.arc" Style="{StaticResource SketchToolStyle}" Click="OnActionClick" />
+                <ToggleButton Content="Circunferencia" Tag="sketch.circle" Style="{StaticResource SketchToolStyle}" Click="OnActionClick" />
+                <ToggleButton Content="Rectángulo" Tag="sketch.rectangle" Style="{StaticResource SketchToolStyle}" Click="OnActionClick" />
+                <ToggleButton Content="Ranura" Tag="sketch.slot" Style="{StaticResource SketchToolStyle}" Click="OnActionClick" />
+                <ToggleButton Content="Punto" Tag="sketch.point" Style="{StaticResource SketchToolStyle}" Click="OnActionClick" />
+                <Rectangle Style="{StaticResource ToolbarSeparatorStyle}" />
+                <ToggleButton Content="Cota" Tag="sketch.dimension" Style="{StaticResource SketchToolStyle}" Click="OnActionClick" />
+                <ToggleButton Content="Construcción" Tag="sketch.construction" Style="{StaticResource SketchToolStyle}" Click="OnActionClick" />
+                <Rectangle Style="{StaticResource ToolbarSeparatorStyle}" />
+                <Button Content="{StaticResource UndoIcon}" Tag="edit.undo" Style="{StaticResource ToolButtonStyle}" Click="OnActionClick" AutomationProperties.Name="Deshacer" />
+                <Button Content="{StaticResource RedoIcon}" Tag="edit.redo" Style="{StaticResource ToolButtonStyle}" Click="OnActionClick" AutomationProperties.Name="Rehacer" />
+                <Button Content="{StaticResource DeleteIcon}" Tag="edit.delete" Style="{StaticResource ToolButtonStyle}" Click="OnActionClick" AutomationProperties.Name="Borrar" />
+                <Button Content="{StaticResource FitIcon}" Tag="view.fit" Style="{StaticResource ToolButtonStyle}" Click="OnActionClick" AutomationProperties.Name="Encuadrar" />
+            </StackPanel>
+            <StackPanel x:Name="ConstraintTools" Orientation="Horizontal" Spacing="2">
+                <ToggleButton Content="Coincidente" Tag="sketch.coincident" Style="{StaticResource SketchToolStyle}" Click="OnActionClick" />
+                <ToggleButton Content="Horizontal" Tag="sketch.horizontal" Style="{StaticResource SketchToolStyle}" Click="OnActionClick" />
+                <ToggleButton Content="Vertical" Tag="sketch.vertical" Style="{StaticResource SketchToolStyle}" Click="OnActionClick" />
+                <ToggleButton Content="∥" Tag="sketch.parallel" Style="{StaticResource SketchToolStyle}" Click="OnActionClick" AutomationProperties.Name="Paralelo" />
+                <ToggleButton Content="⊥" Tag="sketch.perpendicular" Style="{StaticResource SketchToolStyle}" Click="OnActionClick" AutomationProperties.Name="Perpendicular" />
+                <ToggleButton Content="Tangente" Tag="sketch.tangent" Style="{StaticResource SketchToolStyle}" Click="OnActionClick" />
+                <ToggleButton Content="=" Tag="sketch.equal" Style="{StaticResource SketchToolStyle}" Click="OnActionClick" AutomationProperties.Name="Igual" />
+                <ToggleButton Content="Simétrico" Tag="sketch.symmetric" Style="{StaticResource SketchToolStyle}" Click="OnActionClick" />
+                <ToggleButton Content="Fijo" Tag="sketch.fixed" Style="{StaticResource SketchToolStyle}" Click="OnActionClick" />
+                <ToggleButton Content="Medio" Tag="sketch.midpoint" Style="{StaticResource SketchToolStyle}" Click="OnActionClick" AutomationProperties.Name="Punto medio" />
+                <ToggleButton Content="Sobre curva" Tag="sketch.onCurve" Style="{StaticResource SketchToolStyle}" Click="OnActionClick" />
+                <ToggleButton Content="◎" Tag="sketch.concentric" Style="{StaticResource SketchToolStyle}" Click="OnActionClick" AutomationProperties.Name="Concéntrico" />
+                <ToggleButton Content="Colineal" Tag="sketch.collinear" Style="{StaticResource SketchToolStyle}" Click="OnActionClick" />
+            </StackPanel>
+        </StackPanel>
+
+        <!-- Marco del color del acento: se está dentro de un boceto (§8.1). -->
+        <Border x:Name="Frame" Grid.Row="2" BorderBrush="{StaticResource AccentBrush}" BorderThickness="2" Background="{StaticResource CanvasBrush}">
+            <Grid x:Name="Root" Background="{StaticResource CanvasBrush}"
+                  PointerPressed="OnPointerPressed" PointerMoved="OnPointerMoved" PointerReleased="OnPointerReleased"
+                  PointerCaptureLost="OnPointerReleased" PointerWheelChanged="OnPointerWheel" DoubleTapped="OnDoubleTapped" PointerExited="OnPointerExited">
+                <Canvas x:Name="Surface" />
+                <!-- Cota en edición (doble clic o recién puesta): fuera del Canvas porque Redraw lo vacía. -->
+                <TextBox x:Name="DimensionBox" Visibility="Collapsed" HorizontalAlignment="Left" VerticalAlignment="Top" MinWidth="120"
+                         KeyDown="OnDimensionKeyDown" LostFocus="OnDimensionLostFocus" AutomationProperties.Name="Valor de la cota" />
+            </Grid>
+        </Border>
+
+        <!-- Panel del boceto: estado, problemas, restricciones y variables. -->
+        <Border Grid.Row="2" Grid.Column="1" BorderBrush="{StaticResource StrokeBrush}" BorderThickness="1,0,0,0">
+            <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="12,8">
+                <StackPanel x:Name="Side" Spacing="6" />
+            </ScrollViewer>
+        </Border>
+    </Grid>
+</UserControl>

@@ -14,6 +14,7 @@
             <StackPanel Spacing="6">
                 <TextBlock Text="Mecánica" Style="{StaticResource SubtitleTextStyle}" />
                 <TextBlock x:Name="Summary" Style="{StaticResource BodyTextStyle}" TextWrapping="Wrap" />
+                <Button Content="Bocetos (CAD)" Click="OnOpenSketch" AutomationProperties.Name="Abrir el contexto Boceto de la mecánica" />
                 <StackPanel x:Name="Examples" Spacing="4" Visibility="Collapsed">
                     <TextBlock Style="{StaticResource PlaceholderTextStyle}" TextWrapping="Wrap" Text="Este montaje no tiene piezas mecánicas. Abra la mecánica de la estación de ejemplo:" />
                     <Button Content="Estación en MDF (láser)" Click="OnOpenExample" Tag="estacion-mecanica.unicomp" AutomationProperties.Name="Abrir la mecánica de la estación en MDF" />

@@ -10306,6 +10306,189 @@
     "massGrams": 5,
     "massSource": "https://www.waveshare.com/0.96inch-oled-a.htm"
    }
+  },
+  {
+   "id": "Resistencia_metalica_1pct",
+   "name": "Resistencia metalica 1pct",
+   "category": "basicos",
+   "referencePrefix": "R",
+   "pins": [
+    {
+     "name": "1",
+     "kind": "Leg",
+     "position": {
+      "x": -0.00508,
+      "y": -0.008,
+      "z": 0.0
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "2",
+     "kind": "Leg",
+     "position": {
+      "x": 0.00508,
+      "y": -0.008,
+      "z": 0.0
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     }
+    }
+   ],
+   "electrical": {
+    "model": "Resistor",
+    "value": 10000,
+    "maxVoltage": 0,
+    "maxCurrent": 0.005,
+    "polarized": false,
+    "pnp": false,
+    "zener": false
+   },
+   "symbol": {
+    "kind": "Resistor"
+   },
+   "footprint": {
+    "pitchMeters": 0.00254,
+    "pins": [
+     {
+      "pin": "1",
+      "columnOffset": 0,
+      "rowOffset": 0
+     },
+     {
+      "pin": "2",
+      "columnOffset": 4,
+      "rowOffset": 0
+     }
+    ]
+   },
+   "file": "basicos/Resistencia_metalica_1pct.glb",
+   "description": "Resistencia de película metálica 1 % 1/4 W de 5 bandas: cuerpo Ø2,4 x 6,3 azul claro de extremos redondeados, bandas café negro negro rojo café (10 kΩ, leídas desde -x; la 5.ª, tolerancia, separada hacia +x), patas Ø0,55 dobladas a 90°, paso 10,16 entre puntas, cuerpo a 3 mm sobre z=0 (origen = plano de montaje). Pines 1 (-x) y 2 (+x) en la punta, 8 mm bajo el plano [largo bajo el plano inferido: pata cortada]; asiento_mm=8.",
+   "inferred": true,
+   "sizeMm": [
+    11.2,
+    2.5,
+    12.3
+   ],
+   "minMm": [
+    -5.6,
+    -1.3,
+    -8.0
+   ],
+   "anchors": [],
+   "pivots": [],
+   "properties": {
+    "asiento_mm": 8.0
+   },
+   "bonds": null,
+   "package": "Other",
+   "bytes": 81104,
+   "aliases": [
+    "película metálica",
+    "1 %",
+    "resistencia de precisión"
+   ],
+   "mechanical": {
+    "kind": "Body",
+    "massGrams": 0.19,
+    "massSource": "https://cn.element14.com/en-CN/yageo/cfr-25jt-52-0r/res-jumper-0-25w-carbon-film-axial/dp/4560153 (Yageo CFR-25, 1/4 W)"
+   }
+  },
+  {
+   "id": "Electrolitico_100uF",
+   "name": "Electrolitico 100uF",
+   "category": "basicos",
+   "referencePrefix": "C",
+   "pins": [
+    {
+     "name": "+",
+     "kind": "Leg",
+     "position": {
+      "x": 0.00125,
+      "y": -0.008,
+      "z": 0.0
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Positive"
+    },
+    {
+     "name": "-",
+     "kind": "Leg",
+     "position": {
+      "x": -0.00125,
+      "y": -0.008,
+      "z": 0.0
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Negative"
+    }
+   ],
+   "electrical": {
+    "model": "Capacitor",
+    "value": 0.0001,
+    "maxVoltage": 25,
+    "maxCurrent": 0,
+    "polarized": true,
+    "pnp": false,
+    "zener": false
+   },
+   "symbol": {
+    "kind": "Capacitor"
+   },
+   "footprint": {
+    "pitchMeters": 0.00254,
+    "pins": [
+     {
+      "pin": "+",
+      "columnOffset": 0,
+      "rowOffset": 0
+     },
+     {
+      "pin": "-",
+      "columnOffset": -1,
+      "rowOffset": 0
+     }
+    ]
+   },
+   "file": "basicos/Electrolitico_100uF.glb",
+   "description": "Condensador electrolitico radial 100 µF: Ø6.3 x 11 mm, funda azul con borde enrollado arriba y ranura de engaste abajo, franja clara del negativo (-x) con guiones '−', texto vertical '100µF 25V' y '105°C JWCO' al frente (-y), tapa de aluminio con cruz de venteo, tapon de goma; patas Ø0,5, pines '+' (+x) y '-' (-x) 8 mm bajo el origen [largo inferido]. Origen = base del cuerpo.",
+   "inferred": true,
+   "sizeMm": [
+    6.3,
+    6.4,
+    19.0
+   ],
+   "minMm": [
+    -3.2,
+    -3.2,
+    -8.0
+   ],
+   "anchors": [],
+   "pivots": [],
+   "properties": {},
+   "bonds": null,
+   "package": "Other",
+   "bytes": 315900,
+   "aliases": [
+    "condensador",
+    "electrolítico",
+    "polarizado"
+   ]
   }
  ]
 }

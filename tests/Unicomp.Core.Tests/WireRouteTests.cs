@@ -257,4 +257,67 @@ public class WireRouteTests
         Assert.All(Along(route), p => Assert.False(p.X < pin.X - 0.002f && p.X > box.Min.X && p.Z > box.Min.Z && p.Z < box.Max.Z && p.Y < box.Max.Y, $"{shape}: {p} atraviesa la fuente"));
         Assert.InRange(Along(route).Max(p => p.Y), box.Max.Y, box.Max.Y + WireRoute.Clearance + WireRoute.MaxArcRise);
     }
+
+    [Fact]
+    public void Harness_lanes_are_evenly_spaced_and_the_first_wire_to_turn_runs_on_the_side_it_turns_to()
+    {
+        // Tres cables que giran hacia +z en x = 1, 2, 3 y dos que giran hacia −z en x = 1, 3.
+        (float, float)[] wires = [(2, 1), (1, 1), (3, 1), (3, -1), (1, -1)];
+        var lanes = WireRoute.Lanes(0, wires);
+        Assert.Equal(wires.Length, lanes.Distinct().Count());
+        var sorted = lanes.Order().ToArray();
+        for (int i = 1; i < sorted.Length; i++) Assert.Equal(WireRoute.LaneSpacing, sorted[i] - sorted[i - 1], 5);
+        Assert.Equal(0, sorted.Average(), 5);
+        Assert.True(lanes[1] > lanes[0] && lanes[0] > lanes[2], "hacia +z: el que gira antes, más abajo");
+        Assert.True(lanes[4] < lanes[3] && lanes[3] < lanes[2], "hacia −z: el que gira antes, más arriba y por encima de los de +z");
+    }
+
+    [Fact]
+    public void A_harness_wire_rises_runs_on_its_lane_turns_square_and_clears_what_it_crosses()
+    {
+        var start = new Vector3(0, 0.002f, 0);
+        var end = new Vector3(0.1f, 0, 0.02f);
+        var box = new Aabb(new Vector3(0.04f, 0, -0.01f), new Vector3(0.05f, 0.012f, 0.03f));
+        var route = WireRoute.Harness(start, end, alongX: true, lane: 0.004f, [box]);
+        Assert.Equal(start, route.Start);
+        Assert.Equal(end, route.End);
+        float h = route.Points.Max(p => p.Y);
+        Assert.True(h >= box.Max.Y + WireRoute.Clearance - 1e-6f, $"pasa a {h}");
+        Assert.Contains(new Vector3(0, h, 0.004f), route.Points);
+        Assert.Contains(new Vector3(0.1f, h, 0.004f), route.Points);
+        for (int i = 1; i < route.Points.Count; i++)
+        {
+            var d = route.Points[i] - route.Points[i - 1];
+            Assert.Equal(2, new[] { d.X, d.Y, d.Z }.Count(c => MathF.Abs(c) < 1e-7f));
+        }
+    }
+
+    [Fact]
+    public void Two_harnesses_running_side_by_side_get_separate_bands_and_one_elsewhere_keeps_its_place()
+    {
+        float half = 2 * WireRoute.LaneSpacing;
+        var centers = WireRoute.Bands([
+            (true, 0.30f, half, 0.10f, 0.40f, 1, []),
+            (true, 0.301f, half, 0.20f, 0.60f, 1, []),
+            (true, 0.30f, half, 0.70f, 0.90f, 1, []),
+            (false, 0.30f, half, 0.10f, 0.40f, 1, []),
+        ]);
+        Assert.Equal(0.30f, centers[0]);
+        Assert.Equal(0.30f + 2 * half + WireRoute.LaneSpacing, centers[1], 5);
+        Assert.Equal(0.30f, centers[2]);
+        Assert.Equal(0.30f, centers[3]);
+    }
+
+    [Fact]
+    public void A_harness_born_over_a_board_leaves_it_on_its_side_and_skips_what_blocks_the_way()
+    {
+        float half = WireRoute.LaneSpacing;
+        // Preferiría 0,30 (el centro del micro), pero la placa ocupa 0,25..0,35 y, hacia abajo, una pieza 0,20..0,248 que no deja sitio entre las dos.
+        var centers = WireRoute.Bands([
+            (true, 0.30f, half, 0.10f, 0.40f, -1, [(0.25f, 0.35f), (0.20f, 0.248f)]),
+            (true, 0.30f, half, 0.10f, 0.40f, 1, [(0.25f, 0.35f)]),
+        ]);
+        Assert.Equal(0.20f - half, centers[0], 5);
+        Assert.Equal(0.35f + half, centers[1], 5);
+    }
 }

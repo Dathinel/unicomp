@@ -34,6 +34,9 @@ internal sealed partial class MechanicsView : UserControl, IEditorView
 
     public MechanicsPanel? Panel => _panel;
 
+    // El boceto es un contexto dentro de Mecánica (diseno-cad.md §8.1): la ventana lo abre por la acción, como la tecla y el menú.
+    private void OnOpenSketch(object sender, RoutedEventArgs e) => _services?.Shell.Invoke("view.sketch");
+
     public void Attach(EditorServices services)
     {
         _services = services;

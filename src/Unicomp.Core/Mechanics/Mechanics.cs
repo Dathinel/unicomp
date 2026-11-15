@@ -1,3 +1,4 @@
+using Unicomp.Core.Cad;
 using Unicomp.Core.Geometry;
 
 namespace Unicomp.Core.Mechanics;
@@ -119,6 +120,10 @@ public sealed class MechanicsModel
     public List<StressCheck> Checks { get; set; } = [];
     /// <summary>Lo que quema el láser (mm): los contornos se compensan con Kerf/2 al exportar (§6).</summary>
     public double Kerf { get; set; } = 0.15;
+    /// <summary>Variables del montaje (diseno-cad.md §4.4: T, kerf, holguras), que usan las cotas de todos los bocetos.</summary>
+    public List<CadVariable> Variables { get; set; } = [];
+    // shortcut: los bocetos viven aquí hasta que C2 traiga las PartDefinition (diseno-cad.md §8.4); entonces pasan a la pieza que los usa.
+    public List<Sketch> Sketches { get; set; } = [];
 
     /// <summary>La pieza electrónica <paramref name="reference"/> salió del circuito: se quitan su cuerpo y sus cargas de masa.</summary>
     public void RemoveBody(string reference)
@@ -139,5 +144,18 @@ public sealed class MechanicsModel
     [
         ("mechanics.materials", Materials), ("mechanics.parts", Parts), ("mechanics.bodies", Bodies),
         ("mechanics.joints", Joints), ("mechanics.supports", Supports), ("mechanics.loads", Loads), ("mechanics.checks", Checks),
+        ("mechanics.variables", Variables), ("mechanics.sketches", Sketches), .. SketchLists("mechanics.sketches", Sketches),
     ];
+
+    /// <summary>Las listas de dentro de cada boceto (entidades, restricciones y sus referencias).</summary>
+    internal static IEnumerable<(string Name, object? Value)> SketchLists(string prefix, List<Sketch>? sketches)
+    {
+        foreach (var sketch in sketches ?? [])
+        {
+            if (sketch is null) continue;
+            yield return (prefix + ".entities", sketch.Entities);
+            yield return (prefix + ".constraints", sketch.Constraints);
+            foreach (var c in sketch.Constraints ?? []) yield return (prefix + ".constraints.refs", c?.Refs);
+        }
+    }
 }

@@ -11,7 +11,7 @@ public enum CanvasView
     Schematic,
     Split,
 
-    /// <summary>La pestaña Mecánica (diseno-mecanica.md §9): la escena de Mechanics con su panel de piezas, comprobaciones y Fabricar.</summary>
+    /// <summary>La pestaña Mecánica (diseno-mecanica.md §9): la escena de Mechanics con su panel de piezas, comprobaciones y Fabricar, y el contexto Boceto del CAD (diseno-cad.md §8.1, C1).</summary>
     Mechanics,
 }
 

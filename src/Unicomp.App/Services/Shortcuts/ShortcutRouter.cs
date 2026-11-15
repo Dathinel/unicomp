@@ -72,10 +72,12 @@ public sealed partial class ShortcutRouter(ShortcutRegistry registry)
     /// </summary>
     public bool Dispatch(KeyChord chord, bool isRepeat, KeyFocus focus)
     {
-        if (Registry.FindAction(chord) is not { } actionId || Registry.Find(actionId) is not { } action || !Passes(chord, action, focus))
+        if (Pick(chord) is not { } action || !Passes(chord, action, focus))
         {
             return false;
         }
+
+        string actionId = action.Id;
 
         if (_restrictions.Exists(allowed => !allowed(action)))
         {
@@ -97,6 +99,34 @@ public sealed partial class ShortcutRouter(ShortcutRegistry registry)
         {
             LastChord = null;
         }
+    }
+
+    /// <summary>Contexto de edición activo (<c>sketch</c> en el boceto): sus teclas mandan sobre las globales; null fuera de él.</summary>
+    public string? Context { get; set; }
+
+    /// <summary>La acción de esa tecla: la del contexto activo si la hay; si no, la primera global. Las de otro contexto no cuentan.</summary>
+    private ShortcutAction? Pick(KeyChord chord)
+    {
+        ShortcutAction? global = null;
+        foreach (string id in Registry.FindActions(chord))
+        {
+            if (Registry.Find(id) is not { } action)
+            {
+                continue;
+            }
+
+            if (action.Context is not null && action.Context == Context)
+            {
+                return action;
+            }
+
+            if (action.Context is null)
+            {
+                global ??= action;
+            }
+        }
+
+        return global;
     }
 
     /// <summary>Hasta que se libera lo devuelto, el teclado solo lanza las acciones que cumplen <paramref name="allowed"/>; los menús no cambian.</summary>

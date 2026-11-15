@@ -239,7 +239,8 @@ internal sealed partial class MainWindow : Window, IShellHost, IDisposable
         Inspector.Refresh(Canvas.ShowingSchematic);
         Connections.Refresh();
         Bench.Refresh();
-        CountText.Text = session.Status;
+        CountText.Text = Canvas.SketchOpen ? session.Sketch.Status : session.Status;
+        Canvas.Sketch.Redraw();
         HintText.Text = hint ?? session.Notice ?? "";
         TitleBar.SetDocument(DocumentName, HasChanges);
         TitleBar.SetHistory(session.Views.History.CanUndo, session.Views.History.CanRedo);
@@ -472,7 +473,7 @@ internal sealed partial class MainWindow : Window, IShellHost, IDisposable
             colorMenu.Items.Add(item);
         }
 
-        foreach ((WireShape? shape, string label) in new (WireShape?, string)[] { (null, "Automática"), (WireShape.Arc, "Arco"), (WireShape.Bridge, "Puente"), (WireShape.Straight, "Recto") })
+        foreach ((WireShape? shape, string label) in new (WireShape?, string)[] { (null, "Automática"), (WireShape.Arc, "Arco (en mazo si es largo)"), (WireShape.Bridge, "Puente"), (WireShape.Straight, "Recto") })
         {
             var toggle = new ToggleButton { Content = label, Tag = shape };
             ToolTipService.SetToolTip(toggle, shape is null ? "Cables nuevos: puente si unen dos huecos a 5 o menos, arco si no" : $"Cables nuevos en {ShapeName(shape)}");
@@ -624,7 +625,9 @@ internal sealed partial class MainWindow : Window, IShellHost, IDisposable
         }
 
         AppSettings s = _settings.Current;
-        var (catalog, right) = SidePanelLayout.Fit(w, s.CatalogCollapsed ? 0 : s.CatalogWidth, s.RightPanelCollapsed ? 0 : s.RightPanelWidth);
+        // El boceto lleva su propio panel: catálogo e inspector no pintan nada ahí.
+        bool sketch = Canvas.SketchOpen;
+        var (catalog, right) = SidePanelLayout.Fit(w, s.CatalogCollapsed || sketch ? 0 : s.CatalogWidth, s.RightPanelCollapsed || sketch ? 0 : s.RightPanelWidth);
         Catalog.Visibility = CatalogSplitter.Visibility = catalog > 0 ? Visibility.Visible : Visibility.Collapsed;
         RightPanel.Visibility = RightSplitter.Visibility = right > 0 ? Visibility.Visible : Visibility.Collapsed;
         CatalogSplitterColumn.Width = new GridLength(catalog > 0 ? SidePanelLayout.Splitter : 0);

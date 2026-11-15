@@ -38,7 +38,7 @@
                 <!-- Color se llena en FillPalette con WireColors.Names; en Esquema los dos submenús se ocultan (el cable lógico no tiene trazado). -->
                 <MenuFlyoutSubItem Text="Color" />
                 <MenuFlyoutSubItem Text="Forma">
-                    <MenuFlyoutItem Text="Arco" Tag="edit.wireShapeArc" Click="OnActionClick" />
+                    <MenuFlyoutItem Text="Arco (en mazo si es largo)" Tag="edit.wireShapeArc" Click="OnActionClick" />
                     <MenuFlyoutItem Text="Puente" Tag="edit.wireShapeBridge" Click="OnActionClick" />
                     <MenuFlyoutItem Text="Recto" Tag="edit.wireShapeStraight" Click="OnActionClick" />
                 </MenuFlyoutSubItem>
@@ -130,8 +130,8 @@
                 <StackPanel x:Name="ViewTabs" Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                     <RadioButton x:Name="AssemblyTab" Content="{StaticResource AssemblyViewIcon}" GroupName="view" IsChecked="True" Tag="view.assembly" Style="{StaticResource ToolTabStyle}" Click="OnActionClick" AutomationProperties.Name="Montaje" />
                     <RadioButton x:Name="SchematicTab" Content="{StaticResource SchematicViewIcon}" GroupName="view" Tag="view.schematic" Style="{StaticResource ToolTabStyle}" Click="OnActionClick" AutomationProperties.Name="Esquema" />
-                    <RadioButton x:Name="MechanicsTab" Content="{StaticResource MechanicsViewIcon}" GroupName="view" Tag="view.mechanics" Style="{StaticResource ToolTabStyle}" Click="OnActionClick" AutomationProperties.Name="Mecánica" />
                     <RadioButton x:Name="SplitTab" Content="{StaticResource SplitViewIcon}" GroupName="view" Tag="view.split" Style="{StaticResource ToolTabStyle}" Click="OnActionClick" AutomationProperties.Name="Dividido" />
+                    <RadioButton x:Name="MechanicsTab" Content="{StaticResource MechanicsViewIcon}" GroupName="view" Tag="view.mechanics" Style="{StaticResource ToolTabStyle}" Click="OnActionClick" AutomationProperties.Name="Mecánica" />
                 </StackPanel>
             </Grid>
         </Border>

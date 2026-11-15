@@ -8,8 +8,8 @@ using Unicomp.Core.Nets;
 namespace Unicomp.Core.Serialization;
 
 /// <summary>Medida del multímetro que el alumno anota en el montaje: entre qué terminales (+ y −), qué leyó, su etiqueta y cuándo (null en archivos anteriores a C4).
-/// Shown: la pantalla tal cual («113,7 Hz», «1,414 V~»), para lo que Reading no guarda (V~, Hz, continuidad); Expected: lo que pedía el paso de la guía, si lo había.</summary>
-public sealed record NotedMeasurement(Terminal A, Terminal B, Measurement Reading, string Note = "", DateTime? Time = null, string? Shown = null, string? Expected = null)
+/// Shown: la pantalla tal cual («113,7 Hz», «1,414 V» en V~), para lo que Reading no guarda (V~, Hz, continuidad); Expected: lo que pedía el paso de la guía, si lo había; Function: el modo del multímetro (null en archivos anteriores).</summary>
+public sealed record NotedMeasurement(Terminal A, Terminal B, Measurement Reading, string Note = "", DateTime? Time = null, string? Shown = null, string? Expected = null, MeterFunction? Function = null)
 {
     /// <summary>Lo que se leyó, como en la pantalla del multímetro.</summary>
     [JsonIgnore]
@@ -33,8 +33,10 @@ public sealed class Assembly
     public Schematic.Schematic Schematic { get; init; } = new() { Manual = false };
     // Con init, el generador deja null lo que falte en el JSON (un v1 no trae medidas): set conserva la lista vacía.
     public List<NotedMeasurement> Measurements { get; set; } = [];
-    /// <summary>Sección mecánica (v4, D-013); un v3 carga con ella vacía.</summary>
+    /// <summary>Sección mecánica (v4, D-013), con las variables y los bocetos del CAD; un v3 carga con ella vacía.</summary>
     public MechanicsModel Mechanics { get; set; } = new();
+    /// <summary>Solo lectura de los v3 de la rama C1: <c>Read</c> pasa su contenido a <c>Mechanics</c> y la deja en null, así que nunca se escribe.</summary>
+    public Cad.CadSection? Cad { get; set; }
 }
 
 [JsonSourceGenerationOptions(WriteIndented = true, PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase, UseStringEnumConverter = true, DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull)]
@@ -57,6 +59,8 @@ public static class AssemblyJson
             ("schematic", a.Schematic), ("schematic.symbols", a.Schematic?.Symbols), ("schematic.wires", a.Schematic?.Wires),
             ("measurements", a.Measurements), ("mechanics", a.Mechanics),
             .. a.Mechanics?.Lists() ?? [],
+            ("cad.variables", a.Cad is null ? [] : a.Cad.Variables), ("cad.sketches", a.Cad is null ? [] : a.Cad.Sketches),
+            .. MechanicsModel.SketchLists("cad.sketches", a.Cad?.Sketches),
         ];
         foreach (var (name, value) in checks)
         {
@@ -65,6 +69,12 @@ public static class AssemblyJson
         }
         // Sin símbolos no hay nada colocado a mano que respetar (D-012).
         if (a.Schematic!.Symbols.Count == 0) a.Schematic.Manual = false;
+        if (a.Cad is { } cad)
+        {
+            a.Mechanics!.Variables.AddRange(cad.Variables);
+            a.Mechanics.Sketches.AddRange(cad.Sketches);
+            a.Cad = null;
+        }
         a.Version = FormatVersion.Current;
         return a;
     }

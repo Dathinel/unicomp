@@ -276,13 +276,15 @@ public class SchematicReviewTests
     }
 
     [Fact]
-    public void The_unused_channel_of_a_dual_op_amp_goes_below_the_signal_blocks_not_inside_one()
+    public void The_unused_channel_of_a_dual_op_amp_goes_to_a_corner_of_the_sheet_not_inside_a_block()
     {
         var (circuit, schematic, nets) = Station();
-        // U2:B tiene la 5 a masa, la 6 a 3V3 y la 7 al aire: no es una etapa del circuito.
+        // U2:B tiene la 5 a masa, la 6 a 3V3 y la 7 al aire: no es una etapa del circuito. Va a una esquina (antes, debajo de todo, alargando la hoja):
+        // todo lo cableado le queda encima o a la izquierda.
         var unused = nets.Boxes(schematic.SymbolOf("U2", 1)!).Body;
         var wired = circuit.Wires.Where(w => !nets.IsPort(w)).SelectMany(w => new[] { w.A.Component, w.B.Component }).ToHashSet();
-        Assert.All(schematic.Symbols.Where(s => wired.Contains(s.Reference) && !(s.Reference == "U2" && s.Unit == 1)), s => Assert.True(nets.Boxes(s).Body.Max.Y <= unused.Min.Y, $"{s.Reference}:{s.Unit} queda por debajo de U2:B"));
+        Assert.All(schematic.Symbols.Where(s => wired.Contains(s.Reference) && !(s.Reference == "U2" && s.Unit == 1)), s =>
+            Assert.True(nets.Boxes(s).Body.Max.Y <= unused.Min.Y || nets.Boxes(s).Body.Max.X <= unused.Min.X, $"{s.Reference}:{s.Unit} queda por debajo y a la derecha de U2:B"));
     }
 
     [Fact]

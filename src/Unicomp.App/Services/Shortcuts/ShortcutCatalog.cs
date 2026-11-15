@@ -9,9 +9,10 @@ public static class ShortcutGroups
     public const string View = "view";
     public const string Sim = "sim";
     public const string Guide = "guide";
+    public const string Sketch = "sketch";
     public const string Help = "help";
 
-    public static IReadOnlyList<string> Order { get; } = [File, Edit, Mode, View, Sim, Guide, Help];
+    public static IReadOnlyList<string> Order { get; } = [File, Edit, Mode, View, Sim, Sketch, Guide, Help];
 
     public static string Display(string group) => group switch
     {
@@ -21,6 +22,7 @@ public static class ShortcutGroups
         View => "Ver",
         Sim => "Simular",
         Guide => "Guía",
+        Sketch => "Boceto",
         Help => "Ayuda",
         _ => group,
     };
@@ -85,8 +87,10 @@ public static class ShortcutCatalog
 
         A("view.assembly", "Montaje", "Ctrl+1"),
         A("view.schematic", "Esquema", "Ctrl+2"),
-        A("view.mechanics", "Mecánica", "Ctrl+3"),
-        A("view.split", "Dividido", "Ctrl+4"),
+        A("view.split", "Dividido", "Ctrl+3"),
+        // Ctrl+N sigue el orden de las pestañas de la barra (D-015, nota de la unión C1): Dividido es la tercera y Mecánica la cuarta.
+        A("view.mechanics", "Mecánica", "Ctrl+4"),
+        A("view.sketch", "Boceto de la mecánica"),
         A("view.cycle", "Siguiente vista", "Ctrl+Tab"),
         A("view.fit", "Encuadrar", "F"),
         A("view.top", "Cenital", "7"),
@@ -128,6 +132,32 @@ public static class ShortcutCatalog
         A("sim.generator", "Generador de señales"),
         A("sim.loadSignal", "Cargar señal de archivo…"),
 
+        // Boceto (diseno-cad.md §8.2, teclas de Fusion): solo valen en el boceto y ahí mandan sobre las globales de la misma tecla (R, L…).
+        A("sketch.new", "Boceto nuevo", "S"),
+        A("sketch.select", "Seleccionar en el boceto"),
+        A("sketch.line", "Línea", "L"),
+        A("sketch.rectangle", "Rectángulo", "R"),
+        A("sketch.circle", "Circunferencia", "C"),
+        A("sketch.arc", "Arco", "A"),
+        A("sketch.slot", "Ranura", "Mayús+R"),
+        A("sketch.point", "Punto", "Mayús+P"),
+        A("sketch.dimension", "Cota", "D"),
+        A("sketch.construction", "Construcción", "X"),
+        A("sketch.coincident", "Coincidente", "Mayús+C"),
+        A("sketch.horizontal", "Horizontal", "H"),
+        A("sketch.vertical", "Vertical", "V"),
+        A("sketch.parallel", "Paralelo"),
+        A("sketch.perpendicular", "Perpendicular"),
+        A("sketch.tangent", "Tangente", "Mayús+T"),
+        A("sketch.equal", "Igual"),
+        A("sketch.symmetric", "Simétrico"),
+        A("sketch.fixed", "Fijo"),
+        A("sketch.midpoint", "Punto medio"),
+        A("sketch.onCurve", "Punto sobre curva"),
+        A("sketch.concentric", "Concéntrico"),
+        A("sketch.collinear", "Colineal"),
+        A("sketch.reference", "Cota conductora o de referencia"),
+
         A("guide.open", "Abrir guía…"),
         A("guide.next", "Paso siguiente", "Ctrl+→"),
         A("guide.previous", "Paso anterior", "Ctrl+←"),
@@ -163,6 +193,7 @@ public static class ShortcutCatalog
         return new ShortcutAction(id, label, group, keys)
         {
             Repeats = repeats,
+            Context = group == ShortcutGroups.Sketch ? ShortcutGroups.Sketch : null,
             WorksInTextInput = group is ShortcutGroups.File or ShortcutGroups.View or ShortcutGroups.Sim or ShortcutGroups.Help,
         };
     }

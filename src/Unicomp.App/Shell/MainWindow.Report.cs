@@ -5,6 +5,7 @@ using Unicomp.App.Views.Canvas;
 using Unicomp.App.Views.Report;
 using Unicomp.Core.Bom;
 using Unicomp.Core.Editor;
+using Unicomp.App.Services.Capture;
 using Unicomp.Core.Geometry;
 using Unicomp.Core.Nets;
 using Unicomp.Core.Report;
@@ -32,9 +33,7 @@ internal sealed partial class MainWindow
     {
         var views = session.Views;
         var assembly = views.Assembly;
-        var top = new OrbitCamera();
-        top.Frame(session.SceneBounds());
-        top.TopView();
+        var top = CaptureCamera.Top(session.SceneBoxes(), 1280f / 720);
         var current = Canvas.Assembly.Camera;
         var perspective = new OrbitCamera { Target = current.Target, Yaw = current.Yaw, Pitch = current.Pitch, Distance = current.Distance, FieldOfView = current.FieldOfView };
         const int width = 1280, height = 720;

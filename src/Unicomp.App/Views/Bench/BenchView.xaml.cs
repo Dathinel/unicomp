@@ -17,6 +17,7 @@ internal sealed partial class BenchView : UserControl, IEditorView
     private MeterFunction _function = MeterFunction.VoltsDc;
     private MeterReading? _reading;
     private string? _expected;
+    private string? _autoNote;
     private CircuitViews? _bomViews;
     private (int Electrical, int Visual)? _bomVersion;
 
@@ -95,7 +96,8 @@ internal sealed partial class BenchView : UserControl, IEditorView
         _expected = string.IsNullOrWhiteSpace(expected) ? null : expected.Trim();
         ExpectedText.Text = _expected is null ? "" : $"Esperado: {_expected}";
         ExpectedText.Visibility = _expected is null ? Visibility.Collapsed : Visibility.Visible;
-        if (note is not null) NoteBox.Text = note;
+        NoteBox.Text = MultimeterReadout.NoteText(NoteBox.Text, _autoNote, note);
+        _autoNote = note;
         if (function is { } f) SetFunction(f);
     }
 
@@ -157,7 +159,7 @@ internal sealed partial class BenchView : UserControl, IEditorView
 
         note = (note ?? NoteBox.Text).Trim();
         expected ??= _expected;
-        session.Views.AddMeasurement(new NotedMeasurement(plus, session.ProbeB ?? plus, MultimeterReadout.ToMeasurement(reading), note, DateTime.Now, reading.Text, expected));
+        session.Views.AddMeasurement(new NotedMeasurement(plus, session.ProbeB ?? plus, MultimeterReadout.ToMeasurement(reading), note, DateTime.Now, reading.Text, expected, reading.Function));
         NoteBox.Text = "";
         Expect(null);
         return MultimeterReadout.Noted(reading.Text, note, session.Views.Assembly.Measurements.Count, expected);

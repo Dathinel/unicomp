@@ -46,6 +46,10 @@ public static class MultimeterReadout
     public static string Probe(string sign, Terminal? terminal) =>
         sign + " " + (terminal is { } t ? t.Pin?.ToString() ?? t.Hole!.Value.Describe() : "—");
 
+    /// <summary>Nota tras <c>Expect</c>: la del paso solo pisa una nota vacía o la del paso anterior; sin paso (null) se quita la del paso y queda la que escribió el estudiante.</summary>
+    public static string NoteText(string current, string? previousStepNote, string? stepNote) =>
+        current.Length == 0 || current == previousStepNote ? stepNote ?? "" : current;
+
     /// <summary>«Sin medidas anotadas», «1 medida anotada» o «3 medidas anotadas».</summary>
     public static string Count(int noted) => noted switch
     {

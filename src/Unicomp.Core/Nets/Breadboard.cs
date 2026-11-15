@@ -5,7 +5,7 @@ namespace Unicomp.Core.Nets;
 
 public enum BreadboardKind { Points830, Points400 }
 
-/// <summary>Hueco: fila a-e (lado -z), f-j (lado +z) o riel (top+, top-, bot-, bot+), columna desde 1 y placa (0 la primera; el JSON solo la escribe si no es la primera). Se escribe «c10» en la primera placa y «2:j30» en las demás.</summary>
+/// <summary>Hueco: fila a-e (lado +z), f-j (lado -z) o riel (top+, top-, bot-, bot+), columna desde 1 y placa (0 la primera; el JSON solo la escribe si no es la primera). Se escribe «c10» en la primera placa y «2:j30» en las demás.</summary>
 public readonly record struct Hole(string Row, int Column, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] int Board = 0)
 {
     public override string ToString() => Board == 0 ? $"{Row}{Column}" : $"{Board + 1}:{Row}{Column}";
@@ -139,6 +139,9 @@ public sealed class Breadboard
         3 => new(-v.Z, v.Y, v.X),
         _ => v,
     };
+
+    /// <summary>Columna de la zona de tiras que cae junto a un hueco de riel (top+22 está junto a la columna 28 en la de 830): los manuales cuentan los rieles así.</summary>
+    public int ColumnBeside(Hole railHole) => Math.Clamp((int)MathF.Round(RailX(railHole.Column) / Pitch + (Columns + 1) / 2f), 1, Columns);
 
     private float TerminalX(int column) => (column - (Columns + 1) / 2f) * Pitch;
     private static float TerminalZ(int row) => row < 5 ? RowDepth[row] : -RowDepth[9 - row];
