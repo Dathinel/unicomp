@@ -216,7 +216,8 @@ public static class SymbolShapes
             var right = def.Bonds?.FirstOrDefault(g => g.Contains(other.Name)) ?? [other.Name];
             Side([.. pins.Select(p => p.Name).Where(left.Contains)], -1);
             Side([.. pins.Select(p => p.Name).Where(right.Contains)], 1);
-            lines.Add(S(-0.5f, 0, 0.5f, -0.45f));
+            // Con el puente de las patas unidas a la derecha, la palanca acaba antes y por encima de él: si lo tocara, el pulsador se leería cerrado.
+            lines.Add(right.Count > 1 ? S(-0.5f, 0, 0.3f, -0.75f) : S(-0.5f, 0, 0.5f, -0.45f));
         }
         return new SymbolShape(lines, ends, new Point2(0, ends.Min(e => e.End.Y) - 1));
     }

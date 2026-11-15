@@ -164,6 +164,17 @@ public class SchematicReviewTests
     }
 
     [Fact]
+    public void The_four_leg_push_button_is_drawn_open()
+    {
+        var shape = SymbolShapes.Of(StudentTestSupport.ExportedCatalog().Get("Pulsador_6x6"));
+        var lever = Assert.Single(shape.Lines, l => l.A.X != l.B.X && l.A.Y != l.B.Y);
+        var tip = lever.A.X > lever.B.X ? lever.A : lever.B;
+        // La punta de la palanca no toca ningún trazo del lado derecho: el contacto se lee abierto.
+        Assert.DoesNotContain(shape.Lines.Where(l => l != lever && MathF.Max(l.A.X, l.B.X) > 0), l =>
+            tip.X >= MathF.Min(l.A.X, l.B.X) - 0.1f && tip.X <= MathF.Max(l.A.X, l.B.X) + 0.1f && tip.Y >= MathF.Min(l.A.Y, l.B.Y) - 0.1f && tip.Y <= MathF.Max(l.A.Y, l.B.Y) + 0.1f);
+    }
+
+    [Fact]
     public void Undo_and_redo_of_a_3d_edit_leave_the_schematic_laid_out_as_before()
     {
         var views = new CircuitViews(StudentTestSupport.ExportedCatalog());
