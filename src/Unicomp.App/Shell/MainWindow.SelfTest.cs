@@ -15,6 +15,7 @@ using Unicomp.App.Views.Canvas;
 using Unicomp.App.Views.Canvas.Logic;
 using Unicomp.Core.Circuit;
 using Unicomp.Core.Editor;
+using Unicomp.App.Services.Capture;
 using Unicomp.Core.Geometry;
 using Unicomp.Core.Guides;
 using Unicomp.Core.Layout3D;
@@ -402,9 +403,7 @@ internal sealed partial class MainWindow
     {
         var session = Session!;
         var views = session.Views;
-        var top = new OrbitCamera();
-        top.Frame(session.SceneBounds());
-        top.TopView();
+        var top = CaptureCamera.Top(session.SceneBoxes(), 640f / 360);
         byte[] topPng = await PngImage.EncodeAsync(Canvas.Assembly.RenderScene(640, 360, top), 640, 360, BitmapAlphaMode.Premultiplied);
         byte[] perspectivePng = await PngImage.EncodeAsync(Canvas.Assembly.RenderScene(640, 360, null), 640, 360, BitmapAlphaMode.Premultiplied);
         var bom = Core.Bom.BillOfMaterials.Build(views.Circuit, views.Layout, views.Catalog);
@@ -632,12 +631,8 @@ internal sealed partial class MainWindow
         }
 
         const int topWidth = 2560, topHeight = 1440;
-        var top = new OrbitCamera();
-        top.Frame(session.SceneBounds());
-        top.TopView();
-        // La protoboard a lo ancho de la imagen (y un margen) para que se lean letras y números.
-        var bounds = session.SceneBounds();
-        top.Distance = (bounds.Max.X - bounds.Min.X + 0.01f) * topHeight / topWidth / (2 * MathF.Tan(top.FieldOfView / 2));
+        // Encuadra las piezas y las placas, no su caja común: así la protoboard sale grande y se leen letras y números.
+        var top = CaptureCamera.Top(session.SceneBoxes(), (float)topWidth / topHeight);
         File.WriteAllBytes(Path.Combine(dist, "autoprueba-cenital.png"), await PngImage.EncodeAsync(Canvas.Assembly.RenderScene(topWidth, topHeight, top), topWidth, topHeight, BitmapAlphaMode.Premultiplied));
         var side = new OrbitCamera { Target = placement.Position.ToNumerics(), Distance = 0.075f, Yaw = 0.9f, Pitch = 0.45f };
         File.WriteAllBytes(Path.Combine(dist, "autoprueba-fc51.png"), await PngImage.EncodeAsync(Canvas.Assembly.RenderScene(1280, 720, side), 1280, 720, BitmapAlphaMode.Premultiplied));
@@ -1117,11 +1112,7 @@ internal sealed partial class MainWindow
         const int width = 2560, height = 1440;
         async Task TopAsync(string name)
         {
-            var top = new OrbitCamera();
-            top.Frame(session.SceneBounds());
-            top.TopView();
-            var bounds = session.SceneBounds();
-            top.Distance = MathF.Max((bounds.Max.X - bounds.Min.X + 0.01f) * height / width, bounds.Max.Z - bounds.Min.Z + 0.01f) / (2 * MathF.Tan(top.FieldOfView / 2));
+            var top = CaptureCamera.Top(session.SceneBoxes(), (float)width / height);
             File.WriteAllBytes(Path.Combine(dist, name), await PngImage.EncodeAsync(Canvas.Assembly.RenderScene(width, height, top), width, height, BitmapAlphaMode.Premultiplied));
         }
 

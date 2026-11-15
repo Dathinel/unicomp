@@ -468,7 +468,7 @@ internal sealed partial class MainWindow : Window, IShellHost, IDisposable
             colorMenu.Items.Add(item);
         }
 
-        foreach ((WireShape? shape, string label) in new (WireShape?, string)[] { (null, "Automática"), (WireShape.Arc, "Arco"), (WireShape.Bridge, "Puente"), (WireShape.Straight, "Recto") })
+        foreach ((WireShape? shape, string label) in new (WireShape?, string)[] { (null, "Automática"), (WireShape.Arc, "Arco (en mazo si es largo)"), (WireShape.Bridge, "Puente"), (WireShape.Straight, "Recto") })
         {
             var toggle = new ToggleButton { Content = label, Tag = shape };
             ToolTipService.SetToolTip(toggle, shape is null ? "Cables nuevos: puente si unen dos huecos a 5 o menos, arco si no" : $"Cables nuevos en {ShapeName(shape)}");

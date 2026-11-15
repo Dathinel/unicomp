@@ -389,7 +389,7 @@ internal sealed partial class MainWindow
             case "view.split": SetView(CanvasView.Split); break;
             case "view.cycle": SetView((CanvasView)(((int)Canvas.View + 1) % 3)); break;
             case "view.fit":
-                if (Canvas.ShowingSchematic) Canvas.Schematic.Fit(); else Canvas.Assembly.Camera.Frame(session.SceneBounds());
+                if (Canvas.ShowingSchematic) Canvas.Schematic.Fit(); else Canvas.Assembly.Fit(session.SceneBoxes());
                 Refresh();
                 break;
             case "view.zoomIn":

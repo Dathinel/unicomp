@@ -351,7 +351,114 @@ public static class AutoPlace3D
             var shape = wire.Shape == WireShape.Arc ? (free.Count == 2 ? WireShape.Arc : WireShape.Straight) : wire.Shape;
             return new WireRoute(shape, points);
         }
+        if (wire.Shape == WireShape.Arc && HarnessOf(wire, circuit, layout, catalog, board) is { } harness)
+        {
+            bool fromA = FromA(wire, circuit, layout, catalog);
+            var route = WireRoute.Harness(fromA ? a.Value.Pos : b.Value.Pos, fromA ? b.Value.Pos : a.Value.Pos, harness.AlongX, harness.Lane, Bodies(circuit, layout, catalog));
+            return fromA ? route : route with { Points = [.. route.Points.Reverse()] };
+        }
         return WireRoute.Build(wire.Shape, a.Value.Pos, a.Value.Dir, b.Value.Pos, b.Value.Dir, Bodies(circuit, layout, catalog), a.Value.Reach, b.Value.Reach);
+    }
+
+    private static bool IsLoose(Layout3D layout, PinRef pin) => layout.PlacementOf(pin.Component) is { Anchor: null };
+
+    /// <summary>Si el mazo sale del extremo A: el que está en una pieza suelta y, si los dos lo están, el de la pieza más baja (el micro, no el módulo con antena, que el cable no tiene que saltar).</summary>
+    private static bool FromA(LayoutWire wire, Circuit.Circuit circuit, Layout3D layout, ComponentCatalog catalog)
+    {
+        float? Top(Terminal t) => t.Pin is { } p && IsLoose(layout, p) ? BoxOf(catalog.Get(circuit.Component(p.Component).DefinitionId), layout.PlacementOf(p.Component)!)?.Max.Y ?? 0 : null;
+        return (Top(wire.A), Top(wire.B)) switch
+        {
+            ({ } a, { } b) => a <= b,
+            ({ }, null) => true,
+            _ => false,
+        };
+    }
+
+    /// <summary>Mazo de un Arco largo que sale de una pieza suelta (el micro en la mesa, un módulo): el eje por el que corre (el de más recorrido) y su carril, repartido con los demás cables de esa pieza que corren por el mismo eje y hacia el mismo lado. Null si el cable no va en mazo.</summary>
+    // Los carriles salen de todos los cables a la vez: se calculan una vez por estado del montaje, no una por cable (47 cables, 228 ms → 5).
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Layout3D, Tuple<int, Dictionary<string, (bool AlongX, float Lane)>>> HarnessCache = new();
+
+    private static (bool AlongX, float Lane)? HarnessOf(LayoutWire wire, Circuit.Circuit circuit, Layout3D layout, ComponentCatalog catalog, BoardSet? board)
+    {
+        var state = new HashCode();
+        foreach (var p in layout.Placements) state.Add(p);
+        foreach (var w in layout.Wires) state.Add(w);
+        foreach (var b in layout.Boards) state.Add(b);
+        foreach (var c in circuit.Components) state.Add((c.Reference, c.DefinitionId, c.LegSpan));
+        state.Add(catalog);
+        int hash = state.ToHashCode();
+        // shortcut: el estado se compara por su hash; un choque dejaría unos carriles viejos hasta el siguiente cambio.
+        if (!HarnessCache.TryGetValue(layout, out var cached) || cached.Item1 != hash)
+        {
+            cached = Tuple.Create(hash, Harnesses(circuit, layout, catalog, board));
+            HarnessCache.AddOrUpdate(layout, cached);
+        }
+        return cached.Item2.TryGetValue(wire.Id, out var lane) ? lane : null;
+    }
+
+    /// <summary>El carril de cada cable en mazo: el de cada pieza, eje, sentido y lado ocupa una banda de carriles que corre fuera de las protoboards y de las piezas que cruza (salvo las de destino), y dos bandas que corren a la vez no se pisan.</summary>
+    private static Dictionary<string, (bool AlongX, float Lane)> Harnesses(Circuit.Circuit circuit, Layout3D layout, ComponentCatalog catalog, BoardSet? board)
+    {
+        var groups = layout.Wires.Where(w => w.Points is not { Count: > 0 } && w.Shape == WireShape.Arc)
+            .Select(w => (Wire: w, Key: HarnessKey(w, circuit, layout, catalog, board)))
+            .Where(x => x.Key is not null)
+            .GroupBy(x => (x.Key!.Value.Piece, x.Key!.Value.AlongX, x.Key!.Value.Sign, x.Key!.Value.Side))
+            .OrderByDescending(g => g.Count()).ThenBy(g => g.Key.Piece, StringComparer.Ordinal).ThenBy(g => g.Key.AlongX).ThenBy(g => g.Key.Sign).ThenBy(g => g.Key.Side)
+            .Select(g => g.ToList()).ToList();
+        var boxes = layout.Placements.Select(p => (Piece: (string?)p.Reference, Box: BoxOf(catalog.Get(circuit.Component(p.Reference).DefinitionId), p)))
+            .Where(b => b.Box is not null).Select(b => (b.Piece, Box: b.Box!.Value))
+            .Concat((board?.Boards ?? []).Select(b => (Piece: (string?)null, Box: b.Bounds))).ToList();
+        var centers = WireRoute.Bands([.. groups.Select(g =>
+        {
+            var first = g[0].Key!.Value;
+            float from = g.Min(x => MathF.Min(x.Key!.Value.Start, x.Key!.Value.Turn)), to = g.Max(x => MathF.Max(x.Key!.Value.Start, x.Key!.Value.Turn));
+            var targets = g.Select(x => x.Key!.Value.Destination).ToHashSet();
+            // Lo que el recorrido cruza de verdad (no lo que roza por el canto, como el micro del que salen los pines de su borde) queda prohibido al carril.
+            var blocked = boxes.Where(b => b.Piece is null || !targets.Contains(b.Piece))
+                .Where(b => MathF.Min(to, first.AlongX ? b.Box.Max.X : b.Box.Max.Z) - MathF.Max(from, first.AlongX ? b.Box.Min.X : b.Box.Min.Z) > HarnessClearance)
+                .Select(b => first.AlongX ? (b.Box.Min.Z - HarnessClearance, b.Box.Max.Z + HarnessClearance) : (b.Box.Min.X - HarnessClearance, b.Box.Max.X + HarnessClearance)).ToList();
+            return (first.AlongX, first.Center, (g.Count - 1) / 2f * WireRoute.LaneSpacing, from, to, first.Side, (IReadOnlyList<(float, float)>)blocked);
+        })]);
+        var result = new Dictionary<string, (bool AlongX, float Lane)>(StringComparer.Ordinal);
+        for (var i = 0; i < groups.Count; i++)
+        {
+            var key = groups[i][0].Key!.Value;
+            var lanes = WireRoute.Lanes(centers[i], [.. groups[i].Select(x => (x.Key!.Value.Turn * key.Sign, x.Key!.Value.Target))]);
+            for (var j = 0; j < lanes.Length; j++) result[groups[i][j].Wire.Id] = (key.AlongX, lanes[j]);
+        }
+        return result;
+    }
+
+    /// <summary>Holgura entre un mazo y las cajas que rodea, y lo que el recorrido tiene que meterse en una caja para que cuente como cruzarla.</summary>
+    private const float HarnessClearance = 0.003f;
+
+    /// <summary>Datos del cable en mazo: a un hueco corre a lo largo de su protoboard y entra por su canto largo, en perpendicular a la fila (no a lo largo de ella, sobre otros huecos); entre piezas, por el eje de más recorrido. Side: hacia qué lado de la pieza busca su carril.</summary>
+    private static (string Piece, bool AlongX, int Sign, int Side, float Center, float Start, float Turn, float Target, string? Destination)? HarnessKey(LayoutWire wire, Circuit.Circuit circuit, Layout3D layout, ComponentCatalog catalog, BoardSet? board)
+    {
+        bool fromA = FromA(wire, circuit, layout, catalog);
+        var (from, to) = fromA ? (wire.A, wire.B) : (wire.B, wire.A);
+        if (from.Pin is not { } pin || !IsLoose(layout, pin) || Position(from, circuit, layout, catalog, board) is not { } s || Position(to, circuit, layout, catalog, board) is not { } e) return null;
+        float dx = e.Pos.X - s.Pos.X, dz = e.Pos.Z - s.Pos.Z;
+        if (dx * dx + dz * dz < WireRoute.HarnessMin * WireRoute.HarnessMin) return null;
+        // Un pin de una pieza pinchada (un header) es como su hueco.
+        var hole = to.Hole ?? (to.Pin is { } tp ? layout.PlacementOf(tp.Component)?.Anchor : null);
+        Aabb? plate = hole is { } h && board is not null && h.Board < board.Boards.Count ? board.Boards[h.Board].Bounds : null;
+        bool alongX = plate is { } pb ? pb.Max.X - pb.Min.X >= pb.Max.Z - pb.Min.Z : MathF.Abs(dx) >= MathF.Abs(dz);
+        float run = alongX ? dx : dz;
+        if (MathF.Abs(run) < 1e-6f) return null;
+        var (definition, placement) = (catalog.Get(circuit.Component(pin.Component).DefinitionId), layout.PlacementOf(pin.Component)!);
+        var center = CenterOf(definition, placement);
+        float c = alongX ? center.Z : center.X, sPerp = alongX ? s.Pos.Z : s.Pos.X, ePerp = alongX ? e.Pos.Z : e.Pos.X;
+        int side = (sPerp + ePerp) / 2 >= c ? 1 : -1;
+        if (plate is { } p)
+        {
+            // A un hueco entra por el canto de la placa: el que mira a la pieza si está entera fuera de ella; si está a su altura (el micro al lado), el más cercano al hueco.
+            float min = alongX ? p.Min.Z : p.Min.X, max = alongX ? p.Max.Z : p.Max.X;
+            var own = BoxOf(definition, placement) ?? new Aabb(center, center);
+            float ownMin = alongX ? own.Min.Z : own.Min.X, ownMax = alongX ? own.Max.Z : own.Max.X;
+            side = ownMax < min ? 1 : ownMin > max ? -1 : ePerp >= (min + max) / 2 ? 1 : -1;
+        }
+        return (pin.Component, alongX, MathF.Sign(run), side, c, alongX ? s.Pos.X : s.Pos.Z, alongX ? e.Pos.X : e.Pos.Z, ePerp, to.Pin?.Component);
     }
 
     /// <summary>Dónde nace el extremo, hacia dónde sale y lo que le falta para dejar atrás la caja de su propia pieza si sale de lado (el borne de una fuente, hundido en su carcasa).</summary>

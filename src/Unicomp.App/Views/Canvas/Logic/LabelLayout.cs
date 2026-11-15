@@ -45,17 +45,30 @@ internal static class LabelLayout
         }
     }
 
+    /// <summary>Lo más que un rótulo se aparta de lado de su sitio, en anchos de rótulo.</summary>
+    public const int MaxSideSteps = 2;
+
+    /// <summary>Lo más que sube un rótulo sin paso de pines (una referencia), en altos de rótulo.</summary>
+    public const int MaxLooseLevels = 2;
+
     public static IReadOnlyList<PlacedLabel> Place(IReadOnlyList<LabelCandidate> labels, Vector2 viewport)
     {
         var placed = new List<PlacedLabel>();
         foreach (var label in labels.OrderByDescending(l => l.Priority))
         {
             var direction = label.Outward.LengthSquared() > 1e-6f ? Vector2.Normalize(label.Outward) : Vector2.Zero;
-            int levels = direction == Vector2.Zero ? 0 : Math.Clamp((int)MathF.Ceiling(label.Size.X / MathF.Max(1, label.Spacing)), 2, 12);
+            // Los pines de un header (con paso) se escalonan lo que haga falta; una referencia, como mucho unos rótulos: más arriba ya no se sabe de qué pieza es.
+            int levels = direction == Vector2.Zero ? 0 : label.Spacing > 0 ? Math.Clamp((int)MathF.Ceiling(label.Size.X / label.Spacing), 2, 12) : MaxLooseLevels;
             float step = MathF.Abs(direction.X) * label.Size.X + MathF.Abs(direction.Y) * label.Size.Y + 2;
-            for (int level = 0; level <= levels; level++)
+            // De lado: con el sitio de fuera ocupado o fuera de la imagen, el rótulo busca el lado libre antes de ocultarse.
+            var side = new Vector2(-direction.Y, direction.X);
+            float sideStep = MathF.Abs(side.X) * label.Size.X + MathF.Abs(side.Y) * label.Size.Y + 2;
+            // De lado, como mucho dos pasos: más lejos caería sobre otra pieza y diría que es suyo.
+            var offsets = Enumerable.Range(0, levels + 1).SelectMany(level => level == 0 ? [Vector2.Zero]
+                : level <= MaxSideSteps ? new[] { direction * (step * level), side * (sideStep * level), -side * (sideStep * level) } : [direction * (step * level)]);
+            foreach (var offset in offsets)
             {
-                var center = label.Center + direction * (step * level);
+                var center = label.Center + offset;
                 var rect = new LabelRect(center.X - label.Size.X / 2, center.Y - label.Size.Y / 2, label.Size.X, label.Size.Y);
                 if (rect.Left < 0 || rect.Top < 0 || rect.Left + rect.Width > viewport.X || rect.Top + rect.Height > viewport.Y) continue;
                 var padded = new LabelRect(rect.Left - 1, rect.Top - 1, rect.Width + 2, rect.Height + 2);
