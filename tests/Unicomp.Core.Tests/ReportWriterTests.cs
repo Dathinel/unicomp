@@ -17,6 +17,7 @@ public class ReportWriterTests
         PerspectivePng = [4, 5],
         SchematicSvg = "<?xml version=\"1.0\"?>\n<svg viewBox=\"0 0 10 10\"><rect width=\"10\" height=\"10\"/></svg>",
         Materials = new ReportTable(["Material", "Cantidad"], [["Resistencia 330 Ω", "1"]]),
+        Connections = new ReportTable(ConnectionTable.Header, [["c1", "V1.+", "c10", "5 V", "rojo", "12,5"]]),
         Measurements = new ReportTable(["Puntos", "Lectura"], [["c1 — c2", "5,00 V"]]),
         ScopeCaptures = [[9, 9]],
         Warnings = ["LED1 sin resistencia — se quema"],
@@ -84,7 +85,7 @@ public class ReportWriterTests
     public void Informe_Escribe_Todas_Las_Secciones()
     {
         string html = ReportWriter.ToHtml(Sample());
-        foreach (string section in new[] { "<h2>Montaje</h2>", "<h2>Esquema</h2>", "<h2>Lista de materiales</h2>", "<h2>Medidas</h2>", "<h2>Osciloscopio</h2>", "<h2>Avisos pendientes</h2>", "<h2>Guía</h2>", "<h2>Notas</h2>" })
+        foreach (string section in new[] { "<h2>Montaje</h2>", "<h2>Esquema</h2>", "<h2>Lista de materiales</h2>", "<h2>Tabla de conexiones</h2>", "<h2>Medidas</h2>", "<h2>Osciloscopio</h2>", "<h2>Avisos pendientes</h2>", "<h2>Guía</h2>", "<h2>Notas</h2>" })
         {
             Assert.Contains(section, html);
         }
@@ -108,6 +109,23 @@ public class ReportWriterTests
         {
             Assert.DoesNotContain(section, html);
         }
+    }
+
+    [Fact]
+    public void Connection_table_is_optional_and_escapes_its_cells()
+    {
+        var model = Sample();
+        model.Connections = new ReportTable(ConnectionTable.Header, [["c<1>", "U1.\"+\"", "Placa 2 · a10", "A&B", "rojo", "12,5"]]);
+        model.Sections = ReportSections.Connections;
+        string html = ReportWriter.ToHtml(model);
+        Assert.Contains("<h2>Tabla de conexiones</h2>", html);
+        Assert.Contains("<th>Largo estimado (cm)</th>", html);
+        Assert.Contains("<td>c&lt;1&gt;</td><td>U1.&quot;+&quot;</td><td>Placa 2 · a10</td><td>A&amp;B</td>", html);
+        model.Sections = ReportSections.Materials;
+        Assert.DoesNotContain("Tabla de conexiones", ReportWriter.ToHtml(model));
+        model.Sections = ReportSections.Connections;
+        model.Connections = ConnectionTable.ForReport([]);
+        Assert.Contains("El montaje no tiene conexiones.", ReportWriter.ToHtml(model));
     }
 
     [Fact]

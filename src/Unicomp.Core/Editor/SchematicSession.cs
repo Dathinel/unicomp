@@ -302,6 +302,7 @@ public sealed class SchematicSession(EditorSession editor)
 
     private void Select(string? reference)
     {
+        editor.ClearConnectionSelection();
         _selectedReference = reference;
         _selection = reference is null ? [] : [reference];
     }
@@ -309,6 +310,7 @@ public sealed class SchematicSession(EditorSession editor)
     // El cable elegido tiñe su red también en el 3D: ese cambio no pasa por Views, así que se avisa al editor.
     private void SetWire(string? wireId, PinRef? port = null)
     {
+        editor.ClearConnectionSelection();
         if (wireId == _selectedWire && port == _selectedPort) return;
         _selectedPort = port;
         _selectedWire = wireId;

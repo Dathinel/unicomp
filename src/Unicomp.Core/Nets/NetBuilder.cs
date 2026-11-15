@@ -39,6 +39,8 @@ public sealed class NetBuilder(BoardSet? board, PinIdentity? identity = null)
 
     public bool Connected(PinRef a, PinRef b) => _uf.Same(Key(Terminal.Of(a)), Key(Terminal.Of(b)));
 
+    public bool Connected(Terminal a, Terminal b) => _uf.Same(Key(a), Key(b));
+
     /// <summary>Pines que comparten red con el terminal (ninguno si el hueco está libre).</summary>
     public IEnumerable<PinRef> PinsOf(Terminal t)
     {

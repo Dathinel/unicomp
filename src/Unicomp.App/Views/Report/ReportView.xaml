@@ -21,6 +21,7 @@
                 <CheckBox x:Name="PerspectiveBox" Content="Montaje, en perspectiva" Checked="OnSectionChanged" Unchecked="OnSectionChanged" />
                 <CheckBox x:Name="SchematicBox" Content="Esquema" Checked="OnSectionChanged" Unchecked="OnSectionChanged" />
                 <CheckBox x:Name="MaterialsBox" Content="Lista de materiales" Checked="OnSectionChanged" Unchecked="OnSectionChanged" />
+                <CheckBox x:Name="ConnectionsBox" Content="Tabla de conexiones" Checked="OnSectionChanged" Unchecked="OnSectionChanged" />
                 <CheckBox x:Name="MeasurementsBox" Content="Medidas" Checked="OnSectionChanged" Unchecked="OnSectionChanged" />
                 <CheckBox x:Name="ScopeBox" Content="Capturas del osciloscopio" Checked="OnSectionChanged" Unchecked="OnSectionChanged" />
                 <CheckBox x:Name="WarningsBox" Content="Avisos pendientes" Checked="OnSectionChanged" Unchecked="OnSectionChanged" />

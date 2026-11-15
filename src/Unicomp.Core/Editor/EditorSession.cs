@@ -73,6 +73,7 @@ public sealed class EditorSession
     public IReadOnlyList<string> Selection => _selection;
     private List<string> _selection = [];
     public string? SelectedWire { get; private set; }
+    public Terminal? SelectedConnection { get; private set; }
     public Terminal? WireStart { get; private set; }
     public string WireColor { get; set; } = WireColors.Default;
     /// <summary>Forma de los cables nuevos; null deja elegir a <see cref="Layout3D.Layout3D.DefaultShape"/> (puente si es corto de hueco a hueco).</summary>
@@ -499,6 +500,7 @@ public sealed class EditorSession
     /// <summary>Ctrl+clic: la pieza bajo el rayo entra en la selección o sale de ella; los cables no se multiseleccionan.</summary>
     public void ToggleSelect(Ray ray)
     {
+        ClearConnectionSelection();
         if (Pick(ray) is not { } reference) return;
         if (!_selection.Remove(reference)) _selection.Add(reference);
         Selected = _selection.Count > 0 ? _selection[^1] : null;
@@ -510,6 +512,7 @@ public sealed class EditorSession
     /// <summary>Ctrl+A: todas las piezas colocadas.</summary>
     public void SelectAll()
     {
+        ClearConnectionSelection();
         _selection = Views.Layout.Placements.Select(p => p.Reference).ToList();
         Selected = _selection.Count > 0 ? _selection[^1] : null;
         SelectedWire = null;
@@ -518,6 +521,7 @@ public sealed class EditorSession
 
     private void Select(string? reference)
     {
+        ClearConnectionSelection();
         Selected = reference;
         _selection = reference is null ? [] : [reference];
     }
@@ -817,26 +821,45 @@ public sealed class EditorSession
     public IEnumerable<SceneWire> Wires()
     {
         var net = HighlightedNet();
-        var nets = net.Count == 0 ? null : AutoPlace3D.Nets(Views.Circuit, Views.Layout, _catalog);
+        var nets = net.Count == 0 && SelectedConnection is null ? null : AutoPlace3D.Nets(Views.Circuit, Views.Layout, _catalog);
         foreach (var w in Views.Layout.Wires)
             if (AutoPlace3D.Route(w, Views.Circuit, Views.Layout, _catalog) is { } route)
             {
                 // Durante el arrastre la ruta sale de la copia viva de vértices (D3); los extremos se re-resuelven siempre.
                 if (VertexDrag is { } vd && vd.WireId == w.Id && _vertexDragPoints is { } dpts)
                     route = new WireRoute(route.Shape, [route.Start, ..dpts, route.End]);
-                yield return new SceneWire(w.Id, route, w.Color ?? WireColors.Default, w.Id == SelectedWire, nets is not null && nets.PinsOf(w.A).Any(net.Contains));
+                yield return new SceneWire(w.Id, route, w.Color ?? WireColors.Default, w.Id == SelectedWire,
+                    nets is not null && (nets.PinsOf(w.A).Any(net.Contains) || SelectedConnection is { } terminal && nets.Connected(terminal, w.A)));
             }
     }
 
-    /// <summary>Pines de la red del cable seleccionado en el esquema y del seleccionado en el 3D: las dos vistas la tiñen de NetHighlight; vacío sin cable seleccionado.</summary>
+    /// <summary>Pines de la red elegida en la tabla o en cualquiera de las dos vistas: las dos la tiñen de NetHighlight.</summary>
     public IReadOnlySet<PinRef> HighlightedNet()
     {
         var pins = new HashSet<PinRef>();
+        if (SelectedConnection is { } terminal)
+        {
+            var identity = new PinIdentity(Views.Circuit, _catalog);
+            pins.UnionWith(AutoPlace3D.Nets(Views.Circuit, Views.Layout, _catalog).PinsOf(terminal));
+            if (terminal.Pin is { } pin) pins.Add(identity.Of(pin));
+            foreach (var net in Views.Circuit.Nets())
+                if (net.Pins.Any(p => pins.Contains(identity.Of(p)))) pins.UnionWith(net.Pins.Select(identity.Of));
+            return pins;
+        }
         if (Schematic.SelectedWire is { } id && Views.Circuit.Wires.FirstOrDefault(w => w.Id == id) is { } logical)
             pins.UnionWith(Views.Circuit.Nets().FirstOrDefault(n => n.Pins.Contains(logical.A))?.Pins ?? [logical.A, logical.B]);
         if (SelectedWire is { } layoutId && Views.Layout.Wires.FirstOrDefault(w => w.Id == layoutId) is { } physical)
             pins.UnionWith(AutoPlace3D.Nets(Views.Circuit, Views.Layout, _catalog).PinsOf(physical.A));
         return pins;
+    }
+
+    /// <summary>Marcas para las patas y el terminal elegidos en la tabla, incluso si la red no tiene cable.</summary>
+    public IEnumerable<Vec3> ConnectionMarkers()
+    {
+        if (SelectedConnection is not { } terminal) yield break;
+        var marked = new HashSet<Vec3>();
+        foreach (var target in HighlightedNet().Select(Terminal.Of).Append(terminal))
+            if (TerminalPosition(target) is { } position && marked.Add(position)) yield return position;
     }
 
     /// <summary>Un icono por componente con aviso, 6 mm sobre su caja; varios avisos de la misma pieza van en un solo texto con la severidad mayor.</summary>
@@ -1326,6 +1349,7 @@ public sealed class EditorSession
 
     private void AfterHistory()
     {
+        ClearConnectionSelection();
         Notice = Views.Notice;
         _selection.RemoveAll(r => Views.Layout.PlacementOf(r) is null);
         if (Selected is { } s && !_selection.Contains(s)) Selected = _selection.Count > 0 ? _selection[^1] : null;
@@ -1439,6 +1463,23 @@ public sealed class EditorSession
     {
         SelectedWire = wireId is { } id && Views.Layout.Wires.Any(w => w.Id == id) ? id : null;
         Select(null);
+        Revision++;
+    }
+
+    /// <summary>Selecciona la red de una fila sin editar el montaje ni añadir un paso a deshacer.</summary>
+    public void SelectConnection(Terminal terminal)
+    {
+        Select(null);
+        SelectedWire = null;
+        Schematic.SelectReference(null);
+        SelectedConnection = terminal;
+        Revision++;
+    }
+
+    internal void ClearConnectionSelection()
+    {
+        if (SelectedConnection is null) return;
+        SelectedConnection = null;
         Revision++;
     }
 }

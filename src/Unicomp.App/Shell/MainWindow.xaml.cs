@@ -211,7 +211,7 @@ internal sealed partial class MainWindow : Window, IShellHost, IDisposable
         }
 
         // El catálogo se adjunta tras el primer cuadro (FinishStartup).
-        foreach (IEditorView view in new IEditorView[] { Canvas, Inspector, Guide, Warnings, Bench })
+        foreach (IEditorView view in new IEditorView[] { Canvas, Inspector, Guide, Warnings, Connections, Bench })
         {
             view.Attach(_services);
         }
@@ -233,6 +233,7 @@ internal sealed partial class MainWindow : Window, IShellHost, IDisposable
         RefreshAnalysis();
         UiTask.Run(session.Analysis); // Si el cálculo de avisos falla, llega al informe de fallos en vez de perderse.
         Inspector.Refresh(Canvas.ShowingSchematic);
+        Connections.Refresh();
         Bench.Refresh();
         CountText.Text = session.Status;
         HintText.Text = hint ?? session.Notice ?? "";
@@ -448,6 +449,7 @@ internal sealed partial class MainWindow : Window, IShellHost, IDisposable
         Inspector.Visibility = tab == "inspector" ? Visibility.Visible : Visibility.Collapsed;
         Guide.Visibility = tab == "guia" ? Visibility.Visible : Visibility.Collapsed;
         Warnings.Visibility = tab == "avisos" ? Visibility.Visible : Visibility.Collapsed;
+        Connections.Visibility = tab == "conexiones" ? Visibility.Visible : Visibility.Collapsed;
         _settings.Current.RightPanelTab = tab;
     }
 

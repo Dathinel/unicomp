@@ -691,6 +691,8 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
         // La tira bajo el ratón: verde si lo que se hace vale ahí, roja si ya está en la red de origen o el fantasma no cabe.
         var hoverColor = ThemeResources.Vector(session.HoverBlocked ? "WarningErrorColor" : "GhostColor");
         var marks = session.HoverNet.Select(h => (Marker(session.Board.Position(h).ToNumerics(), 0.0016f, hoverColor), Vec3.Zero)).ToList();
+        foreach (var position in session.ConnectionMarkers())
+            marks.Add((Marker(position, 0.0024f, highlight), Vec3.Zero));
         if (session.WireStart is { } start && session.TerminalPosition(start) is { } p)
         {
             marks.Add((Marker(p, 0.0024f, ThemeResources.Vector("PendingColor")), Vec3.Zero));

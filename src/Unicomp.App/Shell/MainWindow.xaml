@@ -14,6 +14,7 @@
     xmlns:inspector="using:Unicomp.App.Views.Inspector"
     xmlns:guide="using:Unicomp.App.Views.Guide"
     xmlns:warnings="using:Unicomp.App.Views.Warnings"
+    xmlns:connections="using:Unicomp.App.Views.Connections"
     xmlns:bench="using:Unicomp.App.Views.Bench"
     Title="Unicomp">
 
@@ -156,16 +157,26 @@
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="*" />
                     </Grid.RowDefinitions>
-                    <Grid Style="{StaticResource PanelHeaderStyle}" Padding="0">
-                        <StackPanel x:Name="RightTabs" Orientation="Horizontal">
+                    <Grid Style="{StaticResource PanelHeaderStyle}" Padding="0" Height="Auto">
+                        <Grid x:Name="RightTabs">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
                             <RadioButton x:Name="InspectorTab" Content="Inspector" Tag="inspector" Style="{StaticResource PanelTabStyle}" Checked="OnRightTabChecked" />
-                            <RadioButton x:Name="GuideTab" Content="Guía" Tag="guia" Style="{StaticResource PanelTabStyle}" Checked="OnRightTabChecked" />
-                            <RadioButton x:Name="WarningsTab" Content="Avisos" Tag="avisos" Style="{StaticResource PanelTabStyle}" Checked="OnRightTabChecked" />
-                        </StackPanel>
+                            <RadioButton x:Name="GuideTab" Grid.Column="1" Content="Guía" Tag="guia" Style="{StaticResource PanelTabStyle}" Checked="OnRightTabChecked" />
+                            <RadioButton x:Name="WarningsTab" Grid.Row="1" Content="Avisos" Tag="avisos" Style="{StaticResource PanelTabStyle}" Checked="OnRightTabChecked" />
+                            <RadioButton x:Name="ConnectionsTab" Grid.Row="1" Grid.Column="1" Content="Conexiones" Tag="conexiones" Style="{StaticResource PanelTabStyle}" Checked="OnRightTabChecked" />
+                        </Grid>
                     </Grid>
                     <inspector:InspectorView x:Name="Inspector" Grid.Row="1" />
                     <guide:GuideView x:Name="Guide" Grid.Row="1" Visibility="Collapsed" />
                     <warnings:WarningsView x:Name="Warnings" Grid.Row="1" Visibility="Collapsed" />
+                    <connections:ConnectionsView x:Name="Connections" Grid.Row="1" Visibility="Collapsed" />
                 </Grid>
             </Border>
         </Grid>
