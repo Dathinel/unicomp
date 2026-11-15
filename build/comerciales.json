@@ -1,0 +1,89 @@
+{
+ "_": "Piezas comerciales de la prioridad 1 de diseno-mecanica.md §4, copiadas tal cual a dist\\biblioteca\\comerciales.json por exportar-biblioteca.py. Medidas en mm, fuerzas en N, masas en g. Cada tabla lleva su source; lo que no tiene ficha leída va con confidence aprox. La malla de cada talla la genera Core (Mechanics/CommercialMesh). Verificado el 15-nov-2026.",
+ "version": 1,
+ "threads": {
+  "source": "https://optimas.com/technical-resources/iso-metric-thread-proof-loads/ (As y carga de prueba 8.8 de M3 a M8); tensión de prueba 580 MPa: https://www.trfastenings.com/knowledge-base/metric-screws/screws-and-bolts-mechanical-properties",
+  "note": "Rosca gruesa ISO 261. M2 y M2,5 no salen en la tabla: As = π/4·(d − 0,9382·P)² y carga = As × 580 MPa (aprox).",
+  "rows": [
+   {"size": "M2", "d": 2, "pitch": 0.4, "stressArea": 2.07, "proofLoad88": 1200, "confidence": "aprox"},
+   {"size": "M2.5", "d": 2.5, "pitch": 0.45, "stressArea": 3.39, "proofLoad88": 1970, "confidence": "aprox"},
+   {"size": "M3", "d": 3, "pitch": 0.5, "stressArea": 5.03, "proofLoad88": 2920, "confidence": "dato"},
+   {"size": "M4", "d": 4, "pitch": 0.7, "stressArea": 8.78, "proofLoad88": 5100, "confidence": "dato"},
+   {"size": "M5", "d": 5, "pitch": 0.8, "stressArea": 14.2, "proofLoad88": 8230, "confidence": "dato"},
+   {"size": "M6", "d": 6, "pitch": 1.0, "stressArea": 20.1, "proofLoad88": 11600, "confidence": "dato"},
+   {"size": "M8", "d": 8, "pitch": 1.25, "stressArea": 36.6, "proofLoad88": 21200, "confidence": "dato"}
+  ]
+ },
+ "bolts": [
+  {"standard": "DIN 912", "equivalent": "ISO 4762", "head": "SocketCap", "materialId": "acero-8.8", "confidence": "dato",
+   "source": "https://fasten.it/norms/norm/din_en_iso_4762; largos: https://fasten.it/en/Norms/Norm/DIN%20912",
+   "note": "headDiameter = dk máx.; key = llave Allen. Largos de serie de la tabla de la norma; los que se venden en Bogotá, por verificar.",
+   "sizes": [
+    {"size": "M2", "headDiameter": 3.8, "headHeight": 2, "key": 1.5, "lengths": [4, 5, 6, 8, 10, 12, 16, 20]},
+    {"size": "M2.5", "headDiameter": 4.5, "headHeight": 2.5, "key": 2, "lengths": [5, 6, 8, 10, 12, 16, 20, 25]},
+    {"size": "M3", "headDiameter": 5.5, "headHeight": 3, "key": 2.5, "lengths": [6, 8, 10, 12, 16, 20, 25, 30]},
+    {"size": "M4", "headDiameter": 7, "headHeight": 4, "key": 3, "lengths": [8, 10, 12, 16, 20, 25, 30, 35, 40]},
+    {"size": "M5", "headDiameter": 8.5, "headHeight": 5, "key": 4, "lengths": [10, 12, 16, 20, 25, 30, 35, 40, 50]},
+    {"size": "M6", "headDiameter": 10, "headHeight": 6, "key": 5, "lengths": [10, 12, 16, 20, 25, 30, 35, 40, 50, 60]},
+    {"size": "M8", "headDiameter": 13, "headHeight": 8, "key": 6, "lengths": [12, 16, 20, 25, 30, 35, 40, 50, 60, 70, 80]}
+   ]},
+  {"standard": "DIN 933", "equivalent": "ISO 4017", "head": "Hex", "materialId": "acero-8.8", "confidence": "dato",
+   "source": "https://fasten.it/en/Norms/Norm/DIN%20933",
+   "note": "key = entrecaras s; headHeight = k nominal (centro del rango mín–máx). Largos de serie de la tabla de la norma (M8 incluye 60).",
+   "sizes": [
+    {"size": "M3", "headHeight": 2, "key": 5.5, "lengths": [6, 8, 10, 12, 16, 20, 25, 30]},
+    {"size": "M4", "headHeight": 2.8, "key": 7, "lengths": [8, 10, 12, 16, 20, 25, 30, 35, 40]},
+    {"size": "M5", "headHeight": 3.5, "key": 8, "lengths": [10, 12, 16, 20, 25, 30, 35, 40, 50]},
+    {"size": "M6", "headHeight": 4, "key": 10, "lengths": [10, 12, 16, 20, 25, 30, 35, 40, 50, 60]},
+    {"size": "M8", "headHeight": 5.3, "key": 13, "lengths": [10, 12, 14, 16, 20, 25, 30, 40, 50, 60]}
+   ]}
+ ],
+ "nuts": {
+  "standard": "DIN 934", "equivalent": "ISO 4032", "materialId": "acero-8.8", "confidence": "dato",
+  "source": "https://fasten.it/en/Norms/Norm/DIN%20934", "note": "key = entrecaras s; height = m máx.",
+  "sizes": [
+   {"size": "M2", "key": 4, "height": 1.6}, {"size": "M2.5", "key": 5, "height": 2}, {"size": "M3", "key": 5.5, "height": 2.4},
+   {"size": "M4", "key": 7, "height": 3.2}, {"size": "M5", "key": 8, "height": 4}, {"size": "M6", "key": 10, "height": 5.2}, {"size": "M8", "key": 13, "height": 6.5}
+  ]},
+ "washers": {
+  "standard": "DIN 125", "equivalent": "ISO 7089", "materialId": "acero-1020-hr", "confidence": "dato",
+  "source": "https://fasten.it/en/Norms/Norm/DIN%20125", "note": "inner = d1, outer = d2, thickness = h.",
+  "sizes": [
+   {"size": "M2", "inner": 2.2, "outer": 5, "thickness": 0.3}, {"size": "M2.5", "inner": 2.7, "outer": 6, "thickness": 0.5},
+   {"size": "M3", "inner": 3.2, "outer": 7, "thickness": 0.5}, {"size": "M4", "inner": 4.3, "outer": 9, "thickness": 0.8},
+   {"size": "M5", "inner": 5.3, "outer": 10, "thickness": 1}, {"size": "M6", "inner": 6.4, "outer": 12, "thickness": 1.6},
+   {"size": "M8", "inner": 8.4, "outer": 16, "thickness": 1.6}
+  ]},
+ "bearings": [
+  {"designation": "608-2Z", "bore": 8, "outer": 22, "width": 7, "c": 3450, "c0": 1370, "massGrams": 13, "confidence": "dato",
+   "source": "https://www.coolenbearings.com/skf/ball-bearings/deep-groove/608-2z"},
+  {"designation": "623-2Z", "bore": 3, "outer": 10, "width": 4, "c": 540, "c0": 180, "massGrams": 1.5, "confidence": "dato",
+   "source": "https://www.coolenbearings.com/skf/ball-bearings/deep-groove/623-2z"},
+  {"designation": "625-2Z", "bore": 5, "outer": 16, "width": 5, "c": 1140, "c0": 380, "massGrams": 5, "confidence": "dato",
+   "source": "https://www.coolenbearings.com/skf/ball-bearings/deep-groove/625-2z"},
+  {"designation": "688-2Z", "bore": 8, "outer": 16, "width": 5, "c": 1330, "c0": 570, "massGrams": 3.6, "confidence": "dato",
+   "source": "https://www.qualitybearingsonline.ca/628-8-2z-skf-miniature-deep-groove-8x16x5mm/",
+   "note": "SKF lo vende como 628/8-2Z (8 × 16 × 5). El 688-2Z de Schaeffler da C = 1260 y C0 = 590."}
+ ],
+ "magnets": {
+  "source": "https://www.supermagnete.de/eng/physical-magnet-data (Br por grado)",
+  "grades": [
+   {"grade": "N35", "brMin": 1.17, "brMax": 1.21}, {"grade": "N42", "brMin": 1.29, "brMax": 1.32},
+   {"grade": "N45", "brMin": 1.32, "brMax": 1.37}, {"grade": "N50", "brMin": 1.40, "brMax": 1.46}
+  ],
+  "discs": [
+   {"designation": "S-05-03-N", "diameter": 5, "height": 3, "grade": "N42", "adhesionN": 6.86, "shearN": 1.37, "massGrams": 0.45, "confidence": "dato",
+    "source": "https://supermagnete.de/eng/disc-magnets-neodymium/disc-magnet-5mm-3mm_S-05-03-N",
+    "note": "Es N42, no N50 como decía el diseño: la fuerza de un N50 del mismo tamaño se escala con (Br50/Br42)²."},
+   {"designation": "S-06-03-N", "diameter": 6, "height": 3, "grade": "N45", "adhesionN": 9.71, "shearN": 1.93, "massGrams": 0.64, "confidence": "dato",
+    "source": "https://supermagnete.de/eng/disc-magnets-neodymium/disc-magnet-6mm-3mm_S-06-03-N"}
+  ]},
+ "profiles": [
+  {"id": "tubo-pvc-1/2-rde13.5", "name": "Tubo PVC ½\" RDE 13,5", "shape": "Tube", "outer": 21.34, "wall": 1.58, "materialId": "pvc-presion", "confidence": "dato",
+   "source": "https://www.engineeringtoolbox.com/ASTM-D2241-pvc-sdr-pipe-d_2129.html", "note": "ASTM D2241 SDR 13,5: 0,840 in y pared mínima 0,062 in."},
+  {"id": "varilla-3", "name": "Varilla Ø 3", "shape": "Rod", "outer": 3, "wall": 0, "materialId": "acero-1020-hr", "confidence": "dato", "source": "medido (sección nominal)"},
+  {"id": "varilla-4", "name": "Varilla Ø 4", "shape": "Rod", "outer": 4, "wall": 0, "materialId": "acero-1020-hr", "confidence": "dato", "source": "medido (sección nominal)"},
+  {"id": "varilla-8", "name": "Varilla Ø 8", "shape": "Rod", "outer": 8, "wall": 0, "materialId": "acero-1045-cd", "confidence": "dato", "source": "medido (sección nominal)"},
+  {"id": "pincho-3", "name": "Pincho de bambú Ø 3", "shape": "Rod", "outer": 3, "wall": 0, "materialId": "bambu-pincho", "confidence": "aprox", "source": "medido (sección nominal)"}
+ ]
+}
