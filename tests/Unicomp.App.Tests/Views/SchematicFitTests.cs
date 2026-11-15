@@ -49,4 +49,16 @@ public sealed class SchematicFitTests
     [Fact]
     public void A_tiny_viewer_never_goes_under_the_minimum_zoom() =>
         Assert.Equal(SchematicFit.MinZoom, SchematicFit.Compute(0, 0, 100, 100, 50, 50).Zoom);
+
+    [Theory]
+    [InlineData(6f)]
+    [InlineData(14f)]
+    [InlineData(24f)]
+    [InlineData(48f)]
+    public void The_value_fits_under_its_reference_at_any_zoom(float zoom)
+    {
+        // El valor va media unidad bajo la referencia (SchematicDrawing): la letra de la referencia (12 px de fábrica) no puede ser más alta que esa media unidad.
+        Assert.True(SchematicFit.TextSize(12, zoom) <= 0.5 * zoom);
+        Assert.Equal(12, SchematicFit.TextSize(12, SchematicFit.DefaultZoom));
+    }
 }

@@ -56,7 +56,7 @@ public sealed class Piecewise((double Time, double Value)[] points) : Waveform
         if (points.Length == 0) return 0;
         if (t <= points[0].Time) return points[0].Value;
         if (t > points[^1].Time) return points[^1].Value;
-        // Primer Ã­ndice con Time >= t (hi) y su anterior: una onda de archivo trae miles de puntos y se consulta en cada paso.
+        // Primer índice con Time >= t (hi) y su anterior: una onda de archivo trae miles de puntos y se consulta en cada paso.
         int lo = 0, hi = points.Length - 1;
         while (hi - lo > 1)
         {

@@ -292,6 +292,7 @@ internal sealed partial class MainWindow
             case "file.close": UiTask.Run(CloseDocumentAsync()); break;
             case "file.exportPng": UiTask.Run(ExportPngAsync()); break;
             case "file.exportSvg": UiTask.Run(ExportSvgAsync()); break;
+            case "file.exportSchematicPng": UiTask.Run(ExportSchematicPngAsync()); break;
             case "file.exportBom": UiTask.Run(ExportBomAsync()); break;
             case "file.exportMeasurements": UiTask.Run(ExportMeasurementsAsync()); break;
             case "file.exportScopeCsv": UiTask.Run(ExportScopeCsvAsync()); break;
@@ -339,6 +340,18 @@ internal sealed partial class MainWindow
                     0 => "Esquema ya ordenado: nada se pisa.",
                     1 => "Esquema ordenado: 1 símbolo o cable recolocado; el resto no se toca (Ctrl+Z lo deshace).",
                     _ => $"Esquema ordenado: {arranged} símbolos o cables recolocados; el resto no se toca (Ctrl+Z lo deshace).",
+                });
+                break;
+            case "edit.relayout":
+                session.Schematic.Relayout();
+                Refresh("Esquema ordenado entero por flujo de señal; mientras no muevas nada a mano se reordena solo al cambiar el circuito (Ctrl+Z lo deshace).");
+                break;
+            case "edit.allPins":
+                Refresh(session.Schematic.ToggleAllPins() switch
+                {
+                    true => "El módulo enseña solo los pines cableados.",
+                    false => "El módulo enseña todos sus pines.",
+                    _ => "Selecciona en el esquema un módulo, un integrado o un conector.",
                 });
                 break;
             case "edit.sheet": OpenSelectedSheet(); break;
@@ -397,6 +410,7 @@ internal sealed partial class MainWindow
             case "view.layerLabels": ToggleLayer(AppSettings.LayerLabels, "etiquetas"); break;
             case "view.layerWarnings": ToggleLayer(AppSettings.LayerWarnings, "avisos"); break;
             case "view.layerGuide": ToggleLayer(AppSettings.LayerGuide, "marcadores de guía"); break;
+            case "view.layerLive": ToggleLayer(AppSettings.LayerLive, "tensiones y corrientes"); break;
             case "view.presentation":
                 _settings.Current.Presentation = !_settings.Current.Presentation;
                 ApplyAppearance();

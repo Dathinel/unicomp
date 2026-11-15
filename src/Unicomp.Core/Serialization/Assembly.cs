@@ -23,7 +23,7 @@ public sealed class Assembly
     public int GuideStep { get; set; }
     public Circuit.Circuit Circuit { get; init; } = new();
     public Layout3D.Layout3D Layout3D { get; init; } = new();
-    public Schematic.Schematic Schematic { get; init; } = new();
+    public Schematic.Schematic Schematic { get; init; } = new() { Manual = false };
     // Con init, el generador deja null lo que falte en el JSON (un v1 no trae medidas): set conserva la lista vacía.
     public List<NotedMeasurement> Measurements { get; set; } = [];
 }
@@ -52,6 +52,8 @@ public static class AssemblyJson
             if (value is null) throw new JsonException($"montaje.json: «{name}» no puede ser null.");
             if (value is IEnumerable<object?> items && items.Contains(null)) throw new JsonException($"montaje.json: «{name}» trae un elemento null.");
         }
+        // Sin símbolos no hay nada colocado a mano que respetar (D-012).
+        if (a.Schematic!.Symbols.Count == 0) a.Schematic.Manual = false;
         a.Version = FormatVersion.Current;
         return a;
     }

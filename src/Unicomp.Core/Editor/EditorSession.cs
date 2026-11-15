@@ -706,8 +706,7 @@ public sealed class EditorSession
                 break;
             case EditorMode.Measure:
                 if (TerminalAt(ray) is not { } probe) return;
-                if (ProbeA is null || ProbeB is not null) (ProbeA, ProbeB) = (probe, null);
-                else ProbeB = probe;
+                Probe(probe);
                 break;
             case EditorMode.Select:
                 // El icono de aviso flota sobre la pieza, fuera de su caja: pulsarlo la selecciona.
@@ -849,6 +848,13 @@ public sealed class EditorSession
             float top = _catalog.Find(Views.Circuit.Component(group.Key).DefinitionId)?.Bounds?.Max.Y ?? 0.01f;
             yield return new WarningIcon(group.Key, p.Position.ToNumerics() + new Vec3(0, top + 0.006f, 0), string.Join(" · ", group.Select(w => w.Message)), group.Max(w => w.Severity));
         }
+    }
+
+    /// <summary>Pone una punta del multímetro: la primera (+) y luego la segunda (−); con las dos puestas, empieza de nuevo. La usan el 3D y el esquema.</summary>
+    public void Probe(Terminal terminal)
+    {
+        if (ProbeA is null || ProbeB is not null) (ProbeA, ProbeB) = (terminal, null);
+        else ProbeB = terminal;
     }
 
     private WarningIcon? WarningIconAt(Ray ray) => WarningIcons().FirstOrDefault(w => ray.DistanceTo(w.Position) < 0.004f);

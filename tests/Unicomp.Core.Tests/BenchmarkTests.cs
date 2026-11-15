@@ -51,6 +51,25 @@ public class BenchmarkTests(ITestOutputHelper output)
         return clock.Elapsed.TotalMilliseconds * 1000 / repeats;
     }
 
+    /// <summary>D-012: sin nada colocado a mano, cada cambio del circuito reordena el esquema entero en el hilo de la interfaz. Lo que cuesta con la estación (28 piezas, 58 cables lógicos).</summary>
+    [Fact]
+    public void Coste_de_reordenar_el_esquema_de_la_estacion()
+    {
+        var catalog = StationCircuit.Catalog();
+        var circuit = StationCircuit.Build();
+        var schematic = new Schematic.Schematic();
+        void Relayout() => Schematic.AutoLayoutSchematic.Relayout(circuit, schematic, catalog);
+        var ms = MicrosecondsEach(Relayout, 20) / 1000;
+        var before = GC.GetAllocatedBytesForCurrentThread();
+        Relayout();
+        var megabytes = (GC.GetAllocatedBytesForCurrentThread() - before) / 1048576.0;
+        output.WriteLine($"[Core Debug, estación] reordenar el esquema {ms:0.0} ms y {megabytes:0.0} MB por cambio del circuito");
+        // En Debug y con las demás pruebas en paralelo ronda los 90 ms (unos 20 en Release): el margen solo caza una regresión grande.
+        Assert.True(ms < 400, $"Reordenar el esquema tarda {ms:0.0} ms (margen: 400 ms)");
+        // Cada búsqueda de camino reservaba dos tablas del tamaño de la rejilla: 16 MB de basura por edición.
+        Assert.True(megabytes < 6, $"Reordenar el esquema reserva {megabytes:0.0} MB (margen: 6 MB)");
+    }
+
     [Fact]
     public void Coste_de_edicion_3D_completa_con_20_piezas_y_30_cables()
     {
@@ -91,7 +110,7 @@ public class BenchmarkTests(ITestOutputHelper output)
         output.WriteLine($"[Core Debug, catálogo real, 20 piezas y 30 cables] edición 3D al montar {buildMs:0.00} ms (10 montajes, 50 ediciones cada uno) · Place3D {moveMs:0.00} ms (100 movimientos)");
         Assert.Equal(20, views.Circuit.Components.Count);
         Assert.Equal(30, views.Layout.Wires.Count);
-        Assert.Equal(views.Circuit.Wires.Count, views.Schematic.Wires.Count);
+        Assert.Empty(views.PendingConnections());
         Assert.True(buildMs < 20, $"La edición 3D al montar tarda {buildMs:0.00} ms (margen: 20 ms)");
         Assert.True(moveMs < 20, $"Place3D tarda {moveMs:0.00} ms (margen: 20 ms)");
     }

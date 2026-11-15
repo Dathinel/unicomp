@@ -28,6 +28,7 @@
                 <MenuFlyoutItem Text="Ficha…" Tag="edit.sheet" Click="OnActionClick" />
                 <MenuFlyoutItem Text="Ver en esquema" Tag="edit.viewInSchematic" Click="OnActionClick" />
                 <MenuFlyoutItem Text="Ver en montaje" Tag="edit.viewInAssembly" Click="OnActionClick" />
+                <MenuFlyoutItem Text="Caja completa o compacta" Tag="edit.allPins" Click="OnActionClick" />
                 <MenuFlyoutSeparator />
                 <MenuFlyoutItem Text="Borrar" Tag="edit.delete" Click="OnActionClick" />
             </MenuFlyout>
@@ -120,6 +121,7 @@
                                 <MenuFlyoutItem Text="Etiquetas" Tag="view.layerLabels" Click="OnActionClick" />
                                 <MenuFlyoutItem Text="Avisos" Tag="view.layerWarnings" Click="OnActionClick" />
                                 <MenuFlyoutItem Text="Marcadores de guía" Tag="view.layerGuide" Click="OnActionClick" />
+                                <MenuFlyoutItem Text="Tensiones y corrientes" Tag="view.layerLive" Click="OnActionClick" />
                             </MenuFlyout>
                         </Button.Flyout>
                     </Button>

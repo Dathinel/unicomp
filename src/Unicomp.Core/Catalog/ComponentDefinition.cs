@@ -15,7 +15,8 @@ public enum ElectricalModel
     None, Wire, Resistor, Capacitor, Inductor, Supply, Diode, Led, Bjt, Mosfet, Switch, Potentiometer, Relay, Motor, Fuse, Microcontroller, Module,
 }
 
-public enum SymbolKind { Resistor, Capacitor, Led, Diode, Switch, Source, Ic, Module }
+/// <summary>OpAmp: un triángulo por canal (operacional o comparador doble en DIP-8). Thermistor y Ldr: resistencia con su marca. Potentiometer: resistencia con cursor (el segundo pin). Connector: tira de pines numerados.</summary>
+public enum SymbolKind { Resistor, Capacitor, Led, Diode, Switch, Source, Ic, Module, OpAmp, Thermistor, Ldr, Potentiometer, Connector }
 
 public enum Package { Other, Dip }
 

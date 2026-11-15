@@ -24,11 +24,49 @@ public sealed class CircuitViews(ComponentCatalog catalog, Assembly assembly)
         {
             if (_schematicPending)
             {
-                AutoLayoutSchematic.Fill(Circuit, Assembly.Schematic, Catalog);
+                FillSchematic(true);
                 _schematicPending = false;
             }
             return Assembly.Schematic;
         }
+    }
+
+    private string? _laidOut;
+    private List<PinRef> _reveal = [];
+
+    /// <summary>Pines que el esquema debe enseñar aunque no tengan cable (los del paso de la guía, las puntas del multímetro): la caja compacta que los escondía los añade, y así se ven y se pueden cablear desde el esquema.</summary>
+    public void Reveal(IEnumerable<PinRef> pins)
+    {
+        ArgumentNullException.ThrowIfNull(pins);
+        var wanted = pins.Where(p => Circuit.Components.Any(c => c.Reference == p.Component)).Distinct().ToList();
+        if (wanted.SequenceEqual(_reveal)) return;
+        _reveal = wanted;
+        _schematicPending = true;
+    }
+
+    /// <summary>D-012: mientras el alumno no haya colocado nada a mano en el esquema, cada cambio del circuito lo ordena entero de nuevo (montando en 3D pieza a pieza sale igual de legible que de golpe); después, solo se rellena lo que falte.</summary>
+    private void FillSchematic(bool routeWires)
+    {
+        if (!Assembly.Schematic.Manual && routeWires)
+        {
+            var signature = string.Join('|', Circuit.Components.Select(c => $"{c.Reference}:{c.DefinitionId}:{c.Value}").Concat(Circuit.Wires.Select(w => $"{w.A}-{w.B}")).Concat(_reveal.Select(p => p.ToString())));
+            if (signature != _laidOut)
+            {
+                AutoLayoutSchematic.Relayout(Circuit, Assembly.Schematic, Catalog, _reveal);
+                _laidOut = signature;
+                return;
+            }
+        }
+        AutoLayoutSchematic.Fill(Circuit, Assembly.Schematic, Catalog, routeWires, _reveal);
+    }
+
+    /// <summary>El alumno está editando en el esquema: a partir de aquí no se reordena solo (D-012).</summary>
+    private void KeepSchematic() => Schematic.Manual = true;
+
+    private void Arrange(SymbolPlacement symbol)
+    {
+        KeepSchematic();
+        Schematic.Place(symbol);
     }
     /// <summary>Lo que puede retener el historial de deshacer, en caracteres de instantánea (unos 200 MB): miles de pasos de un montaje corriente, y un tope si el montaje carga con una tabla de señal grande.</summary>
     public const long HistoryBudget = 100_000_000;
@@ -57,7 +95,7 @@ public sealed class CircuitViews(ComponentCatalog catalog, Assembly assembly)
         Edit($"colocar {reference}", anchor3D is not null, () =>
         {
             Circuit.Components.Add(new ComponentInstance(reference, definitionId, value));
-            if (schematicPosition is { } p) Schematic.Place(new SymbolPlacement(reference, p));
+            if (schematicPosition is { } p) Arrange(new SymbolPlacement(reference, p));
             if (anchor3D is { } h && def.Footprint is not null) Plug(reference, h, rotation3D);
             else if (free3D is { } at) Layout.Place(new Layout3D.Placement(reference, at, rotation3D));
             else if (def.Footprint is null) Layout.Place(Layout3D.AutoPlace3D.FreeStanding(def, reference, Circuit, Layout, Catalog, rotation3D));
@@ -65,8 +103,9 @@ public sealed class CircuitViews(ComponentCatalog catalog, Assembly assembly)
         return reference;
     }
 
-    public void RemoveComponent(string reference) => Edit($"quitar {reference}", false, () =>
+    public void RemoveComponent(string reference, bool fromSchematic = false) => Edit($"quitar {reference}", false, () =>
     {
+        if (fromSchematic) KeepSchematic();
         var wires = Circuit.Wires.Where(w => w.A.Component == reference || w.B.Component == reference).Select(w => w.Id).ToHashSet();
         Circuit.Remove(reference);
         Layout.Remove(reference);
@@ -78,28 +117,46 @@ public sealed class CircuitViews(ComponentCatalog catalog, Assembly assembly)
     });
 
     /// <summary>Quita varias piezas (la multiselección) en un solo paso de deshacer.</summary>
-    public void RemoveComponents(IReadOnlyCollection<string> references)
+    public void RemoveComponents(IReadOnlyCollection<string> references, bool fromSchematic = false)
     {
         ArgumentNullException.ThrowIfNull(references);
-        Group(references.Count == 1 ? $"quitar {references.First()}" : $"quitar {references.Count} piezas", () => { foreach (var r in references) RemoveComponent(r); });
+        Group(references.Count == 1 ? $"quitar {references.First()}" : $"quitar {references.Count} piezas", () => { foreach (var r in references) RemoveComponent(r, fromSchematic); });
     }
 
-    /// <summary>Desde el esquema: cable lógico pin a pin; el 3D tiende uno recto.</summary>
-    public Wire Connect(PinRef a, PinRef b, string? color = null)
+    /// <summary>Cable lógico pin a pin; el 3D tiende uno recto. fromSchematic: lo cableó el alumno en el esquema, que desde ese paso deja de reordenarse solo (D-012); va dentro del paso para que deshacer lo devuelva.</summary>
+    public Wire Connect(PinRef a, PinRef b, string? color = null, bool fromSchematic = false)
     {
         Wire? wire = null;
         // El Circuit guarda el nombre de catálogo: «D1.anodo» entra como D1.A.
         var identity = new PinIdentity(Circuit, Catalog);
         (a, b) = (identity.Of(a), identity.Of(b));
-        Edit($"conectar {a} con {b}", false, () => wire = Circuit.Connect(a, b, color));
+        Edit($"conectar {a} con {b}", false, () =>
+        {
+            if (fromSchematic) KeepSchematic();
+            wire = Circuit.Connect(a, b, color);
+        });
         return wire!;
     }
 
     /// <summary>Desde el esquema: quita el cable lógico y su cable 3D; si la protoboard sigue uniendo los pines, el cable vuelve.</summary>
-    public void Disconnect(string circuitWireId) => Edit($"quitar el cable {circuitWireId}", false, () =>
+    public void Disconnect(string circuitWireId, bool fromSchematic = false) => Edit($"quitar el cable {circuitWireId}", false, () =>
     {
+        if (fromSchematic) KeepSchematic();
         Circuit.Wires.RemoveAll(w => w.Id == circuitWireId);
         Layout.Wires.RemoveAll(w => w.CircuitWireId == circuitWireId);
+    });
+
+    /// <summary>Desde el esquema, sobre el símbolo de masa o alimentación de un pin: lo suelta de su red (sus cables lógicos y los 3D que nacieron de ellos) y deja unidos entre sí los pines que colgaban de él.</summary>
+    public void DetachPin(PinRef pin) => Edit($"desconectar {pin}", false, () =>
+    {
+        KeepSchematic();
+        var wires = Circuit.Wires.Where(w => w.A == pin || w.B == pin).ToList();
+        var ids = wires.Select(w => w.Id).ToHashSet();
+        var others = wires.Select(w => w.A == pin ? w.B : w.A).Distinct().ToList();
+        Circuit.Wires.RemoveAll(w => ids.Contains(w.Id));
+        Layout.Wires.RemoveAll(w => w.CircuitWireId is { } id && ids.Contains(id));
+        for (var i = 1; i < others.Count; i++)
+            if (!Circuit.Connected(others[0], others[i])) Circuit.Connect(others[0], others[i]);
     });
 
     /// <summary>Abre o cierra un interruptor o pulsador.</summary>
@@ -114,17 +171,29 @@ public sealed class CircuitViews(ComponentCatalog catalog, Assembly assembly)
     /// <summary>Valor de la magnitud de un sensor (°C, lx, km/h…): un paso de deshacer por cambio.</summary>
     public void SetStimulus(string reference, double stimulus) => Edit($"estímulo de {reference}", false, () => Replace(reference, c => c with { Stimulus = stimulus }));
 
-    public void MoveSymbol(string reference, Point2 position) => Edit($"mover {reference}", false, visual: true, apply: () => Schematic.Place(Symbol(reference) with { Position = position }));
+    /// <summary>unit: el canal de una pieza de varios símbolos (U1:B = 1).</summary>
+    public void MoveSymbol(string reference, Point2 position, int unit = 0) => Edit($"mover {reference}", false, visual: true, apply: () => Arrange(Symbol(reference, unit) with { Position = position }));
 
     /// <summary>Referencia y valor del símbolo desplazados desde su ancla (arrastre de la etiqueta); null los devuelve al ancla.</summary>
-    public void MoveLabel(string reference, Point2? offset) => Edit($"etiqueta de {reference}", false, visual: true, apply: () => Schematic.Place(Symbol(reference) with { LabelOffset = offset }));
+    public void MoveLabel(string reference, Point2? offset, int unit = 0) => Edit($"etiqueta de {reference}", false, visual: true, apply: () => Arrange(Symbol(reference, unit) with { LabelOffset = offset }));
 
-    /// <summary>Conexiones del Circuit sin cable dibujado en el esquema (el trazado no encontró paso limpio): la vista las pinta como ratsnest discontinuo pin a pin hasta que algo se mueva u «Ordenar».</summary>
+    /// <summary>La caja de un módulo enseña solo los pines cableados (true) o todos.</summary>
+    public void SetCompact(string reference, bool compact) => Edit($"pines de {reference}", false, visual: true, apply: () => Arrange(Symbol(reference) with { Compact = compact, Shown = null }));
+
+    /// <summary>Conexiones del Circuit sin cable dibujado en el esquema (el trazado no encontró paso limpio): la vista las pinta como ratsnest discontinuo pin a pin hasta que algo se mueva u «Ordenar». Las de masa y alimentación que se dibujan con un símbolo en cada pin no cuentan.</summary>
     public IReadOnlyList<Wire> PendingConnections()
     {
         var drawn = Schematic.Wires.Select(w => w.WireId).ToHashSet();
-        return Circuit.Wires.Where(w => !drawn.Contains(w.Id)).ToList();
+        var nets = new SchematicNets(Circuit, Catalog);
+        return Circuit.Wires.Where(w => !drawn.Contains(w.Id) && !nets.IsPort(w)).ToList();
     }
+
+    /// <summary>«Ordenar todo»: coloca y traza el esquema entero de nuevo por flujo de señal, en un paso de deshacer.</summary>
+    public void RelayoutSchematic() => Edit("ordenar todo el esquema", false, visual: true, apply: () =>
+    {
+        Assembly.Schematic.Manual = false;
+        AutoLayoutSchematic.Relayout(Circuit, Assembly.Schematic, Catalog);
+    });
 
     /// <summary>Pega lo copiado del esquema con referencias nuevas (R3, R4…), los símbolos desplazados y los cables entre ellos, en un paso de deshacer; el 3D coloca lo que pueda. Devuelve las referencias nuevas en el orden del portapapeles.</summary>
     public IReadOnlyList<string> Paste(SchematicClipboard clipboard, Point2 offset, string? label = null)
@@ -138,29 +207,34 @@ public sealed class CircuitViews(ComponentCatalog catalog, Assembly assembly)
                 var reference = Circuit.NewReference(Catalog.Get(item.DefinitionId).ReferencePrefix);
                 references.Add(reference);
                 Circuit.Components.Add(new ComponentInstance(reference, item.DefinitionId, item.Value, Notes: item.Notes, LegSpan: item.LegSpan, Position: item.Cursor, Signal: item.Signal, Stimulus: item.Stimulus));
-                Schematic.Place(new SymbolPlacement(reference, new Point2(item.Position.X + offset.X, item.Position.Y + offset.Y), item.Rotation, item.Mirrored, item.LabelOffset));
+                foreach (var symbol in item.Symbols) Arrange(symbol with { Reference = reference, Position = new Point2(symbol.Position.X + offset.X, symbol.Position.Y + offset.Y) });
             }
             foreach (var w in clipboard.Wires) Circuit.Connect(new PinRef(references[w.A], w.PinA), new PinRef(references[w.B], w.PinB), w.Color);
         });
         return references;
     }
 
-    public void RotateSymbol(string reference) => Edit($"girar {reference}", false, visual: true, apply: () => Schematic.Place(Symbol(reference) with { Rotation = (Symbol(reference).Rotation + 1) % 4 }));
+    public void RotateSymbol(string reference, int unit = 0) => Edit($"girar {reference}", false, visual: true, apply: () => Arrange(Symbol(reference, unit) with { Rotation = (Symbol(reference, unit).Rotation + 1) % 4 }));
 
-    public void FlipSymbol(string reference) => Edit($"voltear {reference}", false, visual: true, apply: () => Schematic.Place(Symbol(reference) with { Mirrored = !Symbol(reference).Mirrored }));
+    public void FlipSymbol(string reference, int unit = 0) => Edit($"voltear {reference}", false, visual: true, apply: () => Arrange(Symbol(reference, unit) with { Mirrored = !Symbol(reference, unit).Mirrored }));
 
     /// <summary>«Ordenar»: recoloca solo lo solapado del esquema (<see cref="AutoLayoutSchematic.Arrange"/>) en un paso de deshacer. Devuelve cuántos símbolos y cables cambiaron; con 0 no hay paso.</summary>
     public int ArrangeSchematic()
     {
         var (symbols, wires) = AutoLayoutSchematic.Overlaps(Circuit, Schematic, Catalog);
         if (symbols.Count + wires.Count == 0) return 0;
-        Edit("ordenar el esquema", false, visual: true, apply: () => AutoLayoutSchematic.Arrange(Circuit, Schematic, Catalog));
+        Edit("ordenar el esquema", false, visual: true, apply: () =>
+        {
+            KeepSchematic();
+            AutoLayoutSchematic.Arrange(Circuit, Schematic, Catalog);
+        });
         return symbols.Count + wires.Count;
     }
 
     /// <summary>Mueve un vértice interior de un cable del esquema; los extremos los fijan los pines.</summary>
     public void MoveWireVertex(string wireId, int index, Point2 position) => Edit($"mover el cable {wireId}", false, visual: true, apply: () =>
     {
+        KeepSchematic();
         var i = Schematic.Wires.FindIndex(w => w.WireId == wireId);
         if (i < 0 || index <= 0 || index >= Schematic.Wires[i].Points.Count - 1) throw new ArgumentOutOfRangeException(nameof(index), $"El cable {wireId} no tiene vértice interior {index}.");
         var points = Schematic.Wires[i].Points.ToList();
@@ -450,7 +524,7 @@ public sealed class CircuitViews(ComponentCatalog catalog, Assembly assembly)
             Layout.Place(Layout3D.AutoPlace3D.PlacementAt(board, Catalog.Get(Circuit.Component(p.Reference).DefinitionId), p.Reference, p.Anchor!.Value, (p.RotationDegrees + turnDegrees + 360) % 360));
     }
 
-    private SymbolPlacement Symbol(string reference) => Schematic.SymbolOf(reference) ?? throw new KeyNotFoundException($"{reference} no está en el esquema.");
+    private SymbolPlacement Symbol(string reference, int unit = 0) => Schematic.SymbolOf(reference, unit) ?? throw new KeyNotFoundException($"{reference} no está en el esquema.");
 
     private void Replace(string reference, Func<ComponentInstance, ComponentInstance> change)
     {
@@ -543,13 +617,14 @@ public sealed class CircuitViews(ComponentCatalog catalog, Assembly assembly)
             Assembly = AssemblyJson.Read(before);
             _snapshot = before;
             _schematicPending = beforePending;
+            _laidOut = null;
             throw;
         }
         var after = AssemblyJson.Write(Assembly);
         var afterPending = _schematicPending;
         History.Execute(label,
-            () => { Assembly = AssemblyJson.Read(after); _snapshot = after; _schematicPending = afterPending; Bump(visual, warnings); },
-            () => { Assembly = AssemblyJson.Read(before); _snapshot = before; _schematicPending = beforePending; Bump(visual, warnings); },
+            () => { Assembly = AssemblyJson.Read(after); _snapshot = after; _schematicPending = afterPending || _reveal.Count > 0; _laidOut = null; Bump(visual, warnings); },
+            () => { Assembly = AssemblyJson.Read(before); _snapshot = before; _schematicPending = beforePending || _reveal.Count > 0; _laidOut = null; Bump(visual, warnings); },
             before.Length + after.Length);
     }
 
@@ -583,7 +658,7 @@ public sealed class CircuitViews(ComponentCatalog catalog, Assembly assembly)
                     Circuit.Connect(net.Pins[0], net.Pins[i]);
                     logical.Union(net.Pins[0], net.Pins[i]);
                 }
-        AutoLayoutSchematic.Fill(Circuit, Assembly.Schematic, Catalog, routeWires: !from3D);
+        FillSchematic(routeWires: !from3D);
         _schematicPending = from3D;
     }
 }

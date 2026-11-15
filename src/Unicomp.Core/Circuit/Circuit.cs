@@ -8,7 +8,7 @@ public readonly record struct PinRef(string Component, string Pin)
     public override string ToString() => $"{Component}.{Pin}";
 }
 
-/// <summary>Closed: estado de un interruptor o pulsador (lo alterna la UI con un clic). Notes: las del alumno sobre esta pieza. LegSpan: separaciÃ³n de patas en huecos (B9); null, la de la huella del catÃ¡logo. Position: cursor del potenciÃ³metro 0..1 (C3); null, al medio. Signal: en una fuente, la forma de su primera salida (generador de seÃ±ales); null, continua de Value. Stimulus: valor de la magnitud de un sensor (Â°C, lx, km/hâ€¦) en la unidad de su <c>electrical.sensor</c>; null, el valor por defecto del catÃ¡logo.</summary>
+/// <summary>Closed: estado de un interruptor o pulsador (lo alterna la UI con un clic). Notes: las del alumno sobre esta pieza. LegSpan: separación de patas en huecos (B9); null, la de la huella del catálogo. Position: cursor del potenciómetro 0..1 (C3); null, al medio. Signal: en una fuente, la forma de su primera salida (generador de señales); null, continua de Value. Stimulus: valor de la magnitud de un sensor (°C, lx, km/h…) en la unidad de su <c>electrical.sensor</c>; null, el valor por defecto del catálogo.</summary>
 public sealed record ComponentInstance(string Reference, string DefinitionId, double? Value = null, bool Closed = false, string? Notes = null, int? LegSpan = null, double? Position = null, SignalSpec? Signal = null, double? Stimulus = null);
 
 /// <summary>Cable lógico pin a pin; en el 3D puede ser un puente por la protoboard.</summary>

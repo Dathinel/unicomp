@@ -723,7 +723,7 @@ public sealed class OpAmpGm(int gnd, int node, int pos, int neg, int vcc, double
     private readonly InputBias? _biasPos = biasAmps > 0 ? new(pos, vcc, biasAmps) : null, _biasNeg = biasAmps > 0 ? new(neg, vcc, biasAmps) : null;
     private readonly double[] _amps = new double[5];
     private double _ieq, _vjLo = -1, _vjHi = -1;
-    // Zona de la etapa de entrada en el Ãºltimo sello: âˆ’1 y +1 saturada, 0 lineal.
+    // Zona de la etapa de entrada en el último sello: −1 y +1 saturada, 0 lineal.
     private int _region;
     private bool _limited;
     internal override bool IsNonlinear => true;
@@ -942,10 +942,10 @@ public sealed class OpAmp : Composite
         Power = Parts.Sum(p => p.Power);
     }
 
-    /// <summary>Patas de salida (1 y 7) que estÃ¡n en su corriente de cortocircuito.</summary>
+    /// <summary>Patas de salida (1 y 7) que están en su corriente de cortocircuito.</summary>
     public IEnumerable<string> LimitedOutputs() => Parts.OfType<OpAmpOut>().Select((o, i) => (o, i)).Where(x => x.o.AtShortCircuit).Select(x => x.i == 0 ? "1" : "7");
 
-    /// <summary>Por las entradas sale su polarizaciÃ³n; cada salida entrega lo suyo, que entra por VCC al excitar y vuelve por GND al absorber, y el consumo en reposo va de VCC a GND.</summary>
+    /// <summary>Por las entradas sale su polarización; cada salida entrega lo suyo, que entra por VCC al excitar y vuelve por GND al absorber, y el consumo en reposo va de VCC a GND.</summary>
     internal override double?[] TerminalCurrents()
     {
         if (Parts.Count == 0) return base.TerminalCurrents();

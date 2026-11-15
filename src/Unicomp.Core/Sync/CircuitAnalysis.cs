@@ -58,10 +58,10 @@ public sealed class CircuitNodes
 /// <summary>Simulador montado desde un Circuit, con el elemento de cada referencia (R1 → Resistor).</summary>
 public sealed record CircuitSimulation(Simulator Simulator, CircuitNodes Nodes, IReadOnlyDictionary<string, Element> Elements)
 {
-    /// <summary>La fuente que hay detrÃ¡s de cada salida de alimentaciÃ³n que emite (el 3V3 de un micro, el + de una baterÃ­a): su corriente es lo que el circuito le pide a ese pin.</summary>
+    /// <summary>La fuente que hay detrás de cada salida de alimentación que emite (el 3V3 de un micro, el + de una batería): su corriente es lo que el circuito le pide a ese pin.</summary>
     public IReadOnlyList<(PinRef Pin, VoltageSource Source)> Outputs { get; init; } = [];
 
-    /// <summary>El pin que quedÃ³ en cada nodo de un elemento, en el orden de <see cref="Element.Nodes"/>: dos pines de una pieza en la misma red siguen siendo dos terminales distintos.</summary>
+    /// <summary>El pin que quedó en cada nodo de un elemento, en el orden de <see cref="Element.Nodes"/>: dos pines de una pieza en la misma red siguen siendo dos terminales distintos.</summary>
     public IReadOnlyDictionary<Element, PinRef[]> Terminals { get; init; } = new Dictionary<Element, PinRef[]>();
 }
 
@@ -180,7 +180,7 @@ public static class CircuitAnalysis
                 int ByName(string name) => n(def.Pin(name));
                 return e.Model switch
                 {
-                    // shortcut: el catÃ¡logo no trae potencia; todas las resistencias se dan por 1/4 W.
+                    // shortcut: el catálogo no trae potencia; todas las resistencias se dan por 1/4 W.
                     ElectricalModel.Resistor => new Resistor(n(def.Pins[0]), n(def.Pins[1]), Math.Max(value, 1e-9)) { MaxWatts = 0.25 },
                     ElectricalModel.Capacitor => new Capacitor(n(def.Pins[0]), n(def.Pins[1]), Math.Max(value, 1e-12)),
                     ElectricalModel.Inductor => new Inductor(n(def.Pins[0]), n(def.Pins[1]), Math.Max(value, 1e-9)),
@@ -192,12 +192,12 @@ public static class CircuitAnalysis
                     ElectricalModel.Potentiometer => new Potentiometer(n(def.Pins[0]), n(def.Pins[1]), n(def.Pins[2]), Math.Max(value, 1e-3), c.Position ?? def.DefaultPosition),
                     ElectricalModel.Bjt => new Bjt(ByName("C"), ByName("B"), ByName("E"), pnp: e.Pnp, beta: value > 0 ? value : 100),
                     ElectricalModel.Mosfet => new Mosfet(ByName("D"), ByName("G"), ByName("S"), pChannel: e.Pnp, threshold: value > 0 ? value : 2),
-                    // El mÃ³dulo trae su driver: la bobina cuelga de IN y el contacto sigue a la seÃ±al, como en la placa real (M1).
+                    // El módulo trae su driver: la bobina cuelga de IN y el contacto sigue a la señal, como en la placa real (M1).
                     ElectricalModel.Relay when grounds.Count > 0 => new Relay(ByName("IN"), n(grounds[0]), ByName("COM"), ByName("NO"),
                         contactNc: def.Pins.Any(p => p.Name == "NC") ? ByName("NC") : -1),
                     ElectricalModel.Motor => new DcMotor(ByRole(PinRole.Positive, 0), ByRole(PinRole.Negative, 1)),
                     ElectricalModel.Fuse => new Fuse(n(def.Pins[0]), n(def.Pins[1]), e.MaxCurrent),
-                    // El behavior (electrico.json) estampa el modelo real del mÃ³dulo; un behavior desconocido queda inerte (null).
+                    // El behavior (electrico.json) estampa el modelo real del módulo; un behavior desconocido queda inerte (null).
                     ElectricalModel.Module when e.Behavior is not null => ModuleBehaviors.Create(def, ByName, value, c),
                     // El micro no se emula, pero sus entradas dejan de ser nodos al aire: cada GPIO carga con su resistencia de fuga.
                     ElectricalModel.Microcontroller when grounds.Count > 0 => new McuInputs(n(grounds[0]),
@@ -209,7 +209,7 @@ public static class CircuitAnalysis
             if (Build(N) is { } element)
             {
                 elements[c.Reference] = sim.Add(element);
-                // El mismo armado con el Ã­ndice de cada pin en lugar de su nodo dice quÃ© pin quedÃ³ en cada terminal.
+                // El mismo armado con el índice de cada pin en lugar de su nodo dice qué pin quedó en cada terminal.
                 terminals[element] = [.. Build(p => def.Pins.TakeWhile(q => q.Name != p.Name).Count())!.Nodes.Select(i => new PinRef(c.Reference, def.Pins[i].Name))];
             }
             if (grounds.Count > 0 && outputs.Any(o => o.NominalVoltage is not null))

@@ -230,6 +230,39 @@ internal sealed partial class MainWindow
         }
     }
 
+    /// <summary>PNG del esquema entero (al doble del tamaño en pantalla, con referencias, valores y lo que esté a la vista de la simulación). Sale del lienzo del esquema, así que tiene que estar a la vista.</summary>
+    private async Task ExportSchematicPngAsync()
+    {
+        if (Session is null)
+        {
+            return;
+        }
+
+        if (Canvas.View == Services.Settings.CanvasView.Assembly)
+        {
+            Hint("El PNG sale del lienzo del esquema: pasa a Esquema (Ctrl+2) o a Dividido y exporta de nuevo.");
+            return;
+        }
+
+        string? path = null;
+        try
+        {
+            path = await PickSaveAsync("Imagen PNG", ".png", "esquema", _settings.Current.LastExportFolder);
+            if (path is null || await Canvas.Schematic.CapturePngAsync(2) is not { } png)
+            {
+                return;
+            }
+
+            File.WriteAllBytes(path, png);
+            _settings.Current.LastExportFolder = Path.GetDirectoryName(path);
+            Hint($"Esquema exportado a {path}.");
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
+        {
+            Notify(NotificationSeverity.Error, "No se pudo exportar el esquema", $"{path}: {ex.Message}");
+        }
+    }
+
     /// <summary>PNG de la vista 3D (D4): pregunta si quiere fondo transparente y el tamaño antes de elegir la ruta.</summary>
     private async Task ExportPngAsync()
     {

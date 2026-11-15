@@ -14,7 +14,7 @@ TIPO_PIN = {"macho": "Male", "hembra": "Female", "pata": "Leg", "borne": "Termin
             "cable": "Wire", "usb": "Usb", "jack": "Jack"}
 PREFIJO = {"Resistor": "R", "Capacitor": "C", "Inductor": "L", "Supply": "V", "Diode": "D", "Led": "D", "Bjt": "Q", "Mosfet": "Q",
            "Switch": "S", "Potentiometer": "RV", "Relay": "K", "Motor": "M", "Fuse": "F", "Wire": "W"}
-SIMBOLO = {"Resistor": "Resistor", "Capacitor": "Capacitor", "Led": "Led", "Diode": "Diode", "Switch": "Switch", "Supply": "Source"}
+SIMBOLO = {"Resistor": "Resistor", "Capacitor": "Capacitor", "Led": "Led", "Diode": "Diode", "Switch": "Switch", "Supply": "Source", "Potentiometer": "Potentiometer"}
 PASO_MM = 2.54
 # z de las filas a..j (a-e en +z, f-j en -z), la misma tabla que Breadboard.RowDepth en Core.
 FILA_Z_MM = [13.97, 11.43, 8.89, 6.35, 3.81, -3.81, -6.35, -8.89, -11.43, -13.97]

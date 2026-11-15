@@ -432,8 +432,10 @@ public class EditorSessionTests
         var logical = s.Views.Circuit.Wires.Single(w => w.A == new PinRef(r, "2") || w.B == new PinRef(r, "2"));
         var segments = s.Views.Schematic.Wires.Single(w => w.WireId == logical.Id);
         int revision = s.Revision;
-        s.Schematic.Press(segments.Points[1]);
-        s.Schematic.Release(segments.Points[1]);
+        // En mitad del primer tramo: los extremos son pines y pulsar ahí empezaría un cable.
+        var middle = new Point2((segments.Points[0].X + segments.Points[1].X) / 2, (segments.Points[0].Y + segments.Points[1].Y) / 2);
+        s.Schematic.Press(middle);
+        s.Schematic.Release(middle);
         Assert.Equal(logical.Id, s.Schematic.SelectedWire);
         // Elegir el cable no toca Views, pero el 3D tiene que repintar sus tubos: sube Revision.
         Assert.True(s.Revision > revision);
