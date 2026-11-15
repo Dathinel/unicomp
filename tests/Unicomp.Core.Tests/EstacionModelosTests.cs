@@ -379,7 +379,9 @@ public class EstacionModelosTests
     [Fact]
     public void Los_parametros_y_el_sensor_van_y_vuelven_en_catalogo_json()
     {
-        var read = CatalogJson.Read(CatalogJson.Write(Catalog));
+        string json = CatalogJson.Write(Catalog);
+        Assert.DoesNotContain("\"quantity\"", json, StringComparison.Ordinal);
+        var read = CatalogJson.Read(json);
         var ky = read.Get("KY-024");
         Assert.Equal("hall-module", ky.Electrical.Behavior);
         Assert.Equal(0.5144, ky.Electrical.Param("position", 0));

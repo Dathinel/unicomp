@@ -63,7 +63,9 @@ public sealed record SensorQuantity(string Name, string Unit, double Min, double
 /// <summary>Kind: ley que une la magnitud con el modelo eléctrico (ntc, ldr, hall, ambient). La primera magnitud es la del estímulo (<c>ComponentInstance.Stimulus</c>); las demás solo se enseñan.</summary>
 public sealed record SensorSpec(string Kind, IReadOnlyList<SensorQuantity> Quantities)
 {
-    public SensorQuantity Quantity => Quantities[0];
+    /// <summary>La magnitud del estímulo; un sensor mal escrito (sin magnitudes) queda con una vacía en vez de romper.</summary>
+    [JsonIgnore]
+    public SensorQuantity Quantity => Quantities.Count > 0 ? Quantities[0] : new SensorQuantity("", "", 0, 0, 0);
 }
 
 /// <summary>Ic: n pines sin rótulo; Module: pines rotulados (PinLabels o los nombres de los pines).</summary>
