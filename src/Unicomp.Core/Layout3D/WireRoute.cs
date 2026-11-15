@@ -17,6 +17,8 @@ public sealed record WireRoute(WireShape Shape, IReadOnlyList<Vector3> Points)
     /// <summary>Lo que sale recto de un pin antes de doblar (Recto) o de lado (Arco).</summary>
     private const float Exit = 0.003f;
     private const float BridgeHeight = 0.002f;
+    /// <summary>Lo que se levantan los puntos de control de un Arco sin nada que esquivar: un cuarto de su largo, entre 1 y 3 cm. La curva sube tres cuartos de eso: un Dupont de 15 cm queda a 2,2 cm de la mesa, no a 4,5.</summary>
+    public const float ArcRise = 0.25f, MinArcRise = 0.01f, MaxArcRise = 0.03f;
     // Radio del tubo más holgura: la caja de cada pieza se ensancha esto al comprobar si el cable la cruza.
     private const float Margin = 0.0015f;
     private const int Samples = 96;
@@ -67,7 +69,7 @@ public sealed record WireRoute(WireShape Shape, IReadOnlyList<Vector3> Points)
                 // y(t) = base(t) + 3·rise·t·(1-t): la subida necesaria sobre cada caja sale de la base, que no depende de rise.
                 var p1 = start + Horizontal(startDir) * Exit;
                 var p2 = end + Horizontal(endDir) * Exit;
-                float rise = MathF.Max(0.01f, (end - start).Length * 0.4f);
+                float rise = Math.Clamp((end - start).Length * ArcRise, MinArcRise, MaxArcRise);
                 for (var i = 1; i < Samples; i++)
                 {
                     float t = i / (float)Samples, u = 1 - t;

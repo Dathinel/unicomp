@@ -215,6 +215,32 @@ public class FreePlacementTests
     }
 
     [Fact]
+    public void Every_placed_piece_has_its_reference_label_over_the_centre_of_its_box()
+    {
+        var s = new EditorSession(Exported);
+        var r = s.Views.AddComponent("Resistencia_330", anchor3D: new Hole("c", 10));
+        var u = s.Views.AddComponent(Esp, anchor3D: new Hole("j", 40));
+        var v = s.Views.AddComponent(Supply);
+        s.Views.PlaceFree(v, s.Views.Layout.PlacementOf(v)!.Position, 30);
+        s.ViewsChanged();
+
+        var labels = s.ReferenceLabels().ToDictionary(l => l.Reference, l => l.Position);
+        Assert.Equal(new[] { r, u, v }.Order(), labels.Keys.Order());
+        foreach (var (reference, at) in labels)
+        {
+            var box = Box(s.Views, reference);
+            var (x, z) = Center(s.Views, reference);
+            Assert.Equal(x, at.X, 5);
+            Assert.Equal(z, at.Z, 5);
+            Assert.Equal(box.Max.Y + 0.002f, at.Y, 5);
+        }
+        s.DeleteSelected();
+        s.SelectReference(r);
+        s.DeleteSelected();
+        Assert.DoesNotContain(r, s.ReferenceLabels().Select(l => l.Reference));
+    }
+
+    [Fact]
     public void A_loose_piece_cannot_be_dropped_over_a_board_or_over_another_loose_piece()
     {
         var s = new EditorSession(Exported);

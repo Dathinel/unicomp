@@ -403,6 +403,9 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
     /// <summary>Piezas pintadas con bandas propias en el último cuadro (la autoprueba lo comprueba).</summary>
     public int BandedPieces { get; private set; }
 
+    /// <summary>Rótulos de referencia (R1, U1) pintados en el último cuadro.</summary>
+    public int ReferenceLabelsPainted { get; private set; }
+
     /// <summary>Patas dobladas pintadas como tubo en la última escena (B9; la autoprueba lo comprueba).</summary>
     public int BentLegsPainted { get; private set; }
 
@@ -559,10 +562,17 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
         var labels = Camera.Distance < LabelDistance ? session.PinLabels().Select(l => (l.Text, l.Position)).ToList() : [];
         _renderer.DrawLabels(labels, 0.012f);
         // Rótulo con el valor propio sobre las piezas cuyo modelo no lo enseña (un cerámico a 47 nF); las resistencias ya lo dicen con las bandas.
-        var valueLabels = _services!.Settings.Current.LayerVisible(AppSettings.LayerLabels) ? session.ValueLabels().Where(l => !banded.Contains(l.Reference)).Select(l => (l.Text, l.Position)).ToList() : [];
-        if (valueLabels.Count > 0)
+        // Con la capa de etiquetas, cada pieza lleva su referencia (R1, U1) sobre la caja, y el valor propio al lado («C1 · 47 nF»).
+        if (_services!.Settings.Current.LayerVisible(AppSettings.LayerLabels))
         {
-            _renderer.DrawLabels(valueLabels, 0.024f);
+            var values = session.ValueLabels().Where(l => !banded.Contains(l.Reference)).ToDictionary(l => l.Reference, l => l.Text, StringComparer.Ordinal);
+            var references = session.ReferenceLabels().Select(l => (values.TryGetValue(l.Reference, out string? value) ? $"{l.Reference} · {value}" : l.Reference, l.Position)).ToList();
+            _renderer.DrawLabels(references, 0.024f);
+            ReferenceLabelsPainted = references.Count;
+        }
+        else
+        {
+            ReferenceLabelsPainted = 0;
         }
 
         foreach (var group in (_services.Settings.Current.LayerVisible(AppSettings.LayerWarnings) ? session.WarningIcons() : []).GroupBy(w => w.Severity))

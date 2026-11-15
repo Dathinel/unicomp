@@ -482,6 +482,16 @@ public sealed class EditorSession
         }
     }
 
+    /// <summary>Rótulo con la referencia (R1, U1) de cada pieza colocada, 2 mm sobre el centro de su caja.</summary>
+    public IEnumerable<(string Reference, Vec3 Position)> ReferenceLabels()
+    {
+        foreach (var p in Views.Layout.Placements)
+        {
+            var box = BoxOf(p);
+            yield return (p.Reference, new Vec3((box.Min.X + box.Max.X) / 2, box.Max.Y + 0.002f, (box.Min.Z + box.Max.Z) / 2));
+        }
+    }
+
     /// <summary>Botón pulsado sobre un componente, clavado o suelto en la mesa: empieza a arrastrarlo. Devuelve si hay algo que mover.</summary>
     public bool BeginMove(Ray ray) =>
         Mode == EditorMode.Select && PickWire(ray) is null && Pick(ray) is { } reference && StartMove(reference);

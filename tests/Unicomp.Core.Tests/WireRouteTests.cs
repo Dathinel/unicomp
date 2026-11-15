@@ -182,6 +182,25 @@ public class WireRouteTests
         Assert.Equal((WireShape.Bridge, "rosa"), (s.Views.Layout.Wires.Single().Shape, s.Views.Layout.Wires.Single().Color));
     }
 
+    private static float Peak(WireRoute route) => Enumerable.Range(0, 257).Max(i => route.At(i / 256f).Y);
+
+    [Fact]
+    public void An_arc_rises_in_proportion_to_its_length_up_to_a_ceiling()
+    {
+        WireRoute Arc(float length) => WireRoute.Build(WireShape.Arc, Vector3.Zero, Vector3.Up, new Vector3(length, 0, 0), Vector3.Up, []);
+        // Un Dupont de 15 cm subía 4,5 cm (el 40 % de su largo en los puntos de control): ahora no pasa de 2,3.
+        Assert.InRange(Peak(Arc(0.15f)), 0.015f, 0.023f);
+        Assert.Equal(Peak(Arc(0.15f)), Peak(Arc(0.40f)), 5);
+        // Por debajo del tope sube con el largo, y un cable corto no queda plano.
+        Assert.True(Peak(Arc(0.05f)) < Peak(Arc(0.08f)));
+        Assert.True(Peak(Arc(0.08f)) < Peak(Arc(0.11f)));
+        Assert.InRange(Peak(Arc(0.01f)), 0.007f, 0.008f);
+        // El tope no impide pasar por encima de una pieza más alta.
+        var tall = new Aabb(new Vector3(0.06f, 0, -0.01f), new Vector3(0.09f, 0.05f, 0.01f));
+        var over = WireRoute.Build(WireShape.Arc, Vector3.Zero, Vector3.Up, new Vector3(0.15f, 0, 0), Vector3.Up, [tall]);
+        Assert.True(Peak(over) >= tall.Max.Y + WireRoute.Clearance - 1e-5f);
+    }
+
     [Theory]
     [InlineData(WireShape.Arc)]
     [InlineData(WireShape.Bridge)]
