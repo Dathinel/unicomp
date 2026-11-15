@@ -8422,10 +8422,10 @@
    },
    "footprint": null,
    "file": "sensores/KY-024.glb",
-   "description": "Modulo KY-024 (Hall lineal 49E + comparador LM393): PCB 36x15x1,6 con agujero O3, trimmer 3296 azul de 100 k (104), LM393 SOIC-8, 2 LED SMD y el 49E en la punta (+x) con las patas rectas. Header de 4 acodado hacia -x (tip x=-24): de +y a -y AO, G, +, DO. Pad CURSOR junto al trimmer = cursor del trimmer = pata 3 (IN+) del LM393: ahi llega RH1 (1 M) desde DO. Origen = centro de la cara de abajo de la PCB. [inferido: color oscuro de la PCB (la de Joy-it es roja), posicion de trimmer, chip, LED y pad, y orden fisico AO..DO respecto al trimmer; el largo 36 de la PCB hay que medirlo]",
+   "description": "Modulo KY-024 (Hall lineal 49E + comparador LM393): PCB 36x15x1,6 con agujero O3, trimmer 3296 azul de 100 k (104), LM393 SOIC-8, 2 LED SMD y el 49E en la punta (+x) con las patas rectas, asomando 3 mm del borde: envolvente 45x15x14, la de la ficha de Joy-it. Header de 4 acodado hacia -x (tip x=-24): de +y a -y AO, G, +, DO. Pad CURSOR junto al trimmer = cursor del trimmer = pata 3 (IN+) del LM393: ahi llega RH1 (1 M) desde DO. Origen = centro de la cara de abajo de la PCB. [inferido: color oscuro de la PCB (la de Joy-it es roja), posicion de trimmer, chip, LED y pad, y orden fisico AO..DO respecto al trimmer; el largo 36 de la PCB y el vuelo del 49E hay que medirlos: la ficha solo da los 45 de envolvente, y la placa real lleva el 49E en una escotadura sin modelar]",
    "inferred": true,
    "sizeMm": [
-    53.2,
+    45.0,
     15.0,
     14.0
    ],
@@ -8439,7 +8439,7 @@
    "properties": {},
    "bonds": null,
    "package": "Other",
-   "bytes": 122488,
+   "bytes": 122680,
    "aliases": [
     "hall",
     "hall lineal",

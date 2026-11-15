@@ -216,6 +216,11 @@ public class CatalogJsonTests
         }
     }
 
+    /// <summary>La envolvente del KY-024 es la de la ficha de Joy-it (45 x 15 x 14 mm): el 49E asoma 3 mm de la placa, no 11.</summary>
+    [Fact]
+    public void El_KY024_mide_lo_que_dice_su_ficha()
+        => Assert.Equal([45f, 15f, 14f], Catalog.Get("KY-024").SizeMm!.Select(v => MathF.Round(v, 1)));
+
     [Fact]
     public void Las_piezas_de_la_estacion_traen_limites_huella_anclas_y_pivotes()
     {
