@@ -21,7 +21,7 @@ public class EstacionMeteoTests(ITestOutputHelper output)
     private const double Tol = 0.002;
     private const double Reposo = 0.05;
     private static readonly string Datos = Path.Combine(AppContext.BaseDirectory, "Datos", "estacion");
-    private static readonly ComponentCatalog Catalog = CatalogJson.ReadFile(Path.Combine(Datos, "catalogo.json"));
+    internal static readonly ComponentCatalog Catalog = CatalogJson.ReadFile(Path.Combine(Datos, "catalogo.json"));
 
     /// <summary>Discreto es el esquema interno del 393 con BC557/BC547 (par PNP, espejo y salida de colector abierto, betas del
     /// macromodelo de TI); Lm358 es el 358 en lazo abierto más un BC547 que hace el colector abierto; Lm393 es la pieza del catálogo.</summary>
@@ -45,7 +45,7 @@ public class EstacionMeteoTests(ITestOutputHelper output)
         { 59.72, 2.7356, 2.7376, 1.8251 },
     };
 
-    private static Circuit.Circuit Estacion(double ntc = 12540, double ldr = 15000, Comparador comparador = Comparador.Discreto)
+    internal static Circuit.Circuit Estacion(double ntc = 12540, double ldr = 15000, Comparador comparador = Comparador.Discreto)
     {
         var c = new Circuit.Circuit();
         void Pieza(string reference, string id, double? value = null, double? position = null) =>

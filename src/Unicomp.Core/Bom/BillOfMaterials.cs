@@ -23,10 +23,10 @@ public static class BillOfMaterials
         ArgumentNullException.ThrowIfNull(layout);
         ArgumentNullException.ThrowIfNull(catalog);
         var components = circuit.Components
-            .Select(c => (c.Reference, Def: catalog.Get(c.DefinitionId), Value: c.Value ?? catalog.Get(c.DefinitionId).Electrical.Value))
-            .GroupBy(x => (x.Def.Id, x.Value))
+            .Select(c => (c.Reference, Def: catalog.Get(c.DefinitionId), Value: c.Value ?? catalog.Get(c.DefinitionId).Electrical.Value, c.Signal))
+            .GroupBy(x => (x.Def.Id, x.Value, x.Signal))
             .OrderBy(g => g.First().Def.Name, StringComparer.Ordinal).ThenBy(g => g.Key.Value)
-            .Select(g => new BomLine(g.First().Def.Name, g.Count(), SymbolShapes.ValueText(g.First().Def, g.Key.Value), g.Select(x => x.Reference).ToList()))
+            .Select(g => new BomLine(g.First().Def.Name, g.Count(), g.Key.Signal?.Label() ?? SymbolShapes.ValueText(g.First().Def, g.Key.Value), g.Select(x => x.Reference).ToList()))
             .ToList();
         var wires = layout.Wires
             .GroupBy(w => w.Color ?? "sin color")

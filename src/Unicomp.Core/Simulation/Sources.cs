@@ -71,6 +71,8 @@ public sealed class Vcvs(int a, int b, int p, int q, double gain) : Element(a, b
         Current = s.Unknown(BranchStart);
         Power = (s.V(Nodes[0]) - s.V(Nodes[1])) * Current;
     }
+
+    internal override double?[] TerminalCurrents() => [Current, -Current, 0, 0];
 }
 
 /// <summary>Fuente de corriente controlada por tensión: I(a→b) = Gm·V(p,q).</summary>
@@ -85,6 +87,8 @@ public sealed class Vccs(int a, int b, int p, int q, double transconductance) : 
         Current = Transconductance * (s.V(Nodes[2]) - s.V(Nodes[3]));
         Power = (s.V(Nodes[0]) - s.V(Nodes[1])) * Current;
     }
+
+    internal override double?[] TerminalCurrents() => [Current, -Current, 0, 0];
 }
 
 /// <summary>Fuente de corriente controlada por la corriente de una fuente de tensión (o amperímetro): I(a→b) = Gain·I(control).</summary>

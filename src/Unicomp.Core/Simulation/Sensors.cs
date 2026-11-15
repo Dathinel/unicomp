@@ -61,7 +61,7 @@ public sealed class Comparator : Element
     private const double Vt = 0.02585;
     private readonly double _vos, _ohmsOn, _response, _minSupply, _biasAmps, _sinkAmps;
     private readonly bool[] _on;
-    private readonly double[] _pending, _split, _sunk;
+    private readonly double[] _pending, _split, _sunk, _amps;
     private readonly InputBias[] _bias;
     private readonly QuiescentLoad? _quiescent;
 
@@ -74,6 +74,7 @@ public sealed class Comparator : Element
         _pending = new double[channels.Length];
         _split = new double[channels.Length];
         _sunk = new double[channels.Length];
+        _amps = new double[Nodes.Length];
         // Por canal: la de + y la de −.
         _bias = biasAmps > 0 ? [.. channels.SelectMany(c => new[] { new InputBias(c.Pos, vcc, biasAmps), new InputBias(c.Neg, vcc, biasAmps) })] : [];
         if (quiescentAmps > 0) _quiescent = new QuiescentLoad(vcc, gnd, quiescentAmps);
@@ -142,7 +143,25 @@ public sealed class Comparator : Element
         }
         Power = 0;
         _quiescent?.Accept(s);
+        // Por terminal: lo que hunde cada salida vuelve por GND, la polarización sale de las entradas tomada de VCC y el consumo va de VCC a GND.
+        Array.Clear(_amps);
+        double iq = _quiescent?.Current ?? 0;
+        _amps[0] += iq;
+        _amps[1] -= iq;
+        for (int i = 0; i < _channels.Length; i++)
+        {
+            double sunk = _sunk[i] != 0 ? _sunk[i] : (s.V(_channels[i].Out) - gnd) * Conductance(i);
+            _amps[4 + 3 * i] += sunk;
+            _amps[1] -= sunk;
+            if (_bias.Length == 0) continue;
+            double bp = _bias[2 * i].Flow(s), bn = _bias[2 * i + 1].Flow(s);
+            _amps[2 + 3 * i] -= bp;
+            _amps[3 + 3 * i] -= bn;
+            _amps[0] += bp + bn;
+        }
     }
+
+    internal override double?[] TerminalCurrents() => Known(_amps);
 }
 
 /// <summary>Rotor de imanes pasando frente a un sensor Hall: fase en periodos de paso (un imán centrado en cada entero) y
@@ -181,6 +200,7 @@ internal sealed class MagnetRotor(double width)
 public sealed class HallSensor : Element
 {
     private readonly Driver _out;
+    private readonly double[] _amps = new double[3];
     private readonly MagnetRotor _rotor;
     private readonly double _ohms, _null, _dip, _swing;
 
@@ -206,7 +226,11 @@ public sealed class HallSensor : Element
         _rotor.Advance(s.Dt);
         Current = _out.Delivered(s);
         Power = (s.V(Nodes[0]) - s.V(Nodes[1])) * Current;
+        Array.Clear(_amps);
+        _out.Terminals(s, _amps, 0, 1, 2);
     }
+
+    internal override double?[] TerminalCurrents() => Known(_amps);
 }
 
 /// <summary>Módulo KY-024 completo: 49E → resistencia de salida → AO, con la resistencia de la placa de VCC a AO; trimmer entre
@@ -282,6 +306,8 @@ public sealed class HallModule : Composite, IStimulated
         Current = Parts[^1].Current;
         Power = (s.V(Nodes[2]) - s.V(Nodes[1])) * Current;
     }
+
+    internal override double?[] TerminalCurrents() => Gathered();
 }
 
 /// <summary>Interruptor Hall de colector abierto (A3144) frente a un <see cref="MagnetRotor"/>: conduce a masa cuando el campo
@@ -307,6 +333,8 @@ public sealed class HallSwitch(int @out, int gnd, int vcc, double on = 0.3, doub
         bool closed = s.V(Nodes[2]) - s.V(Nodes[1]) >= minSupply && _rotor.Field(0) > (_closed ? off : on);
         if (closed != _closed) { _closed = closed; Invalidate(); }
     }
+
+    internal override double?[] TerminalCurrents() => [Current, -Current, 0];
 }
 
 /// <summary>Módulo KY-003: A3144 con el LED y su resistencia de VCC a la señal (luce con la salida en bajo) y un pull-up si
@@ -362,6 +390,8 @@ public sealed class HallSwitchModule : Composite, IStimulated
         Current = Parts[3].Current;
         Power = (s.V(Nodes[2]) - s.V(Nodes[1])) * Current;
     }
+
+    internal override double?[] TerminalCurrents() => Gathered();
 }
 
 /// <summary>Módulo cuyo bus no se simula (AHT20+BMP280, E01): deja de ser inerte con su consumo por la alimentación y los
@@ -378,4 +408,6 @@ public sealed class ModuleLoad(int vcc, int gnd, int[] pulledUp, double amps, do
         Current = Parts.Sum(p => p.Current);
         Power = (s.V(Nodes[0]) - s.V(Nodes[1])) * Current;
     }
+
+    internal override double?[] TerminalCurrents() => Gathered();
 }

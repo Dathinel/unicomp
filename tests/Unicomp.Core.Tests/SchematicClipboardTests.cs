@@ -34,6 +34,19 @@ public class SchematicClipboardTests
     }
 
     [Fact]
+    public void Copiar_y_pegar_una_fuente_con_senal_conserva_la_senal()
+    {
+        var editor = new EditorSession(TestCatalog.Create());
+        var v = editor.Views.AddComponent("fuente_dc", new Point2(10, 10));
+        editor.Views.SetSignal(v, new SignalSpec(SignalShape.File, Delay: 0.05, Table: "0 1\n1e-3 2\n"));
+
+        var pasted = editor.Views.Paste(SchematicClipboard.From(editor.Views, [v]), new Point2(6, 4));
+
+        // La copia es la misma pieza salvo la referencia: sin la señal sería una continua que la original no era.
+        Assert.Equal(editor.Views.Circuit.Component(v) with { Reference = pasted[0] }, editor.Views.Circuit.Component(pasted[0]));
+    }
+
+    [Fact]
     public void Pegar_da_referencias_nuevas_y_desplaza_el_desplazamiento()
     {
         var (editor, r, led) = TwoWithWire();

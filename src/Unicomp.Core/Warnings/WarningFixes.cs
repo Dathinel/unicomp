@@ -32,7 +32,7 @@ public static class WarningFixes
         {
             var def = catalog.Get(c.DefinitionId);
             foreach (var p in def.Pins)
-                if (ElectricalValues.OutputVolts(def, p, c.Value) is double v) best = Math.Max(best, v);
+                if (ElectricalValues.OutputVolts(def, p, c.Value, c.Signal) is double v) best = Math.Max(best, v);
         }
         return best > 0 ? best : 5;
     }

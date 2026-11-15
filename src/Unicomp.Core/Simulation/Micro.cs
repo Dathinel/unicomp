@@ -7,10 +7,24 @@ namespace Unicomp.Core.Simulation;
 /// capacidad del pin ni la carga de muestreo del ADC. Nodos: masa, pines.</summary>
 public sealed class McuInputs(int gnd, int[] pins, double ohms) : Element([gnd, .. pins])
 {
+    private readonly double[] _amps = new double[pins.Length + 1];
+
     internal override void StampMatrix(Stamper s)
     {
         for (int i = 1; i < Nodes.Length; i++) s.Conductance(Nodes[i], Nodes[0], 1 / ohms);
     }
+
+    internal override void Accept(Stamper s)
+    {
+        _amps[0] = 0;
+        for (int i = 1; i < Nodes.Length; i++)
+        {
+            _amps[i] = (s.V(Nodes[i]) - s.V(Nodes[0])) / ohms;
+            _amps[0] -= _amps[i];
+        }
+    }
+
+    internal override double?[] TerminalCurrents() => Known(_amps);
 }
 
 /// <summary>Lo que leería el firmware en una entrada analógica: Millivolts como analogReadMilliVolts y Counts como analogRead.

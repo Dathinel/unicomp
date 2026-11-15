@@ -29,6 +29,12 @@ public sealed record SimulationSnapshot(double Time, bool Converged, CircuitNode
     public double Voltage(int node) => node == 0 ? 0 : NodeVoltages[node];
     public double? Voltage(PinRef pin) => Nodes.TryNode(pin, out int n) ? Voltage(n) : null;
     public double Current(string reference) => Currents.GetValueOrDefault(reference);
+
+    /// <summary>Corriente (A) que entra a cada componente por cada pin (<see cref="BranchCurrents.Pins"/>); un pin sin dato no aparece.</summary>
+    public IReadOnlyDictionary<PinRef, double> PinCurrents { get; init; } = new Dictionary<PinRef, double>();
+
+    /// <summary>Corriente (A) que entra al componente por el pin; null si no se conoce.</summary>
+    public double? PinCurrent(PinRef pin) => PinCurrents.TryGetValue(pin, out double amps) ? amps : null;
 }
 
 /// <summary>Lectura del multímetro: Ω solo con la simulación parada; A solo si las puntas abrazan un único componente de dos terminales.</summary>
@@ -53,6 +59,42 @@ public sealed record Measurement(double? Volts, double? Amps, double? Ohms, bool
         double a = Math.Abs(value);
         var (scale, prefix) = a >= 1000 ? (1e-3, "k") : a >= 1 || a == 0 ? (1.0, "") : a >= 1e-3 ? (1e3, "m") : (1e6, "µ");
         return (value * scale).ToString("0.00", System.Globalization.CultureInfo.InvariantCulture).Replace('.', ',') + " " + prefix + unit;
+    }
+}
+
+public enum MeterFunction { VoltsDc, VoltsAc, Amps, Ohms, Continuity, Frequency }
+
+/// <summary>
+/// Lectura del multímetro en un modo: el valor en unidades base (V, A, Ω, Hz; null si no hay lectura) y el texto de la pantalla, con
+/// cuatro dígitos y prefijo como un multímetro real («4,980 V», «10,20 mA», «OL» en abierto) o el motivo por el que no se puede medir.
+/// Beep: el pitido de continuidad, como dato.
+/// </summary>
+public sealed record MeterReading(MeterFunction Function, double? Value, string Text, bool Beep = false)
+{
+    public const string NoReading = "—";
+    public const string Overload = "OL";
+
+    public static MeterReading Of(MeterFunction function, double? value, string unit, bool beep = false) =>
+        new(function, value, value is double v ? Format(v, unit) : NoReading, beep);
+
+    /// <summary>Cuatro dígitos significativos con prefijo (n, µ, m, k, M, G) y coma decimal: 4,980 V · 10,20 mA · 999,9 Ω · 1,000 kΩ · 113,7 Hz.</summary>
+    public static string Format(double value, string unit)
+    {
+        if (!double.IsFinite(value)) return Overload;
+        // Por debajo de 1 n no hay lectura que dar: es el residuo del cálculo (un cero negativo, microvoltios de alterna sobre una continua).
+        if (Math.Abs(value) < 1e-9) value = 0;
+        // Primero a cuatro cifras: 999,96 Ω es 1,000 kΩ, no 1000,0 Ω.
+        if (value != 0)
+        {
+            double digit = Math.Pow(10, 4 - Math.Ceiling(Math.Log10(Math.Abs(value))));
+            value = Math.Round(value * digit) / digit;
+        }
+        double a = Math.Abs(value);
+        var (scale, prefix) = a >= 1e9 ? (1e-9, "G") : a >= 1e6 ? (1e-6, "M") : a >= 1e3 ? (1e-3, "k") : a >= 1 || a == 0 ? (1.0, "")
+            : a >= 1e-3 ? (1e3, "m") : a >= 1e-6 ? (1e6, "µ") : (1e9, "n");
+        double shown = value * scale;
+        int decimals = Math.Abs(shown) >= 100 ? 1 : Math.Abs(shown) >= 10 ? 2 : 3;
+        return shown.ToString("F" + decimals, System.Globalization.CultureInfo.InvariantCulture).Replace('.', ',') + " " + prefix + unit;
     }
 }
 
@@ -138,6 +180,22 @@ public sealed class LiveSimulation(ComponentCatalog catalog) : IDisposable
         }
     }
 
+    /// <summary>
+    /// Cambia en caliente la señal de una fuente (generador de señales): forma, amplitud, offset o frecuencia, sin rearmar ni volver a
+    /// t = 0. La onda nueva arranca en el instante del cambio (un archivo se reproduce desde ahí y una periódica empieza su ciclo); la
+    /// copia del circuito que simula conserva la señal tal cual para Reiniciar, pero no el montaje: para que se guarde y se pueda
+    /// deshacer, <see cref="EditorSession.SetSignal"/>.
+    /// </summary>
+    public void SetSignal(string reference, SignalSpec signal)
+    {
+        ArgumentNullException.ThrowIfNull(signal);
+        lock (_gate)
+        {
+            var waveform = (signal with { Delay = signal.Delay + (_sim?.Simulator.Time ?? 0) }).ToWaveform();
+            Touch(reference, c => c with { Signal = signal }, e => { if (e is VoltageSource v) v.Waveform = waveform; });
+        }
+    }
+
     private void Touch(string reference, Func<ComponentInstance, ComponentInstance> change, Action<Element> live)
     {
         lock (_gate)
@@ -154,26 +212,38 @@ public sealed class LiveSimulation(ComponentCatalog catalog) : IDisposable
         ArgumentNullException.ThrowIfNull(circuit);
         var copy = circuit.Copy();
         // Los índices de sonda apuntan al circuito viejo: soltarlos evita grabar (o lanzar por) el nodo equivocado; la vista los repone al notar el cambio de versión.
-        lock (_gate) { _circuit = copy; _sim = null; _snapshot = null; _scopeA = null; _scopeB = null; Scope.Clear(); }
+        lock (_gate) { _circuit = copy; _sim = null; _snapshot = null; Array.Clear(_scopeNodes); Scope.Clear(); _meter = null; Meter.Clear(); }
     }
 
     public void Reset() => Set(_circuit);
 
-    /// <summary>Osciloscopio (D2): 2 canales que graban la tensión de los nodos sondeados en cada paso del integrador.</summary>
-    public ScopeBuffer Scope { get; } = new(2, 20_000);
-    private int? _scopeA;
-    private int? _scopeB;
+    public const int ScopeChannels = 4;
 
-    /// <summary>Asigna los nodos que graba cada canal del osciloscopio; null apaga el canal. Cambiar sondas limpia la traza.</summary>
-    public void SetScopeNodes(int? nodeA, int? nodeB)
+    /// <summary>Osciloscopio (D2): hasta 4 canales que graban la tensión de los nodos sondeados en cada paso del integrador.</summary>
+    public ScopeBuffer Scope { get; } = new(ScopeChannels, 20_000);
+    private readonly int?[] _scopeNodes = new int?[ScopeChannels];
+
+    /// <summary>Asigna los nodos que graba cada canal del osciloscopio, en orden (canal 1, 2…); null o no darlo apaga el canal. Cambiar sondas limpia la traza.</summary>
+    public void SetScopeNodes(params int?[] nodes)
     {
+        ArgumentNullException.ThrowIfNull(nodes);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(nodes.Length, ScopeChannels, nameof(nodes));
         lock (_gate)
         {
-            _scopeA = nodeA;
-            _scopeB = nodeB;
+            Array.Clear(_scopeNodes);
+            nodes.CopyTo(_scopeNodes, 0);
             Scope.Clear();
         }
     }
+
+    /// <summary>Canales del osciloscopio con sonda (0 = canal 1): las columnas del CSV.</summary>
+    public IReadOnlyList<int> ActiveScopeChannels
+    {
+        get { lock (_gate) return [.. Enumerable.Range(0, ScopeChannels).Where(i => _scopeNodes[i] is not null)]; }
+    }
+
+    /// <summary>La traza de todos los canales con sonda en CSV (t y una columna por canal).</summary>
+    public string ScopeCsv() => ScopeTrace.Csv(Scope, Step, ActiveScopeChannels);
 
     public void Run()
     {
@@ -200,7 +270,8 @@ public sealed class LiveSimulation(ComponentCatalog catalog) : IDisposable
             if (StartAtOperatingPoint && sim.Simulator.Time == 0) sim.Simulator.OperatingPoint();
             int steps = Math.Max(1, (int)Math.Round(seconds / Step));
             bool converged = true;
-            bool scoped = _scopeA is not null || _scopeB is not null;
+            bool scoped = _scopeNodes.Any(n => n is not null);
+            Span<double> sample = stackalloc double[ScopeChannels];
             for (int i = 0; i < steps; i++)
             {
                 sim.Simulator.Step(Step);
@@ -208,10 +279,12 @@ public sealed class LiveSimulation(ComponentCatalog catalog) : IDisposable
                 foreach (var w in _watches) w.Check(sim.Simulator);
                 if (scoped)
                 {
-                    Scope.Push([_scopeA is { } a ? sim.Simulator.Voltage(a) : 0, _scopeB is { } b ? sim.Simulator.Voltage(b) : 0]);
+                    for (int ch = 0; ch < ScopeChannels; ch++) sample[ch] = _scopeNodes[ch] is { } node ? sim.Simulator.Voltage(node) : 0;
+                    Scope.Push(sample);
                 }
+                if (_meter is var (ma, mb)) Meter.Push([sim.Simulator.Voltage(ma, mb)]);
             }
-            return _snapshot = Capture(sim, converged) with { Warnings = [.. _watches.Where(w => w.Peak is not null).Select(w =>
+            return _snapshot = Capture(sim, converged) with { PinCurrents = BranchCurrents.Pins(_circuit, catalog, sim), Warnings = [.. _watches.Where(w => w.Peak is not null).Select(w =>
                 new CircuitWarning("SOBRETENSION_PIN", w.Pin.Component, $"El pin {w.Pin.Pin} de {w.Pin.Component} admite {w.Max:0.#} V y en marcha recibe {w.Peak:0.#} V", Severity.Error, w.Pin.Pin))] };
         }
     }
@@ -238,6 +311,82 @@ public sealed class LiveSimulation(ComponentCatalog catalog) : IDisposable
             double? ohms = _running ? null : sim.Simulator.MeasureResistance(a, b);
             return new Measurement(volts, branches == 1 ? amps : null, ohms, branches > 1);
         }
+    }
+
+    /// <summary>Por debajo de esta resistencia el modo continuidad pita.</summary>
+    public const double ContinuityOhms = 50;
+    public const string DisconnectPower = "desconecta la alimentación";
+
+    /// <summary>Ventana del multímetro: la tensión entre las puntas en los últimos 2000 pasos (0,2 s con el paso de fábrica), para V~, V⎓ media y Hz.</summary>
+    public ScopeBuffer Meter { get; } = new(1, 2000);
+    private (int A, int B)? _meter;
+
+    /// <summary>
+    /// Multímetro entre dos nodos. V⎓ es la media de la ventana (la instantánea si aún no hay ventana) y V~ el valor eficaz de la parte
+    /// alterna; Hz, la frecuencia de esa tensión. Ω y continuidad miden con las fuentes apagadas: en pausa siempre, y corriendo solo si
+    /// el tramo no cuelga de ninguna fuente y está sin tensión ni corriente; si no, el texto pide desconectar la alimentación. A es la corriente de la única pieza de
+    /// dos patas entre las puntas (para medir en serie con un pin o un cable, <see cref="ReadAmps(PinRef)"/>). La ventana empieza a grabarse con
+    /// la primera lectura entre esas puntas.
+    /// </summary>
+    public MeterReading Read(MeterFunction mode, int a, int b)
+    {
+        lock (_gate)
+        {
+            var sim = Ensure();
+            if (_meter != (a, b)) { _meter = (a, b); Meter.Clear(); }
+            var window = ScopeTrace.Measure(Meter.Snapshot(0), Step);
+            switch (mode)
+            {
+                case MeterFunction.VoltsDc:
+                    return MeterReading.Of(mode, window?.Vmean ?? (_snapshot is { } s ? s.Voltage(a) - s.Voltage(b) : null), "V");
+                case MeterFunction.VoltsAc:
+                    return MeterReading.Of(mode, window?.VrmsAc, "V");
+                case MeterFunction.Frequency:
+                    return MeterReading.Of(mode, window?.FrequencyHz, "Hz");
+                case MeterFunction.Amps:
+                    var legacy = Measure(a, b);
+                    return legacy.SeveralBranches ? new MeterReading(mode, null, "varias ramas") : MeterReading.Of(mode, legacy.Amps, "A");
+                default:
+                    if (_running && Energized(sim, a, b)) return new MeterReading(mode, null, DisconnectPower);
+                    double ohms = sim.Simulator.MeasureResistance(a, b);
+                    // Una resistencia negativa es una fuente que quedó viva en el tramo: no hay lectura que dar, ni pitido.
+                    if (double.IsNaN(ohms) || ohms < 0) return new MeterReading(mode, null, MeterReading.NoReading);
+                    // Por encima de 100 MΩ el óhmetro marca abierto, como uno de mano.
+                    double? value = ohms > 1e8 ? double.PositiveInfinity : ohms;
+                    return MeterReading.Of(mode, value, "Ω", mode == MeterFunction.Continuity && value < ContinuityOhms);
+            }
+        }
+    }
+
+    /// <summary>Amperímetro en serie con un pin: la corriente que entra al componente por él.</summary>
+    public MeterReading ReadAmps(PinRef pin) => MeterReading.Of(MeterFunction.Amps, _snapshot?.PinCurrent(pin), "A");
+
+    /// <summary>Amperímetro en serie con un cable lógico del circuito: la corriente que lo recorre de A a B.</summary>
+    public MeterReading ReadAmps(string wireId)
+    {
+        lock (_gate)
+        {
+            double? amps = _snapshot is { } s && BranchCurrents.Wires(_circuit, catalog, s.PinCurrents).TryGetValue(wireId, out double i) ? i : null;
+            return MeterReading.Of(MeterFunction.Amps, amps, "A");
+        }
+    }
+
+    /// <summary>
+    /// El tramo entre a y b tiene tensión, pasa corriente por alguna pieza que toca sus extremos o cuelga, por las piezas que sean, de
+    /// una fuente: un óhmetro real daría una lectura falsa. Lo de la fuente no mira el instante: un pulso en su semiperiodo bajo o un
+    /// LED que parpadea darían lectura a ratos.
+    /// </summary>
+    private bool Energized(CircuitSimulation sim, int a, int b)
+    {
+        if (_snapshot is null) return false;
+        if (Math.Abs(sim.Simulator.Voltage(a, b)) > 1e-3) return true;
+        var islands = new Nets.UnionFind<int>();
+        foreach (var e in sim.Simulator.Elements)
+        {
+            if (Math.Abs(e.Current) > 1e-6 && (Array.IndexOf(e.Nodes, a) >= 0 || Array.IndexOf(e.Nodes, b) >= 0)) return true;
+            foreach (int node in e.Nodes) islands.Union(e.Nodes[0], node);
+        }
+        return sim.Simulator.Elements.Any(e => e is VoltageSource and not Ammeter or CurrentSource && (islands.Same(e.Nodes[0], a) || islands.Same(e.Nodes[0], b)));
     }
 
     public void Dispose() => Pause();

@@ -132,6 +132,8 @@ public sealed class Bjt(int collector, int bse, int emitter, bool pnp = false, d
 
     public double BaseCurrent { get; private set; }
 
+    internal override double?[] TerminalCurrents() => [Current, BaseCurrent, -(Current + BaseCurrent)];
+
     internal override void Accept(Stamper s)
     {
         int c = Nodes[0], b = Nodes[1], e = Nodes[2];
@@ -179,6 +181,8 @@ public sealed class Mosfet(int drain, int gate, int source, bool pChannel = fals
     }
 
     internal override void StampRhs(Stamper s) => s.CurrentFlow(Nodes[0], Nodes[2], _ieq);
+
+    internal override double?[] TerminalCurrents() => [Current, 0, -Current];
 
     internal override void Accept(Stamper s)
     {

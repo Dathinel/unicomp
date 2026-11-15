@@ -60,12 +60,20 @@ public sealed class ScopeBuffer
     }
 
     /// <summary>Instantánea coherente de un canal en orden viejo→nuevo: lo que leen la vista y el CSV mientras el hilo sigue escribiendo.</summary>
-    public double[] Snapshot(int channel)
+    public double[] Snapshot(int channel) => Snapshot([channel])[0];
+
+    /// <summary>Varios canales en una sola toma: con el búfer lleno, dos tomas seguidas ya no empiezan en la misma muestra y las columnas saldrían desplazadas.</summary>
+    public double[][] Snapshot(IReadOnlyList<int> channels)
     {
+        ArgumentNullException.ThrowIfNull(channels);
         lock (_gate)
         {
-            var copy = new double[_count];
-            for (int i = 0; i < _count; i++) copy[i] = _data[((_start + i) % Capacity) * Channels + channel];
+            var copy = new double[channels.Count][];
+            for (int c = 0; c < copy.Length; c++)
+            {
+                copy[c] = new double[_count];
+                for (int i = 0; i < _count; i++) copy[c][i] = _data[((_start + i) % Capacity) * Channels + channels[c]];
+            }
             return copy;
         }
     }

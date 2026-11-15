@@ -32,6 +32,24 @@ public abstract class Composite(params int[] nodes) : Element(nodes)
     internal override void StampMatrix(Stamper s) { foreach (var p in _parts) p.StampMatrix(s); }
     internal override void StampRhs(Stamper s) { foreach (var p in _parts) p.StampRhs(s); }
     internal override void Accept(Stamper s) { foreach (var p in _parts) p.Accept(s); }
+
+    /// <summary>Corrientes de terminal sumando las de las partes en cada nodo externo (las internas cierran entre sí). Un terminal
+    /// que comparte nodo con otro o al que llega una parte que no sabe la suya queda null: no se puede saber por cuál entra.</summary>
+    protected double?[] Gathered()
+    {
+        var amps = new double?[Nodes.Length];
+        for (int k = 0; k < Nodes.Length; k++) amps[k] = Array.IndexOf(Nodes, Nodes[k]) == Array.LastIndexOf(Nodes, Nodes[k]) ? 0 : null;
+        foreach (var part in _parts)
+        {
+            var terminals = part.TerminalCurrents();
+            for (int i = 0; i < part.Nodes.Length; i++)
+            {
+                int k = Array.IndexOf(Nodes, part.Nodes[i]);
+                if (k >= 0 && amps[k] is double a) amps[k] = terminals[i] is double t ? a + t : null;
+            }
+        }
+        return amps;
+    }
 }
 
 /// <summary>Conmutador: el común conecta con A en reposo y con B al cerrar.</summary>
@@ -64,6 +82,8 @@ public sealed class ChangeoverSwitch(int common, int a, int b, bool closed = fal
         Current = _a!.Current + _b!.Current;
         Power = _a.Power + _b.Power;
     }
+
+    internal override double?[] TerminalCurrents() => [Current, -_a?.Current ?? 0, -_b?.Current ?? 0];
 }
 
 /// <summary>Relé: bobina R+L y contacto con histéresis; el NC opcional conmuta con la misma excitación.</summary>
@@ -104,6 +124,12 @@ public sealed class Relay(int coilA, int coilB, int contactA, int contactB, doub
             _contact!.Closed = Energized != normallyClosed;
             if (_contactNc is not null) _contactNc.Closed = Energized == normallyClosed;
         }
+    }
+
+    internal override double?[] TerminalCurrents()
+    {
+        double no = _contact?.Current ?? 0, nc = _contactNc?.Current ?? 0;
+        return Nodes.Length == 4 ? [Current, -Current, no, -no] : [Current, -Current, no + nc, -no, -nc];
     }
 }
 

@@ -30,7 +30,10 @@ public sealed class CircuitViews(ComponentCatalog catalog, Assembly assembly)
             return Assembly.Schematic;
         }
     }
-    public EditHistory History { get; } = new();
+    /// <summary>Lo que puede retener el historial de deshacer, en caracteres de instantánea (unos 200 MB): miles de pasos de un montaje corriente, y un tope si el montaje carga con una tabla de señal grande.</summary>
+    public const long HistoryBudget = 100_000_000;
+
+    public EditHistory History { get; } = new() { Budget = HistoryBudget };
     /// <summary>Sube con cada edición, deshacer o rehacer que pueda cambiar el Circuit: quien lo analice sabe si reconstruir.</summary>
     public int ElectricalVersion { get; private set; }
     /// <summary>Sube con los cambios solo de presentación (mover, girar o voltear símbolos, vértices de cable).</summary>
@@ -97,6 +100,9 @@ public sealed class CircuitViews(ComponentCatalog catalog, Assembly assembly)
     /// <summary>Abre o cierra un interruptor o pulsador.</summary>
     public void SetClosed(string reference, bool closed) => Edit(closed ? $"cerrar {reference}" : $"abrir {reference}", false, () => Replace(reference, c => c with { Closed = closed }));
 
+    /// <summary>Señal de una fuente (generador de señales); null la devuelve a la continua de su valor.</summary>
+    public void SetSignal(string reference, SignalSpec? signal) => Edit($"señal de {reference}", false, () => Replace(reference, c => c with { Signal = signal }));
+
     /// <summary>Cursor del potenciómetro (0 = pin 1, 1 = pin 3); un paso de deshacer por giro con la rueda (C3).</summary>
     public void SetPosition(string reference, double position) => Edit($"girar {reference}", false, () => Replace(reference, c => c with { Position = Math.Clamp(position, 0, 1) }));
 
@@ -126,7 +132,7 @@ public sealed class CircuitViews(ComponentCatalog catalog, Assembly assembly)
             {
                 var reference = Circuit.NewReference(Catalog.Get(item.DefinitionId).ReferencePrefix);
                 references.Add(reference);
-                Circuit.Components.Add(new ComponentInstance(reference, item.DefinitionId, item.Value, Notes: item.Notes, LegSpan: item.LegSpan, Position: item.Cursor, Stimulus: item.Stimulus));
+                Circuit.Components.Add(new ComponentInstance(reference, item.DefinitionId, item.Value, Notes: item.Notes, LegSpan: item.LegSpan, Position: item.Cursor, Signal: item.Signal, Stimulus: item.Stimulus));
                 Schematic.Place(new SymbolPlacement(reference, new Point2(item.Position.X + offset.X, item.Position.Y + offset.Y), item.Rotation, item.Mirrored, item.LabelOffset));
             }
             foreach (var w in clipboard.Wires) Circuit.Connect(new PinRef(references[w.A], w.PinA), new PinRef(references[w.B], w.PinB), w.Color);
@@ -157,7 +163,7 @@ public sealed class CircuitViews(ComponentCatalog catalog, Assembly assembly)
         Schematic.Wires[i] = Schematic.Wires[i] with { Points = points };
     });
 
-    /// <summary>Valor propio de la instancia (ohmios, faradios, voltios…); null vuelve al del catálogo. Si el catálogo modela ese valor exacto en una pieza del mismo tipo (ComponentCatalog.FindByValue), la pieza pasa a ese modelo en el mismo paso; si no, conserva su geometría con el valor nuevo (B12).</summary>
+    /// <summary>Valor propio de la instancia (ohmios, faradios, voltios…); null vuelve al del catálogo. En una fuente con señal, un valor distinto la deja en continua de ese valor (la señal se quita: es ella, no el valor, lo que se simulaba). Si el catálogo modela ese valor exacto en una pieza del mismo tipo (ComponentCatalog.FindByValue), la pieza pasa a ese modelo en el mismo paso; si no, conserva su geometría con el valor nuevo (B12).</summary>
     public bool SetValue(string reference, double? value)
     {
         Notice = null;
@@ -167,7 +173,7 @@ public sealed class CircuitViews(ComponentCatalog catalog, Assembly assembly)
         Edit($"valor de {reference}", false, () =>
         {
             if (modeled is not null) Swap(reference, modeled.Id);
-            else Replace(reference, c => c with { Value = value });
+            else Replace(reference, c => c with { Value = value, Signal = c.Value == value ? c.Signal : null });
         });
         return true;
     }
@@ -384,7 +390,8 @@ public sealed class CircuitViews(ComponentCatalog catalog, Assembly assembly)
         var afterPending = _schematicPending;
         History.Execute(label,
             () => { Assembly = AssemblyJson.Read(after); _snapshot = after; _schematicPending = afterPending; Bump(visual, warnings); },
-            () => { Assembly = AssemblyJson.Read(before); _snapshot = before; _schematicPending = beforePending; Bump(visual, warnings); });
+            () => { Assembly = AssemblyJson.Read(before); _snapshot = before; _schematicPending = beforePending; Bump(visual, warnings); },
+            before.Length + after.Length);
     }
 
     private void Bump(bool visual, bool warnings)

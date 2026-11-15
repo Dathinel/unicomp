@@ -166,6 +166,14 @@ public sealed class EditorSession
         }
     }
 
+    /// <summary>Lectura entre las dos puntas en un modo del multímetro (V⎓, V~, A, Ω, continuidad, Hz); null si falta una punta o alguna cae en un hueco sin red.</summary>
+    public MeterReading? Read(MeterFunction mode) =>
+        ProbeA is { } a && ProbeB is { } b && NodeOf(a) is int na && NodeOf(b) is int nb ? Live.Read(mode, na, nb) : null;
+
+    /// <summary>Amperímetro en serie con un cable del montaje 3D: la corriente de ese tramo, positiva de A a B.</summary>
+    public MeterReading ReadWireAmps(string layoutWireId) =>
+        MeterReading.Of(MeterFunction.Amps, Live.Snapshot is { } snap && BranchCurrents.Wires(Views.Circuit, Views.Layout, _catalog, snap.PinCurrents).TryGetValue(layoutWireId, out double amps) ? amps : null, "A");
+
     private int? NodeOf(Terminal t)
     {
         IEnumerable<PinRef> pins = t.Pin is { } p ? [p] : AutoPlace3D.Nets(Views.Circuit, Views.Layout, _catalog).PinsOf(t);
@@ -344,6 +352,15 @@ public sealed class EditorSession
         KeepSimulation();
     }
 
+    /// <summary>Generador de señales: cambia la señal de una fuente en caliente (la simulación sigue sin rearmar ni volver a t = 0) y la deja en el montaje como un paso de deshacer, igual que un interruptor.</summary>
+    public void SetSignal(string reference, SignalSpec signal)
+    {
+        Live.SetSignal(reference, signal);
+        Views.SetSignal(reference, signal);
+        KeepSimulation();
+        Changed();
+    }
+
     // La edición ya está en el elemento vivo: el siguiente Changed() solo recalcula avisos (deshacer sí rearma, como cualquier edición).
     private void KeepSimulation() => _analyzed = (Views, Views.ElectricalVersion);
 
@@ -469,9 +486,9 @@ public sealed class EditorSession
         foreach (var p in Views.Layout.Placements)
         {
             var c = Views.Circuit.Component(p.Reference);
-            if (c.Value is null) continue;
+            if (c.Value is null && c.Signal is null) continue;
             if (_catalog.Find(c.DefinitionId) is not { } def) continue;
-            var text = Unicomp.Core.Schematic.SymbolShapes.ValueText(def, c.Value);
+            var text = Unicomp.Core.Schematic.SymbolShapes.LabelText(def, c);
             if (text.Length == 0) continue;
             yield return (p.Reference, text, p.Position.ToNumerics() + new Vec3(0, (def.Bounds?.Max.Y ?? 0.01f) + 0.003f, 0));
         }
@@ -732,13 +749,13 @@ public sealed class EditorSession
     {
         if (Live.Snapshot is not { } snap) yield break;
         var nets = AutoPlace3D.Nets(Views.Circuit, Views.Layout, _catalog);
+        // La corriente de cada tramo, repartida por Kirchhoff sobre los cables de su red; positiva de A a B.
+        var amps = BranchCurrents.Wires(Views.Circuit, Views.Layout, _catalog, snap.PinCurrents);
         foreach (var w in Wires())
         {
             var layoutWire = Views.Layout.Wires.First(x => x.Id == w.Id);
-            if (VoltageAt(layoutWire.A) is not double a || VoltageAt(layoutWire.B) is not double b) continue;
-            // shortcut: la corriente del cable es la del primer componente de su red y va de más a menos tensión; vale para ramas en serie, no para nudos.
-            double amps = Math.Abs(nets.PinsOf(layoutWire.A).Select(p => snap.Current(p.Component)).FirstOrDefault(i => i != 0));
-            yield return new WireFlow(w.Id, w.Route, (float)(a >= b ? amps : -amps), (float)a);
+            if (VoltageAt(layoutWire.A) is not double a || VoltageAt(layoutWire.B) is not double) continue;
+            yield return new WireFlow(w.Id, w.Route, (float)amps.GetValueOrDefault(w.Id), (float)a);
         }
         double? VoltageAt(Terminal t)
         {
@@ -749,21 +766,26 @@ public sealed class EditorSession
         }
     }
 
-    /// <summary>La pata (su componente) o el cable (el primer componente de su red, como <see cref="Flows"/>) bajo el rayo, medido a masa; null sin instantánea o sin nada debajo.</summary>
+    /// <summary>La pata o el cable bajo el rayo, con su tensión a masa y la corriente de ese tramo (<see cref="BranchCurrents"/>); null sin instantánea o sin nada debajo.</summary>
     private Measurement? ProbeUnder(Ray ray)
     {
         if (Live.Snapshot is not { } snap) return null;
         Terminal terminal;
-        if (TerminalAt(ray) is { Pin: { } pin }) terminal = Terminal.Of(pin);
-        else if (PickWire(ray) is { } id) terminal = Views.Layout.Wires.First(w => w.Id == id).A;
+        double? amps;
+        if (TerminalAt(ray) is { Pin: { } pin })
+        {
+            terminal = Terminal.Of(pin);
+            amps = snap.PinCurrent(pin) is double i ? Math.Abs(i) : null;
+        }
+        else if (PickWire(ray) is { } id)
+        {
+            terminal = Views.Layout.Wires.First(w => w.Id == id).A;
+            amps = BranchCurrents.Wires(Views.Circuit, Views.Layout, _catalog, snap.PinCurrents).TryGetValue(id, out double i) ? Math.Abs(i) : null;
+        }
         else return null;
         IEnumerable<PinRef> pins = terminal.Pin is { } p ? [p] : AutoPlace3D.Nets(Views.Circuit, Views.Layout, _catalog).PinsOf(terminal);
-        double? volts = null, amps = null;
-        foreach (var candidate in pins)
-        {
-            volts ??= snap.Voltage(candidate);
-            if (amps is null && (terminal.Pin is not null || snap.Current(candidate.Component) != 0)) amps = Math.Abs(snap.Current(candidate.Component));
-        }
+        double? volts = null;
+        foreach (var candidate in pins) volts ??= snap.Voltage(candidate);
         return volts is null ? null : new Measurement(volts, amps, null);
     }
 

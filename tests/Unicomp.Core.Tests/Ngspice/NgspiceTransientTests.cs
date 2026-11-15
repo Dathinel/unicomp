@@ -13,7 +13,7 @@ public class NgspiceTransientTests
         Assert.True(Math.Abs(expected - actual) <= Math.Max(0.01 * Math.Abs(expected), 0.01 * fullScale),
             $"{name}: ngspice={expected:0.#########} Unicomp={actual:0.#########} (Δ {Math.Abs(expected - actual):0.#########})");
 
-    [Fact]
+    [NgspiceFact]
     public void RC_escalon_de_5_V()
     {
         // τ = RC = 0,1 s: comparo la carga del condensador y la corriente de la fuente en 0,1 / 0,5 / 1 / 3 / 5 τ.
@@ -27,7 +27,7 @@ public class NgspiceTransientTests
             [5, 5e-3], [0.01, 0.05, 0.1, 0.3, 0.5]);
     }
 
-    [Fact]
+    [NgspiceFact]
     public void RL_escalon_de_5_V()
     {
         // τ = L/R = 1 ms: comparo la tensión del inductor (cae exponencial) y la corriente de la fuente (sube).
@@ -41,7 +41,7 @@ public class NgspiceTransientTests
             [5, 5e-3], [0.1e-3, 0.5e-3, 1e-3, 3e-3, 5e-3]);
     }
 
-    [Fact]
+    [NgspiceFact]
     public void Rectificador_de_media_onda()
     {
         // Senoidal 10 V/50 Hz, diodo y carga 1 kΩ con 100 µF: el rizado es donde se nota un integrador mal hecho.
@@ -59,7 +59,7 @@ public class NgspiceTransientTests
         Assert.True(d.Current > -1 && d.Current < 1);
     }
 
-    [Fact]
+    [NgspiceFact]
     public void Astable_con_dos_BJT()
     {
         // Rb2 un 10 % más alta para que el arranque no dependa del ruido; interesa sobre todo si converge.
@@ -95,7 +95,6 @@ public class NgspiceTransientTests
     private static void RunBoth(NgspiceBench.Circuit c, double dt, double stop, string[] vectors,
         Func<double>[] probes, double[] scales, double[] instants)
     {
-        if (!NgspiceBench.Available) return;
         var ours = new Dictionary<double, double[]>();
         foreach (double t in instants)
         {
