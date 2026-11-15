@@ -135,8 +135,8 @@ public class SchematicSymbolsTests
         Assert.Contains(texts, t => t.Text == Measurement.Format(snapshot.Voltage(P(v, "+"))!.Value, "V"));
         Assert.Contains(texts, t => t.Text == Measurement.Format(snapshot.Voltage(P(led, "A"))!.Value, "V"));
         var amps = Measurement.Format(Math.Abs(snapshot.Current(r)), "A");
-        // Una sola rama: la misma corriente bajo la fuente, la resistencia y el LED.
-        Assert.Equal(3, texts.Count(t => t.Text == amps && t.Owner is not null));
+        // Una sola rama sin nudos: la corriente es la misma en la fuente, la resistencia y el LED, y se rotula una vez.
+        Assert.Single(texts, t => t.Text == amps && t.Owner is not null);
         Assert.DoesNotContain(texts, t => t.Text.StartsWith("0,00 V", StringComparison.Ordinal));
         Assert.Contains(amps, SvgWriter.Write(views.Circuit, views.Schematic, views.Catalog, live: snapshot));
     }

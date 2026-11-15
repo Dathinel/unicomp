@@ -356,6 +356,34 @@ public class SchematicReviewTests
     }
 
     [Fact]
+    public void No_live_voltage_or_current_label_lands_on_another_text_a_symbol_or_a_wire()
+    {
+        var catalog = StationCircuit.Catalog();
+        var circuit = StationCircuit.Build();
+        circuit.Components.Add(new ComponentInstance("V1", "Fuente_12V_5A", 5));
+        circuit.Connect(P("V1", "+V1"), P("U3", "VIN"));
+        circuit.Connect(P("V1", "-V1"), P("U3", "GND"));
+        var schematic = new Schematic.Schematic();
+        AutoLayoutSchematic.Fill(circuit, schematic, catalog);
+        using var live = new LiveSimulation(catalog);
+        live.Set(circuit);
+        var items = SchematicDrawing.Build(circuit, schematic, catalog, live.Advance(0.05));
+        var texts = items.OfType<DrawText>().ToList();
+        var labels = texts.Where(t => t.Ink == Ink.Live).ToList();
+        Assert.True(labels.Count >= 15, $"solo {labels.Count} rótulos");
+        static bool Overlap((Point2 Min, Point2 Max) a, (Point2 Min, Point2 Max) b) => a.Min.X < b.Max.X && a.Max.X > b.Min.X && a.Min.Y < b.Max.Y && a.Max.Y > b.Min.Y;
+        foreach (var label in labels)
+        {
+            var box = SchematicDrawing.TextBox(label);
+            Assert.DoesNotContain(texts, t => t != label && Overlap(box, SchematicDrawing.TextBox(t)));
+            // Ni sobre un cable (se leería como la tensión de esa otra red) ni sobre el trazo de un símbolo.
+            Assert.DoesNotContain(items.OfType<DrawLine>(), l => Overlap(box, (new Point2(MathF.Min(l.A.X, l.B.X) - 0.01f, MathF.Min(l.A.Y, l.B.Y) - 0.01f), new Point2(MathF.Max(l.A.X, l.B.X) + 0.01f, MathF.Max(l.A.Y, l.B.Y) + 0.01f))));
+        }
+        // Piezas en serie sin nudo entre ellas llevan la misma corriente: se rotula una sola (RLED y LED2).
+        Assert.Single(labels, t => t.Owner is "RLED" or "LED2");
+    }
+
+    [Fact]
     public void Undo_and_redo_of_a_3d_edit_leave_the_schematic_laid_out_as_before()
     {
         var views = new CircuitViews(StudentTestSupport.ExportedCatalog());
