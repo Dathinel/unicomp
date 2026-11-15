@@ -301,7 +301,7 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
         }
 
         _renderer!.Begin(_swapChain!, Camera);
-        DrawScene();
+        DrawScene(Camera);
         _renderer.End();
         return read ? _swapChain!.ReadPixels() : null;
     }
@@ -315,7 +315,8 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
         _exporting = true;
         try
         {
-            return _renderer!.RenderToTexture(width, height, camera ?? Camera, DrawScene);
+            camera ??= Camera;
+            return _renderer!.RenderToTexture(width, height, camera, () => DrawScene(camera));
         }
         finally
         {
@@ -451,7 +452,8 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
         return parts;
     }
 
-    private void DrawScene()
+    /// <summary>Pinta la escena vista desde <paramref name="camera"/>: la del lienzo, o la propia de una captura (de su distancia dependen los rótulos de los pines).</summary>
+    private void DrawScene(OrbitCamera camera)
     {
         if (Session is not { } session)
         {
@@ -545,7 +547,7 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
         _renderer.DrawBoardLabels(_boardLabels.Text, BoardLabelWidth, ThemeResources.Vector("BoardLabelColor"));
         _renderer.DrawBoardLabels(_boardLabels.Plus, BoardLabelWidth, ThemeResources.Vector("WireRedColor"));
         _renderer.DrawBoardLabels(_boardLabels.Minus, BoardLabelWidth, ThemeResources.Vector("WireBlueColor"));
-        var labels = Camera.Distance < LabelDistance ? session.PinLabels().Select(l => (l.Text, l.Position)).ToList() : [];
+        var labels = camera.Distance < LabelDistance ?session.PinLabels().Select(l => (l.Text, l.Position)).ToList() : [];
         _renderer.DrawLabels(labels, 0.012f);
         // Rótulo con el valor propio sobre las piezas cuyo modelo no lo enseña (un cerámico a 47 nF); las resistencias ya lo dicen con las bandas.
         var valueLabels = _services!.Settings.Current.LayerVisible(AppSettings.LayerLabels) ? session.ValueLabels().Where(l => !banded.Contains(l.Reference)).Select(l => (l.Text, l.Position)).ToList() : [];
