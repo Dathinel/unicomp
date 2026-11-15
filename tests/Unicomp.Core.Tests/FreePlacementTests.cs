@@ -331,6 +331,7 @@ public class FreePlacementTests
             var at = wire.Route.At(0.4f + i * 0.005f);
             Assert.True(s.PickWire(Down(at.X, at.Z)) == wire.Id, $"El cable no responde en t = {0.4f + i * 0.005f:0.000}.");
         }
-        Assert.Null(s.PickWire(Down(0, 0.004f - 0.01397f)));
+        var middle = wire.Route.At(0.5f);
+        Assert.Null(s.PickWire(Down(middle.X, middle.Z + 0.004f)));
     }
 }
