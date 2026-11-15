@@ -46,7 +46,7 @@ internal static class WindowPlacement
         MonitorWorkArea[] targetMonitors = [new(new(targetWork.X, targetWork.Y, targetWork.Width, targetWork.Height), targetDpiX / 96.0, true)];
         WindowRectangle placement = WindowPlacementLayout.Restore(saved, hasIntersection, targetMonitors);
         window.AppWindow.MoveAndResize(new RectInt32((int)placement.X, (int)placement.Y, (int)placement.Width, (int)placement.Height));
-        if (s.WindowMaximized && window.AppWindow.Presenter is OverlappedPresenter presenter)
+        if (WindowPlacementLayout.Maximizes(s.WindowMaximized, Program.Background) && window.AppWindow.Presenter is OverlappedPresenter presenter)
         {
             presenter.Maximize();
         }

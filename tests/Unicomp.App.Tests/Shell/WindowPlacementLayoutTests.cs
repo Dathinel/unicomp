@@ -52,4 +52,15 @@ public class WindowPlacementLayoutTests
 
         Assert.Equal(Primary.Bounds, WindowPlacementLayout.Restore(new(0, 0, 4000, 3000), false, monitors));
     }
+
+    [Theory]
+    [InlineData(true, false, true)]
+    [InlineData(true, true, false)]
+    [InlineData(false, false, false)]
+    [InlineData(false, true, false)]
+    public void A_background_run_never_maximizes_the_window(bool savedMaximized, bool background, bool maximizes)
+    {
+        // --capturar lee los ajustes de la persona: si cerró maximizada, Maximize enseñaría y activaría la ventana.
+        Assert.Equal(maximizes, WindowPlacementLayout.Maximizes(savedMaximized, background));
+    }
 }

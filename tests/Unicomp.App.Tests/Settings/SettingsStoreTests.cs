@@ -239,8 +239,13 @@ public class SettingsStoreTests
             Environment.SetEnvironmentVariable(AppDataPaths.OverrideVariable, @"D:\datos de prueba\ñ");
             Assert.Equal(@"D:\datos de prueba\ñ", AppDataPaths.Root);
             Assert.Equal(@"D:\datos de prueba\ñ\ajustes.json", SettingsStore.DefaultPath);
+            Assert.True(AppDataPaths.Overridden);
             Environment.SetEnvironmentVariable(AppDataPaths.OverrideVariable, null);
             Assert.EndsWith(@"\Unicomp", AppDataPaths.Root, StringComparison.Ordinal);
+            // Sin la variable, la carpeta es la de la persona: --capturar no deja ahí sus informes (ni poda los de ella).
+            Assert.False(AppDataPaths.Overridden);
+            Environment.SetEnvironmentVariable(AppDataPaths.OverrideVariable, " ");
+            Assert.False(AppDataPaths.Overridden);
         }
         finally
         {
