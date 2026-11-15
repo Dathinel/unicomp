@@ -110,9 +110,10 @@ public class SchematicSymbolsTests
         Assert.True(views.Schematic.Wires.Single(w => w.WireId == ground.Id).Gap > 0);
         Assert.Equal(2, flags.Count(f => f.Ground));
         Assert.Empty(views.PendingConnections());
-        // Acercar la resistencia vuelve a dar un cable entero.
+        // Acercar la resistencia no lo une: lo que llega al micro va siempre por etiqueta, corto o largo (un solo criterio, como el GPIO32 de Proteus).
         views.MoveSymbol(r, new Point2(32, 3));
-        Assert.Equal(0, views.Schematic.Wires.Single(w => w.WireId == signal.Id).Gap);
+        Assert.True(views.Schematic.Wires.Single(w => w.WireId == signal.Id).Gap > 0);
+        Assert.Equal(2, new SchematicNets(views.Circuit, views.Catalog).Flags(views.Schematic).Count(f => f.Text == "G34"));
     }
 
     [Fact]

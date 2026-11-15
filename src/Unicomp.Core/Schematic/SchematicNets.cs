@@ -96,7 +96,8 @@ public sealed class SchematicNets
             if (net.Pins.Count >= PortPins && rail.Count > 0) texts.Add((net, railName.Text ?? "VCC", railName.Owner ?? rail[0].Ref.Component, true));
             else if (railName.Text is not null) texts.Add((net, railName.Text, railName.Owner, false));
             else if (named.Def is not null) texts.Add((net, named.Ref.Pin, named.Ref.Component, false));
-            else _names[net.Id] = $"N{net.Id}";
+            // Sin riel ni micro, la red se llama por el pin de la pieza de más patas («U3.CURSOR»): un pin es de una sola red, así que no se repite.
+            else _names[net.Id] = pins.OrderByDescending(x => x.Def.Pins.Count).First().Ref.ToString();
         }
         // El nombre es la conexión: dos redes distintas nunca llevan el mismo; al repetirse se añade quién lo da («5 V (U4)»).
         var nodeOf = Nets.ToDictionary(n => n.Id, Node);

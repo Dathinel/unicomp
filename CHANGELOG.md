@@ -4,6 +4,14 @@
 
 Una entrada por tarea: qué cambia para quien usa la app y la evidencia. El detalle de clases está en el historial de git y el diseño en `docs/diseno.md`.
 
+### Esquema compacto de la estación (15-nov, rama `pulido/esquema`)
+
+- Con micro, los bloques ya no salen apilados en una columna: se reparten en filas en una hoja apaisada (√2), el micro a la derecha de las filas a su altura y cada desacoplo con su bloque. La estación (guía de 109 pasos) pasa de 43,6 × 66 a 42,5 × 35,3 de rejilla; antes y después en `dist\capturas-esquema`.
+- Lo que llega al micro va siempre por etiqueta, corto o largo (antes GPIO32 llegaba con cable y GPIO33 por etiqueta).
+- El conector de dos patas (J1 de la NTC, J2 de la LDR) cuelga con las patas hacia arriba debajo de las redes que une: ningún cable rodea la caja.
+- Una red sin riel ni micro se llama por el pin de su pieza de más patas («U3.CURSOR»), no «N18»; también en la tabla de conexiones.
+- El margen entre símbolos tiene una holgura de 0,01: el redondeo de float daba solape o no según dónde cayera el bloque.
+
 ### Guías versión 2 y la guía de la estación (15-nov, rama `estacion/guias`)
 
 - `guia.json` versión 2 (la 1 sigue valiendo): `value` (una de 10k ya no cumple donde va 5,6k), `endHole` (separación de patas), `table` (pieza suelta en la mesa, mm), huecos en Connect y Measure, etapas (`stage`) con su Check, `optional`, y los pasos `Measure` (multímetro u osciloscopio, esperado ± tolerancia, la lectura se anota sola), `Set` (estímulo, cursor, interruptor o señal) e `Info`. Dos piezas iguales ya no cruzan referencias (`GuideV2Tests`).

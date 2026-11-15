@@ -82,6 +82,9 @@ public static class AutoLayoutSchematic
             var (at, direction) = nets.Pin(pin, schematic);
             return (at, direction.Y == 0 && catalog.Get(circuit.Component(pin.Component).DefinitionId).Pins.Count > 2 ? direction : default);
         }
+        bool IsMicro(PinRef p) => catalog.Get(circuit.Component(p.Component).DefinitionId).Electrical.Model == ElectricalModel.Microcontroller;
+        bool ToMicro(Wire w) => IsMicro(w.A) || IsMicro(w.B);
+        var microEnds = new HashSet<Point2>();
         // Primero los cortos: forman el nudo de cada red y los largos se cuelgan de él.
         foreach (var w in missing.OrderBy(Distance))
         {
@@ -90,7 +93,8 @@ public static class AutoLayoutSchematic
             var net = nets.NetOf(w.A);
             // Sin paso limpio (un pin tapado por otro símbolo) no se traza nada: queda como conexión pendiente (ratsnest) y se reintenta en cada edición.
             if (grid.Route(a, b, net, aOut, bOut) is not { } points) continue;
-            if (grid.NewLength(points, net) <= LongWire)
+            // Lo que llega al micro va siempre por etiqueta (como el GPIO32 de Proteus): un solo criterio, y el micro no arrastra cables por la hoja.
+            if (!ToMicro(w) && grid.NewLength(points, net) <= LongWire)
             {
                 schematic.Wires.Add(new WireSegments(w.Id, points));
                 grid.AddWire(points, net);
@@ -98,16 +102,17 @@ public static class AutoLayoutSchematic
             }
             var name = nets.NameOf(net);
             if (!flagsOf.TryGetValue(net, out var ends)) flagsOf[net] = ends = [];
-            var first = Side(points, aOut);
-            var second = Side([.. points.Reverse()], bOut);
+            var first = Side(points, aOut, IsMicro(w.A));
+            var second = Side([.. points.Reverse()], bOut, IsMicro(w.B));
             second.Reverse();
             var joined = first[^1] == second[0];
             schematic.Wires.Add(new WireSegments(w.Id, [.. first, .. second.Skip(joined ? 1 : 0)], joined ? 0 : first.Count));
 
             // Un lado del cable partido: hasta la etiqueta más cercana de su red si queda a mano; si no, un tramo corto que sale del nudo hacia el otro extremo y estrena etiqueta.
-            List<Point2> Side(IReadOnlyList<Point2> direct, Point2 pinOut)
+            List<Point2> Side(IReadOnlyList<Point2> direct, Point2 pinOut, bool micro)
             {
-                var near = ends.Select(f => grid.Route(direct[0], f, net, pinOut)).OfType<IReadOnlyList<Point2>>().Where(p => grid.NewLength(p, net) <= LongWire).MinBy(p => grid.NewLength(p, net));
+                // El pin del micro estrena siempre su etiqueta, y el otro lado no se cuelga de ella: el cable al micro nunca se vuelve a unir entero.
+                var near = micro ? null : ends.Where(f => !microEnds.Contains(f)).Select(f => grid.Route(direct[0], f, net, pinOut)).OfType<IReadOnlyList<Point2>>().Where(p => grid.NewLength(p, net) <= LongWire).MinBy(p => grid.NewLength(p, net));
                 if (near is not null)
                 {
                     grid.AddWire(near, net);
@@ -125,6 +130,7 @@ public static class AutoLayoutSchematic
                 }
                 grid.AddWire(stub, net);
                 ends.Add(stub[^1]);
+                if (micro) microEnds.Add(stub[^1]);
                 grid.AddLabel(new NetFlag(stub[^1], new Point2(MathF.Sign(stub[^1].X - stub[^2].X), MathF.Sign(stub[^1].Y - stub[^2].Y)), name, nets.IsGround(net), net).Bounds);
                 return stub;
             }

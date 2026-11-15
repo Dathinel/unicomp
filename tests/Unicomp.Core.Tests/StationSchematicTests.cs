@@ -53,11 +53,13 @@ public class StationSchematicTests
 
         var (crossings, length) = SchematicMetrics.Wires(circuit, schematic);
         File.WriteAllText(Path.Combine(Output, "estacion.txt"), $"antes: cruces={CrossingsBefore} largo={LengthBefore}\nahora: cruces={crossings} largo={length} cables={schematic.Wires.Count} de {circuit.Wires.Count} (el resto, masas y alimentaciones), partidos en etiquetas={schematic.Wires.Count(w => w.Gap > 0)}\n");
-        // Cotas pegadas a lo medido (1 cruce, 101 de largo, 4 cables partidos: señales que van al micro), con algo de holgura: una regresión real las rompe,
-        // y también partir más cables en etiquetas, que baja cruces y largo a costa de no dibujar las conexiones.
+        // Cotas pegadas a lo medido (1 cruce, 97,5 de largo), con algo de holgura: una regresión real las rompe. Lo que llega al micro va siempre por etiqueta (un solo
+        // criterio); fuera de eso, partir más cables bajaría cruces y largo a costa de no dibujar las conexiones.
         Assert.InRange(crossings, 0, 3);
         Assert.True(length <= 115, $"{length} de cable");
-        Assert.True(schematic.Wires.Count(w => w.Gap > 0) <= 5, "demasiados cables partidos en etiquetas");
+        var toMicro = circuit.Wires.Where(w => w.A.Component == "U3" || w.B.Component == "U3").Select(w => w.Id).ToHashSet();
+        Assert.All(schematic.Wires.Where(w => toMicro.Contains(w.WireId)), w => Assert.True(w.Gap > 0, $"{w.WireId} llega al micro con cable"));
+        Assert.True(schematic.Wires.Count(w => w.Gap > 0 && !toMicro.Contains(w.WireId)) <= 1, "demasiados cables partidos en etiquetas");
         Assert.DoesNotContain(circuit.Wires, w => !nets.IsPort(w) && schematic.Wires.All(s => s.WireId != w.Id));
     }
 
@@ -186,9 +188,45 @@ public class StationSchematicTests
             var views = StudentTestSupport.CompleteGuide(Path.GetFileName(file)).Views;
             File.WriteAllText(Path.Combine(Output, Path.GetFileNameWithoutExtension(file) + ".svg"), SvgWriter.Write(views.Circuit, views.Schematic, views.Catalog));
             var (symbols, wires) = AutoLayoutSchematic.Overlaps(views.Circuit, views.Schematic, views.Catalog);
-            Assert.Empty(symbols);
-            Assert.Empty(wires);
+            Assert.True(symbols.Count == 0 && wires.Count == 0, $"{Path.GetFileName(file)}: se pisan {string.Join(", ", symbols.Concat(wires))}");
             Assert.Empty(views.PendingConnections());
         }
+    }
+    [Fact]
+    public void The_station_guide_fits_a_smaller_landscape_sheet_than_the_stacked_blocks()
+    {
+        // Antes los bloques salían apilados en una columna con el micro a un lado: la hoja ocupada medía 43,6 × 66 de rejilla (1047,6 × 1585,2 px en el SVG).
+        var views = StudentTestSupport.CompleteGuide("estacion-meteorologica.json").Views;
+        var svg = SvgWriter.Write(views.Circuit, views.Schematic, views.Catalog);
+        var box = svg[(svg.IndexOf("viewBox=\"", StringComparison.Ordinal) + 9)..].Split('"')[0].Split(' ').Select(v => float.Parse(v, System.Globalization.CultureInfo.InvariantCulture)).ToArray();
+        var (width, height) = (box[2] / SvgWriter.Scale, box[3] / SvgWriter.Scale);
+        Assert.True(width < 43.6f && height < 66, $"la hoja mide {width} × {height}");
+        Assert.True(width >= height, "la hoja sale apaisada, como la de Proteus");
+    }
+
+    [Fact]
+    public void A_two_pin_connector_hangs_under_the_nets_it_joins_and_no_wire_goes_round_it()
+    {
+        // J1 (la NTC) y J2 (la LDR) se enchufan entre dos redes: con las patas hacia arriba y debajo de ellas, los cables bajan a cada pata sin rodear la caja.
+        var views = StudentTestSupport.CompleteGuide("estacion-meteorologica.json").Views;
+        var nets = new SchematicNets(views.Circuit, views.Catalog);
+        foreach (var reference in new[] { "J1", "J2" })
+        {
+            var symbol = views.Schematic.SymbolOf(reference)!;
+            var shape = nets.Shape(symbol);
+            Assert.All(shape.Pins, p => Assert.Equal(new Point2(0, -1), symbol.Turn(p.Direction)));
+            var top = shape.Pins.Min(p => symbol.ToWorld(p.End).Y);
+            foreach (var wire in views.Schematic.Wires.Where(w => views.Circuit.Wires.First(c => c.Id == w.WireId) is var c && (c.A.Component == reference || c.B.Component == reference)))
+                Assert.All(wire.Points, p => Assert.True(p.Y <= top, $"{wire.WireId} baja por debajo de las patas de {reference}"));
+        }
+    }
+
+    [Fact]
+    public void A_net_without_rail_or_micro_is_named_after_the_pin_of_its_biggest_part_not_a_number()
+    {
+        var (circuit, _, catalog) = Station();
+        var nets = new SchematicNets(circuit, catalog);
+        Assert.Equal("HALL.AO", nets.NameOf(nets.NetOf(new PinRef("HALL", "AO"))));
+        Assert.DoesNotContain(nets.Nets, n => System.Text.RegularExpressions.Regex.IsMatch(nets.NameOf(n.Id), @"^N\d+$"));
     }
 }
