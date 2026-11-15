@@ -90,7 +90,7 @@ El 49E es ratiométrico: `VCC·(null − dip·campo)` recortado a su excursión 
 A3144 de colector abierto frente al mismo rotor: conduce a masa (`ron` 25 Ω) cuando el campo relativo pasa de `on` (0,3 del pico) y suelta por debajo de `off` (0,2); LED con 1 kΩ de `+` a `S`. Los umbrales son inferidos (Bop/Brp típicos del A3144 frente al imán del proyecto), no medidos.
 
 ### `module-load` — `ModuleLoad` (AHT20+BMP280, E01-ML01DP5)
-No se simula el bus: el módulo consume `iq` por su alimentación (1 mA el AHT20 midiendo; 20 mA el E01 a la escucha, 130 mA al transmitir, que no se modela) y, si la placa los trae, pone un pull-up `pullup` de cada línea `Bidirectional` a su alimentación (10 kΩ en SDA y SCL del AHT20+BMP280: valor típico, sin verificar en la placa). Sus magnitudes (temperatura, humedad, presión) van en `electrical.sensor` solo para que la interfaz las enseñe.
+No se simula el bus: el módulo consume `iq` por su alimentación (1 mA el AHT20 midiendo; 20 mA el E01 a la escucha, 130 mA al transmitir, que no se modela) y, si la placa los trae, pone un pull-up `pullup` de cada línea `Bidirectional` a su alimentación (10 kΩ en SDA y SCL del AHT20+BMP280: valor típico, sin verificar en la placa). No lleva `electrical.sensor`: sin bus no hay lectura que enseñar ni estímulo que mover.
 
 ## Sensores con estímulo
 

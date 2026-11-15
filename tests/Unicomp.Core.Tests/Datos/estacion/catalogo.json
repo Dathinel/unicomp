@@ -3342,32 +3342,6 @@
     "params": {
      "iq": 0.001,
      "pullup": 10000
-    },
-    "sensor": {
-     "kind": "ambient",
-     "quantities": [
-      {
-       "name": "Temperatura",
-       "unit": "°C",
-       "min": -40,
-       "max": 85,
-       "default": 25
-      },
-      {
-       "name": "Humedad",
-       "unit": "%",
-       "min": 0,
-       "max": 100,
-       "default": 50
-      },
-      {
-       "name": "Presión",
-       "unit": "hPa",
-       "min": 300,
-       "max": 1100,
-       "default": 1013
-      }
-     ]
     }
    },
    "symbol": {

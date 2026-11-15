@@ -582,9 +582,8 @@ public class EstacionMeteoTests(ITestOutputHelper output)
         Assert.Equal(0.020, snap.Current("U5"), 1e-4);
         Assert.Equal(3.3, snap.Voltage(new PinRef("U3", "G21"))!.Value, 0.01);
         Assert.Equal(3.3, snap.Voltage(new PinRef("U3", "G22"))!.Value, 0.01);
-        var sensor = Catalog.Get("AHT20_BMP280").Electrical.Sensor!;
-        Assert.Equal(new[] { "Temperatura", "Humedad", "Presión" }, sensor.Quantities.Select(q => q.Name));
-        Assert.Equal("Presión 1013 hPa", sensor.Quantities[2].Label(sensor.Quantities[2].Default));
+        // Sin bus simulado no hay lecturas que enseñar: no es un sensor con estímulo (nada de cifras fijas con aspecto de medida).
+        Assert.Null(Catalog.Get("AHT20_BMP280").Electrical.Sensor);
     }
 
     [Fact]
