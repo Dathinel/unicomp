@@ -10,8 +10,8 @@ public readonly record struct Terminal(PinRef? Pin, Hole? Hole)
     public override string ToString() => Pin?.ToString() ?? Hole?.ToString() ?? "?";
 }
 
-/// <summary>Pines clavados en huecos + cables físicos (hueco-hueco, pin-hueco o pin-pin, como un Dupont en un header hembra) → redes.</summary>
-public sealed class NetBuilder(Breadboard? board)
+/// <summary>Pines clavados en huecos + cables físicos (hueco-hueco, pin-hueco o pin-pin, como un Dupont en un header hembra) → redes. Con <paramref name="identity"/>, un pin nombrado por un alias es el mismo que por su nombre.</summary>
+public sealed class NetBuilder(Breadboard? board, PinIdentity? identity = null)
 {
     private readonly UnionFind<string> _uf = new();
     private readonly Dictionary<string, PinRef> _pins = [];
@@ -20,8 +20,9 @@ public sealed class NetBuilder(Breadboard? board)
 
     private string Key(Terminal t)
     {
-        if (t.Pin is { } p)
+        if (t.Pin is { } named)
         {
+            var p = identity?.Of(named) ?? named;
             var key = p.ToString();
             if (_pins.TryAdd(key, p)) _byRoot = null;
             return key;

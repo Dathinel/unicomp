@@ -83,6 +83,9 @@ public sealed class CircuitViews(ComponentCatalog catalog, Assembly assembly)
     public Wire Connect(PinRef a, PinRef b, string? color = null)
     {
         Wire? wire = null;
+        // El Circuit guarda el nombre de catálogo: «D1.anodo» entra como D1.A.
+        var identity = new PinIdentity(Circuit, Catalog);
+        (a, b) = (identity.Of(a), identity.Of(b));
         Edit($"conectar {a} con {b}", false, () => wire = Circuit.Connect(a, b, color));
         return wire!;
     }
@@ -403,9 +406,17 @@ public sealed class CircuitViews(ComponentCatalog catalog, Assembly assembly)
         for (var i = 0; i < Layout.Wires.Count; i++)
             if (Layout.Wires[i].CircuitWireId is { } id && Circuit.Wires.All(w => w.Id != id)) Layout.Wires[i] = Layout.Wires[i] with { CircuitWireId = null };
         Layout3D.AutoPlace3D.Fill(Circuit, Layout, Catalog);
+        // Por identidad de pin: un cable lógico a «D1.anodo» ya une D1.A y no se repite.
+        var identity = new PinIdentity(Circuit, Catalog);
+        var logical = new UnionFind<PinRef>();
+        foreach (var w in Circuit.Wires) logical.Union(identity.Of(w.A), identity.Of(w.B));
         foreach (var net in Layout3D.AutoPlace3D.Nets(Circuit, Layout, Catalog).Build())
             for (var i = 1; i < net.Pins.Count; i++)
-                if (!Circuit.Connected(net.Pins[0], net.Pins[i])) Circuit.Connect(net.Pins[0], net.Pins[i]);
+                if (!logical.Same(net.Pins[0], net.Pins[i]))
+                {
+                    Circuit.Connect(net.Pins[0], net.Pins[i]);
+                    logical.Union(net.Pins[0], net.Pins[i]);
+                }
         AutoLayoutSchematic.Fill(Circuit, Assembly.Schematic, Catalog, routeWires: !from3D);
         _schematicPending = from3D;
     }

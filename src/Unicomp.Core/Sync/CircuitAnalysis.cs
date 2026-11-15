@@ -11,11 +11,13 @@ namespace Unicomp.Core.Sync;
 public sealed class CircuitNodes
 {
     private readonly Dictionary<PinRef, int> _nodes = [];
+    private readonly PinIdentity _identity;
 
     public int Count { get; }
 
     internal CircuitNodes(Circuit.Circuit circuit, ComponentCatalog catalog)
     {
+        _identity = new PinIdentity(circuit, catalog);
         var uf = new UnionFind<PinRef>();
         PinRef? ground = null;
         PinRef? supplyGround = null;
@@ -28,14 +30,13 @@ public sealed class CircuitNodes
                 uf.Find(pin);
                 if (p.Role == PinRole.Ground) ground ??= pin;
                 if (p.Role == PinRole.Ground && def.Electrical.Model == ElectricalModel.Supply) supplyGround ??= pin;
-                // Los alias (anodo → A) y los conductores de ~0 Ω comparten nodo con su pin.
-                foreach (var alias in p.Aliases ?? []) uf.Union(pin, new PinRef(c.Reference, alias));
+                // Los conductores de ~0 Ω comparten nodo; un alias (anodo → A) es el mismo pin por PinIdentity.
                 if (def.Electrical.Model == ElectricalModel.Wire) uf.Union(pin, new PinRef(c.Reference, def.Pins[0].Name));
             }
             foreach (var bond in def.Bonds ?? [])
                 foreach (var name in bond) uf.Union(new PinRef(c.Reference, bond[0]), new PinRef(c.Reference, name));
         }
-        foreach (var w in circuit.Wires) uf.Union(w.A, w.B);
+        foreach (var w in circuit.Wires) uf.Union(_identity.Of(w.A), _identity.Of(w.B));
         int next = 1;
         var byRoot = new Dictionary<PinRef, int>();
         // La referencia debe estar en el circuito alimentado, aunque antes se haya colocado un módulo al aire.
@@ -49,9 +50,9 @@ public sealed class CircuitNodes
         Count = next; // sin pin Ground el nodo 0 queda sin usar
     }
 
-    public int Node(PinRef pin) => _nodes.TryGetValue(pin, out int n) ? n : throw new KeyNotFoundException($"{pin} no está en el circuito.");
+    public int Node(PinRef pin) => _nodes.TryGetValue(_identity.Of(pin), out int n) ? n : throw new KeyNotFoundException($"{pin} no está en el circuito.");
 
-    public bool TryNode(PinRef pin, out int node) => _nodes.TryGetValue(pin, out node);
+    public bool TryNode(PinRef pin, out int node) => _nodes.TryGetValue(_identity.Of(pin), out node);
 }
 
 /// <summary>Simulador montado desde un Circuit, con el elemento de cada referencia (R1 → Resistor).</summary>

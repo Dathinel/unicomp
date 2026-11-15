@@ -114,7 +114,7 @@ public static class AutoPlace3D
         ArgumentNullException.ThrowIfNull(layout);
         ArgumentNullException.ThrowIfNull(catalog);
         var board = layout.NewBoard();
-        var builder = new NetBuilder(board);
+        var builder = new NetBuilder(board, new PinIdentity(circuit, catalog));
         foreach (var p in layout.Placements)
             foreach (var (pin, hole) in PinHoles(board, p, circuit, catalog))
                 if (board!.IsValid(hole)) builder.Plug(new PinRef(p.Reference, pin), hole);
@@ -239,7 +239,7 @@ public static class AutoPlace3D
         ArgumentNullException.ThrowIfNull(definition);
         var (position, direction) = PinPosition(placement, definition.Pin(pin));
         if (legSpan is null || board is null) return (position, direction);
-        var hole = PinHoles(board, placement, definition, legSpan).FirstOrDefault(x => x.Pin == pin).Hole;
+        var hole = PinHoles(board, placement, definition, legSpan).FirstOrDefault(x => definition.Pin(x.Pin).Matches(pin)).Hole;
         if (!board.IsValid(hole)) return (position, direction);
         var h = board.Position(hole);
         return (new Vector3(h.X, position.Y, h.Z), direction);
@@ -265,7 +265,8 @@ public static class AutoPlace3D
         ArgumentNullException.ThrowIfNull(catalog);
         var placement = layout.PlacementOf(pin.Component);
         if (placement is null || board is null) return Terminal.Of(pin);
-        var pinHole = PinHoles(board, placement, circuit, catalog).FirstOrDefault(x => x.Pin == pin.Pin).Hole;
+        string name = new PinIdentity(circuit, catalog).Of(pin).Pin;
+        var pinHole = PinHoles(board, placement, circuit, catalog).FirstOrDefault(x => x.Pin == name).Hole;
         if (pinHole == default || !board.IsValid(pinHole)) return Terminal.Of(pin);
         var taken = OccupiedHoles(circuit, layout, catalog);
         var strip = Breadboard.TerminalRows.Contains(pinHole.Row)
