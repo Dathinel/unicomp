@@ -220,7 +220,8 @@ public class StationSchematicTests
         // Antes los bloques salían apilados en una columna con el micro a un lado: la hoja ocupada medía 43,6 × 66 de rejilla (1047,6 × 1585,2 px en el SVG).
         var views = StudentTestSupport.CompleteGuide("estacion-meteorologica.json").Views;
         var (width, height) = Sheet(views);
-        Assert.True(width < 43.6f && height < 66, $"la hoja mide {width} × {height}");
+        // Se compara el área: la guía ganó CE1 en el E01 y la hoja apaisada creció a lo ancho (45 × 35,3), pero ocupa la mitad.
+        Assert.True(width * height < 43.6f * 66 * 0.6f && height < 66, $"la hoja mide {width} × {height}");
         Assert.True(width >= height, "la hoja sale apaisada, como la de Proteus");
         // Ningún cable ni tramo de etiqueta cruza otra red (la bandera G34 de AO bajaba hasta el cable de DO).
         Assert.Equal(0, SchematicMetrics.Wires(views.Circuit, views.Schematic).Crossings);

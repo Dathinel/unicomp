@@ -10394,7 +10394,12 @@
     "película metálica",
     "1 %",
     "resistencia de precisión"
-   ]
+   ],
+   "mechanical": {
+    "kind": "Body",
+    "massGrams": 0.19,
+    "massSource": "https://cn.element14.com/en-CN/yageo/cfr-25jt-52-0r/res-jumper-0-25w-carbon-film-axial/dp/4560153 (Yageo CFR-25, 1/4 W)"
+   }
   },
   {
    "id": "Electrolitico_100uF",
