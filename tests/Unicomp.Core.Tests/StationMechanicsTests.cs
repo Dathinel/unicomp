@@ -259,6 +259,12 @@ public class StationMechanicsTests
         Assert.Equal(3.6, StationMechanics.Heights(6, 6)["gap"], 9);
         Assert.Equal(3.6, StationMechanics.Heights(3, 3)["gap"], 9);
         Assert.True(StationMechanics.Heights(6, 6)["tornillo"] <= 60);
+        // CALCULOS.md §6.6: N50 con Br 1,42 T y el elemento 0,8 mm bajo la cara marcada: 732,4 G a 3,8 mm y 464,1 G a 4,8 mm.
+        Assert.Equal(732.4, Formulas.DiscMagnetField(1.42, 2.5, 3, 3.8) * 1e4, 1);
+        Assert.Equal(464.1, Formulas.DiscMagnetField(1.42, 2.5, 3, 4.8) * 1e4, 1);
+        // Con la luz de 3,6 mm, la caída en AO con la sensibilidad mínima (0,66 mV/G × 0,8696) queda justo en el umbral de 0,3 V (MECANICA.md).
+        double gauss = Formulas.DiscMagnetField(1.42, 2.5, 3, StationMechanics.Heights(6, 6)["gap"] + 0.8) * 1e4;
+        Assert.InRange(0.8696 * 0.66e-3 * gauss, 0.30, 0.33);
     }
 
     /// <summary>guias\estacion-mecanica*.unicomp son lo que da este constructor; con UNICOMP_REGENERAR=1 se reescriben.</summary>

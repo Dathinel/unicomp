@@ -108,4 +108,8 @@ public static class Formulas
     public static double CupAnemometerRpm(double speed, double radius, double k) => 60 * speed / (2 * Math.PI * radius * k);
 
     public static double KmhToMs(double kmh) => kmh / 3.6;
+
+    /// <summary>Campo en el eje de un imán cilíndrico de radio R y largo L a z de su cara (mm), en T: Br/2·[(z+L)/√(R²+(z+L)²) − z/√(R²+z²)] (§4).</summary>
+    public static double DiscMagnetField(double br, double radius, double length, double z) =>
+        br / 2 * ((z + length) / Math.Sqrt(radius * radius + (z + length) * (z + length)) - z / Math.Sqrt(radius * radius + z * z));
 }
