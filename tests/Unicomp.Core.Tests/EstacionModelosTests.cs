@@ -232,7 +232,7 @@ public class EstacionModelosTests
         var s = new Simulator(3);
         s.Add(new VoltageSource(1, 0, new Dc(5)));
         var pins = new Dictionary<string, int> { ["+"] = 1, ["S"] = 2, ["−"] = 0 };
-        var module = Assert.IsType<HallSwitchModule>(ModuleBehaviors.Create(def, name => pins[name], 0, new ComponentInstance("U1", def.Id, Stimulus: 20)));
+        var module = Assert.IsType<HallSwitchModule>(ModuleBehaviors.Create(def, name => pins[name], 0, new ComponentInstance("U1", def.Id, Stimulus: 15.16)));
         s.Add(module);
         s.Add(new Resistor(1, 2, 10000));
         Assert.True(s.OperatingPoint());
@@ -240,7 +240,7 @@ public class EstacionModelosTests
         var falls = new List<double>();
         bool low = false;
         double min = 5;
-        double hz = 20 * def.Electrical.Param("hzPerUnit", 1);
+        double hz = 15.16;
         while (s.Time < 4 / hz)
         {
             s.Step(1e-4);
@@ -305,7 +305,7 @@ public class EstacionModelosTests
         }
         Assert.Equal("Temperatura 25 °C", Label("Termistor_NTC_MF52"));
         Assert.Equal("Luz 10 lx", Label("LDR_GL5528"));
-        Assert.Equal("Viento 20 km/h", Label("KY-024", 20));
+        Assert.Equal("Imanes 15,2 Hz", Label("KY-024", 15.16));
         Assert.Equal("Temperatura 21,5 °C", Label("Sonda_NTC_10k_B3950", 21.5));
         Assert.Null(Catalog.Get("Resistencia_10k").Electrical.Sensor);
         Assert.Null(SensorModels.Ohms(Catalog.Get("Resistencia_10k"), 25));
@@ -413,12 +413,11 @@ public class EstacionModelosTests
         var read = CatalogJson.Read(json);
         var ky = read.Get("KY-024");
         Assert.Equal("hall-module", ky.Electrical.Behavior);
-        Assert.Equal(0.5144, ky.Electrical.Param("position", 0));
-        Assert.Equal(0.5144, ky.DefaultPosition);
+        Assert.Equal(0.5, ky.DefaultPosition);
         Assert.True(ky.HasCursor);
         Assert.True(ky.IsInteractive);
         Assert.Equal("hall", ky.Electrical.Sensor!.Kind);
-        Assert.Equal(new SensorQuantity("Viento", "km/h", 0, 180, 0), ky.Electrical.Sensor.Quantity);
+        Assert.Equal(new SensorQuantity("Imanes", "Hz", 0, 200, 0), ky.Electrical.Sensor.Quantity);
         var esp = read.Get("ESP32_DevKit_38P");
         Assert.True(esp.Pin("G32").Adc);
         Assert.False(esp.Pin("G23").Adc);

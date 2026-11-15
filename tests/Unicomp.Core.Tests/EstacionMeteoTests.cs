@@ -129,11 +129,15 @@ public class EstacionMeteoTests(ITestOutputHelper output)
     }
 
     /// <summary>La estación con el módulo KY-024 del catálogo en lugar de sus piezas sueltas: solo queda fuera RH1, entre DO y el pad CURSOR.</summary>
+    /// <summary>Lo propio de esta estación, no del KY-024: K = 2,5 y tres imanes, 150 km/h = 113,7 pasos por segundo.</summary>
+    private const double HzPorKmh = 0.75788;
+
     private static Circuit.Circuit EstacionConKy024(double kmh, string supply = "U3.3V3")
     {
         var c = Estacion(comparador: Comparador.Ninguno);
         foreach (string r in new[] { "HALL", "R150", "RAO", "RV1", "RPU", "RLED", "LED2" }) c.Remove(r);
-        c.Components.Add(new ComponentInstance("KY1", "KY-024", Stimulus: kmh));
+        // El trimmer ajustado como en ESPERADO.md: umbral 0,3 V bajo el reposo de AO con RH1 = 1 MΩ a 3,3 V.
+        c.Components.Add(new ComponentInstance("KY1", "KY-024", Position: 0.5144, Stimulus: kmh * HzPorKmh));
         foreach (var (a, b) in new[] { (supply, "KY1.+"), ("U3.GND", "KY1.G"), ("U3.G34", "KY1.AO"), ("U3.G27", "KY1.DO"), ("RH1.2", "KY1.CURSOR") })
             c.Connect(GuideStep.ParsePin(a), GuideStep.ParsePin(b));
         return c;
@@ -252,7 +256,7 @@ public class EstacionMeteoTests(ITestOutputHelper output)
     {
         var sim = CircuitAnalysis.Simulation(EstacionConKy024(kmh), Catalog);
         Assert.True(sim.Simulator.OperatingPoint());
-        return Medir(sim, "KY1.CURSOR", 0, 4 / (kmh * 0.75788), dt);
+        return Medir(sim, "KY1.CURSOR", 0, 4 / (kmh * HzPorKmh), dt);
     }
 
     [Theory]
@@ -511,7 +515,7 @@ public class EstacionMeteoTests(ITestOutputHelper output)
         Assert.Equal(LedState.On, snap.Leds["KY1"].State);
         // 150 km/h: en 50 ms pasan cinco o seis imanes y el LED del módulo parpadea con DO.
         live.SetScopeNodes(live.Node(new("U3", "G27")), null);
-        live.SetStimulus("KY1", 150);
+        live.SetStimulus("KY1", 150 * HzPorKmh);
         live.Advance(Reposo);
         Assert.Equal(113.7, ScopeTrace.FrequencyHz(live.Scope, 0, live.Step)!.Value, 1.5);
         // Con el cursor al 80 % del recorrido el umbral baja a 0,66 V: el imán ya no lo alcanza y DO se queda en bajo.

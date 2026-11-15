@@ -2452,17 +2452,16 @@
      "ron": 25,
      "rled": 1000,
      "vled": 1.8,
-     "hzPerUnit": 0.75788,
      "iq": 0.005
     },
     "sensor": {
      "kind": "hall",
      "quantities": [
       {
-       "name": "Viento",
-       "unit": "km/h",
+       "name": "Imanes",
+       "unit": "Hz",
        "min": 0,
-       "max": 180,
+       "max": 200,
        "default": 0
       }
      ]
@@ -3171,7 +3170,7 @@
      "rout": 150,
      "rao": 1000,
      "trimmer": 100000.0,
-     "position": 0.5144,
+     "position": 0.5,
      "pullup": 10000.0,
      "rled": 1000,
      "vled": 1.8,
@@ -3179,7 +3178,6 @@
      "dip": 0.1266,
      "width": 0.1203,
      "swing": 0.21,
-     "hzPerUnit": 0.75788,
      "vos": 0.002,
      "ron": 40,
      "response": 1.3e-06,
@@ -3190,10 +3188,10 @@
      "kind": "hall",
      "quantities": [
       {
-       "name": "Viento",
-       "unit": "km/h",
+       "name": "Imanes",
+       "unit": "Hz",
        "min": 0,
-       "max": 180,
+       "max": 200,
        "default": 0
       }
      ]

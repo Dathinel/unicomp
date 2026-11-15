@@ -184,7 +184,7 @@ public sealed class HallSensor : Element
     private readonly MagnetRotor _rotor;
     private readonly double _ohms, _null, _dip, _swing;
 
-    public HallSensor(int @out, int gnd, int vcc, double ohms = 150, double nullRatio = 0.5, double dipRatio = 0.1266, double width = 0.1203, double swing = 0.21)
+    public HallSensor(int @out, int gnd, int vcc, double ohms = 150, double nullRatio = 0.5, double dipRatio = 0.1, double width = 0.1, double swing = 0.21)
         : base(@out, gnd, vcc)
     {
         _out = new Driver(@out, gnd);
@@ -262,7 +262,7 @@ public sealed class HallModule : Composite, IStimulated
     {
         int ao = Nodes[0], gnd = Nodes[1], vcc = Nodes[2], @do = Nodes[3], cursor = Nodes[4];
         var p = _spec;
-        _hall = new HallSensor(ao, gnd, vcc, p.Param("rout", 150), p.Param("null", 0.5), p.Param("dip", 0.1266), p.Param("width", 0.1203), p.Param("swing", 0.21))
+        _hall = new HallSensor(ao, gnd, vcc, p.Param("rout", 150), p.Param("null", 0.5), p.Param("dip", 0.1), p.Param("width", 0.1), p.Param("swing", 0.21))
         {
             Frequency = _stimulus * p.Param("hzPerUnit", 1),
         };
@@ -286,7 +286,7 @@ public sealed class HallModule : Composite, IStimulated
 
 /// <summary>Interruptor Hall de colector abierto (A3144) frente a un <see cref="MagnetRotor"/>: conduce a masa cuando el campo
 /// pasa de <c>on</c> (fracción del pico) y suelta por debajo de <c>off</c>. Nodos: salida, masa, VCC.</summary>
-public sealed class HallSwitch(int @out, int gnd, int vcc, double on = 0.3, double off = 0.2, double width = 0.1203, double ohmsOn = 25, double minSupply = 3) : Element(@out, gnd, vcc)
+public sealed class HallSwitch(int @out, int gnd, int vcc, double on = 0.3, double off = 0.2, double width = 0.1, double ohmsOn = 25, double minSupply = 3) : Element(@out, gnd, vcc)
 {
     private readonly MagnetRotor _rotor = new(width);
     private bool _closed;
@@ -343,7 +343,7 @@ public sealed class HallSwitchModule : Composite, IStimulated
     {
         int signal = Nodes[0], gnd = Nodes[1], vcc = Nodes[2];
         var p = _spec;
-        _hall = new HallSwitch(signal, gnd, vcc, p.Param("on", 0.3), p.Param("off", 0.2), p.Param("width", 0.1203), p.Param("ron", 25))
+        _hall = new HallSwitch(signal, gnd, vcc, p.Param("on", 0.3), p.Param("off", 0.2), p.Param("width", 0.1), p.Param("ron", 25))
         {
             Frequency = _stimulus * p.Param("hzPerUnit", 1),
         };
