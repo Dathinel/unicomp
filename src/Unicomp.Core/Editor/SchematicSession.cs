@@ -238,8 +238,7 @@ public sealed class SchematicSession(EditorSession editor)
                 Views.MoveWireVertex(wireId, _dragVertex, Cursor);
                 break;
             case SchematicDrag.Wire when from is { } a && PinAt(g) is { } b && b != a && Views.Schematic.SymbolOf(a.Component) is not null:
-                Views.KeepSchematic();
-                var wire = Views.Connect(a, b);
+                var wire = Views.Connect(a, b, fromSchematic: true);
                 editor.ViewsChanged();
                 return $"Cable {wire.Id}: {a} → {b} (en el 3D se tiende solo).";
             case SchematicDrag.Rectangle when MathF.Abs(g.X - _grab.X) + MathF.Abs(g.Y - _grab.Y) > 0.5f:
@@ -408,9 +407,8 @@ public sealed class SchematicSession(EditorSession editor)
     public bool DeleteSelected()
     {
         var selection = Selection;
-        Views.KeepSchematic();
-        if (selection.Count > 0) Views.RemoveComponents(selection);
-        else if (SelectedWire is { } wire) Views.Disconnect(wire);
+        if (selection.Count > 0) Views.RemoveComponents(selection, fromSchematic: true);
+        else if (SelectedWire is { } wire) Views.Disconnect(wire, fromSchematic: true);
         else return false;
         Select(null);
         SetWire(null);

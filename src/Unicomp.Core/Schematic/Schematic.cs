@@ -37,8 +37,8 @@ public sealed class Schematic
 {
     public List<SymbolPlacement> Symbols { get; init; } = [];
     public List<WireSegments> Wires { get; init; } = [];
-    /// <summary>El alumno ya colocó algo a mano (mover, girar, cablear aquí): desde entonces el esquema solo rellena lo que falte. Mientras es false se vuelve a ordenar entero cada vez que cambia el circuito (D-010).</summary>
-    public bool Manual { get; set; }
+    /// <summary>El alumno ya colocó algo a mano (mover, girar, cablear aquí): desde entonces el esquema solo rellena lo que falte. Mientras es false se vuelve a ordenar entero cada vez que cambia el circuito (D-010). Un archivo que no lo dice (anterior a D-010, o de otra versión del formato) se respeta: por eso nace en true y solo el montaje nuevo lo pone a false.</summary>
+    public bool Manual { get; set; } = true;
 
     public SymbolPlacement? SymbolOf(string reference, int unit = 0) => Symbols.FirstOrDefault(s => s.Reference == reference && s.Unit == unit);
 

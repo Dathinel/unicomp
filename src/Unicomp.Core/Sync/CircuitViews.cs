@@ -50,7 +50,7 @@ public sealed class CircuitViews(ComponentCatalog catalog, Assembly assembly)
     }
 
     /// <summary>El alumno está editando en el esquema: a partir de aquí no se reordena solo (D-010).</summary>
-    public void KeepSchematic() => Schematic.Manual = true;
+    private void KeepSchematic() => Schematic.Manual = true;
 
     private void Arrange(SymbolPlacement symbol)
     {
@@ -87,8 +87,9 @@ public sealed class CircuitViews(ComponentCatalog catalog, Assembly assembly)
         return reference;
     }
 
-    public void RemoveComponent(string reference) => Edit($"quitar {reference}", false, () =>
+    public void RemoveComponent(string reference, bool fromSchematic = false) => Edit($"quitar {reference}", false, () =>
     {
+        if (fromSchematic) KeepSchematic();
         var wires = Circuit.Wires.Where(w => w.A.Component == reference || w.B.Component == reference).Select(w => w.Id).ToHashSet();
         Circuit.Remove(reference);
         Layout.Remove(reference);
@@ -100,23 +101,28 @@ public sealed class CircuitViews(ComponentCatalog catalog, Assembly assembly)
     });
 
     /// <summary>Quita varias piezas (la multiselección) en un solo paso de deshacer.</summary>
-    public void RemoveComponents(IReadOnlyCollection<string> references)
+    public void RemoveComponents(IReadOnlyCollection<string> references, bool fromSchematic = false)
     {
         ArgumentNullException.ThrowIfNull(references);
-        Group(references.Count == 1 ? $"quitar {references.First()}" : $"quitar {references.Count} piezas", () => { foreach (var r in references) RemoveComponent(r); });
+        Group(references.Count == 1 ? $"quitar {references.First()}" : $"quitar {references.Count} piezas", () => { foreach (var r in references) RemoveComponent(r, fromSchematic); });
     }
 
-    /// <summary>Desde el esquema: cable lógico pin a pin; el 3D tiende uno recto.</summary>
-    public Wire Connect(PinRef a, PinRef b, string? color = null)
+    /// <summary>Cable lógico pin a pin; el 3D tiende uno recto. fromSchematic: lo cableó el alumno en el esquema, que desde ese paso deja de reordenarse solo (D-010); va dentro del paso para que deshacer lo devuelva.</summary>
+    public Wire Connect(PinRef a, PinRef b, string? color = null, bool fromSchematic = false)
     {
         Wire? wire = null;
-        Edit($"conectar {a} con {b}", false, () => wire = Circuit.Connect(a, b, color));
+        Edit($"conectar {a} con {b}", false, () =>
+        {
+            if (fromSchematic) KeepSchematic();
+            wire = Circuit.Connect(a, b, color);
+        });
         return wire!;
     }
 
     /// <summary>Desde el esquema: quita el cable lógico y su cable 3D; si la protoboard sigue uniendo los pines, el cable vuelve.</summary>
-    public void Disconnect(string circuitWireId) => Edit($"quitar el cable {circuitWireId}", false, () =>
+    public void Disconnect(string circuitWireId, bool fromSchematic = false) => Edit($"quitar el cable {circuitWireId}", false, () =>
     {
+        if (fromSchematic) KeepSchematic();
         Circuit.Wires.RemoveAll(w => w.Id == circuitWireId);
         Layout.Wires.RemoveAll(w => w.CircuitWireId == circuitWireId);
     });
@@ -419,13 +425,14 @@ public sealed class CircuitViews(ComponentCatalog catalog, Assembly assembly)
             Assembly = AssemblyJson.Read(before);
             _snapshot = before;
             _schematicPending = beforePending;
+            _laidOut = null;
             throw;
         }
         var after = AssemblyJson.Write(Assembly);
         var afterPending = _schematicPending;
         History.Execute(label,
-            () => { Assembly = AssemblyJson.Read(after); _snapshot = after; _schematicPending = afterPending; Bump(visual, warnings); },
-            () => { Assembly = AssemblyJson.Read(before); _snapshot = before; _schematicPending = beforePending; Bump(visual, warnings); });
+            () => { Assembly = AssemblyJson.Read(after); _snapshot = after; _schematicPending = afterPending; _laidOut = null; Bump(visual, warnings); },
+            () => { Assembly = AssemblyJson.Read(before); _snapshot = before; _schematicPending = beforePending; _laidOut = null; Bump(visual, warnings); });
     }
 
     private void Bump(bool visual, bool warnings)

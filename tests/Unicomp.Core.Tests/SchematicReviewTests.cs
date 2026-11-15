@@ -108,4 +108,70 @@ public class SchematicReviewTests
         Assert.Equal(2, views.Schematic.Symbols.Count);
         Assert.False(views.Schematic.Manual);
     }
+
+    [Fact]
+    public void Delete_with_nothing_selected_keeps_the_automatic_layout_and_undoing_a_schematic_wire_or_delete_gives_it_back()
+    {
+        var editor = new EditorSession(TestCatalog.Create());
+        var views = editor.Views;
+        var r = views.AddComponent("resistencia_330");
+        var led = views.AddComponent("led_5mm_rojo");
+        var s = editor.Schematic;
+        _ = views.Schematic;
+        Assert.False(s.DeleteSelected());
+        Assert.False(views.Schematic.Manual);
+
+        // Cablear en el esquema lo vuelve manual (D-010) dentro del mismo paso: deshacerlo devuelve el automático.
+        var (from, to) = (s.PinEnd(P(r, "2")), s.PinEnd(P(led, "A")));
+        s.Press(from);
+        s.Move(to);
+        s.Release(to);
+        Assert.Single(views.Circuit.Wires);
+        Assert.True(views.Schematic.Manual);
+        views.Undo();
+        Assert.Empty(views.Circuit.Wires);
+        Assert.False(views.Schematic.Manual);
+
+        s.SelectReference(led);
+        Assert.True(s.DeleteSelected());
+        Assert.True(views.Schematic.Manual);
+        views.Undo();
+        Assert.False(views.Schematic.Manual);
+    }
+
+    [Fact]
+    public void Undo_and_redo_of_a_3d_edit_leave_the_schematic_laid_out_as_before()
+    {
+        var views = new CircuitViews(StudentTestSupport.ExportedCatalog());
+        var r1 = views.AddComponent("Resistencia_1k", anchor3D: new Nets.Hole("c", 1));
+        var led = views.AddComponent("LED_5mm_Rojo", anchor3D: new Nets.Hole("c", 9));
+        var v = views.AddComponent("Fuente_12V_5A");
+        views.Connect3D(Nets.Terminal.Of(P(led, "K")), Nets.Terminal.Of(P(v, "-V1")));
+        views.Connect3D(Nets.Terminal.Of(P(r1, "2")), Nets.Terminal.Of(P(led, "A")));
+        _ = views.Schematic;
+        views.Connect3D(Nets.Terminal.Of(P(v, "+V1")), Nets.Terminal.Of(P(r1, "1")));
+        var before = views.Schematic.Symbols.OrderBy(x => x.Reference).ToList();
+        var wires = views.Schematic.Wires.Select(w => string.Join(' ', w.Points)).Order().ToList();
+        views.Undo();
+        _ = views.Schematic;
+        views.Redo();
+        Assert.Equal(before, views.Schematic.Symbols.OrderBy(x => x.Reference).ToList());
+        Assert.Equal(wires, views.Schematic.Wires.Select(w => string.Join(' ', w.Points)).Order().ToList());
+    }
+
+    [Fact]
+    public void A_file_that_does_not_say_manual_keeps_its_schematic_whatever_its_version()
+    {
+        // Otra rama también guarda «version: 3» sin el campo: su esquema pudo ordenarlo el alumno y no se reordena al abrirlo.
+        var views = new CircuitViews(TestCatalog.Create());
+        var r = views.AddComponent("resistencia_330", new Point2(7, 9));
+        var json = Serialization.AssemblyJson.Write(views.Assembly);
+        Assert.Contains("\"manual\": true", json);
+        var read = Serialization.AssemblyJson.Read(System.Text.RegularExpressions.Regex.Replace(json, ",\\s*\"manual\": true", ""));
+        Assert.True(read.Schematic.Manual);
+        Assert.Equal(new Point2(7, 9), new CircuitViews(views.Catalog, read).Schematic.SymbolOf(r)!.Position);
+        // El montaje nuevo y el archivo sin símbolos siguen en automático.
+        Assert.False(new Serialization.Assembly().Schematic.Manual);
+        Assert.False(Serialization.AssemblyJson.Read(Serialization.AssemblyJson.Write(new Serialization.Assembly())).Schematic.Manual);
+    }
 }
