@@ -7,6 +7,6 @@ public class SkeletonTests
     [Fact]
     public void Format_version_is_two_since_b5()
     {
-        Assert.Equal(2, FormatVersion.Current);
+        Assert.Equal(3, FormatVersion.Current);
     }
 }

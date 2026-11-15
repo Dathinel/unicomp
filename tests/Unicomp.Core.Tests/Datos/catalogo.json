@@ -2213,7 +2213,7 @@
     "behavior": "opamp"
    },
    "symbol": {
-    "kind": "Module"
+    "kind": "OpAmp"
    },
    "footprint": {
     "pitchMeters": 0.00254,
@@ -2428,7 +2428,7 @@
     "behavior": "opamp"
    },
    "symbol": {
-    "kind": "Module"
+    "kind": "OpAmp"
    },
    "footprint": {
     "pitchMeters": 0.00254,
@@ -2776,7 +2776,7 @@
     "zener": false
    },
    "symbol": {
-    "kind": "Module"
+    "kind": "Potentiometer"
    },
    "footprint": {
     "pitchMeters": 0.00254,

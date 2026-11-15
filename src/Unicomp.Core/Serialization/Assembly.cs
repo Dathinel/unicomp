@@ -52,6 +52,8 @@ public static class AssemblyJson
             if (value is null) throw new JsonException($"montaje.json: «{name}» no puede ser null.");
             if (value is IEnumerable<object?> items && items.Contains(null)) throw new JsonException($"montaje.json: «{name}» trae un elemento null.");
         }
+        // Un esquema anterior a la v3 pudo ordenarlo el alumno: se conserva tal cual en vez de reordenarlo (D-010).
+        if (a.Version < 3 && a.Schematic!.Symbols.Count > 0) a.Schematic.Manual = true;
         a.Version = FormatVersion.Current;
         return a;
     }

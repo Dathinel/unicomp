@@ -9,20 +9,32 @@ namespace Unicomp.Core.Schematic;
 /// </summary>
 internal sealed class OccupancyGrid
 {
-    private const byte Blocked = 1, Margin = 2, Label = 4, Wire = 8;
+    private const byte Blocked = 1, Margin = 2, Label = 4, WireH = 8, WireV = 16;
     private const int Scale = 2;
-    private const int BendCost = 2 * Scale, MarginCost = 2, LabelCost = 6, CrossingCost = 4;
+    // Cruzar otro cable cuesta poco; ir por encima de él (parecerían el mismo) cuesta más que casi cualquier rodeo.
+    private const int BendCost = 2 * Scale, MarginCost = 1, LabelCost = 6, CrossingCost = 4, OverlapCost = 60;
     private static readonly int[] Dx = [1, 0, -1, 0];
     private static readonly int[] Dy = [0, 1, 0, -1];
     private readonly int _minX, _minY, _width, _height;
     private readonly byte[] _cells;
+    // Red del cable que pasa por cada punto: 0 ninguna o desconocida, -1 varias.
+    private readonly int[] _nets;
+    // Red a la que se reserva cada punto (el pasillo por el que sale un pin): a las demás les cuesta pasar.
+    private readonly int[] _reserved;
 
     /// <summary>Cubre los símbolos (caja, ancla de la etiqueta) con su margen y los puntos dados, con dos unidades de holgura para poder rodear por fuera.</summary>
     public OccupancyGrid(IReadOnlyList<((Point2 Min, Point2 Max) Bounds, Point2 Label)> symbols, IEnumerable<Point2> points, float margin)
+        // La referencia y el valor cuelgan del ancla: una unidad a cada lado y algo más por debajo.
+        : this([.. symbols.Select(s => s.Bounds)], [.. symbols.Select(s => (new Point2(s.Label.X - 1, s.Label.Y - 0.5f), new Point2(s.Label.X + 1, s.Label.Y + 0.7f)))], points, margin)
+    {
+    }
+
+    /// <summary>Cajas por las que no pasa ningún cable (con su margen, que cuesta) y cajas de texto, que cuestan más.</summary>
+    public OccupancyGrid(IReadOnlyList<(Point2 Min, Point2 Max)> blocked, IReadOnlyList<(Point2 Min, Point2 Max)> labels, IEnumerable<Point2> points, float margin)
     {
         float minX = float.MaxValue, minY = float.MaxValue, maxX = float.MinValue, maxY = float.MinValue;
         void Include(Point2 p) => (minX, minY, maxX, maxY) = (MathF.Min(minX, p.X), MathF.Min(minY, p.Y), MathF.Max(maxX, p.X), MathF.Max(maxY, p.Y));
-        foreach (var ((min, max), _) in symbols)
+        foreach (var (min, max) in blocked.Concat(labels))
         {
             Include(new Point2(min.X - margin, min.Y - margin));
             Include(new Point2(max.X + margin, max.Y + margin));
@@ -34,31 +46,82 @@ internal sealed class OccupancyGrid
         _width = (int)MathF.Ceiling(maxX * Scale) + 2 * Scale - _minX + 1;
         _height = (int)MathF.Ceiling(maxY * Scale) + 2 * Scale - _minY + 1;
         _cells = new byte[_width * _height];
-        foreach (var ((min, max), label) in symbols)
+        _nets = new int[_width * _height];
+        _reserved = new int[_width * _height];
+        foreach (var (min, max) in blocked) Mark(min.X - margin, min.Y - margin, max.X + margin, max.Y + margin, Margin);
+        foreach (var box in labels) AddLabel(box);
+        foreach (var (min, max) in blocked) Mark(min.X, min.Y, max.X, max.Y, Blocked);
+    }
+
+    /// <summary>Extremo de un pin: solo pasan por él los cables de su red (0, ninguno salvo el que empieza o acaba ahí).</summary>
+    public void BlockPin(Point2 point, int net)
+    {
+        var (x, y) = Cell(point);
+        if (!Inside(x, y)) return;
+        _cells[Index(x, y)] |= Blocked;
+        _nets[Index(x, y)] = net;
+    }
+
+    /// <summary>Pasillo de salida de un pin de esa red: los cables de otras redes evitan correr por él.</summary>
+    public void Reserve(Point2 from, Point2 to, int net)
+    {
+        foreach (var p in Cells([from, to]))
         {
-            Mark(min.X - margin, min.Y - margin, max.X + margin, max.Y + margin, Margin);
-            // La referencia y el valor cuelgan del ancla: una unidad a cada lado y algo más por debajo.
-            Mark(label.X - 1, label.Y - 0.5f, label.X + 1, label.Y + 0.7f, Label);
-            Mark(min.X, min.Y, max.X, max.Y, Blocked);
+            var (x, y) = Cell(p);
+            if (Inside(x, y)) _reserved[Index(x, y)] = net;
         }
     }
 
-    public void AddWire(IReadOnlyList<Point2> points)
+    /// <summary>Caja de texto que los cables evitan si pueden.</summary>
+    public void AddLabel((Point2 Min, Point2 Max) box) => Mark(box.Min.X, box.Min.Y, box.Max.X, box.Max.Y, Label);
+
+    /// <summary>Puntos de la retícula de medio paso por los que pasa la polilínea, en orden.</summary>
+    public static List<Point2> Cells(IReadOnlyList<Point2> points)
     {
+        var cells = new List<Point2> { points[0] };
         for (var i = 1; i < points.Count; i++)
         {
             var (a, b) = (points[i - 1], points[i]);
             var n = Math.Max(1, (int)MathF.Round(MathF.Max(MathF.Abs(b.X - a.X), MathF.Abs(b.Y - a.Y)) * Scale));
+            for (var k = 1; k <= n; k++) cells.Add(new Point2(a.X + (b.X - a.X) * k / n, a.Y + (b.Y - a.Y) * k / n));
+        }
+        return cells;
+    }
+
+    /// <summary>Por el punto ya pasa un cable de esa red.</summary>
+    public bool Owns(Point2 point, int net)
+    {
+        var (x, y) = Cell(point);
+        return net != 0 && Inside(x, y) && _nets[Index(x, y)] == net;
+    }
+
+    /// <summary>Largo del camino que no va sobre cables ya tendidos de su red.</summary>
+    public float NewLength(IReadOnlyList<Point2> points, int net) => Cells(points).Skip(1).Count(p => !Owns(p, net)) / (float)Scale;
+
+    /// <summary>Apunta el cable; con su red (distinta de 0), los demás cables de esa red pueden compartir su trazado sin coste.</summary>
+    public void AddWire(IReadOnlyList<Point2> points, int net = 0)
+    {
+        for (var i = 1; i < points.Count; i++)
+        {
+            var (a, b) = (points[i - 1], points[i]);
+            var flag = a.Y == b.Y ? WireH : WireV;
+            var n = Math.Max(1, (int)MathF.Round(MathF.Max(MathF.Abs(b.X - a.X), MathF.Abs(b.Y - a.Y)) * Scale));
             for (var k = 0; k <= n; k++)
             {
                 var (x, y) = Cell(new Point2(a.X + (b.X - a.X) * k / n, a.Y + (b.Y - a.Y) * k / n));
-                if (Inside(x, y)) _cells[Index(x, y)] |= Wire;
+                if (!Inside(x, y)) continue;
+                var index = Index(x, y);
+                _nets[index] = (_cells[index] & (WireH | WireV)) == 0 || _nets[index] == net ? net : -1;
+                _cells[index] |= flag;
             }
         }
     }
 
-    /// <summary>Camino ortogonal de from a to (solo los extremos y los codos), o null si no hay paso.</summary>
-    public IReadOnlyList<Point2>? Route(Point2 from, Point2 to)
+    /// <summary>Camino ortogonal de from a to (solo los extremos y los codos), o null si no hay paso. Con <paramref name="net"/>, ir por donde ya va un cable de esa red no cuesta: sus cables acaban compartiendo tronco. Con <paramref name="fromOut"/> y <paramref name="toOut"/> (hacia dónde sale cada pin), el cable sale y llega de frente; si así no hay paso, como pueda.</summary>
+    public IReadOnlyList<Point2>? Route(Point2 from, Point2 to, int net = 0, Point2 fromOut = default, Point2 toOut = default) =>
+        (fromOut != default || toOut != default ? Search(from, to, net, fromOut, toOut) : null) ?? Search(from, to, net, default, default);
+
+    private List<Point2>? Search(Point2 from, Point2 to, int net, Point2 fromOut, Point2 toOut)
     {
         var (sx, sy) = Cell(from);
         var (gx, gy) = Cell(to);
@@ -85,8 +148,15 @@ internal sealed class OccupancyGrid
                 if (!Inside(nx, ny)) continue;
                 var flags = _cells[Index(nx, ny)];
                 var goal = nx == gx && ny == gy;
-                if ((flags & Blocked) != 0 && !goal) continue;
-                var next = cost + 1 + (nd == d ? 0 : BendCost) + ((flags & Margin) != 0 ? MarginCost : 0) + ((flags & Label) != 0 ? LabelCost : 0) + ((flags & Wire) != 0 ? CrossingCost : 0);
+                if (x == sx && y == sy && fromOut != default && (Dx[nd] != (int)fromOut.X || Dy[nd] != (int)fromOut.Y)) continue;
+                if (goal && toOut != default && (Dx[nd] != -(int)toOut.X || Dy[nd] != -(int)toOut.Y)) continue;
+                // Sin codo en el primer medio paso ni en el último: el cable sale y llega de frente una unidad entera.
+                if (nd != d && ((fromOut != default && x == sx + (int)fromOut.X && y == sy + (int)fromOut.Y) || (toOut != default && x == gx + (int)toOut.X && y == gy + (int)toOut.Y))) continue;
+                var own = net != 0 && _nets[Index(nx, ny)] == net;
+                if ((flags & Blocked) != 0 && !goal && !own) continue;
+                var wire = own || (flags & (WireH | WireV)) == 0 ? 0 : net != 0 && (flags & (nd % 2 == 0 ? WireH : WireV)) != 0 ? OverlapCost : CrossingCost;
+                // Por donde ya va un cable de la misma red solo cuenta el codo.
+                var next = cost + (nd == d ? 0 : BendCost) + (own ? 0 : 1 + ((flags & Margin) != 0 ? MarginCost : 0) + ((flags & Label) != 0 ? LabelCost : 0) + wire + (_reserved[Index(nx, ny)] is var r && r != 0 && r != net ? LabelCost : 0));
                 var nextState = Index(nx, ny) * 4 + nd;
                 if (next >= best[nextState]) continue;
                 best[nextState] = next;

@@ -193,7 +193,7 @@ public class EditingTests
         var wire = views.Connect(new PinRef(r, "2"), new PinRef(led, "A"));
         views.MoveWireVertex(wire.Id, 1, new Point2(15, 12));
         Assert.Equal(new Point2(15, 12), views.Schematic.Wires[0].Points[1]);
-        Assert.Throws<ArgumentOutOfRangeException>(() => views.MoveWireVertex(wire.Id, 2, new Point2(0, 0)));
+        Assert.Throws<ArgumentOutOfRangeException>(() => views.MoveWireVertex(wire.Id, views.Schematic.Wires[0].Points.Count - 1, new Point2(0, 0)));
         views.MoveSymbol(r, new Point2(10, 12));
         Assert.Equal(new Point2(11, 12), views.Schematic.Wires[0].Points[0]);
 

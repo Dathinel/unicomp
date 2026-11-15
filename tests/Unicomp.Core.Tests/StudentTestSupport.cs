@@ -56,10 +56,12 @@ internal static class StudentTestSupport
         var references = views.Circuit.Components.Select(c => c.Reference).ToArray();
         Assert.Equal(references.Length, references.Distinct(StringComparer.Ordinal).Count());
         Assert.Equal(references.Order(), views.Layout.Placements.Select(p => p.Reference).Order());
-        Assert.Equal(references.Order(), views.Schematic.Symbols.Select(s => s.Reference).Order());
+        Assert.Equal(references.Order(), views.Schematic.Symbols.Select(s => s.Reference).Distinct().Order());
         var ids = views.Circuit.Wires.Select(w => w.Id).ToArray();
         Assert.Equal(ids.Length, ids.Distinct(StringComparer.Ordinal).Count());
-        Assert.Equal(ids.Order(), views.Schematic.Wires.Select(w => w.WireId).Concat(views.PendingConnections().Select(w => w.Id)).Order());
+        // Cada cable lógico está en el esquema una vez: trazado, pendiente o como símbolo de masa o alimentación en sus pines.
+        var ported = new Unicomp.Core.Schematic.SchematicNets(views.Circuit, views.Catalog);
+        Assert.Equal(ids.Order(), views.Schematic.Wires.Select(w => w.WireId).Concat(views.PendingConnections().Select(w => w.Id)).Concat(views.Circuit.Wires.Where(ported.IsPort).Select(w => w.Id)).Order());
         Assert.Equal(views.Layout.Wires.Count, views.Layout.Wires.Select(w => w.Id).Distinct(StringComparer.Ordinal).Count());
         var ends = views.Layout.Wires.Select(w => string.CompareOrdinal(w.A.ToString(), w.B.ToString()) <= 0 ? (w.A, w.B) : (w.B, w.A)).ToArray();
         Assert.Equal(ends.Length, ends.Distinct().Count());

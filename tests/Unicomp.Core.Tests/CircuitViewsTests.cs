@@ -105,8 +105,12 @@ public class CircuitViewsTests
     [Fact]
     public void Moving_in_3d_keeps_manual_schematic_vertices_through_undo_and_redo()
     {
-        var views = PendingSchematic(out var resistor, out _);
+        var views = PendingSchematic(out var resistor, out var led);
+        // El LED, más abajo: el cable deja de ser una recta y tiene un codo que mover.
+        var at = views.Schematic.SymbolOf(led)!.Position;
+        views.MoveSymbol(led, new Point2(at.X, at.Y + 4));
         var route = Assert.Single(views.Schematic.Wires);
+        Assert.True(route.Points.Count > 2);
         var vertex = new Point2(-4, -7);
         views.MoveWireVertex(route.WireId, 1, vertex);
         var points = Assert.Single(views.Schematic.Wires).Points.ToArray();
@@ -221,7 +225,9 @@ public class CircuitViewsTests
         Assert.Equal(new Point2(0, 0), views.Schematic.SymbolOf(v)!.Position);
         Assert.NotNull(views.Schematic.SymbolOf(led2));
         Assert.Equal(rAnchor, views.Layout.PlacementOf(r)!.Anchor);
-        Assert.Equal(views.Circuit.Wires.Count, views.Schematic.Wires.Count);
+        // Todo cable lógico está en el esquema: trazado o, en la masa de tres pines, como símbolo en cada pin.
+        Assert.Empty(views.PendingConnections());
+        Assert.Equal(3, views.Schematic.Symbols.SelectMany(new Core.Schematic.SchematicNets(views.Circuit, views.Catalog).Ports).Count());
     }
 
     [Fact]

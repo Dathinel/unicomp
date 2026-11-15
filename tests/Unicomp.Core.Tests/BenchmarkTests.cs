@@ -91,7 +91,7 @@ public class BenchmarkTests(ITestOutputHelper output)
         output.WriteLine($"[Core Debug, catálogo real, 20 piezas y 30 cables] edición 3D al montar {buildMs:0.00} ms (10 montajes, 50 ediciones cada uno) · Place3D {moveMs:0.00} ms (100 movimientos)");
         Assert.Equal(20, views.Circuit.Components.Count);
         Assert.Equal(30, views.Layout.Wires.Count);
-        Assert.Equal(views.Circuit.Wires.Count, views.Schematic.Wires.Count);
+        Assert.Empty(views.PendingConnections());
         Assert.True(buildMs < 20, $"La edición 3D al montar tarda {buildMs:0.00} ms (margen: 20 ms)");
         Assert.True(moveMs < 20, $"Place3D tarda {moveMs:0.00} ms (margen: 20 ms)");
     }

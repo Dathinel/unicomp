@@ -19,8 +19,9 @@ public class SchematicTests
             var reference = views.AddComponent(def.Id, new Point2(3, 5));
             var shape = SymbolShapes.Of(def);
             Assert.NotEmpty(shape.Lines);
-            // El pulsador de 4 patas se dibuja con dos: las otras dos van unidas por dentro (bonds).
-            Assert.Equal(def.Symbol.Kind == SymbolKind.Switch ? 2 : def.Pins.Count, shape.Pins.Count);
+            // Todas las patas tienen su extremo, también las cuatro del pulsador 6x6 (antes se dibujaban dos y un cable a la 3 o la 4 acababa en el aire).
+            Assert.Equal(def.Pins.Count, shape.Pins.Count);
+            Assert.Equal(def.Pins.Count, shape.Pins.Select(p => p.End).Distinct().Count());
             foreach (var pin in shape.Pins)
             {
                 var expected = AutoLayoutSchematic.PinPosition(P(reference, pin.Name), views.Circuit, views.Schematic, views.Catalog);
@@ -114,7 +115,10 @@ public class SchematicTests
         var y2 = schematic.SymbolOf("LED2")!.Position.Y;
         Assert.True(y2 < y1, $"LED2 ({y2}) debería ir encima de LED1 ({y1}).");
         Assert.Equal(schematic.SymbolOf("R1")!.Position.X + AutoLayoutSchematic.ColumnSpacing, schematic.SymbolOf("LED1")!.Position.X);
-        Assert.Equal(4, schematic.Wires.Count);
+        // La red de la fuente (tres pines) no lleva cable: cada pin enseña su flecha de alimentación.
+        Assert.Equal(2, schematic.Wires.Count);
+        var nets = new SchematicNets(circuit, catalog);
+        Assert.Equal(3, schematic.Symbols.SelectMany(nets.Ports).Count(p => p.Kind == PortKind.Power));
     }
 
     [Fact]
@@ -138,20 +142,22 @@ public class SchematicTests
         var schematic = new Schematic.Schematic();
         AutoLayoutSchematic.Fill(circuit, schematic, catalog);
         Assert.Equal(10, schematic.Symbols.Count);
-        Assert.Equal(15, schematic.Wires.Count);
+        var nets = new SchematicNets(circuit, catalog);
+        // Todo cable está trazado, salvo los de masa o alimentación que van como símbolo en cada pin.
+        Assert.Equal(15, schematic.Wires.Count + circuit.Wires.Count(nets.IsPort));
         var (symbols, wires) = AutoLayoutSchematic.Overlaps(circuit, schematic, catalog);
         Assert.Empty(symbols);
         Assert.Empty(wires);
-        // Comprobación independiente: cajas con etiqueta disjuntas y tramos ortogonales que no entran en ninguna caja.
-        var boxes = schematic.Symbols.Select(s => AutoLayoutSchematic.Footprint(SymbolShapes.Of(catalog.Get(circuit.Component(s.Reference).DefinitionId)), s)).ToList();
+        // Comprobación independiente: cuerpos (con sus masas y alimentaciones) y etiquetas disjuntos, y tramos ortogonales que no entran en ninguna caja.
+        var boxes = schematic.Symbols.Select(nets.Boxes).ToList();
+        static bool Overlap((Point2 Min, Point2 Max) a, (Point2 Min, Point2 Max) b) => a.Min.X < b.Max.X && a.Max.X > b.Min.X && a.Min.Y < b.Max.Y && a.Max.Y > b.Min.Y;
         for (var i = 0; i < boxes.Count; i++)
             for (var j = i + 1; j < boxes.Count; j++)
-                Assert.False(boxes[i].Min.X < boxes[j].Max.X && boxes[i].Max.X > boxes[j].Min.X && boxes[i].Min.Y < boxes[j].Max.Y && boxes[i].Max.Y > boxes[j].Min.Y, $"{schematic.Symbols[i].Reference} pisa a {schematic.Symbols[j].Reference}");
-        var bodies = schematic.Symbols.Select(s => SymbolShapes.Of(catalog.Get(circuit.Component(s.Reference).DefinitionId)).Bounds(s)).ToList();
+                Assert.False(Overlap(boxes[i].Body, boxes[j].Body) || Overlap(boxes[i].Label, boxes[j].Body) || Overlap(boxes[i].Body, boxes[j].Label) || Overlap(boxes[i].Label, boxes[j].Label), $"{schematic.Symbols[i].Reference} pisa a {schematic.Symbols[j].Reference}");
+        var bodies = schematic.Symbols.Select(s => nets.Shape(s).Bounds(s)).ToList();
         foreach (var w in schematic.Wires)
-            for (var i = 1; i < w.Points.Count; i++)
+            foreach (var (a, b) in w.Drawn())
             {
-                var (a, b) = (w.Points[i - 1], w.Points[i]);
                 Assert.True(a.X == b.X || a.Y == b.Y, $"{w.WireId}: tramo {a}-{b} no es ortogonal");
                 var (lo, hi) = (new Point2(MathF.Min(a.X, b.X), MathF.Min(a.Y, b.Y)), new Point2(MathF.Max(a.X, b.X), MathF.Max(a.Y, b.Y)));
                 foreach (var (min, max) in bodies)

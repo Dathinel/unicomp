@@ -1,0 +1,254 @@
+using Unicomp.Core.Catalog;
+using Unicomp.Core.Circuit;
+using Unicomp.Core.Geometry;
+using Unicomp.Core.Nets;
+
+namespace Unicomp.Core.Schematic;
+
+public enum PortKind { Ground, Power }
+
+/// <summary>Símbolo de masa o flecha de alimentación rotulada que cuelga de un pin en vez de un cable. Align: −1 el rótulo acaba en LabelAt, 0 centrado, 1 empieza.</summary>
+public sealed record PowerPort(PinRef Pin, PortKind Kind, string Label, IReadOnlyList<Segment> Lines, Point2 LabelAt, int Align, (Point2 Min, Point2 Max) Bounds);
+
+/// <summary>Etiqueta con el nombre de la red al final de un tramo de cable: une sin dibujarlo lo que lleva el mismo nombre. Ground: en vez del nombre se dibuja el símbolo de masa.</summary>
+public sealed record NetFlag(Point2 At, Point2 Direction, string Text, bool Ground = false)
+{
+    public int Align => Direction.X > 0 ? 1 : Direction.X < 0 ? -1 : 0;
+    public Point2 TextAt => Direction.Y == 0 ? new Point2(At.X + Direction.X * 0.35f, At.Y + 0.15f) : new Point2(At.X, At.Y + (Direction.Y < 0 ? -0.3f : 0.6f));
+
+    public (Point2 Min, Point2 Max) Bounds
+    {
+        get
+        {
+            if (Ground) return (new Point2(At.X - 0.4f, At.Y), new Point2(At.X + 0.4f, At.Y + 0.8f));
+            var width = SymbolShape.CharWidth * Text.Length;
+            var x = Align > 0 ? TextAt.X : Align < 0 ? TextAt.X - width : TextAt.X - width / 2;
+            return (new Point2(MathF.Min(x, At.X), MathF.Min(TextAt.Y - 0.45f, At.Y)), new Point2(MathF.Max(x + width, At.X), MathF.Max(TextAt.Y + 0.1f, At.Y)));
+        }
+    }
+}
+
+/// <summary>
+/// Lo que el esquema deduce de las redes del Circuit sin cambiarlo (D-001): qué redes son masa o alimentación y se dibujan con un símbolo en cada pin
+/// en vez de cables (las de tres pines o más), el nombre de cada red y qué pines de cada pieza están cableados.
+/// </summary>
+public sealed class SchematicNets
+{
+    /// <summary>Pines a partir de los que una red de masa o alimentación se dibuja con símbolos: con dos sigue siendo un cable (si sale largo, partido en dos masas o dos etiquetas).</summary>
+    public const int PortPins = 3;
+    private readonly Dictionary<PinRef, int> _net = [];
+    private readonly Dictionary<int, (PortKind Kind, string Label)> _ports = [];
+    private readonly HashSet<int> _ground = [];
+    private readonly Dictionary<int, string> _names = [];
+    private readonly Dictionary<string, HashSet<string>> _used = [];
+    private static readonly HashSet<string> None = [];
+
+    public Circuit.Circuit Circuit { get; }
+    public ComponentCatalog Catalog { get; }
+    public IReadOnlyList<Net> Nets { get; }
+
+    public SchematicNets(Circuit.Circuit circuit, ComponentCatalog catalog)
+    {
+        ArgumentNullException.ThrowIfNull(circuit);
+        ArgumentNullException.ThrowIfNull(catalog);
+        (Circuit, Catalog, Nets) = (circuit, catalog, circuit.Nets());
+        foreach (var net in Nets)
+        {
+            foreach (var pin in net.Pins)
+            {
+                _net[pin] = net.Id;
+                if (!_used.TryGetValue(pin.Component, out var used)) _used[pin.Component] = used = [];
+                used.Add(pin.Pin);
+            }
+            var pins = net.Pins.Select(p => (Ref: p, Def: Definition(p.Component))).Select(x => (x.Ref, x.Def, Pin: x.Def.Pins.FirstOrDefault(d => d.Name == x.Ref.Pin))).ToList();
+            var ground = pins.Any(x => x.Pin?.Role == PinRole.Ground || x.Ref.Pin.StartsWith("GND", StringComparison.OrdinalIgnoreCase));
+            if (ground) _ground.Add(net.Id);
+            var rail = pins.Where(x => x.Pin?.Role == PinRole.PowerOut).Concat(pins.Where(x => x.Pin?.Role == PinRole.PowerIn)).ToList();
+            if (net.Pins.Count >= PortPins && (ground || rail.Count > 0))
+                _ports[net.Id] = ground ? (PortKind.Ground, "GND") : (PortKind.Power, rail.Select(x => RailName(x.Ref, x.Def, x.Pin!)).FirstOrDefault(n => n is not null) ?? "VCC");
+            var named = pins.FirstOrDefault(x => x.Def.Electrical.Model == ElectricalModel.Microcontroller);
+            _names[net.Id] = ground ? "GND" : named.Def is not null ? named.Ref.Pin : rail.Select(x => RailName(x.Ref, x.Def, x.Pin!)).FirstOrDefault(n => n is not null) ?? $"N{net.Id}";
+        }
+    }
+
+    /// <summary>«12 V» para una fuente; el nombre del pin si ya es el de un riel (3V3, 5V, VIN, VCC); si no, su tensión nominal.</summary>
+    private string? RailName(PinRef pin, ComponentDefinition def, PinDefinition definition)
+    {
+        if (def.Electrical.Model == ElectricalModel.Supply) return Editor.UnitValue.Format(Circuit.Component(pin.Component).Value ?? def.Electrical.Value, "V");
+        if (pin.Pin.Length <= 4 && pin.Pin.Contains('V', StringComparison.OrdinalIgnoreCase)) return pin.Pin;
+        return definition.NominalVoltage is { } v ? Editor.UnitValue.Format(v, "V") : null;
+    }
+
+    private ComponentDefinition Definition(string reference) => Catalog.Get(Circuit.Component(reference).DefinitionId);
+
+    /// <summary>Red del pin; 0 si no tiene cable.</summary>
+    public int NetOf(PinRef pin) => _net.GetValueOrDefault(pin);
+
+    public string NameOf(int net) => _names.GetValueOrDefault(net, "");
+
+    /// <summary>Masa o alimentación con su rótulo si la red del pin se dibuja con símbolos; null si va con cables.</summary>
+    public (PortKind Kind, string Label)? PortOf(PinRef pin) => _ports.TryGetValue(NetOf(pin), out var port) ? port : null;
+
+    public bool IsPort(Wire wire)
+    {
+        ArgumentNullException.ThrowIfNull(wire);
+        return PortOf(wire.A) is not null;
+    }
+
+    /// <summary>La red es de masa aunque se dibuje con cable (dos pines): no ordena la señal.</summary>
+    public bool IsGround(int net) => _ground.Contains(net);
+
+    /// <summary>Pines cableados de la pieza.</summary>
+    public IReadOnlySet<string> Used(string reference) => _used.GetValueOrDefault(reference, None);
+
+    /// <summary>El símbolo tal como se pinta: su unidad y, si es una caja compacta, solo los pines cableados.</summary>
+    public SymbolShape Shape(SymbolPlacement symbol)
+    {
+        ArgumentNullException.ThrowIfNull(symbol);
+        return SymbolShapes.Of(Definition(symbol.Reference), symbol.Unit, symbol.Compact ? Used(symbol.Reference) : null);
+    }
+
+    /// <summary>El símbolo (de la unidad que lo lleva) y el extremo del pin en el esquema; un pin que el símbolo no enseña cae en su extremo derecho.</summary>
+    public Point2 PinPosition(PinRef pin, Schematic schematic) => Pin(pin, schematic).At;
+
+    /// <summary>Extremo del pin y hacia dónde sale su cable.</summary>
+    public (Point2 At, Point2 Out) Pin(PinRef pin, Schematic schematic)
+    {
+        ArgumentNullException.ThrowIfNull(schematic);
+        var def = Definition(pin.Component);
+        if (def.Pins.All(p => p.Name != pin.Pin)) throw new KeyNotFoundException($"{pin} no existe.");
+        for (var unit = SymbolShapes.Units(def) - 1; unit >= 0; unit--)
+        {
+            if (unit > 0 && SymbolShapes.Of(def, unit).Pins.All(p => p.Name != pin.Pin)) continue;
+            var symbol = schematic.SymbolOf(pin.Component, unit) ?? throw new InvalidOperationException($"{pin.Component} no está en el esquema.");
+            var found = Shape(symbol).Pins.FirstOrDefault(p => p.Name == pin.Pin);
+            return found is null ? (symbol.ToWorld(new Point2(1, 0)), new Point2(1, 0)) : (symbol.ToWorld(found.End), symbol.Turn(found.Direction));
+        }
+        throw new InvalidOperationException($"{pin.Component} no está en el esquema.");
+    }
+
+    /// <summary>Masas y flechas de alimentación de los pines del símbolo.</summary>
+    public IEnumerable<PowerPort> Ports(SymbolPlacement symbol)
+    {
+        ArgumentNullException.ThrowIfNull(symbol);
+        foreach (var pin in Shape(symbol).Pins)
+        {
+            var reference = new PinRef(symbol.Reference, pin.Name);
+            if (PortOf(reference) is { } port) yield return Glyph(reference, port.Kind, port.Label, symbol.ToWorld(pin.End), symbol.Turn(pin.Direction));
+        }
+    }
+
+    /// <summary>La masa cuelga hacia abajo y la alimentación apunta hacia arriba, salvo que el pin mire al otro lado; de un pin lateral la masa baja tras un codo corto y la alimentación sigue de lado con el rótulo a continuación.</summary>
+    private static PowerPort Glyph(PinRef pin, PortKind kind, string label, Point2 e, Point2 d)
+    {
+        var lines = new List<Segment>();
+        Point2 at;
+        var align = 0;
+        if (kind == PortKind.Ground)
+        {
+            var m = d.Y == 0 ? new Point2(e.X + d.X * 0.5f, e.Y) : e;
+            if (m != e) lines.Add(new Segment(e, m));
+            var sign = d.Y < 0 ? -1 : 1;
+            var b = new Point2(m.X, m.Y + 0.5f * sign);
+            lines.Add(new Segment(m, b));
+            for (var i = 0; i < 3; i++)
+            {
+                var (half, y) = (0.4f - 0.15f * i, b.Y + 0.15f * i * sign);
+                lines.Add(new Segment(new Point2(b.X - half, y), new Point2(b.X + half, y)));
+            }
+            at = b;
+        }
+        else
+        {
+            var tip = new Point2(e.X + d.X * 0.6f, e.Y + d.Y * 0.6f);
+            lines.AddRange(SymbolShapes.Arrow(e.X, e.Y, tip.X, tip.Y));
+            (at, align) = d.Y == 0 ? (new Point2(tip.X + d.X * 0.15f, tip.Y + 0.15f), (int)d.X) : (new Point2(tip.X, tip.Y + (d.Y < 0 ? -0.15f : 0.5f)), 0);
+        }
+        var points = lines.SelectMany(l => new[] { l.A, l.B }).ToList();
+        if (kind == PortKind.Power)
+        {
+            var width = SymbolShape.CharWidth * label.Length;
+            var x = align > 0 ? at.X : align < 0 ? at.X - width : at.X - width / 2;
+            points.Add(new Point2(x, at.Y - 0.4f));
+            points.Add(new Point2(x + width, at.Y + 0.1f));
+        }
+        return new PowerPort(pin, kind, label, lines, at, align, (new Point2(points.Min(p => p.X), points.Min(p => p.Y)), new Point2(points.Max(p => p.X), points.Max(p => p.Y))));
+    }
+
+    /// <summary>Texto de la referencia («U1:B» en una pieza de varios símbolos) y del valor.</summary>
+    public (string Reference, string Value) Texts(SymbolPlacement symbol)
+    {
+        ArgumentNullException.ThrowIfNull(symbol);
+        var c = Circuit.Component(symbol.Reference);
+        var def = Catalog.Get(c.DefinitionId);
+        return (SymbolShapes.ReferenceText(def, symbol), symbol.Unit == 0 ? SymbolShapes.ValueText(def, c.Value) : "");
+    }
+
+    /// <summary>Cajas que ocupa el símbolo: su cuerpo con las masas y alimentaciones de sus pines, y su referencia con el valor.</summary>
+    public ((Point2 Min, Point2 Max) Body, (Point2 Min, Point2 Max) Label) Boxes(SymbolPlacement symbol)
+    {
+        var shape = Shape(symbol);
+        var (min, max) = shape.Bounds(symbol);
+        foreach (var port in Ports(symbol))
+            (min, max) = (new Point2(MathF.Min(min.X, port.Bounds.Min.X), MathF.Min(min.Y, port.Bounds.Min.Y)), new Point2(MathF.Max(max.X, port.Bounds.Max.X), MathF.Max(max.Y, port.Bounds.Max.Y)));
+        var (reference, value) = Texts(symbol);
+        return ((min, max), shape.LabelBox(symbol, reference, value));
+    }
+
+    /// <summary>Etiquetas de red: los dos lados del hueco de cada cable partido, una por punto.</summary>
+    public IReadOnlyList<NetFlag> Flags(Schematic schematic)
+    {
+        ArgumentNullException.ThrowIfNull(schematic);
+        var flags = new Dictionary<Point2, NetFlag>();
+        foreach (var w in schematic.Wires.Where(w => w.Gap > 0 && w.Gap < w.Points.Count))
+        {
+            if (Circuit.Wires.FirstOrDefault(c => c.Id == w.WireId) is not { } wire) continue;
+            var net = NetOf(wire.A);
+            Add(w.Points[w.Gap - 1], w.Gap >= 2 ? w.Points[w.Gap - 2] : w.Points[w.Gap - 1]);
+            Add(w.Points[w.Gap], w.Gap + 1 < w.Points.Count ? w.Points[w.Gap + 1] : w.Points[w.Gap]);
+            void Add(Point2 at, Point2 from) => flags.TryAdd(at, new NetFlag(at, Direction(from, at), NameOf(net), IsGround(net)));
+        }
+        return [.. flags.Values];
+    }
+
+    private static Point2 Direction(Point2 from, Point2 to)
+    {
+        var (dx, dy) = (to.X - from.X, to.Y - from.Y);
+        return dx == 0 && dy == 0 ? new Point2(1, 0) : MathF.Abs(dx) >= MathF.Abs(dy) ? new Point2(MathF.Sign(dx), 0) : new Point2(0, MathF.Sign(dy));
+    }
+
+    /// <summary>Puntos de unión: donde se juntan tres o más tramos de la misma red (los cables de una red comparten tronco) o un cable pasa por el extremo de un pin.</summary>
+    public IReadOnlyList<Point2> Junctions(Schematic schematic)
+    {
+        ArgumentNullException.ThrowIfNull(schematic);
+        var edges = new HashSet<(int Net, int X, int Y, bool Horizontal)>();
+        foreach (var w in schematic.Wires)
+        {
+            if (Circuit.Wires.FirstOrDefault(c => c.Id == w.WireId) is not { } wire) continue;
+            var net = NetOf(wire.A);
+            foreach (var segment in w.Drawn())
+            {
+                var (ax, ay, bx, by) = (Half(segment.A.X), Half(segment.A.Y), Half(segment.B.X), Half(segment.B.Y));
+                if (ay == by) for (var x = Math.Min(ax, bx); x < Math.Max(ax, bx); x++) edges.Add((net, x, ay, true));
+                else if (ax == bx) for (var y = Math.Min(ay, by); y < Math.Max(ay, by); y++) edges.Add((net, ax, y, false));
+            }
+        }
+        var degree = new Dictionary<(int Net, int X, int Y), int>();
+        void Count((int, int, int) key) => degree[key] = degree.GetValueOrDefault(key) + 1;
+        foreach (var (net, x, y, horizontal) in edges)
+        {
+            Count((net, x, y));
+            Count(horizontal ? (net, x + 1, y) : (net, x, y + 1));
+        }
+        foreach (var s in schematic.Symbols)
+            foreach (var pin in Shape(s).Pins)
+            {
+                var at = s.ToWorld(pin.End);
+                var key = (NetOf(new PinRef(s.Reference, pin.Name)), Half(at.X), Half(at.Y));
+                if (key.Item1 != 0 && degree.ContainsKey(key)) Count(key);
+            }
+        return [.. degree.Where(d => d.Value >= 3).Select(d => new Point2(d.Key.X / 2f, d.Key.Y / 2f))];
+    }
+
+    private static int Half(float v) => (int)MathF.Round(v * 2);
+}

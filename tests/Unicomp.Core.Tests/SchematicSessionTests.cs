@@ -228,20 +228,20 @@ public class SchematicSessionTests
         var editor = new EditorSession(TestCatalog.Create());
         var s = editor.Schematic;
         var r = editor.Views.AddComponent("resistencia_330", new Point2(10, 10));
-        var anchor = SymbolShapes.Of(editor.Views.Catalog.Get("resistencia_330")).LabelAnchor;
-        Assert.Equal(new Point2(10, 9), editor.Views.Schematic.SymbolOf(r)!.LabelAt(anchor));
+        var shape = SymbolShapes.Of(editor.Views.Catalog.Get("resistencia_330"));
+        Assert.Equal(new Point2(10, 9), shape.LabelAt(editor.Views.Schematic.SymbolOf(r)!));
         Assert.Null(s.LabelAt(new Point2(10, 10)));
         Assert.Equal(r, s.LabelAt(new Point2(10.3f, 9.2f)));
         Assert.Contains("etiqueta", s.Press(new Point2(10.3f, 9.2f)));
         Assert.Equal(SchematicDrag.Label, s.Drag);
         Assert.Equal(r, s.SelectedReference);
         Assert.True(s.Move(new Point2(12.4f, 10.1f)));
-        Assert.Equal(new Point2(12, 10), s.LabelPosition(editor.Views.Schematic.SymbolOf(r)!, anchor));
+        Assert.Equal(new Point2(12, 10), s.LabelPosition(editor.Views.Schematic.SymbolOf(r)!));
         s.Release(new Point2(12.4f, 10.1f));
         var moved = editor.Views.Schematic.SymbolOf(r)!;
         Assert.Equal(new Point2(10, 10), moved.Position);
         Assert.Equal(new Point2(2, 1), moved.LabelOffset);
-        Assert.Equal(new Point2(12, 10), moved.LabelAt(anchor));
+        Assert.Equal(new Point2(12, 10), shape.LabelAt(moved));
         Assert.Equal($"etiqueta de {r}", editor.Views.History.UndoLabel);
         // La etiqueta desplazada se encuentra en su sitio nuevo, no en el ancla; devolverla al ancla deja el desplazamiento en null.
         Assert.Equal(r, s.LabelAt(new Point2(12, 10.5f)));
