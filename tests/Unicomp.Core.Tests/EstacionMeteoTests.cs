@@ -146,13 +146,13 @@ public class EstacionMeteoTests(ITestOutputHelper output)
         return c;
     }
 
-    /// <summary>Punto de reposo como lo ve la app: LiveSimulation desde cero con su paso de fábrica, sin .op.</summary>
+    /// <summary>Punto de reposo como lo ve la app: LiveSimulation desde cero con su paso de fábrica, sin .op (StartAtOperatingPoint queda apagado de fábrica).</summary>
     private static Func<string, double> EnReposo(Circuit.Circuit circuit, double seconds = Reposo)
     {
         using var live = new LiveSimulation(Catalog);
         live.Set(circuit);
-        // El arranque desde cero no converge en un paso (ver El_LM358_de_seguidor_converge_en_todos_los_pasos_del_arranque): se exige solo el tramo final.
-        live.Advance(seconds);
+        // El arranque desde cero también converge en todos sus pasos.
+        Assert.True(live.Advance(seconds).Converged);
         var snap = live.Advance(0.01);
         Assert.True(snap.Converged);
         return pin => snap.Voltage(GuideStep.ParsePin(pin))!.Value;
@@ -275,6 +275,30 @@ public class EstacionMeteoTests(ITestOutputHelper output)
         Assert.InRange(p.WipAlto - p.WipBajo, 0.075, 0.078);
         // Mínimo de AO: 1,502 V sin ruido; el 1,498 de Proteus y el 1,500 de ngspice llevan los 2 mV rms del archivo.
         Assert.Equal(1.500, p.AoMin, 0.004);
+    }
+
+    [Fact]
+    public void La_estacion_con_el_KY024_a_150_kmh_va_a_tiempo_real_con_el_paso_de_fabrica()
+    {
+        var c = EstacionConKy024(150);
+        var sim = CircuitAnalysis.Simulation(c, Catalog);
+        Assert.True(sim.Simulator.OperatingPoint());
+        double best = double.MaxValue;
+        long iterations = 0;
+        // Diez tramos de 1000 pasos (100 ms simulados cada uno, unos 11 imanes); cuenta el mejor para que la carga del equipo no decida.
+        for (int chunk = 0; chunk < 10; chunk++)
+        {
+            long t0 = Stopwatch.GetTimestamp();
+            for (int i = 0; i < 1000; i++)
+            {
+                sim.Simulator.Step(LiveSimulation.StepSeconds);
+                Assert.True(sim.Simulator.Converged, $"No converge en t = {sim.Simulator.Time}");
+                iterations += sim.Simulator.LastIterations;
+            }
+            best = Math.Min(best, Stopwatch.GetElapsedTime(t0).TotalMilliseconds);
+        }
+        output.WriteLine(string.Create(CultureInfo.InvariantCulture, $"Estación con KY-024 a 150 km/h: {c.Components.Count} piezas, {sim.Nodes.Count} nodos, {best * 1000 / 1000:0.0} µs/paso en el mejor tramo, {iterations / 10000.0:0.00} iteraciones/paso"));
+        Assert.True(best < 100, $"1000 pasos (100 ms simulados) tardan {best:0.0} ms");
     }
 
     [Theory]
@@ -457,7 +481,7 @@ public class EstacionMeteoTests(ITestOutputHelper output)
         Assert.Equal(rebuilds, live.Rebuilds);
         Assert.InRange(snap.Time, 2 * Reposo - 1e-4, 2 * Reposo + 1e-4);
         live.Reset();
-        Assert.Equal(1.3032, live.Advance(0.001).Voltage(new PinRef("U3", "G32"))!.Value, Tol);
+        Assert.Equal(1.3032, live.Advance(Reposo).Voltage(new PinRef("U3", "G32"))!.Value, Tol);
     }
 
     [Theory]

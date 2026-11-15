@@ -88,7 +88,7 @@ Estos tres modelos de `modelos.md` se escriben en el deck como fuentes B con la 
 
 18. **LDO 7805** (`min(max(G·(E−Vout),−Ilim),Ilim)` entregada a OUT y repetida como consumo por IN, más el reposo con rodilla en 0,5 V): regulando (12 V sobre 1 kΩ), dropout (6 V sobre 1 kΩ), apagado (1,5 V) y recorte (12 V sobre 2 Ω → 1 A).
 19. **Buck** (misma fuente limitada hacia OUT+ y `Pout/(η·Vin)` en IN): regulando (12 V sobre 10 Ω), dropout (5 V sobre 10 Ω) y recorte (12 V sobre 1 Ω → 3 A).
-20. **Op-amp** (gm saturada sobre R‖C por canal, fuente B de tensión saturada a los rieles detrás de 50 Ω y consumo por VCC; **los dos canales se escriben**, porque el canal en reposo también drena corriente): seguidor de tensión, inversor de ganancia −2 y comparador saturando a cada riel.
+20. **Op-amp** (por canal: gm saturada con su Vos sobre R‖C, las dos uniones exponenciales que sujetan el nodo de ganancia —`Imax·exp((lo − Vn)/knee)` y `Imax·exp((Vn − (VCC − hi))/knee)`, con el exponente acotado en 40 para que las vueltas de ngspice no desborden—, fuente B que sigue al nodo detrás de 50 Ω y consumo por VCC; **los dos canales se escriben**, porque el canal en reposo, con la salida a masa, también drena corriente): seguidor de tensión, inversor de ganancia −2 y comparador saturando a cada riel con los parámetros genéricos, y el seguidor con 30 kΩ con los parámetros del LM358 del catálogo en el suelo, en zona lineal y saturado. Unicomp da 16 pasos de 1 ms antes de comparar: el nodo de ganancia del canal en reposo se asienta contra su suelo con τ ≈ 0,7 ms.
 
 ## Criterio de acierto
 
@@ -165,10 +165,61 @@ Primera ejecución completa (ngspice 38, `ngspice_con.exe -b`, .op y .tran con `
 | 19a | Buck 12 V, 10 Ω | v(out) / i(v1) | 4,950495 V / −0,22919 A | 4,950495 V / −0,229190 A | <1 µV, <1 µA | sí |
 | 19b | Buck 5 V, 10 Ω (dropout) | v(out) / i(v1) | 3,762376 V / −0,317712 A | 3,762376 V / −0,317712 A | <1 µA | sí |
 | 19c | Buck 12 V, 1 Ω (recorte 3 A) | v(out) / i(v1) | 3,000 V / −1,38889 A | 3,000 V / −1,388889 A | ~0 | sí |
-| 20a | Op-amp seguidor | v(out) / i(v1) | 2,499975 V / −0,200 mA | 2,499975 V / −0,200 mA | ~0 | sí |
-| 20b | Op-amp inversor ×(−2) | v(out), v(−) / i(v1) | 0,499985 / 1,499995 V / −0,200 mA | igual | ~0 | sí |
-| 20c | Op-amp comparador, satura alto | v(out) / i(v1) | 3,482587 V / −0,5483 mA | 3,482587 V / −0,5483 mA | <1 µV | sí |
-| 20d | Op-amp comparador, satura bajo | v(out) / i(v1) | 0,009950 V / −0,201 mA | 0,009950 V / −0,201 mA | <1 µV | sí |
+| 20a | Op-amp seguidor | v(out) / i(v1) | 2,499975 V / −0,459667 mA | 2,499975 V / −0,459665 mA | ~0 / 2 nA | sí |
+| 20b | Op-amp inversor ×(−2) | v(out), v(−) / i(v1) | 0,499985 / 1,499995 V / −0,459667 mA | igual / −0,459665 mA | ~0 / 2 nA | sí |
+| 20c | Op-amp comparador, satura alto | v(out) / i(v1) | 3,482587 V / −0,807925 mA | 3,482587 V / −0,807923 mA | <1 µV / 2 nA | sí |
+| 20d | Op-amp comparador, satura bajo | v(out) / i(v1) | 0,009950 V / −0,460662 mA | 0,009950 V / −0,460660 mA | <1 µV / 2 nA | sí |
+| 20e | LM358 seguidor, 0 V, 30 kΩ | v(out) | 0,021371 V | 0,021371 V | <1 µV | sí |
+| 20f | LM358 seguidor, 15,8 mV | v(out) | 0,031091 V | 0,031091 V | <1 µV | sí |
+| 20g | LM358 seguidor, 50 mV | v(out) | 0,056891 V | 0,056891 V | <1 µV | sí |
+| 20h | LM358 seguidor, 2,5 V | v(out) | 2,501975 V | 2,501975 V | <1 µV | sí |
+| 20i | LM358 seguidor, 5 V (satura) | v(out) | 3,987943 V | 3,987943 V | <1 µV | sí |
+
+Las corrientes de 20a-d cambiaron con el modelo del 15-nov (antes −0,200 / −0,548 / −0,201 mA): el canal en reposo ya no descansa en un recorte de 10 mV sino en su suelo de 23 mV, y con la salida a masa drena 0,46 mA en vez de 0,2. En 20e-i ese mismo canal, con el Vos del LM358 y la salida en corto, satura arriba y drena 78 mA en los dos motores (el modelo no limita la corriente de salida; el LM358 real se quedaría en unos 40 mA): por eso la tabla solo da la tensión.
+
+### Contra los macromodelos reales: la estación meteorológica (15-nov)
+
+Las filas de arriba comparan el motor con **su misma curva** escrita en ngspice. Estas otras comparan el modelo: el circuito de la estación meteorológica de Sensores (NTC + LM358 con ganancia 1,683, LDR + seguidor, monitor de 3V3 y KY-024 con LM393 y RH1 = 1 MΩ) simulado en ngspice con los macromodelos de fábrica (`LM358/NS` de National y `LM393` de TI) y en Proteus 8.17, frente a Unicomp con las piezas de su catálogo (`EstacionMeteoTests`, 55 casos, ninguno omitido). Aquí una diferencia sí es de modelo, y el criterio es el del proyecto: **±2 mV** en continua.
+
+| Punto | ngspice | Proteus | Unicomp | Δ con ngspice |
+|---|---|---|---|---|
+| NTC 20,17 kΩ (10 °C): NIN / OUTA / GPIO32 | 0,7172 / 0,3082 / 0,2055 V | 0,7173 / 0,3084 / 0,2056 | 0,7173 / 0,3085 / 0,2056 | +0,11 / +0,27 / +0,14 mV |
+| NTC 12,54 kΩ (20 °C) | 1,0192 / 0,8166 / 0,5444 | 1,0189 / 0,8162 / 0,5441 | 1,0189 / 0,8162 / 0,5441 | −0,28 / −0,44 / −0,29 |
+| NTC 5,301 kΩ (40 °C) | 1,6954 / 1,9548 / 1,3032 | 1,6954 / 1,9549 / 1,3033 | 1,6954 / 1,9549 / 1,3032 | −0,02 / +0,05 / +0,04 |
+| NTC 2,486 kΩ (60 °C) | 2,2855 / 2,9483 / 1,9656 | 2,2855 / 2,9483 / 1,9655 | 2,2855 / 2,9482 / 1,9655 | +0,01 / −0,08 / −0,12 |
+| LDR 15 kΩ (10 lx): LNOD / OUTB / GPIO33 | 0,7526 / 0,7546 / 0,5030 | — / — / 0,5031 | 0,7527 / 0,7547 / 0,5031 | +0,11 / +0,10 / +0,14 |
+| LDR 946,4 Ω (1 klx) | 2,3658 / 2,3678 / 1,5785 | — / — / 1,5785 | 2,3657 / 2,3677 / 1,5784 | −0,11 / −0,14 / −0,06 |
+| LDR 237,7 Ω (10 klx) | 2,6524 / 2,6544 / 1,7696 | — / — / 1,7696 | 2,6524 / 2,6543 / 1,7696 | −0,03 / −0,06 / −0,04 |
+| LDR 59,72 Ω (100 klx) | 2,7356 / 2,7376 / 1,8251 | — / — / 1,8251 | 2,7356 / 2,7376 / 1,8251 | +0,02 / −0,01 / −0,04 |
+| LDR 1 MΩ (oscuridad) | 0,0158 / 0,0310 / 0,0207 | — / — / 0,0207 | 0,0156 / 0,0310 / 0,0207 | −0,17 / −0,02 / −0,05 |
+| Seguidor B, 30 kΩ: 0 / 0,05 / 0,1 V | 21,03 / 56,89 / 102,73 mV | — | 21,37 / 56,89 / 102,82 mV | +0,34 / 0,00 / +0,09 |
+| Seguidor B: 3,3 / 3,8 / 4,0 / 5,0 V | 3,3020 / 3,8020 / 3,9658 / 3,9883 V | — | 3,3020 / 3,8019 / 3,9633 / 3,9879 | −0,07 / −0,10 / **−2,46** / −0,34 |
+| GPIO35 (monitor de 3V3) | 1,650 | — | 1,6500 | 0,00 |
+| KY-024 en reposo: AO / cursor / DO | 1,865 / 1,566 / 0,076 | 1,878 / 1,566 / 0,071 | 1,8652 / 1,5668 / 0,0752 | +0,2 / +0,8 / −0,8 |
+| Umbrales con RH1 (triángulo en el 49E): disparo / retorno | 1,569 / 1,644 | — | 1,5679 / 1,6459 (LM393) | −1,1 / +1,9 |
+| Histéresis en el cursor | 75 mV | 78 mV | 77,0 mV | +2,0 (−1,0 con Proteus) |
+| 20 km/h: f / ancho de DO / flancos ↓ | 15,16 Hz / 5,42 ms / 4 | 15,16 / 5,41 / 4 | 15,158 Hz / 5,41 ms / 4 (paso de 10 µs; 5,40 con 100 µs) | — |
+| 150 km/h: f / ancho de DO / flancos ↓ | 113,7 Hz / 0,72 ms / 4 | 113,67 / 0,72 / 4 | 113,68 Hz / 0,72 ms / 4 (0,70 con 100 µs) | — |
+| DO alto / bajo en los pulsos | 3,284 / 0,077 V | 3,34–3,37 / 0,071 | 3,2836 / 0,0752 | −0,4 / −1,8 mV |
+| AO mínima en los pulsos | 1,500 | 1,498 | 1,5025 (módulo, sin ruido); 1,4983 (onda de archivo) | +2,5 |
+
+Lo que queda fuera de ±2 mV y por qué:
+
+- **Seguidor con 4,0 V de entrada (−2,46 mV).** Es el codo de la saturación alta, con la entrada 0,5 V por encima del modo común que la hoja admite (VCC − 1,5 V): la rodilla de la sujeción alta de Unicomp es algo más blanda que la del macromodelo. Saturado (5 V) y por debajo (3,8 V) cae dentro.
+- **AO mínima del módulo (+2,5 mV respecto a ngspice, +4,5 respecto a Proteus).** El `KY-024` de Unicomp genera el pulso del 49E sin ruido; las referencias leen el mínimo de una onda con 2 mV rms de ruido (`hall_*.txt`). Con esa misma onda de archivo en el LM393 de catálogo Unicomp da 1,4983 V.
+- **DO alto de Proteus (3,34–3,37 V).** Queda por encima de su propia alimentación de 3,3 V; el pull-up de 10 kΩ cargado por RH1 da 3,284 V, que es lo de ngspice y lo de Unicomp.
+- **Histéresis.** El divisor resistivo puro da 78,2 mV; Unicomp reparte la corriente de polarización del comparador como el par PNP simple (la cola entera por la entrada más baja) y baja a 77,0 mV, entre los 75 de ngspice y los 78 de Proteus.
+
+**El LM358 de comparador.** El ensayo también monta el comparador del KY-024 con un LM358 en lazo abierto (5 V, + = AO, − = cursor), 10 kΩ y un BC547 de colector abierto. La referencia no es la del LM393: se corrió ngspice 38 con `LM358_NS.lib` en ese mismo montaje (el deck `ky_<v>kmh_RH1_1M_trimmer100k.cir` del proyecto con `XU2` sustituido, BJT `IS=1e-14 BF=200 BR=1` y LED `IS=1,52e-17 N=2`, los de Unicomp):
+
+| Onda | ngspice (LM358_NS) | Unicomp (paso de 10 µs) |
+|---|---|---|
+| 20 km/h | 4 flancos, 15,156 Hz, ancho 5,19–5,23 ms (media 5,22), DO 3,290 / 0,054 V | 4 flancos, 15,155 Hz, 5,19 ms, DO 3,284 / 0,054 V |
+| 150 km/h | 4 flancos, 113,67 Hz, ancho 0,665–0,669 ms, DO 3,290 / 0,054 V | 4 flancos, 113,68 Hz, 0,6725 ms, DO 3,284 / 0,054 V |
+
+El pulso sale 0,2 ms más estrecho que con el LM393 en los dos motores: el Vos del 358 mueve los dos umbrales 5 mV hacia abajo y, como integrador de 1 MHz, tarda más en bajar los 3,4 V que apagan el BC547 que en subir los 0,6 V que lo encienden. Antes del 15-nov Unicomp no daba ni un flanco.
+
+**Convergencia.** En todos los transitorios de la tabla (paso de 100 µs y de 10 µs, 393 discreto con BC557/BC547 incluido) Unicomp converge en todos los pasos. El 393 discreto, regenerativo y sin capacidades, es el caso que antes dejaba 7 y 24 pasos sin converger y un pico de 8,29 V: ahora Newton sigue por continuación en pseudo-tiempo (`Simulator.Continuation`) cuando no llega de un salto.
 
 ### Diferencias legítimas de modelo (no comparables)
 

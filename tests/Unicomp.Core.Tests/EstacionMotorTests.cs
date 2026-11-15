@@ -53,6 +53,66 @@ public class EstacionMotorTests
         Assert.Equal(5, sim.Voltage(2), 2);
     }
 
+    private static (Simulator Sim, Func<int> Edges) Astable()
+    {
+        // Rb2 un 10 % más alta, como en la validación con ngspice: periodo ≈ 0,7·(R·C + R·C) = 0,15 s.
+        var sim = new Simulator(6);
+        sim.Add(new VoltageSource(1, 0, new Dc(9)));
+        sim.Add(new Resistor(1, 2, 1000));
+        sim.Add(new Resistor(1, 3, 1000));
+        sim.Add(new Resistor(1, 4, 100e3));
+        sim.Add(new Resistor(1, 5, 110e3));
+        sim.Add(new Capacitor(2, 5, 1e-6));
+        sim.Add(new Capacitor(3, 4, 1e-6));
+        sim.Add(new Bjt(2, 4, 0));
+        sim.Add(new Bjt(3, 5, 0));
+        return (sim, () =>
+        {
+            int edges = 0;
+            bool high = sim.Voltage(2) > 4.5;
+            while (sim.Time < 1)
+            {
+                sim.Step(2e-5);
+                Assert.True(sim.Converged);
+                if (sim.Voltage(2) > 4.5 != high) { high = !high; edges++; }
+            }
+            return edges;
+        });
+    }
+
+    /// <summary>Por esto LiveSimulation no arranca en el punto de operación de fábrica: el de un astable es un equilibrio exacto (los dos
+    /// transistores conduciendo) y sin ruido no sale de él, ni con un empujón de microvoltios, porque el integrador implícito amortigua
+    /// el modo regenerativo rápido. Desde cero, la propia carga desigual de los condensadores lo arranca.</summary>
+    [Fact]
+    public void Un_astable_de_dos_BJT_arranca_desde_cero_y_se_queda_quieto_desde_su_punto_de_operacion()
+    {
+        var (_, fromZero) = Astable();
+        Assert.InRange(fromZero(), 10, 16);
+        var (sim, fromOperatingPoint) = Astable();
+        Assert.True(sim.OperatingPoint());
+        Assert.Equal(0, fromOperatingPoint());
+    }
+
+    [Fact]
+    public void LiveSimulation_arranca_de_cero_de_fabrica_y_en_el_punto_de_operacion_si_se_pide()
+    {
+        var catalog = Unicomp.Core.Catalog.CatalogJson.ReadFile(Path.Combine(AppContext.BaseDirectory, "Datos", "estacion", "catalogo.json"));
+        var c = new Unicomp.Core.Circuit.Circuit();
+        c.Components.Add(new("V1", "Bateria_9V_clip", 5));
+        c.Components.Add(new("R1", "Resistencia_10k"));
+        c.Components.Add(new("C1", "Ceramico_100nF", 100e-6));
+        c.Connect(new("V1", "VCC"), new("R1", "1"));
+        c.Connect(new("R1", "2"), new("C1", "1"));
+        c.Connect(new("C1", "2"), new("V1", "GND"));
+        using var live = new Unicomp.Core.Editor.LiveSimulation(catalog);
+        live.Set(c);
+        // τ = 10 kΩ·100 µF = 1 s: a los 10 ms el condensador apenas ha empezado a cargarse.
+        Assert.InRange(live.Advance(0.01).Voltage(new Unicomp.Core.Circuit.PinRef("C1", "1"))!.Value, 0.01, 0.1);
+        live.StartAtOperatingPoint = true;
+        live.Reset();
+        Assert.Equal(5, live.Advance(0.01).Voltage(new Unicomp.Core.Circuit.PinRef("C1", "1"))!.Value, 3);
+    }
+
     [Fact]
     public void Un_paso_que_no_converge_conserva_la_solucion_anterior()
     {

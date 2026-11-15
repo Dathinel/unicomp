@@ -75,8 +75,8 @@ public sealed class LiveSimulation(ComponentCatalog catalog) : IDisposable
     public double Speed { get; set; } = 1;
     /// <summary>El último tramo del hilo tardó más de 16 ms de reloj: la barra de estado lo dice en color de aviso.</summary>
     public bool Slow => _slow;
-    /// <summary>Tras armar (Set, Reset, una edición) la marcha arranca en su punto de operación de continua: condensadores ya cargados y cada nodo en su reposo, como «Initial DC solution» de Proteus. Con false arranca de cero y se ve la carga desde el instante de encender.</summary>
-    public bool StartAtOperatingPoint { get; set; } = true;
+    /// <summary>Con true, tras armar (Set, Reset, una edición) la marcha arranca en su punto de operación de continua: condensadores ya cargados y cada nodo en su reposo, como «Initial DC solution» de Proteus. De fábrica arranca de cero, como al enchufar la fuente: se ve cargar el condensador y un astable de transistores arranca solo (desde su punto de operación, que es un equilibrio exacto, no oscilaría nunca).</summary>
+    public bool StartAtOperatingPoint { get; set; }
     /// <summary>Veces que se armó un Simulator: la prueba de C3 exige que pulsar o girar no lo suba.</summary>
     public int Rebuilds { get; private set; }
 
