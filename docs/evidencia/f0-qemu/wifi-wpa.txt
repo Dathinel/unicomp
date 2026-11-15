@@ -1,0 +1,9 @@
+== cliente TCP
+conectado; recibido: b''
+conectado; recibido: b''
+conectado; recibido: b''
+conectado; recibido: b''
+conectado; recibido: b''
+== UART
+# softAP ok
+esp32_wifi: guest SoftAP PruebaAP up

@@ -1,0 +1,9 @@
+== cliente TCP
+conectado; recibido: b'hola desde el ESP32 emulado\neco: cal?\n'
+== UART
+# softAP ok
+esp32_wifi: guest SoftAP PruebaAP up
+# cliente TCP conectado
+# TCP -> cal?
+# cliente TCP conectado
+# TCP -> cal?
