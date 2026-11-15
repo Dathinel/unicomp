@@ -13,8 +13,8 @@ namespace Unicomp.Core.Tests;
 /// <summary>
 /// Prueba de fuego: la estación meteorológica de Sensores (NTC + LM358, LDR + seguidor, KY-024 con 49E y comparador, monitor de
 /// 3V3) armada con piezas del catálogo exportado (extracto en Datos/estacion/catalogo.json) y comparada con ngspice y Proteus
-/// (simulacion/proteus/ESPERADO.md y PROTEUS.md del proyecto). La tolerancia es ±2 mV. Lo que hoy no llega va con Skip y su
-/// motivo medido; <see cref="Tabla_esperado_frente_a_Unicomp"/> vuelca todas las cifras a la salida de la prueba.
+/// (simulacion/proteus/ESPERADO.md y PROTEUS.md del proyecto). La tolerancia es ±2 mV.
+/// <see cref="Tabla_esperado_frente_a_Unicomp"/> vuelca todas las cifras a la salida de la prueba.
 /// </summary>
 public class EstacionMeteoTests(ITestOutputHelper output)
 {
@@ -23,9 +23,9 @@ public class EstacionMeteoTests(ITestOutputHelper output)
     private static readonly string Datos = Path.Combine(AppContext.BaseDirectory, "Datos", "estacion");
     private static readonly ComponentCatalog Catalog = CatalogJson.ReadFile(Path.Combine(Datos, "catalogo.json"));
 
-    /// <summary>El catálogo no trae LM393 ni comparador: Discreto es su esquema interno con BC557/BC547 (par PNP, espejo y salida
-    /// de colector abierto, betas del macromodelo de TI); Lm358 es el 358 en lazo abierto más un BC547 que hace el colector abierto.</summary>
-    public enum Comparador { Ninguno, Discreto, Lm358 }
+    /// <summary>Discreto es el esquema interno del 393 con BC557/BC547 (par PNP, espejo y salida de colector abierto, betas del
+    /// macromodelo de TI); Lm358 es el 358 en lazo abierto más un BC547 que hace el colector abierto; Lm393 es la pieza del catálogo.</summary>
+    public enum Comparador { Ninguno, Discreto, Lm358, Lm393 }
 
     public static TheoryData<double, double, double, double> Temperatura => new()
     {
@@ -115,6 +115,34 @@ public class EstacionMeteoTests(ITestOutputHelper output)
             Red("RB.2", "Q5.B");
             Red("U3.G27", "Q5.C");
         }
+        else if (comparador == Comparador.Lm393)
+        {
+            // Mitad A: IN+ = cursor, IN− = AO, salida a DO; la mitad B sin usar, con la pata 5 a masa y la 6 a 3V3 (ESPERADO.md).
+            Pieza("U2", "LM393");
+            Red("U3.3V3", "U2.8", "U2.6");
+            Red("U3.GND", "U2.4", "U2.5");
+            Red("RV1.2", "U2.3");
+            Red("U3.G34", "U2.2");
+            Red("U3.G27", "U2.1");
+        }
+        return c;
+    }
+
+    /// <summary>La estación con el módulo KY-024 del catálogo en lugar de sus piezas sueltas: solo queda fuera RH1, entre DO y el pad CURSOR.</summary>
+    private static Circuit.Circuit EstacionConKy024(double kmh)
+    {
+        var c = Estacion(comparador: Comparador.Ninguno);
+        foreach (string r in new[] { "HALL", "R150", "RAO", "RV1", "RPU", "RLED", "LED2" }) c.Remove(r);
+        c.Components.Add(new ComponentInstance("KY1", "KY-024", Stimulus: kmh));
+        foreach (var (a, b) in new[] { ("U3.3V3", "KY1.+"), ("U3.GND", "KY1.G"), ("U3.G34", "KY1.AO"), ("U3.G27", "KY1.DO"), ("RH1.2", "KY1.CURSOR") })
+            c.Connect(GuideStep.ParsePin(a), GuideStep.ParsePin(b));
+        return c;
+    }
+
+    private static Circuit.Circuit Con(Circuit.Circuit c, string reference, Func<ComponentInstance, ComponentInstance> change)
+    {
+        int i = c.Components.FindIndex(x => x.Reference == reference);
+        c.Components[i] = change(c.Components[i]);
         return c;
     }
 
@@ -137,16 +165,16 @@ public class EstacionMeteoTests(ITestOutputHelper output)
 
     [Theory]
     [MemberData(nameof(Temperatura))]
-    public void Temperatura_el_divisor_del_NTC_cae_en_NIN_y_la_cadena_sigue_al_op_amp_ideal(double ntc, double nin, double outA, double gpio32)
+    public void Temperatura_el_divisor_del_NTC_cae_en_NIN_y_la_cadena_queda_sobre_el_op_amp_ideal_en_su_Vos(double ntc, double nin, double outA, double gpio32)
     {
         var v = EnReposo(Estacion(ntc: ntc));
         Assert.Equal(nin, v("U1.3"), Tol);
-        // Unicomp no tiene Vos ni corrientes de entrada: da la cuenta ideal a 0,1 mV, no la de ngspice.
-        Assert.Equal(Gpio32Ideal(ntc), v("U3.G32"), 1e-4);
+        // Sobre la cuenta ideal quedan los 2 mV de Vos por la ganancia 1,683 y los 2/3 del divisor (2,2 mV); las corrientes de entrada mueven décimas.
+        Assert.Equal(Gpio32Ideal(ntc) + 0.002 * (1 + 8200.0 / 30000 + 8200.0 / 20000) * 2 / 3, v("U3.G32"), 5e-4);
         _ = (outA, gpio32);
     }
 
-    [Theory(Skip = "PENDIENTE: OpAmp sin tensión de offset ni corriente de entrada (Behaviors.cs OpAmpGm). El LM358 de ngspice/Proteus lleva Vos = 1,94 mV por 1,683 de ganancia: OUTA sale 3,1 a 3,7 mV bajo y GPIO32 2,08 / 2,49 / 2,10 / 2,20 mV bajo, fuera de ±2 mV en los cuatro puntos.")]
+    [Theory]
     [MemberData(nameof(Temperatura))]
     public void Temperatura_GPIO32_y_OUTA_como_ngspice_a_2_mV(double ntc, double nin, double outA, double gpio32)
     {
@@ -164,12 +192,11 @@ public class EstacionMeteoTests(ITestOutputHelper output)
     {
         var v = EnReposo(Estacion(ldr: ldr));
         Assert.Equal(lnod, v("U1.5"), Tol);
-        // Pasa con 0,6 mV de margen: el error es de −1,31 a −1,43 mV, el Vos que falta (2 mV) por los 2/3 del divisor.
         Assert.Equal(gpio33, v("U3.G33"), Tol);
         _ = outB;
     }
 
-    [Theory(Skip = "PENDIENTE: sin Vos, OUTB = LNOD y queda 2,04 a 2,20 mV bajo ngspice (LNOD + 2 mV), fuera de ±2 mV por décimas.")]
+    [Theory]
     [MemberData(nameof(Luz))]
     public void Luz_OUTB_como_ngspice_a_2_mV(double ldr, double lnod, double outB, double gpio33)
     {
@@ -177,7 +204,7 @@ public class EstacionMeteoTests(ITestOutputHelper output)
         _ = (lnod, gpio33);
     }
 
-    [Fact(Skip = "PENDIENTE: el suelo de salida del LM358 es un recorte fijo dropLo = 10 mV (Behaviors.cs OpAmpFor/OpAmpOut). Con LDR = 1 MΩ Unicomp da OUTB = 15,4 mV y GPIO33 = 10,3 mV; ngspice y Proteus dan 31,0 y 20,7 mV (−15,6 y −10,4 mV). En el macromodelo no es un suelo fijo: OUTB = 21,0 mV con 0 V de entrada y 56,9 mV con 50 mV.")]
+    [Fact]
     public void Luz_en_oscuridad_el_seguidor_no_baja_de_31_mV()
     {
         var v = EnReposo(Estacion(ldr: 1e6));
@@ -185,7 +212,7 @@ public class EstacionMeteoTests(ITestOutputHelper output)
         Assert.Equal(0.0207, v("U3.G33"), Tol);
     }
 
-    [Fact(Skip = "PENDIENTE: la saturación alta es VCC − 1,5 V fija (hoja de datos); el macromodelo de National que usan ngspice y Proteus llega a 3,988 V con la carga de 30k. Unicomp da 3,494 V (−0,49 V).")]
+    [Fact]
     public void El_seguidor_satura_arriba_como_el_macromodelo()
     {
         // LDR en corto: LNOD = 3,3·4,7k/(4,7k+910) = 2,765 V, dentro del rango; se fuerza la saturación quitando RL2.
@@ -205,11 +232,75 @@ public class EstacionMeteoTests(ITestOutputHelper output)
 
     // ---------- c. KY-024 ----------
 
-    [Fact(Skip = "PENDIENTE: el catálogo no tiene KY-024, 49E ni LM393, y ModuleBehaviors no tiene comparador ni salida de colector abierto (Behaviors.cs, switch de Create). Las pruebas Ky024_* usan un 393 discreto con BC557/BC547 como sustituto.")]
+    [Fact]
     public void Ky024_con_las_piezas_del_catalogo()
     {
         Assert.NotNull(Catalog.Find("KY-024"));
         Assert.NotNull(Catalog.Find("LM393"));
+        // Sin viento no hay imán: el módulo da lo mismo que sus piezas sueltas con el 49E en 1,65 V.
+        var v = EnReposo(EstacionConKy024(0));
+        Assert.Equal(1.865, v("KY1.AO"), Tol);
+        Assert.Equal(1.566, v("KY1.CURSOR"), Tol);
+        Assert.InRange(v("KY1.DO"), 0.065, 0.080);
+        var u2 = EnReposo(Estacion(comparador: Comparador.Lm393));
+        Assert.Equal(1.566, u2("RV1.2"), Tol);
+        Assert.InRange(u2("U3.G27"), 0.065, 0.080);
+    }
+
+    /// <summary>El viento del estímulo hace pasar los imanes (150 km/h = 113,7 Hz): cuatro pasos desde el punto de operación.</summary>
+    private static Pulsos ConModulo(double kmh, double dt)
+    {
+        var sim = CircuitAnalysis.Simulation(EstacionConKy024(kmh), Catalog);
+        Assert.True(sim.Simulator.OperatingPoint());
+        return Medir(sim, "KY1.CURSOR", 0, 4 / (kmh * 0.75788), dt);
+    }
+
+    [Theory]
+    [InlineData(20, 15.16, 5.41, 1e-4)]
+    [InlineData(150, 113.7, 0.72, 1e-4)]
+    [InlineData(20, 15.16, 5.41, 1e-5)]
+    [InlineData(150, 113.7, 0.72, 1e-5)]
+    public void Ky024_de_catalogo_da_un_pulso_limpio_por_iman(double kmh, double hz, double anchoMs, double dt)
+    {
+        var p = ConModulo(kmh, dt);
+        Assert.Equal(0, p.SinConverger);
+        Assert.Equal(4, p.Bajadas);
+        Assert.Equal(4, p.Subidas);
+        Assert.Equal(hz, p.Hz, hz * 0.002);
+        // El comparador conmuta al aceptar el paso: el ancho se resuelve a un paso (más los 0,02 ms de las pruebas del 393 discreto).
+        Assert.Equal(anchoMs, p.AnchoMs, dt * 1000 + 0.02);
+        // DO alto es el pull-up de 10k cargado por RH1 (3,284 V en ngspice; los 3,34–3,37 V de Proteus quedan por encima de su propia alimentación).
+        Assert.Equal(3.284, p.DoAlto, Tol);
+        Assert.InRange(p.DoBajo, 0.065, 0.080);
+        Assert.InRange(p.WipAlto - p.WipBajo, 0.075, 0.078);
+        // Mínimo de AO: 1,502 V sin ruido; el 1,498 de Proteus y el 1,500 de ngspice llevan los 2 mV rms del archivo.
+        Assert.Equal(1.500, p.AoMin, 0.004);
+    }
+
+    [Theory]
+    [InlineData("hall_20kmh.txt", 15.16, 5.41, 1e-4)]
+    [InlineData("hall_150kmh.txt", 113.7, 0.72, 1e-4)]
+    [InlineData("hall_20kmh.txt", 15.16, 5.41, 1e-5)]
+    [InlineData("hall_150kmh.txt", 113.7, 0.72, 1e-5)]
+    public void Lm393_de_catalogo_con_las_ondas_de_Proteus(string archivo, double hz, double anchoMs, double dt)
+    {
+        var p = Transitorio(Onda(archivo, Reposo), dt, Comparador.Lm393);
+        Assert.Equal(0, p.SinConverger);
+        Assert.Equal(4, p.Bajadas);
+        Assert.Equal(hz, p.Hz, hz * 0.002);
+        Assert.Equal(anchoMs, p.AnchoMs, dt * 1000 + 0.02);
+        Assert.Equal(3.284, p.DoAlto, Tol);
+        Assert.InRange(p.DoBajo, 0.065, 0.080);
+        Assert.InRange(p.WipAlto - p.WipBajo, 0.075, 0.078);
+    }
+
+    [Fact]
+    public void Lm393_de_catalogo_histeresis_con_RH1()
+    {
+        var (disparo, retorno) = Umbrales(Comparador.Lm393);
+        Assert.Equal(1.569, disparo, Tol);
+        Assert.Equal(1.644, retorno, Tol);
+        Assert.InRange(retorno - disparo, 0.075, 0.078);
     }
 
     [Fact]
@@ -237,8 +328,12 @@ public class EstacionMeteoTests(ITestOutputHelper output)
         var sim = CircuitAnalysis.Simulation(Estacion(comparador: comparador), Catalog);
         // shortcut: la onda entra cambiando a mano la Waveform de la fuente ya montada; el Circuit y el catálogo no tienen generador de señal.
         ((VoltageSource)sim.Elements["HALL"]).Waveform = new Piecewise(onda);
-        int ao = sim.Nodes.Node(new("U3", "G34")), wip = sim.Nodes.Node(new("RV1", "2")), dout = sim.Nodes.Node(new("U3", "G27"));
-        double start = onda[0].Time, end = onda[^1].Time;
+        return Medir(sim, "RV1.2", onda[0].Time, onda[^1].Time, dt);
+    }
+
+    private static Pulsos Medir(CircuitSimulation sim, string cursor, double start, double end, double dt)
+    {
+        int ao = sim.Nodes.Node(new("U3", "G34")), wip = sim.Nodes.Node(GuideStep.ParsePin(cursor)), dout = sim.Nodes.Node(new("U3", "G27"));
         var s = sim.Simulator;
         var scope = new ScopeBuffer(2, 20_000);
         var rises = new List<double>();
@@ -331,9 +426,11 @@ public class EstacionMeteoTests(ITestOutputHelper output)
         return (disparo, retorno);
     }
 
-    [Theory(Skip = "PENDIENTE: el LM358 en lazo abierto no sirve de comparador: el nodo de ganancia se va a ±40 V (gm·Vsat·R, Behaviors.cs OpAmp.CreateParts) y tarda unos 10 ms (0,65·τ, τ = 15,9 ms del polo de 10 Hz) en volver a cruzar el riel. DO no conmuta ni una vez a 20 ni a 150 km/h (0 flancos de 4) y con el triángulo de 40 ms dispara en 1,335 V y vuelve en 1,829 V (histéresis aparente 494 mV en vez de 75).")]
-    [InlineData("hall_20kmh.txt", 15.16, 5.41)]
-    [InlineData("hall_150kmh.txt", 113.7, 0.72)]
+    [Theory]
+    // Los anchos no son los del LM393 (5,41 y 0,72 ms): son los que da ngspice con el LM358_NS en este mismo montaje (358 a 5 V,
+    // 10k y BC547), 5,22 y 0,667 ms. El 358 dispara 5 mV más abajo (su Vos va al otro lado) y tarda más en bajar 3,4 V que en subir 0,6.
+    [InlineData("hall_20kmh.txt", 15.16, 5.22)]
+    [InlineData("hall_150kmh.txt", 113.7, 0.667)]
     public void Ky024_pulsos_con_el_LM358_de_comparador(string archivo, double hz, double anchoMs)
     {
         var p = Transitorio(Onda(archivo, Reposo), 1e-5, Comparador.Lm358);
@@ -345,27 +442,130 @@ public class EstacionMeteoTests(ITestOutputHelper output)
     // ---------- Estímulo en caliente, micro y avisos ----------
 
     [Fact]
-    public void El_motor_admite_cambiar_la_resistencia_del_NTC_en_caliente_pero_LiveSimulation_no_lo_ofrece()
+    public void El_estimulo_del_NTC_pasa_de_10_a_40_grados_en_caliente_sin_rearmar()
     {
-        var sim = CircuitAnalysis.Simulation(Estacion(ntc: 20170), Catalog);
-        int g32 = sim.Nodes.Node(new("U3", "G32"));
-        for (int i = 0; i < 500; i++) sim.Simulator.Step(LiveSimulation.StepSeconds);
-        Assert.Equal(Gpio32Ideal(20170), sim.Simulator.Voltage(g32), 1e-4);
-        // Resistor.Ohms tiene setter con Invalidate(): 10 °C → 40 °C sin rearmar ni volver a t = 0.
-        ((Resistor)sim.Elements["NTC1"]).Ohms = 5301;
-        for (int i = 0; i < 500; i++) sim.Simulator.Step(LiveSimulation.StepSeconds);
-        Assert.Equal(Gpio32Ideal(5301), sim.Simulator.Voltage(g32), 1e-4);
-        Assert.InRange(sim.Simulator.Time, 0.0999, 0.1001);
+        using var live = new LiveSimulation(Catalog);
+        live.Set(Con(Estacion(), "NTC1", c => c with { Value = null, Stimulus = 10 }));
+        var snap = live.Advance(Reposo);
+        Assert.Equal(0.2055, snap.Voltage(new PinRef("U3", "G32"))!.Value, Tol);
+        int rebuilds = live.Rebuilds;
+        live.SetStimulus("NTC1", 40);
+        snap = live.Advance(Reposo);
+        Assert.True(snap.Converged);
+        Assert.Equal(1.3032, snap.Voltage(new PinRef("U3", "G32"))!.Value, Tol);
+        // Ni rearma ni vuelve a t = 0 (D-008), y el circuito guardado se queda con el estímulo para el próximo rearmado.
+        Assert.Equal(rebuilds, live.Rebuilds);
+        Assert.InRange(snap.Time, 2 * Reposo - 1e-4, 2 * Reposo + 1e-4);
+        live.Reset();
+        Assert.Equal(1.3032, live.Advance(0.001).Voltage(new PinRef("U3", "G32"))!.Value, Tol);
+    }
+
+    [Theory]
+    [InlineData(10, 0.5030)]
+    [InlineData(1000, 1.5785)]
+    [InlineData(100000, 1.8251)]
+    [InlineData(0, 0.0207)]
+    public void La_luz_de_la_GL5528_lleva_GPIO33_a_lo_de_ngspice(double lux, double gpio33)
+    {
+        var c = Estacion();
+        c.Remove("LDR1");
+        c.Components.Add(new ComponentInstance("LDR1", "LDR_GL5528", Stimulus: lux));
+        c.Connect(new("RL2", "2"), new("LDR1", "1"));
+        c.Connect(new("U1", "5"), new("LDR1", "2"));
+        Assert.Equal(gpio33, EnReposo(c)("U3.G33"), Tol);
     }
 
     [Fact]
-    public void Un_GPIO_del_ESP32_es_un_nodo_al_aire_sin_impedancia_de_entrada_ni_ADC()
+    public void El_estimulo_del_KY024_se_cambia_en_caliente_y_su_trimmer_tambien()
     {
-        // El micro no aporta elemento (CircuitAnalysis.cs:141): sus GPIO solo dan nombre a la red; GPIO36 sin cablear queda a 0 V.
+        using var live = new LiveSimulation(Catalog);
+        live.Set(EstacionConKy024(0));
+        var snap = live.Advance(Reposo);
+        int rebuilds = live.Rebuilds;
+        Assert.Equal(LedState.On, snap.Leds["KY1"].State);
+        // 150 km/h: en 50 ms pasan cinco o seis imanes y el LED del módulo parpadea con DO.
+        live.SetScopeNodes(live.Node(new("U3", "G27")), null);
+        live.SetStimulus("KY1", 150);
+        live.Advance(Reposo);
+        Assert.Equal(113.7, ScopeTrace.FrequencyHz(live.Scope, 0, live.Step)!.Value, 1.5);
+        // Con el cursor al 80 % del recorrido el umbral baja a 0,66 V: el imán ya no lo alcanza y DO se queda en bajo.
+        live.SetPosition("KY1", 0.8);
+        live.SetScopeNodes(live.Node(new("U3", "G27")), null);
+        snap = live.Advance(Reposo);
+        Assert.Null(ScopeTrace.FrequencyHz(live.Scope, 0, live.Step));
+        Assert.InRange(snap.Voltage(new PinRef("KY1", "DO"))!.Value, 0.065, 0.080);
+        Assert.Equal(rebuilds, live.Rebuilds);
+    }
+
+    [Fact]
+    public void Un_GPIO_del_ESP32_carga_con_su_resistencia_de_entrada_y_se_lee_con_el_ADC()
+    {
         var sim = CircuitAnalysis.Simulation(Estacion(), Catalog);
-        Assert.False(sim.Elements.ContainsKey("U3"));
-        for (int i = 0; i < 100; i++) sim.Simulator.Step(LiveSimulation.StepSeconds);
-        Assert.Equal(0, sim.Simulator.Voltage(sim.Nodes.Node(new("U3", "G36"))), 1e-9);
+        Assert.IsType<McuInputs>(sim.Elements["U3"]);
+        // GPIO36 sin cablear ya no es un nodo al aire: 10 GΩ de fuga a masa.
+        Assert.InRange(sim.Simulator.MeasureResistance(sim.Nodes.Node(new("U3", "G36")), 0), 9e9, 1.1e10);
+
+        using var live = new LiveSimulation(Catalog);
+        live.Set(Estacion());
+        Assert.Null(live.Adc(new("U3", "G32")));
+        live.Advance(Reposo);
+        // NTC a 20 °C: 0,5444 V en GPIO32 = 544 mV y 0,5444/3,3·4095 = 676 cuentas, dentro de la zona útil del ADC.
+        var adc = live.Adc(new("U3", "G32"))!.Value;
+        Assert.InRange(adc.Millivolts, 542, 546);
+        Assert.InRange(adc.Counts, 673, 678);
+        Assert.True(adc.InRange);
+        var alAire = live.Adc(new("U3", "G36"))!.Value;
+        Assert.Equal(0, alAire.Counts);
+        Assert.False(alAire.InRange);
+        // GPIO23 no tiene ADC, y una resistencia no es un micro.
+        Assert.Null(live.Adc(new("U3", "G23")));
+        Assert.Null(live.Adc(new("RT1", "1")));
+    }
+
+    [Fact]
+    public void Pedir_al_3V3_del_ESP32_mas_corriente_de_la_que_da_avisa()
+    {
+        var c = Estacion();
+        Assert.DoesNotContain(CircuitAnalysis.Warnings(c, Catalog), w => w.Code == "SOBRECORRIENTE_SALIDA");
+        // 3,3 V sobre 5 Ω son 0,66 A; el pin da 0,5 A.
+        c.Components.Add(new ComponentInstance("RC", "Resistencia_10k", 5));
+        c.Connect(new("U3", "3V3"), new("RC", "1"));
+        c.Connect(new("U3", "GND"), new("RC", "2"));
+        var warning = Assert.Single(CircuitAnalysis.Warnings(c, Catalog), w => w.Code == "SOBRECORRIENTE_SALIDA");
+        Assert.Equal("U3", warning.ComponentId);
+        Assert.Equal("3V3", warning.PinId);
+    }
+
+    [Fact]
+    public void Los_modulos_sin_bus_consumen_por_su_alimentacion_y_traen_sus_pullups()
+    {
+        var c = Estacion();
+        c.Components.Add(new ComponentInstance("U4", "AHT20_BMP280"));
+        c.Components.Add(new ComponentInstance("U5", "E01-ML01DP5"));
+        foreach (var (a, b) in new[] { ("U3.3V3", "U4.VDD"), ("U3.GND", "U4.GND"), ("U3.G21", "U4.SDA"), ("U3.G22", "U4.SCL"), ("U3.3V3", "U5.VCC"), ("U3.GND", "U5.GND") })
+            c.Connect(GuideStep.ParsePin(a), GuideStep.ParsePin(b));
+        using var live = new LiveSimulation(Catalog);
+        live.Set(c);
+        var snap = live.Advance(0.01);
+        // AHT20 midiendo ≈ 1 mA y el E01 a la escucha 20 mA; SDA y SCL quedan en alto por los pull-ups del módulo.
+        Assert.Equal(0.001, snap.Current("U4"), 1e-4);
+        Assert.Equal(0.020, snap.Current("U5"), 1e-4);
+        Assert.Equal(3.3, snap.Voltage(new PinRef("U3", "G21"))!.Value, 0.01);
+        Assert.Equal(3.3, snap.Voltage(new PinRef("U3", "G22"))!.Value, 0.01);
+        var sensor = Catalog.Get("AHT20_BMP280").Electrical.Sensor!;
+        Assert.Equal(new[] { "Temperatura", "Humedad", "Presión" }, sensor.Quantities.Select(q => q.Name));
+        Assert.Equal("Presión 1013 hPa", sensor.Quantities[2].Label(sensor.Quantities[2].Default));
+    }
+
+    [Fact]
+    public void Un_transistor_conectado_como_diodo_no_es_una_pieza_puenteada()
+    {
+        // Q4 del 393 discreto lleva base y colector unidos (el espejo de corriente).
+        Assert.DoesNotContain(CircuitAnalysis.Warnings(Estacion(), Catalog), w => w.Code == "PIEZA_PUENTEADA");
+        // Colector y emisor unidos sí lo es.
+        var c = Estacion();
+        c.Connect(new("Q5", "C"), new("Q5", "E"));
+        Assert.Contains(CircuitAnalysis.Warnings(c, Catalog), w => w is { Code: "PIEZA_PUENTEADA", ComponentId: "Q5" });
     }
 
     [Fact]
@@ -375,7 +575,7 @@ public class EstacionMeteoTests(ITestOutputHelper output)
         Assert.True(sim.Simulator.MeasureResistance(sim.Nodes.Node(new("U3", "G36")), 0) > 1e9);
     }
 
-    [Fact(Skip = "PENDIENTE: al pasar de la rampa (slew) a la zona lineal, OpAmpGm salta en Newton de una saturación a la otra sin pisar la lineal (Behaviors.cs:565-570) y el paso agota las 100 vueltas. Con las subdivisiones de fábrica falla 1 paso del arranque (t = 0,4 ms) y luego se asienta; con MaxSubdivisions = 0 no se asienta nunca (la salida oscila entre 0,47 y 0,74 V para 0,7526 V).")]
+    [Fact]
     public void El_LM358_de_seguidor_converge_en_todos_los_pasos_del_arranque()
     {
         var s = new Simulator(4);
@@ -389,7 +589,7 @@ public class EstacionMeteoTests(ITestOutputHelper output)
         Assert.Equal(0.7526, s.Voltage(3), 1e-4);
     }
 
-    [Fact(Skip = "PENDIENTE: los tres GND del ESP32_DevKit_38P no están unidos por dentro (el catálogo no trae bonds): cablear la masa a GND_2 o GND_3 deja el circuito sin referencia. Falta bonds [GND, GND_2, GND_3] en build/electrico.json.")]
+    [Fact]
     public void Los_tres_GND_del_ESP32_son_el_mismo_nodo()
     {
         var nodes = CircuitAnalysis.Nodes(Estacion(), Catalog);
@@ -405,7 +605,7 @@ public class EstacionMeteoTests(ITestOutputHelper output)
         Assert.Contains(CircuitAnalysis.Warnings(c, Catalog), w => w.Code == "SOBRETENSION_PIN");
     }
 
-    [Fact(Skip = "PENDIENTE: SOBRETENSION_PIN es estático (WarningRules.cs:159, solo mira si el pin comparte red de 0 Ω con un PowerOut). La salida del LM358 saturada a 3,5 V directa a un GPIO de 3,3 V no avisa: falta una regla sobre la tensión simulada.")]
+    [Fact]
     public void La_salida_del_LM358_saturada_directa_a_un_GPIO_avisa()
     {
         // Sin RD1/RD2 y con el NTC en corto: OUTA sube al riel (3,5 V) y va directa a GPIO32.
@@ -454,7 +654,7 @@ public class EstacionMeteoTests(ITestOutputHelper output)
             Fila($"Seguidor Vin = {vin} V  OUTB", ng, EnReposo(c)("U1.7"));
         }
         // Coste por paso en reposo (sin la onda): LiveSimulation necesita 100 µs/paso o menos para ir a tiempo real y 32 o menos para no marcarse lenta.
-        foreach (var cmp in new[] { Comparador.Ninguno, Comparador.Discreto, Comparador.Lm358 })
+        foreach (var cmp in new[] { Comparador.Ninguno, Comparador.Discreto, Comparador.Lm358, Comparador.Lm393 })
         {
             var sim = CircuitAnalysis.Simulation(Estacion(comparador: cmp), Catalog);
             for (int i = 0; i < 500; i++) sim.Simulator.Step(LiveSimulation.StepSeconds);
@@ -468,7 +668,20 @@ public class EstacionMeteoTests(ITestOutputHelper output)
         Fila("KY reposo cursor", 1.566, rest("RV1.2"));
         Fila("KY reposo DO", 0.076, rest("U3.G27"));
 
-        foreach (var cmp in new[] { Comparador.Discreto, Comparador.Lm358 })
+        foreach (var (kmh, hz, ancho) in new[] { (20.0, 15.16, 5.41), (150.0, 113.7, 0.72) })
+            foreach (double dt in new[] { LiveSimulation.StepSeconds, 1e-5 })
+            {
+                var p = ConModulo(kmh, dt);
+                string caso = $"KY-024 {kmh:0} km/h dt={dt * 1e6:0}µs";
+                Fila($"{caso} f", hz, p.Hz, "Hz");
+                Fila($"{caso} ancho", ancho, p.AnchoMs, "ms");
+                Fila($"{caso} AO mín", 1.498, p.AoMin);
+                Fila($"{caso} DO alto", 3.284, p.DoAlto);
+                Fila($"{caso} DO bajo", 0.077, p.DoBajo);
+                Fila($"{caso} histéresis WIP", 0.078, p.WipAlto - p.WipBajo);
+                output.WriteLine(string.Create(CultureInfo.InvariantCulture, $"{caso}: bajadas {p.Bajadas} (4), subidas {p.Subidas}, pasos sin converger {p.SinConverger}, {p.MicrosPorPaso:0.0} µs/paso, {p.Iteraciones:0.00} iteraciones/paso"));
+            }
+        foreach (var cmp in new[] { Comparador.Discreto, Comparador.Lm358, Comparador.Lm393 })
         {
             var (disparo, retorno) = Umbrales(cmp);
             Fila($"{cmp} disparo (AO)", 1.569, disparo);

@@ -1,0 +1,33 @@
+using Unicomp.Core.Catalog;
+
+namespace Unicomp.Core.Simulation;
+
+/// <summary>Entradas de un microcontrolador: cada GPIO deja de ser un nodo al aire y carga su red con la resistencia de fuga
+/// de una entrada CMOS (<c>inputOhms</c> del catálogo). No se emula el firmware: ningún pin excita. Simplificación: sin la
+/// capacidad del pin ni la carga de muestreo del ADC. Nodos: masa, pines.</summary>
+public sealed class McuInputs(int gnd, int[] pins, double ohms) : Element([gnd, .. pins])
+{
+    internal override void StampMatrix(Stamper s)
+    {
+        for (int i = 1; i < Nodes.Length; i++) s.Conductance(Nodes[i], Nodes[0], 1 / ohms);
+    }
+}
+
+/// <summary>Lo que leería el firmware en una entrada analógica: Millivolts como analogReadMilliVolts y Counts como analogRead.
+/// InRange: la tensión cae en la zona en que el ADC es exacto (0,15 a 2,45 V en el ESP32 con 11 dB).</summary>
+public readonly record struct AdcReading(double Volts, int Millivolts, int Counts, bool InRange);
+
+public static class McuAdc
+{
+    /// <summary>Conversión ideal y lineal de la tensión del pin (respecto a la masa del micro) con los parámetros del catálogo
+    /// (<c>adcFullScale</c>, <c>adcBits</c>, <c>adcMin</c>, <c>adcMax</c>); null si la pieza no es un micro o el pin no es una entrada analógica.</summary>
+    public static AdcReading? Read(ComponentDefinition micro, string pin, double volts)
+    {
+        ArgumentNullException.ThrowIfNull(micro);
+        var e = micro.Electrical;
+        if (e.Model != ElectricalModel.Microcontroller || micro.Pins.FirstOrDefault(p => p.Matches(pin)) is not { Adc: true }) return null;
+        double full = e.Param("adcFullScale", 3.3), v = Math.Clamp(volts, 0, full);
+        int max = (1 << (int)e.Param("adcBits", 12)) - 1;
+        return new AdcReading(volts, (int)Math.Round(v * 1000), (int)Math.Round(v / full * max), volts >= e.Param("adcMin", 0) && volts <= e.Param("adcMax", full));
+    }
+}

@@ -55,11 +55,14 @@ internal sealed class Driver(int @out, int low)
 /// el módulo inerte, como antes, en vez de romper la simulación.</summary>
 public static class ModuleBehaviors
 {
-    public static Element? Create(ComponentDefinition def, Func<string, int> pin, double value)
+    /// <summary>instance es la pieza colocada: su cursor (Position) y su estímulo (Stimulus) entran al modelo; con null, los del catálogo.</summary>
+    public static Element? Create(ComponentDefinition def, Func<string, int> pin, double value, Circuit.ComponentInstance? instance = null)
     {
         try
         {
-            return def.Electrical.Behavior switch
+            var e = def.Electrical;
+            int ByRole(PinRole role) => pin(def.Pins.First(p => p.Role == role).Name);
+            return e.Behavior switch
             {
                 "rgb-led" => new RgbLed(pin("R"), pin("G"), pin("B"), pin("C"), Amps(def)),
                 "seven-segment" => new SevenSegment(pin("3"), pin("1"), pin("2"), pin("4"), pin("5"), pin("6"), pin("7"), pin("9"), pin("10"), Amps(def)),
@@ -74,10 +77,19 @@ public static class ModuleBehaviors
                 "hbridge" => HBridgeFor(def, pin),
                 "timer555" => new Timer555(pin("8"), pin("1"), pin("2"), pin("3"), pin("4"), pin("5"), pin("6"), pin("7")),
                 "opamp" => OpAmpFor(def, pin),
+                // DIP8 de dos canales como el op-amp: A = 3+/2−/1out, B = 5+/6−/7out; 8 = VCC, 4 = GND.
+                "comparator" => new Comparator(pin("8"), pin("4"), [(pin("3"), pin("2"), pin("1")), (pin("5"), pin("6"), pin("7"))],
+                    e.Param("vos", 0), e.Param("ron", 40), e.Param("response", 0), e.Param("ib", 0), e.Param("iq", 0)),
+                "hall-module" => new HallModule(pin("AO"), pin("G"), pin("+"), pin("DO"), pin("CURSOR"), e,
+                    instance?.Position, SensorModels.Stimulus(def, instance)),
+                "hall-switch-module" => new HallSwitchModule(pin("S"), ByRole(PinRole.Ground), pin("+"), e, SensorModels.Stimulus(def, instance)),
+                "module-load" => new ModuleLoad(ByRole(PinRole.PowerIn), ByRole(PinRole.Ground),
+                    [.. def.Pins.Where(p => p.Role == PinRole.Bidirectional).Select(p => pin(p.Name))], e.Param("iq", 0), e.Param("pullup", 0)),
                 _ => null,
             };
         }
-        catch (KeyNotFoundException) { return null; }
+        // Un pin que falta (por nombre o por papel) deja el módulo inerte.
+        catch (Exception x) when (x is KeyNotFoundException or InvalidOperationException) { return null; }
     }
 
     private static double Amps(ComponentDefinition def) => def.Electrical.MaxCurrent > 0 ? def.Electrical.MaxCurrent : 0.02;
@@ -99,11 +111,15 @@ public static class ModuleBehaviors
         _ => throw new KeyNotFoundException($"hbridge sin mapa de pines para {def.Id}"),
     };
 
+    /// <summary>DIP8 de dos canales: A = 3+/2−/1out, B = 5+/6−/7out; 8 = VCC, 4 = GND. Lo que separa un LM358 de un MCP6002
+    /// (excursión, offset, polarización, slew, consumo) viene en <c>electrical.params</c>; sin ellos queda el op-amp genérico.</summary>
     private static OpAmp OpAmpFor(ComponentDefinition def, Func<string, int> pin)
     {
-        // DIP8 de dos canales: A = 3+/2−/1out, B = 5+/6−/7out; 8 = VCC, 4 = GND.
-        double dropHi = def.Id == "MCP6002" ? 0.1 : 1.5; // MCP6002 es rail-to-rail; el 358 no llega por arriba
-        return new OpAmp(pin("3"), pin("2"), pin("1"), pin("5"), pin("6"), pin("7"), pin("8"), pin("4"), dropHi: dropHi);
+        var e = def.Electrical;
+        double avol = e.Param("avol", 1e5), gbw = e.Param("gbw", 1e6);
+        return new OpAmp(pin("3"), pin("2"), pin("1"), pin("5"), pin("6"), pin("7"), pin("8"), pin("4"),
+            avol, gbw / avol, e.Param("dropHi", 1.5), e.Param("dropLo", 0.01), e.Param("rout", 50), e.Param("vos", 0), e.Param("ib", 0),
+            e.Param("knee", 1e-3), e.Param("slew", 2 * Math.PI * gbw * 0.1) / (2 * Math.PI * gbw), e.Param("iq", 0));
     }
 }
 
@@ -555,43 +571,131 @@ public sealed class Timer555(int vcc, int gnd, int trig, int @out, int reset, in
     }
 }
 
-/// <summary>Etapa de entrada del op-amp: transconductancia i = gm·(V(p)−V(q)) con la diferencial saturada a ±Vsat, como el
-/// par real. Sin ella el nodo de ganancia se dispara a tensiones absurdas en lazo abierto y el modelo oscila entre rieles.</summary>
-public sealed class OpAmpGm(int from, int to, int p, int q, double gm, double vSat) : Element(from, to, p, q)
+/// <summary>Corriente de polarización de una entrada de par PNP (LM358, LM393): sale del pin, constante mientras la entrada
+/// queda más de 1 V por debajo de VCC y cayendo a cero al acercarse al riel, así que una entrada al aire sube hasta ahí en vez
+/// de irse a kilovoltios contra Gmin. Es convexa y monótona: Newton no oscila con ella.</summary>
+internal sealed class InputBias(int pin, int vcc, double amps)
+{
+    private double _ieq;
+
+    public double Amps { get; set; } = amps;
+
+    public void StampMatrix(Stamper s)
+    {
+        if (s.V(vcc) - s.V(pin) >= 1) { _ieq = Amps; return; }
+        _ieq = 0;
+        s.Conductance(vcc, pin, Amps); // Amps·(Vcc − V)/1 V
+    }
+
+    public void StampRhs(Stamper s) { if (_ieq != 0) s.CurrentFlow(vcc, pin, _ieq); }
+}
+
+/// <summary>Consumo en reposo de un integrado o módulo: corriente constante de hi a lo por encima de la rodilla y la
+/// resistencia equivalente por debajo (continuo), como el Iq del LDO.</summary>
+public sealed class QuiescentLoad(int hi, int lo, double amps, double kneeVolts = 0.5) : Element(hi, lo)
 {
     private double _ieq;
     internal override bool IsNonlinear => true;
 
     internal override void StampMatrix(Stamper s)
     {
-        double v = s.V(Nodes[2]) - s.V(Nodes[3]);
-        if (Math.Abs(v) <= vSat) { s.Transconductance(Nodes[0], Nodes[1], Nodes[2], Nodes[3], gm); _ieq = 0; }
-        else _ieq = Math.Sign(v) * gm * vSat;
+        if (s.V(Nodes[0]) - s.V(Nodes[1]) >= kneeVolts) { _ieq = amps; return; }
+        _ieq = 0;
+        s.Conductance(Nodes[0], Nodes[1], amps / kneeVolts);
     }
 
     internal override void StampRhs(Stamper s) { if (_ieq != 0) s.CurrentFlow(Nodes[0], Nodes[1], _ieq); }
 
     internal override void Accept(Stamper s)
     {
-        Current = gm * Math.Clamp(s.V(Nodes[2]) - s.V(Nodes[3]), -vSat, vSat);
+        double v = s.V(Nodes[0]) - s.V(Nodes[1]);
+        Current = v >= kneeVolts ? amps : amps / kneeVolts * v;
+        Power = v * Current;
+    }
+}
+
+/// <summary>Etapa de ganancia del op-amp: i = gm·(V(+) + Vos − V(−)) hacia el nodo de ganancia, saturada a ±gm·vSat como el
+/// par real (de ahí sale el slew), y dos uniones que sujetan ese nodo entre los rieles: abajo en gnd + lo y arriba en
+/// vcc − hi, que son las tensiones a las que cada unión se lleva toda la corriente de la etapa saturada; con menos sobremando
+/// la unión cede antes, con rodilla exponencial de <c>knee</c> voltios, y eso es la curva del suelo del LM358 (no un recorte).
+/// Sin las uniones el nodo se iba a miles de voltios en lazo abierto y tardaba milisegundos en volver.
+/// Nodos: masa, nodo de ganancia, +, −, VCC.</summary>
+public sealed class OpAmpGm(int gnd, int node, int pos, int neg, int vcc, double gm, double vSat, double vos = 0, double lo = 0.01, double hi = 1.5, double knee = 1e-3, double biasAmps = 0)
+    : Element(gnd, node, pos, neg, vcc)
+{
+    private readonly InputBias? _biasPos = biasAmps > 0 ? new(pos, vcc, biasAmps) : null, _biasNeg = biasAmps > 0 ? new(neg, vcc, biasAmps) : null;
+    private double _ieq, _vjLo = -1, _vjHi = -1;
+    // Zona de la etapa de entrada en el último sello: −1 y +1 saturada, 0 lineal.
+    private int _region;
+    private bool _limited;
+    internal override bool IsNonlinear => true;
+    internal override bool Limited => _limited;
+
+    private double Differential(Stamper s) => s.V(Nodes[2]) + vos - s.V(Nodes[3]);
+
+    /// <summary>Tensión de la unión que Newton puede usar esta vuelta: sube como mucho dos rodillas por vuelta desde donde ya conducía.</summary>
+    private double Limit(double vj, double last)
+    {
+        double limited = Math.Min(vj, Math.Min(Math.Max(last, -6 * knee) + 2 * knee, 30 * knee));
+        _limited |= limited != vj;
+        return limited;
+    }
+
+    internal override void StampMatrix(Stamper s)
+    {
+        int g = Nodes[0], n = Nodes[1];
+        _biasPos?.StampMatrix(s);
+        _biasNeg?.StampMatrix(s);
+        double v = Differential(s), iMax = gm * vSat;
+        int region = v > vSat ? 1 : v < -vSat ? -1 : 0;
+        // De una saturación a la contraria sin pisar la zona lineal Newton no acaba nunca (el lazo queda abierto en las dos):
+        // esa vuelta se sella lineal y sin sujeciones, y su solución dice en qué zona está la raíz.
+        bool probe = region * _region < 0;
+        if (probe) region = 0;
+        _region = region;
+        _limited = probe;
+        if (region == 0) { s.Transconductance(g, n, Nodes[2], Nodes[3], gm); _ieq = gm * vos; }
+        else _ieq = region * iMax;
+        if (probe) return;
+        double vn = s.V(n) - s.V(g), vccV = s.V(Nodes[4]) - s.V(g);
+        // Sin alimentación las dos sujeciones caen en el mismo punto en vez de pelearse.
+        bool follows = vccV - hi > lo;
+        double top = follows ? vccV - hi : lo;
+        _vjLo = Limit(lo - vn, _vjLo);
+        double iLo = iMax * Math.Exp(_vjLo / knee);
+        _ieq += StampLinearized(s, g, n, iLo, [(g, n, iLo / knee, _vjLo - lo)]);
+        _vjHi = Limit(vn - top, _vjHi);
+        double iHi = iMax * Math.Exp(_vjHi / knee);
+        _ieq -= follows
+            ? StampLinearized(s, n, g, iHi, [(n, g, iHi / knee, _vjHi + top), (Nodes[4], g, -iHi / knee, vccV)])
+            : StampLinearized(s, n, g, iHi, [(n, g, iHi / knee, _vjHi + top)]);
+    }
+
+    internal override void StampRhs(Stamper s)
+    {
+        if (_ieq != 0) s.CurrentFlow(Nodes[0], Nodes[1], _ieq);
+        _biasPos?.StampRhs(s);
+        _biasNeg?.StampRhs(s);
+    }
+
+    internal override void Accept(Stamper s)
+    {
+        Current = gm * Math.Clamp(Differential(s), -vSat, vSat);
         Power = (s.V(Nodes[0]) - s.V(Nodes[1])) * Current;
     }
 }
 
-/// <summary>Etapa de salida del op-amp: sigue al nodo amplificado saturando a los rieles (V(hi)−dropHi / V(low)+dropLo)
-/// detrás de su resistencia. Nodos: salida, riel bajo, nodo amplificado, riel alto.</summary>
-public sealed class OpAmpOut(int @out, int low, int sense, int hi, double dropHi, double dropLo, double ohms) : Element(@out, low, sense, hi)
+/// <summary>Etapa de salida del op-amp: sigue al nodo de ganancia (que ya viene sujeto entre los rieles) detrás de su
+/// resistencia; sin alimentación queda en alta impedancia. Nodos: salida, riel bajo, nodo de ganancia, riel alto.</summary>
+public sealed class OpAmpOut(int @out, int low, int sense, int hi, double minSupply, double ohms) : Element(@out, low, sense, hi)
 {
     private readonly Driver _out = new(@out, low);
     internal override bool IsNonlinear => true;
 
     internal override void StampMatrix(Stamper s)
     {
-        double g = 1 / ohms, vSense = s.V(Nodes[2]) - s.V(Nodes[1]), vHi = s.V(Nodes[3]) - s.V(Nodes[1]) - dropHi;
-        if (vHi <= dropLo) { _out.StampOff(s); return; } // sin alimentación no hay riel al que subir
-        if (vSense > vHi) _out.Stamp(s, g, -dropHi, Nodes[3], Nodes[1], 1);
-        else if (vSense < dropLo) _out.Stamp(s, g, dropLo);
-        else _out.Stamp(s, g, 0, Nodes[2], Nodes[1], 1);
+        if (s.V(Nodes[3]) - s.V(Nodes[1]) <= minSupply) { _out.StampOff(s); return; } // sin alimentación no hay riel al que subir
+        _out.Stamp(s, 1 / ohms, 0, Nodes[2], Nodes[1], 1);
         if (_out.Delivered(s) > 0) _out.StampFeed(s, Nodes[3], Nodes[1]); // al excitar, la corriente baja del riel alto
     }
 
@@ -604,33 +708,43 @@ public sealed class OpAmpOut(int @out, int low, int sense, int hi, double dropHi
     }
 }
 
-/// <summary>Op-amp doble (LM358, MCP6002): por canal, fuente de corriente gm·(V+−V−) sobre R‖C (ganancia Avol = gm·R y polo
-/// dominante) y etapa de salida que satura a los rieles. Nodos: +A, −A, outA, +B, −B, outB, VCC, GND.</summary>
+/// <summary>Op-amp doble (LM358, MCP6002): por canal, etapa de ganancia gm sobre R‖C (Avol = gm·R y polo dominante en
+/// GBW/Avol), sujeta a los rieles, y etapa de salida detrás de su resistencia. Nodos: +A, −A, outA, +B, −B, outB, VCC, GND.</summary>
 public sealed class OpAmp : Composite
 {
-    private readonly double _avol, _poleHz, _dropHi, _dropLo, _ohms;
+    private readonly double _avol, _poleHz, _dropHi, _dropLo, _ohms, _vos, _biasAmps, _knee, _inputRange, _quiescentAmps;
 
+    /// <summary>dropHi: lo que le falta a la salida para llegar a VCC con la entrada saturada del todo. dropLo: suelo sobre GND
+    /// en esa misma condición; puede ser negativo si la curva real (knee) ya lo levanta antes. knee: rodilla de las sujeciones
+    /// (1 mV es casi un recorte; 25,85 mV, una unión real). inputRange: diferencial que satura la etapa de entrada
+    /// (slew = 2π·GBW·inputRange).</summary>
     public OpAmp(int posA, int negA, int outA, int posB, int negB, int outB, int vcc, int gnd,
-        double avol = 1e5, double poleHz = 10, double dropHi = 1.5, double dropLo = 0.01, double ohms = 50)
+        double avol = 1e5, double poleHz = 10, double dropHi = 1.5, double dropLo = 0.01, double ohms = 50,
+        double vos = 0, double biasAmps = 0, double knee = 1e-3, double inputRange = 0.1, double quiescentAmps = 0)
         : base(posA, negA, outA, posB, negB, outB, vcc, gnd) =>
-        (_avol, _poleHz, _dropHi, _dropLo, _ohms) = (avol, poleHz, dropHi, dropLo, ohms);
+        (_avol, _poleHz, _dropHi, _dropLo, _ohms, _vos, _biasAmps, _knee, _inputRange, _quiescentAmps) =
+        (avol, poleHz, dropHi, dropLo, ohms, vos, biasAmps, knee, inputRange, quiescentAmps);
 
     internal override int InternalNodeCount => 2;
 
-    /// <summary>gm = Avol/R con R = 1 kΩ; C fija el polo en 1/(2π·R·C) = poleHz; la entrada satura a Vsat = 40 V/Avol, con lo
-    /// que el nodo amplificado solo se despega unas decenas de voltios del riel. Partes: (gm, R, C, salida) por canal.</summary>
+    /// <summary>Nodo de ganancia con R = 100 MΩ: gm = Avol/R (1 mS con Avol = 1e5, como el par real) y C = 1/(2π·R·polo)
+    /// (159 pF con el polo en 10 Hz, GBW 1 MHz). Partes: (ganancia, R, C, salida) por canal y el consumo en reposo si lo hay.</summary>
     protected override Element[] CreateParts(int internalStart)
     {
-        const double r = 1000;
-        double gm = _avol / r, vSat = 40 / _avol, c = 1 / (2 * Math.PI * r * _poleHz);
-        int n0 = internalStart, n1 = internalStart + 1;
-        return
-        [
-            new OpAmpGm(Nodes[7], n0, Nodes[0], Nodes[1], gm, vSat), new Resistor(n0, Nodes[7], r), new Capacitor(n0, Nodes[7], c),
-            new OpAmpOut(Nodes[2], Nodes[7], n0, Nodes[6], _dropHi, _dropLo, _ohms),
-            new OpAmpGm(Nodes[7], n1, Nodes[3], Nodes[4], gm, vSat), new Resistor(n1, Nodes[7], r), new Capacitor(n1, Nodes[7], c),
-            new OpAmpOut(Nodes[5], Nodes[7], n1, Nodes[6], _dropHi, _dropLo, _ohms),
-        ];
+        const double r = 1e8;
+        double gm = _avol / r, c = 1 / (2 * Math.PI * r * _poleHz);
+        int vcc = Nodes[6], gnd = Nodes[7];
+        var parts = new List<Element>();
+        for (int ch = 0; ch < 2; ch++)
+        {
+            int n = internalStart + ch, pos = Nodes[3 * ch], neg = Nodes[3 * ch + 1], @out = Nodes[3 * ch + 2];
+            parts.Add(new OpAmpGm(gnd, n, pos, neg, vcc, gm, _inputRange, _vos, _dropLo, _dropHi, _knee, _biasAmps));
+            parts.Add(new Resistor(n, gnd, r));
+            parts.Add(new Capacitor(n, gnd, c));
+            parts.Add(new OpAmpOut(@out, gnd, n, vcc, _dropHi + Math.Abs(_dropLo), _ohms));
+        }
+        if (_quiescentAmps > 0) parts.Add(new QuiescentLoad(vcc, gnd, _quiescentAmps));
+        return [.. parts];
     }
 
     internal override void Accept(Stamper s)

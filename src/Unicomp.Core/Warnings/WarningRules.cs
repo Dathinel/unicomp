@@ -125,7 +125,7 @@ public static class WarningRules
                 foreach (var p in c.Pins)
                     if (p.Net is int n && index.ContainsKey(p.Pin)) { var r = zero.Find(n); (byNet.TryGetValue(r, out var l) ? l : byNet[r] = []).Add(p.Pin); }
                 foreach (var (_, pins) in byNet)
-                    if (pins.Count > 1 && !pins.Skip(1).All(p => bonded.Same(index[pins[0]], index[p])))
+                    if (pins.Count > 1 && !pins.Skip(1).All(p => bonded.Same(index[pins[0]], index[p])) && !DiodeConnected(c.Definition, pins))
                         result.Add(new("PIEZA_PUENTEADA", c.Id, $"Las patas {string.Join(" y ", pins)} de {c.Id} quedan en la misma red: la pieza está puentada y no hace nada", Severity.Warning));
             }
             foreach (var p in c.Pins)
@@ -188,6 +188,11 @@ public static class WarningRules
         }
         return result;
     }
+
+    /// <summary>Base con colector (BJT) o puerta con drenador (MOSFET) en la misma red es un transistor conectado como diodo (espejos de corriente, cargas activas): un montaje legítimo, no una pieza puentada.</summary>
+    private static bool DiodeConnected(ComponentDefinition definition, List<string> pins) =>
+        pins.Count == 2 && (definition.Electrical.Model == ElectricalModel.Bjt ? pins.Contains("B") && pins.Contains("C")
+            : definition.Electrical.Model == ElectricalModel.Mosfet && pins.Contains("G") && pins.Contains("D"));
 
     private static IEnumerable<(PinDefinition Spec, PinPlacement Pin)> Specs(ComponentPlacement c)
     {

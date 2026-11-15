@@ -19,7 +19,7 @@ public enum SymbolKind { Resistor, Capacitor, Led, Diode, Switch, Source, Ic, Mo
 
 public enum Package { Other, Dip }
 
-/// <summary>Pin con su posición en metros y su dirección de salida, ya en y arriba. MaxVoltage para entradas (3,3 V), NominalVoltage para salidas de alimentación (5 V). Internal: pin de un submódulo enchufado, no se cablea desde fuera.</summary>
+/// <summary>Pin con su posición en metros y su dirección de salida, ya en y arriba. MaxVoltage para entradas (3,3 V), NominalVoltage para salidas de alimentación (5 V). Internal: pin de un submódulo enchufado, no se cablea desde fuera. MaxCurrent: lo que puede dar una salida de alimentación (A). Adc: entrada analógica de un micro.</summary>
 public sealed record PinDefinition(
     string Name,
     PinKind Kind,
@@ -29,7 +29,9 @@ public sealed record PinDefinition(
     PinRole Role = PinRole.Passive,
     double? MaxVoltage = null,
     double? NominalVoltage = null,
-    bool Internal = false)
+    bool Internal = false,
+    double? MaxCurrent = null,
+    bool Adc = false)
 {
     public bool Matches(string name) => Name == name || (Aliases?.Contains(name) ?? false);
 }
@@ -42,7 +44,27 @@ public sealed record Footprint(float PitchMeters, IReadOnlyList<FootprintPin> Pi
 /// <summary>Valor y límites para la simulación y los avisos: Value en ohmios, faradios, henrios, voltios (fuente, Vf del LED, umbral del MOSFET, tensión de salida del buck) o beta (BJT) según el modelo.</summary>
 /// <summary>Pnp: BJT PNP o MOSFET de canal P (su hermano N va con false). Zener: diodo con clamp en inversa a su tensión (MaxVoltage o Value). Polarized: electrolítico/tántalo.
 /// Behavior: en un Module, el comportamiento con que lo simula <c>ModuleBehaviors</c> (rgb-led, ldo, hbridge…); null = caja negra (solo «alimentado»).</summary>
-public sealed record ElectricalSpec(ElectricalModel Model, double Value = 0, double MaxVoltage = 0, double MaxCurrent = 0, bool Polarized = false, bool Pnp = false, bool Zener = false, string? Behavior = null);
+public sealed record ElectricalSpec(ElectricalModel Model, double Value = 0, double MaxVoltage = 0, double MaxCurrent = 0, bool Polarized = false, bool Pnp = false, bool Zener = false, string? Behavior = null)
+{
+    /// <summary>Parámetros numéricos del modelo de esta pieza (vos, dropHi, r25, b…): lo que distingue un LM358 de un MCP6002 sale de aquí, no de constantes del código. Los nombres los define cada modelo (docs/modelos.md).</summary>
+    public IReadOnlyDictionary<string, double>? Params { get; init; }
+    /// <summary>La pieza mide una magnitud física que se cambia simulando (temperatura, luz, viento); null = no es un sensor.</summary>
+    public SensorSpec? Sensor { get; init; }
+
+    public double Param(string name, double fallback) => Params is not null && Params.TryGetValue(name, out double v) ? v : fallback;
+}
+
+/// <summary>Magnitud de un sensor para rotularla sin conocer la pieza: «Temperatura 25 °C», «Luz 300 lx», «Viento 20 km/h».</summary>
+public sealed record SensorQuantity(string Name, string Unit, double Min, double Max, double Default)
+{
+    public string Label(double value) => $"{Name} {value.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture).Replace('.', ',')} {Unit}";
+}
+
+/// <summary>Kind: ley que une la magnitud con el modelo eléctrico (ntc, ldr, hall, ambient). La primera magnitud es la del estímulo (<c>ComponentInstance.Stimulus</c>); las demás solo se enseñan.</summary>
+public sealed record SensorSpec(string Kind, IReadOnlyList<SensorQuantity> Quantities)
+{
+    public SensorQuantity Quantity => Quantities[0];
+}
 
 /// <summary>Ic: n pines sin rótulo; Module: pines rotulados (PinLabels o los nombres de los pines).</summary>
 public sealed record SymbolDefinition(SymbolKind Kind, IReadOnlyList<string>? PinLabels = null);
@@ -109,9 +131,17 @@ public sealed record ComponentDefinition(
     [JsonIgnore]
     public bool IsBuzzer => IsTwoPinLoad && (Has("buzzer") || Has("zumbador"));
 
-    /// <summary>Se maneja con el ratón simulando: pulsador o interruptor (clic) y potenciómetro (rueda).</summary>
+    /// <summary>Tiene un cursor que se gira simulando: un potenciómetro o un módulo con trimmer (el KY-024 lo declara con el parámetro <c>trimmer</c>).</summary>
     [JsonIgnore]
-    public bool IsInteractive => Electrical.Model is ElectricalModel.Switch or ElectricalModel.Potentiometer;
+    public bool HasCursor => Electrical.Model == ElectricalModel.Potentiometer || (Electrical.Params?.ContainsKey("trimmer") ?? false);
+
+    /// <summary>Cursor de fábrica (0..1): al medio, o el <c>position</c> con que el catálogo deja ajustado el trimmer.</summary>
+    [JsonIgnore]
+    public double DefaultPosition => Electrical.Param("position", 0.5);
+
+    /// <summary>Se maneja con el ratón simulando: pulsador o interruptor (clic) y potenciómetro o trimmer (rueda).</summary>
+    [JsonIgnore]
+    public bool IsInteractive => Electrical.Model == ElectricalModel.Switch || HasCursor;
 
     /// <summary>Familia de resistencias fijas de la biblioteca; LDR y NTC comparten el modelo Resistor, pero no son intercambiables.</summary>
     [JsonIgnore]

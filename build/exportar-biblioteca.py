@@ -197,7 +197,9 @@ def exportar_coleccion(comp, nombre_col, categoria, ajustes, electrico):
                "properties": {k: plano(v) for k, v in cc.items() if k not in PROPS_ESTANDAR},
                "bonds": el.get("bonds"), "package": el.get("package", "Other"), "bytes": os.path.getsize(ruta),
                "aliases": el.get("aliases")}
-    if el.get("behavior") is not None: entrada["electrical"]["behavior"] = el["behavior"]
+    # behavior, params (numeros del modelo de esa pieza) y sensor (magnitud que se cambia simulando) solo salen si la pieza los trae.
+    for campo in ("behavior", "params", "sensor"):
+        if el.get(campo) is not None: entrada["electrical"][campo] = el[campo]
     print(f"  {nombre_col}: {len(cc.all_objects)} objetos, {len(pines)} pines, {modelo}, {entrada['bytes'] // 1024} KB, {time.time() - t:.1f} s")
     return entrada
 

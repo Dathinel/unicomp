@@ -187,31 +187,36 @@ internal static class NgspiceBench
             return e;
         }
 
-        /// <summary>Un <see cref="OpAmp"/> con el canal B a tierra en Unicomp: gm saturada sobre R‖C, etapa de salida
-        /// limitada a los rieles detrás de su resistencia y consumo por VCC solo cuando excita. El canal en reposo también
-        /// se escribe: su etapa de salida sigue empujando dropLo y por eso drena sus ~0,2 mA de VCC.</summary>
+        /// <summary>Un <see cref="OpAmp"/> con el canal B a tierra en Unicomp: gm saturada (con su Vos) sobre R‖C, las dos uniones
+        /// exponenciales que sujetan el nodo de ganancia a los rieles, etapa de salida que lo sigue detrás de su resistencia y
+        /// consumo por VCC solo cuando excita. El canal en reposo también se escribe: su nodo de ganancia queda en el suelo y,
+        /// con la salida a masa, sigue drenando corriente de VCC.</summary>
         public OpAmp AddOpAmp(int pos, int neg, int @out, int vcc, int gnd,
-            double avol = 1e5, double poleHz = 10, double dropHi = 1.5, double dropLo = 0.01, double ohms = 50)
+            double avol = 1e5, double poleHz = 10, double dropHi = 1.5, double dropLo = 0.01, double ohms = 50,
+            double vos = 0, double knee = 1e-3, double inputRange = 0.1)
         {
-            var e = Sim.Add(new OpAmp(pos, neg, @out, gnd, gnd, gnd, vcc, gnd, avol, poleHz, dropHi, dropLo, ohms));
-            AddOpAmpChannel(pos, neg, @out, vcc, gnd, avol, poleHz, dropHi, dropLo, ohms);
-            AddOpAmpChannel(gnd, gnd, gnd, vcc, gnd, avol, poleHz, dropHi, dropLo, ohms);
+            var e = Sim.Add(new OpAmp(pos, neg, @out, gnd, gnd, gnd, vcc, gnd, avol, poleHz, dropHi, dropLo, ohms, vos, 0, knee, inputRange));
+            AddOpAmpChannel(pos, neg, @out, vcc, gnd, avol, poleHz, dropHi, dropLo, ohms, vos, knee, inputRange);
+            AddOpAmpChannel(gnd, gnd, gnd, vcc, gnd, avol, poleHz, dropHi, dropLo, ohms, vos, knee, inputRange);
             return e;
         }
 
         private void AddOpAmpChannel(int pos, int neg, int @out, int vcc, int gnd,
-            double avol, double poleHz, double dropHi, double dropLo, double ohms)
+            double avol, double poleHz, double dropHi, double dropLo, double ohms, double vos, double knee, double vSat)
         {
             int n0 = ++_sp, nOut = ++_sp;
-            const double r = 1000;
-            double gm = avol / r, vSat = 40 / avol, c = 1 / (2 * Math.PI * r * poleHz), g = 1 / ohms;
-            string eOut = $"min(max(v({n0})-v({gnd}),{F(dropLo)}),v({vcc})-v({gnd})-{F(dropHi)})";
-            _deck.AppendLine(FormattableString.Invariant($"BG{++_b} {gnd} {n0} I = {F(gm)}*min(max(v({pos})-v({neg}),-{F(vSat)}),{F(vSat)})"));
+            const double r = 1e8;
+            double gm = avol / r, c = 1 / (2 * Math.PI * r * poleHz), g = 1 / ohms, iMax = gm * vSat;
+            string vn = $"(v({n0})-v({gnd}))", top = $"max(v({vcc})-v({gnd})-{F(dropHi)},{F(dropLo)})";
+            _deck.AppendLine(FormattableString.Invariant($"BG{++_b} {gnd} {n0} I = {F(gm)}*min(max(v({pos})+{F(vos)}-v({neg}),-{F(vSat)}),{F(vSat)})"));
             _deck.AppendLine(FormattableString.Invariant($"RG{++_b} {n0} {gnd} {F(r)}"));
             _deck.AppendLine(FormattableString.Invariant($"CG{++_b} {n0} {gnd} {F(c)}"));
-            _deck.AppendLine(FormattableString.Invariant($"BO{++_b} {nOut} {gnd} V = v({gnd}) + {eOut}"));
+            // Las sujeciones: exponenciales con el exponente acotado para que las vueltas de ngspice no desborden (en la solución queda por debajo de 0).
+            _deck.AppendLine(FormattableString.Invariant($"BL{++_b} {gnd} {n0} I = {F(iMax)}*exp(min(({F(dropLo)}-{vn})/{F(knee)},40))"));
+            _deck.AppendLine(FormattableString.Invariant($"BT{++_b} {n0} {gnd} I = {F(iMax)}*exp(min(({vn}-{top})/{F(knee)},40))"));
+            _deck.AppendLine(FormattableString.Invariant($"BO{++_b} {nOut} {gnd} V = {vn}"));
             _deck.AppendLine(FormattableString.Invariant($"RO{++_b} {nOut} {@out} {F(ohms)}"));
-            _deck.AppendLine(FormattableString.Invariant($"BH{++_b} {vcc} {gnd} I = max({F(g)}*({eOut}-v({@out})+v({gnd})),0)"));
+            _deck.AppendLine(FormattableString.Invariant($"BH{++_b} {vcc} {gnd} I = max({F(g)}*({vn}-v({@out})+v({gnd})),0)"));
         }
 
         /// <summary>El deck completo con las tarjetas de modelo del documento y el análisis pedido en .control.</summary>

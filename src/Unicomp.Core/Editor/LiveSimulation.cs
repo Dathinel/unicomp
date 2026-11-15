@@ -88,7 +88,35 @@ public sealed class LiveSimulation(ComponentCatalog catalog) : IDisposable
     });
 
     /// <summary>Mueve el cursor del potenciómetro (0..1) en caliente, sin rearmar.</summary>
-    public void SetPosition(string reference, double position) => Touch(reference, c => c with { Position = position }, e => { if (e is Potentiometer p) p.Position = position; });
+    public void SetPosition(string reference, double position) => Touch(reference, c => c with { Position = position }, e =>
+    {
+        if (e is Potentiometer p) p.Position = position;
+        else if (e is HallModule module) module.Position = position;
+    });
+
+    /// <summary>Cambia en caliente la magnitud de un sensor (°C de un NTC, lx de una LDR, km/h del KY-024…), en la unidad de su <c>electrical.sensor</c> y sin rearmar ni volver a t = 0. Una pieza que no es un sensor no cambia.</summary>
+    public void SetStimulus(string reference, double value)
+    {
+        lock (_gate)
+        {
+            int i = _circuit.Components.FindIndex(c => c.Reference == reference);
+            if (i < 0 || catalog.Find(_circuit.Components[i].DefinitionId) is not { Electrical.Sensor: not null } def) return;
+            _circuit.Components[i] = _circuit.Components[i] with { Stimulus = value };
+            if (_sim is { } sim && sim.Elements.TryGetValue(reference, out var e)) SensorModels.Apply(def, e, SensorModels.Stimulus(def, _circuit.Components[i]));
+        }
+    }
+
+    /// <summary>Lo que leería el firmware en esa entrada analógica de un micro (mV y cuentas) con la tensión de la última instantánea; null si no se ha simulado o el pin no es una entrada analógica.</summary>
+    public AdcReading? Adc(PinRef pin)
+    {
+        lock (_gate)
+        {
+            if (_snapshot is not { } snap || snap.Voltage(pin) is not double v) return null;
+            if (_circuit.Components.Find(c => c.Reference == pin.Component) is not { } c || catalog.Find(c.DefinitionId) is not { } def) return null;
+            double ground = def.Pins.FirstOrDefault(p => p.Role == PinRole.Ground) is { } g ? snap.Voltage(new PinRef(pin.Component, g.Name)) ?? 0 : 0;
+            return McuAdc.Read(def, pin.Pin, v - ground);
+        }
+    }
 
     private void Touch(string reference, Func<ComponentInstance, ComponentInstance> change, Action<Element> live)
     {
