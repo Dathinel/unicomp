@@ -162,7 +162,7 @@ MECANICA = os.path.join(os.path.dirname(os.path.abspath(__file__)), "mecanica-bi
 def comercial(tablas, cid):
     """La fila de comerciales.json de un id (rodamiento, articulo o separador): (masa en g, material, nombre, fuente)."""
     for b in tablas["bearings"]:
-        if b["designation"] == cid: return b["massGrams"], "acero-1020-hr", "Rodamiento rigido de bolas " + cid, b["source"]
+        if b["designation"] == cid: return b["massGrams"], b.get("materialId", "acero-100cr6"), "Rodamiento rígido de bolas " + cid, b["source"]
     for i in tablas.get("items", []):
         if i["id"] == cid: return i["massGrams"], i["materialId"], i["name"], i["source"]
     so = tablas.get("standoffs") or {"sizes": []}

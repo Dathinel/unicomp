@@ -87,9 +87,17 @@ public sealed partial class StrengthChecks
     {
         var part = Part(c.PartId ?? throw new KeyNotFoundException($"«{c.Name}» necesita la pieza."));
         string axis = Text(c, "axis", "x");
+        // Solo toma la componente vertical (y) de las cargas: una viga a lo largo de y sería una columna (Euler).
+        if (axis == "y") throw new FormatException($"«{c.Name}»: la viga continua va a lo largo de x o z (una pieza vertical se comprueba a pandeo).");
         double x0 = Param(c, "x0", part), length = Param(c, "x1", part) - x0;
         var supports = Enumerable.Range(1, 9).Where(i => c.Params.ContainsKey($"s{i}")).Select(i => Param(c, $"s{i}", part) - x0).ToList();
         var loads = c.Loads.Select(Load).ToList();
+        foreach (int i in Enumerable.Range(1, 9).Where(i => c.Params.ContainsKey($"s{i}")))
+            if (Param(c, $"s{i}", part) - x0 is var s && (s < -1e-9 || s > length + 1e-9))
+                throw new FormatException(string.Create(Es, $"«{c.Name}»: el apoyo s{i} ({s + x0:0.#}) cae fuera de la viga ({x0:0.#} a {x0 + length:0.#})."));
+        foreach (var l in loads)
+            if (Coordinate(l.Point, axis) - x0 is var lx && (lx < -1e-9 || lx > length + 1e-9))
+                throw new FormatException(string.Create(Es, $"«{c.Name}»: la carga «{l.Id}» ({lx + x0:0.#}) cae fuera de la viga ({x0:0.#} a {x0 + length:0.#})."));
         var sec = Section(part, c);
         var duration = Duration(loads);
         var (mat, allow, target, basis) = Allowable(part, loads.FirstOrDefault(l => l.Duration == duration));
@@ -249,8 +257,10 @@ public sealed partial class StrengthChecks
         var mat = _materials.Find(part.MaterialId ?? "") ?? throw new KeyNotFoundException($"{part.Name} no tiene material.");
         double ambient = Param(c, "ambient", part, 25), t = ambient + heat.Sum(l => l.Value * l.ThermalResistance), max = Fdm.MaxLoadedTemperature(mat);
         double fs = t > ambient ? (max - ambient) / (t - ambient) : double.PositiveInfinity;
-        var status = t > max ? CheckStatus.Fail : mat.Confidence == Confidence.Approximate ? CheckStatus.Warning : CheckStatus.Pass;
-        string detail = string.Join(" + ", heat.Select(l => string.Create(Es, $"{l.Value:0.##} W × {l.ThermalResistance:0.#} °C/W"))) + string.Create(Es, $" sobre {ambient:0} °C = {t:0} °C (máx. {max:0} °C)");
+        bool approx = (mat.MaxLoadedTemperatureConfidence ?? mat.Confidence) == Confidence.Approximate || mat.MaxLoadedTemperature is null;
+        var status = t > max ? CheckStatus.Fail : approx ? CheckStatus.Warning : CheckStatus.Pass;
+        string detail = string.Join(" + ", heat.Select(l => string.Create(Es, $"{l.Value:0.##} W × {l.ThermalResistance:0.#} °C/W"))) + string.Create(Es, $" sobre {ambient:0} °C = {t:0} °C (máx. {max:0} °C")
+            + (approx && t <= max ? $", sin verificar para {mat.Name})" : ")");
         return new CheckResult(c.Id, c.Name, part.Id, status, t, max, "°C", fs, 1, part.Name,
             status == CheckStatus.Fail ? $"se calienta más que lo que aguanta {mat.Name} cargado: {detail}" : detail,
             "Separe la fuente del plástico (separadores, aire), baje su potencia o imprima esa pieza en PETG o ABS.", $"T = Tamb + P·Rth (esfuerzos.py §7); {mat.Name}: {mat.Source}{Note(c)}");
@@ -285,6 +295,17 @@ public sealed partial class StrengthChecks
         }
     }
 
+    /// <summary>Una unión que nombra una pieza que no está (archivo editado a mano o de otra versión): en rojo, sin tumbar el resto.</summary>
+    private CheckResult? Orphan(MechJoint j, string prefix)
+    {
+        var missing = j.Parts.Where(id => model.Parts.All(p => p.Id != id)).ToList();
+        if (missing.Count == 0 && j.Parts.Count >= 2) return null;
+        return new CheckResult($"{prefix}:{j.Id}", j.Name.Length > 0 ? j.Name : $"Unión {j.Id}", null, CheckStatus.Fail, 0, 0, "", 0, 1, j.Id,
+            missing.Count == 0 ? $"la unión {j.Id} necesita dos piezas y tiene {j.Parts.Count}"
+                : $"la unión {j.Id} apunta a {(missing.Count == 1 ? "una pieza que no está" : "piezas que no están")}: {string.Join(", ", missing)}",
+            "Quite la unión o vuelva a poner la pieza.", "");
+    }
+
     /// <summary>
     /// Asiento de cada rodamiento (unión Bearing: Parts[0] el rodamiento comercial, Parts[1] el alojamiento con «seat», el Ø del agujero, y
     /// «shaft», el Ø del eje): Ø del agujero − Ø exterior dentro de [−0,1; 0,1] mm (prensado en una pieza impresa) y Ø interior − eje dentro de [−0,02; 0,1].
@@ -293,6 +314,12 @@ public sealed partial class StrengthChecks
     {
         foreach (var j in model.Joints.Where(j => j.Kind == JointKind.Bearing && j.Parts.Count >= 2))
         {
+            if (Orphan(j, "asiento") is { } orphan)
+            {
+                yield return orphan;
+                continue;
+            }
+
             var bearingPart = Part(j.Parts[0]);
             var housing = Part(j.Parts[1]);
             string name = j.Name.Length > 0 ? j.Name : $"Asiento de {bearingPart.Name} en {housing.Name}";
@@ -305,11 +332,13 @@ public sealed partial class StrengthChecks
             }
 
             var vars = Variables(model, housing);
-            double seat = j.Params is { } ps && ps.TryGetValue("seat", out var s) ? s.Eval(vars) : b.Outer;
+            // Sin «seat» no hay alojamiento que medir: solo se comprueba el eje y se dice (un 608 → 625 en un agujero no pasaría sin aviso).
+            double? seat = j.Params is { } ps && ps.TryGetValue("seat", out var s) ? s.Eval(vars) : null;
             double? shaft = j.Params is { } pp && pp.TryGetValue("shaft", out var sh) ? sh.Eval(vars) : null;
-            double outer = seat - b.Outer, inner = shaft is { } e ? b.Bore - e : 0;
+            double outer = seat is { } st ? st - b.Outer : 0, inner = shaft is { } e ? b.Bore - e : 0;
             bool ok = outer >= SeatMin - 1e-9 && outer <= SeatMax + 1e-9 && inner >= ShaftMin - 1e-9 && inner <= ShaftMax + 1e-9;
-            string why = ok ? string.Create(Es, $"{b.Designation} ({b.Bore:0.#} × {b.Outer:0.#} × {b.Width:0.#}) en Ø {seat:0.##}{(shaft is { } x ? string.Create(Es, $", eje Ø {x:0.##}") : "")}")
+            string where = seat is { } x0 ? string.Create(Es, $"en Ø {x0:0.##}") : "sin alojamiento («seat»): solo el eje";
+            string why = ok ? string.Create(Es, $"{b.Designation} ({b.Bore:0.#} × {b.Outer:0.#} × {b.Width:0.#}) {where}{(shaft is { } x ? string.Create(Es, $", eje Ø {x:0.##}") : "")}")
                 : outer < SeatMin ? string.Create(Es, $"{b.Designation} mide Ø {b.Outer:0.#} por fuera y el alojamiento de {housing.Name} es Ø {seat:0.##}: no entra")
                 : outer > SeatMax ? string.Create(Es, $"{b.Designation} mide Ø {b.Outer:0.#} por fuera y el alojamiento de {housing.Name} es Ø {seat:0.##}: queda suelto ({outer:0.##} mm)")
                 : string.Create(Es, $"{b.Designation} tiene Ø {b.Bore:0.#} por dentro y el eje es Ø {shaft:0.##}: {(inner < ShaftMin ? "no entra" : $"baila {inner:0.##} mm")}");

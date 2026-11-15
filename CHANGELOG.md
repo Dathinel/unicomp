@@ -15,6 +15,19 @@ Una entrada por tarea: qué cambia para quien usa la app y la evidencia. El deta
 - **`guias/monedas-mecanica.unicomp`**: las 207 piezas de la maqueta y las 27 del carro en su sitio del ensamble, con comerciales, ferretería, cargas y comprobaciones; la lista de materiales coincide con `materiales.py` y `exportar.py` (gramos al 0,1 y minutos) y se cruza con `docs/inventario-monedas.md` (`CoinsMechanicsTests`). PLA → PETG en todo recalcula 234 piezas y bloquea por la flecha de la viga del pórtico (el PETG es menos rígido); 623 → 625 bloquea el asiento de los rodillos guía.
 - Hallazgo en el proyecto de las monedas: `chasis.scad` acuesta los soportes de motor con `mirror([0, 0, 1])`, así que la malla de la cama de `soporte_motor_izq` es la pieza derecha y al revés (anotado en la pieza).
 - Autoprueba: línea `monedas:` y capturas `autoprueba-monedas.png` y `autoprueba-monedas-3d.png`.
+- **Arreglos de la revisión de M2**:
+  - La pestaña Mecánica calcula en otro hilo. Comprobaciones, lista, tandas, escena y alternativas se calculan sobre una copia del modelo, y un Refresh nuevo descarta el anterior. Cada malla calcula una sola vez su versión en la cama, su STL y su malla de la escena, así que el 3D tampoco vuelve a subirlas a la GPU. Las alternativas corren el nivel 1 de partida una sola vez. Un Refresh de las monedas con una pieza elegida tarda 129 ms (la primera vez, unos 2 s, también fuera de la interfaz). Importar (con la reparación de Manifold), Fabricar y el autoguardado también escriben en otro hilo; el autoguardado va en la misma cola que Guardar.
+  - Deshacer de los imports es exacto: un import nuevo no reutiliza el id ni el archivo de una malla que sigue en el historial.
+  - El 3MF lee los objetos en archivos aparte (`p:path`, de la extensión Production, como los guardan Bambu Studio, Orca y Creality Print) y los items o componentes espejados: invierte los triángulos para que el volumen siga positivo.
+  - Las tandas tienen brim y separación por pieza (`PrintSettings.Brim` y `Spacing`). La maqueta sale con las 26 camas de su `exportar.py`, con las mismas piezas en cada una, grupo por grupo.
+  - La temperatura máxima de PETG (60 °C) y de ABS (80 °C) va marcada `aprox` (`maxLoadedTemperatureConfidence`), así que su comprobación de calor sale en ámbar y ya no en verde.
+  - «Cambiar todas las impresas» llega a todas las piezas FDM de ese plástico, sean importadas o comerciales de la biblioteca.
+  - Una unión que apunta a una pieza que no existe sale en rojo y el resto del nivel 1 sigue corriendo; antes tumbaba el panel y Fabricar. Un rodamiento sin «seat» comprueba solo el eje y lo dice.
+  - Una carga o un apoyo fuera de la viga continua sale en rojo con su nombre (antes se descartaba en silencio), y una viga a lo largo de y se rechaza. Una columna con `force` = 0 y sin reacción cuenta como dato que falta.
+  - Fabricar comprueba por separado el acomodo del láser, el de las plantillas y el de la impresión, y nombra la pieza que no cabe.
+  - El ejemplo de las monedas calcula la bajada del retorno A con la sección impresa. Solo la prueba unitaria la compara, con la sección llena, contra `esfuerzos.py`.
+  - La prueba de las 443 mallas fija la lista exacta de las 6 que cierra Manifold.
+  - Los rodamientos son de acero 100Cr6 (`acero-100cr6`, aprox) y el catálogo dice «rígido» con tilde; esto llega a `dist` en la próxima exportación con Blender.
 
 ### Mecánica, ronda M1: la estación (15-nov, rama `ideas/mecanica-m1`)
 

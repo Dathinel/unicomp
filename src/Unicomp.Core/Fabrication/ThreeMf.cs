@@ -118,16 +118,55 @@ public static class ThreeMf
         w.WriteEndDocument();
     }
 
-    /// <summary>Los objetos del build, cada uno con su malla ya puesta en la cama (Transform = identidad) y su nombre.</summary>
+    /// <summary>
+    /// Los objetos del build, cada uno con su malla ya puesta en la cama (Transform = identidad) y su nombre. Lee también los componentes en
+    /// otros archivos del zip (p:path de la extensión Production, como guardan Bambu Studio, Orca y Creality Print) y los items y componentes
+    /// espejados (determinante negativo: se invierte el orden de los triángulos para que las normales sigan mirando afuera).
+    /// </summary>
     public static List<ThreeMfObject> Read(Stream stream)
     {
         ArgumentNullException.ThrowIfNull(stream);
         using var zip = new ZipArchive(stream, ZipArchiveMode.Read, leaveOpen: true);
         var entry = zip.GetEntry(ModelPath) ?? zip.Entries.FirstOrDefault(e => e.FullName.EndsWith(".model", StringComparison.OrdinalIgnoreCase))
             ?? throw new InvalidDataException("El 3MF no trae 3D/3dmodel.model.");
-        XDocument doc;
-        using (var s = entry.Open()) doc = XDocument.Load(s);
-        var root = doc.Root ?? throw new InvalidDataException("3dmodel.model vacío.");
+        var files = new Dictionary<string, (XElement Root, Dictionary<string, XElement> Objects, double Scale)>(StringComparer.OrdinalIgnoreCase);
+        string rootPath = "/" + entry.FullName.TrimStart('/');
+        var root = Load(zip, rootPath, files);
+        var rootNs = root.Root.Name.Namespace;
+        var result = new List<ThreeMfObject>();
+        foreach (var item in root.Root.Element(rootNs + "build")?.Elements(rootNs + "item") ?? [])
+        {
+            string id = (string?)item.Attribute("objectid") ?? throw new InvalidDataException("Item del build sin objectid.");
+            string path = PartPath(item) ?? rootPath;
+            var file = Load(zip, path, files);
+            var soup = new List<float>();
+            // shortcut: la unidad es la del modelo raíz para todos los archivos (los laminadores escriben la misma en todos); si alguno trajera otra, habría que escalar por archivo.
+            Flatten(zip, files, path, id, Parse((string?)item.Attribute("transform")) * Matrix4x4.CreateScale((float)root.Scale), soup, 0);
+            var obj = file.Objects.GetValueOrDefault(id);
+            string name = (string?)obj?.Attribute("name") is { Length: > 0 } n ? n : $"objeto {id}";
+            result.Add(new ThreeMfObject(name, PartMesh.FromSoup([.. soup]), Matrix4x4.Identity));
+        }
+
+        return result;
+    }
+
+    /// <summary>El atributo path de la extensión Production (en cualquier espacio de nombres, como lo escriben los laminadores).</summary>
+    private static string? PartPath(XElement e) => e.Attributes().FirstOrDefault(a => a.Name.LocalName == "path" && a.Name.Namespace != XNamespace.None)?.Value is { Length: > 0 } p
+        ? "/" + p.TrimStart('/') : null;
+
+    private static XElement Document(ZipArchive zip, string path)
+    {
+        var entry = zip.GetEntry(path.TrimStart('/')) ?? zip.Entries.FirstOrDefault(e => string.Equals("/" + e.FullName.TrimStart('/'), path, StringComparison.OrdinalIgnoreCase))
+            ?? throw new InvalidDataException($"El 3MF nombra «{path}», que no está en el archivo.");
+        using var s = entry.Open();
+        return XDocument.Load(s).Root ?? throw new InvalidDataException($"«{path}» vacío.");
+    }
+
+    private static (XElement Root, Dictionary<string, XElement> Objects, double Scale) Load(ZipArchive zip, string path,
+        Dictionary<string, (XElement Root, Dictionary<string, XElement> Objects, double Scale)> files)
+    {
+        if (files.TryGetValue(path, out var cached)) return cached;
+        var root = Document(zip, path);
         var ns = root.Name.Namespace;
         double scale = (string?)root.Attribute("unit") switch
         {
@@ -139,32 +178,27 @@ public static class ThreeMf
             "meter" => 1000,
             var u => throw new InvalidDataException($"Unidad del 3MF desconocida: «{u}»."),
         };
-        var objects = root.Element(ns + "resources")?.Elements(ns + "object").ToDictionary(o => (string)o.Attribute("id")!, StringComparer.Ordinal)
-            ?? throw new InvalidDataException("El 3MF no trae resources.");
-        var result = new List<ThreeMfObject>();
-        foreach (var item in root.Element(ns + "build")?.Elements(ns + "item") ?? [])
-        {
-            string id = (string?)item.Attribute("objectid") ?? throw new InvalidDataException("Item del build sin objectid.");
-            var soup = new List<float>();
-            Flatten(objects, ns, id, Parse((string?)item.Attribute("transform")) * Matrix4x4.CreateScale((float)scale), soup, 0);
-            var obj = objects.GetValueOrDefault(id);
-            string name = (string?)obj?.Attribute("name") is { Length: > 0 } n ? n : $"objeto {id}";
-            result.Add(new ThreeMfObject(name, PartMesh.FromSoup([.. soup]), Matrix4x4.Identity));
-        }
-
-        return result;
+        var objects = new Dictionary<string, XElement>(StringComparer.Ordinal);
+        foreach (var o in root.Element(ns + "resources")?.Elements(ns + "object") ?? throw new InvalidDataException($"«{path}» no trae resources."))
+            objects[(string?)o.Attribute("id") ?? throw new InvalidDataException("Objeto del 3MF sin id.")] = o;
+        return files[path] = (root, objects, scale);
     }
 
-    private static void Flatten(Dictionary<string, XElement> objects, XNamespace ns, string id, Matrix4x4 m, List<float> soup, int depth)
+    private static void Flatten(ZipArchive zip, Dictionary<string, (XElement Root, Dictionary<string, XElement> Objects, double Scale)> files, string path, string id,
+        Matrix4x4 m, List<float> soup, int depth)
     {
         if (depth > 16) throw new InvalidDataException("El 3MF tiene componentes que se contienen a sí mismos.");
-        var obj = objects.GetValueOrDefault(id) ?? throw new InvalidDataException($"El 3MF no tiene el objeto {id}.");
+        var (fileRoot, objects, _) = Load(zip, path, files);
+        var ns = fileRoot.Name.Namespace;
+        var obj = objects.GetValueOrDefault(id) ?? throw new InvalidDataException($"El 3MF no tiene el objeto {id} en {path}.");
         if (obj.Element(ns + "mesh") is { } mesh)
         {
             var v = mesh.Element(ns + "vertices")?.Elements(ns + "vertex")
                 .Select(x => Vector3.Transform(new Vector3(F(x, "x"), F(x, "y"), F(x, "z")), m)).ToList() ?? [];
+            // Un espejo da la vuelta a la orientación: con v1, v3, v2 la malla sigue con las normales afuera (volumen positivo).
+            ReadOnlySpan<string> order = m.GetDeterminant() < 0 ? ["v1", "v3", "v2"] : ["v1", "v2", "v3"];
             foreach (var t in mesh.Element(ns + "triangles")?.Elements(ns + "triangle") ?? [])
-                foreach (string k in (ReadOnlySpan<string>)["v1", "v2", "v3"])
+                foreach (string k in order)
                 {
                     int i = (int?)t.Attribute(k) ?? throw new InvalidDataException("Triángulo sin sus tres vértices.");
                     if (i < 0 || i >= v.Count) throw new InvalidDataException($"Índice de vértice {i} fuera de rango en el objeto {id}.");
@@ -175,7 +209,7 @@ public static class ThreeMf
         }
 
         foreach (var c in obj.Element(ns + "components")?.Elements(ns + "component") ?? [])
-            Flatten(objects, ns, (string)c.Attribute("objectid")!, Parse((string?)c.Attribute("transform")) * m, soup, depth + 1);
+            Flatten(zip, files, PartPath(c) ?? path, (string)c.Attribute("objectid")!, Parse((string?)c.Attribute("transform")) * m, soup, depth + 1);
     }
 
     private static float F(XElement e, string name) => float.Parse((string?)e.Attribute(name) ?? "0", NumberStyles.Float, Inv);

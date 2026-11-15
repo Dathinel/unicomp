@@ -343,7 +343,9 @@
    "paredes": 4,
    "relleno": 20,
    "gramos": 18.5,
-   "minutos": 33.9
+   "minutos": 33.9,
+   "brim": 5.0,
+   "separacion": 9.0
   },
   {
    "pieza": "F2",
@@ -354,7 +356,9 @@
    "paredes": 4,
    "relleno": 20,
    "gramos": 18.5,
-   "minutos": 33.9
+   "minutos": 33.9,
+   "brim": 5.0,
+   "separacion": 9.0
   },
   {
    "pieza": "F3",
@@ -365,7 +369,9 @@
    "paredes": 4,
    "relleno": 20,
    "gramos": 19.0,
-   "minutos": 34.6
+   "minutos": 34.6,
+   "brim": 5.0,
+   "separacion": 9.0
   },
   {
    "pieza": "F4",
@@ -376,7 +382,9 @@
    "paredes": 4,
    "relleno": 20,
    "gramos": 18.5,
-   "minutos": 33.9
+   "minutos": 33.9,
+   "brim": 5.0,
+   "separacion": 9.0
   },
   {
    "pieza": "F6",
@@ -387,7 +395,9 @@
    "paredes": 4,
    "relleno": 20,
    "gramos": 23.0,
-   "minutos": 40.0
+   "minutos": 40.0,
+   "brim": 5.0,
+   "separacion": 9.0
   },
   {
    "pieza": "F5",
@@ -398,7 +408,9 @@
    "paredes": 4,
    "relleno": 20,
    "gramos": 19.0,
-   "minutos": 34.6
+   "minutos": 34.6,
+   "brim": 5.0,
+   "separacion": 9.0
   },
   {
    "pieza": "V2",
@@ -409,7 +421,9 @@
    "paredes": 4,
    "relleno": 20,
    "gramos": 14.1,
-   "minutos": 27.9
+   "minutos": 27.9,
+   "brim": 5.0,
+   "separacion": 9.0
   },
   {
    "pieza": "K0",
@@ -420,7 +434,9 @@
    "paredes": 4,
    "relleno": 20,
    "gramos": 19.2,
-   "minutos": 30.9
+   "minutos": 30.9,
+   "brim": 5.0,
+   "separacion": 9.0
   },
   {
    "pieza": "V4",
@@ -431,7 +447,9 @@
    "paredes": 4,
    "relleno": 20,
    "gramos": 19.0,
-   "minutos": 34.6
+   "minutos": 34.6,
+   "brim": 5.0,
+   "separacion": 9.0
   },
   {
    "pieza": "C1",
@@ -442,7 +460,9 @@
    "paredes": 4,
    "relleno": 20,
    "gramos": 18.5,
-   "minutos": 33.9
+   "minutos": 33.9,
+   "brim": 5.0,
+   "separacion": 9.0
   },
   {
    "pieza": "C2",
@@ -453,7 +473,9 @@
    "paredes": 4,
    "relleno": 20,
    "gramos": 19.0,
-   "minutos": 34.6
+   "minutos": 34.6,
+   "brim": 5.0,
+   "separacion": 9.0
   },
   {
    "pieza": "C3",
@@ -464,7 +486,9 @@
    "paredes": 4,
    "relleno": 20,
    "gramos": 23.0,
-   "minutos": 40.0
+   "minutos": 40.0,
+   "brim": 5.0,
+   "separacion": 9.0
   },
   {
    "pieza": "C4",
@@ -475,7 +499,9 @@
    "paredes": 4,
    "relleno": 20,
    "gramos": 23.5,
-   "minutos": 40.6
+   "minutos": 40.6,
+   "brim": 5.0,
+   "separacion": 9.0
   },
   {
    "pieza": "K1",
@@ -486,7 +512,9 @@
    "paredes": 4,
    "relleno": 20,
    "gramos": 14.5,
-   "minutos": 28.5
+   "minutos": 28.5,
+   "brim": 5.0,
+   "separacion": 9.0
   },
   {
    "pieza": "M1",
@@ -497,7 +525,9 @@
    "paredes": 4,
    "relleno": 20,
    "gramos": 14.7,
-   "minutos": 24.8
+   "minutos": 24.8,
+   "brim": 5.0,
+   "separacion": 9.0
   },
   {
    "pieza": "M2",
@@ -508,7 +538,9 @@
    "paredes": 4,
    "relleno": 20,
    "gramos": 14.7,
-   "minutos": 24.8
+   "minutos": 24.8,
+   "brim": 5.0,
+   "separacion": 9.0
   },
   {
    "pieza": "T1",
@@ -519,7 +551,9 @@
    "paredes": 4,
    "relleno": 20,
    "gramos": 18.5,
-   "minutos": 33.9
+   "minutos": 33.9,
+   "brim": 5.0,
+   "separacion": 9.0
   },
   {
    "pieza": "T2",
@@ -530,7 +564,9 @@
    "paredes": 4,
    "relleno": 20,
    "gramos": 18.5,
-   "minutos": 33.9
+   "minutos": 33.9,
+   "brim": 5.0,
+   "separacion": 9.0
   },
   {
    "pieza": "T3",
@@ -541,7 +577,9 @@
    "paredes": 4,
    "relleno": 20,
    "gramos": 23.7,
-   "minutos": 36.9
+   "minutos": 36.9,
+   "brim": 5.0,
+   "separacion": 9.0
   },
   {
    "pieza": "Q2",
@@ -552,7 +590,9 @@
    "paredes": 4,
    "relleno": 20,
    "gramos": 14.5,
-   "minutos": 28.5
+   "minutos": 28.5,
+   "brim": 5.0,
+   "separacion": 9.0
   },
   {
    "pieza": "P1",
@@ -563,7 +603,9 @@
    "paredes": 4,
    "relleno": 20,
    "gramos": 14.1,
-   "minutos": 27.9
+   "minutos": 27.9,
+   "brim": 5.0,
+   "separacion": 9.0
   },
   {
    "pieza": "P2",
@@ -574,7 +616,9 @@
    "paredes": 4,
    "relleno": 20,
    "gramos": 14.5,
-   "minutos": 28.5
+   "minutos": 28.5,
+   "brim": 5.0,
+   "separacion": 9.0
   },
   {
    "pieza": "t_F1-F4",
@@ -585,7 +629,9 @@
    "paredes": 4,
    "relleno": 15,
    "gramos": 13.4,
-   "minutos": 21.3
+   "minutos": 21.3,
+   "brim": 5.0,
+   "separacion": 9.0
   },
   {
    "pieza": "t_F4-F6",
@@ -596,7 +642,9 @@
    "paredes": 4,
    "relleno": 15,
    "gramos": 7.9,
-   "minutos": 14.0
+   "minutos": 14.0,
+   "brim": 5.0,
+   "separacion": 9.0
   },
   {
    "pieza": "t_F6-F5_1",
@@ -607,7 +655,9 @@
    "paredes": 4,
    "relleno": 15,
    "gramos": 17.6,
-   "minutos": 27.0
+   "minutos": 27.0,
+   "brim": 5.0,
+   "separacion": 9.0
   },
   {
    "pieza": "t_F6-F5_2",
@@ -618,7 +668,9 @@
    "paredes": 4,
    "relleno": 15,
    "gramos": 17.6,
-   "minutos": 27.0
+   "minutos": 27.0,
+   "brim": 5.0,
+   "separacion": 9.0
   },
   {
    "pieza": "t_F1-F2",
@@ -629,7 +681,9 @@
    "paredes": 4,
    "relleno": 15,
    "gramos": 8.0,
-   "minutos": 14.2
+   "minutos": 14.2,
+   "brim": 5.0,
+   "separacion": 9.0
   },
   {
    "pieza": "t_F2-F3",
@@ -640,7 +694,9 @@
    "paredes": 4,
    "relleno": 15,
    "gramos": 24.3,
-   "minutos": 36.0
+   "minutos": 36.0,
+   "brim": 5.0,
+   "separacion": 9.0
   },
   {
    "pieza": "t_F3-F6",
@@ -651,7 +707,9 @@
    "paredes": 4,
    "relleno": 15,
    "gramos": 8.0,
-   "minutos": 14.2
+   "minutos": 14.2,
+   "brim": 5.0,
+   "separacion": 9.0
   },
   {
    "pieza": "t_F5-V4",
@@ -662,7 +720,9 @@
    "paredes": 4,
    "relleno": 15,
    "gramos": 12.3,
-   "minutos": 19.8
+   "minutos": 19.8,
+   "brim": 5.0,
+   "separacion": 9.0
   },
   {
    "pieza": "t_V2-K0",
@@ -673,7 +733,9 @@
    "paredes": 4,
    "relleno": 15,
    "gramos": 13.4,
-   "minutos": 21.3
+   "minutos": 21.3,
+   "brim": 5.0,
+   "separacion": 9.0
   },
   {
    "pieza": "t_K0-V4",
@@ -684,7 +746,9 @@
    "paredes": 4,
    "relleno": 15,
    "gramos": 18.2,
-   "minutos": 27.7
+   "minutos": 27.7,
+   "brim": 5.0,
+   "separacion": 9.0
   },
   {
    "pieza": "t_K0-K1_1",
@@ -695,7 +759,9 @@
    "paredes": 4,
    "relleno": 15,
    "gramos": 16.6,
-   "minutos": 25.6
+   "minutos": 25.6,
+   "brim": 5.0,
+   "separacion": 9.0
   },
   {
    "pieza": "t_K0-K1_2",
@@ -706,7 +772,9 @@
    "paredes": 4,
    "relleno": 15,
    "gramos": 16.6,
-   "minutos": 25.6
+   "minutos": 25.6,
+   "brim": 5.0,
+   "separacion": 9.0
   },
   {
    "pieza": "t_C1-C3",
@@ -717,7 +785,9 @@
    "paredes": 4,
    "relleno": 15,
    "gramos": 10.4,
-   "minutos": 17.3
+   "minutos": 17.3,
+   "brim": 5.0,
+   "separacion": 9.0
   },
   {
    "pieza": "t_C1-C2",
@@ -728,7 +798,9 @@
    "paredes": 4,
    "relleno": 15,
    "gramos": 14.1,
-   "minutos": 22.2
+   "minutos": 22.2,
+   "brim": 5.0,
+   "separacion": 9.0
   },
   {
    "pieza": "t_C3-C4",
@@ -739,7 +811,9 @@
    "paredes": 4,
    "relleno": 15,
    "gramos": 14.1,
-   "minutos": 22.2
+   "minutos": 22.2,
+   "brim": 5.0,
+   "separacion": 9.0
   },
   {
    "pieza": "t_C2-C4",
@@ -750,7 +824,9 @@
    "paredes": 4,
    "relleno": 15,
    "gramos": 10.4,
-   "minutos": 17.3
+   "minutos": 17.3,
+   "brim": 5.0,
+   "separacion": 9.0
   },
   {
    "pieza": "t_C3-M1",
@@ -761,7 +837,9 @@
    "paredes": 4,
    "relleno": 15,
    "gramos": 8.6,
-   "minutos": 14.9
+   "minutos": 14.9,
+   "brim": 5.0,
+   "separacion": 9.0
   },
   {
    "pieza": "t_C4-M2",
@@ -772,7 +850,9 @@
    "paredes": 4,
    "relleno": 15,
    "gramos": 8.5,
-   "minutos": 14.8
+   "minutos": 14.8,
+   "brim": 5.0,
+   "separacion": 9.0
   },
   {
    "pieza": "t_M1-M2",
@@ -783,7 +863,9 @@
    "paredes": 4,
    "relleno": 15,
    "gramos": 14.0,
-   "minutos": 22.2
+   "minutos": 22.2,
+   "brim": 5.0,
+   "separacion": 9.0
   },
   {
    "pieza": "t_F1-T1_1",
@@ -794,7 +876,9 @@
    "paredes": 4,
    "relleno": 15,
    "gramos": 27.5,
-   "minutos": 40.3
+   "minutos": 40.3,
+   "brim": 5.0,
+   "separacion": 9.0
   },
   {
    "pieza": "t_F1-T1_2",
@@ -805,7 +889,9 @@
    "paredes": 4,
    "relleno": 15,
    "gramos": 27.5,
-   "minutos": 40.3
+   "minutos": 40.3,
+   "brim": 5.0,
+   "separacion": 9.0
   },
   {
    "pieza": "t_F2-T2_1",
@@ -816,7 +902,9 @@
    "paredes": 4,
    "relleno": 15,
    "gramos": 27.5,
-   "minutos": 40.3
+   "minutos": 40.3,
+   "brim": 5.0,
+   "separacion": 9.0
   },
   {
    "pieza": "t_F2-T2_2",
@@ -827,7 +915,9 @@
    "paredes": 4,
    "relleno": 15,
    "gramos": 27.5,
-   "minutos": 40.3
+   "minutos": 40.3,
+   "brim": 5.0,
+   "separacion": 9.0
   },
   {
    "pieza": "t_F3-T3_1",
@@ -838,7 +928,9 @@
    "paredes": 4,
    "relleno": 15,
    "gramos": 27.4,
-   "minutos": 40.2
+   "minutos": 40.2,
+   "brim": 5.0,
+   "separacion": 9.0
   },
   {
    "pieza": "t_F3-T3_2",
@@ -849,7 +941,9 @@
    "paredes": 4,
    "relleno": 15,
    "gramos": 27.5,
-   "minutos": 40.3
+   "minutos": 40.3,
+   "brim": 5.0,
+   "separacion": 9.0
   },
   {
    "pieza": "t_T3-Q2",
@@ -860,7 +954,9 @@
    "paredes": 4,
    "relleno": 15,
    "gramos": 30.0,
-   "minutos": 43.7
+   "minutos": 43.7,
+   "brim": 5.0,
+   "separacion": 9.0
   },
   {
    "pieza": "t_T1-L_1",
@@ -871,7 +967,9 @@
    "paredes": 4,
    "relleno": 15,
    "gramos": 17.2,
-   "minutos": 26.5
+   "minutos": 26.5,
+   "brim": 5.0,
+   "separacion": 9.0
   },
   {
    "pieza": "t_T1-L_2",
@@ -882,7 +980,9 @@
    "paredes": 4,
    "relleno": 15,
    "gramos": 17.1,
-   "minutos": 26.3
+   "minutos": 26.3,
+   "brim": 5.0,
+   "separacion": 9.0
   },
   {
    "pieza": "t_T2-T3",
@@ -893,7 +993,9 @@
    "paredes": 4,
    "relleno": 15,
    "gramos": 23.8,
-   "minutos": 35.3
+   "minutos": 35.3,
+   "brim": 5.0,
+   "separacion": 9.0
   },
   {
    "pieza": "t_T3-L",
@@ -904,7 +1006,9 @@
    "paredes": 4,
    "relleno": 15,
    "gramos": 8.3,
-   "minutos": 14.6
+   "minutos": 14.6,
+   "brim": 5.0,
+   "separacion": 9.0
   },
   {
    "pieza": "t_T1-T2",
@@ -915,7 +1019,9 @@
    "paredes": 4,
    "relleno": 15,
    "gramos": 8.0,
-   "minutos": 14.2
+   "minutos": 14.2,
+   "brim": 5.0,
+   "separacion": 9.0
   },
   {
    "pieza": "t_Q2-L",
@@ -926,7 +1032,9 @@
    "paredes": 4,
    "relleno": 15,
    "gramos": 6.0,
-   "minutos": 11.4
+   "minutos": 11.4,
+   "brim": 5.0,
+   "separacion": 9.0
   },
   {
    "pieza": "t_F4-P1_1",
@@ -937,7 +1045,9 @@
    "paredes": 4,
    "relleno": 15,
    "gramos": 24.7,
-   "minutos": 36.5
+   "minutos": 36.5,
+   "brim": 5.0,
+   "separacion": 9.0
   },
   {
    "pieza": "t_F4-P1_2",
@@ -948,7 +1058,9 @@
    "paredes": 4,
    "relleno": 15,
    "gramos": 24.8,
-   "minutos": 36.6
+   "minutos": 36.6,
+   "brim": 5.0,
+   "separacion": 9.0
   },
   {
    "pieza": "t_F5-P2_1",
@@ -959,7 +1071,9 @@
    "paredes": 4,
    "relleno": 15,
    "gramos": 24.6,
-   "minutos": 36.4
+   "minutos": 36.4,
+   "brim": 5.0,
+   "separacion": 9.0
   },
   {
    "pieza": "t_F5-P2_2",
@@ -970,7 +1084,9 @@
    "paredes": 4,
    "relleno": 15,
    "gramos": 24.5,
-   "minutos": 36.3
+   "minutos": 36.3,
+   "brim": 5.0,
+   "separacion": 9.0
   },
   {
    "pieza": "t_P1-P2_1",
@@ -981,7 +1097,9 @@
    "paredes": 4,
    "relleno": 15,
    "gramos": 22.9,
-   "minutos": 34.0
+   "minutos": 34.0,
+   "brim": 5.0,
+   "separacion": 9.0
   },
   {
    "pieza": "t_P1-P2_2",
@@ -992,7 +1110,9 @@
    "paredes": 4,
    "relleno": 15,
    "gramos": 22.8,
-   "minutos": 33.9
+   "minutos": 33.9,
+   "brim": 5.0,
+   "separacion": 9.0
   },
   {
    "pieza": "t_F6-L",
@@ -1003,7 +1123,9 @@
    "paredes": 4,
    "relleno": 15,
    "gramos": 13.4,
-   "minutos": 21.3
+   "minutos": 21.3,
+   "brim": 5.0,
+   "separacion": 9.0
   },
   {
    "pieza": "t_V2-L",
@@ -1014,7 +1136,9 @@
    "paredes": 4,
    "relleno": 15,
    "gramos": 13.4,
-   "minutos": 21.3
+   "minutos": 21.3,
+   "brim": 5.0,
+   "separacion": 9.0
   },
   {
    "pieza": "t_V4-L",
@@ -1025,7 +1149,9 @@
    "paredes": 4,
    "relleno": 15,
    "gramos": 13.3,
-   "minutos": 21.2
+   "minutos": 21.2,
+   "brim": 5.0,
+   "separacion": 9.0
   },
   {
    "pieza": "t_C1-L",
@@ -1036,7 +1162,9 @@
    "paredes": 4,
    "relleno": 15,
    "gramos": 20.9,
-   "minutos": 31.4
+   "minutos": 31.4,
+   "brim": 5.0,
+   "separacion": 9.0
   },
   {
    "pieza": "t_C2-L",
@@ -1047,7 +1175,9 @@
    "paredes": 4,
    "relleno": 15,
    "gramos": 20.9,
-   "minutos": 31.5
+   "minutos": 31.5,
+   "brim": 5.0,
+   "separacion": 9.0
   },
   {
    "pieza": "t_C3-L",
@@ -1058,7 +1188,9 @@
    "paredes": 4,
    "relleno": 15,
    "gramos": 17.3,
-   "minutos": 26.6
+   "minutos": 26.6,
+   "brim": 5.0,
+   "separacion": 9.0
   },
   {
    "pieza": "t_C4-L",
@@ -1069,7 +1201,9 @@
    "paredes": 4,
    "relleno": 15,
    "gramos": 17.3,
-   "minutos": 26.6
+   "minutos": 26.6,
+   "brim": 5.0,
+   "separacion": 9.0
   },
   {
    "pieza": "t_K1-L",
@@ -1080,7 +1214,9 @@
    "paredes": 4,
    "relleno": 15,
    "gramos": 22.9,
-   "minutos": 34.2
+   "minutos": 34.2,
+   "brim": 5.0,
+   "separacion": 9.0
   },
   {
    "pieza": "e_F6-F5_1",
@@ -1091,7 +1227,9 @@
    "paredes": 4,
    "relleno": 20,
    "gramos": 10.9,
-   "minutos": 19.7
+   "minutos": 19.7,
+   "brim": 5.0,
+   "separacion": 9.0
   },
   {
    "pieza": "e_K0-K1_1",
@@ -1102,7 +1240,9 @@
    "paredes": 4,
    "relleno": 20,
    "gramos": 10.9,
-   "minutos": 19.7
+   "minutos": 19.7,
+   "brim": 5.0,
+   "separacion": 9.0
   },
   {
    "pieza": "e_F1-T1_1",
@@ -1113,7 +1253,9 @@
    "paredes": 4,
    "relleno": 20,
    "gramos": 10.9,
-   "minutos": 19.7
+   "minutos": 19.7,
+   "brim": 5.0,
+   "separacion": 9.0
   },
   {
    "pieza": "e_F2-T2_1",
@@ -1124,7 +1266,9 @@
    "paredes": 4,
    "relleno": 20,
    "gramos": 10.9,
-   "minutos": 19.7
+   "minutos": 19.7,
+   "brim": 5.0,
+   "separacion": 9.0
   },
   {
    "pieza": "e_F3-T3_1",
@@ -1135,7 +1279,9 @@
    "paredes": 4,
    "relleno": 20,
    "gramos": 10.9,
-   "minutos": 19.7
+   "minutos": 19.7,
+   "brim": 5.0,
+   "separacion": 9.0
   },
   {
    "pieza": "e_T1-L_1",
@@ -1146,7 +1292,9 @@
    "paredes": 4,
    "relleno": 20,
    "gramos": 10.9,
-   "minutos": 19.7
+   "minutos": 19.7,
+   "brim": 5.0,
+   "separacion": 9.0
   },
   {
    "pieza": "e_F4-P1_1",
@@ -1157,7 +1305,9 @@
    "paredes": 4,
    "relleno": 20,
    "gramos": 10.9,
-   "minutos": 19.7
+   "minutos": 19.7,
+   "brim": 5.0,
+   "separacion": 9.0
   },
   {
    "pieza": "e_F5-P2_1",
@@ -1168,7 +1318,9 @@
    "paredes": 4,
    "relleno": 20,
    "gramos": 10.9,
-   "minutos": 19.7
+   "minutos": 19.7,
+   "brim": 5.0,
+   "separacion": 9.0
   },
   {
    "pieza": "e_P1-P2_1",
@@ -1179,7 +1331,9 @@
    "paredes": 4,
    "relleno": 20,
    "gramos": 10.9,
-   "minutos": 19.7
+   "minutos": 19.7,
+   "brim": 5.0,
+   "separacion": 9.0
   },
   {
    "pieza": "taco_1",
@@ -1190,7 +1344,9 @@
    "paredes": 4,
    "relleno": 20,
    "gramos": 10.6,
-   "minutos": 20.5
+   "minutos": 20.5,
+   "brim": 5.0,
+   "separacion": 9.0
   },
   {
    "pieza": "taco_2",
@@ -1201,7 +1357,9 @@
    "paredes": 4,
    "relleno": 20,
    "gramos": 10.6,
-   "minutos": 20.5
+   "minutos": 20.5,
+   "brim": 5.0,
+   "separacion": 9.0
   },
   {
    "pieza": "alm_placa_fija",
@@ -1212,7 +1370,9 @@
    "paredes": 4,
    "relleno": 15,
    "gramos": 38.5,
-   "minutos": 57.8
+   "minutos": 57.8,
+   "brim": 5.0,
+   "separacion": 9.0
   },
   {
    "pieza": "alm_tambor",
@@ -1223,7 +1383,9 @@
    "paredes": 4,
    "relleno": 15,
    "gramos": 61.5,
-   "minutos": 94.6
+   "minutos": 94.6,
+   "brim": 5.0,
+   "separacion": 9.0
   },
   {
    "pieza": "alm_disco",
@@ -1234,7 +1396,9 @@
    "paredes": 4,
    "relleno": 15,
    "gramos": 16.8,
-   "minutos": 24.6
+   "minutos": 24.6,
+   "brim": 5.0,
+   "separacion": 9.0
   },
   {
    "pieza": "alm_embudo",
@@ -1245,7 +1409,9 @@
    "paredes": 4,
    "relleno": 15,
    "gramos": 7.6,
-   "minutos": 14.1
+   "minutos": 14.1,
+   "brim": 5.0,
+   "separacion": 9.0
   },
   {
    "pieza": "alm_tolva",
@@ -1256,7 +1422,9 @@
    "paredes": 4,
    "relleno": 15,
    "gramos": 31.8,
-   "minutos": 54.2
+   "minutos": 54.2,
+   "brim": 5.0,
+   "separacion": 9.0
   },
   {
    "pieza": "alm_obturador",
@@ -1267,7 +1435,9 @@
    "paredes": 4,
    "relleno": 15,
    "gramos": 4.0,
-   "minutos": 7.0
+   "minutos": 7.0,
+   "brim": 5.0,
+   "separacion": 9.0
   },
   {
    "pieza": "alm_palanca",
@@ -1278,7 +1448,9 @@
    "paredes": 4,
    "relleno": 15,
    "gramos": 1.1,
-   "minutos": 2.6
+   "minutos": 2.6,
+   "brim": 5.0,
+   "separacion": 9.0
   },
   {
    "pieza": "alm_columna_1",
@@ -1289,7 +1461,9 @@
    "paredes": 4,
    "relleno": 15,
    "gramos": 5.5,
-   "minutos": 9.1
+   "minutos": 9.1,
+   "brim": 5.0,
+   "separacion": 9.0
   },
   {
    "pieza": "alm_columna_2",
@@ -1300,7 +1474,9 @@
    "paredes": 4,
    "relleno": 15,
    "gramos": 6.4,
-   "minutos": 10.3
+   "minutos": 10.3,
+   "brim": 5.0,
+   "separacion": 9.0
   },
   {
    "pieza": "alm_puente",
@@ -1311,7 +1487,9 @@
    "paredes": 4,
    "relleno": 15,
    "gramos": 33.6,
-   "minutos": 56.9
+   "minutos": 56.9,
+   "brim": 5.0,
+   "separacion": 9.0
   },
   {
    "pieza": "mon_bancada",
@@ -1322,7 +1500,9 @@
    "paredes": 4,
    "relleno": 15,
    "gramos": 38.1,
-   "minutos": 55.0
+   "minutos": 55.0,
+   "brim": 5.0,
+   "separacion": 9.0
   },
   {
    "pieza": "mon_guia_m",
@@ -1333,7 +1513,9 @@
    "paredes": 4,
    "relleno": 15,
    "gramos": 11.4,
-   "minutos": 19.6
+   "minutos": 19.6,
+   "brim": 5.0,
+   "separacion": 9.0
   },
   {
    "pieza": "mon_guia_p",
@@ -1344,7 +1526,9 @@
    "paredes": 4,
    "relleno": 15,
    "gramos": 10.5,
-   "minutos": 18.3
+   "minutos": 18.3,
+   "brim": 5.0,
+   "separacion": 9.0
   },
   {
    "pieza": "mon_platina_e1",
@@ -1355,7 +1539,9 @@
    "paredes": 4,
    "relleno": 15,
    "gramos": 6.6,
-   "minutos": 11.4
+   "minutos": 11.4,
+   "brim": 5.0,
+   "separacion": 9.0
   },
   {
    "pieza": "mon_platina_e2",
@@ -1366,7 +1552,9 @@
    "paredes": 4,
    "relleno": 15,
    "gramos": 6.6,
-   "minutos": 11.4
+   "minutos": 11.4,
+   "brim": 5.0,
+   "separacion": 9.0
   },
   {
    "pieza": "mon_rod_mot_m",
@@ -1377,7 +1565,9 @@
    "paredes": 4,
    "relleno": 15,
    "gramos": 20.9,
-   "minutos": 38.5
+   "minutos": 38.5,
+   "brim": 5.0,
+   "separacion": 9.0
   },
   {
    "pieza": "mon_jaula_nema",
@@ -1388,7 +1578,9 @@
    "paredes": 4,
    "relleno": 15,
    "gramos": 41.9,
-   "minutos": 66.7
+   "minutos": 66.7,
+   "brim": 5.0,
+   "separacion": 9.0
   },
   {
    "pieza": "mon_casq_a_m",
@@ -1399,7 +1591,9 @@
    "paredes": 4,
    "relleno": 15,
    "gramos": 2.1,
-   "minutos": 5.8
+   "minutos": 5.8,
+   "brim": 5.0,
+   "separacion": 9.0
   },
   {
    "pieza": "mon_casq_a_p",
@@ -1410,7 +1604,9 @@
    "paredes": 4,
    "relleno": 15,
    "gramos": 2.1,
-   "minutos": 5.8
+   "minutos": 5.8,
+   "brim": 5.0,
+   "separacion": 9.0
   },
   {
    "pieza": "mon_rod_ten_m",
@@ -1421,7 +1617,9 @@
    "paredes": 4,
    "relleno": 15,
    "gramos": 7.7,
-   "minutos": 19.8
+   "minutos": 19.8,
+   "brim": 5.0,
+   "separacion": 9.0
   },
   {
    "pieza": "mon_rod_ten_p",
@@ -1432,7 +1630,9 @@
    "paredes": 4,
    "relleno": 15,
    "gramos": 7.7,
-   "minutos": 19.8
+   "minutos": 19.8,
+   "brim": 5.0,
+   "separacion": 9.0
   },
   {
    "pieza": "mon_ret_b_m",
@@ -1443,7 +1643,9 @@
    "paredes": 4,
    "relleno": 15,
    "gramos": 5.6,
-   "minutos": 8.1
+   "minutos": 8.1,
+   "brim": 5.0,
+   "separacion": 9.0
   },
   {
    "pieza": "mon_ret_b_p",
@@ -1454,7 +1656,9 @@
    "paredes": 4,
    "relleno": 15,
    "gramos": 6.7,
-   "minutos": 12.7
+   "minutos": 12.7,
+   "brim": 5.0,
+   "separacion": 9.0
   },
   {
    "pieza": "mon_fc51",
@@ -1465,7 +1669,9 @@
    "paredes": 4,
    "relleno": 15,
    "gramos": 15.1,
-   "minutos": 43.4
+   "minutos": 43.4,
+   "brim": 5.0,
+   "separacion": 9.0
   },
   {
    "pieza": "mon_camara",
@@ -1476,7 +1682,9 @@
    "paredes": 4,
    "relleno": 15,
    "gramos": 10.6,
-   "minutos": 24.6
+   "minutos": 24.6,
+   "brim": 5.0,
+   "separacion": 9.0
   },
   {
    "pieza": "mon_e4",
@@ -1487,7 +1695,9 @@
    "paredes": 4,
    "relleno": 15,
    "gramos": 46.5,
-   "minutos": 103.8
+   "minutos": 103.8,
+   "brim": 10.0,
+   "separacion": 9.0
   },
   {
    "pieza": "mon_aleta",
@@ -1498,7 +1708,9 @@
    "paredes": 4,
    "relleno": 15,
    "gramos": 1.6,
-   "minutos": 7.4
+   "minutos": 7.4,
+   "brim": 5.0,
+   "separacion": 9.0
   },
   {
    "pieza": "mon_canal_b",
@@ -1509,7 +1721,9 @@
    "paredes": 4,
    "relleno": 15,
    "gramos": 26.9,
-   "minutos": 39.0
+   "minutos": 39.0,
+   "brim": 5.0,
+   "separacion": 9.0
   },
   {
    "pieza": "mon_soporte_b",
@@ -1520,7 +1734,9 @@
    "paredes": 4,
    "relleno": 15,
    "gramos": 6.9,
-   "minutos": 20.6
+   "minutos": 20.6,
+   "brim": 5.0,
+   "separacion": 9.0
   },
   {
    "pieza": "mon_bandeja",
@@ -1531,7 +1747,9 @@
    "paredes": 4,
    "relleno": 15,
    "gramos": 43.2,
-   "minutos": 65.4
+   "minutos": 65.4,
+   "brim": 5.0,
+   "separacion": 9.0
   },
   {
    "pieza": "vas_lat_s_a",
@@ -1542,7 +1760,9 @@
    "paredes": 4,
    "relleno": 15,
    "gramos": 55.7,
-   "minutos": 88.3
+   "minutos": 88.3,
+   "brim": 6.0,
+   "separacion": 9.0
   },
   {
    "pieza": "vas_lat_s_b",
@@ -1553,7 +1773,9 @@
    "paredes": 4,
    "relleno": 15,
    "gramos": 29.3,
-   "minutos": 49.9
+   "minutos": 49.9,
+   "brim": 10.0,
+   "separacion": 9.0
   },
   {
    "pieza": "vas_lat_n_a",
@@ -1564,7 +1786,9 @@
    "paredes": 4,
    "relleno": 15,
    "gramos": 31.5,
-   "minutos": 52.8
+   "minutos": 52.8,
+   "brim": 10.0,
+   "separacion": 9.0
   },
   {
    "pieza": "vas_lat_n_b",
@@ -1575,7 +1799,9 @@
    "paredes": 4,
    "relleno": 15,
    "gramos": 32.1,
-   "minutos": 53.7
+   "minutos": 53.7,
+   "brim": 10.0,
+   "separacion": 9.0
   },
   {
    "pieza": "vas_bancada_a",
@@ -1586,7 +1812,9 @@
    "paredes": 4,
    "relleno": 15,
    "gramos": 43.4,
-   "minutos": 61.6
+   "minutos": 61.6,
+   "brim": 5.0,
+   "separacion": 9.0
   },
   {
    "pieza": "vas_bancada_b",
@@ -1597,7 +1825,9 @@
    "paredes": 4,
    "relleno": 15,
    "gramos": 71.3,
-   "minutos": 99.1
+   "minutos": 99.1,
+   "brim": 5.0,
+   "separacion": 9.0
   },
   {
    "pieza": "vas_placa_motor",
@@ -1608,7 +1838,9 @@
    "paredes": 4,
    "relleno": 15,
    "gramos": 10.3,
-   "minutos": 23.5
+   "minutos": 23.5,
+   "brim": 10.0,
+   "separacion": 9.0
   },
   {
    "pieza": "vas_taco_1_a",
@@ -1619,7 +1851,9 @@
    "paredes": 4,
    "relleno": 15,
    "gramos": 3.6,
-   "minutos": 6.9
+   "minutos": 6.9,
+   "brim": 5.0,
+   "separacion": 9.0
   },
   {
    "pieza": "vas_taco_1_b",
@@ -1630,7 +1864,9 @@
    "paredes": 4,
    "relleno": 15,
    "gramos": 3.6,
-   "minutos": 6.9
+   "minutos": 6.9,
+   "brim": 5.0,
+   "separacion": 9.0
   },
   {
    "pieza": "vas_taco_2_a",
@@ -1641,7 +1877,9 @@
    "paredes": 4,
    "relleno": 15,
    "gramos": 3.6,
-   "minutos": 6.9
+   "minutos": 6.9,
+   "brim": 5.0,
+   "separacion": 9.0
   },
   {
    "pieza": "vas_taco_2_b",
@@ -1652,7 +1890,9 @@
    "paredes": 4,
    "relleno": 15,
    "gramos": 3.6,
-   "minutos": 6.9
+   "minutos": 6.9,
+   "brim": 5.0,
+   "separacion": 9.0
   },
   {
    "pieza": "vas_taco_3_a",
@@ -1663,7 +1903,9 @@
    "paredes": 4,
    "relleno": 15,
    "gramos": 3.6,
-   "minutos": 6.9
+   "minutos": 6.9,
+   "brim": 5.0,
+   "separacion": 9.0
   },
   {
    "pieza": "vas_taco_3_b",
@@ -1674,7 +1916,9 @@
    "paredes": 4,
    "relleno": 15,
    "gramos": 3.6,
-   "minutos": 6.9
+   "minutos": 6.9,
+   "brim": 5.0,
+   "separacion": 9.0
   },
   {
    "pieza": "vas_taco_4_a",
@@ -1685,7 +1929,9 @@
    "paredes": 4,
    "relleno": 15,
    "gramos": 3.6,
-   "minutos": 6.9
+   "minutos": 6.9,
+   "brim": 5.0,
+   "separacion": 9.0
   },
   {
    "pieza": "vas_taco_4_b",
@@ -1696,7 +1942,9 @@
    "paredes": 4,
    "relleno": 15,
    "gramos": 3.6,
-   "minutos": 6.9
+   "minutos": 6.9,
+   "brim": 5.0,
+   "separacion": 9.0
   },
   {
    "pieza": "vas_taco_5_a",
@@ -1707,7 +1955,9 @@
    "paredes": 4,
    "relleno": 15,
    "gramos": 3.6,
-   "minutos": 6.9
+   "minutos": 6.9,
+   "brim": 5.0,
+   "separacion": 9.0
   },
   {
    "pieza": "vas_taco_5_b",
@@ -1718,7 +1968,9 @@
    "paredes": 4,
    "relleno": 15,
    "gramos": 3.6,
-   "minutos": 6.9
+   "minutos": 6.9,
+   "brim": 5.0,
+   "separacion": 9.0
   },
   {
    "pieza": "vas_taco_6_a",
@@ -1729,7 +1981,9 @@
    "paredes": 4,
    "relleno": 15,
    "gramos": 3.6,
-   "minutos": 6.9
+   "minutos": 6.9,
+   "brim": 5.0,
+   "separacion": 9.0
   },
   {
    "pieza": "vas_taco_6_b",
@@ -1740,7 +1994,9 @@
    "paredes": 4,
    "relleno": 15,
    "gramos": 3.6,
-   "minutos": 6.9
+   "minutos": 6.9,
+   "brim": 5.0,
+   "separacion": 9.0
   },
   {
    "pieza": "vas_taco_7_a",
@@ -1751,7 +2007,9 @@
    "paredes": 4,
    "relleno": 15,
    "gramos": 3.6,
-   "minutos": 6.9
+   "minutos": 6.9,
+   "brim": 5.0,
+   "separacion": 9.0
   },
   {
    "pieza": "vas_taco_7_b",
@@ -1762,7 +2020,9 @@
    "paredes": 4,
    "relleno": 15,
    "gramos": 3.6,
-   "minutos": 6.9
+   "minutos": 6.9,
+   "brim": 5.0,
+   "separacion": 9.0
   },
   {
    "pieza": "vas_taco_8_a",
@@ -1773,7 +2033,9 @@
    "paredes": 4,
    "relleno": 15,
    "gramos": 3.6,
-   "minutos": 6.9
+   "minutos": 6.9,
+   "brim": 5.0,
+   "separacion": 9.0
   },
   {
    "pieza": "vas_taco_8_b",
@@ -1784,7 +2046,9 @@
    "paredes": 4,
    "relleno": 15,
    "gramos": 3.6,
-   "minutos": 6.9
+   "minutos": 6.9,
+   "brim": 5.0,
+   "separacion": 9.0
   },
   {
    "pieza": "vas_taco_9_a",
@@ -1795,7 +2059,9 @@
    "paredes": 4,
    "relleno": 15,
    "gramos": 3.6,
-   "minutos": 6.9
+   "minutos": 6.9,
+   "brim": 5.0,
+   "separacion": 9.0
   },
   {
    "pieza": "vas_taco_9_b",
@@ -1806,7 +2072,9 @@
    "paredes": 4,
    "relleno": 15,
    "gramos": 3.6,
-   "minutos": 6.9
+   "minutos": 6.9,
+   "brim": 5.0,
+   "separacion": 9.0
   },
   {
    "pieza": "vas_taco_10_a",
@@ -1817,7 +2085,9 @@
    "paredes": 4,
    "relleno": 15,
    "gramos": 3.6,
-   "minutos": 6.9
+   "minutos": 6.9,
+   "brim": 5.0,
+   "separacion": 9.0
   },
   {
    "pieza": "vas_taco_10_b",
@@ -1828,7 +2098,9 @@
    "paredes": 4,
    "relleno": 15,
    "gramos": 3.6,
-   "minutos": 6.9
+   "minutos": 6.9,
+   "brim": 5.0,
+   "separacion": 9.0
   },
   {
    "pieza": "vas_taco_11_a",
@@ -1839,7 +2111,9 @@
    "paredes": 4,
    "relleno": 15,
    "gramos": 3.6,
-   "minutos": 6.9
+   "minutos": 6.9,
+   "brim": 5.0,
+   "separacion": 9.0
   },
   {
    "pieza": "vas_taco_11_b",
@@ -1850,7 +2124,9 @@
    "paredes": 4,
    "relleno": 15,
    "gramos": 3.6,
-   "minutos": 6.9
+   "minutos": 6.9,
+   "brim": 5.0,
+   "separacion": 9.0
   },
   {
    "pieza": "vas_panel_a",
@@ -1861,7 +2137,9 @@
    "paredes": 4,
    "relleno": 15,
    "gramos": 58.2,
-   "minutos": 98.4
+   "minutos": 98.4,
+   "brim": 5.0,
+   "separacion": 9.0
   },
   {
    "pieza": "vas_panel_b",
@@ -1872,7 +2150,9 @@
    "paredes": 4,
    "relleno": 15,
    "gramos": 53.0,
-   "minutos": 91.4
+   "minutos": 91.4,
+   "brim": 5.0,
+   "separacion": 9.0
   },
   {
    "pieza": "vas_placa_camara",
@@ -1883,7 +2163,9 @@
    "paredes": 4,
    "relleno": 15,
    "gramos": 10.2,
-   "minutos": 20.4
+   "minutos": 20.4,
+   "brim": 5.0,
+   "separacion": 9.0
   },
   {
    "pieza": "vas_cortina",
@@ -1894,7 +2176,9 @@
    "paredes": 4,
    "relleno": 15,
    "gramos": 15.9,
-   "minutos": 25.1
+   "minutos": 25.1,
+   "brim": 5.0,
+   "separacion": 9.0
   },
   {
    "pieza": "vas_bandeja",
@@ -1905,7 +2189,9 @@
    "paredes": 4,
    "relleno": 15,
    "gramos": 85.5,
-   "minutos": 135.2
+   "minutos": 135.2,
+   "brim": 5.0,
+   "separacion": 9.0
   },
   {
    "pieza": "tap_tubo",
@@ -1916,7 +2202,9 @@
    "paredes": 4,
    "relleno": 15,
    "gramos": 54.2,
-   "minutos": 88.4
+   "minutos": 88.4,
+   "brim": 5.0,
+   "separacion": 9.0
   },
   {
    "pieza": "tap_abr_servo",
@@ -1927,7 +2215,9 @@
    "paredes": 4,
    "relleno": 15,
    "gramos": 19.9,
-   "minutos": 30.6
+   "minutos": 30.6,
+   "brim": 5.0,
+   "separacion": 9.0
   },
   {
    "pieza": "tap_abr_sup",
@@ -1938,7 +2228,9 @@
    "paredes": 4,
    "relleno": 15,
    "gramos": 9.7,
-   "minutos": 15.9
+   "minutos": 15.9,
+   "brim": 5.0,
+   "separacion": 9.0
   },
   {
    "pieza": "tap_colgante",
@@ -1949,7 +2241,9 @@
    "paredes": 4,
    "relleno": 15,
    "gramos": 13.1,
-   "minutos": 21.8
+   "minutos": 21.8,
+   "brim": 5.0,
+   "separacion": 9.0
   },
   {
    "pieza": "tap_dedo_a",
@@ -1960,7 +2254,9 @@
    "paredes": 4,
    "relleno": 15,
    "gramos": 0.6,
-   "minutos": 1.4
+   "minutos": 1.4,
+   "brim": 5.0,
+   "separacion": 9.0
   },
   {
    "pieza": "tap_dedo_b",
@@ -1971,7 +2267,9 @@
    "paredes": 4,
    "relleno": 15,
    "gramos": 0.3,
-   "minutos": 0.7
+   "minutos": 0.7,
+   "brim": 5.0,
+   "separacion": 9.0
   },
   {
    "pieza": "tap_pre_placa",
@@ -1982,7 +2280,9 @@
    "paredes": 4,
    "relleno": 15,
    "gramos": 52.7,
-   "minutos": 101.9
+   "minutos": 101.9,
+   "brim": 15.0,
+   "separacion": 9.0
   },
   {
    "pieza": "tap_pre_leva",
@@ -1993,7 +2293,9 @@
    "paredes": 4,
    "relleno": 15,
    "gramos": 7.2,
-   "minutos": 11.3
+   "minutos": 11.3,
+   "brim": 5.0,
+   "separacion": 9.0
   },
   {
    "pieza": "tap_pre_buje",
@@ -2004,7 +2306,9 @@
    "paredes": 4,
    "relleno": 15,
    "gramos": 8.8,
-   "minutos": 15.2
+   "minutos": 15.2,
+   "brim": 5.0,
+   "separacion": 9.0
   },
   {
    "pieza": "tap_pre_plato",
@@ -2015,7 +2319,9 @@
    "paredes": 4,
    "relleno": 15,
    "gramos": 12.1,
-   "minutos": 18.7
+   "minutos": 18.7,
+   "brim": 5.0,
+   "separacion": 9.0
   },
   {
    "pieza": "tap_pre_horquilla",
@@ -2026,7 +2332,9 @@
    "paredes": 4,
    "relleno": 15,
    "gramos": 2.4,
-   "minutos": 8.0
+   "minutos": 8.0,
+   "brim": 5.0,
+   "separacion": 9.0
   },
   {
    "pieza": "tap_pre_rodillo",
@@ -2037,7 +2345,9 @@
    "paredes": 4,
    "relleno": 15,
    "gramos": 0.8,
-   "minutos": 2.8
+   "minutos": 2.8,
+   "brim": 5.0,
+   "separacion": 9.0
   },
   {
    "pieza": "tap_pre_suplemento_05",
@@ -2048,7 +2358,9 @@
    "paredes": 4,
    "relleno": 15,
    "gramos": 1.8,
-   "minutos": 2.6
+   "minutos": 2.6,
+   "brim": 5.0,
+   "separacion": 9.0
   },
   {
    "pieza": "tap_pre_suplemento_10",
@@ -2059,7 +2371,9 @@
    "paredes": 4,
    "relleno": 15,
    "gramos": 3.7,
-   "minutos": 5.1
+   "minutos": 5.1,
+   "brim": 5.0,
+   "separacion": 9.0
   },
   {
    "pieza": "tap_emp_soporte",
@@ -2070,7 +2384,9 @@
    "paredes": 4,
    "relleno": 15,
    "gramos": 13.1,
-   "minutos": 21.9
+   "minutos": 21.9,
+   "brim": 5.0,
+   "separacion": 9.0
   },
   {
    "pieza": "tap_emp_placa_servo",
@@ -2081,7 +2397,9 @@
    "paredes": 4,
    "relleno": 15,
    "gramos": 5.1,
-   "minutos": 11.8
+   "minutos": 11.8,
+   "brim": 5.0,
+   "separacion": 9.0
   },
   {
    "pieza": "tap_emp_carro",
@@ -2092,7 +2410,9 @@
    "paredes": 4,
    "relleno": 15,
    "gramos": 8.8,
-   "minutos": 20.6
+   "minutos": 20.6,
+   "brim": 5.0,
+   "separacion": 9.0
   },
   {
    "pieza": "tap_emp_paleta",
@@ -2103,7 +2423,9 @@
    "paredes": 4,
    "relleno": 15,
    "gramos": 14.5,
-   "minutos": 21.3
+   "minutos": 21.3,
+   "brim": 5.0,
+   "separacion": 9.0
   },
   {
    "pieza": "tap_emp_manivela",
@@ -2114,7 +2436,9 @@
    "paredes": 4,
    "relleno": 15,
    "gramos": 2.3,
-   "minutos": 5.1
+   "minutos": 5.1,
+   "brim": 5.0,
+   "separacion": 9.0
   },
   {
    "pieza": "tap_emp_biela",
@@ -2125,7 +2449,9 @@
    "paredes": 4,
    "relleno": 15,
    "gramos": 1.8,
-   "minutos": 4.3
+   "minutos": 4.3,
+   "brim": 5.0,
+   "separacion": 9.0
   },
   {
    "pieza": "tap_sens_porta",
@@ -2136,7 +2462,9 @@
    "paredes": 4,
    "relleno": 15,
    "gramos": 10.0,
-   "minutos": 17.0
+   "minutos": 17.0,
+   "brim": 5.0,
+   "separacion": 9.0
   },
   {
    "pieza": "tap_puntal_inf",
@@ -2147,7 +2475,9 @@
    "paredes": 4,
    "relleno": 15,
    "gramos": 28.0,
-   "minutos": 41.0
+   "minutos": 41.0,
+   "brim": 5.0,
+   "separacion": 9.0
   },
   {
    "pieza": "tap_puntal_sup",
@@ -2158,7 +2488,9 @@
    "paredes": 4,
    "relleno": 15,
    "gramos": 29.7,
-   "minutos": 43.3
+   "minutos": 43.3,
+   "brim": 5.0,
+   "separacion": 9.0
   },
   {
    "pieza": "can_cabezal_c1",
@@ -2169,7 +2501,9 @@
    "paredes": 4,
    "relleno": 15,
    "gramos": 12.5,
-   "minutos": 25.3
+   "minutos": 25.3,
+   "brim": 5.0,
+   "separacion": 9.0
   },
   {
    "pieza": "can_cabezal_c3",
@@ -2180,7 +2514,9 @@
    "paredes": 4,
    "relleno": 15,
    "gramos": 12.5,
-   "minutos": 25.3
+   "minutos": 25.3,
+   "brim": 5.0,
+   "separacion": 9.0
   },
   {
    "pieza": "can_cabezal_c2",
@@ -2191,7 +2527,9 @@
    "paredes": 4,
    "relleno": 15,
    "gramos": 12.5,
-   "minutos": 25.3
+   "minutos": 25.3,
+   "brim": 5.0,
+   "separacion": 9.0
   },
   {
    "pieza": "can_cabezal_c4",
@@ -2202,7 +2540,9 @@
    "paredes": 4,
    "relleno": 15,
    "gramos": 12.5,
-   "minutos": 25.3
+   "minutos": 25.3,
+   "brim": 5.0,
+   "separacion": 9.0
   },
   {
    "pieza": "can_prisionero_c1",
@@ -2213,7 +2553,9 @@
    "paredes": 4,
    "relleno": 15,
    "gramos": 1.2,
-   "minutos": 10.1
+   "minutos": 10.1,
+   "brim": 10.0,
+   "separacion": 9.0
   },
   {
    "pieza": "can_prisionero_c3",
@@ -2224,7 +2566,9 @@
    "paredes": 4,
    "relleno": 15,
    "gramos": 1.2,
-   "minutos": 10.1
+   "minutos": 10.1,
+   "brim": 10.0,
+   "separacion": 9.0
   },
   {
    "pieza": "can_prisionero_c2",
@@ -2235,7 +2579,9 @@
    "paredes": 4,
    "relleno": 15,
    "gramos": 1.2,
-   "minutos": 10.1
+   "minutos": 10.1,
+   "brim": 10.0,
+   "separacion": 9.0
   },
   {
    "pieza": "can_prisionero_c4",
@@ -2246,7 +2592,9 @@
    "paredes": 4,
    "relleno": 15,
    "gramos": 1.2,
-   "minutos": 10.1
+   "minutos": 10.1,
+   "brim": 10.0,
+   "separacion": 9.0
   },
   {
    "pieza": "can_soporte_escape",
@@ -2257,7 +2605,9 @@
    "paredes": 4,
    "relleno": 15,
    "gramos": 14.4,
-   "minutos": 38.2
+   "minutos": 38.2,
+   "brim": 5.0,
+   "separacion": 9.0
   },
   {
    "pieza": "can_balancin",
@@ -2268,7 +2618,9 @@
    "paredes": 4,
    "relleno": 15,
    "gramos": 3.6,
-   "minutos": 9.8
+   "minutos": 9.8,
+   "brim": 5.0,
+   "separacion": 9.0
   },
   {
    "pieza": "can_topes",
@@ -2279,7 +2631,9 @@
    "paredes": 4,
    "relleno": 15,
    "gramos": 20.1,
-   "minutos": 30.9
+   "minutos": 30.9,
+   "brim": 5.0,
+   "separacion": 9.0
   },
   {
    "pieza": "can_guia_recta_xn",
@@ -2290,7 +2644,9 @@
    "paredes": 4,
    "relleno": 15,
    "gramos": 21.8,
-   "minutos": 33.2
+   "minutos": 33.2,
+   "brim": 5.0,
+   "separacion": 9.0
   },
   {
    "pieza": "can_guia_recta_xp",
@@ -2301,7 +2657,9 @@
    "paredes": 4,
    "relleno": 15,
    "gramos": 21.8,
-   "minutos": 33.2
+   "minutos": 33.2,
+   "brim": 5.0,
+   "separacion": 9.0
   },
   {
    "pieza": "can_guia_v_xn",
@@ -2312,7 +2670,9 @@
    "paredes": 4,
    "relleno": 15,
    "gramos": 22.3,
-   "minutos": 33.3
+   "minutos": 33.3,
+   "brim": 5.0,
+   "separacion": 9.0
   },
   {
    "pieza": "can_guia_v_xp",
@@ -2323,7 +2683,9 @@
    "paredes": 4,
    "relleno": 15,
    "gramos": 22.3,
-   "minutos": 33.3
+   "minutos": 33.3,
+   "brim": 5.0,
+   "separacion": 9.0
   },
   {
    "pieza": "can_amarre",
@@ -2334,7 +2696,9 @@
    "paredes": 4,
    "relleno": 15,
    "gramos": 8.1,
-   "minutos": 17.1
+   "minutos": 17.1,
+   "brim": 5.0,
+   "separacion": 9.0
   },
   {
    "pieza": "can_plantilla",
@@ -2345,7 +2709,9 @@
    "paredes": 4,
    "relleno": 15,
    "gramos": 5.4,
-   "minutos": 8.9
+   "minutos": 8.9,
+   "brim": 5.0,
+   "separacion": 9.0
   },
   {
    "pieza": "rem_3_6",
@@ -2356,7 +2722,9 @@
    "paredes": 4,
    "relleno": 100,
    "gramos": 0.1,
-   "minutos": 1.2
+   "minutos": 1.2,
+   "brim": 0.0,
+   "separacion": 3.0
   },
   {
    "pieza": "rem_4_4",
@@ -2367,7 +2735,9 @@
    "paredes": 4,
    "relleno": 100,
    "gramos": 0.11,
-   "minutos": 1.3
+   "minutos": 1.3,
+   "brim": 0.0,
+   "separacion": 3.0
   },
   {
    "pieza": "rem_4_6",
@@ -2378,7 +2748,9 @@
    "paredes": 4,
    "relleno": 100,
    "gramos": 0.11,
-   "minutos": 1.3
+   "minutos": 1.3,
+   "brim": 0.0,
+   "separacion": 3.0
   },
   {
    "pieza": "rem_4_8",
@@ -2389,7 +2761,9 @@
    "paredes": 4,
    "relleno": 100,
    "gramos": 0.11,
-   "minutos": 1.3
+   "minutos": 1.3,
+   "brim": 0.0,
+   "separacion": 3.0
   },
   {
    "pieza": "rem_5_0",
@@ -2400,7 +2774,9 @@
    "paredes": 4,
    "relleno": 100,
    "gramos": 0.12,
-   "minutos": 1.3
+   "minutos": 1.3,
+   "brim": 0.0,
+   "separacion": 3.0
   },
   {
    "pieza": "rem_5_6",
@@ -2411,7 +2787,9 @@
    "paredes": 4,
    "relleno": 100,
    "gramos": 0.12,
-   "minutos": 1.3
+   "minutos": 1.3,
+   "brim": 0.0,
+   "separacion": 3.0
   },
   {
    "pieza": "rem_5_8",
@@ -2422,7 +2800,9 @@
    "paredes": 4,
    "relleno": 100,
    "gramos": 0.12,
-   "minutos": 1.3
+   "minutos": 1.3,
+   "brim": 0.0,
+   "separacion": 3.0
   },
   {
    "pieza": "rem_6_2",
@@ -2433,7 +2813,9 @@
    "paredes": 4,
    "relleno": 100,
    "gramos": 0.13,
-   "minutos": 1.3
+   "minutos": 1.3,
+   "brim": 0.0,
+   "separacion": 3.0
   },
   {
    "pieza": "rem_6_8",
@@ -2444,7 +2826,9 @@
    "paredes": 4,
    "relleno": 100,
    "gramos": 0.13,
-   "minutos": 1.3
+   "minutos": 1.3,
+   "brim": 0.0,
+   "separacion": 3.0
   },
   {
    "pieza": "rem_7_2",
@@ -2455,7 +2839,9 @@
    "paredes": 4,
    "relleno": 100,
    "gramos": 0.14,
-   "minutos": 1.3
+   "minutos": 1.3,
+   "brim": 0.0,
+   "separacion": 3.0
   },
   {
    "pieza": "rem_7_4",
@@ -2466,7 +2852,9 @@
    "paredes": 4,
    "relleno": 100,
    "gramos": 0.14,
-   "minutos": 1.3
+   "minutos": 1.3,
+   "brim": 0.0,
+   "separacion": 3.0
   },
   {
    "pieza": "rem_7_8",
@@ -2477,7 +2865,9 @@
    "paredes": 4,
    "relleno": 100,
    "gramos": 0.14,
-   "minutos": 1.3
+   "minutos": 1.3,
+   "brim": 0.0,
+   "separacion": 3.0
   },
   {
    "pieza": "rem_9_4",
@@ -2488,7 +2878,9 @@
    "paredes": 4,
    "relleno": 100,
    "gramos": 0.17,
-   "minutos": 1.3
+   "minutos": 1.3,
+   "brim": 0.0,
+   "separacion": 3.0
   },
   {
    "pieza": "rem_9_6",
@@ -2499,7 +2891,9 @@
    "paredes": 4,
    "relleno": 100,
    "gramos": 0.17,
-   "minutos": 1.3
+   "minutos": 1.3,
+   "brim": 0.0,
+   "separacion": 3.0
   },
   {
    "pieza": "rem_10_2",
@@ -2510,7 +2904,9 @@
    "paredes": 4,
    "relleno": 100,
    "gramos": 0.18,
-   "minutos": 1.4
+   "minutos": 1.4,
+   "brim": 0.0,
+   "separacion": 3.0
   },
   {
    "pieza": "rem_11_2",
@@ -2521,7 +2917,9 @@
    "paredes": 4,
    "relleno": 100,
    "gramos": 0.19,
-   "minutos": 1.4
+   "minutos": 1.4,
+   "brim": 0.0,
+   "separacion": 3.0
   },
   {
    "pieza": "rem_12_6",
@@ -2532,7 +2930,9 @@
    "paredes": 4,
    "relleno": 100,
    "gramos": 0.21,
-   "minutos": 1.4
+   "minutos": 1.4,
+   "brim": 0.0,
+   "separacion": 3.0
   },
   {
    "pieza": "rem_13_0",
@@ -2543,7 +2943,9 @@
    "paredes": 4,
    "relleno": 100,
    "gramos": 0.21,
-   "minutos": 1.4
+   "minutos": 1.4,
+   "brim": 0.0,
+   "separacion": 3.0
   },
   {
    "pieza": "rem_13_1",
@@ -2554,7 +2956,9 @@
    "paredes": 4,
    "relleno": 100,
    "gramos": 0.21,
-   "minutos": 1.4
+   "minutos": 1.4,
+   "brim": 0.0,
+   "separacion": 3.0
   },
   {
    "pieza": "rem_14_6",
@@ -2565,7 +2969,9 @@
    "paredes": 4,
    "relleno": 100,
    "gramos": 0.23,
-   "minutos": 1.4
+   "minutos": 1.4,
+   "brim": 0.0,
+   "separacion": 3.0
   },
   {
    "pieza": "rem_15_0",
@@ -2576,7 +2982,9 @@
    "paredes": 4,
    "relleno": 100,
    "gramos": 0.23,
-   "minutos": 1.4
+   "minutos": 1.4,
+   "brim": 0.0,
+   "separacion": 3.0
   },
   {
    "pieza": "rem_15_3",
@@ -2587,7 +2995,9 @@
    "paredes": 4,
    "relleno": 100,
    "gramos": 0.23,
-   "minutos": 1.4
+   "minutos": 1.4,
+   "brim": 0.0,
+   "separacion": 3.0
   },
   {
    "pieza": "rem_18_4",
@@ -2598,7 +3008,9 @@
    "paredes": 4,
    "relleno": 100,
    "gramos": 0.27,
-   "minutos": 1.5
+   "minutos": 1.5,
+   "brim": 0.0,
+   "separacion": 3.0
   },
   {
    "pieza": "rem_19_2",
@@ -2609,9 +3021,117 @@
    "paredes": 4,
    "relleno": 100,
    "gramos": 0.28,
-   "minutos": 1.5
+   "minutos": 1.5,
+   "brim": 0.0,
+   "separacion": 3.0
   }
  ],
  "maqueta_total_gramos": 2979,
- "maqueta_tandas": 26
+ "maqueta_tandas": 26,
+ "maqueta_camas": [
+  {
+   "grupo": "Almacén de monedas",
+   "piezas": 1
+  },
+  {
+   "grupo": "Almacén de monedas",
+   "piezas": 3
+  },
+  {
+   "grupo": "Almacén de monedas",
+   "piezas": 6
+  },
+  {
+   "grupo": "Canaleta y muelle",
+   "piezas": 12
+  },
+  {
+   "grupo": "Canaleta y muelle",
+   "piezas": 4
+  },
+  {
+   "grupo": "Canaleta y muelle",
+   "piezas": 1
+  },
+  {
+   "grupo": "Estructura: nodos",
+   "piezas": 12
+  },
+  {
+   "grupo": "Estructura: nodos",
+   "piezas": 10
+  },
+  {
+   "grupo": "Estructura: tubos",
+   "piezas": 14
+  },
+  {
+   "grupo": "Estructura: tubos",
+   "piezas": 12
+  },
+  {
+   "grupo": "Estructura: tubos",
+   "piezas": 11
+  },
+  {
+   "grupo": "Estructura: tubos",
+   "piezas": 9
+  },
+  {
+   "grupo": "Estructura: empalmes y tacos",
+   "piezas": 11
+  },
+  {
+   "grupo": "Cinta de monedas",
+   "piezas": 6
+  },
+  {
+   "grupo": "Cinta de monedas",
+   "piezas": 9
+  },
+  {
+   "grupo": "Cinta de monedas",
+   "piezas": 5
+  },
+  {
+   "grupo": "Remaches",
+   "piezas": 299
+  },
+  {
+   "grupo": "Remaches",
+   "piezas": 83
+  },
+  {
+   "grupo": "Tapas, prensa y empujador",
+   "piezas": 3
+  },
+  {
+   "grupo": "Tapas, prensa y empujador",
+   "piezas": 10
+  },
+  {
+   "grupo": "Tapas, prensa y empujador",
+   "piezas": 7
+  },
+  {
+   "grupo": "Tapas, prensa y empujador",
+   "piezas": 3
+  },
+  {
+   "grupo": "Cinta de vasos",
+   "piezas": 5
+  },
+  {
+   "grupo": "Cinta de vasos",
+   "piezas": 18
+  },
+  {
+   "grupo": "Cinta de vasos",
+   "piezas": 10
+  },
+  {
+   "grupo": "Cinta de vasos",
+   "piezas": 1
+  }
+ ]
 }

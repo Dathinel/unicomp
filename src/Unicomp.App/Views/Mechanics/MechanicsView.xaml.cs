@@ -2,6 +2,7 @@ using System.Globalization;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
+using Rodaje.App.Services.Crashes;
 using Unicomp.App.Shell;
 using Unicomp.App.Theme;
 using Unicomp.App.Views.Mechanics.Logic;
@@ -18,8 +19,13 @@ internal sealed partial class MechanicsView : UserControl, IEditorView
     private CommercialLibrary? _commercials;
     private string? _libraryError;
     private MechanicsPanel? _panel;
+    private int _version;
+    private string _chainText = "";
 
     public MechanicsView() => InitializeComponent();
+
+    /// <summary>La última vuelta de <see cref="Refresh"/> (el cálculo en otro hilo y el relleno del panel): las autopruebas la esperan.</summary>
+    public Task Ready { get; private set; } = Task.CompletedTask;
 
     /// <summary>La escena cambió (pieza elegida, material, kerf…): el lienzo 3D la vuelve a pintar.</summary>
     public event Action<MechanicsPanel?, string?>? SceneChanged;
@@ -51,19 +57,46 @@ internal sealed partial class MechanicsView : UserControl, IEditorView
         if (ToPrinted.Items.Count > 0) ToPrinted.SelectedIndex = 0;
     }
 
-    /// <summary>Rehace el panel con el montaje actual (tras abrir, deshacer o cambiar algo).</summary>
+    /// <summary>
+    /// Rehace el panel con el montaje actual (tras abrir, deshacer o cambiar algo). Las comprobaciones, la lista, las tandas, la escena y las
+    /// alternativas se calculan en otro hilo sobre una copia del modelo; si llega otro Refresh antes, este se descarta (como el análisis
+    /// de <c>EditorSession</c>). Mientras tanto se ve lo de antes.
+    /// </summary>
     public void Refresh()
     {
+        Ready = RefreshAsync();
+        UiTask.Run(Ready);
+    }
+
+    private async Task RefreshAsync()
+    {
         if (_services is null) return;
+        int version = ++_version;
         var model = _services.Session.Views.Assembly.Mechanics;
-        _panel = _materials is { } m && _commercials is { } c ? new MechanicsPanel(model, m, c) : null;
+        if (SelectedPart is { } sel && model.Parts.All(p => p.Id != sel)) SelectedPart = null;
+        string? selected = SelectedPart;
+        MechanicsPanel? panel = null;
+        if (_materials is { } m && _commercials is { } c)
+        {
+            var snapshot = MechanicsPanel.Snapshot(model);
+            if (_panel is null) Summary.Text = "Calculando…";
+            panel = await Task.Run(() => new MechanicsPanel(snapshot, m, c) { Origin = model }.Prepare(selected));
+            if (version != _version) return;
+        }
+
+        _panel = panel;
+        Fill(model);
+    }
+
+    private void Fill(MechanicsModel model)
+    {
         Tree.Children.Clear();
         Checks.Children.Clear();
         Bom.Children.Clear();
         Inspector.Children.Clear();
         Blockers.Children.Clear();
         Alternatives.Children.Clear();
-        ChainResult.Text = "";
+        ChainResult.Text = _chainText;
         Examples.Visibility = model.Parts.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         if (_panel is null)
         {
@@ -72,7 +105,6 @@ internal sealed partial class MechanicsView : UserControl, IEditorView
             return;
         }
 
-        if (SelectedPart is { } sel && model.Parts.All(p => p.Id != sel)) SelectedPart = null;
         var bom = _panel.Bom();
         int blocking = _panel.Checks.Count(x => x.Blocks);
         string printed = _panel.PrintTotals() is { } t ? string.Create(Es, $" Impresión: {t.Grams / 1000:0.##} kg en {t.Hours:0} h ({t.Spools} bobina{(t.Spools == 1 ? "" : "s")} de 1 kg).") : "";
@@ -115,6 +147,7 @@ internal sealed partial class MechanicsView : UserControl, IEditorView
     public void Select(string? partId)
     {
         SelectedPart = partId;
+        _chainText = "";
         Refresh();
     }
 
@@ -170,7 +203,7 @@ internal sealed partial class MechanicsView : UserControl, IEditorView
 
     private void FillBlockers()
     {
-        var reasons = _panel!.Export("").Blockers();
+        var reasons = _panel!.Blockers();
         Fabricate.IsEnabled = reasons.Count == 0 && _panel.Model.Parts.Count > 0;
         foreach (string r in reasons)
         {
@@ -224,8 +257,8 @@ internal sealed partial class MechanicsView : UserControl, IEditorView
         if (_materials is not { } m || _commercials is not { } c) return null;
         ChainReport? report = null;
         _services!.Session.Views.EditMechanics($"cambiar a {label}", model => report = MechanicsAlternatives.Chain(model, change, scope, m, c));
+        _chainText = report?.Text ?? "";
         Refresh();
-        ChainResult.Text = report?.Text ?? "";
         _services.Shell.Refresh(report?.Text);
         return report;
     }
@@ -244,7 +277,9 @@ internal sealed partial class MechanicsView : UserControl, IEditorView
         if (_services is null || PickImport is null || await PickImport() is not { } path) return;
         try
         {
-            var objects = MechanicsImport.Read(path);
+            // Leer y reparar con Manifold puede tardar segundos: fuera del hilo de la interfaz; el modelo se toca después, en un paso de deshacer.
+            var objects = await Task.Run(() => MechanicsImport.Read(path));
+            _chainText = "";
             string group = Path.GetFileNameWithoutExtension(path);
             _services.Session.Views.EditMechanics($"importar {Path.GetFileName(path)}", m =>
             {
@@ -273,6 +308,7 @@ internal sealed partial class MechanicsView : UserControl, IEditorView
     {
         int n = 0;
         _services!.Session.Views.EditMechanics($"cambiar {fromMaterial} por {toMaterial}", m => n = MechanicsEdits.ReplaceSheetMaterial(m, fromMaterial, fromThickness, toMaterial, toThickness));
+        _chainText = "";
         Refresh();
         return n;
     }
@@ -291,16 +327,20 @@ internal sealed partial class MechanicsView : UserControl, IEditorView
         if (_services is null || !double.TryParse(Kerf.Text.Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out double k) || k < 0 || k > 1) return;
         if (Math.Abs(k - _services.Session.Views.Assembly.Mechanics.Kerf) < 1e-9) return;
         _services.Session.Views.EditMechanics("kerf del láser", m => m.Kerf = k);
+        _chainText = "";
         Refresh();
     }
 
     /// <summary>Exporta a <paramref name="folder"/>: los archivos escritos, o nada y las razones si algo bloquea.</summary>
-    public (List<ExportedFile> Files, IReadOnlyList<string> Blocked) ExportTo(string folder)
+    public (List<ExportedFile> Files, IReadOnlyList<string> Blocked) ExportTo(string folder) => Export(_panel!, Title, folder);
+
+    private string Title => _services?.Session.Views.Assembly.Circuit.Name is { Length: > 0 } n ? n : "Mecánica";
+
+    private static (List<ExportedFile> Files, IReadOnlyList<string> Blocked) Export(MechanicsPanel panel, string title, string folder)
     {
-        string title = _services?.Session.Views.Assembly.Circuit.Name is { Length: > 0 } n ? n : "Mecánica";
         try
         {
-            return (_panel!.Export(title).Write(folder), []);
+            return (panel.Export(title).Write(folder), []);
         }
         catch (FabricationBlockedException ex)
         {
@@ -310,10 +350,14 @@ internal sealed partial class MechanicsView : UserControl, IEditorView
 
     private async void OnFabricate(object sender, RoutedEventArgs e)
     {
-        if (_panel is null || PickSave is null || await PickSave("plantillas.pdf") is not { } path) return;
-        string folder = Path.GetDirectoryName(path)!;
+        if (_panel is not { } panel || PickSave is null || await PickSave("plantillas.pdf") is not { } path) return;
+        string folder = Path.GetDirectoryName(path)!, title = Title;
         // shortcut: el asistente por proceso de §9 (preguntas antes de exportar) llega con M3.7; aquí se exporta todo a la carpeta.
-        var (files, blocked) = ExportTo(folder);
+        Fabricate.IsEnabled = false;
+        Exported.Text = "Exportando…";
+        // El panel calcula sobre una copia del modelo: se escribe en otro hilo aunque la persona siga editando.
+        var (files, blocked) = await Task.Run(() => Export(panel, title, folder));
+        if (_panel is { } now) Fabricate.IsEnabled = now.Blockers().Count == 0 && now.Model.Parts.Count > 0;
         Exported.Text = blocked.Count > 0
             ? "No se exportó: " + string.Join("; ", blocked)
             : $"Listo: {string.Join(", ", files.Select(f => Path.GetFileName(f.Path)))} en {folder}.";

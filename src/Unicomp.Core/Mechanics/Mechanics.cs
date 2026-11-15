@@ -27,7 +27,14 @@ public readonly record struct Pose(Vector3 Position, float Qx = 0, float Qy = 0,
 public sealed record StockSection(SectionShape Shape, double D = 0, double Wall = 0, double B = 0, double H = 0);
 
 /// <summary>Impresión FDM: dirección de construcción en el marco de la pieza, relleno (%), perímetros y altura de capa (mm).</summary>
-public sealed record PrintSettings(Vector3 BuildDirection, double Infill = 20, int Perimeters = 4, double LayerHeight = 0.2);
+public sealed record PrintSettings(Vector3 BuildDirection, double Infill = 20, int Perimeters = 4, double LayerHeight = 0.2)
+{
+    /// <summary>Ancho del brim (mm; 0 sin brim). En la tanda, una pieza con más brim que las otras ocupa la diferencia por cada lado.</summary>
+    public double Brim { get; init; }
+
+    /// <summary>Separación con las vecinas en la cama (mm entre sus huellas más 1 mm, con los brims de la tanda dentro); null: la de la impresora.</summary>
+    public double? Spacing { get; init; }
+}
 
 /// <summary>
 /// Pieza mecánica (diseno-mecanica.md §2.2). Thickness es una expresión en T («T», «T+0.2»); Section y Length, de un Stock;

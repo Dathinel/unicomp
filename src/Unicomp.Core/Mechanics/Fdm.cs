@@ -57,9 +57,12 @@ public static class Fdm
     {
         ArgumentNullException.ThrowIfNull(mesh);
         var d = print?.BuildDirection is { } b ? new System.Numerics.Vector3(b.X, b.Y, b.Z) : System.Numerics.Vector3.UnitZ;
-        var turned = mesh.Transformed(Matrix4x4.CreateFromQuaternion(ToBed(d)));
-        var c = (turned.Min + turned.Max) / 2;
-        return turned.Transformed(Matrix4x4.CreateTranslation(-c.X, -c.Y, -turned.Min.Z));
+        return mesh.OnBed(d, static (m, dir) =>
+        {
+            var turned = m.Transformed(Matrix4x4.CreateFromQuaternion(ToBed(dir)));
+            var c = (turned.Min + turned.Max) / 2;
+            return turned.Transformed(Matrix4x4.CreateTranslation(-c.X, -c.Y, -turned.Min.Z));
+        });
     }
 
     /// <summary>

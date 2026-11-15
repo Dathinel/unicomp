@@ -10,17 +10,29 @@ public static class UnicompFile
     private const string ThumbnailEntry = "miniatura.png";
     public const string MeshFolder = "mecanica/";
 
-    public static void Save(Stream stream, Assembly assembly, byte[]? thumbnailPng)
+    public static void Save(Stream stream, Assembly assembly, byte[]? thumbnailPng) => Prepare(assembly, thumbnailPng)(stream);
+
+    /// <summary>
+    /// Toma del montaje lo que se escribe (el JSON y las mallas, que son inmutables) y devuelve quién lo escribe: comprimir las mallas
+    /// puede ir en otro hilo (el autoguardado de las monedas comprime 234 STL) aunque el montaje siga cambiando.
+    /// </summary>
+    public static Action<Stream> Prepare(Assembly assembly, byte[]? thumbnailPng)
     {
-        using var zip = new ZipArchive(stream, ZipArchiveMode.Create, leaveOpen: true);
-        using (var writer = new StreamWriter(zip.CreateEntry(AssemblyEntry).Open())) writer.Write(AssemblyJson.Write(assembly));
-        if (thumbnailPng is { Length: > 0 })
-            using (var entry = zip.CreateEntry(ThumbnailEntry, CompressionLevel.NoCompression).Open()) entry.Write(thumbnailPng);
+        ArgumentNullException.ThrowIfNull(assembly);
+        string json = AssemblyJson.Write(assembly);
         // Solo las mallas que usa alguna pieza: las de un import deshecho se quedan fuera.
         var mechanics = assembly.Mechanics;
-        foreach (string file in mechanics.Parts.Select(p => p.MeshFile).OfType<string>().Distinct(StringComparer.Ordinal))
-            if (mechanics.Meshes.TryGetValue(file, out var mesh))
+        var meshes = mechanics.Parts.Select(p => p.MeshFile).OfType<string>().Distinct(StringComparer.Ordinal)
+            .Where(mechanics.Meshes.ContainsKey).Select(f => (File: f, Mesh: mechanics.Meshes[f])).ToList();
+        return stream =>
+        {
+            using var zip = new ZipArchive(stream, ZipArchiveMode.Create, leaveOpen: true);
+            using (var writer = new StreamWriter(zip.CreateEntry(AssemblyEntry).Open())) writer.Write(json);
+            if (thumbnailPng is { Length: > 0 })
+                using (var entry = zip.CreateEntry(ThumbnailEntry, CompressionLevel.NoCompression).Open()) entry.Write(thumbnailPng);
+            foreach (var (file, mesh) in meshes)
                 using (var entry = zip.CreateEntry(file, CompressionLevel.Optimal).Open()) entry.Write(mesh.ToStl("Unicomp " + file));
+        };
     }
 
     public static Assembly Load(Stream stream)

@@ -24,6 +24,15 @@ public static class MechanicsMesh
     public static TriangleMesh FromPartMesh(PartMesh mesh, Vector4 color)
     {
         ArgumentNullException.ThrowIfNull(mesh);
+        // La misma malla y el mismo color dan la misma instancia: la escena no se rehace y el 3D no vuelve a subirla a la GPU en cada cambio.
+        var byColor = SceneMeshes.GetOrCreateValue(mesh);
+        return byColor.GetOrAdd(color, c => Triangulate(mesh, c));
+    }
+
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<PartMesh, System.Collections.Concurrent.ConcurrentDictionary<Vector4, TriangleMesh>> SceneMeshes = new();
+
+    private static TriangleMesh Triangulate(PartMesh mesh, Vector4 color)
+    {
         var positions = new List<Vec3>(mesh.Triangles.Length);
         var normals = new List<Vec3>(mesh.Triangles.Length);
         for (int t = 0; t < mesh.Triangles.Length; t += 3)

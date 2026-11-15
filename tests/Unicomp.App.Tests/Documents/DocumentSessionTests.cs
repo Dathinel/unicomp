@@ -84,10 +84,10 @@ public sealed class DocumentSessionTests
     {
         using var dir = new TempDirectory();
         var doc = Create(dir);
-        Assert.False(doc.WriteAutosave());
+        Assert.False(await doc.WriteAutosaveAsync());
         doc.Editor.Views.AddComponent("r330", new Point2(10, 10));
-        Assert.True(doc.WriteAutosave());
-        Assert.False(doc.WriteAutosave());
+        Assert.True(await doc.WriteAutosaveAsync());
+        Assert.False(await doc.WriteAutosaveAsync());
         Assert.NotNull(doc.RecoverableCopy());
 
         // Nuevo después de la oferta: Recuperar ya no es para este montaje; ofrecida otra vez, sí.
@@ -103,9 +103,9 @@ public sealed class DocumentSessionTests
         string a = dir.File("a.unicomp");
         Assert.Equal(SaveOutcome.Saved, await doc.SaveAsync(a, doc.Editor.Views, NoThumbnail));
         Assert.Null(doc.RecoverableCopy());
-        Assert.False(doc.WriteAutosave());
+        Assert.False(await doc.WriteAutosaveAsync());
         doc.Editor.Views.AddComponent("r330", new Point2(20, 10));
-        Assert.True(doc.WriteAutosave());
+        Assert.True(await doc.WriteAutosaveAsync());
         doc.DiscardChanges();
         Assert.Null(doc.RecoverableCopy());
     }

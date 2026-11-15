@@ -106,4 +106,28 @@ public sealed class MechanicsPanelTests
         Assert.Contains(alternatives, a => a.Ok && MechanicsPanel.AlternativeText(a).StartsWith("Relleno del 40 % · FS", StringComparison.Ordinal));
         Assert.Equal(["pla-fdm"], panel.PrintedMaterials());
     }
+
+    /// <summary>
+    /// Lo que corre un Refresh de la pestaña (fuera del hilo de la interfaz): comprobaciones, lista, impresión, bloqueos con las tandas,
+    /// escena y las alternativas de la pieza elegida, en las monedas (234 mallas). La segunda vez (otro cambio, mismas mallas) reutiliza la
+    /// malla en la cama, el STL y la malla de la escena de cada pieza.
+    /// </summary>
+    [Fact]
+    public void Coin_refresh_with_a_printed_part_selected_is_fast()
+    {
+        var model = Station("monedas-mecanica.unicomp").Model;
+        var (materials, commercials, _) = MechanicsPanel.Load(Path.Combine(NoLooseColorsTest.RepositoryRoot(), "build"));
+        string tube = model.Parts.Single(p => p.Name == "t_P1-P2_2").Id;
+        var cold = System.Diagnostics.Stopwatch.StartNew();
+        var first = new MechanicsPanel(MechanicsPanel.Snapshot(model), materials!, commercials!).Prepare(tube);
+        cold.Stop();
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        var second = new MechanicsPanel(MechanicsPanel.Snapshot(model), materials!, commercials!).Prepare(tube);
+        watch.Stop();
+        Assert.Empty(second.Blockers());
+        Assert.NotEmpty(second.Alternatives(tube));
+        Assert.Same(first.Scene()[0].Mesh, second.Scene()[0].Mesh);
+        // Medido: 129 ms (la primera vez, con las 234 mallas por girar a la cama y triangular, ~2 s). Antes, cada Refresh corría unas 12 veces el nivel 1 girando las 234 mallas, en el hilo de la interfaz.
+        Assert.True(watch.ElapsedMilliseconds < 600, $"Refresh de las monedas con una pieza elegida: {watch.ElapsedMilliseconds} ms (la primera vez, {cold.ElapsedMilliseconds} ms)");
+    }
 }

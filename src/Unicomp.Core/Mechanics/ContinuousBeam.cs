@@ -23,6 +23,11 @@ public static class ContinuousBeam
         ArgumentNullException.ThrowIfNull(loads);
         if (supports.Count < 2) throw new ArgumentException("La viga necesita al menos dos apoyos.", nameof(supports));
         if (length <= 0 || ei <= 0) throw new ArgumentOutOfRangeException(nameof(length), "Largo y EI tienen que ser positivos.");
+        // Un apoyo o una carga fuera de la viga no se descartan en silencio: dejarían el sistema sin fijar o perderían carga (lado inseguro).
+        foreach (double s in supports)
+            if (s < -1e-9 || s > length + 1e-9) throw new ArgumentOutOfRangeException(nameof(supports), s, string.Create(SpanishNumbers.Culture, $"Apoyo en {s:0.#} mm, fuera de la viga (0 a {length:0.#})."));
+        foreach (var (x, _) in loads)
+            if (x < -1e-9 || x > length + 1e-9) throw new ArgumentOutOfRangeException(nameof(loads), x, string.Create(SpanishNumbers.Culture, $"Carga en {x:0.#} mm, fuera de la viga (0 a {length:0.#})."));
         var sup = supports.Order().ToList();
         var nodes = sup.Concat(loads.Select(l => l.X)).Append(0).Append(length).Where(x => x >= 0 && x <= length)
             .Order().Aggregate(new List<double>(), (acc, x) => { if (acc.Count == 0 || x - acc[^1] > 1e-9) acc.Add(x); return acc; });

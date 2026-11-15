@@ -2,7 +2,7 @@ using System.Globalization;
 
 namespace Unicomp.Core.Mechanics;
 
-/// <summary>A cuántas piezas llega un cambio (diseno-mecanica.md §8): esa sola, todas las del mismo material (y espesor) o todas las de la misma referencia.</summary>
+/// <summary>A cuántas piezas llega un cambio (diseno-mecanica.md §8): esa sola, todas las del mismo material (y espesor; en lo impreso, todas las FDM de ese plástico) o todas las de la misma referencia.</summary>
 public enum ChangeScope { Part, SameMaterial, SameReference }
 
 /// <summary>Un cambio de una pieza: otro material (y espesor, si es lámina), otra referencia comercial o de perfil, u otro relleno.</summary>
@@ -20,6 +20,8 @@ public sealed record PartChange(string PartId, string? MaterialId = null, double
             bool reached = scope switch
             {
                 ChangeScope.Part => p.Id == PartId,
+                // Lo impreso: todas las piezas FDM de ese plástico, sean importadas o comerciales de la biblioteca (Cuna_carro, Rodillo_guia_623…).
+                ChangeScope.SameMaterial when origin.Process == Process.Fdm => p.Process == Process.Fdm && p.MaterialId == origin.MaterialId,
                 ChangeScope.SameMaterial => p.Kind == origin.Kind && p.MaterialId == origin.MaterialId && (p.Kind != PartKind.Sheet || Math.Abs(p.NominalThickness - origin.NominalThickness) < 1e-9),
                 _ => p.Kind == origin.Kind && p.DefinitionId is not null && p.DefinitionId == origin.DefinitionId,
             };
@@ -129,7 +131,9 @@ public static class MechanicsAlternatives
                 break;
         }
 
-        return [.. changes.Select(c => Evaluate(model, c.Text, c.Change, materials, commercials))];
+        if (changes.Count == 0) return [];
+        var baseline = new StrengthChecks(model, materials, commercials).Run().Where(c => c.Blocks).Select(c => c.Summary).ToHashSet(StringComparer.Ordinal);
+        return [.. changes.Select(c => Evaluate(model, c.Text, c.Change, baseline, materials, commercials))];
     }
 
     /// <summary>Misma familia y talla con un largo suficiente (tornillos), u otro rodamiento o imán de la tabla.</summary>
@@ -146,14 +150,14 @@ public static class MechanicsAlternatives
             .Where(x => x != id);
     }
 
-    private static Alternative Evaluate(MechanicsModel model, string text, PartChange change, MaterialLibrary materials, CommercialLibrary commercials)
+    private static Alternative Evaluate(MechanicsModel model, string text, PartChange change, HashSet<string> baseline, MaterialLibrary materials, CommercialLibrary commercials)
     {
         var copy = Clone(model);
         change.Apply(copy, ChangeScope.Part);
         var checks = new StrengthChecks(copy, materials, commercials).Run();
         var mine = checks.Where(c => c.PartId == change.PartId).ToList();
         double fs = mine.Where(c => !double.IsNaN(c.Fs)).Select(c => c.Target > 0 ? c.Fs / c.Target : c.Fs).DefaultIfEmpty(double.PositiveInfinity).Min();
-        var fails = checks.Where(c => c.Blocks).Select(c => c.Summary).Except(new StrengthChecks(model, materials, commercials).Run().Where(c => c.Blocks).Select(c => c.Summary)).ToList();
+        var fails = checks.Where(c => c.Blocks).Select(c => c.Summary).Where(f => !baseline.Contains(f)).Distinct(StringComparer.Ordinal).ToList();
         var part = copy.Parts.First(p => p.Id == change.PartId);
         var lines = MechanicsBom.Build(new MechanicsModel { Parts = [part], Meshes = copy.Meshes, Materials = copy.Materials, Printer = copy.Printer, Kerf = copy.Kerf }, materials, commercials);
         return new Alternative(text, change, fs, MechanicsBom.TotalMass(lines), fails);

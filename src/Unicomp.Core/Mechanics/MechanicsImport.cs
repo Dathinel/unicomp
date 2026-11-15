@@ -49,7 +49,8 @@ public static class MechanicsImport
         ArgumentNullException.ThrowIfNull(model);
         ArgumentNullException.ThrowIfNull(obj);
         int n = 1;
-        while (model.Parts.Any(p => p.Id == $"I{n}")) n++;
+        // Tampoco un id cuya malla sigue en el diccionario (de un import deshecho o de una pieza borrada): el deshacer la volvería a enseñar.
+        while (model.Parts.Any(p => p.Id == $"I{n}") || model.Meshes.ContainsKey($"{Serialization.UnicompFile.MeshFolder}I{n}.stl")) n++;
         string id = $"I{n}", file = $"{Serialization.UnicompFile.MeshFolder}{id}.stl";
         model.Meshes[file] = obj.Mesh;
         var part = new MechPart(id, obj.Name, PartKind.Imported, pose.Qw == 0 && pose.Qx == 0 && pose.Qy == 0 && pose.Qz == 0 ? pose with { Qw = 1 } : pose)

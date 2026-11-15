@@ -167,7 +167,9 @@ public class CoinsMechanicsTests
         Assert.Contains("flecha 0,29 mm", r["E1"].Why, StringComparison.Ordinal);
         Near(811, r["E2"].Allowable * r["E2"].Target);
         Near(4.04, r["E4"].Stress);
-        Near(2.07, r["E5"].Stress);
+        // E5 con la sección impresa del ejemplo: más que los 2,07 MPa de esfuerzos.py con la llena (la prueba unitaria compara esa).
+        Assert.InRange(r["E5"].Stress, 2.07 * 1.05, 2.07 * 2);
+        Assert.False(r["E5"].Blocks);
         Near(0.57, r["E6"].Stress);
         Assert.Contains("a tracción", r["E3"].Why, StringComparison.Ordinal);
         Assert.Equal(36, r["CH1"].Stress, 0.6);
@@ -185,9 +187,13 @@ public class CoinsMechanicsTests
             batches.Where(b => b.Name.StartsWith("carro", StringComparison.Ordinal)).Select(b => b.Name));
         int copies = m.Parts.Where(p => p.Kind == PartKind.Imported).Sum(p => p.Quantity);
         Assert.Equal(copies, batches.Sum(b => b.Items.Count));
-        // La maqueta: 25 camas en exportar.py (con brims más anchos entre piezas); aquí, del mismo orden.
-        int maqueta = batches.Count(b => !b.Name.StartsWith("carro", StringComparison.Ordinal));
-        Assert.InRange(maqueta, CoinsMechanics.Reference().GetProperty("maqueta_tandas").GetInt32() - 6, CoinsMechanics.Reference().GetProperty("maqueta_tandas").GetInt32() + 6);
+        // La maqueta: las camas de exportar.py, con su brim y su separación; por grupo, cuántas y con cuántas piezas cada una.
+        var expected = CoinsMechanics.Reference().GetProperty("maqueta_camas").EnumerateArray()
+            .Select(c => (Group: c.GetProperty("grupo").GetString()!, Count: c.GetProperty("piezas").GetInt32())).ToList();
+        var group = m.Parts.Where(p => p.Kind == PartKind.Imported).ToDictionary(p => p.Id, p => p.Group);
+        var actual = batches.Where(b => !b.Name.StartsWith("carro", StringComparison.Ordinal)).Select(b => (Group: group[b.Items[0].PartId], b.Items.Count)).ToList();
+        Assert.Equal(CoinsMechanics.Reference().GetProperty("maqueta_tandas").GetInt32(), actual.Count);
+        Assert.Equal(expected.OrderBy(x => x.Group, StringComparer.Ordinal).ThenBy(x => x.Count), actual.OrderBy(x => x.Group, StringComparer.Ordinal).ThenBy(x => x.Count));
         string dir = Path.Combine(Path.GetTempPath(), "unicomp-monedas-" + Guid.NewGuid().ToString("N"));
         try
         {

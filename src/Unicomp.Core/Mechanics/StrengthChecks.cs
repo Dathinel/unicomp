@@ -79,7 +79,7 @@ public sealed partial class StrengthChecks(MechanicsModel model, MaterialLibrary
                     _ => Euler(check),
                 });
             }
-            catch (Exception ex) when (ex is KeyNotFoundException or FormatException or InvalidOperationException)
+            catch (Exception ex) when (ex is KeyNotFoundException or FormatException or InvalidOperationException or ArgumentException)
             {
                 results.Add(Failed(check, ex.Message));
             }
@@ -114,6 +114,12 @@ public sealed partial class StrengthChecks(MechanicsModel model, MaterialLibrary
     {
         foreach (var j in model.Joints.Where(j => j.Kind == JointKind.Slot))
         {
+            if (Orphan(j, "encaje") is { } orphan)
+            {
+                yield return orphan;
+                continue;
+            }
+
             var slotPart = Part(j.Parts[0]);
             var tabPart = Part(j.Parts[1]);
             double width = (j.Params?.GetValueOrDefault("width") ?? Expr.Parse("T")).Eval(Variables(model, slotPart));
@@ -320,9 +326,11 @@ public sealed partial class StrengthChecks(MechanicsModel model, MaterialLibrary
         // Un plástico impreso: Johnson con su rotura en el plano (no con el admisible) y FS 3 sobre Pcr, como esfuerzos.py.
         if (mat.Kind == MaterialKind.Printed) (allow, target) = (mat.Su ?? mat.Sy ?? allow, BrittleTarget);
         double force = ReactionOrParam(c, part, "force"), length = Param(c, "length", part);
+        if (force == 0 && c.From is null)
+            throw new KeyNotFoundException($"«{c.Name}» tiene «force» = 0: ponga la compresión de la columna o tómela de una reacción (From).");
         if (force <= 0)
             return new CheckResult(c.Id, c.Name, part.Id, CheckStatus.Pass, -force, allow, "N", double.PositiveInfinity, target, part.Name,
-                string.Create(Es, $"a tracción ({-force:0.#} N): no pandea"), "", $"reacción de «{c.From}»");
+                string.Create(Es, $"a tracción ({-force:0.#} N): no pandea"), "", c.From is { } from ? $"reacción de «{from}»" : "parámetro «force»");
         double pcr = Formulas.CriticalLoad(e, allow, sec.A, sec.I, Param(c, "k", part), length);
         double fs = pcr / force;
         var status = fs < target ? CheckStatus.Fail : mat.Confidence == Confidence.Approximate ? CheckStatus.Warning : CheckStatus.Pass;

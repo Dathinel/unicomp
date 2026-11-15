@@ -81,7 +81,12 @@ internal static class CoinsMechanics
     }
 
     private static PrintSettings Print(JsonElement r) =>
-        new(new GVec(0, 0, 1), r.GetProperty("relleno").GetDouble(), r.GetProperty("paredes").GetInt32(), r.GetProperty("capa").GetDouble());
+        new(new GVec(0, 0, 1), r.GetProperty("relleno").GetDouble(), r.GetProperty("paredes").GetInt32(), r.GetProperty("capa").GetDouble())
+        {
+            // La maqueta, con el brim y la separación de su exportar.py; el carro, sin brim y con la separación de la impresora (la de su exportar.py).
+            Brim = r.TryGetProperty("brim", out var b) ? b.GetDouble() : 0,
+            Spacing = r.TryGetProperty("separacion", out var s) ? s.GetDouble() : null,
+        };
 
     private static void Add(MechanicsModel m, string name, PartMesh mesh, string group, int qty, PrintSettings print, Pose pose, string notes = "")
     {
@@ -384,8 +389,8 @@ internal static class CoinsMechanics
         m.Checks.Add(new StressCheck("E5", CheckModel.MeshSection, "Bajada del retorno A (raíz en z 426)")
         {
             PartId = drop.Id, Loads = ["A1"],
-            Params = new Dictionary<string, Expr> { ["axis"] = Expr.Parse("y"), ["at"] = 425.5, ["root"] = 426, ["solid"] = 1 },
-            Note = "sección llena, como esfuerzos.py (informes/esfuerzos.md: 2,07 MPa); con la sección impresa trabaja más",
+            Params = new Dictionary<string, Expr> { ["axis"] = Expr.Parse("y"), ["at"] = 425.5, ["root"] = 426 },
+            Note = "con su sección impresa (4 perímetros y su relleno); esfuerzos.py toma la llena y da 2,07 MPa (informes/esfuerzos.md)",
         });
         double fx = Math.Abs(r[1].X) / 2, a = 21.4 * Math.PI / 180, b = 12 * Math.PI / 180, push = fx / Math.Cos(a);
         m.Loads.Add(new MechLoad("T1", LoadKind.Force, push, LoadDuration.Sustained)

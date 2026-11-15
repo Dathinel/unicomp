@@ -24,6 +24,8 @@ public sealed record Material(string Id, string Name, MaterialKind Kind, double 
     public bool Foldable { get; init; }
     /// <summary>Plásticos: temperatura máxima con carga (°C), lejos de la Tg (esfuerzos.py: 45 °C en PLA).</summary>
     public double? MaxLoadedTemperature { get; init; }
+    /// <summary>Confianza de MaxLoadedTemperature si no es la del material (la temperatura de PETG y ABS sale de la HDT con margen: aprox).</summary>
+    public Confidence? MaxLoadedTemperatureConfidence { get; init; }
 }
 
 public sealed record MaterialLibrary(int Version, IReadOnlyList<Material> Materials)

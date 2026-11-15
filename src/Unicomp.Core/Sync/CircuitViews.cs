@@ -603,9 +603,10 @@ public sealed class CircuitViews(ComponentCatalog catalog, Assembly assembly)
             Layout.Wires[i] = Layout.Wires[i] with { A = Follow(Layout.Wires[i], Layout.Wires[i].A), B = Follow(Layout.Wires[i], Layout.Wires[i].B) };
     }
 
-    /// <summary>Cada edición es un salto entre dos instantáneas de montaje.json: deshacer y rehacer son exactos. Si el cambio o la reconciliación fallan, la instantánea previa se restaura antes de relanzar (M16): nunca queda un estado a medias.</summary>
-    /// <summary>Un cambio de la sección mecánica (material en cadena, kerf…) como un solo paso de deshacer (diseno-mecanica.md §8).</summary>
-    /// <summary>Lee una instantánea conservando las mallas importadas (no van en el JSON: son archivos del .unicomp y nunca cambian).</summary>
+    /// <summary>
+    /// Lee una instantánea conservando las mallas importadas (no van en el JSON: son archivos del .unicomp y nunca cambian). El diccionario
+    /// es uno para todo el historial: un import nuevo nunca reutiliza un archivo que ya está en él (<see cref="Mechanics.MechanicsImport.Add"/>).
+    /// </summary>
     private Assembly Restore(string json)
     {
         var a = AssemblyJson.Read(json);
@@ -613,12 +614,14 @@ public sealed class CircuitViews(ComponentCatalog catalog, Assembly assembly)
         return a;
     }
 
+    /// <summary>Un cambio de la sección mecánica (material en cadena, kerf…) como un solo paso de deshacer (diseno-mecanica.md §8).</summary>
     public void EditMechanics(string label, Action<Mechanics.MechanicsModel> apply)
     {
         ArgumentNullException.ThrowIfNull(apply);
         Edit(label, false, () => apply(Assembly.Mechanics), visual: true);
     }
 
+    /// <summary>Cada edición es un salto entre dos instantáneas de montaje.json: deshacer y rehacer son exactos. Si el cambio o la reconciliación fallan, la instantánea previa se restaura antes de relanzar (M16): nunca queda un estado a medias.</summary>
     private void Edit(string label, bool from3D, Action apply, bool visual = false, bool warnings = false)
     {
         Notice = null;

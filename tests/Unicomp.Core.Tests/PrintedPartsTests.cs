@@ -25,7 +25,7 @@ internal static class Coins
 }
 
 /// <summary>Piezas importadas e impresas (rondas M2.1 a M2.4): STL y 3MF, mallas estancas, tandas en la cama, FDM y el nivel 1 de las monedas.</summary>
-public class PrintedPartsTests
+public class PrintedPartsTests(Xunit.Abstractions.ITestOutputHelper output)
 {
     private static PartMesh Cube(float s = 10)
     {
@@ -186,16 +186,18 @@ public class PrintedPartsTests
             .SelectMany(d => Directory.GetFiles(Path.Combine(Coins.Root, d), "*.stl")).ToList();
         Assert.True(files.Count >= 400, $"solo {files.Count} STL");
         var bad = new List<string>();
-        int repaired = 0;
+        var repaired = new List<string>();
         foreach (var f in files)
         {
             var obj = MechanicsImport.Read(f).Single();
-            if (obj.Repaired) repaired++;
+            if (obj.Repaired) repaired.Add(Path.GetFileName(f));
             if (!obj.Mesh.IsClosed) bad.Add($"{Path.GetFileName(f)}: {obj.Mesh.OpenEdges} aristas abiertas");
         }
 
+        output.WriteLine($"{files.Count} STL; {repaired.Count} reparados por Manifold: {string.Join(", ", repaired)}");
         Assert.True(bad.Count == 0, string.Join("; ", bad));
-        Assert.True(repaired <= files.Count / 20, $"{repaired} reparadas por Manifold");
+        // Los «0 abiertos» salen de los STL tal cual salvo estos seis, que llegan con aristas sin pareja y cierra Manifold al importar.
+        Assert.Equal(["_comprados_can.stl", "_comprados_vas.stl", "can_balancin.stl", "mon_aleta.stl", "tap_emp_paleta.stl", "tap_pre_plato.stl"], repaired.Order(StringComparer.Ordinal));
     }
 
     [CoinsFact]
@@ -221,10 +223,15 @@ public class PrintedPartsTests
             Assert.Equal(solid.Volume, mesh.Volume, mesh.Volume * 1e-5);
         }
 
-        // Una malla rota: la propia comprobación la rechaza y Manifold no la toma por sólido.
+        // Una malla rota: la propia comprobación la rechaza y Manifold no la toma por sólido (no la «repara» inventando una tapa).
         var cube = Cube();
-        var broken = MechanicsImport.Checked("rota", new PartMesh(cube.Positions, cube.Triangles[..^3]));
+        var open = new PartMesh(cube.Positions, cube.Triangles[..^3]);
+        using (var solid = MeshSolid.FromTriangles(open.Positions, open.Triangles))
+            Assert.NotEqual(MeshStatus.Ok, solid.Status);
+        var broken = MechanicsImport.Checked("rota", open);
+        Assert.False(broken.Repaired);
         Assert.False(broken.Mesh.IsClosed);
+        Assert.Same(open, broken.Mesh);
     }
 
     // ---------------- M2.3: FDM

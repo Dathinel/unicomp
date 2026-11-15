@@ -25,7 +25,7 @@ public class MechanicsLibraryTests
     public void MaterialsJson_loads_every_row_of_the_design_with_a_source()
     {
         var lib = Materials();
-        string[] design = ["pla-fdm", "petg-fdm", "abs-fdm", "mdf", "triplex", "carton-corrugado-c", "carton-paja", "cartulina", "pmma", "acero-1020-hr", "acero-1045-cd",
+        string[] design = ["pla-fdm", "petg-fdm", "abs-fdm", "mdf", "triplex", "carton-corrugado-c", "carton-paja", "cartulina", "pmma", "acero-1020-hr", "acero-100cr6", "acero-1045-cd",
             "al-6061-t6", "laton-c360", "pvc-presion", "bambu-pincho", "acero-8.8", "acero-4.8", "inox-a2-70"];
         Assert.Equal(design, lib.Materials.Select(m => m.Id));
         Assert.All(lib.Materials, m =>

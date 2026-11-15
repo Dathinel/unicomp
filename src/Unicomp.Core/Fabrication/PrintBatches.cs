@@ -42,14 +42,17 @@ public static class PrintBatches
         {
             var meshes = g.ToDictionary(p => p.Id, p => Fdm.OnBed(model.MeshOf(p)!, p.Print));
             var names = g.ToDictionary(p => p.Id, p => p.Name);
+            // Como exportar.py de la maqueta: la separación ya cuenta el brim común de la tanda (el de los bordes cae en el margen de
+            // la cama); la pieza con más brim ocupa lo que le sobra por cada lado.
+            double brim = g.Min(p => p.Print?.Brim ?? 0), spacing = g.Max(p => p.Print?.Spacing ?? printer.Spacing);
             var rects = g.SelectMany(p => Enumerable.Range(1, p.Quantity).Select(k => (Name: p.Quantity == 1 ? p.Id : $"{p.Id}__{k}", Part: p.Id,
-                W: (double)meshes[p.Id].Size.X + 2, H: (double)meshes[p.Id].Size.Y + 2))).ToList();
+                W: (double)meshes[p.Id].Size.X + 2 + 2 * ((p.Print?.Brim ?? 0) - brim), H: (double)meshes[p.Id].Size.Y + 2 + 2 * ((p.Print?.Brim ?? 0) - brim)))).ToList();
             int n = 1;
             while (rects.Count > 0)
             {
                 List<(string Name, string Part, double X, double Y, bool Rotated, double W, double H)>? placed = null;
-                for (int k = rects.Count; k > 0 && placed is null; k--) placed = Shelves(rects.Take(k).ToList(), width, depth, printer.Spacing);
-                if (placed is null) throw new NestingException(rects[0].Part, $"{rects[0].Part} no cabe solo en la cama de la {printer.Name}.");
+                for (int k = rects.Count; k > 0 && placed is null; k--) placed = Shelves(rects.Take(k).ToList(), width, depth, spacing);
+                if (placed is null) throw new NestingException(rects[0].Part, $"«{names[rects[0].Part]}» no cabe en la cama de la {printer.Name} ni sin otras piezas al lado.");
                 double dx = (width - placed.Max(p => p.X + p.W)) / 2, dy = (depth - placed.Max(p => p.Y + p.H)) / 2;
                 string label = g.Key.Item2.Length > 0 ? g.Key.Item2 : g.Key.Item1;
                 if (batches.Any(b => b.Name == $"{Slug(label)}-{n}")) label += " " + g.Key.Item1;

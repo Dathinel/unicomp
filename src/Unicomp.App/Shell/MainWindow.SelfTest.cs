@@ -561,7 +561,7 @@ internal sealed partial class MainWindow
         var session = Session!;
         _autosave.Discard(null);
         int components = session.Views.Circuit.Components.Count;
-        if (!Autosave() || !File.Exists(_autosave.PathFor(null)) || Autosave())
+        if (!await AutosaveAsync() || !File.Exists(_autosave.PathFor(null)) || await AutosaveAsync())
         {
             throw new InvalidDataException($"Autoprueba: la copia de autoguardado no se escribió en {_autosave.PathFor(null)} (o se repitió sin cambios).");
         }

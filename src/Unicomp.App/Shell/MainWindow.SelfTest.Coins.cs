@@ -19,8 +19,8 @@ internal sealed partial class MainWindow
         using (var stream = File.OpenRead(path)) session.Load(stream);
         Invoke("view.mechanics");
         Refresh();
-        await Task.Delay(400);
         var view = Canvas.Mechanics;
+        await view.Ready;
         var panel = view.Panel ?? throw new InvalidDataException("Autoprueba: la pestaña Mecánica no cargó la biblioteca mecánica.");
         var model = panel.Model;
         int printed = model.Parts.Count(p => p.Kind == PartKind.Imported);
@@ -42,15 +42,17 @@ internal sealed partial class MainWindow
         var tube = model.Parts.Single(p => p.Name == "t_P1-P2_2");
         var report = view.ApplyChange(new PartChange(tube.Id, "petg-fdm"), ChangeScope.SameMaterial, "PETG impreso")
             ?? throw new InvalidDataException("Autoprueba: el cambio en cadena no corrió.");
+        await view.Ready;
         var (none, reasons) = view.ExportTo(Path.Combine(dist, "autoprueba-monedas-bloqueada"));
         session.Undo();
         Refresh();
+        await view.Ready;
         bool back = view.Panel!.Checks.All(c => !c.Blocks) && session.Views.Assembly.Mechanics.Parts.Count(p => p.MaterialId == "pla-fdm") == printed;
         if (report.Parts != printed || report.Blocking.Count == 0 || none.Count > 0 || reasons.Count == 0 || !back)
             throw new InvalidDataException($"Autoprueba: PLA → PETG cambió {report.Parts}, dejó {report.Blocking.Count} en rojo, bloqueó {reasons.Count > 0}; deshacer volvió {back}.");
 
         view.Select(session.Views.Assembly.Mechanics.Parts.Single(p => p.DefinitionId == "623-2Z").Id);
-        await Task.Delay(300);
+        await view.Ready;
         view.ShowAlternatives();
         await Task.Delay(400);
         var alternatives = view.Panel!.Alternatives(view.SelectedPart!);

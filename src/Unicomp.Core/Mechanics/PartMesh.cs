@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Collections.Concurrent;
 using System.Numerics;
 using Unicomp.Core.Cad.Kernel;
 
@@ -25,7 +26,16 @@ public sealed class PartMesh
         Positions = positions;
         Triangles = triangles;
         _props = new(Compute);
+        _stl = new(() => ToStlBody());
     }
+
+    // Lo derivado se guarda aquí (la malla es inmutable): la malla en la cama por dirección de construcción y el STL. Sin esto, cada
+    // comprobación, tanda, lista o autoguardado volvía a girar y a convertir las 234 mallas de las monedas.
+    private readonly ConcurrentDictionary<Vector3, PartMesh> _onBed = new();
+    private readonly Lazy<byte[]> _stl;
+
+    /// <summary>La malla en la cama para esa dirección de construcción (la calcula <paramref name="make"/> la primera vez).</summary>
+    internal PartMesh OnBed(Vector3 direction, Func<PartMesh, Vector3, PartMesh> make) => _onBed.GetOrAdd(direction, d => make(this, d));
 
     public float[] Positions { get; }
     public uint[] Triangles { get; }
@@ -109,9 +119,16 @@ public sealed class PartMesh
     /// <summary>STL binario (cabecera de 80 bytes, número de triángulos y 50 bytes por triángulo con su normal).</summary>
     public byte[] ToStl(string header = "Unicomp")
     {
-        var bytes = new byte[84 + 50 * TriangleCount];
+        ArgumentNullException.ThrowIfNull(header);
+        var bytes = (byte[])_stl.Value.Clone();
         var h = System.Text.Encoding.ASCII.GetBytes(header.Length > 80 ? header[..80] : header);
         h.CopyTo(bytes, 0);
+        return bytes;
+    }
+
+    private byte[] ToStlBody()
+    {
+        var bytes = new byte[84 + 50 * TriangleCount];
         BinaryPrimitives.WriteUInt32LittleEndian(bytes.AsSpan(80), (uint)TriangleCount);
         for (int t = 0; t < TriangleCount; t++)
         {

@@ -49,19 +49,21 @@ public sealed class FabricationExport(MechanicsModel model, MaterialLibrary mate
 
     public List<CheckResult> Checks() => new StrengthChecks(model, materials, commercials).Run();
 
-    /// <summary>Las razones que impiden exportar: comprobaciones en rojo y piezas que no caben en la hoja.</summary>
-    public List<string> Blockers()
+    /// <summary>Las razones que impiden exportar: comprobaciones en rojo (las de <paramref name="checks"/> si ya se corrieron) y piezas que no caben en la hoja o en la cama.</summary>
+    public List<string> Blockers(IReadOnlyList<CheckResult>? checks = null)
     {
-        var reasons = Checks().Where(c => c.Blocks).Select(c => c.Summary).ToList();
-        try
+        var reasons = (checks ?? Checks()).Where(c => c.Blocks).Select(c => c.Summary).ToList();
+        // Cada acomodo por su lado: que no quepa el láser no esconde que tampoco quepa una tanda de impresión.
+        foreach (Action nest in (ReadOnlySpan<Action>)[() => LaserBatches(), () => TemplateItems(), () => PrintBatches.Build(model)])
         {
-            _ = LaserBatches();
-            _ = TemplateItems();
-            _ = PrintBatches.Build(model);
-        }
-        catch (NestingException ex)
-        {
-            reasons.Add(ex.Message);
+            try
+            {
+                nest();
+            }
+            catch (NestingException ex)
+            {
+                reasons.Add(ex.Message);
+            }
         }
 
         return reasons;
