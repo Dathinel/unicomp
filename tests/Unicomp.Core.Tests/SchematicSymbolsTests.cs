@@ -110,9 +110,10 @@ public class SchematicSymbolsTests
         Assert.True(views.Schematic.Wires.Single(w => w.WireId == ground.Id).Gap > 0);
         Assert.Equal(2, flags.Count(f => f.Ground));
         Assert.Empty(views.PendingConnections());
-        // Acercar la resistencia vuelve a dar un cable entero.
+        // Acercar la resistencia vuelve a dar un cable entero: en línea recta y tan cerca, las dos etiquetas G34 quedarían enfrentadas.
         views.MoveSymbol(r, new Point2(32, 3));
         Assert.Equal(0, views.Schematic.Wires.Single(w => w.WireId == signal.Id).Gap);
+        Assert.DoesNotContain(new SchematicNets(views.Circuit, views.Catalog).Flags(views.Schematic), f => f.Text == "G34");
     }
 
     [Fact]

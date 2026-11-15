@@ -16,6 +16,16 @@ Una entrada por tarea: qué cambia para quien usa la app y la evidencia. El deta
 - Contención: excepciones de OCCT, accesos indebidos y falta de memoria vuelven como `KernelException` con mensaje en español; los valores no finitos o fuera de ±10 km se rechazan antes de llegar a OCCT (una extrusión con dirección NaN desbordaba la pila y tumbaba el proceso).
 - Autoprueba: línea `kernel:` en `dist\autoprueba.txt` (cubo con redondeo, STEP de ida y vuelta, booleana cronometrada y unión de Manifold desde el exe AOT).
 - Evidencia: 17 pruebas nuevas en `tests\Unicomp.Core.Tests\Cad` (cubo con redondeo 997,854 mm³, caja con agujero y redondeos contra el cálculo a mano de volumen, masa, centro, área e inercia, STEP de ida y vuelta, 1000 entradas dañadas, 8 hilos con 10 000 operaciones, dos STL de las monedas estancos tras unir y restar); `dist\Unicomp` 122,8 MB; cifras en `docs/experimentos.md` §11; licencias en `LICENCIAS.md` y `docs/legal.md`.
+### Esquema compacto de la estación (15-nov, rama `pulido/esquema`)
+
+- Con micro, los bloques ya no salen apilados en una columna: se reparten en filas en una hoja apaisada (√2), el micro a la derecha de las filas a su altura y cada desacoplo con su bloque. La estación (guía de 109 pasos) pasa de 43,6 × 66 a 42,5 × 35,3 de rejilla; antes y después en `dist\capturas-esquema`.
+- Lo que llega al micro va siempre por etiqueta, corto o largo (antes GPIO32 llegaba con cable y GPIO33 por etiqueta).
+- El conector de dos patas (J1 de la NTC, J2 de la LDR) cuelga con las patas hacia arriba debajo de las redes que une: ningún cable rodea la caja.
+- Una red sin riel ni micro se llama por el pin de su pieza de más patas («U3.CURSOR»), no «N18»; también en la tabla de conexiones.
+- El margen entre símbolos tiene una holgura de 0,01: el redondeo de float daba solape o no según dónde cayera el bloque.
+- Tras la revisión: un cable al micro corto y en línea recta vuelve a ser un cable (en `esp32-fc51` salían dos G34 cara a cara); el tramo de una etiqueta sale del nudo por donde no toque otra red ni un texto, y desde un nudo de cables, de lado (la G34 de AO ya no se apoya en DO; G33 sale a la derecha); «Ordenar» y las pruebas cuentan como solape una etiqueta que pisa otra o que toca un cable de otra red.
+- RH1 (de DO al CURSOR del KY-024) cuelga bajo M3 con dos cables, como la realimentación de un operacional, sin el par de etiquetas «M3.CURSOR». La estación queda en 41 × 35,3 y sin cruces.
+- Los números de pata de un conector girado van dentro de la caja, bajo cada pata (se leía «1 ●2 ●»). La fuente y el canal sin usar entran en el reparto (esquina de la derecha) y no alargan la hoja: `estacion-simulada` pasa de 42,5 × 47 a 50,6 × 37,6. Las pruebas de guías ponen las referencias de la guía, como la app.
 
 ### Guías versión 2 y la guía de la estación (15-nov, rama `estacion/guias`)
 

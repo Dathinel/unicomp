@@ -44,6 +44,12 @@ public static class SchematicDrawing
                 var end = s.ToWorld(p.End);
                 items.Add(new DrawDot(end, Ink.Pin, s.Reference, p.Name));
                 if (p.Label is null) continue;
+                // Pata vertical (conector girado): el rótulo va dentro del cuerpo, centrado bajo (o sobre) su pata; de lado quedaría más cerca de la vecina.
+                if (s.Turn(p.Direction) is { X: 0 } outward && !p.LabelOutside)
+                {
+                    items.Add(new DrawText(new Point2(end.X, end.Y - outward.Y * 1.0f + 0.15f), p.Label, Ink.PinLabel, 0, s.Reference));
+                    continue;
+                }
                 // El rótulo va hacia dentro del cuerpo (módulos) o hacia fuera (fuente).
                 var toRight = (end.X < s.Position.X) != p.LabelOutside;
                 items.Add(new DrawText(new Point2(end.X + (toRight ? 0.6f : -0.6f), end.Y + 0.15f), p.Label, Ink.PinLabel, toRight ? 1 : -1, s.Reference));
