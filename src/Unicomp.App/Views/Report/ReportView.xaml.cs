@@ -23,11 +23,13 @@ internal sealed partial class ReportView : UserControl
     public ReportModel Model => _model;
 
     public event Action? SaveRequested;
+    public event Action? SaveWordRequested;
 
-    public void Show(ReportModel model)
+    public void Show(ReportModel model, bool word = false)
     {
         _model = model;
         _loading = true;
+        if (word) (model.Student, model.Subject, model.Date) = ("", "", "");
         StudentBox.Text = model.Student;
         SubjectBox.Text = model.Subject;
         TitleBox.Text = model.Title;
@@ -39,6 +41,9 @@ internal sealed partial class ReportView : UserControl
         (ScopeBox.IsChecked, WarningsBox.IsChecked, GuideBox.IsChecked, NotesBoxSection.IsChecked) =
             (Has(ReportSections.Scope), Has(ReportSections.Warnings), Has(ReportSections.Guide), Has(ReportSections.Notes));
         _loading = false;
+        StudentBox.Visibility = SubjectBox.Visibility = DateBox.Visibility = word ? Visibility.Collapsed : Visibility.Visible;
+        WordFieldsHint.Visibility = word ? Visibility.Visible : Visibility.Collapsed;
+        SaveButton.Visibility = word ? Visibility.Collapsed : Visibility.Visible;
         RebuildPreview();
         bool Has(ReportSections section) => model.Sections.HasFlag(section);
     }
@@ -75,6 +80,8 @@ internal sealed partial class ReportView : UserControl
     }
 
     private void OnSave(object sender, RoutedEventArgs e) => SaveRequested?.Invoke();
+
+    private void OnSaveWord(object sender, RoutedEventArgs e) => SaveWordRequested?.Invoke();
 
     /// <summary>Las mismas secciones del HTML como elementos XAML sobre fondo blanco; las imágenes se decodifican en segundo plano.</summary>
     private void RebuildPreview()

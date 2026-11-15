@@ -37,6 +37,8 @@ public sealed class ReportModel
     public byte[]? PerspectivePng { get; set; }
     /// <summary>El marcado <c>&lt;svg&gt;</c> del esquema, incrustado tal cual (sin declaración XML).</summary>
     public string? SchematicSvg { get; set; }
+    /// <summary>Captura rasterizada del esquema para Word; Core no convierte SVG a PNG.</summary>
+    public byte[]? SchematicPng { get; set; }
     public ReportTable? Materials { get; set; }
     public ReportTable? Connections { get; set; }
     public ReportTable? Measurements { get; set; }

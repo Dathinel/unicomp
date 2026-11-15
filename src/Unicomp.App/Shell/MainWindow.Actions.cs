@@ -296,6 +296,7 @@ internal sealed partial class MainWindow
             case "file.exportBom": UiTask.Run(ExportBomAsync()); break;
             case "file.exportMeasurements": UiTask.Run(ExportMeasurementsAsync()); break;
             case "file.exportScopeCsv": UiTask.Run(ExportScopeCsvAsync()); break;
+            case "file.exportWord": OpenReport(word: true); break;
             case "file.copyBom": CopyBom(); break;
             case "file.preferences": UiTask.Run(ShowPreferencesAsync()); break;
             case "file.exit": UiTask.Run(ConfirmCloseAsync()); break;

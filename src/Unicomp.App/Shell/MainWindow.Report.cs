@@ -18,17 +18,17 @@ namespace Unicomp.App.Shell;
 /// <summary>El informe (D1): junta las capturas del montaje, el esquema en SVG, materiales, medidas, avisos y guía en el modelo que enseña la página modal y que <see cref="ReportWriter"/> vuelca a HTML autocontenido.</summary>
 internal sealed partial class MainWindow
 {
-    private void OpenReport()
+    private void OpenReport(bool word = false)
     {
         if (Session is not { } session || _pageRestriction is not null)
         {
             return;
         }
 
-        UiTask.Run(OpenReportAsync(session));
+        UiTask.Run(OpenReportAsync(session, word));
     }
 
-    private async Task OpenReportAsync(EditorSession session)
+    private async Task OpenReportAsync(EditorSession session, bool word)
     {
         var views = session.Views;
         var assembly = views.Assembly;
@@ -49,21 +49,59 @@ internal sealed partial class MainWindow
             TopViewPng = await CapturePngAsync(top, width, height),
             PerspectivePng = await CapturePngAsync(perspective, width, height),
             SchematicSvg = SvgWriter.Write(views.Circuit, views.Schematic, views.Catalog, "none"),
+            SchematicPng = word ? await CaptureReportSchematicAsync() : null,
             Materials = MaterialsTable(BillOfMaterials.Build(views.Circuit, views.Layout, views.Catalog)),
             Connections = ConnectionTable.ForReport(ConnectionTable.Build(views.Circuit, views.Layout, views.Catalog)),
-            Measurements = MeasurementsTable(assembly.Measurements),
+            Measurements = MeasurementTable.ForReport(assembly.Measurements),
             ScopeCaptures = await ScopeCapturesAsync(),
             Warnings = session.Warnings.Select(w => WarningTexts.Explain(w) is { } e ? $"{e.Title} — {e.What}" : w.Message).ToList(),
             GuideLine = session.Guide is { } guide ? $"{guide.Title}: {session.GuideProgress?.Done.Count(d => d) ?? 0} de {guide.Steps.Count} pasos cumplidos" : null,
         };
         var view = new ReportView();
-        view.Show(model);
+        view.Show(model, word);
         view.SaveRequested += () => UiTask.Run(SaveReportAsync(session, view));
+        view.SaveWordRequested += () => UiTask.Run(SaveWordReportAsync(view));
         OpenPage("Informe", view);
     }
 
-    private async Task<byte[]> CapturePngAsync(OrbitCamera camera, int width, int height) =>
-        await PngImage.EncodeAsync(Canvas.Assembly.RenderScene(width, height, camera), width, height, BitmapAlphaMode.Premultiplied);
+    private async Task<byte[]> CapturePngAsync(OrbitCamera camera, int width, int height)
+    {
+        byte[] pixels = Canvas.Assembly.RenderScene(width, height, camera);
+        int left = width, top = height, right = -1, bottom = -1;
+        for (int y = 0; y < height; y++)
+        for (int x = 0; x < width; x++)
+        {
+            if (pixels[(y * width + x) * 4 + 3] == 0) continue;
+            left = Math.Min(left, x); right = Math.Max(right, x);
+            top = Math.Min(top, y); bottom = Math.Max(bottom, y);
+        }
+        if (right >= left)
+        {
+            left = Math.Max(0, left - 16); top = Math.Max(0, top - 16);
+            right = Math.Min(width - 1, right + 16); bottom = Math.Min(height - 1, bottom + 16);
+            int croppedWidth = right - left + 1, croppedHeight = bottom - top + 1;
+            byte[] cropped = new byte[croppedWidth * croppedHeight * 4];
+            for (int y = 0; y < croppedHeight; y++)
+                Array.Copy(pixels, ((y + top) * width + left) * 4, cropped, y * croppedWidth * 4, croppedWidth * 4);
+            pixels = cropped;
+            (width, height) = (croppedWidth, croppedHeight);
+        }
+        return await PngImage.EncodeAsync(pixels, width, height, BitmapAlphaMode.Premultiplied);
+    }
+
+    private async Task<byte[]?> CaptureReportSchematicAsync()
+    {
+        var previous = Canvas.View;
+        try
+        {
+            if (previous == Services.Settings.CanvasView.Assembly) Canvas.Show(Services.Settings.CanvasView.Schematic);
+            return await Canvas.Schematic.CapturePngAsync(2);
+        }
+        finally
+        {
+            if (Canvas.View != previous) Canvas.Show(previous);
+        }
+    }
 
     /// <summary>Las capturas del osciloscopio (D2) desde su lienzo; vacío si no hay traza.</summary>
     private Task<IReadOnlyList<byte[]>> ScopeCapturesAsync() => Bench.ScopeCapturesAsync();
@@ -84,15 +122,25 @@ internal sealed partial class MainWindow
         return new ReportTable(["Componente", "Cantidad", "Valor", "Referencias"], rows);
     }
 
-    private static ReportTable MeasurementsTable(IReadOnlyList<NotedMeasurement> measurements)
+    private async Task SaveWordReportAsync(ReportView view)
     {
-        var rows = new List<IReadOnlyList<string>>();
-        foreach (var m in measurements)
+        var model = view.Model;
+        string suggested = model.Title.Length > 0 ? string.Concat(model.Title.Split(Path.GetInvalidFileNameChars())) : "informe";
+        if (await PickSaveAsync("Informe de Word (IEEE)", ".docx", suggested, _settings.Current.LastReportFolder) is not { } path) return;
+        try
         {
-            rows.Add([m.Note.Length > 0 ? m.Note : $"{m.A} — {m.B}", m.A.ToString(), m.B.ToString(), m.Text]);
+            if (model.Sections.HasFlag(ReportSections.Schematic) && model.SchematicPng is null)
+                model.SchematicPng = await CaptureReportSchematicAsync();
+            byte[] docx = DocxReportWriter.ToDocx(model);
+            await File.WriteAllBytesAsync(path, docx);
+            _settings.Current.LastReportFolder = Path.GetDirectoryName(path);
+            Notify(NotificationSeverity.Informational, "Informe de Word guardado", Path.GetFileName(path));
         }
-
-        return new ReportTable(["Etiqueta", "Punta +", "Punta −", "Lectura"], rows);
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
+        {
+            App.WriteError(ex.ToString());
+            Notify(NotificationSeverity.Error, "No se pudo guardar el informe de Word", ex.Message);
+        }
     }
 
     private async Task SaveReportAsync(EditorSession session, ReportView view)
