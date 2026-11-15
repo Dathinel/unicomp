@@ -61,6 +61,8 @@ public sealed class CaptureTests
     [InlineData(false, "--capturar", "montaje.unicomp", "salida", "--simular,5")]
     [InlineData(false, "--capturar", "montaje.unicomp", "salida", "--vista", "1,2", "--vista", "3,4")]
     [InlineData(false, "--capturar", "montaje.unicomp", "salida", "--autoprueba")]
+    [InlineData(false, "--capturar", "", "salida")]
+    [InlineData(false, "--capturar", "montaje.unicomp", " ")]
     public void Parse_says_what_is_wrong_and_keeps_the_folder_when_it_is_known(bool folderKnown, params string[] args)
     {
         var options = CaptureOptions.Parse(args, out string? error);

@@ -31,7 +31,9 @@ public sealed record CaptureOptions(string Input, string Output, float? Azimuth 
             return null;
         }
 
-        if (at + 2 >= args.Count || IsOption(args[at + 1]) || IsOption(args[at + 2]))
+        // Una ruta vacía (variable sin valor en el script que llama) haría lanzar a GetFullPath.
+        if (at + 2 >= args.Count || IsOption(args[at + 1]) || IsOption(args[at + 2])
+            || string.IsNullOrWhiteSpace(args[at + 1]) || string.IsNullOrWhiteSpace(args[at + 2]))
         {
             error = Usage;
             return null;
