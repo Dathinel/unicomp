@@ -27,7 +27,7 @@ internal sealed partial class WarningsView : UserControl, IEditorView
             return 0;
         }
 
-        var all = _services.Session.Warnings;
+        var all = _services.Session.AllWarnings;
         var shown = WarningList.Order(all, OnlyErrors.IsChecked == true);
         Empty.Text = all.Count == 0 ? "Sin avisos: el montaje está bien." : "Sin errores: solo hay avisos.";
         Empty.Visibility = shown.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -49,7 +49,7 @@ internal sealed partial class WarningsView : UserControl, IEditorView
     /// <summary>Despliega los avisos de esa pieza (el clic en su icono del 3D abre esta pestaña).</summary>
     public void Expand(string reference)
     {
-        foreach (var w in _services?.Session.Warnings ?? [])
+        foreach (var w in _services?.Session.AllWarnings ?? [])
         {
             if (w.ComponentId == reference) _expanded.Add(WarningList.Key(w));
         }

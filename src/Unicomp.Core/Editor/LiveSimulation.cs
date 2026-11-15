@@ -112,6 +112,8 @@ public sealed class LiveSimulation(ComponentCatalog catalog) : IDisposable
     private volatile bool _slow;
     private volatile SimulationSnapshot? _snapshot;
     private PinWatch[] _watches = [];
+    // Salidas de operacional que en marcha llegaron a su corriente de cortocircuito; como los PinWatch, hasta rearmar.
+    private readonly HashSet<(string Reference, string Pin)> _limited = [];
 
     /// <summary>Pin con tensión máxima: Run cuenta los pasos seguidos por encima (tres para no saltar con un pico numérico) y Peak queda retenido.</summary>
     private sealed class PinWatch(PinRef pin, int node, int ground, double max)
@@ -284,8 +286,13 @@ public sealed class LiveSimulation(ComponentCatalog catalog) : IDisposable
                 }
                 if (_meter is var (ma, mb)) Meter.Push([sim.Simulator.Voltage(ma, mb)]);
             }
+            // shortcut: el límite de corriente del operacional se mira al final de cada tramo (50 ms), no en cada paso; un pico más corto no se avisa.
+            foreach (var (reference, e) in sim.Elements)
+                if (e is OpAmp opAmp)
+                    foreach (string pin in opAmp.LimitedOutputs()) _limited.Add((reference, pin));
             return _snapshot = Capture(sim, converged) with { PinCurrents = BranchCurrents.Pins(_circuit, catalog, sim), Warnings = [.. _watches.Where(w => w.Peak is not null).Select(w =>
-                new CircuitWarning("SOBRETENSION_PIN", w.Pin.Component, $"El pin {w.Pin.Pin} de {w.Pin.Component} admite {w.Max:0.#} V y en marcha recibe {w.Peak:0.#} V", Severity.Error, w.Pin.Pin))] };
+                new CircuitWarning("SOBRETENSION_PIN", w.Pin.Component, $"El pin {w.Pin.Pin} de {w.Pin.Component} admite {w.Max:0.#} V y en marcha recibe {w.Peak:0.#} V", Severity.Error, w.Pin.Pin)),
+                .. _limited.Select(l => new CircuitWarning("SOBRECORRIENTE_SALIDA", l.Reference, $"La salida {l.Pin} de {l.Reference} llegó en marcha a su corriente de cortocircuito: el circuito le pide más de lo que da", Severity.Error, l.Pin))] };
         }
     }
 
@@ -397,6 +404,7 @@ public sealed class LiveSimulation(ComponentCatalog catalog) : IDisposable
         {
             _sim = CircuitAnalysis.Simulation(_circuit, catalog);
             Rebuilds++;
+            _limited.Clear();
             var nodes = _sim.Nodes;
             _watches = [.. _circuit.Components.SelectMany(c =>
             {

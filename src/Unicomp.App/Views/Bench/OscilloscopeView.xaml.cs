@@ -1,24 +1,27 @@
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Shapes;
 using Unicomp.App.Shell;
 using Unicomp.App.Theme;
+using Unicomp.App.Views.Bench.Logic;
 using Unicomp.App.Views.Canvas;
 using Unicomp.Core.Editor;
 using Unicomp.Core.Layout3D;
 using Unicomp.Core.Nets;
 using Windows.Foundation;
 using Windows.Graphics.Imaging;
+using Windows.System;
 
 namespace Unicomp.App.Views.Bench;
 
 /// <summary>
-/// Osciloscopio (D2): dos canales tomados de las sondas del multímetro (modo Medir), trazados sobre un Canvas con
-/// Polyline desde <see cref="LiveSimulation.Scope"/>; base de tiempo y V/div ajustables, autoescala, pausa, cursor y CSV.
-/// Se refresca con un temporizador propio (~10 fps), no con los cuadros del 3D.
+/// Osciloscopio de cuatro canales sobre <see cref="LiveSimulation.Scope"/>: cada canal con su color y su punta
+/// (<see cref="EditorSession.ScopeProbes"/>, puesta con «Sonda» y un clic en el montaje o el esquema), disparo por flanco y
+/// nivel, dos cursores con sus diferencias, tabla de medidas por canal y CSV. Se refresca con un temporizador propio (~10 fps).
 /// </summary>
 internal sealed partial class OscilloscopeView : UserControl
 {
@@ -34,27 +37,70 @@ internal sealed partial class OscilloscopeView : UserControl
     ];
     private const int HorizontalDivisions = 10;
     private const int VerticalDivisions = 8;
+    private const int Channels = LiveSimulation.ScopeChannels;
+    private static readonly int[] AllChannels = [0, 1, 2, 3];
 
+    private readonly TextBlock[] _channelText = new TextBlock[Channels];
+    private readonly Button[] _probeButtons = new Button[Channels];
+    private readonly TextBlock[,] _cells = new TextBlock[Channels + 1, 11];
+    private readonly ScopeMeasures?[] _measures = new ScopeMeasures?[Channels];
     private EditorServices? _services;
-    private DispatcherQueueTimer? _timer;
-    private Terminal? _termA;
-    private Terminal? _termB;
-    private (Terminal? A, Terminal? B, int Version) _probing;
-    private double? _cursorRatio;
-    private Line? _cursorLine;
-    private bool _visible;
-    // Lo último fotografiado del búfer (D2, revisión de bloque): la pausa dibuja el cursor sobre esta copia congelada.
-    private double[] _snapA = [];
-    private double[] _snapB = [];
+    private Microsoft.UI.Dispatching.DispatcherQueueTimer? _timer;
+    private (Terminal? A, Terminal? B, Terminal? C, Terminal? D, int Version, object? Views) _probing;
+    private bool[] _active = new bool[Channels];
+    private double[][] _snap = [[], [], [], []];
+    private int _start;
     private int _window;
+    private double _mid;
+    private double _voltsPerDiv = 1;
+    private (double T, double V)? _cursor1;
+    private (double T, double V)? _cursor2;
+    private bool _visible;
 
     public OscilloscopeView()
     {
         InitializeComponent();
         foreach (var (label, seconds) in Timebases) TimebaseBox.Items.Add(new ComboBoxItem { Content = label, Tag = seconds });
         foreach (var (label, volts) in Volts) VoltsBox.Items.Add(new ComboBoxItem { Content = label, Tag = volts });
-        ScopeCanvas.SizeChanged += (_, _) => DrawGrid();
+        TimebaseBox.SelectedIndex = 2;
+        for (int ch = 0; ch < Channels; ch++)
+        {
+            int channel = ch;
+            TriggerChannelBox.Items.Add(new ComboBoxItem { Content = $"CH{ch + 1}" });
+            var row = new Grid { ColumnSpacing = 6 };
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            row.Children.Add(new Border { Width = 12, Height = 12, Background = ThemeResources.Brush(ChannelBrush(ch)), CornerRadius = new CornerRadius(6), VerticalAlignment = VerticalAlignment.Center });
+            _channelText[ch] = new TextBlock { Style = ThemeResources.Style("LabelTextStyle"), VerticalAlignment = VerticalAlignment.Center };
+            Grid.SetColumn(_channelText[ch], 1);
+            row.Children.Add(_channelText[ch]);
+            _probeButtons[ch] = new Button { Content = "Sonda", Padding = new Thickness(8, 2, 8, 2) };
+            ToolTipService.SetToolTip(_probeButtons[ch], $"Poner la punta de CH{ch + 1}: clic en un pin o un hueco del montaje o del esquema");
+            AutomationProperties.SetName(_probeButtons[ch], $"Poner la punta del canal {ch + 1}");
+            _probeButtons[ch].Click += (_, _) => Arm(channel);
+            Grid.SetColumn(_probeButtons[ch], 2);
+            row.Children.Add(_probeButtons[ch]);
+            var clear = new Button { Content = ThemeResources.Icon("CloseIcon"), Style = ThemeResources.Style("ToolButtonStyle") };
+            ToolTipService.SetToolTip(clear, $"Quitar la punta de CH{ch + 1}");
+            AutomationProperties.SetName(clear, $"Quitar la punta del canal {ch + 1}");
+            clear.Click += (_, _) => Clear(channel);
+            Grid.SetColumn(clear, 3);
+            row.Children.Add(clear);
+            ChannelRows.Children.Add(row);
+        }
+
+        BuildMeasureTable();
+        VoltsBox.SelectedIndex = 0;
+        TriggerChannelBox.SelectedIndex = 0;
+        // Los eventos se enganchan aquí y no en el XAML: durante InitializeComponent saltarían antes de que exista la pantalla.
+        foreach (var box in new[] { TimebaseBox, VoltsBox, TriggerChannelBox, TriggerEdgeBox }) box.SelectionChanged += (_, _) => Draw();
+        TriggerLevelBox.ValueChanged += (_, _) => Draw();
+        ScopeCanvas.SizeChanged += (_, _) => Draw();
     }
+
+    private static string ChannelBrush(int channel) => $"Scope{channel + 1}Brush";
 
     public void Attach(EditorServices services)
     {
@@ -74,139 +120,156 @@ internal sealed partial class OscilloscopeView : UserControl
         set { _visible = value; if (value) Tick(); }
     }
 
-    public void Detach() { _timer?.Stop(); _services?.Session.Live.SetScopeNodes(null, null); }
+    /// <summary>La pestaña con la frecuencia del primer canal que la tenga.</summary>
+    public string TabText => ScopePanel.Tab([.. AllChannels.Where(c => _active[c]).Select(c => (c, _measures[c]))]);
 
-    private void Tick()
+    /// <summary>Medidas del canal (0..3) en el último refresco; null si no tiene sonda o traza.</summary>
+    public ScopeMeasures? Measures(int channel) => _measures[channel];
+
+    /// <summary>Base de tiempo por su texto («2 ms/div»), disparo y cursores (autoprueba y pruebas a mano).</summary>
+    public void Configure(string timebase, int triggerChannel, ScopeEdge edge, double level)
     {
-        if (!_visible || _services?.Session is not { } session) return;
+        TimebaseBox.SelectedIndex = Array.FindIndex(Timebases, t => t.Label == timebase);
+        TriggerChannelBox.SelectedIndex = triggerChannel;
+        TriggerEdgeBox.SelectedIndex = edge == ScopeEdge.Rising ? 0 : 1;
+        TriggerLevelBox.Value = level;
+    }
+
+    /// <summary>Pone los dos cursores en esos instantes (s desde el borde izquierdo) y tensiones.</summary>
+    public void SetCursors(double t1, double v1, double t2, double v2)
+    {
+        _cursor1 = (t1, v1);
+        _cursor2 = (t2, v2);
+        Draw();
+    }
+
+    /// <summary>Relee sondas y traza ahora (sin esperar al temporizador).</summary>
+    public void Tick()
+    {
+        if (_services?.Session is not { } session) return;
         var live = session.Live;
-        // Las sondas del multímetro se copian al osciloscopio: siguen grabando aunque se salga del modo Medir.
-        if (session.ProbeA is { } a) _termA = a;
-        if (session.ProbeB is { } b) _termB = b;
-        var probing = (_termA, _termB, session.Views.ElectricalVersion);
+        var probes = session.ScopeProbes;
+        // Sin sonda propia, el canal 1 sigue a la punta + del multímetro, como en la versión de dos canales.
+        Terminal?[] terminals = [probes[0] ?? session.ProbeA, probes[1], probes[2], probes[3]];
+        var probing = (terminals[0], terminals[1], terminals[2], terminals[3], session.Views.ElectricalVersion, (object?)session.Views);
         if (probing != _probing)
         {
             _probing = probing;
-            live.SetScopeNodes(NodeOf(session, _termA), NodeOf(session, _termB));
+            live.SetScopeNodes([.. terminals.Select(t => NodeOf(session, t))]);
         }
 
-        ProbeAText.Text = "CH1 " + (_termA is { } ta ? ta.ToString() : "—");
-        ProbeBText.Text = "CH2 " + (_termB is { } tb ? tb.ToString() : "—");
-        // En pausa no se relee el búfer: la traza queda congelada, pero el cursor y las escalas siguen respondiendo sobre la copia.
-        if (PauseButton.IsChecked == true)
+        var active = live.ActiveScopeChannels;
+        for (int ch = 0; ch < Channels; ch++)
         {
-            DrawCursor(session);
-            return;
+            _active[ch] = active.Contains(ch);
+            _channelText[ch].Text = $"CH{ch + 1} " + (terminals[ch] is { } t ? Describe(t) : session.ScopeArm == ch ? "elige un punto…" : "sin sonda");
+            _probeButtons[ch].Content = session.ScopeArm == ch ? "Eligiendo" : "Sonda";
         }
 
-        Draw(session);
+        if (!_visible && !session.Live.Running) return;
+        if (PauseButton.IsChecked != true)
+        {
+            _snap = live.Scope.Snapshot(AllChannels);
+            for (int ch = 0; ch < Channels; ch++) _measures[ch] = _active[ch] ? ScopePanel.Measure(_snap[ch], live.Step) : null;
+        }
+
+        if (!_visible) return;
+        FillMeasureTable();
+        Draw();
     }
+
+    private static string Describe(Terminal t) => t.Pin?.ToString() ?? t.Hole!.Value.Describe();
 
     /// <summary>Pin del nodo grabable: el pin mismo, o el primer pin de la red del hueco.</summary>
     private static int? NodeOf(EditorSession session, Terminal? terminal)
     {
         if (terminal is not { } t) return null;
         if (t.Pin is { } pin) return session.Live.Node(pin);
-        var nets = AutoPlace3D.Nets(session.Views.Circuit, session.Views.Layout, session.Views.Catalog);
-        var first = nets.PinsOf(t).FirstOrDefault();
+        var first = AutoPlace3D.Nets(session.Views.Circuit, session.Views.Layout, session.Views.Catalog).PinsOf(t).FirstOrDefault();
         return first is { } p ? session.Live.Node(p) : null;
     }
 
-    private double TimebasePerDiv => TimebaseBox.SelectedItem is ComboBoxItem { Tag: double s } ? s : 0.01;
-
-    private double EffectiveVoltsPerDiv(int window)
+    private void Arm(int channel)
     {
-        if (VoltsBox.SelectedItem is ComboBoxItem { Tag: double v } && v > 0) return v;
-        // «Auto»: el rango combinado de los dos canales en la ventana visible.
-        double min = double.MaxValue, max = double.MinValue;
-        foreach (var r in new[] { ScopeTrace.Range(_snapA, window), ScopeTrace.Range(_snapB, window) })
-        {
-            if (r is { } range) { min = Math.Min(min, range.Min); max = Math.Max(max, range.Max); }
-        }
-
-        return min > max ? 1 : ScopeTrace.VoltsPerDivision(min, max, VerticalDivisions);
+        if (_services?.Session is not { } session) return;
+        session.ArmScope(session.ScopeArm == channel ? null : channel);
+        _services.Shell.Refresh(session.ScopeArm is null ? "Sonda cancelada." : $"CH{channel + 1}: clic en el pin o el hueco que quieres ver (montaje o esquema). Esc cancela.");
+        Tick();
     }
 
-    private void Draw(EditorSession session)
+    private void Clear(int channel)
     {
-        var scope = session.Live.Scope;
-        double w = ScopeCanvas.ActualWidth, h = ScopeCanvas.ActualHeight;
-        if (w <= 0 || h <= 0) return;
-        _snapA = scope.Snapshot(0);
-        _snapB = scope.Snapshot(1);
-        _window = Math.Max(10, (int)Math.Round(TimebasePerDiv * HorizontalDivisions / session.Live.Step));
-        int n = Math.Min(_window, _snapA.Length);
-        double voltsPerDiv = EffectiveVoltsPerDiv(n);
-        // Los dos canales comparten escala y centro (la media del rango combinado).
-        double mid = 0;
-        var ra = ScopeTrace.Range(_snapA, n);
-        var rb = ScopeTrace.Range(_snapB, n);
-        if (ra is { } a && rb is { } b) mid = (Math.Min(a.Min, b.Min) + Math.Max(a.Max, b.Max)) / 2;
-        else if (ra is { } only) mid = (only.Min + only.Max) / 2;
-
-        var traces = ScopeCanvas.Children.OfType<Polyline>().ToList();
-        var channels = new[] { _snapA, _snapB };
-        for (int ch = 0; ch < 2; ch++)
-        {
-            var line = ch < traces.Count ? traces[ch] : new Polyline { Stroke = ch == 0 ? ThemeResources.Brush("AccentBrush") : ThemeResources.Brush("WarningBrush"), StrokeThickness = 1.5 };
-            line.Points.Clear();
-            // Min/max por columna (revisión de bloque): sin él, un seno rápido se dibujaba como recta al diezmar.
-            int stride = Math.Max(1, n / 1000);
-            int col = 0;
-            foreach (var (lo, hi) in ScopeTrace.MinMax(channels[ch], channels[ch].Length - n, n, stride))
-            {
-                double x = col / (double)Math.Max(1, n / stride - 1) * w;
-                col++;
-                line.Points.Add(new Point(x, Math.Clamp(h / 2 - (lo - mid) / voltsPerDiv * (h / VerticalDivisions), -h, h * 2)));
-                if (hi > lo)
-                {
-                    line.Points.Add(new Point(x, Math.Clamp(h / 2 - (hi - mid) / voltsPerDiv * (h / VerticalDivisions), -h, h * 2)));
-                }
-            }
-
-            if (ch >= traces.Count) ScopeCanvas.Children.Add(line);
-        }
-
-        DrawCursor(session);
-        double? hz = ScopeTrace.FrequencyHz(_snapA, session.Live.Step);
-        FreqText.Text = hz is { } f ? $"CH1 ≈ {(f >= 1000 ? $"{f / 1000:0.##} kHz" : $"{f:0.#} Hz")}" : "";
+        if (_services?.Session is not { } session) return;
+        session.ScopeProbes[channel] = null;
+        if (session.ScopeArm == channel) session.ArmScope(null);
+        _services.Shell.Refresh($"CH{channel + 1} sin sonda.");
+        Tick();
     }
 
-    /// <summary>Cursor vertical con lectura de t y de los dos canales sobre la última instantánea (también en pausa).</summary>
-    private void DrawCursor(EditorSession session)
-    {
-        double w = ScopeCanvas.ActualWidth, h = ScopeCanvas.ActualHeight;
-        if (w <= 0 || h <= 0) return;
-        int n = Math.Min(_window, _snapA.Length);
-        if (_cursorRatio is { } ratio && n > 0)
-        {
-            double cx = ratio * w;
-            if (_cursorLine is null)
-            {
-                _cursorLine = new Line { Stroke = ThemeResources.Brush("TextMutedBrush"), StrokeThickness = 1, StrokeDashArray = new DoubleCollection { 4, 2 } };
-                ScopeCanvas.Children.Add(_cursorLine);
-            }
+    private double SecondsPerDiv => TimebaseBox.SelectedItem is ComboBoxItem { Tag: double s } ? s : 0.002;
 
-            (_cursorLine.X1, _cursorLine.X2, _cursorLine.Y1, _cursorLine.Y2) = (cx, cx, 0, h);
-            int idx = _snapA.Length - n + (int)Math.Round(ratio * (n - 1));
-            double t = idx * session.Live.Step;
-            string ch2 = _snapB.Length > 0 ? $"{_snapB[Math.Min(idx, _snapB.Length - 1)]:0.###} V" : "—";
-            CursorText.Text = $"t = {t * 1000:0.##} ms · CH1 = {_snapA[idx]:0.###} V · CH2 = {ch2}";
-        }
-        else if (_cursorLine is not null)
-        {
-            ScopeCanvas.Children.Remove(_cursorLine);
-            _cursorLine = null;
-            CursorText.Text = "";
-        }
-    }
+    private double Step => _services?.Session.Live.Step ?? LiveSimulation.StepSeconds;
 
-    private void DrawGrid()
+    private void Draw()
     {
         ScopeCanvas.Children.Clear();
-        _cursorLine = null;
         double w = ScopeCanvas.ActualWidth, h = ScopeCanvas.ActualHeight;
         if (w <= 0 || h <= 0) return;
+        DrawGrid(w, h);
+        int length = _snap[0].Length;
+        _window = Math.Max(10, (int)Math.Round(SecondsPerDiv * HorizontalDivisions / Step));
+        int trigger = Math.Clamp(TriggerChannelBox.SelectedIndex, 0, Channels - 1);
+        var edge = TriggerEdgeBox.SelectedIndex == 1 ? ScopeEdge.Falling : ScopeEdge.Rising;
+        double level = double.IsFinite(TriggerLevelBox.Value) ? TriggerLevelBox.Value : 0;
+        _start = ScopePanel.WindowStart(_active[trigger] ? _snap[trigger] : null, edge, level, length, _window);
+        int n = Math.Min(_window, length - _start);
+
+        // Escala común a todos los canales: «Auto» encaja el rango combinado; centro en su punto medio.
+        double min = double.MaxValue, max = double.MinValue;
+        for (int ch = 0; ch < Channels; ch++)
+        {
+            if (!_active[ch] || n <= 0) continue;
+            for (int i = _start; i < _start + n; i++) { min = Math.Min(min, _snap[ch][i]); max = Math.Max(max, _snap[ch][i]); }
+        }
+
+        bool any = min <= max;
+        _mid = any ? (min + max) / 2 : 0;
+        _voltsPerDiv = VoltsBox.SelectedItem is ComboBoxItem { Tag: double v } && v > 0 ? v : any ? ScopeTrace.VoltsPerDivision(min, max, VerticalDivisions - 1) : 1;
+        AddText($"{Timebases[Math.Max(0, TimebaseBox.SelectedIndex)].Label} · {Measurement.Format(_voltsPerDiv, "V")}/div · centro {Measurement.Format(_mid, "V")}", 6, 2, "TextMutedBrush");
+        if (!any)
+        {
+            AddText("Sin traza: pon una sonda (botón Sonda y clic en un pin) y simula (F5).", 6, h / 2 - 8, "TextMutedBrush");
+            return;
+        }
+
+        for (int ch = 0; ch < Channels; ch++)
+        {
+            if (!_active[ch] || n <= 0) continue;
+            var line = new Polyline { Stroke = ThemeResources.Brush(ChannelBrush(ch)), StrokeThickness = 1.5 };
+            // Min/max por columna: diezmar por pasos convertiría un seno rápido en una recta.
+            int stride = Math.Max(1, n / 1000);
+            int columns = Math.Max(1, (n + stride - 1) / stride - 1), col = 0;
+            foreach (var (lo, hi) in ScopeTrace.MinMax(_snap[ch], _start, n, stride))
+            {
+                double x = col++ / (double)columns * w;
+                line.Points.Add(new Point(x, Y(lo, h)));
+                if (hi > lo) line.Points.Add(new Point(x, Y(hi, h)));
+            }
+
+            ScopeCanvas.Children.Add(line);
+        }
+
+        // El nivel del disparo: una raya corta en el color de su canal en el borde izquierdo.
+        double ty = Y(level, h);
+        ScopeCanvas.Children.Add(new Line { X1 = 0, X2 = 14, Y1 = ty, Y2 = ty, Stroke = ThemeResources.Brush(ChannelBrush(trigger)), StrokeThickness = 3 });
+        AddText(edge == ScopeEdge.Rising ? "T↑" : "T↓", 16, ty - 9, ChannelBrush(trigger));
+        DrawCursors(w, h);
+    }
+
+    private double Y(double volts, double h) => Math.Clamp(h / 2 - (volts - _mid) / _voltsPerDiv * (h / VerticalDivisions), -h, h * 2);
+
+    private void DrawGrid(double w, double h)
+    {
         var grid = ThemeResources.Brush("StrokeBrush");
         for (int i = 0; i <= HorizontalDivisions; i++)
             ScopeCanvas.Children.Add(new Line { X1 = w * i / HorizontalDivisions, X2 = w * i / HorizontalDivisions, Y1 = 0, Y2 = h, Stroke = grid, StrokeThickness = i == HorizontalDivisions / 2 ? 1 : 0.5 });
@@ -214,20 +277,82 @@ internal sealed partial class OscilloscopeView : UserControl
             ScopeCanvas.Children.Add(new Line { X1 = 0, X2 = w, Y1 = h * j / VerticalDivisions, Y2 = h * j / VerticalDivisions, Stroke = grid, StrokeThickness = j == VerticalDivisions / 2 ? 1 : 0.5 });
     }
 
-    private void OnScaleChanged(object sender, SelectionChangedEventArgs e) => Tick();
+    /// <summary>Los dos cursores (tiempo en vertical, tensión en horizontal) y su lectura con las diferencias.</summary>
+    private void DrawCursors(double w, double h)
+    {
+        double span = _window * Step;
+        var parts = new List<string>();
+        foreach (var (cursor, index) in new[] { (_cursor1, 1), (_cursor2, 2) })
+        {
+            if (cursor is not { } c) continue;
+            double x = c.T / span * w, y = Y(c.V, h);
+            var brush = ThemeResources.Brush(index == 1 ? "TextBrush" : "AccentBrush");
+            ScopeCanvas.Children.Add(new Line { X1 = x, X2 = x, Y1 = 0, Y2 = h, Stroke = brush, StrokeThickness = 1, StrokeDashArray = new DoubleCollection { 4, 3 } });
+            ScopeCanvas.Children.Add(new Line { X1 = 0, X2 = w, Y1 = y, Y2 = y, Stroke = brush, StrokeThickness = 1, StrokeDashArray = new DoubleCollection { 4, 3 } });
+            AddText($"C{index}", Math.Min(x + 3, w - 22), h - 18, index == 1 ? "TextBrush" : "AccentBrush");
+            parts.Add(ScopePanel.Cursor(index, c.T, c.V));
+        }
 
-    private void OnAutoscale(object sender, RoutedEventArgs e) => VoltsBox.SelectedIndex = 0; // «Auto» ya calcula en cada trazo
+        if (_cursor1 is { } a && _cursor2 is { } b) parts.Add(ScopePanel.Cursors(new ScopeCursors(a.T, b.T, a.V, b.V)));
+        CursorText.Text = parts.Count == 0 ? "Clic en la pantalla: cursor 1 · clic derecho: cursor 2 (tiempo y tensión)" : string.Join(" · ", parts);
+    }
+
+    private void AddText(string text, double x, double y, string brush)
+    {
+        var block = new TextBlock { Text = text, Style = ThemeResources.Style("CaptionTextStyle"), Foreground = ThemeResources.Brush(brush) };
+        Microsoft.UI.Xaml.Controls.Canvas.SetLeft(block, x);
+        Microsoft.UI.Xaml.Controls.Canvas.SetTop(block, y);
+        ScopeCanvas.Children.Add(block);
+    }
+
+    /// <summary>La tabla de medidas: una columna de rótulos y una por canal; se crea una vez y se rellena en cada refresco.</summary>
+    private void BuildMeasureTable()
+    {
+        for (int c = 0; c <= Channels; c++) MeasureTable.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        for (int r = 0; r <= ScopePanel.Rows.Count; r++) MeasureTable.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        for (int r = 0; r < ScopePanel.Rows.Count; r++) Place(new TextBlock { Text = ScopePanel.Rows[r], Style = ThemeResources.Style("CaptionTextStyle") }, r + 1, 0);
+        for (int ch = 0; ch < Channels; ch++)
+        {
+            Place(new TextBlock { Text = $"CH{ch + 1}", Style = ThemeResources.Style("LabelTextStyle"), Foreground = ThemeResources.Brush(ChannelBrush(ch)), FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, HorizontalAlignment = HorizontalAlignment.Right }, 0, ch + 1);
+            for (int r = 0; r < ScopePanel.Rows.Count; r++)
+            {
+                _cells[ch, r] = new TextBlock { Text = MeterReading.NoReading, Style = ThemeResources.Style("BodyTextStyle"), FontFamily = WinRT.CastExtensions.As<FontFamily>(Application.Current.Resources["MonoFontFamily"]), HorizontalAlignment = HorizontalAlignment.Right };
+                Place(_cells[ch, r], r + 1, ch + 1);
+            }
+        }
+
+        void Place(TextBlock block, int row, int column)
+        {
+            Grid.SetRow(block, row);
+            Grid.SetColumn(block, column);
+            MeasureTable.Children.Add(block);
+        }
+    }
+
+    private void FillMeasureTable()
+    {
+        for (int ch = 0; ch < Channels; ch++)
+        {
+            var column = ScopePanel.Column(_measures[ch]);
+            MeasureTable.ColumnDefinitions[ch + 1].Width = _active[ch] ? GridLength.Auto : new GridLength(0);
+            for (int r = 0; r < column.Count; r++) _cells[ch, r].Text = column[r];
+        }
+    }
 
     private void OnCanvasPressed(object sender, PointerRoutedEventArgs e)
     {
-        var p = e.GetCurrentPoint(ScopeCanvas).Position;
-        _cursorRatio = Math.Clamp(p.X / Math.Max(1, ScopeCanvas.ActualWidth), 0, 1);
-        Tick();
+        var point = e.GetCurrentPoint(ScopeCanvas);
+        double w = Math.Max(1, ScopeCanvas.ActualWidth), h = Math.Max(1, ScopeCanvas.ActualHeight);
+        var at = (Math.Clamp(point.Position.X / w, 0, 1) * _window * Step, _mid + (h / 2 - point.Position.Y) / (h / VerticalDivisions) * _voltsPerDiv);
+        bool second = point.Properties.IsRightButtonPressed || e.KeyModifiers.HasFlag(VirtualKeyModifiers.Shift);
+        if (second) _cursor2 = at; else _cursor1 = at;
+        Draw();
     }
 
     private void OnCanvasMoved(object sender, PointerRoutedEventArgs e)
     {
-        if (e.GetCurrentPoint(ScopeCanvas).Properties.IsLeftButtonPressed) OnCanvasPressed(sender, e);
+        var props = e.GetCurrentPoint(ScopeCanvas).Properties;
+        if (props.IsLeftButtonPressed || props.IsRightButtonPressed) OnCanvasPressed(sender, e);
     }
 
     private void OnExportCsv(object sender, RoutedEventArgs e) => _services?.Shell.Invoke("file.exportScopeCsv");

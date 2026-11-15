@@ -13,6 +13,7 @@ using Unicomp.App.Services.Thumbnails;
 using Unicomp.App.Services.Settings;
 using Unicomp.App.Shell;
 using Unicomp.App.Theme;
+using Unicomp.App.Views.Bench.Logic;
 using Unicomp.App.Views.Canvas.Logic;
 using Unicomp.Core.Catalog;
 using Unicomp.Core.Editor;
@@ -680,12 +681,14 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
             marks.Add((Marker(p, 0.0024f, ThemeResources.Vector("PendingColor")), Vec3.Zero));
         }
 
-        // Puntas del multímetro: roja y negra.
-        foreach (var (probe, color) in new[] { (session.ProbeA, ThemeResources.Vector("ProbePlusColor")), (session.ProbeB, ThemeResources.Vector("ProbeMinusColor")) })
+        // Puntas del multímetro (roja y negra) y de los canales del osciloscopio (sus colores, algo más grandes para verse si coinciden).
+        var probes = new List<(Terminal? Terminal, Vector4 Color, float Size)> { (session.ProbeA, ThemeResources.Vector("ProbePlusColor"), 0.0024f), (session.ProbeB, ThemeResources.Vector("ProbeMinusColor"), 0.0024f) };
+        for (int ch = 0; ch < session.ScopeProbes.Length; ch++) probes.Add((session.ScopeProbes[ch], ThemeResources.Vector($"Scope{ch + 1}Color"), 0.0030f));
+        foreach (var (probe, color, size) in probes)
         {
             if (probe is { } t && session.TerminalPosition(t) is { } q)
             {
-                marks.Add((Marker(q, 0.0024f, color), Vec3.Zero));
+                marks.Add((Marker(q, size, color), Vec3.Zero));
             }
         }
 
@@ -932,7 +935,7 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
             _services!.Shell.ShowHole(_shownHole?.Describe() ?? "");
         }
 
-        string? tip = session.HoverWarning ?? session.HoverProbe?.Text;
+        string? tip = session.HoverWarning ?? (session.HoverProbe is { } probe ? ProbeTip(session, probe) : null);
         if (tip != _tipText)
         {
             _tipText = tip;
@@ -950,6 +953,18 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
             new Point2((float)Viewport.ActualWidth, (float)Viewport.ActualHeight));
         Microsoft.UI.Xaml.Controls.Canvas.SetLeft(HoverTip, at.X);
         Microsoft.UI.Xaml.Controls.Canvas.SetTop(HoverTip, at.Y);
+    }
+
+    /// <summary>El globo de la sonda; sobre una entrada analógica de un micro, también lo que leería su ADC.</summary>
+    private static string ProbeTip(EditorSession session, Measurement probe)
+    {
+        if (session.HoverPin is not { } pin || session.Definition(pin.Component) is not { } def || def.Pins.FirstOrDefault(p => p.Matches(pin.Pin)) is not { Adc: true } adcPin
+            || session.Live.Adc(pin) is not { } adc)
+        {
+            return probe.Text;
+        }
+
+        return AdcText.Line(def, adcPin, adc) + Environment.NewLine + probe.Text;
     }
 
     private void HideHover()
@@ -1037,13 +1052,17 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
         if (Session is { } session)
         {
             if (session.MoveCursor(ray)) _dirty = true;
-            if (session.TurnHovered(steps))
+            bool cursor = e.KeyModifiers.HasFlag(Windows.System.VirtualKeyModifiers.Shift);
+            if (session.TurnHovered(steps, cursor))
             {
                 _dirty = true;
                 SyncHover();
-                if (session.HoverInteractive is { } turned)
+                if (session.HoverInteractive is { } turned && session.Definition(turned) is { } def)
                 {
-                    _services!.Shell.Hint($"{turned}: cursor al {session.PositionOf(turned):0%}.");
+                    // El inspector sigue a la rueda: su deslizador y su rótulo enseñan el valor nuevo.
+                    _services!.Shell.Refresh(def.Electrical.Sensor is { Quantity: var q } && !(cursor && def.HasCursor) && session.StimulusOf(turned) is { } value
+                        ? $"{turned}: {q.Label(value)}{(def.HasCursor ? " (Mayús+rueda: el trimmer)" : "")}."
+                        : $"{turned}: cursor al {session.PositionOf(turned):0.0%}.");
                 }
                 return;
             }

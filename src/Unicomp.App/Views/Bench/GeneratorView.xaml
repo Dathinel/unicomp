@@ -1,0 +1,35 @@
+<!--
+    Generador de señales: la señal (Signal) de una fuente del montaje, en caliente y con deshacer. A la izquierda qué fuente se
+    edita; a la derecha la forma y solo los campos que esa forma usa, o el archivo de dos columnas (tiempo, tensión).
+-->
+<UserControl
+    x:Class="Unicomp.App.Views.Bench.GeneratorView"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Grid ColumnSpacing="16">
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="240" />
+            <ColumnDefinition Width="*" />
+        </Grid.ColumnDefinitions>
+        <StackPanel Spacing="4">
+            <TextBlock Text="Fuente que hace de generador" Style="{StaticResource CaptionTextStyle}" />
+            <ComboBox x:Name="SourceBox" HorizontalAlignment="Stretch" SelectionChanged="OnSourceChanged" AutomationProperties.Name="Fuente que hace de generador" />
+            <TextBlock x:Name="SignalText" Style="{StaticResource TitleTextStyle}" TextWrapping="Wrap" />
+            <TextBlock x:Name="SourceHint" Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" TextTrimming="None"
+                       Text="Cualquier fuente del montaje (una batería, el Generador_de_senales) sirve: su salida pasa a seguir esta señal sin reiniciar la simulación." />
+        </StackPanel>
+        <StackPanel x:Name="Fields" Grid.Column="1" Spacing="6">
+            <StackPanel Orientation="Horizontal" Spacing="8">
+                <ComboBox x:Name="ShapeBox" Header="Forma" Width="140" AutomationProperties.Name="Forma de la señal" />
+                <NumberBox x:Name="AmplitudeBox" Header="Amplitud (V)" Width="110" Value="1" SmallChange="0.1" LargeChange="1" SpinButtonPlacementMode="Compact" AutomationProperties.Name="Amplitud en voltios" />
+                <NumberBox x:Name="OffsetBox" Header="Offset (V)" Width="110" Value="0" SmallChange="0.1" LargeChange="1" SpinButtonPlacementMode="Compact" AutomationProperties.Name="Offset en voltios" />
+                <NumberBox x:Name="FrequencyBox" Header="Frecuencia (Hz)" Width="120" Value="1000" Minimum="0" SmallChange="10" LargeChange="100" SpinButtonPlacementMode="Compact" AutomationProperties.Name="Frecuencia en hercios" />
+                <NumberBox x:Name="DutyBox" Header="Ciclo (%)" Width="96" Value="50" Minimum="0" Maximum="100" SmallChange="5" LargeChange="10" SpinButtonPlacementMode="Compact" AutomationProperties.Name="Ciclo de trabajo en por ciento" />
+            </StackPanel>
+            <StackPanel x:Name="FilePanel" Orientation="Horizontal" Spacing="8">
+                <Button Content="Cargar archivo…" Tag="sim.loadSignal" Click="OnActionClick" ToolTipService.ToolTip="Dos columnas: tiempo (s) y tensión (V), como los .txt de Proteus (hall_20kmh.txt)" />
+                <TextBlock x:Name="FileText" Style="{StaticResource CaptionTextStyle}" VerticalAlignment="Center" TextWrapping="Wrap" />
+            </StackPanel>
+        </StackPanel>
+    </Grid>
+</UserControl>

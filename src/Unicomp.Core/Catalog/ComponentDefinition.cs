@@ -147,9 +147,9 @@ public sealed record ComponentDefinition(
     [JsonIgnore]
     public double DefaultPosition => Electrical.Param("position", 0.5);
 
-    /// <summary>Se maneja con el ratón simulando: pulsador o interruptor (clic) y potenciómetro o trimmer (rueda).</summary>
+    /// <summary>Se maneja con el ratón simulando: pulsador o interruptor (clic), potenciómetro o trimmer (rueda) y sensor (la rueda cambia su estímulo).</summary>
     [JsonIgnore]
-    public bool IsInteractive => Electrical.Model == ElectricalModel.Switch || HasCursor;
+    public bool IsInteractive => Electrical.Model == ElectricalModel.Switch || HasCursor || Electrical.Sensor is not null;
 
     /// <summary>Familia de resistencias fijas de la biblioteca; LDR y NTC comparten el modelo Resistor, pero no son intercambiables.</summary>
     [JsonIgnore]

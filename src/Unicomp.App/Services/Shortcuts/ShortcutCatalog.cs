@@ -119,6 +119,10 @@ public static class ShortcutCatalog
         A("sim.flow", "Animar corriente", "I"),
         A("sim.sound", "Sonido"),
         A("sim.noteMeasurement", "Anotar medida"),
+        A("sim.meter", "Multímetro"),
+        A("sim.scope", "Osciloscopio"),
+        A("sim.generator", "Generador de señales"),
+        A("sim.loadSignal", "Cargar señal de archivo…"),
 
         A("guide.open", "Abrir guía…"),
         A("guide.next", "Paso siguiente", "Ctrl+→"),

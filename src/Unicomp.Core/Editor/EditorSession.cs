@@ -318,14 +318,25 @@ public sealed class EditorSession
     }
 
     /// <summary>Rueda sobre el potenciómetro bajo el ratón: cada muesca mueve el cursor su <see cref="ComponentDefinition.TurnStep"/> en caliente (sin rearmar); <see cref="CommitTurn"/> deja el giro como un solo paso de deshacer. Devuelve si había potenciómetro.</summary>
-    public bool TurnHovered(float notches)
+    /// <remarks>Sobre un sensor la rueda cambia su estímulo (<see cref="SensorDial.Turn"/>, pendiente hasta salir de la pieza); con <paramref name="cursor"/> (Mayús) gira el trimmer del sensor que lo tiene, como el KY-024.</remarks>
+    public bool TurnHovered(float notches, bool cursor = false)
     {
-        if (HoverInteractive is not { } reference || Definition(reference) is not { HasCursor: true } def) return false;
-        double position = Math.Clamp(PositionOf(reference) + notches * def.TurnStep, 0, 1);
-        _turn = (reference, position);
-        Live.SetPosition(reference, position);
+        if (HoverInteractive is not { } reference || Definition(reference) is not { } def) return false;
+        if (def.Electrical.Sensor is { } sensor && !(cursor && def.HasCursor))
+            return SetStimulus(reference, SensorDial.Turn(sensor.Quantity, StimulusOf(reference) ?? sensor.Quantity.Default, notches), commit: false);
+        return TurnTo(reference, PositionOf(reference) + notches * def.TurnStep, commit: false);
+    }
+
+    /// <summary>Lleva el cursor del potenciómetro o del trimmer a <paramref name="position"/> (0..1) en caliente; con commit deja el paso de deshacer (el deslizador del inspector lo da al soltar). Devuelve si la pieza tiene cursor.</summary>
+    public bool TurnTo(string reference, double position, bool commit = true)
+    {
+        if (Definition(reference) is not { HasCursor: true }) return false;
+        if (_turn is { } other && other.Reference != reference) CommitTurn();
+        _turn = (reference, Math.Clamp(position, 0, 1));
+        Live.SetPosition(reference, _turn.Value.Position);
         Notice = null;
         Revision++;
+        if (commit) CommitTurn();
         return true;
     }
 
@@ -491,7 +502,7 @@ public sealed class EditorSession
     private bool CanSpan(string reference) => Views.Layout.PlacementOf(reference) is { Anchor: not null } && Definition(reference) is { } def && AutoPlace3D.CanSpan(def.Footprint);
 
     /// <summary>El modelo de esa pieza, o null si la referencia no existe o el catálogo no lo reconoce: quien la usa degrada, no lanza.</summary>
-    private ComponentDefinition? Definition(string reference) =>
+    public ComponentDefinition? Definition(string reference) =>
         Views.Circuit.Components.FirstOrDefault(c => c.Reference == reference) is { } c ? _catalog.Find(c.DefinitionId) : null;
 
     private int? SpanOf(string? reference) => reference is null ? null : Views.Circuit.Component(reference).LegSpan;
@@ -603,6 +614,8 @@ public sealed class EditorSession
         BoardGhost = null;
         WireStart = null;
         ProbeA = ProbeB = null;
+        ProbeWire = null;
+        ScopeArm = null;
         Notice = null;
         Revision++;
     }
@@ -631,9 +644,11 @@ public sealed class EditorSession
         var interactive = Mode == EditorMode.Select && Pick(ray) is { } picked && Definition(picked) is { IsInteractive: true } ? picked : null;
         // Al dejar el potenciómetro, su giro cierra el paso de deshacer (si no, girar dos seguidos perdería el primero).
         if (_turn is { } turning && turning.Reference != interactive) CommitTurn();
+        if (_stimulus is { } stimulating && stimulating.Reference != interactive) CommitStimulus();
         if (interactive != HoverInteractive) { HoverInteractive = interactive; Revision++; }
         var probe = warning is null && Mode is not (EditorMode.Place or EditorMode.Move) ? ProbeUnder(ray) : null;
         if (probe != HoverProbe) { HoverProbe = probe; Revision++; }
+        if (probe is null) HoverPin = null;
         var hover = HoleAt(ray, HolePickRadius);
         // Si cabe se decide solo al cambiar de hueco o de fantasma: mira todas las patas clavadas (caro con muchas piezas).
         if (hover != HoverHole || ghostMoved)
@@ -705,8 +720,9 @@ public sealed class EditorSession
                 WireStart = null;
                 break;
             case EditorMode.Measure:
-                if (TerminalAt(ray) is not { } probe) return;
-                Probe(probe);
+                if (TerminalAt(ray) is { } probe) Probe(probe);
+                else if (ScopeArm is null && PickWire(ray) is { } wire) { ProbeWire = wire; Revision++; }
+                else return;
                 break;
             case EditorMode.Select:
                 // El icono de aviso flota sobre la pieza, fuera de su caja: pulsarlo la selecciona.
@@ -842,7 +858,7 @@ public sealed class EditorSession
     /// <summary>Un icono por componente con aviso, 6 mm sobre su caja; varios avisos de la misma pieza van en un solo texto con la severidad mayor.</summary>
     public IEnumerable<WarningIcon> WarningIcons()
     {
-        foreach (var group in Warnings.GroupBy(w => w.ComponentId))
+        foreach (var group in AllWarnings.GroupBy(w => w.ComponentId))
         {
             if (Views.Layout.PlacementOf(group.Key) is not { } p) continue;
             float top = _catalog.Find(Views.Circuit.Component(group.Key).DefinitionId)?.Bounds?.Max.Y ?? 0.01f;
@@ -853,9 +869,52 @@ public sealed class EditorSession
     /// <summary>Pone una punta del multímetro: la primera (+) y luego la segunda (−); con las dos puestas, empieza de nuevo. La usan el 3D y el esquema.</summary>
     public void Probe(Terminal terminal)
     {
+        Revision++;
+        if (ScopeArm is { } channel)
+        {
+            ScopeProbes[channel] = terminal;
+            ScopeArm = null;
+            return;
+        }
+        ProbeWire = null;
         if (ProbeA is null || ProbeB is not null) (ProbeA, ProbeB) = (terminal, null);
         else ProbeB = terminal;
     }
+
+    /// <summary>Puntas de los cuatro canales del osciloscopio (null = canal apagado); siguen puestas al cambiar de modo y se sueltan con otro montaje.</summary>
+    public Terminal?[] ScopeProbes { get; } = new Terminal?[LiveSimulation.ScopeChannels];
+
+    /// <summary>Canal que espera su punta: el próximo <see cref="Probe"/> (clic en un pin o hueco del 3D o del esquema) va a él y no al multímetro.</summary>
+    public int? ScopeArm { get; private set; }
+
+    /// <summary>Prepara el canal (0..3) para que el próximo clic de Medir le ponga la punta; null cancela.</summary>
+    public void ArmScope(int? channel)
+    {
+        if (channel is { } c) ArgumentOutOfRangeException.ThrowIfGreaterThanOrEqual((uint)c, (uint)ScopeProbes.Length, nameof(channel));
+        if (channel is not null && Mode != EditorMode.Measure) BeginMeasure();
+        ScopeArm = channel;
+        Revision++;
+    }
+
+    /// <summary>Cable del montaje que el amperímetro tiene en serie (clic sobre un cable con Medir); null si las puntas van a pines o huecos.</summary>
+    public string? ProbeWire { get; private set; }
+
+    /// <summary>
+    /// Lo que marca el multímetro en esa función según dónde estén las puntas: en A, en serie con el cable pulsado o con el pin de la
+    /// punta + si solo hay una (la corriente que entra a la pieza por él); si no, entre las dos puntas. null sin puntas suficientes.
+    /// </summary>
+    public MeterReading? Meter(MeterFunction function)
+    {
+        if (function == MeterFunction.Amps && ProbeWire is { } wire) return ReadWireAmps(wire);
+        if (function == MeterFunction.Amps && ProbeB is null && ProbeA?.Pin is { } pin) return Live.ReadAmps(pin);
+        return Read(function);
+    }
+
+    /// <summary>Avisos que solo se ven en marcha (<see cref="SimulationSnapshot.Warnings"/>): quedan hasta Reiniciar.</summary>
+    public IReadOnlyList<CircuitWarning> LiveWarnings => Live.Snapshot?.Warnings ?? [];
+
+    /// <summary>Los avisos del montaje y los de la marcha, sin repetir el mismo mensaje.</summary>
+    public IReadOnlyList<CircuitWarning> AllWarnings => LiveWarnings.Count == 0 ? Warnings : [.. Warnings.Concat(LiveWarnings.Where(w => !Warnings.Any(x => x.ComponentId == w.ComponentId && x.Code == w.Code && x.PinId == w.PinId)))];
 
     private WarningIcon? WarningIconAt(Ray ray) => WarningIcons().FirstOrDefault(w => ray.DistanceTo(w.Position) < 0.004f);
 
@@ -881,6 +940,9 @@ public sealed class EditorSession
         }
     }
 
+    /// <summary>La pata bajo el ratón cuando el globo enseña su lectura (para añadirle lo que leería el ADC de un micro); null sobre un cable o sin globo.</summary>
+    public PinRef? HoverPin { get; private set; }
+
     /// <summary>La pata o el cable bajo el rayo, con su tensión a masa y la corriente de ese tramo (<see cref="BranchCurrents"/>); null sin instantánea o sin nada debajo.</summary>
     private Measurement? ProbeUnder(Ray ray)
     {
@@ -890,11 +952,13 @@ public sealed class EditorSession
         if (TerminalAt(ray) is { Pin: { } pin })
         {
             terminal = Terminal.Of(pin);
+            HoverPin = pin;
             amps = snap.PinCurrent(pin) is double i ? Math.Abs(i) : null;
         }
         else if (PickWire(ray) is { } id)
         {
             terminal = Views.Layout.Wires.First(w => w.Id == id).A;
+            HoverPin = null;
             amps = BranchCurrents.Wires(Views.Circuit, Views.Layout, _catalog, snap.PinCurrents).TryGetValue(id, out double i) ? Math.Abs(i) : null;
         }
         else return null;
@@ -1117,6 +1181,7 @@ public sealed class EditorSession
         Select(null);
         SelectedWire = null;
         Schematic.Reset();
+        Array.Clear(ScopeProbes);
         OpenGuide(null);
         _simulated = null;
         Analyze();

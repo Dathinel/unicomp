@@ -3,34 +3,42 @@ using Unicomp.Core.Nets;
 
 namespace Unicomp.App.Views.Bench.Logic;
 
-/// <summary>Selector del multímetro (diseno.md §3.7).</summary>
-public enum MeterMode
-{
-    Volts,
-    Amps,
-    Ohms,
-}
-
-/// <summary>Textos y recorte de la lectura del multímetro según el selector, sin WinUI para poder probarlo.</summary>
+/// <summary>Textos del multímetro del banco (seis funciones del selector, pantalla, puntas y anotar), sin WinUI para poder probarlo.</summary>
 public static class MultimeterReadout
 {
-    /// <summary>La lectura grande: solo la magnitud del selector; «—» sin puntas o sin esa magnitud, y en Ω simulando dice que hay que pausar.</summary>
-    public static string Text(Measurement? reading, MeterMode mode, bool running)
-    {
-        if (reading is null) return "—";
-        string text = Select(reading, mode).Text;
-        return text.Length > 0 ? text : mode == MeterMode.Ohms && running ? "Ω: pausa la simulación" : "—";
-    }
+    /// <summary>Las posiciones del selector en su orden, con el símbolo grande, el nombre y la pista de dónde poner las puntas.</summary>
+    public static IReadOnlyList<(MeterFunction Function, string Symbol, string Key, string Name, string Hint)> Functions { get; } =
+    [
+        (MeterFunction.VoltsDc, "V⎓", "Continua", "Tensión continua", "+ y − sobre dos puntos: la media de los últimos 0,2 s."),
+        (MeterFunction.VoltsAc, "V~", "Alterna", "Tensión alterna (eficaz)", "+ y − sobre dos puntos: el valor eficaz de lo que varía."),
+        (MeterFunction.Amps, "A", "Corriente", "Corriente", "Clic en un cable (en serie con él), en una pata (lo que entra por ella) o + y − a los dos lados de una pieza."),
+        (MeterFunction.Ohms, "Ω", "Ohmios", "Resistencia", "Sin alimentación o con la simulación en pausa: + y − a los dos lados."),
+        (MeterFunction.Continuity, "•))", "Pitido", "Continuidad", "Pita por debajo de 50 Ω, como uno de mano; sin alimentación."),
+        (MeterFunction.Frequency, "Hz", "Frecuencia", "Frecuencia", "+ sobre la señal y − a masa: cuenta los cruces de su nivel medio."),
+    ];
 
-    /// <summary>Lo que se anota: la medida con solo la magnitud del selector («varias ramas» se conserva en A).</summary>
-    public static Measurement Select(Measurement reading, MeterMode mode)
+    public static string Symbol(MeterFunction function) => Functions.First(f => f.Function == function).Symbol;
+
+    public static string Name(MeterFunction function) => Functions.First(f => f.Function == function).Name;
+
+    public static string Hint(MeterFunction function) => Functions.First(f => f.Function == function).Hint;
+
+    /// <summary>La pantalla: la lectura (cuatro dígitos con unidad), «Sin red» si las puntas caen donde no hay nada y «—» sin puntas.</summary>
+    public static string Display(MeterReading? reading, bool probed) => reading?.Text ?? (probed ? "Sin red" : MeterReading.NoReading);
+
+    /// <summary>La pestaña del banco con la lectura a la vista: «Multímetro · 3,284 V»; sin lectura, solo el nombre.</summary>
+    public static string Tab(MeterReading? reading) => reading is { Value: not null } r ? $"Multímetro · {r.Text}" : "Multímetro";
+
+    /// <summary>Lo que se anota en las magnitudes de siempre (V, A, Ω); V~, Hz y continuidad van solo en el texto de la pantalla.</summary>
+    public static Measurement ToMeasurement(MeterReading reading)
     {
         ArgumentNullException.ThrowIfNull(reading);
-        return mode switch
+        return reading.Function switch
         {
-            MeterMode.Volts => new Measurement(reading.Volts, null, null),
-            MeterMode.Amps => new Measurement(null, reading.Amps, null, reading.SeveralBranches),
-            _ => new Measurement(null, null, reading.Ohms),
+            MeterFunction.VoltsDc => new Measurement(reading.Value, null, null),
+            MeterFunction.Amps => new Measurement(null, reading.Value, null),
+            MeterFunction.Ohms => new Measurement(null, null, reading.Value),
+            _ => new Measurement(null, null, null),
         };
     }
 
@@ -46,11 +54,12 @@ public static class MultimeterReadout
         _ => $"{noted} medidas anotadas",
     };
 
-    /// <summary>Pista tras anotar: «Anotada: 4,98 V (caída en R1) · 3 medidas anotadas».</summary>
-    public static string Noted(Measurement selected, string note, int total)
+    /// <summary>Pista tras anotar: «Anotada: 4,980 V (caída en R1) · 3 medidas anotadas», con lo esperado si lo pedía la guía.</summary>
+    public static string Noted(string shown, string note, int total, string? expected = null)
     {
-        ArgumentNullException.ThrowIfNull(selected);
+        ArgumentNullException.ThrowIfNull(shown);
         string label = string.IsNullOrWhiteSpace(note) ? "" : $" ({note.Trim()})";
-        return $"Anotada: {selected.Text}{label} · {Count(total)}";
+        string wanted = string.IsNullOrWhiteSpace(expected) ? "" : $", se esperaba {expected.Trim()}";
+        return $"Anotada: {shown}{label}{wanted} · {Count(total)}";
     }
 }

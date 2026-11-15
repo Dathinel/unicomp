@@ -44,6 +44,11 @@
     <Color x:Key="PendingColor">#FF991A</Color>
     <Color x:Key="ProbePlusColor">#E62626</Color>
     <Color x:Key="ProbeMinusColor">#1A1A1A</Color>
+    <!-- Dominio: los cuatro canales del osciloscopio (traza, punta en el 3D y en el esquema); el tema claro los oscurece. -->
+    <Color x:Key="Scope1Color">#F2C230</Color>
+    <Color x:Key="Scope2Color">#33C8E6</Color>
+    <Color x:Key="Scope3Color">#E64DB8</Color>
+    <Color x:Key="Scope4Color">#7B93FF</Color>
     <Color x:Key="FlowLowColor">#3366FF</Color>
     <Color x:Key="FlowHighColor">#FF4026</Color>
     <!-- Dominio: humo del LED quemado (C3); gris medio, legible sobre el lienzo oscuro. -->
@@ -113,6 +118,10 @@
     <SolidColorBrush x:Key="PendingBrush" Color="{StaticResource PendingColor}" />
     <SolidColorBrush x:Key="ProbePlusBrush" Color="{StaticResource ProbePlusColor}" />
     <SolidColorBrush x:Key="ProbeMinusBrush" Color="{StaticResource ProbeMinusColor}" />
+    <SolidColorBrush x:Key="Scope1Brush" Color="{StaticResource Scope1Color}" />
+    <SolidColorBrush x:Key="Scope2Brush" Color="{StaticResource Scope2Color}" />
+    <SolidColorBrush x:Key="Scope3Brush" Color="{StaticResource Scope3Color}" />
+    <SolidColorBrush x:Key="Scope4Brush" Color="{StaticResource Scope4Color}" />
     <SolidColorBrush x:Key="PaperBrush" Color="{StaticResource PaperColor}" />
     <SolidColorBrush x:Key="PaperInkBrush" Color="{StaticResource PaperInkColor}" />
     <SolidColorBrush x:Key="PaperInkSoftBrush" Color="{StaticResource PaperInkSoftColor}" />
