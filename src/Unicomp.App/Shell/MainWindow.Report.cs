@@ -70,7 +70,7 @@ internal sealed partial class MainWindow
     private static ReportTable MaterialsTable(BomList bom)
     {
         var rows = new List<IReadOnlyList<string>>();
-        foreach (var line in bom.Components)
+        foreach (var line in bom.Lines)
         {
             rows.Add([line.Name, line.Quantity.ToString(CultureInfo.InvariantCulture), line.Value, string.Join(" ", line.References)]);
         }

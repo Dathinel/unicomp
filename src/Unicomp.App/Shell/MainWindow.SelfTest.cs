@@ -409,7 +409,7 @@ internal sealed partial class MainWindow
             PerspectivePng = perspectivePng,
             SchematicSvg = SvgWriter.Write(views.Circuit, views.Schematic, views.Catalog, "none"),
             Materials = new ReportTable(["Componente", "Cantidad", "Valor", "Referencias"],
-                [.. bom.Components.Select(l => (IReadOnlyList<string>)[l.Name, l.Quantity.ToString(System.Globalization.CultureInfo.InvariantCulture), l.Value, string.Join(" ", l.References)])]),
+                [.. bom.Lines.Select(l => (IReadOnlyList<string>)[l.Name, l.Quantity.ToString(System.Globalization.CultureInfo.InvariantCulture), l.Value, string.Join(" ", l.References)])]),
             Measurements = new ReportTable(["Etiqueta", "Punta +", "Punta −", "Lectura"],
                 [.. views.Assembly.Measurements.Select(m => (IReadOnlyList<string>)[m.Note, m.A.ToString(), m.B.ToString(), m.Reading.Text])]),
             Warnings = [.. session.Warnings.Select(w => w.Message)],
