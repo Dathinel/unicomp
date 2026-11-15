@@ -15,8 +15,8 @@ namespace Unicomp.Core.Editor;
 public static class BranchCurrents
 {
     /// <summary>
-    /// Corriente (A) que entra al componente por cada pin. Los pines de una pieza sin elemento valen 0; los de un módulo cuyo reparto
-    /// interno no se conoce salen por Kirchhoff de su nodo cuando son la única incógnita en él, y si no, no aparecen.
+    /// Corriente (A) que entra al componente por cada pin, la que su elemento selló en ese terminal. Los pines de una pieza sin elemento
+    /// valen 0; los de un elemento que no sepa repartir la suya salen por Kirchhoff de su nodo cuando son la única incógnita en él, y si no, no aparecen.
     /// </summary>
     public static Dictionary<PinRef, double> Pins(Circuit.Circuit circuit, ComponentCatalog catalog, CircuitSimulation sim)
     {
@@ -33,6 +33,7 @@ public static class BranchCurrents
         {
             if (!sim.Terminals.TryGetValue(e, out var at)) continue;
             var terminals = e.TerminalCurrents();
+            if (terminals.Length != at.Length) continue; // un compuesto aún sin armar
             for (int k = 0; k < at.Length; k++)
             {
                 if (terminals[k] is double amps) known[at[k]] += amps;

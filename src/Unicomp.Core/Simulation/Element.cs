@@ -43,6 +43,9 @@ public abstract class Element
     /// <summary>Corriente (A) que entra al elemento por cada uno de sus nodos, en el orden de <see cref="Nodes"/>; null donde el tipo no la sabe.</summary>
     internal virtual double?[] TerminalCurrents() => Nodes.Length == 2 ? [Current, -Current] : new double?[Nodes.Length];
 
+    /// <summary>Las corrientes de terminal que un elemento apuntó al aceptar el paso, como las pide <see cref="TerminalCurrents"/>.</summary>
+    protected static double?[] Known(double[] amps) => Array.ConvertAll(amps, a => (double?)a);
+
     /// <summary>Potencia consumida (W); negativa si el elemento la entrega.</summary>
     public double Power { get; protected set; }
 

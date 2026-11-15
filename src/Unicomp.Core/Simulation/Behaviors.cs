@@ -48,6 +48,15 @@ internal sealed class Driver(int @out, int low)
 
     /// <summary>Corriente que entrega el driver al nodo Out en la solución (positiva sale del driver).</summary>
     public double Delivered(Stamper s) => _g * (_c0 + _m * (s.V(_p) - s.V(_q)) - (s.V(Out) - s.V(Low)));
+
+    /// <summary>Suma a <paramref name="amps"/> (un valor por terminal del elemento) lo que este driver hace entrar por cada uno: lo
+    /// entregado sale por <paramref name="out"/> y entra por <paramref name="low"/> o, con el consumo reinyectado, por <paramref name="feed"/>.</summary>
+    public void Terminals(Stamper s, double[] amps, int @out, int low, int feed)
+    {
+        double d = Delivered(s);
+        amps[@out] -= d;
+        amps[_feed ? feed : low] += d;
+    }
 }
 
 /// <summary>Registro de los behaviors del catálogo (electrical.behavior): cada uno estampa los elementos del modelo real
@@ -171,6 +180,7 @@ public sealed class Ldo(int @in, int gnd, int @out, double drop = 2, double nomi
     : Element(@in, gnd, @out)
 {
     private readonly Driver _out = new(@out, gnd);
+    private readonly double[] _amps = new double[3];
     private double _ieqQ;
     private const double QuiescentVolts = 0.5;
     // Recorte: 0 normal, ±1 entregando/absorbiendo limitAmps como fuente pura.
@@ -202,6 +212,13 @@ public sealed class Ldo(int @in, int gnd, int @out, double drop = 2, double nomi
     internal override void Accept(Stamper s)
     {
         double vIn = s.V(Nodes[0]) - s.V(Nodes[1]), vOut = s.V(Nodes[2]) - s.V(Nodes[1]), g = 1 / ohms;
+        // Por terminal, con lo sellado en este paso (antes de decidir el recorte del siguiente): carga IN → OUT y reposo IN → GND.
+        Array.Clear(_amps);
+        _out.Terminals(s, _amps, 2, 1, 0);
+        double rest = _ieqQ != 0 ? quiescentAmps : quiescentAmps / QuiescentVolts * vIn;
+        _amps[0] += rest + Math.Max(_limited, 0) * limitAmps;
+        _amps[1] -= rest - Math.Min(_limited, 0) * limitAmps;
+        _amps[2] -= _limited * limitAmps;
         // Se activa por la corriente realmente entregada; se mantiene mientras la no limitada seguiría por encima.
         double e = Math.Clamp(vIn - drop, 0, nominal), iEst = g * (e - vOut);
         int limited = _limited != 0
@@ -213,6 +230,8 @@ public sealed class Ldo(int @in, int gnd, int @out, double drop = 2, double nomi
         Current = iLoad + iq; // lo que entra por IN
         Power = vIn * iq + (vIn - vOut) * iLoad;
     }
+
+    internal override double?[] TerminalCurrents() => Known(_amps);
 }
 
 /// <summary>Buck ideal: OUT = min(Vset, V(IN)−1,2) detrás de su resistencia, con el mismo recorte por paso que el LDO; la
@@ -221,6 +240,7 @@ public sealed class Buck(int nIn, int nInLow, int nOut, int nOutLow, double vset
     : Element(nIn, nInLow, nOut, nOutLow)
 {
     private readonly Driver _out = new(nOut, nOutLow);
+    private readonly double[] _amps = new double[4];
     private double _ieqIn;
     private int _limited;
 
@@ -246,6 +266,13 @@ public sealed class Buck(int nIn, int nInLow, int nOut, int nOutLow, double vset
     internal override void Accept(Stamper s)
     {
         double vIn = s.V(Nodes[0]) - s.V(Nodes[1]), vOut = s.V(Nodes[2]) - s.V(Nodes[3]), g = 1 / ohms;
+        // Por terminal, con lo sellado en este paso: la entrada absorbe por IN+ y la salida entrega de OUT− a OUT+.
+        Array.Clear(_amps);
+        _out.Terminals(s, _amps, 2, 3, 3);
+        _amps[0] += _ieqIn;
+        _amps[1] -= _ieqIn;
+        _amps[2] -= _limited * limitAmps;
+        _amps[3] += _limited * limitAmps;
         double e = Math.Clamp(vIn - drop, 0, vset), iEst = g * (e - vOut);
         int limited = _limited != 0
             ? (iEst > limitAmps ? 1 : iEst < -limitAmps ? -1 : 0)
@@ -257,6 +284,8 @@ public sealed class Buck(int nIn, int nInLow, int nOut, int nOutLow, double vset
         Current = _ieqIn;
         Power = vIn * Current - vOut * iLoad;
     }
+
+    internal override double?[] TerminalCurrents() => Known(_amps);
 }
 
 /// <summary>Seis inversores con disparador Schmitt (74HC14): VT+ = 0,55·Vcc, VT− = 0,35·Vcc; salida a riel detrás de ~50 Ω.
@@ -266,6 +295,7 @@ public sealed class SchmittInverters(int vcc, int gnd, int[] ins, int[] outs, do
     private readonly Driver[] _outs = outs.Select(o => new Driver(o, gnd)).ToArray();
     // Al arrancar con las entradas en 0 la salida real es alta: coherente con el primer estado.
     private readonly bool[] _high = ins.Select(_ => true).ToArray();
+    private readonly double[] _amps = new double[2 + ins.Length + outs.Length];
 
     internal override void StampMatrix(Stamper s)
     {
@@ -283,8 +313,10 @@ public sealed class SchmittInverters(int vcc, int gnd, int[] ins, int[] outs, do
         double vccV = s.V(Nodes[0]) - s.V(Nodes[1]);
         bool changed = false;
         Current = 0;
+        Array.Clear(_amps);
         for (int i = 0; i < _outs.Length; i++)
         {
+            _outs[i].Terminals(s, _amps, 2 + ins.Length + i, 1, 0);
             double vIn = s.V(ins[i]) - s.V(Nodes[1]);
             // Inversor: en alto aguanta hasta VT+; en bajo no vuelve hasta VT− (histéresis).
             bool high = vIn < (_high[i] ? 0.55 : 0.35) * vccV;
@@ -295,6 +327,8 @@ public sealed class SchmittInverters(int vcc, int gnd, int[] ins, int[] outs, do
         Power = vccV * Current;
         if (changed) Invalidate();
     }
+
+    internal override double?[] TerminalCurrents() => Known(_amps);
 }
 
 /// <summary>Cuatro XOR (74HC86): umbral ~0,45·Vcc por entrada; salida a riel detrás de ~50 Ω. Nodos: VCC, GND.</summary>
@@ -303,6 +337,7 @@ public sealed class XorGates(int vcc, int gnd, (int A, int B, int Y)[] gates, do
     private readonly (int A, int B, int Y)[] _gates = gates;
     private readonly Driver[] _outs = gates.Select(g => new Driver(g.Y, gnd)).ToArray();
     private readonly bool[] _high = new bool[gates.Length];
+    private readonly double[] _amps = new double[2 + 3 * gates.Length];
 
     internal override void StampMatrix(Stamper s)
     {
@@ -320,8 +355,10 @@ public sealed class XorGates(int vcc, int gnd, (int A, int B, int Y)[] gates, do
         double th = 0.45 * (s.V(Nodes[0]) - s.V(Nodes[1]));
         bool changed = false;
         Current = 0;
+        Array.Clear(_amps);
         for (int i = 0; i < _gates.Length; i++)
         {
+            _outs[i].Terminals(s, _amps, 4 + 3 * i, 1, 0);
             bool a = s.V(_gates[i].A) - s.V(Nodes[1]) > th, b = s.V(_gates[i].B) - s.V(Nodes[1]) > th;
             changed |= (a ^ b) != _high[i];
             _high[i] = a ^ b;
@@ -330,6 +367,8 @@ public sealed class XorGates(int vcc, int gnd, (int A, int B, int Y)[] gates, do
         Power = (s.V(Nodes[0]) - s.V(Nodes[1])) * Current;
         if (changed) Invalidate();
     }
+
+    internal override double?[] TerminalCurrents() => Known(_amps);
 }
 
 /// <summary>Salida del optoacoplador: drena a GND con ~80 Ω cuando la entrada supera su umbral (~1,25 V tras la resistencia
@@ -353,6 +392,8 @@ public sealed class OptoSwitch(int @in, int @out, int low, double threshold = 1.
         Current = (s.V(Nodes[1]) - s.V(Nodes[2])) * g;
         Power = (s.V(Nodes[1]) - s.V(Nodes[2])) * Current;
     }
+
+    internal override double?[] TerminalCurrents() => [0, Current, -Current];
 }
 
 /// <summary>Dos canales de optoacoplador (PC817): entrada LED (Vf 1,15 V) con su resistencia serie de 68 Ω y salida que
@@ -383,6 +424,20 @@ public sealed class Optocouplers(int gnd, (int In, int Out)[] channels) : Compos
         Current = Parts.OfType<Diode>().Sum(d => d.Current);
         Power = Parts.Sum(p => p.Power);
     }
+
+    /// <summary>Por canal entra por IN la del LED y por OUT la del interruptor; las dos salen por GND.</summary>
+    internal override double?[] TerminalCurrents()
+    {
+        var amps = new double?[Nodes.Length];
+        amps[0] = 0;
+        for (int i = 0; 3 * i + 2 < Parts.Count; i++)
+        {
+            amps[1 + 2 * i] = Parts[3 * i].Current;
+            amps[2 + 2 * i] = Parts[3 * i + 2].Current;
+            amps[0] -= Parts[3 * i].Current + Parts[3 * i + 2].Current;
+        }
+        return amps;
+    }
 }
 
 public enum HBridgeStyle { Bipolar, Tb6612 }
@@ -406,6 +461,7 @@ public sealed class HBridge : Element
     private readonly byte[] _lvl;
     // Recorte por salida, elegido al aceptar el paso: limitada = fuente de corriente pura (como el LDO), no Thevenin.
     private readonly int[] _lim;
+    private readonly double[] _amps;
 
     public HBridge(int vs, int gnd, int vcc, int stby, int aux, HBridgeChannel[] channels,
         double satHi, double satLo, double ohms, double limitAmps, double inputVolts, HBridgeStyle style, double logicMinVolts = 0)
@@ -419,6 +475,7 @@ public sealed class HBridge : Element
         _outs = _outPins.Select(o => new Driver(o, gnd)).ToArray();
         _lvl = [.. Enumerable.Repeat((byte)2, _outPins.Length)];
         _lim = new int[_outPins.Length];
+        _amps = new double[Nodes.Length];
         if (aux >= 0) _auxDriver = new Driver(aux, gnd);
     }
 
@@ -464,6 +521,16 @@ public sealed class HBridge : Element
 
     internal override void Accept(Stamper s)
     {
+        // Por terminal, con lo sellado en este paso: la salida alta toma de VS, la baja vuelve por GND y las entradas no llevan nada.
+        Array.Clear(_amps);
+        for (int i = 0; i < _outs.Length; i++)
+        {
+            int o = 9 + 6 * (i / 2) + i % 2;
+            _outs[i].Terminals(s, _amps, o, 1, 0);
+            _amps[o] -= _lim[i] * _limitAmps;
+            _amps[_lim[i] > 0 ? 0 : 1] += _lim[i] * _limitAmps;
+        }
+        _auxDriver?.Terminals(s, _amps, 4, 1, 1);
         bool standby = _stby >= 0 && !High(s, _stby), changed = false;
         bool powered = _logicMinVolts <= 0 || (_vcc >= 0 && s.V(_vcc) - s.V(_gnd) >= _logicMinVolts);
         for (int i = 0; i < _channels.Length; i++)
@@ -511,6 +578,8 @@ public sealed class HBridge : Element
         Power = (s.V(_vs) - s.V(_gnd)) * _outs.Sum(d => Math.Abs(d.Delivered(s)));
         if (changed) Invalidate();
     }
+
+    internal override double?[] TerminalCurrents() => Known(_amps);
 }
 
 /// <summary>NE555: latch RS con TRIG &lt; ⅓·Vcc (o CTRL/2), THR &gt; ⅔·Vcc (o CTRL) y RESET dominante; OUT a riel (~10 Ω) y
@@ -520,6 +589,7 @@ public sealed class Timer555(int vcc, int gnd, int trig, int @out, int reset, in
 {
     private const double OutOhms = 10, DisOhms = 15, ResetPullup = 100e3, ResetVolts = 0.7;
     private readonly Driver _out = new(@out, gnd), _dis = new(dis, gnd);
+    private readonly double[] _amps = new double[8];
     private bool _set;
 
     public bool OutputHigh => _set;
@@ -547,6 +617,13 @@ public sealed class Timer555(int vcc, int gnd, int trig, int @out, int reset, in
 
     internal override void Accept(Stamper s)
     {
+        // Por terminal: la salida alta toma de VCC, la baja y DIS vuelven por GND, RESET lleva su pull-up y las demás entradas nada.
+        Array.Clear(_amps);
+        _out.Terminals(s, _amps, 3, 1, 0);
+        _dis.Terminals(s, _amps, 7, 1, 1);
+        double pull = (s.V(Nodes[4]) - s.V(Nodes[0])) / ResetPullup;
+        _amps[4] += pull;
+        _amps[0] -= pull;
         var (hi, lo) = Thresholds(s);
         bool set;
         if (s.V(Nodes[4]) - s.V(Nodes[1]) < ResetVolts) set = false;      // RESET domina
@@ -557,6 +634,8 @@ public sealed class Timer555(int vcc, int gnd, int trig, int @out, int reset, in
         Current = _out.Delivered(s) + _dis.Delivered(s);
         Power = (s.V(Nodes[0]) - s.V(Nodes[1])) * Math.Abs(Current);
     }
+
+    internal override double?[] TerminalCurrents() => Known(_amps);
 }
 
 /// <summary>Etapa de entrada del op-amp: transconductancia i = gm·(V(p)−V(q)) con la diferencial saturada a ±Vsat, como el
@@ -589,6 +668,7 @@ public sealed class OpAmpGm(int from, int to, int p, int q, double gm, double vS
 public sealed class OpAmpOut(int @out, int low, int sense, int hi, double dropHi, double dropLo, double ohms) : Element(@out, low, sense, hi)
 {
     private readonly Driver _out = new(@out, low);
+    private readonly double[] _amps = new double[4];
     internal override bool IsNonlinear => true;
 
     internal override void StampMatrix(Stamper s)
@@ -607,7 +687,11 @@ public sealed class OpAmpOut(int @out, int low, int sense, int hi, double dropHi
     {
         Current = _out.Delivered(s);
         Power = (s.V(Nodes[0]) - s.V(Nodes[1])) * Current;
+        Array.Clear(_amps);
+        _out.Terminals(s, _amps, 0, 1, 3);
     }
+
+    internal override double?[] TerminalCurrents() => Known(_amps);
 }
 
 /// <summary>Op-amp doble (LM358, MCP6002): por canal, fuente de corriente gm·(V+−V−) sobre R‖C (ganancia Avol = gm·R y polo
@@ -646,6 +730,11 @@ public sealed class OpAmp : Composite
         Power = Parts.Sum(p => p.Power);
     }
 
-    // Las entradas no llevan corriente; la salida y la alimentación no se reparten desde fuera.
-    internal override double?[] TerminalCurrents() => [0, 0, null, 0, 0, null, null, null];
+    /// <summary>Las entradas no llevan corriente; cada salida entrega lo suyo, que entra por VCC al excitar y vuelve por GND al absorber.</summary>
+    internal override double?[] TerminalCurrents()
+    {
+        if (Parts.Count == 0) return base.TerminalCurrents();
+        double?[] a = Parts[3].TerminalCurrents(), b = Parts[7].TerminalCurrents();
+        return [0, 0, a[0], 0, 0, b[0], a[3] + b[3], a[1] + b[1]];
+    }
 }

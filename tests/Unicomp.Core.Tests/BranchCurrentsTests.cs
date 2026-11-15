@@ -120,6 +120,86 @@ public class BranchCurrentsTests
         }
     }
 
+    /// <summary>Todos los pines tienen corriente y en cada nodo suman cero.</summary>
+    private static void Kirchhoff(Circuit.Circuit circuit, SimulationSnapshot snap)
+    {
+        var pins = circuit.Components.SelectMany(c => Exported.Get(c.DefinitionId).Pins.Select(p => new PinRef(c.Reference, p.Name))).ToList();
+        Assert.All(pins, p => Assert.True(snap.PinCurrent(p) is not null, $"{p} sin corriente"));
+        foreach (var node in pins.GroupBy(p => snap.Nodes.Node(p)))
+            Assert.True(Math.Abs(node.Sum(p => snap.PinCurrent(p)!.Value)) < 1e-7, $"nodo de {node.First()}: suma {node.Sum(p => snap.PinCurrent(p)!.Value)}");
+    }
+
+    [Fact]
+    public void Un_modulo_con_dos_pines_en_la_misma_red_da_la_corriente_de_cada_uno_y_de_sus_cables()
+    {
+        // NE555 con 8 y 4 cada uno al positivo y la salida alta sobre 330 Ω: la carga entra por el 8 y RESET no lleva nada.
+        var c555 = SpiceExportTests.Montar(["V1 Fuente_12V_5A", "U1 NE555", "R1 Resistencia_330"],
+            "V1.+V1 U1.8", "V1.+V1 U1.4", "U1.2 U1.6", "U1.2 V1.-V1", "U1.1 V1.-V1", "U1.3 R1.1", "R1.2 V1.-V1");
+        var (snap, wires) = Resolver(c555, Exported);
+        double load = snap.PinCurrent(new("R1", "1"))!.Value;
+        Assert.Equal(12.0 / 340, load, 6);
+        Assert.Equal(load, wires["w1"], 9);
+        Assert.Equal(0, wires["w2"], 9);
+        Assert.Equal(load, snap.PinCurrent(new("U1", "8"))!.Value, 9);
+        Assert.Equal(-load, snap.PinCurrent(new("U1", "3"))!.Value, 9);
+        Assert.Equal(0, snap.PinCurrent(new("U1", "2"))!.Value, 12);
+        Kirchhoff(c555, snap);
+
+        // L293D con EN e IN1 al positivo, IN2 a masa y sus cuatro masas al negativo: la carga entra por VS (8) y vuelve por masa.
+        var c293 = SpiceExportTests.Montar(["V1 Fuente_12V_5A 5", "U1 L293D", "R1 Resistencia_330"],
+            "V1.+V1 U1.8", "V1.+V1 U1.16", "V1.+V1 U1.1", "V1.+V1 U1.2", "V1.-V1 U1.7",
+            "V1.-V1 U1.4", "V1.-V1 U1.5", "V1.-V1 U1.12", "V1.-V1 U1.13", "U1.3 R1.1", "R1.2 U1.6");
+        (snap, wires) = Resolver(c293, Exported);
+        load = snap.PinCurrent(new("R1", "1"))!.Value;
+        Assert.True(load > 5e-3);
+        Assert.Equal(load, wires["w1"], 9);
+        Assert.Equal(0, wires["w2"], 9);
+        Assert.Equal(0, wires["w3"], 9);
+        Assert.Equal(-load, wires["w6"] + wires["w7"] + wires["w8"] + wires["w9"], 9);
+        Kirchhoff(c293, snap);
+
+        // Fuente, buck y LM358 de seguidor: el cable de OUT+ al pin 8 lleva lo que el op-amp entrega a su carga.
+        var buck = SpiceExportTests.Montar(["V1 Fuente_12V_5A", "U1 Buck_LM2596", "U2 LM358", "R1 Resistencia_1k", "R2 Resistencia_1k", "R3 Resistencia_330"],
+            "V1.+V1 U1.IN+", "V1.-V1 U1.IN-", "U1.OUT+ U2.8", "U1.OUT- U2.4", "U1.OUT+ R1.1", "R1.2 R2.1", "R2.2 U1.OUT-", "R1.2 U2.3",
+            "U2.2 U2.1", "U2.1 R3.1", "R3.2 U1.OUT-", "U2.5 U1.OUT-", "U2.6 U1.OUT-");
+        (snap, wires) = Resolver(buck, Exported);
+        load = snap.PinCurrent(new("R3", "1"))!.Value;
+        Assert.Equal(2.5 / 330, load, 4);
+        Assert.Equal(load, wires["w3"], 9);
+        Assert.Equal(0, wires["w4"], 6);
+        Assert.True(snap.PinCurrent(new("U1", "IN+"))!.Value > load / 2);
+        Kirchhoff(buck, snap);
+    }
+
+    [Fact]
+    public void Los_demas_modulos_tambien_reparten_su_corriente_entre_sus_pines()
+    {
+        // 7805 que alimenta un 74HC14 con una salida alta sobre 1 kΩ.
+        var c = SpiceExportTests.Montar(["V1 Fuente_12V_5A", "U1 Regulador_7805", "U2 74HC14", "R1 Resistencia_1k"],
+            "V1.+V1 U1.IN", "V1.-V1 U1.GND", "U1.OUT U2.14", "V1.-V1 U2.7", "U2.1 V1.-V1", "U2.2 R1.1", "R1.2 V1.-V1");
+        var (snap, wires) = Resolver(c, Exported);
+        Assert.Equal(5.0 / 1050, snap.PinCurrent(new("R1", "1"))!.Value, 4);
+        Assert.Equal(snap.PinCurrent(new("R1", "1"))!.Value, wires["w3"], 9);
+        Kirchhoff(c, snap);
+
+        // L298N: la carga entre OUT1 y OUT2 y otra en su salida auxiliar de 5 V.
+        c = SpiceExportTests.Montar(["V1 Fuente_12V_5A", "U1 L298N", "R1 Resistencia_330", "R2 Resistencia_1k"],
+            "V1.+V1 U1.12V", "V1.-V1 U1.GND", "U1.5V U1.ENA", "U1.5V U1.IN1", "U1.IN2 V1.-V1", "U1.OUT1 R1.1", "R1.2 U1.OUT2", "U1.5V R2.1", "R2.2 V1.-V1");
+        (snap, _) = Resolver(c, Exported);
+        Assert.True(snap.PinCurrent(new("R1", "1"))!.Value > 0.02);
+        Assert.Equal(-snap.PinCurrent(new("R2", "1"))!.Value, snap.PinCurrent(new("U1", "5V"))!.Value, 9);
+        Kirchhoff(c, snap);
+
+        // Optoacoplador y LED RGB.
+        c = SpiceExportTests.Montar(["V1 Fuente_12V_5A 5", "U1 PC817_x2", "R1 Resistencia_330", "R2 Resistencia_1k", "D1 LED_RGB_5mm", "R3 Resistencia_330", "R4 Resistencia_330"],
+            "V1.+V1 R1.1 R2.1 R3.1 R4.1", "R1.2 U1.IN1", "R2.2 U1.OUT1", "V1.-V1 U1.GND D1.C", "R3.2 D1.R", "R4.2 D1.B");
+        (snap, _) = Resolver(c, Exported);
+        Assert.Equal(snap.PinCurrent(new("R2", "1"))!.Value, snap.PinCurrent(new("U1", "OUT1"))!.Value, 9);
+        Assert.True(snap.PinCurrent(new("U1", "OUT1"))!.Value > 4e-3);
+        Assert.Equal(snap.PinCurrent(new("R3", "1"))!.Value, snap.PinCurrent(new("D1", "R"))!.Value, 9);
+        Kirchhoff(c, snap);
+    }
+
     [Fact]
     public void La_estacion_cumple_Kirchhoff_en_transistores_potenciometro_y_en_los_pines_del_LM358()
     {
@@ -132,7 +212,7 @@ public class BranchCurrentsTests
         Assert.True(I("Q5", "C") > 1e-3);
         // Potenciómetro: lo que entra por 1 sale por el cursor y por 3.
         Assert.Equal(0, I("RV1", "1") + I("RV1", "2") + I("RV1", "3"), 12);
-        // El op-amp no reparte su corriente por dentro: sus entradas no llevan nada y la salida y la alimentación salen de Kirchhoff en su nodo.
+        // El op-amp: sus entradas no llevan nada, la salida entrega la de su carga y esa corriente entra por la alimentación.
         Assert.Equal(0, I("U1", "3"), 12);
         Assert.Equal(0, I("U1", "6"), 12);
         Assert.Equal(-(I("RT4", "2") + I("RD1", "1")), I("U1", "1"), 9);
