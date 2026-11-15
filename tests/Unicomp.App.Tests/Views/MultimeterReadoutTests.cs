@@ -9,6 +9,15 @@ namespace Unicomp.App.Tests.Views;
 public sealed class MultimeterReadoutTests
 {
     [Fact]
+    public void The_step_note_never_overwrites_what_the_student_wrote()
+    {
+        Assert.Equal("Mide RT1", MultimeterReadout.NoteText("", null, "Mide RT1"));
+        Assert.Equal("Mide RT2", MultimeterReadout.NoteText("Mide RT1", "Mide RT1", "Mide RT2"));
+        Assert.Equal("mi nota", MultimeterReadout.NoteText("mi nota", "Mide RT1", "Mide RT2"));
+        Assert.Equal("", MultimeterReadout.NoteText("Mide RT1", "Mide RT1", null));
+        Assert.Equal("mi nota", MultimeterReadout.NoteText("mi nota", "Mide RT1", null));
+    }
+    [Fact]
     public void The_selector_has_the_six_functions_in_order_with_their_symbols()
     {
         Assert.Equal(Enum.GetValues<MeterFunction>(), MultimeterReadout.Functions.Select(f => f.Function));
