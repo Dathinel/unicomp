@@ -224,6 +224,8 @@ public class CatalogJsonTests
         Assert.Null(lm393.Electrical.Behavior);
         // El header 2x4 del E01 pondría en corto sus dos filas en la protoboard: no lleva huella. Los demás machos hacia abajo, sí.
         Assert.Null(Catalog.Get("E01-ML01DP5").Footprint);
+        // El KY-024 va cableado en el mástil y su pad CURSOR no entra en ningún hueco: sin huella a propósito (electrico.json), no por la mezcla de macho y pad.
+        Assert.Null(Catalog.Get("KY-024").Footprint);
         Assert.All(new[] { "AHT20_BMP280", "NodeMCU_32S", "Header_macho_1x2", "Header_macho_1x4", "LDR_GL5528", "LM393" }, id => Assert.NotNull(Catalog.Get(id).Footprint));
         // El NodeMCU-32S es más estrecho que el DevKit de 38: hileras a 22,86 mm (7 filas con el canal) en vez de 25,4 (8).
         Assert.Equal(7, Catalog.Get("NodeMCU_32S").Footprint!.Pins.Single(p => p.Pin == "CLK").RowOffset);

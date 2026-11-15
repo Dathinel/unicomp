@@ -128,7 +128,7 @@
  "DHT11": {"aliases": ["temperatura", "humedad", "DHT"], "model": "Module", "pins": {"VCC": {"role": "PowerIn", "maxVoltage": 5.5}, "DATA": {"role": "Bidirectional", "maxVoltage": 5.5}, "GND": {"role": "Ground"}, "NC": {"role": "Passive"}}},
  "Bateria_9V_clip": {"aliases": ["batería", "pila", "9V"], "model": "Supply", "value": 9, "pins": {"VCC": {"role": "PowerOut", "nominalVoltage": 9, "maxVoltage": null}, "GND": {"role": "Ground"}}},
 
- "KY-024": {"aliases": ["hall", "hall lineal", "49E", "imán", "magnético", "anemómetro", "comparador"], "model": "Module", "maxVoltage": 5.5,
+ "KY-024": {"aliases": ["hall", "hall lineal", "49E", "imán", "magnético", "anemómetro", "comparador"], "model": "Module", "maxVoltage": 5.5, "footprint": null,
   "pins": {"+": {"role": "PowerIn", "maxVoltage": 5.5, "aliases": ["VCC"]}, "G": {"role": "Ground", "aliases": ["GND"]}, "AO": {"role": "Output", "aliases": ["A0"]}, "DO": {"role": "Output", "aliases": ["D0"]}, "CURSOR": {"role": "Passive", "aliases": ["WIP"]}}},
  "AHT20_BMP280": {"aliases": ["temperatura", "humedad", "presión", "barómetro", "AHT20", "BMP280", "I2C"], "model": "Module", "maxVoltage": 3.6,
   "pins": {"VDD": {"role": "PowerIn", "maxVoltage": 3.6, "aliases": ["VIN", "VCC"]}, "re:^(SDA|SCL)$": {"role": "Bidirectional", "maxVoltage": 3.6}}},
