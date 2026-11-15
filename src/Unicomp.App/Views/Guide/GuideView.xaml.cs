@@ -133,7 +133,8 @@ internal sealed partial class GuideView : UserControl, IEditorView
                 {
                     _measuring = session.GuideStep;
                     var value = session.GuideMeasure();
-                    _services!.Shell.Refresh(value is null ? session.Notice ?? "Falta colocar la pieza de una de las puntas." : $"Lectura: {value.Text}.");
+                    _services!.Shell.ExpectMeasurement(GuidePanel.Expected(step), step.Text, step.Function);
+                    _services.Shell.Refresh(value is null ? session.Notice ?? "Falta colocar la pieza de una de las puntas." : $"Lectura: {value.Text}.");
                 };
                 Current.Children.Add(Buttoned(measure, reading));
                 _reading = reading;

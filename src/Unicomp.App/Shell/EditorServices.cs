@@ -20,6 +20,9 @@ internal interface IShellHost
     /// <summary>El hueco bajo el ratón en la barra de estado («Fila c · columna 12»); vacío al salir del lienzo.</summary>
     void ShowHole(string text);
 
+    /// <summary>Lo que pide el paso «medir» de la guía en el banco: la pantalla lo enseña y «Anotar medida» lo guarda con la lectura y esa etiqueta.</summary>
+    void ExpectMeasurement(string expected, string note, MeterFunction? function);
+
     /// <summary>Un aviso de la app en el InfoBar único (no se pudo abrir, ajustes dañados…) con uno o dos botones opcionales; sin botón se cierra solo.</summary>
     void Notify(NotificationSeverity severity, string title, string message, NotificationAction? action = null, NotificationAction? secondary = null);
 

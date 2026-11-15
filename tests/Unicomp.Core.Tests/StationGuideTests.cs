@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.RegularExpressions;
 using Unicomp.Core.Circuit;
 using Unicomp.Core.Editor;
 using Unicomp.Core.Guides;
@@ -18,12 +19,12 @@ public class StationGuideTests(ITestOutputHelper output)
 {
     private static string GuidePath => Path.Combine(StudentTestSupport.Root, "guias", "estacion-meteorologica.json");
 
-    // Las redes de manual_armado/layout.js (NETS) con los nombres de pin de Unicomp; CE1 (100 µF) no está en el catálogo.
+    // Las redes de manual_armado/layout.js (NETS) con los nombres de pin de Unicomp.
     private static readonly Dictionary<string, string[]> LayoutNets = new(StringComparer.Ordinal)
     {
         ["5V"] = ["M1.5V", "U1.8", "CD1.1"],
-        ["3V3"] = ["M1.3V3", "RT2.2", "RM1.2", "RL2.2", "J1.1", "NTC1.1", "J3.1", "M3.+", "J4.1", "M2.VDD", "M4.VCC", "CE2.1"],
-        ["GND"] = ["M1.GND", "M1.GND_2", "U1.4", "CD1.2", "RT1.2", "RT3.2", "RD2.2", "CF1.2", "RL1.2", "RD4.2", "CF2.2", "RM2.2", "J3.2", "M3.G", "J4.2", "M2.GND", "M4.GND", "CE2.2"],
+        ["3V3"] = ["M1.3V3", "RT2.2", "RM1.2", "RL2.2", "J1.1", "NTC1.1", "J3.1", "M3.+", "J4.1", "M2.VDD", "M4.VCC", "CE1.+", "CE2.1"],
+        ["GND"] = ["M1.GND", "M1.GND_2", "U1.4", "CD1.2", "RT1.2", "RT3.2", "RD2.2", "CF1.2", "RL1.2", "RD4.2", "CF2.2", "RM2.2", "J3.2", "M3.G", "J4.2", "M2.GND", "M4.GND", "CE1.-", "CE2.2"],
         ["VNTC"] = ["U1.3", "RT1.1", "J1.2", "NTC1.2"],
         ["NA"] = ["U1.2", "RT2.1", "RT3.1", "RT4.2"],
         ["OUTA"] = ["U1.1", "RT4.1", "RD1.1"],
@@ -53,6 +54,39 @@ public class StationGuideTests(ITestOutputHelper output)
         Assert.Equal(2, guide.Version);
         Assert.Equal(9, guide.Steps.Count(s => s.Stage is not null));
         Assert.All(guide.Steps.Where(s => s.Stage is not null).Skip(1), s => Assert.True(guide.Steps.Take(guide.Steps.IndexOf(s)).Last().Kind is GuideStepKind.Measure or GuideStepKind.Check or GuideStepKind.Set, $"«{s.Stage}» empieza sin cerrar la anterior."));
+    }
+
+    /// <summary>
+    /// La guía y el manual web dicen la misma letra para el mismo hueco (la de la serigrafía de Protoboard_830: a junto a los rieles de abajo):
+    /// cada pieza y cada cable en los mismos huecos que layout.js. Los rieles no cuentan: el manual los numera por la columna más cercana.
+    /// </summary>
+    [StationLayoutFact]
+    public void The_station_guide_uses_the_same_holes_as_the_web_manual()
+    {
+        string layout = File.ReadAllText(StationLayoutFactAttribute.LayoutPath);
+        var guide = GuideJson.ReadFile(GuidePath);
+        static bool OnStrip(string hole) => Regex.IsMatch(hole, "^[a-j][0-9]+$");
+
+        var manual = new Dictionary<string, string[]>(StringComparer.Ordinal);
+        foreach (Match m in Regex.Matches(layout, @"\b[RCJ]\('(\w+)'[^\n]*?\)"))
+        {
+            manual[m.Groups[1].Value] = [.. Regex.Matches(m.Value, "'([a-j][0-9]+)'").Select(h => h.Groups[1].Value)];
+        }
+
+        manual["U1"] = ["e" + Regex.Match(layout, @"dip\('U1', 8, (\d+)").Groups[1].Value];
+        var places = guide.Steps.Where(s => s.Kind == GuideStepKind.Place && s.SuggestedHole is not null).ToList();
+        Assert.Equal(20, places.Count);
+        foreach (var place in places)
+        {
+            Assert.True(manual.TryGetValue(place.Reference!, out var holes), $"{place.Reference} no está en layout.js.");
+            Assert.Equal(holes[0], place.SuggestedHole);
+            if (place.EndHole is { } end && OnStrip(end)) Assert.Contains(end, holes);
+        }
+
+        static List<string> StripEnds(IEnumerable<string> ends) => [.. ends.Where(OnStrip).Order(StringComparer.Ordinal)];
+        var manualWires = Regex.Matches(layout, @"\bW\('\w+', '\w+', '([^']+)', '([^']+)'").SelectMany(m => new[] { m.Groups[1].Value, m.Groups[2].Value });
+        var guideWires = guide.Steps.Where(s => s.Kind == GuideStepKind.Connect).SelectMany(s => new[] { s.From!, s.To! });
+        Assert.Equal(StripEnds(manualWires), StripEnds(guideWires));
     }
 
     [Fact]
@@ -127,5 +161,16 @@ public class StationGuideTests(ITestOutputHelper output)
         // Nada más cableado: todo pin con cable es de alguna de esas redes.
         var listed = LayoutNets.Values.SelectMany(p => p).Select(GuideStep.ParsePin).ToHashSet();
         Assert.All(session.Views.Circuit.Wires.SelectMany(w => new[] { w.A, w.B }), p => Assert.Contains(p, listed));
+    }
+}
+
+/// <summary>Solo donde está el manual web de la estación (fuera del repositorio, como los modelos de ngspice).</summary>
+internal sealed class StationLayoutFactAttribute : FactAttribute
+{
+    public const string LayoutPath = @"D:\cosas uni\Sensores\estacion_meteorologica\manual_armado\layout.js";
+
+    public StationLayoutFactAttribute()
+    {
+        if (!File.Exists(LayoutPath)) Skip = $"no está {LayoutPath}";
     }
 }

@@ -4,6 +4,12 @@
 
 Una entrada por tarea: qué cambia para quien usa la app y la evidencia. El detalle de clases está en el historial de git y el diseño en `docs/diseno.md`.
 
+### Letras de fila y piezas de la guía de la estación (15-nov, rama `pulido/filas`)
+
+- Las letras de fila eran distintas en la guía y en el manual web (`manual_armado`): la f28 del manual era la e28 de Unicomp. Manda la serigrafía de `Protoboard_830.blend` (`_mejoras_C1.py`: a–e en −y, f–j en +y, columna 1 en −x; vista desde arriba, la j queda arriba y la a abajo, junto a los rieles de 3V3), que es lo que Unicomp ya hacía en `Breadboard` y en los rótulos del 3D; se corrigió el manual (`layout.js` e `index.html`: huecos, mapa, dibujo 3D y textos), `node layout.js` en verde. Nueva prueba `The_station_guide_uses_the_same_holes_as_the_web_manual`: las 20 piezas clavadas y los extremos de cable en tiras, iguales en la guía y en `layout.js` (se omite si no está el manual).
+- Guía de la estación: las 13 resistencias son `Resistencia_metalica_1pct` (5 bandas, azul) con su valor y CE1 (100 µF) va con `Electrolitico_100uF` soldado en el E01 (+ a VCC, − a GND): 112 pasos. El extracto de pruebas pasa a 55 piezas.
+- «Medir» del panel Guía deja lo esperado en el banco (`Bench.Expect`): «Anotar medida» guarda la lectura con lo esperado y el texto del paso.
+
 ### Guías versión 2 y la guía de la estación (15-nov, rama `estacion/guias`)
 
 - `guia.json` versión 2 (la 1 sigue valiendo): `value` (una de 10k ya no cumple donde va 5,6k), `endHole` (separación de patas), `table` (pieza suelta en la mesa, mm), huecos en Connect y Measure, etapas (`stage`) con su Check, `optional`, y los pasos `Measure` (multímetro u osciloscopio, esperado ± tolerancia, la lectura se anota sola), `Set` (estímulo, cursor, interruptor o señal) e `Info`. Dos piezas iguales ya no cruzan referencias (`GuideV2Tests`).

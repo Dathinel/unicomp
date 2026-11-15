@@ -47,6 +47,7 @@ public sealed class GuidePanelTests
 
         var measure = new GuideStep(GuideStepKind.Measure, "x", From: "R1.2", To: "bot-10", Function: Unicomp.Core.Editor.MeterFunction.VoltsDc, Expected: 0.5444, Tolerance: 0.005);
         Assert.Equal("Multímetro en V⎓: punta roja en R3.2 (R1), negra en el hueco bot-10. Esperado 544,4 mV ± 5,000 mV.", GuidePanel.MeasureText(measure, Progress));
+        Assert.Equal("544,4 mV ± 5,000 mV", GuidePanel.Expected(measure));
         Assert.Equal("Sin lectura: pulsa «Medir».", GuidePanel.ReadingText(measure, null));
         Assert.Equal("Lectura 545,0 mV: dentro de lo esperado.", GuidePanel.ReadingText(measure, 0.545));
         Assert.StartsWith("Lectura 600,0 mV: fuera", GuidePanel.ReadingText(measure, 0.6), StringComparison.Ordinal);

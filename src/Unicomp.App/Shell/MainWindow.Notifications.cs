@@ -63,6 +63,8 @@ internal sealed partial class MainWindow
 
     public void ShowHole(string text) => HoleText.Text = text;
 
+    public void ExpectMeasurement(string expected, string note, Core.Editor.MeterFunction? function) => Bench.Expect(expected, note, function);
+
     public void Notify(NotificationSeverity severity, string title, string message, NotificationAction? action = null, NotificationAction? secondary = null) =>
         ShowNotification(new EditorNotification(severity, title, message, action, secondary));
 

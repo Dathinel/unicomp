@@ -12,8 +12,8 @@ public class CatalogSearchTests
     // Las diez consultas del «Terminado» de B1 (y las que la tabla de sinónimos y los alias prometen).
     [Theory]
     [InlineData("led", "LED_3mm_Rojo;LED_5mm_Rojo;LED_RGB_5mm;OLED_0.96_SSD1306")]
-    [InlineData("resistor", "LDR_GL5516;LDR_GL5528;Resistencia_100;Resistencia_10k;Resistencia_1M;Resistencia_1k;Resistencia_330;Resistencia_4k7;Sonda_NTC_10k_B3950;Termistor_NTC_MF52")]
-    [InlineData("R", "LDR_GL5516;LDR_GL5528;Resistencia_100;Resistencia_10k;Resistencia_1M;Resistencia_1k;Resistencia_330;Resistencia_4k7;Sonda_NTC_10k_B3950;Termistor_NTC_MF52")]
+    [InlineData("resistor", "LDR_GL5516;LDR_GL5528;Resistencia_100;Resistencia_10k;Resistencia_1M;Resistencia_1k;Resistencia_330;Resistencia_4k7;Resistencia_metalica_1pct;Sonda_NTC_10k_B3950;Termistor_NTC_MF52")]
+    [InlineData("R", "LDR_GL5516;LDR_GL5528;Resistencia_100;Resistencia_10k;Resistencia_1M;Resistencia_1k;Resistencia_330;Resistencia_4k7;Resistencia_metalica_1pct;Sonda_NTC_10k_B3950;Termistor_NTC_MF52")]
     [InlineData("330", "Resistencia_330")]
     [InlineData("pulsador", "Pulsador_6x6")]
     [InlineData("Botón", "Pulsador_6x6")]

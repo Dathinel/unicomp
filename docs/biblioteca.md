@@ -55,7 +55,7 @@ Clave: `id` exacto o `re:<regex>` sobre el `id`; se aplican en el orden del arch
 
 ## Extracto de pruebas: `tests\Unicomp.Core.Tests\Datos\catalogo.json`
 
-Son 53 entradas copiadas tal cual de un `catalogo.json` exportado entero (mismo formato, `indent=1`): tras regenerar la biblioteca se rehace tomando del catálogo nuevo los `id` que ya trae el extracto más los que se quieran añadir, en ese orden. Para no tocar `dist\` se exporta a una carpeta temporal con `--salida`; las variantes (`Resistencia_10k`, `LED_3mm_Rojo`, `Ceramico_100nF`…) salen de su plantilla, así que `--solo` con sus `id` no las trae y hace falta la exportación entera. Es el único extracto: lo leen `CatalogJsonTests`, `CatalogSearchTests`, las pruebas de estudiante, las de la estación (`Estacion*Tests`, `StationCircuit`) y las de ngspice, no `dist\`.
+Son 55 entradas copiadas tal cual de un `catalogo.json` exportado entero (mismo formato, `indent=1`): tras regenerar la biblioteca se rehace tomando del catálogo nuevo los `id` que ya trae el extracto más los que se quieran añadir, en ese orden. Para no tocar `dist\` se exporta a una carpeta temporal con `--salida`; las variantes (`Resistencia_10k`, `LED_3mm_Rojo`, `Ceramico_100nF`…) salen de su plantilla, así que `--solo` con sus `id` no las trae y hace falta la exportación entera. Es el único extracto: lo leen `CatalogJsonTests`, `CatalogSearchTests`, las pruebas de estudiante, las de la estación (`Estacion*Tests`, `StationCircuit`) y las de ngspice, no `dist\`.
 
 ### Campos de simulación por pieza (15-nov)
 

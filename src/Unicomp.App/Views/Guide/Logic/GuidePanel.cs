@@ -74,7 +74,15 @@ public static class GuidePanel
         string instrument = step.Instrument == GuideInstrument.Scope ? "Osciloscopio" : "Multímetro";
         string unit = Unit(step.Function);
         return $"{instrument} en {FunctionName(step.Function)}: punta roja en {End(step.From!, progress)}, negra en {End(step.To!, progress)}. "
-            + $"Esperado {MeterReading.Format(step.Expected ?? 0, unit)} ± {MeterReading.Format(step.Tolerance ?? 0, unit)}.";
+            + $"Esperado {Expected(step)}.";
+    }
+
+    /// <summary>Lo esperado de un paso Measure, como lo guarda «Anotar medida»: «544,4 mV ± 5,000 mV».</summary>
+    public static string Expected(GuideStep step)
+    {
+        ArgumentNullException.ThrowIfNull(step);
+        string unit = Unit(step.Function);
+        return $"{MeterReading.Format(step.Expected ?? 0, unit)} ± {MeterReading.Format(step.Tolerance ?? 0, unit)}";
     }
 
     /// <summary>La lectura anotada frente a lo esperado; sin lectura, qué hacer.</summary>
