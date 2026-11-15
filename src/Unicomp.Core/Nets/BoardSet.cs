@@ -41,6 +41,9 @@ public sealed class BoardSet
 
     public Vector3 Position(Hole h) => Of(h).Position(h);
 
+    /// <summary>Giro en la mesa de una pieza que en su placa va girada <paramref name="onBoard"/> grados (el «rotation» de un paso de guía se escribe respecto a la placa: «fila c, columnas 10 a 14» lo sigue siendo con la placa girada).</summary>
+    public float TableRotation(Hole h, float onBoard) => (((onBoard + (h.Board >= 0 && h.Board < Boards.Count ? Boards[h.Board].RotationDegrees : 0)) % 360) + 360) % 360;
+
     public IEnumerable<Hole> Holes() => Boards.SelectMany(b => b.Holes());
 
     /// <summary>Hueco más cercano de cualquier placa a un punto de la superficie y a qué distancia queda.</summary>

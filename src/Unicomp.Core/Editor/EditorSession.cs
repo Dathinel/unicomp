@@ -928,13 +928,22 @@ public sealed class EditorSession
         Revision++;
     }
 
-    /// <summary>«Colocar» del paso actual: el fantasma sobre el hueco sugerido con el giro del paso o, sin hueco, la pieza ya colocada junto a la placa y seleccionada. False si el paso no es de colocar.</summary>
+    /// <summary>«Colocar» del paso actual: el fantasma sobre el hueco sugerido con el giro del paso (respecto a su placa) o, sin hueco, la pieza ya colocada y seleccionada. False si el paso no es de colocar o si su hueco no existe en este montaje (<see cref="Notice"/> dice qué falta).</summary>
     public bool GuidePlace()
     {
         if (Guide is not { } g || GuideStep >= g.Steps.Count || g.Steps[GuideStep] is not { Kind: GuideStepKind.Place, DefinitionId: { } id } step) return false;
         if (step.SuggestedHole is { } text)
         {
-            BeginPlace(id, Guides.GuideStep.ParseHole(text), step.Rotation);
+            var hole = Guides.GuideStep.ParseHole(text);
+            if (!Board.IsValid(hole))
+            {
+                Cancel();
+                Notice = hole.Board >= Board.Boards.Count
+                    ? $"Este paso va en la placa {hole.Board + 1} y el montaje tiene {Board.Boards.Count}: añádela en el inspector (Añadir placa)."
+                    : $"El hueco {text} del paso no existe en esta protoboard.";
+                return false;
+            }
+            BeginPlace(id, hole, Board.TableRotation(hole, step.Rotation));
             return true;
         }
         Cancel();
@@ -966,7 +975,7 @@ public sealed class EditorSession
             if (!Board.IsValid(hole)) yield break;
             var def = _catalog.Find(step.DefinitionId!);
             if (def is null) yield break;
-            IEnumerable<Hole> holes = def.Footprint is null ? [hole] : AutoPlace3D.PinHoles(Board, AutoPlace3D.PlacementAt(Board, def, "?", hole, step.Rotation), def).Select(x => x.Hole).Where(Board.IsValid);
+            IEnumerable<Hole> holes = def.Footprint is null ? [hole] : AutoPlace3D.PinHoles(Board, AutoPlace3D.PlacementAt(Board, def, "?", hole, Board.TableRotation(hole, step.Rotation)), def).Select(x => x.Hole).Where(Board.IsValid);
             foreach (var h in holes) yield return Board.Position(h).ToNumerics();
         }
         foreach (var pin in GuidePins())

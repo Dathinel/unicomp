@@ -98,6 +98,57 @@ public class GuideSessionTests
         Assert.False(blocked.Done[1]);
     }
 
+    [Theory]
+    [InlineData(90)]
+    [InlineData(180)]
+    [InlineData(270)]
+    public void The_rotation_of_a_guide_step_is_relative_to_its_board(int boardRotation)
+    {
+        const string json = """
+            {
+              "version": 1,
+              "title": "Placa girada",
+              "steps": [
+                { "kind": "Place", "text": "Resistencia en la fila c, columnas 20 a 24.", "reference": "R1", "definitionId": "resistencia_330", "suggestedHole": "c20" },
+                { "kind": "Check", "text": "Comprueba." }
+              ]
+            }
+            """;
+        var session = new EditorSession(TestCatalog.Create());
+        Assert.True(session.Views.MoveBoard(0, Vector3.Zero, boardRotation));
+        session.ViewsChanged();
+        session.OpenGuide(GuideJson.Read(json));
+        var expected = new[] { new Hole("c", 20), new Hole("c", 24) };
+
+        Assert.Equal(expected.Select(h => session.Board.Position(h).ToNumerics()), session.GuideMarkers());
+        Assert.Empty(GuideValidator.Validate(json, session.Views.Catalog, session.Board));
+        Assert.True(session.GuidePlace());
+        session.Click(Over(new Hole("c", 20), session.Board));
+        Assert.Null(session.Notice);
+        var placed = session.Views.Layout.PlacementOf(session.Selected!)!;
+        Assert.Equal(expected, AutoPlace3D.PinHoles(session.Board, placed, session.Views.Circuit, session.Views.Catalog).Select(x => x.Hole));
+    }
+
+    [Fact]
+    public void Placing_a_guide_step_whose_board_is_missing_says_so_instead_of_an_empty_ghost()
+    {
+        var session = new EditorSession(TestCatalog.Create());
+        session.OpenGuide(GuideJson.Read("""
+            { "title": "Dos placas", "steps": [
+                { "kind": "Place", "text": "Resistencia en la segunda placa.", "reference": "R1", "definitionId": "resistencia_330", "suggestedHole": "2:j30" },
+                { "kind": "Check", "text": "Comprueba." } ] }
+            """));
+
+        Assert.False(session.GuidePlace());
+        Assert.Equal(EditorMode.Select, session.Mode);
+        Assert.Contains("placa 2", session.Notice, StringComparison.Ordinal);
+        Assert.Empty(session.GuideMarkers());
+
+        session.AddBoard(BreadboardKind.Points830);
+        Assert.True(session.GuidePlace());
+        Assert.Equal(new Hole("j", 30, 1), session.Ghost!.Anchor);
+    }
+
     [Fact]
     public void Session_places_from_the_guide_moves_back_and_resets()
     {

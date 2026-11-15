@@ -102,7 +102,7 @@ public static class GuideValidator
         string boardName = board.Boards[hole.Board].Kind == BreadboardKind.Points830 ? "830" : "400";
         if (!board.IsValid(hole)) { add($"el hueco {text} no existe en la {boardName}."); return; }
         if (def?.Footprint is null) return;
-        var outside = AutoPlace3D.PinHoles(board, AutoPlace3D.PlacementAt(board, def, "?", hole, rotation), def).Where(x => !board.IsValid(x.Hole)).Select(x => x.Pin).ToList();
+        var outside = AutoPlace3D.PinHoles(board, AutoPlace3D.PlacementAt(board, def, "?", hole, board.TableRotation(hole, rotation)), def).Where(x => !board.IsValid(x.Hole)).Select(x => x.Pin).ToList();
         if (outside.Count > 0) add($"desde {text} la pata {string.Join(", ", outside)} de {def.Id} queda fuera de la {boardName}.");
     }
 

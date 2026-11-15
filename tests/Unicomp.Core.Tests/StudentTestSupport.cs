@@ -28,7 +28,10 @@ internal static class StudentTestSupport
     public static void ApplyStep(EditorSession session, GuideStep step, Dictionary<string, string> mapping)
     {
         if (step.Kind == GuideStepKind.Place)
-            mapping.Add(step.Reference!, session.Views.AddComponent(step.DefinitionId!, anchor3D: step.SuggestedHole is { } h ? GuideStep.ParseHole(h) : null, rotation3D: step.Rotation));
+        {
+            Hole? hole = step.SuggestedHole is { } h ? GuideStep.ParseHole(h) : null;
+            mapping.Add(step.Reference!, session.Views.AddComponent(step.DefinitionId!, anchor3D: hole, rotation3D: hole is { } at ? session.Board.TableRotation(at, step.Rotation) : step.Rotation));
+        }
         else if (step.Kind == GuideStepKind.Connect)
         {
             PinRef Map(string text)
