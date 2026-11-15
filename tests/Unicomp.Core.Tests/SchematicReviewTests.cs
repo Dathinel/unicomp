@@ -374,7 +374,7 @@ public class SchematicReviewTests
         var catalog = StationCircuit.Catalog();
         var circuit = StationCircuit.Build();
         circuit.Components.Add(new ComponentInstance("V1", "Fuente_12V_5A", 5));
-        circuit.Connect(P("V1", "+V1"), P("U3", "VIN"));
+        circuit.Connect(P("V1", "+V1"), P("U3", "5V"));
         circuit.Connect(P("V1", "-V1"), P("U3", "GND"));
         var schematic = new Schematic.Schematic();
         AutoLayoutSchematic.Fill(circuit, schematic, catalog);

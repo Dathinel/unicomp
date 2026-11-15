@@ -96,7 +96,7 @@ public class EstacionMotorTests
     [Fact]
     public void LiveSimulation_arranca_de_cero_de_fabrica_y_en_el_punto_de_operacion_si_se_pide()
     {
-        var catalog = Unicomp.Core.Catalog.CatalogJson.ReadFile(Path.Combine(AppContext.BaseDirectory, "Datos", "estacion", "catalogo.json"));
+        var catalog = Unicomp.Core.Catalog.CatalogJson.ReadFile(Path.Combine(AppContext.BaseDirectory, "Datos", "catalogo.json"));
         var c = new Unicomp.Core.Circuit.Circuit();
         c.Components.Add(new("V1", "Bateria_9V_clip", 5));
         c.Components.Add(new("R1", "Resistencia_10k"));

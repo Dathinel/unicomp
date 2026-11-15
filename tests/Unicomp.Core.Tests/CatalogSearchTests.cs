@@ -11,9 +11,9 @@ public class CatalogSearchTests
 
     // Las diez consultas del «Terminado» de B1 (y las que la tabla de sinónimos y los alias prometen).
     [Theory]
-    [InlineData("led", "LED_5mm_Rojo;LED_RGB_5mm")]
-    [InlineData("resistor", "LDR_GL5528;Resistencia_1k;Resistencia_330;Sonda_NTC_10k_B3950")]
-    [InlineData("R", "LDR_GL5528;Resistencia_1k;Resistencia_330;Sonda_NTC_10k_B3950")]
+    [InlineData("led", "LED_3mm_Rojo;LED_5mm_Rojo;LED_RGB_5mm;OLED_0.96_SSD1306")]
+    [InlineData("resistor", "LDR_GL5516;LDR_GL5528;Resistencia_100;Resistencia_10k;Resistencia_1M;Resistencia_1k;Resistencia_330;Resistencia_4k7;Sonda_NTC_10k_B3950;Termistor_NTC_MF52")]
+    [InlineData("R", "LDR_GL5516;LDR_GL5528;Resistencia_100;Resistencia_10k;Resistencia_1M;Resistencia_1k;Resistencia_330;Resistencia_4k7;Sonda_NTC_10k_B3950;Termistor_NTC_MF52")]
     [InlineData("330", "Resistencia_330")]
     [InlineData("pulsador", "Pulsador_6x6")]
     [InlineData("Botón", "Pulsador_6x6")]
@@ -23,10 +23,10 @@ public class CatalogSearchTests
     [InlineData("12", "Fuente_12V_5A")]
     [InlineData("breadboard", "Protoboard_830")]
     [InlineData("esp32 micro", "ESP32_DevKit_30P;ESP32_DevKit_38P;NodeMCU_32S")]
-    [InlineData("sensores", "AHT20_BMP280;DS3231;FC-51;Iman_N50_5x3;KY-024;Mastil_estacion;Rotor_anemometro;Sonda_NTC_10k_B3950")]
+    [InlineData("sensores", "AHT20_BMP280;DS3231;FC-51;Iman_N50_5x3;KY-003_A3144;KY-024;Mastil_estacion;Rotor_anemometro;Sonda_NTC_10k_B3950")]
     [InlineData("anemómetro", "KY-024;Rotor_anemometro")]
     [InlineData("comparador", "KY-024;LM393")]
-    [InlineData("rojo led", "LED_5mm_Rojo")]
+    [InlineData("rojo led", "LED_3mm_Rojo;LED_5mm_Rojo")]
     [InlineData("xyz", "")]
     public void Queries_return_the_expected_component(string query, string expected) =>
         Assert.Equal(expected.Split(';', StringSplitOptions.RemoveEmptyEntries), Ids(Exported, query));

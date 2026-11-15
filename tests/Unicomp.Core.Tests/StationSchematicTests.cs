@@ -67,7 +67,7 @@ public class StationSchematicTests
         var (circuit, schematic, catalog) = Station();
         var nets = new SchematicNets(circuit, catalog);
         var ports = schematic.Symbols.SelectMany(nets.Ports).ToList();
-        // GND (15 pines), 3,3 V (12) y la entrada de 5 V del micro (3): un símbolo por pin y ningún cable. El rótulo es la tensión, no el nombre del pin (VIN), con fuente o sin ella.
+        // GND (15 pines), 3,3 V (12) y la entrada de 5 V del micro (3): un símbolo por pin y ningún cable. El rótulo es la tensión, no el nombre del pin (5V), con fuente o sin ella.
         Assert.Equal(15, ports.Count(p => p.Kind == PortKind.Ground));
         Assert.Equal(12, ports.Count(p => p is { Kind: PortKind.Power, Label: "3,3 V" }));
         Assert.Equal(3, ports.Count(p => p is { Kind: PortKind.Power, Label: "5 V" }));
@@ -117,11 +117,11 @@ public class StationSchematicTests
     [Fact]
     public void The_simulated_station_shows_on_the_schematic_the_voltages_of_the_netlist()
     {
-        // Alimentada por VIN con 5 V (el USB del ESP32): las tensiones que el esquema rotula son las de ESPERADO.md a 20 °C y 10 lx.
+        // Alimentada por el pin de 5 V (el USB del ESP32): las tensiones que el esquema rotula son las de ESPERADO.md a 20 °C y 10 lx.
         var catalog = StationCircuit.Catalog();
         var circuit = StationCircuit.Build();
         circuit.Components.Add(new ComponentInstance("V1", "Fuente_12V_5A", 5));
-        circuit.Connect(new PinRef("V1", "+V1"), new PinRef("U3", "VIN"));
+        circuit.Connect(new PinRef("V1", "+V1"), new PinRef("U3", "5V"));
         circuit.Connect(new PinRef("V1", "-V1"), new PinRef("U3", "GND"));
         var schematic = new Schematic.Schematic();
         AutoLayoutSchematic.Fill(circuit, schematic, catalog);

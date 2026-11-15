@@ -10,7 +10,7 @@ namespace Unicomp.Core.Tests;
 /// <summary>Arreglos de la revisión de la rama de simulación de la estación: cada prueba fallaba antes de su arreglo.</summary>
 public class EstacionRevisionTests
 {
-    private static readonly ComponentCatalog Catalog = CatalogJson.ReadFile(Path.Combine(AppContext.BaseDirectory, "Datos", "estacion", "catalogo.json"));
+    private static readonly ComponentCatalog Catalog = CatalogJson.ReadFile(Path.Combine(AppContext.BaseDirectory, "Datos", "catalogo.json"));
 
     private static Circuit.Circuit Montaje(IEnumerable<(string Reference, string Id, double? Value)> piezas, params string[][] redes)
     {

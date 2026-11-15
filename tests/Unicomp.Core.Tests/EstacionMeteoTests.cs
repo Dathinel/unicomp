@@ -12,7 +12,7 @@ namespace Unicomp.Core.Tests;
 
 /// <summary>
 /// Prueba de fuego: la estación meteorológica de Sensores (NTC + LM358, LDR + seguidor, KY-024 con 49E y comparador, monitor de
-/// 3V3) armada con piezas del catálogo exportado (extracto en Datos/estacion/catalogo.json) y comparada con ngspice y Proteus
+/// 3V3) armada con piezas del catálogo exportado (extracto en Datos/catalogo.json) y comparada con ngspice y Proteus
 /// (simulacion/proteus/ESPERADO.md y PROTEUS.md del proyecto). La tolerancia es ±2 mV.
 /// <see cref="Tabla_esperado_frente_a_Unicomp"/> vuelca todas las cifras a la salida de la prueba.
 /// </summary>
@@ -21,7 +21,7 @@ public class EstacionMeteoTests(ITestOutputHelper output)
     private const double Tol = 0.002;
     private const double Reposo = 0.05;
     private static readonly string Datos = Path.Combine(AppContext.BaseDirectory, "Datos", "estacion");
-    internal static readonly ComponentCatalog Catalog = CatalogJson.ReadFile(Path.Combine(Datos, "catalogo.json"));
+    internal static readonly ComponentCatalog Catalog = CatalogJson.ReadFile(Path.Combine(AppContext.BaseDirectory, "Datos", "catalogo.json"));
 
     /// <summary>Discreto es el esquema interno del 393 con BC557/BC547 (par PNP, espejo y salida de colector abierto, betas del
     /// macromodelo de TI); Lm358 es el 358 en lazo abierto más un BC547 que hace el colector abierto; Lm393 es la pieza del catálogo.</summary>

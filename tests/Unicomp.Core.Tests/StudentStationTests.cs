@@ -13,27 +13,26 @@ namespace Unicomp.Core.Tests;
 /// <summary>
 /// El montaje de la estación meteorológica (un proyecto real: micro fuera de la protoboard, LM358 a caballo del canal, 12 resistencias
 /// con sus patas a medida, sensores sueltos y módulos lejos unidos por cables largos, dos placas pegadas y un pin nombrado por su alias),
-/// armado pieza a pieza como lo haría un estudiante, con las redes de su esquema como referencia. El catálogo de pruebas no trae todas
-/// sus piezas: el ESP32 de 30 pines hace de NodeMCU-32S, el PC817 ×2 de KY-024, el TB6612FNG de AHT20+BMP280 y dos resistencias sueltas
-/// de sonda NTC y de LDR; los condensadores y las tiras de pines no están.
+/// armado pieza a pieza como lo haría un estudiante, con las redes de su esquema como referencia y las piezas reales del catálogo:
+/// NodeMCU-32S, KY-024, AHT20+BMP280, sonda NTC B3950 y LDR GL5528; los condensadores y las tiras de pines no están.
 /// </summary>
 public class StudentStationTests
 {
     private static readonly ComponentCatalog Exported = StudentTestSupport.ExportedCatalog();
-    private const string Esp = "ESP32_DevKit_30P", Resistor = "Resistencia_330", Sensor = "Resistencia_1k";
+    private const string Esp = "NodeMCU_32S", Resistor = "Resistencia_330";
 
-    // Pines del micro como los nombra el montaje; GND entra por su alias (GND_14).
+    // Pines del micro como los nombra el montaje; el 32 entra por su alias (GPIO32).
     private static readonly Dictionary<string, string> MicroPins = new(StringComparer.Ordinal)
     {
-        ["5V"] = "VIN", ["3V3"] = "3V3", ["GND"] = "GND_14", ["GND2"] = "GND_2", ["32"] = "G32", ["33"] = "G33", ["35"] = "G35", ["34"] = "G34", ["27"] = "G27", ["21"] = "G21", ["22"] = "G22",
+        ["5V"] = "5V", ["3V3"] = "3V3", ["GND"] = "GND", ["GND2"] = "GND_2", ["32"] = "GPIO32", ["33"] = "G33", ["35"] = "G35", ["34"] = "G34", ["27"] = "G27", ["21"] = "G21", ["22"] = "G22",
     };
 
-    // Las redes del esquema de la estación (manual_armado/layout.js), con los nombres de pin de las piezas que hacen de las suyas.
+    // Las redes del esquema de la estación (manual_armado/layout.js).
     private static readonly Dictionary<string, string[]> Nets = new(StringComparer.Ordinal)
     {
-        ["5V"] = ["M1.VIN", "U1.8"],
-        ["3V3"] = ["M1.3V3", "RT2.2", "RM1.2", "RL2.2", "NTC1.1", "M3.3V3", "M2.VCC"],
-        ["GND"] = ["M1.GND", "M1.GND_2", "U1.4", "RT1.2", "RT3.2", "RD2.2", "RL1.2", "RD4.2", "RM2.2", "M3.GND", "M2.GND_L"],
+        ["5V"] = ["M1.5V", "U1.8"],
+        ["3V3"] = ["M1.3V3", "RT2.2", "RM1.2", "RL2.2", "NTC1.1", "M3.+", "M2.VDD"],
+        ["GND"] = ["M1.GND", "M1.GND_2", "U1.4", "RT1.2", "RT3.2", "RD2.2", "RL1.2", "RD4.2", "RM2.2", "M3.G", "M2.GND"],
         ["VNTC"] = ["U1.3", "RT1.1", "NTC1.2"],
         ["NA"] = ["U1.2", "RT2.1", "RT3.1", "RT4.2"],
         ["OUTA"] = ["U1.1", "RT4.1", "RD1.1"],
@@ -43,10 +42,10 @@ public class StudentStationTests
         ["OUTB"] = ["U1.7", "U1.6", "RD3.1"],
         ["L33"] = ["RD3.2", "RD4.1", "M1.G33"],
         ["MON"] = ["RM1.1", "RM2.1", "M1.G35"],
-        ["AO"] = ["M3.OUT1", "M1.G34"],
-        ["DO"] = ["M3.OUT2", "M1.G27"],
-        ["SDA"] = ["M2.AIN1", "M1.G21"],
-        ["SCL"] = ["M2.AIN2", "M1.G22"],
+        ["AO"] = ["M3.AO", "M1.G34"],
+        ["DO"] = ["M3.DO", "M1.G27"],
+        ["SDA"] = ["M2.SDA", "M1.G21"],
+        ["SCL"] = ["M2.SCL", "M1.G22"],
     };
 
     private static PinRef P(string text) => new(text[..text.IndexOf('.', StringComparison.Ordinal)], text[(text.IndexOf('.', StringComparison.Ordinal) + 1)..]);
@@ -124,9 +123,8 @@ public class StudentStationTests
         Part("RD4", 20e3, "a25", "T-25");
         Part("RM1", 10e3, "h16", "h12", board: 1);
         Part("RM2", 10e3, "i16", "i20", board: 1);
-        Assert.Equal(12, s.Views.Circuit.Components.Count(c => c.DefinitionId == Resistor));
-        // RM1 = 10 kΩ no es un modelo del catálogo: valor propio sobre la geometría de la de 330 Ω.
-        Assert.Equal(10e3, s.Views.Circuit.Component("RM1").Value);
+        Assert.Equal(12, s.Views.Circuit.Components.Count(c => Exported.Get(c.DefinitionId).Electrical.Model == ElectricalModel.Resistor));
+        Assert.Equal(10e3, s.Views.Circuit.Component("RM1").Value ?? Exported.Get(s.Views.Circuit.Component("RM1").DefinitionId).Electrical.Value);
 
         // Paso 6: los sensores de dos patas, sueltos en la mesa aunque tengan huella, y los módulos sin huella, lejos (el mástil).
         void Loose(string name, string id, float x, float z, float rotation = 0)
@@ -141,10 +139,10 @@ public class StudentStationTests
             Assert.Equal(rotation, s.Views.Layout.PlacementOf(name)!.RotationDegrees);
             Done();
         }
-        Loose("NTC1", Sensor, 0.16f, -0.08f, 45);
-        Loose("LDR1", Sensor, 0.2f, -0.08f);
-        Loose("M3", "PC817_x2", 0.34f, -0.3f, 30);
-        Loose("M2", "TB6612FNG", 0.42f, -0.3f);
+        Loose("NTC1", "Sonda_NTC_10k_B3950", 0.16f, -0.08f, 45);
+        Loose("LDR1", "LDR_GL5528", 0.2f, -0.08f);
+        Loose("M3", "KY-024", 0.34f, -0.3f, 30);
+        Loose("M2", "AHT20_BMP280", 0.42f, -0.3f);
 
         // Los cables: de hueco a hueco, de la placa a un pin del micro o de un módulo, y de placa a placa.
         Terminal End(string text, int board)
@@ -162,7 +160,7 @@ public class StudentStationTests
         Cable("negro", "M1:GND", "T-1");
         Cable("naranja", "M1:3V3", "B+1");
         Cable("negro", "M1:GND2", "B-1");
-        // El proyecto confía en que las dos tierras del micro están unidas por dentro; el catálogo no las une (sin «bonds»): un puente entre los dos rieles de GND.
+        // Las tierras del micro van unidas por dentro («bonds»); el puente entre los dos rieles de GND une además los de la placa.
         Cable("negro", "T-50", "B-50");
         Cable("rojo", "a28", "T+28");
         Cable("negro", "j31", "B-31");
@@ -180,14 +178,14 @@ public class StudentStationTests
         Cable("amarillo", "NTC1:2", "g30");
         Cable("verde", "LDR1:1", "g43");
         Cable("verde", "LDR1:2", "d31");
-        Cable("naranja", "M3:3V3", "B+47");
-        Cable("negro", "M3:GND", "B-48");
-        Cable("amarillo", "M3:OUT1", "M1:34");
-        Cable("blanco", "M3:OUT2", "M1:27");
-        Cable("naranja", "M2:VCC", "B+53");
-        Cable("negro", "M2:GND_L", "B-54");
-        Cable("azul", "M2:AIN1", "M1:21");
-        Cable("morado", "M2:AIN2", "M1:22");
+        Cable("naranja", "M3:+", "B+47");
+        Cable("negro", "M3:G", "B-48");
+        Cable("amarillo", "M3:AO", "M1:34");
+        Cable("blanco", "M3:DO", "M1:27");
+        Cable("naranja", "M2:VDD", "B+53");
+        Cable("negro", "M2:GND", "B-54");
+        Cable("azul", "M2:SDA", "M1:21");
+        Cable("morado", "M2:SCL", "M1:22");
         return s;
     }
 
@@ -218,9 +216,9 @@ public class StudentStationTests
         Assert.Empty(s.Unplaced);
         AssertNets(views);
 
-        // El alias del pin de tierra vale como su nombre: el cable a «GND_14» une M1.GND.
-        Assert.Contains(views.Layout.Wires, w => w.A.Pin == new PinRef("M1", "GND_14"));
-        Assert.DoesNotContain(views.Circuit.Wires, w => w.A.Pin == "GND_14" || w.B.Pin == "GND_14");
+        // El alias del pin vale como su nombre: el cable a «GPIO32» une M1.G32.
+        Assert.Contains(views.Layout.Wires, w => w.B.Pin == new PinRef("M1", "GPIO32"));
+        Assert.DoesNotContain(views.Circuit.Wires, w => w.A.Pin == "GPIO32" || w.B.Pin == "GPIO32");
 
         // Todo se pinta: cada cable tiene su ruta desde el pin real y ninguno se levanta más de lo que un cable de verdad.
         var loose = views.Layout.Placements.Where(p => p.Anchor is null).Select(p => p.Reference).Order().ToList();
@@ -239,7 +237,7 @@ public class StudentStationTests
                 }
             Assert.InRange(Enumerable.Range(0, 65).Max(i => route.At(i / 64f).Y), 0, 0.08f);
         }
-        var mast = AutoPlace3D.Route(views.Layout.Wires.Single(w => w.A.Pin == new PinRef("M2", "AIN1")), views.Circuit, views.Layout, views.Catalog)!;
+        var mast = AutoPlace3D.Route(views.Layout.Wires.Single(w => w.A.Pin == new PinRef("M2", "SDA")), views.Circuit, views.Layout, views.Catalog)!;
         Assert.True(mast.Length > 0.4f, "el cable del módulo del mástil es largo");
         Assert.Equal(18, s.Instances().Count());
         Assert.Equal(27, s.Wires().Count());
@@ -422,7 +420,7 @@ public class StudentStationTests
                         var other = components[random.Next(components.Count)];
                         var (da, db) = (Exported.Get(views.Circuit.Component(reference).DefinitionId), Exported.Get(other.DefinitionId));
                         var a = new PinRef(reference, da.Pins[random.Next(da.Pins.Count)].Name);
-                        var b = other.Reference == "M1" && random.Next(2) == 0 ? new PinRef("M1", "GND_17") : new PinRef(other.Reference, db.Pins[random.Next(db.Pins.Count)].Name);
+                        var b = other.Reference == "M1" && random.Next(2) == 0 ? new PinRef("M1", "GND_38") : new PinRef(other.Reference, db.Pins[random.Next(db.Pins.Count)].Name);
                         if (a != b) views.Connect(a, b, "azul");
                         break;
                     }

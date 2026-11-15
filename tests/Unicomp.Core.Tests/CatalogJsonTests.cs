@@ -245,7 +245,7 @@ public class CatalogJsonTests
         Assert.Equal((ElectricalModel.Resistor, 15000), (Catalog.Get("LDR_GL5528").Electrical.Model, Catalog.Get("LDR_GL5528").Electrical.Value));
         var lm393 = Catalog.Get("LM393");
         Assert.Equal((ElectricalModel.Module, Package.Dip, PinRole.PowerIn, 36.0, PinRole.Ground), (lm393.Electrical.Model, lm393.Package, lm393.Pin("8").Role, lm393.Pin("8").MaxVoltage, lm393.Pin("4").Role));
-        Assert.Null(lm393.Electrical.Behavior);
+        Assert.Equal("comparator", lm393.Electrical.Behavior);
         // El header 2x4 del E01 pondría en corto sus dos filas en la protoboard: no lleva huella. Los demás machos hacia abajo, sí.
         Assert.Null(Catalog.Get("E01-ML01DP5").Footprint);
         // El KY-024 va cableado en el mástil y su pad CURSOR no entra en ningún hueco: sin huella a propósito (electrico.json), no por la mezcla de macho y pad.

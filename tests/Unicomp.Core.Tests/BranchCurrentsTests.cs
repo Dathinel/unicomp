@@ -210,8 +210,11 @@ public class BranchCurrentsTests
         (snap, wires) = Resolver(buck, Exported);
         load = snap.PinCurrent(new("R3", "1"))!.Value;
         Assert.Equal(2.5 / 330, load, 4);
-        Assert.Equal(load, wires["w3"], 9);
-        Assert.Equal(0, wires["w4"], 6);
+        // Más su consumo en reposo (0,7 mA del LM358 del catálogo).
+        Assert.Equal(snap.PinCurrent(new("U2", "8"))!.Value, wires["w3"], 9);
+        Assert.InRange(wires["w3"] - load, 0.6e-3, 0.8e-3);
+        // Por la masa del LM358 solo vuelve su consumo: lo que entrega a la carga vuelve por R3.
+        Assert.InRange(Math.Abs(wires["w4"]), 0.6e-3, 0.8e-3);
         Assert.True(snap.PinCurrent(new("U1", "IN+"))!.Value > load / 2);
         Kirchhoff(buck, snap);
     }

@@ -14,8 +14,8 @@ namespace Unicomp.Core.Tests;
 /// y sujeciones a los rieles, comparador de colector abierto, módulos Hall, leyes de los sensores, estímulo deshacible y catálogo.</summary>
 public class EstacionModelosTests
 {
-    private static readonly string Datos = Path.Combine(AppContext.BaseDirectory, "Datos", "estacion");
-    private static readonly ComponentCatalog Catalog = CatalogJson.ReadFile(Path.Combine(Datos, "catalogo.json"));
+    private static readonly string Extracto = Path.Combine(AppContext.BaseDirectory, "Datos", "catalogo.json");
+    private static readonly ComponentCatalog Catalog = CatalogJson.ReadFile(Extracto);
 
     private static void Run(Simulator sim, double dt, int steps)
     {
@@ -479,7 +479,7 @@ public class EstacionModelosTests
         while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "Unicomp.slnx"))) dir = dir.Parent;
         Assert.NotNull(dir);
         var electrico = JsonNode.Parse(File.ReadAllText(Path.Combine(dir.FullName, "build", "electrico.json")))!.AsObject();
-        var extracto = JsonNode.Parse(File.ReadAllText(Path.Combine(Datos, "catalogo.json")))!["components"]!.AsArray();
+        var extracto = JsonNode.Parse(File.ReadAllText(Extracto))!["components"]!.AsArray();
         int found = 0;
         foreach (var component in extracto)
         {
@@ -507,7 +507,7 @@ public class EstacionModelosTests
         while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "Unicomp.slnx"))) dir = dir.Parent;
         Assert.NotNull(dir);
         var electrico = JsonNode.Parse(File.ReadAllText(Path.Combine(dir.FullName, "build", "electrico.json")))!.AsObject();
-        var extracto = JsonNode.Parse(File.ReadAllText(Path.Combine(Datos, "catalogo.json")))!["components"]!.AsArray();
+        var extracto = JsonNode.Parse(File.ReadAllText(Extracto))!["components"]!.AsArray();
         int compared = 0;
         foreach (var component in extracto)
         {
