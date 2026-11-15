@@ -39,6 +39,10 @@ public sealed class CaptureTests
         var plain = CaptureOptions.Parse(["--capturar", "montaje.unicomp", "salida"], out error);
         Assert.Null(error);
         Assert.Equal((false, null, null, null, 0.5), (plain!.IsGuide, plain.Azimuth, plain.Elevation, plain.ZoomTo, plain.Seconds));
+
+        // --visible es de Program, no de la captura: no sobra.
+        Assert.NotNull(CaptureOptions.Parse(["--visible", "--capturar", "montaje.unicomp", "salida"], out error));
+        Assert.Null(error);
     }
 
     [Theory]
@@ -51,6 +55,12 @@ public sealed class CaptureTests
     [InlineData(true, "--capturar", "guia.json", "salida", "--simular", "-1")]
     [InlineData(true, "--capturar", "guia.json", "salida", "--simular", "1000")]
     [InlineData(true, "--capturar", "guia.json", "salida", "--acercar")]
+    [InlineData(false, "--capturar", "montaje.unicomp", "D:\\Programas", "de", "uso", "libre\\salida")]
+    [InlineData(false, "--capturar", "D:\\Programas", "de", "uso", "libre\\montaje.unicomp", "salida")]
+    [InlineData(false, "--capturar", "montaje.unicomp", "salida", "--simula", "5")]
+    [InlineData(false, "--capturar", "montaje.unicomp", "salida", "--simular,5")]
+    [InlineData(false, "--capturar", "montaje.unicomp", "salida", "--vista", "1,2", "--vista", "3,4")]
+    [InlineData(false, "--capturar", "montaje.unicomp", "salida", "--autoprueba")]
     public void Parse_says_what_is_wrong_and_keeps_the_folder_when_it_is_known(bool folderKnown, params string[] args)
     {
         var options = CaptureOptions.Parse(args, out string? error);

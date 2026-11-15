@@ -16,7 +16,8 @@ public sealed record CaptureOptions(string Input, string Output, float? Azimuth 
 
     /// <summary>
     /// <c>null</c> sin <see cref="Flag"/>. Con él, las opciones; si algo no vale, <paramref name="error"/> lo dice (y las
-    /// opciones llegan igual cuando al menos se sabe la carpeta donde dejar el motivo).
+    /// opciones llegan igual cuando al menos se sabe la carpeta donde dejar el motivo). Con argumentos que sobran no se
+    /// sabe: lo probable es que una ruta con espacios llegara partida.
     /// </summary>
     public static CaptureOptions? Parse(IReadOnlyList<string> args, out string? error)
     {
@@ -42,7 +43,8 @@ public sealed record CaptureOptions(string Input, string Output, float? Azimuth 
             error = $"La entrada debe ser un montaje .unicomp o una guía .json: {options.Input}";
         }
 
-        if (Value(args, "--vista", ref error) is { } view)
+        HashSet<int> used = [at, at + 1, at + 2];
+        if (Value(args, "--vista", used, ref error) is { } view)
         {
             string[] parts = view.Split(',');
             if (parts.Length == 2 && Number(parts[0]) is { } azimuth && Number(parts[1]) is { } elevation)
@@ -55,12 +57,12 @@ public sealed record CaptureOptions(string Input, string Output, float? Azimuth 
             }
         }
 
-        if (Value(args, "--acercar", ref error) is { } reference)
+        if (Value(args, "--acercar", used, ref error) is { } reference)
         {
             options = options with { ZoomTo = reference };
         }
 
-        if (Value(args, "--simular", ref error) is { } seconds)
+        if (Value(args, "--simular", used, ref error) is { } seconds)
         {
             if (Number(seconds.Replace(',', '.')) is { } s && s >= 0 && s <= MaxSeconds)
             {
@@ -69,6 +71,16 @@ public sealed record CaptureOptions(string Input, string Output, float? Azimuth 
             else
             {
                 error = $"--simular espera segundos entre 0 y {MaxSeconds} y llegó «{seconds}».";
+            }
+        }
+
+        // Lo que nadie leyó (una ruta con espacios partida, «--simula 5»): capturar a medias o en otra carpeta es peor que no capturar.
+        for (int i = 0; i < args.Count; i++)
+        {
+            if (!used.Contains(i) && !args[i].Equals("--visible", StringComparison.OrdinalIgnoreCase))
+            {
+                error = $"No se entiende «{args[i]}». {Usage}";
+                return null;
             }
         }
 
@@ -87,7 +99,7 @@ public sealed record CaptureOptions(string Input, string Output, float? Azimuth 
         return -1;
     }
 
-    private static string? Value(IReadOnlyList<string> args, string name, ref string? error)
+    private static string? Value(IReadOnlyList<string> args, string name, HashSet<int> used, ref string? error)
     {
         int at = IndexOf(args, name);
         if (at < 0)
@@ -95,8 +107,10 @@ public sealed record CaptureOptions(string Input, string Output, float? Azimuth 
             return null;
         }
 
+        used.Add(at);
         if (at + 1 < args.Count && !IsOption(args[at + 1]))
         {
+            used.Add(at + 1);
             return args[at + 1];
         }
 
