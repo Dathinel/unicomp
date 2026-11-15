@@ -748,7 +748,7 @@ public sealed class SketchSession(EditorSession owner)
         }
         // El ángulo se guarda positivo: si ahora mide negativo, se invierte el orden de las líneas.
         if (dim == ConstraintKind.Angle && value < 0) { refs.Reverse(); value = -value; }
-        var (lx, ly) = labelAt ?? LabelSpot(s, refs);
+        var (lx, ly) = labelAt ?? LabelSpot(s, refs, dim);
         string id = "";
         Edit($"cota de {Describe(dim)}", sk =>
         {
@@ -768,15 +768,32 @@ public sealed class SketchSession(EditorSession owner)
         return norm == 0 || Math.Abs(cross) / norm < 1e-6;
     }
 
-    /// <summary>Dónde va el rótulo de una cota nueva: junto al centro de lo acotado.</summary>
-    private static (double X, double Y) LabelSpot(Sketch s, List<string> refs)
+    /// <summary>
+    /// Dónde va el rótulo de una cota nueva, fuera de la figura como en un plano: la horizontal debajo, la vertical a la
+    /// izquierda, la de una línea a un lado de ella; cada nueva del mismo tipo un escalón más lejos para no pisarse.
+    /// </summary>
+    private static (double X, double Y) LabelSpot(Sketch s, List<string> refs, ConstraintKind kind)
+    {
+        var all = s.Entities.Where(e => e.Kind == SketchEntityKind.Point).ToList();
+        double size = all.Count == 0 ? 50 : Math.Max(all.Max(e => e.X) - all.Min(e => e.X), all.Max(e => e.Y) - all.Min(e => e.Y));
+        // Escalón: un 8 % del lado mayor de la figura, con 4 mm como mínimo.
+        double step = Math.Max(4, size * 0.08);
+        var (x, y, dx, dy) = FirstSpot(s, refs, kind, all, step);
+        // Si cae sobre el rótulo de otra cota, se aleja un escalón más hacia fuera.
+        for (int k = 0; k < 20 && s.Constraints.Any(c => c.IsDimension && Math.Abs(c.X - x) < step * 4 && Math.Abs(c.Y - y) < step * 0.6); k++)
+            (x, y) = (x + dx * step, y + dy * step);
+        return (x, y);
+    }
+
+    /// <summary>Primer sitio del rótulo y la dirección «hacia fuera» en que se aleja si choca.</summary>
+    private static (double X, double Y, double Dx, double Dy) FirstSpot(Sketch s, List<string> refs, ConstraintKind kind, List<SketchEntity> all, double step)
     {
         var first = s.Find(refs[0]);
         if (first?.Kind is SketchEntityKind.Circle or SketchEntityKind.Arc)
         {
             var (cx, cy) = s.PointOf(first.A!);
             double r = s.RadiusOf(first);
-            return (cx + r * 0.75, cy + r * 0.75);
+            return (cx + r * 0.9, cy + r * 0.9, 0.7, 0.7);
         }
         var pts = new List<(double X, double Y)>();
         foreach (var id in refs)
@@ -785,7 +802,26 @@ public sealed class SketchSession(EditorSession owner)
             if (e.Kind == SketchEntityKind.Point) pts.Add((e.X, e.Y));
             else { pts.Add(s.PointOf(e.A!)); pts.Add(s.PointOf(e.B!)); }
         }
-        return pts.Count == 0 ? (0, 0) : (pts.Average(p => p.X), pts.Average(p => p.Y) + 5);
+        if (pts.Count == 0) return (0, 0, 0, -1);
+        double midX = pts.Average(p => p.X), midY = pts.Average(p => p.Y);
+        switch (kind)
+        {
+            case ConstraintKind.HorizontalDistance: return (midX, pts.Min(p => p.Y) - step, 0, -1);
+            case ConstraintKind.VerticalDistance: return (pts.Min(p => p.X) - step, midY, -1, 0);
+        }
+        if (pts.Count == 2)
+        {
+            // A un lado de lo medido, el contrario al centro de la figura.
+            double dx = pts[1].X - pts[0].X, dy = pts[1].Y - pts[0].Y, len = Math.Sqrt(dx * dx + dy * dy);
+            if (len > 1e-9)
+            {
+                double nx = -dy / len, ny = dx / len;
+                double cx = all.Count == 0 ? midX : all.Average(e => e.X), cy = all.Count == 0 ? midY : all.Average(e => e.Y);
+                if ((midX - cx) * nx + (midY - cy) * ny < 0) (nx, ny) = (-nx, -ny);
+                return (midX + nx * step, midY + ny * step, nx, ny);
+            }
+        }
+        return (midX, midY + step, 0, 1);
     }
 
     public static string Format(double v) => Math.Round(v, 3).ToString("0.###", CultureInfo.InvariantCulture);

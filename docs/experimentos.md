@@ -213,3 +213,13 @@ La estación de Sensores (ESP32, LM358 con sus dos mitades, NTC, LDR, monitor de
 - El punto de operación de los avisos simulados cuesta una solución de continua por edición: en la escena de 20 piezas de la sección 5, «avisos con Layout3D» pasa de unos 1,2 a 1,5 ms (dos corridas de cada; la diferencia es del orden del ruido de la medida).
 - La onda de archivo de 12 000 puntos (`Piecewise`) costaba unos 20 µs por consulta recorriéndola (cifra del evaluador); con bisección no se nota.
 
+## 11. Resolvedor de bocetos (C1, 15-nov): 201 entidades y 651 restricciones en 12,8 ms
+
+`SketchSolverTests.Two_hundred_entities_solve_in_under_50_ms`: placa con 25 rectángulos y 25 ranuras tangentes, todo acotado desde un origen fijo (una sola componente de 902 incógnitas y 902 ecuaciones), desde el dibujo a mano sin resolver. Lo mejor de cinco en este equipo:
+
+| Configuración | Resolver y analizar | Volver a analizar ya resuelto | Arrastre de una esquina (sin análisis) |
+|---|---|---|---|
+| Release | 12,8 ms | 8,2 ms | 11,6 ms |
+| Debug (pruebas) | 15,4 ms | 9,1 ms | 15,4 ms |
+
+Criterio de la ronda: < 50 ms. El objetivo de `diseno-cad.md` §3.3 (< 5 ms con 400 restricciones) no se alcanza aún: el coste se va en evaluar las ecuaciones con duales (≈ 1,2 ms por pasada de las 902) y en la eliminación dispersa del análisis; el muro de la autoprueba (9 entidades, 28 restricciones) se resuelve en 0,2 ms.

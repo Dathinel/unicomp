@@ -268,6 +268,24 @@ public sealed class SketchSessionTests
     }
 
     [Fact]
+    public void New_dimension_labels_go_outside_and_do_not_overlap()
+    {
+        var (_, s) = New();
+        s.SetTool(SketchTool.Rectangle);
+        s.Click(0, 0);
+        s.Click(100, 50);
+        s.SetTool(SketchTool.Select);
+        var bottom = S(s).Entities.First(e => e.Kind == SketchEntityKind.Line);
+        s.SelectOnly(bottom.Id);
+        string? id1 = s.AddDimension();
+        s.SelectOnly(bottom.A!, bottom.B!);
+        string? id2 = s.AddDimension(ConstraintKind.HorizontalDistance);
+        var (d1, d2) = (S(s).Constraints.Single(c => c.Id == id1), S(s).Constraints.Single(c => c.Id == id2));
+        Assert.True(d1.Y < 0 && d2.Y < 0, "las dos cotas de la base van debajo de la figura");
+        Assert.True(Math.Abs(d1.Y - d2.Y) >= 4, $"rótulos a {d1.Y} y {d2.Y}: se pisan");
+    }
+
+    [Fact]
     public void Sketch_round_trips_in_montaje_json_and_old_files_load()
     {
         var (editor, s) = New();

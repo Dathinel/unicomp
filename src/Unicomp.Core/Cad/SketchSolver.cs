@@ -589,7 +589,11 @@ public static class SketchSolver
     {
         ArgumentNullException.ThrowIfNull(con);
         string Dim(string what) => con.Name is { } n ? $"la cota {n} ({what} {con.Expr})" : $"la cota de {what} {con.Expr}";
-        return con.Kind switch
+        if (con.IsDimension) return Kind();
+        // Las geométricas llevan lo que restringen: «la vertical de L2», para distinguir dos iguales.
+        return $"{Kind()} de {string.Join(" y ", con.Refs)}";
+
+        string Kind() => con.Kind switch
         {
             ConstraintKind.Coincident => "la coincidencia",
             ConstraintKind.Horizontal => "la horizontal",

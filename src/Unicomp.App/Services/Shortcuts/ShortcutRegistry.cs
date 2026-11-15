@@ -15,6 +15,7 @@ public sealed class ShortcutRegistry
     private readonly Dictionary<string, ShortcutAction> _byId = new(StringComparer.Ordinal);
     private readonly Dictionary<string, KeyChord[]> _overrides = new(StringComparer.Ordinal);
     private Dictionary<KeyChord, string>? _lookup;
+    private Dictionary<KeyChord, List<string>>? _all;
 
     /// <summary>Cambió una tecla o el catálogo.</summary>
     public event EventHandler? Changed;
@@ -76,23 +77,47 @@ public sealed class ShortcutRegistry
         return _lookup.GetValueOrDefault(chord);
     }
 
+    /// <summary>Todas las acciones con esa combinación, en orden de registro (la de un contexto y la global pueden compartirla).</summary>
+    public IReadOnlyList<string> FindActions(KeyChord chord)
+    {
+        if (_all is null)
+        {
+            _all = [];
+            foreach (ShortcutAction action in _actions)
+            {
+                foreach (KeyChord key in GetKeys(action.Id))
+                {
+                    if (!_all.TryGetValue(key, out List<string>? list))
+                    {
+                        _all[key] = list = [];
+                    }
+
+                    list.Add(action.Id);
+                }
+            }
+        }
+
+        return _all.TryGetValue(chord, out List<string>? ids) ? ids : [];
+    }
+
+    /// <summary>Teclas repetidas dentro de un mismo contexto; una del boceto que tapa a una global no es conflicto.</summary>
     public IReadOnlyList<ShortcutConflict> FindConflicts()
     {
-        var owners = new Dictionary<KeyChord, List<string>>();
+        var owners = new Dictionary<(KeyChord, string?), List<string>>();
         foreach (ShortcutAction action in _actions)
         {
             foreach (KeyChord chord in GetKeys(action.Id))
             {
-                if (!owners.TryGetValue(chord, out List<string>? list))
+                if (!owners.TryGetValue((chord, action.Context), out List<string>? list))
                 {
-                    owners[chord] = list = [];
+                    owners[(chord, action.Context)] = list = [];
                 }
 
                 list.Add(action.Id);
             }
         }
 
-        return [.. owners.Where(o => o.Value.Count > 1).Select(o => new ShortcutConflict(o.Key, o.Value))];
+        return [.. owners.Where(o => o.Value.Count > 1).Select(o => new ShortcutConflict(o.Key.Item1, o.Value))];
     }
 
     /// <summary>Deja a la acción con esas teclas (repetidas fuera); si son las de fábrica, borra el cambio.</summary>
@@ -168,6 +193,7 @@ public sealed class ShortcutRegistry
     private void OnChanged()
     {
         _lookup = null;
+        _all = null;
         Changed?.Invoke(this, EventArgs.Empty);
     }
 }

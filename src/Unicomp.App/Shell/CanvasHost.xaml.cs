@@ -31,6 +31,7 @@ internal sealed partial class CanvasHost : UserControl, IEditorView
     {
         Assembly.Attach(services);
         Schematic.Attach(services);
+        Sketch.Attach(services);
     }
 
     public CanvasView View { get; private set; }
@@ -39,12 +40,20 @@ internal sealed partial class CanvasHost : UserControl, IEditorView
     public void Show(CanvasView view)
     {
         View = view;
+        // Mecánica (boceto) tapa el lienzo entero y el 3D deja de pintar.
+        bool sketch = view == CanvasView.Mechanics;
+        Sketch.Visibility = sketch ? Visibility.Visible : Visibility.Collapsed;
         AssemblyColumn.Width = new GridLength(view == CanvasView.Schematic ? 0 : 1, GridUnitType.Star);
-        SchematicColumn.Width = new GridLength(view == CanvasView.Assembly ? 0 : 1, GridUnitType.Star);
+        SchematicColumn.Width = new GridLength(view is CanvasView.Assembly or CanvasView.Mechanics ? 0 : 1, GridUnitType.Star);
         SplitLine.Visibility = view == CanvasView.Split ? Visibility.Visible : Visibility.Collapsed;
-        Assembly.Active = view != CanvasView.Schematic;
-        Schematic.Visibility = view == CanvasView.Assembly ? Visibility.Collapsed : Visibility.Visible;
-        if (view != CanvasView.Assembly)
+        Assembly.Active = view is not (CanvasView.Schematic or CanvasView.Mechanics);
+        Schematic.Visibility = view is CanvasView.Assembly or CanvasView.Mechanics ? Visibility.Collapsed : Visibility.Visible;
+        if (sketch)
+        {
+            UpdateLayout();
+            Sketch.Fit();
+        }
+        else if (view != CanvasView.Assembly)
         {
             // La columna acaba de cambiar de ancho: se encuadra con el tamaño ya aplicado, no con el de la vista anterior.
             UpdateLayout();

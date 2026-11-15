@@ -235,7 +235,8 @@ internal sealed partial class MainWindow : Window, IShellHost, IDisposable
         Inspector.Refresh(Canvas.ShowingSchematic);
         Connections.Refresh();
         Bench.Refresh();
-        CountText.Text = session.Status;
+        CountText.Text = Canvas.View == CanvasView.Mechanics ? session.Sketch.Status : session.Status;
+        Canvas.Sketch.Redraw();
         HintText.Text = hint ?? session.Notice ?? "";
         TitleBar.SetDocument(DocumentName, HasChanges);
         TitleBar.SetHistory(session.Views.History.CanUndo, session.Views.History.CanRedo);
@@ -584,7 +585,9 @@ internal sealed partial class MainWindow : Window, IShellHost, IDisposable
         }
 
         AppSettings s = _settings.Current;
-        var (catalog, right) = SidePanelLayout.Fit(w, s.CatalogCollapsed ? 0 : s.CatalogWidth, s.RightPanelCollapsed ? 0 : s.RightPanelWidth);
+        // El boceto lleva su propio panel: catálogo e inspector no pintan nada ahí.
+        bool sketch = Canvas.View == CanvasView.Mechanics;
+        var (catalog, right) = SidePanelLayout.Fit(w, s.CatalogCollapsed || sketch ? 0 : s.CatalogWidth, s.RightPanelCollapsed || sketch ? 0 : s.RightPanelWidth);
         Catalog.Visibility = CatalogSplitter.Visibility = catalog > 0 ? Visibility.Visible : Visibility.Collapsed;
         RightPanel.Visibility = RightSplitter.Visibility = right > 0 ? Visibility.Visible : Visibility.Collapsed;
         CatalogSplitterColumn.Width = new GridLength(catalog > 0 ? SidePanelLayout.Splitter : 0);

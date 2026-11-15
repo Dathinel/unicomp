@@ -36,4 +36,7 @@ public sealed class ShortcutAction
 
     /// <summary>Puede lanzarse con el foco en un cuadro de texto (solo con Ctrl, Alt o tecla de función: diseno.md §2).</summary>
     public bool WorksInTextInput { get; init; }
+
+    /// <summary>Contexto en que vale la tecla (<c>sketch</c>: solo en el boceto, donde manda sobre la global de la misma tecla); null en todas partes.</summary>
+    public string? Context { get; init; }
 }
