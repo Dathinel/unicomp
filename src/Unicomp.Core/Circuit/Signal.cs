@@ -39,7 +39,7 @@ public sealed record SignalSpec(SignalShape Shape, double Amplitude = 0, double 
         double period = 1 / Frequency, duty = Math.Clamp(Duty, 0, 1);
         return Shape switch
         {
-            SignalShape.Sine => new Sine(Amplitude, Frequency, Offset, -360 * Frequency * Delay),
+            SignalShape.Sine => new Sine(Amplitude, Frequency, Offset, Delay == 0 ? 0 : -360 * Frequency * Delay),
             SignalShape.Square => new Pulse(Offset - Amplitude, Offset + Amplitude, period, duty * period, Delay),
             // Sube medio periodo y baja el otro medio, empezando en el valle.
             SignalShape.Triangle => new Pulse(Offset - Amplitude, Offset + Amplitude, period, 0, Delay, period / 2, period / 2),

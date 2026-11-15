@@ -15,8 +15,11 @@ internal static class NgspiceBench
 {
     private static readonly Regex Assignment = new(@"^(?<n>\S+)\s*=\s*(?<v>\S+)\s*$", RegexOptions.Compiled);
 
+    /// <summary>La ruta de la máquina de desarrollo, por si la variable no está puesta.</summary>
+    private const string DefaultExe = @"D:\cosas uni\Micros\instalados\ngspice\Library\bin\ngspice_con.exe";
+
     public static string? ExePath =>
-        Environment.GetEnvironmentVariable("UNICOMP_NGSPICE") is { } p && File.Exists(p) ? p : null;
+        (Environment.GetEnvironmentVariable("UNICOMP_NGSPICE") ?? DefaultExe) is { } p && File.Exists(p) ? p : null;
 
     /// <summary>Sin ngspice la prueba no se omite con Skip (xUnit 2 no lo permite en caliente): vuelve vacía, como hacen ya las pruebas largas de SimulationTests con su variable de entorno.</summary>
     public static bool Available => ExePath is not null;
@@ -247,7 +250,7 @@ internal static class NgspiceBench
         $"wrdata {Path.GetFileName(dataPath)} {string.Join(' ', vectors)}";
 
     /// <summary>El deck corrido en lote y la salida estándar.</summary>
-    private static (string StdOut, string WorkDir) Run(string deck)
+    internal static (string StdOut, string WorkDir) Run(string deck)
     {
         string dir = Path.Combine(Path.GetTempPath(), "unicomp-ngspice");
         Directory.CreateDirectory(dir);
@@ -262,9 +265,16 @@ internal static class NgspiceBench
             WorkingDirectory = dir,
         };
         using var p = Process.Start(psi)!;
-        string stdout = p.StandardOutput.ReadToEnd();
-        p.StandardError.ReadToEnd();
-        Assert.True(p.WaitForExit(30000), "ngspice no terminó en 30 s");
+        // Las dos tuberías se vacían a la vez: un deck que no converge llena la de errores y, leyendo una tras otra, se quedaba colgado para siempre.
+        var reading = p.StandardOutput.ReadToEndAsync();
+        var errors = p.StandardError.ReadToEndAsync();
+        if (!p.WaitForExit(30000))
+        {
+            p.Kill(true);
+            Assert.Fail("ngspice no terminó en 30 s");
+        }
+        string stdout = reading.Result;
+        _ = errors.Result;
         // ngspice sale con código 1 aunque el análisis vaya bien; el resultado válido se comprueba al parsear la salida.
         Assert.Contains("No. of Data Rows", stdout, StringComparison.Ordinal);
         return (stdout, dir);
@@ -278,7 +288,12 @@ internal static class NgspiceBench
         vectors.AddRange(c.SourceProbes.Select(p => $"i({p.Name})"));
         vectors.AddRange(deviceVectors);
 
-        var (stdout, _) = Run(c.Deck($"op\nprint {string.Join(' ', vectors)}"));
+        return Printed(Run(c.Deck($"op\nprint {string.Join(' ', vectors)}")).StdOut, vectors);
+    }
+
+    /// <summary>Los «nombre = valor» que deja <c>print</c> en la salida; exige que estén todos los vectores pedidos.</summary>
+    internal static Dictionary<string, double> Printed(string stdout, IEnumerable<string> vectors)
+    {
         var values = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
         foreach (string line in stdout.Split('\n'))
         {
@@ -330,7 +345,12 @@ internal static class NgspiceBench
         string data = Path.Combine(dir, $"tran-{Guid.NewGuid():N}.dat");
         var (stdout, _) = Run(c.Deck($"tran {F(dt)} {F(stop)} 0 {F(dt)} uic\n{WrdataCommand(data, vectors)}"));
         Assert.True(File.Exists(data), $"ngspice no escribió {data}:\n{stdout}");
+        return Written(data, vectors);
+    }
 
+    /// <summary>Las series de un archivo de <c>wrdata</c>: pares (escala, valor) por vector en cada fila.</summary>
+    internal static Dictionary<string, List<(double Time, double Value)>> Written(string data, string[] vectors)
+    {
         var series = vectors.ToDictionary(v => v, _ => new List<(double, double)>(), StringComparer.OrdinalIgnoreCase);
         foreach (string line in File.ReadLines(data))
         {
