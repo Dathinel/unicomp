@@ -32,6 +32,8 @@ public sealed class Assembly
     public Schematic.Schematic Schematic { get; init; } = new() { Manual = false };
     // Con init, el generador deja null lo que falte en el JSON (un v1 no trae medidas): set conserva la lista vacía.
     public List<NotedMeasurement> Measurements { get; set; } = [];
+    /// <summary>Bocetos y variables del CAD (C1). Sección opcional: null si no hay ninguno, así un montaje sin CAD se escribe igual que antes y uno anterior carga sin ella.</summary>
+    public Cad.CadSection? Cad { get; set; }
 }
 
 [JsonSourceGenerationOptions(WriteIndented = true, PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase, UseStringEnumConverter = true, DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull)]
@@ -47,13 +49,15 @@ public static class AssemblyJson
         var a = JsonSerializer.Deserialize(json, AssemblyJsonContext.Default.Assembly) ?? throw new JsonException("montaje.json vacío.");
         if (a.Version > FormatVersion.Current) throw new JsonException($"montaje.json versión {a.Version}; esta app lee hasta la {FormatVersion.Current}.");
         // Un null explícito (archivo escrito a mano o dañado) pasa el deserializador y fallaría después, lejos, con NullReferenceException.
-        foreach (var (name, value) in new (string, object?)[]
-        {
+        (string, object?)[] checks =
+        [
             ("circuit", a.Circuit), ("circuit.components", a.Circuit?.Components), ("circuit.wires", a.Circuit?.Wires),
             ("layout3D", a.Layout3D), ("layout3D.boards", a.Layout3D?.Boards), ("layout3D.placements", a.Layout3D?.Placements), ("layout3D.wires", a.Layout3D?.Wires),
             ("schematic", a.Schematic), ("schematic.symbols", a.Schematic?.Symbols), ("schematic.wires", a.Schematic?.Wires),
             ("measurements", a.Measurements),
-        })
+            .. CadLists(a.Cad),
+        ];
+        foreach (var (name, value) in checks)
         {
             if (value is null) throw new JsonException($"montaje.json: «{name}» no puede ser null.");
             if (value is IEnumerable<object?> items && items.Contains(null)) throw new JsonException($"montaje.json: «{name}» trae un elemento null.");
@@ -62,6 +66,20 @@ public static class AssemblyJson
         if (a.Schematic!.Symbols.Count == 0) a.Schematic.Manual = false;
         a.Version = FormatVersion.Current;
         return a;
+    }
+
+    private static IEnumerable<(string, object?)> CadLists(Cad.CadSection? cad)
+    {
+        if (cad is null) yield break;
+        yield return ("cad.variables", cad.Variables);
+        yield return ("cad.sketches", cad.Sketches);
+        foreach (var sketch in cad.Sketches ?? [])
+        {
+            if (sketch is null) continue;
+            yield return ("cad.sketches.entities", sketch.Entities);
+            yield return ("cad.sketches.constraints", sketch.Constraints);
+            foreach (var c in sketch.Constraints ?? []) yield return ("cad.sketches.constraints.refs", c?.Refs);
+        }
     }
 
     /// <summary>Quita del montaje las piezas cuyo modelo no está en el catálogo (con sus cables lógicos y físicos, símbolos, medidas y rótulos) y devuelve (referencia, definitionId) de cada una; vacío si todas eran conocidas.</summary>

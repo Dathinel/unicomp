@@ -49,6 +49,7 @@ public sealed partial class EditorSession
         Board = Views.Layout.NewBoard() ?? new Breadboard(BreadboardKind.Points830);
         Live = new LiveSimulation(catalog);
         Schematic = new SchematicSession(this);
+        Sketch = new Cad.SketchSession(this);
         Analyze();
         if (dropped.Count > 0) Notice = DroppedNotice(dropped);
     }
@@ -56,6 +57,8 @@ public sealed partial class EditorSession
     public CircuitViews Views { get; private set; }
     /// <summary>Edición del esquema: selección, arrastres y valor en edición, sobre el mismo Views.</summary>
     public SchematicSession Schematic { get; }
+    /// <summary>Edición de bocetos del CAD (C1) sobre el mismo Views y el mismo historial.</summary>
+    public Cad.SketchSession Sketch { get; }
     /// <summary>Las protoboards del montaje (una de 830 si no tiene ninguna).</summary>
     public BoardSet Board { get; private set; }
     public EditorMode Mode { get; private set; }
