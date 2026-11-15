@@ -88,13 +88,13 @@ public sealed class CircuitViews(ComponentCatalog catalog, Assembly assembly)
     public CircuitViews(ComponentCatalog catalog) : this(catalog, new Assembly()) { }
 
     /// <summary>Con <paramref name="anchor3D"/> la pieza se clava en ese hueco; con <paramref name="free3D"/> queda suelta en la mesa con el origen ahí; sin ninguno la coloca el montaje (en una placa si cabe; si no, en la mesa).</summary>
-    public string AddComponent(string definitionId, Point2? schematicPosition = null, Hole? anchor3D = null, double? value = null, float rotation3D = 0, Vector3? free3D = null)
+    public string AddComponent(string definitionId, Point2? schematicPosition = null, Hole? anchor3D = null, double? value = null, float rotation3D = 0, Vector3? free3D = null, int? legSpan = null)
     {
         var def = Catalog.Get(definitionId);
         var reference = Circuit.NewReference(def.ReferencePrefix);
         Edit($"colocar {reference}", anchor3D is not null, () =>
         {
-            Circuit.Components.Add(new ComponentInstance(reference, definitionId, value));
+            Circuit.Components.Add(new ComponentInstance(reference, definitionId, value, LegSpan: legSpan));
             if (schematicPosition is { } p) Arrange(new SymbolPlacement(reference, p));
             if (anchor3D is { } h && def.Footprint is not null) Plug(reference, h, rotation3D);
             else if (free3D is { } at) Layout.Place(new Layout3D.Placement(reference, at, rotation3D));

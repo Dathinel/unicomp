@@ -1358,7 +1358,7 @@ internal sealed partial class MainWindow
         {
             session.Clear();
             var guide = GuideJson.ReadFile(entry.Path);
-            int reached = Views.Guide.Logic.GuideReplay.Run(session, guide);
+            int reached = GuideReplay.Run(session, guide);
             var progress = session.GuideProgress;
             if (progress is null || !progress.Complete || reached != guide.Steps.Count - 1 || progress.Extra.Count != 0)
             {

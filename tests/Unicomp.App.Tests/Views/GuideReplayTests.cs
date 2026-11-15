@@ -1,5 +1,4 @@
 using Unicomp.App.Tests.Theme;
-using Unicomp.App.Views.Guide.Logic;
 using Unicomp.Core.Catalog;
 using Unicomp.Core.Editor;
 using Unicomp.Core.Guides;
@@ -18,7 +17,7 @@ public sealed class GuideReplayTests
         string root = NoLooseColorsTest.RepositoryRoot();
         var catalog = CatalogJson.ReadFile(Path.Combine(root, "tests", "Unicomp.Core.Tests", "Datos", "catalogo.json"));
         string[] files = Directory.GetFiles(Path.Combine(root, "guias"), "*.json");
-        Assert.Equal(4, files.Length);
+        Assert.Equal(5, files.Length);
         foreach (string file in files)
         {
             var session = new EditorSession(catalog);
