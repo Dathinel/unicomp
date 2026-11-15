@@ -203,7 +203,7 @@ def exportar_coleccion(comp, nombre_col, categoria, ajustes, electrico):
     if valor is None and modelo in ("Resistor", "Capacitor", "Inductor"):
         valor = valor_del_id(nombre_col)
         if valor is None: print("  SIN VALOR", nombre_col)
-    entrada = {"id": nombre_col, "name": nombre_col.replace("_", " "), "category": categoria,
+    entrada = {"id": nombre_col, "name": el.get("name", nombre_col.replace("_", " ")), "category": categoria,
                "referencePrefix": el.get("prefix", "P" if categoria.startswith("mecanica") else PREFIJO.get(modelo, "U")), "pins": pines,
                "electrical": {"model": modelo, "value": valor or 0, "maxVoltage": el.get("maxVoltage", 0),
                               "maxCurrent": el.get("maxCurrent", 0), "polarized": el.get("polarized", False),
