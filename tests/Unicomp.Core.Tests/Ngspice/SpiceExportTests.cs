@@ -195,6 +195,23 @@ public class SpiceExportTests
     }
 
     [Fact]
+    public void Dos_redes_no_comparten_nombre_aunque_el_de_reserva_ya_este_tomado()
+    {
+        // Cadena de cuatro resistencias: tres redes intermedias. La más alta repite el rótulo de la más baja y su nombre de reserva (OUT_<n>) es el rótulo de la del medio.
+        var c = Montar(["V1 Bateria_9V_clip 5", "R1 Resistencia_1k", "R2 Resistencia_1k", "R3 Resistencia_1k", "R4 Resistencia_1k"],
+            "V1.VCC R1.1", "R1.2 R2.1", "R2.2 R3.1", "R3.2 R4.1", "R4.2 V1.GND");
+        var nodes = CircuitAnalysis.Nodes(c, Catalog);
+        var pins = new PinRef[] { new("R1", "2"), new("R2", "2"), new("R3", "2") }.OrderBy(nodes.Node).ToArray();
+        var deck = SpiceExporter.Export(c, Catalog, new SpiceOptions
+        {
+            NetNames = new Dictionary<PinRef, string> { [pins[0]] = "OUT", [pins[1]] = $"OUT_{nodes.Node(pins[2])}", [pins[2]] = "out" },
+        });
+        var names = deck.NodeNames.Where(n => n is not null).ToList();
+        Assert.Equal(names.Count, names.Distinct(StringComparer.OrdinalIgnoreCase).Count());
+        Assert.Equal("OUT", deck.NodeOf(nodes, pins[0]));
+    }
+
+    [Fact]
     public void Diodo_zener_MOSFET_bobina_interruptor_y_reguladores_tienen_su_linea_y_el_rele_queda_sin_modelo()
     {
         var c = Montar(["V1 Bateria_9V_clip 12", "D1 diodo", "DZ1 zener_5v1", "M1 nmos", "L1 bobina_1H", "S1 interruptor", "U1 ldo_7805", "U2 buck", "K1 rele", "R1 Resistencia_1k"],

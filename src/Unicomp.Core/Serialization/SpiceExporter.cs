@@ -288,7 +288,8 @@ public static partial class SpiceExporter
         {
             string name = Clean(candidates[n]?.Name ?? "n" + n.ToString(CultureInfo.InvariantCulture));
             if (name.Length == 0 || char.IsAsciiDigit(name[0])) name = "N" + name;
-            if (!taken.Add(name)) taken.Add(name = $"{name}_{n.ToString(CultureInfo.InvariantCulture)}");
+            string stem = name;
+            for (int k = n; !taken.Add(name); k++) name = $"{stem}_{k.ToString(CultureInfo.InvariantCulture)}";
             names[n] = name;
         }
         return names;
