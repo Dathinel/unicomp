@@ -16,8 +16,8 @@ public sealed record CaptureOptions(string Input, string Output, float? Azimuth 
 
     /// <summary>
     /// <c>null</c> sin <see cref="Flag"/>. Con él, las opciones; si algo no vale, <paramref name="error"/> lo dice (y las
-    /// opciones llegan igual cuando al menos se sabe la carpeta donde dejar el motivo). Con argumentos que sobran no se
-    /// sabe: lo probable es que una ruta con espacios llegara partida.
+    /// opciones llegan igual cuando al menos se sabe la carpeta donde dejar el motivo). Con argumentos que sobran o una
+    /// entrada que no es montaje ni guía no se sabe: lo probable es que una ruta con espacios llegara partida.
     /// </summary>
     public static CaptureOptions? Parse(IReadOnlyList<string> args, out string? error)
     {
@@ -42,7 +42,9 @@ public sealed record CaptureOptions(string Input, string Output, float? Azimuth 
         var options = new CaptureOptions(Path.GetFullPath(args[at + 1]), Path.GetFullPath(args[at + 2]));
         if (!options.IsGuide && !options.Input.EndsWith(".unicomp", StringComparison.OrdinalIgnoreCase))
         {
+            // Sin opciones: si la entrada no vale, la «carpeta» puede ser otro trozo de una ruta partida, y no se escribe en ella.
             error = $"La entrada debe ser un montaje .unicomp o una guía .json: {options.Input}";
+            return null;
         }
 
         HashSet<int> used = [at, at + 1, at + 2];
