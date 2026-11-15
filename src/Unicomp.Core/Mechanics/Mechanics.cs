@@ -1,0 +1,107 @@
+using Unicomp.Core.Geometry;
+
+namespace Unicomp.Core.Mechanics;
+
+public enum PartKind { Sheet, Stock, Commercial, Imported }
+
+public enum Process { Laser, CncRouter, HandCut, Fdm, Bought, Saw }
+
+public enum ProjectionMethod { First, Third }
+
+public enum SectionShape { Tube, Rod, Rect, RectTube }
+
+public enum JointKind { Bolted, Bearing, Slot, Glued, PrintedRivet, Contact }
+
+public enum SupportKind { Fixed, Pinned, Roller, Table }
+
+public enum LoadKind { Force, Torque, Pressure, Mass, Wind, SelfWeight }
+
+public enum LoadDuration { ShortTerm, Sustained }
+
+/// <summary>Posición en mm y giro como cuaternión, en el marco del ensamble.</summary>
+public readonly record struct Pose(Vector3 Position, float Qx = 0, float Qy = 0, float Qz = 0, float Qw = 1);
+
+/// <summary>Sección de un perfil (Stock) en mm: D y Wall en tubo y varilla; B × H (y Wall) en el rectangular.</summary>
+public sealed record StockSection(SectionShape Shape, double D = 0, double Wall = 0, double B = 0, double H = 0);
+
+/// <summary>Impresión FDM: dirección de construcción en el marco de la pieza, relleno (%), perímetros y altura de capa (mm).</summary>
+public sealed record PrintSettings(Vector3 BuildDirection, double Infill = 20, int Perimeters = 4, double LayerHeight = 0.2);
+
+/// <summary>
+/// Pieza mecánica (diseno-mecanica.md §2.2). Thickness es una expresión en T («T», «T+0.2»); Section y Length, de un Stock;
+/// DefinitionId, de una Commercial (id de comerciales.json o del catálogo); MeshFile, de una Imported (mecanica/&lt;Id&gt;.stl en el .unicomp).
+/// </summary>
+// shortcut: falta Profile (el Drawing2D de una lámina), que llega con la ronda M1.2.
+public sealed record MechPart(string Id, string Name, PartKind Kind, Pose Pose = default)
+{
+    public int Quantity { get; init; } = 1;
+    public string Group { get; init; } = "";
+    public string? MaterialId { get; init; }
+    public Process Process { get; init; } = Process.Bought;
+    public string? Thickness { get; init; }
+    public StockSection? Section { get; init; }
+    public double Length { get; init; }
+    public string? DefinitionId { get; init; }
+    public string? MeshFile { get; init; }
+    public PrintSettings? Print { get; init; }
+    public string Finish { get; init; } = "";
+    public string? Tolerance { get; init; }
+    public string Notes { get; init; } = "";
+}
+
+/// <summary>Cuerpo de una pieza electrónica del <c>Circuit</c> (por su referencia), con su posición propia en el ensamble.</summary>
+public sealed record MechBody(string Reference, Pose Pose = default);
+
+/// <summary>Unión entre piezas; Hardware son los ids comerciales que la forman (tornillo, tuerca, arandelas, rodamiento) y Axis, el eje del explosionado.</summary>
+public sealed record MechJoint(string Id, JointKind Kind, IReadOnlyList<string> Parts, IReadOnlyList<string>? Hardware = null, Vector3 Axis = default);
+
+/// <summary>Apoyo en un punto o cara de una pieza (mm) con su normal.</summary>
+public sealed record MechSupport(string PartId, SupportKind Kind, Vector3 Point = default, Vector3 Normal = default);
+
+/// <summary>Carga en N, N·mm, Pa, kg o m/s según Kind; una Mass cuelga de un cuerpo electrónico (BodyReference) o de una pieza.</summary>
+public sealed record MechLoad(string Id, LoadKind Kind, double Value, LoadDuration Duration = LoadDuration.ShortTerm)
+{
+    public string? PartId { get; init; }
+    public string? BodyReference { get; init; }
+    public Vector3 Point { get; init; }
+    public Vector3 Direction { get; init; }
+}
+
+/// <summary>
+/// Sección mecánica de montaje.json v4 (D-013): la verdad de los cuerpos. Solo lee el <c>Circuit</c> (D-001): al quitar una pieza
+/// electrónica se van su cuerpo y las cargas de masa que colgaban de él.
+/// </summary>
+// shortcut: Checks (StressCheck, M1.7) y Sheets (planos, M3) entran con sus rondas.
+public sealed class MechanicsModel
+{
+    public string Units { get; set; } = "mm";
+    public ProjectionMethod Projection { get; set; } = ProjectionMethod.First;
+    public string GeneralTolerance { get; set; } = "ISO 2768-m";
+    public List<Material> Materials { get; set; } = [];
+    public List<MechPart> Parts { get; set; } = [];
+    public List<MechBody> Bodies { get; set; } = [];
+    public List<MechJoint> Joints { get; set; } = [];
+    public List<MechSupport> Supports { get; set; } = [];
+    public List<MechLoad> Loads { get; set; } = [];
+
+    /// <summary>La pieza electrónica <paramref name="reference"/> salió del circuito: se quitan su cuerpo y sus cargas de masa.</summary>
+    public void RemoveBody(string reference)
+    {
+        Bodies.RemoveAll(b => b.Reference == reference);
+        Loads.RemoveAll(l => l.BodyReference == reference);
+    }
+
+    /// <summary>La pieza cambió de referencia en el circuito: el cuerpo y sus cargas la siguen.</summary>
+    public void RenameBody(string reference, string newReference)
+    {
+        for (int i = 0; i < Bodies.Count; i++) if (Bodies[i].Reference == reference) Bodies[i] = Bodies[i] with { Reference = newReference };
+        for (int i = 0; i < Loads.Count; i++) if (Loads[i].BodyReference == reference) Loads[i] = Loads[i] with { BodyReference = newReference };
+    }
+
+    /// <summary>Las listas con su nombre en el JSON, para que <c>AssemblyJson.Read</c> rechace un null.</summary>
+    internal IEnumerable<(string Name, object? Value)> Lists() =>
+    [
+        ("mechanics.materials", Materials), ("mechanics.parts", Parts), ("mechanics.bodies", Bodies),
+        ("mechanics.joints", Joints), ("mechanics.supports", Supports), ("mechanics.loads", Loads),
+    ];
+}

@@ -1,0 +1,105 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace Unicomp.Core.Mechanics;
+
+/// <summary>Criterio de falla de diseno-mecanica.md §5.1: Ductile contra Sy, Brittle contra Su (Rankine), Printed con los admisibles de FDM.</summary>
+public enum MaterialKind { Ductile, Brittle, Printed }
+
+/// <summary>Dato: sale de la ficha citada. Approximate: falta verificarlo; deja exportar con aviso ámbar (§8).</summary>
+public enum Confidence
+{
+    [JsonStringEnumMemberName("dato")] Datasheet,
+    [JsonStringEnumMemberName("aprox")] Approximate,
+}
+
+/// <summary>Fila de materiales.json: densidad en kg/m³, módulo y resistencias en MPa (null = sin dato); SyZ y SuZ son entre capas en FDM.</summary>
+public sealed record Material(string Id, string Name, MaterialKind Kind, double Density, double? E = null, double? Sy = null, double? Su = null,
+    double? SyZ = null, double? SuZ = null, string Formats = "", Confidence Confidence = Confidence.Approximate, string Source = "", string Note = "");
+
+public sealed record MaterialLibrary(int Version, IReadOnlyList<Material> Materials)
+{
+    public Material? Find(string id) => Materials.FirstOrDefault(m => m.Id == id);
+
+    /// <summary>Los de la biblioteca con los propios del proyecto encima (los mismos ids se sobrescriben; los nuevos van al final).</summary>
+    public MaterialLibrary With(IReadOnlyCollection<Material> own)
+    {
+        ArgumentNullException.ThrowIfNull(own);
+        var ids = own.Select(m => m.Id).ToHashSet(StringComparer.Ordinal);
+        return this with { Materials = [.. Materials.Where(m => !ids.Contains(m.Id)), .. own] };
+    }
+}
+
+public sealed record ThreadRow(string Size, double D, double Pitch, double StressArea, double ProofLoad88, Confidence Confidence = Confidence.Datasheet);
+
+public sealed record ThreadTable(string Source, string Note, IReadOnlyList<ThreadRow> Rows);
+
+public enum BoltHead { SocketCap, Hex }
+
+/// <summary>Una talla de tornillo: cabeza (HeadDiameter null en la hexagonal: sale de la llave), llave y largos de serie en mm.</summary>
+public sealed record BoltSize(string Size, double? HeadDiameter, double HeadHeight, double Key, IReadOnlyList<double> Lengths);
+
+public sealed record BoltSeries(string Standard, string Equivalent, BoltHead Head, string MaterialId, IReadOnlyList<BoltSize> Sizes,
+    Confidence Confidence = Confidence.Datasheet, string Source = "", string Note = "");
+
+public sealed record NutSize(string Size, double Key, double Height);
+
+public sealed record NutSeries(string Standard, string Equivalent, string MaterialId, IReadOnlyList<NutSize> Sizes,
+    Confidence Confidence = Confidence.Datasheet, string Source = "", string Note = "");
+
+public sealed record WasherSize(string Size, double Inner, double Outer, double Thickness);
+
+public sealed record WasherSeries(string Standard, string Equivalent, string MaterialId, IReadOnlyList<WasherSize> Sizes,
+    Confidence Confidence = Confidence.Datasheet, string Source = "", string Note = "");
+
+/// <summary>Rodamiento rígido de bolas: d × D × B en mm, capacidades C y C0 en N.</summary>
+public sealed record Bearing(string Designation, double Bore, double Outer, double Width, double C, double C0, double MassGrams,
+    Confidence Confidence = Confidence.Datasheet, string Source = "", string Note = "");
+
+public sealed record MagnetGrade(string Grade, double BrMin, double BrMax);
+
+public sealed record DiscMagnet(string Designation, double Diameter, double Height, string Grade, double AdhesionN, double ShearN, double MassGrams,
+    Confidence Confidence = Confidence.Datasheet, string Source = "", string Note = "");
+
+public sealed record MagnetTable(string Source, IReadOnlyList<MagnetGrade> Grades, IReadOnlyList<DiscMagnet> Discs);
+
+public enum ProfileShape { Rod, Tube }
+
+/// <summary>Perfil que se corta a un largo: Ø exterior y pared en mm (0 en una varilla maciza).</summary>
+public sealed record StockProfile(string Id, string Name, ProfileShape Shape, double Outer, double Wall, string MaterialId,
+    Confidence Confidence = Confidence.Datasheet, string Source = "", string Note = "");
+
+/// <summary>comerciales.json (diseno-mecanica.md §4). Los ids de catálogo son «DIN912-M3x10», «DIN934-M3», «DIN125-M8», «608-2Z», «S-05-03-N» y el id de un perfil.</summary>
+public sealed record CommercialLibrary(int Version, ThreadTable Threads, IReadOnlyList<BoltSeries> Bolts, NutSeries Nuts, WasherSeries Washers,
+    IReadOnlyList<Bearing> Bearings, MagnetTable Magnets, IReadOnlyList<StockProfile> Profiles)
+{
+    public ThreadRow Thread(string size) =>
+        Threads.Rows.FirstOrDefault(r => r.Size == size) ?? throw new KeyNotFoundException($"comerciales.json no tiene la rosca {size}.");
+
+    /// <summary>«DIN 912» → «DIN912», como en los ids de catálogo.</summary>
+    public static string Code(string standard) => standard.Replace(" ", "", StringComparison.Ordinal);
+}
+
+[JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase, UseStringEnumConverter = true)]
+[JsonSerializable(typeof(MaterialLibrary))]
+[JsonSerializable(typeof(CommercialLibrary))]
+public sealed partial class MechanicsLibraryJsonContext : JsonSerializerContext;
+
+/// <summary>Lee build\materiales.json y build\comerciales.json (copiados a dist\biblioteca por exportar-biblioteca.py).</summary>
+public static class MechanicsLibraryJson
+{
+    public static MaterialLibrary ReadMaterials(string json)
+    {
+        var m = JsonSerializer.Deserialize(json, MechanicsLibraryJsonContext.Default.MaterialLibrary) ?? throw new JsonException("materiales.json vacío.");
+        if (m.Materials is null || m.Materials.Contains(null!)) throw new JsonException("materiales.json sin «materials» o con una fila null.");
+        return m;
+    }
+
+    public static CommercialLibrary ReadCommercials(string json)
+    {
+        var c = JsonSerializer.Deserialize(json, MechanicsLibraryJsonContext.Default.CommercialLibrary) ?? throw new JsonException("comerciales.json vacío.");
+        if (c.Threads is null || c.Bolts is null || c.Nuts is null || c.Washers is null || c.Bearings is null || c.Magnets is null || c.Profiles is null)
+            throw new JsonException("comerciales.json: le falta una tabla.");
+        return c;
+    }
+}

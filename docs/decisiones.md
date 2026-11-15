@@ -128,3 +128,10 @@ Una por número; no se borran, se marcan superadas.
   - Entre 35 y 50 MB más (se mide en C0).
   - Un cambio pequeño en `Rodaje.Packages` (`ItemKind.Other`).
   - Unas once rondas (C0–C9, P0–P1), de las que C0, C1, P0 y M1 van en paralelo desde el principio.
+
+## D-015 (15-nov): la mecánica es una sección propia del montaje, `Mechanics`, que solo lee el `Circuit`
+
+- **Qué:** `montaje.json` v4 añade `mechanics` al lado de `circuit`, `layout3D` y `schematic` (diseño completo en `diseno-mecanica.md`). Las piezas mecánicas son de cuatro tipos (lámina, perfil, comercial e importada); las electrónicas entran por referencia (`U1`) como cuerpos con la masa y la caja del catálogo. Un solo `Drawing2D` alimenta SVG, DXF, PDF y pantalla. Los esfuerzos van en dos niveles: fórmulas, que deciden si se exporta, y elementos finitos bajo demanda. **Nada sale a fabricación con una comprobación en rojo**, sin forma de saltarla. Hay una pestaña «Mecánica» (Ctrl+3). Daniel tomó las opciones recomendadas de `diseno-mecanica.md` §11: las piezas impresas se importan (STL o 3MF), las NTC de pago se consultan en la biblioteca de la universidad mientras se sigue la ISO equivalente y los precios son opcionales y los escribe el alumno.
+- **Por qué:** un tornillo o un muro de MDF no tiene pines ni red; dentro del `Circuit` ensuciaría redes, esquema, avisos y simulación. D-001 se mantiene: el `Circuit` sigue siendo la única verdad **eléctrica**; `Mechanics` es la verdad de los **cuerpos** y nunca escribe en el `Circuit`.
+- **Cómo:** un v3 carga con `Mechanics` vacío; quitar una pieza del circuito (a mano o por `DropUnknown`) quita su cuerpo y las cargas de masa que colgaban de él. Materiales en `build\materiales.json` y comerciales en `build\comerciales.json`, con fuente por fila; `catalogo.json` v3 lleva un bloque `mechanical` opcional (masa de las piezas electrónicas, tipo de las de `componentes/mecanica`).
+- **Coste:** un montaje v4 no abre en una app anterior (falla con el mensaje de versión). El nivel de elementos finitos con tetraedros lineales es demasiado rígido en flexión; mientras no haya cuadráticos, bloquea solo el nivel 1.

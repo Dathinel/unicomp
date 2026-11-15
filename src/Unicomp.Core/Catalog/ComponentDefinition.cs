@@ -75,6 +75,19 @@ public sealed record SymbolDefinition(SymbolKind Kind, IReadOnlyList<string>? Pi
 /// <summary>Empty del modelo (ancla de tornillo o pivote que gira), en metros y y arriba.</summary>
 public sealed record NamedPoint(string Name, Vector3 Position);
 
+/// <summary>Commercial: tornillo, rodamiento… (comerciales.json); Stock: perfil o lámina; Fabricated: pieza de biblioteca con proceso fijo; Body: cuerpo de una pieza electrónica.</summary>
+public enum MechanicalKind { Commercial, Stock, Fabricated, Body }
+
+/// <summary>Bloque <c>mechanical</c> de catalogo.json v3 (diseno-mecanica.md §2.1): masa en g con su fuente, y en las piezas mecánicas su familia, norma y material.</summary>
+public sealed record MechanicalSpec(MechanicalKind Kind, double? MassGrams = null)
+{
+    public string? MassSource { get; init; }
+    public string? Family { get; init; }
+    public string? Standard { get; init; }
+    public string? Designation { get; init; }
+    public string? MaterialId { get; init; }
+}
+
 /// <summary>Entrada del catálogo (catalogo.json, formato en docs/biblioteca.md): geometría del GLB más el modelo eléctrico.</summary>
 public sealed record ComponentDefinition(
     string Id,
@@ -116,6 +129,16 @@ public sealed record ComponentDefinition(
     public IReadOnlyList<IReadOnlyList<string>>? Bonds { get; init; }
     public Package Package { get; init; }
     public long Bytes { get; init; }
+    /// <summary>Masa y datos mecánicos (catálogo v3); null en un catálogo v1 o v2.</summary>
+    public MechanicalSpec? Mechanical { get; init; }
+
+    /// <summary>Densidad con que se estima la masa de una pieza sin pesar (g/cm³, diseno-mecanica.md §2.1).</summary>
+    public const double EstimatedDensity = 1.5;
+
+    /// <summary>La masa del catálogo en g o, si falta, la de su caja envolvente a <see cref="EstimatedDensity"/> (Estimated = true: hay que avisar).</summary>
+    public (double Grams, bool Estimated) Mass() =>
+        Mechanical?.MassGrams is { } grams ? (grams, false)
+        : (SizeMm is { Count: 3 } s ? s[0] * s[1] * s[2] * 1e-3 * EstimatedDensity : 0, true);
 
     public PinDefinition Pin(string name) =>
         Pins.FirstOrDefault(p => p.Matches(name))

@@ -21,6 +21,8 @@ public sealed class CatalogSectionsTests
     [InlineData("Header_macho_1x40", "basicos", "J", "protoboard")]
     [InlineData("FC-51", "sensores", "U", "sensores")]
     [InlineData("ESP32_DevKit_30P", "micros", "U", "micros")]
+    [InlineData("Chasis_carro", "mecanica/carro", "P", "mecanica")]
+    [InlineData("Cojinete_608", "mecanica/linea_monedas", "P", "mecanica")]
     public void Components_fall_in_their_section(string id, string category, string prefix, string section)
     {
         Assert.Equal(section, CatalogSections.KeyOf(Def(id, category, prefix)));
@@ -30,7 +32,7 @@ public sealed class CatalogSectionsTests
     [Fact]
     public void Sections_keep_the_fixed_order_with_favorites_and_recent_first()
     {
-        Assert.Equal(["favoritos", "recientes", "pasivos", "semiconductores", "entrada", "protoboard", "sensores", "alimentacion", "actuadores", "drivers", "modulos", "micros"], CatalogSections.All.Select(s => s.Key));
+        Assert.Equal(["favoritos", "recientes", "pasivos", "semiconductores", "entrada", "protoboard", "sensores", "alimentacion", "actuadores", "drivers", "modulos", "micros", "mecanica"], CatalogSections.All.Select(s => s.Key));
         Assert.Equal("catalogo.pasivos", CatalogSections.SettingKey("pasivos"));
     }
 

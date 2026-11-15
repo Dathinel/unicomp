@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using Unicomp.Core.Catalog;
 using Unicomp.Core.Editor;
+using Unicomp.Core.Mechanics;
 using Unicomp.Core.Nets;
 
 namespace Unicomp.Core.Serialization;
@@ -32,6 +33,8 @@ public sealed class Assembly
     public Schematic.Schematic Schematic { get; init; } = new() { Manual = false };
     // Con init, el generador deja null lo que falte en el JSON (un v1 no trae medidas): set conserva la lista vacía.
     public List<NotedMeasurement> Measurements { get; set; } = [];
+    /// <summary>Sección mecánica (v4, D-013); un v3 carga con ella vacía.</summary>
+    public MechanicsModel Mechanics { get; set; } = new();
 }
 
 [JsonSourceGenerationOptions(WriteIndented = true, PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase, UseStringEnumConverter = true, DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull)]
@@ -47,13 +50,15 @@ public static class AssemblyJson
         var a = JsonSerializer.Deserialize(json, AssemblyJsonContext.Default.Assembly) ?? throw new JsonException("montaje.json vacío.");
         if (a.Version > FormatVersion.Current) throw new JsonException($"montaje.json versión {a.Version}; esta app lee hasta la {FormatVersion.Current}.");
         // Un null explícito (archivo escrito a mano o dañado) pasa el deserializador y fallaría después, lejos, con NullReferenceException.
-        foreach (var (name, value) in new (string, object?)[]
-        {
+        (string, object?)[] checks =
+        [
             ("circuit", a.Circuit), ("circuit.components", a.Circuit?.Components), ("circuit.wires", a.Circuit?.Wires),
             ("layout3D", a.Layout3D), ("layout3D.boards", a.Layout3D?.Boards), ("layout3D.placements", a.Layout3D?.Placements), ("layout3D.wires", a.Layout3D?.Wires),
             ("schematic", a.Schematic), ("schematic.symbols", a.Schematic?.Symbols), ("schematic.wires", a.Schematic?.Wires),
-            ("measurements", a.Measurements),
-        })
+            ("measurements", a.Measurements), ("mechanics", a.Mechanics),
+            .. a.Mechanics?.Lists() ?? [],
+        ];
+        foreach (var (name, value) in checks)
         {
             if (value is null) throw new JsonException($"montaje.json: «{name}» no puede ser null.");
             if (value is IEnumerable<object?> items && items.Contains(null)) throw new JsonException($"montaje.json: «{name}» trae un elemento null.");
@@ -74,7 +79,11 @@ public static class AssemblyJson
         if (dropped.Count == 0) return dropped;
         var gone = dropped.Select(d => d.Reference).ToHashSet(StringComparer.Ordinal);
         var wires = assembly.Circuit.Wires.Where(w => gone.Contains(w.A.Component) || gone.Contains(w.B.Component)).Select(w => w.Id).ToHashSet(StringComparer.Ordinal);
-        foreach (var (reference, _) in dropped) assembly.Circuit.Remove(reference);
+        foreach (var (reference, _) in dropped)
+        {
+            assembly.Circuit.Remove(reference);
+            assembly.Mechanics.RemoveBody(reference);
+        }
         assembly.Layout3D.Placements.RemoveAll(p => gone.Contains(p.Reference));
         assembly.Layout3D.Wires.RemoveAll(w => w.A.Pin is { } a && gone.Contains(a.Component) || w.B.Pin is { } b && gone.Contains(b.Component) || w.CircuitWireId is { } id && wires.Contains(id));
         assembly.Schematic.Symbols.RemoveAll(s => gone.Contains(s.Reference));

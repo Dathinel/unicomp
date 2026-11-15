@@ -1,5 +1,5 @@
 {
- "version": 2,
+ "version": 3,
  "generated": "2026-11-15 13:25",
  "origin": "Blender 5.1.2",
  "components": [
@@ -122,7 +122,12 @@
     "regulador",
     "reductor",
     "step-down"
-   ]
+   ],
+   "mechanical": {
+    "kind": "Body",
+    "massGrams": 11.2,
+    "massSource": "https://www.addicore.com/products/lm2596-step-down-adjustable-dc-dc-switching-buck-converter (tienda)"
+   }
   },
   {
    "id": "Buck_XL4015",
@@ -251,7 +256,12 @@
     "regulador",
     "reductor",
     "step-down"
-   ]
+   ],
+   "mechanical": {
+    "kind": "Body",
+    "massGrams": 16,
+    "massSource": "https://www.phippselectronics.com/product/xl4015-5a-dc-dc-step-down-adjustable-power-supply-module-with-heatsink/ (tienda, con disipador)"
+   }
   },
   {
    "id": "Buck_XL4016",
@@ -551,7 +561,12 @@
    "aliases": [
     "alimentación",
     "adaptador"
-   ]
+   ],
+   "mechanical": {
+    "kind": "Body",
+    "massGrams": 510,
+    "massSource": "https://my.element14.com/mean-well/s60-12/power-supply-10-2v-13-2v-60w/dp/1209666 (Mean Well S-60-12; un clon puede pesar distinto)"
+   }
   },
   {
    "id": "74HC14",
@@ -1959,7 +1974,12 @@
    "aliases": [
     "diodo luminoso",
     "luz"
-   ]
+   ],
+   "mechanical": {
+    "kind": "Body",
+    "massGrams": 0.42,
+    "massSource": "https://emin.asia/lumexssl-lx5099sysugw-cvk-lumex-ssl-lx5099sysugw-multi-color-leds-yel-grn-590-574nm-400-200mcd-diffused-1642233/pr.html"
+   }
   },
   {
    "id": "LED_RGB_5mm",
@@ -2319,7 +2339,12 @@
     "amplificador operacional",
     "opamp",
     "integrado"
-   ]
+   ],
+   "mechanical": {
+    "kind": "Body",
+    "massGrams": 0.44,
+    "massSource": "https://www.mouser.com/ProductDetail/595-NE555P (PDIP-8 de TI)"
+   }
   },
   {
    "id": "MCP6002",
@@ -2546,7 +2571,12 @@
     "amplificador operacional",
     "opamp",
     "integrado"
-   ]
+   ],
+   "mechanical": {
+    "kind": "Body",
+    "massGrams": 0.44,
+    "massSource": "https://www.mouser.com/ProductDetail/595-NE555P (PDIP-8 de TI)"
+   }
   },
   {
    "id": "NE555",
@@ -2761,7 +2791,12 @@
     "timer",
     "555",
     "integrado"
-   ]
+   ],
+   "mechanical": {
+    "kind": "Body",
+    "massGrams": 0.44,
+    "massSource": "https://www.mouser.com/ProductDetail/595-NE555P (PDIP-8 de TI)"
+   }
   },
   {
    "id": "Potenciometro_B10K",
@@ -2992,7 +3027,12 @@
    "aliases": [
     "breadboard",
     "placa de pruebas"
-   ]
+   ],
+   "mechanical": {
+    "kind": "Body",
+    "massGrams": 69,
+    "massSource": "https://store-usa.arduino.cc/products/breadboard-830-contacts"
+   }
   },
   {
    "id": "Pulsador_6x6",
@@ -3322,7 +3362,12 @@
    "bonds": null,
    "package": "Other",
    "bytes": 78280,
-   "aliases": null
+   "aliases": null,
+   "mechanical": {
+    "kind": "Body",
+    "massGrams": 0.19,
+    "massSource": "https://cn.element14.com/en-CN/yageo/cfr-25jt-52-0r/res-jumper-0-25w-carbon-film-axial/dp/4560153 (Yageo CFR-25, 1/4 W)"
+   }
   },
   {
    "id": "Resistencia_1k",
@@ -3407,7 +3452,12 @@
    "bonds": null,
    "package": "Other",
    "bytes": 78460,
-   "aliases": null
+   "aliases": null,
+   "mechanical": {
+    "kind": "Body",
+    "massGrams": 0.19,
+    "massSource": "https://cn.element14.com/en-CN/yageo/cfr-25jt-52-0r/res-jumper-0-25w-carbon-film-axial/dp/4560153 (Yageo CFR-25, 1/4 W)"
+   }
   },
   {
    "id": "L298N",
@@ -3656,7 +3706,12 @@
    "aliases": [
     "puente H",
     "driver de motor"
-   ]
+   ],
+   "mechanical": {
+    "kind": "Body",
+    "massGrams": 30,
+    "massSource": "https://www.smart-prototyping.com/L298N-Dual-H-bridge-Motor-Driver-Board (tienda, con disipador)"
+   }
   },
   {
    "id": "PC817_x2",
@@ -4116,7 +4171,12 @@
    "aliases": [
     "puente H",
     "driver de motor"
-   ]
+   ],
+   "mechanical": {
+    "kind": "Body",
+    "massGrams": 1.5,
+    "massSource": "https://pololu.com/product/713/specs (sin pines)"
+   }
   },
   {
    "id": "ESP32_DevKit_30P",
@@ -5105,7 +5165,12 @@
     "infrarrojo",
     "IR",
     "obstáculos"
-   ]
+   ],
+   "mechanical": {
+    "kind": "Body",
+    "massGrams": 3.4,
+    "massSource": "https://leap-tardate-com.netlify.app/electronics101/ir/fc-51-sensor-module (pesada de aficionado)"
+   }
   },
   {
    "id": "Bateria_9V_clip",
@@ -5718,7 +5783,12 @@
    "aliases": [
     "comparador",
     "integrado"
-   ]
+   ],
+   "mechanical": {
+    "kind": "Body",
+    "massGrams": 0.44,
+    "massSource": "https://www.mouser.com/ProductDetail/595-NE555P (PDIP-8 de TI)"
+   }
   },
   {
    "id": "ESP32_DevKit_38P",
@@ -6765,7 +6835,12 @@
     "micro",
     "wifi",
     "devkit"
-   ]
+   ],
+   "mechanical": {
+    "kind": "Body",
+    "massGrams": 15,
+    "massSource": "https://sharvielectronics.com/?p=80451 (tienda, DevKitC)"
+   }
   },
   {
    "id": "NodeMCU_32S",
@@ -7779,7 +7854,12 @@
     "ESP32",
     "NodeMCU",
     "ESP-32S"
-   ]
+   ],
+   "mechanical": {
+    "kind": "Body",
+    "massGrams": 10,
+    "massSource": "https://waveshare.com/nodemcu-32s.htm"
+   }
   },
   {
    "id": "E01-ML01DP5",
@@ -8189,7 +8269,12 @@
     "AHT20",
     "BMP280",
     "I2C"
-   ]
+   ],
+   "mechanical": {
+    "kind": "Body",
+    "massGrams": 4,
+    "massSource": "https://www.bastelgarage.ch/aht20-and-bmp280-digital-temperature-humidity-and-air-pressure-sensor (tienda)"
+   }
   },
   {
    "id": "DS3231",
@@ -8399,7 +8484,12 @@
     "reloj",
     "RTC",
     "I2C"
-   ]
+   ],
+   "mechanical": {
+    "kind": "Body",
+    "massGrams": 8,
+    "massSource": "https://digilog.pk/products/ds3231-rtc-module (tienda, sin decir si lleva pila)"
+   }
   },
   {
    "id": "Iman_N50_5x3",
@@ -8443,7 +8533,12 @@
     "imán",
     "neodimio",
     "magneto"
-   ]
+   ],
+   "mechanical": {
+    "kind": "Body",
+    "massGrams": 0.45,
+    "massSource": "https://supermagnete.de/eng/disc-magnets-neodymium/disc-magnet-5mm-3mm_S-05-03-N (mismo tamaño)"
+   }
   },
   {
    "id": "KY-024",
@@ -8614,7 +8709,12 @@
     "magnético",
     "anemómetro",
     "comparador"
-   ]
+   ],
+   "mechanical": {
+    "kind": "Body",
+    "massGrams": 1,
+    "massSource": "https://joy-it.net/en/products/SEN-KY024LM"
+   }
   },
   {
    "id": "Mastil_estacion",
@@ -8847,7 +8947,12 @@
     "temperatura",
     "sonda",
     "B3950"
-   ]
+   ],
+   "mechanical": {
+    "kind": "Body",
+    "massGrams": 8,
+    "massSource": "https://www.tinytronics.nl/en/sensors/temperature/ntc-10k-3950-with-cable-waterproof (tienda, cable de 1 m)"
+   }
   },
   {
    "id": "Resistencia_10k",
@@ -8932,7 +9037,12 @@
    "bonds": null,
    "package": "Other",
    "bytes": 78476,
-   "aliases": null
+   "aliases": null,
+   "mechanical": {
+    "kind": "Body",
+    "massGrams": 0.19,
+    "massSource": "https://cn.element14.com/en-CN/yageo/cfr-25jt-52-0r/res-jumper-0-25w-carbon-film-axial/dp/4560153 (Yageo CFR-25, 1/4 W)"
+   }
   },
   {
    "id": "Resistencia_1M",
@@ -9017,7 +9127,12 @@
    "bonds": null,
    "package": "Other",
    "bytes": 78444,
-   "aliases": null
+   "aliases": null,
+   "mechanical": {
+    "kind": "Body",
+    "massGrams": 0.19,
+    "massSource": "https://cn.element14.com/en-CN/yageo/cfr-25jt-52-0r/res-jumper-0-25w-carbon-film-axial/dp/4560153 (Yageo CFR-25, 1/4 W)"
+   }
   },
   {
    "id": "Resistencia_4k7",
@@ -9102,7 +9217,12 @@
    "bonds": null,
    "package": "Other",
    "bytes": 78492,
-   "aliases": null
+   "aliases": null,
+   "mechanical": {
+    "kind": "Body",
+    "massGrams": 0.19,
+    "massSource": "https://cn.element14.com/en-CN/yageo/cfr-25jt-52-0r/res-jumper-0-25w-carbon-film-axial/dp/4560153 (Yageo CFR-25, 1/4 W)"
+   }
   },
   {
    "id": "Resistencia_100",
@@ -9187,7 +9307,12 @@
    "bonds": null,
    "package": "Other",
    "bytes": 78280,
-   "aliases": null
+   "aliases": null,
+   "mechanical": {
+    "kind": "Body",
+    "massGrams": 0.19,
+    "massSource": "https://cn.element14.com/en-CN/yageo/cfr-25jt-52-0r/res-jumper-0-25w-carbon-film-axial/dp/4560153 (Yageo CFR-25, 1/4 W)"
+   }
   },
   {
    "id": "Ceramico_100nF",
@@ -9273,7 +9398,12 @@
    "aliases": [
     "condensador",
     "cerámico"
-   ]
+   ],
+   "mechanical": {
+    "kind": "Body",
+    "massGrams": 0.16,
+    "massSource": "https://www.pcbx.com/component-detail/K104Z15Y5VE5TH5-Vishay-500038175 (Vishay K104Z)"
+   }
   },
   {
    "id": "LED_3mm_Rojo",
@@ -9361,7 +9491,12 @@
    "aliases": [
     "diodo luminoso",
     "luz"
-   ]
+   ],
+   "mechanical": {
+    "kind": "Body",
+    "massGrams": 0.14,
+    "massSource": "https://www.element14.cn/en-CN/lumex/ssl-lx3044gc/led-3mm-green-100mcd-565nm/dp/7605456"
+   }
   },
   {
    "id": "Termistor_NTC_MF52",
@@ -10028,7 +10163,12 @@
     "hall",
     "imán",
     "magnético"
-   ]
+   ],
+   "mechanical": {
+    "kind": "Body",
+    "massGrams": 1,
+    "massSource": "https://joy-it.net/en/products/SEN-KY003HMS"
+   }
   },
   {
    "id": "OLED_0.96_SSD1306",
@@ -10160,7 +10300,12 @@
     "pantalla",
     "display",
     "I2C"
-   ]
+   ],
+   "mechanical": {
+    "kind": "Body",
+    "massGrams": 5,
+    "massSource": "https://www.waveshare.com/0.96inch-oled-a.htm"
+   }
   }
  ]
 }

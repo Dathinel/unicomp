@@ -4,6 +4,12 @@
 
 Una entrada por tarea: qué cambia para quien usa la app y la evidencia. El detalle de clases está en el historial de git y el diseño en `docs/diseno.md`.
 
+### Mecánica, ronda M0 (15-nov, rama `ideas/mecanica-m0`)
+
+- D-015: la mecánica es la sección `mechanics` de `montaje.json` v4; un v3 carga con ella vacía y quitar o renombrar una pieza del circuito arrastra su cuerpo y sus cargas de masa (`MechanicsModelTests`).
+- `build/materiales.json` (17 materiales) y `build/comerciales.json` (roscas, DIN 912/933/934/125 de M2 a M8, rodamientos 608/623/625/688, imanes, perfiles), cada fila con su URL; se comprueban con ISO 898-1 y los volúmenes de libro (`MechanicsLibraryTests`). Malla de cada comercial en Core (`CommercialMesh`), cerrada y con normales hacia fuera.
+- `catalogo.json` v3: masa con fuente de 40 reglas de piezas de la estación y de las monedas; sin ella, se estima a 1,5 g/cm³ (`CatalogMechanicalTests`). `componentes/mecanica` se exporta y el catálogo de la App tiene la sección «Mecánica».
+
 ### Guías versión 2 y la guía de la estación (15-nov, rama `estacion/guias`)
 
 - `guia.json` versión 2 (la 1 sigue valiendo): `value` (una de 10k ya no cumple donde va 5,6k), `endHole` (separación de patas), `table` (pieza suelta en la mesa, mm), huecos en Connect y Measure, etapas (`stage`) con su Check, `optional`, y los pasos `Measure` (multímetro u osciloscopio, esperado ± tolerancia, la lectura se anota sola), `Set` (estímulo, cursor, interruptor o señal) e `Info`. Dos piezas iguales ya no cruzan referencias (`GuideV2Tests`).

@@ -73,7 +73,8 @@ Terminado cuando: las rondas pasan sus criterios y la revisión de bloque, Danie
 - **Micros:** micro guionado (GPIO, PWM, ADC, I2C) con monitor serie; emulador AVR propio para Uno y Nano.
 - **Enseñar:** modo reto, «grabar guía» desde un montaje, modo solo lectura para el profesor, generador de señales editable y más guías de serie cuando un profesor las pida.
 - **Editor:** vista explosionada por `dir` de montaje, medir distancias en mm, símbolos ANSI/IEC conmutables, minimapa, alinear y distribuir, PDF nativo, editor de temas propios y varios estilos de teclado.
-- **Datos:** importar `.fzz` y netlists de KiCad, paquetes de modelos de terceros con su licencia, mecánica del chasis (60 piezas de la maqueta), inglés.
+- **Datos:** importar `.fzz` y netlists de KiCad, paquetes de modelos de terceros con su licencia, inglés.
+- **Mecánica (D-015):** sección `Mechanics` del montaje, materiales, comerciales, esfuerzos, exportadores y planos NTC, en las rondas M0 a M5 de `diseno-mecanica.md`.
 - **Código compartido (D-009):** sacar `Rodaje.Shell` y `Rodaje.Gpu` a paquete al cerrar la fase 4; la candidata es la lista de enlazados de `diseno.md` §3.10.
 - **Publicación:** sin remoto hasta que la app esté terminada y casi depurada; la lista de comprobación está en `legal.md`.
 

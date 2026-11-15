@@ -8,7 +8,7 @@ Material de partida leído:
 - **Monedas:** `maqueta_impresa/esfuerzos.py`, que ya es un motor de primer nivel en Python: viga continua, Euler, remaches a cortante y arranque, sección cortando la malla, banda, aplastamiento en cajeras y calor contra la Tg. También `exportar.py` (3MF a mano en un zip) y unas 40 piezas de PLA.
 - **Biblioteca 3D:** `componentes/mecanica` (≈ 60 `.blend`, hoy fuera de `exportar-biblioteca.py`).
 
-## 1. Decisiones (propuesta D-013)
+## 1. Decisiones (D-015)
 
 | # | Decisión | Por qué |
 |---|---|---|
@@ -362,7 +362,7 @@ La caja del monitor de estrés (M5) la hace C6.
 
 | # | Tarea | Terminado cuando |
 |---|---|---|
-| M0.1 | D-013 en `decisiones.md` (§1) | Escrita y enlazada desde `plan.md` |
+| M0.1 | D-015 en `decisiones.md` (§1) | Escrita y enlazada desde `plan.md` |
 | M0.2 | `build\materiales.json` con las filas de §3, `source` y `confidence`; verificar las marcadas | Cada fila tiene una URL o un «medido»; `MaterialsJsonTests` lo carga |
 | M0.3 | `build\comerciales.json`: tornillos, tuercas, arandelas, rodamientos, imanes y perfiles de la prioridad 1 de §4, con C y C0 de las fichas SKF | Pruebas de forma (sin huecos de talla); 623, 625 y 688 con su fuente |
 | M0.4 | `massGrams` en `electrico.json` para las piezas de la estación y de las monedas | El extracto de pruebas las lleva |
