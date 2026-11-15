@@ -36,6 +36,12 @@ public static class CaptureRun
         if (options.IsGuide)
         {
             var guide = GuideJson.ReadFile(options.Input);
+            // GuideJson acepta «steps» vacío: eso no es una guía, y sin pasos GuideReplay no espera al análisis antes de leer el progreso.
+            if (guide.Steps.Count == 0)
+            {
+                throw new InvalidDataException($"No es una guía (no tiene pasos): {options.Input}");
+            }
+
             foreach (var step in guide.Steps.Where(s => s.DefinitionId is not null))
             {
                 session.Views.Catalog.Get(step.DefinitionId!);

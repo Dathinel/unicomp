@@ -168,4 +168,18 @@ public sealed class CaptureTests
         CaptureRun.WriteFailure(output, "No existe el montaje.");
         Assert.Equal("resultado: error\nmotivo: No existe el montaje.\n", File.ReadAllText(Path.Combine(output, CaptureRun.SummaryFile)));
     }
+
+    [Theory]
+    [InlineData("{}")]
+    [InlineData("""{ "version": 1, "theme": "grafito", "defaultView": "Montaje" }""")]
+    [InlineData("""{ "version": 1, "title": "Vacía", "steps": [] }""")]
+    public void A_json_without_steps_is_not_a_guide(string json)
+    {
+        using var dir = new TempDirectory();
+        string file = dir.File("ajustes.json");
+        File.WriteAllText(file, json);
+        // Sin «steps» ya lo rechaza GuideJson; con la lista vacía lo leía como guía y la daba por terminada (o no, según una carrera).
+        var ex = Assert.ThrowsAny<Exception>(() => CaptureRun.Open(NewSession(), new CaptureOptions(file, dir.Path)));
+        Assert.True(ex is InvalidDataException or System.Text.Json.JsonException, ex.ToString());
+    }
 }
