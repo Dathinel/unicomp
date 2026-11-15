@@ -198,7 +198,9 @@
                 <TextBlock x:Name="HintText" Grid.Column="1" Style="{StaticResource CaptionTextStyle}" />
                 <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="12">
                     <TextBlock x:Name="HoleText" Style="{StaticResource CaptionTextStyle}" />
-                    <TextBlock x:Name="SimulationText" Style="{StaticResource CaptionTextStyle}" Foreground="{StaticResource AccentBrush}" />
+                    <TextBlock x:Name="SimulationText" Style="{StaticResource CaptionTextStyle}" Foreground="{StaticResource AccentBrush}" VerticalAlignment="Center" />
+                    <HyperlinkButton x:Name="ShortGoButton" Content="Ir al corto" Tag="sim.goToShort" Click="OnActionClick" Padding="4,0" Visibility="Collapsed" AutomationProperties.Name="Ir al corto" />
+                    <HyperlinkButton x:Name="ShortRetryButton" Content="Reintentar" Tag="sim.retry" Click="OnActionClick" Padding="4,0" Visibility="Collapsed" AutomationProperties.Name="Reintentar la simulación" />
                     <TextBlock x:Name="WarningCountText" Style="{StaticResource CaptionTextStyle}" Foreground="{StaticResource WarningBrush}" />
                 </StackPanel>
             </Grid>

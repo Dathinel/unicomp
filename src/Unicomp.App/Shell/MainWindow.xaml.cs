@@ -37,6 +37,7 @@ internal sealed partial class MainWindow : Window, IShellHost, IDisposable
     private readonly SimulationSounds _sounds = new();
     private readonly HashSet<string> _burnsSeen = new(StringComparer.Ordinal);
     private readonly HashSet<string> _liveWarningsSeen = new(StringComparer.Ordinal);
+    private ShortCircuit? _shortSeen;
     private EditorServices? _services;
     private TitleBarDragRegion.Rect? _dragRegion;
     private bool _closed;
@@ -332,9 +333,15 @@ internal sealed partial class MainWindow : Window, IShellHost, IDisposable
         var snapshot = session.Live.Snapshot;
         NotifyBurns(session, snapshot);
         NotifyLiveWarnings(snapshot);
+        NotifyShort(session);
         // El zumbador suena simulando; el pitido de continuidad del multímetro, también en pausa (el óhmetro mide sin alimentación).
         _sounds.Buzz(_settings.Current.Sound && (Bench.Beeping || session.Live.Running && snapshot is not null && SimulationSoundModel.Buzzing(snapshot, session.Views.Circuit, session.Views.Catalog).Count != 0));
-        if (session.Live.Running)
+        if (session.Live.Fault is { } fault)
+        {
+            SimulationText.Text = $"⛔ Detenida por corto en {fault.Culprit} a los {Measurement.Format(fault.Time, "s")}";
+            SimulationText.Foreground = ThemeResources.Brush("WarningErrorBrush");
+        }
+        else if (session.Live.Running)
         {
             // Si el último paso no convergió lo dice con un aviso, no solo con NaN en los números (A5).
             SimulationText.Text = snapshot is { Converged: false }
@@ -346,6 +353,35 @@ internal sealed partial class MainWindow : Window, IShellHost, IDisposable
         {
             SimulationText.Text = snapshot is null ? "" : $"■ En pausa {snapshot.Time:0.00} s";
             SimulationText.Foreground = ThemeResources.Brush("TextMutedBrush");
+        }
+    }
+
+    /// <summary>El corto que detuvo la marcha (D-013): un aviso con «Ir al corto» y «Reintentar», una vez por corto; la barra enseña los dos botones mientras dura.</summary>
+    private void NotifyShort(EditorSession session)
+    {
+        var fault = session.Live.Fault;
+        var shown = fault is null ? Visibility.Collapsed : Visibility.Visible;
+        ShortGoButton.Visibility = shown;
+        ShortRetryButton.Visibility = shown;
+        if (fault is null || ReferenceEquals(fault, _shortSeen))
+        {
+            _shortSeen = fault;
+            return;
+        }
+
+        _shortSeen = fault;
+        Notify(NotificationSeverity.Error, "Simulación detenida por corto", fault.Message,
+            new NotificationAction("Ir al corto", () => GoToShort(session)), new NotificationAction("Reintentar", () => Invoke("sim.retry")));
+        // El hilo de la simulación ya paró: el temporizador se apaga y las dos vistas pintan el camino del corto.
+        Refresh();
+    }
+
+    /// <summary>Encuadra la pieza o el cable que cierra el corto; el camino ya está resaltado en las dos vistas.</summary>
+    private void GoToShort(EditorSession session)
+    {
+        if (session.Live.Fault is { } fault)
+        {
+            Reveal(session.Views.Circuit.Components.Any(c => c.Reference == fault.Culprit) ? fault.Culprit : fault.Path[0].Component);
         }
     }
 
@@ -379,15 +415,15 @@ internal sealed partial class MainWindow : Window, IShellHost, IDisposable
     /// <summary>Un InfoBar por pin que en marcha pasa de su tensión máxima; no se repite hasta que Reiniciar rearma la simulación.</summary>
     private void NotifyLiveWarnings(SimulationSnapshot? snapshot)
     {
-        var current = snapshot?.Warnings.Select(w => $"{w.ComponentId}.{w.PinId}").ToHashSet(StringComparer.Ordinal) ?? [];
+        var current = snapshot?.Warnings.Select(w => $"{w.Code}.{w.ComponentId}.{w.PinId}").ToHashSet(StringComparer.Ordinal) ?? [];
         // Los avisos de la marcha entran en la lista, en los contadores y en el icono sobre la pieza como los estáticos.
         bool changed = _liveWarningsSeen.RemoveWhere(k => !current.Contains(k)) > 0;
         foreach (var w in snapshot?.Warnings ?? [])
         {
-            if (_liveWarningsSeen.Add($"{w.ComponentId}.{w.PinId}"))
+            if (_liveWarningsSeen.Add($"{w.Code}.{w.ComponentId}.{w.PinId}"))
             {
                 changed = true;
-                string title = w.Code == "SOBRECORRIENTE_SALIDA" ? "Límite de corriente en marcha" : "Sobretensión en marcha";
+                string title = w.Code switch { "SOBRECORRIENTE_SALIDA" => "Límite de corriente en marcha", "SOBRETENSION_PIN" => "Sobretensión en marcha", _ => $"{w.ComponentId} pasa de su límite" };
                 Notify(NotificationSeverity.Error, title, w.Message + "; queda marcado hasta Reiniciar (Ctrl+F5).", new NotificationAction($"Ver {w.ComponentId}", () => Reveal(w.ComponentId)));
             }
         }

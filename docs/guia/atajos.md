@@ -84,7 +84,7 @@ Sin tecla de fábrica: Capa de cables, Capa de etiquetas, Capa de avisos, Capa d
 | Reiniciar | Ctrl+F5 |
 | Animar corriente | I |
 
-Sin tecla de fábrica: Velocidad: tiempo real, Velocidad ×0,1, Velocidad: lo más rápido, Sonido, Anotar medida, Multímetro, Osciloscopio, Generador de señales, Cargar señal de archivo….
+Sin tecla de fábrica: Reintentar tras un corto, Ir al corto, Velocidad: tiempo real, Velocidad ×0,1, Velocidad: lo más rápido, Sonido, Anotar medida, Multímetro, Osciloscopio, Generador de señales, Cargar señal de archivo….
 
 ## Guía
 

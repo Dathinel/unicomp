@@ -427,10 +427,19 @@ internal sealed partial class MainWindow
                 if (_settings.Current.CatalogCollapsed) { _settings.Current.CatalogCollapsed = false; FitSidePanels(); }
                 Catalog.FocusSearch();
                 break;
+            case "sim.toggle" or "sim.reset" when session.Live.Fault is not null:
+                Refresh("Detenida por corto: corrige el circuito o pulsa Reintentar.");
+                break;
             case "sim.toggle":
                 if (session.Live.Running) session.Live.Pause(); else session.Live.Run();
                 Refresh(session.Live.Running ? "Simulando." : "Simulación en pausa.");
                 break;
+            case "sim.retry":
+                session.Live.Reset();
+                session.Live.Run();
+                Refresh("Simulación reintentada desde cero.");
+                break;
+            case "sim.goToShort": GoToShort(session); break;
             // Mayús+F5: solo pausa (nunca arranca); F6: pausa y un paso de la duración de Preferencias.
             case "sim.pause":
                 session.Live.Pause();

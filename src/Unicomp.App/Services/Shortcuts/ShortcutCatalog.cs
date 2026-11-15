@@ -113,6 +113,8 @@ public static class ShortcutCatalog
         A("sim.pause", "Pausar", "Mayús+F5"),
         Repeating("sim.step", "Paso", "F6"),
         A("sim.reset", "Reiniciar", "Ctrl+F5"),
+        A("sim.retry", "Reintentar tras un corto"),
+        A("sim.goToShort", "Ir al corto"),
         A("sim.speedReal", "Velocidad: tiempo real"),
         A("sim.speedSlow", "Velocidad ×0,1"),
         A("sim.speedMax", "Velocidad: lo más rápido"),
