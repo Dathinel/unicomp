@@ -14,8 +14,18 @@ public enum SignalShape { Dc, Sine, Square, Triangle, Pulse, File }
 /// </summary>
 public sealed record SignalSpec(SignalShape Shape, double Amplitude = 0, double Offset = 0, double Frequency = 0, double Duty = 0.5, double Delay = 0, string? Table = null)
 {
-    /// <summary>Lee un archivo de dos columnas tiempo-tensión (separadas por espacios, tabulador o punto y coma, con punto o coma decimal; o por coma, con punto decimal; se saltan las líneas que no empiezan por número).</summary>
-    public static SignalSpec FromFile(string path) => new(SignalShape.File, Table: System.IO.File.ReadAllText(path));
+    /// <summary>Lee un archivo de dos columnas tiempo-tensión (separadas por espacios, tabulador o punto y coma, con punto o coma decimal; o por coma, con punto decimal; se saltan las líneas que no empiezan por número).
+    /// La tabla se guarda ya leída (una fila «t v» por punto): viaja en montaje.json y en cada instantánea de deshacer, así que no carga
+    /// con la cabecera, los ceros de relleno ni la coma decimal del archivo, y tiene tope de puntos.</summary>
+    public static SignalSpec FromFile(string path)
+    {
+        var points = new SignalSpec(SignalShape.File, Table: System.IO.File.ReadAllText(path)).Points();
+        if (points.Length > MaxFilePoints) throw new InvalidDataException($"{Path.GetFileName(path)} trae {points.Length} puntos; el generador de archivo admite hasta {MaxFilePoints}.");
+        return new(SignalShape.File, Table: string.Join('\n', points.Select(p => string.Create(CultureInfo.InvariantCulture, $"{p.Time:R} {p.Value:R}"))));
+    }
+
+    /// <summary>Puntos que admite una tabla de archivo.</summary>
+    public const int MaxFilePoints = 20_000;
 
     /// <summary>Los puntos de <see cref="Table"/> ordenados como vienen; vacío si no hay tabla.</summary>
     public (double Time, double Value)[] Points()

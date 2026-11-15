@@ -239,6 +239,60 @@ public class SignalGeneratorTests
     }
 
     [Fact]
+    public void La_tabla_de_un_archivo_se_guarda_normalizada_y_con_tope_de_puntos()
+    {
+        string path = Path.Combine(Path.GetTempPath(), $"unicomp-senal-{Guid.NewGuid():N}.txt");
+        try
+        {
+            // Lo que viaja en montaje.json (y en cada instantánea de deshacer) son los puntos, no el texto del archivo: sin cabecera, con punto decimal y sin ceros ni signos de relleno.
+            File.WriteAllText(path, "t;v\r\n0,000000e+00;1,500000e+00\r\n1,000000e-03;2,500000e+00\r\n");
+            var signal = SignalSpec.FromFile(path);
+            Assert.Equal("0 1.5\n0.001 2.5", signal.Table);
+            Assert.Equal([(0, 1.5), (0.001, 2.5)], signal.Points());
+
+            File.WriteAllLines(path, Enumerable.Range(0, SignalSpec.MaxFilePoints + 1).Select(i => $"{i} 1"));
+            Assert.Throws<InvalidDataException>(() => SignalSpec.FromFile(path));
+        }
+        finally { File.Delete(path); }
+        string hall = Path.Combine(AppContext.BaseDirectory, "Datos", "estacion", "hall_150kmh.txt");
+        Assert.True(SignalSpec.FromFile(hall).Table!.Length < 0.8 * new FileInfo(hall).Length);
+    }
+
+    [Fact]
+    public void El_historial_de_deshacer_olvida_los_pasos_mas_viejos_al_pasar_su_tope_y_cada_edicion_cuenta_lo_que_pesa()
+    {
+        var history = new EditHistory { Budget = 1000 };
+        int state = 0;
+        for (int i = 1; i <= 5; i++)
+        {
+            int before = state, after = i;
+            history.Execute($"paso {i}", () => state = after, () => state = before, cost: 400);
+        }
+        // Caben dos pasos de 400: se deshacen el 5 y el 4, y el 3 ya no está.
+        Assert.Equal(800, history.Cost);
+        history.Undo();
+        history.Undo();
+        Assert.Equal(3, state);
+        Assert.False(history.CanUndo);
+        history.Redo();
+        Assert.Equal(4, state);
+        // Un paso que por sí solo pasa del tope se conserva: siempre se puede deshacer lo último.
+        history.Execute("grande", () => state = 9, () => state = 4, cost: 5000);
+        Assert.True(history.CanUndo);
+        history.Undo();
+        Assert.Equal(4, state);
+        Assert.False(history.CanUndo);
+
+        // Las ediciones del montaje pesan sus dos instantáneas, y el historial de las vistas tiene tope.
+        var s = new EditorSession(Catalog);
+        string v = s.Views.AddComponent("fuente_dc");
+        long empty = s.Views.History.Cost;
+        s.Views.SetSignal(v, new SignalSpec(SignalShape.File, Table: string.Join('\n', Enumerable.Range(0, 5000).Select(i => $"{i} 1"))));
+        Assert.True(s.Views.History.Cost - empty > s.Views.Snapshot.Length);
+        Assert.Equal(CircuitViews.HistoryBudget, s.Views.History.Budget);
+    }
+
+    [Fact]
     public void Cambiar_la_senal_en_caliente_no_rearma_ni_vuelve_a_cero()
     {
         using var live = new LiveSimulation(Catalog);

@@ -30,7 +30,10 @@ public sealed class CircuitViews(ComponentCatalog catalog, Assembly assembly)
             return Assembly.Schematic;
         }
     }
-    public EditHistory History { get; } = new();
+    /// <summary>Lo que puede retener el historial de deshacer, en caracteres de instantánea (unos 200 MB): miles de pasos de un montaje corriente, y un tope si el montaje carga con una tabla de señal grande.</summary>
+    public const long HistoryBudget = 100_000_000;
+
+    public EditHistory History { get; } = new() { Budget = HistoryBudget };
     /// <summary>Sube con cada edición, deshacer o rehacer que pueda cambiar el Circuit: quien lo analice sabe si reconstruir.</summary>
     public int ElectricalVersion { get; private set; }
     /// <summary>Sube con los cambios solo de presentación (mover, girar o voltear símbolos, vértices de cable).</summary>
@@ -384,7 +387,8 @@ public sealed class CircuitViews(ComponentCatalog catalog, Assembly assembly)
         var afterPending = _schematicPending;
         History.Execute(label,
             () => { Assembly = AssemblyJson.Read(after); _snapshot = after; _schematicPending = afterPending; Bump(visual, warnings); },
-            () => { Assembly = AssemblyJson.Read(before); _snapshot = before; _schematicPending = beforePending; Bump(visual, warnings); });
+            () => { Assembly = AssemblyJson.Read(before); _snapshot = before; _schematicPending = beforePending; Bump(visual, warnings); },
+            before.Length + after.Length);
     }
 
     private void Bump(bool visual, bool warnings)
