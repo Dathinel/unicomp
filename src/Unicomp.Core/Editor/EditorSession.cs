@@ -31,6 +31,7 @@ public sealed record WireFlow(string Id, WireRoute Route, float Amps, float Volt
 public sealed class EditorSession
 {
     private const float PinPickRadius = 0.0015f;
+    private const float PinTieRadius = 0.0003f;
     private const float WirePickRadius = 0.0015f;
     private const float VertexPickRadius = 0.0028f;
     private const float HolePickRadius = Breadboard.Pitch;
@@ -844,7 +845,7 @@ public sealed class EditorSession
         return new SceneWire("?", route, WireColor);
     }
 
-    /// <summary>Un rótulo por pin de cada componente colocado, en la punta del pin o, si la pata está clavada, en la superficie.</summary>
+    /// <summary>Un rótulo por pin de cada componente colocado: en la superficie si la pata está clavada, por arriba si baja de una pieza suelta y, si no, en la punta del pin.</summary>
     public IEnumerable<PinLabel> PinLabels()
     {
         foreach (var p in Views.Layout.Placements)
@@ -867,7 +868,7 @@ public sealed class EditorSession
         return PinAt(p, pin.Pin).ToNumerics();
     }
 
-    /// <summary>Punto accesible del pin: superficie si está clavado, punta del modelo si está al aire.</summary>
+    /// <summary>Punto accesible del pin: superficie si está clavado, por arriba si baja de una pieza suelta, punta del modelo si está al aire.</summary>
     private Vector3 PinAt(Placement p, string pin)
     {
         var c = Views.Circuit.Component(p.Reference);
@@ -1054,21 +1055,24 @@ public sealed class EditorSession
         Analyze();
     }
 
-    /// <summary>Pin más cercano al rayo si lo roza; si no, el hueco bajo el ratón.</summary>
+    /// <summary>Pin más cercano al rayo si lo roza; si no, el hueco bajo el ratón. Con la cámara inclinada el rayo cruza la pata de varios pines de una hilera a la misma distancia: entre los empatados gana el que está más cerca del ojo, que es el que se ve.</summary>
     public Terminal? TerminalAt(Ray ray)
     {
-        PinRef? best = null;
-        float bestDistance = PinPickRadius;
+        var near = new List<(PinRef Pin, float Distance, float Along)>();
         foreach (var p in Views.Layout.Placements)
         {
             if (Definition(p.Reference) is not { } def) continue;
             foreach (var pin in def.Pins)
             {
                 float d = PinDistance(ray, p, pin);
-                if (d < bestDistance) (best, bestDistance) = (new PinRef(p.Reference, pin.Name), d);
+                if (d < PinPickRadius) near.Add((new PinRef(p.Reference, pin.Name), d, Vec3.Dot(PinAt(p, pin.Name).ToNumerics() - ray.Origin, ray.Direction)));
             }
         }
-        if (best is { } pinRef) return Terminal.Of(pinRef);
+        if (near.Count > 0)
+        {
+            float closest = near.Min(x => x.Distance);
+            return Terminal.Of(near.Where(x => x.Distance <= closest + PinTieRadius).MinBy(x => x.Along).Pin);
+        }
         return HoleAt(ray, HolePickRadius) is { } h ? Terminal.Of(h) : null;
     }
 
@@ -1076,6 +1080,8 @@ public sealed class EditorSession
     {
         if (Definition(placement.Reference) is not { } def) return ray.DistanceTo(placement.Position.ToNumerics());
         var hole = AutoPlace3D.PinHoles(Board, placement, Views.Circuit, _catalog).FirstOrDefault(x => def.Pin(x.Pin).Matches(pin.Name)).Hole;
+        // Suelta en la mesa, la punta de una pata que baja queda bajo el cuerpo: se pica toda la pata, hasta donde asoma por arriba.
+        if (pin.Direction.Y < -0.5f && placement.Anchor is null) return ray.DistanceTo(AutoPlace3D.PinPosition(placement, pin).Position.ToNumerics(), AutoPlace3D.LoosePinTop(placement, def, pin).ToNumerics());
         if (pin.Direction.Y >= -0.5f || !Board.IsValid(hole)) return ray.DistanceTo(PinAt(placement, pin.Name).ToNumerics());
         var box = _legBounds.GetValueOrDefault((def.Id, pin.Name),
             new Aabb(new Vector3(pin.Position.X - LegMesh.Radius, pin.Position.Y, pin.Position.Z - LegMesh.Radius),

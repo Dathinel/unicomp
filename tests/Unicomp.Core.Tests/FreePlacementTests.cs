@@ -61,7 +61,8 @@ public class FreePlacementTests
         // El cable a uno de sus pines sale de donde el pin está de verdad.
         s.Views.Connect3D(Terminal.Of(P(u, "G23")), Terminal.Of(new Hole("a", 5)), "azul");
         var route = AutoPlace3D.Route(s.Views.Layout.Wires[0], s.Views.Circuit, s.Views.Layout, s.Views.Catalog)!;
-        Assert.Equal(AutoPlace3D.PinPosition(p, Exported.Get(Esp).Pin("G23")).Position, route.Start);
+        var tip = AutoPlace3D.PinPosition(p, Exported.Get(Esp).Pin("G23")).Position;
+        Assert.Equal(tip with { Y = p.Position.Y + AutoPlace3D.ModuleBoardThickness }, route.Start);
         Assert.Contains(s.PinLabels(), l => l.Text == "G23" && MathF.Abs(l.Position.X - route.Start.X) < 1e-5f && MathF.Abs(l.Position.Z - route.Start.Z) < 1e-5f);
 
         // Sobre la placa, la misma pieza se clava en el hueco.
@@ -371,5 +372,35 @@ public class FreePlacementTests
         s.Views.RemoveComponent(r);
         s.ViewsChanged();
         Assert.Null(s.Live.Snapshot);
+    }
+
+    [Theory]
+    [InlineData(30, 1)]
+    [InlineData(45, 1)]
+    [InlineData(45, -1)]
+    [InlineData(60, 1)]
+    [InlineData(90, 1)]
+    public void A_slanted_ray_picks_the_pin_it_points_at_on_a_loose_board_not_one_further_along_the_row(int elevation, int along)
+    {
+        var s = new EditorSession(Exported);
+        s.BeginPlace(Esp);
+        s.MoveCursor(Down(-0.15f, 0.05f));
+        s.Click(Down(-0.15f, 0.05f));
+        var u = s.Selected!;
+        var p = s.Views.Layout.PlacementOf(u)!;
+        var def = Exported.Get(Esp);
+        // Un pin del medio de la hilera de G23, con vecinos a los dos lados a 2,54 mm.
+        var row = def.Pins.Where(x => MathF.Abs(x.Position.Z - def.Pin("G23").Position.Z) < 1e-5f).OrderBy(x => x.Position.X).ToList();
+        var pin = row[row.Count / 2];
+        var pad = AutoPlace3D.LoosePinTop(p, def, pin).ToNumerics();
+        // La punta, que es lo que antes se picaba, está 10 mm más abajo, debajo de la placa del módulo.
+        Assert.True(pad.Y - AutoPlace3D.PinPosition(p, pin).Position.Y > 0.009f);
+        float angle = elevation * MathF.PI / 180;
+        var direction = new System.Numerics.Vector3(along * MathF.Cos(angle), -MathF.Sin(angle), 0);
+
+        var picked = s.TerminalAt(new Ray(pad - direction * 0.1f, direction));
+
+        Assert.Equal(Terminal.Of(P(u, pin.Name)), picked);
+        Assert.Equal(pad, s.TerminalPosition(picked!.Value)!.Value);
     }
 }

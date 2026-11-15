@@ -280,11 +280,28 @@ public static class AutoPlace3D
     private static bool SameSide(string a, string b) =>
         (Array.IndexOf(Breadboard.TerminalRows, a) < 5) == (Array.IndexOf(Breadboard.TerminalRows, b) < 5);
 
-    /// <summary>Extremo accesible del cable: en la superficie si el pin está clavado; en su punta si está al aire.</summary>
+    /// <summary>Grosor habitual de la placa de un módulo: sus pines machos asoman por encima a esa altura de la base del cuerpo.</summary>
+    public const float ModuleBoardThickness = 0.0016f;
+
+    /// <summary>Extremo de arriba de un pin que baja de una pieza suelta: donde asoma sobre la placa del módulo (pin macho) o donde la pata sale del cuerpo. La punta queda debajo, apoyada en la mesa y tapada por la pieza.</summary>
+    public static Vector3 LoosePinTop(Placement placement, ComponentDefinition definition, PinDefinition pin)
+    {
+        ArgumentNullException.ThrowIfNull(placement);
+        ArgumentNullException.ThrowIfNull(definition);
+        ArgumentNullException.ThrowIfNull(pin);
+        float top = MathF.Max(pin.Position.Y, pin.Kind == PinKind.Male ? ModuleBoardThickness : definition.SeatY);
+        return placement.Position + new Vector3(pin.Position.X, top, pin.Position.Z).RotateY(placement.RotationDegrees);
+    }
+
+    /// <summary>Extremo accesible del cable: en la superficie si el pin está clavado; por arriba si baja de una pieza suelta (<see cref="LoosePinTop"/>); en su punta si está al aire.</summary>
     public static (Vector3 Position, Vector3 Direction) PinConnection(BoardSet? board, Placement placement, ComponentDefinition definition, int? legSpan, string pin)
     {
+        ArgumentNullException.ThrowIfNull(placement);
+        ArgumentNullException.ThrowIfNull(definition);
         var at = PinPosition(board, placement, definition, legSpan, pin);
-        if (board is null || at.Direction.Y >= -0.5f) return at;
+        if (at.Direction.Y >= -0.5f) return at;
+        if (placement.Anchor is null) return (LoosePinTop(placement, definition, definition.Pin(pin)), Vector3.Up);
+        if (board is null) return at;
         var hole = PinHoles(board, placement, definition, legSpan).FirstOrDefault(x => definition.Pin(x.Pin).Matches(pin)).Hole;
         return board.IsValid(hole) ? (board.Position(hole), Vector3.Up) : at;
     }
