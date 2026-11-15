@@ -108,8 +108,11 @@ public sealed class PartVariablesAndMeasureTests
     public void Measure_and_physical_properties()
     {
         var b = new PartBuilder();
-        string s = b.Sketch(d => { d.Rect(0, 0, 40, 30); d.Circle(10, 10, 3); d.Circle(30, 20, 3); });
-        b.Extrude(s, 10);
+        string s = b.Sketch(d => { d.Rect(0, 0, 40, 30); d.Circle(10, 10, 3); });
+        string e = b.Extrude(s, 10);
+        // El segundo agujero se corta desde la tapa: el kernel pone el punto de su eje a otra altura que el del primero.
+        string upper = b.Sketch(d => d.Circle(30, 20, 3), new TopoRef { Feature = e, Role = "cap-end" });
+        b.Extrude(upper, 1, ("op", "cut"), ("end", "throughAll"), ("reverse", "true"));
         var r = b.Ok();
         var k = Kernel.Occt;
         int top = PartBuilder.FacesOf(r, "cap-end")[0], bottom = PartBuilder.FacesOf(r, "cap-start")[0];
@@ -118,9 +121,12 @@ public sealed class PartVariablesAndMeasureTests
         Assert.Equal(0, gap.AngleDegrees!.Value, 9);
         int left = PartBuilder.FacesOf(r, "side", "S1.L4")[0];
         Assert.Equal(90, PartMeasure.Measure(k, r.Body.Shape, SubshapeKind.Face, top, SubshapeKind.Face, left).AngleDegrees!.Value, 9);
-        int c1 = PartBuilder.FacesOf(r, "side", "S1.C1")[0], c2 = PartBuilder.FacesOf(r, "side", "S1.C2")[0];
+        int c1 = PartBuilder.FacesOf(r, "side", "S1.C1")[0], c2 = PartBuilder.FacesOf(r, "side", "S2.C1")[0];
         Assert.Equal(3, PartMeasure.Radius(k, r.Body.Shape, SubshapeKind.Face, c1)!.Value, 9);
-        Assert.Equal(Math.Sqrt(500) - 6, PartMeasure.Measure(k, r.Body.Shape, SubshapeKind.Face, c1, SubshapeKind.Face, c2).Distance, 6);
+        var holes = PartMeasure.Measure(k, r.Body.Shape, SubshapeKind.Face, c1, SubshapeKind.Face, c2);
+        Assert.Equal(Math.Sqrt(500) - 6, holes.Distance, 6);
+        // Entre centros: la distancia entre los dos ejes, sea cual sea el punto del eje que da el kernel.
+        Assert.Equal(Math.Sqrt(500), holes.CenterDistance!.Value, 6);
         Assert.Equal(140 + 2 * 2 * Math.PI * 3, PartMeasure.Perimeter(k, r.Body.Shape, top), 6);
 
         // PLA a 1,24 g/cm³ (esfuerzos.py): masa, centro e inercia de la placa.

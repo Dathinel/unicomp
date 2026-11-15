@@ -72,7 +72,25 @@ public static class PartMeasure
         double? angle = da is { } x && db is { } y ? Math.Acos(Math.Clamp(Math.Abs(Vec.Dot(x, y)), 0, 1)) * 180 / Math.PI : null;
         var ca = Center(kernel, body, kindA, a);
         var cb = Center(kernel, body, kindB, b);
-        return new Measurement(d, pa, pb, angle, ca is { } p && cb is { } q ? Vec.Distance(p, q) : null);
+        return new Measurement(d, pa, pb, angle, ca is { } p && cb is { } q ? Between(p, q) : null);
+    }
+
+    /// <summary>Distancia entre centros: entre dos puntos, entre un punto y un eje o entre dos ejes (paralelos o cruzados).</summary>
+    private static double Between((Point3d P, Point3d? D) a, (Point3d P, Point3d? D) b)
+    {
+        var w = Vec.Sub(b.P, a.P);
+        static double ToLine(Point3d w, Point3d d) => Vec.Length(Vec.Cross(w, d));
+        switch (a.D, b.D)
+        {
+            case (null, null): return Vec.Length(w);
+            case ({ } d, null): return ToLine(w, d);
+            case (null, { } d): return ToLine(w, d);
+            case ({ } d1, { } d2):
+            {
+                var n = Vec.Cross(d1, d2);
+                return Vec.Length(n) < 1e-9 ? ToLine(w, d1) : Math.Abs(Vec.Dot(w, n)) / Vec.Length(n);
+            }
+        }
     }
 
     /// <summary>Radio de una cara cilíndrica o esférica o de una arista circular; null si no tiene.</summary>
@@ -97,10 +115,12 @@ public static class PartMeasure
         _ => null,
     };
 
-    private static Point3d? Center(ISolidKernel k, Solid body, SubshapeKind kind, int index) => kind switch
+    /// <summary>El centro de una esfera o arista circular (sin dirección) o el eje de un cilindro (punto y dirección).</summary>
+    private static (Point3d, Point3d?)? Center(ISolidKernel k, Solid body, SubshapeKind kind, int index) => kind switch
     {
-        SubshapeKind.Face when index > 0 && k.Face(body, index) is { Type: SurfaceType.Cylinder or SurfaceType.Sphere } f => f.AxisPoint,
-        SubshapeKind.Edge when index > 0 && k.Edge(body, index) is { Type: CurveType.Circle } e => e.Center,
+        SubshapeKind.Face when index > 0 && k.Face(body, index) is { Type: SurfaceType.Cylinder } f => (f.AxisPoint, f.AxisDirection),
+        SubshapeKind.Face when index > 0 && k.Face(body, index) is { Type: SurfaceType.Sphere } f => (f.AxisPoint, null),
+        SubshapeKind.Edge when index > 0 && k.Edge(body, index) is { Type: CurveType.Circle } e => (e.Center, null),
         _ => null,
     };
 }
