@@ -13,6 +13,36 @@
 #include <string>
 #include <vector>
 
+#include <BRepAdaptor_Curve.hxx>
+#include <BRepAdaptor_Surface.hxx>
+#include <BRepBuilderAPI_MakeEdge.hxx>
+#include <BRepBuilderAPI_MakeWire.hxx>
+#include <BRepClass3d_SolidClassifier.hxx>
+#include <BRepExtrema_DistShapeShape.hxx>
+#include <BRepGProp_Face.hxx>
+#include <BRepOffsetAPI_DraftAngle.hxx>
+#include <BRepOffset_MakeOffset.hxx>
+#include <BRepPrimAPI_MakeHalfSpace.hxx>
+#include <BRepTools.hxx>
+#include <BRep_Builder.hxx>
+#include <GeomAPI_ProjectPointOnSurf.hxx>
+#include <Geom_Surface.hxx>
+#include <IntCurvesFace_ShapeIntersector.hxx>
+#include <NCollection_DataMap.hxx>
+#include <NCollection_IndexedDataMap.hxx>
+#include <NCollection_Map.hxx>
+#include <ShapeFix_Face.hxx>
+#include <TopoDS_Compound.hxx>
+#include <ElSLib.hxx>
+#include <gp_Circ.hxx>
+#include <gp_Cone.hxx>
+#include <gp_Cylinder.hxx>
+#include <gp_Lin.hxx>
+#include <gp_Pln.hxx>
+#include <gp_Sphere.hxx>
+#include <gp_Torus.hxx>
+#include <algorithm>
+#include <sstream>
 #include <BRepAlgoAPI_Common.hxx>
 #include <BRepAlgoAPI_Cut.hxx>
 #include <BRepAlgoAPI_Fuse.hxx>
@@ -274,99 +304,32 @@ UO_API int uo_make_polygon_face(const double* xyz, int count, int64_t* result)
 
 UO_API int uo_boolean(int op, int64_t a, int64_t b, int64_t* result)
 {
-  if (result) *result = 0; // nunca un asa basura en C#, aunque falle
-  return guarded([&] {
-    if (!a || !b || !result || op < UO_FUSE || op > UO_COMMON) return fail(UO_INVALID_ARGUMENT, "argumentos de la booleana");
-    const TopoDS_Shape& left = *asShape(a);
-    const TopoDS_Shape& right = *asShape(b);
-    TopoDS_Shape shape;
-    bool errors = false;
-    if (op == UO_FUSE) { BRepAlgoAPI_Fuse algo(left, right); errors = algo.HasErrors(); if (!errors) shape = algo.Shape(); }
-    else if (op == UO_CUT) { BRepAlgoAPI_Cut algo(left, right); errors = algo.HasErrors(); if (!errors) shape = algo.Shape(); }
-    else { BRepAlgoAPI_Common algo(left, right); errors = algo.HasErrors(); if (!errors) shape = algo.Shape(); }
-    if (errors) return fail(UO_OPERATION_FAILED, "la booleana no se pudo calcular");
-    return emit(shape, result);
-  });
+  return uo_boolean2(op, a, b, result, nullptr);
 }
 
 UO_API int uo_prism(int64_t profile, double dx, double dy, double dz, int64_t* result)
 {
-  if (result) *result = 0; // nunca un asa basura en C#, aunque falle
-  return guarded([&] {
-    if (!profile || !result || !direction(dx, dy, dz)) return fail(UO_INVALID_ARGUMENT, "la extrusión necesita un perfil y una dirección no nula");
-    BRepPrimAPI_MakePrism prism(*asShape(profile), gp_Vec(dx, dy, dz));
-    if (!prism.IsDone()) return fail(UO_OPERATION_FAILED, "no se pudo extruir el perfil");
-    return emit(prism.Shape(), result);
-  });
+  return uo_prism2(profile, dx, dy, dz, result, nullptr);
 }
 
 UO_API int uo_revolve(int64_t profile, double px, double py, double pz, double ax, double ay, double az, double angle, int64_t* result)
 {
-  if (result) *result = 0; // nunca un asa basura en C#, aunque falle
-  return guarded([&] {
-    if (!profile || !result || !coordinates({px, py, pz}) || !direction(ax, ay, az) || !(angle > 0) || angle > 2 * 3.14159265358979323846 + 1e-12) return fail(UO_INVALID_ARGUMENT, "la revolución necesita un perfil y un ángulo entre 0 y 2π");
-    BRepPrimAPI_MakeRevol revol(*asShape(profile), gp_Ax1(gp_Pnt(px, py, pz), gp_Dir(ax, ay, az)), angle);
-    if (!revol.IsDone()) return fail(UO_OPERATION_FAILED, "no se pudo hacer la revolución");
-    return emit(revol.Shape(), result);
-  });
+  return uo_revolve2(profile, px, py, pz, ax, ay, az, angle, result, nullptr);
 }
 
 UO_API int uo_fillet(int64_t shape, const int* edges, int count, double radius, int64_t* result)
 {
-  if (result) *result = 0; // nunca un asa basura en C#, aunque falle
-  return guarded([&] {
-    if (!shape || !edges || count < 1 || !result || !positive(radius)) return fail(UO_INVALID_ARGUMENT, "el redondeo necesita aristas y un radio positivo");
-    ShapeMap map;
-    TopExp::MapShapes(*asShape(shape), TopAbs_EDGE, map);
-    BRepFilletAPI_MakeFillet fillet(*asShape(shape));
-    for (int i = 0; i < count; ++i)
-    {
-      if (edges[i] < 1 || edges[i] > map.Extent()) return fail(UO_INVALID_ARGUMENT, "índice de arista fuera de rango");
-      fillet.Add(radius, TopoDS::Edge(map(edges[i])));
-    }
-    fillet.Build();
-    if (!fillet.IsDone()) return fail(UO_OPERATION_FAILED, "el redondeo no cabe en las aristas elegidas");
-    return emit(fillet.Shape(), result);
-  });
+  return uo_fillet2(shape, edges, count, radius, radius, result, nullptr);
 }
 
 UO_API int uo_chamfer(int64_t shape, const int* edges, int count, double distance, int64_t* result)
 {
-  if (result) *result = 0; // nunca un asa basura en C#, aunque falle
-  return guarded([&] {
-    if (!shape || !edges || count < 1 || !result || !positive(distance)) return fail(UO_INVALID_ARGUMENT, "el chaflán necesita aristas y una distancia positiva");
-    ShapeMap map;
-    TopExp::MapShapes(*asShape(shape), TopAbs_EDGE, map);
-    BRepFilletAPI_MakeChamfer chamfer(*asShape(shape));
-    for (int i = 0; i < count; ++i)
-    {
-      if (edges[i] < 1 || edges[i] > map.Extent()) return fail(UO_INVALID_ARGUMENT, "índice de arista fuera de rango");
-      chamfer.Add(distance, TopoDS::Edge(map(edges[i])));
-    }
-    chamfer.Build();
-    if (!chamfer.IsDone()) return fail(UO_OPERATION_FAILED, "el chaflán no cabe en las aristas elegidas");
-    return emit(chamfer.Shape(), result);
-  });
+  return uo_chamfer2(shape, edges, count, 0, distance, distance, result, nullptr);
 }
 
 UO_API int uo_shell(int64_t shape, const int* faces, int count, double thickness, int64_t* result)
 {
-  if (result) *result = 0; // nunca un asa basura en C#, aunque falle
-  return guarded([&] {
-    if (!shape || (count > 0 && !faces) || count < 0 || !result || !positive(thickness)) return fail(UO_INVALID_ARGUMENT, "el vaciado necesita un espesor positivo");
-    ShapeMap map;
-    TopExp::MapShapes(*asShape(shape), TopAbs_FACE, map);
-    NCollection_List<TopoDS_Shape> removed;
-    for (int i = 0; i < count; ++i)
-    {
-      if (faces[i] < 1 || faces[i] > map.Extent()) return fail(UO_INVALID_ARGUMENT, "índice de cara fuera de rango");
-      removed.Append(map(faces[i]));
-    }
-    BRepOffsetAPI_MakeThickSolid thick;
-    thick.MakeThickSolidByJoin(*asShape(shape), removed, -thickness, 1e-3);
-    if (!thick.IsDone()) return fail(UO_OPERATION_FAILED, "el vaciado no se pudo hacer con ese espesor");
-    return emit(thick.Shape(), result);
-  });
+  return uo_shell2(shape, faces, count, thickness, nullptr, nullptr, 0, result, nullptr);
 }
 
 UO_API int uo_transform(int64_t shape, const double* m, int64_t* result)
@@ -545,6 +508,762 @@ UO_API int uo_debug_crash(void)
   return guarded([&] {
     volatile int* nowhere = nullptr;
     *nowhere = 42;
+    return static_cast<int>(UO_OK);
+  });
+}
+
+} // extern "C"
+
+// ---- API 2: la pieza paramétrica (ronda C2) ----
+namespace
+{
+using ShapeList = NCollection_List<TopoDS_Shape>;
+using ShapeListMap = NCollection_DataMap<TopoDS_Shape, ShapeList, TopTools_ShapeMapHasher>;
+
+// Lo que una operación hizo con cada vértice, arista y cara de sus entradas; se guarda al terminar porque el algoritmo de OCCT no sobrevive a la llamada.
+struct History
+{
+  ShapeListMap modified, generated;
+  NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> deleted;
+  ShapeList first, last;
+};
+
+ShapeMap mapOf(const TopoDS_Shape& shape, TopAbs_ShapeEnum type)
+{
+  ShapeMap map;
+  TopExp::MapShapes(shape, type, map);
+  return map;
+}
+
+template <class Algo> History* record(Algo& algo, std::initializer_list<const TopoDS_Shape*> arguments)
+{
+  auto h = new History();
+  for (const TopoDS_Shape* argument : arguments)
+  {
+    for (TopAbs_ShapeEnum type : {TopAbs_VERTEX, TopAbs_EDGE, TopAbs_FACE})
+    {
+      ShapeMap map = mapOf(*argument, type);
+      for (int i = 1; i <= map.Extent(); ++i)
+      {
+        const TopoDS_Shape& s = map(i);
+        // Algunos algoritmos no saben responder por ciertos tipos: lo que lanza se da por «sin rastro».
+        try { if (algo.IsDeleted(s)) h->deleted.Add(s); } catch (const Standard_Failure&) {}
+        try { const ShapeList& m = algo.Modified(s); if (!m.IsEmpty()) h->modified.Bind(s, m); } catch (const Standard_Failure&) {}
+        try { const ShapeList& g = algo.Generated(s); if (!g.IsEmpty()) h->generated.Bind(s, g); } catch (const Standard_Failure&) {}
+      }
+    }
+  }
+  return h;
+}
+
+int emitWithHistory(const TopoDS_Shape& shape, int64_t* result, History* h, int64_t* history)
+{
+  int status = emit(shape, result);
+  if (status != UO_OK || !history) { delete h; return status; }
+  *history = reinterpret_cast<int64_t>(h);
+  return UO_OK;
+}
+
+void writeIndices(const ShapeMap& output, const ShapeList& shapes, int* out, int capacity, int* count)
+{
+  int n = 0;
+  std::vector<int> seen;
+  for (ShapeList::Iterator it(shapes); it.More(); it.Next())
+  {
+    int index = output.FindIndex(it.Value());
+    if (index == 0 || std::find(seen.begin(), seen.end(), index) != seen.end()) continue;
+    seen.push_back(index);
+    if (n < capacity) out[n] = index;
+    ++n;
+  }
+  *count = n;
+}
+
+gp_Pnt point(const double* v) { return gp_Pnt(v[0], v[1], v[2]); }
+} // namespace
+
+extern "C" {
+
+UO_API void uo_history_free(int64_t history)
+{
+  ScopedTranslator translator;
+  try { delete reinterpret_cast<History*>(history); }
+  catch (...) {}
+}
+
+UO_API int uo_history_modified(int64_t history, int64_t input, int kind, int index, int64_t output, int* relation, int* out, int capacity, int* count)
+{
+  return guarded([&] {
+    TopAbs_ShapeEnum type = toTopAbs(kind);
+    if (!history || !input || !output || !relation || !count || (capacity > 0 && !out) || type == TopAbs_SHAPE) return fail(UO_INVALID_ARGUMENT, "argumentos del historial");
+    auto h = reinterpret_cast<History*>(history);
+    ShapeMap in = mapOf(*asShape(input), type);
+    if (index < 1 || index > in.Extent()) return fail(UO_INVALID_ARGUMENT, "índice fuera de rango");
+    const TopoDS_Shape& s = in(index);
+    ShapeMap outMap = mapOf(*asShape(output), type);
+    *count = 0;
+    int same = outMap.FindIndex(s);
+    if (h->modified.IsBound(s))
+    {
+      *relation = 1;
+      writeIndices(outMap, h->modified(s), out, capacity, count);
+      if (*count == 0) *relation = 2;
+    }
+    else if (same != 0)
+    {
+      *relation = 0;
+      if (capacity > 0) out[0] = same;
+      *count = 1;
+    }
+    else *relation = h->deleted.Contains(s) ? 2 : 3;
+    return static_cast<int>(UO_OK);
+  });
+}
+
+UO_API int uo_history_generated(int64_t history, int64_t input, int kind, int index, int64_t output, int out_kind, int* out, int capacity, int* count)
+{
+  return guarded([&] {
+    TopAbs_ShapeEnum type = toTopAbs(kind), outType = toTopAbs(out_kind);
+    if (!history || !input || !output || !count || (capacity > 0 && !out) || type == TopAbs_SHAPE || outType == TopAbs_SHAPE) return fail(UO_INVALID_ARGUMENT, "argumentos del historial");
+    auto h = reinterpret_cast<History*>(history);
+    ShapeMap in = mapOf(*asShape(input), type);
+    if (index < 1 || index > in.Extent()) return fail(UO_INVALID_ARGUMENT, "índice fuera de rango");
+    *count = 0;
+    if (h->generated.IsBound(in(index))) writeIndices(mapOf(*asShape(output), outType), h->generated(in(index)), out, capacity, count);
+    return static_cast<int>(UO_OK);
+  });
+}
+
+UO_API int uo_history_caps(int64_t history, int64_t output, int which, int* out, int capacity, int* count)
+{
+  return guarded([&] {
+    if (!history || !output || !count || (capacity > 0 && !out)) return fail(UO_INVALID_ARGUMENT, "argumentos del historial");
+    auto h = reinterpret_cast<History*>(history);
+    ShapeList faces;
+    for (ShapeList::Iterator it(which == 0 ? h->first : h->last); it.More(); it.Next())
+      for (TopExp_Explorer e(it.Value(), TopAbs_FACE); e.More(); e.Next()) faces.Append(e.Current());
+    writeIndices(mapOf(*asShape(output), TopAbs_FACE), faces, out, capacity, count);
+    return static_cast<int>(UO_OK);
+  });
+}
+
+UO_API int uo_boolean2(int op, int64_t a, int64_t b, int64_t* result, int64_t* history)
+{
+  if (result) *result = 0; // nunca un asa basura en C#, aunque falle
+  if (history) *history = 0;
+  return guarded([&] {
+    if (!a || !b || !result || op < UO_FUSE || op > UO_COMMON) return fail(UO_INVALID_ARGUMENT, "argumentos de la booleana");
+    const TopoDS_Shape& left = *asShape(a);
+    const TopoDS_Shape& right = *asShape(b);
+    auto run = [&](auto& algo) {
+      if (algo.HasErrors()) return fail(UO_OPERATION_FAILED, "la booleana no se pudo calcular");
+      return emitWithHistory(algo.Shape(), result, history ? record(algo, {&left, &right}) : nullptr, history);
+    };
+    if (op == UO_FUSE) { BRepAlgoAPI_Fuse algo(left, right); return run(algo); }
+    if (op == UO_CUT) { BRepAlgoAPI_Cut algo(left, right); return run(algo); }
+    BRepAlgoAPI_Common algo(left, right);
+    return run(algo);
+  });
+}
+
+UO_API int uo_prism2(int64_t profile, double dx, double dy, double dz, int64_t* result, int64_t* history)
+{
+  if (result) *result = 0;
+  if (history) *history = 0;
+  return guarded([&] {
+    if (!profile || !result || !direction(dx, dy, dz)) return fail(UO_INVALID_ARGUMENT, "la extrusión necesita un perfil y una dirección no nula");
+    const TopoDS_Shape& base = *asShape(profile);
+    BRepPrimAPI_MakePrism prism(base, gp_Vec(dx, dy, dz));
+    if (!prism.IsDone()) return fail(UO_OPERATION_FAILED, "no se pudo extruir el perfil");
+    History* h = nullptr;
+    if (history)
+    {
+      h = record(prism, {&base});
+      for (TopExp_Explorer e(base, TopAbs_FACE); e.More(); e.Next())
+      {
+        h->first.Append(prism.FirstShape(e.Current()));
+        h->last.Append(prism.LastShape(e.Current()));
+      }
+    }
+    return emitWithHistory(prism.Shape(), result, h, history);
+  });
+}
+
+UO_API int uo_revolve2(int64_t profile, double px, double py, double pz, double ax, double ay, double az, double angle, int64_t* result, int64_t* history)
+{
+  if (result) *result = 0;
+  if (history) *history = 0;
+  return guarded([&] {
+    if (!profile || !result || !coordinates({px, py, pz}) || !direction(ax, ay, az) || !(angle > 0) || angle > 2 * 3.14159265358979323846 + 1e-12) return fail(UO_INVALID_ARGUMENT, "la revolución necesita un perfil y un ángulo entre 0 y 2π");
+    const TopoDS_Shape& base = *asShape(profile);
+    BRepPrimAPI_MakeRevol revol(base, gp_Ax1(gp_Pnt(px, py, pz), gp_Dir(ax, ay, az)), angle);
+    if (!revol.IsDone()) return fail(UO_OPERATION_FAILED, "no se pudo hacer la revolución");
+    History* h = nullptr;
+    if (history)
+    {
+      h = record(revol, {&base});
+      for (TopExp_Explorer e(base, TopAbs_FACE); e.More(); e.Next())
+      {
+        h->first.Append(revol.FirstShape(e.Current()));
+        h->last.Append(revol.LastShape(e.Current()));
+      }
+    }
+    return emitWithHistory(revol.Shape(), result, h, history);
+  });
+}
+
+UO_API int uo_fillet2(int64_t shape, const int* edges, int count, double r1, double r2, int64_t* result, int64_t* history)
+{
+  if (result) *result = 0;
+  if (history) *history = 0;
+  return guarded([&] {
+    if (!shape || !edges || count < 1 || !result || !positive(r1) || !positive(r2)) return fail(UO_INVALID_ARGUMENT, "el redondeo necesita aristas y un radio positivo");
+    const TopoDS_Shape& base = *asShape(shape);
+    ShapeMap map = mapOf(base, TopAbs_EDGE);
+    BRepFilletAPI_MakeFillet fillet(base);
+    for (int i = 0; i < count; ++i)
+    {
+      if (edges[i] < 1 || edges[i] > map.Extent()) return fail(UO_INVALID_ARGUMENT, "índice de arista fuera de rango");
+      if (r1 == r2) fillet.Add(r1, TopoDS::Edge(map(edges[i])));
+      else fillet.Add(r1, r2, TopoDS::Edge(map(edges[i])));
+    }
+    fillet.Build();
+    if (!fillet.IsDone()) return fail(UO_OPERATION_FAILED, "el redondeo no cabe en las aristas elegidas");
+    return emitWithHistory(fillet.Shape(), result, history ? record(fillet, {&base}) : nullptr, history);
+  });
+}
+
+UO_API int uo_chamfer2(int64_t shape, const int* edges, int count, int mode, double d1, double d2, int64_t* result, int64_t* history)
+{
+  if (result) *result = 0;
+  if (history) *history = 0;
+  return guarded([&] {
+    if (!shape || !edges || count < 1 || !result || !positive(d1) || mode < 0 || mode > 2 || (mode > 0 && !positive(d2))) return fail(UO_INVALID_ARGUMENT, "el chaflán necesita aristas y distancias positivas");
+    const TopoDS_Shape& base = *asShape(shape);
+    ShapeMap map = mapOf(base, TopAbs_EDGE);
+    NCollection_IndexedDataMap<TopoDS_Shape, ShapeList, TopTools_ShapeMapHasher> faces;
+    TopExp::MapShapesAndAncestors(base, TopAbs_EDGE, TopAbs_FACE, faces);
+    BRepFilletAPI_MakeChamfer chamfer(base);
+    for (int i = 0; i < count; ++i)
+    {
+      if (edges[i] < 1 || edges[i] > map.Extent()) return fail(UO_INVALID_ARGUMENT, "índice de arista fuera de rango");
+      const TopoDS_Edge& edge = TopoDS::Edge(map(edges[i]));
+      if (mode == 0) { chamfer.Add(d1, edge); continue; }
+      const ShapeList& adjacent = faces.FindFromKey(edge);
+      if (adjacent.IsEmpty()) return fail(UO_INVALID_ARGUMENT, "la arista no tiene caras");
+      const TopoDS_Face& face = TopoDS::Face(adjacent.First());
+      if (mode == 1) chamfer.Add(d1, d2, edge, face);
+      else chamfer.AddDA(d1, d2, edge, face);
+    }
+    chamfer.Build();
+    if (!chamfer.IsDone()) return fail(UO_OPERATION_FAILED, "el chaflán no cabe en las aristas elegidas");
+    return emitWithHistory(chamfer.Shape(), result, history ? record(chamfer, {&base}) : nullptr, history);
+  });
+}
+
+UO_API int uo_shell2(int64_t shape, const int* faces, int count, double thickness, const int* face_index, const double* face_thickness, int face_count, int64_t* result, int64_t* history)
+{
+  if (result) *result = 0;
+  if (history) *history = 0;
+  return guarded([&] {
+    if (!shape || (count > 0 && !faces) || count < 0 || !result || !positive(std::abs(thickness)) || face_count < 0 || (face_count > 0 && (!face_index || !face_thickness)))
+      return fail(UO_INVALID_ARGUMENT, "el vaciado necesita un espesor no nulo");
+    const TopoDS_Shape& base = *asShape(shape);
+    ShapeMap map = mapOf(base, TopAbs_FACE);
+    BRepOffset_MakeOffset offset;
+    offset.Initialize(base, -thickness, 1e-3, BRepOffset_Skin, false, false, GeomAbs_Arc, false, false);
+    for (int i = 0; i < count; ++i)
+    {
+      if (faces[i] < 1 || faces[i] > map.Extent()) return fail(UO_INVALID_ARGUMENT, "índice de cara fuera de rango");
+      offset.AddFace(TopoDS::Face(map(faces[i])));
+    }
+    for (int i = 0; i < face_count; ++i)
+    {
+      if (face_index[i] < 1 || face_index[i] > map.Extent() || !positive(std::abs(face_thickness[i]))) return fail(UO_INVALID_ARGUMENT, "espesor de cara no válido");
+      offset.SetOffsetOnFace(TopoDS::Face(map(face_index[i])), -face_thickness[i]);
+    }
+    offset.MakeThickSolid();
+    if (!offset.IsDone()) return fail(UO_OPERATION_FAILED, "el vaciado no se pudo hacer con ese espesor");
+    return emitWithHistory(offset.Shape(), result, history ? record(offset, {&base}) : nullptr, history);
+  });
+}
+
+UO_API int uo_draft(int64_t shape, const int* faces, int count, double dx, double dy, double dz, double angle, double px, double py, double pz, double nx, double ny, double nz, int64_t* result, int64_t* history)
+{
+  if (result) *result = 0;
+  if (history) *history = 0;
+  return guarded([&] {
+    if (!shape || !faces || count < 1 || !result || !direction(dx, dy, dz) || !direction(nx, ny, nz) || !coordinates({px, py, pz}) || !(std::abs(angle) < 1.5))
+      return fail(UO_INVALID_ARGUMENT, "la salida necesita caras, dirección, plano neutro y un ángulo menor de 85°");
+    const TopoDS_Shape& base = *asShape(shape);
+    ShapeMap map = mapOf(base, TopAbs_FACE);
+    BRepOffsetAPI_DraftAngle draft(base);
+    gp_Pln neutral(gp_Pnt(px, py, pz), gp_Dir(nx, ny, nz));
+    for (int i = 0; i < count; ++i)
+    {
+      if (faces[i] < 1 || faces[i] > map.Extent()) return fail(UO_INVALID_ARGUMENT, "índice de cara fuera de rango");
+      draft.Add(TopoDS::Face(map(faces[i])), gp_Dir(dx, dy, dz), angle, neutral);
+      if (!draft.AddDone()) return fail(UO_OPERATION_FAILED, "la salida no se puede aplicar a una de las caras");
+    }
+    draft.Build();
+    if (!draft.IsDone()) return fail(UO_OPERATION_FAILED, "no se pudo aplicar el ángulo de salida");
+    return emitWithHistory(draft.Shape(), result, history ? record(draft, {&base}) : nullptr, history);
+  });
+}
+
+UO_API int uo_mirror(int64_t shape, double px, double py, double pz, double nx, double ny, double nz, int64_t* result)
+{
+  if (result) *result = 0;
+  return guarded([&] {
+    if (!shape || !result || !coordinates({px, py, pz}) || !direction(nx, ny, nz)) return fail(UO_INVALID_ARGUMENT, "la simetría necesita un plano");
+    gp_Trsf trsf;
+    trsf.SetMirror(gp_Ax2(gp_Pnt(px, py, pz), gp_Dir(nx, ny, nz)));
+    return emit(BRepBuilderAPI_Transform(*asShape(shape), trsf, true).Shape(), result);
+  });
+}
+
+UO_API int uo_make_profile(const double* frame, const double* segments, int segment_count, const int* loop_sizes, const int* loop_parents, int loop_count, int64_t* result, int* seg_edges)
+{
+  if (result) *result = 0;
+  return guarded([&] {
+    if (!frame || !segments || !loop_sizes || !loop_parents || !result || segment_count < 1 || loop_count < 1) return fail(UO_INVALID_ARGUMENT, "el perfil necesita tramos y lazos");
+    for (int i = 0; i < 9; ++i)
+      if (!coordinates({frame[i]})) return fail(UO_INVALID_ARGUMENT, "marco fuera de rango");
+    if (!direction(frame[3], frame[4], frame[5]) || !direction(frame[6], frame[7], frame[8])) return fail(UO_INVALID_ARGUMENT, "marco sin ejes");
+    gp_Ax3 axes(point(frame), gp_Dir(frame[6], frame[7], frame[8]), gp_Dir(frame[3], frame[4], frame[5]));
+    gp_Pln plane(axes);
+    auto at = [&](double u, double v) { return ElSLib::Value(u, v, plane); };
+    std::vector<TopoDS_Edge> edges(segment_count);
+    std::vector<TopoDS_Wire> wires(loop_count);
+    int next = 0;
+    for (int l = 0; l < loop_count; ++l)
+    {
+      if (loop_sizes[l] < 1 || next + loop_sizes[l] > segment_count) return fail(UO_INVALID_ARGUMENT, "lazos y tramos no casan");
+      if (loop_parents[l] >= l || (loop_parents[l] >= 0 && loop_parents[loop_parents[l]] != -1)) return fail(UO_INVALID_ARGUMENT, "un agujero tiene que seguir a su lazo exterior");
+      BRepBuilderAPI_MakeWire wire;
+      for (int k = 0; k < loop_sizes[l]; ++k, ++next)
+      {
+        const double* s = segments + 7 * next;
+        for (int i = 1; i < 7; ++i)
+          if (!coordinates({s[i]})) return fail(UO_INVALID_ARGUMENT, "tramo fuera de rango");
+        int type = static_cast<int>(s[0]);
+        if (type == 0)
+        {
+          if (at(s[1], s[2]).Distance(at(s[3], s[4])) < 1e-7) return fail(UO_INVALID_ARGUMENT, "una línea del perfil tiene largo nulo");
+          edges[next] = BRepBuilderAPI_MakeEdge(at(s[1], s[2]), at(s[3], s[4])).Edge();
+        }
+        else if (type == 1)
+        {
+          gp_Pnt c = at(s[5], s[6]), a = at(s[1], s[2]);
+          double r = c.Distance(a);
+          if (r < 1e-7) return fail(UO_INVALID_ARGUMENT, "un arco del perfil tiene radio nulo");
+          gp_Circ circle(gp_Ax2(c, axes.Direction(), gp_Dir(gp_Vec(c, a))), r);
+          edges[next] = BRepBuilderAPI_MakeEdge(circle, a, at(s[3], s[4])).Edge();
+        }
+        else if (type == 2)
+        {
+          if (!positive(s[3])) return fail(UO_INVALID_ARGUMENT, "una circunferencia del perfil tiene radio nulo");
+          edges[next] = BRepBuilderAPI_MakeEdge(gp_Circ(gp_Ax2(at(s[1], s[2]), axes.Direction(), axes.XDirection()), s[3])).Edge();
+        }
+        else return fail(UO_INVALID_ARGUMENT, "tipo de tramo desconocido");
+        wire.Add(edges[next]);
+        if (wire.IsDone()) edges[next] = wire.Edge(); // MakeWire puede rehacer la arista al unir sus vértices
+        if (!wire.IsDone()) return fail(UO_OPERATION_FAILED, "el contorno del perfil no está unido extremo con extremo");
+      }
+      if (!BRep_Tool::IsClosed(wire.Wire())) return fail(UO_OPERATION_FAILED, "el contorno del perfil no está cerrado");
+      wires[l] = wire.Wire();
+    }
+    TopoDS_Compound compound;
+    BRep_Builder builder;
+    builder.MakeCompound(compound);
+    int faceCount = 0;
+    TopoDS_Shape single;
+    for (int l = 0; l < loop_count; ++l)
+    {
+      if (loop_parents[l] != -1) continue;
+      BRepBuilderAPI_MakeFace face(plane, wires[l], true);
+      for (int h = 0; h < loop_count; ++h)
+        if (loop_parents[h] == l) face.Add(TopoDS::Wire(wires[h].Reversed()));
+      if (!face.IsDone()) return fail(UO_OPERATION_FAILED, "no se pudo hacer la cara del perfil");
+      ShapeFix_Face fix(face.Face());
+      fix.FixOrientation();
+      builder.Add(compound, fix.Face());
+      single = fix.Face();
+      ++faceCount;
+    }
+    TopoDS_Shape shape = faceCount == 1 ? single : TopoDS_Shape(compound);
+    if (seg_edges)
+    {
+      ShapeMap map = mapOf(shape, TopAbs_EDGE);
+      for (int i = 0; i < segment_count; ++i) seg_edges[i] = map.FindIndex(edges[i]);
+    }
+    *result = reinterpret_cast<int64_t>(new TopoDS_Shape(shape));
+    return static_cast<int>(UO_OK);
+  });
+}
+
+UO_API int uo_compound(const int64_t* shapes, int count, int64_t* result)
+{
+  if (result) *result = 0;
+  return guarded([&] {
+    if (!shapes || count < 1 || !result) return fail(UO_INVALID_ARGUMENT, "el compuesto necesita formas");
+    TopoDS_Compound compound;
+    BRep_Builder builder;
+    builder.MakeCompound(compound);
+    for (int i = 0; i < count; ++i)
+    {
+      if (!shapes[i]) return fail(UO_INVALID_ARGUMENT, "asa nula");
+      builder.Add(compound, *asShape(shapes[i]));
+    }
+    *result = reinterpret_cast<int64_t>(new TopoDS_Shape(compound));
+    return static_cast<int>(UO_OK);
+  });
+}
+
+UO_API int uo_subshape(int64_t shape, int kind, int index, int64_t* result)
+{
+  if (result) *result = 0;
+  return guarded([&] {
+    TopAbs_ShapeEnum type = toTopAbs(kind);
+    if (!shape || !result || type == TopAbs_SHAPE) return fail(UO_INVALID_ARGUMENT, "asa o tipo no válido");
+    ShapeMap map = mapOf(*asShape(shape), type);
+    if (index < 1 || index > map.Extent()) return fail(UO_INVALID_ARGUMENT, "índice fuera de rango");
+    *result = reinterpret_cast<int64_t>(new TopoDS_Shape(map(index)));
+    return static_cast<int>(UO_OK);
+  });
+}
+
+UO_API int uo_face_info(int64_t shape, int index, double* v)
+{
+  return guarded([&] {
+    if (!shape || !v) return fail(UO_INVALID_ARGUMENT, "asa nula");
+    ShapeMap map = mapOf(*asShape(shape), TopAbs_FACE);
+    if (index < 1 || index > map.Extent()) return fail(UO_INVALID_ARGUMENT, "índice fuera de rango");
+    const TopoDS_Face& face = TopoDS::Face(map(index));
+    std::fill(v, v + 16, 0.0);
+    GProp_GProps props;
+    BRepGProp::SurfaceProperties(face, props);
+    gp_Pnt c = props.CentreOfMass();
+    BRepAdaptor_Surface surface(face);
+    v[0] = surface.GetType();
+    v[1] = props.Mass();
+    v[2] = c.X();
+    v[3] = c.Y();
+    v[4] = c.Z();
+    GeomAPI_ProjectPointOnSurf project(c, BRep_Tool::Surface(face));
+    if (project.NbPoints() > 0)
+    {
+      double u, w;
+      project.LowerDistanceParameters(u, w);
+      gp_Pnt p;
+      gp_Vec n;
+      BRepGProp_Face(face).Normal(u, w, p, n);
+      if (n.Magnitude() > 1e-12)
+      {
+        n.Normalize();
+        v[5] = n.X();
+        v[6] = n.Y();
+        v[7] = n.Z();
+      }
+    }
+    auto axis = [&](const gp_Ax1& a) {
+      v[8] = a.Location().X();
+      v[9] = a.Location().Y();
+      v[10] = a.Location().Z();
+      v[11] = a.Direction().X();
+      v[12] = a.Direction().Y();
+      v[13] = a.Direction().Z();
+    };
+    switch (surface.GetType())
+    {
+      case GeomAbs_Plane:
+      {
+        gp_Ax1 normal = surface.Plane().Axis();
+        if (face.Orientation() == TopAbs_REVERSED) normal.Reverse();
+        axis(normal);
+        break;
+      }
+      case GeomAbs_Cylinder: axis(surface.Cylinder().Axis()); v[14] = surface.Cylinder().Radius(); break;
+      case GeomAbs_Cone: axis(surface.Cone().Axis()); v[14] = surface.Cone().SemiAngle(); break;
+      case GeomAbs_Sphere:
+      {
+        gp_Pnt o = surface.Sphere().Location();
+        v[8] = o.X();
+        v[9] = o.Y();
+        v[10] = o.Z();
+        v[14] = surface.Sphere().Radius();
+        break;
+      }
+      case GeomAbs_Torus: axis(surface.Torus().Axis()); v[14] = surface.Torus().MajorRadius(); break;
+      default: break;
+    }
+    return static_cast<int>(UO_OK);
+  });
+}
+
+UO_API int uo_edge_info(int64_t shape, int index, double* v)
+{
+  return guarded([&] {
+    if (!shape || !v) return fail(UO_INVALID_ARGUMENT, "asa nula");
+    ShapeMap map = mapOf(*asShape(shape), TopAbs_EDGE);
+    if (index < 1 || index > map.Extent()) return fail(UO_INVALID_ARGUMENT, "índice fuera de rango");
+    const TopoDS_Edge& edge = TopoDS::Edge(map(index));
+    std::fill(v, v + 20, 0.0);
+    if (BRep_Tool::Degenerated(edge))
+    {
+      v[0] = 8;
+      v[19] = 1;
+      return static_cast<int>(UO_OK);
+    }
+    BRepAdaptor_Curve curve(edge);
+    GProp_GProps props;
+    BRepGProp::LinearProperties(edge, props);
+    double t0 = curve.FirstParameter(), t1 = curve.LastParameter();
+    gp_Pnt m = curve.Value((t0 + t1) / 2), a = curve.Value(t0), b = curve.Value(t1);
+    if (edge.Orientation() == TopAbs_REVERSED) std::swap(a, b);
+    v[0] = curve.GetType();
+    v[1] = props.Mass();
+    v[2] = m.X();
+    v[3] = m.Y();
+    v[4] = m.Z();
+    v[5] = a.X();
+    v[6] = a.Y();
+    v[7] = a.Z();
+    v[8] = b.X();
+    v[9] = b.Y();
+    v[10] = b.Z();
+    if (curve.GetType() == GeomAbs_Line)
+    {
+      gp_Dir d = curve.Line().Direction();
+      v[14] = d.X();
+      v[15] = d.Y();
+      v[16] = d.Z();
+    }
+    else if (curve.GetType() == GeomAbs_Circle)
+    {
+      gp_Circ c = curve.Circle();
+      v[11] = c.Location().X();
+      v[12] = c.Location().Y();
+      v[13] = c.Location().Z();
+      v[14] = c.Axis().Direction().X();
+      v[15] = c.Axis().Direction().Y();
+      v[16] = c.Axis().Direction().Z();
+      v[17] = c.Radius();
+    }
+    v[18] = BRep_Tool::IsClosed(edge) || a.Distance(b) < 1e-7 ? 1 : 0;
+    return static_cast<int>(UO_OK);
+  });
+}
+
+UO_API int uo_adjacent(int64_t shape, int kind, int index, int other_kind, int* out, int capacity, int* count)
+{
+  return guarded([&] {
+    TopAbs_ShapeEnum type = toTopAbs(kind), other = toTopAbs(other_kind);
+    if (!shape || !count || (capacity > 0 && !out) || type == TopAbs_SHAPE || other == TopAbs_SHAPE || type == other) return fail(UO_INVALID_ARGUMENT, "argumentos de la adyacencia");
+    const TopoDS_Shape& s = *asShape(shape);
+    ShapeMap map = mapOf(s, type);
+    if (index < 1 || index > map.Extent()) return fail(UO_INVALID_ARGUMENT, "índice fuera de rango");
+    ShapeMap others = mapOf(s, other);
+    ShapeList found;
+    if (other > type)
+    {
+      for (TopExp_Explorer e(map(index), other); e.More(); e.Next()) found.Append(e.Current());
+    }
+    else
+    {
+      NCollection_IndexedDataMap<TopoDS_Shape, ShapeList, TopTools_ShapeMapHasher> ancestors;
+      TopExp::MapShapesAndAncestors(s, type, other, ancestors);
+      found = ancestors.FindFromKey(map(index));
+    }
+    writeIndices(others, found, out, capacity, count);
+    return static_cast<int>(UO_OK);
+  });
+}
+
+UO_API int uo_classify(int64_t shape, double x, double y, double z, int* state)
+{
+  return guarded([&] {
+    if (!shape || !state || !coordinates({x, y, z})) return fail(UO_INVALID_ARGUMENT, "asa o punto no válido");
+    BRepClass3d_SolidClassifier classifier(*asShape(shape), gp_Pnt(x, y, z), 1e-6);
+    TopAbs_State s = classifier.State();
+    *state = s == TopAbs_IN ? 0 : s == TopAbs_ON ? 2 : 1;
+    return static_cast<int>(UO_OK);
+  });
+}
+
+UO_API int uo_ray(int64_t shape, double ox, double oy, double oz, double dx, double dy, double dz, int* faces, double* params, int capacity, int* count)
+{
+  return guarded([&] {
+    if (!shape || !count || (capacity > 0 && (!faces || !params)) || !coordinates({ox, oy, oz}) || !direction(dx, dy, dz)) return fail(UO_INVALID_ARGUMENT, "rayo no válido");
+    const TopoDS_Shape& s = *asShape(shape);
+    IntCurvesFace_ShapeIntersector intersector;
+    intersector.Load(s, 1e-7);
+    intersector.Perform(gp_Lin(gp_Pnt(ox, oy, oz), gp_Dir(dx, dy, dz)), -1e-9, Limit);
+    ShapeMap map = mapOf(s, TopAbs_FACE);
+    std::vector<std::pair<double, int>> hits;
+    for (int i = 1; i <= intersector.NbPnt(); ++i) hits.emplace_back(intersector.WParameter(i), map.FindIndex(intersector.Face(i)));
+    std::sort(hits.begin(), hits.end());
+    *count = static_cast<int>(hits.size());
+    for (int i = 0; i < std::min(capacity, *count); ++i)
+    {
+      params[i] = hits[i].first;
+      faces[i] = hits[i].second;
+    }
+    return static_cast<int>(UO_OK);
+  });
+}
+
+UO_API int uo_halfspace_face(int64_t shape, int face, double rx, double ry, double rz, double extent, int64_t* result)
+{
+  if (result) *result = 0;
+  return guarded([&] {
+    if (!shape || !result || !coordinates({rx, ry, rz}) || !positive(extent)) return fail(UO_INVALID_ARGUMENT, "semiespacio no válido");
+    ShapeMap map = mapOf(*asShape(shape), TopAbs_FACE);
+    if (face < 1 || face > map.Extent()) return fail(UO_INVALID_ARGUMENT, "índice de cara fuera de rango");
+    const TopoDS_Face& f = TopoDS::Face(map(face));
+    occ::handle<Geom_Surface> surface = BRep_Tool::Surface(f);
+    double u1, u2, v1, v2, nu1, nu2, nv1, nv2;
+    BRepTools::UVBounds(f, u1, u2, v1, v2);
+    surface->Bounds(nu1, nu2, nv1, nv2);
+    // La superficie se extiende hasta sus límites naturales o, si no los tiene, `extent` más allá de la cara.
+    auto widen = [&](double lo, double hi, double natLo, double natHi, bool periodic, double period, double& a, double& b) {
+      if (periodic)
+      {
+        a = natLo;
+        b = natLo + period;
+        return;
+      }
+      a = Precision::IsInfinite(natLo) ? lo - extent : natLo;
+      b = Precision::IsInfinite(natHi) ? hi + extent : natHi;
+    };
+    double a1, a2, b1, b2;
+    widen(u1, u2, nu1, nu2, surface->IsUPeriodic(), surface->IsUPeriodic() ? surface->UPeriod() : 0, a1, a2);
+    widen(v1, v2, nv1, nv2, surface->IsVPeriodic(), surface->IsVPeriodic() ? surface->VPeriod() : 0, b1, b2);
+    BRepBuilderAPI_MakeFace big(surface, a1, a2, b1, b2, 1e-7);
+    if (!big.IsDone()) return fail(UO_OPERATION_FAILED, "no se pudo extender la cara");
+    BRepPrimAPI_MakeHalfSpace half(big.Face(), gp_Pnt(rx, ry, rz));
+    if (!half.IsDone()) return fail(UO_OPERATION_FAILED, "no se pudo hacer el semiespacio");
+    *result = reinterpret_cast<int64_t>(new TopoDS_Shape(half.Solid()));
+    return static_cast<int>(UO_OK);
+  });
+}
+
+UO_API int uo_halfspace_plane(double px, double py, double pz, double nx, double ny, double nz, int64_t* result)
+{
+  if (result) *result = 0;
+  return guarded([&] {
+    if (!result || !coordinates({px, py, pz}) || !direction(nx, ny, nz)) return fail(UO_INVALID_ARGUMENT, "plano no válido");
+    gp_Dir n(nx, ny, nz);
+    BRepBuilderAPI_MakeFace face(gp_Pln(gp_Pnt(px, py, pz), n));
+    BRepPrimAPI_MakeHalfSpace half(face.Face(), gp_Pnt(px - n.X(), py - n.Y(), pz - n.Z()));
+    if (!half.IsDone()) return fail(UO_OPERATION_FAILED, "no se pudo hacer el semiespacio");
+    *result = reinterpret_cast<int64_t>(new TopoDS_Shape(half.Solid()));
+    return static_cast<int>(UO_OK);
+  });
+}
+
+UO_API int uo_section(int64_t shape, double px, double py, double pz, double nx, double ny, double nz, int64_t* result)
+{
+  if (result) *result = 0;
+  return guarded([&] {
+    if (!shape || !result || !coordinates({px, py, pz}) || !direction(nx, ny, nz)) return fail(UO_INVALID_ARGUMENT, "plano de sección no válido");
+    const TopoDS_Shape& s = *asShape(shape);
+    Bnd_Box box;
+    BRepBndLib::Add(s, box);
+    if (box.IsVoid()) return fail(UO_INVALID_ARGUMENT, "forma vacía");
+    double size = std::sqrt(box.SquareExtent()) + gp_Pnt(px, py, pz).Distance(box.CornerMin()) + 1;
+    BRepBuilderAPI_MakeFace face(gp_Pln(gp_Pnt(px, py, pz), gp_Dir(nx, ny, nz)), -size, size, -size, size);
+    // El común de un sólido con una cara es la parte de la cara que queda dentro: la sección exacta, con sus agujeros.
+    BRepAlgoAPI_Common common(s, face.Face());
+    if (common.HasErrors()) return fail(UO_OPERATION_FAILED, "no se pudo cortar la forma");
+    if (mapOf(common.Shape(), TopAbs_FACE).Extent() == 0) return fail(UO_INVALID_RESULT, "el plano no corta la pieza");
+    *result = reinterpret_cast<int64_t>(new TopoDS_Shape(common.Shape()));
+    return static_cast<int>(UO_OK);
+  });
+}
+
+UO_API int uo_surface_properties(int64_t shape, double* v)
+{
+  return guarded([&] {
+    if (!shape || !v) return fail(UO_INVALID_ARGUMENT, "asa nula");
+    GProp_GProps props;
+    BRepGProp::SurfaceProperties(*asShape(shape), props);
+    gp_Pnt c = props.CentreOfMass();
+    gp_Mat m = props.MatrixOfInertia();
+    double values[10] = {props.Mass(), c.X(), c.Y(), c.Z(), m(1, 1), m(2, 2), m(3, 3), m(1, 2), m(1, 3), m(2, 3)};
+    std::memcpy(v, values, sizeof(values));
+    return static_cast<int>(UO_OK);
+  });
+}
+
+UO_API int uo_distance(int64_t a, int kind_a, int index_a, int64_t b, int kind_b, int index_b, double* v)
+{
+  return guarded([&] {
+    if (!a || !b || !v) return fail(UO_INVALID_ARGUMENT, "asa nula");
+    auto pick = [&](int64_t h, int kind, int index, TopoDS_Shape& out) {
+      if (index == 0)
+      {
+        out = *asShape(h);
+        return true;
+      }
+      TopAbs_ShapeEnum type = toTopAbs(kind);
+      if (type == TopAbs_SHAPE) return false;
+      ShapeMap map = mapOf(*asShape(h), type);
+      if (index < 1 || index > map.Extent()) return false;
+      out = map(index);
+      return true;
+    };
+    TopoDS_Shape sa, sb;
+    if (!pick(a, kind_a, index_a, sa) || !pick(b, kind_b, index_b, sb)) return fail(UO_INVALID_ARGUMENT, "subforma fuera de rango");
+    BRepExtrema_DistShapeShape dist(sa, sb);
+    if (!dist.IsDone() || dist.NbSolution() < 1) return fail(UO_OPERATION_FAILED, "no se pudo medir la distancia");
+    gp_Pnt p = dist.PointOnShape1(1), q = dist.PointOnShape2(1);
+    double values[7] = {dist.Value(), p.X(), p.Y(), p.Z(), q.X(), q.Y(), q.Z()};
+    std::memcpy(v, values, sizeof(values));
+    return static_cast<int>(UO_OK);
+  });
+}
+
+UO_API int uo_brep_save(int64_t shape, int64_t* blob, int* size)
+{
+  if (blob) *blob = 0;
+  return guarded([&] {
+    if (!shape || !blob || !size) return fail(UO_INVALID_ARGUMENT, "asa nula");
+    std::ostringstream stream;
+    BRepTools::Write(*asShape(shape), stream, false, false, TopTools_FormatVersion_CURRENT);
+    auto text = new std::string(stream.str());
+    *size = static_cast<int>(text->size());
+    *blob = reinterpret_cast<int64_t>(text);
+    return static_cast<int>(UO_OK);
+  });
+}
+
+UO_API int uo_blob_read(int64_t blob, unsigned char* buffer)
+{
+  return guarded([&] {
+    auto text = reinterpret_cast<std::string*>(blob);
+    if (!text || !buffer) return fail(UO_INVALID_ARGUMENT, "asa nula");
+    std::memcpy(buffer, text->data(), text->size());
+    return static_cast<int>(UO_OK);
+  });
+}
+
+UO_API void uo_blob_free(int64_t blob)
+{
+  delete reinterpret_cast<std::string*>(blob);
+}
+
+UO_API int uo_brep_load(const unsigned char* data, int size, int64_t* result)
+{
+  if (result) *result = 0;
+  return guarded([&] {
+    if (!data || size < 1 || !result) return fail(UO_INVALID_ARGUMENT, "datos vacíos");
+    std::istringstream stream(std::string(reinterpret_cast<const char*>(data), static_cast<size_t>(size)));
+    TopoDS_Shape shape;
+    BRep_Builder builder;
+    BRepTools::Read(shape, stream, builder);
+    if (shape.IsNull()) return fail(UO_INVALID_RESULT, "la caché no trae una forma");
+    *result = reinterpret_cast<int64_t>(new TopoDS_Shape(shape));
     return static_cast<int>(UO_OK);
   });
 }

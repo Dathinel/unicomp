@@ -40,5 +40,39 @@ internal static partial class OcctNative
     [LibraryImport(Lib, EntryPoint = "uo_step_write", StringMarshalling = StringMarshalling.Utf8)] internal static partial int StepWrite(Solid shape, string path, int schema);
     [LibraryImport(Lib, EntryPoint = "uo_step_read", StringMarshalling = StringMarshalling.Utf8)] internal static partial int StepRead(string path, out Solid result);
 
+    // API 2 (ronda C2): historial para los nombres topológicos, perfiles, consultas y caché.
+    [LibraryImport(Lib, EntryPoint = "uo_history_free")] internal static partial void HistoryFree(nint history);
+    [LibraryImport(Lib, EntryPoint = "uo_history_modified")] internal static partial int HistoryModified(KernelHistory history, Solid input, int kind, int index, Solid output, out int relation, Span<int> output_indices, int capacity, out int count);
+    [LibraryImport(Lib, EntryPoint = "uo_history_generated")] internal static partial int HistoryGenerated(KernelHistory history, Solid input, int kind, int index, Solid output, int outKind, Span<int> output_indices, int capacity, out int count);
+    [LibraryImport(Lib, EntryPoint = "uo_history_caps")] internal static partial int HistoryCaps(KernelHistory history, Solid output, int which, Span<int> output_indices, int capacity, out int count);
+
+    [LibraryImport(Lib, EntryPoint = "uo_boolean2")] internal static partial int Boolean2(int op, Solid a, Solid b, out Solid result, out KernelHistory history);
+    [LibraryImport(Lib, EntryPoint = "uo_prism2")] internal static partial int Prism2(Solid profile, double dx, double dy, double dz, out Solid result, out KernelHistory history);
+    [LibraryImport(Lib, EntryPoint = "uo_revolve2")] internal static partial int Revolve2(Solid profile, double px, double py, double pz, double ax, double ay, double az, double angle, out Solid result, out KernelHistory history);
+    [LibraryImport(Lib, EntryPoint = "uo_fillet2")] internal static partial int Fillet2(Solid shape, ReadOnlySpan<int> edges, int count, double r1, double r2, out Solid result, out KernelHistory history);
+    [LibraryImport(Lib, EntryPoint = "uo_chamfer2")] internal static partial int Chamfer2(Solid shape, ReadOnlySpan<int> edges, int count, int mode, double d1, double d2, out Solid result, out KernelHistory history);
+    [LibraryImport(Lib, EntryPoint = "uo_shell2")] internal static partial int Shell2(Solid shape, ReadOnlySpan<int> faces, int count, double thickness, ReadOnlySpan<int> faceIndex, ReadOnlySpan<double> faceThickness, int faceCount, out Solid result, out KernelHistory history);
+    [LibraryImport(Lib, EntryPoint = "uo_draft")] internal static partial int Draft(Solid shape, ReadOnlySpan<int> faces, int count, double dx, double dy, double dz, double angle, double px, double py, double pz, double nx, double ny, double nz, out Solid result, out KernelHistory history);
+    [LibraryImport(Lib, EntryPoint = "uo_mirror")] internal static partial int Mirror(Solid shape, double px, double py, double pz, double nx, double ny, double nz, out Solid result);
+    [LibraryImport(Lib, EntryPoint = "uo_make_profile")] internal static partial int MakeProfile(ReadOnlySpan<double> frame9, ReadOnlySpan<double> segments, int segmentCount, ReadOnlySpan<int> loopSizes, ReadOnlySpan<int> loopParents, int loopCount, out Solid result, Span<int> segEdges);
+    [LibraryImport(Lib, EntryPoint = "uo_compound")] internal static partial int Compound(ReadOnlySpan<nint> shapes, int count, out Solid result);
+    [LibraryImport(Lib, EntryPoint = "uo_subshape")] internal static partial int Subshape(Solid shape, int kind, int index, out Solid result);
+
+    [LibraryImport(Lib, EntryPoint = "uo_face_info")] internal static partial int FaceInfo(Solid shape, int index, Span<double> values16);
+    [LibraryImport(Lib, EntryPoint = "uo_edge_info")] internal static partial int EdgeInfo(Solid shape, int index, Span<double> values20);
+    [LibraryImport(Lib, EntryPoint = "uo_adjacent")] internal static partial int Adjacent(Solid shape, int kind, int index, int otherKind, Span<int> output_indices, int capacity, out int count);
+    [LibraryImport(Lib, EntryPoint = "uo_classify")] internal static partial int Classify(Solid shape, double x, double y, double z, out int state);
+    [LibraryImport(Lib, EntryPoint = "uo_ray")] internal static partial int Ray(Solid shape, double ox, double oy, double oz, double dx, double dy, double dz, Span<int> faces, Span<double> parameters, int capacity, out int count);
+    [LibraryImport(Lib, EntryPoint = "uo_halfspace_face")] internal static partial int HalfspaceFace(Solid shape, int face, double rx, double ry, double rz, double extent, out Solid result);
+    [LibraryImport(Lib, EntryPoint = "uo_halfspace_plane")] internal static partial int HalfspacePlane(double px, double py, double pz, double nx, double ny, double nz, out Solid result);
+    [LibraryImport(Lib, EntryPoint = "uo_section")] internal static partial int Section(Solid shape, double px, double py, double pz, double nx, double ny, double nz, out Solid result);
+    [LibraryImport(Lib, EntryPoint = "uo_surface_properties")] internal static partial int SurfaceProperties(Solid shape, Span<double> values10);
+    [LibraryImport(Lib, EntryPoint = "uo_distance")] internal static partial int Distance(Solid a, int kindA, int indexA, Solid b, int kindB, int indexB, Span<double> values7);
+
+    [LibraryImport(Lib, EntryPoint = "uo_brep_save")] internal static partial int BrepSave(Solid shape, out nint blob, out int size);
+    [LibraryImport(Lib, EntryPoint = "uo_blob_read")] internal static partial int BlobRead(nint blob, Span<byte> buffer);
+    [LibraryImport(Lib, EntryPoint = "uo_blob_free")] internal static partial void BlobFree(nint blob);
+    [LibraryImport(Lib, EntryPoint = "uo_brep_load")] internal static partial int BrepLoad(ReadOnlySpan<byte> data, int size, out Solid result);
+
     [LibraryImport(Lib, EntryPoint = "uo_debug_crash")] internal static partial int DebugCrash();
 }

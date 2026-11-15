@@ -25,7 +25,7 @@ extern "C" {
 #endif
 
 /* Versión de esta API; sube al cambiar cualquier firma. */
-#define UO_API_VERSION 1
+#define UO_API_VERSION 2
 
 enum uo_status
 {
@@ -87,6 +87,74 @@ UO_API void uo_mesh_free(int64_t mesh);
 /* STEP */
 UO_API int uo_step_write(int64_t shape, const char* path_utf8, int schema);
 UO_API int uo_step_read(const char* path_utf8, int64_t* result);
+
+
+/* ---- API 2: la pieza paramétrica (ronda C2, diseno-cad.md §4) ---- */
+
+/* Historial de una operación (para los nombres topológicos, §4.3). Se libera con uo_history_free.
+   Las operaciones *2 lo dan si `history` no es nulo. */
+UO_API void uo_history_free(int64_t history);
+/* La subforma (kind, index) de `input` en `output`: relation 0 sigue igual, 1 modificada, 2 borrada, 3 sin rastro.
+   out recibe los índices (del mismo tipo) en output. */
+UO_API int uo_history_modified(int64_t history, int64_t input, int kind, int index, int64_t output, int* relation, int* out, int capacity, int* count);
+/* Las subformas de tipo out_kind de `output` generadas a partir de (kind, index) de `input`. */
+UO_API int uo_history_generated(int64_t history, int64_t input, int kind, int index, int64_t output, int out_kind, int* out, int capacity, int* count);
+/* Las tapas de una extrusión o revolución: which 0 la inicial, 1 la final (caras de output). */
+UO_API int uo_history_caps(int64_t history, int64_t output, int which, int* out, int capacity, int* count);
+
+UO_API int uo_boolean2(int op, int64_t a, int64_t b, int64_t* result, int64_t* history);
+UO_API int uo_prism2(int64_t profile, double dx, double dy, double dz, int64_t* result, int64_t* history);
+UO_API int uo_revolve2(int64_t profile, double px, double py, double pz, double ax, double ay, double az, double angle, int64_t* result, int64_t* history);
+/* Redondeo de radio r1 a r2 a lo largo de la arista (r2 = r1: constante). */
+UO_API int uo_fillet2(int64_t shape, const int* edges, int count, double r1, double r2, int64_t* result, int64_t* history);
+/* Chaflán: mode 0 a distancia d1; 1 por dos distancias (d1 sobre la primera cara de la arista, d2 sobre la otra); 2 distancia d1 y ángulo d2 (rad). */
+UO_API int uo_chamfer2(int64_t shape, const int* edges, int count, int mode, double d1, double d2, int64_t* result, int64_t* history);
+/* Vaciado: thickness > 0 hacia dentro, < 0 hacia fuera; face_thickness da otro espesor a algunas caras. */
+UO_API int uo_shell2(int64_t shape, const int* faces, int count, double thickness, const int* face_index, const double* face_thickness, int face_count, int64_t* result, int64_t* history);
+/* Ángulo de salida de las caras dadas respecto a la dirección de desmoldeo y el plano neutro (punto y normal). */
+UO_API int uo_draft(int64_t shape, const int* faces, int count, double dx, double dy, double dz, double angle, double px, double py, double pz, double nx, double ny, double nz, int64_t* result, int64_t* history);
+/* Simetría respecto al plano (punto y normal). Conserva el orden de las subformas. */
+UO_API int uo_mirror(int64_t shape, double px, double py, double pz, double nx, double ny, double nz, int64_t* result);
+/* Perfil plano para extruir o revolucionar. frame: origen, eje x y normal (9 valores). Cada tramo son 7 valores
+   [tipo, ...]: 0 línea x1 y1 x2 y2; 1 arco antihorario x1 y1 x2 y2 cx cy; 2 circunferencia cx cy r. loop_sizes da cuántos
+   tramos lleva cada lazo (en orden y unidos extremo con extremo); loop_parents, -1 si es exterior o el lazo exterior que
+   lo contiene si es un agujero. seg_edges recibe la arista (índice en el resultado) de cada tramo. */
+UO_API int uo_make_profile(const double* frame9, const double* segments, int segment_count, const int* loop_sizes, const int* loop_parents, int loop_count, int64_t* result, int* seg_edges);
+/* Compuesto de varias formas (se copian). */
+UO_API int uo_compound(const int64_t* shapes, int count, int64_t* result);
+/* La subforma (kind, index) como forma propia. */
+UO_API int uo_subshape(int64_t shape, int kind, int index, int64_t* result);
+
+/* Consultas de geometría.
+   uo_face_info, 16 valores: tipo de superficie (GeomAbs: 0 plano, 1 cilindro, 2 cono, 3 esfera, 4 toro, otros), área,
+   centroide (3), normal en el centroide según la orientación de la cara (3), origen del plano o punto del eje (3),
+   normal del plano o dirección del eje (3), radio (o semiángulo del cono), 0.
+   uo_edge_info, 20 valores: tipo de curva (GeomAbs: 0 recta, 1 circunferencia, otros), longitud, punto medio (3), inicio (3),
+   fin (3), centro de la circunferencia (3), dirección de la recta o eje de la circunferencia (3), radio, cerrada, degenerada. */
+UO_API int uo_face_info(int64_t shape, int index, double* out16);
+UO_API int uo_edge_info(int64_t shape, int index, double* out20);
+/* Subformas de other_kind dentro de (kind, index) o, si other_kind es mayor, las que la contienen. */
+UO_API int uo_adjacent(int64_t shape, int kind, int index, int other_kind, int* out, int capacity, int* count);
+/* 0 dentro, 1 fuera, 2 en el borde. */
+UO_API int uo_classify(int64_t shape, double x, double y, double z, int* state);
+/* Cortes de la recta origen + t·dirección (t > 0) con las caras, ordenados por t. */
+UO_API int uo_ray(int64_t shape, double ox, double oy, double oz, double dx, double dy, double dz, int* faces, double* params, int capacity, int* count);
+/* Semiespacio limitado por la superficie de la cara (extendida `extent` mm) del lado del punto de referencia. */
+UO_API int uo_halfspace_face(int64_t shape, int face, double rx, double ry, double rz, double extent, int64_t* result);
+/* Semiespacio limitado por el plano (punto y normal), del lado contrario a la normal. */
+UO_API int uo_halfspace_plane(double px, double py, double pz, double nx, double ny, double nz, int64_t* result);
+/* Sección exacta por un plano: las caras de la forma en ese plano, con sus agujeros. */
+UO_API int uo_section(int64_t shape, double px, double py, double pz, double nx, double ny, double nz, int64_t* result);
+/* Área, centroide (3) y momentos de segundo orden respecto al centroide (Ixx Iyy Izz Ixy Ixz Iyz) de las caras. */
+UO_API int uo_surface_properties(int64_t shape, double* values10);
+/* Distancia mínima entre dos subformas (index 0 = la forma entera): distancia y los dos puntos (7 valores). */
+UO_API int uo_distance(int64_t a, int kind_a, int index_a, int64_t b, int kind_b, int index_b, double* out7);
+
+/* Caché: la forma en el formato BRep de OCCT. */
+UO_API int uo_brep_save(int64_t shape, int64_t* blob, int* size);
+UO_API int uo_blob_read(int64_t blob, unsigned char* buffer);
+UO_API void uo_blob_free(int64_t blob);
+UO_API int uo_brep_load(const unsigned char* data, int size, int64_t* result);
 
 /* Solo para las pruebas de contención: provoca un acceso indebido dentro de la DLL. */
 UO_API int uo_debug_crash(void);
