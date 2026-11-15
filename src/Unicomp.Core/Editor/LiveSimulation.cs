@@ -132,8 +132,9 @@ public sealed class LiveSimulation(ComponentCatalog catalog) : IDisposable
 
     /// <summary>
     /// Cambia en caliente la señal de una fuente (generador de señales): forma, amplitud, offset o frecuencia, sin rearmar ni volver a
-    /// t = 0. La onda nueva arranca en el instante del cambio (un archivo se reproduce desde ahí y una periódica empieza su ciclo); el
-    /// circuito guardado conserva la señal tal cual para el próximo rearmado.
+    /// t = 0. La onda nueva arranca en el instante del cambio (un archivo se reproduce desde ahí y una periódica empieza su ciclo); la
+    /// copia del circuito que simula conserva la señal tal cual para Reiniciar, pero no el montaje: para que se guarde y se pueda
+    /// deshacer, <see cref="EditorSession.SetSignal"/>.
     /// </summary>
     public void SetSignal(string reference, SignalSpec signal)
     {

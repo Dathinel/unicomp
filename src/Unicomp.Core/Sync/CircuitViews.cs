@@ -97,6 +97,9 @@ public sealed class CircuitViews(ComponentCatalog catalog, Assembly assembly)
     /// <summary>Abre o cierra un interruptor o pulsador.</summary>
     public void SetClosed(string reference, bool closed) => Edit(closed ? $"cerrar {reference}" : $"abrir {reference}", false, () => Replace(reference, c => c with { Closed = closed }));
 
+    /// <summary>Señal de una fuente (generador de señales); null la devuelve a la continua de su valor.</summary>
+    public void SetSignal(string reference, SignalSpec? signal) => Edit($"señal de {reference}", false, () => Replace(reference, c => c with { Signal = signal }));
+
     /// <summary>Cursor del potenciómetro (0 = pin 1, 1 = pin 3); un paso de deshacer por giro con la rueda (C3).</summary>
     public void SetPosition(string reference, double position) => Edit($"girar {reference}", false, () => Replace(reference, c => c with { Position = Math.Clamp(position, 0, 1) }));
 

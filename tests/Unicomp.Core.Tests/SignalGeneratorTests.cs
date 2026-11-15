@@ -151,6 +151,42 @@ public class SignalGeneratorTests
     }
 
     [Fact]
+    public void La_senal_puesta_desde_la_sesion_va_en_caliente_se_guarda_se_deshace_y_sobrevive_a_la_siguiente_edicion()
+    {
+        var s = new EditorSession(Catalog);
+        string v = s.Views.AddComponent("fuente_dc"), r = s.Views.AddComponent("resistencia_330");
+        s.Views.Connect(new PinRef(v, "+"), new PinRef(r, "1"));
+        s.Views.Connect(new PinRef(v, "-"), new PinRef(r, "2"));
+        s.ViewsChanged();
+        s.Settle();
+        s.Live.Advance(0.02);
+        int rebuilds = s.Live.Rebuilds;
+        var sine = new SignalSpec(SignalShape.Sine, 2, 1, 50);
+
+        s.SetSignal(v, sine);
+        s.Settle();
+        // En caliente: sin rearmar, y a un cuarto de periodo del cambio está en la cresta.
+        Assert.Equal(3, s.Live.Advance(0.005).Voltage(new PinRef(r, "1"))!.Value, 6);
+        Assert.Equal(rebuilds, s.Live.Rebuilds);
+        // En el montaje: se guarda con él.
+        Assert.Equal(sine, s.Views.Circuit.Component(v).Signal);
+        Assert.Equal(sine, AssemblyJson.Read(AssemblyJson.Write(s.Views.Assembly)).Circuit.Component(v).Signal);
+        // Una edición posterior rearma la simulación y la señal sigue ahí.
+        s.Views.AddComponent("resistencia_330");
+        s.ViewsChanged();
+        s.Settle();
+        Assert.Equal(3, s.Live.Advance(0.005).Voltage(new PinRef(r, "1"))!.Value, 6);
+        // Y es un paso de deshacer.
+        s.Undo();
+        s.Undo();
+        Assert.Null(s.Views.Circuit.Component(v).Signal);
+        s.Settle();
+        Assert.Equal(5, s.Live.Advance(0.005).Voltage(new PinRef(r, "1"))!.Value, 6);
+        s.Redo();
+        Assert.Equal(sine, s.Views.Circuit.Component(v).Signal);
+    }
+
+    [Fact]
     public void Cambiar_la_senal_en_caliente_no_rearma_ni_vuelve_a_cero()
     {
         using var live = new LiveSimulation(Catalog);

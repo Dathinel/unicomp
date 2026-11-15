@@ -313,6 +313,15 @@ public sealed class EditorSession
         KeepSimulation();
     }
 
+    /// <summary>Generador de señales: cambia la señal de una fuente en caliente (la simulación sigue sin rearmar ni volver a t = 0) y la deja en el montaje como un paso de deshacer, igual que un interruptor.</summary>
+    public void SetSignal(string reference, SignalSpec signal)
+    {
+        Live.SetSignal(reference, signal);
+        Views.SetSignal(reference, signal);
+        KeepSimulation();
+        Changed();
+    }
+
     // La edición ya está en el elemento vivo: el siguiente Changed() solo recalcula avisos (deshacer sí rearma, como cualquier edición).
     private void KeepSimulation() => _analyzed = (Views, Views.ElectricalVersion);
 
