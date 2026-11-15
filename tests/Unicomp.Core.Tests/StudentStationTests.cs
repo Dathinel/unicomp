@@ -376,7 +376,7 @@ public class StudentStationTests
                 var hole = new Hole(rows[random.Next(rows.Length)], random.Next(1, s.Board.Boards[board].Columns + 1), board);
                 (float x, float z) = (random.NextSingle() * 0.9f - 0.45f, random.NextSingle() * 0.7f - 0.4f);
                 int operation = step < counts.Length ? step : random.Next(counts.Length);
-                counts[operation]++;
+                string beforeEdit = AssemblyJson.Write(views.Assembly);
                 recent.Enqueue($"{step}: operación {operation}, {reference}, {hole}, ({x:0.000}, {z:0.000})");
                 if (recent.Count > 8) recent.Dequeue();
                 switch (operation)
@@ -443,10 +443,19 @@ public class StudentStationTests
                         break;
                 }
                 s.ViewsChanged();
+                // Cuenta lo que de verdad cambió el montaje, no lo que solo se intentó.
+                if (AssemblyJson.Write(views.Assembly) != beforeEdit) counts[operation]++;
                 StudentTestSupport.AssertConsistent(views);
+                // En la mesa nada queda encimado: ni una pieza suelta sobre una placa ni una placa sobre otra.
+                foreach (var loose in views.Layout.Placements.Where(p => p.Anchor is null))
+                    if (AutoPlace3D.FloorOf(Exported.Get(views.Circuit.Component(loose.Reference).DefinitionId), loose) is { } floor)
+                        Assert.False(views.Layout.Boards.Any(b => floor.Overlaps(BoardSet.Floor(b))), $"{loose.Reference} quedó sobre una placa.");
+                for (var i = 0; i < views.Layout.Boards.Count; i++)
+                    for (var j = i + 1; j < views.Layout.Boards.Count; j++)
+                        Assert.False(BoardSet.Overlap(views.Layout.Boards[i], views.Layout.Boards[j]), $"Las placas {i + 1} y {j + 1} se pisan.");
                 _ = s.Instances().Count() + s.Wires().Count() + s.ReferenceLabels().Count() + s.PinLabels().Count();
             }
-            Assert.All(counts, c => Assert.True(c > 0));
+            Assert.True(counts.All(c => c > 0), $"Operaciones que no cambiaron nada: {string.Join(" ", counts)}.");
 
             string final = AssemblyJson.Write(views.Assembly);
             int undone = 0;
