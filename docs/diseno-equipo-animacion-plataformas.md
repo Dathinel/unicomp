@@ -1,0 +1,608 @@
+# Diseño de animación y vídeo, trabajo en grupo y Mac/Linux (15-nov-2026)
+
+Daniel, el 15-nov: «Una animación sería bueno también para exportar, a la misma lógica que Blender. ¿Y cómo se podría implementar el trabajo grupal? Es normal hacer trabajos grupales y no siempre una sola persona hace todo […]. ¿Cómo funcionaría el tema para múltiples personas en un solo proyecto, más allá de guardarlo y que otra persona lo abra donde lo dejó, aparte de dejar comentarios? ¿En una pestaña diferente o en una parte del CAD? […] Además, con este lenguaje e interfaz, ¿cómo funcionaría la compatibilidad para Mac o Linux?»
+
+Después respondió dos cosas que este documento incorpora: el servidor del trabajo en grupo lo hospeda **una instancia de Unicomp en el PC más potente del grupo** y los demás se conectan «a lo Tailscale» pero dentro de la app, con el alcance limitado por seguridad (§8.6); y para Mac y Linux prefiere **«apps diferentes para cada sistema operativo, diseñadas pensando en el mejor lenguaje tanto para el sistema como para la app»**, no reescribir (§9.5).
+
+Es diseño, no código. Sigue el patrón de `diseno-cad.md` y `diseno-micros-fisica.md`: lo que distingue a Unicomp es propio y lo pesado entra por DLL o por proceso. La vara de medir es Rodaje. Rondas: **A0–A4** (animación), **E0–E5** (equipo) y **X0–X4** (plataformas), que encajan con C*, M*, F* y P*. Fuentes numeradas [Vn], [Gn] y [Pn] al final; lo marcado **(verificar)** se confirma en la primera ronda de su parte.
+
+Material leído: `CLAUDE.md`, `plan.md`, `decisiones.md` (D-001 a D-016), `hoja-de-ruta.md`, `diseno-cad.md`, `diseno-mecanica.md`, `diseno-micros-fisica.md`, `Circuit/Circuit.cs`, la carpeta `src/Unicomp.App`; en Rodaje, `docs/arquitectura/exportacion.md`, `docs/legal.md`, `docs/formato-proyecto.md`, `docs/protocolo-modulos.md`, `src/Rodaje.Core/Model/Effects.cs` (keyframes) y `src/Rodaje.Media/Export/FfmpegPipeSink.cs`.
+
+## 0. Resumen (propuesta D-017)
+
+| # | Decisión | Por qué, en una línea |
+|---|---|---|
+| 1 | **Animación con el modelo de Blender:** acciones con F-curves por canal (constante, lineal, Bézier con manejadores auto-limitados, más las facilidades de Rodaje), hoja de claves, editor de curvas, marcadores y cámaras ligadas a marcadores. Tiempo en *ticks* de Rodaje (705 600 000 por segundo) | Es lo que el alumno conoce de Blender y cada cuadro cae exacto en el cuadro de Rodaje |
+| 2 | **Animaciones generadas** que se convierten en claves editables: montaje paso a paso desde la guía, explosionado y ensamblado desde el CAD, giro alrededor y **simulación grabada** (corrientes, LED, servos, física) como pista horneada | El 90 % de los vídeos de un estudiante son esos cuatro; a mano serían horas |
+| 3 | **Render propio fuera de línea** con el D3D de hoy a **secuencia PNG** (por defecto, como recomienda Blender) y a **MP4 H.264/HEVC por Media Foundation** (en Windows, 0 MB más); **«Editar en Rodaje»** escribe un `.rodaje` válido con `Rodaje.Core` desde el submódulo | No se rehace un editor de vídeo; FFmpeg costaría 147 MB y sus obligaciones LGPL, y Windows ya trae el codificador |
+| 4 | **Modo «Render final»** además del tiempo real: acumulación de muestras con desplazamiento (antialias, sombras suaves, profundidad de campo, desenfoque de movimiento), mapas de sombra, oclusión ambiental, HDRI con luz de imagen y tono AgX; Cycles por Blender sigue como opción externa (D-016) | Con 32–64 muestras acumuladas el render de un montaje se ve de catálogo, con código pequeño y sin trazado de rayos |
+| 5 | **Trabajo en grupo sin pestaña aparte:** un **panel «Equipo»** común (comentarios, historial, tareas) que se abre en cualquier pestaña, y **chinchetas** ancladas en cada vista a objetos por identificador estable | Una pestaña separaría el comentario de lo comentado; Figma y Onshape los pintan sobre el lienzo |
+| 6 | **Proyecto en carpeta** (`.unicompdir`) además del `.unicomp` comprimido: JSON por sección, orden canónico, una pieza del CAD por archivo, cachés fuera; e **identificador inmutable** (`Uid`) en cada componente | Sin eso no hay diferencias, unión, Git ni OneDrive que funcionen; hoy un componente se identifica por `R1`, que cambia al renombrar |
+| 7 | **Historial con autor, diferencias visuales y restaurar; ramas y unión semántica a tres bandas** por identificador y por dominio (circuito, 3D, esquema, mecánica, bocetos, código), con un **controlador de unión de Git** (`merge=unicomp`) | Es lo que Onshape hace en la nube; Unicomp lo hace con archivos y Git, gratis |
+| 8 | **Medio por fases:** primero Git con GitHub (gratis, privado, colaboradores ilimitados) desde la propia app, y carpeta compartida solo como lectura segura; después, **tiempo real sin servidor propio: una instancia de Unicomp hace de anfitrión** (la del PC más potente) y los demás se conectan entre pares con atravesamiento de NAT, «a lo Tailscale» pero dentro de la app (idea de Daniel, 15-nov). Transporte: **iroh** (Rust, MIT/Apache, QUIC cifrado de extremo a extremo, perforación de NAT y relés de respaldo) por una DLL propia; el anfitrión ordena las ediciones y hay reserva por sección, no CRDT | La unión semántica cubre el trabajo por turnos; el anfitrión en la app da el tiempo real sin que nadie mantenga un servidor; un CRDT sobre `montaje.json` rompería las invariantes de D-001 |
+| 9 | **Privacidad:** el autor es un alias y un color, nunca el correo; el informe de autoría es opcional | Regla de la hoja de ruta: nada de datos personales sin que el alumno los ponga |
+| 10 | **Mac y Linux con apps nativas por sistema** (preferencia de Daniel, 15-nov): un **motor compartido** (el Core y la lógica de vistas en C#, compilado con Native AOT como **biblioteca nativa con API en C**, más OCCT, Manifold, Jolt y QEMU) y una interfaz nativa por sistema: **Windows, la WinUI 3 de hoy; Mac, Swift con AppKit y SwiftUI; Linux, Qt 6 en C++**. El **renderizador vive en el motor** (WebGPU por Dawn: Metal en Mac, Vulkan en Linux) y cada app solo le da una superficie. **Ya:** frontera App/motor por una fachada con tipos aptos para C, lógica de vistas al motor, renderizador separado. Las apps de Mac y Linux, después de las pruebas de fuego | Cada sistema con su mejor interfaz sin reescribir el núcleo (el 58 % del código ya es portable); el coste es mantener tres interfaces, que solo es asumible si son delgadas, y eso se decide ahora |
+
+Tamaño honesto: **animación 10 semanas de agente, equipo 12,5 más 9 de la sala entre pares, plataformas 4 ahora (motor con API en C) y 37,5–46,5 después (apps de Linux y Mac)** (§10).
+
+---
+
+# Parte 1. Animación y vídeo con la lógica de Blender
+
+## 1. Qué hace Blender y qué toma Unicomp
+
+| Blender | Unicomp | Nota |
+|---|---|---|
+| **Acción** con **F-curves**, una por canal (`location[0]`, `rotation_quaternion[2]`…) [V1] | `Animation.Actions[]`, una por objeto animado, con canales tipados | Mismo modelo; los canales se nombran por objeto y propiedad |
+| Interpolación por clave: **Constante**, **Lineal**, **Bézier** y las de facilidad (Back, Bounce, Elastic…) con su tipo de entrada o salida [V1] | Las tres de Blender más las de `Rodaje.Core.Model.Interpolation` (`Hold`, `EaseIn/Out/InOut`, `Bounce`, `Elastic`) | Las fórmulas de facilidad se enlazan de `KeyframeMath` de Rodaje: la misma curva da el mismo movimiento en las dos apps |
+| Manejadores **Auto Clamped** (por defecto, sin sobrepasarse), Automático, Vector, Alineado, Libre [V1] | Los cinco, con Auto Clamped por defecto | El sobrepaso de un manejador libre se ve en el editor de curvas |
+| Extrapolación constante o lineal [V1] | Igual, más **Ciclo** (para el giro alrededor) | — |
+| Rotación en cuaternión o Euler | **Cuaternión con slerp** por defecto; Euler solo si el alumno quiere editar ejes en el editor de curvas | Evita el bloqueo de cardán al girar piezas |
+| *Timeline*, *Dope Sheet*, *Graph Editor* | Barra de tiempo, **Hoja de claves** y **Curvas**, en un panel inferior plegable | §3 |
+| **Marcadores** y cámara ligada a marcador | Marcadores con nombre (salen como capítulos y como marcadores en el `.rodaje`) y **cambio de cámara por marcador** | Así se corta entre planos sin editor de vídeo |
+| Render de animación a **secuencia de imágenes** recomendado frente a vídeo directo, porque un fallo no pierde lo hecho [V2] | **PNG por defecto**; MP4 directo como opción rápida | Reanudar desde el último cuadro escrito |
+| Vista AgX por defecto desde 4.0 [V3] | Tono AgX en el modo Render final | Los colores intensos van a blanco como en una cámara |
+
+## 2. Modelo de datos (`montaje.json` v5, sección `animation`)
+
+```text
+Animation
+ ├ FrameRate {num, den}           (30/1 por defecto; fracción como Rodaje)
+ ├ Range {start, end}             (en ticks de Rodaje: 705 600 000 por segundo)
+ ├ Cameras[]   Id, Name, Lens (mm, sensor, f/, enfoque), Target?   (la cámara de D-016 §6.1 sin el sensor)
+ ├ Markers[]   Time, Name, CameraId?
+ ├ Actions[]   Target (Uid de componente, pieza de Mechanics, cámara, luz, cable, o "escena")
+ │             Channels[] { Property, Keys[] {Time, Value, Interp, Easing?, HandleL, HandleR, HandleType} }
+ └ Generated[] Kind (Assembly | Explode | Turntable | SimulationTake), Params, Baked: bool
+```
+
+- **Propiedades animables:** posición y rotación de componentes, piezas y cámaras; **explosionado** (factor 0–1 de cada paso de `Mechanics.Explode[]`, `diseno-cad.md` §4.5); **visibilidad** (constante por fuerza) y **opacidad**; **material** (color base, emisión, transparencia, con los materiales PBR de F12); propiedades de componentes que no cambian el circuito (ángulo del servo dibujado, brillo forzado de un LED, posición del cursor del potenciómetro en la vista); luces; corte de sección (plano de `diseno-cad.md` §4.5).
+- **D-001 se respeta:** la animación **lee** el `Circuit`, `Layout3D`, `Mechanics` y el catálogo y nunca los escribe. Un componente borrado deja su acción en rojo («falta U3»), como una cota huérfana del CAD. Animar no es editar: mover R1 en la línea de tiempo no lo mueve en el montaje (en Blender tampoco: la clave manda solo dentro de la animación). En el cuadro sin claves se ve el montaje tal cual.
+- **Deshacer:** un solo historial (D-014, decisión 8); una clave, un arrastre de curva o «Generar animación» son un paso.
+- **Coste:** una animación de 60 s con 40 objetos y 10 claves por canal ronda 100–200 KB de JSON. Las tomas de simulación (§4.4) van aparte en `anim/<id>.bin` dentro del zip, comprimidas, porque una toma de 30 s a 60 Hz con 200 redes son unos 2,9 MB sin comprimir.
+
+## 3. Interfaz
+
+- **No es una pestaña nueva:** la línea de tiempo es un **panel inferior** que se abre con `Ctrl+Mayús+T` o con «Animación» en el menú Ver, en Montaje (Ctrl+1) y en Mecánica (Ctrl+3). Animar un esquema no tiene sentido y el panel no aparece en Esquema ni en Código.
+- **Tres vistas del panel**, como Blender: barra de tiempo (reproducir, rango, fps, cuadro actual, marcadores), **Hoja de claves** (rombos por objeto y canal, arrastrar, escalar en el tiempo, copiar y pegar con el portapapeles de claves de Rodaje, `KeyframeClipboard`) y **Curvas** (manejadores, tipo de interpolación con T y de manejador con V, como Blender).
+- **Atajos de Blender** (reasignables, `KeyChord`): I inserta clave en lo elegido, Alt+I la quita, Espacio reproduce, ←/→ cuadro a cuadro, ↑/↓ clave a clave, M marcador, Ctrl+B vincula la cámara al marcador, Ctrl+0 (teclado numérico) mira por la cámara activa. La tecla I ya es «Interferencias» en el CAD (`diseno-cad.md` §8.2): con el panel de animación enfocado, I inserta clave; en el lienzo del CAD sigue siendo Interferencias. El enrutador de atajos por foco de Rodaje ya resuelve ese caso.
+- **Autoclave** (botón rojo, como Blender): con ella activa, mover algo en el 3D inserta clave en vez de mover el montaje. El marco del lienzo se pone rojo para que se note.
+- **Vista previa:** reproduce en tiempo real con el render de pantalla; si no llega a la tasa, salta cuadros y lo dice («24 de 30 fps»), igual que el reproductor de Rodaje.
+
+## 4. Animaciones generadas
+
+Todas producen **claves normales** (Blender las llamaría «horneadas») que el alumno retoca después. «Regenerar» las rehace desde la fuente y avisa si pisa retoques.
+
+### 4.1 Montaje paso a paso desde la guía
+
+- Fuente: los pasos de la guía (`guias/*.json`: colocar X en el hueco, cablear A→B) o, sin guía, el orden en que se colocaron las piezas (el historial de E2 lo sabe).
+- Cada paso: la pieza entra desde arriba por el `dir` de sus patas (el mismo dato que el cable y la vista explosionada) con facilidad de entrada, se asienta, y el cable se **dibuja creciendo** a lo largo de su Bézier (parámetro `t` de 0 a 1). Un rótulo por paso («Paso 4: R2 de 10 kΩ entre las filas 12 y 16») como título que el `.rodaje` lleva como título editable (§5.4).
+- Duración por paso ajustable (1,5 s por defecto) y cámara que encuadra la pieza del paso (encuadre automático por la caja envolvente).
+
+### 4.2 Explosionado y ensamblado desde el CAD
+
+- Fuente: `Mechanics.Explode[]` (pasos guardados o automáticos por el eje de cada unión, `diseno-cad.md` §4.5) y las relaciones del ensamblaje (C4).
+- Ensamblado = explosionado al revés, en el orden inverso de los pasos, con las líneas de trayectoria opcionales.
+- Necesita C4 para lo automático; con pasos guardados a mano funciona desde C2.
+
+### 4.3 Giro alrededor
+
+Cámara en órbita (360° en 8 s, extrapolación en ciclo) alrededor del centro de la caja envolvente, con altura y distancia que encuadran todo. Es lo que más se usa en una exposición.
+
+### 4.4 La simulación grabada
+
+- **Grabar toma:** con la simulación corriendo, «● Grabar» guarda cada `SimulationSnapshot` (cada 16 ms de pared, `diseno-micros-fisica.md` §8.1): tensiones y corrientes de redes, brillo de LED, LED quemados, ángulo de servos y rotores, poses de los cuerpos de la física (F5), lo que muestra la pantalla de un módulo (F4) y el estado de los avisos.
+- **Tiempo:** se graba en **tiempo virtual** (D-016, decisión 10). Si la simulación iba a ×0,6, el vídeo sale a velocidad real igual; la toma guarda el factor por si el alumno quiere enseñarlo.
+- **Reproducir la toma** no vuelve a simular: pinta los estados guardados (puntos de corriente por los cables a la velocidad de su corriente, LED encendidos, servos girando, piezas cayendo). Así el render fuera de línea es determinista y no depende del rendimiento del equipo.
+- **Junto a claves:** la toma es una pista más; la cámara se anima encima con claves normales (acercarse al LED cuando se enciende).
+- Los micros emulados (F1) no se vuelven a ejecutar: su efecto ya está en los estados.
+
+## 5. Render a imágenes y vídeo
+
+### 5.1 El bucle fuera de línea
+
+Para cada cuadro `n` del rango: evaluar la animación en `t = start + n · tick_por_cuadro` → construir la escena → renderizar a una textura del tamaño pedido (no al `SwapChainPanel`: pasada aparte sin rejilla, sin interfaz, sin gizmos, como la cámara virtual de D-016 §6.1) → copiar a CPU por un anillo de 3 texturas de *staging* → escribir. Un hilo propio, prioridad baja, cancelable, con avance cada 100 ms (cuadros, fps, restante y miniatura), igual que `ExportJob` de Rodaje [V6].
+
+### 5.2 Salidas
+
+| Salida | Cómo | Peso en `dist\` | Licencia |
+|---|---|---|---|
+| **Secuencia PNG** (por defecto) | WIC de Windows; `cuadro_000001.png`; con **fondo transparente** opcional (alfa) | 0 MB | Del sistema |
+| **MP4 H.264** (Main/High) y **HEVC** | `IMFSinkWriter` de **Media Foundation** por TerraFX; elige el codificador por hardware (NVENC, AMF, Quick Sync) si está y si no el de Windows [V4] | 0 MB | Del sistema. En las ediciones N de Windows hace falta el *Media Feature Pack* [V5]; si falta, la opción sale apagada con el motivo y el PNG sigue |
+| **Proyecto de Rodaje** («Editar en Rodaje») | §5.4 | ~0 MB (código de `Rodaje.Core`) | GPLv3, mismo titular |
+| **GIF animado** (para un README o una diapositiva) | Cuantización propia sobre el PNG, 15 fps, ≤ 640 px | 0 MB | Propio |
+
+Cifra de referencia para el presupuesto (A3 lo mide): 1080p30 de 30 s son 900 cuadros; con el render en tiempo real de hoy (unos 200 fps con 20 piezas, `experimentos.md` §8) el cuello es la copia y la codificación, no el render; con 32 muestras de Render final, unos 6–8 fps (**medir**), unos 2 min.
+
+### 5.3 ¿Reutilizar el FFmpeg de Rodaje?
+
+Rodaje exporta componiendo en la GPU y pasando los cuadros a `ffmpeg.exe` por una tubería (`FfmpegPipeSink`, 1 300 líneas, con disco lleno, cancelación, temporales que sobreviven a un apagón y verificador) [V6]. Tres caminos:
+
+| Camino | Coste | Lo bueno | Lo malo |
+|---|---|---|---|
+| a) Enlazar `FfmpegPipeSink` y su catálogo de codificadores y llevar el FFmpeg LGPL de Rodaje | ~1 semana de enlazar (arrastra `Rodaje.Media` y parte de `Rodaje.Core`) | ProRes, VP9, AV1, FFV1, todo lo de Rodaje y el mismo verificador | **+147 MB** en `dist\` (las DLL de FFmpeg de Rodaje miden 147 MB) y las obligaciones de la LGPL: fuente correspondiente de 2,1 GB, línea de configure, avisos y prohibición de `--enable-gpl` [V6][V7]. Con OCCT y el ESP32 `dist\` ya va hacia 170 MB |
+| b) **Media Foundation propio (MP4) + PNG + «Editar en Rodaje»** | ~2 semanas en A3 | 0 MB, sin obligaciones nuevas, el codificador por hardware de la GPU | Solo H.264/HEVC en MP4; para efectos, títulos, música o voz, el alumno pasa a Rodaje |
+| c) Usar el `ffmpeg.exe` de Rodaje si está instalado | Poco | Todos los formatos sin pesar nada | Depender de otra app instalada y de su versión |
+
+**Recomendada: b.** Es lo profesional de verdad: un CAD no es un editor (SolidWorks, Fusion y Blender acaban en una secuencia o un MP4 que se edita en otro lado) y el editor de Daniel ya existe. Además es lo barato: 0 MB y ninguna obligación de licencia nueva. **c** queda como extra sin coste en A3 («Más formatos con Rodaje»): si `FfmpegLocator` del submódulo encuentra el FFmpeg de un Rodaje instalado y pasa la comprobación de licencia (`FfmpegExecutable`), aparecen ProRes 4444 con alfa y AV1. **a** solo si un día Unicomp tiene que exportar formatos que Rodaje no puede abrir después, que hoy no pasa.
+
+### 5.4 «Editar en Rodaje»
+
+- Unicomp escribe un **`.rodaje` válido** con el serializador de verdad: `externo/rodaje/src/Rodaje.Core` es `net10.0`, sin dependencias y `IsAotCompatible` (26 000 líneas, de las que el recorte de AOT deja solo lo usado). Entra como `ProjectReference` desde el submódulo, no copiado, cumpliendo la regla de la casa. Una prueba abre el archivo con `ProjectSerializer` y lo valida contra `schema/rodaje-proyecto.v13.schema.json`.
+- **Contenido:** una secuencia con la tasa y el tamaño del render; **un clip por plano** (cada tramo entre marcadores de cámara es un plano, renderizado como MP4 de alta tasa —H.264 a 50 Mbps en 1080p— porque Rodaje no importa secuencias de imágenes [V8]); los **marcadores** de Unicomp como marcadores; los rótulos de los pasos como **títulos** editables en una pista superior; y la carpeta junto al proyecto (`video/plano_01.mp4`, rutas relativas como exige el formato).
+- **Abrir:** si Rodaje está instalado, el botón lo lanza con la ruta del proyecto (`Rodaje.exe` acepta rutas por línea de órdenes, `AppOptions`) **(verificar que abre un `.rodaje` y no solo medios)**; si no, abre la carpeta.
+- **Submódulo:** hoy está fijado al 1-nov (`91096d7`); A3 lo sube al commit de Rodaje que tenga el formato 13–15 y `KeyframeMath`.
+
+## 6. Calidad de render
+
+Hoy es un PBR simple con una luz y sin sombras (D-016 §7.2). Para pantalla basta; para la portada del informe, la exposición o un vídeo de proyecto no. Sí hace falta un **modo Render final**, que solo corre al exportar (y en una vista previa «Render» que se va refinando, como la de Cycles):
+
+| Técnica | Qué da | Referencia | Coste |
+|---|---|---|---|
+| **Acumulación de N muestras con desplazamiento subpíxel** (16–64) | Antialias de calidad de película; con desplazamiento de la luz, **sombras suaves**; con desplazamiento de la lente, **profundidad de campo**; con subcuadros, **desenfoque de movimiento** | Técnica clásica del búfer de acumulación; la usan los renders «progresivos» de los visores CAD | Pequeño: un búfer de 16 bits flotante y un bucle; todo lo demás sale gratis |
+| **Mapas de sombra** (en cascada para el sol, PCF) | Sombras de las piezas sobre la protoboard y la mesa | — | Medio; también sirve a pantalla y a la cámara virtual (F6) |
+| **Oclusión ambiental** (GTAO o, en Render final, por acumulación de rayos cortos en pantalla) | El contacto entre patas, huecos y cables | Jiménez et al., *Practical Real-Time Strategies for Accurate Indirect Occlusion* (2016) | Medio |
+| **Luz de imagen desde un HDRI** (difusa por armónicos esféricos, especular prefiltrada y tabla BRDF) | Reflejos realistas en el metal de los pines y el plástico | Karis, *Real Shading in Unreal Engine 4* (SIGGRAPH 2013) | Medio; los HDRI van como paquete de contenido (Poly Haven es CC0) |
+| **Plano de sombra** (suelo invisible que solo recibe sombra) y fondo liso, degradado, HDRI o **transparente** | Fotos de catálogo y composición en Rodaje | — | Pequeño |
+| **Tono AgX** y exposición | Los colores intensos (un LED) se van a blanco como en una cámara [V3] | — | Pequeño |
+
+Fuera del alcance (para eso está «Render de calidad con Cycles» por Blender, D-016 §7.3): trazado de rayos, cáusticas, refracción física. **Decisión:** sin trazado de rayos propio; acumulación más rasterizado da el 90 % por el 10 % del coste.
+
+**Importante para la parte 3:** estos efectos son casi todos shaders. Hoy los shaders son 77 líneas de HLSL; después de A4 serán unas 1 500. Por eso A4 se escribe **sobre el renderizador del motor de X0** (§9.5): si no, las apps de Mac y Linux tendrían que reescribirlos.
+
+---
+
+# Parte 2. Trabajo en grupo
+
+## 7. Cómo lo hacen otros
+
+| Producto | Simultáneo | Versiones y ramas | Comentarios | Lo que Unicomp toma |
+|---|---|---|---|---|
+| **Onshape** | En tiempo real en la nube, todos sobre el mismo documento | Versiones con nombre, historial completo, **ramas** como espacios de trabajo, **unir** solo Part Studios y ensamblajes; en las demás pestañas se elige una de las dos versiones y pisa la otra [G1][G2]; **Comparar** muestra diferencias de operaciones y bocetos en gráfico y lista, azul la base y rojo el destino, sin ensamblajes [G3] | Sobre la geometría | Unión por dominio, el comparador con colores y que se diga qué no se une |
+| **Fusion** | No: **reserva implícita** del diseño al primer cambio guardable; los demás lo ven en solo lectura hasta que guarde o descarte [G4]. Las ediciones paralelas acaban en versiones separadas difíciles de juntar | Versiones al guardar | En la web | La reserva por sección y avisar quién la tiene; lo que falla (reservas que se quedan colgadas) |
+| **Figma** | Tiempo real con **servidor central que ordena**: cada propiedad es un registro de «el último gana» y no hace falta reloj porque el orden lo pone el servidor; inspirado en CRDT sin serlo [G5] | Historial de versiones y ramas (de pago) | Chinchetas sobre el lienzo, hilos, menciones y resolver | El modelo de servidor que ordena y las chinchetas |
+| **Google Docs** | Tiempo real por **transformación operacional** con servidor central [G6] | Historial por autor y colores | Anclados a un rango de texto | Comentarios anclados a texto para la pestaña Código |
+| **Wokwi** | No hay edición simultánea: se comparte un enlace y el otro hace su copia [G7]; Wokwi Classroom es de pago (30 USD por estudiante y semestre) [G7] | Guardar copias | No | Lo que no basta: es exactamente «guardarlo y que otro lo abra» |
+| **KiCad con Git** | No | Git; KiCad 9 ya enseña el estado de Git por archivo y la rama en el gestor de proyectos [G8]; los archivos son texto pero la unión por líneas de un esquema da conflictos que nadie entiende | No | Archivos de texto estables y que la unión no sea por líneas |
+
+**Lectura:** lo que de verdad usan los grupos de estudiantes es el trabajo **por turnos y por partes** (uno el circuito, otro la caja, otro el código) y la entrega junta; el tiempo real es lo más vistoso y lo menos necesario. Fusion, que es lo que usan muchas universidades, ni siquiera lo tiene. Por eso el orden es: comentarios, historial y unión primero; tiempo real al final.
+
+## 8. Propuesta
+
+### 8.1 Antes de nada: identidad estable y proyecto en carpeta (E0)
+
+- **`Uid` inmutable** en cada `ComponentInstance` (hoy el componente se identifica por `Reference`, `R1`, que el alumno renombra; los cables ya tienen `Id`). También en piezas de `Mechanics`, operaciones del CAD, bocetos y sus entidades (ya llevan `Id`, `diseno-cad.md` §4.7), pasos de guía y archivos de código. Sin esto, un comentario se pierde al renombrar y la unión confunde «renombrar R1» con «borrar R1 y crear R5». `montaje.json` v5; un v4 recibe `Uid` deterministas al abrir.
+- **Formato de carpeta `.unicompdir`** (mismo contenido que el zip `.unicomp`, que sigue siendo el de entregar y el de un solo autor):
+
+```text
+estacion.unicompdir/
+ ├ unicomp.json            versión, nombre, secciones presentes
+ ├ circuito.json           Circuit (componentes ordenados por Uid, cables por Id)
+ ├ montaje3d.json          Layout3D
+ ├ esquema.json            Schematic
+ ├ mecanica.json           Mechanics sin las definiciones
+ ├ cad/<DefinitionId>.json una pieza por archivo
+ ├ animacion.json          Animation (las tomas en anim/*.bin)
+ ├ codigo/<placa>/…        los .ino, .py, .h tal cual (texto)
+ ├ equipo/comentarios.json, equipo/tareas.json, equipo/miembros.json
+ ├ .unicomp-cache/         cachés del CAD y teselaciones (ignoradas por Git)
+ └ .gitattributes, .gitignore   escritos por Unicomp
+```
+
+  JSON con orden canónico (claves en orden fijo, listas por identificador, números con formato invariable y sin decimales de más), sangría de dos espacios y LF, como el `.rodaje` [V8]. Así un cambio en R2 es un cambio de tres líneas en `circuito.json` y Git, OneDrive y el comparador ven lo justo.
+
+- **Identidad local:** en Preferencias › Equipo, un **alias** («Ana»), un color y unas iniciales. Sin correo, sin cuenta. Lo pide la primera vez que se comenta o se guarda una versión, nunca antes.
+
+### 8.2 Comentarios (E1)
+
+**Decisión: panel común + chinchetas en cada vista, no pestaña.** Una pestaña aparte obligaría a ir y volver entre el comentario y lo comentado; Figma, Onshape y Google Docs los ponen encima. El **panel «Equipo»** (lateral derecho, `Ctrl+Mayús+M`, en cualquier pestaña, con las secciones Comentarios, Historial y Tareas) es el mismo en todas, y filtra «en esta vista» o «todos».
+
+**A qué se ancla** (por `Uid`, nunca por posición en pantalla):
+
+| Ancla | Se ve en | Ejemplo |
+|---|---|---|
+| Componente | Montaje (chincheta sobre la pieza), Esquema (sobre el símbolo), inspector | «¿R3 no debería ser de 1 kΩ?» |
+| Pin | Montaje y Esquema, junto al pin | «Este GPIO no aguanta 5 V» |
+| Red | Montaje y Esquema; al pasar por encima se tiñe la red como hoy | «GND de la placa y de la fuente sin unir» |
+| Cable | Montaje (en el punto medio de su Bézier), Esquema (en el segmento) | «Cambiar a rojo» |
+| Punto 3D libre | Montaje y Mecánica (con su posición en la escena) | «Aquí va el tornillo» |
+| Pieza mecánica, operación del CAD, boceto, cota | Mecánica y el árbol de operaciones (icono en la operación) | «El redondeo de 2 mm no se imprime bien» |
+| Paso de la guía | Pestaña de la guía | «Este paso no se entiende» |
+| Línea de código (archivo + rango + texto de contexto) | Código, en el margen | «Esto bloquea el loop» |
+| Clave o marcador de animación | Panel de animación | «Más lento aquí» |
+| El proyecto | Solo en el panel | «Falta el informe» |
+
+- **Hilos:** respuestas en orden, **menciones** con `@Alias` (solo entre los miembros del proyecto, `equipo/miembros.json`; sin notificaciones por correo: la mención se ve al abrir y en el contador del panel), **resolver** (se oculta y queda en el historial) y reabrir.
+- **Ancla perdida:** si el objeto se borra, el comentario queda «sin ancla» en el panel con lo último que se sabía («era R3, 10 kΩ»). En código, el ancla se reubica por el texto de contexto, como hace Google Docs al editar alrededor; si no lo encuentra, queda sin ancla.
+- **Comentario con vista:** guarda la cámara y la pestaña; «Ir» lleva ahí.
+- **En el informe:** opción «Anexo de comentarios resueltos» (por defecto, apagada).
+
+### 8.3 Historial, diferencias y restaurar (E2)
+
+- **Versión** = instantánea con nombre, autor (alias), fecha y nota, en `.unicomp-historial/` dentro de la carpeta (o en Git si lo hay, §8.5). El autoguardado sigue aparte; una versión es algo que el alumno decide («Antes de cambiar a ESP32-S3»). Una automática al exportar a fabricación y al entregar el informe.
+- **Comparador semántico** (`Unicomp.Core.Collab.Diff`, sin interfaz, con pruebas): compara dos `montaje.json` por `Uid` y por sección y da una lista de cambios con dominio:
+  - Circuito: componentes añadidos, quitados, con valor o modelo cambiado, renombrados (mismo `Uid`, otra `Reference`); cables; **redes** que se unen o se parten (las redes se recalculan, no se comparan en bruto).
+  - 3D: piezas movidas (con la distancia), giradas, patas separadas; cables con otra ruta.
+  - Esquema: símbolos movidos; si el esquema es automático (D-012) no se lista.
+  - Mecánica y CAD: operaciones añadidas, quitadas, con parámetros cambiados («Redondeo 1: 2 → 3 mm»), cotas de boceto, material, piezas comerciales.
+  - Código: diferencias por líneas.
+  - Animación: claves añadidas o movidas.
+- **Vista visual:** en Montaje y Mecánica, **lo añadido en verde, lo quitado en rojo fantasma y lo cambiado en ámbar**, con un **deslizador** entre las dos versiones como el de Onshape [G3]; en Esquema, igual sobre los símbolos; en Código, la vista lado a lado. Clic en un cambio de la lista lleva al objeto.
+- **Restaurar:** la versión entera (crea una versión nueva, nunca borra) o **solo una sección** («restaurar el código de la versión 7») o **un objeto** («devolver R3 como estaba»). Pasa por `CircuitViews` y es un paso de deshacer.
+
+### 8.4 Ramas y unión semántica (E3)
+
+- **Rama** = línea de versiones con nombre («caja-acrilico»). Sin Git son carpetas de historial; con Git son ramas de Git.
+- **Unión a tres bandas** (base común, mía, suya) por `Uid` y por sección, en `Unicomp.Core.Collab.Merge`. Reglas:
+  - Cambios en objetos distintos se juntan solos (Ana mueve R1, Luis cambia el valor de C2).
+  - **Propiedades distintas del mismo objeto** se juntan (Ana mueve R1, Luis le cambia el valor) — el criterio de Figma por propiedad [G5].
+  - La **misma propiedad** con dos valores es conflicto.
+  - Borrado contra edición es conflicto («Luis borró R1; Ana lo movió»).
+  - **Derivados no se unen, se recalculan:** redes, esquema automático, teselaciones, nombres topológicos del CAD.
+  - **Código** por líneas a tres bandas (como `git merge-file`), con los marcadores de conflicto en el editor y no en el JSON.
+  - **CAD:** el árbol de operaciones se une por `Id` de operación; dos inserciones en el mismo sitio se ordenan por fecha y se avisa; si la pieza no regenera tras unir, conflicto.
+- **Comprobación del dominio después de unir** (lo que una unión por líneas nunca ve): se recalculan las redes, los avisos (D-011, D-013), las comprobaciones de mecánica y el CAD. Lo nuevo en rojo se presenta como conflicto aunque el texto se haya unido limpio. Ejemplos: dos personas cablearon pines distintos a la misma red y ahora hay un corto entre 5 V y GND; Ana pasó U1 a ESP32-S3 y Luis usaba GPIO34 en el código, que el S3 no tiene; la caja de Luis ya no deja sitio al regulador que puso Ana.
+- **Diálogo «Unir»:** la lista de cambios de cada lado con la vista visual, conflictos arriba con «quedarme con lo mío / con lo suyo / ver los dos» por conflicto, y Aceptar bloqueado mientras quede uno. Igual que Onshape avisa de que unir puede dar errores [G1], pero aquí se ven antes.
+- **Git:** Unicomp escribe en la carpeta `.gitattributes` con `*.json merge=unicomp` y registra el controlador (`git config merge.unicomp.driver "Unicomp.exe --unir %O %A %B %P"`); Git lo llama con la base, la versión propia y la ajena, y el controlador deja el resultado en `%A` y sale con 0 si unió limpio o distinto de 0 si hubo conflicto [G9]. Con conflicto, deja `equipo/conflictos.json` y la app abre el diálogo al cargar. También un `diff=unicomp` con `textconv` para que `git diff` y GitHub muestren «R3: 10 kΩ → 1 kΩ» en vez de JSON.
+
+### 8.5 Medio: dónde vive el proyecto compartido (E3 y E5)
+
+| Medio | Qué hace falta montar | Coste | Simultáneo | Riesgo | Veredicto |
+|---|---|---|---|---|---|
+| **Carpeta compartida** (OneDrive, Drive) | Nada | 0 | No | Dos que guardan a la vez generan copias en conflicto que el servicio nombra a su manera; con el zip se pierde trabajo | **Solo con `.unicompdir` y un candado de archivo** (`equipo/abierto-por.json` con alias y latido cada 30 s): el segundo abre en solo lectura con «Ana lo tiene abierto desde las 10:42». Si aparece una copia en conflicto del servicio, Unicomp la detecta y ofrece unirla con E3 |
+| **Git + GitHub** | Una cuenta gratis por alumno; repositorio privado con colaboradores ilimitados en el plan gratuito [G10] | 0 | No, por turnos con ramas | La consola de Git asusta; GitHub pide correo en la cuenta (no en Unicomp) | **Recomendado como medio principal.** Unicomp lo lleva por dentro: «Compartir en GitHub», «Traer cambios», «Enviar mis cambios», rama por persona o por parte, y el controlador de unión. Usa `git.exe` como proceso (como `arduino-cli`); si no hay Git instalado, ofrece MinGit (paquete descargable, GPLv2 por proceso, sin efecto en la licencia). El inicio de sesión lo hace el administrador de credenciales de Git, nunca Unicomp |
+| **Anfitrión dentro de Unicomp** (§8.6) | Nada: la instancia de un alumno hospeda la «sala» y los demás entran con un enlace | 0 (relés públicos de respaldo; un relé propio opcional) | Sí | Lo de §8.6.6 | **Recomendado para el tiempo real** (E5) |
+| Servidor de relevo central | Un servicio WebSocket que ordena ediciones y guarda el último estado; cabe en el plan gratuito de Cloudflare Workers y Durable Objects (100 000 peticiones al día, 5 GB SQLite) [G11] | 0 € pero **alguien tiene que vigilarlo** (abuso, caídas, datos de estudiantes en un servidor de Daniel) | Sí | Privacidad y responsabilidad | Descartado como camino por defecto: el anfitrión en la app hace lo mismo sin servidor |
+
+### 8.6 Tiempo real: el anfitrión dentro de Unicomp (E5)
+
+La idea de Daniel (15-nov): que una instancia de Unicomp, la del PC más potente del grupo, haga de anfitrión y los demás se conecten como en los juegos «de red local» que en realidad van por internet, al estilo de Tailscale pero integrado y con el alcance limitado al proyecto. Es viable y es el camino recomendado.
+
+#### 8.6.1 Cómo conectar dos PC detrás de NAT: opciones
+
+Dos portátiles en casas distintas están detrás de routers con NAT y no se ven. Lo que hace Tailscale: cada nodo descubre su dirección pública con STUN, los dos intentan a la vez («perforación de NAT») y, si no se puede (NAT simétrica, red universitaria que bloquea UDP), el tráfico va por un relé (DERP) que solo ve datos cifrados [G14]. Qué se puede meter dentro de Unicomp:
+
+| Opción | Licencia | Cómo entra en .NET | Necesita servidor propio | Alcance | Veredicto |
+|---|---|---|---|---|---|
+| **Tailscale `tsnet` / `libtailscale`** | BSD-3 [G15] | `libtailscale` (C) arranca **un runtime de Go entero dentro del proceso**, que según Tailscale choca con otros runtimes [G16]; la versión en Rust está en vista previa, «inestable e insegura» [G16] | Sí: el plano de control de Tailscale (una cuenta por alumno) o **headscale** autoalojado (un servidor) [G15] | Una red IP completa entre los equipos | No: exige cuenta o servidor y mete Go en el proceso de .NET |
+| **ZeroTier `libzt`** | **BSL 1.1**: no es software libre y limita usos comerciales [G17] | API en C | Su controlador | Red IP | **Descartado**: la BSL no se puede distribuir dentro de un programa GPLv3 |
+| **WireGuard** (`wireguard-nt`, `wireguard-go`) | GPL-2 / MIT | Controlador de núcleo con permisos de administrador, o en espacio de usuario | No resuelve la NAT ni el intercambio de claves: hay que construirlo encima | Red IP (justo lo que no se quiere) | No |
+| **libp2p** (rust-libp2p) | MIT | DLL propia en Rust | Relés públicos de libp2p o propios | Por protocolo | Posible, pero más piezas que iroh para lo mismo |
+| STUN + TURN (coturn) + QUIC de .NET a mano | BSD-3 / MIT | `System.Net.Quic` (msquic) y perforación propia | Un TURN | Por protocolo | Lo más caro de escribir y de acertar |
+| **iroh** (n0) | **MIT o Apache-2.0** [G18] | **DLL propia `unicomp_p2p` en Rust con API en C** y `LibraryImport`, igual que `unicomp_occt` | **No**: relés públicos de n0 de respaldo; relé propio opcional (binario abierto) [G19] | **Por conexión y por protocolo (ALPN)**: no hay red IP ni puertos abiertos al sistema | **Recomendado** |
+
+**Por qué iroh:** se marca a una **clave pública, no a una IP** (cada instancia tiene un par Ed25519 y su «EndpointId»); intenta la conexión directa por perforación de NAT y, si no puede, usa un relé, que solo reenvía datos cifrados [G18]; va sobre QUIC con TLS 1.3 (cifrado de extremo a extremo entre los dos equipos); tiene la versión 1.0 publicada en 2026 [G18]; y su alcance es una conexión con un protocolo propio, no una red privada virtual: el anfitrión no expone el disco, ni puertos, ni la red de nadie. Es Rust: entra como DLL nativa con su API en C (la cadena de Rust se añade a `build\`, como MSVC para OCCT y MSYS2 para QEMU), con el inventario de crates y sus licencias como el de las DLL de FFmpeg de Rodaje.
+
+**Relés:** los de n0 son públicos y gratuitos, con límite de tráfico y sin garantía; su documentación los recomienda para desarrollo y pruebas, no para producción [G19]. Para un grupo de estudiantes (unos KB por edición, el proyecto entero una vez al entrar) bastan, y solo se usan cuando la conexión directa falla. Unicomp los usa por defecto y deja poner un **relé propio** en Preferencias › Equipo (el binario abierto de iroh en cualquier VPS, con TLS automático [G19]); una universidad puede alojar el suyo. En la misma red del laboratorio, la conexión es directa por la red local, sin relé **(verificar el descubrimiento local en E5.1)**.
+
+#### 8.6.2 La sala
+
+- **Abrir sala** (Equipo › «Hospedar sesión»): la instancia pasa a anfitrión del proyecto abierto. Solo ese proyecto: no hay forma de pedir otro ni de listar archivos.
+- **Invitación:** un **enlace** `unicomp://unirse/<billete>` (y su QR) con el EndpointId del anfitrión, su relé y un **secreto de sala** de 256 bits. Un código corto («7-pino-rojo») exigiría un servidor que lo traduzca: no se hace. El enlace se pasa por el chat del grupo. Caduca a las 24 h y puede ser de un solo uso.
+- **Entrar:** el invitado abre el enlace; el anfitrión ve «**Luis** quiere entrar · huella *río-mesa-luna-ocho*» y acepta o rechaza. Desde entonces la **clave pública de Luis queda anclada** en `equipo/miembros.json` y vuelve a entrar sin aprobación. La huella (cuatro palabras derivadas de la clave) se puede comparar de viva voz si se quiere.
+- **Al entrar,** el invitado recibe el proyecto entero (la carpeta `.unicompdir` sin cachés, por bloques con huella; si ya tiene una versión, solo lo que cambió) y luego el flujo de operaciones.
+- **Límite:** 8 miembros por sala (un grupo de estudiantes); el anfitrión puede expulsar y **revocar** (cambia el secreto y saca la clave de la lista).
+
+#### 8.6.3 Las ediciones
+
+- **No un CRDT** (Yjs/Automerge). Hay bibliotecas utilizables desde .NET (YDotNet sobre `yrs`; Automerge con API en C) [G12], pero un CRDT une cualquier cosa sin mirar el dominio y `montaje.json` tiene invariantes (D-001: el `Circuit` es la única verdad; las vistas se sincronizan por `CircuitViews`; el CAD regenera). Con un anfitrión que ordena, un CRDT no hace falta [G5][G13].
+- **Modelo Figma, con el anfitrión de servidor:** cada edición que hoy es un paso de deshacer se convierte en una **operación** (`SetProperty`, `AddComponent`, `Connect`, `AddFeature`, `EditCode`…) sobre `Uid`. El invitado la aplica en local (optimista) y la manda; el anfitrión la valida **con el motor de verdad** (la pasa por `CircuitViews`, recalcula redes y comprobaciones), le da un número de orden y la reenvía; si queda inválida (el objeto ya no existe), la rechaza y el autor ve por qué. Cada miembro aplica en el orden del anfitrión.
+- **Código:** los archivos de texto van por operaciones de inserción y borrado por rango con el mismo orden central (lo de Google Docs [G6], pero sin transformar: con reserva por archivo no hay dos escribiendo a la vez el mismo).
+- **Reserva suave por sección:** al entrar a editar el circuito, una pieza del CAD, un boceto o un archivo de código, se toma su **reserva** (como Fusion [G4], pero por sección): los demás ven «Ana edita Caseta › Muro largo» y pueden mirar pero no tocar. Se suelta al salir del contexto o tras 2 min sin actividad, para no repetir las reservas colgadas de Fusion. Así «uno en el circuito, otro en el CAD, otro en el código» va sin conflictos.
+- **Presencia:** cursores y selección de los demás con su color en cada vista; avatar en la ruta del CAD.
+- **Simulación:** cada uno simula en su equipo; no es parte del documento. El anfitrión no gasta su CPU en los demás (lo de «el PC más potente» importa para regenerar el CAD de validación, no para simular por otros).
+
+#### 8.6.4 Cuando el anfitrión se apaga
+
+- **Todos tienen la copia completa:** cada miembro guarda en su disco la carpeta del proyecto y el registro de operaciones confirmadas. Si el anfitrión se cae, nadie pierde nada: la app dice «Sin anfitrión: tus cambios se guardan aquí» y se sigue trabajando.
+- **Reconexión:** cada invitado reintenta solo (1, 2, 4… hasta 30 s). Al volver el anfitrión, cada uno manda sus operaciones pendientes; el anfitrión las aplica en orden y, si alguna choca, la resuelve la unión semántica de E3 (conflictos en el diálogo «Unir»).
+- **Traspaso de anfitrión:** «Pasar anfitrión a Ana» (con el actual conectado): Ana recibe el registro, abre la sala y todos se reconectan a ella por la conexión que ya tenían. Sin el anfitrión (apagado de golpe), el **suplente** que el anfitrión haya marcado (por defecto, el que más tiempo lleva) puede «Tomar el anfitrión»: como todos tienen las claves públicas de todos, se encuentran por su EndpointId sin enlace nuevo. Cada traspaso sube una **época**; si por un corte quedaran dos anfitriones a la vez, al reencontrarse manda la época mayor y lo del otro entra por la unión de E3.
+- **Respaldo duradero:** la sala no sustituye a Git: el anfitrión puede «Enviar a GitHub» al final de la sesión (E3).
+
+#### 8.6.5 Alcance limitado
+
+- El protocolo (`unicomp/equipo/1` por ALPN; la DLL rechaza cualquier otro) **no tiene** operaciones de leer archivos, rutas ni comandos: solo saludo, instantánea del proyecto, operaciones, presencia, reservas y comentarios.
+- Lo que llega se valida contra el esquema del proyecto antes de tocar nada; tamaños máximos (operación ≤ 1 MB, proyecto ≤ 500 MB, mallas importadas ≤ 100 MB), límite de ritmo por miembro.
+- Rutas dentro del proyecto normalizadas: sin `..`, sin rutas absolutas, sin nombres reservados de Windows, solo extensiones de proyecto (JSON, `.ino`, `.cpp`, `.h`, `.py`, GLB, STL, 3MF, PNG).
+- **Nada recibido se ejecuta solo:** el firmware de otro miembro se compila y se emula solo cuando el usuario local pulsa Compilar o Simular, en el emulador; instalar una biblioteca de Arduino que pide el proyecto exige confirmarlo en local; los comportamientos en WebAssembly ya corren aislados (D-016).
+
+#### 8.6.6 Huecos de seguridad y su mitigación
+
+| Hueco | Mitigación |
+|---|---|
+| El enlace se filtra (se reenvía a otro grupo) | Aprobación del anfitrión en la primera entrada, caducidad de 24 h, un solo uso opcional, revocar cambia el secreto |
+| Suplantación («soy Luis») | El alias no es la identidad: lo es la clave anclada; huella de cuatro palabras; una clave nueva con un alias conocido se marca «otra clave» |
+| Datos maliciosos de un miembro (JSON, mallas, código) que explotan un fallo | Validación de esquema y límites antes de aplicar; lectores fuzzeados (como las 1000 entradas dañadas de C0.3), mallas importadas solo a través de Manifold con su reparación; nada se ejecuta solo |
+| Acceso al disco o a la red del anfitrión | No existe en el protocolo; no hay red IP virtual ni puertos abiertos a otros programas |
+| La IP pública queda a la vista de los pares (inevitable en conexión directa) | Opción «Solo por relé» que la oculta a costa de latencia |
+| Saturar al anfitrión | 8 miembros, límite de ritmo, expulsar |
+| El operador del relé | Ve quién habla con quién y cuánto (metadatos), nunca el contenido; relé propio para quien lo quiera |
+| Un anfitrión malicioso o equivocado | Cada miembro tiene su copia y el historial (E2): restaurar; las operaciones llevan autor |
+| Versiones distintas de Unicomp | Negociación de versión del protocolo en el saludo; si no coinciden, no entra y dice cuál falta |
+| Dependencias de Rust | Versión fijada, `cargo vendor`, inventario de licencias, `cargo audit` en la compilación |
+| El cortafuegos de Windows pregunta al abrir la sala | Se explica antes («Windows te preguntará si Unicomp puede usar la red») |
+| Pérdida del dispositivo de un miembro | El anfitrión lo revoca; las claves viven en el perfil del usuario, protegidas con DPAPI en Windows |
+
+### 8.7 Roles, tareas y autoría (E4)
+
+- **Miembros** (`equipo/miembros.json`): alias, color, iniciales y **partes** («Electrónica», «Caja», «Firmware», «Informe»). Sin roles con permisos: en un grupo de estudiantes todos pueden todo; los roles son para repartir y para el informe.
+- **Tareas** (`equipo/tareas.json`): título, responsable, parte, estado (por hacer, en curso, en revisión, hecha), fecha opcional y **anclas** (los mismos de §8.2: «Hacer la tapa» anclada a la pieza Tapa). Hay tareas automáticas opcionales que salen de las comprobaciones en rojo («Corregir: LED sin resistencia en D2»).
+- **Avance:** en el panel, por parte y por persona, y en la pantalla de inicio del proyecto.
+- **Informe «quién hizo qué»** (opcional, apagado por defecto): una tabla en el informe con las partes y responsables declarados, más un resumen calculado del historial (objetos creados o cambiados por cada alias por sección). Lleva la nota de que mide cambios, no esfuerzo: el que pensó la solución puede tener pocas ediciones.
+
+### 8.8 Privacidad
+
+- Unicomp **nunca lee** el `user.email` de Git, el nombre de la cuenta de Windows ni el de GitHub para mostrarlos o guardarlos. El autor es el alias.
+- Al compartir en GitHub, avisa una vez: «el historial de Git es permanente y lo ve quien tenga acceso; usa el correo privado `noreply` de GitHub». Unicomp configura `user.name` con el alias **solo en ese repositorio** y no toca el correo.
+- Los comentarios y tareas viven en el proyecto; exportar a fabricación o al informe no los incluye salvo que se pida.
+- En la sala (E5) no hay servidor que guarde nada: el proyecto vive en los equipos de los miembros, y el relé, si se usa, solo pasa datos cifrados. Lo único que se comparte de la persona es el alias, el color y la clave pública de su instancia.
+
+---
+
+# Parte 3. Mac y Linux
+
+## 9. Estado real
+
+### 9.1 Lo que hay, medido (`main`, commit `081b7d7`, líneas de `.cs`, `.xaml` y `.hlsl` sin `obj` ni `bin`)
+
+| Proyecto | Líneas | Portable |
+|---|---|---|
+| `Unicomp.Core` (`net10.0`; circuito, MNA, redes, avisos, esquema, guías, mecánica, CAD con OCCT y Manifold por `LibraryImport`) | 15 433 | **Sí**; solo los nombres de las DLL nativas cambian (`.so`, `.dylib`) |
+| `Unicomp.App` › `Views/*/Logic` (lógica de vistas sin WinUI) | 999 | Sí |
+| `Unicomp.App` › `Services` (ajustes, autoguardado, notificaciones, atajos, actualizaciones) | 3 112 | Casi todo; los atajos usan códigos de tecla de Windows y el sonido usa `Console.Beep(frecuencia, duración)`, que solo existe en Windows [P9] |
+| `Unicomp.App` › `Shell` (ventana, barra de título, splash, acciones) | 6 419 | No (WinUI) |
+| `Unicomp.App` › `Views` sin `Logic` (XAML y su código) | ~5 300 | No (WinUI) |
+| `Unicomp.App` › `Theme` | 1 113 | No (recursos XAML) |
+| `Unicomp.App` › `Gpu` (dispositivo D3D11, cadena de intercambio, `SwapChainPanel`, escena, `LabelAtlas` con DirectWrite) | 1 099 | No |
+| `Unicomp.App` › `Shaders` (HLSL) | 77 | No, pero son 77 líneas |
+| Pruebas `Unicomp.Core.Tests` / `Unicomp.App.Tests` | 19 673 / 3 616 | Las de Core sí |
+| `native/unicomp_occt` (C++) | 650 | Sí con clang o gcc |
+| Enlazados de Rodaje (`externo/rodaje`, 10 archivos de `Shell` y `Services`) | — | No (WinUI) |
+
+**Del código de producto (33 855 líneas), unas 19 500 (58 %) son portables y unas 14 300 (42 %) son de Windows.** La mitad Windows es casi toda interfaz y crecerá con cada ronda de interfaz que viene: el CAD (C1–C9), el IDE con editor propio sobre DirectWrite (F2), la mecánica, el panel de animación (A1) y el de equipo (E1–E4). Si se sigue igual, al terminar las rondas la proporción se invierte.
+
+### 9.2 Lo que se rompe en Mac y Linux
+
+| Pieza | En Windows | En Mac / Linux | Arreglo |
+|---|---|---|---|
+| Interfaz | WinUI 3 | No existe | §9.3 |
+| 3D | D3D11 en un `SwapChainPanel` | No existen | §9.4 |
+| Texto | DirectWrite (etiquetas; el editor de código de F2) | No existe | Interfaz `ITextShaper` con DirectWrite en Windows y HarfBuzz + Skia (los usan Uno y Avalonia) fuera |
+| Arquitectura de interfaz enlazada desde Rodaje | Compila | Con Uno compila igual (misma API); con Avalonia hay que reescribirla y Rodaje y Unicomp divergen | §9.3 |
+| `Console.Beep(f, d)` | Sí | `PlatformNotSupportedException` [P9] | El audio de F6 (WASAPI) detrás de `IAudioOut`; fuera de Windows, miniaudio (dominio público/MIT‑0) |
+| Cámara virtual (`MFCreateVirtualCamera`, D-016) | Windows 11 | No | MJPEG por HTTP (F6) funciona en todos; Mac: extensión de cámara de CoreMediaIO; Linux: `v4l2loopback` |
+| Vídeo (§5) | Media Foundation | No | `IVideoSink`: Mac con AVFoundation; Linux con el `ffmpeg` del sistema por proceso (lo instala el usuario con su distribución: Unicomp no lo distribuye y no carga sus obligaciones) |
+| Módulos por proceso (protocolo de Rodaje: tubería con nombre y memoria compartida con nombre) | Sí | La tubería de .NET va por sockets de dominio de Unix; la memoria con nombre **no existe** en .NET para Unix [P8] | Mapear un archivo de `/dev/shm` (Linux) o de `$TMPDIR` (Mac) por ruta; el protocolo de Rodaje lleva `SupportedOSPlatform("windows")` y se ampliaría allí |
+| `arduino-cli`, `clangd`, QEMU de lcgamboa, Renode, Jolt, Wasmtime, OCCT, Manifold | Sí | **Sí, todos tienen versión para Linux y Mac** | Compilarlos en cada sistema (X1) |
+| Diálogos de archivo, portapapeles, arrastrar y soltar, iconos, splash, Mica | WinUI y Win32 | Los da el marco elegido | — |
+| Distribución | Carpeta con lanzador | `.app` firmada y **notarizada** (programa de desarrolladores de Apple, de pago anual), AppImage o Flatpak | X4 |
+| Firmware real del ESP32 (`unicomp-mcu-esp32`) | Compilado con MSYS2 | lcgamboa lo compila en Linux (PICSimLab corre en Linux); Mac **(verificar)** | X1 |
+
+### 9.3 La interfaz: comparación
+
+| Camino | Qué es | Coste de traslado (semanas de agente, con la interfaz de hoy; crece con cada ronda) | AOT | 3D incrustado | Lo enlazado de Rodaje | Veredicto |
+|---|---|---|---|---|---|---|
+| **a) Avalonia** | Marco propio con XAML parecido, renderizado Skia, maduro en Linux (X11; Wayland en vista previa) [P1] | 8–12: reescribir Shell, Theme y Views en el dialecto de Avalonia | Sí, documentado [P1] | `NativeControlHost` aloja una vista nativa en Windows (HWND), Mac (NSView) y Linux (X11) [P2]; ahí se pinta con Metal o Vulkan | Se pierde: hay que reescribirlo y deja de compartirse con Rodaje | Plan C |
+| **b) Uno Platform** | La **API de WinUI** en Mac y Linux con Skia; en Windows usa el Windows App SDK de verdad [P3] | 4–6: el XAML y el código compilan casi igual; se corrige lo que Uno no implemente | **Sí desde Uno 6.6 (agosto de 2026)** en Linux y Mac (en Windows ya lo es) [P3]; reciente | En Linux, elemento nativo X11 incrustado; **en Mac, no soportado todavía en 6.0** [P4]; alternativa: `GLCanvasElement` (OpenGL, obsoleto en Mac) o pintar el 3D a una textura y componerla con Skia **(verificar en X0)** | **Se conserva:** compila igual en las tres | **Plan B** si la vía nativa (§9.5) no aguanta en X0 |
+| **c) .NET MAUI** | Marco de Microsoft | — | — | — | — | **Descartado:** no soporta Linux [P5] |
+| **d) Interfaz web local** | Servidor local en C# y la interfaz en el navegador (o en una vista web) con WebGPU | 12–16: reescribir toda la interfaz en HTML/TS | El servidor sí | WebGPU del navegador | Se pierde | **Descartado:** vuelve a lo que D-002 descartó (WebView2) y pierde la sensación nativa que es la ventaja frente a Wokwi |
+
+### 9.4 El 3D: comparación
+
+| Camino | Mac | Linux | Estado | Veredicto |
+|---|---|---|---|---|
+| Vulkan y Metal directos (dos backends propios) | Metal | Vulkan | Lo más rápido; el doble de trabajo y de shaders | No |
+| **Silk.NET** (enlaces de Vulkan, Metal, WebGPU) | — | — | La 3.0 sigue en vista previa [P6]; la 2.x funciona pero sin AOT probado (ya descartado en D-002) | No por ahora |
+| **Veldrid** | — | — | Huérfano desde 2023 (`plan.md`) | No |
+| **WebGPU nativo** (Dawn de Google o wgpu-native) por su API en C, con `LibraryImport` propio como OCCT | Metal | Vulkan | La cabecera `webgpu.h` del núcleo ya es estable [P7]; Dawn la implementa y publica binarios; wgpu-native aún no implementaba la versión estable a principios de 2026 [P7] | **Preferido** para Mac y Linux: una API, un lenguaje de shaders (WGSL) y además D3D12 en Windows si un día hace falta |
+| **bgfx** (BSD-2) | Metal | Vulkan | Maduro, muchos backends; shaders en su dialecto con su compilador | Plan B |
+| **Capa propia** sobre el renderizador actual | — | — | Es la condición para cualquiera de los anteriores | **Ya** (X0) |
+
+**El renderizador hoy** son 1 099 líneas, de las que lo que llama a D3D11 está en `GpuDevice`, `CompositionSwapChain`, `ShaderCompiler` y la parte de dibujo de `SceneRenderer`. Separar una interfaz delgada (`IGpuDevice`: búferes, texturas, *pipelines*, pasadas, lecturas a CPU; `ISurface`: lo que presenta en la ventana) cuesta poco ahora y mucho después de A4 (Render final), F6 (cámara virtual), F12 (escena) y C* (sección con plantilla, selección por identificadores de cara).
+
+### 9.5 La vía de Daniel: apps nativas por sistema sobre un motor compartido
+
+Daniel, el 15-nov: prefiere «apps diferentes para cada sistema operativo, diseñadas pensando en el mejor lenguaje tanto para el sistema como para la app», no reescribir. Es como lo hacen muchas apps profesionales de Mac (y lo contrario de Blender o KiCad, que usan una sola interfaz propia o multiplataforma). Se evalúa en serio:
+
+```text
+              ┌──────────────── motor compartido (una sola vez) ────────────────┐
+              │ unicomp_engine (C# Native AOT, biblioteca nativa, API en C)      │
+              │  Core: circuito, MNA, redes, avisos, esquema, guías, mecánica,   │
+              │        CAD, animación, equipo (Collab), cosimulación             │
+              │  Lógica de vistas: selección, gizmos, comandos, atajos por id,   │
+              │        inspector (descriptores), banco, informe                  │
+              │  Renderizador 3D y del esquema (WebGPU por Dawn)                 │
+              │  Nativos: OCCT, Manifold, Jolt, Wasmtime, iroh; procesos: QEMU…  │
+              └───────▲────────────────────────▲────────────────────────▲───────┘
+                      │ (C#, sin pasar por C)  │ unicomp.h              │ unicomp.h
+          Windows: WinUI 3 (la de hoy)   Mac: Swift, AppKit+SwiftUI   Linux: C++, Qt 6
+          superficie: SwapChainPanel     superficie: CAMetalLayer     superficie: QWindow Vulkan
+```
+
+**Cómo sale la biblioteca:** .NET publica una biblioteca de clases con Native AOT como `.dll`, `.so` o `.dylib` autocontenida (sin .NET instalado) que exporta las funciones marcadas con `UnmanagedCallersOnly(EntryPoint = "…")` [P10]. Límites: solo bibliotecas compartidas, no se puede descargar una vez cargada, y se compila en el sistema de destino (para la de Mac hace falta un Mac) [P10]. Un solo runtime de .NET por proceso, lo que sobra aquí.
+
+**La API en C (`unicomp.h`):** pequeña y estable, versionada (`unicomp_api_version`), en tres grupos:
+
+| Grupo | Forma | Ejemplos |
+|---|---|---|
+| Documento y comandos | Manejadores opacos; **comandos por id con argumentos en JSON** (los mismos ids de las acciones y atajos de hoy) y resultados en JSON con generador de fuente | `uc_open(path)`, `uc_command(doc, "circuit.rotate", "{\"uid\":…}")`, `uc_undo`, `uc_query(doc, "inspector", sel)` |
+| Eventos | Una función de aviso registrada por la app; el motor avisa «cambió X» y la app pide lo que le haga falta en su hilo de interfaz | `uc_set_callback(doc, fn, ctx)` con `{"kind":"selection"}`, `{"kind":"warnings"}` |
+| Vista 3D y esquema | La app da una **superficie nativa** y reenvía la entrada; el motor pinta y resuelve selección, gizmos, cámara | `uc_view_attach(view, kind, handle)` (HWND, `CAMetalLayer*`, `VkSurface`/Wayland/X11), `uc_view_pointer`, `uc_view_key`, `uc_view_resize` |
+
+Así cada app nativa es **solo interfaz**: ventanas, menús, paneles, diálogos, listas del catálogo, el inspector dibujado desde descriptores, y la superficie. Todo lo que decide va en el motor y se escribe una vez.
+
+**El renderizador tiene que estar en el motor:** si cada app pintara el 3D con su API (Metal en Swift, Vulkan en C++), los shaders, la selección, los gizmos, el Render final y la cámara virtual se escribirían tres veces. Con WebGPU por Dawn en el motor, el mismo código pinta con Metal en Mac y Vulkan en Linux [P7]; Windows sigue con D3D11 hasta que el backend de WebGPU iguale sus cifras y después puede pasar también (Dawn usa D3D12 en Windows). Lo mismo con el esquema y las etiquetas: el texto de la escena lo forma el motor (DirectWrite en Windows, HarfBuzz fuera, detrás de `ITextShaper`); el texto de la interfaz lo pone cada sistema con lo suyo.
+
+**El mejor lenguaje e interfaz por sistema:**
+
+| Sistema | Interfaz | Por qué | Alternativa |
+|---|---|---|---|
+| Windows | **WinUI 3 en C#** (la de hoy, con lo enlazado de Rodaje) | Ya existe y es la nativa; habla con el motor en C# directo, sin pasar por C, pero solo por la misma fachada que exporta `unicomp.h` (así la fachada se prueba cada día) | — |
+| Mac | **Swift con AppKit** para la ventana principal, el lienzo y los paneles con mucho estado; **SwiftUI** para inspector, preferencias y diálogos; `CAMetalLayer` para la superficie | Es lo que espera un usuario de Mac (menús, atajos ⌘, barra de título, documentos, Spotlight); Swift llama a C sin envoltorio (importa `unicomp.h` como módulo). SwiftUI solo no basta todavía para un lienzo de CAD con este nivel de control | Mac Catalyst o Uno: menos nativo |
+| Linux | **Qt 6 con Widgets en C++** y un `QWindow` con superficie Vulkan; Qt bajo LGPLv3, compatible con la GPLv3 de Unicomp [P11] | Es el estándar de las apps técnicas en Linux (FreeCAD, KDE); integra Vulkan en una ventana hija sin trucos; corre igual en GNOME y KDE, X11 y Wayland | GTK4 + libadwaita (en Rust, `gtk4-rs`): más «GNOME», pero su área 3D es OpenGL (`GtkGLArea`) y pasar Vulkan exige importar texturas dmabuf **(verificar)**; Avalonia o Uno en C#: más barato, menos nativo |
+
+**Lo que cuesta.** La interfaz de Windows hoy son unas 14 300 líneas; al terminar las rondas C, F, A y E será del orden de tres veces eso. Con la lógica de vistas pasada al motor, cada app nativa reescribe solo la capa de widgets:
+
+| Trabajo | Semanas de agente (con el alcance de hoy) | Con el alcance de las rondas C, F, A y E terminadas |
+|---|---|---|
+| Motor con API en C (X0–X1): fachada, lógica de vistas al motor, `unicomp.h`, la App de Windows pasada a la fachada | 4 (ya) | — |
+| Renderizador WebGPU en el motor (X2) | 4 | 5 |
+| App de Linux en Qt 6 (X3L) | 8–10 | 14–18 |
+| App de Mac en Swift (X3M) | 9–11 | 15–20 |
+| Distribución de las dos (X4) | 2 | 2 |
+| **Mantener tres interfaces** | — | Cada pantalla nueva cuesta ~1,6–1,8 veces lo que costaría con una sola interfaz, aunque la lógica esté en el motor |
+
+**Frente a una sola interfaz multiplataforma** (Uno, §9.3 b): Uno costaría 6–10 semanas y después cada pantalla nueva sale una vez, pero en Mac y Linux se ve «parecida a Windows» y su 3D en Mac está sin resolver [P4]. Las apps nativas cuestan unas 3 veces más al principio y ~1,7 veces por cada función nueva, a cambio de que cada sistema tenga la interfaz que su usuario espera, sin depender de un marco ajeno.
+
+**Veredicto:** la vía de Daniel es **viable y es la más profesional** (es la de las apps que se sienten de su sistema), **siempre que la frontera se decida ya**: si la lógica sigue dentro de las vistas de WinUI, cada app nativa tendría que reescribirla y la vía deja de ser asumible. Con el motor delgado, la diferencia de coste es la capa de widgets. **Se recomienda la vía nativa**, con X0 que la valida antes de seguir haciendo interfaz: el motor como biblioteca con `unicomp.h`, la App de Windows ya hablando solo por la fachada, y un **prototipo mínimo en Qt** (abrir la estación, verla en 3D con el renderizador del motor, rotar una pieza y deshacer) en Linux por WSL2. Si el prototipo muestra que la frontera no aguanta (latencia de la entrada, eventos), queda Uno como plan B sin haber perdido nada: la fachada sirve igual.
+
+### 9.6 ¿Decidirlo ya?
+
+**Sí la frontera, no las apps.** Hacer las apps de Mac y Linux ahora retrasaría las tres pruebas de fuego, que son en Windows. Pero cada semana sin la frontera encarece las dos vías:
+
+1. **Lógica de interfaz dentro de las vistas de WinUI.** Hoy `Views/*/Logic` son 999 líneas frente a ~5 300 de vistas; lo que se escriba nuevo en el código de las vistas habrá que reescribirlo en Swift y en C++.
+2. **Shaders y llamadas a D3D11 fuera de una interfaz.** Hoy son 77 líneas de HLSL y 4 archivos; con A4, F6, F12 y el CAD serán miles.
+3. **El editor de código de F2 sobre DirectWrite** dentro de la App: con la vía nativa, el editor (búfer, resaltado, plegado, LSP, depurador) va al motor y solo el dibujo del texto es de cada sistema.
+
+**Lo que cambia ya (D-017):**
+
+- **Core sin nada de Windows:** ya es `net10.0`; se mantiene así (prueba que compila el Core para `linux-x64` en cada `Probar.bat`).
+- **Fachada `Unicomp.Engine`** (proyecto nuevo, `net10.0`, AOT): documento, comandos por id con JSON, consultas, eventos, vistas. La App de Windows solo habla con el Core a través de ella; una prueba de arquitectura falla si `Unicomp.App` usa un tipo de Core que la fachada no expone.
+- **La lógica de vistas al motor:** selección, gizmos, cámara, hit-testing, el contenido del inspector como **descriptores** (campo, tipo, unidad, validación) que cada interfaz dibuja con sus controles, el banco y el informe. Regla: en las vistas de WinUI solo queda dibujar y enrutar entrada.
+- **El renderizador fuera de la App:** `Gpu/` y `SceneRenderer` pasan al motor detrás de `IGpuDevice`/`ISurface`; los shaders nuevos en **HLSL de un subconjunto traducible** a WGSL en la compilación (Tint o Naga) **(verificar en X0)**.
+- **Servicios de plataforma por interfaces** con su implementación de Windows: sonido (`Console.Beep(f, d)` solo existe en Windows [P9]), vídeo, cámara virtual, IPC de módulos (la memoria con nombre no existe en Unix [P8]), texto de la escena.
+- **`unicomp.h` y una prueba en C** que la usa (compila un programa C mínimo contra la DLL, abre la estación y ejecuta un comando), para que la API no se rompa sin que se note.
+
+---
+
+# Plan
+
+## 10. Rondas
+
+Cada ronda en su rama (`anim/<ronda>`, `equipo/<ronda>`, `plataformas/<ronda>`), un commit por tarea con su prueba, verificación independiente y revisión de bloque al cerrar, como las C, M y F. Lo mecánico (tablas, el escritor del `.rodaje`, el canon del JSON, pruebas de diferencias) va a la Cuadrilla.
+
+### 10.1 Dependencias y paralelismo
+
+```text
+X0 motor con API en C + frontera + prototipo Qt ──► (toda interfaz nueva pasa por la fachada)
+A0 modelo y evaluador ─► A1 panel ─► A2 generadas (explosión con C4; toma con F5 para la física) ─► A3 render y vídeo ─► A4 Render final
+E0 Uid + carpeta ─► E1 comentarios ─► E2 historial y diferencias ─► E3 unión + Git ─► E4 tareas y autoría ─► E5 sala entre pares
+pruebas de fuego ─► X1 nativos en Linux/Mac ─► X2 WebGPU en el motor ─┬─► X3L app de Linux (Qt) ─┬─► X4 distribución
+                                                                      └─► X3M app de Mac (Swift) ─┘
+```
+
+- **Ya, en paralelo con C0–C1, P0, M1 y F0–F2:** X0 y E0. E0 toca el formato (sube `montaje.json` a v5) y conviene juntarlo con la reserva de M1.1 (`diseno-micros-fisica.md` §9.3) para **no subir la versión dos veces**. X0 va **antes de las rondas grandes de interfaz** (C1 con interfaz, F2, A1, E1), que ya se escriben contra la fachada.
+- **A0** en paralelo con todo (Core puro). **A1** después de X0. **A3** reemplaza la parte de vídeo de F12 y **F12 baja de 4 a 2,5 semanas** (queda mallas, modificadores y materiales). **A4** después de X0 (su renderizador ya vive en el motor) y antes de F6 (la cámara virtual reutiliza sombras y tono).
+- **E1–E4** en paralelo con C*, M* y F* desde que exista E0; tocan el panel nuevo y Core (`Collab/`), no el CAD ni los micros. E3 necesita el `Id` estable de las operaciones del CAD (ya existe) y que C2 haya fijado el árbol. **E5** después de E3 (reutiliza su unión para reconectar) y de E0 (operaciones sobre `Uid`).
+- **X1–X4** después de las tres pruebas de fuego; Linux primero (se prueba gratis con WSL2) y Mac después (§11).
+
+### 10.2 Animación
+
+| Ronda | Tareas | Terminado cuando | Semanas |
+|---|---|---|---|
+| **A0** modelo | `Animation` en `montaje.json` v5; evaluador de F-curves (constante, lineal, Bézier con los cinco tipos de manejador, facilidades de `KeyframeMath`, slerp, extrapolación y ciclo); tiempo en ticks | Pruebas contra curvas de Blender exportadas por su API (`fcurve.evaluate`) en 200 instantes: error < 1e-6; un cuadro a 29,97 fps cae en el tick exacto del cuadro de Rodaje | 1,5 |
+| **A1** panel | Barra de tiempo, Hoja de claves, Curvas, autoclave, marcadores, cámaras y cambio por marcador, atajos; lógica en el motor y dibujo en WinUI | `pruebas-a-mano.md` con 15 puntos; 60 fps al reproducir la estación con 30 canales animados | 3 |
+| **A2** generadas | Montaje desde la guía, explosionado y ensamblado (pasos guardados; automático con C4), giro, grabar toma (con F5, también la física) | La guía de la estación genera 60 s de animación sin tocar nada; una toma de 30 s de la estación se reproduce idéntica dos veces | 2 |
+| **A3** render y vídeo | Bucle fuera de línea, PNG con alfa, MP4 por Media Foundation con hardware, GIF, cola y reanudar, «Editar en Rodaje» (`ProjectReference` a `Rodaje.Core`, submódulo actualizado), «Más formatos con Rodaje» | La animación de la estación sale a PNG, MP4 1080p30 y `.rodaje`; ffprobe cuenta los cuadros y Rodaje abre el proyecto con sus títulos y marcadores; cancelar no deja temporales | 2 |
+| **A4** Render final | Acumulación con desplazamiento, sombras, oclusión, HDRI, plano de sombra, fondo transparente, AgX; vista previa progresiva | Portada de la estación a 4K con 64 muestras en < 30 s en la RTX 3050 (**medir**); comparación visual con el mismo encuadre en Cycles en `experimentos.md` | 3 |
+| **Total** | | | **11,5** (10 netas: 1,5 salen de F12) |
+
+### 10.3 Equipo
+
+| Ronda | Tareas | Terminado cuando | Semanas |
+|---|---|---|---|
+| **E0** identidad y carpeta | `Uid` en componentes (v5, v4 migra con `Uid` deterministas), `.unicompdir` con JSON canónico, conversión ida y vuelta con `.unicomp`, alias en Preferencias | Ida y vuelta zip ↔ carpeta ↔ zip byte a byte igual; mover R2 cambia ≤ 5 líneas en `circuito.json`; renombrar R1 conserva su `Uid` | 1,5 |
+| **E1** comentarios | Panel Equipo, chinchetas en las cinco vistas, anclas de §8.2, hilos, menciones, resolver, ancla perdida, candado de carpeta compartida | `pruebas-a-mano.md`: comentar un pin en Montaje y verlo en Esquema; borrar la pieza deja el comentario sin ancla con su texto | 2,5 |
+| **E2** historial | Versiones con autor, comparador semántico, vista visual con deslizador, restaurar entero, sección u objeto | Entre dos versiones de la estación, el comparador lista exactamente los 7 cambios sembrados (de prueba) y la vista los colorea | 3 |
+| **E3** unión y Git | Unión a tres bandas por dominio, comprobación posterior, diálogo, controlador `merge=unicomp` y `diff=unicomp`, «Compartir en GitHub» y traer/enviar con `git.exe`, MinGit como paquete | 30 casos de unión con su resultado esperado (incluidos el corto creado al unir y el GPIO que el S3 no tiene); un `git merge` real de dos ramas de la estación termina limpio o abre el diálogo | 4 |
+| **E4** tareas y autoría | Miembros y partes, tareas ancladas, avance, tabla opcional en el informe | El informe de la estación sale con la tabla de partes y el resumen del historial, y sin ella por defecto | 1,5 |
+| **E5.1** transporte | `unicomp_p2p` (Rust, iroh fijado, API en C, `LibraryImport`), relé configurable, solo ALPN `unicomp/equipo/1`, inventario de crates y licencias; `build\compilar-p2p.ps1` | Dos instancias en redes distintas (casa y datos móviles) conectan directo o por relé y lo dicen; cifrado comprobado con una captura de tráfico | 1,5 |
+| **E5.2** sala | Hospedar, enlace y QR con caducidad y un solo uso, aprobación, claves ancladas con huella, expulsar y revocar | Un enlace caducado, reutilizado o de una sala revocada no entra; una clave nueva con un alias conocido se marca | 1,5 |
+| **E5.3** ediciones | Operaciones sobre `Uid` validadas por el motor en el anfitrión, orden central, reservas por sección, presencia, código por rangos | Tres equipos editan la estación a la vez (circuito, caja, código) 30 min sin divergir (huellas iguales cada minuto) | 3 |
+| **E5.4** anfitrión que se va | Copia local y registro, operaciones pendientes, reconexión, traspaso, suplente, épocas | Apagar el anfitrión a mitad: nadie pierde cambios; el suplente toma la sala y, al volver el primero, todo converge por la unión de E3 | 1,5 |
+| **E5.5** seguridad | Pruebas hostiles de §8.6.6 (como las 257 de paquetes y protocolo de Rodaje): mensajes dañados, rutas con `..`, tamaños, ritmo, versiones, mallas malformadas | Ninguna entrada hostil tumba al anfitrión ni escribe fuera del proyecto | 1,5 |
+| **Total** | | | **21,5** (12,5 + 9 de la sala) |
+
+### 10.4 Plataformas
+
+| Ronda | Tareas | Terminado cuando | Semanas |
+|---|---|---|---|
+| **X0** motor y frontera (ya) | Proyecto `Unicomp.Engine` (fachada AOT con comandos por id y JSON, consultas, eventos, vistas); la App de Windows pasa a usarla; lógica de vistas al motor (selección, gizmos, cámara, inspector por descriptores); `Gpu/` y `SceneRenderer` al motor detrás de `IGpuDevice`/`ISurface`; servicios de plataforma por interfaces; `unicomp.h` y el motor publicado como biblioteca nativa; prueba en C; Core compilado para `linux-x64`; prototipo en Qt 6 (WSL2) que abre la estación, enseña catálogo e inspector y deshace por `unicomp.h` | Las 1 535 pruebas y la autoprueba siguen igual; la prueba de arquitectura no deja a la App usar tipos de Core fuera de la fachada; el prototipo Qt funciona y la latencia de la API va a `experimentos.md` | 4 |
+| **X1** nativos | `unicomp_occt`, Manifold, joltc, Wasmtime, `unicomp_p2p` y QEMU compilados para `linux-x64`, `osx-arm64` y `osx-x64`; el motor publicado como `.so` y `.dylib` | Las pruebas de Core pasan en Linux y Mac con las mismas cifras de la estación (±2 mV contra ngspice) | 1,5 |
+| **X2** WebGPU | Backend de `IGpuDevice` sobre Dawn, shaders WGSL traducidos, superficies Metal y Vulkan | Mismo cuadro que D3D11 con PSNR ≥ 40 dB en la estación; ≥ 60 fps con 20 piezas en Linux con una GPU integrada | 5 |
+| **X3L** app de Linux | Qt 6 Widgets en C++ sobre `unicomp.h`: ventana, pestañas, catálogo, inspector desde descriptores, banco, guía, Código, Mecánica, animación, Equipo; servicios de Linux (audio, vídeo por el `ffmpeg` del sistema, IPC, cámara por MJPEG) | `pruebas-a-mano.md` completo en Linux (GNOME y KDE, X11 y Wayland) | 14–18 |
+| **X3M** app de Mac | Swift con AppKit y SwiftUI sobre `unicomp.h`; lo mismo con los servicios de Mac (AVFoundation, CoreMediaIO) | Los tres momentos del estudiante y `pruebas-a-mano.md` en un Mac con Apple Silicon | 15–20 |
+| **X4** distribución | AppImage o Flatpak; `.app` firmada y notarizada; autoprueba de fondo en las tres | Se instala y abre la estación en un Linux y un Mac limpios | 2 |
+| **Total** | | | **4 ahora + 37,5–46,5 después** |
+
+Con la vía de una sola interfaz (Uno, plan B), X3L y X3M se cambian por una ronda de 6–10 semanas y X0 baja a 2,5 (sin prototipo Qt ni `unicomp.h`).
+
+### 10.5 Tamaño junto
+
+| Bloque | Semanas de agente |
+|---|---|
+| Animación (A0–A4), menos 1,5 que se le quitan a F12 | 10 |
+| Equipo (E0–E4) | 12,5 |
+| Sala entre pares (E5) | 9 |
+| Plataformas ahora (X0) | 4 |
+| Plataformas después (X1–X4, apps nativas) | 37,5–46,5 |
+| **Total** | **≈ 73–82**, de las que **≈ 35,5** van antes o en paralelo con las rondas C, M y F |
+
+Con dos o tres ramas en paralelo (A ∥ E ∥ X0), lo de antes de las pruebas de fuego son unas 16 semanas de calendario, sin alargar el camino crítico de `diseno-micros-fisica.md` §9.2. Las apps de Linux y Mac pueden ir en paralelo entre sí tras X2.
+
+## 11. Preguntas para Daniel
+
+Todo lo demás se decide con la opción recomendada de cada apartado (modelo de Blender, PNG y Media Foundation con «Editar en Rodaje», Render final por acumulación, panel común con chinchetas, carpeta y Git, sala entre pares con iroh y sin CRDT, alias sin correo, motor con API en C ya y apps nativas después). Queda una que depende de dinero y de hardware, no de un criterio:
+
+1. **Mac.** Linux se prueba gratis en el equipo de Daniel (WSL2). La biblioteca del motor para Mac se compila en un Mac (Native AOT no compila de Windows a Mac [P10]) y la app en Swift exige Xcode, que solo existe en Mac; para que abra sin avisos hace falta el programa de desarrolladores de Apple (cuota anual) para firmar y notarizar.
+   - **a) (recomendada)** Linux primero; Mac con un Mac prestado o cuando el repositorio sea público (GitHub da ejecutores de macOS gratis a los repositorios públicos), y sin notarizar hasta que haya usuarios de Mac que lo pidan (se abre con clic derecho › Abrir).
+   - b) Mac a la par que Linux: conseguir un Mac y pagar la cuota ya.
+   - c) Solo Windows y Linux por ahora.
+
+## Fuentes
+
+**Animación y vídeo**
+- [V1] Manual de Blender, propiedades de las F-curves (interpolación, facilidades, manejadores, extrapolación): https://docs.blender.org/manual/en/4.1/editors/graph_editor/fcurves/properties.html
+- [V2] Manual de Blender, renderizar animaciones (secuencia de imágenes sin pérdida mejor que vídeo directo): https://docs.blender.org/manual/es/2.80/render/output/animation.html
+- [V3] Notas de Blender 4.0, gestión de color (AgX sustituye a Filmic por defecto): https://wiki.blender.org/release_notes/4.0/color_management/
+- [V4] Codificador H.264 de Media Foundation (perfiles, entradas, preferencia por el de hardware): https://learn.microsoft.com/en-us/windows/win32/medfound/h-264-video-encoder
+- [V5] *Media Feature Pack* para las ediciones N de Windows: https://support.microsoft.com/en-us/topic/78cfeea5-c7d9-4aa8-b38f-ee4df1392009
+- [V6] Rodaje: `docs/arquitectura/exportacion.md`, `src/Rodaje.Media/Export/FfmpegPipeSink.cs`, `docs/legal.md` (FFmpeg LGPL v3, fuente de 2,1 GB) y `dist/Rodaje/app/ffmpeg` (147 MB medidos el 15-nov)
+- [V7] FFmpeg, licencia y cumplimiento: https://ffmpeg.org/legal.html
+- [V8] Rodaje: `docs/formato-proyecto.md` (ticks, fracciones, rutas relativas, esquema v13–v15), `docs/formatos.md` (no importa secuencias de imágenes), `src/Rodaje.Core/Model/Effects.cs` y `KeyframeMath.cs`
+- Jiménez, Wu, Pesce, Jarabo, *Practical Real-Time Strategies for Accurate Indirect Occlusion* (SIGGRAPH 2016); Karis, *Real Shading in Unreal Engine 4* (SIGGRAPH 2013).
+
+**Trabajo en grupo**
+- [G1] Onshape, unir ramas: https://cad.onshape.com/help/Content/Document/merging.htm; consejo técnico: https://www.onshape.com/en/resource-center/tech-tips/tech-tip-a-guide-to-successful-merging-in-onshape
+- [G2] Onshape, versiones e historial: https://cad.onshape.com/help/Content/Document/versions_and_history.htm
+- [G3] Onshape, comparar: https://cad.onshape.com/help/Content/Document/compare.htm; https://onshape.com/en/resource-center/tech-tips/tech-tip-comparing-design-changes
+- [G4] Fusion, reserva de diseño: https://help.autodesk.com/cloudhelp/ENU/Fusion-Designs/files/ASM-DESIGN-RESERVATION.htm; foro sobre ediciones paralelas: https://forums.autodesk.com/t5/fusion-hub-data-project/two-users-working-in-parallel-amp-save-conflicts/m-p/7322496
+- [G5] Figma, *How Figma's multiplayer technology works* (2019): https://www.figma.com/blog/how-figmas-multiplayer-technology-works/ (resumen del autor: https://madebyevan.com/figma/how-figmas-multiplayer-technology-works/)
+- [G6] Google Drive Blog, *What's different about the new Google Docs: Making collaboration fast* (2010): https://drive.googleblog.com/2010/09/whats-different-about-new-google-docs.html
+- [G7] Wokwi, documentación (compartir por enlace): https://docs.wokwi.com; Wokwi Classroom: https://wokwi.com/classroom
+- [G8] Manual de KiCad 9.0 (Git en el gestor de proyectos): https://docs.kicad.org/9.0/en/kicad/kicad.html
+- [G9] Git, `gitattributes` (controladores de unión y `textconv`): https://git-scm.com/docs/gitattributes; ejemplo real, `git-lfs-merge-driver`: https://www.mankier.com/1/git-lfs-merge-driver
+- [G10] GitHub, repositorios privados gratis (2019) y sin límite de colaboradores (2020): https://github.blog/news-insights/product-news/new-year-new-github/; https://cnx-software.com/?p=76683
+- [G11] Cloudflare Durable Objects, precios y límites del plan gratuito: https://developers.cloudflare.com/durable-objects/platform/pricing/; https://developers.cloudflare.com/durable-objects/platform/limits/
+- [G12] YDotNet (enlaces .NET de `yrs`): https://github.com/y-crdt/ydotnet; Automerge 2.0 con API en C: https://automerge.org/blog/automerge-2/
+- [G13] Jamsocket, *You might not need a CRDT*: https://jamsocket.xyz/blog/you-might-not-need-a-crdt
+- [G14] Tailscale, tipos de conexión (directa, DERP, relés entre pares) y STUN: https://tailscale.com/kb/1257/peer-relays; https://tailscale.com/docs/reference/stun-protocol; mejoras de NAT: https://tailscale.com/blog/nat-traversal-improvements-pt-1
+- [G15] `tsnet` (BSD-3): https://pkg.go.dev/tailscale.com/tsnet; headscale (servidor de control autoalojado): https://github.com/juanfont/headscale
+- [G16] Tailscale, `libtailscale` arranca un runtime de Go en el proceso: https://tailscale.com/blog/libtailscale; `tailscale-rs` en vista previa (abril de 2026): https://tailscale.com/blog/tailscale-rs-rust-tsnet-library-preview
+- [G17] ZeroTier `libzt`, licencia BSL 1.1: https://www.github.com/zerotier/libzt/blob/main/LICENSE.txt
+- [G18] iroh 1.0 (MIT o Apache-2.0; conexión directa por perforación y relés de respaldo; se marca a una clave): https://docs.rs/crate/iroh/1.0.0; https://pinggy.io/blog/iroh_1_0_dial_keys_not_ips/
+- [G19] iroh, relés públicos (desarrollo y pruebas, con límite de tráfico y sin garantía) y relé propio: https://docs.iroh.computer/iroh-services/relays/public; https://docs.iroh.computer/add-a-relay; https://docs.iroh.computer/deployment/dedicated-infrastructure
+
+**Plataformas**
+- [P1] Avalonia, Native AOT: https://v11.docs.avaloniaui.net/docs/deployment/native-aot; plataformas: https://docs.avaloniaui.net/docs/supported-platforms
+- [P2] Avalonia, interoperabilidad nativa (`NativeControlHost`): https://docs.avaloniaui.net/docs/app-development/native-interop
+- [P3] Uno Platform 6.6 (Native AOT en escritorio Skia): https://infoq.com/news/2026/08/uno-platform-6-6; escritorio Skia: https://platform.uno/docs/articles/features/using-skia-desktop.html; cómo funciona: https://platform.uno/docs/articles/how-uno-works.html
+- [P4] Uno, elementos nativos en Skia (X11 sí, macOS no en 6.0): https://platform.uno/docs/articles/features/using-skia-hosting-native-controls.html; `GLCanvasElement`: https://platform.uno/docs/articles/controls/GLCanvasElement.html
+- [P5] .NET MAUI sin soporte oficial de Linux: https://learn.microsoft.com/en-us/answers/questions/1637588/will-net-maui-include-official-support-for-linux
+- [P6] Silk.NET 3.0 en vista previa: https://dotnet.github.io/Silk.NET/docs/v3/CHANGELOG
+- [P7] `webgpu.h` estable (Chrome 141): https://developer.chrome.com/blog/new-in-webgpu-141; cabeceras y estado de wgpu-native: https://github.com/webgpu-native/webgpu-headers; Dawn: https://dawn.googlesource.com/dawn; bgfx: https://github.com/bkaradzic/bgfx
+- [P8] .NET, mapas de memoria con nombre no soportados en Unix: https://source.dot.net/System.IO.MemoryMappedFiles/System/IO/MemoryMappedFiles/MemoryMappedFile.Unix.cs.html
+- [P9] `Console.Beep(Int32, Int32)`, solo Windows: https://learn.microsoft.com/en-us/dotnet/api/system.console.beep
+- [P10] Native AOT, bibliotecas nativas con `UnmanagedCallersOnly` (solo compartidas, sin descarga): https://learn.microsoft.com/dotnet/core/deploying/native-aot/libraries; interoperabilidad: https://learn.microsoft.com/dotnet/core/deploying/native-aot/interop
+- [P11] Qt 6, licencias (LGPLv3 o comercial) y obligaciones: https://doc.qt.io/qt-6/licensing.html; https://www.qt.io/licensing/open-source-lgpl-obligations
+- Unicomp: conteo de líneas de `main` en `081b7d7` (15-nov), `docs/plan.md` (Veldrid huérfano, D-002).
