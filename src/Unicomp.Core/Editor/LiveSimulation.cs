@@ -122,7 +122,7 @@ public sealed class LiveSimulation(ComponentCatalog catalog) : IDisposable
             int i = _circuit.Components.FindIndex(c => c.Reference == reference);
             if (i < 0 || catalog.Find(_circuit.Components[i].DefinitionId) is not { Electrical.Sensor: not null } def) return;
             _circuit.Components[i] = _circuit.Components[i] with { Stimulus = value };
-            if (_sim is { } sim && sim.Elements.TryGetValue(reference, out var e)) SensorModels.Apply(def, e, SensorModels.Stimulus(def, _circuit.Components[i]));
+            if (_sim is { } sim && sim.Elements.TryGetValue(reference, out var e)) SensorModels.Apply(def, e, SensorModels.Stimulus(def, _circuit.Components[i]), _circuit.Components[i].Value);
         }
     }
 

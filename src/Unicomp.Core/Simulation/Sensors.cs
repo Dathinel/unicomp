@@ -19,27 +19,31 @@ public static class SensorModels
         return def.Electrical.Sensor?.Quantity is { } q ? Math.Clamp(instance?.Stimulus ?? q.Default, q.Min, q.Max) : 0;
     }
 
-    /// <summary>Resistencia de un sensor resistivo para ese valor de su magnitud; null si la pieza no es ntc ni ldr.</summary>
-    public static double? Ohms(ComponentDefinition def, double stimulus)
+    /// <summary>Resistencia de un sensor resistivo para ese valor de su magnitud; null si la pieza no es ntc ni ldr. El valor
+    /// escrito en la pieza (<c>reference</c>) es su resistencia de referencia (R25 del NTC, R10 de la LDR, la que rotula):
+    /// así valor y estímulo conviven.</summary>
+    public static double? Ohms(ComponentDefinition def, double stimulus, double? reference = null)
     {
         ArgumentNullException.ThrowIfNull(def);
         var e = def.Electrical;
         return e.Sensor?.Kind switch
         {
             // Ecuación B: R = R25·exp(B·(1/T − 1/298,15 K)).
-            "ntc" => e.Param("r25", e.Value) * Math.Exp(e.Param("b", 3950) * (1 / (Math.Max(stimulus, -273) + 273.15) - 1 / 298.15)),
+            "ntc" => (reference ?? e.Param("r25", e.Value)) * Math.Exp(e.Param("b", 3950) * (1 / (Math.Max(stimulus, -273) + 273.15) - 1 / 298.15)),
             // R = R10·(E/10 lx)^−γ con el tope de la resistencia de oscuridad.
-            "ldr" => stimulus <= 0 ? e.Param("dark", 1e6) : Math.Min(e.Param("dark", 1e6), e.Param("r10", e.Value) * Math.Pow(stimulus / 10, -e.Param("gamma", 0.6))),
+            "ldr" => LdrOhms(reference ?? e.Param("r10", e.Value), Math.Max(e.Param("dark", 1e6), reference ?? 0), e.Param("gamma", 0.6), stimulus),
             _ => null,
         };
     }
 
+    private static double LdrOhms(double r10, double dark, double gamma, double lux) => lux <= 0 ? dark : Math.Min(dark, r10 * Math.Pow(lux / 10, -gamma));
+
     /// <summary>Lleva el estímulo al elemento vivo de la pieza: su resistencia si es un sensor resistivo, o su propio modelo.</summary>
-    public static void Apply(ComponentDefinition def, Element element, double stimulus)
+    public static void Apply(ComponentDefinition def, Element element, double stimulus, double? reference = null)
     {
         ArgumentNullException.ThrowIfNull(def);
         if (element is IStimulated s) s.Stimulus = stimulus;
-        else if (element is Resistor r && Ohms(def, stimulus) is double ohms) r.Ohms = Math.Max(ohms, 1e-9);
+        else if (element is Resistor r && Ohms(def, stimulus, reference) is double ohms) r.Ohms = Math.Max(ohms, 1e-9);
     }
 }
 

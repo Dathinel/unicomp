@@ -4,7 +4,9 @@ using Unicomp.Core.Catalog;
 using Unicomp.Core.Circuit;
 using Unicomp.Core.Editor;
 using Unicomp.Core.Serialization;
+using Unicomp.Core.Schematic;
 using Unicomp.Core.Simulation;
+using Unicomp.Core.Sync;
 
 namespace Unicomp.Core.Tests;
 
@@ -302,7 +304,7 @@ public class EstacionModelosTests
             return q.Label(value ?? q.Default);
         }
         Assert.Equal("Temperatura 25 °C", Label("Termistor_NTC_MF52"));
-        Assert.Equal("Luz 300 lx", Label("LDR_GL5528"));
+        Assert.Equal("Luz 10 lx", Label("LDR_GL5528"));
         Assert.Equal("Viento 20 km/h", Label("KY-024", 20));
         Assert.Equal("Temperatura 21,5 °C", Label("Sonda_NTC_10k_B3950", 21.5));
         Assert.Null(Catalog.Get("Resistencia_10k").Electrical.Sensor);
@@ -311,6 +313,33 @@ public class EstacionModelosTests
         var ntc = Catalog.Get("Termistor_NTC_MF52");
         Assert.Equal(25, SensorModels.Stimulus(ntc, new ComponentInstance("R1", ntc.Id)));
         Assert.Equal(125, SensorModels.Stimulus(ntc, new ComponentInstance("R1", ntc.Id, Stimulus: 500)));
+    }
+
+    [Theory]
+    [InlineData("LDR_GL5516", null, null, 7500)]
+    [InlineData("LDR_GL5528", null, null, 15000)]
+    [InlineData("LDR_GL5516", 20000.0, null, 20000)]
+    [InlineData("LDR_GL5516", 20000.0, 100.0, 6325)]
+    [InlineData("Termistor_NTC_MF52", 4700.0, 25.0, 4700)]
+    [InlineData("Termistor_NTC_MF52", 4700.0, 60.0, 1168.6)]
+    public void El_sensor_se_simula_con_lo_que_rotula_y_su_valor_es_la_referencia_de_la_ley(string id, double? value, double? stimulus, double ohms)
+    {
+        // El valor rotulado (esquema, inspector, lista de materiales) es el de la instancia o el del catálogo.
+        var def = Catalog.Get(id);
+        var c = new Circuit.Circuit();
+        c.Components.Add(new ComponentInstance("S1", id, value, Stimulus: stimulus));
+        var r = Assert.IsType<Resistor>(CircuitAnalysis.Simulation(c, Catalog).Elements["S1"]);
+        Assert.Equal(ohms, r.Ohms, ohms * 5e-4);
+        if (stimulus is null) Assert.Equal(SymbolShapes.ValueText(def, value), UnitValue.Format(r.Ohms, "Ω"));
+        // En caliente, igual.
+        using var live = new LiveSimulation(Catalog);
+        c.Components[0] = c.Components[0] with { Stimulus = null };
+        live.Set(c);
+        live.Advance(1e-4);
+        live.SetStimulus("S1", stimulus ?? SensorModels.Stimulus(def, null));
+        var a = live.Node(new PinRef("S1", def.Pins[0].Name))!.Value;
+        var b = live.Node(new PinRef("S1", def.Pins[1].Name))!.Value;
+        Assert.Equal(ohms, live.Measure(a, b).Ohms!.Value, ohms * 5e-4);
     }
 
     // ---------- estímulo deshacible y archivo ----------

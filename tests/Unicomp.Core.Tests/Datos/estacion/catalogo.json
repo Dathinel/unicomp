@@ -1939,7 +1939,7 @@
        "unit": "lx",
        "min": 0,
        "max": 100000,
-       "default": 300
+       "default": 10
       }
      ]
     }
@@ -3031,7 +3031,7 @@
        "unit": "lx",
        "min": 0,
        "max": 100000,
-       "default": 300
+       "default": 10
       }
      ]
     }

@@ -103,7 +103,7 @@ No se simula el bus: el módulo consume `iq` por su alimentación (1 mA el AHT20
 | `hall` | pasos de imán por segundo = estímulo · `hzPerUnit` | ver `hall-module` |
 | `ambient` | ninguna (el bus no se simula) | — |
 
-Un sensor resistivo se simula con su estímulo; si la instancia no lo trae pero el alumno escribió su resistencia (`Value`), manda esa, y si tampoco, la ley en el valor de fábrica (la LDR a 300 lx ya no son 10 kΩ fijos). El estímulo se cambia en caliente con `LiveSimulation.SetStimulus` (el `Resistor` vivo cambia de valor, el módulo Hall de frecuencia), sin rearmar ni volver a t = 0, igual que el potenciómetro (D-008); `EditorSession.SetStimulus` lo deja además como un paso de deshacer.
+Un sensor resistivo se simula con la ley en su estímulo, y el valor de la pieza (`Value`, o el del catálogo) es su resistencia de referencia: R25 del NTC y R10 de la LDR. El estímulo de fábrica es justo el de referencia (25 °C, 10 lx), así que sin estímulo se simula lo que rotulan el esquema, el inspector y la lista de materiales; y escribir otro valor sigue contando aunque haya estímulo. El estímulo se cambia en caliente con `LiveSimulation.SetStimulus` (el `Resistor` vivo cambia de valor, el módulo Hall de frecuencia), sin rearmar ni volver a t = 0, igual que el potenciómetro (D-008); `EditorSession.SetStimulus` lo deja además como un paso de deshacer.
 
 ## Microcontrolador
 

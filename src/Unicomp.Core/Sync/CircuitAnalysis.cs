@@ -136,8 +136,8 @@ public static class CircuitAnalysis
             var def = catalog.Get(c.DefinitionId);
             var e = def.Electrical;
             double value = c.Value ?? e.Value;
-            // Sensor resistivo (NTC, LDR): manda su estímulo; sin él, el valor escrito en la pieza y, si tampoco, la ley en el estímulo de fábrica.
-            if (e.Sensor is not null && (c.Stimulus is not null || c.Value is null) && SensorModels.Ohms(def, SensorModels.Stimulus(def, c)) is double sensed) value = sensed;
+            // Sensor resistivo (NTC, LDR): la ley en su estímulo, con el valor de la pieza como R25/R10; el estímulo de fábrica da justo ese valor.
+            if (SensorModels.Ohms(def, SensorModels.Stimulus(def, c), c.Value) is double sensed) value = sensed;
             int N(PinDefinition p) => nodes.Node(new(c.Reference, p.Name));
             int ByRole(PinRole role, int fallback) => def.Pins.FirstOrDefault(p => p.Role == role) is { } p ? N(p) : N(def.Pins[fallback]);
             int ByName(string name) => N(def.Pin(name));
