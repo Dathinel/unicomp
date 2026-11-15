@@ -218,8 +218,8 @@ public sealed class CircuitViews(ComponentCatalog catalog, Assembly assembly)
         if (Layout.PlacementOf(reference) is { Anchor: { } anchor } placed) Plug(reference, anchor, placed.RotationDegrees, old);
     }
 
-    /// <summary>Separación de patas en huecos (B9); null o la de la huella vuelven al catálogo. Con <paramref name="anchor"/> la pieza se clava ahí a la vez (arrastre de la pata de anclaje). Los cables que llegaban a la columna de la pata la siguen; <see cref="ReplaceDefinition"/> la conserva.</summary>
-    public void SetLegSpan(string reference, int? legSpan, Hole? anchor = null) => Edit($"patas de {reference}", true, () =>
+    /// <summary>Separación de patas en huecos (B9); null o la de la huella vuelven al catálogo. Con <paramref name="anchor"/> la pieza se clava ahí a la vez (arrastre de la pata de anclaje). Los cables que llegaban a la columna de la pata la siguen con la regla de la tira compartida, y lo que se suelta se dice en <see cref="Notice"/> como al mover la pieza; <see cref="ReplaceDefinition"/> la conserva.</summary>
+    public void SetLegSpan(string reference, int? legSpan, Hole? anchor = null) => Move(reference, $"patas de {reference}", () =>
     {
         var old = Layout.PlacementOf(reference) is { } p ? Layout3D.AutoPlace3D.PinHoles(Layout.NewBoard(), p, Circuit, Catalog).ToList() : [];
         var def = Catalog.Get(Circuit.Component(reference).DefinitionId);

@@ -1,5 +1,6 @@
 using Unicomp.Core.Circuit;
 using Unicomp.Core.Editor;
+using Unicomp.Core.Geometry;
 using Unicomp.Core.Layout3D;
 using Unicomp.Core.Nets;
 using Unicomp.Core.Sync;
@@ -116,5 +117,39 @@ public class SharedStripTests
         s.MoveCursor(away);
         s.Click(away);
         Assert.Equal($"Al mover {r1} se soltó la conexión {r1}.2 → {r2}.1: lo que queda en la tira no se va con la pieza.", s.Notice);
+    }
+
+    [Fact]
+    public void Dragging_a_leg_out_of_the_strip_warns_like_moving_the_piece()
+    {
+        var views = Node(out var r1, out var r2, out var led, out var r3, out var connection);
+        var session = new EditorSession(views.Catalog, views.Assembly);
+        Ray Over(Hole hole) => StudentTestSupport.Over(session.Board, hole);
+
+        // La pata 1 de R2 (la de anclaje) pasa de b14 a b12 arrastrándola: su cable la sigue y R1 y el LED se quedan sin R3.
+        session.SelectReference(r2);
+        session.PressAt(Over(new Hole("b", 14)), new Point2(0, 0));
+        session.MoveTo(Over(new Hole("b", 12)), new Point2(40, 0));
+        session.ReleaseAt(Over(new Hole("b", 12)), new Point2(40, 0));
+
+        Assert.Equal(new Hole("b", 12), session.Views.Layout.PlacementOf(r2)!.Anchor);
+        Assert.Equal(12, Assert.Single(session.Views.Layout.Wires).B.Hole!.Value.Column);
+        Assert.False(Joined(session.Views, P(r1, "2"), P(r3, "1")));
+        Assert.NotNull(session.Notice);
+        Assert.StartsWith($"Al mover {r2} ", session.Notice, StringComparison.Ordinal);
+        Assert.Contains($"{r2}.1", session.Notice, StringComparison.Ordinal);
+        StudentTestSupport.AssertConsistent(session.Views);
+    }
+
+    [Fact]
+    public void Changing_the_leg_span_from_the_inspector_says_what_it_lets_go()
+    {
+        var views = Node(out var r1, out _, out _, out _, out _);
+
+        // R1 va de c10 a c14: con 3 huecos su pata 2 deja la tira 14.
+        views.SetLegSpan(r1, 3);
+
+        Assert.StartsWith($"Al mover {r1} ", views.Notice, StringComparison.Ordinal);
+        Assert.Contains($"{r1}.2", views.Notice, StringComparison.Ordinal);
     }
 }

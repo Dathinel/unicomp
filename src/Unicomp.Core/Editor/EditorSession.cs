@@ -356,7 +356,11 @@ public sealed class EditorSession
     private void DropLeg((string Reference, string Pin) leg, Ray ray)
     {
         string? reason = "Suelta la pata sobre un hueco.";
-        if (HoleAt(ray, HolePickRadius) is { } hole && LegTarget(leg, hole, out reason) is { } target) Views.SetLegSpan(leg.Reference, target.Span, target.Anchor);
+        if (HoleAt(ray, HolePickRadius) is { } hole && LegTarget(leg, hole, out reason) is { } target)
+        {
+            Views.SetLegSpan(leg.Reference, target.Span, target.Anchor);
+            reason = Views.Notice;
+        }
         Notice = reason;
         Changed();
     }
@@ -386,6 +390,7 @@ public sealed class EditorSession
         if (span < 1) { Notice = "La separación mínima es 1 hueco."; return false; }
         if (Definition(reference) is not { } def || !Fits(p, def, reference, span)) return false;
         Views.SetLegSpan(reference, span);
+        Notice = Views.Notice;
         Changed();
         return true;
     }
