@@ -178,6 +178,27 @@ public class AuditRegresionTests
         Assert.Equal(3.3, s.Simulator.Voltage(s.Nodes.Node(new PinRef("M1", "3V3"))), 2);
     }
 
+    /// <summary>Dos salidas de una fuente puenteadas entre sí (o unidas por bonds en el catálogo, como los bornes dobles de la
+    /// fuente de 12 V) son una sola fuente: dos ideales en paralelo dejaban la matriz singular.</summary>
+    [Fact]
+    public void Fuente_con_las_dos_salidas_puenteadas_sigue_dando_su_tension()
+    {
+        var fuente = DefE("fuente_dual", new ElectricalSpec(ElectricalModel.Supply, 12),
+            Pin("+V1", PinRole.PowerOut, nomV: 12), Pin("+V2", PinRole.PowerOut, nomV: 12), Pin("-V1", PinRole.Ground), Pin("-V2", PinRole.Ground));
+        var carga = DefE("carga", new ElectricalSpec(ElectricalModel.Resistor, 1000), Pin("1"), Pin("2"));
+        var c = new Circuit.Circuit();
+        c.Components.Add(new ComponentInstance("V1", "fuente_dual"));
+        c.Components.Add(new ComponentInstance("R1", "carga"));
+        c.Connect(new PinRef("V1", "+V1"), new PinRef("V1", "+V2"));
+        c.Connect(new PinRef("V1", "-V1"), new PinRef("V1", "-V2"));
+        c.Connect(new PinRef("V1", "+V2"), new PinRef("R1", "1"));
+        c.Connect(new PinRef("R1", "2"), new PinRef("V1", "-V1"));
+        var s = CircuitAnalysis.Simulation(c, new ComponentCatalog(1, [fuente, carga]));
+        s.Simulator.Step(1e-3);
+        Assert.True(s.Simulator.Converged);
+        Assert.Equal(0.012, Math.Abs(s.Elements["R1"].Current), 4);
+    }
+
     // ---------- A6: PNP ----------
 
     [Fact]

@@ -108,11 +108,15 @@ public static class CircuitAnalysis
             // Una fuente por cada salida, pareada con su tierra por orden; sin pin de masa no hay referencia y FUENTE_SIN_GND lo avisa (M20).
             if (e.Model == ElectricalModel.Supply)
             {
+                var stamped = new HashSet<(int, int)>();
                 for (int i = 0; i < outputs.Count && grounds.Count > 0; i++)
                 {
-                    var source = sim.Add(new VoltageSource(N(outputs[i]), N(grounds[Math.Min(i, grounds.Count - 1)]), new Dc(ElectricalValues.OutputVolts(def, outputs[i], c.Value)!.Value)));
+                    int plus = N(outputs[i]), minus = N(grounds[Math.Min(i, grounds.Count - 1)]);
+                    powered.Add(plus);
+                    // Bornes unidos por dentro (bonds) o con un puente: una sola fuente; dos ideales en paralelo dejan la matriz singular.
+                    if (!stamped.Add((plus, minus))) continue;
+                    var source = sim.Add(new VoltageSource(plus, minus, new Dc(ElectricalValues.OutputVolts(def, outputs[i], c.Value)!.Value)));
                     if (i == 0) elements[c.Reference] = source;
-                    powered.Add(N(outputs[i]));
                 }
                 continue;
             }
