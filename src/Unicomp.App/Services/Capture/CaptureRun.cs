@@ -103,19 +103,25 @@ public static class CaptureRun
             .Select(g => (g.Key, (IReadOnlyList<PinRef>)[.. g]))];
     }
 
+    /// <summary>
+    /// Sin conectar: los pines del grupo son todos de la misma pieza, así que no llegan a ninguna otra (un pin al aire, o
+    /// varios que la pieza une por dentro). Vale también para la tierra: la masa de la fuente sin cable es un pin suelto.
+    /// </summary>
+    private static bool IsLoose((int Node, IReadOnlyList<PinRef> Pins) net) => net.Pins.All(p => p.Component == net.Pins[0].Component);
+
     /// <summary>medidas.txt: una línea por red con su tensión y sus pines, los pines sueltos y la corriente y el estado de cada pieza.</summary>
     public static string Measurements(Circuit circuit, ComponentCatalog catalog, SimulationSnapshot snapshot)
     {
         ArgumentNullException.ThrowIfNull(snapshot);
         var nets = Nets(circuit, catalog, snapshot.Nodes);
-        var loose = nets.Where(n => n.Pins.Count == 1 && n.Node != 0).Select(n => n.Pins[0]).ToList();
+        var loose = nets.Where(IsLoose).SelectMany(n => n.Pins).ToList();
         List<string> lines =
         [
             $"simulados_s: {Number(snapshot.Time)}",
             $"convergio: {YesNo(snapshot.Converged)}",
             "",
             "# Redes: tensión respecto a la red 0 (tierra) y pines que la forman",
-            .. nets.Where(n => n.Pins.Count > 1 || n.Node == 0).Select(n => $"red {n.Node}: {Measurement.Format(snapshot.Voltage(n.Node), "V")} | {string.Join(", ", n.Pins)}"),
+            .. nets.Where(n => !IsLoose(n) || n.Node == 0).Select(n => $"red {n.Node}: {Measurement.Format(snapshot.Voltage(n.Node), "V")} | {string.Join(", ", n.Pins)}{(IsLoose(n) ? " (sin conectar)" : "")}"),
             "",
             $"# Pines sin conectar: {loose.Count}",
             string.Join(", ", loose),
@@ -174,7 +180,7 @@ public static class CaptureRun
             $"piezas: {views.Circuit.Components.Count} ({string.Join(", ", views.Circuit.Components.Select(c => $"{c.Reference} {c.DefinitionId}"))})",
             $"piezas_sin_sitio: {(session.Unplaced.Count == 0 ? "ninguna" : string.Join(", ", session.Unplaced))}",
             $"cables: {views.Layout.Wires.Count} en el montaje, {views.Circuit.Wires.Count} en el circuito",
-            $"redes: {nets.Count(n => n.Pins.Count > 1)} con dos o más pines; {nets.Count(n => n.Pins.Count == 1 && n.Node != 0)} pines sin conectar",
+            $"redes: {nets.Count(n => !IsLoose(n))} que unen dos o más piezas; {nets.Where(IsLoose).Sum(n => n.Pins.Count)} pines sin conectar",
             $"avisos: {session.Warnings.Count} ({session.Warnings.Count(w => w.Severity == Severity.Error)} errores)",
             $"simulacion: {Number(snapshot.Time)} s, convergió {YesNo(snapshot.Converged)}",
         ];

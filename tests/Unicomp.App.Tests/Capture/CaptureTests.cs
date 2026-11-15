@@ -11,12 +11,25 @@ namespace Unicomp.App.Tests.Capture;
 /// <summary><c>--capturar</c> sin WinUI: argumentos, encuadre de las cámaras y lo que se abre, se mide y se resume.</summary>
 public sealed class CaptureTests
 {
+    private const string Resistor = """{ "kind": "Place", "text": "resistencia", "reference": "R1", "definitionId": "Resistencia_1k", "suggestedHole": "c10" }""";
+    private const string Led = """{ "kind": "Place", "text": "led", "reference": "D1", "definitionId": "LED_5mm_Rojo", "suggestedHole": "c20" }""";
+    private const string Supply = """{ "kind": "Place", "text": "fuente", "reference": "V1", "definitionId": "Fuente_12V_5A" }""";
+
     private static readonly string Root = NoLooseColorsTest.RepositoryRoot();
 
     private static EditorSession NewSession() =>
         new(CatalogJson.ReadFile(Path.Combine(Root, "tests", "Unicomp.Core.Tests", "Datos", "catalogo.json")));
 
     private static string GuidePath(string name) => Path.Combine(Root, "guias", name);
+
+    private static string Wire(string from, string to) => $$"""{ "kind": "Connect", "text": "cable", "from": "{{from}}", "to": "{{to}}" }""";
+
+    private static string WriteGuide(TempDirectory dir, params string[] steps)
+    {
+        string file = dir.File("guia.json");
+        File.WriteAllText(file, $$"""{ "version": 1, "title": "Prueba", "steps": [ {{string.Join(", ", steps)}} ] }""");
+        return file;
+    }
 
     [Fact]
     public void Parse_without_the_flag_asks_for_nothing()
@@ -115,6 +128,10 @@ public sealed class CaptureTests
         string led = Assert.Single(measures, l => l.Contains("(LED_5mm_Rojo)", StringComparison.Ordinal));
         Assert.Contains("mA", led, StringComparison.Ordinal);
         Assert.EndsWith("LED encendido", led, StringComparison.Ordinal);
+        // Sueltos solo quedan los bornes de la fuente que la guía no usa.
+        int loose = Array.IndexOf(measures, "# Pines sin conectar: 5");
+        Assert.True(loose > 0, string.Join(Environment.NewLine, measures));
+        Assert.Equal("V1.+V2, V1.-V2, V1.L, V1.N, V1.PE", measures[loose + 1]);
 
         Assert.Equal("sin avisos\n", CaptureRun.Warnings(session.Warnings));
         string summary = CaptureRun.Summary(session, options, snapshot, null, null, 12);
@@ -122,12 +139,34 @@ public sealed class CaptureTests
         Assert.Contains("\npiezas: 3 (", summary, StringComparison.Ordinal);
         Assert.Contains("\nerrores_al_abrir: ninguno\n", summary, StringComparison.Ordinal);
         Assert.Contains("\nguia: «LED básico», paso 7 de 7, completa sí\n", summary, StringComparison.Ordinal);
+        Assert.Contains("\nredes: 3 que unen dos o más piezas; 5 pines sin conectar\n", summary, StringComparison.Ordinal);
         Assert.StartsWith("resultado: con problemas\n", CaptureRun.Summary(session, options, snapshot, "se quitó 1 pieza", null, 12), StringComparison.Ordinal);
 
         // Sin converger las cifras no valen (matriz singular: todo a cero): no es una captura correcta.
         var diverged = snapshot with { Converged = false };
         Assert.StartsWith("resultado: con problemas\n", CaptureRun.Summary(session, options, diverged, null, null, 12), StringComparison.Ordinal);
         Assert.Equal((true, false, false, false), (CaptureRun.Clean(snapshot, null, null), CaptureRun.Clean(diverged, null, null), CaptureRun.Clean(snapshot, "x", null), CaptureRun.Clean(snapshot, null, "x")));
+    }
+
+    [Fact]
+    public void Pins_that_reach_no_other_piece_count_as_unconnected()
+    {
+        using var dir = new TempDirectory();
+        var session = NewSession();
+        const string button = """{ "kind": "Place", "text": "pulsador", "reference": "S1", "definitionId": "Pulsador_6x6" }""";
+        var options = new CaptureOptions(WriteGuide(dir, Resistor, Led, Supply, button, Wire("V1.+V1", "R1.1"), Wire("R1.2", "D1.A")), dir.Path);
+        Assert.Null(CaptureRun.Open(session, options));
+        var snapshot = session.Live.Advance(options.Seconds);
+        var views = session.Views;
+
+        // Falta el cable de vuelta: la masa de la fuente y el cátodo quedan al aire, y las patas del pulsador solo se unen entre sí
+        // por dentro (1 con 3, 2 con 4). Con los cinco bornes sin usar de la fuente son once.
+        string[] measures = CaptureRun.Measurements(views.Circuit, views.Catalog, snapshot).Split('\n');
+        int at = Array.IndexOf(measures, "# Pines sin conectar: 11");
+        Assert.True(at > 0, string.Join('\n', measures));
+        Assert.Equal(["D1.K", "S1.1", "S1.2", "S1.3", "S1.4", "V1.+V2", "V1.-V1", "V1.-V2", "V1.L", "V1.N", "V1.PE"], measures[at + 1].Split(", ").Order(StringComparer.Ordinal));
+        Assert.Equal(["red 0: 0,00 V | V1.-V1 (sin conectar)", "red", "red"], measures.Where(l => l.StartsWith("red ", StringComparison.Ordinal)).Select(l => l.StartsWith("red 0:", StringComparison.Ordinal) ? l : "red"));
+        Assert.Contains("\nredes: 2 que unen dos o más piezas; 11 pines sin conectar\n", CaptureRun.Summary(session, options, snapshot, null, null, 12), StringComparison.Ordinal);
     }
 
     [Fact]
