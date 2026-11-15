@@ -427,4 +427,50 @@ public class EstacionModelosTests
         }
         Assert.True(found >= 20, $"Solo {found} campos comparados.");
     }
+
+    /// <summary>Lo mismo con el modelo, el valor, los puentes y los papeles y límites de cada pin, fundidos como en exportar-biblioteca.py:
+    /// dos entradas con la misma clave de pin no se funden, la segunda sustituye a la primera. Las piezas cuyo modelo y pines
+    /// define otra rama (aquí solo traen behavior y params) no se comparan.</summary>
+    [Fact]
+    public void El_extracto_de_la_estacion_lleva_el_modelo_y_los_pines_que_saldrian_de_electrico_json()
+    {
+        DirectoryInfo? dir = new(AppContext.BaseDirectory);
+        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "Unicomp.slnx"))) dir = dir.Parent;
+        Assert.NotNull(dir);
+        var electrico = JsonNode.Parse(File.ReadAllText(Path.Combine(dir.FullName, "build", "electrico.json")))!.AsObject();
+        var extracto = JsonNode.Parse(File.ReadAllText(Path.Combine(Datos, "catalogo.json")))!["components"]!.AsArray();
+        int compared = 0;
+        foreach (var component in extracto)
+        {
+            string id = component!["id"]!.GetValue<string>();
+            var merged = new Dictionary<string, JsonNode?>();
+            var rules = new Dictionary<string, JsonNode>();
+            foreach (var (key, entry) in electrico)
+            {
+                if (key == "_" || !Matches(key, id)) continue;
+                foreach (var (field, value) in entry!.AsObject())
+                {
+                    if (field == "pins") foreach (var (pin, rule) in value!.AsObject()) rules[pin] = rule!;
+                    else merged[field] = value;
+                }
+            }
+            if (!merged.TryGetValue("model", out var model)) continue;
+            Assert.True(JsonNode.DeepEquals(model, component["electrical"]!["model"]), $"{id}: «model» no coincide con build/electrico.json");
+            if (merged.TryGetValue("value", out var value0)) Assert.Equal(value0!.GetValue<double>(), component["electrical"]!["value"]!.GetValue<double>());
+            Assert.True(JsonNode.DeepEquals(merged.GetValueOrDefault("bonds"), component["bonds"]), $"{id}: «bonds» no coincide con build/electrico.json");
+            foreach (var pin in component["pins"]!.AsArray())
+            {
+                string name = pin!["name"]!.GetValue<string>();
+                var expected = new JsonObject();
+                foreach (var (key, rule) in rules)
+                    if (Matches(key, name)) foreach (var (field, value) in rule.AsObject()) expected[field] = value?.DeepClone();
+                foreach (string field in new[] { "role", "maxVoltage", "nominalVoltage", "maxCurrent", "adc" })
+                {
+                    Assert.True(JsonNode.DeepEquals(expected[field], pin[field]), $"{id}.{name}: «{field}» es {pin[field]?.ToJsonString() ?? "nada"} y de build/electrico.json saldría {expected[field]?.ToJsonString() ?? "nada"}");
+                    compared++;
+                }
+            }
+        }
+        Assert.True(compared >= 300, $"Solo {compared} campos de pin comparados.");
+    }
 }
