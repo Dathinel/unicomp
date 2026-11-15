@@ -46,16 +46,19 @@ public sealed class SchematicNets
     private readonly HashSet<int> _ground = [];
     private readonly Dictionary<int, string> _names = [];
     private readonly Dictionary<string, HashSet<string>> _used = [];
+    private readonly IReadOnlyList<PinRef> _reveal;
     private static readonly HashSet<string> None = [];
 
     public Circuit.Circuit Circuit { get; }
     public ComponentCatalog Catalog { get; }
     public IReadOnlyList<Net> Nets { get; }
 
-    public SchematicNets(Circuit.Circuit circuit, ComponentCatalog catalog)
+    /// <summary>reveal: pines sin cable que una caja compacta debe enseñar igualmente (los que pide el paso de la guía).</summary>
+    public SchematicNets(Circuit.Circuit circuit, ComponentCatalog catalog, IEnumerable<PinRef>? reveal = null)
     {
         ArgumentNullException.ThrowIfNull(circuit);
         ArgumentNullException.ThrowIfNull(catalog);
+        _reveal = [.. reveal ?? []];
         (Circuit, Catalog, Nets) = (circuit, catalog, circuit.Nets());
         // La masa es una sola: la referencia del simulador (su nodo 0). Otra red con un pin de masa o llamado GND (una segunda fuente sin unir, el nudo que conmuta un MOSFET) no lo es y se dibuja con sus cables.
         var nodes = Sync.CircuitAnalysis.Nodes(circuit, catalog);
@@ -136,11 +139,21 @@ public sealed class SchematicNets
     /// <summary>Pines cableados de la pieza.</summary>
     public IReadOnlySet<string> Used(string reference) => _used.GetValueOrDefault(reference, None);
 
-    /// <summary>El símbolo tal como se pinta: su unidad y, si es una caja compacta, solo los pines cableados.</summary>
+    /// <summary>El símbolo tal como se pinta: su unidad y, si es una caja compacta, solo los pines de <see cref="Shown"/>.</summary>
     public SymbolShape Shape(SymbolPlacement symbol)
     {
         ArgumentNullException.ThrowIfNull(symbol);
-        return SymbolShapes.Of(Definition(symbol.Reference), symbol.Unit, symbol.Compact ? Used(symbol.Reference) : null);
+        return SymbolShapes.Of(Definition(symbol.Reference), symbol.Unit, symbol.Compact ? Shown(symbol) : null);
+    }
+
+    /// <summary>Pines que enseña la caja compacta: los que ya enseñaba, en su orden, y detrás los cableados o pedidos que falten.</summary>
+    public IReadOnlyList<string> Shown(SymbolPlacement symbol)
+    {
+        ArgumentNullException.ThrowIfNull(symbol);
+        var def = Definition(symbol.Reference);
+        var used = Used(symbol.Reference);
+        var kept = (symbol.Shown?.Split(' ', StringSplitOptions.RemoveEmptyEntries) ?? []).Where(n => def.Pins.Any(p => p.Name == n)).ToList();
+        return [.. kept, .. SymbolShapes.Order(def).Select(i => def.Pins[i].Name).Where(n => !kept.Contains(n) && (used.Contains(n) || _reveal.Contains(new PinRef(symbol.Reference, n))))];
     }
 
     /// <summary>El símbolo (de la unidad que lo lleva) y el extremo del pin en el esquema; un pin que el símbolo no enseña cae en su extremo derecho.</summary>

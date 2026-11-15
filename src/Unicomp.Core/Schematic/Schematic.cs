@@ -2,8 +2,8 @@ using Unicomp.Core.Geometry;
 
 namespace Unicomp.Core.Schematic;
 
-/// <summary>Símbolo en el esquema: origen en rejilla, giro en cuartos de vuelta y volteado horizontal (antes del giro). LabelOffset: a dónde arrastró el alumno la referencia y el valor desde su ancla, en coordenadas del esquema (null, sin mover; opcional en montaje.json). Unit: canal de una pieza de varios símbolos (U1:A = 0, U1:B = 1). Compact: la caja de un módulo enseña solo los pines cableados.</summary>
-public sealed record SymbolPlacement(string Reference, Point2 Position, int Rotation = 0, bool Mirrored = false, Point2? LabelOffset = null, int Unit = 0, bool Compact = false)
+/// <summary>Símbolo en el esquema: origen en rejilla, giro en cuartos de vuelta y volteado horizontal (antes del giro). LabelOffset: a dónde arrastró el alumno la referencia y el valor desde su ancla, en coordenadas del esquema (null, sin mover; opcional en montaje.json). Unit: canal de una pieza de varios símbolos (U1:A = 0, U1:B = 1). Compact: la caja de un módulo enseña solo los pines cableados. Shown: los pines que enseña la caja compacta, separados por espacios y en el orden de sus filas (lo fija AutoLayoutSchematic.Fill: un pin nuevo va al final y uno descableado se queda, así no se corren las filas).</summary>
+public sealed record SymbolPlacement(string Reference, Point2 Position, int Rotation = 0, bool Mirrored = false, Point2? LabelOffset = null, int Unit = 0, bool Compact = false, string? Shown = null)
 {
     /// <summary>Punto del símbolo (SymbolShapes, sin girar) a coordenadas del esquema.</summary>
     public Point2 ToWorld(Point2 local)

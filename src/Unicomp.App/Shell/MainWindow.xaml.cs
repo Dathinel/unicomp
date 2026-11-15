@@ -255,7 +255,10 @@ internal sealed partial class MainWindow : Window, IShellHost, IDisposable
         }
 
         Canvas.Schematic.Warned = session.Warnings.Select(w => w.ComponentId).ToHashSet();
-        Canvas.Schematic.HighlightPins = session.GuidePins().ToList();
+        var guided = session.GuidePins().ToList();
+        // Lo que la guía pide o lleva una punta del multímetro se enseña aunque la caja compacta lo escondiera.
+        session.Views.Reveal(guided.Concat(new[] { session.ProbeA?.Pin, session.ProbeB?.Pin }.OfType<Unicomp.Core.Circuit.PinRef>()));
+        Canvas.Schematic.HighlightPins = guided;
         Canvas.Schematic.Redraw();
         Guide.Refresh();
         int warnings = Warnings.Refresh();

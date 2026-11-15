@@ -32,21 +32,32 @@ public sealed class CircuitViews(ComponentCatalog catalog, Assembly assembly)
     }
 
     private string? _laidOut;
+    private List<PinRef> _reveal = [];
+
+    /// <summary>Pines que el esquema debe enseñar aunque no tengan cable (los del paso de la guía, las puntas del multímetro): la caja compacta que los escondía los añade, y así se ven y se pueden cablear desde el esquema.</summary>
+    public void Reveal(IEnumerable<PinRef> pins)
+    {
+        ArgumentNullException.ThrowIfNull(pins);
+        var wanted = pins.Where(p => Circuit.Components.Any(c => c.Reference == p.Component)).Distinct().ToList();
+        if (wanted.SequenceEqual(_reveal)) return;
+        _reveal = wanted;
+        _schematicPending = true;
+    }
 
     /// <summary>D-010: mientras el alumno no haya colocado nada a mano en el esquema, cada cambio del circuito lo ordena entero de nuevo (montando en 3D pieza a pieza sale igual de legible que de golpe); después, solo se rellena lo que falte.</summary>
     private void FillSchematic(bool routeWires)
     {
         if (!Assembly.Schematic.Manual && routeWires)
         {
-            var signature = string.Join('|', Circuit.Components.Select(c => $"{c.Reference}:{c.DefinitionId}:{c.Value}").Concat(Circuit.Wires.Select(w => $"{w.A}-{w.B}")));
+            var signature = string.Join('|', Circuit.Components.Select(c => $"{c.Reference}:{c.DefinitionId}:{c.Value}").Concat(Circuit.Wires.Select(w => $"{w.A}-{w.B}")).Concat(_reveal.Select(p => p.ToString())));
             if (signature != _laidOut)
             {
-                AutoLayoutSchematic.Relayout(Circuit, Assembly.Schematic, Catalog);
+                AutoLayoutSchematic.Relayout(Circuit, Assembly.Schematic, Catalog, _reveal);
                 _laidOut = signature;
                 return;
             }
         }
-        AutoLayoutSchematic.Fill(Circuit, Assembly.Schematic, Catalog, routeWires);
+        AutoLayoutSchematic.Fill(Circuit, Assembly.Schematic, Catalog, routeWires, _reveal);
     }
 
     /// <summary>El alumno está editando en el esquema: a partir de aquí no se reordena solo (D-010).</summary>
@@ -153,7 +164,7 @@ public sealed class CircuitViews(ComponentCatalog catalog, Assembly assembly)
     public void MoveLabel(string reference, Point2? offset, int unit = 0) => Edit($"etiqueta de {reference}", false, visual: true, apply: () => Arrange(Symbol(reference, unit) with { LabelOffset = offset }));
 
     /// <summary>La caja de un módulo enseña solo los pines cableados (true) o todos.</summary>
-    public void SetCompact(string reference, bool compact) => Edit($"pines de {reference}", false, visual: true, apply: () => Arrange(Symbol(reference) with { Compact = compact }));
+    public void SetCompact(string reference, bool compact) => Edit($"pines de {reference}", false, visual: true, apply: () => Arrange(Symbol(reference) with { Compact = compact, Shown = null }));
 
     /// <summary>Conexiones del Circuit sin cable dibujado en el esquema (el trazado no encontró paso limpio): la vista las pinta como ratsnest discontinuo pin a pin hasta que algo se mueva u «Ordenar». Las de masa y alimentación que se dibujan con un símbolo en cada pin no cuentan.</summary>
     public IReadOnlyList<Wire> PendingConnections()
@@ -444,8 +455,8 @@ public sealed class CircuitViews(ComponentCatalog catalog, Assembly assembly)
         var after = AssemblyJson.Write(Assembly);
         var afterPending = _schematicPending;
         History.Execute(label,
-            () => { Assembly = AssemblyJson.Read(after); _snapshot = after; _schematicPending = afterPending; _laidOut = null; Bump(visual, warnings); },
-            () => { Assembly = AssemblyJson.Read(before); _snapshot = before; _schematicPending = beforePending; _laidOut = null; Bump(visual, warnings); });
+            () => { Assembly = AssemblyJson.Read(after); _snapshot = after; _schematicPending = afterPending || _reveal.Count > 0; _laidOut = null; Bump(visual, warnings); },
+            () => { Assembly = AssemblyJson.Read(before); _snapshot = before; _schematicPending = beforePending || _reveal.Count > 0; _laidOut = null; Bump(visual, warnings); });
     }
 
     private void Bump(bool visual, bool warnings)

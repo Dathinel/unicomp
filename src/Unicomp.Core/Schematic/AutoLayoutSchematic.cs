@@ -19,16 +19,20 @@ public static class AutoLayoutSchematic
     /// <summary>Cable nuevo, en unidades de rejilla, a partir del cual la conexión se parte en dos etiquetas de red.</summary>
     public const float LongWire = 10;
 
-    public static void Fill(Circuit.Circuit circuit, Schematic schematic, ComponentCatalog catalog, bool routeWires = true)
+    /// <summary>reveal: pines sin cable que las cajas compactas deben enseñar (los que pide el paso de la guía).</summary>
+    public static void Fill(Circuit.Circuit circuit, Schematic schematic, ComponentCatalog catalog, bool routeWires = true, IEnumerable<PinRef>? reveal = null)
     {
         ArgumentNullException.ThrowIfNull(circuit);
         ArgumentNullException.ThrowIfNull(schematic);
         ArgumentNullException.ThrowIfNull(catalog);
-        var nets = new SchematicNets(circuit, catalog);
+        var nets = new SchematicNets(circuit, catalog, reveal);
         // Un modelo nuevo con menos símbolos (de operacional doble a caja) deja atrás los canales que sobran.
         schematic.Symbols.RemoveAll(s => s.Unit > 0 && circuit.Components.FirstOrDefault(c => c.Reference == s.Reference) is { } c && s.Unit >= SymbolShapes.Units(catalog.Get(c.DefinitionId)));
         if (circuit.Components.Any(c => Enumerable.Range(0, SymbolShapes.Units(catalog.Get(c.DefinitionId))).Any(u => schematic.SymbolOf(c.Reference, u) is null)))
             SchematicPlacer.Place(circuit, schematic, nets);
+        // La caja compacta apunta qué pines enseña y en qué orden: el siguiente pin cableado se añade al final sin correr las filas ni retrazar lo ya colocado.
+        for (var i = 0; i < schematic.Symbols.Count; i++)
+            if (schematic.Symbols[i] is { Compact: true } s && string.Join(' ', nets.Shown(s)) is var shown && shown != s.Shown) schematic.Symbols[i] = s with { Shown = shown };
 
         // Un cable se vuelve a trazar si ya no existe, si su red pasó a dibujarse con símbolos o si alguno de sus extremos se movió; los demás conservan sus vértices.
         schematic.Wires.RemoveAll(s =>
@@ -128,12 +132,12 @@ public static class AutoLayoutSchematic
     }
 
     /// <summary>Vuelve a colocar y trazar todo el esquema desde cero, como si viniera del 3D.</summary>
-    public static void Relayout(Circuit.Circuit circuit, Schematic schematic, ComponentCatalog catalog)
+    public static void Relayout(Circuit.Circuit circuit, Schematic schematic, ComponentCatalog catalog, IEnumerable<PinRef>? reveal = null)
     {
         ArgumentNullException.ThrowIfNull(schematic);
         schematic.Symbols.Clear();
         schematic.Wires.Clear();
-        Fill(circuit, schematic, catalog);
+        Fill(circuit, schematic, catalog, reveal: reveal);
     }
 
     /// <summary>Lo que «Ordenar» recoloca: símbolos que pisan (con su etiqueta) a otro anterior y cables que atraviesan un símbolo que se queda.</summary>

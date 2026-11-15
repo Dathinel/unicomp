@@ -290,6 +290,50 @@ public class SchematicReviewTests
     }
 
     [Fact]
+    public void In_a_hand_arranged_schematic_wiring_another_pin_of_a_compact_box_does_not_shift_its_rows_or_retrace_the_wires()
+    {
+        var views = new CircuitViews(StudentTestSupport.ExportedCatalog());
+        var esp = views.AddComponent("ESP32_DevKit_30P");
+        var parts = new[] { views.AddComponent("Resistencia_1k"), views.AddComponent("Resistencia_1k"), views.AddComponent("Resistencia_1k") };
+        views.Connect(P(parts[0], "2"), P(esp, "G32"));
+        views.Connect(P(parts[1], "2"), P(esp, "G33"));
+        Assert.True(views.Schematic.SymbolOf(esp)!.Compact);
+        views.MoveSymbol(parts[2], new Point2(-20, 20));
+        SchematicNets Nets() => new(views.Circuit, views.Catalog);
+        var before = new[] { "G32", "G33" }.Select(pin => Nets().PinPosition(P(esp, pin), views.Schematic)).ToList();
+        var wires = views.Schematic.Wires.Select(w => string.Join(' ', w.Points)).Order().ToList();
+
+        // G25 va antes que G32 y G33 en el catálogo: sin orden fijo las bajaba una fila y sus cables se trazaban de nuevo.
+        views.Connect(P(parts[2], "2"), P(esp, "G25"));
+        Assert.Equal(before, new[] { "G32", "G33" }.Select(pin => Nets().PinPosition(P(esp, pin), views.Schematic)).ToList());
+        Assert.Contains("G25", Nets().Shape(views.Schematic.SymbolOf(esp)!).Pins.Select(p => p.Name));
+        Assert.Equal(wires, views.Schematic.Wires.Where(w => w.WireId != views.Circuit.Wires[^1].Id).Select(w => string.Join(' ', w.Points)).Order().ToList());
+
+        // Sin ningún cable la caja sigue compacta: no salta a sus 30 pines.
+        foreach (var w in views.Circuit.Wires.Select(w => w.Id).ToList()) views.Disconnect(w);
+        Assert.Equal(3, Nets().Shape(views.Schematic.SymbolOf(esp)!).Pins.Count);
+    }
+
+    [Fact]
+    public void The_pin_the_guide_asks_for_shows_on_a_compact_box_and_can_be_wired_from_the_schematic()
+    {
+        // Guía esp32-fc51 montada en el 3D: tras VIN-VCC el ESP32 queda compacto con solo VIN; el paso siguiente pide U1.GND.
+        var editor = new EditorSession(StudentTestSupport.ExportedCatalog());
+        var views = editor.Views;
+        var esp = views.AddComponent("ESP32_DevKit_30P");
+        var sensor = views.AddComponent("FC-51");
+        views.Connect(P(esp, "VIN"), P(sensor, "VCC"));
+        Assert.Equal(["VIN"], new SchematicNets(views.Circuit, views.Catalog).Shape(views.Schematic.SymbolOf(esp)!).Pins.Select(p => p.Name));
+
+        views.Reveal([P(esp, "GND"), P(sensor, "GND")]);
+        Assert.False(views.Schematic.Manual);
+        Assert.Contains(SchematicDrawing.Build(views.Circuit, views.Schematic, views.Catalog).OfType<DrawDot>(), d => d.Owner == esp && d.Pin == "GND");
+        var s = editor.Schematic;
+        Assert.Equal(P(esp, "GND"), s.PinAt(s.PinEnd(P(esp, "GND"))));
+        Assert.Empty(AutoLayoutSchematic.Overlaps(views.Circuit, views.Schematic, views.Catalog).Symbols);
+    }
+
+    [Fact]
     public void Undo_and_redo_of_a_3d_edit_leave_the_schematic_laid_out_as_before()
     {
         var views = new CircuitViews(StudentTestSupport.ExportedCatalog());
