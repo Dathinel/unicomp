@@ -66,6 +66,19 @@ public class SignalGeneratorTests
     }
 
     [Fact]
+    public void El_retardo_de_un_seno_lo_deja_en_su_offset_hasta_entonces_y_asi_sale_en_el_deck()
+    {
+        // 50 Hz con 0,1 s de retardo son cinco periodos enteros: como desfase no hacía nada.
+        var spec = new SignalSpec(SignalShape.Sine, 1, 2, 50, Delay: 0.1);
+        var sine = spec.ToWaveform();
+        Assert.Equal(2, sine.Value(0.005), 9);
+        Assert.Equal(2, sine.Value(0.095), 9);
+        Assert.Equal(3, sine.Value(0.105), 9);
+        Assert.Equal(1, sine.Value(0.115), 9);
+        Assert.Contains("SIN(2 1 50 0.1 0 0)", SpiceExporter.Export(Generador(spec), Catalog).Text, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Piecewise_busca_igual_que_la_interpolacion_lineal_en_una_onda_de_12000_puntos()
     {
         string path = Path.Combine(AppContext.BaseDirectory, "Datos", "estacion", "hall_150kmh.txt");

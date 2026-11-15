@@ -225,7 +225,7 @@ public static partial class SpiceExporter
     {
         switch (w)
         {
-            case Sine s: return $"SIN({F(s.Offset)} {F(s.Amplitude)} {F(s.Frequency)} 0 0 {F(s.PhaseDegrees)})";
+            case Sine s: return $"SIN({F(s.Offset)} {F(s.Amplitude)} {F(s.Frequency)} {F(s.Delay)} 0 {F(s.PhaseDegrees)})";
             // ngspice cambia un flanco de 0 s por el paso de impresión: 1 ns lo deja vertical.
             case Pulse p: return $"PULSE({F(p.Low)} {F(p.High)} {F(p.Delay)} {F(Math.Max(p.Rise, 1e-9))} {F(Math.Max(p.Fall, 1e-9))} {F(p.Width)} {F(p.Period)})";
             case Piecewise pw:

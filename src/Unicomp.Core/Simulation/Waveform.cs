@@ -12,13 +12,15 @@ public sealed class Dc(double value) : Waveform
     public override double Value(double t) => Level;
 }
 
-public sealed class Sine(double amplitude, double frequency, double offset = 0, double phaseDegrees = 0) : Waveform
+/// <summary>Seno como SIN de SPICE: hasta <paramref name="delay"/> reposa en su valor de fase inicial y desde ahí oscila.</summary>
+public sealed class Sine(double amplitude, double frequency, double offset = 0, double phaseDegrees = 0, double delay = 0) : Waveform
 {
     public double Amplitude => amplitude;
     public double Frequency => frequency;
     public double Offset => offset;
     public double PhaseDegrees => phaseDegrees;
-    public override double Value(double t) => offset + amplitude * Math.Sin(2 * Math.PI * frequency * t + phaseDegrees * Math.PI / 180);
+    public double Delay => delay;
+    public override double Value(double t) => offset + amplitude * Math.Sin(2 * Math.PI * frequency * Math.Max(t - delay, 0) + phaseDegrees * Math.PI / 180);
 }
 
 /// <summary>Pulso periódico con flancos lineales, como PULSE de SPICE.</summary>

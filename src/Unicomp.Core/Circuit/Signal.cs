@@ -10,7 +10,7 @@ public enum SignalShape { Dc, Sine, Square, Triangle, Pulse, File }
 /// PULSE y FILE). Dc vale Offset; Sine, Square y Triangle oscilan ±Amplitude en torno a Offset; Pulse va de Offset a Offset + Amplitude;
 /// Duty (0..1) es la parte del periodo en alto de Square y Pulse. File es lineal a trozos con la tabla de <see cref="Table"/>: el texto
 /// de un archivo de dos columnas (tiempo en s, tensión en V), una fila por línea, que viaja dentro de montaje.json;
-/// Delay la retrasa (el circuito reposa en su primer valor hasta entonces).
+/// Delay retrasa cualquier forma (el circuito reposa en su primer valor hasta entonces).
 /// </summary>
 public sealed record SignalSpec(SignalShape Shape, double Amplitude = 0, double Offset = 0, double Frequency = 0, double Duty = 0.5, double Delay = 0, string? Table = null)
 {
@@ -48,7 +48,7 @@ public sealed record SignalSpec(SignalShape Shape, double Amplitude = 0, double 
         double period = 1 / Frequency, duty = Math.Clamp(Duty, 0, 1);
         return Shape switch
         {
-            SignalShape.Sine => new Sine(Amplitude, Frequency, Offset, Delay == 0 ? 0 : -360 * Frequency * Delay),
+            SignalShape.Sine => new Sine(Amplitude, Frequency, Offset, delay: Delay),
             SignalShape.Square => new Pulse(Offset - Amplitude, Offset + Amplitude, period, duty * period, Delay),
             // Sube medio periodo y baja el otro medio, empezando en el valle.
             SignalShape.Triangle => new Pulse(Offset - Amplitude, Offset + Amplitude, period, 0, Delay, period / 2, period / 2),
