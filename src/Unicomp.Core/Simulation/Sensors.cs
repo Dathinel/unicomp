@@ -79,7 +79,8 @@ public sealed class Comparator : Element
 
     internal override void StampMatrix(Stamper s)
     {
-        for (int i = 0; i < _channels.Length; i++) s.Conductance(_channels[i].Out, Nodes[1], Conductance(i));
+        // Ante el óhmetro la salida no tira: el transistor está sin alimentar.
+        for (int i = 0; i < _channels.Length; i++) s.Conductance(_channels[i].Out, Nodes[1], s.Mode == AnalysisMode.Resistance ? Switch.OpenConductance : Conductance(i));
         foreach (var b in _bias) b.StampMatrix(s);
         _quiescent?.StampMatrix(s);
     }

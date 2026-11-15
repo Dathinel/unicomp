@@ -582,8 +582,10 @@ internal sealed class InputBias(int pin, int vcc, double amps)
 
     public void StampMatrix(Stamper s)
     {
-        if (s.V(vcc) - s.V(pin) >= 1) { _ieq = Amps; return; }
         _ieq = 0;
+        // Ante el óhmetro el integrado está sin alimentar: no polariza nada.
+        if (s.Mode == AnalysisMode.Resistance) return;
+        if (s.V(vcc) - s.V(pin) >= 1) { _ieq = Amps; return; }
         s.Conductance(vcc, pin, Amps); // Amps·(Vcc − V)/1 V
     }
 
@@ -591,7 +593,7 @@ internal sealed class InputBias(int pin, int vcc, double amps)
 }
 
 /// <summary>Consumo en reposo de un integrado o módulo: corriente constante de hi a lo por encima de la rodilla y la
-/// resistencia equivalente por debajo (continuo), como el Iq del LDO.</summary>
+/// resistencia equivalente por debajo (continuo), como el Iq del LDO. Ante el óhmetro no existe: sin alimentar no consume.</summary>
 public sealed class QuiescentLoad(int hi, int lo, double amps, double kneeVolts = 0.5) : Element(hi, lo)
 {
     private double _ieq;
@@ -599,8 +601,9 @@ public sealed class QuiescentLoad(int hi, int lo, double amps, double kneeVolts 
 
     internal override void StampMatrix(Stamper s)
     {
-        if (s.V(Nodes[0]) - s.V(Nodes[1]) >= kneeVolts) { _ieq = amps; return; }
         _ieq = 0;
+        if (s.Mode == AnalysisMode.Resistance) return;
+        if (s.V(Nodes[0]) - s.V(Nodes[1]) >= kneeVolts) { _ieq = amps; return; }
         s.Conductance(Nodes[0], Nodes[1], amps / kneeVolts);
     }
 

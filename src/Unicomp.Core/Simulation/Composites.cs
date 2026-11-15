@@ -133,7 +133,8 @@ public sealed class Zener(int cathode, int anode, double volts) : Composite(cath
     }
 }
 
-/// <summary>Motor DC: R + L + fem (Ke·ω) con inercia J, rozamiento B y par de carga. Nodos: positivo, negativo.</summary>
+/// <summary>Motor DC: R + L + fem (Ke·ω) con inercia J, rozamiento B y par de carga. En el punto de operación gira ya en su
+/// régimen (ω = (Ke·I − carga)/B), no bloqueado: la fem es entonces Ke²/B en serie. Nodos: positivo, negativo.</summary>
 public sealed class DcMotor(int positive, int negative, double ohms = 2, double henries = 1e-3, double ke = 0.01, double inertia = 1e-5, double friction = 1e-5)
     : Composite(positive, negative)
 {
@@ -155,11 +156,24 @@ public sealed class DcMotor(int positive, int negative, double ohms = 2, double 
         return [new Resistor(Nodes[0], internalStart, ohms), new Inductor(internalStart, internalStart + 1, henries), _emf];
     }
 
+    internal override void StampMatrix(Stamper s)
+    {
+        if (s.Mode == AnalysisMode.OperatingPoint) _emfLevel.Level = -ke * LoadTorque / friction;
+        base.StampMatrix(s);
+        if (s.Mode == AnalysisMode.OperatingPoint) s.Add(_emf!.Branch, _emf.Branch, -ke * ke / friction);
+    }
+
     internal override void Accept(Stamper s)
     {
         base.Accept(s);
         Current = _emf!.Current;
         Power = (s.V(Nodes[0]) - s.V(Nodes[1])) * Current;
+        if (s.Mode == AnalysisMode.OperatingPoint)
+        {
+            Speed = (Torque - LoadTorque) / friction;
+            _emfLevel.Level = ke * Speed;
+            return;
+        }
         // shortcut: la mecánica va con Euler hacia atrás aunque el circuito use trapezoidal; cambiar si se ve rizado en ω.
         double dt = s.Dt;
         Speed = (Speed + dt / inertia * (Torque - LoadTorque)) / (1 + dt * friction / inertia);

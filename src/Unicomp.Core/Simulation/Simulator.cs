@@ -131,11 +131,17 @@ public sealed class Simulator
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(dt);
         _s.Mode = AnalysisMode.Transient;
         _allConverged = true;
+        StepIterations = 0;
         Step(dt, 0);
         Converged = _allConverged;
     }
 
     private bool _allConverged;
+
+    /// <summary>Vueltas de Newton que puede gastar un Step entre todos sus tramos; pasado ese tope los tramos que queden se dan por no convergidos sin intentarlo, para que un circuito sin solución no retenga el hilo.</summary>
+    public int MaxStepIterations { get; set; } = 4000;
+    /// <summary>Vueltas de Newton gastadas en el último Step.</summary>
+    public int StepIterations { get; private set; }
 
     /// <summary>Cuántas veces se puede partir por la mitad un paso que no converge (0 = paso fijo estricto).</summary>
     public int MaxSubdivisions { get; set; } = 6;
@@ -246,13 +252,15 @@ public sealed class Simulator
             return;
         }
 
-        _s.X.CopyTo(_entry, 0);
         LastIterations = 0;
+        if (StepIterations > MaxStepIterations) { Converged = false; return; }
+        _s.X.CopyTo(_entry, 0);
         if (!Newton(0, MaxIterations) && !_singular && !Continuation())
         {
             _entry.CopyTo(_s.X, 0);
             Converged = false;
         }
+        StepIterations += LastIterations;
         // Los sellos y el estado de los elementos quedan en la solución final.
         Stamp(null, 0);
         MatrixDirty = true;
@@ -287,11 +295,13 @@ public sealed class Simulator
         Converged = false;
         int voltages = _externalNodes - 1 + _internalNodes;
         var x = _work;
-        int budget = maxIterations;
+        int budget = maxIterations, travel = maxIterations;
         for (int it = 0; it < budget; it++)
         {
             LastIterations++;
             Stamp(null, hold);
+            // Las vueltas recortadas son el viaje hasta la fuente más lejana: caben las que hagan falta para llegar a ella.
+            if (it == 0) for (int k = voltages; k < size; k++) travel = Math.Max(travel, (int)Math.Min(Math.Abs(_s.Rhs[k]) / MaxVoltageStep, 1e6));
             bool limited = AnyLimited();
             if (!_lu!.Factor(_s.Matrix)) { Singular(); return false; }
             _s.Rhs.CopyTo(x, 0);
@@ -313,7 +323,7 @@ public sealed class Simulator
             }
             if (maxDelta < Tolerance && !limited) { Converged = true; return true; }
             // Una vuelta recortada solo acerca los nodos a una fuente lejana (1000 V a 10 V por vuelta): no gasta presupuesto, hasta doblarlo.
-            if (clamped && budget < 2 * maxIterations) budget++;
+            if (clamped && budget < maxIterations + travel) budget++;
         }
         return false;
     }
