@@ -1,0 +1,129 @@
+using System.Globalization;
+using System.Text;
+using Unicomp.Core.Fabrication;
+
+namespace Unicomp.Core.Mechanics;
+
+/// <summary>Línea de la lista de materiales de la mecánica: qué, cuántos, detalle de compra y masa total en g (null = sin dato).</summary>
+public sealed record MechBomLine(string Group, string Name, int Quantity, string Detail, double? MassGrams);
+
+/// <summary>
+/// Lista de materiales de la mecánica (diseno-mecanica.md §8): láminas por material y espesor (área neta y cuántas hojas de láser, o el
+/// área para cortar a mano), perfiles por largo y comerciales por referencia; masa por pieza y del conjunto.
+/// </summary>
+public static class MechanicsBom
+{
+    private static readonly CultureInfo Es = CultureInfo.GetCultureInfo("es-CO");
+
+    public static List<MechBomLine> Build(MechanicsModel model, MaterialLibrary materials, CommercialLibrary commercials)
+    {
+        ArgumentNullException.ThrowIfNull(model);
+        ArgumentNullException.ThrowIfNull(materials);
+        ArgumentNullException.ThrowIfNull(commercials);
+        var lib = materials.With(model.Materials);
+        var lines = new List<MechBomLine>();
+        var laser = new FabricationExport(model, materials, commercials).LaserBatches().ToDictionary(b => (b.MaterialId, b.Thickness), b => b.Sheets.Count);
+        foreach (var g in model.Parts.Where(p => p.Kind == PartKind.Sheet && p.MaterialId is not null && p.Profile is not null)
+                     .GroupBy(p => (p.MaterialId!, p.NominalThickness, p.Process)).OrderBy(g => g.Key.Item1, StringComparer.Ordinal))
+        {
+            var mat = lib.Find(g.Key.Item1);
+            double area = g.Sum(p => NetArea(model, p) * p.Quantity);
+            double? mass = mat is null ? null : g.Sum(p => SheetMass(model, p, mat) * p.Quantity);
+            string buy = g.Key.Process == Process.Laser && laser.TryGetValue((g.Key.Item1, g.Key.NominalThickness), out int n)
+                ? string.Create(Es, $"{n} hoja{(n == 1 ? "" : "s")} de 600 × 400 para láser; {area / 1e6:0.###} m² de piezas")
+                : string.Create(Es, $"{area / 1e6:0.###} m² de piezas para cortar a mano");
+            lines.Add(new MechBomLine("Láminas", string.Create(Es, $"{mat?.Name ?? g.Key.Item1} de {g.Key.NominalThickness:0.##} mm"), g.Sum(p => p.Quantity), buy, mass));
+        }
+
+        foreach (var g in model.Parts.Where(p => p.Kind == PartKind.Stock).GroupBy(p => p.DefinitionId ?? p.Name).OrderBy(g => g.Key, StringComparer.Ordinal))
+        {
+            var first = g.First();
+            var prof = commercials.Profiles.FirstOrDefault(x => x.Id == first.DefinitionId);
+            var mat = lib.Find(first.MaterialId ?? prof?.MaterialId ?? "");
+            double? mass = mat is null ? null : g.Sum(p => StockArea(p, prof) * p.Length * p.Quantity * mat.Density * 1e-6);
+            string lengths = string.Join(", ", g.Select(p => string.Create(Es, $"{p.Quantity} × {p.Length:0} mm")));
+            lines.Add(new MechBomLine("Perfiles", prof?.Name ?? first.Name, g.Sum(p => p.Quantity), lengths + string.Create(Es, $" ({g.Sum(p => p.Length * p.Quantity):0} mm en total)"), mass));
+        }
+
+        foreach (var g in model.Parts.Where(p => p.Kind == PartKind.Commercial && p.DefinitionId is not null).GroupBy(p => p.DefinitionId!).OrderBy(g => g.Key, StringComparer.Ordinal))
+        {
+            int qty = g.Sum(p => p.Quantity);
+            double? each = CommercialMass(commercials, g.Key);
+            lines.Add(new MechBomLine("Comerciales", Designation(commercials, g.Key), qty, g.Key, each * qty));
+        }
+
+        foreach (var p in model.Parts.Where(p => p.Process == Process.Bought && p.Kind == PartKind.Sheet))
+            lines.Add(new MechBomLine("Objetos de uso", p.Name, p.Quantity, p.Notes, null));
+        return lines;
+    }
+
+    public static double? TotalMass(IEnumerable<MechBomLine> lines) => lines.Where(l => l.MassGrams is not null).Sum(l => l.MassGrams);
+
+    /// <summary>Área neta (exteriores menos agujeros) del perfil en mm².</summary>
+    public static double NetArea(MechanicsModel model, MechPart part)
+    {
+        ArgumentNullException.ThrowIfNull(part);
+        if (part.Profile is not { } profile) return 0;
+        var d = profile.Evaluate(StrengthChecks.Variables(model, part));
+        return SheetImport.Group(d, 0).Sum(p => p.Area);
+    }
+
+    private static double SheetMass(MechanicsModel model, MechPart part, Material mat) => NetArea(model, part) * StrengthChecks.RealThickness(model, part) * mat.Density * 1e-6;
+
+    private static double StockArea(MechPart p, StockProfile? prof) =>
+        p.Section is { } s ? SectionProperties.Of(s).A : prof is null ? 0 : prof.Shape == ProfileShape.Rod ? SectionProperties.Rod(prof.Outer).A : SectionProperties.Tube(prof.Outer, prof.Wall).A;
+
+    /// <summary>Masa de un comercial en g: la de la tabla (rodamientos e imanes) o la del volumen en acero (tornillería).</summary>
+    public static double? CommercialMass(CommercialLibrary c, string id)
+    {
+        ArgumentNullException.ThrowIfNull(c);
+        ArgumentNullException.ThrowIfNull(id);
+        if (c.Bearings.FirstOrDefault(b => b.Designation == id) is { } b) return b.MassGrams;
+        if (c.Magnets.Discs.FirstOrDefault(d => d.Designation == id) is { } d) return d.MassGrams;
+        const double steel = 7.85e-3; // g/mm³
+        var parts = id.Split('-');
+        if (parts.Length < 2) return null;
+        string code = parts[0], size = parts[1].Split('x')[0];
+        var thread = c.Threads.Rows.FirstOrDefault(r => r.Size == size);
+        if (thread is null) return null;
+        if (code == CommercialLibrary.Code(c.Nuts.Standard) && c.Nuts.Sizes.FirstOrDefault(n => n.Size == size) is { } nut)
+            return (HexArea(nut.Key) - Math.PI / 4 * thread.D * thread.D) * nut.Height * steel;
+        if (code == CommercialLibrary.Code(c.Washers.Standard) && c.Washers.Sizes.FirstOrDefault(w => w.Size == size) is { } w)
+            return Math.PI / 4 * (w.Outer * w.Outer - w.Inner * w.Inner) * w.Thickness * steel;
+        var series = c.Bolts.FirstOrDefault(s => CommercialLibrary.Code(s.Standard) == code);
+        if (series?.Sizes.FirstOrDefault(s => s.Size == size) is not { } bolt || parts[1].Split('x').Length < 2) return null;
+        double length = double.Parse(parts[1].Split('x')[1], CultureInfo.InvariantCulture);
+        double head = series.Head == BoltHead.Hex ? HexArea(bolt.Key) : Math.PI / 4 * Math.Pow(bolt.HeadDiameter ?? bolt.Key, 2);
+        return (head * bolt.HeadHeight + Math.PI / 4 * thread.D * thread.D * length) * steel;
+    }
+
+    private static double HexArea(double key) => Math.Sqrt(3) / 2 * key * key;
+
+    /// <summary>Designación de compra: «Tornillo DIN 933 M8 × 60, 8.8», «Tuerca DIN 934 M8», «Rodamiento 608-2Z»…</summary>
+    public static string Designation(CommercialLibrary c, string id)
+    {
+        ArgumentNullException.ThrowIfNull(c);
+        ArgumentNullException.ThrowIfNull(id);
+        if (c.Bearings.Any(b => b.Designation == id)) return $"Rodamiento rígido de bolas {id}";
+        if (c.Magnets.Discs.FirstOrDefault(d => d.Designation == id) is { } m) return string.Create(Es, $"Imán de neodimio Ø {m.Diameter:0} × {m.Height:0} {m.Grade} ({id})");
+        var parts = id.Split('-');
+        if (parts.Length < 2) return id;
+        string code = parts[0], size = parts[1];
+        if (code == CommercialLibrary.Code(c.Nuts.Standard)) return $"Tuerca {c.Nuts.Standard} {size}";
+        if (code == CommercialLibrary.Code(c.Washers.Standard)) return $"Arandela {c.Washers.Standard} {size}";
+        if (c.Bolts.FirstOrDefault(s => CommercialLibrary.Code(s.Standard) == code) is { } series)
+            return $"Tornillo {series.Standard} {size.Replace("x", " × ", StringComparison.Ordinal)}, {series.MaterialId.Replace("acero-", "", StringComparison.Ordinal)}";
+        return id;
+    }
+
+    /// <summary>CSV con punto y coma, como la lista de la electrónica.</summary>
+    public static string Csv(IEnumerable<MechBomLine> lines)
+    {
+        ArgumentNullException.ThrowIfNull(lines);
+        var sb = new StringBuilder("Grupo;Pieza;Cantidad;Detalle;Masa (g)\n");
+        foreach (var l in lines)
+            sb.Append(Serialization.MeasurementsCsv.Field(l.Group)).Append(';').Append(Serialization.MeasurementsCsv.Field(l.Name)).Append(';').Append(l.Quantity.ToString(CultureInfo.InvariantCulture))
+              .Append(';').Append(Serialization.MeasurementsCsv.Field(l.Detail)).Append(';').Append(l.MassGrams?.ToString("0.#", Es) ?? "").Append('\n');
+        return sb.ToString();
+    }
+}

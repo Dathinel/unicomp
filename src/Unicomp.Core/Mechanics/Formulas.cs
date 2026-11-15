@@ -1,0 +1,111 @@
+namespace Unicomp.Core.Mechanics;
+
+/// <summary>Propiedades de una sección en mm: área, segundo momento, módulo resistente (I/c), momento polar y radio exterior.</summary>
+public readonly record struct SectionProperties(double A, double I, double Z, double J, double C)
+{
+    public static SectionProperties Rod(double d) => Tube(d, d / 2);
+
+    /// <summary>Tubo de diámetro exterior D y pared e (e = D/2 es macizo).</summary>
+    public static SectionProperties Tube(double d, double wall)
+    {
+        double di = Math.Max(0, d - 2 * wall);
+        double a = Math.PI / 4 * (d * d - di * di), i = Math.PI / 64 * (Math.Pow(d, 4) - Math.Pow(di, 4));
+        return new SectionProperties(a, i, i / (d / 2), 2 * i, d / 2);
+    }
+
+    public static SectionProperties Rect(double b, double h) => new(b * h, b * h * h * h / 12, b * h * h / 6, b * h * (b * b + h * h) / 12, h / 2);
+
+    public static SectionProperties Of(StockSection s)
+    {
+        ArgumentNullException.ThrowIfNull(s);
+        return s.Shape switch
+        {
+            SectionShape.Tube => Tube(s.D, s.Wall),
+            SectionShape.Rod => Rod(s.D),
+            SectionShape.Rect => Rect(s.B, s.H),
+            _ => RectTube(s.B, s.H, s.Wall),
+        };
+    }
+
+    private static SectionProperties RectTube(double b, double h, double t)
+    {
+        double i = (b * h * h * h - (b - 2 * t) * Math.Pow(h - 2 * t, 3)) / 12;
+        return new SectionProperties(b * h - (b - 2 * t) * (h - 2 * t), i, i / (h / 2), 0, h / 2);
+    }
+}
+
+/// <summary>
+/// Fórmulas del nivel 1 (diseno-mecanica.md §5.1). Unidades coherentes: N, mm y MPa (N/mm²); viento en m/s y Pa.
+/// Cada una con su caso de libro en <c>StrengthBookTests</c>.
+/// </summary>
+public static class Formulas
+{
+    /// <summary>Densidad del aire en Bogotá (2600 m), kg/m³.</summary>
+    public const double AirDensityBogota = 0.95;
+
+    public const double Gravity = 9.80665;
+
+    /// <summary>F = ½ρv²·Cd·A, con A en mm² y el resultado en N.</summary>
+    public static double WindForce(double speed, double cd, double areaMm2, double rho = AirDensityBogota) => 0.5 * rho * speed * speed * cd * areaMm2 * 1e-6;
+
+    public static double Stress(double force, double area) => force / area;
+
+    public static double AxialElongation(double force, double length, double e, double area) => force * length / (e * area);
+
+    /// <summary>Voladizo con carga P en la punta: momento en el empotramiento y flecha PL³/3EI.</summary>
+    public static (double M, double Deflection) CantileverTipLoad(double p, double l, double e, double i) => (p * l, p * l * l * l / (3 * e * i));
+
+    /// <summary>Voladizo con carga repartida w (N/mm): M = wL²/2 y flecha wL⁴/8EI.</summary>
+    public static (double M, double Deflection) CantileverUniform(double w, double l, double e, double i) => (w * l * l / 2, w * Math.Pow(l, 4) / (8 * e * i));
+
+    /// <summary>Flecha en la punta de un voladizo de largo L por una carga P a una distancia a del empotramiento: P a²(3L − a)/6EI.</summary>
+    public static double CantileverPointDeflection(double p, double a, double l, double e, double i) => p * a * a * (3 * l - a) / (6 * e * i);
+
+    /// <summary>Apoyada con carga central: M = PL/4 y flecha PL³/48EI.</summary>
+    public static (double M, double Deflection) SimpleCentral(double p, double l, double e, double i) => (p * l / 4, p * l * l * l / (48 * e * i));
+
+    /// <summary>Apoyada con carga repartida: M = wL²/8 y flecha 5wL⁴/384EI.</summary>
+    public static (double M, double Deflection) SimpleUniform(double w, double l, double e, double i) => (w * l * l / 8, 5 * w * Math.Pow(l, 4) / (384 * e * i));
+
+    /// <summary>Viga continua de dos tramos iguales con carga repartida (tres momentos): reacciones en los extremos 3wL/8 y en el centro 5wL/4.</summary>
+    public static (double End, double Center) TwoSpanUniformReactions(double w, double l) => (3 * w * l / 8, 5 * w * l / 4);
+
+    public static double BendingStress(double m, double z) => m / z;
+
+    /// <summary>Euler: Pcr = π²EI/(KL)²; K = 2 libre en la punta, 1 articulada, 0,7 empotrada-articulada, 0,5 empotrada.</summary>
+    public static double EulerLoad(double e, double i, double k, double l) => Math.PI * Math.PI * e * i / Math.Pow(k * l, 2);
+
+    /// <summary>Columna corta (Johnson) si KL/r es menor que la esbeltez de transición √(2π²E/Sy); si no, Euler.</summary>
+    public static double CriticalLoad(double e, double sy, double a, double i, double k, double l)
+    {
+        double r = Math.Sqrt(i / a), slender = k * l / r, transition = Math.Sqrt(2 * Math.PI * Math.PI * e / sy);
+        return slender >= transition ? EulerLoad(e, i, k, l) : a * (sy - sy * sy / (4 * Math.PI * Math.PI * e) * slender * slender);
+    }
+
+    /// <summary>Torsión de eje redondo o tubo: τ = T·r/J y θ = TL/(GJ) en radianes.</summary>
+    public static (double Tau, double Theta) Torsion(double torque, double r, double j, double g, double l) => (torque * r / j, torque * l / (g * j));
+
+    /// <summary>Placa cuadrada apoyada en los cuatro bordes con presión q (Roark, a/b = 1, ν = 0,3): w = 0,0444·q·b⁴/(E t³) y σ = 0,2874·q·b²/t².</summary>
+    public static (double Deflection, double Stress) SquarePlateSimplySupported(double q, double b, double e, double t) =>
+        (0.0444 * q * Math.Pow(b, 4) / (e * t * t * t), 0.2874 * q * b * b / (t * t));
+
+    /// <summary>Aplastamiento en agujero: σb = F/(d·t).</summary>
+    public static double BearingPressure(double f, double d, double t) => f / (d * t);
+
+    /// <summary>Desgarre al borde: τ = F/(2·e·t).</summary>
+    public static double EdgeTear(double f, double edge, double t) => f / (2 * edge * t);
+
+    /// <summary>Cortante en tornillos: τ = F/(n·As).</summary>
+    public static double BoltShear(double f, int n, double stressArea) => f / (n * stressArea);
+
+    /// <summary>Rodamiento: factor estático s0 = C0/P0 y vida L10 = (C/P)³ en millones de vueltas.</summary>
+    public static (double S0, double L10) BallBearing(double c, double c0, double p0, double p) => (c0 / p0, Math.Pow(c / p, 3));
+
+    /// <summary>Vida en horas a n r/min.</summary>
+    public static double LifeHours(double l10, double rpm) => l10 * 1e6 / (60 * rpm);
+
+    /// <summary>Anemómetro de cazoletas: r/min = 60·v/(2π·r·K), con v en m/s, r en m y K el factor del anemómetro (CALCULOS.md §6.2).</summary>
+    public static double CupAnemometerRpm(double speed, double radius, double k) => 60 * speed / (2 * Math.PI * radius * k);
+
+    public static double KmhToMs(double kmh) => kmh / 3.6;
+}
