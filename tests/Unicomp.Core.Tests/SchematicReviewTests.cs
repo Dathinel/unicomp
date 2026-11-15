@@ -263,6 +263,16 @@ public class SchematicReviewTests
     }
 
     [Fact]
+    public void The_unused_channel_of_a_dual_op_amp_goes_below_the_signal_blocks_not_inside_one()
+    {
+        var (circuit, schematic, nets) = Station();
+        // U2:B tiene la 5 a masa, la 6 a 3V3 y la 7 al aire: no es una etapa del circuito.
+        var unused = nets.Boxes(schematic.SymbolOf("U2", 1)!).Body;
+        var wired = circuit.Wires.Where(w => !nets.IsPort(w)).SelectMany(w => new[] { w.A.Component, w.B.Component }).ToHashSet();
+        Assert.All(schematic.Symbols.Where(s => wired.Contains(s.Reference) && !(s.Reference == "U2" && s.Unit == 1)), s => Assert.True(nets.Boxes(s).Body.Max.Y <= unused.Min.Y, $"{s.Reference}:{s.Unit} queda por debajo de U2:B"));
+    }
+
+    [Fact]
     public void Undo_and_redo_of_a_3d_edit_leave_the_schematic_laid_out_as_before()
     {
         var views = new CircuitViews(StudentTestSupport.ExportedCatalog());

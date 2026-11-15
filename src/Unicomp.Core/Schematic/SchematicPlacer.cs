@@ -387,17 +387,16 @@ internal static class SchematicPlacer
                     if (Put(template with { Position = new Point2(x, y) })) return;
         }
 
-        /// <summary>Símbolo sin señales (condensador de desacoplo, canal sin usar, fuente que alimenta por símbolos): junto a su otro canal o a la pieza con la que comparte alimentación; si no, abajo a la izquierda.</summary>
+        /// <summary>Símbolo sin señales (condensador de desacoplo, canal sin usar, fuente que alimenta por símbolos): junto a la pieza con la que comparte alimentación; si no, abajo a la izquierda.</summary>
         private void PlaceLoose(Unit u)
         {
             var template = Template(u);
-            var sibling = _placed.FirstOrDefault(s => s.Symbol.Reference == u.Reference);
             var rails = _pins[u].Select(p => new PinRef(u.Reference, p)).Where(p => _nets.PortOf(p)?.Kind == PortKind.Power).Select(_nets.NetOf).ToHashSet();
-            // Una fuente no se arrima a nadie: va a la esquina, fuera del camino de los cables.
-            if (SymbolShapes.KindOf(_defs[u]) == SymbolKind.Source) rails.Clear();
-            var partner = sibling ?? _placed.Where(s => s.Pins.Any(p => rails.Contains(p.Net)))
+            // Una fuente no se arrima a nadie: va a la esquina, fuera del camino de los cables. Tampoco el canal sin usar de un operacional doble: junto a su hermano o a otra pieza parecería una etapa más.
+            if (SymbolShapes.KindOf(_defs[u]) == SymbolKind.Source || SymbolShapes.Units(_defs[u]) > 1) rails.Clear();
+            var partner = _placed.Where(s => s.Pins.Any(p => rails.Contains(p.Net)))
                 .OrderBy(s => _defs[new Unit(s.Symbol.Reference, s.Symbol.Unit)].Electrical.Model == ElectricalModel.Microcontroller || s.Pins.Count <= 2 ? 1 : 0).FirstOrDefault();
-            var from = partner is not null ? new Point2(partner.Symbol.Position.X + (sibling is null ? 3 : 0), partner.Symbol.Position.Y + (sibling is null ? -3 : 5))
+            var from = partner is not null ? new Point2(partner.Symbol.Position.X + 3, partner.Symbol.Position.Y - 3)
                 : new Point2(_placed.Count == 0 ? 0 : _placed.Min(s => s.Symbol.Position.X), _placed.Count == 0 ? 0 : MathF.Ceiling(Bottom()) + 1);
             Put(template with { Position = Spiral(new Point2(MathF.Round(from.X), MathF.Round(from.Y)), p => IsFree(SlotOf(_nets, template with { Position = p }), _placed, _schematic)) });
         }
