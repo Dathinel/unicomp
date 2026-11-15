@@ -3,13 +3,15 @@
 # fusionando el modelo electrico escrito a mano en build\electrico.json. Se corre con Blender en lote:
 #   "C:\Program Files\Blender Foundation\Blender 5.1\blender.exe" -b --python build\exportar-biblioteca.py
 #       [-- --solo FC-51 Resistencia_axial] [--salida D:\otra\carpeta]
-# Excluye mecanica/* y slider_capacitivo (montajes de laboratorio, no componentes). Al final imprime cifras.
-import bpy, json, os, re, sys, time
+# Excluye slider_capacitivo (montaje de laboratorio). Las piezas de mecanica/* salen a dist\biblioteca\mecanica\<grupo> con un
+# bloque mechanical (diseno-mecanica.md §2.1), y build\materiales.json y build\comerciales.json se copian tal cual. Al final imprime cifras.
+import bpy, json, os, re, shutil, sys, time
 
 RAIZ_BIB = r"D:\cosas uni\Modelado 3D\componentes"
 SALIDA = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "dist", "biblioteca"))
 PROPS_ESTANDAR = {"descripcion", "medidas_mm", "min_mm", "fuente", "pines", "plantilla", "id_defecto", "opciones"}
 ELECTRICO = os.path.join(os.path.dirname(os.path.abspath(__file__)), "electrico.json")
+TABLAS_MECANICAS = ("materiales.json", "comerciales.json")
 TIPO_PIN = {"macho": "Male", "hembra": "Female", "pata": "Leg", "borne": "Terminal", "borne_din": "Terminal", "jst": "Jst", "pad": "Pad",
             "cable": "Wire", "usb": "Usb", "jack": "Jack"}
 PREFIJO = {"Resistor": "R", "Capacitor": "C", "Inductor": "L", "Supply": "V", "Diode": "D", "Led": "D", "Bjt": "Q", "Mosfet": "Q",
@@ -154,6 +156,19 @@ def usa_texturas(cc):
                if m and m.use_nodes for n in m.node_tree.nodes)
 
 
+def mecanica_de(categoria, el):
+    """Bloque mechanical: las piezas de mecanica/<grupo> son Fabricated de la familia <grupo>; las demas, Body con la masa de electrico.json."""
+    if categoria.startswith("mecanica"):
+        m = {"kind": "Fabricated", "family": categoria.split("/", 1)[1] if "/" in categoria else "mecanica"}
+    elif el.get("massGrams") is not None:
+        m = {"kind": "Body"}
+    else:
+        return None
+    for campo in ("massGrams", "massSource"):
+        if el.get(campo) is not None: m[campo] = el[campo]
+    return m
+
+
 def exportar_coleccion(comp, nombre_col, categoria, ajustes, electrico):
     cc = bpy.data.collections.get(nombre_col)
     if cc is None: print("  SIN COLECCION", nombre_col); return None
@@ -189,7 +204,7 @@ def exportar_coleccion(comp, nombre_col, categoria, ajustes, electrico):
         valor = valor_del_id(nombre_col)
         if valor is None: print("  SIN VALOR", nombre_col)
     entrada = {"id": nombre_col, "name": nombre_col.replace("_", " "), "category": categoria,
-               "referencePrefix": el.get("prefix", PREFIJO.get(modelo, "U")), "pins": pines,
+               "referencePrefix": el.get("prefix", "P" if categoria.startswith("mecanica") else PREFIJO.get(modelo, "U")), "pins": pines,
                "electrical": {"model": modelo, "value": valor or 0, "maxVoltage": el.get("maxVoltage", 0),
                               "maxCurrent": el.get("maxCurrent", 0), "polarized": el.get("polarized", False),
                               "pnp": el.get("pnp", False), "zener": el.get("zener", False)},
@@ -206,6 +221,8 @@ def exportar_coleccion(comp, nombre_col, categoria, ajustes, electrico):
     # behavior, params (numeros del modelo de esa pieza) y sensor (magnitud que se cambia simulando) solo salen si la pieza los trae.
     for campo in ("behavior", "params", "sensor"):
         if el.get(campo) is not None: entrada["electrical"][campo] = el[campo]
+    mecanico = mecanica_de(categoria, el)
+    if mecanico: entrada["mechanical"] = mecanico
     print(f"  {nombre_col}: {len(cc.all_objects)} objetos, {len(pines)} pines, {modelo}, {entrada['bytes'] // 1024} KB, {time.time() - t:.1f} s")
     return entrada
 
@@ -219,7 +236,7 @@ def main():
     entradas = []
     for comp in indice["componentes"]:
         categoria = comp["categoria"]
-        if categoria.startswith(("mecanica", "slider_capacitivo")) or (solo and comp["nombre"] not in solo): continue
+        if categoria.startswith("slider_capacitivo") or (solo and comp["nombre"] not in solo): continue
         print(comp["archivo"])
         bpy.ops.wm.open_mainfile(filepath=os.path.join(RAIZ_BIB, comp["archivo"]))
         ajustes = ajustes_de(categoria)
@@ -227,7 +244,9 @@ def main():
             e = exportar_coleccion(comp, nombre_col, categoria, ajustes, electrico)
             if e: entradas.append(e)
     os.makedirs(SALIDA, exist_ok=True)
-    catalogo = {"version": 2, "generated": time.strftime("%Y-%m-%d %H:%M"), "origin": "Blender " + bpy.app.version_string,
+    for tabla in TABLAS_MECANICAS:
+        shutil.copyfile(os.path.join(os.path.dirname(ELECTRICO), tabla), os.path.join(SALIDA, tabla))
+    catalogo = {"version": 3, "generated": time.strftime("%Y-%m-%d %H:%M"), "origin": "Blender " + bpy.app.version_string,
                 "components": entradas}
     with open(os.path.join(SALIDA, "catalogo.json"), "w", encoding="utf-8") as f:
         json.dump(catalogo, f, ensure_ascii=False, indent=1)
