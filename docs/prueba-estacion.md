@@ -89,3 +89,7 @@ Ramas `estacion/*` en worktrees `D:\Programas de uso libre\uc-*`; cada una con s
 | `Header_macho_1x2`, `Header_macho_1x4` | `1`..`n` |
 | `Iman_N50_5x3`, `Rotor_anemometro`, `Mastil_estacion` | Sin pines |
 | `Motor_DC_130_helice` | `M+`, `M-` |
+
+## Datos por confirmar con la pieza en la mano
+
+- **AHT20+BMP280:** en internet las fichas dan 15 × 15 a 16 × 16,5 × 3 mm (el modelo se hizo de 16 × 12: corregir el ancho). Ninguna página consultada el 15-nov enseña el orden físico de los pines; dos listas de cableado los enumeran SCL, GND, SDA, VDD, que leído al revés es VDD-SDA-GND-SCL, pero es un indicio, no una prueba. El modelo sigue en VDD-GND-SDA-SCL hasta ver la serigrafía.

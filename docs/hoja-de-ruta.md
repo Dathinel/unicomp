@@ -1,0 +1,42 @@
+# Hoja de ruta: Unicomp para sacar un proyecto universitario entero (Daniel, 15-nov-2026)
+
+La idea de Unicomp, en palabras de Daniel: **que un universitario saque su proyecto usando solo una app**: electrónica, mecánica, materiales, planos e informe. Esto son ideas apuntadas para armarlas con el tiempo; no hay fechas. Lo que se vaya haciendo pasa a `plan.md` y `CHANGELOG.md`.
+
+## Proyectos de prueba (cada uno es una «prueba de fuego» como la de la estación)
+
+| Orden | Proyecto | Dónde está | Qué pone a prueba |
+|---|---|---|---|
+| 1 | Estación meteorológica (Sensores, guía 8) | `D:\cosas uni\Sensores\estacion_meteorologica` | En curso: `prueba-estacion.md` |
+| 2 | Organizador de monedas (Micros) | Por ubicar en `D:\cosas uni\Micros` | Mecánica con piezas impresas o cortadas, actuadores, sensores de paso, micro |
+| 3 | Proyecto de Sensores teoría: electrodos y guantes (ECG, humedad de la piel/GSR, temperatura) | `D:\cosas uni\Sensores\Proyecto Final Sensores` (`Canal1_ECG…`, `Canal2_GSR_Piel`, `Canal3_Temperatura_DS18B20`) | Amplificador de instrumentación, señales pequeñas, filtros, electrodos |
+
+## Ideas
+
+### Informe
+- Exportar el informe con el formato de la skill de informes de Física (IEEE a dos columnas, Word), **sin logo de la universidad ni datos personales**: resumen, marco, montaje, tabla de conexiones, esperado frente a medido, gráficas, conclusiones y bibliografía.
+
+### Mecánica y materiales
+- Saber de qué es cada pieza: madera (MDF, triplex), metal (acero, aluminio), plásticos de impresión 3D (PLA, PETG, ABS), acrílico, cartón, y piezas comerciales (rodamientos, tornillos, tuercas, arandelas, imanes, ejes, resortes). Modelarlas en 3D como el resto de la biblioteca.
+- Propiedades de cada material (densidad, módulo, límite elástico, resistencia a tracción y flexión; en impresión 3D, según relleno y orientación) con sus fuentes.
+- Ecuaciones de esfuerzo por pieza: tracción, compresión, flexión, cortante, torsión, pandeo, aplastamiento en uniones, factor de seguridad. Un análisis de capacidades «a lo SolidWorks» con motor propio: cargas y apoyos, esfuerzo y deformación, y dónde falla la pieza y por qué.
+- Buscar siempre lo comercial: tornillería métrica, imanes, arandelas, rodamientos por referencia (608, 623…), perfiles y láminas en los espesores que se consiguen.
+
+### Fabricación
+- Sacar cada pieza en el formato de su proceso: STL/3MF para impresión 3D, SVG/DXF para corte láser y corte de madera, plantillas 1:1 en PDF para cortar a mano.
+- Planos lo bastante pulidos para mandarlos a hacer a una empresa: vistas, cotas, tolerancias, material, acabado, cantidad y cajetín, por pieza suelta y de conjunto (explosionado con lista de materiales), siguiendo las Normas Técnicas Colombianas de dibujo técnico (NTC, equivalentes a ISO). Antes de exportar, la app pregunta lo que falte: material, espesor, tolerancias, acabado.
+
+### Alternativas y cambios en cadena
+- Buscar varias opciones para un componente o material y cambiarlo de una vez en todo el proyecto: lista de materiales, planos, simulación e informe se actualizan solos.
+
+### Nunca dejar pasar un error
+- No se exporta a fabricación una pieza que no aguanta su carga: se indica dónde falla y por qué.
+- Un corto en la simulación se señala en el sitio exacto (qué red, entre qué pines) y la simulación se detiene ahí en vez de seguir con datos falsos.
+
+## Orden propuesto (a confirmar con Daniel)
+
+1. Cerrar la estación (rondas 1 a 3 de `prueba-estacion.md`).
+2. Corto localizado y simulación detenida; informe con formato IEEE.
+3. Biblioteca mecánica y de materiales, con exportación a STL, SVG y DXF (el proyecto de la estación ya trae mecánica en cartón y MDF para ensayarlo).
+4. Esfuerzos por ecuaciones de resistencia de materiales; después, análisis por elementos.
+5. Planos con norma NTC.
+6. Pruebas de fuego 2 y 3.
