@@ -46,7 +46,7 @@ public class MouseReviewRegressionTests
             var box = AutoPlace3D.BoxOf(Exported.Get(source.DefinitionId), placement)!.Value;
             Assert.Null(placement.Anchor);
             Assert.Equal(i * 90, placement.RotationDegrees);
-            Assert.Equal(0, box.Min.Y, 6);
+            Assert.Equal(-Breadboard.SurfaceHeight, box.Min.Y, 6);
             Assert.False(OverlapsFloor(board, box));
             Assert.All(placed, other => Assert.False(OverlapsFloor(other, box)));
             placed.Add(box);
@@ -73,7 +73,7 @@ public class MouseReviewRegressionTests
         var placement = views.Layout.PlacementOf(reference)!;
         var box = AutoPlace3D.BoxOf(module, placement)!.Value;
         Assert.Null(placement.Anchor);
-        Assert.Equal(0, box.Min.Y, 6);
+        Assert.Equal(-Breadboard.SurfaceHeight, box.Min.Y, 6);
         Assert.False(OverlapsFloor(Exported.Get("Protoboard_830").Bounds!.Value, box));
         Assert.False(OverlapsFloor(AutoPlace3D.BoxOf(catalog.Get("Fuente_12V_5A"), views.Layout.Placements[0])!.Value, box));
     }

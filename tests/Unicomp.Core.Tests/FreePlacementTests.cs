@@ -195,7 +195,7 @@ public class FreePlacementTests
         foreach (var a in loose)
         {
             var box = Box(views, a);
-            Assert.Equal(0, box.Min.Y, 6);
+            Assert.Equal(-Breadboard.SurfaceHeight, box.Min.Y, 6);
             Assert.False(OverlapsFloor(board, box), $"{a} pisa la placa");
             Assert.All(loose.Where(b => b != a), b => Assert.False(OverlapsFloor(box, Box(views, b)), $"{a} pisa a {b}"));
             // Cerca de la placa, no en una fila que se aleja.
