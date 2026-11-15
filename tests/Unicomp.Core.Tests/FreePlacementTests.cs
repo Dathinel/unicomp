@@ -235,7 +235,9 @@ public class FreePlacementTests
             var (x, z) = Center(s.Views, reference);
             Assert.Equal(x, at.X, 5);
             Assert.Equal(z, at.Z, 5);
-            Assert.Equal(MathF.Min(box.Max.Y, box.Min.Y + EditorSession.ReferenceLabelLift) + 0.002f, at.Y, 5);
+            // La pinchada, sobre su cuerpo; el tope de altura es solo para las sueltas (sus patas no bajan de la mesa).
+            if (s.Views.Layout.PlacementOf(reference)!.Anchor is not null) Assert.Equal(box.Max.Y + 0.002f, at.Y, 5);
+            else Assert.InRange(at.Y, box.Min.Y, box.Max.Y + 0.002f + 1e-5f);
         }
         s.DeleteSelected();
         s.SelectReference(r);

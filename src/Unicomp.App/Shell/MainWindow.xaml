@@ -38,7 +38,7 @@
                 <!-- Color se llena en FillPalette con WireColors.Names; en Esquema los dos submenús se ocultan (el cable lógico no tiene trazado). -->
                 <MenuFlyoutSubItem Text="Color" />
                 <MenuFlyoutSubItem Text="Forma">
-                    <MenuFlyoutItem Text="Arco" Tag="edit.wireShapeArc" Click="OnActionClick" />
+                    <MenuFlyoutItem Text="Arco (en mazo si es largo)" Tag="edit.wireShapeArc" Click="OnActionClick" />
                     <MenuFlyoutItem Text="Puente" Tag="edit.wireShapeBridge" Click="OnActionClick" />
                     <MenuFlyoutItem Text="Recto" Tag="edit.wireShapeStraight" Click="OnActionClick" />
                 </MenuFlyoutSubItem>

@@ -2,7 +2,7 @@ using Unicomp.Core.Geometry;
 
 namespace Unicomp.Core.Layout3D;
 
-/// <summary>Trazado de un cable: Arco (curva que sube por el pin), Puente (jumper rígido pegado a la placa, esquinas en ángulo recto) y Recto (Dupont tirante pin a pin).</summary>
+/// <summary>Trazado de un cable: Arco (curva que sube por el pin; si es largo y sale de una pieza suelta, mazo en ángulo recto: ver <see cref="WireRoute.Harness"/>, que devuelve una poligonal), Puente (jumper rígido pegado a la placa, esquinas en ángulo recto) y Recto (Dupont tirante pin a pin).</summary>
 public enum WireShape { Arc, Bridge, Straight }
 
 /// <summary>
@@ -128,23 +128,24 @@ public sealed record WireRoute(WireShape Shape, IReadOnlyList<Vector3> Points)
         return lanes;
     }
 
-    /// <summary>Centro de la banda de carriles de cada mazo, en orden (el primero se queda en su sitio): una banda que corre por el mismo eje a la vez que otra ya puesta y la pisaría se aparta de ella hacia donde van sus cables, dejando <see cref="LaneSpacing"/> entre las dos.</summary>
-    public static float[] Bands(IReadOnlyList<(bool AlongX, float Center, float Half, float From, float To, float Target)> groups)
+    /// <summary>Centro de la banda de carriles de cada mazo, en orden: cada una sale de su centro preferido hacia su lado (<c>Side</c>) hasta quedar libre de lo prohibido (<c>Blocked</c>, en la coordenada del carril) y de las bandas ya puestas que corren por el mismo eje a la vez, dejando <see cref="LaneSpacing"/> con ellas.</summary>
+    public static float[] Bands(IReadOnlyList<(bool AlongX, float Center, float Half, float From, float To, int Side, IReadOnlyList<(float Min, float Max)> Blocked)> groups)
     {
         ArgumentNullException.ThrowIfNull(groups);
         var centers = new float[groups.Count];
         for (var i = 0; i < groups.Count; i++)
         {
             var g = groups[i];
+            var blocked = g.Blocked.Concat(Enumerable.Range(0, i)
+                .Where(j => groups[j].AlongX == g.AlongX && groups[j].From < g.To && g.From < groups[j].To)
+                .Select(j => (Min: centers[j] - groups[j].Half - LaneSpacing, Max: centers[j] + groups[j].Half + LaneSpacing))).ToList();
             float c = g.Center;
-            // Cada vuelta deja atrás una banda: como mucho tantas vueltas como bandas puestas.
-            for (var pass = 0; pass <= i; pass++)
+            // Cada vuelta deja atrás un intervalo, siempre hacia el mismo lado: como mucho tantas vueltas como intervalos.
+            for (var pass = 0; pass <= blocked.Count; pass++)
             {
-                int hit = Enumerable.Range(0, i).FirstOrDefault(j => groups[j].AlongX == g.AlongX && groups[j].From < g.To && g.From < groups[j].To
-                    && MathF.Abs(centers[j] - c) < groups[j].Half + g.Half + LaneSpacing - 1e-6f, -1);
+                int hit = blocked.FindIndex(b => c + g.Half > b.Min + 1e-6f && c - g.Half < b.Max - 1e-6f);
                 if (hit < 0) break;
-                float gap = groups[hit].Half + g.Half + LaneSpacing;
-                c = g.Target >= centers[hit] ? centers[hit] + gap : centers[hit] - gap;
+                c = g.Side >= 0 ? blocked[hit].Max + g.Half : blocked[hit].Min - g.Half;
             }
             centers[i] = c;
         }

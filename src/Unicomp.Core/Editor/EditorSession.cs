@@ -566,13 +566,13 @@ public sealed partial class EditorSession
     /// <summary>Lo más que sube el rótulo de referencia sobre la base de su pieza: una antena o un mástil lo llevarían al aire, lejos del cuerpo.</summary>
     public const float ReferenceLabelLift = 0.012f;
 
-    /// <summary>Rótulo con la referencia (R1, U1) de cada pieza colocada, 2 mm sobre el centro de su caja; en una pieza alta, a <see cref="ReferenceLabelLift"/> de su base, sobre el cuerpo.</summary>
+    /// <summary>Rótulo con la referencia (R1, U1) de cada pieza colocada, 2 mm sobre el centro de su caja; en una pieza suelta alta, a <see cref="ReferenceLabelLift"/> de la mesa (en una pinchada, Min.Y es la punta de las patas bajo la placa), sobre el cuerpo.</summary>
     public IEnumerable<(string Reference, Vec3 Position)> ReferenceLabels()
     {
         foreach (var p in Views.Layout.Placements)
         {
             var box = BoxOf(p);
-            yield return (p.Reference, new Vec3((box.Min.X + box.Max.X) / 2, MathF.Min(box.Max.Y, box.Min.Y + ReferenceLabelLift) + 0.002f, (box.Min.Z + box.Max.Z) / 2));
+            yield return (p.Reference, new Vec3((box.Min.X + box.Max.X) / 2, (p.Anchor is null ? MathF.Min(box.Max.Y, box.Min.Y + ReferenceLabelLift) : box.Max.Y) + 0.002f, (box.Min.Z + box.Max.Z) / 2));
         }
     }
 

@@ -42,7 +42,8 @@ public static class CaptureCamera
         ArgumentNullException.ThrowIfNull(boxes);
         var points = boxes.SelectMany(b => Enumerable.Range(0, 8).Select(i => Corner(b, i))).ToList();
         camera.Target = (points.Aggregate(Vec3.Min) + points.Aggregate(Vec3.Max)) / 2;
-        for (int pass = 0; pass < 4; pass++)
+        // Con una sola caja (--acercar), su centro: el margen vacío de delante proyectaría grande y descentraría la pieza.
+        for (int pass = 0; pass < (boxes.Count > 1 ? 4 : 0); pass++)
         {
             FitDistance(camera, points, aspect);
             var projection = camera.View * camera.Projection(aspect);

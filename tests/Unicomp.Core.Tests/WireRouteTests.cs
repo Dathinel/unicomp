@@ -297,14 +297,27 @@ public class WireRouteTests
     {
         float half = 2 * WireRoute.LaneSpacing;
         var centers = WireRoute.Bands([
-            (true, 0.30f, half, 0.10f, 0.40f, 0.35f),
-            (true, 0.301f, half, 0.20f, 0.60f, 0.40f),
-            (true, 0.30f, half, 0.70f, 0.90f, 0.40f),
-            (false, 0.30f, half, 0.10f, 0.40f, 0.40f),
+            (true, 0.30f, half, 0.10f, 0.40f, 1, []),
+            (true, 0.301f, half, 0.20f, 0.60f, 1, []),
+            (true, 0.30f, half, 0.70f, 0.90f, 1, []),
+            (false, 0.30f, half, 0.10f, 0.40f, 1, []),
         ]);
         Assert.Equal(0.30f, centers[0]);
         Assert.Equal(0.30f + 2 * half + WireRoute.LaneSpacing, centers[1], 5);
         Assert.Equal(0.30f, centers[2]);
         Assert.Equal(0.30f, centers[3]);
+    }
+
+    [Fact]
+    public void A_harness_born_over_a_board_leaves_it_on_its_side_and_skips_what_blocks_the_way()
+    {
+        float half = WireRoute.LaneSpacing;
+        // Preferiría 0,30 (el centro del micro), pero la placa ocupa 0,25..0,35 y, hacia abajo, una pieza 0,20..0,248 que no deja sitio entre las dos.
+        var centers = WireRoute.Bands([
+            (true, 0.30f, half, 0.10f, 0.40f, -1, [(0.25f, 0.35f), (0.20f, 0.248f)]),
+            (true, 0.30f, half, 0.10f, 0.40f, 1, [(0.25f, 0.35f)]),
+        ]);
+        Assert.Equal(0.20f - half, centers[0], 5);
+        Assert.Equal(0.35f + half, centers[1], 5);
     }
 }
