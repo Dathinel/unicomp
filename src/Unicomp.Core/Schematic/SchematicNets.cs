@@ -94,8 +94,8 @@ public sealed class SchematicNets
             var railName = rail.Select(x => (Text: RailName(x.Ref, x.Def, x.Pin!), Owner: x.Ref.Component)).FirstOrDefault(n => n.Text is not null);
             var named = pins.FirstOrDefault(x => x.Def.Electrical.Model == ElectricalModel.Microcontroller);
             if (net.Pins.Count >= PortPins && rail.Count > 0) texts.Add((net, railName.Text ?? "VCC", railName.Owner ?? rail[0].Ref.Component, true));
-            else if (named.Def is not null) texts.Add((net, named.Ref.Pin, named.Ref.Component, false));
             else if (railName.Text is not null) texts.Add((net, railName.Text, railName.Owner, false));
+            else if (named.Def is not null) texts.Add((net, named.Ref.Pin, named.Ref.Component, false));
             else _names[net.Id] = $"N{net.Id}";
         }
         // El nombre es la conexión: dos redes distintas nunca llevan el mismo; al repetirse se añade quién lo da («5 V (U4)»).

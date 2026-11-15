@@ -58,6 +58,19 @@ public class SchematicReviewTests
     }
 
     [Fact]
+    public void A_two_pin_rail_on_the_micro_is_named_by_its_voltage_not_by_the_pin()
+    {
+        // Guía del divisor: 3V3 del ESP32 a un extremo del potenciómetro; sus etiquetas dicen «3,3 V», como los símbolos de alimentación.
+        var (_, _, nets) = Laid(StudentTestSupport.ExportedCatalog(), c =>
+        {
+            c.Components.Add(new("U1", "ESP32_DevKit_30P"));
+            c.Components.Add(new("R1", "Resistencia_1k"));
+            c.Connect(P("U1", "3V3"), P("R1", "1"));
+        });
+        Assert.Equal("3,3 V", nets.NameOf(nets.NetOf(P("R1", "1"))));
+    }
+
+    [Fact]
     public void Two_grounds_that_are_not_joined_do_not_share_the_ground_symbol_or_the_name()
     {
         var (circuit, schematic, nets) = Laid(StudentTestSupport.ExportedCatalog(), c =>
