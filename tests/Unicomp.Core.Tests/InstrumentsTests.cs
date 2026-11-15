@@ -235,6 +235,27 @@ public class InstrumentsTests
     }
 
     [Fact]
+    public void La_continuidad_contra_la_salida_baja_de_un_puente_H_en_pausa_no_depende_del_orden_de_las_puntas()
+    {
+        // L298N con ENA en alto e IN1 en bajo: OUT1 queda saturada a masa. Apagado, esa etapa es su resistencia (0,5 Ω), no una fuente de 1,2 V.
+        var catalog = StudentTestSupport.ExportedCatalog();
+        var c = SpiceExportTests.Montar(["V1 Fuente_12V_5A", "U1 L298N", "R1 Resistencia_330"],
+            "V1.+V1 U1.12V", "V1.-V1 U1.GND", "U1.5V U1.ENA", "U1.IN1 V1.-V1", "U1.IN2 V1.-V1", "U1.OUT1 R1.1", "R1.2 V1.+V1");
+        using var live = new LiveSimulation(catalog);
+        live.Set(c);
+        live.Advance(0.05);
+        int gnd = live.Node(new("U1", "GND"))!.Value, o = live.Node(new("U1", "OUT1"))!.Value;
+        Assert.True(live.Snapshot!.Voltage(o) is > 1 and < 2);
+        foreach (var reading in new[] { live.Read(MeterFunction.Continuity, gnd, o), live.Read(MeterFunction.Continuity, o, gnd) })
+        {
+            Assert.Equal("500,0 mΩ", reading.Text);
+            Assert.True(reading.Beep);
+        }
+        // Medir no cambia lo que la simulación calcula después.
+        Assert.Equal(live.Snapshot.Voltage(o), live.Advance(0.01).Voltage(o), 9);
+    }
+
+    [Fact]
     public void Amperios_en_serie_con_cualquier_pin_o_cable()
     {
         var c = EstacionMeteoTests.Estacion();

@@ -287,9 +287,10 @@ public sealed class LiveSimulation(ComponentCatalog catalog) : IDisposable
                 default:
                     if (_running && Energized(sim, a, b)) return new MeterReading(mode, null, DisconnectPower);
                     double ohms = sim.Simulator.MeasureResistance(a, b);
-                    if (double.IsNaN(ohms)) return new MeterReading(mode, null, MeterReading.NoReading);
+                    // Una resistencia negativa es una fuente que quedó viva en el tramo: no hay lectura que dar, ni pitido.
+                    if (double.IsNaN(ohms) || ohms < 0) return new MeterReading(mode, null, MeterReading.NoReading);
                     // Por encima de 100 MΩ el óhmetro marca abierto, como uno de mano.
-                    double? value = ohms > 1e8 ? double.PositiveInfinity : Math.Max(ohms, 0);
+                    double? value = ohms > 1e8 ? double.PositiveInfinity : ohms;
                     return MeterReading.Of(mode, value, "Ω", mode == MeterFunction.Continuity && value < ContinuityOhms);
             }
         }

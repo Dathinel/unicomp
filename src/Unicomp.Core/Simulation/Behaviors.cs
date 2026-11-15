@@ -32,6 +32,8 @@ internal sealed class Driver(int @out, int low)
 
     public void StampRhs(Stamper s)
     {
+        // Con el circuito apagado (óhmetro) la etapa es solo su resistencia: la fuente interna no cuenta, como las de tensión.
+        if (s.Mode == AnalysisMode.Resistance) return;
         if (_ieq != 0) s.CurrentFlow(Low, Out, _ieq);
         if (_feed) s.CurrentFlow(_feedA, _feedB, _ieq);
     }
@@ -203,6 +205,7 @@ public sealed class Ldo(int @in, int gnd, int @out, double drop = 2, double nomi
 
     internal override void StampRhs(Stamper s)
     {
+        if (s.Mode == AnalysisMode.Resistance) return;
         _out.StampRhs(s);
         if (_ieqQ != 0) s.CurrentFlow(Nodes[0], Nodes[1], _ieqQ);
         if (_limited > 0) s.CurrentFlow(Nodes[0], Nodes[2], limitAmps);      // IN → OUT, como el paso real
@@ -257,6 +260,7 @@ public sealed class Buck(int nIn, int nInLow, int nOut, int nOutLow, double vset
 
     internal override void StampRhs(Stamper s)
     {
+        if (s.Mode == AnalysisMode.Resistance) return;
         _out.StampRhs(s);
         if (_ieqIn != 0) s.CurrentFlow(Nodes[0], Nodes[1], _ieqIn);
         if (_limited > 0) s.CurrentFlow(Nodes[3], Nodes[2], limitAmps);      // OUT− → OUT+
@@ -509,6 +513,7 @@ public sealed class HBridge : Element
 
     internal override void StampRhs(Stamper s)
     {
+        if (s.Mode == AnalysisMode.Resistance) return;
         foreach (var d in _outs) d.StampRhs(s);
         _auxDriver?.StampRhs(s);
         if (_limitAmps > 0)
