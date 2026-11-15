@@ -138,10 +138,10 @@ public sealed class CaptureTests
         string led = Assert.Single(measures, l => l.Contains("(LED_5mm_Rojo)", StringComparison.Ordinal));
         Assert.Contains("mA", led, StringComparison.Ordinal);
         Assert.EndsWith("LED encendido", led, StringComparison.Ordinal);
-        // Sueltos solo quedan los bornes de la fuente que la guía no usa.
-        int loose = Array.IndexOf(measures, "# Pines sin conectar: 5");
+        // Sueltos solo quedan los bornes de la fuente que la guía no usa (-V2 va unido por dentro a -V1).
+        int loose = Array.IndexOf(measures, "# Pines sin conectar: 4");
         Assert.True(loose > 0, string.Join(Environment.NewLine, measures));
-        Assert.Equal("V1.+V2, V1.-V2, V1.L, V1.N, V1.PE", measures[loose + 1]);
+        Assert.Equal("V1.+V2, V1.L, V1.N, V1.PE", measures[loose + 1]);
 
         Assert.Equal("sin avisos\n", CaptureRun.Warnings(session.Warnings));
         string summary = CaptureRun.Summary(session, options, snapshot, null, null, 12);
@@ -149,7 +149,7 @@ public sealed class CaptureTests
         Assert.Contains("\npiezas: 3 (", summary, StringComparison.Ordinal);
         Assert.Contains("\nerrores_al_abrir: ninguno\n", summary, StringComparison.Ordinal);
         Assert.Contains("\nguia: «LED básico», paso 7 de 7, completa sí\n", summary, StringComparison.Ordinal);
-        Assert.Contains("\nredes: 3 que unen dos o más piezas; 5 pines sin conectar\n", summary, StringComparison.Ordinal);
+        Assert.Contains("\nredes: 3 que unen dos o más piezas; 4 pines sin conectar\n", summary, StringComparison.Ordinal);
         Assert.Contains("\navisos: 0 (0 errores)\n", summary, StringComparison.Ordinal);
         Assert.DoesNotContain("\nacercar:", summary, StringComparison.Ordinal);
         Assert.StartsWith("resultado: con problemas\n", CaptureRun.Summary(session, options, snapshot, "se quitó 1 pieza", null, 12), StringComparison.Ordinal);
@@ -183,7 +183,7 @@ public sealed class CaptureTests
         int at = Array.IndexOf(measures, "# Pines sin conectar: 11");
         Assert.True(at > 0, string.Join('\n', measures));
         Assert.Equal(["D1.K", "S1.1", "S1.2", "S1.3", "S1.4", "V1.+V2", "V1.-V1", "V1.-V2", "V1.L", "V1.N", "V1.PE"], measures[at + 1].Split(", ").Order(StringComparer.Ordinal));
-        Assert.Equal(["red 0: 0,00 V | V1.-V1 (sin conectar)", "red", "red"], measures.Where(l => l.StartsWith("red ", StringComparison.Ordinal)).Select(l => l.StartsWith("red 0:", StringComparison.Ordinal) ? l : "red"));
+        Assert.Equal(["red 0: 0,00 V | V1.-V1, V1.-V2 (sin conectar)", "red", "red"], measures.Where(l => l.StartsWith("red ", StringComparison.Ordinal)).Select(l => l.StartsWith("red 0:", StringComparison.Ordinal) ? l : "red"));
         Assert.Contains("\nredes: 2 que unen dos o más piezas; 11 pines sin conectar\n", CaptureRun.Summary(session, options, snapshot, null, null, 12), StringComparison.Ordinal);
     }
 
