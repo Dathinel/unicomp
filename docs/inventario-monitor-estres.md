@@ -2,7 +2,30 @@
 
 Prueba de fuego 3 (`hoja-de-ruta.md`). Inventario de solo lectura hecho por Devin (Cuadrilla) el 15-nov-2026 contra el catálogo de 163 piezas; sin verificar a mano.
 
-…/RL205/zener) |
+warning: rejected a tool call that requires confirmation. Running in non-interactive mode. Use --permission-mode dangerous to auto-approve all tools.
+Empiezo explorando las dos rutas (el proyecto de Sensores y el catálogo de Unicomp) para ver qué hay.De acuerdo, uso solo las herramientas de lectura dedicadas.Ahora leo los archivos clave: la netlist, el SDF, el manual de armado y las netlists SPICE.La netlist SDF da la lista completa del canal ECG. Ahora leo el resto del manual (BOM), los datos de diseño y los circuitos SPICE de los canales GSR y ECG mínimo.Tengo el canal ECG completo. Ahora miro el resto del BOM del manual, el esquema GSR en imagen, el de temperatura y el sketch del DS18B20.Ya tengo los tres canales. Ahora leo el catálogo de Unicomp para cruzar componentes.El catálogo es grande; saco la lista de `id` y de modelos eléctricos con búsqueda.Ya tengo los 163 ids. Ahora reviso los modelos eléctricos de los que importan: MCP6002, LM358, CI genéricos, batería 9V y ESP32.Reviso qué dice la hoja de ruta de la prueba 3, los modelos documentados y datos de los canales 2 y 3.Confirmo los GPIO y detalles de electrodos en el informe fuente.Última comprobación: el LM358 (su límite de tensión) y cómo documenta Unicomp el behavior `opamp`.Verifico que el `ESP32_DevKit_30P` del catálogo tenga los pines G34, G35, G4 y 3V3 que usa el monitor.# Inventario: monitor de estrés y fatiga vs. catálogo de Unicomp
+
+Fuentes: `Canal1_ECG_Derivacion_I.SDF`, `diseno/spice/*.cir`, `manual_armado/index.html` (BOM final del montaje mínimo), `diseno/construir_informe.py` y figuras. Contra `catalogo.json` (163 piezas, 15 con `electrical.behavior`).
+
+## 1. Componentes por canal
+
+**Canal 1 — ECG derivación I** (salida → G34, VREF desde 3V3 del ESP32)
+
+| Pieza | Valor | Cant. | Catálogo |
+|---|---|---|---|
+| U1 TL074 (DIP-14) | — | 1 | **Falta** (`CI_DIP14` es solo 3D, model `None`) |
+| U2 TL072 (DIP-8) | — | 1 | **Falta** (`CI_DIP8`, model `None`) |
+| Batería 9 V con broche | 9 V | 2 | `Bateria_9V_clip` (Supply) |
+| Resistencias | 10 kΩ | 11 | `Resistencia_10k` |
+| | 1 MΩ | 2 | `Resistencia_1M` |
+| | 100 Ω, 1 kΩ | 1+1 | `Resistencia_100`, `Resistencia_1k` |
+| | 220 kΩ | 2 | **Falta** (`Trimmer_3296_250k` o series) |
+| | 2,7 k / 26,7 k / 470 k / 2,2 M / 13,3 k | 2/2/1/1/1 | **Falta** valor exacto; aproximable en serie/paralelo (2k2+470, 1M‖1M…) |
+| Condensadores | 1 nF | 2 | `Ceramico_1nF` |
+| | 100 nF | 7 | `Ceramico_100nF` / `Condensador_ceramico_104` (cerámico; el notch pide poliéster, admisible) |
+| | 47 µF elec. | 1 | `Electrolitico_100uF` (equivalente aprobado en el manual) |
+| | 1 µF film | 1 | **Falta** (no hay film ni cerámico de 1 µF) |
+| D1, D2 Schottky | BAT85 | 2 | **Falta** (solo 1N4148/1N4007/RL205/zener) |
 | ESP32 DevKit 30p + protoboard | — | 1+1 | `ESP32_DevKit_30P`, `Protoboard_830` |
 | Electrodos Ag/AgCl + cables caimán | — | 3+3 | **Falta** |
 
