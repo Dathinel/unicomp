@@ -9,8 +9,9 @@ namespace Unicomp.App.Shell;
 /// <summary>
 /// Captura (<c>--capturar entrada carpeta</c>, de fondo como la autoprueba): al arrancar la GPU abre el montaje o rejuega la
 /// guía, deja asentar la simulación y escribe en la carpeta <c>perspectiva.png</c>, <c>cenital.png</c>, <c>esquema.svg</c>,
-/// <c>avisos.txt</c>, <c>medidas.txt</c> y <c>resumen.txt</c>. Sale con 0 (todo bien), 2 (capturado, con problemas al abrir)
-/// o 1 (no se pudo: el motivo queda en <c>resumen.txt</c>). No pasa por el documento: ni recientes ni autoguardado.
+/// <c>avisos.txt</c>, <c>medidas.txt</c> y <c>resumen.txt</c>. Sale con 0 (todo bien), 2 (capturado, con problemas: al abrir,
+/// la pieza de <c>--acercar</c> no está o la simulación no convergió) o 1 (no se pudo: el motivo queda en <c>resumen.txt</c>).
+/// No pasa por el documento: ni recientes ni autoguardado.
 /// </summary>
 internal sealed partial class MainWindow
 {
@@ -63,7 +64,7 @@ internal sealed partial class MainWindow
         File.WriteAllText(Path.Combine(options.Output, "avisos.txt"), CaptureRun.Warnings(session.Warnings));
         File.WriteAllText(Path.Combine(options.Output, "medidas.txt"), CaptureRun.Measurements(views.Circuit, views.Catalog, snapshot));
         File.WriteAllText(Path.Combine(options.Output, CaptureRun.SummaryFile), CaptureRun.Summary(session, options, snapshot, openError, zoomError, clock.ElapsedMilliseconds));
-        Environment.Exit(openError is null && zoomError is null ? 0 : 2);
+        Environment.Exit(CaptureRun.Clean(snapshot, openError, zoomError) ? 0 : 2);
     }
 
     private void WriteCapture(CaptureOptions options, string name, OrbitCamera camera)

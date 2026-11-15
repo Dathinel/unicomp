@@ -123,6 +123,11 @@ public sealed class CaptureTests
         Assert.Contains("\nerrores_al_abrir: ninguno\n", summary, StringComparison.Ordinal);
         Assert.Contains("\nguia: «LED básico», paso 7 de 7, completa sí\n", summary, StringComparison.Ordinal);
         Assert.StartsWith("resultado: con problemas\n", CaptureRun.Summary(session, options, snapshot, "se quitó 1 pieza", null, 12), StringComparison.Ordinal);
+
+        // Sin converger las cifras no valen (matriz singular: todo a cero): no es una captura correcta.
+        var diverged = snapshot with { Converged = false };
+        Assert.StartsWith("resultado: con problemas\n", CaptureRun.Summary(session, options, diverged, null, null, 12), StringComparison.Ordinal);
+        Assert.Equal((true, false, false, false), (CaptureRun.Clean(snapshot, null, null), CaptureRun.Clean(diverged, null, null), CaptureRun.Clean(snapshot, "x", null), CaptureRun.Clean(snapshot, null, "x")));
     }
 
     [Fact]

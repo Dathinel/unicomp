@@ -136,7 +136,17 @@ public static class CaptureRun
             : string.Join("\n", warnings.Select(w => $"{SeverityText(w.Severity)} {w.Code} {w.ComponentId}{(w.PinId is { } pin ? "." + pin : "")}: {w.Message}")) + "\n";
     }
 
-    /// <summary>resumen.txt de una captura hecha: «correcto» solo sin <paramref name="openError"/> ni <paramref name="zoomError"/>.</summary>
+    /// <summary>
+    /// Captura sin problemas (código 0): abrió bien, la pieza de <c>--acercar</c> estaba y la simulación convergió. Sin
+    /// converger las medidas no valen (con matriz singular salen todas a cero), así que es código 2 aunque se haya capturado.
+    /// </summary>
+    public static bool Clean(SimulationSnapshot snapshot, string? openError, string? zoomError)
+    {
+        ArgumentNullException.ThrowIfNull(snapshot);
+        return openError is null && zoomError is null && snapshot.Converged;
+    }
+
+    /// <summary>resumen.txt de una captura hecha: «correcto» solo si es <see cref="Clean"/>.</summary>
     public static string Summary(EditorSession session, CaptureOptions options, SimulationSnapshot snapshot, string? openError, string? zoomError, long milliseconds)
     {
         ArgumentNullException.ThrowIfNull(session);
@@ -146,7 +156,7 @@ public static class CaptureRun
         var nets = Nets(views.Circuit, views.Catalog, snapshot.Nodes);
         List<string> lines =
         [
-            $"resultado: {(openError is null && zoomError is null ? "correcto" : "con problemas")}",
+            $"resultado: {(Clean(snapshot, openError, zoomError) ? "correcto" : "con problemas")}",
             $"entrada: {options.Input}",
             $"tipo: {(options.IsGuide ? "guía" : "montaje")}",
             $"errores_al_abrir: {openError ?? "ninguno"}",
