@@ -7,8 +7,8 @@ La idea de Unicomp, en palabras de Daniel: **que un universitario saque su proye
 | Orden | Proyecto | Dónde está | Qué pone a prueba |
 |---|---|---|---|
 | 1 | Estación meteorológica (Sensores, guía 8) | `D:\cosas uni\Sensores\estacion_meteorologica` | En curso: `prueba-estacion.md` |
-| 2 | Organizador de monedas (Micros) | Por ubicar en `D:\cosas uni\Micros` | Mecánica con piezas impresas o cortadas, actuadores, sensores de paso, micro |
-| 3 | Proyecto de Sensores teoría: electrodos y guantes (ECG, humedad de la piel/GSR, temperatura) | `D:\cosas uni\Sensores\Proyecto Final Sensores` (`Canal1_ECG…`, `Canal2_GSR_Piel`, `Canal3_Temperatura_DS18B20`) | Amplificador de instrumentación, señales pequeñas, filtros, electrodos |
+| 2 | Organizador de monedas, «Sistema de Logística de Monedas Inteligentes» (Micros, proyecto final) | `D:\cosas uni\Micros\Micros teoria\github\Sensores-Teoria\proyecto-final` (lista y justificación de componentes en `D:\cosas uni\Micros\Micros teoria\github\`) | Mecánica con piezas impresas o cortadas, actuadores, sensores de paso, micro |
+| 3 | Proyecto de Sensores teoría, monitor de estrés y fatiga: electrodos y guantes (ECG, humedad de la piel/GSR, temperatura) | `D:\cosas uni\Proyecto Final Sensores` (`Canal1_ECG…`, `Canal2_GSR_Piel`, `Canal3_Temperatura_DS18B20`, `diseno`, `manual_armado`) | Amplificador de instrumentación, señales pequeñas, filtros, electrodos |
 
 ## Ideas
 
