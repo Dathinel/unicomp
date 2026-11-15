@@ -108,14 +108,14 @@ public sealed class BoardSet
                 if (MathF.Abs(gap) >= best || !(alongZ ? facingZ : facingX)) continue;
                 best = MathF.Abs(gap);
                 shift = alongZ
-                    ? (Align(wanted.Position.X, other.X, r.MinX, o.MinX), gap)
-                    : (gap, Align(wanted.Position.Z, other.Z, r.MinZ, o.MinZ));
+                    ? (Align(wanted.Position.X, other.X, r.MinX, o.MinX, r.MaxX, o.MaxX), gap)
+                    : (gap, Align(wanted.Position.Z, other.Z, r.MinZ, o.MinZ, r.MaxZ, o.MaxZ));
             }
         }
         return shift is { } s ? wanted with { Position = new Vector3(wanted.Position.X + s.Dx, 0, wanted.Position.Z + s.Dz) } : wanted with { Position = new Vector3(wanted.Position.X, 0, wanted.Position.Z) };
 
         // Lo que hay que correr la placa a lo largo del borde compartido.
-        static float Align(float center, float otherCenter, float min, float otherMin)
+        static float Align(float center, float otherCenter, float min, float otherMin, float max, float otherMax)
         {
             if (MathF.Abs(center - otherCenter) <= SnapDistance) return otherCenter - center;
             if (MathF.Abs(min - otherMin) <= SnapDistance) return otherMin - min;
@@ -137,3 +137,4 @@ public sealed class BoardSet
         return placed;
     }
 }
+            if (MathF.Abs(max - otherMax) <= SnapDistance) return otherMax - max;

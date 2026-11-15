@@ -306,6 +306,11 @@ public class MultiBoardTests
         var turned = BoardSet.Snap(boards, 1, new BoardPlacement(BreadboardKind.Points400, new Vector3(0.0825f + 0.0275f + 0.004f, 0, 0.003f), 90));
         Assert.Equal(0.0825f + 0.0275f, turned.Position.X, 5);
         Assert.False(BoardSet.Overlap(first, turned));
+        // Una 400 junto al extremo derecho del lado largo de la 830: se enrasan los bordes derechos, como los izquierdos.
+        var flush = BoardSet.Snap(boards, 1, new BoardPlacement(BreadboardKind.Points400, new Vector3(0.0405f, 0, 0.055f + 0.004f)));
+        Assert.Equal(0.0825f - 0.0415f, flush.Position.X, 5);
+        Assert.Equal(0.055f, flush.Position.Z, 5);
+        Assert.Equal(-(0.0825f - 0.0415f), BoardSet.Snap(boards, 1, new BoardPlacement(BreadboardKind.Points400, new Vector3(-0.0405f, 0, 0.055f + 0.004f))).Position.X, 5);
         // Lejos, queda donde se soltó.
         var far = boards[1] with { Position = new Vector3(0.05f, 0, 0.12f) };
         Assert.Equal(far, BoardSet.Snap(boards, 1, far));
