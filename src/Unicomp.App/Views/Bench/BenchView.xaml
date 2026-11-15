@@ -1,5 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Banco (fila inferior, plegable): Multímetro · Osciloscopio · Materiales. El osciloscopio llega en D2. -->
+<!--
+    Banco (fila inferior, bajo el montaje): un instrumento por pestaña y lo que mide a la vista en la propia pestaña
+    («Multímetro · 3,284 V»). Multímetro: selector de seis funciones, pantalla y anotar. Osciloscopio y Generador: sus vistas.
+-->
 <UserControl
     x:Class="Unicomp.App.Views.Bench.BenchView"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
@@ -14,31 +17,64 @@
             </Grid.RowDefinitions>
             <Grid Style="{StaticResource PanelHeaderStyle}" Padding="0">
                 <StackPanel x:Name="TabStrip" Orientation="Horizontal">
-                    <RadioButton Content="Multímetro" Tag="multimetro" Style="{StaticResource PanelTabStyle}" Checked="OnTabChecked" />
-                    <RadioButton Content="Osciloscopio" Tag="osciloscopio" Style="{StaticResource PanelTabStyle}" Checked="OnTabChecked" />
+                    <RadioButton x:Name="MeterTab" Content="Multímetro" Tag="multimetro" Style="{StaticResource PanelTabStyle}" Checked="OnTabChecked" AutomationProperties.Name="Multímetro" />
+                    <RadioButton x:Name="ScopeTab" Content="Osciloscopio" Tag="osciloscopio" Style="{StaticResource PanelTabStyle}" Checked="OnTabChecked" AutomationProperties.Name="Osciloscopio" />
+                    <RadioButton x:Name="GeneratorTab" Content="Generador" Tag="generador" Style="{StaticResource PanelTabStyle}" Checked="OnTabChecked" AutomationProperties.Name="Generador de señales" />
                     <RadioButton Content="Materiales" Tag="materiales" Style="{StaticResource PanelTabStyle}" Checked="OnTabChecked" />
                 </StackPanel>
                 <Button Style="{StaticResource ToolButtonStyle}" HorizontalAlignment="Right" Margin="0,0,4,0" Content="{StaticResource CloseIcon}" Tag="view.bench" Click="OnActionClick"
                         ToolTipService.ToolTip="Cerrar el banco (Ctrl+B)" AutomationProperties.Name="Cerrar el banco" />
             </Grid>
             <Grid Grid.Row="1" Padding="12,8">
-                <StackPanel x:Name="MultimeterPage" Spacing="4">
-                    <StackPanel x:Name="ModeStrip" Orientation="Horizontal" Spacing="12">
-                        <RadioButton Content="V" Tag="volts" GroupName="MeterMode" IsChecked="True" Checked="OnModeChecked" AutomationProperties.Name="Voltios" />
-                        <RadioButton Content="A" Tag="amps" GroupName="MeterMode" Checked="OnModeChecked" AutomationProperties.Name="Amperios" />
-                        <RadioButton Content="Ω" Tag="ohms" GroupName="MeterMode" Checked="OnModeChecked" AutomationProperties.Name="Ohmios" />
-                        <TextBlock x:Name="ProbeAText" Text="+ —" Style="{StaticResource LabelTextStyle}" VerticalAlignment="Center" AutomationProperties.Name="Punta positiva" />
-                        <TextBlock x:Name="ProbeBText" Text="− —" Style="{StaticResource LabelTextStyle}" VerticalAlignment="Center" AutomationProperties.Name="Punta negativa" />
+                <Grid x:Name="MultimeterPage" ColumnSpacing="16">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" MinWidth="240" />
+                        <ColumnDefinition Width="260" />
+                    </Grid.ColumnDefinitions>
+                    <!-- El selector: seis teclas como las posiciones de la rueda de un multímetro de mano. -->
+                    <Grid x:Name="FunctionKeys" ColumnSpacing="4" RowSpacing="4" VerticalAlignment="Top" AutomationProperties.Name="Función del multímetro">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="64" />
+                            <ColumnDefinition Width="64" />
+                            <ColumnDefinition Width="64" />
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+                    </Grid>
+                    <Border Grid.Column="1" VerticalAlignment="Top" Background="{StaticResource CanvasBrush}" BorderBrush="{StaticResource StrokeBrush}" BorderThickness="1" CornerRadius="{StaticResource UnicompCornerRadius}" Padding="12,6">
+                        <StackPanel Spacing="2">
+                            <TextBlock x:Name="FunctionText" Style="{StaticResource CaptionTextStyle}" />
+                            <StackPanel Orientation="Horizontal" Spacing="12">
+                                <TextBlock x:Name="ReadingText" Text="—" Style="{StaticResource ReadoutTextStyle}" AutomationProperties.Name="Lectura del multímetro" />
+                                <TextBlock x:Name="BeepText" Text="•)) pita" Style="{StaticResource TitleTextStyle}" Foreground="{StaticResource AccentBrush}" VerticalAlignment="Center" Visibility="Collapsed" />
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" Spacing="16">
+                                <StackPanel Orientation="Horizontal" Spacing="4">
+                                    <Ellipse Width="10" Height="10" Fill="{StaticResource ProbePlusBrush}" Stroke="{StaticResource ControlBorderBrush}" VerticalAlignment="Center" />
+                                    <TextBlock x:Name="ProbeAText" Text="+ —" Style="{StaticResource LabelTextStyle}" AutomationProperties.Name="Punta positiva" />
+                                </StackPanel>
+                                <StackPanel Orientation="Horizontal" Spacing="4">
+                                    <Ellipse Width="10" Height="10" Fill="{StaticResource ProbeMinusBrush}" Stroke="{StaticResource ControlBorderBrush}" VerticalAlignment="Center" />
+                                    <TextBlock x:Name="ProbeBText" Text="− —" Style="{StaticResource LabelTextStyle}" AutomationProperties.Name="Punta negativa" />
+                                </StackPanel>
+                            </StackPanel>
+                            <TextBlock x:Name="FunctionHint" Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" TextTrimming="None" />
+                        </StackPanel>
+                    </Border>
+                    <StackPanel Grid.Column="2" Spacing="6">
+                        <Button x:Name="ProbeButton" Content="Poner las puntas (M)" Tag="mode.measure" Click="OnActionClick" HorizontalAlignment="Stretch"
+                                ToolTipService.ToolTip="Clic en un pin, un hueco o un cable del montaje o del esquema para cada punta" />
+                        <TextBox x:Name="NoteBox" PlaceholderText="Etiqueta (DO a 150 km/h)" AutomationProperties.Name="Etiqueta de la medida" />
+                        <TextBlock x:Name="ExpectedText" Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" Visibility="Collapsed" />
+                        <Button x:Name="NoteButton" Content="Anotar medida" Tag="sim.noteMeasurement" Click="OnActionClick" IsEnabled="False" HorizontalAlignment="Stretch" />
+                        <TextBlock x:Name="NotedText" Style="{StaticResource CaptionTextStyle}" />
                     </StackPanel>
-                    <TextBlock x:Name="ReadingText" Text="—" Style="{StaticResource ReadoutTextStyle}" AutomationProperties.Name="Lectura del multímetro" />
-                    <StackPanel Orientation="Horizontal" Spacing="8">
-                        <TextBox x:Name="NoteBox" PlaceholderText="Etiqueta (caída en R1)" AutomationProperties.Name="Etiqueta de la medida" />
-                        <Button x:Name="NoteButton" Content="Anotar medida" Tag="sim.noteMeasurement" Click="OnActionClick" IsEnabled="False" />
-                        <TextBlock x:Name="NotedText" Style="{StaticResource CaptionTextStyle}" VerticalAlignment="Center" />
-                    </StackPanel>
-                    <TextBlock Text="Medir (M): clic en un hueco o pin para cada punta; Ω solo con la simulación en pausa. Simulando, pasa el ratón por un cable o una pata para ver V e I." Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" />
-                </StackPanel>
+                </Grid>
                 <local:OscilloscopeView x:Name="OscilloscopePage" Visibility="Collapsed" />
+                <local:GeneratorView x:Name="GeneratorPage" Visibility="Collapsed" />
                 <Grid x:Name="BomPage" RowSpacing="8" Visibility="Collapsed">
                     <Grid.RowDefinitions>
                         <RowDefinition Height="*" />

@@ -89,7 +89,7 @@ internal sealed partial class MainWindow
         var rows = new List<IReadOnlyList<string>>();
         foreach (var m in measurements)
         {
-            rows.Add([m.Note.Length > 0 ? m.Note : $"{m.A} — {m.B}", m.A.ToString(), m.B.ToString(), m.Reading.Text]);
+            rows.Add([m.Note.Length > 0 ? m.Note : $"{m.A} — {m.B}", m.A.ToString(), m.B.ToString(), m.Text]);
         }
 
         return new ReportTable(["Etiqueta", "Punta +", "Punta −", "Lectura"], rows);

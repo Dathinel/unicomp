@@ -5,6 +5,7 @@ using Unicomp.App.Theme;
 using Unicomp.App.Views.Bench.Logic;
 using Unicomp.Core.Bom;
 using Unicomp.Core.Editor;
+using Unicomp.Core.Nets;
 using Unicomp.Core.Serialization;
 using Unicomp.Core.Sync;
 
@@ -13,11 +14,33 @@ namespace Unicomp.App.Views.Bench;
 internal sealed partial class BenchView : UserControl, IEditorView
 {
     private EditorServices? _services;
-    private MeterMode _mode;
+    private MeterFunction _function = MeterFunction.VoltsDc;
+    private MeterReading? _reading;
+    private string? _expected;
     private CircuitViews? _bomViews;
     private (int Electrical, int Visual)? _bomVersion;
 
-    public BenchView() => InitializeComponent();
+    public BenchView()
+    {
+        InitializeComponent();
+        var functions = MultimeterReadout.Functions;
+        for (int i = 0; i < functions.Count; i++)
+        {
+            var (function, symbol, label, name, _) = functions[i];
+            var content = new StackPanel { Spacing = 0 };
+            content.Children.Add(new TextBlock { Text = symbol, Style = ThemeResources.Style("SubtitleTextStyle"), HorizontalAlignment = HorizontalAlignment.Center });
+            content.Children.Add(new TextBlock { Text = label, Style = ThemeResources.Style("MicroTextStyle"), HorizontalAlignment = HorizontalAlignment.Center });
+            var key = new RadioButton { Content = content, GroupName = "MeterFunction", Style = ThemeResources.Style("SelectorKeyStyle"), Tag = i, IsChecked = function == _function };
+            ToolTipService.SetToolTip(key, $"{symbol}: {name}");
+            Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(key, name);
+            key.Checked += (_, _) => SetFunction(function);
+            Grid.SetColumn(key, i % 3);
+            Grid.SetRow(key, i / 3);
+            FunctionKeys.Children.Add(key);
+        }
+
+        ShowFunction();
+    }
 
     public void Attach(EditorServices services)
     {
@@ -34,12 +57,49 @@ internal sealed partial class BenchView : UserControl, IEditorView
         }
 
         OscilloscopePage.Attach(services);
+        GeneratorPage.Attach(services);
     }
+
+    /// <summary>La función del selector del multímetro.</summary>
+    public MeterFunction Function => _function;
+
+    /// <summary>Lo último que marcó la pantalla del multímetro (null sin puntas).</summary>
+    public MeterReading? Reading => _reading;
+
+    /// <summary>La continuidad está pitando: la ventana lo suena con el beeper si el sonido está activado.</summary>
+    public bool Beeping => _reading?.Beep == true;
+
+    public OscilloscopeView Scope => OscilloscopePage;
+
+    public GeneratorView Generator => GeneratorPage;
 
     /// <summary>Captura PNG del osciloscopio para el informe; vacío si no hay traza.</summary>
     public Task<IReadOnlyList<byte[]>> ScopeCapturesAsync() => OscilloscopePage.CapturePngAsync();
 
-    /// <summary>Lectura del multímetro, puntas y tabla de materiales según la sesión; la ventana la llama en cada cuadro.</summary>
+    /// <summary>Gira el selector (teclas o autoprueba).</summary>
+    public void SetFunction(MeterFunction function)
+    {
+        _function = function;
+        foreach (var key in FunctionKeys.Children.OfType<RadioButton>())
+        {
+            key.IsChecked = MultimeterReadout.Functions[(int)key.Tag].Function == function;
+        }
+
+        ShowFunction();
+        Refresh();
+    }
+
+    /// <summary>Lo que pide un paso de guía: la pantalla enseña lo esperado y «Anotar medida» lo guarda junto a la lectura; null lo quita.</summary>
+    public void Expect(string? expected, string? note = null, MeterFunction? function = null)
+    {
+        _expected = string.IsNullOrWhiteSpace(expected) ? null : expected.Trim();
+        ExpectedText.Text = _expected is null ? "" : $"Esperado: {_expected}";
+        ExpectedText.Visibility = _expected is null ? Visibility.Collapsed : Visibility.Visible;
+        if (note is not null) NoteBox.Text = note;
+        if (function is { } f) SetFunction(f);
+    }
+
+    /// <summary>Lectura del multímetro, puntas, pestañas con lo que mide cada instrumento y tabla de materiales; la ventana la llama en cada cuadro.</summary>
     public void Refresh()
     {
         if (_services?.Session is not { } session)
@@ -47,20 +107,29 @@ internal sealed partial class BenchView : UserControl, IEditorView
             return;
         }
 
-        bool measuring = session.Mode == EditorMode.Measure;
-        var reading = measuring ? session.Reading : null;
-        ReadingText.Text = !measuring ? "—" : reading is null && session.ProbeB is not null ? "Sin red" : MultimeterReadout.Text(reading, _mode, session.Live.Running);
-        ProbeAText.Text = MultimeterReadout.Probe("+", measuring ? session.ProbeA : null);
-        ProbeBText.Text = MultimeterReadout.Probe("−", measuring ? session.ProbeB : null);
-        NoteButton.IsEnabled = reading is not null;
+        bool probed = session.ProbeA is not null || session.ProbeWire is not null;
+        _reading = probed ? session.Meter(_function) : null;
+        ReadingText.Text = MultimeterReadout.Display(_reading, probed && (session.ProbeB is not null || session.ProbeWire is not null || _function == MeterFunction.Amps));
+        BeepText.Visibility = Beeping ? Visibility.Visible : Visibility.Collapsed;
+        ProbeAText.Text = session.ProbeWire is { } wire ? $"en serie con el cable {wire}" : MultimeterReadout.Probe("+", session.ProbeA);
+        ProbeBText.Text = MultimeterReadout.Probe("−", session.ProbeB);
+        NoteButton.IsEnabled = _reading?.Value is not null;
         NotedText.Text = MultimeterReadout.Count(session.Views.Assembly.Measurements.Count);
+        MeterTab.Content = MultimeterReadout.Tab(_reading);
+        ScopeTab.Content = OscilloscopePage.TabText;
+        GeneratorTab.Content = GeneratorPage.TabText;
         if (BomPage.Visibility == Visibility.Visible)
         {
             RefreshBom(session);
         }
+
+        if (GeneratorPage.Visibility == Visibility.Visible)
+        {
+            GeneratorPage.Refresh();
+        }
     }
 
-    /// <summary>Abre una pestaña por su id («multimetro», «osciloscopio», «materiales»).</summary>
+    /// <summary>Abre una pestaña por su id («multimetro», «osciloscopio», «generador», «materiales»).</summary>
     public void ShowTab(string tab)
     {
         foreach (var button in Tabs())
@@ -69,19 +138,35 @@ internal sealed partial class BenchView : UserControl, IEditorView
         }
     }
 
-    /// <summary>«Anotar medida»: guarda la magnitud del selector entre las dos puntas con la etiqueta (<paramref name="note"/> o la del cuadro) y la hora. Devuelve la pista para la barra de estado.</summary>
-    public string NoteMeasurement(string? note = null)
+    /// <summary>
+    /// «Anotar medida»: guarda lo que marca la pantalla con la etiqueta (<paramref name="note"/> o la del cuadro), la hora y lo esperado
+    /// (<paramref name="expected"/> o lo que puso <see cref="Expect"/>). Devuelve la pista para la barra de estado.
+    /// </summary>
+    public string NoteMeasurement(string? note = null, string? expected = null)
     {
-        if (_services?.Session is not { Mode: EditorMode.Measure, ProbeA: { } a, ProbeB: { } b, Reading: { } reading } session)
+        if (_services?.Session is not { } session || _reading is not { Value: not null } reading)
         {
-            return "Pon las dos puntas (M y clic en un hueco o pin) antes de anotar.";
+            return "Pon las puntas (M y clic en un pin, hueco o cable) y espera a que haya lectura antes de anotar.";
         }
 
-        var selected = MultimeterReadout.Select(reading, _mode);
+        Terminal? a = session.ProbeA ?? (session.ProbeWire is { } wire ? session.Views.Layout.Wires.FirstOrDefault(w => w.Id == wire)?.A : null);
+        if (a is not { } plus)
+        {
+            return "Pon las puntas antes de anotar.";
+        }
+
         note = (note ?? NoteBox.Text).Trim();
-        session.Views.AddMeasurement(new NotedMeasurement(a, b, selected, note, DateTime.Now));
+        expected ??= _expected;
+        session.Views.AddMeasurement(new NotedMeasurement(plus, session.ProbeB ?? plus, MultimeterReadout.ToMeasurement(reading), note, DateTime.Now, reading.Text, expected));
         NoteBox.Text = "";
-        return MultimeterReadout.Noted(selected, note, session.Views.Assembly.Measurements.Count);
+        Expect(null);
+        return MultimeterReadout.Noted(reading.Text, note, session.Views.Assembly.Measurements.Count, expected);
+    }
+
+    private void ShowFunction()
+    {
+        FunctionText.Text = MultimeterReadout.Name(_function);
+        FunctionHint.Text = MultimeterReadout.Hint(_function);
     }
 
     /// <summary>La tabla solo se rehace cuando el montaje cambió (Refresh llega con cada cuadro pintado); la identidad de Views distingue dos documentos seguidos con las versiones a cero.</summary>
@@ -126,18 +211,13 @@ internal sealed partial class BenchView : UserControl, IEditorView
         MultimeterPage.Visibility = tab == "multimetro" ? Visibility.Visible : Visibility.Collapsed;
         OscilloscopePage.Visibility = tab == "osciloscopio" ? Visibility.Visible : Visibility.Collapsed;
         OscilloscopePage.Visible = tab == "osciloscopio";
+        GeneratorPage.Visibility = tab == "generador" ? Visibility.Visible : Visibility.Collapsed;
         BomPage.Visibility = tab == "materiales" ? Visibility.Visible : Visibility.Collapsed;
         if (_services is not null)
         {
             _services.Settings.Current.BenchTab = tab;
             Refresh();
         }
-    }
-
-    private void OnModeChecked(object sender, RoutedEventArgs e)
-    {
-        _mode = (string)((RadioButton)sender).Tag switch { "amps" => MeterMode.Amps, "ohms" => MeterMode.Ohms, _ => MeterMode.Volts };
-        Refresh();
     }
 
     private void OnActionClick(object sender, RoutedEventArgs e)

@@ -257,7 +257,7 @@ internal sealed partial class MainWindow : Window, IShellHost, IDisposable
             return;
         }
 
-        Canvas.Schematic.Warned = session.Warnings.Select(w => w.ComponentId).ToHashSet();
+        Canvas.Schematic.Warned = session.AllWarnings.Select(w => w.ComponentId).ToHashSet();
         var guided = session.GuidePins().ToList();
         // Lo que la guía pide o lleva una punta del multímetro se enseña aunque la caja compacta lo escondiera.
         session.Views.Reveal(guided.Concat(new[] { session.ProbeA?.Pin, session.ProbeB?.Pin }.OfType<Unicomp.Core.Circuit.PinRef>()));
@@ -332,7 +332,8 @@ internal sealed partial class MainWindow : Window, IShellHost, IDisposable
         var snapshot = session.Live.Snapshot;
         NotifyBurns(session, snapshot);
         NotifyLiveWarnings(snapshot);
-        _sounds.Buzz(_settings.Current.Sound && session.Live.Running && snapshot is not null && SimulationSoundModel.Buzzing(snapshot, session.Views.Circuit, session.Views.Catalog).Count != 0);
+        // El zumbador suena simulando; el pitido de continuidad del multímetro, también en pausa (el óhmetro mide sin alimentación).
+        _sounds.Buzz(_settings.Current.Sound && (Bench.Beeping || session.Live.Running && snapshot is not null && SimulationSoundModel.Buzzing(snapshot, session.Views.Circuit, session.Views.Catalog).Count != 0));
         if (session.Live.Running)
         {
             // Si el último paso no convergió lo dice con un aviso, no solo con NaN en los números (A5).
@@ -379,13 +380,21 @@ internal sealed partial class MainWindow : Window, IShellHost, IDisposable
     private void NotifyLiveWarnings(SimulationSnapshot? snapshot)
     {
         var current = snapshot?.Warnings.Select(w => $"{w.ComponentId}.{w.PinId}").ToHashSet(StringComparer.Ordinal) ?? [];
-        _liveWarningsSeen.RemoveWhere(k => !current.Contains(k));
+        // Los avisos de la marcha entran en la lista, en los contadores y en el icono sobre la pieza como los estáticos.
+        bool changed = _liveWarningsSeen.RemoveWhere(k => !current.Contains(k)) > 0;
         foreach (var w in snapshot?.Warnings ?? [])
         {
             if (_liveWarningsSeen.Add($"{w.ComponentId}.{w.PinId}"))
             {
-                Notify(NotificationSeverity.Error, "Sobretensión en marcha", w.Message + "; queda marcado hasta Reiniciar (Ctrl+F5).", new NotificationAction($"Ver {w.ComponentId}", () => Reveal(w.ComponentId)));
+                changed = true;
+                string title = w.Code == "SOBRECORRIENTE_SALIDA" ? "Límite de corriente en marcha" : "Sobretensión en marcha";
+                Notify(NotificationSeverity.Error, title, w.Message + "; queda marcado hasta Reiniciar (Ctrl+F5).", new NotificationAction($"Ver {w.ComponentId}", () => Reveal(w.ComponentId)));
             }
+        }
+
+        if (changed)
+        {
+            RefreshAnalysis();
         }
     }
 

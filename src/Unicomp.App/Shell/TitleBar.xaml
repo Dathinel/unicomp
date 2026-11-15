@@ -114,6 +114,9 @@
                 <MenuFlyoutItem Text="Animar corriente" Tag="sim.flow" Click="OnActionClick" />
                 <MenuFlyoutItem Text="Sonido" Tag="sim.sound" Click="OnActionClick" />
                 <MenuFlyoutSeparator />
+                <MenuFlyoutItem Text="Multímetro" Tag="sim.meter" Click="OnActionClick" />
+                <MenuFlyoutItem Text="Osciloscopio" Tag="sim.scope" Click="OnActionClick" />
+                <MenuFlyoutItem Text="Generador de señales" Tag="sim.generator" Click="OnActionClick" />
                 <MenuFlyoutItem Text="Anotar medida" Tag="sim.noteMeasurement" Click="OnActionClick" />
             </MenuBarItem>
             <MenuBarItem Title="Guía">

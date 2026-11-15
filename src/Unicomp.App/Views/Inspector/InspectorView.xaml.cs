@@ -5,6 +5,7 @@ using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
 using Unicomp.App.Shell;
 using Unicomp.App.Theme;
+using Unicomp.App.Views.Bench.Logic;
 using Unicomp.App.Views.Inspector.Logic;
 using Unicomp.Core.Catalog;
 using Unicomp.Core.Circuit;
@@ -33,6 +34,8 @@ internal sealed partial class InspectorView : UserControl, IEditorView
     private IReadOnlyList<string> _references = [];
     private IReadOnlyList<ComponentDefinition> _models = [];
     private string? _wire;
+    // El deslizador se está arrastrando: el estímulo va en caliente y el paso de deshacer llega al soltar.
+    private bool _sliding;
 
     public InspectorView()
     {
@@ -81,7 +84,7 @@ internal sealed partial class InspectorView : UserControl, IEditorView
     public void Attach(EditorServices services)
     {
         _services = services;
-        foreach (var section in new[] { AssemblySection, IdentitySection, ValueSection, PlacementSection, LiveSection, NotesSection, WireSection })
+        foreach (var section in new[] { AssemblySection, IdentitySection, ValueSection, StimulusSection, PlacementSection, LiveSection, NotesSection, WireSection })
         {
             section.Remember(services.Settings.Current);
         }
@@ -100,6 +103,13 @@ internal sealed partial class InspectorView : UserControl, IEditorView
                 }
             };
             WirePalette.Children.Add(button);
+        }
+
+        foreach (var slider in new[] { SensorSlider, CursorSlider })
+        {
+            slider.AddHandler(PointerPressedEvent, new PointerEventHandler((_, _) => _sliding = true), true);
+            slider.AddHandler(PointerReleasedEvent, new PointerEventHandler((_, _) => EndSlide()), true);
+            slider.AddHandler(PointerCaptureLostEvent, new PointerEventHandler((_, _) => EndSlide()), true);
         }
 
         foreach (WireShape shape in new[] { WireShape.Arc, WireShape.Bridge, WireShape.Straight })
@@ -137,8 +147,9 @@ internal sealed partial class InspectorView : UserControl, IEditorView
             Show(AssemblySection, !pieces && !wire);
             Show(IdentitySection, pieces);
             Show(ValueSection, pieces);
+            Show(StimulusSection, false);
             Show(PlacementSection, pieces && _references.Count == 1);
-            Show(LiveSection, pieces && _references.Count == 1 && Session.Live.Running);
+            Show(LiveSection, pieces && _references.Count == 1 && (Session.Live.Running || Session.Live.Snapshot is not null));
             Show(NotesSection, pieces);
             Show(WireSection, wire);
             if (pieces) FillPieces();
@@ -246,6 +257,7 @@ internal sealed partial class InspectorView : UserControl, IEditorView
         }
 
         string reference = _references[0];
+        FillStimulus(reference, pieces[0].Definition);
         var placement = Views.Layout.PlacementOf(reference);
         var symbol = Views.Assembly.Schematic.SymbolOf(reference);
         int? legSpan = Session.LegSpanOf(reference);
@@ -278,6 +290,15 @@ internal sealed partial class InspectorView : UserControl, IEditorView
         var volts = def.Pins.Select(p => (p.Name, Volts: snapshot.Voltage(new PinRef(reference, p.Name)))).ToList();
         double amps = snapshot.Current(reference);
         var lines = volts.Select(v => $"{v.Name}: {(v.Volts is { } x ? Measurement.Format(x, "V") : "sin red")}").ToList();
+        if (def.Electrical.Model == ElectricalModel.Microcontroller)
+        {
+            // Un micro tiene decenas de pines: solo los cableados, y los analógicos con lo que leería su ADC.
+            var wired = Views.Circuit.Wires.SelectMany(w => new[] { w.A, w.B }).Where(p => p.Component == reference)
+                .Select(p => def.Pins.FirstOrDefault(d => d.Matches(p.Pin))).OfType<PinDefinition>().Distinct().ToList();
+            lines = [.. wired.Select(p => p.Adc && Session.Live.Adc(new PinRef(reference, p.Name)) is { } adc
+                ? AdcText.Line(def, p, adc)
+                : $"{p.Name}: {(snapshot.Voltage(new PinRef(reference, p.Name)) is { } x ? Measurement.Format(x, "V") : "sin red")}")];
+        }
         lines.Add("I: " + Measurement.Format(amps, "A"));
         if (volts.Count == 2 && volts[0].Volts is { } a && volts[1].Volts is { } b)
         {
@@ -297,6 +318,75 @@ internal sealed partial class InspectorView : UserControl, IEditorView
             CurrentBar.Value = Math.Clamp(Math.Abs(amps) / def.Electrical.MaxCurrent, 0, 1);
             CurrentBarText.Text = $"{Measurement.Format(Math.Abs(amps), "A")} de {Measurement.Format(def.Electrical.MaxCurrent, "A")} máximos";
         }
+    }
+
+    /// <summary>La sección Estímulo de una pieza: la magnitud del sensor con su deslizador (logarítmico para la luz) y el cursor si lo tiene.</summary>
+    private void FillStimulus(string reference, ComponentDefinition def)
+    {
+        var sensor = def.Electrical.Sensor;
+        Show(StimulusSection, sensor is not null || def.HasCursor);
+        Show(SensorPanel, sensor is not null);
+        Show(CursorPanel, def.HasCursor);
+        if (sensor is { Quantity: var q } && Session.StimulusOf(reference) is { } value)
+        {
+            SensorText.Text = q.Label(value);
+            SensorSlider.Value = SensorDial.ToDial(q, value) * 1000;
+            SensorBox.Minimum = q.Min;
+            SensorBox.Maximum = q.Max;
+            SensorBox.Value = value;
+            SensorRangeText.Text = $"De {q.Label(q.Min)[(q.Name.Length + 1)..]} a {q.Label(q.Max)[(q.Name.Length + 1)..]}{(SensorDial.IsLogarithmic(q) ? " · escala logarítmica" : "")}";
+        }
+
+        double position = Session.PositionOf(reference);
+        CursorText.Text = CursorLabel(position);
+        CursorSlider.Value = position * 1000;
+        StimulusHint.Text = sensor is not null && def.HasCursor
+            ? "En el montaje, la rueda sobre la pieza cambia el estímulo y Mayús+rueda gira el trimmer; nada de esto reinicia la simulación."
+            : "En el montaje, la rueda sobre la pieza hace lo mismo; nada de esto reinicia la simulación.";
+    }
+
+    private static string CursorLabel(double position) => $"Cursor al {(position * 100).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture).Replace('.', ',')} %";
+
+    private string? SingleReference => _references.Count == 1 ? _references[0] : null;
+
+    private void OnSensorSliderChanged(object sender, RangeBaseValueChangedEventArgs e)
+    {
+        if (_filling || _services is null || SingleReference is not { } reference || Views.Catalog.Get(Views.Circuit.Component(reference).DefinitionId).Electrical.Sensor is not { Quantity: var q }) return;
+        SetStimulus(reference, q, SensorDial.FromDial(q, e.NewValue / 1000));
+    }
+
+    private void OnSensorBoxChanged(NumberBox sender, NumberBoxValueChangedEventArgs e)
+    {
+        if (_filling || _services is null || double.IsNaN(e.NewValue) || SingleReference is not { } reference || Views.Catalog.Get(Views.Circuit.Component(reference).DefinitionId).Electrical.Sensor is not { Quantity: var q }) return;
+        _sliding = false;
+        SetStimulus(reference, q, e.NewValue);
+    }
+
+    /// <summary>Arrastrando, solo en caliente y con el rótulo al día; con teclado o con el número, también el paso de deshacer.</summary>
+    private void SetStimulus(string reference, SensorQuantity q, double value)
+    {
+        Session.SetStimulus(reference, value, commit: !_sliding);
+        string label = q.Label(Session.StimulusOf(reference) ?? value);
+        SensorText.Text = label;
+        if (_sliding) _services!.Shell.Hint($"{reference}: {label}");
+        else _services!.Shell.Refresh($"{reference}: {label}.");
+    }
+
+    private void OnCursorSliderChanged(object sender, RangeBaseValueChangedEventArgs e)
+    {
+        if (_filling || _services is null || SingleReference is not { } reference) return;
+        Session.TurnTo(reference, e.NewValue / 1000, commit: !_sliding);
+        CursorText.Text = CursorLabel(Session.PositionOf(reference));
+        if (_sliding) _services.Shell.Hint($"{reference}: {CursorText.Text}");
+        else _services.Shell.Refresh($"{reference}: {CursorText.Text}.");
+    }
+
+    private void EndSlide()
+    {
+        if (!_sliding) return;
+        _sliding = false;
+        bool committed = Session.CommitStimulus() | Session.CommitTurn();
+        if (committed) _services?.Shell.Refresh(Session.Views.History.UndoLabel is { } label ? $"Hecho: {label}." : null);
     }
 
     private void FillWire()

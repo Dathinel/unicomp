@@ -293,6 +293,19 @@ internal sealed partial class SchematicView : UserControl, IEditorView
                 Surface.Children.Add(ring);
                 AddText(Surface, new Point(at.X + 14, at.Y - 10), sign, body + _textExtra, accent, TextAlignment.Left, bold: true);
             }
+        // Puntas del osciloscopio: anillo y «CH1» en el color de su canal, también fuera del modo Medir (siguen grabando).
+        if (_services?.Session is { } scoped)
+            for (int ch = 0; ch < scoped.ScopeProbes.Length; ch++)
+            {
+                if (scoped.ScopeProbes[ch]?.Pin is not { } probed || views.Schematic.SymbolOf(probed.Component) is null) continue;
+                var at = ToPx(_session.PinEnd(probed));
+                var brush = ThemeResources.Brush($"Scope{ch + 1}Brush");
+                var ring = new Ellipse { Width = 20, Height = 20, Stroke = brush, StrokeThickness = 3 };
+                XamlCanvas.SetLeft(ring, at.X - 10);
+                XamlCanvas.SetTop(ring, at.Y - 10);
+                Surface.Children.Add(ring);
+                AddText(Surface, new Point(at.X + 14, at.Y + 4), $"CH{ch + 1}", body + _textExtra, brush, TextAlignment.Left, bold: true);
+            }
         if (_session.Drag == SchematicDrag.Wire && _session.WireFrom is { } from && views.Schematic.SymbolOf(from.Component) is not null)
             AddLine(ToPx(_session.PinEnd(from)), ToPx(_session.Cursor), accent, 1.5);
         if (_session.Rectangle is { } rect)

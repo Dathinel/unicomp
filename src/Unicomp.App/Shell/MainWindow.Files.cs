@@ -391,7 +391,7 @@ internal sealed partial class MainWindow
         }
     }
 
-    /// <summary>Volcado CSV del osciloscopio (D2): t, canal 1, canal 2 de todo el buffer de LiveSimulation.Scope.</summary>
+    /// <summary>Volcado CSV del osciloscopio: t y una columna por cada canal con sonda, de todo el buffer de LiveSimulation.Scope.</summary>
     private async Task ExportScopeCsvAsync()
     {
         if (Session is not { } session)
@@ -401,7 +401,7 @@ internal sealed partial class MainWindow
 
         if (session.Live.Scope.Count == 0)
         {
-            Hint("El osciloscopio no tiene traza todavía: pon las sondas con el modo Medir (M).");
+            Hint("El osciloscopio no tiene traza todavía: «Sonda» en un canal, clic en un pin y simula (F5).");
             return;
         }
 
@@ -413,7 +413,7 @@ internal sealed partial class MainWindow
             }
 
             _settings.Current.LastExportFolder = Path.GetDirectoryName(path);
-            File.WriteAllText(path, ScopeTrace.Csv(session.Live.Scope, session.Live.Step), System.Text.Encoding.UTF8);
+            File.WriteAllText(path, session.Live.ScopeCsv(), System.Text.Encoding.UTF8);
             Refresh($"Traza del osciloscopio guardada en {Path.GetFileName(path)} ({session.Live.Scope.Count} muestras).");
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -519,6 +519,39 @@ internal sealed partial class MainWindow
     }
 
     /// <summary>Diálogo de abrir (IFileOpenDialog por COM): arranca en <paramref name="lastFolder"/> si existe.</summary>
+    /// <summary>Banco › Generador › «Cargar archivo…»: un .txt de dos columnas (tiempo, tensión), como los de Proteus, a la fuente del generador.</summary>
+    private void LoadSignalFile()
+    {
+        if (Session is null)
+        {
+            return;
+        }
+
+        OpenInstrument("generador", null);
+        if (FileDialogs.Open(_hwnd, "Archivo de señal (tiempo y tensión)", ".txt", _settings.Current.LastExportFolder) is not { } path)
+        {
+            return;
+        }
+
+        _settings.Current.LastExportFolder = Path.GetDirectoryName(path);
+        if (Bench.Generator.LoadFile(path) is { } error)
+        {
+            Notify(NotificationSeverity.Warning, "No se pudo cargar la señal", error);
+        }
+    }
+
+    /// <summary>Abre el banco (si estaba cerrado) en la pestaña de ese instrumento.</summary>
+    private void OpenInstrument(string tab, string? hint)
+    {
+        if (_settings.Current.BenchCollapsed)
+        {
+            ToggleBench();
+        }
+
+        Bench.ShowTab(tab);
+        Refresh(hint);
+    }
+
     private Task<string?> PickOpenAsync(string extension, string? lastFolder = null) =>
         Task.FromResult(FileDialogs.Open(_hwnd, "Abrir", extension, lastFolder));
 

@@ -38,7 +38,7 @@ internal static class Themes
         ["AccentSubtleColor"] = 0x4D3DAA6B, ["AccentForegroundColor"] = 0xFF0E1A12, ["TransparentColor"] = 0x00000000,
         ["WarningErrorColor"] = 0xFFE5484D, ["WarningColor"] = 0xFFF2B134, ["InfoColor"] = 0xFF4A90E2,
         ["SelectionColor"] = 0xFFF2D16B, ["GhostColor"] = 0xFF6BD98A, ["NetHighlightColor"] = 0xFF33E6FF, ["GuideMarkerColor"] = 0xFFFF4DE6,
-        ["PendingColor"] = 0xFFFF991A, ["ProbePlusColor"] = 0xFFE62626, ["ProbeMinusColor"] = 0xFF1A1A1A,
+        ["PendingColor"] = 0xFFFF991A, ["ProbePlusColor"] = 0xFFE62626, ["ProbeMinusColor"] = 0xFF1A1A1A, ["Scope1Color"] = 0xFFF2C230, ["Scope2Color"] = 0xFF33C8E6, ["Scope3Color"] = 0xFFE64DB8, ["Scope4Color"] = 0xFF7B93FF,
         ["FlowLowColor"] = 0xFF3366FF, ["FlowHighColor"] = 0xFFFF4026, ["SmokeColor"] = 0xFF9AA0A6, ["SchematicPinColor"] = 0xFF4A90E2, ["SchematicWireColor"] = 0xFFC84A3F,
         ["BoardLabelColor"] = 0xFF3A3A3A, ["GridColor"] = 0xFF28282A,
         ["WireRedColor"] = 0xFFD92626, ["WireBlackColor"] = 0xFF1F1F1F, ["WireYellowColor"] = 0xFFF2C733,
@@ -62,6 +62,7 @@ internal static class Themes
         ["AccentColor"] = 0xFF27804D, ["AccentHoverColor"] = 0xFF2F9A5D, ["AccentPressedColor"] = 0xFF1F6A3F,
         ["AccentSubtleColor"] = 0x4D27804D, ["AccentForegroundColor"] = 0xFFFFFFFF,
         ["WarningColor"] = 0xFF8F6400, ["InfoColor"] = 0xFF2F6FBF, ["GridColor"] = 0xFFE2E2E4,
+        ["Scope1Color"] = 0xFF9A7400, ["Scope2Color"] = 0xFF0A7F99, ["Scope3Color"] = 0xFFB0237F, ["Scope4Color"] = 0xFF3550C8,
     });
 
     /// <summary>Negro, blanco y cian (la combinación «Alto contraste» de Windows); los colores de dominio no cambian.</summary>

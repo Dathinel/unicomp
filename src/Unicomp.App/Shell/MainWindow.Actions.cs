@@ -450,6 +450,10 @@ internal sealed partial class MainWindow
                 Refresh(_settings.Current.Sound ? "Sonido: el zumbador pita y el LED quemado chasquea." : "Sonido desactivado.");
                 break;
             case "sim.noteMeasurement": Refresh(Bench.NoteMeasurement()); break;
+            case "sim.meter": OpenInstrument("multimetro", "Multímetro: elige la función y pon las puntas (M) en un pin, un hueco o un cable."); break;
+            case "sim.scope": OpenInstrument("osciloscopio", "Osciloscopio: «Sonda» en un canal y clic en el pin que quieres ver; F5 simula."); break;
+            case "sim.generator": OpenInstrument("generador", "Generador: elige la fuente y su forma; los cambios entran sin reiniciar la simulación."); break;
+            case "sim.loadSignal": LoadSignalFile(); break;
             case "sim.flow":
                 _settings.Current.AnimateFlow = !_settings.Current.AnimateFlow;
                 Canvas.Assembly.ApplyAppearance();

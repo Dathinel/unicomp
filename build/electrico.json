@@ -127,6 +127,7 @@
  "re:^Bornera_KF301_": {"symbol": "Connector", "aliases": ["borna", "terminal", "tornillo"], "prefix": "J"},
  "Display_7seg_5611": {"aliases": ["display", "7 segmentos", "ánodo común"], "model": "Module", "behavior": "seven-segment", "package": "Dip", "maxCurrent": 0.02, "bonds": [["3", "8"]], "pins": {"re:^(3|8)$": {"role": "Anode"}, "re:^(1|2|4|5|6|7|9|10)$": {"role": "Cathode"}}},
  "DHT11": {"aliases": ["temperatura", "humedad", "DHT"], "model": "Module", "pins": {"VCC": {"role": "PowerIn", "maxVoltage": 5.5}, "DATA": {"role": "Bidirectional", "maxVoltage": 5.5}, "GND": {"role": "Ground"}, "NC": {"role": "Passive"}}},
+ "Generador_de_senales": {"aliases": ["generador", "generador de señales", "generador de funciones", "señal"], "description": "Generador de señales de banco (como los DC, SINE, PULSE y FILE de Proteus): la forma, la amplitud, el offset, la frecuencia y el archivo se cambian en Banco › Generador.", "model": "Supply", "value": 1, "pins": {"OUT": {"role": "PowerOut", "nominalVoltage": 5, "maxVoltage": null}, "GND": {"role": "Ground"}}},
  "Bateria_9V_clip": {"aliases": ["batería", "pila", "9V"], "model": "Supply", "value": 9, "pins": {"VCC": {"role": "PowerOut", "nominalVoltage": 9, "maxVoltage": null}, "GND": {"role": "Ground"}}},
 
  "KY-024": {"aliases": ["hall", "hall lineal", "49E", "imán", "magnético", "anemómetro", "comparador"], "model": "Module", "maxVoltage": 5.5, "footprint": null,

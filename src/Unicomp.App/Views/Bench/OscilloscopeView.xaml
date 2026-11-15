@@ -1,22 +1,52 @@
+<!--
+    Osciloscopio de cuatro canales: a la izquierda las sondas (color, punto y «Sonda» para ponerla con un clic en el montaje o el
+    esquema) y el disparo; en el centro la pantalla con base de tiempo, V/div y los dos cursores; a la derecha la tabla de medidas.
+-->
 <UserControl
     x:Class="Unicomp.App.Views.Bench.OscilloscopeView"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
-    <StackPanel Spacing="6">
-        <StackPanel Orientation="Horizontal" Spacing="10">
-            <TextBlock x:Name="ProbeAText" Text="CH1 —" Style="{StaticResource LabelTextStyle}" VerticalAlignment="Center" Foreground="{StaticResource AccentBrush}" AutomationProperties.Name="Canal 1" />
-            <TextBlock x:Name="ProbeBText" Text="CH2 —" Style="{StaticResource LabelTextStyle}" VerticalAlignment="Center" Foreground="{StaticResource WarningBrush}" AutomationProperties.Name="Canal 2" />
-            <ComboBox x:Name="TimebaseBox" Header="Base de tiempo" Width="120" SelectedIndex="4" SelectionChanged="OnScaleChanged" AutomationProperties.Name="Base de tiempo" />
-            <ComboBox x:Name="VoltsBox" Header="V/div" Width="100" SelectedIndex="0" SelectionChanged="OnScaleChanged" AutomationProperties.Name="Voltios por división" />
-            <Button Content="Autoescala" Click="OnAutoscale" VerticalAlignment="Bottom" AutomationProperties.Name="Autoescala" />
-            <ToggleButton x:Name="PauseButton" Content="Pausa" VerticalAlignment="Bottom" AutomationProperties.Name="Pausa" />
-            <Button Content="Exportar CSV…" Click="OnExportCsv" VerticalAlignment="Bottom" AutomationProperties.Name="Exportar CSV del osciloscopio" />
-            <TextBlock x:Name="FreqText" Style="{StaticResource LabelTextStyle}" VerticalAlignment="Center" Margin="8,0,0,0" />
-        </StackPanel>
-        <Border x:Name="ScopeArea" Background="{StaticResource CanvasBrush}" BorderBrush="{StaticResource StrokeBrush}" BorderThickness="1" CornerRadius="{StaticResource UnicompCornerRadius}">
-            <Canvas x:Name="ScopeCanvas" Height="180" PointerPressed="OnCanvasPressed" PointerMoved="OnCanvasMoved" />
-        </Border>
-        <TextBlock x:Name="CursorText" Style="{StaticResource CaptionTextStyle}" />
-        <TextBlock Text="Las sondas son las puntas del multímetro: modo Medir (M) y clic en un hueco o pin para cada canal." Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" />
-    </StackPanel>
+    <Grid ColumnSpacing="12">
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="230" />
+            <ColumnDefinition Width="*" MinWidth="240" />
+            <ColumnDefinition Width="Auto" />
+        </Grid.ColumnDefinitions>
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
+            <StackPanel Spacing="4">
+                <StackPanel x:Name="ChannelRows" Spacing="2" AutomationProperties.Name="Canales del osciloscopio" />
+                <TextBlock Text="Disparo" Style="{StaticResource CaptionTextStyle}" Margin="0,4,0,0" />
+                <StackPanel Orientation="Horizontal" Spacing="4">
+                    <ComboBox x:Name="TriggerChannelBox" Width="72" AutomationProperties.Name="Canal del disparo" />
+                    <ComboBox x:Name="TriggerEdgeBox" Width="64" SelectedIndex="0" AutomationProperties.Name="Flanco del disparo">
+                        <ComboBoxItem Content="↑" ToolTipService.ToolTip="Flanco de subida" />
+                        <ComboBoxItem Content="↓" ToolTipService.ToolTip="Flanco de bajada" />
+                    </ComboBox>
+                    <NumberBox x:Name="TriggerLevelBox" Width="84" Value="1.65" SmallChange="0.1" LargeChange="0.5" SpinButtonPlacementMode="Compact" AutomationProperties.Name="Nivel del disparo en voltios" />
+                    <TextBlock Text="V" Style="{StaticResource CaptionTextStyle}" VerticalAlignment="Center" />
+                </StackPanel>
+            </StackPanel>
+        </ScrollViewer>
+        <Grid Grid.Column="1" RowSpacing="4">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+            <StackPanel Orientation="Horizontal" Spacing="6">
+                <ComboBox x:Name="TimebaseBox" Width="112" AutomationProperties.Name="Base de tiempo" ToolTipService.ToolTip="Base de tiempo (10 divisiones)" />
+                <ComboBox x:Name="VoltsBox" Width="104" AutomationProperties.Name="Voltios por división" ToolTipService.ToolTip="Voltios por división (8 divisiones)" />
+                <ToggleButton x:Name="PauseButton" Content="Congelar" AutomationProperties.Name="Congelar la traza" />
+                <Button Content="CSV…" Click="OnExportCsv" AutomationProperties.Name="Exportar CSV de todos los canales" ToolTipService.ToolTip="Exportar la traza de todos los canales en CSV" />
+            </StackPanel>
+            <Border x:Name="ScopeArea" Grid.Row="1" Background="{StaticResource CanvasBrush}" BorderBrush="{StaticResource StrokeBrush}" BorderThickness="1" CornerRadius="{StaticResource UnicompCornerRadius}">
+                <Canvas x:Name="ScopeCanvas" MinHeight="96" Background="{StaticResource TransparentBrush}" PointerPressed="OnCanvasPressed" PointerMoved="OnCanvasMoved"
+                        ToolTipService.ToolTip="Clic: cursor 1 · clic derecho (o Mayús+clic): cursor 2" AutomationProperties.Name="Pantalla del osciloscopio" />
+            </Border>
+            <TextBlock x:Name="CursorText" Grid.Row="2" Style="{StaticResource CaptionTextStyle}" Text="Clic en la pantalla: cursor 1 · clic derecho: cursor 2 (tiempo y tensión)" />
+        </Grid>
+        <ScrollViewer Grid.Column="2" VerticalScrollBarVisibility="Auto">
+            <Grid x:Name="MeasureTable" ColumnSpacing="12" AutomationProperties.Name="Medidas por canal" />
+        </ScrollViewer>
+    </Grid>
 </UserControl>

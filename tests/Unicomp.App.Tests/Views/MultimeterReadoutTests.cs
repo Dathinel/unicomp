@@ -5,35 +5,36 @@ using Unicomp.Core.Nets;
 
 namespace Unicomp.App.Tests.Views;
 
-/// <summary>Multímetro del banco (diseno.md §3.7): el selector V/A/Ω recorta la lectura y lo anotado; rótulos de las puntas.</summary>
+/// <summary>Multímetro del banco: las seis funciones del selector, la pantalla, lo que se anota y los rótulos de las puntas.</summary>
 public sealed class MultimeterReadoutTests
 {
-    private static readonly Measurement Full = new(4.98, 0.0102, 330);
-
-    [Theory]
-    [InlineData(MeterMode.Volts, "4,98 V")]
-    [InlineData(MeterMode.Amps, "10,20 mA")]
-    [InlineData(MeterMode.Ohms, "330,00 Ω")]
-    public void The_readout_shows_only_the_selected_quantity(MeterMode mode, string expected) => Assert.Equal(expected, MultimeterReadout.Text(Full, mode, running: false));
-
     [Fact]
-    public void Missing_quantities_say_why()
+    public void The_selector_has_the_six_functions_in_order_with_their_symbols()
     {
-        Assert.Equal("—", MultimeterReadout.Text(null, MeterMode.Volts, running: false));
-        Assert.Equal("—", MultimeterReadout.Text(new Measurement(4.98, null, null), MeterMode.Amps, running: true));
-        Assert.Equal("varias ramas", MultimeterReadout.Text(new Measurement(4.98, null, null, SeveralBranches: true), MeterMode.Amps, running: true));
-        Assert.Equal("Ω: pausa la simulación", MultimeterReadout.Text(new Measurement(4.98, 0.01, null), MeterMode.Ohms, running: true));
-        Assert.Equal("—", MultimeterReadout.Text(new Measurement(4.98, 0.01, null), MeterMode.Ohms, running: false));
-        Assert.Equal("∞ Ω", MultimeterReadout.Text(new Measurement(null, null, double.PositiveInfinity), MeterMode.Ohms, running: false));
+        Assert.Equal(Enum.GetValues<MeterFunction>(), MultimeterReadout.Functions.Select(f => f.Function));
+        Assert.Equal(["V⎓", "V~", "A", "Ω", "•))", "Hz"], MultimeterReadout.Functions.Select(f => f.Symbol));
+        Assert.All(MultimeterReadout.Functions, f => Assert.False(string.IsNullOrWhiteSpace(f.Hint)));
+        Assert.Equal("Frecuencia", MultimeterReadout.Name(MeterFunction.Frequency));
     }
 
     [Fact]
-    public void What_gets_noted_is_only_the_selected_quantity()
+    public void The_display_says_why_there_is_no_reading()
     {
-        Assert.Equal(new Measurement(4.98, null, null), MultimeterReadout.Select(Full, MeterMode.Volts));
-        Assert.Equal(new Measurement(null, 0.0102, null), MultimeterReadout.Select(Full, MeterMode.Amps));
-        Assert.Equal(new Measurement(null, null, 330), MultimeterReadout.Select(Full, MeterMode.Ohms));
-        Assert.True(MultimeterReadout.Select(new Measurement(1, null, null, SeveralBranches: true), MeterMode.Amps).SeveralBranches);
+        Assert.Equal("—", MultimeterReadout.Display(null, probed: false));
+        Assert.Equal("Sin red", MultimeterReadout.Display(null, probed: true));
+        Assert.Equal("113,7 Hz", MultimeterReadout.Display(MeterReading.Of(MeterFunction.Frequency, 113.7, "Hz"), probed: true));
+        Assert.Equal(LiveSimulation.DisconnectPower, MultimeterReadout.Display(new MeterReading(MeterFunction.Ohms, null, LiveSimulation.DisconnectPower), probed: true));
+        Assert.Equal("Multímetro · 3,284 V", MultimeterReadout.Tab(MeterReading.Of(MeterFunction.VoltsDc, 3.284, "V")));
+        Assert.Equal("Multímetro", MultimeterReadout.Tab(new MeterReading(MeterFunction.Ohms, null, "desconecta la alimentación")));
+    }
+
+    [Fact]
+    public void What_gets_noted_keeps_volts_amps_and_ohms_in_their_columns()
+    {
+        Assert.Equal(new Measurement(4.98, null, null), MultimeterReadout.ToMeasurement(MeterReading.Of(MeterFunction.VoltsDc, 4.98, "V")));
+        Assert.Equal(new Measurement(null, 0.0102, null), MultimeterReadout.ToMeasurement(MeterReading.Of(MeterFunction.Amps, 0.0102, "A")));
+        Assert.Equal(new Measurement(null, null, 330), MultimeterReadout.ToMeasurement(MeterReading.Of(MeterFunction.Ohms, 330, "Ω")));
+        Assert.Equal(new Measurement(null, null, null), MultimeterReadout.ToMeasurement(MeterReading.Of(MeterFunction.Frequency, 113.7, "Hz")));
     }
 
     [Fact]
@@ -45,7 +46,7 @@ public sealed class MultimeterReadoutTests
         Assert.Equal("Sin medidas anotadas", MultimeterReadout.Count(0));
         Assert.Equal("1 medida anotada", MultimeterReadout.Count(1));
         Assert.Equal("3 medidas anotadas", MultimeterReadout.Count(3));
-        Assert.Equal("Anotada: 4,98 V (caída en R1) · 2 medidas anotadas", MultimeterReadout.Noted(new Measurement(4.98, null, null), " caída en R1 ", 2));
-        Assert.Equal("Anotada: 10,20 mA · 1 medida anotada", MultimeterReadout.Noted(new Measurement(null, 0.0102, null), "", 1));
+        Assert.Equal("Anotada: 4,980 V (caída en R1) · 2 medidas anotadas", MultimeterReadout.Noted("4,980 V", " caída en R1 ", 2));
+        Assert.Equal("Anotada: 113,7 Hz (DO), se esperaba 113,7 Hz · 1 medida anotada", MultimeterReadout.Noted("113,7 Hz", "DO", 1, "113,7 Hz"));
     }
 }

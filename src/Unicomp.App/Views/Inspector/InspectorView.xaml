@@ -47,6 +47,37 @@
                 </StackPanel>
             </local:InspectorSection>
 
+            <!-- Lo que se cambia simulando: la magnitud de un sensor (°C, lx, Hz de imanes) y el cursor de un potenciómetro o trimmer; la rueda sobre la pieza en el 3D hace lo mismo. -->
+            <local:InspectorSection x:Name="StimulusSection" Key="estimulo" Title="Estímulo">
+                <StackPanel Spacing="4">
+                    <StackPanel x:Name="SensorPanel" Spacing="2">
+                        <TextBlock x:Name="SensorText" Style="{StaticResource TitleTextStyle}" />
+                        <Grid ColumnSpacing="8">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <Slider x:Name="SensorSlider" Minimum="0" Maximum="1000" StepFrequency="1" SmallChange="10" LargeChange="100" IsThumbToolTipEnabled="False" ValueChanged="OnSensorSliderChanged" AutomationProperties.Name="Magnitud del sensor" />
+                            <NumberBox x:Name="SensorBox" Grid.Column="1" Width="96" SpinButtonPlacementMode="Hidden" ValueChanged="OnSensorBoxChanged" AutomationProperties.Name="Valor exacto del sensor" />
+                        </Grid>
+                        <TextBlock x:Name="SensorRangeText" Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" TextTrimming="None" />
+                    </StackPanel>
+                    <StackPanel x:Name="CursorPanel" Spacing="2">
+                        <TextBlock x:Name="CursorText" Style="{StaticResource TitleTextStyle}" />
+                        <Slider x:Name="CursorSlider" Minimum="0" Maximum="1000" StepFrequency="1" SmallChange="5" LargeChange="50" IsThumbToolTipEnabled="False" ValueChanged="OnCursorSliderChanged" AutomationProperties.Name="Posición del cursor" />
+                    </StackPanel>
+                    <TextBlock x:Name="StimulusHint" Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" TextTrimming="None" />
+                </StackPanel>
+            </local:InspectorSection>
+
+            <local:InspectorSection x:Name="LiveSection" Key="lectura" Title="Lectura en vivo">
+                <StackPanel Spacing="4">
+                    <TextBlock x:Name="LiveText" Style="{StaticResource BodyTextStyle}" FontFamily="{StaticResource MonoFontFamily}" TextWrapping="Wrap" TextTrimming="None" />
+                    <ProgressBar x:Name="CurrentBar" Maximum="1" AutomationProperties.Name="Corriente frente al máximo de la pieza" />
+                    <TextBlock x:Name="CurrentBarText" Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" TextTrimming="None" />
+                </StackPanel>
+            </local:InspectorSection>
+
             <local:InspectorSection x:Name="ValueSection" Key="valor" Title="Valor">
                 <StackPanel Spacing="4">
                     <TextBox x:Name="ValueBox" PlaceholderText="470, 4,7k, 100n, 2M2…" AutomationProperties.Name="Valor" />
@@ -72,14 +103,6 @@
                         <Button x:Name="ViewInSchematicButton" Content="Ver en esquema" Tag="edit.viewInSchematic" Click="OnActionClick" />
                         <Button x:Name="ViewInAssemblyButton" Content="Ver en montaje" Tag="edit.viewInAssembly" Click="OnActionClick" />
                     </StackPanel>
-                </StackPanel>
-            </local:InspectorSection>
-
-            <local:InspectorSection x:Name="LiveSection" Key="lectura" Title="Lectura en vivo">
-                <StackPanel Spacing="4">
-                    <TextBlock x:Name="LiveText" Style="{StaticResource BodyTextStyle}" FontFamily="{StaticResource MonoFontFamily}" TextWrapping="Wrap" TextTrimming="None" />
-                    <ProgressBar x:Name="CurrentBar" Maximum="1" AutomationProperties.Name="Corriente frente al máximo de la pieza" />
-                    <TextBlock x:Name="CurrentBarText" Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" TextTrimming="None" />
                 </StackPanel>
             </local:InspectorSection>
 

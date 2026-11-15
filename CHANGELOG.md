@@ -9,6 +9,15 @@ Una entrada por tarea: qué cambia para quien usa la app y la evidencia. El deta
 - `guia.json` versión 2 (la 1 sigue valiendo): `value` (una de 10k ya no cumple donde va 5,6k), `endHole` (separación de patas), `table` (pieza suelta en la mesa, mm), huecos en Connect y Measure, etapas (`stage`) con su Check, `optional`, y los pasos `Measure` (multímetro u osciloscopio, esperado ± tolerancia, la lectura se anota sola), `Set` (estímulo, cursor, interruptor o señal) e `Info`. Dos piezas iguales ya no cruzan referencias (`GuideV2Tests`).
 - Panel Guía: «Colocar RT1» deja la referencia, el valor y las patas de la guía en un solo paso de deshacer; «Medir» pone las puntas y enseña lectura frente a esperado; «Ajustar» para `Set`; contador con la etapa.
 - `guias/estacion-meteorologica.json`: 109 pasos en 9 etapas, como `montaje/MONTAJE.md`. `StationGuideTests` la rejuega entera: 16 medidas dentro de tolerancia (GPIO32 0,5444 V a 20 °C, GPIO33 0,5031 V a 10 lx, GPIO35 1,650 V, DO 15,16 Hz) y las 22 redes de `layout.js`. Capturas en `dist\capturas-guia-estacion`.
+### Instrumentos y estímulos de la estación (15-nov, rama `estacion/instrumentos`)
+
+- Banco reorganizado: cada instrumento en su pestaña y lo que mide en la propia pestaña («Multímetro · 113,7 Hz», «Osciloscopio · CH1 113,7 Hz», «Generador · V1 archivo»); Simular › Multímetro / Osciloscopio / Generador de señales lo abren en un clic.
+- Multímetro de seis funciones (V⎓, V~, A, Ω, continuidad, Hz) con teclas grandes, pantalla a cuatro dígitos, pitido de continuidad por el beeper (con Sonido) y amperímetro en serie con un cable o una pata; «Anotar medida» guarda la pantalla tal cual y lo esperado (`NotedMeasurement.Shown` y `Expected`; `BenchView.Expect` para la guía).
+- Osciloscopio de cuatro canales con colores y puntas propias (`EditorSession.ScopeProbes`, «Sonda» + clic en el montaje o el esquema, esferas y anillos de su color), disparo por flanco y nivel, dos cursores con Δt, 1/Δt y ΔV, tabla de medidas por canal y CSV de todos los canales. Con el KY-024 a 113,7 Hz la tabla da 113,7 Hz y 722,8 µs en alto en DO (autoprueba).
+- Generador de señales: forma, amplitud, offset, frecuencia, ciclo y archivo de dos columnas (`hall_20kmh.txt`) sobre cualquier fuente, en caliente y con deshacer. Pieza propuesta `Generador_de_senales` (Supply, `OUT` y `GND`) en `build/electrico.json`, pendiente de su modelo 3D.
+- Estímulos: sección «Estímulo» del inspector con deslizador (logarítmico para la luz) y número exacto para NTC, LDR y KY-024, y el cursor del trimmer o del potenciómetro; la rueda sobre un sensor en el 3D cambia su magnitud (Mayús+rueda, el trimmer). Un paso de deshacer al soltar.
+- ADC del micro: el globo sobre una entrada analógica y la lectura en vivo del inspector dicen «GPIO34: 1,871 V → 2322 cuentas (ADC1, 11 dB)» y marcan lo que cae fuera de rango; la lectura en vivo se queda en pausa y en un micro lista solo los pines cableados.
+- Avisos en marcha (sobretensión al conmutar y, nuevo, el límite de corriente del operacional) en la lista, los contadores y el icono sobre la pieza, como los estáticos.
 
 ### Catálogo de la estación meteorológica (15-nov)
 
