@@ -29,7 +29,7 @@ Hay dos tipos de dependencia y las obligaciones son distintas. Las de **compilar
 
 | Qué | Licencia | Por qué |
 |---|---|---|
-| **Biblioteca de componentes 3D** (`dist\biblioteca`: 150 modelos GLB y su `catalogo.json`, generados desde `D:\cosas uni\Modelado 3D` con `build\exportar-biblioteca.py`) | **CC BY 4.0** | Son obra propia: modelos construidos función por función desde medidas de ficha técnica (generadores procedurales escritos a mano), no modelos descargados. Se licencian aparte del código para que cualquiera pueda reutilizarlos fuera de Unicomp citando la autoría, sin arrastrar la GPLv3. |
+| **Biblioteca de componentes 3D** (`dist\biblioteca`: 163 modelos GLB y su `catalogo.json`, generados desde `D:\cosas uni\Modelado 3D` con `build\exportar-biblioteca.py`) | **CC BY 4.0** | Son obra propia: modelos construidos función por función desde medidas de ficha técnica (generadores procedurales escritos a mano), no modelos descargados. Se licencian aparte del código para que cualquiera pueda reutilizarlos fuera de Unicomp citando la autoría, sin arrastrar la GPLv3. |
 | **Guías de serie** (`guias\*.json`: LED básico, LED con pulsador, divisor con potenciómetro, ESP32 + FC-51) | **CC BY 4.0** | Textos y pasos propios, escritos para esta app; mismo criterio que la biblioteca. |
 | **Icono y logotipo** (`AppLogo`) | Obra propia, no se licencia con el código | Igual que en Rodaje: un derivado publicado debe usar nombre e iconos propios. |
 

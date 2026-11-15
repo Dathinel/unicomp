@@ -20,7 +20,7 @@ Unicomp se inspira en Proteus, Multisim, Fritzing y Tinkercad Circuits (D-007) *
 
 ## La biblioteca de componentes 3D es obra propia
 
-Los 150 modelos de `dist\biblioteca` salen de `D:\cosas uni\Modelado 3D\componentes` (un `.blend` por componente) y se exportan con `build\exportar-biblioteca.py`. Verificado el 5-nov: son **generadores procedurales escritos a mano** — cada pieza construida función por función a partir de medidas de ficha técnica, con convenciones propias de pines, anclas y huellas (`piezas-threejs` y `componentes\modelar_*.py`). No hay modelos descargados de bibliotecas de terceros, ni mallas importadas, ni texturas ajenas (`GlbReader` ni siquiera lee texturas).
+Los 163 modelos de `dist\biblioteca` salen de `D:\cosas uni\Modelado 3D\componentes` (un `.blend` por componente) y se exportan con `build\exportar-biblioteca.py`. Verificado el 5-nov sobre los 150 de entonces; las 13 piezas de la estación meteorológica (15-nov) salen de `componentes\modelar_estacion.py` con la misma regla (comprobado que no importa mallas ni carga imágenes; las fotos y manuales de Joy-it y EBYTE solo dan medidas y orden de pines). Son **generadores procedurales escritos a mano** — cada pieza construida función por función a partir de medidas de ficha técnica, con convenciones propias de pines, anclas y huellas (`piezas-threejs` y `componentes\modelar_*.py`). No hay modelos descargados de bibliotecas de terceros, ni mallas importadas, ni texturas ajenas (`GlbReader` ni siquiera lee texturas).
 
 Se licencian aparte bajo **CC BY 4.0** (`LICENCIAS.md`): quien quiera los modelos fuera de Unicomp los puede usar citando la autoría, sin arrastrar la GPLv3 del programa.
 
@@ -56,7 +56,7 @@ Antes de publicar hay que comprobar que ningún informe de fallo ni ninguna capt
 
 - [ ] `LICENSE` con el texto oficial de la GPLv3 y la cabecera correcta — **hecho** (6-nov).
 - [ ] `LICENCIAS.md` con cada dependencia verificada en su `.nuspec` — **hecho** (6-nov).
-- [ ] Revisar pieza a pieza la biblioteca 3D y quitar cualquier **logotipo de fabricante** modelado o rotulado (los números de referencia se quedan: son designaciones técnicas).
+- [ ] Revisar pieza a pieza la biblioteca 3D y quitar cualquier **logotipo de fabricante** modelado o rotulado (los números de referencia se quedan: son designaciones técnicas). Las 13 piezas del 15-nov no pasaron la revisión del 5-nov; de ellas, el `E01-ML01DP5` lleva rotulado «EBYTE», que es nombre de fabricante.
 - [ ] Decidir si la biblioteca 3D se publica dentro del repositorio o como release aparte (hoy `dist\biblioteca` no se versiona: se regenera con `build\exportar-biblioteca.py`).
 - [ ] Poner el aviso CC BY 4.0 **dentro** de la entrega de la biblioteca (un `LICENSE` junto a los GLB), no solo en `LICENCIAS.md`.
 - [ ] Confirmar con un abogado la convivencia de la GPLv3 con los términos del Windows App SDK antes de publicar **binarios** (publicar el código fuente no depende de esto).
