@@ -192,6 +192,9 @@ public class InstrumentsTests
     [InlineData(0, "V", "0,000 V")]
     [InlineData(-0.0000253, "A", "-25,30 µA")]
     [InlineData(4.5e-8, "A", "45,00 nA")]
+    [InlineData(-1e-14, "V", "0,000 V")]
+    [InlineData(4e-10, "A", "0,000 A")]
+    [InlineData(1e-305, "A", "0,000 A")]
     [InlineData(double.PositiveInfinity, "Ω", "OL")]
     public void La_pantalla_del_multimetro_lleva_cuatro_digitos_y_prefijo(double value, string unit, string text)
     {
@@ -218,6 +221,17 @@ public class InstrumentsTests
         // Con las puntas al revés la continua cambia de signo y la ventana empieza de nuevo.
         Assert.True(live.Read(MeterFunction.VoltsDc, b, a).Value < 0);
         Assert.Equal(0, live.Meter.Count);
+    }
+
+    [Theory]
+    [InlineData(4.98, 2000)]
+    [InlineData(1.865, 2000)]
+    [InlineData(3.3, 500)]
+    public void Voltios_en_alterna_sobre_una_continua_marcan_cero_y_no_el_residuo_del_redondeo(double volts, int samples)
+    {
+        var m = ScopeTrace.Measure([.. Enumerable.Repeat(volts, samples)], Dt)!;
+        Assert.Equal(0, m.VrmsAc, 12);
+        Assert.Equal("0,000 V", MeterReading.Format(m.VrmsAc, "V"));
     }
 
     [Fact]

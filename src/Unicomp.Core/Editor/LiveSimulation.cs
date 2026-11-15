@@ -78,6 +78,8 @@ public sealed record MeterReading(MeterFunction Function, double? Value, string 
     public static string Format(double value, string unit)
     {
         if (!double.IsFinite(value)) return Overload;
+        // Por debajo de 1 n no hay lectura que dar: es el residuo del cálculo (un cero negativo, microvoltios de alterna sobre una continua).
+        if (Math.Abs(value) < 1e-9) value = 0;
         // Primero a cuatro cifras: 999,96 Ω es 1,000 kΩ, no 1000,0 Ω.
         if (value != 0)
         {

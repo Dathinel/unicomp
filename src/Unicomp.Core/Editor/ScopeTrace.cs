@@ -12,8 +12,8 @@ public sealed record ScopeMeasures(double Vmax, double Vmin, double Vmean, doubl
     public double Vpp => Vmax - Vmin;
     public double? PeriodSeconds => 1 / FrequencyHz;
     public double? Duty => HighSeconds * FrequencyHz;
-    /// <summary>Valor eficaz de la parte alterna (lo que lee un multímetro en V~).</summary>
-    public double VrmsAc => Math.Sqrt(Math.Max(Vrms * Vrms - Vmean * Vmean, 0));
+    /// <summary>Valor eficaz de la parte alterna (lo que lee un multímetro en V~), de las desviaciones respecto a la media: restar los cuadrados deja el residuo del redondeo sobre una continua.</summary>
+    public double VrmsAc { get; init; }
 }
 
 /// <summary>Disparo del osciloscopio: canal, flanco y nivel.</summary>
@@ -90,7 +90,9 @@ public static class ScopeTrace
         if (hz is not null) (from, to) = ((int)Math.Ceiling(edges[0] / dtSeconds), (int)Math.Ceiling(edges[^1] / dtSeconds));
         double sum = 0, squares = 0;
         for (int i = from; i < to; i++) { sum += samples[i]; squares += samples[i] * samples[i]; }
-        return new ScopeMeasures(max, min, sum / (to - from), Math.Sqrt(squares / (to - from)), hz, Width(rises, falls), Width(falls, rises));
+        double mean = sum / (to - from), deviations = 0;
+        for (int i = from; i < to; i++) deviations += (samples[i] - mean) * (samples[i] - mean);
+        return new ScopeMeasures(max, min, mean, Math.Sqrt(squares / (to - from)), hz, Width(rises, falls), Width(falls, rises)) { VrmsAc = Math.Sqrt(deviations / (to - from)) };
     }
 
     /// <summary>La misma lectura sobre el canal de un búfer.</summary>
