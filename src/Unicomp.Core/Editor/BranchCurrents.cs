@@ -25,61 +25,28 @@ public static class BranchCurrents
         ArgumentNullException.ThrowIfNull(sim);
         var known = new Dictionary<PinRef, double>();
         var unknown = new HashSet<PinRef>();
-        var pinsOf = new Dictionary<string, List<(PinRef Pin, int Node, bool Input)>>();
-        // Fuentes sin referencia propia (las salidas de un micro o de una fuente doble): se reconocen por su par de nodos salida-masa.
-        var feeds = new Dictionary<(int, int), Queue<string>>();
         foreach (var c in circuit.Components)
-        {
-            var def = catalog.Get(c.DefinitionId);
-            var pins = def.Pins.Select(p => (Pin: new PinRef(c.Reference, p.Name), Node: sim.Nodes.Node(new(c.Reference, p.Name)), Input: p.Role == PinRole.Input)).ToList();
-            pinsOf[c.Reference] = pins;
-            foreach (var (pin, _, _) in pins) known[pin] = 0;
-            foreach (var o in def.Pins.Where(p => p.Role == PinRole.PowerOut))
-                foreach (var g in def.Pins.Where(p => p.Role == PinRole.Ground))
-                {
-                    var key = (sim.Nodes.Node(new(c.Reference, o.Name)), sim.Nodes.Node(new(c.Reference, g.Name)));
-                    if (!feeds.TryGetValue(key, out var queue)) feeds[key] = queue = new Queue<string>();
-                    if (!queue.Contains(c.Reference)) queue.Enqueue(c.Reference);
-                }
-        }
+            foreach (var p in catalog.Get(c.DefinitionId).Pins) known[new PinRef(c.Reference, p.Name)] = 0;
 
-        var owners = sim.Elements.ToDictionary(kv => kv.Value, kv => kv.Key);
+        // Cada terminal va al pin que el armado puso en él (también los de las fuentes sin referencia de un micro), no al primero que comparta su nodo.
         foreach (var e in sim.Simulator.Elements)
         {
+            if (!sim.Terminals.TryGetValue(e, out var at)) continue;
             var terminals = e.TerminalCurrents();
-            // Cada terminal va al pin que el armado puso en él, no al primero que comparta su nodo.
-            if (sim.Terminals.TryGetValue(e, out var at))
+            for (int k = 0; k < at.Length; k++)
             {
-                for (int k = 0; k < at.Length; k++)
-                {
-                    if (terminals[k] is double amps) known[at[k]] += amps;
-                    else unknown.Add(at[k]);
-                }
-                // Una fuente con referencia ya tiene dueño: no compite por las fuentes anónimas de su mismo par de nodos.
-                if (e is VoltageSource && owners.TryGetValue(e, out string? owner) && feeds.TryGetValue((e.Nodes[0], e.Nodes[1]), out var named))
-                    feeds[(e.Nodes[0], e.Nodes[1])] = new Queue<string>(named.Where(r => r != owner));
-                continue;
-            }
-            if (e is not VoltageSource || !feeds.TryGetValue((e.Nodes[0], e.Nodes[1]), out var queue) || queue.Count == 0) continue;
-            if (!pinsOf.TryGetValue(queue.Count > 1 ? queue.Dequeue() : queue.Peek(), out var pins)) continue;
-            var taken = new HashSet<PinRef>();
-            for (int k = 0; k < e.Nodes.Length; k++)
-            {
-                var free = pins.Where(p => p.Node == e.Nodes[k]).OrderBy(p => p.Input).Select(p => p.Pin).ToList();
-                if (free.Count == 0) continue;
-                var pin = free.FirstOrDefault(p => !taken.Contains(p), free[0]);
-                taken.Add(pin);
-                known[pin] += terminals[k]!.Value;
+                if (terminals[k] is double amps) known[at[k]] += amps;
+                else unknown.Add(at[k]);
             }
         }
 
         // Kirchhoff en cada nodo: si solo falta un pin, vale lo que cierra la suma.
-        foreach (var node in pinsOf.Values.SelectMany(p => p).GroupBy(p => p.Node))
+        foreach (var node in known.Keys.GroupBy(sim.Nodes.Node).ToList())
         {
-            var missing = node.Where(p => unknown.Contains(p.Pin)).ToList();
+            var missing = node.Where(unknown.Contains).ToList();
             if (missing.Count != 1) continue;
-            known[missing[0].Pin] = -node.Where(p => p.Pin != missing[0].Pin).Sum(p => known[p.Pin]);
-            unknown.Remove(missing[0].Pin);
+            known[missing[0]] = -node.Where(p => p != missing[0]).Sum(p => known[p]);
+            unknown.Remove(missing[0]);
         }
         foreach (var pin in unknown) known.Remove(pin);
         return known;

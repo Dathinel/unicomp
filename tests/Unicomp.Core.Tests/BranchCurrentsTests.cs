@@ -100,6 +100,27 @@ public class BranchCurrentsTests
     }
 
     [Fact]
+    public void La_fuente_de_un_micro_carga_en_sus_propios_pines_sin_depender_del_orden_ni_de_un_GPIO_a_masa()
+    {
+        // Un GPIO puesto a masa no se lleva el retorno de la salida de 3V3: vuelve por GND.
+        var gpio = SpiceExportTests.Montar(["U3 ESP32_DevKit_38P", "R1 Resistencia_1k"], "U3.3V3 R1.1", "R1.2 U3.GND", "U3.G4 U3.GND");
+        var (snap, wires) = Resolver(gpio);
+        Assert.Equal(0.0033, snap.PinCurrent(new("U3", "GND"))!.Value, 6);
+        Assert.Equal(0, snap.PinCurrent(new("U3", "G4"))!.Value, 9);
+        Assert.Equal(0, wires["w3"], 9);
+
+        // Un regulador colocado antes que el micro y unido a su pin de 5 V no se apunta la corriente de la fuente rígida del micro.
+        foreach (string[] orden in new[] { new[] { "U1 ldo_7805", "U3 ESP32_DevKit_38P" }, ["U3 ESP32_DevKit_38P", "U1 ldo_7805"] })
+        {
+            var c = SpiceExportTests.Montar(["V1 Bateria_9V_clip 12", .. orden, "R1 Resistencia_1k"],
+                "V1.VCC U1.IN", "U1.OUT U3.5V", "U3.5V R1.1", "V1.GND U1.GND U3.GND R1.2");
+            var (pins, _) = Resolver(c);
+            Assert.Equal(-0.005, pins.PinCurrent(new("U3", "5V"))!.Value, 6);
+            Assert.Equal(0, pins.PinCurrent(new("U1", "OUT"))!.Value, 6);
+        }
+    }
+
+    [Fact]
     public void La_estacion_cumple_Kirchhoff_en_transistores_potenciometro_y_en_los_pines_del_LM358()
     {
         var c = EstacionMeteoTests.Estacion();

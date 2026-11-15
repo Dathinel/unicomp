@@ -169,7 +169,8 @@ public static class CircuitAnalysis
                 foreach (var o in e.Outs)
                 {
                     if (!e.Simulated)
-                        sim.Add(new VoltageSource(nodes.Node(new(e.C.Reference, o.Name)), nodes.Node(new(e.C.Reference, e.Gnd.Name)), new Dc(o.NominalVoltage!.Value)));
+                        terminals[sim.Add(new VoltageSource(nodes.Node(new(e.C.Reference, o.Name)), nodes.Node(new(e.C.Reference, e.Gnd.Name)), new Dc(o.NominalVoltage!.Value)))] =
+                            [new(e.C.Reference, o.Name), new(e.C.Reference, e.Gnd.Name)];
                     powered.Add(nodes.Node(new(e.C.Reference, o.Name)));
                 }
             pending = pending.Where(e => !ready.Contains(e)).ToList();
