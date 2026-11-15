@@ -137,6 +137,11 @@ public sealed record ComponentDefinition(
     [JsonIgnore]
     public bool HasCursor => Electrical.Model == ElectricalModel.Potentiometer || (Electrical.Params?.ContainsKey("trimmer") ?? false);
 
+    /// <summary>Lo que mueve el cursor cada muesca de la rueda: 5 % un potenciómetro, 0,5 % el trimmer multivuelta de un módulo
+    /// (en el KY-024 a 3,3 V el umbral útil cabe en unos 0,37 V: con el 5 % solo quedaban dos posiciones).</summary>
+    [JsonIgnore]
+    public double TurnStep => Electrical.Model == ElectricalModel.Potentiometer ? 0.05 : 0.005;
+
     /// <summary>Cursor de fábrica (0..1): al medio, o el <c>position</c> con que el catálogo deja ajustado el trimmer.</summary>
     [JsonIgnore]
     public double DefaultPosition => Electrical.Param("position", 0.5);

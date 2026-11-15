@@ -264,11 +264,11 @@ public sealed class EditorSession
         Revision++;
     }
 
-    /// <summary>Rueda sobre el potenciómetro bajo el ratón: cada muesca mueve el cursor un 5 % en caliente (sin rearmar); <see cref="CommitTurn"/> deja el giro como un solo paso de deshacer. Devuelve si había potenciómetro.</summary>
+    /// <summary>Rueda sobre el potenciómetro bajo el ratón: cada muesca mueve el cursor su <see cref="ComponentDefinition.TurnStep"/> en caliente (sin rearmar); <see cref="CommitTurn"/> deja el giro como un solo paso de deshacer. Devuelve si había potenciómetro.</summary>
     public bool TurnHovered(float notches)
     {
-        if (HoverInteractive is not { } reference || Definition(reference) is not { HasCursor: true }) return false;
-        double position = Math.Clamp(PositionOf(reference) + notches * 0.05, 0, 1);
+        if (HoverInteractive is not { } reference || Definition(reference) is not { HasCursor: true } def) return false;
+        double position = Math.Clamp(PositionOf(reference) + notches * def.TurnStep, 0, 1);
         _turn = (reference, position);
         Live.SetPosition(reference, position);
         Notice = null;
@@ -281,7 +281,10 @@ public sealed class EditorSession
     {
         if (_turn is not { } turn) return false;
         _turn = null;
+        if (!Views.Circuit.Components.Exists(c => c.Reference == turn.Reference)) return false;
         Views.SetPosition(turn.Reference, turn.Position);
+        // Otra edición pudo rearmar la simulación con la posición vieja mientras se giraba.
+        Live.SetPosition(turn.Reference, turn.Position);
         KeepSimulation();
         Changed();
         return true;
@@ -325,7 +328,9 @@ public sealed class EditorSession
     {
         if (_stimulus is not { } s) return false;
         _stimulus = null;
+        if (!Views.Circuit.Components.Exists(c => c.Reference == s.Reference)) return false;
         Views.SetStimulus(s.Reference, s.Value);
+        Live.SetStimulus(s.Reference, s.Value);
         KeepSimulation();
         Changed();
         return true;

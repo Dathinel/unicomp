@@ -387,6 +387,45 @@ public class EstacionModelosTests
     }
 
     [Fact]
+    public void Copiar_y_pegar_lleva_el_estimulo_del_sensor_y_el_trimmer_del_KY024()
+    {
+        var s = new EditorSession(Catalog);
+        string ntc = s.Views.AddComponent("Termistor_NTC_MF52", new Geometry.Point2(10, 10)), ky = s.Views.AddComponent("KY-024", new Geometry.Point2(20, 10));
+        s.Views.SetStimulus(ntc, 60);
+        s.Views.SetStimulus(ky, 113.7);
+        s.Views.SetPosition(ky, 0.5144);
+        var pasted = s.Views.Paste(SchematicClipboard.From(s.Views, [ntc, ky]), new Geometry.Point2(0, 10));
+        Assert.Equal(60, s.Views.Circuit.Component(pasted[0]).Stimulus);
+        Assert.Equal((0.5144, 113.7), (s.Views.Circuit.Component(pasted[1]).Position, s.Views.Circuit.Component(pasted[1]).Stimulus));
+    }
+
+    [Fact]
+    public void Un_estimulo_pendiente_sobrevive_a_otra_edicion_y_a_que_borren_la_pieza()
+    {
+        var s = new EditorSession(Catalog);
+        string esp = s.Views.AddComponent("ESP32_DevKit_38P"), ntc = s.Views.AddComponent("Termistor_NTC_MF52"), r = s.Views.AddComponent("Resistencia_10k");
+        s.Views.Connect(new PinRef(esp, "3V3"), new PinRef(ntc, "1"));
+        s.Views.Connect(new PinRef(ntc, "2"), new PinRef(r, "1"));
+        s.Views.Connect(new PinRef(r, "2"), new PinRef(esp, "GND"));
+        s.ViewsChanged();
+        s.Settle();
+        // Otra edición eléctrica rearma la simulación con el estímulo aún pendiente: al confirmarlo, la simulación lo lleva.
+        Assert.True(s.SetStimulus(ntc, 60, commit: false));
+        s.Views.SetValue(r, 4700);
+        s.ViewsChanged();
+        s.Settle();
+        Assert.True(s.CommitStimulus());
+        s.Settle();
+        Assert.Equal(3.3 * 4700 / (4700 + 2486), s.Live.Advance(0.01).Voltage(new PinRef(r, "1"))!.Value, 2e-3);
+        // Con la pieza borrada, el pendiente se suelta sin lanzar.
+        Assert.True(s.SetStimulus(ntc, 40, commit: false));
+        s.Views.RemoveComponent(ntc);
+        s.ViewsChanged();
+        Assert.False(s.CommitStimulus());
+        s.Undo();
+    }
+
+    [Fact]
     public void El_estimulo_va_y_vuelve_en_montaje_json_y_un_archivo_anterior_se_lee_sin_el()
     {
         var a = new Assembly();
@@ -414,6 +453,8 @@ public class EstacionModelosTests
         var ky = read.Get("KY-024");
         Assert.Equal("hall-module", ky.Electrical.Behavior);
         Assert.Equal(0.5, ky.DefaultPosition);
+        Assert.Equal(0.005, ky.TurnStep);
+        Assert.Equal(0.05, read.Get("Trimmer_3296").TurnStep);
         Assert.True(ky.HasCursor);
         Assert.True(ky.IsInteractive);
         Assert.Equal("hall", ky.Electrical.Sensor!.Kind);

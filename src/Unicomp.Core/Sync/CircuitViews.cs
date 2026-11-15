@@ -126,7 +126,7 @@ public sealed class CircuitViews(ComponentCatalog catalog, Assembly assembly)
             {
                 var reference = Circuit.NewReference(Catalog.Get(item.DefinitionId).ReferencePrefix);
                 references.Add(reference);
-                Circuit.Components.Add(new ComponentInstance(reference, item.DefinitionId, item.Value, Notes: item.Notes, LegSpan: item.LegSpan));
+                Circuit.Components.Add(new ComponentInstance(reference, item.DefinitionId, item.Value, Notes: item.Notes, LegSpan: item.LegSpan, Position: item.Cursor, Stimulus: item.Stimulus));
                 Schematic.Place(new SymbolPlacement(reference, new Point2(item.Position.X + offset.X, item.Position.Y + offset.Y), item.Rotation, item.Mirrored, item.LabelOffset));
             }
             foreach (var w in clipboard.Wires) Circuit.Connect(new PinRef(references[w.A], w.PinA), new PinRef(references[w.B], w.PinB), w.Color);
