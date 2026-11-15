@@ -133,5 +133,14 @@ public class BranchCurrentsTests
         // Tendido del riel a la tira: la corriente va al revés, de B a A.
         Assert.Equal(-branch, flows[secondBack], 5);
         Assert.Equal(0, flows[idle], 9);
+
+        // El multímetro en serie con el cable del riel y, entre los dos rieles, en voltios.
+        Assert.Equal("30,30 mA", s.ReadWireAmps(rail).Text);
+        Assert.Equal(MeterReading.NoReading, s.ReadWireAmps("no-existe").Text);
+        Assert.Null(s.Read(MeterMode.VoltsDc));
+        s.BeginMeasure();
+        s.Click(Over(new Hole("top+", 10)));
+        s.Click(Over(new Hole("top-", 10)));
+        Assert.Equal("5,000 V", s.Read(MeterMode.VoltsDc)!.Text);
     }
 }
