@@ -19,7 +19,7 @@ public class BreadboardTests
         s.Views.AddComponent("resistencia_330", anchor3D: new Hole("c", 20));
         s.Clear(BreadboardKind.Points400);
         Assert.Empty(s.Views.Circuit.Components);
-        Assert.Equal((BreadboardKind.Points400, 30), (s.Views.Layout.Board, s.Board.Columns));
+        Assert.Equal((BreadboardKind.Points400, 30), (s.Views.Layout.Board, s.Board.Boards[0].Columns));
         Assert.False(s.Views.History.CanUndo);
         s.Clear();
         Assert.Equal(BreadboardKind.Points830, s.Views.Layout.Board);
@@ -102,7 +102,7 @@ public class BreadboardTests
         {
             var p = board.Position(h);
             var d = MathF.Sqrt((p.X - point.X) * (p.X - point.X) + (p.Z - point.Z) * (p.Z - point.Z));
-            if (d < bestDistance) (best, bestDistance) = (h, d);
+            if (d < bestDistance - Breadboard.TieDistance) (best, bestDistance) = (h, d);
         }
         return (best, bestDistance);
     }

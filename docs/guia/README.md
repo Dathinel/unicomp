@@ -11,6 +11,12 @@ Unicomp monta circuitos electrónicos en 3D sobre una protoboard, con los compon
 5. Pulsa **Simular** (F5 o Espacio): el LED se enciende si el circuito cierra; los avisos de la pestaña Avisos dicen qué falta o qué sobra.
 6. Archivo › **Guardar** (Ctrl+S). El autoguardado cada 2 minutos protege de un apagón; al abrir un archivo con copia más nueva se ofrece recuperarla.
 
+## La mesa y varias protoboards
+
+Una pieza no tiene por qué ir clavada: suéltala fuera de la protoboard y queda en la mesa (un micro ancho, un módulo con cables, un sensor en su cable). Se arrastra y se gira igual que las clavadas, y en el inspector «Girar 15°» le da el giro fino; sus cables salen de sus pines. Lo que no cabe en la placa al venir del esquema aparece también en la mesa, junto a ella.
+
+En el inspector, sin nada seleccionado, **Añadir placa** pone otra protoboard pegada a la anterior, **Mover** la lleva con el ratón (R la gira; cerca de otra se pega lado con lado) y **Quitar** retira la que esté vacía. Los huecos de la segunda se nombran «2:j30». Cada placa tiene sus propias tiras y rieles: de una a otra solo pasa la corriente por un cable.
+
 ## Catálogo y búsqueda
 
 Ctrl+F lleva a la búsqueda del catálogo (también entiende alias y valores como «220»). La estrella de cada pieza la marca como favorita y las últimas usadas salen arriba; doble clic en una pieza abre su ficha con pines, especificación y las guías que la usan.

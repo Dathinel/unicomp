@@ -21,8 +21,14 @@
                     <TextBlock Text="Asignatura" Style="{StaticResource CaptionTextStyle}" />
                     <TextBox x:Name="SubjectBox" AutomationProperties.Name="Asignatura" />
                     <TextBlock Text="Protoboard" Style="{StaticResource CaptionTextStyle}" />
+                    <ComboBox x:Name="BoardIndexBox" HorizontalAlignment="Stretch" SelectionChanged="OnBoardIndexChanged" AutomationProperties.Name="Placa" />
                     <ComboBox x:Name="BoardBox" HorizontalAlignment="Stretch" SelectionChanged="OnBoardChanged" AutomationProperties.Name="Protoboard" />
                     <CheckBox x:Name="SplitRailsBox" Content="Rieles partidos por la mitad" Click="OnSplitRailsClick" />
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <Button Content="Añadir placa" Click="OnAddBoardClick" ToolTipService.ToolTip="Otra protoboard pegada a la última; sus huecos se escriben 2:j30" />
+                        <Button x:Name="MoveBoardButton" Content="Mover" Click="OnMoveBoardClick" ToolTipService.ToolTip="Llevar la placa con el ratón; R la gira y cerca de otra se pega" />
+                        <Button x:Name="RemoveBoardButton" Content="Quitar" Click="OnRemoveBoardClick" ToolTipService.ToolTip="Quitar la placa elegida (vacía)" />
+                    </StackPanel>
                     <TextBlock x:Name="UnplacedLabel" Text="Sin colocar" Style="{StaticResource CaptionTextStyle}" />
                     <StackPanel x:Name="UnplacedPanel" Spacing="4" AutomationProperties.Name="Piezas sin colocar" />
                     <TextBlock Text="Notas" Style="{StaticResource CaptionTextStyle}" />
@@ -61,6 +67,7 @@
                     </StackPanel>
                     <StackPanel Orientation="Horizontal" Spacing="6">
                         <Button Content="Rotar" Tag="edit.rotate" Click="OnActionClick" />
+                        <Button x:Name="FineRotateButton" Content="Girar 15°" Click="OnFineRotateClick" ToolTipService.ToolTip="Solo las piezas sueltas en la mesa" />
                         <Button x:Name="FlipButton" Content="Voltear" Tag="edit.flip" Click="OnActionClick" />
                         <Button x:Name="ViewInSchematicButton" Content="Ver en esquema" Tag="edit.viewInSchematic" Click="OnActionClick" />
                         <Button x:Name="ViewInAssemblyButton" Content="Ver en montaje" Tag="edit.viewInAssembly" Click="OnActionClick" />

@@ -5,8 +5,8 @@ namespace Unicomp.Core.Tests;
 public class SkeletonTests
 {
     [Fact]
-    public void Format_version_is_two_since_b5()
+    public void Format_version_is_three_since_several_boards_and_loose_pieces()
     {
-        Assert.Equal(2, FormatVersion.Current);
+        Assert.Equal(3, FormatVersion.Current);
     }
 }

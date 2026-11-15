@@ -23,12 +23,15 @@ internal static class StudentTestSupport
 
     public static ComponentCatalog ExportedCatalog() => CatalogJson.ReadFile(Path.Combine(AppContext.BaseDirectory, "Datos", "catalogo.json"));
 
-    public static Ray Over(Breadboard board, Hole hole) => new((board.Position(hole) + new Vector3(0, 0.1f, 0)).ToNumerics(), new System.Numerics.Vector3(0, -1, 0));
+    public static Ray Over(BoardSet board, Hole hole) => new((board.Position(hole) + new Vector3(0, 0.1f, 0)).ToNumerics(), new System.Numerics.Vector3(0, -1, 0));
 
     public static void ApplyStep(EditorSession session, GuideStep step, Dictionary<string, string> mapping)
     {
         if (step.Kind == GuideStepKind.Place)
-            mapping.Add(step.Reference!, session.Views.AddComponent(step.DefinitionId!, anchor3D: step.SuggestedHole is { } h ? GuideStep.ParseHole(h) : null, rotation3D: step.Rotation));
+        {
+            Hole? hole = step.SuggestedHole is { } h ? GuideStep.ParseHole(h) : null;
+            mapping.Add(step.Reference!, session.Views.AddComponent(step.DefinitionId!, anchor3D: hole, rotation3D: hole is { } at ? session.Board.TableRotation(at, step.Rotation) : step.Rotation));
+        }
         else if (step.Kind == GuideStepKind.Connect)
         {
             PinRef Map(string text)
@@ -86,7 +89,7 @@ internal static class StudentTestSupport
             if (wire.A.Pin is { } a) CheckPin(a);
             if (wire.B.Pin is { } b) CheckPin(b);
         }
-        var board = views.Layout.NewBoard()!;
+        if (views.Layout.NewBoard() is not { } board) return;
         var holes = views.Layout.Placements.SelectMany(p => AutoPlace3D.PinHoles(board, p, views.Circuit, views.Catalog)).Select(p => p.Hole).ToArray();
         Assert.All(holes, h => Assert.True(board.IsValid(h), $"Pata fuera de placa: {h}."));
         Assert.Equal(holes.Length, holes.Distinct().Count());

@@ -4,6 +4,20 @@
 
 Una entrada por tarea: qué cambia para quien usa la app y la evidencia. El detalle de clases está en el historial de git y el diseño en `docs/diseno.md`.
 
+### Montaje 3D para un proyecto real (15-nov, rama `estacion/montaje`)
+
+El encargo: que quepa entera la estación meteorológica (micro de 38 pines fuera de la protoboard, LM358 con 12 resistencias, módulos en un mástil con cables largos) y varias protoboards.
+
+- Colocación libre: cualquier pieza puede estar suelta en la mesa, con huella o sin ella, con su posición y su giro. El fantasma se clava sobre una placa y va suelto fuera de ella; la pieza se arrastra como las clavadas, R la gira 90° sobre el centro de su caja y «Girar 15°» (inspector) da el giro fino. Antes una pieza sin huella quedaba en una columna fija y no se movía ni giraba, y una con huella solo podía clavarse. El montaje reparte junto a las placas, sin encimar, lo que no tiene huella o no cabe clavado (ya no queda «sin sitio»), y los cables salen del pin real. `FreePlacementTests`.
+- Varias protoboards: lista de placas de 830 o 400 con posición y giro; el hueco lleva su placa («2:j30»; sin prefijo es la primera, así que los archivos y las guías de una placa valen igual). Cada placa tiene sus redes y solo un cable une dos. «Añadir placa», «Mover» (R la gira; cerca de otra se pega lado con lado) y «Quitar» en el inspector, todo deshacible. El 3D pinta la malla del tipo de cada placa (antes siempre la de 830, aunque el montaje fuera de 400). `montaje.json` pasa al formato 3. `MultiBoardTests`.
+- Alias de pin: «D1.anodo» y «D1.A» son el mismo pin también en el 3D (`PinIdentity`); antes un cable a un alias no se unía físicamente. `PinIdentityTests`.
+- Tira compartida (pregunta 22): al mover una pieza, el cable nacido de una conexión solo sigue a las piezas de esa conexión y el tendido a mano solo a una pata que estaba sola; la pieza que se va pierde esas uniones y se avisa, en vez de recablear en silencio. `SharedStripTests`.
+- Lectura: el arco de los cables sube un cuarto de su largo con tope (un Dupont de 15 cm, 2,2 cm en vez de 4,5) y cada pieza lleva su referencia (R1, U1) sobre la caja con la capa de etiquetas.
+- Una pata a medio paso justo de un hueco (los rieles de la 400 van corridos medio paso) ya no cuenta como clavada: antes dependía del redondeo, es decir, de dónde estuviera la placa.
+- Prueba de estudiante con la estación (`StudentStationTests`): el montaje pieza a pieza contra las redes de su esquema, reordenar la mesa y ocho secuencias aleatorias con semilla.
+
+Verificación: 1100 pruebas (800 Core + 300 App), compilación con 0 advertencias, publicación Native AOT sin advertencias (14,5 MB) y autoprueba completa fuera de pantalla, con un paso nuevo (`placas`) que deja `autoprueba-placas.png`, `autoprueba-placas-giradas.png` y `autoprueba-placas-inspector.png`. Las capturas se miraron; el ratón (arrastrar a la mesa, mover placas con el imán, la tira compartida) queda para el repaso de Daniel: puntos M1 a M8 de `docs/pruebas-a-mano.md`. Queda sin resolver: el catálogo no une por dentro las dos tierras del ESP32 (sin `bonds`), así que un montaje que confíe en ello deja dos rieles de GND separados; el esquema no resuelve un alias de pin escrito a mano en `circuit.wires` (desde la app ya no entra: `Connect` guarda el nombre de catálogo); una guía no puede declarar que necesita dos placas (el validador compara con las del montaje abierto).
+
 ### Primer tramo del repaso con ratón (12-nov)
 
 - Recorrido inicial (3): cada globo nace con su destino después del cierre completo del anterior; los pasos 3–6 dejan de señalar el paso anterior. La posición final requiere repaso con ratón.

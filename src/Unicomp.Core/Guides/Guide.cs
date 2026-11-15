@@ -7,7 +7,7 @@ namespace Unicomp.Core.Guides;
 
 public enum GuideStepKind { Place, Connect, Check }
 
-/// <summary>Paso de una guía. Place: Reference (nombre dentro de la guía), DefinitionId y SuggestedHole (c10, top+5). Connect: From y To como "R1.2", con Color obligatorio si viene. Check: comprueba que todo lo anterior esté, no sobre nada y no haya errores. Explanation: el porqué del paso, para el panel.</summary>
+/// <summary>Paso de una guía. Place: Reference (nombre dentro de la guía), DefinitionId y SuggestedHole (c10, top+5; en otra placa, 2:j30). Connect: From y To como "R1.2", con Color obligatorio si viene. Check: comprueba que todo lo anterior esté, no sobre nada y no haya errores. Explanation: el porqué del paso, para el panel.</summary>
 public sealed record GuideStep(
     GuideStepKind Kind,
     string Text,
@@ -31,9 +31,7 @@ public sealed record GuideStep(
     public static Hole ParseHole(string text)
     {
         ArgumentNullException.ThrowIfNull(text);
-        var digit = text.AsSpan().IndexOfAnyInRange('0', '9');
-        if (digit <= 0 || !int.TryParse(text.AsSpan(digit), out var column)) throw new FormatException($"Hueco de guía mal escrito: «{text}» (se esperaba c10 o top+5).");
-        return new Hole(text[..digit], column);
+        return Hole.TryParse(text, out var hole) ? hole : throw new FormatException($"Hueco de guía mal escrito: «{text}» (se esperaba c10 o top+5; en otra placa, 2:j30).");
     }
 }
 

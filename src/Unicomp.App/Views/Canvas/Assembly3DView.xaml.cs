@@ -33,6 +33,8 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
     private const float LabelDistance = 0.12f;
     private const float WireRadius = 0.0006f;
     private const float BoardLabelWidth = 4 * Breadboard.Pitch;
+    // Algo mayor que el rótulo de un pin (12 mm): con una docena de resistencias juntas, el de 24 mm de la lectura las tapaba.
+    private const float ReferenceLabelWidth = 0.014f;
     private const float WarningIconWidth = 0.028f;
     private const float SmokeIconWidth = 0.022f;
     private static readonly Vector4 NoTint = Vector4.One;
@@ -62,7 +64,7 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
     private GpuMesh? _flow;
     private GpuMesh? _grid;
     private GpuMesh? _railLines;
-    private Breadboard? _labeledBoard;
+    private BoardSet? _labeledBoard;
     private (List<(string Text, Vec3 Position)> Text, List<(string Text, Vec3 Position)> Plus, List<(string Text, Vec3 Position)> Minus) _boardLabels;
     private Hole? _shownHole;
     private string? _tipText;
@@ -404,6 +406,9 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
     /// <summary>Piezas pintadas con bandas propias en el último cuadro (la autoprueba lo comprueba).</summary>
     public int BandedPieces { get; private set; }
 
+    /// <summary>Rótulos de referencia (R1, U1) pintados en el último cuadro.</summary>
+    public int ReferenceLabelsPainted { get; private set; }
+
     /// <summary>Patas dobladas pintadas como tubo en la última escena (B9; la autoprueba lo comprueba).</summary>
     public int BentLegsPainted { get; private set; }
 
@@ -474,8 +479,19 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
             _renderer!.Draw(_grid ??= _renderer.Upload(GridMesh()), Matrix4x4.Identity, NoTint);
         }
 
-        _renderer!.Draw(MeshFor(BoardId), Matrix4x4.CreateTranslation(0, -Breadboard.SurfaceHeight, 0), NoTint);
-        _renderer.Draw(_railLines!, Matrix4x4.Identity, NoTint);
+        // Cada placa con la malla de su tipo, en su sitio de la mesa y con su giro.
+        foreach (var board in session.Board.Boards)
+        {
+            _renderer!.Draw(BoardMesh(board.Kind), BoardWorld(board.Origin.ToNumerics(), board.RotationDegrees), NoTint);
+        }
+
+        // La placa que se está llevando por la mesa: su fantasma donde quedaría al soltarla, ya pegada si hay otra cerca.
+        if (session.BoardGhost is { } boardGhost)
+        {
+            _renderer!.Draw(BoardMesh(boardGhost.Kind), BoardWorld(boardGhost.Position.ToNumerics(), boardGhost.RotationDegrees), GhostTint);
+        }
+
+        _renderer!.Draw(_railLines!, Matrix4x4.Identity, NoTint);
         var snapshot = session.Live.Snapshot;
         var banded = new HashSet<string>(StringComparer.Ordinal);
         HeatTinted = 0;
@@ -550,10 +566,24 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
         var labels = camera.Distance < LabelDistance ?session.PinLabels().Select(l => (l.Text, l.Position)).ToList() : [];
         _renderer.DrawLabels(labels, 0.012f);
         // Rótulo con el valor propio sobre las piezas cuyo modelo no lo enseña (un cerámico a 47 nF); las resistencias ya lo dicen con las bandas.
-        var valueLabels = _services!.Settings.Current.LayerVisible(AppSettings.LayerLabels) ? session.ValueLabels().Where(l => !banded.Contains(l.Reference)).Select(l => (l.Text, l.Position)).ToList() : [];
-        if (valueLabels.Count > 0)
+        // Con varias placas, cada una lleva su número junto a un borde libre (el izquierdo si puede): es el prefijo de sus huecos («2:j30»).
+        if (session.Board.Boards.Count > 1)
         {
-            _renderer.DrawLabels(valueLabels, 0.024f);
+            _renderer.DrawLabels(session.Board.Boards.Select(b => ("Placa " + (b.Index + 1).ToString(CultureInfo.InvariantCulture),
+                session.Board.TagSpot(b.Index).ToNumerics() + Vec3.UnitY * 0.002f)).ToList(), BoardSet.TagWidth);
+        }
+
+        // Con la capa de etiquetas, cada pieza lleva su referencia (R1, U1) sobre la caja, y el valor propio al lado («C1 · 47 nF»).
+        if (_services!.Settings.Current.LayerVisible(AppSettings.LayerLabels))
+        {
+            var values = session.ValueLabels().Where(l => !banded.Contains(l.Reference)).ToDictionary(l => l.Reference, l => l.Text, StringComparer.Ordinal);
+            var references = session.ReferenceLabels().Select(l => (values.TryGetValue(l.Reference, out string? value) ? $"{l.Reference} · {value}" : l.Reference, l.Position)).ToList();
+            _renderer.DrawLabels(references, ReferenceLabelWidth);
+            ReferenceLabelsPainted = references.Count;
+        }
+        else
+        {
+            ReferenceLabelsPainted = 0;
         }
 
         foreach (var group in (_services.Settings.Current.LayerVisible(AppSettings.LayerWarnings) ? session.WarningIcons() : []).GroupBy(w => w.Severity))
@@ -613,6 +643,9 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
         _sceneLayers = layers;
         _wires?.Dispose();
         _markers?.Dispose();
+        // Si algo falla al rehacerlas, que no quede una malla ya liberada para el cuadro siguiente.
+        _wires = null;
+        _markers = null;
         float radius = WireRadius * (settings.Presentation ? 1.6f : 1f);
         // El cable seleccionado se aclara; los de su red (o la del cable elegido en el esquema) se tiñen de NetHighlight.
         var highlight = ThemeResources.Vector("NetHighlightColor");
@@ -740,51 +773,69 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
         return new TriangleMesh(positions, [Vec3.UnitY, Vec3.UnitY, Vec3.UnitY, Vec3.UnitY], [color, color, color, color], [0u, 1u, 2u, 0u, 2u, 3u]);
     }
 
-    /// <summary>Letras a–j a los dos lados de las tiras, números cada cinco columnas sobre la fila j y bajo la a (como las protoboards reales) y «+»/«−» en los extremos de cada riel.</summary>
-    private static (List<(string, Vec3)> Text, List<(string, Vec3)> Plus, List<(string, Vec3)> Minus) BoardLabels(Breadboard board)
+    /// <summary>La malla del tipo de placa (la 830 si la biblioteca no trae la otra).</summary>
+    private GpuMesh BoardMesh(BreadboardKind kind) =>
+        MeshFor(kind == BreadboardKind.Points400 && Session!.Views.Catalog.Find("Protoboard_400") is { } small ? small.Id : BoardId);
+
+    /// <summary>Transformación de una placa con el centro en ese punto de la mesa: la superficie queda en y = 0.</summary>
+    private static Matrix4x4 BoardWorld(Vec3 origin, float rotationDegrees) =>
+        Matrix4x4.CreateRotationY(rotationDegrees * MathF.PI / 180f) * Matrix4x4.CreateTranslation(origin.X, -Breadboard.SurfaceHeight, origin.Z);
+
+    /// <summary>Por cada placa: letras a–j a los dos lados de las tiras, números cada cinco columnas sobre la fila j y bajo la a (como las protoboards reales) y «+»/«−» en los extremos de cada riel.</summary>
+    private static (List<(string, Vec3)> Text, List<(string, Vec3)> Plus, List<(string, Vec3)> Minus) BoardLabels(BoardSet boards)
     {
         List<(string, Vec3)> text = [], plus = [], minus = [];
-        float left = board.Position(new Hole("a", 1)).X - 1.2f * Breadboard.Pitch;
-        float right = board.Position(new Hole("a", board.Columns)).X + 1.2f * Breadboard.Pitch;
-        foreach (string row in Breadboard.TerminalRows)
+        foreach (var board in boards.Boards)
         {
-            float z = board.Position(new Hole(row, 1)).Z;
-            text.Add((row, new Vec3(left, 0, z)));
-            text.Add((row, new Vec3(right, 0, z)));
-        }
-
-        foreach (float z in new[] { board.Position(new Hole("j", 1)).Z - 0.8f * Breadboard.Pitch, board.Position(new Hole("a", 1)).Z + 0.8f * Breadboard.Pitch })
-        {
-            for (int c = 1; c <= board.Columns; c = c == 1 ? 5 : c + 5)
+            Vec3 World(float x, float z) => board.ToWorld(new Core.Geometry.Vector3(x, 0, z)).ToNumerics();
+            Core.Geometry.Vector3 Local(string row, int column) => board.LocalPosition(board.At(row, column));
+            float left = Local("a", 1).X - 1.2f * Breadboard.Pitch;
+            float right = Local("a", board.Columns).X + 1.2f * Breadboard.Pitch;
+            foreach (string row in Breadboard.TerminalRows)
             {
-                text.Add((c.ToString(CultureInfo.InvariantCulture), new Vec3(board.Position(new Hole("a", c)).X, 0, z)));
+                float z = Local(row, 1).Z;
+                text.Add((row, World(left, z)));
+                text.Add((row, World(right, z)));
             }
-        }
 
-        foreach (string row in Breadboard.RailRows)
-        {
-            var list = row.EndsWith('+') ? plus : minus;
-            string sign = row.EndsWith('+') ? "+" : "−";
-            float z = board.Position(new Hole(row, 1)).Z;
-            list.Add((sign, new Vec3(board.Position(new Hole(row, 1)).X - 1.6f * Breadboard.Pitch, 0, z)));
-            list.Add((sign, new Vec3(board.Position(new Hole(row, board.RailHoles)).X + 1.6f * Breadboard.Pitch, 0, z)));
+            foreach (float z in new[] { Local("j", 1).Z - 0.8f * Breadboard.Pitch, Local("a", 1).Z + 0.8f * Breadboard.Pitch })
+            {
+                for (int c = 1; c <= board.Columns; c = c == 1 ? 5 : c + 5)
+                {
+                    text.Add((c.ToString(CultureInfo.InvariantCulture), World(Local("a", c).X, z)));
+                }
+            }
+
+            foreach (string row in Breadboard.RailRows)
+            {
+                var list = row.EndsWith('+') ? plus : minus;
+                string sign = row.EndsWith('+') ? "+" : "−";
+                float z = Local(row, 1).Z;
+                list.Add((sign, World(Local(row, 1).X - 1.6f * Breadboard.Pitch, z)));
+                list.Add((sign, World(Local(row, board.RailHoles).X + 1.6f * Breadboard.Pitch, z)));
+            }
         }
 
         return (text, plus, minus);
     }
 
-    /// <summary>Línea roja por fuera de cada riel + y azul por dentro de cada riel −, a lo largo de sus huecos.</summary>
-    private static TriangleMesh RailLines(Breadboard board)
+    /// <summary>Línea roja por fuera de cada riel + y azul por dentro de cada riel −, a lo largo de sus huecos, en cada placa.</summary>
+    private static TriangleMesh RailLines(BoardSet boards)
     {
-        float x0 = board.Position(new Hole("top+", 1)).X - Breadboard.Pitch;
-        float x1 = board.Position(new Hole("top+", board.RailHoles)).X + Breadboard.Pitch;
         var quads = new List<(TriangleMesh, Vec3)>();
-        foreach (string row in Breadboard.RailRows)
+        foreach (var board in boards.Boards)
         {
-            bool plus = row.EndsWith('+');
-            float z = board.Position(new Hole(row, 1)).Z;
-            float side = (z < 0 ? -1 : 1) * (plus ? 1 : -1);
-            quads.Add((Quad(new Vec3((x0 + x1) / 2, 0.0002f, z + side * 0.0017f), x1 - x0, 0.0004f, ThemeResources.Vector(plus ? "WireRedColor" : "WireBlueColor")), Vec3.Zero));
+            float x0 = board.LocalPosition(board.At("top+", 1)).X - Breadboard.Pitch;
+            float x1 = board.LocalPosition(board.At("top+", board.RailHoles)).X + Breadboard.Pitch;
+            bool turned = Breadboard.Quarter(board.RotationDegrees) % 2 == 1;
+            foreach (string row in Breadboard.RailRows)
+            {
+                bool plus = row.EndsWith('+');
+                float z = board.LocalPosition(board.At(row, 1)).Z;
+                float side = (z < 0 ? -1 : 1) * (plus ? 1 : -1);
+                var center = board.ToWorld(new Core.Geometry.Vector3((x0 + x1) / 2, 0, z + side * 0.0017f)).ToNumerics() + new Vec3(0, 0.0002f, 0);
+                quads.Add((Quad(center, turned ? 0.0004f : x1 - x0, turned ? x1 - x0 : 0.0004f, ThemeResources.Vector(plus ? "WireRedColor" : "WireBlueColor")), Vec3.Zero));
+            }
         }
 
         return TriangleMesh.Combine(quads);

@@ -118,47 +118,66 @@ public class AutoPlaceTests
         Assert.False(s.Views.History.CanRedo);
     }
 
+    private static bool OverlapsFloor(Aabb a, Aabb b) => a.Min.X < b.Max.X && b.Min.X < a.Max.X && a.Min.Z < b.Max.Z && b.Min.Z < a.Max.Z;
+
+    private static Aabb Box(CircuitViews views, string reference) => AutoPlace3D.BoxOf(Def(views, reference), views.Layout.PlacementOf(reference)!)!.Value;
+
     [Fact]
-    public void Full_board_leaves_the_piece_unplaced_and_places_it_when_room_appears()
+    public void Full_board_leaves_the_next_piece_loose_on_the_table_with_its_cable_from_the_pin()
     {
         var s = new EditorSession(Real, new Assembly { Layout3D = { Board = BreadboardKind.Points400 } });
         var views = s.Views;
         var placed = new List<string>();
-        string? unplaced = null;
-        for (var i = 0; i < 40 && unplaced is null; i++)
+        string? loose = null;
+        for (var i = 0; i < 40 && loose is null; i++)
         {
             var r = views.AddComponent("Resistencia_330");
-            if (views.Layout.PlacementOf(r) is null) unplaced = r;
+            if (views.Layout.PlacementOf(r)!.Anchor is null) loose = r;
             else placed.Add(r);
         }
 
-        Assert.NotNull(unplaced);
+        Assert.NotNull(loose);
         Assert.InRange(placed.Count, 10, 39);
-        Assert.Equal(new[] { unplaced }, s.Unplaced);
-        Assert.Equal($"1 pieza sin sitio ({unplaced}): colócala a mano.", s.UnplacedNotice);
-        AssertNoOverlap(views);
-        // Se cablea igual (al pin, que no tiene hueco) y la pieza entra en cuanto hay sitio.
-        views.Connect(P(unplaced, "1"), P(placed[0], "2"));
-        Assert.Single(views.Layout.Wires);
-        Assert.Equal(P(unplaced, "1"), views.Layout.Wires[0].A.Pin);
-        views.RemoveComponent(placed[1]);
-        Assert.NotNull(views.Layout.PlacementOf(unplaced)!.Anchor);
+        // Ya no queda «sin sitio»: lo que no cabe espera en la mesa, fuera de la placa y sin pisar nada.
         Assert.Empty(s.Unplaced);
         Assert.Null(s.UnplacedNotice);
+        Assert.False(OverlapsFloor(views.Layout.NewBoard()!.Boards[0].Bounds, Box(views, loose)));
+        AssertNoOverlap(views);
+        // Se cablea desde el pin, que no tiene hueco, y el cable sale de donde el pin está: por arriba de la pata, que la punta queda bajo el cuerpo.
+        views.Connect(P(loose, "1"), P(placed[0], "2"));
+        var wire = Assert.Single(views.Layout.Wires);
+        Assert.Equal(P(loose, "1"), wire.A.Pin);
+        Assert.Equal(AutoPlace3D.LoosePinTop(views.Layout.PlacementOf(loose)!, Def(views, loose), Def(views, loose).Pin("1")), AutoPlace3D.Route(wire, views.Circuit, views.Layout, views.Catalog)!.Start);
+        // Aunque luego haya sitio se queda donde está: se clava a mano, con el fantasma.
+        var freed = views.Layout.PlacementOf(placed[1])!;
+        views.RemoveComponent(placed[1]);
+        Assert.Null(views.Layout.PlacementOf(loose)!.Anchor);
+        s.ViewsChanged();
+        Assert.True(s.BeginMove(loose));
+        for (var turn = 0; turn < (int)(freed.RotationDegrees / 90); turn++) s.Rotate();
+        var over = StudentTestSupport.Over(s.Board, freed.Anchor!.Value);
+        s.MoveCursor(over);
+        s.Click(over);
+        Assert.Equal(freed.Anchor, views.Layout.PlacementOf(loose)!.Anchor);
+        Assert.Single(views.Circuit.Wires);
         AssertNoOverlap(views);
         AssertNoDuplicateWires(views);
     }
 
     [Fact]
-    public void Unplaced_piece_is_placed_by_hand_from_the_ghost_as_one_undo_step()
+    public void Pieces_that_do_not_fit_wait_on_the_table_and_are_plugged_by_hand_as_one_undo_step()
     {
-        // En la 400, un ESP32 clavado a mano en las columnas 1-15 deja 15 columnas libres, pero su caja de 52 mm las invade: los del esquema quedan sin sitio.
+        // En la 400, un ESP32 clavado a mano en las columnas 1-15 deja 15 columnas libres, pero su caja de 52 mm las invade: los del esquema van a la mesa.
         var s = new EditorSession(Real, new Assembly { Layout3D = { Board = BreadboardKind.Points400 } });
         var u1 = s.Views.AddComponent("ESP32_DevKit_30P", anchor3D: new Hole("j", 15));
         var u2 = s.Views.AddComponent("ESP32_DevKit_30P");
         var u3 = s.Views.AddComponent("ESP32_DevKit_30P");
-        Assert.Equal(new[] { u2, u3 }, s.Unplaced);
-        Assert.Equal($"2 piezas sin sitio ({u2}, {u3}): colócalas a mano.", s.UnplacedNotice);
+        Assert.Empty(s.Unplaced);
+        Assert.NotNull(s.Views.Layout.PlacementOf(u1)!.Anchor);
+        Assert.All(new[] { u2, u3 }, u => Assert.Null(s.Views.Layout.PlacementOf(u)!.Anchor));
+        var board = s.Views.Layout.NewBoard()!.Boards[0].Bounds;
+        Assert.False(OverlapsFloor(Box(s.Views, u2), Box(s.Views, u3)));
+        Assert.All(new[] { u2, u3 }, u => Assert.False(OverlapsFloor(board, Box(s.Views, u))));
 
         Assert.True(s.BeginMove(u2));
         Assert.Equal((EditorMode.Move, u2), (s.Mode, s.Moving));
@@ -170,11 +189,10 @@ public class AutoPlaceTests
         s.Click(ray);
 
         Assert.Equal(target, s.Views.Layout.PlacementOf(u2)!.Anchor);
-        Assert.Equal($"colocar {u2}", s.Views.History.UndoLabel);
-        Assert.Equal(new[] { u3 }, s.Unplaced);
+        Assert.Equal($"mover {u2}", s.Views.History.UndoLabel);
         Assert.False(s.BeginMove("R9"));
         s.Undo();
-        Assert.Equal(new[] { u2, u3 }, s.Unplaced);
+        Assert.Null(s.Views.Layout.PlacementOf(u2)!.Anchor);
     }
 
     [Fact]

@@ -28,6 +28,8 @@ internal sealed partial class InspectorView : UserControl, IEditorView
     private EditorServices? _services;
     private bool _schematic;
     private bool _filling;
+    // Placa a la que se refieren el tipo, los rieles y los botones Mover y Quitar.
+    private int _board;
     private IReadOnlyList<string> _references = [];
     private IReadOnlyList<ComponentDefinition> _models = [];
     private string? _wire;
@@ -156,8 +158,23 @@ internal sealed partial class InspectorView : UserControl, IEditorView
         ShowText(StudentBox, a.Student ?? "");
         ShowText(SubjectBox, a.Subject ?? "");
         ShowText(AssemblyNotesBox, a.Notes ?? "");
-        BoardBox.SelectedIndex = Views.Layout.Board is { } kind ? (int)kind : -1;
-        SplitRailsBox.IsChecked = Views.Layout.SplitRails;
+        var boards = Views.Layout.Boards;
+        _board = Math.Clamp(_board, 0, Math.Max(0, boards.Count - 1));
+        if (BoardIndexBox.Items.Count != boards.Count)
+        {
+            BoardIndexBox.Items.Clear();
+            for (int i = 0; i < boards.Count; i++)
+            {
+                BoardIndexBox.Items.Add("Placa " + (i + 1).ToString(System.Globalization.CultureInfo.InvariantCulture));
+            }
+        }
+
+        BoardIndexBox.SelectedIndex = boards.Count > 0 ? _board : -1;
+        Show(BoardIndexBox, boards.Count > 1);
+        Show(RemoveBoardButton, boards.Count > 1);
+        Show(MoveBoardButton, boards.Count > 0 && !_schematic);
+        BoardBox.SelectedIndex = boards.Count > 0 ? (int)boards[_board].Kind : -1;
+        SplitRailsBox.IsChecked = boards.Count > 0 && boards[_board].SplitRails;
         SummaryText.Text = Session.Status;
         // Sin sitio tras esquema → montaje (B10): un botón por pieza, como el del InfoBar; en el esquema no hay fantasma que llevar.
         IReadOnlyList<string> unplaced = _schematic ? [] : Session.Unplaced;
@@ -218,6 +235,7 @@ internal sealed partial class InspectorView : UserControl, IEditorView
         ModelLabel.Visibility = ModelBox.Visibility = _models.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
         ValueSection.Visibility = ValueBox.Visibility == Visibility.Visible || _models.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
         ShowText(NotesBox, InspectorFields.Common(pieces.Select(p => p.Instance.Notes)));
+        Show(FineRotateButton, false);
         if (!single)
         {
             return;
@@ -229,7 +247,8 @@ internal sealed partial class InspectorView : UserControl, IEditorView
         int? legSpan = Session.LegSpanOf(reference);
         Show(LegSpanPanel, legSpan is not null);
         LegSpanBox.Value = legSpan ?? double.NaN;
-        PlacementText.Text = (placement is { Anchor: { } hole } p ? $"Montaje: {hole.Describe()}, {p.RotationDegrees:0}°" : placement is not null ? "Montaje: fuera de la protoboard" : "Montaje: sin colocar")
+        Show(FineRotateButton, !_schematic && placement is { Anchor: null });
+        PlacementText.Text = (placement is { Anchor: { } hole } p ? $"Montaje: {hole.Describe()}, {p.RotationDegrees:0}°" : placement is { } loose ? $"Montaje: suelta en la mesa, {loose.RotationDegrees:0}°" : "Montaje: sin colocar")
             + Environment.NewLine + (symbol is { } s ? $"Esquema: ({s.Position.X:0}, {s.Position.Y:0}), {s.Rotation * 90}°{(s.Mirrored ? ", volteado" : "")}" : "Esquema: sin símbolo");
         FlipButton.IsEnabled = _schematic && symbol is not null;
         ViewInSchematicButton.Visibility = _schematic ? Visibility.Collapsed : Visibility.Visible;
@@ -480,6 +499,60 @@ internal sealed partial class InspectorView : UserControl, IEditorView
         ApplyBoard();
     }
 
+    /// <summary>Giro fino de una pieza suelta en la mesa (las clavadas solo giran cuartos de vuelta).</summary>
+    private void OnFineRotateClick(object sender, RoutedEventArgs e)
+    {
+        if (_services is null)
+        {
+            return;
+        }
+
+        Session.Rotate(15);
+        _services.Shell.Refresh(Session.Notice ?? "Girada 15°.");
+    }
+
+    private void OnBoardIndexChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_filling || BoardIndexBox.SelectedIndex < 0 || _services is null)
+        {
+            return;
+        }
+
+        _board = BoardIndexBox.SelectedIndex;
+        _services.Shell.Refresh($"Placa {_board + 1}: sus huecos se escriben «{new Hole("j", 30, _board)}».");
+    }
+
+    /// <summary>Otra protoboard del tipo elegido, pegada a la última (un paso de deshacer).</summary>
+    private void OnAddBoardClick(object sender, RoutedEventArgs e)
+    {
+        if (_services is null)
+        {
+            return;
+        }
+
+        _board = Session.AddBoard(Enum.GetValues<BreadboardKind>()[Math.Max(0, BoardBox.SelectedIndex)]);
+        _services.Shell.Refresh($"Protoboard {_board + 1} añadida: sus huecos se escriben «{new Hole("j", 30, _board)}». «Mover» la lleva a otro sitio.");
+    }
+
+    private void OnMoveBoardClick(object sender, RoutedEventArgs e)
+    {
+        if (_services is not null && Session.BeginMoveBoard(_board))
+        {
+            _services.Shell.Refresh($"Lleva la protoboard {_board + 1} con el ratón y haz clic para soltarla: R la gira y cerca de otra se pega. Esc cancela.");
+        }
+    }
+
+    private void OnRemoveBoardClick(object sender, RoutedEventArgs e)
+    {
+        if (_services is null)
+        {
+            return;
+        }
+
+        int index = _board;
+        _services.Shell.Refresh(Session.RemoveBoard(index) ? $"Protoboard {index + 1} quitada." : Session.Notice ?? "No se pudo quitar la protoboard.");
+    }
+
     private void OnSplitRailsClick(object sender, RoutedEventArgs e)
     {
         if (!_filling && _services is not null)
@@ -493,12 +566,13 @@ internal sealed partial class InspectorView : UserControl, IEditorView
     {
         var kind = Enum.GetValues<BreadboardKind>()[Math.Max(0, BoardBox.SelectedIndex)];
         bool split = SplitRailsBox.IsChecked == true;
-        if (kind == Views.Layout.Board && split == Views.Layout.SplitRails)
+        var boards = Views.Layout.Boards;
+        if (_board < boards.Count && kind == boards[_board].Kind && split == boards[_board].SplitRails)
         {
             return;
         }
 
-        Changed(Views.SetBoard(kind, split) ? split ? "Rieles partidos por la mitad: cada riel son dos redes." : "Rieles enteros." : Views.Notice!);
+        Changed(Views.SetBoard(kind, split, _board) ? split ? "Rieles partidos por la mitad: cada riel son dos redes." : "Rieles enteros." : Views.Notice!);
     }
 
     private void OnActionClick(object sender, RoutedEventArgs e)

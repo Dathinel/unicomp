@@ -48,4 +48,19 @@ public class RayTests
         }
         Assert.True(mesh.Max.Y > 0.01f);
     }
+
+    [Fact]
+    public void Floor_rectangles_overlap_by_their_turned_shape_not_by_their_envelope()
+    {
+        var square = new FloorRect(0, 0, 1, 1);
+        Assert.False(square.Overlaps(new FloorRect(2, 0, 1, 1)));
+        Assert.True(square.Overlaps(new FloorRect(1.9f, 0, 1, 1)));
+        // Girado 45° llega con la punta a 1,414.
+        var turned = new FloorRect(0, 0, 1, 1, 45);
+        Assert.True(turned.Overlaps(new FloorRect(2.3f, 0, 1, 1)));
+        Assert.False(turned.Overlaps(new FloorRect(2.5f, 0, 1, 1)));
+        // En la esquina vacía de su envolvente cabe otro.
+        Assert.False(turned.Overlaps(new FloorRect(1.6f, 1.6f, 0.5f, 0.5f)));
+        Assert.True(new FloorRect(1.6f, 1.6f, 0.5f, 0.5f).Overlaps(new FloorRect(0, 0, 1.5f, 1.5f)));
+    }
 }

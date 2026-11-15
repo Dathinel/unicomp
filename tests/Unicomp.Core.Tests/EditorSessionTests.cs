@@ -234,9 +234,9 @@ public class EditorSessionTests
         new EditorSession(TestCatalog.Create(), small).Save(file, null);
         file.Position = 0;
         var s = new EditorSession(TestCatalog.Create());
-        Assert.Equal(BreadboardKind.Points830, s.Board.Kind);
+        Assert.Equal(BreadboardKind.Points830, s.Board.Boards[0].Kind);
         s.Load(file);
-        Assert.Equal(BreadboardKind.Points400, s.Board.Kind);
+        Assert.Equal(BreadboardKind.Points400, s.Board.Boards[0].Kind);
         Assert.False(s.Board.IsValid(new Hole("a", 40)));
     }
 
