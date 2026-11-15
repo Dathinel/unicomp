@@ -630,6 +630,28 @@ public sealed class CircuitViews(ComponentCatalog catalog, Assembly assembly)
             before.Length + after.Length);
     }
 
+    /// <summary>Edición del CAD (bocetos y variables): un paso del mismo historial, sin tocar el Circuit ni reconciliar las vistas (D-014, §8.4).</summary>
+    public void EditCad(string label, Action apply)
+    {
+        ArgumentNullException.ThrowIfNull(apply);
+        Notice = null;
+        var before = AssemblyJson.Write(Assembly);
+        try { apply(); }
+        catch
+        {
+            Assembly = AssemblyJson.Read(before);
+            _snapshot = before;
+            throw;
+        }
+        var after = AssemblyJson.Write(Assembly);
+        if (after == before) return;
+        _snapshot = after;
+        History.Execute(label,
+            () => { Assembly = AssemblyJson.Read(after); _snapshot = after; VisualVersion++; },
+            () => { Assembly = AssemblyJson.Read(before); _snapshot = before; VisualVersion++; },
+            before.Length + after.Length);
+    }
+
     private void Bump(bool visual, bool warnings)
     {
         if (visual) VisualVersion++;
