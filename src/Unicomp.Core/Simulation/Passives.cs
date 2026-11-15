@@ -117,7 +117,12 @@ public sealed class Potentiometer(int a, int wiper, int b, double ohms, double p
         double v1 = s.V(Nodes[0]) - s.V(Nodes[1]), v2 = s.V(Nodes[1]) - s.V(Nodes[2]);
         Current = v1 / R1;
         Power = v1 * v1 / R1 + v2 * v2 / R2;
+        _toB = v2 / R2;
     }
+
+    private double _toB;
+
+    internal override double?[] TerminalCurrents() => [Current, _toB - Current, -_toB];
 }
 
 /// <summary>Fusible: resistencia pequeña que se abre al superar su corriente nominal.</summary>

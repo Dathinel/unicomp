@@ -46,28 +46,30 @@ public static class BranchCurrents
         var owners = sim.Elements.ToDictionary(kv => kv.Value, kv => kv.Key);
         foreach (var e in sim.Simulator.Elements)
         {
-            if (owners.TryGetValue(e, out string? reference))
+            var terminals = e.TerminalCurrents();
+            // Cada terminal va al pin que el armado puso en él, no al primero que comparta su nodo.
+            if (sim.Terminals.TryGetValue(e, out var at))
             {
+                for (int k = 0; k < at.Length; k++)
+                {
+                    if (terminals[k] is double amps) known[at[k]] += amps;
+                    else unknown.Add(at[k]);
+                }
                 // Una fuente con referencia ya tiene dueño: no compite por las fuentes anónimas de su mismo par de nodos.
-                if (e is VoltageSource && feeds.TryGetValue((e.Nodes[0], e.Nodes[1]), out var named)) feeds[(e.Nodes[0], e.Nodes[1])] = new Queue<string>(named.Where(r => r != reference));
+                if (e is VoltageSource && owners.TryGetValue(e, out string? owner) && feeds.TryGetValue((e.Nodes[0], e.Nodes[1]), out var named))
+                    feeds[(e.Nodes[0], e.Nodes[1])] = new Queue<string>(named.Where(r => r != owner));
+                continue;
             }
-            else
-            {
-                if (e is not VoltageSource || !feeds.TryGetValue((e.Nodes[0], e.Nodes[1]), out var queue) || queue.Count == 0) continue;
-                reference = queue.Count > 1 ? queue.Dequeue() : queue.Peek();
-            }
-            if (!pinsOf.TryGetValue(reference, out var pins)) continue;
-            var terminals = Terminals(e, sim.Simulator);
+            if (e is not VoltageSource || !feeds.TryGetValue((e.Nodes[0], e.Nodes[1]), out var queue) || queue.Count == 0) continue;
+            if (!pinsOf.TryGetValue(queue.Count > 1 ? queue.Dequeue() : queue.Peek(), out var pins)) continue;
             var taken = new HashSet<PinRef>();
             for (int k = 0; k < e.Nodes.Length; k++)
             {
-                // Dos terminales en el mismo nodo (una resistencia puenteada, la salida de un seguidor unida a su entrada) van a pines distintos, y el de entrada es el último en llevarse la corriente.
-                var at = pins.Where(p => p.Node == e.Nodes[k]).OrderBy(p => p.Input).Select(p => p.Pin).ToList();
-                if (at.Count == 0) continue;
-                var pin = at.FirstOrDefault(p => !taken.Contains(p), at[0]);
+                var free = pins.Where(p => p.Node == e.Nodes[k]).OrderBy(p => p.Input).Select(p => p.Pin).ToList();
+                if (free.Count == 0) continue;
+                var pin = free.FirstOrDefault(p => !taken.Contains(p), free[0]);
                 taken.Add(pin);
-                if (terminals[k] is double amps) known[pin] += amps;
-                else unknown.Add(pin);
+                known[pin] += terminals[k]!.Value;
             }
         }
 
@@ -81,39 +83,6 @@ public static class BranchCurrents
         }
         foreach (var pin in unknown) known.Remove(pin);
         return known;
-    }
-
-    /// <summary>Corriente que entra al elemento por cada uno de sus nodos; null donde el tipo no deja saberlo desde fuera.</summary>
-    private static double?[] Terminals(Element e, Simulator sim)
-    {
-        int n = e.Nodes.Length;
-        if (n == 2) return [e.Current, -e.Current];
-        switch (e)
-        {
-            case Bjt q: return [q.Current, q.BaseCurrent, -(q.Current + q.BaseCurrent)];
-            case Mosfet: return [e.Current, 0, -e.Current];
-            case Potentiometer p:
-                double b = sim.Voltage(p.Nodes[2], p.Nodes[1]) / Math.Max(p.Ohms * (1 - p.Position), 1e-3);
-                return [p.Current, -(p.Current + b), b];
-            case Vcvs or Vccs or OpAmpGm: return [e.Current, -e.Current, 0, 0];
-            case Composite composite:
-                var sum = new double?[n];
-                Array.Fill(sum, 0);
-                var open = new bool[n];
-                foreach (var part in composite.Parts)
-                {
-                    var inner = Terminals(part, sim);
-                    for (int k = 0; k < inner.Length; k++)
-                    {
-                        int at = Array.IndexOf(e.Nodes, part.Nodes[k]);
-                        if (at < 0) continue; // nodo interno
-                        if (inner[k] is double amps) sum[at] += amps; else open[at] = true;
-                    }
-                }
-                for (int k = 0; k < n; k++) if (open[k]) sum[k] = null;
-                return sum;
-            default: return new double?[n];
-        }
     }
 
     /// <summary>Corriente (A) de cada cable lógico del Circuit (los que pinta el esquema), positiva de A hacia B. Un cable que cierra un lazo de cables no lleva nada; uno cuya red tiene pines sin corriente conocida a los dos lados no aparece.</summary>

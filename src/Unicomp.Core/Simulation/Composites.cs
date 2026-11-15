@@ -64,6 +64,8 @@ public sealed class ChangeoverSwitch(int common, int a, int b, bool closed = fal
         Current = _a!.Current + _b!.Current;
         Power = _a.Power + _b.Power;
     }
+
+    internal override double?[] TerminalCurrents() => [Current, -_a?.Current ?? 0, -_b?.Current ?? 0];
 }
 
 /// <summary>Relé: bobina R+L y contacto con histéresis; el NC opcional conmuta con la misma excitación.</summary>
@@ -104,6 +106,12 @@ public sealed class Relay(int coilA, int coilB, int contactA, int contactB, doub
             _contact!.Closed = Energized != normallyClosed;
             if (_contactNc is not null) _contactNc.Closed = Energized == normallyClosed;
         }
+    }
+
+    internal override double?[] TerminalCurrents()
+    {
+        double no = _contact?.Current ?? 0, nc = _contactNc?.Current ?? 0;
+        return Nodes.Length == 4 ? [Current, -Current, no, -no] : [Current, -Current, no + nc, -no, -nc];
     }
 }
 

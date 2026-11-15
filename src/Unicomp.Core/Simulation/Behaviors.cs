@@ -122,6 +122,8 @@ public sealed class RgbLed : Composite
         Diode.Led(Nodes[2], Nodes[3], 3.0, _maxAmps),
     ];
 
+    internal override double?[] TerminalCurrents() => [.. Parts.Select(p => (double?)p.Current), -Current];
+
     internal override void Accept(Stamper s)
     {
         base.Accept(s);
@@ -148,6 +150,8 @@ public sealed class SevenSegment : Composite
         Diode.Led(Nodes[0], Nodes[5], 2.0, _maxAmps), Diode.Led(Nodes[0], Nodes[6], 2.0, _maxAmps),
         Diode.Led(Nodes[0], Nodes[7], 2.0, _maxAmps), Diode.Led(Nodes[0], Nodes[8], 2.0, _maxAmps),
     ];
+
+    internal override double?[] TerminalCurrents() => [Current, .. Parts.Select(p => (double?)-p.Current)];
 
     internal override void Accept(Stamper s)
     {
@@ -576,6 +580,8 @@ public sealed class OpAmpGm(int from, int to, int p, int q, double gm, double vS
         Current = gm * Math.Clamp(s.V(Nodes[2]) - s.V(Nodes[3]), -vSat, vSat);
         Power = (s.V(Nodes[0]) - s.V(Nodes[1])) * Current;
     }
+
+    internal override double?[] TerminalCurrents() => [Current, -Current, 0, 0];
 }
 
 /// <summary>Etapa de salida del op-amp: sigue al nodo amplificado saturando a los rieles (V(hi)−dropHi / V(low)+dropLo)
@@ -639,4 +645,7 @@ public sealed class OpAmp : Composite
         Current = Parts.OfType<OpAmpOut>().Sum(o => o.Current);
         Power = Parts.Sum(p => p.Power);
     }
+
+    // Las entradas no llevan corriente; la salida y la alimentación no se reparten desde fuera.
+    internal override double?[] TerminalCurrents() => [0, 0, null, 0, 0, null, null, null];
 }

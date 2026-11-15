@@ -14,13 +14,16 @@ public class BranchCurrentsTests
 
     private static Ray Over(Hole hole) => new(Board.Position(hole).ToNumerics() + Vec3.UnitY * 0.2f, -Vec3.UnitY);
 
-    private static (SimulationSnapshot Snap, Dictionary<string, double> Wires) Resolver(Circuit.Circuit circuit)
+    private static readonly Catalog.ComponentCatalog Exported = StudentTestSupport.ExportedCatalog();
+
+    private static (SimulationSnapshot Snap, Dictionary<string, double> Wires) Resolver(Circuit.Circuit circuit, Catalog.ComponentCatalog? catalog = null)
     {
-        using var live = new LiveSimulation(SpiceExportTests.Catalog);
+        catalog ??= SpiceExportTests.Catalog;
+        using var live = new LiveSimulation(catalog);
         live.Set(circuit);
         live.Advance(0.05);
         var snap = live.Advance(0.01);
-        return (snap, BranchCurrents.Wires(circuit, SpiceExportTests.Catalog, snap.PinCurrents));
+        return (snap, BranchCurrents.Wires(circuit, catalog, snap.PinCurrents));
     }
 
     [Fact]
@@ -71,6 +74,29 @@ public class BranchCurrentsTests
         Assert.Equal(0, wires["w3"], 9);
         Assert.Equal(0, wires["w4"], 9);
         Assert.Equal(0, snap.PinCurrent(new("R2", "1"))!.Value, 9);
+    }
+
+    [Fact]
+    public void Dos_pines_de_una_pieza_en_la_misma_red_llevan_cada_uno_su_corriente()
+    {
+        // Display de ánodo común con una sola resistencia en el común y siete cátodos directos a masa: cada cátodo lleva la de su segmento.
+        string[] catodos = ["1", "2", "4", "6", "7", "9", "10"];
+        var c = SpiceExportTests.Montar(["V1 Fuente_12V_5A 5", "R1 Resistencia_330", "D1 Display_7seg_5611"],
+            ["V1.+V1 R1.1", "R1.2 D1.3", .. catodos.Select(k => $"V1.-V1 D1.{k}")]);
+        var (snap, wires) = Resolver(c, Exported);
+        double total = snap.PinCurrent(new("R1", "1"))!.Value;
+        Assert.True(total > 5e-3);
+        Assert.Equal(total, snap.PinCurrent(new("D1", "3"))!.Value, 9);
+        foreach (string k in catodos) Assert.Equal(-total / 7, snap.PinCurrent(new("D1", k))!.Value, 9);
+        Assert.Equal(0, snap.PinCurrent(new("D1", "5"))!.Value, 9);
+        for (int k = 0; k < 7; k++) Assert.Equal(-total / 7, wires[$"w{k + 3}"], 9);
+
+        // Fuente doble con las dos masas unidas: el retorno de cada salida entra por su propia masa.
+        var doble = SpiceExportTests.Montar(["V1 Fuente_12V_5A 5", "R1 Resistencia_1k", "R2 Resistencia_330"],
+            "V1.+V1 R1.1", "R1.2 V1.-V1", "V1.+V2 R2.1", "R2.2 V1.-V2", "V1.-V1 V1.-V2");
+        var (pins, _) = Resolver(doble, Exported);
+        Assert.Equal(0.005, pins.PinCurrent(new("V1", "-V1"))!.Value, 6);
+        Assert.Equal(5.0 / 330, pins.PinCurrent(new("V1", "-V2"))!.Value, 6);
     }
 
     [Fact]

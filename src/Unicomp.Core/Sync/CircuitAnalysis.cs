@@ -55,7 +55,11 @@ public sealed class CircuitNodes
 }
 
 /// <summary>Simulador montado desde un Circuit, con el elemento de cada referencia (R1 → Resistor).</summary>
-public sealed record CircuitSimulation(Simulator Simulator, CircuitNodes Nodes, IReadOnlyDictionary<string, Element> Elements);
+public sealed record CircuitSimulation(Simulator Simulator, CircuitNodes Nodes, IReadOnlyDictionary<string, Element> Elements)
+{
+    /// <summary>El pin que quedó en cada nodo de un elemento, en el orden de <see cref="Element.Nodes"/>: dos pines de una pieza en la misma red siguen siendo dos terminales distintos.</summary>
+    public IReadOnlyDictionary<Element, PinRef[]> Terminals { get; init; } = new Dictionary<Element, PinRef[]>();
+}
 
 /// <summary>Del Circuit (D-001) a las reglas de avisos y al simulador: nodos desde las redes, elementos desde el modelo eléctrico del catálogo.</summary>
 public static class CircuitAnalysis
@@ -93,6 +97,7 @@ public static class CircuitAnalysis
         var nodes = Nodes(circuit, catalog);
         var sim = new Simulator(nodes.Count);
         var elements = new Dictionary<string, Element>();
+        var terminals = new Dictionary<Element, PinRef[]>();
         var powered = new HashSet<int>();
         var emitters = new List<(ComponentInstance C, List<PinDefinition> Ins, List<PinDefinition> Outs, PinDefinition Gnd, bool Simulated)>();
         foreach (var c in circuit.Components)
@@ -101,8 +106,6 @@ public static class CircuitAnalysis
             var e = def.Electrical;
             double value = c.Value ?? e.Value;
             int N(PinDefinition p) => nodes.Node(new(c.Reference, p.Name));
-            int ByRole(PinRole role, int fallback) => def.Pins.FirstOrDefault(p => p.Role == role) is { } p ? N(p) : N(def.Pins[fallback]);
-            int ByName(string name) => N(def.Pin(name));
             var grounds = def.Pins.Where(p => p.Role == PinRole.Ground).ToList();
             var outputs = def.Pins.Where(p => p.Role == PinRole.PowerOut).ToList();
             // Una fuente por cada salida, pareada con su tierra por orden; sin pin de masa no hay referencia y FUENTE_SIN_GND lo avisa (M20).
@@ -113,35 +116,46 @@ public static class CircuitAnalysis
                     var source = sim.Add(new VoltageSource(N(outputs[i]), N(grounds[Math.Min(i, grounds.Count - 1)]),
                         i == 0 && c.Signal is { } signal ? signal.ToWaveform() : new Dc(ElectricalValues.OutputVolts(def, outputs[i], c.Value)!.Value)));
                     if (i == 0) elements[c.Reference] = source;
+                    terminals[source] = [new(c.Reference, outputs[i].Name), new(c.Reference, grounds[Math.Min(i, grounds.Count - 1)].Name)];
                     powered.Add(N(outputs[i]));
                 }
                 continue;
             }
-            Element? element = e.Model switch
+            Element? Build(Func<PinDefinition, int> n)
             {
-                // shortcut: el catálogo no trae potencia; todas las resistencias se dan por 1/4 W.
-                ElectricalModel.Resistor => new Resistor(N(def.Pins[0]), N(def.Pins[1]), Math.Max(value, 1e-9)) { MaxWatts = 0.25 },
-                ElectricalModel.Capacitor => new Capacitor(N(def.Pins[0]), N(def.Pins[1]), Math.Max(value, 1e-12)),
-                ElectricalModel.Inductor => new Inductor(N(def.Pins[0]), N(def.Pins[1]), Math.Max(value, 1e-9)),
-                ElectricalModel.Led => Diode.Led(ByRole(PinRole.Anode, 0), ByRole(PinRole.Cathode, 1), Math.Max(value, 0.5), e.MaxCurrent),
-                ElectricalModel.Diode when e.Zener => new Zener(ByRole(PinRole.Cathode, 1), ByRole(PinRole.Anode, 0), Math.Max(e.MaxVoltage > 0 ? e.MaxVoltage : value, 0.5)) { MaxAmps = e.MaxCurrent },
-                ElectricalModel.Diode => new Diode(ByRole(PinRole.Anode, 0), ByRole(PinRole.Cathode, 1)),
-                ElectricalModel.Switch when def.Id == "Interruptor_SPDT_SS12D00" => new ChangeoverSwitch(ByName("2"), ByName("1"), ByName("3"), c.Closed),
-                ElectricalModel.Switch => new Switch(N(def.Pins[0]), N(def.Pins.FirstOrDefault(p => N(p) != N(def.Pins[0])) ?? def.Pins[^1]), c.Closed),
-                ElectricalModel.Potentiometer => new Potentiometer(N(def.Pins[0]), N(def.Pins[1]), N(def.Pins[2]), Math.Max(value, 1e-3), c.Position ?? 0.5),
-                ElectricalModel.Bjt => new Bjt(ByName("C"), ByName("B"), ByName("E"), pnp: e.Pnp, beta: value > 0 ? value : 100),
-                ElectricalModel.Mosfet => new Mosfet(ByName("D"), ByName("G"), ByName("S"), pChannel: e.Pnp, threshold: value > 0 ? value : 2),
-                // El módulo trae su driver: la bobina cuelga de IN y el contacto sigue a la señal, como en la placa real (M1).
-                ElectricalModel.Relay when grounds.Count > 0 => new Relay(ByName("IN"), N(grounds[0]), ByName("COM"), ByName("NO"),
-                    contactNc: def.Pins.Any(p => p.Name == "NC") ? ByName("NC") : -1),
-                ElectricalModel.Motor => new DcMotor(ByRole(PinRole.Positive, 0), ByRole(PinRole.Negative, 1)),
-                ElectricalModel.Fuse => new Fuse(N(def.Pins[0]), N(def.Pins[1]), e.MaxCurrent),
-                // El behavior (electrico.json) estampa el modelo real del módulo; un behavior desconocido queda inerte (null).
-                ElectricalModel.Module when e.Behavior is not null => ModuleBehaviors.Create(def, ByName, value),
-                ElectricalModel.Module when def.IsTwoPinLoad => new Resistor(N(def.Pins[0]), N(def.Pins[1]), e.MaxVoltage / e.MaxCurrent),
-                _ => null,
-            };
-            if (element is not null) elements[c.Reference] = sim.Add(element);
+                int ByRole(PinRole role, int fallback) => n(def.Pins.FirstOrDefault(p => p.Role == role) ?? def.Pins[fallback]);
+                int ByName(string name) => n(def.Pin(name));
+                return e.Model switch
+                {
+                    // shortcut: el catálogo no trae potencia; todas las resistencias se dan por 1/4 W.
+                    ElectricalModel.Resistor => new Resistor(n(def.Pins[0]), n(def.Pins[1]), Math.Max(value, 1e-9)) { MaxWatts = 0.25 },
+                    ElectricalModel.Capacitor => new Capacitor(n(def.Pins[0]), n(def.Pins[1]), Math.Max(value, 1e-12)),
+                    ElectricalModel.Inductor => new Inductor(n(def.Pins[0]), n(def.Pins[1]), Math.Max(value, 1e-9)),
+                    ElectricalModel.Led => Diode.Led(ByRole(PinRole.Anode, 0), ByRole(PinRole.Cathode, 1), Math.Max(value, 0.5), e.MaxCurrent),
+                    ElectricalModel.Diode when e.Zener => new Zener(ByRole(PinRole.Cathode, 1), ByRole(PinRole.Anode, 0), Math.Max(e.MaxVoltage > 0 ? e.MaxVoltage : value, 0.5)) { MaxAmps = e.MaxCurrent },
+                    ElectricalModel.Diode => new Diode(ByRole(PinRole.Anode, 0), ByRole(PinRole.Cathode, 1)),
+                    ElectricalModel.Switch when def.Id == "Interruptor_SPDT_SS12D00" => new ChangeoverSwitch(ByName("2"), ByName("1"), ByName("3"), c.Closed),
+                    ElectricalModel.Switch => new Switch(n(def.Pins[0]), n(def.Pins.FirstOrDefault(p => N(p) != N(def.Pins[0])) ?? def.Pins[^1]), c.Closed),
+                    ElectricalModel.Potentiometer => new Potentiometer(n(def.Pins[0]), n(def.Pins[1]), n(def.Pins[2]), Math.Max(value, 1e-3), c.Position ?? 0.5),
+                    ElectricalModel.Bjt => new Bjt(ByName("C"), ByName("B"), ByName("E"), pnp: e.Pnp, beta: value > 0 ? value : 100),
+                    ElectricalModel.Mosfet => new Mosfet(ByName("D"), ByName("G"), ByName("S"), pChannel: e.Pnp, threshold: value > 0 ? value : 2),
+                    // El módulo trae su driver: la bobina cuelga de IN y el contacto sigue a la señal, como en la placa real (M1).
+                    ElectricalModel.Relay when grounds.Count > 0 => new Relay(ByName("IN"), n(grounds[0]), ByName("COM"), ByName("NO"),
+                        contactNc: def.Pins.Any(p => p.Name == "NC") ? ByName("NC") : -1),
+                    ElectricalModel.Motor => new DcMotor(ByRole(PinRole.Positive, 0), ByRole(PinRole.Negative, 1)),
+                    ElectricalModel.Fuse => new Fuse(n(def.Pins[0]), n(def.Pins[1]), e.MaxCurrent),
+                    // El behavior (electrico.json) estampa el modelo real del módulo; un behavior desconocido queda inerte (null).
+                    ElectricalModel.Module when e.Behavior is not null => ModuleBehaviors.Create(def, ByName, value),
+                    ElectricalModel.Module when def.IsTwoPinLoad => new Resistor(n(def.Pins[0]), n(def.Pins[1]), e.MaxVoltage / e.MaxCurrent),
+                    _ => null,
+                };
+            }
+            if (Build(N) is { } element)
+            {
+                elements[c.Reference] = sim.Add(element);
+                // El mismo armado con el índice de cada pin en lugar de su nodo dice qué pin quedó en cada terminal.
+                terminals[element] = [.. Build(p => def.Pins.TakeWhile(q => q.Name != p.Name).Count())!.Nodes.Select(i => new PinRef(c.Reference, def.Pins[i].Name))];
+            }
             if (grounds.Count > 0 && outputs.Any(o => o.NominalVoltage is not null))
                 emitters.Add((c, def.Pins.Where(p => p.Role == PinRole.PowerIn).ToList(), outputs.Where(o => o.NominalVoltage is not null).ToList(), grounds[0],
                     e.Model == ElectricalModel.Module && e.Behavior is not null));
@@ -160,7 +174,7 @@ public static class CircuitAnalysis
                 }
             pending = pending.Where(e => !ready.Contains(e)).ToList();
         }
-        return new CircuitSimulation(sim, nodes, elements);
+        return new CircuitSimulation(sim, nodes, elements) { Terminals = terminals };
     }
 
     /// <summary>Aviso degradado cuando el cálculo de avisos falla (M17): mejor un AVISOS_FALLO que una lista vacía en silencio.</summary>
