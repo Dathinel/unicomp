@@ -4,6 +4,7 @@
  "*": {"pins": {"re:^(GND|GND_\\d+|GND\\.\\d|I2C\\.GND|−)$": {"role": "Ground"}, "re:^(VCC|\\+5V|5V|I2C\\.VCC)$": {"role": "PowerIn", "maxVoltage": 5.5}}},
 
  "re:^Resistencia_": {"model": "Resistor"},
+ "Resistencia_metalica_1pct": {"aliases": ["película metálica", "1 %", "resistencia de precisión"], "value": 10000, "maxCurrent": 0.005},
  "re:^(Ceramico_|Condensador_ceramico_)": {"aliases": ["condensador", "cerámico"], "model": "Capacitor", "maxVoltage": 50},
  "Condensador_ceramico_104": {"value": 1e-7},
  "re:^Electrolitico_": {"aliases": ["condensador", "electrolítico", "polarizado"], "model": "Capacitor", "polarized": true, "maxVoltage": 25, "pins": {"+": {"role": "Positive"}, "-": {"role": "Negative"}}},
