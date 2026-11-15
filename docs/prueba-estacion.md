@@ -44,7 +44,7 @@ Errores de lógica del motor: el LM358 no converge al salir de la rampa; no sirv
 |---|---|
 | Piezas fuera de la placa | **No se mueven ni se giran**; una con huella solo se coloca clavada (el ESP32 no puede ir al aire) |
 | Varias protoboards | Una sola por montaje; el 3D pinta siempre la malla de la 830 |
-| Alias de pin | `NetBuilder` y `FreeTerminal` comparan por nombre exacto; `CircuitNodes` sí une alias |
+| Alias de pin | `NetBuilder`, `FreeTerminal` y `AutoLayoutSchematic.PinPosition` comparan por nombre exacto (un cable tendido como `M1.GPIO32` lanza `KeyNotFoundException` al trazar el esquema); `GuideReplay.Connect` tiende el cable con el nombre de la guía sin canonizar y el anillo de la guía en el esquema (`EditorSession.GuidePins`, `SchematicView`) compara con `p.Name`; `CircuitNodes` y `GuideRunner` sí unen alias |
 | Tira compartida | Mover una pieza arrastra todo cable de la tira (pregunta 22) |
 | Lectura del 3D | Sin rótulo de referencia; arcos del 40 % del largo; color sugerido solo rojo y negro |
 | Esquema | 8 símbolos; LM358 como caja de 8 pines; sin masa ni alimentación como símbolo; redes en estrella; sin fuente todo cae en una columna; no enseña la simulación; solo SVG |

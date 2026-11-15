@@ -184,7 +184,7 @@ public class CatalogJsonTests
         Assert.Single(grounds.Split(',').Select(g => nodes.Node(new("M1", g))).Distinct());
     }
 
-    /// <summary>Cada pieza nueva trae exactamente los pines del contrato (los alias no cuentan como pines) y se cablea también por sus alias.</summary>
+    /// <summary>Cada pieza nueva trae exactamente los pines del contrato (los alias no cuentan como pines) y cada alias resuelve a su pin y a su nodo eléctrico. Tender un cable con el alias es de estacion/montaje.</summary>
     [Theory]
     [InlineData("KY-024", "AO,G,+,DO,CURSOR", "GND=G,VCC=+,WIP=CURSOR")]
     [InlineData("AHT20_BMP280", "VDD,GND,SDA,SCL", "VIN=VDD,VCC=VDD")]
@@ -206,8 +206,14 @@ public class CatalogJsonTests
     {
         var def = Catalog.Get(id);
         Assert.Equal(pins.Split(',', StringSplitOptions.RemoveEmptyEntries).Order(StringComparer.Ordinal), def.Pins.Select(p => p.Name).Order(StringComparer.Ordinal));
+        var c = new Circuit.Circuit();
+        c.Components.Add(new("M1", id));
+        var nodes = CircuitAnalysis.Nodes(c, Catalog);
         foreach (var pair in aliases.Split(',', StringSplitOptions.RemoveEmptyEntries))
+        {
             Assert.Equal(pair.Split('=')[1], def.Pin(pair.Split('=')[0]).Name);
+            Assert.Equal(nodes.Node(new("M1", pair.Split('=')[1])), nodes.Node(new("M1", pair.Split('=')[0])));
+        }
     }
 
     [Fact]
