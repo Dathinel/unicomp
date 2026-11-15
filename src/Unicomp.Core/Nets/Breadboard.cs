@@ -149,7 +149,7 @@ public sealed class Breadboard
     private static bool IsRailGap(int slot) => slot % 6 == 5;
     private static int RailColumn(int slot) => slot - slot / 6 + 1;
 
-    /// <summary>Hueco más cercano a un punto de la superficie (solo cuentan x y z) y a qué distancia queda. Las 14 filas tienen z fija y las columnas van a paso, así que basta la columna que cae por redondeo y sus dos vecinas (por si el punto queda a medio paso) en cada fila, con la misma fórmula y el mismo orden que recorrer los 830 huecos.</summary>
+    /// <summary>Hueco más cercano a un punto de la superficie (solo cuentan x y z) y a qué distancia queda. Las 14 filas tienen z fija y las columnas van a paso, así que basta la columna que cae por redondeo y sus dos vecinas (por si el punto queda a medio paso) en cada fila, con la misma fórmula y el mismo orden que recorrer los 830 huecos. Entre dos huecos a la misma distancia (a menos de <see cref="TieDistance"/>) gana el primero de ese orden, el de columna menor: se decide en coordenadas de la placa, así que no depende de dónde esté en la mesa.</summary>
     public (Hole Hole, float Distance) NearestHole(Vector3 point)
     {
         point = ToLocal(point);
@@ -169,9 +169,12 @@ public sealed class Breadboard
         void Consider(Hole h, float x, float z)
         {
             var d = MathF.Sqrt((x - point.X) * (x - point.X) + (z - point.Z) * (z - point.Z));
-            if (d < bestDistance) (best, bestDistance) = (h, d);
+            if (d < bestDistance - TieDistance) (best, bestDistance) = (h, d);
         }
     }
+
+    /// <summary>Por debajo de esto dos huecos están igual de lejos: es más que el error de coma flotante de llevar un punto de la mesa a la placa.</summary>
+    public const float TieDistance = 0.00001f;
 
     /// <summary>Hueco de riel más cercano a una columna de las tiras.</summary>
     public Hole NearestRailHole(string railRow, int column)

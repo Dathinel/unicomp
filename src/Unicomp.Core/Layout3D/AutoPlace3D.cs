@@ -15,8 +15,8 @@ public static class AutoPlace3D
     private const float TableReach = 0.3f;
     /// <summary>Lo que queda entre el asiento de la pieza y la superficie al clavarla (regla provisional: diseno.md §6, pregunta 4).</summary>
     public const float BodyClearance = 0.002f;
-    /// <summary>Algo menos de medio paso: el hueco más cercano es inequívoco y es lo que se dobla una pata. A medio paso justo (los rieles de la 400 van corridos medio paso de sus columnas) no hay hueco inequívoco y el redondeo lo decidía según dónde estuviera la placa.</summary>
-    public const float HoleTolerance = Breadboard.Pitch / 2 - 0.0001f;
+    /// <summary>Medio paso es lo que se dobla una pata, con holgura para el redondeo: en la 400 los rieles van corridos medio paso de sus columnas y la pata de tira a riel queda justo ahí. Entre dos huecos a la misma distancia decide <see cref="Breadboard.NearestHole"/>, siempre igual.</summary>
+    public const float HoleTolerance = Breadboard.Pitch / 2 + 0.00002f;
 
     public static void Fill(Circuit.Circuit circuit, Layout3D layout, ComponentCatalog catalog)
     {

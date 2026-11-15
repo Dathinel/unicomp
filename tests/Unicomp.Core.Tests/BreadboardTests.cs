@@ -102,7 +102,7 @@ public class BreadboardTests
         {
             var p = board.Position(h);
             var d = MathF.Sqrt((p.X - point.X) * (p.X - point.X) + (p.Z - point.Z) * (p.Z - point.Z));
-            if (d < bestDistance) (best, bestDistance) = (h, d);
+            if (d < bestDistance - Breadboard.TieDistance) (best, bestDistance) = (h, d);
         }
         return (best, bestDistance);
     }

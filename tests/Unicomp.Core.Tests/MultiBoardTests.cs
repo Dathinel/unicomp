@@ -256,21 +256,19 @@ public class MultiBoardTests
         string.Join(" ", views.Layout.Placements.SelectMany(p => AutoPlace3D.PinHoles(views.Layout.NewBoard(), p, views.Circuit, views.Catalog).Select(x => $"{p.Reference}.{x.Pin}={x.Hole}")));
 
     [Fact]
-    public void A_leg_half_a_pitch_from_the_rail_holes_never_counts_as_plugged_wherever_the_board_is()
+    public void A_leg_half_a_pitch_from_two_rail_holes_plugs_into_the_same_one_wherever_the_board_is()
     {
-        // En la 400 los rieles van corridos medio paso de las columnas: una resistencia vertical desde la fila j no llega a ningún hueco del riel.
+        // En la 400 los rieles van corridos medio paso de las columnas: la pata de una resistencia vertical desde la fila j queda justo entre dos huecos del riel y entra en el de columna menor.
         var def = TestCatalog.Create().Get("resistencia_330");
         var random = new Random(7);
         for (var i = 0; i < 60; i++)
         {
-            var set = new BoardSet([new(BreadboardKind.Points830), new(BreadboardKind.Points400, new Vector3(random.NextSingle() - 0.5f, 0, 0.2f + random.NextSingle()), 90 * random.Next(4))]);
-            foreach (float rotation in new[] { 0f, 90, 180, 270 })
-            {
-                var placed = AutoPlace3D.PlacementAt(set, def, "R1", H("j", 13, 1), rotation);
-                var holes = AutoPlace3D.PinHoles(set, placed, def, 2).ToDictionary(x => x.Pin, x => x.Hole);
-                Assert.Equal(H("j", 13, 1), holes["1"]);
-                Assert.True(!set.IsValid(holes["2"]) || Breadboard.TerminalRows.Contains(holes["2"].Row), $"placa {i}, giro {rotation}: la pata 2 cae en {holes["2"]}");
-            }
+            int quarter = random.Next(4);
+            var set = new BoardSet([new(BreadboardKind.Points830), new(BreadboardKind.Points400, new Vector3(random.NextSingle() - 0.5f, 0, 0.2f + random.NextSingle()), 90 * quarter)]);
+            var placed = AutoPlace3D.PlacementAt(set, def, "R1", H("j", 10, 1), 90 * quarter + 90);
+            var holes = AutoPlace3D.PinHoles(set, placed, def, 2).ToDictionary(x => x.Pin, x => x.Hole);
+            Assert.Equal(H("j", 10, 1), holes["1"]);
+            Assert.True(H("top-", 8, 1) == holes["2"], $"placa {i}: la pata 2 cae en {holes["2"]}");
         }
     }
 
