@@ -867,6 +867,8 @@ public sealed partial class EditorSession
             pins.UnionWith(Views.Circuit.Nets().FirstOrDefault(n => n.Pins.Contains(logical.A))?.Pins ?? [logical.A, logical.B]);
         if (SelectedWire is { } layoutId && Views.Layout.Wires.FirstOrDefault(w => w.Id == layoutId) is { } physical)
             pins.UnionWith(AutoPlace3D.Nets(Views.Circuit, Views.Layout, _catalog).PinsOf(physical.A));
+        // Sin nada elegido, el camino del corto que detuvo la simulación (D-013).
+        if (pins.Count == 0 && Live.Fault is { } fault) pins.UnionWith(fault.Path);
         return pins;
     }
 

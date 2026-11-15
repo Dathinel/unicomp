@@ -12,11 +12,19 @@ public enum LedState { Off, On, Overload, Burnt }
 /// <summary>Estado de un LED: encendido a partir del 5 % de su corriente máxima; Brightness 0..1 respecto a esa máxima. Burnt: pasó de la máxima más de <see cref="Diode.BurnSeconds"/> y queda abierto hasta Reiniciar.</summary>
 public readonly record struct LedStatus(LedState State, float Brightness);
 
-/// <summary>Cifras de un LED quemado: corriente y tensión al quemarse y la resistencia mínima que le faltaba.</summary>
+/// <summary>Cifras de un LED quemado: corriente y tensión al quemarse, la resistencia mínima que le faltaba (además de SeriesOhms, la que ya tenía en serie) y la corriente que habría llevado con ella (0 si no se sabe).</summary>
 public sealed record LedBurn(double Amps, double MaxAmps, double Volts, double MinOhms)
 {
-    /// <summary>«LED1: 45,00 mA, máximo 20,00 mA; pon una resistencia de al menos 220 Ω».</summary>
-    public string Message(string reference) => $"{reference}: {(Amps > 1 ? "más de 1 A" : Measurement.Format(Amps, "A"))}, máximo {Measurement.Format(MaxAmps, "A")}; pon una resistencia de al menos {UnitValue.Format(MinOhms, "Ω")}";
+    public double SeriesOhms { get; init; }
+    public double WouldAmps { get; init; }
+
+    /// <summary>«D1 se quemó: 45,00 mA con un máximo de 20,00 mA; le falta la resistencia en serie (con 180 Ω serían 17,78 mA)».</summary>
+    public string Message(string reference)
+    {
+        string with = WouldAmps > 0 ? $"con {UnitValue.Format(MinOhms, "Ω")}{(SeriesOhms > 0 ? " más" : "")} serían {Measurement.Format(WouldAmps, "A")}" : $"pon al menos {UnitValue.Format(MinOhms, "Ω")}";
+        string cause = SeriesOhms > 0 ? $"su resistencia en serie de {UnitValue.Format(SeriesOhms, "Ω")} es poca" : "le falta la resistencia en serie";
+        return $"{reference} se quemó: {(Amps > 1 ? "más de 1 A" : Measurement.Format(Amps, "A"))} con un máximo de {Measurement.Format(MaxAmps, "A")}; {cause} ({with})";
+    }
 }
 
 /// <summary>Instantánea inmutable de un paso: tensión por nodo, corriente por componente, estado de cada LED, LED quemados y piezas al rojo (resistencias por encima de su potencia, zeners por encima de su corriente).</summary>
@@ -29,6 +37,9 @@ public sealed record SimulationSnapshot(double Time, bool Converged, CircuitNode
     public double Voltage(int node) => node == 0 ? 0 : NodeVoltages[node];
     public double? Voltage(PinRef pin) => Nodes.TryNode(pin, out int n) ? Voltage(n) : null;
     public double Current(string reference) => Currents.GetValueOrDefault(reference);
+
+    /// <summary>Corto que detuvo la simulación (D-013); null mientras sigue. La instantánea es la última buena, de antes del corto.</summary>
+    public ShortCircuit? Fault { get; init; }
 
     /// <summary>Corriente (A) que entra a cada componente por cada pin (<see cref="BranchCurrents.Pins"/>); un pin sin dato no aparece.</summary>
     public IReadOnlyDictionary<PinRef, double> PinCurrents { get; init; } = new Dictionary<PinRef, double>();
@@ -114,6 +125,10 @@ public sealed class LiveSimulation(ComponentCatalog catalog) : IDisposable
     private PinWatch[] _watches = [];
     // Salidas de operacional que en marcha llegaron a su corriente de cortocircuito; como los PinWatch, hasta rearmar.
     private readonly HashSet<(string Reference, string Pin)> _limited = [];
+    // Piezas que pasaron de un límite (PartFailures), la primera frase de cada una hasta rearmar; y el corto que detuvo la marcha.
+    private readonly Dictionary<(string Code, string Reference, string? Pin), CircuitWarning> _failures = [];
+    private ShortGuard? _guard;
+    private ShortCircuit? _short;
 
     /// <summary>Pin con tensión máxima: Run cuenta los pasos seguidos por encima (tres para no saltar con un pico numérico) y Peak queda retenido.</summary>
     private sealed class PinWatch(PinRef pin, int node, int ground, double max)
@@ -132,6 +147,8 @@ public sealed class LiveSimulation(ComponentCatalog catalog) : IDisposable
     }
 
     public bool Running => _running;
+    /// <summary>Detenida por corto (D-013): no avanza ni arranca hasta una edición o Reintentar (<see cref="Reset"/>).</summary>
+    public ShortCircuit? Fault => _short;
     public SimulationSnapshot? Snapshot => _snapshot;
     /// <summary>Paso del integrador en segundos (Preferencias › Simulación).</summary>
     public double Step { get; set; } = StepSeconds;
@@ -214,7 +231,7 @@ public sealed class LiveSimulation(ComponentCatalog catalog) : IDisposable
         ArgumentNullException.ThrowIfNull(circuit);
         var copy = circuit.Copy();
         // Los índices de sonda apuntan al circuito viejo: soltarlos evita grabar (o lanzar por) el nodo equivocado; la vista los repone al notar el cambio de versión.
-        lock (_gate) { _circuit = copy; _sim = null; _snapshot = null; Array.Clear(_scopeNodes); Scope.Clear(); _meter = null; Meter.Clear(); }
+        lock (_gate) { _circuit = copy; _sim = null; _short = null; _snapshot = null; Array.Clear(_scopeNodes); Scope.Clear(); _meter = null; Meter.Clear(); }
     }
 
     public void Reset() => Set(_circuit);
@@ -249,7 +266,7 @@ public sealed class LiveSimulation(ComponentCatalog catalog) : IDisposable
 
     public void Run()
     {
-        if (_running) return;
+        if (_running || _short is not null) return;
         _running = true;
         _thread = new Thread(Loop) { IsBackground = true, Name = "Simulación" };
         _thread.Start();
@@ -268,15 +285,25 @@ public sealed class LiveSimulation(ComponentCatalog catalog) : IDisposable
         lock (_gate)
         {
             var sim = Ensure();
+            if (_short is not null) return _snapshot ??= Capture(sim, false) with { Fault = _short };
             // El punto de operación es el primer instante de la marcha: parado y sin haber corrido, el multímetro sigue sin corriente.
             if (StartAtOperatingPoint && sim.Simulator.Time == 0) sim.Simulator.OperatingPoint();
             int steps = Math.Max(1, (int)Math.Round(seconds / Step));
             bool converged = true;
             bool scoped = _scopeNodes.Any(n => n is not null);
             Span<double> sample = stackalloc double[ScopeChannels];
+            // Si salta un corto se publica lo de antes del tramo: la marcha se para en el último estado bueno.
+            var before = _snapshot ?? Capture(sim, true) with { PinCurrents = BranchCurrents.Pins(_circuit, catalog, sim) };
             for (int i = 0; i < steps; i++)
             {
                 sim.Simulator.Step(Step);
+                if (_guard!.Check(Step) is { } found)
+                {
+                    _short = found;
+                    _running = false;
+                    foreach (var w in PartFailures.Check(_circuit, catalog, sim, BranchCurrents.Pins(_circuit, catalog, sim))) _failures.TryAdd((w.Code, w.ComponentId, w.PinId), w);
+                    return _snapshot = before with { Fault = found, Warnings = [.. before.Warnings, .. _failures.Values.Where(w => !before.Warnings.Contains(w))] };
+                }
                 converged &= sim.Simulator.Converged;
                 foreach (var w in _watches) w.Check(sim.Simulator);
                 if (scoped)
@@ -290,8 +317,11 @@ public sealed class LiveSimulation(ComponentCatalog catalog) : IDisposable
             foreach (var (reference, e) in sim.Elements)
                 if (e is OpAmp opAmp)
                     foreach (string pin in opAmp.LimitedOutputs()) _limited.Add((reference, pin));
-            return _snapshot = Capture(sim, converged) with { PinCurrents = BranchCurrents.Pins(_circuit, catalog, sim), Warnings = [.. _watches.Where(w => w.Peak is not null).Select(w =>
-                new CircuitWarning("SOBRETENSION_PIN", w.Pin.Component, $"El pin {w.Pin.Pin} de {w.Pin.Component} admite {w.Max:0.#} V y en marcha recibe {w.Peak:0.#} V", Severity.Error, w.Pin.Pin)),
+            var pins = BranchCurrents.Pins(_circuit, catalog, sim);
+            foreach (var w in PartFailures.Check(_circuit, catalog, sim, pins)) _failures.TryAdd((w.Code, w.ComponentId, w.PinId), w);
+            return _snapshot = Capture(sim, converged) with { PinCurrents = pins, Warnings = [.. _watches.Where(w => w.Peak is not null).Select(w =>
+                new CircuitWarning("SOBRETENSION_PIN", w.Pin.Component, $"El pin {w.Pin.Pin} de {w.Pin.Component} admite {w.Max:0.#} V y en marcha recibe {w.Peak:0.#} V: el diodo de protección del pin conduce y lo quema. Baja la tensión con un divisor (por ejemplo 10 kΩ y 20 kΩ) o un conversor de nivel", Severity.Error, w.Pin.Pin)),
+                .. _failures.Values,
                 .. _limited.Select(l => new CircuitWarning("SOBRECORRIENTE_SALIDA", l.Reference, $"La salida {l.Pin} de {l.Reference} llegó en marcha a su corriente de cortocircuito: el circuito le pide más de lo que da", Severity.Error, l.Pin))] };
         }
     }
@@ -405,6 +435,9 @@ public sealed class LiveSimulation(ComponentCatalog catalog) : IDisposable
             _sim = CircuitAnalysis.Simulation(_circuit, catalog);
             Rebuilds++;
             _limited.Clear();
+            _failures.Clear();
+            _guard = new ShortGuard(_circuit, catalog, _sim);
+            _short = ShortGuard.Structural(_circuit, catalog, _sim);
             var nodes = _sim.Nodes;
             _watches = [.. _circuit.Components.SelectMany(c =>
             {
@@ -432,7 +465,7 @@ public sealed class LiveSimulation(ComponentCatalog catalog) : IDisposable
             {
                 float brightness = (float)Math.Clamp(d.Current / d.MaxAmps, 0, 1);
                 leds[reference] = new(d.Burnt ? LedState.Burnt : d.Overloaded ? LedState.Overload : brightness >= 0.05f ? LedState.On : LedState.Off, brightness);
-                if (d.Burnt) burns[reference] = new LedBurn(d.BurntAmps, d.MaxAmps, d.BurntVolts, AdditionalSeriesOhms(sim, d));
+                if (d.Burnt) burns[reference] = Burn(sim, d);
             }
             // Los módulos con LEDs dentro (RGB, 7 segmentos, optoacoplador) enseñan el peor de sus diodos.
             else if (e is Composite { Parts.Count: > 0 } comp)
@@ -442,13 +475,13 @@ public sealed class LiveSimulation(ComponentCatalog catalog) : IDisposable
                 var worst = ds.FirstOrDefault(d => d.Burnt) ?? ds.MaxBy(d => d.Current / d.MaxAmps)!;
                 float brightness = (float)Math.Clamp(worst.Current / worst.MaxAmps, 0, 1);
                 leds[reference] = new(worst.Burnt ? LedState.Burnt : worst.Overloaded ? LedState.Overload : brightness >= 0.05f ? LedState.On : LedState.Off, brightness);
-                if (worst.Burnt) burns[reference] = new LedBurn(worst.BurntAmps, worst.MaxAmps, worst.BurntVolts, AdditionalSeriesOhms(sim, worst));
+                if (worst.Burnt) burns[reference] = Burn(sim, worst);
             }
         }
         return new SimulationSnapshot(sim.Simulator.Time, converged, sim.Nodes, volts, currents, leds, burns, hot);
     }
 
-    private static double AdditionalSeriesOhms(CircuitSimulation sim, Diode diode)
+    private static LedBurn Burn(CircuitSimulation sim, Diode diode)
     {
         var parts = Flatten(sim.Simulator.Elements).ToArray();
         var visited = new HashSet<Element> { diode };
@@ -468,7 +501,10 @@ public sealed class LiveSimulation(ComponentCatalog catalog) : IDisposable
         }
         // Al quemarse: V rama = V LED + I quemado · R serie. La resistencia adicional se redondea después de descontar la existente.
         double branchVolts = diode.BurntVolts + diode.BurntAmps * seriesOhms;
-        return WarningFixes.MinimumSeriesOhms(branchVolts - diode.MaxAmps * seriesOhms, diode.ForwardVolts, diode.MaxAmps);
+        double more = WarningFixes.MinimumSeriesOhms(branchVolts - diode.MaxAmps * seriesOhms, diode.ForwardVolts, diode.MaxAmps);
+        // Con la que falta, la corriente del LED a su Vf.
+        double would = (branchVolts - diode.ForwardVolts) / (seriesOhms + more);
+        return new LedBurn(diode.BurntAmps, diode.MaxAmps, diode.BurntVolts, more) { SeriesOhms = seriesOhms, WouldAmps = double.IsFinite(would) && would > 0 ? would : 0 };
     }
 
     private static IEnumerable<Element> Flatten(IEnumerable<Element> elements)

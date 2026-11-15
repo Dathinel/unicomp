@@ -204,6 +204,8 @@ public sealed class Ldo(int @in, int gnd, int @out, double drop = 2, double nomi
     private const double QuiescentVolts = 0.5;
     // Recorte: 0 normal, ±1 entregando/absorbiendo limitAmps como fuente pura.
     private int _limited;
+    /// <summary>La salida está en su corriente máxima (entregando o absorbiendo): la vigila el detector de cortos.</summary>
+    public bool AtLimit => _limited != 0;
 
     internal override bool IsNonlinear => true;
 
@@ -263,6 +265,8 @@ public sealed class Buck(int nIn, int nInLow, int nOut, int nOutLow, double vset
     private readonly double[] _amps = new double[4];
     private double _ieqIn;
     private int _limited;
+    /// <summary>La salida está en su corriente máxima (entregando o absorbiendo): la vigila el detector de cortos.</summary>
+    public bool AtLimit => _limited != 0;
 
     internal override bool IsNonlinear => true;
 

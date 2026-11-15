@@ -57,8 +57,8 @@ public class LiveSimulationTests
         Assert.True(burn.Amps > 0.02);
         Assert.Equal(0.02, burn.MaxAmps);
         Assert.Equal(180, burn.MinOhms); // (5 − 1,8) / 20 mA = 160 → E12 siguiente
-        Assert.StartsWith("D1: ", burn.Message("D1"), StringComparison.Ordinal);
-        Assert.EndsWith(", máximo 20,00 mA; pon una resistencia de al menos 180 Ω", burn.Message("D1"), StringComparison.Ordinal);
+        Assert.StartsWith("D1 se quemó: ", burn.Message("D1"), StringComparison.Ordinal);
+        Assert.EndsWith(" con un máximo de 20,00 mA; le falta la resistencia en serie (con 180 Ω serían 17,78 mA)", burn.Message("D1"), StringComparison.Ordinal);
         Assert.Equal(LedState.Burnt, live.Advance(0.1).Leds["D1"].State);
         live.Reset();
         Assert.Null(live.Snapshot);

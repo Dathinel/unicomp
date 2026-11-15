@@ -217,10 +217,11 @@ internal sealed partial class MainWindow
             string boards = await SelfTestBoardsAsync(dist);
             string warnings = await SelfTestWarningsAsync(Path.Combine(dist, "autoprueba-avisos.png"));
             string live = await SelfTestLiveAsync(dist);
+            string shortCircuit = await SelfTestShortAsync(dist);
             string instruments = await SelfTestInstrumentsAsync(dist);
             string guides = SelfTestGuides();
             string informe = await SelfTestReportAsync(dist);
-            string report = $"gpu: {Canvas.Assembly.AdapterName}\ncuadros: {Canvas.Assembly.FramesPainted}\ntriangulos: {Canvas.Assembly.Triangles}\nms: {_selfTest!.ElapsedMilliseconds}\npng: {width}x{height}\n{alpha}{notices}{views}{arrange}catalogo: {Catalog.ItemCount} celdas en {Catalog.SectionCount} secciones; soltar sobre c30 colocó y se deshizo\n{sheet}{thumbnails}{catalog}{autosave}{fc51}{theme}{inspector}{wires}{legs}{bench}{probe}{unplaced}{boards}{warnings}{live}{instruments}{guides}{informe}{_selfTestReport}";
+            string report = $"gpu: {Canvas.Assembly.AdapterName}\ncuadros: {Canvas.Assembly.FramesPainted}\ntriangulos: {Canvas.Assembly.Triangles}\nms: {_selfTest!.ElapsedMilliseconds}\npng: {width}x{height}\n{alpha}{notices}{views}{arrange}catalogo: {Catalog.ItemCount} celdas en {Catalog.SectionCount} secciones; soltar sobre c30 colocó y se deshizo\n{sheet}{thumbnails}{catalog}{autosave}{fc51}{theme}{inspector}{wires}{legs}{bench}{probe}{unplaced}{boards}{warnings}{live}{shortCircuit}{instruments}{guides}{informe}{_selfTestReport}";
             File.WriteAllText(Path.Combine(dist, "autoprueba.txt"), report);
             Environment.Exit(0);
         }
@@ -1326,7 +1327,7 @@ internal sealed partial class MainWindow
         }
 
         Refresh();
-        bool noticeShown = Notification.IsOpen && Notification.Title == "LED quemado" && Notification.Message.Contains("más de 1 A, máximo 20,00 mA; pon una resistencia de al menos", StringComparison.Ordinal);
+        bool noticeShown = Notification.IsOpen && Notification.Title == "LED quemado" && Notification.Message.Contains("más de 1 A con un máximo de 20,00 mA; le falta la resistencia en serie", StringComparison.Ordinal);
         string noticeText = Notification.Message;
         Canvas.Assembly.Camera.Target = session.Board.Position(new Hole("c", 32)).ToNumerics();
         Canvas.Assembly.Camera.Distance = 0.1f;
