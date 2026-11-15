@@ -63,17 +63,62 @@ public class BranchCurrentsTests
     }
 
     [Fact]
-    public void Un_cable_sin_corriente_marca_cero_y_el_que_cierra_un_lazo_de_cables_tambien()
+    public void Un_cable_sin_corriente_marca_cero_y_dos_cables_en_paralelo_se_reparten_la_suya()
     {
-        // R2 cuelga de VCC con la otra pata al aire; w4 repite w1 (dos cables en paralelo entre los mismos pines).
+        // R2 cuelga de VCC con la otra pata al aire; w4 repite w1 (dos cables en paralelo entre los mismos pines) tendido al revés.
         var c = SpiceExportTests.Montar(["V1 Bateria_9V_clip 5", "R1 Resistencia_1k", "R2 Resistencia_1k"],
-            "V1.VCC R1.1", "R1.2 V1.GND", "R1.1 R2.1", "V1.VCC R1.1");
+            "V1.VCC R1.1", "R1.2 V1.GND", "R1.1 R2.1", "R1.1 V1.VCC");
         var (snap, wires) = Resolver(c);
-        Assert.Equal(0.005, wires["w1"], 6);
+        Assert.Equal(0.0025, wires["w1"], 6);
         Assert.Equal(0.005, wires["w2"], 6);
         Assert.Equal(0, wires["w3"], 9);
-        Assert.Equal(0, wires["w4"], 9);
+        Assert.Equal(-0.0025, wires["w4"], 6);
         Assert.Equal(0, snap.PinCurrent(new("R2", "1"))!.Value, 9);
+    }
+
+    [Fact]
+    public void Un_lazo_cerrado_por_los_pines_unidos_de_una_pieza_reparte_la_corriente_entre_sus_cables()
+    {
+        // Las cuatro masas del L293D (unidas por dentro) cada una al negativo: el retorno de la carga va a partes iguales, no todo por un cable.
+        var c293 = SpiceExportTests.Montar(["V1 Fuente_12V_5A 5", "U1 L293D", "R1 Resistencia_330"],
+            "V1.+V1 U1.8", "V1.+V1 U1.16", "V1.+V1 U1.1", "V1.+V1 U1.2", "V1.-V1 U1.7",
+            "V1.-V1 U1.4", "V1.-V1 U1.5", "V1.-V1 U1.12", "V1.-V1 U1.13", "U1.3 R1.1", "R1.2 U1.6");
+        var (snap, wires) = Resolver(c293, Exported);
+        double load = snap.PinCurrent(new("R1", "1"))!.Value;
+        for (int k = 6; k <= 9; k++) Assert.Equal(-load / 4, wires[$"w{k}"], load * 0.01);
+        Assert.Equal(load, wires["w1"], 9);
+
+        // Display con sus dos comunes (3 y 8, unidos por dentro) cableados los dos a la resistencia.
+        var display = SpiceExportTests.Montar(["V1 Fuente_12V_5A 5", "R1 Resistencia_330", "D1 Display_7seg_5611"],
+            "V1.+V1 R1.1", "R1.2 D1.3", "R1.2 D1.8", "D1.1 V1.-V1");
+        (snap, wires) = Resolver(display, Exported);
+        load = snap.PinCurrent(new("R1", "1"))!.Value;
+        Assert.True(load > 5e-3);
+        Assert.Equal(load / 2, wires["w2"], load * 0.01);
+        Assert.Equal(load / 2, wires["w3"], load * 0.01);
+    }
+
+    [Fact]
+    public void En_el_montaje_3D_dos_puentes_del_riel_a_la_misma_tira_llevan_media_corriente_cada_uno()
+    {
+        var s = new EditorSession(TestCatalog.Create());
+        s.BeginPlace("resistencia_330");
+        s.MoveCursor(Over(new Hole("c", 10)));
+        s.Click(Over(new Hole("c", 10)));
+        var supply = s.Views.AddComponent("fuente_dc");
+        string Cable(Terminal a, Terminal b) { s.Views.Connect3D(a, b); return s.Views.Layout.Wires[^1].Id; }
+        Cable(Terminal.Of(new PinRef(supply, "+")), Terminal.Of(new Hole("top+", 5)));
+        Cable(Terminal.Of(new Hole("top-", 5)), Terminal.Of(new PinRef(supply, "-")));
+        string first = Cable(Terminal.Of(new Hole("top+", 8)), Terminal.Of(new Hole("a", 10)));
+        string second = Cable(Terminal.Of(new Hole("b", 10)), Terminal.Of(new Hole("top+", 12)));
+        Cable(Terminal.Of(new Hole("e", 14)), Terminal.Of(new Hole("top-", 14)));
+        s.ViewsChanged();
+        s.Settle();
+        s.Live.Advance(0.05);
+        var flows = s.Flows().ToDictionary(f => f.Id, f => (double)f.Amps);
+        Assert.Equal(2.5 / 330, flows[first], 5);
+        Assert.Equal(-2.5 / 330, flows[second], 5);
+        Assert.Equal("7,576 mA", s.ReadWireAmps(first).Text);
     }
 
     [Fact]

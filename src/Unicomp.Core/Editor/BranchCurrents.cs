@@ -53,7 +53,7 @@ public static class BranchCurrents
         return known;
     }
 
-    /// <summary>Corriente (A) de cada cable lógico del Circuit (los que pinta el esquema), positiva de A hacia B. Un cable que cierra un lazo de cables no lleva nada; uno cuya red tiene pines sin corriente conocida a los dos lados no aparece.</summary>
+    /// <summary>Corriente (A) de cada cable lógico del Circuit (los que pinta el esquema), positiva de A hacia B. Los cables de un lazo se la reparten como resistencias iguales; uno cuya red tiene pines sin corriente conocida a los dos lados (o en un lazo) no aparece.</summary>
     public static Dictionary<string, double> Wires(Circuit.Circuit circuit, ComponentCatalog catalog, IReadOnlyDictionary<PinRef, double> pins)
     {
         ArgumentNullException.ThrowIfNull(circuit);
@@ -95,7 +95,10 @@ public static class BranchCurrents
         return definitions;
     }
 
-    /// <summary>Árbol de cables de cada red: por la arista que une un subárbol con el resto pasa lo que inyectan los pines del subárbol (o, si ahí hay un pin sin dato, lo contrario de lo que inyecta el resto).</summary>
+    /// <summary>Lo que conduce el puente interno de una pieza frente a un cable (1): la corriente de un lazo se reparte por los cables, no por él.</summary>
+    private const double BondConductance = 1e3;
+
+    /// <summary>Árbol de cables de cada red: por la arista que une un subárbol con el resto pasa lo que inyectan los pines del subárbol (o, si ahí hay un pin sin dato, lo contrario de lo que inyecta el resto). Una red con lazos se resuelve en <see cref="Mesh"/>.</summary>
     private static Dictionary<string, double> Solve(List<(string? Id, string A, string B)> edges, Dictionary<string, ComponentDefinition> definitions,
         Func<PinRef, string> vertexOf, IReadOnlyDictionary<PinRef, double> pins)
     {
@@ -133,6 +136,7 @@ public static class BranchCurrents
         {
             if (parent.ContainsKey(root)) continue;
             parent[root] = -1;
+            bool loops = false;
             var order = new List<string> { root };
             for (int head = 0; head < order.Count; head++)
             {
@@ -140,11 +144,18 @@ public static class BranchCurrents
                 {
                     string other = edges[i].A == order[head] ? edges[i].B : edges[i].A;
                     if (parent.TryAdd(other, i)) order.Add(other);
-                    else if (i != parent[order[head]] && edges[i].Id is { } loop) result.TryAdd(loop, 0);
+                    else if (other != order[head]) loops |= i != parent[order[head]];
+                    else if (edges[i].Id is { } same) result.TryAdd(same, 0); // de un punto a sí mismo
                 }
             }
             var below = order.ToDictionary(v => v, v => injected.GetValueOrDefault(v));
             var total = (Amps: order.Sum(v => below[v].Amps), Missing: order.Sum(v => below[v].Missing));
+            if (loops)
+            {
+                // Con una incógnita dentro de un lazo no hay reparto que dar: sus cables quedan sin dato.
+                if (total.Missing == 0) Mesh(order, edges, injected, result);
+                continue;
+            }
             for (int k = order.Count - 1; k > 0; k--)
             {
                 string v = order[k];
@@ -159,5 +170,30 @@ public static class BranchCurrents
             }
         }
         return result;
+    }
+
+    /// <summary>Red con lazos y sin incógnitas: cada cable es una resistencia igual, la raíz es la referencia y la corriente de un cable sale de la diferencia de potencial entre sus extremos. Dos puentes en paralelo llevan media cada uno.</summary>
+    private static void Mesh(List<string> order, List<(string? Id, string A, string B)> edges, Dictionary<string, (double Amps, int Missing)> injected, Dictionary<string, double> result)
+    {
+        int n = order.Count - 1;
+        var index = new Dictionary<string, int>();
+        for (int k = 0; k <= n; k++) index[order[k]] = k - 1;
+        var matrix = new double[n * n];
+        var potential = new double[n];
+        for (int k = 0; k < n; k++) potential[k] = injected.GetValueOrDefault(order[k + 1]).Amps;
+        foreach (var (id, a, b) in edges)
+        {
+            if (a == b || !index.TryGetValue(a, out int i) || !index.TryGetValue(b, out int j)) continue;
+            double g = id is null ? BondConductance : 1;
+            if (i >= 0) matrix[i * n + i] += g;
+            if (j >= 0) matrix[j * n + j] += g;
+            if (i >= 0 && j >= 0) { matrix[i * n + j] -= g; matrix[j * n + i] -= g; }
+        }
+        var lu = new DenseLu(n);
+        if (!lu.Factor(matrix)) return;
+        lu.Solve(potential);
+        foreach (var (id, a, b) in edges)
+            if (id is not null && a != b && index.TryGetValue(a, out int i) && index.TryGetValue(b, out int j))
+                result[id] = (i < 0 ? 0 : potential[i]) - (j < 0 ? 0 : potential[j]);
     }
 }
