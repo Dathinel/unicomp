@@ -117,13 +117,29 @@ internal sealed partial class SchematicView : UserControl, IEditorView
     private long _liveDrawn;
     private (float MinX, float MinY, float MaxX, float MaxY) _content;
 
-    /// <summary>Con la simulación en marcha y la capa de tensiones y corrientes visible, repinta el esquema unas diez veces por segundo.</summary>
+    // Las tensiones y corrientes van en su propia capa: el repintado en vivo solo rehace estos textos, no el lienzo entero.
+    private XamlCanvas? _liveLayer;
+
+    /// <summary>Con la simulación en marcha y la capa de tensiones y corrientes visible, rehace sus rótulos unas diez veces por segundo.</summary>
     public void RedrawLive()
     {
-        if (Visibility != Visibility.Visible || _services is not { } services || !services.Session.Live.Running || !services.Settings.Current.LayerVisible(AppSettings.LayerLive)) return;
+        if (Visibility != Visibility.Visible || _services is not { } services || _session is null || !services.Session.Live.Running || !services.Settings.Current.LayerVisible(AppSettings.LayerLive)) return;
         if (Environment.TickCount64 - _liveDrawn < LiveReadout.Interval.TotalMilliseconds) return;
-        Redraw();
+        if (_liveLayer is null) { Redraw(); return; }
+        _liveDrawn = Environment.TickCount64;
+        _liveLayer.Children.Clear();
+        foreach (var t in SchematicDrawing.Build(_session.Views.Circuit, _session.Preview(), _session.Views.Catalog, services.Session.Live.Snapshot).OfType<DrawText>().Where(t => t.Ink == Ink.Live))
+            AddLiveText(t);
     }
+
+    private void AddLiveText(DrawText t)
+    {
+        double size = SchematicFit.TextSize(ThemeResources.Size("MicroFontSize") + _textExtra, _zoom);
+        if (_liveLayer is null || size < SchematicFit.MinReadableText) return;
+        AddText(_liveLayer, ToPx(t.At), t.Text, size, ThemeResources.Brush("AccentBrush"), Align(t));
+    }
+
+    private static TextAlignment Align(DrawText t) => t.Align > 0 ? TextAlignment.Left : t.Align < 0 ? TextAlignment.Right : TextAlignment.Center;
 
     /// <summary>PNG del esquema entero encuadrado en el visor, a <paramref name="scale"/> veces su tamaño en pantalla; null si el esquema no está a la vista.</summary>
     public async Task<byte[]?> CapturePngAsync(double scale)
@@ -131,6 +147,8 @@ internal sealed partial class SchematicView : UserControl, IEditorView
         if (_session is null || Visibility != Visibility.Visible || ActualWidth <= 0 || ActualHeight <= 0) return null;
         var (zoom, pan) = (_zoom, _pan);
         Fit();
+        // Al menos a la escala de fábrica (la del SVG): un esquema grande, encuadrado a pocos píxeles por unidad, no sale con letra diminuta.
+        scale = Math.Clamp(SchematicFit.DefaultZoom / _zoom, scale, 4);
         Root.UpdateLayout();
         var bitmap = new Microsoft.UI.Xaml.Media.Imaging.RenderTargetBitmap();
         await bitmap.RenderAsync(Root, (int)(ActualWidth * scale), (int)(ActualHeight * scale));
@@ -154,7 +172,11 @@ internal sealed partial class SchematicView : UserControl, IEditorView
     {
         if (Visibility != Visibility.Visible) return;
         Surface.Children.Clear();
+        _liveLayer = null;
         if (_session is null) return;
+        _liveLayer = new XamlCanvas();
+        XamlCanvas.SetZIndex(_liveLayer, 1);
+        Surface.Children.Add(_liveLayer);
         _liveDrawn = Environment.TickCount64;
         var views = _session.Views;
         bool presentation = _services?.Settings.Current.Presentation == true;
@@ -166,7 +188,6 @@ internal sealed partial class SchematicView : UserControl, IEditorView
         var pinBrush = ThemeResources.Brush("SchematicPinBrush");
         var wireBrush = ThemeResources.Brush("SchematicWireBrush");
         var netBrush = ThemeResources.Brush("NetHighlightBrush");
-        var liveBrush = ThemeResources.Brush("AccentBrush");
         double micro = ThemeResources.Size("MicroFontSize"), caption = ThemeResources.Size("CaptionFontSize"), body = ThemeResources.Size("BodyFontSize");
         var selection = _session.Selection;
         var settings = _services?.Settings.Current;
@@ -211,18 +232,21 @@ internal sealed partial class SchematicView : UserControl, IEditorView
                         Surface.Children.Add(ring);
                     }
                     break;
+                case DrawText { Ink: Ink.Live } t:
+                    AddLiveText(t);
+                    break;
                 case DrawText t:
                     if ((t.Ink is Ink.Reference or Ink.Value && !showLabels) || (t.Ink == Ink.Flag && !showWires)) break;
-                    var align = t.Align > 0 ? TextAlignment.Left : t.Align < 0 ? TextAlignment.Right : TextAlignment.Center;
                     var (size, brush) = t.Ink switch
                     {
                         Ink.Reference => (body, selected ? accent : ink),
                         Ink.Value or Ink.PortLabel => (caption, ink),
                         Ink.Flag => (caption, netBrush),
-                        Ink.Live => (micro, liveBrush),
                         _ => (micro, ink),
                     };
-                    AddText(ToPx(t.At), t.Text, size, brush, align, bold: t.Ink == Ink.Reference);
+                    size = SchematicFit.TextSize(size + _textExtra, _zoom);
+                    if (t.Ink == Ink.PinLabel && size < SchematicFit.MinReadableText) break;
+                    AddText(Surface, ToPx(t.At), t.Text, size, brush, Align(t), bold: t.Ink == Ink.Reference);
                     break;
             }
         }
@@ -265,7 +289,7 @@ internal sealed partial class SchematicView : UserControl, IEditorView
                 XamlCanvas.SetLeft(ring, at.X - 8);
                 XamlCanvas.SetTop(ring, at.Y - 8);
                 Surface.Children.Add(ring);
-                AddText(new Point(at.X + 14, at.Y - 10), sign, body, accent, TextAlignment.Left, bold: true);
+                AddText(Surface, new Point(at.X + 14, at.Y - 10), sign, body + _textExtra, accent, TextAlignment.Left, bold: true);
             }
         if (_session.Drag == SchematicDrag.Wire && _session.WireFrom is { } from && views.Schematic.SymbolOf(from.Component) is not null)
             AddLine(ToPx(_session.PinEnd(from)), ToPx(_session.Cursor), accent, 1.5);
@@ -290,13 +314,15 @@ internal sealed partial class SchematicView : UserControl, IEditorView
     private void AddLine(Point a, Point b, Brush stroke, double width) =>
         Surface.Children.Add(new Line { X1 = a.X, Y1 = a.Y, X2 = b.X, Y2 = b.Y, Stroke = stroke, StrokeThickness = width * _strokeScale, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round });
 
-    private void AddText(Point at, string text, double size, Brush brush, TextAlignment align, bool bold = false)
+    /// <summary>Texto con la línea base en <paramref name="at"/>, como lo coloca el esquema (y el SVG).</summary>
+    private static void AddText(Panel layer, Point at, string text, double size, Brush brush, TextAlignment align, bool bold = false)
     {
-        size += _textExtra;
-        var block = new TextBlock { Text = text, FontSize = size, Foreground = brush, FontWeight = bold ? Microsoft.UI.Text.FontWeights.SemiBold : Microsoft.UI.Text.FontWeights.Normal, Width = 160, TextAlignment = align };
+        // Recortado a la línea base, el alto medido es justo lo que hay sobre ella, sea cual sea la fuente.
+        var block = new TextBlock { Text = text, FontSize = size, Foreground = brush, FontWeight = bold ? Microsoft.UI.Text.FontWeights.SemiBold : Microsoft.UI.Text.FontWeights.Normal, Width = 160, TextAlignment = align, TextLineBounds = TextLineBounds.TrimToBaseline };
         XamlCanvas.SetLeft(block, align switch { TextAlignment.Left => at.X, TextAlignment.Right => at.X - 160, _ => at.X - 80 });
-        XamlCanvas.SetTop(block, at.Y - size * 0.7);
-        Surface.Children.Add(block);
+        layer.Children.Add(block);
+        block.Measure(new Size(160, double.PositiveInfinity));
+        XamlCanvas.SetTop(block, at.Y - block.DesiredSize.Height);
     }
 
     private Point ToPx(Point2 p) => new(p.X * _zoom + _pan.X, p.Y * _zoom + _pan.Y);

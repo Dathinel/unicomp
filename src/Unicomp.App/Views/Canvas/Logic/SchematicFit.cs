@@ -13,6 +13,12 @@ public static class SchematicFit
     /// <summary>Unidades de rejilla libres alrededor del circuito.</summary>
     public const float Margin = 2;
 
+    /// <summary>Por debajo de este tamaño (píxeles) los números de pata y las tensiones en vivo no se pintan.</summary>
+    public const double MinReadableText = 6;
+
+    /// <summary>Píxeles de un texto que a zoom de fábrica mide <paramref name="size"/>: escala con el zoom como los símbolos y el SVG, así referencia, valor y rótulos guardan el sitio que les buscó el esquema.</summary>
+    public static double TextSize(double size, float zoom) => size * zoom / DefaultZoom;
+
     public static (float Zoom, float PanX, float PanY) Compute(float minX, float minY, float maxX, float maxY, float width, float height)
     {
         float w = maxX - minX + 2 * Margin, h = maxY - minY + 2 * Margin;
