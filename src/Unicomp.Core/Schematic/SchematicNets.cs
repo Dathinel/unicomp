@@ -16,11 +16,14 @@ public sealed record NetFlag(Point2 At, Point2 Direction, string Text, bool Grou
     public int Align => Direction.X > 0 ? 1 : Direction.X < 0 ? -1 : 0;
     public Point2 TextAt => Direction.Y == 0 ? new Point2(At.X + Direction.X * 0.35f, At.Y + 0.15f) : new Point2(At.X, At.Y + (Direction.Y < 0 ? -0.3f : 0.6f));
 
+    /// <summary>Trazos del símbolo de masa de una etiqueta Ground.</summary>
+    public IReadOnlyList<Segment> GroundLines => SchematicNets.GroundLines(At, Direction.Y == 0 ? SchematicNets.SideDrop : 0.5f, 1);
+
     public (Point2 Min, Point2 Max) Bounds
     {
         get
         {
-            if (Ground) return (new Point2(At.X - 0.4f, At.Y), new Point2(At.X + 0.4f, At.Y + 0.8f));
+            if (Ground) return (new Point2(At.X - 0.4f, At.Y), new Point2(At.X + 0.4f, GroundLines[^1].A.Y));
             var width = SymbolShape.CharWidth * Text.Length;
             var x = Align > 0 ? TextAt.X : Align < 0 ? TextAt.X - width : TextAt.X - width / 2;
             return (new Point2(MathF.Min(x, At.X), MathF.Min(TextAt.Y - 0.45f, At.Y)), new Point2(MathF.Max(x + width, At.X), MathF.Max(TextAt.Y + 0.1f, At.Y)));
@@ -36,6 +39,8 @@ public sealed class SchematicNets
 {
     /// <summary>Pines a partir de los que una red de masa o alimentación se dibuja con símbolos: con dos sigue siendo un cable (si sale largo, partido en dos masas o dos etiquetas).</summary>
     public const int PortPins = 3;
+    /// <summary>Lo que baja la masa desde un pin o un tramo que sale de lado: corta, para que sus barras no lleguen a la fila del pin de debajo (a una unidad).</summary>
+    internal const float SideDrop = 0.2f;
     private readonly Dictionary<PinRef, int> _net = [];
     private readonly Dictionary<int, (PortKind Kind, string Label)> _ports = [];
     private readonly HashSet<int> _ground = [];
@@ -178,15 +183,8 @@ public sealed class SchematicNets
         {
             var m = d.Y == 0 ? new Point2(e.X + d.X * 0.5f, e.Y) : e;
             if (m != e) lines.Add(new Segment(e, m));
-            var sign = d.Y < 0 ? -1 : 1;
-            var b = new Point2(m.X, m.Y + 0.5f * sign);
-            lines.Add(new Segment(m, b));
-            for (var i = 0; i < 3; i++)
-            {
-                var (half, y) = (0.4f - 0.15f * i, b.Y + 0.15f * i * sign);
-                lines.Add(new Segment(new Point2(b.X - half, y), new Point2(b.X + half, y)));
-            }
-            at = b;
+            lines.AddRange(GroundLines(m, d.Y == 0 ? SideDrop : 0.5f, d.Y < 0 ? -1 : 1));
+            at = m;
         }
         else
         {
@@ -203,6 +201,18 @@ public sealed class SchematicNets
             points.Add(new Point2(x + width, at.Y + 0.1f));
         }
         return new PowerPort(pin, kind, label, lines, at, align, (new Point2(points.Min(p => p.X), points.Min(p => p.Y)), new Point2(points.Max(p => p.X), points.Max(p => p.Y))));
+    }
+
+    /// <summary>Bajada y tres barras de la masa desde <paramref name="from"/>; sign −1 la dibuja hacia arriba.</summary>
+    internal static IReadOnlyList<Segment> GroundLines(Point2 from, float drop, int sign)
+    {
+        var lines = new List<Segment> { new(from, new Point2(from.X, from.Y + drop * sign)) };
+        for (var i = 0; i < 3; i++)
+        {
+            var (half, y) = (0.4f - 0.15f * i, from.Y + (drop + 0.15f * i) * sign);
+            lines.Add(new Segment(new Point2(from.X - half, y), new Point2(from.X + half, y)));
+        }
+        return lines;
     }
 
     /// <summary>Texto de la referencia («U1:B» en una pieza de varios símbolos) y del valor.</summary>

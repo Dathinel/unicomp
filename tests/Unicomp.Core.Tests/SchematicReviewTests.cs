@@ -199,6 +199,25 @@ public class SchematicReviewTests
     }
 
     [Fact]
+    public void The_ground_of_a_side_pin_stays_clear_of_the_supply_arrow_of_the_pin_below()
+    {
+        // FC-51: GND y VCC en filas contiguas del mismo lado; tres módulos para que masa y alimentación sean símbolos.
+        var (_, schematic, nets) = Laid(StudentTestSupport.ExportedCatalog(), c =>
+        {
+            c.Components.Add(new("V1", "Fuente_12V_5A", 5));
+            foreach (var u in new[] { "U1", "U2" }) c.Components.Add(new(u, "FC-51"));
+            Star(c, P("V1", "+V1"), P("U1", "VCC"), P("U2", "VCC"));
+            Star(c, P("V1", "-V1"), P("U1", "GND"), P("U2", "GND"));
+        });
+        var ports = nets.Ports(schematic.SymbolOf("U1")!).ToList();
+        var (ground, power) = (ports.Single(p => p.Kind == PortKind.Ground).Bounds, ports.Single(p => p.Kind == PortKind.Power).Bounds);
+        Assert.True(ground.Max.Y + 0.2f <= power.Min.Y || power.Max.Y + 0.2f <= ground.Min.Y || ground.Max.X + 0.2f <= power.Min.X || power.Max.X + 0.2f <= ground.Min.X,
+            $"masa {ground} y alimentación {power} se tocan");
+        // Lo mismo la masa de un cable partido que sale de lado: no baja hasta la fila siguiente.
+        Assert.True(new NetFlag(default, new Point2(-1, 0), "GND", Ground: true).Bounds.Max.Y <= 0.5f);
+    }
+
+    [Fact]
     public void Undo_and_redo_of_a_3d_edit_leave_the_schematic_laid_out_as_before()
     {
         var views = new CircuitViews(StudentTestSupport.ExportedCatalog());

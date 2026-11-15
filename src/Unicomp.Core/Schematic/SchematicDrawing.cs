@@ -61,8 +61,7 @@ public static class SchematicDrawing
         {
             if (flag.Ground)
             {
-                items.Add(new DrawLine(flag.At, new Point2(flag.At.X, flag.At.Y + 0.5f), Ink.Port));
-                for (var i = 0; i < 3; i++) items.Add(new DrawLine(new Point2(flag.At.X - 0.4f + 0.15f * i, flag.At.Y + 0.5f + 0.15f * i), new Point2(flag.At.X + 0.4f - 0.15f * i, flag.At.Y + 0.5f + 0.15f * i), Ink.Port));
+                foreach (var l in flag.GroundLines) items.Add(new DrawLine(l.A, l.B, Ink.Port));
                 continue;
             }
             var (d, n) = (flag.Direction, new Point2(-flag.Direction.Y, flag.Direction.X));
