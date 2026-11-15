@@ -173,7 +173,7 @@ public sealed class SchematicNets
         }
     }
 
-    /// <summary>La masa cuelga hacia abajo y la alimentación apunta hacia arriba, salvo que el pin mire al otro lado; de un pin lateral la masa baja tras un codo corto y la alimentación sigue de lado con el rótulo a continuación.</summary>
+    /// <summary>La masa cuelga hacia abajo y la alimentación apunta hacia arriba; de un pin lateral la masa baja un poco tras un codo corto y la alimentación sigue de lado con el rótulo a continuación; del pin que mira hacia abajo la alimentación es una barra con el rótulo debajo.</summary>
     private static PowerPort Glyph(PinRef pin, PortKind kind, string label, Point2 e, Point2 d)
     {
         var lines = new List<Segment>();
@@ -189,7 +189,9 @@ public sealed class SchematicNets
         else
         {
             var tip = new Point2(e.X + d.X * 0.6f, e.Y + d.Y * 0.6f);
-            lines.AddRange(SymbolShapes.Arrow(e.X, e.Y, tip.X, tip.Y));
+            // Del pin que mira hacia abajo no sale una flecha (apuntando al suelo se leería como masa o riel negativo): un tramo y una barra, sin sentido.
+            if (d.Y > 0) lines.AddRange([new Segment(e, tip), new Segment(new Point2(tip.X - 0.3f, tip.Y), new Point2(tip.X + 0.3f, tip.Y))]);
+            else lines.AddRange(SymbolShapes.Arrow(e.X, e.Y, tip.X, tip.Y));
             (at, align) = d.Y == 0 ? (new Point2(tip.X + d.X * 0.15f, tip.Y + 0.15f), (int)d.X) : (new Point2(tip.X, tip.Y + (d.Y < 0 ? -0.15f : 0.5f)), 0);
         }
         var points = lines.SelectMany(l => new[] { l.A, l.B }).ToList();

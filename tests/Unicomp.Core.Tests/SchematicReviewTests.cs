@@ -218,6 +218,26 @@ public class SchematicReviewTests
     }
 
     [Fact]
+    public void A_supply_on_a_pin_that_looks_down_is_a_bar_not_an_arrow_pointing_at_the_floor()
+    {
+        // Resistencia de pie con la alimentación en la pata de abajo: una flecha hacia abajo se leería como masa o riel negativo.
+        var catalog = StudentTestSupport.ExportedCatalog();
+        var circuit = new Circuit.Circuit();
+        circuit.Components.Add(new("V1", "Fuente_12V_5A", 5));
+        foreach (var r in new[] { "R1", "R2", "R3" }) circuit.Components.Add(new(r, "Resistencia_1k"));
+        Star(circuit, P("V1", "+V1"), P("R1", "1"), P("R2", "1"), P("R3", "1"));
+        var nets = new SchematicNets(circuit, catalog);
+        var down = nets.Ports(new SymbolPlacement("R1", default, Rotation: 3)).Single();
+        var up = nets.Ports(new SymbolPlacement("R1", default, Rotation: 1)).Single();
+        Assert.Equal(3, up.Lines.Count);
+        Assert.Contains(up.Lines, l => l.A.X != l.B.X && l.A.Y != l.B.Y);
+        // Hacia abajo: un tramo y una barra, sin punta; el rótulo, debajo.
+        Assert.Equal(2, down.Lines.Count);
+        Assert.All(down.Lines, l => Assert.True(l.A.X == l.B.X || l.A.Y == l.B.Y));
+        Assert.True(down.LabelAt.Y > down.Lines.Max(l => l.B.Y));
+    }
+
+    [Fact]
     public void Undo_and_redo_of_a_3d_edit_leave_the_schematic_laid_out_as_before()
     {
         var views = new CircuitViews(StudentTestSupport.ExportedCatalog());
