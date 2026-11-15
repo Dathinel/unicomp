@@ -1,0 +1,241 @@
+using System.Globalization;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Controls;
+using Unicomp.App.Shell;
+using Unicomp.App.Theme;
+using Unicomp.App.Views.Mechanics.Logic;
+using Unicomp.Core.Fabrication;
+using Unicomp.Core.Mechanics;
+
+namespace Unicomp.App.Views.Mechanics;
+
+internal sealed partial class MechanicsView : UserControl, IEditorView
+{
+    private static readonly CultureInfo Es = CultureInfo.GetCultureInfo("es-CO");
+    private EditorServices? _services;
+    private MaterialLibrary? _materials;
+    private CommercialLibrary? _commercials;
+    private string? _libraryError;
+    private MechanicsPanel? _panel;
+
+    public MechanicsView() => InitializeComponent();
+
+    /// <summary>La escena cambió (pieza elegida, material, kerf…): el lienzo 3D la vuelve a pintar.</summary>
+    public event Action<MechanicsPanel?, string?>? SceneChanged;
+
+    /// <summary>Pide una ruta para guardar (la pone la ventana: diálogo de Windows); null si se canceló.</summary>
+    public Func<string, Task<string?>>? PickSave { get; set; }
+
+    /// <summary>Abre un montaje (la pone la ventana).</summary>
+    public Action<string>? OpenAssembly { get; set; }
+
+    public string? SelectedPart { get; private set; }
+
+    public MechanicsPanel? Panel => _panel;
+
+    public void Attach(EditorServices services)
+    {
+        _services = services;
+        (_materials, _commercials, _libraryError) = MechanicsPanel.Load(EditorServices.LibraryDirectory);
+        foreach (var (_, _, text) in MechanicsPanel.SheetChoices) ToStock.Items.Add(text);
+        ToStock.SelectedIndex = 0;
+    }
+
+    /// <summary>Rehace el panel con el montaje actual (tras abrir, deshacer o cambiar algo).</summary>
+    public void Refresh()
+    {
+        if (_services is null) return;
+        var model = _services.Session.Views.Assembly.Mechanics;
+        _panel = _materials is { } m && _commercials is { } c ? new MechanicsPanel(model, m, c) : null;
+        Tree.Children.Clear();
+        Checks.Children.Clear();
+        Bom.Children.Clear();
+        Inspector.Children.Clear();
+        Blockers.Children.Clear();
+        Examples.Visibility = model.Parts.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        if (_panel is null)
+        {
+            Summary.Text = _libraryError ?? "";
+            SceneChanged?.Invoke(null, null);
+            return;
+        }
+
+        if (SelectedPart is { } sel && model.Parts.All(p => p.Id != sel)) SelectedPart = null;
+        var bom = _panel.Bom();
+        int blocking = _panel.Checks.Count(x => x.Blocks);
+        Summary.Text = model.Parts.Count == 0 ? "" : string.Create(Es,
+            $"{model.Parts.Sum(p => p.Quantity)} piezas en {model.Parts.Count} referencias; masa {MechanicsBom.TotalMass(bom) ?? 0:0} g sin los objetos de uso. {(blocking == 0 ? "Todas las comprobaciones pasan." : $"{blocking} comprobaciones en rojo: no se exporta.")}");
+        Kerf.Text = model.Kerf.ToString("0.###", Es);
+        FillTree();
+        FillInspector();
+        FillChecks();
+        FillBom(bom);
+        FillBlockers();
+        FillStocks();
+        SceneChanged?.Invoke(_panel, SelectedPart);
+    }
+
+    private void FillTree()
+    {
+        foreach (var row in _panel!.Tree())
+        {
+            if (row.PartId is null)
+            {
+                Tree.Children.Add(new TextBlock { Text = row.Text, Style = ThemeResources.Style("BodyTextStyle"), FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, Margin = new Thickness(0, 4, 0, 0) });
+                continue;
+            }
+
+            var header = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+            header.Children.Add(StatusIcon(row.Status));
+            header.Children.Add(new TextBlock { Text = row.Text, Style = ThemeResources.Style("BodyTextStyle"), TextWrapping = TextWrapping.Wrap, MaxWidth = 300 });
+            var button = new Button { Content = header, Style = ThemeResources.Style("CatalogItemStyle"), Margin = new Thickness(8, 0, 0, 0) };
+            if (row.PartId == SelectedPart) button.Background = ThemeResources.Brush("AccentSubtleBrush");
+            AutomationProperties.SetName(button, row.Text);
+            string id = row.PartId;
+            button.Click += (_, _) => Select(id);
+            Tree.Children.Add(button);
+        }
+    }
+
+    /// <summary>Elige una pieza: la resalta en el 3D y la enseña en el inspector.</summary>
+    public void Select(string? partId)
+    {
+        SelectedPart = partId;
+        Refresh();
+    }
+
+    private void FillInspector()
+    {
+        if (SelectedPart is not { } id)
+        {
+            Inspector.Children.Add(new TextBlock { Text = "Elija una pieza en la lista.", Style = ThemeResources.Style("PlaceholderTextStyle") });
+            return;
+        }
+
+        foreach (var (label, value) in _panel!.Inspector(id))
+        {
+            var block = new TextBlock { Style = ThemeResources.Style("BodyTextStyle"), TextWrapping = TextWrapping.Wrap };
+            block.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = label + ": ", FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
+            block.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = value });
+            Inspector.Children.Add(block);
+        }
+    }
+
+    private void FillChecks()
+    {
+        foreach (var check in _panel!.OrderedChecks())
+        {
+            var header = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+            header.Children.Add(StatusIcon(check.Status));
+            var text = new StackPanel();
+            text.Children.Add(new TextBlock { Text = check.Summary, Style = ThemeResources.Style("BodyTextStyle"), TextWrapping = TextWrapping.Wrap, MaxWidth = 300 });
+            if (check.Status == CheckStatus.Fail) text.Children.Add(new TextBlock { Text = "Qué cambiar: " + check.Fix, Style = ThemeResources.Style("CaptionTextStyle"), TextWrapping = TextWrapping.Wrap, MaxWidth = 300 });
+            header.Children.Add(text);
+            var button = new Button { Content = header, Style = ThemeResources.Style("CatalogItemStyle") };
+            AutomationProperties.SetName(button, check.Summary);
+            ToolTipService.SetToolTip(button, $"{check.Why}\nDe dónde sale: {check.Source}");
+            string? part = check.PartId;
+            button.Click += (_, _) => Select(part);
+            Checks.Children.Add(button);
+        }
+    }
+
+    private void FillBom(List<MechBomLine> bom)
+    {
+        foreach (var line in bom)
+        {
+            string mass = line.MassGrams is { } g ? string.Create(Es, $"; {g:0.#} g") : "";
+            Bom.Children.Add(new TextBlock
+            {
+                Text = $"{line.Group}: {line.Name} ×{line.Quantity.ToString(Es)} — {line.Detail}{mass}",
+                Style = ThemeResources.Style("BodyTextStyle"),
+                TextWrapping = TextWrapping.Wrap,
+            });
+        }
+    }
+
+    private void FillBlockers()
+    {
+        var reasons = _panel!.Export("").Blockers();
+        Fabricate.IsEnabled = reasons.Count == 0 && _panel.Model.Parts.Count > 0;
+        foreach (string r in reasons)
+        {
+            var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+            row.Children.Add(StatusIcon(CheckStatus.Fail));
+            row.Children.Add(new TextBlock { Text = r, Style = ThemeResources.Style("BodyTextStyle"), TextWrapping = TextWrapping.Wrap, MaxWidth = 300 });
+            Blockers.Children.Add(row);
+        }
+    }
+
+    private void FillStocks()
+    {
+        FromStock.Items.Clear();
+        foreach (var (mat, t) in _panel!.SheetStocks())
+            FromStock.Items.Add(string.Create(Es, $"{_panel.Materials.Find(mat)?.Name ?? mat} de {t:0.##} mm"));
+        if (FromStock.Items.Count > 0) FromStock.SelectedIndex = 0;
+        Chain.IsEnabled = FromStock.Items.Count > 0;
+    }
+
+    private static FontIcon StatusIcon(CheckStatus status)
+    {
+        string key = status switch { CheckStatus.Fail => "WarningError", CheckStatus.Warning => "Warning", _ => "GuideDone" };
+        string brush = status switch { CheckStatus.Fail => "WarningErrorBrush", CheckStatus.Warning => "WarningBrush", _ => "AccentBrush" };
+        return new FontIcon { Glyph = ThemeResources.Icon(key + "Glyph"), Foreground = ThemeResources.Brush(brush), FontSize = ThemeResources.Size("IconFontSize"), VerticalAlignment = VerticalAlignment.Top };
+    }
+
+    /// <summary>Cambia en cadena el material de todas las láminas elegidas (un solo paso de deshacer).</summary>
+    public int ChangeInChain(string fromMaterial, double fromThickness, string toMaterial, double toThickness)
+    {
+        int n = 0;
+        _services!.Session.Views.EditMechanics($"cambiar {fromMaterial} por {toMaterial}", m => n = MechanicsEdits.ReplaceSheetMaterial(m, fromMaterial, fromThickness, toMaterial, toThickness));
+        Refresh();
+        return n;
+    }
+
+    private void OnChain(object sender, RoutedEventArgs e)
+    {
+        if (_panel is null || FromStock.SelectedIndex < 0 || ToStock.SelectedIndex < 0) return;
+        var (fromMat, fromT) = _panel.SheetStocks()[FromStock.SelectedIndex];
+        var (toMat, toT, text) = MechanicsPanel.SheetChoices[ToStock.SelectedIndex];
+        int n = ChangeInChain(fromMat, fromT, toMat, toT);
+        _services!.Shell.Refresh($"{n} láminas pasaron a {text}: ranuras, encajes, esfuerzos, masas y lista recalculados (Ctrl+Z lo deshace).");
+    }
+
+    private void OnKerfChanged(object sender, RoutedEventArgs e)
+    {
+        if (_services is null || !double.TryParse(Kerf.Text.Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out double k) || k < 0 || k > 1) return;
+        if (Math.Abs(k - _services.Session.Views.Assembly.Mechanics.Kerf) < 1e-9) return;
+        _services.Session.Views.EditMechanics("kerf del láser", m => m.Kerf = k);
+        Refresh();
+    }
+
+    /// <summary>Exporta a <paramref name="folder"/>: los archivos escritos, o nada y las razones si algo bloquea.</summary>
+    public (List<ExportedFile> Files, IReadOnlyList<string> Blocked) ExportTo(string folder)
+    {
+        string title = _services?.Session.Views.Assembly.Circuit.Name is { Length: > 0 } n ? n : "Mecánica";
+        try
+        {
+            return (_panel!.Export(title).Write(folder), []);
+        }
+        catch (FabricationBlockedException ex)
+        {
+            return ([], ex.Reasons);
+        }
+    }
+
+    private async void OnFabricate(object sender, RoutedEventArgs e)
+    {
+        if (_panel is null || PickSave is null || await PickSave("plantillas.pdf") is not { } path) return;
+        string folder = Path.GetDirectoryName(path)!;
+        var (files, blocked) = ExportTo(folder);
+        Exported.Text = blocked.Count > 0
+            ? "No se exportó: " + string.Join("; ", blocked)
+            : $"Listo: {string.Join(", ", files.Select(f => Path.GetFileName(f.Path)))} en {folder}.";
+    }
+
+    private void OnOpenExample(object sender, RoutedEventArgs e)
+    {
+        if ((sender as Button)?.Tag is string file) OpenAssembly?.Invoke(Path.Combine(EditorServices.GuidesDirectory, file));
+    }
+}

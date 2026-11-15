@@ -387,7 +387,8 @@ internal sealed partial class MainWindow
             case "view.assembly": SetView(CanvasView.Assembly); break;
             case "view.schematic": SetView(CanvasView.Schematic); break;
             case "view.split": SetView(CanvasView.Split); break;
-            case "view.cycle": SetView((CanvasView)(((int)Canvas.View + 1) % 3)); break;
+            case "view.mechanics": SetView(CanvasView.Mechanics); break;
+            case "view.cycle": SetView((CanvasView)(((int)Canvas.View + 1) % 4)); break;
             case "view.fit":
                 if (Canvas.ShowingSchematic) Canvas.Schematic.Fit(); else Canvas.Assembly.Camera.Frame(session.SceneBounds());
                 Refresh();
@@ -567,11 +568,13 @@ internal sealed partial class MainWindow
         AssemblyTab.IsChecked = view == CanvasView.Assembly;
         SchematicTab.IsChecked = view == CanvasView.Schematic;
         SplitTab.IsChecked = view == CanvasView.Split;
+        MechanicsTab.IsChecked = view == CanvasView.Mechanics;
         Session?.Cancel();
         Refresh(view switch
         {
             CanvasView.Schematic => "Esquema: clic en el catálogo añade, arrastra símbolos, arrastra de pin a pin para cablear, Supr borra, rueda acerca, botón central desplaza, Ctrl+Z/Y.",
             CanvasView.Split => "Dividido: montaje a la izquierda y esquema a la derecha; las teclas actúan sobre la última vista pulsada.",
+            CanvasView.Mechanics => "Mecánica: piezas, comprobaciones de esfuerzos y Fabricar (SVG, DXF y plantillas PDF); arrastra para orbitar, la rueda acerca.",
             _ => "3D: clic en el catálogo para colocar; arrastra para orbitar, la rueda acerca, el botón derecho desplaza.",
         });
     }

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-    El lienzo (diseno.md §3.2): montaje 3D, esquema o los dos lado a lado (Dividido). En Esquema el 3D se oculta y deja
+    El lienzo (diseno.md §3.2): montaje 3D, esquema o los dos lado a lado (Dividido); en Mecánica, el 3D de Mechanics con su panel a la derecha. En Esquema el 3D se oculta y deja
     de pintar (Assembly3DView.Active). Es enfocable porque el SwapChainPanel no lo es: toma el foco al pulsar y lo
     muestra con un borde de la paleta (diseno.md §2).
 -->
@@ -9,6 +9,7 @@
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:canvas="using:Unicomp.App.Views.Canvas"
+    xmlns:mechanics="using:Unicomp.App.Views.Mechanics"
     IsTabStop="True" UseSystemFocusVisuals="False">
 
     <Border x:Name="Frame" BorderThickness="1" BorderBrush="{StaticResource TransparentBrush}">
@@ -16,9 +17,11 @@
             <Grid.ColumnDefinitions>
                 <ColumnDefinition x:Name="AssemblyColumn" Width="*" />
                 <ColumnDefinition x:Name="SchematicColumn" Width="0" />
+                <ColumnDefinition x:Name="MechanicsColumn" Width="0" />
             </Grid.ColumnDefinitions>
             <canvas:Assembly3DView x:Name="Assembly" x:FieldModifier="internal" />
             <canvas:SchematicView x:Name="Schematic" x:FieldModifier="internal" Grid.Column="1" Visibility="Collapsed" />
+            <mechanics:MechanicsView x:Name="Mechanics" x:FieldModifier="internal" Grid.Column="2" Visibility="Collapsed" />
             <Rectangle x:Name="SplitLine" Grid.Column="1" Width="1" HorizontalAlignment="Left" Fill="{StaticResource StrokeBrush}" Visibility="Collapsed" />
         </Grid>
     </Border>

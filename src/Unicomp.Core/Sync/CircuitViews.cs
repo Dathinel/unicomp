@@ -604,6 +604,13 @@ public sealed class CircuitViews(ComponentCatalog catalog, Assembly assembly)
     }
 
     /// <summary>Cada edición es un salto entre dos instantáneas de montaje.json: deshacer y rehacer son exactos. Si el cambio o la reconciliación fallan, la instantánea previa se restaura antes de relanzar (M16): nunca queda un estado a medias.</summary>
+    /// <summary>Un cambio de la sección mecánica (material en cadena, kerf…) como un solo paso de deshacer (diseno-mecanica.md §8).</summary>
+    public void EditMechanics(string label, Action<Mechanics.MechanicsModel> apply)
+    {
+        ArgumentNullException.ThrowIfNull(apply);
+        Edit(label, false, () => apply(Assembly.Mechanics), visual: true);
+    }
+
     private void Edit(string label, bool from3D, Action apply, bool visual = false, bool warnings = false)
     {
         Notice = null;

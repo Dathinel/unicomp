@@ -289,4 +289,15 @@ public class StationMechanicsTests
         Export(StationMechanics.Cardboard()).Write(Path.Combine(dir, "carton"));
         Assert.True(File.Exists(Path.Combine(dir, "carton", "plantillas.pdf")));
     }
+
+    [Fact]
+    public void A_chain_change_is_one_undo_step()
+    {
+        var views = new Sync.CircuitViews(TestCatalog.Create(), StationMechanics.Mdf());
+        views.EditMechanics("cambiar mdf por cartón", m => MechanicsEdits.ReplaceSheetMaterial(m, "mdf", 3, "carton-corrugado-c", 3.3));
+        Assert.DoesNotContain(views.Assembly.Mechanics.Parts, p => p.MaterialId == "mdf");
+        views.Undo();
+        Assert.Equal(StationMechanics.Mdf().Mechanics.Parts.Count(p => p.MaterialId == "mdf"), views.Assembly.Mechanics.Parts.Count(p => p.MaterialId == "mdf"));
+        Assert.Equal("cambiar mdf por cartón", views.History.RedoLabel);
+    }
 }

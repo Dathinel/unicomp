@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Panel de la pestaña Mecánica (diseno-mecanica.md §9, ronda M1.8): árbol de piezas por grupo, inspector con el cambio de
+    material en cadena, comprobaciones de nivel 1 (lo que bloquea arriba), lista de materiales y el asistente Fabricar, que no
+    exporta con algo en rojo. Las filas se montan en el código, como en Avisos.
+-->
+<UserControl
+    x:Class="Unicomp.App.Views.Mechanics.MechanicsView"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <Grid Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource StrokeBrush}" BorderThickness="1,0,0,0">
+        <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="12,8">
+            <StackPanel Spacing="6">
+                <TextBlock Text="Mecánica" Style="{StaticResource SubtitleTextStyle}" />
+                <TextBlock x:Name="Summary" Style="{StaticResource BodyTextStyle}" TextWrapping="Wrap" />
+                <StackPanel x:Name="Examples" Spacing="4" Visibility="Collapsed">
+                    <TextBlock Style="{StaticResource PlaceholderTextStyle}" TextWrapping="Wrap" Text="Este montaje no tiene piezas mecánicas. Abra la mecánica de la estación de ejemplo:" />
+                    <Button Content="Estación en MDF (láser)" Click="OnOpenExample" Tag="estacion-mecanica.unicomp" AutomationProperties.Name="Abrir la mecánica de la estación en MDF" />
+                    <Button Content="Estación en cartón (plantillas)" Click="OnOpenExample" Tag="estacion-mecanica-carton.unicomp" AutomationProperties.Name="Abrir la mecánica de la estación en cartón" />
+                </StackPanel>
+
+                <TextBlock Text="Fabricar" Style="{StaticResource CaptionTextStyle}" Margin="0,8,0,0" />
+                <StackPanel x:Name="Blockers" Spacing="2" />
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <TextBlock Text="Kerf (mm)" VerticalAlignment="Center" Style="{StaticResource BodyTextStyle}" />
+                    <TextBox x:Name="Kerf" Width="70" LostFocus="OnKerfChanged" AutomationProperties.Name="Kerf del láser en milímetros" />
+                </StackPanel>
+                <Button x:Name="Fabricate" Content="Exportar SVG, DXF y plantillas PDF…" Click="OnFabricate" AutomationProperties.Name="Exportar a fabricación" />
+                <TextBlock x:Name="Exported" Style="{StaticResource BodyTextStyle}" TextWrapping="Wrap" />
+
+                <TextBlock Text="Piezas" Style="{StaticResource CaptionTextStyle}" Margin="0,8,0,0" />
+                <StackPanel x:Name="Tree" Spacing="1" />
+
+                <TextBlock Text="Inspector" Style="{StaticResource CaptionTextStyle}" Margin="0,8,0,0" />
+                <StackPanel x:Name="Inspector" Spacing="2" />
+                <TextBlock Text="Cambiar en cadena" Style="{StaticResource BodyTextStyle}" FontWeight="SemiBold" Margin="0,4,0,0" />
+                <ComboBox x:Name="FromStock" HorizontalAlignment="Stretch" AutomationProperties.Name="Láminas que se cambian" />
+                <ComboBox x:Name="ToStock" HorizontalAlignment="Stretch" AutomationProperties.Name="Material nuevo" />
+                <Button x:Name="Chain" Content="Cambiar todas" Click="OnChain" AutomationProperties.Name="Cambiar en cadena el material de las láminas" />
+
+                <TextBlock Text="Comprobaciones" Style="{StaticResource CaptionTextStyle}" Margin="0,8,0,0" />
+                <StackPanel x:Name="Checks" Spacing="2" />
+
+                <TextBlock Text="Lista de materiales" Style="{StaticResource CaptionTextStyle}" Margin="0,8,0,0" />
+                <StackPanel x:Name="Bom" Spacing="2" />
+            </StackPanel>
+        </ScrollViewer>
+    </Grid>
+</UserControl>

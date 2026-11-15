@@ -10,6 +10,9 @@ public enum CanvasView
     Assembly,
     Schematic,
     Split,
+
+    /// <summary>La pestaña Mecánica (diseno-mecanica.md §9): la escena de Mechanics con su panel de piezas, comprobaciones y Fabricar.</summary>
+    Mechanics,
 }
 
 /// <summary>Preferencias de la persona que sobreviven entre sesiones (<c>ajustes.json</c>; contenido en diseno.md §3.9).</summary>

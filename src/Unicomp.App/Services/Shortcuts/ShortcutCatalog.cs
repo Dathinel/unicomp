@@ -85,7 +85,8 @@ public static class ShortcutCatalog
 
         A("view.assembly", "Montaje", "Ctrl+1"),
         A("view.schematic", "Esquema", "Ctrl+2"),
-        A("view.split", "Dividido", "Ctrl+3"),
+        A("view.mechanics", "Mecánica", "Ctrl+3"),
+        A("view.split", "Dividido", "Ctrl+4"),
         A("view.cycle", "Siguiente vista", "Ctrl+Tab"),
         A("view.fit", "Encuadrar", "F"),
         A("view.top", "Cenital", "7"),

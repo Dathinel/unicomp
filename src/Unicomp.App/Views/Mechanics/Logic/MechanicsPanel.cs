@@ -1,0 +1,174 @@
+using System.Globalization;
+using System.Numerics;
+using Unicomp.Core.Fabrication;
+using Unicomp.Core.Geometry;
+using Unicomp.Core.Mechanics;
+
+namespace Unicomp.App.Views.Mechanics.Logic;
+
+/// <summary>Una fila del árbol de piezas: cabecera de grupo (PartId null) o pieza con su cantidad, material y espesor, y su estado peor.</summary>
+internal sealed record MechanicsTreeRow(string Text, string? PartId, CheckStatus Status);
+
+/// <summary>Una pieza para el 3D: su malla (metros), dónde va y su estado (rojo, ámbar o bien) para teñirla.</summary>
+internal sealed record MechanicsSceneItem(string PartId, TriangleMesh Mesh, Matrix4x4 World, CheckStatus Status);
+
+/// <summary>
+/// Lo que enseña la pestaña Mecánica (diseno-mecanica.md §9, ronda M1.8), sin WinUI para poder probarlo: el árbol por grupo, el
+/// inspector de la pieza, las comprobaciones con lo que bloquea arriba, la lista de materiales y la escena 3D.
+/// </summary>
+internal sealed class MechanicsPanel(MechanicsModel model, MaterialLibrary materials, CommercialLibrary commercials)
+{
+    private static readonly CultureInfo Es = CultureInfo.GetCultureInfo("es-CO");
+    private List<CheckResult>? _checks;
+
+    public MechanicsModel Model => model;
+
+    public MaterialLibrary Materials { get; } = materials.With(model.Materials);
+
+    /// <summary>Lee materiales.json y comerciales.json de la biblioteca; null y el motivo si faltan o están dañados.</summary>
+    public static (MaterialLibrary? Materials, CommercialLibrary? Commercials, string? Error) Load(string libraryDirectory)
+    {
+        try
+        {
+            return (MechanicsLibraryJson.ReadMaterials(File.ReadAllText(Path.Combine(libraryDirectory, "materiales.json"))),
+                MechanicsLibraryJson.ReadCommercials(File.ReadAllText(Path.Combine(libraryDirectory, "comerciales.json"))), null);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+        {
+            return (null, null, $"No se pudo leer la biblioteca mecánica ({ex.Message}). Corra build\\exportar-biblioteca.py.");
+        }
+    }
+
+    public FabricationExport Export(string title) => new(model, materials, commercials) { Title = title };
+
+    public IReadOnlyList<CheckResult> Checks => _checks ??= new StrengthChecks(model, materials, commercials).Run();
+
+    /// <summary>Peor estado de una pieza entre sus comprobaciones (Pass si no tiene).</summary>
+    public CheckStatus StatusOf(string partId) =>
+        Checks.Where(c => c.PartId == partId).Select(c => c.Status).DefaultIfEmpty(CheckStatus.Pass).Max();
+
+    public List<MechanicsTreeRow> Tree()
+    {
+        var rows = new List<MechanicsTreeRow>();
+        foreach (var g in model.Parts.GroupBy(p => p.Group.Length > 0 ? p.Group : "Sin grupo"))
+        {
+            rows.Add(new MechanicsTreeRow(g.Key, null, g.Select(p => StatusOf(p.Id)).DefaultIfEmpty(CheckStatus.Pass).Max()));
+            foreach (var p in g) rows.Add(new MechanicsTreeRow(Label(p), p.Id, StatusOf(p.Id)));
+        }
+
+        return rows;
+    }
+
+    /// <summary>«Muro largo 1 · MDF 3 mm · láser», «Tornillo M8 × 60 ×1».</summary>
+    public string Label(MechPart p)
+    {
+        ArgumentNullException.ThrowIfNull(p);
+        string qty = p.Quantity > 1 ? $" ×{p.Quantity}" : "";
+        return p.Kind switch
+        {
+            PartKind.Sheet when p.MaterialId is { } m => string.Create(Es, $"{p.Name}{qty} · {Materials.Find(m)?.Name.Split(' ')[0] ?? m} {p.NominalThickness:0.##} mm · {ProcessName(p.Process)}"),
+            PartKind.Stock => string.Create(Es, $"{p.Name}{qty} · {p.Length:0} mm"),
+            _ => $"{p.Name}{qty}",
+        };
+    }
+
+    public static string ProcessName(Process p) => p switch
+    {
+        Process.Laser => "láser",
+        Process.CncRouter => "router CNC",
+        Process.HandCut => "a mano",
+        Process.Fdm => "impresión 3D",
+        Process.Saw => "corte con segueta",
+        _ => "comprado",
+    };
+
+    /// <summary>Las líneas del inspector: nombre, tipo, material, espesor, proceso, masa y notas.</summary>
+    public List<(string Label, string Value)> Inspector(string partId)
+    {
+        var p = model.Parts.FirstOrDefault(x => x.Id == partId);
+        if (p is null) return [];
+        var lines = new List<(string, string)> { ("Pieza", $"{p.Name} ({p.Id})"), ("Grupo", p.Group), ("Cantidad", p.Quantity.ToString(Es)) };
+        if (p.MaterialId is { } m) lines.Add(("Material", Materials.Find(m)?.Name ?? $"{m} (no está en la biblioteca)"));
+        if (p.Kind == PartKind.Sheet)
+        {
+            lines.Add(("Espesor", string.Create(Es, $"{p.NominalThickness:0.##} mm nominal; real «{p.Thickness ?? "T"}» = {StrengthChecks.RealThickness(model, p):0.##} mm")));
+            lines.Add(("Área neta", string.Create(Es, $"{MechanicsBom.NetArea(model, p) / 100:0.#} cm²")));
+        }
+
+        if (p.Kind == PartKind.Stock) lines.Add(("Largo", string.Create(Es, $"{p.Length:0} mm")));
+        if (p.DefinitionId is { } id) lines.Add(("Referencia", MechanicsBom.Designation(commercials, id)));
+        lines.Add(("Proceso", ProcessName(p.Process)));
+        if (p.Notes.Length > 0) lines.Add(("Notas", p.Notes));
+        foreach (var c in Checks.Where(c => c.PartId == partId)) lines.Add((c.Status == CheckStatus.Fail ? "⛔ " + c.Name : c.Name, c.Why));
+        return lines;
+    }
+
+    /// <summary>Las comprobaciones con lo que bloquea arriba, luego los avisos ámbar y luego lo que pasa.</summary>
+    public List<CheckResult> OrderedChecks() => [.. Checks.OrderByDescending(c => c.Status).ThenBy(c => c.Name, StringComparer.Ordinal)];
+
+    /// <summary>Los materiales de lámina que tiene el modelo (material y espesor), para el cambio en cadena.</summary>
+    public List<(string MaterialId, double Thickness)> SheetStocks() =>
+        [.. model.Parts.Where(p => p.Kind == PartKind.Sheet && p.MaterialId is not null && p.Process != Process.Bought).Select(p => (p.MaterialId!, p.NominalThickness)).Distinct()];
+
+    /// <summary>Lo que se puede elegir en el cambio en cadena: las láminas de la biblioteca con un espesor típico.</summary>
+    public static IReadOnlyList<(string MaterialId, double Thickness, string Text)> SheetChoices { get; } =
+    [
+        ("mdf", 3, "MDF de 3 mm"),
+        ("mdf", 2.5, "MDF de 2,5 mm"),
+        ("carton-corrugado-c", 3, "Cartón corrugado de 3 mm"),
+        ("carton-corrugado-c", 3.3, "Cartón corrugado flauta C de 3,3 mm"),
+        ("triplex", 3.2, "Triplex de 3,2 mm"),
+        ("pmma", 3, "Acrílico de 3 mm"),
+    ];
+
+    public List<MechBomLine> Bom() => MechanicsBom.Build(model, materials, commercials);
+
+    /// <summary>La escena: cada pieza con malla en su Pose y en la de cada copia.</summary>
+    public List<MechanicsSceneItem> Scene()
+    {
+        var items = new List<MechanicsSceneItem>();
+        foreach (var p in model.Parts)
+        {
+            TriangleMesh? mesh;
+            try
+            {
+                mesh = MechanicsMesh.Build(p, model, commercials);
+            }
+            catch (Exception ex) when (ex is KeyNotFoundException or ArgumentException or FormatException)
+            {
+                continue;
+            }
+
+            if (mesh is null || mesh.Positions.Count == 0) continue;
+            var status = StatusOf(p.Id);
+            items.Add(new MechanicsSceneItem(p.Id, mesh, MechanicsMesh.World(p.Pose), status));
+            foreach (var copy in p.Copies ?? []) items.Add(new MechanicsSceneItem(p.Id, mesh, MechanicsMesh.World(copy), status));
+        }
+
+        return items;
+    }
+
+    /// <summary>Caja de la escena en metros (para encuadrar la cámara).</summary>
+    public static Aabb Bounds(IReadOnlyList<MechanicsSceneItem> items)
+    {
+        ArgumentNullException.ThrowIfNull(items);
+        var min = new System.Numerics.Vector3(float.MaxValue);
+        var max = new System.Numerics.Vector3(float.MinValue);
+        foreach (var it in items)
+        {
+            foreach (var corner in Corners(it.Mesh.Min, it.Mesh.Max))
+            {
+                var w = System.Numerics.Vector3.Transform(corner, it.World);
+                min = System.Numerics.Vector3.Min(min, w);
+                max = System.Numerics.Vector3.Max(max, w);
+            }
+        }
+
+        return items.Count == 0 ? new Aabb(new Core.Geometry.Vector3(-0.1f, 0, -0.1f), new Core.Geometry.Vector3(0.1f, 0.1f, 0.1f)) : new Aabb(Core.Geometry.Vector3.From(min), Core.Geometry.Vector3.From(max));
+    }
+
+    private static IEnumerable<System.Numerics.Vector3> Corners(System.Numerics.Vector3 a, System.Numerics.Vector3 b)
+    {
+        for (int i = 0; i < 8; i++) yield return new((i & 1) == 0 ? a.X : b.X, (i & 2) == 0 ? a.Y : b.Y, (i & 4) == 0 ? a.Z : b.Z);
+    }
+}

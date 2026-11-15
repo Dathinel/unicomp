@@ -217,6 +217,9 @@ internal sealed partial class MainWindow : Window, IShellHost, IDisposable
             view.Attach(_services);
         }
 
+        Canvas.Mechanics.PickSave = name => PickSaveAsync("Plantillas y archivos de corte", ".pdf", name, _settings.Current.LastOpenFolder);
+        Canvas.Mechanics.OpenAssembly = OpenFile;
+
         // Los avisos y la guía se calculan en otro hilo; cuando llegan, se repinta lo que depende de ellos.
         _services.Session.Analyzed += () => DispatcherQueue.TryEnqueue(RefreshAnalysis);
         ApplySimulationSettings();
@@ -245,6 +248,7 @@ internal sealed partial class MainWindow : Window, IShellHost, IDisposable
         ToolTipService.SetToolTip(UndoButton, session.Views.History.UndoLabel is { } undo ? $"Deshacer «{undo}» ({Shortcuts.GetKeyText("edit.undo")})" : Shortcuts.Describe("edit.undo"));
         ToolTipService.SetToolTip(RedoButton, session.Views.History.RedoLabel is { } redo ? $"Rehacer «{redo}» ({Shortcuts.GetKeyText("edit.redo")})" : Shortcuts.Describe("edit.redo"));
         FlipButton.IsEnabled = Canvas.ShowingSchematic;
+        if (Canvas.View == CanvasView.Mechanics) Canvas.Mechanics.Refresh();
         SyncModeButtons();
         NotifyUnplaced(session);
         MaybeShowHints(session);
