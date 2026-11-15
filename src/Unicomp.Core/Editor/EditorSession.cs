@@ -1099,18 +1099,22 @@ public sealed class EditorSession
         return best;
     }
 
-    /// <summary>Cable cuyo tubo roza el rayo: distancia al eje de la bezier, muestreada.</summary>
+    /// <summary>Cable cuyo tubo roza el rayo: distancia a los tramos entre muestras de su eje, así que un cable largo responde en todo su recorrido.</summary>
     public string? PickWire(Ray ray)
     {
         string? best = null;
         float bestDistance = WirePickRadius;
         foreach (var w in Wires())
-            // shortcut: 48 muestras por cable, de sobra con cables de centímetros; se cambia a distancia rayo-segmento si hay cientos de cables
-            for (var i = 0; i <= 48; i++)
+        {
+            var from = w.Route.At(0).ToNumerics();
+            for (var i = 1; i <= 48; i++)
             {
-                float d = ray.DistanceTo(w.Route.At(i / 48f).ToNumerics());
+                var to = w.Route.At(i / 48f).ToNumerics();
+                float d = ray.DistanceTo(from, to);
                 if (d < bestDistance) (best, bestDistance) = (w.Id, d);
+                from = to;
             }
+        }
         return best;
     }
 

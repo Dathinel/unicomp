@@ -316,4 +316,21 @@ public class FreePlacementTests
         Assert.Null(s.Notice);
         Assert.Equal(2, s.Views.Layout.Placements.Count);
     }
+
+    [Fact]
+    public void A_long_cable_can_be_picked_all_along_not_only_near_its_samples()
+    {
+        var s = new EditorSession(Exported);
+        // De punta a punta de la placa: 15,7 cm de arco, con las muestras del centro a 5 mm unas de otras.
+        s.Views.Connect3D(Terminal.Of(new Hole("a", 1)), Terminal.Of(new Hole("a", 63)), "verde", WireShape.Arc);
+        s.ViewsChanged();
+        var wire = s.Wires().Single();
+
+        for (var i = 0; i <= 40; i++)
+        {
+            var at = wire.Route.At(0.4f + i * 0.005f);
+            Assert.True(s.PickWire(Down(at.X, at.Z)) == wire.Id, $"El cable no responde en t = {0.4f + i * 0.005f:0.000}.");
+        }
+        Assert.Null(s.PickWire(Down(0, 0.004f - 0.01397f)));
+    }
 }
