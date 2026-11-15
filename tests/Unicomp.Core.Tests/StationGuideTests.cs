@@ -4,6 +4,7 @@ using Unicomp.Core.Circuit;
 using Unicomp.Core.Editor;
 using Unicomp.Core.Guides;
 using Unicomp.Core.Layout3D;
+using Unicomp.Core.Nets;
 using Unicomp.Core.Sync;
 using Unicomp.Core.Warnings;
 using Xunit.Abstractions;
@@ -54,6 +55,13 @@ public class StationGuideTests(ITestOutputHelper output)
         Assert.Equal(2, guide.Version);
         Assert.Equal(9, guide.Steps.Count(s => s.Stage is not null));
         Assert.All(guide.Steps.Where(s => s.Stage is not null).Skip(1), s => Assert.True(guide.Steps.Take(guide.Steps.IndexOf(s)).Last().Kind is GuideStepKind.Measure or GuideStepKind.Check or GuideStepKind.Set, $"«{s.Stage}» empieza sin cerrar la anterior."));
+
+        // Las letras ya son las del manual: ningún texto puede mandar a espejarlas.
+        Assert.All(guide.Steps.SelectMany(s => new[] { s.Text, s.Explanation }).Append(guide.Description), text =>
+        {
+            Assert.DoesNotContain("al revés que el manual", text ?? "", StringComparison.OrdinalIgnoreCase);
+            Assert.DoesNotContain("su fila a es", text ?? "", StringComparison.OrdinalIgnoreCase);
+        });
     }
 
     /// <summary>
@@ -87,6 +95,37 @@ public class StationGuideTests(ITestOutputHelper output)
         var manualWires = Regex.Matches(layout, @"\bW\('\w+', '\w+', '([^']+)', '([^']+)'").SelectMany(m => new[] { m.Groups[1].Value, m.Groups[2].Value });
         var guideWires = guide.Steps.Where(s => s.Kind == GuideStepKind.Connect).SelectMany(s => new[] { s.From!, s.To! });
         Assert.Equal(StripEnds(manualWires), StripEnds(guideWires));
+
+        // Cada cable con un extremo en las tiras: el mismo otro extremo (el riel del manual se cuenta por la columna de al lado) y el color de la tabla del manual.
+        string html = File.ReadAllText(Path.Combine(Path.GetDirectoryName(StationLayoutFactAttribute.LayoutPath)!, "index.html"));
+        var colorName = Regex.Matches(Regex.Match(html, @"const COLOR_NAME = \{(.*?)\};", RegexOptions.Singleline).Groups[1].Value, @"'?(\w+)'?: '([^']+)'").ToDictionary(m => m.Groups[1].Value, m => m.Groups[2].Value, StringComparer.Ordinal);
+        var rails = new Dictionary<string, string>(StringComparer.Ordinal) { ["T+"] = "top+", ["T-"] = "top-", ["B+"] = "bot+", ["B-"] = "bot-" };
+        var board = new Breadboard(BreadboardKind.Points830);
+        var connects = guide.Steps.Where(s => s.Kind == GuideStepKind.Connect).ToList();
+        int compared = 0;
+        foreach (Match w in Regex.Matches(layout, @"\bW\('(\w+)', '(\w+)', '([^']+)', '([^']+)'"))
+        {
+            string id = w.Groups[1].Value, a = w.Groups[3].Value, b = w.Groups[4].Value;
+            if (!OnStrip(a) && !OnStrip(b)) continue;
+            (string strip, string other) = OnStrip(a) ? (a, b) : (b, a);
+            var step = Assert.Single(connects, s => s.From == strip || s.To == strip);
+            string guideOther = step.From == strip ? step.To! : step.From!;
+            if (OnStrip(other))
+            {
+                Assert.Equal(other, guideOther);
+            }
+            else if (Regex.Match(other, @"^([TB][+-])(\d+)$") is { Success: true } rail)
+            {
+                Assert.True(Hole.TryParse(guideOther, out var hole), $"{id}: {guideOther} no es un hueco.");
+                Assert.Equal(rails[rail.Groups[1].Value], hole.Row);
+                Assert.Equal(int.Parse(rail.Groups[2].Value, CultureInfo.InvariantCulture), board.ColumnBeside(hole));
+            }
+
+            Assert.True(colorName[w.Groups[2].Value] == step.Color, $"{id} ({strip}): {step.Color} en la guía, {colorName[w.Groups[2].Value]} en el manual.");
+            compared++;
+        }
+
+        Assert.Equal(20, compared);
     }
 
     [Fact]

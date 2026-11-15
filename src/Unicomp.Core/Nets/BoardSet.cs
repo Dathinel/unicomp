@@ -39,6 +39,9 @@ public sealed class BoardSet
     /// <summary>Red del hueco, única entre todas las placas.</summary>
     public int NetOf(Hole h) => Of(h).NetOf(h);
 
+    /// <summary>Junto a qué columna cae un hueco de riel; null si no es de riel o no es de estas placas.</summary>
+    public int? ColumnBeside(Hole h) => h.Row.Length > 1 && IsValid(h) ? Boards[h.Board].ColumnBeside(h) : null;
+
     public Vector3 Position(Hole h) => Of(h).Position(h);
 
     /// <summary>Giro en la mesa de una pieza que en su placa va girada <paramref name="onBoard"/> grados (el «rotation» de un paso de guía se escribe respecto a la placa: «fila c, columnas 10 a 14» lo sigue siendo con la placa girada).</summary>

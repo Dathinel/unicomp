@@ -1,5 +1,6 @@
 using Unicomp.App.Views.Guide.Logic;
 using Unicomp.Core.Guides;
+using Unicomp.Core.Nets;
 
 namespace Unicomp.App.Tests.Views;
 
@@ -23,6 +24,9 @@ public sealed class GuidePanelTests
         Assert.Equal("Une V1.+V1 con R3.2 (R1).", GuidePanel.ConnectText(step, Progress));
         Assert.Equal("Une D1.K con V1.-V1.", GuidePanel.ConnectText(step with { From = "D1.K", To = "V1.-V1" }, Progress));
         Assert.Equal("Cable rojo: la guía lo exige.", GuidePanel.ColorText(step));
+        var board = new Breadboard(BreadboardKind.Points830);
+        Assert.Equal("Une el hueco j28 con el hueco top+22 (junto a la columna 28).", GuidePanel.ConnectText(step with { From = "j28", To = "top+22" }, Progress, board));
+        Assert.Equal("Une el hueco bot-25 (junto a la columna 31) con R3.2 (R1).", GuidePanel.ConnectText(step with { From = "bot-25" }, Progress, board));
         Assert.Equal("Cualquier color.", GuidePanel.ColorText(step with { Color = null }));
     }
 
@@ -48,6 +52,13 @@ public sealed class GuidePanelTests
         var measure = new GuideStep(GuideStepKind.Measure, "x", From: "R1.2", To: "bot-10", Function: Unicomp.Core.Editor.MeterFunction.VoltsDc, Expected: 0.5444, Tolerance: 0.005);
         Assert.Equal("Multímetro en V⎓: punta roja en R3.2 (R1), negra en el hueco bot-10. Esperado 544,4 mV ± 5,000 mV.", GuidePanel.MeasureText(measure, Progress));
         Assert.Equal("544,4 mV ± 5,000 mV", GuidePanel.Expected(measure));
+        Assert.EndsWith("negra en el hueco bot-10 (junto a la columna 13). Esperado 544,4 mV ± 5,000 mV.", GuidePanel.MeasureText(measure, Progress, new Breadboard(BreadboardKind.Points830)), StringComparison.Ordinal);
+
+        // Lo esperado que «Medir» dejó en el banco se quita al cambiar de paso o cerrar la guía.
+        Assert.False(GuidePanel.ExpectationIsStale(null, 3));
+        Assert.False(GuidePanel.ExpectationIsStale(3, 3));
+        Assert.True(GuidePanel.ExpectationIsStale(3, 4));
+        Assert.True(GuidePanel.ExpectationIsStale(3, null));
         Assert.Equal("Sin lectura: pulsa «Medir».", GuidePanel.ReadingText(measure, null));
         Assert.Equal("Lectura 545,0 mV: dentro de lo esperado.", GuidePanel.ReadingText(measure, 0.545));
         Assert.StartsWith("Lectura 600,0 mV: fuera", GuidePanel.ReadingText(measure, 0.6), StringComparison.Ordinal);
