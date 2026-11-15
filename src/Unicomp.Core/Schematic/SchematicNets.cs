@@ -11,7 +11,7 @@ public enum PortKind { Ground, Power }
 public sealed record PowerPort(PinRef Pin, PortKind Kind, string Label, IReadOnlyList<Segment> Lines, Point2 LabelAt, int Align, (Point2 Min, Point2 Max) Bounds);
 
 /// <summary>Etiqueta con el nombre de la red al final de un tramo de cable: une sin dibujarlo lo que lleva el mismo nombre. Ground: en vez del nombre se dibuja el símbolo de masa.</summary>
-public sealed record NetFlag(Point2 At, Point2 Direction, string Text, bool Ground = false)
+public sealed record NetFlag(Point2 At, Point2 Direction, string Text, bool Ground = false, int Net = 0)
 {
     public int Align => Direction.X > 0 ? 1 : Direction.X < 0 ? -1 : 0;
     public Point2 TextAt => Direction.Y == 0 ? new Point2(At.X + Direction.X * 0.35f, At.Y + 0.15f) : new Point2(At.X, At.Y + (Direction.Y < 0 ? -0.3f : 0.6f));
@@ -52,6 +52,14 @@ public sealed class SchematicNets
         ArgumentNullException.ThrowIfNull(circuit);
         ArgumentNullException.ThrowIfNull(catalog);
         (Circuit, Catalog, Nets) = (circuit, catalog, circuit.Nets());
+        // La masa es una sola: la referencia del simulador (su nodo 0). Otra red con un pin de masa o llamado GND (una segunda fuente sin unir, el nudo que conmuta un MOSFET) no lo es y se dibuja con sus cables.
+        var nodes = Sync.CircuitAnalysis.Nodes(circuit, catalog);
+        int Node(Net net) => nodes.TryNode(net.Pins[0], out var n) ? n : -net.Id;
+        var members = Nets.ToDictionary(n => n.Id, n => n.Pins.Select(p => (Ref: p, Def: Definition(p.Component))).Select(x => (x.Ref, x.Def, Pin: x.Def.Pins.FirstOrDefault(d => d.Name == x.Ref.Pin))).ToList());
+        var grounded = Nets.Where(n => members[n.Id].Any(x => x.Pin?.Role == PinRole.Ground || x.Ref.Pin.StartsWith("GND", StringComparison.OrdinalIgnoreCase))).ToList();
+        var reference = grounded.Where(n => Node(n) == 0).Select(n => n.Id).ToHashSet();
+        if (reference.Count == 0 && grounded.Count > 0) reference.Add(grounded[0].Id);
+        var texts = new List<(Net Net, string Text, string Owner, bool Port)>();
         foreach (var net in Nets)
         {
             foreach (var pin in net.Pins)
@@ -60,14 +68,36 @@ public sealed class SchematicNets
                 if (!_used.TryGetValue(pin.Component, out var used)) _used[pin.Component] = used = [];
                 used.Add(pin.Pin);
             }
-            var pins = net.Pins.Select(p => (Ref: p, Def: Definition(p.Component))).Select(x => (x.Ref, x.Def, Pin: x.Def.Pins.FirstOrDefault(d => d.Name == x.Ref.Pin))).ToList();
-            var ground = pins.Any(x => x.Pin?.Role == PinRole.Ground || x.Ref.Pin.StartsWith("GND", StringComparison.OrdinalIgnoreCase));
-            if (ground) _ground.Add(net.Id);
+            var pins = members[net.Id];
+            if (reference.Contains(net.Id))
+            {
+                _ground.Add(net.Id);
+                _names[net.Id] = "GND";
+                if (net.Pins.Count >= PortPins) _ports[net.Id] = (PortKind.Ground, "GND");
+                continue;
+            }
+            if (grounded.Contains(net))
+            {
+                var pin = pins.First(x => x.Pin?.Role == PinRole.Ground || x.Ref.Pin.StartsWith("GND", StringComparison.OrdinalIgnoreCase)).Ref;
+                texts.Add((net, pin.ToString(), pin.Component, false));
+                continue;
+            }
             var rail = pins.Where(x => x.Pin?.Role == PinRole.PowerOut).Concat(pins.Where(x => x.Pin?.Role == PinRole.PowerIn)).ToList();
-            if (net.Pins.Count >= PortPins && (ground || rail.Count > 0))
-                _ports[net.Id] = ground ? (PortKind.Ground, "GND") : (PortKind.Power, rail.Select(x => RailName(x.Ref, x.Def, x.Pin!)).FirstOrDefault(n => n is not null) ?? "VCC");
+            var railName = rail.Select(x => (Text: RailName(x.Ref, x.Def, x.Pin!), Owner: x.Ref.Component)).FirstOrDefault(n => n.Text is not null);
             var named = pins.FirstOrDefault(x => x.Def.Electrical.Model == ElectricalModel.Microcontroller);
-            _names[net.Id] = ground ? "GND" : named.Def is not null ? named.Ref.Pin : rail.Select(x => RailName(x.Ref, x.Def, x.Pin!)).FirstOrDefault(n => n is not null) ?? $"N{net.Id}";
+            if (net.Pins.Count >= PortPins && rail.Count > 0) texts.Add((net, railName.Text ?? "VCC", railName.Owner ?? rail[0].Ref.Component, true));
+            else if (named.Def is not null) texts.Add((net, named.Ref.Pin, named.Ref.Component, false));
+            else if (railName.Text is not null) texts.Add((net, railName.Text, railName.Owner, false));
+            else _names[net.Id] = $"N{net.Id}";
+        }
+        // El nombre es la conexión: dos redes distintas nunca llevan el mismo; al repetirse se añade quién lo da («5 V (U4)»).
+        var nodeOf = Nets.ToDictionary(n => n.Id, Node);
+        foreach (var (net, text, owner, port) in texts)
+        {
+            var name = texts.Any(t => t.Text == text && nodeOf[t.Net.Id] != nodeOf[net.Id]) ? $"{text} ({owner})" : text;
+            if (_names.Any(n => n.Value == name && nodeOf[n.Key] != nodeOf[net.Id])) name = $"{name} N{net.Id}";
+            _names[net.Id] = name;
+            if (port) _ports[net.Id] = (PortKind.Power, name);
         }
     }
 
@@ -206,7 +236,7 @@ public sealed class SchematicNets
             var net = NetOf(wire.A);
             Add(w.Points[w.Gap - 1], w.Gap >= 2 ? w.Points[w.Gap - 2] : w.Points[w.Gap - 1]);
             Add(w.Points[w.Gap], w.Gap + 1 < w.Points.Count ? w.Points[w.Gap + 1] : w.Points[w.Gap]);
-            void Add(Point2 at, Point2 from) => flags.TryAdd(at, new NetFlag(at, Direction(from, at), NameOf(net), IsGround(net)));
+            void Add(Point2 at, Point2 from) => flags.TryAdd(at, new NetFlag(at, Direction(from, at), NameOf(net), IsGround(net), net));
         }
         return [.. flags.Values];
     }

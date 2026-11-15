@@ -61,7 +61,7 @@ public static class AutoLayoutSchematic
         foreach (var (at, d, pinNet) in corridors.Where(c => c.Net != 0)) grid.Reserve(new Point2(at.X + d.X * 0.5f, at.Y + d.Y * 0.5f), new Point2(at.X + d.X * 2, at.Y + d.Y * 2), pinNet);
         var flags = nets.Flags(schematic);
         foreach (var flag in flags) grid.AddLabel(flag.Bounds);
-        var flagsOf = flags.GroupBy(f => f.Text).ToDictionary(g => g.Key, g => g.Select(f => f.At).ToList());
+        var flagsOf = flags.GroupBy(f => f.Net).ToDictionary(g => g.Key, g => g.Select(f => f.At).ToList());
         foreach (var w in schematic.Wires)
         {
             var net = nets.NetOf(circuit.Wires.First(c => c.Id == w.WireId).A);
@@ -93,7 +93,7 @@ public static class AutoLayoutSchematic
                 continue;
             }
             var name = nets.NameOf(net);
-            if (!flagsOf.TryGetValue(name, out var ends)) flagsOf[name] = ends = [];
+            if (!flagsOf.TryGetValue(net, out var ends)) flagsOf[net] = ends = [];
             var first = Side(points, aOut);
             var second = Side([.. points.Reverse()], bOut);
             second.Reverse();
@@ -121,7 +121,7 @@ public static class AutoLayoutSchematic
                 }
                 grid.AddWire(stub, net);
                 ends.Add(stub[^1]);
-                grid.AddLabel(new NetFlag(stub[^1], new Point2(MathF.Sign(stub[^1].X - stub[^2].X), MathF.Sign(stub[^1].Y - stub[^2].Y)), name, nets.IsGround(net)).Bounds);
+                grid.AddLabel(new NetFlag(stub[^1], new Point2(MathF.Sign(stub[^1].X - stub[^2].X), MathF.Sign(stub[^1].Y - stub[^2].Y)), name, nets.IsGround(net), net).Bounds);
                 return stub;
             }
         }
