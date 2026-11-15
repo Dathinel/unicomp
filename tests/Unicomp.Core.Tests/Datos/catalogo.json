@@ -4559,7 +4559,8 @@
       "z": 0.0
      },
      "role": "PowerIn",
-     "maxVoltage": 12
+     "maxVoltage": 12,
+     "nominalVoltage": 5
     }
    ],
    "electrical": {

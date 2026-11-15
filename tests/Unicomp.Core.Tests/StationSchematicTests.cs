@@ -67,10 +67,10 @@ public class StationSchematicTests
         var (circuit, schematic, catalog) = Station();
         var nets = new SchematicNets(circuit, catalog);
         var ports = schematic.Symbols.SelectMany(nets.Ports).ToList();
-        // GND (15 pines), 3V3 (12) y la entrada de 5 V del micro (3, rotulada con su pin, VIN, mientras no haya fuente): un símbolo por pin y ningún cable.
+        // GND (15 pines), 3,3 V (12) y la entrada de 5 V del micro (3): un símbolo por pin y ningún cable. El rótulo es la tensión, no el nombre del pin (VIN), con fuente o sin ella.
         Assert.Equal(15, ports.Count(p => p.Kind == PortKind.Ground));
-        Assert.Equal(12, ports.Count(p => p is { Kind: PortKind.Power, Label: "3V3" }));
-        Assert.Equal(3, ports.Count(p => p is { Kind: PortKind.Power, Label: "VIN" }));
+        Assert.Equal(12, ports.Count(p => p is { Kind: PortKind.Power, Label: "3,3 V" }));
+        Assert.Equal(3, ports.Count(p => p is { Kind: PortKind.Power, Label: "5 V" }));
         Assert.DoesNotContain(schematic.Wires, w => nets.IsPort(circuit.Wires.First(c => c.Id == w.WireId)));
         // El Circuit no cambia: sus 58 cables lógicos siguen ahí.
         Assert.Equal(58, circuit.Wires.Count);
@@ -135,6 +135,8 @@ public class StationSchematicTests
         Assert.InRange(snapshot.Voltage(new PinRef("U3", "G33"))!.Value, 0.48, 0.52);
         foreach (var pin in new[] { "G32", "G33", "G35" })
             Assert.Contains(Editor.Measurement.Format(snapshot.Voltage(new PinRef("U3", pin))!.Value, "V"), texts);
+        // Con la fuente puesta la alimentación se llama igual que sin ella.
+        Assert.All(schematic.Symbols.SelectMany(new SchematicNets(circuit, catalog).Ports).Where(p => p.Kind == PortKind.Power), p => Assert.Contains(p.Label, new[] { "5 V", "3,3 V" }));
     }
 
     [Fact]

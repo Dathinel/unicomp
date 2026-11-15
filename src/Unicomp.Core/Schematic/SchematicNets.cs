@@ -109,12 +109,14 @@ public sealed class SchematicNets
         }
     }
 
-    /// <summary>«12 V» para una fuente; el nombre del pin si ya es el de un riel (3V3, 5V, VIN, VCC); si no, su tensión nominal.</summary>
+    /// <summary>La tensión del riel con el mismo formato en todos («12 V» de una fuente, «5 V» del VIN del micro, «3,3 V» de un pin 3V3); el nombre del pin (VCC) solo si no dice tensión.</summary>
     private string? RailName(PinRef pin, ComponentDefinition def, PinDefinition definition)
     {
         if (def.Electrical.Model == ElectricalModel.Supply) return Editor.UnitValue.Format(Circuit.Component(pin.Component).Value ?? def.Electrical.Value, "V");
-        if (pin.Pin.Length <= 4 && pin.Pin.Contains('V', StringComparison.OrdinalIgnoreCase)) return pin.Pin;
-        return definition.NominalVoltage is { } v ? Editor.UnitValue.Format(v, "V") : null;
+        if (definition.NominalVoltage is { } v) return Editor.UnitValue.Format(v, "V");
+        if (char.IsAsciiDigit(pin.Pin[0]) && double.TryParse(pin.Pin.Replace('V', '.').Replace('v', '.').TrimEnd('.'), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var named))
+            return Editor.UnitValue.Format(named, "V");
+        return pin.Pin.Length <= 4 && pin.Pin.Contains('V', StringComparison.OrdinalIgnoreCase) ? pin.Pin : null;
     }
 
     private ComponentDefinition Definition(string reference) => Catalog.Get(Circuit.Component(reference).DefinitionId);

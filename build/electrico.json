@@ -40,7 +40,7 @@
  "Jack_DC_5.5x2.1": {"aliases": ["conector de alimentación", "barrel"], "model": "Module", "prefix": "J", "note": "Con el conector insertado el contacto SW queda abierto: no hace falta cablearlo.", "pins": {"+": {"role": "PowerIn"}, "-": {"role": "Ground"}}},
 
  "re:^ESP32_DevKit_": {"aliases": ["microcontrolador", "micro", "wifi", "devkit"], "model": "Microcontroller", "value": 3.3, "maxVoltage": 3.6, "maxCurrent": 0.02, "note": "Corriente por pin: 20 mA recomendados (el límite que usa Unicomp); el máximo absoluto es 40 mA.", "pins": {
-   "3V3": {"role": "PowerOut", "nominalVoltage": 3.3}, "5V": {"role": "PowerOut", "nominalVoltage": 5}, "VIN": {"role": "PowerIn", "maxVoltage": 12},
+   "3V3": {"role": "PowerOut", "nominalVoltage": 3.3}, "5V": {"role": "PowerOut", "nominalVoltage": 5}, "VIN": {"role": "PowerIn", "maxVoltage": 12, "nominalVoltage": 5},
    "re:^G\\d+$": {"role": "Bidirectional", "maxVoltage": 3.3}, "re:^G(34|35|36|39)$": {"role": "Input", "maxVoltage": 3.3},
    "EN": {"role": "Input", "maxVoltage": 3.3}, "RX": {"role": "Input", "maxVoltage": 3.3}, "TX": {"role": "Output"},
    "re:^(CLK|CMD|SD\\d)$": {"role": "Bidirectional", "maxVoltage": 3.3}}},
