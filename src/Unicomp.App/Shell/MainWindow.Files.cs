@@ -505,7 +505,7 @@ internal sealed partial class MainWindow
         List<GuideError> errors;
         try
         {
-            errors = GuideValidator.Validate(await File.ReadAllTextAsync(path), session.Views.Catalog, session.Views.Layout.Board ?? BreadboardKind.Points830);
+            errors = GuideValidator.Validate(await File.ReadAllTextAsync(path), session.Views.Catalog, session.Board);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {

@@ -1269,7 +1269,7 @@ internal sealed partial class MainWindow
             titles.Add($"{guide.Title} ({guide.Steps.Count} pasos)");
         }
 
-        var errors = GuideValidator.Validate(SeededBrokenGuide, session.Views.Catalog, session.Views.Layout.Board ?? BreadboardKind.Points830);
+        var errors = GuideValidator.Validate(SeededBrokenGuide, session.Views.Catalog, session.Board);
         if (errors.Count != 5 || errors.Any(e => e.Line <= 0))
         {
             throw new InvalidDataException($"Autoprueba: el validador dio {errors.Count} fallos sobre la guía sembrada ({string.Join(" | ", errors)}): se esperaban 5 con línea.");

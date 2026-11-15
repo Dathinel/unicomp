@@ -11,7 +11,7 @@ public readonly record struct Terminal(PinRef? Pin, Hole? Hole)
 }
 
 /// <summary>Pines clavados en huecos + cables físicos (hueco-hueco, pin-hueco o pin-pin, como un Dupont en un header hembra) → redes. Con <paramref name="identity"/>, un pin nombrado por un alias es el mismo que por su nombre.</summary>
-public sealed class NetBuilder(Breadboard? board, PinIdentity? identity = null)
+public sealed class NetBuilder(BoardSet? board, PinIdentity? identity = null)
 {
     private readonly UnionFind<string> _uf = new();
     private readonly Dictionary<string, PinRef> _pins = [];

@@ -16,7 +16,7 @@ public class GuideSessionTests
 {
     private static PinRef P(string reference, string pin) => new(reference, pin);
 
-    private static Ray Over(Hole hole, Breadboard board) => new(board.Position(hole).ToNumerics() + Vec3.UnitY * 0.1f, -Vec3.UnitY);
+    private static Ray Over(Hole hole, BoardSet board) => new(board.Position(hole).ToNumerics() + Vec3.UnitY * 0.1f, -Vec3.UnitY);
 
     private static Guide LedWithButton() => GuideJson.Read("""
         {

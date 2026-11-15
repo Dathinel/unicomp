@@ -53,7 +53,8 @@ public sealed class EditorSession
     public CircuitViews Views { get; private set; }
     /// <summary>Edición del esquema: selección, arrastres y valor en edición, sobre el mismo Views.</summary>
     public SchematicSession Schematic { get; }
-    public Breadboard Board { get; private set; }
+    /// <summary>Las protoboards del montaje (una de 830 si no tiene ninguna).</summary>
+    public BoardSet Board { get; private set; }
     public EditorMode Mode { get; private set; }
     /// <summary>Definición del fantasma: lo que se coloca o lo que se está moviendo.</summary>
     public string? Placing { get; private set; }
@@ -61,6 +62,9 @@ public sealed class EditorSession
     public string? Moving { get; private set; }
     public float PlacingRotation { get; private set; }
     public Placement? Ghost { get; private set; }
+    /// <summary>Protoboard que se está llevando por la mesa (modo Move) y dónde quedaría al soltarla, ya con el imán; null si ninguna.</summary>
+    public int? MovingBoard { get; private set; }
+    public BoardPlacement? BoardGhost { get; private set; }
     /// <summary>Pieza principal de la selección (la última elegida); Selection trae todas las de Ctrl+clic o Ctrl+A.</summary>
     public string? Selected { get; private set; }
     public IReadOnlyList<string> Selection => _selection;
@@ -140,6 +144,40 @@ public sealed class EditorSession
             ? AutoPlace3D.FreeStanding(def, Moving ?? "?", Views.Circuit, Views.Layout, _catalog, PlacingRotation)
             : hole is { } h ? AutoPlace3D.PlacementAt(Board, def, Moving ?? "?", h, PlacingRotation) : null;
     }
+
+    /// <summary>Añade una protoboard pegada a la última (un paso de deshacer) y devuelve su índice.</summary>
+    public int AddBoard(BreadboardKind kind)
+    {
+        Cancel();
+        int index = Views.AddBoard(kind);
+        Changed();
+        return index;
+    }
+
+    /// <summary>Quita una protoboard vacía; si no se puede, <see cref="Notice"/> dice por qué.</summary>
+    public bool RemoveBoard(int index)
+    {
+        Cancel();
+        bool removed = Views.RemoveBoard(index);
+        Notice = Views.Notice;
+        Changed();
+        return removed;
+    }
+
+    /// <summary>Lleva la protoboard como fantasma hasta el clic que la suelta (R la gira 90°); cerca de otra se pega a ella. Falso si no existe.</summary>
+    public bool BeginMoveBoard(int index)
+    {
+        Cancel();
+        if (index < 0 || index >= Views.Layout.Boards.Count) return false;
+        Mode = EditorMode.Move;
+        MovingBoard = index;
+        BoardGhost = Views.Layout.Boards[index];
+        Revision++;
+        return true;
+    }
+
+    /// <summary>Protoboard bajo el rayo; null si cae fuera de todas.</summary>
+    public int? BoardAt(Ray ray) => ray.HitPlaneY(0) is { } t ? Board.BoardAt(Vector3.From(ray.At(t))) : null;
 
     public void BeginWire()
     {
@@ -479,6 +517,8 @@ public sealed class EditorSession
         LegDrag = null;
         PlacingRotation = 0;
         Ghost = null;
+        MovingBoard = null;
+        BoardGhost = null;
         WireStart = null;
         ProbeA = ProbeB = null;
         Notice = null;
@@ -490,6 +530,12 @@ public sealed class EditorSession
     {
         var before = Revision;
         bool ghostMoved = false;
+        if (MovingBoard is { } movingBoard && BoardGhost is { } boardGhost && ray.HitPlaneY(0) is { } onTable)
+        {
+            var at = ray.At(onTable);
+            var snapped = BoardSet.Snap(Views.Layout.Boards, movingBoard, boardGhost with { Position = new Vector3(at.X, 0, at.Z) });
+            if (snapped != BoardGhost) { BoardGhost = snapped; Revision++; }
+        }
         if (Mode is EditorMode.Place or EditorMode.Move && Placing is { } id)
         {
             var hole = HoleAt(ray, HolePickRadius * 50);
@@ -534,6 +580,17 @@ public sealed class EditorSession
                 Mode = EditorMode.Select;
                 Placing = null;
                 Ghost = null;
+                break;
+            case EditorMode.Move when MovingBoard is { } index && BoardGhost is { } boardGhost:
+                if (!Views.MoveBoard(index, boardGhost.Position, boardGhost.RotationDegrees))
+                {
+                    Notice = Views.Notice;
+                    Revision++;
+                    return;
+                }
+                Mode = EditorMode.Select;
+                MovingBoard = null;
+                BoardGhost = null;
                 break;
             case EditorMode.Move when Moving is { } moving:
                 var current = Views.Layout.PlacementOf(moving);
@@ -592,7 +649,11 @@ public sealed class EditorSession
     public void Rotate()
     {
         Notice = null;
-        if (Mode is EditorMode.Place or EditorMode.Move)
+        if (MovingBoard is not null && BoardGhost is { } boardGhost)
+        {
+            BoardGhost = BoardSet.Snap(Views.Layout.Boards, MovingBoard.Value, boardGhost with { RotationDegrees = (boardGhost.RotationDegrees + 90) % 360 });
+        }
+        else if (Mode is EditorMode.Place or EditorMode.Move)
         {
             PlacingRotation = (PlacingRotation + 90) % 360;
             if (Placing is { } id) Ghost = PlacementPreview(id, Ghost?.Anchor);

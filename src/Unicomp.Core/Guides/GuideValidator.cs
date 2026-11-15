@@ -17,10 +17,15 @@ public sealed record GuideError(int Line, string Message)
 /// <summary>Revisa una guía escrita a mano (Guía › Validar guía…) y señala todos los fallos con su línea: componentes que no están en el catálogo, huecos fuera de la protoboard, pines que no existen, referencias sin colocar y colores fuera de la paleta.</summary>
 public static class GuideValidator
 {
-    public static List<GuideError> Validate(string json, ComponentCatalog catalog, BreadboardKind boardKind = BreadboardKind.Points830)
+    public static List<GuideError> Validate(string json, ComponentCatalog catalog, BreadboardKind boardKind = BreadboardKind.Points830) =>
+        Validate(json, catalog, new Breadboard(boardKind));
+
+    /// <summary>Contra las placas de un montaje: un hueco «2:j30» vale si el montaje tiene segunda placa.</summary>
+    public static List<GuideError> Validate(string json, ComponentCatalog catalog, BoardSet board)
     {
         ArgumentNullException.ThrowIfNull(json);
         ArgumentNullException.ThrowIfNull(catalog);
+        ArgumentNullException.ThrowIfNull(board);
         var errors = new List<GuideError>();
         Guide? guide;
         try
@@ -41,8 +46,6 @@ public static class GuideValidator
             errors.Add(new(1, "La guía no tiene pasos."));
             return errors;
         }
-        var board = new Breadboard(boardKind);
-        string boardName = boardKind == BreadboardKind.Points830 ? "830" : "400";
         var placed = new Dictionary<string, ComponentDefinition?>(StringComparer.Ordinal);
         var connections = new Dictionary<(string, string), int>();
         for (var i = 0; i < guide.Steps.Count; i++)
@@ -61,7 +64,7 @@ public static class GuideValidator
                     if (string.IsNullOrEmpty(step.Reference)) Add("falta reference.");
                     else if (!placed.TryAdd(step.Reference, def)) Add($"la referencia {step.Reference} ya se colocó en un paso anterior.");
                     if (step.Rotation % 90 != 0) Add("rotation tiene que ser 0, 90, 180 o 270.");
-                    if (step.SuggestedHole is { } text) CheckHole(text, def, step.Rotation, board, boardName, Add);
+                    if (step.SuggestedHole is { } text) CheckHole(text, def, step.Rotation, board, Add);
                     break;
                 case GuideStepKind.Connect:
                     var ends = new List<string>(2);
@@ -90,11 +93,13 @@ public static class GuideValidator
         return errors;
     }
 
-    private static void CheckHole(string text, ComponentDefinition? def, int rotation, Breadboard board, string boardName, Action<string> add)
+    private static void CheckHole(string text, ComponentDefinition? def, int rotation, BoardSet board, Action<string> add)
     {
         Hole hole;
         try { hole = GuideStep.ParseHole(text); }
         catch (FormatException ex) { add(ex.Message); return; }
+        if (hole.Board >= board.Boards.Count) { add($"el hueco {text} es de la placa {hole.Board + 1} y el montaje tiene {board.Boards.Count}."); return; }
+        string boardName = board.Boards[hole.Board].Kind == BreadboardKind.Points830 ? "830" : "400";
         if (!board.IsValid(hole)) { add($"el hueco {text} no existe en la {boardName}."); return; }
         if (def?.Footprint is null) return;
         var outside = AutoPlace3D.PinHoles(board, AutoPlace3D.PlacementAt(board, def, "?", hole, rotation), def).Where(x => !board.IsValid(x.Hole)).Select(x => x.Pin).ToList();

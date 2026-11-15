@@ -45,8 +45,8 @@ public static class AutoPlace3D
         }
     }
 
-    /// <summary>Primer sitio donde cabe la pieza, probando los huecos de anclaje en espiral desde el centro de la placa y los cuatro giros en cada uno: cada pata en un hueco de las tiras (nunca en un riel) de una tira distinta y sin otra pata ni cable, y su caja (Bounds) sin cruzar la de otra pieza. Null si de verdad no cabe.</summary>
-    public static Placement? FindFree(Breadboard board, ComponentDefinition definition, string reference, Circuit.Circuit circuit, Layout3D layout, ComponentCatalog catalog)
+    /// <summary>Primer sitio donde cabe la pieza, probando placa a placa (la primera antes) los huecos de anclaje en espiral desde el centro de cada una y los cuatro giros en cada uno: cada pata en un hueco de las tiras (nunca en un riel) de una tira distinta y sin otra pata ni cable, y su caja (Bounds) sin cruzar la de otra pieza. Null si de verdad no cabe.</summary>
+    public static Placement? FindFree(BoardSet board, ComponentDefinition definition, string reference, Circuit.Circuit circuit, Layout3D layout, ComponentCatalog catalog)
     {
         ArgumentNullException.ThrowIfNull(board);
         ArgumentNullException.ThrowIfNull(definition);
@@ -55,7 +55,7 @@ public static class AutoPlace3D
         ArgumentNullException.ThrowIfNull(catalog);
         var blocked = OccupiedHoles(circuit, layout, catalog).Where(board.IsValid).Select(board.NetOf).ToHashSet();
         var bodies = Bodies(circuit, layout, catalog);
-        var anchors = Breadboard.TerminalRows.SelectMany(r => Enumerable.Range(1, board.Columns).Select(c => new Hole(r, c))).OrderBy(h => board.Position(h).Length);
+        var anchors = board.Boards.SelectMany(b => Breadboard.TerminalRows.SelectMany(r => Enumerable.Range(1, b.Columns).Select(c => b.At(r, c))).OrderBy(h => b.LocalPosition(h).Length));
         foreach (var anchor in anchors)
             for (var rotation = 0; rotation < 360; rotation += 90)
             {
@@ -80,12 +80,7 @@ public static class AutoPlace3D
         ArgumentNullException.ThrowIfNull(catalog);
         var bodies = layout.Placements.Where(p => p.Reference != reference)
             .Select(p => BoxOf(catalog.Get(circuit.Component(p.Reference).DefinitionId), p)).OfType<Aabb>().ToList();
-        if (layout.Board is { } kind)
-        {
-            float halfWidth = kind == BreadboardKind.Points830 ? 0.0825f : 0.0415f;
-            bodies.Add(catalog.Components.FirstOrDefault(c => Breadboard.KindOf(c.Id) == kind)?.Bounds
-                ?? new Aabb(new Vector3(-halfWidth, 0, -0.0275f), new Vector3(halfWidth, Breadboard.SurfaceHeight, 0.0275f)));
-        }
+        if (layout.NewBoard() is { } boards) bodies.AddRange(boards.Boards.Select(b => b.Bounds));
         float y = -(definition.Bounds?.Min.Y ?? 0);
         for (var slot = 0; ; slot++)
         {
@@ -137,7 +132,7 @@ public static class AutoPlace3D
     }
 
     /// <summary>Hueco donde cae cada pin de la huella: columna de la huella (las patas se abren a un paso) y z del modelo (las filas no son equidistantes: el canal mide 3 pasos), girados desde el ancla; el que no cae a medio paso de ningún hueco queda en «?» (inválido). Con <paramref name="legSpan"/> (B9) la pata que no es de anclaje de una huella de <see cref="CanSpan"/> cae a esa cantidad de huecos.</summary>
-    public static IEnumerable<(string Pin, Hole Hole)> PinHoles(Breadboard? board, Placement placement, ComponentDefinition definition, int? legSpan = null)
+    public static IEnumerable<(string Pin, Hole Hole)> PinHoles(BoardSet? board, Placement placement, ComponentDefinition definition, int? legSpan = null)
     {
         ArgumentNullException.ThrowIfNull(placement);
         ArgumentNullException.ThrowIfNull(definition);
@@ -161,7 +156,7 @@ public static class AutoPlace3D
     }
 
     /// <summary>Los huecos de una pieza colocada con la separación de patas de su instancia.</summary>
-    public static IEnumerable<(string Pin, Hole Hole)> PinHoles(Breadboard? board, Placement placement, Circuit.Circuit circuit, ComponentCatalog catalog)
+    public static IEnumerable<(string Pin, Hole Hole)> PinHoles(BoardSet? board, Placement placement, Circuit.Circuit circuit, ComponentCatalog catalog)
     {
         ArgumentNullException.ThrowIfNull(placement);
         ArgumentNullException.ThrowIfNull(circuit);
@@ -183,7 +178,7 @@ public static class AutoPlace3D
     }
 
     /// <summary>Separación que deja la otra pata en <paramref name="other"/> con el ancla en <paramref name="anchor"/>: los dos huecos en la misma fila o columna según el giro, a un número entero de pasos y hacia el lado al que abre la huella; null si no.</summary>
-    public static int? LegSpanBetween(Breadboard board, ComponentDefinition definition, Hole anchor, Hole other, float rotationDegrees)
+    public static int? LegSpanBetween(BoardSet board, ComponentDefinition definition, Hole anchor, Hole other, float rotationDegrees)
     {
         ArgumentNullException.ThrowIfNull(board);
         ArgumentNullException.ThrowIfNull(definition);
@@ -205,7 +200,7 @@ public static class AutoPlace3D
     private static FootprintPin AnchorPin(Footprint fp) => fp.Pins.FirstOrDefault(p => p is { ColumnOffset: 0, RowOffset: 0 }) ?? fp.Pins[0];
 
     /// <summary>Dónde queda el origen del componente con su pin de anclaje (el de huella 0,0) sobre el hueco. Pata hacia abajo: entra hasta dejar el asiento a <see cref="BodyClearance"/> de la superficie, nunca más de su largo. Sin huella o con el header de lado (módulos): apoyado por la base de su caja.</summary>
-    public static Placement PlacementAt(Breadboard board, ComponentDefinition definition, string reference, Hole anchor, float rotationDegrees)
+    public static Placement PlacementAt(BoardSet board, ComponentDefinition definition, string reference, Hole anchor, float rotationDegrees)
     {
         ArgumentNullException.ThrowIfNull(board);
         ArgumentNullException.ThrowIfNull(definition);
@@ -234,7 +229,7 @@ public static class AutoPlace3D
     }
 
     /// <summary>Como <see cref="PinPosition(Placement, PinDefinition)"/> pero, con separación propia (B9), en el hueco al que se dobló la pata, a la misma profundidad de punta.</summary>
-    public static (Vector3 Position, Vector3 Direction) PinPosition(Breadboard? board, Placement placement, ComponentDefinition definition, int? legSpan, string pin)
+    public static (Vector3 Position, Vector3 Direction) PinPosition(BoardSet? board, Placement placement, ComponentDefinition definition, int? legSpan, string pin)
     {
         ArgumentNullException.ThrowIfNull(definition);
         var (position, direction) = PinPosition(placement, definition.Pin(pin));
@@ -249,7 +244,7 @@ public static class AutoPlace3D
         (Array.IndexOf(Breadboard.TerminalRows, a) < 5) == (Array.IndexOf(Breadboard.TerminalRows, b) < 5);
 
     /// <summary>Extremo accesible del cable: en la superficie si el pin está clavado; en su punta si está al aire.</summary>
-    public static (Vector3 Position, Vector3 Direction) PinConnection(Breadboard? board, Placement placement, ComponentDefinition definition, int? legSpan, string pin)
+    public static (Vector3 Position, Vector3 Direction) PinConnection(BoardSet? board, Placement placement, ComponentDefinition definition, int? legSpan, string pin)
     {
         var at = PinPosition(board, placement, definition, legSpan, pin);
         if (board is null || at.Direction.Y >= -0.5f) return at;
@@ -258,7 +253,7 @@ public static class AutoPlace3D
     }
 
     /// <summary>Hueco libre de la tira del pin si está clavado (su columna, o el más cercano de su tramo de riel) y ninguna pieza lo tapa; si no, el pin mismo (header hembra, borne de fuente, pata bajo un módulo).</summary>
-    public static Terminal FreeTerminal(PinRef pin, Circuit.Circuit circuit, Layout3D layout, ComponentCatalog catalog, Breadboard? board)
+    public static Terminal FreeTerminal(PinRef pin, Circuit.Circuit circuit, Layout3D layout, ComponentCatalog catalog, BoardSet? board)
     {
         ArgumentNullException.ThrowIfNull(circuit);
         ArgumentNullException.ThrowIfNull(layout);
@@ -270,8 +265,8 @@ public static class AutoPlace3D
         if (pinHole == default || !board.IsValid(pinHole)) return Terminal.Of(pin);
         var taken = OccupiedHoles(circuit, layout, catalog);
         var strip = Breadboard.TerminalRows.Contains(pinHole.Row)
-            ? Breadboard.TerminalRows.Where(r => SameSide(r, pinHole.Row)).Select(r => new Hole(r, pinHole.Column))
-            : Enumerable.Range(1, board.RailHoles).OrderBy(c => Math.Abs(c - pinHole.Column)).Select(c => new Hole(pinHole.Row, c)).Where(h => board.NetOf(h) == board.NetOf(pinHole));
+            ? Breadboard.TerminalRows.Where(r => SameSide(r, pinHole.Row)).Select(r => pinHole with { Row = r })
+            : Enumerable.Range(1, board.Boards[pinHole.Board].RailHoles).OrderBy(c => Math.Abs(c - pinHole.Column)).Select(c => pinHole with { Column = c }).Where(h => board.NetOf(h) == board.NetOf(pinHole));
         // Bajo el cuerpo de una pieza (las tiras que tapa un ESP32, un módulo apoyado) no entra un cable: atravesaría la pieza.
         var bodies = Bodies(circuit, layout, catalog);
         foreach (var h in strip)
@@ -316,7 +311,7 @@ public static class AutoPlace3D
         return boxes;
     }
 
-    private static (Vector3 Pos, Vector3 Dir)? Position(Terminal t, Circuit.Circuit circuit, Layout3D layout, ComponentCatalog catalog, Breadboard? board)
+    private static (Vector3 Pos, Vector3 Dir)? Position(Terminal t, Circuit.Circuit circuit, Layout3D layout, ComponentCatalog catalog, BoardSet? board)
     {
         if (t.Hole is { } h) return board is null || !board.IsValid(h) ? null : (board.Position(h), Vector3.Up);
         var pin = t.Pin!.Value;
