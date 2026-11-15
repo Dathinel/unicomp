@@ -479,4 +479,25 @@ public class MultiBoardTests
             Assert.True(scene.Min.X <= tag.X - BoardSet.TagWidth / 2 && scene.Max.X >= tag.X + BoardSet.TagWidth / 2, $"El rótulo de la placa {b.Index + 1} no entra en el encuadre.");
         }
     }
+
+    [Fact]
+    public void Undoing_a_board_drops_the_hover_over_its_holes()
+    {
+        var session = new EditorSession(TestCatalog.Create());
+        int second = session.AddBoard(BreadboardKind.Points830);
+        session.MoveCursor(StudentTestSupport.Over(session.Board, H("c", 10, second)));
+        Assert.Equal(H("c", 10, second), session.HoverHole);
+        Assert.Contains(H("a", 10, second), session.HoverNet);
+
+        session.Undo();
+
+        Assert.Null(session.HoverHole);
+        Assert.Empty(session.HoverNet);
+        Assert.All(session.HoverNet, h => session.Board.Position(h));
+        // Y al abrir otro montaje de una sola placa, igual.
+        session.Redo();
+        session.MoveCursor(StudentTestSupport.Over(session.Board, H("c", 10, second)));
+        session.Clear();
+        Assert.Empty(session.HoverNet);
+    }
 }

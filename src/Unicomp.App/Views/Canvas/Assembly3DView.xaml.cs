@@ -641,6 +641,9 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
         _sceneLayers = layers;
         _wires?.Dispose();
         _markers?.Dispose();
+        // Si algo falla al rehacerlas, que no quede una malla ya liberada para el cuadro siguiente.
+        _wires = null;
+        _markers = null;
         float radius = WireRadius * (settings.Presentation ? 1.6f : 1f);
         // El cable seleccionado se aclara; los de su red (o la del cable elegido en el esquema) se tiñen de NetHighlight.
         var highlight = ThemeResources.Vector("NetHighlightColor");

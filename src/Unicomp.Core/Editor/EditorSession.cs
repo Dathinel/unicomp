@@ -1270,6 +1270,9 @@ public sealed class EditorSession
     private void Analyze()
     {
         Board = Views.Layout.NewBoard() ?? new Breadboard(BreadboardKind.Points830);
+        // Lo resaltado bajo el ratón es del montaje de antes: un hueco de una placa que ya no está no se puede pintar.
+        if (HoverHole is { } hover && !Board.IsValid(hover)) (HoverHole, HoverBlocked) = (null, false);
+        HoverNet = HoverHole is { } hole ? NetHoles(hole) : [];
         _analyzed = (Views, Views.ElectricalVersion);
         AnalyzeWarnings();
         Live.Set(Views.Circuit);
