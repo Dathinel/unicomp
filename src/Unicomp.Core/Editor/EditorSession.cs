@@ -50,6 +50,7 @@ public sealed partial class EditorSession
         Live = new LiveSimulation(catalog);
         Schematic = new SchematicSession(this);
         Sketch = new Cad.SketchSession(this);
+        Part = new Cad.PartSession(this);
         Analyze();
         if (dropped.Count > 0) Notice = DroppedNotice(dropped);
     }
@@ -59,6 +60,8 @@ public sealed partial class EditorSession
     public SchematicSession Schematic { get; }
     /// <summary>Edición de bocetos del CAD (C1) sobre el mismo Views y el mismo historial.</summary>
     public Cad.SketchSession Sketch { get; }
+    /// <summary>El contexto Pieza del CAD (C2): la pieza abierta, su árbol y su regeneración, sobre el mismo historial.</summary>
+    public Cad.PartSession Part { get; }
     /// <summary>Las protoboards del montaje (una de 830 si no tiene ninguna).</summary>
     public BoardSet Board { get; private set; }
     public EditorMode Mode { get; private set; }
@@ -1180,13 +1183,18 @@ public sealed partial class EditorSession
         _ = Views.Schematic;
         Views.Assembly.GuidePath = GuidePath;
         Views.Assembly.GuideStep = GuideStep;
-        UnicompFile.Save(stream, Views.Assembly, thumbnailPng);
+        UnicompFile.Save(stream, Views.Assembly, thumbnailPng, Part.CacheEntries());
     }
 
-    /// <summary>Abre un montaje; si guarda una guía que existe, la reabre en su paso.</summary>
+    /// <summary>Abre un montaje; si guarda una guía que existe, la reabre en su paso. La caché del CAD que traiga se usa para no regenerar.</summary>
     public void Load(Stream stream)
     {
         var assembly = UnicompFile.Load(stream);
+        if (stream.CanSeek)
+        {
+            stream.Position = 0;
+            Part.ImportCache(UnicompFile.ReadEntries(stream, Cad.PartCache.Folder));
+        }
         var dropped = AssemblyJson.DropUnknown(assembly, _catalog);
         Reset(new CircuitViews(_catalog, assembly));
         var a = Views.Assembly;

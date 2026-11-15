@@ -21,7 +21,7 @@ public sealed class SketchSessionTests
     public void Rectangle_tool_draws_four_lines_with_their_constraints_and_one_undo_step()
     {
         var (editor, s) = New();
-        Assert.Empty(editor.Views.Assembly.Mechanics.Sketches);
+        Assert.Empty(editor.Views.Assembly.Mechanics.PartDefinitions);
         s.SetTool(SketchTool.Rectangle);
         s.Click(0, 0);
         s.Click(40, 20);
@@ -302,7 +302,7 @@ public sealed class SketchSessionTests
         Assert.DoesNotContain("\"cad\"", json, StringComparison.Ordinal);
         var back = AssemblyJson.Read(json);
         Assert.Equal(AssemblyJson.Write(back), json);
-        var sketch = back.Mechanics.Sketches.Single();
+        var sketch = back.Mechanics.PartDefinitions.Single().Features.Single().Sketch!;
         Assert.Equal(S(s).Entities, sketch.Entities);
         Assert.Equal("T + 1", sketch.Constraints.First(c => c.Id == d).Expr);
         Assert.Equal(new CadVariable("T", "3", "mm", "espesor del MDF"), back.Mechanics.Variables.Single());
@@ -311,7 +311,7 @@ public sealed class SketchSessionTests
         Assert.Equal(FormatVersion.Current, AssemblyJson.Read(json).Version);
 
         // Un v3 de la rama C1, con la sección «cad» aparte, carga con sus bocetos y variables en Mechanics y ya no la escribe.
-        var old = new Assembly { Version = 3, Cad = new CadSection { Variables = [.. back.Mechanics.Variables], Sketches = [.. back.Mechanics.Sketches] } };
+        var old = new Assembly { Version = 3, Cad = new CadSection { Variables = [.. back.Mechanics.Variables], Sketches = [sketch] } };
         string v3 = AssemblyJson.Write(old);
         Assert.Contains("\"cad\"", v3, StringComparison.Ordinal);
         var migrated = AssemblyJson.Read(v3);
@@ -323,7 +323,7 @@ public sealed class SketchSessionTests
     public void Null_lists_in_the_sketches_are_rejected()
     {
         var a = new Assembly();
-        a.Mechanics.Sketches.Add(new Sketch());
+        a.Mechanics.Sketches = [new Sketch()];
         string json = AssemblyJson.Write(a).Replace("\"entities\": []", "\"entities\": null", StringComparison.Ordinal);
         var e = Assert.Throws<System.Text.Json.JsonException>(() => AssemblyJson.Read(json));
         Assert.Contains("mechanics.sketches.entities", e.Message, StringComparison.Ordinal);

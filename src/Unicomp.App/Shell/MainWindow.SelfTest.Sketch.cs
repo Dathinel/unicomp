@@ -145,7 +145,7 @@ internal sealed partial class MainWindow
         File.WriteAllBytes(path, await PngImage.EncodeAsync(bgra, bitmap.PixelWidth, bitmap.PixelHeight));
     }
 
-    private static bool HasCad(Unicomp.Core.Serialization.Assembly a) => a.Mechanics.Sketches.Count > 0 || a.Mechanics.Variables.Count > 0;
+    private static bool HasCad(Unicomp.Core.Serialization.Assembly a) => a.Mechanics.PartDefinitions.Count > 0 || a.Mechanics.Variables.Count > 0;
 
     private static double Length(Sketch s, string line)
     {

@@ -72,7 +72,7 @@ public sealed record SketchConstraint(string Id, ConstraintKind Kind, IReadOnlyL
         or ConstraintKind.Angle or ConstraintKind.Radius or ConstraintKind.Diameter or ConstraintKind.ArcLength;
 }
 
-/// <summary>Boceto 2D en mm: entidades y restricciones. Se guarda dentro de montaje.json, en la sección <c>cad</c>.</summary>
+/// <summary>Boceto 2D en mm: entidades y restricciones. Va dentro de una operación de boceto del árbol de su pieza (<c>Mechanics.PartDefinitions</c>).</summary>
 public sealed class Sketch
 {
     public string Id { get; set; } = "S1";
@@ -139,7 +139,7 @@ public sealed class Sketch
     }
 }
 
-/// <summary>La sección <c>cad</c> que escribía la rama C1 en montaje.json v3; al leerla pasa a <c>Mechanics.Variables</c> y <c>Mechanics.Sketches</c>.</summary>
+/// <summary>La sección <c>cad</c> que escribía la rama C1 en montaje.json v3; al leerla, las variables pasan a <c>Mechanics.Variables</c> y los bocetos a una pieza modelada.</summary>
 public sealed class CadSection
 {
     public List<CadVariable> Variables { get; set; } = [];
