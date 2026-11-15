@@ -1,6 +1,6 @@
 {
  "version": 2,
- "generated": "2026-11-15 08:25",
+ "generated": "2026-11-15 08:32",
  "origin": "Blender 5.1.2",
  "components": [
   {
@@ -541,10 +541,6 @@
    ],
    "properties": {},
    "bonds": [
-    [
-     "+V1",
-     "+V2"
-    ],
     [
      "-V1",
      "-V2"

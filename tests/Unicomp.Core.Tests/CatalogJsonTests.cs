@@ -240,8 +240,7 @@ public class CatalogJsonTests
         Assert.Equal((PinRole.PowerOut, null, 9.0), (Catalog.Get("Bateria_9V_clip").Pin("VCC").Role, Catalog.Get("Bateria_9V_clip").Pin("VCC").MaxVoltage, Catalog.Get("Bateria_9V_clip").Pin("VCC").NominalVoltage));
     }
 
-    /// <summary>Los dos bornes +V y los dos −V de la fuente son el mismo conductor: una carga entre +V2 y −V1 ve los 12 V,
-    /// y las dos salidas ya no son dos fuentes ideales en paralelo (matriz singular).</summary>
+    /// <summary>Los dos bornes −V de la fuente son el mismo conductor: una carga entre +V2 y −V1 ve los 12 V.</summary>
     [Fact]
     public void La_fuente_de_12_V_alimenta_entre_bornes_distintos()
     {

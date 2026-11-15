@@ -178,8 +178,7 @@ public class AuditRegresionTests
         Assert.Equal(3.3, s.Simulator.Voltage(s.Nodes.Node(new PinRef("M1", "3V3"))), 2);
     }
 
-    /// <summary>Dos salidas de una fuente puenteadas entre sí (o unidas por bonds en el catálogo, como los bornes dobles de la
-    /// fuente de 12 V) son una sola fuente: dos ideales en paralelo dejaban la matriz singular.</summary>
+    /// <summary>Dos salidas de una fuente puenteadas entre sí (o unidas por bonds en el catálogo) son una sola fuente: dos ideales en paralelo dejaban la matriz singular.</summary>
     [Fact]
     public void Fuente_con_las_dos_salidas_puenteadas_sigue_dando_su_tension()
     {

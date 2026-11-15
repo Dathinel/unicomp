@@ -36,7 +36,7 @@
  "Buck_LM2596": {"maxVoltage": 40, "maxCurrent": 3},
  "Buck_XL4015": {"maxVoltage": 38, "maxCurrent": 5},
  "Buck_XL4016": {"maxVoltage": 40, "maxCurrent": 8},
- "Fuente_12V_5A": {"aliases": ["alimentación", "adaptador"], "model": "Supply", "value": 12, "maxCurrent": 5, "bonds": [["+V1", "+V2"], ["-V1", "-V2"]], "pins": {"re:^\\+V": {"role": "PowerOut", "nominalVoltage": 12}, "re:^-V": {"role": "Ground"}}},
+ "Fuente_12V_5A": {"aliases": ["alimentación", "adaptador"], "model": "Supply", "value": 12, "maxCurrent": 5, "bonds": [["-V1", "-V2"]], "pins": {"re:^\\+V": {"role": "PowerOut", "nominalVoltage": 12}, "re:^-V": {"role": "Ground"}}},
  "Jack_DC_5.5x2.1": {"aliases": ["conector de alimentación", "barrel"], "model": "Module", "prefix": "J", "note": "Con el conector insertado el contacto SW queda abierto: no hace falta cablearlo.", "pins": {"+": {"role": "PowerIn"}, "-": {"role": "Ground"}}},
 
  "re:^(ESP32_DevKit_|NodeMCU_32S$)": {"aliases": ["microcontrolador", "micro", "wifi", "devkit"], "model": "Microcontroller", "value": 3.3, "maxVoltage": 3.6, "maxCurrent": 0.02, "note": "Corriente por pin: 20 mA recomendados (el límite que usa Unicomp); el máximo absoluto es 40 mA.", "pins": {
@@ -100,7 +100,7 @@
  "re:^Webcam_": {"aliases": ["cámara"]},
  "re:^(Portafusible_ATO_x1|Portafusibles_ATO_x4)$": {"aliases": ["fusible"]},
  "Porta_18650_x2_BMS": {"aliases": ["batería", "pilas", "portapilas", "18650", "2S", "batería de litio"], "model": "Supply", "value": 7.4, "pins": {"B+": {"role": "PowerOut", "nominalVoltage": 7.4}, "B-": {"role": "Ground"}}},
- "LRS-150-12": {"aliases": ["fuente", "alimentación", "fuente conmutada", "Mean Well", "fuente 12V"], "model": "Supply", "value": 12, "maxCurrent": 12.5, "bonds": [["+V1", "+V2"], ["-V1", "-V2"]], "pins": {"re:^\\+V": {"role": "PowerOut", "nominalVoltage": 12}, "re:^-V": {"role": "Ground"}, "re:^(L|N|PE)$": {"role": "Passive"}}},
+ "LRS-150-12": {"aliases": ["fuente", "alimentación", "fuente conmutada", "Mean Well", "fuente 12V"], "model": "Supply", "value": 12, "maxCurrent": 12.5, "bonds": [["-V1", "-V2"]], "pins": {"re:^\\+V": {"role": "PowerOut", "nominalVoltage": 12}, "re:^-V": {"role": "Ground"}, "re:^(L|N|PE)$": {"role": "Passive"}}},
  "Bombillo_9V_E10": {"aliases": ["bombilla", "lámpara", "bombillo", "E10"], "model": "Module", "prefix": "L", "maxVoltage": 9, "maxCurrent": 0.1, "pins": {"+": {"role": "Passive"}, "-": {"role": "Passive"}}},
  "re:^Disipador_": {"aliases": ["heatsink"]},
 
