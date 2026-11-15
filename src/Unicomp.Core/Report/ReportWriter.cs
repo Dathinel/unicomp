@@ -16,7 +16,8 @@ public enum ReportSections
     Warnings = 64,
     Guide = 128,
     Notes = 256,
-    All = TopView | Perspective | Schematic | Materials | Measurements | Scope | Warnings | Guide | Notes,
+    Connections = 512,
+    All = TopView | Perspective | Schematic | Materials | Measurements | Scope | Warnings | Guide | Notes | Connections,
 }
 
 /// <summary>Tabla ya maquetada (cabecera y filas de texto) para las secciones de materiales y medidas.</summary>
@@ -37,6 +38,7 @@ public sealed class ReportModel
     /// <summary>El marcado <c>&lt;svg&gt;</c> del esquema, incrustado tal cual (sin declaración XML).</summary>
     public string? SchematicSvg { get; set; }
     public ReportTable? Materials { get; set; }
+    public ReportTable? Connections { get; set; }
     public ReportTable? Measurements { get; set; }
     public IReadOnlyList<byte[]> ScopeCaptures { get; set; } = [];
     /// <summary>Avisos pendientes redactados (título — qué pasa); vacío si el montaje está limpio.</summary>
@@ -120,6 +122,13 @@ public static class ReportWriter
         {
             html.Append("<section>\n<h2>Lista de materiales</h2>\n");
             Table(html, model.Materials, "El montaje no tiene piezas ni cables.");
+            html.Append("</section>\n");
+        }
+
+        if (s.HasFlag(ReportSections.Connections))
+        {
+            html.Append("<section>\n<h2>Tabla de conexiones</h2>\n");
+            Table(html, model.Connections, "El montaje no tiene conexiones.");
             html.Append("</section>\n");
         }
 

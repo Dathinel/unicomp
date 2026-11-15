@@ -33,6 +33,7 @@ internal sealed partial class ReportView : UserControl
         TitleBox.Text = model.Title;
         DateBox.Text = model.Date;
         NotesBox.Text = model.Notes;
+        ConnectionsBox.IsChecked = Has(ReportSections.Connections);
         (TopViewBox.IsChecked, PerspectiveBox.IsChecked, SchematicBox.IsChecked, MaterialsBox.IsChecked, MeasurementsBox.IsChecked) =
             (Has(ReportSections.TopView), Has(ReportSections.Perspective), Has(ReportSections.Schematic), Has(ReportSections.Materials), Has(ReportSections.Measurements));
         (ScopeBox.IsChecked, WarningsBox.IsChecked, GuideBox.IsChecked, NotesBoxSection.IsChecked) =
@@ -62,6 +63,7 @@ internal sealed partial class ReportView : UserControl
             _ when box == PerspectiveBox => ReportSections.Perspective,
             _ when box == SchematicBox => ReportSections.Schematic,
             _ when box == MaterialsBox => ReportSections.Materials,
+            _ when box == ConnectionsBox => ReportSections.Connections,
             _ when box == MeasurementsBox => ReportSections.Measurements,
             _ when box == ScopeBox => ReportSections.Scope,
             _ when box == WarningsBox => ReportSections.Warnings,
@@ -107,6 +109,12 @@ internal sealed partial class ReportView : UserControl
         {
             Section("Lista de materiales");
             AddTable(model.Materials, "El montaje no tiene piezas ni cables.");
+        }
+
+        if (s.HasFlag(ReportSections.Connections))
+        {
+            Section("Tabla de conexiones");
+            AddTable(model.Connections, "El montaje no tiene conexiones.");
         }
 
         if (s.HasFlag(ReportSections.Measurements))

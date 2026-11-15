@@ -50,6 +50,7 @@ internal sealed partial class MainWindow
             PerspectivePng = await CapturePngAsync(perspective, width, height),
             SchematicSvg = SvgWriter.Write(views.Circuit, views.Schematic, views.Catalog, "none"),
             Materials = MaterialsTable(BillOfMaterials.Build(views.Circuit, views.Layout, views.Catalog)),
+            Connections = ConnectionTable.ForReport(ConnectionTable.Build(views.Circuit, views.Layout, views.Catalog)),
             Measurements = MeasurementsTable(assembly.Measurements),
             ScopeCaptures = await ScopeCapturesAsync(),
             Warnings = session.Warnings.Select(w => WarningTexts.Explain(w) is { } e ? $"{e.Title} — {e.What}" : w.Message).ToList(),

@@ -216,14 +216,16 @@ internal sealed partial class SchematicView : UserControl, IEditorView
                     if (l.Ink == Ink.Flag && !showWires) break;
                     // El símbolo de masa o alimentación elegido se ve en acento: es lo que Supr va a soltar.
                     bool port = l.Pin is not null && _session.SelectedPort is { } sp && sp.Component == l.Owner && sp.Pin == l.Pin;
-                    AddLine(ToPx(l.A), ToPx(l.B), l.Ink == Ink.Flag ? netBrush : selected || port ? accent : ink, 1.5);
+                    bool highlightedPin = l.Owner is { } component && l.Pin is { } pinName && net.Contains(new PinRef(component, pinName));
+                    AddLine(ToPx(l.A), ToPx(l.B), l.Ink == Ink.Flag || highlightedPin ? netBrush : selected || port ? accent : ink, highlightedPin ? 3 : 1.5);
                     break;
                 case DrawDot { Ink: Ink.Junction } d:
                     if (showWires) AddDot(ToPx(d.At), 7, wireBrush);
                     break;
                 case DrawDot d:
                     var e = ToPx(d.At);
-                    AddDot(e, 6, pinBrush);
+                    bool highlightedDot = d.Owner is { } pinOwner && d.Pin is { } dotPin && net.Contains(new PinRef(pinOwner, dotPin));
+                    AddDot(e, highlightedDot ? 10 : 6, highlightedDot ? netBrush : pinBrush);
                     if (showGuide && d.Owner is not null && d.Pin is not null && HighlightPins.Contains(new PinRef(d.Owner, d.Pin)))
                     {
                         var ring = new Ellipse { Width = 14, Height = 14, Stroke = guideBrush, StrokeThickness = 2 };

@@ -1,0 +1,89 @@
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Controls;
+using Rodaje.App.Services;
+using Unicomp.App.Services;
+using Unicomp.App.Shell;
+using Unicomp.App.Theme;
+using Unicomp.Core.Report;
+using Windows.ApplicationModel.DataTransfer;
+
+namespace Unicomp.App.Views.Connections;
+
+internal sealed partial class ConnectionsView : UserControl, IEditorView
+{
+    private readonly ConnectionsPanel _model = new();
+    private EditorServices? _services;
+    private bool _refreshing;
+    private static readonly double[] Widths = [90, 160, 180, 130, 100, 150];
+
+    public ConnectionsView()
+    {
+        InitializeComponent();
+        FillCells(Header, ConnectionTable.Header, true);
+    }
+
+    public void Attach(EditorServices services) => _services = services;
+
+    public void Refresh()
+    {
+        if (_services is not { } services) return;
+        _refreshing = true;
+        try
+        {
+            if (_model.Refresh(services.Session))
+            {
+                Rows.Items.Clear();
+                foreach (var row in _model.Rows)
+                {
+                    var cells = new Grid();
+                    FillCells(cells, row.Cells, false);
+                    var item = new ListViewItem { Content = cells, Tag = row, HorizontalContentAlignment = HorizontalAlignment.Stretch };
+                    AutomationProperties.SetName(item, string.Join(" · ", row.Cells));
+                    Rows.Items.Add(item);
+                }
+            }
+            if (services.Session.SelectedConnection is null) Rows.SelectedItem = null;
+            Empty.Visibility = _model.Rows.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+            TableScroller.Visibility = _model.Rows.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        }
+        finally { _refreshing = false; }
+    }
+
+    private static void FillCells(Grid grid, IReadOnlyList<string> cells, bool header)
+    {
+        for (int i = 0; i < cells.Count; i++)
+        {
+            grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(Widths[i]) });
+            var text = new TextBlock { Text = cells[i], TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 8, 4),
+                Style = ThemeResources.Style(header ? "CaptionTextStyle" : "BodyTextStyle") };
+            Grid.SetColumn(text, i);
+            grid.Children.Add(text);
+        }
+    }
+
+    private void OnSelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_refreshing || _services is not { } services || Rows.SelectedItem is not ListViewItem { Tag: ConnectionRow row }) return;
+        services.Session.SelectConnection(row.Target);
+        services.Shell.Refresh($"Red {row.Net}: {row.From} → {row.To}.");
+    }
+
+    private void OnCopy(object sender, RoutedEventArgs e)
+    {
+        if (_services is not { } services) return;
+        Refresh();
+        try
+        {
+            var package = new DataPackage();
+            package.SetText(ConnectionTable.Csv(_model.Rows));
+            Clipboard.SetContent(package);
+            Clipboard.Flush();
+            services.Shell.Hint($"Tabla de conexiones copiada como CSV ({_model.Rows.Count} filas).");
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or System.Runtime.InteropServices.COMException)
+        {
+            services.Shell.Notify(NotificationSeverity.Error, "No se pudo copiar la tabla de conexiones", ex.Message);
+        }
+    }
+}
