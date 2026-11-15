@@ -351,7 +351,7 @@ internal sealed partial class SketchView : UserControl, IEditorView
             toggle.IsChecked = Equals(toggle.Tag, tool) || Equals(toggle.Tag, "sketch.construction") && s.ConstructionMode;
         foreach (var toggle in ConstraintTools.Children.OfType<ToggleButton>()) toggle.IsChecked = false;
         string name = s.Sketch?.Name ?? "Boceto 1";
-        Breadcrumb.Text = $"Montaje › Mecánica › {name}";
+        Breadcrumb.Text = s.Part is { } part ? $"Montaje › Mecánica › {part.Name} › {name}" : $"Montaje › Mecánica › {name}";
     }
 
     private void DrawGrid()

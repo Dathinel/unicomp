@@ -91,6 +91,42 @@ public sealed class PartService
         }
     }
 
+    /// <summary>Consulta formas de la caché de una pieza (medir, sección, caras para elegir) con su candado: nunca a la vez que su regeneración.</summary>
+    public T Use<T>(string partId, Func<ISolidKernel, T> query)
+    {
+        ArgumentNullException.ThrowIfNull(query);
+        var kernel = Kernel ?? throw new KernelException(KernelStatus.NotAvailable, KernelMissing ?? "", "");
+        var gate = Lock(partId);
+        gate.Wait();
+        try
+        {
+            return query(kernel);
+        }
+        finally
+        {
+            gate.Release();
+        }
+    }
+
+    /// <summary>Como <see cref="Use{T}"/>, pero si la pieza se está regenerando no espera: devuelve false (la interfaz no se bloquea).</summary>
+    public bool TryUse<T>(string partId, Func<ISolidKernel, T> query, out T result)
+    {
+        ArgumentNullException.ThrowIfNull(query);
+        result = default!;
+        if (Kernel is not { } kernel) return false;
+        var gate = Lock(partId);
+        if (!gate.Wait(0)) return false;
+        try
+        {
+            result = query(kernel);
+            return true;
+        }
+        finally
+        {
+            gate.Release();
+        }
+    }
+
     private SemaphoreSlim Lock(string id)
     {
         lock (_gate)

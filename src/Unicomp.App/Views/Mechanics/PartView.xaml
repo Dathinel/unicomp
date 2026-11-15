@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Contexto Pieza del CAD (diseno-cad.md §4.2 y §8.1, ronda C2.9), dentro de la pestaña Mecánica: ruta, barra de operaciones
+    propia, el árbol con la barra de retroceso, el inspector de la operación elegida (con vista previa en vivo al escribir),
+    variables y variantes, y medir, sección y propiedades. Las filas se montan en el código, como en Mecánica. Los botones
+    lanzan acciones del router (Tag): la tecla, el menú y el botón hacen lo mismo.
+-->
+<UserControl
+    x:Class="Unicomp.App.Views.Mechanics.PartView"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <UserControl.Resources>
+        <Style x:Key="PartToolStyle" TargetType="Button">
+            <Setter Property="Padding" Value="8,2" />
+            <Setter Property="MinWidth" Value="0" />
+            <Setter Property="FontSize" Value="{StaticResource BodyFontSize}" />
+        </Style>
+    </UserControl.Resources>
+
+    <Grid Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource AccentBrush}" BorderThickness="2,0,0,0">
+        <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="12,8">
+            <StackPanel Spacing="6">
+                <TextBlock x:Name="Breadcrumb" Style="{StaticResource BodyTextStyle}" FontWeight="SemiBold" TextWrapping="Wrap" AutomationProperties.Name="Ruta del contexto" />
+                <TextBlock x:Name="Status" Style="{StaticResource BodyTextStyle}" TextWrapping="Wrap" />
+
+                <StackPanel x:Name="Tools" Spacing="4">
+                    <StackPanel Orientation="Horizontal" Spacing="4">
+                        <Button Content="Boceto" Tag="part.sketch" Style="{StaticResource PartToolStyle}" Click="OnActionClick" />
+                        <Button Content="Extruir" Tag="part.extrude" Style="{StaticResource PartToolStyle}" Click="OnActionClick" />
+                        <Button Content="Cortar" Tag="part.cut" Style="{StaticResource PartToolStyle}" Click="OnActionClick" />
+                        <Button Content="Revolución" Tag="part.revolve" Style="{StaticResource PartToolStyle}" Click="OnActionClick" />
+                        <Button Content="Agujero" Tag="part.hole" Style="{StaticResource PartToolStyle}" Click="OnActionClick" />
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal" Spacing="4">
+                        <Button Content="Redondeo" Tag="part.fillet" Style="{StaticResource PartToolStyle}" Click="OnActionClick" />
+                        <Button Content="Chaflán" Tag="part.chamfer" Style="{StaticResource PartToolStyle}" Click="OnActionClick" />
+                        <Button Content="Vaciado" Tag="part.shell" Style="{StaticResource PartToolStyle}" Click="OnActionClick" />
+                        <Button Content="Salida" Tag="part.draft" Style="{StaticResource PartToolStyle}" Click="OnActionClick" />
+                        <Button Content="Nervio" Tag="part.rib" Style="{StaticResource PartToolStyle}" Click="OnActionClick" />
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal" Spacing="4">
+                        <Button Content="Patrón lineal" Tag="part.linearPattern" Style="{StaticResource PartToolStyle}" Click="OnActionClick" />
+                        <Button Content="Circular" Tag="part.circularPattern" Style="{StaticResource PartToolStyle}" Click="OnActionClick" />
+                        <Button Content="Simetría" Tag="part.mirror" Style="{StaticResource PartToolStyle}" Click="OnActionClick" />
+                        <Button Content="Plano" Tag="part.plane" Style="{StaticResource PartToolStyle}" Click="OnActionClick" />
+                    </StackPanel>
+                </StackPanel>
+
+                <TextBlock Text="Árbol de operaciones" Style="{StaticResource CaptionTextStyle}" Margin="0,8,0,0" />
+                <StackPanel x:Name="Tree" Spacing="1" />
+                <StackPanel Orientation="Horizontal" Spacing="4">
+                    <Button Content="Subir" Tag="part.moveUp" Style="{StaticResource PartToolStyle}" Click="OnActionClick" />
+                    <Button Content="Bajar" Tag="part.moveDown" Style="{StaticResource PartToolStyle}" Click="OnActionClick" />
+                    <Button Content="Suprimir" Tag="part.suppress" Style="{StaticResource PartToolStyle}" Click="OnActionClick" />
+                    <Button Content="Barra aquí" Tag="part.rollback" Style="{StaticResource PartToolStyle}" Click="OnActionClick" />
+                    <Button Content="Primer error" Tag="part.firstError" Style="{StaticResource PartToolStyle}" Click="OnActionClick" />
+                </StackPanel>
+
+                <TextBlock Text="Inspector" Style="{StaticResource CaptionTextStyle}" Margin="0,8,0,0" />
+                <StackPanel x:Name="Inspector" Spacing="4" />
+
+                <TextBlock Text="Variables de la pieza" Style="{StaticResource CaptionTextStyle}" Margin="0,8,0,0" />
+                <StackPanel x:Name="Variables" Spacing="2" />
+
+                <TextBlock Text="Medir, sección y propiedades" Style="{StaticResource CaptionTextStyle}" Margin="0,8,0,0" />
+                <StackPanel x:Name="MeasurePanel" Spacing="4" />
+
+                <Button Content="Volver a Mecánica" Tag="part.close" Click="OnActionClick" Margin="0,8,0,0" />
+            </StackPanel>
+        </ScrollViewer>
+    </Grid>
+</UserControl>

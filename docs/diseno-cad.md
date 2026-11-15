@@ -506,7 +506,10 @@ P0 paquetes              ├─► C4 ensamblajes
 | C1.5 | Contexto Boceto en la pestaña Mecánica: herramientas, restricciones automáticas, colores y atajos de §8.2 | Autoprueba: dibujar el perfil de un muro de la estación y dejarlo totalmente definido |
 | C1.6 | Recortar, alargar, desfase, patrones, imagen de fondo, texto e importar DXF y SVG a boceto | `laser\hoja_1.svg` entra como boceto cerrado |
 
-### C2: pieza paramétrica (3–4 semanas; necesita C0 y C1)
+### C2: pieza paramétrica (3–4 semanas; necesita C0 y C1) — hecha el 15-nov en `cad/c2-pieza`
+
+Hecho como se pide salvo lo que se dice aquí. El árbol vive en `montaje.json` (`Mechanics.PartDefinitions`), no en un `cad/<id>.json` aparte: así el historial único y D-001 siguen con una sola verdad; el zip solo lleva la caché (`cad/cache/<huella>.brep`, `.mesh` y `.names`) de la forma final. Las referencias se eligen en el inspector de una lista de caras con nombre: elegir caras y aristas con el ratón en el 3D (búfer de identificadores de cara, §8.5) queda para C4, que lo necesita para las relaciones. La rosca modelada espera al barrido helicoidal de C3 (el asistente la rechaza con ese motivo y deja la cosmética). Cifras: la caja de la autoprueba (6 operaciones) se regenera en 35 ms en frío y la vista previa de un redondeo en unos 400 ms con la app en marcha.
+
 
 | # | Tarea | Terminado cuando |
 |---|---|---|

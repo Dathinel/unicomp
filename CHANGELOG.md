@@ -4,6 +4,14 @@
 
 Una entrada por tarea: qué cambia para quien usa la app y la evidencia. El detalle de clases está en el historial de git y el diseño en `docs/diseno.md`.
 
+### CAD, ronda C2: la pieza paramétrica (15-nov, rama `cad/c2-pieza`)
+
+- **Contexto Pieza dentro de Mecánica** («Nueva pieza» o «Editar pieza»; Ver › Pieza de la mecánica): ruta «Montaje › Mecánica › Pieza», marco del acento, barra propia (S boceto, E extruir, Mayús+E cortar, F redondeo, Mayús+F chaflán, H agujero; vaciado, salida, nervio, patrones, simetría y planos), árbol con los bocetos bajo su operación, la barra de retroceso (Ctrl+B), suprimir, subir y bajar, F4 al primer error, inspector con vista previa en vivo al escribir (Intro acepta, un paso de deshacer), variables y variante de la pieza, sección exacta, masa y centro de gravedad. El resto del montaje se ve en fantasma. Autoprueba «pieza» con `autoprueba-pieza.png` y `-3d.png`.
+- **Pieza paramétrica** (`PartDefinition` en `montaje.json` v4, `MechPart.Kind = Modeled`; los bocetos sueltos de C1 pasan a una pieza al abrir): extruir y cortar con todas las condiciones de fin, revolución, planos, ejes y puntos, redondeo (variable, por cadena tangente y con el radio máximo si no cabe), chaflán, vaciado con espesores por cara, salida, agujero ISO con `build\agujeros.json` (ISO 273, 4762, 10642, 2306 y 4032, inserto y autorroscante, con la fuente por fila), patrones, simetría y nervios.
+- **Nombres topológicos** (§4.3): cada cara se nombra por la operación, el tramo de boceto y su papel, se sigue por el historial de OCCT y, si se pierde, por parecido (ámbar) o queda en rojo; los 20 casos de `TopologicalNamingTests` pasan.
+- **Regeneración por huella**: cambiar la operación de índice 10 de 40 recalcula 30; deshacer no recalcula; la forma final, su malla y sus nombres van a `cad/cache/` del `.unicomp` y al abrir se dibuja sin regenerar. En segundo plano y cancelable.
+- `unicomp_occt.dll` API 2 (historial, perfiles, consultas, rayos, semiespacios, sección, BRep en memoria); el tubo de 16 × 16 da desde la sección exacta los 110,2 mm² y 3758 mm⁴ de `esfuerzos.py`, y el MDF de 3 a cartón de 3,3 regenera en cadena las piezas modeladas.
+
 ### Mecánica, ronda M1: la estación (15-nov, rama `ideas/mecanica-m1`)
 
 - Láminas con perfil (`SheetProfile`: rectas, arcos y círculos con capa) cuyas medidas son expresiones en `T` y `Kerf`, offset de kerf propio con arcos y cóncavos (`FabricationTests`, exactos contra la fórmula), y un solo `Drawing2D` para SVG láser (capas de Inkscape, corte rojo de 0,1 mm), DXF R12 (capas CORTE/GRABADO/DOBLEZ/PEGANTE/REFERENCIA, arcos como abultamiento) y PDF 1.4 escrito a mano (plantillas A4 1:1 con regla de 100 mm = 283,4646 pt y mosaico con solape de 10 mm). Importador SVG/DXF por inclusión de contornos.

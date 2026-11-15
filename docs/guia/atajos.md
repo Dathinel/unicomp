@@ -73,7 +73,7 @@ Sin tecla de fábrica: Caja del módulo completa o compacta, Ficha del component
 | Presentación | Ctrl+Mayús+P |
 | Buscar en el catálogo | Ctrl+F |
 
-Sin tecla de fábrica: Boceto de la mecánica, Capa de cables, Capa de etiquetas, Capa de avisos, Capa de marcadores de guía, Capa de tensiones y corrientes, Escala 90 %, Escala 100 %, Escala 110 %, Escala 125 %.
+Sin tecla de fábrica: Boceto de la mecánica, Pieza de la mecánica, Capa de cables, Capa de etiquetas, Capa de avisos, Capa de marcadores de guía, Capa de tensiones y corrientes, Escala 90 %, Escala 100 %, Escala 110 %, Escala 125 %.
 
 ## Simular
 
@@ -106,6 +106,21 @@ Sin tecla de fábrica: Reintentar tras un corto, Ir al corto, Velocidad: tiempo 
 | Tangente | Mayús+T |
 
 Sin tecla de fábrica: Seleccionar en el boceto, Paralelo, Perpendicular, Igual, Simétrico, Fijo, Punto medio, Punto sobre curva, Concéntrico, Colineal, Cota conductora o de referencia.
+
+## Pieza
+
+| Acción | Tecla |
+|---|---|
+| Boceto en la pieza | S |
+| Extruir | E |
+| Cortar extruyendo | Mayús+E |
+| Redondeo | F |
+| Chaflán | Mayús+F |
+| Agujero con asistente | H |
+| Mover la barra de retroceso | Ctrl+B |
+| Ir al primer error | F4 |
+
+Sin tecla de fábrica: Pieza nueva, Revolución, Vaciado, Ángulo de salida, Nervio, Patrón lineal, Patrón circular, Simetría, Plano de referencia, Subir en el árbol, Bajar en el árbol, Suprimir o activar, Volver a Mecánica.
 
 ## Guía
 

@@ -1,0 +1,471 @@
+using System.Globalization;
+using System.Numerics;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
+using Microsoft.UI.Xaml.Controls;
+using Unicomp.App.Shell;
+using Unicomp.App.Theme;
+using Unicomp.App.Views.Mechanics.Logic;
+using Unicomp.Core.Cad;
+using Unicomp.Core.Cad.Kernel;
+using Unicomp.Core.Mechanics;
+using Windows.System;
+
+namespace Unicomp.App.Views.Mechanics;
+
+/// <summary>
+/// El contexto Pieza (ronda C2.9): enseña el árbol y el inspector de la <see cref="PartSession"/> y la pieza en el 3D. La
+/// regeneración va en segundo plano: mientras tanto se ve la forma anterior (o la malla guardada en el .unicomp). Escribir en
+/// un campo regenera una copia como vista previa sin tocar el historial; Intro lo acepta (un paso de deshacer).
+/// </summary>
+internal sealed partial class PartView : UserControl, IEditorView
+{
+    private static readonly CultureInfo Es = SpanishNumbers.Culture;
+    private EditorServices? _services;
+    private MaterialLibrary? _materials;
+    private PartResult? _result;
+    private PartResult? _preview;
+    private int _generation;
+    private int _previewGeneration;
+    private (PartResult? For, SolidMesh? Mesh) _shownMesh;
+    private Microsoft.UI.Dispatching.DispatcherQueueTimer? _previewTimer;
+    private (string Feature, string Key, string Value)? _pending;
+    private string _sectionPlane = "xy";
+    private string _sectionOffset = "0";
+    private string? _measured;
+
+    public PartView() => InitializeComponent();
+
+    /// <summary>La pieza para el 3D cambió (regeneración, vista previa o elección): el lienzo la vuelve a pintar.</summary>
+    public event Action<IReadOnlyList<MechanicsSceneItem>>? SceneChanged;
+
+    /// <summary>El último resultado enseñado (el de la pieza abierta, al día o no).</summary>
+    internal PartResult? Result => _result;
+
+    /// <summary>La regeneración en curso (la autoprueba la espera).</summary>
+    internal Task<PartResult>? Regenerating { get; private set; }
+
+    private PartSession Part => _services!.Session.Part;
+
+    public void Attach(EditorServices services)
+    {
+        _services = services;
+        (_materials, _, _) = MechanicsPanel.Load(EditorServices.LibraryDirectory);
+        _previewTimer = Microsoft.UI.Dispatching.DispatcherQueue.GetForCurrentThread().CreateTimer();
+        _previewTimer.Interval = TimeSpan.FromMilliseconds(150);
+        _previewTimer.IsRepeating = false;
+        _previewTimer.Tick += (_, _) => StartPreview();
+    }
+
+    /// <summary>Los botones de la barra (para que la ventana les ponga la pista con su tecla).</summary>
+    public IEnumerable<FrameworkElement> ToolButtons => Tools.Children.OfType<StackPanel>().SelectMany(p => p.Children).OfType<FrameworkElement>().Where(e => e.Tag is string);
+
+    /// <summary>Rehace el panel con la pieza abierta; si su árbol cambió, la regenera en segundo plano.</summary>
+    public void Refresh()
+    {
+        if (_services is null || Part.Definition is not { } part)
+        {
+            Breadcrumb.Text = "Montaje › Mecánica";
+            Status.Text = "No hay pieza abierta: «Nueva pieza» en Mecánica.";
+            return;
+        }
+
+        Breadcrumb.Text = $"Montaje › Mecánica › {part.Name}";
+        _preview = null;
+        if (Part.Current(part) is { } current) _result = current;
+        else StartRegeneration(part);
+        Fill(part);
+    }
+
+    private void Fill(PartDefinition part)
+    {
+        bool fresh = _result is not null && Part.Current(part) == _result;
+        Status.Text = (Part.Notice is { } notice ? notice + " " : "") + PartPanel.Status(part, fresh ? _result : null);
+        FillTree(part);
+        FillInspector(part);
+        FillVariables(part);
+        FillMeasure(part);
+        PushScene(part);
+    }
+
+    private async void StartRegeneration(PartDefinition part)
+    {
+        int generation = ++_generation;
+        try
+        {
+            Regenerating = Part.RegenerateAsync(part);
+            var r = await Regenerating;
+            if (generation != _generation || Part.Definition is not { } now || now.Id != part.Id) return;
+            _result = r;
+            Fill(now);
+            _services?.Shell.Hint(PartPanel.Status(now, r));
+        }
+        catch (OperationCanceledException)
+        {
+        }
+        catch (KernelException e)
+        {
+            Status.Text = e.Message;
+        }
+    }
+
+    /// <summary>Espera a que termine la regeneración en curso (la autoprueba y las acciones que necesitan la forma al día).</summary>
+    internal async Task<PartResult?> SettleAsync()
+    {
+        while (Regenerating is { IsCompleted: false } task)
+        {
+            try { await task; }
+            catch (OperationCanceledException) { }
+        }
+        await Task.Yield();
+        return Part.Definition is { } d ? Part.Current(d) ?? _result : _result;
+    }
+
+    // --- Árbol ---
+
+    private void FillTree(PartDefinition part)
+    {
+        Tree.Children.Clear();
+        foreach (var row in PartPanel.Tree(part, _result))
+        {
+            if (row.FeatureId is null)
+            {
+                Tree.Children.Add(new TextBlock { Text = row.Text, Style = ThemeResources.Style("CaptionTextStyle"), Foreground = ThemeResources.Brush("AccentBrush"), Margin = new Thickness(8, 2, 0, 2) });
+                continue;
+            }
+
+            var header = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+            header.Children.Add(StatusIcon(row.Status));
+            var text = new StackPanel();
+            text.Children.Add(new TextBlock { Text = row.Text, Style = ThemeResources.Style("BodyTextStyle"), TextWrapping = TextWrapping.Wrap, MaxWidth = 300 });
+            if (row.Message is { } m && row.Status is FeatureStatus.Error or FeatureStatus.Warning)
+                text.Children.Add(new TextBlock { Text = m, Style = ThemeResources.Style("CaptionTextStyle"), TextWrapping = TextWrapping.Wrap, MaxWidth = 300 });
+            header.Children.Add(text);
+            var button = new Button { Content = header, Style = ThemeResources.Style("CatalogItemStyle"), Margin = new Thickness(8 + 16 * row.Depth, 0, 0, 0) };
+            if (row.FeatureId == Part.Selected) button.Background = ThemeResources.Brush("AccentSubtleBrush");
+            AutomationProperties.SetName(button, row.Text);
+            string id = row.FeatureId;
+            button.Click += (_, _) =>
+            {
+                Part.Select(id == "origin" ? null : id);
+                Fill(part);
+            };
+            button.DoubleTapped += (_, _) =>
+            {
+                if (part.Find(id) is { Kind: FeatureKinds.Sketch })
+                {
+                    _services!.Session.Sketch.Activate(id);
+                    _services.Shell.Invoke("view.sketch");
+                }
+            };
+            Tree.Children.Add(button);
+        }
+    }
+
+    private static FontIcon StatusIcon(FeatureStatus status)
+    {
+        string key = status switch { FeatureStatus.Error or FeatureStatus.Blocked => "WarningError", FeatureStatus.Warning => "Warning", _ => "GuideDone" };
+        string brush = status switch
+        {
+            FeatureStatus.Error => "WarningErrorBrush",
+            FeatureStatus.Warning => "WarningBrush",
+            FeatureStatus.Suppressed or FeatureStatus.RolledBack or FeatureStatus.Blocked => "StrokeBrush",
+            _ => "AccentBrush",
+        };
+        return new FontIcon { Glyph = ThemeResources.Icon(key + "Glyph"), Foreground = ThemeResources.Brush(brush), FontSize = ThemeResources.Size("IconFontSize"), VerticalAlignment = VerticalAlignment.Top };
+    }
+
+    // --- Inspector ---
+
+    private NamedShape? BodyBefore(PartDefinition part, string featureId)
+    {
+        if (_result is null) return null;
+        int at = part.IndexOf(featureId);
+        for (int i = at - 1; i >= 0; i--)
+            if (_result.Of(part.Features[i].Id)?.Body is { } b) return b;
+        return null;
+    }
+
+    // Si la pieza se está regenerando no se espera: la lista sale vacía y se rellena al terminar.
+    private List<(TopoRef Ref, string Text)> Faces(PartDefinition part, NamedShape body) =>
+        Part.Service.TryUse(part.Id, k => PartPanel.NamedFaces(new PartRegenerator(k, Part.Service.Cache), part, body).ToList(), out var faces) ? faces : [];
+
+    private void FillInspector(PartDefinition part)
+    {
+        Inspector.Children.Clear();
+        if (Part.Selected is not { } id || part.Find(id) is not { } f)
+        {
+            Inspector.Children.Add(new TextBlock { Text = "Elija una operación del árbol, o cree una con la barra de arriba (E extruir, F redondeo, H agujero…).", Style = ThemeResources.Style("PlaceholderTextStyle"), TextWrapping = TextWrapping.Wrap });
+            return;
+        }
+
+        var name = new TextBox { Text = f.Name, Header = FeatureKinds.Label(f.Kind) };
+        AutomationProperties.SetName(name, "Nombre de la operación");
+        name.KeyDown += (_, e) =>
+        {
+            if (e.Key != VirtualKey.Enter) return;
+            e.Handled = true;
+            if (Part.Rename(id, name.Text)) Refresh();
+        };
+        Inspector.Children.Add(name);
+
+        var body = BodyBefore(part, id);
+        var faces = body is null ? [] : Faces(part, body).ToList();
+        foreach (var field in PartPanel.Fields(part, f, body, _ => faces))
+        {
+            switch (field.Kind)
+            {
+                case PartFieldKind.Expression:
+                {
+                    var box = new TextBox { Header = field.Label, Text = field.Value, PlaceholderText = field.Hint };
+                    AutomationProperties.SetName(box, field.Label);
+                    string key = field.Key, original = field.Value;
+                    box.TextChanged += (_, _) =>
+                    {
+                        _pending = (id, key, box.Text);
+                        _previewTimer?.Stop();
+                        _previewTimer?.Start();
+                    };
+                    box.KeyDown += (_, e) =>
+                    {
+                        if (e.Key != VirtualKey.Enter) return;
+                        e.Handled = true;
+                        Commit(id, key, box.Text, original);
+                    };
+                    box.LostFocus += (_, _) => Commit(id, key, box.Text, original);
+                    Inspector.Children.Add(box);
+                    break;
+                }
+                case PartFieldKind.Choice:
+                case PartFieldKind.Reference:
+                {
+                    var combo = new ComboBox { Header = field.Label, HorizontalAlignment = HorizontalAlignment.Stretch };
+                    AutomationProperties.SetName(combo, field.Label);
+                    foreach (var (_, text) in field.Choices) combo.Items.Add(text);
+                    int selected = -1;
+                    for (int i = 0; i < field.Choices.Count; i++) if (field.Choices[i].Value == field.Value) selected = i;
+                    combo.SelectedIndex = selected;
+                    string key = field.Key;
+                    bool reference = field.Kind == PartFieldKind.Reference;
+                    var choices = field.Choices;
+                    combo.SelectionChanged += (_, _) =>
+                    {
+                        if (combo.SelectedIndex < 0) return;
+                        string value = choices[combo.SelectedIndex].Value;
+                        if (reference)
+                        {
+                            if (PartPanel.FromKey(value, faces) is { } r) Part.Update(id, x => x.WithRefs(key, r), $"referencia {key}");
+                        }
+                        else Part.SetParam(id, key, value);
+                        Refresh();
+                    };
+                    Inspector.Children.Add(combo);
+                    break;
+                }
+            }
+        }
+
+        if (_result?.Of(id) is { } r)
+        {
+            if (r.Message is { } m) Inspector.Children.Add(new TextBlock { Text = m, Style = ThemeResources.Style("BodyTextStyle"), Foreground = ThemeResources.Brush(r.Status == FeatureStatus.Error ? "WarningErrorBrush" : "WarningBrush"), TextWrapping = TextWrapping.Wrap });
+            foreach (var note in r.Notes) Inspector.Children.Add(new TextBlock { Text = note, Style = ThemeResources.Style("CaptionTextStyle"), TextWrapping = TextWrapping.Wrap });
+        }
+    }
+
+    private void Commit(string featureId, string key, string value, string original)
+    {
+        _previewTimer?.Stop();
+        _pending = null;
+        if (value == original || Part.Definition?.Find(featureId)?.Param(key) == value) return;
+        Part.SetParam(featureId, key, value);
+        _services?.Shell.Refresh();
+    }
+
+    /// <summary>Vista previa en vivo: regenera una copia de la pieza con lo que se está escribiendo, sin pasar por el historial.</summary>
+    private async void StartPreview()
+    {
+        if (_pending is not { } p || Part.Definition is not { } part) return;
+        var copy = part.Clone();
+        int i = copy.IndexOf(p.Feature);
+        if (i < 0) return;
+        copy.Features[i] = copy.Features[i].With(p.Key, p.Value);
+        int generation = ++_previewGeneration;
+        try
+        {
+            var r = await Part.Service.RegenerateAsync(copy, Part.Context(copy));
+            if (generation != _previewGeneration) return;
+            _preview = r;
+            Status.Text = r.Of(p.Feature) is { Status: FeatureStatus.Error, Message: { } m } ? "Vista previa: " + m : "Vista previa (Intro la acepta): " + PartPanel.Status(copy, r);
+            PushScene(part);
+        }
+        catch (Exception e) when (e is OperationCanceledException or KernelException)
+        {
+        }
+    }
+
+    // --- Variables y variantes ---
+
+    private void FillVariables(PartDefinition part)
+    {
+        Variables.Children.Clear();
+        var values = PartRegenerator.Variables(part, Part.Context(part));
+        foreach (var v in part.Variables)
+        {
+            var box = new TextBox { Header = v.Name, Text = v.Expr };
+            string shown = values.Values.TryGetValue(v.Name, out var q) ? string.Create(Es, $"= {q.Value:0.###} {q.Unit}") : values.Errors.GetValueOrDefault(v.Name, "");
+            ToolTipService.SetToolTip(box, shown);
+            AutomationProperties.SetName(box, $"Expresión de {v.Name}");
+            var variable = v;
+            box.KeyDown += (_, e) =>
+            {
+                if (e.Key != VirtualKey.Enter) return;
+                e.Handled = true;
+                if (!Part.SetVariable(variable.Name, box.Text, variable.Unit, variable.Comment)) _services?.Shell.Hint(Part.Notice ?? "");
+                Refresh();
+            };
+            Variables.Children.Add(box);
+        }
+
+        var row = new Grid { ColumnSpacing = 4 };
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        var newName = new TextBox { PlaceholderText = "nombre" };
+        var newExpr = new TextBox { PlaceholderText = "expresión (40, ancho/2…)" };
+        AutomationProperties.SetName(newName, "Nombre de la variable nueva");
+        AutomationProperties.SetName(newExpr, "Expresión de la variable nueva");
+        Grid.SetColumn(newExpr, 1);
+        var add = new Button { Content = "Añadir" };
+        Grid.SetColumn(add, 2);
+        add.Click += (_, _) =>
+        {
+            if (!Part.SetVariable(newName.Text.Trim(), newExpr.Text)) _services?.Shell.Hint(Part.Notice ?? "");
+            Refresh();
+        };
+        row.Children.Add(newName);
+        row.Children.Add(newExpr);
+        row.Children.Add(add);
+        Variables.Children.Add(row);
+
+        if (part.Configurations.Count > 0 && Part.Instance(part) is { } instance)
+        {
+            var combo = new ComboBox { Header = "Variante de la tabla de diseño", HorizontalAlignment = HorizontalAlignment.Stretch };
+            combo.Items.Add("Base");
+            foreach (var c in part.Configurations) combo.Items.Add(c.Name);
+            combo.SelectedIndex = instance.Configuration is { } current ? part.Configurations.FindIndex(c => c.Name == current) + 1 : 0;
+            combo.SelectionChanged += (_, _) =>
+            {
+                Part.UseConfiguration(instance.Id, combo.SelectedIndex <= 0 ? null : part.Configurations[combo.SelectedIndex - 1].Name);
+                Refresh();
+            };
+            Variables.Children.Add(combo);
+        }
+    }
+
+    // --- Medir ---
+
+    private void FillMeasure(PartDefinition part)
+    {
+        MeasurePanel.Children.Clear();
+        if (_result?.Body is not { } body || Part.Service.Kernel is null)
+        {
+            MeasurePanel.Children.Add(new TextBlock { Text = "Sin sólido todavía.", Style = ThemeResources.Style("PlaceholderTextStyle") });
+            return;
+        }
+
+        var material = part.MaterialId ?? Part.Instance(part)?.MaterialId;
+        var found = material is null ? null : _materials?.Find(material);
+        double density = found?.Density is > 0 ? found.Density / 1000 : 1.24;
+        if (!Part.Service.TryUse(part.Id, k => PartMeasure.Physical(k, body.Shape, density), out var p))
+        {
+            MeasurePanel.Children.Add(new TextBlock { Text = "Regenerando…", Style = ThemeResources.Style("PlaceholderTextStyle") });
+            return;
+        }
+        MeasurePanel.Children.Add(new TextBlock
+        {
+            Text = string.Create(Es, $"Volumen {p.Volume / 1000:0.##} cm³ · masa {p.Mass:0.#} g ({found?.Name ?? "PLA, 1,24 g/cm³"}) · centro de gravedad ({p.Center.X:0.#}; {p.Center.Y:0.#}; {p.Center.Z:0.#}) mm"),
+            Style = ThemeResources.Style("BodyTextStyle"),
+            TextWrapping = TextWrapping.Wrap,
+        });
+
+        var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
+        var plane = new ComboBox { Width = 90 };
+        foreach (var name in new[] { "XY", "XZ", "YZ" }) plane.Items.Add(name);
+        plane.SelectedIndex = _sectionPlane switch { "xz" => 1, "yz" => 2, _ => 0 };
+        AutomationProperties.SetName(plane, "Plano de la sección");
+        var offset = new TextBox { Text = _sectionOffset, Width = 70 };
+        AutomationProperties.SetName(offset, "Desfase de la sección en milímetros");
+        var go = new Button { Content = "Sección exacta" };
+        go.Click += (_, _) =>
+        {
+            _sectionPlane = plane.SelectedIndex switch { 1 => "xz", 2 => "yz", _ => "xy" };
+            _sectionOffset = offset.Text;
+            _measured = Section(part, body);
+            FillMeasure(part);
+        };
+        row.Children.Add(plane);
+        row.Children.Add(offset);
+        row.Children.Add(go);
+        MeasurePanel.Children.Add(row);
+        if (_measured is { } text) MeasurePanel.Children.Add(new TextBlock { Text = text, Style = ThemeResources.Style("BodyTextStyle"), TextWrapping = TextWrapping.Wrap });
+    }
+
+    private string Section(PartDefinition part, NamedShape body)
+    {
+        if (!double.TryParse(_sectionOffset.Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out double d)) return "El desfase no es un número.";
+        var frame = _sectionPlane switch { "xz" => Frame3d.XZ, "yz" => Frame3d.YZ, _ => Frame3d.XY };
+        frame = frame with { Origin = Vec.Scale(frame.Normal, d) };
+        try
+        {
+            var s = Part.Service.Use(part.Id, k => PartMeasure.Section(k, body.Shape, frame));
+            return string.Create(Es, $"Sección {_sectionPlane.ToUpperInvariant()} a {d:0.##} mm: A = {s.Area:0.##} mm², Iu = {s.Iu:0} mm⁴, Iv = {s.Iv:0} mm⁴, centroide ({s.Centroid.X:0.##}; {s.Centroid.Y:0.##}; {s.Centroid.Z:0.##}).");
+        }
+        catch (KernelException e)
+        {
+            return e.Message;
+        }
+    }
+
+    // --- 3D ---
+
+    /// <summary>La pieza al 3D: la teselación se hace en otro hilo (con el candado de la pieza) y se guarda para no repetirla.</summary>
+    private async void PushScene(PartDefinition part)
+    {
+        var shown = _preview ?? _result;
+        SolidMesh? mesh;
+        if (shown?.Body is { } body && Part.Service.Kernel is not null)
+        {
+            if (!ReferenceEquals(_shownMesh.For, shown))
+            {
+                var service = Part.Service;
+                string id = part.Id;
+                try
+                {
+                    _shownMesh = (shown, await Task.Run(() => service.Mesh(id, body)));
+                }
+                catch (KernelException e)
+                {
+                    Status.Text = e.Message;
+                    return;
+                }
+                if (!ReferenceEquals(shown, _preview ?? _result)) return;
+            }
+            mesh = _shownMesh.Mesh;
+        }
+        else mesh = Part.StoredMesh(part);
+        if (mesh is null || Part.Definition?.Id != part.Id)
+        {
+            SceneChanged?.Invoke([]);
+            return;
+        }
+
+        var instance = Part.Instance(part);
+        var tint = shown?.Blocks == true ? CheckStatus.Fail : CheckStatus.Pass;
+        SceneChanged?.Invoke([new MechanicsSceneItem(instance?.Id ?? part.Id, PartPanel.ToMesh(mesh), MechanicsMesh.World(instance?.Pose ?? default), tint)]);
+    }
+
+    private void OnActionClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { Tag: string id }) _services?.Shell.Invoke(id);
+    }
+}

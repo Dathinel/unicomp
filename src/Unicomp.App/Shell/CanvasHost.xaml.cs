@@ -15,7 +15,7 @@ internal sealed partial class CanvasHost : UserControl, IEditorView
         InitializeComponent();
         // GotFocus y LostFocus suben desde el esquema y su cuadro de valor: el borde se queda mientras el foco esté dentro.
         GotFocus += (_, _) => Frame.BorderBrush = ThemeResources.Brush("AccentBrush");
-        LostFocus += (_, _) => Frame.BorderBrush = ThemeResources.Brush("TransparentBrush");
+        LostFocus += (_, _) => Frame.BorderBrush = ThemeResources.Brush(PartOpen ? "AccentBrush" : "TransparentBrush");
         PointerPressed += (_, _) =>
         {
             if (FocusManager.GetFocusedElement(XamlRoot) is not TextBox)
@@ -34,8 +34,8 @@ internal sealed partial class CanvasHost : UserControl, IEditorView
         Mechanics.Attach(services);
         Mechanics.SceneChanged += (panel, selected) =>
         {
-            if (View != CanvasView.Mechanics) return;
-            var scene = panel?.Scene() ?? [];
+            if (View != CanvasView.Mechanics || PartOpen) return;
+            var scene = (panel?.Scene() ?? []).Concat(ModeledItems()).ToList();
             bool frame = _mechanicsFramed is null || !ReferenceEquals(_mechanicsFramed, panel?.Model);
             Assembly.ShowMechanics(scene);
             Assembly.SelectedMechanicsPart = selected;
@@ -46,6 +46,50 @@ internal sealed partial class CanvasHost : UserControl, IEditorView
             }
         };
         Sketch.Attach(services);
+        Part.Attach(services);
+        Part.SceneChanged += items =>
+        {
+            if (!PartOpen) return;
+            // El resto del montaje en fantasma (diseno-cad.md §8.1) y la pieza abierta encima.
+            string? active = services.Session.Part.Definition is { } d ? services.Session.Part.Instance(d)?.Id : null;
+            var ghosts = (Mechanics.Panel?.Scene() ?? []).Where(i => i.PartId != active).Select(i => i with { Ghost = true });
+            var scene = ghosts.Concat(items).ToList();
+            Assembly.ShowMechanics(scene);
+            Assembly.SelectedMechanicsPart = null;
+            if (items.Count > 0 && !ReferenceEquals(_partFramed, services.Session.Part.Definition?.Id))
+            {
+                Assembly.Camera.Frame(Views.Mechanics.Logic.MechanicsPanel.Bounds(items));
+                _partFramed = services.Session.Part.Definition?.Id;
+            }
+        };
+        _services = services;
+    }
+
+    private EditorServices? _services;
+    private object? _partFramed;
+
+    /// <summary>En Mecánica, si está abierto el contexto Pieza (el árbol de operaciones en lugar del panel de piezas).</summary>
+    public bool PartOpen { get; private set; }
+
+    /// <summary>Las piezas modeladas para la escena de Mecánica: la forma regenerada o, al abrir, la malla guardada en el .unicomp.</summary>
+    public List<Views.Mechanics.Logic.MechanicsSceneItem> ModeledItems()
+    {
+        var items = new List<Views.Mechanics.Logic.MechanicsSceneItem>();
+        if (_services?.Session.Part is not { } part) return items;
+        foreach (var def in part.Mechanics.PartDefinitions)
+        {
+            Core.Cad.Kernel.SolidMesh? mesh = null;
+            if (part.Current(def)?.Body is { } body) part.Service.TryUse(def.Id, k => k.Mesh(body.Shape), out mesh);
+            mesh ??= part.StoredMesh(def);
+            if (mesh is null) continue;
+            var tri = Views.Mechanics.Logic.PartPanel.ToMesh(mesh);
+            foreach (var p in part.Mechanics.Parts.Where(p => p.Kind == Core.Mechanics.PartKind.Modeled && p.DefinitionId == def.Id))
+            {
+                items.Add(new Views.Mechanics.Logic.MechanicsSceneItem(p.Id, tri, Core.Mechanics.MechanicsMesh.World(p.Pose), Core.Mechanics.CheckStatus.Pass));
+                foreach (var copy in p.Copies ?? []) items.Add(new Views.Mechanics.Logic.MechanicsSceneItem(p.Id, tri, Core.Mechanics.MechanicsMesh.World(copy), Core.Mechanics.CheckStatus.Pass));
+            }
+        }
+        return items;
     }
 
     // El modelo mecánico que se encuadró la última vez: al abrir otro montaje (o deshacer) se encuadra de nuevo.
@@ -57,17 +101,23 @@ internal sealed partial class CanvasHost : UserControl, IEditorView
     public bool SketchOpen { get; private set; }
 
     /// <summary>Montaje, Esquema, Dividido o Mecánica: en Esquema el 3D deja de pintar; al mostrar el esquema se encuadra; en Mecánica el 3D pinta Mechanics o, con <paramref name="sketch"/>, se abre el boceto.</summary>
-    public void Show(CanvasView view, bool sketch = false)
+    public void Show(CanvasView view, bool sketch = false, bool part = false)
     {
         View = view;
         bool mechanics = view == CanvasView.Mechanics;
         // El boceto es un contexto de Mecánica (diseno-cad.md §8.1): tapa el lienzo entero y el 3D deja de pintar.
         SketchOpen = mechanics && sketch;
+        // La pieza también: el panel pasa a ser su árbol y el lienzo lleva el marco del acento.
+        PartOpen = mechanics && part && !SketchOpen;
+        Part.Visibility = PartOpen ? Visibility.Visible : Visibility.Collapsed;
+        Frame.BorderThickness = new Thickness(PartOpen ? 3 : 1);
+        if (PartOpen) Frame.BorderBrush = ThemeResources.Brush("AccentBrush");
+        _partFramed = null;
         Sketch.Visibility = SketchOpen ? Visibility.Visible : Visibility.Collapsed;
         AssemblyColumn.Width = new GridLength(view == CanvasView.Schematic ? 0 : 1, GridUnitType.Star);
         SchematicColumn.Width = new GridLength(view is CanvasView.Assembly or CanvasView.Mechanics ? 0 : 1, GridUnitType.Star);
         MechanicsColumn.Width = new GridLength(mechanics ? 400 : 0);
-        Mechanics.Visibility = mechanics && !SketchOpen ? Visibility.Visible : Visibility.Collapsed;
+        Mechanics.Visibility = mechanics && !SketchOpen && !PartOpen ? Visibility.Visible : Visibility.Collapsed;
         _mechanicsFramed = null;
         SplitLine.Visibility = view == CanvasView.Split ? Visibility.Visible : Visibility.Collapsed;
         Assembly.Active = view != CanvasView.Schematic && !SketchOpen;
@@ -76,6 +126,12 @@ internal sealed partial class CanvasHost : UserControl, IEditorView
         {
             UpdateLayout();
             Sketch.Fit();
+        }
+        else if (PartOpen)
+        {
+            UpdateLayout();
+            Mechanics.Refresh();
+            Part.Refresh();
         }
         else if (mechanics)
         {

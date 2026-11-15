@@ -43,7 +43,7 @@
             <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8">
                 <ComboBox x:Name="SketchBox" MinWidth="140" SelectionChanged="OnSketchChosen" AutomationProperties.Name="Boceto activo" />
                 <Button Content="Boceto nuevo" Tag="sketch.new" Click="OnActionClick" />
-                <Button Content="Volver a Mecánica" Tag="view.mechanics" Click="OnActionClick" />
+                <Button x:Name="Back" Content="Volver a la pieza" Tag="view.part" Click="OnActionClick" />
             </StackPanel>
         </Grid>
 

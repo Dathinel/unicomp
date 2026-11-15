@@ -250,6 +250,7 @@ internal sealed partial class MainWindow : Window, IShellHost, IDisposable
         ToolTipService.SetToolTip(RedoButton, session.Views.History.RedoLabel is { } redo ? $"Rehacer «{redo}» ({Shortcuts.GetKeyText("edit.redo")})" : Shortcuts.Describe("edit.redo"));
         FlipButton.IsEnabled = Canvas.ShowingSchematic;
         if (Canvas.View == CanvasView.Mechanics) Canvas.Mechanics.Refresh();
+        if (Canvas.PartOpen) Canvas.Part.Refresh();
         SyncModeButtons();
         NotifyUnplaced(session);
         MaybeShowHints(session);

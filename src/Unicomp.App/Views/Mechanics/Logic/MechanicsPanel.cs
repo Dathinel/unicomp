@@ -10,7 +10,11 @@ namespace Unicomp.App.Views.Mechanics.Logic;
 internal sealed record MechanicsTreeRow(string Text, string? PartId, CheckStatus Status);
 
 /// <summary>Una pieza para el 3D: su malla (metros), dónde va y su estado (rojo, ámbar o bien) para teñirla.</summary>
-internal sealed record MechanicsSceneItem(string PartId, TriangleMesh Mesh, Matrix4x4 World, CheckStatus Status);
+internal sealed record MechanicsSceneItem(string PartId, TriangleMesh Mesh, Matrix4x4 World, CheckStatus Status)
+{
+    /// <summary>Se pinta en fantasma: el resto del montaje mientras se edita una pieza (diseno-cad.md §8.1).</summary>
+    public bool Ghost { get; init; }
+}
 
 /// <summary>
 /// Lo que enseña la pestaña Mecánica (diseno-mecanica.md §9, ronda M1.8), sin WinUI para poder probarlo: el árbol por grupo, el

@@ -52,7 +52,7 @@ internal sealed partial class Assembly3DView
                 _mechanicsMeshes[it.Mesh] = gpu;
             }
 
-            var tint = it.PartId == SelectedMechanicsPart ? SelectedTint : it.Status switch { CheckStatus.Fail => FailTint, _ => NoTint };
+            var tint = it.Ghost ? GhostTint : it.PartId == SelectedMechanicsPart ? SelectedTint : it.Status switch { CheckStatus.Fail => FailTint, _ => NoTint };
             _renderer.Draw(gpu, it.World, tint);
         }
 
