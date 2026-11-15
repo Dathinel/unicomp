@@ -245,10 +245,11 @@ public class EstacionMeteoTests(ITestOutputHelper output)
         var v = EnReposo(EstacionConKy024(0));
         Assert.Equal(1.865, v("KY1.AO"), Tol);
         Assert.Equal(1.566, v("KY1.CURSOR"), Tol);
-        Assert.InRange(v("KY1.DO"), 0.065, 0.080);
+        // DO en bajo de las piezas de catálogo: 0,076 V en ngspice (ESPERADO.md).
+        Assert.Equal(0.076, v("KY1.DO"), Tol);
         var u2 = EnReposo(Estacion(comparador: Comparador.Lm393));
         Assert.Equal(1.566, u2("RV1.2"), Tol);
-        Assert.InRange(u2("U3.G27"), 0.065, 0.080);
+        Assert.Equal(0.076, u2("U3.G27"), Tol);
     }
 
     /// <summary>El viento del estímulo hace pasar los imanes (150 km/h = 113,7 Hz): cuatro pasos desde el punto de operación.</summary>
@@ -275,10 +276,11 @@ public class EstacionMeteoTests(ITestOutputHelper output)
         Assert.Equal(anchoMs, p.AnchoMs, dt * 1000 + 0.02);
         // DO alto es el pull-up de 10k cargado por RH1 (3,284 V en ngspice; los 3,34–3,37 V de Proteus quedan por encima de su propia alimentación).
         Assert.Equal(3.284, p.DoAlto, Tol);
-        Assert.InRange(p.DoBajo, 0.065, 0.080);
+        Assert.Equal(0.076, p.DoBajo, Tol);
         Assert.InRange(p.WipAlto - p.WipBajo, 0.075, 0.078);
-        // Mínimo de AO: 1,502 V sin ruido; el 1,498 de Proteus y el 1,500 de ngspice llevan los 2 mV rms del archivo.
-        Assert.Equal(1.500, p.AoMin, 0.004);
+        // Mínimo de AO: el módulo no tiene ruido y su referencia es la onda sin ruido (1,502 V); el 1,498 de Proteus y el 1,500
+        // de ngspice llevan los 2 mV rms del archivo, y se comparan en Lm393_de_catalogo_con_las_ondas_de_Proteus.
+        Assert.Equal(1.502, p.AoMin, Tol);
     }
 
     [Fact]
@@ -318,8 +320,9 @@ public class EstacionMeteoTests(ITestOutputHelper output)
         Assert.Equal(hz, p.Hz, hz * 0.002);
         Assert.Equal(anchoMs, p.AnchoMs, dt * 1000 + 0.02);
         Assert.Equal(3.284, p.DoAlto, Tol);
-        Assert.InRange(p.DoBajo, 0.065, 0.080);
+        Assert.Equal(0.076, p.DoBajo, Tol);
         Assert.InRange(p.WipAlto - p.WipBajo, 0.075, 0.078);
+        Assert.Equal(1.500, p.AoMin, Tol);
     }
 
     [Fact]
