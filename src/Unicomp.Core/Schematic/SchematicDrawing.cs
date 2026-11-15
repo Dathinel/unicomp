@@ -11,7 +11,8 @@ public enum Ink { Symbol, Pin, PinLabel, Port, PortLabel, Wire, Junction, Flag, 
 /// <summary>Trazo, punto o texto del esquema en coordenadas de rejilla. Owner: la referencia del símbolo o el id del cable al que pertenece.</summary>
 public abstract record DrawItem(Ink Ink, string? Owner);
 
-public sealed record DrawLine(Point2 A, Point2 B, Ink Ink, string? Owner = null) : DrawItem(Ink, Owner);
+/// <summary>Pin: en un trazo de masa o alimentación, el pin del que cuelga.</summary>
+public sealed record DrawLine(Point2 A, Point2 B, Ink Ink, string? Owner = null, string? Pin = null) : DrawItem(Ink, Owner);
 
 /// <summary>Pin: nombre del pin si el punto es su extremo.</summary>
 public sealed record DrawDot(Point2 At, Ink Ink, string? Owner = null, string? Pin = null) : DrawItem(Ink, Owner);
@@ -49,7 +50,7 @@ public static class SchematicDrawing
             }
             foreach (var port in nets.Ports(s))
             {
-                foreach (var l in port.Lines) items.Add(new DrawLine(l.A, l.B, Ink.Port, s.Reference));
+                foreach (var l in port.Lines) items.Add(new DrawLine(l.A, l.B, Ink.Port, s.Reference, port.Pin.Pin));
                 if (port.Kind == PortKind.Power) items.Add(new DrawText(port.LabelAt, port.Label, Ink.PortLabel, port.Align, s.Reference));
             }
         }

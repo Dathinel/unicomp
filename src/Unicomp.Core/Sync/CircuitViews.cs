@@ -127,6 +127,19 @@ public sealed class CircuitViews(ComponentCatalog catalog, Assembly assembly)
         Layout.Wires.RemoveAll(w => w.CircuitWireId == circuitWireId);
     });
 
+    /// <summary>Desde el esquema, sobre el símbolo de masa o alimentación de un pin: lo suelta de su red (sus cables lógicos y los 3D que nacieron de ellos) y deja unidos entre sí los pines que colgaban de él.</summary>
+    public void DetachPin(PinRef pin) => Edit($"desconectar {pin}", false, () =>
+    {
+        KeepSchematic();
+        var wires = Circuit.Wires.Where(w => w.A == pin || w.B == pin).ToList();
+        var ids = wires.Select(w => w.Id).ToHashSet();
+        var others = wires.Select(w => w.A == pin ? w.B : w.A).Distinct().ToList();
+        Circuit.Wires.RemoveAll(w => ids.Contains(w.Id));
+        Layout.Wires.RemoveAll(w => w.CircuitWireId is { } id && ids.Contains(id));
+        for (var i = 1; i < others.Count; i++)
+            if (!Circuit.Connected(others[0], others[i])) Circuit.Connect(others[0], others[i]);
+    });
+
     /// <summary>Abre o cierra un interruptor o pulsador.</summary>
     public void SetClosed(string reference, bool closed) => Edit(closed ? $"cerrar {reference}" : $"abrir {reference}", false, () => Replace(reference, c => c with { Closed = closed }));
 

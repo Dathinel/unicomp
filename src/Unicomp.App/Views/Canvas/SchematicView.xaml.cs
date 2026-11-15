@@ -193,7 +193,9 @@ internal sealed partial class SchematicView : UserControl, IEditorView
                     break;
                 case DrawLine l:
                     if (l.Ink == Ink.Flag && !showWires) break;
-                    AddLine(ToPx(l.A), ToPx(l.B), l.Ink == Ink.Flag ? netBrush : selected ? accent : ink, 1.5);
+                    // El símbolo de masa o alimentación elegido se ve en acento: es lo que Supr va a soltar.
+                    bool port = l.Pin is not null && _session.SelectedPort is { } sp && sp.Component == l.Owner && sp.Pin == l.Pin;
+                    AddLine(ToPx(l.A), ToPx(l.B), l.Ink == Ink.Flag ? netBrush : selected || port ? accent : ink, 1.5);
                     break;
                 case DrawDot { Ink: Ink.Junction } d:
                     if (showWires) AddDot(ToPx(d.At), 7, wireBrush);

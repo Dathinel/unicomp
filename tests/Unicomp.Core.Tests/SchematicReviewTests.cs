@@ -140,6 +140,30 @@ public class SchematicReviewTests
     }
 
     [Fact]
+    public void Delete_on_the_ground_symbol_of_the_hub_pin_detaches_that_pin_and_keeps_the_rest_of_the_net_together()
+    {
+        var editor = new EditorSession(TestCatalog.Create());
+        var views = editor.Views;
+        var v = views.AddComponent("fuente_dc");
+        var parts = new[] { views.AddComponent("resistencia_330"), views.AddComponent("resistencia_330"), views.AddComponent("resistencia_330") };
+        // En estrella desde el pin de la fuente, como llegan las redes del 3D.
+        foreach (var r in parts) views.Connect(P(v, "-"), P(r, "2"));
+        var nets = new SchematicNets(views.Circuit, views.Catalog);
+        var glyph = nets.Ports(views.Schematic.SymbolOf(v)!).Single(p => p.Pin == P(v, "-")).Bounds;
+        var at = new Point2((glyph.Min.X + glyph.Max.X) / 2, (glyph.Min.Y + glyph.Max.Y) / 2);
+        var s = editor.Schematic;
+        s.Press(at);
+        s.Release(at);
+        Assert.Equal(P(v, "-"), s.SelectedPort);
+        Assert.True(s.DeleteSelected());
+        Assert.DoesNotContain(views.Circuit.Wires, w => w.A == P(v, "-") || w.B == P(v, "-"));
+        Assert.True(views.Circuit.Connected(P(parts[0], "2"), P(parts[1], "2")));
+        Assert.True(views.Circuit.Connected(P(parts[0], "2"), P(parts[2], "2")));
+        views.Undo();
+        Assert.Equal(3, views.Circuit.Wires.Count(w => w.A == P(v, "-") || w.B == P(v, "-")));
+    }
+
+    [Fact]
     public void Undo_and_redo_of_a_3d_edit_leave_the_schematic_laid_out_as_before()
     {
         var views = new CircuitViews(StudentTestSupport.ExportedCatalog());

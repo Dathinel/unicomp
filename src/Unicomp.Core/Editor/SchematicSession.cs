@@ -16,6 +16,7 @@ public sealed class SchematicSession(EditorSession editor)
     private string? _selectedReference;
     private List<string> _selection = [];
     private string? _selectedWire;
+    private PinRef? _selectedPort;
     private string? _dragReference;
     private int _dragUnit;
     private int _selectedUnit;
@@ -38,6 +39,8 @@ public sealed class SchematicSession(EditorSession editor)
     /// <summary>Todos los símbolos seleccionados; SelectedReference es el principal (el último elegido).</summary>
     public IReadOnlyList<string> Selection => _selection.Where(r => Views.Schematic.SymbolOf(r) is not null).ToList();
     public string? SelectedWire => _selectedWire is { } w && Views.Circuit.Wires.Any(x => x.Id == w) ? w : null;
+    /// <summary>Pin cuyo símbolo de masa o alimentación está elegido: Supr lo suelta de su red.</summary>
+    public PinRef? SelectedPort => _selectedPort is { } p && SelectedWire is not null && Views.Circuit.Wires.Any(w => w.A == p || w.B == p) ? p : null;
     public string? EditingReference => _editingReference is { } r && Views.Schematic.SymbolOf(r) is not null ? r : null;
     /// <summary>Rectángulo de selección en curso (esquinas mínima y máxima), o null.</summary>
     public (Point2 Min, Point2 Max)? Rectangle => Drag == SchematicDrag.Rectangle ? Box(_grab, Cursor) : null;
@@ -124,21 +127,28 @@ public sealed class SchematicSession(EditorSession editor)
         return -1;
     }
 
-    /// <summary>Cable bajo g: uno dibujado o, sobre un símbolo de masa o alimentación, la conexión de ese pin a su red.</summary>
-    public string? WireAt(Point2 g)
+    /// <summary>Cable bajo g: uno dibujado o, sobre un símbolo de masa o alimentación, uno de los de ese pin (el que tiñe su red; Supr actúa sobre el pin, <see cref="SelectedPort"/>).</summary>
+    public string? WireAt(Point2 g) => DrawnWireAt(g) ?? (PortAt(g) is { } pin ? Views.Circuit.Wires.FirstOrDefault(w => w.A == pin || w.B == pin)?.Id : null);
+
+    private string? DrawnWireAt(Point2 g)
     {
         foreach (var w in Views.Schematic.Wires)
             foreach (var s in w.Drawn())
                 if (DistanceToSegment(g, s.A, s.B) < 0.3f) return w.WireId;
-        var nets = Shapes;
-        foreach (var port in Views.Schematic.Symbols.SelectMany(nets.Ports))
-            if (g.X >= port.Bounds.Min.X - 0.2f && g.X <= port.Bounds.Max.X + 0.2f && g.Y >= port.Bounds.Min.Y - 0.2f && g.Y <= port.Bounds.Max.Y + 0.2f)
-                return Views.Circuit.Wires.FirstOrDefault(w => w.A == port.Pin || w.B == port.Pin)?.Id;
         return null;
     }
 
-    /// <summary>Pin bajo g para la punta del multímetro: el propio pin o un extremo del cable.</summary>
-    public PinRef? ProbeAt(Point2 g) => PinAt(g) ?? (WireAt(g) is { } id ? Views.Circuit.Wires.First(w => w.Id == id).A : null);
+    /// <summary>Pin cuyo símbolo de masa o alimentación está bajo g.</summary>
+    private PinRef? PortAt(Point2 g)
+    {
+        var nets = Shapes;
+        foreach (var port in Views.Schematic.Symbols.SelectMany(nets.Ports))
+            if (g.X >= port.Bounds.Min.X - 0.2f && g.X <= port.Bounds.Max.X + 0.2f && g.Y >= port.Bounds.Min.Y - 0.2f && g.Y <= port.Bounds.Max.Y + 0.2f) return port.Pin;
+        return null;
+    }
+
+    /// <summary>Pin bajo g para la punta del multímetro: el propio pin, un extremo del cable o el pin del símbolo de masa o alimentación.</summary>
+    public PinRef? ProbeAt(Point2 g) => PinAt(g) ?? (DrawnWireAt(g) is { } id ? Views.Circuit.Wires.First(w => w.Id == id).A : PortAt(g));
 
     /// <summary>Botón izquierdo pulsado en g: con extend (Ctrl) añade o quita el símbolo de la selección; si no, empieza a arrastrar un vértice, un cable desde un pin, un símbolo o un rectángulo de selección. Devuelve el aviso para la barra de estado.</summary>
     public string? Press(Point2 g, bool extend = false)
@@ -186,10 +196,10 @@ public sealed class SchematicSession(EditorSession editor)
             return null;
         }
         Select(null);
-        SetWire(WireAt(g));
+        SetWire(WireAt(g), DrawnWireAt(g) is null ? PortAt(g) : null);
         _grab = g;
         Drag = _selectedWire is null ? SchematicDrag.Rectangle : SchematicDrag.None;
-        return null;
+        return SelectedPort is { } port ? $"Conexión de {port} a su red: Supr la quita y deja unidos los demás pines." : null;
     }
 
     /// <summary>Ratón movido con el botón pulsado. Devuelve si hay que repintar.</summary>
@@ -257,7 +267,7 @@ public sealed class SchematicSession(EditorSession editor)
         var under = UnitAt(g);
         _selectedUnit = under?.Unit ?? 0;
         Select(under?.Reference);
-        SetWire(_selectedReference is null ? WireAt(g) : null);
+        SetWire(_selectedReference is null ? WireAt(g) : null, _selectedReference is null && DrawnWireAt(g) is null ? PortAt(g) : null);
     }
 
     /// <summary>Ctrl+clic: el símbolo bajo g entra en la selección o sale de ella.</summary>
@@ -297,9 +307,10 @@ public sealed class SchematicSession(EditorSession editor)
     }
 
     // El cable elegido tiñe su red también en el 3D: ese cambio no pasa por Views, así que se avisa al editor.
-    private void SetWire(string? wireId)
+    private void SetWire(string? wireId, PinRef? port = null)
     {
-        if (wireId == _selectedWire) return;
+        if (wireId == _selectedWire && port == _selectedPort) return;
+        _selectedPort = port;
         _selectedWire = wireId;
         editor.Touch();
     }
@@ -319,7 +330,7 @@ public sealed class SchematicSession(EditorSession editor)
     {
         Cancel();
         Select(null);
-        (_selectedWire, _editingReference, DragOffset, Cursor) = (null, null, default, default);
+        (_selectedWire, _selectedPort, _editingReference, DragOffset, Cursor) = (null, null, null, default, default);
     }
 
     private int SelectedUnit => SelectedReference is { } r && Views.Schematic.SymbolOf(r, _selectedUnit) is not null ? _selectedUnit : 0;
@@ -408,6 +419,7 @@ public sealed class SchematicSession(EditorSession editor)
     {
         var selection = Selection;
         if (selection.Count > 0) Views.RemoveComponents(selection, fromSchematic: true);
+        else if (SelectedPort is { } port) Views.DetachPin(port);
         else if (SelectedWire is { } wire) Views.Disconnect(wire, fromSchematic: true);
         else return false;
         Select(null);
