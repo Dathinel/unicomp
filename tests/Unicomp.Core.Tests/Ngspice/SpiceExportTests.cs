@@ -166,6 +166,17 @@ public class SpiceExportTests
     }
 
     [Fact]
+    public void Una_senal_de_archivo_sin_puntos_sale_como_continua_de_0_V_y_no_como_un_PWL_vacio()
+    {
+        // El motor la simula a 0 V; «PWL()» hace que ngspice rechace el deck entero.
+        var c = Montar(["V1 Bateria_9V_clip 5", "R1 Resistencia_1k"], "V1.VCC R1.1", "R1.2 V1.GND");
+        c.Components[0] = c.Components[0] with { Signal = new SignalSpec(SignalShape.File, Table: "t v\n") };
+        string[] lines = Lines(SpiceExporter.Export(c, Catalog));
+        Assert.Contains("V1 V1_VCC 0 DC 0", lines);
+        Assert.DoesNotContain(lines, l => l.Contains("PWL", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void Diodo_zener_MOSFET_bobina_interruptor_y_reguladores_tienen_su_linea_y_el_rele_queda_sin_modelo()
     {
         var c = Montar(["V1 Bateria_9V_clip 12", "D1 diodo", "DZ1 zener_5v1", "M1 nmos", "L1 bobina_1H", "S1 interruptor", "U1 ldo_7805", "U2 buck", "K1 rele", "R1 Resistencia_1k"],

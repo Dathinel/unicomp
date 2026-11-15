@@ -228,6 +228,8 @@ public static partial class SpiceExporter
             case Sine s: return $"SIN({F(s.Offset)} {F(s.Amplitude)} {F(s.Frequency)} {F(s.Delay)} 0 {F(s.PhaseDegrees)})";
             // ngspice cambia un flanco de 0 s por el paso de impresión (1 ns lo deja vertical) y un ancho de 0 s por el tiempo final (1 ps lo deja en nada: la triangular).
             case Pulse p: return $"PULSE({F(p.Low)} {F(p.High)} {F(p.Delay)} {F(Math.Max(p.Rise, 1e-9))} {F(Math.Max(p.Fall, 1e-9))} {F(Math.Max(p.Width, 1e-12))} {F(p.Period)})";
+            // Sin puntos el motor da 0 V y ngspice rechaza un PWL vacío.
+            case Piecewise { Points.Count: 0 }: return "DC 0";
             case Piecewise pw:
                 var sb = new StringBuilder("PWL(");
                 for (int i = 0; i < pw.Points.Count; i++)
