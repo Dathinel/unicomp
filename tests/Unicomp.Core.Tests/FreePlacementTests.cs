@@ -51,7 +51,9 @@ public class FreePlacementTests
         var p = s.Views.Layout.PlacementOf(u)!;
         Assert.Null(p.Anchor);
         AssertCenter(s.Views, u, -0.15f, 0.02f);
-        Assert.Equal(0, Box(s.Views, u).Min.Y, 6);
+        // Apoya en la mesa, como las placas, no a la altura de su superficie.
+        Assert.Equal(-Breadboard.SurfaceHeight, Box(s.Views, u).Min.Y, 6);
+        Assert.Equal(s.Board.Boards[0].Bounds.Min.Y, Box(s.Views, u).Min.Y, 6);
         Assert.Equal($"colocar {u}", s.Views.History.UndoLabel);
         Assert.Empty(s.Unplaced);
         Assert.Equal(EditorMode.Select, s.Mode);

@@ -107,11 +107,11 @@ public static class AutoPlace3D
             if (Free(x, 0)) return OnTable(definition, reference, x, 0, rotationDegrees);
     }
 
-    /// <summary>Suelta en la mesa (sin clavar): la caja de la pieza centrada en (x, z), con ese giro (cualquiera) y apoyada por su punto más bajo.</summary>
+    /// <summary>Suelta en la mesa (sin clavar): la caja de la pieza centrada en (x, z), con ese giro (cualquiera) y apoyada por su punto más bajo en la mesa, que es donde apoyan las placas: y = 0 es su superficie y la mesa queda <see cref="Breadboard.SurfaceHeight"/> más abajo.</summary>
     public static Placement OnTable(ComponentDefinition definition, string reference, float x, float z, float rotationDegrees)
     {
         ArgumentNullException.ThrowIfNull(definition);
-        var origin = new Placement(reference, new Vector3(0, -(definition.Bounds?.Min.Y ?? 0), 0), ((rotationDegrees % 360) + 360) % 360);
+        var origin = new Placement(reference, new Vector3(0, -Breadboard.SurfaceHeight - (definition.Bounds?.Min.Y ?? 0), 0), ((rotationDegrees % 360) + 360) % 360);
         var center = CenterOf(definition, origin);
         return origin with { Position = new Vector3(x - center.X, origin.Position.Y, z - center.Z) };
     }
