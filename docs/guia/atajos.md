@@ -16,7 +16,7 @@ Cada menú muestra su tecla junto a la acción y los botones la llevan en su pis
 | Informe… | Ctrl+I |
 | Preferencias… | Ctrl+, |
 
-Sin tecla de fábrica: Exportar PNG del montaje…, Exportar SVG del esquema…, Exportar materiales CSV…, Copiar materiales como tabla, Exportar medidas CSV…, Exportar osciloscopio CSV…, Salir.
+Sin tecla de fábrica: Exportar PNG del montaje…, Exportar SVG del esquema…, Exportar PNG del esquema…, Exportar materiales CSV…, Copiar materiales como tabla, Exportar medidas CSV…, Exportar osciloscopio CSV…, Salir.
 
 ## Edición
 
@@ -33,11 +33,12 @@ Sin tecla de fábrica: Exportar PNG del montaje…, Exportar SVG del esquema…,
 | Rotar | R |
 | Voltear | V |
 | Ordenar | Ctrl+L |
+| Ordenar todo el esquema | Ctrl+Mayús+L |
 | Cambiar valor… | Intro |
 | Mover la selección | ←, →, ↑, ↓ |
 | Mover la selección a saltos | Mayús+←, Mayús+→, Mayús+↑, Mayús+↓ |
 
-Sin tecla de fábrica: Ficha del componente…, Ver en esquema, Ver en montaje, Cable en arco, Cable en puente, Cable recto, Enderezar el cable.
+Sin tecla de fábrica: Caja del módulo completa o compacta, Ficha del componente…, Ver en esquema, Ver en montaje, Cable en arco, Cable en puente, Cable recto, Enderezar el cable.
 
 ## Herramientas
 
@@ -71,7 +72,7 @@ Sin tecla de fábrica: Ficha del componente…, Ver en esquema, Ver en montaje, 
 | Presentación | Ctrl+Mayús+P |
 | Buscar en el catálogo | Ctrl+F |
 
-Sin tecla de fábrica: Capa de cables, Capa de etiquetas, Capa de avisos, Capa de marcadores de guía, Escala 90 %, Escala 100 %, Escala 110 %, Escala 125 %.
+Sin tecla de fábrica: Capa de cables, Capa de etiquetas, Capa de avisos, Capa de marcadores de guía, Capa de tensiones y corrientes, Escala 90 %, Escala 100 %, Escala 110 %, Escala 125 %.
 
 ## Simular
 

@@ -96,6 +96,8 @@ public sealed class AppSettings
     public const string LayerLabels = "etiquetas";
     public const string LayerWarnings = "avisos";
     public const string LayerGuide = "guia";
+    /// <summary>Tensión de cada red y corriente de cada pieza sobre el esquema mientras se simula.</summary>
+    public const string LayerLive = "simulacion";
 
     /// <summary>La capa se ve (de fábrica, todas).</summary>
     public bool LayerVisible(string layer) => !Layers.TryGetValue(layer, out bool visible) || visible;

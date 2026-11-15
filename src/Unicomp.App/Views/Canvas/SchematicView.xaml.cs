@@ -47,13 +47,20 @@ internal sealed partial class SchematicView : UserControl, IEditorView
         var views = _session.Views;
         float minX = float.MaxValue, minY = float.MaxValue, maxX = float.MinValue, maxY = float.MinValue;
         void Include(Point2 p) => (minX, minY, maxX, maxY) = (MathF.Min(minX, p.X), MathF.Min(minY, p.Y), MathF.Max(maxX, p.X), MathF.Max(maxY, p.Y));
-        foreach (var s in views.Schematic.Symbols)
+        // Todo lo que se pinta: símbolos, masas y alimentaciones, cables, etiquetas de red y rótulos.
+        foreach (var item in SchematicDrawing.Build(views.Circuit, views.Schematic, views.Catalog))
         {
-            var (a, b) = SymbolShapes.Of(views.Catalog.Get(views.Circuit.Component(s.Reference).DefinitionId)).Bounds(s);
-            Include(a);
-            Include(b);
+            switch (item)
+            {
+                case DrawLine l: Include(l.A); Include(l.B); break;
+                case DrawDot d: Include(d.At); break;
+                case DrawText t:
+                    float width = SymbolShape.CharWidth * t.Text.Length;
+                    Include(new Point2(t.At.X - (t.Align < 0 ? width : t.Align == 0 ? width / 2 : 0), t.At.Y - 0.5f));
+                    Include(new Point2(t.At.X + (t.Align > 0 ? width : t.Align == 0 ? width / 2 : 0), t.At.Y));
+                    break;
+            }
         }
-        foreach (var p in views.Schematic.Wires.SelectMany(w => w.Points)) Include(p);
         if (minX > maxX) (minX, minY, maxX, maxY) = (0, 0, 0, 0);
         var (zoom, panX, panY) = SchematicFit.Compute(minX, minY, maxX, maxY, (float)ActualWidth, (float)ActualHeight);
         _zoom = zoom;
@@ -106,11 +113,40 @@ internal sealed partial class SchematicView : UserControl, IEditorView
     /// <summary>Pines que la guía pide conectar: se rodean en magenta.</summary>
     public IReadOnlyList<PinRef> HighlightPins { get; set; } = [];
 
+    private long _liveDrawn;
+
+    /// <summary>Con la simulación en marcha y la capa de tensiones y corrientes visible, repinta el esquema unas diez veces por segundo.</summary>
+    public void RedrawLive()
+    {
+        if (Visibility != Visibility.Visible || _services is not { } services || !services.Session.Live.Running || !services.Settings.Current.LayerVisible(AppSettings.LayerLive)) return;
+        if (Environment.TickCount64 - _liveDrawn < LiveReadout.Interval.TotalMilliseconds) return;
+        Redraw();
+    }
+
+    /// <summary>PNG del esquema entero encuadrado en el visor, a <paramref name="scale"/> veces su tamaño en pantalla; null si el esquema no está a la vista.</summary>
+    public async Task<byte[]?> CapturePngAsync(double scale)
+    {
+        if (_session is null || Visibility != Visibility.Visible || ActualWidth <= 0 || ActualHeight <= 0) return null;
+        var (zoom, pan) = (_zoom, _pan);
+        Fit();
+        Root.UpdateLayout();
+        var bitmap = new Microsoft.UI.Xaml.Media.Imaging.RenderTargetBitmap();
+        await bitmap.RenderAsync(Root, (int)(ActualWidth * scale), (int)(ActualHeight * scale));
+        var pixels = await bitmap.GetPixelsAsync();
+        using var reader = Windows.Storage.Streams.DataReader.FromBuffer(pixels);
+        byte[] bgra = new byte[pixels.Length];
+        reader.ReadBytes(bgra);
+        (_zoom, _pan) = (zoom, pan);
+        Redraw();
+        return await PngImage.EncodeAsync(bgra, bitmap.PixelWidth, bitmap.PixelHeight, Windows.Graphics.Imaging.BitmapAlphaMode.Premultiplied);
+    }
+
     public void Redraw()
     {
         if (Visibility != Visibility.Visible) return;
         Surface.Children.Clear();
         if (_session is null) return;
+        _liveDrawn = Environment.TickCount64;
         var views = _session.Views;
         bool presentation = _services?.Settings.Current.Presentation == true;
         _strokeScale = presentation ? 2 : 1;
@@ -121,6 +157,7 @@ internal sealed partial class SchematicView : UserControl, IEditorView
         var pinBrush = ThemeResources.Brush("SchematicPinBrush");
         var wireBrush = ThemeResources.Brush("SchematicWireBrush");
         var netBrush = ThemeResources.Brush("NetHighlightBrush");
+        var liveBrush = ThemeResources.Brush("AccentBrush");
         double micro = ThemeResources.Size("MicroFontSize"), caption = ThemeResources.Size("CaptionFontSize"), body = ThemeResources.Size("BodyFontSize");
         var selection = _session.Selection;
         var settings = _services?.Settings.Current;
@@ -128,52 +165,68 @@ internal sealed partial class SchematicView : UserControl, IEditorView
         bool showWires = settings?.LayerVisible(AppSettings.LayerWires) != false;
         bool showWarnings = settings?.LayerVisible(AppSettings.LayerWarnings) != false;
         bool showGuide = settings?.LayerVisible(AppSettings.LayerGuide) != false;
+        bool showLive = settings?.LayerVisible(AppSettings.LayerLive) != false;
         var net = _services?.Session.HighlightedNet() ?? new HashSet<PinRef>();
-        foreach (var s in views.Schematic.Symbols)
+        var logical = views.Circuit.Wires.ToDictionary(w => w.Id, w => w.A);
+        // El esquema tal como queda con el arrastre en curso; lo mismo que exporta el SVG (símbolos, masas y alimentaciones, uniones, etiquetas de red) más, con la simulación, tensiones y corrientes.
+        var preview = _session.Preview();
+        foreach (var item in SchematicDrawing.Build(views.Circuit, preview, views.Catalog, showLive ? _services?.Session.Live.Snapshot : null))
         {
-            var c = views.Circuit.Component(s.Reference);
-            var def = views.Catalog.Get(c.DefinitionId);
-            var shape = SymbolShapes.Of(def);
-            var placed = _session.Placed(s);
-            var stroke = selection.Contains(s.Reference) ? accent : ink;
-            foreach (var l in shape.Lines) AddLine(ToPx(placed.ToWorld(l.A)), ToPx(placed.ToWorld(l.B)), stroke, 1.5);
-            if (showWarnings && Warned.Contains(s.Reference))
+            bool selected = item.Owner is { } owner && selection.Contains(owner);
+            switch (item)
             {
-                var (min, max) = shape.Bounds(placed);
+                case DrawLine { Ink: Ink.Wire } l:
+                    if (!showWires) break;
+                    bool chosen = l.Owner == _session.SelectedWire;
+                    // El cable seleccionado va en acento y los demás de su red en NetHighlight, igual que sus tubos en el 3D.
+                    bool highlighted = !chosen && l.Owner is { } id && logical.TryGetValue(id, out var pin) && net.Contains(pin);
+                    AddLine(ToPx(l.A), ToPx(l.B), chosen ? accent : highlighted ? netBrush : wireBrush, highlighted ? 3 : 2);
+                    break;
+                case DrawLine l:
+                    if (l.Ink == Ink.Flag && !showWires) break;
+                    AddLine(ToPx(l.A), ToPx(l.B), l.Ink == Ink.Flag ? netBrush : selected ? accent : ink, 1.5);
+                    break;
+                case DrawDot { Ink: Ink.Junction } d:
+                    if (showWires) AddDot(ToPx(d.At), 7, wireBrush);
+                    break;
+                case DrawDot d:
+                    var e = ToPx(d.At);
+                    AddDot(e, 6, pinBrush);
+                    if (showGuide && d.Owner is not null && d.Pin is not null && HighlightPins.Contains(new PinRef(d.Owner, d.Pin)))
+                    {
+                        var ring = new Ellipse { Width = 14, Height = 14, Stroke = guideBrush, StrokeThickness = 2 };
+                        XamlCanvas.SetLeft(ring, e.X - 7);
+                        XamlCanvas.SetTop(ring, e.Y - 7);
+                        Surface.Children.Add(ring);
+                    }
+                    break;
+                case DrawText t:
+                    if ((t.Ink is Ink.Reference or Ink.Value && !showLabels) || (t.Ink == Ink.Flag && !showWires)) break;
+                    var align = t.Align > 0 ? TextAlignment.Left : t.Align < 0 ? TextAlignment.Right : TextAlignment.Center;
+                    var (size, brush) = t.Ink switch
+                    {
+                        Ink.Reference => (body, selected ? accent : ink),
+                        Ink.Value or Ink.PortLabel => (caption, ink),
+                        Ink.Flag => (caption, netBrush),
+                        Ink.Live => (micro, liveBrush),
+                        _ => (micro, ink),
+                    };
+                    AddText(ToPx(t.At), t.Text, size, brush, align, bold: t.Ink == Ink.Reference);
+                    break;
+            }
+        }
+        if (showWarnings && Warned.Count > 0)
+        {
+            var nets = new SchematicNets(views.Circuit, views.Catalog);
+            foreach (var s in preview.Symbols.Where(s => Warned.Contains(s.Reference)))
+            {
+                var (min, max) = nets.Shape(s).Bounds(s);
                 var (a, b) = (ToPx(min), ToPx(max));
                 var box = new Rectangle { Width = b.X - a.X + 8, Height = b.Y - a.Y + 8, Stroke = ThemeResources.Brush("WarningErrorBrush"), StrokeThickness = 1.5 };
                 XamlCanvas.SetLeft(box, a.X - 4);
                 XamlCanvas.SetTop(box, a.Y - 4);
                 Surface.Children.Add(box);
             }
-            foreach (var p in shape.Pins)
-            {
-                var end = placed.ToWorld(p.End);
-                var e = ToPx(end);
-                var dot = new Ellipse { Width = 6, Height = 6, Fill = pinBrush };
-                XamlCanvas.SetLeft(dot, e.X - 3);
-                XamlCanvas.SetTop(dot, e.Y - 3);
-                Surface.Children.Add(dot);
-                if (showGuide && HighlightPins.Contains(new PinRef(s.Reference, p.Name)))
-                {
-                    var ring = new Ellipse { Width = 14, Height = 14, Stroke = guideBrush, StrokeThickness = 2 };
-                    XamlCanvas.SetLeft(ring, e.X - 7);
-                    XamlCanvas.SetTop(ring, e.Y - 7);
-                    Surface.Children.Add(ring);
-                }
-                if (p.Label is not null)
-                {
-                    // El rótulo va hacia dentro del cuerpo (módulos) o hacia fuera (fuente).
-                    var toRight = (end.X < placed.Position.X) != p.LabelOutside;
-                    AddText(ToPx(new Point2(end.X + (toRight ? 0.6f : -0.6f), end.Y)), p.Label, micro, ink, toRight ? TextAlignment.Left : TextAlignment.Right);
-                }
-            }
-            if (!showLabels) continue;
-            var label = ToPx(_session.LabelPosition(placed, shape.LabelAnchor));
-            var align = def.Symbol.Kind == Core.Catalog.SymbolKind.Source ? TextAlignment.Left : TextAlignment.Center;
-            AddText(label, s.Reference, body, stroke, align, bold: true);
-            var value = SymbolShapes.ValueText(def, c.Value);
-            if (value.Length > 0) AddText(new Point(label.X, label.Y + 14), value, caption, ink, align);
         }
         // Conexiones del montaje sin cable dibujado (ratsnest): recta discontinua de pin a pin.
         foreach (var w in showWires ? views.PendingConnections() : [])
@@ -181,26 +234,28 @@ internal sealed partial class SchematicView : UserControl, IEditorView
             var (a, b) = (ToPx(_session.PinEnd(w.A)), ToPx(_session.PinEnd(w.B)));
             Surface.Children.Add(new Line { X1 = a.X, Y1 = a.Y, X2 = b.X, Y2 = b.Y, Stroke = net.Contains(w.A) ? netBrush : wireBrush, StrokeThickness = _strokeScale, StrokeDashArray = new DoubleCollection { 4, 3 } });
         }
-        var logical = views.Circuit.Wires.ToDictionary(w => w.Id, w => w.A);
-        foreach (var w in showWires ? views.Schematic.Wires : [])
-        {
-            var selected = w.WireId == _session.SelectedWire;
-            // El cable seleccionado va en acento y los demás de su red en NetHighlight, igual que sus tubos en el 3D.
-            var highlighted = !selected && logical.TryGetValue(w.WireId, out var pin) && net.Contains(pin);
-            var line = new Polyline { Stroke = selected ? accent : highlighted ? netBrush : wireBrush, StrokeThickness = (highlighted ? 3 : 2) * _strokeScale };
-            foreach (var p in _session.Points(w)) line.Points.Add(ToPx(p));
-            Surface.Children.Add(line);
-            if (!selected) continue;
-            // Los vértices interiores del cable seleccionado se pueden arrastrar.
-            for (var i = 1; i < w.Points.Count - 1; i++)
+        // Los vértices interiores del cable seleccionado se pueden arrastrar.
+        if (showWires && preview.Wires.FirstOrDefault(w => w.WireId == _session.SelectedWire) is { } wire)
+            for (var i = 1; i < wire.Points.Count - 1; i++)
             {
-                var v = ToPx(w.Points[i]);
+                var v = ToPx(wire.Points[i]);
                 var handle = new Rectangle { Width = 7, Height = 7, Fill = accent };
                 XamlCanvas.SetLeft(handle, v.X - 3.5);
                 XamlCanvas.SetTop(handle, v.Y - 3.5);
                 Surface.Children.Add(handle);
             }
-        }
+        // Puntas del multímetro puestas sobre un pin (desde aquí o desde el 3D).
+        if (_services?.Session is { Mode: EditorMode.Measure } measuring)
+            foreach (var (probe, key, sign) in new[] { (measuring.ProbeA, "ProbePlusBrush", "+"), (measuring.ProbeB, "ProbeMinusBrush", "−") })
+            {
+                if (probe?.Pin is not { } probed || views.Schematic.SymbolOf(probed.Component) is null) continue;
+                var at = ToPx(_session.PinEnd(probed));
+                var ring = new Ellipse { Width = 16, Height = 16, Stroke = ThemeResources.Brush(key), StrokeThickness = 3 };
+                XamlCanvas.SetLeft(ring, at.X - 8);
+                XamlCanvas.SetTop(ring, at.Y - 8);
+                Surface.Children.Add(ring);
+                AddText(new Point(at.X + 14, at.Y - 10), sign, body, accent, TextAlignment.Left, bold: true);
+            }
         if (_session.Drag == SchematicDrag.Wire && _session.WireFrom is { } from && views.Schematic.SymbolOf(from.Component) is not null)
             AddLine(ToPx(_session.PinEnd(from)), ToPx(_session.Cursor), accent, 1.5);
         if (_session.Rectangle is { } rect)
@@ -211,6 +266,14 @@ internal sealed partial class SchematicView : UserControl, IEditorView
             XamlCanvas.SetTop(box, a.Y);
             Surface.Children.Add(box);
         }
+    }
+
+    private void AddDot(Point at, double size, Brush fill)
+    {
+        var dot = new Ellipse { Width = size, Height = size, Fill = fill };
+        XamlCanvas.SetLeft(dot, at.X - size / 2);
+        XamlCanvas.SetTop(dot, at.Y - size / 2);
+        Surface.Children.Add(dot);
     }
 
     private void AddLine(Point a, Point b, Brush stroke, double width) =>
@@ -309,7 +372,7 @@ internal sealed partial class SchematicView : UserControl, IEditorView
         if (_session is null || _session.BeginEditValue(ToGrid(e.GetPosition(Root))) is not { } text) return;
         var views = _session.Views;
         var reference = _session.EditingReference!;
-        var at = ToPx(views.Schematic.SymbolOf(reference)!.LabelAt(SymbolShapes.Of(views.Catalog.Get(views.Circuit.Component(reference).DefinitionId)).LabelAnchor));
+        var at = ToPx(_session.LabelPosition(views.Schematic.SymbolOf(reference)!));
         ValueBox.Text = text;
         ValueBox.Margin = new Thickness(Math.Max(0, at.X - 45), Math.Max(0, at.Y + 4), 0, 0);
         ValueBox.Visibility = Visibility.Visible;

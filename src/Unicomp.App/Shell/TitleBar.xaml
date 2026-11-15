@@ -36,6 +36,7 @@
                 <MenuFlyoutSubItem Text="Exportar">
                     <MenuFlyoutItem Text="PNG del montaje…" Tag="file.exportPng" Click="OnActionClick" />
                     <MenuFlyoutItem Text="SVG del esquema…" Tag="file.exportSvg" Click="OnActionClick" />
+                    <MenuFlyoutItem Text="PNG del esquema…" Tag="file.exportSchematicPng" Click="OnActionClick" />
                     <MenuFlyoutItem Text="Materiales CSV…" Tag="file.exportBom" Click="OnActionClick" />
                     <MenuFlyoutItem Text="Copiar materiales como tabla" Tag="file.copyBom" Click="OnActionClick" />
                     <MenuFlyoutItem Text="Medidas CSV…" Tag="file.exportMeasurements" Click="OnActionClick" />
@@ -61,6 +62,8 @@
                 <MenuFlyoutItem Text="Rotar" Tag="edit.rotate" Click="OnActionClick" />
                 <MenuFlyoutItem Text="Voltear" Tag="edit.flip" Click="OnActionClick" />
                 <MenuFlyoutItem Text="Ordenar" Tag="edit.arrange" Click="OnActionClick" />
+                <MenuFlyoutItem Text="Ordenar todo el esquema" Tag="edit.relayout" Click="OnActionClick" />
+                <MenuFlyoutItem Text="Caja del módulo completa o compacta" Tag="edit.allPins" Click="OnActionClick" />
                 <MenuFlyoutItem Text="Cambiar valor…" Tag="edit.editValue" Click="OnActionClick" />
                 <MenuFlyoutItem Text="Ficha del componente…" Tag="edit.sheet" Click="OnActionClick" />
             </MenuBarItem>
@@ -82,6 +85,7 @@
                     <MenuFlyoutItem Text="Etiquetas" Tag="view.layerLabels" Click="OnActionClick" />
                     <MenuFlyoutItem Text="Avisos" Tag="view.layerWarnings" Click="OnActionClick" />
                     <MenuFlyoutItem Text="Marcadores de guía" Tag="view.layerGuide" Click="OnActionClick" />
+                    <MenuFlyoutItem Text="Tensiones y corrientes" Tag="view.layerLive" Click="OnActionClick" />
                 </MenuFlyoutSubItem>
                 <MenuFlyoutSeparator />
                 <MenuFlyoutItem Text="Catálogo" Tag="view.catalog" Click="OnActionClick" />

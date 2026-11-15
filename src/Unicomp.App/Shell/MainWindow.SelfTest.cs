@@ -367,6 +367,14 @@ internal sealed partial class MainWindow
         await CaptureAsync("autoprueba-esquema-solapado.png");
         Invoke("edit.arrange");
         await CaptureAsync("autoprueba-esquema-ordenado.png");
+        // Exportar PNG del esquema: sale del lienzo (RenderTargetBitmap), al doble de su tamaño en pantalla.
+        byte[]? exported = await Canvas.Schematic.CapturePngAsync(2);
+        if (exported is not { Length: > 2000 })
+        {
+            throw new InvalidDataException($"Autoprueba: el PNG del esquema salió con {exported?.Length ?? 0} bytes.");
+        }
+
+        File.WriteAllBytes(Path.Combine(dist, "autoprueba-esquema-exportado.png"), exported);
         var (symbols, wires) = AutoLayoutSchematic.Overlaps(views.Circuit, views.Schematic, views.Catalog);
         bool othersKept = Kept(all: false);
         string label = views.History.UndoLabel ?? "";
@@ -379,7 +387,7 @@ internal sealed partial class MainWindow
             throw new InvalidDataException($"Autoprueba: Ordenar con {overlapping} símbolo solapado dejó {symbols.Count} símbolos y {wires.Count} cables solapados (paso «{label}»), cables ajenos intactos {othersKept}, deshecho {restored}.");
         }
 
-        return "ordenar: 1 símbolo solapado antes y 0 después; el cable ajeno conserva sus puntos; dos Deshacer lo devuelven; capturas autoprueba-esquema-solapado.png y autoprueba-esquema-ordenado.png\n";
+        return $"ordenar: 1 símbolo solapado antes y 0 después; el cable ajeno conserva sus puntos; dos Deshacer lo devuelven; capturas autoprueba-esquema-solapado.png y autoprueba-esquema-ordenado.png; PNG del esquema autoprueba-esquema-exportado.png ({exported.Length / 1024} KB)\n";
     }
 
     /// <summary>
