@@ -1,0 +1,633 @@
+# Diseño del CAD paramétrico de Unicomp (15-nov-2026)
+
+Amplía `diseno-mecanica.md`. Allí la mecánica solo modelaba láminas (perfil 2D más espesor) y perfiles, e importaba lo demás (pregunta 1, opción a). Daniel lo cambió el 15-nov: «esa parte idónea de modelado 3D creo que se podría profundizar más, al final es una gran parte de los proyectos. Hágalo con el mismo nivel de exigencia que Rodaje», y después: «todas las opciones tienen que ser a nivel profesional de pulido y capacidades». Este documento diseña un CAD paramétrico propio dentro de Unicomp, al nivel de SolidWorks o Fusion para estudiantes, sincronizado con la electrónica, más la biblioteca de piezas como paquetes descargables al estilo Rodaje. Es diseño, no código. Las rondas del §10 encajan con las M0–M5 de `diseno-mecanica.md`. Las fuentes van numeradas [Cn] al final, y lo marcado **(verificar)** se confirma en la ronda C0.
+
+La vara de medir es Rodaje: formato de paquete con manifiesto validado y nunca código (`formato-paquete.md`), índice firmado con ECDSA P-256 en un repositorio de catálogo (`descarga.md`, `build\firmar-indice.ps1`), instalación atómica que sobrevive a un apagón, atajos reasignables, un solo historial de deshacer, preferencias, temas, autoprueba de fondo y cifras medidas en `experimentos.md`.
+
+## 1. Decisiones (propuesta D-014)
+
+| # | Decisión | Por qué |
+|---|---|---|
+| 1 | **Kernel B-rep externo: Open CASCADE Technology (OCCT) 8.0.x**, cargado como DLL nativa por un envoltorio C propio (`unicomp_occt.dll`) con `LibraryImport`. Está en el instalador, no es un módulo opcional | Redondeo, chaflán, vaciado, barrido, recubrimiento, ángulo de salida, líneas ocultas exactas para los planos, y STEP de entrada y salida. Escribir eso con calidad profesional son años-persona; Fornjot, el intento serio en código libre, está abandonado [C11]. Licencia LGPL 2.1 con excepción [C1], compatible con la GPLv3 enlazando dinámicamente |
+| 2 | **Malla: Manifold** (Apache-2.0, API en C) [C7] para las piezas importadas (STL, 3MF, OBJ y OpenSCAD): booleanas, reparación, imprimibilidad y calor | OCCT hace muy mal las booleanas sobre triángulos; Manifold garantiza una salida estanca y no tiene dependencias obligatorias |
+| 3 | **Resolvedor de restricciones propio en C#** (Core, sin nativo), para bocetos 2D y para ensamblajes. Sigue las ideas de SolveSpace [C8] y PlaneGCS [C9], pero el código es propio | Es el corazón de la interacción (arrastrar, colores de grado de libertad, conflictos) y tiene que responder en milisegundos. Ninguno de los dos trae API .NET apta para AOT. Es matemática pura y se prueba bien |
+| 4 | **Bocetos, cotas, chapa, generador de cajas, sincronía con la electrónica e imprimibilidad son propios.** OCCT solo construye y consulta sólidos | La diferencia de Unicomp está en esa capa. El kernel es reemplazable detrás de `ISolidKernel` |
+| 5 | La pieza modelada es un **cuarto tipo de `MechPart`, `Modeled`**, con su árbol de operaciones. `Sheet` pasa a ser una pieza modelada de un boceto más una «lámina» (se conservan el 2D exacto para el láser y las expresiones en `T` y `Kerf`) | Un solo modelo de pieza; las comprobaciones, la exportación y los planos de `diseno-mecanica.md` se aplican igual |
+| 6 | **D-001 se extiende:** el CAD **lee** el `Circuit`, el `Layout3D` y el catálogo, y nunca los escribe. Las operaciones que salen de la electrónica (huecos, torres, pasacables, rejillas) guardan su **origen** (`U1/usb`) y se regeneran solas | La caja sigue a la placa. Si el origen desaparece, la operación queda en rojo y bloquea la fabricación, igual que una cota huérfana |
+| 7 | **Biblioteca en paquetes `.paquete` con el formato de Rodaje** (`Rodaje.Packages` enlazado desde `externo/rodaje`), uno por categoría, firmados en `Dathinel/unicomp-catalogo`. El instalador trae la versión vigente de todos los oficiales; la app actualiza por categoría | Hoy la biblioteca entera pesa 5,5 MB comprimida (§7.6): partirla no ahorra descarga, pero sirve para versionar, actualizar, añadir terceros y la mecánica, y para que el alumno publique sus piezas |
+| 8 | **Un solo historial de deshacer** para el circuito, la mecánica y el CAD (instantáneas de `montaje.json`, como hoy). Las formas regeneradas viven en una caché por huella de entrada, así que deshacer no recalcula | Lo exige el nivel de Rodaje; con 500 operaciones el JSON sigue siendo pequeño (§8.4) |
+| 9 | **Nada sale a fabricación con una comprobación en rojo** (regla 6 de D-013), y eso incluye ahora una operación fallida, una referencia perdida, un boceto en conflicto, una interferencia entre piezas o un problema de imprimibilidad bloqueante | La misma regla, aplicada a más casos |
+
+## 2. El kernel: comparación y elección
+
+### 2.1 Qué necesita cada función
+
+| Función | Exige | B-rep propio | CSG de mallas (Manifold) + bocetos exactos | SDF o vóxeles | OCCT |
+|---|---|---|---|---|---|
+| Boceto 2D con restricciones | Geometría 2D exacta y resolvedor | Propio (§3) | Propio | Propio | No lo trae: propio igual |
+| Extruir, cortar, revolución | Prisma y revolución con caras exactas | Factible (planos, cilindros, conos, toros) | Sí, aproximado al teselar | Sí, aproximado | Sí |
+| Agujero con asistente (avellanado, caja, roscado) | Revolución + booleana | Factible | Sí | Sí | Sí |
+| Patrones y simetría | Copiar y unir | Factible | Sí | Sí | Sí |
+| **Redondeo y chaflán de aristas** | Superficies de transición (rodante, NURBS) | **No en plazo razonable**: es lo más difícil de un kernel | Solo con trucos (Minkowski o `Smooth`), sin radio exacto ni cota | Redondeo global aproximado, sin control por arista | Sí (`BRepFilletAPI`) |
+| **Vaciado** (cáscara con caras abiertas) | Desplazamiento de superficies | No | Aproximado (Minkowski negativo), lento | Sí, aproximado | Sí (`BRepOffsetAPI_MakeThickSolid`) |
+| **Barrido y recubrimiento** | NURBS por secciones | No | Solo teselado, sin caras de verdad | Aproximado | Sí |
+| Nervios, ángulo de salida | Extruir hasta caras y desplazar | Parcial | Parcial | Parcial | Sí |
+| Rosca modelada | Barrido helicoidal | No | Sí, teselada | Pobre | Sí |
+| Lámina doblada y desarrollo | Cilindros exactos más desarrollo analítico | Factible (propio, §5.2) | Propio | No | Propio sobre OCCT |
+| Planos con líneas ocultas exactas | Aristas exactas y HLR | Propio | Z-buffer de mallas (M3.3) | No | Sí (`HLRBRep`): arcos y círculos de verdad |
+| Medir (radio, ángulo de caras, distancia mínima) | Caras analíticas | Factible | Solo sobre triángulos | No | Sí (`BRepExtrema`, `BRepGProp`) |
+| Masa, centro de gravedad e inercia | Integrales exactas | Factible | Sobre la malla | Sobre los vóxeles | Sí (`BRepGProp`) |
+| **STEP de entrada y salida** | B-rep con NURBS y su escritor | Escribir sí; leer el STEP de un fabricante es enorme | Solo STEP teselado | No | Sí, con nombres y colores (XDE) [C5] |
+| DXF y SVG | 2D exacto | Propio (M1.3) | Propio | Propio | Propio igual |
+| STL y 3MF | Teselado | Propio | Propio | Propio | Teselado de OCCT (`BRepMesh`), escritor propio |
+| Booleanas sobre piezas importadas (STL) | Mallas robustas | No | **Sí, lo mejor** | Sí | Mal |
+| Imprimibilidad (voladizos, espesor mínimo) | Malla y rayos | Propio sobre la malla | Propio | Propio | Propio sobre la teselación |
+
+### 2.2 Candidatos
+
+| Opción | Licencia | Precisión | STEP | DXF | Tiempo de construcción | AOT | Veredicto |
+|---|---|---|---|---|---|---|---|
+| **B-rep propio en C#** | Propia (GPLv3) | Exacta en lo que llegue a hacer | Escribir sí; leer no en plazo | Sí | Años para redondeo, vaciado y barrido robustos | Sí | No llega al nivel pedido |
+| **Manifold + bocetos exactos** [C7] | Apache-2.0 | Triángulos: radios y agujeros aproximados, sin caras | Solo teselado | Del boceto sí | Semanas | Sí (`manifoldc`) | Se queda para mallas (decisión 2) |
+| **SDF o vóxeles** (libfive [C12]) | MPL 2.0 (biblioteca) | Aproximada; aristas vivas pobres | No | Del boceto | Semanas | Con C | Solo para relleno en celosía y para los elementos finitos (M4) |
+| **CGAL** | GPL/LGPL según el paquete **(verificar)** | Exacta (Nef), sin redondeo | No | — | Meses de envoltorio C++ | Con envoltorio | Pesada y sin las operaciones que faltan |
+| **truck** (Rust) | Apache-2.0 **(verificar)** | B-rep NURBS joven | Escritor STEP propio **(verificar)** | — | Envoltorio C desde Rust | Con C | Inmaduro para redondeo y vaciado |
+| **Fornjot** [C11] | 0BSD | B-rep joven | No | — | — | — | Abandonado |
+| **OCCT 8.0.x** [C1][C2] | LGPL 2.1 + excepción OCCT | B-rep NURBS exacto, 30 años de uso (FreeCAD, KiCad) | Sí, AP214, con nombres y colores [C5]; AP242 **(verificar)** | Propio | Semanas: envoltorio C de unas 120 funciones | Sí por `LibraryImport` | **Elegido** |
+
+Los comerciales usan Parasolid (SolidWorks, Onshape) o ShapeManager, un derivado de ACIS (Fusion), con D-Cubed para las restricciones [C13]; FreeCAD usa OCCT con PlaneGCS, LGPL [C9][C10]. Unicomp queda como FreeCAD en el kernel y propio en el resolvedor y en todo lo de encima.
+
+### 2.3 Cómo entra OCCT
+
+- **Compilación.** `build\compilar-occt.ps1` baja la etiqueta fijada de `Open-Cascade-SAS/OCCT` (comprobando su SHA-256) y la compila con CMake y MSVC en `.entorno\occt`. Se compilan solo los toolkits de modelado y STEP (sin visualización, sin Draw y sin dependencias de terceros: `TKernel`, `TKMath`, `TKG2d`, `TKG3d`, `TKGeomBase`, `TKBRep`, `TKGeomAlgo`, `TKTopAlgo`, `TKPrim`, `TKBO`, `TKBool`, `TKFillet`, `TKOffset`, `TKFeat`, `TKShHealing`, `TKMesh`, `TKHLR`, `TKXSBase`, `TKXCAF`, `TKLCAF`, `TKCAF`, `TKDE`, `TKDESTEP` [C4]), más `unicomp_occt.dll`. Los binarios no se versionan; el script es reproducible.
+- **Envoltorio C** (`native\unicomp_occt\`, C++17 compilado con `/EHa`): funciones `extern "C"` con tipos simples (`int64` como asa de forma, `double*` y longitudes) que devuelven un código de estado; el mensaje del último error se lee aparte. Activa `OSD::SetSignal` para que un acceso indebido dentro de OCCT llegue como excepción de C++ y no tumbe el proceso **(verificar en C0 con 1000 entradas dañadas)**. En C# hay un `OcctKernel : ISolidKernel` con `[LibraryImport]` y `SafeHandle` por forma; no hay reflexión.
+- **Hilos.** Cada pieza se regenera en una tarea aparte, sin compartir formas entre hilos. C0 lo pone a prueba (8 hilos y 10 000 operaciones) antes de fiarse.
+- **Si OCCT falla.** La operación queda en rojo con el mensaje en español («El redondeo de 3 mm no cabe en la arista: el radio máximo es 1,4 mm»), y las de después se suprimen hasta arreglarla, como en SolidWorks. Si el proceso cae de todos modos, al volver a abrir el autoguardado ofrece «abrir con la última operación suprimida».
+- **Peso.** El paquete de conda-forge de OCCT 8.0.1 para win-64, con todos los toolkits, pesa unos 24 MB comprimido [C3]. El subconjunto de arriba, descomprimido, se estima en 35–50 MB **(medir en C0)**; Manifold añade unos 2 MB. El presupuesto de D-006 (`dist\` ≤ 80 MB, hoy 72,9) no alcanza: ver la pregunta 1.
+- **Licencia.** LGPL 2.1 enlazada dinámicamente: las DLL de OCCT van tal cual en `dist\Unicomp\occt\`, con su licencia y su aviso en `LICENCIAS.md` y `docs/legal.md`, y la release adjunta la fuente exacta compilada y el script, como hace `rodaje-codificadores-gpl`. La excepción de OCCT [C1] cubre el código de sus cabeceras que queda dentro de `unicomp_occt.dll`.
+
+## 3. Bocetos 2D y resolvedor propio
+
+### 3.1 Entidades y herramientas
+
+- **Entidades:** punto, línea, arco (por tres puntos, por centro, tangente), circunferencia, elipse y arco de elipse, spline por puntos o por polos (B-spline cúbica), ranura, polígono regular, rectángulo (por esquinas, centrado o a tres puntos) y texto con fuente del sistema (contornos por DirectWrite, `IDWriteFontFace::GetGlyphRunOutline`, ya accesible por TerraFX) para grabar.
+- **Geometría de construcción** (tecla X) y **geometría proyectada** desde aristas del sólido, que se mantiene viva.
+- **Edición:** recortar, alargar, partir, desfase (offset), redondeo y chaflán de esquina, simetría, patrón lineal y circular, mover, copiar, girar y escalar.
+- **Imagen de fondo** calibrada con dos puntos y una distancia, para calcar la foto de una pieza.
+- **Importar DXF y SVG** a un boceto (el lector de M1.5), con restricciones de coincidencia puestas solas en los extremos que coinciden.
+- **Restricciones automáticas al dibujar** (horizontal, vertical, coincidente, tangente, punto sobre curva), con un icono previo y la tecla Ctrl para no ponerlas.
+
+### 3.2 Restricciones
+
+Coincidente, punto sobre curva, punto medio, horizontal, vertical, paralelo, perpendicular, tangente (G1) y curvatura continua (G2, en splines), colineal, concéntrico, igual (longitud o radio), simétrico respecto a una línea, fijo y bloqueo.
+
+Las cotas son distancia, distancia horizontal y vertical, ángulo, radio, diámetro y longitud de arco. Cada una es **conductora** (fija la geometría) o **de referencia** (solo mide, entre paréntesis), y su valor es una **expresión** con variables (§4.4): `ancho/2 + T`.
+
+Colores, como en SolidWorks: azul es subdefinido, negro es totalmente definido, rojo es en conflicto o redundante y gris es construcción. La barra de estado dice «Boceto 3: 4 grados de libertad».
+
+### 3.3 Resolvedor (`Unicomp.Core.Cad.Solver`)
+
+- **Incógnitas:** las coordenadas de los puntos, los radios y los parámetros de las curvas. Cada restricción es una o varias ecuaciones con su gradiente analítico.
+- **Descomposición:** el grafo de incógnitas y ecuaciones se parte en componentes conexas, y cada una se resuelve aparte. Es la idea de los grupos de SolveSpace [C8] y hace que arrastrar un punto mueva solo lo suyo.
+- **Método:** Newton con Levenberg–Marquardt sobre el jacobiano disperso (CSR propio, el mismo de M4), con DogLeg como respaldo y BFGS si no converge, como PlaneGCS [C9]. Tolerancia de 1e-10 mm y como mucho 50 iteraciones por componente.
+- **Arrastrar:** el punto arrastrado entra como restricción blanda de peso alto y el resto se mueve lo mínimo (mínimos cuadrados ponderados en las incógnitas libres). Así se conserva la intención y no salta la figura.
+- **Grados de libertad:** rango numérico del jacobiano por QR con pivoteo de columnas (tolerancia relativa 1e-9). Libres = incógnitas − rango. Cada punto se pinta según si sus incógnitas están en el espacio nulo.
+- **Conflictos y redundancias:** si hay más ecuaciones que rango, se busca el subconjunto mínimo quitando una restricción y volviendo a medir el rango (lo mismo que la lista de restricciones fallidas de `slvs.h` [C8]). El panel dice «La cota de 40 y la simetría sobran entre sí» y ofrece convertir la cota en de referencia.
+- **Rendimiento:** un boceto de 200 entidades y 400 restricciones se resuelve en menos de 5 ms; arrastrar va a 60 fps.
+- **Pruebas** (`SketchSolverTests`): un triángulo con tres cotas y uno con cuatro (redundante detectado), un rectángulo totalmente definido con 0 grados de libertad, tangencia línea–arco, simetría, cadena de 100 eslabones y 1000 bocetos aleatorios que nunca dan NaN ni excepción.
+
+## 4. La pieza paramétrica
+
+### 4.1 Operaciones
+
+| Grupo | Operaciones | Opciones profesionales |
+|---|---|---|
+| Base | Extruir, cortar extruyendo | Ciega, por todo, hasta el siguiente, hasta cara o vértice, plano medio, dos direcciones, ángulo de salida, lámina fina (pared), contornos elegidos del boceto |
+| Base | Revolución y corte por revolución | Ángulo, dos direcciones, eje del boceto o arista |
+| Base | Barrido y recubrimiento | Trayectoria en 3D, guía, torsión, perfil constante o variable; recubrimiento con curvas guía y tangencia al inicio y al final |
+| Detalle | Redondeo y chaflán | Por arista, cara o bucle; radio constante o variable; chaflán por distancia, por dos distancias o por distancia y ángulo; selección por cadena tangente |
+| Detalle | Vaciado | Espesor, caras abiertas, espesores distintos por cara, hacia dentro o hacia fuera |
+| Detalle | Agujero con asistente | Norma ISO métrica: pasante (ISO 273, fino, medio o basto: M3 de 3,2, 3,4 o 3,6), caja para DIN 912, avellanado a 90° para ISO 10642, roscado (broca d − P, rosca cosmética o modelada), y en FDM, alojamiento de tuerca hexagonal, inserto térmico y tornillo autorroscante. Las medidas salen de `build\agujeros.json` (C2), con su fuente por fila |
+| Detalle | Nervio, ángulo de salida, rosca | Nervio desde una línea abierta con espesor y lado; salida por cara neutra; rosca métrica ISO 68-1 modelada por barrido helicoidal o cosmética (solo para el plano) |
+| Copias | Patrón lineal, circular, por curva y por puntos de un boceto; simetría | Instancias que se saltan; patrón de operaciones o de cuerpos; patrón conducido por una variable |
+| Cuerpos | Varios cuerpos, combinar (unir, restar, intersecar), partir por un plano o una superficie, mover o copiar un cuerpo | Para cajas de dos mitades y moldes |
+| Referencia | Planos (desfase, por tres puntos, por un ángulo, tangente, a mitad de dos caras), ejes, puntos y sistemas de coordenadas | Visibles en el árbol y como referencia de bocetos y relaciones |
+| Lámina y chapa | §5 | — |
+| Impresión 3D | §6.4: chaflán de primera capa, alojamientos y holguras de encaje | — |
+
+### 4.2 Árbol de operaciones
+
+- **Lista ordenada por pieza:** origen (tres planos, tres ejes y el punto), luego las operaciones, cada una con sus bocetos como hijos.
+- **Barra de retroceso** arrastrable, como en SolidWorks: se modela «en el pasado» y lo de después queda suprimido hasta devolverla.
+- **Editar una operación o un boceto** reabre su panel; al aceptar se regenera desde ahí.
+- **Reordenar** arrastrando, si las referencias lo permiten (si no, se dice cuál lo impide).
+- **Suprimir**, renombrar, poner nota y agrupar en carpetas.
+- **Estados:** correcta, con aviso (ámbar: referencia resuelta por parecido geométrico, §4.3), con error (roja: la operación falló) y suprimida.
+- **Ir al primer error** con F4.
+
+### 4.3 Nombres topológicos (el problema que rompe a los CAD libres)
+
+Una referencia a una cara o arista («redondea esta arista», «boceto en esta cara») no guarda un índice, que cambia al regenerar. Guarda una **consulta**:
+
+```json
+{ "feature": "F7", "entity": "S2.L4", "role": "side" }
+{ "feature": "F9", "role": "cap-end" }
+{ "feature": "F12", "history": "modified", "of": { "feature": "F7", "entity": "S2.C1", "role": "side" } }
+```
+
+- **Resolución:** se mira el historial que OCCT da en cada operación (`Generated`, `Modified` y `IsDeleted` de `BRepAlgoAPI` y `BRepPrimAPI`), siguiendo la cadena desde la operación que creó la entidad. Así una arista nacida del segmento `L4` del boceto `S2` sigue siendo la misma aunque se añadan agujeros antes o después.
+- **Respaldo:** si el historial no la encuentra, se busca la de firma geométrica más parecida (tipo de superficie, normal, centroide y área, con tolerancia). La operación queda en **ámbar** con «se reasignó por parecido: compruébelo».
+- **Si no hay candidata,** queda en **rojo** y la operación no se aplica.
+- **Pruebas** (`TopologicalNamingTests`): veinte casos de libro, entre ellos añadir un agujero antes de un redondeo, cambiar un rectángulo por un hexágono con el redondeo en una arista que sobrevive, borrar una cara referida y patrones que cambian de 4 a 6 instancias. Es el punto débil histórico de FreeCAD **(verificar el estado de su mitigación en 1.0)**, por eso va en C2 y no al final.
+
+### 4.4 Variables y ecuaciones
+
+- **Tres niveles:** del montaje (`Mechanics.Variables`: `T` del MDF, `kerf`, `holgura_fdm`, `espesor`), de la pieza (`ancho`, `alto`) y las cotas mismas, nombradas `D1@Boceto2`.
+- **Expresiones:** `+ − × ÷ ^`, paréntesis, `min`, `max`, `abs`, `sqrt`, `sin` y `cos` (en grados), `round`, `ceil`, `floor`, `if(c, a, b)` y comparaciones. Llevan unidades (`mm`, `deg`, `in` se convierte) y se comprueba la dimensión: sumar un ángulo con una longitud es un error.
+- **Un evaluador propio** compila la expresión a un árbol y ordena las variables topológicamente; un ciclo se dice con nombres («`ancho` depende de `alto`, que depende de `ancho`»).
+- **Tabla de variables** editable (nombre, expresión, valor, unidad y comentario), con «¿dónde se usa?».
+- **Configuraciones:** una tabla de diseño de filas por variante (M3 × 10 y M3 × 20, caja pequeña y grande), y cada instancia de pieza elige la suya. Sustituye a las tablas de Excel de SolidWorks.
+
+### 4.5 Medir, sección, propiedades y explosionado
+
+- **Medir (M):** distancia mínima, distancia entre centros, ángulo, radio, longitud, área y perímetro entre dos selecciones cualesquiera. Lo exacto sale de `BRepExtrema` y `BRepGProp`. Se puede fijar como cota de referencia en el boceto o en el plano.
+- **Sección (X):** un plano de corte en el renderizador, con tapa rellena por plantilla (stencil) y rayado, y más de un plano a la vez. La **sección exacta** (`BRepAlgoAPI_Section`) alimenta los planos (corte A–A) y el nivel 1 de esfuerzos: A, I y centroide salen exactos y ya no hace falta cortar la malla en las piezas modeladas.
+- **Propiedades físicas:** volumen, masa (material de `materiales.json`), centro de gravedad e inercias. Van al cajetín, a la lista de materiales y al vuelco de la estación.
+- **Vista explosionada:** pasos guardados (pieza, dirección, distancia), automáticos por el eje de cada unión (`Joints` de `diseno-mecanica.md` §2.2) o a mano, animada y con líneas de trayectoria; la usa el plano de conjunto (M3.6).
+
+### 4.6 Ensamblajes
+
+- **Relaciones (`Mates[]`):**
+  - coincidente, paralela, perpendicular, tangente, concéntrica, distancia, ángulo y fija;
+  - mecánicas: engranaje (θ₂ = −(z₁/z₂)·θ₁), piñón y cremallera, tornillo (avance por vuelta) y leva;
+  - límites de distancia y de ángulo.
+  Cada `Joint` de fabricación (`Bolted`, `Bearing`…) propone las suyas (un tornillo da concéntrica más coincidente).
+- **Resolvedor:** el mismo motor de §3.3, con 6 incógnitas por pieza libre (posición más rotación incremental, sin cuaternión que normalizar). Grados de libertad por pieza: «Rotor: 1 (gira en su eje)».
+- **Subensamblajes** (los `Group` de `MechPart`) rígidos o flexibles.
+- **Movimiento:**
+  - arrastrar una pieza con sus grados de libertad;
+  - estudio de movimiento: un motor (giro o avance) sobre una relación, con pasos resueltos partiendo del paso anterior, gráfica de una distancia o un ángulo y animación;
+  - las rpm de un motor DC simulado en el circuito pueden conducir el giro (lectura de D-001).
+- **Interferencias:**
+  - interferencia: volumen común exacto con `BRepAlgoAPI_Common`;
+  - holgura mínima: `BRepExtrema_DistShapeShape`;
+  - para descartar rápido, un árbol de cajas sobre la teselación (propio, en Core).
+  Las interferencias salen en «Comprobaciones», con zoom a la zona, y en movimiento se marca el primer paso que choca.
+- **Instancias:** cada `PartDefinition` se tesela una vez y se dibuja instanciada; 50 piezas, con 20 tornillos iguales, cuestan como 31 mallas.
+
+### 4.7 Formato
+
+La v4 de `montaje.json` (M1.1) gana:
+
+```text
+Mechanics
+ ├ Variables[]        (Name, Expr, Unit, Comment)
+ ├ PartDefinitions[]  PartDefinition: Id, Name, Variables[], Configurations[], Features[], MaterialId, Process, Appearance
+ ├ Parts[]            MechPart (Kind = Modeled → DefinitionId + Configuration)
+ ├ Mates[], Explode[], MotionStudies[]
+ └ (lo de diseno-mecanica.md §2.2)
+```
+
+- Cada `Feature` es un record inmutable `{Id, Kind, Name, Suppressed, Params (expresiones), Sketch?, Refs (consultas §4.3), Origin? (§6)}`. Se serializa con generador de fuente; un `Kind` desconocido se conserva y queda en rojo («este montaje es de una versión más nueva»).
+- **Dentro del zip `.unicomp`:** `cad/<DefinitionId>.json` (el árbol, que es la fuente) y la caché `cad/cache/<huella>.brep` (binario de OCCT) más `<huella>.mesh` (teselación). La caché es descartable: si falta o la versión de OCCT cambió, se regenera. Gracias a ella abrir no espera a regenerar.
+- **Huella** de una operación: SHA-256 de sus parámetros ya evaluados, sus referencias resueltas y la huella de la anterior. Igual entrada, igual forma.
+
+## 5. Lámina, cajas y chapa
+
+### 5.1 Generador de cajas para corte (MDF, triplex, acrílico, cartón)
+
+Es un asistente que crea un subensamble de piezas `Sheet`, con sus `Joints` de tipo `Slot`; cada pared es una pieza modelada que se puede seguir editando.
+
+- **Medidas:** interiores o exteriores, y si cuenta el espesor `T` del material y el `kerf` (variables del montaje). Así, si el MDF pasa de 3 a 2,8 mm, todo se recalcula en cadena (`diseno-mecanica.md` §8).
+- **Uniones:**
+  - pestañas y ranuras (*finger joints*), con ancho objetivo de 2–3 T y número impar ajustado al lado;
+  - pestañas con tuerca cautiva en T (M3 por defecto, de los comerciales);
+  - lengüetas pasantes;
+  - unión con escuadra impresa;
+  - tapa abierta, encajada, corredera o con bisagra viva.
+- **Bisagra viva** (*kerf bending*): patrón de cortes con largo, paso y separación; el radio mínimo se estima por la flexión de cada lama **(verificar con un ensayo, §5.4 de `diseno-mecanica.md`)**.
+- **Grabados:** rótulos de los puertos (§6) y numeración de piezas para armar.
+- **Salida:** SVG y DXF por hoja y plantilla PDF 1:1 (M1); el encaje de cada ranura se comprueba con la regla `Slot` de `diseno-mecanica.md` §5.1.
+
+### 5.2 Chapa doblada
+
+- **Operaciones:** brida base (desde un boceto con espesor), brida de arista (largo, ángulo, radio, alivio), dobladillo, pestaña plana, doblez sobre línea (acrílico doblado en caliente o aluminio de 1 mm), cierre de esquina y desplegar o replegar.
+- **Desarrollo:** propio y analítico, con la longitud de doblez BA = θ·(R + K·T). El factor K va por material y espesor, en una tabla con fuente: 0,33–0,5 típico **(verificar por material)**, con 0,44 por defecto.
+- **Plano desplegado:** exacto en DXF y SVG, con las líneas de doblez en azul (capa `Fold`, que ya existe) y la tabla de dobleces (ángulo, radio y sentido).
+- **Comprobaciones:** radio mínimo por material (acrílico ≥ T, aluminio 6061-T6 ≥ 1,5–3 T **(verificar)**), agujeros demasiado cerca del doblez (≥ 2T + R) y alivios que faltan.
+
+## 6. Sincronía con la electrónica
+
+Esto es lo que no hace ningún CAD: la caja nace del montaje real y lo sigue.
+
+### 6.1 Lo que el catálogo tiene que decir
+
+Hoy cada pieza trae `sizeMm`, `minMm`, pines con `kind` (`Usb`, `Jack`, `Jst`…), anclas y pivotes. Se añaden tres listas opcionales al catálogo, en su versión 3. Salen de *empties* nuevos en Blender (`puerto_*`, `fijacion_*` y `zona_*`, con sus props); los pone la Cuadrilla pieza a pieza, empezando por la estación y el monitor de estrés:
+
+```json
+"ports": [ { "name": "usb", "kind": "usb-micro", "shape": "rect", "w": 8.0, "h": 3.2, "r": 0.8,
+             "position": {...}, "direction": {...}, "plugClearance": [12, 7] } ],
+"mountingHoles": [ { "name": "M1", "d": 3.2, "position": {...}, "direction": {...}, "padD": 6 } ],
+"keepouts": [ { "name": "antena", "kind": "rf", "box": {...}, "note": "Sin metal a 10 mm" } ]
+```
+
+- **`kind` de puerto:** `usb-micro`, `usb-c`, `usb-b`, `dc-jack`, `jst`, `screw-terminal`, `header`, `led`, `button`, `switch`, `pot-shaft`, `display`, `antenna-sma`, `ir`, `ultrasonic` (los dos ojos del HC-SR04), `light` (LDR), `air` (DHT22 o AHT20: rejilla en vez de agujero), `sound` (zumbador) y `sd`.
+- **Si un componente no los tiene,** se deducen de los pines `Usb` y `Jack` y de los LED y pulsadores por su modelo eléctrico, con medidas típicas marcadas como inferidas. La caja avisa en ámbar: «medidas del USB de U1 inferidas».
+
+### 6.2 El asistente «Caja para el montaje»
+
+1. **Qué encierra:** por defecto, la protoboard o la perfboard y todo lo montado encima (`Layout3D`), más los cuerpos elegidos de `Mechanics.Bodies` (las placas que van sueltas).
+2. **Proceso:** impresión FDM (cáscara con redondeos y tapa), láser (§5.1) o acrílico doblado (§5.2). Por proceso se piden pared, holgura interior (2 mm por defecto) y tipo de tapa: a presión con ganchos, atornillada en las esquinas con torres M3 o corredera.
+3. **Genera una pieza modelada** cuyas operaciones son normales y editables, más las **derivadas**, que llevan `Origin`:
+
+| Derivada | De dónde sale | Regla |
+|---|---|---|
+| Hueco de puerto | `ports[]` de cada componente | Se elige la pared cuya normal forma menos de 45° con la dirección del puerto y que está a menos de 15 mm. El hueco es la forma del puerto, más la holgura del proceso (FDM 0,3, láser 0,2 más el kerf), más el `plugClearance` para que entre la clavija. Un LED da un agujero de su diámetro con chaflán; un pulsador, un agujero para un botón extensor impreso (opcional, pieza nueva); el eje de un potenciómetro, un agujero con una muesca antigiro |
+| Torre de fijación | `mountingHoles[]` | Torre de Ø = 2,2·d, con alojamiento según la fijación: autorroscante en PLA (agujero de 2,5 para M3 **(verificar con un ensayo)**), inserto térmico (Ø según la ficha del inserto **(verificar)**) o tuerca cautiva. La altura deja la placa a 3 mm del fondo. Si la placa no tiene agujeros (protoboard), guías perimetrales y pestañas de retención |
+| Pasacables | Cada cable del montaje con un extremo dentro y otro fuera (el KY-024 en el mástil) | Agujero en el cruce del recorrido con la pared. Su diámetro es 1,15·√(Σdᵢ²) más 1 mm; si el cable lleva conector Dupont, es una ranura de 2,54·n + 1 por 3,5; con IP pedido, un prensaestopas PG7, PG9 o PG11 de la biblioteca mecánica |
+| Rejilla | Calor (§6.3) y puertos `air` | Ranuras con el área que pide el cálculo, abajo y arriba (efecto chimenea), lejos de los `keepouts` |
+| Zona de antena | `keepouts` `rf` | No pone tornillos ni metal ahí; si el proceso es metal, aviso: «la caja de aluminio bloquea el WiFi del ESP32» |
+| Rótulo | Nombre del puerto | Grabado opcional («USB», «ANT») |
+
+4. **Se regenera sola.** La caja guarda la huella del `Circuit` y del `Layout3D` que leyó. Si cambian (otra pieza, otro sitio, otro cable), las derivadas se recalculan y el panel dice qué cambió: «el USB de U1 se movió 4 mm; hueco actualizado». Si el origen desaparece o deja de dar a una pared, la operación queda en **rojo** («el USB de U1 ya no da a ninguna pared») y bloquea la fabricación. Nunca se escribe en el circuito (D-001).
+
+### 6.3 Calor
+
+- **Potencia de cada pieza:** sale de la simulación. Es la media de V·I en `LiveSimulation` si corrió; si no, la del punto de operación (`Simulator.OperatingPoint`, D-011). Los micros y los módulos sin modelo de consumo usan un `powerW` típico de `electrico.json` (el ESP32 con WiFi activo, **(verificar en la hoja)**).
+- **Caja cerrada:** ΔT ≈ P / (h·A_ext), con h de convección natural de 5 a 10 W/(m²·K) (Incropera, libro).
+- **Con rejilla:** caudal por efecto chimenea, Q = C_d·A·√(2·g·H·ΔT/T), y balance P = ρ·c_p·Q·ΔT, resuelto en ΔT.
+- **Criterio:** T_amb (25 °C por defecto; 14 °C de media en Bogotá, seleccionable) + ΔT debe quedar por debajo de la Tmax de cada componente menos 10 °C, y de la Tg del plástico de la caja menos 10 °C (con la Tg de `diseno-mecanica.md` §5.1, fila Temperatura).
+- **Propuesta:** «Pase a rejilla de 6 cm² o a PETG».
+
+### 6.4 Esfuerzos e impresión sobre lo modelado
+
+- **Las comprobaciones de `diseno-mecanica.md` §5** se aplican a las piezas modeladas con secciones exactas (§4.5).
+- **Se suman tres modelos de caja:**
+  - arranque del tornillo autorroscante en la torre: τ = F / (π·d·L_rosca) contra el admisible entre capas si la torre está en Z;
+  - gancho de presión en voladizo: deformación ε = 1,5·t·y / L² contra la admisible del material **(verificar el 1,5–2 % del PLA)**;
+  - caída de 1 m como carga corta equivalente, opcional.
+- **El nivel 2 (M4)** voxeliza desde la teselación de OCCT.
+
+## 7. Importar, exportar y la biblioteca
+
+### 7.1 Importar
+
+| Formato | Cómo | Resultado |
+|---|---|---|
+| **STEP** (AP203, AP214, AP242) | OCCT (`STEPCAFControl_Reader`) con nombres, colores y ensamblaje | Pieza `Modeled` sin historial (un cuerpo base sobre el que se siguen añadiendo operaciones) o subensamble. Los STEP de fabricante (motor NEMA 17, conectores) entran como piezas reales |
+| **STL, 3MF, OBJ** | Lectores propios (3MF es zip más XML; OBJ, texto) → Manifold | Pieza `Imported` (`diseno-mecanica.md`), reparada con `Merge`; se le pueden restar agujeros y cortes con Manifold |
+| **`.scad`** | `openscad.exe`, si está instalado (Preferencias › Herramientas externas; nunca se distribuye), exporta a 3MF en una carpeta temporal | Pieza `Imported` que **recuerda el `.scad` y sus variables de nivel superior** (`ancho = 40;`): el inspector las muestra como el *Customizer* de OpenSCAD y al cambiarlas se vuelve a ejecutar. Sin OpenSCAD, se usa la última malla guardada |
+| **DXF y SVG** | Lectores de M1.5 | Boceto o lámina |
+
+### 7.2 Exportar
+
+| Formato | Contenido | Cómo |
+|---|---|---|
+| **STEP AP214** (AP242 si C0 confirma el esquema en OCCT 8) | Pieza o ensamblaje con nombres, colores y material como atributo | `STEPCAFControl_Writer` [C5] |
+| **STL** binario | Por pieza, con tolerancia de teselación elegible (0,01 mm por defecto) | Escritor de M2.2 sobre `BRepMesh` |
+| **3MF** | Tanda en la cama, con `basematerials` y colores (extensión *Materials and Properties* 1.2.1 [C14]), nombre por objeto y unidades en mm | Escritor de M2.2, ampliado |
+| **DXF y SVG** | Bocetos, láminas, desarrollos de chapa y caras planas proyectadas | Escritores de M1.3 |
+| **PDF** | Plantillas 1:1 y planos | Escritor de M1.4 |
+| **Planos** | Vistas exactas por `HLRBRep` (arcos y círculos como tales, ocultas a trazos), cortes desde la sección exacta, cotas automáticas leídas del árbol (las cotas del boceto ya son la intención de diseño), lista de piezas | Sustituye a M3.3 para las piezas modeladas; el z-buffer queda para las importadas |
+| **GLB** | Para usar la pieza como componente de la biblioteca (§7.5) | Escritor propio |
+
+### 7.3 Paquetes por categoría
+
+- **Formato:** el `.paquete` de Rodaje sin cambios, con `apps: ["unicomp"]` y licencia SPDX. La lógica vive en `Rodaje.Packages`: manifiesto, rutas seguras, instalación atómica que aguanta un apagón, índice firmado y descarga reanudable. Se enlaza como proyecto desde `externo/rodaje`, que está pensado para eso: «sin dependencias ni WinUI, para que otros programas de Dathinel lo compartan».
+- **Un cambio pequeño en Rodaje:** hoy `ManifestReader` omite con un aviso los elementos de tipo desconocido (`ParseItemKind`). Se le añade `ItemKind.Other` con el nombre del tipo, aceptado si el programa lo declara (`ReadOptions.ExtraKinds`). Va primero en Rodaje con su prueba, y luego se sube el submódulo.
+- **Tipos de elemento de Unicomp:** `component` (GLB más su entrada de catálogo), `material`, `commercial-table`, `part` (pieza CAD, §7.5), `template` (cajas y proyectos de partida) y `guide`.
+
+| Paquete | Trae | Hoy (`dist\biblioteca`, 15-nov) |
+|---|---|---|
+| `unicomp-basicos` | Resistencias, LED, condensadores, CI DIP, protoboard | 91 GLB, 6,55 MB; **1,98 MB en zip** |
+| `unicomp-sensores` | Sensores y la estación | 26 GLB, 4,23 MB; 0,87 MB |
+| `unicomp-modulos` | LCD, radio, RTC… | 8 GLB, 2,48 MB; 0,44 MB |
+| `unicomp-actuadores` | Motores, servos y relés | 11 GLB, 1,97 MB; 0,53 MB |
+| `unicomp-drivers` | L298N, TB6612, ULN2003… | 10 GLB, 1,88 MB; 0,81 MB |
+| `unicomp-micros` | ESP32 y NodeMCU | 5 GLB, 1,43 MB; 0,57 MB |
+| `unicomp-alimentacion` | Fuentes, bucks y pilas | 13 GLB, 1,11 MB; 0,33 MB |
+| `unicomp-mecanica` | Las 60 piezas de `componentes\mecanica` (fabricadas) | Por exportar; los `.blend` pesan 79 MB, el GLB se medirá en M2.5 |
+| `unicomp-comerciales` | Tablas de tornillería, rodamientos e imanes (M0.3), más `agujeros.json`; la malla la genera Core | Unos KB |
+| `unicomp-materiales` | `materiales.json` (M0.2) | Unos KB |
+
+En total: **164 componentes, 19,6 MB de GLB y 5,5 MB comprimidos**, más `catalogo.json` (0,56 MB), que se parte en un fragmento por paquete.
+
+### 7.4 Integrado, por categorías y sin conexión
+
+- **Instalador:** trae la versión vigente de **todos** los paquetes oficiales, extraídos y de solo lectura en `app\biblioteca\<id>\`, como la distribución completa de Rodaje trae `app\paquetes\`. Así Unicomp sale completo de GitHub y funciona sin red desde el primer minuto. Son 5,5 MB: no compensa un instalador «mínimo» sin piezas.
+- **Lo que se baja:** actualizaciones por categoría, paquetes nuevos (mecánica, terceros) y los que el instalador no trae, a `%LOCALAPPDATA%\Unicomp\complementos\paquetes\<id>\`. Como en Rodaje, si un id está en varias carpetas, gana la versión mayor, y a igual versión, la instalada sobre la incluida.
+- **Catálogo:** `Dathinel/unicomp-catalogo` (público, CC0) con `indice.json` e `indice.json.sig`, firmado con `firmar-indice.ps1` de Rodaje usando sus parámetros `-Clave` y `-Publica`, con **una clave propia de Unicomp** (`%USERPROFILE%\.unicomp-claves\`). Si una clave se ve comprometida, la otra app no se entera.
+- **Fuentes:** `Dathinel/unicomp-biblioteca` con los generadores (`modelar_*.py`), `electrico.json`, `ajustes.json`, `comerciales.json`, `materiales.json`, el exportador y un `empaquetar.ps1` que deja un `.paquete` por categoría, byte a byte reproducible. Releases con etiqueta por paquete (`sensores-v1.3.0`); el origen permitido del índice ya admite `releases/download/<tag>/` de cualquier repositorio de Dathinel.
+- **El montaje dice qué necesita:** `montaje.json` guarda `requires: [{ "package": "unicomp-sensores", "min": "1.2.0" }]`, calculado al guardar a partir de lo que usa. Guarda también una **definición de respaldo** por componente usado (pines, eléctrico, huella, caja, puertos; unos 2 KB cada uno).
+- **Al abrir con un paquete que falta:** el montaje abre, simula y avisa. Las piezas sin GLB se dibujan como su caja translúcida con los pines, y el InfoBar dice «Faltan 2 paquetes: unicomp-sensores ≥ 1.2.0 · Instalar». Con red, «Instalar» los baja; sin red, todo sigue con lo instalado.
+- **Actualizar** nunca cambia un montaje abierto sin avisar. Si una pieza nueva cambia sus pines, el montaje conserva su respaldo y ofrece «Actualizar U3 a la definición nueva» (un paso de deshacer).
+
+### 7.5 Piezas del alumno y paquetes de terceros
+
+- **«Guardar en mi biblioteca»** (sobre una pieza modelada) escribe `propios\<id>\` con:
+  - `pieza.json` (el árbol);
+  - la caché BREP;
+  - un GLB teselado;
+  - una miniatura;
+  - su entrada de catálogo con `kind: "part"`.
+  Aparece en «Mis piezas» sin reiniciar.
+- **Convertirla en componente electrónico:** el editor de componentes permite poner pines (tipo, dirección, rol eléctrico) y puertos sobre la pieza, y elegir un modelo eléctrico de la lista.
+- **«Exportar como paquete…»** arma un `.paquete` con orden y fecha fijos. El autor queda **vacío por defecto** (no se rellena con el perfil, como el cajetín) y la licencia se elige, con CC BY 4.0 por defecto. Los compañeros lo instalan con «Instalar desde archivo» o soltándolo en el catálogo: sin firma, con el aviso «origen desconocido» de Rodaje.
+- **Paquetes de terceros:**
+  - nunca traen código, solo GLB, JSON, PNG o `.pieza`, todo validado;
+  - llevan una licencia SPDX por paquete y, si difiere, por elemento; la ficha de cada pieza la enseña;
+  - sus ids de componente van con prefijo (`acme-sensores.BME680`), para no chocar con los oficiales;
+  - límite de 64 MB por paquete;
+  - un GLB que el lector rechace deja la pieza como caja.
+- **Licencia:** CC BY 4.0 para la biblioteca oficial (D-009), con un `LICENSE` dentro de cada `.paquete` y el campo `license: "CC-BY-4.0"`, lo que cumple la casilla pendiente de `docs/legal.md`.
+
+### 7.6 Qué cambiar antes de publicar: datos personales y marcas
+
+Esto apareció revisando `catalogo.json` y los bytes de los GLB (las descripciones viajan en los `extras`):
+
+| Pieza | Problema | Cambio |
+|---|---|---|
+| `LCD_1602_Verde`, `LCD_1602_Azul`, `LCD_1602_I2C` | La descripción, también **dentro del GLB**, lleva una ruta `D:\cosas uni\…` | Quitar la ruta en el `.blend` o en el generador |
+| `Motor_DC_JGA25-370_encoder`, `Disco_encoder_JGA25`, `Disipador_TO-220_aluminio`, `LCD_1602_Azul` | «Como el del lab 2», «de la foto» | Redactar sin contexto personal |
+| `E01-ML01DP5` | Rótulo **«EBYTE» modelado** en el blindaje (malla) y en la descripción, también dentro del GLB | Quitar el rótulo (blindaje liso) y dejar la designación técnica: «Módulo de radio nRF24L01+ con PA y LNA (E01-ML01DP5)» |
+| `KY-024` | «Ficha de Joy-it», también dentro del GLB | «Ficha del fabricante» |
+| `PCA9685`, `TB6612FNG` | «Adafruit» y «Pololu» en la descripción | Descripción genérica; la designación del chip se queda |
+| `mecanica/Laptop_TUF_A15` | Nombre de modelo comercial de una marca | Renombrar `Portatil_15` y revisar que no tenga logotipos |
+| Las 164 más las 60 de mecánica | Logotipos en serigrafías (ESP32, CI con «marca impresa») sin revisar en las 13 piezas del 15-nov | Revisión visual con las vistas PNG del índice (casilla de `legal.md`) |
+| `dist\biblioteca\catalogo.anterior.json` | Copia de trabajo | No entra en ningún paquete |
+
+**Regla nueva:** `build\revisar-biblioteca.py` corre dentro del exportador y **hace fallar la exportación** si encuentra:
+
+- una ruta absoluta (`[A-Z]:\`, `\Users\`) en el catálogo o en los `extras` de un GLB;
+- un nombre propio de `build\privado.txt`, que no se versiona;
+- una marca de `build\marcas.txt` (EBYTE, Espressif, Adafruit, Pololu, Joy-it, Arduino, ASUS…) en descripciones, nombres de nodo o el texto de los objetos de texto de Blender.
+
+Las designaciones técnicas (`E01-ML01DP5`, `TB6612FNG`, `74HC14`) se quedan, porque nombran la pieza, no al fabricante. `exportar-biblioteca.py` deja de tener la ruta `D:\cosas uni\Modelado 3D` fija: la lee de `UNICOMP_MODELADO` o de `--origen`.
+
+## 8. Interfaz, acabado y rendimiento
+
+### 8.1 Cómo convive con Montaje, Esquema y Mecánica
+
+- **Siguen siendo tres pestañas:** Montaje (Ctrl+1), Esquema (Ctrl+2) y Mecánica (Ctrl+3). El CAD no es una cuarta: es un **contexto de edición dentro de Mecánica**, como la edición en contexto de SolidWorks o Fusion.
+  - **Ensamblaje:** el nivel de Mecánica, con las subvistas Piezas, Cargas, Esfuerzos, Planos y Fabricar.
+  - **Pieza:** se entra con doble clic sobre una pieza o con «Nueva pieza». El resto del montaje se ve fantasma y el árbol pasa a ser el de operaciones.
+  - **Boceto:** un subcontexto con la vista normal al plano, la rejilla y la barra de boceto.
+- **Para no confundirse:**
+  - una ruta arriba del lienzo, siempre visible: «Estación › Caseta › Muro largo › Boceto 3»;
+  - un marco de color del acento alrededor del lienzo en Pieza y otro distinto en Boceto;
+  - una barra de herramientas que cambia entera por contexto (nunca botones atenuados de otro modo);
+  - Esc sube un nivel y Enter acepta.
+- **Ver la electrónica dentro del CAD:** las piezas electrónicas se ven en gris y no se editan en Mecánica, pero sus puertos y agujeros se pueden elegir como referencia.
+- **En la otra dirección:** «Ver en Montaje» y «Ver en Mecánica» llevan de una pieza a su gemela, y en el modo «Dividido» (Mecánica más Montaje) la selección se sincroniza.
+
+### 8.2 Atajos (reasignables en Preferencias, con el `KeyChord` de Rodaje)
+
+Siguen los de Fusion, que es lo que usan los estudiantes:
+
+| Tecla | Acción | Tecla | Acción |
+|---|---|---|---|
+| S | Boceto nuevo en la cara o el plano elegido | E | Extruir |
+| L | Línea | Mayús+E | Cortar extruyendo |
+| R | Rectángulo | F | Redondeo |
+| C | Circunferencia | Mayús+F | Chaflán |
+| A | Arco | H | Agujero con asistente |
+| P | Proyectar geometría | M | Medir |
+| D | Cota | X | Construcción (en boceto) o sección (en pieza) |
+| T | Recortar | J | Relación de ensamblaje |
+| O | Desfase | I | Interferencias |
+| Ctrl+Z / Ctrl+Y | Deshacer y rehacer (únicos para todo el montaje) | F4 | Ir al primer error del árbol |
+| Espacio | Repetir la última operación | Ctrl+B | Mover la barra de retroceso |
+| 1–7 del teclado numérico | Vistas normalizadas; 0 isométrica | Ctrl+Mayús+E | Explosionar o reunir |
+
+La navegación del ratón tiene preajustes: Unicomp, el de hoy en el 3D; SolidWorks; Fusion; Blender. Hay un cubo de vistas en la esquina.
+
+### 8.3 Preferencias (página «CAD»)
+
+- Unidades (mm por defecto, o pulgadas) y decimales.
+- Rejilla y ajuste, y si se ponen restricciones automáticas.
+- Calidad de teselación: borrador para editar y fina para exportar.
+- Colores de estado del boceto, que siguen el tema claro u oscuro.
+- Perfiles de impresora (volumen de la cama, boquilla y holguras calibradas, §8.6) y de láser (hoja y kerf).
+- Ruta de OpenSCAD.
+- Hilos de regeneración.
+
+### 8.4 Deshacer
+
+- **Un paso por acción aceptada:** una operación, una cota editada, una relación o el asistente de la caja entero. Arrastrar en un boceto es un paso al soltar, como `CommitStimulus` hoy.
+- **Coste:** la instantánea de `montaje.json` con 50 piezas y 500 operaciones ronda 0,5–1 MB (estimado: unos 1–2 KB por operación). El historial guarda diferencias por sección cuando pasa de 32 MB.
+- **Las formas no se guardan en el historial:** deshacer cambia el árbol y la caché por huella (§4.7) devuelve la forma sin regenerar. La caché es un LRU de 512 MB en memoria más la del disco dentro del montaje.
+
+### 8.5 Rendimiento (presupuesto y medida en `experimentos.md`)
+
+| Escena | Objetivo |
+|---|---|
+| Arrastrar un punto en un boceto de 200 entidades | ≥ 60 fps (resolver en < 5 ms) |
+| Cambiar una cota en una pieza de 40 operaciones, con la operación 10 cambiada | Vista previa en < 300 ms; regeneración completa en < 1 s, en segundo plano, sin bloquear la interfaz (la pieza parpadea en su contorno mientras tanto) |
+| Abrir el montaje de referencia: 50 piezas, 500 operaciones, 20 relaciones | Primer cuadro igual que hoy (< 1 s), dibujado desde la caché `.mesh`; la regeneración completa de comprobación, en frío, en < 10 s en 4 núcleos, sin bloquear |
+| Ensamblaje de 50 piezas (20 instancias iguales), con sombreado y aristas | ≥ 60 fps con instanciado; selección por un búfer de identificadores de cara |
+| Resolver 20 relaciones al arrastrar una pieza | < 10 ms |
+| Interferencias de 50 piezas | < 2 s (cajas primero y booleana exacta solo en los pares que se tocan) |
+| Exportar el ensamblaje a STEP | < 5 s |
+
+Las técnicas: regeneración incremental por huella, teselación en borrador al editar y fina solo al exportar, una pieza por hilo, cajas envolventes por cuerpo y la teselación guardada en el `.unicomp`.
+
+### 8.6 Autoprueba, pruebas y calibración
+
+- **Autoprueba** (`-Autoprueba`, de fondo, como hoy):
+  - abrir la estación y crear la caja con el asistente sobre el montaje real;
+  - comprobar 4 puertos (USB del NodeMCU, antena del E01, LED, pasacables del mástil) y 4 torres;
+  - redondear, vaciar y exportar STL, 3MF, STEP y DXF;
+  - volver a importar el STEP y comparar el volumen (± 0,1 %);
+  - mover la placa 5 mm y ver que los huecos la siguen;
+  - borrar un componente y ver la operación en rojo y la fabricación bloqueada;
+  - deshacer todo y dejar el árbol idéntico.
+  Los tiempos van a `experimentos.md`.
+- **Pruebas:**
+  - Core: resolvedor, nombres topológicos, expresiones, desarrollo de chapa, generador de cajas, puertos y calor;
+  - `OcctKernelTests`, contra la DLL compilada, con cubo, redondeo y STEP de ida y vuelta;
+  - `ManifoldTests`;
+  - montaje de rendimiento sintético (50 piezas y 500 operaciones), generado por código.
+- **Pruebas a mano:** puntos nuevos en `pruebas-a-mano.md` (boceto, redondeo, caja, ensamblaje, imprimir y cortar). La prueba de verdad es imprimir la caja de la estación y que cierre.
+- **Calibración de impresión:** la app genera una **probeta de holguras**, un peine con ejes y agujeros de 0,1 a 0,5 mm y una rosca M6 impresa. El alumno la imprime, anota qué encaja y el perfil de la impresora guarda sus holguras reales (holgada, deslizante, apretada y a presión). Las piezas usan esas variables (`holgura_fdm`).
+
+## 9. Impresión 3D en detalle
+
+| Función | Cómo |
+|---|---|
+| **Orientación** | Candidatas: las caras estables de la envolvente convexa y 26 direcciones. Puntuación: área de soporte, altura, área de contacto con la cama y **penalización por esfuerzos normales a las capas** (lee las comprobaciones: la de `diseno-mecanica.md` §5.3, «imprímala acostada»). Muestra las 3 mejores y por qué |
+| **Voladizos** | Mapa de color por cara: el ángulo de la normal con −Z de construcción, a partir de 45° (ajustable). Puentes medidos (largo de lo que cuelga entre dos apoyos) |
+| **Soportes** | Volumen y área estimados (columnas proyectadas desde cada triángulo en voladizo hasta la cama o la pieza), más el tiempo y el material que añaden. No se generan soportes para imprimir: eso es del laminador |
+| **Imprimibilidad** | Espesor de pared mínimo (≥ 2 boquillas) por rayos interiores; detalles menores que la boquilla; islas en una capa; altura y huella frente al volumen de la impresora; malla estanca. Lo grave bloquea (no cabe, malla abierta); lo demás avisa |
+| **Relleno** | Porcentaje, perímetros y patrón; afectan a la masa y a los esfuerzos (§3 de `diseno-mecanica.md`). Vista de una capa cortada con el relleno dibujado (aproximado) |
+| **Tolerancias de encaje** | Operación «Holgura»: desplaza las caras elegidas con la variable de holgura del perfil. El asistente de agujeros y los ejes de rodamiento (608 con asiento H7 impreso: +0,1 a +0,2 según la calibración) la usan solos |
+| **Roscas impresas** | Rosca ISO modelada con holgura radial (0,2–0,3 mm **(calibrar)**), recomendada a partir de M6. Por debajo, el asistente propone inserto térmico o tuerca cautiva |
+| **Tiempo y masa** | Masa por volumen, relleno y perímetros. Tiempo estimado por caudal volumétrico más un factor de desplazamientos (±30 %, se dice así) |
+
+## 10. Plan por rondas
+
+Cada ronda va en su rama `cad/<ronda>`, con un commit por tarea y sus pruebas, y una revisión de bloque al cerrar. Lo mecánico (empties de puertos, revisión de marcas, tablas) se reparte con la Cuadrilla. La M0 de `diseno-mecanica.md` sigue como está.
+
+### Dependencias y paralelismo
+
+```text
+M0 (en curso) ──► M1 ──► M2 ──► M3 ──► M4 ──► M5
+C0 kernel ─┐                     ▲(M3 usa C8 para las vistas exactas)
+C1 bocetos ┴─► C2 pieza ─┬─► C3 avanzadas
+P0 paquetes              ├─► C4 ensamblajes
+ │                       ├─► C5 lámina y chapa ─► C6 caja electrónica ◄── P1 puertos
+ └─► P1 puertos          ├─► C7 impresión 3D (con M2.2)
+                         └─► C8 importar y exportar
+                                         todo ─► C9 acabado
+```
+
+- **En paralelo desde ya:** C0, C1, P0 y M1. No se tocan entre sí: C0 es nativo, C1 es Core puro, P0 es empaquetado y biblioteca, y M1 son datos y escritores 2D.
+- **Tras C2:** C3, C4, C5, C7 y C8 van en paralelo; comparten el árbol pero tocan operaciones distintas.
+- **C6** necesita C5 y P1. **C9** va al final.
+
+### C0: kernel (1–2 semanas)
+
+| # | Tarea | Terminado cuando |
+|---|---|---|
+| C0.1 | `build\compilar-occt.ps1` con la etiqueta fijada de OCCT 8.0.x y los toolkits de §2.3 | Compila en limpio desde `.entorno`; tamaños de cada DLL en `experimentos.md` |
+| C0.2 | `unicomp_occt.dll` (primitivas, booleanas, prisma, revolución, redondeo, vaciado, teselación, STEP de lectura y escritura, propiedades) y `ISolidKernel` | `OcctKernelTests`: cubo de 10 con redondeo de 1 en una arista da 1000 − (1 − π/4)·10 = 997,854 mm³ ± 0,01 %; STEP de ida y vuelta da el mismo volumen; el exe AOT lo hace |
+| C0.3 | Contención de fallos: `OSD::SetSignal`, `/EHa`, códigos de error | 1000 entradas dañadas o degeneradas: ninguna tumba el proceso |
+| C0.4 | Hilos: 8 regeneraciones a la vez | 10 000 operaciones sin carrera (comparando huellas) |
+| C0.5 | Manifold con `manifoldc`: unir, restar y reparar | Booleana de dos STL de las monedas, estanca |
+| C0.6 | Licencias: `LICENCIAS.md`, `legal.md` y fuente correspondiente en la release; esquema AP242 confirmado o descartado | Revisado |
+
+### C1: bocetos (2–3 semanas, Core más una interfaz mínima)
+
+| # | Tarea | Terminado cuando |
+|---|---|---|
+| C1.1 | Modelo `Sketch` (entidades, restricciones, cotas con expresión) y su JSON | Ida y vuelta |
+| C1.2 | Resolvedor (§3.3): LM, DogLeg, descomposición, arrastre y grados de libertad | `SketchSolverTests` en verde, con las cifras de §3.3 |
+| C1.3 | Conflictos y redundancias con la lista mínima | Casos de libro |
+| C1.4 | Evaluador de expresiones y variables con unidades | `ExpressionTests` (ciclos, unidades, funciones) |
+| C1.5 | Contexto Boceto en la pestaña Mecánica: herramientas, restricciones automáticas, colores y atajos de §8.2 | Autoprueba: dibujar el perfil de un muro de la estación y dejarlo totalmente definido |
+| C1.6 | Recortar, alargar, desfase, patrones, imagen de fondo, texto e importar DXF y SVG a boceto | `laser\hoja_1.svg` entra como boceto cerrado |
+
+### C2: pieza paramétrica (3–4 semanas; necesita C0 y C1)
+
+| # | Tarea | Terminado cuando |
+|---|---|---|
+| C2.1 | `PartDefinition`, árbol, barra de retroceso, suprimir y reordenar; `MechPart.Kind = Modeled` | Ida y vuelta en `montaje.json` v4 |
+| C2.2 | Regeneración incremental por huella, caché en memoria y en el `.unicomp` y regeneración en segundo plano | Cambiar la operación 10 de 40 regenera 30; abrir dibuja desde la caché |
+| C2.3 | Extruir y cortar (todas las condiciones de fin), revolución, planos, ejes y puntos de referencia | Pruebas por condición |
+| C2.4 | Nombres topológicos (§4.3) | Los 20 casos de `TopologicalNamingTests` |
+| C2.5 | Redondeo, chaflán y vaciado; agujero con asistente y `agujeros.json` con su fuente | Caja con tapa redondeada y 4 agujeros M3 avellanados |
+| C2.6 | Patrones, simetría y nervios | Pruebas |
+| C2.7 | Variables globales y de pieza, tabla y configuraciones | `T` del MDF cambia en cadena hasta las piezas modeladas |
+| C2.8 | Medir, sección exacta y propiedades físicas | El tubo 16 × 16 da A e I de `esfuerzos.py` desde la sección exacta |
+| C2.9 | Contexto Pieza: inspector de operación, vista previa en vivo, F4 y deshacer único | Autoprueba |
+
+### C3: operaciones avanzadas (necesita C2; en paralelo con C4, C5, C7 y C8)
+
+Barrido, recubrimiento, ángulo de salida, rosca modelada y cosmética, varios cuerpos, combinar, partir y mover cuerpo. **Terminado cuando:** un muelle por barrido helicoidal, una tobera por recubrimiento y una caja partida en dos mitades por un plano regeneran, y cada operación tiene su prueba de volumen.
+
+### C4: ensamblajes (necesita C2 y M1.1)
+
+| # | Tarea | Terminado cuando |
+|---|---|---|
+| C4.1 | `Mates[]` y resolvedor de cuerpo rígido; grados de libertad por pieza | Pruebas: concéntrica más coincidente deja 1 grado |
+| C4.2 | Relaciones mecánicas (engranaje, cremallera, tornillo, leva) y límites | Razón exacta en 360° |
+| C4.3 | Arrastre y estudio de movimiento; giro conducido por las rpm simuladas | El rotor de la estación gira con el KY-024 pulsando a su frecuencia |
+| C4.4 | Interferencias y holguras | La estación sin choques; un tornillo largo lo detecta |
+| C4.5 | Explosionado con pasos y animación | Lo lee M3.6 |
+
+### C5: lámina y chapa (necesita C2 y M1.2–M1.3)
+
+Generador de cajas (§5.1), bisagra viva, chapa doblada con desarrollo y tabla de dobleces (§5.2). **Terminado cuando:** la caseta de la estación sale del generador con las mismas láminas que `mecanica.py` (área ± 0,5 %), cambia de MDF a cartón en cadena y su SVG pasa la regla `Slot`; un soporte de aluminio de 1 mm da el desarrollo de libro (BA con K = 0,44).
+
+### C6: caja de la electrónica (necesita C5, P1 y C2)
+
+| # | Tarea | Terminado cuando |
+|---|---|---|
+| C6.1 | Lectura de puertos, fijaciones y zonas, con su respaldo inferido | Pruebas con la estación |
+| C6.2 | Asistente y operaciones derivadas con `Origin` y huella del circuito | Mover la placa 5 mm mueve los huecos; borrar U1 pone en rojo y bloquea |
+| C6.3 | Pasacables desde los cables del montaje | El cable del mástil sale por su prensaestopas PG7 |
+| C6.4 | Calor (§6.3) con la potencia simulada | Caso de libro y la caja del monitor de estrés |
+| C6.5 | Torres, ganchos y arranque de tornillo (§6.4) | Pruebas de libro |
+| C6.6 | Prueba de fuego: caja impresa de la estación y del monitor de estrés | Se imprime y cierra (prueba a mano de Daniel) |
+
+### C7: impresión 3D (necesita C2 y M2.2)
+
+Orientación, voladizos, soportes estimados, imprimibilidad, holguras, roscas impresas, probeta de calibración y 3MF con materiales (§9). **Terminado cuando:** las piezas de las monedas dan la orientación que eligió Daniel a mano (o explican por qué otra), y la probeta se imprime y calibra.
+
+### C8: importar y exportar (necesita C0; C8.3 necesita C2)
+
+| # | Tarea | Terminado cuando |
+|---|---|---|
+| C8.1 | STEP de entrada con ensamblaje, nombres y colores | Un NEMA 17 de fabricante entra como subensamble |
+| C8.2 | STEP de salida AP214 (o AP242) | Reabre en FreeCAD (prueba a mano) con nombres y colores |
+| C8.3 | Vistas exactas por `HLRBRep` para M3 | Sustituye a M3.3 en las piezas modeladas |
+| C8.4 | OBJ, y `.scad` por OpenSCAD externo con sus variables | Una pieza de las monedas cambia de medida desde el inspector |
+
+### P0: paquetes (en paralelo desde ya; no toca el CAD)
+
+| # | Tarea | Terminado cuando |
+|---|---|---|
+| P0.1 | `ItemKind.Other` en `Rodaje.Packages` (commit en Rodaje con su prueba) y subida del submódulo | Rodaje sigue en verde; Unicomp lee `component` |
+| P0.2 | `LibrarySet` en Core: raíces (incluida, instalada y propia), fusión de fragmentos de catálogo, prioridad por versión y `Source` por componente | Pruebas con dos versiones del mismo paquete |
+| P0.3 | `empaquetar.ps1` por categoría y `revisar-biblioteca.py` (§7.6), con la ruta de origen parametrizada | Ocho `.paquete` reproducibles; la revisión falla con la ruta de las LCD hasta corregirla |
+| P0.4 | Corregir las piezas de §7.6 en Blender (Cuadrilla) y la revisión visual de logotipos | La revisión en verde |
+| P0.5 | `requires` y definiciones de respaldo en `montaje.json`; abrir con un paquete que falta | La estación abre sin `unicomp-sensores` y simula |
+| P0.6 | Página Complementos (de Rodaje, con su patrón), clave propia e índice firmado en `Dathinel/unicomp-catalogo` | Pruebas con el servidor local de Rodaje; la de red con `Categoria=Red` |
+| P0.7 | «Guardar en mi biblioteca» y «Exportar como paquete» | Ida y vuelta entre dos carpetas de datos |
+| P0.8 | Instalador con todos los paquetes oficiales en `app\biblioteca` | Instalación sin red en una máquina limpia |
+
+### P1: puertos en el catálogo (en paralelo con C1–C5; necesita P0.3)
+
+`ports`, `mountingHoles` y `keepouts` en el catálogo v3 y en el exportador; empties en Blender empezando por las 13 piezas de la estación, la perfboard y las del monitor de estrés. **Terminado cuando:** `CatalogJsonTests` comprueba que cada `usb-*` coincide con su pin `Usb`.
+
+### C9: acabado
+
+Atajos completos y reasignables, preferencias, recorrido de primera vez del CAD y guía «Diseña la caja de tu montaje», montaje de rendimiento con las cifras de §8.5 en `experimentos.md`, autoprueba de §8.6 y repaso con ratón (puntos nuevos en `pruebas-a-mano.md`).
+
+### Cambios en las rondas M
+
+- **M1.6:** los comerciales paramétricos se generan como sólidos de OCCT (con rosca cosmética) para que salgan en el STEP.
+- **M2.1:** lo importado pasa por Manifold.
+- **M3.2 y M3.3:** las piezas modeladas usan C8.3.
+- **M4.1:** voxeliza desde la teselación de OCCT.
+- **M5:** la caja del monitor de estrés la hace C6.
+
+## 11. Precios
+
+Opcionales y sin consultas en línea (Daniel, 15-nov; cierra la pregunta 3 de `diseno-mecanica.md`).
+
+- **Dónde:** cada línea de la lista de materiales (componente, comercial, lámina por hoja, filamento por kg) admite un precio que escribe el alumno: `{ "amount": 3500, "currency": "COP", "per": "unidad", "store": "texto libre", "date": "2026-11-15" }`.
+- **Qué se guarda:** en `montaje.json` (`Bom.Prices`) y, si el alumno marca «recordar», en su libreta de precios `%LOCALAPPDATA%\Unicomp\precios.json`, que propone el último precio en otros montajes. La tienda es texto libre, sin enlaces ni consultas.
+- **Totales:** por pieza, por proceso y del proyecto. El filamento se calcula por masa (§9) y las láminas por hojas compradas (`diseno-mecanica.md` §8).
+- **Vigencia:** un precio de más de 6 meses sale en gris con su fecha. Sin precio, la línea queda en blanco y el total dice «faltan 4 precios».
+- **Salida:** columna opcional en la exportación CSV y en el informe.
+
+## 12. Preguntas para Daniel
+
+1. **Peso de la app con OCCT.** El CAD profesional lo necesita (§2), y sube `dist\` de los 72,9 MB actuales a unos 110–125 MB **(cifra exacta en C0)**, por encima del presupuesto de D-006 (≤ 80 MB).
+   - **a) (recomendada)** Subir el presupuesto a 140 MB, con OCCT dentro del instalador. El CAD es parte de la app «de único uso».
+   - b) OCCT como módulo descargable aparte. El instalador queda en el presupuesto, pero el CAD no funciona hasta bajarlo.
+2. **Qué se publica en `Dathinel/unicomp-biblioteca`.**
+   - **a) (recomendada)** Los generadores `.py`, las tablas JSON y el exportador, sin los `.blend`: los `.blend` se regeneran con los generadores y pesan cientos de MB. Todo bajo CC BY 4.0.
+   - b) También los `.blend`, con Git LFS.
+   - c) Solo los `.paquete` en releases, sin fuentes.
+
+El resto se decide con la opción recomendada: kernel, resolvedor, atajos de Fusion, clave de firma propia, todos los paquetes en el instalador, quitar de las descripciones los nombres de fabricante y dejar las designaciones técnicas, y precios opcionales.
+
+## Fuentes
+
+- [C1] Licencia de OCCT, LGPL 2.1 con excepción: https://dev.opencascade.org/doc/overview/html/occt_public_license.html; SPDX `OCCT-exception-1.0`: https://spdx.org/licenses/OCCT-exception-1.0.html
+- [C2] OCCT 8.0.0: https://dev.opencascade.org/content/open-cascade-technology-800-release; 8.0.1: https://github.com/Open-Cascade-SAS/OCCT/discussions/1415
+- [C3] Paquetes win-64 de OCCT en conda-forge (8.0.1, unos 24 MB): https://anaconda.org/conda-forge/occt/files
+- [C4] OCCT 7.8 (reorganización de toolkits; `TKDESTEP`): https://dev.opencascade.org/release/open-cascade-technology-780; lista de toolkits usada por un envoltorio: https://docs.rs/crate/chijin/0.3.3/source/build.rs
+- [C5] `STEPCAFControl_Writer` (nombres y colores): https://dev.opencascade.org/doc/occt-7.8.0/refman/html/classSTEPCAFControl__Writer.html; DE Wrapper: https://dev.opencascade.org/doc/occt-7.8.0/overview/html/occt_user_guides__de_wrapper.html
+- [C6] Construcción de OCCT: https://dev.opencascade.org/doc/occt-7.8.0/overview/html/build_upgrade__building_occt.html
+- [C7] Manifold (Apache-2.0, `manifoldc`, sin dependencias obligatorias): https://github.com/elalish/manifold
+- [C8] SolveSpace (GPLv3 o posterior): https://github.com/solvespace/solvespace; `slvs.h`: https://sources.debian.org/src/solvespace/3.1%2Bds1-3/include/slvs.h
+- [C9] PlaneGCS de FreeCAD (LGPL-2.1-or-later): https://pypi.org/project/planegcs/0.1.0/ y https://github.com/Salusoft89/planegcs
+- [C10] Licencia de FreeCAD: https://wiki.freecad.org/Licence
+- [C11] Fornjot (0BSD, «no longer in development»): https://github.com/hannobraun/fornjot
+- [C12] libfive (MPL 2.0 en la biblioteca, GPL en Studio): https://libfive.com/
+- [C13] Kernels comerciales (Parasolid, ACIS y ShapeManager): https://www.engineering.com/what-is-a-geometric-modeling-kernel/; D-Cubed: https://mobile.engineering.com/amp/17309.html
+- [C14] 3MF *Materials and Properties Extension* 1.2.1: https://3mf.io/wp-content/uploads/sites/106/2025/02/3MF_Materials_Extension_v1_2_1.pdf
+- Rodaje: `docs/formato-paquete.md`, `docs/descarga.md`, `build/firmar-indice.ps1`, `src/Rodaje.Packages`.
+- Libros: Incropera, *Fundamentos de transferencia de calor* (convección natural); Budynas y Nisbett, *Shigley* (uniones y roscas).

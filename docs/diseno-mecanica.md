@@ -14,7 +14,7 @@ Material de partida leído:
 |---|---|---|
 | 1 | La mecánica es una **sección nueva del montaje**, `Mechanics`, al lado de `Circuit`, `Layout3D` y `Schematic`. No se mete en `Circuit.Components` | Un tornillo o un muro de MDF no tiene pines ni red: en el `Circuit` ensuciaría redes, esquema, avisos y simulación. D-001 se mantiene: el `Circuit` sigue siendo la única verdad **eléctrica**; `Mechanics` es la verdad de los **cuerpos** y solo *lee* el `Circuit` |
 | 2 | Las piezas electrónicas entran a la mecánica **por referencia** (`U1`, `M1`): masa y caja del catálogo, posición propia en el ensamble | El ESP32 va dentro de la caseta y el NEMA 17 cuelga de la viga. Al borrar `U1` del circuito, su cuerpo se quita de `Mechanics`, igual que hace `DropUnknown` |
-| 3 | Hay cuatro tipos de pieza: **Lámina** (perfil 2D más espesor), **Perfil** (barra, tubo o varilla cortados a un largo), **Comercial** (por referencia) e **Importada** (malla STL o 3MF, por ejemplo de OpenSCAD) | Cubre los tres proyectos sin meter un CAD 3D paramétrico en la app (pregunta 1) |
+| 3 | Hay cinco tipos de pieza: **Lámina** (perfil 2D más espesor), **Perfil** (barra, tubo o varilla cortados a un largo), **Comercial** (por referencia), **Importada** (malla STL o 3MF, por ejemplo de OpenSCAD) y **Modelada** (pieza del CAD paramétrico propio, `diseno-cad.md`) | Daniel pidió el 15-nov un CAD de nivel profesional dentro de la app (pregunta 1 respondida: opción b). La Lámina pasa a ser una pieza modelada de un boceto más espesor, sin perder el 2D exacto ni las expresiones en `T` y `Kerf` (D-014) |
 | 4 | Un solo modelo 2D, `Drawing2D` (entidades con capa y tipo de línea), y cuatro escritores: SVG, DXF, PDF y la pantalla | Plantilla, láser y plano son el mismo dibujo con distinto estilo |
 | 5 | Los esfuerzos se calculan en dos niveles: **fórmulas** (siempre al día y deciden si se exporta) y **elementos finitos** bajo demanda, con tetraedros lineales sobre vóxeles | El nivel 1 ya demostró en `esfuerzos.py` que basta para las dos pruebas de fuego. Mallar en vóxeles es robusto sin un mallador de Delaunay (TetGen es AGPL) |
 | 6 | **Nada sale a fabricación con una comprobación en rojo**, sin opción de saltarla. Un resultado del nivel 2 desactualizado solo avisa | Lo pidió Daniel: «sin dejar exportar una pieza que falla» |
@@ -58,7 +58,7 @@ Assembly
 | Campo | Qué es |
 |---|---|
 | `Id`, `Name`, `Quantity`, `Group` | `P1`, «Muro largo», 2, «Caseta» (subensamble para el árbol y el explosionado) |
-| `Kind` | `Sheet`, `Stock`, `Commercial` o `Imported` |
+| `Kind` | `Sheet`, `Stock`, `Commercial`, `Imported` o `Modeled` (con `DefinitionId` y `Configuration` hacia `Mechanics.PartDefinitions`, `diseno-cad.md` §4.7) |
 | `MaterialId` | Para una Comercial lo da su catálogo |
 | `Process` | `Laser`, `CncRouter`, `HandCut`, `Fdm`, `Bought` o `Saw` (`Saw` es tubo o varilla cortados) |
 | `Thickness` | Solo en `Sheet`. Es una **expresión**: `"T"` es el espesor nominal del material, `"T+0.2"` también vale |
@@ -268,7 +268,8 @@ Los títulos de NTC 1687, 1914, 1580 y 1594 coinciden en varias fuentes. NTC 177
 
 - **Lámina:** la vista de frente es el perfil exacto (arcos incluidos) y las dos de canto son rectángulos del espesor.
 - **Perfil:** alzado y sección.
-- **Importada o comercial:** frente, planta, lateral e isométrica, con aristas vivas (diedro > 30°) y siluetas. Las ocultas se quitan con un z-buffer en CPU de 2048² por vista: las aristas visibles salen continuas y las ocultas a trazos.
+- **Modelada (y comercial generada por OCCT):** vistas exactas con líneas ocultas de `HLRBRep`, arcos y círculos como tales (`diseno-cad.md` §7.2, ronda C8.3).
+- **Importada:** frente, planta, lateral e isométrica, con aristas vivas (diedro > 30°) y siluetas. Las ocultas se quitan con un z-buffer en CPU de 2048² por vista: las aristas visibles salen continuas y las ocultas a trazos.
 
 Las circunferencias se reconocen en los bucles de aristas por ajuste de círculo, para acotarlas como Ø y poner sus ejes. Se puede añadir un corte A–A con un plano, reusando el corte de malla de §5.1.
 
@@ -348,6 +349,15 @@ No hay botón para saltarse un bloqueo: se arregla o se cambia la pieza. Un mate
 
 Cada tarea va en su commit con sus pruebas, en la rama `mecanica/<ronda>`, con revisión de bloque al cerrar la ronda. Lo mecánico (tablas, masas, `.blend`) se reparte con la Cuadrilla.
 
+**Ampliación del 15-nov (`diseno-cad.md` §10).** Junto a estas rondas van las del CAD (C0 kernel, C1 bocetos, C2 pieza, C3 avanzadas, C4 ensamblajes, C5 lámina y chapa, C6 caja de la electrónica, C7 impresión 3D, C8 importar y exportar, C9 acabado) y las de la biblioteca en paquetes (P0, P1). C0, C1, P0 y M1 empiezan a la vez. Cambian cuatro tareas de aquí:
+
+- M1.6 genera los comerciales como sólidos de OCCT;
+- M2.1 importa por Manifold;
+- M3.2 y M3.3 usan las vistas exactas de C8.3 para lo modelado;
+- M4.1 voxeliza desde la teselación de OCCT.
+
+La caja del monitor de estrés (M5) la hace C6.
+
 ### Ronda M0: datos y decisión (1–2 días)
 
 | # | Tarea | Terminado cuando |
@@ -411,7 +421,9 @@ Caja impresa o de acrílico con separadores M3 para las placas, sección de mec�
 
 ## 11. Preguntas para Daniel
 
-1. **¿Unicomp modela las piezas impresas o las importa?**
+Las preguntas 1 y 3 quedaron respondidas el 15-nov: la 1 con la **opción b** (CAD propio de nivel profesional, `diseno-cad.md`), y la 3 con la **opción a** (precios opcionales escritos por el alumno, `diseno-cad.md` §11).
+
+1. **¿Unicomp modela las piezas impresas o las importa?** *(Respondida: b.)*
    - **a) (recomendada)** Las importa desde OpenSCAD, Blender o cualquier CAD (STL o 3MF), y Unicomp las comprueba, acota y exporta. Solo se modelan dentro de la app las láminas (perfil 2D) y los perfiles.
    - b) Un modelador 3D paramétrico propio. Son meses de trabajo.
 2. **Las NTC de pago.** Hacen falta NTC 1777, 1960 y las de acotado, tolerancias y lista de piezas.

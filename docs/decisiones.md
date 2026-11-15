@@ -98,3 +98,27 @@ Una por número; no se borran, se marcan superadas.
 - **Por qué:** casi todos los montajes se hacen en el 3D pieza a pieza. Colocando cada símbolo al llegar, sin conexiones todavía, el esquema acababa en una columna por mucho que mejorara el autotrazado; ordenado entero sale igual que colocado de golpe (la estación meteorológica de 28 piezas: de 1015 puntos de cruce y 2922,5 de cable a 1 y 93).
 - **Cómo:** el esquema sigue siendo una vista del `Circuit` (las masas, las flechas de alimentación, las uniones y las etiquetas de red se deducen al pintar, `Schematic/SchematicNets`); `montaje.json` pasa a la v3 con `unit`, `compact`, `gap` y `manual`. Un montaje v2 se abre con `manual = true`: lo que el alumno hubiera ordenado no se toca.
 - **Coste:** reordenar cuesta un trazado completo por cambio de circuito mientras el esquema está a la vista (la firma del circuito evita repetirlo si no cambió); y un alumno que solo mira el esquema lo ve recolocarse al añadir piezas en el 3D.
+
+## D-014 (15-nov, propuesta): CAD paramétrico propio sobre OCCT, sincronizado con la electrónica, y biblioteca en paquetes por categoría
+
+- **Qué:**
+  - Unicomp tiene un CAD paramétrico de nivel profesional dentro de la pestaña Mecánica, en el contexto de edición de pieza y de boceto: bocetos con restricciones, árbol de operaciones con historia, variables, ensamblajes con relaciones y movimiento, lámina y chapa, caja de la electrónica e impresión 3D.
+  - **Kernel B-rep externo: Open CASCADE (OCCT 8.0.x, LGPL 2.1 con excepción)**, por un envoltorio C propio con `LibraryImport`, dentro del instalador.
+  - **Manifold** (Apache-2.0) para las mallas importadas.
+  - El **resolvedor de restricciones**, los bocetos, las cotas, la chapa, el generador de cajas, la sincronía con el circuito y la imprimibilidad son **propios**.
+  - La biblioteca de piezas se reparte en `.paquete` por categoría con el formato de Rodaje (`Rodaje.Packages` desde `externo/rodaje`), con índice firmado en `Dathinel/unicomp-catalogo` y una clave propia. El instalador trae todos los oficiales.
+  - Los precios de la lista de materiales son opcionales y los escribe el alumno.
+  - Diseño y rondas en `docs/diseno-cad.md`.
+- **Por qué:**
+  - Daniel, el 15-nov: «esa parte idónea de modelado 3D creo que se podría profundizar más, al final es una gran parte de los proyectos» y «todas las opciones tienen que ser a nivel profesional de pulido y capacidades».
+  - Redondeo, vaciado, barrido, líneas ocultas exactas y STEP no son factibles con un kernel propio en un plazo razonable.
+  - La interacción (el resolvedor) y lo que distingue a Unicomp (la caja que sigue al montaje) sí lo son, y se quedan propios.
+- **Cambia:**
+  - D-013 punto 3: hay un quinto tipo de pieza, `Modeled`, y la pregunta 1 de `diseno-mecanica.md` se responde con la b.
+  - D-001: también el CAD solo lee el `Circuit`; las operaciones derivadas guardan su origen y quedan en rojo si desaparece.
+  - D-006: el presupuesto de `dist\` (≤ 80 MB) no alcanza con OCCT (pregunta 1 de `diseno-cad.md`).
+- **Coste:**
+  - Una dependencia nativa compilada con MSVC (`build\compilar-occt.ps1`), con su fuente en cada release.
+  - Entre 35 y 50 MB más (se mide en C0).
+  - Un cambio pequeño en `Rodaje.Packages` (`ItemKind.Other`).
+  - Unas once rondas (C0–C9, P0–P1), de las que C0, C1, P0 y M1 van en paralelo desde el principio.
