@@ -112,6 +112,29 @@ public class StationSchematicTests
         schematic.Wires.SelectMany(w => w.Drawn()).Any(s => MathF.Min(s.A.X, s.B.X) <= p.X && p.X <= MathF.Max(s.A.X, s.B.X) && MathF.Min(s.A.Y, s.B.Y) <= p.Y && p.Y <= MathF.Max(s.A.Y, s.B.Y));
 
     [Fact]
+    public void The_simulated_station_shows_on_the_schematic_the_voltages_of_the_netlist()
+    {
+        // Alimentada por VIN con 5 V (el USB del ESP32): las tensiones que el esquema rotula son las de ESPERADO.md a 20 °C y 10 lx.
+        var catalog = StationCircuit.Catalog();
+        var circuit = StationCircuit.Build();
+        circuit.Components.Add(new ComponentInstance("V1", "Fuente_12V_5A", 5));
+        circuit.Connect(new PinRef("V1", "+V1"), new PinRef("U3", "VIN"));
+        circuit.Connect(new PinRef("V1", "-V1"), new PinRef("U3", "GND"));
+        var schematic = new Schematic.Schematic();
+        AutoLayoutSchematic.Fill(circuit, schematic, catalog);
+        using var live = new Editor.LiveSimulation(catalog);
+        live.Set(circuit);
+        var snapshot = live.Advance(0.05);
+        File.WriteAllText(Path.Combine(Output, "estacion-simulada.svg"), SvgWriter.Write(circuit, schematic, catalog, live: snapshot));
+        var texts = SchematicDrawing.Build(circuit, schematic, catalog, snapshot).OfType<DrawText>().Where(t => t.Ink == Ink.Live).Select(t => t.Text).ToList();
+        Assert.InRange(snapshot.Voltage(new PinRef("U3", "G35"))!.Value, 1.64, 1.66);
+        Assert.InRange(snapshot.Voltage(new PinRef("U3", "G32"))!.Value, 0.52, 0.56);
+        Assert.InRange(snapshot.Voltage(new PinRef("U3", "G33"))!.Value, 0.48, 0.52);
+        foreach (var pin in new[] { "G32", "G33", "G35" })
+            Assert.Contains(Editor.Measurement.Format(snapshot.Voltage(new PinRef("U3", pin))!.Value, "V"), texts);
+    }
+
+    [Fact]
     public void Until_the_student_arranges_something_the_schematic_is_laid_out_again_on_every_circuit_change()
     {
         // Montado pieza a pieza y cableado después (como en el 3D), el esquema queda igual que colocado de golpe: fuente, resistencia y LED en fila, no en columna.

@@ -393,6 +393,8 @@ internal static class SchematicPlacer
             var template = Template(u);
             var sibling = _placed.FirstOrDefault(s => s.Symbol.Reference == u.Reference);
             var rails = _pins[u].Select(p => new PinRef(u.Reference, p)).Where(p => _nets.PortOf(p)?.Kind == PortKind.Power).Select(_nets.NetOf).ToHashSet();
+            // Una fuente no se arrima a nadie: va a la esquina, fuera del camino de los cables.
+            if (SymbolShapes.KindOf(_defs[u]) == SymbolKind.Source) rails.Clear();
             var partner = sibling ?? _placed.Where(s => s.Pins.Any(p => rails.Contains(p.Net)))
                 .OrderBy(s => _defs[new Unit(s.Symbol.Reference, s.Symbol.Unit)].Electrical.Model == ElectricalModel.Microcontroller || s.Pins.Count <= 2 ? 1 : 0).FirstOrDefault();
             var from = partner is not null ? new Point2(partner.Symbol.Position.X + (sibling is null ? 3 : 0), partner.Symbol.Position.Y + (sibling is null ? -3 : 5))

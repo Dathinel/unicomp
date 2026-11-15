@@ -117,9 +117,11 @@ public static class SchematicDrawing
             var amps = live.Current(s.Reference);
             if (shape.Pins.Count != 2 || Math.Abs(amps) < 1e-9) continue;
             var (min, max) = shape.Bounds(s);
-            items.Add(s.Rotation % 2 == 0
-                ? new DrawText(new Point2((min.X + max.X) / 2, max.Y + 0.75f), Measurement.Format(Math.Abs(amps), "A"), Ink.Live, 0, s.Reference)
-                : new DrawText(new Point2(min.X - 0.3f, (min.Y + max.Y) / 2 + 0.15f), Measurement.Format(Math.Abs(amps), "A"), Ink.Live, -1, s.Reference));
+            var text = Measurement.Format(Math.Abs(amps), "A");
+            // Tumbada, bajo el cuerpo; de pie, del lado contrario a su referencia.
+            if (s.Rotation % 2 == 0) items.Add(new DrawText(new Point2((min.X + max.X) / 2, max.Y + 0.75f), text, Ink.Live, 0, s.Reference));
+            else if (shape.LabelAt(s).X < min.X) items.Add(new DrawText(new Point2(max.X + 0.3f, (min.Y + max.Y) / 2 + 0.15f), text, Ink.Live, 1, s.Reference));
+            else items.Add(new DrawText(new Point2(min.X - 0.3f, (min.Y + max.Y) / 2 + 0.15f), text, Ink.Live, -1, s.Reference));
         }
     }
 

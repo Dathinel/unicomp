@@ -62,6 +62,7 @@ internal sealed partial class SchematicView : UserControl, IEditorView
             }
         }
         if (minX > maxX) (minX, minY, maxX, maxY) = (0, 0, 0, 0);
+        _content = (minX, minY, maxX, maxY);
         var (zoom, panX, panY) = SchematicFit.Compute(minX, minY, maxX, maxY, (float)ActualWidth, (float)ActualHeight);
         _zoom = zoom;
         _pan = new Point(panX, panY);
@@ -114,6 +115,7 @@ internal sealed partial class SchematicView : UserControl, IEditorView
     public IReadOnlyList<PinRef> HighlightPins { get; set; } = [];
 
     private long _liveDrawn;
+    private (float MinX, float MinY, float MaxX, float MaxY) _content;
 
     /// <summary>Con la simulación en marcha y la capa de tensiones y corrientes visible, repinta el esquema unas diez veces por segundo.</summary>
     public void RedrawLive()
@@ -136,9 +138,16 @@ internal sealed partial class SchematicView : UserControl, IEditorView
         using var reader = Windows.Storage.Streams.DataReader.FromBuffer(pixels);
         byte[] bgra = new byte[pixels.Length];
         reader.ReadBytes(bgra);
+        // Se recorta al circuito con una unidad de margen: un esquema pequeño no sale perdido en medio del lienzo.
+        double k = bitmap.PixelWidth / ActualWidth;
+        Point a = ToPx(new Point2(_content.MinX - 1, _content.MinY - 1)), b = ToPx(new Point2(_content.MaxX + 1, _content.MaxY + 1));
+        int x0 = Math.Clamp((int)(a.X * k), 0, bitmap.PixelWidth - 1), y0 = Math.Clamp((int)(a.Y * k), 0, bitmap.PixelHeight - 1);
+        int width = Math.Clamp((int)(b.X * k), x0 + 1, bitmap.PixelWidth) - x0, height = Math.Clamp((int)(b.Y * k), y0 + 1, bitmap.PixelHeight) - y0;
+        byte[] cropped = new byte[width * height * 4];
+        for (int y = 0; y < height; y++) Array.Copy(bgra, ((y0 + y) * bitmap.PixelWidth + x0) * 4, cropped, y * width * 4, width * 4);
         (_zoom, _pan) = (zoom, pan);
         Redraw();
-        return await PngImage.EncodeAsync(bgra, bitmap.PixelWidth, bitmap.PixelHeight, Windows.Graphics.Imaging.BitmapAlphaMode.Premultiplied);
+        return await PngImage.EncodeAsync(cropped, width, height, Windows.Graphics.Imaging.BitmapAlphaMode.Premultiplied);
     }
 
     public void Redraw()

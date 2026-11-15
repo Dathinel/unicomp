@@ -4,6 +4,17 @@
 
 Una entrada por tarea: qué cambia para quien usa la app y la evidencia. El detalle de clases está en el historial de git y el diseño en `docs/diseno.md`.
 
+### Esquema legible como en Proteus (15-nov, rama `estacion/esquema`)
+
+- Símbolos: el operacional o comparador doble sale como un triángulo por canal (U1:A con la alimentación en 8 y 4, U1:B), con + y − y el número de pata; termistor, LDR, potenciómetro con cursor, conector y conmutador de tres patas tienen su símbolo, y el pulsador 6x6 enseña sus cuatro patas. La caja de un módulo de muchos pines enseña solo los cableados (el ESP32 con 8 pines mide 8 filas, no 15) y «Caja del módulo completa o compacta» los vuelve a enseñar todos. El símbolo sale de `symbol.kind` (`OpAmp`, `Thermistor`, `Ldr`, `Potentiometer`, `Connector`).
+- Masa y alimentación como símbolos: las redes de masa y alimentación de tres pines o más ya no llevan cables; cada pin enseña su masa o su flecha rotulada (3V3, VIN, 12 V). Los cables de una misma red comparten tronco y llevan punto de unión; el cable que saldría largo se parte en dos etiquetas con el nombre de la red (o en dos masas).
+- Autotrazado por flujo de señal: sensor → operacional → divisor → micro, de izquierda a derecha y cada bloque en su franja; las resistencias a masa o a alimentación van de pie junto al pin del que cuelgan y la realimentación debajo del operacional. Mientras no muevas nada en el esquema, se reordena entero al cambiar el circuito (D-010); Editar › Ordenar todo el esquema (Ctrl+Mayús+L) lo rehace cuando quieras.
+- Simulación en el esquema: capa «Tensiones y corrientes» con la tensión de cada red y la corriente de cada pieza, las mismas cifras que el 3D; con el multímetro, un clic en un pin o cable del esquema pone la punta.
+- Archivo › Exportar › PNG del esquema, además del SVG (que ahora lleva masas, alimentaciones, uniones y etiquetas).
+- `montaje.json` pasa a la v3 (canal, caja compacta, cable partido y «colocado a mano»); los v2 se abren igual y conservan su esquema.
+
+Verificación: la estación meteorológica de Sensores (28 piezas, 58 cables lógicos) pasa de 1015 puntos de cruce y 2922,5 unidades de cable en una sola columna a 1 y 93, sin símbolos ni rótulos solapados; simulada, el esquema rotula 0,54 V en GPIO32, 0,50 V en GPIO33 y 1,65 V en GPIO35, como `ESPERADO.md`. 1064 pruebas (764 Core + 300 App), 0 advertencias. SVG de la estación y de las cuatro guías en `dist\esquemas-prueba`.
+
 ### Primer tramo del repaso con ratón (12-nov)
 
 - Recorrido inicial (3): cada globo nace con su destino después del cierre completo del anterior; los pasos 3–6 dejan de señalar el paso anterior. La posición final requiere repaso con ratón.
