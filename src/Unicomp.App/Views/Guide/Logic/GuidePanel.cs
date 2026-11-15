@@ -42,7 +42,9 @@ public static class GuidePanel
     {
         ArgumentNullException.ThrowIfNull(step);
         ArgumentNullException.ThrowIfNull(definition);
-        return step.SuggestedHole is { } hole ? $"{definition.Name} como fantasma en {hole}: clic para clavarlo, R gira, Esc cancela." : $"{definition.Name} colocado junto a la protoboard.";
+        if (step.SuggestedHole is { } hole) return $"{definition.Name} como fantasma en {hole}: clic para clavarlo, R gira, Esc cancela.";
+        // Sin hueco sugerido, lo que tiene huella se clava en el primer sitio libre de la placa; solo lo demás va a la mesa.
+        return definition.Footprint is null ? $"{definition.Name} colocado en la mesa, junto a la protoboard." : $"{definition.Name} colocado en un sitio libre de la protoboard: arrástralo si lo quieres en otro sitio o fuera de ella.";
     }
 
     /// <summary>Encabezado de la lista de avisos del paso «comprobar»: con errores no se termina.</summary>
