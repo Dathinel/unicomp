@@ -13,7 +13,7 @@ public sealed record MechBomLine(string Group, string Name, int Quantity, string
 /// </summary>
 public static class MechanicsBom
 {
-    private static readonly CultureInfo Es = CultureInfo.GetCultureInfo("es-CO");
+    private static readonly CultureInfo Es = SpanishNumbers.Culture;
 
     public static List<MechBomLine> Build(MechanicsModel model, MaterialLibrary materials, CommercialLibrary commercials)
     {

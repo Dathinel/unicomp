@@ -596,10 +596,10 @@ internal static class StationMechanics
         var poses = new Dictionary<string, Pose>();
         Vec3 X = Vec3.UnitX, Y = Vec3.UnitY;
         Pose Flat(double x, double y, double h) => MechanicsMesh.PoseOf(x, h, -y, (X, -90));
-        double side = -320;
         double tableY = -eBase;
         int loose = 0;
-        Pose Loose() => Flat(side - 270 * (loose % 3), 190 * (loose++ / 3) - 60, tableY);
+        // Lo que no va armado (plantillas, ventilador portátil, piezas dobladas de cartón) queda plano detrás de la estación, en filas.
+        Pose Loose() => Flat(-60 + 270 * (loose % 3), 300 + 260 * (loose++ / 3), tableY);
         poses["Base"] = Flat(0, 0, -t);
         poses["Muro largo"] = MechanicsMesh.PoseOf(x0, 0, -17 - t);
         poses["Muro largo 1"] = MechanicsMesh.PoseOf(x0, 0, -17 - t);

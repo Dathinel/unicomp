@@ -18,7 +18,7 @@ internal sealed record MechanicsSceneItem(string PartId, TriangleMesh Mesh, Matr
 /// </summary>
 internal sealed class MechanicsPanel(MechanicsModel model, MaterialLibrary materials, CommercialLibrary commercials)
 {
-    private static readonly CultureInfo Es = CultureInfo.GetCultureInfo("es-CO");
+    private static readonly CultureInfo Es = SpanishNumbers.Culture;
     private List<CheckResult>? _checks;
 
     public MechanicsModel Model => model;

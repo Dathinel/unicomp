@@ -12,7 +12,7 @@ namespace Unicomp.App.Views.Mechanics;
 
 internal sealed partial class MechanicsView : UserControl, IEditorView
 {
-    private static readonly CultureInfo Es = CultureInfo.GetCultureInfo("es-CO");
+    private static readonly CultureInfo Es = SpanishNumbers.Culture;
     private EditorServices? _services;
     private MaterialLibrary? _materials;
     private CommercialLibrary? _commercials;

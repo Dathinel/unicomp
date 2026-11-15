@@ -155,4 +155,12 @@ public class StrengthBookTests
         var c6 = results.Single(r => r.Id == "C6");
         Near(38_000 / 2273.64, c6.Fs, 0.001);
     }
+
+    [Fact]
+    public void Spanish_numbers_do_not_need_a_system_culture()
+    {
+        // El exe AOT corre sin ICU: «es-CO» no existe y GetCultureInfo lanzaba al abrir la pestaña Mecánica.
+        Assert.Equal("", SpanishNumbers.Culture.Name);
+        Assert.Equal("3,3", 3.3.ToString("0.##", SpanishNumbers.Culture));
+    }
 }

@@ -13,11 +13,13 @@ public enum CheckStatus { Pass, Warning, Fail }
 public sealed record CheckResult(string Id, string Name, string? PartId, CheckStatus Status, double Stress, double Allowable, string Unit,
     double Fs, double Target, string Where, string Why, string Fix, string Source)
 {
+    public const string SlotUnit = "mm de juego";
+
     public bool Blocks => Status == CheckStatus.Fail;
 
-    public string Summary => Status == CheckStatus.Fail
+    public string Summary => Status == CheckStatus.Fail || Unit == SlotUnit
         ? $"{Name}: {Why}"
-        : string.Create(CultureInfo.GetCultureInfo("es-CO"), $"{Name}: {Stress:0.###} {Unit} contra {Allowable:0.###} {Unit}, FS {Fs:0.0} (objetivo {Target:0.#})");
+        : string.Create(SpanishNumbers.Culture, $"{Name}: {Stress:0.###} {Unit} contra {Allowable:0.###} {Unit}, FS {Fs:0.0} (objetivo {Target:0.#})");
 }
 
 /// <summary>
@@ -33,7 +35,7 @@ public sealed class StrengthChecks(MechanicsModel model, MaterialLibrary materia
     private readonly MaterialLibrary _materials = materials.With(model.Materials);
     private readonly Dictionary<string, (double M, double V, double Rpm, double Lever)> _out = new(StringComparer.Ordinal);
 
-    private static readonly CultureInfo Es = CultureInfo.GetCultureInfo("es-CO");
+    private static readonly CultureInfo Es = SpanishNumbers.Culture;
 
     /// <summary>Variables de una pieza: T (espesor nominal) y Kerf.</summary>
     public static Dictionary<string, double> Variables(MechanicsModel model, MechPart part)
@@ -114,8 +116,8 @@ public sealed class StrengthChecks(MechanicsModel model, MaterialLibrary materia
             string why = gap < SlotMin
                 ? string.Create(Es, $"la ranura de {width:0.##} mm de {slotPart.Name} es {-gap:0.##} mm más angosta que {tabPart.Name} ({t:0.##} mm): no entra")
                 : string.Create(Es, $"la ranura de {width:0.##} mm de {slotPart.Name} deja {gap:0.##} mm de juego con {tabPart.Name} ({t:0.##} mm): queda floja (máx. 0,2)");
-            yield return new CheckResult($"encaje:{j.Id}", name, slotPart.Id, ok ? CheckStatus.Pass : CheckStatus.Fail, gap, SlotMax, "mm de juego", ok ? 1 : 0, 1,
-                slotPart.Name, ok ? string.Create(Es, $"juego {gap:0.##} mm") : why,
+            yield return new CheckResult($"encaje:{j.Id}", name, slotPart.Id, ok ? CheckStatus.Pass : CheckStatus.Fail, gap, SlotMax, CheckResult.SlotUnit, ok ? 1 : 0, 1,
+                slotPart.Name, ok ? string.Create(Es, $"juego de {gap:0.##} mm (entre 0 y 0,2)") : why,
                 "Ponga las dos piezas del mismo espesor o ajuste la ranura a T del material de la pestaña.", "diseno-mecanica.md §5.1 (encaje)");
         }
     }
