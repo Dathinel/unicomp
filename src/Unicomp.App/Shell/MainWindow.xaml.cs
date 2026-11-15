@@ -299,6 +299,7 @@ internal sealed partial class MainWindow : Window, IShellHost, IDisposable
         Canvas.Schematic.RedrawLive();
         Bench.Refresh();
         Inspector.RefreshLive();
+        Guide.RefreshLive();
         UpdateSimulationText();
     }
 

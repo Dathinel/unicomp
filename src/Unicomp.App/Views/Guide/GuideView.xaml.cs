@@ -28,6 +28,7 @@ internal sealed partial class GuideView : UserControl, IEditorView
     {
         Steps.Children.Clear();
         Current.Children.Clear();
+        _reading = null;
         bool open = _services?.Session is { Guide: not null, GuideProgress: not null };
         EmptyPanel.Visibility = open ? Visibility.Collapsed : Visibility.Visible;
         foreach (FrameworkElement element in new FrameworkElement[] { HeaderPanel, Status, Buttons })
@@ -45,20 +46,41 @@ internal sealed partial class GuideView : UserControl, IEditorView
         var current = guide.Steps[step];
         bool finished = progress.Complete && step == guide.Steps.Count - 1;
         Title.Text = guide.Title;
-        Counter.Text = GuidePanel.Counter(step, guide.Steps.Count);
+        Counter.Text = GuidePanel.Counter(guide, step);
         Bar.Value = GuidePanel.Fraction(progress);
         CurrentText = finished ? GuidePanel.Completed : current.Text;
         if (finished) ShowCompleted(); else ShowStep(session, current, progress);
         for (int i = 0; i < guide.Steps.Count; i++)
         {
+            if (guide.Steps[i].Stage is { } stage)
+            {
+                Steps.Children.Add(new TextBlock { Text = stage, Style = ThemeResources.Style("CaptionTextStyle"), Margin = new Thickness(0, i == 0 ? 0 : 6, 0, 0), TextWrapping = TextWrapping.Wrap });
+            }
+
             Steps.Children.Add(Row(i, guide.Steps[i].Text, progress.Done[i], i == step));
         }
 
         Status.Text = finished ? "" : GuidePanel.StatusText(progress, step);
         PreviousButton.IsEnabled = step > 0;
         NextButton.IsEnabled = step < guide.Steps.Count - 1 && progress.Done[step];
-        ShowWhereButton.IsEnabled = !finished && current.Kind != GuideStepKind.Check;
+        ShowWhereButton.IsEnabled = !finished && current.Kind is GuideStepKind.Place or GuideStepKind.Connect or GuideStepKind.Measure;
     }
+
+    private TextBlock? _reading;
+    private int? _measuring;
+
+    /// <summary>Con la simulación en marcha (el reloj de las lecturas en vivo): el paso «medir» vuelve a leer mientras sus puntas sigan puestas.</summary>
+    public void RefreshLive()
+    {
+        if (_services?.Session is not { Guide: { } guide } session || _reading is null || _measuring != session.GuideStep || session.Mode != EditorMode.Measure)
+        {
+            return;
+        }
+
+        _reading.Text = GuidePanel.ReadingText(guide.Steps[session.GuideStep], session.GuideMeasure()?.Value ?? Stored(session));
+    }
+
+    private static double? Stored(EditorSession session) => session.GuideReadings.TryGetValue(session.GuideStep, out double v) ? v : null;
 
     private void ShowStep(EditorSession session, GuideStep step, GuideProgress progress)
     {
@@ -80,10 +102,10 @@ internal sealed partial class GuideView : UserControl, IEditorView
                     if (await _services!.Thumbnails.GetOrRender(definition) is { } source) image.Source = source;
                 });
                 row.Children.Add(image);
-                var place = new Button { Content = "Colocar", VerticalAlignment = VerticalAlignment.Center };
+                var place = new Button { Content = GuidePanel.PlaceButton(step), VerticalAlignment = VerticalAlignment.Center };
                 string hint = GuidePanel.PlaceHint(step, definition);
                 ToolTipService.SetToolTip(place, hint);
-                AutomationProperties.SetName(place, $"Colocar {definition.Name}");
+                AutomationProperties.SetName(place, $"{GuidePanel.PlaceButton(step)}, {definition.Name}");
                 place.Click += (_, _) =>
                 {
                     _services!.Shell.Refresh(session.GuidePlace() ? hint : session.Notice ?? hint);
@@ -102,6 +124,30 @@ internal sealed partial class GuideView : UserControl, IEditorView
                 color.Children.Add(new TextBlock { Text = GuidePanel.ColorText(step), Style = ThemeResources.Style("CaptionTextStyle"), VerticalAlignment = VerticalAlignment.Center });
                 Current.Children.Add(color);
                 break;
+            case GuideStepKind.Measure:
+                Current.Children.Add(new TextBlock { Text = GuidePanel.MeasureText(step, progress), Style = ThemeResources.Style("BodyTextStyle"), TextWrapping = TextWrapping.Wrap });
+                var reading = new TextBlock { Text = GuidePanel.ReadingText(step, Stored(session)), Style = ThemeResources.Style("CaptionTextStyle"), TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center };
+                var measure = new Button { Content = "Medir", VerticalAlignment = VerticalAlignment.Center };
+                ToolTipService.SetToolTip(measure, "Poner las puntas donde dice el paso y anotar la lectura");
+                measure.Click += (_, _) =>
+                {
+                    _measuring = session.GuideStep;
+                    var value = session.GuideMeasure();
+                    _services!.Shell.Refresh(value is null ? session.Notice ?? "Falta colocar la pieza de una de las puntas." : $"Lectura: {value.Text}.");
+                };
+                Current.Children.Add(Buttoned(measure, reading));
+                _reading = reading;
+                break;
+            case GuideStepKind.Set:
+                var target = step.Reference is { } r && progress.Mapping.TryGetValue(r, out var placed) ? session.Views.Catalog.Find(session.Views.Circuit.Component(placed).DefinitionId) : null;
+                var set = new Button { Content = "Ajustar", VerticalAlignment = VerticalAlignment.Center };
+                string setText = GuidePanel.SetText(step, target);
+                ToolTipService.SetToolTip(set, setText);
+                set.Click += (_, _) => _services!.Shell.Refresh(session.GuideSet() ? setText : session.Notice);
+                Current.Children.Add(Buttoned(set, new TextBlock { Text = setText, Style = ThemeResources.Style("BodyTextStyle"), TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center }));
+                break;
+            case GuideStepKind.Info:
+                break;
             default:
                 var warnings = session.Warnings;
                 Current.Children.Add(new TextBlock { Text = GuidePanel.CheckText(warnings.Count, warnings.Count(w => w.Severity == Severity.Error)), Style = ThemeResources.Style("CaptionTextStyle"), TextWrapping = TextWrapping.Wrap });
@@ -113,6 +159,18 @@ internal sealed partial class GuideView : UserControl, IEditorView
 
                 break;
         }
+    }
+
+    // Botón a la izquierda y su texto a la derecha, envolviendo.
+    private static Grid Buttoned(Button button, TextBlock text)
+    {
+        var row = new Grid { ColumnSpacing = 8 };
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        row.Children.Add(button);
+        Grid.SetColumn(text, 1);
+        row.Children.Add(text);
+        return row;
     }
 
     private void ShowCompleted()
