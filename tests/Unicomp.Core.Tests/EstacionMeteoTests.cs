@@ -624,6 +624,18 @@ public class EstacionMeteoTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public void La_salida_del_LM358_en_corto_avisa_de_su_limite_de_corriente()
+    {
+        var c = Estacion(ntc: 1e-3);
+        Assert.DoesNotContain(CircuitAnalysis.Warnings(c, Catalog), w => w.Code == "SOBRECORRIENTE_SALIDA");
+        c.Components.Add(new ComponentInstance("RC", "Resistencia_10k", 10));
+        c.Connect(new("U1", "1"), new("RC", "1"));
+        c.Connect(new("U3", "GND"), new("RC", "2"));
+        var warning = Assert.Single(CircuitAnalysis.Warnings(c, Catalog), w => w.Code == "SOBRECORRIENTE_SALIDA");
+        Assert.Equal(("U1", "1"), (warning.ComponentId, warning.PinId));
+    }
+
+    [Fact]
     public void Cinco_voltios_directos_a_un_GPIO_dan_aviso_de_sobretension()
     {
         var c = Estacion();

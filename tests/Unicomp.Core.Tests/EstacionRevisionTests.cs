@@ -86,6 +86,130 @@ public class EstacionRevisionTests
         Assert.InRange(sim.StepIterations, 1, sim.MaxStepIterations + 4000);
     }
 
+    // ---------- LM358 frente a su macromodelo ----------
+
+    /// <summary>Canal A del LM358 del catálogo: nodo 1 VCC, 2 IN+, 3 IN−, 4 salida; el canal B con las entradas a masa y la salida al aire.</summary>
+    private static Simulator Lm358(double vcc, double pos, double? neg, out VoltageSource supply)
+    {
+        var sim = new Simulator(7);
+        supply = sim.Add(new VoltageSource(1, 0, new Dc(vcc)));
+        sim.Add(new VoltageSource(2, 0, new Dc(pos)));
+        if (neg is double n) sim.Add(new VoltageSource(3, 0, new Dc(n)));
+        var pins = new Dictionary<string, int> { ["8"] = 1, ["4"] = 0, ["3"] = 2, ["2"] = neg is null ? 4 : 3, ["1"] = 4, ["5"] = 0, ["6"] = 0, ["7"] = 5 };
+        sim.Add(ModuleBehaviors.Create(Catalog.Get("LM358"), p => pins[p], 0)!);
+        return sim;
+    }
+
+    private static double Asentado(Simulator sim, int node = 4)
+    {
+        for (int i = 0; i < 300; i++) { sim.Step(1e-4); Assert.True(sim.Converged); }
+        return sim.Voltage(node);
+    }
+
+    /// <summary>Referencias de ngspice 38 con LM358_NS.lib (simulacion\modelos del proyecto de la estación), punto de operación.</summary>
+    [Theory]
+    // Saturado abajo en lazo abierto (V− 0,5 V sobre V+) con la carga a un riel: lo fija la corriente que hunde.
+    [InlineData(5, 1.0, 1.5, 10000, 5, 0.05548)]
+    [InlineData(5, 1.0, 1.5, 1000, 5, 0.18971)]
+    [InlineData(5, 1.0, 1.5, 10000, 3.3, 0.04193)]
+    // Saturado arriba con la carga a masa, a varias alimentaciones y cargas.
+    [InlineData(3.3, 1.5, 1.0, 30000, 0, 2.3004)]
+    [InlineData(4.5, 1.5, 1.0, 30000, 0, 3.4913)]
+    [InlineData(5, 1.5, 1.0, 30000, 0, 3.9881)]
+    [InlineData(12, 1.5, 1.0, 30000, 0, 10.9595)]
+    [InlineData(5, 1.5, 1.0, 10000, 0, 3.9569)]
+    [InlineData(5, 1.5, 1.0, 2000, 0, 3.8889)]
+    [InlineData(5, 1.5, 1.0, 600, 0, 3.7822)]
+    [InlineData(12, 1.5, 1.0, 2000, 0, 10.8020)]
+    // Seguidor (neg = NaN) cerca de masa, con la carga a masa y a VCC.
+    [InlineData(5, 0, double.NaN, 30000, 0, 0.02103)]
+    [InlineData(5, 0, double.NaN, 2000, 0, 0.01974)]
+    [InlineData(5, 0.05, double.NaN, 30000, 0, 0.05689)]
+    [InlineData(5, 0.1, double.NaN, 30000, 0, 0.10273)]
+    [InlineData(5, 0, double.NaN, 10000, 5, 0.06417)]
+    [InlineData(5, 0, double.NaN, 1000, 5, 0.18978)]
+    [InlineData(5, 0.05, double.NaN, 10000, 5, 0.08258)]
+    [InlineData(5, 0.1, double.NaN, 10000, 5, 0.11250)]
+    [InlineData(5, 1, double.NaN, 10000, 5, 1.00193)]
+    public void El_LM358_da_el_nivel_de_su_macromodelo_con_cualquier_carga(double vcc, double pos, double neg, double load, double loadTo, double expected)
+    {
+        var sim = Lm358(vcc, pos, double.IsNaN(neg) ? null : neg, out _);
+        if (loadTo > 0 && loadTo != vcc) { sim.Add(new VoltageSource(6, 0, new Dc(loadTo))); sim.Add(new Resistor(4, 6, load)); }
+        else sim.Add(new Resistor(4, loadTo > 0 ? 1 : 0, load));
+        Assert.Equal(expected, Asentado(sim), 0.002);
+    }
+
+    [Fact]
+    public void El_LM358_saturado_abajo_no_baja_de_su_masa()
+    {
+        // El nodo de ganancia queda en −20 mV; el transistor que hunde no puede llevar la salida por debajo de su riel.
+        var alAire = Lm358(5, 1.0, 1.5, out _);
+        Assert.InRange(Asentado(alAire), 0, 0.001);
+        var aMasa = Lm358(5, 1.0, 1.5, out _);
+        aMasa.Add(new Resistor(4, 0, 100000));
+        Assert.InRange(Asentado(aMasa), 0, 0.001);
+        var pullUp = Lm358(5, 1.0, 1.5, out _);
+        pullUp.Add(new Resistor(4, 1, 100000));
+        Assert.InRange(Asentado(pullUp), 0, 0.003);
+    }
+
+    [Theory]
+    // Seguidor de 5 V sobre 47 Ω a 12 V: antes 5,00 V y 106 mA; LM358_NS da 1,83 V y 39 mA.
+    [InlineData(12, 5, double.NaN, 47, 0.039)]
+    // Salida en corto a masa saturada arriba: antes 216 mA a 12 V y 78 mA a 5 V; LM358_NS 39,2 y 37,6 mA.
+    [InlineData(12, 1.5, 1.0, 1, 0.039)]
+    [InlineData(5, 1.5, 1.0, 1, 0.038)]
+    public void El_LM358_no_entrega_mas_que_su_corriente_de_cortocircuito(double vcc, double pos, double neg, double load, double amps)
+    {
+        var sim = Lm358(vcc, pos, double.IsNaN(neg) ? null : neg, out _);
+        var r = sim.Add(new Resistor(4, 0, load));
+        Asentado(sim);
+        Assert.Equal(amps, r.Current, 0.003);
+    }
+
+    [Fact]
+    public void Las_patas_sin_usar_del_LM358_a_masa_no_drenan_mas_que_su_cortocircuito()
+    {
+        // Con Vos el canal satura arriba contra su propia salida: eran 78 mA de VCC.
+        var sim = new Simulator(2);
+        var supply = sim.Add(new VoltageSource(1, 0, new Dc(5)));
+        var pins = new Dictionary<string, int> { ["8"] = 1, ["4"] = 0, ["3"] = 0, ["2"] = 0, ["1"] = 0, ["5"] = 0, ["6"] = 0, ["7"] = 0 };
+        sim.Add(ModuleBehaviors.Create(Catalog.Get("LM358"), p => pins[p], 0)!);
+        for (int i = 0; i < 100; i++) sim.Step(1e-4);
+        Assert.InRange(-supply.Current, 0.0007, 0.0007 + 2 * 0.0401);
+    }
+
+    [Fact]
+    public void El_MCP6002_no_entrega_mas_de_23_mA()
+    {
+        var sim = new Simulator(6);
+        sim.Add(new VoltageSource(1, 0, new Dc(5)));
+        sim.Add(new VoltageSource(2, 0, new Dc(4)));
+        var pins = new Dictionary<string, int> { ["8"] = 1, ["4"] = 0, ["3"] = 2, ["2"] = 4, ["1"] = 4, ["5"] = 0, ["6"] = 5, ["7"] = 5 };
+        var def = Catalog.Get("LM358");
+        sim.Add(ModuleBehaviors.Create(def with { Electrical = def.Electrical with { Params = new Dictionary<string, double> { ["dropHi"] = 0.025, ["dropLo"] = 0.025, ["isc"] = 0.023, ["isink"] = 0.023 } } }, p => pins[p], 0)!);
+        var r = sim.Add(new Resistor(4, 0, 47));
+        for (int i = 0; i < 100; i++) sim.Step(1e-4);
+        Assert.Equal(0.023, r.Current, 1e-4);
+    }
+
+    [Fact]
+    public void El_slew_del_operacional_no_mueve_la_curva_del_suelo()
+    {
+        // La corriente de las uniones es un parámetro propio: con la mitad de slew el seguidor a 0 V sigue en el mismo suelo.
+        double Suelo(double inputRange)
+        {
+            var sim = new Simulator(4);
+            sim.Add(new VoltageSource(1, 0, new Dc(5)));
+            sim.Add(new OpAmp(0, 2, 2, 0, 0, 3, 1, 0, dropHi: 0.9755, dropLo: -0.0197, ohms: 17.5, vos: 0.002, knee: 0.02585, inputRange: inputRange, idleAmps: 3.84e-5, clampAmps: 1e-4));
+            sim.Add(new Resistor(2, 0, 30000));
+            for (int i = 0; i < 300; i++) sim.Step(1e-4);
+            return sim.Voltage(2);
+        }
+        Assert.Equal(Suelo(0.1003), Suelo(0.0477), 1e-5);
+        Assert.Equal(0.021, Suelo(0.0477), 0.002);
+    }
+
     // ---------- Comparador ----------
 
     /// <summary>LM393 a 3,3 V con pull-up de 10 k, V− = 1,500 V y V+ desde una fuente detrás de 1 MΩ.</summary>

@@ -116,6 +116,10 @@ public static class CircuitAnalysis
             if (catalog.Get(circuit.Component(pin.Component).DefinitionId).Pin(pin.Pin).MaxCurrent is not double max || -source.Current <= max * 1.001) continue;
             warnings.Add(new("SOBRECORRIENTE_SALIDA", pin.Component, $"La salida {pin.Pin} de {pin.Component} da como mucho {Editor.Measurement.Format(max, "A")} y el circuito le pide {Editor.Measurement.Format(-source.Current, "A")}", Severity.Error, pin.Pin));
         }
+        foreach (var (reference, element) in sim.Elements)
+            if (element is OpAmp opAmp)
+                foreach (string pin in opAmp.LimitedOutputs())
+                    warnings.Add(new("SOBRECORRIENTE_SALIDA", reference, $"La salida {pin} de {reference} está en su corriente de cortocircuito: el circuito le pide más de lo que da", Severity.Error, pin));
     }
 
     /// <summary>Componentes sin modelo eléctrico (None, Module, Microcontroller…) solo aportan sus pines de alimentación como fuentes, y solo si alguno de sus PowerIn cuelga de una red con fuente (D-003). La fuente crea una fuente por cada salida con su tierra, y los emisores se resuelven en punto fijo (A8/M2). Un Module con behavior marca igual su salida como alimentada para el punto fijo, pero no recibe la fuente rígida: su propio elemento ya estampa el regulador/driver.</summary>
