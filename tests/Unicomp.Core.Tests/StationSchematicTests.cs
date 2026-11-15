@@ -52,9 +52,12 @@ public class StationSchematicTests
             Assert.DoesNotContain(boxes, b => AutoLayoutSchematic.Crosses(w, nets.Shape(b.Symbol).Bounds(b.Symbol)));
 
         var (crossings, length) = SchematicMetrics.Wires(circuit, schematic);
-        File.WriteAllText(Path.Combine(Output, "estacion.txt"), $"antes: cruces={CrossingsBefore} largo={LengthBefore}\nahora: cruces={crossings} largo={length} cables={schematic.Wires.Count} de {circuit.Wires.Count} (el resto, masas y alimentaciones)\n");
-        Assert.True(crossings * 10 <= CrossingsBefore, $"{crossings} cruces; antes {CrossingsBefore}");
-        Assert.True(length * 4 <= LengthBefore, $"{length} de cable; antes {LengthBefore}");
+        File.WriteAllText(Path.Combine(Output, "estacion.txt"), $"antes: cruces={CrossingsBefore} largo={LengthBefore}\nahora: cruces={crossings} largo={length} cables={schematic.Wires.Count} de {circuit.Wires.Count} (el resto, masas y alimentaciones), partidos en etiquetas={schematic.Wires.Count(w => w.Gap > 0)}\n");
+        // Cotas pegadas a lo medido (1 cruce, 101 de largo, 4 cables partidos: señales que van al micro), con algo de holgura: una regresión real las rompe,
+        // y también partir más cables en etiquetas, que baja cruces y largo a costa de no dibujar las conexiones.
+        Assert.InRange(crossings, 0, 3);
+        Assert.True(length <= 115, $"{length} de cable");
+        Assert.True(schematic.Wires.Count(w => w.Gap > 0) <= 5, "demasiados cables partidos en etiquetas");
         Assert.DoesNotContain(circuit.Wires, w => !nets.IsPort(w) && schematic.Wires.All(s => s.WireId != w.Id));
     }
 
@@ -64,7 +67,7 @@ public class StationSchematicTests
         var (circuit, schematic, catalog) = Station();
         var nets = new SchematicNets(circuit, catalog);
         var ports = schematic.Symbols.SelectMany(nets.Ports).ToList();
-        // GND (15 pines), 3V3 (12) y 5 V (3): un símbolo por pin y ningún cable.
+        // GND (15 pines), 3V3 (12) y la entrada de 5 V del micro (3, rotulada con su pin, VIN, mientras no haya fuente): un símbolo por pin y ningún cable.
         Assert.Equal(15, ports.Count(p => p.Kind == PortKind.Ground));
         Assert.Equal(12, ports.Count(p => p is { Kind: PortKind.Power, Label: "3V3" }));
         Assert.Equal(3, ports.Count(p => p is { Kind: PortKind.Power, Label: "VIN" }));
