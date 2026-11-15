@@ -50,8 +50,8 @@ public static class ScopeTrace
 
     /// <summary>
     /// Todas las medidas de un canal. Los niveles alto y bajo descartan el 1 % de muestras de cada extremo, así que un pico suelto
-    /// (el rebasamiento de un flanco) no mueve el umbral; y un flanco solo cuenta si la señal aguanta dos muestras al otro lado, así
-    /// que tampoco se cuenta como pulso. El instante de cada flanco se interpola en el cruce del nivel medio.
+    /// (el rebasamiento de un flanco) no mueve el umbral; y una muestra suelta que se sale de esos niveles y vuelve tampoco se cuenta
+    /// como pulso. Un pulso de una sola muestra dentro de los niveles sí es un pulso. El instante de cada flanco se interpola en el cruce del nivel medio.
     /// </summary>
     public static ScopeMeasures? Measure(double[] samples, double dtSeconds)
     {
@@ -76,8 +76,8 @@ public static class ScopeTrace
                 // Recortadas a los niveles: el rebasamiento de un flanco no adelanta su cruce.
                 double ca = Math.Clamp(a, lo, hi), cb = Math.Clamp(b, lo, hi);
                 if ((ca <= mid) != (cb <= mid)) cross = (i - 1 + (mid - ca) / (cb - ca)) * dtSeconds;
-                bool beyond = high ? b < mid - hyst : b > mid + hyst;
-                if (!beyond || (i + 1 < n && (high ? samples[i + 1] >= mid - hyst : samples[i + 1] <= mid + hyst))) continue;
+                bool beyond = high ? b < mid - hyst : b > mid + hyst, spike = high ? b < lo - hyst : b > hi + hyst;
+                if (!beyond || (spike && i + 1 < n && (high ? samples[i + 1] >= mid - hyst : samples[i + 1] <= mid + hyst))) continue;
                 high = !high;
                 (high ? rises : falls).Add(cross);
             }

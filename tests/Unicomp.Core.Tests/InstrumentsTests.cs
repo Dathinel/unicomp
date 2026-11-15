@@ -65,6 +65,19 @@ public class InstrumentsTests
     }
 
     [Fact]
+    public void Un_pulso_de_una_sola_muestra_dentro_de_los_niveles_si_cuenta()
+    {
+        // 1 kHz con el paso de fábrica son 10 muestras por periodo: al 10 % hay una sola en alto y al 90 % una sola en bajo.
+        double[] narrow = [.. Enumerable.Range(0, 2000).Select(i => i % 10 == 3 ? 5.0 : 0)], wide = [.. narrow.Select(v => 5 - v)];
+        Assert.Equal(1000, ScopeTrace.Measure(narrow, Dt)!.FrequencyHz!.Value, 1.0);
+        Assert.Equal(1000, ScopeTrace.Measure(wide, Dt)!.FrequencyHz!.Value, 1.0);
+        Assert.Equal(1e-4, ScopeTrace.Measure(narrow, Dt)!.HighSeconds!.Value, 1e-5);
+        // Un seno de 3 kHz (3,3 muestras por ciclo) tiene semiciclos de una muestra: no puede leerse como 1 kHz.
+        double[] sine = [.. Enumerable.Range(0, 2000).Select(i => Math.Sin(2 * Math.PI * 3000 * i * Dt))];
+        Assert.Equal(3000, ScopeTrace.FrequencyHz(sine, Dt)!.Value, 5.0);
+    }
+
+    [Fact]
     public void Una_senal_plana_o_sin_ciclo_completo_no_tiene_medidas_de_tiempo_pero_si_niveles()
     {
         var flat = ScopeTrace.Measure([.. Enumerable.Repeat(2.5, 100)], Dt)!;
