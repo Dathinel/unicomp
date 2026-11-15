@@ -6,7 +6,15 @@
     <IsAotCompatible>true</IsAotCompatible>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <NoWarn>$(NoWarn);CS1591</NoWarn>
+    <!-- LibraryImport (Cad\Kernel) genera código con punteros. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Kernel del CAD: las DLL que deja build\compilar-occt.ps1 en native\bin van a occt\ y manifold\ junto al exe y a las pruebas. -->
+    <None Include="..\..\native\bin\occt\*.dll;..\..\native\bin\occt\*.txt" Link="occt\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Visible="false" />
+    <None Include="..\..\native\bin\manifold\*.dll;..\..\native\bin\manifold\*.txt" Link="manifold\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Visible="false" />
+  </ItemGroup>
 
   <ItemGroup>
     <InternalsVisibleTo Include="Unicomp.Core.Tests" />

@@ -9,6 +9,13 @@ Una entrada por tarea: qué cambia para quien usa la app y la evidencia. El deta
 - D-015: la mecánica es la sección `mechanics` de `montaje.json` v4; un v3 carga con ella vacía y quitar o renombrar una pieza del circuito arrastra su cuerpo y sus cargas de masa (`MechanicsModelTests`).
 - `build/materiales.json` (17 materiales) y `build/comerciales.json` (roscas, DIN 912/933/934/125 de M2 a M8, rodamientos 608/623/625/688, imanes, perfiles), cada fila con su URL; se comprueban con ISO 898-1 y los volúmenes de libro (`MechanicsLibraryTests`). Malla de cada comercial en Core (`CommercialMesh`), cerrada y con normales hacia fuera.
 - `catalogo.json` v3: masa con fuente de 40 reglas de piezas de la estación y de las monedas; sin ella, se estima a 1,5 g/cm³ (`CatalogMechanicalTests`). `componentes/mecanica` se exporta y el catálogo de la App tiene la sección «Mecánica».
+### Kernel del CAD: OCCT 8.0.1 y Manifold 3.5.5 (15-nov, rama `cad/c0-kernel`, ronda C0 de `docs/diseno-cad.md`)
+
+- `build\compilar-occt.ps1` baja OCCT 8.0.1 y Manifold 3.5.5 de sus etiquetas oficiales (SHA-256 fijado), los compila con MSVC en `.entorno` (6 hilos) y compila el envoltorio propio `native\unicomp_occt` (`unicomp_occt.dll`, API en C de 27 funciones con códigos de error). Las DLL, sus licencias y el runtime de C++ quedan en `native\bin` y la publicación las lleva a `dist\Unicomp\occt` y `dist\Unicomp\manifold`.
+- Core: `ISolidKernel` y `OcctKernel` (`LibraryImport`, `SafeHandle` por forma, sin reflexión): caja, cilindro, esfera, perfil poligonal, booleanas, extrusión, revolución, redondeo, chaflán, vaciado, traslación, copia, conteo y cajas de subformas, validez, propiedades de masa, teselación para el visor y STEP AP214/AP242. `MeshSolid` sobre `manifoldc` (unir, restar, intersecar, reparar) y `StlReader`.
+- Contención: excepciones de OCCT, accesos indebidos y falta de memoria vuelven como `KernelException` con mensaje en español; los valores no finitos o fuera de ±10 km se rechazan antes de llegar a OCCT (una extrusión con dirección NaN desbordaba la pila y tumbaba el proceso).
+- Autoprueba: línea `kernel:` en `dist\autoprueba.txt` (cubo con redondeo, STEP de ida y vuelta, booleana cronometrada y unión de Manifold desde el exe AOT).
+- Evidencia: 17 pruebas nuevas en `tests\Unicomp.Core.Tests\Cad` (cubo con redondeo 997,854 mm³, caja con agujero y redondeos contra el cálculo a mano de volumen, masa, centro, área e inercia, STEP de ida y vuelta, 1000 entradas dañadas, 8 hilos con 10 000 operaciones, dos STL de las monedas estancos tras unir y restar); `dist\Unicomp` 122,8 MB; cifras en `docs/experimentos.md` §11; licencias en `LICENCIAS.md` y `docs/legal.md`.
 
 ### Guías versión 2 y la guía de la estación (15-nov, rama `estacion/guias`)
 
