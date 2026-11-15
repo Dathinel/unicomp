@@ -1,5 +1,6 @@
 using TerraFX.Interop.DirectX;
 using TerraFX.Interop.Windows;
+using Unicomp.App.Views.Canvas.Logic;
 using static TerraFX.Interop.DirectX.DirectX;
 using static TerraFX.Interop.Windows.Windows;
 
@@ -21,7 +22,8 @@ internal sealed unsafe partial class LabelAtlas : IDisposable
     private const int Columns = 10;
     private const int Rows = 16;
     private readonly GpuDevice _gpu;
-    private readonly Dictionary<string, int> _cells = [];
+    private readonly LabelAtlasCache _cells = new(Columns * Rows);
+    private readonly float[] _widths = new float[Columns * Rows];
     private ID3D11Texture2D* _texture;
     private ID3D11ShaderResourceView* _view;
     private ID2D1RenderTarget* _target;
@@ -29,6 +31,7 @@ internal sealed unsafe partial class LabelAtlas : IDisposable
     private IDWriteTextFormat* _format;
     private IDWriteTextFormat* _boardFormat;
     private IDWriteTextFormat* _iconFormat;
+    private IDWriteFactory* _writeFactory;
 
     public LabelAtlas(GpuDevice gpu)
     {
@@ -50,24 +53,46 @@ internal sealed unsafe partial class LabelAtlas : IDisposable
 
     public static int Height => CellHeight * Rows;
 
-    /// <summary>Rectángulo (u0, v0, u1, v1) del texto en la textura; lo rasteriza la primera vez. Llena la rejilla: reutiliza la última celda.</summary>
-    public (float U0, float V0, float U1, float V1) Cell(string text, LabelStyle style = LabelStyle.Text)
-    {
-        string key = (char)('0' + (int)style) + text;
-        if (!_cells.TryGetValue(key, out int index))
-        {
-            index = Math.Min(_cells.Count, Columns * Rows - 1);
-            if (index == Columns * Rows - 1)
-            {
-                foreach (var old in _cells.Where(c => c.Value == index).Select(c => c.Key).ToList()) _cells.Remove(old);
-            }
+    public void BeginFrame() => _cells.BeginFrame();
 
-            _cells[key] = index;
-            Rasterize(text, index, style switch { LabelStyle.Board => _boardFormat, LabelStyle.Icon => _iconFormat, _ => _format });
+    public float Measure(string text, LabelStyle style = LabelStyle.Text) =>
+        _cells.TryFind(Key(text, style), out int index) ? _widths[index] : MeasureText(text, Format(style));
+
+    /// <summary>Recorte del texto en la textura; null si todas las celdas ya se usan en este cuadro.</summary>
+    public (float U0, float V0, float U1, float V1, float WidthPixels)? Cell(string text, LabelStyle style = LabelStyle.Text)
+    {
+        string key = Key(text, style);
+        if (!_cells.TryCell(key, out int index, out bool rasterize)) return null;
+        if (rasterize)
+        {
+            _widths[index] = MeasureText(text, Format(style));
+            Rasterize(text, index, Format(style));
         }
 
         int col = index % Columns, row = index / Columns;
-        return ((float)col / Columns, (float)row / Rows, (float)(col + 1) / Columns, (float)(row + 1) / Rows);
+        float inset = (CellWidth - _widths[index]) / 2;
+        return ((col * CellWidth + inset) / Width, (float)row / Rows, ((col + 1) * CellWidth - inset) / Width, (float)(row + 1) / Rows, _widths[index]);
+    }
+
+    private static string Key(string text, LabelStyle style) => (char)('0' + (int)style) + text;
+
+    private IDWriteTextFormat* Format(LabelStyle style) => style switch { LabelStyle.Board => _boardFormat, LabelStyle.Icon => _iconFormat, _ => _format };
+
+    private float MeasureText(string text, IDWriteTextFormat* format)
+    {
+        IDWriteTextLayout* layout = null;
+        try
+        {
+            fixed (char* t = text)
+                GpuDevice.Check(_writeFactory->CreateTextLayout(t, (uint)text.Length, format, CellWidth - 4, CellHeight, &layout), "CreateTextLayout");
+            DWRITE_TEXT_METRICS metrics;
+            GpuDevice.Check(layout->GetMetrics(&metrics), "GetMetrics");
+            return Math.Clamp(metrics.widthIncludingTrailingWhitespace + 4, 4, CellWidth);
+        }
+        finally
+        {
+            GpuDevice.Release(ref layout);
+        }
     }
 
     public void Dispose()
@@ -75,6 +100,7 @@ internal sealed unsafe partial class LabelAtlas : IDisposable
         GpuDevice.Release(ref _iconFormat);
         GpuDevice.Release(ref _boardFormat);
         GpuDevice.Release(ref _format);
+        GpuDevice.Release(ref _writeFactory);
         GpuDevice.Release(ref _brush);
         GpuDevice.Release(ref _target);
         GpuDevice.Release(ref _view);
@@ -83,13 +109,17 @@ internal sealed unsafe partial class LabelAtlas : IDisposable
 
     private void Rasterize(string text, int index, IDWriteTextFormat* format)
     {
+        var cell = new D2D_RECT_F { left = index % Columns * CellWidth, top = index / Columns * CellHeight, right = (index % Columns + 1) * CellWidth, bottom = (index / Columns + 1) * CellHeight };
         var rect = new D2D_RECT_F { left = index % Columns * CellWidth + 2, top = index / Columns * CellHeight, right = (index % Columns + 1) * CellWidth - 2, bottom = (index / Columns + 1) * CellHeight };
         _target->BeginDraw();
+        _target->PushAxisAlignedClip(&cell, D2D1_ANTIALIAS_MODE.D2D1_ANTIALIAS_MODE_ALIASED);
+        var transparent = new DXGI_RGBA();
+        _target->Clear(&transparent);
         fixed (char* t = text)
         {
             _target->DrawText(t, (uint)text.Length, format, &rect, (ID2D1Brush*)_brush, D2D1_DRAW_TEXT_OPTIONS.D2D1_DRAW_TEXT_OPTIONS_CLIP, DWRITE_MEASURING_MODE.DWRITE_MEASURING_MODE_NATURAL);
         }
-
+        _target->PopAxisAlignedClip();
         GpuDevice.Check(_target->EndDraw(null, null), "EndDraw");
     }
 
@@ -139,6 +169,8 @@ internal sealed unsafe partial class LabelAtlas : IDisposable
             _boardFormat = CreateFormat(dwrite, "Segoe UI", 20f);
             // La fuente de iconos del sistema (la misma de Theme/Icons.xaml); no se redistribuye.
             _iconFormat = CreateFormat(dwrite, "Segoe Fluent Icons", 20f);
+            _writeFactory = dwrite;
+            dwrite = null;
 
             var transparent = new DXGI_RGBA();
             _target->BeginDraw();

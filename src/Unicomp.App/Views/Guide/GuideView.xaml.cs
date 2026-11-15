@@ -86,7 +86,7 @@ internal sealed partial class GuideView : UserControl, IEditorView
                 AutomationProperties.SetName(place, $"Colocar {definition.Name}");
                 place.Click += (_, _) =>
                 {
-                    if (session.GuidePlace()) _services!.Shell.Refresh(hint);
+                    _services!.Shell.Refresh(session.GuidePlace() ? hint : session.Notice ?? hint);
                 };
                 row.Children.Add(place);
                 Current.Children.Add(row);

@@ -58,6 +58,7 @@ public static class CaptureRun
             problem = progress is not null && progress.Complete && reached == guide.Steps.Count - 1 && progress.Extra.Count == 0
                 ? null
                 : $"La guía «{guide.Title}» se quedó en el paso {reached + 1} de {guide.Steps.Count} (falta: {Join(progress?.Missing)}; sobra: {Join(progress?.Extra)}).";
+            if (problem is not null && session.Notice is { } notice) problem += " " + notice;
         }
         else
         {

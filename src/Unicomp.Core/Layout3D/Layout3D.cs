@@ -1,9 +1,10 @@
+using System.Text.Json.Serialization;
 using Unicomp.Core.Geometry;
 using Unicomp.Core.Nets;
 
 namespace Unicomp.Core.Layout3D;
 
-/// <summary>Componente en el 3D: posición del origen, giro sobre y, y hueco donde está clavado su primer pin (si lo está).</summary>
+/// <summary>Componente en el 3D: posición del origen, giro sobre y, y hueco donde está clavado su primer pin; sin hueco (Anchor null) está suelto en la mesa, donde Position y RotationDegrees mandan (cualquier giro).</summary>
 public sealed record Placement(string Reference, Vector3 Position, float RotationDegrees = 0, Hole? Anchor = null);
 
 /// <summary>Cable físico entre dos terminales; CircuitWireId enlaza con el cable lógico que realiza, si nació de uno. Shape (v2) decide el trazado; un v1 carga con Arco. Points (D3) son los vértices interiores arrastrados por el usuario — los extremos siempre salen de los terminales; null usa el trazado calculado.</summary>
@@ -12,15 +13,42 @@ public sealed record LayoutWire(string Id, Terminal A, Terminal B, string? Color
 /// <summary>Vista 3D del Circuit: posición y rotación en protoboard y ruta de cada cable.</summary>
 public sealed class Layout3D
 {
-    public BreadboardKind? Board { get; set; } = BreadboardKind.Points830;
-    /// <summary>Rieles partidos por la mitad (D-005); se guarda desde el formato 2.</summary>
-    public bool SplitRails { get; set; }
+    /// <summary>Las protoboards del montaje con su sitio en la mesa (formato 3); <see cref="Hole.Board"/> es el índice en esta lista. Vacía: montaje sin protoboard.</summary>
+    public List<BoardPlacement> Boards { get; set; } = [new(BreadboardKind.Points830)];
+
+    /// <summary>Tipo de la primera placa (la única hasta el formato 2); null si no hay ninguna. Asignarlo cambia o crea la primera; null las quita todas.</summary>
+    [JsonIgnore]
+    public BreadboardKind? Board
+    {
+        get => Boards.Count > 0 ? Boards[0].Kind : null;
+        set
+        {
+            if (value is not { } kind) Boards.Clear();
+            else if (Boards.Count == 0) Boards.Add(new(kind));
+            else Boards[0] = Boards[0] with { Kind = kind };
+        }
+    }
+
+    /// <summary>Rieles de la primera placa partidos por la mitad (D-005).</summary>
+    [JsonIgnore]
+    public bool SplitRails
+    {
+        get => Boards.Count > 0 && Boards[0].SplitRails;
+        set { if (Boards.Count > 0) Boards[0] = Boards[0] with { SplitRails = value }; }
+    }
+
+    /// <summary>Solo lectura de archivos hasta el formato 2, que guardaban una sola placa en «board» y «splitRails»: nunca se escriben (el getter da null).</summary>
+    [JsonPropertyName("board")]
+    public BreadboardKind? LegacyBoard { get => null; set { if (value is not null) Board = value; } }
+
+    [JsonPropertyName("splitRails")]
+    public bool? LegacySplitRails { get => null; set { if (value is { } split) SplitRails = split; } }
     public List<Placement> Placements { get; init; } = [];
     public List<LayoutWire> Wires { get; init; } = [];
     public int NextWireId { get; set; } = 1;
 
-    /// <summary>La protoboard de este montaje, o null si no tiene.</summary>
-    public Breadboard? NewBoard() => Board is { } kind ? new Breadboard(kind) { SplitRails = SplitRails } : null;
+    /// <summary>Las protoboards de este montaje, o null si no tiene ninguna.</summary>
+    public BoardSet? NewBoard() => Boards.Count > 0 ? new BoardSet(Boards) : null;
 
     public Placement? PlacementOf(string reference) => Placements.FirstOrDefault(p => p.Reference == reference);
 

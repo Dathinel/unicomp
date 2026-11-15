@@ -12,9 +12,15 @@ public sealed record BomLine(string Name, int Quantity, string Value, IReadOnlyL
 /// <summary>Cables de un color: cuántos y largo total estimado por sus rutas bezier (0 si alguno no tiene ruta).</summary>
 public sealed record BomWireLine(string Color, int Count, float LengthMeters);
 
-public sealed record BomList(IReadOnlyList<BomLine> Components, IReadOnlyList<BomWireLine> Wires);
+/// <summary>Boards: una línea por tipo de protoboard del montaje (sin referencias); <see cref="Lines"/> es lo que se compra pieza a pieza, componentes y placas.</summary>
+public sealed record BomList(IReadOnlyList<BomLine> Components, IReadOnlyList<BomWireLine> Wires)
+{
+    public IReadOnlyList<BomLine> Boards { get; init; } = [];
 
-/// <summary>Lista de materiales desde el Circuit (qué y cuántos) y el Layout3D (cables por color y largo).</summary>
+    public IEnumerable<BomLine> Lines => Components.Concat(Boards);
+}
+
+/// <summary>Lista de materiales desde el Circuit (qué y cuántos) y el Layout3D (protoboards por tipo y cables por color y largo).</summary>
 public static class BillOfMaterials
 {
     public static BomList Build(Circuit.Circuit circuit, Layout3D.Layout3D layout, ComponentCatalog catalog)
@@ -33,7 +39,12 @@ public static class BillOfMaterials
             .OrderBy(g => g.Key, StringComparer.Ordinal)
             .Select(g => new BomWireLine(g.Key, g.Count(), g.Sum(w => AutoPlace3D.Route(w, circuit, layout, catalog)?.Length ?? 0)))
             .ToList();
-        return new BomList(components, wires);
+        var boards = layout.Boards
+            .GroupBy(b => b.Kind)
+            .OrderBy(g => g.Key)
+            .Select(g => new BomLine(catalog.Find(g.Key == Nets.BreadboardKind.Points830 ? "Protoboard_830" : "Protoboard_400")?.Name ?? (g.Key == Nets.BreadboardKind.Points830 ? "Protoboard 830" : "Protoboard 400"), g.Count(), "", []))
+            .ToList();
+        return new BomList(components, wires) { Boards = boards };
     }
 
     /// <summary>CSV con punto y coma (lo abre Excel en español sin preguntar); largos en cm.</summary>
@@ -42,7 +53,7 @@ public static class BillOfMaterials
         ArgumentNullException.ThrowIfNull(bom);
         var sb = new StringBuilder();
         sb.AppendLine("Componente;Cantidad;Valor;Referencias");
-        foreach (var l in bom.Components)
+        foreach (var l in bom.Lines)
             sb.Append(MeasurementsCsv.Field(l.Name)).Append(';').Append(l.Quantity.ToString(CultureInfo.InvariantCulture)).Append(';').Append(MeasurementsCsv.Field(l.Value)).Append(';').Append(MeasurementsCsv.Field(string.Join(" ", l.References))).AppendLine();
         sb.AppendLine();
         sb.AppendLine("Cable;Cantidad;Largo total (cm)");
@@ -57,7 +68,7 @@ public static class BillOfMaterials
         ArgumentNullException.ThrowIfNull(bom);
         var sb = new StringBuilder();
         sb.AppendLine("Componente\tCantidad\tValor");
-        foreach (var l in bom.Components)
+        foreach (var l in bom.Lines)
             sb.Append(l.Name).Append('\t').Append(l.Quantity.ToString(CultureInfo.InvariantCulture)).Append('\t').Append(l.Value).AppendLine();
         foreach (var w in bom.Wires)
             sb.Append("Cable ").Append(w.Color).Append('\t').Append(w.Count.ToString(CultureInfo.InvariantCulture)).Append('\t').Append((w.LengthMeters * 100).ToString("0.0", CultureInfo.InvariantCulture).Replace('.', ',')).Append(" cm").AppendLine();

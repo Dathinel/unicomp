@@ -1,0 +1,63 @@
+using System.Numerics;
+using Unicomp.App.Views.Canvas.Logic;
+
+namespace Unicomp.App.Tests.Views;
+
+public sealed class LabelLayoutTests
+{
+    [Fact]
+    public void Dense_headers_and_references_never_paint_intersecting_rectangles()
+    {
+        var labels = new List<LabelCandidate>();
+        for (int row = 0; row < 2; row++)
+            for (int pin = 0; pin < 19; pin++)
+                labels.Add(new(labels.Count, new Vector2(100 + pin * 9, 180 + row * 80), new Vector2(42, 14), 1, new Vector2(0, row == 0 ? -1 : 1), 9));
+        for (int r = 0; r < 12; r++)
+            labels.Add(new(labels.Count, new Vector2(100 + r * 9, 215), new Vector2(24, 14), 2, Vector2.UnitY, 9));
+
+        var placed = LabelLayout.Place(labels, new Vector2(800, 600));
+
+        Assert.True(placed.Count >= 30);
+        for (int i = 0; i < placed.Count; i++)
+            for (int j = i + 1; j < placed.Count; j++)
+                Assert.False(placed[i].Bounds.Overlaps(placed[j].Bounds), $"Los rótulos {placed[i].Id} y {placed[j].Id} se pisan.");
+    }
+
+    [Theory]
+    [InlineData(3)]
+    [InlineData(4)]
+    public void Connected_and_selected_pins_have_priority_over_an_ordinary_reference(int priority)
+    {
+        LabelCandidate[] labels = [
+            new(0, new(100, 100), new(40, 16), 2, Vector2.Zero),
+            new(1, new(100, 100), new(28, 16), priority, Vector2.Zero),
+        ];
+
+        var placed = LabelLayout.Place(labels, new Vector2(800, 600));
+
+        Assert.Equal(1, Assert.Single(placed).Id);
+    }
+
+    [Fact]
+    public void A_label_tries_levels_away_from_the_body_before_being_hidden()
+    {
+        LabelCandidate[] labels = [
+            new(0, new(200, 200), new(50, 16), 4, -Vector2.UnitY, 10),
+            new(1, new(210, 200), new(50, 16), 1, -Vector2.UnitY, 10),
+        ];
+
+        var placed = LabelLayout.Place(labels, new Vector2(800, 600));
+
+        Assert.Equal(2, placed.Count);
+        Assert.Equal(labels[0].Center, placed[0].Bounds.Center);
+        Assert.True(placed[1].Bounds.Center.Y < labels[1].Center.Y);
+        Assert.False(placed[0].Bounds.Overlaps(placed[1].Bounds));
+    }
+
+    [Fact]
+    public void A_label_that_cannot_fit_on_screen_is_hidden()
+    {
+        LabelCandidate[] labels = [new(0, new(-10, 10), new(40, 16), 1, Vector2.Zero)];
+        Assert.Empty(LabelLayout.Place(labels, new Vector2(800, 600)));
+    }
+}

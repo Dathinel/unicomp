@@ -27,6 +27,17 @@ public sealed class GuidePanelTests
     }
 
     [Fact]
+    public void Place_hint_says_where_the_piece_really_went()
+    {
+        var catalog = Unicomp.Core.Catalog.CatalogJson.ReadFile(Path.Combine(Unicomp.App.Tests.Theme.NoLooseColorsTest.RepositoryRoot(), "tests", "Unicomp.Core.Tests", "Datos", "catalogo.json"));
+        var step = new GuideStep(GuideStepKind.Place, "coloca", "U1", "FC-51");
+        Assert.Equal("FC-51 como fantasma en j30: clic para clavarlo, R gira, Esc cancela.", GuidePanel.PlaceHint(step with { SuggestedHole = "j30" }, catalog.Get("FC-51")));
+        // Con huella y sin hueco sugerido queda clavado en la placa, no «junto a» ella.
+        Assert.Contains("en un sitio libre de la protoboard", GuidePanel.PlaceHint(step, catalog.Get("FC-51")), StringComparison.Ordinal);
+        Assert.Contains("en la mesa, junto a la protoboard", GuidePanel.PlaceHint(step, catalog.Get("Fuente_12V_5A")), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Check_and_status_texts()
     {
         Assert.Equal("Sin avisos: el montaje está bien.", GuidePanel.CheckText(0, 0));

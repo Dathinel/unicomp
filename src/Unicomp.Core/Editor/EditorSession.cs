@@ -31,9 +31,12 @@ public sealed record WireFlow(string Id, WireRoute Route, float Amps, float Volt
 public sealed class EditorSession
 {
     private const float PinPickRadius = 0.0015f;
+    private const float PinTieRadius = 0.0003f;
     private const float WirePickRadius = 0.0015f;
     private const float VertexPickRadius = 0.0028f;
     private const float HolePickRadius = Breadboard.Pitch;
+    /// <summary>Hasta dónde, fuera del cuerpo de una placa, el fantasma de una pieza con huella sigue clavándose en ella.</summary>
+    private const float BoardReach = 3 * Breadboard.Pitch;
     private readonly ComponentCatalog _catalog;
     private readonly Dictionary<(string Definition, string Pin), Aabb> _legBounds = [];
 
@@ -53,7 +56,8 @@ public sealed class EditorSession
     public CircuitViews Views { get; private set; }
     /// <summary>Edición del esquema: selección, arrastres y valor en edición, sobre el mismo Views.</summary>
     public SchematicSession Schematic { get; }
-    public Breadboard Board { get; private set; }
+    /// <summary>Las protoboards del montaje (una de 830 si no tiene ninguna).</summary>
+    public BoardSet Board { get; private set; }
     public EditorMode Mode { get; private set; }
     /// <summary>Definición del fantasma: lo que se coloca o lo que se está moviendo.</summary>
     public string? Placing { get; private set; }
@@ -61,6 +65,9 @@ public sealed class EditorSession
     public string? Moving { get; private set; }
     public float PlacingRotation { get; private set; }
     public Placement? Ghost { get; private set; }
+    /// <summary>Protoboard que se está llevando por la mesa (modo Move) y dónde quedaría al soltarla, ya con el imán; null si ninguna.</summary>
+    public int? MovingBoard { get; private set; }
+    public BoardPlacement? BoardGhost { get; private set; }
     /// <summary>Pieza principal de la selección (la última elegida); Selection trae todas las de Ctrl+clic o Ctrl+A.</summary>
     public string? Selected { get; private set; }
     public IReadOnlyList<string> Selection => _selection;
@@ -96,6 +103,8 @@ public sealed class EditorSession
     /// <summary>Sube con cada cambio visible: la App vuelve a pintar cuando lo ve distinto.</summary>
     public int Revision { get; private set; }
     private Vec3? _cursor;
+    // Último punto de la mesa bajo el ratón mientras se coloca o se mueve una pieza.
+    private Vector3? _placePoint;
 
     public Guide? Guide { get; private set; }
     /// <summary>Ruta de la guía abierta; con el paso, va a montaje.json al guardar y se reabre al cargar.</summary>
@@ -106,7 +115,7 @@ public sealed class EditorSession
     /// <summary>«N componentes · M cables», con el plural bien (fallo 5 del repaso con ratón).</summary>
     public string Status => $"{Plural(Views.Circuit.Components.Count, "componente")} · {Plural(Views.Layout.Wires.Count, "cable")}";
 
-    /// <summary>Piezas del esquema a las que el montaje no encontró sitio (B10): se clavan a mano con <see cref="BeginMove(string)"/> o se quitan.</summary>
+    /// <summary>Piezas sin sitio en el 3D (un archivo que no las trae colocadas, hasta la primera edición: el montaje deja en la mesa lo que no cabe en una placa); se colocan a mano con <see cref="BeginMove(string)"/> o se quitan.</summary>
     public IReadOnlyList<string> Unplaced => Views.Circuit.Components.Where(c => Views.Layout.PlacementOf(c.Reference) is null).Select(c => c.Reference).ToList();
 
     /// <summary>«3 piezas sin sitio (R7, R8, LED3): colócalas a mano.», o null si todas tienen sitio.</summary>
@@ -133,13 +142,49 @@ public sealed class EditorSession
         Revision++;
     }
 
-    private Placement? PlacementPreview(string definitionId, Hole? hole)
+    /// <summary>Dónde quedaría la pieza: con huella y un hueco, clavada en él (giro a pasos de 90°); con el ratón en la mesa fuera de las placas, suelta con su caja centrada en ese punto y el giro que lleve; una pieza sin huella con el ratón sobre una placa, en el sitio libre más cercano de la mesa.</summary>
+    private Placement? PlacementPreview(string definitionId, Hole? hole, Vector3? point = null)
     {
         var def = _catalog.Get(definitionId);
-        return def.Footprint is null
-            ? AutoPlace3D.FreeStanding(def, Moving ?? "?", Views.Circuit, Views.Layout, _catalog, PlacingRotation)
-            : hole is { } h ? AutoPlace3D.PlacementAt(Board, def, Moving ?? "?", h, PlacingRotation) : null;
+        string reference = Moving ?? "?";
+        if (def.Footprint is not null && hole is { } h) return AutoPlace3D.PlacementAt(Board, def, reference, h, Breadboard.Quarter(PlacingRotation) * 90);
+        if (point is { } p && Board.BoardAt(p, BoardReach) is null) return AutoPlace3D.OnTable(def, reference, p.X, p.Z, PlacingRotation);
+        return def.Footprint is null ? AutoPlace3D.FreeStanding(def, reference, Views.Circuit, Views.Layout, _catalog, PlacingRotation) : null;
     }
+
+    /// <summary>Añade una protoboard pegada a la última (un paso de deshacer) y devuelve su índice.</summary>
+    public int AddBoard(BreadboardKind kind)
+    {
+        Cancel();
+        int index = Views.AddBoard(kind);
+        Changed();
+        return index;
+    }
+
+    /// <summary>Quita una protoboard vacía; si no se puede, <see cref="Notice"/> dice por qué.</summary>
+    public bool RemoveBoard(int index)
+    {
+        Cancel();
+        bool removed = Views.RemoveBoard(index);
+        Notice = Views.Notice;
+        Changed();
+        return removed;
+    }
+
+    /// <summary>Lleva la protoboard como fantasma hasta el clic que la suelta (R la gira 90°); cerca de otra se pega a ella. Falso si no existe.</summary>
+    public bool BeginMoveBoard(int index)
+    {
+        Cancel();
+        if (index < 0 || index >= Views.Layout.Boards.Count) return false;
+        Mode = EditorMode.Move;
+        MovingBoard = index;
+        BoardGhost = Views.Layout.Boards[index];
+        Revision++;
+        return true;
+    }
+
+    /// <summary>Protoboard bajo el rayo; null si cae fuera de todas.</summary>
+    public int? BoardAt(Ray ray) => ray.HitPlaneY(0) is { } t ? Board.BoardAt(Vector3.From(ray.At(t))) : null;
 
     public void BeginWire()
     {
@@ -219,7 +264,7 @@ public sealed class EditorSession
         }
         _legCandidate = Mode == EditorMode.Select && Selected is { } s && CanSpan(s) && TerminalAt(ray) is { Pin: { } pin } && pin.Component == s ? (s, pin.Pin) : null;
         _vertexCandidate = Mode == EditorMode.Select && SelectedWire is { } sw && WireVertexAt(ray) is { } vi ? (sw, vi) : null;
-        _moveCandidate = _legCandidate is null && _vertexCandidate is null && Mode == EditorMode.Select && PickWire(ray) is null && Pick(ray) is { } reference && Views.Layout.PlacementOf(reference) is { Anchor: not null } ? reference : null;
+        _moveCandidate = _legCandidate is null && _vertexCandidate is null && Mode == EditorMode.Select && PickWire(ray) is null && Pick(ray) is { } reference && Views.Layout.PlacementOf(reference) is not null ? reference : null;
     }
 
     /// <summary>Ratón movido con el botón pulsado. Devuelve si la sesión se queda el gesto (mueve una pieza o dobla una pata) o la App puede orbitar.</summary>
@@ -362,13 +407,21 @@ public sealed class EditorSession
     }
 
     // La edición ya está en el elemento vivo: el siguiente Changed() solo recalcula avisos (deshacer sí rearma, como cualquier edición).
-    private void KeepSimulation() => _analyzed = (Views, Views.ElectricalVersion);
+    private void KeepSimulation()
+    {
+        _analyzed = (Views, Views.ElectricalVersion);
+        _simulated = CircuitSignature();
+    }
 
     /// <summary>Suelta la pata en el hueco bajo el rayo: la pieza queda con esa separación (o con el ancla nueva, si era la pata de anclaje) en un paso de deshacer; si no vale, Notice dice por qué.</summary>
     private void DropLeg((string Reference, string Pin) leg, Ray ray)
     {
         string? reason = "Suelta la pata sobre un hueco.";
-        if (HoleAt(ray, HolePickRadius) is { } hole && LegTarget(leg, hole, out reason) is { } target) Views.SetLegSpan(leg.Reference, target.Span, target.Anchor);
+        if (HoleAt(ray, HolePickRadius) is { } hole && LegTarget(leg, hole, out reason) is { } target)
+        {
+            Views.SetLegSpan(leg.Reference, target.Span, target.Anchor);
+            reason = Views.Notice;
+        }
         Notice = reason;
         Changed();
     }
@@ -398,6 +451,7 @@ public sealed class EditorSession
         if (span < 1) { Notice = "La separación mínima es 1 hueco."; return false; }
         if (Definition(reference) is not { } def || !Fits(p, def, reference, span)) return false;
         Views.SetLegSpan(reference, span);
+        Notice = Views.Notice;
         Changed();
         return true;
     }
@@ -494,11 +548,21 @@ public sealed class EditorSession
         }
     }
 
-    /// <summary>Botón pulsado sobre un componente clavado: empieza a arrastrarlo. Devuelve si hay algo que mover.</summary>
+    /// <summary>Rótulo con la referencia (R1, U1) de cada pieza colocada, 2 mm sobre el centro de su caja.</summary>
+    public IEnumerable<(string Reference, Vec3 Position)> ReferenceLabels()
+    {
+        foreach (var p in Views.Layout.Placements)
+        {
+            var box = BoxOf(p);
+            yield return (p.Reference, new Vec3((box.Min.X + box.Max.X) / 2, box.Max.Y + 0.002f, (box.Min.Z + box.Max.Z) / 2));
+        }
+    }
+
+    /// <summary>Botón pulsado sobre un componente, clavado o suelto en la mesa: empieza a arrastrarlo. Devuelve si hay algo que mover.</summary>
     public bool BeginMove(Ray ray) =>
         Mode == EditorMode.Select && PickWire(ray) is null && Pick(ray) is { } reference && StartMove(reference);
 
-    /// <summary>Desde el aviso de «sin sitio» o el inspector: mueve la pieza o, si no tiene sitio, la lleva como fantasma hasta el clic que la clava. Falso si no existe o vive fuera de la placa.</summary>
+    /// <summary>Desde el aviso de «sin sitio» o el inspector: mueve la pieza (clavada o suelta) o, si no tiene sitio, la lleva como fantasma hasta el clic que la deja. Falso si no existe.</summary>
     public bool BeginMove(string reference)
     {
         Cancel();
@@ -509,7 +573,6 @@ public sealed class EditorSession
     {
         if (Mode != EditorMode.Select || Views.Circuit.Components.All(c => c.Reference != reference)) return false;
         var p = Views.Layout.PlacementOf(reference);
-        if (p is { Anchor: null }) return false;
         Mode = EditorMode.Move;
         Moving = reference;
         Placing = Views.Circuit.Component(reference).DefinitionId;
@@ -535,6 +598,9 @@ public sealed class EditorSession
         LegDrag = null;
         PlacingRotation = 0;
         Ghost = null;
+        _placePoint = null;
+        MovingBoard = null;
+        BoardGhost = null;
         WireStart = null;
         ProbeA = ProbeB = null;
         Notice = null;
@@ -546,10 +612,18 @@ public sealed class EditorSession
     {
         var before = Revision;
         bool ghostMoved = false;
+        if (MovingBoard is { } movingBoard && BoardGhost is { } boardGhost && ray.HitPlaneY(0) is { } onTable)
+        {
+            var at = ray.At(onTable);
+            var snapped = BoardSet.Snap(Views.Layout.Boards, movingBoard, boardGhost with { Position = new Vector3(at.X, 0, at.Z) });
+            if (snapped != BoardGhost) { BoardGhost = snapped; Revision++; }
+        }
         if (Mode is EditorMode.Place or EditorMode.Move && Placing is { } id)
         {
-            var hole = HoleAt(ray, HolePickRadius * 50);
-            var ghost = PlacementPreview(id, hole);
+            // Sobre una placa (y un poco más allá de su borde) la pieza con huella se clava en el hueco más cercano; fuera, va suelta a la mesa.
+            _placePoint = ray.HitPlaneY(0) is { } hit ? Vector3.From(ray.At(hit)) : null;
+            Hole? hole = _placePoint is { } at && Board.BoardAt(at, BoardReach) is not null ? Board.NearestHole(at).Hole : null;
+            var ghost = PlacementPreview(id, hole, _placePoint);
             if (ghost != Ghost) { Ghost = ghost; ghostMoved = true; Revision++; }
         }
         var warning = WarningIconAt(ray)?.Text;
@@ -585,18 +659,32 @@ public sealed class EditorSession
         {
             case EditorMode.Place when Placing is { } id && Ghost is not null:
                 if (!Fits(Ghost, _catalog.Get(id), null, null)) return;
-                Select(Views.AddComponent(id, anchor3D: Ghost.Anchor, rotation3D: PlacingRotation));
+                Select(Views.AddComponent(id, anchor3D: Ghost.Anchor, rotation3D: Ghost.RotationDegrees, free3D: Ghost.Anchor is null ? Ghost.Position : null));
                 SelectedWire = null;
                 Mode = EditorMode.Select;
                 Placing = null;
                 Ghost = null;
                 break;
+            case EditorMode.Move when MovingBoard is { } index && BoardGhost is { } boardGhost:
+                if (!Views.MoveBoard(index, boardGhost.Position, boardGhost.RotationDegrees))
+                {
+                    Notice = Views.Notice;
+                    Revision++;
+                    return;
+                }
+                Mode = EditorMode.Select;
+                MovingBoard = null;
+                BoardGhost = null;
+                break;
             case EditorMode.Move when Moving is { } moving:
                 var current = Views.Layout.PlacementOf(moving);
-                if (Ghost?.Anchor is { } target && (current is null || target != current.Anchor || PlacingRotation != current.RotationDegrees))
+                if (Ghost is { } ghost && ghost != current)
                 {
-                    if (!Fits(Ghost, _catalog.Get(Placing!), moving, SpanOf(moving))) return;
-                    Views.Place3D(moving, target, PlacingRotation, current is null ? $"colocar {moving}" : null);
+                    if (!Fits(ghost, _catalog.Get(Placing!), moving, SpanOf(moving))) return;
+                    string? label = current is null ? $"colocar {moving}" : null;
+                    if (ghost.Anchor is { } target) Views.Place3D(moving, target, ghost.RotationDegrees, label);
+                    else Views.PlaceFree(moving, ghost.Position, ghost.RotationDegrees, label);
+                    Notice = Views.Notice;
                 }
                 Mode = EditorMode.Select;
                 Moving = null;
@@ -644,22 +732,43 @@ public sealed class EditorSession
         Revision++;
     }
 
-    /// <summary>R: gira 90° el fantasma o el componente seleccionado.</summary>
-    public void Rotate()
+    /// <summary>R: gira 90° el fantasma, la protoboard que se lleva o el componente seleccionado. Una pieza suelta en la mesa gira sobre el centro de su caja y admite cualquier paso (15°); una clavada, solo cuartos de vuelta.</summary>
+    public void Rotate(float degrees = 90)
     {
         Notice = null;
-        if (Mode is EditorMode.Place or EditorMode.Move)
+        const string quarterOnly = "Una pieza clavada gira de 90° en 90°.";
+        if (MovingBoard is not null && BoardGhost is { } boardGhost)
         {
-            PlacingRotation = (PlacingRotation + 90) % 360;
-            if (Placing is { } id) Ghost = PlacementPreview(id, Ghost?.Anchor);
+            BoardGhost = BoardSet.Snap(Views.Layout.Boards, MovingBoard.Value, boardGhost with { RotationDegrees = (boardGhost.RotationDegrees + 90) % 360 });
         }
-        else if (Selected is { } reference && Views.Layout.PlacementOf(reference) is { Anchor: { } anchor } p)
+        else if (Mode is EditorMode.Place or EditorMode.Move)
+        {
+            if (Ghost?.Anchor is not null && degrees % 90 != 0) { Notice = quarterOnly; Revision++; return; }
+            PlacingRotation = (((PlacingRotation + degrees) % 360) + 360) % 360;
+            if (Placing is { } id)
+                Ghost = Ghost?.Anchor is { } held
+                    ? PlacementPreview(id, held)
+                    : PlacementPreview(id, null, _placePoint ?? (Ghost is { } g ? AutoPlace3D.CenterOf(_catalog.Get(id), g) : null));
+        }
+        else if (Selected is { } reference && Views.Layout.PlacementOf(reference) is { } p)
         {
             var def = _catalog.Find(Views.Circuit.Component(reference).DefinitionId);
             if (def is null) return;
-            var rotation = (p.RotationDegrees + 90) % 360;
-            if (!Fits(AutoPlace3D.PlacementAt(Board, def, reference, anchor, rotation), def, reference, SpanOf(reference))) return;
-            Views.Place3D(reference, anchor, rotation, $"girar {reference}");
+            var rotation = (((p.RotationDegrees + degrees) % 360) + 360) % 360;
+            if (p.Anchor is { } anchor)
+            {
+                if (degrees % 90 != 0) { Notice = quarterOnly; Revision++; return; }
+                if (!Fits(AutoPlace3D.PlacementAt(Board, def, reference, anchor, rotation), def, reference, SpanOf(reference))) return;
+                Views.Place3D(reference, anchor, rotation, $"girar {reference}");
+                Notice = Views.Notice;
+            }
+            else
+            {
+                var center = AutoPlace3D.CenterOf(def, p);
+                var turned = AutoPlace3D.OnTable(def, reference, center.X, center.Z, rotation);
+                if (!Fits(turned, def, reference, null)) return;
+                Views.PlaceFree(reference, turned.Position, turned.RotationDegrees, $"girar {reference}");
+            }
         }
         else return;
         Changed();
@@ -702,7 +811,7 @@ public sealed class EditorSession
     {
         foreach (var p in Views.Layout.Placements)
             yield return new SceneInstance(p.Reference, Views.Circuit.Component(p.Reference).DefinitionId, p.Position.ToNumerics(), p.RotationDegrees, _selection.Contains(p.Reference), false);
-        if (Ghost is { } g && Placing is { } id && (Moving is null || g.Anchor != Views.Layout.PlacementOf(Moving)?.Anchor || g.RotationDegrees != Views.Layout.PlacementOf(Moving)?.RotationDegrees))
+        if (Ghost is { } g && Placing is { } id && (Moving is null || g != Views.Layout.PlacementOf(Moving)))
             yield return new SceneInstance(Moving ?? "?", id, g.Position.ToNumerics(), g.RotationDegrees, false, true);
     }
 
@@ -797,7 +906,7 @@ public sealed class EditorSession
         return new SceneWire("?", route, WireColor);
     }
 
-    /// <summary>Un rótulo por pin de cada componente colocado, en la punta del pin o, si la pata está clavada, en la superficie.</summary>
+    /// <summary>Un rótulo por pin de cada componente colocado: en la superficie si la pata está clavada, por arriba si baja de una pieza suelta y, si no, en la punta del pin.</summary>
     public IEnumerable<PinLabel> PinLabels()
     {
         foreach (var p in Views.Layout.Placements)
@@ -820,23 +929,28 @@ public sealed class EditorSession
         return PinAt(p, pin.Pin).ToNumerics();
     }
 
-    /// <summary>Punto accesible del pin: superficie si está clavado, punta del modelo si está al aire.</summary>
+    /// <summary>Punto accesible del pin: superficie si está clavado, por arriba si baja de una pieza suelta, punta del modelo si está al aire.</summary>
     private Vector3 PinAt(Placement p, string pin)
     {
         var c = Views.Circuit.Component(p.Reference);
         return _catalog.Find(c.DefinitionId) is { } def ? AutoPlace3D.PinConnection(Board, p, def, c.LegSpan, pin).Position : p.Position;
     }
 
-    /// <summary>Caja de la protoboard y de todo lo colocado, para encuadrar la cámara.</summary>
+    /// <summary>Caja de las protoboards (su cuerpo y su rótulo) y de todo lo colocado, para encuadrar la cámara.</summary>
     public Aabb SceneBounds()
     {
         var min = new Vec3(float.MaxValue);
         var max = new Vec3(float.MinValue);
-        foreach (var h in Board.Holes())
+        foreach (var b in Board.Boards)
         {
-            var p = Board.Position(h).ToNumerics();
-            min = Vec3.Min(min, p - new Vec3(Breadboard.Pitch, Breadboard.SurfaceHeight, Breadboard.Pitch));
-            max = Vec3.Max(max, p + new Vec3(Breadboard.Pitch, 0, Breadboard.Pitch));
+            min = Vec3.Min(min, b.Bounds.Min.ToNumerics());
+            max = Vec3.Max(max, b.Bounds.Max.ToNumerics());
+            // Con varias placas cada una lleva su rótulo «Placa N» fuera del cuerpo: también tiene que entrar en el encuadre.
+            if (Board.Boards.Count < 2) continue;
+            var tag = Board.TagSpot(b.Index).ToNumerics();
+            var half = new Vec3(BoardSet.TagWidth / 2, 0, BoardSet.TagWidth / 2);
+            min = Vec3.Min(min, tag - half);
+            max = Vec3.Max(max, tag + half);
         }
         foreach (var p in Views.Layout.Placements)
         {
@@ -890,13 +1004,22 @@ public sealed class EditorSession
         Revision++;
     }
 
-    /// <summary>«Colocar» del paso actual: el fantasma sobre el hueco sugerido con el giro del paso o, sin hueco, la pieza ya colocada junto a la placa y seleccionada. False si el paso no es de colocar.</summary>
+    /// <summary>«Colocar» del paso actual: el fantasma sobre el hueco sugerido con el giro del paso (respecto a su placa) o, sin hueco, la pieza ya colocada y seleccionada. False si el paso no es de colocar o si su hueco no existe en este montaje (<see cref="Notice"/> dice qué falta).</summary>
     public bool GuidePlace()
     {
         if (Guide is not { } g || GuideStep >= g.Steps.Count || g.Steps[GuideStep] is not { Kind: GuideStepKind.Place, DefinitionId: { } id } step) return false;
         if (step.SuggestedHole is { } text)
         {
-            BeginPlace(id, Guides.GuideStep.ParseHole(text), step.Rotation);
+            var hole = Guides.GuideStep.ParseHole(text);
+            if (!Board.IsValid(hole))
+            {
+                Cancel();
+                Notice = hole.Board >= Board.Boards.Count
+                    ? $"Este paso va en la placa {hole.Board + 1} y el montaje tiene {Board.Boards.Count}: añádela en el inspector (Añadir placa)."
+                    : $"El hueco {text} del paso no existe en esta protoboard.";
+                return false;
+            }
+            BeginPlace(id, hole, Board.TableRotation(hole, step.Rotation));
             return true;
         }
         Cancel();
@@ -928,7 +1051,7 @@ public sealed class EditorSession
             if (!Board.IsValid(hole)) yield break;
             var def = _catalog.Find(step.DefinitionId!);
             if (def is null) yield break;
-            IEnumerable<Hole> holes = def.Footprint is null ? [hole] : AutoPlace3D.PinHoles(Board, AutoPlace3D.PlacementAt(Board, def, "?", hole, step.Rotation), def).Select(x => x.Hole).Where(Board.IsValid);
+            IEnumerable<Hole> holes = def.Footprint is null ? [hole] : AutoPlace3D.PinHoles(Board, AutoPlace3D.PlacementAt(Board, def, "?", hole, Board.TableRotation(hole, step.Rotation)), def).Select(x => x.Hole).Where(Board.IsValid);
             foreach (var h in holes) yield return Board.Position(h).ToNumerics();
         }
         foreach (var pin in GuidePins())
@@ -989,24 +1112,28 @@ public sealed class EditorSession
         SelectedWire = null;
         Schematic.Reset();
         OpenGuide(null);
+        _simulated = null;
         Analyze();
     }
 
-    /// <summary>Pin más cercano al rayo si lo roza; si no, el hueco bajo el ratón.</summary>
+    /// <summary>Pin más cercano al rayo si lo roza; si no, el hueco bajo el ratón. Con la cámara inclinada el rayo cruza la pata de varios pines de una hilera a la misma distancia: entre los empatados gana el que está más cerca del ojo, que es el que se ve.</summary>
     public Terminal? TerminalAt(Ray ray)
     {
-        PinRef? best = null;
-        float bestDistance = PinPickRadius;
+        var near = new List<(PinRef Pin, float Distance, float Along)>();
         foreach (var p in Views.Layout.Placements)
         {
             if (Definition(p.Reference) is not { } def) continue;
             foreach (var pin in def.Pins)
             {
                 float d = PinDistance(ray, p, pin);
-                if (d < bestDistance) (best, bestDistance) = (new PinRef(p.Reference, pin.Name), d);
+                if (d < PinPickRadius) near.Add((new PinRef(p.Reference, pin.Name), d, Vec3.Dot(PinAt(p, pin.Name).ToNumerics() - ray.Origin, ray.Direction)));
             }
         }
-        if (best is { } pinRef) return Terminal.Of(pinRef);
+        if (near.Count > 0)
+        {
+            float closest = near.Min(x => x.Distance);
+            return Terminal.Of(near.Where(x => x.Distance <= closest + PinTieRadius).MinBy(x => x.Along).Pin);
+        }
         return HoleAt(ray, HolePickRadius) is { } h ? Terminal.Of(h) : null;
     }
 
@@ -1014,6 +1141,8 @@ public sealed class EditorSession
     {
         if (Definition(placement.Reference) is not { } def) return ray.DistanceTo(placement.Position.ToNumerics());
         var hole = AutoPlace3D.PinHoles(Board, placement, Views.Circuit, _catalog).FirstOrDefault(x => def.Pin(x.Pin).Matches(pin.Name)).Hole;
+        // Suelta en la mesa, la punta de una pata que baja queda bajo el cuerpo: se pica toda la pata, hasta donde asoma por arriba.
+        if (pin.Direction.Y < -0.5f && placement.Anchor is null) return ray.DistanceTo(AutoPlace3D.PinPosition(placement, pin).Position.ToNumerics(), AutoPlace3D.LoosePinTop(placement, def, pin).ToNumerics());
         if (pin.Direction.Y >= -0.5f || !Board.IsValid(hole)) return ray.DistanceTo(PinAt(placement, pin.Name).ToNumerics());
         var box = _legBounds.GetValueOrDefault((def.Id, pin.Name),
             new Aabb(new Vector3(pin.Position.X - LegMesh.Radius, pin.Position.Y, pin.Position.Z - LegMesh.Radius),
@@ -1038,22 +1167,26 @@ public sealed class EditorSession
         string? best = null;
         float bestT = float.MaxValue;
         foreach (var p in Views.Layout.Placements)
-            if (ray.HitAabb(BoxOf(p)) is { } t && t < bestT) (best, bestT) = (p.Reference, t);
+            if (ray.HitBox(LocalBox(p), p.Position.ToNumerics(), p.RotationDegrees) is { } t && t < bestT) (best, bestT) = (p.Reference, t);
         return best;
     }
 
-    /// <summary>Cable cuyo tubo roza el rayo: distancia al eje de la bezier, muestreada.</summary>
+    /// <summary>Cable cuyo tubo roza el rayo: distancia a los tramos entre muestras de su eje, así que un cable largo responde en todo su recorrido.</summary>
     public string? PickWire(Ray ray)
     {
         string? best = null;
         float bestDistance = WirePickRadius;
         foreach (var w in Wires())
-            // shortcut: 48 muestras por cable, de sobra con cables de centímetros; se cambia a distancia rayo-segmento si hay cientos de cables
-            for (var i = 0; i <= 48; i++)
+        {
+            var from = w.Route.At(0).ToNumerics();
+            for (var i = 1; i <= 48; i++)
             {
-                float d = ray.DistanceTo(w.Route.At(i / 48f).ToNumerics());
+                var to = w.Route.At(i / 48f).ToNumerics();
+                float d = ray.DistanceTo(from, to);
                 if (d < bestDistance) (best, bestDistance) = (w.Id, d);
+                from = to;
             }
+        }
         return best;
     }
 
@@ -1111,11 +1244,11 @@ public sealed class EditorSession
         if ((next - pts[vd.Index]).Length > 1e-6f) { pts[vd.Index] = next; Revision++; }
     }
 
-    private Aabb BoxOf(Placement p)
-    {
-        var def = _catalog.Find(Views.Circuit.Component(p.Reference).DefinitionId);
-        return (def?.Bounds ?? new Aabb(new Vector3(-0.005f, -0.005f, -0.005f), new Vector3(0.005f, 0.005f, 0.005f))).Placed(p.Position.ToNumerics(), p.RotationDegrees);
-    }
+    private Aabb BoxOf(Placement p) => LocalBox(p).Placed(p.Position.ToNumerics(), p.RotationDegrees);
+
+    /// <summary>Caja de la pieza en su propio marco; un cubo de 1 cm si el catálogo no trae medidas.</summary>
+    private Aabb LocalBox(Placement p) =>
+        _catalog.Find(Views.Circuit.Component(p.Reference).DefinitionId)?.Bounds ?? new Aabb(new Vector3(-0.005f, -0.005f, -0.005f), new Vector3(0.005f, 0.005f, 0.005f));
 
     /// <summary>Todas las patas caen en huecos válidos y libres; si no, deja el aviso.</summary>
     private bool Fits(Placement placement, ComponentDefinition def, string? except, int? legSpan)
@@ -1124,11 +1257,21 @@ public sealed class EditorSession
         return true;
     }
 
-    /// <summary>Por qué no cabe (pata fuera o hueco ocupado), o null si cabe.</summary>
+    /// <summary>Por qué no cabe (pata fuera o hueco ocupado; suelta en la mesa, que pisa una protoboard u otra pieza suelta), o null si cabe.</summary>
     private string? Misfit(Placement placement, ComponentDefinition def, string? except, int? legSpan)
     {
+        if (placement.Anchor is null)
+        {
+            // Por su rectángulo girado: a 45° la envolvente dejaría mesa muerta en las esquinas.
+            if (AutoPlace3D.FloorOf(def, placement) is not { } floor) return null;
+            if (Views.Layout.Boards.Any(b => floor.Overlaps(BoardSet.Floor(b)))) return "No cabe: pisa la protoboard.";
+            return Views.Layout.Placements.FirstOrDefault(p => p.Reference != except && p.Anchor is null && floor.Overlaps(LocalBox(p).Floor(p.Position.ToNumerics(), p.RotationDegrees))) is { } other ? $"No cabe: pisa a {other.Reference}." : null;
+        }
+
         var holes = AutoPlace3D.PinHoles(Board, placement, def, legSpan).ToList();
         if (!holes.All(x => Board.IsValid(x.Hole))) return "No cabe: alguna pata queda fuera de la protoboard.";
+        // Un DIP con una fila sobre el riel de la 400: el riel tiene un hueco menos cada cinco y dos patas irían al mismo.
+        if (holes.Select(x => x.Hole).Distinct().Count() != holes.Count) return "No cabe: dos patas caerían en el mismo hueco.";
         var occupied = AutoPlace3D.OccupiedHoles(Views.Circuit, Views.Layout, _catalog, except);
         return holes.FirstOrDefault(x => occupied.Contains(x.Hole)) is { Pin: not null } clash ? $"El hueco {clash.Hole} está ocupado." : null;
     }
@@ -1188,7 +1331,7 @@ public sealed class EditorSession
     private (CircuitViews Views, int Version) _analyzed = (null!, -1);
     private int _warningsVersion = -1;
 
-    /// <summary>Repinta y, si el Circuit cambió, recalcula avisos y reinicia la simulación con el nuevo.</summary>
+    /// <summary>Repinta y, si el montaje cambió, recalcula avisos; la simulación solo se reinicia si cambió el Circuit.</summary>
     private void Changed()
     {
         Revision++;
@@ -1199,10 +1342,22 @@ public sealed class EditorSession
     private void Analyze()
     {
         Board = Views.Layout.NewBoard() ?? new Breadboard(BreadboardKind.Points830);
+        // Lo resaltado bajo el ratón es del montaje de antes: un hueco de una placa que ya no está no se puede pintar.
+        if (HoverHole is { } hover && !Board.IsValid(hover)) (HoverHole, HoverBlocked) = (null, false);
+        HoverNet = HoverHole is { } hole ? NetHoles(hole) : [];
         _analyzed = (Views, Views.ElectricalVersion);
         AnalyzeWarnings();
+        // Mover o añadir una placa, o mover una pieza suelta, sube la versión sin tocar el Circuit: la simulación sigue donde iba.
+        string signature = CircuitSignature();
+        if (signature == _simulated) return;
+        _simulated = signature;
         Live.Set(Views.Circuit);
     }
+
+    /// <summary>El Circuit con que está armada la simulación; null obliga a rearmar.</summary>
+    private string? _simulated;
+
+    private string CircuitSignature() => string.Join('|', Views.Circuit.Components) + '#' + string.Join('|', Views.Circuit.Wires);
 
     private int _analysisVersion, _appliedVersion;
     private readonly object _analysisLock = new();

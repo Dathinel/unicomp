@@ -40,7 +40,11 @@ public class SerializationTests
         Assert.Equal(new Hole("c", 20), back.Layout3D.PlacementOf(r)!.Anchor);
         Assert.Equal(new Point2(12, 0), back.Schematic.SymbolOf(r)!.Position);
         Assert.Single(back.Circuit.Wires);
-        Assert.Contains("\"board\": \"Points830\"", json, StringComparison.Ordinal);
+        // Formato 3: la lista de placas; «board» ya solo se lee (archivos de una placa) y los huecos de la primera no la nombran.
+        Assert.Contains("\"boards\": [", json, StringComparison.Ordinal);
+        Assert.Contains("\"kind\": \"Points830\"", json, StringComparison.Ordinal);
+        Assert.DoesNotContain("\"board\":", json, StringComparison.Ordinal);
+        Assert.DoesNotContain("\"splitRails\": null", json, StringComparison.Ordinal);
 
         var future = json.Replace($"\"version\": {FormatVersion.Current}", $"\"version\": {FormatVersion.Current + 1}", StringComparison.Ordinal);
         Assert.Throws<System.Text.Json.JsonException>(() => AssemblyJson.Read(future));

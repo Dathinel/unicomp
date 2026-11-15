@@ -1,7 +1,7 @@
 namespace Unicomp.Core.Serialization;
 
-/// <summary>Versión de montaje.json (catalogo.json lleva la suya). JSON solo con generador de fuente. v2: alumno, asignatura, notas, medidas, guía y rieles partidos; todo opcional, así que un v1 carga con los valores por defecto.</summary>
+/// <summary>Versión de montaje.json (catalogo.json lleva la suya). JSON solo con generador de fuente. v2: alumno, asignatura, notas, medidas, guía y rieles partidos; todo opcional, así que un v1 carga con los valores por defecto. v3: varias protoboards (layout3D.boards con posición y giro, y «board» en los huecos que no son de la primera) y piezas sueltas en la mesa con cualquier giro; un v1 o v2 carga con su única placa («board» y «splitRails») en el centro.</summary>
 public static class FormatVersion
 {
-    public const int Current = 2;
+    public const int Current = 3;
 }

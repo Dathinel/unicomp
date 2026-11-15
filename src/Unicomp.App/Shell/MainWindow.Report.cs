@@ -45,7 +45,7 @@ internal sealed partial class MainWindow
             Subject = assembly.Subject.Length > 0 ? assembly.Subject : _settings.Current.Subject ?? "",
             Date = assembly.ReportDate.Length > 0 ? assembly.ReportDate : ReportWriter.DateLabel(DateTime.Now),
             Notes = assembly.Notes,
-            BoardName = session.Board.Kind == BreadboardKind.Points400 ? "Protoboard 400" : "Protoboard 830",
+            BoardName = (session.Board.Boards.Count == 1 ? "Protoboard " : "Protoboards ") + string.Join(" + ", session.Board.Boards.Select(b => b.Kind == BreadboardKind.Points400 ? "400" : "830")),
             TopViewPng = await CapturePngAsync(top, width, height),
             PerspectivePng = await CapturePngAsync(perspective, width, height),
             SchematicSvg = SvgWriter.Write(views.Circuit, views.Schematic, views.Catalog, "none"),
@@ -70,7 +70,7 @@ internal sealed partial class MainWindow
     private static ReportTable MaterialsTable(BomList bom)
     {
         var rows = new List<IReadOnlyList<string>>();
-        foreach (var line in bom.Components)
+        foreach (var line in bom.Lines)
         {
             rows.Add([line.Name, line.Quantity.ToString(CultureInfo.InvariantCulture), line.Value, string.Join(" ", line.References)]);
         }

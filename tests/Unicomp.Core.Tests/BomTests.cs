@@ -40,7 +40,8 @@ public class BomTests
         var tsv = BillOfMaterials.Tsv(bom);
         var rows = tsv.Split('\n', StringSplitOptions.RemoveEmptyEntries);
         Assert.Equal("Componente\tCantidad\tValor", rows[0].TrimEnd('\r'));
-        Assert.Equal(6, rows.Length);
+        Assert.Equal(7, rows.Length);
+        Assert.Contains("Protoboard 830\t1\t", tsv, StringComparison.Ordinal);
         Assert.All(rows, row => Assert.Equal(3, row.Split('\t').Length));
         Assert.Contains("Resistencia 330 Ω\t2\t330 Ω", tsv, StringComparison.Ordinal);
         Assert.Matches(@"Cable amarillo\t2\t\d+,\d cm", tsv);
@@ -66,5 +67,20 @@ public class BomTests
         Assert.Equal([pot], bom.Components.Single(l => l.Value == "10 kΩ").References);
         Assert.Equal([r330], bom.Components.Single(l => l.Value == "330 Ω").References);
         Assert.Equal([r1k], bom.Components.Single(l => l.Value == "1 kΩ").References);
+    }
+
+    [Fact]
+    public void The_protoboards_are_in_the_list_by_kind()
+    {
+        var views = new CircuitViews(StudentTestSupport.ExportedCatalog());
+        views.AddBoard(BreadboardKind.Points400);
+        views.AddBoard(BreadboardKind.Points830);
+
+        var bom = BillOfMaterials.Build(views.Circuit, views.Layout, views.Catalog);
+
+        Assert.Empty(bom.Components);
+        Assert.Equal([("Protoboard 830", 2), ("Protoboard 400", 1)], bom.Boards.Select(l => (l.Name, l.Quantity)));
+        Assert.Contains("Protoboard 830;2;;", BillOfMaterials.Csv(bom), StringComparison.Ordinal);
+        Assert.Contains("Protoboard 400;1;;", BillOfMaterials.Csv(bom), StringComparison.Ordinal);
     }
 }

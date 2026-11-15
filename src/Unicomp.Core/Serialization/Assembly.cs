@@ -44,7 +44,7 @@ public static class AssemblyJson
         foreach (var (name, value) in new (string, object?)[]
         {
             ("circuit", a.Circuit), ("circuit.components", a.Circuit?.Components), ("circuit.wires", a.Circuit?.Wires),
-            ("layout3D", a.Layout3D), ("layout3D.placements", a.Layout3D?.Placements), ("layout3D.wires", a.Layout3D?.Wires),
+            ("layout3D", a.Layout3D), ("layout3D.boards", a.Layout3D?.Boards), ("layout3D.placements", a.Layout3D?.Placements), ("layout3D.wires", a.Layout3D?.Wires),
             ("schematic", a.Schematic), ("schematic.symbols", a.Schematic?.Symbols), ("schematic.wires", a.Schematic?.Wires),
             ("measurements", a.Measurements),
         })

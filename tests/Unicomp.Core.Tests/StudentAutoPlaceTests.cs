@@ -40,7 +40,7 @@ public class StudentAutoPlaceTests
     }
 
     [Fact]
-    public void Full_board_keeps_every_existing_placement_and_reports_exactly_what_did_not_fit()
+    public void Full_board_keeps_every_existing_placement_and_leaves_what_did_not_fit_on_the_table()
     {
         const int repetitions = 10;
         var catalog = TestCatalog.Create();
@@ -66,9 +66,13 @@ public class StudentAutoPlaceTests
         _ = session.Views.Schematic;
         string expected = AssemblyJson.Write(session.Views.Assembly);
         for (int i = 0; i < repetitions; i++) AutoPlace3D.Fill(session.Views.Circuit, session.Views.Layout, catalog);
-        Assert.Equal(placements, session.Views.Layout.Placements);
-        Assert.Equal(new[] { added }, session.Unplaced);
-        Assert.Equal($"1 pieza sin sitio ({added}): colócala a mano.", session.UnplacedNotice);
+        Assert.Equal(placements, session.Views.Layout.Placements.Where(p => p.Reference != added));
+        // Lo que no cabe queda suelto en la mesa, fuera de la placa, y ya no hay nada «sin sitio».
+        var loose = session.Views.Layout.PlacementOf(added)!;
+        Assert.Null(loose.Anchor);
+        Assert.Null(session.Views.Layout.NewBoard()!.BoardAt(loose.Position));
+        Assert.Empty(session.Unplaced);
+        Assert.Null(session.UnplacedNotice);
         Assert.Equal(expected, AssemblyJson.Write(session.Views.Assembly));
         session.Undo();
         session.Settle();
