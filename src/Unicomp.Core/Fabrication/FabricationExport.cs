@@ -1,0 +1,136 @@
+using System.Globalization;
+using Unicomp.Core.Mechanics;
+
+namespace Unicomp.Core.Fabrication;
+
+/// <summary>Hojas de láser de un material y espesor: cada hoja con sus piezas ya acomodadas (sin compensar).</summary>
+public sealed record LaserBatch(string MaterialId, double Thickness, double Width, double Height, IReadOnlyList<IReadOnlyList<PlacedItem>> Sheets)
+{
+    public string FilePrefix => $"{MaterialId}-{Thickness.ToString("0.##", CultureInfo.InvariantCulture).Replace('.', '_')}mm";
+}
+
+/// <summary>Lo que se escribió y dónde.</summary>
+public sealed record ExportedFile(string Path, string Kind);
+
+/// <summary>Exportar a fabricación con algo en rojo: no se escribe nada (D-015, §8). Reasons dice dónde y por qué.</summary>
+public sealed class FabricationBlockedException : Exception
+{
+    public FabricationBlockedException()
+    {
+    }
+
+    public FabricationBlockedException(string message)
+        : base(message)
+    {
+    }
+
+    public FabricationBlockedException(string message, Exception inner)
+        : base(message, inner)
+    {
+    }
+
+    public FabricationBlockedException(IReadOnlyList<string> reasons)
+        : base("No se exporta: " + string.Join("; ", reasons)) => Reasons = reasons;
+
+    public IReadOnlyList<string> Reasons { get; } = [];
+}
+
+/// <summary>
+/// Salidas de fabricación de la mecánica (diseno-mecanica.md §6): SVG y DXF R12 por hoja de láser (piezas Laser de cada material y
+/// espesor, acomodadas en hojas de 600 × 400 con 5 mm de margen y 3 entre piezas, y compensadas por kerf) y plantillas PDF 1:1 de las
+/// piezas HandCut. Antes de escribir mira <see cref="Blockers"/>: nada sale con una comprobación en rojo.
+/// </summary>
+public sealed class FabricationExport(MechanicsModel model, MaterialLibrary materials, CommercialLibrary commercials)
+{
+    public double SheetWidth { get; init; } = 600;
+    public double SheetHeight { get; init; } = 400;
+    public string Title { get; init; } = "Mecánica";
+
+    public List<CheckResult> Checks() => new StrengthChecks(model, materials, commercials).Run();
+
+    /// <summary>Las razones que impiden exportar: comprobaciones en rojo y piezas que no caben en la hoja.</summary>
+    public List<string> Blockers()
+    {
+        var reasons = Checks().Where(c => c.Blocks).Select(c => c.Summary).ToList();
+        try
+        {
+            _ = LaserBatches();
+            _ = TemplateItems();
+        }
+        catch (NestingException ex)
+        {
+            reasons.Add(ex.Message);
+        }
+
+        return reasons;
+    }
+
+    public List<LaserBatch> LaserBatches() =>
+        [.. model.Parts.Where(p => p.Kind == PartKind.Sheet && p.Process == Mechanics.Process.Laser && p.Profile is not null)
+            .GroupBy(p => (p.MaterialId ?? "", p.NominalThickness))
+            .OrderBy(g => g.Key.Item1, StringComparer.Ordinal).ThenBy(g => g.Key.NominalThickness)
+            .Select(g => new LaserBatch(g.Key.Item1, g.Key.NominalThickness, SheetWidth, SheetHeight,
+                [.. Nesting.Pack([.. g.SelectMany(Copies)], SheetWidth - 10, SheetHeight - 10, 3, 0).Select(s => (IReadOnlyList<PlacedItem>)s)]))];
+
+    /// <summary>La hoja lista para el láser: piezas a 5 mm del borde y compensadas por kerf.</summary>
+    public Drawing2D LaserSheet(IReadOnlyList<PlacedItem> sheet)
+    {
+        ArgumentNullException.ThrowIfNull(sheet);
+        var d = new Drawing2D();
+        foreach (var p in sheet)
+        {
+            var (min, _) = p.Drawing.Bounds();
+            d.Add(KerfOffset.Compensate(p.Drawing.Placed(min.X + 5, min.Y + 5, false), model.Kerf));
+        }
+
+        return d;
+    }
+
+    /// <summary>Piezas HandCut para las plantillas, con su rótulo «Nombre ×cantidad – nota».</summary>
+    public List<NestItem> TemplateItems() =>
+        [.. model.Parts.Where(p => p.Kind == PartKind.Sheet && p.Process == Mechanics.Process.HandCut && p.Profile is not null)
+            .Select(p => new NestItem(p.Name, p.Profile!.Evaluate(StrengthChecks.Variables(model, p)), Label(p)))];
+
+    private static string Label(MechPart p) => $"{p.Name} ×{p.Quantity.ToString(CultureInfo.InvariantCulture)}" + (p.Notes.Length > 0 ? $" – {p.Notes}" : "");
+
+    private IEnumerable<NestItem> Copies(MechPart p)
+    {
+        var d = p.Profile!.Evaluate(StrengthChecks.Variables(model, p));
+        return Enumerable.Range(0, p.Quantity).Select(_ => new NestItem(p.Name, d, p.Name));
+    }
+
+    /// <summary>Escribe todo en la carpeta (laser\*.svg, laser\*.dxf y plantillas.pdf) o lanza <see cref="FabricationBlockedException"/> sin escribir nada.</summary>
+    public List<ExportedFile> Write(string folder)
+    {
+        var reasons = Blockers();
+        if (reasons.Count > 0) throw new FabricationBlockedException(reasons);
+        var files = new List<ExportedFile>();
+        string laser = Path.Combine(folder, "laser");
+        foreach (var batch in LaserBatches())
+        {
+            var mat = materials.With(model.Materials).Find(batch.MaterialId)?.Name ?? batch.MaterialId;
+            for (int i = 0; i < batch.Sheets.Count; i++)
+            {
+                Directory.CreateDirectory(laser);
+                var sheet = LaserSheet(batch.Sheets[i]);
+                string name = $"{batch.FilePrefix}-hoja-{i + 1}";
+                string comment = string.Create(CultureInfo.InvariantCulture, $"{Title}: {mat} de {batch.Thickness:0.##} mm, hoja {i + 1}/{batch.Sheets.Count} de {batch.Width:0} x {batch.Height:0} mm; kerf compensado = {model.Kerf:0.###} mm; rojo = cortar (0,1 mm), negro = grabar, azul = doblar");
+                File.WriteAllText(Path.Combine(laser, name + ".svg"), LaserSvgWriter.Write(sheet, batch.Width, batch.Height, comment));
+                File.WriteAllText(Path.Combine(laser, name + ".dxf"), DxfWriter.Write(sheet, $"mm; {mat} {batch.Thickness:0.##} mm; kerf {model.Kerf:0.###}"));
+                files.Add(new ExportedFile(Path.Combine(laser, name + ".svg"), "SVG láser"));
+                files.Add(new ExportedFile(Path.Combine(laser, name + ".dxf"), "DXF R12"));
+            }
+        }
+
+        var items = TemplateItems();
+        if (items.Count > 0)
+        {
+            Directory.CreateDirectory(folder);
+            string pdf = Path.Combine(folder, "plantillas.pdf");
+            File.WriteAllBytes(pdf, TemplatePdf.Write(Title, items));
+            files.Add(new ExportedFile(pdf, "Plantillas PDF 1:1"));
+        }
+
+        return files;
+    }
+}

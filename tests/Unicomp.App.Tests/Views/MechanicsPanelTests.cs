@@ -1,0 +1,88 @@
+using Unicomp.App.Tests.Theme;
+using Unicomp.App.Views.Mechanics.Logic;
+using Unicomp.Core.Fabrication;
+using Unicomp.Core.Mechanics;
+using Unicomp.Core.Serialization;
+
+namespace Unicomp.App.Tests.Views;
+
+/// <summary>Lo que enseña la pestaña Mecánica con la estación de serie (guias\estacion-mecanica.unicomp, ronda M1.8).</summary>
+public sealed class MechanicsPanelTests
+{
+    private static MechanicsPanel Station(string file = "estacion-mecanica.unicomp")
+    {
+        string root = NoLooseColorsTest.RepositoryRoot();
+        var (materials, commercials, error) = MechanicsPanel.Load(Path.Combine(root, "build"));
+        Assert.Null(error);
+        using var stream = File.OpenRead(Path.Combine(root, "guias", file));
+        return new MechanicsPanel(UnicompFile.Load(stream).Mechanics, materials!, commercials!);
+    }
+
+    [Fact]
+    public void The_tree_groups_the_station_and_labels_material_and_process()
+    {
+        var rows = Station().Tree();
+        Assert.Equal(["Abrigo", "Caseta", "Mástil", "Plantillas", "Punta", "Rotor", "Ventilador"], rows.Where(r => r.PartId is null).Select(r => r.Text).Order(StringComparer.Ordinal));
+        Assert.Contains(rows, r => r.Text == "Base · MDF 3 mm · láser");
+        Assert.Contains(rows, r => r.Text == "Aro separador ×96 · MDF 3 mm · láser");
+        Assert.Contains(rows, r => r.Text == "Mástil · 400 mm");
+        Assert.All(rows, r => Assert.NotEqual(CheckStatus.Fail, r.Status));
+    }
+
+    [Fact]
+    public void The_inspector_tells_material_thickness_and_checks()
+    {
+        var panel = Station();
+        var mast = panel.Model.Parts.Single(p => p.Name == "Mástil");
+        var lines = panel.Inspector(mast.Id);
+        Assert.Contains(lines, l => l.Label == "Material" && l.Value.StartsWith("Tubo PVC", StringComparison.Ordinal));
+        Assert.Contains(lines, l => l.Label.StartsWith("Mástil a flexión en el zócalo, 150 km/h", StringComparison.Ordinal) && l.Value.Contains("N·m", StringComparison.Ordinal));
+        var baseLines = panel.Inspector(panel.Model.Parts.Single(p => p.Name == "Base").Id);
+        Assert.Contains(baseLines, l => l.Label == "Espesor" && l.Value.StartsWith("3 mm nominal", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Blocking_checks_go_first_and_paint_their_part_red()
+    {
+        var panel = Station();
+        MechanicsEdits.ReplacePartMaterial(panel.Model, panel.Model.Parts.Single(p => p.Name == "Base").Id, "carton-corrugado-c", 3.3);
+        var fresh = new MechanicsPanel(panel.Model, LoadMaterials(), LoadCommercials());
+        Assert.Equal(CheckStatus.Fail, fresh.OrderedChecks()[0].Status);
+        var baseId = panel.Model.Parts.Single(p => p.Name == "Base").Id;
+        Assert.Equal(CheckStatus.Fail, fresh.StatusOf(baseId));
+        Assert.Contains(fresh.Scene(), i => i.PartId == baseId && i.Status == CheckStatus.Fail);
+        Assert.NotEmpty(fresh.Export("x").Blockers());
+    }
+
+    private static MaterialLibrary LoadMaterials() => MechanicsPanel.Load(Path.Combine(NoLooseColorsTest.RepositoryRoot(), "build")).Materials!;
+
+    private static CommercialLibrary LoadCommercials() => MechanicsPanel.Load(Path.Combine(NoLooseColorsTest.RepositoryRoot(), "build")).Commercials!;
+
+    [Fact]
+    public void The_scene_has_every_copy_and_the_station_size()
+    {
+        var panel = Station("estacion-mecanica-carton.unicomp");
+        var scene = panel.Scene();
+        // Los 7 anillos, las 3 escuadras y los dos muros y techos del cartón salen todos.
+        var rings = panel.Model.Parts.Single(p => p.Name == "Anillo del mástil").Id;
+        Assert.Equal(7, scene.Count(i => i.PartId == rings));
+        var box = MechanicsPanel.Bounds(scene);
+        // El mástil sube 400 mm desde la mesa (el rotor, la punta y los platos quedan bajo 0,45 m).
+        Assert.InRange(box.Max.Y, 0.39f, 0.46f);
+        Assert.InRange(box.Max.X - box.Min.X, 0.5f, 1.5f);
+        // El encuadre de cerca deja fuera las piezas sueltas (detrás, a z < −0,25 m) y no la base ni el rotor.
+        var focus = MechanicsPanel.FocusBounds(scene);
+        Assert.True(focus.Min.Z > -0.25f && focus.Max.Y > 0.4f, $"{focus}");
+    }
+
+    [Fact]
+    public void The_bill_lists_sheets_profiles_and_commercials()
+    {
+        var bom = Station().Bom();
+        Assert.Contains(bom, l => l.Group == "Láminas" && l.Name.StartsWith("MDF", StringComparison.Ordinal) && l.Detail.StartsWith("2 hojas de 600 × 400", StringComparison.Ordinal));
+        Assert.Contains(bom, l => l.Group == "Comerciales" && l.Name == "Tornillo DIN 933 M8 × 60, 8.8" && l.Quantity == 1);
+        Assert.Contains(bom, l => l.Group == "Comerciales" && l.Name == "Tuerca DIN 934 M8" && l.Quantity == 5);
+        Assert.Contains(bom, l => l.Group == "Comerciales" && l.Name.StartsWith("Imán de neodimio Ø 5 × 3", StringComparison.Ordinal) && l.Quantity == 3);
+        Assert.Contains(bom, l => l.Group == "Perfiles" && l.Name.StartsWith("Tubo PVC", StringComparison.Ordinal));
+    }
+}

@@ -59,6 +59,7 @@ internal sealed partial class MainWindow
         const float aspect = (float)CaptureWidth / CaptureHeight;
         WriteCapture(options, CaptureRun.PerspectiveFile, CaptureCamera.Perspective(box, aspect, options.Azimuth, options.Elevation));
         WriteCapture(options, CaptureRun.TopFile, CaptureCamera.Top(box, aspect));
+        CaptureMechanics(options);
         var views = session.Views;
         File.WriteAllText(Path.Combine(options.Output, CaptureRun.SchematicFile), SvgWriter.Write(views.Circuit, views.Schematic, views.Catalog));
         File.WriteAllText(Path.Combine(options.Output, CaptureRun.WarningsFile), CaptureRun.Warnings(session.Warnings));

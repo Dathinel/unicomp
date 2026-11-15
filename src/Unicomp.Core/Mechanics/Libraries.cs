@@ -13,9 +13,16 @@ public enum Confidence
     [JsonStringEnumMemberName("aprox")] Approximate,
 }
 
-/// <summary>Fila de materiales.json: densidad en kg/m³, módulo y resistencias en MPa (null = sin dato); SyZ y SuZ son entre capas en FDM.</summary>
+/// <summary>
+/// Fila de materiales.json: densidad en kg/m³, módulo y resistencias en MPa (null = sin dato); SyZ y SuZ son entre capas en FDM.
+/// Ect es la resistencia al aplastamiento de canto del cartón (kN/m = N/mm, ISO 3037) y Foldable dice si se dobla por una línea marcada.
+/// </summary>
 public sealed record Material(string Id, string Name, MaterialKind Kind, double Density, double? E = null, double? Sy = null, double? Su = null,
-    double? SyZ = null, double? SuZ = null, string Formats = "", Confidence Confidence = Confidence.Approximate, string Source = "", string Note = "");
+    double? SyZ = null, double? SuZ = null, string Formats = "", Confidence Confidence = Confidence.Approximate, string Source = "", string Note = "")
+{
+    public double? Ect { get; init; }
+    public bool Foldable { get; init; }
+}
 
 public sealed record MaterialLibrary(int Version, IReadOnlyList<Material> Materials)
 {
@@ -52,9 +59,12 @@ public sealed record WasherSize(string Size, double Inner, double Outer, double 
 public sealed record WasherSeries(string Standard, string Equivalent, string MaterialId, IReadOnlyList<WasherSize> Sizes,
     Confidence Confidence = Confidence.Datasheet, string Source = "", string Note = "");
 
-/// <summary>Rodamiento rígido de bolas: d × D × B en mm, capacidades C y C0 en N.</summary>
+/// <summary>Rodamiento rígido de bolas: d × D × B en mm, capacidades C y C0 en N y velocidad límite en r/min (null = sin dato).</summary>
 public sealed record Bearing(string Designation, double Bore, double Outer, double Width, double C, double C0, double MassGrams,
-    Confidence Confidence = Confidence.Datasheet, string Source = "", string Note = "");
+    Confidence Confidence = Confidence.Datasheet, string Source = "", string Note = "")
+{
+    public double? LimitingSpeed { get; init; }
+}
 
 public sealed record MagnetGrade(string Grade, double BrMin, double BrMax);
 

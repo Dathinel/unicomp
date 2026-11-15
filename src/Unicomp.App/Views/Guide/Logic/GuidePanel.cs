@@ -1,7 +1,7 @@
-using System.Globalization;
 using Unicomp.Core.Catalog;
 using Unicomp.Core.Editor;
 using Unicomp.Core.Guides;
+using Unicomp.Core.Mechanics;
 using Unicomp.Core.Nets;
 using GuideDoc = Unicomp.Core.Guides.Guide;
 
@@ -104,8 +104,8 @@ public static class GuidePanel
         ArgumentNullException.ThrowIfNull(step);
         string what = step switch
         {
-            { Stimulus: { } s } => definition?.Electrical.Sensor is { } sensor ? $"{sensor.Quantity.Name} a {s.ToString("0.##", CultureInfo.GetCultureInfo("es-CO"))} {sensor.Quantity.Unit}" : $"estímulo a {s.ToString("0.##", CultureInfo.GetCultureInfo("es-CO"))}",
-            { Position: { } p } => $"cursor al {(p * 100).ToString("0.#", CultureInfo.GetCultureInfo("es-CO"))} %",
+            { Stimulus: { } s } => definition?.Electrical.Sensor is { } sensor ? $"{sensor.Quantity.Name} a {s.ToString("0.##", SpanishNumbers.Culture)} {sensor.Quantity.Unit}" : $"estímulo a {s.ToString("0.##", SpanishNumbers.Culture)}",
+            { Position: { } p } => $"cursor al {(p * 100).ToString("0.#", SpanishNumbers.Culture)} %",
             { Closed: { } closed } => closed ? "cerrado" : "abierto",
             { Signal: { } signal } => signal.Label(),
             _ => "",

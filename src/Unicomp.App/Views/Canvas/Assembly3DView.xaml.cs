@@ -229,6 +229,7 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
         }
 
         _legless.Clear();
+        ReleaseMechanicsMeshes();
         _wires?.Dispose();
         _markers?.Dispose();
         _flow?.Dispose();
@@ -480,6 +481,11 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
     /// <summary>Pinta la escena vista desde <paramref name="camera"/>: la del lienzo, o la propia de una captura (de su distancia dependen los rótulos de los pines).</summary>
     private void DrawScene(OrbitCamera camera)
     {
+        if (DrawMechanics())
+        {
+            return;
+        }
+
         if (Session is not { } session)
         {
             return;
@@ -907,7 +913,7 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
         PointerPoint point = e.GetCurrentPoint(Viewport);
         _gestures.Press(Screen(point.Position));
         Viewport.CapturePointer(e.Pointer);
-        if (point.Properties.IsLeftButtonPressed) Session?.PressAt(RayAt(point.Position), Screen(point.Position));
+        if (point.Properties.IsLeftButtonPressed && !ShowingMechanics) Session?.PressAt(RayAt(point.Position), Screen(point.Position));
     }
 
     private void OnPointerMoved(object sender, PointerRoutedEventArgs e)
@@ -920,7 +926,7 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
         if (point.Properties.IsLeftButtonPressed)
         {
             // Pulsar sobre una pieza clavada y arrastrar la mueve (la sesión decide al superar el umbral); en el vacío, orbita.
-            if (Session is { } s && s.MoveTo(RayAt(position), Screen(position))) _dirty = true;
+            if (!ShowingMechanics && Session is { } s && s.MoveTo(RayAt(position), Screen(position))) _dirty = true;
             else if (gesture == CameraGesture.Orbit) { Camera.Orbit(-dx * 0.01f, dy * 0.01f); _dirty = true; _services?.Shell.ShowHint(OnboardingGuide.FirstOrbit); }
         }
         else if (gesture == CameraGesture.Pan)
@@ -929,7 +935,7 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
             Camera.Pan(dx / height, dy / height);
             _dirty = true;
         }
-        else if (Session is { } session && session.MoveCursor(RayAt(position)))
+        else if (!ShowingMechanics && Session is { } session && session.MoveCursor(RayAt(position)))
         {
             _dirty = true;
         }
@@ -1011,7 +1017,7 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
         // Soltar la captura dispara PointerCaptureLost: con el gesto ya cerrado, ese manejador no hace nada.
         Viewport.ReleasePointerCapture(e.Pointer);
         PointerPoint point = e.GetCurrentPoint(Viewport);
-        if (Session is not { } session)
+        if (ShowingMechanics || Session is not { } session)
         {
             return;
         }

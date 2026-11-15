@@ -31,29 +31,61 @@ internal sealed partial class CanvasHost : UserControl, IEditorView
     {
         Assembly.Attach(services);
         Schematic.Attach(services);
+        Mechanics.Attach(services);
+        Mechanics.SceneChanged += (panel, selected) =>
+        {
+            if (View != CanvasView.Mechanics) return;
+            var scene = panel?.Scene() ?? [];
+            bool frame = _mechanicsFramed is null || !ReferenceEquals(_mechanicsFramed, panel?.Model);
+            Assembly.ShowMechanics(scene);
+            Assembly.SelectedMechanicsPart = selected;
+            if (frame && scene.Count > 0)
+            {
+                Assembly.Camera.Frame(Views.Mechanics.Logic.MechanicsPanel.FocusBounds(scene));
+                _mechanicsFramed = panel?.Model;
+            }
+        };
         Sketch.Attach(services);
     }
 
+    // El modelo mecánico que se encuadró la última vez: al abrir otro montaje (o deshacer) se encuadra de nuevo.
+    private object? _mechanicsFramed;
+
     public CanvasView View { get; private set; }
 
-    /// <summary>Montaje, Esquema o Dividido: en Esquema el 3D deja de pintar; al mostrar el esquema se encuadra.</summary>
-    public void Show(CanvasView view)
+    /// <summary>En Mecánica, si está abierto el contexto Boceto en lugar de la escena con su panel.</summary>
+    public bool SketchOpen { get; private set; }
+
+    /// <summary>Montaje, Esquema, Dividido o Mecánica: en Esquema el 3D deja de pintar; al mostrar el esquema se encuadra; en Mecánica el 3D pinta Mechanics o, con <paramref name="sketch"/>, se abre el boceto.</summary>
+    public void Show(CanvasView view, bool sketch = false)
     {
         View = view;
-        // Mecánica (boceto) tapa el lienzo entero y el 3D deja de pintar.
-        bool sketch = view == CanvasView.Mechanics;
-        Sketch.Visibility = sketch ? Visibility.Visible : Visibility.Collapsed;
+        bool mechanics = view == CanvasView.Mechanics;
+        // El boceto es un contexto de Mecánica (diseno-cad.md §8.1): tapa el lienzo entero y el 3D deja de pintar.
+        SketchOpen = mechanics && sketch;
+        Sketch.Visibility = SketchOpen ? Visibility.Visible : Visibility.Collapsed;
         AssemblyColumn.Width = new GridLength(view == CanvasView.Schematic ? 0 : 1, GridUnitType.Star);
         SchematicColumn.Width = new GridLength(view is CanvasView.Assembly or CanvasView.Mechanics ? 0 : 1, GridUnitType.Star);
+        MechanicsColumn.Width = new GridLength(mechanics ? 400 : 0);
+        Mechanics.Visibility = mechanics && !SketchOpen ? Visibility.Visible : Visibility.Collapsed;
+        _mechanicsFramed = null;
         SplitLine.Visibility = view == CanvasView.Split ? Visibility.Visible : Visibility.Collapsed;
-        Assembly.Active = view is not (CanvasView.Schematic or CanvasView.Mechanics);
+        Assembly.Active = view != CanvasView.Schematic && !SketchOpen;
         Schematic.Visibility = view is CanvasView.Assembly or CanvasView.Mechanics ? Visibility.Collapsed : Visibility.Visible;
-        if (sketch)
+        if (SketchOpen)
         {
             UpdateLayout();
             Sketch.Fit();
         }
-        else if (view != CanvasView.Assembly)
+        else if (mechanics)
+        {
+            // Se encuadra con el ancho nuevo del lienzo, no con el de la vista anterior.
+            UpdateLayout();
+            Mechanics.Refresh();
+        }
+
+        if (!mechanics) Assembly.ShowMechanics(null);
+        if (view is CanvasView.Schematic or CanvasView.Split)
         {
             // La columna acaba de cambiar de ancho: se encuadra con el tamaño ya aplicado, no con el de la vista anterior.
             UpdateLayout();

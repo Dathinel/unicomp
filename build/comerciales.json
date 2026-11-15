@@ -55,7 +55,7 @@
    {"size": "M8", "inner": 8.4, "outer": 16, "thickness": 1.6}
   ]},
  "bearings": [
-  {"designation": "608-2Z", "bore": 8, "outer": 22, "width": 7, "c": 3450, "c0": 1370, "massGrams": 13, "confidence": "dato",
+  {"designation": "608-2Z", "bore": 8, "outer": 22, "width": 7, "c": 3450, "c0": 1370, "massGrams": 13, "limitingSpeed": 38000, "confidence": "dato",
    "source": "https://www.coolenbearings.com/skf/ball-bearings/deep-groove/608-2z"},
   {"designation": "623-2Z", "bore": 3, "outer": 10, "width": 4, "c": 540, "c0": 180, "massGrams": 1.5, "confidence": "dato",
    "source": "https://www.coolenbearings.com/skf/ball-bearings/deep-groove/623-2z"},

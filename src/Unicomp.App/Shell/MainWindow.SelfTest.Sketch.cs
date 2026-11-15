@@ -19,9 +19,9 @@ internal sealed partial class MainWindow
     {
         var session = Session!;
         var sketch = session.Sketch;
-        Invoke("view.mechanics");
+        Invoke("view.sketch");
         await Task.Delay(100);
-        if (Canvas.View != CanvasView.Mechanics || Canvas.Assembly.Active || Toolbar.Visibility == Microsoft.UI.Xaml.Visibility.Visible)
+        if (Canvas.View != CanvasView.Mechanics || !Canvas.SketchOpen || Canvas.Assembly.Active || Toolbar.Visibility == Microsoft.UI.Xaml.Visibility.Visible)
             throw new InvalidDataException("Autoprueba: Mecánica no tapó el 3D o no cambió la barra de herramientas.");
 
         void Need(bool ok, string what)

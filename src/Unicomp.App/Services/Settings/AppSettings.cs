@@ -10,7 +10,8 @@ public enum CanvasView
     Assembly,
     Schematic,
     Split,
-    /// <summary>Contexto Boceto del CAD (diseno-cad.md §8.1, C1); no se ofrece como vista de arranque.</summary>
+
+    /// <summary>La pestaña Mecánica (diseno-mecanica.md §9): la escena de Mechanics con su panel de piezas, comprobaciones y Fabricar, y el contexto Boceto del CAD (diseno-cad.md §8.1, C1).</summary>
     Mechanics,
 }
 
