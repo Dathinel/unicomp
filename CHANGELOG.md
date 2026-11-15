@@ -4,6 +4,10 @@
 
 Una entrada por tarea: qué cambia para quien usa la app y la evidencia. El detalle de clases está en el historial de git y el diseño en `docs/diseno.md`.
 
+### Micros F0.5: motores nativos (15-nov, rama `micros/f0-motores`)
+
+- `build\compilar-jolt.ps1`: Jolt 5.7.0 dentro de `joltc.dll` (joltc `2bbcf73` con `native\jolt\joltc-jolt-5.7.patch`), 1,95 MB, sin runtime de C++ aparte. `build\obtener-wasmtime.ps1`: `wasmtime.dll` v50.0.1, 20,27 MB. Exes AOT de prueba en `experimentos\` con 0 advertencias: el cubo cae a 5,01325 m en 1 s (Euler semiimplícito exacto; 5,095 analítica) y se duerme apoyado; el combustible corta un bucle infinito con `OUT_OF_FUEL` en ≈ 5 ms (`experimentos.md` §13.2).
+
 ### Mecánica, ronda M0 (15-nov, rama `ideas/mecanica-m0`)
 
 - D-015: la mecánica es la sección `mechanics` de `montaje.json` v4; un v3 carga con ella vacía y quitar o renombrar una pieza del circuito arrastra su cuerpo y sus cargas de masa (`MechanicsModelTests`).

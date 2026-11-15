@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Experimento F0.5 (diseno-micros-fisica.md §9.2): wasmtime.dll de build\obtener-wasmtime.ps1 en un exe Native AOT. Fuera de Unicomp.slnx. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <PublishAot>true</PublishAot>
+    <IsAotCompatible>true</IsAotCompatible>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <!-- Como en Unicomp.App: ILCompiler fijado a mano (CVE de 10.0.12) y el paquete runtime NativeAOT. -->
+    <PublishAotUsingRuntimePack>true</PublishAotUsingRuntimePack>
+    <!-- El aviso «Delete explicit ILCompiler» es justo lo que se quiere aquí; con -warnaserror sería error. -->
+    <SuppressGenerateILCompilerExplicitPackageReferenceWarning>true</SuppressGenerateILCompilerExplicitPackageReferenceWarning>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.DotNet.ILCompiler" Version="10.0.14" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="..\..\native\bin\wasmtime\*" Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Visible="false" />
+  </ItemGroup>
+
+</Project>

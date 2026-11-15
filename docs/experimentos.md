@@ -276,12 +276,65 @@ Plan en `diseno-micros-fisica.md` §9.2. De las seis tareas, solo F0.6 (licencia
 
 Lo que sí se sabe del script de lcgamboa (leído por el verificador de licencias, líneas 16–21 de `build_libqemu-esp32.sh`): desactiva todas las opciones de `configure` que no nombra, pasa `--disable-slirp` y después `--enable-slirp` (gana el último), activa `--enable-gcrypt` y compila **con depuración** (`--enable-debug --enable-debug-info`). Las cifras de velocidad de F0.3 tienen que tomarse con un binario sin `--enable-debug`, o anotar que se midieron con él; la lista de DLL de MSYS2 se mide sobre el binario que se vaya a entregar (`ntldd -R libqemu-xtensa.dll`).
 
-### 13.2 Motores (F0.5): sin medir
+### 13.2 Motores (F0.5): hecho; joltc 1,95 MB, Wasmtime 20,27 MB, 0 advertencias de AOT
 
-| Pieza | Versión fijada | Estado |
+Dos exes de prueba Native AOT con `LibraryImport` propio y sin reflexión, fuera de `Unicomp.slnx` (no tocan `build\probar.ps1`): `experimentos\JoltCubo` y `experimentos\WasmCombustible`. Las DLL salen como las de OCCT: script en `build\`, descarga y obra en `.entorno\`, DLL y licencias en `native\bin\<motor>` (sin versionar).
+
+**Jolt.** `build\compilar-jolt.ps1` compila Jolt 5.7.0 (zip de la etiqueta, SHA-256 fijado) estático dentro de `joltc` (amerkoleci, commit `2bbcf73` del 15-oct, el último) como `joltc.dll` x64 Release: precisión simple, `CROSS_PLATFORM_DETERMINISTIC`, `OBJECT_LAYER_BITS=32` (lo que espera `joltc.h`), sin cómputo en GPU (DX12/Vulkan), CRT estático. 0,4 min con 6 hilos (MSVC 19.44). **joltc no compila contra Jolt 5.7.0 tal cual** (sigue en 5.6.0): `native\jolt\joltc-jolt-5.7.patch` lo adapta sin cambiar `joltc.h` — `CreateJobs` nuevo en el `JobSystem` de retrollamadas (bucle de `CreateJob`), `mDeterministicSimulation` ya no existe (5.7 es siempre determinista: el getter devuelve `true`) y `EstimateCollisionResponse` recibe `ContactSettings` y da la fricción como un vector (se pasa en `tangent1`/`frictionImpulse1`; `tangent2` e impulso 2 quedan a cero).
+
+Cubo de 1 m soltado a 10 m sobre un plano (caja estática con la cara a y = 0), `mLinearDamping = 0`, 60 pasos de 1/60 s y un paso de colisión:
+
+| Medida | Cifra |
+|---|---|
+| y(1 s) de Jolt | **5,01325 m** |
+| Caída analítica 10 − ½·9,81·1² | 5,09500 m (Jolt queda 0,08175 m por debajo) |
+| Euler semiimplícito con el mismo paso (v += g·dt; y += v·dt) | 5,01325 m (diferencia < 0,00001 m) |
+| y(3 s): apoyado y dormido | 0,49999 m, `IsActive` = falso |
+| Coste por paso (2 cuerpos, `JobSystemThreadPool`) | 56–71 µs |
+
+La diferencia con la analítica es la del integrador (O(dt), −0,0817 m a 60 Hz), no un error: con el paso de 1 ms del §5.5 baja a ≈ 0,005 m. Con el amortiguamiento de serie (0,05) la caída sale más corta: hay que ponerlo a 0 en los cuerpos que deban caer libres.
+
+**Wasmtime.** `build\obtener-wasmtime.ps1` baja `wasmtime-v50.0.1-x86_64-windows-c-api.zip` (SHA-256 `8b461d9d…7802`, el que publica GitHub) y copia `lib\wasmtime.dll` (con Cranelift y `wat2wasm`). Solo pide DLL de Windows (`kernel32`, `ntdll`, `bcrypt`, `ws2_32`…): ni runtime de C++ ni nada aparte. El exe compila un WAT con `wasmtime_wat2wasm` (118 bytes de wasm), lo instancia en un `Store` con `consume_fuel` y llama a dos funciones:
+
+| Medida | Cifra |
+|---|---|
+| `suma` (bucle de 1 a 1000) con 100 000 de combustible | 500 500, sin trampa, **12 002** de combustible gastado |
+| `infinito` (`loop br`) con 10 000 000 de combustible | trampa `WASMTIME_TRAP_CODE_OUT_OF_FUEL` (11) a los **4,9–5,9 ms** |
+| `wat2wasm` + compilar + instanciar | 2,4–3,3 ms |
+
+El combustible corta el bucle infinito y el proceso sigue: el `Store` se puede recargar con `wasmtime_context_set_fuel` y volver a llamar. ≈ 12 unidades por vuelta (una por instrucción del cuerpo del bucle), ≈ 2 000 millones de unidades por segundo en este equipo.
+
+**Tamaños y arranque** (`dist\experimentos\`, Release; «proceso» = `Measure-Command` del exe completo, cinco corridas en caliente):
+
+| Archivo | Bytes | MB |
 |---|---|---|
-| Jolt + `joltc` (un cubo que cae en un exe AOT con `LibraryImport`) | Jolt 5.7.0; `joltc` sin etiquetas, se fija por commit | **Bloqueada**: la tarea no devolvió resultado; sin tamaño de DLL ni comprobación de 0 advertencias AOT |
-| Wasmtime, API C (un `.wasm` con combustible en un exe AOT) | v50.0.1 (`wasmtime-v50.0.1-x86_64-windows-c-api.zip`) | **Bloqueada**: igual |
+| `joltc.dll` (Jolt 5.7.0 dentro, CRT estático) | 2 046 464 | **1,95** |
+| `wasmtime.dll` v50.0.1 completa | 21 257 728 | **20,27** |
+| `wasmtime.dll` de `min\` del mismo zip (sin compilador ni `wat2wasm`: solo `.cwasm` precompilados) | 716 800 | 0,68 |
+| `JoltCubo.exe` (AOT) | 1 017 856 | 0,97 |
+| `WasmCombustible.exe` (AOT) | 1 032 192 | 0,98 |
+
+| Arranque | JoltCubo | WasmCombustible |
+|---|---|---|
+| Carga de la DLL + `JPH_Init` / `wasm_engine_new` (en caliente) | 2,5–3,3 ms | 2,1–2,4 ms |
+| Lo mismo, primera corrida con la DLL recién escrita | 38,7 ms | 794,7 ms |
+| Proceso completo (en caliente) | 27–30 ms (53 la primera de la tanda) | 27–31 ms |
+
+- **0 advertencias de AOT ni de recorte**: los dos se publican con `-warnaserror` y `AnalysisLevel latest-recommended`. Como `Unicomp.App`, fijan `Microsoft.DotNet.ILCompiler` 10.0.14 (el 10.0.12 del SDK tiene una CVE: `NU1903` es error con `-warnaserror`) y por eso suprimen el aviso «Delete explicit ILCompiler package reference», que es justo lo que se quiere.
+- **Wasmtime pesa 20 MB**, casi todo Cranelift (el compilador); con la cifra del §11 (`dist\Unicomp` 122,8 MB de los 140 aprobados), sumar `wasmtime.dll` y `joltc.dll` da 145,1 MB: **no entra**. La salida es la DLL de `min\` (0,68 MB) con los comportamientos compilados a `.cwasm` al publicarlos; pero entonces la app no compila `.wasm` de terceros sin una segunda DLL. Decisión para F4.
+- Los 794,7 ms de la primera carga de `wasmtime.dll` son la DLL recién escrita (antivirus y caché de disco); no se repite. Igual que el kernel del CAD, se carga cuando se usa, no al arrancar.
+- Pendiente para distribuir (no para F0): `THIRD-PARTY-wasmtime.txt` con `cargo about` (legal.md); aquí no hay Rust instalado.
+
+Reproducir (desde un worktree; `UNICOMP_ENTORNO` al `.entorno` de `main`; `link.exe` necesita `vswhere.exe` en el PATH, como en `build\app.ps1`):
+
+```
+powershell -NoProfile -ExecutionPolicy Bypass -File build\compilar-jolt.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File build\obtener-wasmtime.ps1
+$env:PATH += ";${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer"
+build\dotnet-local.cmd publish experimentos\JoltCubo\JoltCubo.csproj -c Release -r win-x64 -warnaserror -o dist\experimentos\JoltCubo
+build\dotnet-local.cmd publish experimentos\WasmCombustible\WasmCombustible.csproj -c Release -r win-x64 -warnaserror -o dist\experimentos\WasmCombustible
+dist\experimentos\JoltCubo\JoltCubo.exe; dist\experimentos\WasmCombustible\WasmCombustible.exe   # imprimen OK y salen con 0
+```
 
 ### 13.3 Licencias (F0.6): hecho y verificado
 

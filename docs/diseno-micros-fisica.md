@@ -394,7 +394,7 @@ El conjunto se probará igual que hoy: teoría a mano por dispositivo (`DevicesT
 | Mallas no convexas | Estáticas como `MeshShape`; dinámicas, convexas o compuestas | Sí | Sí (estáticas) | Sí | Por SDF o descomposición convexa [F26] |
 | Mecanismos | Bisagra, deslizadera, fija, punto, **engranaje** (`GearConstraint`), **piñón y cremallera**, trayectoria; **motores** de posición y velocidad en las uniones [F21] | Bisagras y motores; sin engranaje | Articulaciones de robótica, motores | Uniones y motores | El mejor para robótica: actuadores, sensores de contacto, rango, acelerómetro |
 | Mantenimiento 2026 | Muy activo (5.7.0, 14-nov); dentro de Godot | Sin versión desde ≈ 2022 [F23] | Activo, orientado a Omniverse | Activo | Activo (3.14, sep-2026) [F26] |
-| Peso | ~3–5 MB **(medir)** | ~3 MB | > 30 MB con GPU | ~3 MB | ~5 MB |
+| Peso | **1,95 MB** (`joltc.dll` con Jolt 5.7.0, medido en F0.5) | ~3 MB | > 30 MB con GPU | ~3 MB | ~5 MB |
 
 **Elegido: Jolt** por su API C ya hecha, MIT, determinismo garantizado, mallas estáticas no convexas (canaletas, embudos, paredes de las cintas sin descomponer) y los mecanismos que salen de las relaciones del CAD (engranaje, cremallera). MuJoCo fue el segundo: su modelo de actuadores y sensores es ideal para servos, pero las mallas no convexas dinámicas y la escena de monedas (muchos contactos de cuerpos libres y planos) son terreno de Jolt; y los sensores que MuJoCo trae son, en Unicomp, comportamientos (§4) que se calculan igual con rayos y velocidades de Jolt. Bullet queda fuera por mantenimiento y PhysX por peso y por la API.
 
