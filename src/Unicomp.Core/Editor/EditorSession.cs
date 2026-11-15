@@ -1189,6 +1189,8 @@ public sealed class EditorSession
     }
 
     /// <summary>Cableando: la tira ya está en la red del origen (hueco o pata clavada). Colocando: el fantasma no cabe. Doblando una pata: ahí no puede ir. Lo demás siempre vale.</summary>
+        // Un DIP con una fila sobre el riel de la 400: el riel tiene un hueco menos cada cinco y dos patas irían al mismo.
+        if (holes.Select(x => x.Hole).Distinct().Count() != holes.Count) return "No cabe: dos patas caerían en el mismo hueco.";
     private bool Blocked(Hole hole)
     {
         if (WireStart is { } start) return OriginHole(start) is { } origin && StripNets().Same(Board.NetOf(origin), Board.NetOf(hole));
