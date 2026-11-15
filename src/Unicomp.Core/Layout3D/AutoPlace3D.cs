@@ -5,10 +5,14 @@ using Unicomp.Core.Nets;
 
 namespace Unicomp.Core.Layout3D;
 
-/// <summary>Coloca lo que no tiene posición en la protoboard sin pisar nada (en espiral desde el centro) y tiende cables rectos para los cables lógicos sin ruta. Idempotente (B10): una Placement por componente y un cable 3D por conexión del esquema; lo que no cabe queda sin Placement.</summary>
+/// <summary>Coloca lo que no tiene posición en la protoboard sin pisar nada (en espiral desde el centro) y tiende cables rectos para los cables lógicos sin ruta. Idempotente (B10): una Placement por componente y un cable 3D por conexión del esquema; lo que no cabe en ninguna placa (o no tiene huella) queda suelto en la mesa, en un sitio libre junto a las placas.</summary>
 public static class AutoPlace3D
 {
-    private const float OffBoardSpacing = 0.03f;
+    /// <summary>Lo que queda libre entre una pieza suelta y sus vecinas al repartirlas por la mesa.</summary>
+    private const float TableGap = 0.005f;
+    private const float TableStep = 0.01f;
+    /// <summary>Hasta dónde se buscan sitios alrededor de las placas.</summary>
+    private const float TableReach = 0.3f;
     /// <summary>Lo que queda entre el asiento de la pieza y la superficie al clavarla (regla provisional: diseno.md §6, pregunta 4).</summary>
     public const float BodyClearance = 0.002f;
     /// <summary>Medio paso: el hueco más cercano es inequívoco y es lo que se dobla una pata.</summary>
@@ -30,8 +34,9 @@ public static class AutoPlace3D
         {
             if (layout.PlacementOf(c.Reference) is not null) continue;
             var def = catalog.Get(c.DefinitionId);
-            var placed = board is not null && def.Footprint is not null ? FindFree(board, def, c.Reference, circuit, layout, catalog) : FreeStanding(def, c.Reference, circuit, layout, catalog);
-            if (placed is not null) layout.Place(placed);
+            // Lo que no cabe clavado (un micro más ancho que la placa, una placa llena) va a la mesa: sus cables saldrán de sus pines.
+            var placed = board is not null && def.Footprint is not null ? FindFree(board, def, c.Reference, circuit, layout, catalog) : null;
+            layout.Place(placed ?? FreeStanding(def, c.Reference, circuit, layout, catalog));
         }
 
         var builder = Nets(circuit, layout, catalog);
@@ -71,7 +76,7 @@ public static class AutoPlace3D
         return null;
     }
 
-    /// <summary>Sin huella: apoyada por la base en el primer sitio exterior donde su caja no pise la placa ni otro cuerpo, también al colocar con el ratón.</summary>
+    /// <summary>Suelta en la mesa, en el sitio libre más cercano a las placas: su caja (sizeMm del catálogo, girada) no pisa ninguna placa ni otra pieza y deja <see cref="TableGap"/> con ellas. Prefiere la izquierda y el fondo, que es donde se deja lo que va fuera. También al colocar con el ratón una pieza sin huella sobre una placa.</summary>
     public static Placement FreeStanding(ComponentDefinition definition, string reference, Circuit.Circuit circuit, Layout3D layout, ComponentCatalog catalog, float rotationDegrees = 0)
     {
         ArgumentNullException.ThrowIfNull(definition);
@@ -80,16 +85,40 @@ public static class AutoPlace3D
         ArgumentNullException.ThrowIfNull(catalog);
         var bodies = layout.Placements.Where(p => p.Reference != reference)
             .Select(p => BoxOf(catalog.Get(circuit.Component(p.Reference).DefinitionId), p)).OfType<Aabb>().ToList();
-        if (layout.NewBoard() is { } boards) bodies.AddRange(boards.Boards.Select(b => b.Bounds));
-        float y = -(definition.Bounds?.Min.Y ?? 0);
-        for (var slot = 0; ; slot++)
-        {
-            var candidate = new Placement(reference, new Vector3(-0.12f, y, -0.06f - OffBoardSpacing * slot), rotationDegrees);
-            if (layout.Placements.Any(p => p.Reference != reference && p.Position == candidate.Position)) continue;
-            if (BoxOf(definition, candidate) is { } box && bodies.Any(b => box.Min.X < b.Max.X && b.Min.X < box.Max.X && box.Min.Z < b.Max.Z && b.Min.Z < box.Max.Z)) continue;
-            return candidate;
-        }
+        var boards = layout.NewBoard()?.Boards.Select(b => b.Bounds).ToList() ?? [];
+        bodies.AddRange(boards);
+        float minX = boards.Count == 0 ? 0 : boards.Min(b => b.Min.X), maxX = boards.Count == 0 ? 0 : boards.Max(b => b.Max.X);
+        float minZ = boards.Count == 0 ? 0 : boards.Min(b => b.Min.Z), maxZ = boards.Count == 0 ? 0 : boards.Max(b => b.Max.Z);
+        var size = BoxOf(definition, OnTable(definition, reference, 0, 0, rotationDegrees)) is { } own ? own.Max - own.Min : new Vector3(0.01f, 0.01f, 0.01f);
+        float halfX = size.X / 2 + TableGap, halfZ = size.Z / 2 + TableGap;
+        bool Free(float x, float z) => !bodies.Any(b => x - halfX < b.Max.X && b.Min.X < x + halfX && z - halfZ < b.Max.Z && b.Min.Z < z + halfZ);
+
+        var spots = new List<(float Score, float X, float Z)>();
+        for (float x = minX - TableReach; x <= maxX + TableReach; x += TableStep)
+            for (float z = minZ - TableReach; z <= maxZ + TableReach; z += TableStep)
+            {
+                float dx = MathF.Max(0, MathF.Max(minX - x, x - maxX)), dz = MathF.Max(0, MathF.Max(minZ - z, z - maxZ));
+                spots.Add((MathF.Sqrt(dx * dx + dz * dz) + (x > maxX ? 0.03f : 0) + (z > maxZ ? 0.03f : 0), x, z));
+            }
+        foreach (var (_, x, z) in spots.OrderBy(s => s.Score))
+            if (Free(x, z)) return OnTable(definition, reference, x, z, rotationDegrees);
+        // Mesa llena hasta donde se busca: en fila hacia la izquierda, más allá de todo.
+        for (float x = minX - TableReach - halfX; ; x -= 2 * halfX)
+            if (Free(x, 0)) return OnTable(definition, reference, x, 0, rotationDegrees);
     }
+
+    /// <summary>Suelta en la mesa (sin clavar): la caja de la pieza centrada en (x, z), con ese giro (cualquiera) y apoyada por su punto más bajo.</summary>
+    public static Placement OnTable(ComponentDefinition definition, string reference, float x, float z, float rotationDegrees)
+    {
+        ArgumentNullException.ThrowIfNull(definition);
+        var origin = new Placement(reference, new Vector3(0, -(definition.Bounds?.Min.Y ?? 0), 0), ((rotationDegrees % 360) + 360) % 360);
+        var center = CenterOf(definition, origin);
+        return origin with { Position = new Vector3(x - center.X, origin.Position.Y, z - center.Z) };
+    }
+
+    /// <summary>Centro de la caja de la pieza colocada; su origen si el catálogo no trae medidas.</summary>
+    public static Vector3 CenterOf(ComponentDefinition definition, Placement placement) =>
+        BoxOf(definition, placement) is { } box ? (box.Min + box.Max) * 0.5f : placement?.Position ?? Vector3.Zero;
 
     /// <summary>Caja de la pieza colocada (sus Bounds giradas y desplazadas), o null si el catálogo no trae medidas.</summary>
     public static Aabb? BoxOf(ComponentDefinition definition, Placement placement)

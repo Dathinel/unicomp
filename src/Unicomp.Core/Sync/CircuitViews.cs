@@ -46,7 +46,8 @@ public sealed class CircuitViews(ComponentCatalog catalog, Assembly assembly)
 
     public CircuitViews(ComponentCatalog catalog) : this(catalog, new Assembly()) { }
 
-    public string AddComponent(string definitionId, Point2? schematicPosition = null, Hole? anchor3D = null, double? value = null, float rotation3D = 0)
+    /// <summary>Con <paramref name="anchor3D"/> la pieza se clava en ese hueco; con <paramref name="free3D"/> queda suelta en la mesa con el origen ahí; sin ninguno la coloca el montaje (en una placa si cabe; si no, en la mesa).</summary>
+    public string AddComponent(string definitionId, Point2? schematicPosition = null, Hole? anchor3D = null, double? value = null, float rotation3D = 0, Vector3? free3D = null)
     {
         var def = Catalog.Get(definitionId);
         var reference = Circuit.NewReference(def.ReferencePrefix);
@@ -55,6 +56,7 @@ public sealed class CircuitViews(ComponentCatalog catalog, Assembly assembly)
             Circuit.Components.Add(new ComponentInstance(reference, definitionId, value));
             if (schematicPosition is { } p) Schematic.Place(new SymbolPlacement(reference, p));
             if (anchor3D is { } h && def.Footprint is not null) Plug(reference, h, rotation3D);
+            else if (free3D is { } at) Layout.Place(new Layout3D.Placement(reference, at, rotation3D));
             else if (def.Footprint is null) Layout.Place(Layout3D.AutoPlace3D.FreeStanding(def, reference, Circuit, Layout, Catalog, rotation3D));
         });
         return reference;
@@ -415,6 +417,10 @@ public sealed class CircuitViews(ComponentCatalog catalog, Assembly assembly)
     /// <summary>Desde el 3D: clava el primer pin del componente en un hueco; las uniones por la protoboard pasan al Circuit.</summary>
     public void Place3D(string reference, Hole anchor, float rotationDegrees = 0, string? label = null) => Edit(label ?? $"mover {reference}", true, () => Plug(reference, anchor, rotationDegrees));
 
+    /// <summary>Desde el 3D: deja la pieza suelta en la mesa (tenga huella o no) con el origen en <paramref name="position"/> y ese giro, el que sea. Si estaba clavada, los cables que llegaban a la columna de una pata pasan a la propia pata.</summary>
+    public void PlaceFree(string reference, Vector3 position, float rotationDegrees = 0, string? label = null) =>
+        Edit(label ?? $"mover {reference}", true, () => Settle(reference, new Layout3D.Placement(reference, position, ((rotationDegrees % 360) + 360) % 360)));
+
     /// <summary>Desde el 3D: cable físico entre huecos o pines; el Circuit recibe los cables lógicos que haga falta.</summary>
     public void Connect3D(Terminal a, Terminal b, string? color = null, Layout3D.WireShape? shape = null) => Edit($"cable de {a} a {b}", true, () => Layout.AddWire(a, b, color, shape: shape));
 
@@ -433,15 +439,23 @@ public sealed class CircuitViews(ComponentCatalog catalog, Assembly assembly)
     {
         var board = Layout.NewBoard() ?? throw new InvalidOperationException("El montaje no tiene protoboard.");
         var def = Catalog.Get(Circuit.Component(reference).DefinitionId);
+        Settle(reference, Layout3D.AutoPlace3D.PlacementAt(board, def, reference, anchor, rotationDegrees), old);
+    }
+
+    /// <summary>Deja la pieza en ese sitio, clavada o suelta; los cables que llegaban a la columna de una pata la siguen a su columna nueva o, si ya no cae en un hueco, a la propia pata.</summary>
+    private void Settle(string reference, Layout3D.Placement placement, List<(string Pin, Hole Hole)>? old = null)
+    {
+        var board = Layout.NewBoard();
         old ??= Layout.PlacementOf(reference) is { } p ? Layout3D.AutoPlace3D.PinHoles(board, p, Circuit, Catalog).ToList() : [];
-        Layout.Place(Layout3D.AutoPlace3D.PlacementAt(board, def, reference, anchor, rotationDegrees));
-        // Los cables que llegaban a la columna de un pin siguen al pin a su columna nueva.
-        var moved = Layout3D.AutoPlace3D.PinHoles(board, Layout.PlacementOf(reference)!, Circuit, Catalog).ToDictionary(x => x.Pin, x => x.Hole);
+        Layout.Place(placement);
+        if (board is null) return;
+        var moved = Layout3D.AutoPlace3D.PinHoles(board, placement, Circuit, Catalog).ToDictionary(x => x.Pin, x => x.Hole);
         Terminal Follow(Terminal t)
         {
             if (t.Hole is not { } h || !board.IsValid(h)) return t;
             var pin = old.FirstOrDefault(o => o.Hole.Column == h.Column && board.IsValid(o.Hole) && board.NetOf(o.Hole) == board.NetOf(h)).Pin;
-            if (pin is null || !moved.TryGetValue(pin, out var target)) return t;
+            if (pin is null) return t;
+            if (!moved.TryGetValue(pin, out var target)) return Terminal.Of(new PinRef(reference, pin));
             var dest = target with { Row = h.Row };
             return board.IsValid(dest) && board.NetOf(dest) == board.NetOf(target) ? Terminal.Of(dest) : Terminal.Of(new PinRef(reference, pin));
         }

@@ -235,6 +235,7 @@ internal sealed partial class InspectorView : UserControl, IEditorView
         ModelLabel.Visibility = ModelBox.Visibility = _models.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
         ValueSection.Visibility = ValueBox.Visibility == Visibility.Visible || _models.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
         ShowText(NotesBox, InspectorFields.Common(pieces.Select(p => p.Instance.Notes)));
+        Show(FineRotateButton, false);
         if (!single)
         {
             return;
@@ -246,7 +247,8 @@ internal sealed partial class InspectorView : UserControl, IEditorView
         int? legSpan = Session.LegSpanOf(reference);
         Show(LegSpanPanel, legSpan is not null);
         LegSpanBox.Value = legSpan ?? double.NaN;
-        PlacementText.Text = (placement is { Anchor: { } hole } p ? $"Montaje: {hole.Describe()}, {p.RotationDegrees:0}°" : placement is not null ? "Montaje: fuera de la protoboard" : "Montaje: sin colocar")
+        Show(FineRotateButton, !_schematic && placement is { Anchor: null });
+        PlacementText.Text = (placement is { Anchor: { } hole } p ? $"Montaje: {hole.Describe()}, {p.RotationDegrees:0}°" : placement is { } loose ? $"Montaje: suelta en la mesa, {loose.RotationDegrees:0}°" : "Montaje: sin colocar")
             + Environment.NewLine + (symbol is { } s ? $"Esquema: ({s.Position.X:0}, {s.Position.Y:0}), {s.Rotation * 90}°{(s.Mirrored ? ", volteado" : "")}" : "Esquema: sin símbolo");
         FlipButton.IsEnabled = _schematic && symbol is not null;
         ViewInSchematicButton.Visibility = _schematic ? Visibility.Collapsed : Visibility.Visible;
@@ -495,6 +497,18 @@ internal sealed partial class InspectorView : UserControl, IEditorView
         }
 
         ApplyBoard();
+    }
+
+    /// <summary>Giro fino de una pieza suelta en la mesa (las clavadas solo giran cuartos de vuelta).</summary>
+    private void OnFineRotateClick(object sender, RoutedEventArgs e)
+    {
+        if (_services is null)
+        {
+            return;
+        }
+
+        Session.Rotate(15);
+        _services.Shell.Refresh(Session.Notice ?? "Girada 15°.");
     }
 
     private void OnBoardIndexChanged(object sender, SelectionChangedEventArgs e)

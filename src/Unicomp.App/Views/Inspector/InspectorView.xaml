@@ -67,6 +67,7 @@
                     </StackPanel>
                     <StackPanel Orientation="Horizontal" Spacing="6">
                         <Button Content="Rotar" Tag="edit.rotate" Click="OnActionClick" />
+                        <Button x:Name="FineRotateButton" Content="Girar 15°" Click="OnFineRotateClick" ToolTipService.ToolTip="Solo las piezas sueltas en la mesa" />
                         <Button x:Name="FlipButton" Content="Voltear" Tag="edit.flip" Click="OnActionClick" />
                         <Button x:Name="ViewInSchematicButton" Content="Ver en esquema" Tag="edit.viewInSchematic" Click="OnActionClick" />
                         <Button x:Name="ViewInAssemblyButton" Content="Ver en montaje" Tag="edit.viewInAssembly" Click="OnActionClick" />
