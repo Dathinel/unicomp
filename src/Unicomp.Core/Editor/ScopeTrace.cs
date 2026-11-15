@@ -209,15 +209,15 @@ public static class ScopeTrace
         return 10 * mag;
     }
 
-    /// <summary>CSV de tres columnas: t (s) desde la primera muestra, canal 1 (V), canal 2 (V). Los canales se fotografían aparte: si el hilo avanzó entre ambas, se corta por el más corto.</summary>
+    /// <summary>CSV de tres columnas: t (s) desde la primera muestra, canal 1 (V), canal 2 (V).</summary>
     public static string Csv(ScopeBuffer buffer, double dtSeconds) => Csv(buffer, dtSeconds, [0, 1]);
 
-    /// <summary>CSV con una columna por cada canal pedido (índices del búfer, 0 = canal 1).</summary>
+    /// <summary>CSV con una columna por cada canal pedido (índices del búfer, 0 = canal 1), fotografiados todos en una sola toma.</summary>
     public static string Csv(ScopeBuffer buffer, double dtSeconds, IReadOnlyList<int> channels)
     {
         ArgumentNullException.ThrowIfNull(buffer);
         ArgumentNullException.ThrowIfNull(channels);
-        return Csv([.. channels.Select(buffer.Snapshot)], dtSeconds, [.. channels.Select(c => $"Canal {c + 1} (V)")]);
+        return Csv(buffer.Snapshot(channels), dtSeconds, [.. channels.Select(c => $"Canal {c + 1} (V)")]);
     }
 
     /// <summary>El mismo volcado sobre las dos instantáneas.</summary>

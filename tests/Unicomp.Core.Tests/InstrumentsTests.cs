@@ -179,6 +179,31 @@ public class InstrumentsTests
         Assert.Equal("t (s);Canal 1 (V);Canal 2 (V)", ScopeTrace.Csv(live.Scope, live.Step).Split('\n')[0].Trim());
     }
 
+    [Fact]
+    public void El_CSV_fotografia_todos_los_canales_a_la_vez_aunque_el_hilo_siga_grabando()
+    {
+        // Búfer lleno y un hilo empujando sin parar la misma cifra en los cuatro canales: cada fila debe traer cuatro columnas iguales.
+        var buffer = new ScopeBuffer(4, 200);
+        for (int i = 0; i < 200; i++) buffer.Push([i, i, i, i]);
+        using var stop = new CancellationTokenSource();
+        var writer = new Thread(() => { for (double v = 200; !stop.IsCancellationRequested; v++) buffer.Push([v, v, v, v]); });
+        writer.Start();
+        try
+        {
+            for (int k = 0; k < 300; k++)
+                foreach (string line in ScopeTrace.Csv(buffer, Dt, [0, 1, 2, 3]).Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Skip(1))
+                {
+                    string[] cols = line.Split(';');
+                    Assert.True(cols[1] == cols[2] && cols[1] == cols[3] && cols[1] == cols[4], line);
+                }
+        }
+        finally
+        {
+            stop.Cancel();
+            writer.Join();
+        }
+    }
+
     // ---------- Multímetro ----------
 
     [Theory]
