@@ -46,6 +46,9 @@ internal static class WindowPlacementLayout
         return (selected, largestOverlap > 0);
     }
 
+    /// <summary>De fondo no se maximiza: Maximize muestra y activa la ventana antes de que salga de pantalla, y le quitaría el foco a quien usa el equipo.</summary>
+    public static bool Maximizes(bool savedMaximized, bool background) => savedMaximized && !background;
+
     private static WindowRectangle ToPixels(WindowRectangle saved, double scale) =>
         new(saved.X * scale, saved.Y * scale, saved.Width * scale, saved.Height * scale);
 }
