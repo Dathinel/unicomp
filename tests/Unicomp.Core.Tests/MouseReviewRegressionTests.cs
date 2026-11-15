@@ -137,7 +137,7 @@ public class MouseReviewRegressionTests
     public void Burn_message_bounds_the_ideal_current_but_keeps_limits_and_the_recommendation(double amps, string text)
     {
         var burn = new LedBurn(amps, 0.02, 12, 560);
-        Assert.Equal($"D1: {text}, máximo 20,00 mA; pon una resistencia de al menos 560 Ω", burn.Message("D1"));
+        Assert.Equal($"D1 se quemó: {text} con un máximo de 20,00 mA; le falta la resistencia en serie (pon al menos 560 Ω)", burn.Message("D1"));
         Assert.Equal(amps, burn.Amps);
     }
 

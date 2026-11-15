@@ -7,7 +7,7 @@ namespace Unicomp.Core.Tests;
 /// <summary>C1: cada regla de avisos tiene título, porqué y cómo (diseno.md §3.6); el qué es el mensaje del aviso.</summary>
 public class WarningTextsTests
 {
-    private static readonly Regex Emitted = new("new(?: CircuitWarning)?\\(\"([A-Z_]{3,})\"", RegexOptions.CultureInvariant);
+    private static readonly Regex Emitted = new("(?:new(?: CircuitWarning)?|Failure)\\(\"([A-Z_]{3,})\"", RegexOptions.CultureInvariant);
 
     /// <summary>Los códigos que las reglas emiten, leídos del fuente para que una regla nueva sin textos haga fallar la prueba.</summary>
     private static HashSet<string> CodesInSource()
@@ -17,7 +17,7 @@ public class WarningTextsTests
         Assert.NotNull(dir);
         string core = Path.Combine(dir.FullName, "src", "Unicomp.Core");
         var codes = new HashSet<string>(StringComparer.Ordinal) { WireColorPolicy.Code };
-        foreach (string file in new[] { Path.Combine(core, "Warnings", "WarningRules.cs"), Path.Combine(core, "Sync", "CircuitAnalysis.cs") })
+        foreach (string file in new[] { Path.Combine(core, "Warnings", "WarningRules.cs"), Path.Combine(core, "Sync", "CircuitAnalysis.cs"), Path.Combine(core, "Editor", "ShortCircuit.cs"), Path.Combine(core, "Editor", "LiveSimulation.cs") })
             foreach (Match m in Emitted.Matches(File.ReadAllText(file))) codes.Add(m.Groups[1].Value);
         return codes;
     }
