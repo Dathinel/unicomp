@@ -212,6 +212,14 @@ public class SpiceExportTests
     }
 
     [Fact]
+    public void Sin_ngspice_o_sin_el_macromodelo_las_comparaciones_figuran_omitidas_no_superadas()
+    {
+        Assert.Equal(NgspiceBench.Available, new NgspiceFactAttribute().Skip is null);
+        Assert.Equal(NgspiceBench.Available, new NgspiceTheoryAttribute().Skip is null);
+        Assert.Equal(NgspiceBench.Available && NgspiceBench.HasLm358, new NgspiceTheoryAttribute { Macromodel = true }.Skip is null);
+    }
+
+    [Fact]
     public void Diodo_zener_MOSFET_bobina_interruptor_y_reguladores_tienen_su_linea_y_el_rele_queda_sin_modelo()
     {
         var c = Montar(["V1 Bateria_9V_clip 12", "D1 diodo", "DZ1 zener_5v1", "M1 nmos", "L1 bobina_1H", "S1 interruptor", "U1 ldo_7805", "U2 buck", "K1 rele", "R1 Resistencia_1k"],

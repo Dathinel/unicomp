@@ -100,7 +100,7 @@ Una diferencia por encima del criterio **no se tapa subiendo la tolerancia**: se
 
 ## Cómo se ejecuta
 
-ngspice no viene con el repositorio y su ruta depende de la máquina, así que la validación **se salta sola** si no está disponible: se busca en la variable de entorno `UNICOMP_NGSPICE` y, si no está, las pruebas se omiten en vez de fallar. En la máquina de desarrollo:
+ngspice no viene con el repositorio y su ruta depende de la máquina, así que la validación **se salta sola** si no está disponible: se busca en la variable de entorno `UNICOMP_NGSPICE` y, si no está, las pruebas figuran como omitidas (`NgspiceFact` / `NgspiceTheory`), no como superadas ni como fallos. En la máquina de desarrollo:
 
 ```
 UNICOMP_NGSPICE=D:\cosas uni\Micros\instalados\ngspice\Library\bin\ngspice_con.exe
@@ -112,10 +112,10 @@ Desde el 15-nov esa ruta es además el valor por defecto de `NgspiceBench.ExePat
 
 La batería de arriba describe cada circuito por números de nodo y lo monta en los dos motores con la **misma curva**: mide el solucionador. `SpiceCompareTests` mide además el **modelo**: parte de un `Circuit` con piezas del catálogo, lo exporta con `SpiceExporter` (`src\Unicomp.Core\Serialization\SpiceExporter.cs`), corre ese deck tal cual en `ngspice -b` y compara **todas las redes** con la simulación en vivo (`LiveSimulation`, 60 ms desde cero).
 
-- **Referencia del LM358:** su macromodelo (`LM358_NS.lib`, el de Proteus), no la curva propia. La carpeta de macromodelos va en `UNICOMP_SPICE_MODELOS` (por defecto `D:\cosas uni\Sensores\estacion_meteorologica\simulacion\modelos`); si falta, el LM358 sale con el equivalente de fuentes B y la comparación vuelve a medir solo el solucionador.
+- **Referencia del LM358:** su macromodelo (`LM358_NS.lib`, el de Proteus), no la curva propia. La carpeta de macromodelos va en `UNICOMP_SPICE_MODELOS` (por defecto `D:\cosas uni\Sensores\estacion_meteorologica\simulacion\modelos`); si falta, la prueba contra el macromodelo se omite (y falla si el deck sale sin su `.include`): con el equivalente de fuentes B solo mediría el solucionador, que ya lo mide otra prueba.
 - **Opciones del deck:** `temp=26.85 tnom=26.85 gmin=1e-12 rshunt=1e12 reltol=1e-6 abstol=1e-12 vntol=1e-9`. `rshunt` hace de Gmin a masa de Unicomp (nodos al aire); con él y las tolerancias de fábrica las fuentes B recortadas (LDO en dropout, buck, op-amp) no pasan del `.op`, y con las finas sí.
 - **Estación meteorológica** (`EstacionMeteoTests.Estacion`, 393 discreto), tres puntos de NTC/LDR: las 14 redes que no fija el LM358 quedan a ≤ 0,23 mV (tolerancia declarada 0,5 mV; lo peor es NIN, la corriente de entrada de 45 nA del macromodelo). Las cinco que fija el LM358 quedan **con `Skip`** hasta que el `OpAmp` tenga tensión de offset: INAN −2,10 a −2,15 mV, OUTA −3,23 a −3,31 mV, GPIO32 −2,15 a −2,21 mV, OUTB −2,08 a −2,12 mV, GPIO33 −1,39 a −1,41 mV.
-- **Circuitos de la batería que caben en un `Circuit`** (18 casos: divisores, puente, LED, diodo, zener, BJT, MOSFET, potenciómetro, LDO, buck y op-amp con fuentes B): los 18 dentro de 0,1 % / 1 µV. RC desde cero y generador senoidal sobre RC, dentro del 1 %.
+- **Circuitos de la batería que caben en un `Circuit`** (19 casos: divisores, puente, LED, diodo, zener, BJT, MOSFET, potenciómetro, LDO, buck y op-amp con fuentes B, también sin alimentar): los 19 dentro de 0,1 % / 1 µV. RC desde cero y generador senoidal sobre RC, dentro del 1 %; generador triangular, a 20 mV.
 - **Transitorio de la estación a 150 km/h: no comparable hoy** (`Skip`). ngspice aborta en el primer flanco («Timestep too small … trouble with node do»): el 393 discreto es regenerativo y `Bjt` no tiene capacidades, así que no hay camino continuo de un estado al otro. Con `CJE=5p CJC=3p TF=0.5n TR=50n` añadidos a mano a las tarjetas corre y DO mide 113,68 Hz y 0,735 ms; Unicomp, 113,7 Hz y 0,70 ms con su paso de 100 µs.
 
 ## Resultados

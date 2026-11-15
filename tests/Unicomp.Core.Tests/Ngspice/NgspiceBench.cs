@@ -8,7 +8,7 @@ namespace Unicomp.Core.Tests.Ngspice;
 
 /// <summary>
 /// Acceso a ngspice en lote (docs/validacion-ngspice.md): la ruta viene de <c>UNICOMP_NGSPICE</c> y sin ella las
-/// pruebas se omiten (<see cref="SkipIfMissing"/>), nunca fallan. Salida parseada: <c>print</c> da «nombre = valor»
+/// pruebas se omiten (<see cref="NgspiceFactAttribute"/>), nunca fallan. Salida parseada: <c>print</c> da «nombre = valor»
 /// en .op y <c>wrdata</c> da filas con pares (escala, valor) por vector en .tran.
 /// </summary>
 internal static class NgspiceBench
@@ -21,8 +21,15 @@ internal static class NgspiceBench
     public static string? ExePath =>
         (Environment.GetEnvironmentVariable("UNICOMP_NGSPICE") ?? DefaultExe) is { } p && File.Exists(p) ? p : null;
 
-    /// <summary>Sin ngspice la prueba no se omite con Skip (xUnit 2 no lo permite en caliente): vuelve vacía, como hacen ya las pruebas largas de SimulationTests con su variable de entorno.</summary>
     public static bool Available => ExePath is not null;
+
+    /// <summary>El motivo de la omisión si ngspice no está; null si está.</summary>
+    public static string? Missing => Available ? null : "ngspice no está: pon la ruta de ngspice_con.exe en UNICOMP_NGSPICE";
+
+    /// <summary>Carpeta de los macromodelos de los integrados (LM358_NS.lib, LM393_TI.lib).</summary>
+    public static string Models => Environment.GetEnvironmentVariable("UNICOMP_SPICE_MODELOS") ?? @"D:\cosas uni\Sensores\estacion_meteorologica\simulacion\modelos";
+
+    public static bool HasLm358 => Directory.Exists(Models) && Directory.EnumerateFiles(Models, "LM358*.lib").Any();
 
     private static string F(double v) => v.ToString("R", CultureInfo.InvariantCulture);
 

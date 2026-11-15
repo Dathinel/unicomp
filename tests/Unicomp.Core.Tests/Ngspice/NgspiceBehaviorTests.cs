@@ -14,13 +14,12 @@ public class NgspiceBehaviorTests
 {
     private static void Compare(NgspiceBench.Circuit c, int steps = 4)
     {
-        if (!NgspiceBench.Available) return;
         for (int i = 0; i < steps; i++) c.Sim.Step(1e-3);
         Assert.True(c.Sim.Converged, $"Unicomp no converge en un circuito en el que ngspice sí (it={c.Sim.LastIterations})");
         NgspiceBench.CompareOp(c);
     }
 
-    [Theory]
+    [NgspiceTheory]
     [InlineData(12, 1000)] // regulando: 5 V sobre 1 kΩ
     [InlineData(6, 1000)]  // dropout: 4 V sobre 1 kΩ
     [InlineData(1.5, 1000)] // apagado
@@ -34,7 +33,7 @@ public class NgspiceBehaviorTests
         Compare(c);
     }
 
-    [Theory]
+    [NgspiceTheory]
     [InlineData(12, 10)] // regulando: ~5 V; la entrada absorbe P/(0,9·Vin)
     [InlineData(5, 10)]  // dropout: 5−1,2 = 3,8 V
     [InlineData(12, 1)]  // recorte de 3 A: 3 V sobre 1 Ω
@@ -61,7 +60,7 @@ public class NgspiceBehaviorTests
         Compare(c, 6);
     }
 
-    [Fact]
+    [NgspiceFact]
     public void Opamp_seguidor_de_tension()
     {
         // V+ = 2,5 V, V− = salida: el lazo deja vout = 2,5 V en los dos motores.
@@ -72,7 +71,7 @@ public class NgspiceBehaviorTests
         Compare(c);
     }
 
-    [Fact]
+    [NgspiceFact]
     public void Opamp_inversor_de_ganancia_menos_dos()
     {
         // V+ = 1,5 V de bias; entrada 2 V por 10 kΩ y realimentación de 20 kΩ: vout = 1,5 − 0,5·2 = 0,5 V.
@@ -86,7 +85,7 @@ public class NgspiceBehaviorTests
         Compare(c);
     }
 
-    [Theory]
+    [NgspiceTheory]
     [InlineData(3, 1, true)]  // V+ > V−: satura arriba, a ~3,5 V con Vcc = 5 (LM358 no es rail-to-rail)
     [InlineData(1, 3, false)] // V+ < V−: satura abajo, a ~0,01 V
     public void Opamp_comparador_satura_al_riel(double vPos, double vNeg, bool _)

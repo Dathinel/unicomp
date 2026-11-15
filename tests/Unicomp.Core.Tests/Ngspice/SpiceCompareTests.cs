@@ -10,25 +10,15 @@ namespace Unicomp.Core.Tests.Ngspice;
 /// «Unicomp vs ngspice» sin transcribir nada a mano: el montaje se exporta con <see cref="SpiceExporter"/>, ngspice corre ese deck
 /// tal cual (<c>run</c>) y sus tensiones se comparan nodo a nodo con las de la simulación en vivo. La referencia del LM358 es su
 /// macromodelo (carpeta de <c>UNICOMP_SPICE_MODELOS</c>), no la curva propia. Sin ngspice (<c>UNICOMP_NGSPICE</c>) las pruebas
-/// vuelven vacías y lo dicen en su salida.
+/// figuran como omitidas, y las del macromodelo también si falta su .lib.
 /// </summary>
 public class SpiceCompareTests(ITestOutputHelper output)
 {
-    private static readonly string Modelos =
-        Environment.GetEnvironmentVariable("UNICOMP_SPICE_MODELOS") ?? @"D:\cosas uni\Sensores\estacion_meteorologica\simulacion\modelos";
-
     private static readonly string[] RedesDelLm358 = ["INAN", "OUTA", "GPIO32", "OUTB", "GPIO33"];
 
     internal sealed record Fila(string Nodo, double Ngspice, double Unicomp)
     {
         public double Delta => Unicomp - Ngspice;
-    }
-
-    private bool SinNgspice()
-    {
-        if (NgspiceBench.Available) return false;
-        output.WriteLine("OMITIDA: ngspice no está. Pon su ruta en UNICOMP_NGSPICE (ngspice_con.exe) para comparar.");
-        return true;
     }
 
     /// <summary>El deck exportado con un bloque .control delante de .end: corre los análisis del propio deck y saca lo pedido.</summary>
@@ -42,6 +32,8 @@ public class SpiceCompareTests(ITestOutputHelper output)
     private List<Fila> Reposo(Circuit.Circuit circuit, SpiceOptions options, string? guardar = null)
     {
         var deck = SpiceExporter.Export(circuit, SpiceExportTests.Catalog, options);
+        // Pedido el macromodelo, la comparación solo vale si el deck lo trae: sin él el LM358 saldría con la curva del propio motor.
+        if (options.ModelsDirectory is not null) Assert.Contains(".include", deck.Text, StringComparison.Ordinal);
         if (guardar is not null) File.WriteAllText(guardar, deck.Text);
         var nodes = deck.NodeNames.Select((name, node) => (name, node)).Where(x => x.node > 0 && x.name is not null).ToList();
         var vectors = nodes.Select(x => $"v({x.name!.ToLowerInvariant()})").ToList();
@@ -67,16 +59,15 @@ public class SpiceCompareTests(ITestOutputHelper output)
     {
         Title = "Estación meteorológica (EstacionMeteoTests)",
         NetNames = SpiceExportTests.RedesEstacion,
-        ModelsDirectory = Modelos,
+        ModelsDirectory = NgspiceBench.Models,
     };
 
-    [Theory]
+    [NgspiceTheory(Macromodel = true)]
     [InlineData(12540, 15000)]
     [InlineData(20170, 946.4)]
     [InlineData(2486, 59.72)]
     public void Estacion_nodo_a_nodo_a_medio_mV_salvo_las_redes_que_fija_el_LM358(double ntc, double ldr)
     {
-        if (SinNgspice()) return;
         var rows = Reposo(EstacionMeteoTests.Estacion(ntc, ldr), OpcionesEstacion,
             ntc == 12540 ? Path.Combine(AppContext.BaseDirectory, "estacion.cir") : null);
         // Lo peor medido es NIN, −0,23 mV: la corriente de entrada del macromodelo (45 nA) por el divisor del NTC, que el OpAmp propio no tiene.
@@ -89,15 +80,13 @@ public class SpiceCompareTests(ITestOutputHelper output)
     [InlineData(2486, 59.72)]
     public void Estacion_las_redes_del_LM358_como_su_macromodelo_a_1_mV(double ntc, double ldr)
     {
-        if (SinNgspice()) return;
         Exigir(Reposo(EstacionMeteoTests.Estacion(ntc, ldr), OpcionesEstacion).Where(r => RedesDelLm358.Contains(r.Nodo)), 0.001);
     }
 
-    [Fact]
+    [NgspiceFact]
     public void Estacion_con_el_equivalente_de_fuentes_B_todas_las_redes_a_1_mV()
     {
         // Sin carpeta de modelos el LM358 sale con la curva del motor: aquí sí deben coincidir también sus redes.
-        if (SinNgspice()) return;
         Exigir(Reposo(EstacionMeteoTests.Estacion(), OpcionesEstacion with { ModelsDirectory = null }), 0.001);
     }
 
@@ -153,11 +142,10 @@ public class SpiceCompareTests(ITestOutputHelper output)
     public static TheoryData<string> Casos => [.. Bench.Keys];
 
     /// <summary>Criterio de docs/validacion-ngspice.md en continua: 0,1 % o 1 µV en cada nodo.</summary>
-    [Theory]
+    [NgspiceTheory]
     [MemberData(nameof(Casos))]
     public void Los_circuitos_de_NgspiceBench_exportados_dan_lo_mismo_en_los_dos_motores(string caso)
     {
-        if (SinNgspice()) return;
         foreach (var r in Reposo(Bench[caso](), new SpiceOptions { Title = caso })) NgspiceBench.Close(r.Ngspice, r.Unicomp, r.Nodo);
     }
 
@@ -188,7 +176,6 @@ public class SpiceCompareTests(ITestOutputHelper output)
     [Fact(Skip = "PENDIENTE (rama estacion/simulacion): ngspice no cruza el flanco del 393 discreto, que es regenerativo (RH1) y no tiene carga almacenada porque Bjt no modela Cje/Cjc: «Timestep too small; time = 0.0541139, trouble with node do». Con CJE=5p CJC=3p TF=0.5n TR=50n añadidos a mano a las tarjetas el mismo deck corre (11,6 s) y DO mide 113,68 Hz, 0,735 ms en alto y de 0,0712 a 3,2844 V; Unicomp, 113,7 Hz y 0,70 ms (un paso de 100 µs).")]
     public void Estacion_a_150_kmh_el_pulso_de_DO_mide_lo_mismo_en_los_dos_motores()
     {
-        if (SinNgspice()) return;
         // La onda del 49E (generador de archivo) entra por el deck como PWL: 50 ms de reposo y cuatro imanes. ngspice con paso de 10 µs
         // y la simulación en vivo con el suyo de 100 µs; a los dos los mide el mismo osciloscopio.
         var circuit = InstrumentsTests.EstacionConOnda("hall_150kmh.txt");
@@ -211,20 +198,18 @@ public class SpiceCompareTests(ITestOutputHelper output)
         Assert.Equal(ngspice.Vmin, unicomp.Vmin, 0.002);
     }
 
-    [Fact]
+    [NgspiceFact]
     public void RC_desde_cero_dentro_del_1_por_ciento_en_cada_instante()
     {
-        if (SinNgspice()) return;
         // 1 kΩ · 100 nF: τ = 0,1 ms; se compara en 0,5τ, τ, 3τ y 5τ con paso τ/200.
         var c = SpiceExportTests.Montar(["V1 Bateria_9V_clip 5", "R1 Resistencia_1k", "C1 Ceramico_100nF"], "V1.VCC R1.1", "R1.2 C1.1", "C1.2 V1.GND");
         foreach (var (time, ngspice, unicomp) in Transitorio(c, new("C1", "1"), 5e-7, 6e-4, [5e-5, 1e-4, 3e-4, 5e-4]))
             Assert.True(Math.Abs(unicomp - ngspice) <= 0.01 * Math.Abs(ngspice), $"t = {time}: ngspice {ngspice}, Unicomp {unicomp}");
     }
 
-    [Fact]
+    [NgspiceFact]
     public void Generador_triangular_exportado_es_un_triangulo_tambien_en_ngspice()
     {
-        if (SinNgspice()) return;
         // ±1 V a 100 Hz sobre una resistencia: cero a T/4 y 3T/4, cresta a T/2 y valle a T.
         var c = SpiceExportTests.Montar(["V1 Bateria_9V_clip 5", "R1 Resistencia_1k"], "V1.VCC R1.1", "R1.2 V1.GND");
         c.Components[0] = c.Components[0] with { Signal = new SignalSpec(SignalShape.Triangle, 1, 0, 100) };
@@ -232,10 +217,9 @@ public class SpiceCompareTests(ITestOutputHelper output)
             Assert.True(Math.Abs(unicomp - ngspice) <= 0.02, $"t = {time}: ngspice {ngspice}, Unicomp {unicomp}");
     }
 
-    [Fact]
+    [NgspiceFact]
     public void Generador_senoidal_sobre_RC_dentro_del_1_por_ciento_de_la_amplitud()
     {
-        if (SinNgspice()) return;
         // Seno de 2 V sobre 2,5 V a 1 kHz por el mismo paso bajo (corte a 1,6 kHz): atenúa y desfasa, así que mide el integrador con una fuente que no es continua.
         var c = SpiceExportTests.Montar(["V1 Bateria_9V_clip 5", "R1 Resistencia_1k", "C1 Ceramico_100nF"], "V1.VCC R1.1", "R1.2 C1.1", "C1.2 V1.GND");
         c.Components[0] = c.Components[0] with { Signal = new SignalSpec(SignalShape.Sine, 2, 2.5, 1000) };

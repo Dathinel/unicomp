@@ -11,13 +11,12 @@ public class NgspiceDcTests
 {
     private static void Compare(NgspiceBench.Circuit c, params (string Vector, Func<double> Unicomp)[] extras)
     {
-        if (!NgspiceBench.Available) return;
         c.Sim.Step(1e-3);
         Assert.True(c.Sim.Converged, $"Unicomp no converge en un circuito en el que ngspice sí (it={c.Sim.LastIterations})");
         NgspiceBench.CompareOp(c, extras);
     }
 
-    [Fact]
+    [NgspiceFact]
     public void Divisor_9_V_con_1k_y_2k()
     {
         var c = new NgspiceBench.Circuit(3);
@@ -27,7 +26,7 @@ public class NgspiceDcTests
         Compare(c);
     }
 
-    [Fact]
+    [NgspiceFact]
     public void Red_serie_paralelo_de_cinco_resistencias()
     {
         // Puerta en malla con un puente diagonal entre sus nodos medios: no se reduce de un vistazo.
@@ -41,7 +40,7 @@ public class NgspiceDcTests
         Compare(c);
     }
 
-    [Theory]
+    [NgspiceTheory]
     [InlineData(1.0)]
     [InlineData(1.01)]
     public void Puente_de_Wheatstone(double desequilibrio)
@@ -57,7 +56,7 @@ public class NgspiceDcTests
         Compare(c);
     }
 
-    [Fact]
+    [NgspiceFact]
     public void Dos_fuentes_en_superposicion()
     {
         // (6 + 3)/3 = 3 V en el nodo medio (resistencias iguales).
@@ -70,7 +69,7 @@ public class NgspiceDcTests
         Compare(c);
     }
 
-    [Fact]
+    [NgspiceFact]
     public void Carga_de_alta_impedancia_frente_a_gmin()
     {
         // 1 GΩ de carga: del mismo orden que la conductancia Gmin, en los dos motores por igual.
@@ -81,7 +80,7 @@ public class NgspiceDcTests
         Compare(c);
     }
 
-    [Fact]
+    [NgspiceFact]
     public void Diodo_5_V_1k()
     {
         var c = new NgspiceBench.Circuit(3);
@@ -94,7 +93,7 @@ public class NgspiceDcTests
     // El blanco NO se compara: con IS ≈ 3e-29 el modelo D de ngspice cae en un punto fijo espurio (da ~0 o ~3,07 V
     // según el IS, cuando la solución de Shockley es ≈3,13 V a 5,8 mA). Es una limitación de ngspice, documentada en
     // validacion-ngspice.md: el blanco queda cubierto por la prueba analítica de SemiconductorsTests.
-    [Theory]
+    [NgspiceTheory]
     [InlineData(LedColor.Red)]
     [InlineData(LedColor.Yellow)]
     [InlineData(LedColor.Green)]
@@ -108,7 +107,7 @@ public class NgspiceDcTests
         Compare(c, ("@d1[id]", () => led.Current));
     }
 
-    [Fact]
+    [NgspiceFact]
     public void Led_azul_con_1000_V_y_100k()
     {
         // La fuente queda a 100 vueltas recortadas de Newton (10 V por vuelta): antes no convergía.
@@ -119,7 +118,7 @@ public class NgspiceDcTests
         Compare(c, ("@d1[id]", () => led.Current));
     }
 
-    [Theory]
+    [NgspiceTheory]
     [InlineData(10)] // por encima de Vz: fija el nodo en ≈5,1 V
     [InlineData(4)]  // por debajo: no conduce, el nodo sigue a la fuente
     public void Zener_en_inversa(double source)
@@ -131,7 +130,7 @@ public class NgspiceDcTests
         Compare(c);
     }
 
-    [Theory]
+    [NgspiceTheory]
     [InlineData(100e3, true)]  // activa: Ic ≈ β·Ib
     [InlineData(10e3, false)]  // saturación: Vce pequeño
     public void Bjt_npn_emisor_comun(double baseOhms, bool _)
@@ -144,7 +143,7 @@ public class NgspiceDcTests
         Compare(c, ("@q1[ic]", () => q.Current), ("@q1[ib]", () => q.BaseCurrent));
     }
 
-    [Fact]
+    [NgspiceFact]
     public void Bjt_pnp_con_polaridad_invertida()
     {
         var c = new NgspiceBench.Circuit(4);
@@ -155,7 +154,7 @@ public class NgspiceDcTests
         Compare(c, ("@q1[ic]", () => q.Current), ("@q1[ib]", () => q.BaseCurrent));
     }
 
-    [Theory]
+    [NgspiceTheory]
     [InlineData(1, 5, 1000)]   // puerta bajo el umbral: abierto
     [InlineData(5, 5, 1000)]   // sobre el umbral con carga grande: zona lineal
     [InlineData(5, 10, 10)]    // corriente alta con vds grande: saturación
@@ -169,7 +168,7 @@ public class NgspiceDcTests
         Compare(c, ("@m1[id]", () => m.Current));
     }
 
-    [Theory]
+    [NgspiceTheory]
     [InlineData(4, false)]   // puerta arriba: abierto
     [InlineData(0, true)]    // puerta abajo: conduce
     public void Mosfet_canal_p(double gate, bool _)
@@ -182,7 +181,7 @@ public class NgspiceDcTests
         Compare(c, ("@m1[id]", () => m.Current));
     }
 
-    [Theory]
+    [NgspiceTheory]
     [InlineData(0.25)]
     [InlineData(0.5)]
     [InlineData(0.75)]
