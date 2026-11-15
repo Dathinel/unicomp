@@ -14,7 +14,7 @@ public enum SignalShape { Dc, Sine, Square, Triangle, Pulse, File }
 /// </summary>
 public sealed record SignalSpec(SignalShape Shape, double Amplitude = 0, double Offset = 0, double Frequency = 0, double Duty = 0.5, double Delay = 0, string? Table = null)
 {
-    /// <summary>Lee un archivo de dos columnas tiempo-tensión (separadas por espacios, tabulador, coma o punto y coma; se saltan las líneas que no empiezan por número).</summary>
+    /// <summary>Lee un archivo de dos columnas tiempo-tensión (separadas por espacios, tabulador o punto y coma, con punto o coma decimal; o por coma, con punto decimal; se saltan las líneas que no empiezan por número).</summary>
     public static SignalSpec FromFile(string path) => new(SignalShape.File, Table: System.IO.File.ReadAllText(path));
 
     /// <summary>Los puntos de <see cref="Table"/> ordenados como vienen; vacío si no hay tabla.</summary>
@@ -24,11 +24,20 @@ public sealed record SignalSpec(SignalShape Shape, double Amplitude = 0, double 
         Span<Range> cols = stackalloc Range[3];
         foreach (var line in (Table ?? "").AsSpan().EnumerateLines())
         {
-            if (line.SplitAny(cols, " \t,;", StringSplitOptions.RemoveEmptyEntries) < 2) continue;
-            if (double.TryParse(line[cols[0]], NumberStyles.Float, CultureInfo.InvariantCulture, out double t)
-                && double.TryParse(line[cols[1]], NumberStyles.Float, CultureInfo.InvariantCulture, out double v)) points.Add((t, v));
+            // La coma solo separa columnas si no hay otro separador; si lo hay, es la decimal (un CSV de Excel en español).
+            if (line.SplitAny(cols, " \t;", StringSplitOptions.RemoveEmptyEntries) < 2 && line.SplitAny(cols, ",", StringSplitOptions.RemoveEmptyEntries) < 2) continue;
+            if (Number(line[cols[0]], out double t) && Number(line[cols[1]], out double v)) points.Add((t, v));
         }
         return [.. points];
+    }
+
+    private static bool Number(ReadOnlySpan<char> text, out double value)
+    {
+        Span<char> dotted = stackalloc char[40];
+        value = 0;
+        if (text.Length > dotted.Length) return false;
+        text.Replace(dotted, ',', '.');
+        return double.TryParse(dotted[..text.Length], NumberStyles.Float, CultureInfo.InvariantCulture, out value);
     }
 
     /// <summary>La forma de onda que sella el simulador. Una frecuencia ≤ 0 deja la señal en su Offset.</summary>

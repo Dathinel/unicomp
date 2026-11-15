@@ -58,6 +58,14 @@ public class SignalGeneratorTests
     }
 
     [Fact]
+    public void La_tabla_de_archivo_con_coma_decimal_se_lee_bien_si_las_columnas_van_con_otro_separador()
+    {
+        // Como lo guarda Excel en español: «;» o tabulador entre columnas y coma decimal.
+        var points = new SignalSpec(SignalShape.File, Table: "t;v\n0,0015;2,5\n0,002\t-1,25\n0,003 4\n").Points();
+        Assert.Equal([(0.0015, 2.5), (0.002, -1.25), (0.003, 4)], points);
+    }
+
+    [Fact]
     public void Piecewise_busca_igual_que_la_interpolacion_lineal_en_una_onda_de_12000_puntos()
     {
         string path = Path.Combine(AppContext.BaseDirectory, "Datos", "estacion", "hall_150kmh.txt");
