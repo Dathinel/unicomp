@@ -211,7 +211,7 @@ public class FreePlacementTests
         var physical = Assert.Single(views.Layout.Wires);
         Assert.Equal((P(references[1], "G23"), P(references[5], "IN1")), (physical.A.Pin, physical.B.Pin));
         var route = AutoPlace3D.Route(physical, views.Circuit, views.Layout, views.Catalog)!;
-        Assert.Equal(AutoPlace3D.PinPosition(views.Layout.PlacementOf(references[1])!, Exported.Get(Esp).Pin("G23")).Position, route.Start);
+        Assert.Equal(AutoPlace3D.LoosePinTop(views.Layout.PlacementOf(references[1])!, Exported.Get(Esp), Exported.Get(Esp).Pin("G23")), route.Start);
         Assert.Equal(AutoPlace3D.PinPosition(views.Layout.PlacementOf(references[5])!, Exported.Get("L298N").Pin("IN1")).Position, route.End);
         Assert.Equal(wire.Id, physical.CircuitWireId);
         StudentTestSupport.AssertConsistent(views);

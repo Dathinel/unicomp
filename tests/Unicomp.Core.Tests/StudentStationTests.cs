@@ -231,7 +231,12 @@ public class StudentStationTests
             Assert.NotNull(route);
             foreach (var (terminal, end) in new[] { (wire.A, route.Start), (wire.B, route.End) })
                 if (terminal.Pin is { } pin && views.Layout.PlacementOf(pin.Component) is { Anchor: null } placed)
-                    Assert.Equal(AutoPlace3D.PinPosition(placed, views.Catalog.Get(views.Circuit.Component(pin.Component).DefinitionId).Pin(pin.Pin)).Position, end);
+                {
+                    // Del pin real: de su punta o, si baja bajo el cuerpo, de donde asoma por arriba.
+                    var def = views.Catalog.Get(views.Circuit.Component(pin.Component).DefinitionId);
+                    var at = def.Pin(pin.Pin);
+                    Assert.Equal(at.Direction.Y < -0.5f ? AutoPlace3D.LoosePinTop(placed, def, at) : AutoPlace3D.PinPosition(placed, at).Position, end);
+                }
             Assert.InRange(Enumerable.Range(0, 65).Max(i => route.At(i / 64f).Y), 0, 0.08f);
         }
         var mast = AutoPlace3D.Route(views.Layout.Wires.Single(w => w.A.Pin == new PinRef("M2", "AIN1")), views.Circuit, views.Layout, views.Catalog)!;

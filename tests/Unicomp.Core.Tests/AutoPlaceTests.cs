@@ -143,11 +143,11 @@ public class AutoPlaceTests
         Assert.Null(s.UnplacedNotice);
         Assert.False(OverlapsFloor(views.Layout.NewBoard()!.Boards[0].Bounds, Box(views, loose)));
         AssertNoOverlap(views);
-        // Se cablea desde el pin, que no tiene hueco, y el cable sale de donde el pin está.
+        // Se cablea desde el pin, que no tiene hueco, y el cable sale de donde el pin está: por arriba de la pata, que la punta queda bajo el cuerpo.
         views.Connect(P(loose, "1"), P(placed[0], "2"));
         var wire = Assert.Single(views.Layout.Wires);
         Assert.Equal(P(loose, "1"), wire.A.Pin);
-        Assert.Equal(AutoPlace3D.PinPosition(views.Layout.PlacementOf(loose)!, Def(views, loose).Pin("1")).Position, AutoPlace3D.Route(wire, views.Circuit, views.Layout, views.Catalog)!.Start);
+        Assert.Equal(AutoPlace3D.LoosePinTop(views.Layout.PlacementOf(loose)!, Def(views, loose), Def(views, loose).Pin("1")), AutoPlace3D.Route(wire, views.Circuit, views.Layout, views.Catalog)!.Start);
         // Aunque luego haya sitio se queda donde está: se clava a mano, con el fantasma.
         var freed = views.Layout.PlacementOf(placed[1])!;
         views.RemoveComponent(placed[1]);
