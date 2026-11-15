@@ -137,10 +137,10 @@ public class BranchCurrentsTests
         // El multímetro en serie con el cable del riel y, entre los dos rieles, en voltios.
         Assert.Equal("30,30 mA", s.ReadWireAmps(rail).Text);
         Assert.Equal(MeterReading.NoReading, s.ReadWireAmps("no-existe").Text);
-        Assert.Null(s.Read(MeterMode.VoltsDc));
+        Assert.Null(s.Read(MeterFunction.VoltsDc));
         s.BeginMeasure();
         s.Click(Over(new Hole("top+", 10)));
         s.Click(Over(new Hole("top-", 10)));
-        Assert.Equal("5,000 V", s.Read(MeterMode.VoltsDc)!.Text);
+        Assert.Equal("5,000 V", s.Read(MeterFunction.VoltsDc)!.Text);
     }
 }

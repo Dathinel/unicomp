@@ -196,14 +196,14 @@ public class InstrumentsTests
         int a = live.Node(new("R1", "1"))!.Value, b = live.Node(new("R1", "2"))!.Value;
         live.Advance(0.003);
         // Sin ventana todavía: la tensión del instante (1 + 2·sen(54°)) y nada en alterna.
-        Assert.Equal(1 + 2 * Math.Sin(2 * Math.PI * 50 * 0.003), live.Read(MeterMode.VoltsDc, a, b).Value!.Value, 6);
-        Assert.Equal(MeterReading.NoReading, live.Read(MeterMode.VoltsAc, a, b).Text);
+        Assert.Equal(1 + 2 * Math.Sin(2 * Math.PI * 50 * 0.003), live.Read(MeterFunction.VoltsDc, a, b).Value!.Value, 6);
+        Assert.Equal(MeterReading.NoReading, live.Read(MeterFunction.VoltsAc, a, b).Text);
         live.Advance(0.2);
-        Assert.Equal("1,000 V", live.Read(MeterMode.VoltsDc, a, b).Text);
-        Assert.Equal("1,414 V", live.Read(MeterMode.VoltsAc, a, b).Text);
-        Assert.Equal("50,00 Hz", live.Read(MeterMode.Frequency, a, b).Text);
+        Assert.Equal("1,000 V", live.Read(MeterFunction.VoltsDc, a, b).Text);
+        Assert.Equal("1,414 V", live.Read(MeterFunction.VoltsAc, a, b).Text);
+        Assert.Equal("50,00 Hz", live.Read(MeterFunction.Frequency, a, b).Text);
         // Con las puntas al revés la continua cambia de signo y la ventana empieza de nuevo.
-        Assert.True(live.Read(MeterMode.VoltsDc, b, a).Value < 0);
+        Assert.True(live.Read(MeterFunction.VoltsDc, b, a).Value < 0);
         Assert.Equal(0, live.Meter.Count);
     }
 
@@ -221,7 +221,7 @@ public class InstrumentsTests
         Assert.Equal("181,9 µA", live.ReadAmps(wire).Text);
         Assert.Equal(MeterReading.NoReading, live.ReadAmps("no-existe").Text);
         // Entre dos nodos sigue valiendo la pieza de dos patas que abrazan las puntas.
-        Assert.Equal("181,9 µA", live.Read(MeterMode.Amps, live.Node(new("NTC1", "1"))!.Value, live.Node(new("NTC1", "2"))!.Value).Text);
+        Assert.Equal("181,9 µA", live.Read(MeterFunction.Amps, live.Node(new("NTC1", "1"))!.Value, live.Node(new("NTC1", "2"))!.Value).Text);
     }
 
     [Fact]
@@ -238,23 +238,23 @@ public class InstrumentsTests
         {
             var deadline = DateTime.UtcNow.AddSeconds(5);
             while ((live.Snapshot?.Time ?? 0) < 0.01 && DateTime.UtcNow < deadline) Thread.Sleep(5);
-            var powered = live.Read(MeterMode.Ohms, N("R1", "1"), N("R1", "2"));
+            var powered = live.Read(MeterFunction.Ohms, N("R1", "1"), N("R1", "2"));
             Assert.Null(powered.Value);
             Assert.Equal("desconecta la alimentación", powered.Text);
-            Assert.Equal("desconecta la alimentación", live.Read(MeterMode.Continuity, N("R1", "1"), N("R1", "2")).Text);
-            Assert.Equal("4,700 kΩ", live.Read(MeterMode.Ohms, N("R2", "1"), N("R2", "2")).Text);
-            var closed = live.Read(MeterMode.Continuity, N("S1", "1"), N("S1", "2"));
+            Assert.Equal("desconecta la alimentación", live.Read(MeterFunction.Continuity, N("R1", "1"), N("R1", "2")).Text);
+            Assert.Equal("4,700 kΩ", live.Read(MeterFunction.Ohms, N("R2", "1"), N("R2", "2")).Text);
+            var closed = live.Read(MeterFunction.Continuity, N("S1", "1"), N("S1", "2"));
             Assert.True(closed.Beep);
             Assert.Equal("1,000 mΩ", closed.Text);
             // Abrir el interruptor en caliente: deja de pitar y marca abierto.
             live.SetClosed("S1", false);
-            var open = live.Read(MeterMode.Continuity, N("S1", "1"), N("S1", "2"));
+            var open = live.Read(MeterFunction.Continuity, N("S1", "1"), N("S1", "2"));
             Assert.False(open.Beep);
             Assert.Equal("OL", open.Text);
-            Assert.False(live.Read(MeterMode.Continuity, N("R2", "1"), N("R2", "2")).Beep);
+            Assert.False(live.Read(MeterFunction.Continuity, N("R2", "1"), N("R2", "2")).Beep);
         }
         finally { live.Pause(); }
         // En pausa mide también la resistencia alimentada, con las fuentes apagadas.
-        Assert.Equal("1,000 kΩ", live.Read(MeterMode.Ohms, N("R1", "1"), N("R1", "2")).Text);
+        Assert.Equal("1,000 kΩ", live.Read(MeterFunction.Ohms, N("R1", "1"), N("R1", "2")).Text);
     }
 }

@@ -59,20 +59,20 @@ public sealed record Measurement(double? Volts, double? Amps, double? Ohms, bool
     }
 }
 
-public enum MeterMode { VoltsDc, VoltsAc, Amps, Ohms, Continuity, Frequency }
+public enum MeterFunction { VoltsDc, VoltsAc, Amps, Ohms, Continuity, Frequency }
 
 /// <summary>
 /// Lectura del multímetro en un modo: el valor en unidades base (V, A, Ω, Hz; null si no hay lectura) y el texto de la pantalla, con
 /// cuatro dígitos y prefijo como un multímetro real («4,980 V», «10,20 mA», «OL» en abierto) o el motivo por el que no se puede medir.
 /// Beep: el pitido de continuidad, como dato.
 /// </summary>
-public sealed record MeterReading(MeterMode Mode, double? Value, string Text, bool Beep = false)
+public sealed record MeterReading(MeterFunction Function, double? Value, string Text, bool Beep = false)
 {
     public const string NoReading = "—";
     public const string Overload = "OL";
 
-    public static MeterReading Of(MeterMode mode, double? value, string unit, bool beep = false) =>
-        new(mode, value, value is double v ? Format(v, unit) : NoReading, beep);
+    public static MeterReading Of(MeterFunction function, double? value, string unit, bool beep = false) =>
+        new(function, value, value is double v ? Format(v, unit) : NoReading, beep);
 
     /// <summary>Cuatro dígitos significativos con prefijo (n, µ, m, k, M, G) y coma decimal: 4,980 V · 10,20 mA · 999,9 Ω · 1,000 kΩ · 113,7 Hz.</summary>
     public static string Format(double value, string unit)
@@ -264,7 +264,7 @@ public sealed class LiveSimulation(ComponentCatalog catalog) : IDisposable
     /// dos patas entre las puntas (para medir en serie con un pin o un cable, <see cref="ReadAmps(PinRef)"/>). La ventana empieza a grabarse con
     /// la primera lectura entre esas puntas.
     /// </summary>
-    public MeterReading Read(MeterMode mode, int a, int b)
+    public MeterReading Read(MeterFunction mode, int a, int b)
     {
         lock (_gate)
         {
@@ -273,13 +273,13 @@ public sealed class LiveSimulation(ComponentCatalog catalog) : IDisposable
             var window = ScopeTrace.Measure(Meter.Snapshot(0), Step);
             switch (mode)
             {
-                case MeterMode.VoltsDc:
+                case MeterFunction.VoltsDc:
                     return MeterReading.Of(mode, window?.Vmean ?? (_snapshot is { } s ? s.Voltage(a) - s.Voltage(b) : null), "V");
-                case MeterMode.VoltsAc:
+                case MeterFunction.VoltsAc:
                     return MeterReading.Of(mode, window?.VrmsAc, "V");
-                case MeterMode.Frequency:
+                case MeterFunction.Frequency:
                     return MeterReading.Of(mode, window?.FrequencyHz, "Hz");
-                case MeterMode.Amps:
+                case MeterFunction.Amps:
                     var legacy = Measure(a, b);
                     return legacy.SeveralBranches ? new MeterReading(mode, null, "varias ramas") : MeterReading.Of(mode, legacy.Amps, "A");
                 default:
@@ -288,13 +288,13 @@ public sealed class LiveSimulation(ComponentCatalog catalog) : IDisposable
                     if (double.IsNaN(ohms)) return new MeterReading(mode, null, MeterReading.NoReading);
                     // Por encima de 100 MΩ el óhmetro marca abierto, como uno de mano.
                     double? value = ohms > 1e8 ? double.PositiveInfinity : Math.Max(ohms, 0);
-                    return MeterReading.Of(mode, value, "Ω", mode == MeterMode.Continuity && value < ContinuityOhms);
+                    return MeterReading.Of(mode, value, "Ω", mode == MeterFunction.Continuity && value < ContinuityOhms);
             }
         }
     }
 
     /// <summary>Amperímetro en serie con un pin: la corriente que entra al componente por él.</summary>
-    public MeterReading ReadAmps(PinRef pin) => MeterReading.Of(MeterMode.Amps, _snapshot?.PinCurrent(pin), "A");
+    public MeterReading ReadAmps(PinRef pin) => MeterReading.Of(MeterFunction.Amps, _snapshot?.PinCurrent(pin), "A");
 
     /// <summary>Amperímetro en serie con un cable lógico del circuito: la corriente que lo recorre de A a B.</summary>
     public MeterReading ReadAmps(string wireId)
@@ -302,7 +302,7 @@ public sealed class LiveSimulation(ComponentCatalog catalog) : IDisposable
         lock (_gate)
         {
             double? amps = _snapshot is { } s && BranchCurrents.Wires(_circuit, catalog, s.PinCurrents).TryGetValue(wireId, out double i) ? i : null;
-            return MeterReading.Of(MeterMode.Amps, amps, "A");
+            return MeterReading.Of(MeterFunction.Amps, amps, "A");
         }
     }
 

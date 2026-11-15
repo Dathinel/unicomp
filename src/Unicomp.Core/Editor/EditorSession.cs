@@ -167,12 +167,12 @@ public sealed class EditorSession
     }
 
     /// <summary>Lectura entre las dos puntas en un modo del multímetro (V⎓, V~, A, Ω, continuidad, Hz); null si falta una punta o alguna cae en un hueco sin red.</summary>
-    public MeterReading? Read(MeterMode mode) =>
+    public MeterReading? Read(MeterFunction mode) =>
         ProbeA is { } a && ProbeB is { } b && NodeOf(a) is int na && NodeOf(b) is int nb ? Live.Read(mode, na, nb) : null;
 
     /// <summary>Amperímetro en serie con un cable del montaje 3D: la corriente de ese tramo, positiva de A a B.</summary>
     public MeterReading ReadWireAmps(string layoutWireId) =>
-        MeterReading.Of(MeterMode.Amps, Live.Snapshot is { } snap && BranchCurrents.Wires(Views.Circuit, Views.Layout, _catalog, snap.PinCurrents).TryGetValue(layoutWireId, out double amps) ? amps : null, "A");
+        MeterReading.Of(MeterFunction.Amps, Live.Snapshot is { } snap && BranchCurrents.Wires(Views.Circuit, Views.Layout, _catalog, snap.PinCurrents).TryGetValue(layoutWireId, out double amps) ? amps : null, "A");
 
     private int? NodeOf(Terminal t)
     {
