@@ -1,6 +1,6 @@
 {
  "version": 2,
- "generated": "2026-11-15 11:08",
+ "generated": "2026-11-15 13:25",
  "origin": "Blender 5.1.2",
  "components": [
   {
@@ -8492,9 +8492,9 @@
      "name": "CURSOR",
      "kind": "Pad",
      "position": {
-      "x": -0.001,
+      "x": -0.003,
       "y": 0.0017,
-      "z": -0.0013
+      "z": -0.0003
      },
      "direction": {
       "x": 0.0,
@@ -8588,7 +8588,7 @@
    },
    "footprint": null,
    "file": "sensores/KY-024.glb",
-   "description": "Modulo KY-024 (Hall lineal 49E + comparador LM393): PCB 36x15x1,6 con agujero O3, trimmer 3296 azul de 100 k (104), LM393 SOIC-8, 2 LED SMD y el 49E en la punta (+x) con las patas rectas, asomando 3 mm del borde: envolvente 45x15x14, la de la ficha de Joy-it. Header de 4 acodado hacia -x (tip x=-24): de +y a -y AO, G, +, DO. Pad CURSOR junto al trimmer = cursor del trimmer = pata 3 (IN+) del LM393: ahi llega RH1 (1 M) desde DO. Origen = centro de la cara de abajo de la PCB. [inferido: color oscuro de la PCB (la de Joy-it es roja), posicion de trimmer, chip, LED y pad, y orden fisico AO..DO respecto al trimmer; el largo 36 de la PCB y el vuelo del 49E hay que medirlos: la ficha solo da los 45 de envolvente, y la placa real lleva el 49E en una escotadura sin modelar]",
+   "description": "Modulo KY-024 (Hall lineal 49E + comparador LM393): PCB roja 36x15x1,6 con serigrafia blanca, agujero O3,2 junto al header y horquilla en +x (ranura 3 x 7 entre dos brazos con agujeros rotulados G y +S); trimmer 3296W azul de 100 k (104) del lado de AO, LM393 SOIC-8 del lado de DO, LED L1 junto a DO y L2 junto a AO, R1..R6 SMD. El 49E va de pie pasada la punta de la horquilla, cara marcada hacia +x, con las patas largas dobladas desde tres pads (+ G S) al fondo de la ranura: envolvente 45x15x14, la de la ficha de Joy-it. Header de 4 acodado hacia -x (tip x=-24): de -y a +y DO, +, G, AO. Pad CURSOR junto al trimmer = cursor del trimmer = pata 3 (IN+) del LM393: ahi llega RH1 (1 M) desde DO. Origen = centro de la cara de abajo de la PCB. [inferido de la foto, sin medir: cotas de ranura y brazos, posicion exacta de cada pieza, color de los LED, que pad del 49E es + G S y el vuelo de 3 mm del 49E]",
    "inferred": true,
    "sizeMm": [
     45.0,
@@ -8605,7 +8605,7 @@
    "properties": {},
    "bonds": null,
    "package": "Other",
-   "bytes": 122680,
+   "bytes": 221816,
    "aliases": [
     "hall",
     "hall lineal",

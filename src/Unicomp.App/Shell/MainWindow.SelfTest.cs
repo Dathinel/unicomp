@@ -1096,6 +1096,10 @@ internal sealed partial class MainWindow
         steps += 2;
         session.SelectReference(null);
         ShowInspectorTab();
+        // Un rótulo por pieza pide verlas todas: la cámara que dejó el paso anterior no tiene por qué encuadrar la segunda placa y la mesa.
+        var camera = Canvas.Assembly.Camera;
+        var (target, yaw, pitch, distance) = (camera.Target, camera.Yaw, camera.Pitch, camera.Distance);
+        camera.Frame(session.SceneBounds());
         Refresh();
         Canvas.Assembly.Paint(read: false);
         var placed = session.Views.Layout.PlacementOf(resistor);
@@ -1139,6 +1143,7 @@ internal sealed partial class MainWindow
 
         Canvas.Assembly.Paint(read: false);
         await TopAsync("autoprueba-placas-giradas.png");
+        (camera.Target, camera.Yaw, camera.Pitch, camera.Distance) = (target, yaw, pitch, distance);
         for (; steps > 0; steps--)
         {
             session.Undo();

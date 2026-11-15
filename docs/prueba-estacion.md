@@ -61,7 +61,7 @@ Errores de lógica del motor: el LM358 no converge al salir de la rampa; no sirv
 
 Ramas `estacion/*` en worktrees `D:\Programas de uso libre\uc-*`; cada una con sus pruebas y verificada antes de unirse a `main`.
 
-**Ronda 1 (en paralelo):**
+**Ronda 1 (en paralelo): hecha.** `estacion/capturar` ya está en `main`; las otras cinco, unidas el 15-nov en `estacion/union` con `build\probar.ps1` en verde y sin pruebas omitidas.
 
 | Rama | Qué |
 |---|---|

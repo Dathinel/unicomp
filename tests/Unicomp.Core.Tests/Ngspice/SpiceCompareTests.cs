@@ -173,16 +173,22 @@ public class SpiceCompareTests(ITestOutputHelper output)
         return rows;
     }
 
-    [Fact(Skip = "PENDIENTE (rama estacion/simulacion): ngspice no cruza el flanco del 393 discreto, que es regenerativo (RH1) y no tiene carga almacenada porque Bjt no modela Cje/Cjc: «Timestep too small; time = 0.0541139, trouble with node do». Con CJE=5p CJC=3p TF=0.5n TR=50n añadidos a mano a las tarjetas el mismo deck corre (11,6 s) y DO mide 113,68 Hz, 0,735 ms en alto y de 0,0712 a 3,2844 V; Unicomp, 113,7 Hz y 0,70 ms (un paso de 100 µs).")]
-    public void Estacion_a_150_kmh_el_pulso_de_DO_mide_lo_mismo_en_los_dos_motores()
+    /// <summary>El 393 discreto es regenerativo (RH1) y Bjt no modela Cje/Cjc: sin carga almacenada ngspice no cruza el flanco
+    /// («Timestep too small»). Solo en el deck de ngspice cada transistor lleva unas capacidades pequeñas; el motor propio, paso fijo, no las necesita.</summary>
+    [NgspiceTheory]
+    [InlineData("hall_150kmh.txt", 0.0352)]
+    [InlineData("hall_20kmh.txt", 0.2639)]
+    public void Estacion_con_la_onda_del_Hall_el_pulso_de_DO_mide_lo_mismo_en_los_dos_motores(string archivo, double dura)
     {
         // La onda del 49E (generador de archivo) entra por el deck como PWL: 50 ms de reposo y cuatro imanes. ngspice con paso de 10 µs
         // y la simulación en vivo con el suyo de 100 µs; a los dos los mide el mismo osciloscopio.
-        var circuit = InstrumentsTests.EstacionConOnda("hall_150kmh.txt");
-        const double stop = 0.05 + 0.0352, fine = 1e-5;
+        var circuit = InstrumentsTests.EstacionConOnda(archivo);
+        double stop = 0.05 + dura, fine = 1e-5;
         var deck = SpiceExporter.Export(circuit, SpiceExportTests.Catalog, OpcionesEstacion with { TranStep = fine, TranStop = stop });
+        Assert.Contains(" BR=1)", deck.Text, StringComparison.Ordinal);
+        string text = deck.Text.Replace(" BR=1)", " BR=1 CJE=5p CJC=3p TF=0.5n TR=50n)", StringComparison.Ordinal);
         string data = Path.Combine(Path.GetTempPath(), "unicomp-ngspice", $"tran-{Guid.NewGuid():N}.dat");
-        NgspiceBench.Run(WithControl(deck.Text, "linearize v(do)\n" + NgspiceBench.WrdataCommand(data, "v(do)")));
+        NgspiceBench.Run(WithControl(text, "linearize v(do)\n" +NgspiceBench.WrdataCommand(data, "v(do)")));
         var ngspice = ScopeTrace.Measure([.. NgspiceBench.Written(data, ["v(do)"])["v(do)"].Select(p => p.Value)], fine)!;
 
         using var live = new LiveSimulation(SpiceExportTests.Catalog);
@@ -190,7 +196,7 @@ public class SpiceCompareTests(ITestOutputHelper output)
         live.SetScopeNodes(live.Node(new("U3", "G27")));
         live.Advance(stop);
         var unicomp = ScopeTrace.Measure(live.Scope, 0, live.Step)!;
-        output.WriteLine(string.Create(CultureInfo.InvariantCulture, $"DO a 150 km/h   ngspice: {ngspice.FrequencyHz:0.000} Hz, alto {ngspice.HighSeconds * 1000:0.000} ms, {ngspice.Vmin:0.0000} a {ngspice.Vmax:0.0000} V"));
+        output.WriteLine(string.Create(CultureInfo.InvariantCulture, $"DO ({archivo})  ngspice: {ngspice.FrequencyHz:0.000} Hz, alto {ngspice.HighSeconds * 1000:0.000} ms, {ngspice.Vmin:0.0000} a {ngspice.Vmax:0.0000} V"));
         output.WriteLine(string.Create(CultureInfo.InvariantCulture, $"                Unicomp: {unicomp.FrequencyHz:0.000} Hz, alto {unicomp.HighSeconds * 1000:0.000} ms, {unicomp.Vmin:0.0000} a {unicomp.Vmax:0.0000} V"));
         Assert.Equal(ngspice.FrequencyHz!.Value, unicomp.FrequencyHz!.Value, ngspice.FrequencyHz.Value * 0.005);
         Assert.Equal(ngspice.HighSeconds!.Value, unicomp.HighSeconds!.Value, live.Step);

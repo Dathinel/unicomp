@@ -19,6 +19,12 @@ Una entrada por tarea: qué cambia para quien usa la app y la evidencia. El deta
 - Piezas y modelos nuevos: comparador de colector abierto (`LM393`), `KY-024` y `KY-003` completos, consumo y pull-ups de `AHT20_BMP280` y `E01-ML01DP5`, GPIO del ESP32 con resistencia de entrada y lectura de ADC (mV y cuentas). El LM358 tiene offset, corriente de polarización, la curva real de su suelo y slew de verdad, y sirve de comparador.
 - Newton ya no acepta un paso sin converger: un disparador regenerativo hecho con transistores conmuta sin picos (antes 8,29 V en un circuito de 3,3 V) y la estación converge en todos sus pasos desde el arranque. El motor tiene punto de operación en continua (lo usan los avisos); la simulación en vivo sigue arrancando de cero de fábrica (D-011). El óhmetro lee más de 2 MΩ aunque haya piezas no lineales.
 - Avisos: tensión excesiva en un pin también cuando viene de la salida de un integrado (no solo directa de la fuente), salida de alimentación sobrecargada, y un transistor conectado como diodo ya no cuenta como pieza puentada.
+### Exportador SPICE, corriente por tramo e instrumentos de banco (15-nov, rama `estacion/spice`)
+
+- El montaje se exporta a SPICE (fuentes, pasivos, semiconductores, buck, LDO, op-amp con su macromodelo o con el equivalente de fuentes B del motor) y una prueba automática lo corre en ngspice y compara nodo a nodo con la simulación en vivo: la estación a ±0,5 mV salvo las redes del LM358 (±1 mV frente a su macromodelo) y el pulso de DO del KY-024 a 20 y 150 km/h (los transistores del 393 discreto llevan en el deck de ngspice unas capacidades pequeñas para cruzar el flanco regenerativo). Sin ngspice las pruebas figuran omitidas.
+- Corriente de verdad por pin y por cable: la de cada terminal que selló su elemento (también los módulos con behavior, las fuentes de un micro y sus GPIO) y la de cada cable por Kirchhoff sobre los cables de su red; un lazo se reparte como resistencias iguales.
+- Generador de señales como dato del `Circuit` (continua, senoidal, cuadrada, triangular, pulso o tabla de archivo, que admite «0.0035, 5.5» y la coma decimal con «;»): se cambia en caliente, se copia con la pieza y lo ven avisos, etiqueta y lista de materiales. Osciloscopio de 4 canales con medidas, disparo, cursores y CSV; multímetro por modos.
+
 ### Montaje 3D para un proyecto real (15-nov, rama `estacion/montaje`)
 
 El encargo: que quepa entera la estación meteorológica (micro de 38 pines fuera de la protoboard, LM358 con 12 resistencias, módulos en un mástil con cables largos) y varias protoboards.

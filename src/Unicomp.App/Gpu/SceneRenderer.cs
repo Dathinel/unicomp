@@ -227,10 +227,15 @@ internal sealed unsafe partial class SceneRenderer : IDisposable
 
     private Vector3 ScreenUp => new(_view.M12, _view.M22, _view.M32);
 
-    /// <summary>Rótulos visibles por prioridad, sin rectángulos superpuestos en pantalla; intenta niveles hacia fuera del cuerpo antes de ocultarlos.</summary>
     /// <summary>Cuántos rótulos de referencia llegaron, se proyectaron y se colocaron en el último <see cref="DrawOverlays"/> (para la autoprueba).</summary>
-    public string OverlayStats { get; private set; } = "";
+    public string OverlayStats => _overlay is not ({ } labels, { } candidates, { } laid) ? "" :
+        $"{labels.Count(l => l.Reference)} rótulos de referencia, {candidates.Count(c => labels[c.Id].Reference)} en pantalla, {laid.Count(p => labels[p.Id].Reference)} colocados de {candidates.Count} candidatos en {_viewport.X:0}x{_viewport.Y:0}; "
+        + string.Join(", ", candidates.Where(c => labels[c.Id].Reference).Select(c => $"{labels[c.Id].Text} en ({c.Center.X:0},{c.Center.Y:0}) de {c.Size.X:0}x{c.Size.Y:0}"))
+        + "; colocados: " + string.Join(", ", laid.Select(p => $"{labels[p.Id].Text}/{labels[p.Id].Priority} ({p.Bounds.Left:0},{p.Bounds.Top:0} {p.Bounds.Width:0}x{p.Bounds.Height:0})"));
 
+    private (IReadOnlyList<OverlayLabel>? Labels, List<LabelCandidate>? Candidates, IReadOnlyList<PlacedLabel>? Laid) _overlay;
+
+    /// <summary>Rótulos visibles por prioridad, sin rectángulos superpuestos en pantalla; intenta niveles hacia fuera del cuerpo antes de ocultarlos.</summary>
     public int DrawOverlays(IReadOnlyList<OverlayLabel> labels)
     {
         if (_atlas is null) return 0;
@@ -256,7 +261,7 @@ internal sealed unsafe partial class SceneRenderer : IDisposable
 
         var laid = LabelLayout.Place(candidates, _viewport);
         var placed = laid.Where(p => _atlas.Cell(labels[p.Id].Text, labels[p.Id].Icon ? LabelStyle.Icon : LabelStyle.Text) is not null).ToList();
-        OverlayStats = $"{labels.Count(l => l.Reference)} rótulos de referencia, {candidates.Count(c => labels[c.Id].Reference)} en pantalla, {laid.Count(p => labels[p.Id].Reference)} colocados de {candidates.Count} candidatos en {_viewport.X:0}x{_viewport.Y:0}";
+        _overlay = (labels, candidates, laid);
         int references = 0;
         foreach (var group in placed.GroupBy(p => (labels[p.Id].Width, labels[p.Id].Icon, labels[p.Id].Color, labels[p.Id].Reference)))
         {
