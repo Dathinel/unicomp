@@ -135,6 +135,8 @@ public class StationSchematicTests
         Assert.InRange(snapshot.Voltage(new PinRef("U3", "G33"))!.Value, 0.48, 0.52);
         foreach (var pin in new[] { "G32", "G33", "G35" })
             Assert.Contains(Editor.Measurement.Format(snapshot.Voltage(new PinRef("U3", pin))!.Value, "V"), texts);
+        // La fuente cableada por +V1 y -V1 no enseña sus otros bornes sueltos (+V2, -V2), que parecían pines de nadie.
+        Assert.Equal(["+V1", "-V1"], new SchematicNets(circuit, catalog).Shape(schematic.SymbolOf("V1")!).Pins.Select(p => p.Name));
         // Con la fuente puesta la alimentación se llama igual que sin ella.
         Assert.All(schematic.Symbols.SelectMany(new SchematicNets(circuit, catalog).Ports).Where(p => p.Kind == PortKind.Power), p => Assert.Contains(p.Label, new[] { "5 V", "3,3 V" }));
     }

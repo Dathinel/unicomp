@@ -145,7 +145,8 @@ public sealed class SchematicNets
     public SymbolShape Shape(SymbolPlacement symbol)
     {
         ArgumentNullException.ThrowIfNull(symbol);
-        return SymbolShapes.Of(Definition(symbol.Reference), symbol.Unit, symbol.Compact ? Shown(symbol) : null);
+        var def = Definition(symbol.Reference);
+        return SymbolShapes.Of(def, symbol.Unit, symbol.Compact || SymbolShapes.KindOf(def) == SymbolKind.Source ? Shown(symbol) : null);
     }
 
     /// <summary>Pines que enseña la caja compacta: los que ya enseñaba, en su orden, y detrás los cableados o pedidos que falten.</summary>

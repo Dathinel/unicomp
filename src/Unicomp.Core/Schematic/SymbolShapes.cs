@@ -125,7 +125,7 @@ public static class SymbolShapes
             SymbolKind.Led => TwoTerminal(pins, [.. Triangle(), S(0.4f, -0.4f, 0.4f, 0.4f), S(0.1f, -0.5f, 0.5f, -0.9f), S(0.3f, -0.5f, 0.7f, -0.9f)], 0.4f),
             SymbolKind.Switch => Switch(definition),
             SymbolKind.Potentiometer when pins.Count == 3 => Potentiometer(pins),
-            SymbolKind.Source => Source(pins),
+            SymbolKind.Source => Source(pins, used),
             SymbolKind.OpAmp when IsDual(definition) => OpAmp(unit),
             SymbolKind.Connector => Connector(definition, used),
             _ => Box(definition, used),
@@ -247,7 +247,7 @@ public static class SymbolShapes
         return new SymbolShape(lines, ends, new Point2(0.9f, -1.3f), texts, LabelStart: true);
     }
 
-    private static SymbolShape Source(IReadOnlyList<PinDefinition> pins)
+    private static SymbolShape Source(IReadOnlyList<PinDefinition> pins, IReadOnlyList<string>? used)
     {
         var lines = new List<Segment>();
         const int n = 16;
@@ -268,7 +268,9 @@ public static class SymbolShapes
         var ends = new List<SymbolPin> { new(top.Name, new Point2(0, -1), Out: new Point2(0, -1)) };
         if (bottom != top) ends.Add(new SymbolPin(bottom.Name, new Point2(0, 1), Out: new Point2(0, 1)));
         var rest = pins.Where(p => p != top && p != bottom && !MainsPins.Contains(p.Name)).ToList();
-        for (var i = 0; i < rest.Count; i++) ends.Add(new SymbolPin(rest[i].Name, new Point2(-1, i - (rest.Count - 1) / 2f), rest[i].Name, LabelOutside: true, Out: new Point2(-1, 0)));
+        // Con algo cableado, los otros bornes sin cable no se pintan (cada uno conserva su sitio): sueltos parecían pines de nadie.
+        for (var i = 0; i < rest.Count; i++)
+            if (used is not { Count: > 0 } || used.Contains(rest[i].Name)) ends.Add(new SymbolPin(rest[i].Name, new Point2(-1, i - (rest.Count - 1) / 2f), rest[i].Name, LabelOutside: true, Out: new Point2(-1, 0)));
         return new SymbolShape(lines, ends, new Point2(1, 0), LabelStart: true);
     }
 
