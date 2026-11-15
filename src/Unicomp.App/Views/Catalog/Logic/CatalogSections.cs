@@ -13,6 +13,8 @@ public static class CatalogSections
 {
     public const string Favorites = "favoritos";
     public const string Recent = "recientes";
+    /// <summary>Las piezas de componentes/mecanica/&lt;grupo&gt; (carro, estructura…) van juntas (D-013).</summary>
+    public const string Mechanics = "mecanica";
 
     public static IReadOnlyList<CatalogSection> All { get; } =
     [
@@ -28,12 +30,14 @@ public static class CatalogSections
         new("drivers", "Drivers"),
         new("modulos", "Módulos"),
         new("micros", "Microcontroladores"),
+        new(Mechanics, "Mecánica"),
     ];
 
     /// <summary>Clave de la sección de un componente por su categoría y, en «basicos», por su prefijo.</summary>
     public static string KeyOf(ComponentDefinition definition)
     {
         ArgumentNullException.ThrowIfNull(definition);
+        if (definition.Category.StartsWith(Mechanics, StringComparison.Ordinal)) return Mechanics;
         if (definition.Category != "basicos") return definition.Category;
         return definition.ReferencePrefix switch
         {
