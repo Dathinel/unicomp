@@ -46,27 +46,32 @@ public static class SensorModels
 /// <summary>Comparadores de colector abierto (LM393, y el del KY-024): la salida tira a masa a través de <c>ohmsOn</c> cuando
 /// V(+) + Vos queda por debajo de V(−) y se suelta (alta impedancia) si no; hace falta un pull-up fuera. El estado se decide
 /// al aceptar el paso, tras mantenerse <c>responseSeconds</c>, así que conmuta un paso después del cruce. La corriente de
-/// polarización sale de las entradas (par PNP) y, como en el par simple de los macromodelos, la cola entera (2·Ib) va por la
-/// entrada más baja: por + con la salida en bajo y por − con la salida suelta. Consumo en reposo por VCC. Sin alimentación la
+/// polarización sale de las entradas (par PNP) y la cola (2·Ib) se reparte entre las dos como en el par real, de forma
+/// continua con la diferencia de entrada: Ib·(1 ∓ tanh((V(+) − V(−))/2Vt)); casi entera por la entrada más baja lejos del
+/// umbral y a medias en él. No depende del estado de la salida, así que hay un solo umbral aunque la fuente sea de megaohmios.
+/// La salida en bajo no hunde más de <c>sinkAmps</c> (0 = sin límite). Consumo en reposo por VCC. Sin alimentación la
 /// salida queda suelta. Nodos: VCC, GND, (+, −, salida) por canal.</summary>
 public sealed class Comparator : Element
 {
     private readonly (int Pos, int Neg, int Out)[] _channels;
-    private readonly double _vos, _ohmsOn, _response, _minSupply;
+    private const double Vt = 0.02585;
+    private readonly double _vos, _ohmsOn, _response, _minSupply, _biasAmps, _sinkAmps;
     private readonly bool[] _on;
-    private readonly double[] _pending;
+    private readonly double[] _pending, _split, _sunk;
     private readonly InputBias[] _bias;
     private readonly QuiescentLoad? _quiescent;
 
     public Comparator(int vcc, int gnd, (int Pos, int Neg, int Out)[] channels, double vos = 0, double ohmsOn = 40,
-        double responseSeconds = 0, double biasAmps = 0, double quiescentAmps = 0, double minSupply = 2)
+        double responseSeconds = 0, double biasAmps = 0, double quiescentAmps = 0, double minSupply = 2, double sinkAmps = 0)
         : base([vcc, gnd, .. channels.SelectMany(c => new[] { c.Pos, c.Neg, c.Out })])
     {
-        (_channels, _vos, _ohmsOn, _response, _minSupply) = (channels, vos, ohmsOn, responseSeconds, minSupply);
+        (_channels, _vos, _ohmsOn, _response, _minSupply, _biasAmps, _sinkAmps) = (channels, vos, ohmsOn, responseSeconds, minSupply, biasAmps, sinkAmps);
         _on = new bool[channels.Length];
         _pending = new double[channels.Length];
-        // Por canal: la de + y la de −; arranca con la salida suelta (toda la cola por −).
-        _bias = biasAmps > 0 ? [.. channels.SelectMany(c => new[] { new InputBias(c.Pos, vcc, 0), new InputBias(c.Neg, vcc, 2 * biasAmps) })] : [];
+        _split = new double[channels.Length];
+        _sunk = new double[channels.Length];
+        // Por canal: la de + y la de −.
+        _bias = biasAmps > 0 ? [.. channels.SelectMany(c => new[] { new InputBias(c.Pos, vcc, biasAmps), new InputBias(c.Neg, vcc, biasAmps) })] : [];
         if (quiescentAmps > 0) _quiescent = new QuiescentLoad(vcc, gnd, quiescentAmps);
     }
 
@@ -79,14 +84,36 @@ public sealed class Comparator : Element
 
     internal override void StampMatrix(Stamper s)
     {
-        // Ante el óhmetro la salida no tira: el transistor está sin alimentar.
-        for (int i = 0; i < _channels.Length; i++) s.Conductance(_channels[i].Out, Nodes[1], s.Mode == AnalysisMode.Resistance ? Switch.OpenConductance : Conductance(i));
+        for (int i = 0; i < _channels.Length; i++)
+        {
+            var (pos, neg, @out) = _channels[i];
+            // Ante el óhmetro la salida no tira: el transistor está sin alimentar.
+            bool sinking = _on[i] && s.Mode != AnalysisMode.Resistance;
+            // Por encima de su corriente de sumidero el transistor sale de saturación: fuente de corriente.
+            _sunk[i] = sinking && _sinkAmps > 0 && (s.V(@out) - s.V(Nodes[1])) / _ohmsOn > _sinkAmps ? _sinkAmps : 0;
+            s.Conductance(@out, Nodes[1], sinking && _sunk[i] == 0 ? 1 / _ohmsOn : Switch.OpenConductance);
+            _split[i] = 0;
+            if (_bias.Length == 0 || s.Mode == AnalysisMode.Resistance) continue;
+            // Reparto de la cola linealizado en torno a la diferencia de esta vuelta.
+            double d = s.V(pos) - s.V(neg), t = Math.Tanh(d / (2 * Vt)), g = _biasAmps * (1 - t * t) / (2 * Vt);
+            (_bias[2 * i].Amps, _bias[2 * i + 1].Amps) = (_biasAmps * (1 - t), _biasAmps * (1 + t));
+            s.Transconductance(Nodes[0], pos, pos, neg, -g);
+            s.Transconductance(Nodes[0], neg, pos, neg, g);
+            _split[i] = g * d;
+        }
         foreach (var b in _bias) b.StampMatrix(s);
         _quiescent?.StampMatrix(s);
     }
 
     internal override void StampRhs(Stamper s)
     {
+        for (int i = 0; i < _channels.Length; i++)
+        {
+            if (_sunk[i] != 0) s.CurrentFlow(_channels[i].Out, Nodes[1], _sunk[i]);
+            if (_split[i] == 0) continue;
+            s.CurrentFlow(Nodes[0], _channels[i].Pos, _split[i]);
+            s.CurrentFlow(Nodes[0], _channels[i].Neg, -_split[i]);
+        }
         foreach (var b in _bias) b.StampRhs(s);
         _quiescent?.StampRhs(s);
     }
@@ -99,7 +126,7 @@ public sealed class Comparator : Element
         for (int i = 0; i < _channels.Length; i++)
         {
             var (pos, neg, @out) = _channels[i];
-            Current += (s.V(@out) - gnd) * Conductance(i);
+            Current += _sunk[i] != 0 ? _sunk[i] : (s.V(@out) - gnd) * Conductance(i);
             bool want = powered && s.V(pos) + _vos < s.V(neg);
             if (want == _on[i]) { _pending[i] = 0; continue; }
             _pending[i] += s.Dt;
@@ -107,7 +134,6 @@ public sealed class Comparator : Element
             if (s.Mode == AnalysisMode.Transient && _pending[i] < _response * (1 - 1e-9)) continue;
             _on[i] = want;
             _pending[i] = 0;
-            if (_bias.Length > 0) (_bias[2 * i].Amps, _bias[2 * i + 1].Amps) = (_bias[2 * i + 1].Amps, _bias[2 * i].Amps);
             Invalidate();
         }
         Power = 0;

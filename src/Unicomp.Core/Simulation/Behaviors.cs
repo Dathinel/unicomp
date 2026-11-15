@@ -79,7 +79,7 @@ public static class ModuleBehaviors
                 "opamp" => OpAmpFor(def, pin),
                 // DIP8 de dos canales como el op-amp: A = 3+/2−/1out, B = 5+/6−/7out; 8 = VCC, 4 = GND.
                 "comparator" => new Comparator(pin("8"), pin("4"), [(pin("3"), pin("2"), pin("1")), (pin("5"), pin("6"), pin("7"))],
-                    e.Param("vos", 0), e.Param("ron", 40), e.Param("response", 0), e.Param("ib", 0), e.Param("iq", 0)),
+                    e.Param("vos", 0), e.Param("ron", 40), e.Param("response", 0), e.Param("ib", 0), e.Param("iq", 0), sinkAmps: e.Param("isink", 0)),
                 "hall-module" => new HallModule(pin("AO"), pin("G"), pin("+"), pin("DO"), pin("CURSOR"), e,
                     instance?.Position, SensorModels.Stimulus(def, instance)),
                 "hall-switch-module" => new HallSwitchModule(pin("S"), ByRole(PinRole.Ground), pin("+"), e, SensorModels.Stimulus(def, instance)),

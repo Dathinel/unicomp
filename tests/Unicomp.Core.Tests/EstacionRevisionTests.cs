@@ -85,4 +85,75 @@ public class EstacionRevisionTests
         Assert.Equal(0, sim.Voltage(1), 6);
         Assert.InRange(sim.StepIterations, 1, sim.MaxStepIterations + 4000);
     }
+
+    // ---------- Comparador ----------
+
+    /// <summary>LM393 a 3,3 V con pull-up de 10 k, V− = 1,500 V y V+ desde una fuente detrás de 1 MΩ.</summary>
+    private static (Simulator Sim, VoltageSource Vs) ComparadorConFuenteDeUnMega()
+    {
+        var sim = new Simulator(6);
+        sim.Add(new VoltageSource(1, 0, new Dc(3.3)));
+        sim.Add(new VoltageSource(2, 0, new Dc(1.5)));
+        var vs = sim.Add(new VoltageSource(3, 0, new Dc(0)));
+        sim.Add(new Resistor(3, 4, 1e6));
+        sim.Add(new Resistor(1, 5, 10000));
+        sim.Add(new Comparator(1, 0, [(4, 2, 5)], vos: 0.002, ohmsOn: 40, responseSeconds: 1.3e-6, biasAmps: 2.5e-8, quiescentAmps: 4.5e-4));
+        return (sim, vs);
+    }
+
+    [Fact]
+    public void El_comparador_con_una_fuente_de_alta_impedancia_tiene_un_solo_umbral_y_no_oscila()
+    {
+        // Con la cola entera cambiando de entrada según la salida, de 1,448 a 1,498 V ningún estado era estable: 5 kHz con continua.
+        var (sim, vs) = ComparadorConFuenteDeUnMega();
+        bool? previous = null;
+        int flips = 0;
+        double threshold = 0;
+        for (double v = 1.40; v < 1.5501; v += 0.005)
+        {
+            vs.Waveform = new Dc(v);
+            for (int i = 0; i < 20; i++) sim.Step(1e-4);
+            bool high = sim.Voltage(5) > 1.65;
+            for (int i = 0; i < 20; i++)
+            {
+                sim.Step(1e-4);
+                Assert.True(sim.Voltage(5) > 1.65 == high, $"oscila con {v:0.000} V");
+            }
+            if (previous is { } p && p != high) { flips++; threshold = v; }
+            previous = high;
+        }
+        Assert.Equal(1, flips);
+        // LM393_TI en ngspice (sin Vos): bajo hasta 1,475 V y alto desde 1,480 V; los 2 mV de Vos lo bajan a 1,472 V.
+        Assert.InRange(threshold, 1.469, 1.481);
+    }
+
+    [Fact]
+    public void La_salida_del_LM393_no_hunde_mas_que_su_corriente_de_sumidero()
+    {
+        // 100 Ω a 5 V contra los 40 Ω de la salida eran 35,7 mA; el LM393 hunde 16 mA.
+        var c = Montaje(
+            [("U3", "ESP32_DevKit_38P", null), ("U2", "LM393", null), ("RP", "Resistencia_100", null)],
+            ["U3.5V", "U2.8", "RP.1"], ["U3.GND", "U2.4", "U2.3"], ["U3.3V3", "U2.2"], ["RP.2", "U2.1"]);
+        using var live = new LiveSimulation(Catalog);
+        live.Set(c);
+        var snap = live.Advance(0.01);
+        Assert.True(snap.Converged);
+        Assert.Equal(0.016, snap.Current("RP"), 1e-4);
+        Assert.Equal(5 - 1.6, snap.Voltage(new PinRef("U2", "1"))!.Value, 0.01);
+    }
+
+    [Fact]
+    public void El_punto_de_operacion_del_comparador_junto_al_umbral_es_el_mismo_que_el_de_la_marcha()
+    {
+        foreach (double v in new[] { 1.45, 1.46, 1.49, 1.495 })
+        {
+            var (sim, vs) = ComparadorConFuenteDeUnMega();
+            vs.Waveform = new Dc(v);
+            Assert.True(sim.OperatingPoint());
+            double op = sim.Voltage(5);
+            for (int i = 0; i < 10; i++) sim.Step(1e-4);
+            Assert.Equal(op, sim.Voltage(5), 1e-3);
+            Assert.Equal(v < 1.47, op < 0.1);
+        }
+    }
 }

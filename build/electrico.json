@@ -123,7 +123,7 @@
 
  "re:^LM358$": {"params": {"vos": 0.002, "ib": 4.5e-08, "dropHi": 1.0054, "dropLo": -0.0211, "knee": 0.02585, "gbw": 1000000.0, "slew": 630000.0, "iq": 0.0007}},
  "re:^MCP6002$": {"params": {"avol": 400000.0, "dropHi": 0.025, "dropLo": 0.025, "gbw": 1000000.0, "slew": 600000.0, "iq": 0.0002}},
- "re:^LM393$": {"behavior": "comparator", "package": "Dip", "params": {"vos": 0.002, "ron": 40, "response": 1.3e-06, "ib": 2.5e-08, "iq": 0.00045}},
+ "re:^LM393$": {"behavior": "comparator", "package": "Dip", "params": {"vos": 0.002, "ron": 40, "response": 1.3e-06, "ib": 2.5e-08, "iq": 0.00045, "isink": 0.016}},
  "re:^(Termistor_NTC_MF52|Sonda_NTC_10k_B3950)$": {"model": "Resistor", "value": 10000, "params": {"r25": 10000, "b": 3950}, "sensor": {"kind": "ntc", "quantities": [{"name": "Temperatura", "unit": "°C", "min": -40, "max": 125, "default": 25}]}},
  "re:^LDR_GL5516$": {"model": "Resistor", "value": 7500, "params": {"r10": 7500, "gamma": 0.5, "dark": 500000.0}, "sensor": {"kind": "ldr", "quantities": [{"name": "Luz", "unit": "lx", "min": 0, "max": 100000, "default": 300}]}},
  "re:^LDR_GL5528$": {"model": "Resistor", "value": 15000, "params": {"r10": 15000, "gamma": 0.6, "dark": 1000000.0}, "sensor": {"kind": "ldr", "quantities": [{"name": "Luz", "unit": "lx", "min": 0, "max": 100000, "default": 300}]}},
