@@ -493,7 +493,6 @@ public class MultiBoardTests
 
         Assert.Null(session.HoverHole);
         Assert.Empty(session.HoverNet);
-        Assert.All(session.HoverNet, h => session.Board.Position(h));
         // Y al abrir otro montaje de una sola placa, igual.
         session.Redo();
         session.MoveCursor(StudentTestSupport.Over(session.Board, H("c", 10, second)));
