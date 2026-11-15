@@ -2281,16 +2281,16 @@
     ]
    },
    "file": "basicos/LM358.glb",
-   "description": "CI LM358 en DIP-8 (9,9 x 6,4): 8 patas a paso 2,54 entre filas 7,62, muesca hacia -y, punto marca el pin 1 (abajo a la izquierda mirando la muesca).",
+   "description": "CI LM358 en DIP-8 (9,9 x 6,4): 8 patas a paso 2,54 entre filas 7,62, muesca en el extremo -x (entre los pines 1 y 8) y punto junto al pin 1 (abajo a la izquierda con la muesca a la izquierda); 1-4 en la fila -y de -x a +x, 8-5 en la fila +y.",
    "inferred": false,
    "sizeMm": [
     9.9,
-    8.4,
-    10.8
+    8.1,
+    10.4
    ],
    "minMm": [
     -4.9,
-    -4.3,
+    -4.1,
     -3.5
    ],
    "anchors": [],
@@ -2298,7 +2298,7 @@
    "properties": {},
    "bonds": null,
    "package": "Dip",
-   "bytes": 61772,
+   "bytes": 59744,
    "aliases": [
     "amplificador operacional",
     "opamp",
@@ -2712,16 +2712,16 @@
     ]
    },
    "file": "basicos/NE555.glb",
-   "description": "CI NE555 en DIP-8 (9,9 x 6,4): 8 patas a paso 2,54 entre filas 7,62, muesca hacia -y, punto marca el pin 1 (abajo a la izquierda mirando la muesca).",
+   "description": "CI NE555 en DIP-8 (9,9 x 6,4): 8 patas a paso 2,54 entre filas 7,62, muesca en el extremo -x (entre los pines 1 y 8) y punto junto al pin 1 (abajo a la izquierda con la muesca a la izquierda); 1-4 en la fila -y de -x a +x, 8-5 en la fila +y.",
    "inferred": false,
    "sizeMm": [
     9.9,
-    8.4,
-    10.8
+    8.1,
+    10.4
    ],
    "minMm": [
     -4.9,
-    -4.3,
+    -4.1,
     -3.5
    ],
    "anchors": [],
@@ -2729,7 +2729,7 @@
    "properties": {},
    "bonds": null,
    "package": "Dip",
-   "bytes": 57404,
+   "bytes": 55376,
    "aliases": [
     "temporizador",
     "timer",
@@ -5621,16 +5621,16 @@
     ]
    },
    "file": "basicos/LM393.glb",
-   "description": "CI LM393 en DIP-8 (9,9 x 6,4): 8 patas a paso 2,54 entre filas 7,62, muesca hacia -y, punto marca el pin 1 (abajo a la izquierda mirando la muesca).",
+   "description": "CI LM393 en DIP-8 (9,9 x 6,4): 8 patas a paso 2,54 entre filas 7,62, muesca en el extremo -x (entre los pines 1 y 8) y punto junto al pin 1 (abajo a la izquierda con la muesca a la izquierda); 1-4 en la fila -y de -x a +x, 8-5 en la fila +y.",
    "inferred": false,
    "sizeMm": [
     9.9,
-    8.4,
-    10.8
+    8.1,
+    10.4
    ],
    "minMm": [
     -4.9,
-    -4.3,
+    -4.1,
     -3.5
    ],
    "anchors": [],
@@ -5638,7 +5638,7 @@
    "properties": {},
    "bonds": null,
    "package": "Dip",
-   "bytes": 61868,
+   "bytes": 59840,
    "aliases": [
     "comparador",
     "integrado"

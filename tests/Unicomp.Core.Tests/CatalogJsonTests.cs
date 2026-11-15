@@ -221,6 +221,19 @@ public class CatalogJsonTests
     public void El_KY024_mide_lo_que_dice_su_ficha()
         => Assert.Equal([45f, 15f, 14f], Catalog.Get("KY-024").SizeMm!.Select(v => MathF.Round(v, 1)));
 
+    /// <summary>La muesca de un DIP va en el extremo corto, entre los pines 1 y 8, y es un rebaje: no agranda la caja más allá de las patas (±4,06 mm).</summary>
+    [Theory]
+    [InlineData("LM393")]
+    [InlineData("LM358")]
+    [InlineData("NE555")]
+    public void Los_DIP8_llevan_la_muesca_en_el_extremo_del_pin_1(string id)
+    {
+        var def = Catalog.Get(id);
+        Assert.Contains("muesca en el extremo -x", def.Description);
+        Assert.InRange(def.MinMm![1], -4.15f, -4.0f);
+        Assert.InRange(def.SizeMm![1], 8.0f, 8.3f);
+    }
+
     [Fact]
     public void Las_piezas_de_la_estacion_traen_limites_huella_anclas_y_pivotes()
     {
