@@ -61,7 +61,12 @@ public sealed class DocumentSession(EditorSession editor, AutosaveStore autosave
             if (!ReferenceEquals(views, editor.Views)) return SaveOutcome.Superseded;
             byte[]? png = await thumbnail();
             if (!ReferenceEquals(views, editor.Views)) return SaveOutcome.Superseded;
-            using (var stream = File.Create(path)) editor.Save(stream, png);
+            // Primero a memoria: si guardar falla, el archivo que ya había no queda truncado.
+            using (var memory = new MemoryStream())
+            {
+                editor.Save(memory, png);
+                File.WriteAllBytes(path, memory.ToArray());
+            }
             // Lo guardado ya no necesita copia (tampoco la de la ruta anterior tras «Guardar como»).
             autosave.Discard(Path);
             MarkSaved(path);

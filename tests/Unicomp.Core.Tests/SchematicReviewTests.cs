@@ -96,4 +96,16 @@ public class SchematicReviewTests
         Assert.Equal(2, flags.GroupBy(f => f.Net).Count());
         Assert.All(flags.GroupBy(f => f.Text), g => Assert.Single(g.Select(f => f.Net).Distinct()));
     }
+
+    [Fact]
+    public void Two_supplies_joined_by_a_mains_pin_the_symbol_does_not_draw_still_lay_out()
+    {
+        // L, N y PE no salen en el símbolo de la fuente, pero se cablean en el 3D: colocar la segunda fuente anclada por «L» lanzaba.
+        var views = new CircuitViews(StudentTestSupport.ExportedCatalog());
+        var v1 = views.AddComponent("Fuente_12V_5A");
+        var v2 = views.AddComponent("Fuente_12V_5A");
+        views.Connect(P(v1, "L"), P(v2, "L"));
+        Assert.Equal(2, views.Schematic.Symbols.Count);
+        Assert.False(views.Schematic.Manual);
+    }
 }

@@ -279,7 +279,8 @@ internal static class SchematicPlacer
         private Point2 Offset(SymbolPlacement template, Unit u, string pin)
         {
             var shape = _nets.Shape(template);
-            return template.Turn(shape.Pins.First(p => p.Name == pin).End);
+            // Un pin que el símbolo no enseña (L, N y PE de la fuente) cae en su extremo derecho, como en SchematicNets.Pin.
+            return template.Turn(shape.Pins.FirstOrDefault(p => p.Name == pin)?.End ?? new Point2(1, 0));
         }
 
         private bool Put(SymbolPlacement symbol, float top = float.MinValue)
