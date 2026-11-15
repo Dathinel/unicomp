@@ -334,6 +334,28 @@ public class SchematicReviewTests
     }
 
     [Fact]
+    public void Duplicating_a_dual_op_amp_keeps_where_and_how_each_channel_was_placed_and_a_compact_box_stays_compact()
+    {
+        var editor = new EditorSession(StudentTestSupport.ExportedCatalog());
+        var views = editor.Views;
+        var u = views.AddComponent("LM358", new Point2(0, 0));
+        views.MoveSymbol(u, new Point2(9, 7), unit: 1);
+        views.RotateSymbol(u, unit: 1);
+        var esp = views.AddComponent("ESP32_DevKit_30P", new Point2(30, 0));
+        views.Connect(P(u, "1"), P(esp, "G34"));
+        views.SetCompact(esp, true);
+        var s = editor.Schematic;
+        s.SelectAll();
+        var pasted = s.Duplicate();
+        var (copy, box) = (pasted[0], pasted[1]);
+        var (a, b) = (views.Schematic.SymbolOf(copy)!, views.Schematic.SymbolOf(copy, 1)!);
+        Assert.Equal(new Point2(9, 7), new Point2(b.Position.X - a.Position.X, b.Position.Y - a.Position.Y));
+        Assert.Equal(1, b.Rotation);
+        Assert.True(views.Schematic.SymbolOf(box)!.Compact);
+        Assert.Equal(["G34"], new SchematicNets(views.Circuit, views.Catalog).Shape(views.Schematic.SymbolOf(box)!).Pins.Select(p => p.Name));
+    }
+
+    [Fact]
     public void Undo_and_redo_of_a_3d_edit_leave_the_schematic_laid_out_as_before()
     {
         var views = new CircuitViews(StudentTestSupport.ExportedCatalog());

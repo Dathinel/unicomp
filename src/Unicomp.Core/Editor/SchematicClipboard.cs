@@ -4,8 +4,8 @@ using Unicomp.Core.Sync;
 
 namespace Unicomp.Core.Editor;
 
-/// <summary>Pieza copiada: lo que la define sin su referencia (se asigna al pegar) y su símbolo.</summary>
-public sealed record ClipboardItem(string DefinitionId, double? Value, string? Notes, int? LegSpan, Point2 Position, int Rotation, bool Mirrored, Point2? LabelOffset);
+/// <summary>Pieza copiada: lo que la define sin su referencia (se asigna al pegar) y sus símbolos (uno por canal en un operacional doble), tal como estaban colocados.</summary>
+public sealed record ClipboardItem(string DefinitionId, double? Value, string? Notes, int? LegSpan, IReadOnlyList<SymbolPlacement> Symbols);
 
 /// <summary>Cable copiado entre dos piezas del portapapeles, por su índice.</summary>
 public sealed record ClipboardWire(int A, string PinA, int B, string PinB, string? Color);
@@ -22,10 +22,11 @@ public sealed record SchematicClipboard(IReadOnlyList<ClipboardItem> Items, IRea
         var index = new Dictionary<string, int>();
         foreach (var r in references)
         {
-            if (views.Schematic.SymbolOf(r) is not { } s) continue;
+            var symbols = views.Schematic.Symbols.Where(s => s.Reference == r).ToList();
+            if (symbols.Count == 0) continue;
             var c = views.Circuit.Component(r);
             index[r] = items.Count;
-            items.Add(new ClipboardItem(c.DefinitionId, c.Value, c.Notes, c.LegSpan, s.Position, s.Rotation, s.Mirrored, s.LabelOffset));
+            items.Add(new ClipboardItem(c.DefinitionId, c.Value, c.Notes, c.LegSpan, symbols));
         }
         var wires = views.Circuit.Wires
             .Where(w => index.ContainsKey(w.A.Component) && index.ContainsKey(w.B.Component))
