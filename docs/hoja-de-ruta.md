@@ -45,6 +45,12 @@ Toda función nueva se mide contra eso: ¿acerca a que un universitario saque su
 - Una cámara virtual (como la cámara de Blender) que ve la escena y alimenta al micro o al programa de visión; un micrófono con entrada de audio (senoidal o archivo); otros sensores con su estímulo físico.
 - Herramientas al estilo de Blender para crear desde cero las piezas que no existan (no un Blender entero: lo que haga falta para modelar componentes).
 
+### Animación, trabajo en grupo y otras plataformas (Daniel, 15-nov, tarde)
+- Animaciones exportables con la lógica de Blender: línea de tiempo con fotogramas clave, cámara, explosionado, montaje paso a paso, la simulación grabada, y vídeo.
+- Trabajo en grupo: varias personas en un mismo proyecto, más allá de pasarse el archivo: comentarios, versiones, ramas, trabajo simultáneo, roles y quién hizo qué.
+- Compatibilidad con Mac y Linux.
+Diseño en `diseno-equipo-animacion-plataformas.md`.
+
 ### Nunca dejar pasar un error
 - No se exporta a fabricación una pieza que no aguanta su carga: se indica dónde falla y por qué.
 - Un corto en la simulación se señala en el sitio exacto (qué red, entre qué pines) y la simulación se detiene ahí en vez de seguir con datos falsos.
