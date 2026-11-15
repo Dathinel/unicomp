@@ -1,6 +1,7 @@
 using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using Unicomp.App.Diagnostics;
+using Unicomp.App.Services.Capture;
 using Unicomp.App.Shell;
 
 namespace Unicomp.App;
@@ -18,14 +19,32 @@ internal static class Program
     /// <summary>Coordenada fuera de cualquier monitor para las ventanas de una ejecución <see cref="Background"/>.</summary>
     public const int OffScreen = -20000;
 
-    /// <summary>Autoprueba y medición: armazón y ventana fuera de pantalla y sin foco, para no estorbar a quien usa el equipo; <c>--visible</c> las deja a la vista.</summary>
+    /// <summary>Autoprueba, medición y captura: armazón y ventana fuera de pantalla y sin foco, para no estorbar a quien usa el equipo; <c>--visible</c> las deja a la vista.</summary>
     public static bool Background { get; private set; }
+
+    /// <summary>Lo pedido con <c>--capturar</c> (MainWindow.Capture), o <c>null</c>.</summary>
+    public static CaptureOptions? Capture { get; private set; }
 
     [STAThread]
     private static int Main(string[] args)
     {
         Metrics.Milestone("main");
-        Background = (args.Contains("--autoprueba", StringComparer.OrdinalIgnoreCase) || args.Contains("--medir", StringComparer.OrdinalIgnoreCase))
+        Capture = CaptureOptions.Parse(args, out string? captureError);
+        if (captureError is not null)
+        {
+            // Argumentos que no valen: el motivo queda en resumen.txt si al menos se sabe la carpeta.
+            try
+            {
+                if (Capture is { } capture) CaptureRun.WriteFailure(capture.Output, captureError);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+            }
+
+            return 1;
+        }
+
+        Background = (Capture is not null || args.Contains("--autoprueba", StringComparer.OrdinalIgnoreCase) || args.Contains("--medir", StringComparer.OrdinalIgnoreCase))
             && !args.Contains("--visible", StringComparer.OrdinalIgnoreCase);
         StartupWarmup.Start();
         try

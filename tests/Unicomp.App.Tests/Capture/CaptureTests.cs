@@ -1,0 +1,153 @@
+using System.Numerics;
+using Rodaje.App.Tests.Support;
+using Unicomp.App.Services.Capture;
+using Unicomp.App.Tests.Theme;
+using Unicomp.Core.Catalog;
+using Unicomp.Core.Editor;
+using Unicomp.Core.Geometry;
+
+namespace Unicomp.App.Tests.Capture;
+
+/// <summary><c>--capturar</c> sin WinUI: argumentos, encuadre de las cámaras y lo que se abre, se mide y se resume.</summary>
+public sealed class CaptureTests
+{
+    private static readonly string Root = NoLooseColorsTest.RepositoryRoot();
+
+    private static EditorSession NewSession() =>
+        new(CatalogJson.ReadFile(Path.Combine(Root, "tests", "Unicomp.Core.Tests", "Datos", "catalogo.json")));
+
+    private static string GuidePath(string name) => Path.Combine(Root, "guias", name);
+
+    [Fact]
+    public void Parse_without_the_flag_asks_for_nothing()
+    {
+        Assert.Null(CaptureOptions.Parse(["--autoprueba"], out string? error));
+        Assert.Null(error);
+    }
+
+    [Fact]
+    public void Parse_reads_the_paths_and_every_option()
+    {
+        var options = CaptureOptions.Parse(["--CAPTURAR", "guia.json", "salida", "--vista", "120,45.5", "--acercar", "U1", "--simular", "0,25"], out string? error);
+        Assert.Null(error);
+        Assert.NotNull(options);
+        Assert.Equal(Path.GetFullPath("guia.json"), options.Input);
+        Assert.Equal(Path.GetFullPath("salida"), options.Output);
+        Assert.True(options.IsGuide);
+        Assert.Equal((120f, 45.5f, "U1", 0.25), (options.Azimuth, options.Elevation, options.ZoomTo, options.Seconds));
+
+        var plain = CaptureOptions.Parse(["--capturar", "montaje.unicomp", "salida"], out error);
+        Assert.Null(error);
+        Assert.Equal((false, null, null, null, 0.5), (plain!.IsGuide, plain.Azimuth, plain.Elevation, plain.ZoomTo, plain.Seconds));
+    }
+
+    [Theory]
+    [InlineData(false, "--capturar", "montaje.unicomp")]
+    [InlineData(false, "--capturar,montaje.unicomp,salida")]
+    [InlineData(false, "--capturar", "montaje.unicomp", "--vista", "1,2")]
+    [InlineData(true, "--capturar", "notas.txt", "salida")]
+    [InlineData(true, "--capturar", "guia.json", "salida", "--vista", "120")]
+    [InlineData(true, "--capturar", "guia.json", "salida", "--vista", "a,b")]
+    [InlineData(true, "--capturar", "guia.json", "salida", "--simular", "-1")]
+    [InlineData(true, "--capturar", "guia.json", "salida", "--simular", "1000")]
+    [InlineData(true, "--capturar", "guia.json", "salida", "--acercar")]
+    public void Parse_says_what_is_wrong_and_keeps_the_folder_when_it_is_known(bool folderKnown, params string[] args)
+    {
+        var options = CaptureOptions.Parse(args, out string? error);
+        Assert.False(string.IsNullOrWhiteSpace(error));
+        Assert.Equal(folderKnown, options is not null);
+    }
+
+    [Theory]
+    [InlineData(null, null, false)]
+    [InlineData(200f, 10f, false)]
+    [InlineData(-45f, 80f, false)]
+    [InlineData(null, null, true)]
+    public void Cameras_fill_the_image_with_the_box_without_cutting_it(float? azimuth, float? elevation, bool top)
+    {
+        var box = new Aabb(new Core.Geometry.Vector3(-0.08f, -0.01f, -0.03f), new Core.Geometry.Vector3(0.09f, 0.04f, 0.03f));
+        foreach (float aspect in new[] { 16f / 9, 1f, 0.5f })
+        {
+            var camera = top ? CaptureCamera.Top(box, aspect) : CaptureCamera.Perspective(box, aspect, azimuth, elevation);
+            Assert.Equal(top, camera.Orthographic);
+            var projection = camera.View * camera.Projection(aspect);
+            float reach = 0;
+            for (int i = 0; i < 8; i++)
+            {
+                var corner = new Vector4((i & 1) == 0 ? box.Min.X : box.Max.X, (i & 2) == 0 ? box.Min.Y : box.Max.Y, (i & 4) == 0 ? box.Min.Z : box.Max.Z, 1);
+                var clip = Vector4.Transform(corner, projection);
+                Assert.True(clip.W > 0 && clip.Z > 0, $"La esquina {i} queda detrás del plano cercano.");
+                reach = MathF.Max(reach, MathF.Max(MathF.Abs(clip.X / clip.W), MathF.Abs(clip.Y / clip.W)));
+            }
+
+            Assert.InRange(reach, CaptureCamera.Fill - 0.01f, CaptureCamera.Fill + 0.01f);
+        }
+    }
+
+    [Fact]
+    public void A_guide_is_replayed_whole_and_measured_net_by_net()
+    {
+        var session = NewSession();
+        var options = new CaptureOptions(GuidePath("led-basico.json"), "salida");
+        Assert.Null(CaptureRun.Open(session, options));
+        Assert.Null(session.Selected);
+        var snapshot = session.Live.Advance(options.Seconds);
+        var views = session.Views;
+
+        string[] measures = CaptureRun.Measurements(views.Circuit, views.Catalog, snapshot).Split('\n');
+        string supply = Assert.Single(measures, l => l.StartsWith("red ", StringComparison.Ordinal) && l.Contains(".+V1", StringComparison.Ordinal));
+        Assert.Contains("12,00 V", supply, StringComparison.Ordinal);
+        Assert.Equal(2, supply.Split('|')[1].Split(',').Length);
+        Assert.StartsWith("red 0: 0,00 V", Assert.Single(measures, l => l.Contains(".-V1", StringComparison.Ordinal)), StringComparison.Ordinal);
+        string led = Assert.Single(measures, l => l.Contains("(LED_5mm_Rojo)", StringComparison.Ordinal));
+        Assert.Contains("mA", led, StringComparison.Ordinal);
+        Assert.EndsWith("LED encendido", led, StringComparison.Ordinal);
+
+        Assert.Equal("sin avisos\n", CaptureRun.Warnings(session.Warnings));
+        string summary = CaptureRun.Summary(session, options, snapshot, null, null, 12);
+        Assert.StartsWith("resultado: correcto\n", summary, StringComparison.Ordinal);
+        Assert.Contains("\npiezas: 3 (", summary, StringComparison.Ordinal);
+        Assert.Contains("\nerrores_al_abrir: ninguno\n", summary, StringComparison.Ordinal);
+        Assert.Contains("\nguia: «LED básico», paso 7 de 7, completa sí\n", summary, StringComparison.Ordinal);
+        Assert.StartsWith("resultado: con problemas\n", CaptureRun.Summary(session, options, snapshot, "se quitó 1 pieza", null, 12), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_saved_assembly_opens_with_its_pieces_and_a_piece_can_be_framed()
+    {
+        using var dir = new TempDirectory();
+        var original = NewSession();
+        Assert.Null(CaptureRun.Open(original, new CaptureOptions(GuidePath("esp32-fc51.json"), dir.Path)));
+        string file = dir.File("montaje.unicomp");
+        using (var stream = File.Create(file))
+        {
+            original.Save(stream, null);
+        }
+
+        var session = NewSession();
+        Assert.Null(CaptureRun.Open(session, new CaptureOptions(file, dir.Path)));
+        Assert.Equal(original.Views.Circuit.Components.Select(c => c.Reference), session.Views.Circuit.Components.Select(c => c.Reference));
+        Assert.Equal(original.Views.Layout.Wires.Count, session.Views.Layout.Wires.Count);
+
+        string reference = session.Views.Circuit.Components[0].Reference;
+        var piece = CaptureRun.BoundsOf(session, reference.ToLowerInvariant());
+        var scene = session.SceneBounds();
+        Assert.NotNull(piece);
+        Assert.True(piece.Value.Max.X - piece.Value.Min.X < scene.Max.X - scene.Min.X);
+        Assert.Null(CaptureRun.BoundsOf(session, "NO_ESTA"));
+    }
+
+    [Fact]
+    public void What_cannot_be_opened_throws_and_the_reason_reaches_the_summary()
+    {
+        using var dir = new TempDirectory();
+        Assert.Throws<FileNotFoundException>(() => CaptureRun.Open(NewSession(), new CaptureOptions(dir.File("no-esta.unicomp"), dir.Path)));
+        string broken = dir.File("rota.json");
+        File.WriteAllText(broken, "{ esto no es una guía");
+        Assert.ThrowsAny<System.Text.Json.JsonException>(() => CaptureRun.Open(NewSession(), new CaptureOptions(broken, dir.Path)));
+
+        string output = dir.File("salida nueva");
+        CaptureRun.WriteFailure(output, "No existe el montaje.");
+        Assert.Equal("resultado: error\nmotivo: No existe el montaje.\n", File.ReadAllText(Path.Combine(output, CaptureRun.SummaryFile)));
+    }
+}

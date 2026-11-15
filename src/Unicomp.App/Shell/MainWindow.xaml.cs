@@ -43,13 +43,13 @@ internal sealed partial class MainWindow : Window, IShellHost, IDisposable
     // En Esquema el 3D no pinta: este temporizador refresca las lecturas de la simulación en su lugar.
     private readonly Microsoft.UI.Dispatching.DispatcherQueueTimer _liveReadoutTimer;
     private bool _allowClose;
-    // --autoprueba o --medir: ni recorrido ni pistas ni red (taparían las capturas y romperían la autoprueba).
+    // --autoprueba, --medir o --capturar: ni recorrido ni pistas ni red (taparían las capturas y romperían la autoprueba).
     private readonly bool _automated;
 
-    public MainWindow(SettingsStore settings, bool selfTest, bool measure)
+    public MainWindow(SettingsStore settings, bool selfTest, bool measure, Services.Capture.CaptureOptions? capture = null)
     {
         _settings = settings;
-        _automated = selfTest || measure;
+        _automated = selfTest || measure || capture is not null;
         InitializeComponent();
         Program.Metrics.Milestone("ventana_componentes");
         SetUpNotifications();
@@ -109,6 +109,7 @@ internal sealed partial class MainWindow : Window, IShellHost, IDisposable
         AppWindow.Closing += OnClosing;
         LoadCatalog();
         SetUpSelfTest(selfTest, measure);
+        SetUpCapture(capture);
         SetView(_settings.Current.DefaultView);
         ShowRecentFiles();
         SetUpAutosave();

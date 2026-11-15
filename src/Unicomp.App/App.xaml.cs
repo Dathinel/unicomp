@@ -48,7 +48,7 @@ public partial class App : Application
         }
 
         Theme.ThemeResources.ApplyCurrent(launch);
-        var window = new MainWindow(Settings, selfTest, measure);
+        var window = new MainWindow(Settings, selfTest, measure, Program.Capture);
         _window = window;
         WindowPlacement.Restore(window, Settings.Current);
         var timer = DispatcherQueue.GetForCurrentThread().CreateTimer();
