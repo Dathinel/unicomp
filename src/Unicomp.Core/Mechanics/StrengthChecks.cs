@@ -154,6 +154,8 @@ public sealed partial class StrengthChecks(MechanicsModel model, MaterialLibrary
     {
         if (part.DefinitionId is not { } id) return null;
         if (commercials.Profiles.FirstOrDefault(p => p.Id == id) is { } prof) return prof.MaterialId;
+        if (commercials.Items.FirstOrDefault(i => i.Id == id) is { } item) return item.MaterialId;
+        if (commercials.Standoffs?.Sizes.Any(s => s.Designation == id) == true) return commercials.Standoffs.MaterialId;
         var code = id.Split('-')[0];
         return commercials.Bolts.FirstOrDefault(b => CommercialLibrary.Code(b.Standard) == code)?.MaterialId;
     }

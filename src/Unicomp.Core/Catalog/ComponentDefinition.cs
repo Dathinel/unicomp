@@ -86,6 +86,10 @@ public sealed record MechanicalSpec(MechanicalKind Kind, double? MassGrams = nul
     public string? Standard { get; init; }
     public string? Designation { get; init; }
     public string? MaterialId { get; init; }
+    /// <summary>Id en comerciales.json de una pieza comercial de la biblioteca 3D («608-2Z», «KFL08», «M3x30-HH»).</summary>
+    public string? CommercialId { get; init; }
+    /// <summary>Cómo se hace una Fabricated de la biblioteca («Fdm», «Laser»…), como <c>Mechanics.Process</c>.</summary>
+    public string? Process { get; init; }
 }
 
 /// <summary>Entrada del catálogo (catalogo.json, formato en docs/biblioteca.md): geometría del GLB más el modelo eléctrico.</summary>

@@ -1,5 +1,5 @@
 {
- "_": "Piezas comerciales de la prioridad 1 de diseno-mecanica.md §4, copiadas tal cual a dist\\biblioteca\\comerciales.json por exportar-biblioteca.py. Medidas en mm, fuerzas en N, masas en g. Cada tabla lleva su source; lo que no tiene ficha leída va con confidence aprox. La malla de cada talla la genera Core (Mechanics/CommercialMesh). Verificado el 15-nov-2026.",
+ "_": "Piezas comerciales de las prioridades 1 a 3 de diseno-mecanica.md §4 (la 2 y la 3, ronda M2.5), copiadas tal cual a dist\\biblioteca\\comerciales.json por exportar-biblioteca.py. Medidas en mm, fuerzas en N, masas en g. Cada tabla lleva su source; lo que no tiene ficha leída va con confidence aprox. La malla de cada talla la genera Core (Mechanics/CommercialMesh). Verificado el 15-nov-2026.",
  "version": 1,
  "threads": {
   "source": "https://optimas.com/technical-resources/iso-metric-thread-proof-loads/ (As y carga de prueba 8.8 de M3 a M8); tensión de prueba 580 MPa: https://www.trfastenings.com/knowledge-base/metric-screws/screws-and-bolts-mechanical-properties",
@@ -36,7 +36,65 @@
     {"size": "M5", "headHeight": 3.5, "key": 8, "lengths": [10, 12, 16, 20, 25, 30, 35, 40, 50]},
     {"size": "M6", "headHeight": 4, "key": 10, "lengths": [10, 12, 16, 20, 25, 30, 35, 40, 50, 60]},
     {"size": "M8", "headHeight": 5.3, "key": 13, "lengths": [10, 12, 14, 16, 20, 25, 30, 40, 50, 60]}
+   ]},
+  {"standard": "DIN 7985", "equivalent": "ISO 7045", "head": "Pan", "materialId": "acero-4.8", "confidence": "dato",
+   "source": "https://fasten.it/en/Norms/Norm/DIN%207985",
+   "note": "Cabeza alomada con ranura en cruz: headDiameter = dk máx., headHeight = k máx., key = número de la cruz Phillips. Largos de serie de ISO 7045 por talla (aprox: la página de la norma no los separa por talla).",
+   "sizes": [
+    {"size": "M2", "headDiameter": 4, "headHeight": 1.6, "key": 0, "lengths": [3, 4, 5, 6, 8, 10, 12, 16, 20]},
+    {"size": "M2.5", "headDiameter": 5, "headHeight": 2, "key": 1, "lengths": [3, 4, 5, 6, 8, 10, 12, 16, 20, 25]},
+    {"size": "M3", "headDiameter": 6, "headHeight": 2.4, "key": 1, "lengths": [4, 5, 6, 8, 10, 12, 16, 20, 25, 30]},
+    {"size": "M4", "headDiameter": 8, "headHeight": 3.1, "key": 2, "lengths": [5, 6, 8, 10, 12, 16, 20, 25, 30, 35, 40]},
+    {"size": "M5", "headDiameter": 10, "headHeight": 3.8, "key": 2, "lengths": [6, 8, 10, 12, 16, 20, 25, 30, 35, 40, 45, 50]},
+    {"size": "M6", "headDiameter": 12, "headHeight": 4.6, "key": 3, "lengths": [8, 10, 12, 16, 20, 25, 30, 35, 40, 45, 50, 60]}
+   ]},
+  {"standard": "DIN 916", "equivalent": "ISO 4029", "head": "SetScrew", "materialId": "acero-4.8", "confidence": "dato",
+   "source": "https://fasten.it/en/Norms/Norm/DIN%20916",
+   "note": "Prisionero Allen de punta de copa (clase 45H: se toma el Sy del 4.8 para la caña): sin cabeza, key = hexágono interior s. Largos de la serie comercial que caben en cada talla (aprox).",
+   "sizes": [
+    {"size": "M3", "headHeight": 0, "key": 1.5, "lengths": [3, 4, 5, 6, 8, 10, 12, 16]},
+    {"size": "M4", "headHeight": 0, "key": 2, "lengths": [4, 5, 6, 8, 10, 12, 16, 20]},
+    {"size": "M5", "headHeight": 0, "key": 2.5, "lengths": [5, 6, 8, 10, 12, 16, 20, 25]},
+    {"size": "M6", "headHeight": 0, "key": 3, "lengths": [6, 8, 10, 12, 16, 20, 25, 30]}
    ]}
+ ],
+ "lockNuts": {"standard": "DIN 985", "equivalent": "ISO 10511", "materialId": "acero-8.8", "confidence": "dato", "source": "https://fasten.it/en/Norms/Norm/DIN%20985",
+  "note": "Tuerca autoblocante con anillo de nailon: key = s, height = h máx. (con el anillo).",
+  "sizes": [
+   {"size": "M3", "key": 5.5, "height": 4}, {"size": "M4", "key": 7, "height": 5}, {"size": "M5", "key": 8, "height": 5},
+   {"size": "M6", "key": 10, "height": 6}, {"size": "M8", "key": 13, "height": 8}
+  ]},
+ "standoffs": {"standard": "Separador hexagonal", "equivalent": "", "materialId": "laton-c360", "confidence": "aprox",
+  "source": "https://www.we-online.com/en/components/products/WA-SSTII",
+  "note": "Latón niquelado, hembra-hembra (HH) y macho-hembra (MH): key = entrecaras (5 en M2,5 y 5,5 en M3), macho de 6 mm.",
+  "sizes": [
+  {"designation": "M2.5x6-HH", "size": "M2.5", "key": 5, "length": 6, "male": false, "maleLength": 0},
+  {"designation": "M2.5x10-HH", "size": "M2.5", "key": 5, "length": 10, "male": false, "maleLength": 0},
+  {"designation": "M2.5x15-HH", "size": "M2.5", "key": 5, "length": 15, "male": false, "maleLength": 0},
+  {"designation": "M3x10-HH", "size": "M3", "key": 5.5, "length": 10, "male": false, "maleLength": 0},
+  {"designation": "M3x12-HH", "size": "M3", "key": 5.5, "length": 12, "male": false, "maleLength": 0},
+  {"designation": "M3x15-HH", "size": "M3", "key": 5.5, "length": 15, "male": false, "maleLength": 0},
+  {"designation": "M3x20-HH", "size": "M3", "key": 5.5, "length": 20, "male": false, "maleLength": 0},
+  {"designation": "M3x25-HH", "size": "M3", "key": 5.5, "length": 25, "male": false, "maleLength": 0},
+  {"designation": "M3x30-HH", "size": "M3", "key": 5.5, "length": 30, "male": false, "maleLength": 0},
+  {"designation": "M3x10-MH", "size": "M3", "key": 5.5, "length": 10, "male": true, "maleLength": 6},
+  {"designation": "M3x15-MH", "size": "M3", "key": 5.5, "length": 15, "male": true, "maleLength": 6},
+  {"designation": "M3x20-MH", "size": "M3", "key": 5.5, "length": 20, "male": true, "maleLength": 6},
+  {"designation": "M3x30-MH", "size": "M3", "key": 5.5, "length": 30, "male": true, "maleLength": 6}
+ ]},
+ "items": [
+  {"id": "KFL08", "name": "Chumacera de brida KFL08 (eje Ø 8)", "family": "chumacera", "materialId": "acero-1020-hr", "massGrams": 60, "shape": "Box", "size": [48, 28, 17],
+   "model": "mecanica/linea_vasos/Chumacera_KFL08.glb", "confidence": "aprox", "source": "catálogos de chumaceras KFL08: L 48, J 37 entre agujeros, A 13, d 8; masa sin pesar",
+   "note": "Brida de zamak con inserto KP08; el material es el del inserto. Eje del rodillo motriz de la cinta de vasos."},
+  {"id": "resorte-15x38", "name": "Resorte de compresión Ø 15 × 38 (alambre 1,2)", "family": "resorte", "materialId": "acero-1045-cd", "massGrams": 3, "shape": "Cylinder", "size": [15, 15, 38],
+   "model": "mecanica/linea_vasos/Resorte_compresion_15x38.glb", "confidence": "aprox", "source": "config/precios.yaml del organizador de monedas (resorte de la prensa); masa de 7 espiras de alambre de 1,2",
+   "note": "Constante sin medir: se mide con la balanza (§5.4) antes de usarla en una comprobación."},
+  {"id": "rueda-loca-3/4", "name": "Rueda loca de bola de 3/4\" con brida de 2 agujeros", "family": "rueda-loca", "materialId": "acero-1020-hr", "massGrams": 25, "shape": "Box", "size": [38, 22, 22],
+   "model": "mecanica/carro/Rueda_loca_bola.glb", "confidence": "aprox", "source": "chasis_impreso/README.md del organizador de monedas (ferretería del carro); masa sin pesar"},
+  {"id": "acople-flexible-5x8", "name": "Acople flexible de aluminio 5 a 8 mm (Ø 19 × 25)", "family": "acople", "materialId": "al-6061-t6", "massGrams": 9, "shape": "Cylinder", "size": [19, 19, 25],
+   "model": "mecanica/linea_monedas/Acople_flexible.glb", "confidence": "aprox", "source": "inventario-monedas.md de Unicomp (NEMA 17 al rodillo); medidas de catálogo de los acoples de mordaza de Ø 19"},
+  {"id": "acople-rigido-5x8", "name": "Acople rígido 5 a 8 mm (Ø 14 × 20)", "family": "acople", "materialId": "laton-c360", "massGrams": 8, "shape": "Cylinder", "size": [14, 14, 20],
+   "model": "mecanica/linea_monedas/Acople_rigido.glb", "confidence": "aprox", "source": "inventario-monedas.md de Unicomp (28BYJ-48 al carrusel)"}
  ],
  "nuts": {
   "standard": "DIN 934", "equivalent": "ISO 4032", "materialId": "acero-8.8", "confidence": "dato",

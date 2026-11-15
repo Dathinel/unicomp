@@ -16,6 +16,7 @@ public static partial class CommercialMesh
     private static readonly Vector4 Steel = new(0.62f, 0.64f, 0.67f, 1);
     private static readonly Vector4 Magnet = new(0.78f, 0.79f, 0.8f, 1);
     private static readonly Vector4 Plastic = new(0.9f, 0.9f, 0.88f, 1);
+    private static readonly Vector4 Brass = new(0.78f, 0.66f, 0.36f, 1);
     private static readonly Vector4 Bamboo = new(0.82f, 0.68f, 0.45f, 1);
 
     [GeneratedRegex(@"^(DIN\d+)-(M[\d.]+)(?:x([\d.]+))?$")]
@@ -31,6 +32,7 @@ public static partial class CommercialMesh
             string code = m.Groups[1].Value, size = m.Groups[2].Value;
             if (code == CommercialLibrary.Code(library.Nuts.Standard)) return Nut(library.Nuts.Sizes.Pick(s => s.Size == size, definitionId));
             if (code == CommercialLibrary.Code(library.Washers.Standard)) return Washer(library.Washers.Sizes.Pick(s => s.Size == size, definitionId));
+            if (library.LockNuts is { } lockNuts && code == CommercialLibrary.Code(lockNuts.Standard)) return LockNut(lockNuts.Sizes.Pick(s => s.Size == size, definitionId), library.Nuts.Sizes.FirstOrDefault(s => s.Size == size));
             var series = library.Bolts.Pick(b => CommercialLibrary.Code(b.Standard) == code, definitionId);
             var bolt = series.Sizes.Pick(s => s.Size == size, definitionId);
             double length = m.Groups[3].Success ? double.Parse(m.Groups[3].Value, CultureInfo.InvariantCulture) : throw new ArgumentException($"{definitionId}: al tornillo le falta el largo (M3x10).", nameof(definitionId));
@@ -40,6 +42,8 @@ public static partial class CommercialMesh
         if (library.Bearings.FirstOrDefault(b => b.Designation == definitionId) is { } bearing) return Bearing(bearing);
         if (library.Magnets.Discs.FirstOrDefault(d => d.Designation == definitionId) is { } disc) return Disc(disc);
         if (library.Profiles.FirstOrDefault(p => p.Id == definitionId) is { } profile) return Profile(profile, lengthMm);
+        if (library.Standoffs?.Sizes.FirstOrDefault(s => s.Designation == definitionId) is { } standoff) return Standoff(standoff, library.Thread(standoff.Size).D);
+        if (library.Items.FirstOrDefault(i => i.Id == definitionId) is { } item) return Item(item);
         throw new KeyNotFoundException($"comerciales.json no tiene {definitionId}.");
     }
 
@@ -47,8 +51,23 @@ public static partial class CommercialMesh
     {
         ArgumentNullException.ThrowIfNull(size);
         var b = new Builder(Steel);
-        if (head == BoltHead.Hex) b.Ring(Hexagon(size.Key), _ => 0, 0, size.HeadHeight);
-        else b.Ring(_ => size.HeadDiameter!.Value / 2, _ => 0, 0, size.HeadHeight);
+        switch (head)
+        {
+            case BoltHead.Hex:
+                b.Ring(Hexagon(size.Key), _ => 0, 0, size.HeadHeight);
+                break;
+            case BoltHead.Pan:
+                // Alomada: el canto recto hasta 0,6 k y la cúpula como un escalón a 0,8 dk.
+                b.Ring(_ => size.HeadDiameter!.Value / 2, _ => 0, 0, 0.6 * size.HeadHeight);
+                b.Ring(_ => 0.4 * size.HeadDiameter!.Value, _ => 0, 0.6 * size.HeadHeight, size.HeadHeight);
+                break;
+            case BoltHead.SetScrew:
+                break;
+            default:
+                b.Ring(_ => size.HeadDiameter!.Value / 2, _ => 0, 0, size.HeadHeight);
+                break;
+        }
+
         b.Ring(_ => d / 2, _ => 0, -length, 0);
         return b.Mesh();
     }
@@ -58,6 +77,43 @@ public static partial class CommercialMesh
         ArgumentNullException.ThrowIfNull(size);
         double hole = double.Parse(size.Size[1..], CultureInfo.InvariantCulture) / 2;
         return new Builder(Steel).Ring(Hexagon(size.Key), _ => hole, 0, size.Height).Mesh();
+    }
+
+    /// <summary>DIN 985: el hexágono de la tuerca normal y encima el anillo de nailon hasta su alto.</summary>
+    public static TriangleMesh LockNut(NutSize size, NutSize? plain)
+    {
+        ArgumentNullException.ThrowIfNull(size);
+        double hole = double.Parse(size.Size[1..], CultureInfo.InvariantCulture) / 2, hex = Math.Min(plain?.Height ?? 0.75 * size.Height, size.Height);
+        var b = new Builder(Steel).Ring(Hexagon(size.Key), _ => hole, 0, hex);
+        // El anillo de nailon aprieta: su agujero es menor que el de la rosca (y así no comparte el borde con el hexágono).
+        b.Ring(_ => 0.45 * size.Key, _ => 0.9 * hole, hex, size.Height);
+        return b.Mesh();
+    }
+
+    /// <summary>Separador hexagonal de latón con su agujero roscado y, si es macho-hembra, el macho bajando de y = 0.</summary>
+    public static TriangleMesh Standoff(Standoff s, double d)
+    {
+        ArgumentNullException.ThrowIfNull(s);
+        // El agujero roscado, a su diámetro interior (≈ 0,85 d).
+        var b = new Builder(Brass).Ring(Hexagon(s.Key), _ => 0.425 * d, 0, s.Length);
+        if (s.Male) b.Ring(_ => d / 2, _ => 0, -s.MaleLength, 0);
+        return b.Mesh();
+    }
+
+    /// <summary>Un artículo sin tallas: caja o cilindro de su tamaño (el modelo de la biblioteca lo pinta la app si lo tiene).</summary>
+    public static TriangleMesh Item(CommercialItem item)
+    {
+        ArgumentNullException.ThrowIfNull(item);
+        double x = item.Size[0], z = item.Size[1], h = item.Size[2];
+        if (item.Shape == ItemShape.Cylinder) return new Builder(Steel).Ring(_ => x / 2, _ => 0, 0, h).Mesh();
+        // Caja: un «anillo» de 4 tramos con el radio que cae en cada esquina.
+        return new Builder(Steel).Ring(a => Box(a, x / 2, z / 2), _ => 0, 0, h).Mesh();
+    }
+
+    private static double Box(double a, double hx, double hz)
+    {
+        double c = Math.Abs(Math.Cos(a)), s = Math.Abs(Math.Sin(a));
+        return Math.Min(c > 1e-9 ? hx / c : double.MaxValue, s > 1e-9 ? hz / s : double.MaxValue);
     }
 
     public static TriangleMesh Washer(WasherSize size)

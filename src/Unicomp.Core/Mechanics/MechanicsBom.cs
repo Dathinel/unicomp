@@ -117,7 +117,10 @@ public static class MechanicsBom
         ArgumentNullException.ThrowIfNull(id);
         if (c.Bearings.FirstOrDefault(b => b.Designation == id) is { } b) return b.MassGrams;
         if (c.Magnets.Discs.FirstOrDefault(d => d.Designation == id) is { } d) return d.MassGrams;
-        const double steel = 7.85e-3; // g/mm³
+        if (c.Items.FirstOrDefault(i => i.Id == id) is { } item) return item.MassGrams;
+        const double steel = 7.85e-3, brass = 8.5e-3; // g/mm³
+        if (c.Standoffs?.Sizes.FirstOrDefault(s => s.Designation == id) is { } so && c.Threads.Rows.FirstOrDefault(r => r.Size == so.Size) is { } th)
+            return ((HexArea(so.Key) - Math.PI / 4 * th.D * th.D) * so.Length + (so.Male ? Math.PI / 4 * th.D * th.D * so.MaleLength : 0)) * brass;
         var parts = id.Split('-');
         if (parts.Length < 2) return null;
         string code = parts[0], size = parts[1].Split('x')[0];
@@ -125,12 +128,19 @@ public static class MechanicsBom
         if (thread is null) return null;
         if (code == CommercialLibrary.Code(c.Nuts.Standard) && c.Nuts.Sizes.FirstOrDefault(n => n.Size == size) is { } nut)
             return (HexArea(nut.Key) - Math.PI / 4 * thread.D * thread.D) * nut.Height * steel;
+        if (c.LockNuts is { } ln && code == CommercialLibrary.Code(ln.Standard) && ln.Sizes.FirstOrDefault(n => n.Size == size) is { } lockNut)
+            return (HexArea(lockNut.Key) - Math.PI / 4 * thread.D * thread.D) * lockNut.Height * steel * 0.9;
         if (code == CommercialLibrary.Code(c.Washers.Standard) && c.Washers.Sizes.FirstOrDefault(w => w.Size == size) is { } w)
             return Math.PI / 4 * (w.Outer * w.Outer - w.Inner * w.Inner) * w.Thickness * steel;
         var series = c.Bolts.FirstOrDefault(s => CommercialLibrary.Code(s.Standard) == code);
         if (series?.Sizes.FirstOrDefault(s => s.Size == size) is not { } bolt || parts[1].Split('x').Length < 2) return null;
         double length = double.Parse(parts[1].Split('x')[1], CultureInfo.InvariantCulture);
-        double head = series.Head == BoltHead.Hex ? HexArea(bolt.Key) : Math.PI / 4 * Math.Pow(bolt.HeadDiameter ?? bolt.Key, 2);
+        double head = series.Head switch
+        {
+            BoltHead.Hex => HexArea(bolt.Key),
+            BoltHead.SetScrew => 0,
+            _ => Math.PI / 4 * Math.Pow(bolt.HeadDiameter ?? bolt.Key, 2),
+        };
         return (head * bolt.HeadHeight + Math.PI / 4 * thread.D * thread.D * length) * steel;
     }
 
@@ -143,13 +153,17 @@ public static class MechanicsBom
         ArgumentNullException.ThrowIfNull(id);
         if (c.Bearings.Any(b => b.Designation == id)) return $"Rodamiento rígido de bolas {id}";
         if (c.Magnets.Discs.FirstOrDefault(d => d.Designation == id) is { } m) return string.Create(Es, $"Imán de neodimio Ø {m.Diameter:0} × {m.Height:0} {m.Grade} ({id})");
+        if (c.Items.FirstOrDefault(i => i.Id == id) is { } item) return item.Name;
+        if (c.Standoffs?.Sizes.FirstOrDefault(s => s.Designation == id) is { } so)
+            return string.Create(Es, $"Separador hexagonal de latón {so.Size} × {so.Length:0}, {(so.Male ? "macho-hembra" : "hembra-hembra")}");
         var parts = id.Split('-');
         if (parts.Length < 2) return id;
         string code = parts[0], size = parts[1];
         if (code == CommercialLibrary.Code(c.Nuts.Standard)) return $"Tuerca {c.Nuts.Standard} {size}";
         if (code == CommercialLibrary.Code(c.Washers.Standard)) return $"Arandela {c.Washers.Standard} {size}";
+        if (c.LockNuts is { } ln && code == CommercialLibrary.Code(ln.Standard)) return $"Tuerca autoblocante {ln.Standard} {size}";
         if (c.Bolts.FirstOrDefault(s => CommercialLibrary.Code(s.Standard) == code) is { } series)
-            return $"Tornillo {series.Standard} {size.Replace("x", " × ", StringComparison.Ordinal)}, {series.MaterialId.Replace("acero-", "", StringComparison.Ordinal)}";
+            return $"{(series.Head == BoltHead.SetScrew ? "Prisionero" : "Tornillo")} {series.Standard} {size.Replace("x", " × ", StringComparison.Ordinal)}, {series.MaterialId.Replace("acero-", "", StringComparison.Ordinal)}";
         return id;
     }
 
