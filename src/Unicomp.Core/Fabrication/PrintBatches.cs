@@ -8,7 +8,8 @@ namespace Unicomp.Core.Fabrication;
 public sealed record BedItem(string Name, string PartId, PartMesh Mesh, double X, double Y, double W, double H, bool Rotated);
 
 /// <summary>
-/// Una tanda: una cama llena de piezas del mismo material y los mismos parámetros de impresión (y del mismo grupo), con la matriz de
+/// Una tanda: una cama llena de piezas del mismo material y del mismo grupo (Print es el de la primera; cada objeto lleva el suyo en el
+/// laminador, como en exportar.py), con la matriz de
 /// cada objeto para el 3MF (girada 90° si hace falta y centrada en la cama).
 /// </summary>
 public sealed record PrintBatch(string Name, string MaterialId, PrintSettings Print, IReadOnlyList<BedItem> Items, double OffsetX, double OffsetY)
@@ -36,7 +37,8 @@ public static class PrintBatches
         double width = printer.BedWidth - 2 * printer.Margin, depth = printer.BedDepth - 2 * printer.Margin;
         var batches = new List<PrintBatch>();
         var printed = model.Parts.Where(p => p.Kind == PartKind.Imported && p.Process == Mechanics.Process.Fdm && model.MeshOf(p) is not null);
-        foreach (var g in printed.GroupBy(p => (p.MaterialId ?? "", p.Group, Key(p.Print))).OrderBy(g => g.Key.Item2, StringComparer.Ordinal).ThenBy(g => g.Key.Item1, StringComparer.Ordinal))
+        // Una tanda por material y grupo (como las de exportar.py: el laminador lleva los parámetros de cada objeto).
+        foreach (var g in printed.GroupBy(p => (p.MaterialId ?? "", p.Group)).OrderBy(g => g.Key.Item2, StringComparer.Ordinal).ThenBy(g => g.Key.Item1, StringComparer.Ordinal))
         {
             var meshes = g.ToDictionary(p => p.Id, p => Fdm.OnBed(model.MeshOf(p)!, p.Print));
             var names = g.ToDictionary(p => p.Id, p => p.Name);
@@ -50,6 +52,7 @@ public static class PrintBatches
                 if (placed is null) throw new NestingException(rects[0].Part, $"{rects[0].Part} no cabe solo en la cama de la {printer.Name}.");
                 double dx = (width - placed.Max(p => p.X + p.W)) / 2, dy = (depth - placed.Max(p => p.Y + p.H)) / 2;
                 string label = g.Key.Item2.Length > 0 ? g.Key.Item2 : g.Key.Item1;
+                if (batches.Any(b => b.Name == $"{Slug(label)}-{n}")) label += " " + g.Key.Item1;
                 batches.Add(new PrintBatch(string.Create(CultureInfo.InvariantCulture, $"{Slug(label)}-{n++}"), g.Key.Item1, g.First().Print!,
                     [.. placed.Select(p => new BedItem(names[p.Part] + p.Name[p.Part.Length..], p.Part, meshes[p.Part], p.X, p.Y, p.W, p.H, p.Rotated))], dx, dy));
                 var used = placed.Select(p => p.Name).ToHashSet(StringComparer.Ordinal);
@@ -59,8 +62,6 @@ public static class PrintBatches
 
         return batches;
     }
-
-    private static string Key(PrintSettings? p) => p is null ? "" : string.Create(CultureInfo.InvariantCulture, $"{p.LayerHeight}/{p.Perimeters}/{p.Infill}");
 
     /// <summary>«Carro: chasis» → «carro-chasis» (nombre de archivo).</summary>
     public static string Slug(string text)

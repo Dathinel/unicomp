@@ -63,6 +63,10 @@ public static class MechanicsBom
                 lines.Add(new MechBomLine("Piezas importadas", p.Name, p.Quantity, p.Notes, mat is null ? null : Math.Abs(mesh.Volume) * mat.Density * 1e-6 * p.Quantity));
         }
 
+        // Ferretería y consumibles sin tabla (bridas, cinta PTFE, espuma…): cantidad y nota tal cual.
+        foreach (var p in model.Parts.Where(p => p.Kind == PartKind.Commercial && p.DefinitionId is null))
+            lines.Add(new MechBomLine("Ferretería y consumibles", p.Name, p.Quantity, p.Notes, null));
+
         foreach (var p in model.Parts.Where(p => p.Process == Process.Bought && p.Kind == PartKind.Sheet))
             lines.Add(new MechBomLine("Objetos de uso", p.Name, p.Quantity, p.Notes, null));
         return lines;

@@ -63,7 +63,9 @@ public sealed partial class StrengthChecks
         var cut = MeshSection.Cut(mesh, axis, Param(c, "sectionAt", part), PoseMatrix(part.Pose));
         if (cut.A <= 0) throw new KeyNotFoundException($"el corte de {part.Name} en {Text(c, "sectionAxis", "x")} = {Param(c, "sectionAt", part):0.#} no la atraviesa.");
         if (part.Process == Process.Fdm && Param(c, "solid", part, 0) == 0) cut = cut.Printed(part.Print);
-        var (i, cc) = Bending(cut, axis, MeshSection.Axis(Text(c, "bend", "y")));
+        // Sin «bend», la flexión vertical (y); en una pieza vertical (corte en y), la de menor I (el pandeo va por ahí).
+        var (i, cc) = c.Params.ContainsKey("bend") || axis != 1 ? Bending(cut, axis, MeshSection.Axis(Text(c, "bend", "y")))
+            : cut.Iu <= cut.Iv ? (cut.Iu, cut.Cv) : (cut.Iv, cut.Cu);
         return new SectionProperties(cut.A, i, i / cc, cut.Iu + cut.Iv, cc);
     }
 
@@ -303,8 +305,8 @@ public sealed partial class StrengthChecks
             }
 
             var vars = Variables(model, housing);
-            double seat = j.Params?.GetValueOrDefault("seat") is { } s ? s.Eval(vars) : b.Outer;
-            double? shaft = j.Params?.GetValueOrDefault("shaft") is { } sh ? sh.Eval(vars) : null;
+            double seat = j.Params is { } ps && ps.TryGetValue("seat", out var s) ? s.Eval(vars) : b.Outer;
+            double? shaft = j.Params is { } pp && pp.TryGetValue("shaft", out var sh) ? sh.Eval(vars) : null;
             double outer = seat - b.Outer, inner = shaft is { } e ? b.Bore - e : 0;
             bool ok = outer >= SeatMin - 1e-9 && outer <= SeatMax + 1e-9 && inner >= ShaftMin - 1e-9 && inner <= ShaftMax + 1e-9;
             string why = ok ? string.Create(Es, $"{b.Designation} ({b.Bore:0.#} × {b.Outer:0.#} × {b.Width:0.#}) en Ø {seat:0.##}{(shaft is { } x ? string.Create(Es, $", eje Ø {x:0.##}") : "")}")
