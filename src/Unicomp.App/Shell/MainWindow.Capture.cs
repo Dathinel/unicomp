@@ -34,7 +34,7 @@ internal sealed partial class MainWindow
         var clock = System.Diagnostics.Stopwatch.StartNew();
         // Si el 3D no llega a arrancar (o algo se cuelga), el proceso no se queda vivo esperando a nadie.
         _captureWatchdog = new Timer(_ => FailCapture(options, $"La captura no terminó en {CaptureTimeoutMs / 1000} s."), null, CaptureTimeoutMs, Timeout.Infinite);
-        Canvas.Assembly.Failed += ex => FailCapture(options, ex.ToString());
+        Canvas.Assembly.Failed += ex => FailCapture(options, CaptureRun.Reason(ex));
         Canvas.Assembly.Started += () => Capture(options, clock);
     }
 

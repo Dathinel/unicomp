@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.Json;
 using Unicomp.App.Views.Guide.Logic;
 using Unicomp.Core.Catalog;
 using Unicomp.Core.Circuit;
@@ -196,6 +197,18 @@ public static class CaptureRun
 
         lines.Add($"ms: {milliseconds.ToString(CultureInfo.InvariantCulture)}");
         return string.Join("\n", lines) + "\n";
+    }
+
+    /// <summary>
+    /// El motivo de un fallo para resumen.txt. Lo previsible (no existe, no se deja leer, no es una guía, pieza que no está
+    /// en el catálogo) ya trae un mensaje claro y va en una línea; solo lo inesperado lleva el tipo y la pila.
+    /// </summary>
+    public static string Reason(Exception ex)
+    {
+        ArgumentNullException.ThrowIfNull(ex);
+        return ex is IOException or UnauthorizedAccessException or InvalidDataException or JsonException or FormatException or KeyNotFoundException
+            ? ex.Message
+            : ex.ToString();
     }
 
     /// <summary>

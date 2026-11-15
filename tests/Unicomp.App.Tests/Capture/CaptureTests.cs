@@ -198,10 +198,16 @@ public sealed class CaptureTests
     public void What_cannot_be_opened_throws_and_the_reason_reaches_the_summary()
     {
         using var dir = new TempDirectory();
-        Assert.Throws<FileNotFoundException>(() => CaptureRun.Open(NewSession(), new CaptureOptions(dir.File("no-esta.unicomp"), dir.Path)));
+        var missing = Assert.Throws<FileNotFoundException>(() => CaptureRun.Open(NewSession(), new CaptureOptions(dir.File("no-esta.unicomp"), dir.Path)));
         string broken = dir.File("rota.json");
         File.WriteAllText(broken, "{ esto no es una guía");
-        Assert.ThrowsAny<System.Text.Json.JsonException>(() => CaptureRun.Open(NewSession(), new CaptureOptions(broken, dir.Path)));
+        var unreadable = Assert.ThrowsAny<System.Text.Json.JsonException>(() => CaptureRun.Open(NewSession(), new CaptureOptions(broken, dir.Path)));
+
+        // Lo previsible deja su mensaje en una línea; solo lo inesperado lleva el tipo y la pila.
+        Assert.Equal($"No existe {dir.File("no-esta.unicomp")}.", CaptureRun.Reason(missing));
+        Assert.DoesNotContain("JsonException", CaptureRun.Reason(unreadable), StringComparison.Ordinal);
+        Assert.DoesNotContain('\n', CaptureRun.Reason(unreadable));
+        Assert.StartsWith("System.InvalidOperationException: algo raro", CaptureRun.Reason(new InvalidOperationException("algo raro")), StringComparison.Ordinal);
 
         string output = dir.File("salida nueva");
         CaptureRun.WriteFailure(output, "No existe el montaje.");
