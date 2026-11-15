@@ -4,6 +4,14 @@
 
 Una entrada por tarea: qué cambia para quien usa la app y la evidencia. El detalle de clases está en el historial de git y el diseño en `docs/diseno.md`.
 
+### Kernel del CAD: OCCT 8.0.1 y Manifold 3.5.5 (15-nov, rama `cad/c0-kernel`, ronda C0 de `docs/diseno-cad.md`)
+
+- `build\compilar-occt.ps1` baja OCCT 8.0.1 y Manifold 3.5.5 de sus etiquetas oficiales (SHA-256 fijado), los compila con MSVC en `.entorno` (6 hilos) y compila el envoltorio propio `native\unicomp_occt` (`unicomp_occt.dll`, API en C de 27 funciones con códigos de error). Las DLL, sus licencias y el runtime de C++ quedan en `native\bin` y la publicación las lleva a `dist\Unicomp\occt` y `dist\Unicomp\manifold`.
+- Core: `ISolidKernel` y `OcctKernel` (`LibraryImport`, `SafeHandle` por forma, sin reflexión): caja, cilindro, esfera, perfil poligonal, booleanas, extrusión, revolución, redondeo, chaflán, vaciado, traslación, copia, conteo y cajas de subformas, validez, propiedades de masa, teselación para el visor y STEP AP214/AP242. `MeshSolid` sobre `manifoldc` (unir, restar, intersecar, reparar) y `StlReader`.
+- Contención: excepciones de OCCT, accesos indebidos y falta de memoria vuelven como `KernelException` con mensaje en español; los valores no finitos o fuera de ±10 km se rechazan antes de llegar a OCCT (una extrusión con dirección NaN desbordaba la pila y tumbaba el proceso).
+- Autoprueba: línea `kernel:` en `dist\autoprueba.txt` (cubo con redondeo, STEP de ida y vuelta, booleana cronometrada y unión de Manifold desde el exe AOT).
+- Evidencia: 17 pruebas nuevas en `tests\Unicomp.Core.Tests\Cad` (cubo con redondeo 997,854 mm³, caja con agujero y redondeos contra el cálculo a mano de volumen, masa, centro, área e inercia, STEP de ida y vuelta, 1000 entradas dañadas, 8 hilos con 10 000 operaciones, dos STL de las monedas estancos tras unir y restar); `dist\Unicomp` 122,8 MB; cifras en `docs/experimentos.md` §11; licencias en `LICENCIAS.md` y `docs/legal.md`.
+
 ### Guías versión 2 y la guía de la estación (15-nov, rama `estacion/guias`)
 
 - `guia.json` versión 2 (la 1 sigue valiendo): `value` (una de 10k ya no cumple donde va 5,6k), `endHole` (separación de patas), `table` (pieza suelta en la mesa, mm), huecos en Connect y Measure, etapas (`stage`) con su Check, `optional`, y los pasos `Measure` (multímetro u osciloscopio, esperado ± tolerancia, la lectura se anota sola), `Set` (estímulo, cursor, interruptor o señal) e `Info`. Dos piezas iguales ya no cruzan referencias (`GuideV2Tests`).

@@ -28,12 +28,27 @@ Lo que **sí hay que revisar pieza a pieza antes de publicar** es la serigrafía
 
 ## Compatibilidad con la GPLv3
 
-Todo lo que se redistribuye en `dist\` es MIT salvo el Windows App SDK:
+Todo lo que se redistribuye en `dist\` es MIT, Apache-2.0, BSL-1.0 o LGPL 2.1 con excepción, salvo el Windows App SDK:
 
 - **MIT** (compatible con la GPLv3 sin discusión): el runtime de .NET, el compilador Native AOT y `TerraFX.Interop.Windows`.
+- **Apache-2.0 y BSL-1.0** (compatibles con la GPLv3): Manifold 3.5.5 y Clipper2, en `dist\Unicomp\manifold\`.
+- **Open CASCADE 8.0.1, LGPL-2.1 con la excepción OCCT 1.0**: ver la sección siguiente.
 - **Windows App SDK 2.3.x** (las 31 DLL de `Microsoft.UI.*`, `MRM.dll`, `CoreMessagingXP.dll`…): se distribuye bajo **términos propios de Microsoft**, que no son una licencia libre. Distribuir un programa GPLv3 junto a binarios no libres se sostiene por la excepción de «System Libraries» de la GPLv3 §1 (componentes que vienen con el sistema operativo o con el entorno de ejecución estándar) o por un permiso adicional del titular. **Este es el punto que un abogado debería confirmar antes de publicar binarios**, igual que en Rodaje. No afecta a publicar el código fuente.
 - **Blender** es GPL-2.0-or-later, pero es una herramienta externa: ni se distribuye ni se enlaza, y la licencia de Blender no alcanza a los modelos que produce.
 - Las dependencias de prueba (xUnit, CsCheck, coverlet) son Apache-2.0 o MIT y **no salen del equipo**.
+
+## El kernel del CAD: Open CASCADE (LGPL 2.1 con excepción)
+
+El CAD (D-014, `docs/diseno-cad.md` §2.3) usa Open CASCADE Technology 8.0.1, compilado desde la etiqueta oficial `V8_0_1` de `github.com/Open-Cascade-SAS/OCCT` por `build\compilar-occt.ps1` (zip con SHA-256 fijado). Su licencia es la **GNU LGPL 2.1** más la **excepción OCCT 1.0** (`LICENSE_LGPL_21.txt` y `OCCT_LGPL_EXCEPTION.txt` en la raíz de la fuente, leídos el 15-nov). La LGPL 2.1 permite que la use un programa GPLv3: su §3 deja pasar el código a la GPL y un «work that uses the Library» enlazado dinámicamente puede llevar la licencia que quiera su autor.
+
+Cómo la cumple Unicomp:
+
+1. **Enlace dinámico y reemplazable.** Las 27 DLL de OCCT van sin modificar en `dist\Unicomp\occt\`, separadas del exe, y `unicomp_occt.dll` las carga por su nombre. Quien quiera puede compilar otra OCCT 8.0.x compatible y sustituirlas (LGPL §6 b). Unicomp no parchea OCCT: si algún día hiciera falta, el parche iría en el repositorio y en la fuente publicada.
+2. **Material de cabeceras.** `unicomp_occt.dll` es código propio (GPL-3.0-only) que incluye plantillas e inlines de las cabeceras de OCCT. La excepción OCCT 1.0 permite distribuir ese código objeto con la licencia que se elija, a condición de un **aviso destacado** en la documentación de que el programa usa Open CASCADE Technology.
+3. **Aviso.** `LICENCIAS.md`, este archivo y la ventana «Acerca de» (pendiente: ronda C9) dicen que Unicomp usa Open CASCADE Technology 8.0.1 bajo la LGPL 2.1 con la excepción OCCT. Junto al exe van los dos textos, `dist\Unicomp\occt\LICENSE_LGPL_21.txt` y `OCCT_LGPL_EXCEPTION.txt`, más `dist\Unicomp\manifold\LICENSE-manifold.txt`: `build\compilar-occt.ps1` los deja en `native\bin` con las DLL y la publicación los copia.
+4. **Fuente disponible.** Cada release adjunta el zip exacto de la fuente de OCCT que se compiló (el mismo SHA-256 del script), `build\compilar-occt.ps1` y `native\unicomp_occt`, igual que hace Rodaje con `rodaje-codificadores-gpl`. Como el código de Unicomp también es libre, la fuente completa queda disponible de todas formas; el zip de OCCT se adjunta para no depender de que GitHub lo siga sirviendo (LGPL §6: ofrecer la fuente durante al menos tres años).
+
+Manifold (Apache-2.0) y Clipper2 (BSL-1.0) solo piden conservar sus avisos y la licencia junto a los binarios. No hay archivo `NOTICE` en Manifold 3.5.5.
 
 ## Código compartido con Rodaje
 
@@ -60,6 +75,7 @@ Antes de publicar hay que comprobar que ningún informe de fallo ni ninguna capt
 - [ ] Decidir si la biblioteca 3D se publica dentro del repositorio o como release aparte (hoy `dist\biblioteca` no se versiona: se regenera con `build\exportar-biblioteca.py`).
 - [ ] Poner el aviso CC BY 4.0 **dentro** de la entrega de la biblioteca (un `LICENSE` junto a los GLB), no solo en `LICENCIAS.md`.
 - [ ] Confirmar con un abogado la convivencia de la GPLv3 con los términos del Windows App SDK antes de publicar **binarios** (publicar el código fuente no depende de esto).
+- [ ] Aviso de Open CASCADE en «Acerca de» (excepción OCCT 1.0) y el zip de la fuente de OCCT 8.0.1 adjunto a cada release (sección del kernel del CAD, arriba).
 - [ ] Acompañar el ejecutable de los avisos MIT del runtime de .NET y de TerraFX, y de los avisos de terceros del runtime.
 - [ ] Comprobar que no se sube ningún `.env`, token, informe de fallo ni ruta personal (`C:\Users\…`, `D:\cosas uni\…`). En las rutas duras del repositorio: `build\exportar-biblioteca.py` apunta a `D:\cosas uni\Modelado 3D` — es la ruta de la máquina del autor y debe quedar documentada como tal o parametrizada.
 - [ ] Si para entonces hay guías o materiales de clase de terceros, verificar su licencia antes de incluirlos (hoy las 4 guías son propias).
