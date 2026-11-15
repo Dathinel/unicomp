@@ -130,12 +130,19 @@ public sealed class LiveSimulation(ComponentCatalog catalog) : IDisposable
     /// <summary>Mueve el cursor del potenciómetro (0..1) en caliente, sin rearmar.</summary>
     public void SetPosition(string reference, double position) => Touch(reference, c => c with { Position = position }, e => { if (e is Potentiometer p) p.Position = position; });
 
-    /// <summary>Cambia en caliente la señal de una fuente (generador de señales): forma, amplitud, offset o frecuencia, sin rearmar ni volver a t = 0.</summary>
+    /// <summary>
+    /// Cambia en caliente la señal de una fuente (generador de señales): forma, amplitud, offset o frecuencia, sin rearmar ni volver a
+    /// t = 0. La onda nueva arranca en el instante del cambio (un archivo se reproduce desde ahí y una periódica empieza su ciclo); el
+    /// circuito guardado conserva la señal tal cual para el próximo rearmado.
+    /// </summary>
     public void SetSignal(string reference, SignalSpec signal)
     {
         ArgumentNullException.ThrowIfNull(signal);
-        var waveform = signal.ToWaveform();
-        Touch(reference, c => c with { Signal = signal }, e => { if (e is VoltageSource v) v.Waveform = waveform; });
+        lock (_gate)
+        {
+            var waveform = (signal with { Delay = signal.Delay + (_sim?.Simulator.Time ?? 0) }).ToWaveform();
+            Touch(reference, c => c with { Signal = signal }, e => { if (e is VoltageSource v) v.Waveform = waveform; });
+        }
     }
 
     private void Touch(string reference, Func<ComponentInstance, ComponentInstance> change, Action<Element> live)

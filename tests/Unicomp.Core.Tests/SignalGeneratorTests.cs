@@ -131,6 +131,26 @@ public class SignalGeneratorTests
     }
 
     [Fact]
+    public void La_senal_cambiada_en_caliente_arranca_en_el_instante_del_cambio()
+    {
+        using var live = new LiveSimulation(Catalog);
+        live.Set(Generador(null));
+        live.Advance(1);
+        var pin = new PinRef("R1", "1");
+        // Una tabla de 2 ms puesta con la simulación en t = 1 s se reproduce desde ahí: no se queda clavada en su último valor.
+        live.SetSignal("V1", new SignalSpec(SignalShape.File, Table: "0 1\n1e-3 3\n2e-3 2\n"));
+        Assert.Equal(3, live.Advance(0.001).Voltage(pin)!.Value, 6);
+        Assert.Equal(2, live.Advance(0.005).Voltage(pin)!.Value, 6);
+        // Un seno empieza su ciclo en el cambio: a un cuarto de periodo está en la cresta, sea cual sea el tiempo que lleve la simulación.
+        var sine = new SignalSpec(SignalShape.Sine, 1, 0, 55.5);
+        live.SetSignal("V1", sine);
+        Assert.Equal(1, live.Advance(0.0045).Voltage(pin)!.Value, 3);
+        // El circuito guardado conserva la señal tal cual: tras Reiniciar vuelve a empezar en t = 0.
+        live.Reset();
+        Assert.Equal(1, live.Advance(0.0045).Voltage(pin)!.Value, 3);
+    }
+
+    [Fact]
     public void Cambiar_la_senal_en_caliente_no_rearma_ni_vuelve_a_cero()
     {
         using var live = new LiveSimulation(Catalog);
