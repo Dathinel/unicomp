@@ -21,6 +21,9 @@ internal sealed class OccupancyGrid
     private readonly int[] _nets;
     // Red a la que se reserva cada punto (el pasillo por el que sale un pin): a las demás les cuesta pasar.
     private readonly int[] _reserved;
+    // Tablas de la búsqueda, del tamaño de la rejilla por cuatro direcciones: se reservan una vez y sirven para todos los cables (antes, dos por búsqueda: 16 MB por reordenado de la estación).
+    private int[]? _best, _previous;
+    private readonly PriorityQueue<int, int> _queue = new();
 
     /// <summary>Cubre los símbolos (caja, ancla de la etiqueta) con su margen y los puntos dados, con dos unidades de holgura para poder rodear por fuera.</summary>
     public OccupancyGrid(IReadOnlyList<((Point2 Min, Point2 Max) Bounds, Point2 Label)> symbols, IEnumerable<Point2> points, float margin)
@@ -127,13 +130,15 @@ internal sealed class OccupancyGrid
         var (gx, gy) = Cell(to);
         if (!Inside(sx, sy) || !Inside(gx, gy)) return null;
         var states = _cells.Length * 4;
-        var best = new int[states];
-        var previous = new int[states];
+        var best = _best ??= new int[states];
+        var previous = _previous ??= new int[states];
         Array.Fill(best, int.MaxValue);
-        var queue = new PriorityQueue<int, int>();
+        var queue = _queue;
+        queue.Clear();
         for (var d = 0; d < 4; d++)
         {
             best[Index(sx, sy) * 4 + d] = 0;
+            previous[Index(sx, sy) * 4 + d] = 0;
             queue.Enqueue(Index(sx, sy) * 4 + d, 0);
         }
         while (queue.TryDequeue(out var state, out var cost))
