@@ -32,7 +32,8 @@ public static class MeasurementsCsv
         return sb.ToString();
     }
 
-    /// <summary>Símbolo de la función; en medidas anotadas antes de guardarla se deduce de la magnitud que trae.</summary>
+    /// <summary>Símbolo de la función; en medidas anotadas antes de guardarla se deduce de la magnitud que trae o, si no trae
+    /// ninguna (V~, Hz y continuidad solo guardaban la pantalla), de la unidad con que acaba lo mostrado.</summary>
     private static string Symbol(NotedMeasurement m) => m.Function switch
     {
         MeterFunction.VoltsDc => "V⎓",
@@ -41,8 +42,11 @@ public static class MeasurementsCsv
         MeterFunction.Ohms => "Ω",
         MeterFunction.Continuity => "•))",
         MeterFunction.Frequency => "Hz",
-        _ => m.Reading.Volts is not null ? "V⎓" : m.Reading.Amps is not null ? "A" : m.Reading.Ohms is not null ? "Ω" : "",
+        _ => m.Reading.Volts is not null ? "V⎓" : m.Reading.Amps is not null ? "A" : m.Reading.Ohms is not null ? "Ω" : UnitOf(m.Shown),
     };
+
+    private static string UnitOf(string? shown) =>
+        shown is null ? "" : shown.EndsWith("Hz", StringComparison.Ordinal) ? "Hz" : shown.EndsWith('V') ? "V~" : shown.EndsWith('Ω') ? "•))" : "";
 
     /// <summary>Campo de un CSV con «;» (RFC 4180): entre comillas si trae separador, comillas o salto de línea.</summary>
     internal static string Field(string text) =>

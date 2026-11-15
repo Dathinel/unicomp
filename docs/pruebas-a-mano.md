@@ -186,7 +186,7 @@ Montaje de partida: el de la estación (o el de `autoprueba-osciloscopio.png`: N
 86. **Exportar.** Archivo › Exportar lista PNG del montaje…, SVG del esquema…, Materiales CSV…, Copiar materiales como tabla, Medidas CSV… y Osciloscopio CSV…. Las exportaciones recuerdan su carpeta, distinta de la de abrir y guardar, la de guías y la de informes.
 87. **PNG.** Al exportar pregunta tamaño (pantalla o doble) y fondo (el del lienzo o transparente); el transparente se comprueba pegándolo sobre un fondo de color en Word o PowerPoint. En cenital (`7`) es la captura para el informe. `autoprueba-alfa.png`.
 88. **SVG.** Ábrelo en el navegador y compáralo con lo que ves en Esquema, giros y volteos incluidos; no lleva rectángulo de fondo: sobre una página oscura se ve sin caja. `autoprueba.svg`.
-89. **Medidas CSV.** Con medidas anotadas, exporta etiqueta, puntas +/−, lectura y hora por fila.
+89. **Medidas CSV.** Con medidas anotadas, exporta por fila etiqueta, puntas +/−, voltios, amperios, ohmios y hora, y al final la función (V⎓, V~, A, Ω, •)), Hz), lo que mostraba la pantalla y lo esperado por la guía. Anota una en V~ y otra en Hz: la columna Función dice V~ y Hz y Mostrado trae su lectura.
 90. **Copiar la imagen.** Ctrl+C con la vista 3D enfocada y pegar en Paint o en Word: aparece la imagen del montaje con fondo transparente (en Paint, blanco).
 
 ## 4. Ventana y ajustes

@@ -188,7 +188,7 @@ def exportar_coleccion(comp, nombre_col, categoria, ajustes, electrico):
     if valor is None and modelo in ("Resistor", "Capacitor", "Inductor"):
         valor = valor_del_id(nombre_col)
         if valor is None: print("  SIN VALOR", nombre_col)
-    entrada = {"id": nombre_col, "name": nombre_col.replace("_", " "), "category": categoria,
+    entrada = {"id": nombre_col, "name": el.get("name", nombre_col.replace("_", " ")), "category": categoria,
                "referencePrefix": el.get("prefix", PREFIJO.get(modelo, "U")), "pins": pines,
                "electrical": {"model": modelo, "value": valor or 0, "maxVoltage": el.get("maxVoltage", 0),
                               "maxCurrent": el.get("maxCurrent", 0), "polarized": el.get("polarized", False),
@@ -196,7 +196,7 @@ def exportar_coleccion(comp, nombre_col, categoria, ajustes, electrico):
                "symbol": {"kind": el.get("symbol", SIMBOLO.get(modelo, "Ic" if modelo == "None" else "Module"))},
                "footprint": el["footprint"] if "footprint" in el else huella(pines, nombre_col),
                "file": f"{categoria}/{nombre_col}.glb", "description": con_nota(el.get("description", descripcion), el.get("note")),
-               "inferred": bool(re.search(r"\[[^\]]*inferid", descripcion + " " + str(el.get("note") or ""), re.I)),
+               "inferred": bool(re.search(r"\[[^\]]*inferid", descripcion, re.I)),
                "sizeMm": plano(cc.get("medidas_mm")) or [0, 0, 0], "minMm": plano(cc.get("min_mm")) or [0, 0, 0],
                "anchors": [{"name": a["nombre"], "position": vec(a["pos"])} for a in anclas],
                "pivots": [{"name": a["nombre"], "position": vec(a["pos"])} for a in pivotes],

@@ -102,7 +102,7 @@ public class SerializationTests
     {
         var views = new CircuitViews(TestCatalog.Create());
         var r = views.AddComponent("resistencia_330", anchor3D: new Hole("c", 10));
-        var noted = new NotedMeasurement(Terminal.Of(new PinRef(r, "1")), Terminal.Of(new Hole("a", 24)), new Measurement(null, 0.0102, null), "I por R1", new DateTime(2026, 11, 1, 10, 30, 15, 123));
+        var noted = new NotedMeasurement(Terminal.Of(new PinRef(r, "1")), Terminal.Of(new Hole("a", 24)), new Measurement(null, 0.0102, null), "I por R1", new DateTime(2026, 11, 1, 10, 30, 15, 123), "10,20 mA", "10 mA", MeterFunction.Amps);
         views.AddMeasurement(noted);
 
         using var file = new MemoryStream();
@@ -117,6 +117,9 @@ public class SerializationTests
         var back = Assert.Single(old.Measurements);
         Assert.Null(back.Time);
         Assert.Equal("I por R1", back.Note);
+        // Una medida anterior a la función se lee con Function null (el CSV la deduce).
+        Assert.Contains("\"function\": \"Amps\"", json, StringComparison.Ordinal);
+        Assert.Null(Assert.Single(AssemblyJson.Read(System.Text.RegularExpressions.Regex.Replace(json, ",\\s*\"function\": \"[^\"]*\"", "")).Measurements).Function);
     }
 
     [Fact]

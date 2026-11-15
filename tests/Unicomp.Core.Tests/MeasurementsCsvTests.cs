@@ -53,6 +53,23 @@ public class MeasurementsCsvTests
         Assert.Equal(["salida", "U1.OUT", "U1.GND", "", "", "", "2026-01-15 10:30:00", "Hz", "113,7 Hz", "100 Hz"], fields);
     }
 
+    [Theory]
+    [InlineData("113,7 Hz", "Hz")]
+    [InlineData("1,414 V", "V~")]
+    [InlineData("12,30 mV", "V~")]
+    [InlineData("0,000 Ω", "•))")]
+    [InlineData("—", "")]
+    public void Write_Medida_Antigua_Sin_Magnitud_Deduce_La_Funcion_De_Lo_Mostrado(string shown, string function)
+    {
+        // Antes de guardar la función, V~, Hz y continuidad se anotaban solo con la pantalla.
+        var old = new NotedMeasurement(Terminal.Of(new Hole("a", 1)), Terminal.Of(new Hole("a", 2)), new Measurement(null, null, null), "", null, shown);
+
+        string[] fields = MeasurementsCsv.Write([old]).Split('\n', StringSplitOptions.RemoveEmptyEntries)[1].TrimEnd('\r').Split(';');
+
+        Assert.Equal(function, fields[7]);
+        Assert.Equal(shown, fields[8]);
+    }
+
     [Fact]
     public void Write_Etiqueta_Con_Punto_Y_Coma_Se_Escapa()
     {
