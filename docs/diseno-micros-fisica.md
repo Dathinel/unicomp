@@ -788,3 +788,8 @@ Todo lo demás se decide con la opción recomendada de cada apartado (lenguaje, 
 - [F27] `MFCreateVirtualCamera` (Windows 11, compilación 22000; fuente de medios COM; sesión y usuario actual sin administrador): https://learn.microsoft.com/en-us/windows/win32/api/mfvirtualcamera/nf-mfvirtualcamera-mfcreatevirtualcamera
 - Medido en la máquina de Daniel (15-nov): `arduino-cli` 1.6.0 dentro del Arduino IDE; núcleo esp32 3.3.12; tamaños de `esp-x32` (1,4 GB), `esp-rv32` (2,4 GB), `esp32-libs` (179 MB), de `arduino-cli.exe` (40 MB), `arduino-language-server.exe` (18 MB), `clangd.exe` (27 MB); Blender 5.1 en `C:\Program Files\Blender Foundation`; Ryzen 7 7435HS (8 núcleos, 16 hilos), 24 GB.
 - Unicomp: `experimentos.md` §10 (11 µs por paso de la estación), `Editor/LiveSimulation.cs` (tramos de 50 ms, paso de 100 µs), `Simulation/Micro.cs`, `modelos.md`, `inventario-monedas.md`, `inventario-monitor-estres.md`. Rodaje: `docs/protocolo-modulos.md`, `docs/formato-paquete.md`.
+
+## Respuestas de Daniel (15-nov-2026)
+
+1. Orden de placas después del ESP32: **Uno y Nano, luego Pico, luego STM32** (la opción recomendada).
+2. Módulo del ESP32: **fuera del instalador, descargable**, porque la app está creciendo en peso. Cuando esté hecho, Daniel decide si queda integrado o como descarga opcional.
