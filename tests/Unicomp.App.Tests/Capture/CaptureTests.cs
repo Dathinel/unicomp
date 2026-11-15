@@ -59,6 +59,16 @@ public sealed class CaptureTests
     }
 
     [Theory]
+    [InlineData("10,120", 10f, 89f, "0", 0)]
+    [InlineData("-370,-120", -370f, -89f, "60", 60)]
+    public void Parse_clamps_the_elevation_and_takes_the_limits_of_the_simulated_time(string view, float azimuth, float elevation, string seconds, double simulated)
+    {
+        var options = CaptureOptions.Parse(["--capturar", "guia.json", "salida", "--vista", view, "--simular", seconds], out string? error);
+        Assert.Null(error);
+        Assert.Equal((azimuth, elevation, simulated), (options!.Azimuth, options.Elevation, options.Seconds));
+    }
+
+    [Theory]
     [InlineData(false, "--capturar", "montaje.unicomp")]
     [InlineData(false, "--capturar,montaje.unicomp,salida")]
     [InlineData(false, "--capturar", "montaje.unicomp", "--vista", "1,2")]
@@ -140,12 +150,20 @@ public sealed class CaptureTests
         Assert.Contains("\nerrores_al_abrir: ninguno\n", summary, StringComparison.Ordinal);
         Assert.Contains("\nguia: «LED básico», paso 7 de 7, completa sí\n", summary, StringComparison.Ordinal);
         Assert.Contains("\nredes: 3 que unen dos o más piezas; 5 pines sin conectar\n", summary, StringComparison.Ordinal);
+        Assert.Contains("\navisos: 0 (0 errores)\n", summary, StringComparison.Ordinal);
+        Assert.DoesNotContain("\nacercar:", summary, StringComparison.Ordinal);
         Assert.StartsWith("resultado: con problemas\n", CaptureRun.Summary(session, options, snapshot, "se quitó 1 pieza", null, 12), StringComparison.Ordinal);
 
         // Sin converger las cifras no valen (matriz singular: todo a cero): no es una captura correcta.
         var diverged = snapshot with { Converged = false };
         Assert.StartsWith("resultado: con problemas\n", CaptureRun.Summary(session, options, diverged, null, null, 12), StringComparison.Ordinal);
         Assert.Equal((true, false, false, false), (CaptureRun.Clean(snapshot, null, null), CaptureRun.Clean(diverged, null, null), CaptureRun.Clean(snapshot, "x", null), CaptureRun.Clean(snapshot, null, "x")));
+
+        var zoomed = options with { ZoomTo = "D1" };
+        Assert.Contains("\nacercar: D1\n", CaptureRun.Summary(session, zoomed, snapshot, null, null, 12), StringComparison.Ordinal);
+        string lost = CaptureRun.Summary(session, zoomed, snapshot, null, "«D1» no está en el montaje: se capturó entero.", 12);
+        Assert.StartsWith("resultado: con problemas\n", lost, StringComparison.Ordinal);
+        Assert.Contains("\nacercar: «D1» no está en el montaje: se capturó entero.\n", lost, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -167,6 +185,34 @@ public sealed class CaptureTests
         Assert.Equal(["D1.K", "S1.1", "S1.2", "S1.3", "S1.4", "V1.+V2", "V1.-V1", "V1.-V2", "V1.L", "V1.N", "V1.PE"], measures[at + 1].Split(", ").Order(StringComparer.Ordinal));
         Assert.Equal(["red 0: 0,00 V | V1.-V1 (sin conectar)", "red", "red"], measures.Where(l => l.StartsWith("red ", StringComparison.Ordinal)).Select(l => l.StartsWith("red 0:", StringComparison.Ordinal) ? l : "red"));
         Assert.Contains("\nredes: 2 que unen dos o más piezas; 11 pines sin conectar\n", CaptureRun.Summary(session, options, snapshot, null, null, 12), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_led_without_its_resistor_is_reported_in_the_warnings_and_in_its_line()
+    {
+        using var dir = new TempDirectory();
+        var session = NewSession();
+        var options = new CaptureOptions(WriteGuide(dir, Led, Supply, Wire("V1.+V1", "D1.A"), Wire("D1.K", "V1.-V1")), dir.Path);
+        Assert.Null(CaptureRun.Open(session, options));
+        var snapshot = session.Live.Advance(options.Seconds);
+        var views = session.Views;
+
+        string[] warnings = CaptureRun.Warnings(session.Warnings).Split('\n');
+        Assert.Contains(warnings, l => l.StartsWith("error LED_SIN_RESISTENCIA D1", StringComparison.Ordinal) && l.Contains(": ", StringComparison.Ordinal));
+        string led = Assert.Single(CaptureRun.Measurements(views.Circuit, views.Catalog, snapshot).Split('\n'), l => l.StartsWith("D1 (LED_5mm_Rojo): ", StringComparison.Ordinal));
+        Assert.Contains("LED quemado", led, StringComparison.Ordinal);
+        string summary = CaptureRun.Summary(session, options, snapshot, null, null, 12);
+        Assert.Matches(@"\navisos: [1-9]\d* \([1-9]\d* errores\)\n", summary);
+        Assert.Contains("\npiezas_sin_sitio: ninguna\n", summary, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_guide_that_cannot_be_finished_says_where_it_stopped()
+    {
+        using var dir = new TempDirectory();
+        const string check = """{ "kind": "Check", "text": "sin avisos" }""";
+        string? problem = CaptureRun.Open(NewSession(), new CaptureOptions(WriteGuide(dir, Led, Supply, Wire("V1.+V1", "D1.A"), Wire("D1.K", "V1.-V1"), check, Resistor), dir.Path));
+        Assert.StartsWith("La guía «Prueba» se quedó en el paso 5 de 6 (falta: ", problem, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -192,6 +238,20 @@ public sealed class CaptureTests
         Assert.NotNull(piece);
         Assert.True(piece.Value.Max.X - piece.Value.Min.X < scene.Max.X - scene.Min.X);
         Assert.Null(CaptureRun.BoundsOf(session, "NO_ESTA"));
+
+        // La caja es la de la pieza colocada más el margen a los lados, no hacia arriba.
+        var instance = session.Instances().First(i => i.Reference == reference);
+        var bare = session.Views.Catalog.Get(instance.DefinitionId).Bounds!.Value.Placed(instance.Position, instance.RotationDegrees);
+        Assert.Equal(bare.Max.X - bare.Min.X + 2 * CaptureRun.ZoomMargin, piece.Value.Max.X - piece.Value.Min.X, 5);
+        Assert.Equal(bare.Max.Z - bare.Min.Z + 2 * CaptureRun.ZoomMargin, piece.Value.Max.Z - piece.Value.Min.Z, 5);
+        Assert.Equal(bare.Max.Y - bare.Min.Y, piece.Value.Max.Y - piece.Value.Min.Y, 5);
+
+        // Con un catálogo que ya no trae una de las piezas, el montaje abre sin ella y lo dice.
+        var full = session.Views.Catalog;
+        string dropped = session.Views.Circuit.Components[^1].DefinitionId;
+        var smaller = new EditorSession(full with { Components = [.. full.Components.Where(c => c.Id != dropped)] });
+        Assert.Contains(dropped, CaptureRun.Open(smaller, new CaptureOptions(file, dir.Path)), StringComparison.Ordinal);
+        Assert.Equal(session.Views.Circuit.Components.Count - 1, smaller.Views.Circuit.Components.Count);
     }
 
     [Fact]
