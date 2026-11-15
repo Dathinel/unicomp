@@ -344,17 +344,17 @@ public class CircuitViewsTests
         var views = new CircuitViews(TestCatalog.Create());
         var r1 = views.AddComponent("resistencia_330", anchor3D: new Hole("c", 10));
         var r2 = views.AddComponent("resistencia_330", anchor3D: new Hole("h", 30));
-        var r3 = views.AddComponent("resistencia_330", anchor3D: new Hole("j", 30));
         var wire = views.Connect(P(r1, "2"), P(r2, "1"));
         Assert.Equal(wire.Id, Assert.Single(views.Layout.Wires).CircuitWireId);
 
-        // R3 comparte la tira con R2.1: al moverla el cable sigue a su pata y deja de unir R1 con R2.
-        views.Place3D(r3, new Hole("j", 50));
+        // Quitar del 3D la pieza de un extremo deja el cable sin conexión que realizar: se queda como tendido a mano.
+        views.Layout.Remove(r2);
+        views.Circuit.Components.RemoveAll(c => c.Reference == r2);
+        views.Connect3D(Terminal.Of(new Hole("a", 50)), Terminal.Of(new Hole("a", 60)));
 
         Assert.DoesNotContain(views.Circuit.Wires, w => w.Id == wire.Id);
-        Assert.Null(Assert.Single(views.Layout.Wires).CircuitWireId);
-        var only = Assert.Single(views.Circuit.Wires);
-        Assert.Equal(new[] { $"{r1}.2", $"{r3}.1" }, new[] { only.A.ToString(), only.B.ToString() }.Order(StringComparer.Ordinal));
+        Assert.All(views.Layout.Wires, w => Assert.Null(w.CircuitWireId));
+        Assert.Equal(2, views.Layout.Wires.Count);
     }
 
     [Fact]

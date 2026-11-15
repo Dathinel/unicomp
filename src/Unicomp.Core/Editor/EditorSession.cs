@@ -608,6 +608,7 @@ public sealed class EditorSession
                     string? label = current is null ? $"colocar {moving}" : null;
                     if (ghost.Anchor is { } target) Views.Place3D(moving, target, ghost.RotationDegrees, label);
                     else Views.PlaceFree(moving, ghost.Position, ghost.RotationDegrees, label);
+                    Notice = Views.Notice;
                 }
                 Mode = EditorMode.Select;
                 Moving = null;
@@ -683,6 +684,7 @@ public sealed class EditorSession
                 if (degrees % 90 != 0) { Notice = quarterOnly; Revision++; return; }
                 if (!Fits(AutoPlace3D.PlacementAt(Board, def, reference, anchor, rotation), def, reference, SpanOf(reference))) return;
                 Views.Place3D(reference, anchor, rotation, $"girar {reference}");
+                Notice = Views.Notice;
             }
             else
             {

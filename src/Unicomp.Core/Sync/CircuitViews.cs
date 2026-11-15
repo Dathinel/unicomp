@@ -414,12 +414,24 @@ public sealed class CircuitViews(ComponentCatalog catalog, Assembly assembly)
         Circuit.Components[i] = change(Circuit.Components[i]);
     }
 
-    /// <summary>Desde el 3D: clava el primer pin del componente en un hueco; las uniones por la protoboard pasan al Circuit.</summary>
-    public void Place3D(string reference, Hole anchor, float rotationDegrees = 0, string? label = null) => Edit(label ?? $"mover {reference}", true, () => Plug(reference, anchor, rotationDegrees));
+    /// <summary>Desde el 3D: clava el primer pin del componente en un hueco; las uniones por la protoboard pasan al Circuit. Si al irse de una tira compartida la pieza pierde conexiones, <see cref="Notice"/> las dice.</summary>
+    public void Place3D(string reference, Hole anchor, float rotationDegrees = 0, string? label = null) => Move(reference, label, () => Plug(reference, anchor, rotationDegrees));
+
+    /// <summary>Mueve una pieza en el 3D y avisa de las conexiones que deja atrás (pregunta 22): lo que comparte su tira no se va con ella.</summary>
+    private void Move(string reference, string? label, Action place)
+    {
+        var before = Circuit.Wires.ToList();
+        Edit(label ?? $"mover {reference}", true, place);
+        var lost = before.Where(w => Circuit.Wires.All(x => x.Id != w.Id)).Select(w => $"{w.A} → {w.B}").ToList();
+        if (lost.Count == 0) return;
+        const int shown = 3;
+        string list = string.Join(", ", lost.Take(shown)) + (lost.Count > shown ? $" y {lost.Count - shown} más" : "");
+        Notice = $"Al mover {reference} {(lost.Count == 1 ? "se soltó la conexión" : "se soltaron las conexiones")} {list}: lo que queda en la tira no se va con la pieza.";
+    }
 
     /// <summary>Desde el 3D: deja la pieza suelta en la mesa (tenga huella o no) con el origen en <paramref name="position"/> y ese giro, el que sea. Si estaba clavada, los cables que llegaban a la columna de una pata pasan a la propia pata.</summary>
     public void PlaceFree(string reference, Vector3 position, float rotationDegrees = 0, string? label = null) =>
-        Edit(label ?? $"mover {reference}", true, () => Settle(reference, new Layout3D.Placement(reference, position, ((rotationDegrees % 360) + 360) % 360)));
+        Move(reference, label, () => Settle(reference, new Layout3D.Placement(reference, position, ((rotationDegrees % 360) + 360) % 360)));
 
     /// <summary>Desde el 3D: cable físico entre huecos o pines; el Circuit recibe los cables lógicos que haga falta.</summary>
     public void Connect3D(Terminal a, Terminal b, string? color = null, Layout3D.WireShape? shape = null) => Edit($"cable de {a} a {b}", true, () => Layout.AddWire(a, b, color, shape: shape));
@@ -442,7 +454,7 @@ public sealed class CircuitViews(ComponentCatalog catalog, Assembly assembly)
         Settle(reference, Layout3D.AutoPlace3D.PlacementAt(board, def, reference, anchor, rotationDegrees), old);
     }
 
-    /// <summary>Deja la pieza en ese sitio, clavada o suelta; los cables que llegaban a la columna de una pata la siguen a su columna nueva o, si ya no cae en un hueco, a la propia pata.</summary>
+    /// <summary>Deja la pieza en ese sitio, clavada o suelta; los cables de la columna de una pata la siguen a su columna nueva o, si ya no cae en un hueco, a la propia pata. Sigue a la pata el cable nacido de una conexión suya y el tendido a mano si en la tira no queda la pata de otra pieza; el nacido de la conexión de otra pieza se queda en la tira (pregunta 22 de pendientes.md).</summary>
     private void Settle(string reference, Layout3D.Placement placement, List<(string Pin, Hole Hole)>? old = null)
     {
         var board = Layout.NewBoard();
@@ -450,17 +462,24 @@ public sealed class CircuitViews(ComponentCatalog catalog, Assembly assembly)
         Layout.Place(placement);
         if (board is null) return;
         var moved = Layout3D.AutoPlace3D.PinHoles(board, placement, Circuit, Catalog).ToDictionary(x => x.Pin, x => x.Hole);
-        Terminal Follow(Terminal t)
+        var identity = new PinIdentity(Circuit, Catalog);
+        var shared = Layout.Placements.Where(x => x.Reference != reference).SelectMany(x => Layout3D.AutoPlace3D.PinHoles(board, x, Circuit, Catalog))
+            .Where(x => board.IsValid(x.Hole)).Select(x => board.NetOf(x.Hole)).ToHashSet();
+        bool Owns(Layout3D.LayoutWire wire, string pin, Hole hole) =>
+            wire.CircuitWireId is { } id && Circuit.Wires.FirstOrDefault(w => w.Id == id) is { } logical
+                ? identity.Of(logical.A) == new PinRef(reference, pin) || identity.Of(logical.B) == new PinRef(reference, pin)
+                : !shared.Contains(board.NetOf(hole));
+        Terminal Follow(Layout3D.LayoutWire wire, Terminal t)
         {
             if (t.Hole is not { } h || !board.IsValid(h)) return t;
             var pin = old.FirstOrDefault(o => o.Hole.Column == h.Column && board.IsValid(o.Hole) && board.NetOf(o.Hole) == board.NetOf(h)).Pin;
-            if (pin is null) return t;
+            if (pin is null || !Owns(wire, pin, h)) return t;
             if (!moved.TryGetValue(pin, out var target)) return Terminal.Of(new PinRef(reference, pin));
             var dest = target with { Row = h.Row };
             return board.IsValid(dest) && board.NetOf(dest) == board.NetOf(target) ? Terminal.Of(dest) : Terminal.Of(new PinRef(reference, pin));
         }
         for (var i = 0; i < Layout.Wires.Count; i++)
-            Layout.Wires[i] = Layout.Wires[i] with { A = Follow(Layout.Wires[i].A), B = Follow(Layout.Wires[i].B) };
+            Layout.Wires[i] = Layout.Wires[i] with { A = Follow(Layout.Wires[i], Layout.Wires[i].A), B = Follow(Layout.Wires[i], Layout.Wires[i].B) };
     }
 
     /// <summary>Cada edición es un salto entre dos instantáneas de montaje.json: deshacer y rehacer son exactos. Si el cambio o la reconciliación fallan, la instantánea previa se restaura antes de relanzar (M16): nunca queda un estado a medias.</summary>
