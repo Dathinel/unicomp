@@ -56,7 +56,9 @@ internal static class StudentTestSupport
         var references = views.Circuit.Components.Select(c => c.Reference).ToArray();
         Assert.Equal(references.Length, references.Distinct(StringComparer.Ordinal).Count());
         Assert.Equal(references.Order(), views.Layout.Placements.Select(p => p.Reference).Order());
-        Assert.Equal(references.Order(), views.Schematic.Symbols.Select(s => s.Reference).Distinct().Order());
+        // Cada pieza tiene exactamente sus símbolos: uno, o uno por canal (U1:A y U1:B); ni repetidos ni de más.
+        var units = views.Circuit.Components.SelectMany(c => Enumerable.Range(0, Unicomp.Core.Schematic.SymbolShapes.Units(views.Catalog.Get(c.DefinitionId))).Select(u => (c.Reference, Unit: u)));
+        Assert.Equal(units.Order(), views.Schematic.Symbols.Select(s => (s.Reference, s.Unit)).Order());
         var ids = views.Circuit.Wires.Select(w => w.Id).ToArray();
         Assert.Equal(ids.Length, ids.Distinct(StringComparer.Ordinal).Count());
         // Cada cable lógico está en el esquema una vez: trazado, pendiente o como símbolo de masa o alimentación en sus pines.
