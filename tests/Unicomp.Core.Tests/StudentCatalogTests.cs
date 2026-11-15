@@ -75,8 +75,9 @@ public class StudentCatalogTests
             {
                 if (pin.Name.StartsWith("re:", StringComparison.Ordinal)) Assert.NotNull(new Regex(pin.Name[3..], RegexOptions.CultureInvariant, TimeSpan.FromSeconds(1)));
                 if (pin.Value.TryGetProperty("role", out var role)) Assert.True(Enum.TryParse<PinRole>(role.GetString(), out _), $"{rule.Name}.{pin.Name}");
+                // null en un pin borra el límite heredado de una regla anterior (la pila de 9 V frente al VCC de "*").
                 foreach (string key in new[] { "maxVoltage", "nominalVoltage" })
-                    if (pin.Value.TryGetProperty(key, out var value)) Assert.True(double.IsFinite(value.GetDouble()) && value.GetDouble() > 0, $"{rule.Name}.{pin.Name}.{key}");
+                    if (pin.Value.TryGetProperty(key, out var value) && value.ValueKind != JsonValueKind.Null) Assert.True(double.IsFinite(value.GetDouble()) && value.GetDouble() > 0, $"{rule.Name}.{pin.Name}.{key}");
             }
         }
     }

@@ -95,9 +95,14 @@ def con_nota(descripcion, nota):
 
 
 def rol_pin(reglas, nombre):
+    r"""Fusiona las reglas de pins que casan con el nombre. En una regla re:, los aliases admiten los grupos de la regex:
+    "re:^G(\d+)$" con ["GPIO\1", "\1"] da GPIO32 y 32 al pin G32. Un valor null borra el campo (el maxVoltage que pone "*")."""
     out = {}
     for clave, r in reglas.items():
-        if coincide(clave, nombre): out.update(r)
+        if not coincide(clave, nombre): continue
+        out.update(r)
+        if "aliases" in r and clave.startswith("re:"):
+            out["aliases"] = [re.sub(clave[3:], a, nombre) for a in r["aliases"]]
     return out
 
 
@@ -178,6 +183,7 @@ def exportar_coleccion(comp, nombre_col, categoria, ajustes, electrico):
     pines.sort(key=lambda p: p["name"])
     for p in pines:
         p.update(rol_pin(el["pins"], p["name"]))
+        for k in [k for k, v in p.items() if v is None]: del p[k]
     valor = el.get("value")
     if valor is None and modelo in ("Resistor", "Capacitor", "Inductor"):
         valor = valor_del_id(nombre_col)

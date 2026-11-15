@@ -1,5 +1,5 @@
 {
- "_": "Modelo electrico escrito a mano que build/exportar-biblioteca.py funde en catalogo.json. Clave: id exacto o re:<regex> sobre el id; se aplican en orden y la ultima gana. Campos: model (ElectricalModel de Core), behavior (comportamiento de un Module: despacha una fabrica de elementos en Simulation/Behaviors.cs: rgb-led, seven-segment, ldo, buck, schmitt-inverter, xor-gate, optocoupler, hbridge, timer555, opamp), aliases (otros nombres con los que se busca en el catalogo), value (si falta, Resistor/Capacitor lo sacan del id: 4k7, 100nF; en los buck es la tension de salida ajustada), maxVoltage, maxCurrent, polarized, prefix, symbol, package, bonds, description (pisa la de Blender), note (frase que se anade a la descripcion), footprint (null = sin huella), pins {nombre o re: -> role, maxVoltage, nominalVoltage}. Lo que no aparece queda con model None: sin modelo electrico, se dibuja igual.",
+ "_": "Modelo electrico escrito a mano que build/exportar-biblioteca.py funde en catalogo.json. Clave: id exacto o re:<regex> sobre el id; se aplican en orden y la ultima gana. Campos: model (ElectricalModel de Core), behavior (comportamiento de un Module: despacha una fabrica de elementos en Simulation/Behaviors.cs: rgb-led, seven-segment, ldo, buck, schmitt-inverter, xor-gate, optocoupler, hbridge, timer555, opamp), aliases (otros nombres con los que se busca en el catalogo), value (si falta, Resistor/Capacitor lo sacan del id: 4k7, 100nF; en los buck es la tension de salida ajustada), maxVoltage, maxCurrent, polarized, prefix, symbol, package, bonds, description (pisa la de Blender), note (frase que se anade a la descripcion), footprint (null = sin huella), pins {nombre o re: -> role, maxVoltage, nominalVoltage, aliases (en una regla re: admiten los grupos: GPIO\\1); null borra el campo heredado}. Lo que no aparece queda con model None: sin modelo electrico, se dibuja igual.",
 
  "*": {"pins": {"re:^(GND|GND_\\d+|GND\\.\\d|I2C\\.GND|−)$": {"role": "Ground"}, "re:^(VCC|\\+5V|5V|I2C\\.VCC)$": {"role": "PowerIn", "maxVoltage": 5.5}}},
 
@@ -36,14 +36,18 @@
  "Buck_LM2596": {"maxVoltage": 40, "maxCurrent": 3},
  "Buck_XL4015": {"maxVoltage": 38, "maxCurrent": 5},
  "Buck_XL4016": {"maxVoltage": 40, "maxCurrent": 8},
- "Fuente_12V_5A": {"aliases": ["alimentación", "adaptador"], "model": "Supply", "value": 12, "maxCurrent": 5, "pins": {"re:^\\+V": {"role": "PowerOut", "nominalVoltage": 12}, "re:^-V": {"role": "Ground"}}},
+ "Fuente_12V_5A": {"aliases": ["alimentación", "adaptador"], "model": "Supply", "value": 12, "maxCurrent": 5, "bonds": [["-V1", "-V2"]], "pins": {"re:^\\+V": {"role": "PowerOut", "nominalVoltage": 12}, "re:^-V": {"role": "Ground"}}},
  "Jack_DC_5.5x2.1": {"aliases": ["conector de alimentación", "barrel"], "model": "Module", "prefix": "J", "note": "Con el conector insertado el contacto SW queda abierto: no hace falta cablearlo.", "pins": {"+": {"role": "PowerIn"}, "-": {"role": "Ground"}}},
 
- "re:^ESP32_DevKit_": {"aliases": ["microcontrolador", "micro", "wifi", "devkit"], "model": "Microcontroller", "value": 3.3, "maxVoltage": 3.6, "maxCurrent": 0.02, "note": "Corriente por pin: 20 mA recomendados (el límite que usa Unicomp); el máximo absoluto es 40 mA.", "pins": {
+ "re:^(ESP32_DevKit_|NodeMCU_32S$)": {"aliases": ["microcontrolador", "micro", "wifi", "devkit"], "model": "Microcontroller", "value": 3.3, "maxVoltage": 3.6, "maxCurrent": 0.02, "note": "Corriente por pin: 20 mA recomendados (el límite que usa Unicomp); el máximo absoluto es 40 mA.", "pins": {
    "3V3": {"role": "PowerOut", "nominalVoltage": 3.3}, "5V": {"role": "PowerOut", "nominalVoltage": 5}, "VIN": {"role": "PowerIn", "maxVoltage": 12},
-   "re:^G\\d+$": {"role": "Bidirectional", "maxVoltage": 3.3}, "re:^G(34|35|36|39)$": {"role": "Input", "maxVoltage": 3.3},
+   "re:^G(\\d+)$": {"role": "Bidirectional", "maxVoltage": 3.3, "aliases": ["GPIO\\1", "\\1"]}, "re:^G(34|35|36|39)$": {"role": "Input", "maxVoltage": 3.3},
+   "G36": {"aliases": ["GPIO36", "36", "SVP", "VP"]}, "G39": {"aliases": ["GPIO39", "39", "SVN", "VN"]},
    "EN": {"role": "Input", "maxVoltage": 3.3}, "RX": {"role": "Input", "maxVoltage": 3.3}, "TX": {"role": "Output"},
    "re:^(CLK|CMD|SD\\d)$": {"role": "Bidirectional", "maxVoltage": 3.3}}},
+ "ESP32_DevKit_30P": {"bonds": [["GND", "GND_2"]]},
+ "ESP32_DevKit_38P": {"bonds": [["GND", "GND_2", "GND_3"]]},
+ "NodeMCU_32S": {"aliases": ["microcontrolador", "micro", "wifi", "ESP32", "NodeMCU", "ESP-32S"], "bonds": [["GND", "GND_2", "GND_3"]]},
  "re:^Placa_GVS_": {"aliases": ["expansión", "base"], "model": "Module", "pins": {"re:\\.G$": {"role": "Ground"}, "re:\\.V$": {"role": "PowerIn"}, "re:^5V\\.\\d$": {"role": "PowerOut", "nominalVoltage": 5}, "re:^3V3\\.\\d$": {"role": "PowerOut", "nominalVoltage": 3.3}, "re:\\.S$": {"role": "Bidirectional", "maxVoltage": 3.3}, "re:^I2C\\.(SDA|SCL)$": {"role": "Bidirectional", "maxVoltage": 3.3}, "I2C.VCC": {"role": "PowerOut", "nominalVoltage": 5}, "re:^esp\\.": {"role": "Passive"}}},
 
 
@@ -77,7 +81,7 @@
 
  "LCD_1602_I2C": {"aliases": ["pantalla", "display", "I2C"]},
  "OLED_0.96_SSD1306": {"aliases": ["pantalla", "display", "I2C"]},
- "DS3231": {"aliases": ["reloj", "RTC", "I2C"]},
+ "DS3231": {"aliases": ["reloj", "RTC", "I2C"], "bonds": [["GND", "GND_2"], ["VCC", "VCC_2"], ["SDA", "SDA_2"], ["SCL", "SCL_2"]]},
  "74HC14": {"aliases": ["inversor", "Schmitt", "integrado"], "behavior": "schmitt-inverter", "pins": {"14": {"role": "PowerIn", "maxVoltage": 6}, "7": {"role": "Ground"}, "re:^(1|3|5|9|11|13)$": {"role": "Input", "maxVoltage": 7}, "re:^(2|4|6|8|10|12)$": {"role": "Output"}}},
  "74HC86": {"aliases": ["XOR", "puerta lógica", "integrado"], "behavior": "xor-gate", "pins": {"14": {"role": "PowerIn", "maxVoltage": 6}, "7": {"role": "Ground"}, "re:^(1|2|4|5|9|10|12|13)$": {"role": "Input", "maxVoltage": 7}, "re:^(3|6|8|11)$": {"role": "Output"}}},
  "MCP6002": {"aliases": ["amplificador operacional", "opamp", "integrado"], "behavior": "opamp", "pins": {"8": {"role": "PowerIn", "maxVoltage": 7}, "4": {"role": "Ground"}, "re:^(1|7)$": {"role": "Output"}, "re:^(2|3|5|6)$": {"role": "Input", "maxVoltage": 7}}},
@@ -96,11 +100,14 @@
  "re:^Webcam_": {"aliases": ["cámara"]},
  "re:^(Portafusible_ATO_x1|Portafusibles_ATO_x4)$": {"aliases": ["fusible"]},
  "Porta_18650_x2_BMS": {"aliases": ["batería", "pilas", "portapilas", "18650", "2S", "batería de litio"], "model": "Supply", "value": 7.4, "pins": {"B+": {"role": "PowerOut", "nominalVoltage": 7.4}, "B-": {"role": "Ground"}}},
- "LRS-150-12": {"aliases": ["fuente", "alimentación", "fuente conmutada", "Mean Well", "fuente 12V"], "model": "Supply", "value": 12, "maxCurrent": 12.5, "pins": {"re:^\\+V": {"role": "PowerOut", "nominalVoltage": 12}, "re:^-V": {"role": "Ground"}, "re:^(L|N|PE)$": {"role": "Passive"}}},
+ "LRS-150-12": {"aliases": ["fuente", "alimentación", "fuente conmutada", "Mean Well", "fuente 12V"], "model": "Supply", "value": 12, "maxCurrent": 12.5, "bonds": [["-V1", "-V2"]], "pins": {"re:^\\+V": {"role": "PowerOut", "nominalVoltage": 12}, "re:^-V": {"role": "Ground"}, "re:^(L|N|PE)$": {"role": "Passive"}}},
  "Bombillo_9V_E10": {"aliases": ["bombilla", "lámpara", "bombillo", "E10"], "model": "Module", "prefix": "L", "maxVoltage": 9, "maxCurrent": 0.1, "pins": {"+": {"role": "Passive"}, "-": {"role": "Passive"}}},
  "re:^Disipador_": {"aliases": ["heatsink"]},
 
- "LDR_GL5516": {"aliases": ["fotorresistencia", "LDR", "luz"], "model": "Resistor", "value": 10000},
+ "LDR_GL5516": {"aliases": ["fotorresistencia", "LDR", "luz"], "model": "Resistor", "value": 10000,
+  "description": "Fotorresistencia GL5516 (LDR): disco 5 x 2 con serpentín, patas de 28 mm a paso 3 en el modelo (la hoja GL55 da paso 3,4). Sin polaridad. 5-10 kΩ a 10 lx; en oscuridad 0,5 MΩ (Senba) o 0,2 MΩ (Jingchuangheli); gamma 0,5."},
+ "LDR_GL5528": {"aliases": ["fotorresistencia", "LDR", "luz", "heliógrafo"], "model": "Resistor", "value": 15000},
+ "Sonda_NTC_10k_B3950": {"aliases": ["termistor", "NTC", "temperatura", "sonda", "B3950"], "model": "Resistor", "value": 10000},
  "Termistor_NTC_MF52": {"aliases": ["termistor", "NTC", "temperatura"], "model": "Resistor", "value": 10000},
  "Diodo_Zener_1N4733": {"aliases": ["zener", "regulador de voltaje"], "value": 5.1, "maxVoltage": 5.1, "maxCurrent": 0.18, "zener": true},
  "Transistor_PNP_BC557": {"aliases": ["transistor", "PNP", "BJT"], "model": "Bjt", "value": 100, "maxVoltage": 45, "maxCurrent": 0.1, "pnp": true, "pins": {"B": {"role": "Input"}}},
@@ -119,5 +126,18 @@
  "re:^Bornera_KF301_": {"aliases": ["borna", "terminal", "tornillo"], "prefix": "J"},
  "Display_7seg_5611": {"aliases": ["display", "7 segmentos", "ánodo común"], "model": "Module", "behavior": "seven-segment", "package": "Dip", "maxCurrent": 0.02, "bonds": [["3", "8"]], "pins": {"re:^(3|8)$": {"role": "Anode"}, "re:^(1|2|4|5|6|7|9|10)$": {"role": "Cathode"}}},
  "DHT11": {"aliases": ["temperatura", "humedad", "DHT"], "model": "Module", "pins": {"VCC": {"role": "PowerIn", "maxVoltage": 5.5}, "DATA": {"role": "Bidirectional", "maxVoltage": 5.5}, "GND": {"role": "Ground"}, "NC": {"role": "Passive"}}},
- "Bateria_9V_clip": {"aliases": ["batería", "pila", "9V"], "model": "Supply", "value": 9, "pins": {"VCC": {"role": "PowerOut", "nominalVoltage": 9}, "GND": {"role": "Ground"}}}
+ "Bateria_9V_clip": {"aliases": ["batería", "pila", "9V"], "model": "Supply", "value": 9, "pins": {"VCC": {"role": "PowerOut", "nominalVoltage": 9, "maxVoltage": null}, "GND": {"role": "Ground"}}},
+
+ "KY-024": {"aliases": ["hall", "hall lineal", "49E", "imán", "magnético", "anemómetro", "comparador"], "model": "Module", "maxVoltage": 5.5, "footprint": null,
+  "pins": {"+": {"role": "PowerIn", "maxVoltage": 5.5, "aliases": ["VCC"]}, "G": {"role": "Ground", "aliases": ["GND"]}, "AO": {"role": "Output", "aliases": ["A0"]}, "DO": {"role": "Output", "aliases": ["D0"]}, "CURSOR": {"role": "Passive", "aliases": ["WIP"]}}},
+ "AHT20_BMP280": {"aliases": ["temperatura", "humedad", "presión", "barómetro", "AHT20", "BMP280", "I2C"], "model": "Module", "maxVoltage": 3.6,
+  "pins": {"VDD": {"role": "PowerIn", "maxVoltage": 3.6, "aliases": ["VIN", "VCC"]}, "re:^(SDA|SCL)$": {"role": "Bidirectional", "maxVoltage": 3.6}}},
+ "E01-ML01DP5": {"aliases": ["radio", "nRF24L01", "nRF24", "2,4 GHz", "antena", "transceptor", "EBYTE"], "model": "Module", "maxVoltage": 3.6, "footprint": null,
+  "note": "Es de 3,3 V (máximo absoluto 3,6 V): nunca al pin de 5 V. El header 2x4 no entra en la protoboard: se cablea con hembras.",
+  "pins": {"VCC": {"role": "PowerIn", "maxVoltage": 3.6}, "re:^(CE|CSN|SCK|MOSI)$": {"role": "Input", "maxVoltage": 3.6}, "re:^(MISO|IRQ)$": {"role": "Output"}}},
+ "LM393": {"aliases": ["comparador", "integrado"], "model": "Module", "package": "Dip", "pins": {"8": {"role": "PowerIn", "maxVoltage": 36}, "4": {"role": "Ground"}, "re:^(1|7)$": {"role": "Output"}, "re:^(2|3|5|6)$": {"role": "Input", "maxVoltage": 36}}},
+ "Motor_DC_130_helice": {"aliases": ["motor DC", "motor 130", "ventilador", "hélice"], "model": "Motor", "maxVoltage": 12, "maxCurrent": 0.5, "pins": {"M+": {"role": "Positive"}, "M-": {"role": "Negative"}}},
+ "re:^Iman_": {"aliases": ["imán", "neodimio", "magneto"]},
+ "Rotor_anemometro": {"aliases": ["anemómetro", "cazoletas", "viento", "spinner", "rotor"]},
+ "Mastil_estacion": {"aliases": ["mástil", "estación meteorológica", "abrigo", "soporte"]}
 }

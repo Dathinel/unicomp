@@ -166,4 +166,118 @@ public class CatalogJsonTests
         Assert.InRange(s.Elements["D1"].Current, 4e-3, 5e-3);
         Assert.Empty(CircuitAnalysis.Warnings(c, Catalog));
     }
+
+    // ---------- Estación meteorológica: piezas nuevas y masas unidas (contrato de pines con las guías y el ensayo) ----------
+
+    /// <summary>Los GND repetidos de un ESP32 son el mismo conductor (bonds): cablear cualquiera vale de masa.</summary>
+    [Theory]
+    [InlineData("ESP32_DevKit_38P", "GND,GND_2,GND_3")]
+    [InlineData("NodeMCU_32S", "GND,GND_2,GND_3")]
+    [InlineData("ESP32_DevKit_30P", "GND,GND_2")]
+    [InlineData("DS3231", "GND,GND_2")]
+    [InlineData("Fuente_12V_5A", "-V1,-V2")]
+    public void Las_masas_repetidas_comparten_nodo(string id, string grounds)
+    {
+        var c = new Circuit.Circuit();
+        c.Components.Add(new("M1", id));
+        var nodes = CircuitAnalysis.Nodes(c, Catalog);
+        Assert.Single(grounds.Split(',').Select(g => nodes.Node(new("M1", g))).Distinct());
+    }
+
+    /// <summary>Cada pieza nueva trae exactamente los pines del contrato (los alias no cuentan como pines) y cada alias resuelve a su pin y a su nodo eléctrico. Tender un cable con el alias es de estacion/montaje.</summary>
+    [Theory]
+    [InlineData("KY-024", "AO,G,+,DO,CURSOR", "GND=G,VCC=+,WIP=CURSOR")]
+    [InlineData("AHT20_BMP280", "VDD,GND,SDA,SCL", "VIN=VDD,VCC=VDD")]
+    [InlineData("E01-ML01DP5", "GND,VCC,CE,CSN,SCK,MOSI,MISO,IRQ", "")]
+    [InlineData("Sonda_NTC_10k_B3950", "1,2", "")]
+    [InlineData("LDR_GL5528", "1,2", "")]
+    [InlineData("Header_macho_1x2", "1,2", "")]
+    [InlineData("Header_macho_1x4", "1,2,3,4", "")]
+    [InlineData("LM393", "1,2,3,4,5,6,7,8", "")]
+    [InlineData("Motor_DC_130_helice", "M+,M-", "")]
+    [InlineData("Iman_N50_5x3", "", "")]
+    [InlineData("Rotor_anemometro", "", "")]
+    [InlineData("Mastil_estacion", "", "")]
+    [InlineData("NodeMCU_32S", "3V3,EN,G36,G39,G34,G35,G32,G33,G25,G26,G27,G14,G12,GND,G13,SD2,SD3,CMD,5V,GND_2,G23,G22,TX,RX,G21,GND_3,G19,G18,G5,G17,G16,G4,G0,G2,G15,SD1,SD0,CLK",
+        "GPIO32=G32,32=G32,GPIO27=G27,SVP=G36,SVN=G39")]
+    [InlineData("ESP32_DevKit_38P", "3V3,EN,G36,G39,G34,G35,G32,G33,G25,G26,G27,G14,G12,GND,G13,SD2,SD3,CMD,5V,GND_2,G23,G22,TX,RX,G21,GND_3,G19,G18,G5,G17,G16,G4,G0,G2,G15,SD1,SD0,CLK",
+        "GPIO32=G32,32=G32,GND_14=GND")]
+    public void Las_piezas_de_la_estacion_traen_los_pines_del_contrato(string id, string pins, string aliases)
+    {
+        var def = Catalog.Get(id);
+        Assert.Equal(pins.Split(',', StringSplitOptions.RemoveEmptyEntries).Order(StringComparer.Ordinal), def.Pins.Select(p => p.Name).Order(StringComparer.Ordinal));
+        var c = new Circuit.Circuit();
+        c.Components.Add(new("M1", id));
+        var nodes = CircuitAnalysis.Nodes(c, Catalog);
+        foreach (var pair in aliases.Split(',', StringSplitOptions.RemoveEmptyEntries))
+        {
+            Assert.Equal(pair.Split('=')[1], def.Pin(pair.Split('=')[0]).Name);
+            Assert.Equal(nodes.Node(new("M1", pair.Split('=')[1])), nodes.Node(new("M1", pair.Split('=')[0])));
+        }
+    }
+
+    /// <summary>La envolvente del KY-024 es la de la ficha de Joy-it (45 x 15 x 14 mm): el 49E asoma 3 mm de la placa, no 11.</summary>
+    [Fact]
+    public void El_KY024_mide_lo_que_dice_su_ficha()
+        => Assert.Equal([45f, 15f, 14f], Catalog.Get("KY-024").SizeMm!.Select(v => MathF.Round(v, 1)));
+
+    /// <summary>La muesca de un DIP va en el extremo corto, entre los pines 1 y 8, y es un rebaje: no agranda la caja más allá de las patas (±4,06 mm).</summary>
+    [Theory]
+    [InlineData("LM393")]
+    [InlineData("LM358")]
+    [InlineData("NE555")]
+    public void Los_DIP8_llevan_la_muesca_en_el_extremo_del_pin_1(string id)
+    {
+        var def = Catalog.Get(id);
+        Assert.Contains("muesca en el extremo -x", def.Description);
+        Assert.InRange(def.MinMm![1], -4.15f, -4.0f);
+        Assert.InRange(def.SizeMm![1], 8.0f, 8.3f);
+    }
+
+    [Fact]
+    public void Las_piezas_de_la_estacion_traen_limites_huella_anclas_y_pivotes()
+    {
+        Assert.Equal((PinRole.PowerIn, 3.6), (Catalog.Get("AHT20_BMP280").Pin("VDD").Role, Catalog.Get("AHT20_BMP280").Pin("VDD").MaxVoltage));
+        Assert.Equal((PinRole.PowerIn, 3.6), (Catalog.Get("E01-ML01DP5").Pin("VCC").Role, Catalog.Get("E01-ML01DP5").Pin("VCC").MaxVoltage));
+        Assert.Equal((PinRole.PowerIn, 5.5), (Catalog.Get("KY-024").Pin("+").Role, Catalog.Get("KY-024").Pin("+").MaxVoltage));
+        Assert.Equal((PinRole.Ground, PinKind.Pad), (Catalog.Get("KY-024").Pin("G").Role, Catalog.Get("KY-024").Pin("CURSOR").Kind));
+        Assert.Equal((ElectricalModel.Resistor, 10000), (Catalog.Get("Sonda_NTC_10k_B3950").Electrical.Model, Catalog.Get("Sonda_NTC_10k_B3950").Electrical.Value));
+        Assert.Equal((ElectricalModel.Resistor, 15000), (Catalog.Get("LDR_GL5528").Electrical.Model, Catalog.Get("LDR_GL5528").Electrical.Value));
+        var lm393 = Catalog.Get("LM393");
+        Assert.Equal((ElectricalModel.Module, Package.Dip, PinRole.PowerIn, 36.0, PinRole.Ground), (lm393.Electrical.Model, lm393.Package, lm393.Pin("8").Role, lm393.Pin("8").MaxVoltage, lm393.Pin("4").Role));
+        Assert.Null(lm393.Electrical.Behavior);
+        // El header 2x4 del E01 pondría en corto sus dos filas en la protoboard: no lleva huella. Los demás machos hacia abajo, sí.
+        Assert.Null(Catalog.Get("E01-ML01DP5").Footprint);
+        // El KY-024 va cableado en el mástil y su pad CURSOR no entra en ningún hueco: sin huella a propósito (electrico.json), no por la mezcla de macho y pad.
+        Assert.Null(Catalog.Get("KY-024").Footprint);
+        Assert.All(new[] { "AHT20_BMP280", "NodeMCU_32S", "Header_macho_1x2", "Header_macho_1x4", "LDR_GL5528", "LM393" }, id => Assert.NotNull(Catalog.Get(id).Footprint));
+        // El NodeMCU-32S es más estrecho que el DevKit de 38: hileras a 22,86 mm (7 filas con el canal) en vez de 25,4 (8).
+        Assert.Equal(7, Catalog.Get("NodeMCU_32S").Footprint!.Pins.Single(p => p.Pin == "CLK").RowOffset);
+        Assert.Equal(8, Catalog.Get("ESP32_DevKit_38P").Footprint!.Pins.Single(p => p.Pin == "CLK").RowOffset);
+        Assert.Equal(["abrigo", "ky024", "ldr", "rotor"], Catalog.Get("Mastil_estacion").Anchors!.Select(a => a.Name).Order(StringComparer.Ordinal));
+        Assert.Equal(["eje"], Catalog.Get("Rotor_anemometro").Anchors!.Select(a => a.Name));
+        Assert.Equal(["rotor"], Catalog.Get("Rotor_anemometro").Pivots!.Select(a => a.Name));
+        Assert.Equal(["aspas"], Catalog.Get("Motor_DC_130_helice").Pivots!.Select(a => a.Name));
+        // El rotor se apoya en el ancla del mástil 431 mm sobre la mesa, con los imanes a 25 mm del eje sobre el 49E (ancla ky024).
+        var mast = Catalog.Get("Mastil_estacion");
+        Assert.Equal(0.4311f, mast.Anchors!.Single(a => a.Name == "rotor").Position.Y, 4);
+        Assert.Equal(0.025f, mast.Anchors!.Single(a => a.Name == "ky024").Position.X, 4);
+        // La pila de 9 V es una salida: no hereda el límite de 5,5 V que la regla "*" pone a todo VCC.
+        Assert.Equal((PinRole.PowerOut, null, 9.0), (Catalog.Get("Bateria_9V_clip").Pin("VCC").Role, Catalog.Get("Bateria_9V_clip").Pin("VCC").MaxVoltage, Catalog.Get("Bateria_9V_clip").Pin("VCC").NominalVoltage));
+    }
+
+    /// <summary>Los dos bornes −V de la fuente son el mismo conductor: una carga entre +V2 y −V1 ve los 12 V.</summary>
+    [Fact]
+    public void La_fuente_de_12_V_alimenta_entre_bornes_distintos()
+    {
+        var c = new Circuit.Circuit();
+        c.Components.Add(new("V1", "Fuente_12V_5A"));
+        c.Components.Add(new("R1", "Resistencia_1k"));
+        c.Connect(new("V1", "+V2"), new("R1", "1"));
+        c.Connect(new("R1", "2"), new("V1", "-V1"));
+        var s = CircuitAnalysis.Simulation(c, Catalog);
+        s.Simulator.Step(1e-3);
+        Assert.True(s.Simulator.Converged);
+        Assert.Equal(0.012, Math.Abs(s.Elements["R1"].Current), 4);
+    }
 }

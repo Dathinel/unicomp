@@ -1,6 +1,6 @@
 {
  "version": 2,
- "generated": "2026-11-06 07:04",
+ "generated": "2026-11-15 08:32",
  "origin": "Blender 5.1.2",
  "components": [
   {
@@ -110,7 +110,12 @@
     }
    ],
    "properties": {},
-   "bonds": [["IN-", "OUT-"]],
+   "bonds": [
+    [
+     "IN-",
+     "OUT-"
+    ]
+   ],
    "package": "Other",
    "bytes": 82240,
    "aliases": [
@@ -234,7 +239,12 @@
     }
    ],
    "properties": {},
-   "bonds": [["IN-", "OUT-"]],
+   "bonds": [
+    [
+     "IN-",
+     "OUT-"
+    ]
+   ],
    "package": "Other",
    "bytes": 79684,
    "aliases": [
@@ -350,7 +360,12 @@
     }
    ],
    "properties": {},
-   "bonds": [["IN-", "OUT-"]],
+   "bonds": [
+    [
+     "IN-",
+     "OUT-"
+    ]
+   ],
    "package": "Other",
    "bytes": 110872,
    "aliases": [
@@ -525,7 +540,12 @@
     }
    ],
    "properties": {},
-   "bonds": null,
+   "bonds": [
+    [
+     "-V1",
+     "-V2"
+    ]
+   ],
    "package": "Other",
    "bytes": 108544,
    "aliases": [
@@ -2261,16 +2281,16 @@
     ]
    },
    "file": "basicos/LM358.glb",
-   "description": "CI LM358 en DIP-8 (9,9 x 6,4): 8 patas a paso 2,54 entre filas 7,62, muesca hacia -y, punto marca el pin 1 (abajo a la izquierda mirando la muesca).",
+   "description": "CI LM358 en DIP-8 (9,9 x 6,4): 8 patas a paso 2,54 entre filas 7,62, muesca en el extremo -x (entre los pines 1 y 8) y punto junto al pin 1 (abajo a la izquierda con la muesca a la izquierda); 1-4 en la fila -y de -x a +x, 8-5 en la fila +y.",
    "inferred": false,
    "sizeMm": [
     9.9,
-    8.4,
-    10.8
+    8.1,
+    10.4
    ],
    "minMm": [
     -4.9,
-    -4.3,
+    -4.1,
     -3.5
    ],
    "anchors": [],
@@ -2278,7 +2298,7 @@
    "properties": {},
    "bonds": null,
    "package": "Dip",
-   "bytes": 61772,
+   "bytes": 59744,
    "aliases": [
     "amplificador operacional",
     "opamp",
@@ -2692,16 +2712,16 @@
     ]
    },
    "file": "basicos/NE555.glb",
-   "description": "CI NE555 en DIP-8 (9,9 x 6,4): 8 patas a paso 2,54 entre filas 7,62, muesca hacia -y, punto marca el pin 1 (abajo a la izquierda mirando la muesca).",
+   "description": "CI NE555 en DIP-8 (9,9 x 6,4): 8 patas a paso 2,54 entre filas 7,62, muesca en el extremo -x (entre los pines 1 y 8) y punto junto al pin 1 (abajo a la izquierda con la muesca a la izquierda); 1-4 en la fila -y de -x a +x, 8-5 en la fila +y.",
    "inferred": false,
    "sizeMm": [
     9.9,
-    8.4,
-    10.8
+    8.1,
+    10.4
    ],
    "minMm": [
     -4.9,
-    -4.3,
+    -4.1,
     -3.5
    ],
    "anchors": [],
@@ -2709,7 +2729,7 @@
    "properties": {},
    "bonds": null,
    "package": "Dip",
-   "bytes": 57404,
+   "bytes": 55376,
    "aliases": [
     "temporizador",
     "timer",
@@ -4124,7 +4144,11 @@
       "z": 0.0
      },
      "role": "Bidirectional",
-     "maxVoltage": 3.3
+     "maxVoltage": 3.3,
+     "aliases": [
+      "GPIO12",
+      "12"
+     ]
     },
     {
      "name": "G13",
@@ -4140,7 +4164,11 @@
       "z": 0.0
      },
      "role": "Bidirectional",
-     "maxVoltage": 3.3
+     "maxVoltage": 3.3,
+     "aliases": [
+      "GPIO13",
+      "13"
+     ]
     },
     {
      "name": "G14",
@@ -4156,7 +4184,11 @@
       "z": 0.0
      },
      "role": "Bidirectional",
-     "maxVoltage": 3.3
+     "maxVoltage": 3.3,
+     "aliases": [
+      "GPIO14",
+      "14"
+     ]
     },
     {
      "name": "G15",
@@ -4172,7 +4204,11 @@
       "z": 0.0
      },
      "role": "Bidirectional",
-     "maxVoltage": 3.3
+     "maxVoltage": 3.3,
+     "aliases": [
+      "GPIO15",
+      "15"
+     ]
     },
     {
      "name": "G16",
@@ -4188,7 +4224,11 @@
       "z": 0.0
      },
      "role": "Bidirectional",
-     "maxVoltage": 3.3
+     "maxVoltage": 3.3,
+     "aliases": [
+      "GPIO16",
+      "16"
+     ]
     },
     {
      "name": "G17",
@@ -4204,7 +4244,11 @@
       "z": 0.0
      },
      "role": "Bidirectional",
-     "maxVoltage": 3.3
+     "maxVoltage": 3.3,
+     "aliases": [
+      "GPIO17",
+      "17"
+     ]
     },
     {
      "name": "G18",
@@ -4220,7 +4264,11 @@
       "z": 0.0
      },
      "role": "Bidirectional",
-     "maxVoltage": 3.3
+     "maxVoltage": 3.3,
+     "aliases": [
+      "GPIO18",
+      "18"
+     ]
     },
     {
      "name": "G19",
@@ -4236,7 +4284,11 @@
       "z": 0.0
      },
      "role": "Bidirectional",
-     "maxVoltage": 3.3
+     "maxVoltage": 3.3,
+     "aliases": [
+      "GPIO19",
+      "19"
+     ]
     },
     {
      "name": "G2",
@@ -4252,7 +4304,11 @@
       "z": 0.0
      },
      "role": "Bidirectional",
-     "maxVoltage": 3.3
+     "maxVoltage": 3.3,
+     "aliases": [
+      "GPIO2",
+      "2"
+     ]
     },
     {
      "name": "G21",
@@ -4268,7 +4324,11 @@
       "z": 0.0
      },
      "role": "Bidirectional",
-     "maxVoltage": 3.3
+     "maxVoltage": 3.3,
+     "aliases": [
+      "GPIO21",
+      "21"
+     ]
     },
     {
      "name": "G22",
@@ -4284,7 +4344,11 @@
       "z": 0.0
      },
      "role": "Bidirectional",
-     "maxVoltage": 3.3
+     "maxVoltage": 3.3,
+     "aliases": [
+      "GPIO22",
+      "22"
+     ]
     },
     {
      "name": "G23",
@@ -4300,7 +4364,11 @@
       "z": 0.0
      },
      "role": "Bidirectional",
-     "maxVoltage": 3.3
+     "maxVoltage": 3.3,
+     "aliases": [
+      "GPIO23",
+      "23"
+     ]
     },
     {
      "name": "G25",
@@ -4316,7 +4384,11 @@
       "z": 0.0
      },
      "role": "Bidirectional",
-     "maxVoltage": 3.3
+     "maxVoltage": 3.3,
+     "aliases": [
+      "GPIO25",
+      "25"
+     ]
     },
     {
      "name": "G26",
@@ -4332,7 +4404,11 @@
       "z": 0.0
      },
      "role": "Bidirectional",
-     "maxVoltage": 3.3
+     "maxVoltage": 3.3,
+     "aliases": [
+      "GPIO26",
+      "26"
+     ]
     },
     {
      "name": "G27",
@@ -4348,7 +4424,11 @@
       "z": 0.0
      },
      "role": "Bidirectional",
-     "maxVoltage": 3.3
+     "maxVoltage": 3.3,
+     "aliases": [
+      "GPIO27",
+      "27"
+     ]
     },
     {
      "name": "G32",
@@ -4364,7 +4444,11 @@
       "z": 0.0
      },
      "role": "Bidirectional",
-     "maxVoltage": 3.3
+     "maxVoltage": 3.3,
+     "aliases": [
+      "GPIO32",
+      "32"
+     ]
     },
     {
      "name": "G33",
@@ -4380,7 +4464,11 @@
       "z": 0.0
      },
      "role": "Bidirectional",
-     "maxVoltage": 3.3
+     "maxVoltage": 3.3,
+     "aliases": [
+      "GPIO33",
+      "33"
+     ]
     },
     {
      "name": "G34",
@@ -4396,7 +4484,11 @@
       "z": 0.0
      },
      "role": "Input",
-     "maxVoltage": 3.3
+     "maxVoltage": 3.3,
+     "aliases": [
+      "GPIO34",
+      "34"
+     ]
     },
     {
      "name": "G35",
@@ -4412,7 +4504,11 @@
       "z": 0.0
      },
      "role": "Input",
-     "maxVoltage": 3.3
+     "maxVoltage": 3.3,
+     "aliases": [
+      "GPIO35",
+      "35"
+     ]
     },
     {
      "name": "G36",
@@ -4428,7 +4524,13 @@
       "z": 0.0
      },
      "role": "Input",
-     "maxVoltage": 3.3
+     "maxVoltage": 3.3,
+     "aliases": [
+      "GPIO36",
+      "36",
+      "SVP",
+      "VP"
+     ]
     },
     {
      "name": "G39",
@@ -4444,7 +4546,13 @@
       "z": 0.0
      },
      "role": "Input",
-     "maxVoltage": 3.3
+     "maxVoltage": 3.3,
+     "aliases": [
+      "GPIO39",
+      "39",
+      "SVN",
+      "VN"
+     ]
     },
     {
      "name": "G4",
@@ -4460,7 +4568,11 @@
       "z": 0.0
      },
      "role": "Bidirectional",
-     "maxVoltage": 3.3
+     "maxVoltage": 3.3,
+     "aliases": [
+      "GPIO4",
+      "4"
+     ]
     },
     {
      "name": "G5",
@@ -4476,7 +4588,11 @@
       "z": 0.0
      },
      "role": "Bidirectional",
-     "maxVoltage": 3.3
+     "maxVoltage": 3.3,
+     "aliases": [
+      "GPIO5",
+      "5"
+     ]
     },
     {
      "name": "GND",
@@ -4807,7 +4923,12 @@
     "asiento_mm": 6.0,
     "numeracion": "prop 'numero' de cada pin = pin físico del DevKit, antihorario visto desde arriba: lado EN del 1 (junto a la antena) al 15 (junto al USB), lado opuesto del 16 (junto al USB) al 30 (junto a la antena). Los GND repetidos tienen prop 'alias' = GND_<número> (conectar('esp.GND_<n>', …))."
    },
-   "bonds": null,
+   "bonds": [
+    [
+     "GND",
+     "GND_2"
+    ]
+   ],
    "package": "Other",
    "bytes": 157016,
    "aliases": [
@@ -4934,6 +5055,3616 @@
     "infrarrojo",
     "IR",
     "obstáculos"
+   ]
+  },
+  {
+   "id": "Bateria_9V_clip",
+   "name": "Bateria 9V clip",
+   "category": "alimentacion",
+   "referencePrefix": "V",
+   "pins": [
+    {
+     "name": "GND",
+     "kind": "Wire",
+     "position": {
+      "x": 0.03,
+      "y": 0.004,
+      "z": 0.02
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -0.5,
+      "z": 1.0
+     },
+     "role": "Ground"
+    },
+    {
+     "name": "VCC",
+     "kind": "Wire",
+     "position": {
+      "x": 0.02,
+      "y": 0.004,
+      "z": 0.02
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -0.5,
+      "z": 1.0
+     },
+     "role": "PowerOut",
+     "nominalVoltage": 9
+    }
+   ],
+   "electrical": {
+    "model": "Supply",
+    "value": 9,
+    "maxVoltage": 0,
+    "maxCurrent": 0,
+    "polarized": false,
+    "pnp": false,
+    "zener": false
+   },
+   "symbol": {
+    "kind": "Source"
+   },
+   "footprint": null,
+   "file": "alimentacion/Bateria_9V_clip.glb",
+   "description": "Batería 9V con clip a presión (26,5 x 17,5 x 48): terminales arriba, clip con cables rojo VCC y negro GND. Origen = base.",
+   "inferred": false,
+   "sizeMm": [
+    27.3,
+    17.5,
+    53.0
+   ],
+   "minMm": [
+    -13.2,
+    -8.8,
+    1.0
+   ],
+   "anchors": [],
+   "pivots": [],
+   "properties": {},
+   "bonds": null,
+   "package": "Other",
+   "bytes": 102604,
+   "aliases": [
+    "batería",
+    "pila",
+    "9V"
+   ]
+  },
+  {
+   "id": "Header_macho_1x4",
+   "name": "Header macho 1x4",
+   "category": "basicos",
+   "referencePrefix": "J",
+   "pins": [
+    {
+     "name": "1",
+     "kind": "Male",
+     "position": {
+      "x": 0.0,
+      "y": 0.0085,
+      "z": 0.0
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "2",
+     "kind": "Male",
+     "position": {
+      "x": 0.00254,
+      "y": 0.0085,
+      "z": 0.0
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "3",
+     "kind": "Male",
+     "position": {
+      "x": 0.00508,
+      "y": 0.0085,
+      "z": 0.0
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "4",
+     "kind": "Male",
+     "position": {
+      "x": 0.00762,
+      "y": 0.0085,
+      "z": 0.0
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     }
+    }
+   ],
+   "electrical": {
+    "model": "None",
+    "value": 0,
+    "maxVoltage": 0,
+    "maxCurrent": 0,
+    "polarized": false,
+    "pnp": false,
+    "zener": false
+   },
+   "symbol": {
+    "kind": "Ic"
+   },
+   "footprint": {
+    "pitchMeters": 0.00254,
+    "pins": [
+     {
+      "pin": "1",
+      "columnOffset": 0,
+      "rowOffset": 0
+     },
+     {
+      "pin": "2",
+      "columnOffset": 1,
+      "rowOffset": 0
+     },
+     {
+      "pin": "3",
+      "columnOffset": 2,
+      "rowOffset": 0
+     },
+     {
+      "pin": "4",
+      "columnOffset": 3,
+      "rowOffset": 0
+     }
+    ]
+   },
+   "file": "basicos/Header_macho_1x4.glb",
+   "description": "Tira de pines macho 1x4 paso 2,54: plástico 2,54 x 2,54 x 2,5 negro, pines cuadrados 0,64 dorados, 6 mm por encima del plástico y 3 mm por debajo (z -3 a 8,5). Origen = base del plástico en el pin 1; el pin i está en x = (i-1)·2,54. Pines '1'..'4' tipo macho en la punta superior (dir +z).",
+   "inferred": false,
+   "sizeMm": [
+    10.2,
+    2.5,
+    11.5
+   ],
+   "minMm": [
+    -1.3,
+    -1.3,
+    -3.0
+   ],
+   "anchors": [],
+   "pivots": [],
+   "properties": {},
+   "bonds": null,
+   "package": "Other",
+   "bytes": 4908,
+   "aliases": [
+    "pines",
+    "tira de pines"
+   ]
+  },
+  {
+   "id": "Header_macho_1x2",
+   "name": "Header macho 1x2",
+   "category": "basicos",
+   "referencePrefix": "J",
+   "pins": [
+    {
+     "name": "1",
+     "kind": "Male",
+     "position": {
+      "x": 0.0,
+      "y": 0.0085,
+      "z": 0.0
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "2",
+     "kind": "Male",
+     "position": {
+      "x": 0.00254,
+      "y": 0.0085,
+      "z": 0.0
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     }
+    }
+   ],
+   "electrical": {
+    "model": "None",
+    "value": 0,
+    "maxVoltage": 0,
+    "maxCurrent": 0,
+    "polarized": false,
+    "pnp": false,
+    "zener": false
+   },
+   "symbol": {
+    "kind": "Ic"
+   },
+   "footprint": {
+    "pitchMeters": 0.00254,
+    "pins": [
+     {
+      "pin": "1",
+      "columnOffset": 0,
+      "rowOffset": 0
+     },
+     {
+      "pin": "2",
+      "columnOffset": 1,
+      "rowOffset": 0
+     }
+    ]
+   },
+   "file": "basicos/Header_macho_1x2.glb",
+   "description": "Tira de pines macho 1x2 paso 2,54: plástico 2,54 x 2,54 x 2,5 negro, pines cuadrados 0,64 dorados, 6 mm por encima del plástico y 3 mm por debajo (z -3 a 8,5). Origen = base del plástico en el pin 1; el pin i está en x = (i-1)·2,54. Pines '1'..'2' tipo macho en la punta superior (dir +z).",
+   "inferred": false,
+   "sizeMm": [
+    5.1,
+    2.5,
+    11.5
+   ],
+   "minMm": [
+    -1.3,
+    -1.3,
+    -3.0
+   ],
+   "anchors": [],
+   "pivots": [],
+   "properties": {},
+   "bonds": null,
+   "package": "Other",
+   "bytes": 4200,
+   "aliases": [
+    "pines",
+    "tira de pines"
+   ]
+  },
+  {
+   "id": "LDR_GL5528",
+   "name": "LDR GL5528",
+   "category": "basicos",
+   "referencePrefix": "R",
+   "pins": [
+    {
+     "name": "1",
+     "kind": "Leg",
+     "position": {
+      "x": -0.0017,
+      "y": -0.0286,
+      "z": 0.0
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "2",
+     "kind": "Leg",
+     "position": {
+      "x": 0.0017,
+      "y": -0.0286,
+      "z": 0.0
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     }
+    }
+   ],
+   "electrical": {
+    "model": "Resistor",
+    "value": 15000,
+    "maxVoltage": 0,
+    "maxCurrent": 0,
+    "polarized": false,
+    "pnp": false,
+    "zener": false
+   },
+   "symbol": {
+    "kind": "Resistor"
+   },
+   "footprint": {
+    "pitchMeters": 0.00254,
+    "pins": [
+     {
+      "pin": "1",
+      "columnOffset": 0,
+      "rowOffset": 0
+     },
+     {
+      "pin": "2",
+      "columnOffset": 1,
+      "rowOffset": 0
+     }
+    ]
+   },
+   "file": "basicos/LDR_GL5528.glb",
+   "description": "Fotorresistencia GL5528 (LDR de CdS): cabeza O5,1 con dos planos a 4,3 y 2 de grueso, pista naranja en serpentin, patas O0,5 a paso 3,4 (33,6 mm bajo la cabeza; 36 en total). Sin polaridad. 10-20 kohm a 10 lx, 1 Mohm en oscuridad, gamma 0,6. Origen = 5 mm bajo la cabeza (plano de asiento). [inferido: los 5 mm de pata sobre el asiento]",
+   "inferred": true,
+   "sizeMm": [
+    5.1,
+    4.3,
+    35.7
+   ],
+   "minMm": [
+    -2.6,
+    -2.2,
+    -28.6
+   ],
+   "anchors": [],
+   "pivots": [],
+   "properties": {},
+   "bonds": null,
+   "package": "Other",
+   "bytes": 31528,
+   "aliases": [
+    "fotorresistencia",
+    "LDR",
+    "luz",
+    "heliógrafo"
+   ]
+  },
+  {
+   "id": "LM393",
+   "name": "LM393",
+   "category": "basicos",
+   "referencePrefix": "U",
+   "pins": [
+    {
+     "name": "1",
+     "kind": "Leg",
+     "position": {
+      "x": -0.00381,
+      "y": -0.0035,
+      "z": 0.00381
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Output"
+    },
+    {
+     "name": "2",
+     "kind": "Leg",
+     "position": {
+      "x": -0.00127,
+      "y": -0.0035,
+      "z": 0.00381
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Input",
+     "maxVoltage": 36
+    },
+    {
+     "name": "3",
+     "kind": "Leg",
+     "position": {
+      "x": 0.00127,
+      "y": -0.0035,
+      "z": 0.00381
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Input",
+     "maxVoltage": 36
+    },
+    {
+     "name": "4",
+     "kind": "Leg",
+     "position": {
+      "x": 0.00381,
+      "y": -0.0035,
+      "z": 0.00381
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Ground"
+    },
+    {
+     "name": "5",
+     "kind": "Leg",
+     "position": {
+      "x": 0.00381,
+      "y": -0.0035,
+      "z": -0.00381
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Input",
+     "maxVoltage": 36
+    },
+    {
+     "name": "6",
+     "kind": "Leg",
+     "position": {
+      "x": 0.00127,
+      "y": -0.0035,
+      "z": -0.00381
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Input",
+     "maxVoltage": 36
+    },
+    {
+     "name": "7",
+     "kind": "Leg",
+     "position": {
+      "x": -0.00127,
+      "y": -0.0035,
+      "z": -0.00381
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Output"
+    },
+    {
+     "name": "8",
+     "kind": "Leg",
+     "position": {
+      "x": -0.00381,
+      "y": -0.0035,
+      "z": -0.00381
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "PowerIn",
+     "maxVoltage": 36
+    }
+   ],
+   "electrical": {
+    "model": "Module",
+    "value": 0,
+    "maxVoltage": 0,
+    "maxCurrent": 0,
+    "polarized": false,
+    "pnp": false,
+    "zener": false
+   },
+   "symbol": {
+    "kind": "Module"
+   },
+   "footprint": {
+    "pitchMeters": 0.00254,
+    "pins": [
+     {
+      "pin": "1",
+      "columnOffset": 0,
+      "rowOffset": 0
+     },
+     {
+      "pin": "2",
+      "columnOffset": 1,
+      "rowOffset": 0
+     },
+     {
+      "pin": "3",
+      "columnOffset": 2,
+      "rowOffset": 0
+     },
+     {
+      "pin": "4",
+      "columnOffset": 3,
+      "rowOffset": 0
+     },
+     {
+      "pin": "5",
+      "columnOffset": 3,
+      "rowOffset": 3
+     },
+     {
+      "pin": "6",
+      "columnOffset": 2,
+      "rowOffset": 3
+     },
+     {
+      "pin": "7",
+      "columnOffset": 1,
+      "rowOffset": 3
+     },
+     {
+      "pin": "8",
+      "columnOffset": 0,
+      "rowOffset": 3
+     }
+    ]
+   },
+   "file": "basicos/LM393.glb",
+   "description": "CI LM393 en DIP-8 (9,9 x 6,4): 8 patas a paso 2,54 entre filas 7,62, muesca en el extremo -x (entre los pines 1 y 8) y punto junto al pin 1 (abajo a la izquierda con la muesca a la izquierda); 1-4 en la fila -y de -x a +x, 8-5 en la fila +y.",
+   "inferred": false,
+   "sizeMm": [
+    9.9,
+    8.1,
+    10.4
+   ],
+   "minMm": [
+    -4.9,
+    -4.1,
+    -3.5
+   ],
+   "anchors": [],
+   "pivots": [],
+   "properties": {},
+   "bonds": null,
+   "package": "Dip",
+   "bytes": 59840,
+   "aliases": [
+    "comparador",
+    "integrado"
+   ]
+  },
+  {
+   "id": "ESP32_DevKit_38P",
+   "name": "ESP32 DevKit 38P",
+   "category": "micros",
+   "referencePrefix": "U",
+   "pins": [
+    {
+     "name": "3V3",
+     "kind": "Male",
+     "position": {
+      "x": -0.02286,
+      "y": -0.0085,
+      "z": 0.0127
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "PowerOut",
+     "nominalVoltage": 3.3
+    },
+    {
+     "name": "5V",
+     "kind": "Male",
+     "position": {
+      "x": 0.02286,
+      "y": -0.0085,
+      "z": 0.0127
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "PowerOut",
+     "maxVoltage": 5.5,
+     "nominalVoltage": 5
+    },
+    {
+     "name": "CLK",
+     "kind": "Male",
+     "position": {
+      "x": 0.02286,
+      "y": -0.0085,
+      "z": -0.0127
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 3.3
+    },
+    {
+     "name": "CMD",
+     "kind": "Male",
+     "position": {
+      "x": 0.02032,
+      "y": -0.0085,
+      "z": 0.0127
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 3.3
+    },
+    {
+     "name": "EN",
+     "kind": "Male",
+     "position": {
+      "x": -0.02032,
+      "y": -0.0085,
+      "z": 0.0127
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Input",
+     "maxVoltage": 3.3
+    },
+    {
+     "name": "G0",
+     "kind": "Male",
+     "position": {
+      "x": 0.01016,
+      "y": -0.0085,
+      "z": -0.0127
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 3.3,
+     "aliases": [
+      "GPIO0",
+      "0"
+     ]
+    },
+    {
+     "name": "G12",
+     "kind": "Male",
+     "position": {
+      "x": 0.00762,
+      "y": -0.0085,
+      "z": 0.0127
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 3.3,
+     "aliases": [
+      "GPIO12",
+      "12"
+     ]
+    },
+    {
+     "name": "G13",
+     "kind": "Male",
+     "position": {
+      "x": 0.0127,
+      "y": -0.0085,
+      "z": 0.0127
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 3.3,
+     "aliases": [
+      "GPIO13",
+      "13"
+     ]
+    },
+    {
+     "name": "G14",
+     "kind": "Male",
+     "position": {
+      "x": 0.00508,
+      "y": -0.0085,
+      "z": 0.0127
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 3.3,
+     "aliases": [
+      "GPIO14",
+      "14"
+     ]
+    },
+    {
+     "name": "G15",
+     "kind": "Male",
+     "position": {
+      "x": 0.01524,
+      "y": -0.0085,
+      "z": -0.0127
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 3.3,
+     "aliases": [
+      "GPIO15",
+      "15"
+     ]
+    },
+    {
+     "name": "G16",
+     "kind": "Male",
+     "position": {
+      "x": 0.00508,
+      "y": -0.0085,
+      "z": -0.0127
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 3.3,
+     "aliases": [
+      "GPIO16",
+      "16"
+     ]
+    },
+    {
+     "name": "G17",
+     "kind": "Male",
+     "position": {
+      "x": 0.00254,
+      "y": -0.0085,
+      "z": -0.0127
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 3.3,
+     "aliases": [
+      "GPIO17",
+      "17"
+     ]
+    },
+    {
+     "name": "G18",
+     "kind": "Male",
+     "position": {
+      "x": -0.00254,
+      "y": -0.0085,
+      "z": -0.0127
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 3.3,
+     "aliases": [
+      "GPIO18",
+      "18"
+     ]
+    },
+    {
+     "name": "G19",
+     "kind": "Male",
+     "position": {
+      "x": -0.00508,
+      "y": -0.0085,
+      "z": -0.0127
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 3.3,
+     "aliases": [
+      "GPIO19",
+      "19"
+     ]
+    },
+    {
+     "name": "G2",
+     "kind": "Male",
+     "position": {
+      "x": 0.0127,
+      "y": -0.0085,
+      "z": -0.0127
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 3.3,
+     "aliases": [
+      "GPIO2",
+      "2"
+     ]
+    },
+    {
+     "name": "G21",
+     "kind": "Male",
+     "position": {
+      "x": -0.01016,
+      "y": -0.0085,
+      "z": -0.0127
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 3.3,
+     "aliases": [
+      "GPIO21",
+      "21"
+     ]
+    },
+    {
+     "name": "G22",
+     "kind": "Male",
+     "position": {
+      "x": -0.01778,
+      "y": -0.0085,
+      "z": -0.0127
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 3.3,
+     "aliases": [
+      "GPIO22",
+      "22"
+     ]
+    },
+    {
+     "name": "G23",
+     "kind": "Male",
+     "position": {
+      "x": -0.02032,
+      "y": -0.0085,
+      "z": -0.0127
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 3.3,
+     "aliases": [
+      "GPIO23",
+      "23"
+     ]
+    },
+    {
+     "name": "G25",
+     "kind": "Male",
+     "position": {
+      "x": -0.00254,
+      "y": -0.0085,
+      "z": 0.0127
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 3.3,
+     "aliases": [
+      "GPIO25",
+      "25"
+     ]
+    },
+    {
+     "name": "G26",
+     "kind": "Male",
+     "position": {
+      "x": 0.0,
+      "y": -0.0085,
+      "z": 0.0127
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 3.3,
+     "aliases": [
+      "GPIO26",
+      "26"
+     ]
+    },
+    {
+     "name": "G27",
+     "kind": "Male",
+     "position": {
+      "x": 0.00254,
+      "y": -0.0085,
+      "z": 0.0127
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 3.3,
+     "aliases": [
+      "GPIO27",
+      "27"
+     ]
+    },
+    {
+     "name": "G32",
+     "kind": "Male",
+     "position": {
+      "x": -0.00762,
+      "y": -0.0085,
+      "z": 0.0127
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 3.3,
+     "aliases": [
+      "GPIO32",
+      "32"
+     ]
+    },
+    {
+     "name": "G33",
+     "kind": "Male",
+     "position": {
+      "x": -0.00508,
+      "y": -0.0085,
+      "z": 0.0127
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 3.3,
+     "aliases": [
+      "GPIO33",
+      "33"
+     ]
+    },
+    {
+     "name": "G34",
+     "kind": "Male",
+     "position": {
+      "x": -0.0127,
+      "y": -0.0085,
+      "z": 0.0127
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Input",
+     "maxVoltage": 3.3,
+     "aliases": [
+      "GPIO34",
+      "34"
+     ]
+    },
+    {
+     "name": "G35",
+     "kind": "Male",
+     "position": {
+      "x": -0.01016,
+      "y": -0.0085,
+      "z": 0.0127
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Input",
+     "maxVoltage": 3.3,
+     "aliases": [
+      "GPIO35",
+      "35"
+     ]
+    },
+    {
+     "name": "G36",
+     "kind": "Male",
+     "position": {
+      "x": -0.01778,
+      "y": -0.0085,
+      "z": 0.0127
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Input",
+     "maxVoltage": 3.3,
+     "aliases": [
+      "GPIO36",
+      "36",
+      "SVP",
+      "VP"
+     ]
+    },
+    {
+     "name": "G39",
+     "kind": "Male",
+     "position": {
+      "x": -0.01524,
+      "y": -0.0085,
+      "z": 0.0127
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Input",
+     "maxVoltage": 3.3,
+     "aliases": [
+      "GPIO39",
+      "39",
+      "SVN",
+      "VN"
+     ]
+    },
+    {
+     "name": "G4",
+     "kind": "Male",
+     "position": {
+      "x": 0.00762,
+      "y": -0.0085,
+      "z": -0.0127
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 3.3,
+     "aliases": [
+      "GPIO4",
+      "4"
+     ]
+    },
+    {
+     "name": "G5",
+     "kind": "Male",
+     "position": {
+      "x": 0.0,
+      "y": -0.0085,
+      "z": -0.0127
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 3.3,
+     "aliases": [
+      "GPIO5",
+      "5"
+     ]
+    },
+    {
+     "name": "GND",
+     "kind": "Male",
+     "position": {
+      "x": 0.01016,
+      "y": -0.0085,
+      "z": 0.0127
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "aliases": [
+      "GND_14"
+     ],
+     "role": "Ground"
+    },
+    {
+     "name": "GND_2",
+     "kind": "Male",
+     "position": {
+      "x": -0.02286,
+      "y": -0.0085,
+      "z": -0.0127
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "aliases": [
+      "GND_38"
+     ],
+     "role": "Ground"
+    },
+    {
+     "name": "GND_3",
+     "kind": "Male",
+     "position": {
+      "x": -0.00762,
+      "y": -0.0085,
+      "z": -0.0127
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "aliases": [
+      "GND_32"
+     ],
+     "role": "Ground"
+    },
+    {
+     "name": "RX",
+     "kind": "Male",
+     "position": {
+      "x": -0.0127,
+      "y": -0.0085,
+      "z": -0.0127
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Input",
+     "maxVoltage": 3.3
+    },
+    {
+     "name": "SD0",
+     "kind": "Male",
+     "position": {
+      "x": 0.02032,
+      "y": -0.0085,
+      "z": -0.0127
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 3.3
+    },
+    {
+     "name": "SD1",
+     "kind": "Male",
+     "position": {
+      "x": 0.01778,
+      "y": -0.0085,
+      "z": -0.0127
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 3.3
+    },
+    {
+     "name": "SD2",
+     "kind": "Male",
+     "position": {
+      "x": 0.01524,
+      "y": -0.0085,
+      "z": 0.0127
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 3.3
+    },
+    {
+     "name": "SD3",
+     "kind": "Male",
+     "position": {
+      "x": 0.01778,
+      "y": -0.0085,
+      "z": 0.0127
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 3.3
+    },
+    {
+     "name": "TX",
+     "kind": "Male",
+     "position": {
+      "x": -0.01524,
+      "y": -0.0085,
+      "z": -0.0127
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Output"
+    }
+   ],
+   "electrical": {
+    "model": "Microcontroller",
+    "value": 3.3,
+    "maxVoltage": 3.6,
+    "maxCurrent": 0.02,
+    "polarized": false,
+    "pnp": false,
+    "zener": false
+   },
+   "symbol": {
+    "kind": "Module"
+   },
+   "footprint": {
+    "pitchMeters": 0.00254,
+    "pins": [
+     {
+      "pin": "3V3",
+      "columnOffset": 0,
+      "rowOffset": 0
+     },
+     {
+      "pin": "5V",
+      "columnOffset": 18,
+      "rowOffset": 0
+     },
+     {
+      "pin": "CLK",
+      "columnOffset": 18,
+      "rowOffset": 8
+     },
+     {
+      "pin": "CMD",
+      "columnOffset": 17,
+      "rowOffset": 0
+     },
+     {
+      "pin": "EN",
+      "columnOffset": 1,
+      "rowOffset": 0
+     },
+     {
+      "pin": "G0",
+      "columnOffset": 13,
+      "rowOffset": 8
+     },
+     {
+      "pin": "G12",
+      "columnOffset": 12,
+      "rowOffset": 0
+     },
+     {
+      "pin": "G13",
+      "columnOffset": 14,
+      "rowOffset": 0
+     },
+     {
+      "pin": "G14",
+      "columnOffset": 11,
+      "rowOffset": 0
+     },
+     {
+      "pin": "G15",
+      "columnOffset": 15,
+      "rowOffset": 8
+     },
+     {
+      "pin": "G16",
+      "columnOffset": 11,
+      "rowOffset": 8
+     },
+     {
+      "pin": "G17",
+      "columnOffset": 10,
+      "rowOffset": 8
+     },
+     {
+      "pin": "G18",
+      "columnOffset": 8,
+      "rowOffset": 8
+     },
+     {
+      "pin": "G19",
+      "columnOffset": 7,
+      "rowOffset": 8
+     },
+     {
+      "pin": "G2",
+      "columnOffset": 14,
+      "rowOffset": 8
+     },
+     {
+      "pin": "G21",
+      "columnOffset": 5,
+      "rowOffset": 8
+     },
+     {
+      "pin": "G22",
+      "columnOffset": 2,
+      "rowOffset": 8
+     },
+     {
+      "pin": "G23",
+      "columnOffset": 1,
+      "rowOffset": 8
+     },
+     {
+      "pin": "G25",
+      "columnOffset": 8,
+      "rowOffset": 0
+     },
+     {
+      "pin": "G26",
+      "columnOffset": 9,
+      "rowOffset": 0
+     },
+     {
+      "pin": "G27",
+      "columnOffset": 10,
+      "rowOffset": 0
+     },
+     {
+      "pin": "G32",
+      "columnOffset": 6,
+      "rowOffset": 0
+     },
+     {
+      "pin": "G33",
+      "columnOffset": 7,
+      "rowOffset": 0
+     },
+     {
+      "pin": "G34",
+      "columnOffset": 4,
+      "rowOffset": 0
+     },
+     {
+      "pin": "G35",
+      "columnOffset": 5,
+      "rowOffset": 0
+     },
+     {
+      "pin": "G36",
+      "columnOffset": 2,
+      "rowOffset": 0
+     },
+     {
+      "pin": "G39",
+      "columnOffset": 3,
+      "rowOffset": 0
+     },
+     {
+      "pin": "G4",
+      "columnOffset": 12,
+      "rowOffset": 8
+     },
+     {
+      "pin": "G5",
+      "columnOffset": 9,
+      "rowOffset": 8
+     },
+     {
+      "pin": "GND",
+      "columnOffset": 13,
+      "rowOffset": 0
+     },
+     {
+      "pin": "GND_2",
+      "columnOffset": 0,
+      "rowOffset": 8
+     },
+     {
+      "pin": "GND_3",
+      "columnOffset": 6,
+      "rowOffset": 8
+     },
+     {
+      "pin": "RX",
+      "columnOffset": 4,
+      "rowOffset": 8
+     },
+     {
+      "pin": "SD0",
+      "columnOffset": 17,
+      "rowOffset": 8
+     },
+     {
+      "pin": "SD1",
+      "columnOffset": 16,
+      "rowOffset": 8
+     },
+     {
+      "pin": "SD2",
+      "columnOffset": 15,
+      "rowOffset": 0
+     },
+     {
+      "pin": "SD3",
+      "columnOffset": 16,
+      "rowOffset": 0
+     },
+     {
+      "pin": "TX",
+      "columnOffset": 3,
+      "rowOffset": 8
+     }
+    ]
+   },
+   "file": "micros/ESP32_DevKit_38P.glb",
+   "description": "ESP32 DevKit V1 / DevKitC de 38 pines. Corriente por pin: 20 mA recomendados (el límite que usa Unicomp); el máximo absoluto es 40 mA.",
+   "inferred": false,
+   "sizeMm": [
+    55.9,
+    28.0,
+    13.2
+   ],
+   "minMm": [
+    -29.5,
+    -14.0,
+    -8.5
+   ],
+   "anchors": [
+    {
+     "name": "usb",
+     "position": {
+      "x": 0.02626,
+      "y": 0.00295,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "antena",
+     "position": {
+      "x": -0.02954,
+      "y": 0.0024,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "centro_pcb",
+     "position": {
+      "x": -0.00204,
+      "y": 0.0016,
+      "z": 0.0
+     }
+    }
+   ],
+   "pivots": [
+    {
+     "name": "modulo_wroom",
+     "position": {
+      "x": 0.0,
+      "y": 0.0,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "ams1117",
+     "position": {
+      "x": 0.0,
+      "y": 0.0,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "boton_EN",
+     "position": {
+      "x": 0.0,
+      "y": 0.0,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "boton_BOOT",
+     "position": {
+      "x": 0.0,
+      "y": 0.0,
+      "z": 0.0
+     }
+    }
+   ],
+   "properties": {
+    "ajustes": "Igual que el 30P: 38 pines machos hacia abajo, dir (0,0,-1).",
+    "asiento_mm": 6.0,
+    "numeracion": "prop 'numero' de cada pin = pin físico del DevKit, antihorario visto desde arriba: lado EN del 1 (junto a la antena) al 19 (junto al USB), lado opuesto del 20 (junto al USB) al 38 (junto a la antena). Los GND repetidos tienen prop 'alias' = GND_<número> (conectar('esp.GND_<n>', …))."
+   },
+   "bonds": [
+    [
+     "GND",
+     "GND_2",
+     "GND_3"
+    ]
+   ],
+   "package": "Other",
+   "bytes": 169980,
+   "aliases": [
+    "microcontrolador",
+    "micro",
+    "wifi",
+    "devkit"
+   ]
+  },
+  {
+   "id": "NodeMCU_32S",
+   "name": "NodeMCU 32S",
+   "category": "micros",
+   "referencePrefix": "U",
+   "pins": [
+    {
+     "name": "3V3",
+     "kind": "Male",
+     "position": {
+      "x": -0.02286,
+      "y": -0.0085,
+      "z": 0.01143
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "PowerOut",
+     "nominalVoltage": 3.3
+    },
+    {
+     "name": "5V",
+     "kind": "Male",
+     "position": {
+      "x": 0.02286,
+      "y": -0.0085,
+      "z": 0.01143
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "PowerOut",
+     "maxVoltage": 5.5,
+     "nominalVoltage": 5
+    },
+    {
+     "name": "CLK",
+     "kind": "Male",
+     "position": {
+      "x": 0.02286,
+      "y": -0.0085,
+      "z": -0.01143
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 3.3
+    },
+    {
+     "name": "CMD",
+     "kind": "Male",
+     "position": {
+      "x": 0.02032,
+      "y": -0.0085,
+      "z": 0.01143
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 3.3
+    },
+    {
+     "name": "EN",
+     "kind": "Male",
+     "position": {
+      "x": -0.02032,
+      "y": -0.0085,
+      "z": 0.01143
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Input",
+     "maxVoltage": 3.3
+    },
+    {
+     "name": "G0",
+     "kind": "Male",
+     "position": {
+      "x": 0.01016,
+      "y": -0.0085,
+      "z": -0.01143
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 3.3,
+     "aliases": [
+      "GPIO0",
+      "0"
+     ]
+    },
+    {
+     "name": "G12",
+     "kind": "Male",
+     "position": {
+      "x": 0.00762,
+      "y": -0.0085,
+      "z": 0.01143
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 3.3,
+     "aliases": [
+      "GPIO12",
+      "12"
+     ]
+    },
+    {
+     "name": "G13",
+     "kind": "Male",
+     "position": {
+      "x": 0.0127,
+      "y": -0.0085,
+      "z": 0.01143
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 3.3,
+     "aliases": [
+      "GPIO13",
+      "13"
+     ]
+    },
+    {
+     "name": "G14",
+     "kind": "Male",
+     "position": {
+      "x": 0.00508,
+      "y": -0.0085,
+      "z": 0.01143
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 3.3,
+     "aliases": [
+      "GPIO14",
+      "14"
+     ]
+    },
+    {
+     "name": "G15",
+     "kind": "Male",
+     "position": {
+      "x": 0.01524,
+      "y": -0.0085,
+      "z": -0.01143
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 3.3,
+     "aliases": [
+      "GPIO15",
+      "15"
+     ]
+    },
+    {
+     "name": "G16",
+     "kind": "Male",
+     "position": {
+      "x": 0.00508,
+      "y": -0.0085,
+      "z": -0.01143
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 3.3,
+     "aliases": [
+      "GPIO16",
+      "16"
+     ]
+    },
+    {
+     "name": "G17",
+     "kind": "Male",
+     "position": {
+      "x": 0.00254,
+      "y": -0.0085,
+      "z": -0.01143
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 3.3,
+     "aliases": [
+      "GPIO17",
+      "17"
+     ]
+    },
+    {
+     "name": "G18",
+     "kind": "Male",
+     "position": {
+      "x": -0.00254,
+      "y": -0.0085,
+      "z": -0.01143
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 3.3,
+     "aliases": [
+      "GPIO18",
+      "18"
+     ]
+    },
+    {
+     "name": "G19",
+     "kind": "Male",
+     "position": {
+      "x": -0.00508,
+      "y": -0.0085,
+      "z": -0.01143
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 3.3,
+     "aliases": [
+      "GPIO19",
+      "19"
+     ]
+    },
+    {
+     "name": "G2",
+     "kind": "Male",
+     "position": {
+      "x": 0.0127,
+      "y": -0.0085,
+      "z": -0.01143
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 3.3,
+     "aliases": [
+      "GPIO2",
+      "2"
+     ]
+    },
+    {
+     "name": "G21",
+     "kind": "Male",
+     "position": {
+      "x": -0.01016,
+      "y": -0.0085,
+      "z": -0.01143
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 3.3,
+     "aliases": [
+      "GPIO21",
+      "21"
+     ]
+    },
+    {
+     "name": "G22",
+     "kind": "Male",
+     "position": {
+      "x": -0.01778,
+      "y": -0.0085,
+      "z": -0.01143
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 3.3,
+     "aliases": [
+      "GPIO22",
+      "22"
+     ]
+    },
+    {
+     "name": "G23",
+     "kind": "Male",
+     "position": {
+      "x": -0.02032,
+      "y": -0.0085,
+      "z": -0.01143
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 3.3,
+     "aliases": [
+      "GPIO23",
+      "23"
+     ]
+    },
+    {
+     "name": "G25",
+     "kind": "Male",
+     "position": {
+      "x": -0.00254,
+      "y": -0.0085,
+      "z": 0.01143
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 3.3,
+     "aliases": [
+      "GPIO25",
+      "25"
+     ]
+    },
+    {
+     "name": "G26",
+     "kind": "Male",
+     "position": {
+      "x": 0.0,
+      "y": -0.0085,
+      "z": 0.01143
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 3.3,
+     "aliases": [
+      "GPIO26",
+      "26"
+     ]
+    },
+    {
+     "name": "G27",
+     "kind": "Male",
+     "position": {
+      "x": 0.00254,
+      "y": -0.0085,
+      "z": 0.01143
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 3.3,
+     "aliases": [
+      "GPIO27",
+      "27"
+     ]
+    },
+    {
+     "name": "G32",
+     "kind": "Male",
+     "position": {
+      "x": -0.00762,
+      "y": -0.0085,
+      "z": 0.01143
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 3.3,
+     "aliases": [
+      "GPIO32",
+      "32"
+     ]
+    },
+    {
+     "name": "G33",
+     "kind": "Male",
+     "position": {
+      "x": -0.00508,
+      "y": -0.0085,
+      "z": 0.01143
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 3.3,
+     "aliases": [
+      "GPIO33",
+      "33"
+     ]
+    },
+    {
+     "name": "G34",
+     "kind": "Male",
+     "position": {
+      "x": -0.0127,
+      "y": -0.0085,
+      "z": 0.01143
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Input",
+     "maxVoltage": 3.3,
+     "aliases": [
+      "GPIO34",
+      "34"
+     ]
+    },
+    {
+     "name": "G35",
+     "kind": "Male",
+     "position": {
+      "x": -0.01016,
+      "y": -0.0085,
+      "z": 0.01143
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Input",
+     "maxVoltage": 3.3,
+     "aliases": [
+      "GPIO35",
+      "35"
+     ]
+    },
+    {
+     "name": "G36",
+     "kind": "Male",
+     "position": {
+      "x": -0.01778,
+      "y": -0.0085,
+      "z": 0.01143
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Input",
+     "maxVoltage": 3.3,
+     "aliases": [
+      "GPIO36",
+      "36",
+      "SVP",
+      "VP"
+     ]
+    },
+    {
+     "name": "G39",
+     "kind": "Male",
+     "position": {
+      "x": -0.01524,
+      "y": -0.0085,
+      "z": 0.01143
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Input",
+     "maxVoltage": 3.3,
+     "aliases": [
+      "GPIO39",
+      "39",
+      "SVN",
+      "VN"
+     ]
+    },
+    {
+     "name": "G4",
+     "kind": "Male",
+     "position": {
+      "x": 0.00762,
+      "y": -0.0085,
+      "z": -0.01143
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 3.3,
+     "aliases": [
+      "GPIO4",
+      "4"
+     ]
+    },
+    {
+     "name": "G5",
+     "kind": "Male",
+     "position": {
+      "x": 0.0,
+      "y": -0.0085,
+      "z": -0.01143
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 3.3,
+     "aliases": [
+      "GPIO5",
+      "5"
+     ]
+    },
+    {
+     "name": "GND",
+     "kind": "Male",
+     "position": {
+      "x": 0.01016,
+      "y": -0.0085,
+      "z": 0.01143
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "aliases": [
+      "GND_14"
+     ],
+     "role": "Ground"
+    },
+    {
+     "name": "GND_2",
+     "kind": "Male",
+     "position": {
+      "x": -0.02286,
+      "y": -0.0085,
+      "z": -0.01143
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "aliases": [
+      "GND_38"
+     ],
+     "role": "Ground"
+    },
+    {
+     "name": "GND_3",
+     "kind": "Male",
+     "position": {
+      "x": -0.00762,
+      "y": -0.0085,
+      "z": -0.01143
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "aliases": [
+      "GND_32"
+     ],
+     "role": "Ground"
+    },
+    {
+     "name": "RX",
+     "kind": "Male",
+     "position": {
+      "x": -0.0127,
+      "y": -0.0085,
+      "z": -0.01143
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Input",
+     "maxVoltage": 3.3
+    },
+    {
+     "name": "SD0",
+     "kind": "Male",
+     "position": {
+      "x": 0.02032,
+      "y": -0.0085,
+      "z": -0.01143
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 3.3
+    },
+    {
+     "name": "SD1",
+     "kind": "Male",
+     "position": {
+      "x": 0.01778,
+      "y": -0.0085,
+      "z": -0.01143
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 3.3
+    },
+    {
+     "name": "SD2",
+     "kind": "Male",
+     "position": {
+      "x": 0.01524,
+      "y": -0.0085,
+      "z": 0.01143
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 3.3
+    },
+    {
+     "name": "SD3",
+     "kind": "Male",
+     "position": {
+      "x": 0.01778,
+      "y": -0.0085,
+      "z": 0.01143
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 3.3
+    },
+    {
+     "name": "TX",
+     "kind": "Male",
+     "position": {
+      "x": -0.01524,
+      "y": -0.0085,
+      "z": -0.01143
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Output"
+    }
+   ],
+   "electrical": {
+    "model": "Microcontroller",
+    "value": 3.3,
+    "maxVoltage": 3.6,
+    "maxCurrent": 0.02,
+    "polarized": false,
+    "pnp": false,
+    "zener": false
+   },
+   "symbol": {
+    "kind": "Module"
+   },
+   "footprint": {
+    "pitchMeters": 0.00254,
+    "pins": [
+     {
+      "pin": "3V3",
+      "columnOffset": 0,
+      "rowOffset": 0
+     },
+     {
+      "pin": "5V",
+      "columnOffset": 18,
+      "rowOffset": 0
+     },
+     {
+      "pin": "CLK",
+      "columnOffset": 18,
+      "rowOffset": 7
+     },
+     {
+      "pin": "CMD",
+      "columnOffset": 17,
+      "rowOffset": 0
+     },
+     {
+      "pin": "EN",
+      "columnOffset": 1,
+      "rowOffset": 0
+     },
+     {
+      "pin": "G0",
+      "columnOffset": 13,
+      "rowOffset": 7
+     },
+     {
+      "pin": "G12",
+      "columnOffset": 12,
+      "rowOffset": 0
+     },
+     {
+      "pin": "G13",
+      "columnOffset": 14,
+      "rowOffset": 0
+     },
+     {
+      "pin": "G14",
+      "columnOffset": 11,
+      "rowOffset": 0
+     },
+     {
+      "pin": "G15",
+      "columnOffset": 15,
+      "rowOffset": 7
+     },
+     {
+      "pin": "G16",
+      "columnOffset": 11,
+      "rowOffset": 7
+     },
+     {
+      "pin": "G17",
+      "columnOffset": 10,
+      "rowOffset": 7
+     },
+     {
+      "pin": "G18",
+      "columnOffset": 8,
+      "rowOffset": 7
+     },
+     {
+      "pin": "G19",
+      "columnOffset": 7,
+      "rowOffset": 7
+     },
+     {
+      "pin": "G2",
+      "columnOffset": 14,
+      "rowOffset": 7
+     },
+     {
+      "pin": "G21",
+      "columnOffset": 5,
+      "rowOffset": 7
+     },
+     {
+      "pin": "G22",
+      "columnOffset": 2,
+      "rowOffset": 7
+     },
+     {
+      "pin": "G23",
+      "columnOffset": 1,
+      "rowOffset": 7
+     },
+     {
+      "pin": "G25",
+      "columnOffset": 8,
+      "rowOffset": 0
+     },
+     {
+      "pin": "G26",
+      "columnOffset": 9,
+      "rowOffset": 0
+     },
+     {
+      "pin": "G27",
+      "columnOffset": 10,
+      "rowOffset": 0
+     },
+     {
+      "pin": "G32",
+      "columnOffset": 6,
+      "rowOffset": 0
+     },
+     {
+      "pin": "G33",
+      "columnOffset": 7,
+      "rowOffset": 0
+     },
+     {
+      "pin": "G34",
+      "columnOffset": 4,
+      "rowOffset": 0
+     },
+     {
+      "pin": "G35",
+      "columnOffset": 5,
+      "rowOffset": 0
+     },
+     {
+      "pin": "G36",
+      "columnOffset": 2,
+      "rowOffset": 0
+     },
+     {
+      "pin": "G39",
+      "columnOffset": 3,
+      "rowOffset": 0
+     },
+     {
+      "pin": "G4",
+      "columnOffset": 12,
+      "rowOffset": 7
+     },
+     {
+      "pin": "G5",
+      "columnOffset": 9,
+      "rowOffset": 7
+     },
+     {
+      "pin": "GND",
+      "columnOffset": 13,
+      "rowOffset": 0
+     },
+     {
+      "pin": "GND_2",
+      "columnOffset": 0,
+      "rowOffset": 7
+     },
+     {
+      "pin": "GND_3",
+      "columnOffset": 6,
+      "rowOffset": 7
+     },
+     {
+      "pin": "RX",
+      "columnOffset": 4,
+      "rowOffset": 7
+     },
+     {
+      "pin": "SD0",
+      "columnOffset": 17,
+      "rowOffset": 7
+     },
+     {
+      "pin": "SD1",
+      "columnOffset": 16,
+      "rowOffset": 7
+     },
+     {
+      "pin": "SD2",
+      "columnOffset": 15,
+      "rowOffset": 0
+     },
+     {
+      "pin": "SD3",
+      "columnOffset": 16,
+      "rowOffset": 0
+     },
+     {
+      "pin": "TX",
+      "columnOffset": 3,
+      "rowOffset": 7
+     }
+    ]
+   },
+   "file": "micros/NodeMCU_32S.glb",
+   "description": "NodeMCU-32S (Ai-Thinker, modulo ESP-32S, CP2102, micro-USB, botones EN y BOOT) de 38 pines: PCB 48,3x25,4x1,6, dos hileras de 19 a 22,86 mm (entra en las filas b e i de la protoboard), pines hacia -z (tip z=-8,5). Mismos nombres que ESP32_DevKit_38P: hilera -y de la antena (-x) al USB (+x) 3V3 EN G36(SVP) G39(SVN) G34 G35 G32 G33 G25 G26 G27 G14 G12 GND G13 SD2 SD3 CMD 5V; hilera +y GND_2 G23 G22 TX RX G21 GND_3 G19 G18 G5 G17 G16 G4 G0 G2 G15 SD1 SD0 CLK. Origen = centro de la cara de abajo de la PCB. [inferido: posicion de CP2102, AMS1117, LED y botones]. Corriente por pin: 20 mA recomendados (el límite que usa Unicomp); el máximo absoluto es 40 mA.",
+   "inferred": true,
+   "sizeMm": [
+    49.0,
+    25.4,
+    13.2
+   ],
+   "minMm": [
+    -24.2,
+    -12.7,
+    -8.5
+   ],
+   "anchors": [
+    {
+     "name": "usb",
+     "position": {
+      "x": 0.02485,
+      "y": 0.00295,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "antena",
+     "position": {
+      "x": -0.02415,
+      "y": 0.0024,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "centro_pcb",
+     "position": {
+      "x": 0.0,
+      "y": 0.0016,
+      "z": 0.0
+     }
+    }
+   ],
+   "pivots": [],
+   "properties": {
+    "asiento_mm": 6.0
+   },
+   "bonds": [
+    [
+     "GND",
+     "GND_2",
+     "GND_3"
+    ]
+   ],
+   "package": "Other",
+   "bytes": 398256,
+   "aliases": [
+    "microcontrolador",
+    "micro",
+    "wifi",
+    "ESP32",
+    "NodeMCU",
+    "ESP-32S"
+   ]
+  },
+  {
+   "id": "E01-ML01DP5",
+   "name": "E01-ML01DP5",
+   "category": "modulos",
+   "referencePrefix": "U",
+   "pins": [
+    {
+     "name": "CE",
+     "kind": "Male",
+     "position": {
+      "x": 0.01525,
+      "y": 0.0128,
+      "z": -0.00131
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     },
+     "role": "Input",
+     "maxVoltage": 3.6
+    },
+    {
+     "name": "CSN",
+     "kind": "Male",
+     "position": {
+      "x": 0.01271,
+      "y": 0.0128,
+      "z": -0.00131
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     },
+     "role": "Input",
+     "maxVoltage": 3.6
+    },
+    {
+     "name": "GND",
+     "kind": "Male",
+     "position": {
+      "x": 0.01525,
+      "y": 0.0128,
+      "z": -0.00385
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     },
+     "role": "Ground"
+    },
+    {
+     "name": "IRQ",
+     "kind": "Male",
+     "position": {
+      "x": 0.01271,
+      "y": 0.0128,
+      "z": 0.00377
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     },
+     "role": "Output"
+    },
+    {
+     "name": "MISO",
+     "kind": "Male",
+     "position": {
+      "x": 0.01525,
+      "y": 0.0128,
+      "z": 0.00377
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     },
+     "role": "Output"
+    },
+    {
+     "name": "MOSI",
+     "kind": "Male",
+     "position": {
+      "x": 0.01271,
+      "y": 0.0128,
+      "z": 0.00123
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     },
+     "role": "Input",
+     "maxVoltage": 3.6
+    },
+    {
+     "name": "SCK",
+     "kind": "Male",
+     "position": {
+      "x": 0.01525,
+      "y": 0.0128,
+      "z": 0.00123
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     },
+     "role": "Input",
+     "maxVoltage": 3.6
+    },
+    {
+     "name": "VCC",
+     "kind": "Male",
+     "position": {
+      "x": 0.01271,
+      "y": 0.0128,
+      "z": -0.00385
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     },
+     "role": "PowerIn",
+     "maxVoltage": 3.6
+    }
+   ],
+   "electrical": {
+    "model": "Module",
+    "value": 0,
+    "maxVoltage": 3.6,
+    "maxCurrent": 0,
+    "polarized": false,
+    "pnp": false,
+    "zener": false
+   },
+   "symbol": {
+    "kind": "Module"
+   },
+   "footprint": null,
+   "file": "modulos/E01-ML01DP5.glb",
+   "description": "Modulo de radio EBYTE E01-ML01DP5 (nRF24L01+ con PA y LNA, 3,3 V): PCB 33,4x18 con blindaje (3,68 con la PCB) y conector SMA de borde con su antena. Modelado acostado sobre el blindaje, con el header 2x4 hacia +z (tip z=12,8) como en el montaje: fila impar a 1,45 del borde +x, pin 1 (GND) a 5,15 del borde +y; 1 GND, 2 VCC, 3 CE, 4 CSN, 5 SCK, 6 MOSI, 7 MISO, 8 IRQ. Origen = centro de la cara del blindaje. [inferido: color de la PCB, grosor 1,6, tamano del blindaje y antena de 105 mm acodada]. Es de 3,3 V (máximo absoluto 3,6 V): nunca al pin de 5 V. El header 2x4 no entra en la protoboard: se cablea con hembras.",
+   "inferred": true,
+   "sizeMm": [
+    54.9,
+    18.0,
+    109.0
+   ],
+   "minMm": [
+    -38.2,
+    -9.0,
+    -1.6
+   ],
+   "anchors": [],
+   "pivots": [],
+   "properties": {},
+   "bonds": null,
+   "package": "Other",
+   "bytes": 71196,
+   "aliases": [
+    "radio",
+    "nRF24L01",
+    "nRF24",
+    "2,4 GHz",
+    "antena",
+    "transceptor",
+    "EBYTE"
+   ]
+  },
+  {
+   "id": "Motor_DC_130_helice",
+   "name": "Motor DC 130 helice",
+   "category": "actuadores",
+   "referencePrefix": "M",
+   "pins": [
+    {
+     "name": "M+",
+     "kind": "Pad",
+     "position": {
+      "x": -0.0078,
+      "y": 0.0076,
+      "z": -0.0062
+     },
+     "direction": {
+      "x": -1.0,
+      "y": 0.0,
+      "z": 0.0
+     },
+     "role": "Positive"
+    },
+    {
+     "name": "M-",
+     "kind": "Pad",
+     "position": {
+      "x": -0.0078,
+      "y": 0.0076,
+      "z": 0.0062
+     },
+     "direction": {
+      "x": -1.0,
+      "y": 0.0,
+      "z": 0.0
+     },
+     "role": "Negative"
+    }
+   ],
+   "electrical": {
+    "model": "Motor",
+    "value": 0,
+    "maxVoltage": 12,
+    "maxCurrent": 0.5,
+    "polarized": false,
+    "pnp": false,
+    "zener": false
+   },
+   "symbol": {
+    "kind": "Module"
+   },
+   "footprint": null,
+   "file": "actuadores/Motor_DC_130_helice.glb",
+   "description": "Ventilador de prueba: motor DC tipo 130 (O20,2 con dos caras planas a 15,2, lata de 20 y tapa de 5; eje O2) acostado sobre una cara plana con el eje hacia +x y una helice de 3 aspas O70 (pivote aspas). Terminales M+ (+y, marca roja) y M- (-y) en la tapa de atras. Origen = bajo el motor, en el plano de apoyo; la helice baja de ese plano (va montado en alto). [inferido: motor de 6-12 V generico y helice de juguete; largo de lata y forma de la helice]",
+   "inferred": true,
+   "sizeMm": [
+    39.4,
+    55.0,
+    62.0
+   ],
+   "minMm": [
+    -7.9,
+    -20.0,
+    -23.3
+   ],
+   "anchors": [],
+   "pivots": [
+    {
+     "name": "aspas",
+     "position": {
+      "x": 0.0285,
+      "y": 0.0076,
+      "z": 0.0
+     }
+    }
+   ],
+   "properties": {},
+   "bonds": null,
+   "package": "Other",
+   "bytes": 41948,
+   "aliases": [
+    "motor DC",
+    "motor 130",
+    "ventilador",
+    "hélice"
+   ]
+  },
+  {
+   "id": "AHT20_BMP280",
+   "name": "AHT20 BMP280",
+   "category": "sensores",
+   "referencePrefix": "U",
+   "pins": [
+    {
+     "name": "GND",
+     "kind": "Male",
+     "position": {
+      "x": -0.00127,
+      "y": -0.0085,
+      "z": -0.0044
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Ground"
+    },
+    {
+     "name": "SCL",
+     "kind": "Male",
+     "position": {
+      "x": 0.00381,
+      "y": -0.0085,
+      "z": -0.0044
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 3.6
+    },
+    {
+     "name": "SDA",
+     "kind": "Male",
+     "position": {
+      "x": 0.00127,
+      "y": -0.0085,
+      "z": -0.0044
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 3.6
+    },
+    {
+     "name": "VDD",
+     "kind": "Male",
+     "position": {
+      "x": -0.00381,
+      "y": -0.0085,
+      "z": -0.0044
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "PowerIn",
+     "maxVoltage": 3.6,
+     "aliases": [
+      "VIN",
+      "VCC"
+     ]
+    }
+   ],
+   "electrical": {
+    "model": "Module",
+    "value": 0,
+    "maxVoltage": 3.6,
+    "maxCurrent": 0,
+    "polarized": false,
+    "pnp": false,
+    "zener": false
+   },
+   "symbol": {
+    "kind": "Module"
+   },
+   "footprint": {
+    "pitchMeters": 0.00254,
+    "pins": [
+     {
+      "pin": "GND",
+      "columnOffset": 0,
+      "rowOffset": 0
+     },
+     {
+      "pin": "SCL",
+      "columnOffset": 2,
+      "rowOffset": 0
+     },
+     {
+      "pin": "SDA",
+      "columnOffset": 1,
+      "rowOffset": 0
+     },
+     {
+      "pin": "VDD",
+      "columnOffset": -1,
+      "rowOffset": 0
+     }
+    ]
+   },
+   "file": "sensores/AHT20_BMP280.glb",
+   "description": "Modulo morado AHT20 + BMP280 (I2C, 3,3 V): PCB 16x12, AHT20 3x3x1 y BMP280 2x2,5x0,95; header de 4 en y=+4,4 con los pines hacia -z (tip z=-8,5), de -x a +x VDD GND SDA SCL. Origen = centro de la cara de abajo de la PCB. [inferido: orden fisico de los pines (hay modulos VDD SDA GND SCL: mirar la serigrafia), grosor 1,6 (el dibujo usa 1,2) y posicion de los chips]",
+   "inferred": true,
+   "sizeMm": [
+    16.0,
+    12.0,
+    11.1
+   ],
+   "minMm": [
+    -8.0,
+    -6.0,
+    -8.5
+   ],
+   "anchors": [],
+   "pivots": [],
+   "properties": {
+    "asiento_mm": 6.0
+   },
+   "bonds": null,
+   "package": "Other",
+   "bytes": 101168,
+   "aliases": [
+    "temperatura",
+    "humedad",
+    "presión",
+    "barómetro",
+    "AHT20",
+    "BMP280",
+    "I2C"
+   ]
+  },
+  {
+   "id": "DS3231",
+   "name": "DS3231",
+   "category": "sensores",
+   "referencePrefix": "U",
+   "pins": [
+    {
+     "name": "32K",
+     "kind": "Male",
+     "position": {
+      "x": -0.025,
+      "y": 0.00285,
+      "z": -0.00635
+     },
+     "direction": {
+      "x": -1.0,
+      "y": 0.0,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "GND",
+     "kind": "Male",
+     "position": {
+      "x": -0.025,
+      "y": 0.00285,
+      "z": 0.00635
+     },
+     "direction": {
+      "x": -1.0,
+      "y": 0.0,
+      "z": 0.0
+     },
+     "role": "Ground"
+    },
+    {
+     "name": "GND_2",
+     "kind": "Male",
+     "position": {
+      "x": 0.025,
+      "y": 0.00285,
+      "z": 0.00381
+     },
+     "direction": {
+      "x": 1.0,
+      "y": 0.0,
+      "z": 0.0
+     },
+     "role": "Ground"
+    },
+    {
+     "name": "SCL",
+     "kind": "Male",
+     "position": {
+      "x": -0.025,
+      "y": 0.00285,
+      "z": -0.00127
+     },
+     "direction": {
+      "x": -1.0,
+      "y": 0.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 5.5
+    },
+    {
+     "name": "SCL_2",
+     "kind": "Male",
+     "position": {
+      "x": 0.025,
+      "y": 0.00285,
+      "z": -0.00381
+     },
+     "direction": {
+      "x": 1.0,
+      "y": 0.0,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "SDA",
+     "kind": "Male",
+     "position": {
+      "x": -0.025,
+      "y": 0.00285,
+      "z": 0.00127
+     },
+     "direction": {
+      "x": -1.0,
+      "y": 0.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 5.5
+    },
+    {
+     "name": "SDA_2",
+     "kind": "Male",
+     "position": {
+      "x": 0.025,
+      "y": 0.00285,
+      "z": -0.00127
+     },
+     "direction": {
+      "x": 1.0,
+      "y": 0.0,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "SQW",
+     "kind": "Male",
+     "position": {
+      "x": -0.025,
+      "y": 0.00285,
+      "z": -0.00381
+     },
+     "direction": {
+      "x": -1.0,
+      "y": 0.0,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "VCC",
+     "kind": "Male",
+     "position": {
+      "x": -0.025,
+      "y": 0.00285,
+      "z": 0.00381
+     },
+     "direction": {
+      "x": -1.0,
+      "y": 0.0,
+      "z": 0.0
+     },
+     "role": "PowerIn",
+     "maxVoltage": 5.5
+    },
+    {
+     "name": "VCC_2",
+     "kind": "Male",
+     "position": {
+      "x": 0.025,
+      "y": 0.00285,
+      "z": 0.00127
+     },
+     "direction": {
+      "x": 1.0,
+      "y": 0.0,
+      "z": 0.0
+     }
+    }
+   ],
+   "electrical": {
+    "model": "Module",
+    "value": 0,
+    "maxVoltage": 0,
+    "maxCurrent": 0,
+    "polarized": false,
+    "pnp": false,
+    "zener": false
+   },
+   "symbol": {
+    "kind": "Module"
+   },
+   "footprint": null,
+   "file": "sensores/DS3231.glb",
+   "description": "Modulo RTC DS3231 (ZS-042): PCB azul 38x22x1,6 (2 agujeros O3), chip DS3231 SOIC-16, EEPROM 24C32, porta pila con CR2032 (O20x3,2); header de 6 acodado hacia -x (32K SQW SCL SDA VCC GND de +y a -y, tip x=-26,3) y header de 4 acodado hacia +x (SCL_2 SDA_2 VCC_2 GND_2, pasantes). Orden de pines de +y a -y [inferido: confirmar con la serigrafia].",
+   "inferred": true,
+   "sizeMm": [
+    50.0,
+    22.0,
+    7.4
+   ],
+   "minMm": [
+    -25.0,
+    -11.0,
+    -0.8
+   ],
+   "anchors": [],
+   "pivots": [],
+   "properties": {},
+   "bonds": [
+    [
+     "GND",
+     "GND_2"
+    ],
+    [
+     "VCC",
+     "VCC_2"
+    ],
+    [
+     "SDA",
+     "SDA_2"
+    ],
+    [
+     "SCL",
+     "SCL_2"
+    ]
+   ],
+   "package": "Other",
+   "bytes": 213696,
+   "aliases": [
+    "reloj",
+    "RTC",
+    "I2C"
+   ]
+  },
+  {
+   "id": "Iman_N50_5x3",
+   "name": "Iman N50 5x3",
+   "category": "sensores",
+   "referencePrefix": "U",
+   "pins": [],
+   "electrical": {
+    "model": "None",
+    "value": 0,
+    "maxVoltage": 0,
+    "maxCurrent": 0,
+    "polarized": false,
+    "pnp": false,
+    "zener": false
+   },
+   "symbol": {
+    "kind": "Ic"
+   },
+   "footprint": null,
+   "file": "sensores/Iman_N50_5x3.glb",
+   "description": "Iman de neodimio N50 O5 x 3 (niquelado) con un punto rojo en la cara norte (+z), la que mira al 49E. Origen = centro.",
+   "inferred": false,
+   "sizeMm": [
+    5.0,
+    5.0,
+    3.0
+   ],
+   "minMm": [
+    -2.5,
+    -2.5,
+    -1.5
+   ],
+   "anchors": [],
+   "pivots": [],
+   "properties": {},
+   "bonds": null,
+   "package": "Other",
+   "bytes": 12708,
+   "aliases": [
+    "imán",
+    "neodimio",
+    "magneto"
+   ]
+  },
+  {
+   "id": "KY-024",
+   "name": "KY-024",
+   "category": "sensores",
+   "referencePrefix": "U",
+   "pins": [
+    {
+     "name": "+",
+     "kind": "Male",
+     "position": {
+      "x": -0.024,
+      "y": 0.00285,
+      "z": 0.00127
+     },
+     "direction": {
+      "x": -1.0,
+      "y": 0.0,
+      "z": 0.0
+     },
+     "role": "PowerIn",
+     "maxVoltage": 5.5,
+     "aliases": [
+      "VCC"
+     ]
+    },
+    {
+     "name": "AO",
+     "kind": "Male",
+     "position": {
+      "x": -0.024,
+      "y": 0.00285,
+      "z": -0.00381
+     },
+     "direction": {
+      "x": -1.0,
+      "y": 0.0,
+      "z": 0.0
+     },
+     "role": "Output",
+     "aliases": [
+      "A0"
+     ]
+    },
+    {
+     "name": "CURSOR",
+     "kind": "Pad",
+     "position": {
+      "x": -0.001,
+      "y": 0.0017,
+      "z": -0.0013
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     },
+     "role": "Passive",
+     "aliases": [
+      "WIP"
+     ]
+    },
+    {
+     "name": "DO",
+     "kind": "Male",
+     "position": {
+      "x": -0.024,
+      "y": 0.00285,
+      "z": 0.00381
+     },
+     "direction": {
+      "x": -1.0,
+      "y": 0.0,
+      "z": 0.0
+     },
+     "role": "Output",
+     "aliases": [
+      "D0"
+     ]
+    },
+    {
+     "name": "G",
+     "kind": "Male",
+     "position": {
+      "x": -0.024,
+      "y": 0.00285,
+      "z": -0.00127
+     },
+     "direction": {
+      "x": -1.0,
+      "y": 0.0,
+      "z": 0.0
+     },
+     "role": "Ground",
+     "aliases": [
+      "GND"
+     ]
+    }
+   ],
+   "electrical": {
+    "model": "Module",
+    "value": 0,
+    "maxVoltage": 5.5,
+    "maxCurrent": 0,
+    "polarized": false,
+    "pnp": false,
+    "zener": false
+   },
+   "symbol": {
+    "kind": "Module"
+   },
+   "footprint": null,
+   "file": "sensores/KY-024.glb",
+   "description": "Modulo KY-024 (Hall lineal 49E + comparador LM393): PCB 36x15x1,6 con agujero O3, trimmer 3296 azul de 100 k (104), LM393 SOIC-8, 2 LED SMD y el 49E en la punta (+x) con las patas rectas, asomando 3 mm del borde: envolvente 45x15x14, la de la ficha de Joy-it. Header de 4 acodado hacia -x (tip x=-24): de +y a -y AO, G, +, DO. Pad CURSOR junto al trimmer = cursor del trimmer = pata 3 (IN+) del LM393: ahi llega RH1 (1 M) desde DO. Origen = centro de la cara de abajo de la PCB. [inferido: color oscuro de la PCB (la de Joy-it es roja), posicion de trimmer, chip, LED y pad, y orden fisico AO..DO respecto al trimmer; el largo 36 de la PCB y el vuelo del 49E hay que medirlos: la ficha solo da los 45 de envolvente, y la placa real lleva el 49E en una escotadura sin modelar]",
+   "inferred": true,
+   "sizeMm": [
+    45.0,
+    15.0,
+    14.0
+   ],
+   "minMm": [
+    -24.0,
+    -7.5,
+    -0.8
+   ],
+   "anchors": [],
+   "pivots": [],
+   "properties": {},
+   "bonds": null,
+   "package": "Other",
+   "bytes": 122680,
+   "aliases": [
+    "hall",
+    "hall lineal",
+    "49E",
+    "imán",
+    "magnético",
+    "anemómetro",
+    "comparador"
+   ]
+  },
+  {
+   "id": "Mastil_estacion",
+   "name": "Mastil estacion",
+   "category": "sensores",
+   "referencePrefix": "U",
+   "pins": [],
+   "electrical": {
+    "model": "None",
+    "value": 0,
+    "maxVoltage": 0,
+    "maxCurrent": 0,
+    "polarized": false,
+    "pnp": false,
+    "zener": false
+   },
+   "symbol": {
+    "kind": "Ic"
+   },
+   "footprint": null,
+   "file": "sensores/Mastil_estacion.glb",
+   "description": "Mastil de la estacion meteorologica: tubo PVC de 1/2 pulgada (O21,3 x 400) apoyado en la mesa, zocalo de anillos de carton, abrigo de 7 platos O230 boca abajo cada 15 mm (el de arriba a z=286) y punta con tapon PVC, tornillo M8, 5 tuercas, disco de carton O90 del KY-024 (z=417-423) con faldon de acetato hasta z=367 y difusor de media pelota (cupula a z=474). Anclas: ky024 (ranura del disco a r=25, donde queda el 49E), rotor (z=431: cara de abajo del spinner, sobre la tuerca 3), ldr (sobre la punta del tornillo, bajo la cupula) y abrigo (cavidad a la altura de los platos 3-4, donde van la NTC y el AHT20+BMP280). Origen = eje del tubo en la mesa; las cotas z de MECANICA.md se miden desde la base de carton de 6 mm, que no se modela (ni la caseta ni las escuadras). [inferido: tapon O27 x 24 y perfil de los platos; medir el tubo y los platos reales]",
+   "inferred": true,
+   "sizeMm": [
+    230.0,
+    230.0,
+    474.1
+   ],
+   "minMm": [
+    -115.0,
+    -115.0,
+    0.0
+   ],
+   "anchors": [
+    {
+     "name": "ky024",
+     "position": {
+      "x": 0.025,
+      "y": 0.423,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "rotor",
+     "position": {
+      "x": 0.0,
+      "y": 0.4311,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "ldr",
+     "position": {
+      "x": 0.0,
+      "y": 0.4541,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "abrigo",
+     "position": {
+      "x": 0.03,
+      "y": 0.231,
+      "z": 0.0
+     }
+    }
+   ],
+   "pivots": [],
+   "properties": {},
+   "bonds": null,
+   "package": "Other",
+   "bytes": 262560,
+   "aliases": [
+    "mástil",
+    "estación meteorológica",
+    "abrigo",
+    "soporte"
+   ]
+  },
+  {
+   "id": "Rotor_anemometro",
+   "name": "Rotor anemometro",
+   "category": "sensores",
+   "referencePrefix": "U",
+   "pins": [],
+   "electrical": {
+    "model": "None",
+    "value": 0,
+    "maxVoltage": 0,
+    "maxCurrent": 0,
+    "polarized": false,
+    "pnp": false,
+    "zener": false
+   },
+   "symbol": {
+    "kind": "Ic"
+   },
+   "footprint": null,
+   "file": "sensores/Rotor_anemometro.glb",
+   "description": "Rotor del anemometro: fidget spinner de 3 brazos (7 de grueso, O76) con rodamiento 608 (22x8x7) al centro, 3 imanes N50 O5x3 bajo los brazos a r = 25 mm con el norte hacia abajo, 3 pinchos de bambu O3 encima y 3 cazoletas de media pelota de ping-pong O40 con el centro a r = 70 mm. Gira en sentido horario visto desde arriba (pivote rotor: todo menos el anillo interior del 608). Origen y ancla_eje = centro de la cara de abajo del spinner (se apoya en la tuerca 3 del mastil, ancla rotor). [inferido: forma y color del spinner y largo de los pinchos; r de imanes y cazoletas son de diseno]",
+   "inferred": true,
+   "sizeMm": [
+    158.5,
+    145.0,
+    40.0
+   ],
+   "minMm": [
+    -80.6,
+    -55.0,
+    -11.5
+   ],
+   "anchors": [
+    {
+     "name": "eje",
+     "position": {
+      "x": 0.0,
+      "y": 0.0,
+      "z": 0.0
+     }
+    }
+   ],
+   "pivots": [
+    {
+     "name": "rotor",
+     "position": {
+      "x": 0.0,
+      "y": 0.0,
+      "z": 0.0
+     }
+    }
+   ],
+   "properties": {},
+   "bonds": null,
+   "package": "Other",
+   "bytes": 143704,
+   "aliases": [
+    "anemómetro",
+    "cazoletas",
+    "viento",
+    "spinner",
+    "rotor"
+   ]
+  },
+  {
+   "id": "Sonda_NTC_10k_B3950",
+   "name": "Sonda NTC 10k B3950",
+   "category": "sensores",
+   "referencePrefix": "R",
+   "pins": [
+    {
+     "name": "1",
+     "kind": "Wire",
+     "position": {
+      "x": 0.165,
+      "y": 0.0006,
+      "z": -0.003
+     },
+     "direction": {
+      "x": 1.0,
+      "y": 0.0,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "2",
+     "kind": "Wire",
+     "position": {
+      "x": 0.165,
+      "y": 0.0006,
+      "z": 0.003
+     },
+     "direction": {
+      "x": 1.0,
+      "y": 0.0,
+      "z": 0.0
+     }
+    }
+   ],
+   "electrical": {
+    "model": "Resistor",
+    "value": 10000,
+    "maxVoltage": 0,
+    "maxCurrent": 0,
+    "polarized": false,
+    "pnp": false,
+    "zener": false
+   },
+   "symbol": {
+    "kind": "Resistor"
+   },
+   "footprint": null,
+   "file": "sensores/Sonda_NTC_10k_B3950.glb",
+   "description": "Sonda NTC 10 k B3950 con funda de acero inoxidable O5 x 25 de punta redonda, termoencogible y cable negro de 2 hilos; acostada sobre la mesa a lo largo de +x. Pines 1 y 2 (sin polaridad) en las puntas peladas (x=165). Origen = punta de la funda, en la mesa. [inferido: el cable real mide 1 m y aqui va acortado a 14 cm; funda O5 x 25 del folleto CWF2, la sonda comprada es generica: medirla]",
+   "inferred": true,
+   "sizeMm": [
+    165.0,
+    13.6,
+    5.6
+   ],
+   "minMm": [
+    0.0,
+    -7.8,
+    -0.3
+   ],
+   "anchors": [],
+   "pivots": [],
+   "properties": {},
+   "bonds": null,
+   "package": "Other",
+   "bytes": 37600,
+   "aliases": [
+    "termistor",
+    "NTC",
+    "temperatura",
+    "sonda",
+    "B3950"
    ]
   }
  ]

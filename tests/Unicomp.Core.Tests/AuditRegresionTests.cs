@@ -178,6 +178,73 @@ public class AuditRegresionTests
         Assert.Equal(3.3, s.Simulator.Voltage(s.Nodes.Node(new PinRef("M1", "3V3"))), 2);
     }
 
+    /// <summary>Dos salidas de una fuente puenteadas entre sí (o unidas por bonds en el catálogo) son una sola fuente: dos ideales en paralelo dejaban la matriz singular.</summary>
+    [Fact]
+    public void Fuente_con_las_dos_salidas_puenteadas_sigue_dando_su_tension()
+    {
+        var fuente = DefE("fuente_dual", new ElectricalSpec(ElectricalModel.Supply, 12),
+            Pin("+V1", PinRole.PowerOut, nomV: 12), Pin("+V2", PinRole.PowerOut, nomV: 12), Pin("-V1", PinRole.Ground), Pin("-V2", PinRole.Ground));
+        var carga = DefE("carga", new ElectricalSpec(ElectricalModel.Resistor, 1000), Pin("1"), Pin("2"));
+        var c = new Circuit.Circuit();
+        c.Components.Add(new ComponentInstance("V1", "fuente_dual"));
+        c.Components.Add(new ComponentInstance("R1", "carga"));
+        c.Connect(new PinRef("V1", "+V1"), new PinRef("V1", "+V2"));
+        c.Connect(new PinRef("V1", "-V1"), new PinRef("V1", "-V2"));
+        c.Connect(new PinRef("V1", "+V2"), new PinRef("R1", "1"));
+        c.Connect(new PinRef("R1", "2"), new PinRef("V1", "-V1"));
+        var s = CircuitAnalysis.Simulation(c, new ComponentCatalog(1, [fuente, carga]));
+        s.Simulator.Step(1e-3);
+        Assert.True(s.Simulator.Converged);
+        Assert.Equal(0.012, Math.Abs(s.Elements["R1"].Current), 4);
+    }
+
+    /// <summary>El riel de una placa GVS: dos salidas del mismo emisor unidas por dentro son una sola fuente, no dos ideales en paralelo.</summary>
+    [Fact]
+    public void Emisor_con_dos_salidas_en_el_mismo_riel_sigue_simulando()
+    {
+        var placa = Def("placa_gvs", ElectricalModel.Module, Pin("GND", PinRole.Ground), Pin("5V.1", PinRole.PowerOut, nomV: 5), Pin("5V.2", PinRole.PowerOut, nomV: 5));
+        var c = new Circuit.Circuit();
+        c.Components.Add(new ComponentInstance("M1", "placa_gvs"));
+        c.Connect(new PinRef("M1", "5V.1"), new PinRef("M1", "5V.2"));
+        var s = CircuitAnalysis.Simulation(c, new ComponentCatalog(1, [placa]));
+        s.Simulator.Step(1e-3);
+        Assert.True(s.Simulator.Converged);
+        Assert.Equal(5, s.Simulator.Voltage(s.Nodes.Node(new PinRef("M1", "5V.2"))), 3);
+    }
+
+    /// <summary>Una fuente puesta a 5 V en el pin 5V de una placa que ya lo emite (ESP32 por USB): misma tensión en el mismo par, una sola fuente.</summary>
+    [Fact]
+    public void Fuente_de_la_misma_tension_sobre_la_salida_de_un_emisor_sigue_simulando()
+    {
+        var pila = DefE("pila", new ElectricalSpec(ElectricalModel.Supply, 9), Pin("+", PinRole.PowerOut), Pin("-", PinRole.Ground));
+        var placa = Def("placa", ElectricalModel.Microcontroller, Pin("GND", PinRole.Ground), Pin("5V", PinRole.PowerOut, nomV: 5), Pin("3V3", PinRole.PowerOut, nomV: 3.3));
+        var c = new Circuit.Circuit();
+        c.Components.Add(new ComponentInstance("V1", "pila") { Value = 5 });
+        c.Components.Add(new ComponentInstance("M1", "placa"));
+        c.Connect(new PinRef("V1", "+"), new PinRef("M1", "5V"));
+        c.Connect(new PinRef("V1", "-"), new PinRef("M1", "GND"));
+        var s = CircuitAnalysis.Simulation(c, new ComponentCatalog(1, [pila, placa]));
+        s.Simulator.Step(1e-3);
+        Assert.True(s.Simulator.Converged);
+        Assert.Equal(5, s.Simulator.Voltage(s.Nodes.Node(new PinRef("M1", "5V"))), 3);
+        Assert.Equal(3.3, s.Simulator.Voltage(s.Nodes.Node(new PinRef("M1", "3V3"))), 3);
+    }
+
+    /// <summary>Solo se funden las fuentes de la misma tensión: dos salidas de 5 y 12 V puenteadas siguen sin converger, como dice FUENTES_ENFRENTADAS.</summary>
+    [Fact]
+    public void Salidas_de_distinta_tension_puenteadas_no_convergen()
+    {
+        var fuente = DefE("fuente_atx", new ElectricalSpec(ElectricalModel.Supply, 12),
+            Pin("+5V", PinRole.PowerOut, nomV: 5), Pin("+12V", PinRole.PowerOut, nomV: 12), Pin("GND", PinRole.Ground));
+        Assert.Contains("FUENTES_ENFRENTADAS", Codes(Place("V1", fuente, 1, 1, 0)));
+        var c = new Circuit.Circuit();
+        c.Components.Add(new ComponentInstance("V1", "fuente_atx"));
+        c.Connect(new PinRef("V1", "+5V"), new PinRef("V1", "+12V"));
+        var s = CircuitAnalysis.Simulation(c, new ComponentCatalog(1, [fuente]));
+        s.Simulator.Step(1e-3);
+        Assert.False(s.Simulator.Converged);
+    }
+
     // ---------- A6: PNP ----------
 
     [Fact]

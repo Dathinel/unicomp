@@ -4,6 +4,15 @@
 
 Una entrada por tarea: qué cambia para quien usa la app y la evidencia. El detalle de clases está en el historial de git y el diseño en `docs/diseno.md`.
 
+### Catálogo de la estación meteorológica (15-nov)
+
+- Piezas nuevas (163 en el catálogo, 111 con modelo eléctrico): KY-024 con su pad `CURSOR`, AHT20+BMP280, E01-ML01DP5 con antena, NodeMCU-32S (hileras a 22,86 mm, mismos nombres que el DevKit de 38), sonda NTC 10 k, LDR GL5528, LM393, motor 130 con hélice, tiras macho 1x2 y 1x4, imán N50 5x3, rotor del anemómetro y mástil con abrigo (anclas para montar lo demás). Vistas en `componentes\<categoria>\vistas` de la biblioteca; prueba del contrato de pines en `CatalogJsonTests`.
+- Las masas repetidas son un solo conductor: los GND del ESP32 (30 y 38 pines), del NodeMCU y del DS3231, y los dos bornes −V de las fuentes de 12 V. Una carga entre `+V2` y `−V1` ya ve los 12 V, y dos salidas puenteadas a mano dejan de romper la simulación (`Fuente_con_las_dos_salidas_puenteadas_sigue_dando_su_tension`).
+- Dos fuentes de la misma tensión sobre la misma red ya no dejan la simulación muerta y sin aviso: la placa GVS alimentada (sus `5V.1`/`5V.2` y `3V3.1`/`3V3.2` van unidos por dentro), un ESP32 enchufado en ella o una fuente de 5 V en el pin `5V` de un ESP32 de 38 pines o del NodeMCU. Si las tensiones difieren sigue sin converger, como avisa `FUENTES_ENFRENTADAS` (`Emisor_con_dos_salidas_en_el_mismo_riel_sigue_simulando`, `Fuente_de_la_misma_tension_sobre_la_salida_de_un_emisor_sigue_simulando`, `Salidas_de_distinta_tension_puenteadas_no_convergen`).
+- El catálogo trae alias para los GPIO del ESP32 (`GPIO32` y `32` para `G32`, `SVP`/`SVN`): los resuelven los nodos eléctricos, los avisos y los pasos de una guía. Tender o guardar un cable con el alias todavía no (el esquema y la reproducción de guías comparan por nombre exacto): es de `estacion/montaje`; la salida de la pila de 9 V ya no arrastra el límite de 5,5 V; la descripción de la LDR GL5516 sigue su hoja de datos.
+- Revisión del mismo día: el KY-024 mide los 45 × 15 × 14 mm de su ficha (el 49E asoma 3 mm, no 11) y declara que no lleva huella; la muesca del LM393, el LM358 y el NE555 pasa al extremo del pin 1 y es un rebaje. Tras unir hay que regenerar `dist\biblioteca` con `build\exportar-biblioteca.py` y republicar: el extracto de pruebas ya trae esas cuatro piezas nuevas, el `dist` de `main` todavía no.
+- Evidencia: `build\probar.ps1` sobre toda la solución, **1098 pruebas (798 Core + 300 App), 0 advertencias**. La autoprueba AOT no se corrió en esta rama.
+
 ### Primer tramo del repaso con ratón (12-nov)
 
 - Recorrido inicial (3): cada globo nace con su destino después del cierre completo del anterior; los pasos 3–6 dejan de señalar el paso anterior. La posición final requiere repaso con ratón.
