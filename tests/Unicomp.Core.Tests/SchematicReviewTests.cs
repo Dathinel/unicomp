@@ -273,6 +273,23 @@ public class SchematicReviewTests
     }
 
     [Fact]
+    public void A_block_that_rises_nothing_sits_right_under_the_previous_one()
+    {
+        // Dos cadenas R-LED sin relación: la segunda no deja cuatro filas en blanco «para lo que sube» si no sube nada.
+        var (_, schematic, nets) = Laid(StudentTestSupport.ExportedCatalog(), c =>
+        {
+            foreach (var r in new[] { "R1", "R2" }) c.Components.Add(new(r, "Resistencia_1k"));
+            foreach (var d in new[] { "D1", "D2" }) c.Components.Add(new(d, "LED_5mm_Rojo"));
+            c.Connect(P("R1", "2"), P("D1", "A"));
+            c.Connect(P("R2", "2"), P("D2", "A"));
+        });
+        float Top(string r) => MathF.Min(nets.Boxes(schematic.SymbolOf(r)!).Body.Min.Y, nets.Boxes(schematic.SymbolOf(r)!).Label.Min.Y);
+        float Bottom(string r) => MathF.Max(nets.Boxes(schematic.SymbolOf(r)!).Body.Max.Y, nets.Boxes(schematic.SymbolOf(r)!).Label.Max.Y);
+        var gap = MathF.Min(Top("R2"), Top("D2")) - MathF.Max(Bottom("R1"), Bottom("D1"));
+        Assert.InRange(gap, 2, 3);
+    }
+
+    [Fact]
     public void Undo_and_redo_of_a_3d_edit_leave_the_schematic_laid_out_as_before()
     {
         var views = new CircuitViews(StudentTestSupport.ExportedCatalog());

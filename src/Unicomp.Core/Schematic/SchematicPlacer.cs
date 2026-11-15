@@ -248,6 +248,7 @@ internal static class SchematicPlacer
             // Lo que cuelga del micro se alinea con él (columna 0); un bloque suelto, con el borde izquierdo de lo que ya hay.
             var left = attached || _placed.Count == 0 || block.Any(IsPlaced) ? 0 : _placed.Min(s => s.Symbol.Position.X) - block.Min(u => _column[u]) * AutoLayoutSchematic.ColumnSpacing;
             var order = _order[block];
+            var first = _placed.Count;
             // Primero el esqueleto (lo que va en serie y los símbolos con sentido); después lo que cuelga de él.
             var pending = order.Where(u => !IsPlaced(u) && !IsShunt(u)).ToList();
             while (pending.Count > 0)
@@ -257,6 +258,27 @@ internal static class SchematicPlacer
                 PlaceInColumn(next, top, left);
             }
             foreach (var unit in order.Where(u => !IsPlaced(u))) PlaceShunt(unit, top, left);
+            if (top != float.MinValue) Lift(first, top);
+        }
+
+        /// <summary>El bloque recién colocado sube lo que le sobre: la primera fila se reserva alta por si algo cuelga hacia arriba, y si nada sube quedaba un hueco fijo sobre él.</summary>
+        private void Lift(int first, float top)
+        {
+            var block = _placed.Skip(first).ToList();
+            var earlier = _placed.Take(first).ToList();
+            if (block.Count == 0) return;
+            for (var by = (int)MathF.Floor(block.Min(s => MathF.Min(s.Body.Min.Y, s.Label.Min.Y)) - top); by > 0; by--)
+            {
+                var lifted = block.Select(s => SlotOf(_nets, s.Symbol with { Position = new Point2(s.Symbol.Position.X, s.Symbol.Position.Y - by) })).ToList();
+                if (!lifted.All(s => IsFree(s, earlier, _schematic))) continue;
+                _placed.RemoveRange(first, block.Count);
+                foreach (var slot in lifted)
+                {
+                    _schematic.Place(slot.Symbol);
+                    _placed.Add(slot);
+                }
+                return;
+            }
         }
 
         /// <summary>Pines ya colocados de las redes de señal del símbolo: (su pin, el pin vecino, dónde está y hacia dónde sale); antes los de piezas en serie.</summary>
