@@ -426,4 +426,57 @@ public class MultiBoardTests
         Assert.Null(s.BoardGhost);
         StudentTestSupport.AssertConsistent(s.Views);
     }
+
+    [Fact]
+    public void A_board_cannot_grow_onto_its_neighbour()
+    {
+        var views = new CircuitViews(TestCatalog.Create());
+        Assert.True(views.SetBoard(BreadboardKind.Points400, false));
+        views.AddBoard(BreadboardKind.Points400, at: new BoardPlacement(BreadboardKind.Points400, new Vector3(0.083f, 0, 0)));
+        string before = AssemblyJson.Write(views.Assembly);
+
+        Assert.False(views.SetBoard(BreadboardKind.Points830, false));
+
+        Assert.Equal("Con ese tamaño pisa a otra protoboard: sepáralas antes de cambiar.", views.Notice);
+        Assert.Equal(before, AssemblyJson.Write(views.Assembly));
+        // Partir los rieles no cambia el tamaño: sigue valiendo.
+        Assert.True(views.SetBoard(BreadboardKind.Points400, true));
+    }
+
+    [Fact]
+    public void Moving_a_board_leaves_alone_a_piece_anchored_outside_it()
+    {
+        var views = new CircuitViews(TestCatalog.Create());
+        var r = views.AddComponent("resistencia_330", anchor3D: H("c", 10));
+        // Como en un montaje.json escrito a mano: el ancla no existe en la placa.
+        var outside = views.Layout.PlacementOf(r)! with { Anchor = H("c", 70) };
+        views.Layout.Place(outside);
+
+        Assert.True(views.MoveBoard(0, new Vector3(0.05f, 0, 0), 90));
+
+        Assert.Equal(outside, views.Layout.PlacementOf(r));
+        Assert.Equal(90, views.Layout.Boards[0].RotationDegrees);
+    }
+
+    [Fact]
+    public void The_tag_of_a_board_goes_beside_a_free_edge_and_inside_the_scene_bounds()
+    {
+        var session = new EditorSession(TestCatalog.Create());
+        int second = session.AddBoard(BreadboardKind.Points830);
+        // Extremo con extremo: el borde izquierdo de la placa 2 es la placa 1.
+        Assert.True(session.Views.MoveBoard(second, new Vector3(0.165f, 0, 0), 0));
+        session.ViewsChanged();
+        var board = session.Board;
+
+        Assert.Equal(-0.0825f - 0.012f, board.TagSpot(0).X, 5);
+        Assert.Equal(0.165f + 0.0825f + 0.012f, board.TagSpot(1).X, 5);
+        Assert.Equal(0, board.TagSpot(1).Z, 5);
+        var scene = session.SceneBounds();
+        foreach (var b in board.Boards)
+        {
+            Assert.True(scene.Min.X <= b.Bounds.Min.X && scene.Max.X >= b.Bounds.Max.X && scene.Min.Z <= b.Bounds.Min.Z && scene.Max.Z >= b.Bounds.Max.Z, $"La placa {b.Index + 1} no entra en el encuadre.");
+            var tag = board.TagSpot(b.Index);
+            Assert.True(scene.Min.X <= tag.X - BoardSet.TagWidth / 2 && scene.Max.X >= tag.X + BoardSet.TagWidth / 2, $"El rótulo de la placa {b.Index + 1} no entra en el encuadre.");
+        }
+    }
 }

@@ -20,9 +20,39 @@ public readonly record struct Aabb(Vector3 Min, Vector3 Max)
         return new Aabb(Vector3.From(min), Vector3.From(max));
     }
 
+    /// <summary>Lo que la caja ocupa en la mesa una vez girada sobre y y desplazada: su rectángulo girado, no la envolvente alineada con los ejes.</summary>
+    public FloorRect Floor(Vec3 position, float rotationDegrees)
+    {
+        var center = ((Min + Max) * 0.5f).RotateY(rotationDegrees);
+        return new FloorRect(center.X + position.X, center.Z + position.Z, (Max.X - Min.X) / 2, (Max.Z - Min.Z) / 2, rotationDegrees);
+    }
+
     /// <summary>Las dos cajas comparten volumen (tocarse por una cara no cuenta).</summary>
     public bool Intersects(Aabb other) =>
         Min.X < other.Max.X && other.Min.X < Max.X && Min.Y < other.Max.Y && other.Min.Y < Max.Y && Min.Z < other.Max.Z && other.Min.Z < Max.Z;
+}
+
+/// <summary>Rectángulo en planta (x, z) con su centro, sus medias medidas y su giro sobre y: lo que una pieza suelta o una placa ocupa en la mesa.</summary>
+public readonly record struct FloorRect(float X, float Z, float HalfX, float HalfZ, float RotationDegrees = 0)
+{
+    /// <summary>Los dos rectángulos se pisan (tocarse por el borde no cuenta). Ejes separadores: basta uno de los cuatro lados en el que no se crucen.</summary>
+    public bool Overlaps(FloorRect other)
+    {
+        const float touch = 0.0002f;
+        var (u, v) = Axes();
+        var (ou, ov) = other.Axes();
+        float dx = other.X - X, dz = other.Z - Z;
+        foreach (var n in new[] { u, v, ou, ov })
+        {
+            float reach = HalfX * MathF.Abs(Dot(u, n)) + HalfZ * MathF.Abs(Dot(v, n)) + other.HalfX * MathF.Abs(Dot(ou, n)) + other.HalfZ * MathF.Abs(Dot(ov, n));
+            if (MathF.Abs(dx * n.X + dz * n.Z) >= reach - touch) return false;
+        }
+        return true;
+    }
+
+    private (Vector3 U, Vector3 V) Axes() => (new Vector3(1, 0, 0).RotateY(RotationDegrees), new Vector3(0, 0, 1).RotateY(RotationDegrees));
+
+    private static float Dot(Vector3 a, Vector3 b) => a.X * b.X + a.Z * b.Z;
 }
 
 /// <summary>Rayo de picking: origen y dirección unitaria.</summary>
@@ -58,6 +88,10 @@ public readonly record struct Ray(Vec3 Origin, Vec3 Direction)
         }
         return tMin;
     }
+
+    /// <summary>Distancia hasta la entrada en una caja girada sobre y y desplazada (la de una pieza colocada): el rayo se lleva al marco de la caja, así que no pica en las esquinas vacías de su envolvente.</summary>
+    public float? HitBox(Aabb local, Vec3 position, float rotationDegrees) =>
+        new Ray(Vector3.From(Origin - position).RotateY(-rotationDegrees).ToNumerics(), Vector3.From(Direction).RotateY(-rotationDegrees).ToNumerics()).HitAabb(local);
 
     /// <summary>Distancia mínima del punto al rayo (hacia delante).</summary>
     public float DistanceTo(Vec3 point)

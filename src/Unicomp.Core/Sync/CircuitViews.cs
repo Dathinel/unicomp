@@ -302,10 +302,23 @@ public sealed class CircuitViews(ComponentCatalog catalog, Assembly assembly)
 
     public void AddMeasurement(NotedMeasurement measurement) => Edit("anotar medida", false, visual: true, apply: () => Assembly.Measurements.Add(measurement));
 
-    /// <summary>Tipo y rieles partidos (D-005) de una placa (la primera si no se dice): las redes se recalculan. False con <see cref="Notice"/> y sin tocar nada si una pieza clavada o un cable quedaría fuera de la placa nueva (quitarlos o moverlos antes).</summary>
+    /// <summary>Tipo y rieles partidos (D-005) de una placa (la primera si no se dice): las redes se recalculan. False con <see cref="Notice"/> y sin tocar nada si una pieza clavada o un cable quedaría fuera de la placa nueva (quitarlos o moverlos antes) o si con el tamaño nuevo pisaría a otra placa o a una pieza suelta.</summary>
     public bool SetBoard(BreadboardKind kind, bool splitRails, int index = 0)
     {
         Notice = null;
+        if (index < Layout.Boards.Count && Layout.Boards[index].Kind != kind)
+        {
+            if (Under(index, Layout.Boards[index] with { Kind = kind }) is { } under)
+            {
+                Notice = $"Con ese tamaño pisa a {under}: sepáralas antes de cambiar.";
+                return false;
+            }
+            if (Straddling(index) is { } straddling)
+            {
+                Notice = straddling;
+                return false;
+            }
+        }
         var board = new Breadboard(kind) { Index = index };
         bool Outside(Hole? hole) => hole is { } h && h.Board == index && !board.IsValid(h);
         var outside = Layout.Placements.Where(p => Outside(p.Anchor)).Select(p => p.Reference)
@@ -317,18 +330,42 @@ public sealed class CircuitViews(ComponentCatalog catalog, Assembly assembly)
         }
         Edit("protoboard", true, () =>
         {
-            if (index >= Layout.Boards.Count) Layout.Boards.Add(BoardSet.Beside(Layout.Boards, kind, splitRails));
+            if (index >= Layout.Boards.Count) Layout.Boards.Add(BoardSet.Beside(Layout.Boards, kind, splitRails, LooseFloors().Select(x => x.Floor).ToList()));
             else Layout.Boards[index] = Layout.Boards[index] with { Kind = kind, SplitRails = splitRails };
             Replug(index, 0);
         });
         return true;
     }
 
+    /// <summary>Lo que pisaría esa placa en ese sitio: otra protoboard o una pieza suelta de la mesa (la regla contraria a la que impide dejar una pieza suelta sobre una placa); null si queda libre.</summary>
+    private string? Under(int index, BoardPlacement placed)
+    {
+        if (Layout.Boards.Where((_, i) => i != index).Any(b => BoardSet.Overlap(b, placed))) return "otra protoboard";
+        var floor = BoardSet.Floor(placed);
+        foreach (var (reference, loose) in LooseFloors())
+            if (floor.Overlaps(loose)) return reference;
+        return null;
+    }
+
+    private IEnumerable<(string Reference, FloorRect Floor)> LooseFloors()
+    {
+        foreach (var p in Layout.Placements)
+            if (p.Anchor is null && Catalog.Find(Circuit.Component(p.Reference).DefinitionId) is { } def && Layout3D.AutoPlace3D.FloorOf(def, p) is { } floor) yield return (p.Reference, floor);
+    }
+
+    /// <summary>Aviso si alguna pieza tiene patas en esa placa y en otra a la vez (no puede seguir a las dos); null si ninguna.</summary>
+    private string? Straddling(int index)
+    {
+        var board = Layout.NewBoard()!;
+        var straddling = Layout.Placements.Where(p => p.Anchor is { } a && Layout3D.AutoPlace3D.PinHoles(board, p, Circuit, Catalog).Any(x => board.IsValid(x.Hole) && x.Hole.Board != a.Board && (a.Board == index || x.Hole.Board == index))).Select(p => p.Reference).ToList();
+        return straddling.Count > 0 ? $"{string.Join(", ", straddling)} está a caballo entre dos protoboards: muévela antes." : null;
+    }
+
     /// <summary>Añade una protoboard pegada por el lado largo a la última (o en <paramref name="at"/>) y devuelve su índice: sus huecos se escriben «2:j30». Cada placa tiene sus redes; las une un cable.</summary>
     public int AddBoard(BreadboardKind kind, bool splitRails = false, BoardPlacement? at = null)
     {
         int index = Layout.Boards.Count;
-        Edit($"añadir la protoboard {index + 1}", true, () => Layout.Boards.Add(at is null ? BoardSet.Beside(Layout.Boards, kind, splitRails) : at with { Kind = kind, SplitRails = splitRails }));
+        Edit($"añadir la protoboard {index + 1}", true, () => Layout.Boards.Add(at is null ? BoardSet.Beside(Layout.Boards, kind, splitRails, LooseFloors().Select(x => x.Floor).ToList()) : at with { Kind = kind, SplitRails = splitRails }));
         return index;
     }
 
@@ -363,23 +400,21 @@ public sealed class CircuitViews(ComponentCatalog catalog, Assembly assembly)
         return true;
     }
 
-    /// <summary>Lleva una protoboard a otro sitio de la mesa (centro en x, z) y giro (pasos de 90°) con todo lo clavado en ella; los cables entre huecos la siguen solos. False con <see cref="Notice"/> si pisaría a otra placa o si una pieza está a caballo entre esta y otra. El imán es de quien llama (<see cref="BoardSet.Snap"/>).</summary>
+    /// <summary>Lleva una protoboard a otro sitio de la mesa (centro en x, z) y giro (pasos de 90°) con todo lo clavado en ella; los cables entre huecos la siguen solos. False con <see cref="Notice"/> si pisaría a otra placa o a una pieza suelta, o si una pieza está a caballo entre esta y otra. El imán es de quien llama (<see cref="BoardSet.Snap"/>).</summary>
     public bool MoveBoard(int index, Vector3 position, float rotationDegrees)
     {
         Notice = null;
         if (index < 0 || index >= Layout.Boards.Count) return false;
         var moved = Layout.Boards[index] with { Position = new Vector3(position.X, 0, position.Z), RotationDegrees = Breadboard.Quarter(rotationDegrees) * 90 };
         if (moved == Layout.Boards[index]) return true;
-        if (Layout.Boards.Where((_, i) => i != index).Any(b => BoardSet.Overlap(b, moved)))
+        if (Under(index, moved) is { } under)
         {
-            Notice = "Ahí pisa a otra protoboard.";
+            Notice = $"Ahí pisa a {under}.";
             return false;
         }
-        var board = Layout.NewBoard()!;
-        var straddling = Layout.Placements.Where(p => p.Anchor is { } a && Layout3D.AutoPlace3D.PinHoles(board, p, Circuit, Catalog).Any(x => board.IsValid(x.Hole) && x.Hole.Board != a.Board && (a.Board == index || x.Hole.Board == index))).Select(p => p.Reference).ToList();
-        if (straddling.Count > 0)
+        if (Straddling(index) is { } straddling)
         {
-            Notice = $"{string.Join(", ", straddling)} está a caballo entre dos protoboards: muévela antes.";
+            Notice = straddling;
             return false;
         }
         float turn = moved.RotationDegrees - Layout.Boards[index].RotationDegrees;
@@ -401,7 +436,8 @@ public sealed class CircuitViews(ComponentCatalog catalog, Assembly assembly)
     private void Replug(int index, float turnDegrees)
     {
         var board = Layout.NewBoard()!;
-        foreach (var p in Layout.Placements.Where(p => p.Anchor?.Board == index).ToList())
+        // Un ancla fuera de placa (montaje escrito a mano) se queda como está: avisa PIN_A_MEDIAS, no un fallo.
+        foreach (var p in Layout.Placements.Where(p => p.Anchor is { } a && a.Board == index && board.IsValid(a)).ToList())
             Layout.Place(Layout3D.AutoPlace3D.PlacementAt(board, Catalog.Get(Circuit.Component(p.Reference).DefinitionId), p.Reference, p.Anchor!.Value, (p.RotationDegrees + turnDegrees + 360) % 360));
     }
 

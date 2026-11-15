@@ -272,4 +272,48 @@ public class FreePlacementTests
         Assert.False(OverlapsFloor(Box(s.Views, first), Box(s.Views, second)));
         Assert.False(OverlapsFloor(s.Views.Layout.NewBoard()!.Boards[0].Bounds, Box(s.Views, second)));
     }
+
+    [Fact]
+    public void A_board_is_never_left_over_a_loose_piece()
+    {
+        var views = new CircuitViews(Exported);
+        // El micro suelto delante de la placa, justo donde «Añadir placa» pone la siguiente.
+        var u = views.AddComponent(Esp, free3D: AutoPlace3D.OnTable(Exported.Get(Esp), "?", 0, 0.06f, 0).Position);
+
+        int added = views.AddBoard(BreadboardKind.Points400);
+
+        Assert.False(OverlapsFloor(Box(views, u), views.Layout.NewBoard()!.Boards[added].Bounds));
+        Assert.False(BoardSet.Overlap(views.Layout.Boards[0], views.Layout.Boards[added]));
+        string before = AssemblyJson.Write(views.Assembly);
+        Assert.False(views.MoveBoard(added, new Vector3(0, 0, 0.06f), 0));
+        Assert.Equal($"Ahí pisa a {u}.", views.Notice);
+        Assert.Equal(before, AssemblyJson.Write(views.Assembly));
+        // A su izquierda cabe la de 400; la de 830 llegaría hasta el micro.
+        Assert.True(views.MoveBoard(added, new Vector3(-0.08f, 0, 0.06f), 0));
+        Assert.False(views.SetBoard(BreadboardKind.Points830, false, added));
+        Assert.Equal($"Con ese tamaño pisa a {u}: sepáralas antes de cambiar.", views.Notice);
+        Assert.Equal(BreadboardKind.Points400, views.Layout.Boards[added].Kind);
+    }
+
+    [Fact]
+    public void A_piece_turned_45_degrees_takes_its_own_rectangle_not_its_envelope()
+    {
+        var s = new EditorSession(Exported);
+        var v = s.Views.AddComponent(Supply, free3D: AutoPlace3D.OnTable(Exported.Get(Supply), "?", -0.25f, 0.2f, 45).Position, rotation3D: 45);
+        s.ViewsChanged();
+        // Una esquina de su envolvente (133 × 133 mm): ahí no hay fuente.
+        var box = Box(s.Views, v);
+        float x = box.Max.X - 0.012f, z = box.Max.Z - 0.012f;
+
+        Assert.Equal(v, s.Pick(Down(-0.25f, 0.2f)));
+        Assert.Null(s.Pick(Down(x, z)));
+        s.BeginPlace("Resistencia_330");
+        s.MoveCursor(Down(-0.25f, 0.2f));
+        s.Click(Down(-0.25f, 0.2f));
+        Assert.Equal($"No cabe: pisa a {v}.", s.Notice);
+        s.MoveCursor(Down(x, z));
+        s.Click(Down(x, z));
+        Assert.Null(s.Notice);
+        Assert.Equal(2, s.Views.Layout.Placements.Count);
+    }
 }

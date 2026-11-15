@@ -81,6 +81,30 @@ public sealed class BoardSet
         return (placement.Position.X - x, placement.Position.X + x, placement.Position.Z - z, placement.Position.Z + z);
     }
 
+    /// <summary>Lo que la placa ocupa en la mesa, para cruzarlo con las piezas sueltas.</summary>
+    public static FloorRect Floor(BoardPlacement placement)
+    {
+        var r = Rect(placement);
+        return new FloorRect((r.MinX + r.MaxX) / 2, (r.MinZ + r.MaxZ) / 2, (r.MaxX - r.MinX) / 2, (r.MaxZ - r.MinZ) / 2);
+    }
+
+    /// <summary>Ancho del rótulo «Placa N» y lo que se separa del borde de su placa.</summary>
+    public const float TagWidth = 0.022f;
+    private const float TagGap = 0.012f;
+
+    /// <summary>Dónde va el rótulo «Placa N» de esa placa: junto a su borde izquierdo o, si ahí hay otra placa, junto al primer borde libre (derecho, fondo, frente); con los cuatro tapados, sobre su canal central.</summary>
+    public Vector3 TagSpot(int index)
+    {
+        var b = Boards[index];
+        var (x, z) = Breadboard.HalfSize(b.Kind);
+        foreach (var local in new[] { new Vector3(-x - TagGap, 0, 0), new Vector3(x + TagGap, 0, 0), new Vector3(0, 0, -z - TagGap), new Vector3(0, 0, z + TagGap) })
+        {
+            var at = b.ToWorld(local);
+            if (BoardAt(at, TagWidth / 2) is null) return at;
+        }
+        return b.Origin;
+    }
+
     /// <summary>Las dos placas se pisan (tocarse por el borde no cuenta: así quedan pegadas).</summary>
     public static bool Overlap(BoardPlacement a, BoardPlacement b)
     {
@@ -119,12 +143,13 @@ public sealed class BoardSet
         {
             if (MathF.Abs(center - otherCenter) <= SnapDistance) return otherCenter - center;
             if (MathF.Abs(min - otherMin) <= SnapDistance) return otherMin - min;
+            if (MathF.Abs(max - otherMax) <= SnapDistance) return otherMax - max;
             return MathF.Round((center - otherCenter) / Breadboard.Pitch) * Breadboard.Pitch - (center - otherCenter);
         }
     }
 
-    /// <summary>Sitio para una placa más: pegada por el lado largo a la última, hacia +z (hacia quien mira), y más allá si ahí ya hay otra. La primera va al centro de la mesa.</summary>
-    public static BoardPlacement Beside(IReadOnlyList<BoardPlacement> boards, BreadboardKind kind, bool splitRails = false)
+    /// <summary>Sitio para una placa más: pegada por el lado largo a la última, hacia +z (hacia quien mira), y más allá si ahí ya hay otra o algo suelto en la mesa (<paramref name="taken"/>). La primera va al centro de la mesa.</summary>
+    public static BoardPlacement Beside(IReadOnlyList<BoardPlacement> boards, BreadboardKind kind, bool splitRails = false, IReadOnlyList<FloorRect>? taken = null)
     {
         ArgumentNullException.ThrowIfNull(boards);
         if (boards.Count == 0) return new BoardPlacement(kind, SplitRails: splitRails);
@@ -132,9 +157,8 @@ public sealed class BoardSet
         int quarter = Breadboard.Quarter(last.RotationDegrees);
         float step = Breadboard.HalfSize(last.Kind).Z + Breadboard.HalfSize(kind).Z;
         var placed = new BoardPlacement(kind, last.Position + Breadboard.Turn(new Vector3(0, 0, step), quarter), quarter * 90, splitRails);
-        while (boards.Any(b => Overlap(b, placed)))
+        while (boards.Any(b => Overlap(b, placed)) || (taken?.Any(Floor(placed).Overlaps) ?? false))
             placed = placed with { Position = placed.Position + Breadboard.Turn(new Vector3(0, 0, 2 * Breadboard.HalfSize(kind).Z), quarter) };
         return placed;
     }
 }
-            if (MathF.Abs(max - otherMax) <= SnapDistance) return otherMax - max;

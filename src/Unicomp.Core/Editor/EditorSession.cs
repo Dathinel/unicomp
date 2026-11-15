@@ -865,16 +865,21 @@ public sealed class EditorSession
         return _catalog.Find(c.DefinitionId) is { } def ? AutoPlace3D.PinConnection(Board, p, def, c.LegSpan, pin).Position : p.Position;
     }
 
-    /// <summary>Caja de la protoboard y de todo lo colocado, para encuadrar la cámara.</summary>
+    /// <summary>Caja de las protoboards (su cuerpo y su rótulo) y de todo lo colocado, para encuadrar la cámara.</summary>
     public Aabb SceneBounds()
     {
         var min = new Vec3(float.MaxValue);
         var max = new Vec3(float.MinValue);
-        foreach (var h in Board.Holes())
+        foreach (var b in Board.Boards)
         {
-            var p = Board.Position(h).ToNumerics();
-            min = Vec3.Min(min, p - new Vec3(Breadboard.Pitch, Breadboard.SurfaceHeight, Breadboard.Pitch));
-            max = Vec3.Max(max, p + new Vec3(Breadboard.Pitch, 0, Breadboard.Pitch));
+            min = Vec3.Min(min, b.Bounds.Min.ToNumerics());
+            max = Vec3.Max(max, b.Bounds.Max.ToNumerics());
+            // Con varias placas cada una lleva su rótulo «Placa N» fuera del cuerpo: también tiene que entrar en el encuadre.
+            if (Board.Boards.Count < 2) continue;
+            var tag = Board.TagSpot(b.Index).ToNumerics();
+            var half = new Vec3(BoardSet.TagWidth / 2, 0, BoardSet.TagWidth / 2);
+            min = Vec3.Min(min, tag - half);
+            max = Vec3.Max(max, tag + half);
         }
         foreach (var p in Views.Layout.Placements)
         {
@@ -1085,7 +1090,7 @@ public sealed class EditorSession
         string? best = null;
         float bestT = float.MaxValue;
         foreach (var p in Views.Layout.Placements)
-            if (ray.HitAabb(BoxOf(p)) is { } t && t < bestT) (best, bestT) = (p.Reference, t);
+            if (ray.HitBox(LocalBox(p), p.Position.ToNumerics(), p.RotationDegrees) is { } t && t < bestT) (best, bestT) = (p.Reference, t);
         return best;
     }
 
@@ -1158,11 +1163,11 @@ public sealed class EditorSession
         if ((next - pts[vd.Index]).Length > 1e-6f) { pts[vd.Index] = next; Revision++; }
     }
 
-    private Aabb BoxOf(Placement p)
-    {
-        var def = _catalog.Find(Views.Circuit.Component(p.Reference).DefinitionId);
-        return (def?.Bounds ?? new Aabb(new Vector3(-0.005f, -0.005f, -0.005f), new Vector3(0.005f, 0.005f, 0.005f))).Placed(p.Position.ToNumerics(), p.RotationDegrees);
-    }
+    private Aabb BoxOf(Placement p) => LocalBox(p).Placed(p.Position.ToNumerics(), p.RotationDegrees);
+
+    /// <summary>Caja de la pieza en su propio marco; un cubo de 1 cm si el catálogo no trae medidas.</summary>
+    private Aabb LocalBox(Placement p) =>
+        _catalog.Find(Views.Circuit.Component(p.Reference).DefinitionId)?.Bounds ?? new Aabb(new Vector3(-0.005f, -0.005f, -0.005f), new Vector3(0.005f, 0.005f, 0.005f));
 
     /// <summary>Todas las patas caen en huecos válidos y libres; si no, deja el aviso.</summary>
     private bool Fits(Placement placement, ComponentDefinition def, string? except, int? legSpan)
@@ -1176,21 +1181,21 @@ public sealed class EditorSession
     {
         if (placement.Anchor is null)
         {
-            if (AutoPlace3D.BoxOf(def, placement) is not { } box) return null;
-            static bool Over(Aabb a, Aabb b) => a.Min.X < b.Max.X && b.Min.X < a.Max.X && a.Min.Z < b.Max.Z && b.Min.Z < a.Max.Z;
-            if (Views.Layout.NewBoard() is { } boards && boards.Boards.Any(b => Over(box, b.Bounds))) return "No cabe: pisa la protoboard.";
-            return Views.Layout.Placements.FirstOrDefault(p => p.Reference != except && p.Anchor is null && Over(box, BoxOf(p))) is { } other ? $"No cabe: pisa a {other.Reference}." : null;
+            // Por su rectángulo girado: a 45° la envolvente dejaría mesa muerta en las esquinas.
+            if (AutoPlace3D.FloorOf(def, placement) is not { } floor) return null;
+            if (Views.Layout.Boards.Any(b => floor.Overlaps(BoardSet.Floor(b)))) return "No cabe: pisa la protoboard.";
+            return Views.Layout.Placements.FirstOrDefault(p => p.Reference != except && p.Anchor is null && floor.Overlaps(LocalBox(p).Floor(p.Position.ToNumerics(), p.RotationDegrees))) is { } other ? $"No cabe: pisa a {other.Reference}." : null;
         }
 
         var holes = AutoPlace3D.PinHoles(Board, placement, def, legSpan).ToList();
         if (!holes.All(x => Board.IsValid(x.Hole))) return "No cabe: alguna pata queda fuera de la protoboard.";
+        // Un DIP con una fila sobre el riel de la 400: el riel tiene un hueco menos cada cinco y dos patas irían al mismo.
+        if (holes.Select(x => x.Hole).Distinct().Count() != holes.Count) return "No cabe: dos patas caerían en el mismo hueco.";
         var occupied = AutoPlace3D.OccupiedHoles(Views.Circuit, Views.Layout, _catalog, except);
         return holes.FirstOrDefault(x => occupied.Contains(x.Hole)) is { Pin: not null } clash ? $"El hueco {clash.Hole} está ocupado." : null;
     }
 
     /// <summary>Cableando: la tira ya está en la red del origen (hueco o pata clavada). Colocando: el fantasma no cabe. Doblando una pata: ahí no puede ir. Lo demás siempre vale.</summary>
-        // Un DIP con una fila sobre el riel de la 400: el riel tiene un hueco menos cada cinco y dos patas irían al mismo.
-        if (holes.Select(x => x.Hole).Distinct().Count() != holes.Count) return "No cabe: dos patas caerían en el mismo hueco.";
     private bool Blocked(Hole hole)
     {
         if (WireStart is { } start) return OriginHole(start) is { } origin && StripNets().Same(Board.NetOf(origin), Board.NetOf(hole));

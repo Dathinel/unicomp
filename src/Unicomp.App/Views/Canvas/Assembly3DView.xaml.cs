@@ -35,7 +35,6 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
     private const float BoardLabelWidth = 4 * Breadboard.Pitch;
     // Algo mayor que el rótulo de un pin (12 mm): con una docena de resistencias juntas, el de 24 mm de la lectura las tapaba.
     private const float ReferenceLabelWidth = 0.014f;
-    private const float BoardTagWidth = 0.022f;
     private const float WarningIconWidth = 0.028f;
     private const float SmokeIconWidth = 0.022f;
     private static readonly Vector4 NoTint = Vector4.One;
@@ -565,11 +564,11 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
         var labels = Camera.Distance < LabelDistance ? session.PinLabels().Select(l => (l.Text, l.Position)).ToList() : [];
         _renderer.DrawLabels(labels, 0.012f);
         // Rótulo con el valor propio sobre las piezas cuyo modelo no lo enseña (un cerámico a 47 nF); las resistencias ya lo dicen con las bandas.
-        // Con varias placas, cada una lleva su número junto al borde izquierdo: es el prefijo de sus huecos («2:j30»).
+        // Con varias placas, cada una lleva su número junto a un borde libre (el izquierdo si puede): es el prefijo de sus huecos («2:j30»).
         if (session.Board.Boards.Count > 1)
         {
             _renderer.DrawLabels(session.Board.Boards.Select(b => ("Placa " + (b.Index + 1).ToString(CultureInfo.InvariantCulture),
-                b.ToWorld(new Core.Geometry.Vector3(-Breadboard.HalfSize(b.Kind).X - 0.012f, 0.002f, 0)).ToNumerics())).ToList(), BoardTagWidth);
+                session.Board.TagSpot(b.Index).ToNumerics() + Vec3.UnitY * 0.002f)).ToList(), BoardSet.TagWidth);
         }
 
         // Con la capa de etiquetas, cada pieza lleva su referencia (R1, U1) sobre la caja, y el valor propio al lado («C1 · 47 nF»).

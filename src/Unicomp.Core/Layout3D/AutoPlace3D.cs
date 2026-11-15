@@ -128,6 +128,14 @@ public static class AutoPlace3D
         return definition.Bounds?.Placed(placement.Position.ToNumerics(), placement.RotationDegrees);
     }
 
+    /// <summary>Lo que la pieza colocada ocupa en la mesa (su caja girada, no la envolvente), o null si el catálogo no trae medidas.</summary>
+    public static FloorRect? FloorOf(ComponentDefinition definition, Placement placement)
+    {
+        ArgumentNullException.ThrowIfNull(definition);
+        ArgumentNullException.ThrowIfNull(placement);
+        return definition.Bounds?.Floor(placement.Position.ToNumerics(), placement.RotationDegrees);
+    }
+
     private static List<Aabb> Bodies(Circuit.Circuit circuit, Layout3D layout, ComponentCatalog catalog) =>
         layout.Placements.Select(p => BoxOf(catalog.Get(circuit.Component(p.Reference).DefinitionId), p)).OfType<Aabb>().ToList();
 
