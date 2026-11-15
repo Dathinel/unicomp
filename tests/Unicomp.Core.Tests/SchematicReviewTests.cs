@@ -121,7 +121,7 @@ public class SchematicReviewTests
         Assert.False(s.DeleteSelected());
         Assert.False(views.Schematic.Manual);
 
-        // Cablear en el esquema lo vuelve manual (D-010) dentro del mismo paso: deshacerlo devuelve el automático.
+        // Cablear en el esquema lo vuelve manual (D-012) dentro del mismo paso: deshacerlo devuelve el automático.
         var (from, to) = (s.PinEnd(P(r, "2")), s.PinEnd(P(led, "A")));
         s.Press(from);
         s.Move(to);

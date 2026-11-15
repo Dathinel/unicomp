@@ -51,7 +51,7 @@ public class BenchmarkTests(ITestOutputHelper output)
         return clock.Elapsed.TotalMilliseconds * 1000 / repeats;
     }
 
-    /// <summary>D-010: sin nada colocado a mano, cada cambio del circuito reordena el esquema entero en el hilo de la interfaz. Lo que cuesta con la estación (28 piezas, 58 cables lógicos).</summary>
+    /// <summary>D-012: sin nada colocado a mano, cada cambio del circuito reordena el esquema entero en el hilo de la interfaz. Lo que cuesta con la estación (28 piezas, 58 cables lógicos).</summary>
     [Fact]
     public void Coste_de_reordenar_el_esquema_de_la_estacion()
     {

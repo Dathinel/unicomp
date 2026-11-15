@@ -85,7 +85,7 @@ Una por número; no se borran, se marcan superadas.
 - **Por qué:** todas las recomendaciones se habían razonado en su sitio y el código ya iba por ahí; mantenerlas abiertas solo dejaba el repositorio lleno de «provisional» sin cambiar nada. Las que sí tenían coste real (§6.3 y D-002) se cierran por la opción que cumple la regla de la casa de no copiar código a mano.
 - **Coste:** lo que se dé por cerrado aquí se reabre solo con una decisión nueva. Dos puntos siguen fuera de esta decisión porque no dependen de un criterio sino de un hecho: la confirmación con multímetro de D-004 y la revisión legal de los términos del Windows App SDK (`docs/legal.md`).
 
-## D-010 (15-nov): el esquema se ordena solo mientras el alumno no lo toque
+## D-012 (15-nov): el esquema se ordena solo mientras el alumno no lo toque
 
 - **Qué:** D-001 decía que cada vista rellena lo que le falta «sin mover lo que ya tenía». Para el esquema eso ahora vale solo desde que el alumno coloca algo a mano en él (mover, girar o voltear un símbolo, arrastrar su etiqueta o un vértice, cablear o borrar desde el esquema, pegar, «Ordenar»): `Schematic.Manual`. Mientras sea `false`, cada cambio del circuito vuelve a colocar y trazar el esquema entero (`AutoLayoutSchematic.Relayout`, al consultarlo). «Ordenar todo el esquema» (Ctrl+Mayús+L) lo recoloca y lo deja otra vez en automático; es un paso de deshacer.
 - **Por qué:** casi todos los montajes se hacen en el 3D pieza a pieza. Colocando cada símbolo al llegar, sin conexiones todavía, el esquema acababa en una columna por mucho que mejorara el autotrazado; ordenado entero sale igual que colocado de golpe (la estación meteorológica de 28 piezas: de 1015 puntos de cruce y 2922,5 de cable a 1 y 93).

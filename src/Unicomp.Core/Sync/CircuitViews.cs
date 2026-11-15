@@ -44,7 +44,7 @@ public sealed class CircuitViews(ComponentCatalog catalog, Assembly assembly)
         _schematicPending = true;
     }
 
-    /// <summary>D-010: mientras el alumno no haya colocado nada a mano en el esquema, cada cambio del circuito lo ordena entero de nuevo (montando en 3D pieza a pieza sale igual de legible que de golpe); después, solo se rellena lo que falte.</summary>
+    /// <summary>D-012: mientras el alumno no haya colocado nada a mano en el esquema, cada cambio del circuito lo ordena entero de nuevo (montando en 3D pieza a pieza sale igual de legible que de golpe); después, solo se rellena lo que falte.</summary>
     private void FillSchematic(bool routeWires)
     {
         if (!Assembly.Schematic.Manual && routeWires)
@@ -60,7 +60,7 @@ public sealed class CircuitViews(ComponentCatalog catalog, Assembly assembly)
         AutoLayoutSchematic.Fill(Circuit, Assembly.Schematic, Catalog, routeWires, _reveal);
     }
 
-    /// <summary>El alumno está editando en el esquema: a partir de aquí no se reordena solo (D-010).</summary>
+    /// <summary>El alumno está editando en el esquema: a partir de aquí no se reordena solo (D-012).</summary>
     private void KeepSchematic() => Schematic.Manual = true;
 
     private void Arrange(SymbolPlacement symbol)
@@ -118,7 +118,7 @@ public sealed class CircuitViews(ComponentCatalog catalog, Assembly assembly)
         Group(references.Count == 1 ? $"quitar {references.First()}" : $"quitar {references.Count} piezas", () => { foreach (var r in references) RemoveComponent(r, fromSchematic); });
     }
 
-    /// <summary>Cable lógico pin a pin; el 3D tiende uno recto. fromSchematic: lo cableó el alumno en el esquema, que desde ese paso deja de reordenarse solo (D-010); va dentro del paso para que deshacer lo devuelva.</summary>
+    /// <summary>Cable lógico pin a pin; el 3D tiende uno recto. fromSchematic: lo cableó el alumno en el esquema, que desde ese paso deja de reordenarse solo (D-012); va dentro del paso para que deshacer lo devuelva.</summary>
     public Wire Connect(PinRef a, PinRef b, string? color = null, bool fromSchematic = false)
     {
         Wire? wire = null;
