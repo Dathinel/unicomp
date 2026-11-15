@@ -41,7 +41,9 @@ Toda función nueva se mide contra eso: ¿acerca a que un universitario saque su
 - No se exporta a fabricación una pieza que no aguanta su carga: se indica dónde falla y por qué.
 - Un corto en la simulación se señala en el sitio exacto (qué red, entre qué pines) y la simulación se detiene ahí en vez de seguir con datos falsos.
 
-## Orden propuesto (a confirmar con Daniel)
+## Orden de trabajo
+
+Daniel lo confirmó el 15-nov por la tarde: pasar las tres pruebas de fuego e implementar **todas** las ideas de arriba, en este orden. Cada bloque va en su rama, con revisión independiente, y lo mecánico se reparte con la Cuadrilla.
 
 1. Cerrar la estación (rondas 1 a 3 de `prueba-estacion.md`).
 2. Corto localizado y simulación detenida; informe con formato IEEE.
