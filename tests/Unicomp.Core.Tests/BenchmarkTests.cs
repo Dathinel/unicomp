@@ -13,8 +13,15 @@ using Xunit.Abstractions;
 namespace Unicomp.Core.Tests;
 
 /// <summary>Cifras de partida de la fase 4 (diseno.md, tarea 0.2): lo que cuesta cada edición con 20 piezas y 30 cables. Las cifras van a la salida de la prueba; los límites son holgados para que falle una regresión grande, no el ruido de la máquina.</summary>
+[Collection(Name)]
 public class BenchmarkTests(ITestOutputHelper output)
 {
+    /// <summary>Corren solas, tras las paralelas: con las 1200 de Core al lado, reordenar pasaba de 84 a 436–867 ms aun con la CPU libre.</summary>
+    public const string Name = "Rendimiento";
+
+    [CollectionDefinition(Name, DisableParallelization = true)]
+    public sealed class Alone;
+
     private const int Repeats = 1000;
     private const int Branches = 9;
 
@@ -64,7 +71,7 @@ public class BenchmarkTests(ITestOutputHelper output)
         Relayout();
         var megabytes = (GC.GetAllocatedBytesForCurrentThread() - before) / 1048576.0;
         output.WriteLine($"[Core Debug, estación] reordenar el esquema {ms:0.0} ms y {megabytes:0.0} MB por cambio del circuito");
-        // En Debug y con las demás pruebas en paralelo ronda los 90 ms (unos 20 en Release): el margen solo caza una regresión grande.
+        // En Debug ronda los 85 ms (unos 20 en Release): el margen solo caza una regresión grande.
         Assert.True(ms < 400, $"Reordenar el esquema tarda {ms:0.0} ms (margen: 400 ms)");
         // Cada búsqueda de camino reservaba dos tablas del tamaño de la rejilla: 16 MB de basura por edición.
         Assert.True(megabytes < 6, $"Reordenar el esquema reserva {megabytes:0.0} MB (margen: 6 MB)");
