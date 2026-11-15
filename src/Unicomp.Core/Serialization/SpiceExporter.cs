@@ -243,20 +243,19 @@ public static partial class SpiceExporter
     }
 
     // «gnd» es en ngspice un alias global de la masa: el puerto de referencia de los subcircuitos se llama com.
-    /// <summary>Un canal del <see cref="OpAmp"/> con la misma curva que sella el motor: gm saturada sobre R‖C, salida recortada a los rieles detrás de 50 Ω y consumo por VCC al excitar.</summary>
+    /// <summary>Un canal del <see cref="OpAmp"/> con la misma curva que sella el motor: gm saturada sobre R‖C, salida recortada a los rieles detrás de 50 Ω, consumo por VCC al excitar y, sin alimentación para llegar al riel bajo, la salida en alta impedancia.</summary>
     private static string[] OpAmpSubckt(string name, double dropHi, double avol = 1e5, double poleHz = 10, double dropLo = 0.01, double ohms = 50)
     {
         double gm = avol / GainOhms, vSat = 40 / avol, c = 1 / (2 * Math.PI * GainOhms * poleHz);
-        string e = $"min(max(v(n0)-v(com),{F(dropLo)}),v(vcc)-v(com)-{F(dropHi)})";
+        string e = $"min(max(v(n0)-v(com),{F(dropLo)}),v(vcc)-v(com)-{F(dropHi)})", on = $"u(v(vcc)-v(com)-{F(dropHi + dropLo)})";
         return
         [
             $".subckt {name} inp inn out vcc com",
             $"BG com n0 I = {F(gm)}*min(max(v(inp)-v(inn),-{F(vSat)}),{F(vSat)})",
             $"RG n0 com {F(GainOhms)}",
             $"CG n0 com {F(c)}",
-            $"BO no com V = {e}",
-            $"RO no out {F(ohms)}",
-            $"BH vcc com I = max({F(1 / ohms)}*({e}-v(out)+v(com)),0)",
+            $"BO com out I = {on}*{F(1 / ohms)}*({e}-v(out)+v(com)) - (1-{on})*{F(Switch.OpenConductance)}*(v(out)-v(com))",
+            $"BH vcc com I = {on}*max({F(1 / ohms)}*({e}-v(out)+v(com)),0)",
             ".ends",
         ];
     }

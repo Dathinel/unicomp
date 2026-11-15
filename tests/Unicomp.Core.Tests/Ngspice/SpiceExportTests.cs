@@ -132,7 +132,7 @@ public class SpiceExportTests
         Assert.Contains("X_U1B LNOD OUTB OUTB N5V 0 OPAMP_U1", own);
         // La misma curva que el motor: gm = 1e5/1 kΩ saturada a ±0,4 mV y riel alto a VCC − 1,5 V.
         Assert.Contains("BG com n0 I = 100*min(max(v(inp)-v(inn),-0.0004),0.0004)", own);
-        Assert.Contains("BO no com V = min(max(v(n0)-v(com),0.01),v(vcc)-v(com)-1.5)", own);
+        Assert.Contains("BO com out I = u(v(vcc)-v(com)-1.51)*0.02*(min(max(v(n0)-v(com),0.01),v(vcc)-v(com)-1.5)-v(out)+v(com)) - (1-u(v(vcc)-v(com)-1.51))*1E-09*(v(out)-v(com))", own);
     }
 
     [Fact]

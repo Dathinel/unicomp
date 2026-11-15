@@ -142,6 +142,9 @@ public class SpiceCompareTests(ITestOutputHelper output)
         ["buck 12 V 10 ohm"] = () => SpiceExportTests.Montar(["V1 Bateria_9V_clip 12", "U1 buck", "R1 Resistencia_1k 10"], "V1.VCC U1.IN+", "U1.OUT+ R1.1", "V1.GND U1.IN- U1.OUT- R1.2"),
         ["op-amp seguidor (fuentes B)"] = () => SpiceExportTests.Montar(["V1 Bateria_9V_clip 5", "V2 Bateria_9V_clip 2.5", "U1 LM358", "R1 Resistencia_10k"],
             "V1.VCC U1.8", "V2.VCC U1.3", "U1.2 U1.1 R1.1", "V1.GND V2.GND U1.4 U1.5 U1.6 R1.2"),
+        // Pin 8 al aire: el motor deja la salida en alta impedancia y la carga la tiene a 0 V.
+        ["op-amp sin alimentar (fuentes B)"] = () => SpiceExportTests.Montar(["V2 Bateria_9V_clip 2.5", "U1 LM358", "R1 Resistencia_10k"],
+            "V2.VCC U1.3", "U1.2 U1.1 R1.1", "V2.GND U1.4 U1.5 U1.6 R1.2"),
         ["op-amp inversor ×(−2) (fuentes B)"] = () => SpiceExportTests.Montar(
             ["V1 Bateria_9V_clip 5", "V2 Bateria_9V_clip 1", "V3 Bateria_9V_clip 1.5", "U1 LM358", "R1 Resistencia_10k", "R2 Resistencia_10k 20000"],
             "V1.VCC U1.8", "V3.VCC U1.3", "V2.VCC R1.1", "R1.2 R2.1 U1.2", "R2.2 U1.1", "V1.GND V2.GND V3.GND U1.4 U1.5 U1.6"),
