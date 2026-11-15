@@ -95,6 +95,15 @@ public static class CircuitAnalysis
         var elements = new Dictionary<string, Element>();
         var powered = new HashSet<int>();
         var emitters = new List<(ComponentInstance C, List<PinDefinition> Ins, List<PinDefinition> Outs, PinDefinition Gnd, bool Simulated)>();
+        var rigid = new Dictionary<(int, int), (VoltageSource Source, double Volts)>();
+        // Mismo par de nodos y misma tensión (bonds, un puente, el riel de una GVS): una sola fuente, porque dos ideales en paralelo dejan la matriz singular. A distinta tensión se ponen las dos: no converge y FUENTES_ENFRENTADAS dice por qué.
+        VoltageSource Rigid(int plus, int minus, double volts)
+        {
+            if (rigid.TryGetValue((plus, minus), out var known) && Math.Abs(known.Volts - volts) <= 0.1) return known.Source;
+            var source = sim.Add(new VoltageSource(plus, minus, new Dc(volts)));
+            rigid.TryAdd((plus, minus), (source, volts));
+            return source;
+        }
         foreach (var c in circuit.Components)
         {
             var def = catalog.Get(c.DefinitionId);
@@ -108,14 +117,11 @@ public static class CircuitAnalysis
             // Una fuente por cada salida, pareada con su tierra por orden; sin pin de masa no hay referencia y FUENTE_SIN_GND lo avisa (M20).
             if (e.Model == ElectricalModel.Supply)
             {
-                var stamped = new HashSet<(int, int)>();
                 for (int i = 0; i < outputs.Count && grounds.Count > 0; i++)
                 {
                     int plus = N(outputs[i]), minus = N(grounds[Math.Min(i, grounds.Count - 1)]);
                     powered.Add(plus);
-                    // Bornes unidos por dentro (bonds) o con un puente: una sola fuente; dos ideales en paralelo dejan la matriz singular.
-                    if (!stamped.Add((plus, minus))) continue;
-                    var source = sim.Add(new VoltageSource(plus, minus, new Dc(ElectricalValues.OutputVolts(def, outputs[i], c.Value)!.Value)));
+                    var source = Rigid(plus, minus, ElectricalValues.OutputVolts(def, outputs[i], c.Value)!.Value);
                     if (i == 0) elements[c.Reference] = source;
                 }
                 continue;
@@ -158,7 +164,7 @@ public static class CircuitAnalysis
                 foreach (var o in e.Outs)
                 {
                     if (!e.Simulated)
-                        sim.Add(new VoltageSource(nodes.Node(new(e.C.Reference, o.Name)), nodes.Node(new(e.C.Reference, e.Gnd.Name)), new Dc(o.NominalVoltage!.Value)));
+                        Rigid(nodes.Node(new(e.C.Reference, o.Name)), nodes.Node(new(e.C.Reference, e.Gnd.Name)), o.NominalVoltage!.Value);
                     powered.Add(nodes.Node(new(e.C.Reference, o.Name)));
                 }
             pending = pending.Where(e => !ready.Contains(e)).ToList();
