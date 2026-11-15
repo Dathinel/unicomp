@@ -7,8 +7,8 @@ using Unicomp.Core.Nets;
 namespace Unicomp.Core.Serialization;
 
 /// <summary>Medida del multímetro que el alumno anota en el montaje: entre qué terminales (+ y −), qué leyó, su etiqueta y cuándo (null en archivos anteriores a C4).
-/// Shown: la pantalla tal cual («113,7 Hz», «1,414 V~»), para lo que Reading no guarda (V~, Hz, continuidad); Expected: lo que pedía el paso de la guía, si lo había.</summary>
-public sealed record NotedMeasurement(Terminal A, Terminal B, Measurement Reading, string Note = "", DateTime? Time = null, string? Shown = null, string? Expected = null)
+/// Shown: la pantalla tal cual («113,7 Hz», «1,414 V~»), para lo que Reading no guarda (V~, Hz, continuidad); Expected: lo que pedía el paso de la guía, si lo había; Function: el modo del multímetro (null en archivos anteriores).</summary>
+public sealed record NotedMeasurement(Terminal A, Terminal B, Measurement Reading, string Note = "", DateTime? Time = null, string? Shown = null, string? Expected = null, MeterFunction? Function = null)
 {
     /// <summary>Lo que se leyó, como en la pantalla del multímetro.</summary>
     [JsonIgnore]

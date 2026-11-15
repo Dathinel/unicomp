@@ -157,7 +157,7 @@ internal sealed partial class BenchView : UserControl, IEditorView
 
         note = (note ?? NoteBox.Text).Trim();
         expected ??= _expected;
-        session.Views.AddMeasurement(new NotedMeasurement(plus, session.ProbeB ?? plus, MultimeterReadout.ToMeasurement(reading), note, DateTime.Now, reading.Text, expected));
+        session.Views.AddMeasurement(new NotedMeasurement(plus, session.ProbeB ?? plus, MultimeterReadout.ToMeasurement(reading), note, DateTime.Now, reading.Text, expected, reading.Function));
         NoteBox.Text = "";
         Expect(null);
         return MultimeterReadout.Noted(reading.Text, note, session.Views.Assembly.Measurements.Count, expected);

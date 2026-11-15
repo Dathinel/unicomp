@@ -36,7 +36,7 @@ public class StudentExportTests
     {
         var measure = new NotedMeasurement(Terminal.Of(new PinRef(text, "1")), Terminal.Of(new Hole("a", 1)), new(1.25, 0.000125, 10000), text, new DateTime(2026, 11, 11, 12, 34, 56));
         string terminal = encoded.StartsWith('"') ? encoded[..^1] + ".1\"" : encoded + ".1";
-        string expected = $"Etiqueta;Punta +;Punta -;Voltios;Amperios;Ohmios;Hora\n{encoded};{terminal};a1;1.25;0.000125;10000;2026-11-11 12:34:56\n";
+        string expected = $"Etiqueta;Punta +;Punta -;Voltios;Amperios;Ohmios;Hora;Función;Mostrado;Esperado\n{encoded};{terminal};a1;1.25;0.000125;10000;2026-11-11 12:34:56;V⎓;1,25 V · 125,00 µA · 10,00 kΩ;\n";
         Assert.Equal(expected.ReplaceLineEndings(Environment.NewLine), MeasurementsCsv.Write([measure]).ReplaceLineEndings(Environment.NewLine));
     }
 
@@ -78,7 +78,7 @@ public class StudentExportTests
             var bom = new BomList([new("Resistencia ñ", 7, "1.25 Ω", ["R1", "R2"])], [new("rojo", 2, 0.125f), new("negro", 1, 0.25f)]);
             Assert.Equal("Componente;Cantidad;Valor;Referencias\nResistencia ñ;7;1.25 Ω;R1 R2\n\nCable;Cantidad;Largo total (cm)\nrojo;2;12.5\nnegro;1;25.0\n", BillOfMaterials.Csv(bom).ReplaceLineEndings("\n"));
             var measurement = new NotedMeasurement(Terminal.Of(new Hole("a", 1)), Terminal.Of(new Hole("a", 2)), new(1.25, 0.000125, 10000), "ñ");
-            Assert.Equal("Etiqueta;Punta +;Punta -;Voltios;Amperios;Ohmios;Hora\nñ;a1;a2;1.25;0.000125;10000;\n", MeasurementsCsv.Write([measurement]).ReplaceLineEndings("\n"));
+            Assert.Equal("Etiqueta;Punta +;Punta -;Voltios;Amperios;Ohmios;Hora;Función;Mostrado;Esperado\nñ;a1;a2;1.25;0.000125;10000;;V⎓;1,25 V · 125,00 µA · 10,00 kΩ;\n", MeasurementsCsv.Write([measurement]).ReplaceLineEndings("\n"));
         }
         finally { CultureInfo.CurrentCulture = previous; }
     }

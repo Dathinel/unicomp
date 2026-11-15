@@ -23,10 +23,34 @@ public class MeasurementsCsvTests
         Assert.Equal(2, lines.Length);
         Assert.StartsWith("Etiqueta;", lines[0]);
         string[] fields = lines[1].TrimEnd('\r').Split(';');
-        Assert.Equal(7, fields.Length);
+        Assert.Equal(10, fields.Length);
         Assert.Equal("caída en R1", fields[0]);
         Assert.Equal("4.98", fields[3]);
         Assert.Equal("2026-01-15 10:30:00", fields[6]);
+        Assert.Equal("V⎓", fields[7]);
+        Assert.Equal("4,98 V", fields[8]);
+        Assert.Equal("", fields[9]);
+    }
+
+    [Fact]
+    public void Write_Columnas_De_Antes_Iguales_Y_Funcion_Mostrado_Esperado_Al_Final()
+    {
+        var noted = new NotedMeasurement(
+            Terminal.Of(new PinRef("U1", "OUT")),
+            Terminal.Of(new PinRef("U1", "GND")),
+            new Measurement(Volts: null, Amps: null, Ohms: null),
+            "salida",
+            new DateTime(2026, 1, 15, 10, 30, 0),
+            "113,7 Hz",
+            "100 Hz",
+            MeterFunction.Frequency);
+
+        string[] lines = MeasurementsCsv.Write([noted]).Split('\n', StringSplitOptions.RemoveEmptyEntries);
+        string[] header = lines[0].TrimEnd('\r').Split(';');
+        string[] fields = lines[1].TrimEnd('\r').Split(';');
+
+        Assert.Equal(["Etiqueta", "Punta +", "Punta -", "Voltios", "Amperios", "Ohmios", "Hora", "Función", "Mostrado", "Esperado"], header);
+        Assert.Equal(["salida", "U1.OUT", "U1.GND", "", "", "", "2026-01-15 10:30:00", "Hz", "113,7 Hz", "100 Hz"], fields);
     }
 
     [Fact]
