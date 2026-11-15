@@ -35,7 +35,7 @@ internal sealed partial class MainWindow
         byte[] pixels = CaptureWindow(out int w, out int h);
         File.WriteAllBytes(Path.Combine(dist, "autoprueba-mecanica.png"), await PngImage.EncodeAsync(pixels, w, h));
         var scene = panel.Scene();
-        var camera = Services.Capture.CaptureCamera.Perspective(Views.Mechanics.Logic.MechanicsPanel.Bounds(scene), 1920f / 1080f, 35, 25);
+        var camera = Services.Capture.CaptureCamera.Perspective(Views.Mechanics.Logic.MechanicsPanel.FocusBounds(scene), 1920f / 1080f, 35, 25);
         byte[] render = Canvas.Assembly.RenderScene(1920, 1080, camera);
         File.WriteAllBytes(Path.Combine(dist, "autoprueba-mecanica-3d.png"), await PngImage.EncodeAsync(render, 1920, 1080));
 
@@ -52,6 +52,6 @@ internal sealed partial class MainWindow
         session.Clear();
         Invoke("view.assembly");
         Refresh();
-        return $"mecánica: estación en MDF con {panel.Model.Parts.Count} piezas, {panel.Checks.Count} comprobaciones en verde, {svgs} SVG + {dxfs} DXF + plantillas.pdf; MDF → cartón 3,3 cambió {changed} láminas y bloqueó «{reasons[0][..Math.Min(90, reasons[0].Length)]}…»; Ctrl+Z volvió; capturas autoprueba-mecanica.png {w}x{h} y autoprueba-mecanica-3d.png\n";
+        return $"mecánica: estación en MDF con {panel.Model.Parts.Count} piezas, {panel.Checks.Count} comprobaciones sin ninguna en rojo, {svgs} SVG + {dxfs} DXF + plantillas.pdf; MDF → cartón 3,3 cambió {changed} láminas y bloqueó «{reasons[0][..Math.Min(90, reasons[0].Length)]}…»; Ctrl+Z volvió; capturas autoprueba-mecanica.png {w}x{h} y autoprueba-mecanica-3d.png\n";
     }
 }

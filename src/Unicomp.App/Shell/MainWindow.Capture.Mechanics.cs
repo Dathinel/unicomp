@@ -28,8 +28,7 @@ internal sealed partial class MainWindow
         WriteCapture(options, "mecanica.png", CaptureCamera.Perspective(box, aspect, options.Azimuth ?? 35, options.Elevation ?? 25));
         WriteCapture(options, "mecanica-frente.png", CaptureCamera.Perspective(box, aspect, 0, 0));
         // De cerca: lo que está armado (lo que se levanta más de 15 mm de la mesa y la base sobre la que va); lo que queda plano al lado, fuera.
-        var standing = scene.Where(i => MechanicsPanel.Bounds([i]) is var b && b.Max.Y - b.Min.Y > 0.015f).ToList();
-        if (standing.Count > 0) WriteCapture(options, "mecanica-estacion.png", CaptureCamera.Perspective(MechanicsPanel.Bounds(standing), aspect, options.Azimuth ?? 35, options.Elevation ?? 20));
+        WriteCapture(options, "mecanica-estacion.png", CaptureCamera.Perspective(MechanicsPanel.FocusBounds(scene), aspect, options.Azimuth ?? 35, options.Elevation ?? 20));
         Canvas.Assembly.ShowMechanics(null);
         File.WriteAllLines(Path.Combine(options.Output, "comprobaciones.txt"), panel.OrderedChecks().Select(c => $"{c.Status}\t{c.Summary}"));
     }

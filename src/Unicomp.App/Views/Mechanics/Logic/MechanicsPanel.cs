@@ -167,6 +167,14 @@ internal sealed class MechanicsPanel(MechanicsModel model, MaterialLibrary mater
         return items.Count == 0 ? new Aabb(new Core.Geometry.Vector3(-0.1f, 0, -0.1f), new Core.Geometry.Vector3(0.1f, 0.1f, 0.1f)) : new Aabb(Core.Geometry.Vector3.From(min), Core.Geometry.Vector3.From(max));
     }
 
+    /// <summary>Caja de lo armado (lo que se levanta más de 15 mm, con lo que tenga debajo dentro): lo que queda plano al lado no entra; si no hay nada armado, todo.</summary>
+    public static Aabb FocusBounds(IReadOnlyList<MechanicsSceneItem> items)
+    {
+        ArgumentNullException.ThrowIfNull(items);
+        var standing = items.Where(i => Bounds([i]) is var b && b.Max.Y - b.Min.Y > 0.015f).ToList();
+        return Bounds(standing.Count > 0 ? standing : items);
+    }
+
     private static IEnumerable<System.Numerics.Vector3> Corners(System.Numerics.Vector3 a, System.Numerics.Vector3 b)
     {
         for (int i = 0; i < 8; i++) yield return new((i & 1) == 0 ? a.X : b.X, (i & 2) == 0 ? a.Y : b.Y, (i & 4) == 0 ? a.Z : b.Z);

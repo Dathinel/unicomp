@@ -70,6 +70,9 @@ public sealed class MechanicsPanelTests
         // El mástil sube 400 mm desde la mesa (el rotor, la punta y los platos quedan bajo 0,45 m).
         Assert.InRange(box.Max.Y, 0.39f, 0.46f);
         Assert.InRange(box.Max.X - box.Min.X, 0.5f, 1.5f);
+        // El encuadre de cerca deja fuera las piezas sueltas (detrás, a z < −0,25 m) y no la base ni el rotor.
+        var focus = MechanicsPanel.FocusBounds(scene);
+        Assert.True(focus.Min.Z > -0.25f && focus.Max.Y > 0.4f, $"{focus}");
     }
 
     [Fact]

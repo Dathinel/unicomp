@@ -41,7 +41,7 @@ internal sealed partial class CanvasHost : UserControl, IEditorView
             Assembly.SelectedMechanicsPart = selected;
             if (frame && scene.Count > 0)
             {
-                Assembly.Camera.Frame(Views.Mechanics.Logic.MechanicsPanel.Bounds(scene));
+                Assembly.Camera.Frame(Views.Mechanics.Logic.MechanicsPanel.FocusBounds(scene));
                 _mechanicsFramed = panel?.Model;
             }
         };
@@ -62,7 +62,12 @@ internal sealed partial class CanvasHost : UserControl, IEditorView
         MechanicsColumn.Width = new GridLength(mechanics ? 400 : 0);
         Mechanics.Visibility = mechanics ? Visibility.Visible : Visibility.Collapsed;
         _mechanicsFramed = null;
-        if (mechanics) Mechanics.Refresh();
+        if (mechanics)
+        {
+            // Se encuadra con el ancho nuevo del lienzo, no con el de la vista anterior.
+            UpdateLayout();
+            Mechanics.Refresh();
+        }
         else Assembly.ShowMechanics(null);
         SplitLine.Visibility = view == CanvasView.Split ? Visibility.Visible : Visibility.Collapsed;
         Assembly.Active = view != CanvasView.Schematic;

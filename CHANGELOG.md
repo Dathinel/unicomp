@@ -4,6 +4,13 @@
 
 Una entrada por tarea: qué cambia para quien usa la app y la evidencia. El detalle de clases está en el historial de git y el diseño en `docs/diseno.md`.
 
+### Mecánica, ronda M1: la estación (15-nov, rama `ideas/mecanica-m1`)
+
+- Láminas con perfil (`SheetProfile`: rectas, arcos y círculos con capa) cuyas medidas son expresiones en `T` y `Kerf`, offset de kerf propio con arcos y cóncavos (`FabricationTests`, exactos contra la fórmula), y un solo `Drawing2D` para SVG láser (capas de Inkscape, corte rojo de 0,1 mm), DXF R12 (capas CORTE/GRABADO/DOBLEZ/PEGANTE/REFERENCIA, arcos como abultamiento) y PDF 1.4 escrito a mano (plantillas A4 1:1 con regla de 100 mm = 283,4646 pt y mosaico con solape de 10 mm). Importador SVG/DXF por inclusión de contornos.
+- Nivel 1 de esfuerzos (`StrengthChecks`, `StrengthBookTests`): voladizo, aplastamiento de canto (ECT del cartón), rodamiento con velocidad límite (608-2Z: 38 000 r/min), tracción, pandeo, encaje de ranuras (bloquea fuera de [0, 0,2] mm) y doblez en un material que no se dobla. Nada se exporta con una en rojo (`FabricationBlockedException`).
+- La estación en `guias/estacion-mecanica.unicomp` (MDF para láser) y `guias/estacion-mecanica-carton.unicomp` (plantillas de cartón): las 19 y 17 piezas de `mecanica.py` con sus medidas, las mismas 2 hojas de 600 × 400 y las 8 páginas A4 (`StationMechanicsTests`); MDF → cartón en cadena recalcula ranuras, lista y esfuerzos en un paso de deshacer.
+- Pestaña **Mecánica (Ctrl+3; Dividido pasa a Ctrl+4)**: árbol por grupo, inspector, cambio en cadena, comprobaciones con lo que bloquea arriba, lista de materiales con masas, Fabricar y la escena 3D (láminas extruidas, perfiles y comerciales). Autoprueba y `--capturar` (`mecanica.png`, `mecanica-frente.png`, `mecanica-estacion.png`, `comprobaciones.txt`).
+
 ### Mecánica, ronda M0 (15-nov, rama `ideas/mecanica-m0`)
 
 - D-015: la mecánica es la sección `mechanics` de `montaje.json` v4; un v3 carga con ella vacía y quitar o renombrar una pieza del circuito arrastra su cuerpo y sus cargas de masa (`MechanicsModelTests`).
