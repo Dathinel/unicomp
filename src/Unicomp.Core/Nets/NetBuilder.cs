@@ -42,8 +42,6 @@ public sealed class NetBuilder(BoardSet? board, PinIdentity? identity = null)
     /// <summary>Pin o hueco: dos huecos de la misma tira lo están siempre.</summary>
     public bool Connected(Terminal a, Terminal b) => _uf.Same(Key(a), Key(b));
 
-    public bool Connected(Terminal a, Terminal b) => _uf.Same(Key(a), Key(b));
-
     /// <summary>Pines que comparten red con el terminal (ninguno si el hueco está libre).</summary>
     public IEnumerable<PinRef> PinsOf(Terminal t)
     {
