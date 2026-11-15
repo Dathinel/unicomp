@@ -133,14 +133,14 @@ public class FreePlacementTests
         Assert.Equal(30, s.Views.Layout.PlacementOf(v)!.RotationDegrees);
         AssertCenter(s.Views, v, -0.2f, 0.1f);
 
-        // Guardar y abrir conserva sitio y giro (formato 3).
+        // Guardar y abrir conserva sitio y giro (desde el formato 3).
         using var file = new MemoryStream();
         s.Save(file, null);
         file.Position = 0;
         var back = new EditorSession(Exported);
         back.Load(file);
         Assert.Equal(s.Views.Layout.PlacementOf(v), back.Views.Layout.PlacementOf(v));
-        Assert.Equal(3, back.Views.Assembly.Version);
+        Assert.Equal(FormatVersion.Current, back.Views.Assembly.Version);
     }
 
     [Fact]
