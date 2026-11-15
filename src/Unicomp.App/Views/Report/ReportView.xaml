@@ -10,6 +10,7 @@
         <ScrollViewer VerticalScrollBarVisibility="Auto">
             <StackPanel Spacing="10" Margin="0,0,12,0">
                 <TextBlock Style="{StaticResource SubtitleTextStyle}" Text="Datos de la portada" />
+                <TextBlock x:Name="WordFieldsHint" Text="El documento Word deja los datos personales y académicos vacíos para completarlos en Word." TextWrapping="Wrap" Visibility="Collapsed" />
                 <TextBox x:Name="StudentBox" Header="Alumno" PlaceholderText="Nombre y apellidos" TextChanged="OnFieldChanged" />
                 <TextBox x:Name="SubjectBox" Header="Asignatura" PlaceholderText="Micros, Física…" TextChanged="OnFieldChanged" />
                 <TextBox x:Name="TitleBox" Header="Título del informe" PlaceholderText="LED básico" TextChanged="OnFieldChanged" />
@@ -29,6 +30,7 @@
                 <CheckBox x:Name="NotesBoxSection" Content="Notas" Checked="OnSectionChanged" Unchecked="OnSectionChanged" />
                 <Border Height="1" Background="{StaticResource StrokeBrush}" />
                 <Button x:Name="SaveButton" Style="{StaticResource AccentButtonStyle}" Content="Guardar HTML…" Click="OnSave" HorizontalAlignment="Stretch" />
+                <Button Content="Guardar Word (IEEE)…" Click="OnSaveWord" HorizontalAlignment="Stretch" />
             </StackPanel>
         </ScrollViewer>
         <Border Grid.Column="1" Background="{StaticResource PaperBrush}" CornerRadius="{StaticResource UnicompCornerRadius}" BorderBrush="{StaticResource StrokeBrush}" BorderThickness="1">

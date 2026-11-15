@@ -16,7 +16,7 @@ Cada menú muestra su tecla junto a la acción y los botones la llevan en su pis
 | Informe… | Ctrl+I |
 | Preferencias… | Ctrl+, |
 
-Sin tecla de fábrica: Exportar PNG del montaje…, Exportar SVG del esquema…, Exportar PNG del esquema…, Exportar materiales CSV…, Copiar materiales como tabla, Exportar medidas CSV…, Exportar osciloscopio CSV…, Salir.
+Sin tecla de fábrica: Exportar PNG del montaje…, Exportar SVG del esquema…, Exportar PNG del esquema…, Exportar materiales CSV…, Copiar materiales como tabla, Exportar medidas CSV…, Exportar osciloscopio CSV…, Informe de Word (IEEE)…, Salir.
 
 ## Edición
 

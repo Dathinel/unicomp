@@ -47,6 +47,7 @@ public static class ShortcutCatalog
         A("file.copyBom", "Copiar materiales como tabla"),
         A("file.exportMeasurements", "Exportar medidas CSV…"),
         A("file.exportScopeCsv", "Exportar osciloscopio CSV…"),
+        A("file.exportWord", "Informe de Word (IEEE)…"),
         A("file.report", "Informe…", "Ctrl+I"),
         A("file.preferences", "Preferencias…", "Ctrl+,"),
         A("file.exit", "Salir"),
