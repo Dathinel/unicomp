@@ -2,6 +2,15 @@
 
 La idea de Unicomp, en palabras de Daniel: **que un universitario saque su proyecto usando solo una app**: electrónica, mecánica, materiales, planos e informe. Esto son ideas apuntadas para armarlas con el tiempo; no hay fechas. Lo que se vaya haciendo pasa a `plan.md` y `CHANGELOG.md`.
 
+## El nombre
+
+**Unicomp** junta dos mitades, y la app va enfocada a lo que dicen:
+
+- **Uni:** único (una sola app para todo el proyecto) y universidad (hecha para universitarios).
+- **Comp:** componente (las piezas reales, electrónicas y mecánicas), completo (el proyecto entero, de la idea al informe y a los planos) y compilar (reunir todo y sacarlo armado, como un compilador).
+
+Toda función nueva se mide contra eso: ¿acerca a que un universitario saque su proyecto completo, con sus componentes, en una única app?
+
 ## Proyectos de prueba (cada uno es una «prueba de fuego» como la de la estación)
 
 | Orden | Proyecto | Dónde está | Qué pone a prueba |
