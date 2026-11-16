@@ -255,6 +255,7 @@ internal sealed partial class MainWindow : Window, IShellHost, IDisposable
         ToolTipService.SetToolTip(RedoButton, session.Views.History.RedoLabel is { } redo ? $"Rehacer «{redo}» ({Shortcuts.GetKeyText("edit.redo")})" : Shortcuts.Describe("edit.redo"));
         FlipButton.IsEnabled = Canvas.ShowingSchematic;
         if (Canvas.View == CanvasView.Mechanics) Canvas.Mechanics.Refresh();
+        if (Canvas.View == CanvasView.Code) Canvas.Code.Refresh();
         if (Canvas.PartOpen) Canvas.Part.Refresh();
         // Ctrl+Z, la pieza editada en otro contexto o abrir otro archivo: el plano se recompone con el montaje de ahora (D-001).
         if (Canvas.DrawingOpen) Canvas.Drawing.RefreshIfChanged();

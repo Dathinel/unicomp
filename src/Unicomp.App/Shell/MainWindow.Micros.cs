@@ -25,6 +25,11 @@ internal sealed partial class MainWindow
         _microBench ??= new MicroBench(_micros, () => _settings.Current.ArduinoCli, Path.Combine(AppDataPaths.Root, "micros"));
         session.Live.Micros ??= _micros;
         Bench.AttachMicros(_microBench);
+        // La pestaña Código (F2.4) compila con la misma caché y carga por el mismo camino; los sketches de dentro del montaje se sacan a su carpeta de trabajo.
+        _microBench.Folder = firmware => Canvas.Code.FolderOf(firmware);
+        Canvas.Code.Bench = _microBench;
+        Canvas.Code.WindowHandle = _hwnd;
+        Canvas.Code.LoadAndRun ??= reference => CompileAndRunAsync(reference);
     }
 
     /// <summary>Simular con micros cuyo programa no está cargado (o cambió desde entonces): primero se compila.</summary>

@@ -36,6 +36,12 @@ internal sealed partial class MainWindow
     /// </summary>
     private async Task<bool> AskSaveChangesAsync()
     {
+        if (!HasChanges && Canvas.Code.HasUnsaved)
+        {
+            // Solo cambió código de un sketch enlazado (su carpeta, fuera del montaje): se guarda como hace el Arduino IDE.
+            Canvas.Code.SaveAll();
+        }
+
         if (!HasChanges)
         {
             return true;
@@ -162,6 +168,8 @@ internal sealed partial class MainWindow
             return;
         }
 
+        // Los archivos del sketch primero: los de dentro del montaje tienen que ir en lo que se escribe.
+        Canvas.Code.SaveAll();
         var views = document.Editor.Views;
         string? path = document.Path;
         try
