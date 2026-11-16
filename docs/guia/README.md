@@ -45,6 +45,10 @@ Ctrl+B abre el banco: multímetro (V, A, Ω), osciloscopio y lista de materiales
 
 Con el montaje terminado, Archivo › Informe (Ctrl+I) genera la entrega: fotos del montaje, esquema, materiales, medidas anotadas y notas, en un HTML listo para abrir en el navegador e imprimir a PDF.
 
+## Mecánica y CAD
+
+Ctrl+4 abre la pestaña Mecánica: bocetos acotados, piezas paramétricas por operaciones, ensamblajes con relaciones y planos normalizados para fabricar. La guía completa está en [cad.md](cad.md).
+
 ## Atajos
 
 F1 (Ayuda › Atajos) abre la lista completa con búsqueda y reasignación; Ayuda › **Hoja de atajos** deja un HTML imprimible. La lista de fábrica está en [atajos.md](atajos.md).
