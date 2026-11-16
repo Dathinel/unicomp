@@ -74,6 +74,7 @@
                 <MenuFlyoutItem Text="Dividido" Tag="view.split" Click="OnActionClick" />
                 <MenuFlyoutItem Text="Mecánica" Tag="view.mechanics" Click="OnActionClick" />
                 <MenuFlyoutItem Text="Boceto de la mecánica" Tag="view.sketch" Click="OnActionClick" />
+                <MenuFlyoutItem Text="Pieza de la mecánica" Tag="view.part" Click="OnActionClick" />
                 <MenuFlyoutSeparator />
                 <MenuFlyoutItem Text="Encuadrar" Tag="view.fit" Click="OnActionClick" />
                 <MenuFlyoutItem Text="Cenital" Tag="view.top" Click="OnActionClick" />

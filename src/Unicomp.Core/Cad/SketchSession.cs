@@ -50,7 +50,8 @@ public sealed class SketchSession(EditorSession owner)
     /// <summary>Las entidades nuevas salen como construcción (tecla X sin nada elegido).</summary>
     public bool ConstructionMode { get; private set; }
 
-    public string ActiveId { get; private set; } = "S1";
+    /// <summary>La operación de boceto activa (su id en el árbol de la pieza).</summary>
+    public string ActiveId { get; private set; } = "";
 
     /// <summary>Sube con cada cambio visible: la vista repinta.</summary>
     public int Revision { get; private set; }
@@ -65,7 +66,20 @@ public sealed class SketchSession(EditorSession owner)
 
     public MechanicsModel Mechanics => Views.Assembly.Mechanics;
 
-    public Sketch? Sketch => Mechanics.Sketches.FirstOrDefault(s => s.Id == ActiveId) ?? Mechanics.Sketches.FirstOrDefault();
+    /// <summary>La pieza en la que se dibuja (la del contexto Pieza; los bocetos viven en su árbol, diseno-cad.md §4.7).</summary>
+    public PartDefinition? Part => owner.Part.Definition;
+
+    /// <summary>Los bocetos de la pieza, en el orden del árbol.</summary>
+    public IReadOnlyList<Sketch> Sketches => [.. SketchFeatures(Part).Select(f => f.Sketch!)];
+
+    public Sketch? Sketch => ActiveFeature(Part)?.Sketch;
+
+    private Feature? ActiveFeature(PartDefinition? part) => SketchFeatures(part).FirstOrDefault(f => f.Id == ActiveId) ?? SketchFeatures(part).FirstOrDefault();
+
+    private static IEnumerable<Feature> SketchFeatures(PartDefinition? part) => part?.Features.Where(f => f.Sketch is not null) ?? [];
+
+    /// <summary>Todos los bocetos del montaje (de todas las piezas), para regenerar en cadena al cambiar una variable.</summary>
+    private static IEnumerable<Sketch> AllSketches(MechanicsModel m) => m.PartDefinitions.SelectMany(d => SketchFeatures(d)).Select(f => f.Sketch!);
 
     public bool Dragging => _dragPoints is not null;
 
@@ -96,20 +110,23 @@ public sealed class SketchSession(EditorSession owner)
     public string Status => Sketch is { } s ? $"{s.Name}: {Result.Summary}" : "Boceto vacío: elija Línea (L), Rectángulo (R) o Circunferencia (C)";
 
     private VariableValues _variableValues = new();
-    private (object? Cad, int Version) _variablesKey = (null, -1);
+    private (object? Cad, int Version, string? Part) _variablesKey = (null, -1, null);
 
-    /// <summary>Las variables globales evaluadas (se recalculan si el montaje cambió).</summary>
+    /// <summary>Las variables que ve el boceto: las del montaje y, con una pieza abierta, las suyas, T y kerf (se recalculan si el montaje cambió).</summary>
     public VariableValues Variables
     {
         get
         {
-            var key = ((object?)Mechanics, Views.VisualVersion);
+            var key = ((object?)Mechanics, Views.VisualVersion, Part?.Id);
             if (Equals(key, _variablesKey)) return _variableValues;
             _variablesKey = key;
-            _variableValues = VariableTable.Evaluate(Mechanics.Variables.Select(v => (v.Name, v.Expr, (string?)v.Unit)));
+            _variableValues = VariablesOf(Mechanics, Part);
             return _variableValues;
         }
     }
+
+    private VariableValues VariablesOf(MechanicsModel model, PartDefinition? part) =>
+        part is null ? VariableTable.Evaluate(model.Variables.Where(v => !PartRegenerator.Reserved.Contains(v.Name)).Select(v => (v.Name, v.Expr, (string?)v.Unit)), n => n == "kerf" ? new Quantity(model.Kerf, 1) : null) : PartRegenerator.Variables(part, owner.Part.Context(part, model));
 
     public Quantity? Lookup(string name) => Variables.Lookup(name);
 
@@ -143,25 +160,31 @@ public sealed class SketchSession(EditorSession owner)
         Touch();
     }
 
-    /// <summary>Nuevo boceto vacío y activo (un paso de deshacer).</summary>
-    public void NewSketch()
+    /// <summary>
+    /// Nuevo boceto vacío y activo en la pieza abierta (si no hay, se crea una), sobre <paramref name="plane"/> (el plano XY si no
+    /// se da): una operación de boceto en el árbol, delante de la barra de retroceso. Un paso de deshacer.
+    /// </summary>
+    public void NewSketch(TopoRef? plane = null)
     {
-        string id = "S1";
+        string id = "";
         Views.EditCad("boceto nuevo", () =>
         {
-            var cad = Views.Assembly.Mechanics;
+            var part = owner.Part.Ensure();
             int n = 1;
-            while (cad.Sketches.Any(s => s.Id == "S" + n.ToString(CultureInfo.InvariantCulture))) n++;
-            id = "S" + n.ToString(CultureInfo.InvariantCulture);
-            cad.Sketches.Add(new Sketch { Id = id, Name = $"Boceto {n}" });
+            while (SketchFeatures(part).Any(f => f.Sketch!.Id == "S" + n.ToString(CultureInfo.InvariantCulture))) n++;
+            var sketch = new Sketch { Id = "S" + n.ToString(CultureInfo.InvariantCulture), Name = $"Boceto {n.ToString(CultureInfo.InvariantCulture)}" };
+            id = part.NewFeatureId();
+            part.Insert(new Feature(id, FeatureKinds.Sketch) { Name = sketch.Name, Sketch = sketch }.WithRefs("plane", plane ?? TopoRef.Origin("xy")));
         });
         ActiveId = id;
+        owner.Part.Select(id);
         SetTool(SketchTool.Select);
     }
 
+    /// <summary>Activa un boceto de la pieza, por el id de su operación o el del boceto.</summary>
     public void Activate(string id)
     {
-        ActiveId = id;
+        ActiveId = SketchFeatures(Part).FirstOrDefault(f => f.Id == id || f.Sketch!.Id == id)?.Id ?? id;
         _selection.Clear();
         SetTool(SketchTool.Select);
     }
@@ -171,14 +194,15 @@ public sealed class SketchSession(EditorSession owner)
     {
         Views.EditCad(label, () =>
         {
-            var cad = Views.Assembly.Mechanics;
-            var sketch = cad.Sketches.FirstOrDefault(s => s.Id == ActiveId);
-            if (sketch is null)
+            var part = owner.Part.Ensure();
+            var feature = ActiveFeature(part);
+            if (feature is null)
             {
-                sketch = cad.Sketches.FirstOrDefault() ?? new Sketch();
-                if (!cad.Sketches.Contains(sketch)) cad.Sketches.Add(sketch);
-                ActiveId = sketch.Id;
+                feature = new Feature(part.NewFeatureId(), FeatureKinds.Sketch) { Name = "Boceto 1", Sketch = new Sketch() }.WithRefs("plane", TopoRef.Origin("xy"));
+                part.Insert(feature);
             }
+            ActiveId = feature.Id;
+            var sketch = feature.Sketch!;
             apply(sketch);
             SketchSolver.Solve(sketch, Lookup);
         });
@@ -909,6 +933,12 @@ public sealed class SketchSession(EditorSession owner)
     public bool SetVariable(string name, string expr, string unit = "mm", string comment = "")
     {
         Notice = null;
+        if (PartRegenerator.Reserved.Contains(name))
+        {
+            Notice = PartRegenerator.ReservedMessage(name);
+            Touch();
+            return false;
+        }
         var list = Mechanics.Variables.Where(v => v.Name != name).Append(new CadVariable(name, expr, unit, comment)).ToList();
         var values = VariableTable.Evaluate(list.Select(v => (v.Name, v.Expr, (string?)v.Unit)));
         if (values.Errors.TryGetValue(name, out var error))
@@ -923,9 +953,12 @@ public sealed class SketchSession(EditorSession owner)
             int i = cad.Variables.FindIndex(v => v.Name == name);
             if (i >= 0) cad.Variables[i] = new CadVariable(name, expr, unit, comment);
             else cad.Variables.Add(new CadVariable(name, expr, unit, comment));
-            // Las cotas que usan la variable siguen al nuevo valor en todos los bocetos.
-            var lookup = VariableTable.Evaluate(cad.Variables.Select(v => (v.Name, v.Expr, (string?)v.Unit)));
-            foreach (var sk in cad.Sketches) SketchSolver.Solve(sk, lookup.Lookup);
+            // Las cotas que usan la variable siguen al nuevo valor en todos los bocetos de todas las piezas.
+            foreach (var part in cad.PartDefinitions)
+            {
+                var lookup = VariablesOf(cad, part);
+                foreach (var f in SketchFeatures(part)) SketchSolver.Solve(f.Sketch!, lookup.Lookup);
+            }
         });
         Touch();
         return true;
@@ -937,15 +970,19 @@ public sealed class SketchSession(EditorSession owner)
         Touch();
     }
 
-    /// <summary>Dónde se usa una variable: las cotas (y variables) cuya expresión la nombra.</summary>
+    /// <summary>Dónde se usa una variable: las variables, las cotas y los parámetros de operación cuya expresión la nombra.</summary>
     public IEnumerable<string> UsesOf(string name)
     {
         var cad = Mechanics;
-        foreach (var v in cad.Variables)
+        foreach (var v in cad.Variables.Concat(cad.PartDefinitions.SelectMany(d => d.Variables)))
             if (SafeNames(v.Expr).Contains(name)) yield return v.Name;
-        foreach (var sk in cad.Sketches)
+        foreach (var sk in AllSketches(cad))
             foreach (var c in sk.Constraints.Where(c => c.Expr is not null))
                 if (SafeNames(c.Expr!).Contains(name)) yield return $"{c.Name ?? c.Id}@{sk.Name}";
+        foreach (var d in cad.PartDefinitions)
+            foreach (var f in d.Features)
+                foreach (var (key, value) in f.Params)
+                    if (SafeNames(value).Contains(name)) yield return $"{key}@{f.Name}";
     }
 
     private static IReadOnlyList<string> SafeNames(string expr)

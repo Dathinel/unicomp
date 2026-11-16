@@ -6,7 +6,7 @@ namespace Unicomp.Core.Cad.Kernel;
 public sealed class OcctKernel : ISolidKernel
 {
     /// <summary>La versión de native\unicomp_occt\unicomp_occt.h con la que casa este código.</summary>
-    internal const int ExpectedApiVersion = 1;
+    internal const int ExpectedApiVersion = 2;
 
     private OcctKernel(string version) => Version = version;
 
@@ -147,6 +147,196 @@ public sealed class OcctKernel : ISolidKernel
 
     public Solid ReadStep(string path) =>
         Result(OcctNative.StepRead(path, out Solid s), s, $"No se pudo importar {Path.GetFileName(path)}");
+
+    // --- API 2 (ronda C2) ---
+
+    public (Solid Shape, KernelHistory History) CombineTracked(BooleanOp op, Solid a, Solid b) =>
+        Tracked(OcctNative.Boolean2((int)op, a, b, out Solid s, out KernelHistory h), s, h, op switch
+        {
+            BooleanOp.Fuse => "No se pudieron unir los sólidos",
+            BooleanOp.Cut => "No se pudo restar el sólido",
+            _ => "No se pudo intersecar los sólidos",
+        });
+
+    public (Solid Shape, KernelHistory History) PrismTracked(Solid profile, Point3d direction) =>
+        Tracked(OcctNative.Prism2(profile, direction.X, direction.Y, direction.Z, out Solid s, out KernelHistory h), s, h, "No se pudo extruir");
+
+    public (Solid Shape, KernelHistory History) RevolveTracked(Solid profile, Point3d axisPoint, Point3d axisDirection, double angleRadians) =>
+        Tracked(OcctNative.Revolve2(profile, axisPoint.X, axisPoint.Y, axisPoint.Z, axisDirection.X, axisDirection.Y, axisDirection.Z, angleRadians, out Solid s, out KernelHistory h), s, h, "No se pudo hacer la revolución");
+
+    public (Solid Shape, KernelHistory History) FilletTracked(Solid shape, ReadOnlySpan<int> edges, double r1, double r2) =>
+        Tracked(OcctNative.Fillet2(shape, edges, edges.Length, r1, r2, out Solid s, out KernelHistory h), s, h, $"No cabe el redondeo de {r1:0.###} mm en las aristas elegidas");
+
+    public (Solid Shape, KernelHistory History) ChamferTracked(Solid shape, ReadOnlySpan<int> edges, ChamferMode mode, double d1, double d2) =>
+        Tracked(OcctNative.Chamfer2(shape, edges, edges.Length, (int)mode, d1, d2, out Solid s, out KernelHistory h), s, h, $"No cabe el chaflán de {d1:0.###} mm en las aristas elegidas");
+
+    public (Solid Shape, KernelHistory History) ShellTracked(Solid shape, ReadOnlySpan<int> facesToRemove, double thickness, ReadOnlySpan<int> faces, ReadOnlySpan<double> thicknesses)
+    {
+        if (faces.Length != thicknesses.Length) throw new ArgumentException("Cada cara con espesor propio necesita su espesor.", nameof(thicknesses));
+        return Tracked(OcctNative.Shell2(shape, facesToRemove, facesToRemove.Length, thickness, faces, thicknesses, faces.Length, out Solid s, out KernelHistory h), s, h, $"No se pudo vaciar con pared de {Math.Abs(thickness):0.###} mm");
+    }
+
+    public (Solid Shape, KernelHistory History) Draft(Solid shape, ReadOnlySpan<int> faces, Point3d pullDirection, double angleRadians, Point3d neutralPoint, Point3d neutralNormal) =>
+        Tracked(OcctNative.Draft(shape, faces, faces.Length, pullDirection.X, pullDirection.Y, pullDirection.Z, angleRadians, neutralPoint.X, neutralPoint.Y, neutralPoint.Z, neutralNormal.X, neutralNormal.Y, neutralNormal.Z, out Solid s, out KernelHistory h), s, h, "No se pudo dar el ángulo de salida");
+
+    public Solid Mirror(Solid shape, Point3d point, Point3d normal) => Result(OcctNative.Mirror(shape, point.X, point.Y, point.Z, normal.X, normal.Y, normal.Z, out Solid s), s, "No se pudo hacer la simetría");
+
+    public Solid Transform(Solid shape, ReadOnlySpan<double> matrix12) => Result(OcctNative.Transform(shape, matrix12, out Solid s), s, "No se pudo mover el sólido");
+
+    public Solid Profile(Frame3d frame, IReadOnlyList<ProfileLoop> loops, out int[] segmentEdges)
+    {
+        ArgumentNullException.ThrowIfNull(loops);
+        var segments = loops.SelectMany(l => l.Segments).ToList();
+        double[] data = new double[segments.Count * 7];
+        for (int i = 0; i < segments.Count; i++)
+        {
+            var s = segments[i];
+            ReadOnlySpan<double> row = s.Kind switch
+            {
+                ProfileSegmentKind.Line => [0, s.X1, s.Y1, s.X2, s.Y2, 0, 0],
+                ProfileSegmentKind.Arc => [1, s.X1, s.Y1, s.X2, s.Y2, s.Cx, s.Cy],
+                _ => [2, s.Cx, s.Cy, s.R, 0, 0, 0],
+            };
+            row.CopyTo(data.AsSpan(7 * i));
+        }
+        ReadOnlySpan<double> f = [frame.Origin.X, frame.Origin.Y, frame.Origin.Z, frame.XDir.X, frame.XDir.Y, frame.XDir.Z, frame.Normal.X, frame.Normal.Y, frame.Normal.Z];
+        int[] sizes = [.. loops.Select(l => l.Segments.Count)];
+        int[] parents = [.. loops.Select(l => l.Parent)];
+        segmentEdges = new int[segments.Count];
+        return Result(OcctNative.MakeProfile(f, data, segments.Count, sizes, parents, loops.Count, out Solid result, segmentEdges), result, "No se pudo hacer el perfil del boceto");
+    }
+
+    public Solid Compound(IReadOnlyList<Solid> shapes)
+    {
+        ArgumentNullException.ThrowIfNull(shapes);
+        var handles = new nint[shapes.Count];
+        bool[] added = new bool[shapes.Count];
+        try
+        {
+            for (int i = 0; i < shapes.Count; i++)
+            {
+                shapes[i].DangerousAddRef(ref added[i]);
+                handles[i] = shapes[i].DangerousGetHandle();
+            }
+            return Result(OcctNative.Compound(handles, handles.Length, out Solid s), s, "No se pudo agrupar los sólidos");
+        }
+        finally
+        {
+            for (int i = 0; i < shapes.Count; i++) if (added[i]) shapes[i].DangerousRelease();
+        }
+    }
+
+    public Solid Subshape(Solid shape, SubshapeKind kind, int index) => Result(OcctNative.Subshape(shape, (int)kind, index, out Solid s), s, "No se pudo separar la subforma");
+
+    public HistoryRelation Modified(KernelHistory history, Solid input, SubshapeKind kind, int index, Solid output, out int[] indices)
+    {
+        int relation = 0;
+        indices = Indices((Span<int> buffer, out int count) => OcctNative.HistoryModified(history, input, (int)kind, index, output, out relation, buffer, buffer.Length, out count), "No se pudo leer el historial");
+        return (HistoryRelation)relation;
+    }
+
+    public int[] Generated(KernelHistory history, Solid input, SubshapeKind kind, int index, Solid output, SubshapeKind outputKind) =>
+        Indices((Span<int> buffer, out int count) => OcctNative.HistoryGenerated(history, input, (int)kind, index, output, (int)outputKind, buffer, buffer.Length, out count), "No se pudo leer el historial");
+
+    public int[] Caps(KernelHistory history, Solid output, bool last) =>
+        Indices((Span<int> buffer, out int count) => OcctNative.HistoryCaps(history, output, last ? 1 : 0, buffer, buffer.Length, out count), "No se pudo leer el historial");
+
+    public FaceInfo Face(Solid shape, int index)
+    {
+        Span<double> v = stackalloc double[16];
+        Check(OcctNative.FaceInfo(shape, index, v), "No se pudo leer la cara");
+        return new FaceInfo((SurfaceType)(int)v[0], v[1], new Point3d(v[2], v[3], v[4]), new Point3d(v[5], v[6], v[7]), new Point3d(v[8], v[9], v[10]), new Point3d(v[11], v[12], v[13]), v[14]);
+    }
+
+    public EdgeInfo Edge(Solid shape, int index)
+    {
+        Span<double> v = stackalloc double[20];
+        Check(OcctNative.EdgeInfo(shape, index, v), "No se pudo leer la arista");
+        return new EdgeInfo((CurveType)(int)v[0], v[1], new Point3d(v[2], v[3], v[4]), new Point3d(v[5], v[6], v[7]), new Point3d(v[8], v[9], v[10]),
+            new Point3d(v[11], v[12], v[13]), new Point3d(v[14], v[15], v[16]), v[17], v[18] != 0, v[19] != 0);
+    }
+
+    public int[] Adjacent(Solid shape, SubshapeKind kind, int index, SubshapeKind other) =>
+        Indices((Span<int> buffer, out int count) => OcctNative.Adjacent(shape, (int)kind, index, (int)other, buffer, buffer.Length, out count), "No se pudo leer la topología");
+
+    public PointState Classify(Solid shape, Point3d point)
+    {
+        Check(OcctNative.Classify(shape, point.X, point.Y, point.Z, out int state), "No se pudo clasificar el punto");
+        return (PointState)state;
+    }
+
+    public (int Face, double T)[] Ray(Solid shape, Point3d origin, Point3d direction)
+    {
+        var d = Vec.Normalize(direction);
+        int capacity = 64;
+        while (true)
+        {
+            int[] faces = new int[capacity];
+            double[] ts = new double[capacity];
+            Check(OcctNative.Ray(shape, origin.X, origin.Y, origin.Z, d.X, d.Y, d.Z, faces, ts, capacity, out int count), "No se pudo trazar el rayo");
+            if (count <= capacity) return [.. Enumerable.Range(0, count).Select(i => (faces[i], ts[i]))];
+            capacity = count;
+        }
+    }
+
+    public Solid HalfSpace(Solid shape, int face, Point3d reference, double extent) =>
+        Result(OcctNative.HalfspaceFace(shape, face, reference.X, reference.Y, reference.Z, extent, out Solid s), s, "No se pudo extender la cara de destino");
+
+    public Solid HalfSpace(Point3d point, Point3d normal) => Result(OcctNative.HalfspacePlane(point.X, point.Y, point.Z, normal.X, normal.Y, normal.Z, out Solid s), s, "No se pudo hacer el semiespacio");
+
+    public Solid Section(Solid shape, Point3d point, Point3d normal) => Result(OcctNative.Section(shape, point.X, point.Y, point.Z, normal.X, normal.Y, normal.Z, out Solid s), s, "No se pudo cortar la pieza por ese plano");
+
+    public AreaProperties AreaProperties(Solid faces)
+    {
+        Span<double> v = stackalloc double[10];
+        Check(OcctNative.SurfaceProperties(faces, v), "No se pudieron medir las caras");
+        return new AreaProperties(v[0], new Point3d(v[1], v[2], v[3]), v[4], v[5], v[6], v[7], v[8], v[9]);
+    }
+
+    public (double Distance, Point3d A, Point3d B) Distance(Solid a, SubshapeKind kindA, int indexA, Solid b, SubshapeKind kindB, int indexB)
+    {
+        Span<double> v = stackalloc double[7];
+        Check(OcctNative.Distance(a, (int)kindA, indexA, b, (int)kindB, indexB, v), "No se pudo medir la distancia");
+        return (v[0], new Point3d(v[1], v[2], v[3]), new Point3d(v[4], v[5], v[6]));
+    }
+
+    public byte[] SaveBrep(Solid shape)
+    {
+        Check(OcctNative.BrepSave(shape, out nint blob, out int size), "No se pudo guardar la forma");
+        try
+        {
+            byte[] data = new byte[size];
+            Check(OcctNative.BlobRead(blob, data), "No se pudo guardar la forma");
+            return data;
+        }
+        finally
+        {
+            OcctNative.BlobFree(blob);
+        }
+    }
+
+    public Solid LoadBrep(ReadOnlySpan<byte> data) => Result(OcctNative.BrepLoad(data, data.Length, out Solid s), s, "No se pudo leer la forma de la caché");
+
+    private delegate int IndexQuery(Span<int> buffer, out int count);
+
+    private static int[] Indices(IndexQuery query, string what)
+    {
+        int[] buffer = new int[32];
+        while (true)
+        {
+            Check(query(buffer, out int count), what);
+            if (count <= buffer.Length) return buffer[..count];
+            buffer = new int[count];
+        }
+    }
+
+    private static (Solid, KernelHistory) Tracked(int status, Solid solid, KernelHistory history, string what)
+    {
+        if (status == 0 && !solid.IsInvalid && !history.IsInvalid) return (solid, history);
+        solid.Dispose();
+        history.Dispose();
+        throw Error(status == 0 ? (int)KernelStatus.InvalidResult : status, what);
+    }
 
     /// <summary>Solo para las pruebas de contención: provoca un acceso indebido dentro de la DLL, que debe volver como <see cref="KernelStatus.Crash"/>.</summary>
     internal static void DebugCrash() => Check(OcctNative.DebugCrash(), "Fallo provocado");

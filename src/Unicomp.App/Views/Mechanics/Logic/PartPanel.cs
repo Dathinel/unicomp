@@ -1,0 +1,374 @@
+using System.Globalization;
+using System.Numerics;
+using Unicomp.Core.Cad;
+using Unicomp.Core.Cad.Kernel;
+using Unicomp.Core.Geometry;
+using Unicomp.Core.Mechanics;
+using Vec3 = System.Numerics.Vector3;
+
+namespace Unicomp.App.Views.Mechanics.Logic;
+
+/// <summary>Una fila del árbol de operaciones: la operación (o la barra de retroceso si FeatureId es null), su sangría y su estado.</summary>
+internal sealed record PartTreeRow(string? FeatureId, string Text, FeatureStatus Status, int Depth, string? Message);
+
+internal enum PartFieldKind { Expression, Choice, Reference }
+
+/// <summary>Un campo del inspector: parámetro (expresión), opción de una lista o referencia (consulta topológica elegida de una lista).</summary>
+internal sealed record PartField(string Key, string Label, PartFieldKind Kind, string Value, IReadOnlyList<(string Value, string Text)> Choices, string Hint = "");
+
+/// <summary>
+/// Lo que enseña el contexto Pieza (diseno-cad.md §4.2 y §8.1, ronda C2.9), sin WinUI para poder probarlo: el árbol con el
+/// origen, los bocetos colgando de la operación que los usa y la barra de retroceso; el inspector de cada tipo de operación;
+/// la línea de estado y la malla para el 3D.
+/// </summary>
+internal static class PartPanel
+{
+    private static readonly CultureInfo Es = SpanishNumbers.Culture;
+    private static readonly IReadOnlyList<(string, string)> NoChoices = [];
+
+    public static List<PartTreeRow> Tree(PartDefinition part, PartResult? result)
+    {
+        ArgumentNullException.ThrowIfNull(part);
+        var rows = new List<PartTreeRow> { new("origin", "Origen (planos XY, XZ, YZ; ejes X, Y, Z)", FeatureStatus.Ok, 0, null) };
+        var consumed = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var f in part.Features)
+            if (f.Param("sketch") is { } s && !consumed.ContainsKey(s)) consumed[s] = f.Id;
+        int rollback = part.Rollback ?? part.Features.Count;
+        for (int i = 0; i <= part.Features.Count; i++)
+        {
+            if (i == rollback) rows.Add(new PartTreeRow(null, "── barra de retroceso ──", FeatureStatus.Ok, 0, null));
+            if (i == part.Features.Count) break;
+            var f = part.Features[i];
+            if (f.Kind == FeatureKinds.Sketch && consumed.ContainsKey(f.Id)) continue;
+            rows.Add(Row(f, result, 0));
+            foreach (var child in part.Features.Where(x => x.Kind == FeatureKinds.Sketch && consumed.TryGetValue(x.Id, out var by) && by == f.Id))
+                rows.Add(Row(child, result, 1));
+        }
+        return rows;
+    }
+
+    private static PartTreeRow Row(Feature f, PartResult? result, int depth)
+    {
+        var r = result?.Of(f.Id);
+        var status = r?.Status ?? FeatureStatus.Ok;
+        string state = status switch
+        {
+            FeatureStatus.Error => " — en rojo",
+            FeatureStatus.Warning => " — revisar",
+            FeatureStatus.Suppressed => " (suprimida)",
+            FeatureStatus.RolledBack => " (detrás de la barra)",
+            FeatureStatus.Blocked => " (en espera)",
+            _ => "",
+        };
+        string folder = f.Folder.Length > 0 ? f.Folder + " / " : "";
+        return new PartTreeRow(f.Id, $"{folder}{(f.Name.Length > 0 ? f.Name : FeatureKinds.Label(f.Kind))}{Summary(f)}{state}", status, depth, r?.Message ?? (f.Note.Length > 0 ? f.Note : null));
+    }
+
+    /// <summary>« · 20 mm», « · M3 avellanado»: lo que dice la fila además del nombre.</summary>
+    private static string Summary(Feature f) => f.Kind switch
+    {
+        FeatureKinds.Extrude => $" · {(f.Param("op") == "cut" ? "corte " : "")}{End(f.Param("end"), f.Param("distance"))}",
+        FeatureKinds.Revolve => $" · {f.Param("angle") ?? "360"}°",
+        FeatureKinds.Fillet => $" · r {f.Param("radius") ?? "1"}",
+        FeatureKinds.Chamfer => $" · {f.Param("distance") ?? "1"}",
+        FeatureKinds.Shell => $" · pared {f.Param("thickness") ?? "2"}",
+        FeatureKinds.Hole => $" · {f.Param("size") ?? "M3"} {HoleType(f.Param("type"))}",
+        FeatureKinds.LinearPattern or FeatureKinds.CircularPattern => $" · ×{f.Param("count") ?? "2"}",
+        _ => "",
+    };
+
+    private static string End(string? end, string? distance) => end switch
+    {
+        "throughAll" => "por todo",
+        "upToNext" => "hasta el siguiente",
+        "upToFace" => "hasta cara",
+        "upToVertex" => "hasta vértice",
+        "midplane" => $"{distance ?? "10"} plano medio",
+        _ => distance ?? "10",
+    };
+
+    private static string HoleType(string? t) => t switch
+    {
+        "counterbore" => "con caja",
+        "countersink" => "avellanado",
+        "tapped" => "roscado",
+        "nutTrap" => "con tuerca",
+        "heatInsert" => "inserto",
+        "selfTapping" => "autorroscante",
+        _ => "pasante",
+    };
+
+    /// <summary>«Caja: 7 operaciones, todo bien (85 ms)» o «1 en rojo: F4 va a ella».</summary>
+    public static string Status(PartDefinition part, PartResult? result)
+    {
+        ArgumentNullException.ThrowIfNull(part);
+        string n = $"{part.Name}: {part.Features.Count.ToString(Es)} operaciones";
+        if (result is null) return n + ", regenerando…";
+        int red = result.Features.Count(f => f.Status == FeatureStatus.Error);
+        int amber = result.Features.Count(f => f.Status == FeatureStatus.Warning);
+        if (red > 0) return $"{n}, {red.ToString(Es)} en rojo: F4 va a la primera. No se fabrica hasta arreglarla.";
+        if (amber > 0) return $"{n}, {amber.ToString(Es)} en ámbar: una referencia se reasignó por parecido; compruébela.";
+        return string.Create(Es, $"{n}, todo bien ({result.Rebuilt} recalculadas en {result.Elapsed.TotalMilliseconds:0} ms).");
+    }
+
+    // --- Inspector ---
+
+    private static IReadOnlyList<(string, string)> Options(params string[] pairs) => [.. Enumerable.Range(0, pairs.Length / 2).Select(i => (pairs[2 * i], pairs[2 * i + 1]))];
+
+    private static readonly IReadOnlyList<(string, string)> YesNo = Options("false", "no", "true", "sí");
+    private static readonly IReadOnlyList<(string, string)> Ops = Options("add", "sumar", "cut", "cortar", "intersect", "intersecar", "newBody", "cuerpo nuevo");
+    private static readonly IReadOnlyList<(string, string)> Ends = Options("blind", "ciega", "midplane", "plano medio", "throughAll", "por todo", "upToNext", "hasta el siguiente", "upToFace", "hasta cara", "upToVertex", "hasta vértice");
+
+    /// <summary>Los campos del inspector para la operación, con sus valores actuales.</summary>
+    public static List<PartField> Fields(PartDefinition part, Feature f, NamedShape? body, Func<NamedShape, IEnumerable<(TopoRef Ref, string Text)>>? faces = null)
+    {
+        ArgumentNullException.ThrowIfNull(part);
+        ArgumentNullException.ThrowIfNull(f);
+        var list = new List<PartField>();
+        int at = part.IndexOf(f.Id);
+        var before = part.Features.Take(at < 0 ? part.Features.Count : at).ToList();
+        IReadOnlyList<(string, string)> sketches = [.. before.Where(x => x.Kind == FeatureKinds.Sketch).Select(x => (x.Id, x.Name))];
+        IReadOnlyList<(string, string)> tools = [.. before.Where(x => x.Kind is FeatureKinds.Extrude or FeatureKinds.Revolve or FeatureKinds.Hole or FeatureKinds.Rib).Select(x => (x.Id, x.Name))];
+        var planes = new List<(string, string)> { ("origin/xy", "Plano XY (planta)"), ("origin/xz", "Plano XZ (alzado)"), ("origin/yz", "Plano YZ (perfil)") };
+        planes.AddRange(before.Where(x => x.Kind == FeatureKinds.Plane).Select(x => ($"{x.Id}/plane", x.Name)));
+        var axes = new List<(string, string)> { ("origin/x", "Eje X"), ("origin/y", "Eje Y"), ("origin/z", "Eje Z") };
+        axes.AddRange(before.Where(x => x.Kind == FeatureKinds.Axis).Select(x => ($"{x.Id}/axis", x.Name)));
+        var faceList = body is not null && faces is not null ? faces(body).ToList() : [];
+        IReadOnlyList<(string, string)> faceChoices = [.. faceList.Select(x => (Key(x.Ref), x.Text))];
+
+        void Expr(string key, string label, string fallback, string hint = "") => list.Add(new PartField(key, label, PartFieldKind.Expression, f.Param(key) ?? fallback, NoChoices, hint));
+        void Choice(string key, string label, IReadOnlyList<(string, string)> choices, string fallback) => list.Add(new PartField(key, label, PartFieldKind.Choice, f.Param(key) ?? fallback, choices));
+        void Ref(string key, string label, IReadOnlyList<(string, string)> choices) => list.Add(new PartField(key, label, PartFieldKind.Reference, f.Ref(key) is { } r ? Key(r) : "", choices));
+
+        switch (f.Kind)
+        {
+            case FeatureKinds.Sketch:
+                Ref("plane", "Plano o cara", [.. planes, .. faceChoices]);
+                Choice("flip", "Darle la vuelta", YesNo, "false");
+                break;
+            case FeatureKinds.Extrude:
+                Choice("sketch", "Boceto", sketches, "");
+                Choice("op", "Operación", Ops, "add");
+                Choice("end", "Hasta", Ends, "blind");
+                Expr("distance", "Distancia (mm)", "10", "ancho/2 + T");
+                Choice("reverse", "Al revés", YesNo, "false");
+                Ref("upTo", "Cara o vértice de destino", faceChoices);
+                Choice("end2", "Segunda dirección", Options("none", "ninguna", "blind", "ciega", "throughAll", "por todo", "upToNext", "hasta el siguiente"), "none");
+                Expr("distance2", "Distancia 2 (mm)", "10");
+                Expr("draft", "Ángulo de salida (°)", "0");
+                Expr("thin", "Lámina fina: espesor (mm)", "");
+                Choice("thinSide", "Lado de la lámina", Options("inside", "dentro", "outside", "fuera", "mid", "centrada", "left", "izquierda", "right", "derecha"), "inside");
+                Expr("regions", "Contornos (0, 1…; vacío: todos)", "");
+                break;
+            case FeatureKinds.Revolve:
+                Choice("sketch", "Boceto", sketches, "");
+                Ref("axis", "Eje", axes);
+                Choice("op", "Operación", Ops, "add");
+                Expr("angle", "Ángulo (°)", "360");
+                Expr("angle2", "Ángulo al otro lado (°)", "");
+                Choice("symmetric", "Simétrica", YesNo, "false");
+                break;
+            case FeatureKinds.Fillet:
+                Ref("faces", "Todas las aristas de la cara", faceChoices);
+                Ref("edges", "Aristas sueltas (elíjalas en el 3D)", NoChoices);
+                Expr("radius", "Radio (mm)", "1");
+                Expr("radius2", "Radio al final (variable)", "");
+                Choice("tangentChain", "Seguir la cadena tangente", Options("true", "sí", "false", "no"), "true");
+                break;
+            case FeatureKinds.Chamfer:
+                Ref("faces", "Todas las aristas de la cara", faceChoices);
+                Ref("edges", "Aristas sueltas (elíjalas en el 3D)", NoChoices);
+                Choice("mode", "Tipo", Options("distance", "distancia", "twoDistances", "dos distancias", "distanceAngle", "distancia y ángulo"), "distance");
+                Expr("distance", "Distancia (mm)", "1");
+                Expr("distance2", "Segunda distancia (mm)", "");
+                Expr("angle", "Ángulo (°)", "45");
+                break;
+            case FeatureKinds.Shell:
+                Ref("faces", "Cara abierta", faceChoices);
+                Expr("thickness", "Pared (mm)", "2");
+                Choice("outward", "Hacia fuera", YesNo, "false");
+                break;
+            case FeatureKinds.Draft:
+                Ref("faces", "Cara", faceChoices);
+                Ref("neutral", "Plano neutro", [.. planes, .. faceChoices]);
+                Expr("angle", "Ángulo (°)", "1");
+                Choice("reverse", "Al revés", YesNo, "false");
+                break;
+            case FeatureKinds.Hole:
+                Choice("sketch", "Boceto con los centros", sketches, "");
+                Choice("size", "Métrica", [.. HoleTable.Default.Rows.Select(r => (r.Size, r.Size))], "M3");
+                Choice("type", "Tipo", Options("clearance", "pasante", "counterbore", "con caja (ISO 4762)", "countersink", "avellanado (ISO 10642)", "tapped", "roscado", "nutTrap", "tuerca cautiva", "heatInsert", "inserto térmico", "selfTapping", "autorroscante"), "clearance");
+                Choice("fit", "Ajuste (ISO 273)", Options("fine", "fino", "medium", "medio", "coarse", "basto"), "medium");
+                Choice("end", "Profundidad", Options("throughAll", "pasante", "blind", "ciega"), "throughAll");
+                Expr("depth", "Profundidad (mm)", "10");
+                break;
+            case FeatureKinds.LinearPattern:
+                Choice("features", "Operación a repetir", tools, "");
+                Ref("direction", "Dirección", axes);
+                Expr("count", "Copias", "2");
+                Expr("spacing", "Separación (mm)", "10");
+                Ref("direction2", "Segunda dirección", axes);
+                Expr("count2", "Copias en la segunda", "1");
+                Expr("spacing2", "Separación en la segunda (mm)", "10");
+                Expr("skip", "Saltar (números de copia)", "");
+                break;
+            case FeatureKinds.CircularPattern:
+                Choice("features", "Operación a repetir", tools, "");
+                Ref("axis", "Eje", axes);
+                Expr("count", "Copias", "4");
+                Expr("angle", "Ángulo total (°)", "360");
+                Expr("skip", "Saltar (números de copia)", "");
+                break;
+            case FeatureKinds.Mirror:
+                Choice("features", "Operación a repetir", tools, "");
+                Choice("body", "Todo el cuerpo", YesNo, "false");
+                Ref("plane", "Plano de simetría", [.. planes, .. faceChoices]);
+                break;
+            case FeatureKinds.Rib:
+                Choice("sketch", "Boceto con la línea", sketches, "");
+                Expr("thickness", "Espesor (mm)", "3");
+                Choice("side", "Lado", Options("mid", "centrado", "left", "izquierda", "right", "derecha"), "mid");
+                Choice("direction", "Dirección", Options("parallel", "paralela al boceto", "normal", "normal al boceto"), "parallel");
+                Choice("flip", "Material al otro lado", YesNo, "false");
+                break;
+            case FeatureKinds.Plane:
+                Choice("mode", "Tipo", Options("offset", "desfase", "angle", "en ángulo", "midplane", "plano medio", "threePoints", "por tres puntos", "tangent", "tangente"), "offset");
+                Ref("plane", "Plano de partida", [.. planes, .. faceChoices]);
+                Ref("points", "Tres puntos (vértices en el 3D)", NoChoices);
+                Ref("planes", "Dos planos (plano medio)", [.. planes, .. faceChoices]);
+                Ref("face", "Cara cilíndrica (tangente)", faceChoices);
+                Expr("distance", "Distancia (mm)", "10");
+                Expr("angle", "Ángulo (°)", "45");
+                Choice("flip", "Darle la vuelta", YesNo, "false");
+                break;
+            case FeatureKinds.Axis:
+                Choice("mode", "Tipo", Options("edge", "arista o cara", "twoPoints", "dos puntos", "twoPlanes", "dos planos"), "edge");
+                Ref("ref", "Arista o cara cilíndrica (en el 3D)", faceChoices);
+                Ref("points", "Dos puntos (vértices en el 3D)", NoChoices);
+                Ref("planes", "Dos planos", [.. planes, .. faceChoices]);
+                break;
+            case FeatureKinds.Point:
+                Choice("mode", "Tipo", Options("coordinates", "coordenadas", "ref", "en la pieza", "center", "centro de arco"), "coordinates");
+                Ref("ref", "Vértice, arista o cara (en el 3D)", faceChoices);
+                Expr("x", "X (mm)", "0");
+                Expr("y", "Y (mm)", "0");
+                Expr("z", "Z (mm)", "0");
+                break;
+        }
+        return list;
+    }
+
+    /// <summary>
+    /// Qué se elige en el 3D para esa referencia y si es una lista (cada clic suma, y volver a pulsar lo mismo lo quita):
+    /// aristas sueltas, vértices de un plano o un eje, la cara o el vértice de «hasta», la arista del eje o el vértice del punto.
+    /// </summary>
+    public static (PickKind Kind, bool Multi) PickFor(Feature f, string key)
+    {
+        ArgumentNullException.ThrowIfNull(f);
+        return key switch
+        {
+            "edges" => (PickKind.Edge, true),
+            "points" => (PickKind.Vertex, true),
+            "faces" => (PickKind.Face, true),
+            "planes" => (PickKind.Face, true),
+            "upTo" => (f.Param("end") == "upToVertex" ? PickKind.Vertex : PickKind.Face, false),
+            "upTo2" => (f.Param("end2") == "upToVertex" ? PickKind.Vertex : PickKind.Face, false),
+            "ref" => (f.Kind == FeatureKinds.Point ? PickKind.Vertex : PickKind.Edge, false),
+            _ => (PickKind.Face, false),
+        };
+    }
+
+    /// <summary>La lista de referencias tras elegir <paramref name="picked"/>: si es una lista, la suma o la quita; si no, la sustituye.</summary>
+    public static TopoRef[] WithPicked(Feature f, string key, TopoRef picked, bool multi)
+    {
+        ArgumentNullException.ThrowIfNull(f);
+        ArgumentNullException.ThrowIfNull(picked);
+        if (!multi) return [picked];
+        var list = f.RefList(key).ToList();
+        int at = list.FindIndex(r => Key(r) == Key(picked));
+        if (at >= 0) list.RemoveAt(at);
+        else list.Add(picked);
+        return [.. list];
+    }
+
+    /// <summary>El rayo del visor (metros, y arriba) en el marco de la pieza (mm, z arriba), deshaciendo la pose de la instancia.</summary>
+    public static (Point3d Origin, Point3d Direction) ToPart(Ray ray, Pose pose)
+    {
+        Matrix4x4.Invert(MechanicsMesh.World(pose), out var inverse);
+        var o = System.Numerics.Vector3.Transform(ray.Origin, inverse);
+        var d = System.Numerics.Vector3.TransformNormal(ray.Direction, inverse);
+        return (new Point3d(o.X * 1000, -o.Z * 1000, o.Y * 1000), new Point3d(d.X, -d.Z, d.Y));
+    }
+
+    /// <summary>La clave de lista de una referencia: «origin/xy», «F3/plane» o el nombre de la cara.</summary>
+    public static string Key(TopoRef r)
+    {
+        ArgumentNullException.ThrowIfNull(r);
+        return r.Faces is { Count: > 0 } ? r.ToString() : $"{r.Feature}/{r.Role}{(r.Entity is null ? "" : "/" + r.Entity)}{(r.Instance > 0 ? "#" + r.Instance.ToString(CultureInfo.InvariantCulture) : "")}";
+    }
+
+    /// <summary>La referencia de una clave de lista (origen, operación de referencia o una de las caras ofrecidas).</summary>
+    public static TopoRef? FromKey(string key, IEnumerable<(TopoRef Ref, string Text)> faces)
+    {
+        ArgumentNullException.ThrowIfNull(faces);
+        foreach (var (r, _) in faces) if (Key(r) == key) return r;
+        var parts = key.Split('/');
+        return parts.Length == 2 ? new TopoRef { Feature = parts[0], Role = parts[1] } : null;
+    }
+
+    /// <summary>Las caras planas y cilíndricas del cuerpo con su nombre legible, para elegirlas en el inspector.</summary>
+    public static IEnumerable<(TopoRef Ref, string Text)> NamedFaces(PartRegenerator regenerator, PartDefinition part, NamedShape body)
+    {
+        ArgumentNullException.ThrowIfNull(regenerator);
+        ArgumentNullException.ThrowIfNull(body);
+        for (int i = 1; i <= body.Names.Length; i++)
+        {
+            var info = regenerator.Kernel.Face(body.Shape, i);
+            if (info.Type is not (SurfaceType.Plane or SurfaceType.Cylinder)) continue;
+            yield return (regenerator.FaceRef(body, i), string.Create(Es, $"{Describe(body.Names[i - 1], part)} ({(info.Type == SurfaceType.Plane ? "plana" : "cilíndrica")}, {info.Area:0} mm²)"));
+        }
+    }
+
+    /// <summary>«Extrusión 1 · tapa final», «Extrusión 1 · lado S1.L2», «Patrón lineal 1 · copia 2».</summary>
+    public static string Describe(TopoName n, PartDefinition part)
+    {
+        ArgumentNullException.ThrowIfNull(part);
+        string feature = part.Find(n.Feature)?.Name ?? n.Feature;
+        string role = n.Role switch
+        {
+            "cap-start" => "tapa inicial",
+            "cap-end" => "tapa final",
+            "side" => "lado " + n.Entity,
+            "fillet" => "redondeo",
+            "chamfer" => "chaflán",
+            "shell-inner" => "cara interior",
+            "hole" => "agujero " + n.Entity,
+            "copy" => "copia " + n.Instance.ToString(CultureInfo.InvariantCulture),
+            _ => n.Role,
+        };
+        return $"{feature} · {role}";
+    }
+
+    // --- 3D ---
+
+    private static readonly Vector4 Printed = new(0.42f, 0.62f, 0.86f, 1);
+
+    /// <summary>
+    /// La teselación del kernel (mm, z arriba como en el CAD) como malla del visor (metros, y arriba como el resto de la escena:
+    /// el plano XY del CAD es el suelo).
+    /// </summary>
+    public static TriangleMesh ToMesh(SolidMesh mesh, Vector4? color = null)
+    {
+        ArgumentNullException.ThrowIfNull(mesh);
+        var c = color ?? Printed;
+        var positions = new Vec3[mesh.VertexCount];
+        var normals = new Vec3[mesh.VertexCount];
+        for (int i = 0; i < mesh.VertexCount; i++)
+        {
+            positions[i] = new Vec3(mesh.Positions[3 * i], mesh.Positions[3 * i + 2], -mesh.Positions[3 * i + 1]) * 0.001f;
+            normals[i] = new Vec3(mesh.Normals[3 * i], mesh.Normals[3 * i + 2], -mesh.Normals[3 * i + 1]);
+        }
+        var colors = Enumerable.Repeat(c, mesh.VertexCount).ToArray();
+        return new TriangleMesh(positions, normals, colors, [.. mesh.Indices.Select(i => (uint)i)]);
+    }
+}

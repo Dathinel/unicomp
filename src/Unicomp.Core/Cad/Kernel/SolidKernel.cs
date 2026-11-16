@@ -114,6 +114,52 @@ public interface ISolidKernel
 
     void WriteStep(Solid shape, string path, StepSchema schema = StepSchema.Ap214);
     Solid ReadStep(string path);
+
+    // --- API 2 (ronda C2): operaciones con historial, perfiles y consultas ---
+
+    (Solid Shape, KernelHistory History) CombineTracked(BooleanOp op, Solid a, Solid b);
+    (Solid Shape, KernelHistory History) PrismTracked(Solid profile, Point3d direction);
+    (Solid Shape, KernelHistory History) RevolveTracked(Solid profile, Point3d axisPoint, Point3d axisDirection, double angleRadians);
+    /// <summary>Redondeo de radio <paramref name="r1"/> a <paramref name="r2"/> a lo largo de cada arista.</summary>
+    (Solid Shape, KernelHistory History) FilletTracked(Solid shape, ReadOnlySpan<int> edges, double r1, double r2);
+    (Solid Shape, KernelHistory History) ChamferTracked(Solid shape, ReadOnlySpan<int> edges, ChamferMode mode, double d1, double d2);
+    /// <summary>Vaciado: <paramref name="thickness"/> &gt; 0 hacia dentro, &lt; 0 hacia fuera; las caras de <paramref name="faces"/> llevan su propio espesor.</summary>
+    (Solid Shape, KernelHistory History) ShellTracked(Solid shape, ReadOnlySpan<int> facesToRemove, double thickness, ReadOnlySpan<int> faces, ReadOnlySpan<double> thicknesses);
+    (Solid Shape, KernelHistory History) Draft(Solid shape, ReadOnlySpan<int> faces, Point3d pullDirection, double angleRadians, Point3d neutralPoint, Point3d neutralNormal);
+    /// <summary>Simetría respecto a un plano; conserva el orden de las subformas.</summary>
+    Solid Mirror(Solid shape, Point3d point, Point3d normal);
+    /// <summary>Matriz 3×4 por filas (giro y traslación); conserva el orden de las subformas.</summary>
+    Solid Transform(Solid shape, ReadOnlySpan<double> matrix12);
+    /// <summary>Perfil plano de lazos cerrados; <paramref name="segmentEdges"/> da la arista (desde 1) de cada tramo, en orden.</summary>
+    Solid Profile(Frame3d frame, IReadOnlyList<ProfileLoop> loops, out int[] segmentEdges);
+    Solid Compound(IReadOnlyList<Solid> shapes);
+    Solid Subshape(Solid shape, SubshapeKind kind, int index);
+
+    HistoryRelation Modified(KernelHistory history, Solid input, SubshapeKind kind, int index, Solid output, out int[] indices);
+    int[] Generated(KernelHistory history, Solid input, SubshapeKind kind, int index, Solid output, SubshapeKind outputKind);
+    /// <summary>Las tapas de una extrusión o revolución en <paramref name="output"/>: la inicial o la final.</summary>
+    int[] Caps(KernelHistory history, Solid output, bool last);
+
+    FaceInfo Face(Solid shape, int index);
+    EdgeInfo Edge(Solid shape, int index);
+    /// <summary>Subformas de <paramref name="other"/> dentro de la dada o, si <paramref name="other"/> es de rango mayor (cara frente a arista), las que la contienen.</summary>
+    int[] Adjacent(Solid shape, SubshapeKind kind, int index, SubshapeKind other);
+    PointState Classify(Solid shape, Point3d point);
+    /// <summary>Caras que corta la semirrecta, con su parámetro (mm a lo largo de la dirección unitaria), ordenadas.</summary>
+    (int Face, double T)[] Ray(Solid shape, Point3d origin, Point3d direction);
+    /// <summary>Semiespacio limitado por la superficie de la cara, extendida, del lado del punto de referencia.</summary>
+    Solid HalfSpace(Solid shape, int face, Point3d reference, double extent);
+    /// <summary>Semiespacio del lado contrario a la normal del plano.</summary>
+    Solid HalfSpace(Point3d point, Point3d normal);
+    /// <summary>Sección exacta: las caras del sólido en el plano, con sus agujeros.</summary>
+    Solid Section(Solid shape, Point3d point, Point3d normal);
+    AreaProperties AreaProperties(Solid faces);
+    /// <summary>Distancia mínima entre dos subformas (índice 0: la forma entera) y los puntos donde se da.</summary>
+    (double Distance, Point3d A, Point3d B) Distance(Solid a, SubshapeKind kindA, int indexA, Solid b, SubshapeKind kindB, int indexB);
+
+    /// <summary>La forma en el formato BRep de OCCT, para la caché del .unicomp.</summary>
+    byte[] SaveBrep(Solid shape);
+    Solid LoadBrep(ReadOnlySpan<byte> data);
 }
 
 public static class SolidKernelExtensions

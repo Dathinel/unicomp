@@ -68,7 +68,7 @@ internal sealed partial class MainWindow
             return true;
         });
         TitleBar.ShowShortcuts(Shortcuts);
-        foreach (FrameworkElement element in Toolbar.Children.Concat(ViewTabs.Children).OfType<FrameworkElement>().Concat(Canvas.Sketch.ToolButtons))
+        foreach (FrameworkElement element in Toolbar.Children.Concat(ViewTabs.Children).OfType<FrameworkElement>().Concat(Canvas.Sketch.ToolButtons).Concat(Canvas.Part.ToolButtons))
         {
             if (element.Tag is string id && Shortcuts.Find(id) is not null)
             {
@@ -288,6 +288,11 @@ internal sealed partial class MainWindow
             return;
         }
 
+        if (Canvas.PartOpen && ExecutePart(session, id))
+        {
+            return;
+        }
+
         switch (id)
         {
             case "file.new": UiTask.Run(NewAsync()); break;
@@ -394,6 +399,11 @@ internal sealed partial class MainWindow
             case "view.split": SetView(CanvasView.Split); break;
             case "view.mechanics": SetView(CanvasView.Mechanics); break;
             case "view.sketch": SetView(CanvasView.Mechanics, sketch: true); break;
+            case "view.part": OpenPart(session); break;
+            case "part.new":
+                session.Part.NewPart();
+                SetView(CanvasView.Mechanics, part: true);
+                break;
             case "view.cycle": SetView((CanvasView)(((int)Canvas.View + 1) % 4)); break;
             case "view.fit":
                 if (Canvas.ShowingSchematic) Canvas.Schematic.Fit(); else Canvas.Assembly.Fit(session.SceneBoxes());
@@ -568,16 +578,16 @@ internal sealed partial class MainWindow
     }
 
     /// <summary>Montaje, Esquema, Dividido o Mecánica (Ctrl+1/2/3/4, Ctrl+Tab cicla; <paramref name="sketch"/> abre el boceto en Mecánica): el lienzo cambia, el segmentado lo refleja y la pista explica la vista.</summary>
-    private void SetView(CanvasView view, bool sketch = false)
+    private void SetView(CanvasView view, bool sketch = false, bool part = false)
     {
-        Canvas.Show(view, sketch);
+        Canvas.Show(view, sketch, part);
         AssemblyTab.IsChecked = view == CanvasView.Assembly;
         SchematicTab.IsChecked = view == CanvasView.Schematic;
         SplitTab.IsChecked = view == CanvasView.Split;
         MechanicsTab.IsChecked = view == CanvasView.Mechanics;
         // En el boceto la barra de Montaje se va entera (diseno-cad.md §8.1) y sus teclas de una letra ceden a las del boceto.
-        Toolbar.Visibility = Canvas.SketchOpen ? Visibility.Collapsed : Visibility.Visible;
-        _router.Context = Canvas.SketchOpen ? ShortcutGroups.Sketch : null;
+        Toolbar.Visibility = Canvas.SketchOpen || Canvas.PartOpen ? Visibility.Collapsed : Visibility.Visible;
+        _router.Context = Canvas.SketchOpen ? ShortcutGroups.Sketch : Canvas.PartOpen ? ShortcutGroups.Part : null;
         FitSidePanels();
         Session?.Cancel();
         Refresh(view switch
@@ -585,6 +595,7 @@ internal sealed partial class MainWindow
             CanvasView.Schematic => "Esquema: clic en el catálogo añade, arrastra símbolos, arrastra de pin a pin para cablear, Supr borra, rueda acerca, botón central desplaza, Ctrl+Z/Y.",
             CanvasView.Split => "Dividido: montaje a la izquierda y esquema a la derecha; las teclas actúan sobre la última vista pulsada.",
             CanvasView.Mechanics when Canvas.SketchOpen => Session?.Sketch.Status ?? "Boceto: dibuje con L, R, C o A; D acota.",
+            CanvasView.Mechanics when Canvas.PartOpen => "Pieza: S boceto, E extruir, Mayús+E cortar, F redondeo, H agujero; F4 va al primer error, Ctrl+B mueve la barra de retroceso, Esc vuelve a Mecánica.",
             CanvasView.Mechanics => "Mecánica: piezas, comprobaciones de esfuerzos y Fabricar (SVG, DXF y plantillas PDF); arrastra para orbitar, la rueda acerca; «Bocetos» abre el boceto del CAD.",
             _ => "3D: clic en el catálogo para colocar; arrastra para orbitar, la rueda acerca, el botón derecho desplaza.",
         });

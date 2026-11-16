@@ -69,11 +69,17 @@ public static class AssemblyJson
         }
         // Sin símbolos no hay nada colocado a mano que respetar (D-012).
         if (a.Schematic!.Symbols.Count == 0) a.Schematic.Manual = false;
+        // Los bocetos sueltos de C1 (v3 en «cad» o v4 en «mechanics.sketches») pasan a una pieza modelada (C2).
         if (a.Cad is { } cad)
         {
             a.Mechanics!.Variables.AddRange(cad.Variables);
-            a.Mechanics.Sketches.AddRange(cad.Sketches);
+            a.Mechanics.AdoptLooseSketches(cad.Sketches);
             a.Cad = null;
+        }
+        if (a.Mechanics!.Sketches is { } loose)
+        {
+            a.Mechanics.AdoptLooseSketches(loose);
+            a.Mechanics.Sketches = null;
         }
         a.Version = FormatVersion.Current;
         return a;

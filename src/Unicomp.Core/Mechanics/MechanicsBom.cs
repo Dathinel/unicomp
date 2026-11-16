@@ -23,6 +23,7 @@ public static class MechanicsBom
         var lib = materials.With(model.Materials);
         var lines = new List<MechBomLine>();
         var laser = new FabricationExport(model, materials, commercials).LaserBatches().ToDictionary(b => (b.MaterialId, b.Thickness), b => b.Sheets.Count);
+        // shortcut: las piezas Modeled no entran todavía en la lista ni en la masa (sí bloquean la exportación, FabricationExport.Blockers); las lleva C7 con el volumen exacto y el material de cada instancia.
         foreach (var g in model.Parts.Where(p => p.Kind == PartKind.Sheet && p.MaterialId is not null && p.Profile is not null)
                      .GroupBy(p => (p.MaterialId!, p.NominalThickness, p.Process)).OrderBy(g => g.Key.Item1, StringComparer.Ordinal))
         {

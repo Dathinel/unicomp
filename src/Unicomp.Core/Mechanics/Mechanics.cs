@@ -3,7 +3,8 @@ using Unicomp.Core.Geometry;
 
 namespace Unicomp.Core.Mechanics;
 
-public enum PartKind { Sheet, Stock, Commercial, Imported }
+/// <summary>Modeled (diseno-cad.md D-014.5): pieza del CAD, con DefinitionId = la <c>PartDefinition</c> y Configuration = su variante.</summary>
+public enum PartKind { Sheet, Stock, Commercial, Imported, Modeled }
 
 public enum Process { Laser, CncRouter, HandCut, Fdm, Bought, Saw }
 
@@ -46,6 +47,8 @@ public sealed record MechPart(string Id, string Name, PartKind Kind, Pose Pose =
     public StockSection? Section { get; init; }
     public double Length { get; init; }
     public string? DefinitionId { get; init; }
+    /// <summary>Variante de la tabla de diseño de una pieza Modeled (null: los valores de la pieza).</summary>
+    public string? Configuration { get; init; }
     public string? MeshFile { get; init; }
     public PrintSettings? Print { get; init; }
     public string Finish { get; init; } = "";
@@ -122,8 +125,45 @@ public sealed class MechanicsModel
     public double Kerf { get; set; } = 0.15;
     /// <summary>Variables del montaje (diseno-cad.md §4.4: T, kerf, holguras), que usan las cotas de todos los bocetos.</summary>
     public List<CadVariable> Variables { get; set; } = [];
-    // shortcut: los bocetos viven aquí hasta que C2 traiga las PartDefinition (diseno-cad.md §8.4); entonces pasan a la pieza que los usa.
-    public List<Sketch> Sketches { get; set; } = [];
+    /// <summary>Las piezas modeladas del CAD (diseno-cad.md §4.7): su árbol, con los bocetos dentro.</summary>
+    public List<PartDefinition> PartDefinitions { get; set; } = [];
+    /// <summary>Solo lectura de los montajes de la ronda C1, con los bocetos sueltos: <c>AssemblyJson.Read</c> los pasa a una PartDefinition y lo deja en null, así que nunca se escribe.</summary>
+    public List<Sketch>? Sketches { get; set; }
+
+    public PartDefinition? FindDefinition(string? id) => id is null ? null : PartDefinitions.Find(d => d.Id == id);
+
+    /// <summary>PD1, PD2…: el primer id de pieza libre.</summary>
+    public string NewDefinitionId()
+    {
+        int n = 1;
+        while (PartDefinitions.Any(d => d.Id == "PD" + n.ToString(System.Globalization.CultureInfo.InvariantCulture))) n++;
+        return "PD" + n.ToString(System.Globalization.CultureInfo.InvariantCulture);
+    }
+
+    /// <summary>Pasa los bocetos sueltos (C1) a una pieza nueva, uno por operación de boceto en el plano XY.</summary>
+    internal void AdoptLooseSketches(IEnumerable<Sketch> sketches)
+    {
+        var list = sketches.ToList();
+        if (list.Count == 0) return;
+        var part = FindDefinition(AddModeledPart(null, null, 0))!;
+        foreach (var s in list)
+            part.Features.Add(new Feature(part.NewFeatureId(), FeatureKinds.Sketch) { Name = s.Name, Sketch = s }.WithRefs("plane", TopoRef.Origin("xy")));
+    }
+
+    /// <summary>Una pieza modelada nueva y su instancia (Kind Modeled) en el montaje; devuelve el id de la PartDefinition.</summary>
+    public string AddModeledPart(string? name, string? materialId, double thickness)
+    {
+        var def = new PartDefinition { Id = NewDefinitionId(), MaterialId = materialId };
+        def.Name = name ?? "Pieza " + def.Id[2..];
+        PartDefinitions.Add(def);
+        int n = 1;
+        while (Parts.Any(p => p.Id == "M" + n.ToString(System.Globalization.CultureInfo.InvariantCulture))) n++;
+        Parts.Add(new MechPart("M" + n.ToString(System.Globalization.CultureInfo.InvariantCulture), def.Name, PartKind.Modeled)
+        {
+            DefinitionId = def.Id, MaterialId = materialId, NominalThickness = thickness, Process = def.Process,
+        });
+        return def.Id;
+    }
 
     /// <summary>La pieza electrónica <paramref name="reference"/> salió del circuito: se quitan su cuerpo y sus cargas de masa.</summary>
     public void RemoveBody(string reference)
@@ -144,8 +184,60 @@ public sealed class MechanicsModel
     [
         ("mechanics.materials", Materials), ("mechanics.parts", Parts), ("mechanics.bodies", Bodies),
         ("mechanics.joints", Joints), ("mechanics.supports", Supports), ("mechanics.loads", Loads), ("mechanics.checks", Checks),
-        ("mechanics.variables", Variables), ("mechanics.sketches", Sketches), .. SketchLists("mechanics.sketches", Sketches),
+        ("mechanics.variables", Variables), ("mechanics.partDefinitions", PartDefinitions), .. SketchLists("mechanics.sketches", Sketches),
+        .. PartLists(PartDefinitions),
     ];
+
+    /// <summary>
+    /// Lo de dentro de cada pieza modelada que no puede ser null: su id, sus listas (variables, variantes con sus valores y
+    /// suprimidas, operaciones), y de cada operación su id, su tipo, los valores de sus parámetros, sus referencias (con las
+    /// caras de aristas y vértices, a cualquier profundidad) y su boceto.
+    /// </summary>
+    internal static IEnumerable<(string Name, object? Value)> PartLists(List<PartDefinition>? parts)
+    {
+        const string P = "mechanics.partDefinitions";
+        foreach (var part in parts ?? [])
+        {
+            if (part is null) continue;
+            yield return (P + ".id", part.Id);
+            yield return (P + ".variables", part.Variables);
+            yield return (P + ".configurations", part.Configurations);
+            foreach (var c in part.Configurations ?? [])
+            {
+                if (c is null) continue;
+                yield return (P + ".configurations.name", c.Name);
+                yield return (P + ".configurations.values", c.Values);
+                yield return (P + ".configurations.values", c.Values?.Values);
+                yield return (P + ".configurations.suppressed", c.Suppressed);
+            }
+            yield return (P + ".features", part.Features);
+            foreach (var f in part.Features ?? [])
+            {
+                if (f is null) continue;
+                yield return (P + ".features.id", f.Id);
+                yield return (P + ".features.kind", f.Kind);
+                yield return (P + ".features.params", f.Params);
+                yield return (P + ".features.params", f.Params?.Values);
+                yield return (P + ".features.refs", f.Refs);
+                foreach (var list in f.Refs?.Values ?? [])
+                {
+                    yield return (P + ".features.refs", list);
+                    foreach (var item in RefLists(P + ".features.refs.faces", list)) yield return item;
+                }
+                if (f.Sketch is { } s) foreach (var item in SketchLists(P + ".features.sketch", [s])) yield return item;
+            }
+        }
+    }
+
+    private static IEnumerable<(string Name, object? Value)> RefLists(string name, IReadOnlyList<TopoRef>? refs)
+    {
+        foreach (var r in refs ?? [])
+        {
+            if (r?.Faces is not { } faces) continue;
+            yield return (name, faces);
+            foreach (var item in RefLists(name, faces)) yield return item;
+        }
+    }
 
     /// <summary>Las listas de dentro de cada boceto (entidades, restricciones y sus referencias).</summary>
     internal static IEnumerable<(string Name, object? Value)> SketchLists(string prefix, List<Sketch>? sketches)

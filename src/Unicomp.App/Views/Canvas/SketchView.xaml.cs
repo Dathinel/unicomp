@@ -65,8 +65,8 @@ internal sealed partial class SketchView : UserControl, IEditorView
 
     private void OnSketchChosen(object sender, SelectionChangedEventArgs e)
     {
-        if (Session is not { } s || SketchBox.SelectedIndex < 0 || SketchBox.SelectedIndex >= s.Mechanics.Sketches.Count) return;
-        var id = s.Mechanics.Sketches[SketchBox.SelectedIndex].Id;
+        if (Session is not { } s || SketchBox.SelectedIndex < 0 || SketchBox.SelectedIndex >= s.Sketches.Count) return;
+        var id = s.Sketches[SketchBox.SelectedIndex].Id;
         if (id == s.Sketch?.Id) return;
         s.Activate(id);
         _fitPending = true;
@@ -351,7 +351,7 @@ internal sealed partial class SketchView : UserControl, IEditorView
             toggle.IsChecked = Equals(toggle.Tag, tool) || Equals(toggle.Tag, "sketch.construction") && s.ConstructionMode;
         foreach (var toggle in ConstraintTools.Children.OfType<ToggleButton>()) toggle.IsChecked = false;
         string name = s.Sketch?.Name ?? "Boceto 1";
-        Breadcrumb.Text = $"Montaje › Mecánica › {name}";
+        Breadcrumb.Text = s.Part is { } part ? $"Montaje › Mecánica › {part.Name} › {name}" : $"Montaje › Mecánica › {name}";
     }
 
     private void DrawGrid()
@@ -611,11 +611,11 @@ internal sealed partial class SketchView : UserControl, IEditorView
         if (Equals(key, _sideKey) && Side.Children.Count > 0) return;
         _sideKey = key;
         Side.Children.Clear();
-        var cad = s.Mechanics;
+        var sketches = s.Sketches.ToList();
         SketchBox.SelectionChanged -= OnSketchChosen;
         SketchBox.Items.Clear();
-        foreach (var sk in cad.Sketches) SketchBox.Items.Add(sk.Name);
-        SketchBox.SelectedIndex = cad.Sketches.FindIndex(k => k.Id == s.Sketch?.Id);
+        foreach (var sk in sketches) SketchBox.Items.Add(sk.Name);
+        SketchBox.SelectedIndex = sketches.FindIndex(k => k.Id == s.Sketch?.Id);
         SketchBox.SelectionChanged += OnSketchChosen;
 
         var result = s.Result;
@@ -678,7 +678,7 @@ internal sealed partial class SketchView : UserControl, IEditorView
         Side.Children.Add(Header("Variables del montaje"));
         Side.Children.Add(Caption("Úselas en las cotas: espesor*2 + kerf. Un número sin unidad va en mm."));
         var values = s.Variables;
-        foreach (var v in cad?.Variables ?? [])
+        foreach (var v in s.Mechanics.Variables)
         {
             var row = new Grid { ColumnSpacing = 4 };
             row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(80) });

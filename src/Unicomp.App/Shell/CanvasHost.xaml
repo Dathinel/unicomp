@@ -22,6 +22,8 @@
             <canvas:Assembly3DView x:Name="Assembly" x:FieldModifier="internal" />
             <canvas:SchematicView x:Name="Schematic" x:FieldModifier="internal" Grid.Column="1" Visibility="Collapsed" />
             <mechanics:MechanicsView x:Name="Mechanics" x:FieldModifier="internal" Grid.Column="2" Visibility="Collapsed" />
+            <!-- El contexto Pieza (CAD C2) cambia el panel de Mecánica por el árbol de operaciones; el 3D enseña la pieza y el resto en fantasma. -->
+            <mechanics:PartView x:Name="Part" x:FieldModifier="internal" Grid.Column="2" Visibility="Collapsed" />
             <!-- El contexto Boceto (CAD C1) se abre dentro de Mecánica y tapa el lienzo entero, panel incluido. -->
             <canvas:SketchView x:Name="Sketch" x:FieldModifier="internal" Grid.ColumnSpan="3" Visibility="Collapsed" />
             <Rectangle x:Name="SplitLine" Grid.Column="1" Width="1" HorizontalAlignment="Left" Fill="{StaticResource StrokeBrush}" Visibility="Collapsed" />

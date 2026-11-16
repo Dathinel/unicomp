@@ -46,12 +46,24 @@ public sealed class FabricationExport(MechanicsModel model, MaterialLibrary mate
     public double SheetHeight { get; init; } = 400;
     public string Title { get; init; } = "Mecánica";
 
+    /// <summary>
+    /// El resultado al día de cada instancia modelada (<c>PartSession.ResultOf</c>), o null si falta regenerarla. Sin él, una
+    /// pieza modelada bloquea: no se sabe si su árbol está en rojo.
+    /// </summary>
+    public Func<MechPart, Cad.PartResult?>? Modeled { get; init; }
+
     public List<CheckResult> Checks() => new StrengthChecks(model, materials, commercials).Run();
 
-    /// <summary>Las razones que impiden exportar: comprobaciones en rojo y piezas que no caben en la hoja.</summary>
+    /// <summary>Las razones que impiden exportar: comprobaciones en rojo, piezas modeladas con operaciones en rojo o en ámbar (o sin regenerar) y piezas que no caben en la hoja.</summary>
     public List<string> Blockers()
     {
         var reasons = Checks().Where(c => c.Blocks).Select(c => c.Summary).ToList();
+        foreach (var p in model.Parts.Where(p => p.Kind == PartKind.Modeled))
+        {
+            if (Modeled?.Invoke(p) is not { } r) reasons.Add($"«{p.Name}» aún no está regenerada: espere a que termine.");
+            else if (r.Features.FirstOrDefault(f => f.Status is Cad.FeatureStatus.Error or Cad.FeatureStatus.Warning) is { } f)
+                reasons.Add($"«{p.Name}»: la operación «{model.FindDefinition(p.DefinitionId)?.Find(f.FeatureId)?.Name ?? f.FeatureId}» está en {(f.Status == Cad.FeatureStatus.Error ? "rojo" : "ámbar")}" + (f.Message is { } m ? $" ({m})" : "") + ". Arréglela en su árbol (F4).");
+        }
         try
         {
             _ = LaserBatches();

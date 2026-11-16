@@ -10,9 +10,10 @@ public static class ShortcutGroups
     public const string Sim = "sim";
     public const string Guide = "guide";
     public const string Sketch = "sketch";
+    public const string Part = "part";
     public const string Help = "help";
 
-    public static IReadOnlyList<string> Order { get; } = [File, Edit, Mode, View, Sim, Sketch, Guide, Help];
+    public static IReadOnlyList<string> Order { get; } = [File, Edit, Mode, View, Sim, Sketch, Part, Guide, Help];
 
     public static string Display(string group) => group switch
     {
@@ -23,6 +24,7 @@ public static class ShortcutGroups
         Sim => "Simular",
         Guide => "Guía",
         Sketch => "Boceto",
+        Part => "Pieza",
         Help => "Ayuda",
         _ => group,
     };
@@ -91,6 +93,7 @@ public static class ShortcutCatalog
         // Ctrl+N sigue el orden de las pestañas de la barra (D-015, nota de la unión C1): Dividido es la tercera y Mecánica la cuarta.
         A("view.mechanics", "Mecánica", "Ctrl+4"),
         A("view.sketch", "Boceto de la mecánica"),
+        A("view.part", "Pieza de la mecánica"),
         A("view.cycle", "Siguiente vista", "Ctrl+Tab"),
         A("view.fit", "Encuadrar", "F"),
         A("view.top", "Cenital", "7"),
@@ -158,6 +161,29 @@ public static class ShortcutCatalog
         A("sketch.collinear", "Colineal"),
         A("sketch.reference", "Cota conductora o de referencia"),
 
+        // Pieza (diseno-cad.md §8.2, teclas de Fusion): solo valen en el contexto Pieza y ahí mandan sobre las globales.
+        A("part.new", "Pieza nueva"),
+        A("part.sketch", "Boceto en la pieza", "S"),
+        A("part.extrude", "Extruir", "E"),
+        A("part.cut", "Cortar extruyendo", "Mayús+E"),
+        A("part.revolve", "Revolución"),
+        A("part.fillet", "Redondeo", "F"),
+        A("part.chamfer", "Chaflán", "Mayús+F"),
+        A("part.shell", "Vaciado"),
+        A("part.draft", "Ángulo de salida"),
+        A("part.hole", "Agujero con asistente", "H"),
+        A("part.rib", "Nervio"),
+        A("part.linearPattern", "Patrón lineal"),
+        A("part.circularPattern", "Patrón circular"),
+        A("part.mirror", "Simetría"),
+        A("part.plane", "Plano de referencia"),
+        A("part.moveUp", "Subir en el árbol"),
+        A("part.moveDown", "Bajar en el árbol"),
+        A("part.suppress", "Suprimir o activar"),
+        A("part.rollback", "Mover la barra de retroceso", "Ctrl+B"),
+        A("part.firstError", "Ir al primer error", "F4"),
+        A("part.close", "Volver a Mecánica"),
+
         A("guide.open", "Abrir guía…"),
         A("guide.next", "Paso siguiente", "Ctrl+→"),
         A("guide.previous", "Paso anterior", "Ctrl+←"),
@@ -193,7 +219,7 @@ public static class ShortcutCatalog
         return new ShortcutAction(id, label, group, keys)
         {
             Repeats = repeats,
-            Context = group == ShortcutGroups.Sketch ? ShortcutGroups.Sketch : null,
+            Context = group is ShortcutGroups.Sketch or ShortcutGroups.Part ? group : null,
             WorksInTextInput = group is ShortcutGroups.File or ShortcutGroups.View or ShortcutGroups.Sim or ShortcutGroups.Help,
         };
     }

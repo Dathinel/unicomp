@@ -1017,7 +1017,13 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
         // Soltar la captura dispara PointerCaptureLost: con el gesto ya cerrado, ese manejador no hace nada.
         Viewport.ReleasePointerCapture(e.Pointer);
         PointerPoint point = e.GetCurrentPoint(Viewport);
-        if (ShowingMechanics || Session is not { } session)
+        if (ShowingMechanics)
+        {
+            // En la mecánica arrastrar orbita; un clic izquierdo sin arrastre es elegir (caras, aristas y vértices en el contexto Pieza).
+            if (!dragged && point.Properties.PointerUpdateKind == PointerUpdateKind.LeftButtonReleased) MechanicsClicked?.Invoke(RayAt(point.Position));
+            return;
+        }
+        if (Session is not { } session)
         {
             return;
         }

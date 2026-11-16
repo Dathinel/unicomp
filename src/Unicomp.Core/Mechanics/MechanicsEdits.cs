@@ -14,7 +14,8 @@ public static class MechanicsEdits
         for (int i = 0; i < model.Parts.Count; i++)
         {
             var p = model.Parts[i];
-            if (p.Kind != PartKind.Sheet || p.MaterialId != fromMaterial || (fromThickness is { } t && Math.Abs(p.NominalThickness - t) > 1e-9)) continue;
+            // Las piezas modeladas de lámina también: su T es el espesor nominal y regeneran en cadena (diseno-cad.md C2.7).
+            if (p.Kind is not (PartKind.Sheet or PartKind.Modeled) || p.MaterialId != fromMaterial || (fromThickness is { } t && Math.Abs(p.NominalThickness - t) > 1e-9)) continue;
             model.Parts[i] = p with { MaterialId = materialId, NominalThickness = thickness };
             n++;
         }
