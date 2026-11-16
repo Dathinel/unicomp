@@ -45,7 +45,7 @@ public sealed partial class PartRegenerator
     /// pueda cambiar una forma. Entra en la huella con la API del DLL y la versión de Unicomp.Core, así que una caché guardada
     /// por una versión anterior deja de casar y la pieza se regenera (D-001: la verdad es el árbol, la caché solo la acelera).
     /// </summary>
-    public const int RegenVersion = 4;
+    public const int RegenVersion = 5;
 
     private static readonly string CoreVersion = typeof(PartRegenerator).Assembly.GetName().Version?.ToString() ?? "?";
 
@@ -72,20 +72,45 @@ public sealed partial class PartRegenerator
         if (context.Thickness is { } t) builtins["T"] = new Quantity(t, 1);
         var globals = VariableTable.Evaluate(context.Globals.Where(v => !Reserved.Contains(v.Name)).Select(v => (v.Name, v.Expr, (string?)v.Unit)), n => builtins.TryGetValue(n, out var q) ? q : null);
         var config = context.Configuration is { } c ? part.Configurations.Find(x => x.Name == c) : null;
-        var locals = part.Variables.Where(v => !Reserved.Contains(v.Name)).Select(v => (v.Name, config?.Values.TryGetValue(v.Name, out var e) == true ? e : v.Expr, (string?)v.Unit));
-        var values = VariableTable.Evaluate(locals, n => globals.Lookup(n) ?? (builtins.TryGetValue(n, out var q) ? q : null));
-        foreach (var (k, v) in globals.Values) values.Values.TryAdd(k, v);
-        foreach (var (k, v) in builtins) values.Values.TryAdd(k, v);
-        foreach (var (k, v) in globals.Errors) values.Errors.TryAdd(k, v);
-        foreach (var f in part.Features.Where(f => f.Sketch is not null))
+        var locals = part.Variables.Where(v => !Reserved.Contains(v.Name)).Select(v => (v.Name, Expr: config?.Values.TryGetValue(v.Name, out var e) == true ? e : v.Expr, (string?)v.Unit)).ToList();
+        var sketches = part.Features.Where(f => f.Sketch is not null).ToList();
+        // Una variable de la pieza puede nombrar la cota de un boceto (D1@Boceto1), y esa cota valer otra variable: se evalúa por
+        // pasadas (variables, bocetos) hasta que las cotas no cambien. Sin «@» en las variables basta una, como siempre.
+        bool chained = locals.Any(l => l.Expr.Contains('@', StringComparison.Ordinal));
+        var dims = new Dictionary<string, Quantity>(StringComparer.Ordinal);
+        VariableValues values;
+        for (int pass = 0; ; pass++)
         {
-            var sk = f.Sketch!.Clone();
-            SketchSolver.Solve(sk, values.Lookup, analyze: false);
-            string suffix = "@" + DimensionSuffix(f);
-            foreach (var con in sk.Constraints.Where(c => c.IsDimension && c.Name is not null))
-                if (SketchSolver.Measure(sk, con) is { } m)
-                    values.Values.TryAdd(con.Name + suffix, con.Kind == ConstraintKind.Angle ? new Quantity(m, 0, 1) : new Quantity(m, 1));
+            values = VariableTable.Evaluate(locals, n => globals.Lookup(n) ?? (builtins.TryGetValue(n, out var q) ? q : dims.TryGetValue(n, out var d) ? d : null));
+            foreach (var (k, v) in globals.Values) values.Values.TryAdd(k, v);
+            foreach (var (k, v) in builtins) values.Values.TryAdd(k, v);
+            foreach (var (k, v) in globals.Errors) values.Errors.TryAdd(k, v);
+            bool changed = false;
+            foreach (var f in sketches)
+            {
+                var sk = f.Sketch!.Clone();
+                SketchSolver.Solve(sk, values.Lookup, analyze: false);
+                string suffix = "@" + DimensionSuffix(f);
+                foreach (var con in sk.Constraints.Where(c => c.IsDimension && c.Name is not null))
+                {
+                    if (SketchSolver.Measure(sk, con) is not { } m) continue;
+                    var q = con.Kind == ConstraintKind.Angle ? new Quantity(m, 0, 1) : new Quantity(m, 1);
+                    if (dims.TryGetValue(con.Name + suffix, out var old) && Math.Abs(old.Value - q.Value) <= 1e-9) continue;
+                    dims[con.Name + suffix] = q;
+                    changed = true;
+                }
+            }
+            if (!chained || !changed) break;
+            if (pass <= sketches.Count + locals.Count) continue;
+            // No se estabiliza: una variable usa una cota que, a su vez, depende de ella.
+            foreach (var l in locals.Where(l => l.Expr.Contains('@', StringComparison.Ordinal)))
+            {
+                values.Values.Remove(l.Name);
+                values.Errors[l.Name] = $"«{l.Name}» usa una cota de boceto que depende de «{l.Name}».";
+            }
+            break;
         }
+        foreach (var (k, v) in dims) values.Values.TryAdd(k, v);
         return values;
     }
 
@@ -291,7 +316,15 @@ public sealed partial class PartRegenerator
     private static IEnumerable<string> ExpressionNames(string text)
     {
         try { return Expression.Parse(text).Names; }
-        catch (ExpressionException) { return []; }
+        catch (ExpressionException) { }
+        // Un parámetro con varias expresiones («e1; e2», un espesor por cara): los nombres de cada una.
+        var names = new List<string>();
+        foreach (string item in text.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            try { names.AddRange(Expression.Parse(item).Names); }
+            catch (ExpressionException) { }
+        }
+        return names;
     }
 
     internal static string Sha(string text) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text)));

@@ -146,7 +146,12 @@ public sealed class PartSession(EditorSession owner)
             for (int i = 0; i < part.Features.Count; i++)
             {
                 var x = part.Features[i];
-                if (x.Id == featureId) x = x with { Name = to };
+                if (x.Id == featureId)
+                {
+                    x = x with { Name = to };
+                    // El boceto lleva su propio nombre (el del estado, los avisos y «se usa en»): el mismo.
+                    if (x.Sketch is { } own) own.Name = to;
+                }
                 if (x.Params.Values.Any(v => Fix(v) != v))
                     x = x with { Params = x.Params.ToDictionary(p => p.Key, p => Fix(p.Value), StringComparer.Ordinal) };
                 if (x.Sketch is { } sk)

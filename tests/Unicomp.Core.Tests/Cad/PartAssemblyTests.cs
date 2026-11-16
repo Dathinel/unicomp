@@ -122,6 +122,16 @@ public sealed class PartAssemblyTests
     }
 
     [OcctFact]
+    public void Renaming_a_sketch_feature_renames_its_sketch_too()
+    {
+        var (session, id, _) = Wall();
+        Assert.True(session.Part.Rename(session.Part.Definition!.Features[0].Id, "Muro sur"));
+        Assert.Equal("Muro sur", session.Views.Assembly.Mechanics.FindDefinition(id)!.Features[0].Sketch!.Name);
+        session.Views.History.Undo();
+        Assert.NotEqual("Muro sur", session.Views.Assembly.Mechanics.FindDefinition(id)!.Features[0].Sketch!.Name);
+    }
+
+    [OcctFact]
     public void Renaming_a_sketch_rewrites_the_expressions_that_use_its_dimensions()
     {
         var (session, id, extrude) = Wall();

@@ -567,7 +567,9 @@ public sealed class SketchSession(EditorSession owner)
                     var (ex, ey) = (center.X + r * Math.Cos(ang), center.Y + r * Math.Sin(ang));
                     // Siempre antihorario de inicio a fin: si se dibujó al revés, se intercambian.
                     bool ccw = (start.X - center.X) * (ey - center.Y) - (start.Y - center.Y) * (ex - center.X) >= 0;
-                    var (s0, e0, ps, pe) = ccw ? ((start.X, start.Y), (ex, ey), start, end) : ((ex, ey), (start.X, start.Y), end, start);
+                    // El fin va donde el rayo del tercer clic corta la circunferencia: solo se ata a lo enganchado si eso está en ella.
+                    var tie = Math.Abs(Dist(center, end) - r) <= 1e-6 * Math.Max(1, r) ? end : end with { Point = null, Curve = null };
+                    var (s0, e0, ps, pe) = ccw ? ((start.X, start.Y), (ex, ey), start, tie) : ((ex, ey), (start.X, start.Y), tie, start);
                     string id = Arc(center.X, center.Y, s0.Item1, s0.Item2, e0.Item1, e0.Item2);
                     Infer(E(id).A!, center);
                     Infer(E(id).B!, ps);

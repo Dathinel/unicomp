@@ -200,6 +200,8 @@ public sealed class SketchProfiles
                 }
             }
         }
+        // El último tramo vuelve al principio: ese punto ya está (repetido pesaría doble en el centro del lazo).
+        if (pts.Count > 2 && Dist(pts[0], pts[^1]) <= Tol) pts.RemoveAt(pts.Count - 1);
         return pts;
     }
 

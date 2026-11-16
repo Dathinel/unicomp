@@ -121,18 +121,46 @@ public static class AssemblySolver
         return Math.Min(gain, 1000);
     }
 
+    /// <summary>
+    /// Los radianes que gira alguna pieza por cada mm que avanza otra: el mayor de 1/radio de cada piñón y cremallera y de 2π/paso
+    /// de cada husillo activos (0 si no hay). Un motor lineal de Δ mm hace girar hasta Δ por esto (y por <see cref="TrainGain"/>).
+    /// </summary>
+    internal static double TurnPerMm(MechanicsModel model)
+    {
+        double most = 0;
+        var parts = model.Parts.DistinctBy(p => p.Id).ToDictionary(p => p.Id, StringComparer.Ordinal);
+        foreach (var m in model.Mates.Where(m => m is { Kind: MateKind.RackPinion or MateKind.Screw, Suppressed: false } && m.A is not null && parts.ContainsKey(m.A.PartId)))
+        {
+            double v;
+            try
+            {
+                v = Math.Abs(Eqs.Create(m, model, parts[m.A.PartId]).Value);
+            }
+            catch (Exception ex) when (ex is KeyNotFoundException or FormatException or ArgumentException)
+            {
+                continue;
+            }
+            if (v > 1e-9 && double.IsFinite(v)) most = Math.Max(most, m.Kind == MateKind.Screw ? 2 * Math.PI / v : 1 / v);
+        }
+        return most;
+    }
+
+    /// <summary>En cuántos pasos se resuelve un avance de los motores (rad o mm cada uno) para que ninguna pieza gire más de 30° en uno.</summary>
+    internal static int Substeps(MechanicsModel model, IEnumerable<(double Delta, bool Linear)> drives)
+    {
+        double perMm = TurnPerMm(model);
+        double turn = drives.Select(d => Math.Abs(d.Delta) * (d.Linear ? perMm : 1)).DefaultIfEmpty(0).Max();
+        return turn <= 0 ? 1 : (int)Math.Clamp(Math.Ceiling(turn * TrainGain(model) / MaxTurn), 1, 10000);
+    }
+
     public static AssemblySolution Solve(MechanicsModel model, AssemblySolveOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(model);
         options ??= new AssemblySolveOptions();
-        // Un motor de más de 30° (por la razón del tren, en la rueda que más gire) se resuelve en pasos que no pasen de ahí.
-        if (options.Drives.Any(d => !d.Linear))
-        {
-            double gain = TrainGain(model);
-            int sub = (int)Math.Min(10000, options.Drives.Where(d => !d.Linear).Select(d => Math.Ceiling(Math.Abs(d.Delta) * gain / MaxTurn)).Max());
-            if (sub > 1) return Stepped(model, options, sub);
-        }
-        return SolveOnce(model, options);
+        // Un motor que hace girar a alguna pieza más de 30° (por la razón del tren, o empujando una cremallera o un husillo) se
+        // resuelve en pasos que no pasen de ahí.
+        int sub = options.Drives.Count == 0 ? 1 : Substeps(model, options.Drives.Select(d => (d.Delta, d.Linear)));
+        return sub > 1 ? Stepped(model, options, sub) : SolveOnce(model, options);
     }
 
     private static AssemblySolution Stepped(MechanicsModel model, AssemblySolveOptions options, int sub)

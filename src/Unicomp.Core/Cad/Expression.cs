@@ -372,6 +372,7 @@ public static class VariableTable
         "m" => new Quantity(q.Value * 1000, 1),
         "in" => new Quantity(q.Value * 25.4, 1),
         "deg" or "°" => q with { Angle = 1 },
+        "rad" => new Quantity(q.Value * 180 / Math.PI, 0, 1),
         _ => q,
     };
 

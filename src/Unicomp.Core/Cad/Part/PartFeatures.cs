@@ -214,15 +214,15 @@ public sealed partial class PartRegenerator
         {
             var sample = SamplePoints(frame, regions.Count > 0 ? regions : null, profiles);
             var (d1, trim1) = EndOf(c, c.Option("end", "blind"), "distance", dir, frame, sample);
-            var (d2, trim2) = c.Option("end", "blind") == "midplane" ? (d1 / 2, (TopoRef?)null) : EndOf(c, c.Option("end2", "none"), "distance2", Vec.Scale(dir, -1), frame, sample);
+            var (d2, trim2) = c.Option("end", "blind") == "midplane" ? (d1 / 2, (int?)null) : EndOf(c, c.Option("end2", "none"), "distance2", Vec.Scale(dir, -1), frame, sample);
             if (c.Option("end", "blind") == "midplane") d1 /= 2;
             if (d1 + d2 <= 1e-9) throw new FeatureException("La extrusión tiene largo nulo.");
             Solid start = d2 > 0 ? c.K.Transform(profile, Vec.TranslationMatrix(Vec.Scale(dir, -d2))) : c.K.Copy(profile);
             NamedShape tool;
             using (start) tool = c.Prism(start, edges, entities, Vec.Scale(dir, d1 + d2));
 
-            if (trim1 is not null) tool = TrimTo(c, tool, trim1, frame, "cap-end");
-            if (trim2 is not null) tool = TrimTo(c, tool, trim2, frame, "cap-start");
+            if (trim1 is { } face1) tool = TrimTo(c, tool, face1, frame, "cap-end");
+            if (trim2 is { } face2) tool = TrimTo(c, tool, face2, frame, "cap-start");
             if (c.F.Param("draft") is { Length: > 0 } && Math.Abs(c.Angle("draft")) > 1e-9) tool = DraftSides(c, tool, dir, frame);
             return c.Done(Apply(c, op, tool), tool, op);
         }
@@ -249,7 +249,7 @@ public sealed partial class PartRegenerator
     /// La condición de fin en una dirección: el largo y, si va hasta una cara, la cara que la recorta. «throughAll» y «upToFace»
     /// usan un largo que atraviesa la pieza; «upToNext» mira con rayos la primera cara que corta todo el perfil.
     /// </summary>
-    private static (double Length, TopoRef? Trim) EndOf(BuildContext c, string end, string param, Point3d dir, Frame3d frame, List<Point3d> sample)
+    private static (double Length, int? Trim) EndOf(BuildContext c, string end, string param, Point3d dir, Frame3d frame, List<Point3d> sample)
     {
         double offset = c.F.Param(param + "Offset") is { Length: > 0 } ? c.Length(param + "Offset") : 0;
         switch (end)
@@ -265,21 +265,33 @@ public sealed partial class PartRegenerator
                 return d > 1e-9 ? (d, null) : throw new FeatureException("El vértice queda detrás del boceto.");
             }
             case "upToFace":
-                return (Through(c, frame, dir), c.F.Ref(param == "distance" ? "upTo" : "upTo2") ?? throw new FeatureException("«Hasta cara» necesita una cara."));
+                return (Through(c, frame, dir), c.Faces(c.F.Ref(param == "distance" ? "upTo" : "upTo2") ?? throw new FeatureException("«Hasta cara» necesita una cara."), c.RequireBody("«Hasta cara»"))[0]);
             case "upToNext":
             {
                 var on = c.RequireBody("«Hasta el siguiente»");
                 HashSet<int>? common = null;
-                var first = new Dictionary<int, double>();
+                // De cada cara, lo más cerca y lo más lejos que la toca un rayo (su primer corte: una cara curva puede cortarlo dos veces).
+                var near = new Dictionary<int, double>();
+                var far = new Dictionary<int, double>();
                 foreach (var p in sample)
                 {
                     var hits = c.K.Ray(on.Shape, Vec.Add(p, Vec.Scale(dir, 1e-4)), dir).Where(h => h.T > 1e-6).ToList();
                     var faces = new HashSet<int>(hits.Select(h => h.Face));
                     common = common is null ? faces : [.. common.Intersect(faces)];
-                    foreach (var h in hits) first[h.Face] = Math.Max(first.GetValueOrDefault(h.Face), h.T);
+                    foreach (var g in hits.GroupBy(h => h.Face))
+                    {
+                        double t = g.Min(h => h.T);
+                        near[g.Key] = Math.Min(near.GetValueOrDefault(g.Key, double.MaxValue), t);
+                        far[g.Key] = Math.Max(far.GetValueOrDefault(g.Key), t);
+                    }
                 }
                 if (common is not { Count: > 0 }) throw new FeatureException("«Hasta el siguiente»: ninguna cara corta todo el perfil.");
-                return (common.Min(f => first[f]) + 1e-4 + offset, null);
+                int next = common.MinBy(f => far[f]);
+                // Un plano de frente: basta el largo. Inclinada o curva: se atraviesa y se recorta por ella, como «hasta cara»
+                // (con el largo solo, la tapa plana asomaría por el otro lado de una pared fina).
+                // shortcut: con desfase y cara inclinada o curva sigue el largo hasta lo más lejano (no hay superficie desfasada); va cuando haga falta.
+                if (far[next] - near[next] <= 1e-6 || offset != 0) return (far[next] + 1e-4 + offset, null);
+                return (Through(c, frame, dir), next);
             }
             default: throw new FeatureException($"«{end}» no es una condición de fin.");
         }
@@ -300,10 +312,9 @@ public sealed partial class PartRegenerator
     }
 
     /// <summary>Recorta la herramienta por la superficie (extendida) de la cara de destino; la cara del corte toma el papel de tapa.</summary>
-    private static NamedShape TrimTo(BuildContext c, NamedShape tool, TopoRef target, Frame3d frame, string role)
+    private static NamedShape TrimTo(BuildContext c, NamedShape tool, int face, Frame3d frame, string role)
     {
         var on = c.RequireBody("«Hasta cara»");
-        int face = c.Faces(target, on)[0];
         double extent = Vec.Length(c.K.Bounds(on.Shape).Size) + Vec.Length(c.K.Bounds(tool.Shape).Size) + 10;
         using var half = c.K.HalfSpace(on.Shape, face, frame.Origin, extent);
         var halfNamed = new NamedShape(half, [.. Enumerable.Repeat(new TopoName(c.F.Id, role), c.K.Count(half, SubshapeKind.Face))]);

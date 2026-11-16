@@ -72,6 +72,24 @@ public static class ThinStrip
         return ccw ? (r, l) : (l, r);
     }
 
+    /// <summary>
+    /// El punto medio del tramo central de la cadena y la normal unitaria a su izquierda, en el sentido de la cadena (el mismo de
+    /// <see cref="Build"/>): en un arco, sobre el arco y no sobre su cuerda.
+    /// </summary>
+    public static ((double X, double Y) Point, (double X, double Y) Left) Middle(SketchChain chain)
+    {
+        ArgumentNullException.ThrowIfNull(chain);
+        var cv = Orient(chain.Segments)[chain.Segments.Count / 2];
+        if (!cv.IsArc) return (((cv.A.X + cv.B.X) / 2, (cv.A.Y + cv.B.Y) / 2), LeftNormal(cv.A, cv.B));
+        double a0 = Math.Atan2(cv.A.Y - cv.C.Y, cv.A.X - cv.C.X), a1 = Math.Atan2(cv.B.Y - cv.C.Y, cv.B.X - cv.C.X);
+        double sweep = cv.Ccw ? a1 - a0 : a0 - a1;
+        while (sweep <= 1e-12) sweep += 2 * Math.PI;
+        double mid = cv.Ccw ? a0 + sweep / 2 : a0 - sweep / 2;
+        // Al recorrer un arco antihorario la izquierda mira al centro.
+        double inward = cv.Ccw ? -1 : 1;
+        return ((cv.C.X + cv.R * Math.Cos(mid), cv.C.Y + cv.R * Math.Sin(mid)), (inward * Math.Cos(mid), inward * Math.Sin(mid)));
+    }
+
     /// <summary>Los tramos en el sentido de la cadena (del primero al último), con el sentido de giro de cada arco.</summary>
     private static List<Curve> Orient(IReadOnlyList<NamedSegment> segs)
     {
