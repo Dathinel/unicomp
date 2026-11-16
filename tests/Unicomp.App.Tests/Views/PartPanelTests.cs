@@ -63,6 +63,33 @@ public sealed class PartPanelTests
     }
 
     [Fact]
+    public void Advanced_operations_hang_their_sketches_and_edit_loft_sections()
+    {
+        // C3: el barrido cuelga su perfil y su trayectoria; el recubrimiento, sus secciones, que se cambian, añaden y quitan.
+        var p = new PartDefinition { Name = "Tobera" };
+        foreach (var id in new[] { "F1", "F2", "F3" }) p.Features.Add(new Feature(id, FeatureKinds.Sketch) { Name = "Boceto " + id[1..], Sketch = new Sketch() });
+        p.Features.Add(new Feature("F4", FeatureKinds.Sweep) { Name = "Barrido 1" }.With("sketch", "F1").With("path", "F2").With("mode", "helix").With("pitch", "4"));
+        p.Features.Add(new Feature("F5", FeatureKinds.Loft) { Name = "Recubrimiento 1" }.With("sections", "F1,F3"));
+        var rows = PartPanel.Tree(p, null);
+        Assert.Equal(["origin", "F4", "F1", "F2", "F5", "F3", null], rows.Select(r => r.FeatureId));
+        Assert.Equal("Barrido 1 · helicoidal, paso 4", rows[1].Text);
+        Assert.Contains("2 secciones", rows[4].Text, StringComparison.Ordinal);
+
+        var loft = p.Find("F5")!;
+        var fields = PartPanel.Fields(p, loft, null);
+        Assert.Equal(["sections#0", "sections#1", "sections#2"], fields.Where(f => f.Key.StartsWith("sections#", StringComparison.Ordinal)).Select(f => f.Key));
+        Assert.Equal("Añadir sección", fields.Single(f => f.Key == "sections#2").Label);
+        Assert.Equal(("sections", "F1,F3,F2"), PartPanel.ParamFor(loft, "sections#2", "F2"));
+        Assert.Equal(("sections", "F2,F3"), PartPanel.ParamFor(loft, "sections#0", "F2"));
+        Assert.Equal(("sections", "F3"), PartPanel.ParamFor(loft, "sections#0", ""));
+        Assert.Equal(("distance", "5"), PartPanel.ParamFor(loft, "distance", "5"));
+        Assert.Contains(("modeled", "modelada (ISO 68-1)"), PartPanel.Fields(p, new Feature("F6", FeatureKinds.Hole), null).Single(f => f.Key == "thread").Choices);
+        Assert.Equal((PickKind.Face, true), PartPanel.PickFor(new Feature("F7", FeatureKinds.Combine), "bodies"));
+        Assert.Equal((PickKind.Edge, true), PartPanel.PickFor(new Feature("F8", FeatureKinds.Sweep), "pathEdges"));
+        Assert.Equal("Partir 1 · corte (abajo)", PartPanel.Describe(new TopoName("F9", "split", "below"), new PartDefinition { Features = [new Feature("F9", FeatureKinds.Split) { Name = "Partir 1" }] }));
+    }
+
+    [Fact]
     public void Reference_keys_round_trip()
     {
         var r = TopoRef.Origin("xz");
@@ -70,6 +97,9 @@ public sealed class PartPanelTests
         Assert.Equal(r, PartPanel.FromKey("origin/xz", []));
         var face = new TopoRef { Feature = "F2", Role = "side", Entity = "S1.L1" };
         Assert.Equal(face, PartPanel.FromKey(PartPanel.Key(face), [(face, "Extrusión 1 · lado S1.L1")]));
+        var body = TopoRef.OfBody(face);
+        Assert.StartsWith("cuerpo de ", PartPanel.Key(body), StringComparison.Ordinal);
+        Assert.Same(body, PartPanel.FromKey(PartPanel.Key(body), [(face, "cara"), (body, "Cuerpo 1")]));
     }
 
     [Fact]

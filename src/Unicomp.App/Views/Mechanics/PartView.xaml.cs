@@ -197,6 +197,9 @@ internal sealed partial class PartView : UserControl, IEditorView
     private List<(TopoRef Ref, string Text)> Faces(PartDefinition part, NamedShape body) =>
         Part.Service.TryUse(part.Id, k => PartPanel.NamedFaces(new PartRegenerator(k, Part.Service.Cache), part, body).ToList(), out var faces) ? faces : [];
 
+    private List<(TopoRef Ref, string Text)> Bodies(PartDefinition part, NamedShape body) =>
+        Part.Service.TryUse(part.Id, k => PartPanel.NamedBodies(new PartRegenerator(k, Part.Service.Cache), part, body).ToList(), out var bodies) ? bodies : [];
+
     private void FillInspector(PartDefinition part)
     {
         Inspector.Children.Clear();
@@ -218,7 +221,9 @@ internal sealed partial class PartView : UserControl, IEditorView
 
         var body = BodyBefore(part, id);
         var faces = body is null ? [] : Faces(part, body).ToList();
-        foreach (var field in PartPanel.Fields(part, f, body, _ => faces))
+        var bodies = body is null ? [] : Bodies(part, body);
+        var known = faces.Concat(bodies).ToList();
+        foreach (var field in PartPanel.Fields(part, f, body, _ => faces, bodies))
         {
             switch (field.Kind)
             {
@@ -273,9 +278,13 @@ internal sealed partial class PartView : UserControl, IEditorView
                         string value = choices[combo.SelectedIndex].Value;
                         if (reference)
                         {
-                            if (PartPanel.FromKey(value, faces) is { } r) Part.Update(id, x => x.WithRefs(key, r), $"referencia {key}");
+                            if (PartPanel.FromKey(value, known) is { } r) Part.Update(id, x => x.WithRefs(key, r), $"referencia {key}");
                         }
-                        else Part.SetParam(id, key, value);
+                        else
+                        {
+                            var (param, text) = PartPanel.ParamFor(f, key, value);
+                            Part.SetParam(id, param, text);
+                        }
                         Refresh();
                     };
                     Inspector.Children.Add(combo);

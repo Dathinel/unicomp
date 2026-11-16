@@ -45,6 +45,17 @@
                         <Button Content="Simetría" Tag="part.mirror" Style="{StaticResource PartToolStyle}" Click="OnActionClick" />
                         <Button Content="Plano" Tag="part.plane" Style="{StaticResource PartToolStyle}" Click="OnActionClick" />
                     </StackPanel>
+                    <StackPanel Orientation="Horizontal" Spacing="4">
+                        <Button Content="Barrido" Tag="part.sweep" Style="{StaticResource PartToolStyle}" Click="OnActionClick" />
+                        <Button Content="Hélice" Tag="part.helix" Style="{StaticResource PartToolStyle}" Click="OnActionClick" />
+                        <Button Content="Recubrir" Tag="part.loft" Style="{StaticResource PartToolStyle}" Click="OnActionClick" />
+                        <Button Content="Rosca" Tag="part.thread" Style="{StaticResource PartToolStyle}" Click="OnActionClick" />
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal" Spacing="4">
+                        <Button Content="Combinar" Tag="part.combine" Style="{StaticResource PartToolStyle}" Click="OnActionClick" />
+                        <Button Content="Partir" Tag="part.split" Style="{StaticResource PartToolStyle}" Click="OnActionClick" />
+                        <Button Content="Mover cuerpo" Tag="part.moveBody" Style="{StaticResource PartToolStyle}" Click="OnActionClick" />
+                    </StackPanel>
                 </StackPanel>
 
                 <TextBlock Text="Árbol de operaciones" Style="{StaticResource CaptionTextStyle}" Margin="0,8,0,0" />
