@@ -159,7 +159,7 @@ public sealed partial class StrengthChecks(MechanicsModel model, MaterialLibrary
         };
     }
 
-    private string? CommercialMaterial(MechPart part)
+    internal string? CommercialMaterial(MechPart part)
     {
         if (part.DefinitionId is not { } id) return null;
         if (commercials.Profiles.FirstOrDefault(p => p.Id == id) is { } prof) return prof.MaterialId;
