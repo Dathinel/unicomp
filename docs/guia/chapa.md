@@ -60,7 +60,7 @@ La cuenta de siempre, con θ en radianes: el doblez estira la fibra neutra BA = 
 
 - **Brida base:** un boceto con un contorno cerrado (valen arcos y agujeros). Crea la lámina inicial y fija el radio y el K de sus dobleces, que las demás heredan salvo que digan otros.
 - **Brida de arista:** una o varias aristas rectas del borde (no de un agujero ni de un doblez; en la cara de arriba dobla hacia arriba y «Doblar al otro lado» la invierte). El doblez cae por fuera de la arista, sin recortar el borde. «Medido» decide qué es el largo: **por fuera (arista viva)**, **por dentro** o **desde el doblez** (la tangente). «Retranqueo al principio» y «al final» acortan la brida a lo largo de la arista; con el «Alivio» **rectangular** se abre una muesca en cada retranqueo («Ancho del alivio» T y «Fondo del alivio» R + T, de fábrica). El ángulo va de 0 a 180° y el largo tiene que salir del doblez.
-- **Dobladillo:** una arista; «Tipo» **cerrado** (hueco 0) o **abierto** (hueco T de fábrica) y «Largo total» (6 mm). Dobla 180° con radio de modelado máx(hueco/2, 0,05·T); su BA también entra en el desarrollo.
+- **Dobladillo:** una arista; «Tipo» **cerrado** (hueco 0) o **abierto** (hueco T de fábrica) y «Largo total» (6 mm). Dobla 180° con radio de modelado máx(hueco/2, 0,05·T); su BA también entra en el desarrollo y en la tabla de dobleces su BD sale «—» (a 180° no hay arista viva de referencia).
 - **Doblez en línea** («Doblez sobre línea» en el árbol): un boceto con **una línea** sobre la chapa. La zona de doblez, de ancho BA, queda centrada en la línea; «Se queda quieto el lado» **mayor** o **menor** decide qué mitad no se mueve —la otra gira y las bridas que cuelgan de ella se mueven con ella— y «Doblar hacia abajo» invierte el sentido. La línea tiene que cruzar la chapa y su plano no puede cruzar otra brida ya puesta.
 - **Desplegar:** enseña el desarrollo en el 3D. Suprímelo (o bórralo) para volver a ver la pieza doblada.
 
@@ -100,7 +100,7 @@ De la ficha de C5 en `docs\diseno-cad.md`:
 
 - Uniones de caja con tuerca cautiva en T (M3) y con escuadra impresa; tapa encajada y corredera, y la tapa con bisagra viva integrada en la caja (hoy la bisagra es una operación aparte sobre cualquier lámina, sin doblarla en el 3D).
 - Cierre de esquina y alivio de esquina automáticos entre dos bridas vecinas; posición de la brida «material dentro» y «material fuera» (hoy, doblez por fuera); bridas sobre aristas de arco y sobre las láminas de una caja.
-- Cortes que cruzan una zona de doblez (no llegan al desarrollo: solo llegan los que caen dentro de una lámina plana); el doblez sobre línea parte por un plano y rechaza la línea si ese plano cruza otra brida.
+- Cortes que cruzan una zona de doblez (no llegan al desarrollo: solo llegan los que caen dentro de una lámina plana) y muescas en el borde de la chapa hechas después de la brida base (Fabricar lo avisa y no exporta: dibújalas en el boceto de la brida base); el doblez sobre línea parte por un plano y rechaza la línea si ese plano cruza otra brida.
 - Plano de cada lámina de una caja (hoy el plano de la caja es el del conjunto de láminas; las láminas salen al láser) y la tabla de dobleces como tabla dibujada (hoy va en las notas).
 - Verificar contra la norma las filas de `chapa.json` marcadas como dato (EN 485-2, DIN 6935) y el radio estimado de la bisagra viva con un ensayo.
 - Rendimiento: una caja de 120 × 80 × 60 con fondo de dedos se regenera en unos 2,8 s (casi todo en el corte por plano medio de cada lámina y en las uniones de muchos dedos).

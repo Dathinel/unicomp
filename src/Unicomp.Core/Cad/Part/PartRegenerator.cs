@@ -66,7 +66,8 @@ public sealed partial class PartRegenerator
     private static string Seed(PartDefinition part, string kernelVersion, PartContext context) =>
         Sha($"unicomp-part|regen {RegenVersion}|{kernelVersion}|api {OcctKernel.ExpectedApiVersion}|core {CoreVersion}|{part.Id}"
             // La chapa toma K y el radio mínimo del material: otro material con la misma T es otra forma (solo en las piezas de lámina).
-            + (part.Features.Any(f => FeatureKinds.IsSheet(f.Kind)) ? $"|mat {context.MaterialId}" : ""));
+            // T y el kerf entran aunque ninguna operación los escriba («thickness» vale T por defecto; el corte de la bisagra, el kerf).
+            + (part.Features.Any(f => FeatureKinds.IsSheet(f.Kind)) ? string.Create(CultureInfo.InvariantCulture, $"|mat {context.MaterialId}|T {context.Thickness:R}|kerf {context.Kerf:R}") : ""));
 
     /// <summary>Las variables de la pieza evaluadas en el contexto (con las cotas de sus bocetos como <c>D1@Boceto2</c>).</summary>
     public static VariableValues Variables(PartDefinition part, PartContext context)

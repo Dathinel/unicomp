@@ -41,7 +41,8 @@ public sealed class SheetMetalTests
         Assert.Equal(2.2619467, ba, 6);
         var flat = Assert.Single(r.Flats);
         var (min, max) = flat.Drawing.Bounds();
-        Assert.Equal(40 + 25 - bd, max.X - min.X, 6); // 63,262 mm
+        Assert.Equal(40 + 25 - bd, max.X - min.X, 6);
+        Assert.Equal(63.262, max.X - min.X, 3); // la cifra de libro, sin pasar por la fórmula
         Assert.Equal(30, max.Y - min.Y, 6);
         var bend = Assert.Single(flat.Bends);
         Assert.Equal((90.0, 1.0, 0.44), (bend.Angle, bend.Radius, bend.K));
@@ -61,6 +62,35 @@ public sealed class SheetMetalTests
         Assert.True(k.IsValid(r.Body.Shape));
     }
 
+    [OcctFact]
+    public void A_notch_cut_into_the_edge_blocks_instead_of_going_out_uncut()
+    {
+        // Una muesca de esquina hecha después: el contorno del desarrollo es el analítico, así que tiene que avisar y bloquear.
+        var b = Plate(38, 30);
+        var r0 = b.Ok();
+        string fl = b.Add(FeatureKinds.EdgeFlange, ("length", "25"));
+        b.Refs(fl, "edges", Edge(b, r0, "P1", 1));
+        Assert.Empty(b.Ok().Flats[0].Issues);
+        string s = b.Sketch(d => d.Rect(-2, -2, 8, 8));
+        b.Add(FeatureKinds.Extrude, ("sketch", s), ("op", "cut"), ("end", "throughAll"));
+        Assert.Contains(b.Ok().Flats[0].Issues, x => x.Contains("llega al borde", StringComparison.Ordinal));
+    }
+
+    [OcctFact]
+    public void An_obtuse_flange_measured_outside_uses_the_virtual_sharp()
+    {
+        // 120°, R 1, T 1, K 0,44: por fuera hasta la arista viva, (R + T)·tan 60° = 3,464; la base por fuera mide 38 + 3,464.
+        var b = Plate(38, 30);
+        var r0 = b.Ok();
+        string fl = b.Add(FeatureKinds.EdgeFlange, ("length", "25"), ("angle", "120"));
+        b.Refs(fl, "edges", Edge(b, r0, "P1", 1));
+        var flat = Assert.Single(b.Ok().Flats);
+        var (min, max) = flat.Drawing.Bounds();
+        double sharp = 2 * Math.Sqrt(3), bd = 2 * sharp - 2 * Math.PI / 3 * 1.44;
+        Assert.Equal(38 + sharp + 25 - bd, max.X - min.X, 6);
+        Assert.Equal(62.552, max.X - min.X, 3);
+    }
+
     [Fact]
     public void Sheet_table_gives_k_and_minimum_radius_per_material_with_its_source()
     {
@@ -70,6 +100,8 @@ public sealed class SheetMetalTests
         Assert.Equal(0.44, table.K("material-sin-fila", 1, 1), 9);
         Assert.Equal(1.0, table.MinRadius("aluminio-5052-h32", 1));
         Assert.Null(table.MinRadius("mdf", 3));
+        // Más gruesa que la tabla (último escalón 3 mm → 3,5): el mismo R/T, no el radio de 3 mm.
+        Assert.Equal(3.5 * 6 / 3, table.MinRadius("aluminio-5052-h32", 6)!.Value, 9);
         Assert.All(table.File.Materials, m => Assert.False(string.IsNullOrWhiteSpace(m.Source)));
         // Cada material de la tabla está en materiales.json.
         var materials = MechanicsLibraryTests.Materials();
@@ -116,6 +148,9 @@ public sealed class SheetMetalTests
         double rad = 0.05 * 1.5, straight = 6 - rad - 1.5;
         var (hmin, hmax) = r.Flats[0].Drawing.Bounds();
         Assert.Equal(20 + Math.PI * (rad + 0.44 * 1.5) + straight, hmax.Y - hmin.Y, 6);
+        // Un dobladillo no tiene arista viva: sin BD en la tabla (antes salía tan(90°) ≈ 1,6·10¹⁶).
+        Assert.True(double.IsNaN(hb.Deduction));
+        Assert.Contains(Unicomp.Core.Drawings.DrawingBuilder.BendTable(r.Flats), x => x.Contains("180°", StringComparison.Ordinal) && x.Contains("BD —", StringComparison.Ordinal));
     }
 
     [OcctFact]
@@ -155,6 +190,23 @@ public sealed class SheetMetalTests
         string near = b.Sketch(d => d.Circle(35, 15, 1));
         b.Add(FeatureKinds.Extrude, ("sketch", near), ("op", "cut"), ("end", "throughAll"));
         Assert.Contains(b.Ok().Flats[0].Issues, x => x.Contains("2T + R", StringComparison.Ordinal));
+    }
+
+    [OcctFact]
+    public void A_hole_in_the_flange_near_the_bend_is_measured_in_the_flange_frame()
+    {
+        // El marco del ala (0..30 × 0..23) se solapa con el de la base (0..38 × 0..30): el agujero se lleva al desarrollo con el del ala.
+        var b = Plate(38, 30);
+        var r0 = b.Ok();
+        string fl = b.Add(FeatureKinds.EdgeFlange, ("length", "25"));
+        b.Refs(fl, "edges", Edge(b, r0, "P1", 1));
+        string s = b.Sketch(d => d.Circle(15, 1.2, 0.5), new TopoRef { Feature = fl, Role = "sheet-panel", Entity = "F1" });
+        b.Add(FeatureKinds.Extrude, ("sketch", s), ("op", "cut"), ("distance", "T"), ("reverse", "true"));
+        var flat = Assert.Single(b.Ok().Flats);
+        double ba = Math.PI / 2 * 1.44;
+        // En el desarrollo, el centro cae a 38 + BA + 1,2 del borde izquierdo.
+        Assert.Single(flat.Drawing.Circles, c => Math.Abs(c.X - (38 + ba + 1.2)) < 1e-6 && Math.Abs(c.R - 0.5) < 1e-6);
+        Assert.Contains(flat.Issues, x => x.Contains("2T + R", StringComparison.Ordinal));
     }
 
     [OcctFact]

@@ -24,7 +24,8 @@ public static class SheetFlats
             var regions = state.Regions.Where(r => r.Piece == piece.Key).ToList();
             if (regions.Count == 0) continue;
             var d = new Drawing2D();
-            var holes = new List<IReadOnlyList<Vertex>>();
+            var holes = new List<(SheetRegion Region, IReadOnlyList<Vertex> Loop)>();
+            var edgeCuts = new List<string>();
             double t = regions[0].Thickness;
             if (piece.Outline is null)
             {
@@ -37,13 +38,14 @@ public static class SheetFlats
                 Add(d, r, outer);
                 foreach (var l in loops.Where(l => !ReferenceEquals(l, outer)))
                 {
-                    holes.Add(l);
+                    holes.Add((r, l));
                     Add(d, r, l);
                 }
             }
             else
             {
                 d.Polylines.Add(new Polyline(Layer.Cut, piece.Outline, true));
+                var open = new List<string>();
                 foreach (var r in regions)
                 {
                     var outline = Geometry2D.Flatten(new Polyline(Layer.Cut, r.Outline, true));
@@ -51,12 +53,20 @@ public static class SheetFlats
                     {
                         var flat = Geometry2D.Flatten(new Polyline(Layer.Cut, l, true));
                         // Solo lo que queda dentro de la lámina (con un margen): el contorno exterior y los cortes de otras bridas no.
-                        if (!flat.All(p => Geometry2D.Contains(outline, p) && MinDistance(outline, p) > 1e-3)) continue;
+                        if (!flat.All(p => Geometry2D.Contains(outline, p) && MinDistance(outline, p) > 1e-3))
+                        {
+                            // Un lazo que sale al borde con esquinas dentro de la lámina es el borde recortado (una muesca, un chaflán): el
+                            // contorno del desarrollo es el analítico y no lo recoge, así que bloquea en vez de cortar otra pieza.
+                            if (flat.Any(p => Geometry2D.Contains(outline, p) && MinDistance(outline, p) > 1e-3)) open.Add(r.Key);
+                            continue;
+                        }
                         if (Hinged(state, r, l).Count == 0) continue;
-                        holes.Add(l);
+                        holes.Add((r, l));
                         Add(d, r, l);
                     }
                 }
+                foreach (string key in open.Distinct(StringComparer.Ordinal))
+                    edgeCuts.Add($"«{piece.Name}»: un corte llega al borde de la lámina {key} (muesca o chaflán) y el desarrollo no lo recoge: hágalo con agujeros cerrados o en el boceto de la brida base.");
             }
             foreach (var r in regions)
                 foreach (var h in state.Hinges.Where(h => h.Region == r.Key))
@@ -65,22 +75,19 @@ public static class SheetFlats
             var bends = state.Bends.Where(b => b.Piece == piece.Key).ToList();
             foreach (var b in bends) d.Polylines.Add(new Polyline(Layer.Fold, [new Vertex(b.A.X, b.A.Y), new Vertex(b.B.X, b.B.Y)], false));
             d.Texts.AddRange(piece.Labels);
-            flats.Add(new SheetFlat(piece.Name, d, bends, t) { Issues = Issues(piece, regions, holes, bends) });
+            flats.Add(new SheetFlat(piece.Name, d, bends, t) { Issues = [.. edgeCuts, .. Issues(piece, holes, bends)] });
         }
         return flats;
     }
 
     /// <summary>Agujeros a menos de 2T + R del borde de la zona de doblez (diseno-cad.md §5.2): se deforman al doblar.</summary>
-    private static List<string> Issues(SheetPiece piece, List<SheetRegion> regions, List<IReadOnlyList<Vertex>> holes, List<SheetBend> bends)
+    private static List<string> Issues(SheetPiece piece, List<(SheetRegion Region, IReadOnlyList<Vertex> Loop)> holes, List<SheetBend> bends)
     {
         var issues = new List<string>();
-        var r0 = regions[0];
-        foreach (var h in holes)
+        foreach (var (owner, h) in holes)
         {
-            var flat = Geometry2D.Flatten(new Polyline(Layer.Cut, h, true));
-            // Los agujeros vienen en el marco de su lámina: al desarrollo con la de la primera que lo contiene (todas comparten el desarrollo).
-            var owner = regions.FirstOrDefault(r => Geometry2D.Contains(Geometry2D.Flatten(new Polyline(Layer.Cut, r.Outline, true)), flat[0])) ?? r0;
-            var pts = flat.Select(owner.ToFlat).ToList();
+            // Cada agujero viene en el marco de la lámina en que se encontró: al desarrollo con esa (los marcos de dos láminas se solapan).
+            var pts = Geometry2D.Flatten(new Polyline(Layer.Cut, h, true)).Select(owner.ToFlat).ToList();
             foreach (var b in bends)
             {
                 double dist = pts.Min(p => SheetGeometry.Distance(p, b.A, b.B)) - b.Allowance / 2, min = 2 * b.Thickness + b.Radius;

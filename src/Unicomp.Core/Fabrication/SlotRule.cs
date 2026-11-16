@@ -28,7 +28,8 @@ public static class SlotRule
             // Un agujero: dentro de otro contorno.
             if (!flat.Where((_, k) => k != i).Any(o => Geometry2D.Contains(o, flat[i][0]))) continue;
             Pt a = v[1].P - v[0].P, b = v[2].P - v[1].P;
-            if (Math.Abs(Pt.Dot(a.Unit, b.Unit)) > 1e-3) continue;
+            // Rectángulo: los cuatro ángulos rectos (un trapecio con uno solo no es una ranura).
+            if (Enumerable.Range(0, 4).Any(k => Math.Abs(Pt.Dot((v[(k + 1) % 4].P - v[k].P).Unit, (v[(k + 2) % 4].P - v[(k + 1) % 4].P).Unit)) > 1e-3)) continue;
             double w = Math.Min(a.Length, b.Length), l = Math.Max(a.Length, b.Length);
             if (w < 0.5 * thickness || w > 1.5 * thickness || l < 1.5 * w) continue;
             var c = new Pt(v.Average(x => x.X), v.Average(x => x.Y));

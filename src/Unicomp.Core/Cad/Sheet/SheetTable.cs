@@ -54,7 +54,10 @@ public sealed class SheetTable
     public double? MinRadius(string? materialId, double thickness)
     {
         if (Find(materialId) is not { MinRadius.Count: > 0 } m) return null;
-        return (m.MinRadius.FirstOrDefault(r => thickness <= r.MaxThickness + 1e-9) ?? m.MinRadius[^1]).Radius;
+        if (m.MinRadius.FirstOrDefault(r => thickness <= r.MaxThickness + 1e-9) is { } row) return row.Radius;
+        // Más grueso que la tabla: el mismo R/T que su último escalón (no el radio de una chapa más fina, que se agrietaría).
+        var last = m.MinRadius[^1];
+        return last.Radius * thickness / last.MaxThickness;
     }
 
     public static SheetTable Parse(string json)

@@ -167,6 +167,27 @@ public sealed class SheetBoxTests
     }
 
     [OcctFact]
+    public void The_same_mdf_in_another_thickness_rebuilds_from_the_cache_in_chain()
+    {
+        // Mismo material y otra T: la caché no puede devolver la caja de 3 mm (nadie escribe «T» en la operación).
+        var b = new PartBuilder { Context = new PartContext([], 3) { MaterialId = "mdf" } };
+        b.Add(FeatureKinds.Box, ("length", "120"), ("width", "80"), ("height", "50"), ("measure", "inner"));
+        Assert.Equal(126, Kernel.Occt.Bounds(b.Ok().Body!.Shape).Size.X, 6);
+        b.Context = new PartContext([], 4) { MaterialId = "mdf" };
+        var r = b.Ok();
+        Assert.True(r.Rebuilt > 0);
+        Assert.Equal(128, Kernel.Occt.Bounds(r.Body!.Shape).Size.X, 6);
+    }
+
+    [OcctFact]
+    public void A_box_too_low_for_three_fingers_says_its_corners_are_butt_joints()
+    {
+        var b = new PartBuilder { Context = new PartContext([], 3) };
+        string box = b.Add(FeatureKinds.Box, ("length", "60"), ("width", "40"), ("height", "8"), ("bottom", "none"));
+        Assert.Contains(b.Ok().Of(box)!.Notes, x => x.Contains("a tope, sin dedos", StringComparison.Ordinal));
+    }
+
+    [OcctFact]
     public void Living_hinge_cuts_go_to_the_flat_as_single_lines_with_its_radius()
     {
         var b = new PartBuilder { Context = new PartContext([], 3) { Kerf = 0.15 } };

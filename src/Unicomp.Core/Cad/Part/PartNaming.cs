@@ -65,7 +65,7 @@ public sealed partial class PartRegenerator
         public double Angle(string name, string? fallback = null)
         {
             var q = Eval(name, fallback);
-            if (q.Length != 0 || q.Angle is not (0 or 1)) throw new FeatureException($"«{name}» tiene que ser un ángulo.");
+            if (q.Length != 0 || q.Angle is not (0 or 1) || !double.IsFinite(q.Value)) throw new FeatureException($"«{name}» tiene que ser un ángulo.");
             return q.Value;
         }
 
@@ -80,7 +80,7 @@ public sealed partial class PartRegenerator
         public int Count(string name, string fallback)
         {
             var q = Eval(name, fallback);
-            if (!q.IsPure || q.Value < 1 || q.Value > 10000 || Math.Abs(q.Value - Math.Round(q.Value)) > 1e-9) throw new FeatureException($"«{name}» tiene que ser un número entero de 1 a 10000.");
+            if (!q.IsPure || !double.IsFinite(q.Value) || q.Value < 1 || q.Value > 10000 || Math.Abs(q.Value - Math.Round(q.Value)) > 1e-9) throw new FeatureException($"«{name}» tiene que ser un número entero de 1 a 10000.");
             return (int)Math.Round(q.Value);
         }
 

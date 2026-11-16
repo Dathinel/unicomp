@@ -448,9 +448,10 @@ public static class DrawingBuilder
             }
         }
         if (part.Kind == PartKind.Modeled && ctx.Modeled?.Invoke(part) is { } r)
+        {
             notes.AddRange(r.Features.SelectMany(f => f.Notes).Distinct(StringComparer.Ordinal));
-        if (part.Kind == PartKind.Modeled && ctx.Modeled?.Invoke(part) is { } sheet3 && sheet3.Flats.Any(f => f.Bends.Count > 0))
-            notes.AddRange(BendTable(sheet3.Flats));
+            notes.AddRange(BendTable(r.Flats));
+        }
         if (part.Tolerance is { Length: > 0 } own) notes.Add($"Tolerancia propia de la pieza: {own}.");
         if (sheet.Notes.Length > 0) notes.AddRange(sheet.Notes.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
         notes.Add("Formato ISO 5457 y cajetín ISO 7200 (equivalentes a NTC 1687 y NTC 1914); acotado ISO 129-1 (NTC 1960).");
@@ -466,7 +467,7 @@ public static class DrawingBuilder
             yield return string.Create(Es, $"Desarrollo de {f.Name}: {max.X - min.X:0.##} × {max.Y - min.Y:0.##} mm en chapa de {f.Thickness:0.##} mm; BA = θ·(R + K·T). Tabla de dobleces:");
             int n = 0;
             foreach (var b in f.Bends)
-                yield return string.Create(Es, $"  D{++n}: {(b.Angle >= 0 ? "arriba" : "abajo")} {Math.Abs(b.Angle):0.#}°, R {b.Radius:0.##} mm, K {b.K:0.###}, BA {b.Allowance:0.###} mm, BD {b.Deduction:0.###} mm, línea de ({b.A.X - min.X:0.##}; {b.A.Y - min.Y:0.##}) a ({b.B.X - min.X:0.##}; {b.B.Y - min.Y:0.##}).");
+                yield return string.Create(Es, $"  D{++n}: {(b.Angle >= 0 ? "arriba" : "abajo")} {Math.Abs(b.Angle):0.#}°, R {b.Radius:0.##} mm, K {b.K:0.###}, BA {b.Allowance:0.###} mm, BD {(double.IsFinite(b.Deduction) ? b.Deduction.ToString("0.###", Es) + " mm" : "—")}, línea de ({b.A.X - min.X:0.##}; {b.A.Y - min.Y:0.##}) a ({b.B.X - min.X:0.##}; {b.B.Y - min.Y:0.##}).");
         }
     }
 

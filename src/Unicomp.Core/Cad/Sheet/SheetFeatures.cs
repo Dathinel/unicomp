@@ -73,8 +73,9 @@ public sealed partial class PartRegenerator
         // Regla Slot (diseno-mecanica.md §5.1): ranura − espesor de la pestaña en [0, 0,2] mm.
         if (slots.FirstOrDefault(s => s.Play < -1e-9 || s.Play > 0.2 + 1e-9) is { } bad)
             c.Warning = string.Create(Es, $"La holgura de encaje de {bad.Play:0.###} mm sale de la regla Slot (0 a 0,2 mm): ajuste «holgura».");
-        double fh = BoxFingerHeight(spec);
+        var (fh, corners) = BoxFingerHeight(spec);
         c.Notes.Add(string.Create(Es, $"Caja de {(spec.Inner ? "interior" : "exterior")} {spec.L:0.##} × {spec.W:0.##} × {spec.H:0.##} mm en lámina de {t:0.##} mm: {panels.Count} láminas, dedos de {fh:0.##} mm ({fh / t:0.#} T){(slots.Count > 0 ? $", {slots.Count} ranuras de {t + spec.Clearance:0.##} mm" : "")}."));
+        if (corners == 1) c.Notes.Add("Las esquinas quedan a tope, sin dedos: la caja es muy baja para tres (ponga más alto o menos espesor).");
         if (fh < 2 * t - 1e-9 || fh > 3 * t + 1e-9) c.Notes.Add(string.Create(Es, $"Los dedos de las esquinas miden {fh / t:0.#} T: lo recomendable es de 2 a 3 T."));
 
         var all = c.Body is { } on ? [on, .. shapes] : shapes;
@@ -82,10 +83,11 @@ public sealed partial class PartRegenerator
         return c.Done(Compound(c, all));
     }
 
-    private static double BoxFingerHeight(BoxSpec s)
+    private static (double Height, int Count) BoxFingerHeight(BoxSpec s)
     {
         double h = s.Inner ? s.H + (s.Bottom == BoxBottom.Fingers ? s.T : 0) + (s.Top == BoxTop.Fingers ? s.T : 0) : s.H;
-        return h / (s.Fingers > 0 ? s.Fingers : BoxGenerator.OddCount(h, s.FingerTarget, s.T));
+        int n = s.Fingers > 0 ? s.Fingers : BoxGenerator.OddCount(h, s.FingerTarget, s.T);
+        return (h / n, n);
     }
 
     /// <summary>T: el parámetro «thickness» o el espesor nominal del material de la instancia.</summary>
@@ -181,6 +183,7 @@ public sealed partial class PartRegenerator
         double lc = c.Positive("cutLength", "20"), gap = c.Positive("gap", "3"), pitch = c.Positive("pitch", "2");
         double w = c.F.Param("slotWidth") is { Length: > 0 } ? c.Positive("slotWidth") : Math.Max(c.Context?.Kerf ?? 0.15, 0.05);
         if (w >= pitch) throw new FeatureException("El paso entre filas tiene que ser mayor que el ancho del corte.");
+        if (lc <= gap) throw new FeatureException("El corte tiene que ser más largo que el puente: si no, las lamas no se tuercen.");
         if (lc + 2 * gap > span) throw new FeatureException("Los cortes no caben en la región: acórtelos o agrande la región.");
 
         Pt At(double s, double y) => ax * s + ay * y;
@@ -211,7 +214,7 @@ public sealed partial class PartRegenerator
         var tool = c.Prism(profile, edges, entities, Vec.Scale(sheetRegion.Frame.Normal, t + 0.02), "hinge");
 
         // Radio mínimo: cada lama (paso − corte de ancho, T de canto) se tuerce entre dos puentes; γ = b·Δφ/ℓ con Δφ = paso/R.
-        double lamella = pitch - w, free = (lc - gap) / 2, strain = c.Number("strain", "0.015");
+        double lamella = pitch - w, free = (lc - gap) / 2, strain = c.Positive("strain", "0.015");
         double rMin = Math.Min(lamella, t) * pitch / (free * strain), maxAngle = depth / rMin * 180 / Math.PI;
         int rows = cuts.Select(x => Math.Round(Pt.Dot(x.A, ay), 6)).Distinct().Count();
         c.Notes.Add(string.Create(Es, $"Bisagra viva: {rows} filas cada {pitch:0.##} mm, cortes de {lc:0.##} mm con puentes de {gap:0.##} mm; radio mínimo estimado {rMin:0.#} mm (lamas de {lamella:0.##} mm torcidas en {free:0.#} mm con γ {strain * 100:0.#} %), hasta {Math.Min(maxAngle, 360):0}° en esta región (verificar con un ensayo, diseno-mecanica.md §5.4)."));
@@ -367,8 +370,9 @@ public sealed partial class PartRegenerator
             double length = c.Positive("length", hem ? "6" : "20");
             double straight = hem ? length - rad - t : c.Option("lengthRef", "outer") switch
             {
-                "outer" => length - (rad + t) * (angle <= 90 ? Math.Tan(half) : 1),
-                "inner" => length - rad * (angle <= 90 ? Math.Tan(half) : 1),
+                // Arista viva (virtual sharp): el retroceso es (R + T)·tan(θ/2) por fuera y R·tan(θ/2) por dentro, a cualquier ángulo.
+                "outer" => length - (rad + t) * Math.Tan(half),
+                "inner" => length - rad * Math.Tan(half),
                 "tangent" => length,
                 var o => throw new FeatureException($"«{o}» no es una referencia del largo (outer, inner, tangent)."),
             };

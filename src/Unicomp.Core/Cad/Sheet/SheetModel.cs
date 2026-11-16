@@ -34,8 +34,8 @@ public sealed record SheetBend(string Key, string Piece, Pt A, Pt B, double Angl
 {
     public double Allowance => Math.Abs(Angle) * Math.PI / 180 * (Radius + K * Thickness);
 
-    /// <summary>Lo que el doblez acorta respecto a las cotas exteriores en arista viva: BD = 2·(R + T)·tan(θ/2) − BA.</summary>
-    public double Deduction => 2 * (Radius + Thickness) * Math.Tan(Math.Abs(Angle) * Math.PI / 360) - Allowance;
+    /// <summary>Lo que el doblez acorta respecto a las cotas exteriores en arista viva: BD = 2·(R + T)·tan(θ/2) − BA (NaN en un dobladillo de 180°: no hay arista viva).</summary>
+    public double Deduction => Math.Abs(Angle) >= 180 - 1e-9 ? double.NaN : 2 * (Radius + Thickness) * Math.Tan(Math.Abs(Angle) * Math.PI / 360) - Allowance;
 }
 
 /// <summary>Una pieza que se corta de una lámina: su nombre y, en una de chapa, el contorno del desarrollo (null: sale del 3D por sección).</summary>
