@@ -26,6 +26,8 @@ public sealed record Material(string Id, string Name, MaterialKind Kind, double 
     public double? MaxLoadedTemperature { get; init; }
     /// <summary>Confianza de MaxLoadedTemperature si no es la del material (la temperatura de PETG y ABS sale de la HDT con margen: aprox).</summary>
     public Confidence? MaxLoadedTemperatureConfidence { get; init; }
+    /// <summary>Coeficiente de Poisson para los elementos finitos (§5.2); null: el típico de su clase (<c>FemMaterial.Poisson</c>).</summary>
+    public double? Poisson { get; init; }
 }
 
 public sealed record MaterialLibrary(int Version, IReadOnlyList<Material> Materials)

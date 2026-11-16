@@ -145,6 +145,8 @@ public sealed class MechanicsModel
     public List<string> FlexibleGroups { get; set; } = [];
     /// <summary>Estudios de movimiento (diseno-cad.md §4.6): motores sobre ejes, conducidos o no por un sensor del circuito.</summary>
     public List<MotionStudy> MotionStudies { get; set; } = [];
+    /// <summary>Estudios de elementos finitos (diseno-mecanica.md §5.2, ronda M4): apoyos y cargas sobre caras de una pieza.</summary>
+    public List<FemStudy> FemStudies { get; set; } = [];
     /// <summary>Pasos de la vista explosionada (diseno-cad.md §4.5); los lee el plano de conjunto (M3.6) con <c>ExplodedView</c>.</summary>
     public List<ExplodeStep> Explode { get; set; } = [];
     /// <summary>Lo que quema el láser (mm): los contornos se compensan con Kerf/2 al exportar (§6).</summary>
@@ -260,6 +262,8 @@ public sealed class MechanicsModel
         ("mechanics.mates", Mates), ("mechanics.flexibleGroups", FlexibleGroups), ("mechanics.motionStudies", MotionStudies), ("mechanics.explode", Explode),
         .. (Explode ?? []).Where(s => s is not null).SelectMany(s => new (string, object?)[] { ("mechanics.explode.id", s.Id), ("mechanics.explode.parts", s.Parts), ("mechanics.explode.name", s.Name) }),
         .. (MotionStudies ?? []).Where(s => s is not null).SelectMany(StudyLists),
+        ("mechanics.femStudies", FemStudies),
+        .. (FemStudies ?? []).Where(s => s is not null).SelectMany(FemLists),
         .. (Mates ?? []).Where(m => m is not null).SelectMany(MateLists),
         ("mechanics.variables", Variables), ("mechanics.printer", Printer), ("mechanics.partDefinitions", PartDefinitions),
         ("mechanics.sheets", Sheets),
@@ -296,6 +300,21 @@ public sealed class MechanicsModel
             foreach (var item in RefLists("mechanics.motionStudies.plot.a", plot.A)) yield return item;
             foreach (var item in RefLists("mechanics.motionStudies.plot.b", plot.B)) yield return item;
             yield return ("mechanics.motionStudies.plot.name", plot.Name);
+        }
+    }
+
+    private static IEnumerable<(string Name, object? Value)> FemLists(FemStudy s)
+    {
+        yield return ("mechanics.femStudies.id", s.Id);
+        yield return ("mechanics.femStudies.name", s.Name);
+        yield return ("mechanics.femStudies.partId", s.PartId);
+        yield return ("mechanics.femStudies.conditions", s.Conditions);
+        foreach (var c in s.Conditions ?? [])
+        {
+            if (c is null) continue;
+            yield return ("mechanics.femStudies.conditions.id", c.Id);
+            yield return ("mechanics.femStudies.conditions.face", c.Face);
+            foreach (var item in RefLists("mechanics.femStudies.conditions.face", c.Face)) yield return item;
         }
     }
 
