@@ -25,7 +25,7 @@ extern "C" {
 #endif
 
 /* Versión de esta API; sube al cambiar cualquier firma. */
-#define UO_API_VERSION 2
+#define UO_API_VERSION 3
 
 enum uo_status
 {
@@ -155,6 +155,16 @@ UO_API int uo_brep_save(int64_t shape, int64_t* blob, int* size);
 UO_API int uo_blob_read(int64_t blob, unsigned char* buffer);
 UO_API void uo_blob_free(int64_t blob);
 UO_API int uo_brep_load(const unsigned char* data, int size, int64_t* result);
+
+/* ---- API 3: planos (ronda M3, diseno-mecanica.md §7.2) ---- */
+
+/* Vista con líneas ocultas exactas (HLRBRep_Algo). El observador mira en la dirección (dx, dy, dz); (xx, xy, xz) es el eje x
+   del papel (se ortogonaliza). blob recibe `count` doubles, uo_blob_read los copia (8·count bytes) y uo_blob_free los suelta.
+   Cada tramo es [visible, tipo, n, n valores] en mm del papel (x a la derecha, y arriba):
+   tipo 0 recta x1 y1 x2 y2; 1 arco antihorario cx cy r a0 a1 (rad, a1 > a0; circunferencia si a1 − a0 = 2π);
+   2 curva aplanada con flecha ≤ deflection, x y por punto. Salen las aristas vivas y los contornos aparentes;
+   las aristas tangentes (de redondeos) no, como en ISO 128-30. */
+UO_API int uo_hlr(int64_t shape, double dx, double dy, double dz, double xx, double xy, double xz, double deflection, int64_t* blob, int* count);
 
 /* Solo para las pruebas de contención: provoca un acceso indebido dentro de la DLL. */
 UO_API int uo_debug_crash(void);

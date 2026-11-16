@@ -57,6 +57,14 @@ public enum BooleanOp { Fuse = 0, Cut = 1, Common = 2 }
 
 public enum StepSchema { Ap214 = 0, Ap242 = 1 }
 
+public enum HlrSegmentKind { Line = 0, Arc = 1, Polyline = 2 }
+
+/// <summary>
+/// Un tramo de una vista con líneas ocultas, en mm del papel (x a la derecha, y arriba): una recta (x1 y1 x2 y2), un arco antihorario
+/// (cx cy r a0 a1, en radianes; una circunferencia si barre 2π) o una curva aplanada (x y por punto).
+/// </summary>
+public sealed record HlrSegment(bool Visible, HlrSegmentKind Kind, double[] Values);
+
 /// <summary>Punto o vector en milímetros.</summary>
 public readonly record struct Point3d(double X, double Y, double Z);
 
@@ -156,6 +164,14 @@ public interface ISolidKernel
     AreaProperties AreaProperties(Solid faces);
     /// <summary>Distancia mínima entre dos subformas (índice 0: la forma entera) y los puntos donde se da.</summary>
     (double Distance, Point3d A, Point3d B) Distance(Solid a, SubshapeKind kindA, int indexA, Solid b, SubshapeKind kindB, int indexB);
+
+    // --- API 3 (ronda M3): planos ---
+
+    /// <summary>
+    /// Vista exacta con líneas ocultas (HLRBRep): el observador mira en <paramref name="viewDirection"/> y <paramref name="paperX"/> es el eje
+    /// x del papel. Salen las aristas vivas y los contornos aparentes, visibles y ocultos, con los arcos y las circunferencias como tales.
+    /// </summary>
+    IReadOnlyList<HlrSegment> HiddenLines(Solid shape, Point3d viewDirection, Point3d paperX, double deflection = 0.01);
 
     /// <summary>La forma en el formato BRep de OCCT, para la caché del .unicomp.</summary>
     byte[] SaveBrep(Solid shape);

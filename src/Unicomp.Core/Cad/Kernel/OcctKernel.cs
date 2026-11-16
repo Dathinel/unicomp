@@ -6,7 +6,7 @@ namespace Unicomp.Core.Cad.Kernel;
 public sealed class OcctKernel : ISolidKernel
 {
     /// <summary>La versión de native\unicomp_occt\unicomp_occt.h con la que casa este código.</summary>
-    internal const int ExpectedApiVersion = 2;
+    internal const int ExpectedApiVersion = 3;
 
     private OcctKernel(string version) => Version = version;
 
@@ -298,6 +298,29 @@ public sealed class OcctKernel : ISolidKernel
         Span<double> v = stackalloc double[7];
         Check(OcctNative.Distance(a, (int)kindA, indexA, b, (int)kindB, indexB, v), "No se pudo medir la distancia");
         return (v[0], new Point3d(v[1], v[2], v[3]), new Point3d(v[4], v[5], v[6]));
+    }
+
+    public IReadOnlyList<HlrSegment> HiddenLines(Solid shape, Point3d viewDirection, Point3d paperX, double deflection = 0.01)
+    {
+        Check(OcctNative.Hlr(shape, viewDirection.X, viewDirection.Y, viewDirection.Z, paperX.X, paperX.Y, paperX.Z, deflection, out nint blob, out int count), "No se pudo proyectar la vista");
+        double[] data = new double[count];
+        try
+        {
+            Check(OcctNative.BlobRead(blob, System.Runtime.InteropServices.MemoryMarshal.AsBytes(data.AsSpan())), "No se pudo proyectar la vista");
+        }
+        finally
+        {
+            OcctNative.BlobFree(blob);
+        }
+
+        var segments = new List<HlrSegment>();
+        for (int i = 0; i + 3 <= data.Length;)
+        {
+            int n = (int)data[i + 2];
+            segments.Add(new HlrSegment(data[i] != 0, (HlrSegmentKind)(int)data[i + 1], data.AsSpan(i + 3, n).ToArray()));
+            i += 3 + n;
+        }
+        return segments;
     }
 
     public byte[] SaveBrep(Solid shape)

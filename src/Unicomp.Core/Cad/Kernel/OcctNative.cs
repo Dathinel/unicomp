@@ -74,5 +74,8 @@ internal static partial class OcctNative
     [LibraryImport(Lib, EntryPoint = "uo_blob_free")] internal static partial void BlobFree(nint blob);
     [LibraryImport(Lib, EntryPoint = "uo_brep_load")] internal static partial int BrepLoad(ReadOnlySpan<byte> data, int size, out Solid result);
 
+    // API 3 (ronda M3): vistas con líneas ocultas para los planos.
+    [LibraryImport(Lib, EntryPoint = "uo_hlr")] internal static partial int Hlr(Solid shape, double dx, double dy, double dz, double xx, double xy, double xz, double deflection, out nint blob, out int count);
+
     [LibraryImport(Lib, EntryPoint = "uo_debug_crash")] internal static partial int DebugCrash();
 }
