@@ -242,7 +242,13 @@ public sealed partial class PartRegenerator
             double length = through ? depth : c.F.Param("threadDepth") is { Length: > 0 } ? c.Positive("threadDepth") : Math.Max(spec.Pitch, depth - 1.5 * spec.Pitch);
             if (length > depth + 1e-9) throw new FeatureException("La rosca es más profunda que el agujero.");
             double clearance = c.F.Param("clearance") is { Length: > 0 } ? c.Length("clearance") : 0;
-            if (clearance < 0 || clearance > spec.Pitch / 4) throw new FeatureException("La holgura radial de la rosca tiene que estar entre 0 y P/4.");
+            if (clearance < 0) throw new FeatureException("La holgura radial de la rosca no puede ser negativa.");
+            // La de la impresora (0,25) pasa de P/4 en las roscas finas (M3: 0,125): se queda en P/4 y se dice; la imprimibilidad ya avisa por debajo de M6.
+            if (clearance > spec.Pitch / 4)
+            {
+                c.Notes.Add($"Holgura de rosca {BuildContext.Mm(clearance)} limitada a P/4 = {BuildContext.Mm(spec.Pitch / 4)}");
+                clearance = spec.Pitch / 4;
+            }
             if (clearance > 0) c.Notes.Add($"Rosca impresa: holgura radial {BuildContext.Mm(clearance)}");
             var grooves = points.Select(p => ThreadGroove(c, frame.At(p.X, p.Y), dir, frame.XDir, spec.D, spec.Pitch, internalThread: true, 0, length,
                 overshootStart: true, overshootEnd: through, leftHanded: c.Flag("leftHand"), clearance: clearance, entity: p.Entity)).ToList();

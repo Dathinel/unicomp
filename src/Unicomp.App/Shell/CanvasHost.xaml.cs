@@ -38,7 +38,7 @@ internal sealed partial class CanvasHost : UserControl, IEditorView
             var scene = (panel?.Scene() ?? []).Concat(ModeledItems()).ToList();
             // El mapa de voladizos (C7) sustituye la malla de la pieza elegida; sin el tinte de elegida, que cambiaría sus colores.
             bool map = Mechanics.ShowOverhangs && selected is not null && panel?.Printing(selected) is not null;
-            if (map) scene = [.. scene.Select(i => i.PartId == selected ? i with { Mesh = panel!.Printing(selected!)!.Map } : i)];
+            if (map) scene = [.. scene.Select(i => i.PartId == selected ? i with { Mesh = panel!.Printing(selected!)!.Map, Status = Core.Mechanics.CheckStatus.Pass } : i)];
             var origin = panel?.Origin ?? panel?.Model;
             bool frame = _mechanicsFramed is null || !ReferenceEquals(_mechanicsFramed, origin);
             _baseScene = scene;

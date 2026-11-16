@@ -36,10 +36,13 @@ internal sealed partial class MainWindow
         if (panelInfo.Orientation.CurrentIsBest || !verdict.StartsWith("Mejor «", StringComparison.Ordinal) || !view.PrintVerdictText.Contains(verdict, StringComparison.Ordinal))
             throw new InvalidDataException($"Autoprueba: el panel impreso de pie no explica en la interfaz otra orientación: «{view.PrintVerdictText}».");
 
+        // El mapa, en el nodo (puentes en azul y voladizos cortos en ámbar).
+        view.Select(node);
+        await view.Ready;
         view.SetOverhangs(true);
         await Task.Delay(300);
-        var item = Canvas.Assembly.MechanicsItems?.FirstOrDefault(i => i.PartId == panelPart);
-        if (item is null || !ReferenceEquals(item.Mesh, panelInfo.Map)) throw new InvalidDataException("Autoprueba: el mapa de voladizos no se pintó en el 3D.");
+        var item = Canvas.Assembly.MechanicsItems?.FirstOrDefault(i => i.PartId == node);
+        if (item is null || !ReferenceEquals(item.Mesh, nodeInfo.Map)) throw new InvalidDataException("Autoprueba: el mapa de voladizos no se pintó en el 3D.");
         var camera = Services.Capture.CaptureCamera.Perspective(Views.Mechanics.Logic.MechanicsPanel.Bounds([item]), 1920f / 1080f, 35, 25);
         File.WriteAllBytes(Path.Combine(dist, "autoprueba-impresion-3d.png"), await PngImage.EncodeAsync(Canvas.Assembly.RenderScene(1920, 1080, camera), 1920, 1080));
         view.SetOverhangs(false);
@@ -68,6 +71,6 @@ internal sealed partial class MainWindow
         Invoke("view.assembly");
         Refresh();
         return string.Create(SpanishNumbers.Culture,
-            $"impresion: el nodo F3 de las monedas da la orientación de Daniel; vas_panel_a dice «{verdict[..Math.Min(80, verdict.Length)]}…»; mapa de voladizos pintado; probeta regenerada ({mesh.TriangleCount} triángulos, {couponInfo.Report.Issues.Count} avisos, {view.Panel.Bom().Single(l => l.Name == CalibrationCoupon.Name).MassGrams:0.#} g en la lista, 1 tanda); capturas autoprueba-impresion.png {w}x{h} y autoprueba-impresion-3d.png\n");
+            $"impresion: el nodo F3 de las monedas da la orientación de Daniel (su mapa de voladizos pintado); vas_panel_a dice «{verdict[..Math.Min(80, verdict.Length)]}…»; probeta regenerada ({mesh.TriangleCount} triángulos, {couponInfo.Report.Issues.Count} avisos, {view.Panel.Bom().Single(l => l.Name == CalibrationCoupon.Name).MassGrams:0.#} g en la lista, 1 tanda); capturas autoprueba-impresion.png {w}x{h} y autoprueba-impresion-3d.png\n");
     }
 }

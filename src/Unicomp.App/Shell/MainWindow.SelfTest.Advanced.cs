@@ -184,7 +184,8 @@ internal sealed partial class MainWindow
         string holes = Draw(new TopoRef { Feature = outer, Role = "cap-end" }, () => { Invoke("sketch.point"); sketch.Click(40, 30, noInference: true); });
         Invoke("part.hole");
         string hole = part.Selected!;
-        part.Update(hole, f => f.With("size", "M3").With("type", "tapped").With("thread", "modeled").With("end", "blind").With("depth", "2"));
+        // Sin holgura de impresión (C7 la pone en las piezas impresas): se mide el surco ISO tal cual.
+        part.Update(hole, f => f.With("size", "M3").With("type", "tapped").With("thread", "modeled").With("end", "blind").With("depth", "2").With("clearance", "0"));
         r = await Settled("el M3 roscado modelado");
         Need(r.Of(hole)!.Notes.Any(n => n.Contains("M3×0,5 modelada", StringComparison.Ordinal)) && r.Body!.Names.Any(n => n.Feature == hole && n.Role == "thread"), "el asistente no cortó la rosca modelada");
         double threaded = Vol(r);

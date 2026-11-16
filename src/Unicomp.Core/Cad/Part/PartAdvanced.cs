@@ -328,7 +328,12 @@ public sealed partial class PartRegenerator
         bool freeStart = offset < 1e-6 && Free(t0 - Math.Sign(t1 - t0) * 0.01);
         bool freeEnd = offset + length > full - 1e-6 && Free(t1 + Math.Sign(t1 - t0) * 0.01);
         double clearance = c.F.Param("clearance") is { Length: > 0 } ? c.Length("clearance") : 0;
-        if (clearance < 0 || clearance > pitch / 4) throw new FeatureException("La holgura radial tiene que estar entre 0 y P/4.");
+        if (clearance < 0) throw new FeatureException("La holgura radial no puede ser negativa.");
+        if (clearance > pitch / 4)
+        {
+            c.Notes.Add($"Holgura de rosca {BuildContext.Mm(clearance)} limitada a P/4 = {BuildContext.Mm(pitch / 4)}");
+            clearance = pitch / 4;
+        }
 
         var groove = ThreadGroove(c, start, dir, radial, d, pitch, internalThread, offset, length, freeStart, freeEnd, left, clearance, "");
         c.Notes.Add($"Rosca {HoleTable.ThreadDesignation(size, pitch)} {kind}{hand} modelada, {BuildContext.Mm(length)} (perfil ISO 68-1{(clearance > 0 ? ", holgura radial " + BuildContext.Mm(clearance) : "")})");

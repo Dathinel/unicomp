@@ -96,6 +96,21 @@ public class PrintingCadTests(Xunit.Abstractions.ITestOutputHelper output)
     }
 
     [OcctFact]
+    public void A_printed_M3_thread_keeps_the_printer_clearance_within_a_quarter_pitch()
+    {
+        // La holgura de rosca de partida (0,25) pasa de P/4 = 0,125 en M3: se limita y se dice, no queda en rojo.
+        var b = new PartBuilder { Context = new PartContext([], Printer: new PrinterSettings()) };
+        string s = b.Sketch(d => d.Rect(0, 0, 10, 10));
+        b.Extrude(s, 6);
+        string top = b.Add(FeatureKinds.Plane, ("mode", "offset"), ("distance", "6"));
+        b.Refs(top, "plane", TopoRef.Origin("xy"));
+        string centre = b.Sketch(d => d.Point(5, 5), TopoRef.OfFeature(top, "plane"));
+        b.Add(FeatureKinds.Hole, ("sketch", centre), ("size", "M3"), ("type", "tapped"), ("thread", "modeled"), ("end", "throughAll"), ("clearance", "holgura_rosca"));
+        var r = b.Ok();
+        Assert.Contains(r.Features.SelectMany(f => f.Notes), n => n.Contains("limitada a P/4", StringComparison.Ordinal));
+    }
+
+    [OcctFact]
     public void Clearance_thins_a_pin()
     {
         var b = new PartBuilder();
