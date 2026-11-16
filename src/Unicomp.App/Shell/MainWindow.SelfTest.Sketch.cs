@@ -19,6 +19,8 @@ internal sealed partial class MainWindow
     {
         var session = Session!;
         var sketch = session.Sketch;
+        // El muro es una pieza de MDF de 3: su T es la del material (D-018), no una variable del montaje.
+        session.Part.NewPart("Muro", "mdf", 3);
         Invoke("view.sketch");
         await Task.Delay(100);
         if (Canvas.View != CanvasView.Mechanics || !Canvas.SketchOpen || Canvas.Assembly.Active || Toolbar.Visibility == Microsoft.UI.Xaml.Visibility.Visible)
@@ -31,7 +33,7 @@ internal sealed partial class MainWindow
 
         Need(sketch.SetVariable("ancho_muro", "150", "mm", "muro largo de la caseta"), "variable ancho_muro");
         Need(sketch.SetVariable("alto_muro", "90"), "variable alto_muro");
-        Need(sketch.SetVariable("T", "3", "mm", "espesor del MDF"), "variable T");
+        Need(!sketch.SetVariable("T", "3", "mm", "espesor del MDF"), "T del montaje no debía dejarse crear (D-018)");
 
         // Rectángulo del muro, algo torcido a propósito: las horizontales y verticales del rectángulo lo enderezan.
         Invoke("sketch.rectangle");
@@ -127,7 +129,7 @@ internal sealed partial class MainWindow
         Need(!HasCad(session.Views.Assembly), "deshacer todo no dejó el montaje sin bocetos");
         Invoke("view.assembly");
         return string.Create(CultureInfo.InvariantCulture,
-            $"boceto: muro de {s.Entities.Count(e => e.Owner is null)} entidades y {s.Constraints.Count} restricciones totalmente definido con variables (ancho_muro, alto_muro, T); resuelto en {solveMs:0.0} ms; cota de más detectada ({problems} grupo); ancho_muro = 160 en cadena; esquina definida no se mueve al arrastrar; {undos} deshacer lo dejan sin bocetos ni variables; capturas autoprueba-boceto.png y autoprueba-boceto-redundante.png\n");
+            $"boceto: muro de {s.Entities.Count(e => e.Owner is null)} entidades y {s.Constraints.Count} restricciones totalmente definido con variables (ancho_muro, alto_muro y la T del MDF de la pieza); resuelto en {solveMs:0.0} ms; cota de más detectada ({problems} grupo); ancho_muro = 160 en cadena; esquina definida no se mueve al arrastrar; {undos} deshacer lo dejan sin bocetos ni variables; capturas autoprueba-boceto.png y autoprueba-boceto-redundante.png\n");
     }
 
     /// <summary>La ventana tal como la pinta XAML ahora mismo (en Mecánica no hay 3D): la captura de Windows de una ventana de fondo puede llegar con un cuadro viejo.</summary>

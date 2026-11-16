@@ -170,12 +170,14 @@ internal static class PartPanel
                 break;
             case FeatureKinds.Fillet:
                 Ref("faces", "Todas las aristas de la cara", faceChoices);
+                Ref("edges", "Aristas sueltas (elíjalas en el 3D)", NoChoices);
                 Expr("radius", "Radio (mm)", "1");
                 Expr("radius2", "Radio al final (variable)", "");
                 Choice("tangentChain", "Seguir la cadena tangente", Options("true", "sí", "false", "no"), "true");
                 break;
             case FeatureKinds.Chamfer:
                 Ref("faces", "Todas las aristas de la cara", faceChoices);
+                Ref("edges", "Aristas sueltas (elíjalas en el 3D)", NoChoices);
                 Choice("mode", "Tipo", Options("distance", "distancia", "twoDistances", "dos distancias", "distanceAngle", "distancia y ángulo"), "distance");
                 Expr("distance", "Distancia (mm)", "1");
                 Expr("distance2", "Segunda distancia (mm)", "");
@@ -232,21 +234,70 @@ internal static class PartPanel
             case FeatureKinds.Plane:
                 Choice("mode", "Tipo", Options("offset", "desfase", "angle", "en ángulo", "midplane", "plano medio", "threePoints", "por tres puntos", "tangent", "tangente"), "offset");
                 Ref("plane", "Plano de partida", [.. planes, .. faceChoices]);
+                Ref("points", "Tres puntos (vértices en el 3D)", NoChoices);
+                Ref("planes", "Dos planos (plano medio)", [.. planes, .. faceChoices]);
+                Ref("face", "Cara cilíndrica (tangente)", faceChoices);
                 Expr("distance", "Distancia (mm)", "10");
                 Expr("angle", "Ángulo (°)", "45");
                 Choice("flip", "Darle la vuelta", YesNo, "false");
                 break;
             case FeatureKinds.Axis:
                 Choice("mode", "Tipo", Options("edge", "arista o cara", "twoPoints", "dos puntos", "twoPlanes", "dos planos"), "edge");
+                Ref("ref", "Arista o cara cilíndrica (en el 3D)", faceChoices);
+                Ref("points", "Dos puntos (vértices en el 3D)", NoChoices);
+                Ref("planes", "Dos planos", [.. planes, .. faceChoices]);
                 break;
             case FeatureKinds.Point:
                 Choice("mode", "Tipo", Options("coordinates", "coordenadas", "ref", "en la pieza", "center", "centro de arco"), "coordinates");
+                Ref("ref", "Vértice, arista o cara (en el 3D)", faceChoices);
                 Expr("x", "X (mm)", "0");
                 Expr("y", "Y (mm)", "0");
                 Expr("z", "Z (mm)", "0");
                 break;
         }
         return list;
+    }
+
+    /// <summary>
+    /// Qué se elige en el 3D para esa referencia y si es una lista (cada clic suma, y volver a pulsar lo mismo lo quita):
+    /// aristas sueltas, vértices de un plano o un eje, la cara o el vértice de «hasta», la arista del eje o el vértice del punto.
+    /// </summary>
+    public static (PickKind Kind, bool Multi) PickFor(Feature f, string key)
+    {
+        ArgumentNullException.ThrowIfNull(f);
+        return key switch
+        {
+            "edges" => (PickKind.Edge, true),
+            "points" => (PickKind.Vertex, true),
+            "faces" => (PickKind.Face, true),
+            "planes" => (PickKind.Face, true),
+            "upTo" => (f.Param("end") == "upToVertex" ? PickKind.Vertex : PickKind.Face, false),
+            "upTo2" => (f.Param("end2") == "upToVertex" ? PickKind.Vertex : PickKind.Face, false),
+            "ref" => (f.Kind == FeatureKinds.Point ? PickKind.Vertex : PickKind.Edge, false),
+            _ => (PickKind.Face, false),
+        };
+    }
+
+    /// <summary>La lista de referencias tras elegir <paramref name="picked"/>: si es una lista, la suma o la quita; si no, la sustituye.</summary>
+    public static TopoRef[] WithPicked(Feature f, string key, TopoRef picked, bool multi)
+    {
+        ArgumentNullException.ThrowIfNull(f);
+        ArgumentNullException.ThrowIfNull(picked);
+        if (!multi) return [picked];
+        var list = f.RefList(key).ToList();
+        int at = list.FindIndex(r => Key(r) == Key(picked));
+        if (at >= 0) list.RemoveAt(at);
+        else list.Add(picked);
+        return [.. list];
+    }
+
+    /// <summary>El rayo del visor (metros, y arriba) en el marco de la pieza (mm, z arriba), deshaciendo la pose de la instancia.</summary>
+    public static (Point3d Origin, Point3d Direction) ToPart(Ray ray, Pose pose)
+    {
+        Matrix4x4.Invert(MechanicsMesh.World(pose), out var inverse);
+        var o = System.Numerics.Vector3.Transform(ray.Origin, inverse);
+        var d = System.Numerics.Vector3.TransformNormal(ray.Direction, inverse);
+        return (new Point3d(o.X * 1000, -o.Z * 1000, o.Y * 1000), new Point3d(d.X, -d.Z, d.Y));
     }
 
     /// <summary>La clave de lista de una referencia: «origin/xy», «F3/plane» o el nombre de la cara.</summary>

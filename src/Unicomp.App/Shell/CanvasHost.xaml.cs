@@ -47,6 +47,10 @@ internal sealed partial class CanvasHost : UserControl, IEditorView
         };
         Sketch.Attach(services);
         Part.Attach(services);
+        Assembly.MechanicsClicked += ray =>
+        {
+            if (PartOpen) Part.PickAt(ray);
+        };
         Part.SceneChanged += items =>
         {
             if (!PartOpen) return;
@@ -71,22 +75,28 @@ internal sealed partial class CanvasHost : UserControl, IEditorView
     /// <summary>En Mecánica, si está abierto el contexto Pieza (el árbol de operaciones en lugar del panel de piezas).</summary>
     public bool PartOpen { get; private set; }
 
-    /// <summary>Las piezas modeladas para la escena de Mecánica: la forma regenerada o, al abrir, la malla guardada en el .unicomp.</summary>
+    // La malla del visor de cada malla del kernel: se convierte una vez (y el 3D sube a la GPU una vez cada una).
+    private readonly System.Runtime.CompilerServices.ConditionalWeakTable<Core.Cad.Kernel.SolidMesh, Core.Geometry.TriangleMesh> _modeledMeshes = new();
+
+    /// <summary>
+    /// Las piezas modeladas para la escena de Mecánica, cada instancia con su resultado (su T y su variante): la malla al día o
+    /// la del .unicomp, teñida según su árbol; si se está regenerando, la última buena en gris. Aquí no se tesela ni se regenera.
+    /// </summary>
     public List<Views.Mechanics.Logic.MechanicsSceneItem> ModeledItems()
     {
         var items = new List<Views.Mechanics.Logic.MechanicsSceneItem>();
         if (_services?.Session.Part is not { } part) return items;
         foreach (var def in part.Mechanics.PartDefinitions)
         {
-            Core.Cad.Kernel.SolidMesh? mesh = null;
-            if (part.Current(def)?.Body is { } body) part.Service.TryUse(def.Id, k => k.Mesh(body.Shape), out mesh);
-            mesh ??= part.StoredMesh(def);
-            if (mesh is null) continue;
-            var tri = Views.Mechanics.Logic.PartPanel.ToMesh(mesh);
-            foreach (var p in part.Mechanics.Parts.Where(p => p.Kind == Core.Mechanics.PartKind.Modeled && p.DefinitionId == def.Id))
+            foreach (var p in part.Instances(def))
             {
-                items.Add(new Views.Mechanics.Logic.MechanicsSceneItem(p.Id, tri, Core.Mechanics.MechanicsMesh.World(p.Pose), Core.Mechanics.CheckStatus.Pass));
-                foreach (var copy in p.Copies ?? []) items.Add(new Views.Mechanics.Logic.MechanicsSceneItem(p.Id, tri, Core.Mechanics.MechanicsMesh.World(copy), Core.Mechanics.CheckStatus.Pass));
+                var (mesh, fresh, result) = part.Shown(def, p);
+                if (mesh is null) continue;
+                var tri = _modeledMeshes.GetValue(mesh, m => Views.Mechanics.Logic.PartPanel.ToMesh(m));
+                var status = result?.Features.Any(f => f.Status is Core.Cad.FeatureStatus.Error or Core.Cad.FeatureStatus.Blocked) == true ? Core.Mechanics.CheckStatus.Fail
+                    : result?.Blocks == true ? Core.Mechanics.CheckStatus.Warning : Core.Mechanics.CheckStatus.Pass;
+                foreach (var pose in (p.Copies ?? []).Prepend(p.Pose))
+                    items.Add(new Views.Mechanics.Logic.MechanicsSceneItem(p.Id, tri, Core.Mechanics.MechanicsMesh.World(pose), status) { Stale = !fresh });
             }
         }
         return items;

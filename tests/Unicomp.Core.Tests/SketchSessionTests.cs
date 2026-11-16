@@ -89,7 +89,9 @@ public sealed class SketchSessionTests
     {
         var (editor, s) = New();
         Assert.True(s.SetVariable("espesor", "3"));
-        Assert.True(s.SetVariable("kerf", "0.2"));
+        // kerf es el del montaje (D-018): no se crea como variable.
+        Assert.False(s.SetVariable("kerf", "0.2"));
+        editor.Views.EditMechanics("kerf", m => m.Kerf = 0.2);
         s.SetTool(SketchTool.Line);
         s.Click(0, 0);
         s.Click(10, 0);
@@ -289,7 +291,7 @@ public sealed class SketchSessionTests
     public void Sketch_round_trips_in_montaje_json_and_old_files_load()
     {
         var (editor, s) = New();
-        s.SetVariable("T", "3", "mm", "espesor del MDF");
+        s.SetVariable("holgura", "3", "mm", "holgura de la tapa");
         s.SetTool(SketchTool.Slot);
         s.Click(0, 0);
         s.Click(30, 0);
@@ -297,15 +299,15 @@ public sealed class SketchSessionTests
         s.SetTool(SketchTool.Select);
         s.SelectOnly(S(s).Entities.First(e => e.Kind == SketchEntityKind.Arc).Id);
         string? d = s.AddDimension();
-        s.SetExpression(d!, "T + 1");
+        s.SetExpression(d!, "holgura + 1");
         string json = AssemblyJson.Write(editor.Views.Assembly);
         Assert.DoesNotContain("\"cad\"", json, StringComparison.Ordinal);
         var back = AssemblyJson.Read(json);
         Assert.Equal(AssemblyJson.Write(back), json);
         var sketch = back.Mechanics.PartDefinitions.Single().Features.Single().Sketch!;
         Assert.Equal(S(s).Entities, sketch.Entities);
-        Assert.Equal("T + 1", sketch.Constraints.First(c => c.Id == d).Expr);
-        Assert.Equal(new CadVariable("T", "3", "mm", "espesor del MDF"), back.Mechanics.Variables.Single());
+        Assert.Equal("holgura + 1", sketch.Constraints.First(c => c.Id == d).Expr);
+        Assert.Equal(new CadVariable("holgura", "3", "mm", "holgura de la tapa"), back.Mechanics.Variables.Single());
         Assert.Equal(S(s).Constraints.Select(c => (c.Id, c.Kind, string.Join(",", c.Refs))), sketch.Constraints.Select(c => (c.Id, c.Kind, string.Join(",", c.Refs))));
 
         Assert.Equal(FormatVersion.Current, AssemblyJson.Read(json).Version);

@@ -12,8 +12,14 @@ namespace Unicomp.App.Views.Canvas;
 internal sealed partial class Assembly3DView
 {
     private static readonly Vector4 FailTint = new(1.6f, 0.45f, 0.4f, 1f);
+    private static readonly Vector4 WarnTint = new(1.5f, 1.15f, 0.4f, 1f);
+    // Una pieza modelada que se está regenerando: su última forma buena, en gris.
+    private static readonly Vector4 StaleTint = new(0.55f, 0.55f, 0.6f, 1f);
     private IReadOnlyList<MechanicsSceneItem>? _mechanics;
     private readonly Dictionary<Core.Geometry.TriangleMesh, GpuMesh> _mechanicsMeshes = new(ReferenceEqualityComparer.Instance);
+
+    /// <summary>Clic izquierdo sin arrastre sobre la escena mecánica, con el rayo del visor (metros, y arriba).</summary>
+    public event Action<Core.Geometry.Ray>? MechanicsClicked;
 
     /// <summary>La pieza elegida en el árbol de la pestaña Mecánica (se pinta resaltada).</summary>
     public string? SelectedMechanicsPart { get; set; }
@@ -52,7 +58,7 @@ internal sealed partial class Assembly3DView
                 _mechanicsMeshes[it.Mesh] = gpu;
             }
 
-            var tint = it.Ghost ? GhostTint : it.PartId == SelectedMechanicsPart ? SelectedTint : it.Status switch { CheckStatus.Fail => FailTint, _ => NoTint };
+            var tint = it.Ghost ? GhostTint : it.Stale ? StaleTint : it.PartId == SelectedMechanicsPart ? SelectedTint : it.Status switch { CheckStatus.Fail => FailTint, CheckStatus.Warning => WarnTint, _ => NoTint };
             _renderer.Draw(gpu, it.World, tint);
         }
 

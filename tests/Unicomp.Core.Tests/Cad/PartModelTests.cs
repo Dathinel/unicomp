@@ -14,7 +14,7 @@ public sealed class PartModelTests
     {
         var a = new Assembly();
         var m = a.Mechanics;
-        m.Variables.Add(new CadVariable("T", "3", "mm", "espesor del MDF"));
+        m.Variables.Add(new CadVariable("holgura", "0.2", "mm", "entre la tapa y la caja"));
         string id = m.AddModeledPart("Caja", "pla-fdm", 0);
         var part = m.FindDefinition(id)!;
         part.Variables.Add(new CadVariable("ancho", "80"));
@@ -54,12 +54,21 @@ public sealed class PartModelTests
         Assert.Equal(FormatVersion.Current, back.Version);
     }
 
-    [Fact]
-    public void Null_lists_inside_a_part_are_rejected()
+    [Theory]
+    [InlineData("\"configurations\": [", "\"configurations\": null, \"x\": [", "partDefinitions.configurations")]
+    [InlineData("\"values\": {", "\"values\": null, \"x\": {", "partDefinitions.configurations.values")]
+    [InlineData("\"ancho\": \"120\"", "\"ancho\": null", "partDefinitions.configurations.values")]
+    [InlineData("\"suppressed\": [", "\"suppressed\": null, \"x\": [", "partDefinitions.configurations.suppressed")]
+    [InlineData("\"distance\": \"ancho/2\"", "\"distance\": null", "partDefinitions.features.params")]
+    [InlineData("\"faces\": [", "\"faces\": [null, ", "partDefinitions.features.refs.faces")]
+    [InlineData("\"id\": \"F2\"", "\"id\": null", "partDefinitions.features.id")]
+    [InlineData("\"kind\": \"extrude\"", "\"kind\": null", "partDefinitions.features.kind")]
+    public void Null_inside_a_part_is_rejected(string find, string replace, string name)
     {
-        string json = AssemblyJson.Write(Sample()).Replace("\"configurations\": [", "\"configurations\": null, \"x\": [", StringComparison.Ordinal);
-        var e = Assert.Throws<System.Text.Json.JsonException>(() => AssemblyJson.Read(json));
-        Assert.Contains("partDefinitions.configurations", e.Message, StringComparison.Ordinal);
+        string json = AssemblyJson.Write(Sample());
+        Assert.Contains(find, json, StringComparison.Ordinal);
+        var e = Assert.Throws<System.Text.Json.JsonException>(() => AssemblyJson.Read(json.Replace(find, replace, StringComparison.Ordinal)));
+        Assert.Contains(name, e.Message, StringComparison.Ordinal);
     }
 
     [Fact]

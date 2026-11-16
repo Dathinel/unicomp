@@ -14,6 +14,8 @@ internal sealed record MechanicsSceneItem(string PartId, TriangleMesh Mesh, Matr
 {
     /// <summary>Se pinta en fantasma: el resto del montaje mientras se edita una pieza (diseno-cad.md §8.1).</summary>
     public bool Ghost { get; init; }
+    /// <summary>Pieza modelada que se está regenerando: se ve su última forma buena, en gris.</summary>
+    public bool Stale { get; init; }
 }
 
 /// <summary>
@@ -43,7 +45,10 @@ internal sealed class MechanicsPanel(MechanicsModel model, MaterialLibrary mater
         }
     }
 
-    public FabricationExport Export(string title) => new(model, materials, commercials) { Title = title };
+    /// <summary>El resultado al día de cada pieza modelada (<c>PartSession.ResultOf</c>): sin él, las modeladas bloquean la exportación.</summary>
+    public Func<MechPart, Unicomp.Core.Cad.PartResult?>? Modeled { get; init; }
+
+    public FabricationExport Export(string title) => new(model, materials, commercials) { Title = title, Modeled = Modeled };
 
     public IReadOnlyList<CheckResult> Checks => _checks ??= new StrengthChecks(model, materials, commercials).Run();
 

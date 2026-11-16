@@ -62,12 +62,17 @@ public sealed class PartRegenerationTests
     {
         var b = Forty();
         var service = new PartService(Kernel.Occt, b.Cache);
+        // Una consulta tiene el candado de la pieza: la primera regeneración espera y la segunda la cancela mientras espera.
+        using var held = new ManualResetEventSlim();
+        using var release = new ManualResetEventSlim();
+        var query = Task.Run(() => service.Use(b.Part.Id, _ => { held.Set(); release.Wait(); return 0; }));
+        held.Wait();
         var slow = service.RegenerateAsync(b.Part, b.Context);
         var fast = service.RegenerateAsync(b.Part, b.Context);
+        Assert.Throws<OperationCanceledException>(() => slow.GetAwaiter().GetResult());
+        release.Set();
+        query.GetAwaiter().GetResult();
         var done = fast.GetAwaiter().GetResult();
-        // La anterior termina: o la cancelaron o acabó antes de que llegara la nueva.
-        try { slow.GetAwaiter().GetResult(); } catch (OperationCanceledException) { }
-        Assert.True(slow.IsCompleted);
         Assert.Equal(PartBuilder.Volume(b.Ok()), PartBuilder.Volume(done), 6);
         // La copia se regenera aunque la pieza cambie mientras tanto.
         var task = service.RegenerateAsync(b.Part, b.Context);
@@ -81,7 +86,7 @@ public sealed class PartRegenerationTests
         var b = Forty();
         var r = b.Ok();
         var mesh = Kernel.Occt.Mesh(r.Body!.Shape);
-        var entries = PartCache.Export(Kernel.Occt, r.FinalHash, r.Body, mesh);
+        var entries = PartCache.Export(Kernel.Occt, r.BodyHash, r.Body, mesh);
         var a = new Assembly();
         a.Mechanics.PartDefinitions.Add(b.Part);
         using var file = new MemoryStream();
@@ -94,15 +99,18 @@ public sealed class PartRegenerationTests
         var part = loaded.Mechanics.PartDefinitions.Single();
 
         // Dibujar: la malla del archivo, sin kernel ni regenerar.
-        string hash = PartRegenerator.FinalHash(part, b.Context, Kernel.Occt.Version);
-        Assert.Equal(r.FinalHash, hash);
+        var (final, hash, _) = PartRegenerator.Hashes(part, b.Context, Kernel.Occt.Version);
+        Assert.Equal(r.FinalHash, final);
+        Assert.Equal(r.BodyHash, hash);
         var stored = cache.StoredMesh(hash)!;
         Assert.Equal(mesh.TriangleCount, stored.TriangleCount);
         Assert.Equal(mesh.Positions, stored.Positions);
 
-        // Regenerar: la forma final sale del archivo; ninguna operación se recalcula.
+        // Regenerar: el cuerpo sale del archivo; solo se hacen los dos planos del final (el archivo no guarda geometría de referencia).
         var again = new PartRegenerator(Kernel.Occt, cache).Regenerate(part, b.Context);
-        Assert.Equal(0, again.Rebuilt);
+        Assert.Equal(2, again.Rebuilt);
+        Assert.All(again.Features, f => Assert.Equal(FeatureStatus.Ok, f.Status));
+        Assert.Equal(0, new PartRegenerator(Kernel.Occt, cache).Regenerate(part, b.Context).Rebuilt);
         Assert.Equal(PartBuilder.Volume(r), PartBuilder.Volume(again), 6);
         Assert.Equal(r.Body.Names, again.Body!.Names);
         // Y si se edita la última operación, se recalcula desde el principio (el archivo solo trae la forma final).
@@ -151,10 +159,129 @@ public sealed class PartRegenerationTests
         Assert.Equal(0, reopened.Part.Regenerate().Rebuilt);
     }
 
-    [OcctFact]
+    [Fact]
     public void Kernel_missing_turns_into_a_clear_message()
     {
-        var service = new PartService(null, null);
-        Assert.True(service.Kernel is not null || service.KernelMissing is { Length: > 0 });
+        const string Reason = "unicomp_occt.dll no está: corra build\\compilar-occt.ps1.";
+        var service = new PartService(() => (null, Reason));
+        Assert.Null(service.Kernel);
+        Assert.Equal(Reason, service.KernelMissing);
+        var e = Assert.Throws<KernelException>(() => service.Regenerate(new PartDefinition(), new PartContext([])));
+        Assert.Equal(Reason, e.Message);
+        Assert.False(service.TryUse("PD1", _ => 0, out _));
+    }
+
+    /// <summary>Guarda y reabre: la regeneración tras abrir no puede quedarse con el resultado incompleto del archivo.</summary>
+    private static (PartDefinition Part, PartCache Cache, PartResult Before) SaveAndReopen(PartBuilder b)
+    {
+        var r = b.Ok();
+        var notes = r.Features.Last(f => f.Hash == r.BodyHash && f.Status == FeatureStatus.Ok).Notes;
+        var entries = PartCache.Export(Kernel.Occt, r.BodyHash, r.Body!, Kernel.Occt.Mesh(r.Body!.Shape), notes);
+        var a = new Assembly();
+        a.Mechanics.PartDefinitions.Add(b.Part);
+        using var file = new MemoryStream();
+        UnicompFile.Save(file, a, null, entries);
+        file.Position = 0;
+        var part = UnicompFile.Load(file).Mechanics.PartDefinitions.Single();
+        file.Position = 0;
+        var cache = new PartCache();
+        cache.Import(UnicompFile.ReadEntries(file, PartCache.Folder));
+        return (part, cache, r);
+    }
+
+    [OcctFact]
+    public void Reopened_with_a_sketch_last_then_extruding_it_is_ok()
+    {
+        var b = new PartBuilder();
+        b.Extrude(b.Sketch(d => d.Rect(0, 0, 50, 30)), 6);
+        string circle = b.Sketch(d => d.Circle(25, 15, 4));
+        var (part, cache, before) = SaveAndReopen(b);
+        var opened = new PartRegenerator(Kernel.Occt, cache).Regenerate(part, b.Context);
+        Assert.Equal(1, opened.Rebuilt);
+        Assert.NotNull(opened.Of(circle)!.Sketch);
+        part.Features.Add(new Feature("F9", FeatureKinds.Extrude) { Name = "Corte" }.With("sketch", circle).With("distance", "6").With("op", "cut"));
+        for (int i = 0; i < 2; i++)
+        {
+            var r = new PartRegenerator(Kernel.Occt, cache).Regenerate(part, b.Context);
+            Assert.All(r.Features, f => Assert.True(f.Status == FeatureStatus.Ok, $"{f.FeatureId}: {f.Message}"));
+            Assert.Equal(PartBuilder.Volume(before) - Math.PI * 16 * 6, PartBuilder.Volume(r), 2);
+        }
+    }
+
+    [OcctFact]
+    public void Reopened_with_a_plane_last_a_sketch_on_it_works_and_a_pattern_of_the_last_cut_has_its_tool()
+    {
+        var b = new PartBuilder();
+        b.Extrude(b.Sketch(d => d.Rect(0, 0, 100, 30)), 6);
+        string cut = b.Extrude(b.Sketch(d => d.Circle(10, 15, 3)), 6, ("op", "cut"));
+        string plane = b.Add(FeatureKinds.Plane, ("mode", "offset"), ("distance", "6"));
+        b.Refs(plane, "plane", TopoRef.Origin("xy"));
+        var (part, cache, before) = SaveAndReopen(b);
+        Assert.Equal(1, new PartRegenerator(Kernel.Occt, cache).Regenerate(part, b.Context).Rebuilt);
+        // Un boceto en el plano del final y su extrusión.
+        var sketch = new Sketch { Id = "S9", Name = "Boceto 9" };
+        new SketchDraw(sketch).Rect(80, 5, 10, 10);
+        part.Features.Add(new Feature("F20", FeatureKinds.Sketch) { Name = "Boceto 9", Sketch = sketch }.WithRefs("plane", TopoRef.OfFeature(plane, "plane")));
+        part.Features.Add(new Feature("F21", FeatureKinds.Extrude) { Name = "Saliente" }.With("sketch", "F20").With("distance", "4"));
+        // Y un patrón del corte que venía en el archivo: necesita su herramienta, que el archivo no guarda.
+        part.Features.Add(new Feature("F22", FeatureKinds.LinearPattern) { Name = "Patrón" }.With("features", cut).With("count", "3").With("spacing", "20").WithRefs("direction", TopoRef.Origin("x")));
+        var r = new PartRegenerator(Kernel.Occt, cache).Regenerate(part, b.Context);
+        Assert.All(r.Features, f => Assert.True(f.Status == FeatureStatus.Ok, $"{f.FeatureId}: {f.Message}"));
+        Assert.Equal(PartBuilder.Volume(before) + 10 * 10 * 4 - 2 * Math.PI * 9 * 6, PartBuilder.Volume(r), 2);
+    }
+
+    [OcctFact]
+    public void The_note_of_the_last_hole_survives_reopening()
+    {
+        var b = new PartBuilder();
+        string box = b.Extrude(b.Sketch(d => d.Rect(0, 0, 40, 30)), 5);
+        string points = b.Sketch(d => d.Point(20, 15), new TopoRef { Feature = box, Role = "cap-end" });
+        string h = b.Add(FeatureKinds.Hole, ("sketch", points), ("size", "M3"), ("type", "countersink"), ("end", "throughAll"));
+        var (part, cache, _) = SaveAndReopen(b);
+        var r = new PartRegenerator(Kernel.Occt, cache).Regenerate(part, b.Context);
+        Assert.Equal(0, r.Rebuilt);
+        Assert.True(r.Of(h)!.FromFile);
+        Assert.Contains(r.Of(h)!.Notes, n => n.Contains("Avellanado 90° para M3", StringComparison.Ordinal));
+    }
+
+    [OcctFact]
+    public void A_cache_entry_with_a_broken_crc_is_skipped_and_the_assembly_opens()
+    {
+        var session = new Unicomp.Core.Editor.EditorSession(TestCatalog.Create());
+        session.Part.NewPart("Placa");
+        using var file = new MemoryStream();
+        session.Save(file, null);
+        // Un zip cuya primera entrada es una forma de la caché con los datos comprimidos dañados; detrás, el montaje tal cual.
+        using var damaged = new MemoryStream();
+        using (var zip = new System.IO.Compression.ZipArchive(damaged, System.IO.Compression.ZipArchiveMode.Create, leaveOpen: true))
+        {
+            using (var stream = zip.CreateEntry(PartCache.Folder + "rota.brep", System.IO.Compression.CompressionLevel.Optimal).Open())
+                for (int i = 0; i < 400; i++) stream.Write(System.Text.Encoding.ASCII.GetBytes($"linea {i} de la forma\n"));
+            file.Position = 0;
+            using var original = new System.IO.Compression.ZipArchive(file, System.IO.Compression.ZipArchiveMode.Read, leaveOpen: true);
+            foreach (var entry in original.Entries)
+            {
+                using var to = zip.CreateEntry(entry.FullName).Open();
+                using var from = entry.Open();
+                from.CopyTo(to);
+            }
+        }
+        byte[] bytes = damaged.ToArray();
+        int data = 30 + BitConverter.ToUInt16(bytes, 26) + BitConverter.ToUInt16(bytes, 28);
+        bytes[data + 10] ^= 0xFF;
+        Assert.Empty(UnicompFile.ReadEntries(new MemoryStream(bytes), PartCache.Folder));
+        var reopened = new Unicomp.Core.Editor.EditorSession(TestCatalog.Create());
+        reopened.Load(new MemoryStream(bytes));
+        Assert.Single(reopened.Views.Assembly.Mechanics.PartDefinitions);
+    }
+
+    [OcctFact]
+    public void The_hash_depends_on_the_part_and_on_the_regeneration_logic_version()
+    {
+        var b = Forty();
+        string hash = PartRegenerator.FinalHash(b.Part, b.Context, Kernel.Occt.Version);
+        var twin = b.Part.Clone();
+        twin.Id = "PD2";
+        Assert.NotEqual(hash, PartRegenerator.FinalHash(twin, b.Context, Kernel.Occt.Version));
     }
 }

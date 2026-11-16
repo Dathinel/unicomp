@@ -54,6 +54,8 @@ public sealed class FeatureResult
     public Sketch? Sketch { get; init; }
     /// <summary>Notas para el plano o el inspector (rosca cosmética M3 × 0,5, profundidad…).</summary>
     public IReadOnlyList<string> Notes { get; init; } = [];
+    /// <summary>Restaurado de la caché del .unicomp: solo trae el cuerpo y las notas (ni herramienta ni geometría de referencia).</summary>
+    public bool FromFile { get; init; }
 }
 
 /// <summary>Resultado de regenerar una pieza: una fila por operación, el cuerpo final y cuántas se recalcularon de verdad.</summary>
@@ -66,6 +68,8 @@ public sealed class PartResult
     public TimeSpan Elapsed { get; init; }
     /// <summary>La huella de la última operación que cuenta: con ella se guarda la caché del .unicomp.</summary>
     public string FinalHash { get; init; } = "";
+    /// <summary>La huella de la última operación de sólido: con ella va el cuerpo en la caché del .unicomp.</summary>
+    public string BodyHash { get; init; } = "";
 
     public FeatureResult? Of(string featureId) => Features.FirstOrDefault(f => f.FeatureId == featureId);
 

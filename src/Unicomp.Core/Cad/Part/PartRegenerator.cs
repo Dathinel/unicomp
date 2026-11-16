@@ -40,6 +40,29 @@ public sealed partial class PartRegenerator
 
     public ISolidKernel Kernel => _kernel;
 
+    /// <summary>
+    /// Versión de la lógica de regeneración: se sube con cada cambio de PartRegenerator, de sus Build* o de unicomp_occt.dll que
+    /// pueda cambiar una forma. Entra en la huella con la API del DLL y la versión de Unicomp.Core, así que una caché guardada
+    /// por una versión anterior deja de casar y la pieza se regenera (D-001: la verdad es el árbol, la caché solo la acelera).
+    /// </summary>
+    public const int RegenVersion = 2;
+
+    private static readonly string CoreVersion = typeof(PartRegenerator).Assembly.GetName().Version?.ToString() ?? "?";
+
+    /// <summary>
+    /// T (el espesor nominal del material de la instancia) y kerf (el del montaje) no son variables del alumno: una variable
+    /// del montaje o de la pieza con esos nombres se ignora y no se deja crear (decisiones.md D-018).
+    /// </summary>
+    public static readonly IReadOnlySet<string> Reserved = new HashSet<string>(StringComparer.Ordinal) { "T", "kerf" };
+
+    public static string ReservedMessage(string name) => name == "T"
+        ? "«T» es el espesor del material de cada instancia de pieza: cambie el material en Mecánica o use otro nombre."
+        : "«kerf» es el del montaje (Mecánica › Kerf): use otro nombre.";
+
+    /// <summary>La semilla de la huella de una pieza: versión de la lógica, kernel, API del DLL, Unicomp.Core y la pieza.</summary>
+    private static string Seed(PartDefinition part, string kernelVersion) =>
+        Sha($"unicomp-part|regen {RegenVersion}|{kernelVersion}|api {OcctKernel.ExpectedApiVersion}|core {CoreVersion}|{part.Id}");
+
     /// <summary>Las variables de la pieza evaluadas en el contexto (con las cotas de sus bocetos como <c>D1@Boceto2</c>).</summary>
     public static VariableValues Variables(PartDefinition part, PartContext context)
     {
@@ -47,9 +70,9 @@ public sealed partial class PartRegenerator
         ArgumentNullException.ThrowIfNull(context);
         var builtins = new Dictionary<string, Quantity>(StringComparer.Ordinal) { ["kerf"] = new Quantity(context.Kerf, 1) };
         if (context.Thickness is { } t) builtins["T"] = new Quantity(t, 1);
-        var globals = VariableTable.Evaluate(context.Globals.Select(v => (v.Name, v.Expr, (string?)v.Unit)), n => builtins.TryGetValue(n, out var q) ? q : null);
+        var globals = VariableTable.Evaluate(context.Globals.Where(v => !Reserved.Contains(v.Name)).Select(v => (v.Name, v.Expr, (string?)v.Unit)), n => builtins.TryGetValue(n, out var q) ? q : null);
         var config = context.Configuration is { } c ? part.Configurations.Find(x => x.Name == c) : null;
-        var locals = part.Variables.Select(v => (v.Name, config?.Values.TryGetValue(v.Name, out var e) == true ? e : v.Expr, (string?)v.Unit));
+        var locals = part.Variables.Where(v => !Reserved.Contains(v.Name)).Select(v => (v.Name, config?.Values.TryGetValue(v.Name, out var e) == true ? e : v.Expr, (string?)v.Unit));
         var values = VariableTable.Evaluate(locals, n => globals.Lookup(n) ?? (builtins.TryGetValue(n, out var q) ? q : null));
         foreach (var (k, v) in globals.Values) values.Values.TryAdd(k, v);
         foreach (var (k, v) in builtins) values.Values.TryAdd(k, v);
@@ -58,13 +81,16 @@ public sealed partial class PartRegenerator
         {
             var sk = f.Sketch!.Clone();
             SketchSolver.Solve(sk, values.Lookup, analyze: false);
-            string suffix = "@" + (f.Name.Length > 0 ? f.Name : sk.Name).Replace(" ", "", StringComparison.Ordinal);
+            string suffix = "@" + DimensionSuffix(f);
             foreach (var con in sk.Constraints.Where(c => c.IsDimension && c.Name is not null))
                 if (SketchSolver.Measure(sk, con) is { } m)
                     values.Values.TryAdd(con.Name + suffix, con.Kind == ConstraintKind.Angle ? new Quantity(m, 0, 1) : new Quantity(m, 1));
         }
         return values;
     }
+
+    /// <summary>El sufijo de las cotas de un boceto: su nombre sin espacios (<c>D1@Boceto2</c>).</summary>
+    public static string DimensionSuffix(Feature sketch) => (sketch.Name.Length > 0 ? sketch.Name : sketch.Sketch?.Name ?? "").Replace(" ", "", StringComparison.Ordinal);
 
     /// <summary>Regenera la pieza. Lo que ya está en la caché no se recalcula; cancelar deja la caché como estaba.</summary>
     public PartResult Regenerate(PartDefinition part, PartContext context, CancellationToken cancel = default)
@@ -75,19 +101,23 @@ public sealed partial class PartRegenerator
         var values = Variables(part, context);
         var config = context.Configuration is { } c ? part.Configurations.Find(x => x.Name == c) : null;
         var results = new List<FeatureResult>();
-        string hash = Sha("unicomp-part-v1|" + _kernel.Version);
+        string hash = Seed(part, _kernel.Version);
         NamedShape? body = null;
         int rebuilt = 0;
         bool blocked = false;
         int active = part.Rollback is { } r ? Math.Clamp(r, 0, part.Features.Count) : part.Features.Count;
         string finalHash = hash;
 
-        // Al abrir un .unicomp la caché del archivo trae la forma final: si su huella casa, lo de antes no se recalcula.
+        // Al abrir un .unicomp la caché del archivo trae el cuerpo final, guardado con la huella de la última operación de sólido:
+        // si casa, lo de antes no se recalcula. Las de referencia que vengan detrás (planos, bocetos) se hacen sobre ese cuerpo,
+        // salvo que usen una de referencia de antes: el archivo no guarda planos, ejes, puntos ni bocetos resueltos.
         int restored = -1;
-        if (FinalHash(part, context, _kernel.Version) is var last && !_cache.TryGet(last, out _)
-            && part.Active.LastOrDefault(f => !f.Suppressed && config?.Suppressed.Contains(f.Id) != true) is { } lastFeature
-            && _cache.Restore(_kernel, lastFeature.Id, last))
-            restored = part.IndexOf(lastFeature.Id);
+        var hashes = Hashes(part, context, _kernel.Version);
+        if (hashes.BodyFeature is { } bodyFeature && (!_cache.TryGet(hashes.Body, out var hit) || hit.FromFile)
+            && !TrailingNeedsReferences(part, bodyFeature, config)
+            && _cache.Restore(_kernel, bodyFeature, hashes.Body))
+            restored = part.IndexOf(bodyFeature);
+        string bodyHash = hash;
 
         for (int i = 0; i < part.Features.Count; i++)
         {
@@ -116,6 +146,9 @@ public sealed partial class PartRegenerator
             }
 
             bool cached = _cache.TryGet(key, out var result);
+            // Lo restaurado del archivo solo trae el cuerpo y las notas: con operaciones detrás (un patrón necesita su herramienta)
+            // se recalcula y su resultado completo sustituye al del archivo.
+            if (cached && result.FromFile && i != restored) cached = false;
             if (!cached && i < restored)
             {
                 // Antes de la forma restaurada: no hay cuerpo intermedio en el archivo; se calcula si se edita desde aquí.
@@ -133,28 +166,48 @@ public sealed partial class PartRegenerator
             hash = key;
             finalHash = key;
             if (result.Status == FeatureStatus.Error) blocked = true;
-            else body = result.Body;
+            else
+            {
+                body = result.Body;
+                if (!FeatureKinds.IsReference(feature.Kind)) bodyHash = key;
+            }
         }
-        return new PartResult { Features = results, Body = body, Rebuilt = rebuilt, Elapsed = clock.Elapsed, FinalHash = finalHash };
+        return new PartResult { Features = results, Body = body, Rebuilt = rebuilt, Elapsed = clock.Elapsed, FinalHash = finalHash, BodyHash = bodyHash };
     }
 
     /// <summary>
-    /// Solo las huellas, sin el kernel: la de la última operación que cuenta. Al abrir un .unicomp, si su caché trae esa huella,
-    /// la pieza se dibuja sin regenerar.
+    /// Solo las huellas, sin el kernel: la de la última operación que cuenta (con ella se sabe si un resultado sigue al día).
     /// </summary>
-    public static string FinalHash(PartDefinition part, PartContext context, string kernelVersion)
+    public static string FinalHash(PartDefinition part, PartContext context, string kernelVersion) => Hashes(part, context, kernelVersion).Final;
+
+    /// <summary>
+    /// Las huellas sin el kernel: la final y la del cuerpo (la de la última operación de sólido, con su id). La caché del
+    /// .unicomp va por la del cuerpo: un boceto o un plano añadido al final no la invalida.
+    /// </summary>
+    public static (string Final, string Body, string? BodyFeature) Hashes(PartDefinition part, PartContext context, string kernelVersion)
     {
         ArgumentNullException.ThrowIfNull(part);
+        ArgumentNullException.ThrowIfNull(context);
         var values = Variables(part, context);
         var config = context.Configuration is { } c ? part.Configurations.Find(x => x.Name == c) : null;
-        string hash = Sha("unicomp-part-v1|" + kernelVersion);
+        string hash = Seed(part, kernelVersion), body = hash;
+        string? bodyFeature = null;
         foreach (var f in part.Active)
         {
             if (f.Suppressed || config?.Suppressed.Contains(f.Id) == true) continue;
             try { hash = Sha(hash + "|" + Fingerprint(f, values)); }
             catch (Exception e) when (e is ExpressionException or FeatureException) { break; }
+            if (!FeatureKinds.IsReference(f.Kind)) (body, bodyFeature) = (hash, f.Id);
         }
-        return hash;
+        return (hash, body, bodyFeature);
+    }
+
+    /// <summary>Si alguna operación activa detrás de <paramref name="bodyFeature"/> usa un plano, eje, punto o boceto de antes de ella.</summary>
+    private static bool TrailingNeedsReferences(PartDefinition part, string bodyFeature, PartConfiguration? config)
+    {
+        int at = part.IndexOf(bodyFeature);
+        var before = part.Features.Take(at).Where(f => FeatureKinds.IsReference(f.Kind)).Select(f => f.Id).ToHashSet(StringComparer.Ordinal);
+        return part.Active.Skip(at + 1).Where(f => !f.Suppressed && config?.Suppressed.Contains(f.Id) != true).Any(f => f.Dependencies().Any(before.Contains));
     }
 
     private FeatureResult Build(PartDefinition part, Feature feature, string key, NamedShape? body, List<FeatureResult> done, VariableValues values, CancellationToken cancel)

@@ -72,6 +72,9 @@ public sealed class PartVariablesAndMeasureTests
     /// <summary>
     /// El «Terminado cuando» de C2.8: el tubo de 16 × 16 de pared 1,6 con el hueco octogonal (chaflanes de 3 en las cuatro
     /// esquinas), modelado y cortado por la sección exacta, da el A y el I de esfuerzos.py: A = 110,2 mm², I = 3758 mm⁴.
+    /// La geometría y las dos fórmulas son las de <c>maqueta_impresa/esfuerzos.py</c> (líneas 47 a 52: LADO 16, PARED 1,6,
+    /// CHAFLAN 3, «hueco octogonal: chaflanes de 3 en las CUATRO esquinas (comun.scad, chaflan_hueco)»; allí se contrastan con el
+    /// corte de la malla impresa de t_P1-P2_2 al 1 %). Aquí se copian tal cual para no depender de esa carpeta.
     /// </summary>
     [OcctFact]
     public void Tube_16x16_gives_A_and_I_of_esfuerzos_py_from_the_exact_section()
@@ -102,6 +105,22 @@ public sealed class PartVariablesAndMeasureTests
         var tilted = PartMeasure.Section(Kernel.Occt, r.Body.Shape, new Frame3d(new Point3d(0, 0, 50), Vec.Normalize(new Point3d(1, 1, 0)), new Point3d(0, 0, 1)));
         Assert.Equal(i, tilted.Iu, 4);
         Assert.Equal(i, tilted.Principal.Min, 4);
+    }
+
+    /// <summary>
+    /// Sin los chaflanes del hueco, el tubo cuadrado de 16 × 16 × 1,6 es el perfil RectTube de Unicomp: la sección exacta del
+    /// sólido da el A y el I de <see cref="Unicomp.Core.Mechanics.SectionProperties"/>, las fórmulas que usan las comprobaciones de esfuerzos.
+    /// </summary>
+    [OcctFact]
+    public void Plain_square_tube_gives_the_A_and_I_of_SectionProperties()
+    {
+        var expected = Unicomp.Core.Mechanics.SectionProperties.Of(new StockSection(SectionShape.RectTube, B: 16, H: 16, Wall: 1.6));
+        var b = new PartBuilder();
+        b.Extrude(b.Sketch(d => { d.Rect(-8, -8, 16, 16); d.Rect(-6.4, -6.4, 12.8, 12.8); }), 200);
+        var section = PartMeasure.Section(Kernel.Occt, b.Ok().Body!.Shape, new Frame3d(new Point3d(0, 0, 100), new Point3d(1, 0, 0), new Point3d(0, 0, 1)));
+        Assert.Equal(expected.A, section.Area, 6);
+        Assert.Equal(expected.I, section.Iu, 4);
+        Assert.Equal(expected.I, section.Iv, 4);
     }
 
     [OcctFact]

@@ -6,7 +6,7 @@ namespace Unicomp.Core.Cad;
 
 /// <summary>
 /// Caché de formas por huella (diseno-cad.md §4.7 y §8.4): en memoria, un LRU de resultados de operación; en el .unicomp,
-/// <c>cad/cache/&lt;huella&gt;.brep</c>, <c>.mesh</c> y <c>.names</c> de la última operación de cada pieza. Deshacer no recalcula
+/// <c>cad/cache/&lt;huella&gt;.brep</c>, <c>.mesh</c>, <c>.names</c> y <c>.notes</c> de la última operación de cada pieza. Deshacer no recalcula
 /// porque la huella vuelve a estar aquí. Se puede usar desde varios hilos.
 /// </summary>
 public sealed class PartCache
@@ -93,12 +93,13 @@ public sealed class PartCache
     public bool Restore(ISolidKernel kernel, string featureId, string hash)
     {
         ArgumentNullException.ThrowIfNull(kernel);
-        byte[]? brep, names;
+        byte[]? brep, names, notes;
         lock (_gate)
         {
             if (_map.ContainsKey(hash)) return true;
             _disk.TryGetValue(Folder + hash + ".brep", out brep);
             _disk.TryGetValue(Folder + hash + ".names", out names);
+            _disk.TryGetValue(Folder + hash + ".notes", out notes);
         }
         if (brep is null || names is null) return false;
         try
@@ -110,27 +111,30 @@ public sealed class PartCache
                 shape.Dispose();
                 return false;
             }
-            Put(hash, new FeatureResult { FeatureId = featureId, Hash = hash, Status = FeatureStatus.Ok, Body = new NamedShape(shape, faceNames) });
+            string[] noteLines = notes is { Length: > 0 } ? Encoding.UTF8.GetString(notes).Split('\n') : [];
+            Put(hash, new FeatureResult { FeatureId = featureId, Hash = hash, Status = FeatureStatus.Ok, Body = new NamedShape(shape, faceNames), Notes = noteLines, FromFile = true });
             return true;
         }
-        catch (Exception e) when (e is KernelException or FormatException or IndexOutOfRangeException)
+        catch (Exception e) when (e is KernelException or FormatException or IndexOutOfRangeException or ArgumentException)
         {
             return false;
         }
     }
 
-    /// <summary>Las entradas para el zip de la forma final de una pieza: brep, malla y nombres.</summary>
-    public static Dictionary<string, byte[]> Export(ISolidKernel kernel, string hash, NamedShape body, SolidMesh mesh)
+    /// <summary>Las entradas para el zip de la forma final de una pieza: brep, malla, nombres y las notas de su última operación.</summary>
+    public static Dictionary<string, byte[]> Export(ISolidKernel kernel, string hash, NamedShape body, SolidMesh mesh, IReadOnlyList<string>? notes = null)
     {
         ArgumentNullException.ThrowIfNull(kernel);
         ArgumentNullException.ThrowIfNull(body);
         ArgumentNullException.ThrowIfNull(mesh);
-        return new Dictionary<string, byte[]>(StringComparer.Ordinal)
+        var entries = new Dictionary<string, byte[]>(StringComparer.Ordinal)
         {
             [Folder + hash + ".brep"] = kernel.SaveBrep(body.Shape),
             [Folder + hash + ".mesh"] = WriteMesh(mesh),
             [Folder + hash + ".names"] = Encoding.UTF8.GetBytes(string.Join('\n', body.Names.Select(WriteName))),
         };
+        if (notes is { Count: > 0 }) entries[Folder + hash + ".notes"] = Encoding.UTF8.GetBytes(string.Join('\n', notes.Select(n => n.Replace('\n', ' '))));
+        return entries;
     }
 
     internal static byte[] WriteMesh(SolidMesh mesh)
@@ -174,7 +178,8 @@ public sealed class PartCache
         return [.. text.Split('\n').Select(line =>
         {
             var p = line.Split('\t');
-            return new TopoName(p[0], p[1], p[2].Length == 0 ? null : p[2], int.Parse(p[3], CultureInfo.InvariantCulture));
+            if (p.Length != 4 || !int.TryParse(p[3], NumberStyles.Integer, CultureInfo.InvariantCulture, out int instance)) throw new FormatException("Nombre de cara dañado en la caché.");
+            return new TopoName(p[0], p[1], p[2].Length == 0 ? null : p[2], instance);
         })];
     }
 }

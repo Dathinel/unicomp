@@ -126,7 +126,7 @@ public sealed class SketchSession(EditorSession owner)
     }
 
     private VariableValues VariablesOf(MechanicsModel model, PartDefinition? part) =>
-        part is null ? VariableTable.Evaluate(model.Variables.Select(v => (v.Name, v.Expr, (string?)v.Unit))) : PartRegenerator.Variables(part, owner.Part.Context(part, model));
+        part is null ? VariableTable.Evaluate(model.Variables.Where(v => !PartRegenerator.Reserved.Contains(v.Name)).Select(v => (v.Name, v.Expr, (string?)v.Unit)), n => n == "kerf" ? new Quantity(model.Kerf, 1) : null) : PartRegenerator.Variables(part, owner.Part.Context(part, model));
 
     public Quantity? Lookup(string name) => Variables.Lookup(name);
 
@@ -933,6 +933,12 @@ public sealed class SketchSession(EditorSession owner)
     public bool SetVariable(string name, string expr, string unit = "mm", string comment = "")
     {
         Notice = null;
+        if (PartRegenerator.Reserved.Contains(name))
+        {
+            Notice = PartRegenerator.ReservedMessage(name);
+            Touch();
+            return false;
+        }
         var list = Mechanics.Variables.Where(v => v.Name != name).Append(new CadVariable(name, expr, unit, comment)).ToList();
         var values = VariableTable.Evaluate(list.Select(v => (v.Name, v.Expr, (string?)v.Unit)));
         if (values.Errors.TryGetValue(name, out var error))

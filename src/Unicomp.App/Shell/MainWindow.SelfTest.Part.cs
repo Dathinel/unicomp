@@ -125,6 +125,18 @@ internal sealed partial class MainWindow
         byte[] render = Canvas.Assembly.RenderScene(1920, 1080, camera);
         File.WriteAllBytes(Path.Combine(dist, "autoprueba-pieza-3d.png"), await PngImage.EncodeAsync(render, 1920, 1080));
 
+        // Elegir en el 3D: con «Aristas sueltas» del redondeo armado, un clic junto al borde x = 80 de la tapa elige esa arista.
+        part.Select(fillet);
+        view.ArmPick(fillet, "edges");
+        var pose = part.Instance(def)?.Pose ?? default;
+        var target = System.Numerics.Vector3.Transform(new System.Numerics.Vector3(79.5f, 30f, -30f) * 0.001f, Core.Mechanics.MechanicsMesh.World(pose));
+        Need(view.PickAt(new Core.Geometry.Ray(target + System.Numerics.Vector3.UnitY * 0.5f, -System.Numerics.Vector3.UnitY)), "el clic en el 3D no eligió la arista");
+        var picked = part.Definition!.Find(fillet)!.RefList("edges");
+        Need(picked.Count == 1 && picked[0].Faces is { Count: 2 } faces && faces.Any(x => x.Role == "cap-end"), $"el clic eligió {string.Join(", ", picked)}");
+        r = await Settled("elegir la arista en el 3D");
+        Need(r.FirstError is null && Math.Abs(Volume(part, r) - box) < 1e-6, "el redondeo con la arista elegida en el 3D cambió la caja");
+        view.ArmPick(null, "");
+
         // F4: un redondeo que no cabe queda en rojo, lo de después en espera, y F4 lo elige.
         part.SetParam(fillet, "radius", "40");
         r = await Settled("el redondeo de 40");
@@ -150,6 +162,31 @@ internal sealed partial class MainWindow
         Need(r.Of(shell)?.Status == FeatureStatus.Suppressed && Volume(part, r) > box, "suprimir el vaciado no lo quitó");
         Invoke("part.suppress");
 
+        // C2.7 en la app: una pared de MDF de 3 extruida T, cerrada, sigue al cambio de material en cadena y no sale de la escena.
+        string wall = part.NewPart("Pared", "mdf", 3);
+        Invoke("part.sketch");
+        Invoke("sketch.rectangle");
+        sketch.Click(0, 0);
+        sketch.Click(150, 90);
+        Invoke("view.part");
+        Invoke("part.extrude");
+        Need(part.SetParam(part.Selected!, "distance", "T"), "distancia T de la pared");
+        r = await Settled("la pared");
+        Need(r.FirstError is null && Math.Abs(Volume(part, r) - 150 * 90 * 3) < 1e-3, $"la pared de MDF dio {Volume(part, r):0.###} mm³");
+        Invoke("part.close");
+        Need(!Canvas.PartOpen, "Cerrar la pieza no volvió al montaje");
+        int changed = Canvas.Mechanics.ChangeInChain("mdf", 3, "carton-corrugado-c", 3.3);
+        var wallDef = session.Views.Assembly.Mechanics.FindDefinition(wall)!;
+        string wallInstance = part.Instance(wallDef)!.Id;
+        Need(changed >= 1 && Canvas.ModeledItems().Any(i => i.PartId == wallInstance), "al cambiar el MDF la pared cerrada salió de la escena");
+        if (Canvas.Mechanics.RegeneratingModeled is { } regenerating) await regenerating;
+        await Task.Delay(50);
+        wallDef = session.Views.Assembly.Mechanics.FindDefinition(wall)!;
+        var wallResult = part.Current(wallDef);
+        Need(wallResult is not null && Canvas.ModeledItems().Any(i => i.PartId == wallInstance && !i.Stale), "la pared cerrada no se regeneró tras cambiar el MDF");
+        double wallVolume = part.Service.Use(wall, k => k.MassProperties(wallResult!.Body!.Shape).Volume);
+        Need(Math.Abs(wallVolume - 150 * 90 * 3.3) < 1e-3, $"la pared cerrada dio {wallVolume:0.###} mm³ con cartón de 3,3");
+
         // Deshacer todo: el montaje vuelve sin piezas ni variables.
         int undos = 0;
         while ((session.Views.Assembly.Mechanics.PartDefinitions.Count > 0 || session.Views.Assembly.Mechanics.Variables.Count > 0) && session.Views.History.CanUndo && undos < 300)
@@ -161,7 +198,7 @@ internal sealed partial class MainWindow
         Invoke("part.close");
         Invoke("view.assembly");
         return string.Create(CultureInfo.InvariantCulture,
-            $"pieza: caja 80x60x30 con tapa redondeada r4, vaciada a 2 y 4 M3 avellanados ({box:0.0} mm3, {operations} operaciones) regenerada en {regenMs:0} ms; vista previa r6 en {previewMs:0} ms sin paso de deshacer; redondeo de 40 en rojo («{redMessage}») y F4 lo elige; deshacer sin recalcular; barra de retroceso y suprimir; {undos} deshacer lo dejan sin piezas; {clock.Elapsed.TotalSeconds:0.0} s; capturas autoprueba-pieza.png {w}x{h} y autoprueba-pieza-3d.png\n");
+            $"pieza: arista elegida con el ratón en el 3D ({picked[0]}); pared de MDF cerrada pasada a cartón de 3,3 en cadena sin salir de la escena ({wallVolume:0} mm3); caja 80x60x30 con tapa redondeada r4, vaciada a 2 y 4 M3 avellanados ({box:0.0} mm3, {operations} operaciones) regenerada en {regenMs:0} ms; vista previa r6 en {previewMs:0} ms sin paso de deshacer; redondeo de 40 en rojo («{redMessage}») y F4 lo elige; deshacer sin recalcular; barra de retroceso y suprimir; {undos} deshacer lo dejan sin piezas; {clock.Elapsed.TotalSeconds:0.0} s; capturas autoprueba-pieza.png {w}x{h} y autoprueba-pieza-3d.png\n");
     }
 
     private static double Volume(PartSession part, PartResult r) => part.Service.Use(part.Definition!.Id, k => k.MassProperties(r.Body!.Shape).Volume);

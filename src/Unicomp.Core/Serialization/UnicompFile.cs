@@ -42,11 +42,18 @@ public static class UnicompFile
         foreach (var entry in zip.Entries)
         {
             if (!entry.FullName.StartsWith(prefix, StringComparison.Ordinal) || entry.Length > Budget - total) continue;
-            using var source = entry.Open();
-            using var memory = new MemoryStream();
-            source.CopyTo(memory);
-            result[entry.FullName] = memory.ToArray();
-            total += entry.Length;
+            // La caché es descartable: una entrada dañada (CRC, compresión) se salta y el montaje abre igual.
+            try
+            {
+                using var source = entry.Open();
+                using var memory = new MemoryStream();
+                source.CopyTo(memory);
+                result[entry.FullName] = memory.ToArray();
+                total += entry.Length;
+            }
+            catch (Exception e) when (e is InvalidDataException or IOException)
+            {
+            }
         }
         return result;
     }

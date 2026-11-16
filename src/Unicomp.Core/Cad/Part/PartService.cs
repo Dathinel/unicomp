@@ -20,6 +20,13 @@ public sealed class PartService
         _kernel = new(() => kernel is not null ? (kernel, null) : (OcctKernel.TryCreate(out string? reason), reason));
     }
 
+    /// <summary>Con la carga del kernel dada (las pruebas: un DLL que falta).</summary>
+    internal PartService(Func<(ISolidKernel? Kernel, string? Reason)> load, PartCache? cache = null)
+    {
+        Cache = cache ?? new PartCache();
+        _kernel = new(load);
+    }
+
     public PartCache Cache { get; }
 
     /// <summary>El kernel, o null si no está (unicomp_occt.dll sin compilar): entonces las piezas modeladas quedan en rojo con <see cref="KernelMissing"/>.</summary>
@@ -46,18 +53,21 @@ public sealed class PartService
 
     /// <summary>
     /// Regenera en segundo plano una copia de la pieza (la de la sesión puede cambiar mientras tanto). Cancela la regeneración
-    /// anterior de la misma pieza; si a esta la cancelan, termina con <see cref="OperationCanceledException"/>.
+    /// anterior del mismo <paramref name="slot"/> (por defecto, la pieza; una instancia con otra variante o espesor lleva el suyo);
+    /// si a esta la cancelan, termina con <see cref="OperationCanceledException"/>.
     /// </summary>
-    public Task<PartResult> RegenerateAsync(PartDefinition part, PartContext context)
+    public Task<PartResult> RegenerateAsync(PartDefinition part, PartContext context, string? slot = null)
     {
         ArgumentNullException.ThrowIfNull(part);
         var copy = part.Clone();
+        string key = slot ?? part.Id;
         var cts = new CancellationTokenSource();
         lock (_gate)
         {
-            if (_running.TryGetValue(part.Id, out var old)) old.Cancel();
-            _running[part.Id] = cts;
+            if (_running.TryGetValue(key, out var old)) old.Cancel();
+            _running[key] = cts;
         }
+        // Sin el token en Task.Run: si se cancelara antes de empezar, el finally no correría y la entrada se quedaría en _running.
         return Task.Run(() =>
         {
             try
@@ -67,10 +77,10 @@ public sealed class PartService
             finally
             {
                 lock (_gate)
-                    if (_running.TryGetValue(copy.Id, out var current) && current == cts) _running.Remove(copy.Id);
+                    if (_running.TryGetValue(key, out var current) && current == cts) _running.Remove(key);
                 cts.Dispose();
             }
-        }, cts.Token);
+        });
     }
 
     /// <summary>La malla de la pieza para el visor (teselación en borrador al editar, §8.5).</summary>

@@ -107,6 +107,12 @@ internal sealed partial class PartView : UserControl, IEditorView
         {
             Status.Text = e.Message;
         }
+#pragma warning disable CA1031 // async void: una excepción aquí cerraría la app; se dice en la barra de la pieza.
+        catch (Exception e)
+#pragma warning restore CA1031
+        {
+            Status.Text = "No se pudo regenerar la pieza: " + e.Message;
+        }
     }
 
     /// <summary>Espera a que termine la regeneración en curso (la autoprueba y las acciones que necesitan la forma al día).</summary>
@@ -148,6 +154,7 @@ internal sealed partial class PartView : UserControl, IEditorView
             button.Click += (_, _) =>
             {
                 Part.Select(id == "origin" ? null : id);
+                _picking = null;
                 Fill(part);
             };
             button.DoubleTapped += (_, _) =>
@@ -236,6 +243,18 @@ internal sealed partial class PartView : UserControl, IEditorView
                     Inspector.Children.Add(box);
                     break;
                 }
+                case PartFieldKind.Reference when field.Choices.Count == 0:
+                {
+                    var list = f.RefList(field.Key);
+                    Inspector.Children.Add(new TextBlock
+                    {
+                        Text = $"{field.Label}: {(list.Count == 0 ? "nada elegido" : string.Join(", ", list))}",
+                        Style = ThemeResources.Style("BodyTextStyle"),
+                        TextWrapping = TextWrapping.Wrap,
+                    });
+                    Inspector.Children.Add(PickButton(f, field.Key, field.Label));
+                    break;
+                }
                 case PartFieldKind.Choice:
                 case PartFieldKind.Reference:
                 {
@@ -260,6 +279,7 @@ internal sealed partial class PartView : UserControl, IEditorView
                         Refresh();
                     };
                     Inspector.Children.Add(combo);
+                    if (reference) Inspector.Children.Add(PickButton(f, key, field.Label));
                     break;
                 }
             }
@@ -270,6 +290,75 @@ internal sealed partial class PartView : UserControl, IEditorView
             if (r.Message is { } m) Inspector.Children.Add(new TextBlock { Text = m, Style = ThemeResources.Style("BodyTextStyle"), Foreground = ThemeResources.Brush(r.Status == FeatureStatus.Error ? "WarningErrorBrush" : "WarningBrush"), TextWrapping = TextWrapping.Wrap });
             foreach (var note in r.Notes) Inspector.Children.Add(new TextBlock { Text = note, Style = ThemeResources.Style("CaptionTextStyle"), TextWrapping = TextWrapping.Wrap });
         }
+    }
+
+    // --- Elegir en el 3D ---
+
+    private (string Feature, string Key, PickKind Kind, bool Multi)? _picking;
+
+    /// <summary>La referencia que se está eligiendo con el ratón en el 3D, o null.</summary>
+    internal (string Feature, string Key)? Picking => _picking is { } p ? (p.Feature, p.Key) : null;
+
+    private Button PickButton(Feature f, string key, string label)
+    {
+        var (kind, multi) = PartPanel.PickFor(f, key);
+        bool armed = _picking is { } p && p.Feature == f.Id && p.Key == key;
+        string what = kind switch { PickKind.Edge => "aristas", PickKind.Vertex => "vértices", _ => "caras" };
+        var button = new Button { Content = armed ? $"Eligiendo {what} en el 3D (pulse para terminar)" : $"Elegir {(multi ? what : what[..^1])} en el 3D", Margin = new Thickness(0, 2, 0, 6) };
+        if (armed) button.Background = ThemeResources.Brush("AccentSubtleBrush");
+        AutomationProperties.SetName(button, $"Elegir en el 3D: {label}");
+        string id = f.Id;
+        button.Click += (_, _) =>
+        {
+            ArmPick(armed ? null : id, key);
+            if (Part.Definition is { } part) Fill(part);
+        };
+        return button;
+    }
+
+    /// <summary>Empieza (o, con null, termina) a elegir en el 3D la referencia <paramref name="key"/> de la operación.</summary>
+    internal void ArmPick(string? featureId, string key)
+    {
+        if (featureId is null || Part.Definition?.Find(featureId) is not { } f)
+        {
+            _picking = null;
+            return;
+        }
+        var (kind, multi) = PartPanel.PickFor(f, key);
+        _picking = (featureId, key, kind, multi);
+        string what = kind switch { PickKind.Edge => "una arista", PickKind.Vertex => "un vértice", _ => "una cara" };
+        _services?.Shell.Hint($"Haga clic en {what} de la pieza{(multi ? " (cada clic suma; otra vez la quita)" : "")}. Se elige sobre la forma de antes de «{f.Name}».");
+    }
+
+    /// <summary>
+    /// Un clic en el 3D (rayo del visor) con una referencia armada: elige la cara, arista o vértice del cuerpo de antes de la
+    /// operación y lo guarda como consulta topológica (un paso de deshacer). Devuelve si eligió algo.
+    /// </summary>
+    internal bool PickAt(Unicomp.Core.Geometry.Ray ray)
+    {
+        if (_picking is not { } p || Part.Definition is not { } part || part.Find(p.Feature) is not { } f) return false;
+        var body = BodyBefore(part, p.Feature);
+        if (body is null)
+        {
+            _services?.Shell.Hint("Aún no hay sólido antes de esta operación: no hay nada que elegir.");
+            return false;
+        }
+        var (origin, direction) = PartPanel.ToPart(ray, Part.Instance(part)?.Pose ?? default);
+        if (!Part.Service.TryUse(part.Id, k => PartPick.Pick(new PartRegenerator(k, Part.Service.Cache), body, origin, direction, p.Kind), out var hit))
+        {
+            _services?.Shell.Hint("La pieza se está regenerando: vuelva a hacer clic en un momento.");
+            return false;
+        }
+        if (hit is not { } h)
+        {
+            _services?.Shell.Hint("Ahí no hay pieza: haga clic sobre ella.");
+            return false;
+        }
+        Part.Update(p.Feature, x => x.WithRefs(p.Key, PartPanel.WithPicked(x, p.Key, h.Ref, p.Multi)), $"elegir {p.Key} en el 3D");
+        if (!p.Multi) _picking = null;
+        _services?.Shell.Hint($"Elegido: {h.Ref}.");
+        Refresh();
+        return true;
     }
 
     private void Commit(string featureId, string key, string value, string original)
@@ -301,6 +390,12 @@ internal sealed partial class PartView : UserControl, IEditorView
         catch (Exception e) when (e is OperationCanceledException or KernelException)
         {
         }
+#pragma warning disable CA1031 // async void: una excepción aquí cerraría la app.
+        catch (Exception e)
+#pragma warning restore CA1031
+        {
+            Status.Text = "Vista previa: " + e.Message;
+        }
     }
 
     // --- Variables y variantes ---
@@ -308,7 +403,7 @@ internal sealed partial class PartView : UserControl, IEditorView
     private void FillVariables(PartDefinition part)
     {
         Variables.Children.Clear();
-        var values = PartRegenerator.Variables(part, Part.Context(part));
+        var values = Part.Values(part);
         foreach (var v in part.Variables)
         {
             var box = new TextBox { Header = v.Name, Text = v.Expr };
@@ -376,11 +471,13 @@ internal sealed partial class PartView : UserControl, IEditorView
         var material = part.MaterialId ?? Part.Instance(part)?.MaterialId;
         var found = material is null ? null : _materials?.Find(material);
         double density = found?.Density is > 0 ? found.Density / 1000 : 1.24;
-        if (!Part.Service.TryUse(part.Id, k => PartMeasure.Physical(k, body.Shape, density), out var p))
+        if (_physical is not { } cached || !ReferenceEquals(cached.Body, body) || cached.Density != density)
         {
-            MeasurePanel.Children.Add(new TextBlock { Text = "Regenerando…", Style = ThemeResources.Style("PlaceholderTextStyle") });
+            MeasurePanel.Children.Add(new TextBlock { Text = "Calculando volumen y masa…", Style = ThemeResources.Style("PlaceholderTextStyle") });
+            ComputePhysical(part, body, density);
             return;
         }
+        var p = cached.Properties;
         MeasurePanel.Children.Add(new TextBlock
         {
             Text = string.Create(Es, $"Volumen {p.Volume / 1000:0.##} cm³ · masa {p.Mass:0.#} g ({found?.Name ?? "PLA, 1,24 g/cm³"}) · centro de gravedad ({p.Center.X:0.#}; {p.Center.Y:0.#}; {p.Center.Z:0.#}) mm"),
@@ -410,6 +507,25 @@ internal sealed partial class PartView : UserControl, IEditorView
         if (_measured is { } text) MeasurePanel.Children.Add(new TextBlock { Text = text, Style = ThemeResources.Style("BodyTextStyle"), TextWrapping = TextWrapping.Wrap });
     }
 
+    private (NamedShape Body, double Density, PhysicalProperties Properties)? _physical;
+
+    /// <summary>Volumen, masa y centro de gravedad en otro hilo (con el candado de la pieza); al terminar, se rehace Medir.</summary>
+    private async void ComputePhysical(PartDefinition part, NamedShape body, double density)
+    {
+        var service = Part.Service;
+        string id = part.Id;
+        try
+        {
+            var p = await Task.Run(() => service.Use(id, k => PartMeasure.Physical(k, body.Shape, density)));
+            _physical = (body, density, p);
+            if (ReferenceEquals(_result?.Body, body) && Part.Definition is { } now && now.Id == id) FillMeasure(now);
+        }
+        catch (KernelException e)
+        {
+            Status.Text = e.Message;
+        }
+    }
+
     private string Section(PartDefinition part, NamedShape body)
     {
         if (!double.TryParse(_sectionOffset.Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out double d)) return "El desfase no es un número.";
@@ -435,6 +551,7 @@ internal sealed partial class PartView : UserControl, IEditorView
         SolidMesh? mesh;
         if (shown?.Body is { } body && Part.Service.Kernel is not null)
         {
+            if (!ReferenceEquals(_shownMesh.For, shown) && Part.MeshOf(part, shown) is { } done) _shownMesh = (shown, done);
             if (!ReferenceEquals(_shownMesh.For, shown))
             {
                 var service = Part.Service;
@@ -460,7 +577,8 @@ internal sealed partial class PartView : UserControl, IEditorView
         }
 
         var instance = Part.Instance(part);
-        var tint = shown?.Blocks == true ? CheckStatus.Fail : CheckStatus.Pass;
+        var tint = shown?.Features.Any(f => f.Status is FeatureStatus.Error or FeatureStatus.Blocked) == true ? CheckStatus.Fail
+            : shown?.Blocks == true ? CheckStatus.Warning : CheckStatus.Pass;
         SceneChanged?.Invoke([new MechanicsSceneItem(instance?.Id ?? part.Id, PartPanel.ToMesh(mesh), MechanicsMesh.World(instance?.Pose ?? default), tint)]);
     }
 

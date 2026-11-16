@@ -56,7 +56,7 @@ internal sealed partial class MechanicsView : UserControl, IEditorView
     {
         if (_services is null) return;
         var model = _services.Session.Views.Assembly.Mechanics;
-        _panel = _materials is { } m && _commercials is { } c ? new MechanicsPanel(model, m, c) : null;
+        _panel = _materials is { } m && _commercials is { } c ? new MechanicsPanel(model, m, c) { Modeled = _services.Session.Part.ResultOf } : null;
         Tree.Children.Clear();
         Checks.Children.Clear();
         Bom.Children.Clear();
@@ -83,6 +83,30 @@ internal sealed partial class MechanicsView : UserControl, IEditorView
         FillBlockers();
         FillStocks();
         SceneChanged?.Invoke(_panel, SelectedPart);
+        RegenerateModeled();
+    }
+
+    /// <summary>La regeneración de las piezas modeladas en curso (la autoprueba la espera).</summary>
+    internal Task<int>? RegeneratingModeled { get; private set; }
+
+    /// <summary>
+    /// Las piezas modeladas que no están al día (cambió T, el kerf, una variable del montaje o se abrió un archivo sin su caché)
+    /// se regeneran en segundo plano, abiertas o no; mientras tanto se ven en gris con su última forma buena (C2.7).
+    /// </summary>
+    private async void RegenerateModeled()
+    {
+        if (_services is null || _services.Session.Part.Stale().Count == 0) return;
+        try
+        {
+            RegeneratingModeled = _services.Session.Part.RegenerateStaleAsync();
+            if (await RegeneratingModeled > 0) Refresh();
+        }
+#pragma warning disable CA1031 // async void: una excepción aquí cerraría la app; se dice y la pieza sigue en gris.
+        catch (Exception e)
+#pragma warning restore CA1031
+        {
+            _services?.Shell.Hint("No se pudieron regenerar las piezas modeladas: " + e.Message);
+        }
     }
 
     private void FillTree()

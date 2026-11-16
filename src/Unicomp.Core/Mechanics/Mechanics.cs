@@ -188,23 +188,54 @@ public sealed class MechanicsModel
         .. PartLists(PartDefinitions),
     ];
 
-    /// <summary>Las listas de dentro de cada pieza modelada (variables, variantes, operaciones y sus bocetos y referencias).</summary>
+    /// <summary>
+    /// Lo de dentro de cada pieza modelada que no puede ser null: su id, sus listas (variables, variantes con sus valores y
+    /// suprimidas, operaciones), y de cada operación su id, su tipo, los valores de sus parámetros, sus referencias (con las
+    /// caras de aristas y vértices, a cualquier profundidad) y su boceto.
+    /// </summary>
     internal static IEnumerable<(string Name, object? Value)> PartLists(List<PartDefinition>? parts)
     {
+        const string P = "mechanics.partDefinitions";
         foreach (var part in parts ?? [])
         {
             if (part is null) continue;
-            yield return ("mechanics.partDefinitions.variables", part.Variables);
-            yield return ("mechanics.partDefinitions.configurations", part.Configurations);
-            yield return ("mechanics.partDefinitions.features", part.Features);
+            yield return (P + ".id", part.Id);
+            yield return (P + ".variables", part.Variables);
+            yield return (P + ".configurations", part.Configurations);
+            foreach (var c in part.Configurations ?? [])
+            {
+                if (c is null) continue;
+                yield return (P + ".configurations.name", c.Name);
+                yield return (P + ".configurations.values", c.Values);
+                yield return (P + ".configurations.values", c.Values?.Values);
+                yield return (P + ".configurations.suppressed", c.Suppressed);
+            }
+            yield return (P + ".features", part.Features);
             foreach (var f in part.Features ?? [])
             {
                 if (f is null) continue;
-                yield return ("mechanics.partDefinitions.features.params", f.Params);
-                yield return ("mechanics.partDefinitions.features.refs", f.Refs);
-                foreach (var list in f.Refs?.Values ?? []) yield return ("mechanics.partDefinitions.features.refs", list);
-                if (f.Sketch is { } s) foreach (var item in SketchLists("mechanics.partDefinitions.features.sketch", [s])) yield return item;
+                yield return (P + ".features.id", f.Id);
+                yield return (P + ".features.kind", f.Kind);
+                yield return (P + ".features.params", f.Params);
+                yield return (P + ".features.params", f.Params?.Values);
+                yield return (P + ".features.refs", f.Refs);
+                foreach (var list in f.Refs?.Values ?? [])
+                {
+                    yield return (P + ".features.refs", list);
+                    foreach (var item in RefLists(P + ".features.refs.faces", list)) yield return item;
+                }
+                if (f.Sketch is { } s) foreach (var item in SketchLists(P + ".features.sketch", [s])) yield return item;
             }
+        }
+    }
+
+    private static IEnumerable<(string Name, object? Value)> RefLists(string name, IReadOnlyList<TopoRef>? refs)
+    {
+        foreach (var r in refs ?? [])
+        {
+            if (r?.Faces is not { } faces) continue;
+            yield return (name, faces);
+            foreach (var item in RefLists(name, faces)) yield return item;
         }
     }
 

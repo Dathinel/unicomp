@@ -87,4 +87,41 @@ public sealed class PartPanelTests
         var n = System.Numerics.Vector3.Cross(m.Positions[1] - m.Positions[0], m.Positions[2] - m.Positions[0]);
         Assert.True(n.Y > 0);
     }
+
+    [Fact]
+    public void Picking_in_3D_knows_what_to_pick_and_lists_add_or_remove()
+    {
+        var fillet = new Feature("F3", FeatureKinds.Fillet);
+        Assert.Equal((PickKind.Edge, true), PartPanel.PickFor(fillet, "edges"));
+        Assert.Equal((PickKind.Vertex, true), PartPanel.PickFor(new Feature("F5", FeatureKinds.Plane), "points"));
+        Assert.Equal((PickKind.Vertex, false), PartPanel.PickFor(new Feature("F6", FeatureKinds.Extrude).With("end", "upToVertex"), "upTo"));
+        Assert.Equal((PickKind.Face, false), PartPanel.PickFor(new Feature("F6", FeatureKinds.Extrude).With("end", "upToFace"), "upTo"));
+        Assert.Equal((PickKind.Vertex, false), PartPanel.PickFor(new Feature("F7", FeatureKinds.Point), "ref"));
+        Assert.Equal((PickKind.Edge, false), PartPanel.PickFor(new Feature("F8", FeatureKinds.Axis), "ref"));
+        var a = new TopoRef { Faces = [new TopoRef { Feature = "F2", Role = "cap-end" }, new TopoRef { Feature = "F2", Role = "side", Entity = "S1.L1" }] };
+        var b = new TopoRef { Faces = [new TopoRef { Feature = "F2", Role = "cap-end" }, new TopoRef { Feature = "F2", Role = "side", Entity = "S1.L2" }] };
+        fillet = fillet.WithRefs("edges", PartPanel.WithPicked(fillet, "edges", a, multi: true));
+        fillet = fillet.WithRefs("edges", PartPanel.WithPicked(fillet, "edges", b, multi: true));
+        Assert.Equal(2, fillet.RefList("edges").Count);
+        fillet = fillet.WithRefs("edges", PartPanel.WithPicked(fillet, "edges", a, multi: true));
+        Assert.Equal([b], fillet.RefList("edges"));
+        Assert.Equal([a], PartPanel.WithPicked(fillet, "edges", a, multi: false));
+    }
+
+    [Fact]
+    public void The_viewer_ray_goes_back_to_part_millimetres_through_the_instance_pose()
+    {
+        // La instancia está en (100, 0, 50) mm del montaje y girada 90° alrededor del eje vertical del visor.
+        var q = System.Numerics.Quaternion.CreateFromAxisAngle(System.Numerics.Vector3.UnitY, MathF.PI / 2);
+        var pose = new Unicomp.Core.Mechanics.Pose(new Unicomp.Core.Geometry.Vector3(100, 0, 50), q.X, q.Y, q.Z, q.W);
+        // El punto (20, 15, 30) mm de la pieza en el visor, y un rayo que baja hacia él.
+        var world = Unicomp.Core.Mechanics.MechanicsMesh.World(pose);
+        var target = System.Numerics.Vector3.Transform(new System.Numerics.Vector3(20, 30, -15) * 0.001f, world);
+        var ray = new Unicomp.Core.Geometry.Ray(target + System.Numerics.Vector3.UnitY, -System.Numerics.Vector3.UnitY);
+        var (origin, direction) = PartPanel.ToPart(ray, pose);
+        Assert.Equal(20, origin.X, 3);
+        Assert.Equal(15, origin.Y, 3);
+        Assert.Equal(1030, origin.Z, 2);
+        Assert.Equal(-1, direction.Z, 6);
+    }
 }

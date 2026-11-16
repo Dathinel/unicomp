@@ -182,6 +182,10 @@ public sealed class PartDetailTests
         var rolled = b.Part.Clone();
         rolled.Rollback = b.Part.IndexOf(h);
         double lid = PartBuilder.Volume(b.Regenerator.Regenerate(rolled, b.Context));
-        Assert.InRange(lid - PartBuilder.Volume(done), 4 * Math.PI * 1.7 * 1.7 * 2, 4 * Math.PI * 3.36 * 3.36 * 2);
+        // Volumen exacto de cada uno por la tapa de 2 mm: holgura media de ISO 273 (3,4) y cono de 90° hasta dk = 6,72 de ISO 10642,
+        // es decir, un tronco de cono de alto 3,36 − 1,7 = 1,66 y el resto de la tapa en cilindro de 3,4.
+        const double R = 6.72 / 2, Rh = 3.4 / 2, Lid = 2, Cone = R - Rh;
+        double each = Math.PI * Cone / 3 * (R * R + R * Rh + Rh * Rh) + Math.PI * Rh * Rh * (Lid - Cone);
+        Assert.Equal(4 * each, lid - PartBuilder.Volume(done), 3);
     }
 }
