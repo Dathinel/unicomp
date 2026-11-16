@@ -591,7 +591,10 @@ Pruebas (`SheetBoxTests`, `SheetMetalTests`): la caseta contra `estacion-referen
 - Cortes que cruzan una zona de doblez (no llegan al desarrollo: solo los que caen dentro de una lámina plana); el doblez sobre línea parte por un plano y rechaza la línea si ese plano cruza otra brida.
 - Plano de cada lámina de una caja (hoy el plano de la caja es el del conjunto de láminas; las láminas salen al láser) y la tabla de dobleces como tabla dibujada (hoy va en las notas).
 - Verificar contra la norma las filas de `build\chapa.json` que Gemini marcó «dato» (EN 485-2, DIN 6935) y el radio de la bisagra viva con un ensayo.
-- Autoprueba de la app con una línea propia de chapa (las pruebas de Core cubren las operaciones; la interfaz se probó a mano solo compilando).
+- Rendimiento de la caja con dedos: una caja de 120 × 80 × 60 con fondo de dedos se regenera en unos 2,8 s en la autoprueba (casi todo en el corte por plano medio de cada lámina para su desarrollo y en las booleanas de muchos dedos); cachear los desarrollos por huella cuando moleste.
+- Repaso con ratón de las siete operaciones (puntos nuevos en `pruebas-a-mano.md`): la autoprueba las usa por sus botones y el inspector, no con clics en el 3D.
+
+Autoprueba, línea `chapa:` (16-nov): caja de 120 × 80 × 60 por dentro con fondo de dedos en MDF de 3 mm (5 láminas y 5 desarrollos) pasada a cartón de 3,3 en cadena (frente de 126 a 126,6 mm, 2,8 s), y soporte de aluminio de 1 mm con brida de 25 por fuera en la arista elegida por sus caras: desarrollo 63,262 mm (33 ms); deshacer lo deja sin piezas.
 
 ### C6: caja de la electrónica (necesita C5, P1 y C2)
 

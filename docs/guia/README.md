@@ -60,3 +60,4 @@ Ayuda › **Recorrido inicial** repite el tour de seis pasos y **Volver a mostra
 ## Más guías
 
 - [La pestaña Mecánica](mecanica.md): piezas, materiales, esfuerzos, lista de materiales, cambio en cadena y fabricación.
+- [Lámina, cajas y chapa](chapa.md): cajas de láminas para el láser, bisagra viva y chapa doblada con su desarrollo.
