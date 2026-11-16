@@ -134,6 +134,13 @@ public sealed class MechanicsModel
     public List<MechSupport> Supports { get; set; } = [];
     public List<MechLoad> Loads { get; set; } = [];
     public List<StressCheck> Checks { get; set; } = [];
+    /// <summary>Relaciones de ensamblaje (diseno-cad.md §4.6); las resuelve <c>AssemblySolver</c>.</summary>
+    public List<Mate> Mates { get; set; } = [];
+    /// <summary>
+    /// Los grupos (Group de MechPart) que no se mueven en bloque: cada pieza suya es un cuerpo aparte. Los demás grupos son
+    /// subensamblajes rígidos, como en SolidWorks; una pieza sin grupo es un cuerpo propio.
+    /// </summary>
+    public List<string> FlexibleGroups { get; set; } = [];
     /// <summary>Lo que quema el láser (mm): los contornos se compensan con Kerf/2 al exportar (§6).</summary>
     public double Kerf { get; set; } = 0.15;
     /// <summary>Variables del montaje (diseno-cad.md §4.4: T, kerf, holguras), que usan las cotas de todos los bocetos.</summary>
@@ -211,6 +218,7 @@ public sealed class MechanicsModel
     [
         ("mechanics.materials", Materials), ("mechanics.parts", Parts), ("mechanics.bodies", Bodies),
         ("mechanics.joints", Joints), ("mechanics.supports", Supports), ("mechanics.loads", Loads), ("mechanics.checks", Checks),
+        ("mechanics.mates", Mates), ("mechanics.flexibleGroups", FlexibleGroups), .. (Mates ?? []).Where(m => m is not null).SelectMany(m => new (string, object?)[] { ("mechanics.mates.id", m.Id), ("mechanics.mates.a", m.A), ("mechanics.mates.a.partId", m.A?.PartId ?? "") }),
         ("mechanics.variables", Variables), ("mechanics.printer", Printer), ("mechanics.partDefinitions", PartDefinitions),
         .. SketchLists("mechanics.sketches", Sketches), .. PartLists(PartDefinitions),
     ];

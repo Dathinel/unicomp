@@ -1,0 +1,814 @@
+using System.Diagnostics;
+using System.Globalization;
+using Unicomp.Core.Cad.Kernel;
+
+namespace Unicomp.Core.Mechanics;
+
+/// <summary>Arrastrar: el punto <paramref name="Local"/> (mm, en el marco de la pieza) va hacia <paramref name="Target"/> (mm, ensamble) lo que dejen las relaciones.</summary>
+public sealed record AssemblyDrag(string PartId, Point3d Local, Point3d Target);
+
+/// <summary>Un motor en este paso: la pieza del eje gira <paramref name="Delta"/> radianes alrededor de él (o avanza mm a lo largo, si es lineal) desde donde estaba.</summary>
+public sealed record AssemblyDrive(MateRef Axis, double Delta, bool Linear = false);
+
+/// <summary>Grados de libertad de un cuerpo (una pieza suelta o un subensamblaje rígido) con los demás quietos: «Rotor: 1 (gira en Y)».</summary>
+public sealed record BodyFreedom(string Body, string Name, IReadOnlyList<string> Parts, int Degrees, bool Grounded, string Text);
+
+/// <summary>Una relación que no se cumple o no se puede aplicar, con el motivo para el alumno.</summary>
+public sealed record MateIssue(string MateId, string Message);
+
+/// <summary>Lo que pide una resolución además de las relaciones.</summary>
+public sealed class AssemblySolveOptions
+{
+    /// <summary>De dónde parte cada pieza (mm); las que falten, de su Pose. El estudio de movimiento pasa aquí el paso anterior.</summary>
+    public IReadOnlyDictionary<string, Rigid>? Start { get; init; }
+    public IReadOnlyList<AssemblyDrag> Drags { get; init; } = [];
+    public IReadOnlyList<AssemblyDrive> Drives { get; init; } = [];
+    /// <summary>Calcular los grados de libertad y buscar las relaciones en conflicto (el arrastre y los pasos del estudio no lo necesitan).</summary>
+    public bool Analyze { get; init; } = true;
+}
+
+/// <summary>El ensamble resuelto: dónde queda cada pieza, si se cumplió todo y los grados de libertad.</summary>
+public sealed class AssemblySolution
+{
+    internal AssemblySolution(Dictionary<string, Rigid> frames, HashSet<string> moved) => (Frames, Moved) = (frames, moved);
+
+    /// <summary>El marco de cada pieza (mm), movida o no.</summary>
+    public IReadOnlyDictionary<string, Rigid> Frames { get; }
+
+    /// <summary>Las piezas que se movieron.</summary>
+    public IReadOnlySet<string> Moved { get; }
+    public bool Converged { get; internal set; } = true;
+    /// <summary>El mayor residuo (mm; los de dirección van por la longitud del ensamble).</summary>
+    public double Residual { get; internal set; }
+    public int Iterations { get; internal set; }
+    public TimeSpan Elapsed { get; internal set; }
+    public List<BodyFreedom> Bodies { get; } = [];
+    public List<MateIssue> Issues { get; } = [];
+
+    /// <summary>Grados de libertad que quedan en el ensamble (de los cuerpos con relaciones).</summary>
+    public int Degrees { get; internal set; }
+
+    public BodyFreedom? FreedomOf(string partId) => Bodies.FirstOrDefault(b => b.Parts.Contains(partId));
+
+    /// <summary>Las piezas movidas, con su Pose nueva.</summary>
+    public IEnumerable<(string PartId, Pose Pose)> Changes() => Moved.Select(p => (p, Frames[p].ToPose()));
+
+    /// <summary>Escribe en el modelo las Poses de las piezas movidas.</summary>
+    public int ApplyTo(MechanicsModel model)
+    {
+        ArgumentNullException.ThrowIfNull(model);
+        int n = 0;
+        for (int i = 0; i < model.Parts.Count; i++)
+            if (Moved.Contains(model.Parts[i].Id))
+            {
+                model.Parts[i] = model.Parts[i] with { Pose = Frames[model.Parts[i].Id].ToPose() };
+                n++;
+            }
+        return n;
+    }
+}
+
+/// <summary>
+/// Resolvedor de cuerpo rígido de los ensamblajes (diseno-cad.md §4.6, ronda C4.1): 6 incógnitas por cuerpo libre (giro
+/// incremental alrededor de su centro y traslación, sin cuaternión que normalizar), Levenberg–Marquardt sobre las ecuaciones de
+/// las relaciones con el jacobiano por diferencias centrales, descomposición en componentes conexas (arrastrar mueve solo lo
+/// suyo), arrastre como restricción blanda seguida de una proyección sobre las relaciones, y grados de libertad por el rango
+/// numérico del jacobiano (QR con pivoteo de columnas, tolerancia relativa 1e-9).
+/// </summary>
+public static class AssemblySolver
+{
+    private const double Tolerance = 1e-9;
+    private const int MaxIterations = 100;
+    private static readonly CultureInfo Es = SpanishNumbers.Culture;
+
+    /// <summary>El cuerpo de una pieza: su grupo si es un subensamblaje rígido, o ella sola.</summary>
+    public static string BodyOf(MechanicsModel model, MechPart part)
+    {
+        ArgumentNullException.ThrowIfNull(model);
+        ArgumentNullException.ThrowIfNull(part);
+        return part.Group.Length > 0 && !model.FlexibleGroups.Contains(part.Group) ? "g:" + part.Group : "p:" + part.Id;
+    }
+
+    public static AssemblySolution Solve(MechanicsModel model, AssemblySolveOptions? options = null)
+    {
+        ArgumentNullException.ThrowIfNull(model);
+        options ??= new AssemblySolveOptions();
+        var clock = Stopwatch.StartNew();
+        var parts = model.Parts.ToDictionary(p => p.Id, StringComparer.Ordinal);
+        var start = new Dictionary<string, Rigid>(StringComparer.Ordinal);
+        foreach (var p in model.Parts) start[p.Id] = options.Start is { } s && s.TryGetValue(p.Id, out var f) ? f : Rigid.FromPose(p.Pose);
+        var bodyOf = model.Parts.ToDictionary(p => p.Id, p => BodyOf(model, p), StringComparer.Ordinal);
+        var solution = new AssemblySolution(new Dictionary<string, Rigid>(start, StringComparer.Ordinal), new HashSet<string>(StringComparer.Ordinal));
+
+        // Relaciones activas, con sus valores evaluados; las que no se pueden aplicar van a Issues.
+        var mates = new List<Eqs>();
+        var grounded = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var m in model.Mates.Where(m => !m.Suppressed))
+        {
+            if (m.Parts.FirstOrDefault(p => !parts.ContainsKey(p)) is { } missing)
+            {
+                solution.Issues.Add(new MateIssue(m.Id, $"{Label(m)}: la pieza {missing} ya no está en el ensamble."));
+                continue;
+            }
+
+            if (m.Kind == MateKind.Fixed)
+            {
+                grounded.Add(bodyOf[m.A.PartId]);
+                continue;
+            }
+
+            if (m.B is null)
+            {
+                solution.Issues.Add(new MateIssue(m.Id, $"{Label(m)}: le falta la segunda pieza."));
+                continue;
+            }
+
+            if (bodyOf[m.A.PartId] == bodyOf[m.B.PartId])
+            {
+                solution.Issues.Add(new MateIssue(m.Id, $"{Label(m)}: {m.A.PartId} y {m.B.PartId} van en el mismo subensamblaje rígido; sobra."));
+                continue;
+            }
+
+            try
+            {
+                var eq = Eqs.Create(m, model, parts[m.A.PartId]);
+                if (eq.Problem is { } why) solution.Issues.Add(new MateIssue(m.Id, $"{Label(m)}: {why}"));
+                else mates.Add(eq);
+            }
+            catch (Exception ex) when (ex is KeyNotFoundException or FormatException or ArgumentException)
+            {
+                solution.Issues.Add(new MateIssue(m.Id, $"{Label(m)}: {ex.Message}"));
+            }
+        }
+
+        // Componentes conexas de cuerpos libres (un cuerpo fijo no une componentes).
+        var free = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var eq in mates) foreach (var p in eq.Mate.Parts) if (!grounded.Contains(bodyOf[p])) free.Add(bodyOf[p]);
+        foreach (var d in options.Drags) if (bodyOf.TryGetValue(d.PartId, out var b) && !grounded.Contains(b)) free.Add(b);
+        foreach (var d in options.Drives) if (bodyOf.TryGetValue(d.Axis.PartId, out var b) && !grounded.Contains(b)) free.Add(b);
+        var parent = free.ToDictionary(b => b, b => b, StringComparer.Ordinal);
+        string Find(string x) => parent[x] == x ? x : parent[x] = Find(parent[x]);
+        foreach (var eq in mates)
+        {
+            var bodies = eq.Mate.Parts.Select(p => bodyOf[p]).Where(free.Contains).ToList();
+            for (int i = 1; i < bodies.Count; i++) parent[Find(bodies[i])] = Find(bodies[0]);
+        }
+
+        var members = model.Parts.GroupBy(p => bodyOf[p.Id]).ToDictionary(g => g.Key, g => g.Select(p => p.Id).ToList(), StringComparer.Ordinal);
+        // Entre dos cuerpos fijos no hay nada que mover: solo se comprueba que se cumpla.
+        foreach (var eq in mates.Where(e => e.Mate.Parts.All(p => grounded.Contains(bodyOf[p]))))
+        {
+            var rows = new List<double>();
+            if (eq.Mate.Kind == MateKind.Lock) continue;
+            eq.Rows(p => start[p], p => start[p], 100, rows);
+            if (rows.Count > 0 && rows.Max(Math.Abs) > 1e-6)
+                solution.Issues.Add(new MateIssue(eq.Mate.Id, $"{Label(eq.Mate)}: no se cumple y las dos piezas están fijas."));
+        }
+        foreach (var component in free.GroupBy(Find))
+        {
+            var bodies = component.OrderBy(b => b, StringComparer.Ordinal).ToList();
+            var set = bodies.ToHashSet(StringComparer.Ordinal);
+            var eqs = mates.Where(e => e.Mate.Parts.Any(p => set.Contains(bodyOf[p]))).ToList();
+            var drags = options.Drags.Where(d => bodyOf.TryGetValue(d.PartId, out var b) && set.Contains(b)).ToList();
+            var drives = options.Drives.Where(d => set.Contains(bodyOf[d.Axis.PartId])).ToList();
+            var problem = new Problem(bodies, members, bodyOf, start, eqs, drags, drives);
+            problem.Run(solution);
+            if (options.Analyze)
+            {
+                problem.Analyze(solution, model, grounded);
+                if (!problem.Converged) problem.FindConflicts(solution);
+            }
+        }
+
+        if (options.Analyze)
+        {
+            // Los cuerpos sin relaciones (ni fijos) quedan libres: 6 grados, como en SolidWorks.
+            foreach (var (body, ids) in members)
+            {
+                if (free.Contains(body)) continue;
+                bool isGround = grounded.Contains(body);
+                solution.Bodies.Add(new BodyFreedom(body, BodyName(body, parts), ids, isGround ? 0 : 6, isGround, isGround ? "0 (fija)" : "6 (sin relaciones)"));
+            }
+            solution.Degrees = solution.Bodies.Where(b => !b.Grounded && free.Contains(b.Body)).Sum(b => b.Degrees);
+        }
+
+        solution.Elapsed = clock.Elapsed;
+        return solution;
+    }
+
+    internal static string BodyName(string body, IReadOnlyDictionary<string, MechPart> parts) =>
+        body.StartsWith("g:", StringComparison.Ordinal) ? body[2..] : parts.TryGetValue(body[2..], out var p) ? p.Name : body[2..];
+
+    /// <summary>«Concéntrica M3 (P23–P30)».</summary>
+    public static string Label(Mate mate)
+    {
+        ArgumentNullException.ThrowIfNull(mate);
+        string kind = KindName(mate.Kind);
+        string name = mate.Name.Length > 0 ? mate.Name : $"{kind} {mate.Id}";
+        return mate.B is null ? $"{name} ({mate.A.PartId})" : $"{name} ({mate.A.PartId}–{mate.B.PartId})";
+    }
+
+    public static string KindName(MateKind kind) => kind switch
+    {
+        MateKind.Coincident => "Coincidente",
+        MateKind.Parallel => "Paralela",
+        MateKind.Perpendicular => "Perpendicular",
+        MateKind.Tangent => "Tangente",
+        MateKind.Concentric => "Concéntrica",
+        MateKind.Distance => "Distancia",
+        MateKind.Angle => "Ángulo",
+        MateKind.Fixed => "Fija",
+        MateKind.Lock => "Bloqueo",
+        MateKind.Gear => "Engranaje",
+        MateKind.RackPinion => "Piñón y cremallera",
+        MateKind.Screw => "Tornillo",
+        MateKind.Cam => "Leva",
+        MateKind.DistanceLimit => "Límite de distancia",
+        _ => "Límite de ángulo",
+    };
+
+    internal static double Wrap(double a)
+    {
+        a %= 2 * Math.PI;
+        if (a > Math.PI) a -= 2 * Math.PI;
+        if (a <= -Math.PI) a += 2 * Math.PI;
+        return a;
+    }
+
+    /// <summary>Un vector unitario perpendicular a <paramref name="axis"/>, fijo para cada eje.</summary>
+    internal static Point3d Perpendicular(Point3d axis)
+    {
+        var a = Vec.Normalize(axis);
+        var helper = Math.Abs(a.X) < 0.9 ? new Point3d(1, 0, 0) : new Point3d(0, 1, 0);
+        return Vec.Normalize(Vec.Cross(Vec.Cross(a, helper), a));
+    }
+
+    /// <summary>Giro (rad) de la pieza alrededor de su eje desde <paramref name="before"/> a <paramref name="after"/>, en (−π, π].</summary>
+    internal static double Turn(MateRef axis, Rigid before, Rigid after)
+    {
+        var d = Vec.Normalize(after.Rotate(axis.Direction));
+        var u = axis.Reference ?? Perpendicular(axis.Direction);
+        var u0 = Flat(before.Rotate(u), d);
+        var u1 = Flat(after.Rotate(u), d);
+        return Math.Atan2(Vec.Dot(d, Vec.Cross(u0, u1)), Vec.Dot(u0, u1));
+    }
+
+    private static Point3d Flat(Point3d v, Point3d axis) => Vec.Sub(v, Vec.Scale(axis, Vec.Dot(v, axis)));
+
+    /// <summary>Las ecuaciones de una relación ya evaluada (sus valores en mm y radianes).</summary>
+    internal sealed class Eqs
+    {
+        public required Mate Mate { get; init; }
+        public double Value { get; init; }
+        public double Min { get; init; }
+        public double Max { get; init; }
+        public string? Problem { get; init; }
+        public Rigid Lock { get; set; }
+
+        public static Eqs Create(Mate m, MechanicsModel model, MechPart partA)
+        {
+            var vars = StrengthChecks.Variables(model, partA);
+            double Eval(Expr? e, double fallback) => e is { } x ? x.Eval(vars) : fallback;
+            bool angle = m.Kind is MateKind.Angle or MateKind.AngleLimit;
+            double k = angle ? Math.PI / 180 : 1;
+            return new Eqs
+            {
+                Mate = m,
+                Value = Eval(m.Value, 0) * k,
+                Min = Eval(m.Min, double.NegativeInfinity) * k,
+                Max = Eval(m.Max, double.PositiveInfinity) * k,
+                Problem = Check(m),
+            };
+        }
+
+        private static string? Check(Mate m)
+        {
+            var (a, b) = (m.A.Kind, m.B!.Kind);
+            bool Pair(MateGeometry x, MateGeometry y) => (a == x && b == y) || (a == y && b == x);
+            bool ok = m.Kind switch
+            {
+                MateKind.Coincident or MateKind.Lock or MateKind.Parallel or MateKind.Perpendicular => true,
+                MateKind.Concentric => Pair(MateGeometry.Axis, MateGeometry.Axis) || Pair(MateGeometry.Axis, MateGeometry.Point),
+                MateKind.Distance or MateKind.DistanceLimit => !Pair(MateGeometry.Axis, MateGeometry.Plane),
+                MateKind.Angle or MateKind.AngleLimit => a != MateGeometry.Point && b != MateGeometry.Point,
+                MateKind.Tangent => Pair(MateGeometry.Axis, MateGeometry.Plane) || Pair(MateGeometry.Axis, MateGeometry.Axis),
+                _ => false,
+            };
+            if (m.Kind is MateKind.Parallel or MateKind.Perpendicular && (a == MateGeometry.Point || b == MateGeometry.Point)) ok = false;
+            return ok ? null : $"no se puede poner entre {GeometryName(a)} y {GeometryName(b)}.";
+        }
+
+        private static string GeometryName(MateGeometry g) => g switch { MateGeometry.Plane => "un plano", MateGeometry.Axis => "un eje", _ => "un punto" };
+
+        /// <summary>Las ecuaciones en <paramref name="rows"/>, con los marcos actuales y los de partida.</summary>
+        public void Rows(Func<string, Rigid> world, Func<string, Rigid> start, double length, List<double> rows)
+        {
+            var m = Mate;
+            Rigid wa = world(m.A.PartId), wb = world(m.B!.PartId);
+            var (oa, da) = Geometry(m.A, wa);
+            var (ob, db) = Geometry(m.B, wb);
+            var (ka, kb) = (m.A.Kind, m.B.Kind);
+            double sign = m.Flip ? -1 : 1;
+            void Add3(Point3d v, double k = 1) { rows.Add(v.X * k); rows.Add(v.Y * k); rows.Add(v.Z * k); }
+            // Con el plano o el eje siempre en A: los casos simétricos se dan la vuelta.
+            bool swap = (ka == MateGeometry.Point && kb != MateGeometry.Point) || (ka == MateGeometry.Axis && kb == MateGeometry.Plane);
+            if (swap)
+            {
+                (oa, ob) = (ob, oa);
+                (da, db) = (db, da);
+                (ka, kb) = (kb, ka);
+            }
+
+            switch (m.Kind)
+            {
+                case MateKind.Coincident:
+                    if (ka == MateGeometry.Plane && kb == MateGeometry.Plane)
+                    {
+                        Add3(Vec.Add(da, Vec.Scale(db, sign)), length);
+                        rows.Add(Vec.Dot(Vec.Sub(ob, oa), da));
+                    }
+                    else if (ka == MateGeometry.Plane && kb == MateGeometry.Point) rows.Add(Vec.Dot(Vec.Sub(ob, oa), da));
+                    else if (ka == MateGeometry.Plane && kb == MateGeometry.Axis)
+                    {
+                        rows.Add(Vec.Dot(db, da) * length);
+                        rows.Add(Vec.Dot(Vec.Sub(ob, oa), da));
+                    }
+                    else if (ka == MateGeometry.Axis && kb == MateGeometry.Axis) Concentric(oa, da, ob, db, length, Add3);
+                    else if (ka == MateGeometry.Axis) Add3(Vec.Cross(Vec.Sub(ob, oa), da));
+                    else Add3(Vec.Sub(ob, oa));
+                    break;
+                case MateKind.Concentric:
+                    if (kb == MateGeometry.Axis) Concentric(oa, da, ob, db, length, Add3);
+                    else Add3(Vec.Cross(Vec.Sub(ob, oa), da));
+                    break;
+                case MateKind.Parallel:
+                    if (ka == MateGeometry.Plane && kb == MateGeometry.Axis) rows.Add(Vec.Dot(da, db) * length);
+                    else Add3(Vec.Cross(da, db), length);
+                    break;
+                case MateKind.Perpendicular:
+                    if (ka == MateGeometry.Plane && kb == MateGeometry.Axis) Add3(Vec.Cross(da, db), length);
+                    else rows.Add(Vec.Dot(da, db) * length);
+                    break;
+                case MateKind.Distance:
+                    if (ka == MateGeometry.Plane && kb == MateGeometry.Plane)
+                    {
+                        Add3(Vec.Cross(da, db), length);
+                        rows.Add(Vec.Dot(Vec.Sub(ob, oa), da) - sign * Value);
+                    }
+                    else if (ka == MateGeometry.Plane) rows.Add(Vec.Dot(Vec.Sub(ob, oa), da) - sign * Value);
+                    else if (ka == MateGeometry.Axis && kb == MateGeometry.Axis)
+                    {
+                        Add3(Vec.Cross(da, db), length);
+                        rows.Add(Vec.Length(Vec.Cross(Vec.Sub(ob, oa), da)) - Value);
+                    }
+                    else if (ka == MateGeometry.Axis) rows.Add(Vec.Length(Vec.Cross(Vec.Sub(ob, oa), da)) - Value);
+                    else rows.Add(Vec.Distance(oa, ob) - Value);
+                    break;
+                case MateKind.Angle:
+                    rows.Add((Math.Atan2(Vec.Length(Vec.Cross(da, db)), Vec.Dot(da, db)) - Value) * length);
+                    break;
+                case MateKind.Tangent:
+                    if (ka == MateGeometry.Plane)
+                    {
+                        rows.Add(Vec.Dot(db, da) * length);
+                        rows.Add(Vec.Dot(Vec.Sub(ob, oa), da) - sign * m.B.Radius);
+                    }
+                    else
+                    {
+                        Add3(Vec.Cross(da, db), length);
+                        double r = m.Flip ? Math.Abs(m.A.Radius - m.B.Radius) : m.A.Radius + m.B.Radius;
+                        rows.Add(Vec.Length(Vec.Cross(Vec.Sub(ob, oa), da)) - r);
+                    }
+                    break;
+                case MateKind.Lock:
+                {
+                    // B sigue a A como estaban al empezar: wb = Lock ∘ wa, con Lock = wa0⁻¹ ∘ wb0 en el marco de A.
+                    var target = Lock.Then(wa);
+                    foreach (var e in new[] { new Point3d(1, 0, 0), new Point3d(0, 1, 0), new Point3d(0, 0, 1) })
+                        Add3(Vec.Sub(wb.Rotate(e), target.Rotate(e)), length);
+                    Add3(Vec.Sub(wb.T, target.T));
+                    break;
+                }
+            }
+        }
+
+        private static void Concentric(Point3d oa, Point3d da, Point3d ob, Point3d db, double length, Action<Point3d, double> add3)
+        {
+            add3(Vec.Cross(da, db), length);
+            add3(Vec.Cross(Vec.Sub(ob, oa), da), 1);
+        }
+
+        public static (Point3d Origin, Point3d Direction) Geometry(MateRef r, Rigid world) =>
+            (world.Apply(r.Origin), r.Kind == MateGeometry.Point ? default : Vec.Normalize(world.Rotate(r.Direction)));
+    }
+
+    /// <summary>Una componente conexa: sus cuerpos libres, sus relaciones y su estado.</summary>
+    private sealed class Problem
+    {
+        private readonly List<string> _bodies;
+        private readonly Dictionary<string, List<string>> _members;
+        private readonly Dictionary<string, string> _bodyOf;
+        private readonly Dictionary<string, Rigid> _start;
+        private readonly List<Eqs> _eqs;
+        private readonly List<AssemblyDrag> _drags;
+        private readonly List<AssemblyDrive> _drives;
+        private readonly Dictionary<string, int> _index;
+        private readonly Rigid[] _base;
+        private readonly Point3d[] _center;
+        private readonly double _length;
+
+        public Problem(List<string> bodies, Dictionary<string, List<string>> members, Dictionary<string, string> bodyOf, Dictionary<string, Rigid> start,
+            List<Eqs> eqs, List<AssemblyDrag> drags, List<AssemblyDrive> drives)
+        {
+            (_bodies, _members, _bodyOf, _start, _eqs, _drags, _drives) = (bodies, members, bodyOf, start, eqs, drags, drives);
+            _index = bodies.Select((b, i) => (b, i)).ToDictionary(x => x.b, x => x.i, StringComparer.Ordinal);
+            _base = [.. bodies.Select(_ => Rigid.Identity)];
+            // El centro de cada cuerpo (la media de los orígenes de sus piezas) y la longitud que pesa los residuos de dirección.
+            _center = [.. bodies.Select(b => Mean(members[b].Select(p => start[p].T)))];
+            var all = Mean(_center);
+            _length = Math.Max(10, _center.Concat(eqs.SelectMany(e => e.Mate.Parts).Select(p => start[p].T)).Max(c => Vec.Distance(c, all)));
+            foreach (var e in eqs.Where(e => e.Mate.Kind == MateKind.Lock)) e.Lock = start[e.Mate.B!.PartId].Then(start[e.Mate.A.PartId].Inverse());
+        }
+
+        public bool Converged { get; private set; }
+
+        private static Point3d Mean(IEnumerable<Point3d> points)
+        {
+            var list = points.ToList();
+            return list.Count == 0 ? default : Vec.Scale(list.Aggregate(Vec.Add), 1.0 / list.Count);
+        }
+
+        private int N => _bodies.Count * 6;
+
+        /// <summary>El desplazamiento del cuerpo i con el incremento x (giro escalado por la longitud y traslación en mm).</summary>
+        private Rigid Delta(int i, ReadOnlySpan<double> x)
+        {
+            var b = _base[i];
+            var omega = new Point3d(x[i * 6] / _length, x[i * 6 + 1] / _length, x[i * 6 + 2] / _length);
+            return b.Then(Rigid.Rotation(omega, b.Apply(_center[i]))).Then(Rigid.Translation(new Point3d(x[i * 6 + 3], x[i * 6 + 4], x[i * 6 + 5])));
+        }
+
+        private Func<string, Rigid> World(double[] x)
+        {
+            var deltas = new Rigid?[_bodies.Count];
+            return part =>
+            {
+                if (!_index.TryGetValue(_bodyOf[part], out int i)) return _start[part];
+                deltas[i] ??= Delta(i, x);
+                return _start[part].Then(deltas[i]!.Value);
+            };
+        }
+
+        private Rigid StartOf(string part) => _start[part];
+
+        private double[] Residual(double[] x, bool hard, bool soft, bool limits, List<Eqs>? only = null)
+        {
+            var world = World(x);
+            var rows = new List<double>();
+            foreach (var e in only ?? _eqs)
+            {
+                if (e.Mate.IsLimit && !limits) continue;
+                if (hard || e.Mate.IsLimit) e.Rows(world, StartOf, _length, rows);
+            }
+            if (hard)
+                foreach (var d in _drives)
+                {
+                    var w = world(d.Axis.PartId);
+                    var w0 = _start[d.Axis.PartId];
+                    if (d.Linear)
+                    {
+                        var dir = Vec.Normalize(w0.Rotate(d.Axis.Direction));
+                        rows.Add(Vec.Dot(Vec.Sub(w.Apply(d.Axis.Origin), w0.Apply(d.Axis.Origin)), dir) - d.Delta);
+                    }
+                    else rows.Add(Wrap(Turn(d.Axis, w0, w) - d.Delta) * _length);
+                }
+            if (soft)
+                foreach (var d in _drags)
+                {
+                    var p = world(d.PartId).Apply(d.Local);
+                    rows.Add(p.X - d.Target.X);
+                    rows.Add(p.Y - d.Target.Y);
+                    rows.Add(p.Z - d.Target.Z);
+                }
+            return [.. rows];
+        }
+
+        private static double Max(double[] r) => r.Length == 0 ? 0 : r.Max(Math.Abs);
+
+        private static double Cost(double[] r) => r.Sum(v => v * v);
+
+        /// <summary>Jacobiano por diferencias centrales (filas × N).</summary>
+        private double[,] Jacobian(double[] x, Func<double[], double[]> f, int rows)
+        {
+            const double h = 1e-6;
+            var j = new double[rows, N];
+            for (int c = 0; c < N; c++)
+            {
+                double keep = x[c];
+                x[c] = keep + h;
+                var plus = f(x);
+                x[c] = keep - h;
+                var minus = f(x);
+                x[c] = keep;
+                for (int r = 0; r < rows; r++) j[r, c] = (plus[r] - minus[r]) / (2 * h);
+            }
+            return j;
+        }
+
+        public void Run(AssemblySolution solution)
+        {
+            int iterations = 0;
+            if (_drags.Count > 0) Minimize(x => Residual(x, hard: true, soft: true, limits: true), ref iterations, project: false);
+            Converged = Minimize(x => Residual(x, hard: true, soft: false, limits: true), ref iterations, project: true);
+            solution.Iterations += iterations;
+            solution.Residual = Math.Max(solution.Residual, Max(Residual(new double[N], hard: true, soft: false, limits: true)));
+            if (!Converged) solution.Converged = false;
+            for (int i = 0; i < _bodies.Count; i++)
+            {
+                if (_base[i] == Rigid.Identity) continue;
+                foreach (var p in _members[_bodies[i]])
+                {
+                    ((Dictionary<string, Rigid>)solution.Frames)[p] = _start[p].Then(_base[i]);
+                    ((HashSet<string>)solution.Moved).Add(p);
+                }
+            }
+        }
+
+        /// <summary>Levenberg–Marquardt desde la base; al aceptar un paso se suma a la base. true si los residuos bajan de la tolerancia.</summary>
+        private bool Minimize(Func<double[], double[]> f, ref int iterations, bool project)
+        {
+            var x = new double[N];
+            var r = f(x);
+            if (r.Length == 0 || Max(r) < Tolerance) return true;
+            double lambda = project ? 1e-3 : 1e-6;
+            for (int it = 0; it < MaxIterations; it++)
+            {
+                iterations++;
+                var j = Jacobian(x, f, r.Length);
+                var (a, g) = Normal(j, r);
+                bool accepted = false;
+                for (int tries = 0; tries < 12 && !accepted; tries++)
+                {
+                    var dx = SolveDamped(a, g, lambda);
+                    if (dx is null) { lambda *= 10; continue; }
+                    var trial = f(dx);
+                    if (Cost(trial) < Cost(r))
+                    {
+                        for (int i = 0; i < _bodies.Count; i++) _base[i] = Delta(i, dx);
+                        r = f(x);
+                        lambda = Math.Max(lambda / 10, 1e-12);
+                        accepted = true;
+                    }
+                    else lambda *= 10;
+                }
+                if (Max(r) < Tolerance) return true;
+                if (!accepted) return false;
+            }
+            return Max(r) < Tolerance;
+        }
+
+        private (double[,] A, double[] G) Normal(double[,] j, double[] r)
+        {
+            int n = N, m = r.Length;
+            var a = new double[n, n];
+            var g = new double[n];
+            for (int c = 0; c < n; c++)
+            {
+                for (int k = 0; k < m; k++) g[c] -= j[k, c] * r[k];
+                for (int d = c; d < n; d++)
+                {
+                    double s = 0;
+                    for (int k = 0; k < m; k++) s += j[k, c] * j[k, d];
+                    a[c, d] = a[d, c] = s;
+                }
+            }
+            return (a, g);
+        }
+
+        /// <summary>(A + λ(diag A + 1)) dx = g por Cholesky; null si no es definida positiva.</summary>
+        private static double[]? SolveDamped(double[,] a, double[] g, double lambda)
+        {
+            int n = g.Length;
+            var l = new double[n, n];
+            for (int i = 0; i < n; i++)
+                for (int k = 0; k <= i; k++)
+                {
+                    double s = a[i, k] + (i == k ? lambda * (a[i, i] + 1) : 0);
+                    for (int p = 0; p < k; p++) s -= l[i, p] * l[k, p];
+                    if (i == k)
+                    {
+                        if (s <= 0) return null;
+                        l[i, i] = Math.Sqrt(s);
+                    }
+                    else l[i, k] = s / l[k, k];
+                }
+            var y = new double[n];
+            for (int i = 0; i < n; i++)
+            {
+                double s = g[i];
+                for (int p = 0; p < i; p++) s -= l[i, p] * y[p];
+                y[i] = s / l[i, i];
+            }
+            var dx = new double[n];
+            for (int i = n - 1; i >= 0; i--)
+            {
+                double s = y[i];
+                for (int p = i + 1; p < n; p++) s -= l[p, i] * dx[p];
+                dx[i] = s / l[i, i];
+            }
+            return dx;
+        }
+
+        /// <summary>Grados de libertad de cada cuerpo con los demás quietos y del conjunto, por el rango del jacobiano de las relaciones.</summary>
+        public void Analyze(AssemblySolution solution, MechanicsModel model, HashSet<string> grounded)
+        {
+            var hard = _eqs.Where(e => !e.Mate.IsLimit).ToList();
+            var x = new double[N];
+            double[] F(double[] v) => Residual(v, hard: true, soft: false, limits: false, only: hard).AsSpan(0, Rows(hard)).ToArray();
+            int rows = Rows(hard);
+            var j = rows == 0 ? new double[0, N] : Jacobian(x, F, rows);
+            var parts = model.Parts.ToDictionary(p => p.Id, StringComparer.Ordinal);
+            for (int i = 0; i < _bodies.Count; i++)
+            {
+                var block = new double[rows, 6];
+                for (int r = 0; r < rows; r++) for (int c = 0; c < 6; c++) block[r, c] = j[r, i * 6 + c];
+                int rank = Rank(block);
+                int degrees = 6 - rank;
+                solution.Bodies.Add(new BodyFreedom(_bodies[i], BodyName(_bodies[i], parts), _members[_bodies[i]], degrees, false, Describe(block, degrees)));
+            }
+        }
+
+        private int Rows(List<Eqs> eqs)
+        {
+            var rows = new List<double>();
+            var world = World(new double[N]);
+            foreach (var e in eqs) e.Rows(world, StartOf, _length, rows);
+            return rows.Count;
+        }
+
+        /// <summary>«1 (gira en Y)»: los movimientos libres del cuerpo, del espacio nulo de su bloque del jacobiano.</summary>
+        private static string Describe(double[,] block, int degrees)
+        {
+            if (degrees == 0) return "0 (totalmente definido)";
+            if (degrees == 6) return "6 (libre)";
+            var null6 = NullSpace(block);
+            int turns = Rank(Columns(null6, 0)), slides = degrees - turns;
+            var axes = new List<string>();
+            if (turns > 0) axes.Add(turns == 1 ? "gira en " + AxisName(Dominant(null6, 0)) : $"gira en {turns} ejes");
+            if (slides > 0) axes.Add(slides == 1 ? "se desliza en " + AxisName(SlideDirection(null6)) : $"se desliza en {slides} direcciones");
+            return $"{degrees.ToString(Es)} ({string.Join(" y ", axes)})";
+        }
+
+        private static string AxisName(Point3d v)
+        {
+            v = Vec.Normalize(v);
+            if (Math.Abs(Math.Abs(v.X) - 1) < 1e-6) return "X";
+            if (Math.Abs(Math.Abs(v.Y) - 1) < 1e-6) return "Y";
+            if (Math.Abs(Math.Abs(v.Z) - 1) < 1e-6) return "Z";
+            return string.Create(Es, $"({v.X:0.##}; {v.Y:0.##}; {v.Z:0.##})");
+        }
+
+        private static Point3d Dominant(List<double[]> basis, int offset) =>
+            basis.Select(b => new Point3d(b[offset], b[offset + 1], b[offset + 2])).MaxBy(Vec.Length);
+
+        /// <summary>La dirección de deslizamiento: la parte de traslación de un vector nulo sin giro (o la de menor giro).</summary>
+        private static Point3d SlideDirection(List<double[]> basis)
+        {
+            // Combinación sin giro: se quita a cada vector su parte de giro proyectándola con el de mayor giro.
+            var pivot = basis.MaxBy(b => b[0] * b[0] + b[1] * b[1] + b[2] * b[2])!;
+            double pp = pivot[0] * pivot[0] + pivot[1] * pivot[1] + pivot[2] * pivot[2];
+            foreach (var b in basis.Where(b => !ReferenceEquals(b, pivot)).Prepend(pivot))
+            {
+                double k = pp < 1e-18 ? 0 : (b[0] * pivot[0] + b[1] * pivot[1] + b[2] * pivot[2]) / pp;
+                var v = b.Select((x, i) => ReferenceEquals(b, pivot) ? x : x - k * pivot[i]).ToArray();
+                if (Math.Sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]) < 1e-6 && Math.Sqrt(v[3] * v[3] + v[4] * v[4] + v[5] * v[5]) > 1e-6)
+                    return new Point3d(v[3], v[4], v[5]);
+            }
+            return new Point3d(pivot[3], pivot[4], pivot[5]);
+        }
+
+        private static double[,] Columns(List<double[]> basis, int offset)
+        {
+            var m = new double[basis.Count, 3];
+            for (int i = 0; i < basis.Count; i++) for (int c = 0; c < 3; c++) m[i, c] = basis[i][offset + c];
+            return m;
+        }
+
+        /// <summary>Las relaciones que se contradicen: las que, quitadas una a una, dejan converger al resto.</summary>
+        public void FindConflicts(AssemblySolution solution)
+        {
+            var culprits = new List<Eqs>();
+            if (_eqs.Count <= 40)
+            {
+                foreach (var e in _eqs)
+                {
+                    var rest = _eqs.Where(o => !ReferenceEquals(o, e)).ToList();
+                    var trial = new Problem(_bodies, _members, _bodyOf, _start, rest, [], _drives);
+                    int it = 0;
+                    if (trial.Minimize(x => trial.Residual(x, hard: true, soft: false, limits: true), ref it, project: true)) culprits.Add(e);
+                }
+            }
+            string names = culprits.Count == 0 ? "las relaciones de " + string.Join(", ", _bodies.Select(b => b[2..])) : string.Join(" y ", culprits.Select(c => Label(c.Mate)));
+            foreach (var c in culprits.DefaultIfEmpty(_eqs.FirstOrDefault()).OfType<Eqs>())
+                solution.Issues.Add(new MateIssue(c.Mate.Id, $"No se cumplen a la vez: {names}. Quite una o cambie su valor."));
+        }
+    }
+
+    /// <summary>Rango numérico por QR de Householder con pivoteo de columnas (tolerancia relativa 1e-9).</summary>
+    internal static int Rank(double[,] a)
+    {
+        int m = a.GetLength(0), n = a.GetLength(1);
+        if (m == 0 || n == 0) return 0;
+        var r = (double[,])a.Clone();
+        var norms = new double[n];
+        for (int c = 0; c < n; c++) for (int k = 0; k < m; k++) norms[c] += r[k, c] * r[k, c];
+        int rank = 0;
+        double first = 0;
+        for (int step = 0; step < Math.Min(m, n); step++)
+        {
+            int best = step;
+            for (int c = step + 1; c < n; c++) if (norms[c] > norms[best]) best = c;
+            if (best != step)
+            {
+                for (int k = 0; k < m; k++) (r[k, step], r[k, best]) = (r[k, best], r[k, step]);
+                (norms[step], norms[best]) = (norms[best], norms[step]);
+            }
+            double alpha = 0;
+            for (int k = step; k < m; k++) alpha += r[k, step] * r[k, step];
+            alpha = Math.Sqrt(alpha);
+            if (step == 0) first = alpha;
+            if (alpha <= 1e-9 * Math.Max(first, 1e-300) || alpha < 1e-12) break;
+            rank++;
+            if (r[step, step] > 0) alpha = -alpha;
+            var v = new double[m];
+            for (int k = step; k < m; k++) v[k] = r[k, step];
+            v[step] -= alpha;
+            double vv = 0;
+            for (int k = step; k < m; k++) vv += v[k] * v[k];
+            if (vv < 1e-300) continue;
+            for (int c = step; c < n; c++)
+            {
+                double s = 0;
+                for (int k = step; k < m; k++) s += v[k] * r[k, c];
+                s = 2 * s / vv;
+                for (int k = step; k < m; k++) r[k, c] -= s * v[k];
+            }
+            for (int c = step + 1; c < n; c++)
+            {
+                norms[c] = 0;
+                for (int k = step + 1; k < m; k++) norms[c] += r[k, c] * r[k, c];
+            }
+        }
+        return rank;
+    }
+
+    /// <summary>Base del espacio nulo de un bloque de 6 columnas (vectores propios de JᵀJ con valor propio casi nulo, por Jacobi).</summary>
+    internal static List<double[]> NullSpace(double[,] j)
+    {
+        int m = j.GetLength(0), n = j.GetLength(1);
+        var a = new double[n, n];
+        for (int c = 0; c < n; c++)
+            for (int d = 0; d < n; d++)
+                for (int k = 0; k < m; k++) a[c, d] += j[k, c] * j[k, d];
+        var v = new double[n, n];
+        for (int i = 0; i < n; i++) v[i, i] = 1;
+        for (int sweep = 0; sweep < 60; sweep++)
+        {
+            double off = 0;
+            for (int p = 0; p < n; p++) for (int q = p + 1; q < n; q++) off += a[p, q] * a[p, q];
+            if (off < 1e-30) break;
+            for (int p = 0; p < n; p++)
+                for (int q = p + 1; q < n; q++)
+                {
+                    if (Math.Abs(a[p, q]) < 1e-300) continue;
+                    double theta = (a[q, q] - a[p, p]) / (2 * a[p, q]);
+                    double t = Math.Sign(theta) / (Math.Abs(theta) + Math.Sqrt(theta * theta + 1));
+                    if (theta == 0) t = 1;
+                    double c = 1 / Math.Sqrt(t * t + 1), s = t * c;
+                    for (int k = 0; k < n; k++)
+                    {
+                        double akp = a[k, p], akq = a[k, q];
+                        a[k, p] = c * akp - s * akq;
+                        a[k, q] = s * akp + c * akq;
+                    }
+                    for (int k = 0; k < n; k++)
+                    {
+                        double apk = a[p, k], aqk = a[q, k];
+                        a[p, k] = c * apk - s * aqk;
+                        a[q, k] = s * apk + c * aqk;
+                    }
+                    for (int k = 0; k < n; k++)
+                    {
+                        double vkp = v[k, p], vkq = v[k, q];
+                        v[k, p] = c * vkp - s * vkq;
+                        v[k, q] = s * vkp + c * vkq;
+                    }
+                }
+        }
+        double top = Enumerable.Range(0, n).Max(i => Math.Abs(a[i, i]));
+        var basis = new List<double[]>();
+        for (int i = 0; i < n; i++)
+            if (Math.Abs(a[i, i]) <= 1e-9 * Math.Max(top, 1e-300)) basis.Add([.. Enumerable.Range(0, n).Select(k => v[k, i])]);
+        return basis;
+    }
+}
