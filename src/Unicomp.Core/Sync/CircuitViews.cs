@@ -614,6 +614,7 @@ public sealed class CircuitViews(ComponentCatalog catalog, Assembly assembly)
     {
         var a = AssemblyJson.Read(json);
         a.Mechanics.Meshes = Assembly.Mechanics.Meshes;
+        a.Mechanics.Files = Assembly.Mechanics.Files;
         return a;
     }
 

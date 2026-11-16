@@ -84,5 +84,20 @@ internal static partial class OcctNative
     // API 5 (ronda M3): vistas con líneas ocultas para los planos.
     [LibraryImport(Lib, EntryPoint = "uo_hlr")] internal static partial int Hlr(Solid shape, double dx, double dy, double dz, double xx, double xy, double xz, double deflection, out nint blob, out int count);
 
+    // API 6 (ronda C8): STEP con ensamblaje, nombres, colores y materiales; mallas como forma.
+    [LibraryImport(Lib, EntryPoint = "uo_xdoc_new")] internal static partial int XdocNew(out nint doc);
+    [LibraryImport(Lib, EntryPoint = "uo_xdoc_free")] internal static partial void XdocFree(nint doc);
+    [LibraryImport(Lib, EntryPoint = "uo_xdoc_read_step", StringMarshalling = StringMarshalling.Utf8)] internal static partial int XdocReadStep(string path, out nint doc, out int count);
+    [LibraryImport(Lib, EntryPoint = "uo_xdoc_node")] internal static partial int XdocNode(nint doc, int index, out int parent, out int prototype, out int kind, out int color, Span<double> matrix12);
+    [LibraryImport(Lib, EntryPoint = "uo_xdoc_name")] internal static unsafe partial int XdocName(nint doc, int index, int which, byte* buffer, int capacity, out int length);
+    [LibraryImport(Lib, EntryPoint = "uo_xdoc_material")] internal static unsafe partial int XdocMaterial(nint doc, int index, byte* buffer, int capacity, out int length, out double density);
+    [LibraryImport(Lib, EntryPoint = "uo_xdoc_shape")] internal static partial int XdocShape(nint doc, int index, out Solid result);
+    [LibraryImport(Lib, EntryPoint = "uo_xdoc_face_colors")] internal static partial int XdocFaceColors(nint doc, int index, Span<int> colors, int capacity, out int count);
+    [LibraryImport(Lib, EntryPoint = "uo_xdoc_add", StringMarshalling = StringMarshalling.Utf8)] internal static partial int XdocAdd(nint doc, int parent, nint shape, string name, int color, ReadOnlySpan<double> matrix12, out int index);
+    [LibraryImport(Lib, EntryPoint = "uo_xdoc_face_color")] internal static partial int XdocFaceColor(nint doc, int index, int face, int color);
+    [LibraryImport(Lib, EntryPoint = "uo_xdoc_set_material", StringMarshalling = StringMarshalling.Utf8)] internal static partial int XdocSetMaterial(nint doc, int index, string name, double density);
+    [LibraryImport(Lib, EntryPoint = "uo_xdoc_write_step", StringMarshalling = StringMarshalling.Utf8)] internal static partial int XdocWriteStep(nint doc, string path, int schema);
+    [LibraryImport(Lib, EntryPoint = "uo_make_mesh_shape")] internal static partial int MakeMeshShape(ReadOnlySpan<double> xyz, int vertexCount, ReadOnlySpan<int> triangles, int triangleCount, int mode, out Solid result);
+
     [LibraryImport(Lib, EntryPoint = "uo_debug_crash")] internal static partial int DebugCrash();
 }

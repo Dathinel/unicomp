@@ -11,13 +11,14 @@ namespace Unicomp.Core.Cad;
 /// Con qué valores se regenera una pieza: las variables del montaje, las de la pieza con su variante y las de la instancia
 /// (T, el espesor nominal de su material, y kerf). D-001: solo lee el montaje.
 /// </summary>
-public sealed record PartContext(IReadOnlyList<CadVariable> Globals, double? Thickness = null, double Kerf = 0.15, string? Configuration = null)
+public sealed record PartContext(IReadOnlyList<CadVariable> Globals, double? Thickness = null, double Kerf = 0.15, string? Configuration = null, IReadOnlyDictionary<string, byte[]>? Files = null)
 {
     public static PartContext For(MechanicsModel model, MechPart? instance = null)
     {
         ArgumentNullException.ThrowIfNull(model);
         double? t = instance is { NominalThickness: > 0 } p ? p.NominalThickness : null;
-        return new PartContext([.. model.Variables], t, model.Kerf, instance?.Configuration);
+        // Los archivos adjuntos (cuerpos importados) se copian: la regeneración corre en otro hilo mientras la interfaz puede añadir.
+        return new PartContext([.. model.Variables], t, model.Kerf, instance?.Configuration, new Dictionary<string, byte[]>(model.Files, StringComparer.Ordinal));
     }
 }
 
@@ -183,7 +184,7 @@ public sealed partial class PartRegenerator
             }
             if (!cached)
             {
-                result = Build(part, feature, key, body, results, values, cancel);
+                result = Build(part, feature, key, body, results, values, context, cancel);
                 rebuilt++;
                 _cache.Put(key, result);
             }
@@ -235,9 +236,9 @@ public sealed partial class PartRegenerator
         return part.Active.Skip(at + 1).Where(f => !f.Suppressed && config?.Suppressed.Contains(f.Id) != true).Any(f => f.Dependencies().Any(before.Contains));
     }
 
-    private FeatureResult Build(PartDefinition part, Feature feature, string key, NamedShape? body, List<FeatureResult> done, VariableValues values, CancellationToken cancel)
+    private FeatureResult Build(PartDefinition part, Feature feature, string key, NamedShape? body, List<FeatureResult> done, VariableValues values, PartContext context, CancellationToken cancel)
     {
-        var ctx = new BuildContext(this, part, feature, key, body, done, values, cancel);
+        var ctx = new BuildContext(this, part, feature, key, body, done, values, cancel) { Files = context.Files };
         try
         {
             if (!FeatureKinds.Known.Contains(feature.Kind))
@@ -263,6 +264,7 @@ public sealed partial class PartRegenerator
                 FeatureKinds.Combine => BuildCombine(ctx),
                 FeatureKinds.Split => BuildSplit(ctx),
                 FeatureKinds.MoveBody => BuildMoveBody(ctx),
+                FeatureKinds.Imported => BuildImported(ctx),
                 _ => throw new FeatureException("Operación sin implementar."),
             };
         }

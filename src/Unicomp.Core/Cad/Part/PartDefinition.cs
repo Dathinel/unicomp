@@ -26,15 +26,17 @@ public static class FeatureKinds
     public const string Combine = "combine";
     public const string Split = "split";
     public const string MoveBody = "moveBody";
+    /// <summary>Cuerpo importado de un STEP (C8.1): la forma va en el .unicomp y se le siguen añadiendo operaciones.</summary>
+    public const string Imported = "imported";
 
     public static readonly IReadOnlySet<string> Known = new HashSet<string>(StringComparer.Ordinal)
     {
         Sketch, Plane, Axis, Point, Extrude, Revolve, Fillet, Chamfer, Shell, Hole, Draft, LinearPattern, CircularPattern, Mirror, Rib,
-        Sweep, Loft, Thread, Combine, Split, MoveBody,
+        Sweep, Loft, Thread, Combine, Split, MoveBody, Imported,
     };
 
     /// <summary>Las que dejan una herramienta que un patrón puede repetir.</summary>
-    public static bool HasTool(string kind) => kind is Extrude or Revolve or Hole or Rib or Sweep or Loft;
+    public static bool HasTool(string kind) => kind is Extrude or Revolve or Hole or Rib or Sweep or Loft or Imported;
 
     /// <summary>Las que dejan un plano, un eje o un punto, no un sólido.</summary>
     public static bool IsReference(string kind) => kind is Sketch or Plane or Axis or Point;
@@ -63,6 +65,7 @@ public static class FeatureKinds
         Combine => "Combinar",
         Split => "Partir",
         MoveBody => "Mover cuerpo",
+        Imported => "Cuerpo importado",
         _ => "Operación desconocida",
     };
 }

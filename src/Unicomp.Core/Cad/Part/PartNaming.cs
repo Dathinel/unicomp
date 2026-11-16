@@ -16,6 +16,8 @@ public sealed partial class PartRegenerator
         public NamedShape? Body => body;
         public VariableValues Values => values;
         public CancellationToken Cancel => cancel;
+        /// <summary>Los archivos adjuntos del montaje (cuerpos importados de STEP).</summary>
+        public IReadOnlyDictionary<string, byte[]>? Files { get; init; }
         /// <summary>Alguna referencia se resolvió por parecido: la operación queda en ámbar.</summary>
         public bool Amber { get; private set; }
         public List<string> Notes { get; } = [];

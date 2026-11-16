@@ -67,6 +67,19 @@ public sealed record MechPart(string Id, string Name, PartKind Kind, Pose Pose =
     public string Notes { get; init; } = "";
     /// <summary>Dónde van en el ensamble las demás copias (Quantity − 1 como mucho): la misma pieza en otro sitio.</summary>
     public IReadOnlyList<Pose>? Copies { get; init; }
+    /// <summary>Una Imported que sale de un .scad (diseno-cad.md §7.1): se vuelve a generar con OpenSCAD al cambiar sus variables.</summary>
+    public ScadSource? Scad { get; init; }
+}
+
+/// <summary>
+/// El .scad de una pieza importada: Main y Files son entradas del .unicomp (<c>mecanica/scad/&lt;id&gt;/…</c>, el principal y lo que
+/// incluye), Values las variables que cambió el alumno (texto de OpenSCAD: <c>130</c>, <c>"chasis"</c>, <c>true</c>) y Origin la ruta de la que vino.
+/// </summary>
+public sealed record ScadSource(string Main)
+{
+    public IReadOnlyList<string> Files { get; init; } = [];
+    public IReadOnlyDictionary<string, string> Values { get; init; } = new Dictionary<string, string>();
+    public string Origin { get; init; } = "";
 }
 
 /// <summary>Cuerpo de una pieza electrónica del <c>Circuit</c> (por su referencia), con su posición propia en el ensamble.</summary>
@@ -226,6 +239,19 @@ public sealed class MechanicsModel
     /// <summary>Mallas de las piezas Imported por su MeshFile («mecanica/P3.stl»): van como archivos del .unicomp, no en el JSON.</summary>
     [JsonIgnore]
     public Dictionary<string, PartMesh> Meshes { get; set; } = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// Archivos del .unicomp que no van en el JSON ni son mallas: los cuerpos importados de STEP (<c>cad/importado/&lt;id&gt;.brep</c>) y las
+    /// fuentes de OpenSCAD (<c>mecanica/scad/&lt;id&gt;/…</c>). Como <see cref="Meshes"/>, uno para todo el historial: un nombre nunca se reutiliza.
+    /// </summary>
+    [JsonIgnore]
+    public Dictionary<string, byte[]> Files { get; set; } = new(StringComparer.Ordinal);
+
+    /// <summary>Las entradas de <see cref="Files"/> que usa el montaje de ahora (las de un import deshecho no se guardan).</summary>
+    public IEnumerable<string> UsedFiles() =>
+        PartDefinitions.SelectMany(d => d.Features).Where(f => f.Kind == FeatureKinds.Imported).Select(f => f.Param("file")).OfType<string>()
+            .Concat(Parts.SelectMany(p => p.Scad?.Files ?? []))
+            .Distinct(StringComparer.Ordinal).Where(Files.ContainsKey);
 
     /// <summary>La malla de una pieza importada, o null si no es importada o falta su archivo.</summary>
     public PartMesh? MeshOf(MechPart part)

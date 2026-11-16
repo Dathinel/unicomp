@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    OpenSCAD falso para las pruebas (ronda C8.4): la misma línea de órdenes que openscad.exe (-o salida.stl, -D nombre=valor, el .scad),
+    sin el lenguaje: lee las asignaciones numéricas de nivel superior del .scad, les pone encima las -D y deja una caja de L × W × H.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+    <AssemblyName>openscad</AssemblyName>
+    <RootNamespace>Unicomp.FakeOpenScad</RootNamespace>
+    <NoWarn>$(NoWarn);CA1515</NoWarn>
+  </PropertyGroup>
+
+</Project>

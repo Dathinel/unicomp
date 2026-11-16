@@ -6,7 +6,7 @@ namespace Unicomp.Core.Cad.Kernel;
 public sealed class OcctKernel : ISolidKernel
 {
     /// <summary>La versión de native\unicomp_occt\unicomp_occt.h con la que casa este código.</summary>
-    internal const int ExpectedApiVersion = 5;
+    internal const int ExpectedApiVersion = 6;
 
     private OcctKernel(string version) => Version = version;
 
@@ -376,6 +376,110 @@ public sealed class OcctKernel : ISolidKernel
     }
 
     public Solid LoadBrep(ReadOnlySpan<byte> data) => Result(OcctNative.BrepLoad(data, data.Length, out Solid s), s, "No se pudo leer la forma de la caché");
+
+    // --- API 6 (ronda C8) ---
+
+    public StepTree ReadStepTree(string path)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        string what = $"No se pudo importar {System.IO.Path.GetFileName(path)}";
+        Check(OcctNative.XdocReadStep(path, out nint doc, out int count), what);
+        var nodes = new List<StepNode>(count);
+        try
+        {
+            Span<double> m = stackalloc double[12];
+            for (int i = 0; i < count; i++)
+            {
+                Check(OcctNative.XdocNode(doc, i, out int parent, out int prototype, out int kind, out int color, m), what);
+                var (material, density) = XdocMaterial(doc, i, what);
+                Solid? shape = null;
+                int[]? faces = null;
+                if (kind == 1 && prototype == i)
+                {
+                    shape = Result(OcctNative.XdocShape(doc, i, out Solid s), s, what);
+                    faces = Indices((Span<int> buffer, out int n) => OcctNative.XdocFaceColors(doc, i, buffer, buffer.Length, out n), what);
+                }
+                nodes.Add(new StepNode(parent, kind == 1, XdocName(doc, i, 0, what), m.ToArray())
+                {
+                    Prototype = prototype, Color = color, PartName = XdocName(doc, i, 1, what), Material = material, Density = density, Shape = shape,
+                    FaceColors = faces is not null && faces.Any(c => c >= 0) ? faces : null,
+                });
+            }
+            return new StepTree(nodes);
+        }
+        catch
+        {
+            foreach (var n in nodes) n.Shape?.Dispose();
+            throw;
+        }
+        finally
+        {
+            OcctNative.XdocFree(doc);
+        }
+    }
+
+    private static unsafe string XdocName(nint doc, int index, int which, string what)
+    {
+        byte* small = stackalloc byte[256];
+        int status = OcctNative.XdocName(doc, index, which, small, 256, out int length);
+        if (status == 0) return Encoding.UTF8.GetString(small, length);
+        if (status != (int)KernelStatus.BufferTooSmall) throw Error(status, what);
+        byte[] big = new byte[length + 1];
+        fixed (byte* p = big)
+        {
+            Check(OcctNative.XdocName(doc, index, which, p, big.Length, out length), what);
+            return Encoding.UTF8.GetString(p, length);
+        }
+    }
+
+    private static unsafe (string Name, double Density) XdocMaterial(nint doc, int index, string what)
+    {
+        byte* small = stackalloc byte[256];
+        int status = OcctNative.XdocMaterial(doc, index, small, 256, out int length, out double density);
+        if (status == 0) return (Encoding.UTF8.GetString(small, length), density);
+        if (status != (int)KernelStatus.BufferTooSmall) throw Error(status, what);
+        byte[] big = new byte[length + 1];
+        fixed (byte* p = big)
+        {
+            Check(OcctNative.XdocMaterial(doc, index, p, big.Length, out length, out density), what);
+            return (Encoding.UTF8.GetString(p, length), density);
+        }
+    }
+
+    public void WriteStepTree(IReadOnlyList<StepNode> nodes, string path, StepSchema schema = StepSchema.Ap214)
+    {
+        ArgumentNullException.ThrowIfNull(nodes);
+        ArgumentNullException.ThrowIfNull(path);
+        string what = $"No se pudo exportar {System.IO.Path.GetFileName(path)} a STEP";
+        Check(OcctNative.XdocNew(out nint doc), what);
+        try
+        {
+            for (int i = 0; i < nodes.Count; i++)
+            {
+                var n = nodes[i];
+                if (n.Parent >= i) throw new ArgumentException($"El nodo {i} tiene que ir detrás de su padre.", nameof(nodes));
+                if (n.IsPart != n.Shape is not null) throw new ArgumentException($"El nodo {i}: una pieza lleva forma y un subensamblaje no.", nameof(nodes));
+                double[] matrix = [.. n.Matrix12];
+                if (matrix.Length != 12) throw new ArgumentException($"El nodo {i} no trae una matriz 3×4.", nameof(nodes));
+                int index = WithHandles(n.Shape is { } s ? [s] : [], h =>
+                {
+                    Check(OcctNative.XdocAdd(doc, n.Parent, h.Length > 0 ? h[0] : 0, n.Name, n.Color, matrix, out int at), what);
+                    return at;
+                });
+                if (n.IsPart && n.Material.Length > 0) Check(OcctNative.XdocSetMaterial(doc, index, n.Material, n.Density), what);
+                for (int f = 0; f < (n.FaceColors?.Count ?? 0); f++)
+                    if (n.FaceColors![f] >= 0) Check(OcctNative.XdocFaceColor(doc, index, f + 1, n.FaceColors[f]), what);
+            }
+            Check(OcctNative.XdocWriteStep(doc, path, (int)schema), what);
+        }
+        finally
+        {
+            OcctNative.XdocFree(doc);
+        }
+    }
+
+    public Solid MeshShape(ReadOnlySpan<double> xyz, ReadOnlySpan<int> triangles, bool tessellated) =>
+        Result(OcctNative.MakeMeshShape(xyz, xyz.Length / 3, triangles, triangles.Length / 3, tessellated ? 1 : 0, out Solid s), s, "No se pudo pasar la malla a forma");
 
     private delegate int IndexQuery(Span<int> buffer, out int count);
 
