@@ -33,11 +33,12 @@ public static class FeatureKinds
     public const string Hem = "hem";
     public const string SketchBend = "sketchBend";
     public const string Flatten = "flatten";
+    public const string Clearance = "clearance";
 
     public static readonly IReadOnlySet<string> Known = new HashSet<string>(StringComparer.Ordinal)
     {
         Sketch, Plane, Axis, Point, Extrude, Revolve, Fillet, Chamfer, Shell, Hole, Draft, LinearPattern, CircularPattern, Mirror, Rib,
-        Sweep, Loft, Thread, Combine, Split, MoveBody, Box, LivingHinge, BaseFlange, EdgeFlange, Hem, SketchBend, Flatten,
+        Sweep, Loft, Thread, Combine, Split, MoveBody, Box, LivingHinge, BaseFlange, EdgeFlange, Hem, SketchBend, Flatten, Clearance,
     };
 
     /// <summary>Las de lámina y chapa (diseno-cad.md §5): llevan el estado de las láminas y dejan un desarrollo para el láser.</summary>
@@ -80,6 +81,7 @@ public static class FeatureKinds
         Hem => "Dobladillo",
         SketchBend => "Doblez sobre línea",
         Flatten => "Desplegar",
+        Clearance => "Holgura",
         _ => "Operación desconocida",
     };
 }

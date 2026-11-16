@@ -5,9 +5,17 @@ namespace Unicomp.Core.Mechanics;
 /// <summary>
 /// La impresora de las piezas FDM: cama (mm), borde libre, separación entre piezas, y el caudal medio y los segundos por capa con que se
 /// estima el tiempo. Por defecto, la Creality Hi de las monedas (chasis_impreso/exportar.py: 260 × 260 × 300, 10 mm, 10 mm³/s y 2,5 s por capa).
+/// Lo que da la probeta de calibración (diseno-cad.md §9, ronda C7; sin calibrar, los valores de partida de §9): la boquilla (mm; las
+/// paredes de menos de dos avisan), el voladizo máximo sin soporte (grados desde la vertical), el puente más largo apoyado en sus dos
+/// extremos (mm), lo que un voladizo puede salir de su apoyo sin soporte (mm; 5 en la convención de las monedas), la holgura radial de
+/// un ajuste que desliza o gira («holgura_ajuste»), lo que se agranda el radio de un agujero para meter a presión una pieza metálica
+/// («holgura_apriete»; 608 en H7 impreso: +0,1 a +0,2 en el diámetro), la holgura radial de una rosca impresa («holgura_rosca») y la fecha de
+/// la calibración (null: valores de partida). Son parámetros del constructor para que un montaje anterior, sin ellos, los tome por defecto.
 /// </summary>
 public sealed record PrinterSettings(string Name = "Creality Hi", double BedWidth = 260, double BedDepth = 260, double MaxHeight = 300,
-    double Margin = 10, double Spacing = 6, double Flow = 10, double SecondsPerLayer = 2.5);
+    double Margin = 10, double Spacing = 6, double Flow = 10, double SecondsPerLayer = 2.5,
+    double Nozzle = 0.4, double OverhangAngle = 45, double MaxBridge = 10, double ShortOverhang = 5,
+    double SlidingFit = 0.2, double PressFit = 0.05, double ThreadClearance = 0.25, string? Calibrated = null);
 
 /// <summary>Masa y tiempo estimados de una pieza impresa (±30 % en el tiempo: el laminador da el bueno).</summary>
 public readonly record struct PrintEstimate(double Grams, double Minutes, double SolidGrams);

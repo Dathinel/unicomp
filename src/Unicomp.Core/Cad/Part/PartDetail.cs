@@ -207,7 +207,10 @@ public sealed partial class PartRegenerator
         bool through = c.Option("end", "throughAll") == "throughAll";
         double depth = through ? Through(c, frame, dir) : c.Positive("depth", "10");
         string thread = c.Option("thread", "cosmetic");
-        var geometry = HoleTable.Geometry(spec, type, fit, depth, !through, thread);
+        // Impresas (C7): la rosca modelada lleva la holgura radial de la impresora («holgura_rosca») y el alojamiento de tuerca, la suya.
+        double nutClearance = c.F.Param("nutClearance") is { Length: > 0 } ? c.Length("nutClearance") : HoleTable.NutClearance;
+        if (nutClearance < 0 || nutClearance > 2) throw new FeatureException("La holgura de la tuerca tiene que estar entre 0 y 2 mm.");
+        var geometry = HoleTable.Geometry(spec, type, fit, depth, !through, thread, nutClearance);
         c.Notes.AddRange(geometry.Notes);
 
         var tools = new List<NamedShape>();
@@ -238,8 +241,17 @@ public sealed partial class PartRegenerator
             // La rosca modelada (C3): el surco ISO 68-1 en la pared, desde la boca (libre) hasta el fondo o la profundidad de rosca.
             double length = through ? depth : c.F.Param("threadDepth") is { Length: > 0 } ? c.Positive("threadDepth") : Math.Max(spec.Pitch, depth - 1.5 * spec.Pitch);
             if (length > depth + 1e-9) throw new FeatureException("La rosca es más profunda que el agujero.");
+            double clearance = c.F.Param("clearance") is { Length: > 0 } ? c.Length("clearance") : 0;
+            if (clearance < 0) throw new FeatureException("La holgura radial de la rosca no puede ser negativa.");
+            // La de la impresora (0,25) pasa de P/4 en las roscas finas (M3: 0,125): se queda en P/4 y se dice; la imprimibilidad ya avisa por debajo de M6.
+            if (clearance > spec.Pitch / 4)
+            {
+                c.Notes.Add($"Holgura de rosca {BuildContext.Mm(clearance)} limitada a P/4 = {BuildContext.Mm(spec.Pitch / 4)}");
+                clearance = spec.Pitch / 4;
+            }
+            if (clearance > 0) c.Notes.Add($"Rosca impresa: holgura radial {BuildContext.Mm(clearance)}");
             var grooves = points.Select(p => ThreadGroove(c, frame.At(p.X, p.Y), dir, frame.XDir, spec.D, spec.Pitch, internalThread: true, 0, length,
-                overshootStart: true, overshootEnd: through, leftHanded: c.Flag("leftHand"), clearance: 0, entity: p.Entity)).ToList();
+                overshootStart: true, overshootEnd: through, leftHanded: c.Flag("leftHand"), clearance: clearance, entity: p.Entity)).ToList();
             var groove = grooves.Count == 1 ? grooves[0] : new NamedShape(c.K.Compound([.. grooves.Select(g => g.Shape)]), [.. grooves.SelectMany(g => g.Names)]);
             all = c.Combine(BooleanOp.Fuse, all, groove); // la herramienta lleva la rosca: un patrón la repite
         }

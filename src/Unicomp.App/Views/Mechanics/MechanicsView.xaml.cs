@@ -87,9 +87,14 @@ internal sealed partial class MechanicsView : UserControl, IEditorView
         if (_materials is { } m && _commercials is { } c)
         {
             RefreshMateRefs(model);
-            var snapshot = MechanicsPanel.Snapshot(model);
             // El estado de las piezas modeladas se lee aquí, en la interfaz: PartSession mira el montaje vivo, no la copia.
             var part = _services.Session.Part;
+            // Su teselación al día (o la de la caché del archivo) entra en la lista, la masa, las tandas y la impresión (C7).
+            model.ModeledMeshes.Clear();
+            foreach (var def in model.PartDefinitions)
+                foreach (var inst in part.Instances(def, model))
+                    if (part.Shown(def, inst).Mesh is { } shown) model.ModeledMeshes[inst.Id] = PartMesh.FromSolidMesh(shown);
+            var snapshot = MechanicsPanel.Snapshot(model);
             var modeled = model.Parts.Where(p => p.Kind == PartKind.Modeled).ToDictionary(p => p.Id, part.ResultOf, StringComparer.Ordinal);
             if (_panel is null) Summary.Text = "Calculando…";
             var interference = InterferenceReport;
@@ -126,6 +131,7 @@ internal sealed partial class MechanicsView : UserControl, IEditorView
         Kerf.Text = model.Kerf.ToString("0.###", Es);
         FillTree();
         FillInspector();
+        FillPrinting(model);
         FillChecks();
         FillAssembly(model);
         FillBom(bom);
@@ -414,7 +420,21 @@ internal sealed partial class MechanicsView : UserControl, IEditorView
         if (blocked.Count > 0) return ([], blocked);
         string title = Title;
         // El panel calcula sobre una copia del modelo: se escribe en otro hilo aunque la persona siga editando.
-        return await Task.Run(() => Export(panel, title, folder));
+        var session = _services?.Session.Part;
+        return await Task.Run(() =>
+        {
+            // Las modeladas impresas salen con la teselación fina (0,01 mm y 11°), no la del visor (0,05 mm y 20°): una holgura de 0,1 no se pierde en las facetas.
+            if (session is not null)
+            {
+                // Un diccionario nuevo que se cambia de una vez: la interfaz puede estar leyendo el de ahora.
+                var fine = new Dictionary<string, PartMesh>(panel.Model.ModeledMeshes, StringComparer.Ordinal);
+                foreach (var p in panel.Model.Parts.Where(p => p.Kind == PartKind.Modeled && p.Process == Process.Fdm && p.DefinitionId is not null))
+                    if (panel.Modeled?.Invoke(p) is { Body: { } body })
+                        fine[p.Id] = PartMesh.FromSolidMesh(session.Service.Mesh(p.DefinitionId!, body, fine: true));
+                panel.Model.ModeledMeshes = fine;
+            }
+            return Export(panel, title, folder);
+        });
     }
 
     private string Title => _services?.Session.Views.Assembly.Circuit.Name is { Length: > 0 } n ? n : "Mecánica";

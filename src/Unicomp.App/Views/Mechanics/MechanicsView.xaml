@@ -123,6 +123,27 @@
 
                 <TextBlock Text="Inspector" Style="{StaticResource CaptionTextStyle}" Margin="0,8,0,0" />
                 <StackPanel x:Name="Inspector" Spacing="2" />
+
+                <!-- Impresión 3D (diseno-cad.md §9, ronda C7): orientación automática, mapa de voladizos, soporte, imprimibilidad y calibración. -->
+                <TextBlock Text="Impresión 3D" Style="{StaticResource CaptionTextStyle}" Margin="0,8,0,0" />
+                <TextBlock x:Name="PrintVerdict" Style="{StaticResource BodyTextStyle}" TextWrapping="Wrap" />
+                <StackPanel x:Name="Orientations" Spacing="4" />
+                <CheckBox x:Name="OverhangToggle" Content="Mapa de voladizos en el 3D" Checked="OnOverhangToggle" Unchecked="OnOverhangToggle" AutomationProperties.Name="Pintar los voladizos de la pieza elegida: rojo pide soporte, ámbar cerca del límite, azul puente, verde en la cama" />
+                <StackPanel x:Name="PrintIssues" Spacing="2" />
+                <Button Content="Probeta de calibración" Click="OnCoupon" AutomationProperties.Name="Añadir la probeta de calibración de la impresora al montaje" />
+                <TextBlock Text="Calibración de la impresora" Style="{StaticResource BodyTextStyle}" FontWeight="SemiBold" Margin="0,4,0,0" />
+                <TextBlock x:Name="CalibrationState" Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" />
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                    <TextBox x:Name="CalOverhang" Width="80" Header="Voladizo (°)" AutomationProperties.Name="Voladizo máximo sin soporte, grados desde la vertical" />
+                    <TextBox x:Name="CalBridge" Width="80" Header="Puente (mm)" AutomationProperties.Name="Puente máximo sin soporte en milímetros" />
+                    <TextBox x:Name="CalNozzle" Width="80" Header="Boquilla (mm)" AutomationProperties.Name="Diámetro de la boquilla en milímetros" />
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                    <TextBox x:Name="CalSliding" Width="80" Header="Holgura" AutomationProperties.Name="Holgura radial de un ajuste que gira, en milímetros" />
+                    <TextBox x:Name="CalPress" Width="80" Header="Apriete" AutomationProperties.Name="Apriete: lo que se agranda el radio para meter a presión, en milímetros" />
+                    <TextBox x:Name="CalThread" Width="80" Header="Rosca" AutomationProperties.Name="Holgura radial de una rosca impresa, en milímetros" />
+                </StackPanel>
+                <Button Content="Guardar calibración" Click="OnCalibrate" AutomationProperties.Name="Guardar lo leído en la probeta como la calibración de la impresora" />
                 <TextBlock Text="Cambiar en cadena" Style="{StaticResource BodyTextStyle}" FontWeight="SemiBold" Margin="0,4,0,0" />
                 <ComboBox x:Name="FromStock" HorizontalAlignment="Stretch" AutomationProperties.Name="Láminas que se cambian" />
                 <ComboBox x:Name="ToStock" HorizontalAlignment="Stretch" AutomationProperties.Name="Material nuevo" />

@@ -62,6 +62,7 @@
                         <Button Content="Dobladillo" Tag="part.hem" Style="{StaticResource PartToolStyle}" Click="OnActionClick" />
                         <Button Content="Doblez en línea" Tag="part.sketchBend" Style="{StaticResource PartToolStyle}" Click="OnActionClick" />
                         <Button Content="Desplegar" Tag="part.flatten" Style="{StaticResource PartToolStyle}" Click="OnActionClick" />
+                        <Button Content="Holgura" Tag="part.clearance" Style="{StaticResource PartToolStyle}" Click="OnActionClick" AutomationProperties.Name="Apartar caras con la holgura de la impresora" />
                     </StackPanel>
                 </StackPanel>
 

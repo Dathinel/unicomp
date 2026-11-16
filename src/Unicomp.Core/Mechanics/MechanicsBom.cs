@@ -23,7 +23,6 @@ public static class MechanicsBom
         var lib = materials.With(model.Materials);
         var lines = new List<MechBomLine>();
         var laser = new FabricationExport(model, materials, commercials).LaserBatches().ToDictionary(b => (b.MaterialId, b.Thickness), b => b.Sheets.Count);
-        // shortcut: las piezas Modeled no entran todavía en la lista ni en la masa (sí bloquean la exportación, FabricationExport.Blockers); las lleva C7 con el volumen exacto y el material de cada instancia.
         foreach (var g in model.Parts.Where(p => p.Kind == PartKind.Sheet && p.MaterialId is not null && p.Profile is not null)
                      .GroupBy(p => (p.MaterialId!, p.NominalThickness, p.Process)).OrderBy(g => g.Key.Item1, StringComparer.Ordinal))
         {
@@ -52,7 +51,8 @@ public static class MechanicsBom
             lines.Add(new MechBomLine("Comerciales", Designation(commercials, g.Key), qty, g.Key, each * qty));
         }
 
-        foreach (var p in model.Parts.Where(p => p.Kind == PartKind.Imported).OrderBy(p => p.Group, StringComparer.Ordinal).ThenBy(p => p.Name, StringComparer.Ordinal))
+        // Las modeladas entran con la teselación de su instancia (C7); sin ella (sin regenerar) no cuentan todavía.
+        foreach (var p in model.Parts.Where(p => p.Kind is PartKind.Imported or PartKind.Modeled).OrderBy(p => p.Group, StringComparer.Ordinal).ThenBy(p => p.Name, StringComparer.Ordinal))
         {
             var mat = lib.Find(p.MaterialId ?? "");
             var print = p.Print ?? PrintSettings.Default;
@@ -122,7 +122,7 @@ public static class MechanicsBom
 
     /// <summary>
     /// Masa de una unidad de la pieza en g (null sin material o sin geometría): la de esta lista, la del cajetín del plano y la de la
-    /// lista de piezas del conjunto (una sola verdad, D-001). Una Modeled la pesa quien tiene el kernel.
+    /// lista de piezas del conjunto (una sola verdad, D-001). Una Modeled se pesa con la teselación de su instancia (<c>ModeledMeshes</c>).
     /// </summary>
     public static double? UnitMass(MechanicsModel model, MechPart part, MaterialLibrary materials, CommercialLibrary commercials)
     {
@@ -136,7 +136,7 @@ public static class MechanicsBom
                 return NetArea(model, part) * StrengthChecks.RealThickness(model, part) * mat.Density * 1e-6;
             case PartKind.Stock when commercials.Profiles.FirstOrDefault(x => x.Id == part.DefinitionId) is var prof && (part.Section is not null || prof is not null):
                 return StockArea(part, prof) * part.Length * mat.Density * 1e-6;
-            case PartKind.Imported when model.MeshOf(part) is { } mesh:
+            case PartKind.Imported or PartKind.Modeled when model.MeshOf(part) is { } mesh:
                 return Printed(model, part, materials)?.Grams ?? Math.Abs(mesh.Volume) * mat.Density * 1e-6;
             default:
                 return null;

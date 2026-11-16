@@ -20,6 +20,25 @@ public static class MechanicsMesh
     private static readonly Vector4 Petg = new(0.55f, 0.75f, 0.85f, 1);
     private static readonly Vector4 Abs = new(0.35f, 0.35f, 0.38f, 1);
 
+    /// <summary>El color con que se pinta (y va al 3MF) una pieza de ese material.</summary>
+    public static Vector4 ColorOf(string? materialId) => materialId switch
+    {
+        "pla-fdm" => Pla,
+        "petg-fdm" => Petg,
+        "abs-fdm" => Abs,
+        "mdf" or "triplex" => Mdf,
+        "carton-corrugado-c" or "carton-paja" => Cardboard,
+        "cartulina" => Paper,
+        _ => Bought,
+    };
+
+    /// <summary>«#EDE8D6»: el color de <see cref="ColorOf"/> en hexadecimal.</summary>
+    public static string HexOf(string? materialId)
+    {
+        var c = ColorOf(materialId);
+        return string.Create(System.Globalization.CultureInfo.InvariantCulture, $"#{(int)Math.Round(c.X * 255):X2}{(int)Math.Round(c.Y * 255):X2}{(int)Math.Round(c.Z * 255):X2}");
+    }
+
     /// <summary>La malla importada (mm, vértices compartidos) como triángulos sueltos con normal plana, en metros.</summary>
     public static TriangleMesh FromPartMesh(PartMesh mesh, Vector4 color)
     {
@@ -78,13 +97,7 @@ public static class MechanicsMesh
             case PartKind.Stock or PartKind.Commercial when part.DefinitionId is { } id:
                 return CommercialMesh.Build(commercials, id, part.Length);
             case PartKind.Imported when model.MeshOf(part) is { } mesh:
-                return FromPartMesh(mesh, part.MaterialId switch
-                {
-                    "pla-fdm" => Pla,
-                    "petg-fdm" => Petg,
-                    "abs-fdm" => Abs,
-                    _ => Bought,
-                });
+                return FromPartMesh(mesh, part.MaterialId is "pla-fdm" or "petg-fdm" or "abs-fdm" ? ColorOf(part.MaterialId) : Bought);
             default:
                 return null;
         }

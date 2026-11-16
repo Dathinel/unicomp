@@ -402,6 +402,70 @@ public static class Interference
             return (found ? best : double.PositiveInfinity, at);
         }
 
+        /// <summary>
+        /// El primer triángulo que corta el rayo (origen o, dirección unitaria d) antes de <paramref name="maxT"/> y que acepta
+        /// <paramref name="accept"/> (por índice de triángulo): su distancia y su índice, o (∞, −1). Möller–Trumbore en cada hoja.
+        /// </summary>
+        public (double T, int Triangle) Ray(Point3d o, Point3d d, double maxT, Func<int, bool> accept)
+        {
+            double best = maxT;
+            int hit = -1;
+            var stack = new Stack<int>();
+            stack.Push(0);
+            while (stack.Count > 0)
+            {
+                var n = _nodes[stack.Pop()];
+                if (n.Count == 0 || !RayBox(o, d, n.Min, n.Max, best)) continue;
+                if (n.Left >= 0)
+                {
+                    stack.Push(n.Left);
+                    stack.Push(n.Right);
+                    continue;
+                }
+                for (int k = n.Start; k < n.Start + n.Count; k++)
+                {
+                    var (a, b, c) = Triangle(_tris[k]);
+                    var e1 = Vec.Sub(b, a);
+                    var e2 = Vec.Sub(c, a);
+                    var p = Vec.Cross(d, e2);
+                    double det = Vec.Dot(e1, p);
+                    if (Math.Abs(det) < 1e-14) continue;
+                    var s = Vec.Sub(o, a);
+                    double u = Vec.Dot(s, p) / det;
+                    if (u < 0 || u > 1) continue;
+                    var q = Vec.Cross(s, e1);
+                    double v = Vec.Dot(d, q) / det;
+                    if (v < 0 || u + v > 1) continue;
+                    double t = Vec.Dot(e2, q) / det;
+                    if (t <= 1e-6 || t >= best || !accept(_tris[k])) continue;
+                    best = t;
+                    hit = _tris[k];
+                }
+            }
+            return (hit >= 0 ? best : double.PositiveInfinity, hit);
+        }
+
+        private static bool RayBox(Point3d o, Point3d d, Point3d min, Point3d max, double limit)
+        {
+            double t0 = 0, t1 = limit;
+            for (int axis = 0; axis < 3; axis++)
+            {
+                double oo = axis == 0 ? o.X : axis == 1 ? o.Y : o.Z, dd = axis == 0 ? d.X : axis == 1 ? d.Y : d.Z;
+                double lo = axis == 0 ? min.X : axis == 1 ? min.Y : min.Z, hi = axis == 0 ? max.X : axis == 1 ? max.Y : max.Z;
+                if (Math.Abs(dd) < 1e-15)
+                {
+                    if (oo < lo - 1e-9 || oo > hi + 1e-9) return false;
+                    continue;
+                }
+                double a = (lo - oo) / dd, b = (hi - oo) / dd;
+                if (a > b) (a, b) = (b, a);
+                t0 = Math.Max(t0, a - 1e-9);
+                t1 = Math.Min(t1, b + 1e-9);
+                if (t0 > t1) return false;
+            }
+            return true;
+        }
+
         /// <summary>¿Alguna arista de una malla atraviesa un triángulo de la otra? (Para mallas abiertas, sin volumen.)</summary>
         public static bool Cross(Bvh a, Bvh b)
         {

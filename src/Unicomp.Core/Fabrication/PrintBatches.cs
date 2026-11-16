@@ -36,7 +36,7 @@ public static class PrintBatches
         var printer = model.Printer;
         double width = printer.BedWidth - 2 * printer.Margin, depth = printer.BedDepth - 2 * printer.Margin;
         var batches = new List<PrintBatch>();
-        var printed = model.Parts.Where(p => p.Kind == PartKind.Imported && p.Process == Mechanics.Process.Fdm && model.MeshOf(p) is not null);
+        var printed = model.Parts.Where(p => p.Kind is PartKind.Imported or PartKind.Modeled && p.Process == Mechanics.Process.Fdm && model.MeshOf(p) is not null);
         // Una tanda por material y grupo (como las de exportar.py: el laminador lleva los parámetros de cada objeto).
         foreach (var g in printed.GroupBy(p => (p.MaterialId ?? "", p.Group)).OrderBy(g => g.Key.Item2, StringComparer.Ordinal).ThenBy(g => g.Key.Item1, StringComparer.Ordinal))
         {

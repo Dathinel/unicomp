@@ -167,7 +167,7 @@ public sealed class FabricationExport(MechanicsModel model, MaterialLibrary mate
             var lib = materials.With(model.Materials);
             // Dos piezas con el mismo nombre (o el mismo nombre de archivo) no se pisan: la segunda lleva su id.
             var taken = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            foreach (var p in model.Parts.Where(p => p.Kind == PartKind.Imported && p.Process == Mechanics.Process.Fdm && model.MeshOf(p) is not null))
+            foreach (var p in model.Parts.Where(p => p.Kind is PartKind.Imported or PartKind.Modeled && p.Process == Mechanics.Process.Fdm && model.MeshOf(p) is not null))
             {
                 string name = PrintBatches.Slug(p.Name);
                 if (!taken.Add(name))
@@ -185,7 +185,11 @@ public sealed class FabricationExport(MechanicsModel model, MaterialLibrary mate
                 string file = Path.Combine(fdm, b.Name + ".3mf");
                 string mat = lib.Find(b.MaterialId)?.Name ?? b.MaterialId;
                 using (var fs = File.Create(file))
-                    ThreeMf.Write(fs, [.. b.Items.Select(i => new ThreeMfObject(i.Name, i.Mesh, b.Transform(i, model.Printer), mat))], $"{Title}: {b.Name}");
+                    ThreeMf.Write(fs, [.. b.Items.Select(i => new ThreeMfObject(i.Name, i.Mesh, b.Transform(i, model.Printer), mat)
+                    {
+                        Color = MechanicsMesh.HexOf(b.MaterialId),
+                        Print = model.Parts.Find(p => p.Id == i.PartId)?.Print ?? b.Print,
+                    })], $"{Title}: {b.Name}");
                 files.Add(new ExportedFile(file, "3MF por tanda"));
             }
         }

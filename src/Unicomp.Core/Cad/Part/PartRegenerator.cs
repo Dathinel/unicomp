@@ -9,9 +9,10 @@ namespace Unicomp.Core.Cad;
 
 /// <summary>
 /// Con qué valores se regenera una pieza: las variables del montaje, las de la pieza con su variante y las de la instancia
-/// (T, el espesor nominal de su material, y kerf). D-001: solo lee el montaje.
+/// (T, el espesor nominal de su material, y kerf) y las holguras de la impresora calibrada (holgura_ajuste, holgura_apriete y holgura_rosca, C7).
+/// D-001: solo lee el montaje.
 /// </summary>
-public sealed record PartContext(IReadOnlyList<CadVariable> Globals, double? Thickness = null, double Kerf = 0.15, string? Configuration = null)
+public sealed record PartContext(IReadOnlyList<CadVariable> Globals, double? Thickness = null, double Kerf = 0.15, string? Configuration = null, PrinterSettings? Printer = null)
 {
     /// <summary>El material de la instancia: la chapa saca de él su K y su radio mínimo (build\chapa.json).</summary>
     public string? MaterialId { get; init; }
@@ -20,7 +21,7 @@ public sealed record PartContext(IReadOnlyList<CadVariable> Globals, double? Thi
     {
         ArgumentNullException.ThrowIfNull(model);
         double? t = instance is { NominalThickness: > 0 } p ? p.NominalThickness : null;
-        return new PartContext([.. model.Variables], t, model.Kerf, instance?.Configuration) { MaterialId = instance?.MaterialId };
+        return new PartContext([.. model.Variables], t, model.Kerf, instance?.Configuration, model.Printer) { MaterialId = instance?.MaterialId };
     }
 }
 
@@ -53,14 +54,33 @@ public sealed partial class PartRegenerator
     private static readonly string CoreVersion = typeof(PartRegenerator).Assembly.GetName().Version?.ToString() ?? "?";
 
     /// <summary>
-    /// T (el espesor nominal del material de la instancia) y kerf (el del montaje) no son variables del alumno: una variable
-    /// del montaje o de la pieza con esos nombres se ignora y no se deja crear (decisiones.md D-018).
+    /// T (el espesor nominal del material de la instancia), kerf (el del montaje) y las holguras de la impresora (holgura_ajuste, holgura_apriete y
+    /// holgura_rosca, de su calibración) no son variables del alumno: una variable del montaje o de la pieza con esos nombres se ignora
+    /// y no se deja crear (decisiones.md D-018).
     /// </summary>
-    public static readonly IReadOnlySet<string> Reserved = new HashSet<string>(StringComparer.Ordinal) { "T", "kerf" };
+    public static readonly IReadOnlySet<string> Reserved = new HashSet<string>(StringComparer.Ordinal) { "T", "kerf", "holgura_ajuste", "holgura_apriete", "holgura_rosca" };
 
-    public static string ReservedMessage(string name) => name == "T"
-        ? "«T» es el espesor del material de cada instancia de pieza: cambie el material en Mecánica o use otro nombre."
-        : "«kerf» es el del montaje (Mecánica › Kerf): use otro nombre.";
+    public static string ReservedMessage(string name) => name switch
+    {
+        "T" => "«T» es el espesor del material de cada instancia de pieza: cambie el material en Mecánica o use otro nombre.",
+        "kerf" => "«kerf» es el del montaje (Mecánica › Kerf): use otro nombre.",
+        _ => $"«{name}» es la de la impresora calibrada (Mecánica › Impresión 3D › Calibración): use otro nombre.",
+    };
+
+    /// <summary>Las variables que pone el montaje: kerf, T (si la instancia es de lámina) y las holguras de la impresora.</summary>
+    private static Dictionary<string, Quantity> Builtins(PartContext context)
+    {
+        var printer = context.Printer ?? new PrinterSettings();
+        var builtins = new Dictionary<string, Quantity>(StringComparer.Ordinal)
+        {
+            ["kerf"] = new Quantity(context.Kerf, 1),
+            ["holgura_ajuste"] = new Quantity(printer.SlidingFit, 1),
+            ["holgura_apriete"] = new Quantity(printer.PressFit, 1),
+            ["holgura_rosca"] = new Quantity(printer.ThreadClearance, 1),
+        };
+        if (context.Thickness is { } t) builtins["T"] = new Quantity(t, 1);
+        return builtins;
+    }
 
     /// <summary>La semilla de la huella de una pieza: versión de la lógica, kernel, API del DLL, Unicomp.Core y la pieza.</summary>
     private static string Seed(PartDefinition part, string kernelVersion, PartContext context) =>
@@ -74,8 +94,7 @@ public sealed partial class PartRegenerator
     {
         ArgumentNullException.ThrowIfNull(part);
         ArgumentNullException.ThrowIfNull(context);
-        var builtins = new Dictionary<string, Quantity>(StringComparer.Ordinal) { ["kerf"] = new Quantity(context.Kerf, 1) };
-        if (context.Thickness is { } t) builtins["T"] = new Quantity(t, 1);
+        var builtins = Builtins(context);
         var globals = VariableTable.Evaluate(context.Globals.Where(v => !Reserved.Contains(v.Name)).Select(v => (v.Name, v.Expr, (string?)v.Unit)), n => builtins.TryGetValue(n, out var q) ? q : null);
         var config = context.Configuration is { } c ? part.Configurations.Find(x => x.Name == c) : null;
         var locals = part.Variables.Where(v => !Reserved.Contains(v.Name)).Select(v => (v.Name, Expr: config?.Values.TryGetValue(v.Name, out var e) == true ? e : v.Expr, (string?)v.Unit)).ToList();
@@ -293,6 +312,7 @@ public sealed partial class PartRegenerator
                 FeatureKinds.EdgeFlange or FeatureKinds.Hem => BuildEdgeFlange(ctx),
                 FeatureKinds.SketchBend => BuildSketchBend(ctx),
                 FeatureKinds.Flatten => BuildFlatten(ctx),
+                FeatureKinds.Clearance => BuildClearance(ctx),
                 _ => throw new FeatureException("Operación sin implementar."),
             };
         }

@@ -67,3 +67,5 @@ Ayuda › **Recorrido inicial** repite el tour de seis pasos y **Volver a mostra
 - [El ESP32 emulado](micros.md): el firmware real corriendo en QEMU contra el circuito, compilar con Ctrl+R, el monitor serie y el 3333 por TCP.
 - [Esfuerzos por elementos finitos](esfuerzos.md): análisis de nivel 2 en 3D, condiciones de contorno, mapa de von Mises y deformada.
 - [Lámina, cajas y chapa](chapa.md): cajas de láminas para el láser, bisagra viva y chapa doblada con su desarrollo.
+- [Impresión 3D](impresion.md): orientación automática, mapa de voladizos, soportes estimados, imprimibilidad, holguras y 3MF con materiales.
+- [Calibración de la impresora](calibracion-impresora.md): impresión y lectura de la probeta de calibración FDM para registrar holgura, apriete y voladizo real.

@@ -193,6 +193,7 @@ public static class ShortcutCatalog
         A("part.hem", "Dobladillo"),
         A("part.sketchBend", "Doblez sobre línea"),
         A("part.flatten", "Desplegar"),
+        A("part.clearance", "Holgura de ajuste (impresión 3D)"),
         A("part.linearPattern", "Patrón lineal"),
         A("part.circularPattern", "Patrón circular"),
         A("part.mirror", "Simetría"),
