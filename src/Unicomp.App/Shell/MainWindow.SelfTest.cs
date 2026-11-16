@@ -471,6 +471,15 @@ internal sealed partial class MainWindow
         var catalog = Session!.Views.Catalog.Components;
         var thumbnails = _services!.Thumbnails;
         string folder = thumbnails.Cache.Folder;
+        // En frío el catálogo sigue pintando las suyas entre cuadros: si se borra la carpeta con lotes en marcha, los que caen
+        // antes de contar dejan PNG que el tramo medido encuentra hechos y no cuenta como pintados. Se espera a que acaben.
+        var startup = Task.WhenAll(catalog.Select(thumbnails.GetOrRender));
+        int startupMs = Math.Max(10_000, catalog.Count * 100);
+        if (await Task.WhenAny(startup, Task.Delay(startupMs)) != startup)
+        {
+            throw new InvalidDataException($"Autoprueba: las miniaturas del arranque no terminaron en {startupMs} ms ({thumbnails.Cache.Pending} pendientes).");
+        }
+
         if (Directory.Exists(folder))
         {
             Directory.Delete(folder, recursive: true);
