@@ -67,7 +67,7 @@ public static class DrawingBuilder
             if (pv is null) continue;
             var target = d.Orphan ? errors : content;
             var box = d.Kind is DimensionKind.Diameter or DimensionKind.Radius
-                ? DrawCallout(target, d, pv, Obstacles(views[pv.Name].Lines, pv), taken, placed)
+                ? DrawCallout(target, d, pv, Obstacles(views[pv.Name].Lines, pv), Segments(target.Polylines.Where(p => p.Layer == Layer.Thin), p => p), taken, placed)
                 : DrawDimension(target, d, pv, Row(dims, d));
             boxes[d.Id] = box;
             taken.Add(box);
@@ -206,14 +206,18 @@ public static class DrawingBuilder
     }
 
     /// <summary>Lo dibujado de una vista en el papel: sus tramos (los arcos, en 8 cuerdas) y sus círculos.</summary>
-    private static (List<(Pt A, Pt B)> Segments, List<(Pt C, double R)> Circles) Obstacles(Drawing2D lines, PlacedView pv)
+    private static (List<(Pt A, Pt B)> Segments, List<(Pt C, double R)> Circles) Obstacles(Drawing2D lines, PlacedView pv) =>
+        (Segments(lines.Polylines, pv.ToPaper), [.. lines.Circles.Select(c => (pv.ToPaper(c.Center), c.R * pv.Scale))]);
+
+    /// <summary>Los tramos de unas polilíneas llevados al papel (los arcos, en 8 cuerdas).</summary>
+    private static List<(Pt A, Pt B)> Segments(IEnumerable<Polyline> polylines, Func<Pt, Pt> toPaper)
     {
         var segments = new List<(Pt A, Pt B)>();
-        foreach (var p in lines.Polylines)
+        foreach (var p in polylines)
             for (int i = 0; i < p.SegmentCount; i++)
             {
                 var (va, vb) = p.Segment(i);
-                Pt a = pv.ToPaper(va.P), b = pv.ToPaper(vb.P);
+                Pt a = toPaper(va.P), b = toPaper(vb.P);
                 if (Math.Abs(va.Bulge) < 1e-9 || (b - a).Length < 1e-9)
                 {
                     segments.Add((a, b));
@@ -231,16 +235,17 @@ public static class DrawingBuilder
                     prev = next;
                 }
             }
-        return (segments, [.. lines.Circles.Select(c => (pv.ToPaper(c.Center), c.R * pv.Scale))]);
+        return segments;
     }
 
     /// <summary>
-    /// Cota de un agujero o de un radio con línea de referencia (ISO 129-1): la flecha en la circunferencia y el texto sobre su codo, en la
-    /// primera de las cuatro diagonales y la menor distancia en que el texto no pisa nada de la vista, ni otro texto ni otra vista, y queda
-    /// a menos de 14 mm de la suya (lo que <see cref="TryPlace"/> le guarda). Si no hay hueco, a 45° como siempre.
+    /// Cota de un agujero o de un radio con línea de referencia (ISO 129-1): la flecha en la circunferencia y el texto sobre su codo, en una
+    /// de las cuatro diagonales a la menor distancia en que el texto no pisa nada de la vista, ni las líneas de las cotas ya puestas
+    /// (<paramref name="dimensionLines"/>), ni otro texto ni otra vista, y queda a menos de 14 mm de la suya (lo que <see cref="TryPlace"/>
+    /// le guarda). Entre las que caben, la que menos aristas de la pieza cruza con su línea. Si no hay hueco, a 45° como siempre.
     /// </summary>
     private static (Pt, Pt) DrawCallout(Drawing2D d, ResolvedDimension dim, PlacedView pv, (List<(Pt A, Pt B)> Segments, List<(Pt C, double R)> Circles) drawn,
-        List<(Pt Min, Pt Max)> taken, IReadOnlyList<PlacedView> views)
+        List<(Pt A, Pt B)> dimensionLines, List<(Pt Min, Pt Max)> taken, IReadOnlyList<PlacedView> views)
     {
         string text = dim.Text();
         double tw = PdfWriter.Width(text) * TextHeight / 0.718;
@@ -254,7 +259,7 @@ public static class DrawingBuilder
             if (taken.Any(t => Overlaps(t.Min, t.Max)) || views.Any(v => v != pv && Overlaps(v.Min, v.Max))) return false;
             Pt[] corners = [min, new(max.X, min.Y), max, new(min.X, max.Y)];
             bool Inside(Pt p) => p.X >= min.X && p.X <= max.X && p.Y >= min.Y && p.Y <= max.Y;
-            foreach (var (a, b) in drawn.Segments)
+            foreach (var (a, b) in drawn.Segments.Concat(dimensionLines))
                 if (Inside(a) || Inside(b) || Enumerable.Range(0, 4).Any(k => BalloonLayout.SegmentSegment(a, b, corners[k], corners[(k + 1) % 4]) < 1e-9)) return false;
             foreach (var (cc, cr) in drawn.Circles)
             {
@@ -264,21 +269,35 @@ public static class DrawingBuilder
             }
             return true;
         }
-        for (double extra = 3; extra <= 30; extra += 1.5)
-            foreach (double ang in new[] { first, 180 - first, -first, first - 180 })
+        // La de menos cruces con las aristas de la pieza y, a igualdad, la primera (la más corta, en el orden de las diagonales).
+        (Pt U, double Extra, int Crossings)? best = null;
+        foreach (double ang in new[] { first, 180 - first, -first, first - 180 })
+        {
+            var u = new Pt(Math.Cos(ang * Math.PI / 180), Math.Sin(ang * Math.PI / 180));
+            for (double extra = 3; extra <= 30; extra += 1.5)
             {
-                var u = new Pt(Math.Cos(ang * Math.PI / 180), Math.Sin(ang * Math.PI / 180));
-                var tip = c + u * r;
                 var knee = c + u * (r + extra);
                 double x0 = u.X >= 0 ? knee.X : knee.X - tw - 2;
-                var box = (new Pt(x0, knee.Y), new Pt(x0 + tw + 2, knee.Y + TextHeight + 1.5));
-                if (!Clear(box.Item1, box.Item2)) continue;
-                Pen.Arrow(d, tip.X, tip.Y, -u.X, -u.Y);
-                Pen.Line(d, Layer.Thin, tip.X, tip.Y, knee.X, knee.Y);
-                Pen.Line(d, Layer.Thin, knee.X, knee.Y, u.X >= 0 ? knee.X + tw + 2 : knee.X - tw - 2, knee.Y);
-                Pen.Text(d, Layer.Thin, x0 + 1, knee.Y + 1 + TextHeight / 2, TextHeight, text);
-                return box;
+                if (!Clear(new Pt(x0, knee.Y), new Pt(x0 + tw + 2, knee.Y + TextHeight + 1.5))) continue;
+                // Desde un poco fuera de la circunferencia: la flecha la toca.
+                var from = c + u * (r + 0.2);
+                int crossings = drawn.Segments.Count(s => BalloonLayout.SegmentSegment(from, knee, s.A, s.B) < 1e-9);
+                if (best is null || crossings < best.Value.Crossings || (crossings == best.Value.Crossings && extra < best.Value.Extra - 1e-9)) best = (u, extra, crossings);
+                break;
             }
+        }
+        if (best is { } b)
+        {
+            var u = b.U;
+            var tip = c + u * r;
+            var knee = c + u * (r + b.Extra);
+            double x0 = u.X >= 0 ? knee.X : knee.X - tw - 2;
+            Pen.Arrow(d, tip.X, tip.Y, -u.X, -u.Y);
+            Pen.Line(d, Layer.Thin, tip.X, tip.Y, knee.X, knee.Y);
+            Pen.Line(d, Layer.Thin, knee.X, knee.Y, u.X >= 0 ? knee.X + tw + 2 : knee.X - tw - 2, knee.Y);
+            Pen.Text(d, Layer.Thin, x0 + 1, knee.Y + 1 + TextHeight / 2, TextHeight, text);
+            return (new Pt(x0, knee.Y), new Pt(x0 + tw + 2, knee.Y + TextHeight + 1.5));
+        }
         return DrawDimension(d, dim, pv, 0);
     }
 

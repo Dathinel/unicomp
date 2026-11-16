@@ -163,6 +163,7 @@ internal sealed partial class MainWindow
         // 1b. El conjunto de la estación, con los pasos de su explosionado (C4).
         var (stationPage, stationPng) = await AssemblySheet(null, "conjunto-estacion", "UC-E-00");
         Need(stationPage.Explosion.StartsWith("explosionado del montaje", StringComparison.Ordinal), $"la estación no usó su explosionado: {stationPage.Explosion}");
+        Need(stationPage.Warnings.All(w => w.Contains("tapada del todo", StringComparison.Ordinal)), $"marcas sin sitio en la estación: {string.Join(" ", stationPage.Warnings)}");
         await Task.Delay(300);
         pixels = CaptureWindow(out int aw, out int ah);
         File.WriteAllBytes(Path.Combine(dist, "autoprueba-planos-conjunto.png"), await Views.Canvas.PngImage.EncodeAsync(pixels, aw, ah));
@@ -177,6 +178,7 @@ internal sealed partial class MainWindow
         Need(AssemblyDrawing.Subassemblies(session.Views.Assembly.Mechanics).Contains("Carro"), "las monedas no tienen el subconjunto Carro");
         var (carPage, carPng) = await AssemblySheet("Carro", "conjunto-carro", "UC-M-00");
         Need(carPage.Explosion.StartsWith("explosionado derivado", StringComparison.Ordinal) && carPage.Title.Title.Length > 0, $"el carro no se explosionó: {carPage.Explosion}");
+        Need(carPage.Warnings.Count == 0, $"avisos en el carro: {string.Join(" ", carPage.Warnings)}");
 
         // 3. Una pieza modelada: placa de 40 × 30 × 6 con un agujero Ø10 acotado en su boceto.
         session.Clear();

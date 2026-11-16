@@ -129,6 +129,9 @@ public static partial class AssemblyDrawing
             var names = g.Select(x => x.Name).Distinct(StringComparer.Ordinal).ToList();
             var bases = names.Select(BaseName).Distinct(StringComparer.Ordinal).ToList();
             string name = names.Count == 1 ? p.Name : bases.Count == 1 ? bases[0] : CommonWords(names) is { Length: > 0 } common ? common : p.Name;
+            // ISO 7573: si la pieza tiene su plano, la designación es su número.
+            if (p.Kind != PartKind.Commercial && ctx.Model.Sheets.FirstOrDefault(s => s.PartId is { } id && g.Any(x => x.Id == id) && s.Fields.Number.Trim().Length > 0) is { } own)
+                designation = "Plano " + own.Fields.Number.Trim();
             if (designation.Length > 0) designation = char.ToUpper(designation[0], SpanishNumbers.Culture) + designation[1..];
             rows.Add(new PartsListRow(rows.Count + 1, g.Sum(x => x.Quantity), name, material, designation, [.. g.Select(x => x.Id)]));
             // Si otra fila lleva el mismo nombre de base («Plato 1» y los platos 2 a 7, que son iguales entre sí), la de las iguales dice cuáles.
@@ -142,10 +145,18 @@ public static partial class AssemblyDrawing
                     };
             }
         }
+        // Los nombres de archivo («remache_10_5», «pared_cuna_izq») se leen como denominación: sin guiones bajos y con mayúscula.
+        for (int i = 0; i < rows.Count; i++) rows[i] = rows[i] with { Name = Readable(rows[i].Name) };
         if (group is null)
             foreach (var g in ctx.Model.Bodies.GroupBy(b => ctx.Circuit?.Components.FirstOrDefault(c => c.Reference == b.Reference)?.DefinitionId ?? b.Reference, StringComparer.Ordinal))
                 rows.Add(new PartsListRow(rows.Count + 1, g.Count(), g.Key, "Electrónica (circuito)", string.Join(", ", g.Select(b => b.Reference)), []));
         return rows;
+    }
+
+    private static string Readable(string name)
+    {
+        name = string.Join(' ', name.Replace('_', ' ').Split(' ', StringSplitOptions.RemoveEmptyEntries));
+        return name.Length == 0 ? name : char.ToUpper(name[0], SpanishNumbers.Culture) + name[1..];
     }
 
     private static string SameKey(MechPart p) => p.Kind == PartKind.Commercial && p.DefinitionId is { } id ? "c:" + id
@@ -238,10 +249,9 @@ public static partial class AssemblyDrawing
         double tableH = TableHeight(rows);
         var (vmin, vmax) = iso.Lines.Bounds();
         double viewW = vmax.X - vmin.X, viewH = vmax.Y - vmin.Y;
-        // Si nada cabe, el formato y la escala pedidos (o A1 a la menor) aunque se salga: el alumno elige otra.
-        PaperSize paper = sheet.Paper ?? PaperSize.A1;
-        double scale = sheet.Scale ?? DrawingBuilder.Scales[^1];
-        bool found = false;
+        // Los formatos en que cabe, cada uno con la mayor escala que cabe; si ninguno, el formato y la escala pedidos (o A1 a la menor)
+        // aunque se salga: el alumno elige otra.
+        var options = new List<(PaperSize Paper, double Scale)>();
         foreach (var p in sheet.Paper is { } fixedPaper ? [fixedPaper] : Enum.GetValues<PaperSize>())
         {
             var (fx, fy, fw, fh) = SheetFormat.Frame(p);
@@ -250,57 +260,20 @@ public static partial class AssemblyDrawing
             foreach (double s in sheet.Scale is { } fixedScale ? [fixedScale] : DrawingBuilder.Scales)
                 if (viewW * s + 2 * (BalloonRadius * 2 + 12) <= availW && viewH * s + 2 * (BalloonRadius * 2 + 12) <= availH)
                 {
-                    (paper, scale, found) = (p, s, true);
+                    options.Add((p, s));
                     break;
                 }
-            if (found) break;
         }
-
-        var (ax, ay, aw, ah) = SheetFormat.Frame(paper);
-        bool side = aw - TitleBlock.Width >= 120;
-        double regionX1 = side ? ax + aw - TitleBlock.Width - 10 : ax + aw - 5, regionY0 = side ? ay + 5 : ay + TitleBlock.Height + tableH + 8;
-        double cx = (ax + 5 + regionX1) / 2, cy = (regionY0 + ay + ah - 5) / 2;
-        var origin = new Pt(cx - (vmin.X + vmax.X) / 2 * scale, cy - (vmin.Y + vmax.Y) / 2 * scale);
-        var pv = new PlacedView("iso", origin, scale, new Pt(origin.X + vmin.X * scale, origin.Y + vmin.Y * scale), new Pt(origin.X + vmax.X * scale, origin.Y + vmax.Y * scale));
-
-        var content = SheetFormat.Border(paper);
-        var lines = iso.Lines.Transformed(pv.ToPaper, 0);
-        for (int i = 0; i < lines.Circles.Count; i++) lines.Circles[i] = lines.Circles[i] with { R = iso.Lines.Circles[i].R * scale };
-        content.Add(lines);
-        (double X0, double Y0, double X1, double Y1) region = (ax + 5, regionY0, regionX1, ay + ah - 5);
-        // Solo alrededor de la vista: más allá no hay nada dibujado y las marcas no se van tan lejos.
-        const double around = BalloonLayout.Reach + 3 * BalloonRadius;
-        var buffer = new PickBuffer(Math.Max(region.X0, pv.Min.X - around), Math.Max(region.Y0, pv.Min.Y - around), Math.Min(region.X1, pv.Max.X + around), Math.Min(region.Y1, pv.Max.Y + around));
-        var paperPoints = new Pt[positions.Count / 3];
-        var depth = new double[paperPoints.Length];
-        for (int i = 0; i < paperPoints.Length; i++)
-        {
-            var (x, y, z) = axes.Project(new(positions[3 * i], positions[3 * i + 1], positions[3 * i + 2]));
-            (paperPoints[i], depth[i]) = (pv.ToPaper(new Pt(x, y)), z);
-        }
-        for (int t = 0; t < triangleOwner.Count; t++)
-        {
-            uint a = triangles[3 * t], b = triangles[3 * t + 1], c = triangles[3 * t + 2];
-            buffer.Triangle(paperPoints[a], depth[a], paperPoints[b], depth[b], paperPoints[c], depth[c], triangleOwner[t]);
-        }
-        foreach (var trail in lines.Polylines.Where(p => p.Layer == Layer.Center))
-            for (int s = 0; s < trail.SegmentCount; s++) buffer.Segment(trail.Segment(s).A.P, trail.Segment(s).B.P);
-        buffer.Finish();
-        // Una marca por fila con malla (la pila, por su primera fila: el tornillo).
-        var marks = new List<BalloonMark>();
-        Pt? At(PartsListRow r) => r.PartIds.FirstOrDefault(centers.ContainsKey) is { } id ? pv.ToPaper(centers[id]) : null;
-        // Lo que no está junto al tornillo en el papel (la tuerca apartada en el carro) lleva su propia marca.
-        var stacks = new List<List<PartsListRow>>();
-        foreach (var stack in Stacks(ctx, rows))
-        {
-            var near = stack.Where(r => r == stack[0] || (At(r) is { } p && At(stack[0]) is { } q && (p - q).Length <= 15)).ToList();
-            stacks.Add(near);
-            stacks.AddRange(stack.Except(near).Select(r => new List<PartsListRow> { r }));
-        }
-        foreach (var stack in stacks)
-            if (stack[0].PartIds.FirstOrDefault(centers.ContainsKey) is { } first)
-                marks.Add(new BalloonMark([.. stack.Select(r => r.Number)], [.. stack[0].PartIds.Where(ownerOf.ContainsKey).Select(id => ownerOf[id])], pv.ToPaper(centers[first])));
-        var balloons = BalloonLayout.Place(buffer, marks, region, new Pt((pv.Min.X + pv.Max.X) / 2, (pv.Min.Y + pv.Max.Y) / 2));
+        if (options.Count == 0) options.Add((sheet.Paper ?? PaperSize.A1, sheet.Scale ?? DrawingBuilder.Scales[^1]));
+        // El formato menor en que todas las marcas encuentran sitio: si en uno se aprietan tanto que alguna pisa algo, el siguiente.
+        var laid = Lay(options[0].Paper, options[0].Scale);
+        for (int k = 1; k < options.Count && laid.Problems.Any(p => !p.Hidden); k++)
+            if (Lay(options[k].Paper, options[k].Scale) is var next && next.Problems.Count(p => !p.Hidden) < laid.Problems.Count(p => !p.Hidden)) laid = next;
+        var (paper, scale, pv, content, buffer, balloons, problems) = laid;
+        string Names(BalloonMark m) => string.Join(", ", m.Numbers.Select(k => $"{k} ({rows[k - 1].Name})"));
+        var warnings = problems.Select(p => p.Hidden
+            ? $"La pieza {Names(p.Mark)} queda tapada del todo en la isométrica y va sin marca (sigue en la lista de piezas): para marcarla haría falta otra vista o un detalle."
+            : $"La marca {Names(p.Mark)} no encontró un hueco libre y pisa algo del dibujo: pruebe un formato mayor con una escala mayor.").ToList();
         DrawBalloons(content, balloons);
         Table(content, paper, rows);
         var f = sheet.Fields;
@@ -317,7 +290,59 @@ public static partial class AssemblyDrawing
         string explosion = exploded is null ? $"explosionado dado, {moving} piezas apartadas"
             : exploded.Steps.Count == 0 ? "sin explosionar: no hay nada que apartar"
             : $"{(exploded.Derived ? "explosionado derivado (el montaje no tiene pasos para este conjunto)" : "explosionado del montaje")}: {exploded.Steps.Count} pasos, {moving} piezas apartadas, {trails} trayectorias";
-        return new DrawingPage { Paper = paper, Scale = scale, Content = content, Views = [pv], Title = title, Explosion = explosion, Balloons = balloons };
+        return new DrawingPage { Paper = paper, Scale = scale, Content = content, Views = [pv], Title = title, Explosion = explosion, Balloons = balloons, Warnings = warnings, Picks = buffer };
+
+        // La vista en el papel con sus marcas.
+        (PaperSize Paper, double Scale, PlacedView View, Drawing2D Content, PickBuffer Buffer, List<Balloon> Balloons, List<BalloonProblem> Problems) Lay(PaperSize paper, double scale)
+        {
+            var (ax, ay, aw, ah) = SheetFormat.Frame(paper);
+            bool side = aw - TitleBlock.Width >= 120;
+            double regionX1 = side ? ax + aw - TitleBlock.Width - 10 : ax + aw - 5, regionY0 = side ? ay + 5 : ay + TitleBlock.Height + tableH + 8;
+            double cx = (ax + 5 + regionX1) / 2, cy = (regionY0 + ay + ah - 5) / 2;
+            var origin = new Pt(cx - (vmin.X + vmax.X) / 2 * scale, cy - (vmin.Y + vmax.Y) / 2 * scale);
+            var pv = new PlacedView("iso", origin, scale, new Pt(origin.X + vmin.X * scale, origin.Y + vmin.Y * scale), new Pt(origin.X + vmax.X * scale, origin.Y + vmax.Y * scale));
+
+            var content = SheetFormat.Border(paper);
+            var lines = iso.Lines.Transformed(pv.ToPaper, 0);
+            for (int i = 0; i < lines.Circles.Count; i++) lines.Circles[i] = lines.Circles[i] with { R = iso.Lines.Circles[i].R * scale };
+            content.Add(lines);
+            (double X0, double Y0, double X1, double Y1) region = (ax + 5, regionY0, regionX1, ay + ah - 5);
+            // Solo alrededor de la vista: más allá no hay nada dibujado y las marcas no se van tan lejos.
+            const double around = BalloonLayout.Reach + 3 * BalloonRadius;
+            var buffer = new PickBuffer(Math.Max(region.X0, pv.Min.X - around), Math.Max(region.Y0, pv.Min.Y - around), Math.Min(region.X1, pv.Max.X + around), Math.Min(region.Y1, pv.Max.Y + around));
+            var paperPoints = new Pt[positions.Count / 3];
+            var depth = new double[paperPoints.Length];
+            for (int i = 0; i < paperPoints.Length; i++)
+            {
+                var (x, y, z) = axes.Project(new(positions[3 * i], positions[3 * i + 1], positions[3 * i + 2]));
+                (paperPoints[i], depth[i]) = (pv.ToPaper(new Pt(x, y)), z);
+            }
+            for (int t = 0; t < triangleOwner.Count; t++)
+            {
+                uint a = triangles[3 * t], b = triangles[3 * t + 1], c = triangles[3 * t + 2];
+                buffer.Triangle(paperPoints[a], depth[a], paperPoints[b], depth[b], paperPoints[c], depth[c], triangleOwner[t]);
+            }
+            foreach (var trail in lines.Polylines.Where(p => p.Layer == Layer.Center))
+                for (int s = 0; s < trail.SegmentCount; s++) buffer.Segment(trail.Segment(s).A.P, trail.Segment(s).B.P);
+            buffer.Finish();
+            // Una marca por fila con malla (la pila, por su primera fila: el tornillo).
+            var marks = new List<BalloonMark>();
+            Pt? At(PartsListRow r) => r.PartIds.FirstOrDefault(centers.ContainsKey) is { } id ? pv.ToPaper(centers[id]) : null;
+            // Lo que no está junto al tornillo en el papel (la tuerca apartada en el carro) lleva su propia marca.
+            var stacks = new List<List<PartsListRow>>();
+            foreach (var stack in Stacks(ctx, rows))
+            {
+                var near = stack.Where(r => r == stack[0] || (At(r) is { } p && At(stack[0]) is { } q && (p - q).Length <= 15)).ToList();
+                stacks.Add(near);
+                stacks.AddRange(stack.Except(near).Select(r => new List<PartsListRow> { r }));
+            }
+            foreach (var stack in stacks)
+                if (stack[0].PartIds.Any(centers.ContainsKey))
+                    marks.Add(new BalloonMark([.. stack.Select(r => r.Number)], [.. stack[0].PartIds.Where(ownerOf.ContainsKey).Select(id => ownerOf[id])]));
+            var problems = new List<BalloonProblem>();
+            var balloons = BalloonLayout.Place(buffer, marks, region, new Pt((pv.Min.X + pv.Max.X) / 2, (pv.Min.Y + pv.Max.Y) / 2), problems);
+            return (paper, scale, pv, content, buffer, balloons, problems);
+        }
     }
 
     /// <summary>La caja de cada pieza del conjunto armado, con sus copias (mm, ensamble): lo que usa el explosionado derivado.</summary>
@@ -443,8 +468,8 @@ public static partial class AssemblyDrawing
 
     /// <summary>
     /// La lista de piezas compuesta: cada columna tan ancha como lo que lleva (N.º y Cant. a lo justo; si Nombre, Material o norma y
-    /// Designación caben en los 180 mm del cajetín, se reparten lo que sobra; si no, el nombre se queda lo suyo hasta un tercio y Material
-    /// y Designación se parten el resto como deje la lista más baja) y lo que no cabe, partido en líneas por palabras: nada se recorta.
+    /// Designación caben en los 180 mm del cajetín, se reparten lo que sobra; si no, las tres se reparten lo que queda como deje la lista
+    /// más baja y con menos filas partidas) y lo que no cabe, partido en líneas por palabras: nada se recorta.
     /// La fila 0 es el encabezado.
     /// </summary>
     public static PartsTable Compose(IReadOnlyList<PartsListRow> rows)
@@ -470,16 +495,43 @@ public static partial class AssemblyDrawing
         }
         else
         {
-            // El nombre, lo que pide (sin pasar de un tercio); entre Material y Designación, el reparto que deja la lista más baja.
-            widths[2] = Math.Max(least[2], Math.Min(need[2], free / 3));
-            double rest = free - widths[2], bestH = double.MaxValue;
-            double lo = Math.Min(least[3], rest / 2), hi = Math.Max(lo, rest - least[4]);
-            for (double m = lo; m <= hi + 1e-9; m += 0.5)
+            // Nombre, Material y Designación: el reparto (en pasos de 0,5 mm entre lo mínimo y lo que piden) que deja la lista más baja y,
+            // a igual alto, con menos filas partidas. Las líneas de cada celda se cuentan una vez por ancho.
+            var body = texts.Skip(1).ToList();
+            var grid = new double[n][];
+            var lines = new int[n][][];
+            for (int c = 2; c < n; c++)
             {
-                double h = texts.Skip(1).Sum(t => Math.Max(Lines(t[2], widths[2]), Math.Max(Lines(t[3], m), Lines(t[4], rest - m))));
-                if (h < bestH - 1e-9) (bestH, widths[3]) = (h, m);
+                double lo = Math.Min(least[c], free / 3);
+                // Y lo que pide justo (más una micra, por el redondeo): el paso de 0,5 mm casi nunca cae en él.
+                grid[c] = [.. Enumerable.Range(0, (int)Math.Floor(Math.Max(0, need[c] - lo) / 0.5) + 1).Select(k => lo + 0.5 * k).Append(Math.Max(lo, need[c]) + 1e-6)];
+                lines[c] = [.. grid[c].Select(w => body.Select(t => Lines(t[c], w)).ToArray())];
             }
-            widths[4] = rest - widths[3];
+            int[] LinesAt(int c, double w)
+            {
+                // La Designación toma lo que dejan las otras dos: el primer ancho de la rejilla que no pasa de él.
+                int k = Array.FindLastIndex(grid[c], x => x <= w + 1e-9);
+                return k >= 0 ? lines[c][k] : [.. body.Select(t => Lines(t[c], w))];
+            }
+            (double H, int Split, double Name, double Material)? best = null;
+            for (int i = 0; i < grid[2].Length; i++)
+                for (int j = 0; j < grid[3].Length; j++)
+                {
+                    double designation = free - grid[2][i] - grid[3][j];
+                    if (designation < Math.Min(least[4], free / 3) - 1e-9) break;
+                    var d = LinesAt(4, designation);
+                    int h = 0, split = 0;
+                    for (int r = 0; r < body.Count; r++)
+                    {
+                        int l = Math.Max(lines[2][i][r], Math.Max(lines[3][j][r], d[r]));
+                        h += l;
+                        if (l > 1) split++;
+                    }
+                    if (best is null || h < best.Value.H || (h == best.Value.H && split < best.Value.Split)) best = (h, split, grid[2][i], grid[3][j]);
+                }
+            // Sin reparto posible (palabras más anchas que la lista): a prorrata de lo mínimo, y Wrap parte por letras.
+            var (name, material) = best is { } b ? (b.Name, b.Material) : (least[2] * free / (least[2] + least[3] + least[4]), least[3] * free / (least[2] + least[3] + least[4]));
+            (widths[2], widths[3], widths[4]) = (name, material, free - name - material);
         }
         var cells = texts.Select(t => (IReadOnlyList<IReadOnlyList<string>>)[.. t.Select((s, c) => Wrap(s, widths[c] - 2 * CellPad))]).ToList();
         var heights = cells.Select(r => RowHeight + LinePitch * (r.Max(l => l.Count) - 1)).ToList();

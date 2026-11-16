@@ -220,7 +220,7 @@ internal sealed partial class DrawingView : UserControl, IEditorView
         Preview.Width = fit;
         Preview.Height = fit * h / w;
         Summary.Text = page.Explosion.Length > 0
-            ? string.Create(Es, $"{page.Paper} ({w:0} × {h:0} mm) a {DrawingPage.ScaleText(page.Scale)}; {page.Explosion}.")
+            ? string.Create(Es, $"{page.Paper} ({w:0} × {h:0} mm) a {DrawingPage.ScaleText(page.Scale)}; {page.Explosion}.") + string.Concat(page.Warnings.Select(x => "\n" + x))
             : string.Create(Es, $"{page.Paper} ({w:0} × {h:0} mm) a {DrawingPage.ScaleText(page.Scale)}; {page.Views.Count} vistas; {page.Dimensions.Count} cotas{(page.Orphans.Count > 0 ? $", {page.Orphans.Count} huérfanas en rojo" : "")}.");
         FillBlockers(page);
         FillSelected();

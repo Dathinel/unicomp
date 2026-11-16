@@ -31,10 +31,13 @@ public partial class DrawingTests
         var (ctx, page, rows) = Sheet(which);
         const double R = AssemblyDrawing.BalloonRadius;
         var balloons = page.Balloons;
-        // Una marca por fila con malla, cada número una vez.
+        // Una marca por fila con malla, cada número una vez; la que falta (tapada del todo en la vista) lo avisa.
         var numbers = balloons.SelectMany(b => b.Numbers).ToList();
         Assert.Equal(numbers.Count, numbers.Distinct().Count());
-        Assert.Equal(rows.Where(r => r.PartIds.Any(id => PartViews.Mesh(ctx, ctx.Model.Parts.First(p => p.Id == id)) is not null)).Select(r => r.Number).Order(), numbers.Order());
+        var meshed = rows.Where(r => r.PartIds.Any(id => PartViews.Mesh(ctx, ctx.Model.Parts.First(p => p.Id == id)) is not null)).Select(r => r.Number).ToList();
+        Assert.Empty(numbers.Except(meshed));
+        foreach (int n in meshed.Except(numbers)) Assert.Contains(page.Warnings, w => w.StartsWith($"La pieza {n} (", StringComparison.Ordinal) && w.Contains("tapada del todo", StringComparison.Ordinal));
+        Assert.DoesNotContain(page.Warnings, w => w.Contains("no encontró", StringComparison.Ordinal));
         for (int i = 0; i < balloons.Count; i++)
         {
             var a = balloons[i];
@@ -70,14 +73,38 @@ public partial class DrawingTests
         var stack = Assert.Single(page.Balloons, b => b.Numbers.Count > 1);
         Assert.Equal([Row("Tornillo M8 × 60"), Row("Arandela M8"), Row("Tuerca M8")], stack.Numbers);
         for (int i = 1; i < stack.Centers.Count; i++) Assert.Equal(2 * AssemblyDrawing.BalloonRadius, (stack.Centers[i] - stack.Centers[i - 1]).Length, 6);
-        // ISO 6433: punta de flecha en el contorno de lo diminuto o tapado (los imanes bajo el spinner, los pinchos de Ø3 a 1:5) y punto dentro de lo grande.
-        Assert.True(page.Balloons.Single(b => b.Numbers.Contains(Row("Imán"))).Arrow);
+        // ISO 6433: punta de flecha en el contorno de lo diminuto (los pinchos de Ø3 a 1:5) y punto dentro de lo grande. Los imanes, tapados
+        // del todo por el spinner, van sin marca y con aviso: una flecha a su sitio caería sobre el buje.
+        Assert.DoesNotContain(page.Balloons, b => b.Numbers.Contains(Row("Imán")));
+        Assert.Contains(page.Warnings, w => w.StartsWith($"La pieza {Row("Imán")} (Imán)", StringComparison.Ordinal));
         Assert.True(page.Balloons.Single(b => b.Numbers.Contains(Row("Pincho del rotor"))).Arrow);
         var base0 = page.Balloons.Single(b => b.Numbers.Contains(Row("Base")));
         Assert.False(base0.Arrow);
         Assert.Contains(page.Content.Polylines, p => p.Filled && p.Vertices.Count == 2 && Math.Abs(p.Vertices[0].X - 0.5 - base0.Target.X) < 1e-9);
-        var magnet = page.Balloons.Single(b => b.Numbers.Contains(Row("Imán")));
-        Assert.Contains(page.Content.Polylines, p => p.Filled && p.Vertices.Count == 3 && (p.Vertices[0].P - magnet.Target).Length < 1e-9);
+        var spike = page.Balloons.Single(b => b.Numbers.Contains(Row("Pincho del rotor")));
+        Assert.Contains(page.Content.Polylines, p => p.Filled && p.Vertices.Count == 3 && (p.Vertices[0].P - spike.Target).Length < 1e-9);
+    }
+
+    [Theory]
+    [MemberData(nameof(Sheets))]
+    public void Every_leader_ends_unmistakably_on_its_own_part(string which)
+    {
+        var (_, page, _) = Sheet(which);
+        var picks = page.Picks!;
+        foreach (var b in page.Balloons)
+        {
+            // El final cae en un punto de la pieza que se ve (con flecha, en su contorno: el píxel es suyo y el de al lado ya no).
+            int owner = picks.OwnerAt(b.Target);
+            Assert.True(b.Owners.Contains(owner), $"la línea de {b.Numbers[0]} acaba sobre la pieza {owner}, no sobre la suya");
+            if (b.Arrow)
+            {
+                const double P = PickBuffer.Pixel;
+                Assert.True(new[] { new Pt(P, 0), new Pt(-P, 0), new Pt(0, P), new Pt(0, -P) }.Any(d => !b.Owners.Contains(picks.OwnerAt(b.Target + d))),
+                    $"la flecha de {b.Numbers[0]} no está en el contorno");
+            }
+            foreach (var o in page.Balloons.Where(o => !ReferenceEquals(o, b)))
+                Assert.True((o.Target - b.Target).Length >= BalloonLayout.TargetGap - 1e-9, $"los finales de {b.Numbers[0]} y {o.Numbers[0]} están a {(o.Target - b.Target).Length:0.0} mm");
+        }
     }
 
     [Fact]
@@ -145,6 +172,34 @@ public partial class DrawingTests
     }
 
     [Fact]
+    public void The_carriage_parts_list_shares_its_width_so_few_rows_wrap()
+    {
+        // Antes el nombre más largo («Pasacables de goma de 8 mm») fijaba su columna y «PLA impreso (…)» se partía en las 27 impresas.
+        var table = AssemblyDrawing.Compose(CarriageSheet.Value.Rows);
+        int split = table.Cells.Skip(1).Count(r => r.Max(l => l.Count) > 1);
+        Assert.True(split <= 5, $"{split} filas partidas");
+    }
+
+    [Fact]
+    public void Parts_list_names_read_as_names_and_printed_parts_cite_their_drawing()
+    {
+        var co = Coins.Value.Mechanics;
+        var rows = CarriageSheet.Value.Rows;
+        Assert.DoesNotContain(rows, r => r.Name.Contains('_', StringComparison.Ordinal) || char.IsLower(r.Name[0]));
+        Assert.Contains(rows, r => r.Name == "Pared cuna izq");
+        // Con su plano de pieza numerado, la designación es ese número (ISO 7573); sin él, lo de siempre.
+        var wall = co.Parts.Single(p => p.Name == "pared_cuna_izq");
+        var numbered = new MechanicsModel
+        {
+            Materials = co.Materials, Parts = co.Parts, Bodies = co.Bodies, Joints = co.Joints, PartDefinitions = co.PartDefinitions,
+            Sheets = [.. co.Sheets, new DrawingSheet("H99", wall.Id) { Fields = new TitleBlockFields { Number = "UC-M-07" } }],
+        };
+        var again = AssemblyDrawing.PartsList(Context(numbered), "Carro");
+        Assert.Equal("Plano UC-M-07", again.Single(r => r.Name == "Pared cuna izq").Designation);
+        Assert.Equal("Impresa (STL en el .unicomp)", again.Single(r => r.Name == "Pared cuna der").Designation);
+    }
+
+    [Fact]
     public void Auto_explosion_spacing_grows_with_the_parts_and_clears_shafts()
     {
         Assert.Equal(30, ExplodedView.Spacing(65));
@@ -175,13 +230,16 @@ public partial class DrawingTests
         var page = DrawingBuilder.Build(Context(co), new DrawingSheet("H3", node.Id));
         var callouts = page.Dimensions.Where(d => d.Kind is DimensionKind.Diameter or DimensionKind.Radius).ToList();
         Assert.NotEmpty(callouts);
-        var drawn = page.Content.Polylines.Where(p => p.Layer is Layer.Visible or Layer.Hidden).SelectMany(p => Enumerable.Range(0, p.SegmentCount).Select(p.Segment)).ToList();
+        // Ni la pieza ni las líneas de cota y auxiliares de las otras cotas (capa fina): el «2× Ø4,4» quedaba pegado a la auxiliar de la 43,2.
+        var drawn = page.Content.Polylines.Where(p => p.Layer is Layer.Visible or Layer.Hidden or Layer.Thin).SelectMany(p => Enumerable.Range(0, p.SegmentCount).Select(p.Segment)).ToList();
         foreach (var d in callouts)
         {
             var (min, max) = page.DimensionBoxes[d.Id];
             bool Inside(Pt p) => p.X > min.X && p.X < max.X && p.Y > min.Y && p.Y < max.Y;
+            // Su propia línea de referencia y su raya bajo el texto salen del codo, una esquina de abajo de la caja.
+            bool OnEdge(Pt p) => Math.Abs(p.Y - min.Y) < 1e-6 && (Math.Abs(p.X - min.X) < 1e-6 || Math.Abs(p.X - max.X) < 1e-6);
             Pt[] corners = [min, new(max.X, min.Y), max, new(min.X, max.Y)];
-            foreach (var (a, b) in drawn)
+            foreach (var (a, b) in drawn.Where(s => !OnEdge(s.A.P) && !OnEdge(s.B.P)))
                 Assert.False(Inside(a.P) || Inside(b.P) || Enumerable.Range(0, 4).Any(k => BalloonLayout.SegmentSegment(a.P, b.P, corners[k], corners[(k + 1) % 4]) < 1e-9),
                     $"el texto {d.Text()} pisa la línea {a.P}–{b.P}");
         }

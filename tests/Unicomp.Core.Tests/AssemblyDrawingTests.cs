@@ -30,7 +30,8 @@ public partial class DrawingTests
         Assert.Equal("Plano de conjunto", page.Title.DocumentType);
         // Un globo de Ø10 por referencia con geometría, con su número dentro.
         int balloons = page.Content.Circles.Count(c => c.Layer == Layer.Thin && Math.Abs(c.R - AssemblyDrawing.BalloonRadius) < 1e-9);
-        Assert.Equal(rows.Count(r => r.PartIds.Any(id => PartViews.Mesh(ctx, m.Parts.First(p => p.Id == id)) is not null)), balloons);
+        // Una por referencia con malla, salvo las tapadas del todo en la isométrica (los imanes), que lo avisan.
+        Assert.Equal(rows.Count(r => r.PartIds.Any(id => PartViews.Mesh(ctx, m.Parts.First(p => p.Id == id)) is not null) && !Hidden(page, r)), balloons);
         foreach (var h in new[] { "N.º", "Cant.", "Nombre", "Material o norma", "Designación" }) Assert.Contains(page.Content.Texts, t => t.Value == h);
         var (fx, fy, fw, fh) = SheetFormat.Frame(page.Paper);
         var v = Assert.Single(page.Views);
@@ -52,6 +53,9 @@ public partial class DrawingTests
 
     private static int Balloons(DrawingPage page) => page.Content.Circles.Count(c => c.Layer == Layer.Thin && Math.Abs(c.R - AssemblyDrawing.BalloonRadius) < 1e-9);
 
+    private static bool Hidden(DrawingPage page, PartsListRow r) =>
+        page.Warnings.Any(w => w.Contains("tapada del todo", StringComparison.Ordinal) && w.Contains($" {r.Number} (", StringComparison.Ordinal));
+
     /// <summary>Lo que piden los dos planos de M3.6: globos dentro del recuadro y fuera de la lista de piezas, una marca por referencia con malla.</summary>
     private static void AssertLaidOut(DrawingContext ctx, DrawingPage page, List<PartsListRow> rows)
     {
@@ -66,7 +70,7 @@ public partial class DrawingTests
             Assert.True(c.X - c.R >= fx && c.X + c.R <= fx + fw && c.Y - c.R >= fy && c.Y + c.R <= fy + fh, $"globo fuera del recuadro en ({c.X}, {c.Y})");
             Assert.False(InTable(c.X - c.R, c.Y - c.R, c.X + c.R, c.Y + c.R), $"globo sobre la lista de piezas en ({c.X}, {c.Y})");
         }
-        Assert.Equal(rows.Count(r => r.PartIds.Any(id => PartViews.Mesh(ctx, ctx.Model.Parts.First(p => p.Id == id)) is not null)), Balloons(page));
+        Assert.Equal(rows.Count(r => r.PartIds.Any(id => PartViews.Mesh(ctx, ctx.Model.Parts.First(p => p.Id == id)) is not null) && !Hidden(page, r)), Balloons(page));
         foreach (var r in rows) Assert.Contains(page.Content.Texts, t => t.Value == r.Number.ToString(System.Globalization.CultureInfo.InvariantCulture));
     }
 

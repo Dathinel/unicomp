@@ -1,4 +1,4 @@
-using Unicomp.Core.Fabrication;
+﻿using Unicomp.Core.Fabrication;
 
 namespace Unicomp.Core.Drawings;
 
@@ -7,10 +7,17 @@ namespace Unicomp.Core.Drawings;
 /// centro de cada círculo, dónde sale la línea de referencia del primero (<see cref="Edge"/>) y dónde toca la pieza (<see cref="Target"/>):
 /// con punto dentro de la pieza o, si es diminuta, con flecha en su contorno (<see cref="Arrow"/>).
 /// </summary>
-public sealed record Balloon(IReadOnlyList<int> Numbers, IReadOnlyList<Pt> Centers, Pt Edge, Pt Target, bool Arrow);
+public sealed record Balloon(IReadOnlyList<int> Numbers, IReadOnlyList<Pt> Centers, Pt Edge, Pt Target, bool Arrow)
+{
+    /// <summary>Las piezas a las que puede señalar (dueños del <see cref="PickBuffer"/>): lo que comprueban las pruebas.</summary>
+    internal IReadOnlyList<int> Owners { get; init; } = [];
+}
 
-/// <summary>Lo que se marca: los números de la pila, las piezas a las que puede señalar (dueños del <see cref="PickBuffer"/>) y a dónde, si no se ve nada de ellas.</summary>
-internal sealed record BalloonMark(IReadOnlyList<int> Numbers, IReadOnlyList<int> Owners, Pt Fallback);
+/// <summary>Lo que se marca: los números de la pila y las piezas a las que puede señalar (dueños del <see cref="PickBuffer"/>).</summary>
+internal sealed record BalloonMark(IReadOnlyList<int> Numbers, IReadOnlyList<int> Owners);
+
+/// <summary>Una marca que no se pudo poner bien: tapada del todo en la vista (sin marca) o sin sitio libre (pisa algo).</summary>
+internal sealed record BalloonProblem(BalloonMark Mark, bool Hidden);
 
 /// <summary>
 /// Qué pieza se ve en cada punto del papel: un z-buffer de 0,3 mm con el dueño (índice de la pieza) de lo más cercano. De ahí salen la
@@ -161,11 +168,19 @@ internal static class BalloonLayout
     /// <summary>Hasta dónde se busca sitio para una marca desde su pieza (mm), si no hay que ir más lejos.</summary>
     public const double Reach = 60;
     private const double R = AssemblyDrawing.BalloonRadius, Clear = 1, LeaderGap = 0.8, MinLeader = 3, Step = 2.5;
-    private const int Angles = 24, PerRay = 6, Kept = 6000;
+    /// <summary>Distancia mínima entre los finales de dos líneas de referencia (mm): más cerca no se sabe cuál es cuál.</summary>
+    public const double TargetGap = 3;
+    /// <summary>Lo que se mueve como mucho una marca para alinearla con su vecina (mm).</summary>
+    private const double AlignBy = 3;
+    private const int Angles = 24, PerRay = 6, Kept = 6000, UnblockTries = 100;
 
     private sealed record Candidate(Pt[] Circles, Pt Edge, Pt Target, double Cost);
 
-    public static List<Balloon> Place(PickBuffer buffer, IReadOnlyList<BalloonMark> marks, (double X0, double Y0, double X1, double Y1) region, Pt viewCenter)
+    /// <summary>
+    /// Coloca las marcas. Las de piezas tapadas del todo en esta vista no se ponen (una flecha a su sitio caería sobre la pieza que las
+    /// tapa: en SolidWorks irían en otra vista) y salen en <paramref name="problems"/>, igual que las que no encontraron sitio libre.
+    /// </summary>
+    public static List<Balloon> Place(PickBuffer buffer, IReadOnlyList<BalloonMark> marks, (double X0, double Y0, double X1, double Y1) region, Pt viewCenter, List<BalloonProblem> problems)
     {
         var pixels = new List<int>[marks.SelectMany(m => m.Owners).DefaultIfEmpty(-1).Max() + 1];
         for (int o = 0; o < pixels.Length; o++) pixels[o] = [];
@@ -175,32 +190,47 @@ internal static class BalloonLayout
         var arrow = new bool[marks.Count];
         var candidates = new List<Candidate>[marks.Count];
         var anchors = new List<Pt>[marks.Count];
+        var live = new List<int>();
         for (int m = 0; m < marks.Count; m++)
         {
             (anchors[m], arrow[m]) = Anchors(buffer, marks[m], pixels);
+            if (anchors[m].Count == 0)
+            {
+                problems.Add(new BalloonProblem(marks[m], true));
+                continue;
+            }
+            live.Add(m);
             candidates[m] = Candidates(buffer, marks[m], anchors[m], arrow[m], region, viewCenter, Reach, Angles, Clear + R);
         }
 
         // Primero las de las zonas apretadas (más anclas ajenas a menos de 25 mm) y, entre ellas, las que tienen menos sitios.
-        var order = Enumerable.Range(0, marks.Count)
-            .OrderByDescending(m => Enumerable.Range(0, marks.Count).Count(o => o != m && (anchors[o][0] - anchors[m][0]).Length < 25))
+        var order = live
+            .OrderByDescending(m => live.Count(o => o != m && (anchors[o][0] - anchors[m][0]).Length < 25))
             .ThenBy(m => candidates[m].Count).ToList();
         var chosen = new Candidate?[marks.Count];
         foreach (int m in order) chosen[m] = Best(m) ?? Fallback(m);
+        // Lo que se quedó sin sitio (una pieza diminuta junto al final de otra línea): se aparta la única marca que estorba, si ella cabe en otro lado.
+        for (int round = 0; round < 3; round++)
+            foreach (int m in order)
+                if (!Fits(chosen[m]!, m)) Unblock(m);
         for (int pass = 0; pass < 4; pass++)
         {
             bool changed = false;
             foreach (int m in order)
             {
                 var now = chosen[m]!;
+                bool fits = Fits(now, m);
                 chosen[m] = null;
                 var better = Best(m);
-                chosen[m] = better is not null && better.Cost < now.Cost - 1e-6 ? better : now;
+                chosen[m] = better is not null && (!fits || better.Cost < now.Cost - 1e-6) ? better : now;
                 changed |= !ReferenceEquals(chosen[m], now);
             }
             if (!changed) break;
         }
-        return [.. Enumerable.Range(0, marks.Count).Select(m => new Balloon(marks[m].Numbers, chosen[m]!.Circles, chosen[m]!.Edge, chosen[m]!.Target, arrow[m]))];
+        Align();
+        foreach (int m in order)
+            if (!Fits(chosen[m]!, m) || chosen[m]!.Circles.Any(c => buffer.FreeAt(c) < R + Clear - 1e-6)) problems.Add(new BalloonProblem(marks[m], false));
+        return [.. live.Select(m => new Balloon(marks[m].Numbers, chosen[m]!.Circles, chosen[m]!.Edge, chosen[m]!.Target, arrow[m]) { Owners = marks[m].Owners })];
 
         Candidate? Best(int m) => candidates[m].FirstOrDefault(c => Fits(c, m));
         bool Fits(Candidate c, int m)
@@ -209,7 +239,7 @@ internal static class BalloonLayout
                 if (o != m && chosen[o] is { } other && !Compatible(c, other)) return false;
             return true;
         }
-        // Sin sitio cerca: más lejos y en más direcciones; si ni así, la mejor aunque pise algo (no debería pasar: lo vigila la prueba).
+        // Sin sitio cerca: más lejos y en más direcciones; si ni así, la mejor aunque pise algo (sale como problema: el plano lo avisa).
         Candidate Fallback(int m)
         {
             double far = Math.Max(region.X1 - region.X0, region.Y1 - region.Y0);
@@ -218,6 +248,59 @@ internal static class BalloonLayout
                 ?? Candidates(buffer, marks[m], anchors[m], arrow[m], region, viewCenter, far, 2 * Angles, R / 2).FirstOrDefault(c => Fits(c, m))
                 ?? candidates[m].FirstOrDefault() ?? wide.FirstOrDefault()
                 ?? new Candidate([anchors[m][0] + new Pt(R + 8, R + 8)], anchors[m][0] + new Pt(R + 8, R + 8) - new Pt(1, 1).Unit * R, anchors[m][0], double.MaxValue);
+        }
+        void Unblock(int m)
+        {
+            int tries = 0;
+            foreach (var c in candidates[m])
+            {
+                int blocker = -1, count = 0;
+                foreach (int o in order)
+                    if (o != m && chosen[o] is { } x && !Compatible(c, x) && ++count == 1) blocker = o;
+                if (count != 1) continue;
+                if (++tries > UnblockTries) return;
+                var (mine, theirs) = (chosen[m], chosen[blocker]);
+                (chosen[m], chosen[blocker]) = (c, null);
+                if (Best(blocker) is { } moved)
+                {
+                    chosen[blocker] = moved;
+                    return;
+                }
+                (chosen[m], chosen[blocker]) = (mine, theirs);
+            }
+        }
+        // ISO 6433: las marcas vecinas, en fila o en columna cuando basta moverlas menos de 3 mm sin pisar nada ni cruzar otra línea.
+        void Align()
+        {
+            for (int pass = 0; pass < 2; pass++)
+                foreach (int m in order)
+                    foreach (int o in order)
+                    {
+                        if (o == m) continue;
+                        var (cm, co) = (chosen[m]!.Circles[0], chosen[o]!.Circles[0]);
+                        if ((cm - co).Length > Reach) continue;
+                        foreach (var shift in new[] { new Pt(co.X - cm.X, 0), new Pt(0, co.Y - cm.Y) })
+                        {
+                            if (shift.Length < 1e-6 || shift.Length >= AlignBy) continue;
+                            if (Moved(chosen[m]!, shift, marks[m].Numbers.Count) is { } moved && Fits(moved, m))
+                            {
+                                chosen[m] = moved;
+                                break;
+                            }
+                        }
+                    }
+        }
+        Candidate? Moved(Candidate c, Pt shift, int stack)
+        {
+            var circles = c.Circles.Select(p => p + shift).ToArray();
+            foreach (var p in circles)
+                if (p.X - R < region.X0 || p.X + R > region.X1 || p.Y - R < region.Y0 || p.Y + R > region.Y1 || buffer.FreeAt(p) < R + Clear) return null;
+            var u = (circles[0] - c.Target).Unit;
+            var edge = circles[0] - u * R;
+            if ((edge - c.Target).Length < MinLeader) return null;
+            for (int s = 1; s < stack; s++)
+                if (SegmentPoint(c.Target, edge, circles[s]) < R - 1e-6) return null;
+            return c with { Circles = circles, Edge = edge };
         }
     }
 
@@ -228,8 +311,8 @@ internal static class BalloonLayout
     private static (List<Pt> Anchors, bool Arrow) Anchors(PickBuffer buffer, BalloonMark mark, List<int>[] pixels)
     {
         var mine = mark.Owners.Where(o => o >= 0 && o < pixels.Length).SelectMany(o => pixels[o]).ToList();
-        // Tapada del todo (los imanes bajo el spinner): flecha a donde está, no un punto sobre la pieza que la tapa.
-        if (mine.Count == 0) return ([mark.Fallback], true);
+        // Tapada del todo (los imanes bajo el spinner): sin marca en esta vista; una flecha a donde está caería sobre la pieza que la tapa.
+        if (mine.Count == 0) return ([], true);
         double x0 = double.MaxValue, y0 = double.MaxValue, x1 = double.MinValue, y1 = double.MinValue, deepest = 0;
         foreach (int i in mine)
         {
@@ -240,6 +323,8 @@ internal static class BalloonLayout
         bool arrow = deepest < 0.5 || (x1 - x0 < 2.5 && y1 - y0 < 2.5);
         double depth = Math.Min(1, 0.6 * deepest);
         var eligible = arrow ? mine.Where(i => buffer.InsideAt(i) <= PickBuffer.Pixel * 1.01).ToList() : mine.Where(i => buffer.InsideAt(i) >= depth).ToList();
+        // La flecha, mejor en el contorno que da al papel en blanco: en el que linda con otra pieza no se sabe a cuál de las dos señala.
+        if (arrow && eligible.Where(i => Outer(buffer, i)).ToList() is { Count: > 0 } outer) eligible = outer;
         if (eligible.Count == 0) eligible = mine;
         double cell = Math.Max(1, Math.Sqrt((x1 - x0 + 1) * (y1 - y0 + 1) / 24));
         var anchors = eligible.GroupBy(i => ((int)Math.Floor((buffer.At(i).X - x0) / cell), (int)Math.Floor((buffer.At(i).Y - y0) / cell)))
@@ -249,6 +334,14 @@ internal static class BalloonLayout
         anchors.Sort((a, b) => (a - mid).Length.CompareTo((b - mid).Length));
         if (anchors.Count > 24) anchors = [.. anchors.Where((_, k) => k % (anchors.Count / 24 + 1) == 0)];
         return (anchors, arrow);
+    }
+
+    /// <summary>Si el píxel toca papel en blanco (o el borde del búfer).</summary>
+    private static bool Outer(PickBuffer buffer, int i)
+    {
+        int x = i % buffer.W, y = i / buffer.W;
+        return x == 0 || y == 0 || x == buffer.W - 1 || y == buffer.H - 1
+            || buffer.Owner[i - 1] < 0 || buffer.Owner[i + 1] < 0 || buffer.Owner[i - buffer.W] < 0 || buffer.Owner[i + buffer.W] < 0;
     }
 
     private static List<Candidate> Candidates(PickBuffer buffer, BalloonMark mark, List<Pt> anchors, bool arrow, (double X0, double Y0, double X1, double Y1) region, Pt viewCenter, double reach, int angles, double free)
@@ -294,7 +387,7 @@ internal static class BalloonLayout
                             else if (arrow && t > 0.6) own += 0.5;
                         }
                         double turn = 4 * (1 - Pt.Dot(u, outward));
-                        list.Add(new Candidate(circles, edge, a, len + 3 * over + 8 * own + turn));
+                        list.Add(new Candidate(circles, edge, a, len + 8 * over + 8 * own + turn));
                     }
                 }
             }
@@ -303,7 +396,10 @@ internal static class BalloonLayout
         return list.Count > Kept ? list.GetRange(0, Kept) : list;
     }
 
-    /// <summary>Dos marcas caben juntas: sus círculos no se tocan y ninguna línea cruza o roza la otra línea ni pasa por el otro círculo.</summary>
+    /// <summary>
+    /// Dos marcas caben juntas: sus círculos no se tocan, ninguna línea cruza o roza la otra línea ni pasa por el otro círculo y sus finales
+    /// quedan a <see cref="TargetGap"/> o más.
+    /// </summary>
     private static bool Compatible(Candidate x, Candidate y)
     {
         foreach (var a in x.Circles)
@@ -314,7 +410,7 @@ internal static class BalloonLayout
         }
         foreach (var b in y.Circles)
             if (SegmentPoint(x.Target, x.Edge, b) < R + 0.6) return false;
-        return SegmentSegment(x.Target, x.Edge, y.Target, y.Edge) >= LeaderGap;
+        return (x.Target - y.Target).Length >= TargetGap && SegmentSegment(x.Target, x.Edge, y.Target, y.Edge) >= LeaderGap;
     }
 
     internal static double SegmentPoint(Pt a, Pt b, Pt p)

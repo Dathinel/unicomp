@@ -28,6 +28,13 @@ public sealed class DrawingPage
     public string Explosion { get; init; } = "";
     /// <summary>En un plano de conjunto, sus marcas de referencia tal como se dibujaron.</summary>
     public IReadOnlyList<Balloon> Balloons { get; init; } = [];
+    /// <summary>
+    /// Avisos que no impiden exportar: en un plano de conjunto, las piezas que no llevan marca en esta vista (tapadas del todo) o cuya
+    /// marca no encontró sitio libre.
+    /// </summary>
+    public IReadOnlyList<string> Warnings { get; init; } = [];
+    /// <summary>En un plano de conjunto, qué pieza se ve en cada punto del papel (lo que comprueban las pruebas de las marcas).</summary>
+    internal PickBuffer? Picks { get; init; }
 
     public (double Width, double Height) Size => SheetFormat.Size(Paper);
 
