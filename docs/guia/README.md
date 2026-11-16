@@ -49,6 +49,10 @@ Con el montaje terminado, Archivo › Informe (Ctrl+I) genera la entrega: fotos 
 
 Ctrl+4 abre la pestaña Mecánica: bocetos acotados, piezas paramétricas por operaciones, ensamblajes con relaciones y planos normalizados para fabricar. La guía completa está en [cad.md](cad.md).
 
+## El micro emulado
+
+Ctrl+R compila el sketch de un ESP32 del montaje con `arduino-cli` y lo corre en un emulador en paso cerrado con el circuito; la pestaña Micro del banco (Ctrl+Mayús+M) lleva el monitor serie y el reenvío TCP del 3333. La guía completa está en [micros.md](micros.md).
+
 ## Atajos
 
 F1 (Ayuda › Atajos) abre la lista completa con búsqueda y reasignación; Ayuda › **Hoja de atajos** deja un HTML imprimible. La lista de fábrica está en [atajos.md](atajos.md).
@@ -60,3 +64,4 @@ Ayuda › **Recorrido inicial** repite el tour de seis pasos y **Volver a mostra
 ## Más guías
 
 - [La pestaña Mecánica](mecanica.md): piezas, materiales, esfuerzos, lista de materiales, cambio en cadena y fabricación.
+- [El ESP32 emulado](micros.md): el firmware real corriendo en QEMU contra el circuito, compilar con Ctrl+R, el monitor serie y el 3333 por TCP.
