@@ -56,6 +56,14 @@
     <Compile Include="..\..\externo\rodaje\src\Rodaje.App\Services\Updates\IReleaseSource.cs" Link="Services\Updates\IReleaseSource.cs" />
     <Compile Include="..\..\externo\rodaje\src\Rodaje.App\Shell\PaneSplitter.cs" Link="Shell\PaneSplitter.cs" />
     <Compile Include="..\..\externo\rodaje\src\Rodaje.App\Shell\TitleBarDragRegion.cs" Link="Shell\TitleBarDragRegion.cs" />
+    <!-- Protocolo de módulos de Rodaje (D-016): los micros emulados corren en su proceso (unicomp-mcu-esp32) y se hablan por él. -->
+    <Compile Include="..\..\externo\rodaje\src\Rodaje.Modules.Protocol\MessageChannel.cs" Link="Services\Micros\Protocol\MessageChannel.cs" />
+    <Compile Include="..\..\externo\rodaje\src\Rodaje.Modules.Protocol\Messages.cs" Link="Services\Micros\Protocol\Messages.cs" />
+    <Compile Include="..\..\externo\rodaje\src\Rodaje.Modules.Protocol\ModuleClient.cs" Link="Services\Micros\Protocol\ModuleClient.cs" />
+    <Compile Include="..\..\externo\rodaje\src\Rodaje.Modules.Protocol\ModuleExceptions.cs" Link="Services\Micros\Protocol\ModuleExceptions.cs" />
+    <Compile Include="..\..\externo\rodaje\src\Rodaje.Modules.Protocol\ModuleHost.cs" Link="Services\Micros\Protocol\ModuleHost.cs" />
+    <Compile Include="..\..\externo\rodaje\src\Rodaje.Modules.Protocol\ModuleProcess.cs" Link="Services\Micros\Protocol\ModuleProcess.cs" />
+    <Compile Include="..\..\externo\rodaje\src\Rodaje.Modules.Protocol\SharedMemoryRegion.cs" Link="Services\Micros\Protocol\SharedMemoryRegion.cs" />
   </ItemGroup>
 
   <ItemGroup>

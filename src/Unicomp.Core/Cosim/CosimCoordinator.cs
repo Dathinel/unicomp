@@ -355,7 +355,7 @@ public sealed class CosimCoordinator : IDisposable
         }
 
         private void Fail(string cause) =>
-            owner.Drop(this, new McuFault(McuFaultKind.InvalidData, $"El micro {Engine.Reference} no pudo recibir sus entradas", cause));
+            owner.Drop(this, Engine.Fault ?? new McuFault(McuFaultKind.InvalidData, $"El micro {Engine.Reference} no pudo recibir sus entradas", cause));
 
         private ulong Schedule(ulong t)
         {

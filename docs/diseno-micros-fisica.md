@@ -1456,3 +1456,23 @@ El resto del §2.4 se sostiene: icount obligatorio (TCG libre falla en tiempos),
 3. **Antes de F1.6**, parches del fork: WPA2 en el AP o clave ignorada, clave del softAP fijada por el montaje, pull-ups (IO_MUX y RTC_IO), aviso de cambios de LEDC; y un esclavo I2C con registros en el anfitrión para probar sensores de verdad.
 4. **Antes de F5 y de las pruebas de firmware de §3.8**: la prueba de determinismo de Jolt (dos corridas bit a bit, con y sin hilos).
 5. **Antes de F4**: la decisión del peso de Wasmtime y `THIRD-PARTY-wasmtime.txt`.
+
+## Estado de F1, lado C# (16-nov, rama `micros/f1-cs`)
+
+Hecho, con el micro falso en proceso (`Unicomp.Core.Cosim.FakeMicro`) y con un módulo falso por proceso (`tests\Unicomp.FakeMcuModule`, que habla el protocolo de Rodaje y la región igual que hablará `unicomp-mcu-esp32`):
+
+- **F1.1** `Unicomp.Core.Cosim`: mapa 1.0 con los vectores de conformidad, anillos con `PAD` y validación, `SharedMemoryMcu` (el lado del mundo de la barrera, las llamadas y la vigilancia), `IMcuEngine`, coordinador con fases W/M, retraso L, corridas de resto, escalera del modo fino y la barra «×0,15». Medida de la barrera en `experimentos.md` §15.
+- **F1.2 (cliente)** `Services\Micros` en la App: el protocolo de módulos de Rodaje enlazado desde `externo/rodaje`, `ModuleMcu` (región con `CreateRegion`, eventos `Local\…`, `open` con sus parámetros, espera de la barrera 0), Job Object propio, búsqueda del módulo (Preferencias › Micros y física, `UNICOMP_ENTORNO`, `.entorno` hacia arriba). Matar el proceso deja el micro en rojo («El micro U1 se cerró (código -1)») y la simulación sigue con sus pines al aire.
+- **F1.3** `McuPins` (Thevenin por intensidad, pulls de 45 kΩ salvo G34–G39, drenador abierto, PWM medio, EN con su pull-up), `CircuitMcuPort` (histéresis 0,75/0,25·VDD, flancos con el cruce interpolado, pista analógica de las 18 entradas, caída de tensión a EN, avisos de pines) y la integración en `LiveSimulation` (`IMcuHost`).
+- **F1.4** `I2cBus` con la comprobación eléctrica y dispositivos de descriptor de nivel 2 (`Cosim\Devices\*.device.json`: BMP280 por registros con la compensación de Bosch despejada por bisección, AHT20 por comandos con CRC).
+- **F1.5** el comparador del KY-024 da el instante exacto de cada conmutación (`ITimedSwitch`) y el flanco en G27 lleva ese sello: el firmware portado mide 20 y 150 km/h dentro del 0,01 %.
+
+Decisiones propias (para revisar con el lado C):
+
+1. **Retraso en las corridas de resto.** Con L = T_w − T′ (§2.4.2) y con el paso a modo fino, una salida de la corrida siguiente podía caer antes que una de la anterior. El mundo agenda cada salida en `máx(s + L, la anterior del mismo micro)`: nunca se desordenan, y en el caso normal es exactamente s + L.
+2. **Sello de un dispositivo que conmutó en el paso anterior.** El comparador decide al aceptar el paso y su salida se ve en el MNA un paso después; si ese paso es el primero de una corrida, el sello se adelanta al inicio de la corrida (≤ 100 µs, una vez por milisegundo).
+3. **Comprobación del I²C:** primero la alimentación del dispositivo direccionado (un módulo sin VDD tira el bus a través de sus pull-ups y el aviso de «falta el pull-up» confundiría), después dirección única y por último SDA y SCL. El largo del cable es un supuesto de 0,3 m (`I2cBus.CableMeters`) hasta que la frontera reciba el del 3D, y el bus se supone a 100 kHz.
+4. **Magnitudes de los dispositivos** (T, HR, P del AHT20+BMP280): las declara el descriptor y se cambian con `LiveSimulation.SetQuantity`; el catálogo no se tocó (la pieza sigue sin `sensor`).
+5. **Estado eléctrico en las llamadas:** el del final de la fase W (no interpolado al sello de la llamada).
+
+Queda, en orden: F1.6 (monitor serie en la App: `LiveSimulation.Serial` ya guarda lo que sale por UART; y la Wi-Fi con el reenvío del 3333, que `ModuleMcu.ForwardedPort` ya elige), F1.7 (compilar con `arduino-cli` y dar la imagen a `ModuleMcuHost.SetFirmware`, que hoy no llama nadie en la App), F1.8 (autoprueba), `EstacionFirmwareTests` con QEMU (lado C), la barra informativa de «primera vez por sesión» y la tarjeta del micro en el inspector (§2.4.5), «Cerrarlo» para un micro que no responde y el `.paquete` del módulo (sesión de Rodaje).

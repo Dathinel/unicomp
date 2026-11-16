@@ -118,6 +118,10 @@ public sealed class AppSettings
     /// <summary>Tiempo simulado por tiempo real: 1 es tiempo real, 0,1 lento; 0, lo más rápido posible.</summary>
     public double SimulationSpeed { get; set; } = 1;
 
+    // Micros y física.
+    /// <summary>Carpeta del módulo del ESP32 (<c>unicomp-mcu-esp32.exe</c>); nula, se busca en <c>UNICOMP_ENTORNO</c> y en el <c>.entorno</c> del árbol.</summary>
+    public string? Esp32ModuleFolder { get; set; }
+
     public int AutosaveMinutes { get; set; } = 2;
     public bool CheckForUpdates { get; set; } = true;
     public DateTimeOffset? LastUpdateCheck { get; set; }
@@ -177,6 +181,7 @@ public sealed class AppSettings
         UiScale = Scales.Contains(UiScale) ? UiScale : 100;
         SimulationStepMicros = Math.Clamp(SimulationStepMicros, 1, 10000);
         SimulationSpeed = Clamp(SimulationSpeed, 0, 100, 1);
+        Esp32ModuleFolder = Folder(Esp32ModuleFolder);
         AutosaveMinutes = Math.Clamp(AutosaveMinutes, 1, 30);
         DismissedUpdateVersion = Clean(DismissedUpdateVersion);
         HintsShown = CleanList(HintsShown, int.MaxValue);

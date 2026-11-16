@@ -431,3 +431,19 @@ Release, en la máquina de siempre con otras compilaciones en marcha (las cifras
 | El mismo buscando choques en cada paso | 8,4 s (24 s sin reutilizar lo quieto; 52 s antes de la caché) | — (en otro hilo) |
 
 El estudio con choques gasta casi todo en las booleanas del rotor contra su eje y sus tuercas, que se tocan a propósito: cada paso el 608 gira 11,4° y el común de sus 36 lados con los del tornillo hay que rehacerlo. Ver el primer choque en un mecanismo de la escuela sigue siendo cuestión de segundos; si un ensamblaje grande lo necesita más rápido, el siguiente paso es saltarse los pares que ya se tocaban al empezar y solo mirar si se cruzan.
+
+## 15. Cosimulación F1.1 (16-nov): barrera en proceso con el micro falso, 5 µs por cuanto con espera activa y 14–24 µs con evento
+
+`CosimCoordinatorTests.Coste_de_la_barrera_en_proceso` en Release (`build\dotnet-local.cmd test tests\Unicomp.Core.Tests -c Release --filter Coste_de_la_barrera`), tres corridas seguidas con el equipo al 14–20 % de CPU: mundo vacío (solo el reloj) y el micro falso de `Unicomp.Core.Cosim` en su hilo, por la misma región de 344 064 B que usará el módulo. «Evento» fuerza que los dos lados duerman enseguida (`SpinLimit = 0`), como cuando el otro tarda más que la espera breve; con la espera breve de fábrica y un micro que contesta enseguida, nadie llega a dormir y el coste es el de la espera activa.
+
+| Q | Espera activa (`SPIN`) | Evento |
+|---|---|---|
+| 2 µs | 5,1–7,1 µs | 18,5–24,1 µs |
+| 5 µs | 5,0–6,9 µs | 16,0–38,7 µs |
+| 10 µs | 4,9–7,2 µs | 15,2–26,9 µs |
+| 20 µs | 4,7–6,3 µs | 13,9–24,1 µs |
+| 50 µs | 4,6–6,6 µs | 17,4–24,3 µs |
+
+- Es el coste entero de una corrida, no solo la barrera: fase W (pista analógica de 18 filas, W2M, flags), publicación, lectura de M2W y la barra «×0,15», más el trabajo del micro falso (validar W2M, escribir `STATS` y `PINS`). Unos 2,7 µs son de la fase M del micro falso.
+- El evento confirma F0 (17–19 µs): la escalera del §2.4.4 se sostiene. 20 µs con evento es ~100 % de sobrecarga y se queda como el límite; por debajo, la espera activa.
+- La meta de < 3 µs por cuanto y micro en modo fino no se cumple en proceso con este coordinador (≈ 5 µs): lo que más pesa son las líneas de caché del otro lado (cada campo publicado es un fallo de caché cruzado) y la pista analógica completa en cada corrida. Medirlo otra vez con QEMU en F1.2 (las cifras del corte en la vCPU del §2.4.3 van aparte) antes de mover la escalera; si se confirma, el 1-Wire pasa a respuesta agendada en el módulo (§2.4.4, salida de F4).
