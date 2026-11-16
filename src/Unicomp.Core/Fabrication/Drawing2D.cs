@@ -1,7 +1,11 @@
 namespace Unicomp.Core.Fabrication;
 
-/// <summary>Capa de un dibujo de fabricación (diseno-mecanica.md §6): corte, grabado, doblez, pegante y referencia (no se corta).</summary>
-public enum Layer { Cut, Engrave, Fold, Glue, Reference }
+/// <summary>
+/// Capa de un dibujo (diseno-mecanica.md §6 y §7): corte, grabado, doblez, pegante y referencia (no se corta) para fabricar; y para los
+/// planos, las líneas de ISO 128-20/24: contorno visible (continua gruesa), oculta (trazos fina), eje (trazo largo y punto fina),
+/// fina (cotas, rayado, rótulos) y marco (continua de 0,7 mm de ISO 5457).
+/// </summary>
+public enum Layer { Cut, Engrave, Fold, Glue, Reference, Visible, Hidden, Center, Thin, Frame }
 
 /// <summary>Punto de una polilínea en mm (y hacia arriba) con el abultamiento del tramo que sale de él (DXF: tan(θ/4), positivo = antihorario).</summary>
 public readonly record struct Vertex(double X, double Y, double Bulge = 0)
@@ -24,11 +28,17 @@ public readonly record struct Pt(double X, double Y)
 
     /// <summary>Normal a la izquierda del avance.</summary>
     public Pt Left => new(-Y, X);
+
+    // El ToString de un record imprimiría Unit y Left, que son Pt, y así sin fin.
+    public override string ToString() => string.Create(System.Globalization.CultureInfo.InvariantCulture, $"({X}, {Y})");
 }
 
 /// <summary>Polilínea con tramos rectos o de arco; cerrada, el último vértice vuelve al primero.</summary>
 public sealed record Polyline(Layer Layer, IReadOnlyList<Vertex> Vertices, bool Closed)
 {
+    /// <summary>Relleno (las puntas de flecha de las cotas): PDF «f», DXF SOLID.</summary>
+    public bool Filled { get; init; }
+
     public int SegmentCount => Closed ? Vertices.Count : Vertices.Count - 1;
 
     public (Vertex A, Vertex B) Segment(int i) => (Vertices[i], Vertices[(i + 1) % Vertices.Count]);
@@ -40,7 +50,13 @@ public sealed record Circle(Layer Layer, double X, double Y, double R)
 }
 
 /// <summary>Texto centrado en (X, Y), alto de letra en mm y giro en grados (antihorario).</summary>
-public sealed record TextItem(Layer Layer, double X, double Y, double Height, string Value, double Angle = 0);
+public sealed record TextItem(Layer Layer, double X, double Y, double Height, string Value, double Angle = 0)
+{
+    /// <summary>Dónde cae (X, Y) a lo largo del texto: 0 al principio, 0,5 en el centro (lo de siempre), 1 al final. En vertical, siempre al medio.</summary>
+    public double Anchor { get; init; } = 0.5;
+
+    public bool Bold { get; init; }
+}
 
 /// <summary>Un dibujo 2D en mm (diseno-mecanica.md §1, punto 4): la misma fuente para el SVG, el DXF, el PDF y la pantalla.</summary>
 public sealed class Drawing2D
