@@ -1602,3 +1602,28 @@ Un revisor encontró tres fallos importantes y nueve menores, y dio por no demos
 - El resto del §3.5 (trazador serie, velocidad, fin de línea, marcas de tiempo, guardar, hexadecimal).
 - El `.paquete` del módulo: lo hace la sesión de Rodaje.
 - Sin prueba automática: las comas en las rutas (hallazgo 7) y el borrado del `.efuse` al cerrar la ventana de la App (se prueba con el anfitrión).
+
+## Resultado de F2, primera mitad (F2.1, F2.2 y F2.4): hecha el 16-nov en `micros/f2-ide`
+
+**Hecho:**
+
+- **F2.1** (`Unicomp.Core.Code`): `TextBuffer` (tabla de piezas con los saltos de línea indexados por búfer: línea de un desplazamiento y principio de línea por búsqueda binaria), `CodeDocument` (UTF-8 con o sin BOM y CRLF/LF como venga, Windows-1252 si no es UTF-8; deshacer por grupos que junta escribir y borrar por palabras; cada cambio sale con su rango de antes y la versión, lo que pide `didChange`), `CodeEditing` (varios cursores, columna, Ctrl+D, pares, sangría tras «{», comentar, mover y duplicar líneas, portapapeles por líneas) y `TextSearch` (regex .NET, palabra entera, mayúsculas, reemplazar todo en un paso, buscar en el proyecto). Además el léxico de C++ de Arduino con su estado entre líneas, el resaltado incremental, el plegado, los diagnósticos y el tamaño del JSON de `arduino-cli` (`CompileReport`) y los programas dentro del montaje (`CodeWorkspace`, `codigo/U1/…`, con `Fqbn` por micro en `ComponentInstance`).
+- **F2.2** (`Views/Code/CodeEditor`): control propio con Direct2D y DirectWrite sobre un `SwapChainPanel` (sin ventana hija); margen con números, puntos de parada y plegado; guías de sangría, minimapa, llave pareja y subrayado ondulado de diagnósticos; IME por `CoreTextEditContext`; UI Automation con `ITextProvider`/`ITextRangeProvider` (`CodeEditorAutomationPeer`). Presupuestos del §8.3 cumplidos con margen (`experimentos.md` §18). Las teclas que son del editor no llegan a los atajos de la ventana (`KeyFocus.Code`).
+- **F2.4** (`Views/Code/CodeView`, Ctrl+5): proyecto por micro dentro del montaje o enlazado, archivos en pestañas, placa (FQBN, con `board listall`), Verificar y Compilar y cargar (Ctrl+R, el mismo camino y la misma caché que el banco), problemas, salida, tamaño contra la placa y buscar y reemplazar. **Criterio cumplido:** el error de sintaxis escrito en el editor sale subrayado en `estacion_meteo.ino:481` (autoprueba, línea `codigo`).
+- **API para el LSP (F2.3):** `ICodeIntelligence` (autocompletado con sus caracteres de disparo, ayuda, firma, definición, renombrar), `CodeFile.SetDiagnostics(fuente, …)` (cada fuente sustituye solo los suyos) y `SetSemanticTokens`; el control ya enseña lista, ayuda, firma y renombrar, y abre otros archivos por `NavigateRequested`/`EditsRequested`. Sin LSP manda `WordIntelligence`.
+
+**Decisiones de esta ronda:**
+
+- Los diagnósticos vienen de `builder_result.diagnostics` de `arduino-cli --format json`, no de `-fdiagnostics-format=json` de GCC (el §3.3 lo pedía, pero hace entrar en pánico al detector de bibliotecas de `arduino-cli` 1.6; medido).
+- La pestaña es **Ctrl+5**: Ctrl+4 ya es Mecánica (D-015).
+- Por dentro el documento es todo `\n`; el final de línea mayoritario del archivo es el que se escribe al guardar (un archivo con finales mezclados queda con uno solo).
+- Un sketch enlazado con cambios se guarda al compilar, con Ctrl+S, al guardar el montaje y al cerrar o cambiar de montaje (como el Arduino IDE 2 con «guardado automático»); uno de dentro del montaje es parte del montaje y lo marca como cambiado al editar.
+- Los avisos del compilador van en «Ninguno» de serie: comparte la caché de compilación con «Compilar y cargar» del banco.
+
+**Pendiente:**
+
+- **Compilar la estación en < 10 s (incremental): no se cumple** (22,7–24,4 s con `arduino-cli compile` aun sin cambios). Casi todo es el arranque de `arduino-cli`, la búsqueda de bibliotecas y el enlazado: pide `arduino-cli daemon` (gRPC) con la instancia viva, que encaja con F2.5/F2.6.
+- Verificado solo por la API: el IME con un IME de verdad (japonés) y Narrador hablando (la autoprueba no puede teclear ni oír); hace falta la prueba a mano de Daniel. Que TSF entregue también las letras normales por `TextUpdating` está cubierto con una deduplicación (la primera letra que llega por los dos caminos se escribe una vez), sin probar con teclado real.
+- Del §3.1: el modo dividido Código más Montaje (el doble clic en un micro del 3D ya abre su código).
+- Del §3.2: arrastrar y soltar texto dentro del editor, renombrar y borrar archivos del sketch desde sus pestañas, y la búsqueda en el proyecto con reemplazo.
+- Lo de las rondas siguientes de F2: F2.3 (LSP), F2.5 (gestor de placas y bibliotecas, `sketch.yaml`), F2.6 (paquete de la cadena), F2.7 (monitor y trazador completos), F2.8 (subir a la placa real), F2.9 (tarjeta de la placa en el catálogo).

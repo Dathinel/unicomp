@@ -517,3 +517,19 @@ Rama `micros/f1`, módulo con los parches 0001–0003, `estacion_meteo.ino` (nú
 - Wi-Fi (parche 0003): el saludo WPA2 y la primera trama por `127.0.0.1:<puerto>` a los ≈ 4,7 s simulados.
 
 **Fallos que solo se vieron al unir** (cada uno con su prueba): el módulo se cerraba al primer milisegundo por un sello 2 ns antes de su `T_m0`; el registro de arranque salía `0x3f` (MNA sin resolver en t = 0); y en el exe AOT el hilo de la simulación moría al publicar la velocidad del primer micro (`CultureInfo.GetCultureInfo("es-ES")` lanza en globalización invariante) y la interfaz quedaba esperando su candado para siempre. Además, con el hilo siempre por detrás, volvía a tomar el candado enseguida y la interfaz no entraba: ahora suelta 1 ms entre tramos.
+
+## 18. Editor de código y pestaña Código (F2.1, F2.2 y F2.4, 16-nov): ≥ 374 cuadros/s al desplazar 10 000 líneas y ≤ 3 ms por tecla; compilar la estación, 23 s
+
+Equipo de Daniel (Ryzen 7 7435HS, RTX 3050), exe AOT, con otras cuatro rondas compilando a la vez. Lo mide la línea `codigo` de la autoprueba con el `CodeEditor` de verdad (Direct2D, DirectWrite, `Present` sin esperar al vsync) sobre un archivo de 10 011 líneas (la estación repetida).
+
+| Presupuesto (§8.3) | Objetivo | Medido |
+|---|---|---|
+| Desplazar 10 000 líneas, 3 filas por cuadro, 300 cuadros | ≥ 60 cuadros/s (≤ 16,7 ms) | media 1,6–2,7 ms (374–617 cuadros/s en dos corridas), p95 2,3–3,6 ms |
+| Escribir con 10 000 líneas (de la orden al cuadro presentado), 200 teclas | < 16 ms | media 1,74–2,97 ms, p95 2,3–4,4 ms, peor 5,8–8,0 ms |
+| Lo mismo en Core sin pintar (`CodeTextTests`, JIT) | — | < 1 ms de media con las 60 líneas de alrededor leídas tras cada tecla; 1400 saltos de línea en < 50 ms |
+| Compilar la estación (incremental) | < 10 s | **no se cumple**: 22,7–24,4 s con `arduino-cli compile` sin cambios o con el `.ino` tocado (CPU al 39 %); 35–68 s dentro de la autoprueba con el equipo cargado. Casi todo es arrancar `arduino-cli`, buscar bibliotecas y enlazar; pide el `arduino-cli daemon` (pendiente) |
+
+- La tabla de piezas no crece al escribir seguido (la pieza de la última inserción se alarga): 500 letras en el mismo sitio dejan 3 piezas.
+- La primera tecla en Debug tarda ~22 ms por el JIT; en el exe AOT no hay JIT y el peor caso medido es 8 ms.
+- `-fdiagnostics-format=json` en `compiler.cpp.extra_flags` hace que `arduino-cli` 1.6 entre en pánico (`detector.findIncludeForOldCompilers`: índice fuera de rango al leer la salida del preprocesador). Los diagnósticos se toman de `builder_result.diagnostics` del JSON de `arduino-cli`, que ya trae archivo, línea y columna del `.ino` por las `#line` del preprocesado: el error de prueba de la estación sale en `estacion_meteo.ino:481:10`.
+- UI Automation: el patrón de texto da la línea del cursor (lo que lee Narrador al bajar) y mover el rango una línea da la siguiente; el contexto de TSF (`CoreTextServicesManager.GetForCurrentView().CreateEditContext()`) se crea también en una app de escritorio sin `CoreWindow` (probado en Windows 11 26200, en consola y en el exe).

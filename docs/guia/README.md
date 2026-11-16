@@ -49,6 +49,10 @@ Con el montaje terminado, Archivo › Informe (Ctrl+I) genera la entrega: fotos 
 
 Ctrl+4 abre la pestaña Mecánica: bocetos acotados, piezas paramétricas por operaciones, ensamblajes con relaciones y planos normalizados para fabricar. La guía completa está en [cad.md](cad.md).
 
+## Código
+
+Ctrl+5 abre la pestaña Código: programas cada micro del circuito en C++ de Arduino, compilas con arduino-cli y cargas en el micro emulado. La guía completa está en [codigo.md](codigo.md).
+
 ## Atajos
 
 F1 (Ayuda › Atajos) abre la lista completa con búsqueda y reasignación; Ayuda › **Hoja de atajos** deja un HTML imprimible. La lista de fábrica está en [atajos.md](atajos.md).
@@ -59,4 +63,5 @@ Ayuda › **Recorrido inicial** repite el tour de seis pasos y **Volver a mostra
 
 ## Más guías
 
+- [La pestaña Código](codigo.md): proyectos por micro, editor, compilación con Arduino, memoria y atajos.
 - [La pestaña Mecánica](mecanica.md): piezas, materiales, esfuerzos, lista de materiales, cambio en cadena y fabricación.
