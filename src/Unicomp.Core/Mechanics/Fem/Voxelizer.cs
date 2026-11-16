@@ -48,8 +48,8 @@ public static class Voxelizer
                 best = t;
                 // Bastante cerca del tope: no vale la pena afinar más.
                 if (t.NodeCount > 0.8 * maxNodes) break;
-                h *= Math.Cbrt((double)t.NodeCount / maxNodes) * 1.01;
-                if (t.NodeCount == 0) h /= 2;
+                // Sin nodos (nada llega al 1 % de un vóxel) se parte el paso; multiplicar por ∛0 lo dejaría en 0.
+                h = t.NodeCount == 0 ? h / 2 : h * Math.Cbrt((double)t.NodeCount / maxNodes) * 1.01;
                 continue;
             }
 
@@ -80,7 +80,9 @@ public static class Voxelizer
             int ties = 0;
             for (int a = 0; a < 3; a++)
             {
-                var (covered, part) = axes[a].GetValueOrDefault(g);
+                // Un eje cuyos rayos no pasaron por el vóxel no sabe nada de él: no entra en la media.
+                if (!axes[a].TryGetValue(g, out var hit)) continue;
+                var (covered, part) = hit;
                 if (part > partial) (best, partial, sum, ties) = (a, part, covered, 1);
                 else if (part == partial)
                 {

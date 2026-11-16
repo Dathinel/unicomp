@@ -271,6 +271,20 @@ public class FemTests(ITestOutputHelper output)
         Assert.Null(p.Unrestrained());
     }
 
+    /// <summary>Los giros se miden con el tamaño de la pieza: una de 100 m empotrada está sujeta y una de 0,2 µm sujeta por un nodo puede girar.</summary>
+    [Fact]
+    public void Restraint_check_does_not_depend_on_the_size_of_the_part()
+    {
+        var huge = Voxelizer.Box(2, 2, 2, 50_000);
+        var p = new FemProblem(huge, Steel, SteelNu);
+        FemBoundary.Fix(p, FemBoundary.Select(huge, (c, n) => c.X < 1e-9 && n.X < -0.9));
+        Assert.Null(p.Unrestrained());
+        var tiny = Voxelizer.Box(2, 2, 2, 1e-4);
+        var q = new FemProblem(tiny, Steel, SteelNu);
+        q.Fix(0);
+        Assert.Contains("girar", q.Unrestrained(), StringComparison.Ordinal);
+    }
+
     [Fact]
     public void Self_weight_adds_up_to_rho_g_V()
     {

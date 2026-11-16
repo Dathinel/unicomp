@@ -192,11 +192,17 @@ public sealed class FemProblem
         }
 
         (cx, cy, cz) = (cx / n, cy / n, cz / n);
+        // Los giros, divididos por el tamaño de la pieza: así sus pivotes son adimensionales como los de las traslaciones y el umbral
+        // relativo vale igual para una pieza de 1 mm que para una de 30 m.
+        double size = 0;
+        for (int i = 0; i < n; i++)
+            size = Math.Max(size, Math.Abs(Mesh.Nodes[3 * i] - cx) + Math.Abs(Mesh.Nodes[3 * i + 1] - cy) + Math.Abs(Mesh.Nodes[3 * i + 2] - cz));
+        if (size == 0) size = 1;
         var g = new double[6, 6];
         Span<double> modes = stackalloc double[18];
         foreach (var (node, dirs) in _fixed)
         {
-            double x = Mesh.Nodes[3 * node] - cx, y = Mesh.Nodes[3 * node + 1] - cy, z = Mesh.Nodes[3 * node + 2] - cz;
+            double x = (Mesh.Nodes[3 * node] - cx) / size, y = (Mesh.Nodes[3 * node + 1] - cy) / size, z = (Mesh.Nodes[3 * node + 2] - cz) / size;
             // Desplazamiento del nodo en cada modo: traslaciones y ω × r.
             ReadOnlySpan<double> m = [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -z, y, z, 0, -x, -y, x, 0];
             foreach (var (dx, dy, dz) in dirs)
@@ -518,7 +524,8 @@ public sealed class FemProblem
             k.Multiply(p, q);
             Project(projector, q);
             double pq = Dot(p, q);
-            if (pq <= 0) return (it, Math.Sqrt(Dot(r, r)) / fnorm, false);
+            // También corta con NaN (un E o una carga infinitos) en lugar de dar 5000 vueltas.
+            if (!(pq > 0)) return (it, Math.Sqrt(Dot(r, r)) / fnorm, false);
             double alpha = rz / pq;
             for (int i = 0; i < n; i++)
             {
@@ -530,6 +537,8 @@ public sealed class FemProblem
             if (res < Tolerance) return (it, res, true);
             precond(r, z);
             double next = Dot(r, z), beta = next / rz;
+            // Un precondicionador que dejó de ser definido positivo rompe el gradiente conjugado: mejor parar y avisar que seguir.
+            if (!(next > 0)) return (it, res, false);
             rz = next;
             for (int i = 0; i < n; i++) p[i] = z[i] + beta * p[i];
         }

@@ -148,7 +148,7 @@ public class FemCrossTests(ITestOutputHelper output)
         double book = double.Parse(System.Text.RegularExpressions.Regex.Match(l1.Why, @"tramo 1 \(\d+ mm\): σ [\d,]+ MPa, flecha ([\d,]+) mm").Groups[1].Value, SpanishNumbers.Culture);
         Row("E1", "flecha del tramo P1-puntal", book, sag, "mm");
         Assert.InRange(strut / numbers[1], 0.9, 1.1);
-        Assert.InRange(sag / book, 0.5, 1.05);
+        Assert.InRange(sag / book, 0.9, 1.05);
     }
 
     /// <summary>Tubo cuadrado a lo largo de x (de x0 a x1), de lado <paramref name="side"/> y pared <paramref name="wall"/>, con y de 0 a side y z centrada.</summary>
@@ -206,7 +206,7 @@ public class FemCrossTests(ITestOutputHelper output)
         var section = MeshSection.Cut(model.MeshOf(col.Part)!, 1, mid, col.Pose);
         double book = reaction / section.A;
         Row("E2", $"compresión con R = {reaction:0.#} N (Pcr {l1["E2"].Allowable * l1["E2"].Target:0} N no se cruza: lineal)", book, sigma, "MPa");
-        Assert.InRange(sigma / book, 0.8, 1.25);
+        Assert.InRange(sigma / book, 0.95, 1.05);
     }
 
     /// <summary>E4, remaches del colgante: el nivel 1 toma τ medio = F/A; el nivel 2 calcula un remache impreso (vástago Ø 4 con caras a 3,2 y ranura de 1,2) a cortante y da el pico.</summary>
@@ -234,8 +234,8 @@ public class FemCrossTests(ITestOutputHelper output)
         Row("E4", $"τ medio en el corte (F = {force:0.#} N; vóxeles: A = {area:0.##} mm² frente a {Formulas.RivetShearArea():0.##})", l1.Stress, Math.Abs(mean), "MPa");
         Row("E4", "τ pico en el corte (esquinas de la ranura y borde entre la placa y la carga)", l1.Stress, peak, "MPa");
         // El medio es F/A por equilibrio (con los nodos del corte como muestra); el pico, de 2 a 4 veces en esa geometría.
-        Assert.InRange(Math.Abs(mean) / l1.Stress, 0.75, 1.25);
-        Assert.InRange(peak / l1.Stress, 1, 4);
+        Assert.InRange(Math.Abs(mean) / l1.Stress, 0.9, 1.1);
+        Assert.InRange(peak / l1.Stress, 2.5, 4);
     }
 
     /// <summary>E5, bajada del retorno A: σ en la raíz (y = 425,5) con la fuerza de la banda, empotrada por encima de la raíz.</summary>
@@ -256,7 +256,7 @@ public class FemCrossTests(ITestOutputHelper output)
         // La mayor |σy| en la piel a un vóxel y medio bajo la raíz (fuera de la esquina del empotramiento).
         double sigma = drop.Nodes(p => p.Y < 426 - 1.5f * h && p.Y > 426 - 3f * h).Max(n => Math.Abs(drop.Normal(s, n, Vector3.UnitY)));
         Row("E5", "σ en la raíz de la bajada", l1.Stress, sigma, "MPa");
-        Assert.InRange(sigma / l1.Stress, 0.5, 1.5);
+        Assert.InRange(sigma / l1.Stress, 1.1, 1.5);
     }
 
     /// <summary>E6, rosca del M3 de empuje: el nivel 1 toma el apoyo lateral F/(d·L); el nivel 2 pone el perno en el agujero (coseno) y da la presión de contacto en la pared.</summary>
@@ -323,7 +323,7 @@ public class FemCrossTests(ITestOutputHelper output)
         Row("E6", "presión pico en la pared (esquinas de la escalera y bocas del agujero)", l1.Stress, pressure, "MPa");
         // Con el reparto en coseno el pico teórico es 4/π de la media proyectada; el agujero de Ø 2,55 cabe en unos 4 vóxeles y la
         // presión se concentra en pocos nodos de la escalera: la mediana sale de 2 a 4 veces (experimentos.md §18).
-        Assert.InRange(median / l1.Stress, 0.5, 5);
+        Assert.InRange(median / l1.Stress, 2.5, 4.5);
     }
 
     private static float DistanceToAxis(Vector3 p, MeshFace f)

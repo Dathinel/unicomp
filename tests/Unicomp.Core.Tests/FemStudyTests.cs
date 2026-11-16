@@ -75,7 +75,16 @@ public class FemStudyTests
     {
         var run = FemStudyRunner.Run(Bar(), Cantilever(100), MechanicsLibraryTests.Materials(), MechanicsLibraryTests.Commercials());
         var (mesh, min, max) = run.ColoredMesh(FemField.VonMises);
-        Assert.Equal(run.SourceMesh.Positions.Count, mesh.Positions.Count);
+        // La caja tiene vértices solo en las puntas: el mapa la parte para que el color de la mitad salga de la mitad, no de interpolar las puntas.
+        Assert.DoesNotContain(run.SourceMesh.Positions, p => p.X is > 0.04f and < 0.06f);
+        var middle = Enumerable.Range(0, mesh.Positions.Count).Where(i => mesh.Positions[i].X is > 0.045f and < 0.055f && mesh.Positions[i].Y < 1e-6).ToArray();
+        Assert.NotEmpty(middle);
+        foreach (int i in middle)
+        {
+            var p = mesh.Positions[i] * 1000;
+            var expected = FemRun.Ramp((run.Solution.VonMisesAt(p.X, p.Y, p.Z) - min) / (max - min));
+            Assert.True((expected - mesh.Colors[i]).Length() < 1e-4, $"vértice {i} en x = {p.X} mm");
+        }
         Assert.True(max > min);
         Assert.Equal(run.MaxVonMises, max, 9);
         // La raíz (x = 0) sale más roja que la punta.

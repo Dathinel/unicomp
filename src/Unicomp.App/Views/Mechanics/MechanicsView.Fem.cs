@@ -105,8 +105,8 @@ internal sealed partial class MechanicsView
     }
 
     /// <summary>
-    /// ¿Calcula lo mismo? Lo que cuenta del estudio, sin la copia de la geometría de las caras (MateRefresh la rehace en cada vuelta del panel
-    /// aunque la cara sea la misma).
+    /// ¿Calcula lo mismo? Lo que cuenta del estudio comparado campo a campo (no la referencia: un deshacer o MateRefresh pueden poner una
+    /// copia igual). El plano o eje de la cara sí cuenta: si la cara se movió, el resultado ya no es de esta pieza.
     /// </summary>
     private static bool SameSetup(FemStudy a, FemStudy b) =>
         a.Id == b.Id && a.PartId == b.PartId && a.SelfWeight == b.SelfWeight && a.Duration == b.Duration && a.MaxNodes == b.MaxNodes && a.Conditions.Count == b.Conditions.Count
@@ -180,6 +180,7 @@ internal sealed partial class MechanicsView
     private void OnRemoveFemStudy(object sender, RoutedEventArgs e)
     {
         if (_services is null || ChosenFemStudy is not { } study) return;
+        _cancelFem?.Invoke();
         _services.Session.Views.EditMechanics("quitar el estudio " + study.Name, m => m.FemStudies.RemoveAll(s => s.Id == study.Id));
         _femStudy = null;
         Refresh();
@@ -309,26 +310,37 @@ internal sealed partial class MechanicsView
         try
         {
             var run = await Task.Run(() => FemStudyRunner.Run(snapshot, study, materials, commercials, mesh, r => faces.GetValueOrDefault(r), token), token);
+            // Mientras calculaba se pudo quitar el estudio, elegir otro o cambiarlo: ese resultado ya no es de lo que se ve.
+            var now = ChosenFemStudy;
+            if (now is null || !SameSetup(study, now))
+            {
+                FemText.Text = now is null ? "" : "El estudio cambió mientras se calculaba: pulse Calcular.";
+                return null;
+            }
             _fem = run;
             _femOf = (study, part);
             ShowFemMap(true);
-            FemCalculate.IsEnabled = true;
             _services.Shell.Refresh(string.Create(Es, $"{study.Name}: σ de von Mises máxima {run.MaxVonMises:0.##} MPa, FS {run.Fs:0.0}, desplazamiento {run.MaxDisplacement:0.###} mm."));
             return run;
         }
-        catch (OperationCanceledException)
+        // Cancelado por un cálculo nuevo; dentro de un Parallel.For (el voxelizado) la cancelación llega envuelta.
+        catch (Exception ex) when (ex is OperationCanceledException || (ex is AggregateException ae && ae.Flatten().InnerExceptions.All(i => i is OperationCanceledException)))
         {
             return null;
         }
         catch (Exception ex) when (ex is InvalidOperationException or ArgumentException or KeyNotFoundException or FormatException)
         {
-            FemCalculate.IsEnabled = true;
             FemText.Text = "No se calculó: " + ex.Message + ".";
             return null;
         }
         finally
         {
-            if (_cancelFem == cancel.Cancel) _cancelFem = null;
+            // Solo el último cálculo devuelve el botón (uno cancelado deja que lo haga el que lo sustituyó).
+            if (_cancelFem == cancel.Cancel)
+            {
+                _cancelFem = null;
+                FemCalculate.IsEnabled = ChosenFemStudy is not null;
+            }
         }
     }
 

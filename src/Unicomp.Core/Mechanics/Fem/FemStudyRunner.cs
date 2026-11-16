@@ -112,25 +112,81 @@ public sealed class FemRun
     {
         var values = Field(field);
         double min = values.Min(), max = values.Max();
-        int n = SourceMesh.Positions.Count;
+        var source = _refined ??= Refine(SourceMesh, Solution.Mesh.H);
+        int n = source.Positions.Count;
         var positions = new Vec3[n];
         var colors = new Vector4[n];
         var normals = new Vec3[n];
         var mesh = Solution.Mesh;
         Parallel.For(0, n, i =>
         {
-            var p = SourceMesh.Positions[i] * 1000;
-            double v = mesh.Sample(values, 1, 0, p.X, p.Y, p.Z);
-            colors[i] = Ramp(double.IsNaN(v) || max <= min ? 0 : (v - min) / (max - min));
-            if (deform > 0)
+            var p = source.Positions[i] * 1000;
+            // Un solo Locate por vértice para el color y la deformada.
+            bool inside = mesh.Locate(p.X, p.Y, p.Z, out int voxel, out double s, out double t, out double u);
+            colors[i] = Ramp(!inside || max <= min ? 0 : (mesh.Interpolate(values, 1, 0, voxel, s, t, u) - min) / (max - min));
+            if (deform > 0 && inside)
             {
-                var (ux, uy, uz) = Solution.DisplacementAt(p.X, p.Y, p.Z);
-                if (!double.IsNaN(ux)) p += new Vec3((float)(ux * deform), (float)(uy * deform), (float)(uz * deform));
+                var d = Solution.Displacements;
+                p += new Vec3((float)(mesh.Interpolate(d, 3, 0, voxel, s, t, u) * deform), (float)(mesh.Interpolate(d, 3, 1, voxel, s, t, u) * deform), (float)(mesh.Interpolate(d, 3, 2, voxel, s, t, u) * deform));
             }
             positions[i] = p / 1000;
-            normals[i] = i < SourceMesh.Normals.Count ? SourceMesh.Normals[i] : Vec3.UnitY;
+            normals[i] = source.Normals[i];
         });
-        return (new TriangleMesh(positions, normals, colors, SourceMesh.Indices), min, max);
+        return (new TriangleMesh(positions, normals, colors, source.Indices), min, max);
+    }
+
+    private TriangleMesh? _refined;
+
+    // Tope de triángulos del mapa: unos 30 MB de vértices en la GPU.
+    private const int MaxMapTriangles = 600_000;
+
+    /// <summary>
+    /// La malla de la pieza partida hasta lados de unos 2 vóxeles: el color va por vértice y la GPU lo interpola, así que una cara larga
+    /// de pocos triángulos (la de arriba de una viga) solo enseñaría el valor de sus puntas. Cada triángulo se parte en n² iguales.
+    /// </summary>
+    internal static TriangleMesh Refine(TriangleMesh mesh, double voxelMm)
+    {
+        int count = mesh.Indices.Count / 3;
+        var longest = new float[count];
+        for (int t = 0; t < count; t++)
+        {
+            Vec3 a = mesh.Positions[(int)mesh.Indices[3 * t]], b = mesh.Positions[(int)mesh.Indices[3 * t + 1]], c = mesh.Positions[(int)mesh.Indices[3 * t + 2]];
+            longest[t] = MathF.Max(Vec3.Distance(a, b), MathF.Max(Vec3.Distance(b, c), Vec3.Distance(c, a)));
+        }
+        double edge = 2 * voxelMm / 1000;
+        int Parts(int t) => Math.Clamp((int)Math.Ceiling(longest[t] / edge), 1, 64);
+        long total = Enumerable.Range(0, count).Sum(t => (long)Parts(t) * Parts(t));
+        if (total > MaxMapTriangles) edge *= Math.Sqrt((double)total / MaxMapTriangles);
+        var positions = new List<Vec3>();
+        var normals = new List<Vec3>();
+        var indices = new List<uint>();
+        for (int t = 0; t < count; t++)
+        {
+            int ia = (int)mesh.Indices[3 * t], ib = (int)mesh.Indices[3 * t + 1], ic = (int)mesh.Indices[3 * t + 2];
+            Vec3 a = mesh.Positions[ia], b = mesh.Positions[ib], c = mesh.Positions[ic];
+            Vec3 na = Normal(ia), nb = Normal(ib), nc = Normal(ic);
+            int n = Parts(t);
+            uint first = (uint)positions.Count;
+            // Vértices (i, j) con i + j ≤ n, por filas de j.
+            for (int j = 0; j <= n; j++)
+                for (int i = 0; i + j <= n; i++)
+                {
+                    float u = (float)i / n, v = (float)j / n, w = 1 - u - v;
+                    positions.Add(w * a + u * b + v * c);
+                    var nn = w * na + u * nb + v * nc;
+                    normals.Add(nn.LengthSquared() > 0 ? Vec3.Normalize(nn) : Vec3.UnitY);
+                }
+            uint At(int i, int j) => first + (uint)(j * (n + 1) - j * (j - 1) / 2 + i);
+            for (int j = 0; j < n; j++)
+                for (int i = 0; i + j < n; i++)
+                {
+                    indices.AddRange([At(i, j), At(i + 1, j), At(i, j + 1)]);
+                    if (i + j + 1 < n) indices.AddRange([At(i + 1, j), At(i + 1, j + 1), At(i, j + 1)]);
+                }
+        }
+        return new TriangleMesh(positions, normals, [.. Enumerable.Repeat(Vector4.One, positions.Count)], indices);
+
+        Vec3 Normal(int i) => i < mesh.Normals.Count ? mesh.Normals[i] : Vec3.UnitY;
     }
 
     /// <summary>El factor de la deformada: el desplazamiento máximo se ve como el 5 % de la diagonal de la pieza (como la escala automática de SolidWorks).</summary>
@@ -220,7 +276,8 @@ public static class FemStudyRunner
             var est = Fdm.Estimate(Fdm.OnBed(partMesh, print), print, material.Density, model.Printer);
             double fill = est.SolidGrams > 0 ? Math.Clamp(est.Grams / est.SolidGrams, 0.05, 1) : 1;
             e *= fill;
-            warnings.Add(string.Create(SpanishNumbers.Culture, $"E de {material.Name} rebajado al {fill:P0} por el relleno del {print.Infill:0} % y {print.Perimeters} perímetros: {e:0} MPa."));
+            // Una pared fina con sus perímetros sale maciza: no hay nada que rebajar.
+            if (fill < 0.995) warnings.Add(string.Create(SpanishNumbers.Culture, $"E de {material.Name} rebajado al {fill:P0} por el relleno del {print.Infill:0} % y {print.Perimeters} perímetros: {e:0} MPa."));
         }
 
         cancel.ThrowIfCancellationRequested();

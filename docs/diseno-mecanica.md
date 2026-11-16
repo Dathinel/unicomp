@@ -437,6 +437,8 @@ Cambios frente a §5.2, decididos en la ronda:
 - **ν** en `materiales.json` (Devin, con fuentes); sin dato, 0,3 (0,35 en lo impreso). En FDM, E × (masa impresa / masa maciza).
 - Los resultados no se guardan: se recalculan con **Calcular** (el estudio sí se guarda).
 
+**Revisión de M4 (16-nov, misma rama).** El mapa de colores se muestrea en la malla de la pieza partida a lados de ~2 vóxeles (`FemRun.Refine`, tope 600 000 triángulos): con el color solo en los vértices de la malla del visor, una cara larga de dos triángulos interpolaba sus puntas y escondía la flexión. Además: cancelación envuelta del voxelizado, resultado tardío de un estudio quitado o cambiado, tanteo del paso con 0 nodos, fracción llena sin ejes vacíos, `Unrestrained` adimensional, cortes del CG con NaN o precondicionador indefinido, y bandas de `FemCrossTests` ceñidas a lo medido. Prueba nueva `Restraint_check_does_not_depend_on_the_size_of_the_part`.
+
 **Pendiente de M4** (no cabía en la ronda): pandeo lineal por autovalores (K + λ·K_G), para cruzar E2; tetraedros cuadráticos de 10 nodos (quitan el −10 % de la flexión y dejarían que el nivel 2 bloquee); refinar la malla cerca de agujeros y cargas pequeñas (E6: un Ø 2,55 en 4 vóxeles); el mapa sobre varias piezas a la vez (hoy, una pieza por estudio: el contacto entre piezas no se modela); la carga de un ensamble (reacciones de las uniones) como condición, y el nivel 2 en el informe IEEE (M5).
 
 ### Ronda M5: monitor de estrés (prueba de fuego 3) y acabado

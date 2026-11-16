@@ -100,6 +100,8 @@ public sealed class FemFace
                 double w = (d4 - d3) / (d4 - d3 + (d5 - d6));
                 (qx, qy, qz) = (bx + w * (cx - bx), by + w * (cy - by), bz + w * (cz - bz));
             }
+            // Un triángulo degenerado (de área nula) que llega hasta aquí: su vértice a, en lugar de dividir por cero.
+            else if (va + vb + vc == 0) (qx, qy, qz) = (ax, ay, az);
             else
             {
                 double denom = 1 / (va + vb + vc), v = vb * denom, w = vc * denom;
@@ -249,6 +251,7 @@ public static class FemBoundary
         ArgumentNullException.ThrowIfNull(problem);
         ArgumentNullException.ThrowIfNull(triangles);
         double an = Math.Sqrt(axis.X * axis.X + axis.Y * axis.Y + axis.Z * axis.Z);
+        if (!(an > 0)) throw new InvalidOperationException("El agujero no tiene eje: vuelva a elegir la cara.");
         var (ax, ay, az) = (axis.X / an, axis.Y / an, axis.Z / an);
         // Solo la parte de F normal al eje empuja la pared.
         double along = force.X * ax + force.Y * ay + force.Z * az;
