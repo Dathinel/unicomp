@@ -85,6 +85,11 @@ public sealed class PartPanelTests
         Assert.Equal(("distance", "5"), PartPanel.ParamFor(loft, "distance", "5"));
         Assert.Contains(("modeled", "modelada (ISO 68-1)"), PartPanel.Fields(p, new Feature("F6", FeatureKinds.Hole), null).Single(f => f.Key == "thread").Choices);
         Assert.Equal((PickKind.Face, true), PartPanel.PickFor(new Feature("F7", FeatureKinds.Combine), "bodies"));
+        // Un cuerpo elegido por una cara que no es la de la lista se ve como elegido, no como vacío.
+        var lid = TopoRef.OfBody(new TopoRef { Feature = "F9", Role = "split", Entity = "above" });
+        var bodiesField = PartPanel.Fields(p, new Feature("F7", FeatureKinds.MoveBody).WithRefs("bodies", lid), null, null, [(TopoRef.OfBody(new TopoRef { Feature = "F1", Role = "cap-end" }), "Cuerpo 1")]).Single(f => f.Key == "bodies");
+        Assert.Equal(PartPanel.Key(lid), bodiesField.Value);
+        Assert.Equal(2, bodiesField.Choices.Count);
         Assert.Equal((PickKind.Edge, true), PartPanel.PickFor(new Feature("F8", FeatureKinds.Sweep), "pathEdges"));
         Assert.Equal("Partir 1 · corte (abajo)", PartPanel.Describe(new TopoName("F9", "split", "below"), new PartDefinition { Features = [new Feature("F9", FeatureKinds.Split) { Name = "Partir 1" }] }));
     }

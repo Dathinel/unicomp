@@ -158,7 +158,13 @@ internal static class PartPanel
 
         void Expr(string key, string label, string fallback, string hint = "") => list.Add(new PartField(key, label, PartFieldKind.Expression, f.Param(key) ?? fallback, NoChoices, hint));
         void Choice(string key, string label, IReadOnlyList<(string, string)> choices, string fallback) => list.Add(new PartField(key, label, PartFieldKind.Choice, f.Param(key) ?? fallback, choices));
-        void Ref(string key, string label, IReadOnlyList<(string, string)> choices) => list.Add(new PartField(key, label, PartFieldKind.Reference, f.Ref(key) is { } r ? Key(r) : "", choices));
+        void Ref(string key, string label, IReadOnlyList<(string, string)> choices)
+        {
+            string value = f.Ref(key) is { } r ? Key(r) : "";
+            // Lo elegido con el ratón (o un cuerpo por otra de sus caras) puede no estar en la lista: se enseña igual, no como vacío.
+            if (value.Length > 0 && choices.Count > 0 && !choices.Any(c => c.Item1 == value)) choices = [(value, "elegido: " + value), .. choices];
+            list.Add(new PartField(key, label, PartFieldKind.Reference, value, choices));
+        }
 
         switch (f.Kind)
         {

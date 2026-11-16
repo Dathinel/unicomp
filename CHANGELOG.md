@@ -4,6 +4,15 @@
 
 Una entrada por tarea: qué cambia para quien usa la app y la evidencia. El detalle de clases está en el historial de git y el diseño en `docs/diseno.md`.
 
+### CAD, ronda C3: operaciones avanzadas (15-nov, rama `cad/c3-avanzadas`)
+
+- **Barrido** (botón Barrido): el perfil de un boceto por una trayectoria de otro boceto (abierta o cerrada) o por aristas de la pieza elegidas en el 3D, siguiendo la trayectoria, con Frenet o con binormal fija; esquinas transformadas, redondas o en ángulo recto; escala lineal hasta el final (perfil variable). **Barrido helicoidal** (botón Hélice): paso, vueltas o alto, a izquierdas, cónico; el radio es la distancia del perfil al eje. Muelle de 6 vueltas en la autoprueba.
+- **Recubrimiento** (botón Recubrir): por dos o más bocetos, reglado o suave, con agujeros si todas las secciones los tienen y con un punto al principio o al final; las secciones se cambian, añaden y quitan una a una en el inspector. Tobera hueca de tres secciones en la autoprueba.
+- **Rosca** sobre una cara cilíndrica, exterior o interior según el material: métrica de la cara, de `agujeros.json` o a mano, largo, desfase, extremo, a izquierdas y holgura radial para FDM; **modelada** (surco ISO 68-1 por barrido helicoidal, que sale entero por los extremos libres) o **cosmética** (nota para el plano). El asistente de agujeros corta la rosca modelada en los roscados (antes la rechazaba esperando a C3).
+- **Varios cuerpos**: combinar (sumar, restar, intersecar, conservar), partir por un plano o por la superficie de una cara (las caras del corte se llaman por su lado y lo que se apoya en ellas sobrevive a mover el plano; conservar un lado) y mover, girar o copiar cuerpos. Caja cerrada partida en base y tapa en la autoprueba.
+- **Ángulo de salida a los dos lados** del plano neutro (línea de partición). Arreglo: las caras inclinadas por la salida perdían su nombre topológico (`uo_draft` no daba su historial) y lo que se apoyaba en ellas quedaba en ámbar (`Drafted_faces_keep_their_names`).
+- `unicomp_occt.dll` API 3 (trayectoria, alambre de aristas, punto, hélice, barrido y recubrimiento); `RegenVersion` 3, así que las cachés de C2 se regeneran al abrir. Cada operación con su prueba de volumen analítico (`PartAdvancedTests`, `OcctAdvancedApiTests`) y la autoprueba con la línea `avanzadas:` y sus capturas.
+
 ### Unión de C2 y M2 (15-nov, rama `union/c2-m2`)
 
 - Las dos rondas en un solo formato: `montaje.json` v4 con la impresora de M2 y las piezas modeladas de C2; el `.unicomp` lleva las mallas importadas y la caché del CAD, y el autoguardado en segundo plano escribe las dos.
