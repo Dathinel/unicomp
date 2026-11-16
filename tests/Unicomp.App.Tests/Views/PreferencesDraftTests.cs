@@ -7,6 +7,19 @@ namespace Unicomp.App.Tests.Views;
 public sealed class PreferencesDraftTests
 {
     [Fact]
+    public void OpenScad_se_guarda_y_dice_cual_usa_o_que_falta()
+    {
+        var live = new AppSettings();
+        var draft = live.Clone();
+        draft.OpenScad = @"C:\Program Files\OpenSCAD";
+        PreferencesDraft.Commit(draft, live);
+        Assert.Equal(@"C:\Program Files\OpenSCAD", live.OpenScad);
+        Assert.StartsWith("No se encuentra OpenSCAD: descárguelo de openscad.org", PreferencesDraft.OpenScadStatus(null, null), StringComparison.Ordinal);
+        Assert.StartsWith("Ahí no está openscad.exe", PreferencesDraft.OpenScadStatus(@"D:\x", null), StringComparison.Ordinal);
+        Assert.Equal(@"Las piezas de .scad se generan con D:\o\openscad.exe.", PreferencesDraft.OpenScadStatus(null, @"D:\o\openscad.exe"));
+    }
+
+    [Fact]
     public void Commit_copia_lo_editable_y_deja_la_ventana_y_los_recientes()
     {
         var live = new AppSettings { WindowWidth = 1600, CatalogWidth = 300 };

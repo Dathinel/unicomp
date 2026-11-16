@@ -1,0 +1,71 @@
+using Rodaje.App.Services;
+using Unicomp.App.Services.Notifications;
+using Unicomp.App.Services.Settings;
+using Unicomp.Core.Cad.Kernel;
+
+namespace Unicomp.App.Shell;
+
+/// <summary>
+/// Archivo › Importar y Exportar de la mecánica (diseno-cad.md §7, ronda C8). Lo hace la pestaña Mecánica; aquí se elige el archivo, se
+/// lleva a la pestaña para que se vea lo que entró y se dice el resultado (con un aviso si falló o si hay algo que saber).
+/// </summary>
+internal sealed partial class MainWindow
+{
+    private async Task ImportAsync(string kind, string extensions)
+    {
+        if (Session is null || await PickOpenAsync(extensions, _settings.Current.LastOpenFolder) is not { } path) return;
+        _settings.Current.LastOpenFolder = Path.GetDirectoryName(path);
+        Invoke("view.mechanics");
+        var view = Canvas.Mechanics;
+        await view.Ready;
+        Refresh($"Importando {Path.GetFileName(path)}…");
+        string result = await view.ImportAsync(path);
+        Report($"No se pudo importar el {kind}", result);
+    }
+
+    private async Task ExportStepAsync(StepSchema schema)
+    {
+        if (Session is not { } session) return;
+        if (session.Views.Assembly.Mechanics.Parts.Count == 0)
+        {
+            Notify(NotificationSeverity.Warning, "Nada que exportar", "El montaje no tiene piezas mecánicas: importe o modele una en la pestaña Mecánica.");
+            return;
+        }
+        string label = schema == StepSchema.Ap242 ? "STEP AP242" : "STEP AP214";
+        if (await PickSaveAsync(label, ".step", Suggested(session), _settings.Current.LastExportFolder) is not { } path) return;
+        _settings.Current.LastExportFolder = Path.GetDirectoryName(path);
+        var view = Canvas.Mechanics;
+        await view.Ready;
+        Refresh($"Exportando {Path.GetFileName(path)}…");
+        Report("No se pudo exportar a STEP", await view.ExportStepAsync(path, schema, selectionOnly: view.SelectedPart is not null && IsMechanicsSelection()));
+    }
+
+    private async Task ExportObjAsync()
+    {
+        if (Session is not { } session) return;
+        if (session.Views.Assembly.Mechanics.Parts.Count == 0)
+        {
+            Notify(NotificationSeverity.Warning, "Nada que exportar", "El montaje no tiene piezas mecánicas: importe o modele una en la pestaña Mecánica.");
+            return;
+        }
+        if (await PickSaveAsync("OBJ", ".obj", Suggested(session), _settings.Current.LastExportFolder) is not { } path) return;
+        _settings.Current.LastExportFolder = Path.GetDirectoryName(path);
+        var view = Canvas.Mechanics;
+        await view.Ready;
+        Report("No se pudo exportar a OBJ", await view.ExportObjAsync(path, selectionOnly: view.SelectedPart is not null && IsMechanicsSelection()));
+    }
+
+    // Con piezas elegidas en Mecánica se exportan solo ellas (como «Guardar selección» de SolidWorks); en otra pestaña, todo.
+    private bool IsMechanicsSelection() => Canvas.View == CanvasView.Mechanics;
+
+    private static string Suggested(Core.Editor.EditorSession session) =>
+        session.Views.Assembly.Circuit.Name is { Length: > 0 } n ? string.Join("_", n.Split(Path.GetInvalidFileNameChars())) : "mecanica";
+
+    /// <summary>La barra de estado lleva el resultado; si empieza por «No se pudo», además un aviso con el motivo.</summary>
+    private void Report(string title, string result)
+    {
+        Refresh(result);
+        if (result.StartsWith("No ", StringComparison.Ordinal) || result.StartsWith("OpenSCAD no", StringComparison.Ordinal))
+            Notify(NotificationSeverity.Error, title, result);
+    }
+}

@@ -155,6 +155,8 @@ public static partial class ScadCustomizer
                     return (null, $"«{parameter.Name}» tiene que ser un número.");
                 if (parameter.Min is { } min && d < min || parameter.Max is { } max && d > max)
                     return (null, string.Create(SpanishNumbers.Culture, $"«{parameter.Name}» tiene que estar entre {parameter.Min} y {parameter.Max}."));
+                if (parameter.Options.Count > 0 && !parameter.Options.Any(o => double.TryParse(o, NumberStyles.Float, CultureInfo.InvariantCulture, out double x) && x == d))
+                    return (null, $"«{parameter.Name}» es una de: {string.Join(", ", parameter.Options)}.");
                 return (d.ToString("R", CultureInfo.InvariantCulture), null);
             case ScadValueKind.Bool:
                 return v.ToLowerInvariant() switch

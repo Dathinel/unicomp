@@ -63,6 +63,13 @@
                 <TextBlock Text="El firmware de cada ESP32 corre en el emulador QEMU (GPL-2.0), en un proceso aparte por micro. Si ese proceso se cierra, el micro queda en rojo en el montaje y el resto del circuito sigue." Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" />
             </StackPanel>
         </TabViewItem>
+        <TabViewItem Header="Herramientas externas" IsClosable="False">
+            <StackPanel Spacing="12" Padding="12">
+                <TextBox x:Name="OpenScadBox" Header="OpenSCAD (el exe o su carpeta)" PlaceholderText="Vacío: el de Program Files o el del PATH" TextChanged="OnOpenScadChanged" AutomationProperties.Name="Ruta de OpenSCAD" />
+                <TextBlock x:Name="OpenScadStatus" Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" IsTextSelectionEnabled="True" />
+                <TextBlock Text="Unicomp no trae OpenSCAD (GPL-2.0): lo usa por su línea de órdenes para generar las piezas de .scad con las variables del inspector." Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" />
+            </StackPanel>
+        </TabViewItem>
         <TabViewItem x:Name="ShortcutsTab" Header="Atajos" IsClosable="False" />
         <TabViewItem Header="Avanzado" IsClosable="False">
             <StackPanel Spacing="12" Padding="12">

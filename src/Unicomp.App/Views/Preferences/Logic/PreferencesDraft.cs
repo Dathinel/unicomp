@@ -49,6 +49,12 @@ public static class PreferencesDraft
     }
 
     /// <summary>Lo que dice Preferencias › Micros y física bajo arduino-cli: cuál se usa, o que falta.</summary>
+    /// <summary>Lo que dice Preferencias › Herramientas externas bajo OpenSCAD: cuál se usa, o que falta.</summary>
+    public static string OpenScadStatus(string? chosen, string? found) =>
+        found is null
+            ? $"{(string.IsNullOrWhiteSpace(chosen) ? "No se encuentra OpenSCAD" : "Ahí no está openscad.exe")}: descárguelo de openscad.org (libre) o indique dónde está. Sin él, las piezas de .scad se ven con su última malla y no cambian de medida."
+            : $"Las piezas de .scad se generan con {found}.";
+
     public static string CliStatus(string? chosen, string? found) =>
         found is null
             ? $"{(string.IsNullOrWhiteSpace(chosen) ? "No se encuentra arduino-cli" : "Ahí no está arduino-cli.exe")}: instala el Arduino IDE 2 (lo trae dentro) o indica dónde está. Sin él no se compila el firmware."
@@ -75,6 +81,7 @@ public static class PreferencesDraft
         target.Sound = draft.Sound;
         target.Esp32ModuleFolder = draft.Esp32ModuleFolder;
         target.ArduinoCli = draft.ArduinoCli;
+        target.OpenScad = draft.OpenScad;
         target.AutosaveMinutes = draft.AutosaveMinutes;
         target.CheckForUpdates = draft.CheckForUpdates;
         target.DefaultBoard = draft.DefaultBoard;

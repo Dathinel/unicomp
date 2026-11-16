@@ -42,6 +42,7 @@ internal sealed class MechanicsPanel(MechanicsModel model, MaterialLibrary mater
         ArgumentNullException.ThrowIfNull(model);
         var copy = MechanicsAlternatives.Clone(model);
         copy.Meshes = new Dictionary<string, PartMesh>(model.Meshes, StringComparer.Ordinal);
+        copy.Files = new Dictionary<string, byte[]>(model.Files, StringComparer.Ordinal);
         return copy;
     }
 

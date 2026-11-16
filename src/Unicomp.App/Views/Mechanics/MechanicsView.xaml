@@ -26,7 +26,7 @@
                     <Button Content="Estación en cartón (plantillas)" Click="OnOpenExample" Tag="estacion-mecanica-carton.unicomp" AutomationProperties.Name="Abrir la mecánica de la estación en cartón" />
                     <Button Content="Organizador de monedas (impreso en 3D)" Click="OnOpenExample" Tag="monedas-mecanica.unicomp" AutomationProperties.Name="Abrir la mecánica impresa del organizador de monedas" />
                 </StackPanel>
-                <Button Content="Importar STL o 3MF…" Click="OnImport" AutomationProperties.Name="Importar piezas de un STL o un 3MF" />
+                <Button Content="Importar STEP, STL, 3MF, OBJ o SCAD…" Click="OnImport" AutomationProperties.Name="Importar piezas de un STEP, STL, 3MF, OBJ o .scad" />
 
                 <TextBlock Text="Fabricar" Style="{StaticResource CaptionTextStyle}" Margin="0,8,0,0" />
                 <StackPanel x:Name="Blockers" Spacing="2" />

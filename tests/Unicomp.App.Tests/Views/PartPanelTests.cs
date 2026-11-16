@@ -194,6 +194,18 @@ public sealed class PartPanelTests
     }
 
     [Fact]
+    public void Imported_face_colors_and_appearance_tint_the_viewer_mesh()
+    {
+        // Dos triángulos de dos caras: la 2 trae color del STEP; la 1 toma el de la pieza.
+        var mesh = new SolidMesh([0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1, 1, 0, 1, 0, 1, 1], new float[18], [0, 1, 2, 3, 4, 5], [1, 2]);
+        var part = new PartDefinition { Appearance = "#1E1E1E" };
+        var m = PartPanel.ToMesh(mesh, PartPanel.Appearance(part), [-1, 0xD8D8DC]);
+        Assert.Equal(PartPanel.Rgb(0x1E1E1E), m.Colors[0]);
+        Assert.Equal(PartPanel.Rgb(0xD8D8DC), m.Colors[4]);
+        Assert.Null(PartPanel.Appearance(new PartDefinition()));
+    }
+
+    [Fact]
     public void Picking_in_3D_knows_what_to_pick_and_lists_add_or_remove()
     {
         var fillet = new Feature("F3", FeatureKinds.Fillet);

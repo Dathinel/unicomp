@@ -225,13 +225,14 @@ internal sealed partial class MainWindow
             string advanced = await SelfTestAdvancedAsync(dist);
             string assembly = await SelfTestAssemblyAsync(dist);
             string coins = await SelfTestCoinsAsync(dist);
+            string exchange = await SelfTestExchangeAsync(dist);
             string drawings = await SelfTestDrawingsAsync(dist);
             string instruments = await SelfTestInstrumentsAsync(dist);
             string micro = await SelfTestMicroAsync(dist);
             string guides = SelfTestGuides();
             string informe = await SelfTestReportAsync(dist);
             string kernel = SelfTestKernel(dist);
-            string report = $"gpu: {Canvas.Assembly.AdapterName}\ncuadros: {Canvas.Assembly.FramesPainted}\ntriangulos: {Canvas.Assembly.Triangles}\nms: {_selfTest!.ElapsedMilliseconds}\npng: {width}x{height}\n{alpha}{notices}{views}{cad}{arrange}catalogo: {Catalog.ItemCount} celdas en {Catalog.SectionCount} secciones; soltar sobre c30 colocó y se deshizo\n{sheet}{thumbnails}{catalog}{autosave}{fc51}{theme}{inspector}{wires}{legs}{bench}{probe}{unplaced}{boards}{warnings}{live}{shortCircuit}{mechanics}{part}{advanced}{assembly}{coins}{drawings}{instruments}{micro}{guides}{informe}{kernel}{_selfTestReport}";
+            string report = $"gpu: {Canvas.Assembly.AdapterName}\ncuadros: {Canvas.Assembly.FramesPainted}\ntriangulos: {Canvas.Assembly.Triangles}\nms: {_selfTest!.ElapsedMilliseconds}\npng: {width}x{height}\n{alpha}{notices}{views}{cad}{arrange}catalogo: {Catalog.ItemCount} celdas en {Catalog.SectionCount} secciones; soltar sobre c30 colocó y se deshizo\n{sheet}{thumbnails}{catalog}{autosave}{fc51}{theme}{inspector}{wires}{legs}{bench}{probe}{unplaced}{boards}{warnings}{live}{shortCircuit}{mechanics}{part}{advanced}{assembly}{coins}{exchange}{drawings}{instruments}{micro}{guides}{informe}{kernel}{_selfTestReport}";
             File.WriteAllText(Path.Combine(dist, "autoprueba.txt"), report);
             Environment.Exit(0);
         }
