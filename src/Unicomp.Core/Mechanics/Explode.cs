@@ -48,7 +48,7 @@ public static class ExplodedView
     public static Dictionary<string, Rigid> Frames(MechanicsModel model, double t, IReadOnlyDictionary<string, Rigid>? start = null)
     {
         ArgumentNullException.ThrowIfNull(model);
-        var frames = model.Parts.ToDictionary(p => p.Id, p => start is not null && start.TryGetValue(p.Id, out var f) ? f : Rigid.FromPose(p.Pose), StringComparer.Ordinal);
+        var frames = model.Parts.DistinctBy(p => p.Id).ToDictionary(p => p.Id, p => start is not null && start.TryGetValue(p.Id, out var f) ? f : Rigid.FromPose(p.Pose), StringComparer.Ordinal);
         int n = model.Explode.Count;
         if (n == 0) return frames;
         double at = Math.Clamp(t, 0, 1) * n;
@@ -72,7 +72,7 @@ public static class ExplodedView
     {
         ArgumentNullException.ThrowIfNull(model);
         var points = new Dictionary<string, List<Point3d>>(StringComparer.Ordinal);
-        var parts = model.Parts.ToDictionary(p => p.Id, StringComparer.Ordinal);
+        var parts = model.Parts.DistinctBy(p => p.Id).ToDictionary(p => p.Id, StringComparer.Ordinal);
         foreach (var step in model.Explode)
         {
             var d = Vec.Scale(Vec.Normalize(step.Direction), step.Distance);
@@ -96,10 +96,10 @@ public static class ExplodedView
     {
         ArgumentNullException.ThrowIfNull(model);
         ArgumentNullException.ThrowIfNull(centers);
-        var parts = model.Parts.ToDictionary(p => p.Id, StringComparer.Ordinal);
+        var parts = model.Parts.DistinctBy(p => p.Id).ToDictionary(p => p.Id, StringComparer.Ordinal);
         Point3d Center(string id) => centers.TryGetValue(id, out var c) ? c : Rigid.FromPose(parts[id].Pose).T;
         // Aristas por unión o relación: (vecina, eje o null, de dónde sale).
-        var links = model.Parts.ToDictionary(p => p.Id, _ => new List<(string Other, Point3d? Axis, string From)>(), StringComparer.Ordinal);
+        var links = model.Parts.DistinctBy(p => p.Id).ToDictionary(p => p.Id, _ => new List<(string Other, Point3d? Axis, string From)>(), StringComparer.Ordinal);
         void Link(string a, string b, Point3d? axis, string from)
         {
             if (a == b || !links.TryGetValue(a, out var la) || !links.TryGetValue(b, out var lb)) return;

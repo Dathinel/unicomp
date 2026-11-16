@@ -39,6 +39,87 @@
                 <TextBlock Text="Piezas" Style="{StaticResource CaptionTextStyle}" Margin="0,8,0,0" />
                 <StackPanel x:Name="Tree" Spacing="1" />
 
+                <!-- Ensamblaje (diseno-cad.md §4.5–4.6, ronda C4): relaciones y grados de libertad, movimiento, interferencias y explosionado. -->
+                <TextBlock Text="Ensamblaje" Style="{StaticResource CaptionTextStyle}" Margin="0,8,0,0" />
+                <TextBlock x:Name="AssemblySummary" Style="{StaticResource BodyTextStyle}" TextWrapping="Wrap" />
+                <StackPanel x:Name="Freedom" Spacing="1" />
+                <StackPanel x:Name="MateList" Spacing="1" />
+                <!-- La relación elegida en la lista: valor, límites, leva, girar y suprimir (como el PropertyManager de SolidWorks). -->
+                <StackPanel x:Name="MateEditor" Spacing="4" Visibility="Collapsed" Padding="8,4,0,4">
+                    <TextBlock x:Name="MateEditorTitle" Style="{StaticResource BodyTextStyle}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <TextBox x:Name="EditValue" Width="80" Header="Valor" AutomationProperties.Name="Valor de la relación elegida" />
+                        <TextBox x:Name="EditMin" Width="70" Header="Mín." AutomationProperties.Name="Mínimo del límite" />
+                        <TextBox x:Name="EditMax" Width="70" Header="Máx." AutomationProperties.Name="Máximo del límite" />
+                    </StackPanel>
+                    <StackPanel x:Name="EditCam" Orientation="Horizontal" Spacing="6">
+                        <TextBox x:Name="EditRadius" Width="80" Header="Radio leva" AutomationProperties.Name="Radio de la leva (mm)" />
+                        <TextBox x:Name="EditFollower" Width="80" Header="Radio seguidor" AutomationProperties.Name="Radio del seguidor (mm)" />
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal" Spacing="12">
+                        <CheckBox x:Name="EditFlip" Content="Invertir" AutomationProperties.Name="Invertir la alineación o el lado" />
+                        <CheckBox x:Name="EditSuppressed" Content="Suprimida" AutomationProperties.Name="Suprimir la relación" />
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <Button Content="Aplicar" Click="OnApplyMate" AutomationProperties.Name="Aplicar los cambios a la relación" />
+                        <Button Content="Cerrar" Click="OnCloseMate" AutomationProperties.Name="Cerrar el editor de la relación" />
+                    </StackPanel>
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                    <ComboBox x:Name="MateKindBox" Width="160" SelectionChanged="OnMateKind" AutomationProperties.Name="Tipo de relación" />
+                    <TextBox x:Name="MateValue" Width="70" PlaceholderText="valor" AutomationProperties.Name="Valor de la relación (mm, grados, razón o paso)" />
+                </StackPanel>
+                <StackPanel x:Name="MateExtra" Orientation="Horizontal" Spacing="6" Visibility="Collapsed">
+                    <TextBox x:Name="MateMin" Width="70" PlaceholderText="mín." AutomationProperties.Name="Mínimo del límite" />
+                    <TextBox x:Name="MateMax" Width="70" PlaceholderText="máx." AutomationProperties.Name="Máximo del límite" />
+                    <TextBox x:Name="MateRadius" Width="80" PlaceholderText="radio leva" AutomationProperties.Name="Radio de la leva (mm)" />
+                    <TextBox x:Name="MateFollower" Width="80" PlaceholderText="r. seguidor" AutomationProperties.Name="Radio del seguidor (mm)" />
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                    <Button x:Name="PickMate" Content="Relación en el 3D (J)" Tag="assembly.mate" Click="OnAction" AutomationProperties.Name="Elegir en el 3D las dos caras o ejes de la relación" />
+                    <Button Content="De las uniones" Tag="assembly.propose" Click="OnAction" AutomationProperties.Name="Proponer las relaciones de las uniones de fabricación" />
+                </StackPanel>
+                <TextBlock x:Name="MateHint" Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" />
+
+                <TextBlock Text="Estudio de movimiento" Style="{StaticResource BodyTextStyle}" FontWeight="SemiBold" Margin="0,4,0,0" />
+                <ComboBox x:Name="Studies" HorizontalAlignment="Stretch" SelectionChanged="OnStudyChosen" AutomationProperties.Name="Estudio de movimiento" />
+                <!-- El estudio elegido: su motor (rpm fijas o un sensor del circuito), la duración y los pasos. -->
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                    <TextBox x:Name="StudySpeed" Width="70" Header="rpm" AutomationProperties.Name="Velocidad del motor (rpm o mm/s)" />
+                    <ComboBox x:Name="StudySensor" Width="130" Header="Sensor" AutomationProperties.Name="Sensor del circuito que conduce el motor" />
+                    <TextBox x:Name="StudyPulses" Width="60" Header="Pulsos/v" AutomationProperties.Name="Pulsos del sensor por vuelta" />
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                    <TextBox x:Name="StudyDuration" Width="70" Header="Duración (s)" AutomationProperties.Name="Duración del estudio en segundos" />
+                    <TextBox x:Name="StudySteps" Width="60" Header="Pasos" AutomationProperties.Name="Pasos del estudio" />
+                    <Button Content="Aplicar" VerticalAlignment="Bottom" Click="OnApplyStudy" AutomationProperties.Name="Aplicar los cambios al estudio" />
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                    <Button Content="Motor en el 3D" Click="OnNewStudy" AutomationProperties.Name="Nuevo estudio: elegir en el 3D el eje del motor" />
+                    <Button x:Name="RemoveStudy" Content="Quitar estudio" Click="OnRemoveStudy" AutomationProperties.Name="Quitar el estudio elegido" />
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                    <Button Content="Calcular" Tag="assembly.motion" Click="OnAction" AutomationProperties.Name="Calcular el estudio de movimiento" />
+                    <Button x:Name="PlayStudy" Content="Reproducir" Click="OnPlayStudy" IsEnabled="False" AutomationProperties.Name="Reproducir el estudio de movimiento" />
+                </StackPanel>
+                <Slider x:Name="StudyTime" Minimum="0" Maximum="1" StepFrequency="0.001" IsEnabled="False" ValueChanged="OnStudyTime" AutomationProperties.Name="Instante del estudio de movimiento" />
+                <TextBlock x:Name="StudyText" Style="{StaticResource BodyTextStyle}" TextWrapping="Wrap" />
+                <Canvas x:Name="StudyPlot" Height="70" Background="{StaticResource CanvasBrush}" Visibility="Collapsed" />
+
+                <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,4,0,0">
+                    <Button Content="Interferencias (I)" Tag="assembly.interference" Click="OnAction" AutomationProperties.Name="Comprobar interferencias y holguras" />
+                    <Button Content="Explosionado automático" Tag="assembly.autoExplode" Click="OnAction" AutomationProperties.Name="Pasos de explosionado por las uniones" />
+                </StackPanel>
+                <StackPanel x:Name="Contacts" Spacing="1" />
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                    <TextBlock Text="Explosionado" VerticalAlignment="Center" Style="{StaticResource BodyTextStyle}" />
+                    <Slider x:Name="ExplodeAmount" Width="170" Minimum="0" Maximum="1" StepFrequency="0.01" ValueChanged="OnExplodeAmount" AutomationProperties.Name="Cuánto explosionado" />
+                    <Button Content="Animar" Tag="assembly.explode" Click="OnAction" AutomationProperties.Name="Explosionar o reunir con animación" />
+                </StackPanel>
+                <TextBlock x:Name="ExplodeText" Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" />
+                <!-- Los pasos del explosionado, en orden: la distancia se edita y se pueden subir, bajar o quitar. -->
+                <StackPanel x:Name="ExplodeSteps" Spacing="1" />
+
                 <TextBlock Text="Inspector" Style="{StaticResource CaptionTextStyle}" Margin="0,8,0,0" />
                 <StackPanel x:Name="Inspector" Spacing="2" />
                 <TextBlock Text="Cambiar en cadena" Style="{StaticResource BodyTextStyle}" FontWeight="SemiBold" Margin="0,4,0,0" />

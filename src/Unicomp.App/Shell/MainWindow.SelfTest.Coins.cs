@@ -6,7 +6,8 @@ namespace Unicomp.App.Shell;
 
 /// <summary>
 /// Autoprueba del organizador de monedas (ronda M2): abre guias\monedas-mecanica.unicomp en la pestaña Mecánica, comprueba que ninguna
-/// comprobación está en rojo, exporta a dist\autoprueba-monedas\ (un STL por pieza impresa y un 3MF por tanda), pasa todo lo impreso
+/// comprobación de nivel 1 está en rojo, comprueba que Fabricar mira antes las interferencias (la maqueta da tres choques y no exporta;
+/// los STL y 3MF los prueba CoinsMechanicsTests), pasa todo lo impreso
 /// de PLA a PETG en cadena (la viga del pórtico flecta de más y Fabricar no exporta), lo deshace, elige el 623 de los rodillos guía y
 /// deja <c>autoprueba-monedas.png</c> (la ventana con sus alternativas) y <c>autoprueba-monedas-3d.png</c> (la escena a 1920 × 1080).
 /// </summary>
@@ -32,22 +33,22 @@ internal sealed partial class MainWindow
 
         string output = Path.Combine(dist, "autoprueba-monedas");
         if (Directory.Exists(output)) Directory.Delete(output, true);
-        var (files, blocked) = view.ExportTo(output);
-        int stls = files.Count(f => f.Kind == "STL binario"), batches = files.Count(f => f.Kind == "3MF por tanda");
-        if (blocked.Count > 0 || stls != 234 || batches == 0)
-            throw new InvalidDataException($"Autoprueba: Fabricar dejó {stls} STL y {batches} 3MF ({string.Join("; ", blocked)}).");
-        int objects;
-        using (var s = File.OpenRead(files.First(f => f.Kind == "3MF por tanda").Path)) objects = ThreeMf.Read(s).Count;
+        // D-015: Fabricar comprueba antes las interferencias. La maqueta da tres choques con volumen (su tanda y la fila de comprados se
+        // pisan con la cuna; pendiente de rehacerla): no exporta y los dice. Los escritores de STL y 3MF los prueba CoinsMechanicsTests.
+        var (files, blocked) = await view.ExportToAsync(output);
+        var clashes = blocked.Where(b => b.StartsWith("Choque", StringComparison.Ordinal)).ToList();
+        if (files.Count > 0 || clashes.Count != 3 || blocked.Count != 3 || Directory.Exists(output))
+            throw new InvalidDataException($"Autoprueba: Fabricar dejó {files.Count} archivos y bloqueó por {blocked.Count} motivos ({string.Join("; ", blocked)}).");
 
         var tube = model.Parts.Single(p => p.Name == "t_P1-P2_2");
         var report = view.ApplyChange(new PartChange(tube.Id, "petg-fdm"), ChangeScope.SameMaterial, "PETG impreso")
             ?? throw new InvalidDataException("Autoprueba: el cambio en cadena no corrió.");
         await view.Ready;
-        var (none, reasons) = view.ExportTo(Path.Combine(dist, "autoprueba-monedas-bloqueada"));
+        var (none, reasons) = await view.ExportToAsync(Path.Combine(dist, "autoprueba-monedas-bloqueada"));
         session.Undo();
         Refresh();
         await view.Ready;
-        bool back = view.Panel!.Checks.All(c => !c.Blocks) && session.Views.Assembly.Mechanics.Parts.Count(p => p.MaterialId == "pla-fdm") == printed;
+        bool back = view.Panel!.Checks.Where(c => c.Blocks).All(c => c.Id.StartsWith("choque:", StringComparison.Ordinal)) && session.Views.Assembly.Mechanics.Parts.Count(p => p.MaterialId == "pla-fdm") == printed;
         if (report.Parts != printed || report.Blocking.Count == 0 || none.Count > 0 || reasons.Count == 0 || !back)
             throw new InvalidDataException($"Autoprueba: PLA → PETG cambió {report.Parts}, dejó {report.Blocking.Count} en rojo, bloqueó {reasons.Count > 0}; deshacer volvió {back}.");
 
@@ -72,6 +73,6 @@ internal sealed partial class MainWindow
         Refresh();
         string blockedBy = reasons[0][..Math.Min(90, reasons[0].Length)];
         return string.Create(Core.Mechanics.SpanishNumbers.Culture,
-            $"monedas: {model.Parts.Count} referencias ({printed} impresas y estancas), {panel.Checks.Count} comprobaciones sin rojo (viga del pórtico {beam.Stress:0.##} MPa), {stls} STL + {batches} 3MF (la primera tanda con {objects} objetos); PLA → PETG cambió {report.Parts} piezas, recalculó {report.ChecksRecalculated} y bloqueó «{blockedBy}…»; Ctrl+Z volvió; el 625 sale tachado en las alternativas del 623; capturas autoprueba-monedas.png {w}x{h} y autoprueba-monedas-3d.png\n");
+            $"monedas: {model.Parts.Count} referencias ({printed} impresas y estancas), {panel.Checks.Count} comprobaciones sin rojo (viga del pórtico {beam.Stress:0.##} MPa); Fabricar comprobó las interferencias y no exportó por los 3 choques de la maqueta ({string.Join("; ", clashes.Select(c => c[..c.IndexOf(':', StringComparison.Ordinal)]))}); PLA → PETG cambió {report.Parts} piezas, recalculó {report.ChecksRecalculated} y bloqueó «{blockedBy}…»; Ctrl+Z volvió; el 625 sale tachado en las alternativas del 623; capturas autoprueba-monedas.png {w}x{h} y autoprueba-monedas-3d.png\n");
     }
 }

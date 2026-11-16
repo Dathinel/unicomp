@@ -215,6 +215,10 @@ public sealed class MechanicsModel
     {
         for (int i = 0; i < Bodies.Count; i++) if (Bodies[i].Reference == reference) Bodies[i] = Bodies[i] with { Reference = newReference };
         for (int i = 0; i < Loads.Count; i++) if (Loads[i].BodyReference == reference) Loads[i] = Loads[i] with { BodyReference = newReference };
+        // El sensor que conduce un motor es una referencia del circuito: sigue al renombrado (al quitarlo, el estudio lo dice).
+        for (int i = 0; i < MotionStudies.Count; i++)
+            if (MotionStudies[i].Motors.Any(m => m.Sensor == reference))
+                MotionStudies[i] = MotionStudies[i] with { Motors = [.. MotionStudies[i].Motors.Select(m => m.Sensor == reference ? m with { Sensor = newReference } : m)] };
     }
 
     /// <summary>Las listas con su nombre en el JSON, para que <c>AssemblyJson.Read</c> rechace un null.</summary>
@@ -223,11 +227,45 @@ public sealed class MechanicsModel
         ("mechanics.materials", Materials), ("mechanics.parts", Parts), ("mechanics.bodies", Bodies),
         ("mechanics.joints", Joints), ("mechanics.supports", Supports), ("mechanics.loads", Loads), ("mechanics.checks", Checks),
         ("mechanics.mates", Mates), ("mechanics.flexibleGroups", FlexibleGroups), ("mechanics.motionStudies", MotionStudies), ("mechanics.explode", Explode),
-        .. (Explode ?? []).Where(s => s is not null).Select(s => ("mechanics.explode.parts", (object?)s.Parts)),
-        .. (MotionStudies ?? []).Where(s => s is not null).SelectMany(s => new (string, object?)[] { ("mechanics.motionStudies.id", s.Id), ("mechanics.motionStudies.motors", s.Motors) }), .. (Mates ?? []).Where(m => m is not null).SelectMany(m => new (string, object?)[] { ("mechanics.mates.id", m.Id), ("mechanics.mates.a", m.A), ("mechanics.mates.a.partId", m.A?.PartId ?? "") }),
+        .. (Explode ?? []).Where(s => s is not null).SelectMany(s => new (string, object?)[] { ("mechanics.explode.id", s.Id), ("mechanics.explode.parts", s.Parts), ("mechanics.explode.name", s.Name) }),
+        .. (MotionStudies ?? []).Where(s => s is not null).SelectMany(StudyLists),
+        .. (Mates ?? []).Where(m => m is not null).SelectMany(MateLists),
         ("mechanics.variables", Variables), ("mechanics.printer", Printer), ("mechanics.partDefinitions", PartDefinitions),
         .. SketchLists("mechanics.sketches", Sketches), .. PartLists(PartDefinitions),
     ];
+
+    private static (string Name, object? Value)[] RefLists(string name, MateRef? r) =>
+        r is null ? [] : [(name + ".partId", r.PartId), (name + ".face", r.Face)];
+
+    private static IEnumerable<(string Name, object? Value)> MateLists(Mate m)
+    {
+        yield return ("mechanics.mates.id", m.Id);
+        yield return ("mechanics.mates.name", m.Name);
+        yield return ("mechanics.mates.a", m.A);
+        foreach (var item in RefLists("mechanics.mates.a", m.A)) yield return item;
+        foreach (var item in RefLists("mechanics.mates.b", m.B)) yield return item;
+    }
+
+    private static IEnumerable<(string Name, object? Value)> StudyLists(MotionStudy s)
+    {
+        yield return ("mechanics.motionStudies.id", s.Id);
+        yield return ("mechanics.motionStudies.name", s.Name);
+        yield return ("mechanics.motionStudies.motors", s.Motors);
+        foreach (var m in s.Motors ?? [])
+        {
+            if (m is null) continue;
+            yield return ("mechanics.motionStudies.motors.id", m.Id);
+            yield return ("mechanics.motionStudies.motors.axis", m.Axis);
+            foreach (var item in RefLists("mechanics.motionStudies.motors.axis", m.Axis)) yield return item;
+        }
+        if (s.Plot is { } plot)
+        {
+            yield return ("mechanics.motionStudies.plot.a", plot.A);
+            foreach (var item in RefLists("mechanics.motionStudies.plot.a", plot.A)) yield return item;
+            foreach (var item in RefLists("mechanics.motionStudies.plot.b", plot.B)) yield return item;
+            yield return ("mechanics.motionStudies.plot.name", plot.Name);
+        }
+    }
 
     /// <summary>
     /// Lo de dentro de cada pieza modelada que no puede ser null: su id, sus listas (variables, variantes con sus valores y

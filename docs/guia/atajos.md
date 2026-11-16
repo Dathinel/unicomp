@@ -122,6 +122,16 @@ Sin tecla de fábrica: Seleccionar en el boceto, Paralelo, Perpendicular, Igual,
 
 Sin tecla de fábrica: Pieza nueva, Revolución, Vaciado, Ángulo de salida, Nervio, Patrón lineal, Patrón circular, Simetría, Plano de referencia, Subir en el árbol, Bajar en el árbol, Suprimir o activar, Volver a Mecánica.
 
+## Ensamblaje
+
+| Acción | Tecla |
+|---|---|
+| Relación de ensamblaje | J |
+| Interferencias | I |
+| Explosionar o reunir | Ctrl+Mayús+E |
+
+Sin tecla de fábrica: Proponer relaciones de las uniones, Calcular el estudio de movimiento, Explosionado automático.
+
 ## Guía
 
 | Acción | Tecla |

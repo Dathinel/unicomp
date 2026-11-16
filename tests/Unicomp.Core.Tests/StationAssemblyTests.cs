@@ -32,7 +32,10 @@ public class StationAssemblyTests(ITestOutputHelper output)
 
     /// <summary>
     /// C4.3: el estudio «Rotor con el viento del KY-024» toma la velocidad del KY1 del circuito (113,7 Hz a 150 km/h, 3 imanes): los
-    /// imanes pasan sobre el 49E a la frecuencia a la que la simulación eléctrica hace pulsar DO.
+    /// imanes pasan sobre el 49E a la frecuencia a la que la simulación eléctrica hace pulsar DO. Lo que se comprueba: la velocidad
+    /// sale del estímulo del sensor (SensorHz = estímulo · hzPerUnit, la misma entrada que su modelo eléctrico), y la cinemática y la
+    /// simulación están de acuerdo (los pasos de imán y los flancos de DO simulados dan la misma frecuencia). La igualdad
+    /// rpm = 60 · Hz / 3 se cumple por construcción; lo que no lo es son los pasos (Passes) y los flancos de DO, que se miden.
     /// </summary>
     [Fact]
     public void The_rotor_turns_with_the_KY024_pulsing_at_its_frequency()

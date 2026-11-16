@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using Unicomp.Core.Cad.Kernel;
 
 namespace Unicomp.Core.Mechanics;
@@ -22,13 +23,21 @@ public enum MateGeometry { Plane, Axis, Point }
 /// <summary>
 /// Un elemento de una pieza en su marco propio (mm): el plano de una cara, el eje de un cilindro o un punto. Radius es el del
 /// cilindro (tangente); Reference, un vector perpendicular al eje que mide su giro (engranaje, tornillo, leva; si falta, uno fijo).
-/// Face dice de dónde salió («cara 3», «eje Y») para enseñarlo.
+/// Face dice de dónde salió («cara 3», «eje Y») para enseñarlo. La verdad es la cara (D-001), no los números: en una pieza
+/// modelada, Topo (la consulta topológica de C2); en una lámina, un perfil o un comercial, MeshFace (la cara, desde 1, de su malla
+/// segmentada). <see cref="MateRefresh"/> recalcula Origin, Direction y Radius desde ahí cuando la pieza cambia, y marca Lost si la cara ya no está.
 /// </summary>
 public sealed record MateRef(string PartId, MateGeometry Kind, Point3d Origin, Point3d Direction)
 {
     public double Radius { get; init; }
     public Point3d? Reference { get; init; }
     public string Face { get; init; } = "";
+    public Cad.TopoRef? Topo { get; init; }
+    public int MeshFace { get; init; }
+
+    /// <summary>La cara de la que salió ya no está en la pieza (lo pone <see cref="MateRefresh"/>; no se guarda).</summary>
+    [JsonIgnore]
+    public bool Lost { get; init; }
 
     /// <summary>El eje Y propio de una pieza (el de los comerciales, perfiles y tubos de <c>CommercialMesh</c>).</summary>
     public static MateRef AxisY(string partId) => new(partId, MateGeometry.Axis, default, new Point3d(0, 1, 0)) { Face = "eje Y" };
@@ -57,6 +66,9 @@ public sealed record Mate(string Id, MateKind Kind, MateRef A, MateRef? B = null
 
     /// <summary>Las piezas que toca.</summary>
     public IEnumerable<string> Parts => B is null ? [A.PartId] : [A.PartId, B.PartId];
+
+    [JsonIgnore]
+    public IEnumerable<MateRef> Refs => B is null ? [A] : [A, B];
 
     /// <summary>Un límite no quita grados de libertad: solo frena el movimiento al llegar.</summary>
     public bool IsLimit => Kind is MateKind.DistanceLimit or MateKind.AngleLimit;

@@ -314,6 +314,15 @@ public sealed partial class PartRegenerator
         return new TopoRef { Faces = [.. faces.Take(3).Select(f => FaceRef(on, f))] };
     }
 
+    /// <summary>La cara (desde 1) de una consulta en el cuerpo: por su nombre o, si ya no está, por su firma; null si no hay ninguna.</summary>
+    public int? FindFace(NamedShape on, TopoRef r)
+    {
+        ArgumentNullException.ThrowIfNull(on);
+        ArgumentNullException.ThrowIfNull(r);
+        for (int i = 1; i <= on.Names.Length; i++) if (on.Names[i - 1].Matches(r)) return i;
+        return r.Signature is { Count: >= 8 } sig ? ClosestFace(on, sig) : null;
+    }
+
     private int? ClosestFace(NamedShape on, IReadOnlyList<double> sig)
     {
         var c = new Point3d(sig[0], sig[1], sig[2]);

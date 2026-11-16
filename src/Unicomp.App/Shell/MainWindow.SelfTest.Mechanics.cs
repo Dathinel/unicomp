@@ -25,7 +25,7 @@ internal sealed partial class MainWindow
 
         string output = Path.Combine(dist, "autoprueba-mecanica");
         if (Directory.Exists(output)) Directory.Delete(output, true);
-        var (files, blocked) = view.ExportTo(output);
+        var (files, blocked) = await view.ExportToAsync(output);
         int svgs = files.Count(f => f.Path.EndsWith(".svg", StringComparison.Ordinal)), dxfs = files.Count(f => f.Path.EndsWith(".dxf", StringComparison.Ordinal));
         if (blocked.Count > 0 || svgs != 2 || dxfs != 2 || !File.Exists(Path.Combine(output, "plantillas.pdf")))
             throw new InvalidDataException($"Autoprueba: Fabricar dejó {svgs} SVG y {dxfs} DXF ({string.Join("; ", blocked)}).");
@@ -43,7 +43,7 @@ internal sealed partial class MainWindow
         await view.Ready;
         var chained = view.Panel!;
         bool crushes = chained.Checks.Any(c => c.Id == "C5" && c.Blocks && c.Unit == "N/mm");
-        var (none, reasons) = view.ExportTo(Path.Combine(dist, "autoprueba-mecanica-bloqueada"));
+        var (none, reasons) = await view.ExportToAsync(Path.Combine(dist, "autoprueba-mecanica-bloqueada"));
         session.Undo();
         Refresh();
         await view.Ready;

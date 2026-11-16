@@ -117,7 +117,7 @@ public sealed class InterferenceReport
 public static class Interference
 {
     /// <summary>Una pieza (o una copia) en el ensamble: su malla en mm y su árbol de cajas.</summary>
-    private sealed class Instance(string id, MechPart part, Rigid world, float[] positions, uint[] indices)
+    internal sealed class Instance(string id, MechPart part, Rigid world, float[] positions, uint[] indices)
     {
         public string Id { get; } = id;
         public MechPart Part { get; } = part;
@@ -130,18 +130,35 @@ public static class Interference
         public bool SolidTried { get; set; }
     }
 
+    /// <summary>
+    /// Lo que se puede reutilizar entre comprobaciones del mismo modelo (los pasos de un estudio de movimiento): la malla de cada pieza
+    /// y, de cada pieza o copia que no se movió, su árbol de cajas y su sólido de Manifold. Se libera con <see cref="Dispose"/>.
+    /// </summary>
+    public sealed class Cache : IDisposable
+    {
+        internal Dictionary<string, TriangleMesh?> Meshes { get; } = new(StringComparer.Ordinal);
+        internal Dictionary<string, Instance> Placed { get; } = new(StringComparer.Ordinal);
+
+        public void Dispose()
+        {
+            foreach (var inst in Placed.Values) inst.Solid?.Dispose();
+            Placed.Clear();
+        }
+    }
+
     /// <summary>Para el estudio de movimiento: el primer choque de las piezas que se mueven con el resto en ese paso, o null.</summary>
     public static string? FirstClash(MechanicsModel model, CommercialLibrary commercials, IReadOnlyDictionary<string, Rigid> frames, IReadOnlySet<string> moving,
-        Func<MechPart, TriangleMesh?>? modeled = null, IExactBodies? exact = null)
+        Func<MechPart, TriangleMesh?>? modeled = null, IExactBodies? exact = null, Cache? cache = null)
     {
         ArgumentNullException.ThrowIfNull(model);
+        ArgumentNullException.ThrowIfNull(moving);
         if (moving.Count == 0) return null;
-        var report = Check(model, commercials, new InterferenceOptions { Frames = frames, Only = moving, Margin = 0, FirstOnly = true, Modeled = modeled, Exact = exact });
-        var names = model.Parts.ToDictionary(p => p.Id, p => p.Name, StringComparer.Ordinal);
+        var report = Check(model, commercials, new InterferenceOptions { Frames = frames, Only = moving, Margin = 0, FirstOnly = true, Modeled = modeled, Exact = exact }, cache);
+        var names = model.Parts.DistinctBy(p => p.Id).ToDictionary(p => p.Id, p => p.Name, StringComparer.Ordinal);
         return report.Interferences.FirstOrDefault()?.Text(id => names.GetValueOrDefault(id.Split('#')[0], id));
     }
 
-    public static InterferenceReport Check(MechanicsModel model, CommercialLibrary commercials, InterferenceOptions? options = null)
+    public static InterferenceReport Check(MechanicsModel model, CommercialLibrary commercials, InterferenceOptions? options = null, Cache? cache = null)
     {
         ArgumentNullException.ThrowIfNull(model);
         ArgumentNullException.ThrowIfNull(commercials);
@@ -149,24 +166,39 @@ public static class Interference
         var clock = Stopwatch.StartNew();
         var report = new InterferenceReport();
         var instances = new List<Instance>();
-        foreach (var p in model.Parts)
+        var own = cache is null ? new Cache() : null;
+        var store = cache ?? own!;
+        TriangleMesh? MeshOf(MechPart p)
         {
-            TriangleMesh? mesh;
+            if (store.Meshes.TryGetValue(p.Id, out var known)) return known;
             try
             {
-                mesh = p.Kind == PartKind.Modeled ? options.Modeled?.Invoke(p) : MechanicsMesh.Build(p, model, commercials);
+                return store.Meshes[p.Id] = p.Kind == PartKind.Modeled ? options.Modeled?.Invoke(p) : MechanicsMesh.Build(p, model, commercials);
             }
             catch (Exception ex) when (ex is KeyNotFoundException or ArgumentException or FormatException)
             {
-                continue;
+                return store.Meshes[p.Id] = null;
             }
-            if (mesh is null || mesh.Indices.Count == 0) continue;
+        }
+        Instance Get(string id, MechPart part, Rigid world, TriangleMesh mesh)
+        {
+            if (store.Placed.TryGetValue(id, out var known) && known.World == world && ReferenceEquals(known.Part, part)) return known;
+            if (known is not null) known.Solid?.Dispose();
+            return store.Placed[id] = Place(id, part, world, mesh);
+        }
+        foreach (var p in model.Parts)
+        {
+            if (MeshOf(p) is not { } mesh || mesh.Indices.Count == 0) continue;
             var main = options.Frames is { } f && f.TryGetValue(p.Id, out var w) ? w : Rigid.FromPose(p.Pose);
             // Las copias se mueven con la pieza: el mismo desplazamiento desde su Pose.
             var delta = Rigid.FromPose(p.Pose).Inverse().Then(main);
-            instances.Add(Place(p.Id, p, main, mesh));
+            instances.Add(Get(p.Id, p, main, mesh));
             int k = 2;
-            foreach (var copy in p.Copies ?? []) instances.Add(Place($"{p.Id}#{k++}", p, Rigid.FromPose(copy).Then(delta), mesh));
+            foreach (var copy in p.Copies ?? [])
+            {
+                string id = $"{p.Id}#{k++}";
+                instances.Add(Get(id, p, Rigid.FromPose(copy).Then(delta), mesh));
+            }
         }
 
         try
@@ -175,8 +207,10 @@ public static class Interference
                 for (int j = i + 1; j < instances.Count; j++)
                 {
                     var (a, b) = (instances[i], instances[j]);
-                    if (a.Part == b.Part) continue;
+                    // Las copias de una misma pieza también se comparan entre sí (pinchos o tornillos repetidos que se solapan).
                     if (options.Only is { } only && !only.Contains(a.Part.Id) && !only.Contains(b.Part.Id)) continue;
+                    // Dentro de un subensamblaje rígido que se mueve entero nada cambia de un paso a otro.
+                    if (options.Only is { } moved && moved.Contains(a.Part.Id) && moved.Contains(b.Part.Id) && AssemblySolver.BodyOf(model, a.Part) == AssemblySolver.BodyOf(model, b.Part)) continue;
                     if (BoxGap(a.Box, b.Box) > Math.Max(options.Margin, 1e-3)) continue;
                     report.Candidates++;
                     if (Compare(a, b, options, report) is { } c && (c.Kind != ContactKind.Clearance || c.Distance <= options.Margin))
@@ -188,7 +222,7 @@ public static class Interference
         }
         finally
         {
-            foreach (var inst in instances) inst.Solid?.Dispose();
+            own?.Dispose();
             report.Elapsed = clock.Elapsed;
         }
         return report;

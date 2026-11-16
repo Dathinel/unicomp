@@ -38,19 +38,62 @@ internal sealed partial class CanvasHost : UserControl, IEditorView
             var scene = (panel?.Scene() ?? []).Concat(ModeledItems()).ToList();
             var origin = panel?.Origin ?? panel?.Model;
             bool frame = _mechanicsFramed is null || !ReferenceEquals(_mechanicsFramed, origin);
-            Assembly.ShowMechanics(scene);
+            _baseScene = scene;
+            Assembly.ShowMechanics(Moved(scene));
             Assembly.SelectedMechanicsPart = selected;
+            Assembly.SelectedMechanicsParts = Mechanics.SelectedParts;
             if (frame && scene.Count > 0)
             {
-                Assembly.Camera.Frame(Views.Mechanics.Logic.MechanicsPanel.FocusBounds(scene));
+                // Con el ancho y el alto del lienzo (la caja entra entera), como las capturas.
+                Assembly.Fit([Views.Mechanics.Logic.MechanicsPanel.FocusBounds(scene)]);
                 _mechanicsFramed = origin;
             }
         };
+        // Arrastrar, reproducir un estudio o explosionar mueven las piezas en el 3D sin tocar el modelo.
+        Mechanics.FramesChanged += frames =>
+        {
+            _frames = frames;
+            if (View == CanvasView.Mechanics && !PartOpen && _baseScene is { } scene) Assembly.ShowMechanics(Moved(scene));
+        };
+        Mechanics.ModeledMesh = p => ModeledItems().FirstOrDefault(i => i.PartId == p.Id)?.Mesh;
+        Assembly.Animating = () => Mechanics.Animating;
+        Mechanics.SensorHz = reference => services.Session.Definition(reference) is { Electrical.Sensor.Kind: var kind } def && kind.StartsWith("hall", StringComparison.Ordinal)
+            && services.Session.StimulusOf(reference) is { } stimulus ? stimulus * def.Electrical.Param("hzPerUnit", 1) : null;
         Sketch.Attach(services);
         Part.Attach(services);
         Assembly.MechanicsClicked += ray =>
         {
             if (PartOpen) Part.PickAt(ray);
+        };
+        Assembly.MechanicsPicked += (hit, _, ctrl) =>
+        {
+            if (PartOpen || View != CanvasView.Mechanics) return;
+            var item = Assembly.ItemOf(hit);
+            if (Mechanics.PickingMate)
+            {
+                if (item is not null) Mechanics.PickForMate(item, hit.Face);
+                return;
+            }
+            if (item is not null) Mechanics.SelectMany([item.PartId], ctrl);
+            else if (!ctrl) Mechanics.Select(null);
+        };
+        Assembly.MechanicsBoxed += (hits, window, rect) =>
+        {
+            if (PartOpen)
+            {
+                Part.PickMany([.. hits.Select(h => h.Ray)], window, rect, Assembly.ScreenPoint);
+                return;
+            }
+            var parts = window ? Assembly.PartsInside(rect) : hits.Select(h => Assembly.ItemOf(h.Hit)?.PartId).OfType<string>().ToHashSet(StringComparer.Ordinal);
+            Mechanics.SelectMany(parts, add: false);
+            services.Shell.Hint($"{parts.Count} piezas elegidas con la caja ({(window ? "ventana: solo las que caen enteras" : "cruce: las que toca")}).");
+        };
+        Assembly.CanDragPart = hit => !PartOpen && Assembly.ItemOf(hit) is { Ghost: false } item && Mechanics.CanDragPart(item.PartId);
+        Assembly.MechanicsDragged += (hit, grab, target) =>
+        {
+            if (Assembly.ItemOf(hit) is not { } item) return;
+            static Core.Cad.Kernel.Point3d P(System.Numerics.Vector3 v) => new(v.X, v.Y, v.Z);
+            Mechanics.Drag(item.PartId, P(grab), target is { } t ? P(t) : null);
         };
         Part.SceneChanged += items =>
         {
@@ -63,7 +106,9 @@ internal sealed partial class CanvasHost : UserControl, IEditorView
             Assembly.SelectedMechanicsPart = null;
             if (items.Count > 0 && !ReferenceEquals(_partFramed, services.Session.Part.Definition?.Id))
             {
-                Assembly.Camera.Frame(Views.Mechanics.Logic.MechanicsPanel.Bounds(items));
+                // Con el ancho del lienzo: con el panel de la pieza el 3D es alto y estrecho y Frame (solo el alto) cortaba la caja. El
+                // panel estrecha el lienzo después de este primer encuadre: FitAndKeep vuelve a encuadrar al cambiar el tamaño.
+                Assembly.FitAndKeep([Views.Mechanics.Logic.MechanicsPanel.Bounds(items)]);
                 _partFramed = services.Session.Part.Definition?.Id;
             }
         };
@@ -72,6 +117,17 @@ internal sealed partial class CanvasHost : UserControl, IEditorView
 
     private EditorServices? _services;
     private object? _partFramed;
+    private List<Views.Mechanics.Logic.MechanicsSceneItem>? _baseScene;
+    private IReadOnlyDictionary<string, Core.Mechanics.Rigid>? _frames;
+
+    /// <summary>La escena con las piezas donde dicen los marcos de ahora (arrastre, estudio, explosionado): mundo · (Pose⁻¹ ∘ marco).</summary>
+    private List<Views.Mechanics.Logic.MechanicsSceneItem> Moved(List<Views.Mechanics.Logic.MechanicsSceneItem> scene)
+    {
+        if (_frames is not { } frames || _services is null) return scene;
+        var poses = _services.Session.Views.Assembly.Mechanics.Parts.DistinctBy(p => p.Id).ToDictionary(p => p.Id, p => p.Pose, StringComparer.Ordinal);
+        return [.. scene.Select(i => frames.TryGetValue(i.PartId, out var f) && poses.TryGetValue(i.PartId, out var pose) && f != Core.Mechanics.Rigid.FromPose(pose)
+            ? i with { World = i.World * Core.Mechanics.Rigid.FromPose(pose).Inverse().Then(f).ToWorldMeters() } : i)];
+    }
 
     /// <summary>En Mecánica, si está abierto el contexto Pieza (el árbol de operaciones en lugar del panel de piezas).</summary>
     public bool PartOpen { get; private set; }

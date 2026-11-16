@@ -45,9 +45,21 @@ internal sealed class MechanicsPanel(MechanicsModel model, MaterialLibrary mater
         return copy;
     }
 
+    /// <summary>La huella de lo que mira una comprobación de interferencias: las piezas (records: cambian al moverlas o cambiarlas) y las mallas.</summary>
+    public static (List<MechPart> Parts, object Meshes) InterferenceKey(MechanicsModel model, IEnumerable<object?> modeled)
+    {
+        ArgumentNullException.ThrowIfNull(model);
+        return ([.. model.Parts], string.Join(",", modeled.Select(m => m is null ? 0 : System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(m))) + "|" + model.Meshes.Count);
+    }
+
+    /// <summary>¿Sigue valiendo una comprobación hecha con la huella <paramref name="key"/>?</summary>
+    public static bool SameKey((List<MechPart> Parts, object Meshes) key, (List<MechPart> Parts, object Meshes) now) =>
+        key.Parts.SequenceEqual(now.Parts) && Equals(key.Meshes, now.Meshes);
+
     /// <summary>Calcula de una vez lo que enseña la pestaña (comprobaciones, lista, impresión, bloqueos, escena y las alternativas de <paramref name="selected"/>): se llama en otro hilo.</summary>
     public MechanicsPanel Prepare(string? selected)
     {
+        _ = Assembly;
         _ = Checks;
         _ = Bom();
         _ = PrintTotals();
@@ -81,9 +93,32 @@ internal sealed class MechanicsPanel(MechanicsModel model, MaterialLibrary mater
     /// <summary>El resultado al día de cada pieza modelada (<c>PartSession.ResultOf</c>): sin él, las modeladas bloquean la exportación.</summary>
     public Func<MechPart, Unicomp.Core.Cad.PartResult?>? Modeled { get; init; }
 
-    public FabricationExport Export(string title) => new(model, materials, commercials) { Title = title, Modeled = Modeled };
+    public FabricationExport Export(string title) => new(model, materials, commercials) { Title = title, Modeled = Modeled, Interference = Interference };
 
-    public IReadOnlyList<CheckResult> Checks => _checks ??= new StrengthChecks(model, materials, commercials).Run();
+    /// <summary>Las de nivel 1 más las del ensamblaje: relaciones que no se cumplen y, si se comprobaron, las interferencias (D-014 regla 9).</summary>
+    public IReadOnlyList<CheckResult> Checks => _checks ??= [.. new StrengthChecks(model, materials, commercials).Run(), .. AssemblyChecks.From(model, Assembly, Interference)];
+
+    /// <summary>El ensamble resuelto desde las Poses: grados de libertad por cuerpo y relaciones en conflicto.</summary>
+    public AssemblySolution Assembly => _assembly ??= AssemblySolver.Solve(model);
+
+    private AssemblySolution? _assembly;
+
+    /// <summary>La última comprobación de interferencias de este mismo modelo (null si no se hizo o cambió algo desde entonces).</summary>
+    public InterferenceReport? Interference { get; init; }
+
+    /// <summary>«Rotor: 1 (gira en Y)» por cada cuerpo con relaciones, lo fijo al final.</summary>
+    public List<(string Text, bool Grounded)> Freedom() =>
+        [.. Assembly.Bodies.Where(b => b.Grounded || b.Degrees < 6).OrderBy(b => b.Grounded).ThenByDescending(b => b.Degrees).Select(b => ($"{b.Name}: {b.Text}", b.Grounded))];
+
+    /// <summary>«Concéntrica R5 · Rodamiento del spinner (eje Y) – Tornillo M8 × 60 (eje Y)».</summary>
+    public string MateText(Mate mate)
+    {
+        ArgumentNullException.ThrowIfNull(mate);
+        string Ref(MateRef r) => $"{model.Parts.FirstOrDefault(p => p.Id == r.PartId)?.Name ?? r.PartId}{(r.Face.Length > 0 ? $" ({r.Face})" : "")}";
+        string value = mate.Value is { } v ? $" = {v.Text}{(mate.Kind is MateKind.Angle ? "°" : mate.Kind is MateKind.Gear ? "" : " mm")}" : "";
+        string name = mate.Name.Length > 0 ? mate.Name + " · " : "";
+        return $"{AssemblySolver.KindName(mate.Kind)}{value} · {name}{Ref(mate.A)}{(mate.B is { } b ? " – " + Ref(b) : "")}";
+    }
 
     /// <summary>Peor estado de una pieza entre sus comprobaciones (Pass si no tiene).</summary>
     public CheckStatus StatusOf(string partId) =>

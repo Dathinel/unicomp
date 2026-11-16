@@ -61,6 +61,7 @@ internal sealed partial class MechanicsView : UserControl, IEditorView
         if (_materials is { } lib)
             foreach (var m in lib.Materials.Where(m => m.Kind == MaterialKind.Printed)) ToPrinted.Items.Add(m.Name);
         if (ToPrinted.Items.Count > 0) ToPrinted.SelectedIndex = 0;
+        AttachAssembly();
     }
 
     /// <summary>
@@ -84,12 +85,14 @@ internal sealed partial class MechanicsView : UserControl, IEditorView
         MechanicsPanel? panel = null;
         if (_materials is { } m && _commercials is { } c)
         {
+            RefreshMateRefs(model);
             var snapshot = MechanicsPanel.Snapshot(model);
             // El estado de las piezas modeladas se lee aquí, en la interfaz: PartSession mira el montaje vivo, no la copia.
             var part = _services.Session.Part;
             var modeled = model.Parts.Where(p => p.Kind == PartKind.Modeled).ToDictionary(p => p.Id, part.ResultOf, StringComparer.Ordinal);
             if (_panel is null) Summary.Text = "Calculando…";
-            panel = await Task.Run(() => new MechanicsPanel(snapshot, m, c) { Origin = model, Modeled = p => modeled.GetValueOrDefault(p.Id) }.Prepare(selected));
+            var interference = InterferenceReport;
+            panel = await Task.Run(() => new MechanicsPanel(snapshot, m, c) { Origin = model, Modeled = p => modeled.GetValueOrDefault(p.Id), Interference = interference }.Prepare(selected));
             if (version != _version) return;
         }
 
@@ -123,6 +126,7 @@ internal sealed partial class MechanicsView : UserControl, IEditorView
         FillTree();
         FillInspector();
         FillChecks();
+        FillAssembly(model);
         FillBom(bom);
         FillBlockers();
         FillStocks();
@@ -180,6 +184,31 @@ internal sealed partial class MechanicsView : UserControl, IEditorView
     public void Select(string? partId)
     {
         SelectedPart = partId;
+        SelectedParts.Clear();
+        _chainText = "";
+        Refresh();
+    }
+
+    /// <summary>Ctrl+clic o caja: suma (o, con Ctrl sobre una ya elegida, quita) piezas a la selección; la primera va al inspector.</summary>
+    public void SelectMany(IEnumerable<string> partIds, bool add)
+    {
+        ArgumentNullException.ThrowIfNull(partIds);
+        if (!add)
+        {
+            SelectedParts.Clear();
+            SelectedPart = null;
+        }
+        foreach (string id in partIds)
+        {
+            if (add && (SelectedParts.Contains(id) || SelectedPart == id))
+            {
+                SelectedParts.Remove(id);
+                if (SelectedPart == id) SelectedPart = SelectedParts.FirstOrDefault();
+                continue;
+            }
+            if (SelectedPart is null) SelectedPart = id;
+            else if (id != SelectedPart) SelectedParts.Add(id);
+        }
         _chainText = "";
         Refresh();
     }
@@ -364,8 +393,27 @@ internal sealed partial class MechanicsView : UserControl, IEditorView
         Refresh();
     }
 
-    /// <summary>Exporta a <paramref name="folder"/>: los archivos escritos, o nada y las razones si algo bloquea.</summary>
-    public (List<ExportedFile> Files, IReadOnlyList<string> Blocked) ExportTo(string folder) => Export(_panel!, Title, folder);
+    /// <summary>
+    /// Exporta a <paramref name="folder"/>: los archivos escritos, o nada y las razones si algo bloquea. Si no hay una comprobación de
+    /// interferencias de este montaje (no se pulsó I, o se abrió el archivo), la hace antes: un choque bloquea (D-015).
+    /// </summary>
+    public async Task<(List<ExportedFile> Files, IReadOnlyList<string> Blocked)> ExportToAsync(string folder)
+    {
+        // Si ya hay algo en rojo no se exporta igual: las interferencias (lo que más tarda) se dejan para cuando se arregle.
+        if (_panel is { } before && before.Blockers() is { Count: > 0 } already) return ([], already);
+        if (_services is not null && InterferenceReport is null && _services.Session.Views.Assembly.Mechanics.Parts.Count > 1)
+        {
+            Exported.Text = "Comprobando interferencias antes de exportar…";
+            await CheckInterferenceAsync();
+            await Ready;
+        }
+        if (_panel is not { } panel) return ([], ["La pestaña aún no cargó la biblioteca mecánica."]);
+        var blocked = panel.Blockers();
+        if (blocked.Count > 0) return ([], blocked);
+        string title = Title;
+        // El panel calcula sobre una copia del modelo: se escribe en otro hilo aunque la persona siga editando.
+        return await Task.Run(() => Export(panel, title, folder));
+    }
 
     private string Title => _services?.Session.Views.Assembly.Circuit.Name is { Length: > 0 } n ? n : "Mecánica";
 
@@ -383,13 +431,12 @@ internal sealed partial class MechanicsView : UserControl, IEditorView
 
     private async void OnFabricate(object sender, RoutedEventArgs e)
     {
-        if (_panel is not { } panel || PickSave is null || await PickSave("plantillas.pdf") is not { } path) return;
-        string folder = Path.GetDirectoryName(path)!, title = Title;
+        if (_panel is null || PickSave is null || await PickSave("plantillas.pdf") is not { } path) return;
+        string folder = Path.GetDirectoryName(path)!;
         // shortcut: el asistente por proceso de §9 (preguntas antes de exportar) llega con M3.7; aquí se exporta todo a la carpeta.
         Fabricate.IsEnabled = false;
         Exported.Text = "Exportando…";
-        // El panel calcula sobre una copia del modelo: se escribe en otro hilo aunque la persona siga editando.
-        var (files, blocked) = await Task.Run(() => Export(panel, title, folder));
+        var (files, blocked) = await ExportToAsync(folder);
         if (_panel is { } now) Fabricate.IsEnabled = now.Blockers().Count == 0 && now.Model.Parts.Count > 0;
         Exported.Text = blocked.Count > 0
             ? "No se exportó: " + string.Join("; ", blocked)

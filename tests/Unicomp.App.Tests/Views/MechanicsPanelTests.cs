@@ -18,6 +18,25 @@ public sealed class MechanicsPanelTests
         return new MechanicsPanel(UnicompFile.Load(stream).Mechanics, materials!, commercials!);
     }
 
+    /// <summary>C4: el panel dice los grados de libertad de cada cuerpo y lee las relaciones; las comprobaciones llevan la de las relaciones en verde.</summary>
+    [Fact]
+    public void The_assembly_rows_say_the_rotor_turns()
+    {
+        var panel = Station();
+        var freedom = panel.Freedom();
+        Assert.Contains(("Rotor: 1 (gira en Y)", false), freedom);
+        Assert.Contains(freedom, f => f.Grounded && f.Text.StartsWith("Caseta", StringComparison.Ordinal));
+        var bearing = panel.Model.Mates.First(m => m.JointId == "J14" && m.Kind == MateKind.Concentric);
+        Assert.Equal("Concéntrica · Rotor en el 608: eje · Tornillo M8 × 60 (eje Y) – Rodamiento del spinner (eje Y)", panel.MateText(bearing));
+        Assert.Contains(panel.Checks, c => c.Id == "relaciones" && c.Status == CheckStatus.Pass && c.Summary.Contains("queda 1 grado de libertad", StringComparison.Ordinal));
+        Assert.DoesNotContain(panel.Checks, c => c.Id == "choques");
+        var clean = new MechanicsPanel(panel.Model, panel.Materials, MechanicsPanel.Load(Path.Combine(NoLooseColorsTest.RepositoryRoot(), "build")).Commercials!)
+        {
+            Interference = new InterferenceReport(),
+        };
+        Assert.Contains(clean.Checks, c => c.Id == "choques" && c.Status == CheckStatus.Pass);
+    }
+
     [Fact]
     public void The_tree_groups_the_station_and_labels_material_and_process()
     {

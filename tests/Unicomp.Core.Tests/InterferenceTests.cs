@@ -46,7 +46,7 @@ public class InterferenceTests(ITestOutputHelper output)
     {
         var m = StationMechanics.Mdf().Mechanics;
         int i = m.Parts.FindIndex(p => p.Name == "Tornillo M8 × 60");
-        m.Parts[i] = m.Parts[i] with { Name = "Tornillo M8 × 80", DefinitionId = "DIN912-M8x80" };
+        m.Parts[i] = m.Parts[i] with { Name = "Tornillo M8 × 80", DefinitionId = "DIN933-M8x80" };
         var clashes = Interference.Check(m, Library).Interferences.ToList();
         var difusor = m.Parts.First(p => p.Name == "Cúpula del difusor").Id;
         var hit = Assert.Single(clashes);
@@ -93,7 +93,7 @@ public class InterferenceTests(ITestOutputHelper output)
         m.Mates.Add(new Mate("P", MateKind.Coincident, MateRef.PlaneY("G", 10), new MateRef("A", MateGeometry.Plane, default, new Point3d(-1, 0, 0))) { Flip = true });
         Assert.Equal(1, AssemblySolver.Solve(m).Degrees);
         var study = new MotionStudy("E", "Brazo") { Motors = [new Motor("M", MotorKind.Rotary, axisA) { Speed = 60 }], Duration = 0.5, Steps = 36 };
-        var r = MotionRunner.Run(m, study, collides: f => Interference.FirstClash(m, Library, f, new HashSet<string> { "A" }));
+        var r = MotionRunner.Run(m, study, collides: (f, moving) => Interference.FirstClash(m, Library, f, moving));
         Assert.True(r.Converged);
         // Ø3 contra Ø3 a r = 30: se tocan a asin(3/30) = 5,74° antes de los 90°; a 60 rpm y 36 pasos en 0,5 s, cada paso son 5°.
         Assert.Equal(17, r.FirstCollision);

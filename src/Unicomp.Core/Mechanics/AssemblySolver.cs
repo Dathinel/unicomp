@@ -7,7 +7,11 @@ namespace Unicomp.Core.Mechanics;
 /// <summary>Arrastrar: el punto <paramref name="Local"/> (mm, en el marco de la pieza) va hacia <paramref name="Target"/> (mm, ensamble) lo que dejen las relaciones.</summary>
 public sealed record AssemblyDrag(string PartId, Point3d Local, Point3d Target);
 
-/// <summary>Un motor en este paso: la pieza del eje gira <paramref name="Delta"/> radianes alrededor de él (o avanza mm a lo largo, si es lineal) desde donde estaba.</summary>
+/// <summary>
+/// Un motor en este paso: la pieza del eje gira <paramref name="Delta"/> radianes alrededor de él (o avanza mm a lo largo, si es lineal)
+/// desde donde estaba. Los engranajes y los tornillos miden el giro en (−π, π]: <c>Solve</c> parte un giro que lleve a alguna rueda
+/// más de 30° (Δ por la razón del tren) en pasos de 30° como mucho.
+/// </summary>
 public sealed record AssemblyDrive(MateRef Axis, double Delta, bool Linear = false);
 
 /// <summary>Grados de libertad de un cuerpo (una pieza suelta o un subensamblaje rígido) con los demás quietos: «Rotor: 1 (gira en Y)».</summary>
@@ -90,15 +94,87 @@ public static class AssemblySolver
         return part.Group.Length > 0 && !model.FlexibleGroups.Contains(part.Group) ? "g:" + part.Group : "p:" + part.Id;
     }
 
+    /// <summary>Lo más que gira una pieza en una sola resolución: los engranajes y los motores miden el giro en (−π, π].</summary>
+    internal const double MaxTurn = Math.PI / 6;
+
+    /// <summary>
+    /// Cuánto puede multiplicar el giro un tren de engranajes: el producto de max(r, 1/r) de cada engranaje activo (cota alta,
+    /// hasta 1000). Un motor que gira Δ hace girar a alguna rueda hasta Δ por esto.
+    /// </summary>
+    internal static double TrainGain(MechanicsModel model)
+    {
+        double gain = 1;
+        var parts = model.Parts.DistinctBy(p => p.Id).ToDictionary(p => p.Id, StringComparer.Ordinal);
+        foreach (var m in model.Mates.Where(m => m is { Kind: MateKind.Gear, Suppressed: false } && m.A is not null && parts.ContainsKey(m.A.PartId)))
+        {
+            double r;
+            try
+            {
+                r = Math.Abs(Eqs.Create(m, model, parts[m.A.PartId]).Value);
+            }
+            catch (Exception ex) when (ex is KeyNotFoundException or FormatException or ArgumentException)
+            {
+                continue;
+            }
+            if (r > 1e-9 && double.IsFinite(r)) gain *= Math.Max(r, 1 / r);
+        }
+        return Math.Min(gain, 1000);
+    }
+
     public static AssemblySolution Solve(MechanicsModel model, AssemblySolveOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(model);
         options ??= new AssemblySolveOptions();
+        // Un motor de más de 30° (por la razón del tren, en la rueda que más gire) se resuelve en pasos que no pasen de ahí.
+        if (options.Drives.Any(d => !d.Linear))
+        {
+            double gain = TrainGain(model);
+            int sub = (int)Math.Min(10000, options.Drives.Where(d => !d.Linear).Select(d => Math.Ceiling(Math.Abs(d.Delta) * gain / MaxTurn)).Max());
+            if (sub > 1) return Stepped(model, options, sub);
+        }
+        return SolveOnce(model, options);
+    }
+
+    private static AssemblySolution Stepped(MechanicsModel model, AssemblySolveOptions options, int sub)
+    {
         var clock = Stopwatch.StartNew();
-        var parts = model.Parts.ToDictionary(p => p.Id, StringComparer.Ordinal);
+        var frames = options.Start;
+        var moved = new HashSet<string>(StringComparer.Ordinal);
+        AssemblySolution? last = null;
+        bool converged = true;
+        int iterations = 0;
+        double residual = 0;
+        for (int s = 0; s < sub; s++)
+        {
+            last = SolveOnce(model, new AssemblySolveOptions
+            {
+                Start = frames,
+                Drags = options.Drags,
+                Drives = [.. options.Drives.Select(d => d with { Delta = d.Delta / sub })],
+                Analyze = options.Analyze && s == sub - 1,
+            });
+            moved.UnionWith(last.Moved);
+            converged &= last.Converged;
+            iterations += last.Iterations;
+            residual = Math.Max(residual, last.Residual);
+            frames = last.Frames;
+        }
+        var result = new AssemblySolution(new Dictionary<string, Rigid>(last!.Frames, StringComparer.Ordinal), moved)
+        {
+            Converged = converged, Iterations = iterations, Residual = residual, Degrees = last.Degrees, Elapsed = clock.Elapsed,
+        };
+        result.Bodies.AddRange(last.Bodies);
+        result.Issues.AddRange(last.Issues.DistinctBy(i => (i.MateId, i.Message)));
+        return result;
+    }
+
+    private static AssemblySolution SolveOnce(MechanicsModel model, AssemblySolveOptions options)
+    {
+        var clock = Stopwatch.StartNew();
+        var parts = model.Parts.DistinctBy(p => p.Id).ToDictionary(p => p.Id, StringComparer.Ordinal);
         var start = new Dictionary<string, Rigid>(StringComparer.Ordinal);
         foreach (var p in model.Parts) start[p.Id] = options.Start is { } s && s.TryGetValue(p.Id, out var f) ? f : Rigid.FromPose(p.Pose);
-        var bodyOf = model.Parts.ToDictionary(p => p.Id, p => BodyOf(model, p), StringComparer.Ordinal);
+        var bodyOf = model.Parts.DistinctBy(p => p.Id).ToDictionary(p => p.Id, p => BodyOf(model, p), StringComparer.Ordinal);
         var solution = new AssemblySolution(new Dictionary<string, Rigid>(start, StringComparer.Ordinal), new HashSet<string>(StringComparer.Ordinal));
 
         // Relaciones activas, con sus valores evaluados; las que no se pueden aplicar van a Issues.
@@ -124,6 +200,12 @@ public static class AssemblySolver
                 continue;
             }
 
+            if (m.Refs.FirstOrDefault(r => r.Lost) is { } lost)
+            {
+                solution.Issues.Add(new MateIssue(m.Id, $"{Label(m)}: la {(lost.Face.Length > 0 ? lost.Face : "cara")} de {BodyName("p:" + lost.PartId, parts)} ya no existe (la pieza cambió); vuelva a elegirla."));
+                continue;
+            }
+
             if (bodyOf[m.A.PartId] == bodyOf[m.B.PartId])
             {
                 solution.Issues.Add(new MateIssue(m.Id, $"{Label(m)}: {m.A.PartId} y {m.B.PartId} van en el mismo subensamblaje rígido; sobra."));
@@ -146,7 +228,11 @@ public static class AssemblySolver
         var free = new HashSet<string>(StringComparer.Ordinal);
         foreach (var eq in mates) foreach (var p in eq.Mate.Parts) if (!grounded.Contains(bodyOf[p])) free.Add(bodyOf[p]);
         foreach (var d in options.Drags) if (bodyOf.TryGetValue(d.PartId, out var b) && !grounded.Contains(b)) free.Add(b);
-        foreach (var d in options.Drives) if (bodyOf.TryGetValue(d.Axis.PartId, out var b) && !grounded.Contains(b)) free.Add(b);
+        foreach (var d in options.Drives)
+        {
+            if (!bodyOf.TryGetValue(d.Axis.PartId, out var b)) solution.Issues.Add(new MateIssue("", $"El motor va en la pieza {d.Axis.PartId}, que ya no está en el ensamble."));
+            else if (!grounded.Contains(b)) free.Add(b);
+        }
         var parent = free.ToDictionary(b => b, b => b, StringComparer.Ordinal);
         string Find(string x) => parent[x] == x ? x : parent[x] = Find(parent[x]);
         foreach (var eq in mates)
@@ -171,7 +257,7 @@ public static class AssemblySolver
             var set = bodies.ToHashSet(StringComparer.Ordinal);
             var eqs = mates.Where(e => e.Mate.Parts.Any(p => set.Contains(bodyOf[p]))).ToList();
             var drags = options.Drags.Where(d => bodyOf.TryGetValue(d.PartId, out var b) && set.Contains(b)).ToList();
-            var drives = options.Drives.Where(d => set.Contains(bodyOf[d.Axis.PartId])).ToList();
+            var drives = options.Drives.Where(d => bodyOf.TryGetValue(d.Axis.PartId, out var b) && set.Contains(b)).ToList();
             var problem = new Problem(bodies, members, bodyOf, start, eqs, drags, drives);
             problem.Run(solution);
             if (options.Analyze)
@@ -204,7 +290,7 @@ public static class AssemblySolver
     {
         ArgumentNullException.ThrowIfNull(mate);
         string kind = KindName(mate.Kind);
-        string name = mate.Name.Length > 0 ? mate.Name : $"{kind} {mate.Id}";
+        string name = mate.Name is { Length: > 0 } ? mate.Name : $"{kind} {mate.Id}";
         return mate.B is null ? $"{name} ({mate.A.PartId})" : $"{name} ({mate.A.PartId}–{mate.B.PartId})";
     }
 
@@ -268,6 +354,10 @@ public static class AssemblySolver
         public static Eqs Create(Mate m, MechanicsModel model, MechPart partA)
         {
             var vars = StrengthChecks.Variables(model, partA);
+            // Las variables del montaje (§4.4: holguras…) también, sin pisar T ni Kerf de la instancia (D-018).
+            var globals = Cad.VariableTable.Evaluate(model.Variables.Where(v => !Cad.PartRegenerator.Reserved.Contains(v.Name)).Select(v => (v.Name, v.Expr, (string?)v.Unit)),
+                n => n == "kerf" ? new Cad.Quantity(model.Kerf, 1) : null);
+            foreach (var (name, q) in globals.Values) vars.TryAdd(name, q.Value);
             double Eval(Expr? e, double fallback) => e is { } x ? x.Eval(vars) : fallback;
             bool angle = m.Kind is MateKind.Angle or MateKind.AngleLimit;
             double k = angle ? Math.PI / 180 : 1;
@@ -379,8 +469,10 @@ public static class AssemblySolver
                 case MateKind.Tangent:
                     if (ka == MateGeometry.Plane)
                     {
+                        // El radio es el del eje, que tras darle la vuelta puede venir en A.
+                        var axisRef = swap ? m.A : m.B;
                         rows.Add(Vec.Dot(db, da) * length);
-                        rows.Add(Vec.Dot(Vec.Sub(ob, oa), da) - sign * m.B.Radius);
+                        rows.Add(Vec.Dot(Vec.Sub(ob, oa), da) - sign * axisRef.Radius);
                     }
                     else
                     {
@@ -493,6 +585,7 @@ public static class AssemblySolver
         private readonly Rigid[] _base;
         private readonly Point3d[] _center;
         private readonly double _length;
+        private readonly bool[] _translateOnly;
 
         public Problem(List<string> bodies, Dictionary<string, List<string>> members, Dictionary<string, string> bodyOf, Dictionary<string, Rigid> start,
             List<Eqs> eqs, List<AssemblyDrag> drags, List<AssemblyDrive> drives)
@@ -503,7 +596,13 @@ public static class AssemblySolver
             // El centro de cada cuerpo (la media de los orígenes de sus piezas) y la longitud que pesa los residuos de dirección.
             _center = [.. bodies.Select(b => Mean(members[b].Select(p => start[p].T)))];
             var all = Mean(_center);
-            _length = Math.Max(10, _center.Concat(eqs.SelectMany(e => e.Mate.Parts).Select(p => start[p].T)).Max(c => Vec.Distance(c, all)));
+            // Con los puntos agarrados: si no, girar mueve el punto más que trasladar y el arrastre prefiere girar.
+            var grabs = drags.Select(d => start[d.PartId].Apply(d.Local));
+            _length = Math.Max(10, _center.Concat(eqs.SelectMany(e => e.Mate.Parts).Select(p => start[p].T)).Concat(grabs).Max(c => Vec.Distance(c, all)));
+            // Un cuerpo sin relaciones se arrastra como en SolidWorks: se traslada, no gira.
+            var related = eqs.SelectMany(e => e.Mate.Parts).Select(p => bodyOf[p]).ToHashSet(StringComparer.Ordinal);
+            related.UnionWith(drives.Select(d => bodyOf[d.Axis.PartId]));
+            _translateOnly = [.. bodies.Select(b => !related.Contains(b))];
             foreach (var e in eqs.Where(e => e.Mate.Kind == MateKind.Lock)) e.Lock = start[e.Mate.B!.PartId].Then(start[e.Mate.A.PartId].Inverse());
         }
 
@@ -521,7 +620,7 @@ public static class AssemblySolver
         private Rigid Delta(int i, ReadOnlySpan<double> x)
         {
             var b = _base[i];
-            var omega = new Point3d(x[i * 6] / _length, x[i * 6 + 1] / _length, x[i * 6 + 2] / _length);
+            var omega = _translateOnly[i] ? default : new Point3d(x[i * 6] / _length, x[i * 6 + 1] / _length, x[i * 6 + 2] / _length);
             return b.Then(Rigid.Rotation(omega, b.Apply(_center[i]))).Then(Rigid.Translation(new Point3d(x[i * 6 + 3], x[i * 6 + 4], x[i * 6 + 5])));
         }
 
@@ -538,56 +637,99 @@ public static class AssemblySolver
 
         private Rigid StartOf(string part) => _start[part];
 
-        private double[] Residual(double[] x, bool hard, bool soft, bool limits, List<Eqs>? only = null)
+        /// <summary>Las filas de una relación, un motor o un arrastre: dónde van y qué cuerpos libres tocan (el jacobiano solo rehace los del cuerpo que se mueve).</summary>
+        private readonly record struct Block(int Offset, int Count, int[] Bodies, Action<Func<string, Rigid>, List<double>> Write);
+
+        private List<Block> Blocks(bool hard, bool soft, bool limits, List<Eqs>? only = null)
         {
-            var world = World(x);
+            var blocks = new List<Block>();
+            var world = World(new double[N]);
             var rows = new List<double>();
+            void Add(IEnumerable<string> parts, Action<Func<string, Rigid>, List<double>> write)
+            {
+                int offset = rows.Count;
+                write(world, rows);
+                int[] bodies = [.. parts.Select(p => _index.TryGetValue(_bodyOf[p], out int i) ? i : -1).Where(i => i >= 0).Distinct()];
+                blocks.Add(new Block(offset, rows.Count - offset, bodies, write));
+            }
             foreach (var e in only ?? _eqs)
             {
                 if (e.Mate.IsLimit && !limits) continue;
-                if (hard || e.Mate.IsLimit) e.Rows(world, StartOf, _length, rows);
+                if (hard || e.Mate.IsLimit) Add(e.Mate.Parts, (w, r) => e.Rows(w, StartOf, _length, r));
             }
             if (hard)
                 foreach (var d in _drives)
-                {
-                    var w = world(d.Axis.PartId);
-                    var w0 = _start[d.Axis.PartId];
-                    if (d.Linear)
+                    Add([d.Axis.PartId], (world, rows) =>
                     {
-                        var dir = Vec.Normalize(w0.Rotate(d.Axis.Direction));
-                        rows.Add(Vec.Dot(Vec.Sub(w.Apply(d.Axis.Origin), w0.Apply(d.Axis.Origin)), dir) - d.Delta);
-                    }
-                    else rows.Add(Wrap(Turn(d.Axis, w0, w) - d.Delta) * _length);
-                }
+                        var w = world(d.Axis.PartId);
+                        var w0 = _start[d.Axis.PartId];
+                        if (d.Linear)
+                        {
+                            var dir = Vec.Normalize(w0.Rotate(d.Axis.Direction));
+                            rows.Add(Vec.Dot(Vec.Sub(w.Apply(d.Axis.Origin), w0.Apply(d.Axis.Origin)), dir) - d.Delta);
+                        }
+                        else rows.Add(Wrap(Turn(d.Axis, w0, w) - d.Delta) * _length);
+                    });
             if (soft)
                 foreach (var d in _drags)
-                {
-                    var p = world(d.PartId).Apply(d.Local);
-                    rows.Add(p.X - d.Target.X);
-                    rows.Add(p.Y - d.Target.Y);
-                    rows.Add(p.Z - d.Target.Z);
-                }
+                    Add([d.PartId], (world, rows) =>
+                    {
+                        var p = world(d.PartId).Apply(d.Local);
+                        rows.Add(p.X - d.Target.X);
+                        rows.Add(p.Y - d.Target.Y);
+                        rows.Add(p.Z - d.Target.Z);
+                    });
+            return blocks;
+        }
+
+        private double[] Eval(List<Block> blocks, double[] x)
+        {
+            var world = World(x);
+            var rows = new List<double>();
+            foreach (var b in blocks) b.Write(world, rows);
             return [.. rows];
         }
+
+        private double[] Residual(double[] x, bool hard, bool soft, bool limits, List<Eqs>? only = null) => Eval(Blocks(hard, soft, limits, only), x);
 
         private static double Max(double[] r) => r.Length == 0 ? 0 : r.Max(Math.Abs);
 
         private static double Cost(double[] r) => r.Sum(v => v * v);
 
-        /// <summary>Jacobiano por diferencias centrales (filas × N).</summary>
-        private double[,] Jacobian(double[] x, Func<double[], double[]> f, int rows)
+        /// <summary>
+        /// Jacobiano por diferencias centrales (filas × N), por bloques: mover una incógnita del cuerpo i solo cambia las filas de lo que
+        /// toca i, así que solo esas se recalculan (en una cadena de 10 cuerpos, unas 2 relaciones de 21 por columna).
+        /// </summary>
+        private double[,] Jacobian(double[] x, List<Block> blocks, int rows)
         {
             const double h = 1e-6;
             var j = new double[rows, N];
-            for (int c = 0; c < N; c++)
+            var plus = new List<double>();
+            var minus = new List<double>();
+            for (int body = 0; body < _bodies.Count; body++)
             {
-                double keep = x[c];
-                x[c] = keep + h;
-                var plus = f(x);
-                x[c] = keep - h;
-                var minus = f(x);
-                x[c] = keep;
-                for (int r = 0; r < rows; r++) j[r, c] = (plus[r] - minus[r]) / (2 * h);
+                var mine = blocks.Where(b => b.Bodies.Contains(body)).ToList();
+                if (mine.Count == 0) continue;
+                for (int k = 0; k < 6; k++)
+                {
+                    int c = body * 6 + k;
+                    double keep = x[c];
+                    x[c] = keep + h;
+                    plus.Clear();
+                    var up = World(x);
+                    foreach (var b in mine) b.Write(up, plus);
+                    x[c] = keep - h;
+                    minus.Clear();
+                    var down = World(x);
+                    foreach (var b in mine) b.Write(down, minus);
+                    x[c] = keep;
+                    int at = 0;
+                    foreach (var b in mine)
+                    {
+                        for (int r = 0; r < b.Count; r++) j[b.Offset + r, c] = (plus[at + r] - minus[at + r]) / (2 * h);
+                        at += b.Count;
+                    }
+                }
             }
             return j;
         }
@@ -595,8 +737,8 @@ public static class AssemblySolver
         public void Run(AssemblySolution solution)
         {
             int iterations = 0;
-            if (_drags.Count > 0) Minimize(x => Residual(x, hard: true, soft: true, limits: true), ref iterations, project: false);
-            Converged = Minimize(x => Residual(x, hard: true, soft: false, limits: true), ref iterations, project: true);
+            if (_drags.Count > 0) Minimize(Blocks(hard: true, soft: true, limits: true), ref iterations, project: false);
+            Converged = Minimize(Blocks(hard: true, soft: false, limits: true), ref iterations, project: true);
             solution.Iterations += iterations;
             solution.Residual = Math.Max(solution.Residual, Max(Residual(new double[N], hard: true, soft: false, limits: true)));
             if (!Converged) solution.Converged = false;
@@ -615,8 +757,9 @@ public static class AssemblySolver
         }
 
         /// <summary>Levenberg–Marquardt desde la base; al aceptar un paso se suma a la base. true si los residuos bajan de la tolerancia.</summary>
-        private bool Minimize(Func<double[], double[]> f, ref int iterations, bool project)
+        private bool Minimize(List<Block> blocks, ref int iterations, bool project)
         {
+            double[] f(double[] v) => Eval(blocks, v);
             var x = new double[N];
             var r = f(x);
             if (r.Length == 0 || Max(r) < Tolerance) return true;
@@ -624,7 +767,7 @@ public static class AssemblySolver
             for (int it = 0; it < MaxIterations; it++)
             {
                 iterations++;
-                var j = Jacobian(x, f, r.Length);
+                var j = Jacobian(x, blocks, r.Length);
                 var (a, g) = Normal(j, r);
                 bool accepted = false;
                 for (int tries = 0; tries < 12 && !accepted; tries++)
@@ -704,10 +847,11 @@ public static class AssemblySolver
         {
             var hard = _eqs.Where(e => !e.Mate.IsLimit).ToList();
             var x = new double[N];
-            double[] F(double[] v) => Residual(v, hard: true, soft: false, limits: false, only: hard).AsSpan(0, Rows(hard)).ToArray();
-            int rows = Rows(hard);
-            var j = rows == 0 ? new double[0, N] : Jacobian(x, F, rows);
-            var parts = model.Parts.ToDictionary(p => p.Id, StringComparer.Ordinal);
+            // Solo las relaciones (un bloque por relación, en orden): sin los motores.
+            var blocks = Blocks(hard: true, soft: false, limits: false, only: hard).Take(hard.Count).ToList();
+            int rows = blocks.Sum(b => b.Count);
+            var j = rows == 0 ? new double[0, N] : Jacobian(x, blocks, rows);
+            var parts = model.Parts.DistinctBy(p => p.Id).ToDictionary(p => p.Id, StringComparer.Ordinal);
             // El conjunto: incógnitas menos rango (un engranaje acopla dos giros: cada rueda sola queda fija, el par conserva 1).
             solution.Degrees += N - Rank(j);
             for (int i = 0; i < _bodies.Count; i++)
@@ -718,14 +862,6 @@ public static class AssemblySolver
                 int degrees = 6 - rank;
                 solution.Bodies.Add(new BodyFreedom(_bodies[i], BodyName(_bodies[i], parts), _members[_bodies[i]], degrees, false, Describe(block, degrees)));
             }
-        }
-
-        private int Rows(List<Eqs> eqs)
-        {
-            var rows = new List<double>();
-            var world = World(new double[N]);
-            foreach (var e in eqs) e.Rows(world, StartOf, _length, rows);
-            return rows.Count;
         }
 
         /// <summary>«1 (gira en Y)»: los movimientos libres del cuerpo, del espacio nulo de su bloque del jacobiano.</summary>
@@ -787,7 +923,7 @@ public static class AssemblySolver
                     var rest = _eqs.Where(o => !ReferenceEquals(o, e)).ToList();
                     var trial = new Problem(_bodies, _members, _bodyOf, _start, rest, [], _drives);
                     int it = 0;
-                    if (trial.Minimize(x => trial.Residual(x, hard: true, soft: false, limits: true), ref it, project: true)) culprits.Add(e);
+                    if (trial.Minimize(trial.Blocks(hard: true, soft: false, limits: true), ref it, project: true)) culprits.Add(e);
                 }
             }
             string names = culprits.Count == 0 ? "las relaciones de " + string.Join(", ", _bodies.Select(b => b[2..])) : string.Join(" y ", culprits.Select(c => Label(c.Mate)));
@@ -844,7 +980,7 @@ public static class AssemblySolver
         return rank;
     }
 
-    /// <summary>Base del espacio nulo de un bloque de 6 columnas (vectores propios de JᵀJ con valor propio casi nulo, por Jacobi).</summary>
+    /// <summary>Base del espacio nulo de un bloque de 6 columnas (vectores propios de JᵀJ con valor propio casi nulo).</summary>
     internal static List<double[]> NullSpace(double[,] j)
     {
         int m = j.GetLength(0), n = j.GetLength(1);
@@ -852,6 +988,19 @@ public static class AssemblySolver
         for (int c = 0; c < n; c++)
             for (int d = 0; d < n; d++)
                 for (int k = 0; k < m; k++) a[c, d] += j[k, c] * j[k, d];
+        var (values, v) = Eigen(a);
+        double top = values.Max(Math.Abs);
+        var basis = new List<double[]>();
+        for (int i = 0; i < n; i++)
+            if (Math.Abs(values[i]) <= 1e-9 * Math.Max(top, 1e-300)) basis.Add([.. Enumerable.Range(0, n).Select(k => v[k, i])]);
+        return basis;
+    }
+
+    /// <summary>Valores y vectores propios (en columnas) de una matriz simétrica, por rotaciones de Jacobi.</summary>
+    internal static (double[] Values, double[,] Vectors) Eigen(double[,] matrix)
+    {
+        int n = matrix.GetLength(0);
+        var a = (double[,])matrix.Clone();
         var v = new double[n, n];
         for (int i = 0; i < n; i++) v[i, i] = 1;
         for (int sweep = 0; sweep < 60; sweep++)
@@ -887,10 +1036,6 @@ public static class AssemblySolver
                     }
                 }
         }
-        double top = Enumerable.Range(0, n).Max(i => Math.Abs(a[i, i]));
-        var basis = new List<double[]>();
-        for (int i = 0; i < n; i++)
-            if (Math.Abs(a[i, i]) <= 1e-9 * Math.Max(top, 1e-300)) basis.Add([.. Enumerable.Range(0, n).Select(k => v[k, i])]);
-        return basis;
+        return ([.. Enumerable.Range(0, n).Select(i => a[i, i])], v);
     }
 }

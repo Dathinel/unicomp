@@ -82,7 +82,7 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
     {
         InitializeComponent();
         Viewport.Loaded += (_, _) => StartRendering();
-        Viewport.SizeChanged += (_, _) => _dirty = true;
+        Viewport.SizeChanged += (_, _) => OnViewportSizeChanged();
         Viewport.CompositionScaleChanged += (_, _) => _dirty = true;
         Unloaded += (_, _) => HideHover();
     }
@@ -892,7 +892,45 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
     }
 
     /// <summary>Encuadra las cajas con el mismo ajuste que las capturas, sin cambiar el giro ni la elevación.</summary>
-    public void Fit(IReadOnlyList<Aabb> boxes) => CaptureCamera.Fit(Camera, boxes, (float)(Math.Max(1, Viewport.ActualWidth) / Math.Max(1, Viewport.ActualHeight)));
+    public void Fit(IReadOnlyList<Aabb> boxes)
+    {
+        _keepFit = null;
+        FitNow(boxes);
+    }
+
+    private void FitNow(IReadOnlyList<Aabb> boxes) => CaptureCamera.Fit(Camera, boxes, (float)(Math.Max(1, Viewport.ActualWidth) / Math.Max(1, Viewport.ActualHeight)));
+
+    // Lo encuadrado con FitAndKeep: se vuelve a encuadrar si el lienzo cambia de tamaño hasta que se mueva la cámara a mano.
+    private IReadOnlyList<Aabb>? _keepFit;
+
+    /// <summary>
+    /// Encuadra como <see cref="Fit"/> y lo mantiene encuadrado al cambiar el tamaño del lienzo (al abrir el contexto Pieza el panel
+    /// lo estrecha después del primer encuadre) hasta que se orbite, desplace o acerque.
+    /// </summary>
+    public void FitAndKeep(IReadOnlyList<Aabb> boxes)
+    {
+        _keepFit = boxes;
+        FitNow(boxes);
+        _dirty = true;
+    }
+
+    /// <summary>Las 8 esquinas de la caja (metros) que caen fuera del lienzo (la autoprueba del contexto Pieza exige 0).</summary>
+    internal int CornersOutside(Aabb box)
+    {
+        int outside = 0;
+        for (int i = 0; i < 8; i++)
+        {
+            var s = ScreenPoint(new Vec3((i & 1) == 0 ? box.Min.X : box.Max.X, (i & 2) == 0 ? box.Min.Y : box.Max.Y, (i & 4) == 0 ? box.Min.Z : box.Max.Z));
+            if (s.X < 0 || s.Y < 0 || s.X > Viewport.ActualWidth || s.Y > Viewport.ActualHeight) outside++;
+        }
+        return outside;
+    }
+
+    private void OnViewportSizeChanged()
+    {
+        if (_keepFit is { } keep) FitNow(keep);
+        _dirty = true;
+    }
 
     private int PixelWidth() => (int)Math.Round(Viewport.ActualWidth * Viewport.CompositionScaleX);
 
@@ -913,7 +951,8 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
         PointerPoint point = e.GetCurrentPoint(Viewport);
         _gestures.Press(Screen(point.Position));
         Viewport.CapturePointer(e.Pointer);
-        if (point.Properties.IsLeftButtonPressed && !ShowingMechanics) Session?.PressAt(RayAt(point.Position), Screen(point.Position));
+        if (ShowingMechanics) PressMechanics(point, e);
+        else if (point.Properties.IsLeftButtonPressed) Session?.PressAt(RayAt(point.Position), Screen(point.Position));
     }
 
     private void OnPointerMoved(object sender, PointerRoutedEventArgs e)
@@ -923,16 +962,23 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
         _pointerPosition = !point.Properties.IsLeftButtonPressed && !point.Properties.IsRightButtonPressed && !point.Properties.IsMiddleButtonPressed
             && position.X >= 0 && position.Y >= 0 && position.X < Viewport.ActualWidth && position.Y < Viewport.ActualHeight ? position : null;
         var (gesture, dx, dy) = _gestures.Move(Screen(position), point.Properties.IsLeftButtonPressed, point.Properties.IsRightButtonPressed, point.Properties.IsMiddleButtonPressed);
+        if (ShowingMechanics && point.Properties.IsLeftButtonPressed && MoveMechanics(position))
+        {
+            _dirty = true;
+            return;
+        }
+        if (ShowingMechanics && !point.Properties.IsLeftButtonPressed && !point.Properties.IsRightButtonPressed && !point.Properties.IsMiddleButtonPressed) HoverMechanics(_pointerPosition);
         if (point.Properties.IsLeftButtonPressed)
         {
             // Pulsar sobre una pieza clavada y arrastrar la mueve (la sesión decide al superar el umbral); en el vacío, orbita.
             if (!ShowingMechanics && Session is { } s && s.MoveTo(RayAt(position), Screen(position))) _dirty = true;
-            else if (gesture == CameraGesture.Orbit) { Camera.Orbit(-dx * 0.01f, dy * 0.01f); _dirty = true; _services?.Shell.ShowHint(OnboardingGuide.FirstOrbit); }
+            else if (gesture == CameraGesture.Orbit) { Camera.Orbit(-dx * 0.01f, dy * 0.01f); _keepFit = null; _dirty = true; _services?.Shell.ShowHint(OnboardingGuide.FirstOrbit); }
         }
         else if (gesture == CameraGesture.Pan)
         {
             float height = (float)Math.Max(1, Viewport.ActualHeight);
             Camera.Pan(dx / height, dy / height);
+            _keepFit = null;
             _dirty = true;
         }
         else if (!ShowingMechanics && Session is { } session && session.MoveCursor(RayAt(position)))
@@ -1005,6 +1051,7 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
     private void OnPointerExited(object sender, PointerRoutedEventArgs e)
     {
         HideHover();
+        if (ShowingMechanics) HoverMechanics(null);
         _shownHole = null;
         _services?.Shell.ShowHole("");
         Viewport.SetCursor(null);
@@ -1019,8 +1066,7 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
         PointerPoint point = e.GetCurrentPoint(Viewport);
         if (ShowingMechanics)
         {
-            // En la mecánica arrastrar orbita; un clic izquierdo sin arrastre es elegir (caras, aristas y vértices en el contexto Pieza).
-            if (!dragged && point.Properties.PointerUpdateKind == PointerUpdateKind.LeftButtonReleased) MechanicsClicked?.Invoke(RayAt(point.Position));
+            ReleaseMechanicsAt(point.Position, dragged, point.Properties.PointerUpdateKind == PointerUpdateKind.LeftButtonReleased, e.KeyModifiers.HasFlag(Windows.System.VirtualKeyModifiers.Control));
             return;
         }
         if (Session is not { } session)
@@ -1067,6 +1113,7 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
     private void OnPointerCaptureLost(object sender, PointerRoutedEventArgs e)
     {
         HideHover();
+        if (ShowingMechanics) ReleaseMechanics(e.GetCurrentPoint(Viewport).Position, _gestures.Dragged);
         if (!_gestures.Cancel())
         {
             return;
@@ -1104,6 +1151,7 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
 
         // Hacia el punto de la superficie bajo el ratón; mirando al cielo, hacia el centro.
         if (ray.HitPlaneY(0) is { } t) Camera.ZoomAt(steps, ray.At(t)); else Camera.Zoom(steps);
+        _keepFit = null;
         _dirty = true;
     }
 

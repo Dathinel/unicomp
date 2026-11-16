@@ -29,13 +29,13 @@
    ]},
   {"standard": "DIN 933", "equivalent": "ISO 4017", "head": "Hex", "materialId": "acero-8.8", "confidence": "dato",
    "source": "https://fasten.it/en/Norms/Norm/DIN%20933",
-   "note": "key = entrecaras s; headHeight = k nominal (centro del rango mín–máx). Largos de serie de la tabla de la norma (M8 incluye 60).",
+   "note": "key = entrecaras s; headHeight = k nominal (centro del rango mín–máx). Largos de serie de la tabla de la norma (M8 incluye 60; 70 y 80 de ISO 4017, el tornillo largo de la prueba de interferencias).",
    "sizes": [
     {"size": "M3", "headHeight": 2, "key": 5.5, "lengths": [6, 8, 10, 12, 16, 20, 25, 30]},
     {"size": "M4", "headHeight": 2.8, "key": 7, "lengths": [8, 10, 12, 16, 20, 25, 30, 35, 40]},
     {"size": "M5", "headHeight": 3.5, "key": 8, "lengths": [10, 12, 16, 20, 25, 30, 35, 40, 50]},
     {"size": "M6", "headHeight": 4, "key": 10, "lengths": [10, 12, 16, 20, 25, 30, 35, 40, 50, 60]},
-    {"size": "M8", "headHeight": 5.3, "key": 13, "lengths": [10, 12, 14, 16, 20, 25, 30, 40, 50, 60]}
+    {"size": "M8", "headHeight": 5.3, "key": 13, "lengths": [10, 12, 14, 16, 20, 25, 30, 40, 50, 60, 70, 80]}
    ]},
   {"standard": "DIN 7985", "equivalent": "ISO 7045", "head": "Pan", "materialId": "acero-4.8", "confidence": "dato",
    "source": "https://fasten.it/en/Norms/Norm/DIN%207985",

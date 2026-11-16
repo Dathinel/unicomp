@@ -145,7 +145,7 @@ public class AssemblySolverTests
         Assert.Throws<System.Text.Json.JsonException>(() => AssemblyJson.Read(json.Replace("\"mates\": [", "\"mates\": [null,", StringComparison.Ordinal)));
     }
 
-    /// <summary>§8.5: resolver 20 relaciones al arrastrar una pieza, en menos de 10 ms (la cifra va a experimentos.md; aquí con holgura por la carga).</summary>
+    /// <summary>§8.5: resolver 20 relaciones al arrastrar una pieza converge y no se dispara (holgura por la carga); la cifra de 10 ms la mide <c>AssemblyReviewTests.Twenty_mates_drag_median_is_under_10_ms_in_release</c>.</summary>
     [Fact]
     public void Twenty_mates_drag_fast()
     {

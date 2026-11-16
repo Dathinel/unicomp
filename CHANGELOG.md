@@ -4,6 +4,18 @@
 
 Una entrada por tarea: qué cambia para quien usa la app y la evidencia. El detalle de clases está en el historial de git y el diseño en `docs/diseno.md`.
 
+### CAD, ronda C4: ensamblajes (15-nov, rama `cad/c4-ensamblajes`)
+
+- Relaciones de ensamblaje en la pestaña Mecánica: coincidente, paralela, perpendicular, tangente, concéntrica, distancia, ángulo, fija y bloqueo; engranaje, piñón y cremallera, tornillo y leva; límites de distancia y de ángulo. Se eligen con J y dos clics en el 3D o las proponen las uniones de fabricación; el panel dice los grados de libertad de cada cuerpo («Rotor: 1 (gira en Y)») y nombra las relaciones que se contradicen (`AssemblySolverTests`, `MechanicalMatesTests`: concéntrica más coincidente deja 1 grado; la razón de un engranaje, 2πr de una cremallera y el paso de un tornillo, exactos en 360°).
+- Arrastrar una pieza libre la mueve con sus relaciones (un paso de deshacer al soltar); el vacío sigue orbitando.
+- Estudio de movimiento con motores de giro o de avance; el de la estación toma la velocidad del KY-024 del circuito: a 150 km/h los imanes pasan sobre el 49E a 113,68 Hz, lo mismo que pulsa DO en la simulación (`StationAssemblyTests`), con gráfica, reproducción y el primer paso que choca.
+- Interferencias y holguras (I): Manifold sobre la teselación y OCCT exacto entre piezas modeladas; lo que choca bloquea Fabricar. La estación no choca; un M8 × 80 atraviesa la cúpula del difusor (`InterferenceTests`). Encontró y se corrigieron en la estación el techo 2 metido 3 mm en los muros, los pinchos del rotor cruzando el tornillo y los platos sin los agujeros de los pinchos.
+- Vista explosionada con pasos automáticos por las uniones, deslizador y animación (Ctrl+Mayús+E); `ExplodedView` es la API del plano de conjunto (M3.6).
+- Búfer de identificadores de cara: la cara bajo el ratón se resalta y Mayús+arrastre elige por caja (ventana o cruce), en Mecánica y en el contexto Pieza.
+- El 3D del contexto Pieza encuadra con el ancho del lienzo: ya no corta la caja.
+- Autoprueba con la línea `ensamblaje:` y las capturas `autoprueba-ensamblaje.png` y `autoprueba-ensamblaje-3d.png`.
+- Tras la revisión (16-nov): un clic sobre una pieza que se puede mover la elige (el arrastre empieza al pasar el umbral); una pieza libre se traslada al arrastrarla; la tangente eje–plano respeta el radio en los dos órdenes; las relaciones siguen a su cara al cambiar la pieza (D-001) y se ponen en rojo si la cara desaparece; editor de relaciones (valor, límites, leva, invertir, suprimir), de estudios (motor en el 3D, rpm o sensor, duración, pasos) y de pasos del explosionado; Fabricar comprueba las interferencias si no se hizo (D-015) y compara también las copias de una pieza; la caja del contexto Pieza es un solo paso de deshacer y elige aristas y vértices por su sitio en pantalla; un archivo con nulos en el ensamblaje se rechaza al abrir (`AssemblyReviewTests`, autoprueba «ensamblaje»).
+
 ### Unión de C2 y M2 (15-nov, rama `union/c2-m2`)
 
 - Las dos rondas en un solo formato: `montaje.json` v4 con la impresora de M2 y las piezas modeladas de C2; el `.unicomp` lleva las mallas importadas y la caché del CAD, y el autoguardado en segundo plano escribe las dos.

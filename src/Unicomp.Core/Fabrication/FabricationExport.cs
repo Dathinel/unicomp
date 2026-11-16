@@ -53,15 +53,26 @@ public sealed class FabricationExport(MechanicsModel model, MaterialLibrary mate
     /// </summary>
     public Func<MechPart, Cad.PartResult?>? Modeled { get; init; }
 
-    public List<CheckResult> Checks() => new StrengthChecks(model, materials, commercials).Run();
+    /// <summary>
+    /// La última comprobación de interferencias de este mismo montaje (C4.4), o null si no se hizo o cambió algo. Con más de una
+    /// pieza, <see cref="Write"/> no exporta sin ella (D-015: nada sale sin comprobar, sin forma de saltarlo); la pestaña la hace antes.
+    /// </summary>
+    public InterferenceReport? Interference { get; init; }
+
+    /// <summary>Las de nivel 1 y las del ensamblaje: relaciones que no se cumplen y choques.</summary>
+    public List<CheckResult> Checks() =>
+        [.. new StrengthChecks(model, materials, commercials).Run(), .. Mechanics.AssemblyChecks.From(model, model.Mates.Count > 0 ? AssemblySolver.Solve(model) : null, Interference)];
 
     /// <summary>
     /// Las razones que impiden exportar: comprobaciones en rojo (las de <paramref name="checks"/> si ya se corrieron), piezas modeladas
-    /// con operaciones en rojo o en ámbar (o sin regenerar) y piezas que no caben en la hoja o en la cama.
+    /// con operaciones en rojo o en ámbar (o sin regenerar), piezas que no caben en la hoja o en la cama y, si no se dan las
+    /// comprobaciones hechas, que falten las interferencias.
     /// </summary>
     public List<string> Blockers(IReadOnlyList<CheckResult>? checks = null)
     {
         var reasons = (checks ?? Checks()).Where(c => c.Blocks).Select(c => c.Summary).ToList();
+        if (checks is null && Interference is null && model.Parts.Count > 1)
+            reasons.Add("Faltan las interferencias de este montaje: Fabricar las comprueba antes de exportar (o pulse I).");
         foreach (var p in model.Parts.Where(p => p.Kind == PartKind.Modeled))
         {
             if (Modeled?.Invoke(p) is not { } r) reasons.Add($"«{p.Name}» aún no está regenerada: espere a que termine.");

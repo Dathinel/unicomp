@@ -36,3 +36,9 @@ float4 PsMain(PsInput input) : SV_Target
     float diffuse = abs(dot(normalize(input.Normal), LightDirection));
     return float4(input.Color.rgb * Tint.rgb * (0.3 + 0.7 * diffuse), 1);
 }
+
+// Búfer de identificadores (C4): el color del vértice lleva la cara (r, g) y el tinte la pieza (b, a); sin luz ni mezcla.
+float4 PsId(PsInput input) : SV_Target
+{
+    return float4(input.Color.rg, Tint.ba);
+}

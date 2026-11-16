@@ -121,6 +121,9 @@ internal sealed partial class MainWindow
         File.WriteAllBytes(Path.Combine(dist, "autoprueba-pieza.png"), await PngImage.EncodeAsync(pixels, w, h));
         var scene = Canvas.ModeledItems();
         Need(scene.Count > 0, "la pieza no llegó a la escena 3D");
+        // El encuadre del contexto Pieza: la caja entera en el lienzo estrecho (con el panel de la pieza abierto).
+        int outside = Canvas.Assembly.CornersOutside(Views.Mechanics.Logic.MechanicsPanel.Bounds(scene));
+        Need(outside == 0, $"la caja de la pieza no cabe en el lienzo: {outside} esquinas fuera ({Canvas.Assembly.ActualWidth:0}×{Canvas.Assembly.ActualHeight:0})");
         var camera = Services.Capture.CaptureCamera.Perspective(Views.Mechanics.Logic.MechanicsPanel.Bounds(scene), 1920f / 1080f, 35, 25);
         byte[] render = Canvas.Assembly.RenderScene(1920, 1080, camera);
         File.WriteAllBytes(Path.Combine(dist, "autoprueba-pieza-3d.png"), await PngImage.EncodeAsync(render, 1920, 1080));

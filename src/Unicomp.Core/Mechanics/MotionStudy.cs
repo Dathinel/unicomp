@@ -9,8 +9,9 @@ public enum MotorKind { Rotary, Linear }
 
 /// <summary>
 /// Motor de un estudio de movimiento (diseno-cad.md §4.6): gira la pieza de Axis a Speed rpm o la lleva a lo largo a Speed mm/s.
-/// Con Sensor (una referencia del Circuit, que solo se lee: D-001), la velocidad sale de los pulsos que simula ese sensor:
-/// rpm = 60 · Hz / PulsesPerTurn (el KY-024 de la estación ve 3 imanes por vuelta); si el sensor no está, se usa Speed.
+/// Con Sensor (una referencia del Circuit, que solo se lee: D-001), la velocidad sale de los Hz del sensor: su estímulo por hzPerUnit,
+/// la misma entrada con la que la simulación hace pulsar su salida (la autoprueba y StationAssemblyTests comprueban que DO simulado
+/// pulsa a esa frecuencia): rpm = 60 · Hz / PulsesPerTurn (el KY-024 de la estación ve 3 imanes por vuelta); si no está, se usa Speed.
 /// </summary>
 public sealed record Motor(string Id, MotorKind Kind, MateRef Axis)
 {
@@ -95,7 +96,7 @@ public static class MotionRunner
 {
     private static readonly CultureInfo Es = SpanishNumbers.Culture;
     // Un paso de resolución no gira más de 30°: las relaciones mecánicas miden giros en (−π, π].
-    private const double MaxTurn = Math.PI / 6;
+    private const double MaxTurn = AssemblySolver.MaxTurn;
 
     /// <summary>Los pasos por segundo (Hz) que simula el sensor <paramref name="reference"/> del circuito: su estímulo por <c>hzPerUnit</c>; null si no es un sensor de pulsos.</summary>
     public static double? SensorHz(Circuit.Circuit circuit, ComponentCatalog catalog, string reference)
@@ -109,10 +110,11 @@ public static class MotionRunner
 
     /// <summary>
     /// Corre el estudio: cada paso parte del anterior; <paramref name="sensorHz"/> da los Hz de un sensor del circuito (la app lee la
-    /// simulación en vivo) y <paramref name="collides"/>, si se da, dice qué choca en un paso (null si nada).
+    /// simulación en vivo) y <paramref name="collides"/>, si se da, dice qué choca en un paso (null si nada) con los marcos del paso y las piezas que se han movido;
+    /// <paramref name="progress"/> recibe cada paso terminado y <paramref name="cancel"/> lo para entre pasos.
     /// </summary>
     public static MotionResult Run(MechanicsModel model, MotionStudy study, Func<string, double?>? sensorHz = null,
-        Func<IReadOnlyDictionary<string, Rigid>, string?>? collides = null, CancellationToken cancel = default)
+        Func<IReadOnlyDictionary<string, Rigid>, IReadOnlySet<string>, string?>? collides = null, IProgress<int>? progress = null, CancellationToken cancel = default)
     {
         ArgumentNullException.ThrowIfNull(model);
         ArgumentNullException.ThrowIfNull(study);
@@ -136,8 +138,20 @@ public static class MotionRunner
             rates.Add((motor, motor.Kind == MotorKind.Rotary ? speed * 2 * Math.PI / 60 : speed));
         }
 
-        var frames = model.Parts.ToDictionary(p => p.Id, p => Rigid.FromPose(p.Pose), StringComparer.Ordinal);
+        var frames = model.Parts.DistinctBy(p => p.Id).ToDictionary(p => p.Id, p => Rigid.FromPose(p.Pose), StringComparer.Ordinal);
+        // Un archivo escrito a mano puede traer un motor o una gráfica sobre una pieza que ya no está: se dice, no se lanza.
+        if (study.Motors.FirstOrDefault(m => !frames.ContainsKey(m.Axis.PartId)) is { } orphan)
+        {
+            result.Converged = false;
+            result.FailedStep = 0;
+            result.Message = $"El motor {orphan.Id} va en la pieza {orphan.Axis.PartId}, que ya no está en el ensamble.";
+            return result;
+        }
+        if (study.Plot is { } p0 && (!frames.ContainsKey(p0.A.PartId) || p0.B is { } pb && !frames.ContainsKey(pb.PartId)))
+            study = study with { Plot = null };
         int steps = Math.Max(1, study.Steps);
+        // La rueda que más gira de un tren gira Δ · razón: los pasos de resolución no pasan de 30° en ninguna.
+        double gain = AssemblySolver.TrainGain(model);
         double dt = study.Duration / steps;
         double turned = 0;
         result.PlotUnit = study.Plot?.Kind switch { PlotKind.Distance => "mm", null => "", _ => "°" };
@@ -145,7 +159,7 @@ public static class MotionRunner
         for (int k = 1; k <= steps; k++)
         {
             cancel.ThrowIfCancellationRequested();
-            int sub = Math.Max(1, rates.Where(r => r.Motor.Kind == MotorKind.Rotary).Select(r => (int)Math.Ceiling(Math.Abs(r.Rate * dt) / MaxTurn)).DefaultIfEmpty(1).Max());
+            int sub = Math.Max(1, rates.Where(r => r.Motor.Kind == MotorKind.Rotary).Select(r => (int)Math.Min(10000, Math.Ceiling(Math.Abs(r.Rate * dt) * gain / MaxTurn))).DefaultIfEmpty(1).Max());
             for (int s = 0; s < sub; s++)
             {
                 var drives = rates.Select(r => new AssemblyDrive(r.Motor.Axis, r.Rate * dt / sub, r.Motor.Kind == MotorKind.Linear)).ToList();
@@ -162,7 +176,8 @@ public static class MotionRunner
                 frames = new Dictionary<string, Rigid>(solved.Frames, StringComparer.Ordinal);
             }
             Record(k);
-            if (result.FirstCollision is null && collides?.Invoke(frames) is { } what)
+            progress?.Report(k);
+            if (result.FirstCollision is null && collides?.Invoke(frames, result.Moving) is { } what)
             {
                 result.FirstCollision = k;
                 result.Collision = what;
@@ -201,7 +216,7 @@ public static class MateProposals
     public static List<Mate> FromJoints(MechanicsModel model)
     {
         ArgumentNullException.ThrowIfNull(model);
-        var parts = model.Parts.ToDictionary(p => p.Id, StringComparer.Ordinal);
+        var parts = model.Parts.DistinctBy(p => p.Id).ToDictionary(p => p.Id, StringComparer.Ordinal);
         var done = model.Mates.Where(m => m.JointId is not null).Select(m => m.JointId!).ToHashSet(StringComparer.Ordinal);
         var mates = new List<Mate>();
         int n = 1;

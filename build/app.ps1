@@ -163,7 +163,8 @@ if ($Autoprueba) {
     Remove-Item -LiteralPath $png, $alfa, $cenital, $fc51, $catalogo, $inicio, $claro, $preferencias, $inspector, $cables, $patas, $sinBanco, $humo, $pieza, $informe, $txt -ErrorAction SilentlyContinue; Remove-Item -LiteralPath $fallos -Recurse -ErrorAction SilentlyContinue
     $p = Start-Process -FilePath $Exe -ArgumentList '--autoprueba' -PassThru
     $null = $p.Handle
-    if (-not $p.WaitForExit(60000)) { $p.Kill(); Mal 'Unicomp no terminó la autoprueba en 60 s.'; exit 1 }
+    # 120 s: con C4 (el estudio de movimiento buscando choques, unos 8 s, y las interferencias de la estación y del organizador) pasa de 60.
+    if (-not $p.WaitForExit(120000)) { $p.Kill(); Mal 'Unicomp no terminó la autoprueba en 120 s.'; exit 1 }
     $p.Refresh()
     if ($p.ExitCode -ne 0 -or (Informe)) {
         Mal "Unicomp terminó con código $($p.ExitCode)."
