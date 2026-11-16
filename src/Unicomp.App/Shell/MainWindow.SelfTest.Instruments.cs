@@ -1,4 +1,5 @@
 using Microsoft.UI.Xaml;
+using Unicomp.App.Services.Micros;
 using Unicomp.App.Services.Settings;
 using Unicomp.App.Theme;
 using Unicomp.App.Views.Bench.Logic;
@@ -18,7 +19,8 @@ namespace Unicomp.App.Shell;
 /// </summary>
 internal sealed partial class MainWindow
 {
-    private const string HallFile = @"D:\cosas uni\Sensores\estacion_meteorologica\simulacion\proteus\hall_20kmh.txt";
+    // La señal del Hall medida en Proteus, fuera de git: junto al sketch de la estación (UNICOMP_ESTACION_FIRMWARE o .entorno\estacion). Sin ella se prueba con una senoidal.
+    private static readonly string HallFile = McuModuleLocator.StationSketch() is { } sketch ? Path.Combine(Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(sketch))!, "hall_20kmh.txt") : "";
 
     private async Task<string> SelfTestInstrumentsAsync(string dist)
     {
