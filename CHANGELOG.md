@@ -4,6 +4,15 @@
 
 Una entrada por tarea: qué cambia para quien usa la app y la evidencia. El detalle de clases está en el historial de git y el diseño en `docs/diseno.md`.
 
+### Micros F1, arreglos de la revisión: determinismo, cuelgues y errores que ya no tumban la app (16-nov, rama `micros/f1`)
+
+- **El micro emulado da siempre la misma traza** con las mismas entradas y la red aislada: el parche 0004 del módulo quita las fuentes de azar y de reloj de pared del fork (el salto de reloj desde otro hilo, el orden de las CPU, `rand()` y el reloj real de la Wi-Fi), y las corridas ya no dependen del tramo que pide el reloj de la App ni de cuántos núcleos tenga el equipo. Con el 3333 reenviado al PC (SLIRP) sigue sin serlo, y se dice.
+- **Un fallo interno no cierra Unicomp.** Un error en la ruta del micro lo deja en rojo con la causa («Error interno del micro U1: …») y el circuito sigue; cualquier otro error del hilo de la simulación la para con un aviso en rojo en vez de cerrar la app.
+- **Un micro colgado se nota y se suelta.** El latido lo da ahora la CPU emulada: si deja de avanzar, la pestaña Micro dice «U1 no responde» al segundo, a los 5 s queda en rojo y el circuito sigue, y el botón nuevo **Cerrarlo** lo cierra antes. Abrir y rearmar un micro ya no dejan la ventana esperando.
+- **Menos basura y más cuidado con lo que manda el módulo:** el eFuse temporal y las copias de la imagen se borran (también los de sesiones que murieron), los avisos repetidos con otra cifra son uno solo y tienen tope, las rutas con coma funcionan y un módulo que contesta con tipos raros o no avanza se trata como fallo suyo.
+- La autoprueba y las pruebas con QEMU leen el sketch de la estación de `UNICOMP_ESTACION_FIRMWARE` o de `.entorno\estacion\estacion_meteo` (ya no hay una ruta personal dentro del exe); sin él se omiten y lo dicen. La carpeta del módulo lleva las licencias de cada DLL, los parches, sus fuentes y la oferta de código fuente.
+- **Evidencia:** 30 corridas de 3 s de la estación con el mismo SHA-256 de M2W (antes, 4 distintos en 22: `docs/evidencia/f1-cuanto/determinismo.txt`); pruebas nuevas con el módulo real (diez corridas con tramos al azar, matar el proceso, sin pull-ups) y con módulos falsos que se cuelgan, cortan sin avanzar o contestan mal. Detalle en «Revisión de F1» de `docs/diseno-micros-fisica.md`.
+
 ### Micros F1: el firmware real de la estación en el ESP32 emulado, de punta a punta (16-nov, rama `micros/f1`)
 
 - **Simular con el firmware de verdad.** Un ESP32 del montaje (NodeMCU-32S o DevKit) tiene ahora programa: la carpeta de su sketch de Arduino («Programa…» en la nueva pestaña **Micro** del banco, o en Simular › Programa del micro…), guardada en el montaje. «Compilar y cargar» (Ctrl+R) lo compila con el `arduino-cli` del Arduino IDE (o el de Preferencias › Micros y física), lo carga en el micro emulado (QEMU en su propio proceso) y simula; Simular (F5) compila antes si el sketch cambió. La compilación se guarda por el contenido del sketch: sin cambios no se repite.

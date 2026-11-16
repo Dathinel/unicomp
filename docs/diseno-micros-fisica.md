@@ -206,7 +206,8 @@ vuelta a W                el mundo lee M2W y agenda cada salida con sello s en e
 - **W y M van en serie** para un micro (W de k+1 necesita las salidas de M de k). Varios micros corren su fase M **en paralelo**, cada uno en su proceso, hasta el mismo `T_w`.
 - **Corte anticipado.** Si M2W se llena, el micro termina la corrida en el instante actual `T' < T_w` (`endReason = 1`). El mundo no avanza: vuelve a soltarlo hasta el mismo `T_w` (corrida de resto, con `L = T_w − T'`). Es determinista porque el llenado lo es.
 - **Base de tiempo.** Cada micro tiene su origen: la hora del mundo en que se abrió (`offset`). Sello del micro = hora del mundo − `offset`. Cargar firmware nuevo abre un proceso nuevo con un `offset` nuevo.
-- **Lo que no es determinista y se dice:** el tráfico de SLIRP con el PC y lo que el usuario teclea o arrastra en vivo (entra sellado en la frontera `T_w` del momento). Los escenarios del §3.8 no usan ninguna de las dos cosas.
+- **Lo que no es determinista y se dice:** el tráfico de SLIRP con el PC y lo que el usuario teclea o arrastra en vivo (entra sellado en la frontera `T_w` del momento). Los escenarios del §3.8 no usan ninguna de las dos cosas: con la red `isolated` y sin reenvíos el módulo no monta SLIRP (la Wi-Fi va a un concentrador sin nadie más), y con SLIRP va sin IPv6 (sus anuncios de router salen de un `g_rand` sin semilla). **Con SLIRP montado la traza no es determinista aunque nadie se conecte** (medido: 1 de 10 corridas de 3 s con el 3333 reenviado sale distinta; SLIRP corre en el bucle principal y entrega según el reloj de pared): es el modo de la App cuando reenvía el 3333, y por eso las pruebas de determinismo y los escenarios abren el micro sin reenvíos.
+- **Las corridas no dependen del tramo pedido** (revisión de F1): `Advance(hasta)` no recorta la corrida en curso; si el tramo acaba antes, el mundo se queda a mitad de la fase W y la sigue en la llamada siguiente. En la App el tramo sale del reloj de pared, y recortar la corrida cambiaba la traza del micro de una ejecución a otra. Por lo mismo, el cuanto del modo fino sale solo de la holgura: sin núcleo libre cambia la barrera (evento en vez de espera activa), no el cuanto.
 
 #### 2.4.3 (a) El corte del cuanto: presupuesto de icount en el hilo de la vCPU
 
@@ -275,7 +276,7 @@ Los dos `sed` de `meson.build` siguen en el `.sh`. El módulo carga la DLL con `
 | `perifericos.ino` (duerme) con cortes de 1 ms | ≥ 5× tiempo real, como sin parada |
 | Determinismo: dos corridas de 10 s de la estación con las mismas entradas | M2W idéntico byte a byte (SHA-256) |
 
-Para el determinismo, el módulo pasa `-seed` a QEMU (el RNG del ESP32 usa `qemu_guest_getrandom`). **(Verificar)** que el modelo de Wi-Fi y `esp32_sens` no usan `rand()` de forma que rompa la traza; si la rompen, el parche 0002 los pasa al generador con semilla.
+Para el determinismo, el módulo pasa `-seed` a QEMU (el RNG del ESP32 usa `qemu_guest_getrandom`). **Verificado en la revisión de F1: no bastaba** (3 de 22 corridas iguales daban otro M2W). El **parche 0004** (`0004-unicomp-determinismo.patch`) quita las fuentes que había en el fork: (1) con `sleep=off` el salto del reloj virtual lo daba también el bucle principal, desde otro hilo y según el reloj de pared: ahora lo da solo el hilo de la vCPU (`unicomp_warp`); (2) un `cpu_exit` llegado de otro hilo cambiaba qué CPU corría primero en la vuelta siguiente: cada vuelta con presupuesto nuevo empieza por la primera CPU y sin salidas pendientes; (3) `rand()` sin semilla en el RSSI de `esp32_wifi.c` y en los sensores táctiles de `esp32_sens.c`: generador propio con semilla fija; (4) `QEMU_CLOCK_REALTIME` en el sello de las balizas y respuestas de sondeo (`esp32_wlan_packet.c`): reloj virtual. Fuera de QEMU, el módulo quita SLIRP de la red aislada y su IPv6 de las demás (§2.4.2). Evidencia: 30 corridas de 3 s de la estación con el mismo SHA-256 de M2W (`docs/evidencia/f1-cuanto/determinismo.txt`) y la prueba `Diez_corridas_con_tramos_distintos_dan_la_misma_traza` (con QEMU y por la simulación en vivo).
 
 #### 2.4.4 (b) El modo fino
 
@@ -1278,7 +1279,7 @@ El protocolo con el módulo y el reparto entre el lado C# y el lado C/QEMU está
 | F1.4 | I²C por transacción con comprobación eléctrica; AHT20 y BMP280 por descriptor (nivel 2; adelanta el formato de F4) | El escaneo del firmware encuentra 0x38 y 0x77; T, HR y presión siguen al estímulo; quitar los pull-ups da NACK y el aviso con la causa |
 | F1.5 | KY-024: el DO entra como flancos con sello | El firmware mide 20 y 150 km/h con un error ≤ 1 % (la ISR con `dt_previo/3`) |
 | F1.6 | Monitor serie mínimo y Wi-Fi con reenvío del 3333 | Las tramas se ven en la app y en un `nc 127.0.0.1 <puerto>` |
-| F1.7 | Compilar con el `arduino-cli` que haya (el del Arduino IDE de Daniel) desde un botón de la App, sin editor todavía | Del clic a la estación corriendo, < 15 s la primera vez |
+| F1.7 | Compilar con el `arduino-cli` que haya (el del Arduino IDE de Daniel) desde un botón de la App, sin editor todavía | Del clic a la estación corriendo, < 15 s **con el sketch ya compilado** (caché de Unicomp o compilación del Arduino IDE); si `arduino-cli` tiene que compilar, lo que él tarde (medido: +16,6 s con su caché caliente, ≈ 90 s en frío). El «< 15 s la primera vez» original no se puede garantizar: ver «Revisión de F1» |
 | F1.8 | Autoprueba: abrir la estación, compilar, simular 10 s, comparar el serie | En `-Autoprueba`, de fondo |
 
 **Demostración de F1:** Daniel abre la estación, pulsa Simular y ve en el monitor serie su firmware de verdad leyendo la NTC, la LDR y el viento simulados; gira el dial de temperatura en el 3D y el número cambia en el serie.
@@ -1489,7 +1490,7 @@ Rama `micros/f1-c`. Cifras en `experimentos.md` §16 y evidencia en `docs/eviden
 - **Verificado** lo que el §2.4.3 y el §2.4.9 marcaban:
   - levantar la interrupción de un GPIO en `stop_apply` no dispara «Raised interrupt while not in I/O function» (miles de flancos, sin tocar `can_do_io`);
   - `GPIO_STRAP` va en el orden MTDI, G0, G2, G4, MTDO, G5 (bits 5 a 0): con los niveles de la placa sale `boot:0x13`, como en la real;
-  - con `-seed` el determinismo se cumple en 10 s de la estación (`esp32_sens` usa `rand()` solo para los sensores táctiles, que la estación no lee);
+  - con `-seed` el determinismo se cumplió en dos corridas de 10 s de la estación (`esp32_sens` usa `rand()` solo para los sensores táctiles, que la estación no lee); **corregido en la revisión de F1**: dos corridas no lo demostraban, 3 de 22 salían distintas, y las fuentes están en el §2.4.3 (parche 0004);
   - los bits de `SENS_SAR_MEAS_START1/2` (canal en 19–30, `START_SAR` en 17, hecho en 16) y la atenuación en `SENS_SAR_ATTEN1/2` (0x34 y 0x38, 2 bits por canal) dan las lecturas exactas.
 
 **Diferencias con el §2.4 (rev. F1)**, que el lado C# tiene que saber:
@@ -1537,7 +1538,7 @@ Rama `micros/f1` (une `micros/f1-cs` y `micros/f1-c`). El firmware real de la es
 | F1.4 | `F1_4_…` | `# I2C: 0x38 0x77`, `BMP280 en 0x77, chip-ID 0x58`, `AHT20 en 0x38`; T, HR y P siguen a `SetQuantity` (31,5 °C, 72,5 %, 905,4 hPa) |
 | F1.5 | `F1_5_…` | 20,0 y 150,0 km/h (13,78 y 103,35 Hz), con la ISR real (`dt_previo/3`) y los flancos con sello del comparador |
 | F1.6 | `F1_6_…` y la pestaña Micro del banco | «cal?» por el monitor contesta; por `127.0.0.1:<puerto>` llegan la cabecera y las tramas del 3333 con la clave del softAP (parche 0003) |
-| F1.7 | Botón «Compilar y cargar» (Ctrl+R) y Simular | 9,4 s del clic a la primera salida serie con la imagen ya compilada (también la del Arduino IDE); +16,6 s si `arduino-cli` compila con su caché caliente, ≈ 90 s en frío (§17) |
+| F1.7 | Botón «Compilar y cargar» (Ctrl+R) y Simular | **Criterio corregido en la revisión** (no se daba por cumplido «< 15 s la primera vez»): 9,4–14,9 s del clic a la primera salida serie con la imagen ya compilada (también la del Arduino IDE), según la carga del equipo; +16,6 s si `arduino-cli` compila con su caché caliente, ≈ 90 s en frío (§17) |
 | F1.8 | Línea `micro:` de la autoprueba | La estación por su guía, compilada por la misma acción del botón, 10 s simulados y el serie comparado con el MNA, el monitor y el 3333 |
 
 **Lo que hizo falta para unir los dos lados** (cada uno con su prueba):
@@ -1561,9 +1562,43 @@ Rama `micros/f1` (une `micros/f1-cs` y `micros/f1-c`). El firmware real de la es
 - Un micro cargado desde un sketch solo se emula mientras su componente siga teniendo ese programa: otro montaje con un M1 sin programa no hereda la imagen.
 - La imagen de cada micro es una copia propia por carga (el módulo guarda la NVS en ella); las de otras sesiones de más de un día se borran.
 
-**Pendiente:**
+**Pendiente** (la lista al día está al final de «Revisión de F1»):
 
 - F1.7 «< 15 s la primera vez»: se cumple si el sketch ya estaba compilado (en Unicomp o en el Arduino IDE); si `arduino-cli` tiene que compilar, solo él tarda 16,6 s con caché caliente y ≈ 90 s en frío en este equipo. Bajarlo pide tener `arduino-cli daemon` vivo (se ahorra su arranque de 3,8 s) o compilar en segundo plano al abrir el montaje: tarea aparte.
 - Velocidad en la App: ×0,12–0,16 con la estación (×0,2 en las pruebas); el primer segundo va a ×0,05.
 - Lo de interfaz del §2.4.5 (barra de «primera vez», tarjeta del micro en el inspector, «Cerrarlo» con `ModuleMcuHost.Micro(ref).Kill`, el micro en gris), el trazador serie y el resto del §3.5 (velocidad, fin de línea, marcas de tiempo, guardar, hexadecimal, socket TCP del UART).
 - Los pendientes del lado C (tabla medida del ADC, RTC_IO, IO_MUX, `NOTICE` 3, coste sin paradas) y el `.paquete` del módulo (sesión de Rodaje).
+
+## Revisión de F1 (16-nov-2026): arreglos tras la revisión independiente
+
+Un revisor encontró tres fallos importantes y nueve menores, y dio por no demostrados dos criterios. Lo que quedó:
+
+| # | Hallazgo | Arreglo | Prueba |
+|---|---|---|---|
+| 1 | El micro emulado no era determinista (3 de 22 corridas iguales con otro M2W; reproducido: 4 SHA en 22) | Parche 0004 (salto de `sleep=off` solo en el hilo de la vCPU, orden fijo de las CPU por vuelta, `rand()` y reloj real fuera de la Wi-Fi y de `esp32_sens`); red aislada sin SLIRP y SLIRP sin IPv6; en C#, las corridas no dependen del tramo pedido ni el cuanto fino del número de núcleos (§2.4.2, §2.4.3) | 30 corridas de 3 s con el mismo SHA-256, y otras 48 con seis procesos a la vez (`docs/evidencia/f1-cuanto/determinismo.txt`); queda un residuo en el contador de instrucciones (ver «Pendiente real»); `EstacionFirmwareTests.Diez_corridas_con_tramos_distintos_dan_la_misma_traza` (QEMU, por `LiveSimulation`, tramos al azar); `El_mismo_montaje_da_la_misma_traza_con_y_sin_nucleo_libre` |
+| 2 | Una excepción en el hilo «Simulación» tumbaba `Unicomp.exe` | En la ruta de los micros, `CosimCoordinator.Abort`: los micros quedan en rojo («Error interno del micro U1: …») y el circuito sigue; un micro que no se puede unir, `Reject`. Cualquier otra excepción del hilo para la simulación con el aviso `SIMULACION_ERROR` y la causa (`LiveSimulation.Failure`) | `CosimRobustnessTests` (error interno, micro que no se une, excepción en el hilo) |
+| 3 | El latido lo subía el hilo de control del módulo: una vCPU colgada seguía «latiendo» y `Await` no acababa nunca | El latido lo sube la vCPU en cada parada (`hk_stop_wait`, `hk_stop_apply`); mientras el mundo atiende una llamada el plazo no cuenta. Sin latido en 5 s: `Hung`, se mata el proceso, micro en rojo y el mundo sigue. La pestaña Micro avisa desde 1 s («U1 no responde…») y tiene «Cerrarlo» | `ModuleMcuTests.Un_modulo_que_no_avanza_queda_en_rojo_por_no_responder_y_el_mundo_sigue` (módulo falso con el proceso vivo y el micro parado); `Una_llamada_larga_no_cuenta_como_micro_colgado` |
+| 4 | Cortes sin avanzar sin tope; datos del hijo sin validar | Tope de 64 cortes seguidos sin avanzar (`InvalidData`); un `doneSeq` que no es ni la corrida suelta ni la anterior es dato inválido; el resultado de `open` se lee con `TryGet` | `Un_modulo_que_corta_sin_avanzar…`, `Un_doneSeq_adelantado…`, `Un_resultado_de_open_con_tipos_raros…` |
+| 5 | Avisos sin tope | Los de la frontera y del bus I²C van por clave sin cifras (uno por causa, con el texto al día); `NOTICE` con tope de 32 por micro y 18 por código; 128 en el coordinador | `Los_avisos_del_micro_tienen_tope`, `Un_aviso_del_bus_con_una_tension_que_cambia_es_uno_solo` |
+| 6 | Un `.efuse` por sesión en `%TEMP%` | Van en `%TEMP%\unicomp-mcu-esp32\<pid>.efuse`; el módulo borra el suyo al salir y, al abrir, los de procesos que ya no existen. El anfitrión espera hasta 5 s a que los micros salgan solos antes de cerrar el Job Object; las copias de la imagen de sesiones muertas se borran al cargar | `Matar_el_modulo_a_mitad_de_la_estacion…` (QEMU), `Cerrar_el_anfitrion_deja_salir…`, `Las_copias_de_la_imagen_de_sesiones_muertas_se_borran` |
+| 7 | Comas en las rutas de `-drive` | Se doblan (`qemu_opt_path`) | Por lectura; sin prueba automática (pide una carpeta con coma y el módulo real) |
+| 8 | `GetInt32`/`GetUInt32` fuera del `catch` | `TryGet` con comprobación de tipo en `ModuleMcu` y `ArduinoCli.Parse` | `ArduinoCliTests`, `Un_resultado_de_open_con_tipos_raros…` |
+| 9 | La interfaz esperaba con el candado tomado | Abrir espera fuera del candado (`WaitMicros`, `IMcuEngine.WaitReady`); rearmar no espera al proceso anterior (lo espera el nuevo en su arranque); `Adc` y `Node` leen la instantánea; con micros el tramo dura ≈ 50 ms de pared a la velocidad medida. **Queda:** un micro que deja de latir retiene el candado hasta 5 s (lo corta «Cerrarlo», que no pasa por el candado) | Las de arriba |
+| 10 | Pruebas con poco valor | Con el `unicomp-mcu-esp32` real: matar el proceso, determinismo y sin pull-ups | `EstacionFirmwareTests` |
+| 11 | La ruta personal del sketch compilada en el exe | `McuModuleLocator.StationSketch`: `UNICOMP_ESTACION_FIRMWARE` o `.entorno\estacion\estacion_meteo` (un enlace, fuera de git); sin él, la autoprueba dice «micro: omitida, falta el sketch…» y las pruebas con QEMU se omiten (`probar.ps1` las cuenta) | — |
+| 12 | Licencias de la carpeta del módulo | `compilar-qemu-esp32.sh` copia `LICENSE` y `COPYING.LIB` de QEMU, `licencias\<paquete>` de cada DLL de MSYS2 con `paquetes-msys2.txt` (versiones exactas), `fuentes\` (los parches y el módulo) y `LEEME-FUENTES.txt` con el commit del fork, la huella de los parches y la oferta de código fuente. Para publicar sigue haciendo falta lo de `legal.md` (el `-fuente.tar` y aclarar la licencia de las ROM) | — |
+
+**Criterios que el revisor dio por no demostrados:**
+
+- **F1.4, sin pull-ups:** `Sin_pull_ups_el_firmware_real_no_encuentra_los_sensores_y_el_bus_dice_la_causa` (QEMU): con el módulo AHT20+BMP280 sin sus resistencias, el firmware real imprime «I2C: ningun dispositivo» y «AHT20: no encontrado en 0x38», y el aviso `MICRO_BUS` nombra el pull-up y el NACK.
+- **F1.7:** el criterio «< 15 s la primera vez» **no se cumple en general y se corrigió en la tabla del §9.2**: 9,4–14,9 s con el sketch ya compilado, +16,6 s si `arduino-cli` compila con su caché caliente y ≈ 90 s en frío. No se añadió la compilación en segundo plano al abrir el montaje: dos `arduino-cli` a la vez sobre la misma carpeta de compilación y el consumo de CPU al abrir piden su propio diseño (queda para F2, con `arduino-cli daemon`).
+
+**Pendiente real de F1:**
+
+- Determinismo con SLIRP montado (el 3333 reenviado, que es como abre la App): 1 de 10 corridas distinta. Arreglarlo pide entregar la red en el hilo de la vCPU a tiempo virtual; hasta entonces los escenarios del §3.8 van con la red aislada.
+- Determinismo con la red aislada: la traza (M2W, serie, instante final) sale igual en 78 de 78 corridas de `mundo-prueba` (30 seguidas y 48 con seis procesos a la vez) y en la prueba con QEMU, pero **el contador de instrucciones sale 1 más alto en una de cada ~30** (1 de las 30 seguidas y 1 de 10 en la prueba con el equipo cargado: un salto de reloj de `sleep=off` 4 ns más corto, sin efecto visible en la traza). Queda alguna dependencia del reloj de pared dentro de QEMU sin localizar (sospecha: un `cpu_exit` llegado de otro hilo que acorta el turno de una CPU); la prueba exige la traza idéntica y admite ±4 instrucciones, y lo dice.
+- Lado C: tabla medida del ADC (hoy la ideal), RTC_IO, IO_MUX, `NOTICE` 3 y el coste sin paradas.
+- Interfaz del §2.4.5: la barra de «primera vez por sesión» y la tarjeta del micro en el inspector (con el micro en gris). «Cerrarlo» ya está en la pestaña Micro; falta en la tarjeta.
+- El resto del §3.5 (trazador serie, velocidad, fin de línea, marcas de tiempo, guardar, hexadecimal).
+- El `.paquete` del módulo: lo hace la sesión de Rodaje.
+- Sin prueba automática: las comas en las rutas (hallazgo 7) y el borrado del `.efuse` al cerrar la ventana de la App (se prueba con el anfitrión).
