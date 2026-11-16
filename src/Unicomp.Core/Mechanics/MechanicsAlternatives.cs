@@ -26,12 +26,15 @@ public sealed record PartChange(string PartId, string? MaterialId = null, double
                 _ => p.Kind == origin.Kind && p.DefinitionId is not null && p.DefinitionId == origin.DefinitionId,
             };
             if (!reached) continue;
+            // Otro perfil de la biblioteca: la sección y el material propios eran los del anterior y mandarían sobre el nuevo.
+            bool otherProfile = p.Kind == PartKind.Stock && DefinitionId is not null && DefinitionId != p.DefinitionId;
             var changed = p with
             {
-                MaterialId = MaterialId ?? p.MaterialId,
+                MaterialId = MaterialId ?? (otherProfile ? null : p.MaterialId),
+                Section = otherProfile ? null : p.Section,
                 NominalThickness = Thickness ?? p.NominalThickness,
                 DefinitionId = DefinitionId ?? p.DefinitionId,
-                Print = Infill is { } f && p.Print is { } pr ? pr with { Infill = f } : p.Print,
+                Print = Infill is { } f && p.Process == Process.Fdm ? (p.Print ?? PrintSettings.Default) with { Infill = f } : p.Print,
             };
             if (changed == p) continue;
             model.Parts[i] = changed;
@@ -120,8 +123,7 @@ public static class MechanicsAlternatives
             case PartKind.Imported or PartKind.Commercial when part.Process == Process.Fdm:
                 foreach (var m in lib.Materials.Where(m => m.Kind == MaterialKind.Printed && m.Id != part.MaterialId))
                     changes.Add(($"Imprimir en {m.Name}", new PartChange(partId, m.Id)));
-                if (part.Print is { } pr)
-                    foreach (double f in new[] { 20.0, 40, 100 }.Where(f => f > pr.Infill))
+                foreach (double f in new[] { 20.0, 40, 100 }.Where(f => f > (part.Print ?? PrintSettings.Default).Infill))
                         changes.Add((string.Create(Es, $"Relleno del {f:0} %"), new PartChange(partId, Infill: f)));
                 break;
             case PartKind.Commercial when part.DefinitionId is { } id:

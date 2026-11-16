@@ -138,10 +138,22 @@ public static partial class CommercialMesh
     {
         ArgumentNullException.ThrowIfNull(profile);
         if (lengthMm <= 0) throw new ArgumentOutOfRangeException(nameof(lengthMm), $"{profile.Id}: el perfil necesita su largo.");
-        var color = profile.MaterialId.StartsWith("pvc", StringComparison.Ordinal) ? Plastic : profile.MaterialId.StartsWith("bambu", StringComparison.Ordinal) ? Bamboo : Steel;
         double inner = profile.Shape == ProfileShape.Tube ? profile.Outer / 2 - profile.Wall : 0;
-        return new Builder(color).Ring(_ => profile.Outer / 2, _ => inner, 0, lengthMm).Mesh();
+        return new Builder(ProfileColor(profile.MaterialId)).Ring(_ => profile.Outer / 2, _ => inner, 0, lengthMm).Mesh();
     }
+
+    /// <summary>Perfil rectangular de b (en x) × h (en z) a lo largo de y, como los redondos; con pared, hueco (una pared de más lo deja macizo).</summary>
+    public static TriangleMesh RectProfile(double b, double h, double wall, double lengthMm, string materialId)
+    {
+        ArgumentNullException.ThrowIfNull(materialId);
+        if (lengthMm <= 0 || b <= 0 || h <= 0) throw new ArgumentOutOfRangeException(nameof(lengthMm), "El perfil rectangular necesita su ancho, su alto y su largo.");
+        double bi = wall > 0 ? Math.Max(0, b / 2 - wall) : 0, hi = wall > 0 ? Math.Max(0, h / 2 - wall) : 0;
+        if (bi <= 0 || hi <= 0) (bi, hi) = (0, 0);
+        return new Builder(ProfileColor(materialId)).Box(b / 2, h / 2, bi, hi, lengthMm).Mesh();
+    }
+
+    private static Vector4 ProfileColor(string materialId) =>
+        materialId.StartsWith("pvc", StringComparison.Ordinal) ? Plastic : materialId.StartsWith("bambu", StringComparison.Ordinal) ? Bamboo : Steel;
 
     /// <summary>Radio del hexágono de entrecaras <paramref name="key"/> en el ángulo a (vértices en 0°, 60°…): con 36 tramos cada esquina cae en un vértice.</summary>
     private static Func<double, double> Hexagon(double key) => a =>
@@ -172,6 +184,25 @@ public static partial class CommercialMesh
                 Quad(o0 + up, o1 + up, h1 + up, h0 + up);
                 Quad(h0 + down, h1 + down, o1 + down, o0 + down);
                 if (hole(a0) > 0) Quad(h1 + down, h0 + down, h0 + up, h1 + up);
+            }
+            return this;
+        }
+
+        /// <summary>Prisma rectangular de semilados x, z entre y = 0 e y1, con un hueco de semilados hx, hz (0 = macizo): esquinas vivas.</summary>
+        public Builder Box(double x, double z, double hx, double hz, double y1)
+        {
+            // En el mismo sentido que Ring (el ángulo crece de +x hacia −z).
+            ReadOnlySpan<(int X, int Z)> corners = [(1, -1), (-1, -1), (-1, 1), (1, 1)];
+            Vec3 up = new(0, (float)y1, 0);
+            for (int i = 0; i < 4; i++)
+            {
+                var (c0, c1) = (corners[i], corners[(i + 1) % 4]);
+                Vec3 o0 = new((float)(c0.X * x), 0, (float)(c0.Z * z)), o1 = new((float)(c1.X * x), 0, (float)(c1.Z * z));
+                Vec3 h0 = new((float)(c0.X * hx), 0, (float)(c0.Z * hz)), h1 = new((float)(c1.X * hx), 0, (float)(c1.Z * hz));
+                Quad(o0, o1, o1 + up, o0 + up);
+                Quad(o0 + up, o1 + up, h1 + up, h0 + up);
+                Quad(h0, h1, o1, o0);
+                if (hx > 0) Quad(h1, h0, h0 + up, h1 + up);
             }
             return this;
         }

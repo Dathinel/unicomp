@@ -209,7 +209,7 @@ public static class ThreeMf
         }
 
         foreach (var c in obj.Element(ns + "components")?.Elements(ns + "component") ?? [])
-            Flatten(zip, files, PartPath(c) ?? path, (string)c.Attribute("objectid")!, Parse((string?)c.Attribute("transform")) * m, soup, depth + 1);
+            Flatten(zip, files, PartPath(c) ?? path, (string?)c.Attribute("objectid") ?? throw new InvalidDataException("Componente del 3MF sin objectid."), Parse((string?)c.Attribute("transform")) * m, soup, depth + 1);
     }
 
     private static float F(XElement e, string name) => float.Parse((string?)e.Attribute(name) ?? "0", NumberStyles.Float, Inv);

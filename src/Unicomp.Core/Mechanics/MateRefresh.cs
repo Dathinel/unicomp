@@ -57,6 +57,7 @@ public static class MateRefresh
         ArgumentNullException.ThrowIfNull(commercials);
         var parts = model.Parts.DistinctBy(p => p.Id).ToDictionary(p => p.Id, StringComparer.Ordinal);
         var faces = new Dictionary<string, List<MeshFace>?>(StringComparer.Ordinal);
+        var failed = new HashSet<string>(StringComparer.Ordinal);
         return r =>
         {
             if (!parts.TryGetValue(r.PartId, out var part)) return null;
@@ -71,10 +72,12 @@ public static class MateRefresh
                 catch (Exception ex) when (ex is KeyNotFoundException or ArgumentException or FormatException)
                 {
                     mesh = null;
+                    failed.Add(part.Id);
                 }
                 faces[part.Id] = list = mesh is null || mesh.Indices.Count == 0 ? null : segment is null ? MeshFaces.Segment(mesh).Faces : segment(mesh);
             }
-            if (list is null) return r;
+            // La pieza sigue pero ya no tiene malla (o está vacía): su cara no está. Si la malla no se pudo hacer (no está en la biblioteca), no se sabe y se deja.
+            if (list is null) return failed.Contains(part.Id) ? r : null;
             return r.MeshFace - 1 < list.Count && MeshFaces.Ref(part.Id, list[r.MeshFace - 1]) is { } fresh ? fresh : null;
         };
     }

@@ -168,14 +168,17 @@ public static class ToleranceText
     {
         if (string.IsNullOrWhiteSpace(tolerance)) return "";
         string t = tolerance.Trim().Replace(',', '.');
-        if (t.StartsWith('±') && double.TryParse(t[1..], NumberStyles.Float, CultureInfo.InvariantCulture, out double sym))
+        if (t.StartsWith('±') && double.TryParse(t[1..], NumberStyles.Float, CultureInfo.InvariantCulture, out double sym) && double.IsFinite(sym))
             return "±" + Num(Math.Abs(sym));
         var parts = t.Split('/');
         if (parts.Length == 2 && double.TryParse(parts[0], NumberStyles.Float, CultureInfo.InvariantCulture, out double up)
-            && double.TryParse(parts[1], NumberStyles.Float, CultureInfo.InvariantCulture, out double lo) && up >= lo)
+            && double.TryParse(parts[1], NumberStyles.Float, CultureInfo.InvariantCulture, out double lo) && double.IsFinite(up) && double.IsFinite(lo) && up >= lo)
             return Signed(up) + "/" + Signed(lo);
         if (Fits.Deviations(t, nominal) is { } d) return $"{t} ({Signed(d.Upper)}/{Signed(d.Lower)})";
-        throw new FormatException($"Tolerancia «{tolerance}»: escriba ±0,1, +0,1/-0,05 o un ajuste ISO 286 como H7 o k6.");
+        // El ajuste completo (agujero/eje), como lo da Fits.Fit: las desviaciones de cada zona.
+        if (parts.Length == 2 && Fits.Deviations(parts[0].Trim(), nominal) is { } hole && Fits.Deviations(parts[1].Trim(), nominal) is { } shaft)
+            return $"{parts[0].Trim()}/{parts[1].Trim()} ({Signed(hole.Upper)}/{Signed(hole.Lower)} / {Signed(shaft.Upper)}/{Signed(shaft.Lower)})";
+        throw new FormatException($"Tolerancia «{tolerance}»: escriba ±0,1, +0,1/-0,05 o un ajuste ISO 286 como H7, k6 o H7/k6.");
     }
 
     public static bool IsValid(string? tolerance, double nominal)

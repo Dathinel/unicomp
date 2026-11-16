@@ -71,6 +71,8 @@ public static class MechanicsMesh
                 return Extrude(d, t, color);
             }
 
+            case PartKind.Stock when part.Section is { Shape: SectionShape.Rect or SectionShape.RectTube } r:
+                return CommercialMesh.RectProfile(r.B, r.H, r.Shape == SectionShape.RectTube ? r.Wall : 0, part.Length, part.MaterialId ?? "");
             case PartKind.Stock when part.Section is { } s:
                 return CommercialMesh.Profile(new StockProfile(part.Id, part.Name, s.Shape == SectionShape.Rod ? ProfileShape.Rod : ProfileShape.Tube, s.D, s.Wall, part.MaterialId ?? ""), part.Length);
             case PartKind.Stock or PartKind.Commercial when part.DefinitionId is { } id:

@@ -56,7 +56,7 @@ public static class PrintBatches
                 double dx = (width - placed.Max(p => p.X + p.W)) / 2, dy = (depth - placed.Max(p => p.Y + p.H)) / 2;
                 string label = g.Key.Item2.Length > 0 ? g.Key.Item2 : g.Key.Item1;
                 if (batches.Any(b => b.Name == $"{Slug(label)}-{n}")) label += " " + g.Key.Item1;
-                batches.Add(new PrintBatch(string.Create(CultureInfo.InvariantCulture, $"{Slug(label)}-{n++}"), g.Key.Item1, g.First().Print!,
+                batches.Add(new PrintBatch(string.Create(CultureInfo.InvariantCulture, $"{Slug(label)}-{n++}"), g.Key.Item1, g.First().Print ?? PrintSettings.Default,
                     [.. placed.Select(p => new BedItem(names[p.Part] + p.Name[p.Part.Length..], p.Part, meshes[p.Part], p.X, p.Y, p.W, p.H, p.Rotated))], dx, dy));
                 var used = placed.Select(p => p.Name).ToHashSet(StringComparer.Ordinal);
                 rects.RemoveAll(r => used.Contains(r.Name));

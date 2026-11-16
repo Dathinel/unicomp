@@ -27,13 +27,15 @@ public readonly record struct Expr
 
     public string Text => _text ?? Constant.ToString("R", CultureInfo.InvariantCulture);
 
-    public static Expr Of(double value) => new(value, null);
+    public static Expr Of(double value) =>
+        double.IsFinite(value) ? new(value, null) : throw new ArgumentOutOfRangeException(nameof(value), value, "Una medida tiene que ser un número finito.");
 
     /// <summary>Lee la expresión; si es un número, queda constante. Lanza <see cref="FormatException"/> con el motivo.</summary>
     public static Expr Parse(string text)
     {
         ArgumentNullException.ThrowIfNull(text);
-        if (double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out double v)) return Of(v);
+        if (double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out double v))
+            return double.IsFinite(v) ? Of(v) : throw new FormatException($"«{text.Trim()}» no es un número finito.");
         _ = new Parser(text, null).Run();
         return new Expr(0, text.Trim());
     }

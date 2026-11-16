@@ -464,7 +464,10 @@ public static class AssemblySolver
                     else rows.Add(Vec.Distance(oa, ob) - Value);
                     break;
                 case MateKind.Angle:
-                    rows.Add((Math.Atan2(Vec.Length(Vec.Cross(da, db)), Vec.Dot(da, db)) - Value) * length);
+                    // En 0° y 180° el ángulo medido (≥ 0) no tiene derivada y la relación quita dos giros, no uno: paralelas con su sentido.
+                    if (Math.Abs(Value) < 1e-9) Add3(Vec.Sub(da, db), length);
+                    else if (Math.Abs(Value - Math.PI) < 1e-9) Add3(Vec.Add(da, db), length);
+                    else rows.Add((Math.Atan2(Vec.Length(Vec.Cross(da, db)), Vec.Dot(da, db)) - Value) * length);
                     break;
                 case MateKind.Tangent:
                     if (ka == MateGeometry.Plane)

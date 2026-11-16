@@ -201,7 +201,9 @@ public static class MotionRunner
         var (ob, db) = AssemblySolver.Eqs.Geometry(plot.B, wb);
         if (plot.Kind == PlotKind.Angle) return Math.Atan2(Vec.Length(Vec.Cross(da, db)), Vec.Dot(da, db)) * 180 / Math.PI;
         if (plot.A.Kind == MateGeometry.Plane) return Vec.Dot(Vec.Sub(ob, oa), da);
+        if (plot.B.Kind == MateGeometry.Plane) return Vec.Dot(Vec.Sub(oa, ob), db);
         if (plot.A.Kind == MateGeometry.Axis) return Vec.Length(Vec.Cross(Vec.Sub(ob, oa), da));
+        if (plot.B.Kind == MateGeometry.Axis) return Vec.Length(Vec.Cross(Vec.Sub(oa, ob), db));
         return Vec.Distance(oa, ob);
     }
 }

@@ -39,9 +39,19 @@ public sealed record SheetProfile
     /// <summary>¿Alguna medida depende de esta variable?</summary>
     public bool Uses(string variable) =>
         Paths.SelectMany(p => p.Points).Any(v => Mentions(v.X, variable) || Mentions(v.Y, variable))
-        || Circles.Any(c => Mentions(c.X, variable) || Mentions(c.Y, variable) || Mentions(c.R, variable));
+        || Circles.Any(c => Mentions(c.X, variable) || Mentions(c.Y, variable) || Mentions(c.R, variable))
+        || Texts.Any(t => Mentions(t.X, variable) || Mentions(t.Y, variable));
 
-    private static bool Mentions(Expr e, string variable) => !e.IsConstant && e.Text.Contains(variable, StringComparison.Ordinal);
+    /// <summary>La variable como identificador entero: «L» no está en «Largo / 2».</summary>
+    private static bool Mentions(Expr e, string variable)
+    {
+        if (e.IsConstant || variable.Length == 0) return false;
+        static bool Word(char c) => char.IsLetterOrDigit(c) || c == '_';
+        string text = e.Text;
+        for (int i = text.IndexOf(variable, StringComparison.Ordinal); i >= 0; i = text.IndexOf(variable, i + 1, StringComparison.Ordinal))
+            if ((i == 0 || !Word(text[i - 1])) && (i + variable.Length == text.Length || !Word(text[i + variable.Length]))) return true;
+        return false;
+    }
 }
 
 public sealed class ProfileVertexJsonConverter : JsonConverter<ProfileVertex>

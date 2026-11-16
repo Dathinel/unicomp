@@ -23,7 +23,7 @@ public static class LaserSvgWriter
             w.WriteAttributeString("height", F(height) + "mm");
             w.WriteAttributeString("viewBox", $"0 0 {F(width)} {F(height)}");
             if (comment.Length > 0) w.WriteComment(" " + comment.Replace("--", "–", StringComparison.Ordinal) + " ");
-            foreach (var layer in new[] { Layer.Cut, Layer.Fold, Layer.Engrave, Layer.Reference })
+            foreach (var layer in new[] { Layer.Cut, Layer.Fold, Layer.Engrave, Layer.Glue, Layer.Reference })
             {
                 var polys = sheet.Polylines.Where(p => p.Layer == layer).ToList();
                 var circles = sheet.Circles.Where(c => c.Layer == layer).ToList();
@@ -104,6 +104,7 @@ public static class LaserSvgWriter
     {
         Layer.Cut => "#FF0000",
         Layer.Fold => "#0000FF",
+        Layer.Glue => "#FF8000",
         Layer.Reference => "#808080",
         _ => "#000000",
     };

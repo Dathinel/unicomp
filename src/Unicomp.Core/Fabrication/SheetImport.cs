@@ -130,7 +130,12 @@ public static class SheetImport
                     d.Circles.Add(new Circle(layer, V(10), V(20), V(40)));
                     break;
                 case "TEXT":
-                    d.Texts.Add(new TextItem(layer, V(11, V(10)), V(21, V(20)), V(40, 2), g.FirstOrDefault(p => p.Code == 1).Value ?? "", V(50)));
+                {
+                    // El segundo punto (11, 21) solo vale con una justificación distinta de la de por defecto (72 o 73 ≠ 0); si no, el de inserción.
+                    bool aligned = V(72) != 0 || V(73) != 0;
+                    d.Texts.Add(new TextItem(layer, aligned ? V(11, V(10)) : V(10), aligned ? V(21, V(20)) : V(20), V(40, 2), g.FirstOrDefault(p => p.Code == 1).Value ?? "", V(50)));
+                }
+
                     break;
                 case "LWPOLYLINE":
                 {
@@ -310,6 +315,7 @@ public static class SheetImport
             stroke = stroke.ToUpperInvariant();
             if (stroke is "#FF0000" or "#F00" or "RED") return Layer.Cut;
             if (stroke is "#0000FF" or "#00F" or "BLUE") return Layer.Fold;
+            if (stroke is "#FF8000") return Layer.Glue;
             if (stroke is "#808080" or "GRAY" or "GREY") return Layer.Reference;
             return Layer.Engrave;
         }
@@ -333,9 +339,12 @@ public static class SheetImport
 
     private static double Length(string? s)
     {
+        s = s?.Trim();
         if (string.IsNullOrEmpty(s)) return 0;
-        double k = s.EndsWith("mm", StringComparison.Ordinal) ? 1 : s.EndsWith("cm", StringComparison.Ordinal) ? 10 : s.EndsWith("in", StringComparison.Ordinal) ? 25.4 : 25.4 / 96;
-        return Num(s.TrimEnd('m', 'c', 'i', 'n', 'p', 'x')) * k;
+        // Las unidades absolutas de CSS (96 px = 72 pt = 6 pc = 1 in); sin unidad, px. Un porcentaje no dice el tamaño: manda el viewBox.
+        foreach (var (unit, mm) in new[] { ("mm", 1.0), ("cm", 10), ("in", 25.4), ("pt", 25.4 / 72), ("pc", 25.4 / 6), ("px", 25.4 / 96) })
+            if (s.EndsWith(unit, StringComparison.OrdinalIgnoreCase)) return Num(s[..^2]) * mm;
+        return s.EndsWith('%') ? 0 : Num(s) * 25.4 / 96;
     }
 
     private static double Num(string s) => double.Parse(s, NumberStyles.Float, CultureInfo.InvariantCulture);

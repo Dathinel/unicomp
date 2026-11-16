@@ -62,7 +62,7 @@ public sealed partial class StrengthChecks
         int axis = MeshSection.Axis(Text(c, "sectionAxis", "x"));
         var cut = MeshSection.Cut(mesh, axis, Param(c, "sectionAt", part), PoseMatrix(part.Pose));
         if (cut.A <= 0) throw new KeyNotFoundException($"el corte de {part.Name} en {Text(c, "sectionAxis", "x")} = {Param(c, "sectionAt", part):0.#} no la atraviesa.");
-        if (part.Process == Process.Fdm && Param(c, "solid", part, 0) == 0) cut = cut.Printed(part.Print);
+        if (part.Process == Process.Fdm && Param(c, "solid", part, 0) == 0) cut = cut.Printed(part.Print ?? PrintSettings.Default);
         // Sin «bend», la flexión vertical (y); en una pieza vertical (corte en y), la de menor I (el pandeo va por ahí).
         var (i, cc) = c.Params.ContainsKey("bend") || axis != 1 ? Bending(cut, axis, MeshSection.Axis(Text(c, "bend", "y")))
             : cut.Iu <= cut.Iv ? (cut.Iu, cut.Cv) : (cut.Iv, cut.Cu);
@@ -139,7 +139,7 @@ public sealed partial class StrengthChecks
         if (cut.A <= 0) throw new KeyNotFoundException($"el corte de {part.Name} en {Text(c, "axis", "z")} = {at:0.#} no la atraviesa.");
         // «solid» = 1: la sección llena, como la toma esfuerzos.py; si no, la impresa (perímetros enteros y el núcleo por su relleno, §3).
         bool solid = Param(c, "solid", part, 0) != 0;
-        if (part.Process == Process.Fdm && !solid) cut = cut.Printed(part.Print);
+        if (part.Process == Process.Fdm && !solid) cut = cut.Printed(part.Print ?? PrintSettings.Default);
         var loads = c.Loads.Select(Load).ToList();
         var (mat, allow, target, basis) = Allowable(part, loads.FirstOrDefault(l => l.Duration == Duration(loads)));
         Vec3 origin = FromCyclic(cut.U0, cut.V0, root, axis), force = Vec3.Zero, moment = Vec3.Zero;
@@ -312,7 +312,7 @@ public sealed partial class StrengthChecks
     /// </summary>
     private IEnumerable<CheckResult> BearingSeatChecks()
     {
-        foreach (var j in model.Joints.Where(j => j.Kind == JointKind.Bearing && j.Parts.Count >= 2))
+        foreach (var j in model.Joints.Where(j => j.Kind == JointKind.Bearing))
         {
             if (Orphan(j, "asiento") is { } orphan)
             {
@@ -335,6 +335,15 @@ public sealed partial class StrengthChecks
             // Sin «seat» no hay alojamiento que medir: solo se comprueba el eje y se dice (un 608 → 625 en un agujero no pasaría sin aviso).
             double? seat = j.Params is { } ps && ps.TryGetValue("seat", out var s) ? s.Eval(vars) : null;
             double? shaft = j.Params is { } pp && pp.TryGetValue("shaft", out var sh) ? sh.Eval(vars) : null;
+            if (seat is null && shaft is null)
+            {
+                // No es un fallo (el 608 de la estación va en un spinner comprado), pero tampoco un asiento comprobado: aviso.
+                yield return new CheckResult($"asiento:{j.Id}", name, housing.Id, CheckStatus.Warning, 0, SeatMax, CheckResult.SeatUnit, 1, 1, housing.Name,
+                    $"{b.Designation} sin Ø de alojamiento («seat») ni de eje («shaft»): el asiento no se comprueba",
+                    "Escriba «seat» (Ø del agujero) o «shaft» (Ø del eje) en la unión para comprobarlo.", "comerciales.json");
+                continue;
+            }
+
             double outer = seat is { } st ? st - b.Outer : 0, inner = shaft is { } e ? b.Bore - e : 0;
             bool ok = outer >= SeatMin - 1e-9 && outer <= SeatMax + 1e-9 && inner >= ShaftMin - 1e-9 && inner <= ShaftMax + 1e-9;
             string where = seat is { } x0 ? string.Create(Es, $"en Ø {x0:0.##}") : "sin alojamiento («seat»): solo el eje";

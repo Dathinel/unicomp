@@ -13,9 +13,10 @@ public readonly record struct SectionCut(double A, double U0, double V0, double 
     /// La sección que trabaja en una pieza impresa (§3): los perímetros (ancho de extrusión × perímetros, a lo largo del borde) enteros y el
     /// núcleo por la fracción de relleno. I del núcleo se toma como el de una sección semejante de su área: I·(A_núcleo/A)².
     /// </summary>
-    public SectionCut Printed(PrintSettings? print, double extrusionWidth = 0.42)
+    public SectionCut Printed(PrintSettings print, double extrusionWidth = 0.42)
     {
-        if (print is null || A <= 0) return this;
+        ArgumentNullException.ThrowIfNull(print);
+        if (A <= 0) return this;
         double shell = Math.Min(A, Perimeter * print.Perimeters * extrusionWidth);
         double core = A - shell, keep = print.Infill / 100, lost = (1 - keep) * core / A * core / A;
         return this with { A = shell + keep * core, Iu = Iu * (1 - lost), Iv = Iv * (1 - lost) };
