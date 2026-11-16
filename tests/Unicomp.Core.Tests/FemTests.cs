@@ -233,6 +233,30 @@ public class FemTests(ITestOutputHelper output)
         Assert.InRange(kt, 3.03 * 0.85, 3.03 * 1.15);
     }
 
+    /// <summary>El multimalla y Jacobi dan la misma solución (el precondicionador cambia el camino, no el resultado), con muchas menos iteraciones.</summary>
+    [Fact]
+    public void Multigrid_and_Jacobi_reach_the_same_answer()
+    {
+        var mesh = Voxelizer.Box(60, 6, 10, 1);
+        double[] Solve(bool multigrid, out int iterations)
+        {
+            var p = new FemProblem(mesh, Steel, SteelNu) { UseMultigrid = multigrid };
+            FemBoundary.Fix(p, FemBoundary.Select(mesh, (c, n) => c.X < 1e-9 && n.X < -0.9));
+            FemBoundary.Slide(p, FemBoundary.Select(mesh, (c, n) => c.Z < 1e-9 && n.Z < -0.9));
+            FemBoundary.Force(p, FemBoundary.Select(mesh, (c, n) => c.X > 60 - 1e-9 && n.X > 0.9), 0, -50, 10);
+            var s = p.Solve();
+            Assert.True(s.Converged);
+            iterations = s.Iterations;
+            return s.Displacements;
+        }
+        var a = Solve(true, out int mg);
+        var b = Solve(false, out int jacobi);
+        output.WriteLine($"multimalla {mg} iteraciones, Jacobi {jacobi}");
+        double scale = b.Max(Math.Abs);
+        for (int i = 0; i < a.Length; i++) Assert.True(Math.Abs(a[i] - b[i]) <= 1e-6 * scale, $"grado {i}: {a[i]} y {b[i]}");
+        Assert.True(mg * 4 < jacobi, $"multimalla {mg} iteraciones, Jacobi {jacobi}");
+    }
+
     [Fact]
     public void A_part_without_supports_says_how_it_can_move()
     {

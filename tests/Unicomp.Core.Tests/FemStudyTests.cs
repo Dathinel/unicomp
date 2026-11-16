@@ -91,6 +91,45 @@ public class FemStudyTests
         Assert.Equal(24, run.Marker().Positions.Count);
     }
 
+    /// <summary>
+    /// El estudio de la autoprueba (la viga t_P1-P2_2 de las monedas, empotrada en una punta, apoyada en la otra y con 20 N arriba, por sus
+    /// caras de malla): el mapa usa toda la escala, no un solo color.
+    /// </summary>
+    [Fact]
+    public void The_coin_beam_map_spans_the_whole_ramp()
+    {
+        string path = Path.Combine(Path.GetDirectoryName(MechanicsLibraryTests.BuildFile("x"))!, "..", "guias", CoinsMechanics.File);
+        using var stream = File.OpenRead(path);
+        var model = UnicompFile.Load(stream).Mechanics;
+        var tube = model.Parts.Single(p => p.Name == "t_P1-P2_2");
+        var mesh = MechanicsMesh.Build(tube, model, MechanicsLibraryTests.Commercials())!;
+        var faces = MeshFaces.Segment(mesh).Faces;
+        var size = mesh.Max - mesh.Min;
+        var axis = size.X >= size.Y && size.X >= size.Z ? System.Numerics.Vector3.UnitX : size.Y >= size.Z ? System.Numerics.Vector3.UnitY : System.Numerics.Vector3.UnitZ;
+        static System.Numerics.Vector3 V(Point3d p) => new((float)p.X, (float)p.Y, (float)p.Z);
+        var planes = faces.Where(f => f.Kind == MateGeometry.Plane && !f.Rough).ToList();
+        var ends = planes.Where(f => Math.Abs(System.Numerics.Vector3.Dot(V(f.Direction), axis)) > 0.99f).OrderBy(f => System.Numerics.Vector3.Dot(V(f.Origin), axis)).ToList();
+        var world = MechanicsMesh.World(tube.Pose);
+        var top = planes.MaxBy(f => System.Numerics.Vector3.TransformNormal(V(f.Direction), world).Y * f.Area)!;
+        var study = new FemStudy("F1", "Viga", tube.Id)
+        {
+            MaxNodes = 20_000,
+            Conditions =
+            [
+                new FemCondition("C1", FemConditionKind.Fixed, MeshFaces.Ref(tube.Id, ends[0])!),
+                new FemCondition("C2", FemConditionKind.Slider, MeshFaces.Ref(tube.Id, ends[^1])!),
+                new FemCondition("C3", FemConditionKind.Force, MeshFaces.Ref(tube.Id, top)!) { Value = 20, Direction = new GVec(0, -1, 0) },
+            ],
+        };
+        var run = FemStudyRunner.Run(model, study, MechanicsLibraryTests.Materials(), MechanicsLibraryTests.Commercials());
+        var (map, min, max) = run.ColoredMesh(FemField.VonMises);
+        var bands = new int[5];
+        foreach (var c in map.Colors)
+            bands[Enumerable.Range(0, 5).MinBy(i => (FemRun.Ramp(i / 4.0) - c).LengthSquared())]++;
+        string text = string.Join(", ", bands);
+        Assert.True(bands.Count(b => b > 0) >= 3, $"el mapa usa {text} vértices por banda (de azul a rojo); σ de {min:0.###} a {max:0.###}");
+    }
+
     [Fact]
     public void A_study_without_enough_supports_says_so()
     {

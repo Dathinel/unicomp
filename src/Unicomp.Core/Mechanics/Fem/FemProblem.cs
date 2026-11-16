@@ -91,7 +91,7 @@ public sealed class FemSolution
 /// K_e = V·Bᵀ·D·B con D isótropo (E, ν). Como todos los vóxeles son iguales, la rigidez de un vóxel (24 × 24, la suma de sus 6
 /// tetraedros) se calcula una vez y se ensambla en cada uno por su fracción llena. Los apoyos quitan direcciones de un nodo (todas: empotrado; la normal:
 /// apoyo deslizante) y se imponen proyectando el gradiente conjugado, que así no toca la matriz; un desplazamiento impuesto distinto de
-/// cero (prueba de la parcela) pasa al lado derecho. Precondicionador de Jacobi por bloques de 3 × 3 (el de cada nodo); tolerancia
+/// cero (prueba de la parcela) pasa al lado derecho. Precondicionador multimalla (<see cref="Multigrid"/>) o, en mallas chicas, Jacobi por bloques de 3 × 3; tolerancia
 /// ‖r‖/‖f‖ &lt; 1e-8 y como mucho 5000 iteraciones.
 /// </summary>
 // shortcut: tetraedro lineal, demasiado rígido en flexión (con 3 capas en el espesor la flecha sale 10–25 % corta); el bloqueo lo decide el nivel 1 hasta que haya tetraedros de 10 nodos.
@@ -117,6 +117,10 @@ public sealed class FemProblem
     }
 
     public TetMesh Mesh { get; }
+
+    /// <summary>Precondicionar con multimalla (por defecto) o solo con Jacobi por bloques (las pruebas comparan los dos).</summary>
+    internal bool UseMultigrid { get; set; } = true;
+
     public double E { get; }
     public double Nu { get; }
 
@@ -245,7 +249,17 @@ public sealed class FemProblem
         }
 
         Project(projector, rhs);
-        var precond = Preconditioner(k, projector);
+        Action<double[], double[]> precond;
+        if (UseMultigrid && Multigrid.Build(Mesh, E, Nu, k, projector) is { } mg) precond = mg.Apply;
+        else
+        {
+            var jacobi = Preconditioner(k, projector);
+            precond = (r, z) =>
+            {
+                Apply(jacobi, r, z);
+                Project(projector, z);
+            };
+        }
         var x = new double[dofs];
         var (iterations, residual, converged) = ConjugateGradient(k, rhs, x, projector, precond, cancel);
         for (int i = 0; i < dofs; i++) x[i] += _prescribed[i];
@@ -254,9 +268,11 @@ public sealed class FemProblem
     }
 
     /// <summary>D isótropo (Voigt: xx, yy, zz, xy, yz, zx, con γ = 2ε en las de cortante).</summary>
-    private double[,] Elasticity()
+    private double[,] Elasticity() => Elasticity(E, Nu);
+
+    private static double[,] Elasticity(double e, double nu)
     {
-        double l = E * Nu / ((1 + Nu) * (1 - 2 * Nu)), mu = E / (2 * (1 + Nu));
+        double l = e * nu / ((1 + nu) * (1 - 2 * nu)), mu = e / (2 * (1 + nu));
         var d = new double[6, 6];
         for (int a = 0; a < 3; a++)
         {
@@ -315,7 +331,7 @@ public sealed class FemProblem
         return all;
     }
 
-    private static double[,] Invert3(double[,] m)
+    internal static double[,] Invert3(double[,] m)
     {
         double a = m[0, 0], b = m[0, 1], c = m[0, 2], d = m[1, 0], e = m[1, 1], f = m[1, 2], g = m[2, 0], h = m[2, 1], i = m[2, 2];
         double det = a * (e * i - f * h) - b * (d * i - f * g) + c * (d * h - e * g);
@@ -328,10 +344,12 @@ public sealed class FemProblem
     }
 
     /// <summary>Rigidez de un vóxel (24 × 24, por esquinas): la suma de V·Bᵀ·D·B de sus 6 tetraedros.</summary>
-    internal double[,] VoxelStiffness()
+    internal double[,] VoxelStiffness() => VoxelStiffness(Mesh.H, E, Nu);
+
+    private static double[,] VoxelStiffness(double h, double e, double nu)
     {
-        double h = Mesh.H, volume = h * h * h / 6;
-        var d = Elasticity();
+        double volume = h * h * h / 6;
+        var d = Elasticity(e, nu);
         var bs = TetB(h);
         var kv = new double[24, 24];
         for (int t = 0; t < 6; t++)
@@ -363,14 +381,16 @@ public sealed class FemProblem
     /// El patrón y los valores. Dos esquinas de un vóxel comparten arista de un tetraedro de Kuhn si una domina a la otra (sus bits
     /// están contenidos): solo esos pares tienen bloque, y con la numeración de la retícula el de bits contenidos tiene el número menor.
     /// </summary>
-    internal SymmetricBlockMatrix Assemble()
+    internal SymmetricBlockMatrix Assemble() => Assemble(Mesh, E, Nu);
+
+    internal static SymmetricBlockMatrix Assemble(TetMesh mesh, double e, double nu)
     {
-        int n = Mesh.NodeCount;
+        int n = mesh.NodeCount;
         var cols = new int[8 * n];
         var count = new int[n];
         Array.Fill(cols, -1);
-        var vn = Mesh.VoxelNodes;
-        for (int v = 0; v < Mesh.Voxels.Length; v++)
+        var vn = mesh.VoxelNodes;
+        for (int v = 0; v < mesh.Voxels.Length; v++)
             for (int a = 0; a < 8; a++)
                 for (int b = 0; b < 8; b++)
                 {
@@ -392,14 +412,14 @@ public sealed class FemProblem
         }
 
         var k = new SymmetricBlockMatrix(rowStart, columns);
-        var kv = VoxelStiffness();
+        var kv = VoxelStiffness(mesh.H, e, nu);
         Span<double> block = stackalloc double[9];
-        for (int v = 0; v < Mesh.Voxels.Length; v++)
+        for (int v = 0; v < mesh.Voxels.Length; v++)
             for (int a = 0; a < 8; a++)
                 for (int b = 0; b < 8; b++)
                 {
                     if ((a & b) != a) continue;
-                    double f = Mesh.Fractions[v];
+                    double f = mesh.Fractions[v];
                     for (int r = 0; r < 3; r++)
                         for (int c = 0; c < 3; c++) block[3 * r + c] = f * kv[3 * a + r, 3 * b + c];
                     int row = vn[8 * v + a], col = vn[8 * v + b];
@@ -412,7 +432,7 @@ public sealed class FemProblem
     }
 
     /// <summary>El proyector I − Σ d·dᵀ de cada nodo con apoyo (9 valores).</summary>
-    private Dictionary<int, double[]> Projectors()
+    internal Dictionary<int, double[]> Projectors()
     {
         var p = new Dictionary<int, double[]>(_fixed.Count);
         foreach (var (node, dirs) in _fixed)
@@ -431,7 +451,7 @@ public sealed class FemProblem
         return p;
     }
 
-    private static void Project(Dictionary<int, double[]> projector, double[] v)
+    internal static void Project(Dictionary<int, double[]> projector, double[] v)
     {
         foreach (var (node, m) in projector)
         {
@@ -443,7 +463,7 @@ public sealed class FemProblem
     }
 
     /// <summary>La inversa del bloque diagonal de cada nodo; en un nodo con apoyo, la del bloque proyectado P·K·P más (I − P), que sigue siendo invertible.</summary>
-    private static double[] Preconditioner(SymmetricBlockMatrix k, Dictionary<int, double[]> projector)
+    internal static double[] Preconditioner(SymmetricBlockMatrix k, Dictionary<int, double[]> projector)
     {
         var inv = new double[9 * k.BlockRows];
         for (int r = 0; r < k.BlockRows; r++)
@@ -479,7 +499,7 @@ public sealed class FemProblem
         return inv;
     }
 
-    private static (int Iterations, double Residual, bool Converged) ConjugateGradient(SymmetricBlockMatrix k, double[] f, double[] x, Dictionary<int, double[]> projector, double[] precond, CancellationToken cancel)
+    private static (int Iterations, double Residual, bool Converged) ConjugateGradient(SymmetricBlockMatrix k, double[] f, double[] x, Dictionary<int, double[]> projector, Action<double[], double[]> precond, CancellationToken cancel)
     {
         int n = f.Length;
         double fnorm = Math.Sqrt(Dot(f, f));
@@ -488,8 +508,7 @@ public sealed class FemProblem
         var z = new double[n];
         var p = new double[n];
         var q = new double[n];
-        Apply(precond, r, z);
-        Project(projector, z);
+        precond(r, z);
         Array.Copy(z, p, n);
         double rz = Dot(r, z);
         int max = Math.Max(MaxIterations, 0);
@@ -509,8 +528,7 @@ public sealed class FemProblem
 
             double res = Math.Sqrt(Dot(r, r)) / fnorm;
             if (res < Tolerance) return (it, res, true);
-            Apply(precond, r, z);
-            Project(projector, z);
+            precond(r, z);
             double next = Dot(r, z), beta = next / rz;
             rz = next;
             for (int i = 0; i < n; i++) p[i] = z[i] + beta * p[i];
@@ -519,7 +537,7 @@ public sealed class FemProblem
         return (max, Math.Sqrt(Dot(r, r)) / fnorm, false);
     }
 
-    private static void Apply(double[] inv, double[] r, double[] z)
+    internal static void Apply(double[] inv, double[] r, double[] z)
     {
         Parallel.For(0, Math.Max(1, Environment.ProcessorCount), c =>
         {

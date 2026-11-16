@@ -121,6 +121,17 @@ public sealed class TetMesh
     /// <summary>Interpolación en el tetraedro de Kuhn de las coordenadas locales: el que las ordena de mayor a menor.</summary>
     public double Interpolate(ReadOnlySpan<double> field, int stride, int component, int voxel, double s, double t, double u)
     {
+        Span<int> nodes = stackalloc int[4];
+        Span<double> w = stackalloc double[4];
+        Weights(voxel, s, t, u, nodes, w);
+        double v = 0;
+        for (int k = 0; k < 4; k++) v += w[k] * field[stride * nodes[k] + component];
+        return v;
+    }
+
+    /// <summary>Los 4 nodos del tetraedro de Kuhn que contiene las coordenadas locales y sus pesos (baricéntricas).</summary>
+    public void Weights(int voxel, double s, double t, double u, Span<int> nodes, Span<double> weights)
+    {
         Span<double> c = [s, t, u];
         Span<int> axis = [0, 1, 2];
         // Orden de mayor a menor (tres elementos).
@@ -129,10 +140,29 @@ public sealed class TetMesh
         if (c[axis[0]] < c[axis[1]]) (axis[0], axis[1]) = (axis[1], axis[0]);
         int a = 1 << axis[0], ab = a | 1 << axis[1];
         int o = 8 * voxel;
-        double v0 = field[stride * VoxelNodes[o] + component], va = field[stride * VoxelNodes[o + a] + component];
-        double vab = field[stride * VoxelNodes[o + ab] + component], v7 = field[stride * VoxelNodes[o + 7] + component];
         double ca = c[axis[0]], cb = c[axis[1]], cc = c[axis[2]];
-        return (1 - ca) * v0 + (ca - cb) * va + (cb - cc) * vab + cc * v7;
+        (nodes[0], nodes[1], nodes[2], nodes[3]) = (VoxelNodes[o], VoxelNodes[o + a], VoxelNodes[o + ab], VoxelNodes[o + 7]);
+        (weights[0], weights[1], weights[2], weights[3]) = (1 - ca, ca - cb, cb - cc, cc);
+    }
+
+    /// <summary>
+    /// La retícula al doble de paso (para el multigrid): un vóxel grueso está lleno si lo está alguno de sus 8 hijos y su fracción es la
+    /// media de las de ellos. Mismo origen; null si ya no se puede engrosar.
+    /// </summary>
+    public TetMesh? Coarsen()
+    {
+        if (Nx < 2 && Ny < 2 && Nz < 2) return null;
+        int cx = (Nx + 1) / 2, cy = (Ny + 1) / 2, cz = (Nz + 1) / 2;
+        var fill = new Dictionary<int, double>();
+        for (int v = 0; v < Voxels.Length; v++)
+        {
+            var (i, j, k) = Cell(v);
+            int g = i / 2 + cx * (j / 2 + cy * (k / 2));
+            fill[g] = fill.GetValueOrDefault(g) + Fractions[v] / 8;
+        }
+        var voxels = fill.Keys.ToArray();
+        Array.Sort(voxels);
+        return Voxelizer.Assemble(2 * H, Origin.X, Origin.Y, Origin.Z, cx, cy, cz, voxels, [.. voxels.Select(g => fill[g])]);
     }
 
     private static int[][] BuildKuhn()
