@@ -35,9 +35,14 @@ public sealed class IdeF2Tests : IDisposable
         string pf = Path.Combine(_folder, "pf"), local = Path.Combine(_folder, "local"), home = Path.Combine(_folder, "home"), package = Path.Combine(_folder, "paquete");
         Assert.Null(ArduinoToolchain.Detect(null, pf, local, "", home, []));
 
-        // El paquete de Unicomp, con su arduino-cli.yaml.
+        // El paquete sin su arduino-cli.yaml: lo escribe la primera vez (si no, arduino-cli instalaría en el Arduino15 del usuario).
         Touch("paquete", "arduino-cli.exe");
         Touch("paquete", "clangd.exe");
+        var first = ArduinoToolchain.Detect(null, pf, local, "", home, [package])!;
+        Assert.Equal(Path.Combine(package, "arduino-cli.yaml"), first.ConfigFile);
+        Assert.Contains(Path.Combine("arduino", "bloc"), File.ReadAllText(first.ConfigFile!), StringComparison.Ordinal);
+
+        // El paquete de Unicomp, con su arduino-cli.yaml.
         string yaml = ArduinoToolchain.WritePackageConfig(package, Path.Combine(_folder, "datos"));
         var fromPackage = ArduinoToolchain.Detect(null, pf, local, "", home, [package])!;
         Assert.Equal((ToolchainSource.Package, yaml, false), (fromPackage.Source, fromPackage.ConfigFile, fromPackage.HasLanguageServer));

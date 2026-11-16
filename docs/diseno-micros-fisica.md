@@ -1629,7 +1629,7 @@ Un revisor encontró tres fallos importantes y nueve menores, y dio por no demos
 - Lo de las rondas siguientes de F2: F2.3 (LSP), F2.5 (gestor de placas y bibliotecas, `sketch.yaml`), F2.6 (paquete de la cadena), F2.7 (monitor y trazador completos), F2.8 (subir a la placa real), F2.9 (tarjeta de la placa en el catálogo).
 ## Resultado de F2, segunda mitad (F2.3, F2.5–F2.9): hecha el 16-nov en `micros/f2-ide`
 
-**Cifras:** 2590 pruebas (2139 Core + 451 App), 0 advertencias; autoprueba completa en verde con la línea `serie` (trazador con las 13 series de la estación, 8 visibles, T_C con su tiempo de `t_ms`; 2 tramas por la UART en 127.0.0.1:4001). Un trazador con el registro de arranque del ESP32 delante del encabezado salía con series basura («configsip», «len»): al llegar un encabezado CSV, lo anterior se olvida (prueba).
+**Cifras:** 2590 pruebas (2139 Core + 451 App), 0 advertencias; autoprueba completa en verde con la línea `serie` (trazador con las 13 series de la estación, 8 visibles, T_C con su tiempo de `t_ms`; 2 tramas por la UART en 127.0.0.1:4001). Un trazador con el registro de arranque del ESP32 delante del encabezado salía con series basura («configsip», «len»): al llegar un encabezado CSV seguido de una fila de números con tantas columnas, lo anterior se olvida (prueba; un mensaje de texto suelto, como «Leyendo sensores», no borra las series).
 
 **Hecho:**
 
@@ -1671,3 +1671,13 @@ Total ≈ 86 MB. El `arduino-cli.yaml` pone los datos en `%LOCALAPPDATA%\Unicomp
 - El modo dividido Código más Montaje, arrastrar texto en el editor, renombrar y borrar archivos desde sus pestañas y reemplazar en todo el proyecto (de la primera mitad).
 - `dist\biblioteca\catalogo.json` de este árbol lleva el bloque `mcu` fundido a mano desde `electrico.json` (sin Blender); al unir a `main`, `build\exportar-biblioteca.py` lo regenera con el campo nuevo.
 - Avisar de ADC2 con Wi-Fi también en la simulación (hoy solo en el código): el módulo tendría que decir cuándo lee el ADC2 con la radio encendida.
+
+**Revisión de la ronda (16-nov, `micros/f2-ide`):** 2593 pruebas (2140 Core + 453 App), 0 advertencias, autoprueba con salida 0. Revisión propia del diff entero (la de lectura por la Cuadrilla no se pudo lanzar: Gemini, ChatGPT y Devin sin cuota). Arreglado, cada cosa con su prueba:
+
+- **Aviso de BOOT al subir:** esptool escribe «Connecting....» punto a punto sin saltar de línea, así que leyendo por líneas el aviso no salía nunca mientras esperaba. Ahora se lee la línea a medias y un reloj aparte avisa a los 4 s aunque no llegue nada más (`ArduinoCliTests.La_subida_avisa_de_BOOT_…`, con un arduino-cli falso que imita a esptool sin placa en modo de carga).
+- **Trazador:** cualquier línea de dos palabras («Leyendo sensores», «WiFi conectado») se tomaba por un encabezado CSV y borraba todas las series en cada vuelta del `loop`. El encabezado solo vale si le sigue una fila de números con tantas columnas. La ventana de tiempo empieza en el primer dato hasta llenarse (antes los primeros 30 s salían apretados a la derecha) y los números del eje van con coma decimal.
+- **`BoardLint`:** quitaba los sufijos `u`/`l` también a los nombres, así que `LED_AZUL` o `PANEL` no se resolvían y sus avisos no salían.
+- **JSON-RPC:** un `Content-Length` que no es un número (o no cabe en un `int`) mataba el hilo lector sin cerrar la conexión y las peticiones se quedaban colgadas; un mensaje con un campo de tipo raro, o que un oyente no sabe leer, cerraba el servidor entero. Ahora lo primero cierra la conexión y lo segundo se salta.
+- **Paquete de la cadena sin `arduino-cli.yaml`:** `WritePackageConfig` no lo llamaba nadie, así que con el paquete recién instalado `arduino-cli` habría usado el `Arduino15` del usuario. Se escribe la primera vez que se detecta el paquete.
+
+Quedan, menores: «Pausa» del trazador no sigue al cambiar de micro; cerrar el diálogo de subida no cancela la subida; `ArduinoToolchain.Detect` mira el disco en cada uso de `MicroBench.Cli`; la prueba LSP con «digitalRead(A» acepta A0 o la lista recortada (la de «A6» es la que vale).

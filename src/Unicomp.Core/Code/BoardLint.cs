@@ -148,10 +148,11 @@ public static partial class BoardLint
         string a = argument.Trim();
         while (a.StartsWith('(') && a.EndsWith(')')) a = a[1..^1].Trim();
         if (Cast().Match(a) is { Success: true } cast) a = cast.Groups[1].Value.Trim();
-        a = a.TrimEnd('u', 'U', 'l', 'L');
-        if (a.StartsWith("0x", StringComparison.OrdinalIgnoreCase) && int.TryParse(a[2..], NumberStyles.HexNumber, CultureInfo.InvariantCulture, out int hex)) return hex;
-        if (int.TryParse(a.Replace("'", "", StringComparison.Ordinal), NumberStyles.None, CultureInfo.InvariantCulture, out int n)) return n;
-        if (a.EndsWith("e3", StringComparison.Ordinal) && double.TryParse(a, NumberStyles.Float, CultureInfo.InvariantCulture, out double k)) return (int)k;
+        // Los sufijos u/l solo en literales: «LED_AZUL» es un nombre y no pierde su «L».
+        string num = a.Length > 0 && char.IsAsciiDigit(a[0]) ? a.TrimEnd('u', 'U', 'l', 'L') : a;
+        if (num.StartsWith("0x", StringComparison.OrdinalIgnoreCase) && int.TryParse(num[2..], NumberStyles.HexNumber, CultureInfo.InvariantCulture, out int hex)) return hex;
+        if (int.TryParse(num.Replace("'", "", StringComparison.Ordinal), NumberStyles.None, CultureInfo.InvariantCulture, out int n)) return n;
+        if (num.EndsWith("e3", StringComparison.Ordinal) && double.TryParse(num, NumberStyles.Float, CultureInfo.InvariantCulture, out double k)) return (int)k;
         return constants.TryGetValue(a, out int c) ? c : null;
     }
 

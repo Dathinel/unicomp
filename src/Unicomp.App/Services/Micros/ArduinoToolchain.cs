@@ -95,7 +95,8 @@ public sealed record ArduinoToolchain(string Cli, string? LanguageServer, string
             string? config = kind switch
             {
                 ToolchainSource.ArduinoIde => ideConfig,
-                ToolchainSource.Package => Near("arduino-cli.yaml"),
+                // Sin su configuración, arduino-cli instalaría en el Arduino15 del usuario: se escribe la primera vez que se usa.
+                ToolchainSource.Package => Near("arduino-cli.yaml") ?? TryWritePackageConfig(dir),
                 _ => null,
             };
             return new ArduinoToolchain(System.IO.Path.GetFullPath(exe), Near("arduino-language-server.exe"), Near("clangd.exe"), Near("clang-format.exe"), config, kind);
@@ -131,6 +132,18 @@ public sealed record ArduinoToolchain(string Cli, string? LanguageServer, string
         string file = System.IO.Path.Combine(packageFolder, "arduino-cli.yaml");
         File.WriteAllText(file, b.ToString());
         return file;
+    }
+
+    private static string? TryWritePackageConfig(string packageFolder)
+    {
+        try
+        {
+            return WritePackageConfig(packageFolder, AppDataPaths.Root);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
     }
 
     private static string Yaml(string path) => "'" + path.Replace("'", "''", StringComparison.Ordinal) + "'";

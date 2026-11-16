@@ -139,7 +139,11 @@ public sealed class JsonRpcConnection : IAsyncDisposable
         try
         {
             while (!_stop.IsCancellationRequested && await ReadMessageAsync(_input, _stop.Token).ConfigureAwait(false) is { } body)
-                Dispatch(body);
+            {
+                // Un mensaje mal formado (o que un oyente no sabe leer) se salta: no deja sin servidor al editor.
+                try { Dispatch(body); }
+                catch (Exception e) when (e is JsonException or InvalidOperationException or FormatException) { }
+            }
         }
         catch (OperationCanceledException)
         {
@@ -184,7 +188,8 @@ public sealed class JsonRpcConnection : IAsyncDisposable
             header = true;
             int colon = h.IndexOf(':', StringComparison.Ordinal);
             if (colon > 0 && h[..colon].Trim().Equals("Content-Length", StringComparison.OrdinalIgnoreCase))
-                length = int.Parse(h[(colon + 1)..].Trim(), CultureInfo.InvariantCulture);
+                length = int.TryParse(h[(colon + 1)..].Trim(), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out int declared) ? declared
+                    : throw new InvalidDataException($"Content-Length no válido: {h}");
         }
 
         if (length is < 0 or > 64 * 1024 * 1024) throw new InvalidDataException($"Content-Length no válido: {length}");

@@ -1,4 +1,3 @@
-using System.Globalization;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
@@ -318,7 +317,9 @@ internal sealed partial class CodeView
         double w = _plotCanvas.ActualWidth, h = _plotCanvas.ActualHeight;
         if (w < 20 || h < 20) return;
         double span = _windowBox.SelectedIndex switch { 0 => 5, 1 => 10, 2 => 30, 3 => 60, _ => double.PositiveInfinity };
-        double right = plot.LastX, left = double.IsInfinity(span) ? plot.Series.Where(x => x.Points.Count > 0).Select(x => x.Points[0].X).DefaultIfEmpty(0).Min() : right - span;
+        // Hasta llenar la ventana, los datos empiezan a la izquierda (no se quedan apretados a la derecha).
+        double first = plot.Series.Where(x => x.Points.Count > 0).Select(x => x.Points[0].X).DefaultIfEmpty(0).Min();
+        double right = plot.LastX, left = double.IsInfinity(span) ? first : Math.Max(first, right - span);
         if (right - left < 1e-9) left = right - 1;
         var (min, max) = plot.YRange(left, right);
         var grid = ThemeResources.Brush("StrokeBrush");
@@ -327,13 +328,13 @@ internal sealed partial class CodeView
         {
             double y = h * i / 4;
             _plotCanvas.Children.Add(new Line { X1 = 0, X2 = w, Y1 = y, Y2 = y, Stroke = grid, StrokeThickness = 0.5 });
-            var label = new TextBlock { Text = (max - (max - min) * i / 4).ToString("G4", CultureInfo.InvariantCulture), FontSize = 10, Foreground = muted };
+            var label = new TextBlock { Text = (max - (max - min) * i / 4).ToString("G4", Unicomp.Core.Mechanics.SpanishNumbers.Culture), FontSize = 10, Foreground = muted };
             Microsoft.UI.Xaml.Controls.Canvas.SetLeft(label, 2);
             Microsoft.UI.Xaml.Controls.Canvas.SetTop(label, Math.Clamp(y - 7, 0, h - 14));
             _plotCanvas.Children.Add(label);
         }
 
-        var time = new TextBlock { Text = string.Create(CultureInfo.InvariantCulture, $"{left:0.0} s … {right:0.0} s"), FontSize = 10, Foreground = muted };
+        var time = new TextBlock { Text = string.Create(Unicomp.Core.Mechanics.SpanishNumbers.Culture, $"{left:0.0} s … {right:0.0} s"), FontSize = 10, Foreground = muted };
         Microsoft.UI.Xaml.Controls.Canvas.SetLeft(time, w - 120);
         Microsoft.UI.Xaml.Controls.Canvas.SetTop(time, h - 14);
         _plotCanvas.Children.Add(time);

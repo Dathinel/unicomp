@@ -39,6 +39,7 @@ public sealed class SerialPlot
 
     private readonly List<PlotSeries> _series = [];
     private string[]? _header;
+    private List<string>? _pendingHeader;
     private bool _headerHasTime;
     private double _timeScale = 1;
     private long _row;
@@ -63,6 +64,7 @@ public sealed class SerialPlot
     {
         _series.Clear();
         _header = null;
+        _pendingHeader = null;
         _headerHasTime = false;
         _row = 0;
         Version++;
@@ -77,11 +79,18 @@ public sealed class SerialPlot
         var fields = Split(text);
         if (fields.Count == 0) return;
 
-        // Un encabezado CSV: todo nombres, sin «:» (con «:» sería nombre:valor del Arduino IDE).
+        // Un encabezado CSV: todo nombres, sin «:» (con «:» sería nombre:valor del Arduino IDE). Solo vale si la línea siguiente es
+        // una fila de números con tantas columnas: un mensaje de texto («Leyendo sensores») no borra las series.
         if (fields.Count >= 2 && fields.All(f => !IsNumber(f) && !f.Contains(':', StringComparison.Ordinal) && IsName(f)))
         {
-            SetHeader(fields);
+            _pendingHeader = fields;
             return;
+        }
+
+        if (_pendingHeader is { } pending)
+        {
+            _pendingHeader = null;
+            if (fields.Count == pending.Count && fields.All(IsNumber)) SetHeader(pending);
         }
 
         double x = seconds;

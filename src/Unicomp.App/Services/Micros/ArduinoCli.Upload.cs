@@ -48,25 +48,70 @@ public sealed partial class ArduinoCli
         using var process = Process.Start(start) ?? throw new InvalidOperationException("No se pudo lanzar arduino-cli.");
         var log = new StringBuilder();
         var connectingSince = (DateTime?)null;
-        void Line(string? line)
+        string last = "";
+        bool bootShown = false;
+        // esptool escribe «Connecting....» punto a punto sin saltar de línea hasta que conecta o se rinde: se mira lo que va
+        // llegando de la línea a medias y un reloj aparte avisa de BOOT aunque no llegue nada más.
+        void Seen(string text, bool complete)
         {
-            if (line is null) return;
-            lock (log) log.AppendLine(line);
-            if (line.Contains("Connecting", StringComparison.Ordinal)) connectingSince ??= DateTime.UtcNow;
-            else if (line.Contains("Chip is", StringComparison.Ordinal) || line.Contains("Chip type", StringComparison.Ordinal)) connectingSince = null;
-            bool boot = connectingSince is { } since && DateTime.UtcNow - since > BootHintAfter;
-            progress?.Report(new UploadProgress(Percent(line), line, boot));
+            UploadProgress? report = null;
+            lock (log)
+            {
+                if (complete) log.AppendLine(text);
+                if (text.Contains("Chip is", StringComparison.Ordinal) || text.Contains("Chip type", StringComparison.Ordinal)) connectingSince = null;
+                else if (text.Contains("Connecting", StringComparison.Ordinal)) connectingSince ??= DateTime.UtcNow;
+                if (complete || text != last) report = new UploadProgress(Percent(text), text, Boot());
+                last = text;
+            }
+
+            if (report is { } r) progress?.Report(r);
         }
 
-        process.OutputDataReceived += (_, e) => Line(e.Data);
-        process.ErrorDataReceived += (_, e) => Line(e.Data);
-        process.BeginOutputReadLine();
-        process.BeginErrorReadLine();
+        bool Boot() => bootShown = connectingSince is { } since && DateTime.UtcNow - since > BootHintAfter;
+
+        async Task Pump(StreamReader reader)
+        {
+            var buffer = new char[512];
+            var current = new StringBuilder();
+            int n;
+            // Sin token: la lectura acaba sola cuando el proceso sale o se mata.
+            while ((n = await reader.ReadAsync(buffer, CancellationToken.None).ConfigureAwait(false)) > 0)
+            {
+                for (int i = 0; i < n; i++)
+                {
+                    if (buffer[i] is not ('\n' or '\r'))
+                    {
+                        current.Append(buffer[i]);
+                        continue;
+                    }
+
+                    if (current.Length > 0) Seen(current.ToString(), complete: true);
+                    current.Clear();
+                }
+
+                if (current.Length > 0) Seen(current.ToString(), complete: false);
+            }
+
+            if (current.Length > 0) Seen(current.ToString(), complete: true);
+        }
+
+        var pumps = Task.WhenAll(Pump(process.StandardOutput), Pump(process.StandardError));
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(TimeSpan.FromMinutes(3));
         try
         {
-            await process.WaitForExitAsync(timeout.Token).ConfigureAwait(false);
+            var exited = process.WaitForExitAsync(timeout.Token);
+            while (await Task.WhenAny(exited, Task.Delay(500, timeout.Token)).ConfigureAwait(false) != exited)
+            {
+                UploadProgress? report = null;
+                lock (log)
+                    if (!bootShown && Boot()) report = new UploadProgress(null, last, true);
+                if (report is { } r) progress?.Report(r);
+            }
+
+            await exited.ConfigureAwait(false);
+            try { await pumps.WaitAsync(TimeSpan.FromSeconds(5), CancellationToken.None).ConfigureAwait(false); }
+            catch (TimeoutException) { } // un nieto que heredó la salida la deja abierta: lo leído basta
         }
         catch (OperationCanceledException)
         {

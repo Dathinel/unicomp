@@ -30,6 +30,8 @@ public class BoardLintTests
         var errors = Lint(sketch).Where(x => x.Severity == DiagnosticSeverity.Error).ToList();
         Assert.Equal([3, 4, 5], errors.Select(e => e.Start.Line));
         Assert.All(errors, e => Assert.Contains("solo de entrada", e.Message, StringComparison.Ordinal));
+        // Un nombre que acaba en L o U no se toma por un sufijo de literal (100UL).
+        Assert.Equal(2, Lint("const int LED_AZUL = 34;\n#define PANEL 0x23UL\nvoid setup() {\n  pinMode(LED_AZUL, OUTPUT);\n  pinMode(PANEL, OUTPUT);\n}\n").Count(x => x.Severity == DiagnosticSeverity.Error));
     }
 
     [Fact]
@@ -75,6 +77,20 @@ public class BoardLintTests
         Assert.Equal(["T_C", "P_hPa"], plot.Series.Select(s => s.Name));
         Assert.Equal([(1.0, 21.5), (2.0, 21.6)], plot.Series[0].Points);
         Assert.True(plot.Series.All(s => s.Visible));
+    }
+
+    [Fact]
+    public void Un_mensaje_de_texto_entre_datos_no_borra_las_series()
+    {
+        var plot = new SerialPlot();
+        plot.AddLine("temp:21.5 hum:40", 1);
+        plot.AddLine("Leyendo sensores", 2);
+        plot.AddLine("temp:21.7 hum:41", 3);
+        plot.AddLine("WiFi conectado ok", 4);
+        plot.AddLine("temp:21.9 hum:42", 5);
+        Assert.Equal(["temp", "hum"], plot.Series.Select(s => s.Name));
+        Assert.Equal([21.5, 21.7, 21.9], plot.Series[0].Points.Select(p => p.Y));
+        Assert.False(plot.TimeFromData);
     }
 
     [Fact]

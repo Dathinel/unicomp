@@ -297,8 +297,8 @@ public sealed class CodeLibro2Tests
     {
         var p = new SerialPlot();
         p.AddLine("t_ms,T,P,h", 0.0);
-        Assert.True(p.TimeFromData);
         p.AddLine("1000,21.5,1013.2,12.3", 0.0);
+        Assert.True(p.TimeFromData);
         Assert.Equal(3, p.Series.Count);
         Assert.Equal(["T", "P", "h"], p.Series.Select(s => s.Name));
         // t_ms = 1000 ms -> 1.0 segundo
@@ -1009,6 +1009,11 @@ public sealed class CodeLibro2Tests
     {
         using var badStream = new MemoryStream(Encoding.ASCII.GetBytes("Content-Length: -10\r\n\r\n"));
         await Assert.ThrowsAsync<InvalidDataException>(() => JsonRpcConnection.ReadMessageAsync(badStream, CancellationToken.None));
+        // Lo que no es un número (o no cabe en un int) también cierra la conexión, en vez de dejar el lector muerto con las peticiones colgadas.
+        using var notNumber = new MemoryStream(Encoding.ASCII.GetBytes("Content-Length: abc\r\n\r\n"));
+        await Assert.ThrowsAsync<InvalidDataException>(() => JsonRpcConnection.ReadMessageAsync(notNumber, CancellationToken.None));
+        using var huge = new MemoryStream(Encoding.ASCII.GetBytes("Content-Length: 99999999999\r\n\r\n"));
+        await Assert.ThrowsAsync<InvalidDataException>(() => JsonRpcConnection.ReadMessageAsync(huge, CancellationToken.None));
     }
 
     [Fact]

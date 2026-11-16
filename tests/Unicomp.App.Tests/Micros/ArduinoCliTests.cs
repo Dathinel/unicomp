@@ -244,4 +244,33 @@ public sealed class ArduinoCliTests : IDisposable
             Assert.StartsWith("No encuentro arduino-cli", build.Message, StringComparison.Ordinal);
         }
     }
+
+    private sealed class Sink : IProgress<UploadProgress>
+    {
+        public System.Collections.Concurrent.ConcurrentQueue<UploadProgress> Seen { get; } = new();
+
+        public void Report(UploadProgress value) => Seen.Enqueue(value);
+    }
+
+    [Fact]
+    public async Task La_subida_avisa_de_BOOT_aunque_esptool_no_acabe_la_linea_de_Connecting()
+    {
+        // Como esptool sin placa en modo de carga: «Connecting....» sin salto de línea durante más de 4 s y luego el fallo.
+        string fake = Path.Combine(_folder, "falso-cli.cmd");
+        File.WriteAllText(fake, "@echo off\r\n<nul set /p =Connecting....\r\nping -n 6 127.0.0.1 >nul\r\necho.\r\necho A fatal error occurred: Failed to connect to ESP32: No serial data received.\r\nexit /b 2\r\n");
+        var sink = new Sink();
+        var result = await new ArduinoCli(fake, _folder).UploadAsync(_folder, "esp32:esp32:nodemcu-32s", "COM9", sink);
+        Assert.False(result.Ok);
+        Assert.StartsWith("El ESP32 no entró en modo de carga", result.Message, StringComparison.Ordinal);
+        Assert.Contains(sink.Seen, p => p.NeedsBoot && p.Line.StartsWith("Connecting", StringComparison.Ordinal));
+        Assert.DoesNotContain(sink.Seen.TakeWhile(p => !p.NeedsBoot), p => p.Line.Contains("fatal", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void El_avance_de_esptool_sale_del_porcentaje()
+    {
+        Assert.Equal(0.37, ArduinoCli.Percent("Writing at 0x00010000... (37 %)"));
+        Assert.Equal(1.0, ArduinoCli.Percent("Writing at 0x000f0000... (100 %)"));
+        Assert.Null(ArduinoCli.Percent("Connecting...."));
+    }
 }
