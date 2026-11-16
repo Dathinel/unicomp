@@ -143,6 +143,8 @@ public sealed class MechanicsModel
     public List<string> FlexibleGroups { get; set; } = [];
     /// <summary>Estudios de movimiento (diseno-cad.md §4.6): motores sobre ejes, conducidos o no por un sensor del circuito.</summary>
     public List<MotionStudy> MotionStudies { get; set; } = [];
+    /// <summary>Pasos de la vista explosionada (diseno-cad.md §4.5); los lee el plano de conjunto (M3.6) con <c>ExplodedView</c>.</summary>
+    public List<ExplodeStep> Explode { get; set; } = [];
     /// <summary>Lo que quema el láser (mm): los contornos se compensan con Kerf/2 al exportar (§6).</summary>
     public double Kerf { get; set; } = 0.15;
     /// <summary>Variables del montaje (diseno-cad.md §4.4: T, kerf, holguras), que usan las cotas de todos los bocetos.</summary>
@@ -220,7 +222,8 @@ public sealed class MechanicsModel
     [
         ("mechanics.materials", Materials), ("mechanics.parts", Parts), ("mechanics.bodies", Bodies),
         ("mechanics.joints", Joints), ("mechanics.supports", Supports), ("mechanics.loads", Loads), ("mechanics.checks", Checks),
-        ("mechanics.mates", Mates), ("mechanics.flexibleGroups", FlexibleGroups), ("mechanics.motionStudies", MotionStudies),
+        ("mechanics.mates", Mates), ("mechanics.flexibleGroups", FlexibleGroups), ("mechanics.motionStudies", MotionStudies), ("mechanics.explode", Explode),
+        .. (Explode ?? []).Where(s => s is not null).Select(s => ("mechanics.explode.parts", (object?)s.Parts)),
         .. (MotionStudies ?? []).Where(s => s is not null).SelectMany(s => new (string, object?)[] { ("mechanics.motionStudies.id", s.Id), ("mechanics.motionStudies.motors", s.Motors) }), .. (Mates ?? []).Where(m => m is not null).SelectMany(m => new (string, object?)[] { ("mechanics.mates.id", m.Id), ("mechanics.mates.a", m.A), ("mechanics.mates.a.partId", m.A?.PartId ?? "") }),
         ("mechanics.variables", Variables), ("mechanics.printer", Printer), ("mechanics.partDefinitions", PartDefinitions),
         .. SketchLists("mechanics.sketches", Sketches), .. PartLists(PartDefinitions),
