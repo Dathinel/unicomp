@@ -424,6 +424,13 @@ public sealed partial class EditorSession
         Changed();
     }
 
+    /// <summary>El programa de un micro (la carpeta de su sketch, F1.7): se guarda en el montaje y se puede deshacer; rearma la simulación.</summary>
+    public void SetFirmware(string reference, string? sketch)
+    {
+        Views.SetFirmware(reference, sketch);
+        Changed();
+    }
+
     // La edición ya está en el elemento vivo: el siguiente Changed() solo recalcula avisos (deshacer sí rearma, como cualquier edición).
     private void KeepSimulation()
     {

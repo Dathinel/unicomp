@@ -142,7 +142,9 @@ Todos **por transacción**, nunca bit a bit, pero con **comprobación eléctrica
 
 Un flanco de entrada llega al módulo con su sello; el módulo agenda en QEMU un temporizador de reloj virtual en ese instante que levanta el nivel del GPIO, y la interrupción salta como en la placa. La latencia de entrada de la ISR la pone el propio firmware emulado (prólogo, FreeRTOS), no la frontera.
 
-### 2.4 Sincronización de tiempos
+### 2.4 Sincronización de tiempos (sustituido por §2.4 (rev. F1))
+
+> **Sustituido el 16-nov** por el [§2.4 (rev. F1)](#24-rev-f1-sincronización-de-tiempos-y-protocolo-con-el-módulo), tras las medidas de F0. Se deja como estaba, para la historia; donde los dos digan cosas distintas, manda la revisión.
 
 **Regla: el mundo va un cuanto por delante; el micro, detrás con sus entradas sabidas.**
 
@@ -166,6 +168,628 @@ cuanto k = [t, t+Q]
 - **Pausa y depurador**: si un micro se para en un punto de parada, no llega a la barrera y el coordinador congela el mundo entero: el reloj virtual se detiene, el 3D y los instrumentos se quedan quietos, y «Continuar» lo suelta (§3.6).
 - **Tiempo real**: el coordinador hace dormir al mundo si va por delante del reloj de pared multiplicado por la velocidad elegida, como `LiveSimulation.Loop` hoy. Si un motor no da abasto, todo va más lento junto y la barra lo marca; nunca se saltan pasos.
 - **Determinismo**: mismas entradas → misma traza (QEMU con `icount`, Jolt determinista, MNA determinista, Wasm determinista). El ruido (ADC, cámara, sensores) sale de un generador con semilla guardada en el montaje. Es lo que permite pruebas automáticas de firmware (§3.8).
+
+### 2.4 (rev. F1) Sincronización de tiempos y protocolo con el módulo
+
+Sustituye al §2.4 de arriba desde el 16-nov, con lo medido en F0 (`experimentos.md` §13 y «Resultado de F0» al final). Es el contrato entre los **dos lados de F1**, que se programan a la vez:
+
+- **lado C#**: `Unicomp.Core.Cosim` (coordinador, anillos, barrera, frontera eléctrica) y el transporte de Windows en la App;
+- **lado C/QEMU**: los parches del fork de lcgamboa y el módulo `native\unicomp-mcu-esp32` (GPL-2.0-or-later, proceso aparte).
+
+Convenciones: «debe» es obligatorio y su incumplimiento es un fallo; todos los enteros son **little-endian** y están alineados a su tamaño; los tiempos son **ns virtuales del micro** (`u64`, 0 = arranque de QEMU); las tensiones, **µV** (`i32`); los números de pin, **GPIO** del ESP32 (0–39), no patas de la placa.
+
+#### 2.4.1 Qué se conserva y qué cambia
+
+| Punto del §2.4 original | Ahora | Por qué (F0) |
+|---|---|---|
+| El mundo va un cuanto por delante; entradas exactas, salidas con retraso | **Se conserva**, con el retraso definido exacto: el de la corrida (§2.4.2) | — |
+| `-icount shift=N,sleep=off` | **Se conserva con `shift=2`** (4 ns por instrucción, `delayMicroseconds` exacto). TCG libre queda prohibido para simular | TCG libre desvía los tiempos de +11 % a +213 % |
+| El módulo para la vCPU con un temporizador de reloj virtual | **Sustituido** por un presupuesto de icount hasta la parada, dentro del hilo de la vCPU (§2.4.3) | El temporizador pasa por el bucle principal: 40–43 µs por cuanto |
+| Cuanto adaptable de 2 µs a 1 ms; se acorta hasta el siguiente evento agendado | **Cuanto normal fijo de 1 ms**; no se acorta por eventos (el mundo ya los tiene, van con sello). **Modo fino** solo para lazos rápidos, con escalera y criterio (§2.4.4) | Con entradas sabidas, acortar no gana exactitud; la barrera con evento cuesta 17–19 µs |
+| «Si un motor no da abasto, la barra lo marca» | **Peor caso de diseño: 0,15×**, que es lo normal para un `loop()` que no duerme; la interfaz lo explica (§2.4.5) | 0,15–0,27× medido con la estación |
+| Barrera en memoria compartida | **Fijada campo a campo** (§2.4.6), con llamadas síncronas para I²C | I²C de lcgamboa es síncrono por transacción |
+
+#### 2.4.2 El ciclo
+
+```text
+T_m0 = donde quedó el micro (CTRL_M.reachedNs)     T_w = objetivo de la corrida k (CTRL_W.targetNs)
+
+fase W (hilo del mundo)   el MNA (100 µs) y la física (1 ms) avanzan hasta T_w con las salidas del micro ya recibidas;
+                          escribe en W2M las entradas con sello en [T_m0, T_w) y la pista analógica que cubre [T_m0, T_w];
+                          publica la corrida k
+fase M (cada micro)       QEMU corre de T_m0 a T_w; aplica cada entrada en su sello; las llamadas I²C se atienden en el
+                          acto contra el mundo; escribe sus salidas en M2W con sello; publica «k hecha»
+vuelta a W                el mundo lee M2W y agenda cada salida con sello s en el instante s + L, con L = T_w − T_m0
+```
+
+- **Retraso de la corrida `L = T_w − T_m0`.** Es Q (1 ms) en el caso normal. Toda salida cae en `[T_w, T_w + L]`, nunca en el pasado del mundo, y conserva su espaciado relativo. Si la siguiente corrida es más corta, las salidas que caen más allá esperan en la cola del mundo.
+- **W y M van en serie** para un micro (W de k+1 necesita las salidas de M de k). Varios micros corren su fase M **en paralelo**, cada uno en su proceso, hasta el mismo `T_w`.
+- **Corte anticipado.** Si M2W se llena, el micro termina la corrida en el instante actual `T' < T_w` (`endReason = 1`). El mundo no avanza: vuelve a soltarlo hasta el mismo `T_w` (corrida de resto, con `L = T_w − T'`). Es determinista porque el llenado lo es.
+- **Base de tiempo.** Cada micro tiene su origen: la hora del mundo en que se abrió (`offset`). Sello del micro = hora del mundo − `offset`. Cargar firmware nuevo abre un proceso nuevo con un `offset` nuevo.
+- **Lo que no es determinista y se dice:** el tráfico de SLIRP con el PC y lo que el usuario teclea o arrastra en vivo (entra sellado en la frontera `T_w` del momento). Los escenarios del §3.8 no usan ninguna de las dos cosas: con la red `isolated` y sin reenvíos el módulo no monta SLIRP (la Wi-Fi va a un concentrador sin nadie más), y con SLIRP va sin IPv6 (sus anuncios de router salen de un `g_rand` sin semilla). **Con SLIRP montado la traza no es determinista aunque nadie se conecte** (medido: 1 de 10 corridas de 3 s con el 3333 reenviado sale distinta; SLIRP corre en el bucle principal y entrega según el reloj de pared): es el modo de la App cuando reenvía el 3333, y por eso las pruebas de determinismo y los escenarios abren el micro sin reenvíos.
+- **Las corridas no dependen del tramo pedido** (revisión de F1): `Advance(hasta)` no recorta la corrida en curso; si el tramo acaba antes, el mundo se queda a mitad de la fase W y la sigue en la llamada siguiente. En la App el tramo sale del reloj de pared, y recortar la corrida cambiaba la traza del micro de una ejecución a otra. Por lo mismo, el cuanto del modo fino sale solo de la holgura: sin núcleo libre cambia la barrera (evento en vez de espera activa), no el cuanto.
+
+#### 2.4.3 (a) El corte del cuanto: presupuesto de icount en el hilo de la vCPU
+
+El módulo fija una **parada** en ns virtuales. QEMU corre como mucho hasta ella con el presupuesto de instrucciones de icount, y al llegar llama al módulo **desde el hilo de la vCPU**, sin temporizador, sin despertar el bucle principal y sin `qemu_notify_event`. La misma parada sirve para las entradas: el módulo la pone en el sello de la siguiente entrada y, al final, en `T_w`.
+
+**Parche `0001-unicomp-parada.patch`** (sobre `885a6e7`):
+
+| Pieza | Archivo del fork | Cambio |
+|---|---|---|
+| P1 | `include/sysemu/unicomp.h`, `system/unicomp.c` (nuevos), `system/meson.build` | API y estado: `int64_t unicomp_stop_ns` (`INT64_MAX` = sin parada), la tabla de ganchos y el contador de tiempo dormido |
+| P2 | `accel/tcg/tcg-accel-ops-icount.c`, `icount_get_limit` | Antes de `icount_round(deadline)`: `deadline = MIN(deadline, MAX(unicomp_stop_ns − qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL), 0))` si hay parada |
+| P3 | `accel/tcg/icount-common.c`, `icount_start_warp_timer` | Con `sleep=off` y las CPU dormidas, el salto del reloj no pasa de la parada: `deadline = MIN(deadline, unicomp_stop_ns − clock)` (también si no hay temporizadores, `deadline < 0`). Si el salto llega justo a la parada, despierta la vCPU con `qemu_cpu_kick(first_cpu)`. Suma lo saltado a `unicomp_idle_ns` |
+| P4 | `accel/tcg/tcg-accel-ops-rr.c`, `rr_cpu_thread_fn` | Tras `icount_handle_deadline()` y antes de `icount_percpu_budget()`, con el BQL tomado: si `now ≥ unicomp_stop_ns`, pone la parada a `INT64_MAX`, suelta el BQL, llama a `stop_wait(now)`, toma el BQL y llama a `stop_apply(now)` |
+| P5 | `accel/tcg/tcg-accel-ops-rr.c`, `rr_wait_io_event` | La espera ociosa sale también si la parada se alcanzó: `while (all_cpu_threads_idle() && !unicomp_stop_reached())` |
+
+```c
+// include/sysemu/unicomp.h  (lo exporta libqemu-xtensa.dll; el módulo lo carga con GetProcAddress)
+typedef struct UnicompHooks {
+    uint32_t size;                                   // sizeof(UnicompHooks): versión de la tabla
+    void (*stop_wait)(int64_t now_ns);               // hilo de la vCPU, SIN el BQL: barrera y lectura de W2M
+    void (*stop_apply)(int64_t now_ns);              // hilo de la vCPU, CON el BQL: aplica entradas, fija la siguiente parada
+    int  (*adc_convert)(int unit, int channel, int atten, int64_t now_ns);   // parche 0002; devuelve 0–4095
+    void (*pad_changed)(int gpio, int64_t now_ns);   // parche 0002
+    void (*ledc_changed)(int channel, int64_t now_ns);                       // parche 0002
+    void (*reset)(int reason, int64_t now_ns);       // parche 0002
+} UnicompHooks;
+void    qemu_unicomp_register(const UnicompHooks *hooks);  // antes de qemu_init
+void    qemu_unicomp_set_stop(int64_t ns);                 // desde stop_apply o antes de qemu_init; ns ≥ ahora
+int64_t qemu_unicomp_now_ns(void);                         // QEMU_CLOCK_VIRTUAL
+int64_t qemu_unicomp_idle_ns(void);                        // ns virtuales saltados con las CPU dormidas
+uint64_t qemu_unicomp_instructions(void);                  // icount_get_raw()
+```
+
+- **Exactitud.** icount corta los bloques traducidos a la instrucción, así que la parada se cumple con `parada ≤ ahora < parada + 2^shift` ns (4 ns). Una entrada con sello `s` se aplica en `s' ∈ [s, s + 4 ns)`. `reachedNs` es el `now` real del gancho, nunca menor que `targetNs`.
+- **Dos núcleos.** El ESP32 tiene dos CPU en un solo hilo de vCPU (round-robin, obligatorio con icount). El reloj virtual suma las instrucciones de las dos; la parada se mira en la cabecera del bucle, cuando ninguna está ejecutando. No hace falta nada más.
+- **CPU dormidas.** Con `waiti` en los dos núcleos, el salto de `sleep=off` (en el hilo del bucle principal) llega exactamente a la parada y despierta la vCPU (P3 y P5): la barrera se hace siempre en el mismo hilo.
+- **El BQL.** `stop_wait` corre sin él, para que el bucle principal (SLIRP, gdbstub) siga mientras el micro espera al mundo. Con el reloj virtual quieto no vence ningún temporizador virtual. `stop_apply` corre con él porque `qemu_irq_raise` y la UART lo necesitan.
+- **(Verificar en la prueba del parche)** que levantar una interrupción en `stop_apply` no dispare «Raised interrupt while not in I/O function» (`icount_handle_interrupt`). Si lo hace, P4 pone `cpu->neg.can_do_io = true` alrededor de la llamada.
+- **Terminar.** Con la orden de cierre (§2.4.6, «Cierre»), `stop_wait` vuelve sin corrida nueva y `stop_apply` pone la parada en `now`: no se ejecuta ni una instrucción más mientras QEMU se apaga.
+
+**Otros parches del fork**, todos en `native\qemu-esp32\parches\`:
+
+| Parche | Contenido | Ronda |
+|---|---|---|
+| `0002-unicomp-ganchos-es.patch` | Lo de §2.4.7: conversión del ADC al arrancar la muestra (`esp32_sens.c`, escritura de `SENS_MEAS1/2_START_SAR`, y los registros de atenuación `SENS_SAR_ATTEN1/2`, que hoy no se guardan), estado eléctrico de cada pad (`qemu_unicomp_pad_state`: IO_MUX, `GPIO_PINn`, `GPIO_ENABLE`, `GPIO_FUNCn_OUT_SEL`, RTC_IO), aviso de cambios de LEDC (`qemu_unicomp_ledc_state`), aviso de reinicio y reflejo de una salida en su propia entrada | F1.2–F1.3 |
+| `0003-unicomp-wifi-ap.patch` | softAP con clave (WPA2 aceptado sin cifrar o clave ignorada), SSID y clave del montaje | F1.6 |
+| `0004-unicomp-netdev.patch` | Netdev propio que entrega las tramas de `esp32_wifi` a los anillos con sello exacto (registros `NET_*`) | F8 |
+
+**El script.** `build\compilar-qemu-esp32.ps1` (con su `.sh`), después del `checkout -f` del commit fijado:
+
+1. aplica cada `native\qemu-esp32\parches\*.patch` en orden de nombre con `git apply --check` y después `git apply`; si uno no aplica, para con el nombre del parche;
+2. escribe `parches.txt` junto a los binarios, con el SHA-256 de cada uno;
+3. compila el módulo (`native\unicomp-mcu-esp32\*.c`) con el gcc de MSYS2 y `-O2 -Wall -Wextra -Werror -DUNICOMP_PARCHES="<16 hex del SHA-256 de los parches concatenados>"`;
+4. deja el conjunto en `.entorno\qemu-esp32\modulo\`: `unicomp-mcu-esp32.exe`, `libqemu-xtensa.dll` (tras `strip`), las 10 DLL de MSYS2, `esp32-v3-rom.bin`, `esp32-v3-rom-app.bin`, `adc-esp32-vref1100.csv` (§2.4.7) y las licencias (`COPYING` de QEMU y las de cada DLL, como en `LICENCIAS.md`).
+
+Los dos `sed` de `meson.build` siguen en el `.sh`. El módulo carga la DLL con `LoadLibrary` y `GetProcAddress`, como `anfitrion.c`.
+
+**Lo que se mide antes de F1.3** (evidencia en `docs/evidencia/f1-cuanto/`, equipo en reposo, tres corridas y mediana):
+
+| Medida | Meta |
+|---|---|
+| Coste del corte sin barrera, por cuanto, a Q = 2, 5, 10, 20, 50 y 1000 µs (contra «sin parada» en la misma ventana) | < 3 µs |
+| Barrera con espera activa, ida y vuelta | < 1 µs |
+| Barrera con espera breve y evento, a las mismas Q | se anota (F0: 17–19 µs) |
+| `reachedNs − targetNs` en 10⁶ cortes | en [0, 4) ns siempre |
+| `perifericos.ino` (duerme) con cortes de 1 ms | ≥ 5× tiempo real, como sin parada |
+| Determinismo: dos corridas de 10 s de la estación con las mismas entradas | M2W idéntico byte a byte (SHA-256) |
+
+Para el determinismo, el módulo pasa `-seed` a QEMU (el RNG del ESP32 usa `qemu_guest_getrandom`). **Verificado en la revisión de F1: no bastaba** (3 de 22 corridas iguales daban otro M2W). El **parche 0004** (`0004-unicomp-determinismo.patch`) quita las fuentes que había en el fork: (1) con `sleep=off` el salto del reloj virtual lo daba también el bucle principal, desde otro hilo y según el reloj de pared: ahora lo da solo el hilo de la vCPU (`unicomp_warp`); (2) un `cpu_exit` llegado de otro hilo cambiaba qué CPU corría primero en la vuelta siguiente: cada vuelta con presupuesto nuevo empieza por la primera CPU y sin salidas pendientes; (3) `rand()` sin semilla en el RSSI de `esp32_wifi.c` y en los sensores táctiles de `esp32_sens.c`: generador propio con semilla fija; (4) `QEMU_CLOCK_REALTIME` en el sello de las balizas y respuestas de sondeo (`esp32_wlan_packet.c`): reloj virtual. Fuera de QEMU, el módulo quita SLIRP de la red aislada y su IPv6 de las demás (§2.4.2). Evidencia: 30 corridas de 3 s de la estación con el mismo SHA-256 de M2W (`docs/evidencia/f1-cuanto/determinismo.txt`) y la prueba `Diez_corridas_con_tramos_distintos_dan_la_misma_traza` (con QEMU y por la simulación en vivo).
+
+#### 2.4.4 (b) El modo fino
+
+Un cuanto de 1 ms retrasa 1 ms la reacción del mundo a una salida del micro. Casi nunca importa: las entradas son exactas, I²C va por llamada síncrona, y el eco del HC-SR04 o los bits del DHT22 los agenda el dispositivo con sello. Importa en un **lazo rápido**: el micro cambia un pin, el mundo tiene que responder y el micro lee la respuesta en menos de Q (el pulso de presencia y los slots de bit del 1-Wire, el arranque del DHT, un pin unido a otra entrada de un micro).
+
+**Holgura.** Cada modelo de dispositivo con lazo rápido declara su holgura `H` en µs: el retraso extra que tolera la biblioteca real entre la salida del micro y la respuesta. Lo fija el modelo en F4, con su prueba contra la biblioteca. Órdenes de magnitud:
+
+- slot de lectura del 1-Wire: la biblioteca `OneWire` muestrea unos 13 µs después de bajar la línea, así que `H` ≈ 8 µs;
+- presencia del 1-Wire: `H` ≈ 40 µs;
+- arranque del DHT22: la biblioteca espera unos 55 µs y el sensor responde a 20–40 µs, así que `H` ≈ 15 µs;
+- una red que une una salida de un micro con una entrada de un micro: `H` = 20 µs por omisión, editable en la red.
+
+**Cuándo entra.** El coordinador pasa a modo fino al recibir un `PIN_STATE` de un pin cuya red tiene holgura, y sale 2 ms virtuales después del último. El MNA de ese tramo avanza con paso Q_fino (refactoriza al entrar y al salir); la física sigue a 1 ms.
+
+**Qué cuanto y qué barrera:**
+
+| Q_fino | Barrera | Cuándo |
+|---|---|---|
+| 50 µs | espera breve (2000 vueltas) y evento | 50 ≤ H |
+| 20 µs | espera breve y evento | 20 ≤ H < 50 |
+| 10, 5 o 2 µs (el mayor ≤ H) | **espera activa** en los dos lados (`CTRL_W.flags` bit 0) | H < 20 y hay un núcleo libre |
+| 20 µs, con aviso | espera breve y evento | H < 20 y no hay núcleo libre: «el DS18B20 de la red T necesita reaccionar en 8 µs; este equipo no tiene un núcleo libre para la espera activa y la conversación puede fallar» |
+
+- **El criterio.** La barrera con evento cuesta 17–19 µs pase lo que pase. A 20–50 µs es un 40–90 % de sobrecarga, que se acepta en una ventana corta, y no ocupa CPU mientras espera. Por debajo de 20 µs sería más del 100 %: solo la espera activa (meta < 1 µs, más el corte) mantiene el coste, a cambio de **un núcleo ocupado entero** mientras dure la ventana. Se elige la holgura primero (es la condición dura) y el coste después.
+- **Núcleo libre:** `Environment.ProcessorCount − (micros + 1 mundo + 1 render + 2 de Jolt) ≥ 1`.
+- **Coste esperado de una lectura del DS18B20 por segundo:** unos 10 ms de slots a 5 µs son 2000 cuantos; a ~2–4 µs cada uno, 4–8 ms de pared, menos del 1 %.
+- **Se ajusta con las medidas de §2.4.3.** El umbral de 20 µs y la escalera se corrigen con las cifras de F1.1 (barrera en proceso con el micro falso, a 2, 5, 10, 20 y 50 µs, con espera activa y con evento) y de F1.2 (con QEMU).
+- **Si la espera activa a 2–5 µs no baja de 3 µs por cuanto**, el 1-Wire pasa a **respuesta agendada en el módulo**: el modelo deja en el módulo los próximos bits que va a contestar, y el módulo los pone en el pin en cada flanco de bajada con su retraso. Es la salida de F4, no de F1.
+- **En F1 la estación no usa modo fino** (no tiene lazos rápidos). Se construye y se prueba con el micro falso y con un firmware de lazo (`G4` unido a `G5`).
+
+#### 2.4.5 (c) El peor caso: 0,15× del tiempo real
+
+Con `shift=2`, un firmware cuyo `loop()` no duerme va a **0,15–0,27×** (F0; la estación es así), y la cifra baja cuando el render y la física compiten por la CPU, cosa que en Unicomp pasa siempre. **Se diseña con 0,15× como peor caso**, y se trata como lo normal para esos firmwares, no como una avería. Un firmware que duerme (`delay` en `loop`) va a ~6×, y el mundo lo frena a ×1.
+
+**Lo que se mantiene:** los tiempos que ve el firmware, los instrumentos, el serie y las pruebas son **exactos en tiempo virtual**; solo va más lento. Nunca se saltan pasos. La alternativa de un `shift` mayor (0,65× con `shift=5`, pero cada instrucción cuenta 32 ns y un bucle con contador ya no da lo de la placa) queda como opción avanzada de la tarjeta de la placa («Velocidad de la CPU emulada»), con su explicación, nunca por omisión.
+
+**Lo que muestra la interfaz:**
+
+- **Barra de simulación:** «×0,15». Es el cociente de tiempo virtual entre tiempo de pared en una ventana deslizante de 1 s, refrescado cada 250 ms, con dos cifras significativas. De ×0,95 en adelante dice «Tiempo real». Entre 0,5 y 0,95, en el color normal. Por debajo de ×0,5, en el color de atención, con un consejo que nombra al que limita.
+- **Quién limita.** El coordinador suma por ventana el tiempo de pared de la fase W (con las llamadas que atendió) y el de la fase M de cada micro (de soltarlo a «hecha», sin las llamadas). Gana el mayor: «Limita U1 (ESP32): su firmware no duerme. La emulación da ×0,15» o «Limita el circuito: ×0,6». «No duerme» se afirma si `idleVirtualNs` (§2.4.6) es menos del 10 % del tiempo virtual de la ventana.
+- **Primera vez por sesión**, una barra informativa en Montaje: «El firmware de U1 no duerme, así que la emulación del ESP32 va a ×0,15 del tiempo real. Lo que mide el firmware y lo que marcan los instrumentos es exacto; solo va más lento. Si `loop()` espera con `delay()`, la simulación va más rápido.» Con «No volver a mostrar».
+- **Tarjeta del micro** en el inspector: velocidad propia, CPU del invitado ocupada (`1 − idleVirtualNs/virtual`) e instrucciones por segundo.
+- **Todo sigue al tiempo virtual:** las marcas del monitor serie, el osciloscopio, la animación 3D (va a cámara lenta) y, desde F6, el audio, que se silencia por debajo de ×0,9.
+- **Hacia fuera:** un cliente TCP conectado a la estación por el reenvío del 3333 recibe una trama cada 6,7 s de pared a ×0,15. La tarjeta del micro lo dice.
+- **Plazos de pared que dependen de esto:** la autoprueba de F1.8 simula 10 s y se le dan 120 s de pared; ningún vigilante de Unicomp mide el avance del micro en tiempo de pared, sino su latido (§2.4.6).
+
+**Cambia en otras secciones** (marcado allí): §8.3, la estación con su firmware real pasa de «tiempo real con ≥ 30 % de margen» a «≥ 0,15× con `loop()` activo y tiempo real si el firmware duerme», y la sincronización en modo fino pasa a las metas de §2.4.3.
+
+#### 2.4.6 (d) El protocolo entre Unicomp y el módulo
+
+**Dónde está el módulo.** `unicomp-mcu-esp32.exe` y su carpeta (§2.4.3, paso 4). Unicomp lo busca, en este orden:
+
+1. la carpeta de Preferencias › Micros y física › «Módulo del ESP32», si está puesta y contiene el exe;
+2. `%UNICOMP_ENTORNO%\qemu-esp32\modulo\`;
+3. `.entorno\qemu-esp32\modulo\` del árbol de desarrollo, buscado hacia arriba desde el exe.
+
+Si no lo encuentra, el micro queda en gris con «Falta el módulo del ESP32» y un botón a Preferencias. El `.paquete` `"kind": "module"` y su carpeta de instalación los define la sesión de Rodaje; cuando existan, irán primero en esta lista.
+
+**Un proceso por micro.** Unicomp lo abre con el `ModuleProcess` de Rodaje (enlazado desde `externo/rodaje`, D-016), dentro de un Job Object propio con «matar al cerrar» (el de Rodaje está en `Rodaje.App`; se escribe propio con el mismo patrón). **No** se usa el `ModuleManager` de Rodaje: su cierre por inactividad a los 2 min mataría un micro en pausa. La vida del proceso la lleva el coordinador.
+
+##### Control: protocolo de módulos v1 de Rodaje
+
+Tubería, marco, saludo, `ping`, `log`, `shutdown`, errores y límites, tal cual `externo/rodaje/docs/protocolo-modulos.md`. El módulo es C; su lector de JSON es propio, solo para estos mensajes, y valida como dice ese documento (UTF-8 estricto, 32 niveles, campos obligatorios).
+
+- `hello`: `app` = `unicomp`, `appVersion` = la de la App, `minProtocol` = `maxProtocol` = 1.
+- `welcome`: `module.id` = `unicomp-mcu-esp32`, `version` = `mayor.menor.parche` del módulo, `device` = `cpu`, una función: `{"id":"open","name":"Abrir el micro","cancellable":false,"reportsProgress":false}`.
+
+**`invoke` `open`**, una sola vez por proceso:
+
+```json
+{"type":"invoke","id":1,"function":"open","parameters":{
+  "layoutMajor":1,"layoutMinor":0,
+  "region":"Rodaje.Mod.3f1c0d9a8b7e4c2a9d6f5e4b3a2c1d0e","regionBytes":344064,
+  "eventMicro":"Rodaje.Mod.3f1c0d9a8b7e4c2a9d6f5e4b3a2c1d0e.m","eventWorld":"Rodaje.Mod.3f1c0d9a8b7e4c2a9d6f5e4b3a2c1d0e.w",
+  "flash":"C:\\Users\\…\\Unicomp\\micros\\U1\\flash.bin",
+  "icountShift":2,"seed":"0x00000000000004d2",
+  "mac":"24:0A:C4:00:00:01","adcVrefMv":1100,"adcNoiseCounts":0.0,"traceAdc":false,
+  "network":{"mode":"isolated","forwards":[{"host":13333,"guest":3333}]}
+}}
+```
+
+| Parámetro | Regla |
+|---|---|
+| `layoutMajor`, `layoutMinor` | Los de la cabecera de la región; el módulo los compara con ella y con los suyos |
+| `region`, `regionBytes` | La región ya creada y rellena por Unicomp (`ModuleClient.CreateRegion`); el módulo la abre con `OpenFileMappingW(FILE_MAP_ALL_ACCESS, FALSE, L"Local\\" + region)` y comprueba el tamaño |
+| `eventMicro`, `eventWorld` | Eventos con nombre de reinicio automático, creados por Unicomp como `Local\<nombre>`; el módulo los abre con `OpenEventW(EVENT_MODIFY_STATE \| SYNCHRONIZE, …)` |
+| `flash` | Imagen unida de exactamente 4 194 304 B, copia de trabajo de ese micro; QEMU escribe en ella (NVS), así que se conserva entre corridas del mismo montaje hasta «Borrar flash» |
+| `icountShift` | 0–10; F1 usa 2 |
+| `seed` | `u64` en hexadecimal (texto, para no perder bits en JSON); va a `-seed` y al ruido del ADC |
+| `mac`, `adcVrefMv` | El módulo escribe el eFuse en `%TEMP%\unicomp-mcu-esp32-<pid>.efuse` (como `efuse.py`: MAC con su CRC8 y `ADC_VREF`) y lo borra al salir. F1 solo admite 1100 mV (la tabla del ADC es para ese valor); otro da `invalid-parameters` |
+| `adcNoiseCounts` | σ del ruido en cuentas, ≥ 0; 0 = sin ruido |
+| `traceAdc` | Si `true`, cada conversión deja un `ADC_CONV` en M2W |
+| `network.mode` | `isolated` (`-nic user,…,restrict=on`), `forward` (con los reenvíos) o `internet` (sin `restrict`). Siempre hay `-nic user,model=esp32_wifi,net=192.168.4.0/24`: sin él la estación aborta (F0). Los reenvíos son `hostfwd=tcp:127.0.0.1:<host>-192.168.4.1:<guest>`; Unicomp elige puertos libres |
+
+El módulo arma él solo la línea de QEMU, la misma de F0 (`docs/evidencia/f0-qemu`):
+
+```text
+-M esp32-picsimlab -m 4M -nographic -monitor none -serial null -L <carpeta del módulo>
+-drive file=<flash>,if=mtd,format=raw -drive file=<efuse>,if=none,format=raw,id=efuse
+-global driver=nvram.esp32.efuse,property=drive,value=efuse -global driver=timer.esp32.timg,property=wdt_disable,value=true
+-icount shift=<icountShift>,sleep=off -seed <seed en decimal> -nic user,model=esp32_wifi,net=192.168.4.0/24[,restrict=on][,hostfwd=…]
+```
+
+Responde **cuando el micro llegó a la barrera 0** (`CTRL_M.doneSeq` = 0, `state` = 1):
+
+```json
+{"type":"result","id":1,"value":{"layoutMinor":0,"module":"0.1.0","qemu":"9.2.2","fork":"885a6e7","patches":"9c1e…","stopGranularityNs":4,"adcTable":"arduino-esp32 3.3.12, vref 1100"}}
+```
+
+`layoutMinor` es el mayor que entiende el módulo; Unicomp no usa nada por encima. `stopGranularityNs` = 2^shift.
+
+**Errores de `open`** (`error` con `id`; después el módulo sale con código 3):
+
+| Código | Cuándo |
+|---|---|
+| `invalid-parameters` | Falta un campo, un valor fuera de rango o un segundo `open` |
+| `layout-incompatible` | Magia, `major` distinto, `minor` mayor que el suyo, tamaños o desplazamientos que no cuadran (§«Cabecera») |
+| `flash-invalid` | El archivo no se abre o no mide 4 MiB |
+| `qemu-failed` | `qemu_init` falla; el mensaje lleva la causa que imprimió QEMU |
+
+**Después de `open` no hay más llamadas en F1**: todo va por la región. El módulo manda `log` para avisos de QEMU (`warn`) y para el fallo que lo hará salir (`error`).
+
+**Cierre.** Con `shutdown`, o si la tubería se cierra, el hilo de control pone `state` = 4, despierta la vCPU (`SetEvent(eventMicro)`) y pide `qemu_system_shutdown_request`. QEMU cierra los discos (la NVS queda en `flash`) y el proceso sale con 0 en menos de 2 s (el plazo de Rodaje). Unicomp manda `shutdown` al cerrar el montaje, al parar la simulación o antes de cargar firmware nuevo, que abre un proceso nuevo.
+
+**Vigilancia** (lado C#):
+
+- espera la barrera con `WaitForMultipleObjects` sobre el evento del mundo **y el handle del proceso**, así que un módulo muerto se ve en el acto: el montaje queda en rojo con «El micro U1 se cerró (código N)» y la cola de su salida de errores;
+- además mira el latido (`CTRL_M.heartbeat`, que el hilo de control sube cada 100 ms de pared): sin cambios en 5 s con `state` = 2 da «El micro U1 no responde», con «Cerrarlo».
+
+Un bucle infinito del firmware no cuenta como cuelgue: con icount sigue llegando a las barreras.
+
+##### Memoria compartida: mapa (layout 1.0)
+
+Una región por micro. La crea Unicomp (rellena a cero), escribe la cabecera **antes** de `open` y nunca la cambia después.
+
+| Sección | Desde | Bytes | Escribe | Lee |
+|---|---|---|---|---|
+| `HDR` cabecera | `0x00000` | `0x100` | Unicomp, antes de `open` | módulo |
+| `CTRL_W` control del mundo | `0x00100` | `0x40` | Unicomp (hilo del mundo) | módulo |
+| `CTRL_M` control del micro | `0x00140` | `0x40` | módulo (vCPU; `heartbeat`, el hilo de control) | Unicomp |
+| `CALL_REQ` petición síncrona | `0x00180` | `0x40` | módulo (vCPU) | Unicomp |
+| `CALL_RSP` respuesta síncrona | `0x001C0` | `0x40` | Unicomp (mundo) | módulo |
+| `STATS` contadores | `0x00200` | `0x100` | módulo | Unicomp |
+| `PINS` estado de los pines | `0x00300` | `0x100` | módulo | Unicomp |
+| reserva | `0x00400` | `0xC00` | nadie (cero) | — |
+| `ANALOG` pista analógica | `0x01000` | `0x2000` | Unicomp | módulo |
+| reserva | `0x03000` | `0x1000` | nadie | — |
+| `W2M` anillo mundo → micro | `0x04000` | `0x10000` | Unicomp (productor) | módulo (consumidor) |
+| `M2W` anillo micro → mundo | `0x14000` | `0x40000` | módulo (productor) | Unicomp (consumidor) |
+| **Total** | | **`0x54000` = 344 064 B** | | |
+
+Cada bloque de control ocupa su propia línea de caché de 64 B: ningún campo de un lado comparte línea con uno del otro.
+
+**Cabecera `HDR`:**
+
+| Desp. | Tipo | Campo | Valor en 1.0 |
+|---|---|---|---|
+| `0x00` | u32 | `magic` | `0x534D4355` (los bytes `55 43 4D 53`, «UCMS») |
+| `0x04` | u16 | `layoutMajor` | 1 |
+| `0x06` | u16 | `layoutMinor` | 0 |
+| `0x08` | u32 | `regionBytes` | `0x54000` |
+| `0x0C` | u32 | reservado | 0 |
+| `0x10` | u32 ×4 | `offCtrlW`, `offCtrlM`, `offCallReq`, `offCallRsp` | `0x100`, `0x140`, `0x180`, `0x1C0` |
+| `0x20` | u32 ×4 | `offStats`, `offPins`, `offAnalog`, `analogBytes` | `0x200`, `0x300`, `0x1000`, `0x2000` |
+| `0x30` | u32 ×4 | `offW2m`, `w2mBytes`, `offM2w`, `m2wBytes` | `0x4000`, `0x10000`, `0x14000`, `0x40000` |
+| `0x40` | u32 | `analogMaxSamples` | 64 |
+| `0x44` | u32 | `analogPins` | 18 |
+| `0x48`–`0xFF` | | reservado | 0 |
+
+El módulo acepta otros desplazamientos y tamaños si se cumple todo esto (si no, `layout-incompatible`):
+
+- secciones dentro de `regionBytes` y sin solaparse;
+- los bloques de 64 B alineados a 64;
+- `w2mBytes` y `m2wBytes` potencias de dos, de al menos 16 KiB y 64 KiB;
+- `analogPins` = 18 y `analogBytes ≥ 0x40 + 18·analogMaxSamples·4`.
+
+Vector de conformidad, los 72 primeros bytes de la cabecera 1.0 (el resto, cero):
+
+```text
+55 43 4D 53 01 00 00 00 00 40 05 00 00 00 00 00   00 01 00 00 40 01 00 00 80 01 00 00 C0 01 00 00
+00 02 00 00 00 03 00 00 00 10 00 00 00 20 00 00   00 40 00 00 00 00 01 00 00 40 01 00 00 00 04 00
+40 00 00 00 12 00 00 00
+```
+
+**`CTRL_W`** (lo escribe solo el hilo del mundo):
+
+| Desp. | Tipo | Campo | Significado |
+|---|---|---|---|
+| `0x00` | u64 | `runSeq` | k de la corrida soltada; 0 al crear |
+| `0x08` | u64 | `targetNs` | `T_w` de esa corrida; múltiplo de 2^shift, > `reachedNs` |
+| `0x10` | u64 | `w2mHead` | bytes escritos en W2M desde el principio (monótono) |
+| `0x18` | u64 | `m2wTail` | bytes de M2W ya consumidos |
+| `0x20` | u32 | `flags` | bit 0 `SPIN`: espera activa en los dos lados (modo fino); bit 1 `TRACE_ADC` (copia de `traceAdc`, se puede cambiar entre corridas); el resto, 0 |
+| `0x24` | u32 | `worldSleeping` | 1 mientras el mundo duerme en su evento |
+| `0x28`–`0x3F` | | reservado | 0 |
+
+**`CTRL_M`** (lo escribe solo el módulo):
+
+| Desp. | Tipo | Campo | Significado |
+|---|---|---|---|
+| `0x00` | u64 | `doneSeq` | última corrida terminada; 0 = barrera inicial |
+| `0x08` | u64 | `reachedNs` | instante en que terminó (`T_m0` de la siguiente) |
+| `0x10` | u64 | `m2wHead` | bytes escritos en M2W |
+| `0x18` | u64 | `w2mTail` | bytes de W2M consumidos |
+| `0x20` | u32 | `endReason` | 0 llegó a `targetNs`; 1 M2W lleno (corte anticipado) |
+| `0x24` | u32 | `microSleeping` | 1 mientras la vCPU duerme en su evento |
+| `0x28` | u32 | `state` | 0 arrancando, 1 en la barrera, 2 corriendo, 3 parado por el depurador (F3), 4 terminando, 5 error |
+| `0x2C` | u32 | `errorCode` | con `state` = 5: 1 registro W2M malformado, 2 pista analógica que no cubre la corrida, 3 objetivo inválido |
+| `0x30` | u64 | `heartbeat` | +1 cada 100 ms de pared (hilo de control) |
+| `0x38` | | reservado | 0 |
+
+**`STATS`** (módulo; consistente cada vez que publica `doneSeq`):
+
+| Desp. | Tipo | Campo |
+|---|---|---|
+| `0x00` | u64 | `instructions` (de `qemu_unicomp_instructions`) |
+| `0x08` | u64 | `runs` |
+| `0x10` | u64 | `internalStops` (paradas para entradas) |
+| `0x18` | u64 | `calls` |
+| `0x20` | u64 | `adcConversions` |
+| `0x28` | u64 | `m2wFullEnds` |
+| `0x30` | u64 | `unknownRecords` (W2M de tipo desconocido, saltados) |
+| `0x38` | u64 | `waitWallNs` (pared esperando al mundo, acumulado) |
+| `0x40` | u64 | `idleVirtualNs` (de `qemu_unicomp_idle_ns`) |
+| `0x48` | u32 ×3 | `uartBaud[0..2]` (lo que dice `QEMU_INTERNAL_UARTn_BAUD`) |
+| `0x54` | u32 ×3 | `uartRxDropped[0..2]` |
+| `0x60`–`0xFF` | | reservado |
+
+**`PINS`** (módulo): `u32 pin[40]` en `0x300`, en la codificación de `PIN_STATE` (abajo), consistente al publicar `doneSeq`. Los GPIO que no existen (20, 24, 28–31) y los de la flash (6–11) valen `0xFFFFFFFF`. Sirve para el inspector y para comprobar que el mundo no perdió ningún cambio.
+
+**`ANALOG`** (Unicomp; escrita en la fase W, antes de soltar la corrida):
+
+| Desp. | Tipo | Campo |
+|---|---|---|
+| `0x00` | u64 | `t0Ns`: instante de la muestra 0 |
+| `0x08` | u32 | `dtNs`: separación, > 0 (100 000 con el MNA normal; Q_fino en modo fino) |
+| `0x0C` | u32 | `count`: muestras por pin, 2 ≤ `count` ≤ `analogMaxSamples` |
+| `0x10`–`0x3F` | | reservado |
+| `0x40` | i32 [18][`analogMaxSamples`] | tensión del pin respecto a la masa del micro, en µV; `INT32_MIN` = pin al aire (sin camino de continua) |
+
+- **Orden de las 18 filas:** 0–7 = ADC1, canales 0–7 (G36, G37, G38, G39, G32, G33, G34, G35); 8–17 = ADC2, canales 0–9 (G4, G0, G2, G15, G13, G12, G14, G27, G25, G26).
+- **Cobertura:** `t0Ns ≤ T_m0` y `t0Ns + (count−1)·dtNs ≥ T_w`; si no, el módulo para con `state` = 5 y `errorCode` = 2.
+- **Valor en el instante `s`:** con `i = ⌊(s − t0)/dt⌋` y `f = (s − t0 − i·dt)/dt`, `v = uv[i] + f·(uv[i+1] − uv[i])` en doble precisión. Si alguno de los dos vale `INT32_MIN`, el pin está al aire.
+- Unicomp rellena las 18 filas siempre; un pin sin red va al aire.
+
+##### Los anillos
+
+Productor y consumidor únicos. `head` y `tail` son posiciones en bytes que solo crecen (`u64`), y la posición real es `pos mod capacidad`.
+
+- **Cabecera de registro**, 16 B:
+  - `+0` `u64 t` (sello en ns del micro);
+  - `+8` `u16 kind`;
+  - `+10` `u16 bytes`: tamaño total del registro con su cabecera, múltiplo de 16, de 16 a 4096;
+  - `+12` `u32 a`: argumento corto.
+- **Un registro nunca cruza el final del anillo.** Si no cabe hasta el final, el productor escribe antes un `PAD` (`kind` 0, `bytes` = lo que falta hasta el final, siempre múltiplo de 16) y sigue desde el principio.
+- **Espacio libre:** `capacidad − (head − tail)`. El productor necesita espacio para el `PAD` posible más el registro.
+- **Orden de memoria:** el productor escribe los registros y después publica `head` con escritura de liberación; el consumidor lee `head` con lectura de adquisición, procesa y publica `tail` con liberación. En C# son `Volatile.Read` y `Volatile.Write`; en C, `__atomic_load_n(…, __ATOMIC_ACQUIRE)` y `__atomic_store_n(…, __ATOMIC_RELEASE)`.
+- **Los sellos no decrecen** dentro de un anillo.
+- **W2M** solo lleva sellos en `[T_m0, T_w)` de la corrida que se suelta; el módulo los lee todos al empezarla.
+- **M2W** se lee entero en la fase W siguiente.
+- **Si W2M no tiene sitio**, el mundo acorta su `T_w` hasta el último sello que cupo.
+- **Validación** (los dos lados desconfían del otro). Un registro con `bytes` fuera de rango o no múltiplo de 16, más largo que lo publicado, con un sello que retrocede o fuera de la corrida, o con un campo fuera de rango (GPIO > 39, UART > 2, `count` incoherente) es un fallo del otro lado:
+  - el módulo pone `state` = 5, manda `log` `error` y sale con 3;
+  - Unicomp cierra el proceso y pone el micro en rojo con «El micro U1 mandó datos inválidos».
+  - Un `kind` desconocido con tamaño válido se salta y se cuenta (`unknownRecords`, y en Unicomp un aviso único).
+
+**W2M (mundo → micro):**
+
+| `kind` | Nombre | `a` | Carga | El módulo… |
+|---|---|---|---|---|
+| `0x0000` | `PAD` | 0 | relleno | lo salta |
+| `0x0101` | `PIN_LEVEL` | bits 0–7 GPIO, bit 8 nivel | — | en `t` fija el nivel que ve el buffer de entrada (`qemu_picsimlab_set_pin` con el mapa identidad de `anfitrion.c`) |
+| `0x0102` | `UART_RX` | bits 0–7 UART (0–2), bits 8–19 `n` (1–4080) | `n` bytes, relleno a 16 | entrega el byte i en `t + i·frameNs` con `frameNs = round(10·10⁹/baud)` y el baud actual del invitado; si `uart_can_receive` da 0 en ese instante, el byte se pierde y suma `uartRxDropped` (como un FIFO real desbordado) |
+| `0x0103` | `EN_LEVEL` | bit 0 nivel de EN | — | en el flanco de subida pide `qemu_system_reset_request`. Mientras EN está bajo, el firmware sigue en el emulador (simplificación de F1: el mundo avisa si EN pasa más de 1 ms bajo) |
+| `0x0104` | `NET_RX` (F8) | interfaz (0 = Wi-Fi) | `i32 rssiDbm`, `u32 n`, `u64` reservado, `n` bytes de la trama de `esp32_wifi` | se define con el parche 0004 |
+
+La corrida 1 debe llevar un `PIN_LEVEL` con `t` = 0 para cada GPIO que exista. Con ellos el módulo fija los niveles iniciales y el registro de arranque (`strap_mode`, formato de `GPIO_STRAP_REG` del TRM, desde G0, G2, G4, G5, G12 y G15) **antes de la primera instrucción**. G0 bajo arranca en modo descarga, como la placa.
+
+**M2W (micro → mundo):**
+
+| `kind` | Nombre | `a` | Carga |
+|---|---|---|---|
+| `0x0000` | `PAD` | 0 | relleno |
+| `0x0201` | `PIN_STATE` | estado del pin (abajo) | — |
+| `0x0202` | `PWM` | bits 0–7 GPIO, bits 8–11 canal LEDC, bit 12 modo (0 rápido, 1 lento) | `u64 periodPs`, `u64 highPs`, `u64 phasePs`, `u32 bits` de resolución, `u32 flags` (bit 0 activo, bit 1 nivel de reposo, bit 2 invertido) |
+| `0x0203` | `UART_TX` | bits 0–7 UART, bits 8–19 `n` (1–4064) | `u32 baud`, `u32 frameNs`, `u64` reservado, `n` bytes. El byte i empieza en el hilo en `t + i·frameNs`: el módulo calcula el inicio de cada byte como `máx(escritura, fin del anterior)` y junta en un registro los que salen seguidos |
+| `0x0204` | `ADC_CONV` (con `TRACE_ADC`) | bits 0–7 fila (0–17), bits 8–9 atenuación, bits 16–27 cuenta | `i32 uv` usado, `i32` reservado, `u64` reservado |
+| `0x0205` | `RESET` | motivo: 1 encendido, 2 EN, 3 por software, 4 otro | — ; le siguen `PIN_STATE` de todos los pines con el mismo `t` |
+| `0x0206` | `NOTICE` | código: 1 ADC en pin al aire, 2 UART desbordada, 3 periférico no emulado tocado | texto UTF-8 de hasta 240 B; Unicomp lo enseña como aviso del micro (una vez por código y pin) |
+| `0x0207` | `NET_TX` (F8) | interfaz | `u32 n`, 12 B reservados, la trama |
+
+**`PIN_STATE`:** todo el estado eléctrico de un pin en un `u32`. El módulo lo emite cuando cambia cualquiera de sus bits, con el sello exacto de la escritura que lo cambió (`qemu_unicomp_now_ns` dentro de la retrollamada de E/S).
+
+| Bits | Campo |
+|---|---|
+| 0–7 | GPIO |
+| 8–9 | modo: 0 entrada (salida apagada), 1 salida GPIO, 2 salida de periférico, 3 analógico (pad en función RTC/ADC, entrada digital apagada) |
+| 10 | drenador abierto (`GPIO_PINn_PAD_DRIVER`) |
+| 11 | nivel: el de `GPIO_OUT` en modo 1; el de reposo de la señal en modo 2 (UART TX 1, I²C 1, LEDC según su `idle_lv`) |
+| 12 | pull-up (`FUN_WPU`, o `RUE` del RTC_IO en pads RTC) |
+| 13 | pull-down (`FUN_WPD` o `RDE`) |
+| 14 | entrada habilitada (`FUN_IE`) |
+| 15 | 0 |
+| 16–17 | intensidad (`FUN_DRV` o `DRV` del RTC_IO), 0–3 |
+| 18–26 | señal de salida: 0–255 = la de la matriz GPIO (`GPIO_FUNCn_OUT_SEL`; las funciones directas del IO_MUX se traducen a su señal equivalente), 256 = GPIO simple |
+| 27–31 | 0 |
+
+La regla la aplica el módulo con lo que da `qemu_unicomp_pad_state`:
+
+- salida apagada → modo 0;
+- pad analógico → modo 3;
+- salida encendida y señal 256 → modo 1;
+- salida encendida y señal < 256 → modo 2.
+
+Además, una lectura de `GPIO_IN` de un pin en modo 1 o 2 devuelve su propio nivel de salida en el acto (parche 0002), como el pad real; el mundo solo manda `PIN_LEVEL` para ese pin si el nivel real difiere (pin sobrecargado o en corto).
+
+**Vectores de conformidad** (bytes exactos; los dos lados tienen una prueba que los produce y los lee):
+
+```text
+PIN_STATE  t=1 000 000  G27 entrada, pull-up, IE, intensidad 2, señal 256  (a = 0x0402501B)
+  40 42 0F 00 00 00 00 00  01 02  10 00  1B 50 02 04
+PIN_LEVEL  t=2 500 000  G27 a 0  (a = 0x0000001B)
+  A0 25 26 00 00 00 00 00  01 01  10 00  1B 00 00 00
+UART_TX    t=5 000 000  UART0, "A\n", 115 200 baud, frameNs = 86 806  (a = 0x00000200, bytes = 48)
+  40 4B 4C 00 00 00 00 00  03 02  30 00  00 02 00 00
+  00 C2 01 00  16 53 01 00  00 00 00 00 00 00 00 00
+  41 0A 00 00 00 00 00 00  00 00 00 00 00 00 00 00
+```
+
+##### La barrera
+
+Dos eventos con nombre de reinicio automático: `eventMicro` (lo señala el mundo para despertar al micro) y `eventWorld` (al revés). La espera es **breve y después evento**, o **activa** con `SPIN`.
+
+- **La espera:** hasta 2000 vueltas con `YieldProcessor` / `Thread.SpinWait(1)` mirando la condición. Si sigue falsa (y no hay `SPIN`): poner su `…Sleeping` a 1 con un intercambio atómico (barrera completa), volver a mirar la condición y esperar el evento. Al despertar, `…Sleeping` vuelve a 0 y se mira otra vez (un despertar de más no hace daño).
+- **El aviso:** se publica el dato con un **intercambio atómico** (`Interlocked.Exchange` / `InterlockedExchange64`, barrera completa: en x64 una escritura normal seguida de una lectura puede reordenarse) y después, si el otro tiene `…Sleeping` = 1, se señala su evento. Es lo de `anfitrion.c` de F0.
+
+Mundo, corrida k:
+
+```text
+fase W: avanzar hasta T_w; escribir W2M y ANALOG; W.targetNs = T_w; W.flags = …
+Interlocked.Exchange(W.runSeq, k); si M.microSleeping: eventMicro.Set()
+mientras M.doneSeq != k:
+    si REQ.seq != último atendido: atender la llamada (abajo) y seguir
+    esperar (condición: doneSeq == k o hay llamada nueva; además el handle del proceso y el latido)
+leer M.reachedNs, M.endReason, STATS y PINS; consumir M2W hasta M.m2wHead; Volatile.Write(W.m2wTail, …)
+```
+
+Módulo, en `stop_wait(now)` al llegar a `targetNs` (o al cortar por M2W lleno):
+
+```text
+cerrar el UART_TX pendiente; escribir STATS y PINS; M.reachedNs = now; M.endReason = …; M.state = 1
+InterlockedExchange64(M.doneSeq, k); si W.worldSleeping: SetEvent(eventWorld)
+esperar (condición: W.runSeq == k+1 o cierre pedido; sin dormir si W.flags.SPIN)
+M.state = 2; k = k+1; leer W.targetNs (comprobar > reachedNs y múltiplo de 2^shift; si no, state=5/errorCode 3)
+leer los registros W2M nuevos y publicar M.w2mTail
+```
+
+En `stop_apply(now)`: aplicar todas las entradas con sello ≤ `now`; fijar la parada en el sello de la siguiente entrada, o en `targetNs` si no hay más (o antes, si M2W no tiene sitio para un registro de 4096 B más su `PAD`).
+
+**Pausa:** el mundo no suelta la siguiente corrida y el micro duerme en su evento (sin `SPIN`). **Depurador (F3):** si gdb para la vCPU, no llega a la barrera; el módulo pone `state` = 3 y el mundo congela todo sin dar el micro por colgado.
+
+##### Llamadas síncronas (I²C)
+
+lcgamboa entrega cada evento de I²C (inicio, dirección, byte escrito, byte leído, fin) de forma síncrona, desde el hilo de la vCPU y con el BQL tomado, y espera la respuesta en el acto. El dispositivo vive en Unicomp, así que cada evento es una **llamada**: el micro pide y espera, y el mundo, que en la fase M solo espera, la atiende.
+
+**`CALL_REQ`** (módulo): `+0x00 u64 seq` (+1 por llamada), `+0x08 u64 t` (sello), `+0x10 u32 kind`, `+0x14 u32 a`, `+0x18 u32 b`.
+**`CALL_RSP`** (mundo): `+0x00 u64 seq` (eco de la atendida), `+0x08 u32 status` (0 atendida, 1 `kind` desconocido), `+0x0C u32 value`.
+
+- El micro escribe la petición y hace `InterlockedExchange64(REQ.seq, n)`. Si el mundo duerme, le señala su evento. Espera (breve y evento) a `RSP.seq == n` y usa `value`.
+- El mundo responde con `Interlocked.Exchange(RSP.seq, n)` y despierta al micro si duerme.
+- Si la fase M anterior tuvo llamadas, el mundo hace espera activa toda la fase siguiente: una transacción del AHT20 son unas 10 llamadas, y a 17–19 µs por evento no se paga.
+
+| `kind` | `a` | `b` | `value` |
+|---|---|---|---|
+| 1 `I2C` | bits 0–7 bus (0–1), bits 8–15 dirección de 7 bits, bits 16–23 evento de QEMU: 0 `START_RECV` (el maestro va a leer), 1 `START_SEND` (va a escribir), 3 `FINISH`, 4 `NACK` (el maestro no reconoce el último byte leído), 5 byte escrito, 6 byte pedido | con 5, el byte | con 0, 1 y 5: 0 ACK, 1 NACK. Con 6: el byte (0–255). Con 3 y 4: 0 |
+| 2 `SPI` | reservado para F4 (`picsimlab_spi_event`) | | |
+
+- Ejemplo: `START_SEND` a 0x38 en el bus 0, `a = 0x00013800`; el AHT20 presente responde 0.
+- **El inicio repetido** llega como otro `START_*` sin `FINISH` en medio, y así se le pasa al dispositivo.
+- **La comprobación eléctrica** del §2.3 (pull-ups, alimentación, dos direcciones iguales, niveles) la hace el mundo en cada `START_*`, con el estado del circuito interpolado en `t`. Si falla, NACK (y 0xFF en las lecturas siguientes de esa transacción), con un aviso que nombra la causa.
+- **Tiempo del dispositivo.** La cara digital de un `IDeviceModel` trabaja en el tiempo del micro (el `t` de la llamada), aunque el mundo ya esté en `T_w`: el tiempo de conversión del AHT20 (80 ms) se cuenta desde el `t` del comando. Lo que una llamada cambia hacia el circuito (p. ej. un PCA9685 que cambia una salida) se agenda en `t + L`, como cualquier salida del micro.
+- **Simplificaciones declaradas:** la transacción dura 0 ns de tiempo virtual (QEMU no modela la velocidad del bus: un firmware ve `Wire` más rápido que en la placa); el osciloscopio no ve los bits de SDA y SCL; dos micros en el mismo bus I²C no se emulan (la validación del montaje lo dice).
+
+##### Dueños de cada campo
+
+| Qué | Escribe | Cuándo |
+|---|---|---|
+| `HDR` entero | Unicomp | una vez, antes de `open` |
+| `CTRL_W.runSeq`, `targetNs`, `flags` | hilo del mundo | en la fase W; `runSeq` lo último |
+| `CTRL_W.w2mHead` | hilo del mundo | al terminar de escribir W2M |
+| `CTRL_W.m2wTail` | hilo del mundo | al consumir M2W |
+| `CTRL_W.worldSleeping` | hilo del mundo | al dormir y al despertar |
+| `CTRL_M.doneSeq`, `reachedNs`, `endReason`, `state`, `errorCode` | vCPU del módulo | en `stop_wait`; `doneSeq` lo último |
+| `CTRL_M.m2wHead` | vCPU | al publicar registros (como mucho en cada `stop_wait`) |
+| `CTRL_M.w2mTail` | vCPU | tras leer W2M al empezar la corrida |
+| `CTRL_M.microSleeping` | vCPU | al dormir y al despertar |
+| `CTRL_M.heartbeat` | hilo de control del módulo | cada 100 ms |
+| `CTRL_M.state` = 3 o 4 | hilo de control | depurador (F3) y cierre |
+| `CALL_REQ` | vCPU | en la retrollamada de E/S; `seq` lo último |
+| `CALL_RSP` | hilo del mundo | al atender; `seq` lo último |
+| `STATS`, `PINS` | vCPU | antes de publicar `doneSeq` |
+| `ANALOG` | hilo del mundo | en la fase W, antes de `runSeq` |
+| registros de W2M | hilo del mundo | en la fase W |
+| registros de M2W | vCPU | durante la fase M |
+
+Ningún otro hilo escribe en la región. Leer un campo del otro lado fuera de su momento es legal, pero solo vale lo publicado antes de la última secuencia.
+
+##### Versiones
+
+- **Protocolo de control:** el de Rodaje, versión 1.
+- **Región:** `layoutMajor.layoutMinor`.
+  - Una versión menor **solo añade**: tipos de registro, bits de `flags` o campos en zona reservada (que valía 0).
+  - Unicomp usa como mucho el menor que dijo el módulo en `open`.
+  - El módulo rechaza un menor de la región más alto que el suyo.
+  - Cambiar un desplazamiento, un tamaño fijo o un significado sube el mayor.
+- **Ganchos:** `UnicompHooks.size` dentro del fork. El módulo y su DLL van siempre juntos en la misma carpeta, y `patches` del resultado de `open` dice con qué parches se compiló.
+
+##### Reparto de las pruebas de conformidad
+
+Los dos lados deben poder trabajar sin el otro:
+
+- **C#:** un micro falso en proceso que implementa este mismo protocolo sobre un `byte[]` (F1.1), con las pruebas de flancos con sello, determinismo en diez corridas, corte anticipado, llamada síncrona, modo fino y los vectores de arriba.
+- **C:** `tools\qemu-anfitrion\mundo-prueba.c`, un «mundo» mínimo que hace de editor: crea la tubería, la región y los eventos, abre el módulo, saluda, llama a `open`, suelta corridas con entradas guionadas y comprueba las salidas. Lleva las medidas de §2.4.3 y los mismos vectores.
+- **Juntos:** `EstacionFirmwareTests` (F1.3).
+
+#### 2.4.7 (e) La frontera de pines eléctrica
+
+Lo eléctrico lo calcula el mundo (MNA) con lo que dicen `PIN_STATE` y `PWM`; lo del chip (eFuse, registros, tablas del ADC) lo calcula el módulo. Datos: hoja del ESP32 v5.3 (`D:\cosas uni\Sensores\estacion_meteorologica\datasheets\ESP32.pdf`), Tabla 5-3 (p. 52) y la lista de intensidades de salida del Apéndice A.
+
+**Referencias.** `VDD` = tensión del pin de 3V3 del micro menos la de su GND en el MNA, en cada paso. Si baja, bajan las salidas y los umbrales.
+
+**Salida (modo 1, o 2 con push-pull): fuente Thevenin.** Nivel alto: `VDD` detrás de `R_alto[intensidad]`. Nivel bajo: GND detrás de `R_bajo[intensidad]`.
+
+| Intensidad (`FUN_DRV`) | Corriente nominal | `R_alto` | `R_bajo` |
+|---|---|---|---|
+| 0 | ~5 mA | 132 Ω | 141 Ω |
+| 1 | ~10 mA | 66 Ω | 70,7 Ω |
+| 2 (por omisión) | ~20 mA | 33 Ω | 35,4 Ω |
+| 3 | ~40 mA | 16,5 Ω | 17,7 Ω |
+
+- **De dónde salen:** con intensidad 3, `VOH ≥ 0,8·VDD` a `IOH` = 40 mA da (3,3 − 2,64)/0,040 = 16,5 Ω, y `VOL` = 0,495 V a `IOL` = 28 mA da 17,7 Ω. Cada nivel menor dobla la resistencia, como la lista de intensidades (5/10/20/40 mA).
+- **Simplificación declarada:** es lineal. El pad real limita su corriente, así que en un corto el MNA da más corriente que la placa (100 mA con intensidad 2); el aviso de > 40 mA de `PartFailures` (D-013) sale igual.
+- Las cifras van a la tarjeta de la placa como `logic.driveOhms: { "high": [132, 66, 33, 16.5], "low": [141, 70.7, 35.4, 17.7] }`.
+
+**Drenador abierto** (bit 10, o I²C en modo 2): con nivel 0, GND detrás de `R_bajo`; con nivel 1, alta impedancia.
+
+**PWM** (modo 2 con una señal de LEDC): por omisión, el valor medio: Thevenin con `d·V_alta + (1−d)·V_baja` y `d·R_alto + (1−d)·R_bajo`, con `d = highPs/periodPs`. En modo «conmutado» (§2.3), los flancos al paso del MNA. Un cambio de ciclo entra en el siguiente borde de periodo, como el LEDC real (**verificar** `duty_start` en el TRM).
+
+**Entrada (modo 0) y alta impedancia:**
+
+- 10 GΩ a GND (`McuInputs`, como hoy);
+- pull-up de 45 kΩ a `VDD` si el bit 12 está puesto, y pull-down de 45 kΩ a GND si está el 13 (Tabla 5-3: `RPU` = `RPD` = 45 kΩ típicos);
+- **G34–G39 no tienen pull-ups ni pull-downs** (solo entrada): el mundo ignora esos bits y avisa una vez («G34–G39 no tienen pull-up interno»);
+- se ignoran la fuga (50 nA) y la capacidad del pin (2 pF), declarado.
+
+Los pulls siguen activos con el pin en salida (como en el chip): van en paralelo con la fuente Thevenin. En modo 3 (analógico), alta impedancia con los pulls que diga `PIN_STATE`.
+
+**Cambiar de modo, de nivel o de pulls** reestampa el MNA desde el instante `s + L`. Unicomp calcula el estado de **todos** los GPIO que existen, estén conectados o no: un pin suelto con pull-up debe leer 1.
+
+**Del voltaje al nivel lógico** (lo que va en `PIN_LEVEL`), solo para pines con la entrada habilitada (bit 14):
+
+- **Umbrales con histéresis:** sube a 1 cuando `V > 0,75·VDD` (`VIH`) y baja a 0 cuando `V < 0,25·VDD` (`VIL`); en medio conserva el nivel. En `t` = 0, sin historia: 1 si `V ≥ 0,5·VDD`.
+- **Sello:** el cruce del umbral interpolado en el paso del MNA, `s = t_i + h·(V_umbral − V_i)/(V_{i+1} − V_i)`, redondeado hacia abajo al ns. Si el nodo lo conmuta un dispositivo con salida digital agendada (el comparador del KY-024, un sensor de pulsos) y el camino hasta el pin no tiene capacidades, el sello es el del dispositivo, exacto.
+- **Un pin al aire** (solo los 10 GΩ) da 0 V y lee 0, con el aviso «entrada al aire» en el inspector.
+
+**Pines especiales:**
+
+- **G6–G11** (flash): no existen para el montaje; conectarlos da aviso.
+- **G1 y G3** (UART0 al puente USB de la placa): conectarlos a otra cosa da aviso.
+- **Arranque:** G0, G2, G4, G5, G12 y G15 se leen en `t` = 0 (corrida 1).
+- **EN** es una red del montaje: su nivel lógico va como `EN_LEVEL`.
+- **Alimentación:** por debajo de 3,0 V de `VDD`, aviso «fuera de la hoja» (Tabla 5-2). Por debajo del umbral del detector de caída del IDF (**verificar** el valor por omisión del núcleo 3.3.12), el mundo baja EN.
+
+**ADC con la calibración por eFuse.** Reparto: el mundo da la tensión (pista `ANALOG`) y el módulo hace la cuenta que el firmware lee.
+
+1. **Conversión con sello.** El parche 0002 llama a `adc_convert(unit, channel, atten, now)` en la escritura que arranca la conversión (`SENS_MEAS1_START_SAR` o `SENS_MEAS2_START_SAR`; **verificar** los bits con el TRM), y guarda el resultado en `ADC_values`. Las lecturas del registro devuelven ese valor, así que una conversión es un solo instante y una sola cuenta, aunque el IDF lea el registro dos veces. La atenuación sale de `SENS_SAR_ATTEN1/2` (2 bits por canal), que el parche empieza a guardar.
+2. **La tabla.** El IDF del firmware convierte la cuenta a mV con los coeficientes del eFuse. El módulo no imita esa fórmula: **la mide**. `tools\qemu-anfitrion\barrido_adc\barrido_adc.ino` recorre, para ADC1 y ADC2 y las cuatro atenuaciones, las 4096 cuentas: el módulo en modo barrido devuelve la cuenta siguiente en cada conversión y el firmware imprime `analogReadMilliVolts`. Sale `native\unicomp-mcu-esp32\adc-esp32-vref1100.csv` (columnas `raw`, `adc1_a0`…`adc1_a3`, `adc2_a0`…`adc2_a3`; texto para que se revise en un diff), con el núcleo y el Vref en la cabecera. Como comprobación, con ADC1 a 11 dB debe reproducir los cuatro puntos de F0 (100 → 223, 1500 → 1350, 1900 → 1673, 2000 → 1753 mV), que cuadran con `mV = ((52 798·raw + 32 768) >> 16) + 142` (ajuste lineal del IDF con Vref = 1100 mV). Si el IDF corrige por tabla por encima de raw 2880 (~2,46 V), la tabla medida ya lo lleva. Se regenera al cambiar de núcleo esp32.
+3. **La inversa.** Con `V` = tensión interpolada en `now` (en mV, en doble precisión) y la columna `T` de esa unidad y atenuación:
+   - se juntan las cuentas que dan el mismo mV en un punto (mV, media de esas cuentas);
+   - `x` = interpolación lineal de `V` entre puntos consecutivos; si `V` queda por debajo del primero, 0; por encima del último, 4095;
+   - la cuenta es `raw = clamp(round_half_even(x + σ·z), 0, 4095)`, con `z` normal estándar.
+   Así `analogReadMilliVolts` devuelve la tensión del pin a ±1 mV sin ruido, y `analogRead` da la cuenta cruda que daría un chip con ese Vref (con su desplazamiento: un firmware que hace `raw·3,3/4095` se equivoca, como en la placa).
+4. **Ruido.** σ = `adcNoiseCounts`, **0 por omisión** hasta medirlo en la placa de Daniel (F1.3: 1000 lecturas de un divisor fijo). `z` sale de xoshiro256\*\* sembrado con splitmix64(`seed`), por Box-Muller en doble. Es determinista con la misma semilla y el mismo orden de conversiones.
+5. **Al aire** (`INT32_MIN`): cuenta uniforme en 0–4095 del mismo generador y un `NOTICE` 1, una vez por pin.
+6. **ADC2 con Wi-Fi.** En la placa falla; el emulador lee igual (simplificación declarada). El aviso lo da la tarjeta de la placa (§2.7). La no linealidad del chip real fuera de 0,15–2,45 V no se modela en F1: el mismo punto queda como tabla opcional por atenuación en la tarjeta, cuando haya medidas.
+
+**Pruebas de la frontera:**
+
+- en el módulo, con `mundo-prueba`: de 150 a 2450 mV en pasos de 1 mV, `|T[raw(V)] − V| ≤ 1 mV` en las ocho columnas utilizables;
+- en Unicomp: `EstacionFirmwareTests` del §9.2, F1.3 (±0,2 °C a 10, 25 y 60 °C; G35 da 3,30 V ± 10 mV);
+- G4 con `INPUT_PULLUP` y sin red lee 1;
+- `digitalWrite(4,1); digitalRead(4)` da 1 en la lectura inmediata;
+- un LED en G2 con 220 Ω e intensidad 2 consume la corriente que da el MNA con 33 Ω.
+
+#### 2.4.8 Reparto de F1 entre los dos implementadores
+
+| Tarea | Lado C# | Lado C/QEMU |
+|---|---|---|
+| F1.1 | `Unicomp.Core.Cosim`: constantes del mapa (una prueba contra las tablas y los vectores de §2.4.6), anillos sobre `Span<byte>`, barrera y llamadas detrás de una interfaz de transporte, coordinador con fases W/M y retraso `L`, escalera del modo fino, micro falso en proceso; mide la barrera a 2, 5, 10, 20 y 50 µs | Parche 0001, script, `mundo-prueba.c`; medidas del §2.4.3 |
+| F1.2 | Transporte de Windows en la App: región con `ModuleClient.CreateRegion`, eventos `Local\…`, `ModuleProcess` y Job Object, búsqueda del módulo y la entrada de Preferencias, vigilancia | Módulo: control por la tubería (`open`, `shutdown`, `log`), región, ganchos, eFuse, línea de QEMU; parche 0002 sin el ADC |
+| F1.3 | Frontera eléctrica (§2.4.7) en el MNA, pista analógica, flancos con sello | ADC del parche 0002, `barrido_adc`, tabla, inversa y ruido |
+| F1.4 | Llamadas I²C con la comprobación eléctrica; AHT20 y BMP280 por descriptor | Gancho de `picsimlab_i2c_event` a `CALL_REQ` |
+| F1.5–F1.8 | Como el §9.2 | Parche 0003 (Wi-Fi) para F1.6 |
+
+El Core no lleva nada de Windows (D-017): la lógica de anillos, barrera y coordinador trabaja sobre memoria y una interfaz de transporte; la región con nombre, los eventos y el proceso van en la App.
+
+#### 2.4.9 Lo que queda abierto
+
+- Las cifras del corte en el hilo de la vCPU y de la espera activa (§2.4.3): medidas en F1.2 (≈ 5 µs el corte solo y 4,5 µs con la barrera activa a 2 µs; «Resultado de F1.2, lado C», al final). No bajan de 3 µs: el 1-Wire irá con respuesta agendada en el módulo (F4).
+- Los detalles del fork marcados **(verificar)**: los bits de `SENS_*`, `rand()` en los modelos, `can_do_io` en la parada, `duty_start` del LEDC, el umbral de caída del IDF y el formato de `GPIO_STRAP_REG`.
+- La holgura de cada dispositivo con lazo rápido (F4) y, si hace falta, la respuesta agendada del 1-Wire en el módulo.
+- El ruido real del ADC y la no linealidad del chip real: hacen falta medidas en la placa de Daniel.
+- El empaquetado como `.paquete` y su carpeta de instalación: los hace la sesión de Rodaje.
 
 ### 2.5 Wi-Fi y ESP-NOW
 
@@ -600,13 +1224,13 @@ Procesos de micro (uno por ESP32 o STM32)   1 hilo de vCPU cada uno
 
 | Escena | Objetivo |
 |---|---|
-| La estación con su firmware real | **Tiempo real** con ≥ 30 % de margen en el equipo de Daniel |
+| La estación con su firmware real | ~~**Tiempo real** con ≥ 30 % de margen en el equipo de Daniel~~ **≥ 0,15×** con `loop()` activo (peor caso de diseño) y tiempo real si el firmware duerme (§2.4 (rev. F1), punto c) |
 | `servo-boton.unicomp` | Tiempo real; LED a 0,25–0,45 s, idéntico en diez corridas |
 | Las monedas completas | ≥ 0,5× tiempo real en el equipo de Daniel; ≥ 60 fps de pantalla mientras corre |
 | Compilar la estación (incremental) | < 10 s; subir al emulado < 2 s |
 | Editor de código, 10 000 líneas | ≥ 60 fps al desplazar; < 16 ms por tecla |
 | Arranque del micro emulado | < 1,5 s del clic a la primera línea del serie **(medir)** |
-| Sincronización en modo fino | < 3 µs por cuanto y micro |
+| Sincronización en modo fino | ~~< 3 µs por cuanto y micro~~ corte en el hilo de la vCPU < 3 µs y espera activa < 1 µs por cuanto; con evento, lo medido (§2.4 (rev. F1), §2.4.3 y §2.4.4) |
 | Recolecciones de basura en el hilo del mundo | 0 por minuto simulado |
 
 ## 9. Plan por rondas
@@ -645,6 +1269,8 @@ F0 decidir y medir ─┬─► F1 ESP32 estación ─┬─► F2 IDE ─► F3
 
 #### F1: el firmware real de la estación (3 semanas) — primera ronda útil
 
+El protocolo con el módulo y el reparto entre el lado C# y el lado C/QEMU están en el §2.4 (rev. F1), §2.4.6 y §2.4.8.
+
 | # | Tarea | Terminado cuando |
 |---|---|---|
 | F1.1 | `Unicomp.Core.Cosim`: coordinador, reloj virtual, cuanto adaptable, anillos de eventos, barrera en memoria compartida; `IMcuEngine` | Pruebas con un micro falso en proceso: flancos con sello exacto, determinismo en diez corridas |
@@ -653,7 +1279,7 @@ F0 decidir y medir ─┬─► F1 ESP32 estación ─┬─► F2 IDE ─► F3
 | F1.4 | I²C por transacción con comprobación eléctrica; AHT20 y BMP280 por descriptor (nivel 2; adelanta el formato de F4) | El escaneo del firmware encuentra 0x38 y 0x77; T, HR y presión siguen al estímulo; quitar los pull-ups da NACK y el aviso con la causa |
 | F1.5 | KY-024: el DO entra como flancos con sello | El firmware mide 20 y 150 km/h con un error ≤ 1 % (la ISR con `dt_previo/3`) |
 | F1.6 | Monitor serie mínimo y Wi-Fi con reenvío del 3333 | Las tramas se ven en la app y en un `nc 127.0.0.1 <puerto>` |
-| F1.7 | Compilar con el `arduino-cli` que haya (el del Arduino IDE de Daniel) desde un botón de la App, sin editor todavía | Del clic a la estación corriendo, < 15 s la primera vez |
+| F1.7 | Compilar con el `arduino-cli` que haya (el del Arduino IDE de Daniel) desde un botón de la App, sin editor todavía | Del clic a la estación corriendo, < 15 s **con el sketch ya compilado** (caché de Unicomp o compilación del Arduino IDE); si `arduino-cli` tiene que compilar, lo que él tarde (medido: +16,6 s con su caché caliente, ≈ 90 s en frío). El «< 15 s la primera vez» original no se puede garantizar: ver «Revisión de F1» |
 | F1.8 | Autoprueba: abrir la estación, compilar, simular 10 s, comparar el serie | En `-Autoprueba`, de fondo |
 
 **Demostración de F1:** Daniel abre la estación, pulsa Simular y ve en el monitor serie su firmware de verdad leyendo la NTC, la LDR y el viento simulados; gira el dial de temperatura en el 3D y el número cambia en el serie.
@@ -816,7 +1442,7 @@ Las seis tareas tienen resultado y un segundo agente repitió cada informe; dond
 - `THIRD-PARTY-wasmtime.txt` (`cargo about`): no hay Rust instalado. Hace falta para distribuir, no para F1.
 - La compilación de QEMU no es reproducible bit a bit (MSYS2 y pacman sin fijar versión) y necesita una unidad `subst Q:` porque la ruta de `.entorno` tiene espacios.
 
-**¿Replantear el §2.4? Sí, antes de F1.2**, en tres puntos:
+**¿Replantear el §2.4? Sí, antes de F1.2**, en tres puntos (hecho el 16-nov: §2.4 (rev. F1)):
 
 1. **El corte del cuanto.** «El módulo para la vCPU en `t+Q` con un temporizador de reloj virtual» no sirve: ese temporizador pasa por el bucle principal de QEMU y cuesta ≈ 40 µs, veinte veces la meta de < 3 µs. El corte tiene que hacerse dentro del hilo de la vCPU (presupuesto de icount hasta `t+Q` y barrera en ese hilo), con un parche en el fork.
 2. **El modo fino.** La barrera con espera breve y evento cuesta ≈ 17–19 µs a 2 µs. O espera activa pura mientras dure el modo fino (un segundo núcleo ocupado: se cuenta en el presupuesto de CPU), o un cuanto fino de 20–50 µs. Hay que decidirlo midiendo en F1.1.
@@ -831,3 +1457,148 @@ El resto del §2.4 se sostiene: icount obligatorio (TCG libre falla en tiempos),
 3. **Antes de F1.6**, parches del fork: WPA2 en el AP o clave ignorada, clave del softAP fijada por el montaje, pull-ups (IO_MUX y RTC_IO), aviso de cambios de LEDC; y un esclavo I2C con registros en el anfitrión para probar sensores de verdad.
 4. **Antes de F5 y de las pruebas de firmware de §3.8**: la prueba de determinismo de Jolt (dos corridas bit a bit, con y sin hilos).
 5. **Antes de F4**: la decisión del peso de Wasmtime y `THIRD-PARTY-wasmtime.txt`.
+
+## Estado de F1, lado C# (16-nov, rama `micros/f1-cs`)
+
+Hecho, con el micro falso en proceso (`Unicomp.Core.Cosim.FakeMicro`) y con un módulo falso por proceso (`tests\Unicomp.FakeMcuModule`, que habla el protocolo de Rodaje y la región igual que hablará `unicomp-mcu-esp32`):
+
+- **F1.1** `Unicomp.Core.Cosim`: mapa 1.0 con los vectores de conformidad, anillos con `PAD` y validación, `SharedMemoryMcu` (el lado del mundo de la barrera, las llamadas y la vigilancia), `IMcuEngine`, coordinador con fases W/M, retraso L, corridas de resto, escalera del modo fino y la barra «×0,15». Medida de la barrera en `experimentos.md` §15.
+- **F1.2 (cliente)** `Services\Micros` en la App: el protocolo de módulos de Rodaje enlazado desde `externo/rodaje`, `ModuleMcu` (región con `CreateRegion`, eventos `Local\…`, `open` con sus parámetros, espera de la barrera 0), Job Object propio, búsqueda del módulo (Preferencias › Micros y física, `UNICOMP_ENTORNO`, `.entorno` hacia arriba). Matar el proceso deja el micro en rojo («El micro U1 se cerró (código -1)») y la simulación sigue con sus pines al aire.
+- **F1.3** `McuPins` (Thevenin por intensidad, pulls de 45 kΩ salvo G34–G39, drenador abierto, PWM medio, EN con su pull-up), `CircuitMcuPort` (histéresis 0,75/0,25·VDD, flancos con el cruce interpolado, pista analógica de las 18 entradas, caída de tensión a EN, avisos de pines) y la integración en `LiveSimulation` (`IMcuHost`).
+- **F1.4** `I2cBus` con la comprobación eléctrica y dispositivos de descriptor de nivel 2 (`Cosim\Devices\*.device.json`: BMP280 por registros con la compensación de Bosch despejada por bisección, AHT20 por comandos con CRC).
+- **F1.5** el comparador del KY-024 da el instante exacto de cada conmutación (`ITimedSwitch`) y el flanco en G27 lleva ese sello: el firmware portado mide 20 y 150 km/h dentro del 0,01 %.
+
+Decisiones propias (para revisar con el lado C):
+
+1. **Retraso en las corridas de resto.** Con L = T_w − T′ (§2.4.2) y con el paso a modo fino, una salida de la corrida siguiente podía caer antes que una de la anterior. El mundo agenda cada salida en `máx(s + L, la anterior del mismo micro)`: nunca se desordenan, y en el caso normal es exactamente s + L.
+2. **Sello de un dispositivo que conmutó en el paso anterior.** El comparador decide al aceptar el paso y su salida se ve en el MNA un paso después; si ese paso es el primero de una corrida, el sello se adelanta al inicio de la corrida (≤ 100 µs, una vez por milisegundo).
+3. **Comprobación del I²C:** primero la alimentación del dispositivo direccionado (un módulo sin VDD tira el bus a través de sus pull-ups y el aviso de «falta el pull-up» confundiría), después dirección única y por último SDA y SCL. El largo del cable es un supuesto de 0,3 m (`I2cBus.CableMeters`) hasta que la frontera reciba el del 3D, y el bus se supone a 100 kHz.
+4. **Magnitudes de los dispositivos** (T, HR, P del AHT20+BMP280): las declara el descriptor y se cambian con `LiveSimulation.SetQuantity`; el catálogo no se tocó (la pieza sigue sin `sensor`).
+5. **Estado eléctrico en las llamadas:** el del final de la fase W (no interpolado al sello de la llamada).
+
+Queda, en orden: F1.6 (monitor serie en la App: `LiveSimulation.Serial` ya guarda lo que sale por UART; y la Wi-Fi con el reenvío del 3333, que `ModuleMcu.ForwardedPort` ya elige), F1.7 (compilar con `arduino-cli` y dar la imagen a `ModuleMcuHost.SetFirmware`, que hoy no llama nadie en la App), F1.8 (autoprueba), `EstacionFirmwareTests` con QEMU (lado C), la barra informativa de «primera vez por sesión» y la tarjeta del micro en el inspector (§2.4.5), «Cerrarlo» para un micro que no responde y el `.paquete` del módulo (sesión de Rodaje).
+
+## Resultado de F1.2, lado C (16-nov-2026)
+
+Rama `micros/f1-c`. Cifras en `experimentos.md` §16 y evidencia en `docs/evidencia/f1-cuanto/`; prueba de humo `tools\qemu-anfitrion\humo.ps1`.
+
+**Hecho:**
+
+- **Parche 0001** (P1–P5 del §2.4.3) y **parche 0002** (lo del §2.4.7 que el módulo necesita para F1.2, más el ADC con sello de F1.3), en `native\qemu-esp32\parches\`. El script los aplica tras el `checkout -f` (antes limpia lo no versionado de `accel`, `hw`, `include` y `system`), escribe `parches.txt`, compila el módulo con la huella de los parches y deja el conjunto en `.entorno\qemu-esp32\modulo\`: `unicomp-mcu-esp32.exe`, la DLL tras `strip`, las 10 DLL de MSYS2, las dos ROM y `COPYING-QEMU.txt`.
+- **Módulo** `native\unicomp-mcu-esp32` (`modulo.c`, `json.c`; `region.h`, la cabecera del ABI, en MIT como dice `LICENCIAS.md`): todo el §2.4.6 salvo lo de «Pendiente».
+- **`tools\qemu-anfitrion\mundo-prueba.c`**: el mundo mínimo del reparto de pruebas, con los vectores de conformidad (`--vectores`), la validación de M2W (tamaños, sellos que no decrecen, `reachedNs − targetNs` en [0, 4)), el SHA-256 de M2W para el determinismo y las medidas (`medir-f1.sh`). Firmwares de prueba nuevos: `flancos.ino` (flancos con sello) y `conmuta.ino` (llenar M2W).
+- **Verificado** lo que el §2.4.3 y el §2.4.9 marcaban:
+  - levantar la interrupción de un GPIO en `stop_apply` no dispara «Raised interrupt while not in I/O function» (miles de flancos, sin tocar `can_do_io`);
+  - `GPIO_STRAP` va en el orden MTDI, G0, G2, G4, MTDO, G5 (bits 5 a 0): con los niveles de la placa sale `boot:0x13`, como en la real;
+  - con `-seed` el determinismo se cumplió en dos corridas de 10 s de la estación (`esp32_sens` usa `rand()` solo para los sensores táctiles, que la estación no lee); **corregido en la revisión de F1**: dos corridas no lo demostraban, 3 de 22 salían distintas, y las fuentes están en el §2.4.3 (parche 0004);
+  - los bits de `SENS_SAR_MEAS_START1/2` (canal en 19–30, `START_SAR` en 17, hecho en 16) y la atenuación en `SENS_SAR_ATTEN1/2` (0x34 y 0x38, 2 bits por canal) dan las lecturas exactas.
+
+**Diferencias con el §2.4 (rev. F1)**, que el lado C# tiene que saber:
+
+1. **Entradas entre `T_w` y `reachedNs`.** El micro para entre 0 y 3 ns después del objetivo: icount corta por instrucciones de 4 ns y los saltos de `sleep=off` dejan el reloj fuera de los múltiplos de 4. Una entrada con sello en `[T_w, reachedNs)` no cabe en `[T_m0, T_w)` de la corrida siguiente: **va en la corrida siguiente con sello `T_m0`**, que es donde se aplica (`s' ∈ [s, s + 4 ns)`, lo que el §2.4.3 ya promete). Sin esto se pierden los flancos que caen justo en la frontera (la primera versión de `mundo-prueba` perdía todos los de 50 Hz, que caen en múltiplos de 1 ms).
+2. **La parada sigue puesta durante `stop_wait`** (P4 no la pone a `INT64_MAX` antes de la barrera): con las dos CPU dormidas, el salto de reloj de `sleep=off` del bucle principal adelantaría el reloj mientras el micro espera al mundo. P3 no salta nada si la parada ya se alcanzó (solo despierta la vCPU), y `stop_apply` fija siempre la siguiente.
+3. **`qemu_unicomp_cut()`**, nuevo en la API: parada en «ahora» y `cpu_exit` de la CPU en curso. Es el corte anticipado desde una retrollamada de E/S cuando M2W se llena: la corrida termina justo después de esa instrucción, con `endReason` = 1. Lo que no cupo espera en el módulo y sale primero en la corrida de resto. Una corrida de resto puede terminar sin avanzar (`reachedNs` = `T_m0`) si lo pendiente aún no cabe: el mundo vuelve a soltarla.
+4. **`UART_TX` en una corrida posterior.** Si la línea está ocupada, el primer byte de un registro empieza después de `reachedNs`: el registro se publica en la corrida en la que empieza. Todo registro de M2W de una corrida tiene sello en `[T_m0, reachedNs]`.
+5. **`RESET`** solo cuando se reinicia el chip o el PRO CPU (motivo 1 al encender, 2 por EN, 3 por software, 4 por un perro guardián); el arranque reinicia el APP CPU solo y eso no se avisa. Tras `RESET` van los `PIN_STATE` de todos los pines con el mismo sello. En la barrera 0, M2W ya trae el `RESET` 1 y los `PIN_STATE` iniciales en `t` = 0.
+6. **EN:** el mundo manda `EN_LEVEL` = 1 en la corrida 1 para que el módulo conozca el nivel de partida. El reinicio va en el flanco de subida, y la vCPU no corre ni una instrucción entre ese flanco y el reinicio (el `RESET` 2 sale con el sello del flanco).
+7. **`welcome`** lleva además `module.name` = «ESP32 emulado» (el protocolo de Rodaje lo pide). El resultado de `open` dice en `adcTable` que la inversa es provisional.
+8. **API del parche 0002:**
+   - `qemu_unicomp_pad_state(gpio, regs[4])`: habilitación y niveles de salida y de entrada; `GPIO_FUNCn_OUT_SEL`; `IO_MUX`; `GPIO_PINn`;
+   - `qemu_unicomp_ledc_state(canal, out[4])`: `conf0`, frecuencia de su temporizador, ciclo en milésimas de %, resolución;
+   - `qemu_unicomp_set_strap` y `qemu_unicomp_uart_can_receive`.
+   Los avisos de pad salen de las retrollamadas de PICSimLab que ya había (`pout`, `pdir` y `psync` con los códigos 0x2000 y 0x4000) y de la escritura de `GPIO_PINn`.
+
+**Medido** (`experimentos.md` §16):
+
+- la estación a **0,30×** con cuantos de 1 ms (0,22× con el equipo más cargado); el cuanto de 1 ms cuesta un 1–2 %;
+- un cuanto de 2 µs, 4,5–4,7 µs con la barrera (F0: 58–62 µs);
+- el corte solo, **≈ 5 µs: no baja de los 3 µs** de la meta, así que, según el §2.4.4, el 1-Wire irá con respuesta agendada en el módulo (F4); el modo fino de 20–50 µs con evento queda como estaba;
+- `perifericos.ino` a 6,6–6,8× (meta ≥ 5×);
+- `reachedNs − targetNs` en [0, 3] ns en más de 1,5 × 10⁶ cortes, y M2W idéntico en dos corridas de 10 s.
+
+**Pendiente (lado C):**
+
+- **ADC (F1.3):** la tabla medida con `barrido_adc` (`adc-esp32-vref1100.csv`) y su inversa por puntos. Hoy la cuenta sale de la inversa del ajuste lineal del IDF (`esp_adc_cal`, Vref 1100 mV), con los coeficientes de ADC1 también para ADC2. El ruido (xoshiro256\*\* con splitmix64 y Box-Muller) y el `NOTICE` 1 de pin al aire ya están.
+- **RTC_IO:** el fork no lo modela (es un `unimp`), así que los pull-ups y pull-downs de los pads RTC (G0, G2, G4, G12–G15, G25–G27, G32–G39) y el modo 3 (analógico) no salen en `PIN_STATE`; las salidas de G32 y G33 tampoco (el modelo de GPIO solo tiene `GPIO_ENABLE` para 0–31). Es un modelo nuevo para el parche 0002, en F1.3 con la frontera eléctrica.
+- **Funciones directas del IO_MUX:** solo U0TXD en G1 se traduce a su señal; las demás se tratan como GPIO.
+- **`NOTICE` 3** (periférico no emulado tocado): falta enganchar los `unimp` del fork.
+- **Coste sin paradas** del módulo frente al anfitrión de F0 (del −4 al −20 %, causa no aislada) y todas las cifras con el equipo en reposo.
+- **Parche 0003** (WPA2 o clave ignorada en el softAP, F1.6): la estación usa clave y su 3333 aún no responde; con `wifi_ap.ino` (AP abierto) el reenvío funciona.
+- **El `.paquete`** del módulo y su carpeta de instalación (sesión de Rodaje). Hasta entonces Unicomp lo busca en `.entorno\qemu-esp32\modulo\` o en la ruta de Preferencias (§2.4.6).
+
+## Resultado de F1 (unión de los dos lados, 16-nov-2026)
+
+Rama `micros/f1` (une `micros/f1-cs` y `micros/f1-c`). El firmware real de la estación (`estacion_meteo.ino`, compilado con el `arduino-cli` del Arduino IDE) corre en QEMU dentro de `unicomp-mcu-esp32` y en paso cerrado con el MNA de la estación armada por su guía. Cifras en `experimentos.md` §17.
+
+**Criterios de la tabla de F1:**
+
+| # | Cumplido con | Resultado |
+|---|---|---|
+| F1.3 | `EstacionFirmwareTests.F1_3_…` (App, con QEMU) | 10, 25 y 60 °C: el firmware imprime 10,09 / 25,05 / 60,06 °C y `prueba_firmware.py` (sus `rNtcDe` y `tempDeR` en float32) con las tensiones del MNA da 10,071 / 25,057 / 60,073 °C: a menos de 0,03 °C. `vT` cae a ±1 mV de GPIO32 y el 3V3 por G35 da 3300 mV |
+| F1.4 | `F1_4_…` | `# I2C: 0x38 0x77`, `BMP280 en 0x77, chip-ID 0x58`, `AHT20 en 0x38`; T, HR y P siguen a `SetQuantity` (31,5 °C, 72,5 %, 905,4 hPa) |
+| F1.5 | `F1_5_…` | 20,0 y 150,0 km/h (13,78 y 103,35 Hz), con la ISR real (`dt_previo/3`) y los flancos con sello del comparador |
+| F1.6 | `F1_6_…` y la pestaña Micro del banco | «cal?» por el monitor contesta; por `127.0.0.1:<puerto>` llegan la cabecera y las tramas del 3333 con la clave del softAP (parche 0003) |
+| F1.7 | Botón «Compilar y cargar» (Ctrl+R) y Simular | **Criterio corregido en la revisión** (no se daba por cumplido «< 15 s la primera vez»): 9,4–14,9 s del clic a la primera salida serie con la imagen ya compilada (también la del Arduino IDE), según la carga del equipo; +16,6 s si `arduino-cli` compila con su caché caliente, ≈ 90 s en frío (§17) |
+| F1.8 | Línea `micro:` de la autoprueba | La estación por su guía, compilada por la misma acción del botón, 10 s simulados y el serie comparado con el MNA, el monitor y el 3333 |
+
+**Lo que hizo falta para unir los dos lados** (cada uno con su prueba):
+
+1. **Sello mínimo de W2M.** El micro para hasta 3 ns después de `T_w` y el módulo rechaza (y se cierra) con un sello por debajo de su `T_m0`; el coordinador daba a un flanco de principio de corrida el instante del mundo, que podía quedar 0–3 ns antes. Ahora cada entrada lleva `máx(sello, reachedNs)`: es la diferencia 1 del lado C, que el lado C# no aplicaba.
+2. **Pines de arranque.** El primer `PIN_LEVEL` (t = 0) se leía del MNA sin resolver (todo a 0 V y VDD = 0, así que «alto»): el registro de arranque salía `0x3f`. Ahora `PinState.Reset` lleva los pulls de la hoja en G0, G5 y G15 (arriba) y G2, G4 y G12 (abajo), y el mundo da un paso del MNA antes de abrir los micros (descontado del primer tramo): sale `boot:0x13`, como la placa.
+3. **EN en la corrida 1** (`EN_LEVEL` con t = 0), como pide la diferencia 6; el micro falso reinicia solo en el flanco de subida, como el módulo.
+4. **RX0 sin conectar** lo lleva el puente USB de la placa en reposo alto: ni aviso de «al aire» ni flancos.
+5. **El exe AOT** corre en globalización invariante: los textos de la cosimulación pedían la cultura «es-ES», que ahí lanza, y el hilo de la simulación moría al publicar la velocidad. Van con `SpanishNumbers.Culture` y una prueba impide volver a pedir culturas. El hilo suelta además 1 ms entre tramos cuando hay micros (va siempre por detrás y la interfaz no llegaba a tomar el candado).
+6. **Rearmar** abre otro proceso con la misma imagen: espera a que el anterior la suelte.
+
+**Nuevo:**
+
+- **Parche 0003** (`native\qemu-esp32\parches\0003-unicomp-wpa2-softap.patch`): la estación del PC hace el lado del suplicante del saludo WPA2-PSK de 4 vías (PMK por PBKDF2-SHA1, PTK por PRF-384, MIC con HMAC-SHA1, con la cripto de QEMU) con la clave de la propiedad `esp32_wifi.softap-password`; como el cifrado por hardware del MAC no está emulado, las tramas van en claro con su cabecera CCMP (la que el invitado deja para el hardware se quita al salir y se pone al entrar). Sin clave el AP abierto sigue igual. El módulo la recibe en `network.softApPassword` y la App la saca del sketch (`WiFi.softAP("red", "clave")`, con literal, constante o `#define`).
+- **Monitor serie** (pestaña Micro del banco, Ctrl+Mayús+M): el texto de la UART se publica tras cada tramo y se lee sin el candado de la simulación; lo escrito entra por `LiveSimulation.SendSerial` al principio de la corrida siguiente, a la velocidad de la línea (la de lo último que el micro escribió por esa UART). Se guardan los últimos 48 K caracteres y se enseñan 16 K. La pestaña dice el puerto: «TCP 127.0.0.1:N → 3333 del micro».
+- **Compilar** (`ArduinoCli`, `MicroBench`): `arduino-cli compile --fqbn … --format json` sin `--output-dir` (con él el núcleo 3.x escribe `build\` dentro de la carpeta del sketch), la imagen unida se lee de la carpeta de compilación que da el JSON (la misma del Arduino IDE para ese sketch: lo compilado allí cuenta) y se guarda en una caché por la huella del sketch (placa, nombres y contenido de sus fuentes). El programa de cada micro es `ComponentInstance.Firmware` (la carpeta del sketch, se guarda en el montaje y se deshace); Simular compila antes de arrancar si el sketch cambió. Preferencias › Micros y física tiene la ruta de `arduino-cli`.
+
+**Decisiones propias:**
+
+- La clave del softAP sale del texto del sketch; si se arma en tiempo de ejecución no se encuentra y el 3333 de un AP con clave no responde (shortcut anotado en `ArduinoCli.SoftApPassword`). La alternativa del §2.5, que la fije el montaje, queda para cuando el montaje tenga «red del aula».
+- Un micro cargado desde un sketch solo se emula mientras su componente siga teniendo ese programa: otro montaje con un M1 sin programa no hereda la imagen.
+- La imagen de cada micro es una copia propia por carga (el módulo guarda la NVS en ella); las de otras sesiones de más de un día se borran.
+
+**Pendiente** (la lista al día está al final de «Revisión de F1»):
+
+- F1.7 «< 15 s la primera vez»: se cumple si el sketch ya estaba compilado (en Unicomp o en el Arduino IDE); si `arduino-cli` tiene que compilar, solo él tarda 16,6 s con caché caliente y ≈ 90 s en frío en este equipo. Bajarlo pide tener `arduino-cli daemon` vivo (se ahorra su arranque de 3,8 s) o compilar en segundo plano al abrir el montaje: tarea aparte.
+- Velocidad en la App: ×0,12–0,16 con la estación (×0,2 en las pruebas); el primer segundo va a ×0,05.
+- Lo de interfaz del §2.4.5 (barra de «primera vez», tarjeta del micro en el inspector, «Cerrarlo» con `ModuleMcuHost.Micro(ref).Kill`, el micro en gris), el trazador serie y el resto del §3.5 (velocidad, fin de línea, marcas de tiempo, guardar, hexadecimal, socket TCP del UART).
+- Los pendientes del lado C (tabla medida del ADC, RTC_IO, IO_MUX, `NOTICE` 3, coste sin paradas) y el `.paquete` del módulo (sesión de Rodaje).
+
+## Revisión de F1 (16-nov-2026): arreglos tras la revisión independiente
+
+Un revisor encontró tres fallos importantes y nueve menores, y dio por no demostrados dos criterios. Lo que quedó:
+
+| # | Hallazgo | Arreglo | Prueba |
+|---|---|---|---|
+| 1 | El micro emulado no era determinista (3 de 22 corridas iguales con otro M2W; reproducido: 4 SHA en 22) | Parche 0004 (salto de `sleep=off` solo en el hilo de la vCPU, orden fijo de las CPU por vuelta, `rand()` y reloj real fuera de la Wi-Fi y de `esp32_sens`); red aislada sin SLIRP y SLIRP sin IPv6; en C#, las corridas no dependen del tramo pedido ni el cuanto fino del número de núcleos (§2.4.2, §2.4.3) | 30 corridas de 3 s con el mismo SHA-256, y otras 48 con seis procesos a la vez (`docs/evidencia/f1-cuanto/determinismo.txt`); queda un residuo en el contador de instrucciones (ver «Pendiente real»); `EstacionFirmwareTests.Diez_corridas_con_tramos_distintos_dan_la_misma_traza` (QEMU, por `LiveSimulation`, tramos al azar); `El_mismo_montaje_da_la_misma_traza_con_y_sin_nucleo_libre` |
+| 2 | Una excepción en el hilo «Simulación» tumbaba `Unicomp.exe` | En la ruta de los micros, `CosimCoordinator.Abort`: los micros quedan en rojo («Error interno del micro U1: …») y el circuito sigue; un micro que no se puede unir, `Reject`. Cualquier otra excepción del hilo para la simulación con el aviso `SIMULACION_ERROR` y la causa (`LiveSimulation.Failure`) | `CosimRobustnessTests` (error interno, micro que no se une, excepción en el hilo) |
+| 3 | El latido lo subía el hilo de control del módulo: una vCPU colgada seguía «latiendo» y `Await` no acababa nunca | El latido lo sube la vCPU en cada parada (`hk_stop_wait`, `hk_stop_apply`); mientras el mundo atiende una llamada el plazo no cuenta. Sin latido en 5 s: `Hung`, se mata el proceso, micro en rojo y el mundo sigue. La pestaña Micro avisa desde 1 s («U1 no responde…») y tiene «Cerrarlo» | `ModuleMcuTests.Un_modulo_que_no_avanza_queda_en_rojo_por_no_responder_y_el_mundo_sigue` (módulo falso con el proceso vivo y el micro parado); `Una_llamada_larga_no_cuenta_como_micro_colgado` |
+| 4 | Cortes sin avanzar sin tope; datos del hijo sin validar | Tope de 64 cortes seguidos sin avanzar (`InvalidData`); un `doneSeq` que no es ni la corrida suelta ni la anterior es dato inválido; el resultado de `open` se lee con `TryGet` | `Un_modulo_que_corta_sin_avanzar…`, `Un_doneSeq_adelantado…`, `Un_resultado_de_open_con_tipos_raros…` |
+| 5 | Avisos sin tope | Los de la frontera y del bus I²C van por clave sin cifras (uno por causa, con el texto al día); `NOTICE` con tope de 32 por micro y 18 por código; 128 en el coordinador | `Los_avisos_del_micro_tienen_tope`, `Un_aviso_del_bus_con_una_tension_que_cambia_es_uno_solo` |
+| 6 | Un `.efuse` por sesión en `%TEMP%` | Van en `%TEMP%\unicomp-mcu-esp32\<pid>.efuse`; el módulo borra el suyo al salir y, al abrir, los de procesos que ya no existen. El anfitrión espera hasta 5 s a que los micros salgan solos antes de cerrar el Job Object; las copias de la imagen de sesiones muertas se borran al cargar | `Matar_el_modulo_a_mitad_de_la_estacion…` (QEMU), `Cerrar_el_anfitrion_deja_salir…`, `Las_copias_de_la_imagen_de_sesiones_muertas_se_borran` |
+| 7 | Comas en las rutas de `-drive` | Se doblan (`qemu_opt_path`) | Por lectura; sin prueba automática (pide una carpeta con coma y el módulo real) |
+| 8 | `GetInt32`/`GetUInt32` fuera del `catch` | `TryGet` con comprobación de tipo en `ModuleMcu` y `ArduinoCli.Parse` | `ArduinoCliTests`, `Un_resultado_de_open_con_tipos_raros…` |
+| 9 | La interfaz esperaba con el candado tomado | Abrir espera fuera del candado (`WaitMicros`, `IMcuEngine.WaitReady`); rearmar no espera al proceso anterior (lo espera el nuevo en su arranque); `Adc` y `Node` leen la instantánea; con micros el tramo dura ≈ 50 ms de pared a la velocidad medida. **Queda:** un micro que deja de latir retiene el candado hasta 5 s (lo corta «Cerrarlo», que no pasa por el candado) | Las de arriba |
+| 10 | Pruebas con poco valor | Con el `unicomp-mcu-esp32` real: matar el proceso, determinismo y sin pull-ups | `EstacionFirmwareTests` |
+| 11 | La ruta personal del sketch compilada en el exe | `McuModuleLocator.StationSketch`: `UNICOMP_ESTACION_FIRMWARE` o `.entorno\estacion\estacion_meteo` (un enlace, fuera de git); sin él, la autoprueba dice «micro: omitida, falta el sketch…» y las pruebas con QEMU se omiten (`probar.ps1` las cuenta) | — |
+| 12 | Licencias de la carpeta del módulo | `compilar-qemu-esp32.sh` copia `LICENSE` y `COPYING.LIB` de QEMU, `licencias\<paquete>` de cada DLL de MSYS2 con `paquetes-msys2.txt` (versiones exactas), `fuentes\` (los parches y el módulo) y `LEEME-FUENTES.txt` con el commit del fork, la huella de los parches y la oferta de código fuente. Para publicar sigue haciendo falta lo de `legal.md` (el `-fuente.tar` y aclarar la licencia de las ROM) | — |
+
+**Criterios que el revisor dio por no demostrados:**
+
+- **F1.4, sin pull-ups:** `Sin_pull_ups_el_firmware_real_no_encuentra_los_sensores_y_el_bus_dice_la_causa` (QEMU): con el módulo AHT20+BMP280 sin sus resistencias, el firmware real imprime «I2C: ningun dispositivo» y «AHT20: no encontrado en 0x38», y el aviso `MICRO_BUS` nombra el pull-up y el NACK.
+- **F1.7:** el criterio «< 15 s la primera vez» **no se cumple en general y se corrigió en la tabla del §9.2**: 9,4–14,9 s con el sketch ya compilado, +16,6 s si `arduino-cli` compila con su caché caliente y ≈ 90 s en frío. No se añadió la compilación en segundo plano al abrir el montaje: dos `arduino-cli` a la vez sobre la misma carpeta de compilación y el consumo de CPU al abrir piden su propio diseño (queda para F2, con `arduino-cli daemon`).
+
+**Pendiente real de F1:**
+
+- Determinismo con SLIRP montado (el 3333 reenviado, que es como abre la App): 1 de 10 corridas distinta. Arreglarlo pide entregar la red en el hilo de la vCPU a tiempo virtual; hasta entonces los escenarios del §3.8 van con la red aislada.
+- Determinismo con la red aislada: la traza (M2W, serie, instante final) sale igual en 78 de 78 corridas de `mundo-prueba` (30 seguidas y 48 con seis procesos a la vez) y en la prueba con QEMU, pero **el contador de instrucciones sale 1 más alto en una de cada ~30** (1 de las 30 seguidas y 1 de 10 en la prueba con el equipo cargado: un salto de reloj de `sleep=off` 4 ns más corto, sin efecto visible en la traza). Queda alguna dependencia del reloj de pared dentro de QEMU sin localizar (sospecha: un `cpu_exit` llegado de otro hilo que acorta el turno de una CPU); la prueba exige la traza idéntica y admite ±4 instrucciones, y lo dice.
+- Lado C: tabla medida del ADC (hoy la ideal), RTC_IO, IO_MUX, `NOTICE` 3 y el coste sin paradas.
+- Interfaz del §2.4.5: la barra de «primera vez por sesión» y la tarjeta del micro en el inspector (con el micro en gris). «Cerrarlo» ya está en la pestaña Micro; falta en la tarjeta.
+- El resto del §3.5 (trazador serie, velocidad, fin de línea, marcas de tiempo, guardar, hexadecimal).
+- El `.paquete` del módulo: lo hace la sesión de Rodaje.
+- Sin prueba automática: las comas en las rutas (hallazgo 7) y el borrado del `.efuse` al cerrar la ventana de la App (se prueba con el anfitrión).

@@ -127,7 +127,11 @@ public static class CircuitAnalysis
     }
 
     /// <summary>Componentes sin modelo eléctrico (None, Module, Microcontroller…) solo aportan sus pines de alimentación como fuentes, y solo si alguno de sus PowerIn cuelga de una red con fuente (D-003). La fuente crea una fuente por cada salida con su tierra, y los emisores se resuelven en punto fijo (A8/M2). Un Module con behavior marca igual su salida como alimentada para el punto fijo, pero no recibe la fuente rígida: su propio elemento ya estampa el regulador/driver.</summary>
-    public static CircuitSimulation Simulation(Circuit.Circuit circuit, ComponentCatalog catalog)
+    /// <param name="circuit">El montaje.</param>
+    /// <param name="catalog">El catálogo de sus piezas.</param>
+    /// <param name="emulated">Micros cuyo firmware se emula (F1): sus GPIO entran como <see cref="McuPins"/> (salidas, pulls y
+    /// EN según su firmware) en lugar de las entradas inertes de <see cref="McuInputs"/>.</param>
+    public static CircuitSimulation Simulation(Circuit.Circuit circuit, ComponentCatalog catalog, IReadOnlySet<string>? emulated = null)
     {
         var nodes = Nodes(circuit, catalog);
         var sim = new Simulator(nodes.Count);
@@ -199,6 +203,10 @@ public static class CircuitAnalysis
                     ElectricalModel.Fuse => new Fuse(n(def.Pins[0]), n(def.Pins[1]), e.MaxCurrent),
                     // El behavior (electrico.json) estampa el modelo real del módulo; un behavior desconocido queda inerte (null).
                     ElectricalModel.Module when e.Behavior is not null => ModuleBehaviors.Create(def, ByName, value, c),
+                    // Emulado: sus pines son los del firmware (§2.4.7).
+                    ElectricalModel.Microcontroller when grounds.Count > 0 && emulated?.Contains(c.Reference) == true && Cosim.Esp32Pins.IsEsp32(def) =>
+                        new McuPins(n(grounds[0]), ByName("3V3"), ByName("EN"), [.. Cosim.Esp32Pins.Boundary(def).Select(b => n(b.Pin))],
+                            [.. Cosim.Esp32Pins.Boundary(def).Select(b => b.Gpio)], e.Param("inputOhms", 1e10)),
                     // El micro no se emula, pero sus entradas dejan de ser nodos al aire: cada GPIO carga con su resistencia de fuga.
                     ElectricalModel.Microcontroller when grounds.Count > 0 => new McuInputs(n(grounds[0]),
                         [.. def.Pins.Where(p => p.Role is PinRole.Input or PinRole.Bidirectional).Select(n)], e.Param("inputOhms", 1e10)),

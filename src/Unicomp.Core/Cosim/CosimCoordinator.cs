@@ -1,0 +1,563 @@
+using System.Diagnostics;
+using System.Text;
+
+namespace Unicomp.Core.Cosim;
+
+/// <summary>El mundo que el coordinador avanza: el MNA (y, desde F5, la física) a pasos de <see cref="StepNs"/> como mucho.</summary>
+public interface ICosimWorld
+{
+    ulong NowNs { get; }
+
+    /// <summary>El paso propio del mundo (100 µs con el MNA de fábrica).</summary>
+    ulong StepNs { get; }
+
+    void Advance(ulong dtNs);
+}
+
+/// <summary>Un cambio de nivel lógico en la entrada de un pin (o en EN, con <see cref="Gpio"/> = −1), en ns del mundo.</summary>
+public readonly record struct McuEdge(ulong WorldNs, int Gpio, bool Level)
+{
+    public const int En = -1;
+}
+
+/// <summary>
+/// La cara del mundo de un micro (§2.4.7): aplica sus salidas al circuito, dice qué ven sus entradas (flancos con sello y la
+/// pista analógica) y atiende sus llamadas de bus. Los instantes son del mundo; el coordinador traduce a los del micro.
+/// </summary>
+public interface IMcuPort
+{
+    /// <summary>La placa, para el consejo de la barra («ESP32»).</summary>
+    string Board { get; }
+
+    /// <summary>El nivel lógico que ve ahora la entrada del GPIO (o de EN con −1): lo que va en la corrida 1 con t = 0.</summary>
+    bool Level(int gpio);
+
+    void ApplyPinState(ulong worldNs, PinState state);
+
+    void ApplyPwm(ulong worldNs, in PwmDescriptor pwm);
+
+    void UartTx(ulong worldNs, int uart, uint baud, uint frameNs, ReadOnlySpan<byte> bytes);
+
+    void Reset(ulong worldNs, int reason);
+
+    void Notice(ulong worldNs, int code, string text);
+
+    /// <summary>Tras un paso del mundo de <paramref name="fromNs"/> a <paramref name="toNs"/>: los flancos de [from, to), en orden.</summary>
+    void CollectEdges(ulong fromNs, ulong toNs, List<McuEdge> into);
+
+    /// <summary>Las 18 filas de la pista analógica ahora mismo (µV respecto a la masa del micro; <see cref="int.MinValue"/> al aire).</summary>
+    void SampleAnalog(Span<int> microvolts);
+
+    /// <summary>La holgura (µs) de un lazo rápido en la red del GPIO, o null si no lo hay (§2.4.4).</summary>
+    double? SlackMicros(int gpio);
+
+    /// <summary>Una llamada de bus en el instante <paramref name="worldNs"/> (el del micro, ya en ns del mundo).</summary>
+    (uint Status, uint Value) ServeCall(ulong worldNs, uint kind, uint a, uint b);
+
+    /// <summary>El micro dejó de correr: sus pines quedan en alta impedancia.</summary>
+    void Detach();
+}
+
+/// <summary>
+/// El coordinador de la cosimulación (§2.4.2): el mundo va una corrida por delante con las salidas del micro ya recibidas y
+/// el micro detrás con sus entradas sabidas. Corrida k: fase W (el mundo hasta <c>T_w</c>, flancos con sello y pista
+/// analógica a W2M), fase M (cada micro hasta <c>T_w</c>, sus llamadas atendidas en el acto) y vuelta a W, donde cada salida con
+/// sello s se agenda en s + L, con L = T_w − T_m0. Si un micro corta antes por M2W lleno, se le suelta una corrida de resto hasta
+/// el mismo <c>T_w</c> sin que el mundo avance. Un micro que falla se suelta (pines al aire) y el mundo sigue sin él.
+/// </summary>
+public sealed class CosimCoordinator : IDisposable
+{
+    private readonly ICosimWorld _world;
+    private readonly int _processors;
+    private readonly List<Slot> _slots = [];
+    private readonly List<McuEdge> _edges = [];
+    private readonly CosimSpeedMeter _meter = new();
+    private readonly List<McuFault> _faults = [];
+    private readonly List<string> _warnings = [];
+    private TimeSpan[] _microWall = [];
+    private ulong[] _microIdle = [];
+
+    public CosimCoordinator(ICosimWorld world, int? processors = null)
+    {
+        ArgumentNullException.ThrowIfNull(world);
+        _world = world;
+        _processors = processors ?? Environment.ProcessorCount;
+    }
+
+    public ulong WorldNs => _world.NowNs;
+
+    /// <summary>Los micros que fallaron, en orden; cada uno una vez.</summary>
+    public IReadOnlyList<McuFault> Faults => _faults;
+
+    /// <summary>Avisos de la frontera (modo fino sin núcleo libre, registros desconocidos, NOTICE del micro), cada uno una vez.</summary>
+    public IReadOnlyList<string> Warnings => _warnings;
+
+    public CosimSpeed Speed => _meter.Read();
+
+    /// <summary>Un cuanto fijo en lugar de la escalera (para medir la barrera); null, el de §2.4.4.</summary>
+    public CosimQuantum? FixedQuantum { get; set; }
+
+    /// <summary>El cuanto de la última corrida.</summary>
+    public CosimQuantum LastQuantum { get; private set; } = CosimQuanta.Normal;
+
+    /// <summary>Corridas soltadas (con las de resto).</summary>
+    public long Runs { get; private set; }
+
+    /// <summary>Corridas de resto tras un corte anticipado.</summary>
+    public long RestRuns { get; private set; }
+
+    /// <summary>Los micros en marcha o caídos, en el orden en que se unieron.</summary>
+    public IEnumerable<(IMcuEngine Engine, IMcuPort Port, bool Live)> Micros => _slots.Select(s => (s.Engine, s.Port, s.Live));
+
+    /// <summary>Lo que escribió el micro por la UART <paramref name="uart"/> (en orden de llegada al mundo; los últimos <see cref="SerialKeep"/> caracteres).</summary>
+    public string Serial(string reference, int uart = 0) => _slots.FirstOrDefault(s => s.Engine.Reference == reference)?.Serial(uart) ?? "";
+
+    /// <summary>Cuántos caracteres llegaron por las UART de todos los micros: cambia cuando hay algo nuevo que enseñar.</summary>
+    public long SerialVersion => _slots.Sum(s => s.SerialCount);
+
+    /// <summary>Cuánto texto de cada UART se guarda: lo que el monitor enseña.</summary>
+    public const int SerialKeep = 48 * 1024;
+
+    /// <summary>
+    /// Cortes seguidos sin avanzar que se admiten: el módulo guarda hasta 1 MiB que no cupo en M2W (de 64 KiB como poco) y lo
+    /// vacía en corridas de resto, que pueden no avanzar mientras tanto (16 como mucho).
+    /// </summary>
+    public const int MaxStalledRests = 64;
+
+    /// <summary>Avisos del coordinador (los de los micros y los del modo fino) que se guardan en total.</summary>
+    public const int MaxWarnings = 128;
+
+    /// <summary>Avisos NOTICE distintos que se guardan por micro (los manda un proceso que no es de confianza).</summary>
+    public const int MaxNotices = 32;
+
+    /// <summary>Y de un mismo código: el 1 (ADC al aire) sale una vez por cada una de las 18 filas del ADC.</summary>
+    public const int MaxNoticesPerCode = CosimLayout.AnalogPins;
+
+    /// <summary>
+    /// Bytes para la entrada de la UART del micro (el monitor serie): entran al principio de la corrida siguiente, a la velocidad de la
+    /// línea (la de lo último que el micro escribió por esa UART, 115 200 baudios si aún no escribió nada). False si el micro no corre.
+    /// </summary>
+    public bool SendSerial(string reference, int uart, ReadOnlySpan<byte> bytes)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(uart);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(uart, 2);
+        if (_slots.FirstOrDefault(s => s.Engine.Reference == reference) is not { Live: true } slot) return false;
+        slot.QueueRx(uart, bytes);
+        return true;
+    }
+
+    /// <summary>Pone el micro en marcha desde ahora: su origen de tiempos es la hora actual del mundo.</summary>
+    public void Attach(IMcuEngine engine, IMcuPort port)
+    {
+        ArgumentNullException.ThrowIfNull(engine);
+        ArgumentNullException.ThrowIfNull(port);
+        if (_world.NowNs % engine.GranularityNs != 0) throw new InvalidOperationException("El mundo no está en un instante alineado a la granularidad del micro.");
+        if (_run is not null) throw new InvalidOperationException("Un micro se une entre corridas, no a mitad de la fase W de una.");
+        var slot = new Slot(this, engine, port, _world.NowNs);
+        port.SampleAnalog(slot.LastSample);
+        _slots.Add(slot);
+        _meter.SetMicros([.. _slots.Select(s => (s.Engine.Reference, s.Port.Board))]);
+        _microWall = new TimeSpan[_slots.Count];
+        _microIdle = new ulong[_slots.Count];
+        if (engine.Fault is { } fault) Drop(slot, fault);
+    }
+
+    /// <summary>
+    /// Avanza mundo y micros hasta <paramref name="untilNs"/> (ns del mundo) como mínimo, corrida a corrida. Las corridas no dependen
+    /// de <paramref name="untilNs"/> (§2.4.2, determinismo): cada una dura lo que dice su cuanto desde donde acabó la anterior, y si el
+    /// tramo pedido acaba antes, el mundo se queda a mitad de su fase W y la sigue en la próxima llamada. El mundo puede pasar de
+    /// <paramref name="untilNs"/> en menos de un paso, porque los pasos de una corrida son iguales.
+    /// </summary>
+    public void Advance(ulong untilNs)
+    {
+        while (_world.NowNs < untilNs)
+        {
+            bool any = false;
+            foreach (var s in _slots) any |= s.Live;
+            if (!any)
+            {
+                _run = null;
+                ulong dt = Math.Min(_world.StepNs, untilNs - _world.NowNs);
+                _world.Advance(dt);
+                continue;
+            }
+            _run ??= BeginRun();
+            if (PhaseW(_run, untilNs))
+            {
+                var run = _run;
+                _run = null;
+                PhaseM(run);
+            }
+        }
+    }
+
+    /// <summary>La corrida en su fase W: de <see cref="From"/> a <see cref="Target"/> a pasos de <see cref="Step"/>.</summary>
+    private sealed class PendingRun(ulong from, ulong target, ulong step, CosimQuantum quantum)
+    {
+        public ulong From { get; } = from;
+        public ulong Target { get; set; } = target;
+        public ulong Step { get; } = step;
+        public CosimQuantum Quantum { get; } = quantum;
+        public TimeSpan WallW { get; set; }
+    }
+
+    private PendingRun? _run;
+
+    private PendingRun BeginRun()
+    {
+        ulong from = _world.NowNs;
+        var q = Quantum();
+        LastQuantum = q;
+        if (q.Warning is { } w) Warn(w);
+        ulong step = Math.Min(_world.StepNs, q.Ns);
+        // La pista lleva como mucho analogMaxSamples muestras: con un paso del MNA muy fino la corrida se acorta.
+        ulong span = Math.Min(q.Ns, step * (CosimLayout.AnalogMaxSamples - 1));
+        // Pasos iguales (la pista va a paso constante): la corrida es un múltiplo del paso, o un solo paso si el cuanto es menor.
+        ulong target = span >= step ? from + span / step * step : from + span;
+        if (span < step) step = span;
+        foreach (var s in _slots) if (s.Live) s.BeginW(from);
+        return new PendingRun(from, target, step, q);
+    }
+
+    /// <summary>Fase W hasta el final de la corrida o hasta <paramref name="untilNs"/>; true si la corrida llegó a su <c>T_w</c>.</summary>
+    private bool PhaseW(PendingRun run, ulong untilNs)
+    {
+        long started = Stopwatch.GetTimestamp();
+        while (_world.NowNs < run.Target && _world.NowNs < untilNs)
+        {
+            bool room = true;
+            foreach (var s in _slots) room &= !s.Live || s.Engine.HasRoom(CosimLayout.Gpios);
+            if (!room && _world.NowNs > run.From)
+            {
+                run.Target = _world.NowNs;
+                break;
+            }
+            ulong now = _world.NowNs, end = Math.Min(now + run.Step, run.Target);
+            foreach (var s in _slots) if (s.Live) s.ApplyDue(end);
+            _world.Advance(end - now);
+            foreach (var s in _slots) if (s.Live) s.AfterStep(now, end, _edges);
+        }
+        run.WallW += Stopwatch.GetElapsedTime(started);
+        return _world.NowNs >= run.Target;
+    }
+
+    private void PhaseM(PendingRun run)
+    {
+        long started = Stopwatch.GetTimestamp();
+        ulong from = run.From, tw = _world.NowNs;
+        var q = run.Quantum;
+        TimeSpan wallW = run.WallW;
+
+        // Fase M: todos sueltos a la vez (cada proceso corre en paralelo); se esperan en orden.
+        var flags = q.Spin ? CosimLayout.WorldBits.Spin : CosimLayout.WorldBits.None;
+        foreach (var s in _slots) if (s.Live) s.Release(tw, flags);
+        Runs++;
+        for (int i = 0; i < _slots.Count; i++)
+        {
+            var s = _slots[i];
+            _microWall[i] = TimeSpan.Zero;
+            _microIdle[i] = 0;
+            if (!s.Live) continue;
+            ulong idle0 = s.Engine.IdleVirtualNs;
+            long m0 = Stopwatch.GetTimestamp();
+            s.AwaitAll(tw, flags);
+            TimeSpan whole = Stopwatch.GetElapsedTime(m0);
+            _microWall[i] = s.MicroWall;
+            wallW += whole - s.MicroWall;
+            _microIdle[i] = s.Engine.IdleVirtualNs - idle0;
+        }
+        _meter.Add(run.WallW + Stopwatch.GetElapsedTime(started), tw - from, wallW, _microWall, _microIdle);
+    }
+
+    /// <summary>
+    /// Una excepción en la ruta de los micros (un error de Unicomp, no del firmware): se sueltan todos los micros vivos en rojo
+    /// («Error interno del micro U1: …»), se cierran sus procesos y el mundo sigue sin ellos.
+    /// </summary>
+    public void Abort(Exception error)
+    {
+        ArgumentNullException.ThrowIfNull(error);
+        _run = null;
+        foreach (var s in _slots)
+        {
+            if (!s.Live) continue;
+            Drop(s, InternalError(s.Engine.Reference, error));
+            s.Close();
+        }
+    }
+
+    /// <summary>
+    /// Un micro que no se pudo unir por un error de Unicomp (al abrirlo o al armar su frontera): queda en rojo con la causa y, si
+    /// llegó a abrirse, se cierra.
+    /// </summary>
+    public void Reject(string reference, Exception error, IMcuEngine? engine = null)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(reference);
+        ArgumentNullException.ThrowIfNull(error);
+        _faults.Add(InternalError(reference, error) with { Reference = reference });
+        engine?.Dispose();
+    }
+
+    private static McuFault InternalError(string reference, Exception error) =>
+        new(McuFaultKind.Error, $"Error interno del micro {reference}", $"{error.GetType().Name}: {error.Message}");
+
+    private CosimQuantum Quantum()
+    {
+        if (FixedQuantum is { } fixedQ) return fixedQ;
+        double? slack = null;
+        ulong now = _world.NowNs;
+        int live = 0;
+        foreach (var s in _slots)
+        {
+            if (!s.Live) continue;
+            live++;
+            if (s.FineUntil > now && (slack is null || s.FineSlack < slack)) slack = s.FineSlack;
+        }
+        return slack is double h ? CosimQuanta.Fine(h, CosimQuanta.FreeCore(_processors, live)) : CosimQuanta.Normal;
+    }
+
+    private void Warn(string text)
+    {
+        if (_warnings.Count < MaxWarnings && !_warnings.Contains(text)) _warnings.Add(text);
+    }
+
+    private void Drop(Slot slot, McuFault fault)
+    {
+        if (!slot.Live) return;
+        slot.Live = false;
+        slot.Port.Detach();
+        _faults.Add(fault with { Reference = slot.Engine.Reference });
+    }
+
+    public void Dispose()
+    {
+        foreach (var s in _slots) s.Close();
+        _slots.Clear();
+    }
+
+    /// <summary>Un micro con su cola de salidas hacia el mundo (agendadas en s + L, sin desordenarse nunca).</summary>
+    private sealed class Slot(CosimCoordinator owner, IMcuEngine engine, IMcuPort port, ulong offset) : IMcuOutputSink, IMcuCallHandler
+    {
+        private enum OutKind : byte { Pin, Pwm, Uart, Reset, Notice }
+
+        private readonly record struct Out(ulong T, OutKind Kind, uint Raw, PwmDescriptor Pwm, int UartStart, int UartLength, uint Baud, uint Frame, string? Text);
+
+        private readonly Queue<Out> _queue = new();
+        private readonly List<byte> _uartBytes = [];
+        private readonly StringBuilder[] _serial = [new(), new(), new()];
+        private readonly HashSet<(int, string)> _notices = [];
+        private readonly char[] _chars = new char[CosimRecords.MaxUartTx + 4];
+        private readonly Decoder[] _decoders = [Encoding.UTF8.GetDecoder(), Encoding.UTF8.GetDecoder(), Encoding.UTF8.GetDecoder()];
+        private readonly int[] _track = new int[CosimLayout.AnalogPins * CosimLayout.AnalogMaxSamples];
+        private readonly Queue<byte>[] _rx = [new(), new(), new()];
+        private readonly uint[] _baud = [115_200, 115_200, 115_200];
+        private readonly ulong[] _rxFree = new ulong[3];
+        private ulong _lastScheduled, _lastPosted, _delay, _runFrom;
+        private int _samples;
+        private bool _first = true;
+
+        public IMcuEngine Engine { get; } = engine;
+        public IMcuPort Port { get; } = port;
+        public bool Live { get; set; } = true;
+        public ulong FineUntil { get; private set; }
+        public double FineSlack { get; private set; }
+        public int[] LastSample { get; } = new int[CosimLayout.AnalogPins];
+        public TimeSpan MicroWall { get; private set; }
+
+        public string Serial(int uart) => uart is >= 0 and < 3 ? _serial[uart].ToString() : "";
+
+        private bool _closed;
+
+        /// <summary>Cierra el motor una sola vez (al soltarlo por un error o al desechar el coordinador).</summary>
+        public void Close()
+        {
+            if (_closed) return;
+            _closed = true;
+            Engine.Dispose();
+        }
+
+        public long SerialCount { get; private set; }
+
+        public void QueueRx(int uart, ReadOnlySpan<byte> bytes)
+        {
+            foreach (byte b in bytes) _rx[uart].Enqueue(b);
+        }
+
+        /// <summary>Lo pendiente del monitor, en un registro por UART cuando su línea quedó libre, con el sello del inicio de la corrida.</summary>
+        private void PostRx(ulong from)
+        {
+            ulong start = Math.Max(Micro(from), Engine.ReachedNs);
+            Span<byte> chunk = stackalloc byte[MaxRxChunk];
+            for (int u = 0; u < 3; u++)
+            {
+                if (_rx[u].Count == 0 || _rxFree[u] > start) continue;
+                int n = Math.Min(_rx[u].Count, MaxRxChunk);
+                for (int i = 0; i < n; i++) chunk[i] = _rx[u].Dequeue();
+                if (!Engine.PostUartRx(start, u, chunk[..n])) { Fail("W2M lleno"); return; }
+                _rxFree[u] = start + (ulong)n * CosimRecords.FrameNs(_baud[u]);
+            }
+        }
+
+        private const int MaxRxChunk = 256;
+
+        private ulong Micro(ulong world) => world - offset;
+
+        /// <summary>Empieza la fase W: la pista arranca con la última muestra (la de <c>T_m0</c>) y, en la corrida 1, los niveles con t = 0.</summary>
+        public void BeginW(ulong from)
+        {
+            _runFrom = from;
+            for (int row = 0; row < CosimLayout.AnalogPins; row++) _track[row * CosimLayout.AnalogMaxSamples] = LastSample[row];
+            _samples = 1;
+            if (_first)
+            {
+                _first = false;
+                for (int g = 0; g < CosimLayout.Gpios; g++)
+                    if (CosimLayout.Exists(g) && !Engine.PostPinLevel(0, g, CosimLayout.IsFlash(g) || Port.Level(g))) Fail("W2M lleno en la corrida 1");
+                // El nivel de partida de EN: el reinicio va en su flanco de subida, así que el módulo lo tiene que saber desde t = 0.
+                if (!Engine.PostEnLevel(0, Port.Level(McuEdge.En))) Fail("W2M lleno en la corrida 1");
+            }
+            PostRx(from);
+
+        }
+
+        public void ApplyDue(ulong end)
+        {
+            while (_queue.TryPeek(out var o) && o.T < end)
+            {
+                _queue.Dequeue();
+                switch (o.Kind)
+                {
+                    case OutKind.Pin: Port.ApplyPinState(o.T, new PinState(o.Raw)); break;
+                    case OutKind.Pwm: Port.ApplyPwm(o.T, o.Pwm); break;
+                    case OutKind.Uart:
+                        var bytes = System.Runtime.InteropServices.CollectionsMarshal.AsSpan(_uartBytes).Slice(o.UartStart, o.UartLength);
+                        Port.UartTx(o.T, (int)o.Raw, o.Baud, o.Frame, bytes);
+                        int n = _decoders[o.Raw].GetChars(bytes, _chars, flush: false);
+                        var text = _serial[o.Raw].Append(_chars, 0, n);
+                        if (text.Length > 2 * SerialKeep) text.Remove(0, text.Length - SerialKeep);
+                        SerialCount += n;
+                        break;
+                    case OutKind.Reset: Port.Reset(o.T, (int)o.Raw); break;
+                    case OutKind.Notice: Port.Notice(o.T, (int)o.Raw, o.Text!); break;
+                }
+            }
+            if (_queue.Count == 0) _uartBytes.Clear();
+        }
+
+        public void AfterStep(ulong from, ulong to, List<McuEdge> edges)
+        {
+            edges.Clear();
+            Port.CollectEdges(from, to, edges);
+            foreach (var e in edges) Post(e);
+            Port.SampleAnalog(LastSample);
+            for (int row = 0; row < CosimLayout.AnalogPins; row++) _track[row * CosimLayout.AnalogMaxSamples + _samples] = LastSample[row];
+            _samples++;
+        }
+
+        /// <summary>
+        /// Un flanco a W2M con su sello del micro, dentro de [T_m0, T_w) y sin retroceder. El puerto da sellos dentro del paso
+        /// (antes de su final); el de un dispositivo que conmutó en el paso anterior se adelanta al inicio de la corrida.
+        /// </summary>
+        private void Post(McuEdge e)
+        {
+            ulong t = Math.Min(Math.Max(Math.Max(e.WorldNs, _runFrom), _lastPosted), owner._world.NowNs - 1);
+            _lastPosted = t;
+            // El micro para hasta 3 ns después de T_w (icount corta por instrucciones): lo que cae antes de donde quedó va en T_m0.
+            ulong mt = Math.Max(Micro(t), Engine.ReachedNs);
+            bool ok = e.Gpio == McuEdge.En ? Engine.PostEnLevel(mt, e.Level) : Engine.PostPinLevel(mt, e.Gpio, e.Level);
+            if (!ok) Fail("W2M lleno");
+        }
+
+        public void Release(ulong tw, CosimLayout.WorldBits flags)
+        {
+            ulong tm0 = Engine.ReachedNs;
+            _delay = Micro(tw) - tm0;
+            // La pista del tramo [T_m0, T_w] a paso constante.
+            ulong dt = (tw - _runFrom) / (ulong)(_samples - 1);
+            var rows = new Span<int>(_track);
+            if (_samples < CosimLayout.AnalogMaxSamples)
+                for (int row = 1; row < CosimLayout.AnalogPins; row++) rows.Slice(row * CosimLayout.AnalogMaxSamples, _samples).CopyTo(rows.Slice(row * _samples));
+            Engine.WriteAnalog(Micro(_runFrom), (uint)dt, _samples, rows[..(CosimLayout.AnalogPins * _samples)]);
+            // La copia compacta deja las filas pisadas: se rehacen desde la última muestra en la próxima fase W.
+            Engine.Release(Micro(tw), flags);
+        }
+
+        /// <summary>Espera la corrida, lee sus salidas y, tras un corte, suelta las de resto hasta llegar a T_w.</summary>
+        public void AwaitAll(ulong tw, CosimLayout.WorldBits flags)
+        {
+            MicroWall = TimeSpan.Zero;
+            int stalled = 0;
+            while (true)
+            {
+                ulong before = Engine.ReachedNs;
+                var end = Engine.Await(this);
+                MicroWall += Engine.LastRunWall;
+                if (end is null || !Engine.ReadOutputs(this))
+                {
+                    owner.Drop(this, Engine.Fault ?? new McuFault(McuFaultKind.InvalidData, $"El micro {Engine.Reference} mandó datos inválidos"));
+                    return;
+                }
+                if (!end.Value.CutEarly) return;
+                // Un corte sin avanzar es legítimo mientras el módulo vacía lo que no cupo en M2W; sin fin, es un módulo roto.
+                stalled = end.Value.ReachedNs > before ? 0 : stalled + 1;
+                if (stalled > MaxStalledRests)
+                {
+                    owner.Drop(this, new McuFault(McuFaultKind.InvalidData, $"El micro {Engine.Reference} mandó datos inválidos",
+                        $"cortó {stalled} corridas seguidas sin avanzar de {before} ns"));
+                    Close();
+                    return;
+                }
+                // Corrida de resto: el mundo no avanza; L = T_w − T'.
+                owner.RestRuns++;
+                owner.Runs++;
+                _delay = Micro(tw) - end.Value.ReachedNs;
+                Engine.Release(Micro(tw), flags);
+            }
+        }
+
+        private void Fail(string cause) =>
+            owner.Drop(this, Engine.Fault ?? new McuFault(McuFaultKind.InvalidData, $"El micro {Engine.Reference} no pudo recibir sus entradas", cause));
+
+        private ulong Schedule(ulong t)
+        {
+            ulong at = Math.Max(t + offset + _delay, _lastScheduled);
+            _lastScheduled = at;
+            return at;
+        }
+
+        public void OnPinState(ulong t, PinState state)
+        {
+            ulong at = Schedule(t);
+            _queue.Enqueue(new Out(at, OutKind.Pin, state.Raw, default, 0, 0, 0, 0, null));
+            if (Port.SlackMicros(state.Gpio) is double h)
+            {
+                FineUntil = at + CosimQuanta.FineHoldNs;
+                FineSlack = h;
+            }
+        }
+
+        public void OnPwm(ulong t, in PwmDescriptor pwm) => _queue.Enqueue(new Out(Schedule(t), OutKind.Pwm, 0, pwm, 0, 0, 0, 0, null));
+
+        public void OnUartTx(ulong t, int uart, uint baud, uint frameNs, ReadOnlySpan<byte> bytes)
+        {
+            if (baud > 0 && uart is >= 0 and < 3) _baud[uart] = baud;
+            int start = _uartBytes.Count;
+            foreach (byte b in bytes) _uartBytes.Add(b);
+            _queue.Enqueue(new Out(Schedule(t), OutKind.Uart, (uint)uart, default, start, bytes.Length, baud, frameNs, null));
+        }
+
+        public void OnAdcConversion(ulong t, int row, int atten, int count, int microvolts) { }
+
+        public void OnReset(ulong t, int reason) => _queue.Enqueue(new Out(Schedule(t), OutKind.Reset, (uint)reason, default, 0, 0, 0, 0, null));
+
+        public void OnNotice(ulong t, int code, string text)
+        {
+            if (_notices.Count >= MaxNotices || _notices.Count(n => n.Item1 == code) >= MaxNoticesPerCode || !_notices.Add((code, text))) return;
+            _queue.Enqueue(new Out(Schedule(t), OutKind.Notice, (uint)code, default, 0, 0, 0, 0, text));
+            owner.Warn($"{Engine.Reference}: {text}");
+        }
+
+        public void OnUnknown(ulong t, ushort kind) => owner.Warn($"{Engine.Reference} mandó registros de un tipo que esta versión no conoce (0x{kind:X4}); se saltan");
+
+        public (uint Status, uint Value) OnCall(ulong t, uint kind, uint a, uint b) => Port.ServeCall(t + offset, kind, a, b);
+    }
+}

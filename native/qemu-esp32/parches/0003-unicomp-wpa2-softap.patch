@@ -1,0 +1,347 @@
+diff --git a/hw/misc/esp32_wifi_ap.c b/hw/misc/esp32_wifi_ap.c
+index 1f5d492..415b772 100644
+--- a/hw/misc/esp32_wifi_ap.c
++++ b/hw/misc/esp32_wifi_ap.c
+@@ -39,6 +39,8 @@
+ #include "hw/misc/esp32_phya.h"
+ #include "esp32_wlan.h"
+ #include "esp32_wlan_packet.h"
++#include "crypto/hmac.h"
++#include "crypto/pbkdf.h"
+ 
+ // 50ms between beacons
+ #define BEACON_TIME 500000000
+@@ -86,11 +88,28 @@ static void esp32_wifi_set_access_points_off(Object *obj, bool value, Error **er
+     ESP32_WIFI(obj)->access_points_off = value;
+ }
+ 
++/* Unicomp: the passphrase of the guest's SoftAP (WPA2-PSK), so the host's
++ * station can do the 4-way handshake; empty, it only joins open SoftAPs. */
++static char softap_password[64];
++
++static char *esp32_wifi_get_softap_password(Object *obj, Error **errp)
++{
++    return g_strdup(softap_password);
++}
++
++static void esp32_wifi_set_softap_password(Object *obj, const char *value, Error **errp)
++{
++    snprintf(softap_password, sizeof(softap_password), "%s", value);
++}
++
+ void Esp32_WLAN_class_init(ObjectClass *klass)
+ {
+     object_class_property_add_bool(klass, "access-points-off",
+                                    esp32_wifi_get_access_points_off,
+                                    esp32_wifi_set_access_points_off);
++    object_class_property_add_str(klass, "softap-password",
++                                  esp32_wifi_get_softap_password,
++                                  esp32_wifi_set_softap_password);
+ }
+ 
+ static void esp32_wifi_send_deauth(Esp32WifiState *s)
+@@ -127,11 +146,197 @@ static struct {
+     uint8_t peer[6];        /* a host using its own MAC, e.g. slirp */
+     bool peer_set;
+     bool native;            /* a host has used the station's MAC */
++    /* WPA2-PSK (Unicomp): the SoftAP's RSN element, the keys of the 4-way
++     * handshake and whether it finished. */
++    uint8_t rsn[64];
++    int rsn_len;
++    uint8_t pmk[32];
++    char pmk_for[33 + 64];
++    uint8_t ptk[48];
++    uint8_t anonce[32], snonce[32];
++    bool keyed;
++    uint64_t pn;
+ } softap;
+ static const uint8_t softap_station[6] = {0x02, 0x53, 0x36, 0x30, 0x00, 0x02};
+ #define SOFTAP_RETRY_NS 1000000000LL
+ #define SOFTAP_GONE_NS  2000000000LL
+ 
++/* ---------------------------------------------------------------- WPA2-PSK
++ * The host's station does the supplicant side of the 4-way handshake
++ * (IEEE 802.11-2016 12.7.6) with the passphrase given in softap-password:
++ * PMK = PBKDF2-SHA1(passphrase, SSID, 4096), PTK = PRF-384, MIC with
++ * HMAC-SHA1 (key descriptor version 2). The guest's MAC hardware crypto is not
++ * emulated, so frames go in the clear on both sides once keyed. */
++static bool hmac_sha1(const uint8_t *key, size_t nkey, const uint8_t *data, size_t len, uint8_t out[20])
++{
++    QCryptoHmac *h = qcrypto_hmac_new(QCRYPTO_HASH_ALGO_SHA1, key, nkey, NULL);
++    uint8_t *r = NULL;
++    size_t nr = 0;
++    bool ok = h && qcrypto_hmac_bytes(h, (const char *)data, len, &r, &nr, NULL) == 0 && nr == 20;
++    if (ok) {
++        memcpy(out, r, 20);
++    }
++    g_free(r);
++    if (h) {
++        qcrypto_hmac_free(h);
++    }
++    return ok;
++}
++
++static void wpa_prf(const uint8_t *key, size_t nkey, const char *label, const uint8_t *data, size_t len,
++                    uint8_t *out, size_t nout)
++{
++    uint8_t buf[200], h[20];
++    size_t nl = strlen(label);
++    memcpy(buf, label, nl);
++    buf[nl] = 0;
++    memcpy(buf + nl + 1, data, len);
++    for (uint8_t i = 0; nout > 0; i++) {
++        buf[nl + 1 + len] = i;
++        hmac_sha1(key, nkey, buf, nl + 2 + len, h);
++        size_t n = MIN(nout, 20);
++        memcpy(out, h, n);
++        out += n;
++        nout -= n;
++    }
++}
++
++static bool softap_pmk(void)
++{
++    char want[sizeof(softap.pmk_for)];
++    snprintf(want, sizeof(want), "%s\n%s", softap.ssid, softap_password);
++    if (!strcmp(want, softap.pmk_for)) {
++        return true;
++    }
++    if (qcrypto_pbkdf2(QCRYPTO_HASH_ALGO_SHA1, (const uint8_t *)softap_password, strlen(softap_password),
++                       (const uint8_t *)softap.ssid, strlen(softap.ssid), 4096, softap.pmk, 32, NULL) < 0) {
++        return false;
++    }
++    strcpy(softap.pmk_for, want);
++    return true;
++}
++
++/* Our RSN element: the SoftAP's group cipher, CCMP pairwise, PSK. */
++static int softap_rsn(uint8_t *ie)
++{
++    static const uint8_t ccmp[4] = {0x00, 0x0f, 0xac, 0x04}, psk[4] = {0x00, 0x0f, 0xac, 0x02};
++    int n = 0;
++    ie[n++] = 0x30;
++    ie[n++] = 20;
++    ie[n++] = 1;
++    ie[n++] = 0;
++    memcpy(ie + n, softap.rsn_len >= 8 ? softap.rsn + 4 : ccmp, 4);
++    n += 4;
++    ie[n++] = 1;
++    ie[n++] = 0;
++    memcpy(ie + n, ccmp, 4);
++    n += 4;
++    ie[n++] = 1;
++    ie[n++] = 0;
++    memcpy(ie + n, psk, 4);
++    n += 4;
++    ie[n++] = 0;
++    ie[n++] = 0;
++    return n;
++}
++
++static void esp32_softap_send_eth(Esp32WifiState *s, const uint8_t *buf, size_t size);
++
++/* Once keyed, a data frame into the SoftAP goes as the guest's MAC hardware
++ * hands it over after decrypting: Protected, with its CCMP header (PN, key 0)
++ * before the LLC and the 8 bytes of the MIC after the payload, in the clear. */
++static void softap_protect(struct mac80211_frame *frame)
++{
++    if (!softap.keyed) {
++        return;
++    }
++    unsigned len = frame->frame_length - IEEE80211_HEADER_SIZE;
++    if (len + 16 > sizeof(frame->data_and_fcs)) {
++        return;
++    }
++    uint64_t pn = ++softap.pn;
++    memmove(frame->data_and_fcs + 8, frame->data_and_fcs, len);
++    uint8_t *h = frame->data_and_fcs;
++    h[0] = pn & 0xff;
++    h[1] = (pn >> 8) & 0xff;
++    h[2] = 0;
++    h[3] = 0x20; /* ExtIV, key 0 */
++    for (int i = 0; i < 4; i++) {
++        h[4 + i] = (pn >> (16 + 8 * i)) & 0xff;
++    }
++    memset(frame->data_and_fcs + 8 + len, 0, 8);
++    frame->frame_length += 16;
++    frame->frame_control.flags |= 0x40;
++}
++
++/* EAPOL-Key from the SoftAP (after the LLC/SNAP and the ethertype). */
++static void softap_eapol(Esp32WifiState *s, const uint8_t *e, size_t len)
++{
++    if (len < 99 || e[1] != 3 || (e[4] != 2 && e[4] != 254)) {
++        return;
++    }
++    uint16_t info = e[5] << 8 | e[6];
++    if (!(info & 0x0080) || !(info & 0x0008)) {
++        return; /* only pairwise messages with Ack: 1 and 3 */
++    }
++    if (!softap_password[0] || !softap_pmk()) {
++        printf("esp32_wifi: guest SoftAP %s asks for WPA2 and there is no softap-password\n", softap.ssid);
++        fflush(stdout);
++        return;
++    }
++    uint8_t ie[32];
++    int nie = softap_rsn(ie);
++    uint8_t m[160] = {0};
++    bool third = info & 0x0100;
++    if (!third) {
++        memcpy(softap.anonce, e + 17, 32);
++        /* A fixed SNonce from the ANonce: runs stay deterministic. */
++        hmac_sha1(softap.pmk, 32, softap.anonce, 32, softap.snonce);
++        hmac_sha1(softap.pmk, 32, softap.snonce, 20, softap.snonce + 12);
++        uint8_t data[76];
++        const uint8_t *aa = softap.bssid, *spa = softap_station;
++        bool aa_low = memcmp(aa, spa, 6) < 0, an_low = memcmp(softap.anonce, softap.snonce, 32) < 0;
++        memcpy(data, aa_low ? aa : spa, 6);
++        memcpy(data + 6, aa_low ? spa : aa, 6);
++        memcpy(data + 12, an_low ? softap.anonce : softap.snonce, 32);
++        memcpy(data + 44, an_low ? softap.snonce : softap.anonce, 32);
++        wpa_prf(softap.pmk, 32, "Pairwise key expansion", data, sizeof(data), softap.ptk, 48);
++        softap.keyed = false;
++    }
++    /* Message 2 (SNonce and our RSN element) or 4 (nothing), with its MIC. */
++    size_t body = 95 + (third ? 0 : nie);
++    m[0] = e[0];
++    m[1] = 3;
++    m[2] = body >> 8;
++    m[3] = body & 0xff;
++    m[4] = e[4];
++    uint16_t reply = (info & 0x0007) | 0x0008 | 0x0100 | (third ? 0x0200 : 0);
++    m[5] = reply >> 8;
++    m[6] = reply & 0xff;
++    memcpy(m + 9, e + 9, 8); /* replay counter */
++    if (!third) {
++        memcpy(m + 17, softap.snonce, 32);
++        m[97] = 0;
++        m[98] = nie;
++        memcpy(m + 99, ie, nie);
++    }
++    uint8_t mic[20];
++    hmac_sha1(softap.ptk, 16, m, 4 + body, mic);
++    memcpy(m + 81, mic, 16);
++    uint8_t eth[14 + sizeof(m)];
++    memcpy(eth, softap.bssid, 6);
++    memcpy(eth + 6, softap_station, 6);
++    eth[12] = 0x88;
++    eth[13] = 0x8e;
++    memcpy(eth + 14, m, 4 + body);
++    esp32_softap_send_eth(s, eth, 14 + 4 + body);
++    if (third) {
++        softap.keyed = true;
++        printf("esp32_wifi: WPA2 handshake with guest SoftAP %s done\n", softap.ssid);
++        fflush(stdout);
++    }
++}
++
+ static void esp32_softap_send(Esp32WifiState *s, struct mac80211_frame *frame)
+ {
+     memcpy(frame->destination_address, softap.bssid, 6);
+@@ -139,6 +344,7 @@ static void esp32_softap_send(Esp32WifiState *s, struct mac80211_frame *frame)
+     memcpy(frame->bssid_address, softap.bssid, 6);
+     frame->sequence_control.sequence_number = softap.seq++;
+     frame->signal_strength = -30;
++    softap_protect(frame);
+     Esp32_WLAN_insert_frame(s, frame);
+ }
+ 
+@@ -156,7 +362,13 @@ static void esp32_softap_try(Esp32WifiState *s)
+     } else if (softap.state == SOFTAP_ASSOCIATING) {
+         access_point_info ap = { .ssid = softap.ssid, .channel = esp32_wifi_channel, .sigstrength = -30 };
+         memcpy(ap.mac_address, softap.bssid, 6);
+-        esp32_softap_send(s, Esp32_WLAN_create_association_request(&ap));
++        struct mac80211_frame *req = Esp32_WLAN_create_association_request(&ap);
++        if (softap.rsn_len) {
++            req->data_and_fcs[0] |= 0x10; /* capability: privacy */
++            req->pos += softap_rsn(req->data_and_fcs + req->pos);
++            req->frame_length = IEEE80211_HEADER_SIZE + req->pos;
++        }
++        esp32_softap_send(s, req);
+     }
+ }
+ 
+@@ -190,6 +402,17 @@ static bool esp32_softap_frame(Esp32WifiState *s, struct mac80211_frame *frame)
+     if (type == IEEE80211_TYPE_MGT && sub == IEEE80211_TYPE_MGT_SUBTYPE_BEACON) {
+         char ssid[33] = {0};
+         memcpy(ssid, frame->data_and_fcs + 14, MIN(frame->data_and_fcs[13], 32));
++        /* Its RSN element, if it has one (WPA2): the tagged parameters follow the 12 fixed bytes. */
++        int rsn_len = 0;
++        for (unsigned i = 12; i + 2 <= frame->frame_length - IEEE80211_HEADER_SIZE && i + 2 + frame->data_and_fcs[i + 1] <= frame->frame_length - IEEE80211_HEADER_SIZE;
++             i += 2 + frame->data_and_fcs[i + 1]) {
++            if (frame->data_and_fcs[i] == 0x30 && frame->data_and_fcs[i + 1] + 2 <= (int)sizeof(softap.rsn)) {
++                rsn_len = frame->data_and_fcs[i + 1] + 2;
++                memcpy(softap.rsn, frame->data_and_fcs + i, rsn_len);
++                break;
++            }
++        }
++        softap.rsn_len = rsn_len;
+         if (softap.state == SOFTAP_NONE || memcmp(softap.bssid, frame->bssid_address, 6) ||
+             strcmp(ssid, softap.ssid)) {
+             memcpy(softap.bssid, frame->bssid_address, 6);
+@@ -227,6 +450,7 @@ static bool esp32_softap_frame(Esp32WifiState *s, struct mac80211_frame *frame)
+             break;
+         case IEEE80211_TYPE_MGT_SUBTYPE_DEAUTHENTICATION:
+         case IEEE80211_TYPE_MGT_SUBTYPE_DISASSOCIATION:
++            softap.keyed = false;
+             softap.state = SOFTAP_AUTHENTICATING;
+             softap.last_try = 0;
+             break;
+@@ -235,6 +459,16 @@ static bool esp32_softap_frame(Esp32WifiState *s, struct mac80211_frame *frame)
+     }
+     if (type == IEEE80211_TYPE_DATA && sub == IEEE80211_TYPE_DATA_SUBTYPE_DATA &&
+         softap.state == SOFTAP_ASSOCIATED) {
++        /* Protected (WPA2): the CCMP header the guest left for the hardware goes. */
++        if ((frame->frame_control.flags & 0x40) && frame->frame_length >= IEEE80211_HEADER_SIZE + 16) {
++            memmove(frame->data_and_fcs, frame->data_and_fcs + 8, frame->frame_length - IEEE80211_HEADER_SIZE - 8);
++            frame->frame_length -= 8;
++            frame->frame_control.flags &= ~0x40;
++        }
++        if (frame->data_and_fcs[6] == 0x88 && frame->data_and_fcs[7] == 0x8e) {
++            softap_eapol(s, frame->data_and_fcs + 8, frame->frame_length - IEEE80211_HEADER_SIZE - 8);
++            return true;
++        }
+         /* from-DS: addr1 the destination, addr2 the BSSID, addr3 the source. */
+         unsigned char ethernet_frame[1518];
+         unsigned long size = frame->frame_length - IEEE80211_HEADER_SIZE - 4 - 8 + 22;
+@@ -259,6 +493,22 @@ static bool esp32_softap_frame(Esp32WifiState *s, struct mac80211_frame *frame)
+     return true;
+ }
+ 
++/* An Ethernet frame from the host's station into the guest's SoftAP (to-DS). */
++static void esp32_softap_send_eth(Esp32WifiState *s, const uint8_t *buf, size_t size)
++{
++    struct mac80211_frame *frame = Esp32_WLAN_create_data_packet(s, buf, size);
++    if (!frame) {
++        return;
++    }
++    frame->frame_control.flags = 0x01;                   /* to-DS */
++    memcpy(frame->destination_address, softap.bssid, 6); /* addr1: the BSSID */
++    memcpy(frame->source_address, softap_station, 6);    /* addr2: the source */
++    memcpy(frame->bssid_address, buf, 6);                /* addr3: the destination */
++    frame->sequence_control.sequence_number = softap.seq++;
++    frame->signal_strength = -30;
++    Esp32_WLAN_insert_frame(s, frame);
++}
++
+ /* A frame from the tap: true when it is the host's station's (its source MAC),
+  * sent into the guest's SoftAP (to-DS) - or dropped, while not joined. */
+ static bool esp32_softap_receive(Esp32WifiState *s, const uint8_t *buf, size_t size)
+@@ -276,7 +526,8 @@ static bool esp32_softap_receive(Esp32WifiState *s, const uint8_t *buf, size_t s
+                     s->ap_state == Esp32_WLAN__STATE_ASSOCIATED)) {
+         return false;
+     }
+-    if (softap.state != SOFTAP_ASSOCIATED) {
++    /* With WPA2, nothing but the handshake until it is done. */
++    if (softap.state != SOFTAP_ASSOCIATED || (softap.rsn_len && !softap.keyed)) {
+         return true;
+     }
+     struct mac80211_frame *frame = Esp32_WLAN_create_data_packet(s, buf, size);
+@@ -297,6 +548,7 @@ static bool esp32_softap_receive(Esp32WifiState *s, const uint8_t *buf, size_t s
+     memcpy(frame->bssid_address, buf, 6);                /* addr3: the destination */
+     frame->sequence_control.sequence_number = softap.seq++;
+     frame->signal_strength = -30;
++    softap_protect(frame);
+     Esp32_WLAN_insert_frame(s, frame);
+     return true;
+ }

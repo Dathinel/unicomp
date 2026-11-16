@@ -84,8 +84,10 @@ Sin tecla de fábrica: Boceto de la mecánica, Pieza de la mecánica, Planos de 
 | Paso | F6 |
 | Reiniciar | Ctrl+F5 |
 | Animar corriente | I |
+| Compilar y cargar el programa del micro | Ctrl+R |
+| Monitor serie | Ctrl+Mayús+M |
 
-Sin tecla de fábrica: Reintentar tras un corto, Ir al corto, Velocidad: tiempo real, Velocidad ×0,1, Velocidad: lo más rápido, Sonido, Anotar medida, Multímetro, Osciloscopio, Generador de señales, Cargar señal de archivo….
+Sin tecla de fábrica: Reintentar tras un corto, Ir al corto, Velocidad: tiempo real, Velocidad ×0,1, Velocidad: lo más rápido, Sonido, Anotar medida, Multímetro, Osciloscopio, Generador de señales, Cargar señal de archivo…, Programa del micro….
 
 ## Boceto
 

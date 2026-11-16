@@ -163,8 +163,9 @@ if ($Autoprueba) {
     Remove-Item -LiteralPath $png, $alfa, $cenital, $fc51, $catalogo, $inicio, $claro, $preferencias, $inspector, $cables, $patas, $sinBanco, $humo, $pieza, $informe, $txt -ErrorAction SilentlyContinue; Remove-Item -LiteralPath $fallos -Recurse -ErrorAction SilentlyContinue
     $p = Start-Process -FilePath $Exe -ArgumentList '--autoprueba' -PassThru
     $null = $p.Handle
-    # 120 s: con C4 (el estudio de movimiento buscando choques, unos 8 s, y las interferencias de la estación y del organizador) pasa de 60.
-    if (-not $p.WaitForExit(120000)) { $p.Kill(); Mal 'Unicomp no terminó la autoprueba en 120 s.'; exit 1 }
+    # 300 s: con C4 (el estudio de movimiento buscando choques, unos 8 s, y las interferencias de la estación y del organizador) pasa de 60;
+    # la línea micro (F1.8) añade la compilación de la estación (de 0 a 90 s según la caché de arduino-cli) y 10 s simulados a ~0,2×.
+    if (-not $p.WaitForExit(300000)) { $p.Kill(); Mal 'Unicomp no terminó la autoprueba en 300 s.'; exit 1 }
     $p.Refresh()
     if ($p.ExitCode -ne 0 -or (Informe)) {
         Mal "Unicomp terminó con código $($p.ExitCode)."

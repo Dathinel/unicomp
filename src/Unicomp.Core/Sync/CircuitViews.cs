@@ -169,6 +169,9 @@ public sealed class CircuitViews(ComponentCatalog catalog, Assembly assembly)
     /// <summary>Cursor del potenciómetro (0 = pin 1, 1 = pin 3); un paso de deshacer por giro con la rueda (C3).</summary>
     public void SetPosition(string reference, double position) => Edit($"girar {reference}", false, () => Replace(reference, c => c with { Position = Math.Clamp(position, 0, 1) }));
 
+    /// <summary>El programa de un micro (la carpeta del sketch de Arduino, F1.7); null lo quita. Un paso de deshacer.</summary>
+    public void SetFirmware(string reference, string? sketch) => Edit($"programa de {reference}", false, () => Replace(reference, c => c with { Firmware = string.IsNullOrWhiteSpace(sketch) ? null : sketch }));
+
     /// <summary>Valor de la magnitud de un sensor (°C, lx, km/h…): un paso de deshacer por cambio.</summary>
     public void SetStimulus(string reference, double stimulus) => Edit($"estímulo de {reference}", false, () => Replace(reference, c => c with { Stimulus = stimulus }));
 

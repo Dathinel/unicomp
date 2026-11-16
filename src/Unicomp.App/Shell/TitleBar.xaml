@@ -123,6 +123,10 @@
                 <MenuFlyoutItem Text="Osciloscopio" Tag="sim.scope" Click="OnActionClick" />
                 <MenuFlyoutItem Text="Generador de señales" Tag="sim.generator" Click="OnActionClick" />
                 <MenuFlyoutItem Text="Anotar medida" Tag="sim.noteMeasurement" Click="OnActionClick" />
+                <MenuFlyoutSeparator />
+                <MenuFlyoutItem Text="Programa del micro…" Tag="sim.program" Click="OnActionClick" />
+                <MenuFlyoutItem Text="Compilar y cargar" Tag="sim.compile" Click="OnActionClick" />
+                <MenuFlyoutItem Text="Monitor serie" Tag="sim.serial" Click="OnActionClick" />
             </MenuBarItem>
             <MenuBarItem Title="Guía">
                 <MenuFlyoutSubItem x:Name="GuidesMenu" Text="Guías instaladas" />

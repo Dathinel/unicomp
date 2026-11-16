@@ -1,5 +1,6 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Unicomp.App.Services.Micros;
 using Unicomp.App.Shell;
 using Unicomp.App.Theme;
 using Unicomp.App.Views.Bench.Logic;
@@ -19,6 +20,11 @@ internal sealed partial class BenchView : UserControl, IEditorView
     private string? _expected;
     private string? _autoNote;
     private CircuitViews? _bomViews;
+    private MicroBench? _micros;
+    private string? _chosenMicro;
+    private long _serialShown = -1;
+    private string? _serialFor;
+    private bool _fillingMicros;
     private (int Electrical, int Visual)? _bomVersion;
 
     public BenchView()
@@ -129,9 +135,97 @@ internal sealed partial class BenchView : UserControl, IEditorView
         {
             GeneratorPage.Refresh();
         }
+
+        if (MicroPage.Visibility == Visibility.Visible)
+        {
+            RefreshMicro(session);
+        }
     }
 
-    /// <summary>Abre una pestaña por su id («multimetro», «osciloscopio», «generador», «materiales»).</summary>
+    /// <summary>Los micros emulados de la ventana (los da al abrir la simulación en vivo).</summary>
+    public void AttachMicros(MicroBench micros) => _micros = micros;
+
+    /// <summary>El micro de la pestaña Micro: el elegido, el seleccionado si es un ESP32, o el primero del montaje.</summary>
+    public string? MicroTarget => _services?.Session is { } s ? MicroBench.Target(s.Views.Circuit, s.Views.Catalog, _chosenMicro, s.Selected) : null;
+
+    /// <summary>Lo que enseña el monitor ahora mismo.</summary>
+    public string SerialText => SerialBox.Text;
+
+    private void RefreshMicro(EditorSession session)
+    {
+        var micros = MicroBench.Esp32s(session.Views.Circuit, session.Views.Catalog);
+        string? target = MicroTarget;
+        _fillingMicros = true;
+        if (MicroBox.Items.Count != micros.Count || micros.Where((m, i) => !Equals(MicroBox.Items[i], m.Reference)).Any())
+        {
+            MicroBox.Items.Clear();
+            foreach (var m in micros) MicroBox.Items.Add(m.Reference);
+        }
+
+        MicroBox.SelectedItem = target;
+        _fillingMicros = false;
+        var micro = micros.FirstOrDefault(m => m.Reference == target);
+        ProgramText.Text = SerialMonitorText.Program(micro?.Firmware, micros.Count);
+        CompileButton.IsEnabled = micro is not null && _micros?.Busy != true;
+        var module = target is null ? null : _micros?.Host.Micro(target);
+        TcpText.Text = (module is null ? null : SerialMonitorText.Silent(target!, module.Silence))
+            ?? SerialMonitorText.Status(_micros?.Status, module?.ForwardedPort, session.Live.Running);
+        KillButton.IsEnabled = session.Live.Running && module is { Fault: null };
+        string serial = target is null ? "" : session.Live.Serial(target);
+        MicroTab.Content = SerialMonitorText.Tab(target, serial);
+        long version = session.Live.SerialVersion;
+        if (version != _serialShown || target != _serialFor)
+        {
+            (_serialShown, _serialFor) = (version, target);
+            // Como el monitor del Arduino IDE: sigue la última línea si ya se estaba al final.
+            bool atEnd = SerialScroll.VerticalOffset >= SerialScroll.ScrollableHeight - 4;
+            SerialBox.Text = SerialMonitorText.Shown(serial);
+            if (atEnd)
+            {
+                SerialScroll.UpdateLayout();
+                SerialScroll.ChangeView(null, SerialScroll.ScrollableHeight, null, disableAnimation: true);
+            }
+        }
+    }
+
+    private void OnMicroChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_fillingMicros) return;
+        _chosenMicro = MicroBox.SelectedItem as string;
+        Refresh();
+    }
+
+    private void OnSendKeyDown(object sender, Microsoft.UI.Xaml.Input.KeyRoutedEventArgs e)
+    {
+        if (e.Key != Windows.System.VirtualKey.Enter) return;
+        e.Handled = true;
+        Send();
+    }
+
+    private void OnSendClick(object sender, RoutedEventArgs e) => Send();
+
+    /// <summary>«Cerrarlo»: mata el proceso del micro sin esperar a la simulación (la barrera ve su salida y lo deja en rojo).</summary>
+    private void OnKillClick(object sender, RoutedEventArgs e)
+    {
+        if (MicroTarget is { } target) _micros?.Host.Micro(target)?.Kill();
+    }
+
+    /// <summary>Manda lo escrito (con salto de línea, como el monitor del Arduino IDE) al micro de la pestaña.</summary>
+    public bool Send(string? text = null)
+    {
+        text ??= SendBox.Text;
+        if (_services?.Session is not { } session || MicroTarget is not { } target) return false;
+        if (!session.Live.SendSerial(target, text + "\n"))
+        {
+            _services.Shell.Hint($"{target} no está corriendo: compílalo y simula (F5) para hablarle por serie.");
+            return false;
+        }
+
+        SendBox.Text = "";
+        return true;
+    }
+
+    /// <summary>Abre una pestaña por su id («multimetro», «osciloscopio», «generador», «micro», «materiales»).</summary>
     public void ShowTab(string tab)
     {
         foreach (var button in Tabs())
@@ -215,6 +309,7 @@ internal sealed partial class BenchView : UserControl, IEditorView
         OscilloscopePage.Visible = tab == "osciloscopio";
         GeneratorPage.Visibility = tab == "generador" ? Visibility.Visible : Visibility.Collapsed;
         BomPage.Visibility = tab == "materiales" ? Visibility.Visible : Visibility.Collapsed;
+        MicroPage.Visibility = tab == "micro" ? Visibility.Visible : Visibility.Collapsed;
         if (_services is not null)
         {
             _services.Settings.Current.BenchTab = tab;

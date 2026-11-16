@@ -10,10 +10,13 @@
     <IsPackable>false</IsPackable>
     <RootNamespace>Unicomp.App.Tests</RootNamespace>
     <NoWarn>$(NoWarn);CA1707;CA1515;CA1861</NoWarn>
+    <!-- El protocolo de módulos de Rodaje (enlazado) y el Job Object de los micros usan memoria sin administrar. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
   </PropertyGroup>
 
   <ItemGroup>
     <Using Include="Xunit" />
+    <None Include="..\Unicomp.Core.Tests\Datos\catalogo.json" Link="Datos\catalogo.json" CopyToOutputDirectory="PreserveNewest" />
     <Compile Include="..\..\src\Unicomp.App\Services\**\*.cs" Link="Services\%(RecursiveDir)%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Unicomp.App\Views\*\Logic\**\*.cs" Link="Views\%(RecursiveDir)%(Filename)%(Extension)" />
     <!-- Disposición de la ventana sin WinUI (patrón de Rodaje.App.Tests con SidePanelLayout). -->
@@ -36,10 +39,19 @@
     <Compile Include="..\..\externo\rodaje\tests\Rodaje.App.Tests\Shortcuts\ModifierKeysTests.cs" Link="Shortcuts\ModifierKeysTests.cs" />
     <Compile Include="..\..\externo\rodaje\tests\Rodaje.App.Tests\Shell\TitleBarDragRegionTests.cs" Link="Shell\TitleBarDragRegionTests.cs" />
     <Compile Include="..\..\externo\rodaje\tests\Rodaje.App.Tests\Support\TempDirectory.cs" Link="Support\TempDirectory.cs" />
+    <Compile Include="..\..\externo\rodaje\src\Rodaje.Modules.Protocol\MessageChannel.cs" Link="Services\Micros\Protocol\MessageChannel.cs" />
+    <Compile Include="..\..\externo\rodaje\src\Rodaje.Modules.Protocol\Messages.cs" Link="Services\Micros\Protocol\Messages.cs" />
+    <Compile Include="..\..\externo\rodaje\src\Rodaje.Modules.Protocol\ModuleClient.cs" Link="Services\Micros\Protocol\ModuleClient.cs" />
+    <Compile Include="..\..\externo\rodaje\src\Rodaje.Modules.Protocol\ModuleExceptions.cs" Link="Services\Micros\Protocol\ModuleExceptions.cs" />
+    <Compile Include="..\..\externo\rodaje\src\Rodaje.Modules.Protocol\ModuleHost.cs" Link="Services\Micros\Protocol\ModuleHost.cs" />
+    <Compile Include="..\..\externo\rodaje\src\Rodaje.Modules.Protocol\ModuleProcess.cs" Link="Services\Micros\Protocol\ModuleProcess.cs" />
+    <Compile Include="..\..\externo\rodaje\src\Rodaje.Modules.Protocol\SharedMemoryRegion.cs" Link="Services\Micros\Protocol\SharedMemoryRegion.cs" />
   </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\Unicomp.Core\Unicomp.Core.csproj" />
+    <!-- El módulo falso del ESP32 se compila antes: las pruebas del cliente de módulos lo abren como proceso. -->
+    <ProjectReference Include="..\Unicomp.FakeMcuModule\Unicomp.FakeMcuModule.csproj" ReferenceOutputAssembly="false" />
   </ItemGroup>
 
   <ItemGroup>

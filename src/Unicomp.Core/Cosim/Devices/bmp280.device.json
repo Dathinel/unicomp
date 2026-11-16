@@ -1,0 +1,57 @@
+{
+  "formatVersion": 1,
+  "id": "bmp280",
+  "name": "BMP280",
+  "source": "Bosch BST-BMP280-DS001-26: mapa de memoria (tabla 18), compensación entera §3.11.3 y el ejemplo de calibración de la pág. 23",
+  "bus": "i2c",
+  "address": "0x77",
+  "mode": "registers",
+  "supply": { "min": 1.71, "max": 3.6 },
+  "catalog": [ { "id": "AHT20_BMP280", "vdd": "VDD", "gnd": "GND", "sda": "SDA", "scl": "SCL" } ],
+  "quantities": [
+    { "name": "T", "label": "Temperatura", "unit": "°C", "min": -40, "max": 85, "default": 25 },
+    { "name": "P", "label": "Presión", "unit": "hPa", "min": 300, "max": 1100, "default": 1013.25 }
+  ],
+  "constants": {
+    "dig_T1": 27504, "dig_T2": 26435, "dig_T3": -1000,
+    "dig_P1": 36477, "dig_P2": -10685, "dig_P3": 3024, "dig_P4": 2855, "dig_P5": 140, "dig_P6": -7,
+    "dig_P7": 15500, "dig_P8": -14600, "dig_P9": 6000
+  },
+  "state": { "ctrl": 0, "config": 0, "measured": 0 },
+  "definitions": {
+    "t_fine": "floor((floor(adc_T / 8) - dig_T1 * 2) * dig_T2 / 2048) + floor(floor((floor(adc_T / 16) - dig_T1) * (floor(adc_T / 16) - dig_T1) / 4096) * dig_T3 / 16384)",
+    "t_100": "floor((t_fine * 5 + 128) / 256)",
+    "p_a": "t_fine - 128000",
+    "p_b": "p_a * p_a * dig_P6 + p_a * dig_P5 * 2^17 + dig_P4 * 2^35",
+    "p_c": "floor(p_a * p_a * dig_P3 / 256) + p_a * dig_P2 * 2^12",
+    "p_d": "floor((2^47 + p_c) * dig_P1 / 2^33)",
+    "p_e": "floor(((1048576 - adc_P) * 2^31 - p_b) * 3125 / p_d)",
+    "p_q8": "floor((p_e + floor(dig_P9 * floor(p_e / 2^13) * floor(p_e / 2^13) / 2^25) + floor(dig_P8 * p_e / 2^19)) / 256) + dig_P7 * 16",
+    "mode": "ctrl - 4 * floor(ctrl / 4)"
+  },
+  "solve": [
+    { "name": "adc_T", "min": 0, "max": 1048575, "law": "t_100", "target": "round(T * 100)" },
+    { "name": "adc_P", "min": 0, "max": 1048575, "law": "p_q8", "target": "P * 25600", "decreasing": true }
+  ],
+  "registers": [
+    { "address": "0x88", "bytes": 2, "order": "le", "value": "dig_T1" },
+    { "address": "0x8A", "bytes": 2, "order": "le", "value": "dig_T2" },
+    { "address": "0x8C", "bytes": 2, "order": "le", "value": "dig_T3" },
+    { "address": "0x8E", "bytes": 2, "order": "le", "value": "dig_P1" },
+    { "address": "0x90", "bytes": 2, "order": "le", "value": "dig_P2" },
+    { "address": "0x92", "bytes": 2, "order": "le", "value": "dig_P3" },
+    { "address": "0x94", "bytes": 2, "order": "le", "value": "dig_P4" },
+    { "address": "0x96", "bytes": 2, "order": "le", "value": "dig_P5" },
+    { "address": "0x98", "bytes": 2, "order": "le", "value": "dig_P6" },
+    { "address": "0x9A", "bytes": 2, "order": "le", "value": "dig_P7" },
+    { "address": "0x9C", "bytes": 2, "order": "le", "value": "dig_P8" },
+    { "address": "0x9E", "bytes": 2, "order": "le", "value": "dig_P9" },
+    { "address": "0xD0", "name": "id", "value": "88" },
+    { "address": "0xE0", "name": "reset", "access": "w", "set": { "ctrl": "if(v == 182, 0, ctrl)", "config": "if(v == 182, 0, config)", "measured": "if(v == 182, 0, measured)" } },
+    { "address": "0xF3", "name": "status", "value": "0" },
+    { "address": "0xF4", "name": "ctrl_meas", "access": "rw", "value": "ctrl", "set": { "ctrl": "v", "measured": "if(v - 4 * floor(v / 4) == 0, measured, 1)" } },
+    { "address": "0xF5", "name": "config", "access": "rw", "value": "config", "set": { "config": "v" } },
+    { "address": "0xF7", "name": "press", "bytes": 3, "order": "be", "value": "if(measured == 1, adc_P, 524288) * 16" },
+    { "address": "0xFA", "name": "temp", "bytes": 3, "order": "be", "value": "if(measured == 1, adc_T, 524288) * 16" }
+  ]
+}

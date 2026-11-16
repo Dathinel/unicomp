@@ -8,6 +8,7 @@ using Rodaje.App.Services;
 using Rodaje.App.Services.Crashes;
 using Rodaje.App.Shell;
 using Unicomp.App.Services.Documents;
+using Unicomp.App.Services.Micros;
 using Unicomp.App.Services.Settings;
 using Unicomp.App.Services.Sound;
 using Unicomp.App.Services.Thumbnails;
@@ -162,6 +163,8 @@ internal sealed partial class MainWindow : Window, IShellHost, IDisposable
         _liveReadoutTimer.Stop();
         _sounds.Dispose();
         _services?.Session.Live.Dispose();
+        // Tras soltar la simulación: los micros salen solos (guardan su NVS y borran su eFuse) antes de que el Job Object los mate.
+        _micros?.Dispose();
         Canvas.Assembly.StopRendering();
     }
 
@@ -327,6 +330,8 @@ internal sealed partial class MainWindow : Window, IShellHost, IDisposable
         {
             session.Live.Step = Math.Max(1e-6, _settings.Current.SimulationStepMicros * 1e-6);
             session.Live.Speed = _settings.Current.SimulationSpeed;
+            // Los micros con firmware corren en su módulo; la carpeta de Preferencias se lee al abrir cada uno.
+            EnsureMicros(session);
         }
     }
 
@@ -354,10 +359,14 @@ internal sealed partial class MainWindow : Window, IShellHost, IDisposable
         else if (session.Live.Running)
         {
             // Si el último paso no convergió lo dice con un aviso, no solo con NaN en los números (A5).
+            // Con micros emulados manda su velocidad medida (§2.4.5): «×0,15» en color de atención y quién limita en la ayuda.
+            var cosim = session.Live.CosimSpeed;
+            bool measured = cosim is { Ratio: > 0 };
             SimulationText.Text = snapshot is { Converged: false }
                 ? $"⚠ Simulando {snapshot.Time:0.00} s: no converge"
-                : $"● Simulando {snapshot?.Time ?? 0:0.00} s {SpeedText(session.Live.Speed)}{(session.Live.Slow ? " (lento)" : "")}";
-            SimulationText.Foreground = ThemeResources.Brush(snapshot is { Converged: false } || session.Live.Slow ? "WarningBrush" : "AccentBrush");
+                : $"● Simulando {snapshot?.Time ?? 0:0.00} s {(measured ? cosim!.Text : SpeedText(session.Live.Speed))}{(session.Live.Slow && !measured ? " (lento)" : "")}";
+            SimulationText.Foreground = ThemeResources.Brush(snapshot is { Converged: false } || (measured ? cosim!.Attention : session.Live.Slow) ? "WarningBrush" : "AccentBrush");
+            ToolTipService.SetToolTip(SimulationText, measured ? cosim!.Advice : null);
         }
         else
         {

@@ -459,6 +459,9 @@ internal sealed partial class MainWindow
             case "sim.toggle" or "sim.reset" when session.Live.Fault is not null:
                 Refresh("Detenida por corto: corrige el circuito o pulsa Reintentar.");
                 break;
+            case "sim.toggle" when StartNeedsCompile(session):
+                UiTask.Run(CompileAndRunAsync(null));
+                break;
             case "sim.toggle":
                 if (session.Live.Running) session.Live.Pause(); else session.Live.Run();
                 Refresh(session.Live.Running ? "Simulando." : "Simulación en pausa.");
@@ -492,6 +495,9 @@ internal sealed partial class MainWindow
             case "sim.scope": OpenInstrument("osciloscopio", "Osciloscopio: «Sonda» en un canal y clic en el pin que quieres ver; F5 simula."); break;
             case "sim.generator": OpenInstrument("generador", "Generador: elige la fuente y su forma; los cambios entran sin reiniciar la simulación."); break;
             case "sim.loadSignal": LoadSignalFile(); break;
+            case "sim.program": UiTask.Run(ChooseProgramAsync()); break;
+            case "sim.compile": UiTask.Run(CompileAndRunAsync(Bench.MicroTarget ?? "")); break;
+            case "sim.serial": OpenInstrument("micro", "Micro: el programa del ESP32, «Compilar y cargar» (Ctrl+R) y su monitor serie; Intro manda lo escrito."); break;
             case "sim.flow":
                 _settings.Current.AnimateFlow = !_settings.Current.AnimateFlow;
                 Canvas.Assembly.ApplyAppearance();

@@ -1,0 +1,247 @@
+using System.Runtime.Versioning;
+using Unicomp.App.Services.Micros;
+using Unicomp.App.Views.Bench.Logic;
+using Unicomp.Core.Catalog;
+using Unicomp.Core.Circuit;
+
+namespace Unicomp.App.Tests.Micros;
+
+/// <summary>F1.6–F1.7 sin QEMU ni compilador: dónde está arduino-cli, la caché por contenido, lo que se lee de su JSON y del serie, y los textos de la pestaña Micro.</summary>
+[SupportedOSPlatform("windows")]
+public sealed class ArduinoCliTests : IDisposable
+{
+    private static readonly ComponentCatalog Catalog = CatalogJson.ReadFile(Path.Combine(AppContext.BaseDirectory, "Datos", "catalogo.json"));
+    private readonly string _folder = Path.Combine(Path.GetTempPath(), "unicomp-cli-" + Guid.NewGuid().ToString("N"));
+
+    public ArduinoCliTests() => Directory.CreateDirectory(_folder);
+
+    public void Dispose() => Directory.Delete(_folder, recursive: true);
+
+    private string Touch(params string[] parts)
+    {
+        string path = Path.Combine([_folder, .. parts]);
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.WriteAllText(path, "");
+        return path;
+    }
+
+    [Fact]
+    public void Arduino_cli_se_busca_en_Preferencias_en_el_IDE_y_en_el_PATH()
+    {
+        string pf = Path.Combine(_folder, "pf"), local = Path.Combine(_folder, "local"), bin = Path.Combine(_folder, "bin");
+        string ide = Path.Combine("Arduino IDE", "resources", "app", "lib", "backend", "resources", "arduino-cli.exe");
+        Assert.Null(ArduinoCli.Find(null, pf, local, bin));
+        string onPath = Touch("bin", "arduino-cli.exe");
+        Assert.Equal(onPath, ArduinoCli.Find(null, pf, local, $"{Path.Combine(_folder, "nada")};\"{bin}\""));
+        string user = Touch("local", "Programs", ide);
+        Assert.Equal(user, ArduinoCli.Find(null, pf, local, bin));
+        string all = Touch("pf", ide);
+        Assert.Equal(all, ArduinoCli.Find(null, pf, local, bin));
+        string mine = Touch("mio", "arduino-cli.exe");
+        Assert.Equal(mine, ArduinoCli.Find(Path.Combine(_folder, "mio"), pf, local, bin));
+        Assert.Equal(mine, ArduinoCli.Find(mine, pf, local, bin));
+        Assert.Equal(all, ArduinoCli.Find(Path.Combine(_folder, "no-existe"), pf, local, bin));
+    }
+
+    [Fact]
+    public void La_placa_de_cada_ESP32_y_la_carpeta_del_sketch()
+    {
+        Assert.Equal("esp32:esp32:nodemcu-32s", ArduinoCli.Fqbn(Catalog.Get("NodeMCU_32S")));
+        Assert.Equal("esp32:esp32:esp32", ArduinoCli.Fqbn(Catalog.Get("ESP32_DevKit_38P")));
+        string ino = Touch("blink", "blink.ino");
+        Assert.Equal(Path.Combine(_folder, "blink"), ArduinoCli.SketchFolder(ino));
+        Assert.Equal(Path.Combine(_folder, "blink"), ArduinoCli.SketchFolder(Path.Combine(_folder, "blink") + "\\"));
+    }
+
+    [Fact]
+    public async Task La_cache_sigue_al_contenido_del_sketch_y_no_a_build()
+    {
+        string ino = Touch("blink", "blink.ino");
+        string folder = Path.GetDirectoryName(ino)!;
+        string fp = ArduinoCli.Fingerprint(folder, "esp32:esp32:esp32");
+        Assert.NotEqual(fp, ArduinoCli.Fingerprint(folder, "esp32:esp32:nodemcu-32s"));
+        Touch("blink", "build", "esp32.esp32.esp32", "blink.ino.bin");
+        Touch("blink", ".vscode", "settings.json");
+        Assert.Equal(fp, ArduinoCli.Fingerprint(folder, "esp32:esp32:esp32"));
+        File.WriteAllText(ino, "void setup() {}");
+        string edited = ArduinoCli.Fingerprint(folder, "esp32:esp32:esp32");
+        Assert.NotEqual(fp, edited);
+        Touch("blink", "pines.h");
+        Assert.NotEqual(edited, ArduinoCli.Fingerprint(folder, "esp32:esp32:esp32"));
+
+        // Con la imagen de esa huella en la caché no se compila: no hace falta ni arduino-cli.
+        var cli = new ArduinoCli(Path.Combine(_folder, "no-hay-cli.exe"), Path.Combine(_folder, "cache"));
+        Assert.Null(cli.Cached(ino, "esp32:esp32:esp32"));
+        Directory.CreateDirectory(Path.Combine(_folder, "cache"));
+        string image = Path.Combine(_folder, "cache", $"blink-{ArduinoCli.Fingerprint(folder, "esp32:esp32:esp32")}.bin");
+        using (var f = File.Create(image)) f.SetLength(McuOpenOptions.FlashBytes);
+        Assert.Equal(image, cli.Cached(folder, "esp32:esp32:esp32"));
+        var build = await cli.BuildAsync(ino, "esp32:esp32:esp32");
+        Assert.True(build.Ok && build.Cached && build.Image == image, build.Message);
+        File.AppendAllText(ino, "\n");
+        Assert.Null(cli.Cached(ino, "esp32:esp32:esp32"));
+    }
+
+    [Fact]
+    public void Lo_compilado_en_el_Arduino_IDE_vale_si_es_mas_nuevo_que_el_sketch()
+    {
+        string ino = Touch("blink", "blink.ino");
+        string folder = Path.GetDirectoryName(ino)!, cache = Path.Combine(_folder, "arduino");
+        string build = ArduinoCli.IdeBuildFolder(cache, folder);
+        Assert.Equal(Path.Combine(cache, "sketches", "08F62613A9437FE3AE941C140E3559E1"),
+            ArduinoCli.IdeBuildFolder(cache, @"D:\cosas uni\Sensores\estacion_meteorologica\firmware\estacion_meteo"));
+        Directory.CreateDirectory(build);
+        string merged = Path.Combine(build, "blink.ino.merged.bin");
+        void Options(string fqbn, string custom = "") => File.WriteAllText(Path.Combine(build, "build.options.json"),
+            $$"""{"fqbn": "{{fqbn}}", "customBuildProperties": "{{custom}}", "sketchLocation": "{{folder.Replace("\\", "\\\\", StringComparison.Ordinal)}}"}""");
+        Assert.Null(ArduinoCli.IdeBuild(folder, "esp32:esp32:esp32", cache));
+        File.SetLastWriteTimeUtc(ino, DateTime.UtcNow.AddMinutes(-5));
+        using (var f = File.Create(merged)) f.SetLength(McuOpenOptions.FlashBytes);
+        Options("esp32:esp32:esp32");
+        Assert.Equal(merged, ArduinoCli.IdeBuild(folder, "esp32:esp32:esp32", cache));
+        Assert.Null(ArduinoCli.IdeBuild(folder, "esp32:esp32:nodemcu-32s", cache));
+        Options("esp32:esp32:esp32", "build.extra_flags=-DUSAR_E01=1");
+        Assert.Null(ArduinoCli.IdeBuild(folder, "esp32:esp32:esp32", cache));
+        Options("esp32:esp32:esp32");
+        // Editado después de compilar: hay que volver a compilar.
+        File.SetLastWriteTimeUtc(ino, DateTime.UtcNow.AddMinutes(5));
+        Assert.Null(ArduinoCli.IdeBuild(folder, "esp32:esp32:esp32", cache));
+    }
+
+    [Fact]
+    public async Task Sin_ino_con_el_nombre_de_la_carpeta_no_se_compila()
+    {
+        Touch("mal", "otro.ino");
+        var build = await new ArduinoCli("no-importa.exe", _folder).BuildAsync(Path.Combine(_folder, "mal"), "esp32:esp32:esp32");
+        Assert.False(build.Ok);
+        Assert.StartsWith("No está «mal.ino»", build.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void La_clave_del_softAP_sale_del_sketch()
+    {
+        string folder = Path.Combine(_folder, "ap");
+        Directory.CreateDirectory(folder);
+        void Ino(string text) => File.WriteAllText(Path.Combine(folder, "ap.ino"), text);
+        Ino("void setup() { WiFi.softAP(\"EstacionMeteo\", \"sensores26\"); }");
+        Assert.Equal("sensores26", ArduinoCli.SoftApPassword(folder));
+        Ino("const char *CLAVE = \"otra-clave\";\nvoid setup() { WiFi.softAP(\"Red\", CLAVE, 6); }");
+        Assert.Equal("otra-clave", ArduinoCli.SoftApPassword(folder));
+        Ino("#define PASS \"desde-define\"\nvoid setup() { WiFi.softAP(SSID, PASS); }");
+        Assert.Equal("desde-define", ArduinoCli.SoftApPassword(folder));
+        Ino("// WiFi.softAP(\"Red\", \"comentada1\");\nvoid setup() { WiFi.softAP(\"Abierta\"); }");
+        Assert.Null(ArduinoCli.SoftApPassword(folder));
+        Ino("void setup() { WiFi.softAP(\"Red\", \"corta\"); }");
+        Assert.Null(ArduinoCli.SoftApPassword(folder));
+        Ino("void setup() { WiFi.softAP(\"Red\", leerClave()); }");
+        Assert.Null(ArduinoCli.SoftApPassword(folder));
+        Assert.Null(ArduinoCli.SoftApPassword(Path.Combine(_folder, "no-existe")));
+    }
+
+    [Fact]
+    public void Del_JSON_de_arduino_cli_salen_la_imagen_el_tamano_y_el_error()
+    {
+        const string ok = """
+            {"compiler_out":"El Sketch usa 962356 bytes (73%) del espacio.\nLas variables Globales usan 49888 bytes (15%).\n","compiler_err":"",
+             "builder_result":{"build_path":"C:\\b\\08F6","executable_sections_size":[]},"success":true}
+            """;
+        var r = ArduinoCli.Parse(ok, "estacion_meteo");
+        Assert.True(r.Success);
+        Assert.Equal(@"C:\b\08F6\estacion_meteo.ino.merged.bin", r.MergedImage);
+        Assert.Equal("El Sketch usa 962356 bytes (73%) del espacio. Las variables Globales usan 49888 bytes (15%).", r.Size);
+        const string bad = """{"compiler_out":"","compiler_err":"C:\\s\\s.ino:3:1: error: 'x' was not declared in this scope\n","success":false}""";
+        var e = ArduinoCli.Parse(bad, "s");
+        Assert.False(e.Success);
+        Assert.Equal(@"C:\s\s.ino:3:1: error: 'x' was not declared in this scope", ArduinoCli.FirstError(e.CompilerErr));
+        Assert.False(ArduinoCli.Parse("no es json", "s").Success);
+        Assert.False(ArduinoCli.Parse("", "s").Success);
+        // JSON válido con otra forma: ni la raíz ni builder_result son objetos, o build_path no es un texto.
+        Assert.False(ArduinoCli.Parse("[1, 2]", "s").Success);
+        Assert.Null(ArduinoCli.Parse("""{"success":true,"builder_result":"C:\\b"}""", "s").MergedImage);
+        Assert.Null(ArduinoCli.Parse("""{"success":true,"builder_result":{"build_path":7}}""", "s").MergedImage);
+    }
+
+    [Fact]
+    public void Las_tramas_del_serie_se_leen_por_su_encabezado()
+    {
+        const string text = "ets Jul 29 2019\r\n# I2C: 0x38 0x77 \n# AHT20 en 0x38\nt_ms,T_C,P_hPa\n1284,25.05,nan\n2284,25.06,1013.25\n3284,25.0";
+        var s = SerialFrames.Parse(text);
+        Assert.Equal(["t_ms", "T_C", "P_hPa"], s.Fields);
+        Assert.Equal(["I2C: 0x38 0x77", "AHT20 en 0x38"], s.Comments);
+        Assert.Equal(2, s.Frames.Count);
+        Assert.True(double.IsNaN(s.Frames[0]["P_hPa"]));
+        Assert.Equal((2284.0, 25.06, 1013.25), (s.Frames[1]["t_ms"], s.Frames[1]["T_C"], s.Frames[1]["P_hPa"]));
+        Assert.Empty(SerialFrames.Parse("1,2,3\n").Frames);
+    }
+
+    [Fact]
+    public void La_pestana_Micro_dice_el_programa_el_estado_y_el_puerto()
+    {
+        Assert.Equal("El montaje no tiene ningún ESP32.", SerialMonitorText.Program(null, 0));
+        Assert.Null(SerialMonitorText.Silent("M1", TimeSpan.FromMilliseconds(400)));
+        Assert.Equal("M1 no responde (sin latido hace 3 s): «Cerrarlo» lo cierra", SerialMonitorText.Silent("M1", TimeSpan.FromSeconds(3)));
+        Assert.Equal("Sin programa: elige su sketch (.ino).", SerialMonitorText.Program(null, 1));
+        Assert.Equal("Programa: estacion_meteo", SerialMonitorText.Program(@"D:\f\estacion_meteo\", 1));
+        Assert.Equal("Compilando… · TCP 127.0.0.1:50616 → 3333 del micro", SerialMonitorText.Status("Compilando…", 50616, true));
+        Assert.Equal("", SerialMonitorText.Status(null, 50616, false));
+        Assert.Equal("Micro", SerialMonitorText.Tab(null, ""));
+        Assert.Equal("Micro · M1 · 2 líneas", SerialMonitorText.Tab("M1", "a\nb\n"));
+        string longText = string.Concat(Enumerable.Range(0, 3000).Select(i => $"linea {i:0000}\n"));
+        string shown = SerialMonitorText.Shown(longText);
+        Assert.True(shown.Length <= SerialMonitorText.ShownChars);
+        Assert.StartsWith("linea ", shown, StringComparison.Ordinal);
+        Assert.EndsWith("linea 2999\n", shown, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task El_micro_de_la_pestana_y_lo_que_hay_que_compilar_al_simular()
+    {
+        var c = new Circuit();
+        Assert.Null(MicroBench.Target(c, Catalog, null, null));
+        c.Components.Add(new ComponentInstance("R1", "Resistencia_10k"));
+        c.Components.Add(new ComponentInstance("U1", "ESP32_DevKit_38P"));
+        c.Components.Add(new ComponentInstance("M1", "NodeMCU_32S"));
+        Assert.Equal("U1", MicroBench.Target(c, Catalog, null, "R1"));
+        Assert.Equal("M1", MicroBench.Target(c, Catalog, null, "M1"));
+        Assert.Equal("U1", MicroBench.Target(c, Catalog, "U1", "M1"));
+        Assert.Equal("M1", MicroBench.Target(c, Catalog, "U7", "M1"));
+
+        string ino = Touch("blink", "blink.ino");
+        c.Components[2] = c.Components[2] with { Firmware = Path.GetDirectoryName(ino) };
+        c.Components[1] = c.Components[1] with { Firmware = Path.Combine(_folder, "borrado") };
+        Assert.Equal(["U1"], MicroBench.Missing(c, Catalog));
+        using var host = new ModuleMcuHost(() => null);
+        var bench = new MicroBench(host, () => Path.Combine(_folder, "no-hay-cli.exe"), _folder);
+        Assert.Equal(["M1"], bench.Stale(c, Catalog).Select(m => m.Reference));
+        // Compilado y cargado: ya no hace falta; editar el sketch lo vuelve a pedir.
+        string image = Path.Combine(bench.BuildCache, $"blink-{ArduinoCli.Fingerprint(Path.GetDirectoryName(ino)!, "esp32:esp32:nodemcu-32s")}.bin");
+        Directory.CreateDirectory(bench.BuildCache);
+        using (var f = File.Create(image)) f.SetLength(McuOpenOptions.FlashBytes);
+        var build = await bench.BuildAndLoadAsync(c.Components[2], Catalog.Get("NodeMCU_32S"));
+        Assert.True(build is { Ok: true, Cached: true }, build.Message);
+        Assert.Equal(image, host.Image("M1"));
+        Assert.Equal(["M1"], host.Emulated(c, Catalog));
+        // Otro montaje con un M1 sin ese programa (otra guía, otro documento) no hereda la imagen.
+        var other = new Circuit();
+        other.Components.Add(new ComponentInstance("M1", "NodeMCU_32S"));
+        Assert.Empty(host.Emulated(other, Catalog));
+        Assert.Empty(bench.Stale(c, Catalog));
+        File.AppendAllText(ino, "// cambio\n");
+        Assert.Equal(["M1"], bench.Stale(c, Catalog).Select(m => m.Reference));
+    }
+
+    [Fact]
+    public async Task Sin_arduino_cli_ni_programa_lo_dice()
+    {
+        using var host = new ModuleMcuHost(() => null);
+        var bench = new MicroBench(host, () => Path.Combine(_folder, "nada.exe"), _folder);
+        var micro = new ComponentInstance("M1", "NodeMCU_32S");
+        var build = await bench.BuildAndLoadAsync(micro, Catalog.Get("NodeMCU_32S"));
+        Assert.Equal("M1 no tiene programa: elige su sketch (.ino) con «Programa…»", build.Message);
+        if (bench.Cli is null)
+        {
+            build = await bench.BuildAndLoadAsync(micro with { Firmware = _folder }, Catalog.Get("NodeMCU_32S"));
+            Assert.StartsWith("No encuentro arduino-cli", build.Message, StringComparison.Ordinal);
+        }
+    }
+}

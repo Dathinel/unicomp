@@ -36,6 +36,24 @@ public static class PreferencesDraft
         return best;
     }
 
+    /// <summary>Lo que dice Preferencias › Micros y física bajo la carpeta del módulo: dónde lo encontró, o que falta.</summary>
+    public static string ModuleStatus(string? folder, string? found)
+    {
+        bool chosen = !string.IsNullOrWhiteSpace(folder);
+        if (chosen && found is not null && string.Equals(Path.GetDirectoryName(found), folder!.Trim().TrimEnd('\\', '/'), StringComparison.OrdinalIgnoreCase))
+            return "Módulo encontrado en esta carpeta.";
+        string? missing = chosen ? "En esa carpeta no está unicomp-mcu-esp32.exe" : null;
+        return found is null
+            ? $"{missing ?? "No se encuentra el módulo del ESP32"}: sin él, los micros con firmware no se emulan. Es una descarga aparte, fuera del instalador."
+            : missing is null ? $"Se usa el módulo de {found}." : $"{missing}; se usa el de {found}.";
+    }
+
+    /// <summary>Lo que dice Preferencias › Micros y física bajo arduino-cli: cuál se usa, o que falta.</summary>
+    public static string CliStatus(string? chosen, string? found) =>
+        found is null
+            ? $"{(string.IsNullOrWhiteSpace(chosen) ? "No se encuentra arduino-cli" : "Ahí no está arduino-cli.exe")}: instala el Arduino IDE 2 (lo trae dentro) o indica dónde está. Sin él no se compila el firmware."
+            : $"Se compila con {found}.";
+
     public static void Commit(AppSettings draft, AppSettings target)
     {
         ArgumentNullException.ThrowIfNull(draft);
@@ -55,6 +73,8 @@ public static class PreferencesDraft
         target.SimulationStepMicros = draft.SimulationStepMicros;
         target.SimulationSpeed = draft.SimulationSpeed;
         target.Sound = draft.Sound;
+        target.Esp32ModuleFolder = draft.Esp32ModuleFolder;
+        target.ArduinoCli = draft.ArduinoCli;
         target.AutosaveMinutes = draft.AutosaveMinutes;
         target.CheckForUpdates = draft.CheckForUpdates;
         target.DefaultBoard = draft.DefaultBoard;

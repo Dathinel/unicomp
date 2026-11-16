@@ -34,6 +34,24 @@ public sealed class PreferencesDraftTests
     }
 
     [Fact]
+    public void La_carpeta_del_modulo_del_ESP32_se_guarda_y_se_explica()
+    {
+        var live = new AppSettings();
+        var draft = live.Clone();
+        draft.Esp32ModuleFolder = @"D:\modulos\esp32";
+        PreferencesDraft.Commit(draft, live);
+        Assert.Equal(@"D:\modulos\esp32", live.Esp32ModuleFolder);
+        draft.Esp32ModuleFolder = "relativa";
+        PreferencesDraft.Commit(draft, live);
+        Assert.Null(live.Esp32ModuleFolder);
+
+        Assert.Equal("Módulo encontrado en esta carpeta.", PreferencesDraft.ModuleStatus(@"D:\m\", @"D:\m\unicomp-mcu-esp32.exe"));
+        Assert.Equal(@"En esa carpeta no está unicomp-mcu-esp32.exe; se usa el de E:\e\unicomp-mcu-esp32.exe.", PreferencesDraft.ModuleStatus(@"D:\m", @"E:\e\unicomp-mcu-esp32.exe"));
+        Assert.Equal(@"Se usa el módulo de E:\e\unicomp-mcu-esp32.exe.", PreferencesDraft.ModuleStatus(null, @"E:\e\unicomp-mcu-esp32.exe"));
+        Assert.StartsWith("No se encuentra el módulo del ESP32: sin él", PreferencesDraft.ModuleStatus(" ", null), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void La_velocidad_del_archivo_cae_en_la_opcion_mas_cercana()
     {
         Assert.Equal(0, PreferencesDraft.SpeedIndex(1));
