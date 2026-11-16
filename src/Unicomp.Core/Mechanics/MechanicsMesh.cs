@@ -111,7 +111,7 @@ public static class MechanicsMesh
         ArgumentNullException.ThrowIfNull(d);
         var loops = d.Polylines.Where(p => p.Layer == Layer.Cut && p.Closed).Select(p => Geometry2D.Flatten(p, Math.PI / 36))
             .Concat(d.Circles.Where(c => c.Layer == Layer.Cut).Select(c => Geometry2D.Flatten(Geometry2D.CircleAsPolyline(c), Math.PI / 18)))
-            .Select(Ccw).ToList();
+            .Select(Ccw).Select(Simplify).Where(l => l.Count >= 3).ToList();
         var positions = new List<Vec3>();
         var normals = new List<Vec3>();
         void Tri(Vec3 a, Vec3 b, Vec3 c)
@@ -148,6 +148,32 @@ public static class MechanicsMesh
 
         var indices = Enumerable.Range(0, positions.Count).Select(i => (uint)i).ToList();
         return new TriangleMesh(positions, normals, Enumerable.Repeat(color, positions.Count).ToList(), indices);
+    }
+
+    /// <summary>
+    /// Sin puntos repetidos ni alineados (las pestañas dejan muchos en un mismo canto): el recorte de orejas no encuentra oreja en
+    /// un vértice llano, lo saltaba y la tapa quedaba con una grieta respecto a los costados (malla no estanca, sin volumen para C4.4).
+    /// </summary>
+    private static List<Pt> Simplify(List<Pt> loop)
+    {
+        var pts = new List<Pt>(loop);
+        bool changed = true;
+        while (changed && pts.Count > 3)
+        {
+            changed = false;
+            for (int i = 0; i < pts.Count && pts.Count > 3; i++)
+            {
+                Pt a = pts[(i - 1 + pts.Count) % pts.Count], b = pts[i], c = pts[(i + 1) % pts.Count];
+                double ab = (b - a).Length, bc = (c - b).Length;
+                if (ab < 1e-9 || Math.Abs(Pt.Cross(b - a, c - b)) <= 1e-9 * ab * bc && Pt.Dot(b - a, c - b) > 0)
+                {
+                    pts.RemoveAt(i);
+                    changed = true;
+                    i--;
+                }
+            }
+        }
+        return pts;
     }
 
     private static List<Pt> Ccw(List<Pt> loop)
@@ -202,7 +228,8 @@ public static class MechanicsMesh
                 {
                     var p = poly[idx[k]];
                     if (p == a || p == b || p == c) continue;
-                    inside = Pt.Cross(b - a, p - a) > 0 && Pt.Cross(c - b, p - b) > 0 && Pt.Cross(a - c, p - c) > 0;
+                    // Un vértice sobre la diagonal nueva a–c también la bloquea: si no, queda una unión en T (malla no estanca).
+                    inside = Pt.Cross(b - a, p - a) > 0 && Pt.Cross(c - b, p - b) > 0 && Pt.Cross(a - c, p - c) >= -1e-9;
                 }
 
                 if (inside) continue;
