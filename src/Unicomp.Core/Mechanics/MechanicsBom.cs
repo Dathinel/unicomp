@@ -151,6 +151,29 @@ public static class MechanicsBom
 
     private static double HexArea(double key) => Math.Sqrt(3) / 2 * key * key;
 
+    /// <summary>
+    /// Lo que va en «Material o norma» de la lista de piezas (ISO 7573) para un comercial: la norma de la tornillería con su ISO
+    /// («DIN 933 / ISO 4017»), la de las medidas del rodamiento (ISO 15), el material del imán («NdFeB N42») o el de un artículo o perfil.
+    /// </summary>
+    public static string Standard(CommercialLibrary c, MaterialLibrary materials, string id)
+    {
+        ArgumentNullException.ThrowIfNull(c);
+        ArgumentNullException.ThrowIfNull(materials);
+        ArgumentNullException.ThrowIfNull(id);
+        string Material(string materialId) => materials.Find(materialId)?.Name ?? materialId;
+        static string Norm(string standard, string equivalent) => equivalent.Length > 0 ? $"{standard} / {equivalent}" : standard;
+        if (c.Bearings.Any(b => b.Designation == id)) return "ISO 15";
+        if (c.Magnets.Discs.FirstOrDefault(d => d.Designation == id) is { } m) return $"NdFeB {m.Grade}";
+        if (c.Items.FirstOrDefault(i => i.Id == id) is { } item) return Material(item.MaterialId);
+        if (c.Profiles.FirstOrDefault(p => p.Id == id) is { } profile) return Material(profile.MaterialId);
+        if (c.Standoffs is { } so && so.Sizes.Any(s => s.Designation == id)) return Material(so.MaterialId);
+        string code = id.Split('-')[0];
+        if (code == CommercialLibrary.Code(c.Nuts.Standard)) return Norm(c.Nuts.Standard, c.Nuts.Equivalent);
+        if (code == CommercialLibrary.Code(c.Washers.Standard)) return Norm(c.Washers.Standard, c.Washers.Equivalent);
+        if (c.LockNuts is { } ln && code == CommercialLibrary.Code(ln.Standard)) return Norm(ln.Standard, ln.Equivalent);
+        return c.Bolts.FirstOrDefault(s => CommercialLibrary.Code(s.Standard) == code) is { } series ? Norm(series.Standard, series.Equivalent) : "";
+    }
+
     /// <summary>Designación de compra: «Tornillo DIN 933 M8 × 60, 8.8», «Tuerca DIN 934 M8», «Rodamiento 608-2Z»…</summary>
     public static string Designation(CommercialLibrary c, string id)
     {

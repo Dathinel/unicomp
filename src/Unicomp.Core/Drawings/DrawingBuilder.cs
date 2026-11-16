@@ -59,13 +59,18 @@ public static class DrawingBuilder
             Pen.Text(content, Layer.Thin, (pv.Min.X + pv.Max.X) / 2, pv.Max.Y + 4, 2.5, label, 0.5);
         }
         if (placed.Any(p => p.Name == "section") && placed.FirstOrDefault(p => p.Name == "front") is { } elevation) CuttingPlane(content, elevation);
-        foreach (var d in dims)
+        // Las lineales primero: las de agujero (con línea de referencia) buscan luego un hueco que no pise la pieza ni otro texto.
+        var taken = placed.Select(pv => (new Pt(pv.Min.X + (pv.Max.X - pv.Min.X) / 2 - 15, pv.Max.Y + 2), new Pt(pv.Min.X + (pv.Max.X - pv.Min.X) / 2 + 15, pv.Max.Y + 6))).ToList();
+        foreach (var d in dims.OrderBy(d => d.Kind is DimensionKind.Diameter or DimensionKind.Radius))
         {
             var pv = placed.FirstOrDefault(p => p.Name == d.View);
             if (pv is null) continue;
             var target = d.Orphan ? errors : content;
-            var box = DrawDimension(target, d, pv, Row(dims, d));
+            var box = d.Kind is DimensionKind.Diameter or DimensionKind.Radius
+                ? DrawCallout(target, d, pv, Obstacles(views[pv.Name].Lines, pv), taken, placed)
+                : DrawDimension(target, d, pv, Row(dims, d));
             boxes[d.Id] = box;
+            taken.Add(box);
         }
         NotesAndSymbols(content, Notes(paper, notes, sheet, part));
         var orphans = dims.Where(d => d.Orphan).Select(d => $"La cota {d.Text()} de la vista «{ViewAxes.Label(d.View)}» medía algo que ya no está en la pieza: bórrela o vuelva a acotar.").ToList();
@@ -198,6 +203,83 @@ public static class DrawingBuilder
             else Put("iso", left + col1 + Gap - b.X0, topY - row1 - Gap - b.Y1);
         }
         return placed;
+    }
+
+    /// <summary>Lo dibujado de una vista en el papel: sus tramos (los arcos, en 8 cuerdas) y sus círculos.</summary>
+    private static (List<(Pt A, Pt B)> Segments, List<(Pt C, double R)> Circles) Obstacles(Drawing2D lines, PlacedView pv)
+    {
+        var segments = new List<(Pt A, Pt B)>();
+        foreach (var p in lines.Polylines)
+            for (int i = 0; i < p.SegmentCount; i++)
+            {
+                var (va, vb) = p.Segment(i);
+                Pt a = pv.ToPaper(va.P), b = pv.ToPaper(vb.P);
+                if (Math.Abs(va.Bulge) < 1e-9 || (b - a).Length < 1e-9)
+                {
+                    segments.Add((a, b));
+                    continue;
+                }
+                double theta = 4 * Math.Atan(va.Bulge), half = (b - a).Length / 2;
+                var center = (a + b) * 0.5 + (b - a).Left.Unit * (half / Math.Tan(theta / 2));
+                var prev = a;
+                for (int k = 1; k <= 8; k++)
+                {
+                    double t = theta * k / 8, cos = Math.Cos(t), sin = Math.Sin(t);
+                    var q = a - center;
+                    var next = center + new Pt(q.X * cos - q.Y * sin, q.X * sin + q.Y * cos);
+                    segments.Add((prev, next));
+                    prev = next;
+                }
+            }
+        return (segments, [.. lines.Circles.Select(c => (pv.ToPaper(c.Center), c.R * pv.Scale))]);
+    }
+
+    /// <summary>
+    /// Cota de un agujero o de un radio con línea de referencia (ISO 129-1): la flecha en la circunferencia y el texto sobre su codo, en la
+    /// primera de las cuatro diagonales y la menor distancia en que el texto no pisa nada de la vista, ni otro texto ni otra vista, y queda
+    /// a menos de 14 mm de la suya (lo que <see cref="TryPlace"/> le guarda). Si no hay hueco, a 45° como siempre.
+    /// </summary>
+    private static (Pt, Pt) DrawCallout(Drawing2D d, ResolvedDimension dim, PlacedView pv, (List<(Pt A, Pt B)> Segments, List<(Pt C, double R)> Circles) drawn,
+        List<(Pt Min, Pt Max)> taken, IReadOnlyList<PlacedView> views)
+    {
+        string text = dim.Text();
+        double tw = PdfWriter.Width(text) * TextHeight / 0.718;
+        var c = pv.ToPaper(dim.A);
+        double r = dim.Radius * pv.Scale, first = dim.Kind == DimensionKind.Diameter ? 45 : 60;
+        bool Clear(Pt min, Pt max)
+        {
+            (min, max) = (min - new Pt(0.5, 0.5), max + new Pt(0.5, 0.5));
+            bool Overlaps(Pt a0, Pt a1) => a0.X < max.X && min.X < a1.X && a0.Y < max.Y && min.Y < a1.Y;
+            if (min.X < pv.Min.X - 14 || max.X > pv.Max.X + 14 || min.Y < pv.Min.Y - 14 || max.Y > pv.Max.Y + 14) return false;
+            if (taken.Any(t => Overlaps(t.Min, t.Max)) || views.Any(v => v != pv && Overlaps(v.Min, v.Max))) return false;
+            Pt[] corners = [min, new(max.X, min.Y), max, new(min.X, max.Y)];
+            bool Inside(Pt p) => p.X >= min.X && p.X <= max.X && p.Y >= min.Y && p.Y <= max.Y;
+            foreach (var (a, b) in drawn.Segments)
+                if (Inside(a) || Inside(b) || Enumerable.Range(0, 4).Any(k => BalloonLayout.SegmentSegment(a, b, corners[k], corners[(k + 1) % 4]) < 1e-9)) return false;
+            foreach (var (cc, cr) in drawn.Circles)
+            {
+                double near = new Pt(Math.Clamp(cc.X, min.X, max.X) - cc.X, Math.Clamp(cc.Y, min.Y, max.Y) - cc.Y).Length;
+                double far = corners.Max(p => (p - cc).Length);
+                if (near <= cr && far >= cr) return false;
+            }
+            return true;
+        }
+        for (double extra = 3; extra <= 30; extra += 1.5)
+            foreach (double ang in new[] { first, 180 - first, -first, first - 180 })
+            {
+                var u = new Pt(Math.Cos(ang * Math.PI / 180), Math.Sin(ang * Math.PI / 180));
+                var tip = c + u * r;
+                var knee = c + u * (r + extra);
+                double x0 = u.X >= 0 ? knee.X : knee.X - tw - 2;
+                var box = (new Pt(x0, knee.Y), new Pt(x0 + tw + 2, knee.Y + TextHeight + 1.5));
+                if (!Clear(box.Item1, box.Item2)) continue;
+                Pen.Arrow(d, tip.X, tip.Y, -u.X, -u.Y);
+                Pen.Line(d, Layer.Thin, tip.X, tip.Y, knee.X, knee.Y);
+                Pen.Line(d, Layer.Thin, knee.X, knee.Y, u.X >= 0 ? knee.X + tw + 2 : knee.X - tw - 2, knee.Y);
+                Pen.Text(d, Layer.Thin, x0 + 1, knee.Y + 1 + TextHeight / 2, TextHeight, text);
+                return box;
+            }
+        return DrawDimension(d, dim, pv, 0);
     }
 
     /// <summary>Dibuja una cota en el papel y devuelve la caja de su texto.</summary>

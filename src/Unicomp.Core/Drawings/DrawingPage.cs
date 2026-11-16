@@ -26,6 +26,8 @@ public sealed class DrawingPage
     public TitleBlockData Title { get; init; } = new();
     /// <summary>En un plano de conjunto, de dónde sale su explosionado y cuánto aparta («explosionado del montaje: 13 pasos…»).</summary>
     public string Explosion { get; init; } = "";
+    /// <summary>En un plano de conjunto, sus marcas de referencia tal como se dibujaron.</summary>
+    public IReadOnlyList<Balloon> Balloons { get; init; } = [];
 
     public (double Width, double Height) Size => SheetFormat.Size(Paper);
 

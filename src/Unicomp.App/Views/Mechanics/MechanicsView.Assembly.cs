@@ -759,7 +759,8 @@ internal sealed partial class MechanicsView
     {
         if (_services is null || _commercials is not { } commercials) return 0;
         var model = _services.Session.Views.Assembly.Mechanics;
-        var steps = ExplodedView.Auto(model, ExplodedView.Centers(model, commercials, ModeledMesh));
+        var boxes = ExplodedView.Boxes(model, commercials, ModeledMesh);
+        var steps = ExplodedView.Auto(model, ExplodedView.Centers(boxes), boxes: boxes);
         _services.Session.Views.EditMechanics("explosionado automático", m =>
         {
             m.Explode.Clear();
