@@ -42,7 +42,7 @@ public partial class DrawingTests
         Assert.Equal(pmax.Y - pmin.Y, page.Dimensions.Single(d => d.AutoKey == "front:H").Value, 2);
         Assert.Equal(3, page.Dimensions.Single(d => d.AutoKey == "top:T").Value, 2);
         Assert.Equal("MDF", page.Title.Material.Split(' ')[0]);
-        Assert.Contains("3,05 mm", page.Title.Thickness, StringComparison.Ordinal);
+        Assert.Equal("3,05 (nom. 3)", page.Title.Thickness);
         Assert.Equal("Corte láser", page.Title.Process);
         Assert.True(page.Scale is 1 or 0.5);
         // Las ranuras de encaje van en una nota con su holgura.

@@ -22,6 +22,8 @@ public static class DrawingBuilder
     {
         ArgumentNullException.ThrowIfNull(ctx);
         ArgumentNullException.ThrowIfNull(sheet);
+        // shortcut: el de conjunto va sin explosionar hasta unir C4 (AssemblyDrawing, M3.6 preparado).
+        if (sheet.PartId is null) return AssemblyDrawing.Build(ctx, sheet);
         var part = ctx.Model.Parts.FirstOrDefault(p => p.Id == sheet.PartId)
             ?? throw new InvalidOperationException($"El plano {sheet.Id} es de la pieza {sheet.PartId}, que ya no está en el montaje.");
         var views = PartViews.Build(ctx, part, sheet);
@@ -39,7 +41,8 @@ public static class DrawingBuilder
 
         var title = Title(ctx, part, sheet);
         var notes = Notes(ctx, part, sheet);
-        var (paper, scale, placed) = Layout(sheet, views, dims, notes.Count);
+        // En A4 las notas van encima del cajetín, partidas a su ancho: cuentan sus líneas.
+        var (paper, scale, placed) = Layout(sheet, views, dims, notes.Sum(n => Wrap(n, 172, 40).Count));
         title = title with { Scale = DrawingPage.ScaleText(scale) };
 
         var content = SheetFormat.Border(paper);
@@ -51,7 +54,8 @@ public static class DrawingBuilder
             var view = views[pv.Name];
             content.Add(Scaled(view.Lines.Transformed(pv.ToPaper, 0), view.Lines, pv));
             if (pv.Name is not ("iso" or "section")) CenterMarks(content, view.Lines, pv);
-            Pen.Text(content, Layer.Thin, (pv.Min.X + pv.Max.X) / 2, pv.Max.Y + 4, 2.5, ViewAxes.Label(pv.Name) + (pv.Name == "section" ? " A–A" : ""), 0.5);
+            string label = ViewAxes.Label(pv.Name) + (pv.Name == "section" ? " A–A" : "") + (Math.Abs(pv.Scale - scale) > 1e-12 ? $" ({DrawingPage.ScaleText(pv.Scale)})" : "");
+            Pen.Text(content, Layer.Thin, (pv.Min.X + pv.Max.X) / 2, pv.Max.Y + 4, 2.5, label, 0.5);
         }
         foreach (var d in dims)
         {
@@ -115,7 +119,11 @@ public static class DrawingBuilder
             if (iso && !views.ContainsKey("iso")) continue;
             foreach (var paper in papers)
                 foreach (double scale in scales.Where(x => sheet.Scale is not null || x >= 0.5))
+                {
                     if (TryPlace(paper, scale, views, dims, noteLines, iso) is { } placed) return (paper, scale, placed);
+                    // La isométrica es de referencia: puede ir a la mitad (lo dice su rótulo) antes que reducir las vistas acotadas.
+                    if (iso && TryPlace(paper, scale, views, dims, noteLines, iso, isoScale: scale / 2) is { } half) return (paper, scale, half);
+                }
             foreach (double scale in scales.Where(x => x < 0.5))
                 if (TryPlace(papers[^1], scale, views, dims, noteLines, iso) is { } placed) return (papers[^1], scale, placed);
         }
@@ -134,8 +142,9 @@ public static class DrawingBuilder
         return (fx + 5, fy + strip + 6, fx + fw - 5, fy + fh - 8);
     }
 
-    private static List<PlacedView>? TryPlace(PaperSize paper, double s, Dictionary<string, ProjectedView> views, IReadOnlyList<ResolvedDimension> dims, int noteLines, bool iso, bool force = false)
+    private static List<PlacedView>? TryPlace(PaperSize paper, double s, Dictionary<string, ProjectedView> views, IReadOnlyList<ResolvedDimension> dims, int noteLines, bool iso, bool force = false, double? isoScale = null)
     {
+        double si = isoScale ?? s;
         var (ax0, ay0, ax1, ay1) = ViewArea(paper, noteLines);
         // Caja de cada vista en el papel, con lo que ocupan sus cotas, relativa al origen de la pieza.
         var box = new Dictionary<string, (double X0, double Y0, double X1, double Y1)>(StringComparer.Ordinal);
@@ -144,8 +153,8 @@ public static class DrawingBuilder
             if (name == "iso" && !iso) continue;
             var (min, max) = v.Lines.Bounds();
             var r = Rows(dims, name);
-            double lead = r.Leaders ? 14 : 0;
-            box[name] = (min.X * s - Room(r.Left), min.Y * s - Room(r.Below), max.X * s + Math.Max(Room(r.Right), lead), max.Y * s + Math.Max(Room(r.Above), lead) + 6);
+            double lead = r.Leaders ? 14 : 0, k = name == "iso" ? si : s;
+            box[name] = (min.X * k - Room(r.Left), min.Y * k - Room(r.Below), max.X * k + Math.Max(Room(r.Right), lead), max.Y * k + Math.Max(Room(r.Above), lead) + 6);
         }
         if (!box.TryGetValue("front", out var front)) return force ? [] : null;
         string side = box.ContainsKey("left") ? "left" : box.ContainsKey("section") ? "section" : "";
@@ -175,7 +184,8 @@ public static class DrawingBuilder
         void Put(string name, double ox, double oy)
         {
             var (min, max) = views[name].Lines.Bounds();
-            placed.Add(new PlacedView(name, new Pt(ox, oy), s, new Pt(ox + min.X * s, oy + min.Y * s), new Pt(ox + max.X * s, oy + max.Y * s)));
+            double k = name == "iso" ? si : s;
+            placed.Add(new PlacedView(name, new Pt(ox, oy), k, new Pt(ox + min.X * k, oy + min.Y * k), new Pt(ox + max.X * k, oy + max.Y * k)));
         }
         double ox1 = left - col1X0, oy1 = topY - row1Y1;
         Put("front", ox1, oy1);
@@ -269,7 +279,7 @@ public static class DrawingBuilder
         var lib = ctx.Materials.With(ctx.Model.Materials);
         string material = part.Kind == PartKind.Commercial && part.DefinitionId is { } id ? MechanicsBom.Designation(ctx.Commercials, id) : lib.Find(part.MaterialId ?? "")?.Name ?? "";
         string thickness = part.Kind == PartKind.Sheet
-            ? (sheet.MeasuredThickness is { } m ? string.Create(Es, $"{m:0.##} mm (nom. {part.NominalThickness:0.##})") : string.Create(Es, $"{part.NominalThickness:0.##} mm"))
+            ? (sheet.MeasuredThickness is { } m && Math.Abs(m - part.NominalThickness) > 1e-9 ? string.Create(Es, $"{m:0.##} (nom. {part.NominalThickness:0.##})") : string.Create(Es, $"{sheet.MeasuredThickness ?? part.NominalThickness:0.##} mm"))
             : "";
         string tol = sheet.GeneralTolerance ?? ctx.Model.GeneralTolerance;
         return new TitleBlockData
@@ -356,18 +366,44 @@ public static class DrawingBuilder
         return notes;
     }
 
+    /// <summary>Parte una nota en líneas que caben (las de continuación empiezan con espacio y van sangradas); las dos primeras dejan sitio al símbolo.</summary>
+    internal static List<string> Wrap(string text, double width, double firstLinesReserve = 0)
+    {
+        double body = 2.5 / 0.718;
+        var lines = new List<string>();
+        string current = "";
+        foreach (string word in text.Split(' '))
+        {
+            double room = width - (lines.Count < 2 ? firstLinesReserve : 0) - (lines.Count > 0 ? 4 : 0);
+            string next = current.Length == 0 ? word : current + " " + word;
+            if (current.Length > 0 && PdfWriter.Width(next) * body > room)
+            {
+                lines.Add((lines.Count > 0 ? " " : "") + current);
+                current = word;
+            }
+            else current = next;
+        }
+        if (current.Length > 0) lines.Add((lines.Count > 0 ? " " : "") + current);
+        return lines;
+    }
+
     private static void NotesAndSymbols(Drawing2D d, PaperSize paper, List<string> notes, DrawingSheet sheet, MechPart part)
     {
         var (fx, fy, fw, _) = SheetFormat.Frame(paper);
         bool beside = fw - TitleBlock.Width >= 90;
-        double x = fx + 4, y = beside ? fy + TitleBlock.Height - 6 : fy + TitleBlock.Height + 6 + 4.5 * notes.Count;
-        double right = beside ? fx + fw - TitleBlock.Width - 4 : fx + fw - 4;
+        double x = fx + 4, right = beside ? fx + fw - TitleBlock.Width - 4 : fx + fw - 4;
         // Textura superficial general (ISO 1302) arriba a la derecha de las notas; las dos primeras líneas le dejan sitio.
         string finish = (sheet.Roughness is { } ra ? string.Create(Es, $"Ra {ra:0.##}") : "") + (part.Finish.Length > 0 ? (sheet.Roughness is null ? "" : "  ") + part.Finish : "");
-        double symbol = finish.Length > 0 ? 16 + PdfWriter.Width(finish) * 2.45 / 0.718 + 6 : 0;
-        if (symbol > 0) d.Add(SheetFormat.SurfaceSymbol(right - symbol + 5, y - 8, finish, sheet.Roughness is not null));
+        Drawing2D? symbol = finish.Length > 0 ? SheetFormat.SurfaceSymbol(0, 0, finish, sheet.Roughness is not null) : null;
+        var (smin, smax) = symbol?.Bounds() ?? default;
+        double reserve = symbol is null ? 0 : smax.X - smin.X + 4;
+        var lines = new List<string>();
+        for (int i = 0; i < notes.Count; i++) lines.AddRange(Wrap($"{i + 1}. {notes[i]}", right - x - 4, lines.Count < 2 ? reserve : 0));
+        // Junto al cajetín, desde su borde de arriba hacia abajo; en A4, encima de él con todas sus líneas.
+        double y = beside ? fy + TitleBlock.Height - 6 : fy + TitleBlock.Height + 6 + 4.5 * lines.Count;
+        if (symbol is not null) d.Add(symbol.Transformed(p => new Pt(p.X + right - smax.X, p.Y + y - 9), 0));
         Pen.Text(d, Layer.Thin, x, y, 2.5, "Notas", bold: true);
-        for (int i = 0; i < notes.Count; i++)
-            Pen.Text(d, Layer.Thin, x, y - 4.5 * (i + 1), 2.5, TitleBlock.Fit($"{i + 1}. {notes[i]}", right - x - (i < 2 ? symbol : 0), 2.5));
+        for (int k = 0; k < lines.Count; k++)
+            Pen.Text(d, Layer.Thin, x + (lines[k].StartsWith(' ') ? 4 : 0), y - 4.5 * (k + 1), 2.5, lines[k].TrimStart());
     }
 }

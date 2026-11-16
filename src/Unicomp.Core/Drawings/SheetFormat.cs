@@ -68,7 +68,8 @@ public static class SheetFormat
         var (fx, fy, fw, fh) = Frame(paper);
         Pen.Rect(d, Layer.Frame, fx, fy, fw, fh);
         // Marcas de centrado: del borde recortado a 5 mm dentro del recuadro, en el centro de cada lado.
-        Pen.Line(d, Layer.Frame, w / 2, 0, w / 2, fy + 5);
+        // La de abajo no entra en el cajetín (en A4 cae encima de él).
+        Pen.Line(d, Layer.Frame, w / 2, 0, w / 2, w / 2 >= fx + fw - TitleBlock.Width ? fy : fy + 5);
         Pen.Line(d, Layer.Frame, w / 2, h, w / 2, fy + fh - 5);
         Pen.Line(d, Layer.Frame, 0, h / 2, fx + 5, h / 2);
         Pen.Line(d, Layer.Frame, w, h / 2, fx + fw - 5, h / 2);

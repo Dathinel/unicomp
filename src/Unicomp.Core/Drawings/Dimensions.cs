@@ -136,7 +136,11 @@ public static class AutoDimensions
         foreach (var (key, d) in f.Design.OrderBy(k => k.Key, StringComparer.Ordinal))
         {
             if (!usedDesign.Add(key)) continue;
-            if (d.Kind is DimensionKind.Diameter or DimensionKind.Radius) designDiameters.Add(ViewFeatures.Num(d.R));
+            if (d.Kind is DimensionKind.Diameter or DimensionKind.Radius)
+            {
+                designDiameters.Add(ViewFeatures.Num(d.R));
+                usedDesign.Add("r:" + ViewFeatures.Num(d.R));
+            }
             dims.Add(new DrawingDimension(key, view, d.Kind, [key]) { AutoKey = key });
         }
 
@@ -161,7 +165,7 @@ public static class AutoDimensions
             var holes = f.Circles.Where(c => c.Visible).ToList();
             foreach (var g in holes.GroupBy(c => ViewFeatures.Num(c.R)).OrderBy(g => g.First().R))
             {
-                if (designDiameters.Contains(g.Key)) continue;
+                if (designDiameters.Contains(g.Key) || !usedDesign.Add("r:" + g.Key)) continue;
                 var c = g.OrderBy(c => c.X).ThenBy(c => c.Y).First();
                 Add($"dia:{g.Key}", DimensionKind.Diameter, g.Count() > 1 ? $"{g.Count()}× " : "", ViewFeatures.CircleAnchor(c.X, c.Y, c.R));
             }
@@ -183,6 +187,16 @@ public static class AutoDimensions
         }
         else if (view == "top" && !f.Design.Values.Any(d => d.Kind == DimensionKind.Vertical))
             Add("T", DimensionKind.Vertical, "", "ext:ymin", "ext:ymax");
+        if (view is "top" or "left")
+        {
+            // Los agujeros que solo se ven de frente en esta vista: su Ø aquí, una vez por radio en todo el plano.
+            foreach (var g in f.Circles.Where(c => c.Visible).GroupBy(c => ViewFeatures.Num(c.R)).OrderBy(g => g.First().R))
+            {
+                if (designDiameters.Contains(g.Key) || !usedDesign.Add("r:" + g.Key)) continue;
+                var c = g.OrderBy(c => c.X).ThenBy(c => c.Y).First();
+                Add($"dia:{g.Key}", DimensionKind.Diameter, g.Count() > 1 ? $"{g.Count()}× " : "", ViewFeatures.CircleAnchor(c.X, c.Y, c.R));
+            }
+        }
         else if (view == "left" && !hasTop && !f.Design.Values.Any(d => d.Kind == DimensionKind.Horizontal))
             Add("T", DimensionKind.Horizontal, "", "ext:xmin", "ext:xmax");
         return dims;
