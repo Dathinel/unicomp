@@ -1,5 +1,6 @@
 using System.Runtime.Versioning;
 using Unicomp.App.Services.Micros;
+using Unicomp.Core.Code;
 using Unicomp.App.Views.Bench.Logic;
 using Unicomp.Core.Catalog;
 using Unicomp.Core.Circuit;
@@ -139,28 +140,27 @@ public sealed class ArduinoCliTests : IDisposable
     }
 
     [Fact]
-    public void Del_JSON_de_arduino_cli_salen_la_imagen_el_tamano_y_el_error()
+    public void Del_JSON_de_arduino_cli_salen_la_carpeta_el_tamano_y_el_error()
     {
         const string ok = """
-            {"compiler_out":"El Sketch usa 962356 bytes (73%) del espacio.\nLas variables Globales usan 49888 bytes (15%).\n","compiler_err":"",
-             "builder_result":{"build_path":"C:\\b\\08F6","executable_sections_size":[]},"success":true}
+            {"compiler_out":"El Sketch usa 962356 bytes (73%) del espacio.\n","compiler_err":"",
+             "builder_result":{"build_path":"C:\\b\\08F6","executable_sections_size":[{"name":"text","size":962356,"max_size":1310720},{"name":"data","size":49888,"max_size":327680}]},"success":true}
             """;
-        var r = ArduinoCli.Parse(ok, "estacion_meteo");
+        var r = CompileReport.Parse(ok);
         Assert.True(r.Success);
-        Assert.Equal(@"C:\b\08F6\estacion_meteo.ino.merged.bin", r.MergedImage);
-        Assert.Equal("El Sketch usa 962356 bytes (73%) del espacio. Las variables Globales usan 49888 bytes (15%).", r.Size);
+        Assert.Equal(@"C:\b\08F6", r.BuildPath);
+        Assert.Equal(new SketchSize(962356, 1310720, 49888, 327680), r.Size);
         const string bad = """{"compiler_out":"","compiler_err":"C:\\s\\s.ino:3:1: error: 'x' was not declared in this scope\n","success":false}""";
-        var e = ArduinoCli.Parse(bad, "s");
+        var e = CompileReport.Parse(bad);
         Assert.False(e.Success);
-        Assert.Equal(@"C:\s\s.ino:3:1: error: 'x' was not declared in this scope", ArduinoCli.FirstError(e.CompilerErr));
-        Assert.False(ArduinoCli.Parse("no es json", "s").Success);
-        Assert.False(ArduinoCli.Parse("", "s").Success);
+        Assert.Equal(@"C:\s\s.ino:3:1: error: 'x' was not declared in this scope", e.Error);
+        Assert.False(CompileReport.Parse("no es json").Success);
+        Assert.False(CompileReport.Parse("").Success);
         // JSON válido con otra forma: ni la raíz ni builder_result son objetos, o build_path no es un texto.
-        Assert.False(ArduinoCli.Parse("[1, 2]", "s").Success);
-        Assert.Null(ArduinoCli.Parse("""{"success":true,"builder_result":"C:\\b"}""", "s").MergedImage);
-        Assert.Null(ArduinoCli.Parse("""{"success":true,"builder_result":{"build_path":7}}""", "s").MergedImage);
+        Assert.False(CompileReport.Parse("[1, 2]").Success);
+        Assert.Null(CompileReport.Parse("""{"success":true,"builder_result":"C:\\b"}""").BuildPath);
+        Assert.Null(CompileReport.Parse("""{"success":true,"builder_result":{"build_path":7}}""").BuildPath);
     }
-
     [Fact]
     public void Las_tramas_del_serie_se_leen_por_su_encabezado()
     {
@@ -209,9 +209,9 @@ public sealed class ArduinoCliTests : IDisposable
         string ino = Touch("blink", "blink.ino");
         c.Components[2] = c.Components[2] with { Firmware = Path.GetDirectoryName(ino) };
         c.Components[1] = c.Components[1] with { Firmware = Path.Combine(_folder, "borrado") };
-        Assert.Equal(["U1"], MicroBench.Missing(c, Catalog));
         using var host = new ModuleMcuHost(() => null);
         var bench = new MicroBench(host, () => Path.Combine(_folder, "no-hay-cli.exe"), _folder);
+        Assert.Equal(["U1"], bench.Missing(c, Catalog));
         Assert.Equal(["M1"], bench.Stale(c, Catalog).Select(m => m.Reference));
         // Compilado y cargado: ya no hace falta; editar el sketch lo vuelve a pedir.
         string image = Path.Combine(bench.BuildCache, $"blink-{ArduinoCli.Fingerprint(Path.GetDirectoryName(ino)!, "esp32:esp32:nodemcu-32s")}.bin");

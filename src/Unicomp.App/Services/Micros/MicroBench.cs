@@ -47,6 +47,15 @@ public sealed class MicroBench(ModuleMcuHost host, Func<string?> cliPreference, 
     public string? Cli => ArduinoCli.Find(cliPreference());
 
     /// <summary>
+    /// La carpeta de verdad del programa de un micro: la del disco si está enlazado, o la de trabajo donde la App saca el sketch de
+    /// dentro del montaje (<c>codigo/…</c>, F2.4).
+    /// </summary>
+    public Func<string, string> Folder { get; set; } = ArduinoCli.SketchFolder;
+
+    /// <summary>La placa con que se compila el micro: la elegida en la pestaña Código o la de su pieza.</summary>
+    public static string Fqbn(ComponentInstance micro, ComponentDefinition board) => ArduinoCli.Fqbn(board, micro.Fqbn);
+
+    /// <summary>
     /// Los micros con programa cuya imagen cargada no es la de su sketch tal como está ahora (nunca compilado, o editado desde
     /// entonces): lo que Simular compila antes de arrancar. Un sketch que ya no existe no cuenta (lo dice <see cref="Missing"/>).
     /// </summary>
@@ -56,36 +65,38 @@ public sealed class MicroBench(ModuleMcuHost host, Func<string?> cliPreference, 
         string? cli = null;
         foreach (var c in Esp32s(circuit, catalog))
         {
-            if (c.Firmware is not { } sketch || !Directory.Exists(ArduinoCli.SketchFolder(sketch))) continue;
+            if (c.Firmware is not { } firmware || Folder(firmware) is not { } sketch || !Directory.Exists(sketch)) continue;
             cli ??= Cli ?? "";
-            string? image = new ArduinoCli(cli, BuildCache).Cached(sketch, ArduinoCli.Fqbn(catalog.Get(c.DefinitionId)));
+            string? image = new ArduinoCli(cli, BuildCache).Cached(sketch, Fqbn(c, catalog.Get(c.DefinitionId)));
             if (image is null || !string.Equals(image, host.Image(c.Reference), StringComparison.OrdinalIgnoreCase)) stale.Add(c);
         }
         return stale;
     }
 
     /// <summary>Micros cuyo programa apunta a una carpeta que ya no está.</summary>
-    public static IReadOnlyList<string> Missing(Circuit circuit, ComponentCatalog catalog) =>
-        [.. Esp32s(circuit, catalog).Where(c => c.Firmware is { } s && !Directory.Exists(ArduinoCli.SketchFolder(s))).Select(c => c.Reference)];
+    public IReadOnlyList<string> Missing(Circuit circuit, ComponentCatalog catalog) =>
+        [.. Esp32s(circuit, catalog).Where(c => c.Firmware is { } s && !Directory.Exists(Folder(s))).Select(c => c.Reference)];
 
     /// <summary>Compila el programa del micro (o lo toma de la caché) y lo deja cargado para el próximo rearmado.</summary>
     public async Task<FirmwareBuild> BuildAndLoadAsync(ComponentInstance micro, ComponentDefinition board, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(micro);
         ArgumentNullException.ThrowIfNull(board);
-        string name = micro.Firmware is { } f ? Path.GetFileName(ArduinoCli.SketchFolder(f)) : "";
         if (micro.Firmware is null)
             return Done(new FirmwareBuild(false, null, $"{micro.Reference} no tiene programa: elige su sketch (.ino) con «Programa…»", "", TimeSpan.Zero, false));
+        string sketch = Folder(micro.Firmware), name = Path.GetFileName(sketch), fqbn = Fqbn(micro, board);
+        if (!ArduinoCli.Emulable(fqbn))
+            return Done(new FirmwareBuild(false, null, $"{micro.Reference} se compila para «{fqbn}» y el micro emulado es un ESP32 clásico: elige su placa en la pestaña Código", "", TimeSpan.Zero, false));
         // Una imagen ya compilada de ese sketch tal como está vale sin arduino-cli.
         var builder = new ArduinoCli(Cli ?? "", BuildCache);
-        if (builder.Executable.Length == 0 && Directory.Exists(ArduinoCli.SketchFolder(micro.Firmware)) && builder.Cached(micro.Firmware, ArduinoCli.Fqbn(board)) is null)
+        if (builder.Executable.Length == 0 && Directory.Exists(sketch) && builder.Cached(sketch, fqbn) is null)
             return Done(new FirmwareBuild(false, null, "No encuentro arduino-cli: instala el Arduino IDE 2 (lo trae dentro) o indica dónde está en Preferencias › Micros y física", "", TimeSpan.Zero, false));
         Busy = true;
         Status = $"Compilando {name} para {micro.Reference}…";
         try
         {
-            var build = await builder.BuildAsync(micro.Firmware, ArduinoCli.Fqbn(board), cancellationToken).ConfigureAwait(false);
-            if (build.Ok) host.Load(micro.Reference, build.Image!, Path.Combine(dataRoot, "micros"), ArduinoCli.SoftApPassword(ArduinoCli.SketchFolder(micro.Firmware)), micro.Firmware);
+            var build = await builder.BuildAsync(sketch, fqbn, cancellationToken).ConfigureAwait(false);
+            if (build.Ok) host.Load(micro.Reference, build.Image!, Path.Combine(dataRoot, "micros"), ArduinoCli.SoftApPassword(sketch), micro.Firmware);
             return Done(build with
             {
                 Message = build.Ok

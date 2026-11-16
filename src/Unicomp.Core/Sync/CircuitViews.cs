@@ -172,6 +172,9 @@ public sealed class CircuitViews(ComponentCatalog catalog, Assembly assembly)
     /// <summary>El programa de un micro (la carpeta del sketch de Arduino, F1.7); null lo quita. Un paso de deshacer.</summary>
     public void SetFirmware(string reference, string? sketch) => Edit($"programa de {reference}", false, () => Replace(reference, c => c with { Firmware = string.IsNullOrWhiteSpace(sketch) ? null : sketch }));
 
+    /// <summary>La placa de Arduino (FQBN) con que se compila el programa de un micro (F2.4); null vuelve a la de la pieza. Un paso de deshacer.</summary>
+    public void SetFqbn(string reference, string? fqbn) => Edit($"placa de {reference}", false, () => Replace(reference, c => c with { Fqbn = string.IsNullOrWhiteSpace(fqbn) ? null : fqbn.Trim() }));
+
     /// <summary>Valor de la magnitud de un sensor (°C, lx, km/h…): un paso de deshacer por cambio.</summary>
     public void SetStimulus(string reference, double stimulus) => Edit($"estímulo de {reference}", false, () => Replace(reference, c => c with { Stimulus = stimulus }));
 

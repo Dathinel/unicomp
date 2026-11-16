@@ -4,11 +4,16 @@ using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Unicomp.Core.Catalog;
+using Unicomp.Core.Code;
 
 namespace Unicomp.App.Services.Micros;
 
 /// <summary>Lo que dejó una compilación (F1.7): la imagen unida de 4 MiB, o el error tal como lo dio el compilador.</summary>
-public sealed record FirmwareBuild(bool Ok, string? Image, string Message, string Log, TimeSpan Elapsed, bool Cached);
+/// <see cref="Report"/>: los diagnósticos y el tamaño contra la placa (F2.4), si arduino-cli llegó a compilar.
+public sealed record FirmwareBuild(bool Ok, string? Image, string Message, string Log, TimeSpan Elapsed, bool Cached, CompileReport? Report = null);
+
+/// <summary>Una placa que conoce arduino-cli (<c>board listall</c>): su nombre y su FQBN.</summary>
+public sealed record BoardInfo(string Name, string Fqbn);
 
 /// <summary>
 /// Compila un sketch de Arduino con el <c>arduino-cli</c> que haya en el equipo (diseno-micros-fisica.md §3.3; el del Arduino IDE,
@@ -48,11 +53,23 @@ public sealed partial class ArduinoCli(string executable, string cacheFolder)
     }
 
     /// <summary>La placa de Arduino de cada ESP32 del catálogo (el NodeMCU-32S tiene la suya; los DevKit son el ESP32 genérico).</summary>
-    public static string Fqbn(ComponentDefinition board)
+    public static string Fqbn(ComponentDefinition board, string? chosen = null)
     {
         ArgumentNullException.ThrowIfNull(board);
+        if (!string.IsNullOrWhiteSpace(chosen)) return chosen.Trim();
         return board.Id == "NodeMCU_32S" ? "esp32:esp32:nodemcu-32s" : "esp32:esp32:esp32";
     }
+
+    /// <summary>Si el micro emulado (QEMU del ESP32 clásico) puede correr lo compilado para esa placa: el resto solo se verifica.</summary>
+    public static bool Emulable(string fqbn) =>
+        fqbn.StartsWith("esp32:esp32:", StringComparison.Ordinal) && fqbn.Split(':')[2] is var b
+        && !b.Contains("s2", StringComparison.OrdinalIgnoreCase) && !b.Contains("s3", StringComparison.OrdinalIgnoreCase)
+        && !b.Contains("c3", StringComparison.OrdinalIgnoreCase) && !b.Contains("c6", StringComparison.OrdinalIgnoreCase)
+        && !b.Contains("h2", StringComparison.OrdinalIgnoreCase) && !b.Contains("p4", StringComparison.OrdinalIgnoreCase)
+        && !b.Contains("c5", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>El nivel de avisos del compilador (<c>--warnings</c>: none, default, more, all), como en Preferencias del Arduino IDE.</summary>
+    public string Warnings { get; init; } = "none";
 
     /// <summary>La carpeta del sketch: la de un <c>.ino</c> o la carpeta misma (Arduino exige que se llamen igual).</summary>
     public static string SketchFolder(string sketch)
@@ -80,14 +97,7 @@ public sealed partial class ArduinoCli(string executable, string cacheFolder)
         return Convert.ToHexStringLower(sha.GetHashAndReset())[..24];
     }
 
-    /// <summary>Los fuentes del sketch: los de su carpeta y de <c>src\</c> (sin <c>build\</c> ni ocultos), en orden.</summary>
-    private static IEnumerable<string> Sources(string folder) =>
-        Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories)
-            .Where(f => Path.GetRelativePath(folder, f).Split(Path.DirectorySeparatorChar) is var parts
-                        && !parts.Any(p => p.StartsWith('.')) && !string.Equals(parts[0], "build", StringComparison.OrdinalIgnoreCase)
-                        && (parts.Length == 1 || string.Equals(parts[0], "src", StringComparison.OrdinalIgnoreCase)))
-            .Where(f => Path.GetExtension(f).ToLowerInvariant() is ".ino" or ".h" or ".hpp" or ".c" or ".cpp" or ".s" or ".csv" or ".txt" or ".yaml")
-            .Order(StringComparer.Ordinal);
+    private static IEnumerable<string> Sources(string folder) => SketchFiles.Sources(folder);
 
     /// <summary>
     /// La imagen que dejó la última compilación de ese sketch en el Arduino IDE (o en arduino-cli), si es para esa placa, sin
@@ -147,6 +157,71 @@ public sealed partial class ArduinoCli(string executable, string cacheFolder)
         if (IdeBuild(folder, fqbn) is { } ide)
             return new FirmwareBuild(true, Keep(ide, folder, fqbn), $"«{name}» ya compilado en el Arduino IDE: se usa esa imagen", "", clock.Elapsed, true);
 
+        var (report, log) = await CompileAsync(folder, fqbn, cancellationToken).ConfigureAwait(false);
+        string? merged = report.BuildPath is { } p ? Path.Combine(p, name + ".ino.merged.bin") : null;
+        if (!report.Success || merged is null || !File.Exists(merged))
+            return new FirmwareBuild(false, null, report.Error ?? "arduino-cli no terminó bien", log, clock.Elapsed, false, report);
+        if (new FileInfo(merged).Length != McuOpenOptions.FlashBytes)
+            return new FirmwareBuild(false, null, $"La imagen unida mide {new FileInfo(merged).Length} B y el micro emulado necesita 4 MiB (¿placa sin flash de 4 MB?)", log, clock.Elapsed, false, report);
+        return new FirmwareBuild(true, Keep(merged, folder, fqbn), report.Size?.Describe() ?? "Compilado", log, clock.Elapsed, false, report);
+    }
+
+    /// <summary>
+    /// Compila siempre (Verificar de la pestaña Código, F2.4): el informe con diagnósticos y tamaño; si la imagen unida vale para el
+    /// micro emulado, queda en la caché para que Simular no vuelva a compilar.
+    /// </summary>
+    public async Task<FirmwareBuild> VerifyAsync(string sketch, string fqbn, CancellationToken cancellationToken = default)
+    {
+        var clock = Stopwatch.StartNew();
+        string folder = SketchFolder(sketch);
+        string name = Path.GetFileName(folder);
+        if (!File.Exists(Path.Combine(folder, name + ".ino")))
+            return new FirmwareBuild(false, null, $"No está «{name}.ino» en «{folder}»", "", clock.Elapsed, false);
+        var (report, log) = await CompileAsync(folder, fqbn, cancellationToken).ConfigureAwait(false);
+        if (!report.Success) return new FirmwareBuild(false, null, report.Error ?? "arduino-cli no terminó bien", log, clock.Elapsed, false, report);
+        string? merged = report.BuildPath is { } p ? Path.Combine(p, name + ".ino.merged.bin") : null;
+        string? image = merged is not null && File.Exists(merged) && new FileInfo(merged).Length == McuOpenOptions.FlashBytes ? Keep(merged, folder, fqbn) : null;
+        return new FirmwareBuild(true, image, report.Size?.Describe() ?? "Compilado", log, clock.Elapsed, false, report);
+    }
+
+    /// <summary><c>arduino-cli compile --format json</c> y su informe; el log es la salida del compilador tal cual.</summary>
+    public async Task<(CompileReport Report, string Log)> CompileAsync(string folder, string fqbn, CancellationToken cancellationToken = default)
+    {
+        var (json, errors, exit) = await RunAsync(["compile", "--fqbn", fqbn, "--format", "json", "--warnings", Warnings, folder], cancellationToken).ConfigureAwait(false);
+        if (exit is null) return (new CompileReport(false, null, [], null, "", "", $"arduino-cli no terminó en {Timeout.TotalMinutes:0} min"), "");
+        var report = CompileReport.Parse(json);
+        string log = (report.CompilerOut + report.CompilerErr + errors).Trim();
+        if (!report.Success && report.Error is null) report = report with { Error = CompileReport.FirstErrorLine(errors) ?? $"arduino-cli salió con {exit}" };
+        return (report, log);
+    }
+
+    /// <summary>Las placas instaladas (<c>board listall</c>), por nombre; vacía si arduino-cli falla.</summary>
+    public async Task<IReadOnlyList<BoardInfo>> ListBoardsAsync(CancellationToken cancellationToken = default)
+    {
+        var (json, _, exit) = await RunAsync(["board", "listall", "--format", "json"], cancellationToken).ConfigureAwait(false);
+        return exit == 0 ? ParseBoards(json) : [];
+    }
+
+    public static IReadOnlyList<BoardInfo> ParseBoards(string json)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(json);
+            if (!doc.RootElement.TryGetProperty("boards", out var boards) || boards.ValueKind != JsonValueKind.Array) return [];
+            return [.. boards.EnumerateArray()
+                .Select(b => (Name: b.TryGetProperty("name", out var n) ? n.GetString() : null, Fqbn: b.TryGetProperty("fqbn", out var q) ? q.GetString() : null))
+                .Where(b => !string.IsNullOrEmpty(b.Name) && !string.IsNullOrEmpty(b.Fqbn))
+                .Select(b => new BoardInfo(b.Name!, b.Fqbn!)).DistinctBy(b => b.Fqbn).OrderBy(b => b.Name, StringComparer.OrdinalIgnoreCase)];
+        }
+        catch (JsonException)
+        {
+            return [];
+        }
+    }
+
+    /// <summary>Lanza arduino-cli sin ventana y espera; <c>Exit</c> null si pasó <see cref="Timeout"/> (lo mata con sus hijos).</summary>
+    private async Task<(string Stdout, string Stderr, int? Exit)> RunAsync(string[] arguments, CancellationToken cancellationToken)
+    {
         var start = new ProcessStartInfo(Executable)
         {
             UseShellExecute = false,
@@ -156,7 +231,7 @@ public sealed partial class ArduinoCli(string executable, string cacheFolder)
             StandardOutputEncoding = Encoding.UTF8,
             StandardErrorEncoding = Encoding.UTF8,
         };
-        foreach (string a in new[] { "compile", "--fqbn", fqbn, "--format", "json", folder }) start.ArgumentList.Add(a);
+        foreach (string a in arguments) start.ArgumentList.Add(a);
         using var process = Process.Start(start) ?? throw new InvalidOperationException("No se pudo lanzar arduino-cli.");
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(Timeout);
@@ -170,17 +245,10 @@ public sealed partial class ArduinoCli(string executable, string cacheFolder)
         {
             try { process.Kill(entireProcessTree: true); } catch (InvalidOperationException) { }
             if (cancellationToken.IsCancellationRequested) throw;
-            return new FirmwareBuild(false, null, $"arduino-cli no terminó en {Timeout.TotalMinutes:0} min", "", clock.Elapsed, false);
+            return ("", "", null);
         }
 
-        string json = await stdout.ConfigureAwait(false), errors = await stderr.ConfigureAwait(false);
-        var result = Parse(json, name);
-        string log = (result.CompilerOut + result.CompilerErr + errors).Trim();
-        if (!result.Success || result.MergedImage is not { } merged || !File.Exists(merged))
-            return new FirmwareBuild(false, null, FirstError(result.CompilerErr + errors) ?? $"arduino-cli salió con {process.ExitCode}", log, clock.Elapsed, false);
-        if (new FileInfo(merged).Length != McuOpenOptions.FlashBytes)
-            return new FirmwareBuild(false, null, $"La imagen unida mide {new FileInfo(merged).Length} B y el micro emulado necesita 4 MiB (¿placa sin flash de 4 MB?)", log, clock.Elapsed, false);
-        return new FirmwareBuild(true, Keep(merged, folder, fqbn), result.Size ?? "Compilado", log, clock.Elapsed, false);
+        return (await stdout.ConfigureAwait(false), await stderr.ConfigureAwait(false), process.ExitCode);
     }
 
     /// <summary>Guarda la imagen en la caché por la huella del sketch; las viejas del mismo sketch se borran.</summary>
@@ -194,32 +262,6 @@ public sealed partial class ArduinoCli(string executable, string cacheFolder)
             try { File.Delete(old); } catch (IOException) { }
         return image;
     }
-
-    /// <summary>Lo que importa del JSON de <c>arduino-cli compile --format json</c>.</summary>
-    public readonly record struct CompileResult(bool Success, string? MergedImage, string CompilerOut, string CompilerErr, string? Size);
-
-    public static CompileResult Parse(string json, string sketchName)
-    {
-        if (string.IsNullOrWhiteSpace(json)) return new CompileResult(false, null, "", "", null);
-        try
-        {
-            using var doc = JsonDocument.Parse(json);
-            var root = doc.RootElement;
-            if (root.ValueKind != JsonValueKind.Object) return new CompileResult(false, null, json, "", null);
-            string Text(string key) => root.TryGetProperty(key, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString()! : "";
-            bool ok = root.TryGetProperty("success", out var s) && s.ValueKind == JsonValueKind.True;
-            string? buildPath = root.TryGetProperty("builder_result", out var b) && b.ValueKind == JsonValueKind.Object
-                && b.TryGetProperty("build_path", out var p) && p.ValueKind == JsonValueKind.String ? p.GetString() : null;
-            string output = Text("compiler_out");
-            string? size = output.Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0).TakeLast(2) is var last && last.Any() ? string.Join(" ", last) : null;
-            return new CompileResult(ok, buildPath is null ? null : Path.Combine(buildPath, sketchName + ".ino.merged.bin"), output, Text("compiler_err"), size);
-        }
-        catch (JsonException)
-        {
-            return new CompileResult(false, null, json, "", null);
-        }
-    }
-
     /// <summary>
     /// La clave del softAP que levanta el sketch (<c>WiFi.softAP("red", "clave")</c>, o con una constante o un <c>#define</c> del
     /// mismo sketch), para que el PC entre en su red WPA2 (parche 0003 del módulo). Null si no la hay o no se puede saber.
@@ -252,10 +294,4 @@ public sealed partial class ArduinoCli(string executable, string cacheFolder)
 
     [GeneratedRegex(@"^[A-Za-z_]\w*$")]
     private static partial Regex Identifier();
-
-    /// <summary>La primera línea con «error» del compilador (la que el alumno tiene que leer), sin la ruta larga.</summary>
-    public static string? FirstError(string text) =>
-        text.Split('\n').Select(l => l.Trim()).FirstOrDefault(l => l.Contains("error", StringComparison.OrdinalIgnoreCase)) is { } line
-            ? line.Length > 300 ? line[..300] + "…" : line
-            : null;
 }

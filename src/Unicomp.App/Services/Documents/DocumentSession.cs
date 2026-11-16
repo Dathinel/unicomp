@@ -29,7 +29,8 @@ public sealed class DocumentSession(EditorSession editor, AutosaveStore autosave
     public string? Path { get; private set; }
     public string Name => Path is null ? "Montaje sin guardar" : System.IO.Path.GetFileName(Path);
     public bool HasChanges => Version != _savedVersion;
-    private (int Electrical, int Visual) Version => (editor.Views.ElectricalVersion, editor.Views.VisualVersion);
+    // Los programas de dentro del montaje (F2.4) cuentan como cambio visual: no rearman nada, pero hay que guardarlos.
+    private (int Electrical, int Visual) Version => (editor.Views.ElectricalVersion, editor.Views.VisualVersion + editor.Code.Version);
 
     /// <summary>Nuevo o Cerrar: montaje vacío sobre esa protoboard y sin ruta; quien llama ya preguntó por los cambios.</summary>
     public void Replace(BreadboardKind board)
