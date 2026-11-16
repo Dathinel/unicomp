@@ -79,13 +79,31 @@ public sealed class DocumentSession(EditorSession editor, AutosaveStore autosave
         }
     }
 
-    /// <summary>El temporizador: copia si hay cambios sin guardar distintos de la última copia; <c>true</c> si escribió.</summary>
-    public bool WriteAutosave()
+    /// <summary>
+    /// El temporizador: copia si hay cambios sin guardar distintos de la última copia; <c>true</c> si escribió. El montaje se toma aquí y
+    /// se comprime y escribe en otro hilo, en la misma cola que Guardar (una copia no reaparece después de guardar).
+    /// </summary>
+    public async Task<bool> WriteAutosaveAsync()
     {
         if (!HasChanges || Version == _autosavedVersion) return false;
-        autosave.Write(Path, stream => editor.Save(stream, null));
-        _autosavedVersion = Version;
-        return true;
+        Task previous = _saving;
+        var turn = new TaskCompletionSource();
+        _saving = turn.Task;
+        try
+        {
+            await previous;
+            if (!HasChanges || Version == _autosavedVersion) return false;
+            var version = Version;
+            string? path = Path;
+            var write = editor.PrepareSave(null);
+            await Task.Run(() => autosave.Write(path, write));
+            _autosavedVersion = version;
+            return true;
+        }
+        finally
+        {
+            turn.SetResult();
+        }
     }
 
     /// <summary>Si hay una copia más nueva que el documento, la aparta (el temporizador no la pisa mientras se decide) y dice de cuándo es.</summary>

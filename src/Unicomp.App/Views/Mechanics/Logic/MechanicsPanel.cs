@@ -26,8 +26,41 @@ internal sealed class MechanicsPanel(MechanicsModel model, MaterialLibrary mater
 {
     private static readonly CultureInfo Es = SpanishNumbers.Culture;
     private List<CheckResult>? _checks;
+    private List<MechBomLine>? _bom;
+    private (double Grams, double Hours, int Spools)? _totals;
+    private bool _totalsDone;
+    private List<string>? _blockers;
+    private List<MechanicsSceneItem>? _scene;
+    private readonly Dictionary<string, List<Alternative>> _alternatives = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// Una copia del modelo para calcular fuera del hilo de la interfaz (listas propias y su propio diccionario de mallas: lo que la
+    /// interfaz edite después no la toca; las piezas, las mallas y lo demás son inmutables o se reemplazan al editar).
+    /// </summary>
+    public static MechanicsModel Snapshot(MechanicsModel model)
+    {
+        ArgumentNullException.ThrowIfNull(model);
+        var copy = MechanicsAlternatives.Clone(model);
+        copy.Meshes = new Dictionary<string, PartMesh>(model.Meshes, StringComparer.Ordinal);
+        return copy;
+    }
+
+    /// <summary>Calcula de una vez lo que enseña la pestaña (comprobaciones, lista, impresión, bloqueos, escena y las alternativas de <paramref name="selected"/>): se llama en otro hilo.</summary>
+    public MechanicsPanel Prepare(string? selected)
+    {
+        _ = Checks;
+        _ = Bom();
+        _ = PrintTotals();
+        _ = Blockers();
+        _ = Scene();
+        if (selected is not null) _ = Alternatives(selected);
+        return this;
+    }
 
     public MechanicsModel Model => model;
+
+    /// <summary>El modelo de la sesión del que salió la copia (<see cref="Snapshot"/>): la escena se encuadra de nuevo solo si cambia.</summary>
+    public MechanicsModel? Origin { get; init; }
 
     public MaterialLibrary Materials { get; } = materials.With(model.Materials);
 
@@ -77,6 +110,7 @@ internal sealed class MechanicsPanel(MechanicsModel model, MaterialLibrary mater
         {
             PartKind.Sheet when p.MaterialId is { } m => string.Create(Es, $"{p.Name}{qty} · {Materials.Find(m)?.Name.Split(' ')[0] ?? m} {p.NominalThickness:0.##} mm · {ProcessName(p.Process)}"),
             PartKind.Stock => string.Create(Es, $"{p.Name}{qty} · {p.Length:0} mm"),
+            PartKind.Imported when p.MaterialId is { } m => $"{p.Name}{qty} · {Materials.Find(m)?.Name.Split(' ')[0] ?? m} · {ProcessName(p.Process)}",
             _ => $"{p.Name}{qty}",
         };
     }
@@ -105,6 +139,15 @@ internal sealed class MechanicsPanel(MechanicsModel model, MaterialLibrary mater
         }
 
         if (p.Kind == PartKind.Stock) lines.Add(("Largo", string.Create(Es, $"{p.Length:0} mm")));
+        if (model.MeshOf(p) is { } mesh)
+        {
+            lines.Add(("Malla", string.Create(Es, $"{mesh.TriangleCount} triángulos, {Math.Abs(mesh.Volume) / 1000:0.##} cm³, {mesh.Size.X:0.#} × {mesh.Size.Y:0.#} × {mesh.Size.Z:0.#} mm; {(mesh.IsClosed ? "estanca" : $"abierta ({mesh.OpenEdges} aristas)")}")));
+            if (p.Print is { } print)
+                lines.Add(("Impresión", string.Create(Es, $"capa {print.LayerHeight:0.##} mm, {print.Perimeters} perímetros, relleno {print.Infill:0} %")));
+            if (MechanicsBom.Printed(model, p, Materials) is { } e)
+                lines.Add(("Masa y tiempo", string.Create(Es, $"{e.Grams:0.#} g y {e.Minutes:0} min cada una (maciza: {e.SolidGrams:0.#} g)")));
+        }
+        else if (p.Kind == PartKind.Imported) lines.Add(("Malla", $"falta ({p.MeshFile})"));
         if (p.DefinitionId is { } id) lines.Add(("Referencia", MechanicsBom.Designation(commercials, id)));
         lines.Add(("Proceso", ProcessName(p.Process)));
         if (p.Notes.Length > 0) lines.Add(("Notas", p.Notes));
@@ -130,11 +173,49 @@ internal sealed class MechanicsPanel(MechanicsModel model, MaterialLibrary mater
         ("pmma", 3, "Acrílico de 3 mm"),
     ];
 
-    public List<MechBomLine> Bom() => MechanicsBom.Build(model, materials, commercials);
+    public List<MechBomLine> Bom() => _bom ??= MechanicsBom.Build(model, materials, commercials);
+
+    /// <summary>Por qué Fabricar no exporta (comprobaciones en rojo y lo que no cabe en la hoja o en la cama).</summary>
+    public List<string> Blockers() => _blockers ??= Export("").Blockers(Checks);
+
+    /// <summary>Lo impreso en total (gramos, horas y bobinas), o null si no hay piezas impresas.</summary>
+    public (double Grams, double Hours, int Spools)? PrintTotals()
+    {
+        if (_totalsDone) return _totals;
+        var t = MechanicsBom.PrintTotals(model, materials);
+        _totals = t.Grams > 0 ? t : null;
+        _totalsDone = true;
+        return _totals;
+    }
+
+    /// <summary>Los candidatos de la pieza (§8), con su FS recalculado, su masa y por qué fallan.</summary>
+    public List<Alternative> Alternatives(string partId)
+    {
+        ArgumentNullException.ThrowIfNull(partId);
+        if (_alternatives.TryGetValue(partId, out var cached)) return cached;
+        return _alternatives[partId] = model.Parts.Any(p => p.Id == partId) ? MechanicsAlternatives.For(model, partId, materials, commercials) : [];
+    }
+
+    /// <summary>«FS 3,2 · 12,4 g» o «✗ flecha de 0,67 mm…» para la fila de una alternativa.</summary>
+    public static string AlternativeText(Alternative a)
+    {
+        ArgumentNullException.ThrowIfNull(a);
+        string mass = a.MassGrams is { } g ? string.Create(Es, $" · {g:0.#} g") : "";
+        string fs = double.IsPositiveInfinity(a.WorstFs) ? "" : string.Create(Es, $" · FS {a.WorstFs:0.0} del objetivo");
+        return a.Ok ? $"{a.Text}{fs}{mass}" : $"{a.Text}: no ({a.Fails[0]})";
+    }
+
+    /// <summary>Los plásticos de las piezas impresas del modelo, para el cambio en cadena.</summary>
+    public List<string> PrintedMaterials() =>
+        [.. model.Parts.Where(p => p.Process == Process.Fdm && p.MaterialId is not null).Select(p => p.MaterialId!).Distinct(StringComparer.Ordinal)];
+
+    /// <summary>Plásticos a los que se puede pasar lo impreso.</summary>
+    public List<Material> PrintedChoices() => [.. Materials.Materials.Where(m => m.Kind == MaterialKind.Printed)];
 
     /// <summary>La escena: cada pieza con malla en su Pose y en la de cada copia.</summary>
     public List<MechanicsSceneItem> Scene()
     {
+        if (_scene is not null) return _scene;
         var items = new List<MechanicsSceneItem>();
         foreach (var p in model.Parts)
         {
@@ -154,7 +235,7 @@ internal sealed class MechanicsPanel(MechanicsModel model, MaterialLibrary mater
             foreach (var copy in p.Copies ?? []) items.Add(new MechanicsSceneItem(p.Id, mesh, MechanicsMesh.World(copy), status));
         }
 
-        return items;
+        return _scene = items;
     }
 
     /// <summary>Caja de la escena en metros (para encuadrar la cámara).</summary>

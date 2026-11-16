@@ -2,6 +2,7 @@ using System.Globalization;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
+using Rodaje.App.Services.Crashes;
 using Unicomp.App.Shell;
 using Unicomp.App.Theme;
 using Unicomp.App.Views.Mechanics.Logic;
@@ -18,14 +19,22 @@ internal sealed partial class MechanicsView : UserControl, IEditorView
     private CommercialLibrary? _commercials;
     private string? _libraryError;
     private MechanicsPanel? _panel;
+    private int _version;
+    private string _chainText = "";
 
     public MechanicsView() => InitializeComponent();
+
+    /// <summary>La última vuelta de <see cref="Refresh"/> (el cálculo en otro hilo y el relleno del panel): las autopruebas la esperan.</summary>
+    public Task Ready { get; private set; } = Task.CompletedTask;
 
     /// <summary>La escena cambió (pieza elegida, material, kerf…): el lienzo 3D la vuelve a pintar.</summary>
     public event Action<MechanicsPanel?, string?>? SceneChanged;
 
     /// <summary>Pide una ruta para guardar (la pone la ventana: diálogo de Windows); null si se canceló.</summary>
     public Func<string, Task<string?>>? PickSave { get; set; }
+
+    /// <summary>Pide un STL o un 3MF para importar (la pone la ventana: diálogo de Windows); null si se canceló.</summary>
+    public Func<Task<string?>>? PickImport { get; set; }
 
     /// <summary>Abre un montaje (la pone la ventana).</summary>
     public Action<string>? OpenAssembly { get; set; }
@@ -49,19 +58,54 @@ internal sealed partial class MechanicsView : UserControl, IEditorView
         (_materials, _commercials, _libraryError) = MechanicsPanel.Load(EditorServices.LibraryDirectory);
         foreach (var (_, _, text) in MechanicsPanel.SheetChoices) ToStock.Items.Add(text);
         ToStock.SelectedIndex = 0;
+        if (_materials is { } lib)
+            foreach (var m in lib.Materials.Where(m => m.Kind == MaterialKind.Printed)) ToPrinted.Items.Add(m.Name);
+        if (ToPrinted.Items.Count > 0) ToPrinted.SelectedIndex = 0;
     }
 
-    /// <summary>Rehace el panel con el montaje actual (tras abrir, deshacer o cambiar algo).</summary>
+    /// <summary>
+    /// Rehace el panel con el montaje actual (tras abrir, deshacer o cambiar algo). Las comprobaciones, la lista, las tandas, la escena y las
+    /// alternativas se calculan en otro hilo sobre una copia del modelo; si llega otro Refresh antes, este se descarta (como el análisis
+    /// de <c>EditorSession</c>). Mientras tanto se ve lo de antes.
+    /// </summary>
     public void Refresh()
     {
+        Ready = RefreshAsync();
+        UiTask.Run(Ready);
+    }
+
+    private async Task RefreshAsync()
+    {
         if (_services is null) return;
+        int version = ++_version;
         var model = _services.Session.Views.Assembly.Mechanics;
-        _panel = _materials is { } m && _commercials is { } c ? new MechanicsPanel(model, m, c) { Modeled = _services.Session.Part.ResultOf } : null;
+        if (SelectedPart is { } sel && model.Parts.All(p => p.Id != sel)) SelectedPart = null;
+        string? selected = SelectedPart;
+        MechanicsPanel? panel = null;
+        if (_materials is { } m && _commercials is { } c)
+        {
+            var snapshot = MechanicsPanel.Snapshot(model);
+            // El estado de las piezas modeladas se lee aquí, en la interfaz: PartSession mira el montaje vivo, no la copia.
+            var part = _services.Session.Part;
+            var modeled = model.Parts.Where(p => p.Kind == PartKind.Modeled).ToDictionary(p => p.Id, part.ResultOf, StringComparer.Ordinal);
+            if (_panel is null) Summary.Text = "Calculando…";
+            panel = await Task.Run(() => new MechanicsPanel(snapshot, m, c) { Origin = model, Modeled = p => modeled.GetValueOrDefault(p.Id) }.Prepare(selected));
+            if (version != _version) return;
+        }
+
+        _panel = panel;
+        Fill(model);
+    }
+
+    private void Fill(MechanicsModel model)
+    {
         Tree.Children.Clear();
         Checks.Children.Clear();
         Bom.Children.Clear();
         Inspector.Children.Clear();
         Blockers.Children.Clear();
+        Alternatives.Children.Clear();
+        ChainResult.Text = _chainText;
         Examples.Visibility = model.Parts.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
         if (_panel is null)
         {
@@ -70,11 +114,11 @@ internal sealed partial class MechanicsView : UserControl, IEditorView
             return;
         }
 
-        if (SelectedPart is { } sel && model.Parts.All(p => p.Id != sel)) SelectedPart = null;
         var bom = _panel.Bom();
         int blocking = _panel.Checks.Count(x => x.Blocks);
+        string printed = _panel.PrintTotals() is { } t ? string.Create(Es, $" Impresión: {t.Grams / 1000:0.##} kg en {t.Hours:0} h ({t.Spools} bobina{(t.Spools == 1 ? "" : "s")} de 1 kg).") : "";
         Summary.Text = model.Parts.Count == 0 ? "" : string.Create(Es,
-            $"{model.Parts.Sum(p => p.Quantity)} piezas en {model.Parts.Count} referencias; masa {MechanicsBom.TotalMass(bom) ?? 0:0} g sin los objetos de uso. {(blocking == 0 ? "Todas las comprobaciones pasan." : $"{blocking} comprobaciones en rojo: no se exporta.")}");
+            $"{model.Parts.Sum(p => p.Quantity)} piezas en {model.Parts.Count} referencias; masa {MechanicsBom.TotalMass(bom) ?? 0:0} g sin los objetos de uso.{printed} {(blocking == 0 ? "Todas las comprobaciones pasan." : $"{blocking} comprobaciones en rojo: no se exporta.")}");
         Kerf.Text = model.Kerf.ToString("0.###", Es);
         FillTree();
         FillInspector();
@@ -82,6 +126,7 @@ internal sealed partial class MechanicsView : UserControl, IEditorView
         FillBom(bom);
         FillBlockers();
         FillStocks();
+        FillAlternatives();
         SceneChanged?.Invoke(_panel, SelectedPart);
         RegenerateModeled();
     }
@@ -135,6 +180,7 @@ internal sealed partial class MechanicsView : UserControl, IEditorView
     public void Select(string? partId)
     {
         SelectedPart = partId;
+        _chainText = "";
         Refresh();
     }
 
@@ -190,7 +236,7 @@ internal sealed partial class MechanicsView : UserControl, IEditorView
 
     private void FillBlockers()
     {
-        var reasons = _panel!.Export("").Blockers();
+        var reasons = _panel!.Blockers();
         Fabricate.IsEnabled = reasons.Count == 0 && _panel.Model.Parts.Count > 0;
         foreach (string r in reasons)
         {
@@ -208,6 +254,79 @@ internal sealed partial class MechanicsView : UserControl, IEditorView
             FromStock.Items.Add(string.Create(Es, $"{_panel.Materials.Find(mat)?.Name ?? mat} de {t:0.##} mm"));
         if (FromStock.Items.Count > 0) FromStock.SelectedIndex = 0;
         Chain.IsEnabled = FromStock.Items.Count > 0;
+        FromPrinted.Items.Clear();
+        foreach (string mat in _panel.PrintedMaterials()) FromPrinted.Items.Add(_panel.Materials.Find(mat)?.Name ?? mat);
+        if (FromPrinted.Items.Count > 0) FromPrinted.SelectedIndex = 0;
+        ChainPrinted.IsEnabled = FromPrinted.Items.Count > 0;
+    }
+
+    /// <summary>Lleva a la vista el inspector con las alternativas de la pieza elegida.</summary>
+    public void ShowAlternatives() => Inspector.StartBringIntoView(new BringIntoViewOptions { VerticalAlignmentRatio = 0, AnimationDesired = false });
+
+    private void FillAlternatives()
+    {
+        if (SelectedPart is not { } id) return;
+        var part = _panel!.Model.Parts.First(p => p.Id == id);
+        foreach (var a in _panel.Alternatives(id).OrderByDescending(a => a.Ok).Take(12))
+        {
+            var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+            row.Children.Add(StatusIcon(a.Ok ? CheckStatus.Pass : CheckStatus.Fail));
+            var text = new TextBlock { Text = MechanicsPanel.AlternativeText(a), Style = ThemeResources.Style("BodyTextStyle"), TextWrapping = TextWrapping.Wrap, MaxWidth = 300 };
+            if (!a.Ok) text.TextDecorations = Windows.UI.Text.TextDecorations.Strikethrough;
+            row.Children.Add(text);
+            var button = new Button { Content = row, Style = ThemeResources.Style("CatalogItemStyle") };
+            var scope = part.DefinitionId is not null ? ChangeScope.SameReference : ChangeScope.Part;
+            AutomationProperties.SetName(button, "Cambiar por " + a.Text);
+            ToolTipService.SetToolTip(button, scope == ChangeScope.SameReference ? "Cambia todas las piezas de esta referencia (Ctrl+Z lo deshace)" : "Cambia esta pieza (Ctrl+Z lo deshace)");
+            button.Click += (_, _) => ApplyChange(a.Change, scope, a.Text);
+            Alternatives.Children.Add(button);
+        }
+    }
+
+    /// <summary>Aplica un cambio en cadena (un paso de deshacer) y dice lo que recalculó.</summary>
+    public ChainReport? ApplyChange(PartChange change, ChangeScope scope, string label)
+    {
+        ArgumentNullException.ThrowIfNull(change);
+        if (_materials is not { } m || _commercials is not { } c) return null;
+        ChainReport? report = null;
+        _services!.Session.Views.EditMechanics($"cambiar a {label}", model => report = MechanicsAlternatives.Chain(model, change, scope, m, c));
+        _chainText = report?.Text ?? "";
+        Refresh();
+        _services.Shell.Refresh(report?.Text);
+        return report;
+    }
+
+    private void OnChainPrinted(object sender, RoutedEventArgs e)
+    {
+        if (_panel is null || FromPrinted.SelectedIndex < 0 || ToPrinted.SelectedIndex < 0) return;
+        string from = _panel.PrintedMaterials()[FromPrinted.SelectedIndex];
+        var to = _panel.PrintedChoices()[ToPrinted.SelectedIndex];
+        var first = _panel.Model.Parts.First(p => p.Process == Process.Fdm && p.MaterialId == from);
+        ApplyChange(new PartChange(first.Id, to.Id), ChangeScope.SameMaterial, to.Name);
+    }
+
+    private async void OnImport(object sender, RoutedEventArgs e)
+    {
+        if (_services is null || PickImport is null || await PickImport() is not { } path) return;
+        try
+        {
+            // Leer y reparar con Manifold puede tardar segundos: fuera del hilo de la interfaz; el modelo se toca después, en un paso de deshacer.
+            var objects = await Task.Run(() => MechanicsImport.Read(path));
+            _chainText = "";
+            string group = Path.GetFileNameWithoutExtension(path);
+            _services.Session.Views.EditMechanics($"importar {Path.GetFileName(path)}", m =>
+            {
+                foreach (var o in objects) MechanicsImport.Add(m, o, group);
+            });
+            Refresh();
+            int open = objects.Count(o => !o.Mesh.IsClosed), repaired = objects.Count(o => o.Repaired);
+            _services.Shell.Refresh($"{objects.Count} pieza{(objects.Count == 1 ? "" : "s")} importada{(objects.Count == 1 ? "" : "s")} de {Path.GetFileName(path)} en PLA"
+                + (repaired > 0 ? $"; {repaired} reparada{(repaired == 1 ? "" : "s")} con Manifold" : "") + (open > 0 ? $"; {open} sin cerrar (no se exportan)" : "") + ".");
+        }
+        catch (Exception ex) when (ex is IOException or InvalidDataException or System.Xml.XmlException or ArgumentException or UnauthorizedAccessException)
+        {
+            _services.Shell.Refresh($"No se pudo importar {Path.GetFileName(path)}: {ex.Message}");
+        }
     }
 
     private static FontIcon StatusIcon(CheckStatus status)
@@ -222,6 +341,7 @@ internal sealed partial class MechanicsView : UserControl, IEditorView
     {
         int n = 0;
         _services!.Session.Views.EditMechanics($"cambiar {fromMaterial} por {toMaterial}", m => n = MechanicsEdits.ReplaceSheetMaterial(m, fromMaterial, fromThickness, toMaterial, toThickness));
+        _chainText = "";
         Refresh();
         return n;
     }
@@ -240,16 +360,20 @@ internal sealed partial class MechanicsView : UserControl, IEditorView
         if (_services is null || !double.TryParse(Kerf.Text.Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out double k) || k < 0 || k > 1) return;
         if (Math.Abs(k - _services.Session.Views.Assembly.Mechanics.Kerf) < 1e-9) return;
         _services.Session.Views.EditMechanics("kerf del láser", m => m.Kerf = k);
+        _chainText = "";
         Refresh();
     }
 
     /// <summary>Exporta a <paramref name="folder"/>: los archivos escritos, o nada y las razones si algo bloquea.</summary>
-    public (List<ExportedFile> Files, IReadOnlyList<string> Blocked) ExportTo(string folder)
+    public (List<ExportedFile> Files, IReadOnlyList<string> Blocked) ExportTo(string folder) => Export(_panel!, Title, folder);
+
+    private string Title => _services?.Session.Views.Assembly.Circuit.Name is { Length: > 0 } n ? n : "Mecánica";
+
+    private static (List<ExportedFile> Files, IReadOnlyList<string> Blocked) Export(MechanicsPanel panel, string title, string folder)
     {
-        string title = _services?.Session.Views.Assembly.Circuit.Name is { Length: > 0 } n ? n : "Mecánica";
         try
         {
-            return (_panel!.Export(title).Write(folder), []);
+            return (panel.Export(title).Write(folder), []);
         }
         catch (FabricationBlockedException ex)
         {
@@ -259,9 +383,14 @@ internal sealed partial class MechanicsView : UserControl, IEditorView
 
     private async void OnFabricate(object sender, RoutedEventArgs e)
     {
-        if (_panel is null || PickSave is null || await PickSave("plantillas.pdf") is not { } path) return;
-        string folder = Path.GetDirectoryName(path)!;
-        var (files, blocked) = ExportTo(folder);
+        if (_panel is not { } panel || PickSave is null || await PickSave("plantillas.pdf") is not { } path) return;
+        string folder = Path.GetDirectoryName(path)!, title = Title;
+        // shortcut: el asistente por proceso de §9 (preguntas antes de exportar) llega con M3.7; aquí se exporta todo a la carpeta.
+        Fabricate.IsEnabled = false;
+        Exported.Text = "Exportando…";
+        // El panel calcula sobre una copia del modelo: se escribe en otro hilo aunque la persona siga editando.
+        var (files, blocked) = await Task.Run(() => Export(panel, title, folder));
+        if (_panel is { } now) Fabricate.IsEnabled = now.Blockers().Count == 0 && now.Model.Parts.Count > 0;
         Exported.Text = blocked.Count > 0
             ? "No se exportó: " + string.Join("; ", blocked)
             : $"Listo: {string.Join(", ", files.Select(f => Path.GetFileName(f.Path)))} en {folder}.";

@@ -1177,13 +1177,16 @@ public sealed partial class EditorSession
         $"{(dropped.Count == 1 ? "Se quitó 1 pieza" : $"Se quitaron {dropped.Count} piezas")} que el catálogo no reconoce: {string.Join(", ", dropped.Select(d => $"{d.Reference} ({d.DefinitionId})"))}.";
 
     /// <summary>Guarda el montaje con la guía y el paso en curso (no pasan por deshacer: se escriben aquí).</summary>
-    public void Save(Stream stream, byte[]? thumbnailPng)
+    public void Save(Stream stream, byte[]? thumbnailPng) => PrepareSave(thumbnailPng)(stream);
+
+    /// <summary>Lo mismo en dos tiempos: toma el montaje aquí y devuelve quién lo escribe, que puede correr en otro hilo (<see cref="UnicompFile.Prepare"/>).</summary>
+    public Action<Stream> PrepareSave(byte[]? thumbnailPng)
     {
         CloseLiveInteraction(commit: true);
         _ = Views.Schematic;
         Views.Assembly.GuidePath = GuidePath;
         Views.Assembly.GuideStep = GuideStep;
-        UnicompFile.Save(stream, Views.Assembly, thumbnailPng, Part.CacheEntries());
+        return UnicompFile.Prepare(Views.Assembly, thumbnailPng, Part.CacheEntries());
     }
 
     /// <summary>Abre un montaje; si guarda una guía que existe, la reabre en su paso. La caché del CAD que traiga se usa para no regenerar.</summary>

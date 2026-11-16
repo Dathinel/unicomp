@@ -36,13 +36,14 @@ internal sealed partial class CanvasHost : UserControl, IEditorView
         {
             if (View != CanvasView.Mechanics || PartOpen) return;
             var scene = (panel?.Scene() ?? []).Concat(ModeledItems()).ToList();
-            bool frame = _mechanicsFramed is null || !ReferenceEquals(_mechanicsFramed, panel?.Model);
+            var origin = panel?.Origin ?? panel?.Model;
+            bool frame = _mechanicsFramed is null || !ReferenceEquals(_mechanicsFramed, origin);
             Assembly.ShowMechanics(scene);
             Assembly.SelectedMechanicsPart = selected;
             if (frame && scene.Count > 0)
             {
                 Assembly.Camera.Frame(Views.Mechanics.Logic.MechanicsPanel.FocusBounds(scene));
-                _mechanicsFramed = panel?.Model;
+                _mechanicsFramed = origin;
             }
         };
         Sketch.Attach(services);

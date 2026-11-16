@@ -112,4 +112,40 @@ public static class Formulas
     /// <summary>Campo en el eje de un imán cilíndrico de radio R y largo L a z de su cara (mm), en T: Br/2·[(z+L)/√(R²+(z+L)²) − z/√(R²+z²)] (§4).</summary>
     public static double DiscMagnetField(double br, double radius, double length, double z) =>
         br / 2 * ((z + length) / Math.Sqrt(radius * radius + (z + length) * (z + length)) - z / Math.Sqrt(radius * radius + z * z));
+
+    /// <summary>
+    /// Área a cortante del remache impreso de las monedas (comun.scad): vástago Ø d con caras planas a ±flat/2 y la ranura de ancho slot que
+    /// lo cruza: π(d/2)² − 2·(segmentos de las caras) − slot·flat. Con Ø 4, 3,2 y 1,2 da 7,42 mm² (esfuerzos.py, A_REM_CORTE).
+    /// </summary>
+    public static double RivetShearArea(double d = 4, double flat = 3.2, double slot = 1.2)
+    {
+        double r = d / 2, half = flat / 2;
+        double segment = r * r * Math.Acos(half / r) - half * Math.Sqrt(r * r - half * half);
+        return Math.PI * r * r - 2 * segment - slot * flat;
+    }
+
+    /// <summary>Área de arranque de la uña (comun.scad): π·d·uña·0,6 (la uña no rodea todo el vástago); 3,39 mm² con Ø 4 y 0,45.</summary>
+    public static double RivetClawArea(double d = 4, double claw = 0.45) => Math.PI * d * claw * 0.6;
+
+    /// <summary>
+    /// Resultante sobre cada rodillo de una banda en lazo (esfuerzos.py, banda()): con rodillos del mismo radio cada tramo es paralelo a la
+    /// recta entre centros y el rodillo recibe T por ramal, en la bisectriz: R = T·(u hacia el anterior + u hacia el siguiente).
+    /// Los centros van en el orden del lazo, en un plano (x, y).
+    /// </summary>
+    public static (double X, double Y)[] BeltResultants(IReadOnlyList<(double X, double Y)> rollers, double tension)
+    {
+        ArgumentNullException.ThrowIfNull(rollers);
+        int n = rollers.Count;
+        var r = new (double, double)[n];
+        for (int i = 0; i < n; i++)
+        {
+            var (px, py) = rollers[(i - 1 + n) % n];
+            var (cx, cy) = rollers[i];
+            var (nx, ny) = rollers[(i + 1) % n];
+            double ax = px - cx, ay = py - cy, bx = nx - cx, by = ny - cy, la = Math.Sqrt(ax * ax + ay * ay), lb = Math.Sqrt(bx * bx + by * by);
+            r[i] = (tension * (ax / la + bx / lb), tension * (ay / la + by / lb));
+        }
+
+        return r;
+    }
 }

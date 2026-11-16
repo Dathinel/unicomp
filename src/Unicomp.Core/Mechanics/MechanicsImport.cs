@@ -1,0 +1,68 @@
+using Unicomp.Core.Fabrication;
+
+namespace Unicomp.Core.Mechanics;
+
+/// <summary>Lo que trajo un archivo: cada objeto con su malla, y si se reparó con Manifold.</summary>
+public sealed record ImportedObject(string Name, PartMesh Mesh, bool Repaired);
+
+/// <summary>
+/// Importar STL y 3MF (de OpenSCAD, Blender o cualquier CAD) a piezas <see cref="PartKind.Imported"/> dentro del .unicomp
+/// (diseno-mecanica.md §2.2 y ronda M2.1): la malla se funde, se comprueba que sea estanca y, si no lo es, se repara con Manifold.
+/// </summary>
+public static class MechanicsImport
+{
+    /// <summary>Lee un .stl (un objeto con el nombre del archivo) o un .3mf (un objeto por item del build, ya en la cama).</summary>
+    public static List<ImportedObject> Read(string path)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        string ext = Path.GetExtension(path).ToLowerInvariant();
+        List<(string Name, PartMesh Mesh)> raw = ext switch
+        {
+            ".stl" => [(Path.GetFileNameWithoutExtension(path), PartMesh.FromStl(File.ReadAllBytes(path)))],
+            ".3mf" => ReadThreeMf(path),
+            _ => throw new InvalidDataException($"«{Path.GetFileName(path)}»: se importan STL y 3MF."),
+        };
+        return [.. raw.Select(r => Checked(r.Name, r.Mesh))];
+    }
+
+    private static List<(string, PartMesh)> ReadThreeMf(string path)
+    {
+        using var s = File.OpenRead(path);
+        return [.. ThreeMf.Read(s).Select(o => (o.Name, o.Mesh))];
+    }
+
+    /// <summary>La malla tal cual si ya es estanca; si no, la que da Manifold al repararla (si está y la acepta).</summary>
+    public static ImportedObject Checked(string name, PartMesh mesh)
+    {
+        ArgumentNullException.ThrowIfNull(mesh);
+        if (mesh.IsClosed) return new ImportedObject(name, mesh, false);
+        var repaired = mesh.RepairedByManifold(out _);
+        return repaired.IsClosed ? new ImportedObject(name, repaired, true) : new ImportedObject(name, mesh, false);
+    }
+
+    /// <summary>
+    /// Agrega la pieza al modelo con su malla (mecanica/&lt;Id&gt;.stl) y la devuelve. Por defecto se imprime en PLA con 4 perímetros, capa de
+    /// 0,2 y 20 % de relleno, construyendo en +z de la malla (como venía en la cama).
+    /// </summary>
+    public static MechPart Add(MechanicsModel model, ImportedObject obj, string group = "", string materialId = "pla-fdm", PrintSettings? print = null, Pose pose = default, int quantity = 1)
+    {
+        ArgumentNullException.ThrowIfNull(model);
+        ArgumentNullException.ThrowIfNull(obj);
+        int n = 1;
+        // Tampoco un id cuya malla sigue en el diccionario (de un import deshecho o de una pieza borrada): el deshacer la volvería a enseñar.
+        while (model.Parts.Any(p => p.Id == $"I{n}") || model.Meshes.ContainsKey($"{Serialization.UnicompFile.MeshFolder}I{n}.stl")) n++;
+        string id = $"I{n}", file = $"{Serialization.UnicompFile.MeshFolder}{id}.stl";
+        model.Meshes[file] = obj.Mesh;
+        var part = new MechPart(id, obj.Name, PartKind.Imported, pose.Qw == 0 && pose.Qx == 0 && pose.Qy == 0 && pose.Qz == 0 ? pose with { Qw = 1 } : pose)
+        {
+            Group = group,
+            Quantity = quantity,
+            MaterialId = materialId,
+            Process = Process.Fdm,
+            MeshFile = file,
+            Print = print ?? new PrintSettings(new Geometry.Vector3(0, 0, 1), 20, 4, 0.2),
+        };
+        model.Parts.Add(part);
+        return part;
+    }
+}

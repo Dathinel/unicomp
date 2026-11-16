@@ -219,6 +219,7 @@ internal sealed partial class MainWindow : Window, IShellHost, IDisposable
 
         Canvas.Mechanics.PickSave = name => PickSaveAsync("Plantillas y archivos de corte", ".pdf", name, _settings.Current.LastOpenFolder);
         Canvas.Mechanics.OpenAssembly = OpenFile;
+        Canvas.Mechanics.PickImport = () => PickOpenAsync(".stl;*.3mf", _settings.Current.LastOpenFolder);
 
         // Los avisos y la guía se calculan en otro hilo; cuando llegan, se repinta lo que depende de ellos.
         _services.Session.Analyzed += () => DispatcherQueue.TryEnqueue(RefreshAnalysis);

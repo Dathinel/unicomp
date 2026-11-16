@@ -303,12 +303,24 @@ public sealed class PartSession(EditorSession owner)
         var service = Service;
         var context = Context(d, null, inst);
         string id = d.Id;
-        var (r, mesh) = await Task.Run(async () =>
+        // Que RegenerateStaleAsync (la pestaña Mecánica, que ahora refresca en otro hilo) no relance ni cancele esta misma huella.
+        string? hash = FinalHash(d, inst);
+        if (hash is not null) lock (_last) _pending[key] = hash;
+        try
         {
-            var result = await service.RegenerateAsync(d, context, key).ConfigureAwait(false);
-            return (result, result.Body is { } body ? service.Mesh(id, body) : null);
-        }).ConfigureAwait(true);
-        return Remember(key, r, mesh);
+            var (r, mesh) = await Task.Run(async () =>
+            {
+                var result = await service.RegenerateAsync(d, context, key).ConfigureAwait(false);
+                return (result, result.Body is { } body ? service.Mesh(id, body) : null);
+            }).ConfigureAwait(true);
+            return Remember(key, r, mesh);
+        }
+        finally
+        {
+            if (hash is not null)
+                lock (_last)
+                    if (_pending.TryGetValue(key, out var running) && running == hash) _pending.Remove(key);
+        }
     }
 
     private PartResult Remember(string key, PartResult result, SolidMesh? mesh)

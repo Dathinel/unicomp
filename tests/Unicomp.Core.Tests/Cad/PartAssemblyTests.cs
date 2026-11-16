@@ -54,6 +54,24 @@ public sealed class PartAssemblyTests
         Assert.Equal(150 * 90 * 3.3, Volume(now.Result!), 3);
     }
 
+    /// <summary>
+    /// Unión C2 + M2: la pestaña Mecánica refresca en otro hilo y lanza RegenerateStaleAsync después de que la pieza abierta
+    /// empezó a regenerarse; no debe cancelarla ni lanzar la misma huella otra vez.
+    /// </summary>
+    [OcctFact]
+    public async Task Regenerating_the_open_part_is_not_cancelled_by_the_stale_pass()
+    {
+        var (session, id, _) = Wall();
+        var p = session.Part;
+        var def = session.Views.Assembly.Mechanics.FindDefinition(id)!;
+        var open = p.RegenerateAsync(def);
+        Assert.Equal(0, await p.RegenerateStaleAsync());
+        var r = await open;
+        Assert.Equal(150 * 90 * 3, Volume(r), 3);
+        Assert.Same(r, p.Current(def));
+        Assert.Empty(p.Stale());
+    }
+
     [OcctFact]
     public async Task T_is_always_the_thickness_of_the_instance_and_a_global_T_cannot_shadow_it()
     {

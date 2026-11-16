@@ -22,6 +22,10 @@ public sealed record Material(string Id, string Name, MaterialKind Kind, double 
 {
     public double? Ect { get; init; }
     public bool Foldable { get; init; }
+    /// <summary>Plásticos: temperatura máxima con carga (°C), lejos de la Tg (esfuerzos.py: 45 °C en PLA).</summary>
+    public double? MaxLoadedTemperature { get; init; }
+    /// <summary>Confianza de MaxLoadedTemperature si no es la del material (la temperatura de PETG y ABS sale de la HDT con margen: aprox).</summary>
+    public Confidence? MaxLoadedTemperatureConfidence { get; init; }
 }
 
 public sealed record MaterialLibrary(int Version, IReadOnlyList<Material> Materials)
@@ -41,7 +45,8 @@ public sealed record ThreadRow(string Size, double D, double Pitch, double Stres
 
 public sealed record ThreadTable(string Source, string Note, IReadOnlyList<ThreadRow> Rows);
 
-public enum BoltHead { SocketCap, Hex }
+/// <summary>Allen (DIN 912), hexagonal (DIN 933), alomada en cruz (DIN 7985) y prisionero sin cabeza (DIN 916).</summary>
+public enum BoltHead { SocketCap, Hex, Pan, SetScrew }
 
 /// <summary>Una talla de tornillo: cabeza (HeadDiameter null en la hexagonal: sale de la llave), llave y largos de serie en mm.</summary>
 public sealed record BoltSize(string Size, double? HeadDiameter, double HeadHeight, double Key, IReadOnlyList<double> Lengths);
@@ -73,16 +78,39 @@ public sealed record DiscMagnet(string Designation, double Diameter, double Heig
 
 public sealed record MagnetTable(string Source, IReadOnlyList<MagnetGrade> Grades, IReadOnlyList<DiscMagnet> Discs);
 
+/// <summary>Separador hexagonal: hembra-hembra (Male = false) o macho-hembra con el macho de MaleLength mm.</summary>
+public sealed record Standoff(string Designation, string Size, double Key, double Length, bool Male, double MaleLength);
+
+public sealed record StandoffSeries(string Standard, string Equivalent, string MaterialId, IReadOnlyList<Standoff> Sizes,
+    Confidence Confidence = Confidence.Approximate, string Source = "", string Note = "");
+
+public enum ItemShape { Box, Cylinder }
+
+/// <summary>
+/// Comercial sin tabla de tallas (prioridad 3: chumacera, resorte, rueda loca, acople): masa, caja o cilindro (Size en mm: x, y, alto) y,
+/// si lo hay, el modelo de la biblioteca 3D (Model, relativo a la carpeta de la biblioteca).
+/// </summary>
+public sealed record CommercialItem(string Id, string Name, string Family, string MaterialId, double MassGrams, ItemShape Shape, IReadOnlyList<double> Size,
+    string? Model = null, Confidence Confidence = Confidence.Approximate, string Source = "", string Note = "");
+
 public enum ProfileShape { Rod, Tube }
 
 /// <summary>Perfil que se corta a un largo: Ø exterior y pared en mm (0 en una varilla maciza).</summary>
 public sealed record StockProfile(string Id, string Name, ProfileShape Shape, double Outer, double Wall, string MaterialId,
     Confidence Confidence = Confidence.Datasheet, string Source = "", string Note = "");
 
-/// <summary>comerciales.json (diseno-mecanica.md §4). Los ids de catálogo son «DIN912-M3x10», «DIN934-M3», «DIN125-M8», «608-2Z», «S-05-03-N» y el id de un perfil.</summary>
+/// <summary>
+/// comerciales.json (diseno-mecanica.md §4). Los ids de catálogo son «DIN912-M3x10», «DIN7985-M3x8», «DIN916-M3x6», «DIN934-M3», «DIN985-M3»,
+/// «DIN125-M8», «608-2Z», «S-05-03-N», «M3x10-HH» (separador), el id de un perfil y el de un artículo («KFL08»).
+/// </summary>
 public sealed record CommercialLibrary(int Version, ThreadTable Threads, IReadOnlyList<BoltSeries> Bolts, NutSeries Nuts, WasherSeries Washers,
     IReadOnlyList<Bearing> Bearings, MagnetTable Magnets, IReadOnlyList<StockProfile> Profiles)
 {
+    /// <summary>Tuercas autoblocantes DIN 985 (prioridad 2).</summary>
+    public NutSeries? LockNuts { get; init; }
+    public StandoffSeries? Standoffs { get; init; }
+    public IReadOnlyList<CommercialItem> Items { get; init; } = [];
+
     public ThreadRow Thread(string size) =>
         Threads.Rows.FirstOrDefault(r => r.Size == size) ?? throw new KeyNotFoundException($"comerciales.json no tiene la rosca {size}.");
 
@@ -108,7 +136,7 @@ public static class MechanicsLibraryJson
     public static CommercialLibrary ReadCommercials(string json)
     {
         var c = JsonSerializer.Deserialize(json, MechanicsLibraryJsonContext.Default.CommercialLibrary) ?? throw new JsonException("comerciales.json vacío.");
-        if (c.Threads is null || c.Bolts is null || c.Nuts is null || c.Washers is null || c.Bearings is null || c.Magnets is null || c.Profiles is null)
+        if (c.Threads is null || c.Bolts is null || c.Nuts is null || c.Washers is null || c.Bearings is null || c.Magnets is null || c.Profiles is null || c.Items is null || c.Items.Contains(null!))
             throw new JsonException("comerciales.json: le falta una tabla.");
         return c;
     }

@@ -2,34 +2,65 @@ using System.IO.Compression;
 
 namespace Unicomp.Core.Serialization;
 
-/// <summary>Archivo .unicomp: zip con montaje.json, si hay, miniatura.png y la caché del CAD (cad/cache/, descartable).</summary>
+/// <summary>
+/// Archivo .unicomp: zip con montaje.json, si hay, miniatura.png, las mallas de las piezas importadas (mecanica/&lt;Id&gt;.stl, STL binario)
+/// y la caché del CAD (cad/cache/, descartable).
+/// </summary>
 public static class UnicompFile
 {
     public const string Extension = ".unicomp";
     private const string AssemblyEntry = "montaje.json";
     private const string ThumbnailEntry = "miniatura.png";
+    public const string MeshFolder = "mecanica/";
 
-    /// <summary>Guarda el montaje, la miniatura y <paramref name="extra"/>: más entradas, como la caché de formas del CAD (<c>cad/cache/&lt;huella&gt;.*</c>).</summary>
-    public static void Save(Stream stream, Assembly assembly, byte[]? thumbnailPng, IReadOnlyDictionary<string, byte[]>? extra = null)
+    /// <summary>Guarda el montaje, la miniatura, las mallas importadas y <paramref name="extra"/>: más entradas, como la caché de formas del CAD (<c>cad/cache/&lt;huella&gt;.*</c>).</summary>
+    public static void Save(Stream stream, Assembly assembly, byte[]? thumbnailPng, IReadOnlyDictionary<string, byte[]>? extra = null) =>
+        Prepare(assembly, thumbnailPng, extra)(stream);
+
+    /// <summary>
+    /// Toma del montaje lo que se escribe (el JSON, las mallas y las entradas extra, que son inmutables) y devuelve quién lo escribe:
+    /// comprimir las mallas puede ir en otro hilo (el autoguardado de las monedas comprime 234 STL) aunque el montaje siga cambiando.
+    /// </summary>
+    public static Action<Stream> Prepare(Assembly assembly, byte[]? thumbnailPng, IReadOnlyDictionary<string, byte[]>? extra = null)
     {
-        using var zip = new ZipArchive(stream, ZipArchiveMode.Create, leaveOpen: true);
-        using (var writer = new StreamWriter(zip.CreateEntry(AssemblyEntry).Open())) writer.Write(AssemblyJson.Write(assembly));
-        if (thumbnailPng is { Length: > 0 })
-            using (var entry = zip.CreateEntry(ThumbnailEntry, CompressionLevel.NoCompression).Open()) entry.Write(thumbnailPng);
-        foreach (var (name, data) in extra ?? new Dictionary<string, byte[]>())
+        ArgumentNullException.ThrowIfNull(assembly);
+        string json = AssemblyJson.Write(assembly);
+        // Solo las mallas que usa alguna pieza: las de un import deshecho se quedan fuera.
+        var mechanics = assembly.Mechanics;
+        var meshes = mechanics.Parts.Select(p => p.MeshFile).OfType<string>().Distinct(StringComparer.Ordinal)
+            .Where(mechanics.Meshes.ContainsKey).Select(f => (File: f, Mesh: mechanics.Meshes[f])).ToList();
+        var entries = (extra ?? new Dictionary<string, byte[]>()).ToList();
+        foreach (var (name, _) in entries)
+            if (name is AssemblyEntry or ThumbnailEntry || name.StartsWith(MeshFolder, StringComparison.Ordinal) || name.Contains("..", StringComparison.Ordinal))
+                throw new ArgumentException($"«{name}» no vale como entrada extra.", nameof(extra));
+        return stream =>
         {
-            if (name is AssemblyEntry or ThumbnailEntry || name.Contains("..", StringComparison.Ordinal)) throw new ArgumentException($"«{name}» no vale como entrada extra.", nameof(extra));
-            using var entry = zip.CreateEntry(name, CompressionLevel.Fastest).Open();
-            entry.Write(data);
-        }
+            using var zip = new ZipArchive(stream, ZipArchiveMode.Create, leaveOpen: true);
+            using (var writer = new StreamWriter(zip.CreateEntry(AssemblyEntry).Open())) writer.Write(json);
+            if (thumbnailPng is { Length: > 0 })
+                using (var entry = zip.CreateEntry(ThumbnailEntry, CompressionLevel.NoCompression).Open()) entry.Write(thumbnailPng);
+            foreach (var (file, mesh) in meshes)
+                using (var entry = zip.CreateEntry(file, CompressionLevel.Optimal).Open()) entry.Write(mesh.ToStl("Unicomp " + file));
+            foreach (var (name, data) in entries)
+                using (var entry = zip.CreateEntry(name, CompressionLevel.Fastest).Open()) entry.Write(data);
+        };
     }
 
     public static Assembly Load(Stream stream)
     {
         using var zip = new ZipArchive(stream, ZipArchiveMode.Read, leaveOpen: true);
         var entry = zip.GetEntry(AssemblyEntry) ?? throw new InvalidDataException($"El archivo no trae {AssemblyEntry}.");
-        using var reader = new StreamReader(entry.Open());
-        return AssemblyJson.Read(reader.ReadToEnd());
+        Assembly assembly;
+        using (var reader = new StreamReader(entry.Open())) assembly = AssemblyJson.Read(reader.ReadToEnd());
+        foreach (var e in zip.Entries.Where(e => e.FullName.StartsWith(MeshFolder, StringComparison.Ordinal) && e.FullName.EndsWith(".stl", StringComparison.OrdinalIgnoreCase)))
+        {
+            using var s = e.Open();
+            using var memory = new MemoryStream();
+            s.CopyTo(memory);
+            assembly.Mechanics.Meshes[e.FullName] = Mechanics.PartMesh.FromStl(memory.ToArray());
+        }
+
+        return assembly;
     }
 
     /// <summary>Las entradas cuyo nombre empieza por <paramref name="prefix"/> (la caché del CAD); como mucho 256 MB en total, el resto se ignora.</summary>

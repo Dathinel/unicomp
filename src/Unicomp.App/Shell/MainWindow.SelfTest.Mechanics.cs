@@ -17,8 +17,8 @@ internal sealed partial class MainWindow
         using (var stream = File.OpenRead(path)) session.Load(stream);
         Invoke("view.mechanics");
         Refresh();
-        await Task.Delay(400);
         var view = Canvas.Mechanics;
+        await view.Ready;
         var panel = view.Panel ?? throw new InvalidDataException("Autoprueba: la pestaña Mecánica no cargó materiales.json y comerciales.json de la biblioteca.");
         var failing = panel.Checks.Where(c => c.Blocks).Select(c => c.Summary).ToList();
         if (failing.Count > 0) throw new InvalidDataException($"Autoprueba: la estación en MDF tiene comprobaciones en rojo: {string.Join("; ", failing)}.");
@@ -40,11 +40,13 @@ internal sealed partial class MainWindow
         File.WriteAllBytes(Path.Combine(dist, "autoprueba-mecanica-3d.png"), await PngImage.EncodeAsync(render, 1920, 1080));
 
         int changed = view.ChangeInChain("mdf", 3, "carton-corrugado-c", 3.3);
+        await view.Ready;
         var chained = view.Panel!;
         bool crushes = chained.Checks.Any(c => c.Id == "C5" && c.Blocks && c.Unit == "N/mm");
         var (none, reasons) = view.ExportTo(Path.Combine(dist, "autoprueba-mecanica-bloqueada"));
         session.Undo();
         Refresh();
+        await view.Ready;
         bool back = view.Panel!.Checks.All(c => !c.Blocks) && session.Views.Assembly.Mechanics.Parts.Any(p => p.MaterialId == "mdf");
         if (changed == 0 || !crushes || none.Count > 0 || reasons.Count == 0 || !back)
             throw new InvalidDataException($"Autoprueba: el cambio en cadena tocó {changed} láminas; aplastamiento de la base {crushes}; bloqueó {reasons.Count > 0}; deshacer volvió {back}.");

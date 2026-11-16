@@ -23,7 +23,9 @@
                     <TextBlock Style="{StaticResource PlaceholderTextStyle}" TextWrapping="Wrap" Text="Este montaje no tiene piezas mecánicas. Abra la mecánica de la estación de ejemplo:" />
                     <Button Content="Estación en MDF (láser)" Click="OnOpenExample" Tag="estacion-mecanica.unicomp" AutomationProperties.Name="Abrir la mecánica de la estación en MDF" />
                     <Button Content="Estación en cartón (plantillas)" Click="OnOpenExample" Tag="estacion-mecanica-carton.unicomp" AutomationProperties.Name="Abrir la mecánica de la estación en cartón" />
+                    <Button Content="Organizador de monedas (impreso en 3D)" Click="OnOpenExample" Tag="monedas-mecanica.unicomp" AutomationProperties.Name="Abrir la mecánica impresa del organizador de monedas" />
                 </StackPanel>
+                <Button Content="Importar STL o 3MF…" Click="OnImport" AutomationProperties.Name="Importar piezas de un STL o un 3MF" />
 
                 <TextBlock Text="Fabricar" Style="{StaticResource CaptionTextStyle}" Margin="0,8,0,0" />
                 <StackPanel x:Name="Blockers" Spacing="2" />
@@ -31,7 +33,7 @@
                     <TextBlock Text="Kerf (mm)" VerticalAlignment="Center" Style="{StaticResource BodyTextStyle}" />
                     <TextBox x:Name="Kerf" Width="70" LostFocus="OnKerfChanged" AutomationProperties.Name="Kerf del láser en milímetros" />
                 </StackPanel>
-                <Button x:Name="Fabricate" Content="Exportar SVG, DXF y plantillas PDF…" Click="OnFabricate" AutomationProperties.Name="Exportar a fabricación" />
+                <Button x:Name="Fabricate" Content="Exportar SVG, DXF, plantillas PDF, STL y 3MF…" Click="OnFabricate" AutomationProperties.Name="Exportar a fabricación" />
                 <TextBlock x:Name="Exported" Style="{StaticResource BodyTextStyle}" TextWrapping="Wrap" />
 
                 <TextBlock Text="Piezas" Style="{StaticResource CaptionTextStyle}" Margin="0,8,0,0" />
@@ -43,6 +45,12 @@
                 <ComboBox x:Name="FromStock" HorizontalAlignment="Stretch" AutomationProperties.Name="Láminas que se cambian" />
                 <ComboBox x:Name="ToStock" HorizontalAlignment="Stretch" AutomationProperties.Name="Material nuevo" />
                 <Button x:Name="Chain" Content="Cambiar todas" Click="OnChain" AutomationProperties.Name="Cambiar en cadena el material de las láminas" />
+                <ComboBox x:Name="FromPrinted" HorizontalAlignment="Stretch" AutomationProperties.Name="Plástico de las piezas impresas que se cambian" />
+                <ComboBox x:Name="ToPrinted" HorizontalAlignment="Stretch" AutomationProperties.Name="Plástico nuevo" />
+                <Button x:Name="ChainPrinted" Content="Cambiar todas las impresas" Click="OnChainPrinted" AutomationProperties.Name="Cambiar en cadena el plástico de las piezas impresas" />
+                <TextBlock x:Name="ChainResult" Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" />
+                <TextBlock Text="Alternativas" Style="{StaticResource BodyTextStyle}" FontWeight="SemiBold" Margin="0,4,0,0" />
+                <StackPanel x:Name="Alternatives" Spacing="2" />
 
                 <TextBlock Text="Comprobaciones" Style="{StaticResource CaptionTextStyle}" Margin="0,8,0,0" />
                 <StackPanel x:Name="Checks" Spacing="2" />

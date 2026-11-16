@@ -4,7 +4,7 @@
 #   "C:\Program Files\Blender Foundation\Blender 5.1\blender.exe" -b --python build\exportar-biblioteca.py
 #       [-- --solo FC-51 Resistencia_axial] [--salida D:\otra\carpeta]
 # Excluye slider_capacitivo (montaje de laboratorio). Las piezas de mecanica/* salen a dist\biblioteca\mecanica\<grupo> con un
-# bloque mechanical (diseno-mecanica.md §2.1), y build\materiales.json y build\comerciales.json se copian tal cual. Al final imprime cifras.
+# bloque mechanical (diseno-mecanica.md §2.1, con build\mecanica-biblioteca.json), y build\materiales.json y build\comerciales.json se copian tal cual. Al final imprime cifras.
 import bpy, json, os, re, shutil, sys, time
 
 RAIZ_BIB = r"D:\cosas uni\Modelado 3D\componentes"
@@ -156,10 +156,40 @@ def usa_texturas(cc):
                if m and m.use_nodes for n in m.node_tree.nodes)
 
 
-def mecanica_de(categoria, el):
-    """Bloque mechanical: las piezas de mecanica/<grupo> son Fabricated de la familia <grupo>; las demas, Body con la masa de electrico.json."""
+MECANICA = os.path.join(os.path.dirname(os.path.abspath(__file__)), "mecanica-biblioteca.json")
+
+
+def comercial(tablas, cid):
+    """La fila de comerciales.json de un id (rodamiento, articulo o separador): (masa en g, material, nombre, fuente)."""
+    for b in tablas["bearings"]:
+        if b["designation"] == cid: return b["massGrams"], b.get("materialId", "acero-100cr6"), "Rodamiento rígido de bolas " + cid, b["source"]
+    for i in tablas.get("items", []):
+        if i["id"] == cid: return i["massGrams"], i["materialId"], i["name"], i["source"]
+    so = tablas.get("standoffs") or {"sizes": []}
+    for x in so["sizes"]:
+        if x["designation"] == cid: return None, so["materialId"], "Separador hexagonal " + cid, so["source"]
+    raise KeyError(f"comerciales.json no tiene {cid}")
+
+
+def mecanica_de(categoria, el, nombre_col, propios, tablas):
+    """Bloque mechanical: las piezas de mecanica/<grupo> llevan lo de mecanica-biblioteca.json (Commercial con su fila de comerciales.json,
+    Fabricated con material y proceso, Stock); las demas de mecanica son Fabricated de la familia <grupo> (impresas en PLA en las lineas y
+    el carro); las piezas electronicas, Body con la masa de electrico.json."""
     if categoria.startswith("mecanica"):
-        m = {"kind": "Fabricated", "family": categoria.split("/", 1)[1] if "/" in categoria else "mecanica"}
+        grupo = categoria.split("/", 1)[1] if "/" in categoria else "mecanica"
+        m = {"kind": "Fabricated", "family": grupo}
+        if grupo in ("linea_monedas", "linea_vasos", "carro"): m.update(materialId="pla-fdm", process="Fdm")
+        p = propios.get(nombre_col)
+        if p:
+            m = {"kind": p["kind"], "family": p.get("family", grupo)}
+            for k in ("standard", "designation", "materialId", "process", "commercialId", "massGrams", "massSource"):
+                if k in p: m[k] = p[k]
+            if "commercialId" in p:
+                masa, mat, nombre, fuente = comercial(tablas, p["commercialId"])
+                m.setdefault("designation", nombre)
+                m.setdefault("materialId", mat)
+                if masa is not None: m.setdefault("massGrams", masa); m.setdefault("massSource", fuente)
+        return m
     elif el.get("massGrams") is not None:
         m = {"kind": "Body"}
     else:
@@ -169,7 +199,7 @@ def mecanica_de(categoria, el):
     return m
 
 
-def exportar_coleccion(comp, nombre_col, categoria, ajustes, electrico):
+def exportar_coleccion(comp, nombre_col, categoria, ajustes, electrico, propios, tablas):
     cc = bpy.data.collections.get(nombre_col)
     if cc is None: print("  SIN COLECCION", nombre_col); return None
     aligerar_textos(cc)
@@ -221,7 +251,7 @@ def exportar_coleccion(comp, nombre_col, categoria, ajustes, electrico):
     # behavior, params (numeros del modelo de esa pieza) y sensor (magnitud que se cambia simulando) solo salen si la pieza los trae.
     for campo in ("behavior", "params", "sensor"):
         if el.get(campo) is not None: entrada["electrical"][campo] = el[campo]
-    mecanico = mecanica_de(categoria, el)
+    mecanico = mecanica_de(categoria, el, nombre_col, propios, tablas)
     if mecanico: entrada["mechanical"] = mecanico
     print(f"  {nombre_col}: {len(cc.all_objects)} objetos, {len(pines)} pines, {modelo}, {entrada['bytes'] // 1024} KB, {time.time() - t:.1f} s")
     return entrada
@@ -233,6 +263,10 @@ def main():
         indice = json.load(f)
     with open(ELECTRICO, encoding="utf-8") as f:
         electrico = json.load(f)
+    with open(MECANICA, encoding="utf-8") as f:
+        propios = json.load(f)
+    with open(os.path.join(os.path.dirname(ELECTRICO), "comerciales.json"), encoding="utf-8") as f:
+        tablas = json.load(f)
     entradas = []
     for comp in indice["componentes"]:
         categoria = comp["categoria"]
@@ -241,7 +275,7 @@ def main():
         bpy.ops.wm.open_mainfile(filepath=os.path.join(RAIZ_BIB, comp["archivo"]))
         ajustes = ajustes_de(categoria)
         for nombre_col in comp["colecciones"]:
-            e = exportar_coleccion(comp, nombre_col, categoria, ajustes, electrico)
+            e = exportar_coleccion(comp, nombre_col, categoria, ajustes, electrico, propios, tablas)
             if e: entradas.append(e)
     os.makedirs(SALIDA, exist_ok=True)
     for tabla in TABLAS_MECANICAS:

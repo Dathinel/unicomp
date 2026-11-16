@@ -16,6 +16,38 @@ public static class MechanicsMesh
     private static readonly Vector4 Cardboard = new(0.80f, 0.67f, 0.48f, 1);
     private static readonly Vector4 Paper = new(0.93f, 0.93f, 0.9f, 1);
     private static readonly Vector4 Bought = new(0.96f, 0.96f, 0.96f, 1);
+    private static readonly Vector4 Pla = new(0.93f, 0.91f, 0.84f, 1);
+    private static readonly Vector4 Petg = new(0.55f, 0.75f, 0.85f, 1);
+    private static readonly Vector4 Abs = new(0.35f, 0.35f, 0.38f, 1);
+
+    /// <summary>La malla importada (mm, vértices compartidos) como triángulos sueltos con normal plana, en metros.</summary>
+    public static TriangleMesh FromPartMesh(PartMesh mesh, Vector4 color)
+    {
+        ArgumentNullException.ThrowIfNull(mesh);
+        // La misma malla y el mismo color dan la misma instancia: la escena no se rehace y el 3D no vuelve a subirla a la GPU en cada cambio.
+        var byColor = SceneMeshes.GetOrCreateValue(mesh);
+        return byColor.GetOrAdd(color, c => Triangulate(mesh, c));
+    }
+
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<PartMesh, System.Collections.Concurrent.ConcurrentDictionary<Vector4, TriangleMesh>> SceneMeshes = new();
+
+    private static TriangleMesh Triangulate(PartMesh mesh, Vector4 color)
+    {
+        var positions = new List<Vec3>(mesh.Triangles.Length);
+        var normals = new List<Vec3>(mesh.Triangles.Length);
+        for (int t = 0; t < mesh.Triangles.Length; t += 3)
+        {
+            Vec3 a = mesh.Vertex((int)mesh.Triangles[t]), b = mesh.Vertex((int)mesh.Triangles[t + 1]), c = mesh.Vertex((int)mesh.Triangles[t + 2]);
+            var n = Vec3.Cross(b - a, c - a);
+            if (n.LengthSquared() < 1e-20f) continue;
+            n = Vec3.Normalize(n);
+            positions.AddRange([a * 0.001f, b * 0.001f, c * 0.001f]);
+            normals.AddRange([n, n, n]);
+        }
+
+        var indices = Enumerable.Range(0, positions.Count).Select(i => (uint)i).ToList();
+        return new TriangleMesh(positions, normals, Enumerable.Repeat(color, positions.Count).ToList(), indices);
+    }
 
     /// <summary>La malla de la pieza, o null si no tiene geometría (un comprado sin perfil).</summary>
     public static TriangleMesh? Build(MechPart part, MechanicsModel model, CommercialLibrary commercials)
@@ -43,6 +75,14 @@ public static class MechanicsMesh
                 return CommercialMesh.Profile(new StockProfile(part.Id, part.Name, s.Shape == SectionShape.Rod ? ProfileShape.Rod : ProfileShape.Tube, s.D, s.Wall, part.MaterialId ?? ""), part.Length);
             case PartKind.Stock or PartKind.Commercial when part.DefinitionId is { } id:
                 return CommercialMesh.Build(commercials, id, part.Length);
+            case PartKind.Imported when model.MeshOf(part) is { } mesh:
+                return FromPartMesh(mesh, part.MaterialId switch
+                {
+                    "pla-fdm" => Pla,
+                    "petg-fdm" => Petg,
+                    "abs-fdm" => Abs,
+                    _ => Bought,
+                });
             default:
                 return null;
         }

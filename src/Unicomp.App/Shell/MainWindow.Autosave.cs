@@ -1,5 +1,6 @@
 using Microsoft.UI.Dispatching;
 using Rodaje.App.Services;
+using Rodaje.App.Services.Crashes;
 using Unicomp.App.Services.Autosave;
 
 namespace Unicomp.App.Shell;
@@ -18,7 +19,7 @@ internal sealed partial class MainWindow
     private void SetUpAutosave()
     {
         _autosaveTimer = DispatcherQueue.CreateTimer();
-        _autosaveTimer.Tick += (_, _) => Autosave();
+        _autosaveTimer.Tick += (_, _) => UiTask.Run(AutosaveAsync());
         ApplyAutosaveInterval();
     }
 
@@ -36,7 +37,7 @@ internal sealed partial class MainWindow
     }
 
     /// <summary>Copia el montaje si hay cambios sin guardar y distintos de la última copia; <c>true</c> si escribió.</summary>
-    private bool Autosave()
+    private async Task<bool> AutosaveAsync()
     {
         if (_document is not { } document)
         {
@@ -45,7 +46,7 @@ internal sealed partial class MainWindow
 
         try
         {
-            return document.WriteAutosave();
+            return await document.WriteAutosaveAsync();
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {

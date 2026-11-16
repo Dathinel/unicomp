@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using Unicomp.Core.Cad;
 using Unicomp.Core.Geometry;
 
@@ -16,7 +17,7 @@ public enum JointKind { Bolted, Bearing, Slot, Glued, PrintedRivet, Contact }
 
 public enum SupportKind { Fixed, Pinned, Roller, Table }
 
-public enum LoadKind { Force, Torque, Pressure, Mass, Wind, SelfWeight }
+public enum LoadKind { Force, Torque, Pressure, Mass, Wind, SelfWeight, Heat }
 
 public enum LoadDuration { ShortTerm, Sustained }
 
@@ -27,7 +28,14 @@ public readonly record struct Pose(Vector3 Position, float Qx = 0, float Qy = 0,
 public sealed record StockSection(SectionShape Shape, double D = 0, double Wall = 0, double B = 0, double H = 0);
 
 /// <summary>Impresión FDM: dirección de construcción en el marco de la pieza, relleno (%), perímetros y altura de capa (mm).</summary>
-public sealed record PrintSettings(Vector3 BuildDirection, double Infill = 20, int Perimeters = 4, double LayerHeight = 0.2);
+public sealed record PrintSettings(Vector3 BuildDirection, double Infill = 20, int Perimeters = 4, double LayerHeight = 0.2)
+{
+    /// <summary>Ancho del brim (mm; 0 sin brim). En la tanda, una pieza con más brim que las otras ocupa la diferencia por cada lado.</summary>
+    public double Brim { get; init; }
+
+    /// <summary>Separación con las vecinas en la cama (mm entre sus huellas más 1 mm, con los brims de la tanda dentro); null: la de la impresora.</summary>
+    public double? Spacing { get; init; }
+}
 
 /// <summary>
 /// Pieza mecánica (diseno-mecanica.md §2.2). Thickness es una expresión en T («T», «T+0.2»); Section y Length, de un Stock;
@@ -74,7 +82,10 @@ public sealed record MechJoint(string Id, JointKind Kind, IReadOnlyList<string> 
 /// <summary>Apoyo en un punto o cara de una pieza (mm) con su normal.</summary>
 public sealed record MechSupport(string PartId, SupportKind Kind, Vector3 Point = default, Vector3 Normal = default);
 
-/// <summary>Carga en N, N·mm, Pa, kg o m/s según Kind; una Mass cuelga de un cuerpo electrónico (BodyReference) o de una pieza.</summary>
+/// <summary>
+/// Carga en N, N·mm, Pa, kg, m/s o W según Kind; una Mass cuelga de un cuerpo electrónico (BodyReference) o de una pieza. Una Force
+/// empuja en Direction (si es nula, hacia abajo: −y). Heat es una fuente de calor de Value W con su resistencia térmica a ambiente (°C/W).
+/// </summary>
 public sealed record MechLoad(string Id, LoadKind Kind, double Value, LoadDuration Duration = LoadDuration.ShortTerm)
 {
     public string? PartId { get; init; }
@@ -84,11 +95,13 @@ public sealed record MechLoad(string Id, LoadKind Kind, double Value, LoadDurati
     /// <summary>Viento: área expuesta (mm²) y coeficiente de arrastre; la fuerza es ½ρv²·Cd·A con v = Value en m/s (§5.1).</summary>
     public double Area { get; init; }
     public double Cd { get; init; }
+    /// <summary>Heat: resistencia térmica de la fuente al aire (°C/W) (esfuerzos.py §7).</summary>
+    public double ThermalResistance { get; init; }
     public string Name { get; init; } = "";
 }
 
 /// <summary>Modelos del nivel 1 (diseno-mecanica.md §5.1).</summary>
-public enum CheckModel { Cantilever, EdgeCrush, Bearing, Axial, Euler }
+public enum CheckModel { Cantilever, EdgeCrush, Bearing, Axial, Euler, ContinuousBeam, MeshSection, PrintedRivet, PlasticThread, Heat }
 
 /// <summary>
 /// Comprobación de nivel 1: una instancia de un modelo con sus parámetros (expresiones en las variables de la pieza), las cargas que la
@@ -165,6 +178,20 @@ public sealed class MechanicsModel
         return def.Id;
     }
 
+    /// <summary>La impresora de las piezas FDM (cama, caudal): la tanda de 3MF y la estimación de masa y tiempo.</summary>
+    public PrinterSettings Printer { get; set; } = new();
+
+    /// <summary>Mallas de las piezas Imported por su MeshFile («mecanica/P3.stl»): van como archivos del .unicomp, no en el JSON.</summary>
+    [JsonIgnore]
+    public Dictionary<string, PartMesh> Meshes { get; set; } = new(StringComparer.Ordinal);
+
+    /// <summary>La malla de una pieza importada, o null si no es importada o falta su archivo.</summary>
+    public PartMesh? MeshOf(MechPart part)
+    {
+        ArgumentNullException.ThrowIfNull(part);
+        return part.Kind == PartKind.Imported && part.MeshFile is { } f ? Meshes.GetValueOrDefault(f) : null;
+    }
+
     /// <summary>La pieza electrónica <paramref name="reference"/> salió del circuito: se quitan su cuerpo y sus cargas de masa.</summary>
     public void RemoveBody(string reference)
     {
@@ -184,8 +211,8 @@ public sealed class MechanicsModel
     [
         ("mechanics.materials", Materials), ("mechanics.parts", Parts), ("mechanics.bodies", Bodies),
         ("mechanics.joints", Joints), ("mechanics.supports", Supports), ("mechanics.loads", Loads), ("mechanics.checks", Checks),
-        ("mechanics.variables", Variables), ("mechanics.partDefinitions", PartDefinitions), .. SketchLists("mechanics.sketches", Sketches),
-        .. PartLists(PartDefinitions),
+        ("mechanics.variables", Variables), ("mechanics.printer", Printer), ("mechanics.partDefinitions", PartDefinitions),
+        .. SketchLists("mechanics.sketches", Sketches), .. PartLists(PartDefinitions),
     ];
 
     /// <summary>
