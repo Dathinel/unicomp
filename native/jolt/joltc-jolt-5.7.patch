@@ -1,0 +1,68 @@
+diff --git a/src/joltc.cpp b/src/joltc.cpp
+index 6d4f76c..b41c4ed 100644
+--- a/src/joltc.cpp
++++ b/src/joltc.cpp
+@@ -709,6 +709,12 @@ public:
+ 		return handle;
+ 	}
+ 
++	void CreateJobs(const char* name, JPH::ColorArg color, const JPH::JobSystem::JobFunction& callback, JobHandle* outJobs, uint32_t count, uint32_t dependencies = 0) override
++	{
++		for (uint32_t i = 0; i < count; i++)
++			outJobs[i] = CreateJob(name, color, callback, dependencies);
++	}
++
+ 	void FreeJob(Job* job) override
+ 	{
+ 		mJobs.DestructObject(job);
+@@ -1072,7 +1078,6 @@ void JPH_PhysicsSystem_SetPhysicsSettings(JPH_PhysicsSystem* system, JPH_Physics
+ 	joltSettings.mMinVelocityForRestitution = settings->minVelocityForRestitution;
+ 	joltSettings.mTimeBeforeSleep = settings->timeBeforeSleep;
+ 	joltSettings.mPointVelocitySleepThreshold = settings->pointVelocitySleepThreshold;
+-	joltSettings.mDeterministicSimulation = settings->deterministicSimulation;
+ 	joltSettings.mConstraintWarmStart = settings->constraintWarmStart;
+ 	joltSettings.mUseBodyPairContactCache = settings->useBodyPairContactCache;
+ 	joltSettings.mUseManifoldReduction = settings->useManifoldReduction;
+@@ -1104,7 +1109,7 @@ void JPH_PhysicsSystem_GetPhysicsSettings(JPH_PhysicsSystem* system, JPH_Physics
+ 	result->minVelocityForRestitution = joltSettings.mMinVelocityForRestitution;
+ 	result->timeBeforeSleep = joltSettings.mTimeBeforeSleep;
+ 	result->pointVelocitySleepThreshold = joltSettings.mPointVelocitySleepThreshold;
+-	result->deterministicSimulation = joltSettings.mDeterministicSimulation;
++	result->deterministicSimulation = true; // Jolt 5.7: siempre determinista
+ 	result->constraintWarmStart = joltSettings.mConstraintWarmStart;
+ 	result->useBodyPairContactCache = joltSettings.mUseBodyPairContactCache;
+ 	result->useManifoldReduction = joltSettings.mUseManifoldReduction;
+@@ -10181,11 +10186,13 @@ void JPH_EstimateCollisionResponse(const JPH_Body* body1, const JPH_Body* body2,
+ 	JPH_ASSERT(result);
+ 
+ 	JPH::CollisionEstimationResult joltResult;
++	JPH::ContactSettings contactSettings;
++	contactSettings.mCombinedFriction = combinedFriction;
++	contactSettings.mCombinedRestitution = combinedRestitution;
+ 
+ 	JPH::EstimateCollisionResponse(*AsBody(body1), *AsBody(body2),
+ 		*AsContactManifold(manifold), joltResult,
+-		combinedFriction,
+-		combinedRestitution,
++		contactSettings,
+ 		minVelocityForRestitution,
+ 		numIterations);
+ 
+@@ -10195,11 +10202,13 @@ void JPH_EstimateCollisionResponse(const JPH_Body* body1, const JPH_Body* body2,
+ 	FromJolt(joltResult.mAngularVelocity2, &result->angularVelocity2);
+ 
+ 	FromJolt(joltResult.mFrictionPoint, &result->frictionPoint);
+-	FromJolt(joltResult.mTangent1, &result->tangent1);
+-	FromJolt(joltResult.mTangent2, &result->tangent2);
++	// Jolt 5.7 da el impulso de fricción como un vector: se reparte en su dirección (tangent1) y un cero.
++	float frictionLength = joltResult.mFrictionImpulse.Length();
++	FromJolt(frictionLength > 0.0f ? joltResult.mFrictionImpulse / frictionLength : JPH::Vec3::sZero(), &result->tangent1);
++	FromJolt(JPH::Vec3::sZero(), &result->tangent2);
+ 
+-	result->frictionImpulse1 = joltResult.mFrictionImpulse1;
+-	result->frictionImpulse2 = joltResult.mFrictionImpulse2;
++	result->frictionImpulse1 = frictionLength;
++	result->frictionImpulse2 = 0.0f;
+ 	result->angularFrictionImpulse = joltResult.mAngularFrictionImpulse;
+ 
+ 	if (!joltResult.mContactImpulse.empty())
