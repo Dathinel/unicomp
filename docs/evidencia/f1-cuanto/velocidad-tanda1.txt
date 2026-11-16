@@ -1,0 +1,24 @@
+cuanto:1000000 1 MEDIDA cuanto_ns=1000000 virtual_s=3.000 pared_s=14.4606 factor=0.2075 corridas=3000 minstr_s=51.9 ocioso=0.0% espera_micro_s=0.055
+cuanto:1000000 2 MEDIDA cuanto_ns=1000000 virtual_s=3.000 pared_s=13.5757 factor=0.2210 corridas=3000 minstr_s=55.2 ocioso=0.0% espera_micro_s=0.038
+cuanto:1000000 3 MEDIDA cuanto_ns=1000000 virtual_s=3.000 pared_s=12.2581 factor=0.2447 corridas=3000 minstr_s=61.2 ocioso=0.0% espera_micro_s=0.033
+sinparada 1 MEDIDA cuanto_ns=3000000000 virtual_s=3.000 pared_s=13.4150 factor=0.2236 corridas=1 minstr_s=55.9 ocioso=0.0% espera_micro_s=0.000
+sinparada 2 MEDIDA cuanto_ns=3000000000 virtual_s=3.000 pared_s=12.6410 factor=0.2373 corridas=1 minstr_s=59.3 ocioso=0.0% espera_micro_s=0.000
+sinparada 3 MEDIDA cuanto_ns=3000000000 virtual_s=3.000 pared_s=12.7081 factor=0.2361 corridas=1 minstr_s=59.0 ocioso=0.0% espera_micro_s=0.000
+f0 1 MEDIDA virtual_s=3.000 pared_s=9.1978 factor=0.3262 cpu_s=9.1250 cuantos=0
+f0 2 MEDIDA virtual_s=3.000 pared_s=9.1875 factor=0.3265 cpu_s=9.1406 cuantos=0
+f0 3 MEDIDA virtual_s=3.000 pared_s=12.2626 factor=0.2446 cpu_s=12.2031 cuantos=0
+finoref 1 MEDIDA cuanto_ns=1000000 virtual_s=0.500 pared_s=2.6270 factor=0.1903 corridas=500 minstr_s=47.6 ocioso=0.0% espera_micro_s=0.006
+finoref 2 MEDIDA cuanto_ns=1000000 virtual_s=0.500 pared_s=2.4538 factor=0.2038 corridas=500 minstr_s=50.9 ocioso=0.0% espera_micro_s=0.006
+finoref 3 MEDIDA cuanto_ns=1000000 virtual_s=0.500 pared_s=2.3330 factor=0.2143 corridas=500 minstr_s=53.6 ocioso=0.0% espera_micro_s=0.013
+fino:50000 1 MEDIDA cuanto_ns=50000 virtual_s=0.500 pared_s=2.2677 factor=0.2205 corridas=10000 minstr_s=55.1 ocioso=0.0% espera_micro_s=0.065
+fino:50000 2 MEDIDA cuanto_ns=50000 virtual_s=0.500 pared_s=2.5547 factor=0.1957 corridas=10000 minstr_s=48.9 ocioso=0.0% espera_micro_s=0.129
+fino:50000 3 MEDIDA cuanto_ns=50000 virtual_s=0.500 pared_s=2.3857 factor=0.2096 corridas=10000 minstr_s=52.4 ocioso=0.0% espera_micro_s=0.065
+fino:20000 1 MEDIDA cuanto_ns=20000 virtual_s=0.500 pared_s=2.9863 factor=0.1674 corridas=25000 minstr_s=41.9 ocioso=0.0% espera_micro_s=0.159
+fino:20000 2 MEDIDA cuanto_ns=20000 virtual_s=0.500 pared_s=2.6473 factor=0.1889 corridas=25000 minstr_s=47.2 ocioso=0.0% espera_micro_s=0.143
+fino:20000 3 MEDIDA cuanto_ns=20000 virtual_s=0.500 pared_s=2.8959 factor=0.1727 corridas=25000 minstr_s=43.2 ocioso=0.0% espera_micro_s=0.146
+fino:2000 1 MEDIDA cuanto_ns=2000 virtual_s=0.500 pared_s=4.1407 factor=0.1208 corridas=250000 minstr_s=30.2 ocioso=0.0% espera_micro_s=0.074
+fino:2000 2 MEDIDA cuanto_ns=2000 virtual_s=0.500 pared_s=3.6303 factor=0.1377 corridas=250000 minstr_s=34.4 ocioso=0.0% espera_micro_s=0.060
+fino:2000 3 MEDIDA cuanto_ns=2000 virtual_s=0.500 pared_s=3.6222 factor=0.1380 corridas=250000 minstr_s=34.5 ocioso=0.0% espera_micro_s=0.072
+fino:2000:spin 1 MEDIDA cuanto_ns=2000 virtual_s=0.500 pared_s=3.5774 factor=0.1398 corridas=250000 minstr_s=34.9 ocioso=0.0% espera_micro_s=0.043
+fino:2000:spin 2 MEDIDA cuanto_ns=2000 virtual_s=0.500 pared_s=3.5719 factor=0.1400 corridas=250000 minstr_s=35.0 ocioso=0.0% espera_micro_s=0.043
+fino:2000:spin 3 MEDIDA cuanto_ns=2000 virtual_s=0.500 pared_s=3.6151 factor=0.1383 corridas=250000 minstr_s=34.6 ocioso=0.0% espera_micro_s=0.054

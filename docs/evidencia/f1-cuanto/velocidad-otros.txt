@@ -1,0 +1,14 @@
+# perifericos.ino (loop con delay(1000)), ventana de 5 a 8 s; cuanto 1 ms frente a una sola corrida (3 s), alternados
+perifericos q=1000000 virtual_s=3.000 pared_s=0.4439 factor=6.7576 corridas=3000 ocioso=99.0%
+perifericos q=3000000000 virtual_s=3.000 pared_s=0.3742 factor=8.0180 corridas=1 ocioso=99.0%
+perifericos q=1000000 virtual_s=3.000 pared_s=0.4409 factor=6.8041 corridas=3000 ocioso=99.0%
+perifericos q=3000000000 virtual_s=3.000 pared_s=0.3599 factor=8.3355 corridas=1 ocioso=99.0%
+perifericos q=1000000 virtual_s=3.000 pared_s=0.4548 factor=6.5965 corridas=3000 ocioso=99.0%
+perifericos q=3000000000 virtual_s=3.000 pared_s=0.3929 factor=7.6359 corridas=1 ocioso=99.0%
+# la estación sin I2C (NACK en los dos), módulo en una sola corrida frente al anfitrión de F0 con la misma DLL, alternados
+modulo virtual_s=3.000 pared_s=13.3146 factor=0.2253
+f0 virtual_s=3.000 pared_s=11.1310 factor=0.2695
+modulo virtual_s=3.000 pared_s=13.1103 factor=0.2288
+f0 virtual_s=3.000 pared_s=12.6087 factor=0.2379
+modulo virtual_s=3.000 pared_s=11.3883 factor=0.2634
+f0 virtual_s=3.000 pared_s=9.1255 factor=0.3287

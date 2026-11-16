@@ -1,0 +1,269 @@
+diff --git a/accel/tcg/icount-common.c b/accel/tcg/icount-common.c
+index 30bf850..bae5169 100644
+--- a/accel/tcg/icount-common.c
++++ b/accel/tcg/icount-common.c
+@@ -37,6 +37,7 @@
+ #include "hw/core/cpu.h"
+ #include "sysemu/cpu-timers.h"
+ #include "sysemu/cpu-timers-internal.h"
++#include "sysemu/unicomp.h"
+ 
+ /*
+  * ICOUNT: Instruction Counter
+@@ -334,6 +335,23 @@ void icount_start_warp_timer(void)
+     clock = qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL_RT);
+     deadline = qemu_clock_deadline_ns_all(QEMU_CLOCK_VIRTUAL,
+                                           ~QEMU_TIMER_ATTR_EXTERNAL);
++    /*
++     * Unicomp: con sleep=off el salto del reloj no pasa de la parada; si llega justo a ella, despierta la vCPU,
++     * que hace la barrera en su hilo. Con la parada ya alcanzada (la vCPU espera al mundo) no se salta nada.
++     */
++    int64_t stop = qatomic_read(&unicomp_stop_ns);
++    bool to_stop = false;
++    if (!icount_sleep && stop != INT64_MAX) {
++        int64_t left = stop - qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL);
++        if (left <= 0) {
++            qemu_cpu_kick(first_cpu);
++            return;
++        }
++        if (deadline < 0 || left <= deadline) {
++            deadline = left;
++            to_stop = true;
++        }
++    }
+     if (deadline < 0) {
+         if (!icount_sleep) {
+             warn_report_once("icount sleep disabled and no active timers");
+@@ -363,7 +381,11 @@ void icount_start_warp_timer(void)
+                             timers_state.qemu_icount_bias + deadline);
+             seqlock_write_unlock(&timers_state.vm_clock_seqlock,
+                                  &timers_state.vm_clock_lock);
++            unicomp_add_idle(deadline);
+             qemu_clock_notify(QEMU_CLOCK_VIRTUAL);
++            if (to_stop) {
++                qemu_cpu_kick(first_cpu);
++            }
+         } else {
+             /*
+              * We do stop VCPUs and only advance QEMU_CLOCK_VIRTUAL after some
+diff --git a/accel/tcg/tcg-accel-ops-icount.c b/accel/tcg/tcg-accel-ops-icount.c
+index 9e1ae66..2d97de3 100644
+--- a/accel/tcg/tcg-accel-ops-icount.c
++++ b/accel/tcg/tcg-accel-ops-icount.c
+@@ -29,6 +29,7 @@
+ #include "qemu/main-loop.h"
+ #include "qemu/guest-random.h"
+ #include "exec/exec-all.h"
++#include "sysemu/unicomp.h"
+ 
+ #include "tcg-accel-ops.h"
+ #include "tcg-accel-ops-icount.h"
+@@ -60,6 +61,13 @@ static int64_t icount_get_limit(void)
+             deadline = INT32_MAX;
+         }
+ 
++        /* Unicomp: no pasar de la parada del mundo */
++        int64_t stop = qatomic_read(&unicomp_stop_ns);
++        if (stop != INT64_MAX) {
++            deadline = MIN(deadline,
++                           MAX(stop - qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL), 0));
++        }
++
+         return icount_round(deadline);
+     } else {
+         return replay_get_instructions();
+diff --git a/accel/tcg/tcg-accel-ops-rr.c b/accel/tcg/tcg-accel-ops-rr.c
+index 8ebadf8..2c0a243 100644
+--- a/accel/tcg/tcg-accel-ops-rr.c
++++ b/accel/tcg/tcg-accel-ops-rr.c
+@@ -36,6 +36,7 @@
+ #include "tcg-accel-ops.h"
+ #include "tcg-accel-ops-rr.h"
+ #include "tcg-accel-ops-icount.h"
++#include "sysemu/unicomp.h"
+ 
+ /* Kick all RR vCPUs */
+ void rr_kick_vcpu_thread(CPUState *unused)
+@@ -109,7 +110,7 @@ static void rr_wait_io_event(void)
+ {
+     CPUState *cpu;
+ 
+-    while (all_cpu_threads_idle()) {
++    while (all_cpu_threads_idle() && !unicomp_stop_reached()) {
+         rr_stop_kick_timer();
+         qemu_cond_wait_bql(first_cpu->halt_cond);
+     }
+@@ -233,6 +234,18 @@ static void *rr_cpu_thread_fn(void *arg)
+              */
+             icount_handle_deadline();
+ 
++            /*
++             * Unicomp: parada del mundo, en este hilo y sin ninguna CPU ejecutando. La parada sigue puesta
++             * durante stop_wait, para que el salto de sleep=off no adelante el reloj; stop_apply fija la siguiente.
++             */
++            if (unicomp_hooks && unicomp_stop_reached()) {
++                int64_t now = qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL);
++                bql_unlock();
++                unicomp_hooks->stop_wait(now);
++                bql_lock();
++                unicomp_hooks->stop_apply(now);
++            }
++
+             cpu_budget = icount_percpu_budget(cpu_count);
+         }
+ 
+diff --git a/include/sysemu/unicomp.h b/include/sysemu/unicomp.h
+new file mode 100644
+index 0000000..1a04064
+--- /dev/null
++++ b/include/sysemu/unicomp.h
+@@ -0,0 +1,46 @@
++/*
++ * Unicomp: paso cerrado con un mundo externo (parches 0001 y 0002 del fork de Unicomp).
++ *
++ * El módulo unicomp-mcu-esp32 fija una parada en ns del reloj virtual; con icount la vCPU corre como mucho
++ * hasta ella y, al llegar, llama a stop_wait (sin el BQL) y a stop_apply (con el BQL) desde su propio hilo,
++ * sin temporizadores ni el bucle principal.
++ *
++ * SPDX-License-Identifier: GPL-2.0-or-later
++ */
++#ifndef SYSEMU_UNICOMP_H
++#define SYSEMU_UNICOMP_H
++
++typedef struct UnicompHooks {
++    uint32_t size;                                   /* sizeof(UnicompHooks): versión de la tabla */
++    void (*stop_wait)(int64_t now_ns);               /* hilo de la vCPU, SIN el BQL */
++    void (*stop_apply)(int64_t now_ns);              /* hilo de la vCPU, CON el BQL */
++    int  (*adc_convert)(int unit, int channel, int atten, int64_t now_ns);   /* 0002; devuelve 0-4095 */
++    void (*pad_changed)(int gpio, int64_t now_ns);   /* 0002 */
++    void (*ledc_changed)(int channel, int64_t now_ns);                       /* 0002; -1 = un temporizador */
++    void (*reset)(int reason, int64_t now_ns);       /* 0002; 1 encendido, 3 software, 4 perro guardián */
++} UnicompHooks;
++
++/* API para el módulo (la DLL la exporta) */
++void     qemu_unicomp_register(const UnicompHooks *hooks);
++void     qemu_unicomp_set_stop(int64_t ns);
++void     qemu_unicomp_cut(void);                 /* parada en «ahora» y salida del bloque en curso */
++int64_t  qemu_unicomp_now_ns(void);
++int64_t  qemu_unicomp_idle_ns(void);
++uint64_t qemu_unicomp_instructions(void);
++/* 0002 */
++int      qemu_unicomp_pad_state(int gpio, uint32_t regs[4]);
++int      qemu_unicomp_ledc_state(int channel, uint32_t out[4]);
++void     qemu_unicomp_set_strap(uint32_t strap);
++int      qemu_unicomp_uart_can_receive(int uart);
++
++/* Interno de QEMU */
++extern int64_t unicomp_stop_ns;                  /* INT64_MAX = sin parada */
++extern const UnicompHooks *unicomp_hooks;
++bool unicomp_stop_reached(void);
++void unicomp_add_idle(int64_t ns);
++void unicomp_notify_pad(int gpio);
++void unicomp_notify_ledc(int channel);
++void unicomp_notify_reset(int reason);
++int  unicomp_adc_convert(int unit, int channel, int atten, int fallback);
++
++#endif
+diff --git a/system/meson.build b/system/meson.build
+index 4952f4b..497e457 100644
+--- a/system/meson.build
++++ b/system/meson.build
+@@ -37,3 +37,4 @@ system_ss.add(when: 'CONFIG_DEVICE_TREE',
+ if host_os == 'linux'
+   system_ss.add(files('async-teardown.c'))
+ endif
++system_ss.add(files('unicomp.c'))
+diff --git a/system/unicomp.c b/system/unicomp.c
+new file mode 100644
+index 0000000..ab55393
+--- /dev/null
++++ b/system/unicomp.c
+@@ -0,0 +1,88 @@
++/*
++ * Unicomp: parada por presupuesto de icount en el hilo de la vCPU (parche 0001) y avisos de periféricos (0002).
++ *
++ * SPDX-License-Identifier: GPL-2.0-or-later
++ */
++#include "qemu/osdep.h"
++#include "qemu/atomic.h"
++#include "qemu/timer.h"
++#include "hw/core/cpu.h"
++#include "sysemu/cpu-timers.h"
++#include "sysemu/unicomp.h"
++
++int64_t unicomp_stop_ns = INT64_MAX;
++const UnicompHooks *unicomp_hooks;
++static int64_t idle_ns;
++
++void qemu_unicomp_register(const UnicompHooks *hooks)
++{
++    unicomp_hooks = hooks;
++}
++
++void qemu_unicomp_set_stop(int64_t ns)
++{
++    qatomic_set(&unicomp_stop_ns, ns);
++}
++
++void qemu_unicomp_cut(void)
++{
++    qatomic_set(&unicomp_stop_ns, qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL));
++    if (current_cpu) {
++        cpu_exit(current_cpu);
++    }
++}
++
++int64_t qemu_unicomp_now_ns(void)
++{
++    return qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL);
++}
++
++int64_t qemu_unicomp_idle_ns(void)
++{
++    return qatomic_read(&idle_ns);
++}
++
++uint64_t qemu_unicomp_instructions(void)
++{
++    return icount_enabled() ? (uint64_t)icount_get_raw() : 0;
++}
++
++bool unicomp_stop_reached(void)
++{
++    int64_t stop = qatomic_read(&unicomp_stop_ns);
++    return stop != INT64_MAX && qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL) >= stop;
++}
++
++void unicomp_add_idle(int64_t ns)
++{
++    qatomic_set(&idle_ns, qatomic_read(&idle_ns) + ns);
++}
++
++void unicomp_notify_pad(int gpio)
++{
++    if (unicomp_hooks && unicomp_hooks->pad_changed) {
++        unicomp_hooks->pad_changed(gpio, qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL));
++    }
++}
++
++void unicomp_notify_ledc(int channel)
++{
++    if (unicomp_hooks && unicomp_hooks->ledc_changed) {
++        unicomp_hooks->ledc_changed(channel, qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL));
++    }
++}
++
++void unicomp_notify_reset(int reason)
++{
++    if (unicomp_hooks && unicomp_hooks->reset) {
++        unicomp_hooks->reset(reason, qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL));
++    }
++}
++
++int unicomp_adc_convert(int unit, int channel, int atten, int fallback)
++{
++    if (unicomp_hooks && unicomp_hooks->adc_convert) {
++        return unicomp_hooks->adc_convert(unit, channel, atten, qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL));
++    }
++    return fallback;
++}
