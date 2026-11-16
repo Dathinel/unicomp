@@ -30,6 +30,9 @@ internal sealed partial class CodeView : UserControl, IEditorView
         public int Active;
         public CompileReport? Report;
         public string Log = "";
+
+        /// <summary>Problemas del proyecto que no son de un archivo (versiones de <c>sketch.yaml</c> que no coinciden).</summary>
+        public List<CodeDiagnostic> Extra = [];
     }
 
     private static IReadOnlyList<BoardInfo>? _installedBoards;
@@ -170,7 +173,7 @@ internal sealed partial class CodeView : UserControl, IEditorView
         _problems.ItemClick += (_, e) => OpenProblem(e.ClickedItem as FrameworkElement);
         AutomationName(_problems, "Problemas");
         AutomationName(_output, "Salida de la compilación");
-        var bottom = new Grid { Height = 150, BorderBrush = ThemeResources.Brush("StrokeBrush"), BorderThickness = new Thickness(0, 1, 0, 0) };
+        var bottom = new Grid { Height = 190, BorderBrush = ThemeResources.Brush("StrokeBrush"), BorderThickness = new Thickness(0, 1, 0, 0) };
         bottom.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         bottom.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
         bottom.Children.Add(bottomTabs);
@@ -179,6 +182,7 @@ internal sealed partial class CodeView : UserControl, IEditorView
         _output.Visibility = Visibility.Collapsed;
         bottom.Children.Add(_problems);
         bottom.Children.Add(_output);
+        BuildSerial(bottomTabs, bottom);
 
         var status = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Padding = new Thickness(8, 3, 8, 3), Background = ThemeResources.Brush("BarBrush") };
         status.Children.Add(_statusText);
@@ -187,6 +191,7 @@ internal sealed partial class CodeView : UserControl, IEditorView
         status.Children.Add(new TextBlock { Text = "Globales", VerticalAlignment = VerticalAlignment.Center });
         status.Children.Add(_dataBar);
         status.Children.Add(_sizeText);
+        status.Children.Add(_languageText);
         AutomationName(_programBar, "Memoria de programa usada");
         AutomationName(_dataBar, "Memoria de las variables globales usada");
 
@@ -211,17 +216,14 @@ internal sealed partial class CodeView : UserControl, IEditorView
         _editor.FindNextRequested += backward => FindNext(backward);
         _editor.NavigateRequested += location => OpenAt(location.File, location.Start, location.End);
         _editor.EditsRequested += ApplyEditsElsewhere;
+        BuildLanguage();
     }
 
     private static void AutomationName(DependencyObject element, string name) => Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(element, name);
 
     private static void UiRun(Task task) => Rodaje.App.Services.Crashes.UiTask.Run(task);
 
-    private void ShowBottom(bool problems)
-    {
-        _problems.Visibility = problems ? Visibility.Visible : Visibility.Collapsed;
-        _output.Visibility = problems ? Visibility.Collapsed : Visibility.Visible;
-    }
+    private void ShowBottom(bool problems) => ShowBottomPanel(problems ? 0 : 1);
 
     // ---- Micros y proyectos ----
 
@@ -274,6 +276,7 @@ internal sealed partial class CodeView : UserControl, IEditorView
     {
         if (_services is not { } s || ReferenceEquals(_views, s.Session.Views)) return;
         _views = s.Session.Views;
+        StopLanguage();
         _micros.Clear();
         _current = null;
         _signature = null;
@@ -333,7 +336,11 @@ internal sealed partial class CodeView : UserControl, IEditorView
 
         HideEmpty();
         ShowFile(Math.Clamp(state.Active, 0, state.Files.Count - 1));
+        EnsureLanguage(state, MicroBench.Fqbn(micro, s.Session.Views.Catalog.Get(micro.DefinitionId)));
+        foreach (var f in state.Files) f.SetDiagnostics(BoardLint.Source, []);
         ShowReport(state);
+        Lint();
+        RefreshSerial(force: true);
     }
 
     private CodeFile Watch(CodeFile file, MicroState state)
@@ -341,6 +348,7 @@ internal sealed partial class CodeView : UserControl, IEditorView
         file.Document.Changed += _ =>
         {
             RebuildTabs();
+            if (ReferenceEquals(_current, state)) PlanLint();
             // Un programa de dentro del montaje es parte del montaje: el editor lo lleva a su sitio y el montaje queda con cambios.
             if (state.Firmware is { } fw && CodeWorkspace.IsEmbedded(fw)) KeepEmbedded(state, file);
         };
@@ -384,8 +392,8 @@ internal sealed partial class CodeView : UserControl, IEditorView
 
     private async Task LoadBoardsAsync()
     {
-        if (_installedBoards is not null || Bench?.Cli is not { } cli) return;
-        _installedBoards = await new ArduinoCli(cli, Bench.BuildCache).ListBoardsAsync();
+        if (_installedBoards is not null || Bench?.CliTool() is not { } cli) return;
+        _installedBoards = await cli.ListBoardsAsync();
         if (_current is { } c && Micro(c.Reference) is { } m) SyncToolbar(m);
     }
 
@@ -454,6 +462,7 @@ internal sealed partial class CodeView : UserControl, IEditorView
 
         menu.Items.Add(new MenuFlyoutSeparator());
         menu.Items.Add(warnings);
+        AddManagerItems(menu, c);
         menu.Items.Add(new MenuFlyoutSeparator());
         Item("Guardar todo", () => SaveAll(), c.Files.Any(f => f.Document.Modified));
         Item("Quitar el programa del micro", () =>
@@ -576,6 +585,7 @@ internal sealed partial class CodeView : UserControl, IEditorView
         string guard = Path.GetFileNameWithoutExtension(path).ToUpperInvariant() + "_H";
         await File.WriteAllTextAsync(path, Path.GetExtension(path).ToLowerInvariant() is ".h" or ".hpp" ? $"#pragma once\r\n\r\n" : "");
         c.Files.Add(Watch(CodeFile.Load(path), c));
+        OpenInLanguage(c.Files[^1]);
         if (c.Firmware is { } fw && CodeWorkspace.IsEmbedded(fw)) KeepEmbedded(c, c.Files[^1]);
         _ = guard;
         ShowFile(c.Files.Count - 1);
@@ -601,6 +611,7 @@ internal sealed partial class CodeView : UserControl, IEditorView
             try
             {
                 f.Save();
+                SavedInLanguage(f);
                 saved++;
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
@@ -628,6 +639,7 @@ internal sealed partial class CodeView : UserControl, IEditorView
 
             c.Files.Add(Watch(CodeFile.Load(file), c));
             index = c.Files.Count - 1;
+            OpenInLanguage(c.Files[index]);
             if (c.Report is { } r) c.Files[index].SetDiagnostics("arduino-cli", r.Diagnostics);
         }
 
@@ -662,7 +674,7 @@ internal sealed partial class CodeView : UserControl, IEditorView
     public async Task<bool> CompileAsync(bool load)
     {
         if (_services is not { } s || _current is not { } c || Micro(c.Reference) is not { } micro || c.Folder is null || _busy) return false;
-        if (Bench?.Cli is not { } cli)
+        if (Bench?.CliTool(_warnings switch { 1 => "default", 2 => "more", 3 => "all", _ => "none" }) is not { } cliTool)
         {
             s.Shell.Notify(Rodaje.App.Services.NotificationSeverity.Warning, "Falta arduino-cli", "Instala el Arduino IDE 2 (lo trae dentro) o indica dónde está en Preferencias › Micros y física.");
             return false;
@@ -675,7 +687,6 @@ internal sealed partial class CodeView : UserControl, IEditorView
         FirmwareBuild build;
         try
         {
-            var cliTool = new ArduinoCli(cli, Bench.BuildCache) { Warnings = _warnings switch { 1 => "default", 2 => "more", 3 => "all", _ => "none" } };
             build = await cliTool.VerifyAsync(c.Folder, fqbn);
         }
         finally
@@ -685,6 +696,7 @@ internal sealed partial class CodeView : UserControl, IEditorView
 
         c.Report = build.Report;
         c.Log = build.Log;
+        c.Extra = VersionWarnings(c.Folder, fqbn, build.Report);
         ShowReport(c);
         int errors = build.Report?.Diagnostics.Count(d => d.Severity == DiagnosticSeverity.Error) ?? 0;
         if (!build.Ok)
@@ -697,6 +709,8 @@ internal sealed partial class CodeView : UserControl, IEditorView
             return false;
         }
 
+        AcceptLanguageBaseline(c);
+        RefreshProblems();
         s.Shell.Refresh($"{Path.GetFileName(c.Folder)} compilado en {build.Elapsed.TotalSeconds:0.0} s. {build.Report?.Size?.Describe()}");
         if (!load) return true;
         if (!ArduinoCli.Emulable(fqbn))
@@ -721,15 +735,30 @@ internal sealed partial class CodeView : UserControl, IEditorView
     {
         var diagnostics = c.Report?.Diagnostics ?? [];
         foreach (var f in c.Files) f.SetDiagnostics("arduino-cli", diagnostics);
+        _output.Text = c.Log;
+        UpdateSize(c.Report?.Size);
+        RefreshProblems();
+    }
+
+    /// <summary>
+    /// La lista de problemas del micro que se ve: los de todas las fuentes (compilador, clangd al escribir, la tarjeta de la placa y
+    /// las versiones fijadas de <c>sketch.yaml</c>), los de compilar de archivos que no están abiertos y los resultados de buscar.
+    /// </summary>
+    private void RefreshProblems()
+    {
         _problems.Items.Clear();
-        foreach (var d in diagnostics.OrderBy(d => d.Severity).ThenBy(d => d.File, StringComparer.OrdinalIgnoreCase).ThenBy(d => d.Start))
-            _problems.Items.Add(ProblemRow(d.Severity, d.File, d.Start, d.Message + (d.Context is { } ctx ? $"  ({ctx})" : "")));
-        if (diagnostics.Count == 0 && c.Report is { Success: false, Error: { } err })
+        if (_current is not { } c) return;
+        var all = c.Files.SelectMany(f => f.Diagnostics).ToList();
+        // Lo del compilador en archivos que no están abiertos (una biblioteca, el núcleo) también sale.
+        if (c.Report is { } report) all.AddRange(report.Diagnostics.Where(d => !c.Files.Any(f => f.SameFile(d.File))));
+        all.AddRange(c.Extra);
+        foreach (var d in all.Distinct().OrderBy(d => d.Severity).ThenBy(d => d.File, StringComparer.OrdinalIgnoreCase).ThenBy(d => d.Start))
+            _problems.Items.Add(ProblemRow(d.Severity, d.File, d.Start, (d.Source is "arduino-cli" ? "" : $"[{d.Source}] ") + d.Message + (d.Context is { } ctx ? $"  ({ctx})" : "")));
+        if (c.Report is { Success: false, Error: { } err } && !all.Any(d => d.Severity == DiagnosticSeverity.Error))
             _problems.Items.Add(ProblemRow(DiagnosticSeverity.Error, "", default, err));
         foreach (var (file, line, column, text) in _projectResults)
             _problems.Items.Add(ProblemRow(DiagnosticSeverity.Information, file, new TextPosition(line, column), text));
-        _output.Text = c.Log;
-        UpdateSize(c.Report?.Size);
+        _problemsTab.Content = $"Problemas ({all.Count(d => d.Severity <= DiagnosticSeverity.Warning)})";
         RebuildTabs();
         _editor.Invalidate();
     }

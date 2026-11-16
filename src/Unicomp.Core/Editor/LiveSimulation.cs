@@ -163,6 +163,29 @@ public sealed class LiveSimulation(ComponentCatalog catalog) : IDisposable
 
     private volatile CosimSpeed? _speed;
     private volatile IReadOnlyDictionary<(string, int), string> _serial = new Dictionary<(string, int), string>();
+    private volatile IReadOnlyDictionary<(string, int), SerialText> _serialLines = new Dictionary<(string, int), SerialText>();
+    private volatile IReadOnlyDictionary<(string, int), uint> _serialBauds = new Dictionary<(string, int), uint>();
+
+    /// <summary>El texto de la UART con la marca virtual de cada línea (monitor y trazador de F2.7), como quedó tras el último tramo.</summary>
+    public SerialText SerialLines(string reference, int uart = 0) => _serialLines.GetValueOrDefault((reference, uart)) ?? SerialText.Empty;
+
+    /// <summary>La velocidad a la que escribe el micro por esa UART (0 si no se emula): el monitor avisa si no es la suya.</summary>
+    public uint SerialBaud(string reference, int uart = 0) => _serialBauds.GetValueOrDefault((reference, uart));
+
+    /// <summary>
+    /// Los bytes que escribe cada micro por sus UART, al llegar (en el hilo de la simulación): el puente TCP del monitor
+    /// (diseno-micros-fisica.md §3.5). Referencia, UART y bytes.
+    /// </summary>
+    public event UartBytes? UartOutput;
+
+    /// <summary>Manda bytes tal cual a la UART del micro (el puente TCP y el envío en hexadecimal del monitor).</summary>
+    public bool SendSerial(string reference, byte[] bytes, int uart = 0)
+    {
+        ArgumentNullException.ThrowIfNull(bytes);
+        if (!_emulated.Contains(reference)) return false;
+        _toMicro.Enqueue((reference, uart, bytes));
+        return true;
+    }
     private volatile IReadOnlySet<string> _emulated = new HashSet<string>();
     private long _serialVersion, _cosimSerialSeen = -1;
     private readonly System.Collections.Concurrent.ConcurrentQueue<(string Reference, int Uart, byte[] Bytes)> _toMicro = new();
@@ -175,10 +198,20 @@ public sealed class LiveSimulation(ComponentCatalog catalog) : IDisposable
         if (version == _cosimSerialSeen) return;
         _cosimSerialSeen = version;
         var serial = new Dictionary<(string, int), string>();
+        var lines = new Dictionary<(string, int), SerialText>();
+        var bauds = new Dictionary<(string, int), uint>();
         foreach (var (engine, _, _) in cosim.Micros)
             for (int u = 0; u < 3; u++)
-                if (cosim.Serial(engine.Reference, u) is { Length: > 0 } text) serial[(engine.Reference, u)] = text;
+            {
+                bauds[(engine.Reference, u)] = cosim.SerialBaud(engine.Reference, u);
+                if (cosim.SerialLines(engine.Reference, u) is not { Text.Length: > 0 } text) continue;
+                serial[(engine.Reference, u)] = text.Text;
+                lines[(engine.Reference, u)] = text;
+            }
+
         _serial = serial;
+        _serialLines = lines;
+        _serialBauds = bauds;
         Interlocked.Increment(ref _serialVersion);
     }
 
@@ -626,6 +659,7 @@ public sealed class LiveSimulation(ComponentCatalog catalog) : IDisposable
     {
         _world = new CosimWorldAdapter((ulong)Math.Round(Step * 1e9));
         _cosim = new CosimCoordinator(_world);
+        _cosim.UartOutput += (reference, uart, bytes) => UartOutput?.Invoke(reference, uart, bytes);
         // El ESP32 lee sus pines de arranque (G0, G2, G4, G5, G12, G15) con la alimentación ya puesta: un paso del MNA antes de abrirlo.
         sim.Simulator.Step(_world.StepNs * 1e-9);
         _world.NowNs = _world.StepNs;

@@ -251,6 +251,14 @@ internal sealed partial class InspectorView : UserControl, IEditorView
         ValueSection.Visibility = ValueBox.Visibility == Visibility.Visible || _models.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
         ShowText(NotesBox, InspectorFields.Common(pieces.Select(p => p.Instance.Notes)));
         Show(FineRotateButton, false);
+        var card = single ? pieces[0].Definition.Electrical.Mcu : null;
+        Show(CardSection, card is not null);
+        if (card is not null)
+        {
+            CardText.Text = Logic.BoardCardText.Describe(card);
+            CardMissingText.Text = Logic.BoardCardText.NotEmulated(card);
+        }
+
         if (!single)
         {
             return;

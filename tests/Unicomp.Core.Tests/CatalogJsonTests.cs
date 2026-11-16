@@ -266,6 +266,37 @@ public class CatalogJsonTests
         Assert.Equal((PinRole.PowerOut, null, 9.0), (Catalog.Get("Bateria_9V_clip").Pin("VCC").Role, Catalog.Get("Bateria_9V_clip").Pin("VCC").MaxVoltage, Catalog.Get("Bateria_9V_clip").Pin("VCC").NominalVoltage));
     }
 
+    /// <summary>
+    /// F2.9: las tres placas ESP32 traen su tarjeta (§2.7) del exportador, cada una con su FQBN, solo con pines que la placa saca
+    /// y con los nombres de su variante de Arduino; G34 es solo de entrada, ADC2 choca con el Wi-Fi y G12 es de arranque.
+    /// </summary>
+    [Theory]
+    [InlineData("ESP32_DevKit_30P", "esp32:esp32:esp32doit-devkit-v1", 25, "G2")]
+    [InlineData("ESP32_DevKit_38P", "esp32:esp32:esp32", 32, null)]
+    [InlineData("NodeMCU_32S", "esp32:esp32:nodemcu-32s", 32, "G2")]
+    public void Las_tres_placas_traen_su_tarjeta(string id, string fqbn, int pins, string? led)
+    {
+        var board = Catalog.Get(id);
+        var card = board.Electrical.Mcu;
+        Assert.NotNull(card);
+        Assert.Equal((fqbn, "qemu-esp32", 2, 240.0, 4.0, 520.0), (card.Engine!.Fqbn, card.Engine.Kind, card.Cores, card.ClockMHz, card.FlashMB, card.SramKB));
+        Assert.Equal(pins, card.Pins.Count);
+        Assert.Equal(led, card.BuiltinLed);
+        // Ni un pin de la tarjeta que la placa no tenga.
+        Assert.All(card.Pins.Keys, p => Assert.Contains(board.Pins, bp => bp.Name == p));
+        Assert.All(card.Adc!.Units.SelectMany(u => u.Pins), p => Assert.Contains(board.Pins, bp => bp.Name == p));
+        Assert.True(card.Pins["G34"].InputOnly);
+        Assert.Equal("ADC1", card.AdcUnit(34)!.Id);
+        Assert.Equal(("ADC2", "wifi"), (card.AdcUnit(4)!.Id, card.AdcUnit(4)!.Conflict));
+        Assert.Equal("flash-voltage", card.Pins["G12"].Strap);
+        Assert.Equal("G32–G39", card.FreeAdcPins());
+        Assert.Equal((16, 20, 80e6), (card.Pwm!.Channels, card.Pwm.MaxBits, card.Pwm.ClockHz));
+        Assert.Equal([0.95, 1.25, 1.75, 2.45], card.Adc.Atten.Select(a => a.Max));
+        var names = card.ArduinoNames();
+        Assert.Equal((34, 36, 21, 22), (names["A6"], names["A0"], names["SDA"], names["SCL"]));
+        Assert.Contains("dac", card.NotEmulated);
+    }
+
     /// <summary>Los dos bornes −V de la fuente son el mismo conductor: una carga entre +V2 y −V1 ve los 12 V.</summary>
     [Fact]
     public void La_fuente_de_12_V_alimenta_entre_bornes_distintos()

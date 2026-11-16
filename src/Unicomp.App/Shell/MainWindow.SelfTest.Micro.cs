@@ -127,9 +127,73 @@ internal sealed partial class MainWindow
         if (problems.Count > 0) throw new InvalidDataException($"Autoprueba: el firmware de la estación en el micro emulado: {string.Join("; ", problems)}.\n{serial}");
 
         session.Live.Pause();
+        string serialPanels = await SelfTestSerialPanelsAsync(dist, session, micro, Log);
         var es = Unicomp.Core.Mechanics.SpanishNumbers.Culture;
         string compiled = build.Cached ? "imagen en caché" : string.Create(es, $"compilado en {build.Elapsed.TotalSeconds:0.0} s");
-        return string.Create(es, $"micro: estación por su guía con estacion_meteo.ino en {micro}, {compiled}, corriendo a los {toRunning.TotalSeconds:0.0} s del clic; 10 s simulados en {seconds:0.0} s (×{10 / seconds:0.00}); {frames.Frames.Count} tramas, I2C 0x38 0x77; T {t:0.00} °C (MNA {mna:0.00}), 3V3 {v33:0} mV, viento {kmh:0.0} km/h ({stimulusKmh:0.0} de estímulo), AHT20 25 °C 50 %, BMP280 1013,25 hPa; «cal?» contestado; {tcpFrames.Frames.Count} tramas por 127.0.0.1:{port}; captura autoprueba-micro.png\n");
+        return string.Create(es, $"micro: estación por su guía con estacion_meteo.ino en {micro}, {compiled}, corriendo a los {toRunning.TotalSeconds:0.0} s del clic; 10 s simulados en {seconds:0.0} s (×{10 / seconds:0.00}); {frames.Frames.Count} tramas, I2C 0x38 0x77; T {t:0.00} °C (MNA {mna:0.00}), 3V3 {v33:0} mV, viento {kmh:0.0} km/h ({stimulusKmh:0.0} de estímulo), AHT20 25 °C 50 %, BMP280 1013,25 hPa; «cal?» contestado; {tcpFrames.Frames.Count} tramas por 127.0.0.1:{port}; captura autoprueba-micro.png\n{serialPanels}");
+    }
+
+    /// <summary>
+    /// F2.7: el monitor y el trazador de la pestaña Código con la estación corriendo: el trazador dibuja sus tramas (el CSV con
+    /// encabezado, la x de <c>t_ms</c>), el monitor enseña la última línea con su marca virtual y la UART0 llega por su puerto TCP.
+    /// </summary>
+    private async Task<string> SelfTestSerialPanelsAsync(string dist, EditorSession session, string micro, Action<string> log)
+    {
+        SyncSerialBridge();
+        int uartPort = _serialBridge?.PortOf(micro) ?? throw new InvalidDataException("Autoprueba: la UART0 del micro no tiene puerto TCP.");
+        using var uart = new TcpClient();
+        await uart.ConnectAsync("127.0.0.1", uartPort);
+        var received = new StringBuilder();
+        var stream = uart.GetStream();
+        var reading = Task.Run(async () =>
+        {
+            var buffer = new byte[4096];
+            int n;
+            try
+            {
+                while ((n = await stream.ReadAsync(buffer)) > 0) lock (received) received.Append(Encoding.UTF8.GetString(buffer, 0, n));
+            }
+            catch (IOException)
+            {
+            }
+        });
+        // Que el puente vea al cliente antes de que el micro escriba.
+        for (int i = 0; i < 50 && _serialBridge.ClientsOf(micro) == 0; i++) await Task.Delay(20);
+        var snap = session.Live.Advance(3);
+        log($"UART por TCP {uartPort}: {snap.Time:0.0} s simulados");
+        await Task.Delay(500);
+        string viaTcp;
+        lock (received) viaTcp = received.ToString();
+        // El cliente entra con la estación ya arrancada: sin el encabezado CSV, que se toma del monitor; la primera línea, a medias, fuera.
+        string header = session.Live.Serial(micro).Split('\n').Select(l => l.TrimEnd('\r')).FirstOrDefault(l => l.StartsWith("t_ms", StringComparison.Ordinal)) ?? "";
+        int firstBreak = viaTcp.IndexOf('\n', StringComparison.Ordinal);
+        var tcpFrames = SerialFrames.Parse(header + "\n" + (firstBreak >= 0 ? viaTcp[(firstBreak + 1)..] : ""));
+
+        Invoke("view.code");
+        await Task.Delay(400);
+        var code = Canvas.Code;
+        code.Select(micro);
+        code.ShowSerial(plotter: false);
+        code.RefreshSerial(force: true);
+        string lastLine = session.Live.Serial(micro).TrimEnd().Split('\n')[^1].TrimEnd('\r');
+        bool monitorOk = code.MonitorText.Contains(lastLine, StringComparison.Ordinal);
+        code.ShowSerial(plotter: true);
+        await Task.Delay(300);
+        code.RefreshSerial(force: true);
+        await Task.Delay(300);
+        var plot = code.CurrentPlot;
+        var t = plot?.Series.FirstOrDefault(s => s.Name == "T_C");
+        var problems = new List<string>();
+        if (tcpFrames.Frames.Count < 2) problems.Add($"por el puerto de la UART (127.0.0.1:{uartPort}) llegaron {tcpFrames.Frames.Count} tramas");
+        if (!monitorOk) problems.Add("el monitor de la pestaña Código no enseña la última línea");
+        if (plot is null || !plot.TimeFromData || t is null || t.Points.Count < 8) problems.Add($"el trazador no tiene la serie T_C con 8 puntos o más (series: {string.Join(", ", plot?.Series.Select(s => $"{s.Name}×{s.Points.Count}") ?? [])})");
+        if (code.PlottedLines < 1) problems.Add("el trazador no dibujó ninguna línea");
+        if (problems.Count > 0) throw new InvalidDataException($"Autoprueba: monitor y trazador serie: {string.Join("; ", problems)}.");
+        byte[] pixels = CaptureWindow(out int w, out int h);
+        File.WriteAllBytes(Path.Combine(dist, "autoprueba-trazador.png"), await PngImage.EncodeAsync(pixels, w, h));
+        uart.Close();
+        var es = Unicomp.Core.Mechanics.SpanishNumbers.Culture;
+        return string.Create(es, $"serie: trazador con {plot!.Series.Count} series de la estación ({plot.Series.Count(s => s.Visible)} visibles, T_C con {t!.Points.Count} puntos, x de t_ms), monitor con la última línea, {tcpFrames.Frames.Count} tramas por la UART en 127.0.0.1:{uartPort}; captura autoprueba-trazador.png\n");
     }
 
     private static double MicroVolts(SimulationSnapshot snap, string micro, string pin) =>

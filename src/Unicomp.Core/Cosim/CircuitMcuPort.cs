@@ -122,6 +122,8 @@ public sealed class CircuitMcuPort : IMcuPort
         _pins.SetState(i, state);
         if ((state.PullUp || state.PullDown) && CosimLayout.IsInputOnly(g))
             Warn($"G34–G39 no tienen pull-up ni pull-down internos: el de G{g} de {_reference} no hace nada");
+        if (state.Mode is PinMode.GpioOutput or PinMode.PeripheralOutput && CosimLayout.IsInputOnly(g))
+            Warn($"G{g} de {_reference} es solo de entrada (G34–G39): el programa la pone como salida y en la placa real no saca nada");
         // En salida el micro lee su propio nivel; el mundo solo dice algo si el pin real no lo sigue.
         if (state.Mode is PinMode.GpioOutput or PinMode.PeripheralOutput) _sent[g] = state.Level;
         if (state.InputEnabled && !before.InputEnabled) _pendingEnable[g] = worldNs;

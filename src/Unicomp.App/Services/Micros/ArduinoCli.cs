@@ -33,30 +33,19 @@ public sealed partial class ArduinoCli(string executable, string cacheFolder)
     /// El <c>arduino-cli.exe</c>: el de Preferencias (el exe o su carpeta), el del Arduino IDE instalado para todos o para el usuario,
     /// o el del PATH. Null si no hay ninguno.
     /// </summary>
-    public static string? Find(string? preferred = null, string? programFiles = null, string? localAppData = null, string? path = null)
-    {
-        const string exe = "arduino-cli.exe";
-        string ide = Path.Combine("Arduino IDE", "resources", "app", "lib", "backend", "resources", exe);
-        programFiles ??= Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
-        localAppData ??= Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-        path ??= Environment.GetEnvironmentVariable("PATH") ?? "";
-        var candidates = new List<string>();
-        if (!string.IsNullOrWhiteSpace(preferred))
-        {
-            string p = preferred.Trim().Trim('"');
-            candidates.Add(Directory.Exists(p) ? Path.Combine(p, exe) : p);
-        }
-        candidates.Add(Path.Combine(programFiles, ide));
-        candidates.Add(Path.Combine(localAppData, "Programs", ide));
-        candidates.AddRange(path.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Select(d => Path.Combine(d.Trim('"'), exe)));
-        return candidates.FirstOrDefault(File.Exists);
-    }
+    public static string? Find(string? preferred = null, string? programFiles = null, string? localAppData = null, string? path = null) =>
+        ArduinoToolchain.Detect(preferred, programFiles, localAppData, path,
+            packageFolders: programFiles is null && localAppData is null && path is null ? null : [])?.Cli;
 
-    /// <summary>La placa de Arduino de cada ESP32 del catálogo (el NodeMCU-32S tiene la suya; los DevKit son el ESP32 genérico).</summary>
+    /// <summary>El archivo de configuración que se pasa a cada orden (<c>--config-file</c>): el del Arduino IDE o el del paquete.</summary>
+    public string? ConfigFile { get; init; }
+
+    /// <summary>La placa de Arduino de cada ESP32 del catálogo: la de su tarjeta (§2.7) o, sin ella, la NodeMCU-32S o el ESP32 genérico.</summary>
     public static string Fqbn(ComponentDefinition board, string? chosen = null)
     {
         ArgumentNullException.ThrowIfNull(board);
         if (!string.IsNullOrWhiteSpace(chosen)) return chosen.Trim();
+        if (board.Electrical.Mcu?.Engine?.Fqbn is { Length: > 0 } card) return card;
         return board.Id == "NodeMCU_32S" ? "esp32:esp32:nodemcu-32s" : "esp32:esp32:esp32";
     }
 
@@ -185,9 +174,14 @@ public sealed partial class ArduinoCli(string executable, string cacheFolder)
     }
 
     /// <summary><c>arduino-cli compile --format json</c> y su informe; el log es la salida del compilador tal cual.</summary>
-    public async Task<(CompileReport Report, string Log)> CompileAsync(string folder, string fqbn, CancellationToken cancellationToken = default)
+    public Task<(CompileReport Report, string Log)> CompileAsync(string folder, string fqbn, CancellationToken cancellationToken = default) =>
+        CompileAsync(folder, fqbn, false, cancellationToken);
+
+    /// <summary>Con <paramref name="dumpProfile"/>, el informe trae el perfil de <c>sketch.yaml</c> de lo usado (F2.5).</summary>
+    public async Task<(CompileReport Report, string Log)> CompileAsync(string folder, string fqbn, bool dumpProfile, CancellationToken cancellationToken = default)
     {
-        var (json, errors, exit) = await RunAsync(["compile", "--fqbn", fqbn, "--format", "json", "--warnings", Warnings, folder], cancellationToken).ConfigureAwait(false);
+        string[] args = ["compile", "--fqbn", fqbn, "--format", "json", "--warnings", Warnings, .. dumpProfile ? new[] { "--dump-profile" } : [], folder];
+        var (json, errors, exit) = await RunAsync(args, cancellationToken).ConfigureAwait(false);
         if (exit is null) return (new CompileReport(false, null, [], null, "", "", $"arduino-cli no terminó en {Timeout.TotalMinutes:0} min"), "");
         var report = CompileReport.Parse(json);
         string log = (report.CompilerOut + report.CompilerErr + errors).Trim();
@@ -231,6 +225,12 @@ public sealed partial class ArduinoCli(string executable, string cacheFolder)
             StandardOutputEncoding = Encoding.UTF8,
             StandardErrorEncoding = Encoding.UTF8,
         };
+        if (ConfigFile is not null)
+        {
+            start.ArgumentList.Add("--config-file");
+            start.ArgumentList.Add(ConfigFile);
+        }
+
         foreach (string a in arguments) start.ArgumentList.Add(a);
         using var process = Process.Start(start) ?? throw new InvalidOperationException("No se pudo lanzar arduino-cli.");
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);

@@ -39,6 +39,15 @@ public sealed record SketchSize(long Program, long ProgramMax, long Data, long D
 /// </summary>
 public sealed record CompileReport(bool Success, string? BuildPath, IReadOnlyList<CodeDiagnostic> Diagnostics, SketchSize? Size, string CompilerOut, string CompilerErr, string? Error)
 {
+    /// <summary>Las bibliotecas que usó la compilación, con su versión y de dónde salieron (F2.5, para <c>sketch.yaml</c>).</summary>
+    public IReadOnlyList<PackageVersion> Libraries { get; init; } = [];
+
+    /// <summary>La plataforma con que se compiló (<c>esp32:esp32</c> 3.3.12) y la URL de su índice.</summary>
+    public PackageVersion? Platform { get; init; }
+
+    /// <summary>El perfil de <c>sketch.yaml</c> que escribió <c>--dump-profile</c>, si se pidió.</summary>
+    public string? Profile { get; init; }
+
     public static CompileReport Parse(string json)
     {
         if (string.IsNullOrWhiteSpace(json)) return Failed("arduino-cli no devolvió nada");
@@ -85,7 +94,18 @@ public sealed record CompileReport(bool Success, string? BuildPath, IReadOnlyLis
             string compilerErr = Text(root, "compiler_err") ?? "";
             string? error = Text(root, "error") is { Length: > 0 } e ? e : null;
             if (!ok && error is null) error = diagnostics.FirstOrDefault(d => d.Severity == DiagnosticSeverity.Error)?.Message ?? FirstErrorLine(compilerErr);
-            return new CompileReport(ok, buildPath, diagnostics, size, Text(root, "compiler_out") ?? "", compilerErr, error);
+            var libraries = new List<PackageVersion>();
+            if (result.ValueKind == JsonValueKind.Object && result.TryGetProperty("used_libraries", out var used) && used.ValueKind == JsonValueKind.Array)
+                foreach (var l in used.EnumerateArray())
+                    if (Text(l, "name") is { Length: > 0 } n) libraries.Add(new PackageVersion(n, Text(l, "version") ?? "", Text(l, "location"), Text(l, "install_dir")));
+            PackageVersion? platform = result.ValueKind == JsonValueKind.Object && result.TryGetProperty("build_platform", out var bp) && Text(bp, "id") is { Length: > 0 } pid
+                ? new PackageVersion(pid, Text(bp, "version") ?? "", null, Text(bp, "install_dir"), Text(bp, "package_url")) : null;
+            return new CompileReport(ok, buildPath, diagnostics, size, Text(root, "compiler_out") ?? "", compilerErr, error)
+            {
+                Libraries = libraries,
+                Platform = platform,
+                Profile = Text(root, "profile_out") is { Length: > 0 } prof ? prof : null,
+            };
         }
         catch (JsonException)
         {

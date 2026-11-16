@@ -165,6 +165,8 @@ internal sealed partial class MainWindow : Window, IShellHost, IDisposable
         _services?.Session.Live.Dispose();
         // Tras soltar la simulación: los micros salen solos (guardan su NVS y borran su eFuse) antes de que el Job Object los mate.
         _micros?.Dispose();
+        _serialBridge?.Dispose();
+        Canvas.Code.ShutdownLanguage();
         Canvas.Assembly.StopRendering();
     }
 
@@ -314,6 +316,8 @@ internal sealed partial class MainWindow : Window, IShellHost, IDisposable
     {
         Canvas.Schematic.RedrawLive();
         Bench.Refresh();
+        SyncSerialBridge();
+        if (Canvas.View == CanvasView.Code) Canvas.Code.RefreshSerial();
         Inspector.RefreshLive();
         Guide.RefreshLive();
         UpdateSimulationText();

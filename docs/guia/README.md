@@ -65,3 +65,4 @@ Ayuda › **Recorrido inicial** repite el tour de seis pasos y **Volver a mostra
 
 - [La pestaña Código](codigo.md): proyectos por micro, editor, compilación con Arduino, memoria y atajos.
 - [La pestaña Mecánica](mecanica.md): piezas, materiales, esfuerzos, lista de materiales, cambio en cadena y fabricación.
+- [Tarjetas de las placas ESP32](tarjetas-placas.md): periféricos, nombres de Arduino y tabla de pines por placa.

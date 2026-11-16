@@ -44,7 +44,14 @@ public sealed class MicroBench(ModuleMcuHost host, Func<string?> cliPreference, 
         return micros.Count > 0 ? micros[0].Reference : null;
     }
 
-    public string? Cli => ArduinoCli.Find(cliPreference());
+    public string? Cli => Toolchain?.Cli;
+
+    /// <summary>La cadena de Arduino detectada (F2.6): Preferencias, el Arduino IDE 2, el paquete de Unicomp o el PATH.</summary>
+    public ArduinoToolchain? Toolchain => ArduinoToolchain.Detect(cliPreference());
+
+    /// <summary>Un arduino-cli con la configuración de la cadena (la del IDE si es el del IDE), o null si no hay.</summary>
+    public ArduinoCli? CliTool(string warnings = "none") =>
+        Toolchain is { } t ? new ArduinoCli(t.Cli, BuildCache) { ConfigFile = t.ConfigFile, Warnings = warnings } : null;
 
     /// <summary>
     /// La carpeta de verdad del programa de un micro: la del disco si está enlazado, o la de trabajo donde la App saca el sketch de
@@ -88,7 +95,7 @@ public sealed class MicroBench(ModuleMcuHost host, Func<string?> cliPreference, 
         if (!ArduinoCli.Emulable(fqbn))
             return Done(new FirmwareBuild(false, null, $"{micro.Reference} se compila para «{fqbn}» y el micro emulado es un ESP32 clásico: elige su placa en la pestaña Código", "", TimeSpan.Zero, false));
         // Una imagen ya compilada de ese sketch tal como está vale sin arduino-cli.
-        var builder = new ArduinoCli(Cli ?? "", BuildCache);
+        var builder = CliTool() ?? new ArduinoCli("", BuildCache);
         if (builder.Executable.Length == 0 && Directory.Exists(sketch) && builder.Cached(sketch, fqbn) is null)
             return Done(new FirmwareBuild(false, null, "No encuentro arduino-cli: instala el Arduino IDE 2 (lo trae dentro) o indica dónde está en Preferencias › Micros y física", "", TimeSpan.Zero, false));
         Busy = true;

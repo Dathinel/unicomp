@@ -51,6 +51,8 @@ public sealed record ElectricalSpec(ElectricalModel Model, double Value = 0, dou
     public IReadOnlyDictionary<string, double>? Params { get; init; }
     /// <summary>La pieza mide una magnitud física que se cambia simulando (temperatura, luz, viento); null = no es un sensor.</summary>
     public SensorSpec? Sensor { get; init; }
+    /// <summary>La tarjeta de la placa (§2.7, F2.9) si la pieza es una placa con micro; null en el resto.</summary>
+    public McuCard? Mcu { get; init; }
 
     public double Param(string name, double fallback) => Params is not null && Params.TryGetValue(name, out double v) ? v : fallback;
 }
