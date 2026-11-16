@@ -89,7 +89,7 @@ public sealed class FemSolution
 /// <summary>
 /// Un cálculo lineal elástico por elementos finitos (§5.2, rondas M4.2 y M4.3): tetraedros lineales de deformación constante,
 /// K_e = V·Bᵀ·D·B con D isótropo (E, ν). Como todos los vóxeles son iguales, la rigidez de un vóxel (24 × 24, la suma de sus 6
-/// tetraedros) se calcula una vez y se ensambla en cada uno. Los apoyos quitan direcciones de un nodo (todas: empotrado; la normal:
+/// tetraedros) se calcula una vez y se ensambla en cada uno por su fracción llena. Los apoyos quitan direcciones de un nodo (todas: empotrado; la normal:
 /// apoyo deslizante) y se imponen proyectando el gradiente conjugado, que así no toca la matriz; un desplazamiento impuesto distinto de
 /// cero (prueba de la parcela) pasa al lado derecho. Precondicionador de Jacobi por bloques de 3 × 3 (el de cada nodo); tolerancia
 /// ‖r‖/‖f‖ &lt; 1e-8 y como mucho 5000 iteraciones.
@@ -165,7 +165,10 @@ public sealed class FemProblem
         double share = density * 1e-9 * Mesh.H * Mesh.H * Mesh.H / 6 / 4;
         foreach (var tet in TetMesh.Kuhn)
             for (int v = 0; v < Mesh.Voxels.Length; v++)
-                foreach (int c in tet) AddForce(Mesh.VoxelNodes[8 * v + c], share * gx, share * gy, share * gz);
+            {
+                double s = share * Mesh.Fractions[v];
+                foreach (int c in tet) AddForce(Mesh.VoxelNodes[8 * v + c], s * gx, s * gy, s * gz);
+            }
     }
 
     /// <summary>
@@ -396,8 +399,9 @@ public sealed class FemProblem
                 for (int b = 0; b < 8; b++)
                 {
                     if ((a & b) != a) continue;
+                    double f = Mesh.Fractions[v];
                     for (int r = 0; r < 3; r++)
-                        for (int c = 0; c < 3; c++) block[3 * r + c] = kv[3 * a + r, 3 * b + c];
+                        for (int c = 0; c < 3; c++) block[3 * r + c] = f * kv[3 * a + r, 3 * b + c];
                     int row = vn[8 * v + a], col = vn[8 * v + b];
                     int at = k.Find(row, col);
                     var target = k.Values.AsSpan(9 * at, 9);

@@ -12,7 +12,7 @@ public sealed class TetMesh
     /// <summary>Esquinas del vóxel: bit 0 = +x, bit 1 = +y, bit 2 = +z.</summary>
     public static readonly int[][] Kuhn = BuildKuhn();
 
-    internal TetMesh(double h, double ox, double oy, double oz, int nx, int ny, int nz, int[] voxels, int[] voxelNodes, double[] nodes)
+    internal TetMesh(double h, double ox, double oy, double oz, int nx, int ny, int nz, int[] voxels, int[] voxelNodes, double[] nodes, double[] fractions)
     {
         H = h;
         Origin = (ox, oy, oz);
@@ -20,6 +20,7 @@ public sealed class TetMesh
         Voxels = voxels;
         VoxelNodes = voxelNodes;
         Nodes = nodes;
+        Fractions = fractions;
         _voxelOf = new int[nx * ny * nz];
         Array.Fill(_voxelOf, -1);
         for (int v = 0; v < voxels.Length; v++) _voxelOf[voxels[v]] = v;
@@ -46,7 +47,10 @@ public sealed class TetMesh
 
     public int NodeCount => Nodes.Length / 3;
     public int TetCount => 6 * Voxels.Length;
-    public double Volume => Voxels.Length * H * H * H;
+    /// <summary>Fracción llena de cada vóxel (1 en una caja): su rigidez y su masa van por ella.</summary>
+    public double[] Fractions { get; }
+
+    public double Volume => Fractions.Sum() * H * H * H;
 
     /// <summary>Triángulos de la frontera (3 nodos cada uno, normal hacia fuera): las caras de vóxel que dan a un vóxel vacío, partidas como sus tetraedros.</summary>
     public int[] Boundary { get; }
