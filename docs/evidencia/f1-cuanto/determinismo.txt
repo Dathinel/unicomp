@@ -1,0 +1,4 @@
+corridas 10000 (cortes 0), max(reached-target) 3 ns, instr 2494768754, paradas internas 10, llamadas 344 (I2C 145 inicios, 33 lecturas), ADC 2304, desconocidos 0, UART0 1455 B, baud0 115942, rx perdidos 0, ocioso 0.021 s virtuales, PIN_STATE 48, PWM 0, NOTICE 0, tcp 0 B
+M2W SHA-256 21e5d5f9a6768eca2c7ecb39a39a9e3008f891b349ad47b9e580d15bfe4a8e6f
+corridas 10000 (cortes 0), max(reached-target) 3 ns, instr 2494768754, paradas internas 10, llamadas 344 (I2C 145 inicios, 33 lecturas), ADC 2304, desconocidos 0, UART0 1455 B, baud0 115942, rx perdidos 0, ocioso 0.021 s virtuales, PIN_STATE 48, PWM 0, NOTICE 0, tcp 0 B
+M2W SHA-256 21e5d5f9a6768eca2c7ecb39a39a9e3008f891b349ad47b9e580d15bfe4a8e6f

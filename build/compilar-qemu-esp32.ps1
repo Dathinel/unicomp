@@ -1,5 +1,7 @@
-# Compila libqemu-xtensa.dll y qemu-system-xtensa.exe del fork de lcgamboa (rama picsimlab-esp32, commit fijado)
-# con MSYS2 UCRT64, y el anfitrión mínimo de tools\qemu-anfitrion. Todo queda fuera de git, en .entorno\ del árbol principal.
+﻿# Compila libqemu-xtensa.dll y qemu-system-xtensa.exe del fork de lcgamboa (rama picsimlab-esp32, commit fijado) con
+# los parches de native\qemu-esp32\parches, con MSYS2 UCRT64; después el módulo unicomp-mcu-esp32 (native\unicomp-mcu-esp32)
+# y, de tools\qemu-anfitrion, el anfitrión mínimo y el mundo de prueba. Todo queda fuera de git, en .entorno\ del árbol
+# principal; el módulo listo para usar, en .entorno\qemu-esp32\modulo.
 #   build\compilar-qemu-esp32.ps1              # sin depuración (-O2): la que vale para medir velocidad
 #   build\compilar-qemu-esp32.ps1 -Depuracion  # como build_libqemu-esp32.sh del fork: --enable-debug --enable-debug-info
 # Salida: .entorno\qemu-esp32\bin-rel (o bin-dbg). QEMU es GPL-2.0: estos binarios van siempre en un proceso aparte,
@@ -31,6 +33,7 @@ Msys ('pacman -S --noconfirm --needed git make diffutils sed perl python bison f
 
 $variante = if ($Depuracion) { 'dbg' } else { 'rel' }
 $sh = & "$msys\usr\bin\cygpath.exe" -u (Join-Path $PSScriptRoot 'compilar-qemu-esp32.sh')
-$anf = & "$msys\usr\bin\cygpath.exe" -u (Join-Path $repo 'tools\qemu-anfitrion\anfitrion.c')
-Msys "bash '$sh' $variante $commit '$anf'"
-Get-ChildItem "$corto\qemu-esp32\bin-$variante" -Include *.exe, *.dll -Recurse | Select-Object Name, Length | Format-Table -AutoSize
+$u = { param($p) & "$msys\usr\bin\cygpath.exe" -u (Join-Path $repo $p) }
+$herr = & $u 'tools\qemu-anfitrion'; $par = & $u 'native\qemu-esp32\parches'; $mod = & $u 'native\unicomp-mcu-esp32'
+Msys "bash '$sh' $variante $commit '$herr' '$par' '$mod'"
+Get-ChildItem "$corto\qemu-esp32\bin-$variante", "$corto\qemu-esp32\modulo" -Include *.exe, *.dll -Recurse | Select-Object Name, Length | Format-Table -AutoSize

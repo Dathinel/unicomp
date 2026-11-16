@@ -1,0 +1,19 @@
+1. vectores
+  bien: cabecera, PIN_STATE, PIN_LEVEL, UART_TX y PAD
+2. la estación
+  bien: el mundo de prueba no vio nada inválido y el cierre fue limpio
+  bien: arranca (cabecera de la estación) y vuelve a arrancar tras EN
+  bien: escaneo I2C por llamada: 0x38 y 0x77
+  bien: UART_RX y NVS: p0 = 1000.50 tras el reinicio
+  bien: tramas CSV con el ADC exacto (1350, 1673, 223 y 3300 mV): 3
+  bien: anemómetro a 50,00 Hz
+  bien: RESET por EN (motivo 2)
+3. flancos con sello
+  bien: dt = 20 000 µs exactos
+4. corte anticipado
+  bien: M2W lleno: cortes y sellos en orden
+5. Wi-Fi y reenvío
+  bien: TCP por 127.0.0.1:13333 hasta el 3333 del ESP32
+6. proceso muerto
+  bien: la barrera ve el proceso muerto
+BIEN

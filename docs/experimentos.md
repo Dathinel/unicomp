@@ -447,3 +447,49 @@ El estudio con choques gasta casi todo en las booleanas del rotor contra su eje 
 - Es el coste entero de una corrida, no solo la barrera: fase W (pista analógica de 18 filas, W2M, flags), publicación, lectura de M2W y la barra «×0,15», más el trabajo del micro falso (validar W2M, escribir `STATS` y `PINS`). Unos 2,7 µs son de la fase M del micro falso.
 - El evento confirma F0 (17–19 µs): la escalera del §2.4.4 se sostiene. 20 µs con evento es ~100 % de sobrecarga y se queda como el límite; por debajo, la espera activa.
 - La meta de < 3 µs por cuanto y micro en modo fino no se cumple en proceso con este coordinador (≈ 5 µs): lo que más pesa son las líneas de caché del otro lado (cada campo publicado es un fallo de caché cruzado) y la pista analógica completa en cada corrida. Medirlo otra vez con QEMU en F1.2 (las cifras del corte en la vCPU del §2.4.3 van aparte) antes de mover la escalera; si se confirma, el 1-Wire pasa a respuesta agendada en el módulo (§2.4.4, salida de F4).
+
+## 16. Módulo del ESP32 y corte del cuanto en la vCPU (F1.2, lado C, 16-nov): 0,30× con cuantos de 1 ms, 4,5–5,4 µs por corte
+
+Rama `micros/f1-c`. `libqemu-xtensa.dll` del fork de lcgamboa (`885a6e7`) con los parches `0001-unicomp-parada` y `0002-unicomp-ganchos-es` (`native\qemu-esp32\parches`), el módulo `unicomp-mcu-esp32` y `mundo-prueba.exe` como mundo (no hace nada en la fase W salvo escribir las entradas guionadas, así que estas cifras son el coste del micro y de la sincronización, sin el MNA). Firmware de la estación de F0 (`estacion_meteo.ino.merged.bin`, núcleo 3.3.12), `icount shift=2`, ADC con 1350/1673/223/1650 mV, anemómetro a 50 Hz en G27 e I²C con 0x38 y 0x77. **El equipo no estaba en reposo** (navegador y otros procesos: 20 % de CPU al empezar, y la cifra baila hasta un 40 % entre tandas), así que las comparaciones válidas son las de la misma tanda y, mejor, alternadas. Todo en `docs/evidencia/f1-cuanto/`; para repetir, `tools\qemu-anfitrion\medir-f1.sh` (casos abajo) desde `.entorno\qemu-esp32`.
+
+**Factor de tiempo real de la estación** (ventana de 5 a 8 s virtuales, mediana de 3; `loop()` no duerme):
+
+| Caso | Tanda 1 (más carga) | Tanda alternada |
+|---|---|---|
+| Cuantos de 1 ms (`cuanto:1000000`, 3000 corridas) | 0,221× (0,208–0,245) | **0,304×** (0,304–0,309) |
+| Una sola corrida, solo las paradas internas de las entradas (`sinparada`) | 0,236× (0,224–0,237) | 0,308× (0,307–0,317) |
+| Anfitrión de F0 con la misma DLL, sin ganchos ni parada (`f0`) | 0,326× (0,245–0,327) | 0,334× (0,333–0,337) |
+
+- **Con el corte nuevo la estación va a 0,30× con cuantos de 1 ms** cuando el equipo está poco cargado y a 0,22× con más carga: dentro del 0,15–0,27× de F0 (que no tenía cuanto) o por encima. El cuanto de 1 ms cuesta un 1–2 % (≈ 45 µs por cuanto, casi todo el despertar del mundo dormido en su evento: la corrida dura ~4 ms de pared, más que las 2000 vueltas de espera breve). El temporizador de F0 costaba 40–43 µs **más** la barrera.
+- **Sin paradas del mundo el módulo queda por debajo del anfitrión de F0**: −8 % en la tanda alternada; con el I²C igual en los dos (NACK) y alternados, del −4 al −20 % (`velocidad-otros.txt`), con mucho ruido. La causa no está aislada: no parece ser `-seed` (alternados: 0,297–0,317× con él y 0,316× sin él; otra corrida sin él cayó a 0,135× por la carga) ni el cuanto; quedan las llamadas I²C entre procesos (~34 por segundo), el `qemu_clock_get_ns` de más que P2, P4 y P5 añaden en cada vuelta del bucle de la vCPU y la diferencia de lo que hace el firmware según lo que contesta el I²C. Pendiente de medir con un perfilador en un equipo en reposo.
+- `perifericos.ino` (duerme con `delay`) va a **6,6–6,8×** con cuantos de 1 ms y a 7,6–8,3× sin ellos (≈ 23 µs por cuanto, con la vCPU dormida y el salto de reloj de `sleep=off` cortado en la parada): la meta de ≥ 5× se cumple.
+
+**Coste del corte** (ventana corta de 5 a 5,5 s; arranque con cuantos de 1 ms; diferencia de pared contra la misma ventana a 1 ms, `finoref`, dividida entre las corridas o paradas de más):
+
+| Caso | Pared (mediana) | Coste por corrida o parada | Meta (§2.4.3) |
+|---|---|---|---|
+| Ventana a 1 ms (referencia), tanda 1 / alternada | 2,45 s / 1,67 s | — | — |
+| **Parada interna sin barrera** cada 2 µs (`paradas:2000`, 249 500 de más; alternada) | 3,03 s | **≈ 5,4 µs** | < 3 µs: **no se cumple** |
+| Cuanto de 2 µs con **espera activa** (`fino:2000:spin`, tanda 1) | 3,58 s | **≈ 4,5 µs** (corte y barrera) | barrera < 1 µs |
+| Cuanto de 2 µs con espera breve y evento (`fino:2000`) | 3,63 s | ≈ 4,7 µs (el mundo contesta dentro de las 2000 vueltas) | se anota |
+| Cuanto de 20 µs con espera breve y evento (`fino:20000`) | 2,90 s | ≈ 18 µs (la corrida dura más que la espera breve: el mundo duerme y hay que despertarlo) | se anota |
+| Cuanto de 50 µs con espera breve y evento (`fino:50000`) | 2,39 s | dentro del ruido (±15 µs) | se anota |
+
+- **Frente a F0**, un cuanto de 2 µs pasa de 58–62 µs (temporizador de QEMU y barrera) a **4,5–4,7 µs**: 13 veces menos.
+- **El corte solo no baja de 3 µs**: ≈ 5 µs por parada, que son una vuelta entera del bucle de la vCPU con sus dos CPU (soltar y tomar el BQL, `icount_account_warp_timer`, `icount_handle_deadline`, el presupuesto partido entre los dos núcleos y dos entradas y salidas de `cpu_exec`); la barrera con espera activa casi no añade. Según el §2.4.4, si la espera activa a 2–5 µs no baja de 3 µs por cuanto, el 1-Wire pasa a respuesta agendada en el módulo (F4); el modo fino a 20–50 µs con evento sí cabe.
+- **Exactitud del corte:** `reachedNs − targetNs` quedó en [0, 3] ns en todas las corridas de todas las pruebas (más de 1,5 × 10⁶ con cuantos de 2 µs; `mundo-prueba` lo comprueba en cada una). Se pasa de 4 ns porque los saltos de `sleep=off` dejan el reloj fuera de los múltiplos de 4.
+- **Determinismo:** dos corridas de 10 s de la estación con las mismas entradas (incluida una orden por UART) dan **M2W idéntico** (SHA-256 `21e5d5f9…4a8e6f`, 10 000 corridas, 2 494 768 754 instrucciones en las dos) y la misma salida de UART (`determinismo.txt`).
+
+**Funcionamiento** (`tools\qemu-anfitrion\humo.ps1`, 16-nov: todo bien):
+
+| Qué | Resultado |
+|---|---|
+| Abrir | 98–108 ms de `open` a la barrera 0; 137–174 ms desde lanzar el proceso |
+| Arranque | `boot:0x13 (SPI_FAST_FLASH_BOOT)`, como la placa, con G0, G5 y G15 altos y G2, G4 y G12 bajos en la corrida 1 (orden de `GPIO_STRAP`: MTDI, G0, G2, G4, MTDO, G5) |
+| ADC | La estación imprime 1350, 1673, 223 y 3300 mV con 1350, 1673, 223 y 1650 mV en la pista (la inversa provisional del ajuste lineal del IDF, sin ruido) |
+| Flancos | `flancos.ino`: 20 000 µs exactos entre flancos a 50 Hz y 21 276–21 278 µs a 47 Hz; la estación da 50,00 y 47,00 Hz |
+| I²C | El escaneo encuentra 0x38 y 0x77 por llamada síncrona (268 inicios y 568 llamadas en 4,5 s) |
+| UART_RX y NVS | `p0=1000.50` a los 1,5 s se guarda y, tras un reinicio por EN a los 2,5 s, sale `# p0 = 1000.50 hPa`; `RESET` motivo 2 a los 2500,100 ms exactos (la vCPU no corre ni una instrucción entre el flanco de EN y el reinicio) |
+| Corte anticipado | `conmuta.ino` (G2 tan rápido como puede): 8070 cortes en 1,5 s y 132 millones de `PIN_STATE` sin un sello fuera de orden |
+| Wi-Fi | `wifi_ap.ino` con `forward` 13333→3333: el cliente TCP recibe el saludo y el eco |
+| Cierre | `shutdown` → sale con 0 en 8–32 ms; matar el proceso lo ve el `WaitForMultipleObjects` de la barrera en el acto |

@@ -1,7 +1,9 @@
 #!/bin/bash
-# Parte MSYS2 (UCRT64) de compilar-qemu-esp32.ps1: compilar-qemu-esp32.sh <rel|dbg> <commit> <anfitrion.c>
+# Parte MSYS2 (UCRT64) de compilar-qemu-esp32.ps1:
+#   compilar-qemu-esp32.sh <rel|dbg> <commit> <tools/qemu-anfitrion> <native/qemu-esp32/parches> <native/unicomp-mcu-esp32>
 set -e
-variante=$1 commit=$2 anf=$3
+variante=$1 commit=$2 herr=$3 parches=$4 modsrc=$5
+anf=$herr/anfitrion.c
 src=/q/fuentes/qemu-lcgamboa
 out=/q/qemu-esp32/bin-$variante
 
@@ -9,6 +11,14 @@ if [ ! -d $src/.git ]; then git init -q $src && git -C $src remote add origin ht
 cd $src
 git cat-file -e $commit 2>/dev/null || git fetch -q --depth 1 origin $commit
 git -c advice.detachedHead=false checkout -q -f $commit
+# El checkout no quita los archivos nuevos de los parches: fuera lo no versionado de las carpetas de fuentes
+# (build-* está en la raíz y no se toca).
+git clean -fdq -- accel hw include system
+# Parches de Unicomp, en orden de nombre; si uno no aplica, se para con su nombre.
+for p in "$parches"/*.patch; do
+  git apply --check "$p" || { echo "el parche $(basename "$p") no aplica sobre $commit" >&2; exit 1; }
+  git apply "$p"
+done
 # MSYS2 y meson resuelven la unidad de subst a la ruta real, que lleva espacios («Programas de uso libre»): meson no
 # entrecomilla el script de postconfiguración (solo crea el árbol de enlaces para «make install», que aquí no se usa).
 sed -i '/symlink-install-tree/d' meson.build
@@ -45,3 +55,17 @@ ntldd -R $out/libqemu-xtensa.dll $out/qemu-system-xtensa.exe | grep -i ucrt64 | 
   while IFS= read -r f; do cp "$(cygpath -u "$f")" $out/; done
 ntldd -R $out/libqemu-xtensa.dll | grep -v -i -e "not found" -e system32 > $out/dependencias.txt
 gcc -O2 -Wall -Wextra -Werror -o $out/anfitrion.exe "$anf"
+
+# El módulo y su mundo de prueba; la huella de los parches (16 hex del SHA-256 de todos seguidos) va en el «open».
+huella=$(cat "$parches"/*.patch | sha256sum | cut -c1-16)
+mod=/q/qemu-esp32/modulo
+rm -rf $mod && mkdir -p $mod
+( cd "$parches" && sha256sum *.patch ) > $mod/parches.txt
+gcc -O2 -Wall -Wextra -Werror -DUNICOMP_PARCHES="\"$huella\"" -o $mod/unicomp-mcu-esp32.exe "$modsrc"/modulo.c "$modsrc"/json.c -lm
+gcc -O2 -Wall -Wextra -Werror -I"$modsrc" -o $out/mundo-prueba.exe "$herr"/mundo-prueba.c -lbcrypt -lws2_32
+cp $out/libqemu-xtensa.dll $mod/ && strip $mod/libqemu-xtensa.dll
+cp ../pc-bios/esp32-v3-rom.bin ../pc-bios/esp32-v3-rom-app.bin $mod/
+ntldd -R $mod/libqemu-xtensa.dll $mod/unicomp-mcu-esp32.exe | grep -i ucrt64 | sed 's/.*=> //; s/ (0x.*//' | sort -u |
+  while IFS= read -r f; do cp "$(cygpath -u "$f")" $mod/; done
+cp ../COPYING $mod/COPYING-QEMU.txt
+echo "módulo en $mod (parches $huella)"

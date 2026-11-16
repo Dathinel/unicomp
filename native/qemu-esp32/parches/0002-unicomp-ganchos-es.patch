@@ -1,0 +1,241 @@
+diff --git a/hw/gpio/esp32_gpio.c b/hw/gpio/esp32_gpio.c
+index 0af590e..e4a3ca9 100644
+--- a/hw/gpio/esp32_gpio.c
++++ b/hw/gpio/esp32_gpio.c
+@@ -18,6 +18,7 @@
+ #include "hw/sysbus.h"
+ #include "hw/registerfields.h"
+ #include "hw/irq.h"
++#include "sysemu/unicomp.h"
+ #include "hw/qdev-properties.h"
+ #include "hw/gpio/esp32_gpio.h"
+ #include "sysemu/runstate.h"
+@@ -215,6 +216,7 @@ static void esp32_gpio_write(void *opaque, hwaddr addr, uint64_t value,
+     if (addr >= 0x88 && addr < 0x130) { //GPIO_PINXX_REG
+         int n = (addr - 0x88) / 4;
+         s->gpio_pin[n] = value;
++        unicomp_notify_pad(n);
+     }
+     else if (addr >= 0x130 && addr < 0x530) { //GPIO_FUNCY_IN_SEL_CFG_REG
+         int n = (addr - 0x130) / 4;
+diff --git a/hw/misc/esp32_ledc.c b/hw/misc/esp32_ledc.c
+index 773d44e..99ef67c 100644
+--- a/hw/misc/esp32_ledc.c
++++ b/hw/misc/esp32_ledc.c
+@@ -4,6 +4,7 @@
+ #include "qapi/error.h"
+ #include "hw/irq.h"
+ #include "hw/misc/esp32_ledc.h"
++#include "sysemu/unicomp.h"
+ 
+ #define ESP32_LEDC_REGS_SIZE (A_LEDC_CONF_REG + 4)
+ 
+@@ -98,6 +99,7 @@ static void esp32_ledc_write(void *opaque, hwaddr addr,
+             
+             s->freq[chn] = freq / ((div / 256.0) * (1 << duty_res));
+         }
++        unicomp_notify_ledc(-1);
+         
+         }break;
+ 
+@@ -118,6 +120,7 @@ static void esp32_ledc_write(void *opaque, hwaddr addr,
+     case A_LEDC_LSCH6_CONF0_REG:
+     case A_LEDC_LSCH7_CONF0_REG:
+         s->channel_conf0_reg[(addr - A_LEDC_HSCH0_CONF0_REG) / 0x14] = value;
++        unicomp_notify_ledc((addr - A_LEDC_HSCH0_CONF0_REG) / 0x14);
+         break;
+ 
+     case A_LEDC_HSCH0_DUTY_REG:
+diff --git a/hw/misc/esp32_sens.c b/hw/misc/esp32_sens.c
+index 823b851..d5a2855 100644
+--- a/hw/misc/esp32_sens.c
++++ b/hw/misc/esp32_sens.c
+@@ -16,6 +16,7 @@
+ #include "hw/hw.h"
+ #include "hw/sysbus.h"
+ #include "hw/misc/esp32_sens.h"
++#include "sysemu/unicomp.h"
+ 
+ 
+ static uint64_t esp32_sens_read(void *opaque, hwaddr addr, unsigned int size)
+@@ -28,6 +29,10 @@ static uint64_t esp32_sens_read(void *opaque, hwaddr addr, unsigned int size)
+         return 0x10000+s->ADC_values[s->channel1];
+     case 0x84://SENS_SAR_TOUCH_CTRL2_REG
+ 	return (1<<10);
++    case 0x34://SENS_SAR_ATTEN1_REG
++        return s->atten1;
++    case 0x38://SENS_SAR_ATTEN2_REG
++        return s->atten2;
+     case 0x94://SENS_MEAS2_START_SAR
+ 	return 0x10000+s->ADC_values[s->channel2+8];
+     }
+@@ -79,12 +84,29 @@ static void esp32_sens_write(void *opaque, hwaddr addr, uint64_t value,
+      if(cval){
+        s->channel1 = bitpos(cval);
+      } 
++     /* Unicomp: la conversión ocurre al subir SENS_MEAS1_START_SAR (bit 17), con su sello y su atenuación */
++     if ((value & (1 << 17)) && !(s->meas1 & (1 << 17))) {
++       s->ADC_values[s->channel1] = unicomp_adc_convert(1, s->channel1, (s->atten1 >> (2 * s->channel1)) & 3,
++                                                       s->ADC_values[s->channel1]);
++     }
++     s->meas1 = value;
+     break; 
+     case 0x94://SENS_MEAS2_START_SAR
+      cval = (value & 0x7FF80000) >> 19;
+      if(cval){
+        s->channel2 = bitpos(cval);
+      }
++     if ((value & (1 << 17)) && !(s->meas2 & (1 << 17))) {
++       s->ADC_values[s->channel2 + 8] = unicomp_adc_convert(2, s->channel2, (s->atten2 >> (2 * s->channel2)) & 3,
++                                                           s->ADC_values[s->channel2 + 8]);
++     }
++     s->meas2 = value;
++    break;
++    case 0x34://SENS_SAR_ATTEN1_REG
++     s->atten1 = value;
++    break;
++    case 0x38://SENS_SAR_ATTEN2_REG
++     s->atten2 = value;
+     break;
+     }
+ }
+@@ -108,6 +130,7 @@ static void esp32_sens_init(Object *obj)
+     memset(s->ADC_values, 0, sizeof(s->ADC_values));
+     s->channel1 = 0;
+     s->channel2 = 0;
++    s->atten1 = s->atten2 = s->meas1 = s->meas2 = 0;
+ }
+ 
+ 
+diff --git a/hw/xtensa/esp32_picsimlab.c b/hw/xtensa/esp32_picsimlab.c
+index d8a199d..4091077 100644
+--- a/hw/xtensa/esp32_picsimlab.c
++++ b/hw/xtensa/esp32_picsimlab.c
+@@ -24,6 +24,7 @@
+ #include "hw/i2c/i2c.h"
+ #include "hw/qdev-properties.h"
+ #include "hw/xtensa/esp32.h"
++#include "sysemu/unicomp.h"
+ #include "hw/misc/ssi_psram.h"
+ #include "hw/sd/dwc_sdmmc.h"
+ #include "core-esp32/core-isa.h"
+@@ -261,18 +262,71 @@ static void
+ pout_irq_handler(void *opaque, int n, int level)
+ {
+    picsimlab_write_pin(n,level);
++   if (pinmap && pinmap[n] >= 0) unicomp_notify_pad(pinmap[n]);
+ }
+ 
+ static void
+ pdir_irq_handler(void *opaque, int n, int dir)
+ {
+    picsimlab_dir_pin(n, dir);
++   if (pinmap && pinmap[n] >= 0) unicomp_notify_pad(pinmap[n]);
+ }
+ 
+ static void
+ psync_irq_handler(void *opaque, int n, int dir)
+ {
+    picsimlab_dir_pin(-1, dir);
++   /* Unicomp: 0x2000|n GPIO_FUNCn_OUT_SEL, 0x4000|n IO_MUX del pad n, 0x5000|(canal<<8)|duty del LEDC */
++   if (dir >= 0) {
++      switch (dir & 0xF000) {
++      case 0x2000: if ((dir & 0xFFF) < 40) unicomp_notify_pad(dir & 0xFFF); break;
++      case 0x4000: if ((dir & 0xFFF) < 40) unicomp_notify_pad(dir & 0xFFF); break;
++      case 0x5000: unicomp_notify_ledc((dir >> 8) & 0xF); break;
++      }
++   }
++}
++
++/* Unicomp (parche 0002): estado de los pads, del LEDC, arranque y UART para el módulo */
++int qemu_unicomp_pad_state(int gpio, uint32_t regs[4])
++{
++   if (!global_s || gpio < 0 || gpio >= 40) return 0;
++   Esp32GpioState *g = &global_s->gpio;
++   uint32_t en = gpio < 32 && (g->gpio_enable >> gpio) & 1;
++   uint32_t out = gpio < 32 ? (g->gpio_out >> gpio) & 1 : (g->gpio_out1 >> (gpio - 32)) & 1;
++   uint32_t in = gpio < 32 ? (g->gpio_in >> gpio) & 1 : (g->gpio_in1 >> (gpio - 32)) & 1;
++   regs[0] = en | (out << 1) | (in << 2);
++   regs[1] = g->gpio_out_sel[gpio];
++   regs[2] = global_s->iomux.muxgpios[gpio];
++   regs[3] = g->gpio_pin[gpio];
++   return 1;
++}
++
++int qemu_unicomp_ledc_state(int channel, uint32_t out[4])
++{
++   if (!global_s || channel < 0 || channel >= ESP32_LEDC_CHANNEL_CNT) return 0;
++   Esp32LEDCState *l = &global_s->ledc;
++   uint32_t conf0 = l->channel_conf0_reg[channel];
++   int timer = (channel < 8 ? 0 : 4) + (conf0 & 3);
++   out[0] = conf0;
++   out[1] = l->freq[timer];
++   out[2] = (uint32_t)(l->duty[channel] * 1000.0f + 0.5f);   /* milésimas de % */
++   out[3] = l->duty_res[timer];
++   return 1;
++}
++
++void qemu_unicomp_set_strap(uint32_t strap)
++{
++   if (!global_s) return;
++   global_s->gpio.strap_mode = strap;
++   bool flash_boot_mode = ((strap & 0x10) || (strap & 0x1f) == 0x0c);
++   qemu_set_irq(qdev_get_gpio_in_named(DEVICE(&global_s->flash_enc), ESP32_FLASH_ENCRYPTION_DL_MODE_GPIO, 0), !flash_boot_mode);
++   global_s->timg[0].flash_boot_mode = flash_boot_mode;
++}
++
++int qemu_unicomp_uart_can_receive(int uart)
++{
++   if (!global_s || uart < 0 || uart >= ESP32_UART_COUNT) return 0;
++   return uart_can_receive((void *) &global_s->uart[uart]);
+ }
+ 
+ static void
+@@ -351,9 +405,22 @@ static void esp32_soc_reset(DeviceState *dev)
+     bool flash_boot_mode = ((strap_mode & 0x10) || (strap_mode & 0x1f) == 0x0c);
+     qemu_set_irq(qdev_get_gpio_in_named(DEVICE(&s->flash_enc), ESP32_FLASH_ENCRYPTION_DL_MODE_GPIO, 0), !flash_boot_mode);
+ 
++    int unicomp_reason = 3;
+     if (s->requested_reset == 0) {
+         s->requested_reset = ESP32_SOC_RESET_ALL;
++        unicomp_reason = 1;
++    } else {
++        switch (s->rtc_cntl.reset_cause[0]) {
++        case ESP32_TG0WDT_SYS_RESET: case ESP32_TG1WDT_SYS_RESET: case ESP32_RTCWDT_SYS_RESET:
++        case ESP32_TGWDT_CPU_RESET: case ESP32_RTCWDT_CPU_RESET: case ESP32_RTCWDT_RTC_RESET:
++            unicomp_reason = 4;
++            break;
++        default:
++            break;
++        }
+     }
++    /* Unicomp: el reinicio solo del APP CPU (el arranque lo hace) no es un reinicio del chip */
++    int unicomp_chip = (s->requested_reset & ESP32_SOC_RESET_PROCPU) != 0;
+     if (s->requested_reset & ESP32_SOC_RESET_RTC) {
+         device_cold_reset(DEVICE(&s->rtc_cntl));
+     }
+@@ -401,6 +468,9 @@ static void esp32_soc_reset(DeviceState *dev)
+         cpu_reset(CPU(&s->cpu[1]));
+     }
+     s->requested_reset = 0;
++    if (unicomp_chip) {
++        unicomp_notify_reset(unicomp_reason);
++    }
+ }
+ 
+ static void esp32_cpu_stall(void* opaque, int n, int level)
+diff --git a/include/hw/misc/esp32_sens.h b/include/hw/misc/esp32_sens.h
+index a2f7ed5..98be00f 100644
+--- a/include/hw/misc/esp32_sens.h
++++ b/include/hw/misc/esp32_sens.h
+@@ -15,6 +15,10 @@ typedef struct Esp32SensState {
+     short ADC_values[32];
+     int channel1;
+     int channel2;
++    uint32_t atten1;   /* SENS_SAR_ATTEN1_REG: 2 bits por canal */
++    uint32_t atten2;
++    uint32_t meas1;    /* últimas escrituras de SENS_SAR_MEAS_START1/2 */
++    uint32_t meas2;
+ } Esp32SensState;
+ 
+ //#define ESP32_RNG_BASE (DR_REG_WDEV_BASE + 0x144)

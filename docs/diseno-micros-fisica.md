@@ -784,7 +784,7 @@ El Core no lleva nada de Windows (D-017): la lógica de anillos, barrera y coord
 
 #### 2.4.9 Lo que queda abierto
 
-- Las cifras del corte en el hilo de la vCPU y de la espera activa (§2.4.3): se esperan de 1–3 µs, pero no están medidas. Si no se cumplen, se mueve la escalera del §2.4.4.
+- Las cifras del corte en el hilo de la vCPU y de la espera activa (§2.4.3): medidas en F1.2 (≈ 5 µs el corte solo y 4,5 µs con la barrera activa a 2 µs; «Resultado de F1.2, lado C», al final). No bajan de 3 µs: el 1-Wire irá con respuesta agendada en el módulo (F4).
 - Los detalles del fork marcados **(verificar)**: los bits de `SENS_*`, `rand()` en los modelos, `can_do_io` en la parada, `duty_start` del LEDC, el umbral de caída del IDF y el formato de `GPIO_STRAP_REG`.
 - La holgura de cada dispositivo con lazo rápido (F4) y, si hace falta, la respuesta agendada del 1-Wire en el módulo.
 - El ruido real del ADC y la no linealidad del chip real: hacen falta medidas en la placa de Daniel.
@@ -1476,3 +1476,51 @@ Decisiones propias (para revisar con el lado C):
 5. **Estado eléctrico en las llamadas:** el del final de la fase W (no interpolado al sello de la llamada).
 
 Queda, en orden: F1.6 (monitor serie en la App: `LiveSimulation.Serial` ya guarda lo que sale por UART; y la Wi-Fi con el reenvío del 3333, que `ModuleMcu.ForwardedPort` ya elige), F1.7 (compilar con `arduino-cli` y dar la imagen a `ModuleMcuHost.SetFirmware`, que hoy no llama nadie en la App), F1.8 (autoprueba), `EstacionFirmwareTests` con QEMU (lado C), la barra informativa de «primera vez por sesión» y la tarjeta del micro en el inspector (§2.4.5), «Cerrarlo» para un micro que no responde y el `.paquete` del módulo (sesión de Rodaje).
+
+## Resultado de F1.2, lado C (16-nov-2026)
+
+Rama `micros/f1-c`. Cifras en `experimentos.md` §16 y evidencia en `docs/evidencia/f1-cuanto/`; prueba de humo `tools\qemu-anfitrion\humo.ps1`.
+
+**Hecho:**
+
+- **Parche 0001** (P1–P5 del §2.4.3) y **parche 0002** (lo del §2.4.7 que el módulo necesita para F1.2, más el ADC con sello de F1.3), en `native\qemu-esp32\parches\`. El script los aplica tras el `checkout -f` (antes limpia lo no versionado de `accel`, `hw`, `include` y `system`), escribe `parches.txt`, compila el módulo con la huella de los parches y deja el conjunto en `.entorno\qemu-esp32\modulo\`: `unicomp-mcu-esp32.exe`, la DLL tras `strip`, las 10 DLL de MSYS2, las dos ROM y `COPYING-QEMU.txt`.
+- **Módulo** `native\unicomp-mcu-esp32` (`modulo.c`, `json.c`; `region.h`, la cabecera del ABI, en MIT como dice `LICENCIAS.md`): todo el §2.4.6 salvo lo de «Pendiente».
+- **`tools\qemu-anfitrion\mundo-prueba.c`**: el mundo mínimo del reparto de pruebas, con los vectores de conformidad (`--vectores`), la validación de M2W (tamaños, sellos que no decrecen, `reachedNs − targetNs` en [0, 4)), el SHA-256 de M2W para el determinismo y las medidas (`medir-f1.sh`). Firmwares de prueba nuevos: `flancos.ino` (flancos con sello) y `conmuta.ino` (llenar M2W).
+- **Verificado** lo que el §2.4.3 y el §2.4.9 marcaban:
+  - levantar la interrupción de un GPIO en `stop_apply` no dispara «Raised interrupt while not in I/O function» (miles de flancos, sin tocar `can_do_io`);
+  - `GPIO_STRAP` va en el orden MTDI, G0, G2, G4, MTDO, G5 (bits 5 a 0): con los niveles de la placa sale `boot:0x13`, como en la real;
+  - con `-seed` el determinismo se cumple en 10 s de la estación (`esp32_sens` usa `rand()` solo para los sensores táctiles, que la estación no lee);
+  - los bits de `SENS_SAR_MEAS_START1/2` (canal en 19–30, `START_SAR` en 17, hecho en 16) y la atenuación en `SENS_SAR_ATTEN1/2` (0x34 y 0x38, 2 bits por canal) dan las lecturas exactas.
+
+**Diferencias con el §2.4 (rev. F1)**, que el lado C# tiene que saber:
+
+1. **Entradas entre `T_w` y `reachedNs`.** El micro para entre 0 y 3 ns después del objetivo: icount corta por instrucciones de 4 ns y los saltos de `sleep=off` dejan el reloj fuera de los múltiplos de 4. Una entrada con sello en `[T_w, reachedNs)` no cabe en `[T_m0, T_w)` de la corrida siguiente: **va en la corrida siguiente con sello `T_m0`**, que es donde se aplica (`s' ∈ [s, s + 4 ns)`, lo que el §2.4.3 ya promete). Sin esto se pierden los flancos que caen justo en la frontera (la primera versión de `mundo-prueba` perdía todos los de 50 Hz, que caen en múltiplos de 1 ms).
+2. **La parada sigue puesta durante `stop_wait`** (P4 no la pone a `INT64_MAX` antes de la barrera): con las dos CPU dormidas, el salto de reloj de `sleep=off` del bucle principal adelantaría el reloj mientras el micro espera al mundo. P3 no salta nada si la parada ya se alcanzó (solo despierta la vCPU), y `stop_apply` fija siempre la siguiente.
+3. **`qemu_unicomp_cut()`**, nuevo en la API: parada en «ahora» y `cpu_exit` de la CPU en curso. Es el corte anticipado desde una retrollamada de E/S cuando M2W se llena: la corrida termina justo después de esa instrucción, con `endReason` = 1. Lo que no cupo espera en el módulo y sale primero en la corrida de resto. Una corrida de resto puede terminar sin avanzar (`reachedNs` = `T_m0`) si lo pendiente aún no cabe: el mundo vuelve a soltarla.
+4. **`UART_TX` en una corrida posterior.** Si la línea está ocupada, el primer byte de un registro empieza después de `reachedNs`: el registro se publica en la corrida en la que empieza. Todo registro de M2W de una corrida tiene sello en `[T_m0, reachedNs]`.
+5. **`RESET`** solo cuando se reinicia el chip o el PRO CPU (motivo 1 al encender, 2 por EN, 3 por software, 4 por un perro guardián); el arranque reinicia el APP CPU solo y eso no se avisa. Tras `RESET` van los `PIN_STATE` de todos los pines con el mismo sello. En la barrera 0, M2W ya trae el `RESET` 1 y los `PIN_STATE` iniciales en `t` = 0.
+6. **EN:** el mundo manda `EN_LEVEL` = 1 en la corrida 1 para que el módulo conozca el nivel de partida. El reinicio va en el flanco de subida, y la vCPU no corre ni una instrucción entre ese flanco y el reinicio (el `RESET` 2 sale con el sello del flanco).
+7. **`welcome`** lleva además `module.name` = «ESP32 emulado» (el protocolo de Rodaje lo pide). El resultado de `open` dice en `adcTable` que la inversa es provisional.
+8. **API del parche 0002:**
+   - `qemu_unicomp_pad_state(gpio, regs[4])`: habilitación y niveles de salida y de entrada; `GPIO_FUNCn_OUT_SEL`; `IO_MUX`; `GPIO_PINn`;
+   - `qemu_unicomp_ledc_state(canal, out[4])`: `conf0`, frecuencia de su temporizador, ciclo en milésimas de %, resolución;
+   - `qemu_unicomp_set_strap` y `qemu_unicomp_uart_can_receive`.
+   Los avisos de pad salen de las retrollamadas de PICSimLab que ya había (`pout`, `pdir` y `psync` con los códigos 0x2000 y 0x4000) y de la escritura de `GPIO_PINn`.
+
+**Medido** (`experimentos.md` §16):
+
+- la estación a **0,30×** con cuantos de 1 ms (0,22× con el equipo más cargado); el cuanto de 1 ms cuesta un 1–2 %;
+- un cuanto de 2 µs, 4,5–4,7 µs con la barrera (F0: 58–62 µs);
+- el corte solo, **≈ 5 µs: no baja de los 3 µs** de la meta, así que, según el §2.4.4, el 1-Wire irá con respuesta agendada en el módulo (F4); el modo fino de 20–50 µs con evento queda como estaba;
+- `perifericos.ino` a 6,6–6,8× (meta ≥ 5×);
+- `reachedNs − targetNs` en [0, 3] ns en más de 1,5 × 10⁶ cortes, y M2W idéntico en dos corridas de 10 s.
+
+**Pendiente (lado C):**
+
+- **ADC (F1.3):** la tabla medida con `barrido_adc` (`adc-esp32-vref1100.csv`) y su inversa por puntos. Hoy la cuenta sale de la inversa del ajuste lineal del IDF (`esp_adc_cal`, Vref 1100 mV), con los coeficientes de ADC1 también para ADC2. El ruido (xoshiro256\*\* con splitmix64 y Box-Muller) y el `NOTICE` 1 de pin al aire ya están.
+- **RTC_IO:** el fork no lo modela (es un `unimp`), así que los pull-ups y pull-downs de los pads RTC (G0, G2, G4, G12–G15, G25–G27, G32–G39) y el modo 3 (analógico) no salen en `PIN_STATE`; las salidas de G32 y G33 tampoco (el modelo de GPIO solo tiene `GPIO_ENABLE` para 0–31). Es un modelo nuevo para el parche 0002, en F1.3 con la frontera eléctrica.
+- **Funciones directas del IO_MUX:** solo U0TXD en G1 se traduce a su señal; las demás se tratan como GPIO.
+- **`NOTICE` 3** (periférico no emulado tocado): falta enganchar los `unimp` del fork.
+- **Coste sin paradas** del módulo frente al anfitrión de F0 (del −4 al −20 %, causa no aislada) y todas las cifras con el equipo en reposo.
+- **Parche 0003** (WPA2 o clave ignorada en el softAP, F1.6): la estación usa clave y su 3333 aún no responde; con `wifi_ap.ino` (AP abierto) el reenvío funciona.
+- **El `.paquete`** del módulo y su carpeta de instalación (sesión de Rodaje). Hasta entonces Unicomp lo busca en `.entorno\qemu-esp32\modulo\` o en la ruta de Preferencias (§2.4.6).

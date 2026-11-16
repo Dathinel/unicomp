@@ -1,0 +1,30 @@
+ets Jul 29 2019 12:21:46
+
+rst:0x1 (POWERON_RESET),boot:0x13 (SPI_FAST_FLASH_BOOT)
+configsip: 0, SPIWP:0xee
+clk_drv:0x00,q_drv:0x00,d_drv:0x00,cs0_drv:0x00,hd_drv:0x00,wp_drv:0x00
+mode:DIO, clock div:1
+load:0x3fff0030,len:4640
+load:0x40078000,len:15592
+load:0x40080400,len:3164
+entry 0x4008059c
+# Estacion meteorologica v2 - guia 8 Sensores UMNG 2026-2
+# I2C: 0x38 0x77 
+# BMP280: no encontrado en 0x76/0x77
+# AHT20 en 0x38
+# p0 = 1013.25 hPa
+# cal: R25=10000.0 B=3950.0 | R10=15000.0 gamma=0.6000 E100=100000 | a=1.45142 b=0.0000
+# ultimo: R_NTC=nan ohm, R_LDR=nan ohm, 3V3=nan mV, P=nan hPa
+# Wi-Fi: red EstacionMeteo, 192.168.4.1:3333
+# E01: no (USAR_E01 = 0)
+t_ms,T_C,P_hPa,h_m,v_kmh,luz_pct,lux,Tref_C,HR_pct,vT_mV,vL_mV,vA_mV,v33_mV,f_Hz
+# p0 = 1000.50 hPa, guardado en NVS
+1294,41.32,nan,nan,72.6,67.33,2324.7,-50.00,0.00,1350,1673,223,3300,50.00
+2294,41.32,nan,nan,72.6,67.33,2324.7,-50.00,0.00,1350,1673,223,3300,50.00
+3296,41.32,nan,nan,72.6,67.33,2324.7,-50.00,0.00,1350,1673,223,3300,50.00
+4295,41.32,nan,nan,72.6,67.33,2324.7,-50.00,0.00,1350,1673,223,3300,50.00
+5294,41.32,nan,nan,72.6,67.33,2324.7,-50.00,0.00,1350,1673,223,3300,50.00
+6294,41.32,nan,nan,72.6,67.33,2324.7,-50.00,0.00,1350,1673,223,3300,50.00
+7294,41.32,nan,nan,72.6,67.33,2324.7,-50.00,0.00,1350,1673,223,3300,50.01
+8296,41.32,nan,nan,72.6,67.33,2324.7,-50.00,0.00,1350,1673,223,3300,50.00
+9294,41.32,nan,nan,72.6,67.33,2324.7,-50.00,0.00,1350,1673,223,3300,50.00
