@@ -122,6 +122,9 @@ public sealed class SerialPlot
     private void SetHeader(List<string> names)
     {
         if (_header is not null && names.SequenceEqual(_header)) return;
+        // Un encabezado nuevo es un formato nuevo: lo de antes (el registro de arranque del ESP32, «configsip: 0», «len:4980»…)
+        // no son series de los datos y ocuparían las 8 visibles.
+        _series.Clear();
         _header = [.. names];
         string t = names[0].ToLowerInvariant();
         _headerHasTime = names.Count > 1 && t is "t" or "t_ms" or "ms" or "millis" or "time" or "tiempo" or "t_s" or "s";

@@ -65,6 +65,18 @@ public class BoardLintTests
         Assert.Empty(BoardPins.Complete(Card, "int x = "));
     }
 
+    /// <summary>El registro de arranque del ESP32 antes del encabezado no deja series basura que tapen las de la estación (visto en la autoprueba).</summary>
+    [Fact]
+    public void El_trazador_olvida_el_arranque_del_ESP32_al_llegar_el_encabezado()
+    {
+        var plot = new SerialPlot();
+        foreach (string l in new[] { "rst:0x1 (POWERON_RESET),boot:0x13 (SPI_FAST_FLASH_BOOT)", "configsip: 0, SPIWP:0xee", "mode:DIO, clock div:1", "load:0x3fff0030,len:4980", "# Estacion", "t_ms,T_C,P_hPa", "1000,21.5,1013.2", "2000,21.6,1013.1" })
+            plot.AddLine(l, 0.5);
+        Assert.Equal(["T_C", "P_hPa"], plot.Series.Select(s => s.Name));
+        Assert.Equal([(1.0, 21.5), (2.0, 21.6)], plot.Series[0].Points);
+        Assert.True(plot.Series.All(s => s.Visible));
+    }
+
     [Fact]
     public void El_monitor_marca_cada_linea_con_su_instante_virtual()
     {

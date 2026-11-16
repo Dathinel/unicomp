@@ -135,8 +135,15 @@ internal sealed partial class CodeView
         plotClear.Click += (_, _) => { CurrentPlot?.Clear(); DrawPlot(force: true); };
         var csv = new Button { Content = "Exportar CSV…" };
         csv.Click += (_, _) => ExportPlot();
-        var plotTop = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Padding = new Thickness(8, 2, 8, 2) };
-        foreach (var e in new FrameworkElement[] { _pauseToggle, plotClear, csv, _windowBox, _legend }) plotTop.Children.Add(e);
+        // La leyenda puede tener muchas series (la estación da 13): se desplaza en horizontal sin empujar los botones.
+        var plotTop = new Grid { ColumnSpacing = 6, Padding = new Thickness(8, 2, 8, 2) };
+        FrameworkElement[] tools = [_pauseToggle, plotClear, csv, _windowBox, new ScrollViewer { Content = _legend, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, VerticalScrollBarVisibility = ScrollBarVisibility.Disabled, HorizontalScrollMode = ScrollMode.Enabled, VerticalScrollMode = ScrollMode.Disabled }];
+        for (int i = 0; i < tools.Length; i++)
+        {
+            plotTop.ColumnDefinitions.Add(new ColumnDefinition { Width = i == tools.Length - 1 ? new GridLength(1, GridUnitType.Star) : GridLength.Auto });
+            Grid.SetColumn(tools[i], i);
+            plotTop.Children.Add(tools[i]);
+        }
         _plotter.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         _plotter.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
         _plotter.Children.Add(plotTop);
@@ -348,7 +355,7 @@ internal sealed partial class CodeView
 
     private void RebuildLegend(SerialPlot plot)
     {
-        if (_legend.Children.Count == plot.Series.Count) return;
+        if (_legend.Children.Count == plot.Series.Count && _legend.Children.OfType<CheckBox>().Select(b => b.Content as string).SequenceEqual(plot.Series.Select(s => s.Name))) return;
         _legend.Children.Clear();
         for (int i = 0; i < plot.Series.Count; i++)
         {
