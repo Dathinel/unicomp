@@ -63,12 +63,11 @@ class RevisarBiblioteca(unittest.TestCase):
         self.assertFalse(any("TUF" in x[2] for x in self.hallazgos()))
 
     def test_fuente_cita_al_fabricante(self):
-        import re
         h = []
         pats = [("ruta absoluta", rev.RUTA), ("marca «Joy-it»", rev.palabra("Joy-it"))]
         rev.revisar_texto("K", "mechanical.massSource", "https://joy-it.net/en/products/SEN-KY024LM", pats, h)
         self.assertEqual(h, [])
-        rev.revisar_texto("K", "mechanical.massSource", r"D:\cosas uniicha.pdf", pats, h)
+        rev.revisar_texto("K", "mechanical.massSource", r"C:\Users\alguien\ficha.pdf", pats, h)
         self.assertEqual([x[2] for x in h], ["ruta absoluta"])
 
     def test_anterior_ignorado(self):
