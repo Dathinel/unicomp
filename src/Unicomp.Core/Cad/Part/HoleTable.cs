@@ -46,7 +46,7 @@ public sealed record HoleGeometry(IReadOnlyList<NamedSegment> Profile, IReadOnly
 /// </summary>
 public sealed class HoleTable
 {
-    /// <summary>Holgura del alojamiento de tuerca impreso (mm), hasta que la calibración de la impresora (C7) dé la suya.</summary>
+    /// <summary>Holgura del alojamiento de tuerca impreso (mm) si la operación no da la suya («nutClearance»: 2*holgura en las piezas impresas, C7).</summary>
     public const double NutClearance = 0.3;
 
     private const double Above = 0.5;
@@ -82,7 +82,7 @@ public sealed class HoleTable
     /// El perfil del agujero <paramref name="type"/> (clearance, tapped, counterbore, countersink, nutTrap, heatInsert, selfTapping)
     /// hasta <paramref name="depth"/> mm; si es ciego, con punta de broca de 118°.
     /// </summary>
-    public static HoleGeometry Geometry(HoleSize spec, string type, string fit, double depth, bool blind, string thread = "cosmetic")
+    public static HoleGeometry Geometry(HoleSize spec, string type, string fit, double depth, bool blind, string thread = "cosmetic", double nutClearance = NutClearance)
     {
         ArgumentNullException.ThrowIfNull(spec);
         double clearance = fit switch
@@ -135,7 +135,7 @@ public sealed class HoleTable
             case "nutTrap":
                 r = clearance / 2;
                 To(r, -Above, "top");
-                nut = spec.NutWidth + NutClearance;
+                nut = spec.NutWidth + nutClearance;
                 nutDepth = spec.NutHeight + 0.2;
                 notes.Add($"Alojamiento de tuerca {spec.Size} ISO 4032: {Mm(nut.Value)} entre caras × {Mm(nutDepth)}, pasante Ø{Mm(clearance)}");
                 break;

@@ -7,7 +7,27 @@ namespace Unicomp.Core.Mechanics;
 /// estima el tiempo. Por defecto, la Creality Hi de las monedas (chasis_impreso/exportar.py: 260 × 260 × 300, 10 mm, 10 mm³/s y 2,5 s por capa).
 /// </summary>
 public sealed record PrinterSettings(string Name = "Creality Hi", double BedWidth = 260, double BedDepth = 260, double MaxHeight = 300,
-    double Margin = 10, double Spacing = 6, double Flow = 10, double SecondsPerLayer = 2.5);
+    double Margin = 10, double Spacing = 6, double Flow = 10, double SecondsPerLayer = 2.5)
+{
+    // Lo que da la probeta de calibración (diseno-cad.md §9, ronda C7); sin calibrar, los valores de partida de la tabla de §9.
+
+    /// <summary>Diámetro de la boquilla (mm): las paredes de menos de dos boquillas avisan y las de menos de una no se imprimen.</summary>
+    public double Nozzle { get; init; } = 0.4;
+    /// <summary>Voladizo máximo sin soporte, en grados desde la vertical (45 por defecto; la probeta lo mide).</summary>
+    public double OverhangAngle { get; init; } = 45;
+    /// <summary>Puente más largo que sale bien sin soporte (mm), apoyado en sus dos extremos.</summary>
+    public double MaxBridge { get; init; } = 10;
+    /// <summary>Lo que un voladizo puede salir de su apoyo sin soporte (mm): las zonas más cortas no lo piden (convención de las monedas: 5 mm).</summary>
+    public double ShortOverhang { get; init; } = 5;
+    /// <summary>Holgura radial de un ajuste que desliza o gira (mm): la variable «holgura» de las piezas modeladas.</summary>
+    public double SlidingFit { get; init; } = 0.2;
+    /// <summary>Lo que se agranda el radio de un agujero para que una pieza metálica entre a presión (mm): «apriete» (608 en H7 impreso: +0,1 a +0,2 en el diámetro).</summary>
+    public double PressFit { get; init; } = 0.05;
+    /// <summary>Holgura radial de una rosca impresa (mm): «holgura_rosca» (0,2 a 0,3 sin calibrar).</summary>
+    public double ThreadClearance { get; init; } = 0.25;
+    /// <summary>Fecha de la última calibración con la probeta («2026-11-16»); null: valores de partida.</summary>
+    public string? Calibrated { get; init; }
+}
 
 /// <summary>Masa y tiempo estimados de una pieza impresa (±30 % en el tiempo: el laminador da el bueno).</summary>
 public readonly record struct PrintEstimate(double Grams, double Minutes, double SolidGrams);
