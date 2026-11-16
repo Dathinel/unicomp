@@ -26,11 +26,12 @@ public static class FeatureKinds
     public const string Combine = "combine";
     public const string Split = "split";
     public const string MoveBody = "moveBody";
+    public const string Clearance = "clearance";
 
     public static readonly IReadOnlySet<string> Known = new HashSet<string>(StringComparer.Ordinal)
     {
         Sketch, Plane, Axis, Point, Extrude, Revolve, Fillet, Chamfer, Shell, Hole, Draft, LinearPattern, CircularPattern, Mirror, Rib,
-        Sweep, Loft, Thread, Combine, Split, MoveBody,
+        Sweep, Loft, Thread, Combine, Split, MoveBody, Clearance,
     };
 
     /// <summary>Las que dejan una herramienta que un patrón puede repetir.</summary>
@@ -63,6 +64,7 @@ public static class FeatureKinds
         Combine => "Combinar",
         Split => "Partir",
         MoveBody => "Mover cuerpo",
+        Clearance => "Holgura",
         _ => "Operación desconocida",
     };
 }

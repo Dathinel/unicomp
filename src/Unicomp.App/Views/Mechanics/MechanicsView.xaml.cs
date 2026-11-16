@@ -86,9 +86,14 @@ internal sealed partial class MechanicsView : UserControl, IEditorView
         if (_materials is { } m && _commercials is { } c)
         {
             RefreshMateRefs(model);
-            var snapshot = MechanicsPanel.Snapshot(model);
             // El estado de las piezas modeladas se lee aquí, en la interfaz: PartSession mira el montaje vivo, no la copia.
             var part = _services.Session.Part;
+            // Su teselación al día (o la de la caché del archivo) entra en la lista, la masa, las tandas y la impresión (C7).
+            model.ModeledMeshes.Clear();
+            foreach (var def in model.PartDefinitions)
+                foreach (var inst in part.Instances(def, model))
+                    if (part.Shown(def, inst).Mesh is { } shown) model.ModeledMeshes[inst.Id] = PartMesh.FromSolidMesh(shown);
+            var snapshot = MechanicsPanel.Snapshot(model);
             var modeled = model.Parts.Where(p => p.Kind == PartKind.Modeled).ToDictionary(p => p.Id, part.ResultOf, StringComparer.Ordinal);
             if (_panel is null) Summary.Text = "Calculando…";
             var interference = InterferenceReport;
@@ -125,6 +130,7 @@ internal sealed partial class MechanicsView : UserControl, IEditorView
         Kerf.Text = model.Kerf.ToString("0.###", Es);
         FillTree();
         FillInspector();
+        FillPrinting(model);
         FillChecks();
         FillAssembly(model);
         FillBom(bom);

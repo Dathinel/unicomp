@@ -186,6 +186,7 @@ public static class ShortcutCatalog
         A("part.combine", "Combinar cuerpos"),
         A("part.split", "Partir cuerpo"),
         A("part.moveBody", "Mover o copiar cuerpo"),
+        A("part.clearance", "Holgura de ajuste (impresión 3D)"),
         A("part.linearPattern", "Patrón lineal"),
         A("part.circularPattern", "Patrón circular"),
         A("part.mirror", "Simetría"),

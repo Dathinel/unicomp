@@ -94,6 +94,26 @@ public sealed class PartMesh
         return new PartMesh([.. positions], [.. triangles]);
     }
 
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<SolidMesh, PartMesh> FromKernel = new();
+
+    /// <summary>La teselación del kernel (vértices por cara) como malla soldada; la misma teselación da la misma instancia.</summary>
+    public static PartMesh FromSolidMesh(SolidMesh mesh)
+    {
+        ArgumentNullException.ThrowIfNull(mesh);
+        return FromKernel.GetValue(mesh, m =>
+        {
+            var soup = new float[m.Indices.Length * 3];
+            for (int i = 0; i < m.Indices.Length; i++)
+            {
+                int v = m.Indices[i];
+                soup[3 * i] = m.Positions[3 * v];
+                soup[3 * i + 1] = m.Positions[3 * v + 1];
+                soup[3 * i + 2] = m.Positions[3 * v + 2];
+            }
+            return FromSoup(soup);
+        });
+    }
+
     /// <summary>Lee un STL binario o ASCII.</summary>
     public static PartMesh FromStl(ReadOnlySpan<byte> data) => FromSoup(StlReader.Parse(data).Positions);
 

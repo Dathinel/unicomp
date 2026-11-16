@@ -9,7 +9,7 @@ namespace Unicomp.Core.Cad;
 
 /// <summary>
 /// Con qué valores se regenera una pieza: las variables del montaje, las de la pieza con su variante y las de la instancia
-/// (T, el espesor nominal de su material, y kerf) y las holguras de la impresora calibrada (holgura, apriete y holgura_rosca, C7).
+/// (T, el espesor nominal de su material, y kerf) y las holguras de la impresora calibrada (holgura_ajuste, holgura_apriete y holgura_rosca, C7).
 /// D-001: solo lee el montaje.
 /// </summary>
 public sealed record PartContext(IReadOnlyList<CadVariable> Globals, double? Thickness = null, double Kerf = 0.15, string? Configuration = null, PrinterSettings? Printer = null)
@@ -51,11 +51,11 @@ public sealed partial class PartRegenerator
     private static readonly string CoreVersion = typeof(PartRegenerator).Assembly.GetName().Version?.ToString() ?? "?";
 
     /// <summary>
-    /// T (el espesor nominal del material de la instancia), kerf (el del montaje) y las holguras de la impresora (holgura, apriete y
+    /// T (el espesor nominal del material de la instancia), kerf (el del montaje) y las holguras de la impresora (holgura_ajuste, holgura_apriete y
     /// holgura_rosca, de su calibración) no son variables del alumno: una variable del montaje o de la pieza con esos nombres se ignora
     /// y no se deja crear (decisiones.md D-018).
     /// </summary>
-    public static readonly IReadOnlySet<string> Reserved = new HashSet<string>(StringComparer.Ordinal) { "T", "kerf", "holgura", "apriete", "holgura_rosca" };
+    public static readonly IReadOnlySet<string> Reserved = new HashSet<string>(StringComparer.Ordinal) { "T", "kerf", "holgura_ajuste", "holgura_apriete", "holgura_rosca" };
 
     public static string ReservedMessage(string name) => name switch
     {
@@ -71,8 +71,8 @@ public sealed partial class PartRegenerator
         var builtins = new Dictionary<string, Quantity>(StringComparer.Ordinal)
         {
             ["kerf"] = new Quantity(context.Kerf, 1),
-            ["holgura"] = new Quantity(printer.SlidingFit, 1),
-            ["apriete"] = new Quantity(printer.PressFit, 1),
+            ["holgura_ajuste"] = new Quantity(printer.SlidingFit, 1),
+            ["holgura_apriete"] = new Quantity(printer.PressFit, 1),
             ["holgura_rosca"] = new Quantity(printer.ThreadClearance, 1),
         };
         if (context.Thickness is { } t) builtins["T"] = new Quantity(t, 1);
@@ -282,6 +282,7 @@ public sealed partial class PartRegenerator
                 FeatureKinds.Combine => BuildCombine(ctx),
                 FeatureKinds.Split => BuildSplit(ctx),
                 FeatureKinds.MoveBody => BuildMoveBody(ctx),
+                FeatureKinds.Clearance => BuildClearance(ctx),
                 _ => throw new FeatureException("Operación sin implementar."),
             };
         }

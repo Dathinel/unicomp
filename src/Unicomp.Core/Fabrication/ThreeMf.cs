@@ -9,7 +9,13 @@ using Unicomp.Core.Mechanics;
 namespace Unicomp.Core.Fabrication;
 
 /// <summary>Un objeto de un 3MF: su nombre, su malla (mm) y dónde va en la cama (la matriz del item de build).</summary>
-public sealed record ThreeMfObject(string Name, PartMesh Mesh, Matrix4x4 Transform, string Material = "");
+public sealed record ThreeMfObject(string Name, PartMesh Mesh, Matrix4x4 Transform, string Material = "")
+{
+    /// <summary>Color del material (#RRGGBB) para basematerials; vacío: gris.</summary>
+    public string Color { get; init; } = "";
+    /// <summary>Capa, perímetros y relleno del objeto: van a los ajustes por objeto de PrusaSlicer, Orca, Bambu Studio y Creality Print.</summary>
+    public PrintSettings? Print { get; init; }
+}
 
 /// <summary>
 /// 3MF del núcleo (diseno-mecanica.md §6, [S22]): zip con [Content_Types].xml, _rels/.rels y 3D/3dmodel.model en milímetros, con los
@@ -54,7 +60,7 @@ public static class ThreeMf
             {
                 w.WriteStartElement("base", CoreNamespace);
                 w.WriteAttributeString("name", m);
-                w.WriteAttributeString("displaycolor", "#D9D9D2");
+                w.WriteAttributeString("displaycolor", objects.FirstOrDefault(o => o.Material == m && o.Color.Length == 7)?.Color ?? "#D9D9D2");
                 w.WriteEndElement();
             }
 
@@ -116,7 +122,51 @@ public static class ThreeMf
         w.WriteEndElement();
         w.WriteEndElement();
         w.WriteEndDocument();
+        // El zip escribe una entrada cada vez: se cierra el modelo antes de abrir las de los laminadores.
+        w.Dispose();
+        model.Dispose();
+        if (objects.Any(o => o.Print is not null)) SlicerSettings(zip, objects);
     }
+
+    /// <summary>
+    /// Los ajustes por objeto que leen los laminadores: Metadata/Slic3r_PE_model.config (PrusaSlicer y los que derivan de él) y
+    /// Metadata/model_settings.config (Orca, Bambu Studio y Creality Print), con la capa, los perímetros y el relleno de cada pieza.
+    /// </summary>
+    private static void SlicerSettings(ZipArchive zip, IReadOnlyList<ThreeMfObject> objects)
+    {
+        var prusa = new XElement("config");
+        var orca = new XElement("config");
+        for (int i = 0; i < objects.Count; i++)
+        {
+            var o = objects[i];
+            string id = (i + 2).ToString(Inv);
+            int last = o.Mesh.TriangleCount - 1;
+            var p = new XElement("object", new XAttribute("id", id), new XAttribute("instances_count", "1"), Prusa("name", o.Name));
+            var b = new XElement("object", new XAttribute("id", id), Orca("name", o.Name));
+            if (o.Print is { } print)
+            {
+                string layer = print.LayerHeight.ToString("0.###", Inv), walls = print.Perimeters.ToString(Inv), fill = print.Infill.ToString("0.#", Inv) + "%";
+                p.Add(Prusa("layer_height", layer), Prusa("perimeters", walls), Prusa("fill_density", fill));
+                b.Add(Orca("layer_height", layer), Orca("wall_loops", walls), Orca("sparse_infill_density", fill));
+                if (print.Brim > 0)
+                {
+                    p.Add(Prusa("brim_width", print.Brim.ToString("0.##", Inv)));
+                    b.Add(Orca("brim_width", print.Brim.ToString("0.##", Inv)));
+                }
+            }
+            p.Add(new XElement("volume", new XAttribute("firstid", "0"), new XAttribute("lastid", last.ToString(Inv)),
+                new XElement("metadata", new XAttribute("type", "volume"), new XAttribute("key", "name"), new XAttribute("value", o.Name))));
+            b.Add(new XElement("part", new XAttribute("id", "1"), new XAttribute("subtype", "normal_part"), Orca("name", o.Name)));
+            prusa.Add(p);
+            orca.Add(b);
+        }
+        Entry(zip, "Metadata/Slic3r_PE_model.config", "<?xml version=\"1.0\" encoding=\"UTF-8\"?>" + prusa);
+        Entry(zip, "Metadata/model_settings.config", "<?xml version=\"1.0\" encoding=\"UTF-8\"?>" + orca);
+    }
+
+    private static XElement Prusa(string key, string value) => new("metadata", new XAttribute("type", "object"), new XAttribute("key", key), new XAttribute("value", value));
+
+    private static XElement Orca(string key, string value) => new("metadata", new XAttribute("key", key), new XAttribute("value", value));
 
     /// <summary>
     /// Los objetos del build, cada uno con su malla ya puesta en la cama (Transform = identidad) y su nombre. Lee también los componentes en

@@ -60,3 +60,5 @@ Ayuda › **Recorrido inicial** repite el tour de seis pasos y **Volver a mostra
 ## Más guías
 
 - [La pestaña Mecánica](mecanica.md): piezas, materiales, esfuerzos, lista de materiales, cambio en cadena y fabricación.
+- [Impresión 3D](impresion.md): orientación automática, mapa de voladizos, soportes estimados, imprimibilidad, holguras y 3MF con materiales.
+- [Calibración de la impresora](calibracion-impresora.md): impresión y lectura de la probeta de calibración FDM para registrar holgura, apriete y voladizo real.

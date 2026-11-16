@@ -161,12 +161,14 @@ public sealed class BuildAnalysis
             bool horizontal = comp.All(s => -normal[s.Tri].Z > 0.985f);
             var (anchored, maxDist, twoSided) = Anchors(comp, samples, grid, h, layer, facets);
             Facet kind;
-            if (anchored && horizontal && twoSided && 2 * maxDist <= printer.MaxBridge)
+            // Un puente (horizontal y apoyado a los dos lados) se juzga solo por su largo; lo demás, por lo que sale de su apoyo.
+            bool bridge = anchored && horizontal && twoSided;
+            if (bridge && 2 * maxDist <= printer.MaxBridge)
             {
                 kind = Facet.Bridge;
                 bridges.Add(new BridgeSpan(2 * maxDist, comp.Average(s => samples[s.Index].Z) - zmin, comp.Count * cellArea));
             }
-            else if (anchored && maxDist <= printer.ShortOverhang)
+            else if (anchored && !bridge && maxDist <= printer.ShortOverhang)
             {
                 kind = Facet.Near;
                 shortOverhangs++;
@@ -207,7 +209,9 @@ public sealed class BuildAnalysis
         }
 
         var centroid = Vector3.Transform(mesh.Centroid, rot);
-        bool stable = contact.Count > 0 && Inside(Hull(contact), new Vector2(centroid.X, centroid.Y), h);
+        // Apoyar en un punto o en una línea no sostiene la pieza: hace falta un polígono de apoyo.
+        var footprint = Hull(contact);
+        bool stable = footprint.Count >= 3 && Inside(footprint, new Vector2(centroid.X, centroid.Y), h);
         return new BuildAnalysis
         {
             Up = up,
@@ -395,8 +399,7 @@ public sealed class BuildAnalysis
     /// <summary>¿Cae el punto dentro del polígono convexo (con un margen de media columna)?</summary>
     private static bool Inside(List<Vector2> hull, Vector2 q, float margin)
     {
-        if (hull.Count == 0) return false;
-        if (hull.Count < 3) return hull.Any(v => Vector2.Distance(v, q) <= margin * 2);
+        if (hull.Count < 3) return false;
         for (int i = 0; i < hull.Count; i++)
         {
             var a = hull[i];

@@ -72,7 +72,13 @@ internal sealed partial class MainWindow
                 if (NeedSketch(out var r)) Add(new Feature("", FeatureKinds.Revolve).With("sketch", r).WithRefs("axis", TopoRef.Origin("y")), "Revolución alrededor del eje Y: elija otro eje en el inspector.");
                 return true;
             case "part.hole":
-                if (NeedSketch(out var h)) Add(new Feature("", FeatureKinds.Hole).With("sketch", h).With("size", "M3").With("type", "clearance"), "Agujero M3 pasante en cada punto del boceto: tipo, métrica y ajuste en el inspector.");
+                if (NeedSketch(out var h))
+                {
+                    var hole = new Feature("", FeatureKinds.Hole).With("sketch", h).With("size", "M3").With("type", "clearance");
+                    // Impresa (C7): la rosca modelada y la tuerca cautiva toman las holguras de la impresora calibrada.
+                    if (def.Process == Unicomp.Core.Mechanics.Process.Fdm) hole = hole.With("clearance", "holgura_rosca").With("nutClearance", "2*holgura_ajuste");
+                    Add(hole, "Agujero M3 pasante en cada punto del boceto: tipo, métrica y ajuste en el inspector.");
+                }
                 return true;
             case "part.rib":
                 if (NeedSketch(out var rb)) Add(new Feature("", FeatureKinds.Rib).With("sketch", rb).With("thickness", "3"), "Nervio desde la línea del boceto: espesor, lado y dirección en el inspector.");
@@ -98,7 +104,7 @@ internal sealed partial class MainWindow
                 Add(new Feature("", FeatureKinds.Loft).With("sections", $"{all[1]},{all[0]}"), "Recubrimiento por los dos últimos bocetos: añada secciones, puntos y reglado en el inspector.");
                 return true;
             }
-            case "part.thread": Add(new Feature("", FeatureKinds.Thread).With("mode", "cosmetic"), "Rosca: elija la cara cilíndrica (eje o agujero); la métrica sale de su diámetro. Modelada o cosmética en el inspector."); return true;
+            case "part.thread": Add(def.Process == Unicomp.Core.Mechanics.Process.Fdm ? new Feature("", FeatureKinds.Thread).With("mode", "cosmetic").With("clearance", "holgura_rosca") : new Feature("", FeatureKinds.Thread).With("mode", "cosmetic"), "Rosca: elija la cara cilíndrica (eje o agujero); la métrica sale de su diámetro. Modelada o cosmética en el inspector."); return true;
             case "part.combine": Add(new Feature("", FeatureKinds.Combine).With("op", "add"), "Combinar: elija el cuerpo principal y los que suma, resta o interseca."); return true;
             case "part.split":
             {
@@ -107,6 +113,7 @@ internal sealed partial class MainWindow
                 return true;
             }
             case "part.moveBody": Add(new Feature("", FeatureKinds.MoveBody).With("dz", "10"), "Mover cuerpo 10 mm en Z: elija los cuerpos, la traslación, el giro o «copiar» en el inspector."); return true;
+            case "part.clearance": Add(new Feature("", FeatureKinds.Clearance).With("amount", "holgura_ajuste"), "Holgura: elija en el 3D las caras (planas o cilíndricas) que se apartan; «holgura_ajuste» es la de su impresora calibrada."); return true;
             case "part.fillet": Add(new Feature("", FeatureKinds.Fillet).With("radius", "1"), "Redondeo: elija la cara cuyas aristas redondear en el inspector."); return true;
             case "part.chamfer": Add(new Feature("", FeatureKinds.Chamfer).With("distance", "1"), "Chaflán: elija la cara en el inspector."); return true;
             case "part.shell": Add(new Feature("", FeatureKinds.Shell).With("thickness", "2"), "Vaciado: elija la cara abierta en el inspector."); return true;

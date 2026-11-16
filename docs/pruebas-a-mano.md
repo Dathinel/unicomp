@@ -209,6 +209,10 @@ Montaje de partida: el de la estación (o el de `autoprueba-osciloscopio.png`: N
 106. **Biblioteca cambiada en caliente.** Con la app abierta, corre `build\exportar-biblioteca.py` (o toca un `.glb` de `dist\biblioteca`) y cambia el texto de búsqueda del catálogo: la celda de esa pieza se repinta con el modelo nuevo. Con `%LOCALAPPDATA%\Unicomp\miniaturas` convertida en un archivo de solo lectura, el catálogo abre con las celdas grises, sin colgarse ni avisar en cada pieza.
 107. **Cifras.** `Unicomp.bat -Medir` deja `dist\medir.txt` con los hitos `arranque.*_ms` y `primer_cuadro_ms`; compáralos con `docs\experimentos.md` §8 y §9 (presupuesto: primer cuadro ≤ 1 s, ≥ 60 fps con 20 piezas y 30 cables, `dist\` ≤ 80 MB). La medición corre fuera de pantalla. Falta una cifra que solo sale tras reiniciar el equipo: antes de abrir nada, `Unicomp.bat -Medir -SinPublicar` y anota `primer_cuadro_ms`.
 
+108. **Probeta de calibración (C7).** En un montaje nuevo, Mecánica (Ctrl+4) › Impresión 3D › «Probeta de calibración»; Fabricar y abre el 3MF en el laminador sin soportes ni borde (capa 0,2, 3 perímetros, relleno 20 %). Imprímela en la Creality Hi, léela con `docs/guia/calibracion-impresora.md` (voladizo, puente, paredes, pasadores Ø6, agujeros del M8 y tuercas M8) y apunta los valores en «Calibración de la impresora»: las piezas modeladas que usan `holgura_ajuste`, `holgura_apriete` y `holgura_rosca` se regeneran y el mapa de voladizos cambia con el ángulo medido.
+109. **3MF con materiales (C7).** Abre un 3MF de las monedas (o de la probeta) en PrusaSlicer y en Orca o Creality Print: cada objeto trae su capa, perímetros y relleno en sus ajustes por objeto, y el material su color.
+110. **Orientación en el 3D (C7).** En las monedas elige `vas_panel_a`: la sección Impresión 3D dice por qué acostarlo; «Usar esta» lo acuesta (con el mapa de voladizos encendido, sin rojo) y Ctrl+Z lo vuelve a poner de pie.
+
 Lo que la app no hace todavía (texturas, colisión entre cuerpos, sensores con estímulo, cambiar teclas…) está en `pendientes.md`: «Comportamientos diferidos» y «Límites conocidos».
 
 ## Repaso con ratón de Claude (11-nov-2026)

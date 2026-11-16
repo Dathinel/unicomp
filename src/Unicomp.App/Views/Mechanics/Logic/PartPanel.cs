@@ -91,6 +91,7 @@ internal static class PartPanel
         FeatureKinds.Combine => f.Param("op") switch { "cut" => " · restar", "intersect" => " · intersecar", _ => " · sumar" },
         FeatureKinds.Split => f.Param("keep") switch { "below" => " · conservar abajo", "above" => " · conservar arriba", _ => " · dos cuerpos" },
         FeatureKinds.MoveBody => f.Param("copy") == "true" ? " · copia" : "",
+        FeatureKinds.Clearance => $" · {f.Param("amount") ?? "holgura_ajuste"}",
         _ => "",
     };
 
@@ -218,6 +219,10 @@ internal static class PartPanel
                 Expr("thickness", "Pared (mm)", "2");
                 Choice("outward", "Hacia fuera", YesNo, "false");
                 break;
+            case FeatureKinds.Clearance:
+                Ref("faces", "Caras que se apartan (elíjalas en el 3D)", faceChoices);
+                Expr("amount", "Holgura (mm; + quita material)", "holgura_ajuste", "holgura_ajuste, holgura_apriete, holgura_rosca o mm");
+                break;
             case FeatureKinds.Draft:
                 Ref("faces", "Cara", faceChoices);
                 Ref("neutral", "Plano neutro", [.. planes, .. faceChoices]);
@@ -235,6 +240,8 @@ internal static class PartPanel
                 Choice("thread", "Rosca (si es roscado)", Threads, "cosmetic");
                 Expr("threadDepth", "Profundidad de rosca (mm; vacío: la de la broca − 1,5 P)", "");
                 Choice("leftHand", "Rosca a izquierdas", YesNo, "false");
+                Expr("clearance", "Holgura radial de la rosca (mm; impresa: holgura_rosca)", "");
+                Expr("nutClearance", "Holgura de la tuerca (mm; impresa: 2*holgura_ajuste)", "");
                 break;
             case FeatureKinds.Sweep:
                 Choice("sketch", "Perfil (boceto cerrado)", sketches, "");

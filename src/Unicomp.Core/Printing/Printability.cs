@@ -48,7 +48,7 @@ public static class Printability
         else if (thin > 0.5)
             issues.Add(new(PrintIssueLevel.Warning, "wall", string.Create(Es, $"{thin:0.#} mm² de pared de menos de dos boquillas ({2 * printer.Nozzle:0.##} mm; la más fina, {minWall:0.##} mm): queda floja o con huecos.")));
         if (closing > 0.5)
-            issues.Add(new(PrintIssueLevel.Warning, "gap", string.Create(Es, $"Huecos de {minGap:0.##} mm, más estrechos que la holgura de su impresora ({printer.SlidingFit:0.##} mm): se cierran al imprimir. Ábralos o use «holgura».")));
+            issues.Add(new(PrintIssueLevel.Warning, "gap", string.Create(Es, $"Huecos de {minGap:0.##} mm, más estrechos que la holgura de su impresora ({printer.SlidingFit:0.##} mm): se cierran al imprimir. Ábralos o use «holgura_ajuste».")));
         if (build.Islands.Count > 0)
             issues.Add(new(PrintIssueLevel.Warning, "island", string.Create(Es, $"{build.Islands.Count} {(build.Islands.Count == 1 ? "zona nace" : "zonas nacen")} en el aire (la primera a z = {build.Islands.Min(i => i.Z):0.#} mm): necesita soporte o un nervio que la sostenga.")));
         if (build.SupportVolume > 0)

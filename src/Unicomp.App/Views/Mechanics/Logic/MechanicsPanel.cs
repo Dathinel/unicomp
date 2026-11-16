@@ -3,6 +3,7 @@ using System.Numerics;
 using Unicomp.Core.Fabrication;
 using Unicomp.Core.Geometry;
 using Unicomp.Core.Mechanics;
+using Unicomp.Core.Printing;
 
 namespace Unicomp.App.Views.Mechanics.Logic;
 
@@ -17,6 +18,12 @@ internal sealed record MechanicsSceneItem(string PartId, TriangleMesh Mesh, Matr
     /// <summary>Pieza modelada que se está regenerando: se ve su última forma buena, en gris.</summary>
     public bool Stale { get; init; }
 }
+
+/// <summary>
+/// La impresión de una pieza FDM (diseno-cad.md §9, ronda C7): las orientaciones (las tres mejores, la de ahora y el veredicto), su
+/// análisis fino, la imprimibilidad, el soporte en gramos y minutos y el mapa de voladizos de la orientación de ahora.
+/// </summary>
+internal sealed record PrintingInfo(OrientationResult Orientation, PrintabilityReport Report, double SupportGrams, double SupportMinutes, TriangleMesh Map);
 
 /// <summary>
 /// Lo que enseña la pestaña Mecánica (diseno-mecanica.md §9, ronda M1.8), sin WinUI para poder probarlo: el árbol por grupo, el
@@ -42,6 +49,7 @@ internal sealed class MechanicsPanel(MechanicsModel model, MaterialLibrary mater
         ArgumentNullException.ThrowIfNull(model);
         var copy = MechanicsAlternatives.Clone(model);
         copy.Meshes = new Dictionary<string, PartMesh>(model.Meshes, StringComparer.Ordinal);
+        copy.ModeledMeshes = new Dictionary<string, PartMesh>(model.ModeledMeshes, StringComparer.Ordinal);
         return copy;
     }
 
@@ -65,7 +73,11 @@ internal sealed class MechanicsPanel(MechanicsModel model, MaterialLibrary mater
         _ = PrintTotals();
         _ = Blockers();
         _ = Scene();
-        if (selected is not null) _ = Alternatives(selected);
+        if (selected is not null)
+        {
+            _ = Alternatives(selected);
+            _ = Printing(selected);
+        }
         return this;
     }
 
@@ -230,6 +242,31 @@ internal sealed class MechanicsPanel(MechanicsModel model, MaterialLibrary mater
         if (_alternatives.TryGetValue(partId, out var cached)) return cached;
         return _alternatives[partId] = model.Parts.Any(p => p.Id == partId) ? MechanicsAlternatives.For(model, partId, materials, commercials) : [];
     }
+
+    private readonly Dictionary<string, PrintingInfo?> _printing = new(StringComparer.Ordinal);
+
+    /// <summary>La impresión de la pieza (null si no es FDM o no tiene malla todavía): orientación automática, imprimibilidad y mapa.</summary>
+    public PrintingInfo? Printing(string partId)
+    {
+        ArgumentNullException.ThrowIfNull(partId);
+        if (_printing.TryGetValue(partId, out var cached)) return cached;
+        var p = model.Parts.FirstOrDefault(x => x.Id == partId);
+        if (p is not { Process: Process.Fdm } || model.MeshOf(p) is not { } mesh) return _printing[partId] = null;
+        var up = p.Print?.BuildDirection is { } d ? new System.Numerics.Vector3(d.X, d.Y, d.Z) : System.Numerics.Vector3.UnitZ;
+        double density = Materials.Find(p.MaterialId ?? "")?.Density ?? 1240;
+        var stresses = AutoOrient.StressesOf(model, p, Checks);
+        // La misma malla con los mismos ajustes da lo mismo: un Refresh no vuelve a orientar (lo modelado trae malla nueva al regenerarse).
+        string key = string.Join("|", up, p.Print, model.Printer, p.MaterialId, density, string.Join(";", stresses));
+        var byKey = PrintingCache.GetOrCreateValue(mesh);
+        if (byKey.TryGetValue(key, out var hit)) return _printing[partId] = hit;
+        var orient = AutoOrient.Run(mesh, up, model.Printer, p.Print, stresses, density);
+        var now = orient.Current.Analysis;
+        var report = Printability.Check(mesh, now, model.Printer, p.Print, model.FindDefinition(p.DefinitionId));
+        var (g, min) = now.SupportCost(density, model.Printer);
+        return _printing[partId] = byKey[key] = new PrintingInfo(orient, report, g, min, OverhangMap.Build(mesh, now, MechanicsMesh.ColorOf(p.MaterialId)));
+    }
+
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<PartMesh, System.Collections.Concurrent.ConcurrentDictionary<string, PrintingInfo>> PrintingCache = new();
 
     /// <summary>«FS 3,2 · 12,4 g» o «✗ flecha de 0,67 mm…» para la fila de una alternativa.</summary>
     public static string AlternativeText(Alternative a)

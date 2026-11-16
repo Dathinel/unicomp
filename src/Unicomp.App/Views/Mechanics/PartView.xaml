@@ -55,6 +55,7 @@
                         <Button Content="Combinar" Tag="part.combine" Style="{StaticResource PartToolStyle}" Click="OnActionClick" />
                         <Button Content="Partir" Tag="part.split" Style="{StaticResource PartToolStyle}" Click="OnActionClick" />
                         <Button Content="Mover cuerpo" Tag="part.moveBody" Style="{StaticResource PartToolStyle}" Click="OnActionClick" />
+                        <Button Content="Holgura" Tag="part.clearance" Style="{StaticResource PartToolStyle}" Click="OnActionClick" AutomationProperties.Name="Apartar caras con la holgura de la impresora" />
                     </StackPanel>
                 </StackPanel>
 

@@ -46,7 +46,7 @@ public sealed record HoleGeometry(IReadOnlyList<NamedSegment> Profile, IReadOnly
 /// </summary>
 public sealed class HoleTable
 {
-    /// <summary>Holgura del alojamiento de tuerca impreso (mm) si la operación no da la suya («nutClearance»: 2*holgura en las piezas impresas, C7).</summary>
+    /// <summary>Holgura del alojamiento de tuerca impreso (mm) si la operación no da la suya («nutClearance»: 2*holgura_ajuste en las piezas impresas, C7).</summary>
     public const double NutClearance = 0.3;
 
     private const double Above = 0.5;

@@ -227,11 +227,23 @@ public sealed class MechanicsModel
     [JsonIgnore]
     public Dictionary<string, PartMesh> Meshes { get; set; } = new(StringComparer.Ordinal);
 
-    /// <summary>La malla de una pieza importada, o null si no es importada o falta su archivo.</summary>
+    /// <summary>
+    /// La teselación de cada instancia de pieza modelada (por su id), la pone quien tiene el kernel (la pestaña Mecánica) al día con
+    /// su árbol; no va en el archivo: el .unicomp guarda el sólido en la caché del CAD (C7: así entran en la lista, la masa y la impresión).
+    /// </summary>
+    [JsonIgnore]
+    public Dictionary<string, PartMesh> ModeledMeshes { get; set; } = new(StringComparer.Ordinal);
+
+    /// <summary>La malla de una pieza importada o la teselación al día de una modelada; null si no tiene o falta.</summary>
     public PartMesh? MeshOf(MechPart part)
     {
         ArgumentNullException.ThrowIfNull(part);
-        return part.Kind == PartKind.Imported && part.MeshFile is { } f ? Meshes.GetValueOrDefault(f) : null;
+        return part.Kind switch
+        {
+            PartKind.Imported when part.MeshFile is { } f => Meshes.GetValueOrDefault(f),
+            PartKind.Modeled => ModeledMeshes.GetValueOrDefault(part.Id),
+            _ => null,
+        };
     }
 
     /// <summary>La pieza electrónica <paramref name="reference"/> salió del circuito: se quitan su cuerpo y sus cargas de masa.</summary>
