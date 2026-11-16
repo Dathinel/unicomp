@@ -161,6 +161,7 @@ Una por número; no se borran, se marcan superadas.
   - El MNA tiene que pasar a LU dispersa antes del proyecto de las monedas (F4).
   - Lo que F0 descubra que le falta al QEMU de lcgamboa se escribe en C en un fork propio (`Dathinel/qemu-unicomp`).
 - **Pendiente de Daniel:** el orden de las placas tras el ESP32 y si el módulo del ESP32 va dentro del instalador (`diseno-micros-fisica.md` §10).
+- **Tras F0 (16-nov):** el §2.4 de `diseno-micros-fisica.md` queda sustituido por el §2.4 (rev. F1): el cuanto se corta con un presupuesto de icount en el hilo de la vCPU (parche al fork en `native\qemu-esp32\parches\`), modo fino por holgura del dispositivo (20–50 µs con evento o 2–10 µs con espera activa), 0,15× como peor caso de diseño, y el protocolo con el módulo fijado campo a campo (control por el protocolo de Rodaje y paso por una región de 344 064 B con dos anillos, llamadas síncronas para I²C y barrera).
 
 ## D-017 (15-nov, aceptada por Daniel): animación con la lógica de Blender, trabajo en grupo con anfitrión dentro de la app, y Mac y Linux con apps nativas sobre un motor compartido
 
