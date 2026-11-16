@@ -25,7 +25,8 @@ public static class MateRefresh
             var next = now is null || now.Kind != r.Kind
                 ? r with { Lost = true }
                 : r with { Origin = now.Origin, Direction = now.Direction, Radius = now.Radius, Lost = false };
-            if (next != r) changed++;
+            if (next == r) return r;
+            changed++;
             return next;
         }
 

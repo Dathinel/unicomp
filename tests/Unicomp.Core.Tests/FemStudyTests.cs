@@ -130,6 +130,22 @@ public class FemStudyTests
         Assert.True(bands.Count(b => b > 0) >= 3, $"el mapa usa {text} vértices por banda (de azul a rojo); σ de {min:0.###} a {max:0.###}");
     }
 
+    /// <summary>
+    /// Rehacer las caras sin que cambien deja el mismo estudio (antes MateRefresh lo cambiaba por una copia en cada vuelta del panel y la
+    /// pestaña daba el resultado por viejo y quitaba el mapa); si la cara se mueve, el estudio sí cambia.
+    /// </summary>
+    [Fact]
+    public void Refreshing_unchanged_faces_keeps_the_same_study()
+    {
+        var model = Bar();
+        model.FemStudies.Add(Cantilever(100) with { Conditions = [.. Cantilever(100).Conditions.Select(c => c with { Face = c.Face with { MeshFace = 1 } })] });
+        var study = model.FemStudies[0];
+        Assert.Equal(0, MateRefresh.Apply(model, r => r with { }));
+        Assert.Same(study, model.FemStudies[0]);
+        Assert.Equal(2, MateRefresh.Apply(model, r => r with { Origin = new Point3d(r.Origin.X + 1, r.Origin.Y, r.Origin.Z) }));
+        Assert.NotSame(study, model.FemStudies[0]);
+    }
+
     [Fact]
     public void A_study_without_enough_supports_says_so()
     {
