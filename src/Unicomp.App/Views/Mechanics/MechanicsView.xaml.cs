@@ -62,6 +62,7 @@ internal sealed partial class MechanicsView : UserControl, IEditorView
             foreach (var m in lib.Materials.Where(m => m.Kind == MaterialKind.Printed)) ToPrinted.Items.Add(m.Name);
         if (ToPrinted.Items.Count > 0) ToPrinted.SelectedIndex = 0;
         AttachAssembly();
+        AttachFem();
     }
 
     /// <summary>
@@ -131,6 +132,7 @@ internal sealed partial class MechanicsView : UserControl, IEditorView
         FillBlockers();
         FillStocks();
         FillAlternatives();
+        FillFem(model);
         SceneChanged?.Invoke(_panel, SelectedPart);
         RegenerateModeled();
     }

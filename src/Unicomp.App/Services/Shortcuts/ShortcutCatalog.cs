@@ -204,6 +204,8 @@ public static class ShortcutCatalog
         A("assembly.interference", "Interferencias", "I"),
         A("assembly.autoExplode", "Explosionado automático"),
         A("assembly.explode", "Explosionar o reunir", "Ctrl+Mayús+E"),
+        A("assembly.femPick", "Cara del estudio de esfuerzos", "K"),
+        A("assembly.femRun", "Calcular el estudio de esfuerzos"),
 
         A("guide.open", "Abrir guía…"),
         A("guide.next", "Paso siguiente", "Ctrl+→"),

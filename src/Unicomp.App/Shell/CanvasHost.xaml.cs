@@ -35,7 +35,7 @@ internal sealed partial class CanvasHost : UserControl, IEditorView
         Mechanics.SceneChanged += (panel, selected) =>
         {
             if (View != CanvasView.Mechanics || PartOpen) return;
-            var scene = (panel?.Scene() ?? []).Concat(ModeledItems()).ToList();
+            var scene = FemScene((panel?.Scene() ?? []).Concat(ModeledItems()).ToList());
             var origin = panel?.Origin ?? panel?.Model;
             bool frame = _mechanicsFramed is null || !ReferenceEquals(_mechanicsFramed, origin);
             _baseScene = scene;
@@ -70,6 +70,11 @@ internal sealed partial class CanvasHost : UserControl, IEditorView
         {
             if (PartOpen || View != CanvasView.Mechanics) return;
             var item = Assembly.ItemOf(hit);
+            if (Mechanics.PickingFem)
+            {
+                if (item is not null) Mechanics.PickForFem(item, hit.Face);
+                return;
+            }
             if (Mechanics.PickingMate)
             {
                 if (item is not null) Mechanics.PickForMate(item, hit.Face);
@@ -128,6 +133,15 @@ internal sealed partial class CanvasHost : UserControl, IEditorView
         var poses = _services.Session.Views.Assembly.Mechanics.Parts.DistinctBy(p => p.Id).ToDictionary(p => p.Id, p => p.Pose, StringComparer.Ordinal);
         return [.. scene.Select(i => frames.TryGetValue(i.PartId, out var f) && poses.TryGetValue(i.PartId, out var pose) && f != Core.Mechanics.Rigid.FromPose(pose)
             ? i with { World = i.World * Core.Mechanics.Rigid.FromPose(pose).Inverse().Then(f).ToWorldMeters() } : i)];
+    }
+
+    /// <summary>Con un mapa de esfuerzos puesto: la pieza del estudio con sus colores y el marcador del peor nodo, y lo demás en fantasma.</summary>
+    private List<Views.Mechanics.Logic.MechanicsSceneItem> FemScene(List<Views.Mechanics.Logic.MechanicsSceneItem> scene)
+    {
+        if (Mechanics.FemOverlay is not { } fem) return scene;
+        var shown = scene.Select(i => i.PartId == fem.PartId ? i with { Mesh = fem.Map, Map = true } : i with { Ghost = true }).ToList();
+        if (scene.FirstOrDefault(i => i.PartId == fem.PartId) is { } first) shown.Add(first with { Mesh = fem.Marker, Map = true });
+        return shown;
     }
 
     /// <summary>En Mecánica, si está abierto el contexto Pieza (el árbol de operaciones en lugar del panel de piezas).</summary>

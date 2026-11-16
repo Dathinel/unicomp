@@ -339,7 +339,7 @@ internal sealed partial class MechanicsView
     /// </summary>
     private void RefreshMateRefs(MechanicsModel model)
     {
-        if (_commercials is not { } commercials || (model.Mates.Count == 0 && model.MotionStudies.Count == 0)) return;
+        if (_commercials is not { } commercials || (model.Mates.Count == 0 && model.MotionStudies.Count == 0 && model.FemStudies.Count == 0)) return;
         var session = _services!.Session.Part;
         MateRef? Modeled(MechPart part, MateRef r)
         {
@@ -474,7 +474,7 @@ internal sealed partial class MechanicsView
     // --- Arrastrar ---
 
     /// <summary>¿Se puede arrastrar la pieza? Si su cuerpo no está fijo.</summary>
-    public bool CanDragPart(string partId) => _panel?.Assembly.FreedomOf(partId) is not { Grounded: true } && !PickingMate;
+    public bool CanDragPart(string partId) => _panel?.Assembly.FreedomOf(partId) is not { Grounded: true } && !PickingMate && !PickingFem;
 
     /// <summary>
     /// Arrastra la pieza: el punto agarrado (mm, ensamble, en la escena que se ve) hacia <paramref name="target"/>, con el resolvedor

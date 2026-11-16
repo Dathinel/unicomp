@@ -131,8 +131,9 @@ Sin tecla de fábrica: Pieza nueva, Revolución, Vaciado, Ángulo de salida, Ner
 | Relación de ensamblaje | J |
 | Interferencias | I |
 | Explosionar o reunir | Ctrl+Mayús+E |
+| Cara del estudio de esfuerzos | K |
 
-Sin tecla de fábrica: Proponer relaciones de las uniones, Calcular el estudio de movimiento, Explosionado automático.
+Sin tecla de fábrica: Proponer relaciones de las uniones, Calcular el estudio de movimiento, Explosionado automático, Calcular el estudio de esfuerzos.
 
 ## Guía
 
