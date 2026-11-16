@@ -1,0 +1,17 @@
+== cliente TCP
+conectado; recibido: b''
+conectado; recibido: b''
+conectado; recibido: b''
+conectado; recibido: b''
+conectado; recibido: b''
+== UART
+esp32_wifi: guest SoftAP EstacionMeteo up
+# Estacion meteorologica v2 - guia 8 Sensores UMNG 2026-2
+# I2C: ningun dispositivo
+# BMP280: no encontrado en 0x76/0x77
+# AHT20: no encontrado en 0x38
+# p0 = 1013.25 hPa
+# cal: R25=10000.0 B=3950.0 | R10=15000.0 gamma=0.6000 E100=100000 | a=1.45142 b=0.0000
+# ultimo: R_NTC=nan ohm, R_LDR=nan ohm, 3V3=nan mV, P=nan hPa
+# Wi-Fi: red EstacionMeteo, 192.168.4.1:3333
+# E01: no (USAR_E01 = 0)

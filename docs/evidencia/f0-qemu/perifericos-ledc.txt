@@ -1,0 +1,6 @@
+Adding SPI flash device
+MEDIDA virtual_s=3.000 pared_s=0.8539 factor=3.5135 cpu_s=0.9219 cuantos=0
+LEDC canal 0 conf0=0x00000004 duty=25.10%
+LEDC canal 1 conf0=0x00000005 duty=75.07%
+LEDC temporizador 0 freq=5000
+LEDC temporizador 1 freq=1000

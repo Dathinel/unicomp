@@ -1,0 +1,5 @@
+# p0 = 1013.25 hPa
+# p0 = 1000.50 hPa, guardado en NVS
+[12001.540 ms] UART0 <- p0=1000.50
+== reinicio con la misma flash
+# p0 = 1000.50 hPa

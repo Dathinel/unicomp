@@ -1,0 +1,16 @@
+# Equipo al 100 % de CPU por otros procesos (18:25-18:55). Ventana 5-8 s (1 ms) y 5-5,5 s (2 us)
+cuanto:2:1000000 1 MEDIDA virtual_s=3.000 pared_s=17.6535 factor=0.1699 cpu_s=17.1250 cuantos=3000
+cuanto:2:1000000 2 MEDIDA virtual_s=3.000 pared_s=22.9297 factor=0.1308 cpu_s=19.5781 cuantos=3000
+cuanto:2:1000000 3 MEDIDA virtual_s=3.000 pared_s=29.5054 factor=0.1017 cpu_s=20.0000 cuantos=3000
+sincuanto:2:1000000 1 MEDIDA virtual_s=3.000 pared_s=15.5651 factor=0.1927 cpu_s=15.2500 cuantos=3000
+sincuanto:2:1000000 2 MEDIDA virtual_s=3.000 pared_s=16.1454 factor=0.1858 cpu_s=16.0000 cuantos=3000
+sincuanto:2:1000000 3 MEDIDA virtual_s=3.000 pared_s=16.4907 factor=0.1819 cpu_s=15.8125 cuantos=3000
+cuanto:2:2000 1 MEDIDA virtual_s=0.500 pared_s=19.8541 factor=0.0252 cpu_s=26.6406 cuantos=250000
+cuanto:2:2000 2 MEDIDA virtual_s=0.500 pared_s=17.8501 factor=0.0280 cpu_s=26.9375 cuantos=250000
+cuanto:2:2000 3 MEDIDA virtual_s=0.500 pared_s=17.6890 factor=0.0283 cpu_s=28.4219 cuantos=250000
+sincuanto:2:2000 1 MEDIDA virtual_s=0.500 pared_s=13.5219 factor=0.0370 cpu_s=14.4219 cuantos=250000
+sincuanto:2:2000 2 MEDIDA virtual_s=0.500 pared_s=13.0658 factor=0.0383 cpu_s=10.5156 cuantos=250000
+sincuanto:2:2000 3 MEDIDA virtual_s=0.500 pared_s=15.2314 factor=0.0328 cpu_s=13.0312 cuantos=250000
+icount:2 1 MEDIDA virtual_s=3.000 pared_s=23.2084 factor=0.1293 cpu_s=18.5625 cuantos=0
+icount:2 2 MEDIDA virtual_s=3.000 pared_s=16.8564 factor=0.1780 cpu_s=16.3281 cuantos=0
+icount:2 3 MEDIDA virtual_s=3.000 pared_s=20.4394 factor=0.1468 cpu_s=17.3281 cuantos=0
