@@ -24,10 +24,10 @@ public static class DrawingQuestions
     public static readonly IReadOnlyList<(string Text, Vector3 Up)> Orientations =
         [("+z", new(0, 0, 1)), ("−z", new(0, 0, -1)), ("+x", new(1, 0, 0)), ("−x", new(-1, 0, 0)), ("+y", new(0, 1, 0)), ("−y", new(0, -1, 0))];
 
-    /// <summary>La impresión de una pieza FDM sin ajustes propios (la misma que pone el importador).</summary>
-    public static PrintSettings PrintOf(MechPart part) => part.Print ?? new PrintSettings(new Vector3(0, 0, 1), 20, 4, 0.2);
+    /// <summary>La impresión de una pieza FDM: la suya o, sin ajustes propios, <see cref="PrintSettings.Default"/>.</summary>
+    public static PrintSettings PrintOf(MechPart part) => part.Print ?? PrintSettings.Default;
 
-    public static List<DrawingQuestion> Missing(MechanicsModel model, DrawingSheet sheet, MaterialLibrary materials)
+    public static List<DrawingQuestion> Missing(MechanicsModel model, DrawingSheet sheet, MaterialLibrary materials, CommercialLibrary commercials)
     {
         ArgumentNullException.ThrowIfNull(model);
         ArgumentNullException.ThrowIfNull(sheet);
@@ -39,7 +39,7 @@ public static class DrawingQuestions
         if (part is not null)
         {
             bool made = part.Kind != PartKind.Commercial;
-            if (made && lib.Find(part.MaterialId ?? "") is null)
+            if (made && MechanicsBom.MaterialOf(part, lib, commercials) is null)
                 q.Add(new DrawingQuestion(Material, "Material", "", [.. lib.Materials.Select(m => m.Id)]));
             if (part.Kind == PartKind.Sheet && Open(Thickness))
                 q.Add(new DrawingQuestion(Thickness, "Espesor real medido (mm)", Num(StrengthChecks.RealThickness(model, part))));
@@ -171,9 +171,9 @@ public static class DrawingQuestions
     /// Lo que impide exportar (§8, último punto): un campo obligatorio vacío, un dato sin confirmar, una cota huérfana o una tolerancia
     /// que no vale para su cota. No hay forma de saltárselo.
     /// </summary>
-    public static List<string> Blockers(MechanicsModel model, DrawingSheet sheet, MaterialLibrary materials, DrawingPage? page)
+    public static List<string> Blockers(MechanicsModel model, DrawingSheet sheet, MaterialLibrary materials, CommercialLibrary commercials, DrawingPage? page)
     {
-        var list = Missing(model, sheet, materials).Select(q => $"Falta «{q.Label}».").ToList();
+        var list = Missing(model, sheet, materials, commercials).Select(q => $"Falta «{q.Label}».").ToList();
         if (sheet.Problem() is { } problem) list.Add("El plano no vale: " + problem);
         if (page is null) return list;
         list.AddRange(page.Orphans);

@@ -29,7 +29,7 @@ public static class MechanicsBom
         {
             var mat = lib.Find(g.Key.Item1);
             double area = g.Sum(p => NetArea(model, p) * p.Quantity);
-            double? mass = mat is null ? null : g.Sum(p => SheetMass(model, p, mat) * p.Quantity);
+            double? mass = mat is null ? null : g.Sum(p => UnitMass(model, p, lib, commercials) * p.Quantity);
             string buy = g.Key.Process == Process.Laser && laser.TryGetValue((g.Key.Item1, g.Key.NominalThickness), out int n)
                 ? string.Create(Es, $"{n} hoja{(n == 1 ? "" : "s")} de 600 × 400 para láser; {area / 1e6:0.###} m² de piezas")
                 : string.Create(Es, $"{area / 1e6:0.###} m² de piezas para cortar a mano");
@@ -40,8 +40,7 @@ public static class MechanicsBom
         {
             var first = g.First();
             var prof = commercials.Profiles.FirstOrDefault(x => x.Id == first.DefinitionId);
-            var mat = lib.Find(first.MaterialId ?? prof?.MaterialId ?? "");
-            double? mass = mat is null ? null : g.Sum(p => StockArea(p, prof) * p.Length * p.Quantity * mat.Density * 1e-6);
+            double? mass = g.All(p => MaterialOf(p, lib, commercials) is null) ? null : g.Sum(p => UnitMass(model, p, lib, commercials) * p.Quantity);
             string lengths = string.Join(", ", g.Select(p => string.Create(Es, $"{p.Quantity} × {p.Length:0} mm")));
             lines.Add(new MechBomLine("Perfiles", prof?.Name ?? first.Name, g.Sum(p => p.Quantity), lengths + string.Create(Es, $" ({g.Sum(p => p.Length * p.Quantity):0} mm en total)"), mass));
         }
@@ -56,12 +55,13 @@ public static class MechanicsBom
         foreach (var p in model.Parts.Where(p => p.Kind == PartKind.Imported).OrderBy(p => p.Group, StringComparer.Ordinal).ThenBy(p => p.Name, StringComparer.Ordinal))
         {
             var mat = lib.Find(p.MaterialId ?? "");
-            if (p.Process == Process.Fdm && p.Print is { } print && Printed(model, p, lib) is { } est)
+            var print = p.Print ?? PrintSettings.Default;
+            if (Printed(model, p, lib) is { } est)
                 lines.Add(new MechBomLine("Piezas impresas", p.Name, p.Quantity,
                     string.Create(Es, $"{mat?.Name.Split(' ')[0] ?? p.MaterialId}, capa {print.LayerHeight:0.##}, {print.Perimeters} perímetros, {print.Infill:0} %: {est.Grams:0.#} g y {est.Minutes:0} min c/u{(p.Group.Length > 0 ? $" ({p.Group})" : "")}"),
                     est.Grams * p.Quantity));
-            else if (model.MeshOf(p) is { } mesh)
-                lines.Add(new MechBomLine("Piezas importadas", p.Name, p.Quantity, p.Notes, mat is null ? null : Math.Abs(mesh.Volume) * mat.Density * 1e-6 * p.Quantity));
+            else if (model.MeshOf(p) is not null)
+                lines.Add(new MechBomLine("Piezas importadas", p.Name, p.Quantity, p.Notes, UnitMass(model, p, lib, commercials) * p.Quantity));
         }
 
         // Ferretería y consumibles sin tabla (bridas, cinta PTFE, espuma…): cantidad y nota tal cual.
@@ -81,7 +81,8 @@ public static class MechanicsBom
         ArgumentNullException.ThrowIfNull(model);
         ArgumentNullException.ThrowIfNull(part);
         ArgumentNullException.ThrowIfNull(materials);
-        if (part.Process != Process.Fdm || part.Print is not { } print || model.MeshOf(part) is not { } mesh || materials.Find(part.MaterialId ?? "") is not { } mat) return null;
+        if (part.Process != Process.Fdm || model.MeshOf(part) is not { } mesh || materials.Find(part.MaterialId ?? "") is not { } mat) return null;
+        var print = part.Print ?? PrintSettings.Default;
         return Fdm.Estimate(Fdm.OnBed(mesh, print), print, mat.Density, model.Printer);
     }
 
@@ -110,7 +111,37 @@ public static class MechanicsBom
         return SheetImport.Group(d, 0).Sum(p => p.Area);
     }
 
-    private static double SheetMass(MechanicsModel model, MechPart part, Material mat) => NetArea(model, part) * StrengthChecks.RealThickness(model, part) * mat.Density * 1e-6;
+    /// <summary>El material de una pieza fabricada: el suyo o, en un perfil de la biblioteca sin material propio, el del perfil.</summary>
+    public static Material? MaterialOf(MechPart part, MaterialLibrary materials, CommercialLibrary commercials)
+    {
+        ArgumentNullException.ThrowIfNull(part);
+        ArgumentNullException.ThrowIfNull(materials);
+        ArgumentNullException.ThrowIfNull(commercials);
+        return materials.Find(part.MaterialId ?? (part.Kind == PartKind.Stock ? commercials.Profiles.FirstOrDefault(x => x.Id == part.DefinitionId)?.MaterialId : null) ?? "");
+    }
+
+    /// <summary>
+    /// Masa de una unidad de la pieza en g (null sin material o sin geometría): la de esta lista, la del cajetín del plano y la de la
+    /// lista de piezas del conjunto (una sola verdad, D-001). Una Modeled la pesa quien tiene el kernel.
+    /// </summary>
+    public static double? UnitMass(MechanicsModel model, MechPart part, MaterialLibrary materials, CommercialLibrary commercials)
+    {
+        ArgumentNullException.ThrowIfNull(model);
+        ArgumentNullException.ThrowIfNull(part);
+        if (part.Kind == PartKind.Commercial) return part.DefinitionId is { } id ? CommercialMass(commercials, id) : null;
+        if (MaterialOf(part, materials, commercials) is not { } mat) return null;
+        switch (part.Kind)
+        {
+            case PartKind.Sheet when part.Profile is not null:
+                return NetArea(model, part) * StrengthChecks.RealThickness(model, part) * mat.Density * 1e-6;
+            case PartKind.Stock when commercials.Profiles.FirstOrDefault(x => x.Id == part.DefinitionId) is var prof && (part.Section is not null || prof is not null):
+                return StockArea(part, prof) * part.Length * mat.Density * 1e-6;
+            case PartKind.Imported when model.MeshOf(part) is { } mesh:
+                return Printed(model, part, materials)?.Grams ?? Math.Abs(mesh.Volume) * mat.Density * 1e-6;
+            default:
+                return null;
+        }
+    }
 
     private static double StockArea(MechPart p, StockProfile? prof) =>
         p.Section is { } s ? SectionProperties.Of(s).A : prof is null ? 0 : prof.Shape == ProfileShape.Rod ? SectionProperties.Rod(prof.Outer).A : SectionProperties.Tube(prof.Outer, prof.Wall).A;

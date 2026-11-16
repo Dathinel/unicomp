@@ -29,8 +29,9 @@ public readonly record struct SectionProperties(double A, double I, double Z, do
 
     private static SectionProperties RectTube(double b, double h, double t)
     {
-        double i = (b * h * h * h - (b - 2 * t) * Math.Pow(h - 2 * t, 3)) / 12;
-        return new SectionProperties(b * h - (b - 2 * t) * (h - 2 * t), i, i / (h / 2), 0, h / 2);
+        double bi = Math.Max(0, b - 2 * t), hi = Math.Max(0, h - 2 * t);
+        double i = (b * h * h * h - bi * hi * hi * hi) / 12;
+        return new SectionProperties(b * h - bi * hi, i, i / (h / 2), 0, h / 2);
     }
 }
 

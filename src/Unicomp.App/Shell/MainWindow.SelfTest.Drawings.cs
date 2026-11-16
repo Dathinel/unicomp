@@ -43,7 +43,7 @@ internal sealed partial class MainWindow
             // Mirar el plano no lo crea ni deja un paso de deshacer (como en SolidWorks u Onshape).
             Need(session.Views.Assembly.Mechanics.Sheets.Count == sheetsBefore && session.Views.History.UndoLabel == undoBefore, "abrir el plano creó un plano o un paso de deshacer");
             var sheet = view.CurrentSheet!;
-            var asked = DrawingQuestions.Missing(session.Views.Assembly.Mechanics, sheet, materials);
+            var asked = DrawingQuestions.Missing(session.Views.Assembly.Mechanics, sheet, materials, commercials);
             Need(asked.Any(q => q.Field == DrawingQuestions.Author) && view.Blocked().Count > 0, "un plano sin alias del autor no pide nada");
             bool refused = false;
             try
@@ -109,7 +109,7 @@ internal sealed partial class MainWindow
             await view.Ready;
             Need(Canvas.DrawingOpen && view.Page is not null && view.Current && view.CurrentSheet is { PartId: null } s0 && s0.Group == group, $"no se compuso el plano de conjunto {group ?? "del montaje"}");
             Need(session.Views.Assembly.Mechanics.Sheets.Count == sheetsBefore && session.Views.History.UndoLabel == undoBefore, "abrir el plano de conjunto creó un plano o un paso de deshacer");
-            var asked = DrawingQuestions.Missing(session.Views.Assembly.Mechanics, view.CurrentSheet!, materials);
+            var asked = DrawingQuestions.Missing(session.Views.Assembly.Mechanics, view.CurrentSheet!, materials, commercials);
             Need(asked.Any(q => q.Field == DrawingQuestions.Author) && asked.All(q => q.Field is not (DrawingQuestions.Material or DrawingQuestions.Thickness)), "el de conjunto pregunta lo de una pieza o no pide el alias");
             var answers = asked.ToDictionary(q => q.Field, q => q.Proposed, StringComparer.Ordinal);
             answers[DrawingQuestions.Author] = "autoprueba";
@@ -147,11 +147,11 @@ internal sealed partial class MainWindow
         Refresh();
         await view.EnsureCurrentAsync();
         var sheet0 = view.CurrentSheet!;
-        bool asksMaterial = DrawingQuestions.Missing(session.Views.Assembly.Mechanics, sheet0, materials).Any(q => q.Field == DrawingQuestions.Material) && view.Page!.Title.Material.Length == 0;
+        bool asksMaterial = DrawingQuestions.Missing(session.Views.Assembly.Mechanics, sheet0, materials, commercials).Any(q => q.Field == DrawingQuestions.Material) && view.Page!.Title.Material.Length == 0;
         Invoke("edit.undo");
         await view.EnsureCurrentAsync();
         // Deshacer lo devuelve en el montaje y también en la página que se exportaría (el cajetín vuelve a decir MDF).
-        bool backMaterial = DrawingQuestions.Missing(session.Views.Assembly.Mechanics, view.CurrentSheet!, materials).All(q => q.Field != DrawingQuestions.Material)
+        bool backMaterial = DrawingQuestions.Missing(session.Views.Assembly.Mechanics, view.CurrentSheet!, materials, commercials).All(q => q.Field != DrawingQuestions.Material)
             && view.Current && view.Page!.Title.Material.StartsWith("MDF", StringComparison.Ordinal);
         Need(asksMaterial && backMaterial, $"sin material el plano no lo pidió ({asksMaterial}) o deshacer no lo devolvió ({backMaterial})");
         var (wallPage, wallPng, wallAsked) = await Drawing(wall.Id, "muro", "UC-E-01");

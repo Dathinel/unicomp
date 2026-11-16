@@ -298,7 +298,7 @@ public partial class DrawingTests
         var off = sheet with { TopView = false };
         var page = DrawingBuilder.Build(ctx, off);
         Assert.DoesNotContain(page.Dimensions, d => d.View == "top");
-        Assert.Empty(DrawingQuestions.Blockers(m, off, lib, page));
+        Assert.Empty(DrawingQuestions.Blockers(m, off, lib, MechanicsLibraryTests.Commercials(), page));
         // Al volver a encender la vista, vuelven.
         Assert.Equal(2, DrawingBuilder.Build(ctx, sheet).Dimensions.Count(d => d.View == "top" && d.Manual));
     }
