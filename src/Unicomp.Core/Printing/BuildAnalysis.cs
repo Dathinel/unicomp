@@ -85,6 +85,8 @@ public sealed class BuildAnalysis
     {
         ArgumentNullException.ThrowIfNull(mesh);
         ArgumentNullException.ThrowIfNull(printer);
+        if (cell is { } given) ArgumentOutOfRangeException.ThrowIfNegativeOrZero(given, nameof(cell));
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(layer);
         up = up.LengthSquared() > 1e-12f ? Vector3.Normalize(up) : Vector3.UnitZ;
         var rot = Matrix4x4.CreateFromQuaternion(Fdm.ToBed(up));
         int nv = mesh.VertexCount, nt = mesh.TriangleCount;

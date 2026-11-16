@@ -85,6 +85,7 @@ public static class Printability
 
         var order = Enumerable.Range(0, nt).Where(k => area[k] > 1e-6).OrderByDescending(k => area[k]).Take(MaxRays).ToArray();
         double minWall = double.PositiveInfinity, minGap = double.PositiveInfinity, thin = 0, tooThin = 0, closing = 0;
+        if (order.Length == 0) return (minWall, thin, tooThin, minGap, closing); // sin triángulos con área: nada que medir
         var upD = new Point3d(up.X, up.Y, up.Z);
         object gate = new();
         Parallel.ForEach(System.Collections.Concurrent.Partitioner.Create(0, order.Length), range =>
@@ -134,9 +135,13 @@ public static class Printability
             string size = f.Param("size") ?? (hole ? "M3" : "");
             var spec = HoleTable.Default.Find(size);
             string name = f.Name.Length > 0 ? f.Name : f.Id;
+            // La operación Rosca puede ir en un eje (sin inserto posible: tornillo comprado) o en un agujero; el agujero roscado, solo en agujero.
             if (spec is { D: < 6 })
-                yield return new(PrintIssueLevel.Warning, "thread", string.Create(Es, $"«{name}»: una rosca {spec.Size} impresa no aguanta (se recomienda a partir de M6). Use un inserto térmico (agujero Ø{spec.Insert:0.#}) o una tuerca cautiva (asistente de agujeros)."));
-            if (f.Param("clearance") is not { Length: > 0 })
+                yield return new(PrintIssueLevel.Warning, "thread", string.Create(Es, $"«{name}»: una rosca {spec.Size} impresa no aguanta (se recomienda a partir de M6). En un agujero, use un inserto térmico (agujero Ø{spec.Insert:0.#}) o una tuerca cautiva (asistente de agujeros)")
+                    + (thread ? "; en un eje, un tornillo o espárrago comprado." : "."));
+            // shortcut: solo se lee una holgura escrita como número; una expresión que valga 0 no avisa (haría falta evaluar las variables aquí).
+            string gap = f.Param("clearance") ?? "";
+            if (gap.Length == 0 || (double.TryParse(gap, NumberStyles.Float, CultureInfo.InvariantCulture, out double v) && v <= 0))
                 yield return new(PrintIssueLevel.Warning, "thread", $"«{name}»: la rosca impresa no tiene holgura y no va a entrar: ponga «holgura_rosca» en su holgura radial.");
         }
     }

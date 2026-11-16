@@ -43,7 +43,12 @@ internal sealed partial class MainWindow
         await Task.Delay(300);
         var item = Canvas.Assembly.MechanicsItems?.FirstOrDefault(i => i.PartId == node);
         if (item is null || !ReferenceEquals(item.Mesh, nodeInfo.Map)) throw new InvalidDataException("Autoprueba: el mapa de voladizos no se pintó en el 3D.");
-        var camera = Services.Capture.CaptureCamera.Perspective(Views.Mechanics.Logic.MechanicsPanel.Bounds([item]), 1920f / 1080f, 35, 25);
+        // Desde abajo de la dirección de impresión (y un poco de lado): ahí están la cara en la cama (verde) y los voladizos.
+        var buildUp = System.Numerics.Vector3.Normalize(System.Numerics.Vector3.TransformNormal(nodeInfo.Orientation.Current.Up, item.World));
+        var side = MathF.Abs(buildUp.Y) < 0.9f ? System.Numerics.Vector3.UnitY : System.Numerics.Vector3.UnitX;
+        var look = System.Numerics.Vector3.Normalize(-buildUp + 0.6f * System.Numerics.Vector3.Normalize(System.Numerics.Vector3.Cross(buildUp, side)));
+        var camera = Services.Capture.CaptureCamera.Perspective(Views.Mechanics.Logic.MechanicsPanel.Bounds([item]), 1920f / 1080f,
+            MathF.Atan2(look.X, look.Z) * 180 / MathF.PI, MathF.Asin(Math.Clamp(look.Y, -1f, 1f)) * 180 / MathF.PI);
         File.WriteAllBytes(Path.Combine(dist, "autoprueba-impresion-3d.png"), await PngImage.EncodeAsync(Canvas.Assembly.RenderScene(1920, 1080, camera), 1920, 1080));
         view.SetOverhangs(false);
 

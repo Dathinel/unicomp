@@ -58,28 +58,44 @@ public sealed partial class PartRegenerator
     private static Solid CylinderTool(BuildContext c, NamedShape on, int face, FaceInfo info, double amount)
     {
         var axis = Vec.Normalize(info.AxisDirection);
-        var b = c.K.SubshapeBounds(on.Shape, SubshapeKind.Face, face);
-        // shortcut: el largo sale de la caja de la cara proyectada sobre el eje; exacto con el eje paralelo a x, y o z, algo largo si va inclinado.
+        // Dónde empieza y acaba la cara a lo largo del eje, por sus aristas (como la rosca): vale con el eje inclinado.
         double lo = double.MaxValue, hi = double.MinValue;
-        for (int i = 0; i < 8; i++)
+        foreach (int e in c.K.Adjacent(on.Shape, SubshapeKind.Face, face, SubshapeKind.Edge))
         {
-            var corner = new Point3d((i & 1) == 0 ? b.Min.X : b.Max.X, (i & 2) == 0 ? b.Min.Y : b.Max.Y, (i & 4) == 0 ? b.Min.Z : b.Max.Z);
-            double t = Vec.Dot(Vec.Sub(corner, info.AxisPoint), axis);
-            lo = Math.Min(lo, t);
-            hi = Math.Max(hi, t);
+            var edge = c.K.Edge(on.Shape, e);
+            foreach (var p in edge.Type == CurveType.Circle ? [edge.Center] : new[] { edge.Start, edge.End, edge.Mid })
+            {
+                double t = Vec.Dot(Vec.Sub(p, info.AxisPoint), axis);
+                lo = Math.Min(lo, t);
+                hi = Math.Max(hi, t);
+            }
         }
+        if (hi - lo < 1e-6) throw new FeatureException("La cara cilíndrica no tiene largo.");
 
         var basePoint = Vec.Add(info.AxisPoint, Vec.Scale(axis, lo));
         double length = hi - lo, r = info.Radius;
-        // Un agujero tiene el material por fuera del radio: se mira a media altura, hacia el centro de la caja de la cara (en una cara
-        // entera cae en el eje y vale cualquier dirección perpendicular).
+        // Un agujero tiene el material por fuera del radio: se mira a media altura, hacia el centro de la cara (en una cara entera
+        // cae en el eje y vale cualquier dirección perpendicular).
         var mid = Vec.Add(basePoint, Vec.Scale(axis, length / 2));
-        var center = new Point3d((b.Min.X + b.Max.X) / 2, (b.Min.Y + b.Max.Y) / 2, (b.Min.Z + b.Max.Z) / 2);
-        var radial = Vec.Sub(center, mid);
+        var radial = Vec.Sub(info.Centroid, mid);
         radial = Vec.Sub(radial, Vec.Scale(axis, Vec.Dot(radial, axis)));
         if (Vec.Length(radial) < 1e-6 * Math.Max(r, 1)) radial = Vec.Cross(axis, Math.Abs(axis.X) < 0.9 ? new Point3d(1, 0, 0) : new Point3d(0, 1, 0));
         radial = Vec.Normalize(radial);
         bool hole = c.K.Classify(on.Shape, Vec.Add(mid, Vec.Scale(radial, r + 0.02))) == PointState.Inside;
+        // El tubo de un eje da toda la vuelta: si hay material más allá del radio en otra dirección, la cara es un trozo (un redondeo
+        // convexo) y el tubo le abriría una ranura a la pieza.
+        // shortcut: en un agujero no se comprueba (un redondeo cóncavo pierde o gana una astilla de δ en las caras vecinas); si molesta, recortar la herramienta al sector de la cara.
+        if (!hole)
+        {
+            var side = Vec.Normalize(Vec.Cross(axis, radial));
+            for (int k = 1; k < 8; k++)
+            {
+                double th = k * Math.PI / 4;
+                var probe = Vec.Add(mid, Vec.Scale(Vec.Add(Vec.Scale(radial, Math.Cos(th)), Vec.Scale(side, Math.Sin(th))), r + 0.5));
+                if (c.K.Classify(on.Shape, probe) == PointState.Inside)
+                    throw new FeatureException("La holgura en una cara cilíndrica convexa pide la cara entera de un eje; esa es un trozo (un redondeo): use la holgura en las caras planas vecinas.");
+            }
+        }
         if (hole ? amount > 0 : amount < 0) return c.K.Cylinder(basePoint, axis, r + Math.Abs(amount), length);
         double inner = r - Math.Abs(amount), outer = hole ? r : r + 1;
         if (inner <= 0.01) throw new FeatureException($"La holgura ({BuildContext.Mm(amount)}) es mayor que el radio de la cara ({BuildContext.Mm(r)}).");

@@ -2,7 +2,7 @@
 
 Para que las piezas impresas en 3D encajen con precisión, giren suavemente o sujeten tornillos y rodamientos sin holguras excesivas, Unicomp adapta el diseño a las tolerancias reales de su máquina y filamento.
 
-En lugar de ajustar medidas por ensayo y error en cada pieza, Unicomp genera una **probeta de calibración**: una placa de prueba que reúne en una sola impresión todos los ensayos necesarios de voladizos, puentes, paredes delgadas y tolerancias de ajuste.
+En lugar de ajustar medidas por ensayo y error en cada pieza, Unicomp genera una **probeta de calibración**: una pieza de 38 cuerpos sueltos, todos apoyados en la cama, que reúne en una sola impresión todos los ensayos necesarios de voladizos, puentes, paredes delgadas y tolerancias de ajuste.
 
 ## Qué hace falta
 
@@ -27,7 +27,7 @@ Para realizar la calibración completa usted necesita:
 
 ## Zonas de la probeta y cómo leerlas
 
-La probeta es una placa compacta dividida en seis zonas de ensayo:
+La probeta tiene seis zonas de ensayo en filas, de atrás hacia delante. Se cuentan desde la marca triangular de la esquina, de izquierda a derecha:
 
 ### 1. Voladizos
 Contiene nueve rampas inclinadas a 30, 35, 40, 45, 50, 55, 60, 65 y 70° medidas desde la vertical.
@@ -57,7 +57,7 @@ Incluye seis pasadores cilíndricos de Ø6 mm impresos directamente dentro de su
 Dispone de cinco agujeros cilíndricos preparados para recibir un tornillo M8 o una varilla de Ø8 mm, con el radio nominal agrandado en 0, 0,05, 0,1, 0,15 y 0,2 mm.
 
 - **Cómo leer:** tome el tornillo M8 o la varilla de Ø8 mm y pruebe a insertarlo en los agujeros presionando con la fuerza de la mano (sin martillar).
-- **Qué anotar:** busque el agujero con la menor medida en el que el eje entra haciendo fuerza firme con la mano y queda retenido sin caerse por gravedad al sostener la placa boca abajo. Ese valor se anota en el campo **«Apriete»** (en milímetros).
+- **Qué anotar:** busque el agujero con la menor medida en el que el eje entra haciendo fuerza firme con la mano y queda retenido sin caerse por gravedad al sostener la barra boca abajo. Ese valor se anota en el campo **«Apriete»** (en milímetros).
 
 ### 6. Rosca
 Consta de cuatro tuercas redondas (Ø18) M8 modeladas e impresas con holguras radiales de 0,1, 0,15, 0,2 y 0,3 mm.
@@ -67,7 +67,7 @@ Consta de cuatro tuercas redondas (Ø18) M8 modeladas e impresas con holguras ra
 
 ## Cómo registrar los resultados
 
-1. En la pestaña Mecánica (Ctrl+4), dentro de la sección **Impresión 3D**, haga clic en **Calibración de la impresora**.
+1. En la pestaña Mecánica (Ctrl+4), dentro de la sección **Impresión 3D**, baje hasta **Calibración de la impresora**.
 2. Escriba los valores medidos en los campos correspondientes:
    - **Voladizo máximo:** ángulo en grados (por ejemplo 55°).
    - **Puente máximo:** distancia en milímetros (por ejemplo 20 mm).
@@ -75,13 +75,13 @@ Consta de cuatro tuercas redondas (Ø18) M8 modeladas e impresas con holguras ra
    - **Holgura:** holgura radial deslizante (por ejemplo 0,2 mm).
    - **Apriete:** incremento radial para ajuste a presión (por ejemplo 0,1 mm).
    - **Holgura de rosca:** holgura radial para roscas impresas (por ejemplo 0,2 mm).
-3. Guarde los cambios. Los valores quedan guardados en el perfil de su impresora.
+3. Pulse **Guardar calibración**. Los valores se guardan con la fecha en la impresora de este montaje (se guardan con el archivo .unicomp; en otro montaje hay que volver a escribirlos).
 
 ## Qué pasa después
 
 Una vez registrados los datos, Unicomp aplica las tolerancias automáticamente a todo el proyecto:
 
-- **Regeneración automática de piezas:** todas las piezas modeladas que utilicen las variables del sistema `holgura_ajuste`, `holgura_apriete` y `holgura_rosca` se reconstruyen solas en segundo plano con las nuevas medidas. Los alojamientos de rodamientos adoptan el apriete exacto, las uniones móviles quedan libres y las tuercas cautivas reciben `2*holgura_ajuste`.
+- **Regeneración automática de piezas:** todas las piezas modeladas que utilicen las variables del sistema `holgura_ajuste`, `holgura_apriete` y `holgura_rosca` se reconstruyen solas en segundo plano con las nuevas medidas. Las roscas modeladas de las piezas impresas usan `holgura_rosca` y las tuercas cautivas `2*holgura_ajuste`; para un ajuste a presión (un rodamiento 608, un eje), aplique la operación **Holgura** a la cara del agujero con `holgura_apriete`.
 - **Análisis de fabricación actualizado:** el mapa de voladizos y el cálculo de soporte estimado utilizan ahora el voladizo máximo y el puente máximo medidos en su máquina, eliminando avisos falsos y marcando en rojo solo lo que su impresora realmente no puede sostener.
 
 ## Si sale mal

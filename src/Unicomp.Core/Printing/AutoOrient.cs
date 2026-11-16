@@ -13,7 +13,7 @@ public sealed record OrientationOption(Vector3 Up, BuildAnalysis Analysis, doubl
     /// <summary>Penalización por esfuerzos normales a las capas (0 si ninguno tira entre capas).</summary>
     public double StressPenalty { get; init; }
     public IReadOnlyList<string> Reasons { get; init; } = [];
-    /// <summary>«Acostada sobre su cara mayor», «De pie (+z de la pieza arriba)»…</summary>
+    /// <summary>«+z de la pieza hacia arriba», «girada: arriba (…) de la pieza».</summary>
     public string Title { get; init; } = "";
 }
 
@@ -135,7 +135,7 @@ public static class AutoOrient
         ArgumentNullException.ThrowIfNull(mesh);
         ArgumentNullException.ThrowIfNull(a);
         double v = Math.Max(Math.Abs(mesh.Volume), 1e-6), area = Math.Max(mesh.Area, 1e-6);
-        double l = Math.Max(mesh.Size.X, Math.Max(mesh.Size.Y, mesh.Size.Z));
+        double l = Math.Max(Math.Max(mesh.Size.X, Math.Max(mesh.Size.Y, mesh.Size.Z)), 1e-6);
         double stress = 0;
         foreach (var s in stresses ?? [])
             stress += Math.Min(s.Utilization, 2) * Math.Abs(Vector3.Dot(a.Up, s.Axis));
@@ -144,7 +144,7 @@ public static class AutoOrient
         return (score, StressWeight * stress);
     }
 
-    /// <summary>«Acostada sobre la cara de 12 × 40 mm» o «Con +z de la pieza arriba».</summary>
+    /// <summary>«+z de la pieza hacia arriba» o «girada: arriba (0; 0,71; −0,71) de la pieza».</summary>
     private static string Title(PartMesh mesh, Vector3 up)
     {
         string[] names = ["x", "y", "z"];
@@ -154,7 +154,7 @@ public static class AutoOrient
             float d = Vector3.Dot(up, axis);
             if (MathF.Abs(d) > 0.9986f) return $"{(d > 0 ? "+" : "−")}{names[i]} de la pieza hacia arriba";
         }
-        return string.Create(Es, $"girada: arriba ({up.X:0.##}; {up.Y:0.##}; {up.Z:0.##}) de la pieza");
+        return string.Create(Es, $"girada: arriba ({up.X:0.##;-0.##;0}; {up.Y:0.##;-0.##;0}; {up.Z:0.##;-0.##;0}) de la pieza");
     }
 
     private static List<string> Reasons(BuildAnalysis a, PrinterSettings printer, double layer, double density, IReadOnlyList<StressDirection>? stresses)
@@ -188,7 +188,7 @@ public static class AutoOrient
         if (isBest) return now.Analysis.NeedsSupport ? "La orientación de la pieza es la mejor que se encontró, aunque pide soporte." : "La orientación de la pieza es la mejor: sin soporte.";
         var why = new List<string>();
         BuildAnalysis b = best.Analysis, n = now.Analysis;
-        if (n.SupportVolume - b.SupportVolume > 1)
+        if (n.SupportVolume - b.SupportVolume >= 5) // menos de 0,005 cm³ no se dice: saldría «ahorra 0 cm³»
         {
             double g = (n.SupportVolume - b.SupportVolume) * BuildAnalysis.SupportFill / 1000 * density / 1000;
             why.Add(string.Create(Es, $"ahorra {(n.SupportVolume - b.SupportVolume) / 1000:0.##} cm³ de soporte (≈ {g:0.#} g)"));

@@ -38,10 +38,13 @@ public class CoinsOrientationTests(Xunit.Abstractions.ITestOutputHelper output)
             var r = AutoOrient.Run(placed, hand, printer, p.Print);
             Assert.NotEmpty(r.Best);
             Assert.False(string.IsNullOrWhiteSpace(r.Verdict));
+            if (p.Name == "F3") Assert.True(r.CurrentIsBest, r.Verdict); // el nodo de la autoprueba
             if (r.CurrentIsBest) agree++;
             else
             {
+                // El porqué tiene que ser una cifra (soporte, apoyo, altura, islas, vuelco o esfuerzos), no «puntúa algo mejor».
                 Assert.StartsWith("Mejor «", r.Verdict, StringComparison.Ordinal);
+                Assert.DoesNotContain("puntúa algo mejor", r.Verdict, StringComparison.Ordinal);
                 disagree.Add(string.Create(CultureInfo.InvariantCulture, $"{p.Name}: {r.Verdict} [mano {r.Current.Score:0.###}: {string.Join("; ", r.Current.Reasons)}] [mejor {r.Best[0].Score:0.###}: {string.Join("; ", r.Best[0].Reasons)}]"));
             }
         }

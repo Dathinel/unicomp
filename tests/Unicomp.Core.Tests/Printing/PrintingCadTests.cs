@@ -124,6 +124,26 @@ public class PrintingCadTests(Xunit.Abstractions.ITestOutputHelper output)
         Assert.Equal(Math.PI * 2.8 * 2.8 * 12, PartBuilder.Volume(r), 1);
     }
 
+    [OcctFact]
+    public void Clearance_refuses_a_convex_fillet_instead_of_grooving_the_part()
+    {
+        var b = new PartBuilder();
+        string s = b.Sketch(d => d.Rect(0, 0, 30, 20));
+        b.Extrude(s, 10);
+        var box = b.Ok();
+        string f = b.Add(FeatureKinds.Fillet, ("radius", "3"));
+        b.Refs(f, "faces", b.FaceRef(box, PartBuilder.FacesOf(box, "cap-end")[0]));
+        var filleted = b.Ok();
+        int round = PartBuilder.FacesOf(filleted, "fillet")[0];
+        string c = b.Add(FeatureKinds.Clearance, ("amount", "0.2"));
+        b.Refs(c, "faces", b.FaceRef(filleted, round));
+        var r = b.Regenerate();
+        // El tubo de r − 0,2 a r + 1 alrededor del eje del redondeo le abriría una ranura a la caja: se rechaza.
+        var result = r.Features.Single(x => x.FeatureId == c);
+        Assert.NotEqual(FeatureStatus.Ok, result.Status);
+        Assert.Contains("cara entera", result.Message, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void A_small_printed_thread_and_one_without_clearance_are_flagged()
     {
@@ -139,6 +159,17 @@ public class PrintingCadTests(Xunit.Abstractions.ITestOutputHelper output)
         Assert.Contains(threads, x => x.Contains("M4", StringComparison.Ordinal) && x.Contains("inserto térmico", StringComparison.Ordinal));
         Assert.Contains(threads, x => x.Contains("holgura_rosca", StringComparison.Ordinal));
         Assert.False(report.Blocks);
+    }
+
+    [Fact]
+    public void An_empty_mesh_or_a_zero_cell_does_not_crash_the_analysis()
+    {
+        var empty = new PartMesh([], []);
+        var printer = new PrinterSettings();
+        var r = AutoOrient.Run(empty, Vector3.UnitZ, printer);
+        Assert.False(r.Current.Analysis.NeedsSupport);
+        Assert.NotNull(Printability.Check(empty, r.Current.Analysis, printer));
+        Assert.Throws<ArgumentOutOfRangeException>(() => BuildAnalysis.Run(empty, Vector3.UnitZ, printer, cell: 0));
     }
 
     [Fact]

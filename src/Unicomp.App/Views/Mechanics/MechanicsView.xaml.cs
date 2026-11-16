@@ -418,7 +418,21 @@ internal sealed partial class MechanicsView : UserControl, IEditorView
         if (blocked.Count > 0) return ([], blocked);
         string title = Title;
         // El panel calcula sobre una copia del modelo: se escribe en otro hilo aunque la persona siga editando.
-        return await Task.Run(() => Export(panel, title, folder));
+        var session = _services?.Session.Part;
+        return await Task.Run(() =>
+        {
+            // Las modeladas impresas salen con la teselación fina (0,01 mm y 11°), no la del visor (0,05 mm y 20°): una holgura de 0,1 no se pierde en las facetas.
+            if (session is not null)
+            {
+                // Un diccionario nuevo que se cambia de una vez: la interfaz puede estar leyendo el de ahora.
+                var fine = new Dictionary<string, PartMesh>(panel.Model.ModeledMeshes, StringComparer.Ordinal);
+                foreach (var p in panel.Model.Parts.Where(p => p.Kind == PartKind.Modeled && p.Process == Process.Fdm && p.DefinitionId is not null))
+                    if (panel.Modeled?.Invoke(p) is { Body: { } body })
+                        fine[p.Id] = PartMesh.FromSolidMesh(session.Service.Mesh(p.DefinitionId!, body, fine: true));
+                panel.Model.ModeledMeshes = fine;
+            }
+            return Export(panel, title, folder);
+        });
     }
 
     private string Title => _services?.Session.Views.Assembly.Circuit.Name is { Length: > 0 } n ? n : "Mecánica";

@@ -120,6 +120,8 @@ public class BuildAnalysisBookTests
     {
         var r = BuildAnalysis.Run(Tee(), Vector3.UnitZ, Printer, cell: Cell);
         var (g, min) = r.SupportCost(1240, Printer);
+        Near(1.86, g, 0.03);   // 6000 mm³ · 0,25 = 1,5 cm³ · 1,24 g/cm³
+        Near(2.5, min, 0.03);  // 1500 mm³ / 10 mm³·s⁻¹ / 60
         Assert.Equal(r.SupportVolume * 0.25 / 1000 * 1.24, g, 9);   // V·0,25 cm³ · 1,24 g/cm³
         Assert.Equal(r.SupportVolume * 0.25 / 10 / 60, min, 9);     // V·0,25 mm³ / 10 mm³·s⁻¹ / 60
     }

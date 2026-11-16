@@ -50,6 +50,7 @@ public static class ConvexHull
     private static List<Vector3> Extremes(PartMesh mesh)
     {
         const int n = 512;
+        if (mesh.VertexCount == 0) return [];
         var dirs = new Vector3[n];
         double golden = Math.PI * (3 - Math.Sqrt(5));
         for (int i = 0; i < n; i++)
@@ -87,6 +88,7 @@ public static class ConvexHull
         float eps = 1e-5f * Math.Max(size, 1);
         // Tetraedro inicial: dos puntos lejanos, el más lejano a su recta y el más lejano a su plano.
         int i0 = 0, i1 = Enumerable.Range(0, pts.Count).MaxBy(i => Vector3.Distance(pts[i], pts[0]));
+        if (!(Vector3.Distance(pts[i1], pts[i0]) > eps)) return []; // todos en un punto (o NaN): sin envolvente
         var line = Vector3.Normalize(pts[i1] - pts[i0]);
         int i2 = Enumerable.Range(0, pts.Count).MaxBy(i => Vector3.Cross(pts[i] - pts[i0], line).Length());
         var normal = Vector3.Cross(pts[i1] - pts[i0], pts[i2] - pts[i0]);
