@@ -1,0 +1,15 @@
+# Marcas que no deben aparecer en la biblioteca publicada (diseno-cad.md §7.6): una por linea,
+# palabra entera sin distinguir mayusculas. Las designaciones tecnicas (E01-ML01DP5, TB6612FNG,
+# 74HC14, ESP32, PCA9685) quedan, porque nombran la pieza y no al fabricante.
+EBYTE
+Espressif
+Adafruit
+Pololu
+Joy-it
+Arduino
+ASUS
+TUF
+SparkFun
+Waveshare
+DFRobot
+Seeed

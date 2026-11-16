@@ -1,13 +1,21 @@
-# Exporta la biblioteca de Blender (D:\cosas uni\Modelado 3D\componentes) a GLB, una coleccion por archivo,
-# y genera dist\biblioteca\catalogo.json (formato en docs\biblioteca.md: el ComponentCatalog de Unicomp.Core, en ingles),
-# fusionando el modelo electrico escrito a mano en build\electrico.json. Se corre con Blender en lote:
-#   "C:\Program Files\Blender Foundation\Blender 5.1\blender.exe" -b --python build\exportar-biblioteca.py
-#       [-- --solo FC-51 Resistencia_axial] [--salida D:\otra\carpeta]
-# Excluye slider_capacitivo (montaje de laboratorio). Las piezas de mecanica/* salen a dist\biblioteca\mecanica\<grupo> con un
-# bloque mechanical (diseno-mecanica.md §2.1, con build\mecanica-biblioteca.json), y build\materiales.json y build\comerciales.json se copian tal cual. Al final imprime cifras.
-import bpy, json, os, re, shutil, sys, time
+"""Exporta la biblioteca de Blender (<Modelado 3D>\\componentes) a GLB, una coleccion por archivo,
+y genera dist\\biblioteca\\catalogo.json (formato en docs\\biblioteca.md: el ComponentCatalog de Unicomp.Core, en ingles),
+fusionando el modelo electrico escrito a mano en build\\electrico.json. Se corre con Blender en lote:
+  "C:\\Program Files\\Blender Foundation\\Blender 5.1\\blender.exe" -b --python build\\exportar-biblioteca.py
+      [-- --origen "D:\\cosas uni\\Modelado 3D"] [--solo FC-51 Resistencia_axial] [--salida D:\\otra\\carpeta]
+El origen sale de --origen o de la variable UNICOMP_MODELADO; sin ninguno falla. Excluye slider_capacitivo
+(montaje de laboratorio). Las piezas de mecanica/* salen a dist\\biblioteca\\mecanica\\<grupo> con un
+bloque mechanical (diseno-mecanica.md §2.1, con build\\mecanica-biblioteca.json), y build\\materiales.json y build\\comerciales.json se copian tal cual. Al final imprime cifras y corre build\\revisar-biblioteca.py (diseno-cad.md §7.6): si hay rutas, nombres o marcas, la exportacion falla."""
+import json, os, re, shutil, sys, time
 
-RAIZ_BIB = r"D:\cosas uni\Modelado 3D\componentes"
+args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else sys.argv[1:]
+if "--help" in args or "-h" in args:
+    print(__doc__.strip()); sys.exit(0)
+try:
+    import bpy
+except ImportError:
+    sys.exit("exportar-biblioteca.py corre dentro de Blender: blender.exe -b --python build\\exportar-biblioteca.py [-- --origen <Modelado 3D> --solo ... --salida ...]")
+
 SALIDA = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "dist", "biblioteca"))
 PROPS_ESTANDAR = {"descripcion", "medidas_mm", "min_mm", "fuente", "pines", "plantilla", "id_defecto", "opciones"}
 ELECTRICO = os.path.join(os.path.dirname(os.path.abspath(__file__)), "electrico.json")
@@ -23,12 +31,21 @@ FILA_Z_MM = [13.97, 11.43, 8.89, 6.35, 3.81, -3.81, -6.35, -8.89, -11.43, -13.97
 # Lo que puede alejarse un pin de su hueco: los machos son rigidos; las patas se doblan hasta medio paso.
 TOLERANCIA_MM = {"Male": 0.5, "Leg": PASO_MM / 2}
 
-args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 solo = set()
 if "--salida" in args:
-    i = args.index("--salida"); SALIDA = args[i + 1]; del args[i:i + 2]
+    i = args.index("--salida")
+    if i + 1 >= len(args): sys.exit("--salida necesita una carpeta")
+    SALIDA = args[i + 1]; del args[i:i + 2]
 if "--solo" in args:
     solo = set(args[args.index("--solo") + 1:])
+origen = os.environ.get("UNICOMP_MODELADO")
+if "--origen" in args:
+    i = args.index("--origen")
+    if i + 1 >= len(args): sys.exit("--origen necesita la carpeta «Modelado 3D»")
+    origen = args[i + 1]; del args[i:i + 2]
+if not origen:
+    sys.exit("La biblioteca de Blender ya no esta fija: pasa --origen <...\\Modelado 3D> o define UNICOMP_MODELADO")
+RAIZ_BIB = os.path.join(origen, "componentes")
 
 
 def gltf(v):
@@ -290,6 +307,10 @@ def main():
     print("los mas pesados:")
     for e in sorted(entradas, key=lambda e: -e["bytes"])[:10]:
         print(f"  {e['id']}: {e['bytes'] // 1024} KB")
+    import runpy
+    rev = runpy.run_path(os.path.join(os.path.dirname(os.path.abspath(__file__)), "revisar-biblioteca.py"))
+    if rev["main"]([SALIDA]):
+        sys.exit("revisar-biblioteca.py encontro rutas, nombres o marcas (la lista esta arriba): corregir antes de publicar")
 
 
 main()

@@ -11,6 +11,9 @@ TestResults/
 # Agentes de Claude Code
 .claude/worktrees/
 
+# Nombres propios del revisor de biblioteca (hay privado.ejemplo.txt)
+build/privado.txt
+
 # IDEs y SO
 .vs/
 .vscode/

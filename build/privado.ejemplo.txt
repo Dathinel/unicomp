@@ -1,0 +1,4 @@
+# Copia este archivo como privado.txt (misma carpeta, no se versiona) y pon los nombres propios
+# reales, uno por linea: revisar-biblioteca.py falla si alguno aparece en catalogo.json o en un GLB.
+Fulano Detal
+Mengano Fulaniz
