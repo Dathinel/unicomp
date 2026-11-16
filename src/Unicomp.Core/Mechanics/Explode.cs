@@ -91,8 +91,11 @@ public static class ExplodedView
     /// su padre por el eje de la unión (o, sin eje, de centro a centro) <paramref name="spacing"/> mm y se lleva lo que cuelga de
     /// ella. Lo que va en un subensamblaje rígido sin unión propia sale con la pieza de su grupo por la que se llegó. Los pasos van
     /// de lo más lejano a lo más cercano al suelo (se desmonta de fuera adentro). <paramref name="centers"/> da el centro de cada pieza.
+    /// Con <paramref name="boxes"/> (las cajas de <see cref="Boxes"/>), cada paso sale lo que da <see cref="Spacing"/> para la pieza y su
+    /// padre (con <paramref name="spacing"/> como mínimo) más, en un rodamiento o un tornillo, lo que hace falta para salir del eje; sin
+    /// ellas, <paramref name="spacing"/> mm todos (los montajes guardados antes no cambian: sus pasos llevan su distancia).
     /// </summary>
-    public static List<ExplodeStep> Auto(MechanicsModel model, IReadOnlyDictionary<string, Point3d> centers, double spacing = 30)
+    public static List<ExplodeStep> Auto(MechanicsModel model, IReadOnlyDictionary<string, Point3d> centers, double spacing = 30, IReadOnlyDictionary<string, (Point3d Min, Point3d Max)>? boxes = null)
     {
         ArgumentNullException.ThrowIfNull(model);
         ArgumentNullException.ThrowIfNull(centers);
@@ -164,6 +167,7 @@ public static class ExplodedView
             for (int i = 0; i < list.Count; i++) list.AddRange(children.GetValueOrDefault(list[i]) ?? []);
             return list;
         }
+        var axial = model.Joints.Where(j => j.Kind is JointKind.Bearing or JointKind.Bolted).Select(j => j.Id).ToHashSet(StringComparer.Ordinal);
         var steps = new List<ExplodeStep>();
         foreach (var (p, (q, axis, from)) in parent.Where(kv => kv.Value.From is not null).OrderByDescending(kv => depth[kv.Key]).ThenBy(kv => model.Parts.FindIndex(x => x.Id == kv.Key)))
         {
@@ -173,7 +177,14 @@ public static class ExplodedView
             // Hacia fuera del padre; si da igual (piezas planas una junto a otra), hacia arriba, nunca bajo la mesa.
             double side = Vec.Dot(dir, away);
             if (side < -0.05 * Vec.Length(away) || (Math.Abs(side) <= 0.05 * Vec.Length(away) && dir.Y < 0)) dir = Vec.Scale(dir, -1);
-            steps.Add(new ExplodeStep("X" + (steps.Count + 1).ToString(System.Globalization.CultureInfo.InvariantCulture), Subtree(p), dir, spacing) { Name = parts[p].Name, From = from });
+            double distance = spacing;
+            if (boxes is not null && boxes.TryGetValue(p, out var bp) && boxes.TryGetValue(q, out var bq))
+            {
+                distance = Spacing(Math.Max(Size(bp), Size(bq)), spacing);
+                // Lo que entra en un eje o en un tornillo sale de él del todo antes de separarse (el rotor deja libre la punta del M8).
+                if (from is not null && axial.Contains(from)) distance += Math.Max(0, Math.Ceiling(Reach(bq, dir) + Reach(bp, Vec.Scale(dir, -1)) - 1e-6));
+            }
+            steps.Add(new ExplodeStep("X" + (steps.Count + 1).ToString(System.Globalization.CultureInfo.InvariantCulture), Subtree(p), dir, distance) { Name = parts[p].Name, From = from });
         }
         return steps;
     }
@@ -216,6 +227,12 @@ public static class ExplodedView
         return steps;
     }
 
+    private static double Size((Point3d Min, Point3d Max) b) => Math.Max(b.Max.X - b.Min.X, Math.Max(b.Max.Y - b.Min.Y, b.Max.Z - b.Min.Z));
+
+    /// <summary>Hasta dónde llega la caja en la dirección <paramref name="dir"/> (el máximo de su proyección).</summary>
+    private static double Reach((Point3d Min, Point3d Max) b, Point3d dir) =>
+        (dir.X >= 0 ? b.Max.X : b.Min.X) * dir.X + (dir.Y >= 0 ? b.Max.Y : b.Min.Y) * dir.Y + (dir.Z >= 0 ? b.Max.Z : b.Min.Z) * dir.Z;
+
     private static (Point3d Min, Point3d Max) Union(IEnumerable<(Point3d Min, Point3d Max)> boxes)
     {
         var (min, max) = (new Point3d(double.MaxValue, double.MaxValue, double.MaxValue), new Point3d(double.MinValue, double.MinValue, double.MinValue));
@@ -230,10 +247,21 @@ public static class ExplodedView
         a.Min.X < b.Max.X + gap && b.Min.X < a.Max.X + gap && a.Min.Y < b.Max.Y + gap && b.Min.Y < a.Max.Y + gap && a.Min.Z < b.Max.Z + gap && b.Min.Z < a.Max.Z + gap;
 
     /// <summary>El centro de la caja de cada pieza (mm, ensamble), de sus mallas: lo que <see cref="Auto"/> y <see cref="Trails"/> necesitan.</summary>
-    public static Dictionary<string, Point3d> Centers(MechanicsModel model, CommercialLibrary commercials, Func<MechPart, Geometry.TriangleMesh?>? modeled = null)
+    public static Dictionary<string, Point3d> Centers(MechanicsModel model, CommercialLibrary commercials, Func<MechPart, Geometry.TriangleMesh?>? modeled = null) =>
+        Centers(Boxes(model, commercials, modeled));
+
+    /// <summary>El centro de cada caja de <see cref="Boxes"/>.</summary>
+    public static Dictionary<string, Point3d> Centers(IReadOnlyDictionary<string, (Point3d Min, Point3d Max)> boxes)
+    {
+        ArgumentNullException.ThrowIfNull(boxes);
+        return boxes.ToDictionary(kv => kv.Key, kv => Vec.Scale(Vec.Add(kv.Value.Min, kv.Value.Max), 0.5), StringComparer.Ordinal);
+    }
+
+    /// <summary>La caja de cada pieza en su sitio (mm, ensamble; sin sus copias), de su malla; sin malla, un punto en su origen.</summary>
+    public static Dictionary<string, (Point3d Min, Point3d Max)> Boxes(MechanicsModel model, CommercialLibrary commercials, Func<MechPart, Geometry.TriangleMesh?>? modeled = null)
     {
         ArgumentNullException.ThrowIfNull(model);
-        var centers = new Dictionary<string, Point3d>(StringComparer.Ordinal);
+        var boxes = new Dictionary<string, (Point3d Min, Point3d Max)>(StringComparer.Ordinal);
         foreach (var p in model.Parts)
         {
             Geometry.TriangleMesh? mesh;
@@ -246,9 +274,23 @@ public static class ExplodedView
                 mesh = null;
             }
             var w = Rigid.FromPose(p.Pose);
-            centers[p.Id] = mesh is null || mesh.Positions.Count == 0 ? w.T
-                : w.Apply(new Point3d((mesh.Min.X + mesh.Max.X) * 500.0, (mesh.Min.Y + mesh.Max.Y) * 500.0, (mesh.Min.Z + mesh.Max.Z) * 500.0));
+            if (mesh is null || mesh.Positions.Count == 0)
+            {
+                boxes[p.Id] = (w.T, w.T);
+                continue;
+            }
+            var corners = Enumerable.Range(0, 8).Select(k => w.Apply(new Point3d(
+                ((k & 1) == 0 ? mesh.Min.X : mesh.Max.X) * 1000.0, ((k & 2) == 0 ? mesh.Min.Y : mesh.Max.Y) * 1000.0, ((k & 4) == 0 ? mesh.Min.Z : mesh.Max.Z) * 1000.0))).ToList();
+            boxes[p.Id] = (new Point3d(corners.Min(c => c.X), corners.Min(c => c.Y), corners.Min(c => c.Z)), new Point3d(corners.Max(c => c.X), corners.Max(c => c.Y), corners.Max(c => c.Z)));
         }
-        return centers;
+        return boxes;
     }
+
+    /// <summary>
+    /// La separación por defecto de un paso automático (diseno-cad.md §4.5) para piezas de <paramref name="size"/> mm (el lado mayor de la
+    /// caja de la pieza que sale o de la que la sujeta, la mayor): un sexto, en decenas de mm hacia arriba y nunca menos de
+    /// <paramref name="least"/>. Así el hueco crece con lo que separa y se lee en el 3D y en el plano a su escala (los muros de la estación
+    /// salen de su base de 269 mm a 50 mm, 10 mm a 1:5) sin que una pieza pequeña salga disparada.
+    /// </summary>
+    public static double Spacing(double size, double least = 30) => Math.Max(least, Math.Ceiling(size / 6 / 10) * 10);
 }

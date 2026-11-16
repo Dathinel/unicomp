@@ -21,7 +21,8 @@ public partial class DrawingTests
         var m = Station.Value.Mechanics;
         var ctx = Context(m);
         var rows = AssemblyDrawing.PartsList(ctx);
-        Assert.Equal(m.Parts.Count(p => !(p.Kind == PartKind.Commercial && p.DefinitionId is not null)) + m.Parts.Where(p => p.Kind == PartKind.Commercial && p.DefinitionId is not null).Select(p => p.DefinitionId).Distinct().Count(), rows.Count);
+        // Una fila por referencia: las comerciales por su id y las demás por pieza, con las iguales juntas (los tres pinchos del rotor, los platos 2 a 7).
+        Assert.Equal(m.Parts.Select(p => p.Id).Order(StringComparer.Ordinal), rows.SelectMany(r => r.PartIds).Order(StringComparer.Ordinal));
         Assert.Equal(m.Parts.Sum(p => p.Quantity), rows.Sum(r => r.Quantity));
         Assert.Equal(Enumerable.Range(1, rows.Count), rows.Select(r => r.Number));
 
@@ -29,13 +30,14 @@ public partial class DrawingTests
         Assert.Equal("Plano de conjunto", page.Title.DocumentType);
         // Un globo de Ø10 por referencia con geometría, con su número dentro.
         int balloons = page.Content.Circles.Count(c => c.Layer == Layer.Thin && Math.Abs(c.R - AssemblyDrawing.BalloonRadius) < 1e-9);
-        Assert.Equal(rows.Count(r => r.PartIds.Any(id => PartViews.Mesh(ctx, m.Parts.First(p => p.Id == id)) is not null)), balloons);
+        // Una por referencia con malla, salvo las tapadas del todo en la isométrica (los imanes), que lo avisan.
+        Assert.Equal(rows.Count(r => r.PartIds.Any(id => PartViews.Mesh(ctx, m.Parts.First(p => p.Id == id)) is not null) && !Hidden(page, r)), balloons);
         foreach (var h in new[] { "N.º", "Cant.", "Nombre", "Material o norma", "Designación" }) Assert.Contains(page.Content.Texts, t => t.Value == h);
         var (fx, fy, fw, fh) = SheetFormat.Frame(page.Paper);
         var v = Assert.Single(page.Views);
         Assert.True(v.Min.X >= fx && v.Max.X <= fx + fw && v.Min.Y >= fy && v.Max.Y <= fy + fh, $"{page.Paper} {page.Scale} {v}");
         // Ni la vista ni los globos pisan la lista de piezas ni el cajetín, y los globos quedan dentro del recuadro.
-        double tx0 = fx + fw - TitleBlock.Width, ty1 = fy + TitleBlock.Height + AssemblyDrawing.RowHeight * (rows.Count + 1);
+        double tx0 = fx + fw - TitleBlock.Width, ty1 = fy + TitleBlock.Height + AssemblyDrawing.TableHeight(rows);
         bool InTable(double x0, double y0, double x1, double y1) => x1 > tx0 && x0 < fx + fw && y0 < ty1 && y1 > fy;
         Assert.False(InTable(v.Min.X, v.Min.Y, v.Max.X, v.Max.Y), $"la vista {v} pisa la lista de piezas");
         foreach (var c in page.Content.Circles.Where(c => c.Layer == Layer.Thin && Math.Abs(c.R - AssemblyDrawing.BalloonRadius) < 1e-9))
@@ -51,11 +53,14 @@ public partial class DrawingTests
 
     private static int Balloons(DrawingPage page) => page.Content.Circles.Count(c => c.Layer == Layer.Thin && Math.Abs(c.R - AssemblyDrawing.BalloonRadius) < 1e-9);
 
+    private static bool Hidden(DrawingPage page, PartsListRow r) =>
+        page.Warnings.Any(w => w.Contains("tapada del todo", StringComparison.Ordinal) && w.Contains($" {r.Number} (", StringComparison.Ordinal));
+
     /// <summary>Lo que piden los dos planos de M3.6: globos dentro del recuadro y fuera de la lista de piezas, una marca por referencia con malla.</summary>
     private static void AssertLaidOut(DrawingContext ctx, DrawingPage page, List<PartsListRow> rows)
     {
         var (fx, fy, fw, fh) = SheetFormat.Frame(page.Paper);
-        double tx0 = fx + fw - TitleBlock.Width, ty1 = fy + TitleBlock.Height + AssemblyDrawing.RowHeight * (rows.Count + 1);
+        double tx0 = fx + fw - TitleBlock.Width, ty1 = fy + TitleBlock.Height + AssemblyDrawing.TableHeight(rows);
         bool InTable(double x0, double y0, double x1, double y1) => x1 > tx0 && x0 < fx + fw && y0 < ty1 && y1 > fy;
         var v = Assert.Single(page.Views);
         Assert.True(v.Min.X >= fx && v.Max.X <= fx + fw && v.Min.Y >= fy && v.Max.Y <= fy + fh, $"{page.Paper} {page.Scale} {v}");
@@ -65,7 +70,7 @@ public partial class DrawingTests
             Assert.True(c.X - c.R >= fx && c.X + c.R <= fx + fw && c.Y - c.R >= fy && c.Y + c.R <= fy + fh, $"globo fuera del recuadro en ({c.X}, {c.Y})");
             Assert.False(InTable(c.X - c.R, c.Y - c.R, c.X + c.R, c.Y + c.R), $"globo sobre la lista de piezas en ({c.X}, {c.Y})");
         }
-        Assert.Equal(rows.Count(r => r.PartIds.Any(id => PartViews.Mesh(ctx, ctx.Model.Parts.First(p => p.Id == id)) is not null)), Balloons(page));
+        Assert.Equal(rows.Count(r => r.PartIds.Any(id => PartViews.Mesh(ctx, ctx.Model.Parts.First(p => p.Id == id)) is not null) && !Hidden(page, r)), Balloons(page));
         foreach (var r in rows) Assert.Contains(page.Content.Texts, t => t.Value == r.Number.ToString(System.Globalization.CultureInfo.InvariantCulture));
     }
 
@@ -92,7 +97,7 @@ public partial class DrawingTests
         var o = layout.Offset(rotor, 0);
         Assert.True(o.Length() > 1, "el rotor no sale");
         int blocks = offsets.Values.Select(d => (Math.Round(d.X, 1), Math.Round(d.Y, 1), Math.Round(d.Z, 1))).Distinct().Count(d => Math.Sqrt(d.Item1 * d.Item1 + d.Item2 * d.Item2 + d.Item3 * d.Item3) > 1);
-        // Explosionado (pasos de 30 mm), la vista ocupa más que armada a la misma escala, y lleva las trayectorias (el cajetín tiene sus dos ejes del símbolo).
+        // Explosionado (con la separación por defecto), la vista ocupa más que armada a la misma escala, y lleva las trayectorias (el cajetín tiene sus dos ejes del símbolo).
         var together = AssemblyDrawing.Build(ctx, sheet with { Scale = page.Scale, Paper = page.Paper }, Unexploded.Instance);
         int trails = page.Content.Polylines.Count(p => p.Layer == Layer.Center) - together.Content.Polylines.Count(p => p.Layer == Layer.Center);
         Assert.InRange(trails, 1, blocks);

@@ -800,8 +800,9 @@ internal static class StationMechanics
             Plot = new MotionPlot(PlotKind.Turn, MateRef.AxisY(bearing)) { Name = "Giro del rotor" },
         });
 
-        // Vista explosionada automática (C4.5), por el eje de cada unión, 30 mm por paso.
-        m.Explode.AddRange(ExplodedView.Auto(m, ExplodedView.Centers(m, MechanicsLibraryTests.Commercials())));
+        // Vista explosionada automática (C4.5), por el eje de cada unión, con la separación por defecto (ExplodedView.Spacing).
+        var boxes = ExplodedView.Boxes(m, MechanicsLibraryTests.Commercials());
+        m.Explode.AddRange(ExplodedView.Auto(m, ExplodedView.Centers(boxes), boxes: boxes));
 
         var a = new Assembly { Mechanics = m };
         a.Circuit.Name = cardboard ? "Estación meteorológica: mecánica de cartón" : "Estación meteorológica: mecánica en MDF";
