@@ -89,6 +89,8 @@
                         <Button Content="Programa…" Tag="sim.program" Click="OnActionClick" ToolTipService.ToolTip="Elegir el sketch (.ino) que corre este micro" />
                         <Button x:Name="CompileButton" Content="Compilar y cargar" Tag="sim.compile" Click="OnActionClick" Style="{StaticResource AccentButtonStyle}"
                                 ToolTipService.ToolTip="Compila el sketch con arduino-cli, lo carga en el micro emulado y simula" />
+                        <Button x:Name="KillButton" Content="Cerrarlo" Click="OnKillClick" AutomationProperties.Name="Cerrar el micro emulado"
+                                ToolTipService.ToolTip="Cierra el proceso del micro emulado (si no responde): queda en rojo y el circuito sigue con sus pines al aire" />
                         <TextBlock x:Name="TcpText" Style="{StaticResource CaptionTextStyle}" VerticalAlignment="Center" IsTextSelectionEnabled="True" />
                     </StackPanel>
                     <Border Grid.Row="1" Background="{StaticResource CanvasBrush}" BorderBrush="{StaticResource StrokeBrush}" BorderThickness="1" CornerRadius="{StaticResource UnicompCornerRadius}">

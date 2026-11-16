@@ -19,14 +19,12 @@ namespace Unicomp.App.Shell;
 /// </summary>
 internal sealed partial class MainWindow
 {
-    private const string StationSketch = @"D:\cosas uni\Sensores\estacion_meteorologica\firmware\estacion_meteo";
-
     private async Task<string> SelfTestMicroAsync(string dist)
     {
-        string sketch = Environment.GetEnvironmentVariable("UNICOMP_ESTACION_FIRMWARE") is { Length: > 0 } s ? s : StationSketch;
+        string? sketch = McuModuleLocator.StationSketch();
         string? missing = McuModuleLocator.FindEsp32(_settings.Current.Esp32ModuleFolder) is null ? "el módulo del ESP32 (build\\compilar-qemu-esp32.ps1)"
             : ArduinoCli.Find(_settings.Current.ArduinoCli) is null ? "arduino-cli"
-            : !File.Exists(Path.Combine(sketch, "estacion_meteo.ino")) ? $"el sketch de la estación ({sketch})"
+            : sketch is null || !File.Exists(Path.Combine(sketch, "estacion_meteo.ino")) ? "el sketch de la estación (UNICOMP_ESTACION_FIRMWARE o .entorno\\estacion\\estacion_meteo)"
             : null;
         if (missing is not null) return $"micro: omitida, falta {missing}\n";
 
@@ -43,7 +41,7 @@ internal sealed partial class MainWindow
         EnsureMicros(session);
         string micro = MicroBench.Target(session.Views.Circuit, session.Views.Catalog, null, null)
             ?? throw new InvalidDataException("Autoprueba: la estación de la guía no tiene ESP32.");
-        session.SetFirmware(micro, sketch);
+        session.SetFirmware(micro, sketch!);
         session.Analysis.Wait();
 
         // El clic: la misma acción que el botón «Compilar y cargar» (Ctrl+R).

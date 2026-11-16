@@ -117,6 +117,12 @@ public interface IMcuEngine : IDisposable
 
     /// <summary>Tiempo de pared de la última fase M sin las llamadas (para «quién limita», §2.4.5).</summary>
     TimeSpan LastRunWall { get; }
+
+    /// <summary>
+    /// Espera a que el micro esté en la barrera 0 (o a que falle al abrirse); true si arrancó. La simulación la llama sin su candado
+    /// antes de usarlo, así que abrir un proceso no congela la interfaz. Un micro en proceso ya está listo.
+    /// </summary>
+    bool WaitReady() => Fault is null;
 }
 
 /// <summary>

@@ -34,7 +34,8 @@ public sealed class I2cBus
     private readonly string _micro;
     private readonly List<Attached> _devices = [];
     private readonly Dictionary<string, Dictionary<string, double>> _quantities = new(StringComparer.Ordinal);
-    private readonly List<string> _warnings = [];
+    // Un aviso por causa (la clave no lleva cifras): una tensión que cambia actualiza el texto en vez de sumar avisos.
+    private readonly List<(string Key, string Text)> _warnings = [];
     private readonly List<string> _log = [];
     private readonly StringBuilder _pending = new();
     private Attached? _target;
@@ -67,7 +68,7 @@ public sealed class I2cBus
     /// <summary>Largo supuesto de los cables del bus (m), a 50 pF/m. shortcut: sin el largo real del 3D; leerlo del montaje cuando la frontera lo reciba.</summary>
     public double CableMeters { get; set; } = 0.3;
 
-    public IReadOnlyList<string> Warnings => _warnings;
+    public IReadOnlyList<string> Warnings => [.. _warnings.Select(w => w.Text)];
 
     /// <summary>Las últimas transacciones, como las enseñará la pestaña del componente (§4.4): «W 0x38 [AC 33 00]», «R 0x38 → 1C 6B …».</summary>
     public IReadOnlyList<string> Log => _log;
@@ -151,7 +152,7 @@ public sealed class I2cBus
     {
         device = null;
         if (BusNodes(bus) is not { } lines)
-            return Fail($"El bus I²C {bus} de {_micro} no tiene sus pines SDA y SCL en ningún GPIO");
+            return Fail($"pines {bus}", $"El bus I²C {bus} de {_micro} no tiene sus pines SDA y SCL en ningún GPIO");
         var (sda, scl, sdaGpio, sclGpio) = lines;
         int gnd = _pins.Nodes[0];
         double vdd = _sim.Voltage(_pins.Nodes[1]) - _sim.Voltage(gnd);
@@ -164,15 +165,15 @@ public sealed class I2cBus
             return false;
         }
         if (same.Count > 1)
-            return Fail(string.Create(CultureInfo.InvariantCulture, $"Hay {same.Count} dispositivos con la dirección 0x{address:X2} en el bus I²C de {_micro} ({string.Join(", ", same.Select(d => $"{d.Device.Descriptor.Name} de {d.Device.Component}"))}): ninguno contesta bien"));
+            return Fail($"dirección {address}", string.Create(CultureInfo.InvariantCulture, $"Hay {same.Count} dispositivos con la dirección 0x{address:X2} en el bus I²C de {_micro} ({string.Join(", ", same.Select(d => $"{d.Device.Descriptor.Name} de {d.Device.Component}"))}): ninguno contesta bien"));
         var target = same[0];
         var supply = target.Device.Descriptor.Supply;
         double dv = _sim.Voltage(target.Vdd) - _sim.Voltage(target.Gnd);
         string name = $"El {target.Device.Descriptor.Name} de {target.Device.Component}";
         if (dv < supply.Min)
-            return Fail(string.Create(Es, $"{name} no tiene alimentación ({dv:0.00} V; funciona de {supply.Min:0.##} a {supply.Max:0.##} V): no contesta (NACK)"));
+            return Fail($"sin alimentación {target.Device.Component}", string.Create(Es, $"{name} no tiene alimentación ({dv:0.00} V; funciona de {supply.Min:0.##} a {supply.Max:0.##} V): no contesta (NACK)"));
         if (dv > supply.Max)
-            return Fail(string.Create(Es, $"{name} recibe {dv:0.00} V y admite como mucho {supply.Max:0.##} V"));
+            return Fail($"sobretensión {target.Device.Component}", string.Create(Es, $"{name} recibe {dv:0.00} V y admite como mucho {supply.Max:0.##} V"));
         if (!LinesOk()) return false;
         device = target;
         return true;
@@ -184,23 +185,25 @@ public sealed class I2cBus
             {
                 double v = _sim.Voltage(node) - _sim.Voltage(gnd);
                 if (v > vdd + 0.3)
-                    return Fail(string.Create(Es, $"{line} (G{gpio}) de {_micro} está a {v:0.0} V y el ESP32 admite {vdd:0.0} V: los pull-ups del bus I²C deben ir a 3V3, no a 5 V"));
+                    return Fail($"5 V {line}", string.Create(Es, $"{line} (G{gpio}) de {_micro} está a {v:0.0} V y el ESP32 admite {vdd:0.0} V: los pull-ups del bus I²C deben ir a 3V3, no a 5 V"));
                 if (v < 0.7 * vdd)
-                    return Fail(string.Create(Es, $"{line} (G{gpio}) de {_micro} está a {v:0.00} V en reposo y debe pasar de {0.7 * vdd:0.00} V: falta la resistencia de pull-up de {line} a 3V3 (4,7 kΩ), y sin ella los dispositivos no contestan (NACK)"));
+                    return Fail($"pull-up {line}", string.Create(Es, $"{line} (G{gpio}) de {_micro} está a {v:0.00} V en reposo y debe pasar de {0.7 * vdd:0.00} V: falta la resistencia de pull-up de {line} a 3V3 (4,7 kΩ), y sin ella los dispositivos no contestan (NACK)"));
                 double ohms = _sim.MeasureResistance(node, gnd);
                 double farads = ((onBus.Count + 1) * PicofaradsPerDevice + PicofaradsPerMeter * CableMeters) * 1e-12;
                 double rise = ohms * farads, limit = ClockHz <= 100_000 ? 1e-6 : 300e-9;
                 if (double.IsFinite(rise) && rise > limit)
-                    return Fail(string.Create(Es, $"El tiempo de subida de {line} (G{gpio}) de {_micro} es {rise * 1e6:0.00} µs ({ohms / 1000:0.#} kΩ con {farads * 1e12:0} pF) y a {ClockHz / 1000:0} kHz debe ser menor de {limit * 1e6:0.##} µs: el pull-up es débil (pon 4,7 kΩ a 3V3) y los dispositivos no contestan (NACK)"));
+                    return Fail($"subida {line}", string.Create(Es, $"El tiempo de subida de {line} (G{gpio}) de {_micro} es {rise * 1e6:0.00} µs ({ohms / 1000:0.#} kΩ con {farads * 1e12:0} pF) y a {ClockHz / 1000:0} kHz debe ser menor de {limit * 1e6:0.##} µs: el pull-up es débil (pon 4,7 kΩ a 3V3) y los dispositivos no contestan (NACK)"));
             }
 
             return true;
         }
     }
 
-    private bool Fail(string cause)
+    private bool Fail(string key, string cause)
     {
-        if (!_warnings.Contains(cause)) _warnings.Add(cause);
+        int i = _warnings.FindIndex(w => w.Key == key);
+        if (i >= 0) _warnings[i] = (key, cause);
+        else _warnings.Add((key, cause));
         return false;
     }
 }

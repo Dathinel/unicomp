@@ -26,6 +26,9 @@ public sealed partial class ModuleMcuHost(Func<string?> locateModule) : IMcuHost
     /// <summary>El último proceso abierto para ese micro (para «Cerrarlo» cuando no responde); null si no hay.</summary>
     public ModuleMcu? Micro(string reference) => _open.GetValueOrDefault(reference);
 
+    /// <summary>Con qué se abre el micro <paramref name="reference"/> en el próximo rearmado; null si no se emula.</summary>
+    public McuOpenOptions? Options(string reference) => _firmware.GetValueOrDefault(reference);
+
     /// <summary>La imagen unida de 4 MiB que corre el micro <paramref name="reference"/> desde el próximo rearmado; null la quita.</summary>
     public void SetFirmware(string reference, McuOpenOptions? options)
     {
@@ -48,17 +51,36 @@ public sealed partial class ModuleMcuHost(Func<string?> locateModule) : IMcuHost
         string flash = Path.Combine(folder, prefix + Interlocked.Increment(ref _loads).ToString(CultureInfo.InvariantCulture) + ".bin");
         File.Copy(image, flash, overwrite: true);
         File.SetLastWriteTimeUtc(flash, DateTime.UtcNow);
-        // Las copias de antes (de esta sesión, o de otras de hace más de un día) se borran si ya nadie las tiene abiertas.
+        // Las copias de antes de este micro, y las de sesiones de Unicomp que ya no corren («pid-ref-n.bin»), se borran si ya nadie
+        // las tiene abiertas; las de otra sesión viva se quedan (su módulo puede estar usándolas).
         foreach (var old in new DirectoryInfo(folder).EnumerateFiles("*.bin"))
         {
-            bool mine = old.Name.StartsWith(prefix, StringComparison.Ordinal) && old.FullName != flash;
-            if (!mine && old.LastWriteTimeUtc > DateTime.UtcNow.AddDays(-1)) continue;
-            try { if (old.FullName != flash) old.Delete(); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+            if (old.FullName == flash) continue;
+            bool mine = old.Name.StartsWith(prefix, StringComparison.Ordinal);
+            if (!mine && SessionAlive(old.Name)) continue;
+            try { old.Delete(); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         }
         _images[reference] = image;
         if (sketch is null) _sketches.TryRemove(reference, out _);
         else _sketches[reference] = ArduinoCli.SketchFolder(sketch);
         SetFirmware(reference, new McuOpenOptions(flash) { SoftApPassword = softApPassword });
+    }
+
+    /// <summary>La copia es de una sesión de Unicomp que sigue abierta (su nombre empieza por el pid; uno que no se lee cuenta como viva).</summary>
+    internal static bool SessionAlive(string copy)
+    {
+        int dash = copy.IndexOf('-', StringComparison.Ordinal);
+        if (dash <= 0 || !int.TryParse(copy.AsSpan(0, dash), NumberStyles.None, CultureInfo.InvariantCulture, out int pid)) return true;
+        if (pid == Environment.ProcessId) return true;
+        try
+        {
+            using var process = System.Diagnostics.Process.GetProcessById(pid);
+            return !process.HasExited;
+        }
+        catch (Exception e) when (e is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception)
+        {
+            return false;
+        }
     }
 
     /// <summary>La imagen compilada que tiene cargada el micro (la de la caché, no su copia); null si ninguna.</summary>
@@ -87,12 +109,28 @@ public sealed partial class ModuleMcuHost(Func<string?> locateModule) : IMcuHost
         // Una MAC por micro (el último byte, del número de la referencia), como el eFuse de placas distintas.
         int n = int.TryParse(new string([.. reference.Where(char.IsAsciiDigit)]), NumberStyles.None, CultureInfo.InvariantCulture, out int k) ? k : 1;
         if (options.Mac == "24:0A:C4:00:00:01") options = options with { Mac = $"24:0A:C4:00:00:{n & 0xFF:X2}" };
-        // Rearmar abre otro proceso con la misma imagen: el anterior tiene que haberla soltado (sale en 8–32 ms tras «shutdown»).
-        if (_open.TryGetValue(reference, out var previous)) previous.WaitClosed(TimeSpan.FromSeconds(10));
-        var micro = new ModuleMcu(reference, Esp32Module, options, _job);
+        // Rearmar abre otro proceso con la misma imagen: el nuevo espera (en su arranque, no aquí) a que el anterior la suelte.
+        var micro = new ModuleMcu(reference, Esp32Module, options, _job, previous: _open.GetValueOrDefault(reference));
         _open[reference] = micro;
         return micro;
     }
 
-    public void Dispose() => _job.Dispose();
+    /// <summary>Lo más que el cierre espera a que los micros salgan solos (guardan la NVS en su imagen y borran su eFuse).</summary>
+    public static readonly TimeSpan CloseWait = TimeSpan.FromSeconds(5);
+
+    /// <summary>
+    /// Cierra los micros con su «shutdown» y espera a que salgan (con tope) antes de cerrar el Job Object, que mata lo que quede: sin
+    /// esa espera el módulo moría sin guardar la NVS ni borrar su eFuse.
+    /// </summary>
+    public void Dispose()
+    {
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        foreach (var micro in _open.Values) micro.Dispose();
+        foreach (var micro in _open.Values)
+        {
+            var left = CloseWait - clock.Elapsed;
+            if (left <= TimeSpan.Zero || !micro.WaitClosed(left)) break;
+        }
+        _job.Dispose();
+    }
 }

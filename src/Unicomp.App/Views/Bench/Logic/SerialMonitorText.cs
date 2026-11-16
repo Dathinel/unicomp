@@ -18,6 +18,13 @@ public static class SerialMonitorText
         return string.Join(" · ", new[] { status ?? "", tcp }.Where(s => s.Length > 0));
     }
 
+    /// <summary>Desde cuánto sin latido se avisa de que el micro no responde (el plazo para darlo por colgado es de 5 s).</summary>
+    public static readonly TimeSpan SilentAfter = TimeSpan.FromSeconds(1);
+
+    /// <summary>«U1 no responde…» si lleva más de <see cref="SilentAfter"/> sin latir con una corrida suelta; null si va bien.</summary>
+    public static string? Silent(string micro, TimeSpan silence) =>
+        silence < SilentAfter ? null : $"{micro} no responde (sin latido hace {silence.TotalSeconds:0} s): «Cerrarlo» lo cierra";
+
     public static string Tab(string? micro, string serial) =>
         micro is null ? "Micro" : serial.Length == 0 ? $"Micro · {micro}" : $"Micro · {micro} · {serial.Count(c => c == '\n')} líneas";
 

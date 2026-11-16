@@ -69,6 +69,32 @@ public sealed class SharedMemoryMcu : IMcuEngine
 
     public TimeSpan LastRunWall { get; private set; }
 
+    private long _beatAt;
+    private System.Security.Cryptography.IncrementalHash? _trace;
+    private string? _traceDone;
+
+    /// <summary>
+    /// Con true, cada registro que se lee de M2W (sello, tipo, <c>a</c> y carga) entra en <see cref="TraceHash"/>: el SHA-256 de la
+    /// traza del micro, como <c>mundo-prueba --sha</c>, para las pruebas de determinismo. Se pone antes de la primera corrida.
+    /// </summary>
+    public bool TraceM2W
+    {
+        get => _trace is not null;
+        set
+        {
+            if (value && _trace is null) _trace = System.Security.Cryptography.IncrementalHash.CreateHash(System.Security.Cryptography.HashAlgorithmName.SHA256);
+        }
+    }
+
+    /// <summary>El SHA-256 (hex) de lo leído de M2W hasta ahora; null sin <see cref="TraceM2W"/>.</summary>
+    public string? TraceHash => _trace is { } t ? Convert.ToHexString(t.GetCurrentHash()) : _traceDone;
+
+    /// <summary>
+    /// Cuánto lleva el micro sin latir con una corrida suelta (cero si no hay corrida en espera). Se lee desde cualquier hilo: la
+    /// interfaz ofrece «Cerrarlo» antes de que venza el plazo de <see cref="McuFaultKind.Hung"/>.
+    /// </summary>
+    public TimeSpan Silence => Fault is null && Volatile.Read(ref _beatAt) is var at and not 0 ? Stopwatch.GetElapsedTime(at) : TimeSpan.Zero;
+
     public ulong IdleVirtualNs => _m.ReadU64(CosimLayout.Stats.IdleVirtualNs);
 
     /// <summary>Vueltas de espera activa antes de dormir (de fábrica <see cref="Spins"/>; 0 duerme enseguida, para medir el evento).</summary>
@@ -122,6 +148,7 @@ public sealed class SharedMemoryMcu : IMcuEngine
         bool hadCalls = false, busy = _spin || _callsLastRun;
         ulong beat = _m.ReadU64(CosimLayout.Micro.Heartbeat);
         long beatAt = start;
+        Volatile.Write(ref _beatAt, start);
         int spins = 0;
         while (true)
         {
@@ -132,9 +159,13 @@ public sealed class SharedMemoryMcu : IMcuEngine
                 inCalls += Stopwatch.GetTimestamp() - callStart;
                 hadCalls = true;
                 spins = 0;
+                // Mientras el mundo atiende la llamada, el micro espera sin latir: el plazo cuenta desde que se le contesta.
+                Volatile.Write(ref _beatAt, beatAt = Stopwatch.GetTimestamp());
                 continue;
             }
-            if (_m.ReadU64(CosimLayout.Micro.DoneSeq) == _runSeq) break;
+            ulong done = _m.ReadU64(CosimLayout.Micro.DoneSeq);
+            if (done == _runSeq) break;
+            if (done != DoneRuns) return Invalid($"doneSeq {done} con la corrida {_runSeq} suelta (la anterior, {DoneRuns})");
             if (busy || spins++ < SpinLimit)
             {
                 Thread.SpinWait(1);
@@ -148,6 +179,7 @@ public sealed class SharedMemoryMcu : IMcuEngine
             spins = 0;
             if (!Watch(ref beat, ref beatAt)) return null;
         }
+        Volatile.Write(ref _beatAt, 0);
         _callsLastRun = hadCalls;
         LastRunWall = Stopwatch.GetElapsedTime(start) - Stopwatch.GetElapsedTime(0, inCalls);
         ulong reached = _m.ReadU64(CosimLayout.Micro.ReachedNs);
@@ -189,6 +221,7 @@ public sealed class SharedMemoryMcu : IMcuEngine
         if (now != beat)
         {
             (beat, beatAt) = (now, Stopwatch.GetTimestamp());
+            Volatile.Write(ref _beatAt, beatAt);
             return true;
         }
         // Parado por el depurador (F3) no es un cuelgue: el mundo espera congelado.
@@ -227,8 +260,17 @@ public sealed class SharedMemoryMcu : IMcuEngine
         try
         {
             _m2w.Refresh();
+            Span<byte> head = stackalloc byte[14];
             while (_m2w.TryRead(out var r, out var payload, _from, ReachedNs))
             {
+                if (_trace is { } trace)
+                {
+                    System.Buffers.Binary.BinaryPrimitives.WriteUInt64LittleEndian(head, r.T);
+                    System.Buffers.Binary.BinaryPrimitives.WriteUInt16LittleEndian(head[8..], (ushort)r.Kind);
+                    System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(head[10..], r.A);
+                    trace.AppendData(head);
+                    trace.AppendData(payload);
+                }
                 switch (r.Kind)
                 {
                     case RecordKind.PinState:
@@ -286,5 +328,11 @@ public sealed class SharedMemoryMcu : IMcuEngine
     private string? Tail() => string.IsNullOrWhiteSpace(_process.ErrorTail) ? null : _process.ErrorTail.Trim();
 
     /// <summary>El proceso y la región los cierra quien los abrió (el cliente del módulo); aquí solo se deja de usar.</summary>
-    public void Dispose() => Fault ??= new McuFault(McuFaultKind.Closed, $"El micro {Reference} se cerró");
+    public void Dispose()
+    {
+        Fault ??= new McuFault(McuFaultKind.Closed, $"El micro {Reference} se cerró");
+        _traceDone = TraceHash;
+        _trace?.Dispose();
+        _trace = null;
+    }
 }

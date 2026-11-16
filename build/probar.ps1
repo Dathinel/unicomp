@@ -17,7 +17,17 @@ Write-Host "[probar] Corriendo las pruebas..."
 $argumentos = @('test', $Solucion, '--no-build', '-c', 'Debug', '--nologo')
 # dotnet-local.cmd reenvía %*: el filtro va entre comillas para que cmd.exe no lo parta.
 if ($Filtro) { $argumentos += @('--filter', ('"FullyQualifiedName~' + $Filtro + '"')) }
-& $Dotnet @argumentos
-if ($LASTEXITCODE -ne 0) { Write-Host "[probar] Hay pruebas que fallan."; exit 1 }
+# Las pruebas con QEMU (EstacionFirmwareTests) se omiten sin el módulo, arduino-cli o el sketch: se cuentan para que no pase
+# desapercibido un verde sin ellas.
+$qemuOmitidas = 0
+& $Dotnet @argumentos | ForEach-Object {
+    Write-Host $_
+    if ($_ -match '^\s*(Omitido|Skipped)\s+\S*EstacionFirmwareTests') { $qemuOmitidas++ }
+}
+$codigo = $LASTEXITCODE
+if ($qemuOmitidas -gt 0) {
+    Write-Host "[probar] $qemuOmitidas pruebas con QEMU omitidas: falta el módulo (build\compilar-qemu-esp32.ps1), arduino-cli o el sketch de la estación (UNICOMP_ESTACION_FIRMWARE o .entorno\estacion\estacion_meteo)."
+}
+if ($codigo -ne 0) { Write-Host "[probar] Hay pruebas que fallan."; exit 1 }
 Write-Host "[probar] Todo pasó."
 exit 0

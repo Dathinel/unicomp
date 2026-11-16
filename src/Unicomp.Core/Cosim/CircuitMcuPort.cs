@@ -28,7 +28,8 @@ public sealed class CircuitMcuPort : IMcuPort
     private readonly double[] _prev = new double[CosimLayout.Gpios + 1];
     private readonly bool[] _floating = new bool[CosimLayout.Gpios];
     private readonly ulong?[] _pendingEnable = new ulong?[CosimLayout.Gpios];
-    private readonly List<string> _warnings = [];
+    // Un aviso por causa (la clave no lleva cifras): una alimentación que oscila actualiza su texto en vez de sumar avisos.
+    private readonly List<(string Key, string Text)> _warnings = [];
     private Dictionary<int, (List<ITimedSwitch> Devices, bool Capacitive)>? _timed;
     private readonly Dictionary<int, (double Seconds, int Age)> _deviceSwitch = [];
     private bool _primed;
@@ -69,14 +70,18 @@ public sealed class CircuitMcuPort : IMcuPort
     /// <summary>Holguras de lazos rápidos por GPIO (µs): las ponen los modelos con 1-Wire o DHT (F4) o la red (por omisión 20 µs).</summary>
     public Dictionary<int, double> Slack { get; } = [];
 
-    public IReadOnlyList<string> Warnings => _warnings;
+    public IReadOnlyList<string> Warnings => [.. _warnings.Select(w => w.Text)];
 
     /// <summary>Lo que el micro escribió por UART, en orden (uart, bytes) con el instante del mundo.</summary>
     public event Action<ulong, int, uint, ReadOnlyMemory<byte>>? Serial;
 
-    private void Warn(string text)
+    private void Warn(string text) => Warn(text, text);
+
+    private void Warn(string key, string text)
     {
-        if (!_warnings.Contains(text)) _warnings.Add(text);
+        int i = _warnings.FindIndex(w => w.Key == key);
+        if (i >= 0) _warnings[i] = (key, text);
+        else _warnings.Add((key, text));
     }
 
     private double Vdd => _sim.Voltage(_vdd) - _sim.Voltage(_gnd);
@@ -145,7 +150,7 @@ public sealed class CircuitMcuPort : IMcuPort
             foreach (var d in devices)
                 if (d.TryGetSwitch(node, out double sec)) _deviceSwitch[node] = (sec, 0);
         double vdd = Vdd;
-        if (vdd < 3.0 && vdd > 0.5) Warn(string.Create(Es, $"{_reference} funciona con {vdd:0.00} V: por debajo de 3,0 V queda fuera de la hoja del ESP32"));
+        if (vdd < 3.0 && vdd > 0.5) Warn("vdd", string.Create(Es, $"{_reference} funciona con {vdd:0.00} V: por debajo de 3,0 V queda fuera de la hoja del ESP32"));
         int start = into.Count;
         for (int g = 0; g < CosimLayout.Gpios; g++)
         {

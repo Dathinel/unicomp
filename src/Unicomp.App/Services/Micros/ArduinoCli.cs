@@ -205,9 +205,11 @@ public sealed partial class ArduinoCli(string executable, string cacheFolder)
         {
             using var doc = JsonDocument.Parse(json);
             var root = doc.RootElement;
+            if (root.ValueKind != JsonValueKind.Object) return new CompileResult(false, null, json, "", null);
             string Text(string key) => root.TryGetProperty(key, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString()! : "";
             bool ok = root.TryGetProperty("success", out var s) && s.ValueKind == JsonValueKind.True;
-            string? buildPath = root.TryGetProperty("builder_result", out var b) && b.TryGetProperty("build_path", out var p) ? p.GetString() : null;
+            string? buildPath = root.TryGetProperty("builder_result", out var b) && b.ValueKind == JsonValueKind.Object
+                && b.TryGetProperty("build_path", out var p) && p.ValueKind == JsonValueKind.String ? p.GetString() : null;
             string output = Text("compiler_out");
             string? size = output.Split('\n').Select(l => l.Trim()).Where(l => l.Length > 0).TakeLast(2) is var last && last.Any() ? string.Join(" ", last) : null;
             return new CompileResult(ok, buildPath is null ? null : Path.Combine(buildPath, sketchName + ".ino.merged.bin"), output, Text("compiler_err"), size);

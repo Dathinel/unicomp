@@ -27,8 +27,11 @@ public static class CosimQuanta
         if (!(slackMicros > 0)) throw new ArgumentOutOfRangeException(nameof(slackMicros), slackMicros, "La holgura es positiva.");
         if (slackMicros >= 50) return new(50_000, false);
         if (slackMicros >= 20) return new(20_000, false);
-        if (freeCore) return new(slackMicros >= 10 ? 10_000u : slackMicros >= 5 ? 5_000u : 2_000u, true);
-        return new(20_000, false, string.Create(Unicomp.Core.Mechanics.SpanishNumbers.Culture,
-            $"{device} necesita reaccionar en {slackMicros:0.#} µs; este equipo no tiene un núcleo libre para la espera activa y la conversación puede fallar"));
+        // El cuanto sale solo de la holgura (es lo que ve el micro, y tiene que ser igual en todos los equipos); el núcleo libre
+        // decide solo la barrera: sin él, la de evento, que cuesta 17–19 µs por cuanto y hace más lenta la ventana fina.
+        ulong ns = slackMicros >= 10 ? 10_000u : slackMicros >= 5 ? 5_000u : 2_000u;
+        if (freeCore) return new(ns, true);
+        return new(ns, false, string.Create(Unicomp.Core.Mechanics.SpanishNumbers.Culture,
+            $"{device} necesita reaccionar en {slackMicros:0.#} µs; este equipo no tiene un núcleo libre para la espera activa y la simulación va más lenta mientras dura la conversación"));
     }
 }

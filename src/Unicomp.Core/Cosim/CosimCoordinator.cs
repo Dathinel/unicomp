@@ -119,6 +119,21 @@ public sealed class CosimCoordinator : IDisposable
     public const int SerialKeep = 48 * 1024;
 
     /// <summary>
+    /// Cortes seguidos sin avanzar que se admiten: el módulo guarda hasta 1 MiB que no cupo en M2W (de 64 KiB como poco) y lo
+    /// vacía en corridas de resto, que pueden no avanzar mientras tanto (16 como mucho).
+    /// </summary>
+    public const int MaxStalledRests = 64;
+
+    /// <summary>Avisos del coordinador (los de los micros y los del modo fino) que se guardan en total.</summary>
+    public const int MaxWarnings = 128;
+
+    /// <summary>Avisos NOTICE distintos que se guardan por micro (los manda un proceso que no es de confianza).</summary>
+    public const int MaxNotices = 32;
+
+    /// <summary>Y de un mismo código: el 1 (ADC al aire) sale una vez por cada una de las 18 filas del ADC.</summary>
+    public const int MaxNoticesPerCode = CosimLayout.AnalogPins;
+
+    /// <summary>
     /// Bytes para la entrada de la UART del micro (el monitor serie): entran al principio de la corrida siguiente, a la velocidad de la
     /// línea (la de lo último que el micro escribió por esa UART, 115 200 baudios si aún no escribió nada). False si el micro no corre.
     /// </summary>
@@ -137,6 +152,7 @@ public sealed class CosimCoordinator : IDisposable
         ArgumentNullException.ThrowIfNull(engine);
         ArgumentNullException.ThrowIfNull(port);
         if (_world.NowNs % engine.GranularityNs != 0) throw new InvalidOperationException("El mundo no está en un instante alineado a la granularidad del micro.");
+        if (_run is not null) throw new InvalidOperationException("Un micro se une entre corridas, no a mitad de la fase W de una.");
         var slot = new Slot(this, engine, port, _world.NowNs);
         port.SampleAnalog(slot.LastSample);
         _slots.Add(slot);
@@ -146,7 +162,12 @@ public sealed class CosimCoordinator : IDisposable
         if (engine.Fault is { } fault) Drop(slot, fault);
     }
 
-    /// <summary>Avanza mundo y micros hasta <paramref name="untilNs"/> (ns del mundo), corrida a corrida.</summary>
+    /// <summary>
+    /// Avanza mundo y micros hasta <paramref name="untilNs"/> (ns del mundo) como mínimo, corrida a corrida. Las corridas no dependen
+    /// de <paramref name="untilNs"/> (§2.4.2, determinismo): cada una dura lo que dice su cuanto desde donde acabó la anterior, y si el
+    /// tramo pedido acaba antes, el mundo se queda a mitad de su fase W y la sigue en la próxima llamada. El mundo puede pasar de
+    /// <paramref name="untilNs"/> en menos de un paso, porque los pasos de una corrida son iguales.
+    /// </summary>
     public void Advance(ulong untilNs)
     {
         while (_world.NowNs < untilNs)
@@ -155,17 +176,35 @@ public sealed class CosimCoordinator : IDisposable
             foreach (var s in _slots) any |= s.Live;
             if (!any)
             {
+                _run = null;
                 ulong dt = Math.Min(_world.StepNs, untilNs - _world.NowNs);
                 _world.Advance(dt);
                 continue;
             }
-            RunOnce(untilNs);
+            _run ??= BeginRun();
+            if (PhaseW(_run, untilNs))
+            {
+                var run = _run;
+                _run = null;
+                PhaseM(run);
+            }
         }
     }
 
-    private void RunOnce(ulong untilNs)
+    /// <summary>La corrida en su fase W: de <see cref="From"/> a <see cref="Target"/> a pasos de <see cref="Step"/>.</summary>
+    private sealed class PendingRun(ulong from, ulong target, ulong step, CosimQuantum quantum)
     {
-        long started = Stopwatch.GetTimestamp();
+        public ulong From { get; } = from;
+        public ulong Target { get; set; } = target;
+        public ulong Step { get; } = step;
+        public CosimQuantum Quantum { get; } = quantum;
+        public TimeSpan WallW { get; set; }
+    }
+
+    private PendingRun? _run;
+
+    private PendingRun BeginRun()
+    {
         ulong from = _world.NowNs;
         var q = Quantum();
         LastQuantum = q;
@@ -173,25 +212,41 @@ public sealed class CosimCoordinator : IDisposable
         ulong step = Math.Min(_world.StepNs, q.Ns);
         // La pista lleva como mucho analogMaxSamples muestras: con un paso del MNA muy fino la corrida se acorta.
         ulong span = Math.Min(q.Ns, step * (CosimLayout.AnalogMaxSamples - 1));
-        // Pasos iguales (la pista va a paso constante): la corrida es un múltiplo del paso, o un solo paso más corto al final.
-        ulong left = Math.Min(span, untilNs - from);
-        ulong target = left >= step ? from + left / step * step : from + left;
-        if (left < step) step = left;
+        // Pasos iguales (la pista va a paso constante): la corrida es un múltiplo del paso, o un solo paso si el cuanto es menor.
+        ulong target = span >= step ? from + span / step * step : from + span;
+        if (span < step) step = span;
         foreach (var s in _slots) if (s.Live) s.BeginW(from);
+        return new PendingRun(from, target, step, q);
+    }
 
-        // Fase W.
-        while (_world.NowNs < target)
+    /// <summary>Fase W hasta el final de la corrida o hasta <paramref name="untilNs"/>; true si la corrida llegó a su <c>T_w</c>.</summary>
+    private bool PhaseW(PendingRun run, ulong untilNs)
+    {
+        long started = Stopwatch.GetTimestamp();
+        while (_world.NowNs < run.Target && _world.NowNs < untilNs)
         {
             bool room = true;
             foreach (var s in _slots) room &= !s.Live || s.Engine.HasRoom(CosimLayout.Gpios);
-            if (!room && _world.NowNs > from) break;
-            ulong now = _world.NowNs, end = Math.Min(now + step, target);
+            if (!room && _world.NowNs > run.From)
+            {
+                run.Target = _world.NowNs;
+                break;
+            }
+            ulong now = _world.NowNs, end = Math.Min(now + run.Step, run.Target);
             foreach (var s in _slots) if (s.Live) s.ApplyDue(end);
             _world.Advance(end - now);
             foreach (var s in _slots) if (s.Live) s.AfterStep(now, end, _edges);
         }
-        ulong tw = _world.NowNs;
-        TimeSpan wallW = Stopwatch.GetElapsedTime(started);
+        run.WallW += Stopwatch.GetElapsedTime(started);
+        return _world.NowNs >= run.Target;
+    }
+
+    private void PhaseM(PendingRun run)
+    {
+        long started = Stopwatch.GetTimestamp();
+        ulong from = run.From, tw = _world.NowNs;
+        var q = run.Quantum;
+        TimeSpan wallW = run.WallW;
 
         // Fase M: todos sueltos a la vez (cada proceso corre en paralelo); se esperan en orden.
         var flags = q.Spin ? CosimLayout.WorldBits.Spin : CosimLayout.WorldBits.None;
@@ -211,8 +266,39 @@ public sealed class CosimCoordinator : IDisposable
             wallW += whole - s.MicroWall;
             _microIdle[i] = s.Engine.IdleVirtualNs - idle0;
         }
-        _meter.Add(Stopwatch.GetElapsedTime(started), tw - from, wallW, _microWall, _microIdle);
+        _meter.Add(run.WallW + Stopwatch.GetElapsedTime(started), tw - from, wallW, _microWall, _microIdle);
     }
+
+    /// <summary>
+    /// Una excepción en la ruta de los micros (un error de Unicomp, no del firmware): se sueltan todos los micros vivos en rojo
+    /// («Error interno del micro U1: …»), se cierran sus procesos y el mundo sigue sin ellos.
+    /// </summary>
+    public void Abort(Exception error)
+    {
+        ArgumentNullException.ThrowIfNull(error);
+        _run = null;
+        foreach (var s in _slots)
+        {
+            if (!s.Live) continue;
+            Drop(s, InternalError(s.Engine.Reference, error));
+            s.Close();
+        }
+    }
+
+    /// <summary>
+    /// Un micro que no se pudo unir por un error de Unicomp (al abrirlo o al armar su frontera): queda en rojo con la causa y, si
+    /// llegó a abrirse, se cierra.
+    /// </summary>
+    public void Reject(string reference, Exception error, IMcuEngine? engine = null)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(reference);
+        ArgumentNullException.ThrowIfNull(error);
+        _faults.Add(InternalError(reference, error) with { Reference = reference });
+        engine?.Dispose();
+    }
+
+    private static McuFault InternalError(string reference, Exception error) =>
+        new(McuFaultKind.Error, $"Error interno del micro {reference}", $"{error.GetType().Name}: {error.Message}");
 
     private CosimQuantum Quantum()
     {
@@ -231,7 +317,7 @@ public sealed class CosimCoordinator : IDisposable
 
     private void Warn(string text)
     {
-        if (!_warnings.Contains(text)) _warnings.Add(text);
+        if (_warnings.Count < MaxWarnings && !_warnings.Contains(text)) _warnings.Add(text);
     }
 
     private void Drop(Slot slot, McuFault fault)
@@ -244,7 +330,7 @@ public sealed class CosimCoordinator : IDisposable
 
     public void Dispose()
     {
-        foreach (var s in _slots) s.Engine.Dispose();
+        foreach (var s in _slots) s.Close();
         _slots.Clear();
     }
 
@@ -278,6 +364,16 @@ public sealed class CosimCoordinator : IDisposable
         public TimeSpan MicroWall { get; private set; }
 
         public string Serial(int uart) => uart is >= 0 and < 3 ? _serial[uart].ToString() : "";
+
+        private bool _closed;
+
+        /// <summary>Cierra el motor una sola vez (al soltarlo por un error o al desechar el coordinador).</summary>
+        public void Close()
+        {
+            if (_closed) return;
+            _closed = true;
+            Engine.Dispose();
+        }
 
         public long SerialCount { get; private set; }
 
@@ -389,8 +485,10 @@ public sealed class CosimCoordinator : IDisposable
         public void AwaitAll(ulong tw, CosimLayout.WorldBits flags)
         {
             MicroWall = TimeSpan.Zero;
+            int stalled = 0;
             while (true)
             {
+                ulong before = Engine.ReachedNs;
                 var end = Engine.Await(this);
                 MicroWall += Engine.LastRunWall;
                 if (end is null || !Engine.ReadOutputs(this))
@@ -399,6 +497,15 @@ public sealed class CosimCoordinator : IDisposable
                     return;
                 }
                 if (!end.Value.CutEarly) return;
+                // Un corte sin avanzar es legítimo mientras el módulo vacía lo que no cupo en M2W; sin fin, es un módulo roto.
+                stalled = end.Value.ReachedNs > before ? 0 : stalled + 1;
+                if (stalled > MaxStalledRests)
+                {
+                    owner.Drop(this, new McuFault(McuFaultKind.InvalidData, $"El micro {Engine.Reference} mandó datos inválidos",
+                        $"cortó {stalled} corridas seguidas sin avanzar de {before} ns"));
+                    Close();
+                    return;
+                }
                 // Corrida de resto: el mundo no avanza; L = T_w − T'.
                 owner.RestRuns++;
                 owner.Runs++;
@@ -444,7 +551,7 @@ public sealed class CosimCoordinator : IDisposable
 
         public void OnNotice(ulong t, int code, string text)
         {
-            if (!_notices.Add((code, text))) return;
+            if (_notices.Count >= MaxNotices || _notices.Count(n => n.Item1 == code) >= MaxNoticesPerCode || !_notices.Add((code, text))) return;
             _queue.Enqueue(new Out(Schedule(t), OutKind.Notice, (uint)code, default, 0, 0, 0, 0, text));
             owner.Warn($"{Engine.Reference}: {text}");
         }

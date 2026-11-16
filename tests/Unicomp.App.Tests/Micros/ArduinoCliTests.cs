@@ -155,6 +155,10 @@ public sealed class ArduinoCliTests : IDisposable
         Assert.Equal(@"C:\s\s.ino:3:1: error: 'x' was not declared in this scope", ArduinoCli.FirstError(e.CompilerErr));
         Assert.False(ArduinoCli.Parse("no es json", "s").Success);
         Assert.False(ArduinoCli.Parse("", "s").Success);
+        // JSON válido con otra forma: ni la raíz ni builder_result son objetos, o build_path no es un texto.
+        Assert.False(ArduinoCli.Parse("[1, 2]", "s").Success);
+        Assert.Null(ArduinoCli.Parse("""{"success":true,"builder_result":"C:\\b"}""", "s").MergedImage);
+        Assert.Null(ArduinoCli.Parse("""{"success":true,"builder_result":{"build_path":7}}""", "s").MergedImage);
     }
 
     [Fact]
@@ -174,6 +178,8 @@ public sealed class ArduinoCliTests : IDisposable
     public void La_pestana_Micro_dice_el_programa_el_estado_y_el_puerto()
     {
         Assert.Equal("El montaje no tiene ningún ESP32.", SerialMonitorText.Program(null, 0));
+        Assert.Null(SerialMonitorText.Silent("M1", TimeSpan.FromMilliseconds(400)));
+        Assert.Equal("M1 no responde (sin latido hace 3 s): «Cerrarlo» lo cierra", SerialMonitorText.Silent("M1", TimeSpan.FromSeconds(3)));
         Assert.Equal("Sin programa: elige su sketch (.ino).", SerialMonitorText.Program(null, 1));
         Assert.Equal("Programa: estacion_meteo", SerialMonitorText.Program(@"D:\f\estacion_meteo\", 1));
         Assert.Equal("Compilando… · TCP 127.0.0.1:50616 → 3333 del micro", SerialMonitorText.Status("Compilando…", 50616, true));

@@ -11,16 +11,14 @@ namespace Unicomp.App.Tests.Micros;
 /// <summary>
 /// Lo que necesitan las pruebas con el ESP32 emulado de verdad (QEMU): el módulo <c>unicomp-mcu-esp32</c> en el <c>.entorno</c>
 /// (<c>build\compilar-qemu-esp32.ps1</c>), el <c>arduino-cli</c> del Arduino IDE y el sketch de la estación
-/// (<c>UNICOMP_ESTACION_FIRMWARE</c>, o la carpeta de Daniel). Si falta algo, las pruebas salen omitidas, como las de ngspice.
+/// (<c>UNICOMP_ESTACION_FIRMWARE</c>, o <c>.entorno\estacion\estacion_meteo</c>). Si falta algo, las pruebas salen omitidas, como las de ngspice.
 /// </summary>
 [SupportedOSPlatform("windows")]
 internal static class QemuBench
 {
     public static readonly ComponentCatalog Catalog = CatalogJson.ReadFile(Path.Combine(AppContext.BaseDirectory, "Datos", "catalogo.json"));
 
-    public static string Sketch => Environment.GetEnvironmentVariable("UNICOMP_ESTACION_FIRMWARE") is { Length: > 0 } s
-        ? s
-        : @"D:\cosas uni\Sensores\estacion_meteorologica\firmware\estacion_meteo";
+    public static string? Sketch => McuModuleLocator.StationSketch();
 
     public static string? Module => McuModuleLocator.FindEsp32(null);
 
@@ -30,11 +28,11 @@ internal static class QemuBench
     public static string? Missing =>
         Module is null ? "falta el módulo del ESP32 (build\\compilar-qemu-esp32.ps1 lo deja en .entorno\\qemu-esp32\\modulo)"
         : Cli is null ? "falta arduino-cli (el del Arduino IDE)"
-        : !File.Exists(Path.Combine(Sketch, "estacion_meteo.ino")) ? $"falta el sketch de la estación en {Sketch} (UNICOMP_ESTACION_FIRMWARE)"
+        : Sketch is not { } sketch || !File.Exists(Path.Combine(sketch, "estacion_meteo.ino")) ? "falta el sketch de la estación (UNICOMP_ESTACION_FIRMWARE o .entorno\\estacion\\estacion_meteo)"
         : null;
 
     private static readonly Lazy<FirmwareBuild> s_station = new(() =>
-        new ArduinoCli(Cli!, Path.Combine(Path.GetTempPath(), "unicomp-pruebas", "arduino")).BuildAsync(Sketch, "esp32:esp32:nodemcu-32s").GetAwaiter().GetResult());
+        new ArduinoCli(Cli!, Path.Combine(Path.GetTempPath(), "unicomp-pruebas", "arduino")).BuildAsync(Sketch!, "esp32:esp32:nodemcu-32s").GetAwaiter().GetResult());
 
     /// <summary>La imagen de la estación compilada (una vez por corrida de pruebas; la caché la guarda entre corridas).</summary>
     public static string StationImage

@@ -129,8 +129,9 @@ public sealed class ModuleMcuTests : IDisposable
             using (host)
             using (live)
             {
+                // El plazo cuenta desde que el módulo abrió (el primer tramo lo espera): con el equipo cargado arrancar tarda.
+                SimulationSnapshot? snap = live.Advance(0.05);
                 var clock = Stopwatch.StartNew();
-                SimulationSnapshot? snap = null;
                 while (clock.Elapsed < TimeSpan.FromSeconds(20) && snap?.Warnings.Any(w => w.Code == "MICRO_CERRADO") != true) snap = live.Advance(0.05);
                 Assert.Contains(snap!.Warnings, w => w.Code == "MICRO_CERRADO" && w.Message.StartsWith("El micro U1 se cerró (código 3)", StringComparison.Ordinal));
             }
@@ -138,6 +139,38 @@ public sealed class ModuleMcuTests : IDisposable
         finally
         {
             Environment.SetEnvironmentVariable("UNICOMP_FAKE_MCU_CRASH_MS", null);
+        }
+    }
+
+    /// <summary>Un módulo vivo (proceso y tubería) cuyo micro no avanza: sin latido en 5 s queda en rojo y el circuito sigue, sin esperar para siempre.</summary>
+    [Fact]
+    public void Un_modulo_que_no_avanza_queda_en_rojo_por_no_responder_y_el_mundo_sigue()
+    {
+        Environment.SetEnvironmentVariable("UNICOMP_FAKE_MCU_HANG_MS", "300");
+        try
+        {
+            var (live, host) = Start(FakeModule());
+            using (host)
+            using (live)
+            {
+                // El plazo cuenta desde que el módulo abrió (el primer tramo lo espera): con el equipo cargado arrancar tarda.
+                SimulationSnapshot? snap = live.Advance(0.05);
+                var clock = Stopwatch.StartNew();
+                while (clock.Elapsed < TimeSpan.FromSeconds(30) && snap?.Warnings.Any(w => w.Code == "MICRO_CERRADO") != true) snap = live.Advance(0.05);
+                var w = Assert.Single(snap!.Warnings, w => w.Code == "MICRO_CERRADO");
+                Assert.Equal(("U1", Severity.Error), (w.ComponentId, w.Severity));
+                Assert.StartsWith("El micro U1 no responde: Sin latido en 5 s", w.Message, StringComparison.Ordinal);
+                // El proceso colgado se mató y el circuito sigue sin él, sin esperas.
+                Assert.True(host.Micro("U1")!.Exited.WaitOne(TimeSpan.FromSeconds(10)), "el módulo colgado sigue vivo");
+                clock.Restart();
+                double t = snap.Time;
+                Assert.Equal(t + 0.05, live.Advance(0.05).Time, 9);
+                Assert.True(clock.Elapsed < TimeSpan.FromSeconds(2), $"el mundo tardó {clock.Elapsed.TotalSeconds:0.0} s sin el micro");
+            }
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("UNICOMP_FAKE_MCU_HANG_MS", null);
         }
     }
 
@@ -195,6 +228,60 @@ public sealed class ModuleMcuTests : IDisposable
         File.WriteAllText(inPrefs, "");
         Assert.Equal(inPrefs, McuModuleLocator.FindEsp32(prefs, entorno, deep));
         Assert.Null(McuModuleLocator.FindEsp32(Path.Combine(_folder, "nada"), Path.Combine(_folder, "nada"), Path.Combine(_folder, "nada")));
+    }
+
+    [Fact]
+    public void Un_resultado_de_open_con_tipos_raros_no_arranca_y_mata_el_proceso()
+    {
+        Environment.SetEnvironmentVariable("UNICOMP_FAKE_MCU_OPEN", """{"layoutMinor":"0","stopGranularityNs":4.5}""");
+        try
+        {
+            var (live, host) = Start(FakeModule());
+            using (host)
+            using (live)
+            {
+                var snap = live.Advance(0.01);
+                Assert.Contains(snap.Warnings, w => w.Code == "MICRO_SIN_ABRIR" && w.Message.Contains("no cuadra", StringComparison.Ordinal));
+                // El módulo que contestó mal no se queda vivo hasta cerrar el montaje.
+                Assert.True(host.Micro("U1")!.Exited.WaitOne(TimeSpan.FromSeconds(10)), "el módulo sigue vivo");
+            }
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("UNICOMP_FAKE_MCU_OPEN", null);
+        }
+    }
+
+    [Fact]
+    public void Cerrar_el_anfitrion_deja_salir_a_los_micros_antes_de_cerrar_el_Job()
+    {
+        var (live, host) = Start(FakeModule());
+        using (live)
+        {
+            live.Advance(0.02);
+            var micro = host.Micro("U1")!;
+            Assert.Null(micro.Fault);
+            // Como al cerrar la ventana: el anfitrión manda «shutdown» y espera; el Job Object ya no mata un módulo a medio cerrar.
+            host.Dispose();
+            Assert.True(micro.Exited.WaitOne(TimeSpan.FromSeconds(1)));
+            Assert.Equal(0, micro.ExitCode);
+        }
+    }
+
+    [Fact]
+    public void Las_copias_de_la_imagen_de_sesiones_muertas_se_borran()
+    {
+        string folder = Path.Combine(_folder, "copias");
+        Directory.CreateDirectory(folder);
+        string dead = Path.Combine(folder, "999999-M1-1.bin"), alive = Path.Combine(folder, $"{Environment.ProcessId}-M9-1.bin");
+        File.WriteAllBytes(dead, [1]);
+        File.WriteAllBytes(alive, [1]);
+        Assert.False(ModuleMcuHost.SessionAlive("999999-M1-1.bin"));
+        Assert.True(ModuleMcuHost.SessionAlive("raro.bin"));
+        using var host = new ModuleMcuHost(() => null);
+        host.Load("M1", _flash, folder);
+        Assert.False(File.Exists(dead));
+        Assert.True(File.Exists(alive));
     }
 
     [Fact]

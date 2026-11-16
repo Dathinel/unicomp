@@ -163,6 +163,8 @@ internal sealed partial class MainWindow : Window, IShellHost, IDisposable
         _liveReadoutTimer.Stop();
         _sounds.Dispose();
         _services?.Session.Live.Dispose();
+        // Tras soltar la simulación: los micros salen solos (guardan su NVS y borran su eFuse) antes de que el Job Object los mate.
+        _micros?.Dispose();
         Canvas.Assembly.StopRendering();
     }
 

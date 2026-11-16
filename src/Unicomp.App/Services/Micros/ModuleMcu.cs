@@ -26,6 +26,9 @@ public sealed record McuOpenOptions(string Flash)
     /// <summary>Puertos del invitado que se reenvían a uno libre de 127.0.0.1 (el servidor de la estación en el 3333).</summary>
     public IReadOnlyList<int> ForwardGuestPorts { get; init; } = [3333];
 
+    /// <summary>El SHA-256 de todo lo que llega por M2W (<see cref="ModuleMcu.TraceHash"/>), para las pruebas de determinismo.</summary>
+    public bool TraceM2W { get; init; }
+
     /// <summary>La clave WPA2 del softAP del firmware (la que pasa a <c>WiFi.softAP</c>): con ella el PC entra en su red y el 3333 responde. Null, solo un AP abierto.</summary>
     public string? SoftApPassword { get; init; }
 
@@ -54,14 +57,23 @@ public sealed partial class ModuleMcu : IMcuEngine, IMcuProcess
     private McuFault? _startFault;
     private int _disposed;
 
-    public ModuleMcu(string reference, string? moduleExe, McuOpenOptions options, McuJobObject? job = null, string appVersion = "0.1.0")
+    /// <param name="previous">El proceso anterior del mismo micro (rearmar): el nuevo arranca cuando ese soltó la imagen, sin bloquear a quien lo crea.</param>
+    public ModuleMcu(string reference, string? moduleExe, McuOpenOptions options, McuJobObject? job = null, string appVersion = "0.1.0", ModuleMcu? previous = null)
     {
         ArgumentException.ThrowIfNullOrEmpty(reference);
         ArgumentNullException.ThrowIfNull(options);
         Reference = reference;
         GranularityNs = 1u << options.IcountShift;
-        _ready = Task.Run(() => OpenAsync(moduleExe, options, job, appVersion));
+        _ready = Task.Run(() =>
+        {
+            // Sale en 8–32 ms tras «shutdown»; si no, el módulo no podrá abrir la imagen y lo dirá.
+            previous?.WaitClosed(ClosePrevious);
+            return OpenAsync(moduleExe, options, job, appVersion);
+        });
     }
+
+    /// <summary>Lo más que un micro nuevo espera a que el anterior del mismo componente suelte su imagen.</summary>
+    public static readonly TimeSpan ClosePrevious = TimeSpan.FromSeconds(10);
 
     public string Reference { get; }
 
@@ -124,19 +136,24 @@ public sealed partial class ModuleMcu : IMcuEngine, IMcuProcess
             ForwardedPort = forwards.FirstOrDefault(f => f.Guest == 3333).Host is int p and > 0 ? p : null;
             var result = await client.InvokeAsync("open", OpenParameters(options, _region, microName, worldName, forwards), cancellationToken: timeout.Token).ConfigureAwait(false);
             OpenResult = result.Value;
+            // El módulo no es de confianza: cada campo se comprueba con su tipo antes de leerlo.
             if (result.Value is not { ValueKind: JsonValueKind.Object } value
-                || !value.TryGetProperty("layoutMinor", out var minor) || minor.GetInt32() < 0
-                || !value.TryGetProperty("stopGranularityNs", out var g) || g.GetUInt32() != GranularityNs)
+                || !value.TryGetProperty("layoutMinor", out var minor) || minor.ValueKind != JsonValueKind.Number || !minor.TryGetInt32(out int m) || m < 0
+                || !value.TryGetProperty("stopGranularityNs", out var g) || g.ValueKind != JsonValueKind.Number || !g.TryGetUInt32(out uint ns) || ns != GranularityNs)
                 throw new ModuleProtocolException("El resultado de «open» no cuadra con el layout 1.0 o con el shift pedido.");
             // La vista del archivo proyectado no se mueve: la región vive hasta que el cliente se cierra.
-            _engine = new SharedMemoryMcu(Reference, PointerCosimMemory.Of(_region.GetSpan(0, CosimLayout.RegionBytes)), _microEvent, _worldEvent, this, GranularityNs);
+            _engine = new SharedMemoryMcu(Reference, PointerCosimMemory.Of(_region.GetSpan(0, CosimLayout.RegionBytes)), _microEvent, _worldEvent, this, GranularityNs)
+            {
+                TraceM2W = options.TraceM2W,
+            };
         }
         catch (ModuleCallException e)
         {
             _startFault = new McuFault(McuFaultKind.StartFailed, $"El micro {Reference} no se pudo abrir ({e.Code})", e.Message);
             Kill();
         }
-        catch (Exception e) when (e is ModuleException or OperationCanceledException or IOException or UnauthorizedAccessException or WaitHandleCannotBeOpenedException)
+        catch (Exception e) when (e is ModuleException or OperationCanceledException or IOException or UnauthorizedAccessException or WaitHandleCannotBeOpenedException
+                                       or InvalidOperationException or ArgumentException)
         {
             _startFault = new McuFault(McuFaultKind.StartFailed, $"El micro {Reference} no se pudo abrir", e.Message);
             Kill();
@@ -200,6 +217,11 @@ public sealed partial class ModuleMcu : IMcuEngine, IMcuProcess
     public ulong IdleVirtualNs => _engine?.IdleVirtualNs ?? 0;
     public TimeSpan LastRunWall => _engine?.LastRunWall ?? TimeSpan.Zero;
 
+    /// <summary>El SHA-256 de lo leído de M2W, con <see cref="McuOpenOptions.TraceM2W"/>; null si no.</summary>
+    public string? TraceHash => _engine?.TraceHash;
+
+    /// <summary>Cuánto lleva sin latir con una corrida suelta (para ofrecer «Cerrarlo»); se lee desde la interfaz.</summary>
+    public TimeSpan Silence => _engine?.Silence ?? TimeSpan.Zero;
     public bool HasRoom(int records) => Engine?.HasRoom(records) ?? false;
     public bool PostPinLevel(ulong t, int gpio, bool level) => Engine?.PostPinLevel(t, gpio, level) ?? false;
     public bool PostEnLevel(ulong t, bool level) => Engine?.PostEnLevel(t, level) ?? false;

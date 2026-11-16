@@ -259,13 +259,12 @@ public sealed class LiveSimulation(ComponentCatalog catalog) : IDisposable
     /// <summary>Lo que leería el firmware en esa entrada analógica de un micro (mV y cuentas) con la tensión de la última instantánea; null si no se ha simulado o el pin no es una entrada analógica.</summary>
     public AdcReading? Adc(PinRef pin)
     {
-        lock (_gate)
-        {
-            if (_snapshot is not { } snap || snap.Voltage(pin) is not double v) return null;
-            if (_circuit.Components.Find(c => c.Reference == pin.Component) is not { } c || catalog.Find(c.DefinitionId) is not { } def) return null;
-            double ground = def.Pins.FirstOrDefault(p => p.Role == PinRole.Ground) is { } g ? snap.Voltage(new PinRef(pin.Component, g.Name)) ?? 0 : 0;
-            return McuAdc.Read(def, pin.Pin, v - ground);
-        }
+        // Sin el candado (la interfaz lo pide en cada refresco): la instantánea es inmutable y del circuito solo se lee qué pieza
+        // es cada referencia, que en caliente no cambia (Touch sustituye la instancia, con la misma pieza).
+        if (_snapshot is not { } snap || snap.Voltage(pin) is not double v) return null;
+        if (Volatile.Read(ref _circuit).Components.Find(c => c.Reference == pin.Component) is not { } c || catalog.Find(c.DefinitionId) is not { } def) return null;
+        double ground = def.Pins.FirstOrDefault(p => p.Role == PinRole.Ground) is { } g ? snap.Voltage(new PinRef(pin.Component, g.Name)) ?? 0 : 0;
+        return McuAdc.Read(def, pin.Pin, v - ground);
     }
 
     /// <summary>
@@ -300,7 +299,7 @@ public sealed class LiveSimulation(ComponentCatalog catalog) : IDisposable
         ArgumentNullException.ThrowIfNull(circuit);
         var copy = circuit.Copy();
         // Los índices de sonda apuntan al circuito viejo: soltarlos evita grabar (o lanzar por) el nodo equivocado; la vista los repone al notar el cambio de versión.
-        lock (_gate) { _circuit = copy; _sim = null; _short = null; _snapshot = null; Array.Clear(_scopeNodes); Scope.Clear(); _meter = null; Meter.Clear(); CloseMicros(); }
+        lock (_gate) { Failure = null; _circuit = copy; _sim = null; _short = null; _snapshot = null; Array.Clear(_scopeNodes); Scope.Clear(); _meter = null; Meter.Clear(); CloseMicros(); }
     }
 
     /// <summary>Suelta los micros (el anfitrión cierra sus procesos): un rearmado los vuelve a abrir desde su arranque.</summary>
@@ -365,6 +364,7 @@ public sealed class LiveSimulation(ComponentCatalog catalog) : IDisposable
     /// <summary>Avanza de forma síncrona (pruebas y autoprueba) y devuelve la instantánea.</summary>
     public SimulationSnapshot Advance(double seconds)
     {
+        WaitMicros();
         lock (_gate)
         {
             var sim = Ensure();
@@ -379,10 +379,19 @@ public sealed class LiveSimulation(ComponentCatalog catalog) : IDisposable
             ShortCircuit? found = null;
             double[] scope = new double[ScopeChannels];
             // Un paso del integrador con sus vigilantes; con micros emulados lo da el coordinador, corrida a corrida.
+            Exception? worldError = null;
             void StepOnce(double dt)
             {
                 if (found is not null) return;
-                sim.Simulator.Step(dt);
+                try
+                {
+                    sim.Simulator.Step(dt);
+                }
+                catch (Exception e)
+                {
+                    worldError = e;
+                    throw;
+                }
                 if (_guard!.Check(dt) is { } shortFound)
                 {
                     found = shortFound;
@@ -401,10 +410,20 @@ public sealed class LiveSimulation(ComponentCatalog catalog) : IDisposable
             {
                 while (_toMicro.TryDequeue(out var send)) cosim.SendSerial(send.Reference, send.Uart, send.Bytes);
                 _world!.Stepper = StepOnce;
-                // El paso que se dio antes de abrir los micros cuenta dentro del primer tramo pedido.
-                ulong ahead = Math.Min(_world.Ahead, (ulong)steps * _world.StepNs);
-                _world.Ahead -= ahead;
-                cosim.Advance(cosim.WorldNs + (ulong)steps * _world.StepNs - ahead);
+                // Lo pedido se acumula desde que se abrieron los micros (el paso de antes de abrirlos cuenta en el primer tramo): el
+                // coordinador puede acabar un tramo un poco más allá (sus corridas no dependen del tramo) y lo descuenta del siguiente.
+                _cosimUntil += (ulong)steps * _world.StepNs;
+                try
+                {
+                    cosim.Advance(_cosimUntil);
+                }
+                catch (Exception e) when (!ReferenceEquals(e, worldError))
+                {
+                    // Un error de Unicomp en la ruta de los micros no tumba la App: los micros quedan en rojo y el circuito sigue.
+                    Trace.WriteLine($"Unicomp: error interno en la cosimulación: {e}");
+                    cosim.Abort(e);
+                    cosim.Advance(_cosimUntil);
+                }
                 PublishMicros(cosim);
             }
             else
@@ -452,8 +471,10 @@ public sealed class LiveSimulation(ComponentCatalog catalog) : IDisposable
         foreach (string w in cosim.Warnings) yield return new CircuitWarning("MICRO_AVISO", "", w, Severity.Warning);
     }
 
+    /// <summary>El nodo de un pin; con la simulación en marcha sale de la última instantánea, sin esperar al hilo de la simulación.</summary>
     public int? Node(PinRef pin)
     {
+        if (_snapshot is { } snap) return snap.Nodes.TryNode(pin, out int node) ? node : null;
         lock (_gate) return Ensure().Nodes.TryNode(pin, out int n) ? n : null;
     }
 
@@ -583,21 +604,49 @@ public sealed class LiveSimulation(ComponentCatalog catalog) : IDisposable
     }
 
     private CosimWorldAdapter? _world;
+    private ulong _cosimUntil;
 
-    /// <summary>Abre cada micro emulado con su frontera y su bus, en el instante 0 del circuito recién armado.</summary>
+    /// <summary>
+    /// Espera, sin el candado, a que los micros abiertos estén en su barrera 0: abrir un proceso tarda hasta segundos y la interfaz
+    /// no puede quedarse esperando a la simulación mientras tanto.
+    /// </summary>
+    private void WaitMicros()
+    {
+        IMcuEngine[] opening;
+        lock (_gate)
+        {
+            Ensure();
+            opening = _cosim is { } cosim ? [.. cosim.Micros.Where(m => m.Live).Select(m => m.Engine)] : [];
+        }
+        foreach (var engine in opening) engine.WaitReady();
+    }
+
+    /// <summary>Abre cada micro emulado con su frontera y su bus, en el instante 0 del circuito recién armado (sin esperar a que arranque).</summary>
     private void OpenMicros(CircuitSimulation sim, IReadOnlySet<string> emulated)
     {
         _world = new CosimWorldAdapter((ulong)Math.Round(Step * 1e9));
         _cosim = new CosimCoordinator(_world);
         // El ESP32 lee sus pines de arranque (G0, G2, G4, G5, G12, G15) con la alimentación ya puesta: un paso del MNA antes de abrirlo.
         sim.Simulator.Step(_world.StepNs * 1e-9);
-        _world.NowNs = _world.Ahead = _world.StepNs;
+        _world.NowNs = _world.StepNs;
+        _cosimUntil = 0;
         foreach (var c in _circuit.Components)
         {
             if (!emulated.Contains(c.Reference) || sim.Elements.GetValueOrDefault(c.Reference) is not McuPins) continue;
-            var port = new CircuitMcuPort(sim, c.Reference, new I2cBus(sim, _circuit, catalog, c.Reference));
-            _ports.Add(port);
-            _cosim.Attach(Micros!.Open(c.Reference, catalog.Get(c.DefinitionId)), port);
+            IMcuEngine? engine = null;
+            try
+            {
+                engine = Micros!.Open(c.Reference, catalog.Get(c.DefinitionId));
+                var port = new CircuitMcuPort(sim, c.Reference, new I2cBus(sim, _circuit, catalog, c.Reference));
+                _cosim.Attach(engine, port);
+                _ports.Add(port);
+            }
+            catch (Exception e)
+            {
+                // Un descriptor o una frontera que no se puede armar es un error de Unicomp: ese micro queda en rojo y el resto sigue.
+                Trace.WriteLine($"Unicomp: no se pudo unir el micro {c.Reference}: {e}");
+                _cosim.Reject(c.Reference, e, engine);
+            }
         }
     }
 
@@ -607,9 +656,6 @@ public sealed class LiveSimulation(ComponentCatalog catalog) : IDisposable
         public Action<double> Stepper { get; set; } = _ => { };
 
         public ulong NowNs { get; set; }
-
-        /// <summary>Lo que el mundo avanzó por su cuenta (el paso antes de abrir los micros) y aún no se descontó de un tramo.</summary>
-        public ulong Ahead { get; set; }
 
         public ulong StepNs => stepNs;
 
@@ -690,7 +736,27 @@ public sealed class LiveSimulation(ComponentCatalog catalog) : IDisposable
         }
     }
 
+    /// <summary>El error que paró el hilo de la simulación (un fallo de Unicomp); null si no hubo. Rearmar lo quita.</summary>
+    public Exception? Failure { get; private set; }
+
+    /// <summary>Una excepción en el hilo «Simulación» tumbaría el proceso: se para la simulación y queda el aviso en rojo con la causa.</summary>
     private void Loop()
+    {
+        try
+        {
+            LoopCore();
+        }
+        catch (Exception e)
+        {
+            Trace.WriteLine($"Unicomp: error interno en la simulación: {e}");
+            var warning = new CircuitWarning("SIMULACION_ERROR", "", $"La simulación se paró por un error interno de Unicomp: {e.GetType().Name}: {e.Message}", Severity.Error);
+            if (_snapshot is { } snap) _snapshot = snap with { Warnings = [.. snap.Warnings, warning] };
+            Failure = e;
+            _running = false;
+        }
+    }
+
+    private void LoopCore()
     {
         var clock = Stopwatch.StartNew();
         double origin = _snapshot?.Time ?? 0;
@@ -702,7 +768,10 @@ public sealed class LiveSimulation(ComponentCatalog catalog) : IDisposable
             if (due - have < 0.005) { Thread.Sleep(5); continue; }
             long started = Stopwatch.GetTimestamp();
             bool cosim = _cosim is not null;
-            Advance(Math.Min(due - have, ChunkSeconds));
+            // Con micros el tramo dura unos 50 ms de pared a la velocidad medida (las corridas no dependen de él): la interfaz espera
+            // como mucho eso por el candado, también a ×0,15.
+            double chunk = cosim && _speed is { Ratio: > 0 and var ratio } ? Math.Clamp(ratio * ChunkSeconds, Step, ChunkSeconds) : ChunkSeconds;
+            Advance(Math.Min(due - have, chunk));
             // Con micros el hilo va siempre por detrás y volvería a tomar el candado enseguida: la interfaz (estímulos, monitor) no
             // entraría nunca. Un milisegundo entre tramos le deja paso.
             if (cosim) Thread.Sleep(1);

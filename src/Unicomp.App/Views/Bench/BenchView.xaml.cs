@@ -167,8 +167,10 @@ internal sealed partial class BenchView : UserControl, IEditorView
         var micro = micros.FirstOrDefault(m => m.Reference == target);
         ProgramText.Text = SerialMonitorText.Program(micro?.Firmware, micros.Count);
         CompileButton.IsEnabled = micro is not null && _micros?.Busy != true;
-        int? port = target is null ? null : _micros?.Host.Micro(target)?.ForwardedPort;
-        TcpText.Text = SerialMonitorText.Status(_micros?.Status, port, session.Live.Running);
+        var module = target is null ? null : _micros?.Host.Micro(target);
+        TcpText.Text = (module is null ? null : SerialMonitorText.Silent(target!, module.Silence))
+            ?? SerialMonitorText.Status(_micros?.Status, module?.ForwardedPort, session.Live.Running);
+        KillButton.IsEnabled = session.Live.Running && module is { Fault: null };
         string serial = target is null ? "" : session.Live.Serial(target);
         MicroTab.Content = SerialMonitorText.Tab(target, serial);
         long version = session.Live.SerialVersion;
@@ -201,6 +203,12 @@ internal sealed partial class BenchView : UserControl, IEditorView
     }
 
     private void OnSendClick(object sender, RoutedEventArgs e) => Send();
+
+    /// <summary>«Cerrarlo»: mata el proceso del micro sin esperar a la simulación (la barrera ve su salida y lo deja en rojo).</summary>
+    private void OnKillClick(object sender, RoutedEventArgs e)
+    {
+        if (MicroTarget is { } target) _micros?.Host.Micro(target)?.Kill();
+    }
 
     /// <summary>Manda lo escrito (con salto de línea, como el monitor del Arduino IDE) al micro de la pestaña.</summary>
     public bool Send(string? text = null)

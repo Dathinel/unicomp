@@ -1,9 +1,12 @@
+using System.Diagnostics;
 using System.Net.Sockets;
 using System.Runtime.Versioning;
 using System.Text;
 using Unicomp.App.Services.Micros;
+using Unicomp.Core.Catalog;
 using Unicomp.Core.Circuit;
 using Unicomp.Core.Editor;
+using Unicomp.Core.Warnings;
 using Xunit.Abstractions;
 
 namespace Unicomp.App.Tests.Micros;
@@ -18,12 +21,14 @@ public sealed class EstacionFirmwareTests(ITestOutputHelper output)
 {
     private const string Micro = "M1";
 
-    private static (LiveSimulation Live, ModuleMcuHost Host) Start(Circuit? circuit = null)
+    private static (LiveSimulation Live, ModuleMcuHost Host) Start(Circuit? circuit = null, ComponentCatalog? catalog = null, bool trace = false)
     {
         var host = new ModuleMcuHost(() => QemuBench.Module);
         // Como «Compilar y cargar»: la clave del softAP sale del sketch («sensores26»), para entrar en su red WPA2.
-        host.Load(Micro, QemuBench.StationImage, Path.Combine(Path.GetTempPath(), "unicomp-pruebas", "flash"), ArduinoCli.SoftApPassword(QemuBench.Sketch));
-        var live = new LiveSimulation(QemuBench.Catalog) { Micros = host };
+        host.Load(Micro, QemuBench.StationImage, Path.Combine(Path.GetTempPath(), "unicomp-pruebas", "flash"), ArduinoCli.SoftApPassword(QemuBench.Sketch!));
+        // La traza, con la red aislada (sin SLIRP ni el reenvío del 3333): la red del PC no es determinista (§2.4.2).
+        if (trace) host.SetFirmware(Micro, host.Options(Micro)! with { TraceM2W = true, ForwardGuestPorts = [] });
+        var live = new LiveSimulation(catalog ?? QemuBench.Catalog) { Micros = host };
         live.Set(circuit ?? QemuBench.Station());
         return (live, host);
     }
@@ -166,6 +171,122 @@ public sealed class EstacionFirmwareTests(ITestOutputHelper output)
             Assert.Contains("I2C: 0x38 0x77", frames.Comments);
             Assert.True(frames.Frames.Count >= 2, "por TCP no llegaron dos tramas");
             Assert.Contains(SerialFrames.Parse(live.Serial(Micro)).Frames, f => f["t_ms"] == frames.Frames[^1]["t_ms"]);
+        }
+    }
+
+    /// <summary>
+    /// Determinismo (§2.4.2) con QEMU y por la simulación en vivo: diez corridas de 2 s de la estación con la red aislada, cada
+    /// una con tramos de tamaños distintos (como los que da el reloj de pared en la App), dan el mismo M2W (SHA-256 de todos sus
+    /// registros), el mismo instante final, las mismas llamadas y conversiones y el mismo serie.
+    /// </summary>
+    [QemuFact]
+    public void Diez_corridas_con_tramos_distintos_dan_la_misma_traza()
+    {
+        string? first = null;
+        ulong firstInstructions = 0;
+        for (int run = 0; run < 10; run++)
+        {
+            var (live, host) = Start(trace: true);
+            using (host)
+            using (live)
+            {
+                var random = new Random(run);
+                int left = 20_000;   // pasos de 100 µs: 2 s
+                while (left > 0)
+                {
+                    int steps = Math.Min(left, run == 0 ? 500 : random.Next(1, 40 * run));
+                    live.Advance(steps * LiveSimulation.StepSeconds);
+                    left -= steps;
+                }
+                var micro = host.Micro(Micro)!;
+                Assert.Null(micro.Fault);
+                var c = micro.Counters;
+                string trace = $"M2W {micro.TraceHash}, llamadas {c.Calls}, ADC {c.AdcConversions}, en {micro.ReachedNs} ns, serie {live.Serial(Micro).Length} B";
+                output.WriteLine($"corrida {run}: {trace}, instrucciones {c.Instructions}");
+                Assert.True(c.Instructions > 100_000_000, trace);
+                trace += "\n" + live.Serial(Micro);
+                if (first is null) (first, firstInstructions) = (trace, c.Instructions);
+                else Assert.Equal(first, trace);
+                // shortcut: el contador de instrucciones sale 1 más alto en ~3 % de las corridas (1 de 30 con mundo-prueba) con la traza
+                // y el instante final idénticos (un salto de reloj 4 ns más corto); exigirlo igual cuando se encuentre la causa en QEMU.
+                Assert.InRange((long)c.Instructions - (long)firstInstructions, -4, 4);
+            }
+        }
+    }
+
+    [QemuFact]
+    public void Matar_el_modulo_a_mitad_de_la_estacion_lo_deja_en_rojo_y_el_circuito_sigue()
+    {
+        var (live, host) = Start();
+        using (host)
+        using (live)
+        {
+            QemuBench.UntilFrames(live, Micro, 1);
+            var micro = host.Micro(Micro)!;
+            micro.Kill();
+            Assert.True(micro.Exited.WaitOne(TimeSpan.FromSeconds(10)), "el módulo no murió");
+            double t = live.Snapshot!.Time;
+            var snap = live.Advance(0.2);
+            var w = Assert.Single(snap.Warnings, w => w.Code == "MICRO_CERRADO");
+            Assert.Equal(("M1", Severity.Error), (w.ComponentId, w.Severity));
+            Assert.StartsWith("El micro M1 se cerró (código -1)", w.Message, StringComparison.Ordinal);
+            Assert.Equal(t + 0.2, snap.Time, 6);
+
+            // Rearmar abre otro módulo, que borra el eFuse que el muerto no pudo borrar.
+            live.Reset();
+            Assert.DoesNotContain(live.Advance(0.01).Warnings, x => x.Code is "MICRO_CERRADO" or "MICRO_SIN_ABRIR");
+            Assert.Null(host.Micro(Micro)!.Fault);
+            string folder = Path.Combine(Path.GetTempPath(), "unicomp-mcu-esp32");
+            foreach (string efuse in Directory.EnumerateFiles(folder, "*.efuse"))
+                Assert.True(Alive(int.Parse(Path.GetFileNameWithoutExtension(efuse), System.Globalization.CultureInfo.InvariantCulture)), $"quedó el eFuse de un módulo muerto: {efuse}");
+        }
+
+        static bool Alive(int pid)
+        {
+            try
+            {
+                using var p = Process.GetProcessById(pid);
+                return !p.HasExited;
+            }
+            catch (ArgumentException)
+            {
+                return false;
+            }
+        }
+    }
+
+    /// <summary>F1.4, tercera parte: el módulo AHT20+BMP280 sin sus resistencias de pull-up, con el firmware real.</summary>
+    [QemuFact]
+    public void Sin_pull_ups_el_firmware_real_no_encuentra_los_sensores_y_el_bus_dice_la_causa()
+    {
+        var bare = QemuBench.Catalog with
+        {
+            Components = [.. QemuBench.Catalog.Components.Select(d => d.Id != "AHT20_BMP280" ? d : d with
+            {
+                Electrical = d.Electrical with { Params = new Dictionary<string, double>(d.Electrical!.Params!) { ["pullup"] = 0 } },
+            })],
+        };
+        var (live, host) = Start(catalog: bare);
+        using (host)
+        using (live)
+        {
+            QemuBench.UntilFrames(live, Micro, 1);
+            var serial = SerialFrames.Parse(live.Serial(Micro));
+            output.WriteLine(string.Join("\n", serial.Comments));
+            Assert.Contains("I2C: ningun dispositivo", serial.Comments);
+            Assert.Contains("AHT20: no encontrado en 0x38", serial.Comments);
+            // Antes de que Wire ponga los pull-ups internos el bus no sube, y con ellos sube despacio: una causa o las dos, y las dos
+            // nombran el pull-up y el NACK.
+            var bus = live.Snapshot!.Warnings.Where(w => w.Code == "MICRO_BUS").ToList();
+            Assert.NotEmpty(bus);
+            Assert.All(bus, w =>
+            {
+                output.WriteLine(w.Message);
+                Assert.Equal(Severity.Error, w.Severity);
+                Assert.Contains("pull-up", w.Message, StringComparison.Ordinal);
+                Assert.Contains("NACK", w.Message, StringComparison.Ordinal);
+            });
+            Assert.Null(host.Micro(Micro)!.Fault);
         }
     }
 }

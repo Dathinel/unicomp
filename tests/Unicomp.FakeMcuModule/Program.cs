@@ -11,7 +11,9 @@ namespace Unicomp.FakeMcuModule;
 /// <summary>
 /// El módulo falso: valida «open» como el de verdad (§2.4.6: layout, región, eventos, imagen de 4 MiB, shift, Vref) y deja el micro
 /// falso en la barrera 0 antes de contestar. Su firmware parpadea G2 cada 50 ms y escribe «tic N» cada 100 ms. Con la variable
-/// <c>UNICOMP_FAKE_MCU_CRASH_MS</c> sale con el código 3 pasado ese tiempo desde «open», como un emulador que se cae.
+/// <c>UNICOMP_FAKE_MCU_CRASH_MS</c> sale con el código 3 pasado ese tiempo desde «open», como un emulador que se cae; con
+/// <c>UNICOMP_FAKE_MCU_HANG_MS</c> deja de avanzar y de latir pasado ese tiempo, con el proceso vivo (una vCPU colgada); con
+/// <c>UNICOMP_FAKE_MCU_OPEN</c>, el resultado de «open» es ese JSON (un módulo que contesta con tipos raros).
 /// </summary>
 internal static class Program
 {
@@ -60,7 +62,12 @@ internal static class Program
         // Se cae ya abierto (con la carga del equipo, antes de «open» sería un fallo de arranque y no de marcha).
         if (Environment.GetEnvironmentVariable("UNICOMP_FAKE_MCU_CRASH_MS") is { } crash && int.TryParse(crash, CultureInfo.InvariantCulture, out int ms))
             _ = Task.Delay(ms).ContinueWith(_ => Environment.Exit(3), TaskScheduler.Default);
-        using var doc = JsonDocument.Parse($$"""{"layoutMinor":0,"module":"0.1.0","qemu":"falso","fork":"-","patches":"-","stopGranularityNs":{{1 << shift}},"adcTable":"ideal"}""");
+        // Se cuelga ya abierto: el proceso y su tubería siguen vivos, pero el micro no avanza ni late (una vCPU colgada).
+        if (Environment.GetEnvironmentVariable("UNICOMP_FAKE_MCU_HANG_MS") is { } hang && int.TryParse(hang, CultureInfo.InvariantCulture, out int hangMs))
+            _ = Task.Delay(hangMs).ContinueWith(_ => s_micro?.Hang(), TaskScheduler.Default);
+        string result = Environment.GetEnvironmentVariable("UNICOMP_FAKE_MCU_OPEN") is { Length: > 0 } custom ? custom
+            : $$"""{"layoutMinor":0,"module":"0.1.0","qemu":"falso","fork":"-","patches":"-","stopGranularityNs":{{1 << shift}},"adcTable":"ideal"}""";
+        using var doc = JsonDocument.Parse(result);
         return new ModuleOutput(doc.RootElement.Clone());
     }
 

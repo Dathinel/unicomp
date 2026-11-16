@@ -23,6 +23,21 @@ public static class McuModuleLocator
         return null;
     }
 
+    /// <summary>
+    /// El sketch de la estación (estacion_meteo.ino) para la autoprueba y las pruebas con QEMU: <c>UNICOMP_ESTACION_FIRMWARE</c> o,
+    /// si no está, <c>estacion\estacion_meteo</c> del <c>.entorno</c> (un enlace o una copia de la carpeta del firmware, fuera de git).
+    /// Null si no hay ninguno: la autoprueba y las pruebas lo dicen y se omiten.
+    /// </summary>
+    public static string? StationSketch(string? entorno = null, string? startFolder = null)
+    {
+        if (Environment.GetEnvironmentVariable("UNICOMP_ESTACION_FIRMWARE") is { Length: > 0 } set) return set;
+        entorno ??= Environment.GetEnvironmentVariable("UNICOMP_ENTORNO");
+        var roots = new List<string>();
+        if (!string.IsNullOrWhiteSpace(entorno)) roots.Add(entorno.Trim());
+        for (var dir = new DirectoryInfo(startFolder ?? AppContext.BaseDirectory); dir is not null; dir = dir.Parent) roots.Add(Path.Combine(dir.FullName, ".entorno"));
+        return roots.Select(r => Path.Combine(r, "estacion", "estacion_meteo")).FirstOrDefault(Directory.Exists);
+    }
+
     /// <summary>Las carpetas en el orden en que se miran.</summary>
     public static IEnumerable<string> Candidates(string? preferencesFolder, string? entorno, string startFolder)
     {

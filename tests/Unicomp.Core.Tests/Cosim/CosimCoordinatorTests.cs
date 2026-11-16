@@ -47,6 +47,10 @@ public class CosimCoordinatorTests(ITestOutputHelper output)
         Assert.Equal(1_000_000ul, rig.Coordinator.LastQuantum.Ns);
     }
 
+    /// <summary>
+    /// Determinismo (§2.4.2): diez corridas con las mismas entradas dan la misma traza aunque el mundo se pida en tramos de tamaños
+    /// distintos, como en la App, donde el tramo sale del reloj de pared: las corridas no dependen del tramo.
+    /// </summary>
     [Fact]
     public void Diez_corridas_con_las_mismas_entradas_dan_la_misma_traza()
     {
@@ -56,7 +60,10 @@ public class CosimCoordinatorTests(ITestOutputHelper output)
             using var rig = new CosimRig(new EchoFirmware());
             for (int i = 0; i < 200; i++) rig.Port.Edge((ulong)(i * 137_911 + 5), 27, i % 2 == 0);
             rig.Port.Analog[4] = 1_234_567;
-            rig.Run(0.05);
+            var random = new Random(run);
+            while (rig.World.NowNs < 50_000_000)
+                rig.Coordinator.Advance(Math.Min(50_000_000, rig.World.NowNs + (run == 0 ? 50_000_000ul : (ulong)random.Next(1, 30) * 100_000)));
+            Assert.Equal(50_000_000ul, rig.World.NowNs);
             var trace = new StringBuilder();
             foreach (var (t, s) in rig.Port.Pins) trace.Append(t).Append(':').Append(s.Raw).Append(';');
             foreach (var (t, text) in rig.Port.Uart) trace.Append(t).Append('=').Append(text);
@@ -120,15 +127,32 @@ public class CosimCoordinatorTests(ITestOutputHelper output)
         Assert.Empty(rig.Coordinator.Warnings);
     }
 
+    /// <summary>Sin núcleo libre el cuanto es el mismo (lo que ve el micro no depende del equipo); solo la barrera pasa a evento, y avisa.</summary>
     [Fact]
-    public void Sin_nucleo_libre_el_modo_fino_va_a_20_us_y_avisa()
+    public void Sin_nucleo_libre_el_modo_fino_espera_con_evento_y_avisa()
     {
         using var rig = new CosimRig(new LambdaFirmware(start: m => m.At(100_000, x => x.SetPin(Out(4, true)))), processors: 4);
         rig.Port.Slack[4] = 8;
         rig.Run(0.0012);
-        Assert.Equal(20_000ul, rig.Coordinator.LastQuantum.Ns);
+        Assert.Equal(5_000ul, rig.Coordinator.LastQuantum.Ns);
         Assert.False(rig.Coordinator.LastQuantum.Spin);
         Assert.Contains(rig.Coordinator.Warnings, w => w.Contains("8 µs", StringComparison.Ordinal) && w.Contains("núcleo libre", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void El_mismo_montaje_da_la_misma_traza_con_y_sin_nucleo_libre()
+    {
+        string Trace(int processors)
+        {
+            using var rig = new CosimRig(new LambdaFirmware(
+                start: m => m.At(100_000, x => x.SetPin(Out(4, true))),
+                pin: (m, g, l) => { if (g == 5) m.After(3_000, x => x.SetPin(Out(2, l))); }), processors: processors);
+            rig.Port.Loop = (4, 5);
+            rig.Port.Slack[4] = 8;
+            rig.Run(0.004);
+            return string.Join(";", rig.Port.Pins.Select(p => $"{p.T}:{p.State.Raw}"));
+        }
+        Assert.Equal(Trace(16), Trace(4));
     }
 
     [Fact]
@@ -244,7 +268,7 @@ public class CosimCoordinatorTests(ITestOutputHelper output)
     [InlineData(15, true, 10_000, true)]
     [InlineData(8, true, 5_000, true)]
     [InlineData(3, true, 2_000, true)]
-    [InlineData(8, false, 20_000, false)]
+    [InlineData(8, false, 5_000, false)]
     public void Escalera_del_modo_fino(double slack, bool freeCore, ulong ns, bool spin)
     {
         var q = CosimQuanta.Fine(slack, freeCore);
