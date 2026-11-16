@@ -796,16 +796,38 @@ Todo lo demás se decide con la opción recomendada de cada apartado (lenguaje, 
 
 ## Resultado de F0 (fecha 2026-11-15)
 
-**Hecho: F0.6, licencias.** Verificadas en sus fuentes primarias y cotejadas por un segundo agente (24 de 24 coinciden); escritas en `legal.md` («Micros, IDE y física») y `LICENCIAS.md`. Confirman el §2.6 y lo endurecen: QEMU es GPL-2.0 en conjunto y `Unicomp.exe` ya carga Apache-2.0 (Manifold), así que libqemu dentro del proceso de la app **no se podría distribuir**; el proceso aparte no es prudencia, es obligatorio. El ABI de la memoria compartida va en una cabecera propia bajo MIT y sin estructuras internas de QEMU. Errata corregida de paso: `diseno-equipo-animacion-plataformas.md` ponía QEMU entre las bibliotecas del motor compartido.
+Las seis tareas tienen resultado y un segundo agente repitió cada informe; donde no coincidieron, manda el verificador (detalle y cifras en `experimentos.md` §13). Todas las medidas de tiempo se tomaron con el equipo cargado por otros procesos (del 32 al 100 % de CPU): **ninguna es de un equipo en reposo**.
 
-**Bloqueado: F0.1–F0.5.** Las tareas de QEMU (compilar `libqemu-xtensa.dll`, inventario de periféricos, velocidad con `icount`, MicroPython) y de motores (Jolt + joltc y Wasmtime en AOT) no devolvieron resultado ni rama, y en `.entorno\` no quedó nada de ellas. No hay cifras; `experimentos.md` §13 lo deja como tabla de pendientes sin estimaciones.
+**Hecho:**
 
-**Pendiente de las licencias:** cotejar la entrada *MereAggregation* de la FAQ de la GPL (gnu.org no respondió), comprobar la versión real de `clangd` del Arduino IDE, fijar el origen de la ROM del ESP32 (`espressif/esp-rom-elfs`, Apache-2.0) y medir las DLL de MSYS2 de libqemu con `ntldd -R`. Ojo: `build_libqemu-esp32.sh` de lcgamboa compila con `--enable-debug`; la velocidad de F0.3 debe medirse sin depuración o anotarlo.
+- **F0.1, compilación.** `libqemu-xtensa.dll` de lcgamboa (`885a6e7`) con MSYS2 UCRT64, sin `--enable-debug` (`-O2 -g`): 63,7 MB, 13,4 MB tras `strip`, más 10 DLL de MSYS2 (6,3 MB, medidas con `ntldd -R`; filas en `LICENCIAS.md`). Script `build\compilar-qemu-esp32.ps1`; anfitrión mínimo en C, `tools\qemu-anfitrion` (GPL-2.0-or-later, proceso aparte). La imagen unida de `estacion_meteo` arranca y escribe sus tramas. Hace falta un eFuse con MAC y `ADC_VREF`, y `-nic user,model=esp32_wifi` (sin él, la estación aborta en bucle).
+- **F0.2, periféricos.** Funcionan: ADC, `attachInterrupt` (50,00 Hz exactos con icount), NVS, LEDC por sondeo, Wi-Fi softAP abierto con reenvío, I2C por transacción. No funcionan: WPA2 en el AP, pull-ups internos, aviso de cambios de LEDC; el I2C no se probó contra un sensor con registros.
+- **F0.3, velocidad.** Con icount los tiempos del invitado son exactos (`delayMicroseconds(1000)` = 1000 µs); en TCG libre se desvían con la carga (+11 % a +213 %; anemómetro de 41 a 47 Hz). Con shift=2 la estación (`loop()` sin dormir) va a **0,15–0,27×** según la carga, y un firmware que duerme a ~6×. El cuanto como temporizador de QEMU cuesta **≈ 40–43 µs** y la barrera con evento **≈ 17–19 µs** por cuanto a 2 µs (confirmado a ±6 %).
+- **F0.4, MicroPython 1.29.0** `ESP32_GENERIC`: arranca y responde en el REPL.
+- **F0.5, motores.** `joltc.dll` (Jolt 5.7.0 estático, con un parche propio a joltc porque sigue en 5.6.0): 1,95 MB, solo KERNEL32. `wasmtime.dll` v50.0.1: 20,27 MB (0,68 MB la de `min\`). Los dos en exes Native AOT con `-warnaserror` y 0 advertencias; el cubo cae como Euler semiimplícito y el combustible corta el bucle infinito. Confirmado desde cero, salvo los tiempos.
+- **F0.6, licencias.** Como estaba: 24 de 24 verificadas; QEMU en proceso aparte es obligatorio.
 
-**¿Replantear el §2.4 u otra cosa antes de F1?** Con lo que hay, **no se puede decir**: el criterio de F0.3 (≥ 0,5× tiempo real con `icount`) sigue sin medir, y es justo lo que decide el §2.4. Nada de lo verificado obliga a cambiar el diseño.
+**Bloqueado o sin medir:**
 
-**Recomendación:**
+- La barrera a 1 ms: no concluyente por la carga del equipo.
+- Toda cifra de tiempo con el equipo en reposo (velocidad de icount, pasos de Jolt, combustible por segundo, cargas en frío).
+- La variante `--enable-debug` del script del fork.
+- Que «Jolt es determinista»: solo se compiló con `CROSS_PLATFORM_DETERMINISTIC`, sin prueba de dos corridas bit a bit.
+- `THIRD-PARTY-wasmtime.txt` (`cargo about`): no hay Rust instalado. Hace falta para distribuir, no para F1.
+- La compilación de QEMU no es reproducible bit a bit (MSYS2 y pacman sin fijar versión) y necesita una unidad `subst Q:` porque la ruta de `.entorno` tiene espacios.
 
-1. Repetir F0.1–F0.3 (y F0.4, que sale casi gratis una vez hay DLL) antes de F1.2–F1.8, que dependen del módulo del ESP32 y de la cifra de velocidad.
-2. Repetir F0.5 antes de F5 (física) y F4 (comportamientos); no bloquea F1.
-3. F1.1 (`Unicomp.Core.Cosim` con un micro falso en proceso: reloj, cuanto adaptable, barrera, `IMcuEngine`) **puede empezar ya**: no depende de QEMU y su cuanto es un parámetro, así que sirve igual si F0.3 obliga a cambiar el valor de Q o el modo fino.
+**¿Replantear el §2.4? Sí, antes de F1.2**, en tres puntos:
+
+1. **El corte del cuanto.** «El módulo para la vCPU en `t+Q` con un temporizador de reloj virtual» no sirve: ese temporizador pasa por el bucle principal de QEMU y cuesta ≈ 40 µs, veinte veces la meta de < 3 µs. El corte tiene que hacerse dentro del hilo de la vCPU (presupuesto de icount hasta `t+Q` y barrera en ese hilo), con un parche en el fork.
+2. **El modo fino.** La barrera con espera breve y evento cuesta ≈ 17–19 µs a 2 µs. O espera activa pura mientras dure el modo fino (un segundo núcleo ocupado: se cuenta en el presupuesto de CPU), o un cuanto fino de 20–50 µs. Hay que decidirlo midiendo en F1.1.
+3. **El tiempo real.** Con shift=2 un firmware con `loop()` activo va a 0,15–0,27×: «la barra lo marca» deja de ser la excepción y pasa a ser lo normal para esos firmwares, y la cifra baja cuando el render y la física compiten por la CPU. Se diseña con 0,15× como peor caso. La alternativa, un shift mayor con la velocidad de CPU declarada en la tarjeta de la placa, cambia lo que mide un bucle con contador; queda como opción, no como defecto. El `shift=2` del §2.4 se confirma (1 instrucción ≈ 4 ns, `delayMicroseconds` exacto).
+
+El resto del §2.4 se sostiene: icount obligatorio (TCG libre falla en tiempos), entradas exactas con salidas retrasadas Q, y el combustible de Wasmtime corta por instrucciones, así que es determinista. Del §5.1 se sostiene Jolt vía joltc. Lo que no entra es el peso de Wasmtime: 122,8 + 20,27 + 1,95 = 145,0 MB, más que los 140 aprobados; decisión para F4 (DLL `min\` con `.cwasm`, descarga opcional o subir el presupuesto).
+
+**Recomendación para F1:**
+
+1. **F1.1 puede empezar ya** (`Unicomp.Core.Cosim` con un micro falso): el cuanto es un parámetro. Que mida el coste de su barrera en proceso a 2, 20 y 50 µs, con espera activa y con evento, para cerrar el punto 2.
+2. **Antes de F1.2**, en el fork: el corte del cuanto en el hilo de la vCPU (punto 1) y repetir la velocidad y la barrera (a 2 µs y a 1 ms, en la misma ventana) con el equipo en reposo y las corridas en `docs/evidencia/`.
+3. **Antes de F1.6**, parches del fork: WPA2 en el AP o clave ignorada, clave del softAP fijada por el montaje, pull-ups (IO_MUX y RTC_IO), aviso de cambios de LEDC; y un esclavo I2C con registros en el anfitrión para probar sensores de verdad.
+4. **Antes de F5 y de las pruebas de firmware de §3.8**: la prueba de determinismo de Jolt (dos corridas bit a bit, con y sin hilos).
+5. **Antes de F4**: la decisión del peso de Wasmtime y `THIRD-PARTY-wasmtime.txt`.

@@ -4,6 +4,10 @@
 
 Una entrada por tarea: qué cambia para quien usa la app y la evidencia. El detalle de clases está en el historial de git y el diseño en `docs/diseno.md`.
 
+### Micros F0.1–F0.4: QEMU-ESP32 de lcgamboa (15-nov, rama `micros/f0-qemu`)
+
+- `build\compilar-qemu-esp32.ps1`: `libqemu-xtensa.dll` (commit `885a6e7`, sin depuración) con MSYS2 en `.entorno`, 13,4 MB tras `strip` más 10 DLL de MSYS2 (6,3 MB). Anfitrión mínimo en C (`tools\qemu-anfitrion`, proceso aparte, GPL). La estación y MicroPython 1.29.0 arrancan; con icount shift=2 la estación va a 0,15–0,27× tiempo real según la carga del equipo, y el cuanto como temporizador de QEMU cuesta ≈ 40 µs (`experimentos.md` §13.1). Sin cambios para quien usa la app.
+
 ### Micros F0.5: motores nativos (15-nov, rama `micros/f0-motores`)
 
 - `build\compilar-jolt.ps1`: Jolt 5.7.0 dentro de `joltc.dll` (joltc `2bbcf73` con `native\jolt\joltc-jolt-5.7.patch`), 1,95 MB, sin runtime de C++ aparte. `build\obtener-wasmtime.ps1`: `wasmtime.dll` v50.0.1, 20,27 MB. Exes AOT de prueba en `experimentos\` con 0 advertencias: el cubo cae a 5,01325 m en 1 s (Euler semiimplícito exacto; 5,095 analítica) y se duerme apoyado; el combustible corta un bucle infinito con `OUT_OF_FUEL` en ≈ 5 ms (`experimentos.md` §13.2).

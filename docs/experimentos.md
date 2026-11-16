@@ -261,26 +261,103 @@ Por toolkit (MB): TKDESTEP 5,27 · TKGeomAlgo 4,22 · TKGeomBase 4,18 · TKBool 
 
 Criterio de la ronda: < 50 ms. El objetivo de `diseno-cad.md` §3.3 (< 5 ms con 400 restricciones) no se alcanza aún: el coste se va en evaluar las ecuaciones con duales (≈ 1,2 ms por pasada de las 902) y en la eliminación dispersa del análisis; el muro de la autoprueba (9 entidades, 28 restricciones) se resuelve en 0,2 ms.
 
-## 13. Ronda F0 de micros y física (15-nov): solo se cerraron las licencias
+## 13. Ronda F0 de micros y física (15-nov): QEMU arranca la estación y MicroPython; con icount, 0,15–0,27× tiempo real
 
-Plan en `diseno-micros-fisica.md` §9.2. De las seis tareas, solo F0.6 (licencias) tiene resultado verificado. Las demás **no tienen cifras**: las tareas de QEMU (F0.1–F0.4) y de motores (F0.5) no devolvieron resultado ni dejaron rama, y en `.entorno\` no hay nada de QEMU, Jolt ni Wasmtime (comprobado: solo `dotnet`, `nuget`, `occt` y `manifold`). No se rellenan con estimaciones.
+Plan en `diseno-micros-fisica.md` §9.2. Las seis tareas tienen resultado. Cada informe lo repitió un segundo agente con los mismos binarios (o desde cero, en motores), y **sus correcciones mandan**: donde una cifra no se reprodujo, aquí va la del verificador o el intervalo de las dos, y se anota. Las dos tandas se midieron con el equipo cargado por otros procesos (del 32 al 100 % de CPU), así que **ninguna cifra de tiempo es de un equipo en reposo**.
 
-### 13.1 QEMU-ESP32 (F0.1–F0.4): sin medir
+### 13.1 QEMU-ESP32 de lcgamboa (F0.1–F0.4)
 
-| Tarea | Estado | Qué falta |
+Rama `micros/f0-qemu`. Fork `lcgamboa/qemu`, rama `picsimlab-esp32`, commit `885a6e7`, compilado con MSYS2 UCRT64 (gcc 16.2, glib 2.90.1, slirp 4.9.7) **sin `--enable-debug`** (QEMU por omisión: `-O2 -g`; el verificador lo comprobó en `meson-log` y `config.log`). Todas las cifras son de esta variante; la de depuración del fork (`-Depuracion`) no se midió. Firmware: `estacion_meteo` con el `arduino-cli` 1.6.0 del Arduino IDE, núcleo esp32 3.3.12 y `nodemcu-32s` (ya trae DIO y 4 MB), imagen unida `*.merged.bin` de 4 MiB. Las capturas están en `docs/evidencia/f0-qemu/`.
+
+#### 13.1.1 Compilación (F0.1)
+
+- `build\compilar-qemu-esp32.ps1` (con `-Depuracion` sale la variante del fork) más `build\compilar-qemu-esp32.sh`. Instala MSYS2 y sus paquetes en `.entorno`, fija el commit, usa las opciones de `build_libqemu-esp32.sh` (todo desactivado salvo TCG, sistema, gcrypt y slirp; solo `xtensa-softmmu`) y monta la DLL con la orden de enlace del exe, sin `system_main` y con `-shared`.
+- **No es reproducible bit a bit**: instala `msys2-x86_64-latest` y los paquetes de pacman sin fijar versión. gcc 16.2 y glib 2.90.1 son lo que había el 15-nov.
+- Parches locales, todos en el `.sh` (el verificador confirmó que el único cambio en las fuentes es `meson.build`, dos líneas):
+  - la ruta real de `.entorno` tiene espacios y MSYS2 y meson no los admiten: unidad `subst Q:`, `WINDRES` llamado por `Q:`, ninja desde la ruta real y fuera el postconf `symlink-install-tree`;
+  - el fork pide **slirp estática**, que con MSYS2 duplica la glib, así que va dinámica.
+- Tamaños (confirmados al byte):
+  - `libqemu-xtensa.dll`: 63 671 962 B, **13 415 936 B tras `strip`**;
+  - `qemu-system-xtensa.exe`: 62 873 853 B;
+  - DLL de MSYS2 (`ntldd -R`): 10 que suman **6 340 201 B**. Lista, versiones y licencias en `LICENCIAS.md`.
+- El anfitrión `tools\qemu-anfitrion\anfitrion.c` (GPL-2.0-or-later, proceso aparte; compila con `-Wall -Wextra -Werror` sin avisos) carga la DLL, registra `qemu_picsimlab_register_callbacks` y llama a `qemu_init` y a `qemu_main_loop`. Los temporizadores de reloj virtual los crea desde fuera con `timer_init_full` y `timer_mod`, que la DLL exporta.
+- **Hace falta un eFuse** (`efuse.py`): la MAC con su CRC8 (sobre la MAC en orden normal; si no, el IDF aborta en `esp_phy`) y **`ADC_VREF` = 0b10000 («−0», 1100 mV)**. Sin él, `analogReadMilliVolts` da 0 y pierde memoria hasta abortar a los ~22 s.
+- **`-nic user,model=esp32_wifi` es obligatorio** para la estación: sin él aborta con Guru Meditation (EXCCAUSE 0xf) y rearranca en bucle (verificador; el informe decía que «reintentaba el Wi-Fi» y daba 0,15× con shift=5 sin `-nic`, cifra sin fichero que se retira).
+- **Resultado:** la estación arranca, levanta el softAP y escribe la cabecera y una trama CSV por segundo (`estacion-uart.txt`).
+
+#### 13.1.2 Inventario de periféricos (F0.2)
+
+| Qué usa el firmware | Estado | Evidencia |
 |---|---|---|
-| F0.1 `libqemu-xtensa.dll` de lcgamboa en MSYS2 y anfitrión mínimo en C | **Bloqueada**: la tarea no devolvió resultado | Compilar el commit `885a6e7` de `picsimlab-esp32` (14-nov) con `build_libqemu-esp32.sh` (ver la nota de abajo) y arrancar la imagen unida de `estacion_meteo` |
-| F0.2 Inventario de periféricos para el firmware de la estación | **Bloqueada** (depende de F0.1) | La tabla funciona / con parche / no |
-| F0.3 Velocidad con `-icount shift=N,sleep=off` y TCG libre; coste de la barrera a 1 ms y 2 µs | **Bloqueada** (depende de F0.1) | Las cifras que deciden el §2.4 |
-| F0.4 MicroPython 1.29.0 `ESP32_GENERIC` y su REPL | **Bloqueada** (depende de F0.1) | Sí o no con la causa |
+| `analogReadMilliVolts` a 11 dB (G32–G35) | **Funciona** con el eFuse de arriba. `qemu_picsimlab_set_apin(canal, cuenta)` fija la cuenta cruda de 12 bits. La curva sale de Vref = 1100 mV: 100 → 223 mV, 1500 → 1350, 1900 → 1673, 2000 → 1753 | `estacion-uart.txt` |
+| `attachInterrupt` en G27 (FALLING) | **Funciona.** Pulsos de 50 Hz desde un temporizador virtual del anfitrión (`qemu_picsimlab_set_pin`). Con icount el firmware mide **50,00 Hz** exactos en todas las tramas; en TCG libre, entre **41,3 y 47,1 Hz según la carga** (corregido: el informe daba 44,6–47,1) | `estacion-icount2-tramas.txt`, `estacion-uart.txt` |
+| `Wire` a 100 kHz contra un esclavo falso | **Funciona por transacción, sin sensor real.** El escaneo encuentra 0x38 y 0x77; START, dirección, bytes y lecturas llegan a `picsimlab_i2c_event`, y el ACK o NACK lo decide el anfitrión. Pero el esclavo falso responde con un contador (no con 0x00 como dice su comentario): el BMP280 sale «no encontrado» aunque 0x77 haga ACK, P sale `nan` y el AHT20 da basura cíclica (verificador). La velocidad del bus no se modela. Falta un esclavo con registros | `estacion-i2c.txt` |
+| `WiFi.softAP` + servidor en el 3333 con reenvío | **Funciona con parche.** Con AP abierto, `hostfwd=tcp:127.0.0.1:P-192.168.4.1:3333` da TCP en los dos sentidos. Con contraseña (la estación usa «sensores26») **no**: el modelo de AP no hace WPA2, slirp acepta la conexión y no llega nada. Hay que añadir WPA2 en `esp32_wifi_ap.c` o hacer que el módulo ignore la clave | `wifi-wifi_ap.txt`, `wifi-wpa.txt`, `wifi-est-wifi.txt` |
+| `Preferences` (NVS) | **Funciona.** `p0=1000.50` por UART se guarda, y al rearrancar con la misma flash sale `# p0 = 1000.50 hPa` | `nvs.txt` |
+| `ledcWrite` | **Funciona, por sondeo.** `qemu_picsimlab_get_internals(4/5/6)` da los registros de configuración, la frecuencia y el ciclo de trabajo: 25,10 % a 5000 Hz y 75,07 % a 1000 Hz. No avisa de los cambios: el parche de §2.2 sigue haciendo falta | `perifericos-ledc.txt` |
+| Pull-ups y pull-downs internos | **No.** El firmware escribe el registro (IO_MUX de G5 con FUN_WPD), pero la lectura del pin solo refleja lo que fija el anfitrión: G4 con INPUT_PULLUP lee 0. Además G4 y G13 son pines RTC, cuyo pull-up va en RTC_IO y no en IO_MUX. Parche: exponer FUN_WPU y FUN_WPD y los de RTC_IO al anfitrión | `perifericos-icount2-uart.txt` |
 
-Lo que sí se sabe del script de lcgamboa (leído por el verificador de licencias, líneas 16–21 de `build_libqemu-esp32.sh`): desactiva todas las opciones de `configure` que no nombra, pasa `--disable-slirp` y después `--enable-slirp` (gana el último), activa `--enable-gcrypt` y compila **con depuración** (`--enable-debug --enable-debug-info`). Las cifras de velocidad de F0.3 tienen que tomarse con un binario sin `--enable-debug`, o anotar que se midieron con él; la lista de DLL de MSYS2 se mide sobre el binario que se vaya a entregar (`ntldd -R libqemu-xtensa.dll`).
+#### 13.1.3 Velocidad (F0.3)
 
-### 13.2 Motores (F0.5): hecho; joltc 1,95 MB, Wasmtime 20,27 MB, 0 advertencias de AOT
+Firmware de la estación, mediana de 3 corridas, ventana de 5 a 8 s virtuales, `-icount shift=N,sleep=off`. `loop()` de la estación **no duerme**, así que la CPU invitada va al 100 %: es el peor caso real. Primera tanda con el equipo al 59 % de carga ajena; las repeticiones (la del propio agente y la del verificador), con el equipo entre el 32 y el 100 %. Corridas en `velocidad-icount.txt` y `barrera-cuanto.txt`.
+
+| Modo | Factor (s virtuales / s de pared) | Verificado |
+|---|---|---|
+| shift=0 (1 ns/instr) | **0,052–0,067×** | Refutado a ±15 %: 0,067× en la 1.ª tanda, 0,052× (0,047 / 0,052 / 0,064) en la del verificador |
+| shift=1 | 0,133× | No repetido |
+| **shift=2 (4 ns ≈ 240 MHz)** | **0,15–0,27× según la carga** | Refutado a ±15 %: 0,268× solo en la 1.ª tanda (≈ 11 s de CPU por 3 s virtuales); 0,147× en su repetición y **0,152×** (0,137 / 0,152 / 0,190) en la del verificador (16–18 s de CPU) |
+| shift=3 | 0,335× | No repetido |
+| shift=4 | 0,396× | No repetido |
+| shift=5 | 0,654–0,686× | Confirmado (verificador: 0,654×, −5 %) |
+| shift=6 | 0,645× | No repetido |
+| TCG libre | 1,000× por construcción (0,999× en la verificación), porque el reloj virtual sigue al de pared; pero el invitado se queda atrás (abajo) | Confirmado |
+
+- **Con icount los tiempos del invitado son exactos.** `delayMicroseconds(1000)` mide 1000 µs (shift 0 y 2) y 1001 µs (shift 3); `delay(10)` da 2 383 413 / 2 291 051–2 291 079 / 2 474 176 ciclos de CCOUNT (shift 0 / 2 / 3; `perifericos-icount{0,2,3}-uart.txt`). El anemómetro da 50,00 Hz.
+- **TCG libre no es fiable para tiempos.** `delayMicroseconds(1000)` mide 3130 µs en una corrida y 1113–1145 µs en otras tres (1130 en la verificación). La primera línea sale entre 1,6 y 7,5 s según la carga. El anemómetro lee de 41,3 a 47,1 Hz en vez de 50.
+- **Un firmware que duerme va sobrado:** `perifericos.ino` (`delay(1000)` en `loop`, `--medir 5000,8000`) corre a **5,75×** con shift=2 (4,90 / 5,75 / 6,39) y **5,94×** con shift=5 (5,94 / 5,82 / 6,47). Son las cifras del verificador: el informe daba 4,8× y 3,5×, que no tienen fichero que las respalde (`p-2.err` dice 4,65× con una ventana de 1 s, y el de 3,5× no dice qué shift usó).
+- Por encima de shift=5 el factor se estanca en ~0,65×: el coste ya no lo pone el número de instrucciones sino lo que avanza con el reloj virtual (Wi-Fi, temporizadores).
+- El TCG de xtensa da entre **52 y 67 M instrucciones/s** (de shift=0); 67 M es la cota con el equipo menos cargado, no una cifra estable.
+- **Criterio de §9.2 (≥ 0,5× con icount): no se cumple** con shift=2 para un firmware que no duerme (0,15–0,27×). Con shift=5 sí se pasa (0,65–0,69×), pero cada instrucción cuenta 32 ns: el código de usuario corre 8 veces más lento que en la placa, y un bucle con contador ya no da lo mismo que en la placa.
+
+**Barrera por cuanto** (shift=2; temporizador de QEMU en el reloj virtual, que se ejecuta en el bucle principal; espera activa de 2000 vueltas y después evento de Windows; el hilo del mundo no hace nada). Equipo al **100 % de CPU por otros procesos**:
+
+| Cuanto | Sin cuanto | Solo temporizador | Temporizador + barrera | Coste por cuanto |
+|---|---|---|---|---|
+| 2 µs (0,5 s virtuales = 250 000 cuantos) | 3,3–3,4 s (deducido del factor de la ventana de 5 a 8 s, **no medido** en la de 5 a 5,5 s) | 13,52 s (verificador: 14,15 s) | 17,85 s (verificador: 18,83 s) | **≈ 40–43 µs** el temporizador + **≈ 17–19 µs** la barrera ≈ **58–62 µs** (meta: < 3 µs). Confirmado a ±6 % |
+| 1 ms (3 s = 3000 cuantos) | 20,44 s | 16,15 s | 22,93 s | **No concluyente:** las corridas van de 15,6 a 29,5 s y el ruido de la carga tapa la diferencia. Sin repetir |
+
+Con la barrera, el proceso gasta 1,5 veces más CPU que tiempo de pared (`cpu_s` de 27–32 s por 18–20 s): la espera activa ocupa un segundo núcleo.
+
+Para reproducir:
+
+```text
+build\compilar-qemu-esp32.ps1
+python tools\qemu-anfitrion\efuse.py Q:\qemu-esp32\esp32.efuse
+bash tools/qemu-anfitrion/medir.sh Q:/qemu-esp32 libre icount:0 … icount:6 cuanto:2:1000000 sincuanto:2:1000000 cuanto:2:2000 sincuanto:2:2000
+```
+
+`medir.sh` necesita `corridas/args-estacion.txt` con los argumentos de QEMU que vienen en `docs/evidencia/f0-qemu`.
+
+#### 13.1.4 MicroPython (F0.4)
+
+**Sí.** `ESP32_GENERIC-20260824-v1.29.0.bin` (de micropython.org, SHA-256 `e67ad6015a0a504c1fec9aa9bbf589d0432ed28e62546f4f8dd8a147f8bd95f6`, cabecera DIO) va en 0x1000 de una flash de 4 MiB rellena de 0xFF. Arranca («Performing initial setup», crea su sistema de archivos), da `>>>` por UART0 y responde: `print(1+1)` → `2`; `machine.freq()` → 160000000 (`micropython-uart.txt`). Confirmado.
+
+#### 13.1.5 Qué cambia para §2.4
+
+1. **El cuanto no puede ser un temporizador de QEMU que pase por el bucle principal.** A 2 µs cuesta unos 40–43 µs solo despertar ese bucle. El paso cerrado tiene que pararse dentro del hilo de la vCPU: presupuesto de icount hasta `t+Q` y barrera en ese mismo hilo, con un parche en `tcg-accel-ops-rr`/icount del fork.
+2. **La barrera con evento de Windows ya pesa:** ~17–19 µs a 2 µs, en un equipo cargado. El modo fino necesita espera activa pura mientras dure (y contar el segundo núcleo en el presupuesto de CPU) o un cuanto fino más largo (20–50 µs).
+3. **Con shift=2, un firmware que no duerme va a 0,15–0,27×**, y la cifra depende de lo que haga el resto del equipo, cosa que en Unicomp pasará siempre (render y física compiten por la CPU). Se diseña con 0,15× como peor caso. Opciones: aceptar menos de tiempo real con la barra que lo marca (como dice §2.4, pero será lo normal para un `loop()` activo, no un caso raro); un shift mayor con la velocidad de la CPU declarada en la tarjeta de la placa; o acelerar el TCG de xtensa.
+4. Antes de F1.6 hay que parchear: WPA2 en el AP, los pull-ups, el aviso de LEDC, una forma de que el montaje fije la clave del softAP y un esclavo I2C con registros.
+
+**Sin verificar:** la barrera a 1 ms, la variante `--enable-debug`, la compilación de QEMU desde cero por el verificador (no la repitió para no pisar los artefactos), y shift 1, 3, 4 y 6.
+
+### 13.2 Motores (F0.5): joltc 1,95 MB, Wasmtime 20,27 MB, 0 advertencias de AOT
+
+Rama `micros/f0-motores`. Verificado desde cero (`git archive 564fcf4` con un `.entorno` vacío): hashes de los zips, tamaños al byte, dependencias, exportaciones, 0 advertencias y las salidas de los dos exes coinciden. **Los tiempos no se pudieron confirmar**: el verificador midió con la CPU al 99 % y le salieron entre 1,3 y 4 veces más altos (también con los exes del autor), así que van marcados como «en reposo, este equipo» y quedan sin verificar.
 
 Dos exes de prueba Native AOT con `LibraryImport` propio y sin reflexión, fuera de `Unicomp.slnx` (no tocan `build\probar.ps1`): `experimentos\JoltCubo` y `experimentos\WasmCombustible`. Las DLL salen como las de OCCT: script en `build\`, descarga y obra en `.entorno\`, DLL y licencias en `native\bin\<motor>` (sin versionar).
 
-**Jolt.** `build\compilar-jolt.ps1` compila Jolt 5.7.0 (zip de la etiqueta, SHA-256 fijado) estático dentro de `joltc` (amerkoleci, commit `2bbcf73` del 15-oct, el último) como `joltc.dll` x64 Release: precisión simple, `CROSS_PLATFORM_DETERMINISTIC`, `OBJECT_LAYER_BITS=32` (lo que espera `joltc.h`), sin cómputo en GPU (DX12/Vulkan), CRT estático. 0,4 min con 6 hilos (MSVC 19.44). **joltc no compila contra Jolt 5.7.0 tal cual** (sigue en 5.6.0): `native\jolt\joltc-jolt-5.7.patch` lo adapta sin cambiar `joltc.h` — `CreateJobs` nuevo en el `JobSystem` de retrollamadas (bucle de `CreateJob`), `mDeterministicSimulation` ya no existe (5.7 es siempre determinista: el getter devuelve `true`) y `EstimateCollisionResponse` recibe `ContactSettings` y da la fricción como un vector (se pasa en `tangent1`/`frictionImpulse1`; `tangent2` e impulso 2 quedan a cero).
+**Jolt.** `build\compilar-jolt.ps1` compila Jolt 5.7.0 (zip de la etiqueta, SHA-256 fijado) estático dentro de `joltc` (amerkoleci, commit `2bbcf73` del 15-oct, el último) como `joltc.dll` x64 Release: precisión simple, `CROSS_PLATFORM_DETERMINISTIC`, `OBJECT_LAYER_BITS=32` (lo que espera `joltc.h`), sin cómputo en GPU (DX12/Vulkan), CRT estático. 0,4–0,5 min con 6 hilos (MSVC 19.44). La obra da avisos C4530 de MSVC (`/EHsc` en `__msvc_ostream.hpp`): inocuos, pero no sale limpia. **joltc no compila contra Jolt 5.7.0 tal cual** (sigue en 5.6.0): `native\jolt\joltc-jolt-5.7.patch` lo adapta sin cambiar `joltc.h` — `CreateJobs` nuevo en el `JobSystem` de retrollamadas (bucle de `CreateJob`), `mDeterministicSimulation` ya no existe (5.7 es siempre determinista: el getter devuelve `true`) y `EstimateCollisionResponse` recibe `ContactSettings` y da la fricción como un vector (se pasa en `tangent1`/`frictionImpulse1`; `tangent2` e impulso 2 quedan a cero).
 
 Cubo de 1 m soltado a 10 m sobre un plano (caja estática con la cara a y = 0), `mLinearDamping = 0`, 60 pasos de 1/60 s y un paso de colisión:
 
@@ -290,7 +367,7 @@ Cubo de 1 m soltado a 10 m sobre un plano (caja estática con la cara a y = 0), 
 | Caída analítica 10 − ½·9,81·1² | 5,09500 m (Jolt queda 0,08175 m por debajo) |
 | Euler semiimplícito con el mismo paso (v += g·dt; y += v·dt) | 5,01325 m (diferencia < 0,00001 m) |
 | y(3 s): apoyado y dormido | 0,49999 m, `IsActive` = falso |
-| Coste por paso (2 cuerpos, `JobSystemThreadPool`) | 56–71 µs |
+| Coste por paso (2 cuerpos, `JobSystemThreadPool`) | 56–71 µs en reposo; 71–180 µs con la CPU al 99 % (verificador) |
 
 La diferencia con la analítica es la del integrador (O(dt), −0,0817 m a 60 Hz), no un error: con el paso de 1 ms del §5.5 baja a ≈ 0,005 m. Con el amortiguamiento de serie (0,05) la caída sale más corta: hay que ponerlo a 0 en los cuerpos que deban caer libres.
 
@@ -299,10 +376,10 @@ La diferencia con la analítica es la del integrador (O(dt), −0,0817 m a 60 Hz
 | Medida | Cifra |
 |---|---|
 | `suma` (bucle de 1 a 1000) con 100 000 de combustible | 500 500, sin trampa, **12 002** de combustible gastado |
-| `infinito` (`loop br`) con 10 000 000 de combustible | trampa `WASMTIME_TRAP_CODE_OUT_OF_FUEL` (11) a los **4,9–5,9 ms** |
+| `infinito` (`loop br`) con 10 000 000 de combustible | trampa `WASMTIME_TRAP_CODE_OUT_OF_FUEL` (11) a los **4,9–5,9 ms** en reposo; 10,7–14,7 ms con la CPU al 99 % |
 | `wat2wasm` + compilar + instanciar | 2,4–3,3 ms |
 
-El combustible corta el bucle infinito y el proceso sigue: el `Store` se puede recargar con `wasmtime_context_set_fuel` y volver a llamar. ≈ 12 unidades por vuelta (una por instrucción del cuerpo del bucle), ≈ 2 000 millones de unidades por segundo en este equipo.
+El combustible corta el bucle infinito y el proceso sigue: el `Store` se puede recargar con `wasmtime_context_set_fuel` y volver a llamar. ≈ 12 unidades por vuelta (una por instrucción del cuerpo del bucle). Cuántas unidades caben en un segundo depende del equipo y de su carga (de ≈ 0,7 a ≈ 2 millones por ms aquí): el combustible sirve para cortar por instrucciones, no como reloj.
 
 **Tamaños y arranque** (`dist\experimentos\`, Release; «proceso» = `Measure-Command` del exe completo, cinco corridas en caliente):
 
@@ -317,12 +394,13 @@ El combustible corta el bucle infinito y el proceso sigue: el `Store` se puede r
 | Arranque | JoltCubo | WasmCombustible |
 |---|---|---|
 | Carga de la DLL + `JPH_Init` / `wasm_engine_new` (en caliente) | 2,5–3,3 ms | 2,1–2,4 ms |
-| Lo mismo, primera corrida con la DLL recién escrita | 38,7 ms | 794,7 ms |
+| Lo mismo, primera carga en frío | 39–142 ms | 0,8–1,4 s |
 | Proceso completo (en caliente) | 27–30 ms (53 la primera de la tanda) | 27–31 ms |
 
 - **0 advertencias de AOT ni de recorte**: los dos se publican con `-warnaserror` y `AnalysisLevel latest-recommended`. Como `Unicomp.App`, fijan `Microsoft.DotNet.ILCompiler` 10.0.14 (el 10.0.12 del SDK tiene una CVE: `NU1903` es error con `-warnaserror`) y por eso suprimen el aviso «Delete explicit ILCompiler package reference», que es justo lo que se quiere.
-- **Wasmtime pesa 20 MB**, casi todo Cranelift (el compilador); con la cifra del §11 (`dist\Unicomp` 122,8 MB de los 140 aprobados), sumar `wasmtime.dll` y `joltc.dll` da 145,1 MB: **no entra**. La salida es la DLL de `min\` (0,68 MB) con los comportamientos compilados a `.cwasm` al publicarlos; pero entonces la app no compila `.wasm` de terceros sin una segunda DLL. Decisión para F4.
-- Los 794,7 ms de la primera carga de `wasmtime.dll` son de la DLL recién escrita (la causa, antivirus o caché de disco, no se aisló); en las cinco corridas siguientes no se repite. Igual que el kernel del CAD, se carga cuando se usa, no al arrancar.
+- **Wasmtime pesa 20 MB**, casi todo Cranelift (el compilador); con la cifra del §11 (`dist\Unicomp` 122,8 MB de los 140 aprobados), sumar `wasmtime.dll` y `joltc.dll` da 145,0 MB: **no entra**. La salida es la DLL de `min\` (0,68 MB) con los comportamientos compilados a `.cwasm` al publicarlos; pero entonces la app no compila `.wasm` de terceros sin una segunda DLL. Decisión para F4.
+- La primera carga en frío de `wasmtime.dll` tarda de 0,8 a 1,4 s **aunque la DLL no sea nueva** (el verificador la repitió con la DLL escrita horas antes: 1 412,9 ms; el informe lo achacaba a «la DLL recién escrita»). La causa probable es el antivirus o la caché de disco; no se aisló. En las corridas siguientes no se repite. Igual que el kernel del CAD, se carga cuando se usa, no al arrancar.
+- **«Jolt es determinista» no está medido**: solo se compiló con `CROSS_PLATFORM_DETERMINISTIC`. Falta una prueba de dos corridas que compare la traza de posiciones bit a bit, con `JobSystemThreadPool` y con un solo hilo.
 - Pendiente para distribuir (no para F0): `THIRD-PARTY-wasmtime.txt` con `cargo about` (legal.md); aquí no hay Rust instalado.
 
 Reproducir (desde un worktree; `UNICOMP_ENTORNO` al `.entorno` de `main`; `link.exe` necesita `vswhere.exe` en el PATH, como en `build\app.ps1`):
