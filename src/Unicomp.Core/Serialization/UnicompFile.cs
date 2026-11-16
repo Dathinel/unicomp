@@ -29,10 +29,12 @@ public static class UnicompFile
         var mechanics = assembly.Mechanics;
         var meshes = mechanics.Parts.Select(p => p.MeshFile).OfType<string>().Distinct(StringComparer.Ordinal)
             .Where(mechanics.Meshes.ContainsKey).Select(f => (File: f, Mesh: mechanics.Meshes[f])).ToList();
+        var files = mechanics.UsedFiles().Select(f => (Name: f, Data: mechanics.Files[f])).ToList();
         var entries = (extra ?? new Dictionary<string, byte[]>()).ToList();
         foreach (var (name, _) in entries)
-            if (name is AssemblyEntry or ThumbnailEntry || name.StartsWith(MeshFolder, StringComparison.Ordinal) || name.Contains("..", StringComparison.Ordinal))
+            if (name is AssemblyEntry or ThumbnailEntry || IsAttached(name) || name.Contains("..", StringComparison.Ordinal))
                 throw new ArgumentException($"«{name}» no vale como entrada extra.", nameof(extra));
+        entries.InsertRange(0, files.Select(f => new KeyValuePair<string, byte[]>(f.Name, f.Data)));
         return stream =>
         {
             using var zip = new ZipArchive(stream, ZipArchiveMode.Create, leaveOpen: true);
@@ -52,16 +54,33 @@ public static class UnicompFile
         var entry = zip.GetEntry(AssemblyEntry) ?? throw new InvalidDataException($"El archivo no trae {AssemblyEntry}.");
         Assembly assembly;
         using (var reader = new StreamReader(entry.Open())) assembly = AssemblyJson.Read(reader.ReadToEnd());
-        foreach (var e in zip.Entries.Where(e => e.FullName.StartsWith(MeshFolder, StringComparison.Ordinal) && e.FullName.EndsWith(".stl", StringComparison.OrdinalIgnoreCase)))
+        // Un .stl entre las fuentes de un .scad (import("pieza.stl")) es una fuente, no la malla de una pieza: va a Files tal cual.
+        foreach (var e in zip.Entries.Where(e => e.FullName.StartsWith(MeshFolder, StringComparison.Ordinal) && !e.FullName.StartsWith(ScadFolder, StringComparison.Ordinal)
+            && e.FullName.EndsWith(".stl", StringComparison.OrdinalIgnoreCase)))
         {
             using var s = e.Open();
             using var memory = new MemoryStream();
             s.CopyTo(memory);
             assembly.Mechanics.Meshes[e.FullName] = Mechanics.PartMesh.FromStl(memory.ToArray());
         }
+        foreach (var e in zip.Entries.Where(e => e.FullName.StartsWith(ImportedFolder, StringComparison.Ordinal) || e.FullName.StartsWith(ScadFolder, StringComparison.Ordinal)))
+        {
+            using var s = e.Open();
+            using var memory = new MemoryStream();
+            s.CopyTo(memory);
+            assembly.Mechanics.Files[e.FullName] = memory.ToArray();
+        }
 
         return assembly;
     }
+
+    /// <summary>Los cuerpos importados de STEP (BRep de OCCT; no son caché: son la pieza).</summary>
+    public const string ImportedFolder = "cad/importado/";
+
+    /// <summary>Las fuentes de OpenSCAD de las piezas importadas de un .scad.</summary>
+    public const string ScadFolder = MeshFolder + "scad/";
+
+    private static bool IsAttached(string name) => name.StartsWith(MeshFolder, StringComparison.Ordinal) || name.StartsWith(ImportedFolder, StringComparison.Ordinal);
 
     /// <summary>Las entradas cuyo nombre empieza por <paramref name="prefix"/> (la caché del CAD); como mucho 256 MB en total, el resto se ignora.</summary>
     public static Dictionary<string, byte[]> ReadEntries(Stream stream, string prefix)

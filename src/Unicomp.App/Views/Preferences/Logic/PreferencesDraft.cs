@@ -1,4 +1,4 @@
-using Unicomp.App.Services.Settings;
+﻿using Unicomp.App.Services.Settings;
 
 namespace Unicomp.App.Views.Preferences.Logic;
 
@@ -48,6 +48,12 @@ public static class PreferencesDraft
             : missing is null ? $"Se usa el módulo de {found}." : $"{missing}; se usa el de {found}.";
     }
 
+    /// <summary>Lo que dice Preferencias › Herramientas externas bajo OpenSCAD: cuál se usa, o que falta.</summary>
+    public static string OpenScadStatus(string? chosen, string? found) =>
+        found is null
+            ? $"{(string.IsNullOrWhiteSpace(chosen) ? "No se encuentra OpenSCAD" : "Ahí no está openscad.exe")}: descárguelo de openscad.org (libre) o indique dónde está. Sin él, las piezas de .scad se ven con su última malla y no cambian de medida."
+            : $"Las piezas de .scad se generan con {found}.";
+
     /// <summary>Lo que dice Preferencias › Micros y física bajo arduino-cli: cuál se usa, o que falta.</summary>
     public static string CliStatus(string? chosen, string? found) =>
         found is null
@@ -75,6 +81,7 @@ public static class PreferencesDraft
         target.Sound = draft.Sound;
         target.Esp32ModuleFolder = draft.Esp32ModuleFolder;
         target.ArduinoCli = draft.ArduinoCli;
+        target.OpenScad = draft.OpenScad;
         target.AutosaveMinutes = draft.AutosaveMinutes;
         target.CheckForUpdates = draft.CheckForUpdates;
         target.DefaultBoard = draft.DefaultBoard;

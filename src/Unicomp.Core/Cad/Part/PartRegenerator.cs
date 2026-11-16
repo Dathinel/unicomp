@@ -12,7 +12,7 @@ namespace Unicomp.Core.Cad;
 /// (T, el espesor nominal de su material, y kerf) y las holguras de la impresora calibrada (holgura_ajuste, holgura_apriete y holgura_rosca, C7).
 /// D-001: solo lee el montaje.
 /// </summary>
-public sealed record PartContext(IReadOnlyList<CadVariable> Globals, double? Thickness = null, double Kerf = 0.15, string? Configuration = null, PrinterSettings? Printer = null)
+public sealed record PartContext(IReadOnlyList<CadVariable> Globals, double? Thickness = null, double Kerf = 0.15, string? Configuration = null, PrinterSettings? Printer = null, IReadOnlyDictionary<string, byte[]>? Files = null)
 {
     /// <summary>El material de la instancia: la chapa saca de él su K y su radio mínimo (build\chapa.json).</summary>
     public string? MaterialId { get; init; }
@@ -21,7 +21,8 @@ public sealed record PartContext(IReadOnlyList<CadVariable> Globals, double? Thi
     {
         ArgumentNullException.ThrowIfNull(model);
         double? t = instance is { NominalThickness: > 0 } p ? p.NominalThickness : null;
-        return new PartContext([.. model.Variables], t, model.Kerf, instance?.Configuration, model.Printer) { MaterialId = instance?.MaterialId };
+        // Los archivos adjuntos (cuerpos importados) se copian: la regeneración corre en otro hilo mientras la interfaz puede añadir.
+        return new PartContext([.. model.Variables], t, model.Kerf, instance?.Configuration, model.Printer, new Dictionary<string, byte[]>(model.Files, StringComparer.Ordinal)) { MaterialId = instance?.MaterialId };
     }
 }
 
@@ -280,7 +281,7 @@ public sealed partial class PartRegenerator
 
     private FeatureResult Build(PartDefinition part, Feature feature, string key, NamedShape? body, List<FeatureResult> done, VariableValues values, SheetState? sheet, PartContext context, CancellationToken cancel)
     {
-        var ctx = new BuildContext(this, part, feature, key, body, done, values, cancel) { Sheet = sheet, Context = context };
+        var ctx = new BuildContext(this, part, feature, key, body, done, values, cancel) { Sheet = sheet, Context = context, Files = context.Files };
         try
         {
             if (!FeatureKinds.Known.Contains(feature.Kind))
@@ -313,6 +314,7 @@ public sealed partial class PartRegenerator
                 FeatureKinds.SketchBend => BuildSketchBend(ctx),
                 FeatureKinds.Flatten => BuildFlatten(ctx),
                 FeatureKinds.Clearance => BuildClearance(ctx),
+                FeatureKinds.Imported => BuildImported(ctx),
                 _ => throw new FeatureException("Operación sin implementar."),
             };
         }

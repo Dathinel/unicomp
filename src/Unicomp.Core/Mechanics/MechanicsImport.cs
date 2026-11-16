@@ -11,7 +11,7 @@ public sealed record ImportedObject(string Name, PartMesh Mesh, bool Repaired);
 /// </summary>
 public static class MechanicsImport
 {
-    /// <summary>Lee un .stl (un objeto con el nombre del archivo) o un .3mf (un objeto por item del build, ya en la cama).</summary>
+    /// <summary>Lee un .stl (un objeto con el nombre del archivo), un .3mf (un objeto por item del build, ya en la cama) o un .obj (uno por objeto).</summary>
     public static List<ImportedObject> Read(string path)
     {
         ArgumentNullException.ThrowIfNull(path);
@@ -20,7 +20,8 @@ public static class MechanicsImport
         {
             ".stl" => [(Path.GetFileNameWithoutExtension(path), PartMesh.FromStl(File.ReadAllBytes(path)))],
             ".3mf" => ReadThreeMf(path),
-            _ => throw new InvalidDataException($"«{Path.GetFileName(path)}»: se importan STL y 3MF."),
+            ".obj" => ObjFile.Read(File.ReadAllText(path), Path.GetFileNameWithoutExtension(path)),
+            _ => throw new InvalidDataException($"«{Path.GetFileName(path)}»: aquí se importan STL, 3MF y OBJ (STEP y .scad van por Archivo › Importar)."),
         };
         return [.. raw.Select(r => Checked(r.Name, r.Mesh))];
     }

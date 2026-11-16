@@ -14,6 +14,20 @@
 #include <string>
 #include <vector>
 
+#include <STEPCAFControl_Reader.hxx>
+#include <STEPCAFControl_Writer.hxx>
+#include <Quantity_Color.hxx>
+#include <TDataStd_Name.hxx>
+#include <TDataStd_TreeNode.hxx>
+#include <TDocStd_Document.hxx>
+#include <TopoDS_Shell.hxx>
+#include <TopoDS_Solid.hxx>
+#include <XCAFApp_Application.hxx>
+#include <XCAFDoc.hxx>
+#include <XCAFDoc_ColorTool.hxx>
+#include <XCAFDoc_DocumentTool.hxx>
+#include <XCAFDoc_MaterialTool.hxx>
+#include <XCAFDoc_ShapeTool.hxx>
 #include <BRepAdaptor_CompCurve.hxx>
 #include <BRepAdaptor_Curve.hxx>
 #include <BRepLib_FindSurface.hxx>
@@ -1820,6 +1834,449 @@ UO_API int uo_hlr(int64_t shape, double dx, double dy, double dz, double xx, dou
     *count = static_cast<int>(out.size());
     *blob = reinterpret_cast<int64_t>(data);
     return static_cast<int>(UO_OK);
+  });
+}
+
+} // extern "C"
+
+// ---- API 6: intercambio con nombres, colores y ensamblaje (ronda C8) ----
+namespace
+{
+struct XNode
+{
+  int parent = -1;
+  int prototype = 0;
+  int kind = 1;
+  int color = -1;
+  gp_Trsf location;
+  TDF_Label label;    // la instancia (componente) o la forma libre
+  TDF_Label referred; // la pieza o el subensamblaje al que remite
+};
+
+struct XDoc
+{
+  occ::handle<TDocStd_Document> doc;
+  occ::handle<XCAFDoc_ShapeTool> shapes;
+  occ::handle<XCAFDoc_ColorTool> colors;
+  occ::handle<XCAFDoc_MaterialTool> materials;
+  std::vector<XNode> nodes;
+  std::vector<std::pair<int64_t, TDF_Label>> prototypes; // asa de la forma → su pieza (escritura)
+};
+
+XDoc* asDoc(int64_t handle)
+{
+  return reinterpret_cast<XDoc*>(handle);
+}
+
+XDoc* newDoc()
+{
+  auto x = new XDoc();
+  occ::handle<XCAFApp_Application> app = XCAFApp_Application::GetApplication();
+  app->NewDocument(TCollection_ExtendedString("MDTV-XCAF"), x->doc);
+  XCAFDoc_DocumentTool::SetLengthUnit(x->doc, 1.0, UnitsMethods_LengthUnit_Millimeter);
+  x->shapes = XCAFDoc_DocumentTool::ShapeTool(x->doc->Main());
+  x->colors = XCAFDoc_DocumentTool::ColorTool(x->doc->Main());
+  x->materials = XCAFDoc_DocumentTool::MaterialTool(x->doc->Main());
+  return x;
+}
+
+void freeDoc(XDoc* x)
+{
+  if (!x) return;
+  if (!x->doc.IsNull())
+  {
+    occ::handle<XCAFApp_Application> app = XCAFApp_Application::GetApplication();
+    app->Close(x->doc);
+  }
+  delete x;
+}
+
+int packColor(const Quantity_Color& c)
+{
+  double r, g, b;
+  c.Values(r, g, b, Quantity_TOC_RGB);
+  auto channel = [](double v) { return static_cast<int>(std::lround(std::clamp(v, 0.0, 1.0) * 255.0)); };
+  return (channel(r) << 16) | (channel(g) << 8) | channel(b);
+}
+
+Quantity_Color unpackColor(int color)
+{
+  return Quantity_Color(((color >> 16) & 255) / 255.0, ((color >> 8) & 255) / 255.0, (color & 255) / 255.0, Quantity_TOC_RGB);
+}
+
+int labelColor(const TDF_Label& label)
+{
+  Quantity_Color c;
+  if (XCAFDoc_ColorTool::GetColor(label, XCAFDoc_ColorSurf, c) || XCAFDoc_ColorTool::GetColor(label, XCAFDoc_ColorGen, c)) return packColor(c);
+  return -1;
+}
+
+std::string labelName(const TDF_Label& label)
+{
+  occ::handle<TDataStd_Name> name;
+  if (label.IsNull() || !label.FindAttribute(TDataStd_Name::GetID(), name)) return std::string();
+  return TCollection_AsciiString(name->Get()).ToCString();
+}
+
+void setName(const TDF_Label& label, const char* utf8)
+{
+  if (utf8 && *utf8) TDataStd_Name::Set(label, TCollection_ExtendedString(utf8, true));
+}
+
+void toMatrix(const gp_Trsf& t, double* m)
+{
+  for (int r = 1; r <= 3; r++)
+    for (int c = 1; c <= 4; c++) m[(r - 1) * 4 + (c - 1)] = t.Value(r, c);
+}
+
+bool fromMatrix(const double* m, gp_Trsf& t)
+{
+  for (int i = 0; i < 12; i++)
+    if (!(m[i] >= -Limit && m[i] <= Limit)) return false;
+  t.SetValues(m[0], m[1], m[2], m[3], m[4], m[5], m[6], m[7], m[8], m[9], m[10], m[11]);
+  return true;
+}
+
+// Recorre el árbol desde una forma libre o un componente: el padre antes que sus hijos; las piezas repetidas comparten prototipo.
+void visit(XDoc& x, const TDF_Label& label, int parent)
+{
+  XNode node;
+  node.parent = parent;
+  node.label = label;
+  node.referred = label;
+  if (XCAFDoc_ShapeTool::IsReference(label))
+  {
+    XCAFDoc_ShapeTool::GetReferredShape(label, node.referred);
+    node.location = XCAFDoc_ShapeTool::GetLocation(label).Transformation();
+  }
+  node.kind = XCAFDoc_ShapeTool::IsAssembly(node.referred) ? 0 : 1;
+  node.color = labelColor(label);
+  if (node.color < 0) node.color = labelColor(node.referred);
+  int index = static_cast<int>(x.nodes.size());
+  node.prototype = index;
+  for (int i = 0; i < index; i++)
+    if (x.nodes[i].referred == node.referred) { node.prototype = i; break; }
+  x.nodes.push_back(node);
+  if (node.kind == 0)
+  {
+    NCollection_Sequence<TDF_Label> components;
+    XCAFDoc_ShapeTool::GetComponents(node.referred, components, false);
+    for (int i = 1; i <= components.Length(); i++) visit(x, components.Value(i), index);
+  }
+}
+
+XNode* nodeAt(int64_t doc, int index)
+{
+  XDoc* x = asDoc(doc);
+  if (!x || index < 0 || index >= static_cast<int>(x->nodes.size())) return nullptr;
+  return &x->nodes[index];
+}
+
+// El nodo pieza o la etiqueta de la pieza a la que remite (la que lleva las caras y el material).
+TDF_Label partLabel(int64_t doc, int index)
+{
+  XNode* n = nodeAt(doc, index);
+  return n ? n->referred : TDF_Label();
+}
+} // namespace
+
+extern "C" {
+
+UO_API int uo_xdoc_new(int64_t* doc)
+{
+  if (doc) *doc = 0;
+  return guarded([&] {
+    if (!doc) return fail(UO_INVALID_ARGUMENT, "asa nula");
+    std::lock_guard<std::mutex> lock(stepMutex);
+    *doc = reinterpret_cast<int64_t>(newDoc());
+    return static_cast<int>(UO_OK);
+  });
+}
+
+UO_API void uo_xdoc_free(int64_t doc)
+{
+  ScopedTranslator translator;
+  try
+  {
+    std::lock_guard<std::mutex> lock(stepMutex);
+    freeDoc(asDoc(doc));
+  }
+  catch (...) {}
+}
+
+UO_API int uo_xdoc_read_step(const char* path, int64_t* doc, int* count)
+{
+  if (doc) *doc = 0;
+  return guarded([&] {
+    if (!path || !doc || !count) return fail(UO_INVALID_ARGUMENT, "ruta o asa nula");
+    std::lock_guard<std::mutex> lock(stepMutex);
+    // El documento se libera en cualquier salida (también si OCCT lanza con un STEP dañado) salvo la buena, que lo entrega.
+    struct Owned
+    {
+      XDoc* p;
+      ~Owned() { freeDoc(p); }
+    } owned{newDoc()};
+    XDoc* x = owned.p;
+    STEPCAFControl_Reader reader;
+    reader.SetColorMode(true);
+    reader.SetNameMode(true);
+    reader.SetMatMode(true);
+    reader.SetLayerMode(false);
+    if (reader.ReadFile(path) != IFSelect_RetDone) return fail(UO_IO_ERROR, std::string("no se pudo leer ") + path + " como STEP");
+    if (!reader.Transfer(x->doc)) return fail(UO_INVALID_RESULT, "el STEP no tiene formas que se puedan traducir");
+    NCollection_Sequence<TDF_Label> roots;
+    x->shapes->GetFreeShapes(roots);
+    for (int i = 1; i <= roots.Length(); i++) visit(*x, roots.Value(i), -1);
+    if (x->nodes.empty()) return fail(UO_INVALID_RESULT, "el STEP no tiene formas");
+    *count = static_cast<int>(x->nodes.size());
+    *doc = reinterpret_cast<int64_t>(x);
+    owned.p = nullptr;
+    return static_cast<int>(UO_OK);
+  });
+}
+
+UO_API int uo_xdoc_node(int64_t doc, int index, int* parent, int* prototype, int* kind, int* color, double* matrix12)
+{
+  return guarded([&] {
+    XNode* n = nodeAt(doc, index);
+    if (!n || !parent || !prototype || !kind || !color || !matrix12) return fail(UO_INVALID_ARGUMENT, "asa o nodo no válido");
+    *parent = n->parent;
+    *prototype = n->prototype;
+    *kind = n->kind;
+    *color = n->color;
+    toMatrix(n->location, matrix12);
+    return static_cast<int>(UO_OK);
+  });
+}
+
+UO_API int uo_xdoc_name(int64_t doc, int index, int which, char* buffer, int capacity, int* length)
+{
+  return guarded([&] {
+    XNode* n = nodeAt(doc, index);
+    if (!n || (which != 0 && which != 1)) return fail(UO_INVALID_ARGUMENT, "asa o nodo no válido");
+    return copyString(labelName(which == 0 ? n->label : n->referred), buffer, capacity, length);
+  });
+}
+
+UO_API int uo_xdoc_material(int64_t doc, int index, char* buffer, int capacity, int* length, double* density)
+{
+  return guarded([&] {
+    TDF_Label part = partLabel(doc, index);
+    if (part.IsNull() || !density) return fail(UO_INVALID_ARGUMENT, "asa o nodo no válido");
+    *density = 0;
+    std::string name;
+    occ::handle<TDataStd_TreeNode> link;
+    if (part.FindAttribute(XCAFDoc::MaterialRefGUID(), link) && link->HasFather())
+    {
+      occ::handle<TCollection_HAsciiString> matName, description, densityName, densityType;
+      if (XCAFDoc_MaterialTool::GetMaterial(link->Father()->Label(), matName, description, *density, densityName, densityType) && !matName.IsNull())
+        name = matName->ToCString();
+    }
+    return copyString(name, buffer, capacity, length);
+  });
+}
+
+UO_API int uo_xdoc_shape(int64_t doc, int index, int64_t* result)
+{
+  if (result) *result = 0;
+  return guarded([&] {
+    XNode* n = nodeAt(doc, index);
+    if (!n || !result || n->kind != 1) return fail(UO_INVALID_ARGUMENT, "el nodo no es una pieza");
+    TopoDS_Shape shape = XCAFDoc_ShapeTool::GetShape(n->referred);
+    // Sin la ubicación: la lleva el nodo.
+    shape.Location(TopLoc_Location());
+    return emit(shape, result, false);
+  });
+}
+
+UO_API int uo_xdoc_face_colors(int64_t doc, int index, int* colors, int capacity, int* count)
+{
+  return guarded([&] {
+    XNode* n = nodeAt(doc, index);
+    if (!n || !count || n->kind != 1) return fail(UO_INVALID_ARGUMENT, "el nodo no es una pieza");
+    TopoDS_Shape shape = XCAFDoc_ShapeTool::GetShape(n->referred);
+    shape.Location(TopLoc_Location());
+    ShapeMap faces;
+    TopExp::MapShapes(shape, TopAbs_FACE, faces);
+    *count = faces.Extent();
+    if (!colors || capacity < faces.Extent()) return static_cast<int>(UO_OK); // solo cuántas: se vuelve a llamar con sitio
+    std::vector<int> out(faces.Extent(), -1);
+    std::vector<bool> own(faces.Extent(), false);
+    // Las subformas con etiqueta propia: una cara manda sobre el sólido o la cáscara que la contiene.
+    NCollection_Sequence<TDF_Label> subs;
+    XCAFDoc_ShapeTool::GetSubShapes(n->referred, subs);
+    for (int i = 1; i <= subs.Length(); i++)
+    {
+      int c = labelColor(subs.Value(i));
+      if (c < 0) continue;
+      TopoDS_Shape sub = XCAFDoc_ShapeTool::GetShape(subs.Value(i));
+      bool isFace = sub.ShapeType() == TopAbs_FACE;
+      for (TopExp_Explorer e(sub, TopAbs_FACE); e.More(); e.Next())
+      {
+        int at = faces.FindIndex(e.Current());
+        if (at <= 0 || (own[at - 1] && !isFace)) continue;
+        out[at - 1] = c;
+        own[at - 1] = own[at - 1] || isFace;
+      }
+    }
+    std::copy(out.begin(), out.end(), colors);
+    return static_cast<int>(UO_OK);
+  });
+}
+
+UO_API int uo_xdoc_add(int64_t doc, int parent, int64_t shape, const char* name, int color, const double* matrix12, int* index)
+{
+  return guarded([&] {
+    XDoc* x = asDoc(doc);
+    if (!x || !index || parent < -1 || parent >= static_cast<int>(x->nodes.size())) return fail(UO_INVALID_ARGUMENT, "asa o padre no válido");
+    if (parent >= 0 && x->nodes[parent].kind != 0) return fail(UO_INVALID_ARGUMENT, "el padre no es un subensamblaje");
+    gp_Trsf location;
+    if (matrix12 && !fromMatrix(matrix12, location)) return fail(UO_INVALID_ARGUMENT, "ubicación no válida");
+    std::lock_guard<std::mutex> lock(stepMutex);
+    XNode node;
+    node.parent = parent;
+    node.kind = shape ? 1 : 0;
+    node.color = color;
+    node.location = location;
+    bool reused = false;
+    if (shape)
+    {
+      for (auto& p : x->prototypes)
+        if (p.first == shape) { node.referred = p.second; reused = true; break; }
+      if (!reused)
+      {
+        node.referred = x->shapes->AddShape(*asShape(shape), false, false);
+        x->prototypes.emplace_back(shape, node.referred);
+      }
+    }
+    else node.referred = x->shapes->NewShape();
+    if (!reused) setName(node.referred, name);
+    if (parent >= 0)
+    {
+      node.label = x->shapes->AddComponent(x->nodes[parent].referred, node.referred, TopLoc_Location(location));
+      setName(node.label, name);
+    }
+    else node.label = node.referred;
+    if (color >= 0) x->colors->SetColor(node.label, unpackColor(color), XCAFDoc_ColorSurf);
+    int at = static_cast<int>(x->nodes.size());
+    node.prototype = at;
+    for (int i = 0; i < at; i++)
+      if (x->nodes[i].referred == node.referred) { node.prototype = i; break; }
+    x->nodes.push_back(node);
+    *index = at;
+    return static_cast<int>(UO_OK);
+  });
+}
+
+UO_API int uo_xdoc_face_color(int64_t doc, int index, int face, int color)
+{
+  return guarded([&] {
+    XDoc* x = asDoc(doc);
+    XNode* n = nodeAt(doc, index);
+    if (!n || n->kind != 1 || color < 0) return fail(UO_INVALID_ARGUMENT, "nodo o color no válido");
+    TopoDS_Shape shape = XCAFDoc_ShapeTool::GetShape(n->referred);
+    ShapeMap faces;
+    TopExp::MapShapes(shape, TopAbs_FACE, faces);
+    if (face < 1 || face > faces.Extent()) return fail(UO_INVALID_ARGUMENT, "cara fuera de rango");
+    std::lock_guard<std::mutex> lock(stepMutex);
+    TDF_Label sub = x->shapes->AddSubShape(n->referred, faces.FindKey(face));
+    if (sub.IsNull()) return fail(UO_OPERATION_FAILED, "no se pudo nombrar la cara");
+    x->colors->SetColor(sub, unpackColor(color), XCAFDoc_ColorSurf);
+    return static_cast<int>(UO_OK);
+  });
+}
+
+UO_API int uo_xdoc_set_material(int64_t doc, int index, const char* name, double density)
+{
+  return guarded([&] {
+    XDoc* x = asDoc(doc);
+    XNode* n = nodeAt(doc, index);
+    if (!n || n->kind != 1 || !name || !*name || !(density >= 0 && density <= Limit)) return fail(UO_INVALID_ARGUMENT, "nodo, nombre o densidad no válidos");
+    std::lock_guard<std::mutex> lock(stepMutex);
+    occ::handle<TCollection_HAsciiString> matName = new TCollection_HAsciiString(name);
+    x->materials->SetMaterial(n->referred, matName, new TCollection_HAsciiString(""), density,
+                              new TCollection_HAsciiString("density"), new TCollection_HAsciiString("POSITIVE_RATIO_MEASURE"));
+    return static_cast<int>(UO_OK);
+  });
+}
+
+UO_API int uo_xdoc_write_step(int64_t doc, const char* path, int schema)
+{
+  return guarded([&] {
+    XDoc* x = asDoc(doc);
+    if (!x || !path || (schema != UO_STEP_AP214 && schema != UO_STEP_AP242)) return fail(UO_INVALID_ARGUMENT, "asa, ruta o esquema no válido");
+    if (x->nodes.empty()) return fail(UO_INVALID_ARGUMENT, "el documento está vacío");
+    std::lock_guard<std::mutex> lock(stepMutex);
+    x->shapes->UpdateAssemblies();
+    DESTEP_Parameters parameters;
+    parameters.WriteSchema = schema == UO_STEP_AP242 ? DESTEP_Parameters::WriteMode_StepSchema_AP242DIS : DESTEP_Parameters::WriteMode_StepSchema_AP214IS;
+    parameters.WriteUnit = UnitsMethods_LengthUnit_Millimeter;
+    STEPCAFControl_Writer writer;
+    writer.SetColorMode(true);
+    writer.SetNameMode(true);
+    writer.SetMaterialMode(true);
+    if (!writer.Transfer(x->doc, parameters, STEPControl_AsIs)) return fail(UO_OPERATION_FAILED, "no se pudo traducir el documento a STEP");
+    if (writer.Write(path) != IFSelect_RetDone) return fail(UO_IO_ERROR, std::string("no se pudo escribir ") + path);
+    return static_cast<int>(UO_OK);
+  });
+}
+
+UO_API int uo_make_mesh_shape(const double* xyz, int vertexCount, const int* triangles, int triangleCount, int mode, int64_t* result)
+{
+  if (result) *result = 0;
+  return guarded([&] {
+    if (!xyz || !triangles || !result || vertexCount < 3 || triangleCount < 1 || (mode != 0 && mode != 1)) return fail(UO_INVALID_ARGUMENT, "malla vacía o modo no válido");
+    for (int i = 0; i < 3 * vertexCount; i++)
+      if (!(xyz[i] >= -Limit && xyz[i] <= Limit)) return fail(UO_INVALID_ARGUMENT, "coordenada no válida");
+    for (int i = 0; i < 3 * triangleCount; i++)
+      if (triangles[i] < 0 || triangles[i] >= vertexCount) return fail(UO_INVALID_ARGUMENT, "índice de vértice fuera de rango");
+    auto point = [&](int i) { return gp_Pnt(xyz[3 * i], xyz[3 * i + 1], xyz[3 * i + 2]); };
+    BRep_Builder builder;
+    if (mode == 1)
+    {
+      occ::handle<Poly_Triangulation> mesh = new Poly_Triangulation(vertexCount, triangleCount, false);
+      for (int i = 0; i < vertexCount; i++) mesh->SetNode(i + 1, point(i));
+      for (int t = 0; t < triangleCount; t++) mesh->SetTriangle(t + 1, Poly_Triangle(triangles[3 * t] + 1, triangles[3 * t + 1] + 1, triangles[3 * t + 2] + 1));
+      TopoDS_Face face;
+      builder.MakeFace(face, mesh);
+      return emit(face, result, false);
+    }
+    // Facetado: un vértice por punto, una arista por lado (compartida por sus dos triángulos) y una cara plana por triángulo.
+    std::vector<TopoDS_Vertex> vertices(vertexCount);
+    for (int i = 0; i < vertexCount; i++) builder.MakeVertex(vertices[i], point(i), 1e-7);
+    NCollection_DataMap<int64_t, TopoDS_Edge> edges;
+    TopoDS_Shell shell;
+    builder.MakeShell(shell);
+    int faces = 0;
+    for (int t = 0; t < triangleCount; t++)
+    {
+      int v[3] = {triangles[3 * t], triangles[3 * t + 1], triangles[3 * t + 2]};
+      gp_Vec n = gp_Vec(point(v[0]), point(v[1])).Crossed(gp_Vec(point(v[0]), point(v[2])));
+      if (v[0] == v[1] || v[1] == v[2] || v[0] == v[2] || n.Magnitude() < 1e-12) continue; // triángulo degenerado
+      TopoDS_Wire wire;
+      builder.MakeWire(wire);
+      for (int k = 0; k < 3; k++)
+      {
+        int a = v[k], b = v[(k + 1) % 3];
+        int64_t key = static_cast<int64_t>(std::min(a, b)) * vertexCount + std::max(a, b);
+        if (!edges.IsBound(key))
+          edges.Bind(key, BRepBuilderAPI_MakeEdge(vertices[std::min(a, b)], vertices[std::max(a, b)]).Edge());
+        TopoDS_Edge e = edges.Find(key);
+        builder.Add(wire, a < b ? e : TopoDS::Edge(e.Reversed()));
+      }
+      wire.Closed(true);
+      BRepBuilderAPI_MakeFace face(gp_Pln(point(v[0]), gp_Dir(n)), wire, true);
+      if (!face.IsDone()) continue;
+      builder.Add(shell, face.Face());
+      faces++;
+    }
+    if (faces == 0) return fail(UO_INVALID_RESULT, "la malla solo tiene triángulos degenerados");
+    shell.Closed(BRep_Tool::IsClosed(shell));
+    if (!shell.Closed()) return emit(shell, result, false);
+    TopoDS_Solid solid;
+    builder.MakeSolid(solid);
+    builder.Add(solid, shell);
+    return emit(solid, result, false);
   });
 }
 

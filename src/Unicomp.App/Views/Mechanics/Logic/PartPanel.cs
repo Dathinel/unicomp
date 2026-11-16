@@ -647,11 +647,18 @@ internal static class PartPanel
 
     private static readonly Vector4 Printed = new(0.42f, 0.62f, 0.86f, 1);
 
+    /// <summary>0xRRGGBB como color del visor.</summary>
+    public static Vector4 Rgb(int rgb) => new(((rgb >> 16) & 255) / 255f, ((rgb >> 8) & 255) / 255f, (rgb & 255) / 255f, 1);
+
+    /// <summary>El color de la pieza (su Appearance, «#RRGGBB»), o null para el de serie.</summary>
+    public static Vector4? Appearance(Unicomp.Core.Cad.PartDefinition part) =>
+        Unicomp.Core.Cad.FaceColorMap.ParseHex(part?.Appearance) is { } rgb ? Rgb(rgb) : null;
+
     /// <summary>
     /// La teselación del kernel (mm, z arriba como en el CAD) como malla del visor (metros, y arriba como el resto de la escena:
     /// el plano XY del CAD es el suelo).
     /// </summary>
-    public static TriangleMesh ToMesh(SolidMesh mesh, Vector4? color = null)
+    public static TriangleMesh ToMesh(SolidMesh mesh, Vector4? color = null, IReadOnlyList<int>? faceColors = null)
     {
         ArgumentNullException.ThrowIfNull(mesh);
         var c = color ?? Printed;
@@ -663,6 +670,11 @@ internal static class PartPanel
             normals[i] = new Vec3(mesh.Normals[3 * i], mesh.Normals[3 * i + 2], -mesh.Normals[3 * i + 1]);
         }
         var colors = Enumerable.Repeat(c, mesh.VertexCount).ToArray();
+        // Colores de cara de un STEP (C8.1): los vértices son de una sola cara, así que se tiñen por el triángulo que los usa.
+        if (faceColors is not null)
+            for (int t = 0; t < mesh.TriangleCount; t++)
+                if (mesh.TriangleFaces[t] - 1 is int f && f >= 0 && f < faceColors.Count && faceColors[f] >= 0)
+                    for (int k = 0; k < 3; k++) colors[mesh.Indices[3 * t + k]] = Rgb(faceColors[f]);
         var result = new TriangleMesh(positions, normals, colors, [.. mesh.Indices.Select(i => (uint)i)]);
         // Las caras del kernel para el búfer de identificadores (resaltar y elegir con el ratón, relaciones exactas).
         Canvas.Logic.IdBuffer.Register(result, [.. mesh.TriangleFaces.Select(f => f - 1)]);

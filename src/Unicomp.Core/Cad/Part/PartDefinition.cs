@@ -34,18 +34,20 @@ public static class FeatureKinds
     public const string SketchBend = "sketchBend";
     public const string Flatten = "flatten";
     public const string Clearance = "clearance";
+    /// <summary>Cuerpo importado de un STEP (C8.1): la forma va en el .unicomp y se le siguen añadiendo operaciones.</summary>
+    public const string Imported = "imported";
 
     public static readonly IReadOnlySet<string> Known = new HashSet<string>(StringComparer.Ordinal)
     {
         Sketch, Plane, Axis, Point, Extrude, Revolve, Fillet, Chamfer, Shell, Hole, Draft, LinearPattern, CircularPattern, Mirror, Rib,
-        Sweep, Loft, Thread, Combine, Split, MoveBody, Box, LivingHinge, BaseFlange, EdgeFlange, Hem, SketchBend, Flatten, Clearance,
+        Sweep, Loft, Thread, Combine, Split, MoveBody, Box, LivingHinge, BaseFlange, EdgeFlange, Hem, SketchBend, Flatten, Clearance, Imported,
     };
 
     /// <summary>Las de lámina y chapa (diseno-cad.md §5): llevan el estado de las láminas y dejan un desarrollo para el láser.</summary>
     public static bool IsSheet(string kind) => kind is Box or LivingHinge or BaseFlange or EdgeFlange or Hem or SketchBend or Flatten;
 
     /// <summary>Las que dejan una herramienta que un patrón puede repetir.</summary>
-    public static bool HasTool(string kind) => kind is Extrude or Revolve or Hole or Rib or Sweep or Loft;
+    public static bool HasTool(string kind) => kind is Extrude or Revolve or Hole or Rib or Sweep or Loft or Imported;
 
     /// <summary>Las que dejan un plano, un eje o un punto, no un sólido.</summary>
     public static bool IsReference(string kind) => kind is Sketch or Plane or Axis or Point;
@@ -82,6 +84,7 @@ public static class FeatureKinds
         SketchBend => "Doblez sobre línea",
         Flatten => "Desplegar",
         Clearance => "Holgura",
+        Imported => "Cuerpo importado",
         _ => "Operación desconocida",
     };
 }

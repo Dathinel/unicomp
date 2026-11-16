@@ -196,6 +196,49 @@ public interface ISolidKernel
     /// <summary>La forma en el formato BRep de OCCT, para la caché del .unicomp.</summary>
     byte[] SaveBrep(Solid shape);
     Solid LoadBrep(ReadOnlySpan<byte> data);
+
+    // --- API 6 (ronda C8): intercambio ---
+
+    /// <summary>
+    /// Lee un STEP (AP203, AP214 o AP242) con su árbol de ensamblaje, nombres, colores y materiales, en mm. Cada pieza distinta trae su
+    /// forma una vez (en el nodo que es su propio prototipo); las demás instancias remiten a él.
+    /// </summary>
+    StepTree ReadStepTree(string path);
+    /// <summary>Escribe el árbol en STEP con nombres, colores (de pieza y de cara) y materiales; las formas son del que llama.</summary>
+    void WriteStepTree(IReadOnlyList<StepNode> nodes, string path, StepSchema schema = StepSchema.Ap214);
+    /// <summary>Una malla de triángulos (mm, índices desde 0) como forma: sólido facetado o, con <paramref name="tessellated"/>, cara teselada sin B-rep (solo AP242).</summary>
+    Solid MeshShape(ReadOnlySpan<double> xyz, ReadOnlySpan<int> triangles, bool tessellated);
+}
+
+/// <summary>
+/// Un nodo del árbol de un STEP: un subensamblaje o una pieza, con su padre (índice anterior; −1 en la raíz), su prototipo (el primer
+/// nodo con la misma pieza), su color (0xRRGGBB, −1 sin color) y su ubicación respecto al padre (matriz 3×4 por filas, mm).
+/// </summary>
+public sealed record StepNode(int Parent, bool IsPart, string Name, IReadOnlyList<double> Matrix12)
+{
+    public int Prototype { get; init; } = -1;
+    public int Color { get; init; } = -1;
+    /// <summary>El nombre de la pieza o subensamblaje al que remite la instancia (al leer).</summary>
+    public string PartName { get; init; } = "";
+    public string Material { get; init; } = "";
+    public double Density { get; init; }
+    /// <summary>La forma de la pieza, en su marco (solo en el nodo prototipo al leer; al escribir, la misma forma es la misma pieza).</summary>
+    public Solid? Shape { get; init; }
+    /// <summary>Color de cada cara de la forma (desde la 1, −1 sin color propio), o null.</summary>
+    public IReadOnlyList<int>? FaceColors { get; init; }
+
+    public static IReadOnlyList<double> Identity { get; } = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0];
+}
+
+/// <summary>Lo que trae un STEP: sus nodos en orden (el padre antes que los hijos). Es dueño de las formas: se libera con Dispose.</summary>
+public sealed class StepTree(IReadOnlyList<StepNode> nodes) : IDisposable
+{
+    public IReadOnlyList<StepNode> Nodes { get; } = nodes;
+
+    public void Dispose()
+    {
+        foreach (var n in Nodes) n.Shape?.Dispose();
+    }
 }
 
 public static class SolidKernelExtensions

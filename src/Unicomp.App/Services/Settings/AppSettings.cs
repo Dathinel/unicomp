@@ -125,6 +125,9 @@ public sealed class AppSettings
     /// <summary><c>arduino-cli.exe</c> (o su carpeta) para compilar el firmware; nulo, el del Arduino IDE instalado o el del PATH.</summary>
     public string? ArduinoCli { get; set; }
 
+    /// <summary><c>openscad.exe</c> (o su carpeta) para las piezas de .scad (diseno-cad.md §7.1); nulo, el de Program Files o el del PATH.</summary>
+    public string? OpenScad { get; set; }
+
     public int AutosaveMinutes { get; set; } = 2;
     public bool CheckForUpdates { get; set; } = true;
     public DateTimeOffset? LastUpdateCheck { get; set; }
@@ -186,6 +189,7 @@ public sealed class AppSettings
         SimulationSpeed = Clamp(SimulationSpeed, 0, 100, 1);
         Esp32ModuleFolder = Folder(Esp32ModuleFolder);
         ArduinoCli = Folder(ArduinoCli);
+        OpenScad = Folder(OpenScad);
         AutosaveMinutes = Math.Clamp(AutosaveMinutes, 1, 30);
         DismissedUpdateVersion = Clean(DismissedUpdateVersion);
         HintsShown = CleanList(HintsShown, int.MaxValue);

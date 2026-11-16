@@ -17,4 +17,4 @@ target_compile_options(unicomp_occt PRIVATE /EHa /W4 /WX /utf-8 /permissive- /ex
 target_include_directories(unicomp_occt SYSTEM PRIVATE ${OpenCASCADE_INCLUDE_DIR})
 target_link_libraries(unicomp_occt PRIVATE
   TKernel TKMath TKG2d TKG3d TKGeomBase TKBRep TKGeomAlgo TKTopAlgo TKPrim TKBO TKBool
-  TKFillet TKOffset TKFeat TKShHealing TKMesh TKHLR TKXSBase TKDE TKDESTEP)
+  TKFillet TKOffset TKFeat TKShHealing TKMesh TKHLR TKXSBase TKDE TKDESTEP TKCDF TKLCAF TKCAF TKXCAF)

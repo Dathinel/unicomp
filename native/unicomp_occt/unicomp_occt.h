@@ -25,7 +25,7 @@ extern "C" {
 #endif
 
 /* Versión de esta API; sube al cambiar cualquier firma. */
-#define UO_API_VERSION 5
+#define UO_API_VERSION 6
 
 enum uo_status
 {
@@ -187,6 +187,41 @@ UO_API int uo_loft(const int64_t* sections, int count, int ruled, int64_t* resul
    2 curva aplanada con flecha ≤ deflection, x y por punto. Salen las aristas vivas y los contornos aparentes;
    las aristas tangentes (de redondeos) no, como en ISO 128-30. */
 UO_API int uo_hlr(int64_t shape, double dx, double dy, double dz, double xx, double xy, double xz, double deflection, int64_t* blob, int* count);
+
+/* ---- API 6: intercambio con nombres, colores y ensamblaje (ronda C8, diseno-cad.md §7) ---- */
+
+/* Documento de intercambio (XCAF de OCCT): un árbol de nodos con nombre, color, material y ubicación. Los colores van como
+   0xRRGGBB (los valores del archivo, sin corrección de gamma) y -1 es «sin color»; las ubicaciones, matriz 3x4 por filas relativa
+   al padre, en mm. Se libera con uo_xdoc_free. Leer y escribir van de uno en uno (estado global de STEP). */
+UO_API int uo_xdoc_new(int64_t* doc);
+UO_API void uo_xdoc_free(int64_t doc);
+/* Lee un STEP (AP203, AP214 o AP242) con su ensamblaje, nombres, colores y materiales, pasado a mm. count: cuántos nodos. */
+UO_API int uo_xdoc_read_step(const char* path_utf8, int64_t* doc, int* count);
+/* Nodo index (0..count-1, el padre antes que sus hijos): parent (-1 raíz), prototype (el primer nodo que usa la misma pieza o
+   subensamblaje: dos tornillos iguales dan el mismo), kind (0 ensamblaje, 1 pieza), color (el de la instancia o, si no tiene, el
+   de su pieza) y su ubicación respecto al padre. */
+UO_API int uo_xdoc_node(int64_t doc, int index, int* parent, int* prototype, int* kind, int* color, double* matrix12);
+/* Nombre UTF-8 del nodo: which 0 el de la instancia, 1 el de la pieza o subensamblaje a la que remite. */
+UO_API int uo_xdoc_name(int64_t doc, int index, int which, char* buffer, int capacity, int* length);
+/* Material de la pieza del nodo: nombre UTF-8 (vacío si no tiene) y densidad tal como venga en el archivo (0 si no). */
+UO_API int uo_xdoc_material(int64_t doc, int index, char* buffer, int capacity, int* length, double* density);
+/* La forma de un nodo pieza, en su propio marco (sin la ubicación). */
+UO_API int uo_xdoc_shape(int64_t doc, int index, int64_t* result);
+/* Color de cada cara de la forma del nodo (orden de TopExp::MapShapes): el de la cara o, si no, el de su sólido o cáscara; -1 sin color.
+   Con capacity menor que las caras solo da count. */
+UO_API int uo_xdoc_face_colors(int64_t doc, int index, int* colors, int capacity, int* count);
+/* Añade un nodo bajo parent (-1: en la raíz): shape 0 es un subensamblaje vacío; la misma forma (la misma asa) añadida dos veces
+   es la misma pieza con dos instancias. matrix12 nulo es la identidad. index recibe el nodo nuevo. */
+UO_API int uo_xdoc_add(int64_t doc, int parent, int64_t shape, const char* name_utf8, int color, const double* matrix12, int* index);
+/* Color de la cara face (desde 1, orden de MapShapes) de la pieza del nodo. */
+UO_API int uo_xdoc_face_color(int64_t doc, int index, int face, int color);
+/* Material de la pieza del nodo: nombre y densidad en g/cm³. */
+UO_API int uo_xdoc_set_material(int64_t doc, int index, const char* name_utf8, double density);
+/* Escribe el documento en STEP (uo_step_schema) en mm, con nombres, colores y materiales. */
+UO_API int uo_xdoc_write_step(int64_t doc, const char* path_utf8, int schema);
+/* Forma de una malla de triángulos (xyz con 3·vertex_count valores, índices desde 0): mode 0 sólido facetado (una cara plana por
+   triángulo, aristas compartidas; vale en AP214), 1 cara teselada sin B-rep (ligera; en STEP solo la escribe el AP242). */
+UO_API int uo_make_mesh_shape(const double* xyz, int vertex_count, const int* triangles, int triangle_count, int mode, int64_t* result);
 
 /* Solo para las pruebas de contención: provoca un acceso indebido dentro de la DLL. */
 UO_API int uo_debug_crash(void);

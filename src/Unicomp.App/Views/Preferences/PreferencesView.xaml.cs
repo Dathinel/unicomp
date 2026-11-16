@@ -63,6 +63,8 @@ internal sealed partial class PreferencesView : UserControl
         UpdateModuleStatus();
         ArduinoCliBox.Text = s.ArduinoCli ?? "";
         UpdateCliStatus();
+        OpenScadBox.Text = s.OpenScad ?? "";
+        UpdateOpenScadStatus();
         UpdateAccent();
         _loading = false;
     }
@@ -90,6 +92,7 @@ internal sealed partial class PreferencesView : UserControl
         s.DefaultBoard = BoardBox.SelectedIndex >= 0 ? _boards[BoardBox.SelectedIndex] : s.DefaultBoard;
         s.Esp32ModuleFolder = Esp32ModuleBox.Text;
         s.ArduinoCli = ArduinoCliBox.Text;
+        s.OpenScad = OpenScadBox.Text;
         PreferencesDraft.Commit(s, live);
         ThemeResources.ApplyCurrent(live);
     }
@@ -135,6 +138,16 @@ internal sealed partial class PreferencesView : UserControl
     }
 
     private void OnArduinoCliChanged(object sender, TextChangedEventArgs e) => UpdateCliStatus();
+
+    private void OnOpenScadChanged(object sender, TextChangedEventArgs e) => UpdateOpenScadStatus();
+
+    private void UpdateOpenScadStatus()
+    {
+        string path = OpenScadBox.Text.Trim();
+        string? usable = path.Length > 0 && Path.IsPathFullyQualified(path) ? path : null;
+        string? found = usable is null ? Core.Mechanics.OpenScad.Find() : Core.Mechanics.OpenScad.Find(usable, programFiles: "", path: "");
+        OpenScadStatus.Text = PreferencesDraft.OpenScadStatus(path, found);
+    }
 
     private void UpdateCliStatus()
     {

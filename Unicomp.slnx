@@ -7,5 +7,6 @@
     <Project Path="tests/Unicomp.App.Tests/Unicomp.App.Tests.csproj" />
     <Project Path="tests/Unicomp.Core.Tests/Unicomp.Core.Tests.csproj" />
     <Project Path="tests/Unicomp.FakeMcuModule/Unicomp.FakeMcuModule.csproj" />
+    <Project Path="tests/Unicomp.FakeOpenScad/Unicomp.FakeOpenScad.csproj" />
   </Folder>
 </Solution>

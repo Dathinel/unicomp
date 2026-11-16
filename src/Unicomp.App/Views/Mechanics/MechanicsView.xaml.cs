@@ -33,7 +33,7 @@ internal sealed partial class MechanicsView : UserControl, IEditorView
     /// <summary>Pide una ruta para guardar (la pone la ventana: diálogo de Windows); null si se canceló.</summary>
     public Func<string, Task<string?>>? PickSave { get; set; }
 
-    /// <summary>Pide un STL o un 3MF para importar (la pone la ventana: diálogo de Windows); null si se canceló.</summary>
+    /// <summary>Pide un STEP, STL, 3MF, OBJ o .scad para importar (la pone la ventana: diálogo de Windows); null si se canceló.</summary>
     public Func<Task<string?>>? PickImport { get; set; }
 
     /// <summary>Abre un montaje (la pone la ventana).</summary>
@@ -236,6 +236,7 @@ internal sealed partial class MechanicsView : UserControl, IEditorView
             block.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = value });
             Inspector.Children.Add(block);
         }
+        if (_services?.Session.Views.Assembly.Mechanics.Parts.FirstOrDefault(p => p.Id == id) is { Scad: not null } scadPart) FillScadInspector(scadPart);
     }
 
     private void FillChecks()
@@ -345,25 +346,8 @@ internal sealed partial class MechanicsView : UserControl, IEditorView
     private async void OnImport(object sender, RoutedEventArgs e)
     {
         if (_services is null || PickImport is null || await PickImport() is not { } path) return;
-        try
-        {
-            // Leer y reparar con Manifold puede tardar segundos: fuera del hilo de la interfaz; el modelo se toca después, en un paso de deshacer.
-            var objects = await Task.Run(() => MechanicsImport.Read(path));
-            _chainText = "";
-            string group = Path.GetFileNameWithoutExtension(path);
-            _services.Session.Views.EditMechanics($"importar {Path.GetFileName(path)}", m =>
-            {
-                foreach (var o in objects) MechanicsImport.Add(m, o, group);
-            });
-            Refresh();
-            int open = objects.Count(o => !o.Mesh.IsClosed), repaired = objects.Count(o => o.Repaired);
-            _services.Shell.Refresh($"{objects.Count} pieza{(objects.Count == 1 ? "" : "s")} importada{(objects.Count == 1 ? "" : "s")} de {Path.GetFileName(path)} en PLA"
-                + (repaired > 0 ? $"; {repaired} reparada{(repaired == 1 ? "" : "s")} con Manifold" : "") + (open > 0 ? $"; {open} sin cerrar (no se exportan)" : "") + ".");
-        }
-        catch (Exception ex) when (ex is IOException or InvalidDataException or System.Xml.XmlException or ArgumentException or UnauthorizedAccessException)
-        {
-            _services.Shell.Refresh($"No se pudo importar {Path.GetFileName(path)}: {ex.Message}");
-        }
+        _services.Shell.Refresh($"Importando {Path.GetFileName(path)}…");
+        _services.Shell.Refresh(await ImportAsync(path));
     }
 
     private static FontIcon StatusIcon(CheckStatus status)
