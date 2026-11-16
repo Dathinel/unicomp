@@ -1,2 +1,4 @@
 # Cada rama añade su línea arriba de «Sin publicar»: se conservan las dos sin conflicto.
 CHANGELOG.md merge=union
+# Los parches se aplican sobre fuentes con LF.
+*.patch -text

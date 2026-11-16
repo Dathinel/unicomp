@@ -51,6 +51,13 @@ Una entrada por tarea: qué cambia para quien usa la app y la evidencia. El deta
 - Nivel 1 de esfuerzos (`StrengthChecks`, `StrengthBookTests`): voladizo, aplastamiento de canto (ECT del cartón), rodamiento con velocidad límite (608-2Z: 38 000 r/min), tracción, pandeo, encaje de ranuras (bloquea fuera de [0, 0,2] mm) y doblez en un material que no se dobla. Nada se exporta con una en rojo (`FabricationBlockedException`).
 - La estación en `guias/estacion-mecanica.unicomp` (MDF para láser) y `guias/estacion-mecanica-carton.unicomp` (plantillas de cartón): las 19 y 17 piezas de `mecanica.py` con sus medidas, las mismas 2 hojas de 600 × 400 y las 8 páginas A4 (`StationMechanicsTests`); MDF → cartón en cadena recalcula ranuras, lista y esfuerzos en un paso de deshacer.
 - Pestaña **Mecánica (Ctrl+4; Dividido sigue en Ctrl+3)**, una sola con el contexto Boceto de C1 (botón «Bocetos (CAD)» o Ver › Boceto de la mecánica; «Volver a Mecánica» sale): árbol por grupo, inspector, cambio en cadena, comprobaciones con lo que bloquea arriba, lista de materiales con masas, Fabricar y la escena 3D (láminas extruidas, perfiles y comerciales). Autoprueba y `--capturar` (`mecanica.png`, `mecanica-frente.png`, `mecanica-estacion.png`, `comprobaciones.txt`).
+### Micros F0.1–F0.4: QEMU-ESP32 de lcgamboa (15-nov, rama `micros/f0-qemu`)
+
+- `build\compilar-qemu-esp32.ps1`: `libqemu-xtensa.dll` (commit `885a6e7`, sin depuración) con MSYS2 en `.entorno`, 13,4 MB tras `strip` más 10 DLL de MSYS2 (6,3 MB). Anfitrión mínimo en C (`tools\qemu-anfitrion`, proceso aparte, GPL). La estación y MicroPython 1.29.0 arrancan; con icount shift=2 la estación va a 0,15–0,27× tiempo real según la carga del equipo, y el cuanto como temporizador de QEMU cuesta ≈ 40 µs (`experimentos.md` §13.1). Sin cambios para quien usa la app.
+
+### Micros F0.5: motores nativos (15-nov, rama `micros/f0-motores`)
+
+- `build\compilar-jolt.ps1`: Jolt 5.7.0 dentro de `joltc.dll` (joltc `2bbcf73` con `native\jolt\joltc-jolt-5.7.patch`), 1,95 MB, sin runtime de C++ aparte. `build\obtener-wasmtime.ps1`: `wasmtime.dll` v50.0.1, 20,27 MB. Exes AOT de prueba en `experimentos\` con 0 advertencias: el cubo cae a 5,01325 m en 1 s (Euler semiimplícito exacto; 5,095 analítica) y se duerme apoyado; el combustible corta un bucle infinito con `OUT_OF_FUEL` en ≈ 5 ms (`experimentos.md` §13.2).
 
 ### Mecánica, ronda M0 (15-nov, rama `ideas/mecanica-m0`)
 
