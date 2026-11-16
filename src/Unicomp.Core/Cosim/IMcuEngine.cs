@@ -1,0 +1,121 @@
+namespace Unicomp.Core.Cosim;
+
+/// <summary>Por qué un micro dejó de correr: el montaje lo enseña en rojo (§2.4.6, «Vigilancia»).</summary>
+public enum McuFaultKind
+{
+    /// <summary>El proceso del micro terminó solo o lo mataron.</summary>
+    Closed,
+    /// <summary>Mandó datos que no cumplen el protocolo.</summary>
+    InvalidData,
+    /// <summary>Sin latido en el plazo con la corrida suelta.</summary>
+    Hung,
+    /// <summary>El propio micro dijo <c>state</c> = 5.</summary>
+    Error,
+    /// <summary>No se pudo abrir (falta el módulo, la imagen no vale, QEMU no arrancó).</summary>
+    StartFailed,
+}
+
+/// <summary>El fallo con el texto que lee el alumno («El micro U1 se cerró (código 3)») y, si la hay, la cola de su salida de errores.</summary>
+public sealed record McuFault(McuFaultKind Kind, string Message, string? Detail = null);
+
+/// <summary>Cómo terminó una corrida: instante alcanzado (ns del micro) y si fue por M2W lleno (corte anticipado).</summary>
+public readonly record struct McuRunEnd(ulong ReachedNs, bool CutEarly);
+
+/// <summary>Contadores del micro tras la última corrida (de <c>STATS</c>).</summary>
+public readonly record struct McuCounters(ulong Instructions, ulong Runs, ulong Calls, ulong AdcConversions, ulong IdleVirtualNs, ulong WaitWallNs);
+
+/// <summary>Una llamada síncrona del micro (I²C), en ns del micro: el mundo la atiende en el acto y devuelve <c>value</c>.</summary>
+public interface IMcuCallHandler
+{
+    /// <returns>(status, value): status 0 atendida, 1 tipo desconocido.</returns>
+    (uint Status, uint Value) OnCall(ulong t, uint kind, uint a, uint b);
+}
+
+/// <summary>Las salidas de una corrida, en ns del micro y en el orden del anillo.</summary>
+public interface IMcuOutputSink
+{
+    void OnPinState(ulong t, PinState state);
+
+    void OnPwm(ulong t, in PwmDescriptor pwm);
+
+    void OnUartTx(ulong t, int uart, uint baud, uint frameNs, ReadOnlySpan<byte> bytes);
+
+    void OnAdcConversion(ulong t, int row, int atten, int count, int microvolts);
+
+    void OnReset(ulong t, int reason);
+
+    void OnNotice(ulong t, int code, string text);
+
+    /// <summary>Un tipo de registro que este lado no conoce (con tamaño válido): se salta y se avisa una vez.</summary>
+    void OnUnknown(ulong t, ushort kind);
+}
+
+/// <summary>
+/// Un micro que corre por corridas contra el mundo (§2.4.2). Lo implementa <see cref="SharedMemoryMcu"/> (un proceso con la
+/// región compartida: el ESP32 por QEMU, y el micro falso de las pruebas) y, desde F9, los núcleos propios en proceso. Fase W: el
+/// mundo deja las entradas con sello en [<see cref="ReachedNs"/>, objetivo) y la pista analógica, y suelta la corrida con
+/// <see cref="Release"/>. Fase M: <see cref="Await"/> atiende las llamadas hasta que el micro llega; después <see cref="ReadOutputs"/>.
+/// Ningún método lanza por un fallo del micro: queda en <see cref="Fault"/> y el micro no vuelve a correr.
+/// </summary>
+public interface IMcuEngine : IDisposable
+{
+    /// <summary>Referencia del micro en el montaje (U1).</summary>
+    string Reference { get; }
+
+    /// <summary>Resolución de la parada en ns (2^shift): objetivos y sellos van alineados a ella.</summary>
+    uint GranularityNs { get; }
+
+    /// <summary>Donde quedó el micro (<c>T_m0</c> de la próxima corrida).</summary>
+    ulong ReachedNs { get; }
+
+    /// <summary>Corridas terminadas (k).</summary>
+    ulong DoneRuns { get; }
+
+    McuFault? Fault { get; }
+
+    McuCounters Counters { get; }
+
+    /// <summary>ns virtuales con las CPU dormidas hasta la última corrida (de <c>STATS.idleVirtualNs</c>).</summary>
+    ulong IdleVirtualNs { get; }
+
+    /// <summary>Caben más entradas: hay sitio en W2M para <paramref name="records"/> registros cortos más un registro máximo.</summary>
+    bool HasRoom(int records);
+
+    bool PostPinLevel(ulong t, int gpio, bool level);
+
+    bool PostEnLevel(ulong t, bool level);
+
+    bool PostUartRx(ulong t, int uart, ReadOnlySpan<byte> bytes);
+
+    /// <summary>La pista analógica: <paramref name="count"/> muestras por fila desde <paramref name="t0Ns"/> cada <paramref name="dtNs"/>,
+    /// en µV y por filas (<c>[18][count]</c>, <see cref="int.MinValue"/> = al aire).</summary>
+    void WriteAnalog(ulong t0Ns, uint dtNs, int count, ReadOnlySpan<int> microvolts);
+
+    void Release(ulong targetNs, CosimLayout.WorldBits flags);
+
+    /// <summary>Espera la corrida soltada atendiendo las llamadas; null si el micro falló (ver <see cref="Fault"/>).</summary>
+    McuRunEnd? Await(IMcuCallHandler calls);
+
+    /// <summary>Consume las salidas publicadas; false si traían datos inválidos (el micro queda en <see cref="Fault"/>).</summary>
+    bool ReadOutputs(IMcuOutputSink sink);
+
+    /// <summary>Tiempo de pared de la última fase M sin las llamadas (para «quién limita», §2.4.5).</summary>
+    TimeSpan LastRunWall { get; }
+}
+
+/// <summary>
+/// El proceso que hay detrás de una región: su salida se ve en <see cref="Exited"/> (que la barrera espera junto al evento del
+/// mundo) y se mata con <see cref="Kill"/>. En la App es el <c>ModuleProcess</c> del módulo; en las pruebas, el hilo del micro falso.
+/// </summary>
+public interface IMcuProcess
+{
+    WaitHandle Exited { get; }
+
+    /// <summary>El código de salida, una vez terminado.</summary>
+    int? ExitCode { get; }
+
+    /// <summary>La cola de su salida de errores (para el detalle del fallo).</summary>
+    string ErrorTail { get; }
+
+    void Kill();
+}
