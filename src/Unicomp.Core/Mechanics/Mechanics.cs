@@ -30,6 +30,9 @@ public sealed record StockSection(SectionShape Shape, double D = 0, double Wall 
 /// <summary>Impresión FDM: dirección de construcción en el marco de la pieza, relleno (%), perímetros y altura de capa (mm).</summary>
 public sealed record PrintSettings(Vector3 BuildDirection, double Infill = 20, int Perimeters = 4, double LayerHeight = 0.2)
 {
+    /// <summary>La de una pieza FDM sin ajustes propios (la que pone el importador): +z, 20 %, 4 perímetros, capa de 0,2.</summary>
+    public static PrintSettings Default { get; } = new(new Vector3(0, 0, 1));
+
     /// <summary>Ancho del brim (mm; 0 sin brim). En la tanda, una pieza con más brim que las otras ocupa la diferencia por cada lado.</summary>
     public double Brim { get; init; }
 
@@ -317,6 +320,7 @@ public sealed class MechanicsModel
                 yield return ("mechanics.sheets.dimensions.view", d.View);
                 yield return ("mechanics.sheets.dimensions.prefix", d.Prefix);
                 yield return ("mechanics.sheets.dimensions.anchors", d.Anchors);
+                foreach (string? anchor in d.Anchors ?? []) yield return ("mechanics.sheets.dimensions.anchors", anchor);
             }
         }
     }

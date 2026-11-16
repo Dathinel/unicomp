@@ -209,14 +209,17 @@ public sealed partial class StrengthChecks(MechanicsModel model, MaterialLibrary
         double e = mat.E ?? throw new KeyNotFoundException($"{mat.Name} no tiene E.");
         double m = 0, v = 0, length = 0;
         var arms = loads.Select(l => (F: Force(l), A: Coordinate(l.Point, axis) - x0)).ToList();
-        foreach (var (f, a) in arms)
+        // Lo que empuja por debajo del empotramiento (a ≤ 0) va al apoyo, no al voladizo.
+        foreach (var (f, a) in arms.Where(x => x.A > 0))
         {
-            m += f * Math.Max(0, a);
+            m += f * a;
             v += f;
             length = Math.Max(length, a);
         }
 
-        double deflection = arms.Sum(x => Formulas.CantileverPointDeflection(x.F, Math.Max(0, x.A), length, e, sec.I));
+        // El sentido del empuje no cambia lo que sufre la sección: módulo del momento, del cortante y de la flecha.
+        (m, v) = (Math.Abs(m), Math.Abs(v));
+        double deflection = Math.Abs(arms.Sum(x => Formulas.CantileverPointDeflection(x.F, Math.Max(0, x.A), length, e, sec.I)));
         double sigma = Formulas.BendingStress(m, sec.Z), fs = sigma > 0 ? allow / sigma : double.PositiveInfinity;
         _out[c.Id] = (m, v, 0, Param(c, "lever", part, 0));
         double ratio = Param(c, "deflectionRatio", part, 0);
@@ -312,7 +315,8 @@ public sealed partial class StrengthChecks(MechanicsModel model, MaterialLibrary
 
         var sec = Section(part);
         var (mat, allow, target, basis) = Allowable(part, null);
-        double sigma = force / sec.A, fs = allow / sigma;
+        // Tracción o compresión (signo de la fuerza): el mismo esfuerzo; sin fuerza no hay nada que comparar.
+        double sigma = Math.Abs(force) / sec.A, fs = sigma > 0 ? allow / sigma : double.PositiveInfinity;
         var status = fs < target ? CheckStatus.Fail : mat.Confidence == Confidence.Approximate ? CheckStatus.Warning : CheckStatus.Pass;
         return new CheckResult(c.Id, c.Name, part.Id, status, sigma, allow / target, "MPa", fs, target, part.Name,
             status == CheckStatus.Fail ? string.Create(Es, $"σ de {sigma:0.##} MPa con FS {fs:0.0} < {target:0} en {part.Name}: {how}") : how,

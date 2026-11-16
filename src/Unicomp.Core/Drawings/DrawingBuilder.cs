@@ -348,8 +348,9 @@ public static class DrawingBuilder
     /// <summary>Línea de cota de p a q con sus flechas y el texto encima (ISO 129-1, método 1): si no cabe, flechas y texto por fuera.</summary>
     private static (Pt, Pt) Linear(Drawing2D d, Pt p, Pt q, string text, double tw, double angle)
     {
-        var u = (q - p).Unit;
         double length = (q - p).Length;
+        // Una cota de 0 (dos anclas en la misma línea, o una huérfana sin sus extremos) no tiene dirección propia: la de su tipo.
+        var u = length > 1e-9 ? (q - p).Unit : angle == 0 ? new Pt(1, 0) : new Pt(0, 1);
         var n = u.Left;
         bool inside = length >= 8;
         if (inside)
@@ -377,7 +378,7 @@ public static class DrawingBuilder
     {
         var f = sheet.Fields;
         var lib = ctx.Materials.With(ctx.Model.Materials);
-        string material = part.Kind == PartKind.Commercial && part.DefinitionId is { } id ? MechanicsBom.Designation(ctx.Commercials, id) : lib.Find(part.MaterialId ?? "")?.Name ?? "";
+        string material = part.Kind == PartKind.Commercial && part.DefinitionId is { } id ? MechanicsBom.Designation(ctx.Commercials, id) : MechanicsBom.MaterialOf(part, lib, ctx.Commercials)?.Name ?? "";
         // El espesor real es el de la pieza (el mismo de la masa, las cotas y las ranuras: una sola verdad, D-018).
         double real = part.Kind == PartKind.Sheet ? StrengthChecks.RealThickness(ctx.Model, part) : 0;
         string thickness = part.Kind != PartKind.Sheet ? ""
@@ -420,29 +421,10 @@ public static class DrawingBuilder
     {
         ArgumentNullException.ThrowIfNull(ctx);
         ArgumentNullException.ThrowIfNull(part);
-        var mat = ctx.Materials.With(ctx.Model.Materials).Find(part.MaterialId ?? "");
-        switch (part.Kind)
-        {
-            case PartKind.Commercial when part.DefinitionId is { } id:
-                return MechanicsBom.CommercialMass(ctx.Commercials, id);
-            case PartKind.Sheet when mat is not null && part.Profile is not null:
-                return MechanicsBom.NetArea(ctx.Model, part) * StrengthChecks.RealThickness(ctx.Model, part) * mat.Density * 1e-6;
-            case PartKind.Imported when mat is not null && ctx.Model.MeshOf(part) is { } mesh:
-                return Math.Abs(mesh.Volume) * mat.Density * 1e-6;
-            case PartKind.Modeled when mat is not null && ctx.Kernel is { } k && ctx.Modeled?.Invoke(part)?.Body?.Shape is { } solid:
-                return k.MassProperties(solid).Volume * mat.Density * 1e-6;
-            case PartKind.Stock when mat is not null && part.Section is { } s:
-                double area = s.Shape switch
-                {
-                    SectionShape.Rod => Math.PI * s.D * s.D / 4,
-                    SectionShape.Tube => Math.PI * (s.D * s.D - (s.D - 2 * s.Wall) * (s.D - 2 * s.Wall)) / 4,
-                    SectionShape.Rect => s.B * s.H,
-                    _ => s.B * s.H - (s.B - 2 * s.Wall) * (s.H - 2 * s.Wall),
-                };
-                return area * part.Length * mat.Density * 1e-6;
-            default:
-                return null;
-        }
+        var lib = ctx.Materials.With(ctx.Model.Materials);
+        if (part.Kind == PartKind.Modeled)
+            return lib.Find(part.MaterialId ?? "") is { } mat && ctx.Kernel is { } k && ctx.Modeled?.Invoke(part)?.Body?.Shape is { } solid ? k.MassProperties(solid).Volume * mat.Density * 1e-6 : null;
+        return MechanicsBom.UnitMass(ctx.Model, part, lib, ctx.Commercials);
     }
 
     private static List<string> Notes(DrawingContext ctx, MechPart part, DrawingSheet sheet)

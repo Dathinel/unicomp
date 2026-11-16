@@ -60,7 +60,7 @@ public static class MechanicsImport
             MaterialId = materialId,
             Process = Process.Fdm,
             MeshFile = file,
-            Print = print ?? new PrintSettings(new Geometry.Vector3(0, 0, 1), 20, 4, 0.2),
+            Print = print ?? PrintSettings.Default,
         };
         model.Parts.Add(part);
         return part;

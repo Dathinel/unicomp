@@ -158,9 +158,17 @@ public sealed class FabricationExport(MechanicsModel model, MaterialLibrary mate
             string fdm = Path.Combine(folder, "impresion"), stl = Path.Combine(fdm, "stl");
             Directory.CreateDirectory(stl);
             var lib = materials.With(model.Materials);
+            // Dos piezas con el mismo nombre (o el mismo nombre de archivo) no se pisan: la segunda lleva su id.
+            var taken = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (var p in model.Parts.Where(p => p.Kind == PartKind.Imported && p.Process == Mechanics.Process.Fdm && model.MeshOf(p) is not null))
             {
-                string file = Path.Combine(stl, PrintBatches.Slug(p.Name) + ".stl");
+                string name = PrintBatches.Slug(p.Name);
+                if (!taken.Add(name))
+                {
+                    name += "-" + PrintBatches.Slug(p.Id);
+                    for (int k = 2; !taken.Add(name); k++) name = string.Create(CultureInfo.InvariantCulture, $"{PrintBatches.Slug(p.Name)}-{PrintBatches.Slug(p.Id)}-{k}");
+                }
+                string file = Path.Combine(stl, name + ".stl");
                 File.WriteAllBytes(file, Fdm.OnBed(model.MeshOf(p)!, p.Print).ToStl($"Unicomp {p.Name} x{p.Quantity}"));
                 files.Add(new ExportedFile(file, "STL binario"));
             }

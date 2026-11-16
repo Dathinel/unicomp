@@ -293,11 +293,11 @@ internal sealed partial class DrawingView : UserControl, IEditorView
     {
         Blockers.Children.Clear();
         if (Sheet is not { } sheet || _materials is null) return;
-        var questions = DrawingQuestions.Missing(Model, sheet, _materials);
+        var questions = DrawingQuestions.Missing(Model, sheet, _materials, _commercials!);
         foreach (var q in questions)
             Blockers.Children.Add(new TextBlock { Text = $"• Se preguntará: {q.Label}", TextWrapping = TextWrapping.Wrap, Style = Theme.ThemeResources.Style("CaptionTextStyle") });
         // Después de lo que se preguntará, en el mismo orden que Blockers: huérfanas y tolerancias que ya no valen.
-        foreach (string o in DrawingQuestions.Blockers(Model, sheet, _materials, page).Skip(questions.Count))
+        foreach (string o in DrawingQuestions.Blockers(Model, sheet, _materials, _commercials!, page).Skip(questions.Count))
             Blockers.Children.Add(new TextBlock { Text = "• " + o, TextWrapping = TextWrapping.Wrap, Foreground = Theme.ThemeResources.Brush("WarningErrorBrush") });
     }
 
@@ -491,7 +491,7 @@ internal sealed partial class DrawingView : UserControl, IEditorView
     private async Task ExportInteractiveAsync()
     {
         if (Sheet is not { } sheet || _materials is null) return;
-        var questions = DrawingQuestions.Missing(Model, sheet, _materials);
+        var questions = DrawingQuestions.Missing(Model, sheet, _materials, _commercials!);
         if (questions.Count > 0)
         {
             var answers = await AskAsync(questions);
@@ -531,7 +531,7 @@ internal sealed partial class DrawingView : UserControl, IEditorView
     public List<string> Blocked()
     {
         if (Sheet is not { } s || _materials is null) return ["Sin plano abierto."];
-        var list = DrawingQuestions.Blockers(Model, s, _materials, Current ? Page : null);
+        var list = DrawingQuestions.Blockers(Model, s, _materials, _commercials!, Current ? Page : null);
         if (!Current) list.Add("El plano se está recomponiendo con el montaje de ahora.");
         return list;
     }

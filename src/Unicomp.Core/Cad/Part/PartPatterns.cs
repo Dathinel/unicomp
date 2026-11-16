@@ -115,8 +115,8 @@ public sealed partial class PartRegenerator
         {
             NamedShape slab;
             Point3d probe;
-            var mid = chain.Segments[chain.Segments.Count / 2].Segment;
-            (double X, double Y) m = ((mid.X1 + mid.X2) / 2, (mid.Y1 + mid.Y2) / 2);
+            var (m, left) = ThinStrip.Middle(chain);
+            (double X, double Y) LeftOf(double d) => (left.X * d, left.Y * d);
             if (!normal)
             {
                 // Banda ancha a un lado de la línea (prolongada), en el plano del boceto, con el espesor normal a él.
@@ -125,7 +125,7 @@ public sealed partial class PartRegenerator
                 var start = frame with { Origin = Vec.Add(frame.Origin, Vec.Scale(frame.Normal, offset)) };
                 using var profile = c.K.Profile(start, [new ProfileLoop([.. wide.Select(s => s.Segment)])], out int[] edges);
                 slab = c.Prism(profile, edges, [.. wide.Select(s => s.Entity)], Vec.Scale(frame.Normal, length));
-                var (lx, ly) = LeftOf(mid, flip ? -1e-3 : 1e-3);
+                var (lx, ly) = LeftOf(flip ? -1e-3 : 1e-3);
                 probe = Vec.Add(frame.At(m.X + lx, m.Y + ly), Vec.Scale(frame.Normal, offset + length / 2));
             }
             else
@@ -134,7 +134,7 @@ public sealed partial class PartRegenerator
                 using var profile = c.K.Profile(frame, [new ProfileLoop([.. strip.Select(s => s.Segment)])], out int[] edges);
                 var dir = flip ? Vec.Scale(frame.Normal, -1) : frame.Normal;
                 slab = c.Prism(profile, edges, [.. strip.Select(s => s.Entity)], Vec.Scale(dir, big));
-                var (lx, ly) = side switch { "left" => LeftOf(mid, t / 2), "right" => LeftOf(mid, -t / 2), _ => (0.0, 0.0) };
+                var (lx, ly) = side switch { "left" => LeftOf(t / 2), "right" => LeftOf(-t / 2), _ => (0.0, 0.0) };
                 probe = Vec.Add(frame.At(m.X + lx, m.Y + ly), Vec.Scale(dir, 1e-3));
             }
 
@@ -197,12 +197,6 @@ public sealed partial class PartRegenerator
     {
         double dx = s.X2 - s.X1, dy = s.Y2 - s.Y1, l = Math.Sqrt(dx * dx + dy * dy);
         return (dx / l, dy / l);
-    }
-
-    private static (double X, double Y) LeftOf(ProfileSegment s, double d)
-    {
-        var (dx, dy) = Unit(s);
-        return (-dy * d, dx * d);
     }
 
     private static double Dist((double X, double Y) a, (double X, double Y) b) => Math.Sqrt((a.X - b.X) * (a.X - b.X) + (a.Y - b.Y) * (a.Y - b.Y));

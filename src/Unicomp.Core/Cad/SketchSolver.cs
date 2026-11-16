@@ -146,6 +146,7 @@ public static class SketchSolver
         foreach (var e in sketch.Entities)
         {
             if (e.Kind != SketchEntityKind.Arc) continue;
+            if (sketch.Constraints.Any(k => k is { Kind: ConstraintKind.Fixed, Reference: false, Refs.Count: 1 } && k.Refs[0] == e.Id)) continue;
             if (Pt(sketch, index, e.A) is { } c && Pt(sketch, index, e.B) is { } s && Pt(sketch, index, e.C) is { } en)
                 eqs.Add(new Eq { Kind = EqKind.ArcInternal, Vars = [c, c + 1, s, s + 1, en, en + 1], Constraint = -1 });
         }
@@ -492,16 +493,10 @@ public static class SketchSolver
                         {
                             var p = sketch.Find(id)!;
                             int v = Pt(sketch, index, id)!.Value;
-                            bool fixX = true, fixY = true;
-                            if (e.Kind == SketchEntityKind.Arc && id == e.C)
-                            {
-                                // El fin de un arco ya está en su circunferencia: basta fijar la coordenada a lo largo de la que se movería.
-                                var c = sketch.Find(e.A)!;
-                                (fixX, fixY) = Math.Abs(p.Y - c.Y) >= Math.Abs(p.X - c.X) ? (true, false) : (false, true);
-                            }
-                            // Un punto suelto se fija donde lo dejó la restricción; los de otra entidad, donde están.
-                            if (fixX) Add(EqKind.Fix, [v], e.Kind == SketchEntityKind.Point ? con.X : p.X);
-                            if (fixY) Add(EqKind.Fix, [v + 1], e.Kind == SketchEntityKind.Point ? con.Y : p.Y);
+                            // Un punto suelto se fija donde lo dejó la restricción; los de otra entidad, donde están. El fin de un arco
+                            // también entero (con una sola coordenada podía saltar a su reflejo): su ecuación de radio no se pone.
+                            Add(EqKind.Fix, [v], e.Kind == SketchEntityKind.Point ? con.X : p.X);
+                            Add(EqKind.Fix, [v + 1], e.Kind == SketchEntityKind.Point ? con.Y : p.Y);
                         }
                         if (e.Kind == SketchEntityKind.Circle) Add(EqKind.Fix, [index[e.Id]], e.Radius);
                         return null;

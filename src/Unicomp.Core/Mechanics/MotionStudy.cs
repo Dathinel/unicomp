@@ -95,8 +95,6 @@ public sealed class MotionResult
 public static class MotionRunner
 {
     private static readonly CultureInfo Es = SpanishNumbers.Culture;
-    // Un paso de resolución no gira más de 30°: las relaciones mecánicas miden giros en (−π, π].
-    private const double MaxTurn = AssemblySolver.MaxTurn;
 
     /// <summary>Los pasos por segundo (Hz) que simula el sensor <paramref name="reference"/> del circuito: su estímulo por <c>hzPerUnit</c>; null si no es un sensor de pulsos.</summary>
     public static double? SensorHz(Circuit.Circuit circuit, ComponentCatalog catalog, string reference)
@@ -150,16 +148,15 @@ public static class MotionRunner
         if (study.Plot is { } p0 && (!frames.ContainsKey(p0.A.PartId) || p0.B is { } pb && !frames.ContainsKey(pb.PartId)))
             study = study with { Plot = null };
         int steps = Math.Max(1, study.Steps);
-        // La rueda que más gira de un tren gira Δ · razón: los pasos de resolución no pasan de 30° en ninguna.
-        double gain = AssemblySolver.TrainGain(model);
         double dt = study.Duration / steps;
+        // La pieza que más gira (por la razón de un tren, o movida por una cremallera o un husillo) no pasa de 30° por paso de resolución.
+        int sub = AssemblySolver.Substeps(model, rates.Select(r => (r.Rate * dt, r.Motor.Kind == MotorKind.Linear)));
         double turned = 0;
         result.PlotUnit = study.Plot?.Kind switch { PlotKind.Distance => "mm", null => "", _ => "°" };
         Record(0);
         for (int k = 1; k <= steps; k++)
         {
             cancel.ThrowIfCancellationRequested();
-            int sub = Math.Max(1, rates.Where(r => r.Motor.Kind == MotorKind.Rotary).Select(r => (int)Math.Min(10000, Math.Ceiling(Math.Abs(r.Rate * dt) * gain / MaxTurn))).DefaultIfEmpty(1).Max());
             for (int s = 0; s < sub; s++)
             {
                 var drives = rates.Select(r => new AssemblyDrive(r.Motor.Axis, r.Rate * dt / sub, r.Motor.Kind == MotorKind.Linear)).ToList();
@@ -201,7 +198,9 @@ public static class MotionRunner
         var (ob, db) = AssemblySolver.Eqs.Geometry(plot.B, wb);
         if (plot.Kind == PlotKind.Angle) return Math.Atan2(Vec.Length(Vec.Cross(da, db)), Vec.Dot(da, db)) * 180 / Math.PI;
         if (plot.A.Kind == MateGeometry.Plane) return Vec.Dot(Vec.Sub(ob, oa), da);
+        if (plot.B.Kind == MateGeometry.Plane) return Vec.Dot(Vec.Sub(oa, ob), db);
         if (plot.A.Kind == MateGeometry.Axis) return Vec.Length(Vec.Cross(Vec.Sub(ob, oa), da));
+        if (plot.B.Kind == MateGeometry.Axis) return Vec.Length(Vec.Cross(Vec.Sub(oa, ob), db));
         return Vec.Distance(oa, ob);
     }
 }

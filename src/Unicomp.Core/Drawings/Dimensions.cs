@@ -133,7 +133,7 @@ public sealed class ViewFeatures
         var parts = anchor[(colon + 1)..].Split(',');
         var values = new double[parts.Length];
         for (int i = 0; i < parts.Length; i++)
-            if (!double.TryParse(parts[i], NumberStyles.Float, CultureInfo.InvariantCulture, out values[i])) return null;
+            if (!double.TryParse(parts[i], NumberStyles.Float, CultureInfo.InvariantCulture, out values[i]) || !double.IsFinite(values[i])) return null;
         return values;
     }
 
@@ -250,7 +250,10 @@ public static class AutoDimensions
         {
             views.TryGetValue(d.View, out var f);
             var points = f is null ? null : d.Anchors.Select(a => f.Resolve(a, d.Kind)).ToList();
-            bool orphan = f is null || points!.Any(p => p is null) || d.Anchors.Count == 0 || (d.Kind is DimensionKind.Horizontal or DimensionKind.Vertical && d.Anchors.Count is not (1 or 2));
+            // Una lineal va entre dos anclas; con una sola, solo si es una cota de diseño (sk:, ex:), que trae sus dos extremos.
+            bool linear = d.Kind is DimensionKind.Horizontal or DimensionKind.Vertical;
+            bool orphan = f is null || points!.Any(p => p is null) || d.Anchors.Count == 0
+                || (linear && !(d.Anchors.Count == 2 || d.Anchors.Count == 1 && f.Design.ContainsKey(d.Anchors[0])));
             Pt a = default, b = default;
             double value = 0, radius = 0;
             var kind = d.Kind;
@@ -273,14 +276,25 @@ public static class AutoDimensions
                     value = kind == DimensionKind.Horizontal ? Math.Abs(b.X - a.X) : Math.Abs(b.Y - a.Y);
                 }
             }
-            else if (d.Anchors.Select(ViewFeatures.Coords).FirstOrDefault(c => c is not null) is { } c)
+            else
             {
-                // Donde estaba, para pintarla en rojo.
-                a = b = new Pt(c[0], c[1]);
-                radius = c.Length > 2 ? c[2] : 0;
-                value = d.Value > 0 ? d.Value : kind == DimensionKind.Diameter ? 2 * radius : radius;
+                // Donde estaba, para pintarla en rojo: cada extremo en su ancla si sigue en la vista, o en las coordenadas que el ancla lleva escritas.
+                (Pt Point, double Radius)? End(int i) => i >= d.Anchors.Count ? null
+                    : points?[i] ?? (ViewFeatures.Coords(d.Anchors[i]) is { Length: >= 2 } c ? (new Pt(c[0], c[1]), c.Length > 2 ? c[2] : 0) : null);
+                var (first, second) = (End(0), End(1));
+                if ((first ?? second) is { } start && (second ?? first) is { } end)
+                {
+                    (a, b, radius) = (start.Point, end.Point, end.Radius);
+                    value = d.Value > 0 ? d.Value : kind switch
+                    {
+                        DimensionKind.Diameter => 2 * radius,
+                        DimensionKind.Radius => radius,
+                        DimensionKind.Horizontal => Math.Abs(b.X - a.X),
+                        _ => Math.Abs(b.Y - a.Y),
+                    };
+                }
+                else value = d.Value;
             }
-            else value = d.Value;
             string side = kind switch
             {
                 DimensionKind.Horizontal => d.Side is "above" ? "above" : "below",

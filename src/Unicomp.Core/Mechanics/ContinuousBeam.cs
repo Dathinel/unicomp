@@ -29,6 +29,9 @@ public static class ContinuousBeam
         foreach (var (x, _) in loads)
             if (x < -1e-9 || x > length + 1e-9) throw new ArgumentOutOfRangeException(nameof(loads), x, string.Create(SpanishNumbers.Culture, $"Carga en {x:0.#} mm, fuera de la viga (0 a {length:0.#})."));
         var sup = supports.Order().ToList();
+        // Dos apoyos en el mismo punto son uno solo: contarlos dos veces duplicaría su reacción y el momento.
+        for (int i = 1; i < sup.Count; i++)
+            if (sup[i] - sup[i - 1] <= 1e-9) throw new ArgumentException(string.Create(SpanishNumbers.Culture, $"Hay dos apoyos en {sup[i]:0.#} mm: quite uno."), nameof(supports));
         var nodes = sup.Concat(loads.Select(l => l.X)).Append(0).Append(length).Where(x => x >= 0 && x <= length)
             .Order().Aggregate(new List<double>(), (acc, x) => { if (acc.Count == 0 || x - acc[^1] > 1e-9) acc.Add(x); return acc; });
         int n = nodes.Count, dof = 2 * n;
