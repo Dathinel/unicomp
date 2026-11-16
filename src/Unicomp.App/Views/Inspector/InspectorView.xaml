@@ -78,6 +78,14 @@
                 </StackPanel>
             </local:InspectorSection>
 
+            <!-- F2.9: la tarjeta de capacidades de una placa con micro (diseno-micros-fisica.md §2.7); lo no emulado, en gris. -->
+            <local:InspectorSection x:Name="CardSection" Key="tarjeta" Title="Tarjeta de la placa">
+                <StackPanel Spacing="4">
+                    <TextBlock x:Name="CardText" Style="{StaticResource BodyTextStyle}" TextWrapping="Wrap" TextTrimming="None" IsTextSelectionEnabled="True" AutomationProperties.Name="Tarjeta de la placa" />
+                    <TextBlock x:Name="CardMissingText" Style="{StaticResource CaptionTextStyle}" Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap" TextTrimming="None" />
+                </StackPanel>
+            </local:InspectorSection>
+
             <local:InspectorSection x:Name="ValueSection" Key="valor" Title="Valor">
                 <StackPanel Spacing="4">
                     <TextBox x:Name="ValueBox" PlaceholderText="470, 4,7k, 100n, 2M2…" AutomationProperties.Name="Valor" />

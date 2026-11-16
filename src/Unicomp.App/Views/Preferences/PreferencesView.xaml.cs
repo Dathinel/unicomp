@@ -153,7 +153,7 @@ internal sealed partial class PreferencesView : UserControl
     {
         string path = ArduinoCliBox.Text.Trim();
         string? usable = path.Length > 0 && Path.IsPathFullyQualified(path) ? path : null;
-        string? found = usable is null ? ArduinoCli.Find() : ArduinoCli.Find(usable, programFiles: "", localAppData: "", path: "");
+        var found = usable is null ? ArduinoToolchain.Detect() : ArduinoToolchain.Detect(usable, programFiles: "", localAppData: "", path: "", packageFolders: []);
         ArduinoCliStatus.Text = PreferencesDraft.CliStatus(path, found);
     }
 

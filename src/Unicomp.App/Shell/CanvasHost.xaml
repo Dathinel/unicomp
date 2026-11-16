@@ -13,7 +13,7 @@
     IsTabStop="True" UseSystemFocusVisuals="False">
 
     <Border x:Name="Frame" BorderThickness="1" BorderBrush="{StaticResource TransparentBrush}">
-        <Grid>
+        <Grid x:Name="Layers">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition x:Name="AssemblyColumn" Width="*" />
                 <ColumnDefinition x:Name="SchematicColumn" Width="0" />

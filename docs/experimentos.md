@@ -564,3 +564,39 @@ La memoria es un tercio de la estimada porque solo se guarda el triángulo super
 Conclusión: donde el nivel 1 es una cuenta de equilibrio (reacciones, compresión, cortante medio) los dos cruzan a ± 5 %; donde hay concentraciones (raíz, ranura, agujero) el nivel 2 da más, como debe; la flecha cruza porque la viga ideal es esbelta y lineal. Lo que no se puede cruzar todavía: el pandeo (E2) y un agujero pequeño con la malla uniforme (E6).
 
 **Autoprueba (AOT).** La línea `esfuerzos:` arma con clics en el 3D el estudio de la viga `t_P1-P2_2` (empotrada, apoyada y 20 N arriba) y lo calcula en el exe AOT: 54 460 nodos de 0,8 mm (2 capas en la pared, con aviso), 265 iteraciones en 6,8 s, σ de von Mises máxima 3,28 MPa y desplazamiento 0,348 mm; el mapa usa la escala entera (1333/3457/663/180/31 vértices de azul a rojo) y la captura 3D tiene 2607 píxeles fríos (la prueba exige que el mapa se vea, no solo que esté en la lista: en una primera versión MateRefresh cambiaba el estudio por una copia en cada vuelta del panel, la pestaña daba el resultado por viejo y quitaba el mapa antes de pintarlo).
+
+## 19. Editor de código y pestaña Código (F2.1, F2.2 y F2.4, 16-nov): ≥ 374 cuadros/s al desplazar 10 000 líneas y ≤ 3 ms por tecla; compilar la estación, 23 s
+
+Equipo de Daniel (Ryzen 7 7435HS, RTX 3050), exe AOT, con otras cuatro rondas compilando a la vez. Lo mide la línea `codigo` de la autoprueba con el `CodeEditor` de verdad (Direct2D, DirectWrite, `Present` sin esperar al vsync) sobre un archivo de 10 011 líneas (la estación repetida).
+
+| Presupuesto (§8.3) | Objetivo | Medido |
+|---|---|---|
+| Desplazar 10 000 líneas, 3 filas por cuadro, 300 cuadros | ≥ 60 cuadros/s (≤ 16,7 ms) | media 1,6–2,7 ms (374–617 cuadros/s en dos corridas), p95 2,3–3,6 ms |
+| Escribir con 10 000 líneas (de la orden al cuadro presentado), 200 teclas | < 16 ms | media 1,74–2,97 ms, p95 2,3–4,4 ms, peor 5,8–8,0 ms |
+| Lo mismo en Core sin pintar (`CodeTextTests`, JIT) | — | < 1 ms de media con las 60 líneas de alrededor leídas tras cada tecla; 1400 saltos de línea en < 50 ms |
+| Compilar la estación (incremental) | < 10 s | **no se cumple**: 22,7–24,4 s con `arduino-cli compile` sin cambios o con el `.ino` tocado (CPU al 39 %); 35–68 s dentro de la autoprueba con el equipo cargado. Casi todo es arrancar `arduino-cli`, buscar bibliotecas y enlazar; pide el `arduino-cli daemon` (pendiente) |
+
+- La tabla de piezas no crece al escribir seguido (la pieza de la última inserción se alarga): 500 letras en el mismo sitio dejan 3 piezas.
+- La primera tecla en Debug tarda ~22 ms por el JIT; en el exe AOT no hay JIT y el peor caso medido es 8 ms.
+- `-fdiagnostics-format=json` en `compiler.cpp.extra_flags` hace que `arduino-cli` 1.6 entre en pánico (`detector.findIncludeForOldCompilers`: índice fuera de rango al leer la salida del preprocesador). Los diagnósticos se toman de `builder_result.diagnostics` del JSON de `arduino-cli`, que ya trae archivo, línea y columna del `.ino` por las `#line` del preprocesado: el error de prueba de la estación sale en `estacion_meteo.ino:481:10`.
+- UI Automation: el patrón de texto da la línea del cursor (lo que lee Narrador al bajar) y mover el rango una línea da la siguiente; el contexto de TSF (`CoreTextServicesManager.GetForCurrentView().CreateEditContext()`) se crea también en una app de escritorio sin `CoreWindow` (probado en Windows 11 26200, en consola y en el exe).
+
+## 20. Servidor de lenguaje, bibliotecas y monitor (F2.3, F2.5, F2.7; 16-nov): clangd listo en ≈ 60 s en frío, 150–200 ms por autocompletado; la estación con el E01 compila en 114 s en frío
+
+Mismo equipo, con otras rondas compilando a la vez. `arduino-language-server` y `clangd` 14 del Arduino IDE 2.3 (`arduino-cli` 1.6.0, núcleo `esp32:esp32` 3.3.12), sobre una copia de `estacion_meteo.ino`; registros del servidor con `UNICOMP_LSP_LOG`.
+
+| Medida | Medido |
+|---|---|
+| `initialize` contestado | 3–5 ms (el servidor contesta enseguida) |
+| `didOpen` hasta que el servidor lo pasa a clangd (base de compilación con `arduino-cli compile --only-compilation-database`) | 61–63 s en frío |
+| Primeras propuestas de verdad (métodos de `TwoWire` tras `Wire.`) | ≈ 60–65 s desde lanzar el servidor; antes, clangd contesta con las palabras del archivo (`kind` 1, `deprecated`) |
+| Cada petición de autocompletado después | 150–210 ms del envío a la respuesta (100 propuestas, `isIncomplete`) |
+| Error al escribir (`funcionQueNoExiste(3);`) hasta su `publishDiagnostics` | por debajo de 2 s |
+| Errores falsos de clangd sobre la estación sin tocar | 5 o más (`isnan` sin declarar, `HardwareSerial` que no es `Print`), todos en la base (`DiagnosticBaseline`): 0 enseñados |
+| `initialize` con la capacidad `semanticTokens` del cliente | **no contesta** (60 s y 5 min probados): se quitó |
+| Compilar la estación con `USAR_E01 = 1` y `--dump-profile` | 113,7 s en frío (RF24 1.6.2 del bloc del usuario, `Wire`, `WiFi`, `Networking`, `Preferences` y `SPI` de la plataforma) |
+| Tamaño de la cadena para el paquete (`arduino-cli`, `arduino-language-server`, `clangd`, `clang-format`) | 86 MB |
+
+- El servidor de lenguaje procesa los mensajes en orden: mientras genera la base de compilación, `didOpen` y lo que venga detrás esperan. El cliente no bloquea al editor: cada petición tiene 4 s de paciencia y si no, contestan las palabras de Arduino.
+- clangd 14 no rellena `labelDetails`: la firma va en la etiqueta («` begin(…)`», con espacio o «•» delante) y el nombre en `filterText`.
+- El monitor marca cada línea con el instante simulado de su primer carácter (el del registro de UART más un cuadro por byte, 86,8 µs a 115 200 baudios).

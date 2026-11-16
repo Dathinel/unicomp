@@ -58,6 +58,7 @@ Sin tecla de fábrica: Caja del módulo completa o compacta, Ficha del component
 | Esquema | Ctrl+2 |
 | Dividido | Ctrl+3 |
 | Mecánica | Ctrl+4 |
+| Código | Ctrl+5 |
 | Siguiente vista | Ctrl+Tab |
 | Encuadrar | F |
 | Cenital | 7 |

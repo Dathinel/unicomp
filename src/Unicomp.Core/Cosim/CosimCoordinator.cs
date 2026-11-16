@@ -112,6 +112,20 @@ public sealed class CosimCoordinator : IDisposable
     /// <summary>Lo que escribió el micro por la UART <paramref name="uart"/> (en orden de llegada al mundo; los últimos <see cref="SerialKeep"/> caracteres).</summary>
     public string Serial(string reference, int uart = 0) => _slots.FirstOrDefault(s => s.Engine.Reference == reference)?.Serial(uart) ?? "";
 
+    /// <summary>El texto de la UART con la marca de tiempo virtual de cada línea (el monitor serie de F2.7).</summary>
+    public SerialText SerialLines(string reference, int uart = 0) => _slots.FirstOrDefault(s => s.Engine.Reference == reference)?.SerialSnapshot(uart) ?? SerialText.Empty;
+
+    /// <summary>La velocidad a la que el micro escribió por última vez en esa UART; 0 si no está.</summary>
+    public uint SerialBaud(string reference, int uart = 0) => _slots.FirstOrDefault(s => s.Engine.Reference == reference)?.Baud(uart) ?? 0;
+
+    /// <summary>
+    /// Los bytes que el micro escribe por una UART al llegar al mundo (referencia, UART, bytes; en el hilo de la simulación): el
+    /// puente TCP del monitor (§3.5) los reenvía. Se pasan sin copiar: quien los guarde, que los copie.
+    /// </summary>
+    public event UartBytes? UartOutput;
+
+    private void RaiseUart(string reference, int uart, ReadOnlySpan<byte> bytes) => UartOutput?.Invoke(reference, uart, bytes);
+
     /// <summary>Cuántos caracteres llegaron por las UART de todos los micros: cambia cuando hay algo nuevo que enseñar.</summary>
     public long SerialVersion => _slots.Sum(s => s.SerialCount);
 
@@ -343,7 +357,7 @@ public sealed class CosimCoordinator : IDisposable
 
         private readonly Queue<Out> _queue = new();
         private readonly List<byte> _uartBytes = [];
-        private readonly StringBuilder[] _serial = [new(), new(), new()];
+        private readonly SerialLog[] _serial = [new(SerialKeep), new(SerialKeep), new(SerialKeep)];
         private readonly HashSet<(int, string)> _notices = [];
         private readonly char[] _chars = new char[CosimRecords.MaxUartTx + 4];
         private readonly Decoder[] _decoders = [Encoding.UTF8.GetDecoder(), Encoding.UTF8.GetDecoder(), Encoding.UTF8.GetDecoder()];
@@ -364,6 +378,10 @@ public sealed class CosimCoordinator : IDisposable
         public TimeSpan MicroWall { get; private set; }
 
         public string Serial(int uart) => uart is >= 0 and < 3 ? _serial[uart].ToString() : "";
+
+        public SerialText SerialSnapshot(int uart) => uart is >= 0 and < 3 ? _serial[uart].Snapshot() : SerialText.Empty;
+
+        public uint Baud(int uart) => uart is >= 0 and < 3 ? _baud[uart] : 0;
 
         private bool _closed;
 
@@ -432,8 +450,8 @@ public sealed class CosimCoordinator : IDisposable
                         var bytes = System.Runtime.InteropServices.CollectionsMarshal.AsSpan(_uartBytes).Slice(o.UartStart, o.UartLength);
                         Port.UartTx(o.T, (int)o.Raw, o.Baud, o.Frame, bytes);
                         int n = _decoders[o.Raw].GetChars(bytes, _chars, flush: false);
-                        var text = _serial[o.Raw].Append(_chars, 0, n);
-                        if (text.Length > 2 * SerialKeep) text.Remove(0, text.Length - SerialKeep);
+                        _serial[o.Raw].Append(o.T, o.Frame, _chars.AsSpan(0, n));
+                        owner.RaiseUart(Engine.Reference, (int)o.Raw, bytes);
                         SerialCount += n;
                         break;
                     case OutKind.Reset: Port.Reset(o.T, (int)o.Raw); break;

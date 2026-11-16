@@ -132,6 +132,7 @@
                     <RadioButton x:Name="SchematicTab" Content="{StaticResource SchematicViewIcon}" GroupName="view" Tag="view.schematic" Style="{StaticResource ToolTabStyle}" Click="OnActionClick" AutomationProperties.Name="Esquema" />
                     <RadioButton x:Name="SplitTab" Content="{StaticResource SplitViewIcon}" GroupName="view" Tag="view.split" Style="{StaticResource ToolTabStyle}" Click="OnActionClick" AutomationProperties.Name="Dividido" />
                     <RadioButton x:Name="MechanicsTab" Content="{StaticResource MechanicsViewIcon}" GroupName="view" Tag="view.mechanics" Style="{StaticResource ToolTabStyle}" Click="OnActionClick" AutomationProperties.Name="Mecánica" />
+                    <RadioButton x:Name="CodeTab" Content="{StaticResource CodeViewIcon}" GroupName="view" Tag="view.code" Style="{StaticResource ToolTabStyle}" Click="OnActionClick" AutomationProperties.Name="Código" />
                 </StackPanel>
             </Grid>
         </Border>

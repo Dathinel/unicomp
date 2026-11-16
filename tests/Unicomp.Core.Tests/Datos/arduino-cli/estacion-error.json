@@ -1,0 +1,37 @@
+{
+    "compiler_out":  "",
+    "compiler_err":  "C:\\Sketches\\estacion_meteo\\estacion_meteo.ino: In function \u0027void setup()\u0027:\nC:\\Sketches\\estacion_meteo\\estacion_meteo.ino:481:10: error: expected primary-expression before \u0027;\u0027 token\n  481 |  int x = ;\n      |          ^\nC:\\Sketches\\estacion_meteo\\estacion_meteo.ino:481:6: warning: unused variable \u0027x\u0027 [-Wunused-variable]\n  481 |  int x = ;\n      |      ^\n",
+    "builder_result":  {
+                           "build_path":  "C:\\Usuario\\AppData\\Local\\arduino\\sketches\\2D408044A8FF8A4DB6DE9FA5DA90C391",
+                           "executable_sections_size":  null,
+                           "diagnostics":  [
+                                               {
+                                                   "severity":  "ERROR",
+                                                   "message":  "expected primary-expression before \u0027;\u0027 token\n  481 |  int x = ;\n      |          ^",
+                                                   "file":  "C:\\Sketches\\estacion_meteo\\estacion_meteo.ino",
+                                                   "line":  481,
+                                                   "column":  10,
+                                                   "context":  [
+                                                                   {
+                                                                       "message":  "In function \u0027void setup()\u0027:",
+                                                                       "file":  "C:\\Sketches\\estacion_meteo\\estacion_meteo.ino"
+                                                                   }
+                                                               ]
+                                               },
+                                               {
+                                                   "severity":  "WARNING",
+                                                   "message":  "unused variable \u0027x\u0027 [-Wunused-variable]\n  481 |  int x = ;\n      |      ^",
+                                                   "file":  "C:\\Sketches\\estacion_meteo\\estacion_meteo.ino",
+                                                   "line":  481,
+                                                   "column":  6,
+                                                   "context":  [
+                                                                   {
+                                                                       "message":  "In function \u0027void setup()\u0027:",
+                                                                       "file":  "C:\\Sketches\\estacion_meteo\\estacion_meteo.ino"
+                                                                   }
+                                                               ]
+                                               }
+                                           ]
+                       },
+    "success":  false
+}

@@ -14,6 +14,16 @@ internal sealed partial class MainWindow
     // Vive lo que la ventana: su Job Object se cierra con el proceso y Windows mata entonces los emuladores que queden.
     private ModuleMcuHost? _micros;
     private MicroBench? _microBench;
+    private bool _codeHooked;
+    private SerialSocketBridge? _serialBridge;
+    private Unicomp.Core.Editor.LiveSimulation? _bridgedLive;
+
+    /// <summary>Los puertos TCP de los micros con programa del montaje (en cada lectura en vivo; no hace nada si no cambiaron).</summary>
+    private void SyncSerialBridge()
+    {
+        if (_serialBridge is null || Session is not { } s) return;
+        _serialBridge.Sync([.. MicroBench.Esp32s(s.Views.Circuit, s.Views.Catalog).Where(m => m.Firmware is not null).Select(m => m.Reference)]);
+    }
 
     /// <summary>Del clic a la primera salida serie del micro en la última «Compilar y cargar» (F1.7: menos de 15 s la primera vez).</summary>
     private TimeSpan? _lastClickToRunning;
@@ -25,6 +35,34 @@ internal sealed partial class MainWindow
         _microBench ??= new MicroBench(_micros, () => _settings.Current.ArduinoCli, Path.Combine(AppDataPaths.Root, "micros"));
         session.Live.Micros ??= _micros;
         Bench.AttachMicros(_microBench);
+        // La UART0 de cada micro en un puerto TCP local (§3.5): pyserial, Thonny o PuTTY sin puerto COM virtual.
+        _serialBridge ??= new SerialSocketBridge((reference, bytes) => Session?.Live.SendSerial(reference, bytes) ?? false);
+        if (!ReferenceEquals(_bridgedLive, session.Live))
+        {
+            if (_bridgedLive is { } old) old.UartOutput -= _serialBridge.Output;
+            session.Live.UartOutput += _serialBridge.Output;
+            _bridgedLive = session.Live;
+        }
+
+        Canvas.Code.Bridge = _serialBridge;
+        // La pestaña Código (F2.4) compila con la misma caché y carga por el mismo camino; los sketches de dentro del montaje se sacan a su carpeta de trabajo.
+        _microBench.Folder = firmware => Canvas.Code.FolderOf(firmware);
+        Canvas.Code.Bench = _microBench;
+        Canvas.Code.WindowHandle = _hwnd;
+        Canvas.Code.LoadAndRun ??= reference => CompileAndRunAsync(reference);
+        if (!_codeHooked)
+        {
+            // Doble clic en un micro del 3D abre su código (diseno-micros-fisica.md §3.1).
+            _codeHooked = true;
+            Canvas.Assembly.DoubleTapped += (_, _) =>
+            {
+                if (Session is { Selected: { } selected } s && MicroBench.Esp32s(s.Views.Circuit, s.Views.Catalog).Any(m => m.Reference == selected))
+                {
+                    SetView(Services.Settings.CanvasView.Code);
+                    Canvas.Code.Select(selected);
+                }
+            };
+        }
     }
 
     /// <summary>Simular con micros cuyo programa no está cargado (o cambió desde entonces): primero se compila.</summary>

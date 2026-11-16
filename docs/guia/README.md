@@ -52,6 +52,9 @@ Ctrl+4 abre la pestaña Mecánica: bocetos acotados, piezas paramétricas por op
 ## El micro emulado
 
 Ctrl+R compila el sketch de un ESP32 del montaje con `arduino-cli` y lo corre en un emulador en paso cerrado con el circuito; la pestaña Micro del banco (Ctrl+Mayús+M) lleva el monitor serie y el reenvío TCP del 3333. La guía completa está en [micros.md](micros.md).
+## Código
+
+Ctrl+5 abre la pestaña Código: programas cada micro del circuito en C++ de Arduino, compilas con arduino-cli y cargas en el micro emulado. La guía completa está en [codigo.md](codigo.md).
 
 ## Atajos
 
@@ -63,6 +66,7 @@ Ayuda › **Recorrido inicial** repite el tour de seis pasos y **Volver a mostra
 
 ## Más guías
 
+- [La pestaña Código](codigo.md): proyectos por micro, editor, compilación con Arduino, memoria y atajos.
 - [La pestaña Mecánica](mecanica.md): piezas, materiales, esfuerzos, lista de materiales, cambio en cadena y fabricación.
 - [El ESP32 emulado](micros.md): el firmware real corriendo en QEMU contra el circuito, compilar con Ctrl+R, el monitor serie y el 3333 por TCP.
 - [Esfuerzos por elementos finitos](esfuerzos.md): análisis de nivel 2 en 3D, condiciones de contorno, mapa de von Mises y deformada.
@@ -70,3 +74,4 @@ Ayuda › **Recorrido inicial** repite el tour de seis pasos y **Volver a mostra
 - [Impresión 3D](impresion.md): orientación automática, mapa de voladizos, soportes estimados, imprimibilidad, holguras y 3MF con materiales.
 - [Calibración de la impresora](calibracion-impresora.md): impresión y lectura de la probeta de calibración FDM para registrar holgura, apriete y voladizo real.
 - [Importar y exportar](importar-exportar.md): STEP con ensamblaje, STL, 3MF, OBJ y .scad con OpenSCAD; la salida a STEP y OBJ.
+- [Tarjetas de las placas ESP32](tarjetas-placas.md): periféricos, nombres de Arduino y tabla de pines por placa.

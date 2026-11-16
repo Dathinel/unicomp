@@ -101,6 +101,7 @@ public static class ShortcutCatalog
         A("view.split", "Dividido", "Ctrl+3"),
         // Ctrl+N sigue el orden de las pestañas de la barra (D-015, nota de la unión C1): Dividido es la tercera y Mecánica la cuarta.
         A("view.mechanics", "Mecánica", "Ctrl+4"),
+        A("view.code", "Código", "Ctrl+5"),
         A("view.sketch", "Boceto de la mecánica"),
         A("view.part", "Pieza de la mecánica"),
         A("view.drawing", "Planos de la mecánica"),

@@ -1,4 +1,5 @@
-﻿using Unicomp.App.Services.Settings;
+﻿using Unicomp.App.Services.Micros;
+using Unicomp.App.Services.Settings;
 
 namespace Unicomp.App.Views.Preferences.Logic;
 
@@ -55,10 +56,20 @@ public static class PreferencesDraft
             : $"Las piezas de .scad se generan con {found}.";
 
     /// <summary>Lo que dice Preferencias › Micros y física bajo arduino-cli: cuál se usa, o que falta.</summary>
-    public static string CliStatus(string? chosen, string? found) =>
-        found is null
-            ? $"{(string.IsNullOrWhiteSpace(chosen) ? "No se encuentra arduino-cli" : "Ahí no está arduino-cli.exe")}: instala el Arduino IDE 2 (lo trae dentro) o indica dónde está. Sin él no se compila el firmware."
-            : $"Se compila con {found}.";
+    /// <summary>
+    /// Qué cadena de Arduino se usa (F2.6): de dónde salió, con qué configuración y si hay autocompletado (servidor de lenguaje y
+    /// clangd) y formato (clang-format) a su lado.
+    /// </summary>
+    public static string CliStatus(string? chosen, ArduinoToolchain? found)
+    {
+        if (found is null)
+            return $"{(string.IsNullOrWhiteSpace(chosen) ? "No se encuentra arduino-cli" : "Ahí no está arduino-cli.exe")}: instala el Arduino IDE 2 (lo trae dentro y se reutilizan sus placas y bibliotecas) o indica dónde está. Sin él no se compila el firmware.";
+        var extras = new List<string>();
+        extras.Add(found.HasLanguageServer ? "autocompletado con clangd" : "sin autocompletado de clangd (falta arduino-language-server o clangd a su lado)");
+        if (found.ClangFormat is null) extras.Add("sin clang-format");
+        string config = found.ConfigFile is { } c ? $", configuración «{c}»" : "";
+        return $"Se compila con {found.Describe()}{config}; {string.Join(", ", extras)}.";
+    }
 
     public static void Commit(AppSettings draft, AppSettings target)
     {

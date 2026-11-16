@@ -23,6 +23,10 @@ internal sealed partial class CanvasHost : UserControl, IEditorView
                 Focus(FocusState.Pointer);
             }
         };
+        // La pestaña Código (F2.4) tapa el lienzo entero, como el boceto; se crea aquí porque no es una vista XAML.
+        Code.Visibility = Visibility.Collapsed;
+        Grid.SetColumnSpan(Code, 3);
+        Layers.Children.Add(Code);
         Assembly.PointerPressed += (_, _) => _schematicPressed = false;
         Schematic.PointerPressed += (_, _) => _schematicPressed = true;
     }
@@ -65,6 +69,7 @@ internal sealed partial class CanvasHost : UserControl, IEditorView
         Sketch.Attach(services);
         Part.Attach(services);
         Drawing.Attach(services);
+        Code.Attach(services);
         Assembly.MechanicsClicked += ray =>
         {
             if (PartOpen) Part.PickAt(ray);
@@ -182,6 +187,9 @@ internal sealed partial class CanvasHost : UserControl, IEditorView
     // El modelo mecánico que se encuadró la última vez: al abrir otro montaje (o deshacer) se encuadra de nuevo.
     private object? _mechanicsFramed;
 
+    /// <summary>La pestaña Código: el programa de cada micro (F2.4).</summary>
+    public Views.Code.CodeView Code { get; } = new();
+
     public CanvasView View { get; private set; }
 
     /// <summary>En Mecánica, si está abierto el contexto Boceto en lugar de la escena con su panel.</summary>
@@ -194,6 +202,9 @@ internal sealed partial class CanvasHost : UserControl, IEditorView
     public void Show(CanvasView view, bool sketch = false, bool part = false, bool drawing = false)
     {
         View = view;
+        bool code = view == CanvasView.Code;
+        Code.Visibility = code ? Visibility.Visible : Visibility.Collapsed;
+        if (code) Code.Refresh();
         bool mechanics = view == CanvasView.Mechanics;
         DrawingOpen = mechanics && drawing;
         Drawing.Visibility = DrawingOpen ? Visibility.Visible : Visibility.Collapsed;
@@ -208,13 +219,13 @@ internal sealed partial class CanvasHost : UserControl, IEditorView
         _partFramed = null;
         Sketch.Visibility = SketchOpen ? Visibility.Visible : Visibility.Collapsed;
         AssemblyColumn.Width = new GridLength(view == CanvasView.Schematic ? 0 : 1, GridUnitType.Star);
-        SchematicColumn.Width = new GridLength(view is CanvasView.Assembly or CanvasView.Mechanics ? 0 : 1, GridUnitType.Star);
+        SchematicColumn.Width = new GridLength(view is CanvasView.Assembly or CanvasView.Mechanics or CanvasView.Code ? 0 : 1, GridUnitType.Star);
         MechanicsColumn.Width = new GridLength(mechanics ? 400 : 0);
         Mechanics.Visibility = mechanics && !SketchOpen && !PartOpen ? Visibility.Visible : Visibility.Collapsed;
         _mechanicsFramed = null;
         SplitLine.Visibility = view == CanvasView.Split ? Visibility.Visible : Visibility.Collapsed;
-        Assembly.Active = view != CanvasView.Schematic && !SketchOpen && !DrawingOpen;
-        Schematic.Visibility = view is CanvasView.Assembly or CanvasView.Mechanics ? Visibility.Collapsed : Visibility.Visible;
+        Assembly.Active = view is not (CanvasView.Schematic or CanvasView.Code) && !SketchOpen && !DrawingOpen;
+        Schematic.Visibility = view is CanvasView.Assembly or CanvasView.Mechanics or CanvasView.Code ? Visibility.Collapsed : Visibility.Visible;
         if (SketchOpen)
         {
             UpdateLayout();

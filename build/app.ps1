@@ -159,24 +159,26 @@ if ($Autoprueba) {
     $humo = Join-Path $Raiz 'dist\autoprueba-humo.png'
     $pieza = Join-Path $Raiz 'dist\autoprueba-pieza.png'
     $informe = Join-Path $Raiz 'dist\autoprueba-informe.html'
+    $codigoPng = Join-Path $Raiz 'dist\autoprueba-codigo.png'
     $txt = Join-Path $Raiz 'dist\autoprueba.txt'
-    Remove-Item -LiteralPath $png, $alfa, $cenital, $fc51, $catalogo, $inicio, $claro, $preferencias, $inspector, $cables, $patas, $sinBanco, $humo, $pieza, $informe, $txt -ErrorAction SilentlyContinue; Remove-Item -LiteralPath $fallos -Recurse -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath $png, $alfa, $cenital, $fc51, $catalogo, $inicio, $claro, $preferencias, $inspector, $cables, $patas, $sinBanco, $humo, $pieza, $informe, $codigoPng, $txt -ErrorAction SilentlyContinue; Remove-Item -LiteralPath $fallos -Recurse -ErrorAction SilentlyContinue
     $p = Start-Process -FilePath $Exe -ArgumentList '--autoprueba' -PassThru
     $null = $p.Handle
     # 300 s: con C4 (el estudio de movimiento buscando choques, unos 8 s, y las interferencias de la estación y del organizador) pasa de 60;
-    # la línea micro (F1.8) añade la compilación de la estación (de 0 a 90 s según la caché de arduino-cli) y 10 s simulados a ~0,2×.
-    if (-not $p.WaitForExit(300000)) { $p.Kill(); Mal 'Unicomp no terminó la autoprueba en 300 s.'; exit 1 }
+    # la línea micro (F1.8) añade la compilación de la estación (de 0 a 90 s según la caché de arduino-cli) y 10 s simulados a ~0,2×;
+    # la línea codigo (F2) compila dos veces una copia de la estación (con el error y sin él: ~20 s cada una con la caché, 60 s en frío).
+    if (-not $p.WaitForExit(420000)) { $p.Kill(); Mal 'Unicomp no terminó la autoprueba en 420 s.'; exit 1 }
     $p.Refresh()
     if ($p.ExitCode -ne 0 -or (Informe)) {
         Mal "Unicomp terminó con código $($p.ExitCode)."
         if (Informe) { Get-Content -LiteralPath (Informe).FullName -Encoding UTF8 | ForEach-Object { Nota $_ } }
         exit 1
     }
-    $faltan = @($png, $alfa, $cenital, $fc51, $catalogo, $inicio, $claro, $preferencias, $inspector, $cables, $patas, $sinBanco, $humo, $pieza, $informe, $txt | Where-Object { -not (Test-Path -LiteralPath $_) })
+    $faltan = @($png, $alfa, $cenital, $fc51, $catalogo, $inicio, $claro, $preferencias, $inspector, $cables, $patas, $sinBanco, $humo, $pieza, $informe, $codigoPng, $txt | Where-Object { -not (Test-Path -LiteralPath $_) })
     if ($faltan.Count -gt 0) { Mal ('Faltan: ' + (($faltan | ForEach-Object { Corto $_ }) -join ', ') + '.'); exit 1 }
     Bien 'Autoprueba correcta:'
     Get-Content -LiteralPath $txt -Encoding UTF8 | ForEach-Object { Nota $_ }
-    Nota "Imagen: $(Corto $png); con fondo transparente (1920x1080): $(Corto $alfa); cenital: $(Corto $cenital); FC-51: $(Corto $fc51); catálogo: $(Corto $catalogo); Inicio: $(Corto $inicio); Claro: $(Corto $claro); Preferencias: $(Corto $preferencias); Inspector: $(Corto $inspector); cables: $(Corto $cables); patas: $(Corto $patas); sin banco: $(Corto $sinBanco); humo: $(Corto $humo); pieza: $(Corto $pieza); informe: $(Corto $informe)"
+    Nota "Imagen: $(Corto $png); con fondo transparente (1920x1080): $(Corto $alfa); cenital: $(Corto $cenital); FC-51: $(Corto $fc51); catálogo: $(Corto $catalogo); Inicio: $(Corto $inicio); Claro: $(Corto $claro); Preferencias: $(Corto $preferencias); Inspector: $(Corto $inspector); cables: $(Corto $cables); patas: $(Corto $patas); sin banco: $(Corto $sinBanco); humo: $(Corto $humo); pieza: $(Corto $pieza); informe: $(Corto $informe); código: $(Corto $codigoPng)"
     exit 0
 }
 

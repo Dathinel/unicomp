@@ -62,6 +62,8 @@ public sealed partial class EditorSession
     public Cad.SketchSession Sketch { get; }
     /// <summary>El contexto Pieza del CAD (C2): la pieza abierta, su árbol y su regeneración, sobre el mismo historial.</summary>
     public Cad.PartSession Part { get; }
+    /// <summary>Los programas de los micros guardados dentro del montaje (<c>codigo/…</c>, F2.4).</summary>
+    public Code.CodeWorkspace Code { get; } = new();
     /// <summary>Las protoboards del montaje (una de 830 si no tiene ninguna).</summary>
     public BoardSet Board { get; private set; }
     public EditorMode Mode { get; private set; }
@@ -428,6 +430,13 @@ public sealed partial class EditorSession
     public void SetFirmware(string reference, string? sketch)
     {
         Views.SetFirmware(reference, sketch);
+        Changed();
+    }
+
+    /// <summary>La placa con que se compila el programa de un micro (F2.4): se guarda en el montaje y se puede deshacer.</summary>
+    public void SetFqbn(string reference, string? fqbn)
+    {
+        Views.SetFqbn(reference, fqbn);
         Changed();
     }
 
@@ -1193,7 +1202,9 @@ public sealed partial class EditorSession
         _ = Views.Schematic;
         Views.Assembly.GuidePath = GuidePath;
         Views.Assembly.GuideStep = GuideStep;
-        return UnicompFile.Prepare(Views.Assembly, thumbnailPng, Part.CacheEntries());
+        var extra = new Dictionary<string, byte[]>(Part.CacheEntries(), StringComparer.Ordinal);
+        foreach (var (name, data) in Code.Entries) extra[name] = data;
+        return UnicompFile.Prepare(Views.Assembly, thumbnailPng, extra);
     }
 
     /// <summary>Abre un montaje; si guarda una guía que existe, la reabre en su paso. La caché del CAD que traiga se usa para no regenerar.</summary>
@@ -1204,6 +1215,12 @@ public sealed partial class EditorSession
         {
             stream.Position = 0;
             Part.ImportCache(UnicompFile.ReadEntries(stream, Cad.PartCache.Folder));
+            stream.Position = 0;
+            Code.Import(UnicompFile.ReadEntries(stream, Unicomp.Core.Code.CodeWorkspace.Folder));
+        }
+        else
+        {
+            Code.Clear();
         }
         var dropped = AssemblyJson.DropUnknown(assembly, _catalog);
         Reset(new CircuitViews(_catalog, assembly));
@@ -1230,6 +1247,7 @@ public sealed partial class EditorSession
     {
         var views = new CircuitViews(_catalog);
         views.Layout.Board = board;
+        Code.Clear();
         Reset(views);
     }
 

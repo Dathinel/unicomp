@@ -79,12 +79,28 @@ internal sealed partial class KeyboardShortcutHost
         (source ?? (_root.XamlRoot is { } root ? FocusManager.GetFocusedElement(root) : null)) switch
         {
             TextBox or PasswordBox or RichEditBox or AutoSuggestBox or NumberBox => KeyFocus.TextInput,
+            Views.Code.CodeEditor => KeyFocus.Code,
             MenuFlyoutItemBase => KeyFocus.KeyboardMenu,
             MenuBarItem => _menuByKeyboard ? KeyFocus.KeyboardMenu : KeyFocus.Other,
             SelectorItem or ListViewBase => KeyFocus.List,
+            // Lo demás de la pestaña Código (sus botones y listas) no es lienzo: las letras sueltas no son atajos allí.
+            DependencyObject element when IsInsideCode(element) => KeyFocus.Other,
             DependencyObject element when IsInsideCanvas(element) => KeyFocus.Canvas,
             _ => KeyFocus.Other,
         };
+
+    private static bool IsInsideCode(DependencyObject element)
+    {
+        for (DependencyObject? current = element; current is not null; current = VisualTreeHelper.GetParent(current))
+        {
+            if (current is Views.Code.CodeView)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
 
     internal static bool IsInsideCanvas(DependencyObject element)
     {

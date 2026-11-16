@@ -83,6 +83,7 @@
                 <MenuFlyoutItem Text="Esquema" Tag="view.schematic" Click="OnActionClick" />
                 <MenuFlyoutItem Text="Dividido" Tag="view.split" Click="OnActionClick" />
                 <MenuFlyoutItem Text="Mecánica" Tag="view.mechanics" Click="OnActionClick" />
+                <MenuFlyoutItem Text="Código" Tag="view.code" Click="OnActionClick" />
                 <MenuFlyoutItem Text="Boceto de la mecánica" Tag="view.sketch" Click="OnActionClick" />
                 <MenuFlyoutItem Text="Pieza de la mecánica" Tag="view.part" Click="OnActionClick" />
                 <MenuFlyoutItem Text="Planos de la mecánica" Tag="view.drawing" Click="OnActionClick" />

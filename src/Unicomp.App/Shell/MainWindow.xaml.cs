@@ -165,6 +165,8 @@ internal sealed partial class MainWindow : Window, IShellHost, IDisposable
         _services?.Session.Live.Dispose();
         // Tras soltar la simulación: los micros salen solos (guardan su NVS y borran su eFuse) antes de que el Job Object los mate.
         _micros?.Dispose();
+        _serialBridge?.Dispose();
+        Canvas.Code.ShutdownLanguage();
         Canvas.Assembly.StopRendering();
     }
 
@@ -256,6 +258,7 @@ internal sealed partial class MainWindow : Window, IShellHost, IDisposable
         ToolTipService.SetToolTip(RedoButton, session.Views.History.RedoLabel is { } redo ? $"Rehacer «{redo}» ({Shortcuts.GetKeyText("edit.redo")})" : Shortcuts.Describe("edit.redo"));
         FlipButton.IsEnabled = Canvas.ShowingSchematic;
         if (Canvas.View == CanvasView.Mechanics) Canvas.Mechanics.Refresh();
+        if (Canvas.View == CanvasView.Code) Canvas.Code.Refresh();
         if (Canvas.PartOpen) Canvas.Part.Refresh();
         // Ctrl+Z, la pieza editada en otro contexto o abrir otro archivo: el plano se recompone con el montaje de ahora (D-001).
         if (Canvas.DrawingOpen) Canvas.Drawing.RefreshIfChanged();
@@ -314,6 +317,8 @@ internal sealed partial class MainWindow : Window, IShellHost, IDisposable
     {
         Canvas.Schematic.RedrawLive();
         Bench.Refresh();
+        SyncSerialBridge();
+        if (Canvas.View == CanvasView.Code) Canvas.Code.RefreshSerial();
         Inspector.RefreshLive();
         Guide.RefreshLive();
         UpdateSimulationText();

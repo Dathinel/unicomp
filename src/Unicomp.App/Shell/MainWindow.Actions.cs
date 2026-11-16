@@ -302,6 +302,11 @@ internal sealed partial class MainWindow
         {
             case "file.new": UiTask.Run(NewAsync()); break;
             case "file.open": UiTask.Run(OpenAsync()); break;
+            case "file.save" when Canvas.View == CanvasView.Code && !HasChanges:
+                // En Código, Ctrl+S guarda los archivos del sketch; el montaje solo si también cambió (o lleva el programa dentro).
+                int saved = Canvas.Code.SaveAll();
+                if (HasChanges) UiTask.Run(SaveAsync(saveAs: false)); else Refresh(saved == 0 ? "Nada que guardar." : $"{saved} archivos del sketch guardados.");
+                break;
             case "file.save": UiTask.Run(SaveAsync(saveAs: false)); break;
             case "file.saveAs": UiTask.Run(SaveAsync(saveAs: true)); break;
             case "file.close": UiTask.Run(CloseDocumentAsync()); break;
@@ -409,6 +414,7 @@ internal sealed partial class MainWindow
             case "view.schematic": SetView(CanvasView.Schematic); break;
             case "view.split": SetView(CanvasView.Split); break;
             case "view.mechanics": SetView(CanvasView.Mechanics); break;
+            case "view.code": SetView(CanvasView.Code); break;
             case "view.sketch": SetView(CanvasView.Mechanics, sketch: true); break;
             case "view.part": OpenPart(session); break;
             case "view.drawing":
@@ -419,7 +425,7 @@ internal sealed partial class MainWindow
                 session.Part.NewPart();
                 SetView(CanvasView.Mechanics, part: true);
                 break;
-            case "view.cycle": SetView((CanvasView)(((int)Canvas.View + 1) % 4)); break;
+            case "view.cycle": SetView((CanvasView)(((int)Canvas.View + 1) % 5)); break;
             case "view.fit":
                 if (Canvas.ShowingSchematic) Canvas.Schematic.Fit();
                 else if (Canvas.View == CanvasView.Mechanics && Canvas.Assembly.MechanicsItems is { Count: > 0 } items) Canvas.Assembly.Fit([Views.Mechanics.Logic.MechanicsPanel.Bounds(items)]);
@@ -502,6 +508,7 @@ internal sealed partial class MainWindow
             case "sim.generator": OpenInstrument("generador", "Generador: elige la fuente y su forma; los cambios entran sin reiniciar la simulación."); break;
             case "sim.loadSignal": LoadSignalFile(); break;
             case "sim.program": UiTask.Run(ChooseProgramAsync()); break;
+            case "sim.compile" when Canvas.View == CanvasView.Code: UiTask.Run(Canvas.Code.CompileAsync(load: true)); break;
             case "sim.compile": UiTask.Run(CompileAndRunAsync(Bench.MicroTarget ?? "")); break;
             case "sim.serial": OpenInstrument("micro", "Micro: el programa del ESP32, «Compilar y cargar» (Ctrl+R) y su monitor serie; Intro manda lo escrito."); break;
             case "sim.flow":
@@ -608,6 +615,7 @@ internal sealed partial class MainWindow
         SchematicTab.IsChecked = view == CanvasView.Schematic;
         SplitTab.IsChecked = view == CanvasView.Split;
         MechanicsTab.IsChecked = view == CanvasView.Mechanics;
+        CodeTab.IsChecked = view == CanvasView.Code;
         // En el boceto la barra de Montaje se va entera (diseno-cad.md §8.1) y sus teclas de una letra ceden a las del boceto.
         Toolbar.Visibility = Canvas.SketchOpen || Canvas.PartOpen ? Visibility.Collapsed : Visibility.Visible;
         _router.Context = Canvas.SketchOpen ? ShortcutGroups.Sketch : Canvas.PartOpen ? ShortcutGroups.Part : view == CanvasView.Mechanics ? ShortcutGroups.Assembly : null;
@@ -620,6 +628,7 @@ internal sealed partial class MainWindow
             CanvasView.Mechanics when Canvas.SketchOpen => Session?.Sketch.Status ?? "Boceto: dibuje con L, R, C o A; D acota.",
             CanvasView.Mechanics when Canvas.DrawingOpen => "Planos: el plano de la pieza en primer diedro con su cajetín; clic en una cota para elegirla, arrástrela para moverla; Exportar pregunta lo que falte.",
             CanvasView.Mechanics when Canvas.PartOpen => "Pieza: S boceto, E extruir, Mayús+E cortar, F redondeo, H agujero; F4 va al primer error, Ctrl+B mueve la barra de retroceso, Esc vuelve a Mecánica.",
+            CanvasView.Code => "Código: el programa de cada micro; Ctrl+R compila y carga, Verificar solo compila; los errores salen subrayados en su línea (F8 va al siguiente).",
             CanvasView.Mechanics => "Mecánica: arrastra una pieza libre para moverla con sus relaciones, o el vacío para orbitar; Mayús+arrastre elige por caja; J relación, I interferencias, Ctrl+Mayús+E explosiona.",
             _ => "3D: clic en el catálogo para colocar; arrastra para orbitar, la rueda acerca, el botón derecho desplaza.",
         });

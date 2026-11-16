@@ -13,6 +13,9 @@ public enum CanvasView
 
     /// <summary>La pestaña Mecánica (diseno-mecanica.md §9): la escena de Mechanics con su panel de piezas, comprobaciones y Fabricar, y el contexto Boceto del CAD (diseno-cad.md §8.1, C1).</summary>
     Mechanics,
+
+    /// <summary>La pestaña Código (diseno-micros-fisica.md §3.1, F2.4): el programa de cada micro con su editor.</summary>
+    Code,
 }
 
 /// <summary>Preferencias de la persona que sobreviven entre sesiones (<c>ajustes.json</c>; contenido en diseno.md §3.9).</summary>
