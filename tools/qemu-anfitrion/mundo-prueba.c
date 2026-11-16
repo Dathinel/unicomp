@@ -20,6 +20,8 @@
 //   --uart ARCHIVO       el texto de la UART0 a un archivo (si no, a stdout)
 //   --semilla N          seed del open (1234)
 //   --sha                imprime el SHA-256 de M2W (determinismo)
+//   --traza ARCHIVO      cada registro de M2W («R sello tipo a») y cada corrida («C k reachedNs instrucciones»): para
+//                        buscar dónde divergen dos corridas
 //   --vectores           solo comprueba los vectores de conformidad del §2.4.6 y sale
 //   --tumbar MS          a los MS virtuales mata el proceso del módulo (vigilancia)
 //   --reiniciar MS       EN baja en MS y sube 100 µs después (EN_LEVEL): el firmware arranca de nuevo
@@ -215,7 +217,7 @@ static void serve_call(void) {
 }
 
 // ---------------------------------------------------------------- M2W
-static FILE *uart_out;
+static FILE *uart_out, *trace_out;
 static BCRYPT_HASH_HANDLE sha;
 static uint64_t m2w_last_t, n_rec[16], uart_bytes;
 
@@ -234,6 +236,7 @@ static void consume_m2w(int64_t run_t0, int64_t run_t1) {
         if (kind) {
             BCryptHashData(sha, (PUCHAR)r, bytes, 0);
             n_rec[kind & 0xF]++;
+            if (trace_out) fprintf(trace_out, "R %llu %04x %08x\n", (unsigned long long)t, kind, a);
         }
         if (kind == K_UART_TX) {
             unsigned u = a & 0xFF, n = (a >> 8) & 0xFFF;
@@ -292,6 +295,7 @@ int main(int argc, char **argv) {
         else if (!strcmp(a, "--medir")) { sscanf(v, "%lf,%lf", &med_a, &med_b); i++; }
         else if (!strcmp(a, "--spin")) spin = 1;
         else if (!strcmp(a, "--sha")) want_sha = 1;
+        else if (!strcmp(a, "--traza")) { trace_out = fopen(v, "w"); i++; }
         else if (!strcmp(a, "--i2c")) { char *e; for (const char *p = v; *p; p = *e ? e + 1 : e) { long d = strtol(p, &e, 16); if (d > 0 && d < 128) i2c_ack[d] = 1; if (e == p) break; } i++; }
         else if (!strcmp(a, "--adc")) { int g, mv; if (sscanf(v, "%d=%d", &g, &mv) == 2 && g >= 0 && g < 40) adc_mv[g] = mv; i++; }
         else if (!strcmp(a, "--pulsos")) { sscanf(v, "%d,%lf", &pulse_g, &pulse_hz); i++; }
@@ -443,6 +447,7 @@ int main(int argc, char **argv) {
             if (e > max_err) max_err = e;
         }
         consume_m2w(reached, target);
+        if (trace_out) fprintf(trace_out, "C %llu %lld %llu\n", (unsigned long long)kseq, (long long)got, (unsigned long long)rd64(st + S_INSTRUCTIONS));
         reached = got;
         runs++;
         if (a_ns >= 0 && !w_a && reached >= a_ns) { w_a = now_s(); r_a = reached; runs_a = runs; instr_a = rd64(st + S_INSTRUCTIONS); idle_a = rd64(st + S_IDLE_VIRTUAL_NS); wait_a = rd64(st + S_WAIT_WALL_NS); }

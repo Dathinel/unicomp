@@ -1,0 +1,171 @@
+diff --git a/accel/tcg/icount-common.c b/accel/tcg/icount-common.c
+index bae5169..1561bf0 100644
+--- a/accel/tcg/icount-common.c
++++ b/accel/tcg/icount-common.c
+@@ -296,6 +296,19 @@ void icount_start_warp_timer(void)
+ 
+     assert(icount_enabled());
+ 
++    /*
++     * Unicomp: con sleep=off el salto lo da solo el hilo de la vCPU (rr_wait_io_event, por unicomp_warp), con todo lo
++     * ejecutado ya contado. Desde otro hilo, lo que la última CPU ejecutó antes de pararse puede no estar sumado aún al
++     * reloj y el salto pasaba del plazo según el reloj de pared (rompía el determinismo): aquí solo se despierta a la vCPU,
++     * sin cpu_exit, para que lo dé ella.
++     */
++    if (!icount_sleep && first_cpu && first_cpu->thread && !qemu_thread_is_self(first_cpu->thread)) {
++        if (runstate_is_running() && all_cpu_threads_idle()) {
++            qemu_cond_broadcast(first_cpu->halt_cond);
++        }
++        return;
++    }
++
+     /*
+      * Nothing to do if the VM is stopped: QEMU_CLOCK_VIRTUAL timers
+      * do not fire, so computing the deadline does not make sense.
+@@ -411,6 +424,22 @@ void icount_start_warp_timer(void)
+     }
+ }
+ 
++/*
++ * Unicomp: el salto de sleep=off desde el hilo de la vCPU, con todas las CPU paradas. True si hay algo que hacer en la
++ * vuelta siguiente: el reloj avanzó (a un temporizador o a la parada) o ya hay un temporizador vencido, que
++ * icount_handle_deadline corre en este hilo.
++ */
++bool unicomp_warp(void)
++{
++    if (icount_sleep) {
++        return false;
++    }
++    int64_t before = qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL);
++    icount_start_warp_timer();
++    return qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL) != before ||
++           qemu_clock_deadline_ns_all(QEMU_CLOCK_VIRTUAL, ~QEMU_TIMER_ATTR_EXTERNAL) == 0;
++}
++
+ void icount_account_warp_timer(void)
+ {
+     if (!icount_sleep) {
+diff --git a/accel/tcg/tcg-accel-ops-rr.c b/accel/tcg/tcg-accel-ops-rr.c
+index 2c0a243..480d917 100644
+--- a/accel/tcg/tcg-accel-ops-rr.c
++++ b/accel/tcg/tcg-accel-ops-rr.c
+@@ -112,6 +112,10 @@ static void rr_wait_io_event(void)
+ 
+     while (all_cpu_threads_idle() && !unicomp_stop_reached()) {
+         rr_stop_kick_timer();
++        /* Unicomp: con sleep=off el salto del reloj lo da este hilo (ver icount_start_warp_timer). */
++        if (icount_enabled() && unicomp_warp()) {
++            break;
++        }
+         qemu_cond_wait_bql(first_cpu->halt_cond);
+     }
+ 
+@@ -247,6 +251,19 @@ static void *rr_cpu_thread_fn(void *arg)
+             }
+ 
+             cpu_budget = icount_percpu_budget(cpu_count);
++
++            /*
++             * Unicomp: cada vuelta con presupuesto nuevo empieza por la primera CPU y sin salidas pendientes. Un aviso que
++             * llega de otro hilo (cpu_exit de rr_current_cpu) cae en una CPU u otra según el reloj de pared; sin esto cambiaba
++             * el orden de las CPU y lo que ejecutaba cada una (rompía el determinismo).
++             */
++            if (unicomp_hooks) {
++                CPUState *c;
++                CPU_FOREACH(c) {
++                    qatomic_set(&c->exit_request, 0);
++                }
++                cpu = NULL;
++            }
+         }
+ 
+         replay_mutex_unlock();
+diff --git a/include/sysemu/unicomp.h b/include/sysemu/unicomp.h
+index 1a04064..7f21b0a 100644
+--- a/include/sysemu/unicomp.h
++++ b/include/sysemu/unicomp.h
+@@ -37,6 +37,7 @@ int      qemu_unicomp_uart_can_receive(int uart);
+ extern int64_t unicomp_stop_ns;                  /* INT64_MAX = sin parada */
+ extern const UnicompHooks *unicomp_hooks;
+ bool unicomp_stop_reached(void);
++bool unicomp_warp(void);                         /* 0004: el salto de sleep=off en el hilo de la vCPU */
+ void unicomp_add_idle(int64_t ns);
+ void unicomp_notify_pad(int gpio);
+ void unicomp_notify_ledc(int channel);
+diff --git a/hw/misc/esp32_sens.c b/hw/misc/esp32_sens.c
+index d5a2855..dfc63c1 100644
+--- a/hw/misc/esp32_sens.c
++++ b/hw/misc/esp32_sens.c
+@@ -19,6 +19,14 @@
+ #include "sysemu/unicomp.h"
+ 
+ 
++/* Unicomp: el ruido de los sensores táctiles sale de un generador propio con semilla fija (rand() no es determinista entre hilos). */
++static uint32_t unicomp_touch_state = 1;
++static int unicomp_touch_noise(void)
++{
++    unicomp_touch_state = unicomp_touch_state * 1103515245u + 12345u;
++    return (int)((unicomp_touch_state >> 16) % 20);
++}
++
+ static uint64_t esp32_sens_read(void *opaque, hwaddr addr, unsigned int size)
+ {
+     Esp32SensState *s = ESP32_SENS(opaque);
+@@ -41,7 +49,7 @@ static uint64_t esp32_sens_read(void *opaque, hwaddr addr, unsigned int size)
+ // port	       : 2=1417,12132  15=1339,13791  13=1496,15312  12=1417,16694  27=30010,18388 33=30088,13860 32=30010,12201
+     if(addr>=0x70 && addr<0x84) {
+ 	int n1=((addr-0x70)/4)*2;
+-        return ((1500-s->touch_sensor[n1]+rand()%20)<<16) | (1500-s->touch_sensor[n1+1]+rand()%20);
++        return ((1500-s->touch_sensor[n1]+unicomp_touch_noise())<<16) | (1500-s->touch_sensor[n1+1]+unicomp_touch_noise());
+     }
+ 
+ //    qemu_guest_getrandom_nofail(&r, sizeof(r));
+diff --git a/hw/misc/esp32_wifi.c b/hw/misc/esp32_wifi.c
+index bf001d3..5172b4a 100644
+--- a/hw/misc/esp32_wifi.c
++++ b/hw/misc/esp32_wifi.c
+@@ -318,13 +318,21 @@ static int match_mac_address(uint8_t *a1,uint8_t *a2) {
+     return 0;
+ }
+ // frame from ap to esp32
++/* Unicomp: el ruido del RSSI sale de un generador propio con semilla fija (rand() es por hilo y no se siembra). */
++static uint32_t unicomp_rssi_state = 1;
++static int unicomp_rssi_noise(void)
++{
++    unicomp_rssi_state = unicomp_rssi_state * 1103515245u + 12345u;
++    return (int)((unicomp_rssi_state >> 16) % 10);
++}
++
+ void Esp32_sendFrame(Esp32WifiState *s, mac80211_frame *frame,int length, int signal_strength) {
+     if(s->dma_inlink_address==0) return;
+     uint8_t *header=malloc(sizeof(wifi_pkt_rx_ctrl_t)+length);
+     memset(header,0,sizeof(wifi_pkt_rx_ctrl_t)+length);
+     wifi_pkt_rx_ctrl_t *pkt=(wifi_pkt_rx_ctrl_t *)header;
+     *pkt=(wifi_pkt_rx_ctrl_t){
+-        .rssi=(signal_strength+(rand()%10)+96),
++        .rssi=(signal_strength+(unicomp_rssi_noise())+96),
+         .rate=11,
+         .sig_len=length,
+         .sig_len_copy=length,
+diff --git a/hw/misc/esp32_wlan_packet.c b/hw/misc/esp32_wlan_packet.c
+index fa0e3d4..381a06f 100644
+--- a/hw/misc/esp32_wlan_packet.c
++++ b/hw/misc/esp32_wlan_packet.c
+@@ -104,7 +104,7 @@ mac80211_frame *Esp32_WLAN_create_beacon_frame(access_point_info *ap) {
+     mac80211_frame *frame=new_frame(IEEE80211_TYPE_MGT,IEEE80211_TYPE_MGT_SUBTYPE_BEACON);
+     frame->signal_strength=ap->sigstrength;
+     memcpy(frame->destination_address,BROADCAST,6);
+-    frame->beacon_info.timestamp=qemu_clock_get_ns(QEMU_CLOCK_REALTIME)/1000;
++    frame->beacon_info.timestamp=qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL)/1000; /* Unicomp: reloj virtual, determinista */
+     frame->beacon_info.interval=1000;
+     frame->beacon_info.capability=1;
+     frame->pos=12;
+@@ -198,7 +198,7 @@ mac80211_frame *Esp32_WLAN_create_ack(void) {
+ 
+ mac80211_frame *Esp32_WLAN_create_probe_response(access_point_info *ap) {
+     mac80211_frame *frame=new_frame(IEEE80211_TYPE_MGT,IEEE80211_TYPE_MGT_SUBTYPE_PROBE_RESP);
+-    frame->beacon_info.timestamp=qemu_clock_get_ns(QEMU_CLOCK_REALTIME)/1000;
++    frame->beacon_info.timestamp=qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL)/1000; /* Unicomp: reloj virtual, determinista */
+     frame->beacon_info.interval=1000;
+     frame->beacon_info.capability=1;
+     frame->pos=12;

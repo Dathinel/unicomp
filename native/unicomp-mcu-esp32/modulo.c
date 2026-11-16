@@ -103,7 +103,7 @@ static LARGE_INTEGER qpf;
 static uint64_t wall_ns(void) { LARGE_INTEGER t; QueryPerformanceCounter(&t); return (uint64_t)((double)t.QuadPart * 1e9 / (double)qpf.QuadPart); }
 
 // ---------------------------------------------------------------- tubería y mensajes
-static int pipe_io(int write, void *buf, DWORD n, DWORD timeout_ms, int heartbeat) {
+static int pipe_io(int write, void *buf, DWORD n, DWORD timeout_ms) {
     OVERLAPPED ov = {0};
     ov.hEvent = write ? pipe_wr_ev : pipe_rd_ev;
     for (DWORD done = 0; done < n;) {
@@ -112,16 +112,7 @@ static int pipe_io(int write, void *buf, DWORD n, DWORD timeout_ms, int heartbea
         BOOL ok = write ? WriteFile(pipe_h, (char *)buf + done, n - done, NULL, &ov)
                         : ReadFile(pipe_h, (char *)buf + done, n - done, NULL, &ov);
         if (!ok && GetLastError() != ERROR_IO_PENDING) return 0;
-        DWORD waited = 0;
-        for (;;) {
-            DWORD r = WaitForSingleObject(ov.hEvent, heartbeat ? 100 : timeout_ms);
-            if (r == WAIT_OBJECT_0) break;
-            if (heartbeat && cm) {
-                wr64(cm + M_HEARTBEAT, rd64(cm + M_HEARTBEAT) + 1);
-                waited += 100;
-                if (timeout_ms != INFINITE && waited >= timeout_ms) { CancelIoEx(pipe_h, &ov); return 0; }
-                continue;
-            }
+        if (WaitForSingleObject(ov.hEvent, timeout_ms) != WAIT_OBJECT_0) {
             CancelIoEx(pipe_h, &ov);
             GetOverlappedResult(pipe_h, &ov, &got, TRUE);
             return 0;
@@ -135,7 +126,7 @@ static int pipe_io(int write, void *buf, DWORD n, DWORD timeout_ms, int heartbea
 static void send_json(const char *json) {
     uint32_t n = (uint32_t)strlen(json);
     EnterCriticalSection(&pipe_cs);
-    if (pipe_h) { pipe_io(1, &n, 4, 10000, 0); pipe_io(1, (void *)json, n, 10000, 0); }
+    if (pipe_h) { pipe_io(1, &n, 4, 10000); pipe_io(1, (void *)json, n, 10000); }
     LeaveCriticalSection(&pipe_cs);
 }
 
@@ -157,13 +148,13 @@ static void send_log(const char *level, const char *text) {
 }
 
 // Recibe un marco: devuelve el JSON (malloc) o NULL si la tubería se cerró (*clean = 1 si fue entre marcos).
-static char *recv_frame(size_t *len, int *clean, DWORD timeout_ms, int heartbeat) {
+static char *recv_frame(size_t *len, int *clean, DWORD timeout_ms) {
     int32_t n;
     *clean = 0;
-    if (!pipe_io(0, &n, 4, timeout_ms, heartbeat)) { *clean = 1; return NULL; }
+    if (!pipe_io(0, &n, 4, timeout_ms)) { *clean = 1; return NULL; }
     if (n < 1 || n > (1 << 20)) return NULL;
     char *b = malloc((size_t)n + 1);
-    if (!b || !pipe_io(0, b, (DWORD)n, 10000, heartbeat)) { free(b); return NULL; }
+    if (!b || !pipe_io(0, b, (DWORD)n, 10000)) { free(b); return NULL; }
     b[n] = 0; *len = (size_t)n;
     return b;
 }
@@ -586,7 +577,11 @@ static void send_open_result(void) {
     InterlockedExchange(&open_answered, 1);
 }
 
+// El latido (§2.4.6) lo sube la vCPU en cada parada: si QEMU se cuelga (la vCPU no llega a la parada), el mundo lo ve.
+static void beat(void) { wr64(cm + M_HEARTBEAT, rd64(cm + M_HEARTBEAT) + 1); }
+
 static void hk_stop_wait(int64_t now) {
+    beat();
     if (closing || en_reset_pending) { Sleep(1); return; }
     if (now < target_ns && !cut_pending) { n_internal++; return; }
     // fin de la corrida run_k + 1 (o barrera 0)
@@ -636,6 +631,7 @@ static void hk_stop_wait(int64_t now) {
 }
 
 static void hk_stop_apply(int64_t now) {
+    beat();
     if (closing || en_reset_pending) { u_set_stop(now); return; }
     apply_inputs(now);
     if (en_reset_pending) { u_set_stop(now); return; }   // ni una instrucción más hasta que QEMU reinicie
@@ -701,7 +697,7 @@ static DWORD WINAPI control_thread(void *p) {
     (void)p;
     for (;;) {
         size_t n; int clean;
-        char *b = recv_frame(&n, &clean, INFINITE, 1);
+        char *b = recv_frame(&n, &clean, INFINITE);
         if (!b) break;
         char err[200];
         jnode *m = json_parse(b, n, err, sizeof err);
@@ -712,7 +708,6 @@ static DWORD WINAPI control_thread(void *p) {
         if (r <= 0) break;
     }
     request_close();
-    for (;;) { Sleep(100); if (cm) wr64(cm + M_HEARTBEAT, rd64(cm + M_HEARTBEAT) + 1); }
     return 0;
 }
 
@@ -785,7 +780,9 @@ static int parse_open(const jnode *p, open_params *o, char *why, size_t wn) {
     if (!(v = field(net, "mode", J_STRING, why, wn))) return 0;
     int internet = !strcmp(v->str, "internet");
     if (!internet && strcmp(v->str, "isolated") && strcmp(v->str, "forward")) { snprintf(why, wn, "«network.mode» debe ser isolated, forward o internet."); return 0; }
-    size_t k = (size_t)snprintf(o->netargs, sizeof o->netargs, "user,model=esp32_wifi,net=192.168.4.0/24%s", internet ? "" : ",restrict=on");
+    // ipv6=off: SLIRP manda anuncios de router IPv6 a intervalos de su g_rand sin semilla, que el invitado recibe en instantes
+    // distintos en cada corrida (rompían el determinismo); el firmware del ESP32 no usa IPv6.
+    size_t k = (size_t)snprintf(o->netargs, sizeof o->netargs, "user,model=esp32_wifi,net=192.168.4.0/24,ipv6=off%s", internet ? "" : ",restrict=on");
     // La clave WPA2 del softAP del firmware (parche 0003): con ella la estación del PC hace el saludo de 4 vías.
     const jnode *pw = json_get(net, "softApPassword");
     if (pw) {
@@ -809,7 +806,31 @@ static int parse_open(const jnode *p, open_params *o, char *why, size_t wn) {
         if (f->type != J_OBJECT || !int_field(f, "host", 1, 65535, &h, why, wn) || !int_field(f, "guest", 1, 65535, &g, why, wn)) { if (!why[0]) snprintf(why, wn, "Reenvío inválido."); return 0; }
         k += (size_t)snprintf(o->netargs + k, sizeof o->netargs - k, ",hostfwd=tcp:127.0.0.1:%lld-192.168.4.1:%lld", (long long)h, (long long)g);
     }
+    // Aislada y sin reenvíos, la Wi-Fi va a un concentrador sin nadie más, sin SLIRP: el bucle principal de QEMU entrega a
+    // destiempo paquetes propios de SLIRP (según el reloj de pared), y sin él la traza es determinista (§2.4.2).
+    if (!strcmp(v->str, "isolated") && nf == 0) snprintf(o->netargs, sizeof o->netargs, "hubport,hubid=0,model=esp32_wifi");
     return 1;
+}
+
+// Los eFuse de módulos que ya no corren (matados antes de borrar el suyo): <pid>.efuse sin un proceso vivo con ese pid.
+static void delete_orphan_efuses(const char *dir) {
+    char pattern[MAX_PATH + 48], path[MAX_PATH + 300];
+    WIN32_FIND_DATAA fd;
+    snprintf(pattern, sizeof pattern, "%s\\*.efuse", dir);
+    HANDLE f = FindFirstFileA(pattern, &fd);
+    if (f == INVALID_HANDLE_VALUE) return;
+    do {
+        char *end;
+        unsigned long pid = strtoul(fd.cFileName, &end, 10);
+        if (strcmp(end, ".efuse") || pid == GetCurrentProcessId()) continue;
+        HANDLE p = OpenProcess(SYNCHRONIZE, FALSE, (DWORD)pid);
+        int alive = p && WaitForSingleObject(p, 0) == WAIT_TIMEOUT;
+        if (p) CloseHandle(p);
+        if (alive) continue;
+        snprintf(path, sizeof path, "%s\\%s", dir, fd.cFileName);
+        DeleteFileA(path);
+    } while (FindNextFileA(f, &fd));
+    FindClose(f);
 }
 
 // eFuse de 124 B: la MAC de fábrica con su CRC8 y ADC_VREF = 1100 mV (como tools\qemu-anfitrion\efuse.py).
@@ -818,9 +839,12 @@ static int write_efuse(const uint8_t mac[6]) {
     for (int i = 0; i < 6; i++) { e[4 + i] = mac[5 - i]; c ^= mac[i]; for (int b = 0; b < 8; b++) c = (c & 1) ? (uint8_t)((c >> 1) ^ 0x8C) : (uint8_t)(c >> 1); }
     e[10] = c;
     e[17] = 0x10;
-    char tmp[MAX_PATH];
-    GetTempPathA(MAX_PATH, tmp);
-    snprintf(efuse_path, sizeof efuse_path, "%sunicomp-mcu-esp32-%lu.efuse", tmp, GetCurrentProcessId());
+    char dir[MAX_PATH + 32];
+    GetTempPathA(MAX_PATH, dir);
+    strcat(dir, "unicomp-mcu-esp32");
+    CreateDirectoryA(dir, NULL);
+    delete_orphan_efuses(dir);
+    snprintf(efuse_path, sizeof efuse_path, "%s\\%lu.efuse", dir, GetCurrentProcessId());
     FILE *f = fopen(efuse_path, "wb");
     if (!f) return 0;
     int ok = fwrite(e, 1, sizeof e, f) == sizeof e;
@@ -884,6 +908,14 @@ static wchar_t *widen(const char *s) {
 }
 
 static char qargs_store[32][2200];
+
+// Una ruta dentro de las opciones de QEMU: la coma separa opciones, así que se dobla (como en la clave WPA2).
+static const char *qemu_opt_path(char *out, size_t n, const char *path) {
+    size_t k = 0;
+    for (const char *c = path; *c && k + 2 < n; c++) { if (*c == ',') out[k++] = ','; out[k++] = *c; }
+    out[k] = 0;
+    return out;
+}
 static short pinmap[41];
 
 // Prepara todo; si algo falla, contesta el error y sale con 3.
@@ -932,8 +964,9 @@ static void do_open(const jnode *m, const char *dir) {
 #define ARG(...) (snprintf(qargs_store[n], sizeof qargs_store[n], __VA_ARGS__), a[n] = qargs_store[n], n++)
     ARG("qemu-system-xtensa"); ARG("-M"); ARG("esp32-picsimlab"); ARG("-m"); ARG("4M"); ARG("-nographic"); ARG("-monitor"); ARG("none");
     ARG("-serial"); ARG("null"); ARG("-L"); ARG("%s", dir);
-    ARG("-drive"); ARG("file=%s,if=mtd,format=raw", o.flash);
-    ARG("-drive"); ARG("file=%s,if=none,format=raw,id=efuse", efuse_path);
+    char flash_opt[sizeof o.flash * 2], efuse_opt[sizeof efuse_path * 2];
+    ARG("-drive"); ARG("file=%s,if=mtd,format=raw", qemu_opt_path(flash_opt, sizeof flash_opt, o.flash));
+    ARG("-drive"); ARG("file=%s,if=none,format=raw,id=efuse", qemu_opt_path(efuse_opt, sizeof efuse_opt, efuse_path));
     ARG("-global"); ARG("driver=nvram.esp32.efuse,property=drive,value=efuse");
     ARG("-global"); ARG("driver=timer.esp32.timg,property=wdt_disable,value=true");
     ARG("-icount"); ARG("shift=%lld,sleep=off", (long long)o.shift);
@@ -957,7 +990,7 @@ static void do_open(const jnode *m, const char *dir) {
 // ---------------------------------------------------------------- saludo
 static int handshake(void) {
     size_t n; int clean;
-    char *b = recv_frame(&n, &clean, 30000, 0);
+    char *b = recv_frame(&n, &clean, 30000);
     if (!b) return 0;
     char err[200];
     jnode *m = json_parse(b, n, err, sizeof err);
@@ -1022,7 +1055,7 @@ int main(int argc, char **argv) {
     if (!handshake()) return 2;
     for (;;) {   // hasta el open: ping, shutdown y nada más
         size_t n; int clean;
-        char *b = recv_frame(&n, &clean, INFINITE, 0);
+        char *b = recv_frame(&n, &clean, INFINITE);
         if (!b) return clean ? 0 : 2;
         char err[200];
         jnode *m = json_parse(b, n, err, sizeof err);

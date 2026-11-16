@@ -68,4 +68,35 @@ cp ../pc-bios/esp32-v3-rom.bin ../pc-bios/esp32-v3-rom-app.bin $mod/
 ntldd -R $mod/libqemu-xtensa.dll $mod/unicomp-mcu-esp32.exe | grep -i ucrt64 | sed 's/.*=> //; s/ (0x.*//' | sort -u |
   while IFS= read -r f; do cp "$(cygpath -u "$f")" $mod/; done
 cp ../COPYING $mod/COPYING-QEMU.txt
+cp ../LICENSE $mod/LICENSE-QEMU.txt
+cp ../COPYING.LIB $mod/COPYING.LIB-QEMU.txt
+# Licencias de lo que se distribuye en la carpeta (aparte de Unicomp): las DLL de MSYS2 (LGPL: glib, libgcrypt, libgpg-error,
+# libintl, libiconv; BSD: libslirp, pcre2; zlib; winpthreads; libgcc con su excepción), y las fuentes de lo GPL (los parches
+# y el módulo) con el commit del fork, para la oferta de código fuente de la GPL-2.0.
+lic=$mod/licencias
+mkdir -p $lic
+for pkg in glib2 libgcrypt libgpg-error gettext-runtime libiconv libslirp pcre2 zlib winpthreads libwinpthread libgcc gcc; do
+  [ -d /ucrt64/share/licenses/$pkg ] && cp -r /ucrt64/share/licenses/$pkg $lic/
+done
+# Las versiones exactas de los paquetes de MSYS2 de esas DLL: su fuente es el *.src.tar.zst de esa versión en repo.msys2.org.
+pacman -Q $(for f in $mod/*.dll; do pacman -Qqo /ucrt64/bin/$(basename $f) 2>/dev/null; done | sort -u) > $lic/paquetes-msys2.txt
+mkdir -p $mod/fuentes/parches $mod/fuentes/unicomp-mcu-esp32
+cp "$parches"/*.patch $mod/fuentes/parches/
+cp "$modsrc"/*.c "$modsrc"/*.h $mod/fuentes/unicomp-mcu-esp32/
+cat > $mod/LEEME-FUENTES.txt <<FIN
+unicomp-mcu-esp32 (el ESP32 emulado de Unicomp) se distribuye aparte de Unicomp y corre en su propio proceso.
+
+- libqemu-xtensa.dll es QEMU (GPL-2.0, COPYING-QEMU.txt) del fork de lcgamboa
+  https://github.com/lcgamboa/qemu, commit $commit (rama picsimlab-esp32), con los parches de fuentes/parches
+  aplicados en orden de nombre (huella $huella). Se compila con build/compilar-qemu-esp32.ps1 de Unicomp.
+- unicomp-mcu-esp32.exe es GPL-2.0-or-later; sus fuentes van en fuentes/unicomp-mcu-esp32 (region.h es MIT).
+- Las DLL de MSYS2 llevan su licencia en licencias/<paquete> (LGPL, BSD, zlib, MIT y GPL con la excepción de GCC) y su
+  versión exacta en licencias/paquetes-msys2.txt (la fuente de cada una: su *.src.tar.zst en https://repo.msys2.org/mingw/sources/).
+- esp32-v3-rom.bin y esp32-v3-rom-app.bin son las ROM de Espressif que trae el fork en pc-bios; el fork no declara su
+  licencia (Espressif publica las mismas ROM en ELF bajo Apache-2.0 en espressif/esp-rom-elfs): ver docs/legal.md.
+
+Oferta de código fuente (GPL-2.0, cláusula 3; LGPL-2.1, cláusula 6): quien reciba esta carpeta puede pedir a quien se la
+dio (el titular de Unicomp, repositorio Dathinel/unicomp), durante tres años y al coste del soporte, el código fuente
+completo de QEMU con los parches (el commit de arriba más fuentes/parches) y el de las DLL de MSYS2 de las versiones listadas.
+FIN
 echo "módulo en $mod (parches $huella)"
