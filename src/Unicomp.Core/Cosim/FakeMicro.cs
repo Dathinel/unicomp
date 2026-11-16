@@ -471,3 +471,53 @@ public sealed class FakeMicro : IMcuProcess, IDisposable
         _waitWall += (ulong)System.Diagnostics.Stopwatch.GetElapsedTime(start).Ticks * 100;
     }
 }
+
+/// <summary>
+/// Un micro falso con su región y sus eventos, visto como motor: lo que abre un <see cref="IMcuHost"/> de pruebas (o la
+/// autoprueba sin el módulo). Al desecharlo se cierra el micro y se sueltan los eventos.
+/// </summary>
+public sealed class FakeMicroEngine : IMcuEngine
+{
+    private readonly SharedMemoryMcu _engine;
+    private readonly AutoResetEvent _microEvent = new(false), _worldEvent = new(false);
+
+    public FakeMicroEngine(string reference, FakeFirmware firmware, TimeSpan? hungTimeout = null)
+    {
+        Memory = new ArrayCosimMemory();
+        CosimLayout.WriteHeader(Memory.Bytes);
+        Micro = new FakeMicro(Memory, _microEvent, _worldEvent, firmware);
+        Micro.Start();
+        _engine = new SharedMemoryMcu(reference, Memory, _microEvent, _worldEvent, Micro, Micro.GranularityNs, hungTimeout);
+    }
+
+    public ArrayCosimMemory Memory { get; }
+
+    public FakeMicro Micro { get; }
+
+    public string Reference => _engine.Reference;
+    public uint GranularityNs => _engine.GranularityNs;
+    public ulong ReachedNs => _engine.ReachedNs;
+    public ulong DoneRuns => _engine.DoneRuns;
+    public McuFault? Fault => _engine.Fault;
+    public McuCounters Counters => _engine.Counters;
+    public ulong IdleVirtualNs => _engine.IdleVirtualNs;
+    public TimeSpan LastRunWall => _engine.LastRunWall;
+
+    public bool HasRoom(int records) => _engine.HasRoom(records);
+    public bool PostPinLevel(ulong t, int gpio, bool level) => _engine.PostPinLevel(t, gpio, level);
+    public bool PostEnLevel(ulong t, bool level) => _engine.PostEnLevel(t, level);
+    public bool PostUartRx(ulong t, int uart, ReadOnlySpan<byte> bytes) => _engine.PostUartRx(t, uart, bytes);
+    public void WriteAnalog(ulong t0Ns, uint dtNs, int count, ReadOnlySpan<int> microvolts) => _engine.WriteAnalog(t0Ns, dtNs, count, microvolts);
+    public void Release(ulong targetNs, CosimLayout.WorldBits flags) => _engine.Release(targetNs, flags);
+    public McuRunEnd? Await(IMcuCallHandler calls) => _engine.Await(calls);
+    public bool ReadOutputs(IMcuOutputSink sink) => _engine.ReadOutputs(sink);
+
+    public void Dispose()
+    {
+        _engine.Dispose();
+        Micro.Close();
+        Micro.Dispose();
+        _microEvent.Dispose();
+        _worldEvent.Dispose();
+    }
+}

@@ -106,6 +106,9 @@ public sealed class CosimCoordinator : IDisposable
     /// <summary>Corridas de resto tras un corte anticipado.</summary>
     public long RestRuns { get; private set; }
 
+    /// <summary>Los micros en marcha o caídos, en el orden en que se unieron.</summary>
+    public IEnumerable<(IMcuEngine Engine, IMcuPort Port, bool Live)> Micros => _slots.Select(s => (s.Engine, s.Port, s.Live));
+
     /// <summary>Lo que escribió el micro por la UART <paramref name="uart"/> (en orden de llegada al mundo).</summary>
     public string Serial(string reference, int uart = 0) => _slots.FirstOrDefault(s => s.Engine.Reference == reference)?.Serial(uart) ?? "";
 
@@ -217,7 +220,7 @@ public sealed class CosimCoordinator : IDisposable
         if (!slot.Live) return;
         slot.Live = false;
         slot.Port.Detach();
-        _faults.Add(fault);
+        _faults.Add(fault with { Reference = slot.Engine.Reference });
     }
 
     public void Dispose()

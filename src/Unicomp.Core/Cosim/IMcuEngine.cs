@@ -16,7 +16,23 @@ public enum McuFaultKind
 }
 
 /// <summary>El fallo con el texto que lee el alumno («El micro U1 se cerró (código 3)») y, si la hay, la cola de su salida de errores.</summary>
-public sealed record McuFault(McuFaultKind Kind, string Message, string? Detail = null);
+public sealed record McuFault(McuFaultKind Kind, string Message, string? Detail = null)
+{
+    /// <summary>El micro del montaje (U1); lo pone el coordinador.</summary>
+    public string? Reference { get; init; }
+}
+
+/// <summary>
+/// Quien abre los micros de un montaje (la App, con el módulo de cada familia): dice cuáles se emulan y abre cada uno ya en la
+/// barrera 0. Un micro que no se pudo abrir vuelve igual, con <see cref="IMcuEngine.Fault"/> puesto (<see cref="McuFaultKind.StartFailed"/>).
+/// </summary>
+public interface IMcuHost
+{
+    /// <summary>Los micros del montaje que se emulan (los que tienen firmware); los demás siguen inertes.</summary>
+    IReadOnlySet<string> Emulated(Circuit.Circuit circuit, Catalog.ComponentCatalog catalog);
+
+    IMcuEngine Open(string reference, Catalog.ComponentDefinition board);
+}
 
 /// <summary>Cómo terminó una corrida: instante alcanzado (ns del micro) y si fue por M2W lleno (corte anticipado).</summary>
 public readonly record struct McuRunEnd(ulong ReachedNs, bool CutEarly);

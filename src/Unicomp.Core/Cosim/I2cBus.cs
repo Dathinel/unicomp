@@ -1,0 +1,206 @@
+using System.Globalization;
+using System.Text;
+using Unicomp.Core.Catalog;
+using Unicomp.Core.Circuit;
+using Unicomp.Core.Simulation;
+using Unicomp.Core.Sync;
+
+namespace Unicomp.Core.Cosim;
+
+/// <summary>
+/// Los buses I²C de un micro emulado, por transacción y con comprobación eléctrica (§2.3, «Buses», y §2.4.6, «Llamadas
+/// síncronas»). Cada evento que entrega lcgamboa (inicio, byte escrito, byte pedido, fin) llega como una llamada y se atiende
+/// en el acto contra los dispositivos de descriptor que cuelgan de las mismas redes que SDA y SCL. En cada inicio se mira el
+/// circuito: SDA y SCL en reposo por encima de 0,7·VDD (pull-up), no por encima de VDD (niveles de 5 V), el tiempo de subida
+/// R·C por debajo de 1 µs a 100 kHz (300 ns a 400 kHz), el dispositivo alimentado dentro de su rango y una sola pieza por
+/// dirección. Si algo falla, NACK (y 0xFF en las lecturas de esa transacción) y un aviso que nombra la causa.
+/// Simplificaciones declaradas: la transacción dura 0 ns, el osciloscopio no ve SDA ni SCL, el estado del circuito es el del
+/// final de la fase W y la capacidad del cable sale de un largo supuesto (<see cref="CableMeters"/>).
+/// </summary>
+public sealed class I2cBus
+{
+    /// <summary>Señales de la matriz GPIO del ESP32 (gpio_sig_map.h): SCL y SDA de I2CEXT0 e I2CEXT1.</summary>
+    public static readonly (int Scl, int Sda)[] Signals = [(29, 30), (95, 96)];
+
+    /// <summary>Los pines de <c>Wire</c> por omisión en el ESP32 (SDA 21, SCL 22), mientras el firmware no diga otros.</summary>
+    public const int DefaultSda = 21, DefaultScl = 22;
+
+    private const double PicofaradsPerDevice = 10, PicofaradsPerMeter = 50;
+    private static readonly CultureInfo Es = CultureInfo.GetCultureInfo("es-ES");
+
+    private readonly Simulator _sim;
+    private readonly CircuitNodes _nodes;
+    private readonly McuPins _pins;
+    private readonly string _micro;
+    private readonly List<Attached> _devices = [];
+    private readonly Dictionary<string, Dictionary<string, double>> _quantities = new(StringComparer.Ordinal);
+    private readonly List<string> _warnings = [];
+    private readonly List<string> _log = [];
+    private readonly StringBuilder _pending = new();
+    private Attached? _target;
+    private bool _failed, _reading;
+
+    private sealed record Attached(DescriptorDevice Device, int Vdd, int Gnd, int Sda, int Scl);
+
+    public I2cBus(CircuitSimulation simulation, Circuit.Circuit circuit, ComponentCatalog catalog, string micro)
+    {
+        ArgumentNullException.ThrowIfNull(simulation);
+        ArgumentNullException.ThrowIfNull(circuit);
+        ArgumentNullException.ThrowIfNull(catalog);
+        if (!simulation.Elements.TryGetValue(micro, out var e) || e is not McuPins pins) throw new ArgumentException($"{micro} no está emulado.", nameof(micro));
+        (_sim, _nodes, _pins, _micro) = (simulation.Simulator, simulation.Nodes, pins, micro);
+        foreach (var c in circuit.Components)
+        {
+            foreach (var (device, binding) in DeviceDescriptors.For(c.DefinitionId))
+            {
+                if (binding.Sda is null || binding.Scl is null) continue;
+                int N(string pin) => _nodes.Node(new PinRef(c.Reference, pin));
+                if (!_quantities.TryGetValue(c.Reference, out var q)) _quantities[c.Reference] = q = new(StringComparer.Ordinal);
+                _devices.Add(new Attached(new DescriptorDevice(device, c.Reference, q), N(binding.Vdd), N(binding.Gnd), N(binding.Sda), N(binding.Scl)));
+            }
+        }
+    }
+
+    /// <summary>Frecuencia del bus para el límite del tiempo de subida (100 kHz de <c>Wire.begin(…, 100000)</c>).</summary>
+    public double ClockHz { get; set; } = 100_000;
+
+    /// <summary>Largo supuesto de los cables del bus (m), a 50 pF/m. shortcut: sin el largo real del 3D; leerlo del montaje cuando la frontera lo reciba.</summary>
+    public double CableMeters { get; set; } = 0.3;
+
+    public IReadOnlyList<string> Warnings => _warnings;
+
+    /// <summary>Las últimas transacciones, como las enseñará la pestaña del componente (§4.4): «W 0x38 [AC 33 00]», «R 0x38 → 1C 6B …».</summary>
+    public IReadOnlyList<string> Log => _log;
+
+    public IEnumerable<DescriptorDevice> Devices => _devices.Select(d => d.Device);
+
+    /// <summary>Cambia una magnitud de la pieza (la temperatura del módulo la ven sus dos chips); false si ningún chip la mide.</summary>
+    public bool SetQuantity(string component, string name, double value)
+    {
+        if (!_quantities.TryGetValue(component, out var q) || !q.ContainsKey(name)) return false;
+        q[name] = value;
+        return true;
+    }
+
+    public double? Quantity(string component, string name) => _quantities.TryGetValue(component, out var q) && q.TryGetValue(name, out double v) ? v : null;
+
+    /// <summary>Un evento de QEMU (§2.4.6): <paramref name="a"/> trae bus, dirección y evento; <paramref name="b"/>, el byte escrito.</summary>
+    public uint Event(ulong worldNs, uint a, uint b)
+    {
+        int bus = (int)(a & 0xFF), address = (int)((a >> 8) & 0x7F), ev = (int)((a >> 16) & 0xFF);
+        double t = worldNs * 1e-9;
+        switch (ev)
+        {
+            case 0 or 1:
+                Flush();
+                bool read = ev == 0;
+                _reading = read;
+                _target = null;
+                _failed = !Check(bus, address, out _target);
+                _pending.Append(string.Create(CultureInfo.InvariantCulture, $"{(read ? "R" : "W")} 0x{address:X2}"));
+                if (_failed) { _pending.Append(" NACK"); return 1; }
+                _target!.Device.Start(read, t);
+                if (read) _pending.Append(" →");
+                return 0;
+            case 5:
+                if (_failed || _target is null) return 1;
+                _target.Device.Write((byte)b, t);
+                _pending.Append(string.Create(CultureInfo.InvariantCulture, $" {(byte)b:X2}"));
+                return 0;
+            case 6:
+                if (_failed || _target is null) return 0xFF;
+                byte value = _target.Device.Read();
+                _pending.Append(string.Create(CultureInfo.InvariantCulture, $" {value:X2}"));
+                return value;
+            case 3:
+                _target?.Device.Stop(t);
+                Flush();
+                (_target, _failed) = (null, false);
+                return 0;
+            default:
+                return 0;
+        }
+    }
+
+    private void Flush()
+    {
+        if (_pending.Length == 0) return;
+        if (_log.Count == 1000) _log.RemoveAt(0);
+        _log.Add(_pending.ToString());
+        _pending.Clear();
+    }
+
+    /// <summary>Las redes de SDA y SCL de ese bus: los pines con esas señales en su último PIN_STATE, o 21/22 en el bus 0.</summary>
+    private (int Sda, int Scl, int SdaGpio, int SclGpio)? BusNodes(int bus)
+    {
+        if (bus is < 0 or > 1) return null;
+        int sda = -1, scl = -1;
+        for (int i = 0; i < _pins.Gpios.Count; i++)
+        {
+            var s = _pins.State(i);
+            if (s.Mode != PinMode.PeripheralOutput) continue;
+            if (s.Signal == Signals[bus].Sda) sda = i;
+            if (s.Signal == Signals[bus].Scl) scl = i;
+        }
+        if (bus == 0 && sda < 0 && scl < 0) (sda, scl) = (_pins.IndexOf(DefaultSda), _pins.IndexOf(DefaultScl));
+        if (sda < 0 || scl < 0) return null;
+        return (_pins.Nodes[3 + sda], _pins.Nodes[3 + scl], _pins.Gpios[sda], _pins.Gpios[scl]);
+    }
+
+    private bool Check(int bus, int address, out Attached? device)
+    {
+        device = null;
+        if (BusNodes(bus) is not { } lines)
+            return Fail($"El bus I²C {bus} de {_micro} no tiene sus pines SDA y SCL en ningún GPIO");
+        var (sda, scl, sdaGpio, sclGpio) = lines;
+        int gnd = _pins.Nodes[0];
+        double vdd = _sim.Voltage(_pins.Nodes[1]) - _sim.Voltage(gnd);
+        var onBus = _devices.Where(d => d.Sda == sda && d.Scl == scl).ToList();
+        var same = onBus.Where(d => d.Device.Address == address).ToList();
+        // Sin nadie en esa dirección es un NACK normal (el escaneo); el bus se mira igual para avisar de lo que haya.
+        if (same.Count == 0)
+        {
+            LinesOk();
+            return false;
+        }
+        if (same.Count > 1)
+            return Fail(string.Create(CultureInfo.InvariantCulture, $"Hay {same.Count} dispositivos con la dirección 0x{address:X2} en el bus I²C de {_micro} ({string.Join(", ", same.Select(d => $"{d.Device.Descriptor.Name} de {d.Device.Component}"))}): ninguno contesta bien"));
+        var target = same[0];
+        var supply = target.Device.Descriptor.Supply;
+        double dv = _sim.Voltage(target.Vdd) - _sim.Voltage(target.Gnd);
+        string name = $"El {target.Device.Descriptor.Name} de {target.Device.Component}";
+        if (dv < supply.Min)
+            return Fail(string.Create(Es, $"{name} no tiene alimentación ({dv:0.00} V; funciona de {supply.Min:0.##} a {supply.Max:0.##} V): no contesta (NACK)"));
+        if (dv > supply.Max)
+            return Fail(string.Create(Es, $"{name} recibe {dv:0.00} V y admite como mucho {supply.Max:0.##} V"));
+        if (!LinesOk()) return false;
+        device = target;
+        return true;
+
+        // SDA y SCL en reposo: pull-up, niveles y tiempo de subida (no dependen de la dirección).
+        bool LinesOk()
+        {
+            foreach (var (line, node, gpio) in new[] { ("SDA", sda, sdaGpio), ("SCL", scl, sclGpio) })
+            {
+                double v = _sim.Voltage(node) - _sim.Voltage(gnd);
+                if (v > vdd + 0.3)
+                    return Fail(string.Create(Es, $"{line} (G{gpio}) de {_micro} está a {v:0.0} V y el ESP32 admite {vdd:0.0} V: los pull-ups del bus I²C deben ir a 3V3, no a 5 V"));
+                if (v < 0.7 * vdd)
+                    return Fail(string.Create(Es, $"{line} (G{gpio}) de {_micro} está a {v:0.00} V en reposo y debe pasar de {0.7 * vdd:0.00} V: falta la resistencia de pull-up de {line} a 3V3 (4,7 kΩ), y sin ella los dispositivos no contestan (NACK)"));
+                double ohms = _sim.MeasureResistance(node, gnd);
+                double farads = ((onBus.Count + 1) * PicofaradsPerDevice + PicofaradsPerMeter * CableMeters) * 1e-12;
+                double rise = ohms * farads, limit = ClockHz <= 100_000 ? 1e-6 : 300e-9;
+                if (double.IsFinite(rise) && rise > limit)
+                    return Fail(string.Create(Es, $"El tiempo de subida de {line} (G{gpio}) de {_micro} es {rise * 1e6:0.00} µs ({ohms / 1000:0.#} kΩ con {farads * 1e12:0} pF) y a {ClockHz / 1000:0} kHz debe ser menor de {limit * 1e6:0.##} µs: el pull-up es débil (pon 4,7 kΩ a 3V3) y los dispositivos no contestan (NACK)"));
+            }
+
+            return true;
+        }
+    }
+
+    private bool Fail(string cause)
+    {
+        if (!_warnings.Contains(cause)) _warnings.Add(cause);
+        return false;
+    }
+}
