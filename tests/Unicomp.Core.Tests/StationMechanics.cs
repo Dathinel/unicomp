@@ -768,6 +768,27 @@ internal static class StationMechanics
             Slot("J12", "Frente del ventilador", "Escuadra con interruptor", "Escuadras en el frente del ventilador");
         }
 
+        // Ensamblaje (C4): la caseta en la mesa, el mástil encajado (o pegado) en la base, la punta atornillada al tapón, el abrigo
+        // atado al mástil y el rotor en su 608, el único grado de libertad. El ventilador y las plantillas quedan donde están.
+        var up = new Geometry.Vector3(0, 1, 0);
+        string cap = m.Parts.First(p => p.Name.StartsWith("Tapón", StringComparison.Ordinal)).Id;
+        if (cardboard) m.Joints.Add(new MechJoint("J7", JointKind.Glued, [ids["Base"], esc]) { Name = "Escuadras del mástil pegadas a la base" });
+        m.Joints.Add(new MechJoint("J13", JointKind.Bolted, [cap, bolt], ["DIN933-M8x60", "DIN934-M8"], up) { Name = "Tornillo M8 en el tapón" });
+        m.Joints.Add(new MechJoint("J14", JointKind.Bearing, [bearing, bolt], ["608-2Z"], up) { Name = "Rotor en el 608" });
+        m.Joints.Add(new MechJoint("J15", JointKind.Glued, [m.Parts.First(p => p.Name == "Plato 1").Id, mast]) { Name = "Abrigo atado al mástil" });
+        m.Mates.Add(new Mate("R1", MateKind.Fixed, MateRef.AxisY(ids["Base"])) { Name = "Base en la mesa" });
+        foreach (string g in new[] { "Ventilador", "Plantillas" })
+            if (m.Parts.FirstOrDefault(p => p.Group == g) is { } first) m.Mates.Add(new Mate($"R{m.Mates.Count + 1}", MateKind.Fixed, MateRef.AxisY(first.Id)) { Name = g + " sobre la mesa" });
+        m.Mates.AddRange(MateProposals.FromJoints(m));
+        // 150 km/h = 113,7 imanes por segundo con 3 imanes: 2274 rpm; con el KY-024 del circuito (KY1), su estímulo manda.
+        m.MotionStudies.Add(new MotionStudy("E1", "Rotor con el viento del KY-024")
+        {
+            Motors = [new Motor("MT1", MotorKind.Rotary, MateRef.AxisY(bearing)) { Sensor = "KY1", PulsesPerTurn = 3, Speed = 2274 }],
+            Duration = 0.1,
+            Steps = 120,
+            Plot = new MotionPlot(PlotKind.Turn, MateRef.AxisY(bearing)) { Name = "Giro del rotor" },
+        });
+
         var a = new Assembly { Mechanics = m };
         a.Circuit.Name = cardboard ? "Estación meteorológica: mecánica de cartón" : "Estación meteorológica: mecánica en MDF";
         return a;

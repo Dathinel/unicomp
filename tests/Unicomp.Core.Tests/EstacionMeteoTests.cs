@@ -130,9 +130,9 @@ public class EstacionMeteoTests(ITestOutputHelper output)
 
     /// <summary>La estación con el módulo KY-024 del catálogo en lugar de sus piezas sueltas: solo queda fuera RH1, entre DO y el pad CURSOR.</summary>
     /// <summary>Lo propio de esta estación, no del KY-024: K = 2,5 y tres imanes, 150 km/h = 113,7 pasos por segundo.</summary>
-    private const double HzPorKmh = 0.75788;
+    internal const double HzPorKmh = 0.75788;
 
-    private static Circuit.Circuit EstacionConKy024(double kmh, string supply = "U3.3V3")
+    internal static Circuit.Circuit EstacionConKy024(double kmh, string supply = "U3.3V3")
     {
         var c = Estacion(comparador: Comparador.Ninguno);
         foreach (string r in new[] { "HALL", "R150", "RAO", "RV1", "RPU", "RLED", "LED2" }) c.Remove(r);

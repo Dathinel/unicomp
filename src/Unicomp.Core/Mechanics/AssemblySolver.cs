@@ -603,10 +603,13 @@ public static class AssemblySolver
             for (int i = 0; i < _bodies.Count; i++)
             {
                 if (_base[i] == Rigid.Identity) continue;
+                // Las Poses van en float: retocar 1e-5 mm al cuadrar no es mover la pieza.
+                var b = _base[i];
+                bool moved = Vec.Distance(b.Apply(_center[i]), _center[i]) > 1e-4 || Math.Abs(3 - b[0, 0] - b[1, 1] - b[2, 2]) > 1e-12;
                 foreach (var p in _members[_bodies[i]])
                 {
-                    ((Dictionary<string, Rigid>)solution.Frames)[p] = _start[p].Then(_base[i]);
-                    ((HashSet<string>)solution.Moved).Add(p);
+                    ((Dictionary<string, Rigid>)solution.Frames)[p] = _start[p].Then(b);
+                    if (moved) ((HashSet<string>)solution.Moved).Add(p);
                 }
             }
         }
