@@ -29,6 +29,9 @@ public sealed record SignatureInfo(string Label, IReadOnlyList<(int Start, int L
 /// <summary>Un sitio en un archivo (ir a la definición, referencias).</summary>
 public sealed record CodeLocation(string File, TextPosition Start, TextPosition End);
 
+/// <summary>Un cambio de texto en un archivo (lo que devuelve renombrar o una corrección del servidor).</summary>
+public sealed record CodeEdit(string File, TextPosition Start, TextPosition End, string NewText);
+
 /// <summary>Un tramo coloreado por el servidor (tokens semánticos del LSP): manda sobre el color del léxico propio.</summary>
 public readonly record struct SemanticToken(int Line, int Column, int Length, CodeTokenKind Kind);
 
@@ -52,6 +55,9 @@ public interface ICodeIntelligence
     Task<SignatureInfo?> SignatureAsync(CodeDocument document, string file, TextPosition position, CancellationToken cancellationToken);
 
     Task<CodeLocation?> DefinitionAsync(CodeDocument document, string file, TextPosition position, CancellationToken cancellationToken);
+
+    /// <summary>Cambiar el nombre del símbolo de esa posición (F2): los cambios en todos los archivos del proyecto.</summary>
+    Task<IReadOnlyList<CodeEdit>> RenameAsync(CodeDocument document, string file, TextPosition position, string newName, CancellationToken cancellationToken);
 }
 
 /// <summary>
@@ -130,4 +136,31 @@ public sealed class WordIntelligence : ICodeIntelligence
 
         return Task.FromResult<CodeLocation?>(null);
     }
+
+    /// <summary>Sin LSP, renombrar es reemplazar la palabra entera en este archivo fuera de cadenas y comentarios.</summary>
+    public Task<IReadOnlyList<CodeEdit>> RenameAsync(CodeDocument document, string file, TextPosition position, string newName, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+        ArgumentNullException.ThrowIfNull(newName);
+        var (s, e) = new CodeEditing(document).WordAt(document.OffsetOf(position));
+        string name = document.GetText(s, e - s);
+        var edits = new List<CodeEdit>();
+        if (name.Length == 0 || !(char.IsLetter(name[0]) || name[0] == '_') || !IsIdentifier(newName)) return Task.FromResult<IReadOnlyList<CodeEdit>>(edits);
+        var highlighter = new CodeHighlighter(document);
+        var tokens = new List<CodeToken>();
+        for (int l = 0; l < document.LineCount; l++)
+        {
+            highlighter.Tokens(l, tokens);
+            string text = document.GetLine(l);
+            foreach (var t in tokens)
+                if (t.Kind is CodeTokenKind.Text or CodeTokenKind.Function && t.Length == name.Length && string.CompareOrdinal(text, t.Start, name, 0, name.Length) == 0)
+                    edits.Add(new CodeEdit(file, new TextPosition(l, t.Start), new TextPosition(l, t.Start + t.Length), newName));
+        }
+
+        return Task.FromResult<IReadOnlyList<CodeEdit>>(edits);
+    }
+
+    /// <summary>Un identificador válido de C++ que no es palabra reservada.</summary>
+    public static bool IsIdentifier(string name) =>
+        name.Length > 0 && (char.IsAsciiLetter(name[0]) || name[0] == '_') && name.All(c => char.IsAsciiLetterOrDigit(c) || c == '_') && !ArduinoWords.Keywords.Contains(name) && !ArduinoWords.Types.Contains(name);
 }

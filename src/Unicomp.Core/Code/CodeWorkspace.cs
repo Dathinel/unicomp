@@ -92,6 +92,19 @@ public sealed class CodeWorkspace
         return true;
     }
 
+    /// <summary>Pone un archivo de un sketch de dentro (lo que hay en el editor, sin pasar por el disco); true si cambió.</summary>
+    public bool SetFile(string firmware, string relative, byte[] data)
+    {
+        ArgumentNullException.ThrowIfNull(data);
+        if (!IsEmbedded(firmware)) throw new ArgumentException($"«{firmware}» no es un programa de dentro del montaje.", nameof(firmware));
+        string name = firmware.TrimEnd('/') + "/" + relative.Replace('\\', '/');
+        if (!Valid(name)) throw new ArgumentException($"«{relative}» no vale como archivo del sketch.", nameof(relative));
+        if (_entries.TryGetValue(name, out var old) && old.AsSpan().SequenceEqual(data)) return false;
+        _entries[name] = data;
+        Version++;
+        return true;
+    }
+
     /// <summary>Quita del montaje un sketch de dentro.</summary>
     public void Remove(string firmware)
     {

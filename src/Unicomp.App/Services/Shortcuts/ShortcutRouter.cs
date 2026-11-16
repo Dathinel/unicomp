@@ -19,6 +19,9 @@ public enum KeyFocus
 
     /// <summary>En el lienzo: pasan todas las teclas del catálogo.</summary>
     Canvas,
+
+    /// <summary>En el editor de código (F2.2): como un cuadro de texto, pero Esc y las teclas que el editor hace suyas (Ctrl+F, F8…) se quedan en él.</summary>
+    Code,
 }
 
 /// <summary>
@@ -141,10 +144,14 @@ public sealed partial class ShortcutRouter(ShortcutRegistry registry)
     {
         KeyFocus.Canvas => true,
         KeyFocus.TextInput => chord.Key == Escape || (action.WorksInTextInput && (HasControlOrAlt(chord) || IsFunctionKey(chord.Key))),
+        KeyFocus.Code => action.WorksInTextInput && (HasControlOrAlt(chord) || IsFunctionKey(chord.Key)) && !CodeOwned.Contains(action.Id),
         KeyFocus.KeyboardMenu => (chord.Modifiers & (KeyModifiers.Control | KeyModifiers.Alt | KeyModifiers.Windows)) != 0,
         KeyFocus.List => chord.Key == Delete || chord.Modifiers.HasFlag(KeyModifiers.Control),
         _ => HasControlOrAlt(chord) || !IsNavigationKey(chord.Key),
     };
+
+    // Buscar (Ctrl+F), ir al principio (Ctrl+Inicio), tamaño de letra (Ctrl+0) y siguiente problema (F8) son del editor, como en VS Code.
+    private static readonly HashSet<string> CodeOwned = new(StringComparer.Ordinal) { "view.searchCatalog", "view.centerSelection", "view.zoom100", "view.rightPanel" };
 
     private static bool HasControlOrAlt(KeyChord chord) => (chord.Modifiers & (KeyModifiers.Control | KeyModifiers.Alt)) != 0;
 

@@ -82,9 +82,12 @@ public sealed class CodeEditing
 
     public void SetSelection(int anchor, int active) => SetSelections([new Selection(Clamp(anchor), Clamp(active))]);
 
+    /// <summary>La selección que deja el IME mientras compone: no corta el paso de deshacer de la composición.</summary>
+    public void SetCompositionSelection(int anchor, int active) => SetSelections([new Selection(Clamp(anchor), Clamp(active))], keepUndoGroup: true);
+
     public void SetCaret(int offset) => SetSelection(offset, offset);
 
-    public void SetSelections(IEnumerable<Selection> selections, int? primary = null)
+    public void SetSelections(IEnumerable<Selection> selections, int? primary = null, bool keepUndoGroup = false)
     {
         ArgumentNullException.ThrowIfNull(selections);
         var list = selections.Select(s => s with { Anchor = Clamp(s.Anchor), Active = Clamp(s.Active) }).ToList();
@@ -92,7 +95,7 @@ public sealed class CodeEditing
         var main = list[Math.Clamp(primary ?? list.Count - 1, 0, list.Count - 1)];
         _selections = Normalize(list);
         _primary = Math.Max(0, _selections.FindIndex(s => s.Start <= main.Active && main.Active <= s.End));
-        Document.BreakGroup();
+        if (!keepUndoGroup) Document.BreakGroup();
         SelectionsChanged?.Invoke();
     }
 
