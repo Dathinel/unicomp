@@ -83,11 +83,14 @@ public sealed class WordIntelligence : ICodeIntelligence
         if (start > 0 && line[start - 1] == '.') return Task.FromResult<IReadOnlyList<CompletionItem>>([]);
         var words = new SortedDictionary<string, CompletionKind>(StringComparer.Ordinal);
         foreach (string w in ArduinoWords.All) words[w] = Kind(w);
+        // Las 1500 líneas de alrededor bastan (lo que se usa suele estar cerca) y escribir en un archivo de 10 000 no se nota.
         var tokens = new List<CodeToken>();
-        var highlighter = new CodeHighlighter(document);
-        for (int l = 0; l < document.LineCount; l++)
+        int first = Math.Max(0, position.Line - 750), last = Math.Min(document.LineCount, position.Line + 750);
+        var state = LexState.Normal;
+        for (int l = first; l < last; l++)
         {
-            highlighter.Tokens(l, tokens);
+            tokens.Clear();
+            state = CppLexer.Tokenize(document.GetLine(l), state, tokens);
             string text = document.GetLine(l);
             foreach (var t in tokens)
             {

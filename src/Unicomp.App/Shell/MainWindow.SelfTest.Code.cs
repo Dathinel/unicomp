@@ -74,6 +74,7 @@ internal sealed partial class MainWindow
         editor.Focus(Microsoft.UI.Xaml.FocusState.Programmatic);
         await Task.Delay(200);
         editor.Render(0);
+        int painted = editor.FramesRendered;
         var frames = new List<double>();
         for (int i = 0; i < 300; i++)
         {
@@ -94,6 +95,7 @@ internal sealed partial class MainWindow
             keys.Add(clock.Elapsed.TotalMilliseconds);
         }
 
+        if (editor.FramesRendered - painted < 300) throw new InvalidDataException($"Autoprueba: el editor pintó {editor.FramesRendered - painted} de 300 cuadros (¿sin Direct2D?).");
         frames.Sort();
         keys.Sort();
         double frameAvg = frames.Average(), frameP95 = frames[(int)(frames.Count * 0.95)], keyAvg = keys.Average(), keyP95 = keys[(int)(keys.Count * 0.95)], keyMax = keys[^1];

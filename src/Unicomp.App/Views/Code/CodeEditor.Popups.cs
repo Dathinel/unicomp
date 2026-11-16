@@ -27,6 +27,7 @@ internal sealed partial class CodeEditor
     private readonly Popup _renamePopup = new() { IsLightDismissEnabled = true };
     private readonly TextBox _renameBox = new() { MinWidth = 200 };
     private Microsoft.UI.Dispatching.DispatcherQueueTimer? _hoverTimer;
+    private Microsoft.UI.Dispatching.DispatcherQueueTimer? _completeTimer;
     private Windows.Foundation.Point _hoverPoint;
     private List<CompletionItem> _completionItems = [];
     private List<CompletionItem> _completionShown = [];
@@ -76,6 +77,11 @@ internal sealed partial class CodeEditor
         _hoverTimer.Interval = TimeSpan.FromMilliseconds(500);
         _hoverTimer.IsRepeating = false;
         _hoverTimer.Tick += (_, _) => _ = HoverAsync(_hoverPoint);
+        // Al escribir, la lista se pide cuando se para un momento (80 ms), no en cada tecla.
+        _completeTimer = DispatcherQueue.CreateTimer();
+        _completeTimer.Interval = TimeSpan.FromMilliseconds(80);
+        _completeTimer.IsRepeating = false;
+        _completeTimer.Tick += (_, _) => { if (_file is { } f) _ = CompleteAsync(f, explicitly: false); };
     }
 
     private CancellationToken NewRequest()
@@ -101,7 +107,11 @@ internal sealed partial class CodeEditor
 
         if (typed is null || f.Editing.Selections.Count > 1 || !IsCode(f, Math.Max(0, caret - 1))) return;
         bool trigger = typed.Length == 1 && Intelligence.CompletionTriggers.Contains(typed[0]);
-        if (trigger || caret - start >= 2) _ = CompleteAsync(f, explicitly: false);
+        if (trigger || caret - start >= 2)
+        {
+            _completeTimer?.Stop();
+            _completeTimer?.Start();
+        }
     }
 
     private static int WordStart(CodeFile f, int caret)

@@ -112,6 +112,9 @@ internal sealed partial class CodeEditor : UserControl
     /// <summary>Milisegundos de CPU del último cuadro (pintar y presentar): el presupuesto de §8.3 pide menos de 16,7.</summary>
     public double LastFrameMs { get; private set; }
 
+    /// <summary>Cuadros pintados de verdad (la autoprueba comprueba que mide cuadros y no un editor sin pintor).</summary>
+    public int FramesRendered { get; private set; }
+
     /// <summary>De la última tecla al cuadro que la enseña (ms): §8.3 pide menos de 16.</summary>
     public double LastKeyToFrameMs { get; private set; }
 
@@ -361,6 +364,7 @@ internal sealed partial class CodeEditor : UserControl
         if (_file is { } f) Paint(r, f);
         bool ok = r.End(syncInterval);
         LastFrameMs = clock.Elapsed.TotalMilliseconds;
+        FramesRendered++;
         if (_keyStamp != 0)
         {
             LastKeyToFrameMs = Stopwatch.GetElapsedTime(_keyStamp).TotalMilliseconds;

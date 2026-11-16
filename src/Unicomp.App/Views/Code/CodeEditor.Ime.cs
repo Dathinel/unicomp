@@ -28,7 +28,14 @@ internal sealed partial class CodeEditor
     public Func<nint>? WindowHandle { get; set; }
 
     /// <summary>Si el contexto de TSF se creó (en la autoprueba: el IME está enchufado).</summary>
-    public bool ImeAvailable => _ime is not null;
+    public bool ImeAvailable
+    {
+        get
+        {
+            EnsureIme();
+            return _ime is not null;
+        }
+    }
 
     private void EnsureIme()
     {

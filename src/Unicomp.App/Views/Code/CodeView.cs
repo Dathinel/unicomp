@@ -46,7 +46,8 @@ internal sealed partial class CodeView : UserControl, IEditorView
     private readonly TextBlock _projectText = new() { VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = 420 };
     private readonly Button _projectButton = new() { Content = "Proyecto" };
     private readonly ComboBox _boardBox = new() { MinWidth = 210, IsEditable = true, PlaceholderText = "Placa (FQBN)" };
-    private readonly ComboBox _warningsBox = new() { MinWidth = 120 };
+    // Avisos del compilador: ninguno, como el Arduino IDE de serie (comparte además la caché con «Compilar y cargar» del banco).
+    private int _warnings;
     private readonly Button _verifyButton = new() { Content = "Verificar" };
     private readonly Button _uploadButton = new() { Content = "Compilar y cargar" };
     private readonly ProgressRing _progress = new() { Width = 18, Height = 18, IsActive = false, Visibility = Visibility.Collapsed };
@@ -71,6 +72,7 @@ internal sealed partial class CodeView : UserControl, IEditorView
     private readonly TextBlock _sizeText = new() { VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
     private readonly TextBlock _statusText = new() { VerticalAlignment = VerticalAlignment.Center };
     private readonly Grid _editorHost = new();
+    private readonly StackPanel _empty = new() { Visibility = Visibility.Collapsed };
     private readonly List<(string File, int Line, int Column, string Text)> _projectResults = [];
 
     public CodeView()
@@ -111,22 +113,22 @@ internal sealed partial class CodeView : UserControl, IEditorView
 
     private void Build()
     {
-        var toolbar = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Padding = new Thickness(8, 6, 8, 6) };
-        toolbar.Children.Add(_microBox);
-        toolbar.Children.Add(_projectText);
-        toolbar.Children.Add(_projectButton);
-        toolbar.Children.Add(_boardBox);
-        toolbar.Children.Add(_warningsBox);
-        toolbar.Children.Add(_verifyButton);
-        toolbar.Children.Add(_uploadButton);
-        toolbar.Children.Add(_progress);
+        // Como el Arduino IDE: primero Verificar y Compilar y cargar, después qué micro y qué placa; el resto en Proyecto.
+        var toolbar = new Grid { Padding = new Thickness(8, 6, 8, 6), ColumnSpacing = 8 };
+        UIElement[] items = [_verifyButton, _uploadButton, _progress, _microBox, _boardBox, _projectButton];
+        for (int i = 0; i < items.Length; i++)
+        {
+            toolbar.ColumnDefinitions.Add(new ColumnDefinition { Width = i == 4 ? new GridLength(1, GridUnitType.Star) : GridLength.Auto });
+            Grid.SetColumn((FrameworkElement)items[i], i);
+            toolbar.Children.Add(items[i]);
+        }
+
+        _boardBox.MaxWidth = 340;
+        _boardBox.HorizontalAlignment = HorizontalAlignment.Left;
+        _microBox.MinWidth = 140;
         ToolTipService.SetToolTip(_verifyButton, "Compila con arduino-cli y marca los errores en su línea (sin cargar)");
         ToolTipService.SetToolTip(_uploadButton, "Compila, carga el programa en el micro emulado y simula (Ctrl+R)");
         ToolTipService.SetToolTip(_boardBox, "La placa con que compila arduino-cli (FQBN); el micro emulado es un ESP32 clásico");
-        ToolTipService.SetToolTip(_warningsBox, "Avisos del compilador, como en Preferencias del Arduino IDE");
-        foreach (string w in new[] { "Avisos: ninguno", "Avisos: por defecto", "Avisos: más", "Avisos: todos" }) _warningsBox.Items.Add(w);
-        // Ninguno, como el Arduino IDE de serie: además comparte la caché de compilación con «Compilar y cargar» del banco.
-        _warningsBox.SelectedIndex = 0;
         _microBox.SelectionChanged += (_, _) => { if (!_syncing && _microBox.SelectedItem is string s) Select(s.Split(' ')[0]); };
         _boardBox.SelectionChanged += (_, _) => { if (!_syncing) SetBoard(_boardBox.SelectedItem as string); };
         _boardBox.TextSubmitted += (_, e) => { e.Handled = true; SetBoard(e.Text); };
@@ -136,26 +138,29 @@ internal sealed partial class CodeView : UserControl, IEditorView
         _projectButton.Click += (_, _) => ShowProjectMenu();
         AutomationName(_microBox, "Micro del montaje");
         AutomationName(_boardBox, "Placa");
-        AutomationName(_warningsBox, "Avisos del compilador");
-
         var tabsRow = new Grid { Padding = new Thickness(8, 0, 8, 0) };
         tabsRow.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         tabsRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        tabsRow.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        _projectText.Foreground = ThemeResources.Brush("TextMutedBrush");
+        _projectText.Margin = new Thickness(8, 0, 8, 0);
+        _projectText.MaxWidth = 360;
+        Grid.SetColumn(_projectText, 1);
+        tabsRow.Children.Add(_projectText);
         tabsRow.Children.Add(new ScrollViewer { Content = _fileTabs, HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, VerticalScrollBarVisibility = ScrollBarVisibility.Disabled });
         var newFile = new Button { Content = "+", Padding = new Thickness(10, 2, 10, 2) };
         ToolTipService.SetToolTip(newFile, "Archivo nuevo del sketch (.h, .cpp…)");
         AutomationName(newFile, "Archivo nuevo");
         newFile.Click += (_, _) => UiRun(NewFileAsync());
-        Grid.SetColumn(newFile, 1);
+        Grid.SetColumn(newFile, 2);
         tabsRow.Children.Add(newFile);
 
         BuildFindBar();
 
-        var empty = new StackPanel();
-        empty.Children.Add(_emptyText);
-        empty.Children.Add(_emptyActions);
+        _empty.Children.Add(_emptyText);
+        _empty.Children.Add(_emptyActions);
         _editorHost.Children.Add(_editor);
-        _editorHost.Children.Add(empty);
+        _editorHost.Children.Add(_empty);
 
         var bottomTabs = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4, Padding = new Thickness(8, 2, 8, 2) };
         bottomTabs.Children.Add(_problemsTab);
@@ -437,6 +442,18 @@ internal sealed partial class CodeView : UserControl, IEditorView
         Item("Meter el sketch en el montaje", () => EmbedCurrent(c), c.Folder is not null && !embedded);
         Item("Guardar el sketch en una carpeta…", () => ExtractCurrent(c), embedded);
         Item("Abrir la carpeta en el Explorador", () => { if (c.Folder is { } f) _ = Launcher.LaunchFolderPathAsync(f); }, c.Folder is not null);
+        var warnings = new MenuFlyoutSubItem { Text = "Avisos del compilador" };
+        string[] levels = ["Ninguno", "Por defecto", "Más", "Todos"];
+        for (int i = 0; i < levels.Length; i++)
+        {
+            int level = i;
+            var radio = new RadioMenuFlyoutItem { Text = levels[i], GroupName = "avisos", IsChecked = i == _warnings };
+            radio.Click += (_, _) => _warnings = level;
+            warnings.Items.Add(radio);
+        }
+
+        menu.Items.Add(new MenuFlyoutSeparator());
+        menu.Items.Add(warnings);
         menu.Items.Add(new MenuFlyoutSeparator());
         Item("Guardar todo", () => SaveAll(), c.Files.Any(f => f.Document.Modified));
         Item("Quitar el programa del micro", () =>
@@ -491,7 +508,7 @@ internal sealed partial class CodeView : UserControl, IEditorView
             _emptyActions.Children.Add(b);
         }
 
-        ((FrameworkElement)_emptyText.Parent).Visibility = Visibility.Visible;
+        _empty.Visibility = Visibility.Visible;
         _fileTabs.Children.Clear();
         _verifyButton.IsEnabled = _uploadButton.IsEnabled = false;
         _problems.Items.Clear();
@@ -501,7 +518,7 @@ internal sealed partial class CodeView : UserControl, IEditorView
 
     private void HideEmpty()
     {
-        ((FrameworkElement)_emptyText.Parent).Visibility = Visibility.Collapsed;
+        _empty.Visibility = Visibility.Collapsed;
         _editor.Visibility = Visibility.Visible;
     }
 
@@ -658,7 +675,7 @@ internal sealed partial class CodeView : UserControl, IEditorView
         FirmwareBuild build;
         try
         {
-            var cliTool = new ArduinoCli(cli, Bench.BuildCache) { Warnings = _warningsBox.SelectedIndex switch { 0 => "none", 2 => "more", 3 => "all", _ => "default" } };
+            var cliTool = new ArduinoCli(cli, Bench.BuildCache) { Warnings = _warnings switch { 1 => "default", 2 => "more", 3 => "all", _ => "none" } };
             build = await cliTool.VerifyAsync(c.Folder, fqbn);
         }
         finally

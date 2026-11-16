@@ -14,6 +14,7 @@ internal sealed partial class MainWindow
     // Vive lo que la ventana: su Job Object se cierra con el proceso y Windows mata entonces los emuladores que queden.
     private ModuleMcuHost? _micros;
     private MicroBench? _microBench;
+    private bool _codeHooked;
 
     /// <summary>Del clic a la primera salida serie del micro en la última «Compilar y cargar» (F1.7: menos de 15 s la primera vez).</summary>
     private TimeSpan? _lastClickToRunning;
@@ -30,6 +31,19 @@ internal sealed partial class MainWindow
         Canvas.Code.Bench = _microBench;
         Canvas.Code.WindowHandle = _hwnd;
         Canvas.Code.LoadAndRun ??= reference => CompileAndRunAsync(reference);
+        if (!_codeHooked)
+        {
+            // Doble clic en un micro del 3D abre su código (diseno-micros-fisica.md §3.1).
+            _codeHooked = true;
+            Canvas.Assembly.DoubleTapped += (_, _) =>
+            {
+                if (Session is { Selected: { } selected } s && MicroBench.Esp32s(s.Views.Circuit, s.Views.Catalog).Any(m => m.Reference == selected))
+                {
+                    SetView(Services.Settings.CanvasView.Code);
+                    Canvas.Code.Select(selected);
+                }
+            };
+        }
     }
 
     /// <summary>Simular con micros cuyo programa no está cargado (o cambió desde entonces): primero se compila.</summary>
