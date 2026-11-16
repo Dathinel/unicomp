@@ -1,0 +1,147 @@
+using System.Globalization;
+using Unicomp.Core.Cad;
+using Unicomp.Core.Drawings;
+using Unicomp.Core.Mechanics;
+using Unicomp.App.Views.Mechanics;
+
+namespace Unicomp.App.Shell;
+
+/// <summary>
+/// Autoprueba de los planos (ronda M3): el plano de un muro de la estación (lámina), el de un nodo de las monedas (malla con ocultas en
+/// cuatro vistas) y el de una pieza modelada (vistas exactas de HLRBRep y la cota de su boceto). En cada uno comprueba que sin los datos
+/// del cajetín no se exporta, que quitar el material lo pide, responde el diálogo, exporta PDF y DXF a dist\autoprueba-planos\ y pinta
+/// cada PDF a PNG con el lector de Windows (<c>autoprueba-planos-muro.png</c>, <c>-nodo.png</c>, <c>-pieza.png</c>); deja además la
+/// ventana con la subvista abierta en <c>autoprueba-planos.png</c>.
+/// </summary>
+internal sealed partial class MainWindow
+{
+    private async Task<string> SelfTestDrawingsAsync(string dist)
+    {
+        var session = Session!;
+        var view = Canvas.Drawing;
+        string output = Path.Combine(dist, "autoprueba-planos");
+        if (Directory.Exists(output)) Directory.Delete(output, true);
+        Directory.CreateDirectory(output);
+        var (materials, _, error) = Views.Mechanics.Logic.MechanicsPanel.Load(EditorServices.LibraryDirectory);
+        if (materials is null) throw new InvalidDataException("Autoprueba (planos): " + error);
+
+        void Need(bool ok, string what)
+        {
+            if (!ok) throw new InvalidDataException($"Autoprueba (planos): {what}. Bloquea: {string.Join("; ", view.Blocked())}");
+        }
+
+        async Task<(DrawingPage Page, string Png, int Asked)> Drawing(string partId, string name, string number)
+        {
+            Invoke("view.drawing");
+            view.Open(partId);
+            await view.Ready;
+            Need(Canvas.DrawingOpen && view.Page is not null, $"no se compuso el plano de {partId}");
+            var sheet = session.Views.Assembly.Mechanics.Sheets.First(s => s.Id == view.SheetId);
+            var asked = DrawingQuestions.Missing(session.Views.Assembly.Mechanics, sheet, materials);
+            Need(asked.Any(q => q.Field == DrawingQuestions.Author) && view.Blocked().Count > 0, "un plano sin alias del autor no pide nada");
+            bool refused = false;
+            try
+            {
+                view.Write(Path.Combine(output, "no-debe.pdf"));
+            }
+            catch (InvalidOperationException)
+            {
+                refused = true;
+            }
+            Need(refused && !File.Exists(Path.Combine(output, "no-debe.pdf")), "se exportó un plano con campos vacíos");
+            var answers = asked.ToDictionary(q => q.Field, q => q.Proposed, StringComparer.Ordinal);
+            answers[DrawingQuestions.Author] = "autoprueba";
+            answers[DrawingQuestions.Number] = number;
+            if (answers.TryGetValue(DrawingQuestions.Finish, out var f) && f.Length == 0) answers[DrawingQuestions.Finish] = "Sin rebabas";
+            var errors = view.Answer(answers);
+            await view.Ready;
+            Need(errors.Count == 0 && view.Blocked().Count == 0, $"con todo respondido aún bloquea: {string.Join("; ", errors.Concat(view.Blocked()))}");
+            var page = view.Page!;
+            string pdf = Path.Combine(output, name + ".pdf");
+            var files = view.Write(pdf);
+            Need(files.All(File.Exists), "no quedaron el PDF y el DXF");
+            byte[] bytes = File.ReadAllBytes(pdf);
+            string text = System.Text.Encoding.Latin1.GetString(bytes);
+            var (w, h) = page.Size;
+            string box = string.Create(CultureInfo.InvariantCulture, $"/MediaBox [0 0 {Math.Round(w * 72 / 25.4, 4)} {Math.Round(h * 72 / 25.4, 4)}]");
+            Need(text.Contains(box, StringComparison.Ordinal), $"el PDF no mide {w} × {h} mm");
+            Need(!text.Contains(Environment.UserName, StringComparison.OrdinalIgnoreCase) || Environment.UserName.Length < 3, "el PDF lleva el nombre del usuario de Windows");
+            string png = Path.Combine(dist, $"autoprueba-planos-{name}.png");
+            File.WriteAllBytes(png, await PdfRaster.RenderPngAsync(bytes, (uint)Math.Round(w / 25.4 * 150)));
+            return (page, Path.GetFileName(png), asked.Count);
+        }
+
+        // 1. Un muro de la estación (lámina de MDF), con la prueba de «exportar sin material lo pide».
+        string guide = Path.Combine(EditorServices.GuidesDirectory, "estacion-mecanica.unicomp");
+        using (var stream = File.OpenRead(guide)) session.Load(stream);
+        Invoke("view.mechanics");
+        await Canvas.Mechanics.Ready;
+        var wall = session.Views.Assembly.Mechanics.Parts.First(p => p.Kind == PartKind.Sheet && p.Name.StartsWith("Muro largo", StringComparison.Ordinal));
+        Invoke("view.drawing");
+        view.Open(wall.Id);
+        await view.Ready;
+        session.Views.EditMechanics("quitar el material (autoprueba)", m => m.Parts[m.Parts.FindIndex(p => p.Id == wall.Id)] = wall with { MaterialId = null });
+        var sheet0 = session.Views.Assembly.Mechanics.Sheets.First(s => s.PartId == wall.Id);
+        bool asksMaterial = DrawingQuestions.Missing(session.Views.Assembly.Mechanics, sheet0, materials).Any(q => q.Field == DrawingQuestions.Material);
+        session.Undo();
+        bool backMaterial = DrawingQuestions.Missing(session.Views.Assembly.Mechanics, sheet0, materials).All(q => q.Field != DrawingQuestions.Material);
+        Need(asksMaterial && backMaterial, $"sin material el plano no lo pidió ({asksMaterial}) o deshacer no lo devolvió ({backMaterial})");
+        var (wallPage, wallPng, wallAsked) = await Drawing(wall.Id, "muro", "UC-E-01");
+        Need(wallPage.Views.Any(v => v.Name == "front") && wallPage.Dimensions.Any(d => d.AutoKey == "front:W") && wallPage.Dimensions.Any(d => d.AutoKey == "top:T"), "al muro le faltan el alzado o sus cotas");
+        await Task.Delay(300);
+        byte[] pixels = CaptureWindow(out int cw, out int ch);
+        File.WriteAllBytes(Path.Combine(dist, "autoprueba-planos.png"), await Views.Canvas.PngImage.EncodeAsync(pixels, cw, ch));
+
+        // 2. Un nodo de las monedas (malla importada: z-buffer en cuatro vistas).
+        using (var stream = File.OpenRead(Path.Combine(EditorServices.GuidesDirectory, "monedas-mecanica.unicomp"))) session.Load(stream);
+        var node = session.Views.Assembly.Mechanics.Parts.First(p => p.Kind == PartKind.Imported && p.Group == "Estructura: nodos");
+        var (nodePage, nodePng, _) = await Drawing(node.Id, "nodo", "UC-M-01");
+        Need(nodePage.Views.Count == 4, $"el nodo tiene {nodePage.Views.Count} vistas");
+
+        // 3. Una pieza modelada: placa de 40 × 30 × 6 con un agujero Ø10 acotado en su boceto.
+        session.Clear();
+        string piece = "sin kernel";
+        if (session.Part.Service.Kernel is not null)
+        {
+            string defId = session.Part.NewPart("Placa del plano", "al-6061-t6", 0);
+            var sk = new Sketch { Id = "S1", Name = "Boceto 1" };
+            string L(double x1, double y1, double x2, double y2)
+            {
+                string id = sk.NewId("L");
+                sk.Entities.Add(new SketchEntity(id, SketchEntityKind.Line));
+                string a = sk.NewId("P");
+                sk.Entities.Add(new SketchEntity(a, SketchEntityKind.Point) { X = x1, Y = y1, Owner = id });
+                string b = sk.NewId("P");
+                sk.Entities.Add(new SketchEntity(b, SketchEntityKind.Point) { X = x2, Y = y2, Owner = id });
+                sk.Entities[sk.Entities.FindIndex(e => e.Id == id)] = sk.Entities.First(e => e.Id == id) with { A = a, B = b };
+                return id;
+            }
+            L(0, 0, 40, 0);
+            L(40, 0, 40, 30);
+            L(40, 30, 0, 30);
+            L(0, 30, 0, 0);
+            string circle = sk.NewId("C");
+            sk.Entities.Add(new SketchEntity(circle, SketchEntityKind.Circle) { Radius = 5 });
+            string center = sk.NewId("P");
+            sk.Entities.Add(new SketchEntity(center, SketchEntityKind.Point) { X = 20, Y = 15, Owner = circle });
+            sk.Entities[sk.Entities.FindIndex(e => e.Id == circle)] = sk.Entities.First(e => e.Id == circle) with { A = center };
+            sk.Constraints.Add(new SketchConstraint("K1", ConstraintKind.Diameter, [circle]) { Expr = "10" });
+            string sid = session.Part.Add(new Feature("", FeatureKinds.Sketch) { Sketch = sk }.WithRefs("plane", TopoRef.Origin("xy")));
+            session.Part.Add(new Feature("", FeatureKinds.Extrude).With("sketch", sid).With("distance", "6"));
+            var def = session.Views.Assembly.Mechanics.FindDefinition(defId)!;
+            var instance = session.Views.Assembly.Mechanics.Parts.First(p => p.DefinitionId == defId);
+            var result = await session.Part.RegenerateAsync(def, instance);
+            Need(result.Body is not null && !result.Blocks, "la placa modelada no regeneró");
+            Invoke("view.mechanics");
+            var (piecePage, piecePng, _) = await Drawing(instance.Id, "pieza", "UC-C-01");
+            Need(piecePage.Dimensions.Any(d => d.Kind == DimensionKind.Diameter && d.Text() == "Ø10"), "la placa modelada no lleva la cota Ø10 de su boceto");
+            piece = $"pieza modelada {piecePage.Paper} a {DrawingPage.ScaleText(piecePage.Scale)} con Ø10 del boceto ({piecePng})";
+        }
+
+        session.Clear();
+        Invoke("view.assembly");
+        Refresh();
+        return $"planos: muro {wall.Name} {wallPage.Paper} a {DrawingPage.ScaleText(wallPage.Scale)} ({wallPage.Views.Count} vistas, {wallPage.Dimensions.Count} cotas; pidió {wallAsked} datos y sin material pidió el material); "
+            + $"nodo {node.Name} {nodePage.Paper} a {DrawingPage.ScaleText(nodePage.Scale)} en 4 vistas con {nodePage.Dimensions.Count} cotas; {piece}; PDF + DXF en autoprueba-planos; capturas {wallPng}, {nodePng} y autoprueba-planos.png {cw}x{ch}\n";
+    }
+}

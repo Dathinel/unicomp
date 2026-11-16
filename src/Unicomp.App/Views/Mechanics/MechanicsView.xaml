@@ -18,6 +18,7 @@
                     <Button Content="Nueva pieza" Tag="part.new" Click="OnAction" AutomationProperties.Name="Crear una pieza modelada y abrirla" />
                     <Button Content="Editar pieza" Tag="view.part" Click="OnAction" AutomationProperties.Name="Abrir la pieza modelada en el contexto Pieza" />
                     <Button Content="Bocetos (CAD)" Click="OnOpenSketch" AutomationProperties.Name="Abrir el contexto Boceto de la mecánica" />
+                    <Button Content="Planos" Tag="view.drawing" Click="OnAction" AutomationProperties.Name="Abrir el plano de la pieza elegida" />
                 </StackPanel>
                 <StackPanel x:Name="Examples" Spacing="4" Visibility="Collapsed">
                     <TextBlock Style="{StaticResource PlaceholderTextStyle}" TextWrapping="Wrap" Text="Este montaje no tiene piezas mecánicas. Abra la mecánica de la estación de ejemplo:" />
