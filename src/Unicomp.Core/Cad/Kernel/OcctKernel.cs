@@ -461,6 +461,8 @@ public sealed class OcctKernel : ISolidKernel
                 if (n.IsPart != n.Shape is not null) throw new ArgumentException($"El nodo {i}: una pieza lleva forma y un subensamblaje no.", nameof(nodes));
                 double[] matrix = [.. n.Matrix12];
                 if (matrix.Length != 12) throw new ArgumentException($"El nodo {i} no trae una matriz 3×4.", nameof(nodes));
+                // Una forma libre de XCAF no lleva ubicación propia: lo que se mueve va dentro de un subensamblaje.
+                if (n.Parent < 0 && !matrix.SequenceEqual(StepNode.Identity)) throw new ArgumentException($"El nodo {i} es una raíz: va en el origen (póngalo dentro de un subensamblaje).", nameof(nodes));
                 int index = WithHandles(n.Shape is { } s ? [s] : [], h =>
                 {
                     Check(OcctNative.XdocAdd(doc, n.Parent, h.Length > 0 ? h[0] : 0, n.Name, n.Color, matrix, out int at), what);

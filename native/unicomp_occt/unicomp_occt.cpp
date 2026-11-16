@@ -2010,20 +2010,27 @@ UO_API int uo_xdoc_read_step(const char* path, int64_t* doc, int* count)
   return guarded([&] {
     if (!path || !doc || !count) return fail(UO_INVALID_ARGUMENT, "ruta o asa nula");
     std::lock_guard<std::mutex> lock(stepMutex);
-    XDoc* x = newDoc();
+    // El documento se libera en cualquier salida (también si OCCT lanza con un STEP dañado) salvo la buena, que lo entrega.
+    struct Owned
+    {
+      XDoc* p;
+      ~Owned() { freeDoc(p); }
+    } owned{newDoc()};
+    XDoc* x = owned.p;
     STEPCAFControl_Reader reader;
     reader.SetColorMode(true);
     reader.SetNameMode(true);
     reader.SetMatMode(true);
     reader.SetLayerMode(false);
-    if (reader.ReadFile(path) != IFSelect_RetDone) { freeDoc(x); return fail(UO_IO_ERROR, std::string("no se pudo leer ") + path + " como STEP"); }
-    if (!reader.Transfer(x->doc)) { freeDoc(x); return fail(UO_INVALID_RESULT, "el STEP no tiene formas que se puedan traducir"); }
+    if (reader.ReadFile(path) != IFSelect_RetDone) return fail(UO_IO_ERROR, std::string("no se pudo leer ") + path + " como STEP");
+    if (!reader.Transfer(x->doc)) return fail(UO_INVALID_RESULT, "el STEP no tiene formas que se puedan traducir");
     NCollection_Sequence<TDF_Label> roots;
     x->shapes->GetFreeShapes(roots);
     for (int i = 1; i <= roots.Length(); i++) visit(*x, roots.Value(i), -1);
-    if (x->nodes.empty()) { freeDoc(x); return fail(UO_INVALID_RESULT, "el STEP no tiene formas"); }
+    if (x->nodes.empty()) return fail(UO_INVALID_RESULT, "el STEP no tiene formas");
     *count = static_cast<int>(x->nodes.size());
     *doc = reinterpret_cast<int64_t>(x);
+    owned.p = nullptr;
     return static_cast<int>(UO_OK);
   });
 }

@@ -54,7 +54,9 @@ public static class UnicompFile
         var entry = zip.GetEntry(AssemblyEntry) ?? throw new InvalidDataException($"El archivo no trae {AssemblyEntry}.");
         Assembly assembly;
         using (var reader = new StreamReader(entry.Open())) assembly = AssemblyJson.Read(reader.ReadToEnd());
-        foreach (var e in zip.Entries.Where(e => e.FullName.StartsWith(MeshFolder, StringComparison.Ordinal) && e.FullName.EndsWith(".stl", StringComparison.OrdinalIgnoreCase)))
+        // Un .stl entre las fuentes de un .scad (import("pieza.stl")) es una fuente, no la malla de una pieza: va a Files tal cual.
+        foreach (var e in zip.Entries.Where(e => e.FullName.StartsWith(MeshFolder, StringComparison.Ordinal) && !e.FullName.StartsWith(ScadFolder, StringComparison.Ordinal)
+            && e.FullName.EndsWith(".stl", StringComparison.OrdinalIgnoreCase)))
         {
             using var s = e.Open();
             using var memory = new MemoryStream();

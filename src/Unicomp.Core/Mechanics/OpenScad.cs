@@ -228,7 +228,7 @@ public static partial class OpenScad
             foreach (var (name, data) in files)
             {
                 string target = System.IO.Path.GetFullPath(System.IO.Path.Combine(folder, name));
-                if (!target.StartsWith(folder, StringComparison.OrdinalIgnoreCase)) throw new InvalidDataException($"«{name}» sale de la carpeta del .scad.");
+                if (!target.StartsWith(folder + System.IO.Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)) throw new InvalidDataException($"«{name}» sale de la carpeta del .scad.");
                 Directory.CreateDirectory(System.IO.Path.GetDirectoryName(target)!);
                 await File.WriteAllBytesAsync(target, data, cancel).ConfigureAwait(false);
             }

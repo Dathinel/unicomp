@@ -60,7 +60,8 @@ public static class ShortcutCatalog
         A("file.importScad", "Importar OpenSCAD…"),
         A("file.exportStep", "Exportar STEP AP214…"),
         A("file.exportStep242", "Exportar STEP AP242…"),
-        A("file.exportObj", "Exportar OBJ…"),        A("file.report", "Informe…", "Ctrl+I"),
+        A("file.exportObj", "Exportar OBJ…"),
+        A("file.report", "Informe…", "Ctrl+I"),
         A("file.preferences", "Preferencias…", "Ctrl+,"),
         A("file.exit", "Salir"),
 

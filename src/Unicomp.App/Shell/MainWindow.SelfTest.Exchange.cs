@@ -53,7 +53,8 @@ internal sealed partial class MainWindow
         view.Refresh();
         await view.Ready;
         await session.Part.RegenerateStaleAsync();
-        view.Refresh();
+        // Sin la pieza elegida: su resaltado taparía los colores del STEP en la captura.
+        view.Select(null);
         await view.Ready;
 
         Canvas.Assembly.Invalidate();

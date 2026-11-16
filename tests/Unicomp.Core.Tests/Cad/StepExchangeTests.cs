@@ -120,7 +120,8 @@ public class StepExchangeTests
             Assert.Equal(0, report.Meshes);
             var again = StepExchange.Read(K, path);
             Assert.Equal(["Tapa delantera", "Estator", "Tapa trasera", "Eje", "Conector JST-PH"], again.Parts.Select(p => p.Name));
-            Assert.Equal(Nema17Sample.Name, again.Group == "Montaje de prueba" ? Nema17Sample.Name : again.Group);
+            // La raíz del STEP de salida es el montaje: al volver a entrar, ese es el nombre del subensamblaje.
+            Assert.Equal("Montaje de prueba", again.Group);
             var model2 = new MechanicsModel();
             var parts2 = StepExchange.Add(model2, again);
             for (int i = 0; i < parts.Count; i++)
@@ -236,6 +237,43 @@ public class StepExchangeTests
         var f = Assert.Single(r.Features);
         Assert.Equal(FeatureStatus.Error, f.Status);
         Assert.Contains("vuelva a importar el STEP", f.Message, StringComparison.Ordinal);
+    }
+
+    [OcctFact]
+    public void StepEnMetros_EntraPasadoAMm()
+    {
+        // El mismo NEMA 17 con la unidad de longitud cambiada a metros: cada pieza tiene que entrar 1000 veces más grande (10⁹ en volumen).
+        string mm = Temp(".step"), m = Temp(".step");
+        try
+        {
+            Nema17Sample.Write(K, mm);
+            string text = File.ReadAllText(mm);
+            Assert.Contains("SI_UNIT(.MILLI.,.METRE.)", text, StringComparison.Ordinal);
+            File.WriteAllText(m, text.Replace("SI_UNIT(.MILLI.,.METRE.)", "SI_UNIT($,.METRE.)", StringComparison.Ordinal));
+            var plan = StepExchange.Read(K, m);
+            var shaft = plan.Parts.Single(p => p.Name == "Eje");
+            Assert.Equal(Nema17Sample.Volumes["Eje"] * 1e9, shaft.Volume, Nema17Sample.Volumes["Eje"] * 1e9 * 1e-6);
+        }
+        finally
+        {
+            Forget(mm);
+            Forget(m);
+        }
+    }
+
+    [Theory]
+    [InlineData(new double[] { 1, 0, 0, 5, 0, 0, -1, 0, 0, 1, 0, 3 }, true)]   // 90° y traslación
+    [InlineData(new double[] { -1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0 }, false)]  // simetría
+    [InlineData(new double[] { 2, 0, 0, 0, 0, 0.5, 0, 0, 0, 0, 1, 0 }, false)] // estirado con det 1
+    [InlineData(new double[] { 1, 1, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0 }, false)]   // cizalla con det 1
+    public void SoloGiroYTraslacion_SonRigidos(double[] matrix, bool rigid) => Assert.Equal(rigid, StepExchange.IsRigid(matrix));
+
+    [OcctFact]
+    public void RaizConUbicacion_SeRechaza()
+    {
+        using var cube = K.Box(default, 10, 10, 10);
+        var e = Assert.Throws<ArgumentException>(() => K.WriteStepTree([new(-1, true, "Cubo", [1, 0, 0, 5, 0, 1, 0, 0, 0, 0, 1, 0]) { Shape = cube }], Temp(".step")));
+        Assert.Contains("raíz", e.Message, StringComparison.Ordinal);
     }
 
     [OcctFact]

@@ -107,15 +107,20 @@ public static class ObjFile
                 var w = Vec3.Transform(p, item.World) * 1000f;
                 obj.Append(Inv, $"v {w.X:0.####} {w.Y:0.####} {w.Z:0.####}\n");
             }
-            foreach (var n in item.Mesh.Normals)
-            {
-                var w = Vec3.Normalize(Vec3.TransformNormal(n, normal));
-                obj.Append(Inv, $"vn {w.X:0.####} {w.Y:0.####} {w.Z:0.####}\n");
-            }
+            // Una normal por vértice o ninguna: con otra cuenta, «f a//a» apuntaría a normales que no están.
+            bool withNormals = item.Mesh.Normals.Count == item.Mesh.Positions.Count;
+            if (withNormals)
+                foreach (var n in item.Mesh.Normals)
+                {
+                    var t = Vec3.TransformNormal(n, normal);
+                    var w = t.LengthSquared() > 1e-20f ? Vec3.Normalize(t) : Vec3.Zero;
+                    obj.Append(Inv, $"vn {w.X:0.####} {w.Y:0.####} {w.Z:0.####}\n");
+                }
             for (int i = 0; i + 2 < item.Mesh.Indices.Count; i += 3)
             {
                 long a = baseIndex + item.Mesh.Indices[i], b = baseIndex + item.Mesh.Indices[i + 1], c = baseIndex + item.Mesh.Indices[i + 2];
-                obj.Append(Inv, $"f {a}//{a} {b}//{b} {c}//{c}\n");
+                if (withNormals) obj.Append(Inv, $"f {a}//{a} {b}//{b} {c}//{c}\n");
+                else obj.Append(Inv, $"f {a} {b} {c}\n");
                 triangles++;
             }
             baseIndex += item.Mesh.Positions.Count;

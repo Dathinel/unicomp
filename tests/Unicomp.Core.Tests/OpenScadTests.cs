@@ -103,6 +103,23 @@ public class OpenScadTests
     }
 
     [Fact]
+    public void StlEntreLasFuentesDelScad_SeGuardaComoFuenteYNoComoMalla()
+    {
+        // import("perfil.stl") dentro del .scad: el .stl va con las fuentes; no es la malla de ninguna pieza y no tiene por qué ser un STL válido.
+        var cube = new PartMesh([0, 0, 0, 10, 0, 0, 10, 10, 0, 0, 10, 0, 0, 0, 10, 10, 0, 10, 10, 10, 10, 0, 10, 10],
+            [0, 2, 1, 0, 3, 2, 4, 5, 6, 4, 6, 7, 0, 1, 5, 0, 5, 4, 1, 2, 6, 1, 6, 5, 2, 3, 7, 2, 7, 6, 3, 0, 4, 3, 4, 7]);
+        var files = new Dictionary<string, byte[]> { ["pieza.scad"] = "import(\"perfil.stl\");\n"u8.ToArray(), ["perfil.stl"] = [1, 2, 3] };
+        var a = new Assembly();
+        var part = OpenScad.Add(a.Mechanics, "pieza", cube, files, "pieza.scad", new Dictionary<string, string>(), "pieza.scad");
+        using var stream = new MemoryStream();
+        UnicompFile.Save(stream, a, null);
+        stream.Position = 0;
+        var back = UnicompFile.Load(stream).Mechanics;
+        Assert.Equal([1, 2, 3], back.Files[part.Scad!.Files.Single(f => f.EndsWith(".stl", StringComparison.Ordinal))]);
+        Assert.Equal([part.MeshFile!], back.Meshes.Keys);
+    }
+
+    [Fact]
     public void Buscar_UsaLaPreferenciaOLaCarpetaDeProgramas()
     {
         string dir = Path.GetDirectoryName(Fake)!;
@@ -115,10 +132,10 @@ public class OpenScadTests
     /// ancho del carro, con su comentario) y al pasar W de 120 a 130 en el inspector la pieza cambia de medida. Con el OpenSCAD falso la
     /// forma es una caja L × W; con el real, la pieza de verdad (que tiene que crecer 10 mm de ancho).
     /// </summary>
-    [Fact]
+    [CoinsFact]
     public async Task PiezaDeLasMonedas_ElChasisCambiaDeAnchoDesdeSusVariables()
     {
-        if (!File.Exists(ChasisScad)) return; // sin el proyecto de las monedas en el equipo
+        Assert.True(File.Exists(ChasisScad), ChasisScad);
         var (files, main) = OpenScad.Collect(ChasisScad);
         var parameters = ScadCustomizer.Parse(System.Text.Encoding.UTF8.GetString(files[main]));
         var pieza = parameters.Single(p => p.Name == "pieza");

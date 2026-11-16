@@ -232,19 +232,25 @@ public static class StepExchange
     {
         var index = new Dictionary<(long, long, long), int>();
         var xyz = new List<double>();
-        var tris = new int[mesh.Indices.Count];
-        for (int i = 0; i < tris.Length; i++)
+        var tris = new List<int>(mesh.Indices.Count);
+        Span<int> t = stackalloc int[3];
+        for (int i = 0; i + 2 < mesh.Indices.Count; i += 3)
         {
-            var v = mesh.Positions[(int)mesh.Indices[i]] * 1000f;
-            var key = ((long)Math.Round(v.X * 1e4), (long)Math.Round(v.Y * 1e4), (long)Math.Round(v.Z * 1e4));
-            if (!index.TryGetValue(key, out int at))
+            for (int k = 0; k < 3; k++)
             {
-                index[key] = at = xyz.Count / 3;
-                xyz.AddRange([v.X, v.Y, v.Z]);
+                var v = mesh.Positions[(int)mesh.Indices[i + k]] * 1000f;
+                var key = ((long)Math.Round(v.X * 1e4), (long)Math.Round(v.Y * 1e4), (long)Math.Round(v.Z * 1e4));
+                if (!index.TryGetValue(key, out int at))
+                {
+                    index[key] = at = xyz.Count / 3;
+                    xyz.AddRange([v.X, v.Y, v.Z]);
+                }
+                t[k] = at;
             }
-            tris[i] = at;
+            // Un triángulo que al soldar queda con dos vértices iguales no tiene cara: fuera (la cara teselada de AP242 no lo filtra).
+            if (t[0] != t[1] && t[1] != t[2] && t[0] != t[2]) tris.AddRange([t[0], t[1], t[2]]);
         }
-        return ([.. xyz], tris);
+        return ([.. xyz], [.. tris]);
     }
 
     private static int Rgb(Vector4 c)
@@ -269,10 +275,17 @@ public static class StepExchange
         return r;
     }
 
-    private static bool IsRigid(double[] m)
+    /// <summary>Giro y traslación sin más: R·Rᵀ = I y det R = +1 (det 1 solo dejaría pasar una cizalla o un estirado que conserva el volumen).</summary>
+    internal static bool IsRigid(double[] m)
     {
+        for (int i = 0; i < 3; i++)
+            for (int j = 0; j < 3; j++)
+            {
+                double dot = m[4 * i] * m[4 * j] + m[4 * i + 1] * m[4 * j + 1] + m[4 * i + 2] * m[4 * j + 2];
+                if (Math.Abs(dot - (i == j ? 1 : 0)) > 1e-6) return false;
+            }
         double det = m[0] * (m[5] * m[10] - m[6] * m[9]) - m[1] * (m[4] * m[10] - m[6] * m[8]) + m[2] * (m[4] * m[9] - m[5] * m[8]);
-        return Math.Abs(det - 1) < 1e-6;
+        return det > 0;
     }
 
     // C: (x, y, z) del CAD → (x, z, −y) de la escena.
