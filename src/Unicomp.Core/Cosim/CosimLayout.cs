@@ -217,8 +217,11 @@ public readonly record struct PinState(uint Raw)
         return new PinState(raw);
     }
 
-    /// <summary>El pin al arrancar el chip: entrada sin pulls ni buffer (lo que el mundo supone hasta el primer PIN_STATE).</summary>
-    public static PinState Reset(int gpio) => Create(gpio, PinMode.Input, drive: 2);
+    /// <summary>
+    /// El pin al arrancar el chip (lo que el mundo supone hasta el primer PIN_STATE): entrada sin buffer, sin pulls salvo los de
+    /// los pines de arranque de la hoja del ESP32 (pull-up en G0, G5 y G15; pull-down en G2, G4 y G12), que fijan el modo de arranque.
+    /// </summary>
+    public static PinState Reset(int gpio) => Create(gpio, PinMode.Input, pullUp: gpio is 0 or 5 or 15, pullDown: gpio is 2 or 4 or 12, drive: 2);
 }
 
 /// <summary>Descriptor de PWM (<c>PWM</c> de M2W): periodo, alto y fase en ps, bits de resolución y banderas.</summary>

@@ -138,15 +138,48 @@ public sealed class LiveSimulation(ComponentCatalog catalog) : IDisposable
     public IMcuHost? Micros { get; set; }
 
     /// <summary>La velocidad de la cosimulación para la barra («×0,15», quién limita); null sin micros emulados.</summary>
-    public CosimSpeed? CosimSpeed
+    public CosimSpeed? CosimSpeed => _speed;
+
+    /// <summary>
+    /// Lo que el micro escribió por su UART0 desde el último rearmado (los últimos <see cref="CosimCoordinator.SerialKeep"/>
+    /// caracteres), tal como quedó al final del último tramo: se lee sin esperar al hilo de la simulación.
+    /// </summary>
+    public string Serial(string reference, int uart = 0) => _serial.GetValueOrDefault((reference, uart)) ?? "";
+
+    /// <summary>Cambia cada vez que llega texto nuevo por alguna UART (el monitor solo se repinta entonces).</summary>
+    public long SerialVersion => Interlocked.Read(ref _serialVersion);
+
+    /// <summary>
+    /// Manda texto a la UART del micro emulado (el monitor serie): entra al principio de la próxima corrida, a la velocidad de la
+    /// línea. No espera al hilo de la simulación. False si <paramref name="reference"/> no se está emulando.
+    /// </summary>
+    public bool SendSerial(string reference, string text, int uart = 0)
     {
-        get { lock (_gate) return _cosim?.Speed; }
+        ArgumentNullException.ThrowIfNull(text);
+        if (!_emulated.Contains(reference)) return false;
+        _toMicro.Enqueue((reference, uart, System.Text.Encoding.UTF8.GetBytes(text)));
+        return true;
     }
 
-    /// <summary>Lo que el micro escribió por su UART0 desde el último rearmado.</summary>
-    public string Serial(string reference, int uart = 0)
+    private volatile CosimSpeed? _speed;
+    private volatile IReadOnlyDictionary<(string, int), string> _serial = new Dictionary<(string, int), string>();
+    private volatile IReadOnlySet<string> _emulated = new HashSet<string>();
+    private long _serialVersion, _cosimSerialSeen = -1;
+    private readonly System.Collections.Concurrent.ConcurrentQueue<(string Reference, int Uart, byte[] Bytes)> _toMicro = new();
+
+    /// <summary>Tras cada tramo: la velocidad y el texto de las UART para leerlos sin el candado.</summary>
+    private void PublishMicros(CosimCoordinator cosim)
     {
-        lock (_gate) return _cosim?.Serial(reference, uart) ?? "";
+        _speed = cosim.Speed;
+        long version = cosim.SerialVersion;
+        if (version == _cosimSerialSeen) return;
+        _cosimSerialSeen = version;
+        var serial = new Dictionary<(string, int), string>();
+        foreach (var (engine, _, _) in cosim.Micros)
+            for (int u = 0; u < 3; u++)
+                if (cosim.Serial(engine.Reference, u) is { Length: > 0 } text) serial[(engine.Reference, u)] = text;
+        _serial = serial;
+        Interlocked.Increment(ref _serialVersion);
     }
 
     /// <summary>Cambia una magnitud de un dispositivo de bus emulado (la temperatura, la humedad o la presión del AHT20+BMP280).</summary>
@@ -275,6 +308,12 @@ public sealed class LiveSimulation(ComponentCatalog catalog) : IDisposable
     {
         _cosim?.Dispose();
         _cosim = null;
+        _speed = null;
+        _serial = new Dictionary<(string, int), string>();
+        _emulated = new HashSet<string>();
+        _toMicro.Clear();
+        _cosimSerialSeen = -1;
+        Interlocked.Increment(ref _serialVersion);
         _ports.Clear();
     }
 
@@ -360,8 +399,13 @@ public sealed class LiveSimulation(ComponentCatalog catalog) : IDisposable
             }
             if (_cosim is { } cosim)
             {
+                while (_toMicro.TryDequeue(out var send)) cosim.SendSerial(send.Reference, send.Uart, send.Bytes);
                 _world!.Stepper = StepOnce;
-                cosim.Advance(cosim.WorldNs + (ulong)steps * _world.StepNs);
+                // El paso que se dio antes de abrir los micros cuenta dentro del primer tramo pedido.
+                ulong ahead = Math.Min(_world.Ahead, (ulong)steps * _world.StepNs);
+                _world.Ahead -= ahead;
+                cosim.Advance(cosim.WorldNs + (ulong)steps * _world.StepNs - ahead);
+                PublishMicros(cosim);
             }
             else
                 for (int i = 0; i < steps && found is null; i++) StepOnce(Step);
@@ -522,6 +566,7 @@ public sealed class LiveSimulation(ComponentCatalog catalog) : IDisposable
             _sim = CircuitAnalysis.Simulation(_circuit, catalog, emulated);
             Rebuilds++;
             if (emulated.Count > 0) OpenMicros(_sim, emulated);
+            _emulated = emulated;
             _limited.Clear();
             _failures.Clear();
             _guard = new ShortGuard(_circuit, catalog, _sim);
@@ -544,6 +589,9 @@ public sealed class LiveSimulation(ComponentCatalog catalog) : IDisposable
     {
         _world = new CosimWorldAdapter((ulong)Math.Round(Step * 1e9));
         _cosim = new CosimCoordinator(_world);
+        // El ESP32 lee sus pines de arranque (G0, G2, G4, G5, G12, G15) con la alimentación ya puesta: un paso del MNA antes de abrirlo.
+        sim.Simulator.Step(_world.StepNs * 1e-9);
+        _world.NowNs = _world.Ahead = _world.StepNs;
         foreach (var c in _circuit.Components)
         {
             if (!emulated.Contains(c.Reference) || sim.Elements.GetValueOrDefault(c.Reference) is not McuPins) continue;
@@ -558,7 +606,10 @@ public sealed class LiveSimulation(ComponentCatalog catalog) : IDisposable
     {
         public Action<double> Stepper { get; set; } = _ => { };
 
-        public ulong NowNs { get; private set; }
+        public ulong NowNs { get; set; }
+
+        /// <summary>Lo que el mundo avanzó por su cuenta (el paso antes de abrir los micros) y aún no se descontó de un tramo.</summary>
+        public ulong Ahead { get; set; }
 
         public ulong StepNs => stepNs;
 
@@ -650,7 +701,11 @@ public sealed class LiveSimulation(ComponentCatalog catalog) : IDisposable
             if (due - have > 0.5 || due < have) { origin = have; clock.Restart(); due = have; }
             if (due - have < 0.005) { Thread.Sleep(5); continue; }
             long started = Stopwatch.GetTimestamp();
+            bool cosim = _cosim is not null;
             Advance(Math.Min(due - have, ChunkSeconds));
+            // Con micros el hilo va siempre por detrás y volvería a tomar el candado enseguida: la interfaz (estímulos, monitor) no
+            // entraría nunca. Un milisegundo entre tramos le deja paso.
+            if (cosim) Thread.Sleep(1);
             _slow = Stopwatch.GetElapsedTime(started).TotalMilliseconds > SlowMilliseconds;
         }
     }

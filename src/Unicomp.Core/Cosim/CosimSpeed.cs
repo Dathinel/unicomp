@@ -19,7 +19,7 @@ public sealed record CosimSpeed(double Ratio, string Text, bool Attention, strin
 public sealed class CosimSpeedMeter
 {
     private const int Capacity = 4096;
-    private static readonly CultureInfo Es = CultureInfo.GetCultureInfo("es-ES");
+    private static readonly CultureInfo Es = Unicomp.Core.Mechanics.SpanishNumbers.Culture;
     private readonly long _span;
     private readonly long[] _wall = new long[Capacity], _wallW = new long[Capacity];
     private readonly ulong[] _virtual = new ulong[Capacity];

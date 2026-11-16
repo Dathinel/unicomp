@@ -61,6 +61,8 @@ internal sealed partial class PreferencesView : UserControl
         BoardBox.SelectedIndex = _boards.ToList().IndexOf(s.DefaultBoard);
         Esp32ModuleBox.Text = s.Esp32ModuleFolder ?? "";
         UpdateModuleStatus();
+        ArduinoCliBox.Text = s.ArduinoCli ?? "";
+        UpdateCliStatus();
         UpdateAccent();
         _loading = false;
     }
@@ -87,6 +89,7 @@ internal sealed partial class PreferencesView : UserControl
         s.CheckForUpdates = UpdatesBox.IsChecked == true;
         s.DefaultBoard = BoardBox.SelectedIndex >= 0 ? _boards[BoardBox.SelectedIndex] : s.DefaultBoard;
         s.Esp32ModuleFolder = Esp32ModuleBox.Text;
+        s.ArduinoCli = ArduinoCliBox.Text;
         PreferencesDraft.Commit(s, live);
         ThemeResources.ApplyCurrent(live);
     }
@@ -129,6 +132,16 @@ internal sealed partial class PreferencesView : UserControl
         string folder = Esp32ModuleBox.Text;
         string? usable = !string.IsNullOrWhiteSpace(folder) && Path.IsPathFullyQualified(folder.Trim()) ? folder.Trim() : null;
         Esp32ModuleStatus.Text = PreferencesDraft.ModuleStatus(folder, McuModuleLocator.FindEsp32(usable));
+    }
+
+    private void OnArduinoCliChanged(object sender, TextChangedEventArgs e) => UpdateCliStatus();
+
+    private void UpdateCliStatus()
+    {
+        string path = ArduinoCliBox.Text.Trim();
+        string? usable = path.Length > 0 && Path.IsPathFullyQualified(path) ? path : null;
+        string? found = usable is null ? ArduinoCli.Find() : ArduinoCli.Find(usable, programFiles: "", localAppData: "", path: "");
+        ArduinoCliStatus.Text = PreferencesDraft.CliStatus(path, found);
     }
 
     private void Preview()

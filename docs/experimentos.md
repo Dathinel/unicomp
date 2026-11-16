@@ -493,3 +493,27 @@ Rama `micros/f1-c`. `libqemu-xtensa.dll` del fork de lcgamboa (`885a6e7`) con lo
 | Corte anticipado | `conmuta.ino` (G2 tan rápido como puede): 8070 cortes en 1,5 s y 132 millones de `PIN_STATE` sin un sello fuera de orden |
 | Wi-Fi | `wifi_ap.ino` con `forward` 13333→3333: el cliente TCP recibe el saludo y el eco |
 | Cierre | `shutdown` → sale con 0 en 8–32 ms; matar el proceso lo ve el `WaitForMultipleObjects` de la barrera en el acto |
+
+## 17. F1 de punta a punta (16-nov): el firmware real de la estación contra el MNA, a ×0,12–0,2
+
+Rama `micros/f1`, módulo con los parches 0001–0003, `estacion_meteo.ino` (núcleo esp32 3.3.12, `esp32:esp32:nodemcu-32s`) y la estación armada por `guias\estacion-meteorologica.json`. **El equipo no estaba en reposo** (otros procesos y, en la autoprueba, la propia ventana). Paso del MNA de 100 µs, cuantos de 1 ms.
+
+**Exactitud** (`EstacionFirmwareTests`, App, con QEMU):
+
+| Caso | MNA | `prueba_firmware.py` con las tensiones del MNA | Firmware |
+|---|---|---|---|
+| NTC a 10 °C | G32 205,5 mV, G35 1650,0 mV | 10,071 °C | 10,09 °C, vT 206 mV, 3V3 3300 mV |
+| NTC a 25 °C | G32 730,2 mV | 25,057 °C | 25,05 °C, vT 730 mV |
+| NTC a 60 °C | G32 1965,4 mV | 60,073 °C | 60,06 °C, vT 1965 mV |
+| Viento 20 km/h | 13,78 Hz | — | 20,0 km/h |
+| Viento 150 km/h | 103,35 Hz | — | 150,0 km/h |
+| AHT20 + BMP280 | 31,5 °C, 72,5 %, 905,4 hPa | — | 31,50 °C, 72,50 %, 905,40 hPa |
+
+**Velocidad y tiempos:**
+
+- Pruebas (Debug, JIT): cada una arranca el micro y simula de 4 a 8 s en 31–43 s de reloj (≈ 0,17×; el primer segundo, con el arranque y el escaneo I²C, va a ≈ 0,05–0,08×).
+- Autoprueba (AOT): 10 s simulados en 62,5 s (×0,16) avanzando de forma síncrona; con el hilo de la simulación en tiempo real la barra marca ×0,12. Toda la autoprueba pasa de ~100 a 158 s; el límite de `app.ps1` sube de 120 a 300 s.
+- **F1.7, del clic a la estación corriendo** (hasta su primera salida serie, que el ROM da a ≈ 0,3 s simulados): **9,4 s** con la imagen ya compilada (caché propia, o la compilación del Arduino IDE para ese sketch, que se reutiliza si es más nueva que sus fuentes); casi todo es arrancar la emulación a ×0,05. Si `arduino-cli` tiene que compilar, se suman **16,6 s** con su caché de compilación caliente (3,8 s de arranque del propio `arduino-cli`, 6,4 s de enlazado) y **≈ 90 s** en frío: la meta de < 15 s se cumple solo cuando el sketch ya estaba compilado.
+- Wi-Fi (parche 0003): el saludo WPA2 y la primera trama por `127.0.0.1:<puerto>` a los ≈ 4,7 s simulados.
+
+**Fallos que solo se vieron al unir** (cada uno con su prueba): el módulo se cerraba al primer milisegundo por un sello 2 ns antes de su `T_m0`; el registro de arranque salía `0x3f` (MNA sin resolver en t = 0); y en el exe AOT el hilo de la simulación moría al publicar la velocidad del primer micro (`CultureInfo.GetCultureInfo("es-ES")` lanza en globalización invariante) y la interfaz quedaba esperando su candado para siempre. Además, con el hilo siempre por detrás, volvía a tomar el candado enseguida y la interfaz no entraba: ahora suelta 1 ms entre tramos.

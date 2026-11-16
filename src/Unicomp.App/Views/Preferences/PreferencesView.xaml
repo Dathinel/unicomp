@@ -58,6 +58,8 @@
             <StackPanel Spacing="12" Padding="12">
                 <TextBox x:Name="Esp32ModuleBox" Header="Módulo del ESP32 (carpeta con unicomp-mcu-esp32.exe)" PlaceholderText="Vacía: se busca en UNICOMP_ENTORNO y en el .entorno del programa" TextChanged="OnModuleFolderChanged" />
                 <TextBlock x:Name="Esp32ModuleStatus" Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" IsTextSelectionEnabled="True" />
+                <TextBox x:Name="ArduinoCliBox" Header="arduino-cli (el exe o su carpeta)" PlaceholderText="Vacío: el del Arduino IDE instalado o el del PATH" TextChanged="OnArduinoCliChanged" />
+                <TextBlock x:Name="ArduinoCliStatus" Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" IsTextSelectionEnabled="True" />
                 <TextBlock Text="El firmware de cada ESP32 corre en el emulador QEMU (GPL-2.0), en un proceso aparte por micro. Si ese proceso se cierra, el micro queda en rojo en el montaje y el resto del circuito sigue." Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" />
             </StackPanel>
         </TabViewItem>

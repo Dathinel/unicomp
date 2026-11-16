@@ -28,7 +28,7 @@ public static class CosimQuanta
         if (slackMicros >= 50) return new(50_000, false);
         if (slackMicros >= 20) return new(20_000, false);
         if (freeCore) return new(slackMicros >= 10 ? 10_000u : slackMicros >= 5 ? 5_000u : 2_000u, true);
-        return new(20_000, false, string.Create(System.Globalization.CultureInfo.GetCultureInfo("es-ES"),
+        return new(20_000, false, string.Create(Unicomp.Core.Mechanics.SpanishNumbers.Culture,
             $"{device} necesita reaccionar en {slackMicros:0.#} µs; este equipo no tiene un núcleo libre para la espera activa y la conversación puede fallar"));
     }
 }

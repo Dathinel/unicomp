@@ -1,0 +1,111 @@
+using System.Diagnostics;
+using Rodaje.App.Services;
+using Unicomp.App.Services;
+using Unicomp.App.Services.Micros;
+
+namespace Unicomp.App.Shell;
+
+/// <summary>
+/// Los micros emulados en la ventana (F1.6–F1.7): elegir el programa de un ESP32, compilarlo con arduino-cli desde un botón (o al
+/// pulsar Simular si su sketch cambió), cargarlo en su módulo y simular; el monitor serie es la pestaña Micro del banco.
+/// </summary>
+internal sealed partial class MainWindow
+{
+    // Vive lo que la ventana: su Job Object se cierra con el proceso y Windows mata entonces los emuladores que queden.
+    private ModuleMcuHost? _micros;
+    private MicroBench? _microBench;
+
+    /// <summary>Del clic a la primera salida serie del micro en la última «Compilar y cargar» (F1.7: menos de 15 s la primera vez).</summary>
+    private TimeSpan? _lastClickToRunning;
+
+    private void EnsureMicros(Unicomp.Core.Editor.EditorSession session)
+    {
+        // La carpeta del módulo y la de arduino-cli se leen de Preferencias en cada uso.
+        _micros ??= new ModuleMcuHost(() => McuModuleLocator.FindEsp32(_settings.Current.Esp32ModuleFolder));
+        _microBench ??= new MicroBench(_micros, () => _settings.Current.ArduinoCli, Path.Combine(AppDataPaths.Root, "micros"));
+        session.Live.Micros ??= _micros;
+        Bench.AttachMicros(_microBench);
+    }
+
+    /// <summary>Simular con micros cuyo programa no está cargado (o cambió desde entonces): primero se compila.</summary>
+    private bool StartNeedsCompile(Unicomp.Core.Editor.EditorSession session) =>
+        !session.Live.Running && _microBench is { Busy: false } bench && bench.Stale(session.Views.Circuit, session.Views.Catalog).Count > 0;
+
+    /// <summary>«Programa…»: el sketch (.ino) del micro de la pestaña Micro, guardado en el montaje; después compila y simula.</summary>
+    private async Task ChooseProgramAsync()
+    {
+        if (Session is not { } session) return;
+        EnsureMicros(session);
+        OpenInstrument("micro", null);
+        if (Bench.MicroTarget is not { } target)
+        {
+            Hint("El montaje no tiene ningún ESP32: pon uno (NodeMCU-32S o DevKit) para darle programa.");
+            return;
+        }
+
+        string? current = session.Views.Circuit.Component(target).Firmware;
+        string? folder = current is not null ? Path.GetDirectoryName(ArduinoCli.SketchFolder(current)) : _settings.Current.LastExportFolder;
+        if (FileDialogs.Open(_hwnd, $"Programa de {target} (sketch de Arduino)", ".ino", folder) is not { } ino) return;
+        session.SetFirmware(target, ArduinoCli.SketchFolder(ino));
+        await CompileAndRunAsync(target);
+    }
+
+    /// <summary>
+    /// «Compilar y cargar» (o Simular con programas sin cargar): compila lo que haga falta (con caché), carga cada imagen en su micro,
+    /// rearma y simula, y mide del clic a la primera salida serie. <paramref name="only"/> null: todos los que hacen falta.
+    /// </summary>
+    private async Task<bool> CompileAndRunAsync(string? only, Action<string>? log = null)
+    {
+        if (Session is not { } session) return false;
+        EnsureMicros(session);
+        var bench = _microBench!;
+        if (bench.Busy) return false;
+        var clock = Stopwatch.StartNew();
+        var circuit = session.Views.Circuit;
+        var catalog = session.Views.Catalog;
+        var micros = only is null ? bench.Stale(circuit, catalog) : [.. MicroBench.Esp32s(circuit, catalog).Where(m => m.Reference == only)];
+        if (micros.Count == 0)
+        {
+            Hint("El montaje no tiene ningún ESP32 con programa.");
+            return false;
+        }
+
+        if (micros.FirstOrDefault(m => m.Firmware is null) is { } bare)
+        {
+            OpenInstrument("micro", $"{bare.Reference} no tiene programa: «Programa…» en la pestaña Micro del banco para elegir su sketch (.ino).");
+            return false;
+        }
+
+        log?.Invoke("pausa");
+        session.Live.Pause();
+        OpenInstrument("micro", null);
+        log?.Invoke("compilando");
+        foreach (var micro in micros)
+        {
+            Refresh($"Compilando {Path.GetFileName(ArduinoCli.SketchFolder(micro.Firmware!))} para {micro.Reference} con arduino-cli…");
+            var build = await bench.BuildAndLoadAsync(micro, catalog.Get(micro.DefinitionId));
+            if (!build.Ok)
+            {
+                Notify(NotificationSeverity.Error, $"El programa de {micro.Reference} no compiló", build.Message);
+                Refresh(build.Message);
+                return false;
+            }
+        }
+
+        log?.Invoke($"cargado: {bench.Status}");
+        session.Live.Reset();
+        session.Live.Run();
+        Refresh(bench.Status);
+        log?.Invoke("simulando");
+        string first = micros[0].Reference;
+        while (clock.Elapsed < TimeSpan.FromSeconds(60) && session.Live.Running && session.Live.Serial(first).Length == 0 && session.Live.Snapshot?.Warnings.Any(w => w.Code is "MICRO_SIN_ABRIR" or "MICRO_CERRADO") != true)
+        {
+            await Task.Delay(50);
+            log?.Invoke($"t = {session.Live.Snapshot?.Time ?? 0:0.000} s, {session.Live.Serial(first).Length} caracteres");
+        }
+        bool running = session.Live.Serial(first).Length > 0;
+        if (running) _lastClickToRunning = clock.Elapsed;
+        Refresh(running ? $"{bench.Status} {first} corriendo a los {clock.Elapsed.TotalSeconds:0.0} s del clic." : $"{bench.Status} {first} no arrancó: mira sus avisos.");
+        return running;
+    }
+}

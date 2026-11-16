@@ -48,6 +48,12 @@ public static class PreferencesDraft
             : missing is null ? $"Se usa el módulo de {found}." : $"{missing}; se usa el de {found}.";
     }
 
+    /// <summary>Lo que dice Preferencias › Micros y física bajo arduino-cli: cuál se usa, o que falta.</summary>
+    public static string CliStatus(string? chosen, string? found) =>
+        found is null
+            ? $"{(string.IsNullOrWhiteSpace(chosen) ? "No se encuentra arduino-cli" : "Ahí no está arduino-cli.exe")}: instala el Arduino IDE 2 (lo trae dentro) o indica dónde está. Sin él no se compila el firmware."
+            : $"Se compila con {found}.";
+
     public static void Commit(AppSettings draft, AppSettings target)
     {
         ArgumentNullException.ThrowIfNull(draft);
@@ -68,6 +74,7 @@ public static class PreferencesDraft
         target.SimulationSpeed = draft.SimulationSpeed;
         target.Sound = draft.Sound;
         target.Esp32ModuleFolder = draft.Esp32ModuleFolder;
+        target.ArduinoCli = draft.ArduinoCli;
         target.AutosaveMinutes = draft.AutosaveMinutes;
         target.CheckForUpdates = draft.CheckForUpdates;
         target.DefaultBoard = draft.DefaultBoard;

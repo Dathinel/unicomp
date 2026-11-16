@@ -329,13 +329,9 @@ internal sealed partial class MainWindow : Window, IShellHost, IDisposable
             session.Live.Step = Math.Max(1e-6, _settings.Current.SimulationStepMicros * 1e-6);
             session.Live.Speed = _settings.Current.SimulationSpeed;
             // Los micros con firmware corren en su módulo; la carpeta de Preferencias se lee al abrir cada uno.
-            _micros ??= new ModuleMcuHost(() => McuModuleLocator.FindEsp32(_settings.Current.Esp32ModuleFolder));
-            session.Live.Micros ??= _micros;
+            EnsureMicros(session);
         }
     }
-
-    // Vive lo que la ventana: su Job Object se cierra con el proceso y Windows mata entonces los emuladores que queden.
-    private ModuleMcuHost? _micros;
 
     /// <summary>La barra de estado (diseno.md §3.7): «● Simulando 1,24 s ×1» en acento (en aviso si un tramo pasa de 16 ms), «■ En pausa» con el tiempo guardado; además dispara el aviso del LED quemado y el pitido del zumbador.</summary>
     private void UpdateSimulationText()

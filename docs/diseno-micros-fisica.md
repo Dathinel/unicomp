@@ -1524,3 +1524,46 @@ Rama `micros/f1-c`. Cifras en `experimentos.md` §16 y evidencia en `docs/eviden
 - **Coste sin paradas** del módulo frente al anfitrión de F0 (del −4 al −20 %, causa no aislada) y todas las cifras con el equipo en reposo.
 - **Parche 0003** (WPA2 o clave ignorada en el softAP, F1.6): la estación usa clave y su 3333 aún no responde; con `wifi_ap.ino` (AP abierto) el reenvío funciona.
 - **El `.paquete`** del módulo y su carpeta de instalación (sesión de Rodaje). Hasta entonces Unicomp lo busca en `.entorno\qemu-esp32\modulo\` o en la ruta de Preferencias (§2.4.6).
+
+## Resultado de F1 (unión de los dos lados, 16-nov-2026)
+
+Rama `micros/f1` (une `micros/f1-cs` y `micros/f1-c`). El firmware real de la estación (`estacion_meteo.ino`, compilado con el `arduino-cli` del Arduino IDE) corre en QEMU dentro de `unicomp-mcu-esp32` y en paso cerrado con el MNA de la estación armada por su guía. Cifras en `experimentos.md` §17.
+
+**Criterios de la tabla de F1:**
+
+| # | Cumplido con | Resultado |
+|---|---|---|
+| F1.3 | `EstacionFirmwareTests.F1_3_…` (App, con QEMU) | 10, 25 y 60 °C: el firmware imprime 10,09 / 25,05 / 60,06 °C y `prueba_firmware.py` (sus `rNtcDe` y `tempDeR` en float32) con las tensiones del MNA da 10,071 / 25,057 / 60,073 °C: a menos de 0,03 °C. `vT` cae a ±1 mV de GPIO32 y el 3V3 por G35 da 3300 mV |
+| F1.4 | `F1_4_…` | `# I2C: 0x38 0x77`, `BMP280 en 0x77, chip-ID 0x58`, `AHT20 en 0x38`; T, HR y P siguen a `SetQuantity` (31,5 °C, 72,5 %, 905,4 hPa) |
+| F1.5 | `F1_5_…` | 20,0 y 150,0 km/h (13,78 y 103,35 Hz), con la ISR real (`dt_previo/3`) y los flancos con sello del comparador |
+| F1.6 | `F1_6_…` y la pestaña Micro del banco | «cal?» por el monitor contesta; por `127.0.0.1:<puerto>` llegan la cabecera y las tramas del 3333 con la clave del softAP (parche 0003) |
+| F1.7 | Botón «Compilar y cargar» (Ctrl+R) y Simular | 9,4 s del clic a la primera salida serie con la imagen ya compilada (también la del Arduino IDE); +16,6 s si `arduino-cli` compila con su caché caliente, ≈ 90 s en frío (§17) |
+| F1.8 | Línea `micro:` de la autoprueba | La estación por su guía, compilada por la misma acción del botón, 10 s simulados y el serie comparado con el MNA, el monitor y el 3333 |
+
+**Lo que hizo falta para unir los dos lados** (cada uno con su prueba):
+
+1. **Sello mínimo de W2M.** El micro para hasta 3 ns después de `T_w` y el módulo rechaza (y se cierra) con un sello por debajo de su `T_m0`; el coordinador daba a un flanco de principio de corrida el instante del mundo, que podía quedar 0–3 ns antes. Ahora cada entrada lleva `máx(sello, reachedNs)`: es la diferencia 1 del lado C, que el lado C# no aplicaba.
+2. **Pines de arranque.** El primer `PIN_LEVEL` (t = 0) se leía del MNA sin resolver (todo a 0 V y VDD = 0, así que «alto»): el registro de arranque salía `0x3f`. Ahora `PinState.Reset` lleva los pulls de la hoja en G0, G5 y G15 (arriba) y G2, G4 y G12 (abajo), y el mundo da un paso del MNA antes de abrir los micros (descontado del primer tramo): sale `boot:0x13`, como la placa.
+3. **EN en la corrida 1** (`EN_LEVEL` con t = 0), como pide la diferencia 6; el micro falso reinicia solo en el flanco de subida, como el módulo.
+4. **RX0 sin conectar** lo lleva el puente USB de la placa en reposo alto: ni aviso de «al aire» ni flancos.
+5. **El exe AOT** corre en globalización invariante: los textos de la cosimulación pedían la cultura «es-ES», que ahí lanza, y el hilo de la simulación moría al publicar la velocidad. Van con `SpanishNumbers.Culture` y una prueba impide volver a pedir culturas. El hilo suelta además 1 ms entre tramos cuando hay micros (va siempre por detrás y la interfaz no llegaba a tomar el candado).
+6. **Rearmar** abre otro proceso con la misma imagen: espera a que el anterior la suelte.
+
+**Nuevo:**
+
+- **Parche 0003** (`native\qemu-esp32\parches\0003-unicomp-wpa2-softap.patch`): la estación del PC hace el lado del suplicante del saludo WPA2-PSK de 4 vías (PMK por PBKDF2-SHA1, PTK por PRF-384, MIC con HMAC-SHA1, con la cripto de QEMU) con la clave de la propiedad `esp32_wifi.softap-password`; como el cifrado por hardware del MAC no está emulado, las tramas van en claro con su cabecera CCMP (la que el invitado deja para el hardware se quita al salir y se pone al entrar). Sin clave el AP abierto sigue igual. El módulo la recibe en `network.softApPassword` y la App la saca del sketch (`WiFi.softAP("red", "clave")`, con literal, constante o `#define`).
+- **Monitor serie** (pestaña Micro del banco, Ctrl+Mayús+M): el texto de la UART se publica tras cada tramo y se lee sin el candado de la simulación; lo escrito entra por `LiveSimulation.SendSerial` al principio de la corrida siguiente, a la velocidad de la línea (la de lo último que el micro escribió por esa UART). Se guardan los últimos 48 K caracteres y se enseñan 16 K. La pestaña dice el puerto: «TCP 127.0.0.1:N → 3333 del micro».
+- **Compilar** (`ArduinoCli`, `MicroBench`): `arduino-cli compile --fqbn … --format json` sin `--output-dir` (con él el núcleo 3.x escribe `build\` dentro de la carpeta del sketch), la imagen unida se lee de la carpeta de compilación que da el JSON (la misma del Arduino IDE para ese sketch: lo compilado allí cuenta) y se guarda en una caché por la huella del sketch (placa, nombres y contenido de sus fuentes). El programa de cada micro es `ComponentInstance.Firmware` (la carpeta del sketch, se guarda en el montaje y se deshace); Simular compila antes de arrancar si el sketch cambió. Preferencias › Micros y física tiene la ruta de `arduino-cli`.
+
+**Decisiones propias:**
+
+- La clave del softAP sale del texto del sketch; si se arma en tiempo de ejecución no se encuentra y el 3333 de un AP con clave no responde (shortcut anotado en `ArduinoCli.SoftApPassword`). La alternativa del §2.5, que la fije el montaje, queda para cuando el montaje tenga «red del aula».
+- Un micro cargado desde un sketch solo se emula mientras su componente siga teniendo ese programa: otro montaje con un M1 sin programa no hereda la imagen.
+- La imagen de cada micro es una copia propia por carga (el módulo guarda la NVS en ella); las de otras sesiones de más de un día se borran.
+
+**Pendiente:**
+
+- F1.7 «< 15 s la primera vez»: se cumple si el sketch ya estaba compilado (en Unicomp o en el Arduino IDE); si `arduino-cli` tiene que compilar, solo él tarda 16,6 s con caché caliente y ≈ 90 s en frío en este equipo. Bajarlo pide tener `arduino-cli daemon` vivo (se ahorra su arranque de 3,8 s) o compilar en segundo plano al abrir el montaje: tarea aparte.
+- Velocidad en la App: ×0,12–0,16 con la estación (×0,2 en las pruebas); el primer segundo va a ×0,05.
+- Lo de interfaz del §2.4.5 (barra de «primera vez», tarjeta del micro en el inspector, «Cerrarlo» con `ModuleMcuHost.Micro(ref).Kill`, el micro en gris), el trazador serie y el resto del §3.5 (velocidad, fin de línea, marcas de tiempo, guardar, hexadecimal, socket TCP del UART).
+- Los pendientes del lado C (tabla medida del ADC, RTC_IO, IO_MUX, `NOTICE` 3, coste sin paradas) y el `.paquete` del módulo (sesión de Rodaje).

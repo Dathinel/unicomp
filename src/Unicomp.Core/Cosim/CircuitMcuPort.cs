@@ -13,7 +13,7 @@ namespace Unicomp.Core.Cosim;
 /// </summary>
 public sealed class CircuitMcuPort : IMcuPort
 {
-    private static readonly CultureInfo Es = CultureInfo.GetCultureInfo("es-ES");
+    private static readonly CultureInfo Es = Unicomp.Core.Mechanics.SpanishNumbers.Culture;
     private const double VihRatio = 0.75, VilRatio = 0.25;
     /// <summary>Detector de caída del IDF por omisión (nivel 0). (Verificar con el núcleo 3.3.12.)</summary>
     public const double BrownoutVolts = 2.43;
@@ -81,6 +81,9 @@ public sealed class CircuitMcuPort : IMcuPort
 
     private double Vdd => _sim.Voltage(_vdd) - _sim.Voltage(_gnd);
 
+    /// <summary>RX0 (G3) sin nada del montaje lo lleva el puente USB de la placa, en reposo alto: no está al aire.</summary>
+    private bool UsbRx(int gpio) => gpio == 3 && _floating[3];
+
     private double PinVolts(int gpio) => _sim.Voltage(_pins.Nodes[3 + _index[gpio]]) - _sim.Voltage(_gnd);
 
     private void Prime()
@@ -92,7 +95,7 @@ public sealed class CircuitMcuPort : IMcuPort
         {
             if (_index[g] < 0) continue;
             double v = PinVolts(g);
-            (_prev[g], _level[g]) = (v, v >= 0.5 * vdd);
+            (_prev[g], _level[g]) = (v, v >= 0.5 * vdd || UsbRx(g));
             _sent[g] = _level[g];
         }
         double en = _sim.Voltage(_en) - _sim.Voltage(_gnd);
@@ -117,7 +120,7 @@ public sealed class CircuitMcuPort : IMcuPort
         // En salida el micro lee su propio nivel; el mundo solo dice algo si el pin real no lo sigue.
         if (state.Mode is PinMode.GpioOutput or PinMode.PeripheralOutput) _sent[g] = state.Level;
         if (state.InputEnabled && !before.InputEnabled) _pendingEnable[g] = worldNs;
-        if (state.InputEnabled && _floating[g] && !state.PullUp && !state.PullDown && state.Mode == PinMode.Input)
+        if (state.InputEnabled && _floating[g] && !UsbRx(g) && !state.PullUp && !state.PullDown && state.Mode == PinMode.Input)
             Warn($"G{g} de {_reference} está al aire: lee 0");
     }
 
@@ -147,7 +150,7 @@ public sealed class CircuitMcuPort : IMcuPort
         for (int g = 0; g < CosimLayout.Gpios; g++)
         {
             int i = _index[g];
-            if (i < 0) continue;
+            if (i < 0 || UsbRx(g)) continue;
             Edge(g, _pins.Nodes[3 + i], PinVolts(g), vdd, fromNs, toNs, _pins.State(i).InputEnabled, into);
         }
         // EN: su nivel lógico, y la caída de tensión lo baja como el detector del IDF.

@@ -26,7 +26,7 @@ public sealed class I2cBus
     public const int DefaultSda = 21, DefaultScl = 22;
 
     private const double PicofaradsPerDevice = 10, PicofaradsPerMeter = 50;
-    private static readonly CultureInfo Es = CultureInfo.GetCultureInfo("es-ES");
+    private static readonly CultureInfo Es = Unicomp.Core.Mechanics.SpanishNumbers.Culture;
 
     private readonly Simulator _sim;
     private readonly CircuitNodes _nodes;

@@ -412,10 +412,14 @@ public sealed class FakeMicro : IMcuProcess, IDisposable
                 }
                 break;
             case RecordKind.EnLevel:
-                if (input.A == 1) Restart();
+                // Como el módulo: reinicia en el flanco de subida; el primero (t = 0) solo dice el nivel de partida.
+                if (input.A == 1 && _en == 0) Restart();
+                _en = (int)input.A;
                 break;
         }
     }
+
+    private int _en = -1;
 
     private void Restart()
     {

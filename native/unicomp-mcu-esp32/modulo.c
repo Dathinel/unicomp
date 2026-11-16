@@ -718,7 +718,7 @@ static DWORD WINAPI control_thread(void *p) {
 
 // ---------------------------------------------------------------- open
 typedef struct { char region[160], ev_m[160], ev_w[160], flash[MAX_PATH * 3]; int64_t region_bytes, major, minor, shift; uint8_t mac[6];
-                 char netargs[2048]; } open_params;
+                 char netargs[2048]; char wifi_password[160]; } open_params;
 
 static const jnode *field(const jnode *o, const char *k, jtype t, char *why, size_t wn) {
     const jnode *v = json_get(o, k);
@@ -786,6 +786,20 @@ static int parse_open(const jnode *p, open_params *o, char *why, size_t wn) {
     int internet = !strcmp(v->str, "internet");
     if (!internet && strcmp(v->str, "isolated") && strcmp(v->str, "forward")) { snprintf(why, wn, "«network.mode» debe ser isolated, forward o internet."); return 0; }
     size_t k = (size_t)snprintf(o->netargs, sizeof o->netargs, "user,model=esp32_wifi,net=192.168.4.0/24%s", internet ? "" : ",restrict=on");
+    // La clave WPA2 del softAP del firmware (parche 0003): con ella la estación del PC hace el saludo de 4 vías.
+    const jnode *pw = json_get(net, "softApPassword");
+    if (pw) {
+        if (pw->type != J_STRING || pw->len < 8 || pw->len > 63 || strlen(pw->str) != pw->len) {
+            snprintf(why, wn, "«network.softApPassword» debe tener de 8 a 63 caracteres."); return 0;
+        }
+        size_t k2 = 0;
+        for (const char *c = pw->str; *c; c++) {
+            if ((unsigned char)*c < 0x20 || (unsigned char)*c > 0x7e) { snprintf(why, wn, "«network.softApPassword» solo admite ASCII imprimible."); return 0; }
+            if (*c == ',') o->wifi_password[k2++] = ',';   // la coma se dobla en las opciones de QEMU
+            o->wifi_password[k2++] = *c;
+        }
+        o->wifi_password[k2] = 0;
+    }
     const jnode *fw = json_get(net, "forwards");
     if (fw && fw->type != J_ARRAY) { snprintf(why, wn, "«network.forwards» debe ser una lista."); return 0; }
     int nf = 0;
@@ -925,6 +939,7 @@ static void do_open(const jnode *m, const char *dir) {
     ARG("-icount"); ARG("shift=%lld,sleep=off", (long long)o.shift);
     ARG("-seed"); ARG("%llu", (unsigned long long)seed);
     ARG("-nic"); ARG("%s", o.netargs);
+    if (o.wifi_password[0]) { ARG("-global"); ARG("driver=esp32_wifi,property=softap-password,value=%s", o.wifi_password); }
 #undef ARG
     open_id = id;
     pinmap[0] = 40;

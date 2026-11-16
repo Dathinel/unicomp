@@ -122,6 +122,9 @@ public sealed class AppSettings
     /// <summary>Carpeta del módulo del ESP32 (<c>unicomp-mcu-esp32.exe</c>); nula, se busca en <c>UNICOMP_ENTORNO</c> y en el <c>.entorno</c> del árbol.</summary>
     public string? Esp32ModuleFolder { get; set; }
 
+    /// <summary><c>arduino-cli.exe</c> (o su carpeta) para compilar el firmware; nulo, el del Arduino IDE instalado o el del PATH.</summary>
+    public string? ArduinoCli { get; set; }
+
     public int AutosaveMinutes { get; set; } = 2;
     public bool CheckForUpdates { get; set; } = true;
     public DateTimeOffset? LastUpdateCheck { get; set; }
@@ -182,6 +185,7 @@ public sealed class AppSettings
         SimulationStepMicros = Math.Clamp(SimulationStepMicros, 1, 10000);
         SimulationSpeed = Clamp(SimulationSpeed, 0, 100, 1);
         Esp32ModuleFolder = Folder(Esp32ModuleFolder);
+        ArduinoCli = Folder(ArduinoCli);
         AutosaveMinutes = Math.Clamp(AutosaveMinutes, 1, 30);
         DismissedUpdateVersion = Clean(DismissedUpdateVersion);
         HintsShown = CleanList(HintsShown, int.MaxValue);

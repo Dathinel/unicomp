@@ -2,6 +2,7 @@
 <!--
     Banco (fila inferior, bajo el montaje): un instrumento por pestaña y lo que mide a la vista en la propia pestaña
     («Multímetro · 3,284 V»). Multímetro: selector de seis funciones, pantalla y anotar. Osciloscopio y Generador: sus vistas.
+    Micro (F1.6–F1.7): el programa del ESP32 emulado, «Compilar y cargar», el monitor serie y el puerto TCP del 3333.
 -->
 <UserControl
     x:Class="Unicomp.App.Views.Bench.BenchView"
@@ -20,6 +21,7 @@
                     <RadioButton x:Name="MeterTab" Content="Multímetro" Tag="multimetro" Style="{StaticResource PanelTabStyle}" Checked="OnTabChecked" AutomationProperties.Name="Multímetro" />
                     <RadioButton x:Name="ScopeTab" Content="Osciloscopio" Tag="osciloscopio" Style="{StaticResource PanelTabStyle}" Checked="OnTabChecked" AutomationProperties.Name="Osciloscopio" />
                     <RadioButton x:Name="GeneratorTab" Content="Generador" Tag="generador" Style="{StaticResource PanelTabStyle}" Checked="OnTabChecked" AutomationProperties.Name="Generador de señales" />
+                    <RadioButton x:Name="MicroTab" Content="Micro" Tag="micro" Style="{StaticResource PanelTabStyle}" Checked="OnTabChecked" AutomationProperties.Name="Micro y monitor serie" />
                     <RadioButton Content="Materiales" Tag="materiales" Style="{StaticResource PanelTabStyle}" Checked="OnTabChecked" />
                 </StackPanel>
                 <Button Style="{StaticResource ToolButtonStyle}" HorizontalAlignment="Right" Margin="0,0,4,0" Content="{StaticResource CloseIcon}" Tag="view.bench" Click="OnActionClick"
@@ -75,6 +77,34 @@
                 </Grid>
                 <local:OscilloscopeView x:Name="OscilloscopePage" Visibility="Collapsed" />
                 <local:GeneratorView x:Name="GeneratorPage" Visibility="Collapsed" />
+                <Grid x:Name="MicroPage" RowSpacing="6" Visibility="Collapsed">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <ComboBox x:Name="MicroBox" MinWidth="90" SelectionChanged="OnMicroChanged" AutomationProperties.Name="Micro" VerticalAlignment="Center" />
+                        <TextBlock x:Name="ProgramText" Style="{StaticResource BodyTextStyle}" VerticalAlignment="Center" />
+                        <Button Content="Programa…" Tag="sim.program" Click="OnActionClick" ToolTipService.ToolTip="Elegir el sketch (.ino) que corre este micro" />
+                        <Button x:Name="CompileButton" Content="Compilar y cargar" Tag="sim.compile" Click="OnActionClick" Style="{StaticResource AccentButtonStyle}"
+                                ToolTipService.ToolTip="Compila el sketch con arduino-cli, lo carga en el micro emulado y simula" />
+                        <TextBlock x:Name="TcpText" Style="{StaticResource CaptionTextStyle}" VerticalAlignment="Center" IsTextSelectionEnabled="True" />
+                    </StackPanel>
+                    <Border Grid.Row="1" Background="{StaticResource CanvasBrush}" BorderBrush="{StaticResource StrokeBrush}" BorderThickness="1" CornerRadius="{StaticResource UnicompCornerRadius}">
+                        <ScrollViewer x:Name="SerialScroll" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto" Padding="8,4">
+                            <TextBlock x:Name="SerialBox" FontFamily="{StaticResource MonoFontFamily}" IsTextSelectionEnabled="True" TextWrapping="NoWrap" AutomationProperties.Name="Monitor serie" />
+                        </ScrollViewer>
+                    </Border>
+                    <Grid Grid.Row="2" ColumnSpacing="8">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBox x:Name="SendBox" PlaceholderText="Orden para el micro (Intro la manda con salto de línea): cal?, p0=1013.25…" KeyDown="OnSendKeyDown" AutomationProperties.Name="Enviar al micro" />
+                        <Button Grid.Column="1" Content="Enviar" Click="OnSendClick" />
+                    </Grid>
+                </Grid>
                 <Grid x:Name="BomPage" RowSpacing="8" Visibility="Collapsed">
                     <Grid.RowDefinitions>
                         <RowDefinition Height="*" />

@@ -137,6 +137,9 @@ public static class ShortcutCatalog
         A("sim.scope", "Osciloscopio"),
         A("sim.generator", "Generador de señales"),
         A("sim.loadSignal", "Cargar señal de archivo…"),
+        A("sim.program", "Programa del micro…"),
+        A("sim.compile", "Compilar y cargar el programa del micro", "Ctrl+R"),
+        A("sim.serial", "Monitor serie", "Ctrl+Mayús+M"),
 
         // Boceto (diseno-cad.md §8.2, teclas de Fusion): solo valen en el boceto y ahí mandan sobre las globales de la misma tecla (R, L…).
         A("sketch.new", "Boceto nuevo", "S"),

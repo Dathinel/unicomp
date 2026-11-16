@@ -26,6 +26,9 @@ public sealed record McuOpenOptions(string Flash)
     /// <summary>Puertos del invitado que se reenvían a uno libre de 127.0.0.1 (el servidor de la estación en el 3333).</summary>
     public IReadOnlyList<int> ForwardGuestPorts { get; init; } = [3333];
 
+    /// <summary>La clave WPA2 del softAP del firmware (la que pasa a <c>WiFi.softAP</c>): con ella el PC entra en su red y el 3333 responde. Null, solo un AP abierto.</summary>
+    public string? SoftApPassword { get; init; }
+
     public const long FlashBytes = 4 * 1024 * 1024;
 }
 
@@ -73,6 +76,8 @@ public sealed partial class ModuleMcu : IMcuEngine, IMcuProcess
     /// <summary>Espera a que el micro esté en la barrera 0 o a que falle (true si arrancó).</summary>
     public bool WaitReady()
     {
+        // Ya falló (o venció el plazo): cada uso no vuelve a esperar 30 s.
+        if (_startFault is not null) return false;
         try
         {
             _ready.Wait(OpenTimeout);
@@ -159,6 +164,7 @@ public sealed partial class ModuleMcu : IMcuEngine, IMcuProcess
             w.WriteBoolean("traceAdc", o.TraceAdc);
             w.WriteStartObject("network");
             w.WriteString("mode", forwards.Count > 0 && o.NetworkMode == "isolated" ? "forward" : o.NetworkMode);
+            if (o.SoftApPassword is { Length: >= 8 and <= 63 } password) w.WriteString("softApPassword", password);
             w.WriteStartArray("forwards");
             foreach (var (host, guest) in forwards)
             {
@@ -223,12 +229,27 @@ public sealed partial class ModuleMcu : IMcuEngine, IMcuProcess
 
     public void Kill() => _process?.Kill();
 
+    private Task? _closing;
+
+    /// <summary>Espera a que el cierre de <see cref="Dispose"/> termine (el proceso salió y soltó la imagen); true si ya está.</summary>
+    public bool WaitClosed(TimeSpan timeout)
+    {
+        try
+        {
+            return _closing?.Wait(timeout) ?? true;
+        }
+        catch (AggregateException)
+        {
+            return true;
+        }
+    }
+
     /// <summary>Cierra el micro: <c>shutdown</c> al módulo (que guarda la NVS en la imagen) y, si no sale, se mata; en segundo plano.</summary>
     public void Dispose()
     {
         if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
         _engine?.Dispose();
-        _ = Task.Run(async () =>
+        _closing = Task.Run(async () =>
         {
             try
             {

@@ -109,8 +109,27 @@ public sealed class CosimCoordinator : IDisposable
     /// <summary>Los micros en marcha o caídos, en el orden en que se unieron.</summary>
     public IEnumerable<(IMcuEngine Engine, IMcuPort Port, bool Live)> Micros => _slots.Select(s => (s.Engine, s.Port, s.Live));
 
-    /// <summary>Lo que escribió el micro por la UART <paramref name="uart"/> (en orden de llegada al mundo).</summary>
+    /// <summary>Lo que escribió el micro por la UART <paramref name="uart"/> (en orden de llegada al mundo; los últimos <see cref="SerialKeep"/> caracteres).</summary>
     public string Serial(string reference, int uart = 0) => _slots.FirstOrDefault(s => s.Engine.Reference == reference)?.Serial(uart) ?? "";
+
+    /// <summary>Cuántos caracteres llegaron por las UART de todos los micros: cambia cuando hay algo nuevo que enseñar.</summary>
+    public long SerialVersion => _slots.Sum(s => s.SerialCount);
+
+    /// <summary>Cuánto texto de cada UART se guarda: lo que el monitor enseña.</summary>
+    public const int SerialKeep = 48 * 1024;
+
+    /// <summary>
+    /// Bytes para la entrada de la UART del micro (el monitor serie): entran al principio de la corrida siguiente, a la velocidad de la
+    /// línea (la de lo último que el micro escribió por esa UART, 115 200 baudios si aún no escribió nada). False si el micro no corre.
+    /// </summary>
+    public bool SendSerial(string reference, int uart, ReadOnlySpan<byte> bytes)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(uart);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(uart, 2);
+        if (_slots.FirstOrDefault(s => s.Engine.Reference == reference) is not { Live: true } slot) return false;
+        slot.QueueRx(uart, bytes);
+        return true;
+    }
 
     /// <summary>Pone el micro en marcha desde ahora: su origen de tiempos es la hora actual del mundo.</summary>
     public void Attach(IMcuEngine engine, IMcuPort port)
@@ -243,6 +262,9 @@ public sealed class CosimCoordinator : IDisposable
         private readonly char[] _chars = new char[CosimRecords.MaxUartTx + 4];
         private readonly Decoder[] _decoders = [Encoding.UTF8.GetDecoder(), Encoding.UTF8.GetDecoder(), Encoding.UTF8.GetDecoder()];
         private readonly int[] _track = new int[CosimLayout.AnalogPins * CosimLayout.AnalogMaxSamples];
+        private readonly Queue<byte>[] _rx = [new(), new(), new()];
+        private readonly uint[] _baud = [115_200, 115_200, 115_200];
+        private readonly ulong[] _rxFree = new ulong[3];
         private ulong _lastScheduled, _lastPosted, _delay, _runFrom;
         private int _samples;
         private bool _first = true;
@@ -257,6 +279,30 @@ public sealed class CosimCoordinator : IDisposable
 
         public string Serial(int uart) => uart is >= 0 and < 3 ? _serial[uart].ToString() : "";
 
+        public long SerialCount { get; private set; }
+
+        public void QueueRx(int uart, ReadOnlySpan<byte> bytes)
+        {
+            foreach (byte b in bytes) _rx[uart].Enqueue(b);
+        }
+
+        /// <summary>Lo pendiente del monitor, en un registro por UART cuando su línea quedó libre, con el sello del inicio de la corrida.</summary>
+        private void PostRx(ulong from)
+        {
+            ulong start = Math.Max(Micro(from), Engine.ReachedNs);
+            Span<byte> chunk = stackalloc byte[MaxRxChunk];
+            for (int u = 0; u < 3; u++)
+            {
+                if (_rx[u].Count == 0 || _rxFree[u] > start) continue;
+                int n = Math.Min(_rx[u].Count, MaxRxChunk);
+                for (int i = 0; i < n; i++) chunk[i] = _rx[u].Dequeue();
+                if (!Engine.PostUartRx(start, u, chunk[..n])) { Fail("W2M lleno"); return; }
+                _rxFree[u] = start + (ulong)n * CosimRecords.FrameNs(_baud[u]);
+            }
+        }
+
+        private const int MaxRxChunk = 256;
+
         private ulong Micro(ulong world) => world - offset;
 
         /// <summary>Empieza la fase W: la pista arranca con la última muestra (la de <c>T_m0</c>) y, en la corrida 1, los niveles con t = 0.</summary>
@@ -270,7 +316,10 @@ public sealed class CosimCoordinator : IDisposable
                 _first = false;
                 for (int g = 0; g < CosimLayout.Gpios; g++)
                     if (CosimLayout.Exists(g) && !Engine.PostPinLevel(0, g, CosimLayout.IsFlash(g) || Port.Level(g))) Fail("W2M lleno en la corrida 1");
+                // El nivel de partida de EN: el reinicio va en su flanco de subida, así que el módulo lo tiene que saber desde t = 0.
+                if (!Engine.PostEnLevel(0, Port.Level(McuEdge.En))) Fail("W2M lleno en la corrida 1");
             }
+            PostRx(from);
 
         }
 
@@ -287,7 +336,9 @@ public sealed class CosimCoordinator : IDisposable
                         var bytes = System.Runtime.InteropServices.CollectionsMarshal.AsSpan(_uartBytes).Slice(o.UartStart, o.UartLength);
                         Port.UartTx(o.T, (int)o.Raw, o.Baud, o.Frame, bytes);
                         int n = _decoders[o.Raw].GetChars(bytes, _chars, flush: false);
-                        _serial[o.Raw].Append(_chars, 0, n);
+                        var text = _serial[o.Raw].Append(_chars, 0, n);
+                        if (text.Length > 2 * SerialKeep) text.Remove(0, text.Length - SerialKeep);
+                        SerialCount += n;
                         break;
                     case OutKind.Reset: Port.Reset(o.T, (int)o.Raw); break;
                     case OutKind.Notice: Port.Notice(o.T, (int)o.Raw, o.Text!); break;
@@ -314,7 +365,9 @@ public sealed class CosimCoordinator : IDisposable
         {
             ulong t = Math.Min(Math.Max(Math.Max(e.WorldNs, _runFrom), _lastPosted), owner._world.NowNs - 1);
             _lastPosted = t;
-            bool ok = e.Gpio == McuEdge.En ? Engine.PostEnLevel(Micro(t), e.Level) : Engine.PostPinLevel(Micro(t), e.Gpio, e.Level);
+            // El micro para hasta 3 ns después de T_w (icount corta por instrucciones): lo que cae antes de donde quedó va en T_m0.
+            ulong mt = Math.Max(Micro(t), Engine.ReachedNs);
+            bool ok = e.Gpio == McuEdge.En ? Engine.PostEnLevel(mt, e.Level) : Engine.PostPinLevel(mt, e.Gpio, e.Level);
             if (!ok) Fail("W2M lleno");
         }
 
@@ -379,6 +432,7 @@ public sealed class CosimCoordinator : IDisposable
 
         public void OnUartTx(ulong t, int uart, uint baud, uint frameNs, ReadOnlySpan<byte> bytes)
         {
+            if (baud > 0 && uart is >= 0 and < 3) _baud[uart] = baud;
             int start = _uartBytes.Count;
             foreach (byte b in bytes) _uartBytes.Add(b);
             _queue.Enqueue(new Out(Schedule(t), OutKind.Uart, (uint)uart, default, start, bytes.Length, baud, frameNs, null));
