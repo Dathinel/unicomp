@@ -104,7 +104,9 @@ public sealed class IdeF2Tests : IDisposable
         Assert.NotEqual(port, bridge.PortOf("U2"));
         using var client = new TcpClient();
         await client.ConnectAsync("127.0.0.1", port);
-        for (int i = 0; i < 100 && bridge.ClientsOf("U1") == 0; i++) await Task.Delay(10);
+        // Lo que sale antes de que el puente acepte al cliente no le llega: se espera a que lo cuente (con el equipo cargado tarda).
+        for (int i = 0; i < 1000 && bridge.ClientsOf("U1") == 0; i++) await Task.Delay(10);
+        Assert.Equal(1, bridge.ClientsOf("U1"));
         bridge.Output("U1", 0, "t_ms,T\n1000,21.5\n"u8);
         bridge.Output("U2", 0, "de otro\n"u8);
         bridge.Output("U1", 1, "UART1 no\n"u8);

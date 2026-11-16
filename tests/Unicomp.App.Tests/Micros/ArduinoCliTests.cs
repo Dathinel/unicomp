@@ -255,9 +255,9 @@ public sealed class ArduinoCliTests : IDisposable
     [Fact]
     public async Task La_subida_avisa_de_BOOT_aunque_esptool_no_acabe_la_linea_de_Connecting()
     {
-        // Como esptool sin placa en modo de carga: «Connecting....» sin salto de línea durante más de 4 s y luego el fallo.
+        // Como esptool sin placa en modo de carga: «Connecting....» sin salto de línea durante unos 10 s (holgura sobre los 4 s del aviso, para cuando el equipo va cargado) y luego el fallo.
         string fake = Path.Combine(_folder, "falso-cli.cmd");
-        File.WriteAllText(fake, "@echo off\r\n<nul set /p =Connecting....\r\nping -n 6 127.0.0.1 >nul\r\necho.\r\necho A fatal error occurred: Failed to connect to ESP32: No serial data received.\r\nexit /b 2\r\n");
+        File.WriteAllText(fake, "@echo off\r\n<nul set /p =Connecting....\r\nping -n 11 127.0.0.1 >nul\r\necho.\r\necho A fatal error occurred: Failed to connect to ESP32: No serial data received.\r\nexit /b 2\r\n");
         var sink = new Sink();
         var result = await new ArduinoCli(fake, _folder).UploadAsync(_folder, "esp32:esp32:nodemcu-32s", "COM9", sink);
         Assert.False(result.Ok);
