@@ -7,6 +7,13 @@ public class OcctExchangeApiTests
 {
     private static OcctKernel K => Kernel.Occt;
 
+    // El antivirus puede tener el archivo recién escrito abierto un momento: un temporal que no se borra no es un fallo.
+    private static void Forget(string path)
+    {
+        try { File.Delete(path); }
+        catch (IOException) { }
+    }
+
     private static double[] Move(double x, double y, double z) => [1, 0, 0, x, 0, 1, 0, y, 0, 0, 1, z];
 
     /// <summary>Motor de prueba: carcasa de 42,3 × 42,3 × 40 negra con la tapa de arriba plateada, eje de Ø5 × 24 de acero y dos tornillos iguales.</summary>
@@ -73,7 +80,7 @@ public class OcctExchangeApiTests
         finally
         {
             foreach (var s in shapes) s.Dispose();
-            File.Delete(path);
+            Forget(path);
         }
     }
 
@@ -92,7 +99,7 @@ public class OcctExchangeApiTests
         }
         finally
         {
-            File.Delete(path);
+            Forget(path);
         }
     }
 
@@ -108,7 +115,7 @@ public class OcctExchangeApiTests
         }
         finally
         {
-            File.Delete(path);
+            Forget(path);
         }
     }
 
@@ -150,7 +157,7 @@ public class OcctExchangeApiTests
         }
         finally
         {
-            File.Delete(path);
+            Forget(path);
         }
     }
 

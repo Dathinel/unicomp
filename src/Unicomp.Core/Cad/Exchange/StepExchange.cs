@@ -108,6 +108,8 @@ public static class StepExchange
             var feature = new Feature("F1", FeatureKinds.Imported) { Name = "Cuerpo importado" }
                 .With("file", file).With("sha", Convert.ToHexStringLower(SHA256.HashData(part.Brep))).With("source", plan.FileName);
             if (part.FaceColors.Length > 0) feature = feature.With("faceColors", part.FaceColors);
+            // El material del STEP no es uno de la biblioteca: se guarda tal cual para volver a escribirlo al exportar.
+            if (part.Material.Length > 0) feature = feature.With("material", part.Material).With("density", part.Density.ToString("R", CultureInfo.InvariantCulture));
             def.Features.Add(feature);
             model.PartDefinitions.Add(def);
             int n = 1;
@@ -201,10 +203,14 @@ public static class StepExchange
                     nodes.Add(new StepNode(0, false, p.Group, StepNode.Identity));
                 }
                 var material = p.MaterialId is { } m ? materials?.Find(m) : null;
+                var imported = isModeled ? model.FindDefinition(p.DefinitionId)?.Features.FirstOrDefault(f => f.Kind == FeatureKinds.Imported && f.Param("material") is { Length: > 0 }) : null;
+                string materialName = material?.Name ?? imported?.Param("material") ?? "";
+                double density = material is not null ? material.Density / 1000
+                    : double.TryParse(imported?.Param("density"), NumberStyles.Float, CultureInfo.InvariantCulture, out double d) ? d : 0;
                 foreach (var pose in (p.Copies ?? []).Prepend(p.Pose).Take(Math.Max(1, p.Quantity)))
                     nodes.Add(new StepNode(parent, true, p.Name, isModeled ? ModeledLocation(pose) : SceneLocation(pose))
                     {
-                        Shape = shape, Color = color, FaceColors = faceColors, Material = material?.Name ?? "", Density = (material?.Density ?? 0) / 1000,
+                        Shape = shape, Color = color, FaceColors = faceColors, Material = materialName, Density = density,
                     });
             }
             if (nodes.Count == 1) throw new InvalidOperationException("No hay piezas con forma que exportar.");
