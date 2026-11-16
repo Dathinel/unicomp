@@ -41,7 +41,7 @@ public sealed record HoleGeometry(IReadOnlyList<NamedSegment> Profile, IReadOnly
 
 /// <summary>
 /// El asistente de agujeros (diseno-cad.md §4.1): pasante ISO 273 (fino, medio o basto), caja para DIN 912 / ISO 4762,
-/// avellanado a 90° para ISO 10642, roscado (broca d − P, rosca cosmética) y, para FDM, alojamiento de tuerca, inserto
+/// avellanado a 90° para ISO 10642, roscado (broca d − P, rosca cosmética o modelada) y, para FDM, alojamiento de tuerca, inserto
 /// térmico y autorroscante. Las medidas vienen de build\agujeros.json, incrustado en el ensamblado.
 /// </summary>
 public sealed class HoleTable
@@ -105,10 +105,12 @@ public sealed class HoleTable
                 notes.Add($"Pasante {spec.Size} ({fit}): Ø{Mm(clearance)} (ISO 273)");
                 break;
             case "tapped":
-                if (thread == "modeled") throw new FeatureException("La rosca modelada llega con el barrido helicoidal (ronda C3): use la cosmética.");
+                if (thread is not ("cosmetic" or "modeled")) throw new FeatureException($"«{thread}» no es un tipo de rosca (cosmetic o modeled).");
                 r = spec.TapDrill / 2;
                 To(r, -Above, "top");
-                notes.Add($"Rosca {spec.Size} × {Mm(spec.Pitch)} cosmética, broca Ø{Mm(spec.TapDrill)} (ISO 2306)");
+                notes.Add(thread == "modeled"
+                    ? $"Rosca {spec.Size} × {Mm(spec.Pitch)} modelada (perfil ISO 68-1), broca Ø{Mm(spec.TapDrill)} (ISO 2306)"
+                    : $"Rosca {spec.Size} × {Mm(spec.Pitch)} cosmética, broca Ø{Mm(spec.TapDrill)} (ISO 2306)");
                 break;
             case "counterbore":
                 r = clearance / 2;

@@ -18,6 +18,7 @@
 #include <BRepLib.hxx>
 #include <BRepOffsetAPI_MakePipeShell.hxx>
 #include <BRepOffsetAPI_ThruSections.hxx>
+#include <BRepTools_WireExplorer.hxx>
 #include <Geom2d_Line.hxx>
 #include <Geom_ConicalSurface.hxx>
 #include <Geom_CylindricalSurface.hxx>
@@ -850,7 +851,27 @@ UO_API int uo_draft(int64_t shape, const int* faces, int count, double dx, doubl
     }
     draft.Build();
     if (!draft.IsDone()) return fail(UO_OPERATION_FAILED, "no se pudo aplicar el ángulo de salida");
-    return emitWithHistory(draft.Shape(), result, history ? record(draft, {&base}) : nullptr, history);
+    History* h = nullptr;
+    if (history)
+    {
+      h = record(draft, {&base});
+      // DraftAngle no responde a Modified() por las caras que inclina: se pregunta a ModifiedShape (API 3; antes perdían el nombre).
+      for (TopAbs_ShapeEnum type : {TopAbs_FACE, TopAbs_EDGE, TopAbs_VERTEX})
+      {
+        ShapeMap all = mapOf(base, type);
+        for (int i = 1; i <= all.Extent(); ++i)
+        {
+          if (h->modified.IsBound(all(i)) || h->deleted.Contains(all(i))) continue;
+          try
+          {
+            TopoDS_Shape m = draft.ModifiedShape(all(i));
+            if (!m.IsNull() && !m.IsSame(all(i))) { ShapeList l; l.Append(m); h->modified.Bind(all(i), l); }
+          }
+          catch (const Standard_Failure&) {}
+        }
+      }
+    }
+    return emitWithHistory(draft.Shape(), result, h, history);
   });
 }
 
@@ -1309,6 +1330,34 @@ gp_Pnt centroid(const TopoDS_Shape& face)
   BRepGProp::SurfaceProperties(face, props);
   return props.CentreOfMass();
 }
+
+// La trayectoria empezando donde está el perfil: abierta, por el extremo más cercano a él (si no, se le da la vuelta);
+// cerrada, por el vértice más cercano. MakePipeShell barre desde el principio del alambre sin mover el perfil.
+TopoDS_Wire orientSpine(const TopoDS_Wire& spine, const gp_Pnt& target)
+{
+  std::vector<TopoDS_Edge> edges;
+  for (BRepTools_WireExplorer x(spine); x.More(); x.Next()) edges.push_back(x.Current());
+  if (edges.size() < 1) return spine;
+  auto head = [](const TopoDS_Edge& e) { return BRep_Tool::Pnt(TopExp::FirstVertex(e, true)); };
+  auto tail = [](const TopoDS_Edge& e) { return BRep_Tool::Pnt(TopExp::LastVertex(e, true)); };
+  std::vector<TopoDS_Edge> order;
+  if (head(edges.front()).Distance(tail(edges.back())) > 1e-6)
+  {
+    if (target.Distance(tail(edges.back())) >= target.Distance(head(edges.front()))) return spine;
+    for (auto it = edges.rbegin(); it != edges.rend(); ++it) order.push_back(TopoDS::Edge(it->Reversed()));
+  }
+  else
+  {
+    size_t best = 0;
+    for (size_t k = 1; k < edges.size(); ++k)
+      if (target.Distance(head(edges[k])) < target.Distance(head(edges[best]))) best = k;
+    if (best == 0) return spine;
+    for (size_t k = 0; k < edges.size(); ++k) order.push_back(edges[(best + k) % edges.size()]);
+  }
+  BRepBuilderAPI_MakeWire wire;
+  for (const TopoDS_Edge& e : order) wire.Add(e);
+  return wire.IsDone() ? wire.Wire() : spine;
+}
 } // namespace
 
 extern "C" {
@@ -1427,6 +1476,11 @@ UO_API int uo_sweep(int64_t profile, int64_t path, int mode, double bx, double b
     if (spineShape.ShapeType() == TopAbs_WIRE) spine = TopoDS::Wire(spineShape);
     else if (spineShape.ShapeType() == TopAbs_EDGE) spine = BRepBuilderAPI_MakeWire(TopoDS::Edge(spineShape)).Wire();
     else return fail(UO_INVALID_ARGUMENT, "la trayectoria tiene que ser un alambre");
+    {
+      GProp_GProps props;
+      BRepGProp::LinearProperties(section, props);
+      spine = orientSpine(spine, props.CentreOfMass());
+    }
     BRepOffsetAPI_MakePipeShell pipe(spine);
     if (mode == 0) pipe.SetMode(false);
     else if (mode == 1) pipe.SetMode(gp_Dir(bx, by, bz));

@@ -20,11 +20,21 @@ public static class FeatureKinds
     public const string CircularPattern = "circularPattern";
     public const string Mirror = "mirror";
     public const string Rib = "rib";
+    public const string Sweep = "sweep";
+    public const string Loft = "loft";
+    public const string Thread = "thread";
+    public const string Combine = "combine";
+    public const string Split = "split";
+    public const string MoveBody = "moveBody";
 
     public static readonly IReadOnlySet<string> Known = new HashSet<string>(StringComparer.Ordinal)
     {
         Sketch, Plane, Axis, Point, Extrude, Revolve, Fillet, Chamfer, Shell, Hole, Draft, LinearPattern, CircularPattern, Mirror, Rib,
+        Sweep, Loft, Thread, Combine, Split, MoveBody,
     };
+
+    /// <summary>Las que dejan una herramienta que un patrón puede repetir.</summary>
+    public static bool HasTool(string kind) => kind is Extrude or Revolve or Hole or Rib or Sweep or Loft;
 
     /// <summary>Las que dejan un plano, un eje o un punto, no un sólido.</summary>
     public static bool IsReference(string kind) => kind is Sketch or Plane or Axis or Point;
@@ -47,6 +57,12 @@ public static class FeatureKinds
         CircularPattern => "Patrón circular",
         Mirror => "Simetría",
         Rib => "Nervio",
+        Sweep => "Barrido",
+        Loft => "Recubrimiento",
+        Thread => "Rosca",
+        Combine => "Combinar",
+        Split => "Partir",
+        MoveBody => "Mover cuerpo",
         _ => "Operación desconocida",
     };
 }
@@ -75,9 +91,12 @@ public sealed record TopoRef
 
     public static TopoRef SketchEntity(string sketchFeatureId, string entityId) => new() { Feature = sketchFeatureId, Entity = entityId, Role = "sketch" };
 
+    /// <summary>Un cuerpo de una pieza de varios cuerpos: el sólido que contiene esa cara.</summary>
+    public static TopoRef OfBody(TopoRef face) => new() { Role = "body", Faces = [face] };
+
     /// <summary>Texto corto para el inspector: «F7 lado S2.L4».</summary>
     public override string ToString() => Faces is { Count: > 0 } f
-        ? (f.Count == 2 ? "arista " : "vértice ") + string.Join(" × ", f)
+        ? (f.Count switch { 1 => "cuerpo de ", 2 => "arista ", _ => "vértice " }) + string.Join(" × ", f)
         : string.Join(" ", new[] { Feature, Role, Entity, Instance > 0 ? "#" + Instance.ToString(CultureInfo.InvariantCulture) : null }.Where(t => !string.IsNullOrEmpty(t)));
 }
 
@@ -114,7 +133,7 @@ public sealed record Feature(string Id, string Kind)
     /// <summary>Las operaciones de las que depende por sus parámetros y referencias (para reordenar y para «¿dónde se usa?»).</summary>
     public IEnumerable<string> Dependencies()
     {
-        foreach (var key in new[] { "sketch", "features" })
+        foreach (var key in new[] { "sketch", "features", "path", "sections" })
             if (Param(key) is { } v)
                 foreach (var id in v.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)) yield return id;
         foreach (var list in Refs.Values)
