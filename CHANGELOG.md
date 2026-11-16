@@ -4,6 +4,17 @@
 
 Una entrada por tarea: qué cambia para quien usa la app y la evidencia. El detalle de clases está en el historial de git y el diseño en `docs/diseno.md`.
 
+### Mecánica, ronda M3: planos NTC (15-nov, rama `mecanica/m3-planos`)
+
+- **Subvista Planos** (botón «Planos» de Mecánica; Ver › Planos de la mecánica): el plano de la pieza elegida, en primer diedro (alzado, planta debajo, lateral izquierda a la derecha e isométrica), con formato A4–A1 de ISO 5457 y escala de ISO 5455 elegidos solos (o a mano), ejes de los agujeros, cotas, notas, símbolo de acabado de ISO 1302 y cajetín de ISO 7200 (NTC 1687, 1914 y 1580; ver `diseno-mecanica.md` §7.1). La vista previa es el PDF que se exporta, pintado por Windows.
+- **Vistas exactas**: las piezas modeladas usan `HLRBRep` de OCCT (`unicomp_occt.dll` API 3, `uo_hlr`; C8.3), con arcos y circunferencias de verdad y las ocultas a trazos; las mallas importadas y los comerciales, un z-buffer de 2048² con las aristas vivas y los contornos; las láminas, su perfil exacto de frente; los perfiles, alzado y sección rayada.
+- **Cotas automáticas** (totales, espesor, «2× Ø6», centros en paralelo, radios; en las modeladas, las del boceto y la profundidad de cada extrusión) que siguen a la pieza; las que el alumno mueve, borra o tolera se conservan mientras exista lo que miden y, si desaparece, quedan en rojo y bloquean el plano.
+- **Tolerancias**: ISO 2768-1 (lineales, radios y ángulos), ISO 286 (H7/k6 del 608, H7/g6…) junto a la cota y la general en las notas.
+- **Antes de exportar** se pregunta solo lo que falta (material, espesor real medido, acabado, cantidad, tolerancia general, título, número y el alias de quien dibujó; nunca el nombre del perfil de Windows). Sale PDF vectorial y DXF R12 por capas (CONTORNO, OCULTA, EJES, COTAS, MARCO).
+- **Plano de conjunto preparado (M3.6)**: isométrica del ensamble, marcas de ISO 6433 y lista de piezas de ISO 7573; el explosionado entra al unir C4 por `IExplodedLayout`.
+- Arreglo: imprimir un `Pt` (o un vértice) en un mensaje de prueba desbordaba la pila (el `ToString` del record se llamaba a sí mismo por `Unit` y `Left`).
+- Autoprueba con la línea `planos:` y `autoprueba-planos.png`, `-muro.png`, `-nodo.png` y `-pieza.png`.
+
 ### Unión de C2 y M2 (15-nov, rama `union/c2-m2`)
 
 - Las dos rondas en un solo formato: `montaje.json` v4 con la impresora de M2 y las piezas modeladas de C2; el `.unicomp` lleva las mallas importadas y la caché del CAD, y el autoguardado en segundo plano escribe las dos.

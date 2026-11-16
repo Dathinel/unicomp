@@ -564,7 +564,7 @@ Orientación, voladizos, soportes estimados, imprimibilidad, holguras, roscas im
 |---|---|---|
 | C8.1 | STEP de entrada con ensamblaje, nombres y colores | Un NEMA 17 de fabricante entra como subensamble |
 | C8.2 | STEP de salida AP214 (o AP242) | Reabre en FreeCAD (prueba a mano) con nombres y colores |
-| C8.3 | Vistas exactas por `HLRBRep` para M3 | Sustituye a M3.3 en las piezas modeladas |
+| C8.3 | Vistas exactas por `HLRBRep` para M3 | Sustituye a M3.3 en las piezas modeladas. **Hecho en M3** (`uo_hlr`, API 3): rectas, arcos y circunferencias exactos, ocultas a trazos, sin aristas tangentes |
 | C8.4 | OBJ, y `.scad` por OpenSCAD externo con sus variables | Una pieza de las monedas cambia de medida desde el inspector |
 
 ### P0: paquetes (en paralelo desde ya; no toca el CAD)
