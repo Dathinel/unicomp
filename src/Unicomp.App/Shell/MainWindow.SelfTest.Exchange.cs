@@ -96,6 +96,12 @@ internal sealed partial class MainWindow
         {
             var preference = view.OpenScadPreference;
             view.OpenScadPreference = () => real ?? fake;
+            // El falso es un exe de .NET dependiente del runtime: el del entorno de compilación (dotnet-local.cmd), si no hay uno instalado.
+            if (real is null && Environment.GetEnvironmentVariable("DOTNET_ROOT") is null)
+            {
+                string entorno = Environment.GetEnvironmentVariable("UNICOMP_ENTORNO") is { Length: > 0 } e ? e : Path.Combine(dist, "..", ".entorno");
+                if (Directory.Exists(Path.Combine(entorno, "dotnet"))) Environment.SetEnvironmentVariable("DOTNET_ROOT", Path.Combine(entorno, "dotnet"));
+            }
             try
             {
                 session.Clear();

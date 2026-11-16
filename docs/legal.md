@@ -35,6 +35,8 @@ Todo lo que se redistribuye en `dist\` es MIT, Apache-2.0, BSL-1.0 o LGPL 2.1 co
 - **Open CASCADE 8.0.1, LGPL-2.1 con la excepción OCCT 1.0**: ver la sección siguiente.
 - **Windows App SDK 2.3.x** (las 31 DLL de `Microsoft.UI.*`, `MRM.dll`, `CoreMessagingXP.dll`…): se distribuye bajo **términos propios de Microsoft**, que no son una licencia libre. Distribuir un programa GPLv3 junto a binarios no libres se sostiene por la excepción de «System Libraries» de la GPLv3 §1 (componentes que vienen con el sistema operativo o con el entorno de ejecución estándar) o por un permiso adicional del titular. **Este es el punto que un abogado debería confirmar antes de publicar binarios**, igual que en Rodaje. No afecta a publicar el código fuente.
 - **Blender** es GPL-2.0-or-later, pero es una herramienta externa: ni se distribuye ni se enlaza, y la licencia de Blender no alcanza a los modelos que produce.
+- **OpenSCAD** (GPL-2.0-or-later, ronda C8.4) también es externo: Unicomp lo llama por su línea de órdenes si el usuario lo tiene instalado (Preferencias › Herramientas externas) y no lo distribuye. Los `.scad` que el alumno importa se guardan dentro de su `.unicomp`; su licencia es la que les dé su autor. El `openscad.exe` falso de `tests\Unicomp.FakeOpenScad` es código propio de las pruebas y no sale del equipo.
+- **STEP** (ISO 10303) es una norma: leer y escribir AP203, AP214 y AP242 lo hace el XCAF de Open CASCADE, sin licencias aparte. Los STEP de fabricante que importe el alumno (un motor, un conector) traen las condiciones de su fabricante, que Unicomp no cambia.
 - Las dependencias de prueba (xUnit, CsCheck, coverlet) son Apache-2.0 o MIT y **no salen del equipo**.
 
 ## El kernel del CAD: Open CASCADE (LGPL 2.1 con excepción)

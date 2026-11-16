@@ -132,6 +132,7 @@ internal sealed partial class MechanicsView
             var report = await Task.Run(() => StepExchange.Write(kernel, model, path, schema, title, p => bodies.GetValueOrDefault(p.Id),
                 p => MechanicsMesh.Build(p, model, commercials), materials, only));
             string text = $"STEP {(schema == StepSchema.Ap242 ? "AP242" : "AP214")} guardado en {Path.GetFileName(path)}: {report.Instances} pieza{(report.Instances == 1 ? "" : "s")} ({report.Exact} con su forma exacta).";
+            if (only is not null) text += " Solo las piezas elegidas (sin elegir nada sale todo).";
             if (red.Count > 0) text += $" Con operaciones en rojo o ámbar (sale su último cuerpo bueno): {string.Join(", ", red)}.";
             return string.Join(" ", report.Notes.Prepend(text));
         }

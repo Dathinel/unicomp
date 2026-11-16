@@ -60,3 +60,4 @@ Ayuda › **Recorrido inicial** repite el tour de seis pasos y **Volver a mostra
 ## Más guías
 
 - [La pestaña Mecánica](mecanica.md): piezas, materiales, esfuerzos, lista de materiales, cambio en cadena y fabricación.
+- [Importar y exportar](importar-exportar.md): STEP con ensamblaje, STL, 3MF, OBJ y .scad con OpenSCAD; la salida a STEP y OBJ.

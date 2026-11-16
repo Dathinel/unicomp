@@ -40,7 +40,7 @@ public class ScadCustomizerTests
 
     [Theory]
     [InlineData("[10:100]", 10, null, 100)]
-    [InlineData("[0:5:100]", 0, 5, 100)]
+    [InlineData("[0:5:100]", 0, 5.0, 100)]
     [InlineData("[100]", 0, null, 100)]
     public void Rango_DaMinPasoYMax(string comment, double min, double? step, double max)
     {
