@@ -178,6 +178,57 @@ public static class ExplodedView
         return steps;
     }
 
+    /// <summary>
+    /// Explosionado radial por grupos (la «explosión radial» de SolidWorks), para lo que ni los pasos del montaje ni <see cref="Auto"/>
+    /// mueven porque no tiene uniones: cada grupo (<c>Group</c> de la pieza; una pieza sin grupo va sola) sale en bloque desde el grupo
+    /// más grande, que se queda de base, por el eje del ensamble más cercano a la recta entre los dos centros (hacia arriba si coinciden), hasta que su caja no toca la
+    /// de la base ni la de los grupos ya apartados y queda a <paramref name="spacing"/> mm de ellas. Los más cercanos a la base salen primero.
+    /// <paramref name="boxes"/> da la caja de cada pieza (mm, ensamble); solo se mueve lo de <paramref name="parts"/>.
+    /// </summary>
+    public static List<ExplodeStep> Radial(MechanicsModel model, IReadOnlyDictionary<string, (Point3d Min, Point3d Max)> boxes, IReadOnlyCollection<string> parts, double spacing = 30)
+    {
+        ArgumentNullException.ThrowIfNull(model);
+        ArgumentNullException.ThrowIfNull(boxes);
+        ArgumentNullException.ThrowIfNull(parts);
+        var wanted = parts.Where(boxes.ContainsKey).ToHashSet(StringComparer.Ordinal);
+        var groups = model.Parts.DistinctBy(p => p.Id).Where(p => wanted.Contains(p.Id))
+            .GroupBy(p => p.Group.Length > 0 ? "g:" + p.Group : "p:" + p.Id, StringComparer.Ordinal)
+            .Select(g => (Name: g.Key.StartsWith("g:", StringComparison.Ordinal) ? g.Key[2..] : g.First().Name, Ids: g.Select(p => p.Id).ToList(), Box: Union(g.Select(p => boxes[p.Id]))))
+            .ToList();
+        if (groups.Count < 2) return [];
+        static double Volume((Point3d Min, Point3d Max) b) => Math.Max(b.Max.X - b.Min.X, 1e-3) * Math.Max(b.Max.Y - b.Min.Y, 1e-3) * Math.Max(b.Max.Z - b.Min.Z, 1e-3);
+        static Point3d Mid((Point3d Min, Point3d Max) b) => Vec.Scale(Vec.Add(b.Min, b.Max), 0.5);
+        var baseGroup = groups.MaxBy(g => Volume(g.Box));
+        var placed = new List<(Point3d Min, Point3d Max)> { baseGroup.Box };
+        var steps = new List<ExplodeStep>();
+        foreach (var g in groups.Where(g => g.Ids[0] != baseGroup.Ids[0]).OrderBy(g => Vec.Length(Vec.Sub(Mid(g.Box), Mid(baseGroup.Box)))))
+        {
+            var away = Vec.Sub(Mid(g.Box), Mid(baseGroup.Box));
+            // Por el eje del ensamble más cercano a esa recta (como un paso a mano), para que el plano se lea.
+            var dir = Math.Abs(away.X) >= Math.Abs(away.Y) && Math.Abs(away.X) >= Math.Abs(away.Z) && Math.Abs(away.X) > 1e-6 ? new Point3d(Math.Sign(away.X), 0, 0)
+                : Math.Abs(away.Z) > Math.Abs(away.Y) ? new Point3d(0, 0, Math.Sign(away.Z)) : new Point3d(0, away.Y < 0 ? -1 : 1, 0);
+            // Por esa recta, en pasos de spacing/4 (como mucho 400), hasta quedar a spacing de todo lo ya colocado.
+            double d = spacing;
+            for (int i = 0; i < 400 && placed.Any(b => Overlap(Shift(g.Box, Vec.Scale(dir, d)), b, spacing)); i++) d += spacing / 4;
+            placed.Add(Shift(g.Box, Vec.Scale(dir, d)));
+            steps.Add(new ExplodeStep("R" + (steps.Count + 1).ToString(System.Globalization.CultureInfo.InvariantCulture), g.Ids, dir, d) { Name = g.Name });
+        }
+        return steps;
+    }
+
+    private static (Point3d Min, Point3d Max) Union(IEnumerable<(Point3d Min, Point3d Max)> boxes)
+    {
+        var (min, max) = (new Point3d(double.MaxValue, double.MaxValue, double.MaxValue), new Point3d(double.MinValue, double.MinValue, double.MinValue));
+        foreach (var (a, b) in boxes)
+            (min, max) = (new(Math.Min(min.X, a.X), Math.Min(min.Y, a.Y), Math.Min(min.Z, a.Z)), new(Math.Max(max.X, b.X), Math.Max(max.Y, b.Y), Math.Max(max.Z, b.Z)));
+        return (min, max);
+    }
+
+    private static (Point3d Min, Point3d Max) Shift((Point3d Min, Point3d Max) b, Point3d d) => (Vec.Add(b.Min, d), Vec.Add(b.Max, d));
+
+    private static bool Overlap((Point3d Min, Point3d Max) a, (Point3d Min, Point3d Max) b, double gap) =>
+        a.Min.X < b.Max.X + gap && b.Min.X < a.Max.X + gap && a.Min.Y < b.Max.Y + gap && b.Min.Y < a.Max.Y + gap && a.Min.Z < b.Max.Z + gap && b.Min.Z < a.Max.Z + gap;
+
     /// <summary>El centro de la caja de cada pieza (mm, ensamble), de sus mallas: lo que <see cref="Auto"/> y <see cref="Trails"/> necesitan.</summary>
     public static Dictionary<string, Point3d> Centers(MechanicsModel model, CommercialLibrary commercials, Func<MechPart, Geometry.TriangleMesh?>? modeled = null)
     {

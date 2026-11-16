@@ -57,6 +57,11 @@ public sealed record TitleBlockFields
 /// </summary>
 public sealed record DrawingSheet(string Id, string? PartId)
 {
+    /// <summary>
+    /// En un plano de conjunto (PartId null), el subconjunto que dibuja: las piezas cuyo grupo es este o empieza por «este:» («Carro»
+    /// toma «Carro: chasis», «Carro: cuna»…); null, todo el montaje.
+    /// </summary>
+    public string? Group { get; init; }
     public PaperSize? Paper { get; init; }
     /// <summary>Escala como factor (0,5 = 1:2); null: la mayor de ISO 5455 que quepa.</summary>
     public double? Scale { get; init; }
@@ -87,6 +92,7 @@ public sealed record DrawingSheet(string Id, string? PartId)
     public string? Problem()
     {
         static bool Positive(double v) => double.IsFinite(v) && v > 0;
+        if (Group is not null && (PartId is not null || Group.Trim().Length == 0)) return $"plano {Id}: «group» solo va en un plano de conjunto y no puede estar vacío.";
         if (Scale is { } s && !(Positive(s) && s <= 1000)) return $"plano {Id}: «scale» tiene que ser un factor mayor que 0 (vale {s}).";
         if (Paper is { } p && !Enum.IsDefined(p)) return $"plano {Id}: «paper» desconocido.";
         if (!Fronts.Contains(Front)) return $"plano {Id}: «front» tiene que ser z, -z, x, -x, y o -y (vale «{Front}»).";

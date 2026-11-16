@@ -35,6 +35,8 @@ public sealed class DrawingContext
     /// <summary>La malla guardada de una pieza modelada cuando no hay kernel (PartSession.StoredMesh).</summary>
     public Func<MechPart, SolidMesh?>? ModeledMesh { get; init; }
     public ISolidKernel? Kernel { get; init; }
+    /// <summary>El circuito del montaje: da el componente de cada cuerpo de la electrónica en la lista de piezas del conjunto.</summary>
+    public Circuit.Circuit? Circuit { get; init; }
     /// <summary>Fecha de emisión si el cajetín no trae otra (AAAA-MM-DD).</summary>
     public string Today { get; init; } = DateTime.Now.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
     /// <summary>Las vistas ya proyectadas de composiciones anteriores (la subvista guarda una): cambiar el cajetín no vuelve a lanzar HLR.</summary>

@@ -203,7 +203,7 @@ public sealed class MechanicsModel
         {
             if (s.Problem() is { } p) return p;
             if (!ids.Add(s.Id)) return $"dos planos con el id {s.Id}.";
-            if (!parts.Add(s.PartId ?? "")) return s.PartId is null ? "dos planos de conjunto." : $"dos planos de la pieza {s.PartId}.";
+            if (!parts.Add(s.PartId ?? "@" + s.Group)) return s.PartId is not null ? $"dos planos de la pieza {s.PartId}." : s.Group is null ? "dos planos de conjunto." : $"dos planos del subconjunto {s.Group}.";
             if (s.PartId is { } part && !Parts.Any(x => x.Id == part)) return $"el plano {s.Id} es de la pieza {part}, que no está en el montaje.";
         }
         return null;

@@ -22,7 +22,6 @@ public static class DrawingBuilder
     {
         ArgumentNullException.ThrowIfNull(ctx);
         ArgumentNullException.ThrowIfNull(sheet);
-        // shortcut: el de conjunto va sin explosionar hasta unir C4 (AssemblyDrawing, M3.6 preparado).
         if (sheet.PartId is null) return AssemblyDrawing.Build(ctx, sheet);
         var part = ctx.Model.Parts.FirstOrDefault(p => p.Id == sheet.PartId)
             ?? throw new InvalidOperationException($"El plano {sheet.Id} es de la pieza {sheet.PartId}, que ya no está en el montaje.");

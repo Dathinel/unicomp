@@ -61,7 +61,7 @@ public static class DrawingQuestions
         if (GeneralTolerance.ClassOf(sheet.GeneralTolerance) is null)
             q.Add(new DrawingQuestion(Tolerance, "Tolerancia general", GeneralTolerance.ClassOf(model.GeneralTolerance) is not null ? model.GeneralTolerance : "ISO 2768-m",
                 ["ISO 2768-f", "ISO 2768-m", "ISO 2768-c", "ISO 2768-v"]));
-        if (sheet.Fields.Title.Trim().Length == 0) q.Add(new DrawingQuestion(Title, "Título", part?.Name ?? ""));
+        if (sheet.Fields.Title.Trim().Length == 0) q.Add(new DrawingQuestion(Title, "Título", part?.Name ?? (sheet.Group is { } g ? "Conjunto " + g : "Conjunto")));
         if (sheet.Fields.Number.Trim().Length == 0) q.Add(new DrawingQuestion(Number, "Número de plano", "UC-" + (part?.Id ?? sheet.Id)));
         // El alias nunca se propone desde el perfil del equipo (§7.4): lo escribe el alumno.
         if (sheet.Fields.Author.Trim().Length == 0) q.Add(new DrawingQuestion(Author, "Dibujó (alias)", ""));

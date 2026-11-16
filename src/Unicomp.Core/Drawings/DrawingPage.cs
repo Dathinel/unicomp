@@ -24,6 +24,8 @@ public sealed class DrawingPage
     public IReadOnlyList<PlacedView> Views { get; init; } = [];
     public IReadOnlyList<string> Orphans { get; init; } = [];
     public TitleBlockData Title { get; init; } = new();
+    /// <summary>En un plano de conjunto, de dónde sale su explosionado y cuánto aparta («explosionado del montaje: 13 pasos…»).</summary>
+    public string Explosion { get; init; } = "";
 
     public (double Width, double Height) Size => SheetFormat.Size(Paper);
 

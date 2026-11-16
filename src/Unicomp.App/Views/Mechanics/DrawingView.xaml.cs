@@ -37,7 +37,8 @@ internal sealed partial class DrawingView : UserControl, IEditorView
     private bool _filling;
     private string? _selected;
     private Windows.Foundation.Point? _dragFrom;
-    // La pieza del plano abierto («» el de conjunto; null ninguno): el plano se busca por ella, así sobrevive a deshacer y a cargar.
+    // La pieza del plano abierto («» el de conjunto, «@Carro» el del subconjunto Carro; null ninguno): el plano se busca por ella, así
+    // sobrevive a deshacer y a cargar. Los ids de pieza no llevan «@».
     private string? _partKey;
     private readonly ViewCache _cache = new();
     private CancellationTokenSource? _cancel;
@@ -85,10 +86,16 @@ internal sealed partial class DrawingView : UserControl, IEditorView
 
     private MechanicsModel Model => _services!.Session.Views.Assembly.Mechanics;
 
-    private string? SheetPart => _partKey is { Length: > 0 } k ? k : null;
+    private string? SheetPart => _partKey is { Length: > 0 } k && k[0] != '@' ? k : null;
+
+    private string? SheetGroup => _partKey is ['@', .. var g] ? g : null;
+
+    private static string Key(DrawingSheet s) => s.PartId ?? (s.Group is { } g ? "@" + g : "");
+
+    private bool IsOpen(DrawingSheet s) => s.PartId == SheetPart && s.Group == SheetGroup;
 
     /// <summary>El plano de la pieza abierta: el guardado o, si aún no tiene, uno de paso (que no está en el montaje).</summary>
-    private DrawingSheet? Sheet => _partKey is null ? null : Model.Sheets.FirstOrDefault(s => s.PartId == SheetPart) ?? new DrawingSheet(Model.NewSheetId(), SheetPart);
+    private DrawingSheet? Sheet => _partKey is null ? null : Model.Sheets.FirstOrDefault(IsOpen) ?? new DrawingSheet(Model.NewSheetId(), SheetPart) { Group = SheetGroup };
 
     /// <summary>Lo que determina el plano: el montaje (otro objeto tras cada edición, deshacer o carga), la pieza y la huella de su sólido.</summary>
     private (object? Model, string? Key, string Hash) Stamp()
@@ -103,13 +110,21 @@ internal sealed partial class DrawingView : UserControl, IEditorView
     private string? DefaultKey()
     {
         var model = Model;
-        if (model.Sheets.FirstOrDefault(s => s.PartId is null || model.Parts.Any(p => p.Id == s.PartId)) is { } first) return first.PartId ?? "";
+        if (model.Sheets.FirstOrDefault(s => Exists(model, Key(s))) is { } first) return Key(first);
         return model.Parts.FirstOrDefault(Drawable)?.Id ?? (model.Parts.Count > 0 ? "" : null);
     }
 
+    /// <summary>Si la clave sigue valiendo en el montaje: la pieza está, o el subconjunto tiene piezas; «» siempre.</summary>
+    private static bool Exists(MechanicsModel model, string key) => key switch
+    {
+        "" => true,
+        ['@', .. var g] => AssemblyDrawing.Subassemblies(model).Contains(g),
+        _ => model.Parts.Any(p => p.Id == key),
+    };
+
     /// <summary>
-    /// Abre el plano de la pieza (sin crearlo: se compone con uno de paso hasta la primera edición); «» es el de conjunto; null, el que
-    /// estaba abierto o el de <see cref="DefaultKey"/>.
+    /// Abre el plano de la pieza (sin crearlo: se compone con uno de paso hasta la primera edición); «» es el de conjunto y «@grupo» el
+    /// de un subconjunto (<see cref="OpenAssembly"/>); null, el que estaba abierto o el de <see cref="DefaultKey"/>.
     /// </summary>
     public void Open(string? partId)
     {
@@ -118,6 +133,9 @@ internal sealed partial class DrawingView : UserControl, IEditorView
         _selected = null;
         Refresh();
     }
+
+    /// <summary>Abre el plano de conjunto de todo el montaje (null) o de un subconjunto («Carro»).</summary>
+    public void OpenAssembly(string? group) => Open(group is null ? "" : "@" + group);
 
     /// <summary>Recompone si el montaje cambió por otra vía que esta subvista (Ctrl+Z, la pieza, abrir otro archivo).</summary>
     public void RefreshIfChanged()
@@ -140,7 +158,7 @@ internal sealed partial class DrawingView : UserControl, IEditorView
         if (_services is null) return;
         int version = ++_version;
         // Tras abrir otro archivo la pieza puede no estar: se va a la de por defecto.
-        if (_partKey is { Length: > 0 } k && !Model.Parts.Any(p => p.Id == k)) _partKey = DefaultKey();
+        if (_partKey is { Length: > 0 } k && !Exists(Model, k)) _partKey = DefaultKey();
         if (_partKey is "" && Model.Parts.Count == 0) _partKey = null;
         var stamp = _composedFor = Stamp();
         FillPanel();
@@ -201,7 +219,9 @@ internal sealed partial class DrawingView : UserControl, IEditorView
         double fit = Math.Max(200, Scroller.ActualWidth - 40);
         Preview.Width = fit;
         Preview.Height = fit * h / w;
-        Summary.Text = string.Create(Es, $"{page.Paper} ({w:0} × {h:0} mm) a {DrawingPage.ScaleText(page.Scale)}; {page.Views.Count} vistas; {page.Dimensions.Count} cotas{(page.Orphans.Count > 0 ? $", {page.Orphans.Count} huérfanas en rojo" : "")}.");
+        Summary.Text = page.Explosion.Length > 0
+            ? string.Create(Es, $"{page.Paper} ({w:0} × {h:0} mm) a {DrawingPage.ScaleText(page.Scale)}; {page.Explosion}.")
+            : string.Create(Es, $"{page.Paper} ({w:0} × {h:0} mm) a {DrawingPage.ScaleText(page.Scale)}; {page.Views.Count} vistas; {page.Dimensions.Count} cotas{(page.Orphans.Count > 0 ? $", {page.Orphans.Count} huérfanas en rojo" : "")}.");
         FillBlockers(page);
         FillSelected();
     }
@@ -218,9 +238,10 @@ internal sealed partial class DrawingView : UserControl, IEditorView
         var results = new Dictionary<string, PartResult>(StringComparer.Ordinal);
         var meshes = new Dictionary<string, Core.Cad.Kernel.SolidMesh>(StringComparer.Ordinal);
         var copies = new List<Core.Cad.Kernel.Solid>();
-        foreach (var p in model.Parts.Where(p => p.Kind == PartKind.Modeled && p.Id == SheetPart))
+        // El de una pieza modelada usa su sólido (HLR exacto); el de conjunto, la malla de todas las modeladas.
+        foreach (var p in model.Parts.Where(p => p.Kind == PartKind.Modeled && (p.Id == SheetPart || SheetPart is null)))
         {
-            if (session.Part.ResultOf(p) is { Body: { } body } r && kernel is not null)
+            if (p.Id == SheetPart && session.Part.ResultOf(p) is { Body: { } body } r && kernel is not null)
             {
                 var copy = kernel.Copy(body.Shape);
                 copies.Add(copy);
@@ -231,6 +252,7 @@ internal sealed partial class DrawingView : UserControl, IEditorView
         return (new DrawingContext
         {
             Model = MechanicsPanel.Snapshot(model), Materials = materials, Commercials = commercials, Kernel = kernel, Cache = _cache,
+            Circuit = SheetPart is null ? session.Views.Assembly.Circuit.Copy() : null,
             Modeled = p => results.GetValueOrDefault(p.Id), ModeledMesh = p => meshes.GetValueOrDefault(p.Id),
         }, copies);
     }
@@ -241,11 +263,14 @@ internal sealed partial class DrawingView : UserControl, IEditorView
         var model = Model;
         PartBox.Items.Clear();
         var parts = model.Parts.Where(Drawable).ToList();
-        PartBox.Items.Add("Conjunto (sin explosionar todavía)");
+        var groups = AssemblyDrawing.Subassemblies(model);
+        PartBox.Items.Add("Conjunto (explosionado)");
+        foreach (var g in groups) PartBox.Items.Add($"Subconjunto {g} (explosionado)");
         foreach (var p in parts) PartBox.Items.Add($"{p.Id} · {p.Name}");
+        var keys = groups.Select(g => "@" + g).Concat(parts.Select(p => p.Id)).Prepend("").ToList();
         var sheet = Sheet;
-        PartBox.SelectedIndex = sheet is null ? -1 : sheet.PartId is null ? 0 : parts.FindIndex(p => p.Id == sheet.PartId) + 1;
-        PartBox.Tag = parts.Select(p => p.Id).Prepend("").ToList();
+        PartBox.SelectedIndex = sheet is null ? -1 : keys.IndexOf(Key(sheet));
+        PartBox.Tag = keys;
         if (sheet is not null)
         {
             PaperBox.SelectedIndex = sheet.Paper is { } paper ? (int)paper + 1 : 0;
@@ -259,7 +284,7 @@ internal sealed partial class DrawingView : UserControl, IEditorView
             (OwnerBox.Text, RevisionBox.Text, DateBox.Text, StatusBox.Text) = (f.Owner, f.Revision, f.Date, f.Status);
             RoughnessBox.SelectedIndex = Math.Max(0, Array.IndexOf(RoughnessChoices, sheet.Roughness));
             NotesBox.Text = sheet.Notes;
-            TitleBox.PlaceholderText = model.Parts.FirstOrDefault(p => p.Id == sheet.PartId)?.Name ?? "";
+            TitleBox.PlaceholderText = model.Parts.FirstOrDefault(p => p.Id == sheet.PartId)?.Name ?? sheet.Group ?? "Conjunto";
         }
         _filling = false;
     }
@@ -312,10 +337,9 @@ internal sealed partial class DrawingView : UserControl, IEditorView
     /// <summary>El índice del plano de la pieza abierta en <paramref name="m"/>; si no tenía, lo añade (dentro del mismo paso de deshacer).</summary>
     private int EnsureSheet(MechanicsModel m)
     {
-        string? part = SheetPart;
-        int i = m.Sheets.FindIndex(s => s.PartId == part);
+        int i = m.Sheets.FindIndex(IsOpen);
         if (i >= 0) return i;
-        m.Sheets.Add(new DrawingSheet(m.NewSheetId(), part));
+        m.Sheets.Add(new DrawingSheet(m.NewSheetId(), SheetPart) { Group = SheetGroup });
         return m.Sheets.Count - 1;
     }
 
