@@ -15,8 +15,10 @@ namespace Unicomp.App.Views.Mechanics;
 
 /// <summary>
 /// Subvista Planos (diseno-mecanica.md §7, ronda M3): un plano por pieza en <c>Mechanics.Sheets</c>. El plano se compone en otro hilo
-/// sobre una copia del modelo (las piezas modeladas, con una copia de su sólido), se escribe en PDF y se enseña pintado por Windows.
-/// Todo lo que el alumno toca entra por <c>EditMechanics</c> (un paso de deshacer cada vez).
+/// sobre una copia del modelo (las piezas modeladas, con una copia de su sólido que se libera al terminar), se escribe en PDF y se enseña
+/// pintado por Windows. Mirar el plano de una pieza no lo crea: se compone con uno de paso, que entra en el montaje con la primera edición
+/// (en ese mismo paso de deshacer). Todo lo que el alumno toca entra por <c>EditMechanics</c>; cualquier otro cambio del montaje (Ctrl+Z,
+/// editar la pieza, abrir otro archivo) llega por <see cref="RefreshIfChanged"/>, y exportar recompone si el plano no es el del montaje.
 /// </summary>
 internal sealed partial class DrawingView : UserControl, IEditorView
 {
@@ -35,13 +37,25 @@ internal sealed partial class DrawingView : UserControl, IEditorView
     private bool _filling;
     private string? _selected;
     private Windows.Foundation.Point? _dragFrom;
+    // La pieza del plano abierto («» el de conjunto; null ninguno): el plano se busca por ella, así sobrevive a deshacer y a cargar.
+    private string? _partKey;
+    private readonly ViewCache _cache = new();
+    private CancellationTokenSource? _cancel;
+    // Con qué montaje se lanzó la última composición y con cuál se hizo Page.
+    private (object? Model, string? Key, string Hash) _composedFor, _pageFor;
 
     public DrawingView() => InitializeComponent();
 
-    /// <summary>El plano abierto (id en Mechanics.Sheets).</summary>
-    public string? SheetId { get; private set; }
+    /// <summary>El plano abierto (id en Mechanics.Sheets, o el del plano de paso si aún no se ha editado).</summary>
+    public string? SheetId => Sheet?.Id;
 
     internal DrawingPage? Page { get; private set; }
+
+    /// <summary>El plano abierto: el del montaje o el de paso.</summary>
+    internal DrawingSheet? CurrentSheet => Sheet;
+
+    /// <summary>Si <see cref="Page"/> está hecho con el montaje de ahora.</summary>
+    public bool Current => Page is not null && _pageFor == Stamp();
 
     /// <summary>El PDF de la vista previa (con lo huérfano en rojo).</summary>
     public byte[]? PreviewPdf { get; private set; }
@@ -71,34 +85,44 @@ internal sealed partial class DrawingView : UserControl, IEditorView
 
     private MechanicsModel Model => _services!.Session.Views.Assembly.Mechanics;
 
-    private DrawingSheet? Sheet => SheetId is null ? null : Model.Sheets.FirstOrDefault(s => s.Id == SheetId);
+    private string? SheetPart => _partKey is { Length: > 0 } k ? k : null;
+
+    /// <summary>El plano de la pieza abierta: el guardado o, si aún no tiene, uno de paso (que no está en el montaje).</summary>
+    private DrawingSheet? Sheet => _partKey is null ? null : Model.Sheets.FirstOrDefault(s => s.PartId == SheetPart) ?? new DrawingSheet(Model.NewSheetId(), SheetPart);
+
+    /// <summary>Lo que determina el plano: el montaje (otro objeto tras cada edición, deshacer o carga), la pieza y la huella de su sólido.</summary>
+    private (object? Model, string? Key, string Hash) Stamp()
+    {
+        if (_services is null) return default;
+        var model = Model;
+        string hash = model.Parts.FirstOrDefault(p => p.Id == SheetPart) is { Kind: PartKind.Modeled } p ? _services.Session.Part.ResultOf(p)?.FinalHash ?? "" : "";
+        return (model, _partKey, hash);
+    }
+
+    /// <summary>La pieza por defecto: la del último plano o la primera con geometría; «» (conjunto) si no hay ninguna con geometría pero hay piezas.</summary>
+    private string? DefaultKey()
+    {
+        var model = Model;
+        if (model.Sheets.FirstOrDefault(s => s.PartId is null || model.Parts.Any(p => p.Id == s.PartId)) is { } first) return first.PartId ?? "";
+        return model.Parts.FirstOrDefault(Drawable)?.Id ?? (model.Parts.Count > 0 ? "" : null);
+    }
 
     /// <summary>
-    /// Abre el plano de la pieza (lo crea si no tiene); «» es el de conjunto; sin pieza, el último plano o la primera pieza con geometría.
+    /// Abre el plano de la pieza (sin crearlo: se compone con uno de paso hasta la primera edición); «» es el de conjunto; null, el que
+    /// estaba abierto o el de <see cref="DefaultKey"/>.
     /// </summary>
     public void Open(string? partId)
     {
         if (_services is null) return;
-        var model = Model;
-        if (partId is null && Sheet is { } open) partId = open.PartId ?? "";
-        partId ??= model.Sheets.FirstOrDefault() is { } first ? first.PartId ?? "" : model.Parts.FirstOrDefault(Drawable)?.Id;
-        if (partId is null || (partId.Length == 0 && model.Parts.Count == 0))
-        {
-            SheetId = null;
-            Refresh();
-            return;
-        }
-        string? key = partId.Length == 0 ? null : partId;
-        var sheet = model.Sheets.FirstOrDefault(s => s.PartId == key);
-        if (sheet is null)
-        {
-            string id = model.NewSheetId();
-            _services.Session.Views.EditMechanics("plano nuevo", m => m.Sheets.Add(new DrawingSheet(id, key)));
-            sheet = Model.Sheets.First(s => s.Id == id);
-        }
-        SheetId = sheet.Id;
+        _partKey = partId ?? _partKey ?? DefaultKey();
         _selected = null;
         Refresh();
+    }
+
+    /// <summary>Recompone si el montaje cambió por otra vía que esta subvista (Ctrl+Z, la pieza, abrir otro archivo).</summary>
+    public void RefreshIfChanged()
+    {
+        if (_composedFor != Stamp()) Refresh();
     }
 
     private static bool Drawable(MechPart p) => p.Kind is PartKind.Sheet or PartKind.Stock or PartKind.Imported or PartKind.Modeled
@@ -115,6 +139,10 @@ internal sealed partial class DrawingView : UserControl, IEditorView
     {
         if (_services is null) return;
         int version = ++_version;
+        // Tras abrir otro archivo la pieza puede no estar: se va a la de por defecto.
+        if (_partKey is { Length: > 0 } k && !Model.Parts.Any(p => p.Id == k)) _partKey = DefaultKey();
+        if (_partKey is "" && Model.Parts.Count == 0) _partKey = null;
+        var stamp = _composedFor = Stamp();
         FillPanel();
         if (_materials is not { } materials || _commercials is not { } commercials)
         {
@@ -125,22 +153,38 @@ internal sealed partial class DrawingView : UserControl, IEditorView
         {
             Summary.Text = "Este montaje no tiene piezas que dibujar.";
             Preview.Source = null;
+            Page = null;
             return;
         }
-        var ctx = Context(materials, commercials);
+        // La vuelta anterior, si sigue, ya no sirve: se cancela entre vista y vista.
+        var cancel = new CancellationTokenSource();
+        var previous = Interlocked.Exchange(ref _cancel, cancel);
+        previous?.Cancel();
+        var (ctx, copies) = Context(materials, commercials);
         Summary.Text = "Componiendo el plano…";
         DrawingPage page;
         try
         {
-            page = await Task.Run(() => DrawingBuilder.Build(ctx, sheet));
+            page = await Task.Run(() => DrawingBuilder.Build(ctx, sheet, cancel.Token), cancel.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            return;
         }
         catch (Exception ex) when (ex is InvalidOperationException or Core.Cad.Kernel.KernelException)
         {
             if (version == _version) Summary.Text = "No se pudo componer el plano: " + ex.Message;
             return;
         }
+        finally
+        {
+            foreach (var copy in copies) copy.Dispose();
+            Interlocked.CompareExchange(ref _cancel, null, cancel);
+            cancel.Dispose();
+        }
         if (version != _version) return;
         Page = page;
+        _pageFor = stamp;
         PreviewPdf = DrawingPdf.Write([page], showErrors: true);
         var (w, h) = page.Size;
         uint px = (uint)Math.Clamp(w * 6, 1200, 4000);
@@ -162,25 +206,33 @@ internal sealed partial class DrawingView : UserControl, IEditorView
         FillSelected();
     }
 
-    /// <summary>Lo que hace falta para dibujar, con copias de los sólidos de las piezas modeladas (una forma no se usa en dos hilos).</summary>
-    private DrawingContext Context(MaterialLibrary materials, CommercialLibrary commercials)
+    /// <summary>
+    /// Lo que hace falta para dibujar, con copias de los sólidos de las piezas modeladas (una forma no se usa en dos hilos); las copias
+    /// se devuelven para liberarlas en cuanto termina la composición, sin esperar al finalizador.
+    /// </summary>
+    private (DrawingContext, List<Core.Cad.Kernel.Solid>) Context(MaterialLibrary materials, CommercialLibrary commercials)
     {
         var session = _services!.Session;
         var model = Model;
         var kernel = session.Part.Service.Kernel;
         var results = new Dictionary<string, PartResult>(StringComparer.Ordinal);
         var meshes = new Dictionary<string, Core.Cad.Kernel.SolidMesh>(StringComparer.Ordinal);
-        foreach (var p in model.Parts.Where(p => p.Kind == PartKind.Modeled && p.Id == Sheet?.PartId))
+        var copies = new List<Core.Cad.Kernel.Solid>();
+        foreach (var p in model.Parts.Where(p => p.Kind == PartKind.Modeled && p.Id == SheetPart))
         {
             if (session.Part.ResultOf(p) is { Body: { } body } r && kernel is not null)
-                results[p.Id] = new PartResult { Features = r.Features, Body = body with { Shape = kernel.Copy(body.Shape) }, FinalHash = r.FinalHash };
+            {
+                var copy = kernel.Copy(body.Shape);
+                copies.Add(copy);
+                results[p.Id] = new PartResult { Features = r.Features, Body = body with { Shape = copy }, FinalHash = r.FinalHash };
+            }
             if (model.FindDefinition(p.DefinitionId) is { } def && session.Part.StoredMesh(def, p) is { } mesh) meshes[p.Id] = mesh;
         }
-        return new DrawingContext
+        return (new DrawingContext
         {
-            Model = MechanicsPanel.Snapshot(model), Materials = materials, Commercials = commercials, Kernel = kernel,
+            Model = MechanicsPanel.Snapshot(model), Materials = materials, Commercials = commercials, Kernel = kernel, Cache = _cache,
             Modeled = p => results.GetValueOrDefault(p.Id), ModeledMesh = p => meshes.GetValueOrDefault(p.Id),
-        };
+        }, copies);
     }
 
     private void FillPanel()
@@ -189,7 +241,7 @@ internal sealed partial class DrawingView : UserControl, IEditorView
         var model = Model;
         PartBox.Items.Clear();
         var parts = model.Parts.Where(Drawable).ToList();
-        PartBox.Items.Add("Conjunto (lista de piezas; explosionado al unir C4)");
+        PartBox.Items.Add("Conjunto (sin explosionar todavía)");
         foreach (var p in parts) PartBox.Items.Add($"{p.Id} · {p.Name}");
         var sheet = Sheet;
         PartBox.SelectedIndex = sheet is null ? -1 : sheet.PartId is null ? 0 : parts.FindIndex(p => p.Id == sheet.PartId) + 1;
@@ -219,7 +271,8 @@ internal sealed partial class DrawingView : UserControl, IEditorView
         var questions = DrawingQuestions.Missing(Model, sheet, _materials);
         foreach (var q in questions)
             Blockers.Children.Add(new TextBlock { Text = $"• Se preguntará: {q.Label}", TextWrapping = TextWrapping.Wrap, Style = Theme.ThemeResources.Style("CaptionTextStyle") });
-        foreach (string o in page.Orphans)
+        // Después de lo que se preguntará, en el mismo orden que Blockers: huérfanas y tolerancias que ya no valen.
+        foreach (string o in DrawingQuestions.Blockers(Model, sheet, _materials, page).Skip(questions.Count))
             Blockers.Children.Add(new TextBlock { Text = "• " + o, TextWrapping = TextWrapping.Wrap, Foreground = Theme.ThemeResources.Brush("WarningErrorBrush") });
     }
 
@@ -256,15 +309,33 @@ internal sealed partial class DrawingView : UserControl, IEditorView
         return new Pt(p.X * k, h - p.Y * k);
     }
 
+    /// <summary>El índice del plano de la pieza abierta en <paramref name="m"/>; si no tenía, lo añade (dentro del mismo paso de deshacer).</summary>
+    private int EnsureSheet(MechanicsModel m)
+    {
+        string? part = SheetPart;
+        int i = m.Sheets.FindIndex(s => s.PartId == part);
+        if (i >= 0) return i;
+        m.Sheets.Add(new DrawingSheet(m.NewSheetId(), part));
+        return m.Sheets.Count - 1;
+    }
+
+    /// <summary>Un cambio del plano como un paso de deshacer; lo que deja un plano que no vale (§ DrawingSheet.Problem) no se aplica.</summary>
     private void Edit(string label, Func<DrawingSheet, DrawingSheet> change)
     {
-        if (_services is null || SheetId is not { } id || Sheet is null) return;
+        if (_services is null || Sheet is not { } current) return;
+        var next = change(current);
+        if (next.Problem() is { } problem)
+        {
+            SelectedText.Text = "No se aplicó: " + problem;
+            return;
+        }
         _services.Session.Views.EditMechanics(label, m =>
         {
-            int i = m.Sheets.FindIndex(s => s.Id == id);
-            if (i >= 0) m.Sheets[i] = change(m.Sheets[i]);
+            int i = EnsureSheet(m);
+            m.Sheets[i] = change(m.Sheets[i]);
         });
         Refresh();
+        _services.Shell.Refresh();
     }
 
     private void OnAction(object sender, RoutedEventArgs e)
@@ -353,21 +424,32 @@ internal sealed partial class DrawingView : UserControl, IEditorView
         _dragFrom = null;
         var at = e.GetCurrentPoint(Preview).Position;
         if (Math.Abs(at.X - from.X) + Math.Abs(at.Y - from.Y) < 4) return;
-        if (Offset(dim, ToPaper(at)) is { } offset) Edit("mover una cota", s => AutoDimensions.Move(s, dim, offset));
+        if (Offset(dim, ToPaper(at)) is { } o) Edit("mover una cota", s => AutoDimensions.Move(s, dim, o.Offset, o.Side));
     }
 
-    /// <summary>La distancia nueva de la línea de cota al contorno (negativa: al otro lado), donde se soltó.</summary>
-    private double? Offset(ResolvedDimension dim, Pt p)
+    /// <summary>
+    /// El lado de la vista en el que se soltó la cota y la distancia de su línea al contorno. El lado se decide por dónde cae el punto
+    /// respecto al centro de la vista, no respecto al lado que tenía: arrastrarla otra vez no la devuelve al de partida.
+    /// </summary>
+    private (string Side, double Offset)? Offset(ResolvedDimension dim, Pt p)
     {
         var view = Page!.Views.FirstOrDefault(v => v.Name == dim.View);
         if (view is null || dim.Kind is DimensionKind.Diameter or DimensionKind.Radius) return null;
-        double d = dim.Kind == DimensionKind.Horizontal
-            ? (dim.Side == "above" ? p.Y - view.Max.Y : view.Min.Y - p.Y)
-            : (dim.Side == "left" ? view.Min.X - p.X : p.X - view.Max.X);
-        // La línea va bajo el texto: se suelta el texto, la línea queda 2,75 mm más cerca.
-        d -= 2.75;
-        if (Math.Abs(d) < 3) d = 3 * Math.Sign(d == 0 ? 1 : d);
-        return Math.Round(d, 1);
+        string side;
+        double d;
+        // El texto va encima de la línea (a su izquierda en las verticales), a 2,75 mm: la línea queda más lejos de la pieza
+        // que el texto abajo y a la derecha, y más cerca arriba y a la izquierda.
+        if (dim.Kind == DimensionKind.Horizontal)
+        {
+            bool above = p.Y > (view.Min.Y + view.Max.Y) / 2;
+            (side, d) = above ? ("above", p.Y - view.Max.Y - 2.75) : ("below", view.Min.Y - p.Y + 2.75);
+        }
+        else
+        {
+            bool left = p.X < (view.Min.X + view.Max.X) / 2;
+            (side, d) = left ? ("left", view.Min.X - p.X - 2.75) : ("right", p.X - view.Max.X + 2.75);
+        }
+        return (side, Math.Round(Math.Clamp(d, 3, 500), 1));
     }
 
     private async void OnExport(object sender, RoutedEventArgs e)
@@ -398,6 +480,7 @@ internal sealed partial class DrawingView : UserControl, IEditorView
             }
             await Ready;
         }
+        await EnsureCurrentAsync();
         if (Blocked() is { Count: > 0 } blocked)
         {
             Exported.Text = "No se exporta: " + string.Join(" ", blocked);
@@ -405,31 +488,60 @@ internal sealed partial class DrawingView : UserControl, IEditorView
         }
         string name = (Sheet!.Fields.Number.Length > 0 ? Sheet.Fields.Number : "plano").Replace(' ', '-');
         if (PickSave is null || await PickSave(name) is not { } path) return;
-        var files = Write(path);
+        var files = await WriteAsync(path);
         Exported.Text = $"Exportado: {string.Join(", ", files.Select(Path.GetFileName))}.";
     }
 
-    /// <summary>Aplica las respuestas del diálogo (un paso de deshacer) y recompone; devuelve lo que no se entendió.</summary>
+    /// <summary>Aplica las respuestas del diálogo (un paso de deshacer, con el plano si era de paso) y recompone; devuelve lo que no se entendió.</summary>
     public List<string> Answer(IReadOnlyDictionary<string, string> answers)
     {
         var errors = new List<string>();
-        if (_services is null || SheetId is not { } id || _materials is null) return ["Sin plano abierto."];
-        _services.Session.Views.EditMechanics("datos del plano", m => errors.AddRange(DrawingQuestions.Apply(m, id, answers, _materials)));
+        if (_services is null || Sheet is null || _materials is not { } materials) return ["Sin plano abierto."];
+        _services.Session.Views.EditMechanics("datos del plano", m => errors.AddRange(DrawingQuestions.Apply(m, m.Sheets[EnsureSheet(m)].Id, answers, materials)));
         Refresh();
+        _services.Shell.Refresh();
         return errors;
     }
 
-    /// <summary>Lo que impide exportar ahora (campos y cotas huérfanas).</summary>
-    public List<string> Blocked() => Sheet is { } s && _materials is not null ? DrawingQuestions.Blockers(Model, s, _materials, Page) : ["Sin plano abierto."];
-
-    /// <summary>Escribe el PDF en <paramref name="pdfPath"/> y el DXF a su lado; no llama si algo bloquea.</summary>
-    public List<string> Write(string pdfPath)
+    /// <summary>Lo que impide exportar ahora: campos sin llenar o sin confirmar, cotas huérfanas, tolerancias que no valen, o que el plano aún no es el del montaje.</summary>
+    public List<string> Blocked()
     {
-        if (Page is null || Blocked().Count > 0) throw new InvalidOperationException("El plano tiene algo que lo bloquea.");
+        if (Sheet is not { } s || _materials is null) return ["Sin plano abierto."];
+        var list = DrawingQuestions.Blockers(Model, s, _materials, Current ? Page : null);
+        if (!Current) list.Add("El plano se está recomponiendo con el montaje de ahora.");
+        return list;
+    }
+
+    /// <summary>Espera a que <see cref="Page"/> sea la del montaje de ahora (recompone si hace falta).</summary>
+    public async Task EnsureCurrentAsync()
+    {
+        for (int i = 0; i < 4 && !Current; i++)
+        {
+            if (_composedFor != Stamp() || Page is null) Refresh();
+            await Ready;
+        }
+    }
+
+    /// <summary>
+    /// Escribe el PDF en <paramref name="pdfPath"/> y el DXF a su lado, siempre con el plano del montaje de ahora (recompone antes si
+    /// cambió); no escribe si algo bloquea. La primera vez fija la fecha de emisión en el cajetín (ISO 7200: no cambia en cada exportación).
+    /// </summary>
+    public async Task<List<string>> WriteAsync(string pdfPath)
+    {
+        await EnsureCurrentAsync();
+        if (!Current || Blocked().Count > 0) throw new InvalidOperationException("El plano tiene algo que lo bloquea.");
+        if (Sheet is { Fields.Date.Length: 0 })
+        {
+            string today = DateTime.Now.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+            Edit("fecha de emisión del plano", s => s with { Fields = s.Fields with { Date = today } });
+            await EnsureCurrentAsync();
+            if (!Current) throw new InvalidOperationException("El plano no se pudo recomponer.");
+        }
+        var page = Page!;
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(pdfPath))!);
-        File.WriteAllBytes(pdfPath, DrawingPdf.Write([Page]));
+        File.WriteAllBytes(pdfPath, DrawingPdf.Write([page]));
         string dxf = Path.ChangeExtension(pdfPath, ".dxf");
-        File.WriteAllText(dxf, DrawingPdf.Dxf(Page), System.Text.Encoding.ASCII);
+        File.WriteAllText(dxf, DrawingPdf.Dxf(page), System.Text.Encoding.ASCII);
         return [pdfPath, dxf];
     }
 

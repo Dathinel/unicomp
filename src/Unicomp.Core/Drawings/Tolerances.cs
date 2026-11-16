@@ -37,10 +37,13 @@ public static class GeneralTolerance
     public static char? ClassOf(string? designation)
     {
         if (string.IsNullOrWhiteSpace(designation)) return null;
+        // «ISO 2768-m», «ISO 2768-mK» o la letra sola; la segunda letra, si va, es la clase geométrica de ISO 2768-2 (H, K o L).
+        const string Prefix = "ISO 2768-";
         string s = designation.Trim();
-        int dash = s.LastIndexOf('-');
-        string tail = dash >= 0 ? s[(dash + 1)..] : s;
-        return tail.Length is 1 or 2 && Linear.ContainsKey(char.ToLowerInvariant(tail[0])) ? char.ToLowerInvariant(tail[0]) : null;
+        string tail = s.StartsWith(Prefix, StringComparison.OrdinalIgnoreCase) ? s[Prefix.Length..] : s;
+        if (tail.Length is not (1 or 2) || !Linear.ContainsKey(char.ToLowerInvariant(tail[0]))) return null;
+        if (tail.Length == 2 && char.ToUpperInvariant(tail[1]) is not ('H' or 'K' or 'L')) return null;
+        return char.ToLowerInvariant(tail[0]);
     }
 
     /// <summary>±t (mm) de una medida lineal; NaN si la clase no la cubre (f por encima de 2 m, v por debajo de 3 mm, o menos de 0,5 mm).</summary>

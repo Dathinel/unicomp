@@ -33,16 +33,20 @@ internal sealed partial class MainWindow
         async Task<(DrawingPage Page, string Png, int Asked)> Drawing(string partId, string name, string number)
         {
             Invoke("view.drawing");
+            int sheetsBefore = session.Views.Assembly.Mechanics.Sheets.Count;
+            string? undoBefore = session.Views.History.UndoLabel;
             view.Open(partId);
             await view.Ready;
-            Need(Canvas.DrawingOpen && view.Page is not null, $"no se compuso el plano de {partId}");
-            var sheet = session.Views.Assembly.Mechanics.Sheets.First(s => s.Id == view.SheetId);
+            Need(Canvas.DrawingOpen && view.Page is not null && view.Current, $"no se compuso el plano de {partId}");
+            // Mirar el plano no lo crea ni deja un paso de deshacer (como en SolidWorks u Onshape).
+            Need(session.Views.Assembly.Mechanics.Sheets.Count == sheetsBefore && session.Views.History.UndoLabel == undoBefore, "abrir el plano creó un plano o un paso de deshacer");
+            var sheet = view.CurrentSheet!;
             var asked = DrawingQuestions.Missing(session.Views.Assembly.Mechanics, sheet, materials);
             Need(asked.Any(q => q.Field == DrawingQuestions.Author) && view.Blocked().Count > 0, "un plano sin alias del autor no pide nada");
             bool refused = false;
             try
             {
-                view.Write(Path.Combine(output, "no-debe.pdf"));
+                await view.WriteAsync(Path.Combine(output, "no-debe.pdf"));
             }
             catch (InvalidOperationException)
             {
@@ -54,18 +58,39 @@ internal sealed partial class MainWindow
             answers[DrawingQuestions.Number] = number;
             if (answers.TryGetValue(DrawingQuestions.Finish, out var f) && f.Length == 0) answers[DrawingQuestions.Finish] = "Sin rebabas";
             var errors = view.Answer(answers);
-            await view.Ready;
+            await view.EnsureCurrentAsync();
             Need(errors.Count == 0 && view.Blocked().Count == 0, $"con todo respondido aún bloquea: {string.Join("; ", errors.Concat(view.Blocked()))}");
-            var page = view.Page!;
+            Need(session.Views.Assembly.Mechanics.Sheets.Count == sheetsBefore + 1, "responder no guardó el plano en el montaje");
+
+            // Mover una cota, deshacer con Ctrl+Z y exportar: sale el plano sin mover, el del montaje (D-001).
+            var moved = view.Page!.Dimensions.First(d => d.Kind is DimensionKind.Horizontal && !d.Orphan);
+            session.Views.EditMechanics("mover una cota (autoprueba)", m =>
+            {
+                int i = m.Sheets.FindIndex(s => s.PartId == partId);
+                m.Sheets[i] = AutoDimensions.Move(m.Sheets[i], moved, 40, "above");
+            });
+            Refresh();
+            await view.EnsureCurrentAsync();
+            Need(view.Page!.Dimensions.Single(d => d.Id == moved.Id).Side == "above", "la cota movida no subió");
+            Invoke("edit.undo");
             string pdf = Path.Combine(output, name + ".pdf");
-            var files = view.Write(pdf);
+            var files = await view.WriteAsync(pdf);
+            var page = view.Page!;
+            var back = page.Dimensions.Single(d => d.AutoKey == moved.AutoKey);
+            Need(!back.Manual && back.Side == moved.Side, "tras Ctrl+Z se exportó la cota movida");
             Need(files.All(File.Exists), "no quedaron el PDF y el DXF");
+            Need(view.CurrentSheet!.Fields.Date.Length == 10, "exportar no fijó la fecha de emisión");
             byte[] bytes = File.ReadAllBytes(pdf);
             string text = System.Text.Encoding.Latin1.GetString(bytes);
             var (w, h) = page.Size;
             string box = string.Create(CultureInfo.InvariantCulture, $"/MediaBox [0 0 {Math.Round(w * 72 / 25.4, 4)} {Math.Round(h * 72 / 25.4, 4)}]");
             Need(text.Contains(box, StringComparison.Ordinal), $"el PDF no mide {w} × {h} mm");
-            Need(!text.Contains(Environment.UserName, StringComparison.OrdinalIgnoreCase) || Environment.UserName.Length < 3, "el PDF lleva el nombre del usuario de Windows");
+            // Ni en el PDF ni en el DXF el usuario de Windows: en bruto si es largo, y como palabra en los textos del plano siempre.
+            string dxfText = File.ReadAllText(files[1]);
+            string user = Environment.UserName;
+            Need(user.Length < 3 || (!text.Contains(user, StringComparison.OrdinalIgnoreCase) && !dxfText.Contains(user, StringComparison.OrdinalIgnoreCase)), "el PDF o el DXF llevan el nombre del usuario de Windows");
+            var word = new System.Text.RegularExpressions.Regex($@"(?<!\w){System.Text.RegularExpressions.Regex.Escape(user)}(?!\w)", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            Need(!page.Content.Texts.Any(t => word.IsMatch(t.Value)), "un texto del plano lleva el nombre del usuario de Windows");
             string png = Path.Combine(dist, $"autoprueba-planos-{name}.png");
             File.WriteAllBytes(png, await PdfRaster.RenderPngAsync(bytes, (uint)Math.Round(w / 25.4 * 150)));
             return (page, Path.GetFileName(png), asked.Count);
@@ -81,10 +106,15 @@ internal sealed partial class MainWindow
         view.Open(wall.Id);
         await view.Ready;
         session.Views.EditMechanics("quitar el material (autoprueba)", m => m.Parts[m.Parts.FindIndex(p => p.Id == wall.Id)] = wall with { MaterialId = null });
-        var sheet0 = session.Views.Assembly.Mechanics.Sheets.First(s => s.PartId == wall.Id);
-        bool asksMaterial = DrawingQuestions.Missing(session.Views.Assembly.Mechanics, sheet0, materials).Any(q => q.Field == DrawingQuestions.Material);
-        session.Undo();
-        bool backMaterial = DrawingQuestions.Missing(session.Views.Assembly.Mechanics, sheet0, materials).All(q => q.Field != DrawingQuestions.Material);
+        Refresh();
+        await view.EnsureCurrentAsync();
+        var sheet0 = view.CurrentSheet!;
+        bool asksMaterial = DrawingQuestions.Missing(session.Views.Assembly.Mechanics, sheet0, materials).Any(q => q.Field == DrawingQuestions.Material) && view.Page!.Title.Material.Length == 0;
+        Invoke("edit.undo");
+        await view.EnsureCurrentAsync();
+        // Deshacer lo devuelve en el montaje y también en la página que se exportaría (el cajetín vuelve a decir MDF).
+        bool backMaterial = DrawingQuestions.Missing(session.Views.Assembly.Mechanics, view.CurrentSheet!, materials).All(q => q.Field != DrawingQuestions.Material)
+            && view.Current && view.Page!.Title.Material.StartsWith("MDF", StringComparison.Ordinal);
         Need(asksMaterial && backMaterial, $"sin material el plano no lo pidió ({asksMaterial}) o deshacer no lo devolvió ({backMaterial})");
         var (wallPage, wallPng, wallAsked) = await Drawing(wall.Id, "muro", "UC-E-01");
         Need(wallPage.Views.Any(v => v.Name == "front") && wallPage.Dimensions.Any(d => d.AutoKey == "front:W") && wallPage.Dimensions.Any(d => d.AutoKey == "top:T"), "al muro le faltan el alzado o sus cotas");

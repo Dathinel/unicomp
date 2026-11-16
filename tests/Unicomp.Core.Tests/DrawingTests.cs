@@ -38,7 +38,15 @@ public partial class DrawingTests
         // Cuatro marcas de centrado y la retícula de zonas (A4: 4 × 6, A3: 8 × 6).
         Assert.Equal(4, page.Content.Polylines.Count(p => p.Layer == Layer.Frame && !p.Closed));
         var (across, down) = SheetFormat.Zones(paper);
+        Assert.Equal(paper switch { PaperSize.A4 => (4, 6), PaperSize.A3 => (8, 6), PaperSize.A2 => (12, 8), _ => (16, 12) }, (across, down));
         Assert.Equal(2 * (across + down), page.Content.Texts.Count);
+        // ISO 5457: los campos empiezan en las marcas de centrado (una división en w/2 y otra en h/2) y miden 50 mm salvo los de los extremos.
+        var (xs, ys) = SheetFormat.Grid(paper);
+        Assert.Contains(xs, x => Math.Abs(x - w / 2) < 1e-9);
+        Assert.Contains(ys, y => Math.Abs(y - h / 2) < 1e-9);
+        for (int i = 2; i < xs.Count - 1; i++) Assert.Equal(50, xs[i] - xs[i - 1], 9);
+        for (int j = 2; j < ys.Count - 1; j++) Assert.Equal(50, ys[j - 1] - ys[j], 9);
+        Assert.Contains(page.Content.Polylines, p => p.Layer == Layer.Thin && p.Vertices.Count == 2 && Math.Abs(p.Vertices[0].X - w / 2) < 1e-9 && Math.Abs(p.Vertices[1].X - w / 2) < 1e-9);
         Assert.DoesNotContain(page.Content.Texts, t => t.Value is "I" or "O");
     }
 
@@ -114,6 +122,11 @@ public partial class DrawingTests
         Assert.Equal('m', GeneralTolerance.ClassOf("ISO 2768-m"));
         Assert.Equal('f', GeneralTolerance.ClassOf("ISO 2768-fH"));
         Assert.Null(GeneralTolerance.ClassOf("ISO 2768-x"));
+        // Ni otro prefijo ni otra segunda letra: una tolerancia mal escrita no se confirma.
+        Assert.Equal('c', GeneralTolerance.ClassOf("c"));
+        Assert.Null(GeneralTolerance.ClassOf("foo-mK"));
+        Assert.Null(GeneralTolerance.ClassOf("DIN-f"));
+        Assert.Null(GeneralTolerance.ClassOf("ISO 2768-mZ"));
         Assert.StartsWith("±0,1 (0,5–3)  ±0,1 (3–6)  ±0,2 (6–30)  ±0,3 (30–120)  ±0,5 (120–400)", GeneralTolerance.Summary('m'), StringComparison.Ordinal);
     }
 

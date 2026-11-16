@@ -32,6 +32,15 @@ public partial class DrawingTests
         var (fx, fy, fw, fh) = SheetFormat.Frame(page.Paper);
         var v = Assert.Single(page.Views);
         Assert.True(v.Min.X >= fx && v.Max.X <= fx + fw && v.Min.Y >= fy && v.Max.Y <= fy + fh, $"{page.Paper} {page.Scale} {v}");
+        // Ni la vista ni los globos pisan la lista de piezas ni el cajetín, y los globos quedan dentro del recuadro.
+        double tx0 = fx + fw - TitleBlock.Width, ty1 = fy + TitleBlock.Height + AssemblyDrawing.RowHeight * (rows.Count + 1);
+        bool InTable(double x0, double y0, double x1, double y1) => x1 > tx0 && x0 < fx + fw && y0 < ty1 && y1 > fy;
+        Assert.False(InTable(v.Min.X, v.Min.Y, v.Max.X, v.Max.Y), $"la vista {v} pisa la lista de piezas");
+        foreach (var c in page.Content.Circles.Where(c => c.Layer == Layer.Thin && Math.Abs(c.R - AssemblyDrawing.BalloonRadius) < 1e-9))
+        {
+            Assert.True(c.X - c.R >= fx && c.X + c.R <= fx + fw && c.Y - c.R >= fy && c.Y + c.R <= fy + fh, $"globo fuera del recuadro en ({c.X}, {c.Y})");
+            Assert.False(InTable(c.X - c.R, c.Y - c.R, c.X + c.R, c.Y + c.R), $"globo sobre la lista de piezas en ({c.X}, {c.Y})");
+        }
 
         // Contra la interfaz del explosionado: apartar una pieza agranda la isométrica.
         var wide = AssemblyDrawing.Build(ctx, new DrawingSheet("H9", null) { Scale = page.Scale, Paper = page.Paper }, new Pull(m.Parts.First(p => p.Kind == PartKind.Sheet).Id));

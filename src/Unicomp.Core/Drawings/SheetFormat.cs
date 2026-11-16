@@ -49,14 +49,35 @@ public static class SheetFormat
         return (FilingMargin, Margin, w - FilingMargin - Margin, h - 2 * Margin);
     }
 
-    /// <summary>Zonas de la retícula a lo ancho y a lo alto (ISO 5457, tabla 2: campos de unos 50 mm).</summary>
-    public static (int Across, int Down) Zones(PaperSize paper) => paper switch
+    /// <summary>Zonas de la retícula a lo ancho y a lo alto (ISO 5457: A4 4 × 6, A3 8 × 6, A2 12 × 8, A1 16 × 12).</summary>
+    public static (int Across, int Down) Zones(PaperSize paper)
     {
-        PaperSize.A4 => (4, 6),
-        PaperSize.A3 => (8, 6),
-        PaperSize.A2 => (12, 8),
-        _ => (16, 12),
-    };
+        var (xs, ys) = Grid(paper);
+        return (xs.Count - 1, ys.Count - 1);
+    }
+
+    /// <summary>
+    /// Los bordes de los campos de la retícula, de izquierda a derecha y de arriba abajo, con los del recuadro en los extremos: ISO 5457
+    /// los hace de 50 mm a partir de las marcas de centrado (una división cae en cada marca), así que los de los extremos son parciales.
+    /// Un resto de menos de 20 mm se une al campo de al lado (así salen los de la norma: A1 16 × 12).
+    /// </summary>
+    public static (List<double> X, List<double> Y) Grid(PaperSize paper)
+    {
+        var (w, h) = Size(paper);
+        var (fx, fy, fw, fh) = Frame(paper);
+        static List<double> Fields(double center, double from, double to)
+        {
+            var cuts = new List<double> { from };
+            double first = center - Math.Floor((center - from) / 50) * 50;
+            for (double c = first; c < to - 1e-9; c += 50)
+                if (c - from >= 20 && to - c >= 20) cuts.Add(c);
+            cuts.Add(to);
+            return cuts;
+        }
+        var ys = Fields(h / 2, fy, fy + fh);
+        ys.Reverse();
+        return (Fields(w / 2, fx, fx + fw), ys);
+    }
 
     public static string Name(PaperSize paper) => paper.ToString();
 
@@ -74,32 +95,28 @@ public static class SheetFormat
         Pen.Line(d, Layer.Frame, 0, h / 2, fx + 5, h / 2);
         Pen.Line(d, Layer.Frame, w, h / 2, fx + fw - 5, h / 2);
         // Retícula: divisiones finas de 5 mm hacia fuera del recuadro y el rótulo de cada zona en el margen.
-        var (across, down) = Zones(paper);
-        for (int i = 0; i <= across; i++)
+        var (xs, ys) = Grid(paper);
+        for (int i = 0; i + 1 < xs.Count; i++)
         {
-            double x = fx + fw * i / across;
-            if (i > 0 && i < across)
+            if (i > 0)
             {
-                Pen.Line(d, Layer.Thin, x, fy, x, fy - 5);
-                Pen.Line(d, Layer.Thin, x, fy + fh, x, fy + fh + 5);
+                Pen.Line(d, Layer.Thin, xs[i], fy, xs[i], fy - 5);
+                Pen.Line(d, Layer.Thin, xs[i], fy + fh, xs[i], fy + fh + 5);
             }
-            if (i == across) continue;
             string n = (i + 1).ToString(CultureInfo.InvariantCulture);
-            double cx = fx + fw * (i + 0.5) / across;
+            double cx = (xs[i] + xs[i + 1]) / 2;
             Pen.Text(d, Layer.Thin, cx, fy / 2, 3.5, n, 0.5);
             Pen.Text(d, Layer.Thin, cx, fy + fh + Margin / 2, 3.5, n, 0.5);
         }
-        for (int j = 0; j <= down; j++)
+        for (int j = 0; j + 1 < ys.Count; j++)
         {
-            double y = fy + fh - fh * j / down;
-            if (j > 0 && j < down)
+            if (j > 0)
             {
-                Pen.Line(d, Layer.Thin, fx, y, fx - 5, y);
-                Pen.Line(d, Layer.Thin, fx + fw, y, fx + fw + 5, y);
+                Pen.Line(d, Layer.Thin, fx, ys[j], fx - 5, ys[j]);
+                Pen.Line(d, Layer.Thin, fx + fw, ys[j], fx + fw + 5, ys[j]);
             }
-            if (j == down) continue;
             string letter = ZoneLetter(j);
-            double cy = fy + fh - fh * (j + 0.5) / down;
+            double cy = (ys[j] + ys[j + 1]) / 2;
             Pen.Text(d, Layer.Thin, fx - 5, cy, 3.5, letter, 0.5);
             Pen.Text(d, Layer.Thin, fx + fw + Margin / 2, cy, 3.5, letter, 0.5);
         }

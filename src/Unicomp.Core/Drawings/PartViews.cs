@@ -37,6 +37,45 @@ public sealed class DrawingContext
     public ISolidKernel? Kernel { get; init; }
     /// <summary>Fecha de emisión si el cajetín no trae otra (AAAA-MM-DD).</summary>
     public string Today { get; init; } = DateTime.Now.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+    /// <summary>Las vistas ya proyectadas de composiciones anteriores (la subvista guarda una): cambiar el cajetín no vuelve a lanzar HLR.</summary>
+    public ViewCache? Cache { get; init; }
+}
+
+/// <summary>
+/// Las vistas proyectadas de las últimas piezas dibujadas, por la huella de lo que las determina (la pieza en JSON, la huella final de
+/// una modelada, el kerf, el frente y qué vistas se piden). Se puede usar desde varios hilos.
+/// </summary>
+public sealed class ViewCache
+{
+    private const int Capacity = 6;
+    private readonly List<(string Key, Dictionary<string, ProjectedView> Views)> _entries = [];
+
+    public int Hits { get; private set; }
+
+    public Dictionary<string, ProjectedView> Get(string key, Func<Dictionary<string, ProjectedView>> build)
+    {
+        ArgumentNullException.ThrowIfNull(build);
+        lock (_entries)
+        {
+            int i = _entries.FindIndex(e => e.Key == key);
+            if (i >= 0)
+            {
+                var hit = _entries[i];
+                _entries.RemoveAt(i);
+                _entries.Add(hit);
+                Hits++;
+                return new Dictionary<string, ProjectedView>(hit.Views, StringComparer.Ordinal);
+            }
+        }
+        var views = build();
+        lock (_entries)
+        {
+            _entries.RemoveAll(e => e.Key == key);
+            _entries.Add((key, views));
+            if (_entries.Count > Capacity) _entries.RemoveAt(0);
+        }
+        return new Dictionary<string, ProjectedView>(views, StringComparer.Ordinal);
+    }
 }
 
 /// <summary>
@@ -46,11 +85,31 @@ public sealed class DrawingContext
 /// </summary>
 public static class PartViews
 {
-    public static Dictionary<string, ProjectedView> Build(DrawingContext ctx, MechPart part, DrawingSheet sheet)
+    public static Dictionary<string, ProjectedView> Build(DrawingContext ctx, MechPart part, DrawingSheet sheet, CancellationToken cancel = default)
     {
         ArgumentNullException.ThrowIfNull(ctx);
         ArgumentNullException.ThrowIfNull(part);
         ArgumentNullException.ThrowIfNull(sheet);
+        if (ctx.Cache is { } cache && CacheKey(ctx, part, sheet) is { } key) return cache.Get(key, () => Project(ctx, part, sheet, cancel));
+        return Project(ctx, part, sheet, cancel);
+    }
+
+    /// <summary>Lo que determina las vistas de la pieza, o null si no se sabe (una modelada sin resultado todavía).</summary>
+    private static string? CacheKey(DrawingContext ctx, MechPart part, DrawingSheet sheet)
+    {
+        string geometry = "";
+        if (part.Kind == PartKind.Modeled)
+        {
+            if (ctx.Modeled?.Invoke(part) is not { FinalHash.Length: > 0 } r) return null;
+            geometry = r.FinalHash + (ctx.Kernel is null ? "|malla" : "|hlr");
+        }
+        string json = System.Text.Json.JsonSerializer.Serialize(part with { Pose = default }, Serialization.AssemblyJsonContext.Default.MechPart);
+        return string.Create(System.Globalization.CultureInfo.InvariantCulture,
+            $"{json}|{geometry}|{ctx.Model.Kerf:R}|{sheet.Front}|{sheet.TopView}|{sheet.SideView}|{sheet.Isometric}");
+    }
+
+    private static Dictionary<string, ProjectedView> Project(DrawingContext ctx, MechPart part, DrawingSheet sheet, CancellationToken cancel)
+    {
         var axes = ViewAxes.Standard(sheet.Front);
         var wanted = new List<string> { "front" };
         if (sheet.TopView) wanted.Add("top");
@@ -67,13 +126,20 @@ public static class PartViews
 
         if (part.Kind == PartKind.Modeled && ctx.Kernel is { } kernel && ctx.Modeled?.Invoke(part)?.Body?.Shape is { } solid)
         {
-            foreach (string v in wanted) views[v] = new ProjectedView { Name = v, Lines = FromHlr(kernel.HiddenLines(solid, axes[v].Direction, axes[v].Right), v != "iso"), Axes = axes[v] };
+            foreach (string v in wanted)
+            {
+                cancel.ThrowIfCancellationRequested();
+                views[v] = new ProjectedView { Name = v, Lines = FromHlr(kernel.HiddenLines(solid, axes[v].Direction, axes[v].Right), v != "iso"), Axes = axes[v] };
+            }
             return views;
         }
 
         if (Mesh(ctx, part) is not var (positions, triangles)) return views;
         foreach (string v in wanted)
+        {
+            cancel.ThrowIfCancellationRequested();
             views[v] = new ProjectedView { Name = v, Lines = MeshHiddenLines.Project(positions, triangles, axes[v], hidden: v != "iso"), Axes = axes[v] };
+        }
         // La lámina de frente es su perfil exacto (con los arcos como arcos), no la malla.
         if (part.Kind == PartKind.Sheet && part.Profile is { } profile && (sheet.Front ?? "z") == "z")
             views["front"] = new ProjectedView { Name = "front", Lines = SheetFront(profile.Evaluate(StrengthChecks.Variables(ctx.Model, part))), Axes = axes["front"] };
@@ -286,11 +352,26 @@ public static class PartViews
     /// Las cotas de la intención de diseño de una pieza modelada (diseno-cad.md §7, «cotas automáticas leídas del árbol»): las de cada
     /// boceto (distancias, diámetros y radios) llevadas a 3D por su plano, y la profundidad de cada extrusión ciega.
     /// </summary>
-    public static List<DesignDimension> DesignDimensions(PartDefinition definition, PartResult result)
+    public static List<DesignDimension> DesignDimensions(PartDefinition definition, PartResult result, MechanicsModel? model = null, MechPart? instance = null)
     {
         ArgumentNullException.ThrowIfNull(definition);
         ArgumentNullException.ThrowIfNull(result);
         var dims = new List<DesignDimension>();
+        // Los parámetros son expresiones («ancho/2 + T»): se evalúan como al regenerar, con las variables de la instancia.
+        VariableValues? values = null;
+        double? Length(string text)
+        {
+            try
+            {
+                values ??= model is null ? new VariableValues() : PartRegenerator.Variables(definition, PartContext.For(model, instance));
+                var q = Expression.Parse(text).Evaluate(values.Lookup);
+                return q.Angle == 0 && q.Length is 0 or 1 && double.IsFinite(q.Value) ? q.Value : null;
+            }
+            catch (ExpressionException)
+            {
+                return null;
+            }
+        }
         foreach (var f in result.Features)
         {
             if (f.Status is not (FeatureStatus.Ok or FeatureStatus.Warning) || f.Sketch is not { } sk || f.Plane is not { } plane) continue;
@@ -324,12 +405,63 @@ public static class PartViews
         foreach (var f in definition.Features.Where(f => f.Kind == FeatureKinds.Extrude))
         {
             if (result.Of(f.Id) is not { Status: FeatureStatus.Ok or FeatureStatus.Warning } || (f.Param("end") ?? "blind") != "blind") continue;
-            if (f.Param("sketch") is not { } sid || result.Of(sid)?.Plane is not { } plane) continue;
-            if (!double.TryParse(f.Param("distance") ?? "10", System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double depth)) continue;
-            var a = plane.Origin;
-            var b = Vec.Add(a, Vec.Scale(plane.Normal, f.Param("reverse") is { Length: > 0 } ? -depth : depth));
+            if (f.Param("sketch") is not { } sid || result.Of(sid) is not { Plane: { } plane } sketchResult) continue;
+            if (Length(f.Param("distance") ?? "10") is not { } depth) continue;
+            // La línea de cota arranca en el perfil (su punto más abajo a la izquierda), no en el origen del plano, que puede caer lejos.
+            var corner = sketchResult.Sketch?.Entities.Where(e => e.Kind == SketchEntityKind.Point).OrderBy(e => e.X).ThenBy(e => e.Y).Select(e => ((double X, double Y)?)(e.X, e.Y)).FirstOrDefault();
+            var a = corner is { } c ? plane.At(c.X, c.Y) : plane.Origin;
+            var b = Vec.Add(a, Vec.Scale(plane.Normal, f.Param("reverse") is "true" or "1" or "sí" ? -depth : depth));
             dims.Add(new DesignDimension($"ex:{f.Id}", DimensionKind.Horizontal, a, b, Math.Abs(depth)) { Axis = plane.Normal, Depth = true });
         }
         return dims;
+    }
+
+    /// <summary>
+    /// Los nombres estables de las circunferencias y arcos de cada vista, para anclar las cotas a ellos y no a su posición: en una lámina,
+    /// «pc3» (el círculo 3 de su perfil) y «pa1.4» (el arco del tramo 4 del contorno 1), en el alzado; en una modelada, «S1.C3» (la
+    /// entidad C3 del boceto S1), en cada vista que mira de frente al boceto.
+    /// </summary>
+    public static Dictionary<string, List<RoundName>> RoundNames(DrawingContext ctx, MechPart part, DrawingSheet sheet, IReadOnlyDictionary<string, ProjectedView> views)
+    {
+        ArgumentNullException.ThrowIfNull(ctx);
+        ArgumentNullException.ThrowIfNull(part);
+        ArgumentNullException.ThrowIfNull(sheet);
+        ArgumentNullException.ThrowIfNull(views);
+        var names = new Dictionary<string, List<RoundName>>(StringComparer.Ordinal);
+        if (part.Kind == PartKind.Sheet && part.Profile is { } profile && sheet.Front == "z" && views.ContainsKey("front"))
+        {
+            var d = profile.Evaluate(StrengthChecks.Variables(ctx.Model, part));
+            var list = names["front"] = [];
+            for (int i = 0; i < d.Circles.Count; i++) list.Add(new RoundName($"pc{i + 1}", d.Circles[i].X, d.Circles[i].Y, d.Circles[i].R));
+            for (int p = 0; p < d.Polylines.Count; p++)
+                for (int s = 0; s < d.Polylines[p].SegmentCount; s++)
+                {
+                    var (a, b) = d.Polylines[p].Segment(s);
+                    if (a.Bulge == 0) continue;
+                    var (c, r) = Geometry2D.Arc(a.P, b.P, a.Bulge);
+                    list.Add(new RoundName($"pa{p + 1}.{s + 1}", c.X, c.Y, r));
+                }
+        }
+        if (part.Kind == PartKind.Modeled && ctx.Modeled?.Invoke(part) is { } result)
+        {
+            foreach (var f in result.Features)
+            {
+                if (f.Status is not (FeatureStatus.Ok or FeatureStatus.Warning) || f.Sketch is not { } sk || f.Plane is not { } plane) continue;
+                foreach (var e in sk.Entities.Where(e => e.Kind is SketchEntityKind.Circle or SketchEntityKind.Arc && e.A is not null))
+                {
+                    var (cx, cy) = sk.PointOf(e.A!);
+                    var center = plane.At(cx, cy);
+                    double r = sk.RadiusOf(e);
+                    foreach (var (name, view) in views)
+                    {
+                        if (view.Axes is not { } axes || Math.Abs(Vec.Dot(Vec.Normalize(plane.Normal), axes.Direction)) < 0.999) continue;
+                        var (x, y, _) = axes.Project(center);
+                        if (!names.TryGetValue(name, out var list)) names[name] = list = [];
+                        list.Add(new RoundName($"{f.FeatureId}.{e.Id}", x, y, r));
+                    }
+                }
+            }
+        }
+        return names;
     }
 }

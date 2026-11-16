@@ -253,6 +253,8 @@ internal sealed partial class MainWindow : Window, IShellHost, IDisposable
         FlipButton.IsEnabled = Canvas.ShowingSchematic;
         if (Canvas.View == CanvasView.Mechanics) Canvas.Mechanics.Refresh();
         if (Canvas.PartOpen) Canvas.Part.Refresh();
+        // Ctrl+Z, la pieza editada en otro contexto o abrir otro archivo: el plano se recompone con el montaje de ahora (D-001).
+        if (Canvas.DrawingOpen) Canvas.Drawing.RefreshIfChanged();
         SyncModeButtons();
         NotifyUnplaced(session);
         MaybeShowHints(session);

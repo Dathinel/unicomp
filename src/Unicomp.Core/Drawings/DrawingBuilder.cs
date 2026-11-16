@@ -18,7 +18,7 @@ public static class DrawingBuilder
 
     private static readonly CultureInfo Es = SpanishNumbers.Culture;
 
-    public static DrawingPage Build(DrawingContext ctx, DrawingSheet sheet)
+    public static DrawingPage Build(DrawingContext ctx, DrawingSheet sheet, CancellationToken cancel = default)
     {
         ArgumentNullException.ThrowIfNull(ctx);
         ArgumentNullException.ThrowIfNull(sheet);
@@ -26,10 +26,12 @@ public static class DrawingBuilder
         if (sheet.PartId is null) return AssemblyDrawing.Build(ctx, sheet);
         var part = ctx.Model.Parts.FirstOrDefault(p => p.Id == sheet.PartId)
             ?? throw new InvalidOperationException($"El plano {sheet.Id} es de la pieza {sheet.PartId}, que ya no está en el montaje.");
-        var views = PartViews.Build(ctx, part, sheet);
+        var views = PartViews.Build(ctx, part, sheet, cancel);
+        cancel.ThrowIfCancellationRequested();
         var design = part.Kind == PartKind.Modeled && ctx.Model.FindDefinition(part.DefinitionId) is { } def && ctx.Modeled?.Invoke(part) is { } res
-            ? PartViews.DesignDimensions(def, res) : [];
-        var features = views.ToDictionary(v => v.Key, v => ViewFeatures.Of(v.Value, design), StringComparer.Ordinal);
+            ? PartViews.DesignDimensions(def, res, ctx.Model, part) : [];
+        var names = PartViews.RoundNames(ctx, part, sheet, views);
+        var features = views.ToDictionary(v => v.Key, v => ViewFeatures.Of(v.Value, design, names.GetValueOrDefault(v.Key)), StringComparer.Ordinal);
 
         var used = new HashSet<string>(StringComparer.Ordinal);
         var auto = new List<DrawingDimension>();
@@ -41,8 +43,8 @@ public static class DrawingBuilder
 
         var title = Title(ctx, part, sheet);
         var notes = Notes(ctx, part, sheet);
-        // En A4 las notas van encima del cajetín, partidas a su ancho: cuentan sus líneas.
-        var (paper, scale, placed) = Layout(sheet, views, dims, notes.Sum(n => Wrap(n, 172, 40).Count));
+        // Las notas se parten igual que se dibujan: lo que ocupan encima del cajetín (A4, o si no caben a su lado) se quita a las vistas.
+        var (paper, scale, placed) = Layout(sheet, views, dims, p => NoteStrip(Notes(p, notes, sheet, part)));
         title = title with { Scale = DrawingPage.ScaleText(scale) };
 
         var content = SheetFormat.Border(paper);
@@ -57,6 +59,7 @@ public static class DrawingBuilder
             string label = ViewAxes.Label(pv.Name) + (pv.Name == "section" ? " A–A" : "") + (Math.Abs(pv.Scale - scale) > 1e-12 ? $" ({DrawingPage.ScaleText(pv.Scale)})" : "");
             Pen.Text(content, Layer.Thin, (pv.Min.X + pv.Max.X) / 2, pv.Max.Y + 4, 2.5, label, 0.5);
         }
+        if (placed.Any(p => p.Name == "section") && placed.FirstOrDefault(p => p.Name == "front") is { } elevation) CuttingPlane(content, elevation);
         foreach (var d in dims)
         {
             var pv = placed.FirstOrDefault(p => p.Name == d.View);
@@ -65,8 +68,8 @@ public static class DrawingBuilder
             var box = DrawDimension(target, d, pv, Row(dims, d));
             boxes[d.Id] = box;
         }
-        NotesAndSymbols(content, paper, notes, sheet, part);
-        var orphans = dims.Where(d => d.Orphan).Select(d => $"Cota {d.Id} ({ViewAxes.Label(d.View)}): lo que medía ya no está en la pieza; bórrela o vuelva a acotar.").ToList();
+        NotesAndSymbols(content, Notes(paper, notes, sheet, part));
+        var orphans = dims.Where(d => d.Orphan).Select(d => $"La cota {d.Text()} de la vista «{ViewAxes.Label(d.View)}» medía algo que ya no está en la pieza: bórrela o vuelva a acotar.").ToList();
         return new DrawingPage
         {
             Paper = paper, Scale = scale, Content = content, Errors = errors, Dimensions = dims, DimensionBoxes = boxes, Views = placed, Orphans = orphans, Title = title,
@@ -110,7 +113,7 @@ public static class DrawingBuilder
     private static double Room(int rows) => rows == 0 ? 3 : FirstRow + RowStep * (rows - 1) + TextHeight + 3;
 
     /// <summary>Elige formato y escala y coloca las vistas. Prueba de A4 a A1 y de 10:1 a 1:2; si nada cabe, A1 a la escala que quepa.</summary>
-    private static (PaperSize, double, List<PlacedView>) Layout(DrawingSheet sheet, Dictionary<string, ProjectedView> views, IReadOnlyList<ResolvedDimension> dims, int noteLines)
+    private static (PaperSize, double, List<PlacedView>) Layout(DrawingSheet sheet, Dictionary<string, ProjectedView> views, IReadOnlyList<ResolvedDimension> dims, Func<PaperSize, double> noteStrip)
     {
         var papers = sheet.Paper is { } p ? [p] : Enum.GetValues<PaperSize>();
         var scales = sheet.Scale is { } s ? [s] : Scales;
@@ -120,32 +123,29 @@ public static class DrawingBuilder
             foreach (var paper in papers)
                 foreach (double scale in scales.Where(x => sheet.Scale is not null || x >= 0.5))
                 {
-                    if (TryPlace(paper, scale, views, dims, noteLines, iso) is { } placed) return (paper, scale, placed);
+                    if (TryPlace(paper, scale, views, dims, noteStrip(paper), iso) is { } placed) return (paper, scale, placed);
                     // La isométrica es de referencia: puede ir a la mitad (lo dice su rótulo) antes que reducir las vistas acotadas.
-                    if (iso && TryPlace(paper, scale, views, dims, noteLines, iso, isoScale: scale / 2) is { } half) return (paper, scale, half);
+                    if (iso && TryPlace(paper, scale, views, dims, noteStrip(paper), iso, isoScale: scale / 2) is { } half) return (paper, scale, half);
                 }
             foreach (double scale in scales.Where(x => x < 0.5))
-                if (TryPlace(papers[^1], scale, views, dims, noteLines, iso) is { } placed) return (papers[^1], scale, placed);
+                if (TryPlace(papers[^1], scale, views, dims, noteStrip(papers[^1]), iso) is { } placed) return (papers[^1], scale, placed);
         }
         // Ni así: la escala más pequeña, aunque se salga (el alumno elige otra).
         var last = sheet.Scale ?? Scales[^1];
-        return (papers[^1], last, TryPlace(papers[^1], last, views, dims, noteLines, false, force: true)!);
+        return (papers[^1], last, TryPlace(papers[^1], last, views, dims, noteStrip(papers[^1]), false, force: true)!);
     }
 
-    /// <summary>La zona de las vistas: el recuadro menos la franja del cajetín y de las notas.</summary>
-    public static (double X0, double Y0, double X1, double Y1) ViewArea(PaperSize paper, int noteLines)
+    /// <summary>La zona de las vistas: el recuadro menos la franja del cajetín y, encima de él, la de las notas (<paramref name="noteStrip"/> mm).</summary>
+    public static (double X0, double Y0, double X1, double Y1) ViewArea(PaperSize paper, double noteStrip)
     {
         var (fx, fy, fw, fh) = SheetFormat.Frame(paper);
-        double strip = TitleBlock.Height;
-        // En A4 no caben las notas al lado del cajetín: van encima.
-        if (fw - TitleBlock.Width < 90) strip += 6 + 4.5 * (noteLines + 1);
-        return (fx + 5, fy + strip + 6, fx + fw - 5, fy + fh - 8);
+        return (fx + 5, fy + TitleBlock.Height + noteStrip + 6, fx + fw - 5, fy + fh - 8);
     }
 
-    private static List<PlacedView>? TryPlace(PaperSize paper, double s, Dictionary<string, ProjectedView> views, IReadOnlyList<ResolvedDimension> dims, int noteLines, bool iso, bool force = false, double? isoScale = null)
+    private static List<PlacedView>? TryPlace(PaperSize paper, double s, Dictionary<string, ProjectedView> views, IReadOnlyList<ResolvedDimension> dims, double noteStrip, bool iso, bool force = false, double? isoScale = null)
     {
         double si = isoScale ?? s;
-        var (ax0, ay0, ax1, ay1) = ViewArea(paper, noteLines);
+        var (ax0, ay0, ax1, ay1) = ViewArea(paper, noteStrip);
         // Caja de cada vista en el papel, con lo que ocupan sus cotas, relativa al origen de la pieza.
         var box = new Dictionary<string, (double X0, double Y0, double X1, double Y1)>(StringComparer.Ordinal);
         foreach (var (name, v) in views)
@@ -278,9 +278,11 @@ public static class DrawingBuilder
         var f = sheet.Fields;
         var lib = ctx.Materials.With(ctx.Model.Materials);
         string material = part.Kind == PartKind.Commercial && part.DefinitionId is { } id ? MechanicsBom.Designation(ctx.Commercials, id) : lib.Find(part.MaterialId ?? "")?.Name ?? "";
-        string thickness = part.Kind == PartKind.Sheet
-            ? (sheet.MeasuredThickness is { } m && Math.Abs(m - part.NominalThickness) > 1e-9 ? string.Create(Es, $"{m:0.##} (nom. {part.NominalThickness:0.##})") : string.Create(Es, $"{sheet.MeasuredThickness ?? part.NominalThickness:0.##} mm"))
-            : "";
+        // El espesor real es el de la pieza (el mismo de la masa, las cotas y las ranuras: una sola verdad, D-018).
+        double real = part.Kind == PartKind.Sheet ? StrengthChecks.RealThickness(ctx.Model, part) : 0;
+        string thickness = part.Kind != PartKind.Sheet ? ""
+            : Math.Abs(real - part.NominalThickness) > 1e-9 ? string.Create(Es, $"{real:0.##} mm (nom. {part.NominalThickness:0.##})")
+            : string.Create(Es, $"{real:0.##} mm");
         string tol = sheet.GeneralTolerance ?? ctx.Model.GeneralTolerance;
         return new TitleBlockData
         {
@@ -297,7 +299,7 @@ public static class DrawingBuilder
             Thickness = thickness,
             Process = ProcessName(part.Process),
             Mass = Mass(ctx, part) is { } g ? string.Create(Es, $"{g:0.#} g") : "",
-            Quantity = (sheet.Quantity ?? part.Quantity).ToString(CultureInfo.InvariantCulture),
+            Quantity = part.Quantity.ToString(CultureInfo.InvariantCulture),
             Finish = part.Finish,
             Tolerance = tol,
         };
@@ -354,8 +356,13 @@ public static class DrawingBuilder
             var slots = ctx.Model.Joints.Where(j => j.Kind == JointKind.Slot && j.Parts.Count > 0 && j.Parts[0] == part.Id).ToList();
             if (slots.Count > 0)
             {
-                double w = slots[0].Params?.GetValueOrDefault("width") is { } e ? e.Eval(StrengthChecks.Variables(ctx.Model, part)) : part.NominalThickness;
-                notes.Add(string.Create(Es, $"Ranuras de encaje ({slots.Count}): ancho {w:0.##} +0,2/0 sobre el espesor real; el kerf de {ctx.Model.Kerf:0.##} se compensa al cortar."));
+                // Lo mismo que mide la comprobación de encaje (§5.1): la ranura dibujada contra el espesor real de la pestaña.
+                var slot = slots[0];
+                double w = (slot.Params?.GetValueOrDefault("width") ?? Expr.Parse("T")).Eval(StrengthChecks.Variables(ctx.Model, part));
+                var tab = slot.Parts.Count > 1 ? ctx.Model.Parts.FirstOrDefault(p => p.Id == slot.Parts[1]) : null;
+                notes.Add(tab is null
+                    ? string.Create(Es, $"Ranuras de encaje ({slots.Count}): ancho {w:0.##} mm +0,2/0; el kerf de {ctx.Model.Kerf:0.##} mm se compensa al cortar.")
+                    : string.Create(Es, $"Ranuras de encaje ({slots.Count}): ancho {w:0.##} mm, con juego de 0 a 0,2 mm sobre el espesor real de {tab.Name} ({StrengthChecks.RealThickness(ctx.Model, tab):0.##} mm); el kerf de {ctx.Model.Kerf:0.##} mm se compensa al cortar."));
             }
         }
         if (part.Kind == PartKind.Modeled && ctx.Modeled?.Invoke(part) is { } r)
@@ -387,23 +394,76 @@ public static class DrawingBuilder
         return lines;
     }
 
-    private static void NotesAndSymbols(Drawing2D d, PaperSize paper, List<string> notes, DrawingSheet sheet, MechPart part)
+    /// <summary>
+    /// Las notas ya partidas y dónde van: <c>Y</c> es la línea base del rótulo «Notas»; <c>Strip</c>, lo que ocupan encima del cajetín
+    /// (0 si van a su lado).
+    /// </summary>
+    internal sealed record NoteBlock(List<string> Lines, bool Beside, double X, double Right, double Y, double Strip, Drawing2D? Symbol, Pt SymbolMax);
+
+    internal const double NoteLine = 4.5;
+
+    /// <summary>
+    /// Parte las notas con el mismo ancho, el mismo número delante y la misma reserva para el símbolo de acabado con que se dibujan. Junto al
+    /// cajetín si el formato deja sitio (A3 y mayores) y caben en su alto; si no, encima de él, en una franja que se quita a las vistas.
+    /// </summary>
+    internal static NoteBlock Notes(PaperSize paper, List<string> notes, DrawingSheet sheet, MechPart part)
     {
         var (fx, fy, fw, _) = SheetFormat.Frame(paper);
-        bool beside = fw - TitleBlock.Width >= 90;
-        double x = fx + 4, right = beside ? fx + fw - TitleBlock.Width - 4 : fx + fw - 4;
+        double x = fx + 4;
         // Textura superficial general (ISO 1302) arriba a la derecha de las notas; las dos primeras líneas le dejan sitio.
         string finish = (sheet.Roughness is { } ra ? string.Create(Es, $"Ra {ra:0.##}") : "") + (part.Finish.Length > 0 ? (sheet.Roughness is null ? "" : "  ") + part.Finish : "");
         Drawing2D? symbol = finish.Length > 0 ? SheetFormat.SurfaceSymbol(0, 0, finish, sheet.Roughness is not null) : null;
         var (smin, smax) = symbol?.Bounds() ?? default;
         double reserve = symbol is null ? 0 : smax.X - smin.X + 4;
-        var lines = new List<string>();
-        for (int i = 0; i < notes.Count; i++) lines.AddRange(Wrap($"{i + 1}. {notes[i]}", right - x - 4, lines.Count < 2 ? reserve : 0));
-        // Junto al cajetín, desde su borde de arriba hacia abajo; en A4, encima de él con todas sus líneas.
-        double y = beside ? fy + TitleBlock.Height - 6 : fy + TitleBlock.Height + 6 + 4.5 * lines.Count;
-        if (symbol is not null) d.Add(symbol.Transformed(p => new Pt(p.X + right - smax.X, p.Y + y - 9), 0));
-        Pen.Text(d, Layer.Thin, x, y, 2.5, "Notas", bold: true);
-        for (int k = 0; k < lines.Count; k++)
-            Pen.Text(d, Layer.Thin, x + (lines[k].StartsWith(' ') ? 4 : 0), y - 4.5 * (k + 1), 2.5, lines[k].TrimStart());
+        List<string> Split(double right)
+        {
+            var lines = new List<string>();
+            for (int i = 0; i < notes.Count; i++) lines.AddRange(Wrap($"{i + 1}. {notes[i]}", right - x - 4, lines.Count < 2 ? reserve : 0));
+            return lines;
+        }
+        // Desde la línea base del rótulo: hacia abajo las líneas (o el símbolo, que baja 9 mm), hacia arriba el rótulo (o el símbolo).
+        double Below(int n) => Math.Max(NoteLine * n, symbol is null ? 0 : 9 - smin.Y) + 1.5;
+        double above = Math.Max(3, symbol is null ? 0 : smax.Y - 9);
+        bool beside = fw - TitleBlock.Width >= 90;
+        double right = beside ? fx + fw - TitleBlock.Width - 4 : fx + fw - 4;
+        var split = Split(right);
+        if (beside && above + Below(split.Count) + 3 > TitleBlock.Height)
+        {
+            beside = false;
+            right = fx + fw - 4;
+            split = Split(right);
+        }
+        double y = beside ? fy + TitleBlock.Height - 1.5 - above : fy + TitleBlock.Height + 6 + Below(split.Count);
+        double strip = beside ? 0 : 6 + Below(split.Count) + above;
+        return new NoteBlock(split, beside, x, right, y, strip, symbol, smax);
+    }
+
+    internal static double NoteStrip(NoteBlock block) => block.Strip;
+
+    private static void NotesAndSymbols(Drawing2D d, NoteBlock b)
+    {
+        if (b.Symbol is { } symbol) d.Add(symbol.Transformed(p => new Pt(p.X + b.Right - b.SymbolMax.X, p.Y + b.Y - 9), 0));
+        Pen.Text(d, Layer.Thin, b.X, b.Y, 2.5, "Notas", bold: true);
+        for (int k = 0; k < b.Lines.Count; k++)
+            Pen.Text(d, Layer.Thin, b.X + (b.Lines[k].StartsWith(' ') ? 4 : 0), b.Y - NoteLine * (k + 1), 2.5, b.Lines[k].TrimStart());
+    }
+
+    /// <summary>
+    /// La traza del plano de corte de la sección A–A en el alzado (ISO 128-44): trazo largo y punto fino, grueso en los extremos, con las
+    /// flechas en el sentido de la mirada (la sección va a la derecha, primer diedro: se mira hacia +x) y la letra junto a cada una.
+    /// </summary>
+    private static void CuttingPlane(Drawing2D d, PlacedView elevation)
+    {
+        // A tres cuartos del largo: en el centro pisaría el rótulo de la vista; el perfil es igual en todo su largo.
+        double x = elevation.Min.X + 0.75 * (elevation.Max.X - elevation.Min.X);
+        double y0 = elevation.Min.Y - 6, y1 = elevation.Max.Y + 6;
+        Pen.Line(d, Layer.Center, x, y0 + 5, x, y1 - 5);
+        foreach (var (yEnd, yIn) in new[] { (y0, y0 + 5), (y1, y1 - 5) })
+        {
+            Pen.Line(d, Layer.Visible, x, yEnd, x, yIn);
+            Pen.Line(d, Layer.Thin, x, yEnd, x + 6, yEnd);
+            Pen.Arrow(d, x + 6, yEnd, 1, 0);
+            Pen.Text(d, Layer.Thin, x + 8, yEnd + 1.2, 3.5, "A");
+        }
     }
 }

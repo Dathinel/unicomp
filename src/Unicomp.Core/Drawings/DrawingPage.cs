@@ -44,6 +44,9 @@ public sealed record ResolvedDimension(string Id, string? AutoKey, string View, 
     /// <summary>Lado de la vista: «below», «above», «left» o «right» (lineales).</summary>
     public string Side { get; init; } = "below";
 
+    /// <summary>Las anclas con las que se resolvió (se guardan tal cual si el alumno la toca).</summary>
+    public IReadOnlyList<string> Anchors { get; init; } = [];
+
     public string Text()
     {
         string v = Value.ToString("0.##", SpanishNumbers.Culture);

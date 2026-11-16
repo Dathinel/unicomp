@@ -90,6 +90,37 @@ public partial class DrawingTests
     }
 
     [Fact]
+    public void An_l_shaped_part_is_not_mirrored_in_the_left_view_or_the_plan()
+    {
+        // Una L en el plano y-z (pie de 40 en z y 8 de alto; ala de 8 en z y 30 de alto) con 20 de ancho en x: de frente es un
+        // rectángulo, así que solo la lateral y la planta dicen hacia dónde va el pie. Primer diedro: la lateral izquierda (mirada
+        // desde −x, dibujada a la derecha) lleva el frente de la pieza (+z) a su derecha; la planta (mirada desde arriba, dibujada
+        // debajo) lo lleva hacia abajo, lejos del alzado.
+        var d = new Drawing2D();
+        d.Polylines.Add(new Polyline(Layer.Cut, [new Vertex(0, 0), new Vertex(40, 0), new Vertex(40, 8), new Vertex(8, 8), new Vertex(8, 30), new Vertex(0, 30)], true));
+        var tm = MechanicsMesh.Extrude(d, 20, default);
+        var pos = new float[tm.Positions.Count * 3];
+        // (x, y, z) del perfil extruido → (z, y, x): la L queda en y-z.
+        for (int i = 0; i < tm.Positions.Count; i++) (pos[3 * i], pos[3 * i + 1], pos[3 * i + 2]) = (tm.Positions[i].Z * 1000, tm.Positions[i].Y * 1000, tm.Positions[i].X * 1000);
+        uint[] tri = [.. tm.Indices];
+        for (int i = 0; i < tri.Length; i += 3) (tri[i + 1], tri[i + 2]) = (tri[i + 2], tri[i + 1]);
+        var axes = ViewAxes.Standard("z");
+
+        var left = MeshHiddenLines.Project(pos, tri, axes["left"]);
+        var (min, max) = left.Bounds();
+        Assert.Equal((0, 0, 40, 30), (Math.Round(min.X, 3), Math.Round(min.Y, 3), Math.Round(max.X, 3), Math.Round(max.Y, 3)));
+        var corners = left.Polylines.Where(p => p.Layer == Layer.Visible).SelectMany(p => p.Vertices).Select(v => v.P).ToList();
+        // El pie llega a z = 40 a la derecha y solo hasta 8 de alto; el ala (30 de alto) se queda a la izquierda, en z ≤ 8.
+        Assert.Contains(corners, p => Math.Abs(p.X - 40) < 0.05 && Math.Abs(p.Y - 8) < 0.05);
+        Assert.DoesNotContain(corners, p => p.X > 8.05 && p.Y > 8.05);
+
+        var top = MeshHiddenLines.Project(pos, tri, axes["top"]);
+        (min, max) = top.Bounds();
+        // En la planta el ancho (x) sigue al alzado y el fondo (z) baja: de −40 a 0 en y del papel.
+        Assert.Equal((0, -40, 20, 0), (Math.Round(min.X, 3), Math.Round(min.Y, 3), Math.Round(max.X, 3), Math.Round(max.Y, 3)));
+    }
+
+    [Fact]
     public void A_coin_node_drawing_has_four_consistent_views_with_hidden_lines_inside_its_silhouette()
     {
         var m = Coins.Value.Mechanics;

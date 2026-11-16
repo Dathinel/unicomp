@@ -138,7 +138,7 @@ public static class AssemblyDrawing
         {
             Title = f.Title.Length > 0 ? f.Title : "Conjunto", Number = f.Number, Revision = f.Revision, Date = f.Date.Length > 0 ? f.Date : ctx.Today,
             Owner = f.Owner, Status = f.Status, Author = f.Author, Checked = f.Checked, Approved = f.Approved, DocumentType = "Plano de conjunto",
-            Material = "Ver lista de piezas", Quantity = (sheet.Quantity ?? 1).ToString(CultureInfo.InvariantCulture), Scale = DrawingPage.ScaleText(scale),
+            Material = "Ver lista de piezas", Quantity = "1", Scale = DrawingPage.ScaleText(scale),
             Mass = mass is > 0 ? string.Create(SpanishNumbers.Culture, $"{mass:0} g") : "", Tolerance = sheet.GeneralTolerance ?? ctx.Model.GeneralTolerance,
         };
         content.Add(TitleBlock.Draw(paper, title));

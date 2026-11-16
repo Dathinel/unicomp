@@ -180,6 +180,24 @@ public sealed class MechanicsModel
     /// <summary>Los planos (diseno-mecanica.md §7, ronda M3): uno por pieza, con lo que el alumno tocó; las vistas y las cotas automáticas se rehacen.</summary>
     public List<Drawings.DrawingSheet> Sheets { get; set; } = [];
 
+    /// <summary>
+    /// Lo primero que no vale de los planos, o null: un plano mal formado, ids repetidos, dos planos de la misma pieza o uno de una pieza
+    /// que no está (no hay forma de borrar piezas todavía; cuando la haya, quitar la pieza quita su plano en el mismo paso).
+    /// </summary>
+    public string? SheetProblem()
+    {
+        var ids = new HashSet<string>(StringComparer.Ordinal);
+        var parts = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var s in Sheets)
+        {
+            if (s.Problem() is { } p) return p;
+            if (!ids.Add(s.Id)) return $"dos planos con el id {s.Id}.";
+            if (!parts.Add(s.PartId ?? "")) return s.PartId is null ? "dos planos de conjunto." : $"dos planos de la pieza {s.PartId}.";
+            if (s.PartId is { } part && !Parts.Any(x => x.Id == part)) return $"el plano {s.Id} es de la pieza {part}, que no está en el montaje.";
+        }
+        return null;
+    }
+
     /// <summary>El primer id de plano libre: H1, H2…</summary>
     public string NewSheetId()
     {
@@ -239,6 +257,7 @@ public sealed class MechanicsModel
                 foreach (var v in new[] { f.Title, f.Number, f.Author, f.Checked, f.Approved, f.Owner, f.Revision, f.Date, f.Status }) yield return ("mechanics.sheets.fields", v);
             yield return ("mechanics.sheets.dimensions", s.Dimensions);
             yield return ("mechanics.sheets.suppressed", s.Suppressed);
+            yield return ("mechanics.sheets.confirmed", s.Confirmed);
             foreach (var d in s.Dimensions ?? [])
             {
                 if (d is null) continue;
