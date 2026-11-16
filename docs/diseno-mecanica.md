@@ -425,6 +425,20 @@ La caja del monitor de estrés (M5) la hace C6.
 | M4.4 | Mapa de colores y peor nodo en la subvista Esfuerzos | Autoprueba |
 | M4.5 | Prueba cruzada con el nivel 1 en las monedas | Diferencias anotadas |
 
+**M4 hecha el 16-nov en `mecanica/m4-fem`.** Todo en `Unicomp.Core.Mechanics.Fem` (sin dependencias nuevas): `Voxelizer` y `TetMesh` (M4.1), `SymmetricBlockMatrix`, `FemProblem` y `Multigrid` (M4.2), `FemBoundary`, `FemStudy` y `FemStudyRunner` (M4.3), `FemRun` con el mapa y el marcador (M4.4); la vista en `MechanicsView.Fem.cs`. Cifras en `experimentos.md` §18: 60 000 nodos en 1,8 s y 200 000 en 4,7 s (75 y 66 iteraciones); las 234 piezas de las monedas a ± 1,21 % de su volumen con 8000 nodos; barra exacta, voladizo −10,4 % a 6 capas y −6,1 % a 8, placa con agujero Kt 2,61 (−13,8 %), Lamé +1,5 %, tres puntos −4,8 %; cruce con el nivel 1: reacción del puntal −4,6 %, flecha −0,4 %, compresión −0,1 %, τ medio del remache +2,3 %, raíz de la bajada +29 % (concentración), rosca ×3,5 (malla gruesa en un agujero de Ø 2,55). 26 pruebas nuevas en Core, 2359 en total (1925 Core, con la de medición omitida, y 434 App): `FemTests`, `FemBookTests` de Codex, `FemStudyTests`, `FemCrossTests`, `FemTimingTests` con `UNICOMP_MEDIR_FEM=1`; la línea `esfuerzos:` de la autoprueba con `autoprueba-esfuerzos.png` y `-3d.png`, y la guía `docs\guia\esfuerzos.md` (Gemini, revisada).
+
+Cambios frente a §5.2, decididos en la ronda:
+
+- **Fracción llena por vóxel** (celdas finitas). Con el centro del vóxel dentro o fuera, las piezas finas de las monedas salían hasta un 78 % gordas. Cada vóxel lleva lo que tiene lleno (3 × 3 rayos por columna en los tres ejes; manda el eje que corta su superficie) y entra con esa fracción en la rigidez y el peso; los de menos del 1 % se dejan fuera. El paso respeta el tope de nodos aunque queden menos de 3 capas: lo avisa en vez de pasar el tope.
+- **Precondicionador multimalla** en vez de Jacobi (y antes que IC(0)): con Jacobi una viga esbelta de 60 000 nodos no convergía en 5000 iteraciones. Jacobi por bloques queda para mallas de menos de 4000 nodos.
+- **CSR por bloques de 3 × 3** (un bloque por par de nodos): el triángulo superior tiene como mucho 8 bloques por fila, y el producto en paralelo deja la parte traspuesta de cada tramo en su búfer.
+- **Apoyos por proyección**: el gradiente conjugado proyecta los grados de libertad fijos (todo el nodo o solo la normal de la cara), así que la matriz no se toca y el apoyo deslizante de una cara inclinada sale igual que el de una recta. Antes de ensamblar, `Unrestrained` mira si queda un movimiento rígido libre y dice cuál.
+- **Condiciones sobre caras con la referencia de las relaciones** (`MateRef`: Topo en una modelada, número de cara de malla en las demás, con su plano o eje), guardadas en `montaje.json` (`mechanics.femStudies`) y rehechas por `MateRefresh` cuando la pieza cambia. La presión reparte p × el área de la cara original (no la de la escalera); el perno, en coseno sobre la mitad cargada, radial.
+- **ν** en `materiales.json` (Devin, con fuentes); sin dato, 0,3 (0,35 en lo impreso). En FDM, E × (masa impresa / masa maciza).
+- Los resultados no se guardan: se recalculan con **Calcular** (el estudio sí se guarda).
+
+**Pendiente de M4** (no cabía en la ronda): pandeo lineal por autovalores (K + λ·K_G), para cruzar E2; tetraedros cuadráticos de 10 nodos (quitan el −10 % de la flexión y dejarían que el nivel 2 bloquee); refinar la malla cerca de agujeros y cargas pequeñas (E6: un Ø 2,55 en 4 vóxeles); el mapa sobre varias piezas a la vez (hoy, una pieza por estudio: el contacto entre piezas no se modela); la carga de un ensamble (reacciones de las uniones) como condición, y el nivel 2 en el informe IEEE (M5).
+
 ### Ronda M5: monitor de estrés (prueba de fuego 3) y acabado
 
 Caja impresa o de acrílico con separadores M3 para las placas, sección de mecánica en el informe IEEE y repaso a mano con ratón (puntos nuevos en `pruebas-a-mano.md`).

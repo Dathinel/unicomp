@@ -4,6 +4,18 @@
 
 Una entrada por tarea: qué cambia para quien usa la app y la evidencia. El detalle de clases está en el historial de git y el diseño en `docs/diseno.md`.
 
+### Mecánica M4: esfuerzos por elementos finitos (16-nov, rama `mecanica/m4-fem`)
+
+Nivel 2 de esfuerzos de `diseno-mecanica.md` §5.2, entero en Core (`Unicomp.Core.Mechanics.Fem`, sin dependencias nuevas) salvo la vista.
+
+- **Malla (M4.1).** Cualquier pieza (la teselación de OCCT en una modelada, la malla de las demás) se voxeliza con rayos en los tres ejes y cada vóxel lleno se parte en 6 tetraedros de Kuhn; cada vóxel entra con su fracción llena, así que el volumen queda a ± 2 % del de la malla (las 234 piezas de las monedas, a ± 1,21 % con 8000 nodos). El paso se ajusta al tope de nodos (60 000 por defecto) y avisa si quedan menos de 3 capas en el espesor.
+- **Solución (M4.2).** CSR simétrica por bloques de 3 × 3 (solo el triángulo superior, producto en paralelo) y gradiente conjugado con **precondicionador multimalla** sobre la retícula: 60 000 nodos en 1,8 s y 200 000 en 4,7 s. Prueba de la parcela exacta.
+- **Estudios (M4.3).** En Mecánica › **Esfuerzos (elementos finitos)**: **Nuevo estudio** de la pieza elegida y sus condiciones sobre caras elegidas en el 3D (**Cara en el 3D**, tecla **K**): empotrado, apoyo deslizante, fuerza (N), presión (MPa) y perno en agujero (N, en coseno); peso propio, carga corta o sostenida y tope de nodos. Se guardan en `montaje.json` (`mechanics.femStudies`), siguen a su cara si la pieza cambia y se deshacen con Ctrl+Z. Si a la pieza le falta un apoyo, dice cómo se puede mover. Voladizo y placa con agujero contra el libro (−10,4 % a 6 capas; Kt 2,61), más Lamé y la viga en tres puntos.
+- **Mapa (M4.4).** **Calcular** corre en otro hilo; el 3D pinta la pieza con von Mises o el desplazamiento (azul a rojo, con leyenda y **Deformada** exagerada), marca el **peor nodo** en magenta y deja el resto en gris; el panel da σ máxima y dónde, desplazamiento, FS con el criterio del material (von Mises contra Sy; Rankine en madera, cartón y acrílico; entre capas y en el plano en lo impreso, con E rebajado por el relleno), la malla y las iteraciones. **El nivel 2 no bloquea Fabricar** (el tetraedro lineal es rígido en flexión): lo decide el nivel 1. Autoprueba: línea `esfuerzos:` y `autoprueba-esfuerzos.png` y `-3d.png`.
+- **Cruce con el nivel 1 (M4.5)** en las cinco filas de las monedas (`experimentos.md` §18): reacción del puntal −4,6 %, flecha −0,4 %, compresión de la columna −0,1 %, τ medio del remache +2,3 %; la raíz de la bajada da +29 % y la rosca del tensor ×3,5 (concentraciones y un agujero de Ø 2,55 en 4 vóxeles). El pandeo no se cruza.
+- `MateRefresh` deja la misma referencia (y el mismo estudio o relación) si la cara no cambió; antes la cambiaba por una copia en cada vuelta del panel.
+- `materiales.json` lleva ν con su fuente (Devin); guía de usuario `docs\guia\esfuerzos.md` (Gemini); pruebas de libro de Lamé, tres puntos y volumen de las monedas (Codex).
+
 ### Revisión de CAD, mecánica, fabricación y planos (16-nov, rama `revision/gemini-cad-mecanica`)
 
 Dos revisiones de lectura de Gemini (29 hallazgos); cada uno se reprodujo con una prueba antes de tocar el código. Todos tenían algo real: 25 quedan arreglados enteros, 3 en su parte principal y 1 se aplaza (abajo).

@@ -60,3 +60,4 @@ Ayuda › **Recorrido inicial** repite el tour de seis pasos y **Volver a mostra
 ## Más guías
 
 - [La pestaña Mecánica](mecanica.md): piezas, materiales, esfuerzos, lista de materiales, cambio en cadena y fabricación.
+- [Esfuerzos por elementos finitos](esfuerzos.md): análisis de nivel 2 en 3D, condiciones de contorno, mapa de von Mises y deformada.

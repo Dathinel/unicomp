@@ -78,6 +78,8 @@ El objetivo depende del material: metales con factor de seguridad (FS) ≥ 2 con
 
 Cada fila dice qué es, el esfuerzo contra el admisible y el FS con su objetivo. La pista al pasar el ratón da el detalle completo y «de dónde sale»: la fórmula usada y la fuente del material. Un clic en la fila selecciona la pieza.
 
+Debajo de las Comprobaciones está la sección **Esfuerzos (elementos finitos)** (nivel 2), que analiza una pieza en 3D con una malla de tetraedros: muestra el mapa de tensiones de von Mises o desplazamiento, marca el peor nodo y orienta sobre concentraciones de carga y deformaciones. No bloquea la exportación (eso lo decide el nivel 1). Los detalles, las cinco condiciones de contorno y el recorrido paso a paso están en [esfuerzos.md](esfuerzos.md).
+
 ## Inspector
 
 Con una pieza elegida, el inspector da: nombre e id, grupo, cantidad, material, espesor nominal y real, área neta, largo, la malla (triángulos, volumen, medidas y si es estanca o no), los ajustes de impresión (capa, perímetros y relleno), la masa y el tiempo estimado por pieza, la referencia comercial completa, el proceso y las notas, más sus comprobaciones (las rojas con ⛔).
