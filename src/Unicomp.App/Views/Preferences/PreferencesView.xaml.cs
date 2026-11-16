@@ -1,6 +1,7 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Unicomp.App.Services;
+using Unicomp.App.Services.Micros;
 using Unicomp.App.Services.Settings;
 using Unicomp.App.Services.Shortcuts;
 using Unicomp.App.Theme;
@@ -58,6 +59,8 @@ internal sealed partial class PreferencesView : UserControl
         BoardBox.Items.Clear();
         foreach (string board in _boards) BoardBox.Items.Add(board.Replace('_', ' '));
         BoardBox.SelectedIndex = _boards.ToList().IndexOf(s.DefaultBoard);
+        Esp32ModuleBox.Text = s.Esp32ModuleFolder ?? "";
+        UpdateModuleStatus();
         UpdateAccent();
         _loading = false;
     }
@@ -83,6 +86,7 @@ internal sealed partial class PreferencesView : UserControl
         s.AutosaveMinutes = double.IsFinite(AutosaveBox.Value) ? (int)Math.Round(AutosaveBox.Value) : s.AutosaveMinutes;
         s.CheckForUpdates = UpdatesBox.IsChecked == true;
         s.DefaultBoard = BoardBox.SelectedIndex >= 0 ? _boards[BoardBox.SelectedIndex] : s.DefaultBoard;
+        s.Esp32ModuleFolder = Esp32ModuleBox.Text;
         PreferencesDraft.Commit(s, live);
         ThemeResources.ApplyCurrent(live);
     }
@@ -115,6 +119,16 @@ internal sealed partial class PreferencesView : UserControl
     {
         _draft.AccentColor = null;
         Preview();
+    }
+
+    private void OnModuleFolderChanged(object sender, TextChangedEventArgs e) => UpdateModuleStatus();
+
+    // Dónde se encontraría el módulo con la carpeta escrita, sin esperar a Guardar.
+    private void UpdateModuleStatus()
+    {
+        string folder = Esp32ModuleBox.Text;
+        string? usable = !string.IsNullOrWhiteSpace(folder) && Path.IsPathFullyQualified(folder.Trim()) ? folder.Trim() : null;
+        Esp32ModuleStatus.Text = PreferencesDraft.ModuleStatus(folder, McuModuleLocator.FindEsp32(usable));
     }
 
     private void Preview()

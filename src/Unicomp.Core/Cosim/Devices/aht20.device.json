@@ -1,0 +1,28 @@
+{
+  "formatVersion": 1,
+  "id": "aht20",
+  "name": "AHT20",
+  "source": "Aosong AHT20 (A/0, 2021): §5.4 comandos 0xBE, 0xAC 0x33 0x00 y 0xBA, estado con los bits 7 (ocupado) y 3 (calibrado), 80 ms de medida y CRC8 0x31 de §6",
+  "bus": "i2c",
+  "address": "0x38",
+  "mode": "stream",
+  "supply": { "min": 2.0, "max": 5.5 },
+  "catalog": [ { "id": "AHT20_BMP280", "vdd": "VDD", "gnd": "GND", "sda": "SDA", "scl": "SCL" } ],
+  "quantities": [
+    { "name": "T", "label": "Temperatura", "unit": "°C", "min": -40, "max": 85, "default": 25 },
+    { "name": "HR", "label": "Humedad", "unit": "%", "min": 0, "max": 100, "default": 50 }
+  ],
+  "state": { "calibrated": 1, "start": -1, "t_hold": 25, "hr_hold": 50 },
+  "commands": [
+    { "bytes": [ "0xBE", "0x08", "0x00" ], "set": { "calibrated": "1" } },
+    { "bytes": [ "0xAC", "0x33", "0x00" ], "set": { "start": "t", "t_hold": "T", "hr_hold": "HR" } },
+    { "bytes": [ "0xBA" ], "set": { "calibrated": "0", "start": "-1" } },
+    { "bytes": [ "0x71" ] }
+  ],
+  "read": [
+    { "bits": 8, "value": "if(start >= 0, if(t - start < 0.08, 128, 0), 0) + calibrated * 8 + 16" },
+    { "bits": 20, "value": "min(round(hr_hold / 100 * 2^20), 2^20 - 1)" },
+    { "bits": 20, "value": "min(round((t_hold + 50) / 200 * 2^20), 2^20 - 1)" },
+    { "crc": "crc8-31" }
+  ]
+}

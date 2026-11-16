@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Módulo falso del ESP32 para las pruebas de la App: habla el protocolo de módulos de Rodaje igual que unicomp-mcu-esp32
+    (saludo, «open», «shutdown») y corre el micro falso de Unicomp.Core sobre la región compartida, sin QEMU.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+    <AssemblyName>unicomp-mcu-esp32</AssemblyName>
+    <RootNamespace>Unicomp.FakeMcuModule</RootNamespace>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <NoWarn>$(NoWarn);CA1515</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="..\..\externo\rodaje\src\Rodaje.Modules.Protocol\MessageChannel.cs" Link="Protocol\MessageChannel.cs" />
+    <Compile Include="..\..\externo\rodaje\src\Rodaje.Modules.Protocol\Messages.cs" Link="Protocol\Messages.cs" />
+    <Compile Include="..\..\externo\rodaje\src\Rodaje.Modules.Protocol\ModuleClient.cs" Link="Protocol\ModuleClient.cs" />
+    <Compile Include="..\..\externo\rodaje\src\Rodaje.Modules.Protocol\ModuleExceptions.cs" Link="Protocol\ModuleExceptions.cs" />
+    <Compile Include="..\..\externo\rodaje\src\Rodaje.Modules.Protocol\ModuleHost.cs" Link="Protocol\ModuleHost.cs" />
+    <Compile Include="..\..\externo\rodaje\src\Rodaje.Modules.Protocol\ModuleProcess.cs" Link="Protocol\ModuleProcess.cs" />
+    <Compile Include="..\..\externo\rodaje\src\Rodaje.Modules.Protocol\SharedMemoryRegion.cs" Link="Protocol\SharedMemoryRegion.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Unicomp.Core\Unicomp.Core.csproj" />
+  </ItemGroup>
+
+</Project>

@@ -55,13 +55,16 @@ public static class SensorModels
 /// umbral y a medias en él. No depende del estado de la salida, así que hay un solo umbral aunque la fuente sea de megaohmios.
 /// La salida en bajo no hunde más de <c>sinkAmps</c> (0 = sin límite). Consumo en reposo por VCC. Sin alimentación la
 /// salida queda suelta. Nodos: VCC, GND, (+, −, salida) por canal.</summary>
-public sealed class Comparator : Element
+public sealed class Comparator : Element, ITimedSwitch
 {
     private readonly (int Pos, int Neg, int Out)[] _channels;
     private const double Vt = 0.02585;
     private readonly double _vos, _ohmsOn, _response, _minSupply, _biasAmps, _sinkAmps;
     private readonly bool[] _on;
     private readonly double[] _pending, _split, _sunk, _amps;
+    // Para el sello exacto de cada conmutación (§2.4.7): diferencia de entrada del paso anterior e instante del último cambio.
+    private readonly double[] _lastDiff, _switchedAt, _switchedStep;
+    private double _acceptedAt = double.NaN;
     private readonly InputBias[] _bias;
     private readonly QuiescentLoad? _quiescent;
 
@@ -75,6 +78,9 @@ public sealed class Comparator : Element
         _split = new double[channels.Length];
         _sunk = new double[channels.Length];
         _amps = new double[Nodes.Length];
+        _lastDiff = new double[channels.Length];
+        _switchedAt = new double[channels.Length];
+        _switchedStep = [.. channels.Select(_ => double.NaN)];
         // Por canal: la de + y la de −.
         _bias = biasAmps > 0 ? [.. channels.SelectMany(c => new[] { new InputBias(c.Pos, vcc, biasAmps), new InputBias(c.Neg, vcc, biasAmps) })] : [];
         if (quiescentAmps > 0) _quiescent = new QuiescentLoad(vcc, gnd, quiescentAmps);
@@ -82,6 +88,22 @@ public sealed class Comparator : Element
 
     /// <summary>La salida del canal está tirando a masa.</summary>
     public bool OutputLow(int channel) => _on[channel];
+
+    /// <summary>
+    /// El instante del cruce de las entradas que hizo conmutar la salida que da a <paramref name="node"/>, si fue en el último
+    /// paso: interpolado entre la diferencia de entrada del paso anterior y la de este, más el tiempo de respuesta.
+    /// </summary>
+    public bool TryGetSwitch(int node, out double seconds)
+    {
+        for (int i = 0; i < _channels.Length; i++)
+        {
+            if (_channels[i].Out != node || _switchedStep[i] != _acceptedAt) continue;
+            seconds = _switchedAt[i];
+            return true;
+        }
+        seconds = 0;
+        return false;
+    }
 
     internal override bool IsNonlinear => true;
 
@@ -125,6 +147,7 @@ public sealed class Comparator : Element
 
     internal override void Accept(Stamper s)
     {
+        _acceptedAt = s.Time;
         double gnd = s.V(Nodes[1]);
         bool powered = s.V(Nodes[0]) - gnd >= _minSupply;
         Current = 0;
@@ -132,13 +155,18 @@ public sealed class Comparator : Element
         {
             var (pos, neg, @out) = _channels[i];
             Current += _sunk[i] != 0 ? _sunk[i] : (s.V(@out) - gnd) * Conductance(i);
-            bool want = powered && s.V(pos) + _vos < s.V(neg);
+            double diff = s.V(pos) + _vos - s.V(neg), before = _lastDiff[i];
+            _lastDiff[i] = diff;
+            bool want = powered && diff < 0;
             if (want == _on[i]) { _pending[i] = 0; continue; }
             _pending[i] += s.Dt;
             // En el punto de operación no hay tiempo que esperar.
             if (s.Mode == AnalysisMode.Transient && _pending[i] < _response * (1 - 1e-9)) continue;
             _on[i] = want;
             _pending[i] = 0;
+            double f = (before < 0) != (diff < 0) && before != diff ? Math.Clamp(before / (before - diff), 0, 1) : 1;
+            _switchedAt[i] = s.Time - s.Dt + f * s.Dt + _response;
+            _switchedStep[i] = s.Time;
             Invalidate();
         }
         Power = 0;

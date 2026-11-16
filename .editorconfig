@@ -1,0 +1,5 @@
+# Lo enlazado de Rodaje (externo\rodaje) se compila tal cual. Sus costuras de pruebas solo se asignan en las pruebas de Rodaje,
+# y sus tipos IDisposable nunca cruzan la ABI de WinRT (CsWinRT pide «partial» a todo IDisposable de la App).
+[externo/rodaje/src/Rodaje.Modules.Protocol/*.cs]
+dotnet_diagnostic.CS0649.severity = none
+dotnet_diagnostic.CsWinRT1028.severity = none
