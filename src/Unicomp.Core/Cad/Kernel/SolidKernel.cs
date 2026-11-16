@@ -157,6 +157,26 @@ public interface ISolidKernel
     /// <summary>Distancia mínima entre dos subformas (índice 0: la forma entera) y los puntos donde se da.</summary>
     (double Distance, Point3d A, Point3d B) Distance(Solid a, SubshapeKind kindA, int indexA, Solid b, SubshapeKind kindB, int indexB);
 
+    // --- API 3 (ronda C3): barrido, recubrimiento y hélice ---
+
+    /// <summary>Trayectoria plana (abierta o cerrada) de tramos unidos en orden; <paramref name="segmentEdges"/> da la arista de cada uno.</summary>
+    Solid Path(Frame3d frame, IReadOnlyList<ProfileSegment> segments, out int[] segmentEdges);
+    /// <summary>Un alambre con las aristas de <paramref name="edges"/> (en cualquier orden), si forman una sola cadena.</summary>
+    Solid Wire(Solid edges);
+    Solid Vertex(Point3d point);
+    /// <summary>Hélice alrededor del eje que empieza en <paramref name="start"/>: paso y alto en mm, conicidad en radianes.</summary>
+    Solid Helix(Point3d axisPoint, Point3d axisDirection, Point3d start, double pitch, double height, double taperRadians, bool leftHanded);
+    /// <summary>
+    /// Barrido del lazo exterior de la cara por la trayectoria, sin mover el perfil: una abierta empieza por el extremo más cercano,
+    /// que tiene que estar en el plano del perfil; una cerrada, en el punto más cercano a su centro. <paramref name="guide"/> es una
+    /// curva guía (espina auxiliar) y <paramref name="twistRadians"/> una torsión; las dos mandan sobre la orientación. Las tapas
+    /// salen en <see cref="Caps"/>.
+    /// </summary>
+    (Solid Shape, KernelHistory History) Sweep(Solid profile, Solid path, SweepOrientation orientation, Point3d binormal, SweepTransition transition, double endScale,
+        Solid? guide = null, SweepGuideContact contact = SweepGuideContact.Orient, double twistRadians = 0);
+    /// <summary>Recubrimiento sólido por las secciones (caras, lazos o puntos al principio o al final).</summary>
+    (Solid Shape, KernelHistory History) Loft(IReadOnlyList<Solid> sections, bool ruled);
+
     /// <summary>La forma en el formato BRep de OCCT, para la caché del .unicomp.</summary>
     byte[] SaveBrep(Solid shape);
     Solid LoadBrep(ReadOnlySpan<byte> data);

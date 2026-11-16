@@ -33,7 +33,9 @@ internal sealed partial class MainWindow
         Feature? selected = part.Selected is { } s ? def.Find(s) : null;
         // El boceto de la operación: el elegido, el de la operación elegida o el último del árbol.
         string? Sketch() => selected?.Kind == FeatureKinds.Sketch ? selected.Id : selected?.Param("sketch") ?? def.Active.LastOrDefault(f => f.Kind == FeatureKinds.Sketch)?.Id;
-        string? Tool() => selected?.Kind is FeatureKinds.Extrude or FeatureKinds.Revolve or FeatureKinds.Hole or FeatureKinds.Rib ? selected.Id : def.Active.LastOrDefault(f => f.Kind is FeatureKinds.Extrude or FeatureKinds.Revolve or FeatureKinds.Hole)?.Id;
+        string? Tool() => selected is not null && FeatureKinds.HasTool(selected.Kind) ? selected.Id : def.Active.LastOrDefault(f => FeatureKinds.HasTool(f.Kind))?.Id;
+        // Los bocetos del árbol hasta la barra, del último al primero (perfil, trayectoria y secciones).
+        List<string> Sketches() => [.. def.Active.Where(f => f.Kind == FeatureKinds.Sketch).Select(f => f.Id).Reverse()];
 
         void Add(Feature f, string hint)
         {
@@ -75,6 +77,36 @@ internal sealed partial class MainWindow
             case "part.rib":
                 if (NeedSketch(out var rb)) Add(new Feature("", FeatureKinds.Rib).With("sketch", rb).With("thickness", "3"), "Nervio desde la línea del boceto: espesor, lado y dirección en el inspector.");
                 return true;
+            case "part.sweep":
+            {
+                var (profile, path) = Views.Mechanics.Logic.PartPanel.SweepSketches(def, selected?.Id);
+                if (profile is null) { Hint("El barrido necesita un boceto con un contorno cerrado (el perfil) y otro con la trayectoria."); return true; }
+                var f = new Feature("", FeatureKinds.Sweep).With("sketch", profile);
+                Add(path is null ? f : f.With("path", path), path is null
+                    ? "Barrido: dibuje la trayectoria en otro boceto (o elija aristas en el 3D) y elíjala en el inspector."
+                    : "Barrido del perfil por la trayectoria: orientación, esquinas y escala en el inspector.");
+                return true;
+            }
+            case "part.helix":
+                if (NeedSketch(out var coil)) Add(new Feature("", FeatureKinds.Sweep).With("sketch", coil).With("mode", "helix").With("pitch", "5").With("turns", "5").WithRefs("axis", TopoRef.Origin("z")),
+                    "Barrido helicoidal alrededor de Z (un muelle): paso, vueltas, mano y conicidad en el inspector; el radio es la distancia del perfil al eje.");
+                return true;
+            case "part.loft":
+            {
+                var all = Sketches();
+                if (all.Count < 2) { Hint("El recubrimiento necesita al menos dos bocetos (uno por sección, en planos distintos)."); return true; }
+                Add(new Feature("", FeatureKinds.Loft).With("sections", $"{all[1]},{all[0]}"), "Recubrimiento por los dos últimos bocetos: añada secciones, puntos y reglado en el inspector.");
+                return true;
+            }
+            case "part.thread": Add(new Feature("", FeatureKinds.Thread).With("mode", "cosmetic"), "Rosca: elija la cara cilíndrica (eje o agujero); la métrica sale de su diámetro. Modelada o cosmética en el inspector."); return true;
+            case "part.combine": Add(new Feature("", FeatureKinds.Combine).With("op", "add"), "Combinar: elija el cuerpo principal y los que suma, resta o interseca."); return true;
+            case "part.split":
+            {
+                var plane = selected?.Kind == FeatureKinds.Plane ? TopoRef.OfFeature(selected.Id, "plane") : TopoRef.Origin("xy");
+                Add(new Feature("", FeatureKinds.Split).WithRefs("plane", plane), "Partir por el plano: cada cuerpo queda en dos (base y tapa); elija otro plano o qué conservar en el inspector.");
+                return true;
+            }
+            case "part.moveBody": Add(new Feature("", FeatureKinds.MoveBody).With("dz", "10"), "Mover cuerpo 10 mm en Z: elija los cuerpos, la traslación, el giro o «copiar» en el inspector."); return true;
             case "part.fillet": Add(new Feature("", FeatureKinds.Fillet).With("radius", "1"), "Redondeo: elija la cara cuyas aristas redondear en el inspector."); return true;
             case "part.chamfer": Add(new Feature("", FeatureKinds.Chamfer).With("distance", "1"), "Chaflán: elija la cara en el inspector."); return true;
             case "part.shell": Add(new Feature("", FeatureKinds.Shell).With("thickness", "2"), "Vaciado: elija la cara abierta en el inspector."); return true;

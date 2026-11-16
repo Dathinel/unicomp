@@ -74,5 +74,13 @@ internal static partial class OcctNative
     [LibraryImport(Lib, EntryPoint = "uo_blob_free")] internal static partial void BlobFree(nint blob);
     [LibraryImport(Lib, EntryPoint = "uo_brep_load")] internal static partial int BrepLoad(ReadOnlySpan<byte> data, int size, out Solid result);
 
+    // API 3 (ronda C3): barrido, recubrimiento y hélice.
+    [LibraryImport(Lib, EntryPoint = "uo_make_path")] internal static partial int MakePath(ReadOnlySpan<double> frame9, ReadOnlySpan<double> segments, int segmentCount, out Solid result, Span<int> segEdges);
+    [LibraryImport(Lib, EntryPoint = "uo_make_wire")] internal static partial int MakeWire(Solid edges, out Solid result);
+    [LibraryImport(Lib, EntryPoint = "uo_make_vertex")] internal static partial int MakeVertex(double x, double y, double z, out Solid result);
+    [LibraryImport(Lib, EntryPoint = "uo_make_helix")] internal static partial int MakeHelix(double px, double py, double pz, double ax, double ay, double az, double sx, double sy, double sz, double pitch, double height, double taper, int left, out Solid result);
+    [LibraryImport(Lib, EntryPoint = "uo_sweep")] internal static partial int Sweep(Solid profile, Solid path, int mode, double bx, double by, double bz, int transition, double endScale, nint guide, int contact, double twist, out Solid result, out KernelHistory history);
+    [LibraryImport(Lib, EntryPoint = "uo_loft")] internal static partial int Loft(ReadOnlySpan<nint> sections, int count, int ruled, out Solid result, out KernelHistory history);
+
     [LibraryImport(Lib, EntryPoint = "uo_debug_crash")] internal static partial int DebugCrash();
 }

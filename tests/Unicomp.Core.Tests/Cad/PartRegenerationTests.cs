@@ -245,6 +245,34 @@ public sealed class PartRegenerationTests
     }
 
     [OcctFact]
+    public void A_split_box_reopens_from_the_cache_with_its_two_bodies_and_their_names()
+    {
+        // C3: la caché de una pieza de varios cuerpos guarda los dos sólidos y los nombres «split/above» y «below»; lo que se
+        // añade después (mover la tapa por su canto) los encuentra sin regenerar lo de antes.
+        var b = new PartBuilder();
+        b.Extrude(b.Sketch(d => d.Rect(0, 0, 80, 60)), 30);
+        string plane2 = b.Add(FeatureKinds.Plane, ("mode", "offset"), ("distance", "2"));
+        b.Refs(plane2, "plane", TopoRef.Origin("xy"));
+        b.Extrude(b.Sketch(d => d.Rect(2, 2, 76, 56), TopoRef.OfFeature(plane2, "plane")), 26, ("op", "cut"));
+        string split = b.Add(FeatureKinds.Split, ("offset", "20"), ("keep", "both"));
+        b.Refs(split, "plane", TopoRef.Origin("xy"));
+        var (part, cache, before) = SaveAndReopen(b);
+        var opened = new PartRegenerator(Kernel.Occt, cache).Regenerate(part, b.Context);
+        Assert.Equal(0, opened.Rebuilt);
+        Assert.True(opened.Of(split)!.FromFile);
+        Assert.Equal(2, Kernel.Occt.Count(opened.Body!.Shape, SubshapeKind.Solid));
+        Assert.Contains(opened.Body.Names, n => n.Feature == split && n.Role == "split" && n.Entity == "above");
+        Assert.Contains(opened.Body.Names, n => n.Feature == split && n.Role == "split" && n.Entity == "below");
+        Assert.Equal(PartBuilder.Volume(before), PartBuilder.Volume(opened), 1e-6);
+
+        part.Features.Add(new Feature("F20", FeatureKinds.MoveBody) { Name = "Mover tapa" }.With("dz", "15")
+            .WithRefs("bodies", TopoRef.OfBody(new TopoRef { Feature = split, Role = "split", Entity = "above" })));
+        var r = new PartRegenerator(Kernel.Occt, cache).Regenerate(part, b.Context);
+        Assert.All(r.Features, f => Assert.True(f.Status == FeatureStatus.Ok, $"{f.FeatureId}: {f.Message}"));
+        Assert.Equal(45, Kernel.Occt.Bounds(r.Body!.Shape).Max.Z, 6);
+    }
+
+    [OcctFact]
     public void A_cache_entry_with_a_broken_crc_is_skipped_and_the_assembly_opens()
     {
         var session = new Unicomp.Core.Editor.EditorSession(TestCatalog.Create());

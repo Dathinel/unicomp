@@ -165,8 +165,31 @@ public sealed partial class PartRegenerator
         var pull = c.Flag("reverse") ? Vec.Scale(neutral.Normal, -1) : neutral.Normal;
         double angle = c.Angle("angle", "1");
         if (Math.Abs(angle) <= 1e-9 || Math.Abs(angle) >= 85) throw new FeatureException("El ángulo de salida tiene que estar entre 0 y 85°.");
+        if (c.Option("sides", "one") == "both") return c.Done(DraftBothSides(c, on, neutral, angle));
         var (shape, history) = c.K.Draft(on.Shape, faces, pull, angle * Math.PI / 180, neutral.Origin, neutral.Normal);
         using (history) return c.Done(new NamedShape(shape, c.Finish(c.Trace(history, shape, on))));
+    }
+
+    /// <summary>
+    /// Salida a los dos lados del plano neutro (línea de partición de un molde, C3): la pieza se parte por el plano, cada mitad
+    /// sale hacia su lado con el mismo ángulo y se vuelven a unir; las caras conservan su nombre en las dos mitades.
+    /// </summary>
+    private static NamedShape DraftBothSides(BuildContext c, NamedShape on, Frame3d neutral, double angle)
+    {
+        using var half = c.K.HalfSpace(neutral.Origin, neutral.Normal);
+        int count = c.K.Count(half, SubshapeKind.Face);
+        var split = new NamedShape(half, [.. Enumerable.Repeat(new TopoName(c.F.Id, "parting"), count)]);
+        var upper = TryCombine(c, BooleanOp.Cut, on, split);
+        var lower = TryCombine(c, BooleanOp.Common, on, split);
+        if (upper is null || lower is null) throw new FeatureException("El plano neutro no corta la pieza: para salida a los dos lados tiene que atravesarla.");
+        NamedShape Side(NamedShape part, Point3d pull)
+        {
+            int[] faces = [.. Enumerable.Range(1, part.Names.Length).Where(i => c.F.RefList("faces").Any(r => part.Names[i - 1].Matches(r)))];
+            if (faces.Length == 0) return part;
+            var (shape, history) = c.K.Draft(part.Shape, faces, pull, angle * Math.PI / 180, neutral.Origin, neutral.Normal);
+            using (history) return new NamedShape(shape, c.Finish(c.Trace(history, shape, part)));
+        }
+        return c.Combine(BooleanOp.Fuse, Side(upper, neutral.Normal), Side(lower, Vec.Scale(neutral.Normal, -1)));
     }
 
     // --- Agujero con asistente ---
@@ -183,7 +206,8 @@ public sealed partial class PartRegenerator
         var dir = c.Flag("reverse") ? frame.Normal : Vec.Scale(frame.Normal, -1);
         bool through = c.Option("end", "throughAll") == "throughAll";
         double depth = through ? Through(c, frame, dir) : c.Positive("depth", "10");
-        var geometry = HoleTable.Geometry(spec, type, fit, depth, !through);
+        string thread = c.Option("thread", "cosmetic");
+        var geometry = HoleTable.Geometry(spec, type, fit, depth, !through, thread);
         c.Notes.AddRange(geometry.Notes);
 
         var tools = new List<NamedShape>();
@@ -209,6 +233,16 @@ public sealed partial class PartRegenerator
             tools.Add(tool);
         }
         var all = tools.Count == 1 ? tools[0] : new NamedShape(c.K.Compound([.. tools.Select(t => t.Shape)]), [.. tools.SelectMany(t => t.Names)]);
+        if (type == "tapped" && thread == "modeled")
+        {
+            // La rosca modelada (C3): el surco ISO 68-1 en la pared, desde la boca (libre) hasta el fondo o la profundidad de rosca.
+            double length = through ? depth : c.F.Param("threadDepth") is { Length: > 0 } ? c.Positive("threadDepth") : Math.Max(spec.Pitch, depth - 1.5 * spec.Pitch);
+            if (length > depth + 1e-9) throw new FeatureException("La rosca es más profunda que el agujero.");
+            var grooves = points.Select(p => ThreadGroove(c, frame.At(p.X, p.Y), dir, frame.XDir, spec.D, spec.Pitch, internalThread: true, 0, length,
+                overshootStart: true, overshootEnd: through, leftHanded: c.Flag("leftHand"), clearance: 0, entity: p.Entity)).ToList();
+            var groove = grooves.Count == 1 ? grooves[0] : new NamedShape(c.K.Compound([.. grooves.Select(g => g.Shape)]), [.. grooves.SelectMany(g => g.Names)]);
+            all = c.Combine(BooleanOp.Fuse, all, groove); // la herramienta lleva la rosca: un patrón la repite
+        }
         return c.Done(c.Combine(BooleanOp.Cut, on, all), all, BooleanOp.Cut);
     }
 }

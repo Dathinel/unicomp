@@ -57,7 +57,7 @@ internal sealed partial class CanvasHost : UserControl, IEditorView
             if (!PartOpen) return;
             // El resto del montaje en fantasma (diseno-cad.md §8.1) y la pieza abierta encima.
             string? active = services.Session.Part.Definition is { } d ? services.Session.Part.Instance(d)?.Id : null;
-            var ghosts = (Mechanics.Panel?.Scene() ?? []).Where(i => i.PartId != active).Select(i => i with { Ghost = true });
+            var ghosts = (Mechanics.Panel?.Scene() ?? []).Concat(ModeledItems()).Where(i => i.PartId != active).Select(i => i with { Ghost = true });
             var scene = ghosts.Concat(items).ToList();
             Assembly.ShowMechanics(scene);
             Assembly.SelectedMechanicsPart = null;

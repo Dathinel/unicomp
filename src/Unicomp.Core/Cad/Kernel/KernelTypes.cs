@@ -24,6 +24,15 @@ public enum PointState { Inside = 0, Outside = 1, OnBoundary = 2 }
 
 public enum ChamferMode { Distance = 0, TwoDistances = 1, DistanceAngle = 2 }
 
+/// <summary>Cómo gira el perfil por la trayectoria: siguiéndola (Frenet corregido), con una binormal fija (hélices) o Frenet puro.</summary>
+public enum SweepOrientation { FollowPath = 0, FixedBinormal = 1, Frenet = 2 }
+
+/// <summary>Qué hace el barrido en una esquina viva de la trayectoria.</summary>
+public enum SweepTransition { Transformed = 0, Round = 1, Right = 2 }
+
+/// <summary>Qué hace la curva guía del barrido: orientar el perfil (torsión controlada) o, además, ir por su borde (el perfil se escala con ella).</summary>
+public enum SweepGuideContact { Orient = 0, Border = 1 }
+
 /// <summary>Tipos de superficie de OCCT (GeomAbs_SurfaceType).</summary>
 public enum SurfaceType { Plane = 0, Cylinder = 1, Cone = 2, Sphere = 3, Torus = 4, Bezier = 5, BSpline = 6, Revolution = 7, Extrusion = 8, Offset = 9, Other = 10 }
 

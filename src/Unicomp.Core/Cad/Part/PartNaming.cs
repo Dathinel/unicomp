@@ -61,6 +61,14 @@ public sealed partial class PartRegenerator
             return q.Value;
         }
 
+        /// <summary>Un número sin unidades (vueltas, escala).</summary>
+        public double Number(string name, string? fallback = null)
+        {
+            var q = Eval(name, fallback);
+            if (!q.IsPure || !double.IsFinite(q.Value)) throw new FeatureException($"«{name}» tiene que ser un número sin unidades.");
+            return q.Value;
+        }
+
         public int Count(string name, string fallback)
         {
             var q = Eval(name, fallback);
@@ -264,6 +272,24 @@ public sealed partial class PartRegenerator
         public NamedShape Revolve(Solid profile, int[] segmentEdges, IReadOnlyList<string> entities, Point3d point, Point3d axis, double radians, string? role = null)
         {
             var (shape, history) = K.RevolveTracked(profile, point, axis, radians);
+            using (history) return new NamedShape(shape, Finish(SweepNames(history, profile, shape, segmentEdges, entities, role)));
+        }
+
+        /// <summary>Barrido del perfil por la trayectoria, con caras nombradas como las de una extrusión (lados por su tramo y tapas).</summary>
+        public NamedShape Sweep(Solid profile, int[] segmentEdges, IReadOnlyList<string> entities, Solid path, SweepOrientation orientation, Point3d binormal, SweepTransition transition, double endScale, string? role = null,
+            Solid? guide = null, SweepGuideContact contact = SweepGuideContact.Orient, double twistRadians = 0)
+        {
+            Solid shape;
+            KernelHistory history;
+            try
+            {
+                (shape, history) = K.Sweep(profile, path, orientation, binormal, transition, endScale, guide, contact, twistRadians);
+            }
+            catch (KernelException e) when (e.Status == KernelStatus.InvalidArgument && e.Detail.Length > 0)
+            {
+                // «el perfil tiene que estar en el principio de la trayectoria»: el motivo del kernel dice más que «datos no válidos».
+                throw new FeatureException(char.ToUpperInvariant(e.Detail[0]) + e.Detail[1..] + ".");
+            }
             using (history) return new NamedShape(shape, Finish(SweepNames(history, profile, shape, segmentEdges, entities, role)));
         }
 
