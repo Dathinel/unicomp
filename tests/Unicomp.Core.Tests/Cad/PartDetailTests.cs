@@ -128,7 +128,7 @@ public sealed class PartDetailTests
         var r2 = b.Ok();
         Assert.Equal(24000 - 2 * Math.PI * diameter * diameter / 4 * 10, PartBuilder.Volume(r2), 2);
         Assert.Equal(2, PartBuilder.FacesOf(r2, "hole").Count(i => r2.Body!.Names[i - 1].Entity!.EndsWith("/wall", StringComparison.Ordinal)));
-        if (type == "tapped") Assert.Contains(r2.Of(h)!.Notes, n => n.Contains("Rosca M3 × 0,5 cosmética", StringComparison.Ordinal));
+        if (type == "tapped") Assert.Contains(r2.Of(h)!.Notes, n => n.Contains("Rosca M3×0,5 cosmética", StringComparison.Ordinal));
     }
 
     [OcctFact]

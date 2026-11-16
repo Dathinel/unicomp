@@ -221,7 +221,8 @@ internal sealed partial class PartView : UserControl, IEditorView
 
         var body = BodyBefore(part, id);
         var faces = body is null ? [] : Faces(part, body).ToList();
-        var bodies = body is null ? [] : Bodies(part, body);
+        // Los cuerpos solo para las operaciones que los eligen (y NamedBodies no da nada con uno solo): esto corre en la interfaz.
+        var bodies = body is null || !PartPanel.ChoosesBodies(f) ? [] : Bodies(part, body);
         var known = faces.Concat(bodies).ToList();
         foreach (var field in PartPanel.Fields(part, f, body, _ => faces, bodies))
         {
@@ -258,6 +259,7 @@ internal sealed partial class PartView : UserControl, IEditorView
                         TextWrapping = TextWrapping.Wrap,
                     });
                     Inspector.Children.Add(PickButton(f, field.Key, field.Label));
+                    if (list.Count > 0) Inspector.Children.Add(ClearButton(id, field.Key, field.Label));
                     break;
                 }
                 case PartFieldKind.Choice:
@@ -278,7 +280,9 @@ internal sealed partial class PartView : UserControl, IEditorView
                         string value = choices[combo.SelectedIndex].Value;
                         if (reference)
                         {
-                            if (PartPanel.FromKey(value, known) is { } r) Part.Update(id, x => x.WithRefs(key, r), $"referencia {key}");
+                            // «—» la quita; en una lista (cuerpos) suma o quita, como un clic en el 3D. Un solo paso de deshacer.
+                            if (PartPanel.WithRefChoice(f, key, value, known) is not null)
+                                Part.Update(id, x => PartPanel.WithRefChoice(x, key, value, known) ?? x, $"referencia {key}");
                         }
                         else
                         {
@@ -321,6 +325,18 @@ internal sealed partial class PartView : UserControl, IEditorView
         {
             ArmPick(armed ? null : id, key);
             if (Part.Definition is { } part) Fill(part);
+        };
+        return button;
+    }
+
+    private Button ClearButton(string id, string key, string label)
+    {
+        var button = new Button { Content = "Quitar lo elegido", Margin = new Thickness(0, 0, 0, 6) };
+        AutomationProperties.SetName(button, $"Quitar lo elegido: {label}");
+        button.Click += (_, _) =>
+        {
+            Part.Update(id, x => x.WithoutRef(key), $"quitar {key}");
+            Refresh();
         };
         return button;
     }

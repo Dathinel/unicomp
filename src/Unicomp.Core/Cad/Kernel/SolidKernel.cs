@@ -166,8 +166,14 @@ public interface ISolidKernel
     Solid Vertex(Point3d point);
     /// <summary>Hélice alrededor del eje que empieza en <paramref name="start"/>: paso y alto en mm, conicidad en radianes.</summary>
     Solid Helix(Point3d axisPoint, Point3d axisDirection, Point3d start, double pitch, double height, double taperRadians, bool leftHanded);
-    /// <summary>Barrido del lazo exterior de la cara por la trayectoria, sin mover el perfil; las tapas salen en <see cref="Caps"/>.</summary>
-    (Solid Shape, KernelHistory History) Sweep(Solid profile, Solid path, SweepOrientation orientation, Point3d binormal, SweepTransition transition, double endScale);
+    /// <summary>
+    /// Barrido del lazo exterior de la cara por la trayectoria, sin mover el perfil: una abierta empieza por el extremo más cercano,
+    /// que tiene que estar en el plano del perfil; una cerrada, en el punto más cercano a su centro. <paramref name="guide"/> es una
+    /// curva guía (espina auxiliar) y <paramref name="twistRadians"/> una torsión; las dos mandan sobre la orientación. Las tapas
+    /// salen en <see cref="Caps"/>.
+    /// </summary>
+    (Solid Shape, KernelHistory History) Sweep(Solid profile, Solid path, SweepOrientation orientation, Point3d binormal, SweepTransition transition, double endScale,
+        Solid? guide = null, SweepGuideContact contact = SweepGuideContact.Orient, double twistRadians = 0);
     /// <summary>Recubrimiento sólido por las secciones (caras, lazos o puntos al principio o al final).</summary>
     (Solid Shape, KernelHistory History) Loft(IReadOnlyList<Solid> sections, bool ruled);
 

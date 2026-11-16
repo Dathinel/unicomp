@@ -130,10 +130,19 @@ public sealed record Feature(string Id, string Kind)
 
     public Feature WithRefs(string name, params TopoRef[] refs) => this with { Refs = new Dictionary<string, IReadOnlyList<TopoRef>>(Refs, StringComparer.Ordinal) { [name] = refs } };
 
+    /// <summary>Sin esa referencia (vaciada en el inspector con «—»).</summary>
+    public Feature WithoutRef(string name)
+    {
+        if (!Refs.ContainsKey(name)) return this;
+        var refs = new Dictionary<string, IReadOnlyList<TopoRef>>(Refs, StringComparer.Ordinal);
+        refs.Remove(name);
+        return this with { Refs = refs };
+    }
+
     /// <summary>Las operaciones de las que depende por sus parámetros y referencias (para reordenar y para «¿dónde se usa?»).</summary>
     public IEnumerable<string> Dependencies()
     {
-        foreach (var key in new[] { "sketch", "features", "path", "sections" })
+        foreach (var key in new[] { "sketch", "features", "path", "guide", "sections" })
             if (Param(key) is { } v)
                 foreach (var id in v.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)) yield return id;
         foreach (var list in Refs.Values)

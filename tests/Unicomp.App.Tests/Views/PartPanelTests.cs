@@ -89,9 +89,79 @@ public sealed class PartPanelTests
         var lid = TopoRef.OfBody(new TopoRef { Feature = "F9", Role = "split", Entity = "above" });
         var bodiesField = PartPanel.Fields(p, new Feature("F7", FeatureKinds.MoveBody).WithRefs("bodies", lid), null, null, [(TopoRef.OfBody(new TopoRef { Feature = "F1", Role = "cap-end" }), "Cuerpo 1")]).Single(f => f.Key == "bodies");
         Assert.Equal(PartPanel.Key(lid), bodiesField.Value);
-        Assert.Equal(2, bodiesField.Choices.Count);
+        Assert.Equal(3, bodiesField.Choices.Count); // «—», el elegido y el de la lista
         Assert.Equal((PickKind.Edge, true), PartPanel.PickFor(new Feature("F8", FeatureKinds.Sweep), "pathEdges"));
         Assert.Equal("Partir 1 · corte (abajo)", PartPanel.Describe(new TopoName("F9", "split", "below"), new PartDefinition { Features = [new Feature("F9", FeatureKinds.Split) { Name = "Partir 1" }] }));
+        Assert.Equal("Partir 1 · corte (arriba) del cuerpo 2", PartPanel.Describe(new TopoName("F9", "split", "above", 1), new PartDefinition { Features = [new Feature("F9", FeatureKinds.Split) { Name = "Partir 1" }] }));
+    }
+
+    [Fact]
+    public void A_reference_can_be_emptied_and_a_body_list_toggles()
+    {
+        // «—» quita la referencia (antes solo se podía cambiar): así «Partir» deja el plano de serie y va por una cara.
+        var split = new Feature("F5", FeatureKinds.Split).WithRefs("plane", TopoRef.Origin("xy"));
+        var p = new PartDefinition { Name = "Caja", Features = [split] };
+        var plane = PartPanel.Fields(p, split, null).Single(f => f.Key == "plane");
+        Assert.Equal(("", "—"), plane.Choices[0]);
+        var cleared = PartPanel.WithRefChoice(split, "plane", "", [])!;
+        Assert.Null(cleared.Ref("plane"));
+        Assert.False(cleared.Refs.ContainsKey("plane"));
+        Assert.Same(cleared, cleared.WithoutRef("plane"));
+
+        // En «cuerpos» el desplegable suma y quita, como un clic en el 3D, y la etiqueta dice cuántos hay.
+        var one = TopoRef.OfBody(new TopoRef { Feature = "F1", Role = "cap-end" });
+        var two = TopoRef.OfBody(new TopoRef { Feature = "F2", Role = "cap-end" });
+        IReadOnlyList<(TopoRef, string)> known = [(one, "Cuerpo 1"), (two, "Cuerpo 2")];
+        var move = new Feature("F6", FeatureKinds.MoveBody).WithRefs("bodies", one);
+        var both = PartPanel.WithRefChoice(move, "bodies", PartPanel.Key(two), known)!;
+        Assert.Equal([one, two], both.RefList("bodies"));
+        Assert.Contains("(2 elegidos)", PartPanel.Fields(p, both, null, null, known).Single(f => f.Key == "bodies").Label, StringComparison.Ordinal);
+        Assert.Equal([two], PartPanel.WithRefChoice(both, "bodies", PartPanel.Key(one), known)!.RefList("bodies"));
+        Assert.Empty(PartPanel.WithRefChoice(both, "bodies", "", known)!.RefList("bodies"));
+        // Un plano no es una lista: lo sustituye.
+        Assert.Equal([TopoRef.Origin("xz")], PartPanel.WithRefChoice(split, "plane", "origin/xz", [])!.RefList("plane"));
+    }
+
+    [Fact]
+    public void Sweep_takes_its_sketches_by_what_they_draw_and_shows_only_its_mode()
+    {
+        // Perfil dibujado primero y trayectoria después: el perfil es el cerrado, la trayectoria la cadena abierta.
+        static Sketch Draw(Action<Sketch> d)
+        {
+            var s = new Sketch();
+            d(s);
+            return s;
+        }
+        static void Line(Sketch s, string id, double x1, double y1, double x2, double y2)
+        {
+            s.Entities.Add(new SketchEntity(id + "a", SketchEntityKind.Point) { X = x1, Y = y1, Owner = id });
+            s.Entities.Add(new SketchEntity(id + "b", SketchEntityKind.Point) { X = x2, Y = y2, Owner = id });
+            s.Entities.Add(new SketchEntity(id, SketchEntityKind.Line) { A = id + "a", B = id + "b" });
+        }
+        var circle = Draw(s =>
+        {
+            s.Entities.Add(new SketchEntity("c", SketchEntityKind.Point) { Owner = "C1" });
+            s.Entities.Add(new SketchEntity("C1", SketchEntityKind.Circle) { A = "c", Radius = 2 });
+        });
+        var open = Draw(s => { Line(s, "L1", 0, 0, 0, 30); Line(s, "L2", 0, 30, 20, 30); });
+        var p = new PartDefinition { Name = "Codo" };
+        p.Features.Add(new Feature("F1", FeatureKinds.Sketch) { Name = "Perfil", Sketch = circle });
+        p.Features.Add(new Feature("F2", FeatureKinds.Sketch) { Name = "Trayectoria", Sketch = open });
+        Assert.Equal(("F1", "F2"), PartPanel.SweepSketches(p, null));
+        Assert.Equal(("F1", "F2"), PartPanel.SweepSketches(p, "F2")); // la trayectoria elegida no se toma por perfil
+
+        var path = PartPanel.Fields(p, new Feature("F3", FeatureKinds.Sweep).With("sketch", "F1").With("path", "F2"), null).Select(f => f.Key).ToList();
+        Assert.Contains("twist", path);
+        Assert.Contains("guide", path);
+        Assert.DoesNotContain("pitch", path);
+        Assert.DoesNotContain("binormal", path);
+        var helix = PartPanel.Fields(p, new Feature("F3", FeatureKinds.Sweep).With("mode", "helix"), null).Select(f => f.Key).ToList();
+        Assert.Contains("pitch", helix);
+        Assert.Contains("turns", helix);
+        Assert.DoesNotContain("height", helix);
+        Assert.DoesNotContain("path", helix);
+        Assert.DoesNotContain("orientation", helix);
+        Assert.Contains("F2", PartPanel.Tree(p, null).Select(r => r.FeatureId)); // sin barrido, los bocetos van sueltos
     }
 
     [Fact]

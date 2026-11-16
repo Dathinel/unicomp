@@ -79,9 +79,8 @@ internal sealed partial class MainWindow
                 return true;
             case "part.sweep":
             {
-                // Perfil: el boceto elegido (o el último); trayectoria: el boceto anterior a él.
-                if (!NeedSketch(out var profile)) return true;
-                var path = Sketches().FirstOrDefault(x => x != profile);
+                var (profile, path) = Views.Mechanics.Logic.PartPanel.SweepSketches(def, selected?.Id);
+                if (profile is null) { Hint("El barrido necesita un boceto con un contorno cerrado (el perfil) y otro con la trayectoria."); return true; }
                 var f = new Feature("", FeatureKinds.Sweep).With("sketch", profile);
                 Add(path is null ? f : f.With("path", path), path is null
                     ? "Barrido: dibuje la trayectoria en otro boceto (o elija aristas en el 3D) y elíjala en el inspector."

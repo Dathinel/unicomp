@@ -10,17 +10,17 @@ namespace Unicomp.Core.Tests.Cad;
 /// </summary>
 public sealed class PartAdvancedTests
 {
-    private static string Plane(PartBuilder b, double z)
+    internal static string Plane(PartBuilder b, double z)
     {
         string p = b.Add(FeatureKinds.Plane, ("mode", "offset"), ("distance", z.ToString(System.Globalization.CultureInfo.InvariantCulture)));
         b.Refs(p, "plane", TopoRef.Origin("xy"));
         return p;
     }
 
-    private static int Solids(PartResult r) => Kernel.Occt.Count(r.Body!.Shape, SubshapeKind.Solid);
+    internal static int Solids(PartResult r) => Kernel.Occt.Count(r.Body!.Shape, SubshapeKind.Solid);
 
     /// <summary>Volumen de cada sólido del cuerpo, de menor a mayor.</summary>
-    private static double[] SolidVolumes(PartResult r)
+    internal static double[] SolidVolumes(PartResult r)
     {
         var k = Kernel.Occt;
         return [.. Enumerable.Range(1, Solids(r)).Select(i =>
@@ -201,7 +201,7 @@ public sealed class PartAdvancedTests
     // --- Rosca ---
 
     /// <summary>Lo que quita el surco por vuelta: ∫ 2π r · ancho(r) dr (Simpson, exacto para este polinomio).</summary>
-    private static double GroovePerTurn(double r0, double r1, Func<double, double> width)
+    internal static double GroovePerTurn(double r0, double r1, Func<double, double> width)
     {
         double m = (r0 + r1) / 2;
         double f(double r) => 2 * Math.PI * r * width(r);
@@ -224,7 +224,7 @@ public sealed class PartAdvancedTests
         double expected = Math.PI * 25 * 20 - 20 / p * groove;
         Assert.Equal(expected, PartBuilder.Volume(r2), expected * 1e-3);
         Assert.True(Kernel.Occt.IsValid(r2.Body!.Shape));
-        Assert.Contains(r2.Of(t)!.Notes, n => n.Contains("M10 × 1,5 exterior modelada", StringComparison.Ordinal));
+        Assert.Contains(r2.Of(t)!.Notes, n => n.Contains("M10×1,5 exterior modelada", StringComparison.Ordinal));
         Assert.NotEmpty(PartBuilder.FacesOf(r2, "thread", "flank-start"));
 
         // Cosmética: no toca el sólido y lo anota para el plano; la métrica que no casa con la cara se dice.
@@ -264,7 +264,7 @@ public sealed class PartAdvancedTests
 
     // --- Varios cuerpos ---
 
-    private static PartBuilder TwoBodies()
+    internal static PartBuilder TwoBodies()
     {
         var b = new PartBuilder();
         string a = b.Sketch(d => d.Rect(0, 0, 20, 20));

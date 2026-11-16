@@ -59,6 +59,9 @@ public sealed class HoleTable
 
     public HoleSize? Find(string size) => Rows.FirstOrDefault(r => string.Equals(r.Size, size, StringComparison.OrdinalIgnoreCase));
 
+    /// <summary>La designación ISO 965 de una rosca métrica, «M10×1,5»: la misma en el asistente y en la operación Rosca (las leen los planos).</summary>
+    public static string ThreadDesignation(string size, double pitch) => $"{size}×{pitch.ToString("0.###", SpanishNumbers.Culture)}";
+
     public static HoleTable Parse(string json)
     {
         var file = JsonSerializer.Deserialize(json, HoleTableJsonContext.Default.HoleTableFile) ?? throw new JsonException("agujeros.json vacío.");
@@ -109,8 +112,8 @@ public sealed class HoleTable
                 r = spec.TapDrill / 2;
                 To(r, -Above, "top");
                 notes.Add(thread == "modeled"
-                    ? $"Rosca {spec.Size} × {Mm(spec.Pitch)} modelada (perfil ISO 68-1), broca Ø{Mm(spec.TapDrill)} (ISO 2306)"
-                    : $"Rosca {spec.Size} × {Mm(spec.Pitch)} cosmética, broca Ø{Mm(spec.TapDrill)} (ISO 2306)");
+                    ? $"Rosca {ThreadDesignation(spec.Size, spec.Pitch)} modelada (perfil ISO 68-1), broca Ø{Mm(spec.TapDrill)} (ISO 2306)"
+                    : $"Rosca {ThreadDesignation(spec.Size, spec.Pitch)} cosmética, broca Ø{Mm(spec.TapDrill)} (ISO 2306)");
                 break;
             case "counterbore":
                 r = clearance / 2;

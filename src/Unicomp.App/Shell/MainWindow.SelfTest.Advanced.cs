@@ -136,7 +136,19 @@ internal sealed partial class MainWindow
         Need(part.SetParam(loft, "ruled", "false"), "tobera suave");
         r = await Settled("la tobera suave");
         double nozzleSmooth = Vol(r);
-        Need(nozzleSmooth > 0.7 * nozzleRuled && nozzleSmooth < 1.3 * nozzleRuled, $"la tobera suave dio {nozzleSmooth:0} mm³");
+        // Sin fórmula cerrada: su volumen tiene que ser ∫ A(z) dz con las secciones exactas (C2.8), por Simpson cada 0,5 mm.
+        double sections = part.Service.Use(nozzle.Id, k =>
+        {
+            double sum = 0;
+            for (int i = 0; i <= 100; i++)
+            {
+                double z = Math.Clamp(i * 0.5, 1e-4, 50 - 1e-4);
+                double area = PartMeasure.Section(k, r.Body!.Shape, new Frame3d(new Point3d(0, 0, z), new Point3d(1, 0, 0), new Point3d(0, 0, 1))).Area;
+                sum += area * (i is 0 or 100 ? 1 : i % 2 == 1 ? 4 : 2);
+            }
+            return sum * 0.5 / 3;
+        });
+        Close(sections, nozzleSmooth, 1e-3, "la tobera suave frente a la integral de sus secciones");
 
         // 3. Caja cerrada 80 × 60 × 30 de pared 2, partida a 20 mm: base y tapa; M3 roscado modelado en la tapa; la tapa, 15 mm arriba.
         Invoke("part.new");
@@ -167,14 +179,24 @@ internal sealed partial class MainWindow
         Close(lidVolume, halves[0], 1e-6, "la tapa");
         Close(baseVolume, halves[1], 1e-6, "la base");
 
+        // M3 roscado ciego de 2 mm, lo que mide la pared de la tapa (la punta de la broca queda en el hueco): broca Ø2,5 y surco
+        // ISO 68-1 desde la boca (libre) hasta 2 − 1,5 P, que acaba dentro; el surco recorre ese largo − P/2.
         string holes = Draw(new TopoRef { Feature = outer, Role = "cap-end" }, () => { Invoke("sketch.point"); sketch.Click(40, 30, noInference: true); });
         Invoke("part.hole");
         string hole = part.Selected!;
-        part.Update(hole, f => f.With("size", "M3").With("type", "tapped").With("thread", "modeled").With("end", "blind").With("depth", "4"));
+        part.Update(hole, f => f.With("size", "M3").With("type", "tapped").With("thread", "modeled").With("end", "blind").With("depth", "2"));
         r = await Settled("el M3 roscado modelado");
-        Need(r.Of(hole)!.Notes.Any(n => n.Contains("modelada", StringComparison.Ordinal)) && r.Body!.Names.Any(n => n.Feature == hole && n.Role == "thread"), "el asistente no cortó la rosca modelada");
+        Need(r.Of(hole)!.Notes.Any(n => n.Contains("M3×0,5 modelada", StringComparison.Ordinal)) && r.Body!.Names.Any(n => n.Feature == hole && n.Role == "thread"), "el asistente no cortó la rosca modelada");
         double threaded = Vol(r);
-        Need(threaded < baseVolume + lidVolume - Math.PI * 1.25 * 1.25 * 2, "la rosca no quitó material");
+        const double m3p = 0.5, m3rd = (3 - m3p) / 2, m3len = 2 - 1.5 * m3p;
+        double tan30 = Math.Tan(Math.PI / 6), mid = (m3rd + 1.5) / 2;
+        double Ring(double x) => 2 * Math.PI * x * (m3p / 8 + 2 * (1.5 - x) * tan30);
+        double groovePerTurn = (1.5 - m3rd) / 6 * (Ring(m3rd) + 4 * Ring(mid) + Ring(1.5)); // Simpson, exacto para este polinomio
+        double grooveVolume = (m3len - m3p / 2) / m3p * groovePerTurn, drilled = Math.PI * m3rd * m3rd * 2;
+        double removed = baseVolume + lidVolume - threaded;
+        // La tolerancia es un 15 % del surco (la integración de sus caras B-spline baila en el sexto dígito del total): sin
+        // surco, o con otro largo, no pasa.
+        Need(Math.Abs(removed - drilled - grooveVolume) < 0.15 * grooveVolume, string.Create(CultureInfo.InvariantCulture, $"el M3 quitó {removed:0.###} mm3 y se esperaban {drilled:0.###} de broca + {grooveVolume:0.###} de surco"));
 
         part.Select(null);
         Invoke("part.moveBody");
@@ -185,8 +207,20 @@ internal sealed partial class MainWindow
         Need(Math.Abs(lifted.Max.Z - 45) < 1e-6, $"la tapa no subió 15 mm (arriba en {lifted.Max.Z:0.###})");
         // Mover no cambia el volumen; la integración de las caras B-spline de la rosca varía en el sexto dígito al moverlas.
         Close(threaded, Vol(r), 1e-5, "la caja con la tapa subida");
-        double boxMs = r.Elapsed.TotalMilliseconds;
+        double moveMs = r.Elapsed.TotalMilliseconds;
         Need(Canvas.Part.Result?.Of(split) is not null, "el árbol no muestra la operación de partir");
+
+        // Regeneración en frío de cada pieza (caché vacía: todas las operaciones), no la incremental de la última operación.
+        // La definición viva (cada edición deja otra en el montaje), no la que había al crear la pieza.
+        double Cold(PartDefinition created)
+        {
+            var def = session.Views.Assembly.Mechanics.PartDefinitions.Single(d => d.Id == created.Id);
+            Need(def.Features.Count > 1, $"{def.Name} sin operaciones para medir en frío");
+            var cold = part.Service.Use(def.Id, k => new PartRegenerator(k, new PartCache()).Regenerate(def, part.Context(def)));
+            Need(cold.Rebuilt == cold.Features.Count(f => f.Status != FeatureStatus.Suppressed), $"{def.Name}: en frío se rehicieron {cold.Rebuilt} de {cold.Features.Count}");
+            return cold.Elapsed.TotalMilliseconds;
+        }
+        double springCold = Cold(spring), nozzleCold = Cold(nozzle), boxCold = Cold(box);
 
         // Las tres piezas en fila para la captura.
         Place(spring, -160);
@@ -220,6 +254,6 @@ internal sealed partial class MainWindow
         Invoke("part.close");
         Invoke("view.assembly");
         return string.Create(CultureInfo.InvariantCulture,
-            $"avanzadas: muelle por barrido helicoidal (alambre r {c0.R:0.##} a {c0.X:0.##} del eje, paso 4, 6 vueltas) {springVolume:0.0} mm3 = pi r2 2pi R n en {springMs:0} ms; tobera hueca por recubrimiento de 3 secciones, reglada {nozzleRuled:0.0} mm3 = dos troncos de cono, suave {nozzleSmooth:0.0} mm3; caja 80x60x30 de pared 2 partida a 20 mm en base {halves[1]:0} y tapa {halves[0]:0} mm3, M3 roscado modelado del asistente ({threaded:0.0} mm3) y tapa subida 15 mm con Mover cuerpo, regenerada en {boxMs:0} ms; {undos} deshacer lo dejan sin piezas; {clock.Elapsed.TotalSeconds:0.0} s; capturas autoprueba-avanzadas.png {w}x{h} y autoprueba-avanzadas-3d.png\n");
+            $"avanzadas: muelle por barrido helicoidal (alambre r {c0.R:0.##} a {c0.X:0.##} del eje, paso 4, 6 vueltas) {springVolume:0.0} mm3 = pi r2 2pi R n (ultima operacion {springMs:0} ms); tobera hueca por recubrimiento de 3 secciones, reglada {nozzleRuled:0.0} mm3 = dos troncos de cono, suave {nozzleSmooth:0.0} mm3 = integral de sus secciones {sections:0.0}; caja 80x60x30 de pared 2 partida a 20 mm en base {halves[1]:0} y tapa {halves[0]:0} mm3, M3 roscado modelado ciego de 2 mm del asistente (quita {removed:0.###} mm3 = broca {drilled:0.###} + surco {grooveVolume:0.###}) y tapa subida 15 mm con Mover cuerpo (incremental {moveMs:0} ms); en frio, con la cache vacia: muelle {springCold:0} ms, tobera {nozzleCold:0} ms, caja {boxCold:0} ms; {undos} deshacer lo dejan sin piezas; {clock.Elapsed.TotalSeconds:0.0} s; capturas autoprueba-avanzadas.png {w}x{h} y autoprueba-avanzadas-3d.png\n");
     }
 }

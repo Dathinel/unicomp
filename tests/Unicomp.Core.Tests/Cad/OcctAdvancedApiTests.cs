@@ -71,6 +71,40 @@ public sealed class OcctAdvancedApiTests
     }
 
     [OcctFact]
+    public void A_helical_guide_twists_the_profile_and_a_closed_path_starts_at_it()
+    {
+        // API 4. Cuadrado de 10 por una recta de 30 con una guía en hélice de 1/8 de vuelta: se tuerce 45° y sigue siendo A · L.
+        using var profile = Square(Frame3d.XY, 0, 0, 5, out _);
+        using var path = K.Path(Frame3d.XZ, [ProfileSegment.Line(0, 0, 0, 30)], out _);
+        using var guide = K.Helix(default, new Point3d(0, 0, 1), new Point3d(8, 0, 0), 240, 30, 0, leftHanded: false);
+        var (shape, h) = K.Sweep(profile, path, SweepOrientation.FollowPath, default, SweepTransition.Transformed, 1, guide);
+        using (shape)
+        using (h)
+        {
+            Assert.Equal(3000, K.MassProperties(shape).Volume, 0.5);
+            Assert.Equal(PointState.Inside, K.Classify(shape, new Point3d(6.5, 0, 29.9)));
+        }
+        // Torsión y guía a la vez no.
+        Assert.Throws<KernelException>(() => K.Sweep(profile, path, SweepOrientation.FollowPath, default, SweepTransition.Transformed, 1, guide, SweepGuideContact.Orient, 1));
+
+        // Trayectoria cerrada (circunferencia de r 10 en XY, vértice en +X) con el perfil en -Y: toro de Pappus, sin tapas.
+        using var ring = K.Profile(Frame3d.YZ, [new ProfileLoop([ProfileSegment.Circle(-10, 0, 2)])], out _);
+        using var circle = K.Path(Frame3d.XY, [ProfileSegment.Circle(0, 0, 10)], out _);
+        var (torus, th) = K.Sweep(ring, circle, SweepOrientation.FollowPath, default, SweepTransition.Transformed, 1);
+        using (torus)
+        using (th)
+        {
+            Assert.Equal(2 * Math.PI * Math.PI * 10 * 4, K.MassProperties(torus).Volume, 0.1);
+            Assert.Empty(K.Caps(th, torus, last: false));
+        }
+        // Perfil que no está en el plano del principio de una trayectoria abierta: argumento no válido, con su motivo.
+        using var far = K.Path(Frame3d.XZ, [ProfileSegment.Line(0, 5, 0, 30)], out _);
+        var e = Assert.Throws<KernelException>(() => K.Sweep(profile, far, SweepOrientation.FollowPath, default, SweepTransition.Transformed, 1));
+        Assert.Equal(KernelStatus.InvalidArgument, e.Status);
+        Assert.Contains("principio de la trayectoria", e.Detail, StringComparison.Ordinal);
+    }
+
+    [OcctFact]
     public void Helix_turns_the_right_way_and_tapers()
     {
         using var right = K.Helix(default, new Point3d(0, 0, 1), new Point3d(10, 0, 0), 4, 1, 0, leftHanded: false);

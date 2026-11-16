@@ -25,7 +25,7 @@ extern "C" {
 #endif
 
 /* Versión de esta API; sube al cambiar cualquier firma. */
-#define UO_API_VERSION 3
+#define UO_API_VERSION 4
 
 enum uo_status
 {
@@ -166,11 +166,15 @@ UO_API int uo_make_vertex(double x, double y, double z, int64_t* result);
 /* Hélice alrededor del eje (punto y dirección) que empieza en el punto s: paso y alto en mm, conicidad en rad (0 cilíndrica),
    left != 0 a izquierdas. Una arista por vuelta. */
 UO_API int uo_make_helix(double px, double py, double pz, double ax, double ay, double az, double sx, double sy, double sz, double pitch, double height, double taper, int left, int64_t* result);
-/* Barrido del lazo exterior de la cara (o del lazo) por la trayectoria, sin moverlo; la trayectoria empieza por el extremo
-   (o, si es cerrada, el vértice) más cercano al perfil. mode 0 sigue la trayectoria (Frenet
-   corregido), 1 binormal fija (bx by bz; para hélices), 2 Frenet. transition 0 transformada, 1 esquina redonda, 2 en ángulo
-   recto. end_scale escala el perfil linealmente hasta el final (1: constante). Las tapas salen en uo_history_caps. */
-UO_API int uo_sweep(int64_t profile, int64_t path, int mode, double bx, double by, double bz, int transition, double end_scale, int64_t* result, int64_t* history);
+/* Barrido del lazo exterior de la cara (o del lazo) por la trayectoria, sin moverlo. Abierta: empieza por el extremo más
+   cercano al perfil, que tiene que estar en su plano (si no, UO_INVALID_ARGUMENT); cerrada: por el punto más cercano al centro
+   del perfil (partiendo ahí la arista). mode 0 sigue la trayectoria (Frenet corregido), 1 binormal fija (bx by bz; para
+   hélices), 2 Frenet. transition 0 transformada, 1 esquina redonda, 2 en ángulo recto. end_scale escala el perfil
+   linealmente hasta el final (1: constante). API 4: guide (alambre o arista; 0 sin guía) es una espina auxiliar que orienta el
+   perfil (contact 0, manda sobre mode) o lo escala con su distancia a la trayectoria para que vaya por su borde (contact 1, sin
+   end_scale; la orientación sigue siendo la de mode); twist (rad) gira el perfil a lo largo del recorrido y manda sobre mode.
+   Las tapas salen en uo_history_caps. */
+UO_API int uo_sweep(int64_t profile, int64_t path, int mode, double bx, double by, double bz, int transition, double end_scale, int64_t guide, int contact, double twist, int64_t* result, int64_t* history);
 /* Recubrimiento sólido por las secciones (caras, lazos o puntos; un punto solo al principio o al final); ruled != 0 reglado. */
 UO_API int uo_loft(const int64_t* sections, int count, int ruled, int64_t* result, int64_t* history);
 

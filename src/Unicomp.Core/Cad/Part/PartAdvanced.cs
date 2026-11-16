@@ -45,39 +45,56 @@ public sealed partial class PartRegenerator
             };
             if (orientation == SweepOrientation.FixedBinormal)
                 binormal = c.Axis(c.F.Ref("binormal") ?? throw new FeatureException("La binormal fija necesita un eje o una arista.")).Direction;
-            path = PathOf(c);
+            path = PathOf(c, "pathEdges", "path", "La trayectoria") ?? throw new FeatureException("Elija la trayectoria: un boceto o aristas de la pieza.");
         }
+        // Torsión (grados a lo largo del recorrido) o curva guía: una espina auxiliar de MakePipeShell que gira el perfil.
+        double twist = c.F.Param("twist") is { Length: > 0 } ? c.Angle("twist") : 0;
+        var contact = c.Option("guideMode", "orient") switch
+        {
+            "orient" => SweepGuideContact.Orient,
+            "border" => SweepGuideContact.Border,
+            var g => throw new FeatureException($"«{g}» no es un uso de la guía (orient o border)."),
+        };
         NamedShape tool;
-        using (path) tool = SweepRegions(c, frame, regions, path, orientation, binormal, transition, scale);
+        using (path)
+        using (var guide = PathOf(c, "guideEdges", "guide", "La curva guía"))
+        {
+            if (guide is not null && Math.Abs(twist) > 1e-12) throw new FeatureException("El barrido lleva torsión o curva guía, no las dos.");
+            if (contact == SweepGuideContact.Border && guide is null) throw new FeatureException("La guía en el borde necesita una curva guía.");
+            if (contact == SweepGuideContact.Border && Math.Abs(scale - 1) > 1e-12) throw new FeatureException("Con la guía en el borde la escala la da la guía: deje la escala al final en 1.");
+            tool = SweepRegions(c, frame, regions, new SweepSpec(path, orientation, binormal, transition, scale, guide, contact, twist * Math.PI / 180));
+        }
         var op = OpOf(c, "add");
         return c.Done(Apply(c, op, tool), tool, op);
     }
 
+    private sealed record SweepSpec(Solid Path, SweepOrientation Orientation, Point3d Binormal, SweepTransition Transition, double Scale, Solid? Guide, SweepGuideContact Contact, double Twist);
+
     /// <summary>Cada región barrida por separado (su lazo exterior menos sus agujeros) y todas unidas.</summary>
-    private static NamedShape SweepRegions(BuildContext c, Frame3d frame, List<SketchRegion> regions, Solid path, SweepOrientation orientation, Point3d binormal, SweepTransition transition, double scale)
+    private static NamedShape SweepRegions(BuildContext c, Frame3d frame, List<SketchRegion> regions, SweepSpec sweep)
     {
         NamedShape? all = null;
         foreach (var region in regions)
         {
-            var solid = SweepLoop(c, frame, region.Outer, path, orientation, binormal, transition, scale);
-            foreach (var hole in region.Holes) solid = c.Combine(BooleanOp.Cut, solid, SweepLoop(c, frame, hole, path, orientation, binormal, transition, scale));
+            var solid = SweepLoop(c, frame, region.Outer, sweep);
+            foreach (var hole in region.Holes) solid = c.Combine(BooleanOp.Cut, solid, SweepLoop(c, frame, hole, sweep));
             all = all is null ? solid : c.Combine(BooleanOp.Fuse, all, solid);
         }
         return all!;
     }
 
-    private static NamedShape SweepLoop(BuildContext c, Frame3d frame, SketchLoop loop, Solid path, SweepOrientation orientation, Point3d binormal, SweepTransition transition, double scale)
+    private static NamedShape SweepLoop(BuildContext c, Frame3d frame, SketchLoop loop, SweepSpec s)
     {
-        using var face = c.K.Profile(frame, [new ProfileLoop([.. loop.Segments.Select(s => s.Segment)])], out int[] edges);
-        return c.Sweep(face, edges, [.. loop.Segments.Select(s => s.Entity)], path, orientation, binormal, transition, scale);
+        using var face = c.K.Profile(frame, [new ProfileLoop([.. loop.Segments.Select(x => x.Segment)])], out int[] edges);
+        return c.Sweep(face, edges, [.. loop.Segments.Select(x => x.Entity)], s.Path, s.Orientation, s.Binormal, s.Transition, s.Scale, null, s.Guide, s.Contact, s.Twist);
     }
 
-    /// <summary>La trayectoria: una cadena (abierta o cerrada) de un boceto o aristas de la pieza unidas.</summary>
-    private static Solid PathOf(BuildContext c)
+    /// <summary>Una cadena (abierta o cerrada) de un boceto o aristas de la pieza unidas: la trayectoria o la curva guía; null si no hay.</summary>
+    private static Solid? PathOf(BuildContext c, string edgesKey, string sketchKey, string what)
     {
-        if (c.F.RefList("pathEdges") is { Count: > 0 } refs)
+        if (c.F.RefList(edgesKey) is { Count: > 0 } refs)
         {
-            var on = c.RequireBody("La trayectoria por aristas");
+            var on = c.RequireBody(what + " por aristas");
             var edges = refs.SelectMany(r => c.Edges(r, on)).Distinct().Select(e => c.K.Subshape(on.Shape, SubshapeKind.Edge, e)).ToList();
             try
             {
@@ -89,14 +106,15 @@ public sealed partial class PartRegenerator
                 foreach (var e in edges) e.Dispose();
             }
         }
-        var res = c.Prior(c.F.Param("path"), "La trayectoria");
-        var frame = res.Plane ?? throw new FeatureException("La trayectoria tiene que ser un boceto.");
-        var profiles = SketchProfiles.Build(res.Sketch ?? throw new FeatureException("La trayectoria tiene que ser un boceto."));
+        if (c.F.Param(sketchKey) is not { Length: > 0 } sketchId) return null;
+        var res = c.Prior(sketchId, what);
+        var frame = res.Plane ?? throw new FeatureException($"{what} tiene que ser un boceto.");
+        var profiles = SketchProfiles.Build(res.Sketch ?? throw new FeatureException($"{what} tiene que ser un boceto."));
         IReadOnlyList<NamedSegment> segments = profiles switch
         {
             { Chains.Count: 1, Regions.Count: 0 } => profiles.Chains[0].Segments,
             { Chains.Count: 0, Regions: [{ Holes.Count: 0 } closed] } => closed.Outer.Segments,
-            _ => throw new FeatureException($"{c.Part.Find(res.FeatureId)?.Name}: la trayectoria tiene que ser una sola cadena, abierta o cerrada."),
+            _ => throw new FeatureException($"{c.Part.Find(res.FeatureId)?.Name}: {what.ToLowerInvariant()} tiene que ser una sola cadena, abierta o cerrada."),
         };
         return c.K.Path(frame, [.. segments.Select(s => s.Segment)], out _);
     }
@@ -122,7 +140,12 @@ public sealed partial class PartRegenerator
         var (cx, cy) = Centroid(outer.Polygon);
         var start = frame.At(cx, cy);
         var off = Vec.Sub(start, point);
-        if (Vec.Length(Vec.Sub(off, Vec.Scale(axis, Vec.Dot(off, axis)))) < 1e-6) throw new FeatureException("El perfil está sobre el eje de la hélice: sepárelo (su distancia al eje es el radio).");
+        double radius = Vec.Length(Vec.Sub(off, Vec.Scale(axis, Vec.Dot(off, axis))));
+        if (radius < 1e-6) throw new FeatureException("El perfil está sobre el eje de la hélice: sepárelo (su distancia al eje es el radio).");
+        // Cónica hacia dentro: el radio baja alto · tan(conicidad) y no puede llegar al perfil (la hélice se cruzaría).
+        double profileRadius = outer.Polygon.Max(p => Math.Sqrt((p.X - cx) * (p.X - cx) + (p.Y - cy) * (p.Y - cy)));
+        if (radius <= profileRadius) throw new FeatureException("El perfil cruza el eje de la hélice: sepárelo más que su propio radio.");
+        if (radius + height * Math.Tan(taper * Math.PI / 180) <= profileRadius) throw new FeatureException("La hélice cónica llega al eje antes de acabar: menos conicidad, menos alto o más radio.");
         return (c.K.Helix(point, axis, start, pitch, height, taper * Math.PI / 180, c.Flag("leftHand")), axis);
     }
 
@@ -165,10 +188,37 @@ public sealed partial class PartRegenerator
         if (holes > 0 && (startPoint is not null || endPoint is not null)) throw new FeatureException("Un recubrimiento hasta un punto no puede llevar agujeros.");
         bool ruled = c.Flag("ruled");
         var tool = LoftLoops(c, [.. sections.Select(s => (s.Frame, s.Region.Outer))], startPoint, endPoint, ruled);
-        for (int k = 0; k < holes; k++)
-            tool = c.Combine(BooleanOp.Cut, tool, LoftLoops(c, [.. sections.Select(s => (s.Frame, s.Region.Holes[k]))], null, null, ruled));
+        foreach (var chain in HoleChains(sections.Select(s => (s.Frame, s.Region)).ToList()))
+            tool = c.Combine(BooleanOp.Cut, tool, LoftLoops(c, chain, null, null, ruled));
         var op = OpOf(c, "add");
         return c.Done(Apply(c, op, tool), tool, op);
+    }
+
+    /// <summary>
+    /// Los agujeros de las secciones emparejados de una a la siguiente por el centroide más cercano (en 3D), no por el orden en que se
+    /// dibujaron: con dos o más, ese orden cambia de un boceto a otro y el recubrimiento saldría cruzado.
+    /// </summary>
+    private static List<List<(Frame3d Frame, SketchLoop Loop)>> HoleChains(List<(Frame3d Frame, SketchRegion Region)> sections)
+    {
+        static Point3d Center(Frame3d f, SketchLoop l)
+        {
+            var (x, y) = Centroid(l.Polygon);
+            return f.At(x, y);
+        }
+        var chains = sections[0].Region.Holes.Select(h => new List<(Frame3d, SketchLoop)> { (sections[0].Frame, h) }).ToList();
+        for (int i = 1; i < sections.Count; i++)
+        {
+            var free = sections[i].Region.Holes.ToList();
+            foreach (var chain in chains)
+            {
+                var (pf, pl) = chain[^1];
+                var from = Center(pf, pl);
+                var best = free.MinBy(h => Vec.Length(Vec.Sub(Center(sections[i].Frame, h), from)))!;
+                free.Remove(best);
+                chain.Add((sections[i].Frame, best));
+            }
+        }
+        return chains;
     }
 
     /// <summary>Recubre los lazos en orden; los lados se llaman por el tramo de la primera sección que los genera, luego por los de las demás.</summary>
@@ -266,7 +316,7 @@ public sealed partial class PartRegenerator
         string hand = left ? " a izquierdas" : "";
         if (c.Option("mode", "cosmetic") == "cosmetic")
         {
-            c.Notes.Add($"Rosca {size} × {BuildContext.Mm(pitch).Replace(" mm", "", StringComparison.Ordinal)} {kind}{hand} cosmética, {BuildContext.Mm(length)} (ISO 68-1)");
+            c.Notes.Add($"Rosca {HoleTable.ThreadDesignation(size, pitch)} {kind}{hand} cosmética, {BuildContext.Mm(length)} (ISO 68-1)");
             return c.Done(on);
         }
         if (c.Option("mode", "cosmetic") != "modeled") throw new FeatureException($"«{c.Option("mode", "")}» no es un tipo de rosca (cosmetic o modeled).");
@@ -281,7 +331,7 @@ public sealed partial class PartRegenerator
         if (clearance < 0 || clearance > pitch / 4) throw new FeatureException("La holgura radial tiene que estar entre 0 y P/4.");
 
         var groove = ThreadGroove(c, start, dir, radial, d, pitch, internalThread, offset, length, freeStart, freeEnd, left, clearance, "");
-        c.Notes.Add($"Rosca {size} × {BuildContext.Mm(pitch).Replace(" mm", "", StringComparison.Ordinal)} {kind}{hand} modelada, {BuildContext.Mm(length)} (perfil ISO 68-1{(clearance > 0 ? ", holgura radial " + BuildContext.Mm(clearance) : "")})");
+        c.Notes.Add($"Rosca {HoleTable.ThreadDesignation(size, pitch)} {kind}{hand} modelada, {BuildContext.Mm(length)} (perfil ISO 68-1{(clearance > 0 ? ", holgura radial " + BuildContext.Mm(clearance) : "")})");
         return c.Done(c.Combine(BooleanOp.Cut, on, groove), groove, BooleanOp.Cut);
     }
 
@@ -446,14 +496,9 @@ public sealed partial class PartRegenerator
         var on = c.RequireBody("Partir");
         var solids = Solids(c, on);
         var chosen = BodySet(c, "bodies", on, solids.Count);
+        // La cara manda sobre el plano: así «partir por la superficie de una cara» funciona aunque la operación naciera con un plano.
         Solid half;
-        if (c.F.Ref("plane") is { } planeRef)
-        {
-            var plane = c.Plane(planeRef);
-            var n = c.Flag("flip") ? Vec.Scale(plane.Normal, -1) : plane.Normal;
-            half = c.K.HalfSpace(Vec.Add(plane.Origin, Vec.Scale(n, c.F.Param("offset") is { Length: > 0 } ? c.Length("offset") : 0)), n);
-        }
-        else if (c.F.Ref("face") is { } faceRef)
+        if (c.F.Ref("face") is { } faceRef)
         {
             int face = c.Faces(faceRef, on)[0];
             var info = c.K.Face(on.Shape, face);
@@ -461,13 +506,19 @@ public sealed partial class PartRegenerator
             double extent = Vec.Length(c.K.Bounds(on.Shape).Size) + 10;
             half = c.K.HalfSpace(on.Shape, face, reference, extent);
         }
+        else if (c.F.Ref("plane") is { } planeRef)
+        {
+            var plane = c.Plane(planeRef);
+            var n = c.Flag("flip") ? Vec.Scale(plane.Normal, -1) : plane.Normal;
+            half = c.K.HalfSpace(Vec.Add(plane.Origin, Vec.Scale(n, c.F.Param("offset") is { Length: > 0 } ? c.Length("offset") : 0)), n);
+        }
         else throw new FeatureException("Partir necesita un plano o una cara.");
 
         string keep = c.Option("keep", "both");
         if (keep is not ("both" or "below" or "above")) throw new FeatureException($"«{keep}» no es qué conservar (both, below o above).");
         int faceCount = c.K.Count(half, SubshapeKind.Face);
-        var below = new NamedShape(half, [.. Enumerable.Repeat(new TopoName(c.F.Id, "split", "below"), faceCount)]);
-        var above = new NamedShape(half, [.. Enumerable.Repeat(new TopoName(c.F.Id, "split", "above"), faceCount)]);
+        // Cada mitad lleva el cuerpo de origen (desde 0) como instancia: partir dos cuerpos no deja dos «split/above» iguales.
+        NamedShape Side(string side, int body) => new(half, [.. Enumerable.Repeat(new TopoName(c.F.Id, "split", side, body), faceCount)]);
         var parts = new List<NamedShape>();
         bool cut = false;
         using (half)
@@ -479,8 +530,8 @@ public sealed partial class PartRegenerator
                     parts.Add(solids[k - 1]);
                     continue;
                 }
-                var low = TryCombine(c, BooleanOp.Common, solids[k - 1], below);
-                var high = TryCombine(c, BooleanOp.Cut, solids[k - 1], above);
+                var low = TryCombine(c, BooleanOp.Common, solids[k - 1], Side("below", k - 1));
+                var high = TryCombine(c, BooleanOp.Cut, solids[k - 1], Side("above", k - 1));
                 cut |= low is not null && high is not null;
                 if (keep != "above" && low is not null) parts.Add(low);
                 if (keep != "below" && high is not null) parts.Add(high);

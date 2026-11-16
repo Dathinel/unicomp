@@ -45,7 +45,7 @@ public sealed partial class PartRegenerator
     /// pueda cambiar una forma. Entra en la huella con la API del DLL y la versión de Unicomp.Core, así que una caché guardada
     /// por una versión anterior deja de casar y la pieza se regenera (D-001: la verdad es el árbol, la caché solo la acelera).
     /// </summary>
-    public const int RegenVersion = 3;
+    public const int RegenVersion = 4;
 
     private static readonly string CoreVersion = typeof(PartRegenerator).Assembly.GetName().Version?.ToString() ?? "?";
 

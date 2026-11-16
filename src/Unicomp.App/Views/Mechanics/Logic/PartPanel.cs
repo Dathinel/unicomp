@@ -51,7 +51,7 @@ internal static class PartPanel
     /// <summary>Los bocetos que la operación consume (perfil, trayectoria y secciones): cuelgan de ella en el árbol.</summary>
     private static IEnumerable<string> UsedSketches(Feature f)
     {
-        foreach (var key in new[] { "sketch", "path" })
+        foreach (var key in new[] { "sketch", "path", "guide" })
             if (f.Param(key) is { Length: > 0 } s) yield return s;
         foreach (var s in Sections(f)) yield return s;
     }
@@ -163,6 +163,10 @@ internal static class PartPanel
             string value = f.Ref(key) is { } r ? Key(r) : "";
             // Lo elegido con el ratón (o un cuerpo por otra de sus caras) puede no estar en la lista: se enseña igual, no como vacío.
             if (value.Length > 0 && choices.Count > 0 && !choices.Any(c => c.Item1 == value)) choices = [(value, "elegido: " + value), .. choices];
+            // «—» vacía la referencia (WithRefChoice); sin ella no se vuelve a «vacío: todos» ni se deja una cara por un plano.
+            if (choices.Count > 0) choices = [("", "—"), .. choices];
+            int n = f.RefList(key).Count;
+            if (n > 1) label += string.Create(Es, $" ({n} elegidos)");
             list.Add(new PartField(key, label, PartFieldKind.Reference, value, choices));
         }
 
@@ -236,20 +240,30 @@ internal static class PartPanel
                 Choice("sketch", "Perfil (boceto cerrado)", sketches, "");
                 Choice("op", "Operación", Ops, "add");
                 Choice("mode", "Trayectoria", Options("path", "un boceto o aristas", "helix", "hélice (muelle, rosca)"), "path");
+                // Solo los campos del modo elegido: los de hélice no hacen nada en una trayectoria, ni al revés.
+                if (f.Param("mode") == "helix")
+                {
+                    Ref("axis", "Eje de la hélice", axes);
+                    Expr("pitch", "Paso de la hélice (mm)", "5");
+                    Choice("helixEnd", "Largo de la hélice por", Options("turns", "vueltas", "height", "alto"), "turns");
+                    if (f.Param("helixEnd") == "height") Expr("height", "Alto (mm)", "25");
+                    else Expr("turns", "Vueltas", "5");
+                    Choice("leftHand", "A izquierdas", YesNo, "false");
+                    Expr("taper", "Conicidad (°)", "");
+                    Choice("reverse", "Hélice al revés", YesNo, "false");
+                    Expr("endScale", "Escala al final (1: perfil constante)", "1");
+                    break;
+                }
                 Choice("path", "Boceto de la trayectoria", sketches, "");
                 Ref("pathEdges", "O aristas de la pieza (elíjalas en el 3D)", NoChoices);
                 Choice("orientation", "Orientación del perfil", Options("follow", "sigue la trayectoria", "frenet", "Frenet", "binormal", "binormal fija"), "follow");
-                Ref("binormal", "Binormal fija", axes);
+                if (f.Param("orientation") == "binormal") Ref("binormal", "Binormal fija", axes);
                 Choice("transition", "Esquinas vivas", Options("transformed", "transformadas", "round", "redondas", "right", "en ángulo recto"), "transformed");
                 Expr("endScale", "Escala al final (1: perfil constante)", "1");
-                Ref("axis", "Eje de la hélice", axes);
-                Expr("pitch", "Paso de la hélice (mm)", "5");
-                Choice("helixEnd", "Largo de la hélice por", Options("turns", "vueltas", "height", "alto"), "turns");
-                Expr("turns", "Vueltas", "5");
-                Expr("height", "Alto (mm)", "25");
-                Choice("leftHand", "A izquierdas", YesNo, "false");
-                Expr("taper", "Conicidad (°)", "");
-                Choice("reverse", "Hélice al revés", YesNo, "false");
+                Expr("twist", "Torsión a lo largo (°)", "");
+                Choice("guide", "Curva guía (boceto)", [("", "—"), .. sketches], "");
+                Ref("guideEdges", "O aristas guía (elíjalas en el 3D)", NoChoices);
+                Choice("guideMode", "La guía", Options("orient", "orienta el perfil", "border", "va por su borde (lo escala)"), "orient");
                 break;
             case FeatureKinds.Loft:
             {
@@ -283,7 +297,7 @@ internal static class PartPanel
                 break;
             case FeatureKinds.Split:
                 Ref("plane", "Plano de corte", [.. planes, .. faceChoices]);
-                Ref("face", "O una cara (su superficie)", faceChoices);
+                Ref("face", "O una cara (su superficie; manda sobre el plano)", faceChoices);
                 Expr("offset", "Desfase del plano (mm)", "");
                 Choice("flip", "Darle la vuelta", YesNo, "false");
                 Choice("keep", "Conservar", Options("both", "los dos lados", "below", "el de abajo", "above", "el de arriba"), "both");
@@ -368,7 +382,7 @@ internal static class PartPanel
             "faces" => (PickKind.Face, true),
             "planes" => (PickKind.Face, true),
             "upTo" => (f.Param("end") == "upToVertex" ? PickKind.Vertex : PickKind.Face, false),
-            "pathEdges" => (PickKind.Edge, true),
+            "pathEdges" or "guideEdges" => (PickKind.Edge, true),
             "bodies" => (PickKind.Face, true),
             "binormal" => (PickKind.Edge, false),
             "startPoint" or "endPoint" => (PickKind.Vertex, false),
@@ -389,6 +403,20 @@ internal static class PartPanel
         if (at >= 0) list.RemoveAt(at);
         else list.Add(picked);
         return [.. list];
+    }
+
+    /// <summary>
+    /// La operación tras elegir <paramref name="value"/> en el desplegable de una referencia: «—» (vacío) la quita; en una lista
+    /// (cuerpos, caras) la suma o la quita como un clic en el 3D; si no, la sustituye. null si la clave no es de ninguna referencia.
+    /// </summary>
+    public static Feature? WithRefChoice(Feature f, string key, string value, IEnumerable<(TopoRef Ref, string Text)> known)
+    {
+        ArgumentNullException.ThrowIfNull(f);
+        ArgumentNullException.ThrowIfNull(value);
+        if (value.Length == 0) return f.WithoutRef(key);
+        if (FromKey(value, known) is not { } r) return null;
+        var (_, multi) = PickFor(f, key);
+        return f.WithRefs(key, WithPicked(f, key, r, multi));
     }
 
     /// <summary>El rayo del visor (metros, y arriba) en el marco de la pieza (mm, z arriba), deshaciendo la pose de la instancia.</summary>
@@ -421,20 +449,39 @@ internal static class PartPanel
         return ("sections", string.Join(",", list));
     }
 
-    /// <summary>Los cuerpos de una pieza de varios cuerpos, cada uno por su primera cara, para elegirlos en el inspector.</summary>
+    /// <summary>
+    /// Los bocetos de un barrido nuevo por lo que dibujan, no por el orden en que se hicieron: perfil, el elegido o el último con un
+    /// contorno cerrado; trayectoria, el último de los demás que sea una sola cadena (abierta, o cerrada sin agujeros).
+    /// </summary>
+    public static (string? Profile, string? Path) SweepSketches(PartDefinition part, string? selected)
+    {
+        ArgumentNullException.ThrowIfNull(part);
+        var shapes = part.Active.Where(f => f.Kind == FeatureKinds.Sketch && f.Sketch is not null).Reverse().Select(f => (f.Id, Shape: SketchProfiles.Build(f.Sketch!))).ToList();
+        string? profile = shapes.Any(s => s.Id == selected && s.Shape.Regions.Count > 0) ? selected : shapes.FirstOrDefault(s => s.Shape.Regions.Count > 0).Id;
+        string? path = shapes.FirstOrDefault(s => s.Id != profile && s.Shape is { Chains.Count: 1, Regions.Count: 0 } or { Chains.Count: 0, Regions: [{ Holes.Count: 0 }] }).Id;
+        return (profile, path);
+    }
+
+    /// <summary>Las operaciones que eligen cuerpos: solo para ellas se listan (y solo si hay más de uno).</summary>
+    public static bool ChoosesBodies(Feature f) => f is not null && f.Kind is FeatureKinds.Combine or FeatureKinds.Split or FeatureKinds.MoveBody;
+
+    /// <summary>
+    /// Los cuerpos de una pieza de varios cuerpos, cada uno por su primera cara y su caja, para elegirlos en el inspector. La caja y
+    /// no el volumen: integrar un sólido con caras B-spline (una rosca modelada) en el hilo de la interfaz la bloquea.
+    /// </summary>
     public static IEnumerable<(TopoRef Ref, string Text)> NamedBodies(PartRegenerator regenerator, PartDefinition part, NamedShape body)
     {
         ArgumentNullException.ThrowIfNull(regenerator);
         ArgumentNullException.ThrowIfNull(body);
         var k = regenerator.Kernel;
         int n = k.Count(body.Shape, SubshapeKind.Solid);
+        if (n < 2) yield break;
         for (int i = 1; i <= n; i++)
         {
             var faces = k.Adjacent(body.Shape, SubshapeKind.Solid, i, SubshapeKind.Face);
             if (faces.Length == 0) continue;
-            double volume;
-            using (var solid = k.Subshape(body.Shape, SubshapeKind.Solid, i)) volume = k.MassProperties(solid).Volume;
-            yield return (TopoRef.OfBody(regenerator.FaceRef(body, faces[0])), string.Create(Es, $"Cuerpo {i} · {Describe(body.Names[faces[0] - 1], part)} ({volume:0} mm³)"));
+            var size = k.SubshapeBounds(body.Shape, SubshapeKind.Solid, i).Size;
+            yield return (TopoRef.OfBody(regenerator.FaceRef(body, faces[0])), string.Create(Es, $"Cuerpo {i} · {Describe(body.Names[faces[0] - 1], part)} ({size.X:0.#} × {size.Y:0.#} × {size.Z:0.#} mm)"));
         }
     }
 
@@ -482,7 +529,7 @@ internal static class PartPanel
             "shell-inner" => "cara interior",
             "hole" => "agujero " + n.Entity,
             "copy" => "copia " + n.Instance.ToString(CultureInfo.InvariantCulture),
-            "split" => n.Entity == "below" ? "corte (abajo)" : "corte (arriba)",
+            "split" => (n.Entity == "below" ? "corte (abajo)" : "corte (arriba)") + (n.Instance > 0 ? $" del cuerpo {(n.Instance + 1).ToString(CultureInfo.InvariantCulture)}" : ""),
             "thread" => "rosca " + n.Entity,
             _ => n.Role,
         };

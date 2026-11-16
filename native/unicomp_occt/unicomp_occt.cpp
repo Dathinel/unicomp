@@ -13,7 +13,13 @@
 #include <string>
 #include <vector>
 
+#include <BRepAdaptor_CompCurve.hxx>
 #include <BRepAdaptor_Curve.hxx>
+#include <BRepLib_FindSurface.hxx>
+#include <GeomAPI_PointsToBSpline.hxx>
+#include <Geom_BSplineCurve.hxx>
+#include <Geom_Plane.hxx>
+#include <NCollection_Array1.hxx>
 #include <BRepBuilderAPI_MakeVertex.hxx>
 #include <BRepLib.hxx>
 #include <BRepOffsetAPI_MakePipeShell.hxx>
@@ -22,6 +28,7 @@
 #include <Geom2d_Line.hxx>
 #include <Geom_ConicalSurface.hxx>
 #include <Geom_CylindricalSurface.hxx>
+#include <Law_Interpol.hxx>
 #include <Law_Linear.hxx>
 #include <BRepAdaptor_Surface.hxx>
 #include <BRepBuilderAPI_MakeEdge.hxx>
@@ -1331,32 +1338,174 @@ gp_Pnt centroid(const TopoDS_Shape& face)
   return props.CentreOfMass();
 }
 
-// La trayectoria empezando donde está el perfil: abierta, por el extremo más cercano a él (si no, se le da la vuelta);
-// cerrada, por el vértice más cercano. MakePipeShell barre desde el principio del alambre sin mover el perfil.
-TopoDS_Wire orientSpine(const TopoDS_Wire& spine, const gp_Pnt& target)
+// La trayectoria empezando donde está el perfil, porque MakePipeShell barre desde el principio del alambre sin mover el perfil.
+// Abierta: por el extremo más cercano a él (si no, se le da la vuelta), y ese extremo tiene que estar en el plano del perfil.
+// Cerrada: por el punto de la trayectoria más cercano al centro del perfil, partiendo ahí la arista si hace falta.
+int startSpine(TopoDS_Wire& spine, const gp_Pnt& target, const occ::handle<Geom_Plane>& plane)
 {
+  const double tol = 1e-3;
   std::vector<TopoDS_Edge> edges;
   for (BRepTools_WireExplorer x(spine); x.More(); x.Next()) edges.push_back(x.Current());
-  if (edges.size() < 1) return spine;
+  if (edges.empty()) return fail(UO_INVALID_ARGUMENT, "la trayectoria no tiene aristas");
   auto head = [](const TopoDS_Edge& e) { return BRep_Tool::Pnt(TopExp::FirstVertex(e, true)); };
   auto tail = [](const TopoDS_Edge& e) { return BRep_Tool::Pnt(TopExp::LastVertex(e, true)); };
-  std::vector<TopoDS_Edge> order;
+  auto rebuild = [&](const std::vector<TopoDS_Edge>& order) {
+    BRepBuilderAPI_MakeWire wire;
+    for (const TopoDS_Edge& e : order) wire.Add(e);
+    if (!wire.IsDone()) return false;
+    spine = wire.Wire();
+    return true;
+  };
+  auto onPlane = [&](const gp_Pnt& p) { return plane.IsNull() || plane->Pln().Distance(p) <= tol; };
+  auto rotate = [&](size_t from) {
+    if (from == 0) return static_cast<int>(UO_OK);
+    std::vector<TopoDS_Edge> order;
+    for (size_t i = 0; i < edges.size(); ++i) order.push_back(edges[(from + i) % edges.size()]);
+    return rebuild(order) ? static_cast<int>(UO_OK) : fail(UO_OPERATION_FAILED, "no se pudo reordenar la trayectoria");
+  };
   if (head(edges.front()).Distance(tail(edges.back())) > 1e-6)
   {
-    if (target.Distance(tail(edges.back())) >= target.Distance(head(edges.front()))) return spine;
-    for (auto it = edges.rbegin(); it != edges.rend(); ++it) order.push_back(TopoDS::Edge(it->Reversed()));
+    if (target.Distance(tail(edges.back())) < target.Distance(head(edges.front())))
+    {
+      std::vector<TopoDS_Edge> order;
+      for (auto it = edges.rbegin(); it != edges.rend(); ++it) order.push_back(TopoDS::Edge(it->Reversed()));
+      if (!rebuild(order)) return fail(UO_OPERATION_FAILED, "no se pudo dar la vuelta a la trayectoria");
+      edges = order;
+    }
+    if (!onPlane(head(edges.front()))) return fail(UO_INVALID_ARGUMENT, "el perfil tiene que estar en el principio de la trayectoria");
+    return UO_OK;
   }
-  else
+
+  BRepExtrema_DistShapeShape closest(BRepBuilderAPI_MakeVertex(target).Vertex(), spine);
+  if (!closest.IsDone() || closest.NbSolution() < 1) return fail(UO_OPERATION_FAILED, "no se pudo situar el perfil en la trayectoria");
+  gp_Pnt at = closest.PointOnShape2(1);
+  if (!onPlane(at)) return fail(UO_INVALID_ARGUMENT, "el perfil tiene que estar sobre la trayectoria cerrada");
+  size_t k = edges.size();
+  double t = 0;
+  if (closest.SupportTypeShape2(1) == BRepExtrema_IsOnEdge)
   {
-    size_t best = 0;
-    for (size_t k = 1; k < edges.size(); ++k)
-      if (target.Distance(head(edges[k])) < target.Distance(head(edges[best]))) best = k;
-    if (best == 0) return spine;
-    for (size_t k = 0; k < edges.size(); ++k) order.push_back(edges[(best + k) % edges.size()]);
+    const TopoDS_Shape& support = closest.SupportOnShape2(1);
+    for (k = 0; k < edges.size(); ++k)
+      if (edges[k].IsSame(support)) break;
+    closest.ParOnEdgeS2(1, t);
   }
-  BRepBuilderAPI_MakeWire wire;
-  for (const TopoDS_Edge& e : order) wire.Add(e);
-  return wire.IsDone() ? wire.Wire() : spine;
+  if (k == edges.size())
+  {
+    // En un vértice: se empieza por la arista que sale de él.
+    size_t best = 0;
+    for (size_t i = 1; i < edges.size(); ++i)
+      if (at.Distance(head(edges[i])) < at.Distance(head(edges[best]))) best = i;
+    return rotate(best);
+  }
+  const TopoDS_Edge e = edges[k];
+  if (at.Distance(head(e)) <= tol) return rotate(k);
+  if (at.Distance(tail(e)) <= tol) return rotate((k + 1) % edges.size());
+  double f, l;
+  occ::handle<Geom_Curve> curve = BRep_Tool::Curve(e, f, l);
+  if (curve.IsNull()) return fail(UO_OPERATION_FAILED, "una arista de la trayectoria no tiene curva");
+  TopoDS_Edge plain = TopoDS::Edge(e.Oriented(TopAbs_FORWARD));
+  TopoDS_Vertex vf = TopExp::FirstVertex(plain), vl = TopExp::LastVertex(plain);
+  TopoDS_Vertex v = BRepBuilderAPI_MakeVertex(curve->Value(t)).Vertex();
+  TopoDS_Edge a = BRepBuilderAPI_MakeEdge(curve, vf, v, f, t).Edge(), b = BRepBuilderAPI_MakeEdge(curve, v, vl, t, l).Edge();
+  bool forward = e.Orientation() != TopAbs_REVERSED;
+  // Hacia delante se recorre a y luego b; al revés, b y luego a, invertidas. Se empieza en v.
+  TopoDS_Edge first = forward ? b : TopoDS::Edge(a.Reversed()), last = forward ? a : TopoDS::Edge(b.Reversed());
+  std::vector<TopoDS_Edge> order{first};
+  for (size_t i = 1; i < edges.size(); ++i) order.push_back(edges[(k + i) % edges.size()]);
+  order.push_back(last);
+  return rebuild(order) ? static_cast<int>(UO_OK) : fail(UO_OPERATION_FAILED, "no se pudo partir la trayectoria cerrada en el perfil");
+}
+
+// Ley de escala de una guía en el borde: distancia de cada punto de la trayectoria al de la guía en la misma fracción del largo,
+// dividida por la del principio. Parámetro de la ley en [0, 1], como Law_Linear del final escalado.
+int guideLaw(const TopoDS_Wire& spine, const TopoDS_Wire& guide, occ::handle<Law_Function>& law)
+{
+  auto sample = [](const TopoDS_Wire& w, int n, std::vector<gp_Pnt>& p, std::vector<double>& s) {
+    BRepAdaptor_CompCurve c(w);
+    p.resize(n + 1);
+    s.assign(n + 1, 0);
+    for (int i = 0; i <= n; ++i)
+    {
+      p[i] = c.Value(c.FirstParameter() + (c.LastParameter() - c.FirstParameter()) * i / n);
+      if (i > 0) s[i] = s[i - 1] + p[i - 1].Distance(p[i]);
+    }
+  };
+  std::vector<gp_Pnt> sp, gq;
+  std::vector<double> ss, gs;
+  const int n = 64, m = 1024;
+  sample(spine, n, sp, ss);
+  sample(guide, m, gq, gs);
+  if (ss[n] < 1e-9 || gs[m] < 1e-9) return fail(UO_INVALID_ARGUMENT, "la trayectoria o la guía no tienen largo");
+  auto onGuide = [&](double fraction) {
+    double target = fraction * gs[m];
+    int j = static_cast<int>(std::lower_bound(gs.begin(), gs.end(), target) - gs.begin());
+    if (j <= 0) return gq[0];
+    if (j > m) return gq[m];
+    double t = (target - gs[j - 1]) / std::max(1e-12, gs[j] - gs[j - 1]);
+    return gp_Pnt(gq[j - 1].XYZ() * (1 - t) + gq[j].XYZ() * t);
+  };
+  NCollection_Array1<gp_Pnt2d> values(1, n + 1);
+  double d0 = sp[0].Distance(onGuide(0));
+  if (d0 < 1e-6) return fail(UO_INVALID_ARGUMENT, "la guía empieza sobre la trayectoria");
+  for (int i = 0; i <= n; ++i)
+  {
+    double d = sp[i].Distance(onGuide(ss[i] / ss[n]));
+    if (d < 1e-6) return fail(UO_INVALID_ARGUMENT, "la guía toca la trayectoria");
+    values(i + 1) = gp_Pnt2d(ss[i] / ss[n], d / d0);
+  }
+  occ::handle<Law_Interpol> interpol = new Law_Interpol();
+  interpol->Set(values, false);
+  law = interpol;
+  return UO_OK;
+}
+
+// Espina auxiliar de una torsión: un punto cerca de la trayectoria que gira `twist` radianes respecto a un marco sin giro
+// propio (doble reflexión de Wang), en proporción al largo recorrido y en el plano normal de cada punto.
+int twistSpine(const TopoDS_Wire& spine, double twist, TopoDS_Wire& aux)
+{
+  BRepAdaptor_CompCurve curve(spine);
+  double a = curve.FirstParameter(), b = curve.LastParameter();
+  int edges = 0;
+  for (TopExp_Explorer x(spine, TopAbs_EDGE); x.More(); x.Next()) ++edges;
+  int n = std::max(64, 32 * edges) + static_cast<int>(std::abs(twist) / (3.14159265358979323846 / 16));
+  std::vector<gp_Pnt> p(n + 1);
+  std::vector<gp_Vec> tan(n + 1);
+  for (int i = 0; i <= n; ++i)
+  {
+    curve.D1(a + (b - a) * i / n, p[i], tan[i]);
+    if (tan[i].Magnitude() < 1e-12) return fail(UO_OPERATION_FAILED, "la trayectoria tiene un tramo sin dirección");
+    tan[i].Normalize();
+  }
+  gp_Vec any = std::abs(tan[0].X()) < 0.9 ? gp_Vec(1, 0, 0) : gp_Vec(0, 1, 0);
+  gp_Vec r = (any - tan[0] * any.Dot(tan[0])).Normalized();
+  std::vector<double> s(n + 1, 0);
+  for (int i = 1; i <= n; ++i) s[i] = s[i - 1] + p[i - 1].Distance(p[i]);
+  double radius = std::min(1.0, s[n] / 10);
+  NCollection_Array1<gp_Pnt> points(1, n + 1);
+  for (int i = 0; i <= n; ++i)
+  {
+    if (i > 0)
+    {
+      gp_Vec v1(p[i - 1], p[i]);
+      double c1 = v1.Dot(v1);
+      if (c1 > 1e-24)
+      {
+        gp_Vec rl = r - v1 * (2 / c1 * v1.Dot(r)), tl = tan[i - 1] - v1 * (2 / c1 * v1.Dot(tan[i - 1]));
+        gp_Vec v2 = tan[i] - tl;
+        double c2 = v2.Dot(v2);
+        r = c2 > 1e-24 ? rl - v2 * (2 / c2 * v2.Dot(rl)) : rl;
+      }
+      r = (r - tan[i] * r.Dot(tan[i])).Normalized();
+    }
+    double angle = twist * s[i] / s[n];
+    gp_Vec q = r * std::cos(angle) + tan[i].Crossed(r) * std::sin(angle);
+    points(i + 1) = p[i].Translated(q * radius);
+  }
+  GeomAPI_PointsToBSpline fit(points, 3, 8, GeomAbs_C2, 1e-6);
+  if (!fit.IsDone()) return fail(UO_OPERATION_FAILED, "no se pudo calcular la torsión");
+  occ::handle<Geom_Curve> fitted = fit.Curve();
+  aux = BRepBuilderAPI_MakeWire(BRepBuilderAPI_MakeEdge(fitted).Edge()).Wire();
+  return UO_OK;
 }
 } // namespace
 
@@ -1462,31 +1611,70 @@ UO_API int uo_make_helix(double px, double py, double pz, double ax, double ay, 
   });
 }
 
-UO_API int uo_sweep(int64_t profile, int64_t path, int mode, double bx, double by, double bz, int transition, double end_scale, int64_t* result, int64_t* history)
+UO_API int uo_sweep(int64_t profile, int64_t path, int mode, double bx, double by, double bz, int transition, double end_scale, int64_t guide, int contact, double twist, int64_t* result, int64_t* history)
 {
   if (result) *result = 0;
   if (history) *history = 0;
   return guarded([&] {
-    if (!profile || !path || !result || mode < 0 || mode > 2 || transition < 0 || transition > 2 || !positive(end_scale)) return fail(UO_INVALID_ARGUMENT, "argumentos del barrido");
+    if (!profile || !path || !result || mode < 0 || mode > 2 || transition < 0 || transition > 2 || contact < 0 || contact > 1 || !positive(end_scale) || !coordinates({twist}))
+      return fail(UO_INVALID_ARGUMENT, "argumentos del barrido");
     if (mode == 1 && !direction(bx, by, bz)) return fail(UO_INVALID_ARGUMENT, "el barrido con binormal fija necesita una dirección");
+    if (guide && std::abs(twist) > 1e-12) return fail(UO_INVALID_ARGUMENT, "el barrido lleva torsión o curva guía, no las dos");
+    if (contact == 1 && (!guide || std::abs(end_scale - 1) > 1e-12)) return fail(UO_INVALID_ARGUMENT, "con la guía en el borde, la escala la da la guía");
     TopoDS_Wire section;
-    if (!sectionWire(*asShape(profile), section)) return fail(UO_INVALID_ARGUMENT, "el perfil del barrido tiene que ser una cara o un lazo");
+    const TopoDS_Shape& p = *asShape(profile);
+    if (!sectionWire(p, section)) return fail(UO_INVALID_ARGUMENT, "el perfil del barrido tiene que ser una cara o un lazo");
     const TopoDS_Shape& spineShape = *asShape(path);
     TopoDS_Wire spine;
     if (spineShape.ShapeType() == TopAbs_WIRE) spine = TopoDS::Wire(spineShape);
     else if (spineShape.ShapeType() == TopAbs_EDGE) spine = BRepBuilderAPI_MakeWire(TopoDS::Edge(spineShape)).Wire();
     else return fail(UO_INVALID_ARGUMENT, "la trayectoria tiene que ser un alambre");
     {
-      GProp_GProps props;
-      BRepGProp::LinearProperties(section, props);
-      spine = orientSpine(spine, props.CentreOfMass());
+      gp_Pnt target;
+      if (p.ShapeType() == TopAbs_FACE) target = centroid(p);
+      else
+      {
+        GProp_GProps props;
+        BRepGProp::LinearProperties(section, props);
+        target = props.CentreOfMass();
+      }
+      BRepLib_FindSurface find(section, 1e-6, true);
+      occ::handle<Geom_Plane> plane = find.Found() ? occ::down_cast<Geom_Plane>(find.Surface()) : occ::handle<Geom_Plane>();
+      int status = startSpine(spine, target, plane);
+      if (status != UO_OK) return status;
+    }
+    TopoDS_Wire aux;
+    if (guide)
+    {
+      const TopoDS_Shape& g = *asShape(guide);
+      if (g.ShapeType() == TopAbs_WIRE) aux = TopoDS::Wire(g);
+      else if (g.ShapeType() == TopAbs_EDGE) aux = BRepBuilderAPI_MakeWire(TopoDS::Edge(g)).Wire();
+      else return fail(UO_INVALID_ARGUMENT, "la curva guía tiene que ser un alambre");
+    }
+    else if (std::abs(twist) > 1e-12)
+    {
+      int status = twistSpine(spine, twist, aux);
+      if (status != UO_OK) return status;
     }
     BRepOffsetAPI_MakePipeShell pipe(spine);
-    if (mode == 0) pipe.SetMode(false);
+    // El punto de la guía es el que corta el plano normal de la trayectoria (la torsión propia ya va en él): por proporción de
+    // largo (CurvilinearEquivalence) OCCT aproxima la superficie y pierde un 1 % de volumen en un prisma torcido. En el borde la
+    // guía solo escala: orientar además por ella deforma el perfil.
+    if (!aux.IsNull() && contact == 0) pipe.SetMode(aux, false, BRepFill_NoContact);
+    else if (mode == 0) pipe.SetMode(false);
     else if (mode == 1) pipe.SetMode(gp_Dir(bx, by, bz));
     else pipe.SetMode(true);
     pipe.SetTransitionMode(transition == 1 ? BRepBuilderAPI_RoundCorner : transition == 2 ? BRepBuilderAPI_RightCorner : BRepBuilderAPI_Transformed);
-    if (std::abs(end_scale - 1) > 1e-12)
+    if (contact == 1)
+    {
+      // Guía en el borde: el perfil se escala (alrededor de la trayectoria) con la distancia a la guía. ContactOnBorder de OCCT
+      // supone un perfil que va de la trayectoria a la guía y deforma uno centrado; esta ley es la de SolidWorks.
+      occ::handle<Law_Function> law;
+      int status = guideLaw(spine, aux, law);
+      if (status != UO_OK) return status;
+      pipe.SetLaw(section, law, false, false);
+    }
+    else if (std::abs(end_scale - 1) > 1e-12)
     {
       occ::handle<Law_Linear> law = new Law_Linear();
       law->Set(0, 1, 1, end_scale);
@@ -1501,20 +1689,12 @@ UO_API int uo_sweep(int64_t profile, int64_t path, int mode, double bx, double b
     if (history)
     {
       h = record(pipe, {&section});
-      // Tapas: las caras que no salen de un tramo del perfil, por cercanía al principio o al final de la trayectoria.
-      NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> sides;
-      for (TopExp_Explorer e(section, TopAbs_EDGE); e.More(); e.Next())
-        if (h->generated.IsBound(e.Current()))
-          for (ShapeList::Iterator it(h->generated(e.Current())); it.More(); it.Next()) sides.Add(it.Value());
-      TopoDS_Vertex v1, v2;
-      TopExp::Vertices(spine, v1, v2);
-      gp_Pnt first = BRep_Tool::Pnt(v1), last = BRep_Tool::Pnt(v2);
-      for (TopExp_Explorer e(shape, TopAbs_FACE); e.More(); e.Next())
-      {
-        if (sides.Contains(e.Current())) continue;
-        gp_Pnt c = centroid(e.Current());
-        (c.Distance(first) <= c.Distance(last) ? h->first : h->last).Append(e.Current());
-      }
+      // Tapas: las caras con las que MakeSolid cierra el principio y el final (en una trayectoria cerrada no hay). Antes se
+      // decidía por cercanía y una esquina redonda podía pasar por tapa.
+      ShapeMap faces = mapOf(shape, TopAbs_FACE);
+      TopoDS_Shape first = pipe.FirstShape(), last = pipe.LastShape();
+      if (!first.IsNull() && first.ShapeType() == TopAbs_FACE && faces.Contains(first)) h->first.Append(first);
+      if (!last.IsNull() && last.ShapeType() == TopAbs_FACE && faces.Contains(last)) h->last.Append(last);
     }
     return emitWithHistory(shape, result, h, history);
   });

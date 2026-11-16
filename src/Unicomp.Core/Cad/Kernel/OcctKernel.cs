@@ -6,7 +6,7 @@ namespace Unicomp.Core.Cad.Kernel;
 public sealed class OcctKernel : ISolidKernel
 {
     /// <summary>La versión de native\unicomp_occt\unicomp_occt.h con la que casa este código.</summary>
-    internal const int ExpectedApiVersion = 3;
+    internal const int ExpectedApiVersion = 4;
 
     private OcctKernel(string version) => Version = version;
 
@@ -255,8 +255,10 @@ public sealed class OcctKernel : ISolidKernel
     public Solid Helix(Point3d axisPoint, Point3d axisDirection, Point3d start, double pitch, double height, double taperRadians, bool leftHanded) =>
         Result(OcctNative.MakeHelix(axisPoint.X, axisPoint.Y, axisPoint.Z, axisDirection.X, axisDirection.Y, axisDirection.Z, start.X, start.Y, start.Z, pitch, height, taperRadians, leftHanded ? 1 : 0, out Solid s), s, "No se pudo hacer la hélice");
 
-    public (Solid Shape, KernelHistory History) Sweep(Solid profile, Solid path, SweepOrientation orientation, Point3d binormal, SweepTransition transition, double endScale) =>
-        Tracked(OcctNative.Sweep(profile, path, (int)orientation, binormal.X, binormal.Y, binormal.Z, (int)transition, endScale, out Solid s, out KernelHistory h), s, h, "No se pudo hacer el barrido");
+    public (Solid Shape, KernelHistory History) Sweep(Solid profile, Solid path, SweepOrientation orientation, Point3d binormal, SweepTransition transition, double endScale,
+        Solid? guide = null, SweepGuideContact contact = SweepGuideContact.Orient, double twistRadians = 0) =>
+        WithHandles(guide is null ? [] : [guide], handles =>
+            Tracked(OcctNative.Sweep(profile, path, (int)orientation, binormal.X, binormal.Y, binormal.Z, (int)transition, endScale, handles.Length > 0 ? handles[0] : 0, (int)contact, twistRadians, out Solid s, out KernelHistory h), s, h, "No se pudo hacer el barrido"));
 
     public (Solid Shape, KernelHistory History) Loft(IReadOnlyList<Solid> sections, bool ruled) =>
         WithHandles(sections, handles => Tracked(OcctNative.Loft(handles, handles.Length, ruled ? 1 : 0, out Solid s, out KernelHistory h), s, h, "No se pudo hacer el recubrimiento"));
