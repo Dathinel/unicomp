@@ -52,3 +52,7 @@ F1 (Ayuda › Atajos) abre la lista completa con búsqueda y reasignación; Ayud
 ## Ayuda y novedades
 
 Ayuda › **Recorrido inicial** repite el tour de seis pasos y **Volver a mostrar las pistas** reactiva las pistas contextuales. **Informar de un fallo** abre la carpeta de informes (`%LOCALAPPDATA%\Unicomp\fallos`). Mientras no haya repositorio público, **Buscar actualizaciones** responde «No se pudo comprobar».
+
+## Más guías
+
+- [La pestaña Mecánica](mecanica.md): piezas, materiales, esfuerzos, lista de materiales, cambio en cadena y fabricación.
