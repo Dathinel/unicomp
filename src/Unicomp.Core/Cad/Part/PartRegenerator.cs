@@ -13,11 +13,14 @@ namespace Unicomp.Core.Cad;
 /// </summary>
 public sealed record PartContext(IReadOnlyList<CadVariable> Globals, double? Thickness = null, double Kerf = 0.15, string? Configuration = null)
 {
+    /// <summary>El material de la instancia: la chapa saca de él su K y su radio mínimo (build\chapa.json).</summary>
+    public string? MaterialId { get; init; }
+
     public static PartContext For(MechanicsModel model, MechPart? instance = null)
     {
         ArgumentNullException.ThrowIfNull(model);
         double? t = instance is { NominalThickness: > 0 } p ? p.NominalThickness : null;
-        return new PartContext([.. model.Variables], t, model.Kerf, instance?.Configuration);
+        return new PartContext([.. model.Variables], t, model.Kerf, instance?.Configuration) { MaterialId = instance?.MaterialId };
     }
 }
 
@@ -60,8 +63,11 @@ public sealed partial class PartRegenerator
         : "«kerf» es el del montaje (Mecánica › Kerf): use otro nombre.";
 
     /// <summary>La semilla de la huella de una pieza: versión de la lógica, kernel, API del DLL, Unicomp.Core y la pieza.</summary>
-    private static string Seed(PartDefinition part, string kernelVersion) =>
-        Sha($"unicomp-part|regen {RegenVersion}|{kernelVersion}|api {OcctKernel.ExpectedApiVersion}|core {CoreVersion}|{part.Id}");
+    private static string Seed(PartDefinition part, string kernelVersion, PartContext context) =>
+        Sha($"unicomp-part|regen {RegenVersion}|{kernelVersion}|api {OcctKernel.ExpectedApiVersion}|core {CoreVersion}|{part.Id}"
+            // La chapa toma K y el radio mínimo del material: otro material con la misma T es otra forma (solo en las piezas de lámina).
+            // T y el kerf entran aunque ninguna operación los escriba («thickness» vale T por defecto; el corte de la bisagra, el kerf).
+            + (part.Features.Any(f => FeatureKinds.IsSheet(f.Kind)) ? string.Create(CultureInfo.InvariantCulture, $"|mat {context.MaterialId}|T {context.Thickness:R}|kerf {context.Kerf:R}") : ""));
 
     /// <summary>Las variables de la pieza evaluadas en el contexto (con las cotas de sus bocetos como <c>D1@Boceto2</c>).</summary>
     public static VariableValues Variables(PartDefinition part, PartContext context)
@@ -126,8 +132,11 @@ public sealed partial class PartRegenerator
         var values = Variables(part, context);
         var config = context.Configuration is { } c ? part.Configurations.Find(x => x.Name == c) : null;
         var results = new List<FeatureResult>();
-        string hash = Seed(part, _kernel.Version);
+        string hash = Seed(part, _kernel.Version, context);
         NamedShape? body = null;
+        SheetState? sheet = null;
+        IReadOnlyList<SheetFlat>? flattened = null;
+        bool sheetPart = part.Features.Any(f => FeatureKinds.IsSheet(f.Kind));
         int rebuilt = 0;
         bool blocked = false;
         int active = part.Rollback is { } r ? Math.Clamp(r, 0, part.Features.Count) : part.Features.Count;
@@ -138,7 +147,8 @@ public sealed partial class PartRegenerator
         // salvo que usen una de referencia de antes: el archivo no guarda planos, ejes, puntos ni bocetos resueltos.
         int restored = -1;
         var hashes = Hashes(part, context, _kernel.Version);
-        if (hashes.BodyFeature is { } bodyFeature && (!_cache.TryGet(hashes.Body, out var hit) || hit.FromFile)
+        // Una pieza de lámina o chapa no se restaura: el archivo no guarda sus láminas, que hacen falta para el desarrollo.
+        if (!sheetPart && hashes.BodyFeature is { } bodyFeature && (!_cache.TryGet(hashes.Body, out var hit) || hit.FromFile)
             && !TrailingNeedsReferences(part, bodyFeature, config)
             && _cache.Restore(_kernel, bodyFeature, hashes.Body))
             restored = part.IndexOf(bodyFeature);
@@ -183,7 +193,7 @@ public sealed partial class PartRegenerator
             }
             if (!cached)
             {
-                result = Build(part, feature, key, body, results, values, cancel);
+                result = Build(part, feature, key, body, results, values, sheet, context, cancel);
                 rebuilt++;
                 _cache.Put(key, result);
             }
@@ -195,9 +205,23 @@ public sealed partial class PartRegenerator
             {
                 body = result.Body;
                 if (!FeatureKinds.IsReference(feature.Kind)) bodyHash = key;
+                if (feature.Kind == FeatureKinds.Flatten) (sheet, flattened) = (null, result.Flats);
+                else if (result.Sheet is { } s) (sheet, flattened) = (s, null);
             }
         }
-        return new PartResult { Features = results, Body = body, Rebuilt = rebuilt, Elapsed = clock.Elapsed, FinalHash = finalHash, BodyHash = bodyHash };
+        var flats = flattened ?? [];
+        if (flattened is null && sheet is not null && body is not null)
+        {
+            try
+            {
+                flats = SheetFlats.Build(_kernel, body.Shape, sheet);
+            }
+            catch (KernelException e)
+            {
+                flats = [new SheetFlat(part.Name, new Fabrication.Drawing2D(), [], 0) { Issues = [$"No se pudo sacar el desarrollo: {e.Message}"] }];
+            }
+        }
+        return new PartResult { Features = results, Body = body, Rebuilt = rebuilt, Elapsed = clock.Elapsed, FinalHash = finalHash, BodyHash = bodyHash, Flats = flats };
     }
 
     /// <summary>
@@ -215,7 +239,7 @@ public sealed partial class PartRegenerator
         ArgumentNullException.ThrowIfNull(context);
         var values = Variables(part, context);
         var config = context.Configuration is { } c ? part.Configurations.Find(x => x.Name == c) : null;
-        string hash = Seed(part, kernelVersion), body = hash;
+        string hash = Seed(part, kernelVersion, context), body = hash;
         string? bodyFeature = null;
         foreach (var f in part.Active)
         {
@@ -235,9 +259,9 @@ public sealed partial class PartRegenerator
         return part.Active.Skip(at + 1).Where(f => !f.Suppressed && config?.Suppressed.Contains(f.Id) != true).Any(f => f.Dependencies().Any(before.Contains));
     }
 
-    private FeatureResult Build(PartDefinition part, Feature feature, string key, NamedShape? body, List<FeatureResult> done, VariableValues values, CancellationToken cancel)
+    private FeatureResult Build(PartDefinition part, Feature feature, string key, NamedShape? body, List<FeatureResult> done, VariableValues values, SheetState? sheet, PartContext context, CancellationToken cancel)
     {
-        var ctx = new BuildContext(this, part, feature, key, body, done, values, cancel);
+        var ctx = new BuildContext(this, part, feature, key, body, done, values, cancel) { Sheet = sheet, Context = context };
         try
         {
             if (!FeatureKinds.Known.Contains(feature.Kind))
@@ -263,6 +287,12 @@ public sealed partial class PartRegenerator
                 FeatureKinds.Combine => BuildCombine(ctx),
                 FeatureKinds.Split => BuildSplit(ctx),
                 FeatureKinds.MoveBody => BuildMoveBody(ctx),
+                FeatureKinds.Box => BuildBox(ctx),
+                FeatureKinds.LivingHinge => BuildLivingHinge(ctx),
+                FeatureKinds.BaseFlange => BuildBaseFlange(ctx),
+                FeatureKinds.EdgeFlange or FeatureKinds.Hem => BuildEdgeFlange(ctx),
+                FeatureKinds.SketchBend => BuildSketchBend(ctx),
+                FeatureKinds.Flatten => BuildFlatten(ctx),
                 _ => throw new FeatureException("Operación sin implementar."),
             };
         }

@@ -22,6 +22,8 @@ public sealed class ProjectedView
     public ViewAxes? Axes { get; init; }
     /// <summary>Sección (perfiles): lleva rayado y no se acota como vista.</summary>
     public bool Section { get; init; }
+    /// <summary>El rótulo de la vista si no es el de su dirección («Desarrollo»).</summary>
+    public string? Title { get; init; }
 }
 
 /// <summary>Lo que hace falta para dibujar una pieza: el montaje, las bibliotecas y, para las modeladas, su resultado y el kernel.</summary>
@@ -110,6 +112,14 @@ public static class PartViews
             $"{json}|{geometry}|{ctx.Model.Kerf:R}|{sheet.Front}|{sheet.TopView}|{sheet.SideView}|{sheet.Isometric}");
     }
 
+    private static ProjectedView FlatView(Cad.SheetFlat flat)
+    {
+        var d = new Drawing2D();
+        d.Polylines.AddRange(flat.Drawing.Polylines.Where(p => p.Layer is Layer.Cut or Layer.Fold).Select(p => p with { Layer = p.Layer == Layer.Cut ? Layer.Visible : Layer.Center }));
+        d.Circles.AddRange(flat.Drawing.Circles.Where(x => x.Layer == Layer.Cut).Select(x => x with { Layer = Layer.Visible }));
+        return new ProjectedView { Name = "iso", Lines = d, Title = "Desarrollo" };
+    }
+
     private static Dictionary<string, ProjectedView> Project(DrawingContext ctx, MechPart part, DrawingSheet sheet, CancellationToken cancel)
     {
         var axes = ViewAxes.Standard(sheet.Front);
@@ -133,6 +143,8 @@ public static class PartViews
                 cancel.ThrowIfCancellationRequested();
                 views[v] = new ProjectedView { Name = v, Lines = FromHlr(kernel.HiddenLines(solid, axes[v].Direction, axes[v].Right), v != "iso"), Axes = axes[v] };
             }
+            // Una pieza de chapa doblada lleva su desarrollo en el sitio de la isométrica (diseno-cad.md §5.2), con los dobleces a trazo y punto.
+            if (ctx.Modeled?.Invoke(part) is { Flats: [var flat] } && flat.Bends.Count > 0) views["iso"] = FlatView(flat);
             return views;
         }
 

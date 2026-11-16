@@ -26,12 +26,22 @@ public static class FeatureKinds
     public const string Combine = "combine";
     public const string Split = "split";
     public const string MoveBody = "moveBody";
+    public const string Box = "box";
+    public const string LivingHinge = "livingHinge";
+    public const string BaseFlange = "baseFlange";
+    public const string EdgeFlange = "edgeFlange";
+    public const string Hem = "hem";
+    public const string SketchBend = "sketchBend";
+    public const string Flatten = "flatten";
 
     public static readonly IReadOnlySet<string> Known = new HashSet<string>(StringComparer.Ordinal)
     {
         Sketch, Plane, Axis, Point, Extrude, Revolve, Fillet, Chamfer, Shell, Hole, Draft, LinearPattern, CircularPattern, Mirror, Rib,
-        Sweep, Loft, Thread, Combine, Split, MoveBody,
+        Sweep, Loft, Thread, Combine, Split, MoveBody, Box, LivingHinge, BaseFlange, EdgeFlange, Hem, SketchBend, Flatten,
     };
+
+    /// <summary>Las de lámina y chapa (diseno-cad.md §5): llevan el estado de las láminas y dejan un desarrollo para el láser.</summary>
+    public static bool IsSheet(string kind) => kind is Box or LivingHinge or BaseFlange or EdgeFlange or Hem or SketchBend or Flatten;
 
     /// <summary>Las que dejan una herramienta que un patrón puede repetir.</summary>
     public static bool HasTool(string kind) => kind is Extrude or Revolve or Hole or Rib or Sweep or Loft;
@@ -63,6 +73,13 @@ public static class FeatureKinds
         Combine => "Combinar",
         Split => "Partir",
         MoveBody => "Mover cuerpo",
+        Box => "Caja de láminas",
+        LivingHinge => "Bisagra viva",
+        BaseFlange => "Brida base",
+        EdgeFlange => "Brida de arista",
+        Hem => "Dobladillo",
+        SketchBend => "Doblez sobre línea",
+        Flatten => "Desplegar",
         _ => "Operación desconocida",
     };
 }

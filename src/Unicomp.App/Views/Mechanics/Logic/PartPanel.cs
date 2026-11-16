@@ -91,6 +91,12 @@ internal static class PartPanel
         FeatureKinds.Combine => f.Param("op") switch { "cut" => " · restar", "intersect" => " · intersecar", _ => " · sumar" },
         FeatureKinds.Split => f.Param("keep") switch { "below" => " · conservar abajo", "above" => " · conservar arriba", _ => " · dos cuerpos" },
         FeatureKinds.MoveBody => f.Param("copy") == "true" ? " · copia" : "",
+        FeatureKinds.Box => $" · {f.Param("length") ?? "100"} × {f.Param("width") ?? "60"} × {f.Param("height") ?? "40"}{(f.Param("top") == "gable" ? ", tejado" : "")}",
+        FeatureKinds.LivingHinge => $" · cortes de {f.Param("cutLength") ?? "20"} cada {f.Param("pitch") ?? "2"}",
+        FeatureKinds.BaseFlange => $" · R {f.Param("radius") ?? "de la tabla"}",
+        FeatureKinds.EdgeFlange => $" · {f.Param("length") ?? "20"} a {f.Param("angle") ?? "90"}°{(f.RefList("edges").Count > 1 ? $", {f.RefList("edges").Count.ToString(Es)} aristas" : "")}",
+        FeatureKinds.Hem => $" · {(f.Param("type") == "open" ? "abierto" : "cerrado")} de {f.Param("length") ?? "6"}",
+        FeatureKinds.SketchBend => $" · {f.Param("angle") ?? "90"}°",
         _ => "",
     };
 
@@ -153,6 +159,9 @@ internal static class PartPanel
         var axes = new List<(string, string)> { ("origin/x", "Eje X"), ("origin/y", "Eje Y"), ("origin/z", "Eje Z") };
         axes.AddRange(before.Where(x => x.Kind == FeatureKinds.Axis).Select(x => ($"{x.Id}/axis", x.Name)));
         var faceList = body is not null && faces is not null ? faces(body).ToList() : [];
+        // Las láminas de una caja o de la chapa como planos de boceto: su cara de arriba con los ejes de la lámina.
+        IReadOnlyList<(string, string)> panelChoices = body is null ? [] : [.. body.Names.Where(n => n.Role == "sheet-top" && n.Entity is not null).DistinctBy(n => n.Entity)
+            .Select(n => (Key(new TopoRef { Feature = n.Feature, Role = "sheet-panel", Entity = n.Entity }), $"Lámina {n.Entity} (sus ejes)"))];
         IReadOnlyList<(string, string)> faceChoices = [.. faceList.Select(x => (Key(x.Ref), x.Text))];
         IReadOnlyList<(string, string)> bodyChoices = [.. (bodies ?? []).Select(x => (Key(x.Ref), x.Text))];
 
@@ -173,8 +182,88 @@ internal static class PartPanel
         switch (f.Kind)
         {
             case FeatureKinds.Sketch:
-                Ref("plane", "Plano o cara", [.. planes, .. faceChoices]);
+                Ref("plane", "Plano o cara", [.. planes, .. panelChoices, .. faceChoices]);
                 Choice("flip", "Darle la vuelta", YesNo, "false");
+                break;
+            case FeatureKinds.Box:
+                Expr("length", "Largo L, en X (mm)", "100");
+                Expr("width", "Ancho W, en Y (mm)", "60");
+                Expr("height", "Alto H (mm)", "40");
+                Choice("measure", "Medidas", Options("outer", "exteriores", "inner", "interiores"), "outer");
+                Expr("thickness", "Espesor (vacío: T del material)", "", "T");
+                Expr("fingers", "Dedos en las esquinas (impar; vacío: por ancho)", "");
+                Expr("fingerWidth", "Ancho objetivo del dedo (vacío: 2,5 T)", "", "2.5*T");
+                Expr("clearance", "Holgura de encaje de las ranuras (0 a 0,2 mm)", "0");
+                Choice("bottom", "Fondo", Options("fingers", "con dedos", "plate", "base con lengüetas pasantes", "none", "sin fondo"), "fingers");
+                if (f.Param("bottom") == "plate")
+                {
+                    Expr("plateLeft", "Base: margen izquierdo (mm)", "10");
+                    Expr("plateRight", "Base: margen derecho (mm)", "10");
+                    Expr("plateFront", "Base: margen delantero (mm)", "10");
+                    Expr("plateBack", "Base: margen trasero (mm)", "10");
+                    Expr("tabsLong", "Lengüetas en los lados largos", "3");
+                    Expr("tabsShort", "Lengüetas en los lados cortos", "2");
+                    Expr("tabWidth", "Ancho de la lengüeta (mm)", "20");
+                }
+                Choice("top", "Tapa", Options("open", "abierta", "fingers", "con dedos", "gable", "tejado a dos aguas"), "open");
+                if (f.Param("top") == "gable")
+                {
+                    Expr("slope", "Pendiente del tejado (°)", "30");
+                    Expr("eaveSide", "Alero sobre los lados largos (mm)", "20");
+                    Expr("eaveGable", "Alero sobre los frontones (mm)", "15");
+                    Expr("roofTab", "Pestaña de los techos (mm)", "15");
+                }
+                Expr("names", "Nombres (front=…;back=…;left=…;right=…;bottom=…)", "");
+                Choice("labels", "Grabar el nombre en cada lámina", YesNo, "false");
+                break;
+            case FeatureKinds.LivingHinge:
+                Choice("sketch", "Boceto con el rectángulo (en una lámina)", sketches, "");
+                Choice("direction", "Cortes a lo", Options("long", "largo", "short", "ancho"), "long");
+                Expr("cutLength", "Largo del corte (mm)", "20");
+                Expr("gap", "Puente entre cortes (mm)", "3");
+                Expr("pitch", "Paso entre filas (mm)", "2");
+                Expr("slotWidth", "Ancho del corte (vacío: el kerf)", "");
+                Expr("strain", "Deformación admisible de la lama (para el radio)", "0.015");
+                break;
+            case FeatureKinds.BaseFlange:
+                Choice("sketch", "Boceto (contorno cerrado)", sketches, "");
+                Expr("thickness", "Espesor (vacío: T del material)", "", "T");
+                Expr("radius", "Radio interior de los dobleces (vacío: el mínimo del material)", "");
+                Expr("kFactor", "Factor K (vacío: el de la tabla)", "");
+                Choice("reverse", "Al revés", YesNo, "false");
+                Expr("name", "Nombre del desarrollo", "");
+                break;
+            case FeatureKinds.EdgeFlange:
+            case FeatureKinds.Hem:
+                Ref("edges", "Aristas de la chapa (elíjalas en el 3D)", NoChoices);
+                if (f.Kind == FeatureKinds.Hem)
+                {
+                    Choice("type", "Tipo", Options("closed", "cerrado", "open", "abierto"), "closed");
+                    Expr("gap", "Hueco (mm)", "");
+                    Expr("length", "Largo total (mm)", "6");
+                }
+                else
+                {
+                    Expr("length", "Largo (mm)", "20");
+                    Choice("lengthRef", "Medido", Options("outer", "por fuera (arista viva)", "inner", "por dentro", "tangent", "desde el doblez"), "outer");
+                    Expr("angle", "Ángulo (°)", "90");
+                    Expr("radius", "Radio interior (vacío: el de la chapa)", "");
+                    Expr("kFactor", "Factor K (vacío: el de la chapa)", "");
+                }
+                Choice("flip", "Doblar al otro lado", YesNo, "false");
+                Expr("offset1", "Retranqueo al principio (mm)", "0");
+                Expr("offset2", "Retranqueo al final (mm)", "0");
+                Choice("relief", "Alivio", Options("rect", "rectangular", "none", "ninguno"), "rect");
+                Expr("reliefWidth", "Ancho del alivio (vacío: T)", "");
+                Expr("reliefDepth", "Fondo del alivio (vacío: R + T)", "");
+                break;
+            case FeatureKinds.SketchBend:
+                Choice("sketch", "Boceto con la línea (en la chapa)", sketches, "");
+                Expr("angle", "Ángulo (°)", "90");
+                Expr("radius", "Radio interior (vacío: el de la chapa)", "");
+                Expr("kFactor", "Factor K (vacío: el de la chapa)", "");
+                Choice("fixed", "Se queda quieto el lado", Options("larger", "mayor", "smaller", "menor"), "larger");
+                Choice("flip", "Doblar hacia abajo", YesNo, "false");
                 break;
             case FeatureKinds.Extrude:
                 Choice("sketch", "Boceto", sketches, "");
@@ -498,7 +587,12 @@ internal static class PartPanel
         ArgumentNullException.ThrowIfNull(faces);
         foreach (var (r, _) in faces) if (Key(r) == key) return r;
         var parts = key.Split('/');
-        return parts.Length == 2 ? new TopoRef { Feature = parts[0], Role = parts[1] } : null;
+        return parts.Length switch
+        {
+            2 => new TopoRef { Feature = parts[0], Role = parts[1] },
+            3 when parts[1] == "sheet-panel" => new TopoRef { Feature = parts[0], Role = parts[1], Entity = parts[2] },
+            _ => null,
+        };
     }
 
     /// <summary>Las caras planas y cilíndricas del cuerpo con su nombre legible, para elegirlas en el inspector.</summary>
@@ -531,6 +625,12 @@ internal static class PartPanel
             "copy" => "copia " + n.Instance.ToString(CultureInfo.InvariantCulture),
             "split" => (n.Entity == "below" ? "corte (abajo)" : "corte (arriba)") + (n.Instance > 0 ? $" del cuerpo {(n.Instance + 1).ToString(CultureInfo.InvariantCulture)}" : ""),
             "thread" => "rosca " + n.Entity,
+            "sheet-top" => "lámina " + n.Entity + " (arriba)",
+            "sheet-bottom" => "lámina " + n.Entity + " (abajo)",
+            "sheet-edge" => "canto " + n.Entity,
+            "sheet-bend" => "doblez " + n.Entity,
+            "hinge" => "bisagra viva",
+            "flat" => "desarrollo",
             _ => n.Role,
         };
         return $"{feature} · {role}";

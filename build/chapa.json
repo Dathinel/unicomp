@@ -1,0 +1,122 @@
+{
+  "_": "Chapa doblada (diseno-cad.md §5.2): factor K y radio interior mínimo por material y espesor. BA = θ·(R + K·T).",
+  "version": 1,
+  "defaultK": 0.44,
+  "materials": [
+    {
+      "materialId": "aluminio-5052-h32",
+      "kFactor": [
+        { "maxROverT": 1.0, "k": 0.41 },
+        { "maxROverT": 3.0, "k": 0.44 },
+        { "maxROverT": 1000.0, "k": 0.5 }
+      ],
+      "minRadius": [
+        { "maxThickness": 1.0, "radius": 1.0 },
+        { "maxThickness": 2.0, "radius": 2.0 },
+        { "maxThickness": 3.0, "radius": 3.5 }
+      ],
+      "confidence": "dato",
+      "source": "EN 485-2:2016; Machinery's Handbook 31st ed.; SendCutSend Sheet Metal Bending Guidelines (https://sendcutsend.com/guidelines/aluminum-5052-h32/)",
+      "note": "Al-Mg2.5 semi-duro H32: K de Machinery's Handbook (0,41 con R ≤ T; 0,44 hasta 3T; 0,50 doblez amplio). Radios mínimos de EN 485-2 tabla 10 y SendCutSend (1T hasta 2 mm; 1,2T a 3 mm)."
+    },
+    {
+      "materialId": "al-6061-t6",
+      "kFactor": [
+        { "maxROverT": 2.0, "k": 0.44 },
+        { "maxROverT": 4.0, "k": 0.47 },
+        { "maxROverT": 1000.0, "k": 0.5 }
+      ],
+      "minRadius": [
+        { "maxThickness": 1.0, "radius": 1.5 },
+        { "maxThickness": 2.0, "radius": 4.0 },
+        { "maxThickness": 3.0, "radius": 7.5 }
+      ],
+      "confidence": "dato",
+      "source": "EN 485-2:2016; Aluminum Association; SendCutSend Guidelines (https://sendcutsend.com/guidelines/aluminum-6061-t6/); diseno-cad.md §5.2",
+      "note": "Aleación tratada térmicamente con baja ductilidad (A ≈ 8-10 %): se agrieta con radios vivos. Radios mínimos de 1,5T a 2,5T según EN 485-2 y diseno-cad.md §5.2. K = 0,44 por defecto para R/T ≤ 2 y 0,47 hasta 4."
+    },
+    {
+      "materialId": "aluminio-1050-h14",
+      "kFactor": [
+        { "maxROverT": 1.0, "k": 0.39 },
+        { "maxROverT": 3.0, "k": 0.44 },
+        { "maxROverT": 1000.0, "k": 0.5 }
+      ],
+      "minRadius": [
+        { "maxThickness": 1.0, "radius": 0.5 },
+        { "maxThickness": 2.0, "radius": 1.0 },
+        { "maxThickness": 3.0, "radius": 2.0 }
+      ],
+      "confidence": "dato",
+      "source": "EN 485-2:2016; Machinery's Handbook 31st ed.; Aleris Aluminum Rolled Products Guide",
+      "note": "Aluminio comercial puro (99,5 %) muy deformable. K = 0,39 para R ≤ T por flujo plástico suave y 0,44 hasta 3T. Radios de EN 485-2 tabla 8 (0,5T para T ≤ 1 mm y 1T para T ≤ 3 mm)."
+    },
+    {
+      "materialId": "acero-dc01",
+      "kFactor": [
+        { "maxROverT": 0.5, "k": 0.35 },
+        { "maxROverT": 1.5, "k": 0.42 },
+        { "maxROverT": 3.0, "k": 0.45 },
+        { "maxROverT": 1000.0, "k": 0.5 }
+      ],
+      "minRadius": [
+        { "maxThickness": 1.0, "radius": 0.5 },
+        { "maxThickness": 2.0, "radius": 1.5 },
+        { "maxThickness": 3.0, "radius": 2.5 }
+      ],
+      "confidence": "dato",
+      "source": "DIN 6935:2011-10; EN 10130:2006; SendCutSend Cold Rolled Steel Guide",
+      "note": "Acero bajo carbono laminado en frío para conformado. K sale de tabla DIN 6935 (0,35 en radio vivo, 0,42 con R ≈ T y 0,45 hasta 3T). Radios mínimos de DIN 6935 Beiblatt 2 para Rm < 400 MPa (0,5 mm hasta 1 mm; 1,5 mm a 2 mm)."
+    },
+    {
+      "materialId": "inox-304",
+      "kFactor": [
+        { "maxROverT": 1.0, "k": 0.44 },
+        { "maxROverT": 3.0, "k": 0.47 },
+        { "maxROverT": 1000.0, "k": 0.5 }
+      ],
+      "minRadius": [
+        { "maxThickness": 1.0, "radius": 1.0 },
+        { "maxThickness": 2.0, "radius": 2.5 },
+        { "maxThickness": 3.0, "radius": 4.5 }
+      ],
+      "confidence": "dato",
+      "source": "Outokumpu Forming Handbook; SendCutSend Stainless Steel 304 Guide; DIN 6935:2011-10; Machinery's Handbook 31st ed.",
+      "note": "Inoxidable austenítico (1.4301) con gran acritud al deformar: K = 0,44 para R ≤ T y 0,47 hasta 3T. Radios de Outokumpu y SendCutSend (1T hasta 1 mm; 1,25–1,5T para 2–3 mm para evitar piel de naranja o fisuras)."
+    },
+    {
+      "materialId": "laton-cuzn37",
+      "kFactor": [
+        { "maxROverT": 1.0, "k": 0.41 },
+        { "maxROverT": 3.0, "k": 0.45 },
+        { "maxROverT": 1000.0, "k": 0.5 }
+      ],
+      "minRadius": [
+        { "maxThickness": 1.0, "radius": 1.0 },
+        { "maxThickness": 2.0, "radius": 2.0 },
+        { "maxThickness": 3.0, "radius": 3.5 }
+      ],
+      "confidence": "dato",
+      "source": "Copper Development Association (CDA) Publication 117; KME CW508L Datasheet; EN 1652:1997; Machinery's Handbook 31st ed.",
+      "note": "Latón 63/37 semi-duro (R350 / H02): K = 0,41 con R ≤ T y 0,45 hasta 3T según Machinery's Handbook. Radios mínimos de CDA 117 (1T hasta 2 mm; 1,2T a 3 mm)."
+    },
+    {
+      "materialId": "pmma",
+      "kFactor": [
+        { "maxROverT": 1.0, "k": 0.44 },
+        { "maxROverT": 3.0, "k": 0.48 },
+        { "maxROverT": 1000.0, "k": 0.5 }
+      ],
+      "minRadius": [
+        { "maxThickness": 1.0, "radius": 1.0 },
+        { "maxThickness": 2.0, "radius": 2.0 },
+        { "maxThickness": 3.0, "radius": 3.0 },
+        { "maxThickness": 4.0, "radius": 4.0 },
+        { "maxThickness": 6.0, "radius": 6.0 }
+      ],
+      "confidence": "aprox",
+      "source": "Röhm GmbH PLEXIGLAS® Forming Technical Manual; diseno-cad.md §5.2",
+      "note": "Doblado en caliente por hilo radiante (150–160 °C). Manual de Plexiglas y diseno-cad.md §5.2 fijan R ≥ T para no adelgazar la cara externa ni crear tensiones residuales. K = 0,44 por defecto. Confianza aprox: el radio final depende del ancho de banda calefactada y del enfriamiento."
+    }
+  ]
+}

@@ -122,7 +122,7 @@ Sin tecla de fábrica: Seleccionar en el boceto, Paralelo, Perpendicular, Igual,
 | Mover la barra de retroceso | Ctrl+B |
 | Ir al primer error | F4 |
 
-Sin tecla de fábrica: Pieza nueva, Revolución, Vaciado, Ángulo de salida, Nervio, Barrido, Barrido helicoidal, Recubrimiento, Rosca, Combinar cuerpos, Partir cuerpo, Mover o copiar cuerpo, Patrón lineal, Patrón circular, Simetría, Plano de referencia, Subir en el árbol, Bajar en el árbol, Suprimir o activar, Volver a Mecánica.
+Sin tecla de fábrica: Pieza nueva, Revolución, Vaciado, Ángulo de salida, Nervio, Barrido, Barrido helicoidal, Recubrimiento, Rosca, Combinar cuerpos, Partir cuerpo, Mover o copiar cuerpo, Caja de láminas, Bisagra viva, Brida base (chapa), Brida de arista, Dobladillo, Doblez sobre línea, Desplegar, Patrón lineal, Patrón circular, Simetría, Plano de referencia, Subir en el árbol, Bajar en el árbol, Suprimir o activar, Volver a Mecánica.
 
 ## Ensamblaje
 

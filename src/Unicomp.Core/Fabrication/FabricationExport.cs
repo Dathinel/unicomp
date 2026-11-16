@@ -78,6 +78,7 @@ public sealed class FabricationExport(MechanicsModel model, MaterialLibrary mate
             if (Modeled?.Invoke(p) is not { } r) reasons.Add($"«{p.Name}» aún no está regenerada: espere a que termine.");
             else if (r.Features.FirstOrDefault(f => f.Status is Cad.FeatureStatus.Error or Cad.FeatureStatus.Warning) is { } f)
                 reasons.Add($"«{p.Name}»: la operación «{model.FindDefinition(p.DefinitionId)?.Find(f.FeatureId)?.Name ?? f.FeatureId}» está en {(f.Status == Cad.FeatureStatus.Error ? "rojo" : "ámbar")}" + (f.Message is { } m ? $" ({m})" : "") + ". Arréglela en su árbol (F4).");
+            else reasons.AddRange(r.Flats.SelectMany(x => x.Issues));
         }
         // Cada acomodo por su lado: que no quepa el láser no esconde que tampoco quepa una tanda de impresión.
         foreach (Action nest in (ReadOnlySpan<Action>)[() => LaserBatches(), () => TemplateItems(), () => PrintBatches.Build(model)])
@@ -96,11 +97,14 @@ public sealed class FabricationExport(MechanicsModel model, MaterialLibrary mate
     }
 
     public List<LaserBatch> LaserBatches() =>
-        [.. model.Parts.Where(p => p.Kind == PartKind.Sheet && p.Process == Mechanics.Process.Laser && p.Profile is not null)
+        [.. model.Parts.Where(p => p.Process == Mechanics.Process.Laser && (p.Kind == PartKind.Sheet && p.Profile is not null || Flats(p).Count > 0))
             .GroupBy(p => (p.MaterialId ?? "", p.NominalThickness))
             .OrderBy(g => g.Key.Item1, StringComparer.Ordinal).ThenBy(g => g.Key.NominalThickness)
             .Select(g => new LaserBatch(g.Key.Item1, g.Key.NominalThickness, SheetWidth, SheetHeight,
                 [.. Nesting.Pack([.. g.SelectMany(Copies)], SheetWidth - 10, SheetHeight - 10, 3, 0).Select(s => (IReadOnlyList<PlacedItem>)s)]))];
+
+    /// <summary>Los desarrollos de una pieza modelada de lámina o chapa (diseno-cad.md §5), o ninguno.</summary>
+    private IReadOnlyList<Cad.SheetFlat> Flats(MechPart p) => p.Kind == PartKind.Modeled && Modeled?.Invoke(p) is { } r ? r.Flats : [];
 
     /// <summary>La hoja lista para el láser: piezas a 5 mm del borde y compensadas por kerf.</summary>
     public Drawing2D LaserSheet(IReadOnlyList<PlacedItem> sheet)
@@ -119,12 +123,15 @@ public sealed class FabricationExport(MechanicsModel model, MaterialLibrary mate
     /// <summary>Piezas HandCut para las plantillas, con su rótulo «Nombre ×cantidad – nota».</summary>
     public List<NestItem> TemplateItems() =>
         [.. model.Parts.Where(p => p.Kind == PartKind.Sheet && p.Process == Mechanics.Process.HandCut && p.Profile is not null)
-            .Select(p => new NestItem(p.Name, p.Profile!.Evaluate(StrengthChecks.Variables(model, p)), Label(p)))];
+            .Select(p => new NestItem(p.Name, p.Profile!.Evaluate(StrengthChecks.Variables(model, p)), Label(p))),
+         .. model.Parts.Where(p => p.Process == Mechanics.Process.HandCut).SelectMany(p => Flats(p).Select(f => new NestItem(f.Name, f.Drawing, $"{f.Name} ×{p.Quantity.ToString(CultureInfo.InvariantCulture)}")))];
 
     private static string Label(MechPart p) => $"{p.Name} ×{p.Quantity.ToString(CultureInfo.InvariantCulture)}" + (p.Notes.Length > 0 ? $" – {p.Notes}" : "");
 
     private IEnumerable<NestItem> Copies(MechPart p)
     {
+        if (p.Kind == PartKind.Modeled)
+            return Enumerable.Range(0, p.Quantity).SelectMany(_ => Flats(p).Select(f => new NestItem(f.Name, f.Drawing, f.Name)));
         var d = p.Profile!.Evaluate(StrengthChecks.Variables(model, p));
         return Enumerable.Range(0, p.Quantity).Select(_ => new NestItem(p.Name, d, p.Name));
     }
