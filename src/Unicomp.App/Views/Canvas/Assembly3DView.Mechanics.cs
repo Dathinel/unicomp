@@ -90,9 +90,11 @@ internal sealed partial class Assembly3DView
             _renderer.Draw(_grid ??= _renderer.Upload(GridMesh()), Matrix4x4.Identity, NoTint);
         }
 
+        // Con un mapa de esfuerzos, lo demás va en gris apagado: el verde del fantasma se confundía con la escala de colores.
+        bool map = items.Any(i => i.Map);
         foreach (var it in items)
         {
-            var tint = it.Ghost ? GhostTint : it.Stale ? StaleTint : it.PartId == SelectedMechanicsPart || SelectedMechanicsParts.Contains(it.PartId) ? SelectedTint
+            var tint = it.Map ? NoTint : it.Ghost ? (map ? StaleTint : GhostTint) : it.Stale ? StaleTint : it.PartId == SelectedMechanicsPart || SelectedMechanicsParts.Contains(it.PartId) ? SelectedTint
                 : it.Status switch { CheckStatus.Fail => FailTint, CheckStatus.Warning => WarnTint, _ => NoTint };
             _renderer.Draw(GpuOf(it.Mesh), it.World, tint);
         }

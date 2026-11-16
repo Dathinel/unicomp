@@ -42,6 +42,24 @@ public class MechanicsLibraryTests
         Assert.Equal(30, lib.Find("pla-fdm")!.SuZ);
     }
 
+    /// <summary>Nivel 2 de esfuerzos (§5.2): toda fila con E lleva su coeficiente de Poisson; las de E null (cartón) no.</summary>
+    [Fact]
+    public void Every_material_with_E_has_a_Poisson_ratio()
+    {
+        Assert.All(Materials().Materials, m =>
+        {
+            if (m.E is null)
+            {
+                Assert.Null(m.Poisson);
+            }
+            else
+            {
+                Assert.NotNull(m.Poisson);
+                Assert.InRange(m.Poisson!.Value, 0.2, 0.45);
+            }
+        });
+    }
+
     [Fact]
     public void Project_materials_override_the_library_by_id()
     {

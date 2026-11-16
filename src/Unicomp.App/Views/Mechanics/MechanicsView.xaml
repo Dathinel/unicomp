@@ -137,6 +137,45 @@
                 <TextBlock Text="Comprobaciones" Style="{StaticResource CaptionTextStyle}" Margin="0,8,0,0" />
                 <StackPanel x:Name="Checks" Spacing="2" />
 
+                <!-- Esfuerzos de nivel 2 (diseno-mecanica.md §5.2–5.3, ronda M4): estudio de una pieza, condiciones en caras del 3D, mapa y peor nodo. -->
+                <TextBlock Text="Esfuerzos (elementos finitos)" Style="{StaticResource CaptionTextStyle}" Margin="0,8,0,0" />
+                <ComboBox x:Name="FemStudyBox" HorizontalAlignment="Stretch" SelectionChanged="OnFemStudyChosen" AutomationProperties.Name="Estudio de elementos finitos" />
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                    <Button Content="Nuevo estudio" Click="OnNewFemStudy" AutomationProperties.Name="Nuevo estudio de elementos finitos de la pieza elegida" />
+                    <Button x:Name="RemoveFemStudy" Content="Quitar estudio" Click="OnRemoveFemStudy" AutomationProperties.Name="Quitar el estudio de elementos finitos elegido" />
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                    <ComboBox x:Name="FemKind" Width="150" AutomationProperties.Name="Tipo de condición" />
+                    <TextBox x:Name="FemValue" Width="70" PlaceholderText="N o MPa" AutomationProperties.Name="Valor de la condición (N o MPa)" />
+                    <ComboBox x:Name="FemDirection" Width="110" AutomationProperties.Name="Dirección de la fuerza en el ensamble" />
+                </StackPanel>
+                <Button Content="Cara en el 3D (K)" Tag="assembly.femPick" Click="OnAction" AutomationProperties.Name="Elegir en el 3D la cara de la condición" />
+                <StackPanel x:Name="FemConditions" Spacing="1" />
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                    <CheckBox x:Name="FemSelfWeight" Content="Peso propio" Click="OnFemOptions" AutomationProperties.Name="Contar el peso propio" />
+                    <ComboBox x:Name="FemDuration" Width="110" SelectionChanged="OnFemOptions" AutomationProperties.Name="Duración de la carga" />
+                    <TextBox x:Name="FemNodes" Width="80" Header="Nodos máx." LostFocus="OnFemOptions" AutomationProperties.Name="Nodos como mucho" />
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                    <Button x:Name="FemCalculate" Content="Calcular" Tag="assembly.femRun" Click="OnAction" AutomationProperties.Name="Calcular el estudio de elementos finitos" />
+                    <Button x:Name="FemHide" Content="Ocultar mapa" Click="OnFemHide" IsEnabled="False" AutomationProperties.Name="Volver a la escena sin el mapa" />
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" Spacing="12">
+                    <ComboBox x:Name="FemFieldBox" Width="150" Header="Ver" SelectionChanged="OnFemView" AutomationProperties.Name="Campo del mapa de colores" />
+                    <CheckBox x:Name="FemDeformed" Content="Deformada" VerticalAlignment="Bottom" Click="OnFemView" AutomationProperties.Name="Enseñar la forma deformada exagerada" />
+                </StackPanel>
+                <Grid x:Name="FemLegend" ColumnSpacing="6" Visibility="Collapsed">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock x:Name="FemMin" Style="{StaticResource CaptionTextStyle}" VerticalAlignment="Center" />
+                    <Rectangle x:Name="FemRamp" Grid.Column="1" Height="12" RadiusX="2" RadiusY="2" />
+                    <TextBlock x:Name="FemMax" Grid.Column="2" Style="{StaticResource CaptionTextStyle}" VerticalAlignment="Center" />
+                </Grid>
+                <TextBlock x:Name="FemText" Style="{StaticResource BodyTextStyle}" TextWrapping="Wrap" />
+
                 <TextBlock Text="Lista de materiales" Style="{StaticResource CaptionTextStyle}" Margin="0,8,0,0" />
                 <StackPanel x:Name="Bom" Spacing="2" />
             </StackPanel>

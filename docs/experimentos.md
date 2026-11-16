@@ -517,3 +517,50 @@ Rama `micros/f1`, módulo con los parches 0001–0003, `estacion_meteo.ino` (nú
 - Wi-Fi (parche 0003): el saludo WPA2 y la primera trama por `127.0.0.1:<puerto>` a los ≈ 4,7 s simulados.
 
 **Fallos que solo se vieron al unir** (cada uno con su prueba): el módulo se cerraba al primer milisegundo por un sello 2 ns antes de su `T_m0`; el registro de arranque salía `0x3f` (MNA sin resolver en t = 0); y en el exe AOT el hilo de la simulación moría al publicar la velocidad del primer micro (`CultureInfo.GetCultureInfo("es-ES")` lanza en globalización invariante) y la interfaz quedaba esperando su candado para siempre. Además, con el hilo siempre por detrás, volvía a tomar el candado enseguida y la interfaz no entraba: ahora suelta 1 ms entre tramos.
+
+## 18. Elementos finitos (M4, 16-nov): 60 000 nodos en 1,8 s; la viga del pórtico cruza con el nivel 1 a ± 5 %
+
+Rama `mecanica/m4-fem`. Tetraedros de Kuhn sobre vóxeles con su fracción llena, CSR por bloques de 3 × 3 (triángulo superior) y gradiente conjugado con precondicionador multimalla, en Release (`DOTNET_PROCESSOR_COUNT=4`, el equipo con otras cuatro rondas compilando a la vez: las cifras de tiempo son de techo).
+
+**Tamaños y tiempos** (`FemTimingTests`, con `UNICOMP_MEDIR_FEM=1`: un cilindro macizo de Ø 20 × 80 mm en voladizo, voxelizado desde su malla), frente a la tabla estimada de `diseno-mecanica.md` §5.2:
+
+| Nodos | Grados de libertad | No nulos (matriz entera) | Memoria CSR | Iteraciones de CG | Voxelizado | Ensamblado | Solución | Estimado |
+|---|---|---|---|---|---|---|---|---|
+| 9 876 | 29 628 | 1,2 M | 6 MB | 74 | 0,14 s | 0,03 s | 0,9 s | < 0,5 s, ≈ 300 it. |
+| 57 968 | 173 904 | 7,4 M | 34 MB | 75 | 0,45 s | 0,09 s | 1,8 s | 3–6 s, ≈ 800 it. |
+| 190 456 | 571 368 | 24,8 M | 113 MB | 66 | 0,36 s | 0,21 s | 4,7 s | 30–60 s, ≈ 1500 it. |
+
+La memoria es un tercio de la estimada porque solo se guarda el triángulo superior (≈ 7,5 bloques por fila en vez de 15). Las iteraciones no crecen con la malla gracias al multimalla; con Jacobi por bloques solo (lo que pedía §5.2) la placa con agujero de 30 366 nodos iba en 1128 iteraciones y la viga del pórtico de 59 150 nodos (365 mm de largo, paredes de 2 vóxeles) **no llegaba** a 1e-8 en 5000 iteraciones (‖r‖/‖f‖ = 7,5e-2): con el multimalla, 50 y 192. En piezas largas de pared fina la iteración cuesta más (la viga: 192 iteraciones en 13,5 s, frente a 75 en 1,8 s del cilindro macizo): el ciclo en V hace 5 productos en el nivel fino y los gruesos de una pared fina engordan. `Multigrid_and_Jacobi_reach_the_same_answer` comprueba que los dos dan la misma solución (56 frente a 648 iteraciones).
+
+**Voxelizado (M4.1).** Volumen frente al de la malla: esfera −0,00 % y cilindro −0,01 % con 19 000 nodos; las **234 piezas estancas de las monedas**, con solo 8000 nodos cada una, a **± 1,21 %** la peor (`mon_bancada`) y 0,13 % de media, en 7–14 s todas. Con el centro del vóxel lleno o vacío (lo primero que se probó) la media era 6,8 % y la peor +78 % (`tap_pre_suplemento_05`, más fina que el vóxel); con 3 × 3 rayos solo en z, 1,5 % y −9,1 % (las paredes paralelas al rayo solo se muestrean). Lo que quedó: 3 × 3 rayos en cada eje, y cada vóxel toma el eje que más rayos cruzan a medias (el que corta su superficie).
+
+**Pruebas de libro** (`FemTests`, `FemBookTests`):
+
+| Caso | Libro | Nivel 2 | Error |
+|---|---|---|---|
+| Parcela (deformación constante impuesta) | exacta | desplazamientos a 1e-9, σ a 1e-6 relativo | — |
+| Barra a tracción, δ = FL/EA | 0,025000 mm | 0,025000 mm | < 0,1 % |
+| Voladizo, PL³/3EI, 3 capas en el canto | 1,6000 mm | 1,0991 mm | −31,3 % |
+| Voladizo, 6 capas | 1,6000 mm | 1,4329 mm | −10,4 % (§5.2 estimaba < 10 %) |
+| Voladizo, 8 capas (ancho 9,75 mm) | 1,6410 mm | 1,5402 mm | −6,1 % |
+| Placa con agujero a tracción, Kt (Peterson, W = 10 d) | 3,03 | 2,61 | −13,8 % (< 15 %) |
+| Cilindro de Lamé, u(b) en deformación plana | 0,000607 mm | 0,000616 mm | +1,5 % |
+| Lamé, σθ medio en r ∈ [a + h, a + 2h] | 14,94 MPa | 15,16 MPa | +1,5 % (el peor nodo de la escalera, +20,6 %) |
+| Viga en tres puntos, PL³/48EI | 0,0844 mm | 0,0803 mm | −4,8 % |
+| Viga en tres puntos, σx abajo en el centro | 56,25 MPa | 48,28 MPa | −14,2 % (la carga en una línea de nodos) |
+
+**Prueba cruzada con el nivel 1 en las monedas (M4.5, `FemCrossTests`).** El nivel 1 con la sección llena (`solid` = 1) y el nivel 2 con el material macizo, para comparar lo mismo; las piezas, las cargas y los puntos del ensamble de `guias\monedas-mecanica.unicomp`:
+
+| Fila | Qué se cruza | Nivel 1 | Nivel 2 | Diferencia y por qué |
+|---|---|---|---|---|
+| E1, viga del pórtico | reacción del puntal | 20,9 N | 19,93 N | −4,6 %: el apoyo del nivel 2 es una franja de nodos de 1 vóxel, no un punto |
+| E1 | flecha del tramo P1-puntal | 0,29 mm | 0,289 mm | −0,4 %. La viga real son dos tubos (`t_P1-P2_1` y `_2`); el nivel 1 la toma entera con la sección de `_2`, y el nivel 2 calcula esa misma viga ideal (tubo de 16 mm con la pared del área cortada, 59 150 nodos, 2 capas) |
+| E2, columna F4-P1 | compresión R/A con R = 6,4 N | 0,058 MPa | 0,058 MPa | −0,1 %. El pandeo (Pcr 811 N) **no se cruza**: el nivel 2 es lineal (falta el análisis de pandeo por autovalores) |
+| E4, remaches del colgante | τ medio en el corte | 4,04 MPa | 4,13 MPa | +2,3 % (el área en vóxeles es 7,52 mm² frente a 7,42) |
+| E4 | τ pico en el corte | 4,04 MPa (medio) | 13,7 MPa | ×3,4: las esquinas de la ranura y el borde entre la placa y la carga; el nivel 1 usa la media, como `esfuerzos.py` |
+| E5, bajada del retorno A | σ en la raíz | 2,07 MPa | 2,68 MPa | +29 %: el nivel 2 ve la concentración en el codo de la raíz que la fórmula M·c/I no ve |
+| E6, rosca del M3 del tensor | presión en la pared del agujero (mediana de la mitad cargada) | 0,57 MPa | 2,02 MPa | ×3,5: el agujero de Ø 2,55 cabe en unos 4 vóxeles (0,665 mm) y la carga en coseno se concentra en pocos nodos; el pico, 45 MPa, es de la escalera. Hace falta afinar la malla cerca del agujero para cruzarlo bien |
+
+Conclusión: donde el nivel 1 es una cuenta de equilibrio (reacciones, compresión, cortante medio) los dos cruzan a ± 5 %; donde hay concentraciones (raíz, ranura, agujero) el nivel 2 da más, como debe; la flecha cruza porque la viga ideal es esbelta y lineal. Lo que no se puede cruzar todavía: el pandeo (E2) y un agujero pequeño con la malla uniforme (E6).
+
+**Autoprueba (AOT).** La línea `esfuerzos:` arma con clics en el 3D el estudio de la viga `t_P1-P2_2` (empotrada, apoyada y 20 N arriba) y lo calcula en el exe AOT: 54 460 nodos de 0,8 mm (2 capas en la pared, con aviso), 265 iteraciones en 6,8 s, σ de von Mises máxima 3,28 MPa y desplazamiento 0,348 mm; el mapa usa la escala entera (1333/3457/663/180/31 vértices de azul a rojo) y la captura 3D tiene 2607 píxeles fríos (la prueba exige que el mapa se vea, no solo que esté en la lista: en una primera versión MateRefresh cambiaba el estudio por una copia en cada vuelta del panel, la pestaña daba el resultado por viejo y quitaba el mapa antes de pintarlo).

@@ -25,7 +25,8 @@ public static class MateRefresh
             var next = now is null || now.Kind != r.Kind
                 ? r with { Lost = true }
                 : r with { Origin = now.Origin, Direction = now.Direction, Radius = now.Radius, Lost = false };
-            if (next != r) changed++;
+            if (next == r) return r;
+            changed++;
             return next;
         }
 
@@ -40,6 +41,12 @@ public static class MateRefresh
             var s = model.MotionStudies[i];
             var motors = s.Motors.Select(mo => mo with { Axis = Fresh(mo.Axis) }).ToList();
             if (motors.Where((mo, k) => !ReferenceEquals(mo.Axis, s.Motors[k].Axis)).Any()) model.MotionStudies[i] = s with { Motors = motors };
+        }
+        for (int i = 0; i < model.FemStudies.Count; i++)
+        {
+            var s = model.FemStudies[i];
+            var conditions = s.Conditions.Select(c => c with { Face = Fresh(c.Face) }).ToList();
+            if (conditions.Where((c, k) => !ReferenceEquals(c.Face, s.Conditions[k].Face)).Any()) model.FemStudies[i] = s with { Conditions = conditions };
         }
         return changed;
     }

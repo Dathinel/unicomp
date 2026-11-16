@@ -16,6 +16,8 @@ internal sealed record MechanicsSceneItem(string PartId, TriangleMesh Mesh, Matr
     public bool Ghost { get; init; }
     /// <summary>Pieza modelada que se está regenerando: se ve su última forma buena, en gris.</summary>
     public bool Stale { get; init; }
+    /// <summary>El mapa de colores de un estudio de esfuerzos (o su marcador): se pinta con sus colores, sin teñir.</summary>
+    public bool Map { get; init; }
 }
 
 /// <summary>

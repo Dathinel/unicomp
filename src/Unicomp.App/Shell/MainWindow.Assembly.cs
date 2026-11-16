@@ -19,6 +19,12 @@ internal sealed partial class MainWindow
             case "assembly.interference": UiTask.Run(view.CheckInterferenceAsync()); return true;
             case "assembly.autoExplode": view.AutoExplode(); return true;
             case "assembly.explode": view.ToggleExplode(); return true;
+            case "assembly.femPick": view.ArmFemPick(); return true;
+            case "assembly.femRun": UiTask.Run(view.RunFemAsync()); return true;
+            case "mode.cancel" when view.PickingFem:
+                view.CancelFemPick();
+                Hint("Elección de la cara cancelada.");
+                return true;
             case "mode.cancel" when view.PickingMate:
                 view.CancelMatePick();
                 Hint("Relación cancelada.");
