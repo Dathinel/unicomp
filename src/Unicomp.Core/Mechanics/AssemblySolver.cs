@@ -77,7 +77,8 @@ public sealed class AssemblySolution
 /// </summary>
 public static class AssemblySolver
 {
-    private const double Tolerance = 1e-9;
+    // La de los bocetos (§3.3): 1e-10 mm.
+    private const double Tolerance = 1e-10;
     private const int MaxIterations = 100;
     private static readonly CultureInfo Es = SpanishNumbers.Culture;
 
@@ -189,7 +190,6 @@ public static class AssemblySolver
                 bool isGround = grounded.Contains(body);
                 solution.Bodies.Add(new BodyFreedom(body, BodyName(body, parts), ids, isGround ? 0 : 6, isGround, isGround ? "0 (fija)" : "6 (sin relaciones)"));
             }
-            solution.Degrees = solution.Bodies.Where(b => !b.Grounded && free.Contains(b.Body)).Sum(b => b.Degrees);
         }
 
         solution.Elapsed = clock.Elapsed;
@@ -277,6 +277,7 @@ public static class AssemblySolver
                 Value = Eval(m.Value, 0) * k,
                 Min = Eval(m.Min, double.NegativeInfinity) * k,
                 Max = Eval(m.Max, double.PositiveInfinity) * k,
+                Values = m.Params?.ToDictionary(p => p.Key, p => p.Value.Eval(vars), StringComparer.Ordinal) ?? new Dictionary<string, double>(),
                 Problem = Check(m),
             };
         }
@@ -292,6 +293,9 @@ public static class AssemblySolver
                 MateKind.Distance or MateKind.DistanceLimit => !Pair(MateGeometry.Axis, MateGeometry.Plane),
                 MateKind.Angle or MateKind.AngleLimit => a != MateGeometry.Point && b != MateGeometry.Point,
                 MateKind.Tangent => Pair(MateGeometry.Axis, MateGeometry.Plane) || Pair(MateGeometry.Axis, MateGeometry.Axis),
+                MateKind.Gear or MateKind.Screw => a == MateGeometry.Axis && b == MateGeometry.Axis,
+                MateKind.RackPinion => a == MateGeometry.Axis && b == MateGeometry.Axis,
+                MateKind.Cam => a == MateGeometry.Axis && b == MateGeometry.Point,
                 _ => false,
             };
             if (m.Kind is MateKind.Parallel or MateKind.Perpendicular && (a == MateGeometry.Point || b == MateGeometry.Point)) ok = false;
@@ -310,6 +314,11 @@ public static class AssemblySolver
             var (ka, kb) = (m.A.Kind, m.B.Kind);
             double sign = m.Flip ? -1 : 1;
             void Add3(Point3d v, double k = 1) { rows.Add(v.X * k); rows.Add(v.Y * k); rows.Add(v.Z * k); }
+            if (m.Kind >= MateKind.Gear)
+            {
+                Mechanical(wa, wb, start(m.A.PartId), start(m.B.PartId), oa, da, ob, db, length, rows);
+                return;
+            }
             // Con el plano o el eje siempre en A: los casos simétricos se dan la vuelta.
             bool swap = (ka == MateGeometry.Point && kb != MateGeometry.Point) || (ka == MateGeometry.Axis && kb == MateGeometry.Plane);
             if (swap)
@@ -390,6 +399,74 @@ public static class AssemblySolver
                     break;
                 }
             }
+        }
+
+        /// <summary>
+        /// Relaciones mecánicas (C4.2), sobre lo que cada pieza giró o avanzó desde el principio de esta resolución (como las de
+        /// SolidWorks, son de velocidad: el estudio de movimiento resuelve paso a paso, cada uno desde el anterior), y límites.
+        /// </summary>
+        private void Mechanical(Rigid wa, Rigid wb, Rigid a0, Rigid b0, Point3d oa, Point3d da, Point3d ob, Point3d db, double length, List<double> rows)
+        {
+            var m = Mate;
+            double sign = m.Flip ? -1 : 1;
+            switch (m.Kind)
+            {
+                case MateKind.Gear:
+                    // Exterior: θ₂ = −(z₁/z₂)·θ₁; con Flip (corona interior) giran al mismo lado.
+                    rows.Add(Wrap(Turn(m.B!, b0, wb) + sign * Value * Turn(m.A, a0, wa)) * length);
+                    break;
+                case MateKind.RackPinion:
+                {
+                    // La cremallera avanza el radio primitivo por radián del piñón.
+                    var dir = Vec.Normalize(b0.Rotate(m.B!.Direction));
+                    rows.Add(Vec.Dot(Vec.Sub(ob, b0.Apply(m.B.Origin)), dir) - sign * Value * Turn(m.A, a0, wa));
+                    break;
+                }
+                case MateKind.Screw:
+                {
+                    // La tuerca avanza el paso por vuelta relativa entre las dos, a lo largo del eje del tornillo.
+                    var axis = Vec.Normalize(a0.Rotate(m.A.Direction));
+                    double advance = Vec.Dot(Vec.Sub(Vec.Sub(ob, b0.Apply(m.B!.Origin)), Vec.Sub(oa, a0.Apply(m.A.Origin))), axis);
+                    double turn = Wrap(Turn(m.A, a0, wa) - Turn(m.B, b0, wb));
+                    rows.Add(advance - sign * Value / (2 * Math.PI) * turn);
+                    break;
+                }
+                case MateKind.Cam:
+                {
+                    // Leva circular excéntrica: el centro del seguidor queda a R + r del centro de la leva, en el plano del giro.
+                    var u = m.A.Reference ?? Perpendicular(m.A.Direction);
+                    var center = Vec.Add(oa, Vec.Scale(Vec.Normalize(wa.Rotate(u)), Value));
+                    var off = Vec.Sub(ob, center);
+                    off = Vec.Sub(off, Vec.Scale(da, Vec.Dot(off, da)));
+                    rows.Add(Vec.Length(off) - (Param("radius") + Param("follower")));
+                    break;
+                }
+                case MateKind.DistanceLimit:
+                    rows.Add(Clamp(Measure(oa, da, ob, db) * 1, Min, Max));
+                    break;
+                case MateKind.AngleLimit:
+                    rows.Add(Clamp(Math.Atan2(Vec.Length(Vec.Cross(da, db)), Vec.Dot(da, db)), Min, Max) * length);
+                    break;
+            }
+        }
+
+        private double Param(string name) => Values.GetValueOrDefault(name);
+
+        /// <summary>Params de la relación ya evaluados (mm).</summary>
+        public IReadOnlyDictionary<string, double> Values { get; init; } = new Dictionary<string, double>();
+
+        private static double Clamp(double value, double min, double max) => value > max ? value - max : value < min ? value - min : 0;
+
+        /// <summary>La distancia que mide un límite: entre planos, con signo a lo largo de la normal de A; entre ejes o de un punto a un eje, la perpendicular; entre puntos, la recta.</summary>
+        private double Measure(Point3d oa, Point3d da, Point3d ob, Point3d db)
+        {
+            var (ka, kb) = (Mate.A.Kind, Mate.B!.Kind);
+            double sign = Mate.Flip ? -1 : 1;
+            if (ka == MateGeometry.Plane) return sign * Vec.Dot(Vec.Sub(ob, oa), da);
+            if (kb == MateGeometry.Plane) return sign * Vec.Dot(Vec.Sub(oa, ob), db);
+            if (ka == MateGeometry.Axis) return Vec.Length(Vec.Cross(Vec.Sub(ob, oa), da));
+            if (kb == MateGeometry.Axis) return Vec.Length(Vec.Cross(Vec.Sub(oa, ob), db));
+            return Vec.Distance(oa, ob);
         }
 
         private static void Concentric(Point3d oa, Point3d da, Point3d ob, Point3d db, double length, Action<Point3d, double> add3)
@@ -628,6 +705,8 @@ public static class AssemblySolver
             int rows = Rows(hard);
             var j = rows == 0 ? new double[0, N] : Jacobian(x, F, rows);
             var parts = model.Parts.ToDictionary(p => p.Id, StringComparer.Ordinal);
+            // El conjunto: incógnitas menos rango (un engranaje acopla dos giros: cada rueda sola queda fija, el par conserva 1).
+            solution.Degrees += N - Rank(j);
             for (int i = 0; i < _bodies.Count; i++)
             {
                 var block = new double[rows, 6];
