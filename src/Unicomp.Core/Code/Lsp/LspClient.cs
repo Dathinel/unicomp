@@ -164,8 +164,11 @@ public sealed class LspClient : ICodeIntelligence, IAsyncDisposable
         var context = _triggers.Contains(before) ? new CompletionContext(2, before.ToString()) : new CompletionContext(1, null);
         var p = new CompletionParams(new TextDocumentIdentifier(ToUri(file)), new LspPosition(position.Line, position.Column), context);
         var result = await _rpc.RequestAsync("textDocument/completion", p, LspJsonContext.Default.CompletionParams, cancellationToken).ConfigureAwait(false);
+        CompletionIncomplete = result.ValueKind == JsonValueKind.Object && result.TryGetProperty("isIncomplete", out var inc) && inc.ValueKind == JsonValueKind.True;
         return ParseCompletion(result);
     }
+
+    public bool CompletionIncomplete { get; private set; }
 
     /// <summary>El resultado de <c>completion</c> (una lista o un <c>CompletionList</c>) en propuestas del editor.</summary>
     public static IReadOnlyList<CompletionItem> ParseCompletion(JsonElement result)

@@ -101,7 +101,17 @@ internal sealed partial class CodeEditor
         if (_completionPopup.IsOpen)
         {
             if (caret < _completionStart || f.Editing.Selections.Count > 1) CloseCompletion();
-            else Filter(f);
+            else
+            {
+                Filter(f);
+                // Una lista recortada (las 100 mejores de clangd) se vuelve a pedir con lo escrito.
+                if (_completionPopup.IsOpen && Intelligence.CompletionIncomplete)
+                {
+                    _completeTimer?.Stop();
+                    _completeTimer?.Start();
+                }
+            }
+
             return;
         }
 

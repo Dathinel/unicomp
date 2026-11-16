@@ -26,6 +26,8 @@ public sealed class CodeIntelligenceHub : ICodeIntelligence
 
     public IReadOnlyCollection<char> CompletionTriggers => Ready?.CompletionTriggers ?? _words.CompletionTriggers;
 
+    public bool CompletionIncomplete => Ready?.CompletionIncomplete ?? false;
+
     public async Task<IReadOnlyList<CompletionItem>> CompleteAsync(CodeDocument document, string file, TextPosition position, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(document);

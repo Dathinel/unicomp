@@ -124,7 +124,7 @@ public static partial class BoardLint
         if (pwm.ClockHz > 0 && need > pwm.ClockHz)
         {
             int maxBits = (int)Math.Floor(Math.Log2(pwm.ClockHz / Math.Max(1, freq)));
-            list.Add(diag(DiagnosticSeverity.Error, string.Create(CultureInfo.GetCultureInfo("es-ES"),
+            list.Add(diag(DiagnosticSeverity.Error, string.Create(Unicomp.Core.Mechanics.SpanishNumbers.Culture,
                 $"LEDC: {freq:N0} Hz con {bits} bits pide {need / 1e6:N1} MHz y el reloj es de {pwm.ClockHz / 1e6:N0} MHz; a esa frecuencia, {maxBits} bits como mucho")));
         }
     }

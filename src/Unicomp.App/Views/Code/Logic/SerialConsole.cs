@@ -39,13 +39,15 @@ public static class SerialConsole
     /// El texto que se enseña: las líneas (con su marca virtual si <paramref name="timestamps"/>) que contienen el filtro, sin
     /// distinguir mayúsculas; la última línea a medias también sale. Se corta por el principio a <see cref="ShownChars"/>.
     /// </summary>
-    public static string Format(SerialText text, bool timestamps, string? filter)
+    public static string Format(SerialText text, bool timestamps, string? filter, long fromLine = 0)
     {
         ArgumentNullException.ThrowIfNull(text);
-        if (!timestamps && string.IsNullOrEmpty(filter)) return Tail(text.Text);
+        if (!timestamps && string.IsNullOrEmpty(filter) && fromLine <= text.FirstLine) return Tail(text.Text);
         var lines = new List<string>();
-        foreach (var (_, time, line) in text.Lines(complete: false))
+        foreach (var (index, time, line) in text.Lines(complete: false))
         {
+            // «Limpiar» enseña desde la línea siguiente a la última que había.
+            if (index < fromLine) continue;
             if (!string.IsNullOrEmpty(filter) && !line.Contains(filter, StringComparison.OrdinalIgnoreCase)) continue;
             lines.Add(timestamps ? Stamp(time) + " → " + line : line);
         }
@@ -109,7 +111,7 @@ public static class SerialConsole
     /// </summary>
     public static string? BaudWarning(uint micro, int monitor) =>
         micro == 0 || micro == monitor || Math.Abs(micro - (double)monitor) / micro < 0.03 ? null
-            : string.Create(CultureInfo.GetCultureInfo("es-ES"), $"El micro escribe a {micro:N0} baudios y el monitor está a {monitor:N0}: en la placa real saldrían caracteres sin sentido.");
+            : string.Create(Unicomp.Core.Mechanics.SpanishNumbers.Culture, $"El micro escribe a {micro:N0} baudios y el monitor está a {monitor:N0}: en la placa real saldrían caracteres sin sentido.");
 
     /// <summary>La velocidad de la lista más cercana a la del micro (para «Cambiar a …»).</summary>
     public static int Nearest(uint baud) => Bauds.MinBy(b => Math.Abs(b - (double)baud));

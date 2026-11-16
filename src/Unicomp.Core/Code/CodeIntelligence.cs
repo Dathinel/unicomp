@@ -48,6 +48,12 @@ public interface ICodeIntelligence
     /// <summary>Los caracteres que abren el autocompletado solos (en C++: «.», «&gt;» de «-&gt;» y «:» de «::»).</summary>
     IReadOnlyCollection<char> CompletionTriggers { get; }
 
+    /// <summary>
+    /// La última lista de autocompletado venía recortada (clangd da las 100 mejores): al seguir escribiendo hay que pedirla otra vez
+    /// en vez de filtrar la que se tiene.
+    /// </summary>
+    bool CompletionIncomplete => false;
+
     Task<IReadOnlyList<CompletionItem>> CompleteAsync(CodeDocument document, string file, TextPosition position, CancellationToken cancellationToken);
 
     Task<HoverInfo?> HoverAsync(CodeDocument document, string file, TextPosition position, CancellationToken cancellationToken);

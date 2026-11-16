@@ -7,7 +7,7 @@ namespace Unicomp.App.Views.Inspector.Logic;
 /// <summary>Los textos de la ficha «Tarjeta de la placa» del inspector (diseno-micros-fisica.md §2.7, ronda F2.9), sin WinUI.</summary>
 public static class BoardCardText
 {
-    private static readonly CultureInfo Es = CultureInfo.GetCultureInfo("es-ES");
+    private static readonly CultureInfo Es = Unicomp.Core.Mechanics.SpanishNumbers.Culture;
 
     /// <summary>La ficha: micro, memoria, placa de Arduino, ADC, PWM, buses, radio y los pines con algo que saber.</summary>
     public static string Describe(McuCard card)

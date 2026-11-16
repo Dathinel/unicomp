@@ -4,6 +4,18 @@
 
 Una entrada por tarea: qué cambia para quien usa la app y la evidencia. El detalle de clases está en el historial de git y el diseño en `docs/diseno.md`.
 
+### Ronda F2 de micros, segunda mitad: autocompletado, bibliotecas, monitor y trazador, placa real (16-nov, rama `micros/f2-ide`)
+
+- **Autocompletado y errores al escribir** con el `arduino-language-server` y el `clangd` del Arduino IDE 2 (cliente LSP propio, JSON-RPC por stdio con generador de fuente): `Wire.` propone los métodos de `TwoWire` con su firma, ayuda al pasar el ratón, firma de los parámetros, ir a la definición y renombrar en todo el sketch; un error sale subrayado al dejar de escribir, sin compilar. Los errores falsos de clangd con el núcleo ESP32 (`isnan`, `HardwareSerial`) no se enseñan: lo que dice de código que compila queda de base. La primera vez tarda cerca de un minuto en arrancar (la barra de estado lo dice) y mientras se completan las palabras de Arduino.
+- **Pines de la placa:** dentro de `pinMode(`, `analogRead(`, `digitalWrite(`… se proponen los GPIO que la placa saca y valen para esa llamada, con su ADC, táctil, arranque y nombres de Arduino («34 · G34 · ADC1_CH6 · solo entrada»).
+- **Avisos de la placa en el código** («[placa]» en Problemas): salida o pull-up en G34–G39, `analogRead` de ADC2 con Wi-Fi («use G32–G39»), pines de la flash, G12 de arranque, G1/G3 con `Serial`, LEDC imposible, DAC/táctil/BLE no emulados. Simulando, el micro avisa además si pone G34–G39 como salida.
+- **Tarjeta de la placa** (§2.7) en el catálogo para las tres ESP32 y en el inspector, con lo no emulado en gris; la de 30 pines compila ya para `esp32doit-devkit-v1`. Tabla de pines en `docs\guia\tarjetas-placas.md`.
+- **Gestor de bibliotecas y de placas** (menú Proyecto) sobre `arduino-cli` en JSON: buscar, instalar una versión, quitar, actualizar índices. **`sketch.yaml`**: «Fijar las versiones» guarda la plataforma y las bibliotecas que de verdad usa el sketch; si al compilar lo instalado no es lo fijado, lo dice. La estación compila con `USAR_E01 = 1` y la RF24 1.6.2 instalada y queda fijada (prueba).
+- **Cadena de Arduino detectada:** Preferencias, el Arduino IDE 2 (con su configuración: mismas placas y bibliotecas), el paquete `unicomp-cadena-arduino` o el PATH; Preferencias › Micros y física dice cuál y si hay autocompletado.
+- **Monitor serie completo** (pestaña Código): velocidades del Arduino IDE (con aviso si no es la del micro), fin de línea, marcas de tiempo del tiempo simulado, filtro, guardar, enviar texto o hexadecimal. **Trazador** con el formato del Arduino IDE 2 y el CSV de la estación (eje de `t_ms`), 8 series visibles, ventana, pausa y exportar CSV. **La UART0 en TCP** (`127.0.0.1:4001`…) para pyserial, PuTTY o Thonny.
+- **Subir a la placa real por USB** (Proyecto): elegir el puerto (reconoce CP210x, CH340, FTDI), barra de avance de esptool, aviso de mantener BOOT y un mensaje claro por fallo. Pendiente de la prueba a mano con la NodeMCU-32S.
+- Evidencia: `ArduinoLanguageServerTests`, `ArduinoE01Tests`, `IdeF2Tests`, `BoardLintTests`, `CatalogJsonTests` y pruebas de libro de Gemini; autoprueba con la línea `serie` y `autoprueba-trazador.png`. Diseño en `diseno-micros-fisica.md`, «Resultado de F2, segunda mitad».
+
 ### Ronda F2 de micros, primera mitad: el editor y la pestaña Código (16-nov, rama `micros/f2-ide`)
 
 - **Pestaña Código** (Ctrl+5, Ver › Código, o doble clic en un ESP32 del 3D). Un proyecto por micro: dentro del `.unicomp` (`codigo/U1/…`, viaja con el montaje y lo marca como cambiado al editar) o enlazado a una carpeta de sketch del disco, que se edita en su sitio. Programa nuevo, abrir carpeta, meter el sketch en el montaje o sacarlo a una carpeta; archivos en pestañas y «+» para `.h`/`.cpp`.

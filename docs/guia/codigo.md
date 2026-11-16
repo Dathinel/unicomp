@@ -44,6 +44,10 @@ El menú del botón **Proyecto** gestiona el programa del micro activo:
 - **Guardar el sketch en una carpeta…**: extrae un sketch interno a una carpeta nueva del disco con el nombre del sketch y lo deja enlazado.
 - **Avisos del compilador**: el nivel de advertencias de GCC (ver más abajo).
 - **Abrir la carpeta en el Explorador**: abre la carpeta de trabajo del sketch en el Explorador de archivos de Windows.
+- **Gestor de bibliotecas…** y **Gestor de placas…**: ver [Bibliotecas, placas y versiones](#bibliotecas-placas-y-versiones).
+- **Fijar las versiones en sketch.yaml**: compila y anota en `sketch.yaml` la plataforma y las bibliotecas que usa el sketch.
+- **Subir a la placa real (USB)…**: ver [Subir a la placa real](#subir-a-la-placa-real).
+- **Cadena: …** (gris): de dónde sale `arduino-cli` (Arduino IDE 2, paquete, PATH o Preferencias).
 - **Guardar todo**: guarda todos los archivos abiertos que tengan cambios pendientes.
 - **Quitar el programa del micro**: desvincula el sketch del microcontrolador seleccionado.
 
@@ -108,10 +112,10 @@ La barra inferior del editor detalla la posición del cursor:
 
 - **Pares automáticos**: al escribir `(`, `[`, `{`, `"` o `'`, el editor inserta automáticamente el carácter de cierre. Si tienes texto seleccionado, lo envuelve entre ellos. Escribir el carácter de cierre salta sobre él.
 - **Sangría inteligente**: pulsar Intro tras una llave abierta sangra la siguiente línea de forma automática.
-- **Autocompletado** (Ctrl+Espacio): propone funciones, tipos y constantes del núcleo de Arduino y los identificadores declarados en el propio archivo. Se abre también al teclear dos letras o tras escribir un punto.
+- **Autocompletado** (Ctrl+Espacio): con clangd (ver [Autocompletado y errores al escribir](#autocompletado-y-errores-al-escribir)) propone lo que de verdad hay: tras `Wire.` los métodos de `TwoWire` con su firma, las macros de la placa, tus variables. Se abre también al teclear dos letras o tras `.`, `->` o `::`.
 - **Información de firma** (Ctrl+Mayús+Espacio): muestra los parámetros de la función activa y resalta el argumento actual al escribir `(` o `,`.
-- **Ir a la definición** (F12 o Ctrl+clic): salta a la declaración de la función o variable en el archivo.
-- **Cambiar el nombre** (F2): abre un cuadro sobre el símbolo para renombrarlo en el archivo.
+- **Ir a la definición** (F12 o Ctrl+clic): salta a la declaración, también en otro archivo del sketch; si es del núcleo o de una biblioteca, la barra de estado dice dónde está.
+- **Cambiar el nombre** (F2): renombra el símbolo en todos los archivos del sketch (con clangd; sin él, en el archivo).
 - **Dar formato al documento** (Mayús+Alt+F): formatea el archivo activo utilizando el formateador del Arduino IDE (aplica el archivo `.clang-format` del sketch si existe).
 - **Tamaño de letra**: Ctrl+rueda del ratón, o Ctrl++ y Ctrl+-, aumentan o disminuyen el tamaño de fuente. Ctrl+0 restablece el tamaño predeterminado (14 puntos).
 
@@ -164,3 +168,114 @@ Pulsar Ctrl+F abre la barra de búsqueda y Ctrl+H abre la barra con la fila de s
 - **Narrador**: el editor implementa la interfaz de automatización de interfaz de usuario de Windows (UI Automation con el patrón de texto), permitiendo a Narrador leer el texto por líneas, palabras o selecciones completas, así como anunciar los caracteres según se escriben.
 - **IME de Windows**: compatibilidad integrada con métodos de entrada para idiomas con composición compleja (como japonés o chino) y teclas muertas mediante Text Services Framework. Muestra la composición subrayada directamente sobre el texto y ubica la ventana de candidatos junto al cursor.
 - **Contraste**: todas las variantes de color del tema superan el criterio de contraste mínimo de 4,5:1 respecto al fondo, facilitando la lectura en temas oscuros, claros y de alto contraste.
+
+## Autocompletado y errores al escribir
+
+Unicomp usa el mismo motor que el Arduino IDE 2: `arduino-language-server` con `clangd`, los dos dentro del Arduino IDE (o del paquete `unicomp-cadena-arduino`). Arranca solo al abrir el proyecto de un micro, y otra vez si cambias de placa.
+
+- La primera vez con el ESP32 tarda cerca de **un minuto** (prepara la base de compilación con `arduino-cli`). La barra de estado dice «Autocompletado: preparando clangd…» y, cuando está, cuánto tardó. Mientras tanto el autocompletado propone las palabras de Arduino y las de tu archivo.
+- **Errores al escribir**: medio segundo después de dejar de escribir, lo que no compila (una función que no existe, un tipo mal escrito) sale subrayado en rojo y en **Problemas** con la etiqueta «[clang]», sin pulsar Verificar.
+- **Errores falsos**: con el núcleo del ESP32, clangd marca cosas que el compilador de verdad acepta (`isnan`, `Serial.print`…). Unicomp no los enseña: lo que clangd dice de un sketch que compila queda como base y solo sale lo nuevo que escribas. Tras cada Verificar bueno, la base se rehace.
+- **Pines de la placa**: dentro de `pinMode(`, `digitalWrite(`, `analogRead(`, `touchRead(`, `dacWrite(`, `ledcAttach(`… salen primero los pines que tu placa saca **y valen para esa llamada** (sin los de la flash; sin G34–G39 en las de salida; solo los de ADC en `analogRead`), con su número, sus nombres de Arduino y lo que tienen: `34 · G34 · ADC1_CH6 · solo entrada`, `4 · G4 · ADC2_CH0 (no con Wi-Fi) · T0`.
+
+### Avisos de la placa
+
+Además del compilador, Unicomp revisa el código contra la **tarjeta de la placa** (la del inspector) y pone en Problemas, con «[placa]», lo que la placa real no haría:
+
+| Código | Aviso |
+|---|---|
+| `pinMode(34, OUTPUT);` o `digitalWrite(A6, HIGH);` | Error: G34–G39 son solo de entrada |
+| `pinMode(35, INPUT_PULLUP);` | G34–G39 no tienen pull-up ni pull-down internos |
+| `analogRead(4);` con `WiFi.begin(` o `WiFi.softAP(` en el sketch | ADC2 no lee con Wi-Fi encendido: use G32–G39 |
+| `analogRead(16);` | G16 no tiene ADC |
+| `pinMode(6, OUTPUT);` | Error: G6–G11 son de la flash |
+| `pinMode(12, INPUT_PULLUP);` | G12 es de arranque: en alto, la flash arranca a 1,8 V |
+| `pinMode(1, OUTPUT);` con `Serial.begin` | G1/G3 son la UART0 del USB: choca con el monitor serie |
+| `ledcAttach(18, 5000, 20);` | Error: 5 kHz con 20 bits pide más de los 80 MHz del reloj |
+| `dacWrite(25, 128);`, `touchRead(T0);`, `#include <BLEDevice.h>` | El micro emulado no emula el DAC, el táctil ni el BLE |
+
+El pin se reconoce si es un número, un `#define`, una constante (`const int LED = 2;`) o un nombre de la variante (`A6`, `LED_BUILTIN`, `SDA`). Lo de comentarios y cadenas no cuenta.
+
+## Bibliotecas, placas y versiones
+
+En el menú **Proyecto**:
+
+- **Gestor de bibliotecas…**: con «Solo instaladas» marcado enseña las tuyas (las del Arduino IDE si lo tienes instalado: es la misma carpeta) con su versión y si hay otra más nueva. Quita la marca y busca (`RF24`, `DHT`, `Servo`…) para ver todas las del índice. Elige la versión y pulsa **Instalar esta versión**, o **Quitar**. Las que vienen con la plataforma (Wire, WiFi…) no se pueden quitar. **Actualizar índices** baja la lista de internet (`arduino-cli update`).
+- **Gestor de placas…**: lo mismo con las plataformas (`esp32:esp32`, `arduino:avr`…). Ojo: la del ESP32 baja cerca de 2 GB.
+- **Fijar las versiones en sketch.yaml**: compila y escribe en la carpeta del sketch un `sketch.yaml` con la plataforma y las bibliotecas que **de verdad** usa, para que otro compañero compile igual. El de la estación con el E01 queda así:
+
+```yaml
+default_fqbn: esp32:esp32:nodemcu-32s
+profiles:
+  nodemcu-32s:
+    fqbn: esp32:esp32:nodemcu-32s
+    platforms:
+      - platform: esp32:esp32 (3.3.12)
+        platform_index_url: https://raw.githubusercontent.com/espressif/arduino-esp32/gh-pages/package_esp32_index.json
+    libraries:
+      - RF24 (1.6.2)
+```
+
+Cuando el proyecto tiene `sketch.yaml`, cada Verificar compara lo usado con lo fijado y, si no coincide, lo dice en Problemas: «[sketch.yaml] RF24: el proyecto fija 1.6.2 y está instalada la 1.7.0». Instala la versión fijada con el gestor (o vuelve a fijar si la nueva es la buena).
+
+### Qué arduino-cli se usa
+
+Preferencias › Micros y física dice cuál y con qué configuración. El orden de búsqueda es: la ruta de Preferencias (el exe o su carpeta), el **Arduino IDE 2** instalado (para todos o para tu usuario: se usa su configuración, así que ves sus mismas placas y bibliotecas), el paquete `unicomp-cadena-arduino` y el PATH. Si falta el servidor de lenguaje o clangd, todo funciona salvo el autocompletado de clangd.
+
+## Monitor serie
+
+Pestaña **Monitor serie** abajo, para el micro que estás viendo (el selector de micro de arriba):
+
+- **Velocidad**: las del Arduino IDE (300 a 2 000 000 baudios). Si no es la del `Serial.begin` del micro, no sale texto (en la placa real sería basura): sale el aviso y el botón **Cambiar a …** con la buena.
+- **Fin de línea** al enviar: sin fin, LF, CR o CRLF.
+- **Marcas de tiempo**: la hora de cada línea en **tiempo simulado** (`00:00:12.345 → …`), no la del reloj: la simulación puede ir más lenta que la realidad.
+- **Seguir**: baja sola a la última línea. **Filtrar líneas**: solo las que contienen el texto. **Limpiar** y **Guardar…** (a un `.txt`).
+- **Enviar**: escribe y pulsa Intro. Con **Hex** marcado se mandan bytes: `63 61 6C 3F 0A` o `0x63,0x61` (sin fin de línea).
+- **TCP 127.0.0.1:4001**: la UART0 del micro también está en ese puerto (el segundo micro, en el 4002…), para abrirla desde el PC sin puerto COM virtual. En Python:
+
+```python
+import serial
+s = serial.serial_for_url("socket://127.0.0.1:4001", timeout=1)
+print(s.readline())
+s.write(b"cal?\n")
+```
+
+En PuTTY: conexión «Raw», 127.0.0.1, puerto 4001. El monitor dice cuántos programas hay conectados.
+
+## Trazador
+
+Pestaña **Trazador**: dibuja lo que el micro imprime por serie, con el mismo formato que el trazador del Arduino IDE 2:
+
+- `valor`, o varios separados por comas, espacios o tabuladores (`1.5 2.7`): series «valor 1», «valor 2»…
+- `nombre:valor` (`temp:21.5,hum:48`): series con nombre.
+- Un **CSV con encabezado** (una línea de nombres y luego filas de números), como el de la estación (`t_ms,T_C,P_hPa,…`): las series se llaman como las columnas y, si la primera es `t_ms`, `ms`, `t` o `tiempo`, es el eje x. Sin ella, la x es el tiempo simulado.
+- Las líneas que empiezan por `#` no se trazan.
+
+Se ven hasta **8 series** a la vez; la leyenda deja elegir cuáles (guarda hasta 32). **Ventana**: los últimos 5, 10, 30 o 60 s, o Todo. **Pausa** congela el dibujo (lo que llega mientras se pierde, como en el Arduino IDE), **Limpiar** empieza de cero y **Exportar CSV…** guarda `t_s` y una columna por serie.
+
+## Subir a la placa real
+
+Proyecto › **Subir a la placa real (USB)…**:
+
+1. Conecta la placa con un cable USB **de datos**. En la lista sale su puerto (`COM5 · CP210x (Silicon Labs)`; se reconocen los puentes CP210x, CH340/CH9102, FTDI y el USB de Espressif). Si no sale, **Buscar otra vez**.
+2. **Subir** compila para la placa del proyecto y graba con esptool; la barra sigue sus porcentajes.
+3. Si se queda en «Connecting…», sale «mantén pulsado BOOT»: mantenlo hasta que empiece a escribir.
+
+Si falla, el mensaje dice qué hacer: que no entró en modo de carga (BOOT), que el puerto está ocupado (cierra el monitor del Arduino IDE u otro programa que lo tenga abierto) o que no hay nada en ese puerto (cable, controlador del puente).
+
+## La tarjeta de la placa
+
+Al seleccionar un ESP32 en el montaje, el inspector enseña **Tarjeta de la placa**: chip y núcleos, flash y SRAM, la placa de Arduino con que se compila, el ADC (qué pines son ADC1 y cuáles ADC2, que no lee con Wi-Fi), el PWM, los buses y la radio, los pines de solo entrada, los de arranque y los de la flash, y el LED de la placa. En gris, lo que el micro emulado no hace (DAC, táctil, Bluetooth, sensor Hall). La tabla de pines de cada placa está en [tarjetas-placas.md](tarjetas-placas.md).
+
+## Diferencias con el Arduino IDE 2
+
+| | Arduino IDE 2 | Unicomp |
+|---|---|---|
+| Autocompletado y errores al escribir | clangd | El mismo clangd, sin los errores falsos del ESP32 |
+| Avisos de pines (G34 como salida, ADC2 con Wi-Fi…) | No | Sí, contra la tarjeta de la placa |
+| Gestor de bibliotecas y placas | Panel lateral | Proyecto › Gestor…, mismas versiones e índices |
+| `sketch.yaml` | Lo lee al compilar con perfil | Lo escribe con «Fijar las versiones» y avisa si lo instalado no coincide; compila con lo instalado |
+| Monitor serie | El puerto COM de la placa | El micro emulado (y su UART en TCP); la placa real, con el monitor del Arduino IDE o PuTTY |
+| Marcas de tiempo | Hora del PC | Tiempo simulado |
+| Trazador | 8 series, formato `nombre:valor` | Igual, más el CSV con encabezado y la columna de tiempo; exporta CSV |
+| Subir a la placa | Sí | Sí, con el aviso de BOOT |

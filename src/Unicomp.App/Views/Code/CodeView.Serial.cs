@@ -43,8 +43,9 @@ internal sealed partial class CodeView
     private readonly ToggleButton _pauseToggle = new() { Content = "Pausa" };
     private readonly ComboBox _windowBox = new() { MinWidth = 110 };
     private readonly StackPanel _legend = new() { Orientation = Orientation.Horizontal, Spacing = 10, VerticalAlignment = VerticalAlignment.Center };
-    private readonly Microsoft.UI.Xaml.Controls.Canvas _plotCanvas = new() { Background = new SolidColorBrush(Microsoft.UI.Colors.Transparent) };
+    private readonly Microsoft.UI.Xaml.Controls.Canvas _plotCanvas = new();
     private readonly Dictionary<string, (SerialPlot Plot, long Fed)> _plots = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, long> _monitorFrom = new(StringComparer.Ordinal);
     private long _serialVersionShown = -1;
     private string? _serialFor;
     private string _serialFilter = "";
@@ -69,7 +70,7 @@ internal sealed partial class CodeView
         _monitorTab.Checked += (_, _) => ShowBottomPanel(2);
         _plotterTab.Checked += (_, _) => ShowBottomPanel(3);
 
-        foreach (int b in SerialConsole.Bauds) _baudBox.Items.Add(b.ToString("N0", CultureInfo.GetCultureInfo("es-ES")) + " baudios");
+        foreach (int b in SerialConsole.Bauds) _baudBox.Items.Add(b.ToString("N0", Unicomp.Core.Mechanics.SpanishNumbers.Culture) + " baudios");
         _baudBox.SelectedIndex = SerialConsole.Bauds.ToList().IndexOf(115200);
         foreach (var (_, label) in SerialConsole.Endings) _endingBox.Items.Add(label);
         _endingBox.SelectedIndex = 1;
@@ -187,11 +188,11 @@ internal sealed partial class CodeView
         string? warning = SerialConsole.BaudWarning(live.SerialBaud(c.Reference), Baud);
         _baudBar.Visibility = warning is null ? Visibility.Collapsed : Visibility.Visible;
         _baudWarning.Text = warning ?? "";
-        _baudFix.Content = $"Cambiar a {SerialConsole.Nearest(live.SerialBaud(c.Reference)).ToString("N0", CultureInfo.GetCultureInfo("es-ES"))}";
+        _baudFix.Content = $"Cambiar a {SerialConsole.Nearest(live.SerialBaud(c.Reference)).ToString("N0", Unicomp.Core.Mechanics.SpanishNumbers.Culture)}";
         if (_monitor.Visibility == Visibility.Visible)
         {
             // Con otra velocidad, como en la placa real, no se lee nada útil: el aviso dice a cuál cambiar.
-            _serialText.Text = warning is null ? SerialConsole.Format(text, _stampToggle.IsChecked == true, _serialFilter) : "";
+            _serialText.Text = warning is null ? SerialConsole.Format(text, _stampToggle.IsChecked == true, _serialFilter, MonitorFrom(c.Reference, text)) : "";
             if (_scrollToggle.IsChecked == true)
             {
                 _serialScroll.UpdateLayout();
@@ -207,7 +208,12 @@ internal sealed partial class CodeView
     {
         if (!_plots.TryGetValue(reference, out var entry)) entry = (new SerialPlot(), -1);
         // Rearmado de la simulación: el serie vuelve a empezar.
-        if (text.FirstLine + text.LineTimes.Count - 1 < entry.Fed) entry.Fed = -1;
+        if (text.FirstLine + text.LineTimes.Count - 1 < entry.Fed)
+        {
+            entry.Fed = -1;
+            entry.Plot.Clear();
+        }
+
         long fed = entry.Fed;
         foreach (var (index, time, line) in text.Lines(complete: true))
         {
@@ -221,10 +227,19 @@ internal sealed partial class CodeView
 
     private void ClearSerial()
     {
-        // El serie sigue guardado en la simulación: limpiar es mostrar desde aquí, como en el Arduino IDE.
-        _serialFilter = _filterBox.Text;
-        _serialText.Text = "";
-        if (CurrentPlot is { } p) p.Clear();
+        // El serie sigue guardado en la simulación: limpiar es enseñar desde la línea que llegue ahora, como en el Arduino IDE.
+        if (_services is not { } s || _current is not { } c) return;
+        var text = s.Session.Live.SerialLines(c.Reference);
+        _monitorFrom[c.Reference] = text.FirstLine + text.LineTimes.Count;
+        RefreshSerial(force: true);
+    }
+
+    private long MonitorFrom(string reference, SerialText text)
+    {
+        long from = _monitorFrom.GetValueOrDefault(reference);
+        // Si la simulación se rearmó, el serie vuelve a empezar y lo limpiado ya no vale.
+        if (from > text.FirstLine + text.LineTimes.Count) _monitorFrom[reference] = from = 0;
+        return from;
     }
 
     private void SaveSerial()
@@ -233,7 +248,8 @@ internal sealed partial class CodeView
         if (FileDialogs.Save(WindowHandle, "Guardar lo del monitor serie", $"serie-{c.Reference}", ".txt", s.Settings.Current.LastExportFolder, ("Texto", "*.txt")) is not { } path) return;
         try
         {
-            File.WriteAllText(path, SerialConsole.Format(s.Session.Live.SerialLines(c.Reference), _stampToggle.IsChecked == true, _serialFilter));
+            var lines = s.Session.Live.SerialLines(c.Reference);
+            File.WriteAllText(path, SerialConsole.Format(lines, _stampToggle.IsChecked == true, _serialFilter, MonitorFrom(c.Reference, lines)));
             s.Shell.Hint($"Monitor serie guardado en «{path}».");
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)

@@ -157,6 +157,7 @@ public sealed class JsonRpcConnection : IAsyncDisposable
     {
         ArgumentNullException.ThrowIfNull(input);
         int length = -1;
+        bool header = false;
         var line = new StringBuilder();
         var one = new byte[1];
         while (true)
@@ -174,12 +175,13 @@ public sealed class JsonRpcConnection : IAsyncDisposable
 
             if (line.Length == 0)
             {
-                if (length < 0) continue; // líneas en blanco sueltas entre mensajes
+                if (!header) continue; // líneas en blanco sueltas entre mensajes
                 break;
             }
 
             string h = line.ToString();
             line.Clear();
+            header = true;
             int colon = h.IndexOf(':', StringComparison.Ordinal);
             if (colon > 0 && h[..colon].Trim().Equals("Content-Length", StringComparison.OrdinalIgnoreCase))
                 length = int.Parse(h[(colon + 1)..].Trim(), CultureInfo.InvariantCulture);

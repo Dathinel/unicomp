@@ -533,3 +533,22 @@ Equipo de Daniel (Ryzen 7 7435HS, RTX 3050), exe AOT, con otras cuatro rondas co
 - La primera tecla en Debug tarda ~22 ms por el JIT; en el exe AOT no hay JIT y el peor caso medido es 8 ms.
 - `-fdiagnostics-format=json` en `compiler.cpp.extra_flags` hace que `arduino-cli` 1.6 entre en pánico (`detector.findIncludeForOldCompilers`: índice fuera de rango al leer la salida del preprocesador). Los diagnósticos se toman de `builder_result.diagnostics` del JSON de `arduino-cli`, que ya trae archivo, línea y columna del `.ino` por las `#line` del preprocesado: el error de prueba de la estación sale en `estacion_meteo.ino:481:10`.
 - UI Automation: el patrón de texto da la línea del cursor (lo que lee Narrador al bajar) y mover el rango una línea da la siguiente; el contexto de TSF (`CoreTextServicesManager.GetForCurrentView().CreateEditContext()`) se crea también en una app de escritorio sin `CoreWindow` (probado en Windows 11 26200, en consola y en el exe).
+## 19. Servidor de lenguaje, bibliotecas y monitor (F2.3, F2.5, F2.7; 16-nov): clangd listo en ≈ 60 s en frío, 150–200 ms por autocompletado; la estación con el E01 compila en 114 s en frío
+
+Mismo equipo, con otras rondas compilando a la vez. `arduino-language-server` y `clangd` 14 del Arduino IDE 2.3 (`arduino-cli` 1.6.0, núcleo `esp32:esp32` 3.3.12), sobre una copia de `estacion_meteo.ino`; registros del servidor con `UNICOMP_LSP_LOG`.
+
+| Medida | Medido |
+|---|---|
+| `initialize` contestado | 3–5 ms (el servidor contesta enseguida) |
+| `didOpen` hasta que el servidor lo pasa a clangd (base de compilación con `arduino-cli compile --only-compilation-database`) | 61–63 s en frío |
+| Primeras propuestas de verdad (métodos de `TwoWire` tras `Wire.`) | ≈ 60–65 s desde lanzar el servidor; antes, clangd contesta con las palabras del archivo (`kind` 1, `deprecated`) |
+| Cada petición de autocompletado después | 150–210 ms del envío a la respuesta (100 propuestas, `isIncomplete`) |
+| Error al escribir (`funcionQueNoExiste(3);`) hasta su `publishDiagnostics` | por debajo de 2 s |
+| Errores falsos de clangd sobre la estación sin tocar | 5 o más (`isnan` sin declarar, `HardwareSerial` que no es `Print`), todos en la base (`DiagnosticBaseline`): 0 enseñados |
+| `initialize` con la capacidad `semanticTokens` del cliente | **no contesta** (60 s y 5 min probados): se quitó |
+| Compilar la estación con `USAR_E01 = 1` y `--dump-profile` | 113,7 s en frío (RF24 1.6.2 del bloc del usuario, `Wire`, `WiFi`, `Networking`, `Preferences` y `SPI` de la plataforma) |
+| Tamaño de la cadena para el paquete (`arduino-cli`, `arduino-language-server`, `clangd`, `clang-format`) | 86 MB |
+
+- El servidor de lenguaje procesa los mensajes en orden: mientras genera la base de compilación, `didOpen` y lo que venga detrás esperan. El cliente no bloquea al editor: cada petición tiene 4 s de paciencia y si no, contestan las palabras de Arduino.
+- clangd 14 no rellena `labelDetails`: la firma va en la etiqueta («` begin(…)`», con espacio o «•» delante) y el nombre en `filterText`.
+- El monitor marca cada línea con el instante simulado de su primer carácter (el del registro de UART más un cuadro por byte, 86,8 µs a 115 200 baudios).

@@ -91,27 +91,41 @@ public sealed class ArduinoLanguageServerTests : IDisposable
             if (!Real(items)) await Task.Delay(1000);
         }
 
-        Assert.Contains(items, i => i.Label == "begin" && i.Kind == CompletionKind.Method);
+        Assert.True(items.Any(i => i.Label == "begin" && i.Kind == CompletionKind.Method), string.Join(", ", items.Take(60).Select(i => $"{i.Label}/{i.Kind}/{i.InsertText}")));
         Assert.Contains(items, i => i.Label == "requestFrom" && i.Kind == CompletionKind.Method);
         Assert.All(items, i => Assert.DoesNotContain("•", i.Label, StringComparison.Ordinal));
 
         // Los pines: tras «digitalRead(A» salen los nombres de la variante de la placa (A0…, de pins_arduino.h).
         doc.Replace(doc.LineStart(setup + 1), doc.LineLength(setup + 1), "  digitalRead(A");
         var pinAt = new TextPosition(setup + 1, "  digitalRead(A".Length);
+        // clangd da las 100 mejores y avisa de que la lista está recortada: con «A6» escrito ya sale la macro de la variante.
         using (var cts = new CancellationTokenSource(TimeSpan.FromSeconds(60)))
             items = await server.Client.CompleteAsync(doc, ino, pinAt, cts.Token);
-        Assert.Contains(items, i => i.Label == "A0");
+        // Con «A» solo, A0 puede quedar fuera de las 100 (el orden de clangd varía): entonces la lista viene marcada como recortada.
+        Assert.True(items.Any(i => i.Label == "A0") || server.Client.CompletionIncomplete);
+        doc.Insert(doc.OffsetOf(pinAt), "6");
+        using (var cts = new CancellationTokenSource(TimeSpan.FromSeconds(60)))
+            items = await server.Client.CompleteAsync(doc, ino, pinAt with { Column = pinAt.Column + 1 }, cts.Token);
         Assert.Contains(items, i => i.Label == "A6");
+        // Lo que ve el editor: el LSP y, delante, los pines de la tarjeta de la placa con lo que tiene cada uno.
+        var card = Unicomp.Core.Catalog.CatalogJson.ReadFile(Path.Combine(AppContext.BaseDirectory, "Datos", "catalogo.json")).Get("NodeMCU_32S").Electrical.Mcu;
+        var hub = new Unicomp.App.Views.Code.Logic.CodeIntelligenceHub { Lsp = server.Client, Card = card };
+        doc.Replace(doc.LineStart(setup + 1), doc.LineLength(setup + 1), "  analogRead(");
+        var seen = await hub.CompleteAsync(doc, ino, new TextPosition(setup + 1, "  analogRead(".Length), CancellationToken.None);
+        Assert.Equal("0", seen[0].Label);
+        Assert.Contains(seen, i => i.Label == "32" && i.Detail == "G32 · ADC1_CH4 · T9");
+        Assert.Contains(seen, i => i.Label == "A6" && i.Detail!.Contains("ADC1_CH6", StringComparison.Ordinal));
+        Assert.Contains(seen, i => i.Kind is CompletionKind.Function or CompletionKind.Variable or CompletionKind.Constant && i.Label != "32" && !char.IsDigit(i.Label[0]) && !i.Label.StartsWith('A'));
 
         // La base: el sketch tal como está compila con GCC, así que lo que clangd marque ahí es falso.
         doc.Replace(doc.LineStart(setup + 1), doc.LineLength(setup + 1), "");
-        var (good, seen) = await Until(() => (last, published), _ => true, published, TimeSpan.FromSeconds(60));
+        var (good, version) = await Until(() => (last, published), _ => true, published, TimeSpan.FromSeconds(60));
         var baseline = new DiagnosticBaseline();
         baseline.Accept(ino, good, doc);
 
         // Error al escribir, sin compilar: una llamada a una función que no existe, y solo esa.
         doc.Replace(doc.LineStart(setup + 1), doc.LineLength(setup + 1), "  funcionQueNoExiste(3);");
-        var (bad, seenBad) = await Until(() => (last, published), d => d.Any(x => x.Message.Contains("funcionQueNoExiste", StringComparison.Ordinal)), seen, TimeSpan.FromSeconds(90));
+        var (bad, seenBad) = await Until(() => (last, published), d => d.Any(x => x.Message.Contains("funcionQueNoExiste", StringComparison.Ordinal)), version, TimeSpan.FromSeconds(90));
         var shown = baseline.Filter(ino, bad, doc);
         Assert.True(shown.Count == 1 && shown[0].Severity == DiagnosticSeverity.Error && shown[0].Start.Line == setup + 1, Show(shown) + " || todo: " + Show(bad));
 
