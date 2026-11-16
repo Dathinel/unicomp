@@ -56,6 +56,10 @@ public sealed class FeatureResult
     public IReadOnlyList<string> Notes { get; init; } = [];
     /// <summary>Restaurado de la caché del .unicomp: solo trae el cuerpo y las notas (ni herramienta ni geometría de referencia).</summary>
     public bool FromFile { get; init; }
+    /// <summary>Las láminas tras la operación, si es de lámina o chapa (§5); las demás la heredan al regenerar.</summary>
+    public SheetState? Sheet { get; init; }
+    /// <summary>Los desarrollos que dejó «Desplegar» (calculados sobre el cuerpo de antes, el doblado).</summary>
+    public IReadOnlyList<SheetFlat>? Flats { get; init; }
 }
 
 /// <summary>Resultado de regenerar una pieza: una fila por operación, el cuerpo final y cuántas se recalcularon de verdad.</summary>
@@ -70,6 +74,8 @@ public sealed class PartResult
     public string FinalHash { get; init; } = "";
     /// <summary>La huella de la última operación de sólido: con ella va el cuerpo en la caché del .unicomp.</summary>
     public string BodyHash { get; init; } = "";
+    /// <summary>Los desarrollos de las piezas de lámina o chapa (diseno-cad.md §5), con lo que se cortó después: van al láser y al plano.</summary>
+    public IReadOnlyList<SheetFlat> Flats { get; init; } = [];
 
     public FeatureResult? Of(string featureId) => Features.FirstOrDefault(f => f.FeatureId == featureId);
 

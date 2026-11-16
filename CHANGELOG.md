@@ -4,6 +4,18 @@
 
 Una entrada por tarea: qué cambia para quien usa la app y la evidencia. El detalle de clases está en el historial de git y el diseño en `docs/diseno.md`.
 
+### CAD C5: lámina y chapa (16-nov, rama `cad/c5-chapa`)
+
+Siete operaciones nuevas en el árbol de la pieza (diseno-cad.md §5), con su inspector, su botón en el contexto Pieza y su atajo reasignable:
+
+- **Caja de láminas.** Medidas interiores o exteriores en T del material de la instancia; dedos impares en las esquinas (2–3 T o un número fijo), fondo con dedos o base con lengüetas pasantes (márgenes, número y ancho), tapa con dedos o tejado a dos aguas (pendiente, aleros y pestañas de los techos), holgura de encaje y rótulos grabados. Cada pared es un cuerpo: se le cortan agujeros dibujando en «Lámina … (sus ejes)», que mide como su desarrollo. **La caseta de la estación sale del generador con las mismas siete láminas que `mecanica.py`** (medidas exactas, área neta ± 0,5 % y el mismo número de cortes); pasar de MDF de 3 mm a cartón de 3,3 rehace dedos, lengüetas y ranuras, y su SVG pasa la regla Slot (14 ranuras con juego 0). Una holgura fuera de [0, 0,2] mm deja la caja en ámbar y Fabricar no exporta.
+- **Bisagra viva.** Cortes escalonados en un rectángulo dibujado sobre una lámina (largo, puente, paso y ancho del corte, el kerf por defecto), con el radio mínimo estimado por la torsión de las lamas en las notas (aproximado: se verifica con un ensayo). Los cortes van al láser como líneas sueltas, sin compensar.
+- **Chapa doblada.** Brida base, brida de arista (aristas elegidas en el 3D, largo por fuera, por dentro o desde el doblez, retranqueos y alivios rectangulares), dobladillo, doblez sobre una línea y desplegar. Desarrollo propio y analítico, BA = θ·(R + K·T), con K y radio mínimo por material y espesor de `build\chapa.json` (siete materiales, con su fuente; 0,44 por defecto). **El soporte de aluminio de 1 mm (40 × 25 por fuera, R 1, K 0,44) da 63,262 mm de desarrollo**, el de libro. Un radio menor que el mínimo del material deja la operación en ámbar; un agujero a menos de 2T + R de un doblez bloquea la exportación.
+- **Fabricar y planos.** Las piezas modeladas de lámina o chapa van al láser (SVG y DXF, dobleces en azul) o a las plantillas, con lo que se cortó después de la caja o de las bridas. El plano de una pieza de chapa lleva la vista «Desarrollo» y la tabla de dobleces (sentido, ángulo, R, K, BA y BD) en las notas.
+- **Datos.** `build\chapa.json` (K y radio mínimo) y seis chapas nuevas en `materiales.json` (aluminio 5052-H32 y 1050-H14, acero DC01, inoxidable 304, latón CuZn37); los preparó Gemini (Cuadrilla) con su fuente por fila.
+
+Pruebas: `SheetBoxTests` (7) y `SheetMetalTests` (8), cada una contra mecanica.py o su valor de libro.
+
 ### Revisión de CAD, mecánica, fabricación y planos (16-nov, rama `revision/gemini-cad-mecanica`)
 
 Dos revisiones de lectura de Gemini (29 hallazgos); cada uno se reprodujo con una prueba antes de tocar el código. Todos tenían algo real: 25 quedan arreglados enteros, 3 en su parte principal y 1 se aplaza (abajo).

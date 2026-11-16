@@ -19,6 +19,8 @@
   <ItemGroup>
     <!-- Medidas del asistente de agujeros (diseno-cad.md §4.1): la fuente es build\agujeros.json, con su norma por fila. -->
     <EmbeddedResource Include="..\..\build\agujeros.json" LogicalName="agujeros.json" />
+    <!-- Factor K y radio mínimo de la chapa doblada (diseno-cad.md §5.2), con su fuente por fila. -->
+    <EmbeddedResource Include="..\..\build\chapa.json" LogicalName="chapa.json" />
     <!-- Descriptores de dispositivo de nivel 2 (diseno-micros-fisica.md §4.3; AHT20 y BMP280 desde F1.4). -->
     <EmbeddedResource Include="Cosim\Devices\*.device.json" LogicalName="devices.%(Filename)%(Extension)" />
   </ItemGroup>

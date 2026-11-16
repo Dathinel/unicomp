@@ -9,6 +9,11 @@ public sealed partial class PartRegenerator
     /// <summary>Lo que necesita una operación al construirse: sus parámetros evaluados, el cuerpo anterior y cómo resolver referencias (§4.3).</summary>
     private sealed class BuildContext(PartRegenerator owner, PartDefinition part, Feature feature, string key, NamedShape? body, List<FeatureResult> done, VariableValues values, CancellationToken cancel)
     {
+        /// <summary>Las láminas de antes (de la última operación de lámina o chapa), o null.</summary>
+        public SheetState? Sheet { get; init; }
+        /// <summary>Las láminas que deja esta operación (las de lámina y chapa la ponen antes de <see cref="Done"/>).</summary>
+        public SheetState? SheetOut { get; set; }
+        public PartContext? Context { get; init; }
         public ISolidKernel K => owner._kernel;
         public PartDefinition Part => part;
         public Feature F => feature;
@@ -22,10 +27,13 @@ public sealed partial class PartRegenerator
 
         public FeatureResult Done(NamedShape? newBody, NamedShape? tool = null, BooleanOp op = BooleanOp.Fuse) => new()
         {
-            FeatureId = F.Id, Hash = Key, Body = newBody, Tool = tool, ToolOp = op, Notes = [.. Notes],
-            Status = Amber ? FeatureStatus.Warning : FeatureStatus.Ok,
-            Message = Amber ? "Una referencia se reasignó por parecido: compruébelo." : null,
+            FeatureId = F.Id, Hash = Key, Body = newBody, Tool = tool, ToolOp = op, Notes = [.. Notes], Sheet = SheetOut,
+            Status = Amber || Warning is not null ? FeatureStatus.Warning : FeatureStatus.Ok,
+            Message = Warning ?? (Amber ? "Una referencia se reasignó por parecido: compruébelo." : null),
         };
+
+        /// <summary>Un problema de fabricación que deja la operación en ámbar (radio menor que el mínimo, holgura fuera de la regla Slot).</summary>
+        public string? Warning { get; set; }
 
         public NamedShape RequireBody(string what) => Body ?? throw new FeatureException($"{what} necesita un sólido antes en el árbol.");
 
@@ -151,6 +159,12 @@ public sealed partial class PartRegenerator
                 };
             if (r.Faces is null && r.Role is "plane" or "sketch-plane" && r.Feature is { } id && Part.Find(id) is { } f && FeatureKinds.IsReference(f.Kind))
                 return Prior(id, "El plano").Plane ?? throw new FeatureException($"{f.Name} no es un plano.");
+            // Una lámina como plano de boceto: su cara de arriba con los ejes de la lámina (el boceto mide como su desarrollo).
+            if (r.Faces is null && r.Role == "sheet-panel" && r.Entity is { } panel)
+            {
+                var region = (Sheet ?? throw new FeatureException("No hay láminas antes en el árbol.")).Region(panel);
+                return region.Frame with { Origin = region.At(0, 0, region.Thickness) };
+            }
             var on = RequireBody("Un plano sobre una cara");
             int face = Faces(r, on).OrderByDescending(i => K.Face(on.Shape, i).Area).First();
             var info = K.Face(on.Shape, face);

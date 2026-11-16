@@ -55,6 +55,13 @@
                         <Button Content="Combinar" Tag="part.combine" Style="{StaticResource PartToolStyle}" Click="OnActionClick" />
                         <Button Content="Partir" Tag="part.split" Style="{StaticResource PartToolStyle}" Click="OnActionClick" />
                         <Button Content="Mover cuerpo" Tag="part.moveBody" Style="{StaticResource PartToolStyle}" Click="OnActionClick" />
+                        <Button Content="Caja de láminas" Tag="part.box" Style="{StaticResource PartToolStyle}" Click="OnActionClick" />
+                        <Button Content="Bisagra viva" Tag="part.livingHinge" Style="{StaticResource PartToolStyle}" Click="OnActionClick" />
+                        <Button Content="Brida base" Tag="part.baseFlange" Style="{StaticResource PartToolStyle}" Click="OnActionClick" />
+                        <Button Content="Brida de arista" Tag="part.edgeFlange" Style="{StaticResource PartToolStyle}" Click="OnActionClick" />
+                        <Button Content="Dobladillo" Tag="part.hem" Style="{StaticResource PartToolStyle}" Click="OnActionClick" />
+                        <Button Content="Doblez en línea" Tag="part.sketchBend" Style="{StaticResource PartToolStyle}" Click="OnActionClick" />
+                        <Button Content="Desplegar" Tag="part.flatten" Style="{StaticResource PartToolStyle}" Click="OnActionClick" />
                     </StackPanel>
                 </StackPanel>
 

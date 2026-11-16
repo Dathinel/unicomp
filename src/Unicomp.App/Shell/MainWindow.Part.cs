@@ -24,6 +24,21 @@ internal sealed partial class MainWindow
         SetView(CanvasView.Mechanics, part: true);
     }
 
+    /// <summary>
+    /// La primera lámina o chapa de una pieza sin material: le pone uno de lámina (T) y el proceso, en su propio paso de deshacer. Si ya
+    /// tiene material, no lo toca: T sigue siendo el de su instancia (D-018).
+    /// </summary>
+    private static void SheetMaterial(EditorSession session, string materialId, double thickness, Core.Mechanics.Process process)
+    {
+        if (session.Part.Definition is not { } def || session.Part.Instance(def) is not { } inst || inst.NominalThickness > 0) return;
+        session.Views.EditMechanics("material de la lámina", m =>
+        {
+            int i = m.Parts.FindIndex(p => p.Id == inst.Id);
+            if (i >= 0) m.Parts[i] = m.Parts[i] with { MaterialId = materialId, NominalThickness = thickness, Process = process };
+            if (m.FindDefinition(def.Id) is { } d) d.Process = process;
+        });
+    }
+
     /// <summary>true si la acción era del contexto Pieza y ya se hizo.</summary>
     private bool ExecutePart(EditorSession session, string id)
     {
@@ -106,6 +121,27 @@ internal sealed partial class MainWindow
                 Add(new Feature("", FeatureKinds.Split).WithRefs("plane", plane), "Partir por el plano: cada cuerpo queda en dos (base y tapa); elija otro plano o qué conservar en el inspector.");
                 return true;
             }
+            case "part.box":
+                SheetMaterial(session, "mdf", 3, Core.Mechanics.Process.Laser);
+                Add(new Feature("", FeatureKinds.Box).With("length", "120").With("width", "80").With("height", "60").With("measure", "inner"),
+                    "Caja de láminas de 120 × 80 × 60 por dentro, en MDF de 3 mm (T): fondo, tapa, dedos y holgura en el inspector; cambie el material en Mecánica y se rehace en cadena.");
+                return true;
+            case "part.livingHinge":
+                if (NeedSketch(out var lh)) Add(new Feature("", FeatureKinds.LivingHinge).With("sketch", lh), "Bisagra viva en el rectángulo del boceto (dibújelo sobre una lámina): largo, puente y paso en el inspector; el radio mínimo estimado va en las notas.");
+                return true;
+            case "part.baseFlange":
+                if (NeedSketch(out var bf))
+                {
+                    SheetMaterial(session, "aluminio-5052-h32", 1, Core.Mechanics.Process.Laser);
+                    Add(new Feature("", FeatureKinds.BaseFlange).With("sketch", bf), "Brida base en chapa de aluminio de 1 mm (T): radio y K salen de chapa.json; añada bridas eligiendo aristas en el 3D.");
+                }
+                return true;
+            case "part.edgeFlange": Add(new Feature("", FeatureKinds.EdgeFlange).With("length", "20").With("angle", "90"), "Brida de arista: elija las aristas de la chapa en el 3D; largo, ángulo, radio y alivios en el inspector."); return true;
+            case "part.hem": Add(new Feature("", FeatureKinds.Hem).With("length", "6"), "Dobladillo: elija la arista en el 3D; cerrado o abierto en el inspector."); return true;
+            case "part.sketchBend":
+                if (NeedSketch(out var sb)) Add(new Feature("", FeatureKinds.SketchBend).With("sketch", sb).With("angle", "90"), "Doblez sobre la línea del boceto (dibújela sobre la chapa): ángulo, radio y qué lado queda quieto en el inspector.");
+                return true;
+            case "part.flatten": Add(new Feature("", FeatureKinds.Flatten), "Desplegado: el 3D enseña el desarrollo; suprímalo (o bórrelo) para volver a doblar."); return true;
             case "part.moveBody": Add(new Feature("", FeatureKinds.MoveBody).With("dz", "10"), "Mover cuerpo 10 mm en Z: elija los cuerpos, la traslación, el giro o «copiar» en el inspector."); return true;
             case "part.fillet": Add(new Feature("", FeatureKinds.Fillet).With("radius", "1"), "Redondeo: elija la cara cuyas aristas redondear en el inspector."); return true;
             case "part.chamfer": Add(new Feature("", FeatureKinds.Chamfer).With("distance", "1"), "Chaflán: elija la cara en el inspector."); return true;

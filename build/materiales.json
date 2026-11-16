@@ -72,6 +72,26 @@
    "source": "https://www.trfastenings.com/knowledge-base/metric-screws/screws-and-bolts-mechanical-properties", "note": "ISO 898-1, mínimos."},
   {"id": "inox-a2-70", "name": "Tornillería inoxidable A2-70", "kind": "Ductile", "density": 8000, "e": 200000, "sy": 450, "su": 700, "syZ": null, "suZ": null,
    "formats": "", "confidence": "dato",
-   "source": "https://torqbolt.com/a2-70-stainless-steel-bolts-iso-3506-1-uns-s30400", "note": "ISO 3506-1. ρ y E sin ficha leída: los del diseño."}
+   "source": "https://torqbolt.com/a2-70-stainless-steel-bolts-iso-3506-1-uns-s30400", "note": "ISO 3506-1. ρ y E sin ficha leída: los del diseño."},
+  {"id": "aluminio-5052-h32", "name": "Aluminio 5052-H32", "kind": "Ductile", "density": 2680, "e": 70300, "sy": 193, "su": 228, "syZ": null, "suZ": null,
+   "formats": "Lámina de 0,5, 0,8, 1, 1,2, 1,5, 2, 2,5 y 3 mm", "foldable": true, "confidence": "dato",
+   "source": "https://www.aerospacemetals.com/wp-content/uploads/2023/06/Aluminum-5052-H32.pdf; https://www.matweb.com/search/datasheet.aspx?matguid=9223bb35472340579e0a0a9ef86a420b",
+   "note": "EN 485-2 / ASTM B209 (AlMg2.5). Valores típicos de chapa semi-dura H32; excelente aptitud para conformado en frío y doblado."},
+  {"id": "aluminio-1050-h14", "name": "Aluminio 1050-H14", "kind": "Ductile", "density": 2705, "e": 69000, "sy": 85, "su": 115, "syZ": null, "suZ": null,
+   "formats": "Lámina de 0,5, 0,8, 1, 1,5, 2 y 3 mm", "foldable": true, "confidence": "dato",
+   "source": "https://www.matweb.com/search/DataSheet.aspx?MatGUID=ff9dc2a129994c5e9334d70a41785532",
+   "note": "EN 485-2 / EN 573-3 (Al 99,5 %). Mínimos de norma: Sy ≥ 75 MPa, Su 105–145 MPa. Doblado muy dúctil sin agrietar."},
+  {"id": "acero-dc01", "name": "Acero DC01 laminado en frío", "kind": "Ductile", "density": 7850, "e": 210000, "sy": 210, "su": 340, "syZ": null, "suZ": null,
+   "formats": "Lámina de 0,5, 0,7, 0,8, 1, 1,2, 1,5, 2, 2,5 y 3 mm", "foldable": true, "confidence": "dato",
+   "source": "https://www.thyssenkrupp-steel.com/media/content_1/publikationen/werkstoffdatenblaetter/warmgewalztes_kaltgewalztes_band/kaltgewalzte_bleche_dc01_dc06_de.pdf; https://www.matweb.com/search/DataSheet.aspx?MatGUID=c4dbfffa396b4bf0b348d68961726a76",
+   "note": "EN 10130 / DIN 1623 (1.0330, antes St12). Límites de norma: Sy ≤ 280 MPa (nominal 210), Su 270–410 MPa, A80 ≥ 28 %. Chapa estándar de conformado."},
+  {"id": "inox-304", "name": "Acero inoxidable AISI 304 (1.4301)", "kind": "Ductile", "density": 7900, "e": 200000, "sy": 230, "su": 600, "syZ": null, "suZ": null,
+   "formats": "Lámina de 0,5, 0,8, 1, 1,2, 1,5, 2, 2,5 y 3 mm", "foldable": true, "confidence": "dato",
+   "source": "https://files.outokumpu.com/outokumpu-core-304-datasheet.pdf; https://www.matweb.com/search/datasheet.aspx?matguid=abc4415b898441b8acdd391168543785",
+   "note": "EN 10088-2 / ASTM A240 acabado 2B. Valores de chapa laminada en frío: Sy ≥ 230 MPa, Su 540–750 MPa, A50 ≥ 45 %. Fuerte acritud al doblar."},
+  {"id": "laton-cuzn37", "name": "Latón CuZn37 (CW508L / C27200)", "kind": "Ductile", "density": 8440, "e": 110000, "sy": 180, "su": 380, "syZ": null, "suZ": null,
+   "formats": "Lámina de 0,5, 0,8, 1, 1,5, 2 y 3 mm", "foldable": true, "confidence": "dato",
+   "source": "https://www.kme.com/fileadmin/kme/technical_data/brass/CW508L_EN.pdf; https://www.copperalliance.eu/datasheet/cwn-cw508l",
+   "note": "EN 1652 / ASTM B36 (CuZn37 estado semi-duro R350 / H02): Sy 150–200 MPa (nominal 180), Su 350–430 MPa, A50 ≥ 20 %. Latón común de embutición y doblado."}
  ]
 }
