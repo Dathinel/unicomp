@@ -5,6 +5,7 @@
 #include <windows.h>
 #include <eh.h>
 
+#include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <initializer_list>
@@ -22,6 +23,10 @@
 #include <NCollection_Array1.hxx>
 #include <BRepBuilderAPI_MakeVertex.hxx>
 #include <BRepLib.hxx>
+#include <GCPnts_QuasiUniformDeflection.hxx>
+#include <HLRAlgo_Projector.hxx>
+#include <HLRBRep_Algo.hxx>
+#include <HLRBRep_HLRToShape.hxx>
 #include <BRepOffsetAPI_MakePipeShell.hxx>
 #include <BRepOffsetAPI_ThruSections.hxx>
 #include <BRepTools_WireExplorer.hxx>
@@ -1738,6 +1743,83 @@ UO_API int uo_loft(const int64_t* sections, int count, int ruled, int64_t* resul
       if (!loft.LastShape().IsNull()) h->last.Append(loft.LastShape());
     }
     return emitWithHistory(loft.Shape(), result, h, history);
+  });
+}
+
+} // extern "C"
+
+namespace
+{
+// Las aristas de un compuesto de HLRBRep_HLRToShape (ya en el plano del papel, z = 0) como tramos [visible, tipo, n, ...].
+void hlrEdges(const TopoDS_Shape& compound, bool visible, double deflection, std::vector<double>& out)
+{
+  if (compound.IsNull()) return;
+  BRepLib::BuildCurves3d(compound);
+  for (TopExp_Explorer it(compound, TopAbs_EDGE); it.More(); it.Next())
+  {
+    const TopoDS_Edge& edge = TopoDS::Edge(it.Current());
+    if (BRep_Tool::Degenerated(edge)) continue;
+    BRepAdaptor_Curve curve(edge);
+    double u0 = curve.FirstParameter(), u1 = curve.LastParameter();
+    if (!(u1 > u0)) continue;
+    if (curve.GetType() == GeomAbs_Line)
+    {
+      gp_Pnt a = curve.Value(u0), b = curve.Value(u1);
+      out.insert(out.end(), {visible ? 1.0 : 0.0, 0.0, 4.0, a.X(), a.Y(), b.X(), b.Y()});
+    }
+    else if (curve.GetType() == GeomAbs_Circle && std::abs(curve.Circle().Axis().Direction().Z()) > 1 - 1e-9)
+    {
+      gp_Circ circle = curve.Circle();
+      gp_Pnt c = circle.Location();
+      // Con el eje hacia -z el parámetro avanza en sentido horario: el arco antihorario empieza en el final.
+      gp_Pnt start = curve.Value(circle.Axis().Direction().Z() > 0 ? u0 : u1);
+      double a0 = std::atan2(start.Y() - c.Y(), start.X() - c.X());
+      out.insert(out.end(), {visible ? 1.0 : 0.0, 1.0, 5.0, c.X(), c.Y(), circle.Radius(), a0, a0 + (u1 - u0)});
+    }
+    else
+    {
+      GCPnts_QuasiUniformDeflection points(curve, deflection, u0, u1);
+      if (!points.IsDone() || points.NbPoints() < 2) continue;
+      out.insert(out.end(), {visible ? 1.0 : 0.0, 2.0, 2.0 * points.NbPoints()});
+      for (int i = 1; i <= points.NbPoints(); i++)
+      {
+        gp_Pnt p = points.Value(i);
+        out.push_back(p.X());
+        out.push_back(p.Y());
+      }
+    }
+  }
+}
+} // namespace
+
+extern "C" {
+
+// API 5 (ronda M3): vistas con líneas ocultas para los planos.
+UO_API int uo_hlr(int64_t shape, double dx, double dy, double dz, double xx, double xy, double xz, double deflection, int64_t* blob, int* count)
+{
+  if (blob) *blob = 0;
+  return guarded([&] {
+    if (!shape || !blob || !count) return fail(UO_INVALID_ARGUMENT, "asa nula");
+    if (!direction(dx, dy, dz) || !direction(xx, xy, xz) || !positive(deflection)) return fail(UO_INVALID_ARGUMENT, "dirección o flecha no válidas");
+    gp_Dir view(-dx, -dy, -dz), x(xx, xy, xz);
+    if (view.IsParallel(x, 1e-9)) return fail(UO_INVALID_ARGUMENT, "el eje x del papel es paralelo a la vista");
+    // La normal de gp_Ax2 apunta al observador; gp_Ax2 ortogonaliza x contra ella.
+    HLRAlgo_Projector projector(gp_Ax2(gp::Origin(), view, x));
+    Handle(HLRBRep_Algo) algo = new HLRBRep_Algo();
+    algo->Add(*asShape(shape));
+    algo->Projector(projector);
+    algo->Update();
+    algo->Hide();
+    HLRBRep_HLRToShape result(algo);
+    std::vector<double> out;
+    hlrEdges(result.VCompound(), true, deflection, out);
+    hlrEdges(result.OutLineVCompound(), true, deflection, out);
+    hlrEdges(result.HCompound(), false, deflection, out);
+    hlrEdges(result.OutLineHCompound(), false, deflection, out);
+    auto data = new std::string(reinterpret_cast<const char*>(out.data()), out.size() * sizeof(double));
+    *count = static_cast<int>(out.size());
+    *blob = reinterpret_cast<int64_t>(data);
+    return static_cast<int>(UO_OK);
   });
 }
 

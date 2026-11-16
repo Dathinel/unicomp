@@ -121,7 +121,6 @@ public sealed record StressCheck(string Id, CheckModel Model, string Name)
 /// Sección mecánica de montaje.json v4 (D-013): la verdad de los cuerpos. Solo lee el <c>Circuit</c> (D-001): al quitar una pieza
 /// electrónica se van su cuerpo y las cargas de masa que colgaban de él.
 /// </summary>
-// shortcut: Sheets (planos, M3) entra con su ronda.
 public sealed class MechanicsModel
 {
     public string Units { get; set; } = "mm";
@@ -189,6 +188,35 @@ public sealed class MechanicsModel
         return def.Id;
     }
 
+    /// <summary>Los planos (diseno-mecanica.md §7, ronda M3): uno por pieza, con lo que el alumno tocó; las vistas y las cotas automáticas se rehacen.</summary>
+    public List<Drawings.DrawingSheet> Sheets { get; set; } = [];
+
+    /// <summary>
+    /// Lo primero que no vale de los planos, o null: un plano mal formado, ids repetidos, dos planos de la misma pieza o uno de una pieza
+    /// que no está (no hay forma de borrar piezas todavía; cuando la haya, quitar la pieza quita su plano en el mismo paso).
+    /// </summary>
+    public string? SheetProblem()
+    {
+        var ids = new HashSet<string>(StringComparer.Ordinal);
+        var parts = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var s in Sheets)
+        {
+            if (s.Problem() is { } p) return p;
+            if (!ids.Add(s.Id)) return $"dos planos con el id {s.Id}.";
+            if (!parts.Add(s.PartId ?? "")) return s.PartId is null ? "dos planos de conjunto." : $"dos planos de la pieza {s.PartId}.";
+            if (s.PartId is { } part && !Parts.Any(x => x.Id == part)) return $"el plano {s.Id} es de la pieza {part}, que no está en el montaje.";
+        }
+        return null;
+    }
+
+    /// <summary>El primer id de plano libre: H1, H2…</summary>
+    public string NewSheetId()
+    {
+        int n = 1;
+        while (Sheets.Any(s => s.Id == "H" + n.ToString(System.Globalization.CultureInfo.InvariantCulture))) n++;
+        return "H" + n.ToString(System.Globalization.CultureInfo.InvariantCulture);
+    }
+
     /// <summary>La impresora de las piezas FDM (cama, caudal): la tanda de 3MF y la estimación de masa y tiempo.</summary>
     public PrinterSettings Printer { get; set; } = new();
 
@@ -231,7 +259,8 @@ public sealed class MechanicsModel
         .. (MotionStudies ?? []).Where(s => s is not null).SelectMany(StudyLists),
         .. (Mates ?? []).Where(m => m is not null).SelectMany(MateLists),
         ("mechanics.variables", Variables), ("mechanics.printer", Printer), ("mechanics.partDefinitions", PartDefinitions),
-        .. SketchLists("mechanics.sketches", Sketches), .. PartLists(PartDefinitions),
+        ("mechanics.sheets", Sheets),
+        .. SketchLists("mechanics.sketches", Sketches), .. PartLists(PartDefinitions), .. SheetLists(Sheets),
     ];
 
     private static (string Name, object? Value)[] RefLists(string name, MateRef? r) =>
@@ -264,6 +293,31 @@ public sealed class MechanicsModel
             foreach (var item in RefLists("mechanics.motionStudies.plot.a", plot.A)) yield return item;
             foreach (var item in RefLists("mechanics.motionStudies.plot.b", plot.B)) yield return item;
             yield return ("mechanics.motionStudies.plot.name", plot.Name);
+        }
+    }
+
+    private static IEnumerable<(string Name, object? Value)> SheetLists(List<Drawings.DrawingSheet>? sheets)
+    {
+        foreach (var s in sheets ?? [])
+        {
+            if (s is null) continue;
+            yield return ("mechanics.sheets.id", s.Id);
+            yield return ("mechanics.sheets.front", s.Front);
+            yield return ("mechanics.sheets.notes", s.Notes);
+            yield return ("mechanics.sheets.fields", s.Fields);
+            if (s.Fields is { } f)
+                foreach (var v in new[] { f.Title, f.Number, f.Author, f.Checked, f.Approved, f.Owner, f.Revision, f.Date, f.Status }) yield return ("mechanics.sheets.fields", v);
+            yield return ("mechanics.sheets.dimensions", s.Dimensions);
+            yield return ("mechanics.sheets.suppressed", s.Suppressed);
+            yield return ("mechanics.sheets.confirmed", s.Confirmed);
+            foreach (var d in s.Dimensions ?? [])
+            {
+                if (d is null) continue;
+                yield return ("mechanics.sheets.dimensions.id", d.Id);
+                yield return ("mechanics.sheets.dimensions.view", d.View);
+                yield return ("mechanics.sheets.dimensions.prefix", d.Prefix);
+                yield return ("mechanics.sheets.dimensions.anchors", d.Anchors);
+            }
         }
     }
 

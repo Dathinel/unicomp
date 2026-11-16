@@ -246,32 +246,32 @@ Todos escriben a un `Stream`, con `System.IO.Compression` y `XmlWriter` o texto 
 
 ### 7.1 Normas
 
-| Tema | NTC | Equivalente ISO | ¿Se aplica sin el texto? |
-|---|---|---|---|
-| Formatos y plegado | NTC 1687 [S1] | ISO 5457 | Sí: A0–A4, margen de archivo de 20 mm y 10 mm en los demás lados, todo público en resúmenes |
-| Rótulo o cajetín | NTC 1914 [S1] | ISO 7200 | Sí: campos de ISO 7200, ancho máximo de 180 mm, abajo a la derecha |
-| Escalas | NTC 1580 [S1][S2] | ISO 5455 | Sí: 1:1, 1:2, 1:5, 1:10 y 2:1, 5:1 |
-| Terminología | NTC 1594 [S1] | ISO 10209 | No hace falta |
-| Rotulación (letras) | NTC 2527 y NTC 2528 [S1] | ISO 3098 | Sí: tipo B recto, h = 3,5 y 5 mm (Helvetica como aproximación) |
-| Principios de presentación: líneas y vistas | NTC 1777 [S3] **(verificar alcance)** | ISO 128 | Sí en lo básico: continua gruesa 0,5 / fina 0,25, trazos para lo oculto y trazo y punto para los ejes |
-| Proyección | (dentro de NTC 1777) | ISO 5456-2 | Sí: primer diedro (método E) con su símbolo |
-| Textura superficial | NTC 1960 [S2] **(verificar)** | ISO 1302 → 21920-1 | Solo Ra y el símbolo básico; lo demás necesita la norma |
-| Acotado | Por confirmar; [S2] cita NTC 1960 como «acotado» y «textura» a la vez | ISO 129-1 | Lo básico sí; el acotado funcional, no |
-| Tolerancias generales | Por confirmar | ISO 2768-1 (f, m, c, v) | Sí, con la tabla de clases |
-| Ajustes | Por confirmar | ISO 286 | Sí: H7/k6 (asiento del 608) y H7/g6 |
-| Tolerancias geométricas | Por confirmar | ISO 1101 | **No**: necesita la norma; fuera de la v1 |
-| Lista de piezas y marcas de referencia | Por confirmar | ISO 7573 e ISO 6433 | Lo básico sí |
+Verificado en la ronda M3 (15-nov) con las fuentes de abajo; ninguna NTC se leyó entera (son de pago, pregunta 2), así que cada fila dice qué está confirmado y la app sigue la ISO equivalente, como decidió D-015.
 
-Los títulos de NTC 1687, 1914, 1580 y 1594 coinciden en varias fuentes. NTC 1777, 1960, 1831, 1832, 1833, 1912, 2048 y 2529 aparecen en temarios universitarios sin título fiable [S1][S3]: hay que confirmarlas con los textos (pregunta 2). Mientras tanto, la app sigue la ISO equivalente y el cajetín dice «según ISO 5457/7200 (equivalentes a NTC 1687/1914)».
+| Tema | NTC | Equivalente ISO que aplica la app | Qué se confirmó | Fuente |
+|---|---|---|---|---|
+| Formatos y plegado | NTC 1687 | ISO 5457: A4 vertical (210 × 297) y A3–A1 horizontales, recuadro de 0,7 mm a 20 mm del borde de archivo y a 10 de los demás, marcas de centrado, retícula de zonas (números de izquierda a derecha, letras de arriba abajo, sin I ni O) | Número y título («formatos y plegados para los dibujos y documentos técnicos») | [S1], [S24] |
+| Rótulo o cajetín | NTC 1914 (2001), «Rotulado de planos» | ISO 7200: 180 mm de ancho, abajo a la derecha; propietario legal, número de identificación, título, tipo de documento, fecha de emisión, revisión, idioma, hoja, creador y aprobación | Número, título y año | [S1], [S24] |
+| Escalas | NTC 1580 (1988), «Escalas» | ISO 5455: 10:1, 5:1, 2:1, 1:1, 1:2, 1:5, 1:10, 1:20, 1:50, 1:100 | Número, título y año | [S1], [S24] |
+| Principios de presentación: vistas y proyección | NTC 1777 | ISO 128-30 (vistas), ISO 128-20/24 (líneas: continua gruesa 0,5, fina 0,25, trazos 12d/3d para lo oculto, trazo largo y punto para ejes) e ISO 5456-2 (primer diedro, método E, con su símbolo) | Que es la norma de los «principios generales de presentación … siguiendo los métodos de proyección ortográfica», con vistas principales, auxiliares y en corte | [S3] |
+| Acotado | NTC 1960 | ISO 129-1: cotas fuera de la pieza, texto encima de la línea (método 1), flechas cerradas de 15°, acotado en paralelo desde una referencia | Que se enseña como la norma de acotado (apunte «Acotado NTC 1960» de la UNAL) | [S25], [S2] |
+| Tolerancias generales | No se encontró NTC propia | ISO 2768-1 (f, m, c, v; tablas 1 a 3) | Que en Colombia se usa la ISO directamente en planos de taller | [S26] |
+| Ajustes | No se encontró NTC propia | ISO 286-1/-2 (IT5–IT11; H, f, g, h, js, k, m, n, p hasta 500 mm) | — | Tablas de la norma |
+| Textura superficial | No se confirmó (NTC 1960 aparece citada también como «textura» en [S2]) | ISO 1302 (ya sustituida por ISO 21920-1:2021): símbolo básico, barra de arrancar material y Ra | — | [S2] |
+| Rotulación | NTC 2527 y 2528 | ISO 3098 tipo B; la app usa Helvetica con el alto de mayúsculas de la norma (3,5 y 5 mm) | Números | [S1] |
+| Lista de piezas y marcas | Por confirmar | ISO 7573 (lista encima del cajetín, encabezado abajo) e ISO 6433 (marcas de 10 mm con línea de referencia) | — | — |
+| Tolerancias geométricas | Por confirmar | ISO 1101: fuera de esta ronda | — | — |
+
+**Nota sobre la numeración del pedido de M3.** El pedido decía «NTC 1580 (formatos)» y «NTC 1687 (cajetín, equivale a ISO 7200)». Las fuentes coinciden en otra cosa: NTC 1580 son las **escalas**, NTC 1687 los **formatos** (ISO 5457) y NTC 1914 el **rotulado** o cajetín (ISO 7200). La app y el cajetín usan la numeración de las fuentes; si la biblioteca de la universidad dice otra cosa, cambia una línea de `DrawingBuilder.Notes`.
 
 ### 7.2 Vistas
 
 - **Lámina:** la vista de frente es el perfil exacto (arcos incluidos) y las dos de canto son rectángulos del espesor.
 - **Perfil:** alzado y sección.
-- **Modelada (y comercial generada por OCCT):** vistas exactas con líneas ocultas de `HLRBRep`, arcos y círculos como tales (`diseno-cad.md` §7.2, ronda C8.3).
+- **Modelada (y comercial generada por OCCT):** vistas exactas con líneas ocultas de `HLRBRep`, arcos y círculos como tales (`diseno-cad.md` §7.2, ronda C8.3; `uo_hlr`, API 3 de `unicomp_occt.dll`).
 - **Importada:** frente, planta, lateral e isométrica, con aristas vivas (diedro > 30°) y siluetas. Las ocultas se quitan con un z-buffer en CPU de 2048² por vista: las aristas visibles salen continuas y las ocultas a trazos.
 
-Las circunferencias se reconocen en los bucles de aristas por ajuste de círculo, para acotarlas como Ø y poner sus ejes. Se puede añadir un corte A–A con un plano, reusando el corte de malla de §5.1.
+Las circunferencias se reconocen en los bucles de aristas por ajuste de círculo, para acotarlas como Ø y poner sus ejes. Se puede añadir un corte A–A con un plano, reusando el corte de malla de §5.1 (**pendiente**: en M3 solo lleva corte el perfil, con su traza A–A en el alzado según ISO 128-44; el corte general de cualquier pieza va en una ronda aparte, ver el estado de M3).
 
 ### 7.3 Cotas automáticas y su edición
 
@@ -290,9 +290,9 @@ El plano de conjunto lleva vista isométrica explosionada (cada pieza desplazada
 
 ### 7.5 Preguntas antes de exportar
 
-Un diálogo pide solo lo que falta. Las razones de bloqueo son dos: un campo obligatorio vacío o una cota huérfana.
+Un diálogo pide solo lo que falta o no se ha confirmado. Lo que se responde va a la pieza (material, espesor real en `Thickness`, acabado, cantidad, impresión) o al montaje (kerf), que son la única verdad (D-001, D-018): el plano solo guarda en `confirmed` qué se confirmó, así que el cajetín, las cotas, la masa y la lista de materiales dicen lo mismo. Bloquean un campo obligatorio vacío o sin confirmar, una cota huérfana y una tolerancia que ya no vale para su cota (un H7 por encima de 500 mm, un texto raro de `montaje.json`).
 
-- **Siempre se pregunta:** material, espesor real medido (aparece prellenado con el nominal), acabado y cantidad.
+- **Siempre se pregunta:** material y acabado (si faltan), espesor real medido (prellenado con el espesor real que ya tiene la pieza) y cantidad.
 - **Para el láser:** kerf.
 - **Para FDM:** relleno, perímetros y orientación.
 - **Para el plano:** tolerancia general y los campos del cajetín.
@@ -397,6 +397,10 @@ La caja del monitor de estrés (M5) la hace C6.
 
 ### Ronda M3: planos NTC
 
+**Estado de M3 (15-nov, rama `mecanica/m3-planos`).** Hechas M3.1 a M3.5 y M3.7 con sus pruebas (`DrawingTests`, `DrawingViewTests`, `DrawingDimensionTests`, `DrawingQuestionTests`, en `tests\Unicomp.Core.Tests`) y la subvista Planos (Mecánica › Planos, acción `view.drawing`): la vista previa es el mismo PDF que se exporta, pintado por `Windows.Data.Pdf`; clic en el texto de una cota la elige y arrastrarla la mueve; tolerancia, borrar y «Restaurar automáticas» en el panel. La autoprueba añade la línea `planos:` (muro de la estación, nodo de las monedas y una placa modelada; `autoprueba-planos-*.png`). **M3.6 queda preparada, no terminada:** `AssemblyDrawing` hace la isométrica del ensamble, las marcas de ISO 6433 y la lista de piezas de ISO 7573 contra la interfaz mínima `IExplodedLayout` (`Offset(pieza, copia)`), y por ahora se usa `Unexploded` (todo en su sitio); al unir C4 se le pasa su explosionado y se prueba el plano del carro. Decisiones: las cotas tocadas se guardan con anclas a la geometría de la vista (`ext:xmin`, `c:x,y,r`, `a:x,y,r`, `p:x,y`) o a la intención de diseño (`sk:F2:K1`, `ex:F3`), así que una que pierde su arista queda huérfana y bloquea; las automáticas sin tocar no se guardan. Las cotas de boceto inclinadas no pasan al plano (no hay cota alineada todavía) y una cadena de malla que mezcla rectas y arcos tangentes sale en rectas (`shortcut:` en el código). Se omiten las aristas tangentes de los redondeos, como pide ISO 128-30. Pendiente a mano: imprimir el A4 y medir el recuadro, y abrir el DXF en LibreCAD.
+
+**Tras la revisión de M3 (15-nov).** El plano sigue al montaje: la subvista se recompone con Ctrl+Z, con la pieza editada en otro contexto y al abrir otro archivo (el plano se busca por su pieza), y exportar recompone si la página no es la del montaje de ahora; mirar un plano no lo crea ni deja un paso de deshacer (se compone uno de paso que entra con la primera edición). El espesor real y la cantidad del diálogo van a la pieza y el kerf al montaje; el plano solo guarda `confirmed`. El diálogo pregunta además el kerf (láser) y el relleno, los perímetros y la orientación (FDM). Una cota guarda su lado (`side`), así que arrastrarla otra vez no la devuelve; las de una vista apagada ni salen ni bloquean, y vuelven al encenderla; una tolerancia que no vale bloquea. Las anclas de las circunferencias y arcos con nombre siguen a su entidad: `n:pc2@…` (el círculo 2 del perfil de una lámina, `pa1.4` un arco de su contorno) y `n:S1.C3@…` (la entidad de boceto de una modelada, en las vistas que miran de frente a su boceto); las claves de las automáticas llevan ese nombre (`front:x:pc2`), así que una cota tocada o borrada sigue al agujero cuando se mueve. La profundidad de una extrusión se evalúa con las variables de la instancia («T*2») y su cota arranca en el perfil. Las vistas proyectadas se guardan en caché por la huella de la pieza (cambiar el cajetín no relanza HLR), las copias del sólido se liberan al terminar y una composición vieja se cancela entre vistas. Las notas se parten igual que se dibujan y, si no caben junto al cajetín, suben encima de él; la retícula de ISO 5457 parte de las marcas de centrado; la fecha de emisión se fija al exportar por primera vez; `montaje.json` rechaza planos con escala, rugosidad, frente, lado o distancia que no valen, ids repetidos, dos planos de una pieza o uno de una pieza que no está. **Quedan para otra ronda** (no caben en esta): el corte A–A con un plano de cualquier pieza (§7.2; hoy solo el perfil, con su traza); anclar a nombres topológicos las aristas de HLR que no salen de una entidad de boceto (redondeos, chaflanes, copias de un patrón) y los vértices (`p:x,y`), que siguen por posición; y en la lista de piezas del conjunto (M3.6), los cuerpos de la electrónica.
+
 | # | Tarea | Terminado cuando |
 |---|---|---|
 | M3.1 | Hojas A4–A1 con margen, cajetín ISO 7200 y símbolo del primer diedro | El PDF mide lo que dice la norma (A4 = 210 × 297) |
@@ -461,4 +465,8 @@ Las preguntas 1 y 3 quedaron respondidas el 15-nov: la 1 con la **opción b** (C
 - [S21] `maqueta_impresa/esfuerzos.py` del proyecto de monedas (valores del PLA y admisibles)
 - [S22] 3MF Core Specification: https://github.com/3MFConsortium/spec_core
 - [S23] USDA FPL, *Wood Handbook* (FPL-GTR-190), cap. 12: https://www.fpl.fs.usda.gov/documnts/fplgtr/fplgtr190/fplgtr190.pdf
+- [S24] Normalización del dibujo (mapa de curso: NTC 1580 escalas, 1594 terminología, 1687 formatos, 1914 rotulado): https://www.goconqr.com/mapamental/39886436/normalizacion-del-dibujo
+- [S25] Universidad Nacional de Colombia, apunte «Acotado NTC 1960»: https://losestudiantes.com/universidad-nacional/courses/2016869/files/d79ob11msdxmexb-acotado-ntc-1960-pdf-application-pdf
+- [S26] ISO 2768 (estado de la norma y uso como tolerancias genéricas): https://www.iso.org/es/contents/data/standard/08/57/85741.html y https://noesis.uis.edu.co/bitstreams/0cf0d7e7-96ca-46c3-85ef-6f3753785021/download
+- [S27] ISO 5456-2:1996 (muestra: el primer diedro y su símbolo, figura 4) y el criterio del símbolo (la base grande del cono hacia las circunferencias): https://cdn.standards.iteh.ai/samples/11502/cef8abb25a204691907a077adf420d24/ISO-5456-2-1996.pdf y https://aimsindustrial.com.au/blogs/product-guides/engineering-drawing-symbols-guide
 - Formatos de referencia: Autodesk *DXF Reference* (R12) e ISO 32000-1 / *PDF Reference 1.4*. Libros: Gere, *Mecánica de materiales*; Young y Budynas, *Roark's Formulas for Stress and Strain*.

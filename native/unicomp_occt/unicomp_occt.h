@@ -25,7 +25,7 @@ extern "C" {
 #endif
 
 /* Versión de esta API; sube al cambiar cualquier firma. */
-#define UO_API_VERSION 4
+#define UO_API_VERSION 5
 
 enum uo_status
 {
@@ -177,6 +177,16 @@ UO_API int uo_make_helix(double px, double py, double pz, double ax, double ay, 
 UO_API int uo_sweep(int64_t profile, int64_t path, int mode, double bx, double by, double bz, int transition, double end_scale, int64_t guide, int contact, double twist, int64_t* result, int64_t* history);
 /* Recubrimiento sólido por las secciones (caras, lazos o puntos; un punto solo al principio o al final); ruled != 0 reglado. */
 UO_API int uo_loft(const int64_t* sections, int count, int ruled, int64_t* result, int64_t* history);
+
+/* ---- API 5: planos (ronda M3, diseno-mecanica.md §7.2) ---- */
+
+/* Vista con líneas ocultas exactas (HLRBRep_Algo). El observador mira en la dirección (dx, dy, dz); (xx, xy, xz) es el eje x
+   del papel (se ortogonaliza). blob recibe `count` doubles, uo_blob_read los copia (8·count bytes) y uo_blob_free los suelta.
+   Cada tramo es [visible, tipo, n, n valores] en mm del papel (x a la derecha, y arriba):
+   tipo 0 recta x1 y1 x2 y2; 1 arco antihorario cx cy r a0 a1 (rad, a1 > a0; circunferencia si a1 − a0 = 2π);
+   2 curva aplanada con flecha ≤ deflection, x y por punto. Salen las aristas vivas y los contornos aparentes;
+   las aristas tangentes (de redondeos) no, como en ISO 128-30. */
+UO_API int uo_hlr(int64_t shape, double dx, double dy, double dz, double xx, double xy, double xz, double deflection, int64_t* blob, int* count);
 
 /* Solo para las pruebas de contención: provoca un acceso indebido dentro de la DLL. */
 UO_API int uo_debug_crash(void);

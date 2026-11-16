@@ -5,7 +5,8 @@ namespace Unicomp.Core.Fabrication;
 
 /// <summary>
 /// DXF R12 en ASCII (diseno-mecanica.md §6): <c>$ACADVER AC1009</c>, tabla de capas con colores de AutoCAD (CORTE 1, GRABADO 7,
-/// DOBLEZ 5, PEGANTE 30, REFERENCIA 8), POLYLINE/VERTEX con abultamiento (los arcos van como arcos), CIRCLE y TEXT. R12 no lleva
+/// DOBLEZ 5, PEGANTE 30, REFERENCIA 8; en los planos CONTORNO 7, OCULTA 4 a trazos, EJES 6 de trazo y punto, COTAS 3 y MARCO 7),
+/// SOLID para las puntas de flecha, POLYLINE/VERTEX con abultamiento (los arcos van como arcos), CIRCLE y TEXT. R12 no lleva
 /// unidades en la cabecera: un TEXT en REFERENCIA dice «mm».
 /// </summary>
 public static class DxfWriter
@@ -34,20 +35,25 @@ public static class DxfWriter
         G(2, "TABLES");
         G(0, "TABLE");
         G(2, "LTYPE");
-        G(70, "2");
+        G(70, "3");
         Ltype("CONTINUOUS", "Continua", []);
         Ltype("DASHED", "Trazos __ __ __", [2.0, -1.0]);
+        // ISO 128-20, línea 04 con d = 0,25: trazo de 24d, hueco de 3d, punto de 0,5d.
+        Ltype("CENTER", "Trazo y punto ____ . ____", [6.0, -0.75, 0.125, -0.75]);
         G(0, "ENDTAB");
         G(0, "TABLE");
         G(2, "LAYER");
-        G(70, "5");
-        foreach (var layer in Enum.GetValues<Layer>())
+        // Las cinco de fabricación siempre (los talleres las esperan); las de plano, solo si el dibujo las usa.
+        var used = drawing.Polylines.Select(p => p.Layer).Concat(drawing.Circles.Select(c => c.Layer)).Concat(drawing.Texts.Select(t => t.Layer)).ToHashSet();
+        var layers = Enum.GetValues<Layer>().Where(l => l <= Layer.Reference || used.Contains(l)).ToList();
+        G(70, layers.Count.ToString(CultureInfo.InvariantCulture));
+        foreach (var layer in layers)
         {
             G(0, "LAYER");
             G(2, LayerName(layer));
             G(70, "0");
             G(62, LayerColor(layer).ToString(CultureInfo.InvariantCulture));
-            G(6, layer == Layer.Fold ? "DASHED" : "CONTINUOUS");
+            G(6, layer switch { Layer.Fold or Layer.Hidden => "DASHED", Layer.Center => "CENTER", _ => "CONTINUOUS" });
         }
 
         G(0, "ENDTAB");
@@ -57,6 +63,22 @@ public static class DxfWriter
         G(2, "ENTITIES");
         foreach (var p in drawing.Polylines)
         {
+            if (p.Filled && p.Vertices.Count is 3 or 4 && p.Vertices.All(v => v.Bulge == 0))
+            {
+                // SOLID lleva sus cuatro esquinas en zigzag (1, 2, 4, 3); un triángulo repite la tercera.
+                var q = p.Vertices;
+                Vertex[] corners = q.Count == 3 ? [q[0], q[1], q[2], q[2]] : [q[0], q[1], q[3], q[2]];
+                G(0, "SOLID");
+                G(8, LayerName(p.Layer));
+                for (int k = 0; k < 4; k++)
+                {
+                    N(10 + k, corners[k].X);
+                    N(20 + k, corners[k].Y);
+                    N(30 + k, 0);
+                }
+                continue;
+            }
+
             G(0, "POLYLINE");
             G(8, LayerName(p.Layer));
             G(66, "1");
@@ -116,7 +138,7 @@ public static class DxfWriter
             N(40, t.Height);
             G(1, Ascii(t.Value));
             if (t.Angle != 0) N(50, t.Angle);
-            G(72, "1");
+            G(72, t.Anchor < 0.25 ? "0" : t.Anchor > 0.75 ? "2" : "1");
             N(11, t.X);
             N(21, t.Y);
             N(31, 0);
@@ -130,6 +152,11 @@ public static class DxfWriter
         Layer.Engrave => "GRABADO",
         Layer.Fold => "DOBLEZ",
         Layer.Glue => "PEGANTE",
+        Layer.Visible => "CONTORNO",
+        Layer.Hidden => "OCULTA",
+        Layer.Center => "EJES",
+        Layer.Thin => "COTAS",
+        Layer.Frame => "MARCO",
         _ => "REFERENCIA",
     };
 
@@ -139,6 +166,10 @@ public static class DxfWriter
         Layer.Engrave => 7,
         Layer.Fold => 5,
         Layer.Glue => 30,
+        Layer.Visible or Layer.Frame => 7,
+        Layer.Hidden => 4,
+        Layer.Center => 6,
+        Layer.Thin => 3,
         _ => 8,
     };
 

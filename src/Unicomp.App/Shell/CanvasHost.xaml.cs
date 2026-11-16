@@ -61,6 +61,7 @@ internal sealed partial class CanvasHost : UserControl, IEditorView
             && services.Session.StimulusOf(reference) is { } stimulus ? stimulus * def.Electrical.Param("hzPerUnit", 1) : null;
         Sketch.Attach(services);
         Part.Attach(services);
+        Drawing.Attach(services);
         Assembly.MechanicsClicked += ray =>
         {
             if (PartOpen) Part.PickAt(ray);
@@ -167,11 +168,17 @@ internal sealed partial class CanvasHost : UserControl, IEditorView
     /// <summary>En Mecánica, si está abierto el contexto Boceto en lugar de la escena con su panel.</summary>
     public bool SketchOpen { get; private set; }
 
+    /// <summary>En Mecánica, si está abierta la subvista Planos.</summary>
+    public bool DrawingOpen { get; private set; }
+
     /// <summary>Montaje, Esquema, Dividido o Mecánica: en Esquema el 3D deja de pintar; al mostrar el esquema se encuadra; en Mecánica el 3D pinta Mechanics o, con <paramref name="sketch"/>, se abre el boceto.</summary>
-    public void Show(CanvasView view, bool sketch = false, bool part = false)
+    public void Show(CanvasView view, bool sketch = false, bool part = false, bool drawing = false)
     {
         View = view;
         bool mechanics = view == CanvasView.Mechanics;
+        DrawingOpen = mechanics && drawing;
+        Drawing.Visibility = DrawingOpen ? Visibility.Visible : Visibility.Collapsed;
+        if (DrawingOpen) (sketch, part) = (false, false);
         // El boceto es un contexto de Mecánica (diseno-cad.md §8.1): tapa el lienzo entero y el 3D deja de pintar.
         SketchOpen = mechanics && sketch;
         // La pieza también: el panel pasa a ser su árbol y el lienzo lleva el marco del acento.
@@ -187,7 +194,7 @@ internal sealed partial class CanvasHost : UserControl, IEditorView
         Mechanics.Visibility = mechanics && !SketchOpen && !PartOpen ? Visibility.Visible : Visibility.Collapsed;
         _mechanicsFramed = null;
         SplitLine.Visibility = view == CanvasView.Split ? Visibility.Visible : Visibility.Collapsed;
-        Assembly.Active = view != CanvasView.Schematic && !SketchOpen;
+        Assembly.Active = view != CanvasView.Schematic && !SketchOpen && !DrawingOpen;
         Schematic.Visibility = view is CanvasView.Assembly or CanvasView.Mechanics ? Visibility.Collapsed : Visibility.Visible;
         if (SketchOpen)
         {

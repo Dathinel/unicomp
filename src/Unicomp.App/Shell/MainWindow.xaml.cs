@@ -219,6 +219,7 @@ internal sealed partial class MainWindow : Window, IShellHost, IDisposable
 
         Canvas.Mechanics.PickSave = name => PickSaveAsync("Plantillas y archivos de corte", ".pdf", name, _settings.Current.LastOpenFolder);
         Canvas.Mechanics.OpenAssembly = OpenFile;
+        Canvas.Drawing.PickSave = name => PickSaveAsync("Plano en PDF (y DXF al lado)", ".pdf", name, _settings.Current.LastExportFolder);
         Canvas.Mechanics.PickImport = () => PickOpenAsync(".stl;*.3mf", _settings.Current.LastOpenFolder);
 
         // Los avisos y la guía se calculan en otro hilo; cuando llegan, se repinta lo que depende de ellos.
@@ -252,6 +253,8 @@ internal sealed partial class MainWindow : Window, IShellHost, IDisposable
         FlipButton.IsEnabled = Canvas.ShowingSchematic;
         if (Canvas.View == CanvasView.Mechanics) Canvas.Mechanics.Refresh();
         if (Canvas.PartOpen) Canvas.Part.Refresh();
+        // Ctrl+Z, la pieza editada en otro contexto o abrir otro archivo: el plano se recompone con el montaje de ahora (D-001).
+        if (Canvas.DrawingOpen) Canvas.Drawing.RefreshIfChanged();
         SyncModeButtons();
         NotifyUnplaced(session);
         MaybeShowHints(session);

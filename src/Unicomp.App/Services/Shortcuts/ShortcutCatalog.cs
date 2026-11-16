@@ -96,6 +96,7 @@ public static class ShortcutCatalog
         A("view.mechanics", "Mecánica", "Ctrl+4"),
         A("view.sketch", "Boceto de la mecánica"),
         A("view.part", "Pieza de la mecánica"),
+        A("view.drawing", "Planos de la mecánica"),
         A("view.cycle", "Siguiente vista", "Ctrl+Tab"),
         A("view.fit", "Encuadrar", "F"),
         A("view.top", "Cenital", "7"),

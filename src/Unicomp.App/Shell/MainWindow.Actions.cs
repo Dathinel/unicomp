@@ -405,6 +405,10 @@ internal sealed partial class MainWindow
             case "view.mechanics": SetView(CanvasView.Mechanics); break;
             case "view.sketch": SetView(CanvasView.Mechanics, sketch: true); break;
             case "view.part": OpenPart(session); break;
+            case "view.drawing":
+                SetView(CanvasView.Mechanics, drawing: true);
+                Canvas.Drawing.Open(Canvas.Mechanics.SelectedPart);
+                break;
             case "part.new":
                 session.Part.NewPart();
                 SetView(CanvasView.Mechanics, part: true);
@@ -585,9 +589,9 @@ internal sealed partial class MainWindow
     }
 
     /// <summary>Montaje, Esquema, Dividido o Mecánica (Ctrl+1/2/3/4, Ctrl+Tab cicla; <paramref name="sketch"/> abre el boceto en Mecánica): el lienzo cambia, el segmentado lo refleja y la pista explica la vista.</summary>
-    private void SetView(CanvasView view, bool sketch = false, bool part = false)
+    private void SetView(CanvasView view, bool sketch = false, bool part = false, bool drawing = false)
     {
-        Canvas.Show(view, sketch, part);
+        Canvas.Show(view, sketch, part, drawing);
         AssemblyTab.IsChecked = view == CanvasView.Assembly;
         SchematicTab.IsChecked = view == CanvasView.Schematic;
         SplitTab.IsChecked = view == CanvasView.Split;
@@ -602,6 +606,7 @@ internal sealed partial class MainWindow
             CanvasView.Schematic => "Esquema: clic en el catálogo añade, arrastra símbolos, arrastra de pin a pin para cablear, Supr borra, rueda acerca, botón central desplaza, Ctrl+Z/Y.",
             CanvasView.Split => "Dividido: montaje a la izquierda y esquema a la derecha; las teclas actúan sobre la última vista pulsada.",
             CanvasView.Mechanics when Canvas.SketchOpen => Session?.Sketch.Status ?? "Boceto: dibuje con L, R, C o A; D acota.",
+            CanvasView.Mechanics when Canvas.DrawingOpen => "Planos: el plano de la pieza en primer diedro con su cajetín; clic en una cota para elegirla, arrástrela para moverla; Exportar pregunta lo que falte.",
             CanvasView.Mechanics when Canvas.PartOpen => "Pieza: S boceto, E extruir, Mayús+E cortar, F redondeo, H agujero; F4 va al primer error, Ctrl+B mueve la barra de retroceso, Esc vuelve a Mecánica.",
             CanvasView.Mechanics => "Mecánica: arrastra una pieza libre para moverla con sus relaciones, o el vacío para orbitar; Mayús+arrastre elige por caja; J relación, I interferencias, Ctrl+Mayús+E explosiona.",
             _ => "3D: clic en el catálogo para colocar; arrastra para orbitar, la rueda acerca, el botón derecho desplaza.",

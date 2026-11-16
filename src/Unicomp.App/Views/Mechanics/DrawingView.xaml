@@ -1,0 +1,89 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Subvista Planos de Mecánica (diseno-mecanica.md §7 y §9, ronda M3): el plano de una pieza tal como sale en PDF (se pinta con el
+    lector de PDF de Windows a partir del mismo PDF que se exporta) y, a la derecha, el formato, la escala, las vistas, el cajetín sin
+    datos personales (el autor es un alias), la cota elegida (clic en su texto; arrastrar la mueve), lo que bloquea y Exportar.
+-->
+<UserControl
+    x:Class="Unicomp.App.Views.Mechanics.DrawingView"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    IsTabStop="True" UseSystemFocusVisuals="False">
+
+    <Grid Background="{StaticResource PanelBrush}">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="300" />
+        </Grid.ColumnDefinitions>
+
+        <Grid Grid.ColumnSpan="2" Padding="12,6" ColumnSpacing="8" Background="{StaticResource BarBrush}">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <TextBlock x:Name="Breadcrumb" Text="Mecánica › Planos" Style="{StaticResource BodyTextStyle}" VerticalAlignment="Center" />
+            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8">
+                <ComboBox x:Name="PartBox" MinWidth="220" SelectionChanged="OnPartChosen" AutomationProperties.Name="Pieza del plano" />
+                <Button Content="Volver a Mecánica" Tag="view.mechanics" Click="OnAction" />
+            </StackPanel>
+        </Grid>
+
+        <ScrollViewer x:Name="Scroller" Grid.Row="1" ZoomMode="Enabled" MinZoomFactor="0.5" MaxZoomFactor="8" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto" Background="{StaticResource CanvasBrush}">
+            <Grid x:Name="Paper" Margin="16" HorizontalAlignment="Center" VerticalAlignment="Center">
+                <Image x:Name="Preview" Stretch="Uniform" PointerPressed="OnPressed" PointerMoved="OnMoved" PointerReleased="OnReleased" AutomationProperties.Name="Vista previa del plano" />
+                <Canvas x:Name="Overlay" IsHitTestVisible="False" />
+            </Grid>
+        </ScrollViewer>
+
+        <ScrollViewer Grid.Row="1" Grid.Column="1" VerticalScrollBarVisibility="Auto" Padding="12,8" BorderBrush="{StaticResource StrokeBrush}" BorderThickness="1,0,0,0">
+            <StackPanel Spacing="6">
+                <TextBlock Text="Plano" Style="{StaticResource SubtitleTextStyle}" />
+                <TextBlock x:Name="Summary" Style="{StaticResource BodyTextStyle}" TextWrapping="Wrap" />
+
+                <TextBlock Text="Hoja y vistas" Style="{StaticResource CaptionTextStyle}" Margin="0,6,0,0" />
+                <ComboBox x:Name="PaperBox" Header="Formato (ISO 5457)" HorizontalAlignment="Stretch" SelectionChanged="OnLayoutChanged" />
+                <ComboBox x:Name="ScaleBox" Header="Escala (ISO 5455)" HorizontalAlignment="Stretch" SelectionChanged="OnLayoutChanged" />
+                <ComboBox x:Name="FrontBox" Header="Eje de la pieza en el alzado" HorizontalAlignment="Stretch" SelectionChanged="OnLayoutChanged" />
+                <CheckBox x:Name="TopCheck" Content="Planta" Click="OnLayoutChanged" />
+                <CheckBox x:Name="SideCheck" Content="Vista lateral izquierda" Click="OnLayoutChanged" />
+                <CheckBox x:Name="IsoCheck" Content="Isométrica" Click="OnLayoutChanged" />
+
+                <TextBlock Text="Cajetín (ISO 7200)" Style="{StaticResource CaptionTextStyle}" Margin="0,6,0,0" />
+                <TextBox x:Name="TitleBox" Header="Título" LostFocus="OnFieldChanged" />
+                <TextBox x:Name="NumberBox" Header="Número de plano" LostFocus="OnFieldChanged" />
+                <TextBox x:Name="AuthorBox" Header="Dibujó (alias, no su nombre)" LostFocus="OnFieldChanged" />
+                <TextBox x:Name="CheckedBox" Header="Revisó" LostFocus="OnFieldChanged" />
+                <TextBox x:Name="ApprovedBox" Header="Aprobó" LostFocus="OnFieldChanged" />
+                <TextBox x:Name="OwnerBox" Header="Propietario legal (institución o empresa)" LostFocus="OnFieldChanged" />
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                    <TextBox x:Name="RevisionBox" Header="Revisión" Width="80" LostFocus="OnFieldChanged" />
+                    <TextBox x:Name="DateBox" Header="Fecha (AAAA-MM-DD)" Width="150" LostFocus="OnFieldChanged" />
+                </StackPanel>
+                <TextBox x:Name="StatusBox" Header="Estado" LostFocus="OnFieldChanged" />
+                <ComboBox x:Name="RoughnessBox" Header="Rugosidad general Ra (ISO 1302)" HorizontalAlignment="Stretch" SelectionChanged="OnLayoutChanged" />
+                <TextBox x:Name="NotesBox" Header="Notas (una por línea)" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="60" LostFocus="OnFieldChanged" />
+
+                <TextBlock Text="Cota elegida" Style="{StaticResource CaptionTextStyle}" Margin="0,6,0,0" />
+                <TextBlock x:Name="SelectedText" Style="{StaticResource BodyTextStyle}" TextWrapping="Wrap" Text="Haga clic en el texto de una cota; arrástrela para moverla." />
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                    <TextBox x:Name="ToleranceBox" Width="150" PlaceholderText="±0,1 · +0,2/0 · H7" AutomationProperties.Name="Tolerancia de la cota elegida" />
+                    <Button x:Name="ApplyTolerance" Content="Aplicar" Click="OnApplyTolerance" />
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                    <Button x:Name="DeleteDimension" Content="Borrar cota" Click="OnDeleteDimension" />
+                    <Button Content="Restaurar automáticas" Click="OnRestore" />
+                </StackPanel>
+
+                <TextBlock Text="Exportar" Style="{StaticResource CaptionTextStyle}" Margin="0,6,0,0" />
+                <StackPanel x:Name="Blockers" Spacing="2" />
+                <Button x:Name="Export" Content="Exportar PDF y DXF…" Click="OnExport" AutomationProperties.Name="Exportar el plano a PDF y DXF" />
+                <TextBlock x:Name="Exported" Style="{StaticResource BodyTextStyle}" TextWrapping="Wrap" />
+            </StackPanel>
+        </ScrollViewer>
+    </Grid>
+</UserControl>

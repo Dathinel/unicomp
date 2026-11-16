@@ -67,6 +67,7 @@ public static class AssemblyJson
             if (value is null) throw new JsonException($"montaje.json: «{name}» no puede ser null.");
             if (value is IEnumerable<object?> items && items.Contains(null)) throw new JsonException($"montaje.json: «{name}» trae un elemento null.");
         }
+        if (a.Mechanics!.SheetProblem() is { } sheetProblem) throw new JsonException("montaje.json: " + sheetProblem);
         // Sin símbolos no hay nada colocado a mano que respetar (D-012).
         if (a.Schematic!.Symbols.Count == 0) a.Schematic.Manual = false;
         // Los bocetos sueltos de C1 (v3 en «cad» o v4 en «mechanics.sketches») pasan a una pieza modelada (C2).

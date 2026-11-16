@@ -81,6 +81,8 @@ internal static partial class OcctNative
     [LibraryImport(Lib, EntryPoint = "uo_make_helix")] internal static partial int MakeHelix(double px, double py, double pz, double ax, double ay, double az, double sx, double sy, double sz, double pitch, double height, double taper, int left, out Solid result);
     [LibraryImport(Lib, EntryPoint = "uo_sweep")] internal static partial int Sweep(Solid profile, Solid path, int mode, double bx, double by, double bz, int transition, double endScale, nint guide, int contact, double twist, out Solid result, out KernelHistory history);
     [LibraryImport(Lib, EntryPoint = "uo_loft")] internal static partial int Loft(ReadOnlySpan<nint> sections, int count, int ruled, out Solid result, out KernelHistory history);
+    // API 5 (ronda M3): vistas con líneas ocultas para los planos.
+    [LibraryImport(Lib, EntryPoint = "uo_hlr")] internal static partial int Hlr(Solid shape, double dx, double dy, double dz, double xx, double xy, double xz, double deflection, out nint blob, out int count);
 
     [LibraryImport(Lib, EntryPoint = "uo_debug_crash")] internal static partial int DebugCrash();
 }
