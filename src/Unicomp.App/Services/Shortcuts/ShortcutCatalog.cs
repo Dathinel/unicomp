@@ -11,9 +11,10 @@ public static class ShortcutGroups
     public const string Guide = "guide";
     public const string Sketch = "sketch";
     public const string Part = "part";
+    public const string Assembly = "assembly";
     public const string Help = "help";
 
-    public static IReadOnlyList<string> Order { get; } = [File, Edit, Mode, View, Sim, Sketch, Part, Guide, Help];
+    public static IReadOnlyList<string> Order { get; } = [File, Edit, Mode, View, Sim, Sketch, Part, Assembly, Guide, Help];
 
     public static string Display(string group) => group switch
     {
@@ -25,6 +26,7 @@ public static class ShortcutGroups
         Guide => "Guía",
         Sketch => "Boceto",
         Part => "Pieza",
+        Assembly => "Ensamblaje",
         Help => "Ayuda",
         _ => group,
     };
@@ -191,6 +193,14 @@ public static class ShortcutCatalog
         A("part.firstError", "Ir al primer error", "F4"),
         A("part.close", "Volver a Mecánica"),
 
+        // Ensamblaje (diseno-cad.md §8.2, C4): en la pestaña Mecánica fuera de la pieza y del boceto.
+        A("assembly.mate", "Relación de ensamblaje", "J"),
+        A("assembly.propose", "Proponer relaciones de las uniones"),
+        A("assembly.motion", "Calcular el estudio de movimiento"),
+        A("assembly.interference", "Interferencias", "I"),
+        A("assembly.autoExplode", "Explosionado automático"),
+        A("assembly.explode", "Explosionar o reunir", "Ctrl+Mayús+E"),
+
         A("guide.open", "Abrir guía…"),
         A("guide.next", "Paso siguiente", "Ctrl+→"),
         A("guide.previous", "Paso anterior", "Ctrl+←"),
@@ -226,7 +236,7 @@ public static class ShortcutCatalog
         return new ShortcutAction(id, label, group, keys)
         {
             Repeats = repeats,
-            Context = group is ShortcutGroups.Sketch or ShortcutGroups.Part ? group : null,
+            Context = group is ShortcutGroups.Sketch or ShortcutGroups.Part or ShortcutGroups.Assembly ? group : null,
             WorksInTextInput = group is ShortcutGroups.File or ShortcutGroups.View or ShortcutGroups.Sim or ShortcutGroups.Help,
         };
     }

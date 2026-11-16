@@ -386,6 +386,95 @@ internal sealed partial class PartView : UserControl, IEditorView
         return true;
     }
 
+    /// <summary>
+    /// Selección por caja en el 3D (Mayús + arrastre) con un campo de varias referencias armado, en un solo paso de deshacer: las caras
+    /// que se ven dentro de la caja (un rayo por cada una); las aristas y los vértices de esas caras cuyos puntos, proyectados con
+    /// <paramref name="toScreen"/> (metros de la escena a DIP), caen todos dentro (ventana) o alguno dentro (cruce). Las ya elegidas se
+    /// quedan. Devuelve cuántas añadió.
+    /// </summary>
+    internal int PickMany(IReadOnlyList<Unicomp.Core.Geometry.Ray> rays, bool window, Windows.Foundation.Rect box, Func<System.Numerics.Vector3, Windows.Foundation.Point> toScreen)
+    {
+        ArgumentNullException.ThrowIfNull(rays);
+        ArgumentNullException.ThrowIfNull(toScreen);
+        if (_picking is not { Multi: true } p || Part.Definition is not { } part || part.Find(p.Feature) is null)
+        {
+            _services?.Shell.Hint("La caja elige cuando está armado un campo de varias caras, aristas o vértices («Elegir en el 3D»).");
+            return 0;
+        }
+        if (BodyBefore(part, p.Feature) is not { } body)
+        {
+            _services?.Shell.Hint("Aún no hay sólido antes de esta operación: no hay nada que elegir.");
+            return 0;
+        }
+        var pose = Part.Instance(part)?.Pose ?? default;
+        var world = MechanicsMesh.World(pose);
+        // Del marco de la pieza (mm, z arriba) a la pantalla, como PartPanel.ToMesh y la Pose de la instancia.
+        bool Inside(Point3d q) => box.Contains(toScreen(System.Numerics.Vector3.Transform(new System.Numerics.Vector3((float)q.X, (float)q.Z, (float)-q.Y) * 0.001f, world)));
+        if (!Part.Service.TryUse(part.Id, k =>
+        {
+            var regenerator = new PartRegenerator(k, Part.Service.Cache);
+            var faces = new SortedSet<int>();
+            foreach (var ray in rays)
+            {
+                var (origin, direction) = PartPanel.ToPart(ray, pose);
+                if (k.Ray(body.Shape, origin, Vec.Normalize(direction)) is { Length: > 0 } hits) faces.Add(hits[0].Face);
+            }
+            var found = new List<TopoRef>();
+            switch (p.Kind)
+            {
+                case PickKind.Face:
+                    found.AddRange(faces.Select(f => regenerator.FaceRef(body, f)));
+                    break;
+                case PickKind.Edge:
+                    foreach (int e in faces.SelectMany(f => k.Adjacent(body.Shape, SubshapeKind.Face, f, SubshapeKind.Edge)).Distinct())
+                    {
+                        var info = k.Edge(body.Shape, e);
+                        if (info.Degenerated) continue;
+                        // shortcut: la arista se prueba por su principio, su mitad y su final (y el punto opuesto si es cerrada); una curva muy torcida que sale y entra de la caja puede quedar fuera en ventana. Muestrear la curva si se ve.
+                        Point3d[] samples = info.Closed ? [info.Start, info.Mid, Vec.Sub(Vec.Scale(info.Center, 2), info.Mid)] : [info.Start, info.Mid, info.End];
+                        if (!(window ? samples.All(Inside) : samples.Any(Inside))) continue;
+                        try
+                        {
+                            found.Add(regenerator.EdgeRef(body, e));
+                        }
+                        catch (FeatureException)
+                        {
+                        }
+                    }
+                    break;
+                default:
+                    foreach (int v in faces.SelectMany(f => k.Adjacent(body.Shape, SubshapeKind.Face, f, SubshapeKind.Vertex)).Distinct())
+                    {
+                        if (!Inside(k.SubshapeBounds(body.Shape, SubshapeKind.Vertex, v).Min)) continue;
+                        try
+                        {
+                            found.Add(regenerator.VertexRef(body, v));
+                        }
+                        catch (FeatureException)
+                        {
+                        }
+                    }
+                    break;
+            }
+            return found;
+        }, out var refs))
+        {
+            _services?.Shell.Hint("La pieza se está regenerando: vuelva a hacer la caja en un momento.");
+            return 0;
+        }
+        var current = part.Find(p.Feature)!.RefList(p.Key).Select(PartPanel.Key).ToHashSet(StringComparer.Ordinal);
+        var added = refs.Where(r => current.Add(PartPanel.Key(r))).ToList();
+        if (added.Count == 0)
+        {
+            _services?.Shell.Hint("La caja no añadió nada nuevo.");
+            return 0;
+        }
+        Part.Update(p.Feature, x => x.WithRefs(p.Key, [.. x.RefList(p.Key), .. added]), $"elegir {added.Count} con la caja");
+        _services?.Shell.Hint($"{added.Count} elegidas con la caja ({(window ? "ventana" : "cruce")}).");
+        Refresh();
+        return added.Count;
+    }
+
     private void Commit(string featureId, string key, string value, string original)
     {
         _previewTimer?.Stop();

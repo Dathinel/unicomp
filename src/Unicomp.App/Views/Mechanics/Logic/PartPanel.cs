@@ -556,6 +556,9 @@ internal static class PartPanel
             normals[i] = new Vec3(mesh.Normals[3 * i], mesh.Normals[3 * i + 2], -mesh.Normals[3 * i + 1]);
         }
         var colors = Enumerable.Repeat(c, mesh.VertexCount).ToArray();
-        return new TriangleMesh(positions, normals, colors, [.. mesh.Indices.Select(i => (uint)i)]);
+        var result = new TriangleMesh(positions, normals, colors, [.. mesh.Indices.Select(i => (uint)i)]);
+        // Las caras del kernel para el búfer de identificadores (resaltar y elegir con el ratón, relaciones exactas).
+        Canvas.Logic.IdBuffer.Register(result, [.. mesh.TriangleFaces.Select(f => f - 1)]);
+        return result;
     }
 }

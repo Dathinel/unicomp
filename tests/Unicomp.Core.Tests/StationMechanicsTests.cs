@@ -19,8 +19,13 @@ public class StationMechanicsTests
 
     private static JsonElement Reference() => JsonDocument.Parse(File.ReadAllText(Path.Combine(Data, "estacion-referencia.json"))).RootElement;
 
-    private static FabricationExport Export(Assembly a) =>
-        new(a.Mechanics, MechanicsLibraryTests.Materials(), MechanicsLibraryTests.Commercials()) { Title = "Estación meteorológica" };
+    // Write exige las interferencias de este montaje (D-015): las que lo escriben las calculan (en el cartón, sus pestañas planas van en ámbar).
+    private static FabricationExport Export(Assembly a, bool write = false) =>
+        new(a.Mechanics, MechanicsLibraryTests.Materials(), MechanicsLibraryTests.Commercials())
+        {
+            Title = "Estación meteorológica",
+            Interference = write ? Interference.Check(a.Mechanics, MechanicsLibraryTests.Commercials()) : null,
+        };
 
     /// <summary>Área del contorno mayor y de los demás contornos de corte cerrados de una pieza (mm²).</summary>
     private static (double Outer, double Holes, double W, double H) Measure(Drawing2D d)
@@ -103,7 +108,7 @@ public class StationMechanicsTests
         string dir = Path.Combine(Path.GetTempPath(), "unicomp-mec-" + Guid.NewGuid().ToString("N"));
         try
         {
-            var files = Export(StationMechanics.Mdf()).Write(dir);
+            var files = Export(StationMechanics.Mdf(), write: true).Write(dir);
             var svgs = files.Where(f => f.Path.EndsWith(".svg", StringComparison.Ordinal)).Select(f => f.Path).Order(StringComparer.Ordinal).ToList();
             Assert.Equal(2, svgs.Count);
             for (int i = 0; i < 2; i++)
@@ -291,8 +296,8 @@ public class StationMechanicsTests
     public void Writes_the_station_outputs_when_asked()
     {
         if (Environment.GetEnvironmentVariable("UNICOMP_MECANICA_SALIDA") is not { Length: > 0 } dir) return;
-        Export(StationMechanics.Mdf()).Write(Path.Combine(dir, "mdf"));
-        Export(StationMechanics.Cardboard()).Write(Path.Combine(dir, "carton"));
+        Export(StationMechanics.Mdf(), write: true).Write(Path.Combine(dir, "mdf"));
+        Export(StationMechanics.Cardboard(), write: true).Write(Path.Combine(dir, "carton"));
         Assert.True(File.Exists(Path.Combine(dir, "carton", "plantillas.pdf")));
     }
 

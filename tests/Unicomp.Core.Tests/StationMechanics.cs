@@ -609,7 +609,8 @@ internal static class StationMechanics
         double ridgeZ = -(17 + W / 2), sin = Math.Sin(Slope * Math.PI / 180);
         poses["Techo"] = MechanicsMesh.PoseOf(x0 - EaveG, H + t / Cos * 0 - EaveL * sin, -17 + EaveL * Cos, (X, -60));
         poses["Techo 1"] = poses["Techo"];
-        poses["Techo 2"] = MechanicsMesh.PoseOf(x0 - EaveG, H - EaveL * sin, -17 - W - EaveL * Cos, (X, 60), (X, 0));
+        // Su espesor va hacia dentro (giro de +60°): se corre T hacia fuera para apoyarse como el techo 1 y no meterse 3 mm en el muro y los frontones (lo encontró C4.4).
+        poses["Techo 2"] = MechanicsMesh.PoseOf(x0 - EaveG, H - EaveL * sin + t * Cos, -17 - W - EaveL * Cos - t * sin, (X, 60), (X, 0));
         poses["Disco del KY-024"] = Flat(xm, ym, z["disco_abajo"]);
         poses["Base del difusor"] = Flat(xm, ym, z["difusor"]);
         _ = ridgeZ;
@@ -695,7 +696,8 @@ internal static class StationMechanics
             m.Parts.Add(new MechPart(Id(), $"Imán {k + 1}", PartKind.Commercial, MechanicsMesh.PoseOf(xm + ex * RMagnet, z["iman"], -(ym + ey * RMagnet))) { Group = "Rotor", DefinitionId = "S-05-03-N", Notes = "polo norte hacia abajo" });
             string sid = Id();
             if (k == 0) skewer = sid;
-            m.Parts.Add(new MechPart(sid, $"Pincho del rotor {k + 1}", PartKind.Stock, MechanicsMesh.PoseOf(xm, z["pincho"], -ym, (Vec3.UnitZ, -90), (Y, ang)))
+            // Arranca a r = 9, fuera de la tuerca de encima del spinner (C4.4: desde el eje atravesaba el tornillo, la tuerca y los otros dos pinchos).
+            m.Parts.Add(new MechPart(sid, $"Pincho del rotor {k + 1}", PartKind.Stock, MechanicsMesh.PoseOf(xm + ex * SkewerStart, z["pincho"], -(ym + ey * SkewerStart), (Vec3.UnitZ, -90), (Y, ang)))
             { Group = "Rotor", DefinitionId = "pincho-3", MaterialId = "bambu-pincho", Process = Mechanics.Process.Saw, Section = new StockSection(SectionShape.Rod, DSkewer), Length = 85, Notes = "cazoleta (media pelota Ø40) con el centro a r = 70" });
         }
 
@@ -710,8 +712,17 @@ internal static class StationMechanics
             m.Parts.Add(new MechPart(Id(), $"Plato {k + 1}", PartKind.Sheet, Flat(xm, ym, ZTopPlate - k * PlateGap))
             {
                 Group = "Abrigo", Process = Mechanics.Process.Bought, Thickness = "T", NominalThickness = 1, Notes = k == 0 ? "plato desechable de 23 cm, boca abajo; solo el hueco del mástil" : "plato desechable de 23 cm, boca abajo; hueco Ø100",
-                Profile = new SheetProfile { Circles = [new ProfileCircle(Layer.Cut, 0, 0, DPlate / 2), new ProfileCircle(Layer.Cut, 0, 0, k == 0 ? DMast / 2 : RPlateHole)] },
+                // Con los 3 agujeros de los pinchos del abrigo, que los atraviesan (C4.4).
+                Profile = new SheetProfile { Circles = [new ProfileCircle(Layer.Cut, 0, 0, DPlate / 2), new ProfileCircle(Layer.Cut, 0, 0, k == 0 ? DMast / 2 : RPlateHole), .. PlateSkewerHoles()] },
             });
+
+        // La cúpula del difusor (media pelota de ping-pong de Ø40, 0,4 mm de pared) apoyada en su base, sobre la LDR: con ella, un
+        // tornillo más largo que el M8 × 60 se ve en las interferencias (C4.4).
+        string dome = Id();
+        string domeFile = $"mecanica/{dome}.stl";
+        m.Meshes[domeFile] = Dome(DCup / 2, 0.4);
+        m.Parts.Add(new MechPart(dome, "Cúpula del difusor", PartKind.Imported, MechanicsMesh.PoseOf(xm, z["difusor"] + eDisc, -ym))
+        { Group = "Punta", Process = Mechanics.Process.Bought, MeshFile = domeFile, Notes = "media pelota de ping-pong de Ø40, boca abajo sobre la LDR" });
 
         // Cargas: viento de 150 km/h del ventilador sobre lo que gira y la punta (el fondo de escala del anemómetro) y 40 km/h sobre la estación entera.
         double cupArea = Math.PI * DCup * DCup / 4, coneArea = (2 * RDisc + 2 * ConeR2) / 2 * ConeH + 2 * RDisc * eDisc, domeArea = Math.PI * DCup * DCup / 8;
@@ -768,10 +779,96 @@ internal static class StationMechanics
             Slot("J12", "Frente del ventilador", "Escuadra con interruptor", "Escuadras en el frente del ventilador");
         }
 
+        // Ensamblaje (C4): la caseta en la mesa, el mástil encajado (o pegado) en la base, la punta atornillada al tapón, el abrigo
+        // atado al mástil y el rotor en su 608, el único grado de libertad. El ventilador y las plantillas quedan donde están.
+        var up = new Geometry.Vector3(0, 1, 0);
+        string cap = m.Parts.First(p => p.Name.StartsWith("Tapón", StringComparison.Ordinal)).Id;
+        if (cardboard) m.Joints.Add(new MechJoint("J7", JointKind.Glued, [ids["Base"], esc]) { Name = "Escuadras del mástil pegadas a la base" });
+        m.Joints.Add(new MechJoint("J13", JointKind.Bolted, [cap, bolt], ["DIN933-M8x60", "DIN934-M8"], up) { Name = "Tornillo M8 en el tapón" });
+        m.Joints.Add(new MechJoint("J14", JointKind.Bearing, [bearing, bolt], ["608-2Z"], up) { Name = "Rotor en el 608" });
+        m.Joints.Add(new MechJoint("J15", JointKind.Glued, [m.Parts.First(p => p.Name == "Plato 1").Id, mast]) { Name = "Abrigo atado al mástil" });
+        m.Mates.Add(new Mate("R1", MateKind.Fixed, MateRef.AxisY(ids["Base"])) { Name = "Base en la mesa" });
+        foreach (string g in new[] { "Ventilador", "Plantillas" })
+            if (m.Parts.FirstOrDefault(p => p.Group == g) is { } first) m.Mates.Add(new Mate($"R{m.Mates.Count + 1}", MateKind.Fixed, MateRef.AxisY(first.Id)) { Name = g + " sobre la mesa" });
+        m.Mates.AddRange(MateProposals.FromJoints(m));
+        // 150 km/h = 113,7 imanes por segundo con 3 imanes: 2274 rpm; con el KY-024 del circuito (KY1), su estímulo manda.
+        m.MotionStudies.Add(new MotionStudy("E1", "Rotor con el viento del KY-024")
+        {
+            Motors = [new Motor("MT1", MotorKind.Rotary, MateRef.AxisY(bearing)) { Sensor = "KY1", PulsesPerTurn = 3, Speed = 2274 }],
+            Duration = 0.1,
+            Steps = 120,
+            Plot = new MotionPlot(PlotKind.Turn, MateRef.AxisY(bearing)) { Name = "Giro del rotor" },
+        });
+
+        // Vista explosionada automática (C4.5), por el eje de cada unión, 30 mm por paso.
+        m.Explode.AddRange(ExplodedView.Auto(m, ExplodedView.Centers(m, MechanicsLibraryTests.Commercials())));
+
         var a = new Assembly { Mechanics = m };
         a.Circuit.Name = cardboard ? "Estación meteorológica: mecánica de cartón" : "Estación meteorológica: mecánica en MDF";
         return a;
     }
+
+    /// <summary>Casquete semiesférico hueco (radio exterior r, pared e) con la boca en y = 0 y el polo arriba: malla estanca de vértices compartidos.</summary>
+    internal static PartMesh Dome(double r, double wall, int segments = 36, int rings = 9)
+    {
+        var pos = new List<float>();
+        var tris = new List<uint>();
+        // Anillo k de 0 (boca) a rings (polo) en cada capa; el polo es un vértice.
+        uint Ring(double radius)
+        {
+            uint first = (uint)(pos.Count / 3);
+            for (int k = 0; k < rings; k++)
+            {
+                double lat = Math.PI / 2 * k / rings;
+                for (int s = 0; s < segments; s++)
+                {
+                    double lon = 2 * Math.PI * s / segments;
+                    pos.AddRange([(float)(radius * Math.Cos(lat) * Math.Cos(lon)), (float)(radius * Math.Sin(lat)), (float)(radius * Math.Cos(lat) * Math.Sin(lon))]);
+                }
+            }
+            pos.AddRange([0f, (float)radius, 0f]);
+            return first;
+        }
+        uint outer = Ring(r), inner = Ring(r - wall);
+        uint pole = (uint)(rings * segments);
+        void Quad(uint a, uint b, uint c, uint d, bool flip)
+        {
+            if (flip) tris.AddRange([a, c, b, a, d, c]);
+            else tris.AddRange([a, b, c, a, c, d]);
+        }
+        for (int k = 0; k < rings; k++)
+            for (int s = 0; s < segments; s++)
+            {
+                uint s1 = (uint)((s + 1) % segments);
+                uint a = (uint)(k * segments + s), b = (uint)(k * segments + s1);
+                if (k == rings - 1)
+                {
+                    // Triángulos al polo.
+                    tris.AddRange([outer + a, outer + pole, outer + b]);
+                    tris.AddRange([inner + a, inner + b, inner + pole]);
+                    continue;
+                }
+                uint c = (uint)((k + 1) * segments + s1), d = (uint)((k + 1) * segments + s);
+                Quad(outer + a, outer + d, outer + c, outer + b, false);
+                Quad(inner + a, inner + d, inner + c, inner + b, true);
+            }
+        // La boca: el anillo entre la capa de fuera y la de dentro.
+        for (int s = 0; s < segments; s++)
+        {
+            uint a = (uint)s, b = (uint)((s + 1) % segments);
+            Quad(outer + a, outer + b, inner + b, inner + a, false);
+        }
+        return new PartMesh([.. pos], [.. tris]);
+    }
+
+    /// <summary>Donde empiezan los pinchos del rotor (mm del eje).</summary>
+    private const double SkewerStart = 9;
+
+    private static IEnumerable<ProfileCircle> PlateSkewerHoles() => Enumerable.Range(0, 3).Select(k =>
+    {
+        double ang = (90 + 120 * k) * Math.PI / 180;
+        return new ProfileCircle(Layer.Cut, Math.Round(Math.Cos(ang) * RPlateSkewer, 9), Math.Round(Math.Sin(ang) * RPlateSkewer, 9), DSkewer / 2);
+    });
 
     private static string Group(string name) => name switch
     {

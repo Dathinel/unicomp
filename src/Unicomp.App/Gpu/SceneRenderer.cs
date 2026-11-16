@@ -29,6 +29,8 @@ internal sealed unsafe partial class SceneRenderer : IDisposable
     private ID3D11Buffer* _constants;
     private ID3D11VertexShader* _vertexShader;
     private ID3D11PixelShader* _pixelShader;
+    private ID3D11PixelShader* _idPixelShader;
+    private ID3D11DepthStencilState* _depthLessEqual;
     private ID3D11InputLayout* _layout;
     private ID3D11VertexShader* _labelVertexShader;
     private ID3D11PixelShader* _labelPixelShader;
@@ -72,12 +74,13 @@ internal sealed unsafe partial class SceneRenderer : IDisposable
     }
 
     // Una vez por proceso: el bytecode no depende del dispositivo.
-    private static readonly Lazy<(byte[] Vs, byte[] Ps, byte[] LabelVs, byte[] LabelPs)> Bytecode = new(() =>
+    private static readonly Lazy<(byte[] Vs, byte[] Ps, byte[] LabelVs, byte[] LabelPs, byte[] IdPs)> Bytecode = new(() =>
     {
         string source = ShaderCompiler.Load("Model.hlsl");
         string labelSource = ShaderCompiler.Load("Label.hlsl");
         return (ShaderCompiler.Compile(source, "VsMain", "vs_5_0", "Model.hlsl"), ShaderCompiler.Compile(source, "PsMain", "ps_5_0", "Model.hlsl"),
-            ShaderCompiler.Compile(labelSource, "VsMain", "vs_5_0", "Label.hlsl"), ShaderCompiler.Compile(labelSource, "PsMain", "ps_5_0", "Label.hlsl"));
+            ShaderCompiler.Compile(labelSource, "VsMain", "vs_5_0", "Label.hlsl"), ShaderCompiler.Compile(labelSource, "PsMain", "ps_5_0", "Label.hlsl"),
+            ShaderCompiler.Compile(source, "PsId", "ps_5_0", "Model.hlsl"));
     });
 
     /// <summary>Color con el que <see cref="Begin"/> limpia el destino: el lienzo de la paleta.</summary>
@@ -134,7 +137,101 @@ internal sealed unsafe partial class SceneRenderer : IDisposable
     /// Pinta la escena (lo que <paramref name="drawScene"/> dibuje entre <see cref="Begin"/> y <see cref="End"/>) en una textura propia
     /// con fondo transparente y la devuelve como BGRA de 8 bits con alfa premultiplicada (las mallas son opacas; los rótulos se funden).
     /// </summary>
-    public byte[] RenderToTexture(int width, int height, OrbitCamera camera, Action drawScene)
+    public byte[] RenderToTexture(int width, int height, OrbitCamera camera, Action drawScene) => Render(width, height, camera, drawScene);
+
+    /// <summary>
+    /// El búfer de identificadores (diseno-cad.md §8.5): lo que pinte <paramref name="drawIds"/> con <see cref="DrawIds"/>, sin luz y con
+    /// fondo 0, como BGRA de 8 bits: en cada píxel la pieza va en B (bajo) y A (alto) y la cara en R (bajo) y G (alto), las dos desde 1.
+    /// </summary>
+    /// <remarks>
+    /// Se pinta en una textura propia que se reutiliza (con su profundidad y su copia de lectura) mientras no cambie el tamaño, y no se
+    /// lee entera: <see cref="ReadIds"/> copia solo el rectángulo que se pide (un píxel al pasar el ratón, la caja al elegir).
+    /// </remarks>
+    public void RenderIds(int width, int height, OrbitCamera camera, Action drawIds)
+    {
+        if (_idTexture is null || _idWidth != width || _idHeight != height)
+        {
+            ReleaseIds();
+            var desc = new D3D11_TEXTURE2D_DESC
+            {
+                Width = (uint)width,
+                Height = (uint)height,
+                MipLevels = 1,
+                ArraySize = 1,
+                Format = DXGI_FORMAT.DXGI_FORMAT_B8G8R8A8_UNORM,
+                SampleDesc = new DXGI_SAMPLE_DESC(1, 0),
+                Usage = D3D11_USAGE.D3D11_USAGE_DEFAULT,
+                BindFlags = (uint)D3D11_BIND_FLAG.D3D11_BIND_RENDER_TARGET,
+            };
+            ID3D11Texture2D* texture;
+            GpuDevice.Check(_gpu.Device->CreateTexture2D(&desc, null, &texture), "CreateTexture2D(ids)");
+            _idTexture = texture;
+            ID3D11RenderTargetView* target;
+            GpuDevice.Check(_gpu.Device->CreateRenderTargetView((ID3D11Resource*)texture, null, &target), "CreateRenderTargetView(ids)");
+            _idTarget = target;
+            _idDepth = _gpu.CreateDepthStencil(width, height);
+            desc.Usage = D3D11_USAGE.D3D11_USAGE_STAGING;
+            desc.BindFlags = 0;
+            desc.CPUAccessFlags = (uint)D3D11_CPU_ACCESS_FLAG.D3D11_CPU_ACCESS_READ;
+            ID3D11Texture2D* staging;
+            GpuDevice.Check(_gpu.Device->CreateTexture2D(&desc, null, &staging), "CreateTexture2D(ids staging)");
+            _idStaging = staging;
+            (_idWidth, _idHeight) = (width, height);
+        }
+        try
+        {
+            Begin(_idTarget, _idDepth, width, height, camera, Vector4.Zero);
+            _gpu.Context->PSSetShader(_idPixelShader, null, 0);
+            drawIds();
+        }
+        finally
+        {
+            End();
+        }
+    }
+
+    /// <summary>El rectángulo [x0, x1) × [y0, y1) del último <see cref="RenderIds"/> (recortado al tamaño), como BGRA fila a fila; vacío si no queda nada.</summary>
+    public (byte[] Pixels, int X, int Y, int Width, int Height) ReadIds(int x0, int y0, int x1, int y1)
+    {
+        if (_idTexture is null) return ([], 0, 0, 0, 0);
+        x0 = Math.Clamp(x0, 0, _idWidth);
+        x1 = Math.Clamp(x1, 0, _idWidth);
+        y0 = Math.Clamp(y0, 0, _idHeight);
+        y1 = Math.Clamp(y1, 0, _idHeight);
+        int w = x1 - x0, h = y1 - y0;
+        if (w <= 0 || h <= 0) return ([], x0, y0, 0, 0);
+        var box = new D3D11_BOX { left = (uint)x0, top = (uint)y0, front = 0, right = (uint)x1, bottom = (uint)y1, back = 1 };
+        ID3D11DeviceContext* context = _gpu.Context;
+        context->CopySubresourceRegion((ID3D11Resource*)_idStaging, 0, 0, 0, 0, (ID3D11Resource*)_idTexture, 0, &box);
+        D3D11_MAPPED_SUBRESOURCE mapped;
+        GpuDevice.Check(context->Map((ID3D11Resource*)_idStaging, 0, D3D11_MAP.D3D11_MAP_READ, 0, &mapped), "Map(ids)");
+        try
+        {
+            var pixels = new byte[w * h * 4];
+            for (int y = 0; y < h; y++) new ReadOnlySpan<byte>((byte*)mapped.pData + y * mapped.RowPitch, w * 4).CopyTo(pixels.AsSpan(y * w * 4));
+            return (pixels, x0, y0, w, h);
+        }
+        finally
+        {
+            context->Unmap((ID3D11Resource*)_idStaging, 0);
+        }
+    }
+
+    private ID3D11Texture2D* _idTexture;
+    private ID3D11Texture2D* _idStaging;
+    private ID3D11RenderTargetView* _idTarget;
+    private ID3D11DepthStencilView* _idDepth;
+    private int _idWidth, _idHeight;
+
+    private void ReleaseIds()
+    {
+        GpuDevice.Release(ref _idDepth);
+        GpuDevice.Release(ref _idTarget);
+        GpuDevice.Release(ref _idStaging);
+        GpuDevice.Release(ref _idTexture);
+    }
+
+    private byte[] Render(int width, int height, OrbitCamera camera, Action drawScene)
     {
         ID3D11Texture2D* texture = null;
         ID3D11RenderTargetView* target = null;
@@ -216,6 +313,18 @@ internal sealed unsafe partial class SceneRenderer : IDisposable
         context->IASetVertexBuffers(0, 1, &vertices, &stride, &offset);
         context->IASetIndexBuffer(mesh.Indices, DXGI_FORMAT.DXGI_FORMAT_R32_UINT, 0);
         context->DrawIndexed(mesh.IndexCount, 0, 0);
+    }
+
+    /// <summary>La malla de identificadores de una pieza (el color de sus vértices lleva la cara) con <paramref name="item"/> (desde 1) en el tinte.</summary>
+    public void DrawIds(GpuMesh mesh, Matrix4x4 world, int item) =>
+        Draw(mesh, world, new Vector4(0, 0, (item & 0xFF) / 255f, ((item >> 8) & 0xFF) / 255f));
+
+    /// <summary>Encima de lo ya pintado a la misma profundidad: el resaltado de la cara bajo el ratón.</summary>
+    public void DrawOver(GpuMesh mesh, Matrix4x4 world, Vector4 tint)
+    {
+        _gpu.Context->OMSetDepthStencilState(_depthLessEqual, 0);
+        Draw(mesh, world, tint);
+        _gpu.Context->OMSetDepthStencilState(null, 0);
     }
 
     /// <summary>Rótulos planos sobre la superficie de la protoboard (x a la derecha y −z arriba, como la vista cenital), sin fondo y tapados por lo que haya encima.</summary>
@@ -357,6 +466,7 @@ internal sealed unsafe partial class SceneRenderer : IDisposable
 
     public void Dispose()
     {
+        ReleaseIds();
         _atlas?.Dispose();
         _atlas = null;
         GpuDevice.Release(ref _rasterizer);
@@ -370,6 +480,8 @@ internal sealed unsafe partial class SceneRenderer : IDisposable
         GpuDevice.Release(ref _labelVertexShader);
         GpuDevice.Release(ref _layout);
         GpuDevice.Release(ref _pixelShader);
+        GpuDevice.Release(ref _idPixelShader);
+        GpuDevice.Release(ref _depthLessEqual);
         GpuDevice.Release(ref _vertexShader);
         GpuDevice.Release(ref _constants);
     }
@@ -421,6 +533,11 @@ internal sealed unsafe partial class SceneRenderer : IDisposable
         ID3D11DepthStencilState* readOnlyState;
         GpuDevice.Check(_gpu.Device->CreateDepthStencilState(&readOnly, &readOnlyState), "CreateDepthStencilState(readOnly)");
         _depthReadOnly = readOnlyState;
+
+        var lessEqual = new D3D11_DEPTH_STENCIL_DESC { DepthEnable = true, DepthWriteMask = D3D11_DEPTH_WRITE_MASK.D3D11_DEPTH_WRITE_MASK_ZERO, DepthFunc = D3D11_COMPARISON_FUNC.D3D11_COMPARISON_LESS_EQUAL };
+        ID3D11DepthStencilState* lessEqualState;
+        GpuDevice.Check(_gpu.Device->CreateDepthStencilState(&lessEqual, &lessEqualState), "CreateDepthStencilState(lessEqual)");
+        _depthLessEqual = lessEqualState;
     }
 
     /// <summary>Compila los shaders si aún no lo están; StartupWarmup lo adelanta en otro hilo mientras carga la ventana.</summary>
@@ -428,9 +545,12 @@ internal sealed unsafe partial class SceneRenderer : IDisposable
 
     private void CreateShaders()
     {
-        (byte[] vs, byte[] ps, byte[] lvs, byte[] lps) = Bytecode.Value;
-        fixed (byte* v = vs, p = ps, lv = lvs, lp = lps)
+        (byte[] vs, byte[] ps, byte[] lvs, byte[] lps, byte[] ids) = Bytecode.Value;
+        fixed (byte* v = vs, p = ps, lv = lvs, lp = lps, id = ids)
         {
+            ID3D11PixelShader* idPixelShader;
+            GpuDevice.Check(_gpu.Device->CreatePixelShader(id, (nuint)ids.Length, null, &idPixelShader), "CreatePixelShader(Id)");
+            _idPixelShader = idPixelShader;
             ID3D11VertexShader* vertexShader;
             GpuDevice.Check(_gpu.Device->CreateVertexShader(v, (nuint)vs.Length, null, &vertexShader), "CreateVertexShader");
             _vertexShader = vertexShader;

@@ -293,6 +293,11 @@ internal sealed partial class MainWindow
             return;
         }
 
+        if (ExecuteAssembly(id))
+        {
+            return;
+        }
+
         switch (id)
         {
             case "file.new": UiTask.Run(NewAsync()); break;
@@ -406,7 +411,9 @@ internal sealed partial class MainWindow
                 break;
             case "view.cycle": SetView((CanvasView)(((int)Canvas.View + 1) % 4)); break;
             case "view.fit":
-                if (Canvas.ShowingSchematic) Canvas.Schematic.Fit(); else Canvas.Assembly.Fit(session.SceneBoxes());
+                if (Canvas.ShowingSchematic) Canvas.Schematic.Fit();
+                else if (Canvas.View == CanvasView.Mechanics && Canvas.Assembly.MechanicsItems is { Count: > 0 } items) Canvas.Assembly.Fit([Views.Mechanics.Logic.MechanicsPanel.Bounds(items)]);
+                else Canvas.Assembly.Fit(session.SceneBoxes());
                 Refresh();
                 break;
             case "view.zoomIn":
@@ -587,7 +594,7 @@ internal sealed partial class MainWindow
         MechanicsTab.IsChecked = view == CanvasView.Mechanics;
         // En el boceto la barra de Montaje se va entera (diseno-cad.md §8.1) y sus teclas de una letra ceden a las del boceto.
         Toolbar.Visibility = Canvas.SketchOpen || Canvas.PartOpen ? Visibility.Collapsed : Visibility.Visible;
-        _router.Context = Canvas.SketchOpen ? ShortcutGroups.Sketch : Canvas.PartOpen ? ShortcutGroups.Part : null;
+        _router.Context = Canvas.SketchOpen ? ShortcutGroups.Sketch : Canvas.PartOpen ? ShortcutGroups.Part : view == CanvasView.Mechanics ? ShortcutGroups.Assembly : null;
         FitSidePanels();
         Session?.Cancel();
         Refresh(view switch
@@ -596,7 +603,7 @@ internal sealed partial class MainWindow
             CanvasView.Split => "Dividido: montaje a la izquierda y esquema a la derecha; las teclas actúan sobre la última vista pulsada.",
             CanvasView.Mechanics when Canvas.SketchOpen => Session?.Sketch.Status ?? "Boceto: dibuje con L, R, C o A; D acota.",
             CanvasView.Mechanics when Canvas.PartOpen => "Pieza: S boceto, E extruir, Mayús+E cortar, F redondeo, H agujero; F4 va al primer error, Ctrl+B mueve la barra de retroceso, Esc vuelve a Mecánica.",
-            CanvasView.Mechanics => "Mecánica: piezas, comprobaciones de esfuerzos y Fabricar (SVG, DXF y plantillas PDF); arrastra para orbitar, la rueda acerca; «Bocetos» abre el boceto del CAD.",
+            CanvasView.Mechanics => "Mecánica: arrastra una pieza libre para moverla con sus relaciones, o el vacío para orbitar; Mayús+arrastre elige por caja; J relación, I interferencias, Ctrl+Mayús+E explosiona.",
             _ => "3D: clic en el catálogo para colocar; arrastra para orbitar, la rueda acerca, el botón derecho desplaza.",
         });
     }

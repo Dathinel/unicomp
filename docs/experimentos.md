@@ -417,3 +417,17 @@ dist\experimentos\JoltCubo\JoltCubo.exe; dist\experimentos\WasmCombustible\WasmC
 ### 13.3 Licencias (F0.6): hecho y verificado
 
 24 archivos de licencia descargados de las fuentes primarias y cotejados uno a uno por un segundo agente (24 de 24 coinciden). Resultado en `docs/legal.md` («Micros, IDE y física») y `LICENCIAS.md`. La conclusión que importa al diseño: QEMU es GPL-2.0 en conjunto y `Unicomp.exe` ya lleva Apache-2.0 (Manifold), así que libqemu **no puede** cargarse en el proceso de la app; el proceso aparte de D-016 es obligatorio. Para reproducir: `curl -sfL https://raw.githubusercontent.com/<repo>/<rama|etiqueta>/LICENSE | head -4`; commit del fork: `curl -sf https://api.github.com/repos/lcgamboa/qemu/commits/picsimlab-esp32`.
+
+## 14. Ensamblajes (C4, 15-nov): 6–8 ms al arrastrar con 20 relaciones; interferencias de la estación en 0,5–0,9 s
+
+Release, en la máquina de siempre con otras compilaciones en marcha (las cifras bailan el doble entre corridas), medido con una prueba de desarrollo que no quedó en el repositorio (tras la revisión, el arrastre con 20 relaciones se mide con `AssemblyReviewTests.Twenty_mates_drag_median_is_under_10_ms_in_release`: `build\dotnet-local.cmd test tests\Unicomp.Core.Tests -c Release --filter Category=Medida`, que exige 10 ms de mediana en 31 cuadros; con el jacobiano por bloques da 6,6 ms de mediana, 16-nov, con otras compilaciones en marcha; antes de él, 30–45 ms en las mismas condiciones):
+
+| Escena | Medida | Objetivo (`diseno-cad.md` §8.5) |
+|---|---|---|
+| Resolver la estación (8 relaciones, 4 cuerpos libres) con grados de libertad y conflictos | 3,8–6,0 ms | — |
+| Arrastrar con 20 relaciones (cadena de 10 cuerpos, concéntrica y distancia) | 5,8–7,6 ms | < 10 ms |
+| Interferencias de la estación (57 instancias, 114 pares cerca de 1 596) | 0,49–0,87 s (3,3 s en Debug) | < 2 s |
+| Estudio de 120 pasos (el rotor a 2274 rpm, 0,1 s) | 0,12–0,44 s | — |
+| El mismo buscando choques en cada paso | 8,4 s (24 s sin reutilizar lo quieto; 52 s antes de la caché) | — (en otro hilo) |
+
+El estudio con choques gasta casi todo en las booleanas del rotor contra su eje y sus tuercas, que se tocan a propósito: cada paso el 608 gira 11,4° y el común de sus 36 lados con los del tornillo hay que rehacerlo. Ver el primer choque en un mecanismo de la escuela sigue siendo cuestión de segundos; si un ensamblaje grande lo necesita más rápido, el siguiente paso es saltarse los pares que ya se tocaban al empezar y solo mirar si se cruzan.

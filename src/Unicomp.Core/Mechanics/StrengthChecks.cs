@@ -15,9 +15,12 @@ public sealed record CheckResult(string Id, string Name, string? PartId, CheckSt
 {
     public const string SlotUnit = "mm de juego", SeatUnit = "mm de holgura";
 
+    /// <summary>Las filas del ensamblaje (relaciones e interferencias, C4): se enseñan con su texto, sin esfuerzo ni FS.</summary>
+    public const string AssemblyUnit = "ensamblaje";
+
     public bool Blocks => Status == CheckStatus.Fail;
 
-    public string Summary => Status == CheckStatus.Fail || Unit is SlotUnit or SeatUnit
+    public string Summary => Status == CheckStatus.Fail || Unit is SlotUnit or SeatUnit or AssemblyUnit
         ? $"{Name}: {Why}"
         : string.Create(SpanishNumbers.Culture, $"{Name}: {Stress:0.###} {Unit} contra {Allowable:0.###} {Unit}, FS {Fs:0.0} (objetivo {Target:0.#})");
 }

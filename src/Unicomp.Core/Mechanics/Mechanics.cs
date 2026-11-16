@@ -134,6 +134,17 @@ public sealed class MechanicsModel
     public List<MechSupport> Supports { get; set; } = [];
     public List<MechLoad> Loads { get; set; } = [];
     public List<StressCheck> Checks { get; set; } = [];
+    /// <summary>Relaciones de ensamblaje (diseno-cad.md §4.6); las resuelve <c>AssemblySolver</c>.</summary>
+    public List<Mate> Mates { get; set; } = [];
+    /// <summary>
+    /// Los grupos (Group de MechPart) que no se mueven en bloque: cada pieza suya es un cuerpo aparte. Los demás grupos son
+    /// subensamblajes rígidos, como en SolidWorks; una pieza sin grupo es un cuerpo propio.
+    /// </summary>
+    public List<string> FlexibleGroups { get; set; } = [];
+    /// <summary>Estudios de movimiento (diseno-cad.md §4.6): motores sobre ejes, conducidos o no por un sensor del circuito.</summary>
+    public List<MotionStudy> MotionStudies { get; set; } = [];
+    /// <summary>Pasos de la vista explosionada (diseno-cad.md §4.5); los lee el plano de conjunto (M3.6) con <c>ExplodedView</c>.</summary>
+    public List<ExplodeStep> Explode { get; set; } = [];
     /// <summary>Lo que quema el láser (mm): los contornos se compensan con Kerf/2 al exportar (§6).</summary>
     public double Kerf { get; set; } = 0.15;
     /// <summary>Variables del montaje (diseno-cad.md §4.4: T, kerf, holguras), que usan las cotas de todos los bocetos.</summary>
@@ -204,6 +215,10 @@ public sealed class MechanicsModel
     {
         for (int i = 0; i < Bodies.Count; i++) if (Bodies[i].Reference == reference) Bodies[i] = Bodies[i] with { Reference = newReference };
         for (int i = 0; i < Loads.Count; i++) if (Loads[i].BodyReference == reference) Loads[i] = Loads[i] with { BodyReference = newReference };
+        // El sensor que conduce un motor es una referencia del circuito: sigue al renombrado (al quitarlo, el estudio lo dice).
+        for (int i = 0; i < MotionStudies.Count; i++)
+            if (MotionStudies[i].Motors.Any(m => m.Sensor == reference))
+                MotionStudies[i] = MotionStudies[i] with { Motors = [.. MotionStudies[i].Motors.Select(m => m.Sensor == reference ? m with { Sensor = newReference } : m)] };
     }
 
     /// <summary>Las listas con su nombre en el JSON, para que <c>AssemblyJson.Read</c> rechace un null.</summary>
@@ -211,9 +226,46 @@ public sealed class MechanicsModel
     [
         ("mechanics.materials", Materials), ("mechanics.parts", Parts), ("mechanics.bodies", Bodies),
         ("mechanics.joints", Joints), ("mechanics.supports", Supports), ("mechanics.loads", Loads), ("mechanics.checks", Checks),
+        ("mechanics.mates", Mates), ("mechanics.flexibleGroups", FlexibleGroups), ("mechanics.motionStudies", MotionStudies), ("mechanics.explode", Explode),
+        .. (Explode ?? []).Where(s => s is not null).SelectMany(s => new (string, object?)[] { ("mechanics.explode.id", s.Id), ("mechanics.explode.parts", s.Parts), ("mechanics.explode.name", s.Name) }),
+        .. (MotionStudies ?? []).Where(s => s is not null).SelectMany(StudyLists),
+        .. (Mates ?? []).Where(m => m is not null).SelectMany(MateLists),
         ("mechanics.variables", Variables), ("mechanics.printer", Printer), ("mechanics.partDefinitions", PartDefinitions),
         .. SketchLists("mechanics.sketches", Sketches), .. PartLists(PartDefinitions),
     ];
+
+    private static (string Name, object? Value)[] RefLists(string name, MateRef? r) =>
+        r is null ? [] : [(name + ".partId", r.PartId), (name + ".face", r.Face)];
+
+    private static IEnumerable<(string Name, object? Value)> MateLists(Mate m)
+    {
+        yield return ("mechanics.mates.id", m.Id);
+        yield return ("mechanics.mates.name", m.Name);
+        yield return ("mechanics.mates.a", m.A);
+        foreach (var item in RefLists("mechanics.mates.a", m.A)) yield return item;
+        foreach (var item in RefLists("mechanics.mates.b", m.B)) yield return item;
+    }
+
+    private static IEnumerable<(string Name, object? Value)> StudyLists(MotionStudy s)
+    {
+        yield return ("mechanics.motionStudies.id", s.Id);
+        yield return ("mechanics.motionStudies.name", s.Name);
+        yield return ("mechanics.motionStudies.motors", s.Motors);
+        foreach (var m in s.Motors ?? [])
+        {
+            if (m is null) continue;
+            yield return ("mechanics.motionStudies.motors.id", m.Id);
+            yield return ("mechanics.motionStudies.motors.axis", m.Axis);
+            foreach (var item in RefLists("mechanics.motionStudies.motors.axis", m.Axis)) yield return item;
+        }
+        if (s.Plot is { } plot)
+        {
+            yield return ("mechanics.motionStudies.plot.a", plot.A);
+            foreach (var item in RefLists("mechanics.motionStudies.plot.a", plot.A)) yield return item;
+            foreach (var item in RefLists("mechanics.motionStudies.plot.b", plot.B)) yield return item;
+            yield return ("mechanics.motionStudies.plot.name", plot.Name);
+        }
+    }
 
     /// <summary>
     /// Lo de dentro de cada pieza modelada que no puede ser null: su id, sus listas (variables, variantes con sus valores y

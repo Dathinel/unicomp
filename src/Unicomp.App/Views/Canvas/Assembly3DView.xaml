@@ -14,6 +14,9 @@
                     PointerWheelChanged="OnPointerWheel" PointerExited="OnPointerExited"
                     DragOver="OnDragOver" Drop="OnDrop" />
         <Canvas IsHitTestVisible="False">
+            <!-- Selección por caja en la mecánica (Mayús + arrastre): continua de izquierda a derecha (ventana), a trazos al revés (cruce). -->
+            <Rectangle x:Name="SelectionBox" Visibility="Collapsed" Stroke="{ThemeResource AccentBrush}" StrokeThickness="1"
+                       Fill="{ThemeResource AccentSubtleBrush}" />
             <Border x:Name="HoverTip" Visibility="Collapsed" MaxWidth="320" Padding="8,6"
                     Background="{ThemeResource ToolTipBackground}" BorderBrush="{ThemeResource StrokeBrush}"
                     BorderThickness="1" CornerRadius="4">

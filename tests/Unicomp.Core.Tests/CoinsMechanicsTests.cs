@@ -197,7 +197,13 @@ public class CoinsMechanicsTests
         string dir = Path.Combine(Path.GetTempPath(), "unicomp-monedas-" + Guid.NewGuid().ToString("N"));
         try
         {
-            var files = new FabricationExport(m, MechanicsLibraryTests.Materials(), MechanicsLibraryTests.Commercials()) { Title = "Monedas" }.Write(dir);
+            // D-015: sin interferencias no se escribe. Las de la maqueta dan tres choques con volumen (la tanda de impresión y la fila de
+            // comprados se pisan con la cuna; pendiente de rehacer la maqueta, ver diseno-cad.md §4.6): bloquean, y lo demás va en ámbar.
+            var real = new FabricationExport(m, MechanicsLibraryTests.Materials(), MechanicsLibraryTests.Commercials()) { Interference = Interference.Check(m, MechanicsLibraryTests.Commercials()) };
+            Assert.Equal(["Choque pared_cuna_der – lengueta", "Choque pared_cuna_izq – zapata_guia", "Choque t_C1-C3 – Tornillo M4 × 20"],
+                real.Blockers().Select(r => r[..r.IndexOf(':', StringComparison.Ordinal)]).Order(StringComparer.Ordinal));
+            // Los escritores, con un informe sin choques (lo que dejaría la maqueta rehecha).
+            var files = new FabricationExport(m, MechanicsLibraryTests.Materials(), MechanicsLibraryTests.Commercials()) { Title = "Monedas", Interference = new InterferenceReport() }.Write(dir);
             Assert.Equal(234, files.Count(f => f.Kind == "STL binario"));
             Assert.Equal(batches.Count, files.Count(f => f.Kind == "3MF por tanda"));
             using var s = File.OpenRead(files.First(f => f.Path.EndsWith("carro-chasis-1.3mf", StringComparison.Ordinal)).Path);
