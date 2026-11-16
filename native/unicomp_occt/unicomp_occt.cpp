@@ -14,6 +14,14 @@
 #include <vector>
 
 #include <BRepAdaptor_Curve.hxx>
+#include <BRepBuilderAPI_MakeVertex.hxx>
+#include <BRepLib.hxx>
+#include <BRepOffsetAPI_MakePipeShell.hxx>
+#include <BRepOffsetAPI_ThruSections.hxx>
+#include <Geom2d_Line.hxx>
+#include <Geom_ConicalSurface.hxx>
+#include <Geom_CylindricalSurface.hxx>
+#include <Law_Linear.hxx>
 #include <BRepAdaptor_Surface.hxx>
 #include <BRepBuilderAPI_MakeEdge.hxx>
 #include <BRepBuilderAPI_MakeWire.hxx>
@@ -535,7 +543,7 @@ ShapeMap mapOf(const TopoDS_Shape& shape, TopAbs_ShapeEnum type)
   return map;
 }
 
-template <class Algo> History* record(Algo& algo, std::initializer_list<const TopoDS_Shape*> arguments)
+template <class Algo, class List> History* recordAll(Algo& algo, const List& arguments)
 {
   auto h = new History();
   for (const TopoDS_Shape* argument : arguments)
@@ -554,6 +562,11 @@ template <class Algo> History* record(Algo& algo, std::initializer_list<const To
     }
   }
   return h;
+}
+
+template <class Algo> History* record(Algo& algo, std::initializer_list<const TopoDS_Shape*> arguments)
+{
+  return recordAll(algo, arguments);
 }
 
 int emitWithHistory(const TopoDS_Shape& shape, int64_t* result, History* h, int64_t* history)
@@ -580,6 +593,36 @@ void writeIndices(const ShapeMap& output, const ShapeList& shapes, int* out, int
 }
 
 gp_Pnt point(const double* v) { return gp_Pnt(v[0], v[1], v[2]); }
+
+// La arista de un tramo de perfil o trayectoria (7 valores: tipo y datos, ver uo_make_profile) en el plano de `axes`.
+int segmentEdge(const gp_Ax3& axes, const double* s, TopoDS_Edge& edge)
+{
+  gp_Pln plane(axes);
+  auto at = [&](double u, double v) { return ElSLib::Value(u, v, plane); };
+  for (int i = 1; i < 7; ++i)
+    if (!coordinates({s[i]})) return fail(UO_INVALID_ARGUMENT, "tramo fuera de rango");
+  int type = static_cast<int>(s[0]);
+  if (type == 0)
+  {
+    if (at(s[1], s[2]).Distance(at(s[3], s[4])) < 1e-7) return fail(UO_INVALID_ARGUMENT, "una línea del perfil tiene largo nulo");
+    edge = BRepBuilderAPI_MakeEdge(at(s[1], s[2]), at(s[3], s[4])).Edge();
+  }
+  else if (type == 1)
+  {
+    gp_Pnt c = at(s[5], s[6]), a = at(s[1], s[2]);
+    double r = c.Distance(a);
+    if (r < 1e-7) return fail(UO_INVALID_ARGUMENT, "un arco del perfil tiene radio nulo");
+    gp_Circ circle(gp_Ax2(c, axes.Direction(), gp_Dir(gp_Vec(c, a))), r);
+    edge = BRepBuilderAPI_MakeEdge(circle, a, at(s[3], s[4])).Edge();
+  }
+  else if (type == 2)
+  {
+    if (!positive(s[3])) return fail(UO_INVALID_ARGUMENT, "una circunferencia del perfil tiene radio nulo");
+    edge = BRepBuilderAPI_MakeEdge(gp_Circ(gp_Ax2(at(s[1], s[2]), axes.Direction(), axes.XDirection()), s[3])).Edge();
+  }
+  else return fail(UO_INVALID_ARGUMENT, "tipo de tramo desconocido");
+  return UO_OK;
+}
 } // namespace
 
 extern "C" {
@@ -832,7 +875,6 @@ UO_API int uo_make_profile(const double* frame, const double* segments, int segm
     if (!direction(frame[3], frame[4], frame[5]) || !direction(frame[6], frame[7], frame[8])) return fail(UO_INVALID_ARGUMENT, "marco sin ejes");
     gp_Ax3 axes(point(frame), gp_Dir(frame[6], frame[7], frame[8]), gp_Dir(frame[3], frame[4], frame[5]));
     gp_Pln plane(axes);
-    auto at = [&](double u, double v) { return ElSLib::Value(u, v, plane); };
     std::vector<TopoDS_Edge> edges(segment_count);
     std::vector<TopoDS_Wire> wires(loop_count);
     int next = 0;
@@ -843,29 +885,8 @@ UO_API int uo_make_profile(const double* frame, const double* segments, int segm
       BRepBuilderAPI_MakeWire wire;
       for (int k = 0; k < loop_sizes[l]; ++k, ++next)
       {
-        const double* s = segments + 7 * next;
-        for (int i = 1; i < 7; ++i)
-          if (!coordinates({s[i]})) return fail(UO_INVALID_ARGUMENT, "tramo fuera de rango");
-        int type = static_cast<int>(s[0]);
-        if (type == 0)
-        {
-          if (at(s[1], s[2]).Distance(at(s[3], s[4])) < 1e-7) return fail(UO_INVALID_ARGUMENT, "una línea del perfil tiene largo nulo");
-          edges[next] = BRepBuilderAPI_MakeEdge(at(s[1], s[2]), at(s[3], s[4])).Edge();
-        }
-        else if (type == 1)
-        {
-          gp_Pnt c = at(s[5], s[6]), a = at(s[1], s[2]);
-          double r = c.Distance(a);
-          if (r < 1e-7) return fail(UO_INVALID_ARGUMENT, "un arco del perfil tiene radio nulo");
-          gp_Circ circle(gp_Ax2(c, axes.Direction(), gp_Dir(gp_Vec(c, a))), r);
-          edges[next] = BRepBuilderAPI_MakeEdge(circle, a, at(s[3], s[4])).Edge();
-        }
-        else if (type == 2)
-        {
-          if (!positive(s[3])) return fail(UO_INVALID_ARGUMENT, "una circunferencia del perfil tiene radio nulo");
-          edges[next] = BRepBuilderAPI_MakeEdge(gp_Circ(gp_Ax2(at(s[1], s[2]), axes.Direction(), axes.XDirection()), s[3])).Edge();
-        }
-        else return fail(UO_INVALID_ARGUMENT, "tipo de tramo desconocido");
+        int status = segmentEdge(axes, segments + 7 * next, edges[next]);
+        if (status != UO_OK) return status;
         wire.Add(edges[next]);
         if (wire.IsDone()) edges[next] = wire.Edge(); // MakeWire puede rehacer la arista al unir sus vértices
         if (!wire.IsDone()) return fail(UO_OPERATION_FAILED, "el contorno del perfil no está unido extremo con extremo");
@@ -1265,6 +1286,224 @@ UO_API int uo_brep_load(const unsigned char* data, int size, int64_t* result)
     if (shape.IsNull()) return fail(UO_INVALID_RESULT, "la caché no trae una forma");
     *result = reinterpret_cast<int64_t>(new TopoDS_Shape(shape));
     return static_cast<int>(UO_OK);
+  });
+}
+
+} // extern "C"
+
+// ---- API 3: operaciones avanzadas (ronda C3) ----
+namespace
+{
+// La cara de perfil o el lazo dados como alambre de sección (de una cara, su lazo exterior).
+bool sectionWire(const TopoDS_Shape& shape, TopoDS_Wire& wire)
+{
+  if (shape.ShapeType() == TopAbs_FACE) wire = BRepTools::OuterWire(TopoDS::Face(shape));
+  else if (shape.ShapeType() == TopAbs_WIRE) wire = TopoDS::Wire(shape);
+  else return false;
+  return !wire.IsNull();
+}
+
+gp_Pnt centroid(const TopoDS_Shape& face)
+{
+  GProp_GProps props;
+  BRepGProp::SurfaceProperties(face, props);
+  return props.CentreOfMass();
+}
+} // namespace
+
+extern "C" {
+
+UO_API int uo_make_path(const double* frame, const double* segments, int segment_count, int64_t* result, int* seg_edges)
+{
+  if (result) *result = 0;
+  return guarded([&] {
+    if (!frame || !segments || !result || segment_count < 1) return fail(UO_INVALID_ARGUMENT, "la trayectoria necesita tramos");
+    for (int i = 0; i < 9; ++i)
+      if (!coordinates({frame[i]})) return fail(UO_INVALID_ARGUMENT, "marco fuera de rango");
+    if (!direction(frame[3], frame[4], frame[5]) || !direction(frame[6], frame[7], frame[8])) return fail(UO_INVALID_ARGUMENT, "marco sin ejes");
+    gp_Ax3 axes(point(frame), gp_Dir(frame[6], frame[7], frame[8]), gp_Dir(frame[3], frame[4], frame[5]));
+    std::vector<TopoDS_Edge> edges(segment_count);
+    BRepBuilderAPI_MakeWire wire;
+    for (int k = 0; k < segment_count; ++k)
+    {
+      int status = segmentEdge(axes, segments + 7 * k, edges[k]);
+      if (status != UO_OK) return status;
+      wire.Add(edges[k]);
+      if (!wire.IsDone()) return fail(UO_OPERATION_FAILED, "la trayectoria no está unida extremo con extremo");
+      edges[k] = wire.Edge();
+    }
+    TopoDS_Wire w = wire.Wire();
+    if (seg_edges)
+    {
+      ShapeMap map = mapOf(w, TopAbs_EDGE);
+      for (int i = 0; i < segment_count; ++i) seg_edges[i] = map.FindIndex(edges[i]);
+    }
+    *result = reinterpret_cast<int64_t>(new TopoDS_Shape(w));
+    return static_cast<int>(UO_OK);
+  });
+}
+
+UO_API int uo_make_wire(int64_t edges, int64_t* result)
+{
+  if (result) *result = 0;
+  return guarded([&] {
+    if (!edges || !result) return fail(UO_INVALID_ARGUMENT, "el alambre necesita aristas");
+    ShapeList list;
+    for (TopExp_Explorer e(*asShape(edges), TopAbs_EDGE); e.More(); e.Next()) list.Append(e.Current());
+    if (list.IsEmpty()) return fail(UO_INVALID_ARGUMENT, "no hay aristas");
+    BRepBuilderAPI_MakeWire wire;
+    wire.Add(list);
+    if (!wire.IsDone()) return fail(UO_OPERATION_FAILED, "las aristas no forman una cadena continua");
+    if (mapOf(wire.Wire(), TopAbs_EDGE).Extent() != mapOf(*asShape(edges), TopAbs_EDGE).Extent()) return fail(UO_OPERATION_FAILED, "las aristas no forman una sola cadena");
+    *result = reinterpret_cast<int64_t>(new TopoDS_Shape(wire.Wire()));
+    return static_cast<int>(UO_OK);
+  });
+}
+
+UO_API int uo_make_vertex(double x, double y, double z, int64_t* result)
+{
+  if (result) *result = 0;
+  return guarded([&] {
+    if (!result || !coordinates({x, y, z})) return fail(UO_INVALID_ARGUMENT, "punto fuera de rango");
+    *result = reinterpret_cast<int64_t>(new TopoDS_Shape(BRepBuilderAPI_MakeVertex(gp_Pnt(x, y, z)).Vertex()));
+    return static_cast<int>(UO_OK);
+  });
+}
+
+UO_API int uo_make_helix(double px, double py, double pz, double ax, double ay, double az, double sx, double sy, double sz, double pitch, double height, double taper, int left, int64_t* result)
+{
+  if (result) *result = 0;
+  return guarded([&] {
+    if (!result || !coordinates({px, py, pz, sx, sy, sz}) || !direction(ax, ay, az) || !positive(pitch) || !positive(height) || !(taper > -1.4 && taper < 1.4))
+      return fail(UO_INVALID_ARGUMENT, "la hélice necesita eje, paso y alto positivos y una conicidad menor de 80°");
+    double turns = height / pitch;
+    if (turns > 2000) return fail(UO_INVALID_ARGUMENT, "la hélice tiene más de 2000 vueltas");
+    gp_Dir axis(ax, ay, az);
+    gp_Pnt start(sx, sy, sz), base(px, py, pz);
+    gp_Pnt foot = base.Translated(gp_Vec(axis) * gp_Vec(base, start).Dot(gp_Vec(axis)));
+    gp_Vec radial(foot, start);
+    double r = radial.Magnitude();
+    if (r < 1e-6) return fail(UO_INVALID_ARGUMENT, "el punto de partida de la hélice está sobre su eje");
+    gp_Ax3 frame(foot, axis, gp_Dir(radial));
+    occ::handle<Geom_Surface> surface;
+    double rise = pitch;
+    if (std::abs(taper) < 1e-12) surface = new Geom_CylindricalSurface(frame, r);
+    else
+    {
+      surface = new Geom_ConicalSurface(frame, taper, r);
+      rise = pitch / std::cos(taper); // v va por la generatriz
+    }
+    const double turn = 2 * 3.14159265358979323846;
+    gp_Dir2d along(left ? -turn : turn, rise);
+    double perTurn = std::sqrt(turn * turn + rise * rise);
+    occ::handle<Geom2d_Line> line = new Geom2d_Line(gp_Pnt2d(0, 0), along);
+    // Una arista por vuelta: la aproximación 3D de una hélice larga en una sola B-spline pierde precisión.
+    BRepBuilderAPI_MakeWire wire;
+    int whole = static_cast<int>(std::ceil(turns - 1e-9));
+    for (int k = 0; k < whole; ++k)
+    {
+      double t0 = k * perTurn, t1 = std::min(turns, k + 1.0) * perTurn;
+      TopoDS_Edge edge = BRepBuilderAPI_MakeEdge(line, surface, t0, t1).Edge();
+      BRepLib::BuildCurves3d(edge, 1e-6, GeomAbs_C2, 14, 200);
+      wire.Add(edge);
+      if (!wire.IsDone()) return fail(UO_OPERATION_FAILED, "no se pudo unir la hélice");
+    }
+    *result = reinterpret_cast<int64_t>(new TopoDS_Shape(wire.Wire()));
+    return static_cast<int>(UO_OK);
+  });
+}
+
+UO_API int uo_sweep(int64_t profile, int64_t path, int mode, double bx, double by, double bz, int transition, double end_scale, int64_t* result, int64_t* history)
+{
+  if (result) *result = 0;
+  if (history) *history = 0;
+  return guarded([&] {
+    if (!profile || !path || !result || mode < 0 || mode > 2 || transition < 0 || transition > 2 || !positive(end_scale)) return fail(UO_INVALID_ARGUMENT, "argumentos del barrido");
+    if (mode == 1 && !direction(bx, by, bz)) return fail(UO_INVALID_ARGUMENT, "el barrido con binormal fija necesita una dirección");
+    TopoDS_Wire section;
+    if (!sectionWire(*asShape(profile), section)) return fail(UO_INVALID_ARGUMENT, "el perfil del barrido tiene que ser una cara o un lazo");
+    const TopoDS_Shape& spineShape = *asShape(path);
+    TopoDS_Wire spine;
+    if (spineShape.ShapeType() == TopAbs_WIRE) spine = TopoDS::Wire(spineShape);
+    else if (spineShape.ShapeType() == TopAbs_EDGE) spine = BRepBuilderAPI_MakeWire(TopoDS::Edge(spineShape)).Wire();
+    else return fail(UO_INVALID_ARGUMENT, "la trayectoria tiene que ser un alambre");
+    BRepOffsetAPI_MakePipeShell pipe(spine);
+    if (mode == 0) pipe.SetMode(false);
+    else if (mode == 1) pipe.SetMode(gp_Dir(bx, by, bz));
+    else pipe.SetMode(true);
+    pipe.SetTransitionMode(transition == 1 ? BRepBuilderAPI_RoundCorner : transition == 2 ? BRepBuilderAPI_RightCorner : BRepBuilderAPI_Transformed);
+    if (std::abs(end_scale - 1) > 1e-12)
+    {
+      occ::handle<Law_Linear> law = new Law_Linear();
+      law->Set(0, 1, 1, end_scale);
+      pipe.SetLaw(section, law, false, false);
+    }
+    else pipe.Add(section, false, false);
+    pipe.Build();
+    if (!pipe.IsDone()) return fail(UO_OPERATION_FAILED, "el perfil no se puede llevar por esa trayectoria");
+    if (!pipe.MakeSolid()) return fail(UO_OPERATION_FAILED, "el barrido no cierra un sólido");
+    TopoDS_Shape shape = pipe.Shape();
+    History* h = nullptr;
+    if (history)
+    {
+      h = record(pipe, {&section});
+      // Tapas: las caras que no salen de un tramo del perfil, por cercanía al principio o al final de la trayectoria.
+      NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> sides;
+      for (TopExp_Explorer e(section, TopAbs_EDGE); e.More(); e.Next())
+        if (h->generated.IsBound(e.Current()))
+          for (ShapeList::Iterator it(h->generated(e.Current())); it.More(); it.Next()) sides.Add(it.Value());
+      TopoDS_Vertex v1, v2;
+      TopExp::Vertices(spine, v1, v2);
+      gp_Pnt first = BRep_Tool::Pnt(v1), last = BRep_Tool::Pnt(v2);
+      for (TopExp_Explorer e(shape, TopAbs_FACE); e.More(); e.Next())
+      {
+        if (sides.Contains(e.Current())) continue;
+        gp_Pnt c = centroid(e.Current());
+        (c.Distance(first) <= c.Distance(last) ? h->first : h->last).Append(e.Current());
+      }
+    }
+    return emitWithHistory(shape, result, h, history);
+  });
+}
+
+UO_API int uo_loft(const int64_t* sections, int count, int ruled, int64_t* result, int64_t* history)
+{
+  if (result) *result = 0;
+  if (history) *history = 0;
+  return guarded([&] {
+    if (!sections || count < 2 || !result) return fail(UO_INVALID_ARGUMENT, "el recubrimiento necesita al menos dos secciones");
+    BRepOffsetAPI_ThruSections loft(true, ruled != 0, 1e-6);
+    loft.SetMutableInput(false); // el historial va por las aristas de las secciones tal como llegan
+    std::vector<TopoDS_Shape> used;
+    for (int i = 0; i < count; ++i)
+    {
+      if (!sections[i]) return fail(UO_INVALID_ARGUMENT, "asa nula");
+      const TopoDS_Shape& s = *asShape(sections[i]);
+      if (s.ShapeType() == TopAbs_VERTEX)
+      {
+        if (i != 0 && i != count - 1) return fail(UO_INVALID_ARGUMENT, "un punto solo puede ser la primera o la última sección");
+        loft.AddVertex(TopoDS::Vertex(s));
+        used.push_back(s);
+        continue;
+      }
+      TopoDS_Wire wire;
+      if (!sectionWire(s, wire)) return fail(UO_INVALID_ARGUMENT, "cada sección tiene que ser una cara, un lazo o un punto");
+      loft.AddWire(wire);
+      used.push_back(wire);
+    }
+    loft.CheckCompatibility(true);
+    loft.Build();
+    if (!loft.IsDone()) return fail(UO_OPERATION_FAILED, "no se pudo hacer el recubrimiento por esas secciones");
+    History* h = nullptr;
+    if (history)
+    {
+      std::vector<const TopoDS_Shape*> args;
+      for (const TopoDS_Shape& s : used) args.push_back(&s);
+      h = recordAll(loft, args);
+      if (!loft.FirstShape().IsNull()) h->first.Append(loft.FirstShape());
+      if (!loft.LastShape().IsNull()) h->last.Append(loft.LastShape());
+    }
+    return emitWithHistory(loft.Shape(), result, h, history);
   });
 }
 

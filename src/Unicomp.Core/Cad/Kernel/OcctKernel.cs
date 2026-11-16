@@ -6,7 +6,7 @@ namespace Unicomp.Core.Cad.Kernel;
 public sealed class OcctKernel : ISolidKernel
 {
     /// <summary>La versión de native\unicomp_occt\unicomp_occt.h con la que casa este código.</summary>
-    internal const int ExpectedApiVersion = 2;
+    internal const int ExpectedApiVersion = 3;
 
     private OcctKernel(string version) => Version = version;
 
@@ -143,10 +143,10 @@ public sealed class OcctKernel : ISolidKernel
     }
 
     public void WriteStep(Solid shape, string path, StepSchema schema = StepSchema.Ap214) =>
-        Check(OcctNative.StepWrite(shape, path, (int)schema), $"No se pudo exportar {Path.GetFileName(path)} a STEP");
+        Check(OcctNative.StepWrite(shape, path, (int)schema), $"No se pudo exportar {System.IO.Path.GetFileName(path)} a STEP");
 
     public Solid ReadStep(string path) =>
-        Result(OcctNative.StepRead(path, out Solid s), s, $"No se pudo importar {Path.GetFileName(path)}");
+        Result(OcctNative.StepRead(path, out Solid s), s, $"No se pudo importar {System.IO.Path.GetFileName(path)}");
 
     // --- API 2 (ronda C2) ---
 
@@ -187,6 +187,18 @@ public sealed class OcctKernel : ISolidKernel
     {
         ArgumentNullException.ThrowIfNull(loops);
         var segments = loops.SelectMany(l => l.Segments).ToList();
+        double[] data = Segments(segments);
+        int[] sizes = [.. loops.Select(l => l.Segments.Count)];
+        int[] parents = [.. loops.Select(l => l.Parent)];
+        segmentEdges = new int[segments.Count];
+        return Result(OcctNative.MakeProfile(FrameData(frame), data, segments.Count, sizes, parents, loops.Count, out Solid result, segmentEdges), result, "No se pudo hacer el perfil del boceto");
+    }
+
+    private static double[] FrameData(Frame3d f) => [f.Origin.X, f.Origin.Y, f.Origin.Z, f.XDir.X, f.XDir.Y, f.XDir.Z, f.Normal.X, f.Normal.Y, f.Normal.Z];
+
+    /// <summary>Los tramos en filas de 7 valores, como los lee unicomp_occt.</summary>
+    private static double[] Segments(IReadOnlyList<ProfileSegment> segments)
+    {
         double[] data = new double[segments.Count * 7];
         for (int i = 0; i < segments.Count; i++)
         {
@@ -199,14 +211,14 @@ public sealed class OcctKernel : ISolidKernel
             };
             row.CopyTo(data.AsSpan(7 * i));
         }
-        ReadOnlySpan<double> f = [frame.Origin.X, frame.Origin.Y, frame.Origin.Z, frame.XDir.X, frame.XDir.Y, frame.XDir.Z, frame.Normal.X, frame.Normal.Y, frame.Normal.Z];
-        int[] sizes = [.. loops.Select(l => l.Segments.Count)];
-        int[] parents = [.. loops.Select(l => l.Parent)];
-        segmentEdges = new int[segments.Count];
-        return Result(OcctNative.MakeProfile(f, data, segments.Count, sizes, parents, loops.Count, out Solid result, segmentEdges), result, "No se pudo hacer el perfil del boceto");
+        return data;
     }
 
-    public Solid Compound(IReadOnlyList<Solid> shapes)
+    public Solid Compound(IReadOnlyList<Solid> shapes) =>
+        WithHandles(shapes, handles => Result(OcctNative.Compound(handles, handles.Length, out Solid s), s, "No se pudo agrupar los sólidos"));
+
+    /// <summary>Llama con las asas de las formas, sujetas mientras dura la llamada.</summary>
+    private static T WithHandles<T>(IReadOnlyList<Solid> shapes, Func<nint[], T> call)
     {
         ArgumentNullException.ThrowIfNull(shapes);
         var handles = new nint[shapes.Count];
@@ -218,13 +230,36 @@ public sealed class OcctKernel : ISolidKernel
                 shapes[i].DangerousAddRef(ref added[i]);
                 handles[i] = shapes[i].DangerousGetHandle();
             }
-            return Result(OcctNative.Compound(handles, handles.Length, out Solid s), s, "No se pudo agrupar los sólidos");
+            return call(handles);
         }
         finally
         {
             for (int i = 0; i < shapes.Count; i++) if (added[i]) shapes[i].DangerousRelease();
         }
     }
+
+    // --- API 3 (ronda C3) ---
+
+    public Solid Path(Frame3d frame, IReadOnlyList<ProfileSegment> segments, out int[] segmentEdges)
+    {
+        ArgumentNullException.ThrowIfNull(segments);
+        double[] data = Segments(segments);
+        segmentEdges = new int[segments.Count];
+        return Result(OcctNative.MakePath(FrameData(frame), data, segments.Count, out Solid result, segmentEdges), result, "No se pudo hacer la trayectoria del boceto");
+    }
+
+    public Solid Wire(Solid edges) => Result(OcctNative.MakeWire(edges, out Solid s), s, "No se pudo unir la trayectoria");
+
+    public Solid Vertex(Point3d point) => Result(OcctNative.MakeVertex(point.X, point.Y, point.Z, out Solid s), s, "No se pudo hacer el punto");
+
+    public Solid Helix(Point3d axisPoint, Point3d axisDirection, Point3d start, double pitch, double height, double taperRadians, bool leftHanded) =>
+        Result(OcctNative.MakeHelix(axisPoint.X, axisPoint.Y, axisPoint.Z, axisDirection.X, axisDirection.Y, axisDirection.Z, start.X, start.Y, start.Z, pitch, height, taperRadians, leftHanded ? 1 : 0, out Solid s), s, "No se pudo hacer la hélice");
+
+    public (Solid Shape, KernelHistory History) Sweep(Solid profile, Solid path, SweepOrientation orientation, Point3d binormal, SweepTransition transition, double endScale) =>
+        Tracked(OcctNative.Sweep(profile, path, (int)orientation, binormal.X, binormal.Y, binormal.Z, (int)transition, endScale, out Solid s, out KernelHistory h), s, h, "No se pudo hacer el barrido");
+
+    public (Solid Shape, KernelHistory History) Loft(IReadOnlyList<Solid> sections, bool ruled) =>
+        WithHandles(sections, handles => Tracked(OcctNative.Loft(handles, handles.Length, ruled ? 1 : 0, out Solid s, out KernelHistory h), s, h, "No se pudo hacer el recubrimiento"));
 
     public Solid Subshape(Solid shape, SubshapeKind kind, int index) => Result(OcctNative.Subshape(shape, (int)kind, index, out Solid s), s, "No se pudo separar la subforma");
 
