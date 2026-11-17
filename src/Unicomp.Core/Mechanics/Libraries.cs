@@ -30,9 +30,24 @@ public sealed record Material(string Id, string Name, MaterialKind Kind, double 
     public double? Poisson { get; init; }
 }
 
+/// <summary>
+/// Contacto en seco entre dos materiales (sin orden) para la física (diseno-micros-fisica.md §5.2): Friction es el μ cinético que usa
+/// el motor, StaticFriction el estático (informativo) y Restitution la del choque a ~1 m/s.
+/// </summary>
+public sealed record MaterialPair(string A, string B, double Friction, double StaticFriction, double Restitution,
+    Confidence Confidence = Confidence.Approximate, string Source = "", string Note = "")
+{
+    public bool Joins(string a, string b) => (A == a && B == b) || (A == b && B == a);
+}
+
 public sealed record MaterialLibrary(int Version, IReadOnlyList<Material> Materials)
 {
+    /// <summary>Los pares de fricción y restitución (F5); un par sin fila usa la media geométrica de la fricción y la mayor restitución.</summary>
+    public IReadOnlyList<MaterialPair> Pairs { get; init; } = [];
+
     public Material? Find(string id) => Materials.FirstOrDefault(m => m.Id == id);
+
+    public MaterialPair? Pair(string a, string b) => Pairs.FirstOrDefault(p => p.Joins(a, b));
 
     /// <summary>Los de la biblioteca con los propios del proyecto encima (los mismos ids se sobrescriben; los nuevos van al final).</summary>
     public MaterialLibrary With(IReadOnlyCollection<Material> own)
@@ -132,6 +147,10 @@ public static class MechanicsLibraryJson
     {
         var m = JsonSerializer.Deserialize(json, MechanicsLibraryJsonContext.Default.MaterialLibrary) ?? throw new JsonException("materiales.json vacío.");
         if (m.Materials is null || m.Materials.Contains(null!)) throw new JsonException("materiales.json sin «materials» o con una fila null.");
+        if (m.Pairs is null || m.Pairs.Contains(null!)) throw new JsonException("materiales.json con «pairs» null o con una fila null.");
+        foreach (var p in m.Pairs)
+            if (p.A is null || p.B is null || !(p.Friction >= 0 && p.Friction <= 2) || !(p.Restitution >= 0 && p.Restitution <= 1))
+                throw new JsonException($"materiales.json: el par {p.A}–{p.B} no vale (fricción entre 0 y 2, restitución entre 0 y 1).");
         return m;
     }
 

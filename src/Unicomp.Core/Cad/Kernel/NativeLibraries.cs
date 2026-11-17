@@ -1,4 +1,4 @@
-using System.Reflection;
+﻿using System.Reflection;
 using System.Runtime.InteropServices;
 
 namespace Unicomp.Core.Cad.Kernel;
@@ -11,6 +11,8 @@ internal static class NativeLibraries
 {
     internal const string Occt = "unicomp_occt";
     internal const string Manifold = "manifoldc";
+    /// <summary>El motor de física (diseno-micros-fisica.md §5.1), en <c>jolt\</c>.</summary>
+    internal const string Jolt = "unicomp_jolt";
 
     private static readonly Lock Gate = new();
     private static readonly Dictionary<string, (nint Handle, string? Error)> Loaded = new(StringComparer.Ordinal);
@@ -19,7 +21,7 @@ internal static class NativeLibraries
     /// <summary>Tiempo que tardó en cargarse cada biblioteca la primera vez (para experimentos.md).</summary>
     internal static readonly Dictionary<string, TimeSpan> LoadTimes = new(StringComparer.Ordinal);
 
-    internal static string Folder(string library) => Path.Combine(AppContext.BaseDirectory, library == Occt ? "occt" : "manifold");
+    internal static string Folder(string library) => Path.Combine(AppContext.BaseDirectory, library switch { Occt => "occt", Jolt => "jolt", _ => "manifold" });
 
     /// <summary>Carga la biblioteca si hace falta; devuelve null si está, o el motivo en español si no se pudo.</summary>
     internal static string? Ensure(string library)
@@ -35,7 +37,9 @@ internal static class NativeLibraries
             string path = Path.Combine(Folder(library), library + ".dll");
             var clock = System.Diagnostics.Stopwatch.StartNew();
             (nint, string?) entry = !File.Exists(path)
-                ? (0, $"Falta {path}: el kernel del CAD no está instalado (build\\compilar-occt.ps1).")
+                ? (0, library == Jolt
+                    ? $"Falta {path}: el motor de física no está instalado (build\\compilar-jolt.ps1)."
+                    : $"Falta {path}: el kernel del CAD no está instalado (build\\compilar-occt.ps1).")
                 : NativeLibrary.TryLoad(path, out nint handle)
                     ? (handle, null)
                     : (0, $"No se pudo cargar {path} (¿falta una DLL de la que depende?).");
@@ -47,7 +51,7 @@ internal static class NativeLibraries
 
     private static nint Resolve(string name, Assembly assembly, DllImportSearchPath? searchPath)
     {
-        if (name is not (Occt or Manifold)) return 0;
+        if (name is not (Occt or Manifold or Jolt)) return 0;
         lock (Gate) return Loaded.TryGetValue(name, out var entry) ? entry.Handle : 0;
     }
 }

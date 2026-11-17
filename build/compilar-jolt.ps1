@@ -1,7 +1,8 @@
-﻿# Compila con MSVC el motor de física (diseno-micros-fisica.md §5.1, ronda F0.5):
+﻿# Compila con MSVC el motor de física (diseno-micros-fisica.md §5.1):
 #   - Jolt Physics 5.7.0 (estático, en precisión simple y determinista entre plataformas)
-#   - dentro de la API en C joltc (amerkoleci/joltc, sin etiquetas: fijada por commit), como joltc.dll.
-# Deja joltc.dll y las licencias en native\bin\jolt (sin versionar). joltc.dll lleva el runtime de C++ estático: no pide msvcp140.
+#   - dentro del envoltorio propio native\unicomp_jolt (API en C, como unicomp_occt), como unicomp_jolt.dll.
+# Deja unicomp_jolt.dll y la licencia de Jolt en native\bin\jolt (sin versionar). La DLL lleva el runtime de C++ estático: no pide msvcp140.
+# F0.5 usó joltc (amerkoleci) con native\jolt\joltc-jolt-5.7.patch; desde F5 la API es propia (experimentos\JoltCubo es de F0 y pide joltc).
 # Uso: powershell -NoProfile -ExecutionPolicy Bypass -File build\compilar-jolt.ps1 [-Hilos 6] [-Limpio]
 param(
     [int]$Hilos = 6,
@@ -16,19 +17,11 @@ $Raiz = Split-Path -Parent $PSScriptRoot
 if ($env:UNICOMP_ENTORNO) { $Entorno = $env:UNICOMP_ENTORNO } else { $Entorno = Join-Path $Raiz '.entorno' }
 $Dir = Join-Path $Entorno 'jolt'
 
-# Versiones fijadas: la etiqueta o el commit oficial y el SHA-256 del zip que da GitHub para ellos.
+# Versión fijada: la etiqueta oficial y el SHA-256 del zip que da GitHub para ella.
 $Jolt = @{
     Nombre = 'Jolt'; Version = 'v5.7.0'; Carpeta = 'JoltPhysics-5.7.0'
     Url = 'https://github.com/jrouwe/JoltPhysics/archive/refs/tags/v5.7.0.zip'
     Sha256 = 'e98f1c5b3e7227a96e7aef9c7ffc25fb35bb1cfe16c69207442bd4c1a447d924'
-}
-# joltc 2bbcf73 (15-oct-2026) trae Jolt 5.6.0 por FetchContent; JOLT_PHYSICS_ROOT lo cambia por el 5.7.0 de arriba, y
-# native\jolt\joltc-jolt-5.7.patch adapta joltc.cpp a la API de 5.7 sin tocar joltc.h (CreateJobs, determinismo fijo, EstimateCollisionResponse).
-$Joltc = @{
-    Nombre = 'joltc'; Version = '2bbcf73b1bec261e0351814662922f1b4784454c'; Carpeta = 'joltc-2bbcf73b1bec261e0351814662922f1b4784454c'
-    Url = 'https://github.com/amerkoleci/joltc/archive/2bbcf73b1bec261e0351814662922f1b4784454c.zip'
-    Sha256 = '0c268ffdaaf32757fea96c06c555cf9822fd0714b887aa380f10402512772d30'
-    Parche = Join-Path $Raiz 'native\jolt\joltc-jolt-5.7.patch'
 }
 
 function Paso([string]$texto) { Write-Host "[compilar-jolt] $texto" }
@@ -65,45 +58,30 @@ function Preparar-Fuente($dep) {
         $destino = Join-Path $Dir 'fuente'
         New-Item -ItemType Directory -Force -Path $destino | Out-Null
         Ejecutar (Join-Path $env:SystemRoot 'System32\tar.exe') @('-xf', $zip, '-C', $destino)
-        if ($dep.Parche) {
-            Paso "Parcheando $($dep.Nombre)..."
-            # .entorno puede estar dentro del repositorio: el techo hace que git apply trate la fuente como carpeta suelta.
-            $env:GIT_CEILING_DIRECTORIES = $destino
-            Ejecutar git @('-C', $fuente, 'apply', '--whitespace=nowarn', $dep.Parche)
-            Remove-Item Env:GIT_CEILING_DIRECTORIES
-        }
     }
     return $fuente
 }
 
 $fuenteJolt = Preparar-Fuente $Jolt
-$fuenteJoltc = Preparar-Fuente $Joltc
-$obra = Join-Path $Dir 'obra'
+$obra = Join-Path $Dir 'obra-unicomp'
 if ($Limpio) { Remove-Item -LiteralPath $obra -Recurse -Force -ErrorAction SilentlyContinue }
 
-$opciones = @(
-    "-DJOLT_PHYSICS_ROOT=$($fuenteJolt.Replace('\', '/'))",'-DJPH_BUILD_SHARED=ON', '-DJPH_SAMPLES=OFF', '-DJPH_TESTS=OFF', '-DJPH_INSTALL=OFF',
-    '-DDOUBLE_PRECISION=OFF', '-DOBJECT_LAYER_BITS=32', '-DCROSS_PLATFORM_DETERMINISTIC=ON', '-DGENERATE_DEBUG_SYMBOLS=OFF', '-DENABLE_ALL_WARNINGS=OFF',
-    # El cómputo en GPU de 5.6+ (pelo y tela) no hace falta y pediría compilar sombreadores.
-    '-DJPH_USE_DX12=OFF', '-DJPH_USE_VK=OFF', '-DJPH_USE_MTL=OFF',
-    '-DUSE_STATIC_MSVC_RUNTIME_LIBRARY=ON', '-DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded'
-)
-Paso "Configurando joltc $($Joltc.Version.Substring(0, 7)) con Jolt $($Jolt.Version)..."
-Ejecutar $cmake (@('-G', 'Ninja', '-S', $fuenteJoltc, '-B', $obra, '-DCMAKE_BUILD_TYPE=Release') + $opciones)
+$nativo = Join-Path $Raiz 'native\unicomp_jolt'
+Paso "Configurando native\unicomp_jolt con Jolt $($Jolt.Version)..."
+Ejecutar $cmake @('-G', 'Ninja', '-S', $nativo, '-B', $obra, '-DCMAKE_BUILD_TYPE=Release', "-DJOLT_PHYSICS_ROOT=$($fuenteJolt.Replace('\', '/'))")
 $reloj = [Diagnostics.Stopwatch]::StartNew()
 Paso "Compilando con $Hilos hilos..."
-Ejecutar $cmake @('--build', $obra, '--parallel', "$Hilos", '--target', 'joltc')
+Ejecutar $cmake @('--build', $obra, '--parallel', "$Hilos", '--target', 'unicomp_jolt')
 Paso ("Compilado en {0:0.0} min." -f $reloj.Elapsed.TotalMinutes)
 
-$dll = Get-ChildItem -LiteralPath $obra -Filter joltc.dll -Recurse | Select-Object -First 1
-if (-not $dll) { Falla "No encuentro joltc.dll en $obra." }
+$dll = Join-Path $obra 'unicomp_jolt.dll'
+if (-not (Test-Path -LiteralPath $dll)) { Falla "No encuentro $dll." }
 $bin = Join-Path $Raiz 'native\bin\jolt'
 Remove-Item -LiteralPath $bin -Recurse -Force -ErrorAction SilentlyContinue
 New-Item -ItemType Directory -Force -Path $bin | Out-Null
-Copy-Item -LiteralPath $dll.FullName -Destination $bin
+Copy-Item -LiteralPath $dll -Destination $bin
 # MIT pide el aviso de copyright con la copia (docs\legal.md).
 Copy-Item -LiteralPath (Join-Path $fuenteJolt 'LICENSE') -Destination (Join-Path $bin 'LICENSE-jolt.txt')
-Copy-Item -LiteralPath (Join-Path $fuenteJoltc 'LICENSE') -Destination (Join-Path $bin 'LICENSE-joltc.txt')
-Paso ("native\bin\jolt\joltc.dll: {0:0.00} MB" -f ((Get-Item (Join-Path $bin 'joltc.dll')).Length / 1MB))
+Paso ("native\bin\jolt\unicomp_jolt.dll: {0:0.00} MB" -f ((Get-Item (Join-Path $bin 'unicomp_jolt.dll')).Length / 1MB))
 Paso 'Listo.'
 exit 0
