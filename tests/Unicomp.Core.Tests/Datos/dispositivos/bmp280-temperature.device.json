@@ -1,0 +1,34 @@
+{
+  "formatVersion": 1,
+  "id": "bmp280-temperature-guide",
+  "name": "BMP280: temperatura de ejemplo",
+  "source": "Bosch BMP280, BST-BMP280-DS001-26: §3.6.2, §3.8.1, §3.11.3 y §4.3",
+  "bus": "i2c",
+  "address": "0x77",
+  "mode": "registers",
+  "supply": { "min": 1.71, "max": 3.6 },
+  "catalog": [ { "id": "AHT20_BMP280", "vdd": "VDD", "gnd": "GND", "sda": "SDA", "scl": "SCL" } ],
+  "quantities": [
+    { "name": "T", "label": "Temperatura", "unit": "°C", "min": -40, "max": 85, "default": 25 }
+  ],
+  "constants": { "dig_T1": 27504, "dig_T2": 26435, "dig_T3": -1000, "duration": 0.00355 },
+  "state": { "start": -1, "held": 25, "previous": 524288 },
+  "definitions": {
+    "busy": "if(start >= 0, if(t - start < duration, 1, 0), 0)",
+    "t_fine": "floor((floor(adc_T / 8) - dig_T1 * 2) * dig_T2 / 2048) + floor(floor((floor(adc_T / 16) - dig_T1)^2 / 4096) * dig_T3 / 16384)",
+    "t_100": "floor((t_fine * 5 + 128) / 256)",
+    "result": "if(start < 0, 524288, if(busy == 1, previous, adc_T))"
+  },
+  "solve": [ { "name": "adc_T", "min": 0, "max": 1048575, "law": "t_100", "target": "round(held * 100)" } ],
+  "registers": [
+    { "address": "0x88", "bytes": 2, "order": "le", "name": "dig_T1", "value": "dig_T1" },
+    { "address": "0x8A", "bytes": 2, "order": "le", "name": "dig_T2", "value": "dig_T2" },
+    { "address": "0x8C", "bytes": 2, "order": "le", "name": "dig_T3", "value": "dig_T3" },
+    { "address": "0xD0", "name": "id", "value": "88" },
+    { "address": "0xE0", "name": "reset", "access": "w", "set": { "start": "if(v == 182, -1, start)", "held": "if(v == 182, 25, held)", "previous": "if(v == 182, 524288, previous)" } },
+    { "address": "0xF3", "name": "status", "value": "busy * 8", "fields": [ { "name": "measuring", "bits": "3" } ] },
+    { "address": "0xF4", "name": "ctrl_meas", "access": "rw", "value": "if(start < 0, 0, 32 + busy)",
+      "set": { "start": "if(v == 33, t, start)", "held": "if(v == 33, T, held)", "previous": "if(v == 33, result, previous)" } },
+    { "address": "0xFA", "name": "temp", "bytes": 3, "value": "result * 16" }
+  ]
+}

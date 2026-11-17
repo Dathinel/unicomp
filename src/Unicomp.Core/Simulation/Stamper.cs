@@ -18,16 +18,43 @@ public sealed class Stamper
     public IntegrationMethod Method { get; internal set; }
     public AnalysisMode Mode { get; internal set; }
 
+    /// <summary>En el óhmetro, las fuentes de tensión en corto (resistencia de pequeña señal hasta la masa de alterna) en vez de quitadas.</summary>
+    public bool ShortSources { get; internal set; }
+
     /// <summary>Tensión del nodo en la estimación actual (0 es tierra).</summary>
     public double V(int node) => node == 0 ? 0 : X[node - 1];
 
     /// <summary>Valor de una incógnita cualquiera (tensión de nodo o corriente de rama).</summary>
     public double Unknown(int index) => X[index];
 
+    // Con la LU dispersa: qué posiciones de la matriz se han sellado alguna vez (el patrón) y cuántas veces creció (cada LU rehace su orden al verlo cambiar).
+    internal bool[]? Mask;
+    internal List<int> Pattern = [];
+    internal int PatternVersion;
+
     public void Add(int row, int col, double value)
     {
         if (row < 0 || col < 0) return;
-        Matrix[row * Size + col] += value;
+        int i = row * Size + col;
+        Matrix[i] += value;
+        if (Mask is { } mask && !mask[i])
+        {
+            mask[i] = true;
+            Pattern.Add(i);
+            PatternVersion++;
+        }
+    }
+
+    /// <summary>A cero antes de sellar: toda la matriz en densa, solo el patrón en dispersa.</summary>
+    internal void ClearMatrix()
+    {
+        if (Mask is null)
+        {
+            Array.Clear(Matrix);
+            return;
+        }
+        var m = Matrix;
+        foreach (int i in System.Runtime.InteropServices.CollectionsMarshal.AsSpan(Pattern)) m[i] = 0;
     }
 
     public void AddRhs(int row, double value)

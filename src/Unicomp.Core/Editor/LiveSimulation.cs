@@ -221,8 +221,61 @@ public sealed class LiveSimulation(ComponentCatalog catalog) : IDisposable
         lock (_gate)
         {
             bool any = false;
-            foreach (var p in _ports) any |= p.I2c?.SetQuantity(reference, name, value) ?? false;
+            foreach (var d in _sim?.Devices.For(reference) ?? [])
+            {
+                if (!d.Host.Quantities.ContainsKey(name)) continue;
+                d.Host.Quantities[name] = value;
+                any = true;
+            }
             return any;
+        }
+    }
+
+    /// <summary>
+    /// Lo que la sección Comportamiento enseña de los modelos de una pieza (§4.4), copiado bajo el cerrojo: mapa de registros,
+    /// registro de transacciones, magnitudes y fallo. Vacío si la pieza no tiene modelos o la simulación no está armada.
+    /// </summary>
+    public IReadOnlyList<Devices.DeviceInspection> Inspect(string reference)
+    {
+        lock (_gate)
+        {
+            if (_sim is not { } sim) return [];
+            return [.. sim.Devices.For(reference).Select(Devices.DeviceInspection.Of)];
+        }
+    }
+
+    private IReadOnlyList<(string Component, string Device, Devices.DeviceVisual Visual)> _visuals = [];
+
+    /// <summary>
+    /// Lo que el 3D pinta de los modelos (el ángulo del servo, la pantalla del LCD), copiado bajo el cerrojo. Si el hilo de la
+    /// simulación lo tiene, devuelve la copia anterior sin esperar: se pide en cada cuadro.
+    /// </summary>
+    public IReadOnlyList<(string Component, string Device, Devices.DeviceVisual Visual)> DeviceVisuals()
+    {
+        if (!Monitor.TryEnter(_gate)) return _visuals;
+        try
+        {
+            if (_sim is not { } sim) return _visuals = [];
+            var list = new List<(string, string, Devices.DeviceVisual)>();
+            foreach (var e in sim.Devices.Entries)
+            {
+                if (e.Fault is not null) continue;
+                Devices.DeviceVisual v;
+                try
+                {
+                    v = e.Model.Visual;
+                }
+                catch (Exception ex) when (ex is InvalidOperationException or InvalidDataException or ArgumentException or ArithmeticException)
+                {
+                    continue;
+                }
+                if (v.Values.Count > 0 || v.Text is not null || v.Framebuffer is not null) list.Add((e.Component, e.Model.Info.Id, v));
+            }
+            return _visuals = list;
+        }
+        finally
+        {
+            Monitor.Exit(_gate);
         }
     }
 
@@ -431,6 +484,7 @@ public sealed class LiveSimulation(ComponentCatalog catalog) : IDisposable
                     return;
                 }
                 converged &= sim.Simulator.Converged;
+                sim.Devices.Advance(sim.Simulator.Time);
                 foreach (var w in _watches) w.Check(sim.Simulator);
                 if (scoped)
                 {

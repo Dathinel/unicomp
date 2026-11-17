@@ -14,6 +14,8 @@
     <!-- Kernel del CAD: las DLL que deja build\compilar-occt.ps1 en native\bin van a occt\ y manifold\ junto al exe y a las pruebas. -->
     <None Include="..\..\native\bin\occt\*.dll;..\..\native\bin\occt\*.txt" Link="occt\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Visible="false" />
     <None Include="..\..\native\bin\manifold\*.dll;..\..\native\bin\manifold\*.txt" Link="manifold\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Visible="false" />
+    <!-- Comportamientos de nivel 3 (diseno-micros-fisica.md §4.3): la DLL completa de build\obtener-wasmtime.ps1, con su compilador. -->
+    <None Include="..\..\native\bin\wasmtime\*.dll;..\..\native\bin\wasmtime\*.txt" Link="wasmtime\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Visible="false" />
   </ItemGroup>
 
   <ItemGroup>

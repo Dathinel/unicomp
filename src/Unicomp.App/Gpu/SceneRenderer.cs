@@ -422,7 +422,67 @@ internal sealed unsafe partial class SceneRenderer : IDisposable
             vertices[count++] = new LabelVertex(b, new Vector2(u1, v1));
         }
         if (count == 0) return 0;
+        DrawQuads(vertices, count, _atlas.View, tint, backdrop, occluded ? _depthReadOnly : _noDepth);
+        return count / 6;
+    }
 
+    private readonly Dictionary<string, (nint Texture, nint View, int Width, int Height)> _images = [];
+
+    /// <summary>
+    /// Una imagen RGBA opaca (la pantalla de un LCD o de un OLED) en el cuadrilátero que dan sus cuatro esquinas, de arriba a la
+    /// izquierda en el sentido de las agujas; la tapa lo que tenga delante. La textura de cada <paramref name="key"/> se reutiliza.
+    /// </summary>
+    public void DrawImage(string key, int width, int height, byte[] rgba, Vector3 topLeft, Vector3 topRight, Vector3 bottomRight, Vector3 bottomLeft)
+    {
+        ArgumentNullException.ThrowIfNull(rgba);
+        if (rgba.Length < width * height * 4) return;
+        if (!_images.TryGetValue(key, out var image) || image.Width != width || image.Height != height)
+        {
+            ReleaseImage(key);
+            var desc = new D3D11_TEXTURE2D_DESC
+            {
+                Width = (uint)width,
+                Height = (uint)height,
+                MipLevels = 1,
+                ArraySize = 1,
+                Format = DXGI_FORMAT.DXGI_FORMAT_R8G8B8A8_UNORM,
+                SampleDesc = new DXGI_SAMPLE_DESC(1, 0),
+                Usage = D3D11_USAGE.D3D11_USAGE_DEFAULT,
+                BindFlags = (uint)D3D11_BIND_FLAG.D3D11_BIND_SHADER_RESOURCE,
+            };
+            ID3D11Texture2D* texture;
+            GpuDevice.Check(_gpu.Device->CreateTexture2D(&desc, null, &texture), "CreateTexture2D(pantalla)");
+            ID3D11ShaderResourceView* view;
+            GpuDevice.Check(_gpu.Device->CreateShaderResourceView((ID3D11Resource*)texture, null, &view), "CreateShaderResourceView(pantalla)");
+            image = ((nint)texture, (nint)view, width, height);
+            _images[key] = image;
+        }
+
+        fixed (byte* pixels = rgba)
+        {
+            _gpu.Context->UpdateSubresource((ID3D11Resource*)image.Texture, 0, null, pixels, (uint)(width * 4), 0);
+        }
+
+        LabelVertex[] quad =
+        [
+            new(topLeft, Vector2.Zero), new(topRight, Vector2.UnitX), new(bottomRight, Vector2.One),
+            new(topLeft, Vector2.Zero), new(bottomRight, Vector2.One), new(bottomLeft, Vector2.UnitY),
+        ];
+        DrawQuads(quad, 6, (ID3D11ShaderResourceView*)image.View, Vector4.One, 0, _depthReadOnly);
+    }
+
+    private void ReleaseImage(string key)
+    {
+        if (!_images.Remove(key, out var image)) return;
+        var view = (ID3D11ShaderResourceView*)image.View;
+        var texture = (ID3D11Texture2D*)image.Texture;
+        GpuDevice.Release(ref view);
+        GpuDevice.Release(ref texture);
+    }
+
+    /// <summary>Cuadriláteros texturizados con el pipeline de los rótulos (alfa premultiplicada).</summary>
+    private void DrawQuads(LabelVertex[] vertices, int count, ID3D11ShaderResourceView* view, Vector4 tint, float backdrop, ID3D11DepthStencilState* depth)
+    {
         ID3D11DeviceContext* context = _gpu.Context;
         uint bytes = (uint)(count * sizeof(LabelVertex));
         if (bytes > _labelCapacity)
@@ -446,7 +506,6 @@ internal sealed unsafe partial class SceneRenderer : IDisposable
         uint stride = (uint)sizeof(LabelVertex);
         uint offset = 0;
         ID3D11Buffer* buffer = _labelVertices;
-        ID3D11ShaderResourceView* view = _atlas.View;
         ID3D11SamplerState* sampler = _sampler;
         context->IASetInputLayout(_labelLayout);
         context->IASetVertexBuffers(0, 1, &buffer, &stride, &offset);
@@ -455,17 +514,17 @@ internal sealed unsafe partial class SceneRenderer : IDisposable
         context->PSSetShaderResources(0, 1, &view);
         context->PSSetSamplers(0, 1, &sampler);
         context->OMSetBlendState(_blend, null, 0xFFFFFFFF);
-        context->OMSetDepthStencilState(occluded ? _depthReadOnly : _noDepth, 0);
+        context->OMSetDepthStencilState(depth, 0);
         context->Draw((uint)count, 0);
         ID3D11ShaderResourceView* none = null;
         context->PSSetShaderResources(0, 1, &none);
-        return count / 6;
     }
 
     public void End() => _gpu.Context->OMSetRenderTargets(0, null, null);
 
     public void Dispose()
     {
+        foreach (string key in _images.Keys.ToList()) ReleaseImage(key);
         ReleaseIds();
         _atlas?.Dispose();
         _atlas = null;

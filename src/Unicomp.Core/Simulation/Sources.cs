@@ -12,7 +12,7 @@ public class VoltageSource(int positive, int negative, Waveform waveform) : Elem
 
     internal override void StampMatrix(Stamper s)
     {
-        if (s.Mode == AnalysisMode.Resistance && OpensWhenOff) s.Add(Branch, Branch, 1);
+        if (s.Mode == AnalysisMode.Resistance && OpensWhenOff && !s.ShortSources) s.Add(Branch, Branch, 1);
         else s.BranchVoltage(Branch, Nodes[0], Nodes[1]);
     }
 

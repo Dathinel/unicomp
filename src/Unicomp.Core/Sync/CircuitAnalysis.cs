@@ -63,6 +63,9 @@ public sealed record CircuitSimulation(Simulator Simulator, CircuitNodes Nodes, 
 
     /// <summary>El pin que quedó en cada nodo de un elemento, en el orden de <see cref="Element.Nodes"/>: dos pines de una pieza en la misma red siguen siendo dos terminales distintos.</summary>
     public IReadOnlyDictionary<Element, PinRef[]> Terminals { get; init; } = new Dictionary<Element, PinRef[]>();
+
+    /// <summary>Los modelos de dispositivo de las piezas (§4.2): sus caras eléctricas ya están en el simulador.</summary>
+    public Unicomp.Core.Devices.DeviceBank Devices { get; init; } = Unicomp.Core.Devices.DeviceBank.Empty;
 }
 
 /// <summary>Del Circuit (D-001) a las reglas de avisos y al simulador: nodos desde las redes, elementos desde el modelo eléctrico del catálogo.</summary>
@@ -238,7 +241,8 @@ public static class CircuitAnalysis
                 }
             pending = pending.Where(e => !ready.Contains(e)).ToList();
         }
-        return new CircuitSimulation(sim, nodes, elements) { Outputs = sources, Terminals = terminals };
+        var devices = Unicomp.Core.Devices.DeviceBank.Build(circuit, catalog, nodes, sim);
+        return new CircuitSimulation(sim, nodes, elements) { Outputs = sources, Terminals = terminals, Devices = devices };
     }
 
     /// <summary>Aviso degradado cuando el cálculo de avisos falla (M17): mejor un AVISOS_FALLO que una lista vacía en silencio.</summary>

@@ -1,0 +1,3750 @@
+{
+ "version": 3,
+ "generated": "2026-11-15 17:02",
+ "origin": "Blender 5.1.2",
+ "components": [
+  {
+   "id": "28BYJ-48",
+   "name": "28BYJ-48",
+   "category": "actuadores",
+   "referencePrefix": "M",
+   "pins": [
+    {
+     "name": "AMARILLO",
+     "kind": "Jst",
+     "position": {
+      "x": -0.0598,
+      "y": -0.014,
+      "z": 0.0
+     },
+     "direction": {
+      "x": -1.0,
+      "y": 0.0,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "AZUL",
+     "kind": "Jst",
+     "position": {
+      "x": -0.0598,
+      "y": -0.014,
+      "z": 0.005
+     },
+     "direction": {
+      "x": -1.0,
+      "y": 0.0,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "CABLE",
+     "kind": "Wire",
+     "position": {
+      "x": -0.018,
+      "y": -0.014,
+      "z": 0.0
+     },
+     "direction": {
+      "x": -1.0,
+      "y": 0.0,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "NARANJA",
+     "kind": "Jst",
+     "position": {
+      "x": -0.0598,
+      "y": -0.014,
+      "z": -0.0025
+     },
+     "direction": {
+      "x": -1.0,
+      "y": 0.0,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "ROJO",
+     "kind": "Jst",
+     "position": {
+      "x": -0.0598,
+      "y": -0.014,
+      "z": -0.005
+     },
+     "direction": {
+      "x": -1.0,
+      "y": 0.0,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "ROSA",
+     "kind": "Jst",
+     "position": {
+      "x": -0.0598,
+      "y": -0.014,
+      "z": 0.0025
+     },
+     "direction": {
+      "x": -1.0,
+      "y": 0.0,
+      "z": 0.0
+     }
+    }
+   ],
+   "electrical": {
+    "model": "Module",
+    "value": 0,
+    "maxVoltage": 5,
+    "maxCurrent": 0.24,
+    "polarized": false,
+    "pnp": false,
+    "zener": false
+   },
+   "symbol": {
+    "kind": "Module"
+   },
+   "footprint": null,
+   "file": "actuadores/28BYJ-48.glb",
+   "description": "Motor paso a paso 28BYJ-48 5 V con caja de cables. Pivote 'eje' en el eje de salida (x=+8 mm). Coleta de 5 hilos acortada (~32 mm [inferido], la real ~230 mm) terminada en carcasa hembra JST-XH 5 vías (14,9 x 9,8 x 5,75, paso 2,5): pines AZUL, ROSA, AMARILLO, NARANJA, ROJO (tipo jst, boca hacia -x). El pin CABLE (salida de la caja) se conserva.",
+   "inferred": true,
+   "sizeMm": [
+    73.9,
+    42.0,
+    26.5
+   ],
+   "minMm": [
+    -59.8,
+    -21.0,
+    -19.0
+   ],
+   "anchors": [
+    {
+     "name": "eje",
+     "position": {
+      "x": 0.008,
+      "y": 0.0075,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "tornillo_2",
+     "position": {
+      "x": 0.0,
+      "y": 0.0,
+      "z": 0.0175
+     }
+    },
+    {
+     "name": "tornillo_1",
+     "position": {
+      "x": 0.0,
+      "y": 0.0,
+      "z": -0.0175
+     }
+    }
+   ],
+   "pivots": [
+    {
+     "name": "eje",
+     "position": {
+      "x": 0.008,
+      "y": 0.0,
+      "z": 0.0
+     }
+    }
+   ],
+   "properties": {},
+   "bonds": null,
+   "package": "Other",
+   "bytes": 168080,
+   "aliases": [
+    "paso a paso",
+    "stepper"
+   ],
+   "mechanical": {
+    "kind": "Body",
+    "massGrams": 35,
+    "massSource": "https://botland.com.pl/en/stepper-motors/12807-stepper-motor-28byj-48-5v-01a-003nm-with-uln2003-controller.html (tienda)"
+   }
+  },
+  {
+   "id": "NEMA17_17HS4401",
+   "name": "NEMA17 17HS4401",
+   "category": "actuadores",
+   "referencePrefix": "U",
+   "pins": [
+    {
+     "name": "JST",
+     "kind": "Jst",
+     "position": {
+      "x": -0.02565,
+      "y": -0.036,
+      "z": 0.0
+     },
+     "direction": {
+      "x": -1.0,
+      "y": 0.0,
+      "z": 0.0
+     }
+    }
+   ],
+   "electrical": {
+    "model": "None",
+    "value": 0,
+    "maxVoltage": 0,
+    "maxCurrent": 0,
+    "polarized": false,
+    "pnp": false,
+    "zener": false
+   },
+   "symbol": {
+    "kind": "Ic"
+   },
+   "footprint": null,
+   "file": "actuadores/NEMA17_17HS4401.glb",
+   "description": "Motor paso a paso NEMA17 17HS4401 (42x42x40, JST-PH 6)",
+   "inferred": false,
+   "sizeMm": [
+    46.9,
+    42.3,
+    64.0
+   ],
+   "minMm": [
+    -25.7,
+    -21.2,
+    -40.0
+   ],
+   "anchors": [
+    {
+     "name": "eje",
+     "position": {
+      "x": 0.0,
+      "y": 0.024,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "tornillo_1",
+     "position": {
+      "x": 0.0155,
+      "y": 0.0,
+      "z": -0.0155
+     }
+    },
+    {
+     "name": "tornillo_2",
+     "position": {
+      "x": -0.0155,
+      "y": 0.0,
+      "z": -0.0155
+     }
+    },
+    {
+     "name": "tornillo_3",
+     "position": {
+      "x": -0.0155,
+      "y": 0.0,
+      "z": 0.0155
+     }
+    },
+    {
+     "name": "tornillo_4",
+     "position": {
+      "x": 0.0155,
+      "y": 0.0,
+      "z": 0.0155
+     }
+    }
+   ],
+   "pivots": [
+    {
+     "name": "eje",
+     "position": {
+      "x": 0.0,
+      "y": 0.0,
+      "z": 0.0
+     }
+    }
+   ],
+   "properties": {},
+   "bonds": null,
+   "package": "Other",
+   "bytes": 37936,
+   "aliases": [
+    "paso a paso",
+    "stepper"
+   ],
+   "mechanical": {
+    "kind": "Body",
+    "massGrams": 280,
+    "massSource": "https://www.datasheetcafe.com/17hs4401s-datasheet/"
+   }
+  },
+  {
+   "id": "Servo_MG996R",
+   "name": "Servo MG996R",
+   "category": "actuadores",
+   "referencePrefix": "M",
+   "pins": [
+    {
+     "name": "CABLE",
+     "kind": "Wire",
+     "position": {
+      "x": -0.06685,
+      "y": -0.023,
+      "z": 0.0
+     },
+     "direction": {
+      "x": -1.0,
+      "y": 0.0,
+      "z": 0.0
+     }
+    }
+   ],
+   "electrical": {
+    "model": "Module",
+    "value": 0,
+    "maxVoltage": 7.2,
+    "maxCurrent": 2.5,
+    "polarized": false,
+    "pnp": false,
+    "zener": false
+   },
+   "symbol": {
+    "kind": "Module"
+   },
+   "footprint": null,
+   "file": "actuadores/Servo_MG996R.glb",
+   "description": "Servo MG996R con cuerno en cruz",
+   "inferred": false,
+   "sizeMm": [
+    88.8,
+    32.0,
+    45.4
+   ],
+   "minMm": [
+    -66.8,
+    -16.0,
+    -27.0
+   ],
+   "anchors": [
+    {
+     "name": "tornillo_2",
+     "position": {
+      "x": -0.03525,
+      "y": 0.0,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "tornillo_1",
+     "position": {
+      "x": 0.01425,
+      "y": 0.0,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "cuerno_punta",
+     "position": {
+      "x": 0.01817,
+      "y": 0.0178,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "eje",
+     "position": {
+      "x": 0.0,
+      "y": 0.0129,
+      "z": 0.0
+     }
+    }
+   ],
+   "pivots": [
+    {
+     "name": "cuerpo",
+     "position": {
+      "x": 0.0,
+      "y": 0.0,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "cuerno",
+     "position": {
+      "x": 0.0,
+      "y": 0.0,
+      "z": 0.0
+     }
+    }
+   ],
+   "properties": {},
+   "bonds": null,
+   "package": "Other",
+   "bytes": 142856,
+   "aliases": [
+    "servomotor",
+    "servo"
+   ],
+   "mechanical": {
+    "kind": "Body",
+    "massGrams": 55,
+    "massSource": "https://people.ece.cornell.edu/land/courses/ece4760/FinalProjects/f2017/kmv48_rp625/kmv48_rp625/kmv48_rp625/MG996RTowerPro.pdf"
+   }
+  },
+  {
+   "id": "Servo_SG90",
+   "name": "Servo SG90",
+   "category": "actuadores",
+   "referencePrefix": "M",
+   "pins": [
+    {
+     "name": "CABLE",
+     "kind": "Wire",
+     "position": {
+      "x": -0.0526,
+      "y": -0.0119,
+      "z": 0.0
+     },
+     "direction": {
+      "x": -1.0,
+      "y": 0.0,
+      "z": 0.0
+     }
+    }
+   ],
+   "electrical": {
+    "model": "Module",
+    "value": 0,
+    "maxVoltage": 6,
+    "maxCurrent": 0.65,
+    "polarized": false,
+    "pnp": false,
+    "zener": false
+   },
+   "symbol": {
+    "kind": "Module"
+   },
+   "footprint": null,
+   "file": "actuadores/Servo_SG90.glb",
+   "description": "Servo SG90 9 g con cuerno y cable JR",
+   "inferred": false,
+   "sizeMm": [
+    70.2,
+    11.8,
+    31.5
+   ],
+   "minMm": [
+    -52.6,
+    -5.9,
+    -15.9
+   ],
+   "anchors": [
+    {
+     "name": "tornillo_2",
+     "position": {
+      "x": -0.0191,
+      "y": 0.0,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "tornillo_1",
+     "position": {
+      "x": 0.0084,
+      "y": 0.0,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "cuerno_punta",
+     "position": {
+      "x": 0.0143,
+      "y": 0.015,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "eje",
+     "position": {
+      "x": 0.0,
+      "y": 0.0108,
+      "z": 0.0
+     }
+    }
+   ],
+   "pivots": [
+    {
+     "name": "cuerpo",
+     "position": {
+      "x": 0.0,
+      "y": 0.0,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "cuerno",
+     "position": {
+      "x": 0.0,
+      "y": 0.0,
+      "z": 0.0
+     }
+    }
+   ],
+   "properties": {},
+   "bonds": null,
+   "package": "Other",
+   "bytes": 78408,
+   "aliases": [
+    "servomotor",
+    "servo"
+   ],
+   "mechanical": {
+    "kind": "Body",
+    "massGrams": 9,
+    "massSource": "https://www.readymaderc.com/products/details/87004-towerpro-sg90-mini-micro-servo-90-degree-rotation (ficha TowerPro)"
+   }
+  },
+  {
+   "id": "Buzzer_12mm",
+   "name": "Buzzer 12mm",
+   "category": "basicos",
+   "referencePrefix": "BZ",
+   "pins": [
+    {
+     "name": "+",
+     "kind": "Leg",
+     "position": {
+      "x": 0.0038,
+      "y": -0.006,
+      "z": 0.0
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "PowerIn",
+     "maxVoltage": 5.5
+    },
+    {
+     "name": "-",
+     "kind": "Leg",
+     "position": {
+      "x": -0.0038,
+      "y": -0.006,
+      "z": 0.0
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Ground"
+    }
+   ],
+   "electrical": {
+    "model": "Module",
+    "value": 0,
+    "maxVoltage": 5.5,
+    "maxCurrent": 0.03,
+    "polarized": false,
+    "pnp": false,
+    "zener": false
+   },
+   "symbol": {
+    "kind": "Module"
+   },
+   "footprint": {
+    "pitchMeters": 0.00254,
+    "pins": [
+     {
+      "pin": "+",
+      "columnOffset": 0,
+      "rowOffset": 0
+     },
+     {
+      "pin": "-",
+      "columnOffset": -3,
+      "rowOffset": 0
+     }
+    ]
+   },
+   "file": "basicos/Buzzer_12mm.glb",
+   "description": "Buzzer activo Ø12 x 9,5 (tipo TMB12A05) negro: reborde superior con '+' en relieve sobre la pata positiva (+x), sello de papel 'REMOVE SEAL AFTER WASHING' con '+' impreso y agujero central Ø2,2, base de epoxi. Patas Ø0,6 paso 7,6 hasta z=-6 (ambas puntas a la misma altura por los pines; en el real la + es mas larga). Pines '+' (+x) y '-' (-x). Origen = base del cuerpo.",
+   "inferred": false,
+   "sizeMm": [
+    12.0,
+    12.0,
+    15.6
+   ],
+   "minMm": [
+    -6.0,
+    -6.0,
+    -6.0
+   ],
+   "anchors": [],
+   "pivots": [],
+   "properties": {},
+   "bonds": null,
+   "package": "Other",
+   "bytes": 114924,
+   "aliases": [
+    "zumbador",
+    "altavoz",
+    "pitido"
+   ]
+  },
+  {
+   "id": "Buzzer_pasivo_9mm",
+   "name": "Buzzer pasivo 9mm",
+   "category": "basicos",
+   "referencePrefix": "BZ",
+   "pins": [
+    {
+     "name": "+",
+     "kind": "Leg",
+     "position": {
+      "x": -0.00254,
+      "y": -0.0035,
+      "z": 0.0
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "PowerIn"
+    },
+    {
+     "name": "-",
+     "kind": "Leg",
+     "position": {
+      "x": 0.00254,
+      "y": -0.0035,
+      "z": 0.0
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Ground"
+    }
+   ],
+   "electrical": {
+    "model": "Module",
+    "value": 0,
+    "maxVoltage": 30,
+    "maxCurrent": 0,
+    "polarized": false,
+    "pnp": false,
+    "zener": false
+   },
+   "symbol": {
+    "kind": "Module"
+   },
+   "footprint": {
+    "pitchMeters": 0.00254,
+    "pins": [
+     {
+      "pin": "+",
+      "columnOffset": 0,
+      "rowOffset": 0
+     },
+     {
+      "pin": "-",
+      "columnOffset": 2,
+      "rowOffset": 0
+     }
+    ]
+   },
+   "file": "basicos/Buzzer_pasivo_9mm.glb",
+   "description": "Zumbador pasivo piezoeléctrico 9 mm (9 x 5,5): patas a paso 5,08, + marcado. Necesita señal (no es activo).",
+   "inferred": false,
+   "sizeMm": [
+    9.0,
+    9.0,
+    10.6
+   ],
+   "minMm": [
+    -4.5,
+    -4.5,
+    -3.5
+   ],
+   "anchors": [],
+   "pivots": [],
+   "properties": {},
+   "bonds": null,
+   "package": "Other",
+   "bytes": 20708,
+   "aliases": [
+    "zumbador pasivo",
+    "piezo",
+    "speaker"
+   ]
+  },
+  {
+   "id": "Transistor_BC547",
+   "name": "Transistor BC547",
+   "category": "basicos",
+   "referencePrefix": "Q",
+   "pins": [
+    {
+     "name": "B",
+     "kind": "Leg",
+     "position": {
+      "x": 0.0,
+      "y": -0.012,
+      "z": 0.0
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Input"
+    },
+    {
+     "name": "C",
+     "kind": "Leg",
+     "position": {
+      "x": -0.00127,
+      "y": -0.012,
+      "z": 0.0
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "E",
+     "kind": "Leg",
+     "position": {
+      "x": 0.00127,
+      "y": -0.012,
+      "z": 0.0
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     }
+    }
+   ],
+   "electrical": {
+    "model": "Bjt",
+    "value": 200,
+    "maxVoltage": 45,
+    "maxCurrent": 0.1,
+    "polarized": false,
+    "pnp": false,
+    "zener": false
+   },
+   "symbol": {
+    "kind": "Module"
+   },
+   "footprint": {
+    "pitchMeters": 0.00254,
+    "pins": [
+     {
+      "pin": "B",
+      "columnOffset": 0,
+      "rowOffset": 0
+     },
+     {
+      "pin": "C",
+      "columnOffset": -1,
+      "rowOffset": 0
+     },
+     {
+      "pin": "E",
+      "columnOffset": 1,
+      "rowOffset": 0
+     }
+    ]
+   },
+   "file": "basicos/Transistor_BC547.glb",
+   "description": "Transistor NPN BC547 en TO-92: 4,7 x 3,7 x 4,8 negro, cara plana hacia -y con el nombre; 3 patas paso 1,27 de 12 mm [largo inferido]. Con la cara plana al frente, de -x a +x: C, B, E. Origen = base del cuerpo.",
+   "inferred": true,
+   "sizeMm": [
+    4.7,
+    3.7,
+    16.8
+   ],
+   "minMm": [
+    -2.3,
+    -1.4,
+    -12.0
+   ],
+   "anchors": [],
+   "pivots": [],
+   "properties": {},
+   "bonds": null,
+   "package": "Other",
+   "bytes": 25240,
+   "aliases": [
+    "transistor",
+    "NPN",
+    "BJT"
+   ]
+  },
+  {
+   "id": "A4988",
+   "name": "A4988",
+   "category": "drivers",
+   "referencePrefix": "U",
+   "pins": [
+    {
+     "name": "A4988_1A",
+     "kind": "Male",
+     "position": {
+      "x": 0.00635,
+      "y": -0.0085,
+      "z": 0.00127
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "A4988_1B",
+     "kind": "Male",
+     "position": {
+      "x": 0.00635,
+      "y": -0.0085,
+      "z": 0.00381
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "A4988_2A",
+     "kind": "Male",
+     "position": {
+      "x": 0.00635,
+      "y": -0.0085,
+      "z": -0.00127
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "A4988_2B",
+     "kind": "Male",
+     "position": {
+      "x": 0.00635,
+      "y": -0.0085,
+      "z": -0.00381
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "A4988_DIR",
+     "kind": "Male",
+     "position": {
+      "x": -0.00635,
+      "y": -0.0085,
+      "z": 0.00889
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "A4988_EN",
+     "kind": "Male",
+     "position": {
+      "x": -0.00635,
+      "y": -0.0085,
+      "z": -0.00889
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "A4988_GND",
+     "kind": "Male",
+     "position": {
+      "x": 0.00635,
+      "y": -0.0085,
+      "z": -0.00635
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "A4988_GND_2",
+     "kind": "Male",
+     "position": {
+      "x": 0.00635,
+      "y": -0.0085,
+      "z": 0.00889
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "A4988_MS1",
+     "kind": "Male",
+     "position": {
+      "x": -0.00635,
+      "y": -0.0085,
+      "z": -0.00635
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "A4988_MS2",
+     "kind": "Male",
+     "position": {
+      "x": -0.00635,
+      "y": -0.0085,
+      "z": -0.00381
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "A4988_MS3",
+     "kind": "Male",
+     "position": {
+      "x": -0.00635,
+      "y": -0.0085,
+      "z": -0.00127
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "A4988_RST",
+     "kind": "Male",
+     "position": {
+      "x": -0.00635,
+      "y": -0.0085,
+      "z": 0.00127
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "A4988_SLP",
+     "kind": "Male",
+     "position": {
+      "x": -0.00635,
+      "y": -0.0085,
+      "z": 0.00381
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "A4988_STEP",
+     "kind": "Male",
+     "position": {
+      "x": -0.00635,
+      "y": -0.0085,
+      "z": 0.00635
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "A4988_VDD",
+     "kind": "Male",
+     "position": {
+      "x": 0.00635,
+      "y": -0.0085,
+      "z": 0.00635
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "A4988_VMOT",
+     "kind": "Male",
+     "position": {
+      "x": 0.00635,
+      "y": -0.0085,
+      "z": -0.00889
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     }
+    }
+   ],
+   "electrical": {
+    "model": "None",
+    "value": 0,
+    "maxVoltage": 0,
+    "maxCurrent": 0,
+    "polarized": false,
+    "pnp": false,
+    "zener": false
+   },
+   "symbol": {
+    "kind": "Ic"
+   },
+   "footprint": null,
+   "file": "drivers/A4988.glb",
+   "description": "Driver paso a paso A4988 StepStick con disipador",
+   "inferred": false,
+   "sizeMm": [
+    15.2,
+    20.3,
+    17.0
+   ],
+   "minMm": [
+    -7.6,
+    -10.2,
+    -8.5
+   ],
+   "anchors": [],
+   "pivots": [
+    {
+     "name": "disipador",
+     "position": {
+      "x": 0.0,
+      "y": 0.0,
+      "z": 0.0
+     }
+    }
+   ],
+   "properties": {},
+   "bonds": null,
+   "package": "Other",
+   "bytes": 64664,
+   "aliases": [
+    "driver",
+    "paso a paso"
+   ],
+   "mechanical": {
+    "kind": "Body",
+    "massGrams": 1.3,
+    "massSource": "https://www.pololu.com/product/1182/specs (sin pines)"
+   }
+  },
+  {
+   "id": "PCA9685",
+   "name": "PCA9685",
+   "category": "drivers",
+   "referencePrefix": "U",
+   "pins": [
+    {
+     "name": "GND0",
+     "kind": "Male",
+     "position": {
+      "x": -0.0216,
+      "y": 0.0101,
+      "z": 0.00948
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "GND1",
+     "kind": "Male",
+     "position": {
+      "x": -0.01906,
+      "y": 0.0101,
+      "z": 0.00948
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "GND10",
+     "kind": "Male",
+     "position": {
+      "x": 0.0066,
+      "y": 0.0101,
+      "z": 0.00948
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "GND11",
+     "kind": "Male",
+     "position": {
+      "x": 0.00914,
+      "y": 0.0101,
+      "z": 0.00948
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "GND12",
+     "kind": "Male",
+     "position": {
+      "x": 0.01308,
+      "y": 0.0101,
+      "z": 0.00948
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "GND13",
+     "kind": "Male",
+     "position": {
+      "x": 0.01562,
+      "y": 0.0101,
+      "z": 0.00948
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "GND14",
+     "kind": "Male",
+     "position": {
+      "x": 0.01816,
+      "y": 0.0101,
+      "z": 0.00948
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "GND15",
+     "kind": "Male",
+     "position": {
+      "x": 0.0207,
+      "y": 0.0101,
+      "z": 0.00948
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "GND2",
+     "kind": "Male",
+     "position": {
+      "x": -0.01652,
+      "y": 0.0101,
+      "z": 0.00948
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "GND3",
+     "kind": "Male",
+     "position": {
+      "x": -0.01398,
+      "y": 0.0101,
+      "z": 0.00948
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "GND4",
+     "kind": "Male",
+     "position": {
+      "x": -0.01004,
+      "y": 0.0101,
+      "z": 0.00948
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "GND5",
+     "kind": "Male",
+     "position": {
+      "x": -0.0075,
+      "y": 0.0101,
+      "z": 0.00948
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "GND6",
+     "kind": "Male",
+     "position": {
+      "x": -0.00496,
+      "y": 0.0101,
+      "z": 0.00948
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "GND7",
+     "kind": "Male",
+     "position": {
+      "x": -0.00242,
+      "y": 0.0101,
+      "z": 0.00948
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "GND8",
+     "kind": "Male",
+     "position": {
+      "x": 0.00152,
+      "y": 0.0101,
+      "z": 0.00948
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "GND9",
+     "kind": "Male",
+     "position": {
+      "x": 0.00406,
+      "y": 0.0101,
+      "z": 0.00948
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "IN.GND",
+     "kind": "Male",
+     "position": {
+      "x": -0.0285,
+      "y": 0.0101,
+      "z": 0.00635
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "IN.OE",
+     "kind": "Male",
+     "position": {
+      "x": -0.0285,
+      "y": 0.0101,
+      "z": 0.00381
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "IN.SCL",
+     "kind": "Male",
+     "position": {
+      "x": -0.0285,
+      "y": 0.0101,
+      "z": 0.00127
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "IN.SDA",
+     "kind": "Male",
+     "position": {
+      "x": -0.0285,
+      "y": 0.0101,
+      "z": -0.00127
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "IN.V+",
+     "kind": "Male",
+     "position": {
+      "x": -0.0285,
+      "y": 0.0101,
+      "z": -0.00635
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "IN.VCC",
+     "kind": "Male",
+     "position": {
+      "x": -0.0285,
+      "y": 0.0101,
+      "z": -0.00381
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "OUT.GND",
+     "kind": "Male",
+     "position": {
+      "x": 0.0285,
+      "y": 0.0101,
+      "z": 0.00635
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "OUT.OE",
+     "kind": "Male",
+     "position": {
+      "x": 0.0285,
+      "y": 0.0101,
+      "z": 0.00381
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "OUT.SCL",
+     "kind": "Male",
+     "position": {
+      "x": 0.0285,
+      "y": 0.0101,
+      "z": 0.00127
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "OUT.SDA",
+     "kind": "Male",
+     "position": {
+      "x": 0.0285,
+      "y": 0.0101,
+      "z": -0.00127
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "OUT.V+",
+     "kind": "Male",
+     "position": {
+      "x": 0.0285,
+      "y": 0.0101,
+      "z": -0.00635
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "OUT.VCC",
+     "kind": "Male",
+     "position": {
+      "x": 0.0285,
+      "y": 0.0101,
+      "z": -0.00381
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "PWM0",
+     "kind": "Male",
+     "position": {
+      "x": -0.0216,
+      "y": 0.0101,
+      "z": 0.0044
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "PWM1",
+     "kind": "Male",
+     "position": {
+      "x": -0.01906,
+      "y": 0.0101,
+      "z": 0.0044
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "PWM10",
+     "kind": "Male",
+     "position": {
+      "x": 0.0066,
+      "y": 0.0101,
+      "z": 0.0044
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "PWM11",
+     "kind": "Male",
+     "position": {
+      "x": 0.00914,
+      "y": 0.0101,
+      "z": 0.0044
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "PWM12",
+     "kind": "Male",
+     "position": {
+      "x": 0.01308,
+      "y": 0.0101,
+      "z": 0.0044
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "PWM13",
+     "kind": "Male",
+     "position": {
+      "x": 0.01562,
+      "y": 0.0101,
+      "z": 0.0044
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "PWM14",
+     "kind": "Male",
+     "position": {
+      "x": 0.01816,
+      "y": 0.0101,
+      "z": 0.0044
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "PWM15",
+     "kind": "Male",
+     "position": {
+      "x": 0.0207,
+      "y": 0.0101,
+      "z": 0.0044
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "PWM2",
+     "kind": "Male",
+     "position": {
+      "x": -0.01652,
+      "y": 0.0101,
+      "z": 0.0044
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "PWM3",
+     "kind": "Male",
+     "position": {
+      "x": -0.01398,
+      "y": 0.0101,
+      "z": 0.0044
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "PWM4",
+     "kind": "Male",
+     "position": {
+      "x": -0.01004,
+      "y": 0.0101,
+      "z": 0.0044
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "PWM5",
+     "kind": "Male",
+     "position": {
+      "x": -0.0075,
+      "y": 0.0101,
+      "z": 0.0044
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "PWM6",
+     "kind": "Male",
+     "position": {
+      "x": -0.00496,
+      "y": 0.0101,
+      "z": 0.0044
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "PWM7",
+     "kind": "Male",
+     "position": {
+      "x": -0.00242,
+      "y": 0.0101,
+      "z": 0.0044
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "PWM8",
+     "kind": "Male",
+     "position": {
+      "x": 0.00152,
+      "y": 0.0101,
+      "z": 0.0044
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "PWM9",
+     "kind": "Male",
+     "position": {
+      "x": 0.00406,
+      "y": 0.0101,
+      "z": 0.0044
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "T.GND",
+     "kind": "Terminal",
+     "position": {
+      "x": 0.0025,
+      "y": 0.005,
+      "z": -0.01175
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 0.0,
+      "z": -1.0
+     }
+    },
+    {
+     "name": "T.V+",
+     "kind": "Terminal",
+     "position": {
+      "x": -0.0025,
+      "y": 0.005,
+      "z": -0.01175
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 0.0,
+      "z": -1.0
+     }
+    },
+    {
+     "name": "V+0",
+     "kind": "Male",
+     "position": {
+      "x": -0.0216,
+      "y": 0.0101,
+      "z": 0.00694
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "V+1",
+     "kind": "Male",
+     "position": {
+      "x": -0.01906,
+      "y": 0.0101,
+      "z": 0.00694
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "V+10",
+     "kind": "Male",
+     "position": {
+      "x": 0.0066,
+      "y": 0.0101,
+      "z": 0.00694
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "V+11",
+     "kind": "Male",
+     "position": {
+      "x": 0.00914,
+      "y": 0.0101,
+      "z": 0.00694
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "V+12",
+     "kind": "Male",
+     "position": {
+      "x": 0.01308,
+      "y": 0.0101,
+      "z": 0.00694
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "V+13",
+     "kind": "Male",
+     "position": {
+      "x": 0.01562,
+      "y": 0.0101,
+      "z": 0.00694
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "V+14",
+     "kind": "Male",
+     "position": {
+      "x": 0.01816,
+      "y": 0.0101,
+      "z": 0.00694
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "V+15",
+     "kind": "Male",
+     "position": {
+      "x": 0.0207,
+      "y": 0.0101,
+      "z": 0.00694
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "V+2",
+     "kind": "Male",
+     "position": {
+      "x": -0.01652,
+      "y": 0.0101,
+      "z": 0.00694
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "V+3",
+     "kind": "Male",
+     "position": {
+      "x": -0.01398,
+      "y": 0.0101,
+      "z": 0.00694
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "V+4",
+     "kind": "Male",
+     "position": {
+      "x": -0.01004,
+      "y": 0.0101,
+      "z": 0.00694
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "V+5",
+     "kind": "Male",
+     "position": {
+      "x": -0.0075,
+      "y": 0.0101,
+      "z": 0.00694
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "V+6",
+     "kind": "Male",
+     "position": {
+      "x": -0.00496,
+      "y": 0.0101,
+      "z": 0.00694
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "V+7",
+     "kind": "Male",
+     "position": {
+      "x": -0.00242,
+      "y": 0.0101,
+      "z": 0.00694
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "V+8",
+     "kind": "Male",
+     "position": {
+      "x": 0.00152,
+      "y": 0.0101,
+      "z": 0.00694
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "V+9",
+     "kind": "Male",
+     "position": {
+      "x": 0.00406,
+      "y": 0.0101,
+      "z": 0.00694
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     }
+    }
+   ],
+   "electrical": {
+    "model": "None",
+    "value": 0,
+    "maxVoltage": 0,
+    "maxCurrent": 0,
+    "polarized": false,
+    "pnp": false,
+    "zener": false
+   },
+   "symbol": {
+    "kind": "Ic"
+   },
+   "footprint": null,
+   "file": "drivers/PCA9685.glb",
+   "description": "Controlador PWM I2C de 16 canales para servos (Adafruit #815)",
+   "inferred": false,
+   "sizeMm": [
+    62.0,
+    25.4,
+    16.0
+   ],
+   "minMm": [
+    -31.0,
+    -12.7,
+    -1.4
+   ],
+   "anchors": [],
+   "pivots": [],
+   "properties": {},
+   "bonds": null,
+   "package": "Other",
+   "bytes": 125488,
+   "aliases": [
+    "PWM",
+    "servos",
+    "I2C"
+   ],
+   "mechanical": {
+    "kind": "Body",
+    "massGrams": 9,
+    "massSource": "https://www.adafruit.com/product/815 (con pines y bornera)"
+   }
+  },
+  {
+   "id": "TMC2208",
+   "name": "TMC2208",
+   "category": "drivers",
+   "referencePrefix": "U",
+   "pins": [
+    {
+     "name": "TMC2208_1A",
+     "kind": "Male",
+     "position": {
+      "x": 0.00635,
+      "y": -0.0085,
+      "z": 0.00127
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "TMC2208_1B",
+     "kind": "Male",
+     "position": {
+      "x": 0.00635,
+      "y": -0.0085,
+      "z": 0.00381
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "TMC2208_2A",
+     "kind": "Male",
+     "position": {
+      "x": 0.00635,
+      "y": -0.0085,
+      "z": -0.00127
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "TMC2208_2B",
+     "kind": "Male",
+     "position": {
+      "x": 0.00635,
+      "y": -0.0085,
+      "z": -0.00381
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "TMC2208_CLK",
+     "kind": "Male",
+     "position": {
+      "x": -0.00635,
+      "y": -0.0085,
+      "z": 0.00381
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "TMC2208_DIR",
+     "kind": "Male",
+     "position": {
+      "x": -0.00635,
+      "y": -0.0085,
+      "z": 0.00889
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "TMC2208_EN",
+     "kind": "Male",
+     "position": {
+      "x": -0.00635,
+      "y": -0.0085,
+      "z": -0.00889
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "TMC2208_GND",
+     "kind": "Male",
+     "position": {
+      "x": 0.00635,
+      "y": -0.0085,
+      "z": -0.00635
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "TMC2208_GND_2",
+     "kind": "Male",
+     "position": {
+      "x": 0.00635,
+      "y": -0.0085,
+      "z": 0.00889
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "TMC2208_MS1",
+     "kind": "Male",
+     "position": {
+      "x": -0.00635,
+      "y": -0.0085,
+      "z": -0.00635
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "TMC2208_MS2",
+     "kind": "Male",
+     "position": {
+      "x": -0.00635,
+      "y": -0.0085,
+      "z": -0.00381
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "TMC2208_PDN",
+     "kind": "Male",
+     "position": {
+      "x": -0.00635,
+      "y": -0.0085,
+      "z": -0.00127
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "TMC2208_PDN_UART",
+     "kind": "Male",
+     "position": {
+      "x": -0.00635,
+      "y": -0.0085,
+      "z": 0.00127
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "TMC2208_STEP",
+     "kind": "Male",
+     "position": {
+      "x": -0.00635,
+      "y": -0.0085,
+      "z": 0.00635
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "TMC2208_VDD",
+     "kind": "Male",
+     "position": {
+      "x": 0.00635,
+      "y": -0.0085,
+      "z": 0.00635
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "TMC2208_VMOT",
+     "kind": "Male",
+     "position": {
+      "x": 0.00635,
+      "y": -0.0085,
+      "z": -0.00889
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     }
+    }
+   ],
+   "electrical": {
+    "model": "None",
+    "value": 0,
+    "maxVoltage": 0,
+    "maxCurrent": 0,
+    "polarized": false,
+    "pnp": false,
+    "zener": false
+   },
+   "symbol": {
+    "kind": "Ic"
+   },
+   "footprint": null,
+   "file": "drivers/TMC2208.glb",
+   "description": "Driver paso a paso TMC2208 (misma huella que A4988)",
+   "inferred": false,
+   "sizeMm": [
+    15.2,
+    20.3,
+    17.0
+   ],
+   "minMm": [
+    -7.6,
+    -10.2,
+    -8.5
+   ],
+   "anchors": [],
+   "pivots": [
+    {
+     "name": "disipador",
+     "position": {
+      "x": 0.0,
+      "y": 0.0,
+      "z": 0.0
+     }
+    }
+   ],
+   "properties": {},
+   "bonds": null,
+   "package": "Other",
+   "bytes": 64428,
+   "aliases": [
+    "driver",
+    "paso a paso"
+   ]
+  },
+  {
+   "id": "ULN2003",
+   "name": "ULN2003",
+   "category": "drivers",
+   "referencePrefix": "U",
+   "pins": [
+    {
+     "name": "+",
+     "kind": "Male",
+     "position": {
+      "x": 0.01354,
+      "y": 0.0101,
+      "z": 0.013
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     },
+     "aliases": [
+      "5V"
+     ],
+     "role": "PowerIn",
+     "maxVoltage": 50
+    },
+    {
+     "name": "IN1",
+     "kind": "Male",
+     "position": {
+      "x": -0.0145,
+      "y": 0.0101,
+      "z": 0.0076
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     },
+     "role": "Input",
+     "maxVoltage": 30
+    },
+    {
+     "name": "IN2",
+     "kind": "Male",
+     "position": {
+      "x": -0.0145,
+      "y": 0.0101,
+      "z": 0.00506
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     },
+     "role": "Input",
+     "maxVoltage": 30
+    },
+    {
+     "name": "IN3",
+     "kind": "Male",
+     "position": {
+      "x": -0.0145,
+      "y": 0.0101,
+      "z": 0.00252
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     },
+     "role": "Input",
+     "maxVoltage": 30
+    },
+    {
+     "name": "IN4",
+     "kind": "Male",
+     "position": {
+      "x": -0.0145,
+      "y": 0.0101,
+      "z": -2e-05
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     },
+     "role": "Input",
+     "maxVoltage": 30
+    },
+    {
+     "name": "IN5",
+     "kind": "Male",
+     "position": {
+      "x": -0.0145,
+      "y": 0.0101,
+      "z": -0.00256
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     },
+     "role": "Input",
+     "maxVoltage": 30
+    },
+    {
+     "name": "IN6",
+     "kind": "Male",
+     "position": {
+      "x": -0.0145,
+      "y": 0.0101,
+      "z": -0.0051
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     },
+     "role": "Input",
+     "maxVoltage": 30
+    },
+    {
+     "name": "IN7",
+     "kind": "Male",
+     "position": {
+      "x": -0.0145,
+      "y": 0.0101,
+      "z": -0.00764
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     },
+     "role": "Input",
+     "maxVoltage": 30
+    },
+    {
+     "name": "MOTOR",
+     "kind": "Jst",
+     "position": {
+      "x": 0.004,
+      "y": 0.0086,
+      "z": -0.012
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "−",
+     "kind": "Male",
+     "position": {
+      "x": 0.011,
+      "y": 0.0101,
+      "z": 0.013
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     },
+     "aliases": [
+      "GND"
+     ],
+     "role": "Ground"
+    }
+   ],
+   "electrical": {
+    "model": "Module",
+    "value": 0,
+    "maxVoltage": 50,
+    "maxCurrent": 0.5,
+    "polarized": false,
+    "pnp": false,
+    "zener": false
+   },
+   "symbol": {
+    "kind": "Module"
+   },
+   "footprint": null,
+   "file": "drivers/ULN2003.glb",
+   "description": "Modulo ULN2003 para 28BYJ-48 (DIP16, 4 LED, JST-XH 5)",
+   "inferred": false,
+   "sizeMm": [
+    35.0,
+    32.0,
+    11.7
+   ],
+   "minMm": [
+    -17.5,
+    -16.0,
+    -1.4
+   ],
+   "anchors": [],
+   "pivots": [
+    {
+     "name": "jst_motor",
+     "position": {
+      "x": 0.0,
+      "y": 0.0,
+      "z": 0.0
+     }
+    }
+   ],
+   "properties": {},
+   "bonds": null,
+   "package": "Other",
+   "bytes": 89652,
+   "aliases": [
+    "driver",
+    "darlington"
+   ],
+   "mechanical": {
+    "kind": "Body",
+    "massGrams": 3,
+    "massSource": "https://robocraze.com/products/uln2003-stepper-motor-driver-module (tienda)"
+   }
+  },
+  {
+   "id": "LCD_1602_Verde",
+   "name": "LCD 1602 Verde",
+   "category": "modulos",
+   "referencePrefix": "U",
+   "pins": [
+    {
+     "name": "A",
+     "kind": "Male",
+     "position": {
+      "x": 0.00356,
+      "y": -0.0085,
+      "z": -0.014
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "aliases": [
+      "BLA"
+     ]
+    },
+    {
+     "name": "D0",
+     "kind": "Male",
+     "position": {
+      "x": -0.01676,
+      "y": -0.0085,
+      "z": -0.014
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "D1",
+     "kind": "Male",
+     "position": {
+      "x": -0.01422,
+      "y": -0.0085,
+      "z": -0.014
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "D2",
+     "kind": "Male",
+     "position": {
+      "x": -0.01168,
+      "y": -0.0085,
+      "z": -0.014
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "D3",
+     "kind": "Male",
+     "position": {
+      "x": -0.00914,
+      "y": -0.0085,
+      "z": -0.014
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "D4",
+     "kind": "Male",
+     "position": {
+      "x": -0.0066,
+      "y": -0.0085,
+      "z": -0.014
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "D5",
+     "kind": "Male",
+     "position": {
+      "x": -0.00406,
+      "y": -0.0085,
+      "z": -0.014
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "D6",
+     "kind": "Male",
+     "position": {
+      "x": -0.00152,
+      "y": -0.0085,
+      "z": -0.014
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "D7",
+     "kind": "Male",
+     "position": {
+      "x": 0.00102,
+      "y": -0.0085,
+      "z": -0.014
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "E",
+     "kind": "Male",
+     "position": {
+      "x": -0.0193,
+      "y": -0.0085,
+      "z": -0.014
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "K",
+     "kind": "Male",
+     "position": {
+      "x": 0.0061,
+      "y": -0.0085,
+      "z": -0.014
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "aliases": [
+      "BLK"
+     ]
+    },
+    {
+     "name": "RS",
+     "kind": "Male",
+     "position": {
+      "x": -0.02438,
+      "y": -0.0085,
+      "z": -0.014
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "RW",
+     "kind": "Male",
+     "position": {
+      "x": -0.02184,
+      "y": -0.0085,
+      "z": -0.014
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "aliases": [
+      "R/W"
+     ]
+    },
+    {
+     "name": "V0",
+     "kind": "Male",
+     "position": {
+      "x": -0.02692,
+      "y": -0.0085,
+      "z": -0.014
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "aliases": [
+      "VO"
+     ]
+    },
+    {
+     "name": "VDD",
+     "kind": "Male",
+     "position": {
+      "x": -0.02946,
+      "y": -0.0085,
+      "z": -0.014
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "aliases": [
+      "VCC"
+     ]
+    },
+    {
+     "name": "VSS",
+     "kind": "Male",
+     "position": {
+      "x": -0.032,
+      "y": -0.0085,
+      "z": -0.014
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "aliases": [
+      "GND"
+     ]
+    }
+   ],
+   "electrical": {
+    "model": "None",
+    "value": 0,
+    "maxVoltage": 0,
+    "maxCurrent": 0,
+    "polarized": false,
+    "pnp": false,
+    "zener": false
+   },
+   "symbol": {
+    "kind": "Ic"
+   },
+   "footprint": {
+    "pitchMeters": 0.00254,
+    "pins": [
+     {
+      "pin": "A",
+      "columnOffset": 0,
+      "rowOffset": 0
+     },
+     {
+      "pin": "D0",
+      "columnOffset": -8,
+      "rowOffset": 0
+     },
+     {
+      "pin": "D1",
+      "columnOffset": -7,
+      "rowOffset": 0
+     },
+     {
+      "pin": "D2",
+      "columnOffset": -6,
+      "rowOffset": 0
+     },
+     {
+      "pin": "D3",
+      "columnOffset": -5,
+      "rowOffset": 0
+     },
+     {
+      "pin": "D4",
+      "columnOffset": -4,
+      "rowOffset": 0
+     },
+     {
+      "pin": "D5",
+      "columnOffset": -3,
+      "rowOffset": 0
+     },
+     {
+      "pin": "D6",
+      "columnOffset": -2,
+      "rowOffset": 0
+     },
+     {
+      "pin": "D7",
+      "columnOffset": -1,
+      "rowOffset": 0
+     },
+     {
+      "pin": "E",
+      "columnOffset": -9,
+      "rowOffset": 0
+     },
+     {
+      "pin": "K",
+      "columnOffset": 1,
+      "rowOffset": 0
+     },
+     {
+      "pin": "RS",
+      "columnOffset": -11,
+      "rowOffset": 0
+     },
+     {
+      "pin": "RW",
+      "columnOffset": -10,
+      "rowOffset": 0
+     },
+     {
+      "pin": "V0",
+      "columnOffset": -12,
+      "rowOffset": 0
+     },
+     {
+      "pin": "VDD",
+      "columnOffset": -13,
+      "rowOffset": 0
+     },
+     {
+      "pin": "VSS",
+      "columnOffset": -14,
+      "rowOffset": 0
+     }
+    ]
+   },
+   "file": "modulos/LCD_1602_Verde.glb",
+   "description": "LCD 16x2 paralela HD44780 (sin mochila I2C): PCB verde 80x36x1,6, 4 agujeros O2,5 a 75x31, marco 71,2x24,2x7, vidrio 64,5x16; header macho de 16 pines paso 2,54 en y=+14 (pin 1 VSS en x=-32, a 8 mm del borde): plastico bajo la PCB y pines que salen hasta z=-8,5 (6 mm tras el plastico) y 2,5 mm por delante. Pines 1 VSS(GND) 2 VDD(VCC) 3 V0(VO) 4 RS 5 RW 6 E 7-14 D0-D7 15 A(BLA) 16 K(BLK). Origen = centro de la cara de abajo de la PCB. Marco metalico negro con 4 pestanas dobladas por detras, 2 gotas COB, soldaduras; vidrio verde-amarillo con letras negras (la otra variante comun). Texto: fila 1 HOLA MUNDO, fila 2 vacia, en matriz de puntos 5x7 alineada a la reticula 16x2 de celdas 5x8. Para cambiarlo: ns={}; exec(open(r'D:\\cosas uni\\Micros\\Blender with claude\\componentes\\_fidelidad_F2.py',encoding='utf-8').read(), ns); ns['texto_lcd'](<coleccion o id>, 'fila 1', 'fila 2').",
+   "inferred": false,
+   "sizeMm": [
+    80.0,
+    36.0,
+    17.1
+   ],
+   "minMm": [
+    -40.0,
+    -18.0,
+    -8.5
+   ],
+   "anchors": [
+    {
+     "name": "pantalla.001",
+     "position": {
+      "x": 0.0,
+      "y": 0.0081,
+      "z": 0.0015
+     }
+    }
+   ],
+   "pivots": [],
+   "properties": {},
+   "bonds": null,
+   "package": "Other",
+   "bytes": 398296,
+   "aliases": [
+    "pantalla",
+    "display"
+   ]
+  },
+  {
+   "id": "LCD_1602_Azul",
+   "name": "LCD 1602 Azul",
+   "category": "modulos",
+   "referencePrefix": "U",
+   "pins": [
+    {
+     "name": "A",
+     "kind": "Male",
+     "position": {
+      "x": 0.00356,
+      "y": -0.0085,
+      "z": -0.014
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "aliases": [
+      "BLA"
+     ]
+    },
+    {
+     "name": "D0",
+     "kind": "Male",
+     "position": {
+      "x": -0.01676,
+      "y": -0.0085,
+      "z": -0.014
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "D1",
+     "kind": "Male",
+     "position": {
+      "x": -0.01422,
+      "y": -0.0085,
+      "z": -0.014
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "D2",
+     "kind": "Male",
+     "position": {
+      "x": -0.01168,
+      "y": -0.0085,
+      "z": -0.014
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "D3",
+     "kind": "Male",
+     "position": {
+      "x": -0.00914,
+      "y": -0.0085,
+      "z": -0.014
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "D4",
+     "kind": "Male",
+     "position": {
+      "x": -0.0066,
+      "y": -0.0085,
+      "z": -0.014
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "D5",
+     "kind": "Male",
+     "position": {
+      "x": -0.00406,
+      "y": -0.0085,
+      "z": -0.014
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "D6",
+     "kind": "Male",
+     "position": {
+      "x": -0.00152,
+      "y": -0.0085,
+      "z": -0.014
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "D7",
+     "kind": "Male",
+     "position": {
+      "x": 0.00102,
+      "y": -0.0085,
+      "z": -0.014
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "E",
+     "kind": "Male",
+     "position": {
+      "x": -0.0193,
+      "y": -0.0085,
+      "z": -0.014
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "K",
+     "kind": "Male",
+     "position": {
+      "x": 0.0061,
+      "y": -0.0085,
+      "z": -0.014
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "aliases": [
+      "BLK"
+     ]
+    },
+    {
+     "name": "RS",
+     "kind": "Male",
+     "position": {
+      "x": -0.02438,
+      "y": -0.0085,
+      "z": -0.014
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "RW",
+     "kind": "Male",
+     "position": {
+      "x": -0.02184,
+      "y": -0.0085,
+      "z": -0.014
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "aliases": [
+      "R/W"
+     ]
+    },
+    {
+     "name": "V0",
+     "kind": "Male",
+     "position": {
+      "x": -0.02692,
+      "y": -0.0085,
+      "z": -0.014
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "aliases": [
+      "VO"
+     ]
+    },
+    {
+     "name": "VDD",
+     "kind": "Male",
+     "position": {
+      "x": -0.02946,
+      "y": -0.0085,
+      "z": -0.014
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "aliases": [
+      "VCC"
+     ]
+    },
+    {
+     "name": "VSS",
+     "kind": "Male",
+     "position": {
+      "x": -0.032,
+      "y": -0.0085,
+      "z": -0.014
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "aliases": [
+      "GND"
+     ]
+    }
+   ],
+   "electrical": {
+    "model": "None",
+    "value": 0,
+    "maxVoltage": 0,
+    "maxCurrent": 0,
+    "polarized": false,
+    "pnp": false,
+    "zener": false
+   },
+   "symbol": {
+    "kind": "Ic"
+   },
+   "footprint": {
+    "pitchMeters": 0.00254,
+    "pins": [
+     {
+      "pin": "A",
+      "columnOffset": 0,
+      "rowOffset": 0
+     },
+     {
+      "pin": "D0",
+      "columnOffset": -8,
+      "rowOffset": 0
+     },
+     {
+      "pin": "D1",
+      "columnOffset": -7,
+      "rowOffset": 0
+     },
+     {
+      "pin": "D2",
+      "columnOffset": -6,
+      "rowOffset": 0
+     },
+     {
+      "pin": "D3",
+      "columnOffset": -5,
+      "rowOffset": 0
+     },
+     {
+      "pin": "D4",
+      "columnOffset": -4,
+      "rowOffset": 0
+     },
+     {
+      "pin": "D5",
+      "columnOffset": -3,
+      "rowOffset": 0
+     },
+     {
+      "pin": "D6",
+      "columnOffset": -2,
+      "rowOffset": 0
+     },
+     {
+      "pin": "D7",
+      "columnOffset": -1,
+      "rowOffset": 0
+     },
+     {
+      "pin": "E",
+      "columnOffset": -9,
+      "rowOffset": 0
+     },
+     {
+      "pin": "K",
+      "columnOffset": 1,
+      "rowOffset": 0
+     },
+     {
+      "pin": "RS",
+      "columnOffset": -11,
+      "rowOffset": 0
+     },
+     {
+      "pin": "RW",
+      "columnOffset": -10,
+      "rowOffset": 0
+     },
+     {
+      "pin": "V0",
+      "columnOffset": -12,
+      "rowOffset": 0
+     },
+     {
+      "pin": "VDD",
+      "columnOffset": -13,
+      "rowOffset": 0
+     },
+     {
+      "pin": "VSS",
+      "columnOffset": -14,
+      "rowOffset": 0
+     }
+    ]
+   },
+   "file": "modulos/LCD_1602_Azul.glb",
+   "description": "LCD 16x2 paralela HD44780 (sin mochila I2C): PCB verde 80x36x1,6, 4 agujeros O2,5 a 75x31, marco 71,2x24,2x7, vidrio 64,5x16; header macho de 16 pines paso 2,54 en y=+14 (pin 1 VSS en x=-32, a 8 mm del borde): plastico bajo la PCB y pines que salen hasta z=-8,5 (6 mm tras el plastico) y 2,5 mm por delante. Pines 1 VSS(GND) 2 VDD(VCC) 3 V0(VO) 4 RS 5 RW 6 E 7-14 D0-D7 15 A(BLA) 16 K(BLK). Origen = centro de la cara de abajo de la PCB. Marco metalico negro con 4 pestanas dobladas por detras, 2 gotas COB, soldaduras; vidrio AZUL saturado (#1a3cff) con borde oscuro y letras BLANCAS, como la del lab 2. Texto: fila 1 HOLA MUNDO, fila 2 vacia, en matriz de puntos 5x7 alineada a la reticula 16x2 de celdas 5x8. Para cambiarlo: ns={}; exec(open(r'D:\\cosas uni\\Micros\\Blender with claude\\componentes\\_fidelidad_F2.py',encoding='utf-8').read(), ns); ns['texto_lcd'](<coleccion o id>, 'fila 1', 'fila 2').",
+   "inferred": false,
+   "sizeMm": [
+    80.0,
+    36.0,
+    17.1
+   ],
+   "minMm": [
+    -40.0,
+    -18.0,
+    -8.5
+   ],
+   "anchors": [
+    {
+     "name": "pantalla",
+     "position": {
+      "x": 0.0,
+      "y": 0.0081,
+      "z": 0.0015
+     }
+    }
+   ],
+   "pivots": [],
+   "properties": {},
+   "bonds": null,
+   "package": "Other",
+   "bytes": 398072,
+   "aliases": [
+    "pantalla",
+    "display"
+   ]
+  },
+  {
+   "id": "LCD_1602_I2C",
+   "name": "LCD 1602 I2C",
+   "category": "modulos",
+   "referencePrefix": "U",
+   "pins": [
+    {
+     "name": "GND",
+     "kind": "Male",
+     "position": {
+      "x": -0.04545,
+      "y": -0.01135,
+      "z": -0.0105
+     },
+     "direction": {
+      "x": -1.0,
+      "y": 0.0,
+      "z": 0.0
+     },
+     "role": "Ground"
+    },
+    {
+     "name": "SCL",
+     "kind": "Male",
+     "position": {
+      "x": -0.04545,
+      "y": -0.01135,
+      "z": -0.01812
+     },
+     "direction": {
+      "x": -1.0,
+      "y": 0.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 5.5
+    },
+    {
+     "name": "SDA",
+     "kind": "Male",
+     "position": {
+      "x": -0.04545,
+      "y": -0.01135,
+      "z": -0.01558
+     },
+     "direction": {
+      "x": -1.0,
+      "y": 0.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 5.5
+    },
+    {
+     "name": "VCC",
+     "kind": "Male",
+     "position": {
+      "x": -0.04545,
+      "y": -0.01135,
+      "z": -0.01304
+     },
+     "direction": {
+      "x": -1.0,
+      "y": 0.0,
+      "z": 0.0
+     },
+     "role": "PowerIn",
+     "maxVoltage": 5.5
+    }
+   ],
+   "electrical": {
+    "model": "Module",
+    "value": 0,
+    "maxVoltage": 0,
+    "maxCurrent": 0,
+    "polarized": false,
+    "pnp": false,
+    "zener": false
+   },
+   "symbol": {
+    "kind": "Module"
+   },
+   "footprint": {
+    "pitchMeters": 0.00254,
+    "pins": [
+     {
+      "pin": "GND",
+      "columnOffset": 0,
+      "rowOffset": 0
+     },
+     {
+      "pin": "SCL",
+      "columnOffset": 0,
+      "rowOffset": 3
+     },
+     {
+      "pin": "SDA",
+      "columnOffset": 0,
+      "rowOffset": 2
+     },
+     {
+      "pin": "VCC",
+      "columnOffset": 0,
+      "rowOffset": 1
+     }
+    ]
+   },
+   "file": "modulos/LCD_1602_I2C.glb",
+   "description": "LCD 16x2 (80x36x1,6 PCB verde, 4 agujeros O2,5 a 75x31, marco 71,2x24,2x7, vidrio 64,5x16, 16 pines paso 2,54 en y=+14) con mochila I2C PCF8574 (42x19x1,6) soldada por detras; pines GND/VCC/SDA/SCL acodados hacia -x a z=-11,4 mm. Marco metalico negro con 4 pestanas dobladas por detras, 2 gotas COB, soldaduras; vidrio AZUL con letras BLANCAS; mochila PCF8574T negra con trimmer azul (cruz), jumper LED con lengueta amarilla, LED rojo, pads A0-A2. Texto: fila 1 HOLA MUNDO, fila 2 vacia, en matriz de puntos 5x7 alineada a la reticula 16x2 de celdas 5x8. Para cambiarlo: ns={}; exec(open(r'D:\\cosas uni\\Micros\\Blender with claude\\componentes\\_fidelidad_F2.py',encoding='utf-8').read(), ns); ns['texto_lcd'](<coleccion o id>, 'fila 1', 'fila 2').",
+   "inferred": false,
+   "sizeMm": [
+    85.5,
+    37.4,
+    27.8
+   ],
+   "minMm": [
+    -45.5,
+    -18.0,
+    -19.2
+   ],
+   "anchors": [
+    {
+     "name": "pantalla",
+     "position": {
+      "x": 0.0,
+      "y": 0.0081,
+      "z": 0.0015
+     }
+    }
+   ],
+   "pivots": [],
+   "properties": {},
+   "bonds": null,
+   "package": "Other",
+   "bytes": 516084,
+   "aliases": [
+    "pantalla",
+    "display",
+    "I2C"
+   ]
+  },
+  {
+   "id": "GY-521_MPU6050",
+   "name": "GY-521 MPU6050",
+   "category": "sensores",
+   "referencePrefix": "U",
+   "pins": [
+    {
+     "name": "AD0",
+     "kind": "Male",
+     "position": {
+      "x": 0.00635,
+      "y": -0.0085,
+      "z": 0.0064
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "GND",
+     "kind": "Male",
+     "position": {
+      "x": -0.00635,
+      "y": -0.0085,
+      "z": 0.0064
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Ground"
+    },
+    {
+     "name": "INT",
+     "kind": "Male",
+     "position": {
+      "x": 0.00889,
+      "y": -0.0085,
+      "z": 0.0064
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "SCL",
+     "kind": "Male",
+     "position": {
+      "x": -0.00381,
+      "y": -0.0085,
+      "z": 0.0064
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 5.5
+    },
+    {
+     "name": "SDA",
+     "kind": "Male",
+     "position": {
+      "x": -0.00127,
+      "y": -0.0085,
+      "z": 0.0064
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 5.5
+    },
+    {
+     "name": "VCC",
+     "kind": "Male",
+     "position": {
+      "x": -0.00889,
+      "y": -0.0085,
+      "z": 0.0064
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "PowerIn",
+     "maxVoltage": 5.5
+    },
+    {
+     "name": "XCL",
+     "kind": "Male",
+     "position": {
+      "x": 0.00381,
+      "y": -0.0085,
+      "z": 0.0064
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "XDA",
+     "kind": "Male",
+     "position": {
+      "x": 0.00127,
+      "y": -0.0085,
+      "z": 0.0064
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     }
+    }
+   ],
+   "electrical": {
+    "model": "Module",
+    "value": 0,
+    "maxVoltage": 0,
+    "maxCurrent": 0,
+    "polarized": false,
+    "pnp": false,
+    "zener": false
+   },
+   "symbol": {
+    "kind": "Module"
+   },
+   "footprint": {
+    "pitchMeters": 0.00254,
+    "pins": [
+     {
+      "pin": "AD0",
+      "columnOffset": 0,
+      "rowOffset": 0
+     },
+     {
+      "pin": "GND",
+      "columnOffset": -5,
+      "rowOffset": 0
+     },
+     {
+      "pin": "INT",
+      "columnOffset": 1,
+      "rowOffset": 0
+     },
+     {
+      "pin": "SCL",
+      "columnOffset": -4,
+      "rowOffset": 0
+     },
+     {
+      "pin": "SDA",
+      "columnOffset": -3,
+      "rowOffset": 0
+     },
+     {
+      "pin": "VCC",
+      "columnOffset": -6,
+      "rowOffset": 0
+     },
+     {
+      "pin": "XCL",
+      "columnOffset": -1,
+      "rowOffset": 0
+     },
+     {
+      "pin": "XDA",
+      "columnOffset": -2,
+      "rowOffset": 0
+     }
+    ]
+   },
+   "file": "sensores/GY-521_MPU6050.glb",
+   "description": "Modulo GY-521 (MPU-6050): PCB azul 21x16x1,6 con 2 agujeros O3 en y=+5,5, chip QFN 4x4x0,9 al centro, regulador 662K y LED; header de 8 en y=-6,4 con pines hacia -z (tip z=-8,5) [eleccion: soldado hacia abajo para protoboard]. Orden con el chip hacia arriba y el header abajo, de izquierda a derecha: VCC GND SCL SDA XDA XCL AD0 INT.",
+   "inferred": false,
+   "sizeMm": [
+    21.0,
+    16.0,
+    11.2
+   ],
+   "minMm": [
+    -10.5,
+    -8.0,
+    -8.5
+   ],
+   "anchors": [],
+   "pivots": [],
+   "properties": {
+    "asiento_mm": 6.0
+   },
+   "bonds": null,
+   "package": "Other",
+   "bytes": 129344,
+   "aliases": [
+    "acelerómetro",
+    "giroscopio",
+    "IMU"
+   ]
+  },
+  {
+   "id": "HC-SR04",
+   "name": "HC-SR04",
+   "category": "sensores",
+   "referencePrefix": "U",
+   "pins": [
+    {
+     "name": "ECHO",
+     "kind": "Male",
+     "position": {
+      "x": 0.00127,
+      "y": 0.00287,
+      "z": 0.0177
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 0.0,
+      "z": 1.0
+     },
+     "role": "Output"
+    },
+    {
+     "name": "GND",
+     "kind": "Male",
+     "position": {
+      "x": 0.00381,
+      "y": 0.00287,
+      "z": 0.0177
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 0.0,
+      "z": 1.0
+     },
+     "role": "Ground"
+    },
+    {
+     "name": "TRIG",
+     "kind": "Male",
+     "position": {
+      "x": -0.00127,
+      "y": 0.00287,
+      "z": 0.0177
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 0.0,
+      "z": 1.0
+     },
+     "role": "Input",
+     "maxVoltage": 5.5
+    },
+    {
+     "name": "VCC",
+     "kind": "Male",
+     "position": {
+      "x": -0.00381,
+      "y": 0.00287,
+      "z": 0.0177
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 0.0,
+      "z": 1.0
+     },
+     "role": "PowerIn",
+     "maxVoltage": 5.5
+    }
+   ],
+   "electrical": {
+    "model": "Module",
+    "value": 0,
+    "maxVoltage": 0,
+    "maxCurrent": 0,
+    "polarized": false,
+    "pnp": false,
+    "zener": false
+   },
+   "symbol": {
+    "kind": "Module"
+   },
+   "footprint": {
+    "pitchMeters": 0.00254,
+    "pins": [
+     {
+      "pin": "ECHO",
+      "columnOffset": 0,
+      "rowOffset": 0
+     },
+     {
+      "pin": "GND",
+      "columnOffset": 1,
+      "rowOffset": 0
+     },
+     {
+      "pin": "TRIG",
+      "columnOffset": -1,
+      "rowOffset": 0
+     },
+     {
+      "pin": "VCC",
+      "columnOffset": -2,
+      "rowOffset": 0
+     }
+    ]
+   },
+   "file": "sensores/HC-SR04.glb",
+   "description": "Sensor ultrasonico HC-SR04",
+   "inferred": false,
+   "sizeMm": [
+    46.0,
+    27.7,
+    16.4
+   ],
+   "minMm": [
+    -23.5,
+    -17.7,
+    -2.5
+   ],
+   "anchors": [],
+   "pivots": [
+    {
+     "name": "optica",
+     "position": {
+      "x": 0.0,
+      "y": 0.0139,
+      "z": -0.001
+     }
+    }
+   ],
+   "properties": {},
+   "bonds": null,
+   "package": "Other",
+   "bytes": 321196,
+   "aliases": [
+    "ultrasonido",
+    "distancia"
+   ],
+   "mechanical": {
+    "kind": "Body",
+    "massGrams": 9,
+    "massSource": "https://handsontec.com/dataspecs/sensor/SR-04-Ultrasonic.pdf"
+   }
+  }
+ ]
+}

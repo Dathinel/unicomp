@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using Unicomp.Core.Catalog;
 using Unicomp.Core.Circuit;
+using Unicomp.Core.Devices;
 using Unicomp.Core.Simulation;
 using Unicomp.Core.Sync;
 
@@ -33,15 +34,20 @@ public sealed class I2cBus
     private readonly McuPins _pins;
     private readonly string _micro;
     private readonly List<Attached> _devices = [];
-    private readonly Dictionary<string, Dictionary<string, double>> _quantities = new(StringComparer.Ordinal);
     // Un aviso por causa (la clave no lleva cifras): una tensión que cambia actualiza el texto en vez de sumar avisos.
     private readonly List<(string Key, string Text)> _warnings = [];
     private readonly List<string> _log = [];
     private readonly StringBuilder _pending = new();
     private Attached? _target;
-    private bool _failed, _reading;
+    private bool _failed;
+    private double _startTime;
 
-    private sealed record Attached(DescriptorDevice Device, int Vdd, int Gnd, int Sda, int Scl);
+    private sealed record Attached(DeviceEntry Device, int Vdd, int Gnd, int Sda, int Scl)
+    {
+        public string Name => Device.Model.Info.Name;
+
+        public int? Address => Device.Model.CurrentAddress;
+    }
 
     public I2cBus(CircuitSimulation simulation, Circuit.Circuit circuit, ComponentCatalog catalog, string micro)
     {
@@ -50,15 +56,11 @@ public sealed class I2cBus
         ArgumentNullException.ThrowIfNull(catalog);
         if (!simulation.Elements.TryGetValue(micro, out var e) || e is not McuPins pins) throw new ArgumentException($"{micro} no está emulado.", nameof(micro));
         (_sim, _nodes, _pins, _micro) = (simulation.Simulator, simulation.Nodes, pins, micro);
-        foreach (var c in circuit.Components)
+        // Los modelos de la simulación (DeviceBank) que cuelgan de un I²C: los de descriptor, los propios y los de Wasm por igual.
+        foreach (var d in simulation.Devices.Entries)
         {
-            foreach (var (device, binding) in DeviceDescriptors.For(c.DefinitionId))
-            {
-                if (binding.Sda is null || binding.Scl is null) continue;
-                int N(string pin) => _nodes.Node(new PinRef(c.Reference, pin));
-                if (!_quantities.TryGetValue(c.Reference, out var q)) _quantities[c.Reference] = q = new(StringComparer.Ordinal);
-                _devices.Add(new Attached(new DescriptorDevice(device, c.Reference, q), N(binding.Vdd), N(binding.Gnd), N(binding.Sda), N(binding.Scl)));
-            }
+            if (d.Model.Info.I2cAddress is null || d.Node(DevicePinRole.I2cSda) < 0 || d.Node(DevicePinRole.I2cScl) < 0) continue;
+            _devices.Add(new Attached(d, d.Node(DevicePinRole.Power), d.Node(DevicePinRole.Ground), d.Node(DevicePinRole.I2cSda), d.Node(DevicePinRole.I2cScl)));
         }
     }
 
@@ -73,17 +75,19 @@ public sealed class I2cBus
     /// <summary>Las últimas transacciones, como las enseñará la pestaña del componente (§4.4): «W 0x38 [AC 33 00]», «R 0x38 → 1C 6B …».</summary>
     public IReadOnlyList<string> Log => _log;
 
-    public IEnumerable<DescriptorDevice> Devices => _devices.Select(d => d.Device);
+    public IEnumerable<DeviceEntry> Devices => _devices.Select(d => d.Device);
 
     /// <summary>Cambia una magnitud de la pieza (la temperatura del módulo la ven sus dos chips); false si ningún chip la mide.</summary>
     public bool SetQuantity(string component, string name, double value)
     {
-        if (!_quantities.TryGetValue(component, out var q) || !q.ContainsKey(name)) return false;
+        if (Quantities(component) is not { } q || !q.ContainsKey(name)) return false;
         q[name] = value;
         return true;
     }
 
-    public double? Quantity(string component, string name) => _quantities.TryGetValue(component, out var q) && q.TryGetValue(name, out double v) ? v : null;
+    public double? Quantity(string component, string name) => Quantities(component) is { } q && q.TryGetValue(name, out double v) ? v : null;
+
+    private IDictionary<string, double>? Quantities(string component) => _devices.FirstOrDefault(d => d.Device.Component == component)?.Device.Host.Quantities;
 
     /// <summary>Un evento de QEMU (§2.4.6): <paramref name="a"/> trae bus, dirección y evento; <paramref name="b"/>, el byte escrito.</summary>
     public uint Event(ulong worldNs, uint a, uint b)
@@ -95,26 +99,31 @@ public sealed class I2cBus
             case 0 or 1:
                 Flush();
                 bool read = ev == 0;
-                _reading = read;
                 _target = null;
+                _startTime = t;
                 _failed = !Check(bus, address, out _target);
                 _pending.Append(string.Create(CultureInfo.InvariantCulture, $"{(read ? "R" : "W")} 0x{address:X2}"));
+                if (!_failed && !DeviceBank.I2c(_target!.Device, new I2cTransaction(I2cEventKind.Start, read, 0, t)).Ack)
+                {
+                    _failed = true;
+                    Faulted(_target);
+                }
                 if (_failed) { _pending.Append(" NACK"); return 1; }
-                _target!.Device.Start(read, t);
                 if (read) _pending.Append(" →");
                 return 0;
             case 5:
                 if (_failed || _target is null) return 1;
-                _target.Device.Write((byte)b, t);
-                _pending.Append(string.Create(CultureInfo.InvariantCulture, $" {(byte)b:X2}"));
-                return 0;
+                bool ack = DeviceBank.I2c(_target.Device, new I2cTransaction(I2cEventKind.Write, false, (byte)b, t)).Ack;
+                _pending.Append(string.Create(CultureInfo.InvariantCulture, $" {(byte)b:X2}{(ack ? "" : " NACK")}"));
+                return ack ? 0u : 1u;
             case 6:
                 if (_failed || _target is null) return 0xFF;
-                byte value = _target.Device.Read();
+                var r = DeviceBank.I2c(_target.Device, new I2cTransaction(I2cEventKind.Read, true, 0, t));
+                byte value = r.Ack ? r.Data : (byte)0xFF;
                 _pending.Append(string.Create(CultureInfo.InvariantCulture, $" {value:X2}"));
                 return value;
             case 3:
-                _target?.Device.Stop(t);
+                if (_target is not null && !_failed) DeviceBank.I2c(_target.Device, new I2cTransaction(I2cEventKind.Stop, false, 0, t));
                 Flush();
                 (_target, _failed) = (null, false);
                 return 0;
@@ -127,8 +136,16 @@ public sealed class I2cBus
     {
         if (_pending.Length == 0) return;
         if (_log.Count == 1000) _log.RemoveAt(0);
-        _log.Add(_pending.ToString());
+        string text = _pending.ToString();
+        _log.Add(text);
+        _target?.Device.Host.Log("I²C", text, _startTime);
         _pending.Clear();
+    }
+
+    /// <summary>Un modelo en rojo (sin combustible, trampa): NACK y el motivo como aviso del bus.</summary>
+    private void Faulted(Attached device)
+    {
+        if (device.Device.Fault is { } fault) Fail($"fallo {device.Device.Component} {device.Name}", fault);
     }
 
     /// <summary>Las redes de SDA y SCL de ese bus: los pines con esas señales en su último PIN_STATE, o 21/22 en el bus 0.</summary>
@@ -157,7 +174,7 @@ public sealed class I2cBus
         int gnd = _pins.Nodes[0];
         double vdd = _sim.Voltage(_pins.Nodes[1]) - _sim.Voltage(gnd);
         var onBus = _devices.Where(d => d.Sda == sda && d.Scl == scl).ToList();
-        var same = onBus.Where(d => d.Device.Address == address).ToList();
+        var same = onBus.Where(d => d.Address == address).ToList();
         // Sin nadie en esa dirección es un NACK normal (el escaneo); el bus se mira igual para avisar de lo que haya.
         if (same.Count == 0)
         {
@@ -165,16 +182,21 @@ public sealed class I2cBus
             return false;
         }
         if (same.Count > 1)
-            return Fail($"dirección {address}", string.Create(CultureInfo.InvariantCulture, $"Hay {same.Count} dispositivos con la dirección 0x{address:X2} en el bus I²C de {_micro} ({string.Join(", ", same.Select(d => $"{d.Device.Descriptor.Name} de {d.Device.Component}"))}): ninguno contesta bien"));
+            return Fail($"dirección {address}", string.Create(CultureInfo.InvariantCulture, $"Hay {same.Count} dispositivos con la dirección 0x{address:X2} en el bus I²C de {_micro} ({string.Join(", ", same.Select(d => $"{d.Name} de {d.Device.Component}"))}): ninguno contesta bien"));
         var target = same[0];
-        var supply = target.Device.Descriptor.Supply;
+        var supply = target.Device.Model.Info.Supply ?? new DeviceSupply(0, double.PositiveInfinity);
         double dv = _sim.Voltage(target.Vdd) - _sim.Voltage(target.Gnd);
-        string name = $"El {target.Device.Descriptor.Name} de {target.Device.Component}";
+        string name = $"El {target.Name} de {target.Device.Component}";
         if (dv < supply.Min)
             return Fail($"sin alimentación {target.Device.Component}", string.Create(Es, $"{name} no tiene alimentación ({dv:0.00} V; funciona de {supply.Min:0.##} a {supply.Max:0.##} V): no contesta (NACK)"));
         if (dv > supply.Max)
             return Fail($"sobretensión {target.Device.Component}", string.Create(Es, $"{name} recibe {dv:0.00} V y admite como mucho {supply.Max:0.##} V"));
         if (!LinesOk()) return false;
+        if (target.Device.Fault is not null)
+        {
+            Faulted(target);
+            return false;
+        }
         device = target;
         return true;
 
@@ -188,7 +210,7 @@ public sealed class I2cBus
                     return Fail($"5 V {line}", string.Create(Es, $"{line} (G{gpio}) de {_micro} está a {v:0.0} V y el ESP32 admite {vdd:0.0} V: los pull-ups del bus I²C deben ir a 3V3, no a 5 V"));
                 if (v < 0.7 * vdd)
                     return Fail($"pull-up {line}", string.Create(Es, $"{line} (G{gpio}) de {_micro} está a {v:0.00} V en reposo y debe pasar de {0.7 * vdd:0.00} V: falta la resistencia de pull-up de {line} a 3V3 (4,7 kΩ), y sin ella los dispositivos no contestan (NACK)"));
-                double ohms = _sim.MeasureResistance(node, gnd);
+                double ohms = _sim.MeasureResistance(node, gnd, shortSources: true);
                 double farads = ((onBus.Count + 1) * PicofaradsPerDevice + PicofaradsPerMeter * CableMeters) * 1e-12;
                 double rise = ohms * farads, limit = ClockHz <= 100_000 ? 1e-6 : 300e-9;
                 if (double.IsFinite(rise) && rise > limit)

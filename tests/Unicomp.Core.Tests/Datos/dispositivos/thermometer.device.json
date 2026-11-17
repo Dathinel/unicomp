@@ -1,0 +1,13 @@
+{
+  "formatVersion": 1,
+  "id": "guide-thermometer",
+  "name": "Termómetro didáctico",
+  "bus": "i2c",
+  "address": "0x40",
+  "mode": "wasm",
+  "wasm": "thermometer.wasm",
+  "abi": 1,
+  "supply": { "min": 1.8, "max": 3.6 },
+  "catalog": [ { "id": "Guide_Thermometer", "vdd": "VDD", "gnd": "GND", "sda": "SDA", "scl": "SCL" } ],
+  "quantities": [ { "name": "T", "label": "Temperatura", "unit": "°C", "min": 0, "max": 85, "default": 25 } ]
+}

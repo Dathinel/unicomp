@@ -1,0 +1,33 @@
+{
+  "version": 1,
+  "title": "LCD 1602 por I²C que dice «Hola»",
+  "description": "Un LCD 1602 con la mochila PCF8574 (0x27) en el bus I²C del NodeMCU-32S: VCC a 5V, SDA a G21 y SCL a G22, cada línea con su pull-up de 4,7 kΩ a 3V3. El programa (guias\\firmware\\f4_lcd_hola) usa LiquidCrystal_I2C y escribe «Hola» en la primera línea.",
+  "steps": [
+    { "kind": "Place", "text": "Coloca el NodeMCU-32S donde quieras.", "reference": "M1", "definitionId": "NodeMCU_32S",
+      "explanation": "El micro va alimentado por su USB: de él salen los 5 V del LCD y los 3,3 V de los pull-ups." },
+    { "kind": "Place", "text": "Coloca el LCD 1602 con su mochila I²C donde quieras: su header va con cables Dupont.", "reference": "U1", "definitionId": "LCD_1602_I2C",
+      "explanation": "La mochila lleva un PCF8574: el LCD de 16 pines queda en cuatro (VCC, GND, SDA y SCL). Con los puentes A0–A2 abiertos contesta en 0x27." },
+    { "kind": "Place", "text": "Coloca una resistencia de 4,7 kΩ: será el pull-up de SDA.", "reference": "R1", "definitionId": "Resistencia_4k7",
+      "explanation": "El I²C solo baja las líneas; las sube una resistencia a 3V3. Con 4,7 kΩ el flanco sube en menos de 1 µs, lo que pide el bus a 100 kHz." },
+    { "kind": "Place", "text": "Coloca otra resistencia de 4,7 kΩ: el pull-up de SCL.", "reference": "R2", "definitionId": "Resistencia_4k7",
+      "explanation": "La de SCL, igual que la de SDA." },
+    { "kind": "Connect", "text": "Cable rojo de 5V del NodeMCU a VCC del LCD.", "from": "M1.5V", "to": "U1.VCC", "color": "rojo",
+      "explanation": "El HD44780 del LCD funciona de 4,5 a 5,5 V: a 3,3 V no enciende bien." },
+    { "kind": "Connect", "text": "Cable negro de GND del NodeMCU a GND del LCD.", "from": "M1.GND", "to": "U1.GND", "color": "negro",
+      "explanation": "Masa común: sin ella el bus no tiene referencia." },
+    { "kind": "Connect", "text": "Cable azul de G21 (SDA) a SDA del LCD.", "from": "M1.G21", "to": "U1.SDA", "color": "azul",
+      "explanation": "G21 es el SDA de Wire por omisión en el ESP32." },
+    { "kind": "Connect", "text": "Cable amarillo de G22 (SCL) a SCL del LCD.", "from": "M1.G22", "to": "U1.SCL", "color": "amarillo",
+      "explanation": "G22 es el SCL de Wire por omisión." },
+    { "kind": "Connect", "text": "Una pata de R1 a SDA del LCD.", "from": "R1.1", "to": "U1.SDA", "color": "azul",
+      "explanation": "El pull-up va entre la línea y 3V3." },
+    { "kind": "Connect", "text": "La otra pata de R1 a 3V3 del NodeMCU.", "from": "R1.2", "to": "M1.3V3", "color": "naranja",
+      "explanation": "A 3V3 y no a 5V: el ESP32 admite 3,3 V en sus pines; los 5 V lo dañarían." },
+    { "kind": "Connect", "text": "Una pata de R2 a SCL del LCD.", "from": "R2.1", "to": "U1.SCL", "color": "amarillo",
+      "explanation": "El pull-up de SCL." },
+    { "kind": "Connect", "text": "La otra pata de R2 a la de R1 que va a 3V3.", "from": "R2.2", "to": "R1.2", "color": "naranja",
+      "explanation": "Las dos resistencias comparten el 3V3." },
+    { "kind": "Check", "text": "Comprueba: ocho cables y ningún aviso. Carga guias\\firmware\\f4_lcd_hola en el NodeMCU y simula: el LCD dice «Hola».",
+      "explanation": "En la pestaña Comportamiento del LCD se ven el puerto del PCF8574 y las órdenes del HD44780 que manda LiquidCrystal_I2C." }
+  ]
+}
