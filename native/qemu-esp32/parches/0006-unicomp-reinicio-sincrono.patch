@@ -23,27 +23,21 @@ index 2d97de3..5afe064 100644
          /*
           * Maintain prior (possibly buggy) behaviour where if no deadline
 diff --git a/accel/tcg/tcg-accel-ops-rr.c b/accel/tcg/tcg-accel-ops-rr.c
-index 4d7a1b3..9bf610b 100644
+index 4d7a1b3..4c85bfd 100644
 --- a/accel/tcg/tcg-accel-ops-rr.c
 +++ b/accel/tcg/tcg-accel-ops-rr.c
-@@ -107,15 +107,33 @@ static void rr_stop_kick_timer(void)
+@@ -107,15 +107,27 @@ static void rr_stop_kick_timer(void)
      }
  }
  
 +/*
-+ * Unicomp (0006): alguna CPU está parada a la espera del bucle principal (un reinicio pedido por el invitado). Hasta que la
-+ * reanude, este hilo no corre temporizadores, ni hace la barrera del mundo, ni salta el reloj: si no, lo que hiciera antes o
-+ * después del reinicio dependería del reloj de pared.
++ * Unicomp (0006): el invitado pidió un reinicio y las CPU esperan al bucle principal. Hasta que lo haga, este hilo no corre
++ * temporizadores, ni hace la barrera del mundo, ni salta el reloj: si no, lo que hiciera antes o después del reinicio
++ * dependería del reloj de pared. (Solo el reinicio: un paso de gdb también deja CPU paradas y la que da el paso tiene que correr.)
 + */
-+static bool unicomp_cpus_paused(void)
++static bool unicomp_reset_wait(void)
 +{
-+    CPUState *c;
-+    CPU_FOREACH(c) {
-+        if (c->stop || c->stopped) {
-+            return true;
-+        }
-+    }
-+    return false;
++    return unicomp_hooks && qatomic_read(&unicomp_reset_pending);
 +}
 +
  static void rr_wait_io_event(void)
@@ -53,26 +47,38 @@ index 4d7a1b3..9bf610b 100644
      /* Unicomp (0005): con la VM parada (depurador) se espera aunque la parada del mundo ya esté alcanzada. */
 -    while (all_cpu_threads_idle() && (!runstate_is_running() || qatomic_read(&unicomp_debug_pending) || !unicomp_stop_reached())) {
 +    while (all_cpu_threads_idle() && (!runstate_is_running() || qatomic_read(&unicomp_debug_pending) ||
-+                                      (unicomp_hooks && unicomp_cpus_paused()) || !unicomp_stop_reached())) {
++                                      unicomp_reset_wait() || !unicomp_stop_reached())) {
          rr_stop_kick_timer();
          /* Unicomp: con sleep=off el salto del reloj lo da este hilo (ver icount_start_warp_timer). */
 -        if (runstate_is_running() && !qatomic_read(&unicomp_debug_pending) && icount_enabled() && unicomp_warp()) {
-+        if (runstate_is_running() && !qatomic_read(&unicomp_debug_pending) && !(unicomp_hooks && unicomp_cpus_paused()) &&
++        if (runstate_is_running() && !qatomic_read(&unicomp_debug_pending) && !unicomp_reset_wait() &&
 +            icount_enabled() && unicomp_warp()) {
              break;
          }
          qemu_cond_wait_bql(first_cpu->halt_cond);
-@@ -229,7 +247,7 @@ static void *rr_cpu_thread_fn(void *arg)
+@@ -229,7 +241,7 @@ static void *rr_cpu_thread_fn(void *arg)
          replay_mutex_lock();
          bql_lock();
  
 -        if (icount_enabled()) {
-+        if (icount_enabled() && !(unicomp_hooks && unicomp_cpus_paused())) {
++        if (icount_enabled() && !unicomp_reset_wait()) {
              int cpu_count = rr_cpu_count();
  
              /* Account partial waits to QEMU_CLOCK_VIRTUAL.  */
+diff --git a/include/sysemu/unicomp.h b/include/sysemu/unicomp.h
+index fbf22d5..9ab9596 100644
+--- a/include/sysemu/unicomp.h
++++ b/include/sysemu/unicomp.h
+@@ -39,6 +39,7 @@ int      qemu_unicomp_rtcio_state(int gpio, uint32_t out[4]);   /* pad RTC: regi
+ 
+ /* Interno de QEMU */
+ extern int64_t unicomp_stop_ns;                  /* INT64_MAX = sin parada */
++extern bool unicomp_reset_pending;               /* 0006: reinicio pedido por el invitado, las CPU paradas hasta hacerlo */
+ extern const UnicompHooks *unicomp_hooks;
+ bool unicomp_stop_reached(void);
+ bool unicomp_warp(void);                         /* 0004: el salto de sleep=off en el hilo de la vCPU */
 diff --git a/system/runstate.c b/system/runstate.c
-index c2c9afa..958f89c 100644
+index c2c9afa..4a11053 100644
 --- a/system/runstate.c
 +++ b/system/runstate.c
 @@ -56,6 +56,7 @@
@@ -83,7 +89,16 @@ index c2c9afa..958f89c 100644
  #include "sysemu/runstate-action.h"
  #include "sysemu/sysemu.h"
  #include "sysemu/tpm.h"
-@@ -636,6 +637,17 @@ void qemu_system_reset_request(ShutdownCause reason)
+@@ -510,6 +511,8 @@ void qemu_system_reset(ShutdownCause reason)
+     MachineClass *mc;
+     ResetType type;
+ 
++    qatomic_set(&unicomp_reset_pending, false);   /* Unicomp (0006): con las CPU paradas por el bucle principal */
++
+     mc = current_machine ? MACHINE_GET_CLASS(current_machine) : NULL;
+ 
+     cpu_synchronize_all_states();
+@@ -636,6 +639,18 @@ void qemu_system_reset_request(ShutdownCause reason)
          reset_requested = reason;
      }
      cpu_stop_current();
@@ -93,6 +108,7 @@ index c2c9afa..958f89c 100644
 +     */
 +    if (unicomp_hooks && current_cpu) {
 +        CPUState *c;
++        qatomic_set(&unicomp_reset_pending, true);
 +        CPU_FOREACH(c) {
 +            c->stop = true;
 +            cpu_exit(c);
@@ -100,4 +116,16 @@ index c2c9afa..958f89c 100644
 +    }
      qemu_notify_event();
  }
+ 
+diff --git a/system/unicomp.c b/system/unicomp.c
+index 964e3bb..91f46b1 100644
+--- a/system/unicomp.c
++++ b/system/unicomp.c
+@@ -13,6 +13,7 @@
+ #include "sysemu/cpus.h"
+ 
+ int64_t unicomp_stop_ns = INT64_MAX;
++bool unicomp_reset_pending;
+ const UnicompHooks *unicomp_hooks;
+ static int64_t idle_ns;
  

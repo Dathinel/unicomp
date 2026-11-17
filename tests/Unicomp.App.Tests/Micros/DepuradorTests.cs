@@ -39,12 +39,12 @@ public sealed class DepuradorTests(ITestOutputHelper output)
         }
     }
 
-    private static async Task UntilStopped(McuDebugger gdb, TimeSpan limit)
+    private static async Task UntilStopped(McuDebugger gdb, TimeSpan limit, Func<string>? state = null)
     {
         var clock = System.Diagnostics.Stopwatch.StartNew();
         while (gdb.State != DebugState.Stopped)
         {
-            Assert.True(clock.Elapsed < limit, $"gdb no paró en {limit.TotalSeconds:0} s");
+            Assert.True(clock.Elapsed < limit, $"gdb no paró en {limit.TotalSeconds:0} s ({gdb.State}; {state?.Invoke()})");
             await Task.Delay(50);
         }
     }
@@ -84,7 +84,8 @@ public sealed class DepuradorTests(ITestOutputHelper output)
             var bp = await gdb.AddBreakpointAsync(Path.GetFileName(ino), line, "dt_previo > 0", ignoreCount: 3);
             output.WriteLine($"punto de parada {bp.Id} en {bp.Function} 0x{bp.Address:X8} ({Path.GetFileName(bp.File)}:{bp.Line})");
             await gdb.ContinueAsync();
-            await UntilStopped(gdb, TimeSpan.FromMinutes(6));
+            await UntilStopped(gdb, TimeSpan.FromMinutes(6),
+                () => $"t = {live.Snapshot?.Time:0.000} s, parado {micro.Halted}, silencio {micro.Silence.TotalSeconds:0.0} s, fallo {micro.Fault?.Message}, serie {live.Serial(Micro).Length} B");
             var stop = gdb.LastStop!;
             output.WriteLine(stop.Describe());
             Assert.Equal("breakpoint-hit", stop.Reason);

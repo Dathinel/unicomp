@@ -41,7 +41,7 @@ index 06879b6..dd88765 100644
  {
     if (!global_s || uart < 0 || uart >= ESP32_UART_COUNT) return 0;
 diff --git a/include/sysemu/unicomp.h b/include/sysemu/unicomp.h
-index fbf22d5..2c45df0 100644
+index 9ab9596..60c4b13 100644
 --- a/include/sysemu/unicomp.h
 +++ b/include/sysemu/unicomp.h
 @@ -36,6 +36,8 @@ int      qemu_unicomp_uart_can_receive(int uart);

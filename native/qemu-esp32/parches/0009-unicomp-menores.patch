@@ -81,7 +81,7 @@ index dd88765..5cd2ce5 100644
  
      ssi_create_peripheral(s->spi[2].spi, "picsimlab_spi");
 diff --git a/include/sysemu/unicomp.h b/include/sysemu/unicomp.h
-index 2c45df0..88554e0 100644
+index 60c4b13..fb8327c 100644
 --- a/include/sysemu/unicomp.h
 +++ b/include/sysemu/unicomp.h
 @@ -19,6 +19,7 @@ typedef struct UnicompHooks {
@@ -92,7 +92,7 @@ index 2c45df0..88554e0 100644
  } UnicompHooks;
  
  /* API para el módulo (la DLL la exporta) */
-@@ -52,5 +53,6 @@ int  unicomp_adc_convert(int unit, int channel, int atten, int fallback);
+@@ -53,5 +54,6 @@ int  unicomp_adc_convert(int unit, int channel, int atten, int fallback);
  bool unicomp_take_break(void);                   /* 0005 */
  extern bool unicomp_debug_pending;               /* 0005: parada del depurador pedida y la VM aún sin parar */
  void unicomp_debug_stop_all(CPUState *cpu);      /* 0005: para todas las CPU a la vez y avisa a gdb */
@@ -100,10 +100,10 @@ index 2c45df0..88554e0 100644
  
  #endif
 diff --git a/system/unicomp.c b/system/unicomp.c
-index 964e3bb..cde42dc 100644
+index 91f46b1..3fdfaa1 100644
 --- a/system/unicomp.c
 +++ b/system/unicomp.c
-@@ -26,6 +26,10 @@ static void unicomp_vm_state(void *opaque, bool running, RunState state)
+@@ -27,6 +27,10 @@ static void unicomp_vm_state(void *opaque, bool running, RunState state)
      if (running) {
          qatomic_set(&unicomp_debug_pending, false);
      }
@@ -114,7 +114,7 @@ index 964e3bb..cde42dc 100644
      if (HAS_HOOK(unicomp_hooks, run_state)) {
          unicomp_hooks->run_state(running, qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL));
      }
-@@ -99,6 +103,13 @@ uint64_t qemu_unicomp_instructions(void)
+@@ -100,6 +104,13 @@ uint64_t qemu_unicomp_instructions(void)
      return icount_enabled() ? (uint64_t)icount_get_raw() : 0;
  }
  
