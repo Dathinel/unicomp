@@ -147,7 +147,9 @@ public static class MechanicsLibraryJson
     {
         var m = JsonSerializer.Deserialize(json, MechanicsLibraryJsonContext.Default.MaterialLibrary) ?? throw new JsonException("materiales.json vacío.");
         if (m.Materials is null || m.Materials.Contains(null!)) throw new JsonException("materiales.json sin «materials» o con una fila null.");
-        if (m.Pairs is null || m.Pairs.Contains(null!)) throw new JsonException("materiales.json con «pairs» null o con una fila null.");
+        // Una biblioteca de antes de F5 no trae «pairs».
+        if (m.Pairs is null) m = m with { Pairs = [] };
+        if (m.Pairs.Contains(null!)) throw new JsonException("materiales.json con una fila null en «pairs».");
         foreach (var p in m.Pairs)
             if (p.A is null || p.B is null || !(p.Friction >= 0 && p.Friction <= 2) || !(p.Restitution >= 0 && p.Restitution <= 1))
                 throw new JsonException($"materiales.json: el par {p.A}–{p.B} no vale (fricción entre 0 y 2, restitución entre 0 y 1).");

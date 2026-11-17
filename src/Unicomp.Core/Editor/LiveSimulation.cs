@@ -132,6 +132,17 @@ public sealed class LiveSimulation(ComponentCatalog catalog) : IDisposable
     private ShortCircuit? _short;
     // Micros emulados (F1): el coordinador lleva el paso cuando el montaje tiene alguno.
     private CosimCoordinator? _cosim;
+    private Physics.PhysicsClock? _physics;
+
+    /// <summary>
+    /// La física del montaje (F5), con el reloj virtual de la cosimulación: sus pasos de 1 ms van antes de los del MNA de ese
+    /// milisegundo, con micros o sin ellos. Rearmar la simulación la vuelve a su estado de partida.
+    /// </summary>
+    public Physics.PhysicsClock? Physics
+    {
+        get { lock (_gate) return _physics; }
+        set { lock (_gate) _physics = value; }
+    }
     private readonly List<CircuitMcuPort> _ports = [];
 
     /// <summary>Quien abre los micros con firmware (la App, con el módulo del ESP32); null, ningún micro se emula.</summary>
@@ -332,7 +343,7 @@ public sealed class LiveSimulation(ComponentCatalog catalog) : IDisposable
         ArgumentNullException.ThrowIfNull(circuit);
         var copy = circuit.Copy();
         // Los índices de sonda apuntan al circuito viejo: soltarlos evita grabar (o lanzar por) el nodo equivocado; la vista los repone al notar el cambio de versión.
-        lock (_gate) { Failure = null; _circuit = copy; _sim = null; _short = null; _snapshot = null; Array.Clear(_scopeNodes); Scope.Clear(); _meter = null; Meter.Clear(); CloseMicros(); }
+        lock (_gate) { Failure = null; _circuit = copy; _sim = null; _short = null; _snapshot = null; Array.Clear(_scopeNodes); Scope.Clear(); _meter = null; Meter.Clear(); CloseMicros(); _physics?.Restart(); }
     }
 
     /// <summary>Suelta los micros (el anfitrión cierra sus procesos): un rearmado los vuelve a abrir desde su arranque.</summary>
@@ -418,6 +429,7 @@ public sealed class LiveSimulation(ComponentCatalog catalog) : IDisposable
                 if (found is not null) return;
                 try
                 {
+                    _physics?.BeforeWorldStep((ulong)Math.Round(dt * 1e9));
                     sim.Simulator.Step(dt);
                 }
                 catch (Exception e)
@@ -661,6 +673,7 @@ public sealed class LiveSimulation(ComponentCatalog catalog) : IDisposable
         _cosim = new CosimCoordinator(_world);
         _cosim.UartOutput += (reference, uart, bytes) => UartOutput?.Invoke(reference, uart, bytes);
         // El ESP32 lee sus pines de arranque (G0, G2, G4, G5, G12, G15) con la alimentación ya puesta: un paso del MNA antes de abrirlo.
+        _physics?.BeforeWorldStep(_world.StepNs);
         sim.Simulator.Step(_world.StepNs * 1e-9);
         _world.NowNs = _world.StepNs;
         _cosimUntil = 0;
