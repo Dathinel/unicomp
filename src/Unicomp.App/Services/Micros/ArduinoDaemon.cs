@@ -125,12 +125,12 @@ public sealed partial class ArduinoDaemon : IDisposable
     private ProtoWriter Instance() => new ProtoWriter().Message(1, new ProtoWriter().Number(1, _instance));
 
     /// <summary>
-    /// Compila como <c>arduino-cli compile --format json</c> (el mismo informe). <paramref name="buildPath"/> null, la carpeta de
-    /// siempre (la del Arduino IDE para ese sketch).
+    /// Compila como <c>arduino-cli compile --format json -v</c> (el mismo informe, con las órdenes en la salida: de ahí sale la receta
+    /// de la compilación rápida). <paramref name="buildPath"/> null, la carpeta de siempre (la del Arduino IDE para ese sketch).
     /// </summary>
     public async Task<CompileReport> CompileAsync(string folder, string fqbn, string warnings, bool optimizeForDebug, string? buildPath, CancellationToken cancel = default)
     {
-        var request = Instance().Text(2, fqbn).Text(3, folder).Text(7, buildPath).Text(9, warnings).Flag(16, optimizeForDebug);
+        var request = Instance().Text(2, fqbn).Text(3, folder).Text(7, buildPath).Text(9, warnings).Flag(10, true).Flag(16, optimizeForDebug);
         var output = new StringBuilder();
         var errors = new StringBuilder();
         ReadOnlyMemory<byte> result = default;

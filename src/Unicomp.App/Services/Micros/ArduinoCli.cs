@@ -221,13 +221,16 @@ public sealed partial class ArduinoCli(string executable, string cacheFolder)
     /// <summary>Con <paramref name="dumpProfile"/>, el informe trae el perfil de <c>sketch.yaml</c> de lo usado (F2.5).</summary>
     public async Task<(CompileReport Report, string Log)> CompileAsync(string folder, string fqbn, bool dumpProfile, CancellationToken cancellationToken = default)
     {
-        string? debugBuild = OptimizeForDebug ? Path.Combine(cacheFolder, "build-og", Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(folder)))[..32]) : null;
+        if (!dumpProfile && await TryQuickAsync(folder, fqbn, cancellationToken).ConfigureAwait(false) is { } quick) return quick;
+        string? debugBuild = OptimizeForDebug ? BuildFolderFor(folder) : null;
+        // Siempre con -v: de su salida sale la receta de la compilación rápida; el log se queda con lo de sin -v.
         if (UseDaemon && !dumpProfile && OperatingSystem.IsWindows() && await ArduinoDaemon.GetAsync(Executable, ConfigFile, cancellationToken).ConfigureAwait(false) is { } daemon)
         {
             try
             {
                 var viaDaemon = await daemon.CompileAsync(folder, fqbn, Warnings, OptimizeForDebug, debugBuild, cancellationToken).ConfigureAwait(false);
-                return (viaDaemon, (viaDaemon.CompilerOut + viaDaemon.CompilerErr).Trim());
+                SaveRecipe(folder, fqbn, viaDaemon);
+                return (viaDaemon, (QuietOutput(viaDaemon.CompilerOut) + viaDaemon.CompilerErr).Trim());
             }
             catch (Exception e) when (e is HttpRequestException or IOException or FormatException or ObjectDisposedException || (e is OperationCanceledException && !cancellationToken.IsCancellationRequested))
             {
@@ -235,11 +238,12 @@ public sealed partial class ArduinoCli(string executable, string cacheFolder)
             }
         }
         string[] debug = debugBuild is not null ? ["--optimize-for-debug", "--build-path", debugBuild] : [];
-        string[] args = ["compile", "--fqbn", fqbn, "--format", "json", "--warnings", Warnings, .. debug, .. dumpProfile ? new[] { "--dump-profile" } : [], folder];
+        string[] args = ["compile", "--fqbn", fqbn, "--format", "json", "-v", "--warnings", Warnings, .. debug, .. dumpProfile ? new[] { "--dump-profile" } : [], folder];
         var (json, errors, exit) = await RunAsync(args, cancellationToken).ConfigureAwait(false);
         if (exit is null) return (new CompileReport(false, null, [], null, "", "", $"arduino-cli no terminó en {Timeout.TotalMinutes:0} min"), "");
         var report = CompileReport.Parse(json);
-        string log = (report.CompilerOut + report.CompilerErr + errors).Trim();
+        SaveRecipe(folder, fqbn, report);
+        string log = (QuietOutput(report.CompilerOut) + report.CompilerErr + errors).Trim();
         if (!report.Success && report.Error is null) report = report with { Error = CompileReport.FirstErrorLine(errors) ?? $"arduino-cli salió con {exit}" };
         return (report, log);
     }
@@ -269,10 +273,15 @@ public sealed partial class ArduinoCli(string executable, string cacheFolder)
     }
 
     /// <summary>Lanza arduino-cli sin ventana y espera; <c>Exit</c> null si pasó <see cref="Timeout"/> (lo mata con sus hijos).</summary>
-    private async Task<(string Stdout, string Stderr, int? Exit)> RunAsync(string[] arguments, CancellationToken cancellationToken)
+    private Task<(string Stdout, string Stderr, int? Exit)> RunAsync(string[] arguments, CancellationToken cancellationToken) =>
+        RunProcessAsync(Executable, ConfigFile is null ? arguments : ["--config-file", ConfigFile, .. arguments], null, cancellationToken);
+
+    /// <summary>Lanza un programa sin ventana y espera; <c>Exit</c> null si pasó <see cref="Timeout"/> (lo mata con sus hijos).</summary>
+    private static async Task<(string Stdout, string Stderr, int? Exit)> RunProcessAsync(string file, IEnumerable<string> arguments, string? workingDirectory, CancellationToken cancellationToken)
     {
-        var start = new ProcessStartInfo(Executable)
+        var start = new ProcessStartInfo(file)
         {
+            WorkingDirectory = workingDirectory ?? "",
             UseShellExecute = false,
             CreateNoWindow = true,
             RedirectStandardOutput = true,
@@ -280,14 +289,8 @@ public sealed partial class ArduinoCli(string executable, string cacheFolder)
             StandardOutputEncoding = Encoding.UTF8,
             StandardErrorEncoding = Encoding.UTF8,
         };
-        if (ConfigFile is not null)
-        {
-            start.ArgumentList.Add("--config-file");
-            start.ArgumentList.Add(ConfigFile);
-        }
-
         foreach (string a in arguments) start.ArgumentList.Add(a);
-        using var process = Process.Start(start) ?? throw new InvalidOperationException("No se pudo lanzar arduino-cli.");
+        using var process = Process.Start(start) ?? throw new InvalidOperationException($"No se pudo lanzar {Path.GetFileName(file)}.");
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(Timeout);
         var stdout = process.StandardOutput.ReadToEndAsync(timeout.Token);

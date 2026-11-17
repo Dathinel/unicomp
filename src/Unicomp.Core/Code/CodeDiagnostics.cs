@@ -48,6 +48,9 @@ public sealed record CompileReport(bool Success, string? BuildPath, IReadOnlyLis
     /// <summary>El perfil de <c>sketch.yaml</c> que escribió <c>--dump-profile</c>, si se pidió.</summary>
     public string? Profile { get; init; }
 
+    /// <summary>Recompilado por la vía rápida de Unicomp (solo el .ino, el enlace y la imagen, sin arduino-cli; diseno-micros-fisica.md §8.3).</summary>
+    public bool Quick { get; init; }
+
     public static CompileReport Parse(string json)
     {
         if (string.IsNullOrWhiteSpace(json)) return Failed("arduino-cli no devolvió nada");
