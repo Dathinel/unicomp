@@ -20,6 +20,8 @@ public sealed class PhysicsClock(IPhysicsStepper stepper, ulong stepNs = Physics
 {
     public const ulong DefaultStepNs = 1_000_000;
 
+    public IPhysicsStepper Stepper { get; } = stepper;
+
     public ulong StepNs { get; } = stepNs > 0 ? stepNs : throw new ArgumentOutOfRangeException(nameof(stepNs));
 
     /// <summary>El instante virtual (ns) que lleva el MNA según el reloj.</summary>
@@ -35,7 +37,7 @@ public sealed class PhysicsClock(IPhysicsStepper stepper, ulong stepNs = Physics
     {
         while (NextNs <= NowNs)
         {
-            stepper.Advance(StepNs * 1e-9);
+            Stepper.Advance(StepNs * 1e-9);
             NextNs += StepNs;
             Steps++;
         }
@@ -47,6 +49,6 @@ public sealed class PhysicsClock(IPhysicsStepper stepper, ulong stepNs = Physics
     {
         NowNs = NextNs = 0;
         Steps = 0;
-        stepper.Restart();
+        Stepper.Restart();
     }
 }

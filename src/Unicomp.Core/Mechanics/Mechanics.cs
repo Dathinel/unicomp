@@ -162,6 +162,11 @@ public sealed class MechanicsModel
     public List<FemStudy> FemStudies { get; set; } = [];
     /// <summary>Pasos de la vista explosionada (diseno-cad.md §4.5); los lee el plano de conjunto (M3.6) con <c>ExplodedView</c>.</summary>
     public List<ExplodeStep> Explode { get; set; } = [];
+    /// <summary>
+    /// true: al simular, las piezas se mueven con la física (Jolt, diseno-micros-fisica.md §5, ronda F5). Campo opcional de montaje.json v4
+    /// (null no se escribe): sin él, la simulación no mueve las piezas.
+    /// </summary>
+    public bool? Physics { get; set; }
     /// <summary>Lo que quema el láser (mm): los contornos se compensan con Kerf/2 al exportar (§6).</summary>
     public double Kerf { get; set; } = 0.15;
     /// <summary>Variables del montaje (diseno-cad.md §4.4: T, kerf, holguras), que usan las cotas de todos los bocetos.</summary>

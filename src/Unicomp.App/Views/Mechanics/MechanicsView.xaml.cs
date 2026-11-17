@@ -63,6 +63,7 @@ internal sealed partial class MechanicsView : UserControl, IEditorView
         if (ToPrinted.Items.Count > 0) ToPrinted.SelectedIndex = 0;
         AttachAssembly();
         AttachFem();
+        AttachPhysics();
     }
 
     /// <summary>
@@ -108,6 +109,7 @@ internal sealed partial class MechanicsView : UserControl, IEditorView
 
     private void Fill(MechanicsModel model)
     {
+        FillPhysics();
         Tree.Children.Clear();
         Checks.Children.Clear();
         Bom.Children.Clear();

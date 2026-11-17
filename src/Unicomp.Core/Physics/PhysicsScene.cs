@@ -100,6 +100,9 @@ public sealed class PhysicsScene : IPhysicsStepper, IDisposable
 
     public long Steps { get; private set; }
 
+    /// <summary>Tiempo de pared que llevan los pasos (para experimentos.md: µs por paso).</summary>
+    public TimeSpan StepWall { get; private set; }
+
     public SceneBody? BodyOf(string partId) => _partIn.TryGetValue(partId, out var p) ? _bodies.Find(b => b.Index == p.Body) : null;
 
     /// <summary>La unión que salió de una relación (o de una unión de fabricación), o null.</summary>
@@ -123,6 +126,7 @@ public sealed class PhysicsScene : IPhysicsStepper, IDisposable
             _drag = -1;
             Time = 0;
             Steps = 0;
+            StepWall = TimeSpan.Zero;
             Populate();
         }
     }
@@ -131,10 +135,12 @@ public sealed class PhysicsScene : IPhysicsStepper, IDisposable
     {
         lock (_gate)
         {
+            long started = System.Diagnostics.Stopwatch.GetTimestamp();
             if (_drag >= 0) _world.MoveDrag(_drag, _dragTarget, seconds);
             _world.Step(seconds, _options.CollisionSteps);
             Time += seconds;
             Steps++;
+            StepWall += System.Diagnostics.Stopwatch.GetElapsedTime(started);
         }
     }
 
@@ -255,11 +261,11 @@ public sealed class PhysicsScene : IPhysicsStepper, IDisposable
                 else
                     hulls.Add(Distinct(pts));
 
-                var mat = materials is null ? null : MechanicsBom.MaterialOf(part, materials, commercials ?? EmptyCommercials);
+                var mat = materials is null ? null : MechanicsBom.MaterialOf(part, materials, commercials ?? EmptyCommercials) ?? CommercialMaterial(part, materials, commercials);
                 material ??= mat?.Id;
                 double? grams = materials is null ? null : MechanicsBom.UnitMass(_model, part, materials, commercials ?? EmptyCommercials);
                 var props = BodyMass.OfMesh(pts, mesh.Indices, mat?.Density ?? DefaultDensity);
-                if (mat is null && !fixedBody)
+                if (mat is null && grams is null && !fixedBody)
                     Note("FISICA_SIN_MATERIAL", $"«{part.Name}» no tiene material: se simula con 1,5 g/cm³ y fricción 0,5.");
                 if (props is { } mp)
                     masses.Add(grams is > 0 ? mp.WithMass(grams.Value * 1e-3) : mp);
@@ -331,6 +337,21 @@ public sealed class PhysicsScene : IPhysicsStepper, IDisposable
 
     private static readonly CommercialLibrary EmptyCommercials = new(1, new ThreadTable("", "", []), [], new NutSeries("", "", "", []), new WasherSeries("", "", "", []), [],
         new MagnetTable("", [], []), []);
+
+    /// <summary>El material de un comercial por su tabla: la serie de la tornillería, el artículo, el separador o el acero de rodamiento.</summary>
+    private static Material? CommercialMaterial(MechPart part, MaterialLibrary materials, CommercialLibrary? c)
+    {
+        if (c is null || part.Kind != PartKind.Commercial || part.DefinitionId is not { } id) return null;
+        string code = id.Split('-')[0];
+        string? material = c.Items.FirstOrDefault(i => i.Id == id)?.MaterialId
+            ?? (c.Standoffs is { } so && so.Sizes.Any(s => s.Designation == id) ? so.MaterialId : null)
+            ?? (c.Bearings.Any(b => b.Designation == id) ? "acero-100cr6" : null)
+            ?? c.Bolts.FirstOrDefault(b => CommercialLibrary.Code(b.Standard) == code)?.MaterialId
+            ?? (CommercialLibrary.Code(c.Nuts.Standard) == code ? c.Nuts.MaterialId : null)
+            ?? (c.LockNuts is { } ln && CommercialLibrary.Code(ln.Standard) == code ? ln.MaterialId : null)
+            ?? (CommercialLibrary.Code(c.Washers.Standard) == code ? c.Washers.MaterialId : null);
+        return material is null ? null : materials.Find(material);
+    }
 
     private string KeyOf(int body) => _bodies.Find(b => b.Index == body)?.Key ?? "";
 

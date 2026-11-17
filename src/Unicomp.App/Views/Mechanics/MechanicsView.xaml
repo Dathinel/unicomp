@@ -107,6 +107,10 @@
                 <TextBlock x:Name="StudyText" Style="{StaticResource BodyTextStyle}" TextWrapping="Wrap" />
                 <Canvas x:Name="StudyPlot" Height="70" Background="{StaticResource CanvasBrush}" Visibility="Collapsed" />
 
+                <!-- F5: con la marcha de la simulación, Jolt mueve las piezas (caen, giran en sus bisagras, chocan) y se arrastran con un muelle. -->
+                <CheckBox x:Name="PhysicsBox" Content="Física al simular" Click="OnPhysicsToggled" Margin="0,4,0,0" AutomationProperties.Name="Mover las piezas con la física al simular" ToolTipService.ToolTip="Al simular (F5), las piezas caen, giran en sus relaciones y chocan; arrastre una con el ratón para tirar de ella." />
+                <TextBlock x:Name="PhysicsText" Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" />
+
                 <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,4,0,0">
                     <Button Content="Interferencias (I)" Tag="assembly.interference" Click="OnAction" AutomationProperties.Name="Comprobar interferencias y holguras" />
                     <Button Content="Explosionado automático" Tag="assembly.autoExplode" Click="OnAction" AutomationProperties.Name="Pasos de explosionado por las uniones" />

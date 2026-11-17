@@ -102,11 +102,13 @@ internal sealed partial class CanvasHost : UserControl, IEditorView
             Mechanics.SelectMany(parts, add: false);
             services.Shell.Hint($"{parts.Count} piezas elegidas con la caja ({(window ? "ventana: solo las que caen enteras" : "cruce: las que toca")}).");
         };
-        Assembly.CanDragPart = hit => !PartOpen && Assembly.ItemOf(hit) is { Ghost: false } item && Mechanics.CanDragPart(item.PartId);
+        Assembly.CanDragPart = hit => !PartOpen && Assembly.ItemOf(hit) is { Ghost: false } item && (Mechanics.PhysicsCanDrag(item.PartId) || Mechanics.CanDragPart(item.PartId));
         Assembly.MechanicsDragged += (hit, grab, target) =>
         {
             if (Assembly.ItemOf(hit) is not { } item) return;
             static Core.Cad.Kernel.Point3d P(System.Numerics.Vector3 v) => new(v.X, v.Y, v.Z);
+            // Con la física en marcha tira el muelle (F5); si no, el resolvedor del ensamblaje.
+            if (Mechanics.PhysicsDrag(item.PartId, P(grab), target is { } pt ? P(pt) : null)) return;
             Mechanics.Drag(item.PartId, P(grab), target is { } t ? P(t) : null);
         };
         Part.SceneChanged += items =>

@@ -1,0 +1,158 @@
+using Microsoft.UI.Xaml;
+using Rodaje.App.Services.Crashes;
+using Unicomp.Core.Cad.Kernel;
+using Unicomp.Core.Geometry;
+using Unicomp.Core.Mechanics;
+using Unicomp.Core.Physics;
+
+namespace Unicomp.App.Views.Mechanics;
+
+/// <summary>
+/// La física al simular (diseno-micros-fisica.md §5, ronda F5): con «Física al simular» marcado, al correr la simulación se arma la
+/// escena de Jolt del montaje (<see cref="PhysicsScene"/>), se cuelga del reloj virtual de la simulación (<see cref="PhysicsClock"/>)
+/// y el 3D pinta sus marcos 60 veces por segundo; arrastrar una pieza que se mueve tira de ella con un muelle, como en Blender.
+/// Cambiar el montaje la vuelve a armar en la próxima marcha.
+/// </summary>
+internal sealed partial class MechanicsView
+{
+    private PhysicsScene? _physics;
+    private (List<MechPart>, List<Mate>, List<MechJoint>, List<MechSupport>, string)? _physicsKey;
+    private DispatcherTimer? _physicsTimer;
+    private bool _physicsBuilding;
+    private bool _physicsFrames;
+
+    /// <summary>La física armada para la simulación, o null (la autoprueba la mira).</summary>
+    public PhysicsScene? Physics => _physics;
+
+    private bool PhysicsOn => _services?.Session.Views.Assembly.Mechanics.Physics == true;
+
+    private void AttachPhysics()
+    {
+        _physicsTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(1000.0 / 60) };
+        _physicsTimer.Tick += (_, _) => PhysicsTick();
+        _physicsTimer.Start();
+    }
+
+    private void FillPhysics()
+    {
+        PhysicsBox.IsChecked = PhysicsOn;
+        PhysicsBox.IsEnabled = PhysicsScene.Missing is null;
+        if (PhysicsScene.Missing is { } missing) PhysicsText.Text = missing;
+    }
+
+    private void OnPhysicsToggled(object sender, RoutedEventArgs e)
+    {
+        if (_services is null || (PhysicsBox.IsChecked == true) == PhysicsOn) return;
+        bool on = PhysicsBox.IsChecked == true;
+        _services.Session.Views.EditMechanics(on ? "física al simular" : "sin física al simular", m => m.Physics = on ? true : null);
+        DropPhysics();
+        PhysicsText.Text = on ? "La física arranca con la simulación (F5)." : "";
+        _services.Shell.Refresh(on ? "Física al simular: las piezas caen, giran y chocan con la marcha (Ctrl+Z lo quita)." : "Sin física al simular.");
+    }
+
+    private (List<MechPart>, List<Mate>, List<MechJoint>, List<MechSupport>, string) PhysicsKey(MechanicsModel model) =>
+        ([.. model.Parts], [.. model.Mates], [.. model.Joints], [.. model.Supports],
+            string.Join(",", model.Parts.Where(p => p.Kind == PartKind.Modeled).Select(p => ModeledMesh?.Invoke(p) is { } m ? System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(m) : 0)) + "|" + model.Meshes.Count);
+
+    private static bool SamePhysicsKey((List<MechPart> P, List<Mate> M, List<MechJoint> J, List<MechSupport> S, string Meshes) a,
+        (List<MechPart> P, List<Mate> M, List<MechJoint> J, List<MechSupport> S, string Meshes) b) =>
+        a.P.SequenceEqual(b.P) && a.M.SequenceEqual(b.M) && a.J.SequenceEqual(b.J) && a.S.SequenceEqual(b.S) && a.Meshes == b.Meshes;
+
+    /// <summary>Suelta la física: la simulación deja de moverla y el 3D vuelve a las Poses.</summary>
+    private void DropPhysics()
+    {
+        if (_services is not null && _physics is not null && ReferenceEquals(_services.Session.Live.Physics?.Stepper, _physics)) _services.Session.Live.Physics = null;
+        _physics?.Dispose();
+        _physics = null;
+        _physicsKey = null;
+        if (_physicsFrames)
+        {
+            _physicsFrames = false;
+            ShowFrames(null);
+        }
+    }
+
+    private void PhysicsTick()
+    {
+        if (_services is null) return;
+        var model = _services.Session.Views.Assembly.Mechanics;
+        var live = _services.Session.Live;
+        if (!PhysicsOn || model.Parts.Count == 0 || PhysicsScene.Missing is not null)
+        {
+            if (_physics is not null) DropPhysics();
+            return;
+        }
+        if (_physics is not null && _physicsKey is { } key && !SamePhysicsKey(key, PhysicsKey(model))) DropPhysics();
+        if (_physics is null)
+        {
+            if (live.Running && !_physicsBuilding) UiTask.Run(BuildPhysicsAsync(model));
+            return;
+        }
+        if (live.Running || _physics.Dragging || !_physicsFrames)
+        {
+            _physicsFrames = true;
+            ShowFrames(_physics.Frames());
+        }
+    }
+
+    /// <summary>Arma la escena fuera de la interfaz sobre una copia del montaje y la cuelga de la simulación.</summary>
+    private async Task BuildPhysicsAsync(MechanicsModel model)
+    {
+        _physicsBuilding = true;
+        try
+        {
+            var key = PhysicsKey(model);
+            var snapshot = Logic.MechanicsPanel.Snapshot(model);
+            var modeled = model.Parts.Where(p => p.Kind == PartKind.Modeled).ToDictionary(p => p.Id, p => ModeledMesh?.Invoke(p), StringComparer.Ordinal);
+            var (materials, commercials) = (_materials?.With(model.Materials), _commercials);
+            Func<MechPart, TriangleMesh?> mesh = p => p.Kind == PartKind.Modeled ? modeled.GetValueOrDefault(p.Id) : commercials is null ? null : MechanicsMesh.Build(p, snapshot, commercials);
+            var start = AssemblySolver.Solve(snapshot, new AssemblySolveOptions { Analyze = false }).Frames;
+            PhysicsScene scene;
+            try
+            {
+                scene = await Task.Run(() => PhysicsScene.Build(snapshot, new PhysicsSceneOptions { Materials = materials, Commercials = commercials, Mesh = mesh, Frames = start }));
+            }
+            catch (PhysicsException ex)
+            {
+                PhysicsText.Text = ex.Message;
+                return;
+            }
+            if (!PhysicsOn || _services is null)
+            {
+                scene.Dispose();
+                return;
+            }
+            _physics = scene;
+            _physicsKey = key;
+            _services.Session.Live.Physics = new PhysicsClock(scene);
+            var notes = scene.Notices.Select(n => n.Text).Distinct().ToList();
+            PhysicsText.Text = $"{scene}." + (notes.Count == 0 ? "" : " " + string.Join(" ", notes.Take(3)) + (notes.Count > 3 ? $" (y {notes.Count - 3} avisos más)" : ""));
+        }
+        finally
+        {
+            _physicsBuilding = false;
+        }
+    }
+
+    /// <summary>¿Se arrastra con la física? Mientras simula y la pieza se mueve.</summary>
+    public bool PhysicsCanDrag(string partId) =>
+        _physics is { } s && _services?.Session.Live.Running == true && s.BodyOf(partId) is { Motion: BodyMotion.Dynamic };
+
+    /// <summary>
+    /// Arrastre con la física: agarra la pieza por <paramref name="grab"/> (mm, la escena que se ve) y tira hacia <paramref name="target"/>
+    /// con el muelle; null la suelta. false si no hay física en marcha (entonces arrastra el resolvedor).
+    /// </summary>
+    public bool PhysicsDrag(string partId, Point3d grab, Point3d? target)
+    {
+        if (_physics is not { } s) return false;
+        if (target is not { } to)
+        {
+            bool was = s.Dragging;
+            s.EndDrag();
+            return was;
+        }
+        if (!s.Dragging && (!PhysicsCanDrag(partId) || !s.BeginDrag(partId, grab))) return false;
+        s.MoveDrag(to);
+        return true;
+    }
+}
