@@ -32,6 +32,7 @@ typedef struct {
     void (*pad_changed)(int, int64_t);
     void (*ledc_changed)(int, int64_t);
     void (*reset)(int, int64_t);
+    void (*run_state)(int, int64_t);   // parche 0005 (depurador)
 } UnicompHooks;
 
 typedef struct {
@@ -63,6 +64,8 @@ static int (*u_pad_state)(int, uint32_t *);
 static int (*u_ledc_state)(int, uint32_t *);
 static void (*u_set_strap)(uint32_t);
 static int (*u_uart_can_rx)(int);
+static void (*u_debug_break)(void);
+static int (*u_rtcio_state)(int, uint32_t *);
 #define SHUTDOWN_CAUSE_HOST_UI 5
 #define SHUTDOWN_CAUSE_HOST_QMP_SYSTEM_RESET 3
 #define INTERNAL_UART0_BAUD 7
@@ -322,8 +325,15 @@ static uint32_t pin_cache[40], pwm_cache[40][8];
 static int pin_exists(int g) { return g >= 0 && g < 40 && !(g >= 6 && g <= 11) && g != 20 && g != 24 && !(g >= 28 && g <= 31); }
 
 // Señal de salida de una función directa del IO_MUX (MCU_SEL != 2), 256 si no se conoce.
+// Salidas del IO_MUX según io_mux_reg.h y gpio_sig_map.h del núcleo 3.3.12 (las de entrada, como U0RXD o MISO, no manejan
+// el pad: siguen como GPIO). shortcut: sin EMAC, SD ni los WP/HD de SPI; se añaden cuando un montaje los use.
 static unsigned iomux_direct_signal(int g, unsigned fn) {
-    if (g == 1 && fn == 0) return 14;    // U0TXD
+    static const struct { uint8_t g, fn; uint16_t sig; } t[] = {
+        { 1, 0, 14 },  { 17, 4, 198 }, { 22, 3, 15 },                                      // U0TXD, U2TXD, U0RTS
+        { 18, 1, 63 }, { 23, 1, 65 },  { 5, 1, 68 },  { 19, 1, 64 },                       // VSPI CLK, D, CS0, Q
+        { 14, 1, 8 },  { 13, 1, 10 },  { 15, 1, 11 }, { 12, 1, 9 },                        // HSPI CLK, D, CS0, Q
+    };
+    for (size_t i = 0; i < sizeof t / sizeof t[0]; i++) if (t[i].g == g && t[i].fn == fn) return t[i].sig;
     return 256;
 }
 
@@ -337,8 +347,23 @@ static uint32_t pin_state_now(int g, uint32_t *out_sel_sig) {
     unsigned mode = !en ? PM_INPUT : signal >= 256 ? PM_GPIO_OUT : PM_PERIPH_OUT;
     unsigned od = (r[3] >> 2) & 1;
     unsigned level = out;
+    unsigned pu = (iomux >> 8) & 1, pd = (iomux >> 7) & 1, ie = (iomux >> 9) & 1, drv = (iomux >> 10) & 3;
+    // Pads RTC (parche 0005): los pulls y la intensidad solo los da RTC_IO; con MUX_SEL en RTC el pad es una RTC GPIO
+    // (FUN_SEL 0, con su salida propia) o analógico (ADC, DAC, táctil).
+    uint32_t rt[4];
+    if (u_rtcio_state(g, rt)) {
+        unsigned has_pulls = (rt[0] >> 2) & 1;
+        pu = has_pulls & (rt[0] >> 3); pd = has_pulls & (rt[0] >> 4); drv = (rt[0] >> 5) & 3;
+        if (rt[0] & 1) {
+            ie = (rt[0] >> 1) & 1;
+            signal = 256; od = 0;
+            if (((rt[0] >> 8) & 3) == 0 && rt[1]) { mode = PM_GPIO_OUT; level = rt[2]; }
+            else mode = ie ? PM_INPUT : PM_ANALOG;
+        }
+    }
     if (mode == PM_PERIPH_OUT) {
         level = 0;
+        if (signal == 11 || signal == 68) level = 1;                                        // CS0 de HSPI y VSPI
         if (signal == 14 || signal == 17 || signal == 198) level = 1;                       // TX de UART0/1/2
         else if (signal == 29 || signal == 30 || signal == 95 || signal == 96) level = 1;   // SCL/SDA de I2C0 e I2C1
         else if (signal >= 71 && signal <= 86) {
@@ -347,8 +372,7 @@ static uint32_t pin_state_now(int g, uint32_t *out_sel_sig) {
         }
     }
     *out_sel_sig = signal;
-    return uc_pin_state((unsigned)g, mode, od, level, (iomux >> 8) & 1, (iomux >> 7) & 1, (iomux >> 9) & 1,
-                        (iomux >> 10) & 3, signal);
+    return uc_pin_state((unsigned)g, mode, od, level, pu, pd, ie, drv, signal);
 }
 
 static void pwm_update(int g, unsigned signal, uint64_t now) {
@@ -368,10 +392,24 @@ static void pwm_update(int g, unsigned signal, uint64_t now) {
     emit(now, K_PWM, a, p, sizeof p);
 }
 
+// Puntos de parada por pin (F3): un bit por GPIO para la bajada y otro para la subida, de entrada (PIN_LEVEL) o de salida.
+static uint64_t break_fall, break_rise;
+static int last_in[40];
+
+static void pin_break(int g, int from, int to) {
+    if (from == to || from < 0 || to < 0) return;
+    if (((to ? break_rise : break_fall) >> g) & 1) u_debug_break();
+}
+
+static int out_level(uint32_t s) { unsigned m = (s >> 8) & 3; return s == 0xFFFFFFFFu || (m != PM_GPIO_OUT && m != PM_PERIPH_OUT) ? -1 : (int)((s >> 11) & 1); }
+
 static void pin_update(int g, uint64_t now, int force) {
     uint32_t sig = 256, s = pin_state_now(g, &sig);
     if (s == 0xFFFFFFFFu) return;
-    if (force || s != pin_cache[g]) { pin_cache[g] = s; emit(now, K_PIN_STATE, s, NULL, 0); }
+    if (force || s != pin_cache[g]) {
+        pin_break(g, out_level(pin_cache[g]), out_level(s));
+        pin_cache[g] = s; emit(now, K_PIN_STATE, s, NULL, 0);
+    }
     pwm_update(g, sig, now);
 }
 
@@ -499,8 +537,10 @@ static void read_w2m(void) {
             snprintf(why, sizeof why, "W2M: UART_RX incoherente");
         else if (kind == K_EN_LEVEL && bytes != 16)
             snprintf(why, sizeof why, "W2M: EN_LEVEL incoherente");
+        else if (kind == K_DEBUG && !((a == DBG_BREAK && bytes == 16) || (a == DBG_PIN_MASKS && bytes == 32)))
+            snprintf(why, sizeof why, "W2M: DEBUG incoherente");
         if (why[0]) die(ERR_W2M_MALFORMED, why);
-        if (kind == K_PIN_LEVEL || kind == K_UART_RX || kind == K_EN_LEVEL) {
+        if (kind == K_PIN_LEVEL || kind == K_UART_RX || kind == K_EN_LEVEL || kind == K_DEBUG) {
             if (inq_off && inq_off == inq_n) inq_off = inq_n = 0;
             if (inq_n + bytes > 4 * (size_t)w2m.cap) { memmove(inq, inq + inq_off, inq_n - inq_off); inq_n -= inq_off; inq_off = 0; }
             if (inq_n + bytes > 4 * (size_t)w2m.cap) die(ERR_W2M_MALFORMED, "W2M: demasiadas entradas sin aplicar");
@@ -523,6 +563,8 @@ static void apply_inputs(int64_t now) {
             int g = (int)(a & 0xFF), lv = (a >> 8) & 1;
             if (t == 0) initial_level[g] = lv;
             q_set_pin(g + 1, lv);
+            if (t > 0) pin_break(g, last_in[g], lv);
+            last_in[g] = lv;
         } else if (kind == K_UART_RX) {
             int u = (int)(a & 0xFF); unsigned n = (a >> 8) & 0xFFF;
             uint32_t baud = *q_internals(INTERNAL_UART0_BAUD + u);
@@ -538,6 +580,9 @@ static void apply_inputs(int64_t now) {
             int lv = (int)(a & 1);
             if (en_level == 0 && lv == 1) { InterlockedExchange(&en_reset_pending, 1); q_reset_request(SHUTDOWN_CAUSE_HOST_QMP_SYSTEM_RESET); }
             en_level = lv;
+        } else if (kind == K_DEBUG) {
+            if (a == DBG_BREAK) u_debug_break();
+            else { break_fall = rd64(r + REC_HDR); break_rise = rd64(r + REC_HDR + 8); }
         }
         inq_off += bytes;
     }
@@ -648,7 +693,17 @@ static void hk_stop_apply(int64_t now) {
     u_set_stop(next < now ? now : next);
 }
 
-static UnicompHooks hooks = { sizeof(UnicompHooks), hk_stop_wait, hk_stop_apply, hk_adc_convert, hk_pad_changed, hk_ledc_changed, hk_reset };
+// La VM parada por gdb (un punto de parada, un paso, la conexión) o en marcha otra vez (bucle principal de QEMU). Parado
+// por el depurador, el mundo espera congelado sin darlo por colgado (state = 3, §2.4.6); el instante va en haltedNs.
+static void hk_run_state(int running, int64_t now) {
+    if (!cm || closing) return;
+    if (running) { __atomic_compare_exchange_n((volatile uint32_t *)(cm + M_STATE), &(uint32_t){ ST_DEBUG }, ST_RUNNING, 0, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST); return; }
+    wr64(cm + M_HALTED_NS, (uint64_t)now);
+    uint32_t expected = ST_RUNNING;
+    if (__atomic_compare_exchange_n((volatile uint32_t *)(cm + M_STATE), &expected, ST_DEBUG, 0, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST)) notify_world();
+}
+
+static UnicompHooks hooks = { sizeof(UnicompHooks), hk_stop_wait, hk_stop_apply, hk_adc_convert, hk_pad_changed, hk_ledc_changed, hk_reset, hk_run_state };
 
 // ---------------------------------------------------------------- hilo de control
 static void request_close(void) {
@@ -713,7 +768,7 @@ static DWORD WINAPI control_thread(void *p) {
 
 // ---------------------------------------------------------------- open
 typedef struct { char region[160], ev_m[160], ev_w[160], flash[MAX_PATH * 3]; int64_t region_bytes, major, minor, shift; uint8_t mac[6];
-                 char netargs[2048]; char wifi_password[160]; } open_params;
+                 char netargs[2048]; char wifi_password[160]; int64_t gdb_port; } open_params;
 
 static const jnode *field(const jnode *o, const char *k, jtype t, char *why, size_t wn) {
     const jnode *v = json_get(o, k);
@@ -809,6 +864,12 @@ static int parse_open(const jnode *p, open_params *o, char *why, size_t wn) {
     // Aislada y sin reenvíos, la Wi-Fi va a un concentrador sin nadie más, sin SLIRP: el bucle principal de QEMU entrega a
     // destiempo paquetes propios de SLIRP (según el reloj de pared), y sin él la traza es determinista (§2.4.2).
     if (!strcmp(v->str, "isolated") && nf == 0) snprintf(o->netargs, sizeof o->netargs, "hubport,hubid=0,model=esp32_wifi");
+    // Depurador (F3, layout 1.1): el gdbstub de QEMU en 127.0.0.1:gdbPort; gdb se conecta con la VM en la barrera.
+    const jnode *dbg = json_get(p, "debug");
+    if (dbg) {
+        if (dbg->type != J_OBJECT) { snprintf(why, wn, "«debug» debe ser un objeto."); return 0; }
+        if (!int_field(dbg, "gdbPort", 1024, 65535, &o->gdb_port, why, wn)) return 0;
+    }
     return 1;
 }
 
@@ -890,11 +951,12 @@ static int load_qemu(const char *dir, char *why, size_t wn) {
     void **slots[] = { (void **)&q_init, (void **)&q_main_loop, (void **)&q_cleanup, (void **)&q_register_cb, (void **)&q_set_pin,
         (void **)&q_uart_rx, (void **)&q_internals, (void **)&q_shutdown_request, (void **)&q_reset_request, (void **)&u_register,
         (void **)&u_set_stop, (void **)&u_cut, (void **)&u_now, (void **)&u_idle, (void **)&u_instr, (void **)&u_pad_state,
-        (void **)&u_ledc_state, (void **)&u_set_strap, (void **)&u_uart_can_rx };
+        (void **)&u_ledc_state, (void **)&u_set_strap, (void **)&u_uart_can_rx, (void **)&u_debug_break, (void **)&u_rtcio_state };
     const char *names[] = { "qemu_init", "qemu_main_loop", "qemu_cleanup", "qemu_picsimlab_register_callbacks", "qemu_picsimlab_set_pin",
         "qemu_picsimlab_uart_receive", "qemu_picsimlab_get_internals", "qemu_system_shutdown_request", "qemu_system_reset_request",
         "qemu_unicomp_register", "qemu_unicomp_set_stop", "qemu_unicomp_cut", "qemu_unicomp_now_ns", "qemu_unicomp_idle_ns",
-        "qemu_unicomp_instructions", "qemu_unicomp_pad_state", "qemu_unicomp_ledc_state", "qemu_unicomp_set_strap", "qemu_unicomp_uart_can_receive" };
+        "qemu_unicomp_instructions", "qemu_unicomp_pad_state", "qemu_unicomp_ledc_state", "qemu_unicomp_set_strap", "qemu_unicomp_uart_can_receive",
+        "qemu_unicomp_debug_break", "qemu_unicomp_rtcio_state" };
     for (size_t i = 0; i < sizeof slots / sizeof slots[0]; i++)
         if (!(*slots[i] = sym(m, names[i]))) { snprintf(why, wn, "libqemu-xtensa.dll no tiene %s: no lleva los parches de Unicomp.", names[i]); return 0; }
     return 1;
@@ -955,7 +1017,7 @@ static void do_open(const jnode *m, const char *dir) {
     gran = 1LL << o.shift;
     uint64_t sm = seed;
     for (int i = 0; i < 4; i++) xs[i] = splitmix(&sm);
-    for (int g = 0; g < 40; g++) { pin_cache[g] = 0xFFFFFFFFu; initial_level[g] = g == 0 || g == 5 || g == 15; }   // los pulls de arranque de la placa
+    for (int g = 0; g < 40; g++) { pin_cache[g] = 0xFFFFFFFFu; initial_level[g] = g == 0 || g == 5 || g == 15; last_in[g] = -1; }   // los pulls de arranque de la placa
     wr64(cm + M_HEARTBEAT, 0);
     xchg32(cm + M_STATE, ST_STARTING);
 
@@ -973,6 +1035,7 @@ static void do_open(const jnode *m, const char *dir) {
     ARG("-seed"); ARG("%llu", (unsigned long long)seed);
     ARG("-nic"); ARG("%s", o.netargs);
     if (o.wifi_password[0]) { ARG("-global"); ARG("driver=esp32_wifi,property=softap-password,value=%s", o.wifi_password); }
+    if (o.gdb_port) { ARG("-gdb"); ARG("tcp:127.0.0.1:%lld", (long long)o.gdb_port); }
 #undef ARG
     open_id = id;
     pinmap[0] = 40;

@@ -52,6 +52,18 @@ public static class CosimRecords
 
     public static uint AdcA(int row, int atten, int count) => (uint)row | (uint)atten << 8 | (uint)count << 16;
 
+    /// <summary><c>DEBUG</c> (layout 1.1): parar el micro en el sello del registro.</summary>
+    public const uint DebugBreak = 1;
+
+    /// <summary><c>DEBUG</c> (layout 1.1): puntos de parada por pin; carga de 16 B, u64 de bajadas y u64 de subidas (bit = GPIO).</summary>
+    public const uint DebugPinMasks = 2;
+
+    public static void WritePinMasks(Span<byte> payload, ulong fall, ulong rise)
+    {
+        BinaryPrimitives.WriteUInt64LittleEndian(payload, fall);
+        BinaryPrimitives.WriteUInt64LittleEndian(payload[8..], rise);
+    }
+
     public static void WriteNotice(Span<byte> into, string text, out int bytes)
     {
         ArgumentNullException.ThrowIfNull(text);

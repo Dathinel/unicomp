@@ -47,7 +47,16 @@ public sealed record SimulationSnapshot(double Time, bool Converged, CircuitNode
 
     /// <summary>Corriente (A) que entra al componente por el pin; null si no se conoce.</summary>
     public double? PinCurrent(PinRef pin) => PinCurrents.TryGetValue(pin, out double amps) ? amps : null;
+
+    /// <summary>Un micro parado por el depurador (F3): el mundo está congelado en ese instante; null si ninguno.</summary>
+    public DebugHalt? Halt { get; init; }
 }
+
+/// <summary>
+/// El mundo congelado por un punto de parada: el micro, el instante (s del circuito) y cuántas muestras del osciloscopio y del
+/// multímetro calculó ya el mundo más allá de él (va una corrida por delante): las vistas las dejan fuera.
+/// </summary>
+public sealed record DebugHalt(string Reference, double Seconds, ulong MicroNs, int SamplesAhead);
 
 /// <summary>Lectura del multímetro: Ω solo con la simulación parada; A solo si las puntas abrazan un único componente de dos terminales.</summary>
 public sealed record Measurement(double? Volts, double? Amps, double? Ohms, bool SeveralBranches = false)
@@ -340,6 +349,7 @@ public sealed class LiveSimulation(ComponentCatalog catalog) : IDisposable
     {
         _cosim?.Dispose();
         _cosim = null;
+        _stepVolts = null;
         _speed = null;
         _serial = new Dictionary<(string, int), string>();
         _emulated = new HashSet<string>();
@@ -413,6 +423,7 @@ public sealed class LiveSimulation(ComponentCatalog catalog) : IDisposable
             double[] scope = new double[ScopeChannels];
             // Un paso del integrador con sus vigilantes; con micros emulados lo da el coordinador, corrida a corrida.
             Exception? worldError = null;
+            McuHalt? haltNow = null;
             void StepOnce(double dt)
             {
                 if (found is not null) return;
@@ -438,6 +449,7 @@ public sealed class LiveSimulation(ComponentCatalog catalog) : IDisposable
                     Scope.Push(scope);
                 }
                 if (_meter is var (ma, mb)) Meter.Push([sim.Simulator.Voltage(ma, mb)]);
+                if (_stepVolts is { } ring) RecordStep(ring, sim.Simulator);
             }
             if (_cosim is { } cosim)
             {
@@ -458,6 +470,13 @@ public sealed class LiveSimulation(ComponentCatalog catalog) : IDisposable
                     cosim.Advance(_cosimUntil);
                 }
                 PublishMicros(cosim);
+                if (cosim.Halt is { } halt)
+                {
+                    // Parado por el depurador: lo pedido no se acumula (al seguir, el mundo no corre para alcanzarlo) y la instantánea
+                    // es la del instante de la parada, no la del final de la fase W (una corrida por delante).
+                    _cosimUntil = _world.NowNs;
+                    haltNow = halt;
+                }
             }
             else
                 for (int i = 0; i < steps && found is null; i++) StepOnce(Step);
@@ -474,11 +493,12 @@ public sealed class LiveSimulation(ComponentCatalog catalog) : IDisposable
                     foreach (string pin in opAmp.LimitedOutputs()) _limited.Add((reference, pin));
             var pins = BranchCurrents.Pins(_circuit, catalog, sim);
             foreach (var w in PartFailures.Check(_circuit, catalog, sim, pins)) _failures.TryAdd((w.Code, w.ComponentId, w.PinId), w);
-            return _snapshot = Capture(sim, converged) with { PinCurrents = pins, Warnings = [.. _watches.Where(w => w.Peak is not null).Select(w =>
+            var snapshot = Capture(sim, converged) with { PinCurrents = pins, Warnings = [.. _watches.Where(w => w.Peak is not null).Select(w =>
                 new CircuitWarning("SOBRETENSION_PIN", w.Pin.Component, $"El pin {w.Pin.Pin} de {w.Pin.Component} admite {w.Max:0.#} V y en marcha recibe {w.Peak:0.#} V: el diodo de protección del pin conduce y lo quema. Baja la tensión con un divisor (por ejemplo 10 kΩ y 20 kΩ) o un conversor de nivel", Severity.Error, w.Pin.Pin)),
                 .. _failures.Values,
                 .. _limited.Select(l => new CircuitWarning("SOBRECORRIENTE_SALIDA", l.Reference, $"La salida {l.Pin} de {l.Reference} llegó en marcha a su corriente de cortocircuito: el circuito le pide más de lo que da", Severity.Error, l.Pin)),
                 .. MicroWarnings()] };
+            return _snapshot = haltNow is { } h ? AtHalt(snapshot, h) : snapshot;
         }
     }
 
@@ -551,7 +571,8 @@ public sealed class LiveSimulation(ComponentCatalog catalog) : IDisposable
         {
             var sim = Ensure();
             if (_meter != (a, b)) { _meter = (a, b); Meter.Clear(); }
-            var window = ScopeTrace.Measure(Meter.Snapshot(0), Step);
+            // Con el micro parado por el depurador, la ventana acaba en el instante de la parada.
+            var window = ScopeTrace.Measure(Meter.Snapshot([0], _snapshot?.Halt?.SamplesAhead ?? 0)[0], Step);
             switch (mode)
             {
                 case MeterFunction.VoltsDc:
@@ -659,6 +680,7 @@ public sealed class LiveSimulation(ComponentCatalog catalog) : IDisposable
     {
         _world = new CosimWorldAdapter((ulong)Math.Round(Step * 1e9));
         _cosim = new CosimCoordinator(_world);
+        _stepVolts = new StepRing(sim.Nodes.Count);
         _cosim.UartOutput += (reference, uart, bytes) => UartOutput?.Invoke(reference, uart, bytes);
         // El ESP32 lee sus pines de arranque (G0, G2, G4, G5, G12, G15) con la alimentación ya puesta: un paso del MNA antes de abrirlo.
         sim.Simulator.Step(_world.StepNs * 1e-9);
@@ -683,6 +705,75 @@ public sealed class LiveSimulation(ComponentCatalog catalog) : IDisposable
             }
         }
     }
+
+    /// <summary>
+    /// Las tensiones de los nodos al final de cada paso de la última corrida (64 pasos como mucho, como la pista analógica): con un
+    /// micro parado por el depurador, la instantánea sale del instante de la parada, interpolada entre los dos pasos que lo rodean.
+    /// Se rellena sin asignar memoria en el hilo del mundo.
+    /// </summary>
+    private sealed class StepRing(int nodes)
+    {
+        public const int Steps = CosimLayout.AnalogMaxSamples;
+        public readonly double[] Times = new double[Steps];
+        public readonly double[] Volts = new double[Steps * nodes];
+        public int Nodes => nodes;
+        public int Next, Count;
+    }
+
+    private StepRing? _stepVolts;
+
+    private static void RecordStep(StepRing ring, Simulator sim)
+    {
+        int row = ring.Next;
+        ring.Times[row] = sim.Time;
+        for (int n = 1; n < ring.Nodes; n++) ring.Volts[row * ring.Nodes + n] = sim.Voltage(n);
+        ring.Next = (row + 1) % StepRing.Steps;
+        ring.Count = Math.Min(ring.Count + 1, StepRing.Steps);
+    }
+
+    /// <summary>La instantánea en el instante de la parada: tensiones interpoladas entre los pasos que lo rodean y el aviso para las vistas.</summary>
+    private SimulationSnapshot AtHalt(SimulationSnapshot snapshot, McuHalt halt)
+    {
+        double at = halt.WorldNs * 1e-9;
+        int ahead = (int)Math.Min(int.MaxValue, (_world!.NowNs - Math.Min(halt.WorldNs, _world.NowNs)) / _world.StepNs);
+        var info = new DebugHalt(halt.Reference, at, halt.MicroNs, ahead);
+        if (_stepVolts is not { Count: > 0 } ring) return snapshot with { Halt = info };
+        // Pasos en orden del más viejo al más nuevo; el primero con tiempo ≥ el de la parada y el anterior.
+        int oldest = (ring.Next - ring.Count + StepRing.Steps) % StepRing.Steps, after = -1, before = -1;
+        for (int i = 0; i < ring.Count; i++)
+        {
+            int row = (oldest + i) % StepRing.Steps;
+            if (ring.Times[row] >= at) { after = row; break; }
+            before = row;
+        }
+        var volts = new double[ring.Nodes];
+        if (after < 0) after = before;
+        double f = before < 0 || after == before || ring.Times[after] == ring.Times[before] ? 1 : (at - ring.Times[before]) / (ring.Times[after] - ring.Times[before]);
+        for (int n = 1; n < ring.Nodes; n++)
+        {
+            double va = ring.Volts[after * ring.Nodes + n];
+            volts[n] = before < 0 ? va : ring.Volts[before * ring.Nodes + n] + f * (va - ring.Volts[before * ring.Nodes + n]);
+        }
+        return snapshot with { Time = at, NodeVoltages = volts, Halt = info };
+    }
+
+    /// <summary>
+    /// Los puntos de parada por pin de un micro emulado (bits por GPIO, bajada y subida): paran el micro y el mundo en el instante
+    /// del flanco, de entrada o de salida. False si el micro no se emula o su módulo no tiene depurador.
+    /// </summary>
+    public bool SetPinBreaks(string reference, ulong fall, ulong rise)
+    {
+        lock (_gate) return _cosim?.SetPinBreaks(reference, fall, rise) ?? false;
+    }
+
+    /// <summary>Pausa el micro emulado (y el mundo) al principio de su próxima corrida, como un punto de parada.</summary>
+    public bool RequestBreak(string reference)
+    {
+        lock (_gate) return _cosim?.RequestBreak(reference) ?? false;
+    }
+
+    /// <summary>El micro parado por el depurador según la última instantánea; null si ninguno.</summary>
+    public DebugHalt? Halt => _snapshot?.Halt;
 
     /// <summary>El mundo del coordinador: cada paso lo da <see cref="LiveSimulation.Advance(double)"/> con sus vigilantes (<see cref="Stepper"/>).</summary>
     private sealed class CosimWorldAdapter(ulong stepNs) : ICosimWorld

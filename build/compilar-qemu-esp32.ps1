@@ -6,7 +6,9 @@
 #   build\compilar-qemu-esp32.ps1 -Depuracion  # como build_libqemu-esp32.sh del fork: --enable-debug --enable-debug-info
 # Salida: .entorno\qemu-esp32\bin-rel (o bin-dbg). QEMU es GPL-2.0: estos binarios van siempre en un proceso aparte,
 # nunca enlazados en Unicomp.exe (docs/legal.md).
-param([switch]$Depuracion)
+# -Modulo <nombre>: la carpeta del módulo dentro de .entorno\qemu-esp32 (por omisión «modulo»; una rama que prueba parches
+# nuevos usa otra para no pisar el de las demás mientras corren sus pruebas).
+param([switch]$Depuracion, [string]$Modulo = 'modulo')
 $ErrorActionPreference = 'Stop'
 
 $commit = '885a6e7061fb70fac78a074a719423810bc19a17'
@@ -35,5 +37,5 @@ $variante = if ($Depuracion) { 'dbg' } else { 'rel' }
 $sh = & "$msys\usr\bin\cygpath.exe" -u (Join-Path $PSScriptRoot 'compilar-qemu-esp32.sh')
 $u = { param($p) & "$msys\usr\bin\cygpath.exe" -u (Join-Path $repo $p) }
 $herr = & $u 'tools\qemu-anfitrion'; $par = & $u 'native\qemu-esp32\parches'; $mod = & $u 'native\unicomp-mcu-esp32'
-Msys "bash '$sh' $variante $commit '$herr' '$par' '$mod'"
-Get-ChildItem "$corto\qemu-esp32\bin-$variante", "$corto\qemu-esp32\modulo" -Include *.exe, *.dll -Recurse | Select-Object Name, Length | Format-Table -AutoSize
+Msys "bash '$sh' $variante $commit '$herr' '$par' '$mod' '$Modulo'"
+Get-ChildItem "$corto\qemu-esp32\bin-$variante", "$corto\qemu-esp32\$Modulo" -Include *.exe, *.dll -Recurse | Select-Object Name, Length | Format-Table -AutoSize

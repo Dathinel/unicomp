@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Región compartida entre Unicomp y unicomp-mcu-esp32, layout 1.0 (diseno-micros-fisica.md §2.4.6).
+// Región compartida entre Unicomp y unicomp-mcu-esp32, layout 1.1 (diseno-micros-fisica.md §2.4.6; 1.1 añade el depurador, F3).
 // La usan el módulo y tools\qemu-anfitrion\mundo-prueba.c; el lado C# tiene sus propias constantes.
 #pragma once
 #include <stdint.h>
@@ -7,7 +7,7 @@
 
 #define UC_MAGIC 0x534D4355u   // «UCMS»
 #define UC_LAYOUT_MAJOR 1
-#define UC_LAYOUT_MINOR 0
+#define UC_LAYOUT_MINOR 1
 #define UC_REGION_BYTES 0x54000u
 
 // Cabecera
@@ -50,6 +50,7 @@
 #define M_STATE 0x28
 #define M_ERROR_CODE 0x2C
 #define M_HEARTBEAT 0x30
+#define M_HALTED_NS 0x38   // 1.1: instante virtual en que paró el depurador (con state = 3)
 enum { ST_STARTING, ST_BARRIER, ST_RUNNING, ST_DEBUG, ST_CLOSING, ST_ERROR };
 enum { ERR_W2M_MALFORMED = 1, ERR_ANALOG_COVERAGE = 2, ERR_TARGET = 3 };
 
@@ -90,10 +91,12 @@ enum { ERR_W2M_MALFORMED = 1, ERR_ANALOG_COVERAGE = 2, ERR_TARGET = 3 };
 #define REC_MAX 4096
 enum {
     K_PAD = 0x0000,
-    K_PIN_LEVEL = 0x0101, K_UART_RX = 0x0102, K_EN_LEVEL = 0x0103, K_NET_RX = 0x0104,
+    K_PIN_LEVEL = 0x0101, K_UART_RX = 0x0102, K_EN_LEVEL = 0x0103, K_NET_RX = 0x0104, K_DEBUG = 0x0105,
     K_PIN_STATE = 0x0201, K_PWM = 0x0202, K_UART_TX = 0x0203, K_ADC_CONV = 0x0204, K_RESET = 0x0205,
     K_NOTICE = 0x0206, K_NET_TX = 0x0207,
 };
+// DEBUG (1.1): a = 1 parar en t; a = 2 puntos de parada por pin, carga u64 bajada y u64 subida (un bit por GPIO)
+enum { DBG_BREAK = 1, DBG_PIN_MASKS = 2 };
 #define UART_TX_MAX 4064
 #define UART_RX_MAX 4080
 
@@ -109,9 +112,9 @@ static inline void xchg64(volatile uint8_t *p, uint64_t v) { __atomic_exchange_n
 static inline uint32_t ld32_acq(const volatile uint8_t *p) { return __atomic_load_n((const volatile uint32_t *)p, __ATOMIC_ACQUIRE); }
 static inline void xchg32(volatile uint8_t *p, uint32_t v) { __atomic_exchange_n((volatile uint32_t *)p, v, __ATOMIC_SEQ_CST); }
 
-// Cabecera 1.0 tal como la escribe Unicomp
+// Cabecera 1.0 tal como la escribe Unicomp (la región no cambia en 1.1: el menor que habla el módulo va en el resultado de open)
 static inline void uc_write_header(volatile uint8_t *r) {
-    static const uint32_t w[] = { UC_MAGIC, UC_LAYOUT_MAJOR | (UC_LAYOUT_MINOR << 16), UC_REGION_BYTES, 0,
+    static const uint32_t w[] = { UC_MAGIC, UC_LAYOUT_MAJOR, UC_REGION_BYTES, 0,
         0x100, 0x140, 0x180, 0x1C0, 0x200, 0x300, 0x1000, 0x2000, 0x4000, 0x10000, 0x14000, 0x40000, 64, ANALOG_PINS };
     for (unsigned i = 0; i < sizeof w / sizeof w[0]; i++) wr32(r + 4 * i, w[i]);
 }

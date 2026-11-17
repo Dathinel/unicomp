@@ -1,0 +1,327 @@
+diff --git a/accel/tcg/tcg-accel-ops-rr.c b/accel/tcg/tcg-accel-ops-rr.c
+--- a/accel/tcg/tcg-accel-ops-rr.c
++++ b/accel/tcg/tcg-accel-ops-rr.c
+@@ -37,6 +37,7 @@
+ #include "tcg-accel-ops-rr.h"
+ #include "tcg-accel-ops-icount.h"
+ #include "sysemu/unicomp.h"
++#include "sysemu/runstate.h"
+ 
+ /* Kick all RR vCPUs */
+ void rr_kick_vcpu_thread(CPUState *unused)
+@@ -110,10 +111,11 @@
+ {
+     CPUState *cpu;
+ 
+-    while (all_cpu_threads_idle() && !unicomp_stop_reached()) {
++    /* Unicomp (0005): con la VM parada (depurador) se espera aunque la parada del mundo ya esté alcanzada. */
++    while (all_cpu_threads_idle() && (!runstate_is_running() || !unicomp_stop_reached())) {
+         rr_stop_kick_timer();
+         /* Unicomp: con sleep=off el salto del reloj lo da este hilo (ver icount_start_warp_timer). */
+-        if (icount_enabled() && unicomp_warp()) {
++        if (runstate_is_running() && icount_enabled() && unicomp_warp()) {
+             break;
+         }
+         qemu_cond_wait_bql(first_cpu->halt_cond);
+@@ -242,12 +244,16 @@
+              * Unicomp: parada del mundo, en este hilo y sin ninguna CPU ejecutando. La parada sigue puesta
+              * durante stop_wait, para que el salto de sleep=off no adelante el reloj; stop_apply fija la siguiente.
+              */
+-            if (unicomp_hooks && unicomp_stop_reached()) {
++            if (unicomp_hooks && runstate_is_running() && unicomp_stop_reached()) {
+                 int64_t now = qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL);
+                 bql_unlock();
+                 unicomp_hooks->stop_wait(now);
+                 bql_lock();
+                 unicomp_hooks->stop_apply(now);
++                /* 0005: un punto de parada por pin de entrada, al aplicar su flanco */
++                if (unicomp_take_break()) {
++                    unicomp_debug_stop_all(first_cpu);
++                }
+             }
+ 
+             cpu_budget = icount_percpu_budget(cpu_count);
+@@ -295,7 +301,16 @@
+                 bql_lock();
+ 
+                 if (r == EXCP_DEBUG) {
+-                    cpu_handle_guest_debug(cpu);
++                    if (unicomp_hooks) {
++                        unicomp_take_break();
++                        unicomp_debug_stop_all(cpu);
++                    } else {
++                        cpu_handle_guest_debug(cpu);
++                    }
++                    break;
++                } else if (unicomp_hooks && unicomp_take_break()) {
++                    /* 0005: un punto de parada por pin de salida, justo tras la instrucción que lo cambió */
++                    unicomp_debug_stop_all(cpu);
+                     break;
+                 } else if (r == EXCP_ATOMIC) {
+                     bql_unlock();
+diff --git a/hw/gpio/esp32_gpio.c b/hw/gpio/esp32_gpio.c
+--- a/hw/gpio/esp32_gpio.c
++++ b/hw/gpio/esp32_gpio.c
+@@ -35,6 +35,12 @@
+         case 0x20: //GPIO_ENABLE_REG
+             r = s->gpio_enable;
+             break;
++        case 0x10: /* Unicomp (0005): GPIO_OUT1_REG */
++            r = s->gpio_out1;
++            break;
++        case 0x2C: /* Unicomp (0005): GPIO_ENABLE1_REG */
++            r = s->gpio_enable1;
++            break;
+         case 0x38: //A_GPIO_STRAP:
+             r = s->strap_mode;
+             break;
+@@ -144,7 +150,15 @@
+     uint32_t oldenable;
+     oldvalue = s->gpio_out;
+     oldenable = s->gpio_enable;
++    uint32_t old1 = s->gpio_out1, olden1 = s->gpio_enable1;
+     switch (addr) {
++        /* Unicomp (0005): G32-G39 (OUT1 y ENABLE1, bits 0-7) */
++        case 0x10: s->gpio_out1 = value & 0xFF; break;
++        case 0x14: s->gpio_out1 |= value & 0xFF; break;
++        case 0x18: s->gpio_out1 &= ~value; break;
++        case 0x2C: s->gpio_enable1 = value & 0xFF; break;
++        case 0x30: s->gpio_enable1 |= value & 0xFF; break;
++        case 0x34: s->gpio_enable1 &= ~value; break;
+         case 0x04: //GPIO_OUT_REG
+             s->gpio_out = value;
+             break;
+@@ -244,6 +258,17 @@
+             }
+         }
+     }
++    if (s->gpio_out1 != old1 || s->gpio_enable1 != olden1) {
++        uint32_t diff1 = (s->gpio_out1 ^ old1) | (s->gpio_enable1 ^ olden1);
++        for (int i = 0; i < 8; i++) {
++            if ((1 << i) & diff1) {
++                if ((1 << i) & s->gpio_enable1) {   /* el pad lee su propia salida, como G0-G31 */
++                    s->gpio_in1 = (s->gpio_in1 & ~(1u << i)) | (((s->gpio_out1 >> i) & 1u) << i);
++                }
++                unicomp_notify_pad(32 + i);
++            }
++        }
++    }
+     if (s->gpio_enable != oldenable) {
+         uint32_t diff =(s->gpio_enable ^ oldenable);
+         for (int i = 0; i < 32; i++) {
+diff --git a/hw/xtensa/esp32_picsimlab.c b/hw/xtensa/esp32_picsimlab.c
+--- a/hw/xtensa/esp32_picsimlab.c
++++ b/hw/xtensa/esp32_picsimlab.c
+@@ -291,7 +291,7 @@
+ {
+    if (!global_s || gpio < 0 || gpio >= 40) return 0;
+    Esp32GpioState *g = &global_s->gpio;
+-   uint32_t en = gpio < 32 && (g->gpio_enable >> gpio) & 1;
++   uint32_t en = gpio < 32 ? (g->gpio_enable >> gpio) & 1 : (g->gpio_enable1 >> (gpio - 32)) & 1;   /* G32-G39: 0005 */
+    uint32_t out = gpio < 32 ? (g->gpio_out >> gpio) & 1 : (g->gpio_out1 >> (gpio - 32)) & 1;
+    uint32_t in = gpio < 32 ? (g->gpio_in >> gpio) & 1 : (g->gpio_in1 >> (gpio - 32)) & 1;
+    regs[0] = en | (out << 1) | (in << 2);
+@@ -532,6 +532,92 @@
+     g_free(name_apb);
+ }
+ 
++/*
++ * Unicomp (parche 0005): RTC_IO como banco de registros (en el fork era «unimp»: se leía 0 y se perdía lo escrito). En el
++ * ESP32 los pull-ups y pull-downs de los pads RTC (G0, G2, G4, G12-G15, G25-G27, G32, G33) solo los da RTC_IO, y el modo
++ * analógico (MUX_SEL a RTC con la entrada apagada) también; el módulo los lee con qemu_unicomp_rtcio_state.
++ */
++typedef struct { int8_t gpio; uint8_t reg, ie, fun, mux, rue, rde, drv; } UnicompRtcPad;   /* rue = 0: sin pulls */
++static const UnicompRtcPad unicomp_rtc_pads[18] = {
++    { 36, 0x7C, 19, 22, 27, 0, 0, 0 }, { 37, 0x7C, 14, 17, 26, 0, 0, 0 }, { 38, 0x7C, 9, 12, 25, 0, 0, 0 },
++    { 39, 0x7C, 4, 7, 24, 0, 0, 0 }, { 34, 0x80, 23, 26, 29, 0, 0, 0 }, { 35, 0x80, 18, 21, 28, 0, 0, 0 },
++    { 25, 0x84, 11, 15, 17, 27, 28, 30 }, { 26, 0x88, 11, 15, 17, 27, 28, 30 },
++    { 33, 0x8C, 11, 15, 18, 27, 28, 30 }, { 32, 0x8C, 5, 9, 17, 22, 23, 25 },
++    { 4, 0x94, 13, 17, 19, 27, 28, 29 }, { 0, 0x98, 13, 17, 19, 27, 28, 29 }, { 2, 0x9C, 13, 17, 19, 27, 28, 29 },
++    { 15, 0xA0, 13, 17, 19, 27, 28, 29 }, { 13, 0xA4, 13, 17, 19, 27, 28, 29 }, { 12, 0xA8, 13, 17, 19, 27, 28, 29 },
++    { 14, 0xAC, 13, 17, 19, 27, 28, 29 }, { 27, 0xB0, 13, 17, 19, 27, 28, 29 },
++};
++static uint32_t unicomp_rtcio[0x100];
++
++static uint64_t unicomp_rtcio_read(void *opaque, hwaddr addr, unsigned size)
++{
++    if (addr >= sizeof unicomp_rtcio) return 0;
++    if (addr == 0x24 && global_s) {   /* RTC_GPIO_IN: el nivel de cada pad, bits 14-31 */
++        uint32_t r = 0;
++        for (int i = 0; i < 18; i++) {
++            int g = unicomp_rtc_pads[i].gpio;
++            uint32_t in = g < 32 ? (global_s->gpio.gpio_in >> g) & 1 : (global_s->gpio.gpio_in1 >> (g - 32)) & 1;
++            r |= in << (14 + i);
++        }
++        return r;
++    }
++    return unicomp_rtcio[addr / 4];
++}
++
++static void unicomp_rtcio_write(void *opaque, hwaddr addr, uint64_t value, unsigned size)
++{
++    if (addr >= sizeof unicomp_rtcio) return;
++    uint32_t v = (uint32_t)value;
++    switch (addr) {
++    case 0x04: unicomp_rtcio[0] |= v; break;           /* RTC_GPIO_OUT_W1TS */
++    case 0x08: unicomp_rtcio[0] &= ~v; break;          /* RTC_GPIO_OUT_W1TC */
++    case 0x10: unicomp_rtcio[0x0C / 4] |= v; break;    /* RTC_GPIO_ENABLE_W1TS */
++    case 0x14: unicomp_rtcio[0x0C / 4] &= ~v; break;   /* RTC_GPIO_ENABLE_W1TC */
++    default: unicomp_rtcio[addr / 4] = v; break;
++    }
++    for (int i = 0; i < 18; i++) unicomp_notify_pad(unicomp_rtc_pads[i].gpio);
++}
++
++static const MemoryRegionOps unicomp_rtcio_ops = {
++    .read = unicomp_rtcio_read,
++    .write = unicomp_rtcio_write,
++    .endianness = DEVICE_LITTLE_ENDIAN,
++    .valid.min_access_size = 4,
++    .valid.max_access_size = 4,
++};
++
++/* out[0]: bit 0 pad en función RTC (MUX_SEL), 1 entrada (FUN_IE), 2 tiene pulls, 3 RUE, 4 RDE, 5-6 DRV, 8-9 FUN_SEL;
++ * out[1]: salida RTC habilitada; out[2]: nivel de la salida RTC; out[3]: número de RTC GPIO. 0 si no es un pad RTC. */
++int qemu_unicomp_rtcio_state(int gpio, uint32_t out[4])
++{
++    for (int i = 0; i < 18; i++) {
++        const UnicompRtcPad *p = &unicomp_rtc_pads[i];
++        if (p->gpio != gpio) continue;
++        uint32_t r = unicomp_rtcio[p->reg / 4];
++        out[0] = ((r >> p->mux) & 1) | ((r >> p->ie) & 1) << 1 | (uint32_t)(p->rue != 0) << 2 |
++                 (p->rue ? ((r >> p->rue) & 1) << 3 | ((r >> p->rde) & 1) << 4 | ((r >> p->drv) & 3) << 5 : 2u << 5) |
++                 ((r >> p->fun) & 3) << 8;
++        out[1] = (unicomp_rtcio[0x0C / 4] >> (14 + i)) & 1;
++        out[2] = (unicomp_rtcio[0] >> (14 + i)) & 1;
++        out[3] = (uint32_t)i;
++        return 1;
++    }
++    return 0;
++}
++
++static void unicomp_add_rtcio(MemoryRegion *dest, Object *owner)
++{
++    /* valores de reinicio: DRV = 2 en los pads con intensidad (TRM, registros de RTC_IO) */
++    for (int i = 0; i < 18; i++) {
++        if (unicomp_rtc_pads[i].rue) unicomp_rtcio[unicomp_rtc_pads[i].reg / 4] |= 2u << unicomp_rtc_pads[i].drv;
++    }
++    MemoryRegion *mr = g_new(MemoryRegion, 1), *apb = g_new(MemoryRegion, 1);
++    memory_region_init_io(mr, owner, &unicomp_rtcio_ops, NULL, "esp32.rtcio", 0x400);
++    memory_region_add_subregion_overlap(dest, DR_REG_RTCIO_BASE, mr, 0);
++    memory_region_init_alias(apb, owner, "esp32.rtcio-apb", mr, 0, 0x400);
++    memory_region_add_subregion_overlap(dest, DR_REG_RTCIO_BASE - DR_REG_DPORT_APB_BASE + APB_REG_BASE, apb, 0);
++}
++
+ static void esp32_soc_realize(DeviceState *dev, Error **errp)
+ {
+     Esp32SocState *s = ESP32_SOC(dev);
+@@ -801,7 +887,7 @@
+     esp32_soc_add_periph_device(sys_mem, &s->rgb, DR_REG_FRAMEBUF_BASE);
+     memory_region_add_subregion_overlap(sys_mem, esp32_memmap[ESP32_MEMREGION_FRAMEBUF].base, &s->rgb.vram, 0);
+ 
+-    esp32_soc_add_unimp_device(sys_mem, "esp32.rtcio", DR_REG_RTCIO_BASE, 0x400,0);
++    unicomp_add_rtcio(sys_mem, OBJECT(dev));   /* Unicomp (0005): antes «unimp» */
+     esp32_soc_add_unimp_device(sys_mem, "esp32.hinf", DR_REG_HINF_BASE, 0x1000,0);
+     esp32_soc_add_unimp_device(sys_mem, "esp32.slc", DR_REG_SLC_BASE, 0x1000,0);
+     esp32_soc_add_unimp_device(sys_mem, "esp32.slchost", DR_REG_SLCHOST_BASE, 0x1000,0);
+diff --git a/include/hw/gpio/esp32_gpio.h b/include/hw/gpio/esp32_gpio.h
+--- a/include/hw/gpio/esp32_gpio.h
++++ b/include/hw/gpio/esp32_gpio.h
+@@ -31,6 +31,7 @@
+     uint32_t gpio_acpu_int;
+     uint32_t gpio_acpu_int1;
+     uint32_t gpio_enable;
++    uint32_t gpio_enable1;   /* Unicomp (0005): GPIO_ENABLE1, G32-G39 */
+     uint32_t gpio_pin[40];
+     uint32_t gpio_in_sel[256];
+     uint32_t gpio_out_sel[40];
+diff --git a/include/sysemu/unicomp.h b/include/sysemu/unicomp.h
+--- a/include/sysemu/unicomp.h
++++ b/include/sysemu/unicomp.h
+@@ -18,6 +18,7 @@
+     void (*pad_changed)(int gpio, int64_t now_ns);   /* 0002 */
+     void (*ledc_changed)(int channel, int64_t now_ns);                       /* 0002; -1 = un temporizador */
+     void (*reset)(int reason, int64_t now_ns);       /* 0002; 1 encendido, 3 software, 4 perro guardián */
++    void (*run_state)(int running, int64_t now_ns);  /* 0005: la VM para (depurador) o sigue; bucle principal, CON el BQL */
+ } UnicompHooks;
+ 
+ /* API para el módulo (la DLL la exporta) */
+@@ -32,6 +33,9 @@
+ int      qemu_unicomp_ledc_state(int channel, uint32_t out[4]);
+ void     qemu_unicomp_set_strap(uint32_t strap);
+ int      qemu_unicomp_uart_can_receive(int uart);
++/* 0005 (depurador) */
++void     qemu_unicomp_debug_break(void);         /* parar para gdb tras la instrucción en curso; hilo de la vCPU, CON el BQL */
++int      qemu_unicomp_rtcio_state(int gpio, uint32_t out[4]);   /* pad RTC: registro del pad, bits de RUE/RDE/MUX/IE */
+ 
+ /* Interno de QEMU */
+ extern int64_t unicomp_stop_ns;                  /* INT64_MAX = sin parada */
+@@ -43,5 +47,7 @@
+ void unicomp_notify_ledc(int channel);
+ void unicomp_notify_reset(int reason);
+ int  unicomp_adc_convert(int unit, int channel, int atten, int fallback);
++bool unicomp_take_break(void);                   /* 0005 */
++void unicomp_debug_stop_all(CPUState *cpu);      /* 0005: para todas las CPU a la vez y avisa a gdb */
+ 
+ #endif
+diff --git a/system/unicomp.c b/system/unicomp.c
+--- a/system/unicomp.c
++++ b/system/unicomp.c
+@@ -9,14 +9,58 @@
+ #include "hw/core/cpu.h"
+ #include "sysemu/cpu-timers.h"
+ #include "sysemu/unicomp.h"
++#include "sysemu/runstate.h"
++#include "sysemu/cpus.h"
+ 
+ int64_t unicomp_stop_ns = INT64_MAX;
+ const UnicompHooks *unicomp_hooks;
+ static int64_t idle_ns;
+ 
++/* 0005: la tabla crece por el final; un módulo viejo (size menor) no tiene run_state. */
++#define HAS_HOOK(h, f) ((h) && (h)->size >= offsetof(UnicompHooks, f) + sizeof((h)->f) && (h)->f)
++
++static void unicomp_vm_state(void *opaque, bool running, RunState state)
++{
++    if (HAS_HOOK(unicomp_hooks, run_state)) {
++        unicomp_hooks->run_state(running, qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL));
++    }
++}
++
+ void qemu_unicomp_register(const UnicompHooks *hooks)
+ {
+     unicomp_hooks = hooks;
++    qemu_add_vm_change_state_handler(unicomp_vm_state, NULL);
++}
++
++static bool break_pending;
++
++void qemu_unicomp_debug_break(void)
++{
++    break_pending = true;
++    if (current_cpu) {
++        cpu_exit(current_cpu);
++    }
++}
++
++bool unicomp_take_break(void)
++{
++    bool b = break_pending;
++    break_pending = false;
++    return b;
++}
++
++/*
++ * 0005: un punto de parada (de gdb o de un pin) para las dos CPU en la misma frontera de instrucción, sin esperar a que
++ * el bucle principal pare la VM (mientras tanto el hilo de turnos seguiría ejecutando la otra CPU, y lo que ejecutara
++ * dependería del reloj de pared).
++ */
++void unicomp_debug_stop_all(CPUState *cpu)
++{
++    CPUState *c;
++    CPU_FOREACH(c) {
++        qatomic_set(&c->stop, true);
++    }
++    cpu_handle_guest_debug(cpu);
+ }
+ 
+ void qemu_unicomp_set_stop(int64_t ns)
