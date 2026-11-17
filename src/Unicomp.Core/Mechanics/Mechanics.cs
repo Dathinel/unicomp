@@ -74,6 +74,22 @@ public sealed record MechPart(string Id, string Name, PartKind Kind, Pose Pose =
     /// física la acopla con su modelo (diseno-micros-fisica.md §5.3, ronda F5). Campo opcional de montaje.json v4 (null no se escribe).
     /// </summary>
     public string? Device { get; init; }
+    /// <summary>
+    /// La pieza es una banda transportadora (diseno-micros-fisica.md §5.3): al simular con física su superficie se mueve en la dirección
+    /// dada (marco de la pieza) y arrastra por fricción lo que lleva encima. Campo opcional de montaje.json v5 (null no se escribe).
+    /// </summary>
+    public BeltDrive? Belt { get; init; }
+}
+
+/// <summary>
+/// Cómo se mueve una banda: a <see cref="Speed"/> mm/s fijos o, con <see cref="Roller"/> (una pieza en bisagra, la que mueve el motor),
+/// a ω·r de ese rodillo de <see cref="RollerRadius"/> mm.
+/// </summary>
+public sealed record BeltDrive(Vector3 Direction)
+{
+    public double Speed { get; init; }
+    public string? Roller { get; init; }
+    public double RollerRadius { get; init; }
 }
 
 /// <summary>

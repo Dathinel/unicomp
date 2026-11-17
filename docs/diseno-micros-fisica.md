@@ -1819,7 +1819,7 @@ Los dispositivos de la ficha F4, como modelos propios en C# (`Unicomp.Core.Devic
 - Por verificar con la hoja: la polaridad de D0 del H206, el alcance y el umbral de negro del FC-51, la curva del TCRT5000 por debajo de 2,5 mm, el cono del FC-51 y del TCRT5000, y la inercia del rotor del 28BYJ-48 reflejada a la salida (estimada).
 - El recorrido del SG90 es ahora el de F4 (500–2400 µs, el de las bibliotecas Servo y ESP32Servo) y no el de 500–2500 de F5; el ángulo pedido llega al eje en el paso siguiente (1 ms de retraso).
 - `uj_raycast` no puede ignorar un cuerpo: el sensor avanza de medio en medio milímetro para salir del suyo (`shortcut` en `RangeSensor`).
-- La banda transportadora sigue sin acoplarse sola desde la App.
+- La banda transportadora sigue sin acoplarse sola desde la App. **Hecho el 17-nov (biblioteca y acoplamiento):** campo opcional `belt` de la pieza mecánica (`MechPart.Belt`: dirección en el marco de la pieza y `speed` en mm/s, o `roller` y `rollerRadius` para ω·r del rodillo; `montaje.json` v5 sin subir la versión); `PhysicsCoupling` la convierte en `ConveyorBelt` (`PhysicsCouplingTests.The_belt_is_coupled_from_the_assembly_and_carries_what_is_on_it`). Falta editar `belt` y `device` desde el inspector.
 
 **Revisión (17-nov, misma rama):**
 

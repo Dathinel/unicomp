@@ -131,9 +131,9 @@ Un rayo al centro y un anillo de rayos en el borde del cono de cada uno buscan l
 
 La aceleración (con la gravedad: en reposo, 1 g hacia arriba) y la velocidad angular de su pieza llegan a sus registros, en los rangos que pida el programa.
 
-### En camino
+### La banda transportadora
 
-La banda transportadora ya la sabe hacer el motor (la superficie de una pieza fija se mueve a su velocidad y arrastra por fricción lo que lleva encima), pero todavía no se acopla sola desde la app.
+Una pieza con el campo `belt` es una banda: su superficie se mueve y arrastra por fricción lo que lleva encima (monedas, vasos), y patina si la fricción no alcanza. `belt` lleva la dirección en el marco de la pieza (`"direction": {"x": 1, "y": 0, "z": 0}`) y, o una velocidad fija en mm/s (`"speed": 200`), o el rodillo que la mueve (`"roller": "P7"`, una pieza en bisagra, con `"rollerRadius": 10` en mm): entonces va a ω·r de ese rodillo, que puede girar un motor DC o un paso a paso con su `device`. La banda tiene que ser un cuerpo propio (una pieza fija sin otras piezas pegadas).
 
 ### El ejemplo del servo y el botón
 
@@ -144,7 +144,7 @@ La banda transportadora ya la sabe hacer el motor (la superficie de una pieza fi
 
 ## Límites de esta versión
 
-- La banda transportadora no se acopla sola desde la app (arriba, «En camino»).
+- El campo `belt` de una banda y el `device` de una pieza todavía se escriben en el montaje: el inspector de Mecánica no los edita.
 - La estación (`guias\estacion-mecanica.unicomp`) trae el 49E del KY-024 como pieza con `device` y la malla del SS49E. Su anemómetro sale de la física cuando el circuito del montaje tiene el KY-024 como KY1.
 - Una pieza que se mueve choca como su envolvente convexa: una pieza cóncava (una canaleta, un aro) no es exacta. Falta la descomposición convexa.
 - Las relaciones **Tornillo** y **Leva** no pasan.

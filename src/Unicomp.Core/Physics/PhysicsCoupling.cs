@@ -17,7 +17,7 @@ namespace Unicomp.Core.Physics;
 /// en su origen y el émbolo hacia +Y; el 49E en su origen, sensible a lo largo de su +Y; el motor DC y el paso a paso, la caja de la
 /// bisagra de su eje (el paso a paso puede ser el motor o su driver); el H206, el disco que gira en su bisagra; los sensores de distancia
 /// miran por su +Y desde su origen; el MPU6050 mide en los ejes de su pieza. El servo con su + y su − cableados toma la tensión real de
-/// ellos (par, velocidad y reinicio); si no, la nominal.
+/// ellos (par, velocidad y reinicio); si no, la nominal. Una pieza con <see cref="MechPart.Belt"/> es una banda transportadora.
 /// </summary>
 public static partial class PhysicsCoupling
 {
@@ -35,7 +35,7 @@ public static partial class PhysicsCoupling
 
     private static readonly string[] StepDrivers = ["A4988", "TMC2208", "ULN2003"], CoilEnds = ["_1A", "_1B", "_2A", "_2B"], UlnOutputs = ["A", "B", "C", "D"];
 
-    /// <summary>Los dispositivos que salen del montaje, ya añadidos a la escena (en el orden de las piezas, luego los estudios).</summary>
+    /// <summary>Los dispositivos que salen del montaje, ya añadidos a la escena (en el orden de las piezas, las bandas y luego los estudios).</summary>
     public static List<IPhysicsDevice> Attach(PhysicsScene scene, MechanicsModel model, Circuit.Circuit circuit, ComponentCatalog catalog, CommercialLibrary? commercials)
     {
         ArgumentNullException.ThrowIfNull(scene);
@@ -109,6 +109,17 @@ public static partial class PhysicsCoupling
             }
             scene.Add(device);
             devices.Add(device);
+        }
+        foreach (var part in model.Parts)
+        {
+            if (part.Belt is not { } belt) continue;
+            var conveyor = new ConveyorBelt(part.Id, new Point3d(belt.Direction.X, belt.Direction.Y, belt.Direction.Z), $"banda {part.Name}")
+            {
+                Speed = belt.Speed / 1000,
+                Roller = belt.Roller is { } roller ? (roller, belt.RollerRadius / 1000) : null,
+            };
+            scene.Add(conveyor);
+            devices.Add(conveyor);
         }
         foreach (var motor in model.MotionStudies.SelectMany(s => s.Motors).Where(m => m.Kind == MotorKind.Rotary && m.Sensor is not null))
         {

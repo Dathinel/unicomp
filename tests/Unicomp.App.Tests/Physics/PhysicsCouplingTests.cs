@@ -25,8 +25,8 @@ public sealed class JoltFactAttribute : FactAttribute
 
 /// <summary>
 /// Lo que acopla la App al simular con «Física al simular» (MechanicsView arma la escena y llama a <see cref="PhysicsCoupling.Attach"/>):
-/// el paso a paso, el encoder H206, los sensores de distancia y el MPU6050 con su salida eléctrica, el 49E de la estación y la tensión
-/// real del servo.
+/// el paso a paso, el encoder H206, los sensores de distancia y el MPU6050 con su salida eléctrica, el 49E de la estación, la tensión real
+/// del servo y la banda transportadora.
 /// </summary>
 public sealed class PhysicsCouplingTests(ITestOutputHelper output)
 {
@@ -274,6 +274,39 @@ public sealed class PhysicsCouplingTests(ITestOutputHelper output)
         Write(imu, 0x6B, 0x00);
         var ay = Read(imu, 0x3D, 2);
         Assert.Equal(1, (short)(ay[0] << 8 | ay[1]) / 16384.0, 0.01);
+    }
+
+    /// <summary>
+    /// Una banda de goma de 400 × 4 × 60 mm (<see cref="MechPart.Belt"/> hacia su +X) con un bloque de PLA encima: la App la acopla sola y el
+    /// bloque llega a la velocidad de la banda. Con un rodillo en bisagra (r = 10 mm a 2 vueltas/s), la banda va a ω·r (antes no se acoplaba
+    /// sola: hacía falta añadir el <see cref="ConveyorBelt"/> a mano).
+    /// </summary>
+    [JoltFact]
+    public void The_belt_is_coupled_from_the_assembly_and_carries_what_is_on_it()
+    {
+        var (m, meshes) = Arm();
+        m.Parts.Add(Part("BANDA", 0, 50, 150, "goma-nbr") with { Belt = new BeltDrive(new GVec(1, 0, 0)) { Speed = 200 } });
+        m.Parts.Add(Part("BLOQUE", -100, 57, 150, "pla-fdm"));
+        m.Mates.Add(new Mate("FB", MateKind.Fixed, MateRef.AxisY("BANDA")));
+        meshes["BANDA"] = Box(400, 4, 60);
+        meshes["BLOQUE"] = Box(20, 10, 20);
+        using var scene = Scene(m, meshes);
+        var belt = Assert.IsType<ConveyorBelt>(Assert.Single(PhysicsCoupling.Attach(scene, m, Powered(), Catalog, null)));
+        Assert.Equal(0.2, belt.Speed, 9);
+        int block = scene.BodyOf("BLOQUE")!.Index;
+        for (int i = 0; i < 400; i++) scene.Advance(1e-3);
+        Assert.Equal(0.2, scene.World.Velocity(block).Linear.X, 0.01);
+
+        // Con rodillo: la paleta del brazo es el rodillo (bisagra en el eje de la caja) a 2 vueltas/s y 10 mm de radio.
+        var (m2, meshes2) = Arm();
+        m2.Parts.Add(Part("BANDA", 0, 50, 150, "goma-nbr") with { Belt = new BeltDrive(new GVec(1, 0, 0)) { Roller = "PALETA", RollerRadius = 10 } });
+        m2.Mates.Add(new Mate("FB", MateKind.Fixed, MateRef.AxisY("BANDA")));
+        meshes2["BANDA"] = Box(400, 4, 60);
+        using var scene2 = Scene(m2, meshes2);
+        var driven = Assert.IsType<ConveyorBelt>(Assert.Single(PhysicsCoupling.Attach(scene2, m2, Powered(), Catalog, null)));
+        scene2.Add(new RotorDrive("PALETA", _ => 4 * Math.PI));
+        for (int i = 0; i < 300; i++) scene2.Advance(1e-3);
+        Assert.Equal(4 * Math.PI * 0.010, Math.Abs(driven.Speed), 0.002);
     }
 
     /// <summary>
