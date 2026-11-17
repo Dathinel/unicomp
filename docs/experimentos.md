@@ -713,3 +713,32 @@ Equipo con la sesión de Rodaje trabajando a la vez (`DOTNET_PROCESSOR_COUNT=2`,
 | PCA9685 con Adafruit PWM Servo Driver 3.0.3 de verdad | 0,00 / 29,84 / 59,89 / 89,94 / 119,99 / 150,04°; 11 s |
 | VL53L0X de Pololu 1.3.1 (`El_VL53L0X_se_lee_con_la_biblioteca_de_Pololu`) | 500 y 1234 mm; 40 s |
 | Cierre del módulo con un firmware ocioso (`mundo-prueba`, 2 s simulados) | 12 de 12 en 6–11 ms (8 de ellas en 8 ms); ninguna se quedó colgada |
+
+## Compilar la estación incremental (§8.3, 17-nov, `main`): un cambio de una línea, de 28 s por el daemon a 7,3–7,4 s por la compilación rápida
+
+**Equipo en reposo** (la CPU al 1–8 % antes de cada medida; la sesión de Rodaje no compilaba). `arduino-cli` 1.6.0 del Arduino IDE, núcleo `esp32:esp32` 3.3.12, `esp32:esp32:nodemcu-32s`, la estación de `.entorno\estacion\estacion_meteo` copiada a una carpeta temporal. «Cambio de una línea»: un comentario al final o una línea nueva dentro de `setup()` (todo lo de debajo baja una línea). Reparto de arduino-cli por las marcas de tiempo de su salida con `-v`; el de la compilación rápida lo escribe ella en el log (`CompilacionRapidaTests`).
+
+| Fase | `arduino-cli compile` (línea de órdenes) | Por el daemon | Compilación rápida |
+|---|---|---|---|
+| Arranque, índices y plataforma | 3,7 s | — (instancia viva) | — |
+| Ganchos previos (particiones, bootloader con esptool) | 2,6 s | 2,6 s | — (no cambian) |
+| Detección de bibliotecas (5 pasadas de `g++ -E`, ~2,5 s cada una) | 9,0–9,8 s | 9,0–9,8 s | — (directivas iguales) |
+| Prototipos (`g++ -E` + ctags) | 3,5–4,2 s | 3,5–4,2 s | 0,08–0,09 s (ctags sobre el .ino, dos veces) |
+| Compilar el sketch | 3,8–4,3 s | 3,8–4,3 s | 0,58–1,27 s con la cabecera precompilada; 3,9 s sin ella |
+| Núcleo precompilado (comprobarlo) | 2,1–2,7 s | 2,1–2,7 s | — |
+| Enlace | 4,7–4,8 s | 4,7–4,8 s | 4,32–4,70 s (la misma orden) |
+| Imagen, particiones, merged.bin y tamaño | 2,3 s | 2,3 s | 1,64–1,79 s (sin `gen_esp32part`) |
+| **Total** | **32–34 s** | **28,1–28,7 s** (6 corridas) | **7,3–7,4 s** (3 corridas); 10,1–10,3 s sin la cabecera precompilada |
+
+| Otras medidas | Medido |
+|---|---|
+| `skip_libraries_discovery` (`--skip-libraries-discovery`, campo 28) con los `#include` iguales | **no vale para compilar:** quita la detección (el enlace empieza a los 19,3 s en vez de a los 24,7 s), pero el enlace falla con referencias sin definir: no compila ni enlaza las bibliotecas, solo lee las carpetas de `libraries.cache` (es para el servidor de lenguaje) |
+| `g++ -ftime-report` del .ino.cpp de la estación | 3,85 s de CPU, 3,57 s (93 %) en leer cabeceras (Arduino.h, WiFi, FreeRTOS, ESP-IDF) |
+| Cabecera precompilada solo de `Arduino.h` / de todo el principio del sketch (directivas hasta la primera línea de código) | compilar el sketch 2,4 s / 0,5–0,6 s; precompilarla 3,4 s / 5,1–5,3 s (89,7 MB) |
+| Fallos de la cabecera precompilada («PCH allocation failure»: el GCC de MinGW no puede mapearla en su dirección) | 3 de 12 a mano; desde la App, a veces todas las de una misma cabecera; cada fallo tarda 2,1 s (4 esperas de 0,5 s). Por eso: dos con ella y una sin ella a la vez, y se rehace la cabecera si gana la de sin ella |
+| El ELF con y sin la cabecera precompilada, sin la información de depuración (`objcopy --strip-debug`) | idéntico byte a byte; las secciones del .o también (`objdump -s -r`) |
+| La imagen de la compilación rápida sin la cabecera precompilada frente a la de arduino-cli | merged.bin idéntica byte a byte, mismo .ino.cpp, mismo tamaño (962 360 B de programa, 49 888 B de datos) |
+| Enlace sin `--Map` ni `--cref` | 4,2 s frente a 4,6 s (no se cambió: `--cref` va en el `@ld_flags` del núcleo y sin `--Map` sale por la salida estándar, 6,4 s) |
+| `ld --stats` | 4,07 s dentro de `ld`: leer los ~100 archivos de ESP-IDF con información de depuración y escribir el ELF de 12 MB |
+
+**Con el equipo cargado no se midió de nuevo.** Las cifras de F3 con cuatro rondas a la vez eran 46–48 s para el mismo cambio, con el arranque 12,7 s, la detección 11 s, los prototipos 13 s y el enlace 13 s: la carga multiplicaba cada fase por 2,5–3. Si la proporción se mantiene, la compilación rápida (casi todo enlace) quedaría en ~20 s con el equipo así de cargado; la meta de < 10 s se cumple en reposo.
