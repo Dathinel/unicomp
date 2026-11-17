@@ -93,9 +93,11 @@ Cada dispositivo espera su pieza en una convención concreta:
 - **Los sensores de distancia** (HC-SR04, VL53L0X, FC-51, TCRT5000): miran por su +Y desde su origen.
 - **El MPU6050:** mide en los ejes de su pieza.
 
+Para que un sensor tenga cuerpo en Mecánica, la biblioteca trae su **carcasa impresa** ya en esa convención: `Carcasa_HC-SR04`, `Carcasa_VL53L0X`, `Carcasa_FC-51`, `Carcasa_TCRT5000`, `Carcasa_H206` y `Carcasa_GY-521` (en `biblioteca\mecanica\sensores`, PLA), con el origen en el ojo del sensor y su +Y hacia donde mide. Se importan con Archivo › Importar › **STL, 3MF, OBJ o GLB…** (el `.glb` de la biblioteca) y se les pone el `device` del módulo. El 49E suelto es `SS49E` y la sonda de temperatura, `DS18B20` o `DS18B20_sonda`.
+
 ### El servo (SG90, MG996R)
 
-La pieza mecánica es la caja del servo y el brazo es la otra pieza de su bisagra: una concéntrica y una coincidente, o una unión de rodamiento. El modelo del servo lee el ancho del pulso PWM que le llega del micro o del PCA9685 (el SG90: de 0,5 ms a 2,4 ms para 0° a 180°; el MG996R: hasta 2,5 ms), el mismo que mueve el brazo sin física, y la física gira la bisagra a su velocidad sin carga — el SG90: 0,1 s por cada 60° a 4,8 V — con el par limitado al de bloqueo (el SG90: 1,8 kgf·cm; el MG996R: 9,4). El par y su reacción los sufren la caja y el brazo. Si el brazo empuja contra un tope más de 1 s, sale el aviso de servo bloqueado con la corriente que consume. El ángulo positivo es antihorario visto desde arriba, a lo largo del +Y de la caja. Sin bisagra hacia el brazo, el aviso dice que falta la relación.
+La pieza mecánica es la caja del servo y el brazo es la otra pieza de su bisagra: una concéntrica y una coincidente, o una unión de rodamiento. El modelo del servo lee el ancho del pulso PWM que le llega del micro o del PCA9685 (el SG90: de 0,5 ms a 2,4 ms para 0° a 180°; el MG996R: hasta 2,5 ms), el mismo que mueve el brazo sin física, y la física gira la bisagra a su velocidad sin carga — el SG90: 0,1 s por cada 60° a 4,8 V — con el par limitado al de bloqueo (el SG90: 1,8 kgf·cm; el MG996R: 9,4). El par y su reacción los sufren la caja y el brazo. Si el brazo empuja contra un tope más de 1 s, sale el aviso de servo bloqueado con la corriente que consume. Con el `+` y el `-` del servo cableados, el par y la velocidad salen de la tensión que llega de verdad (por debajo de 3,5 V el servo se reinicia y suelta) y esa corriente se la pide al circuito: un servo bloqueado tira del buck o de la pila que lo alimenta; sin cablearlos, usa sus 4,8 V nominales. El ángulo positivo es antihorario visto desde arriba, a lo largo del +Y de la caja. Sin bisagra hacia el brazo, el aviso dice que falta la relación.
 
 ### El pulsador y el final de carrera
 
@@ -143,7 +145,7 @@ La banda transportadora ya la sabe hacer el motor (la superficie de una pieza fi
 ## Límites de esta versión
 
 - La banda transportadora no se acopla sola desde la app (arriba, «En camino»).
-- La estación (`guias\estacion-mecanica.unicomp`) trae el 49E del KY-024 como pieza con `device`, pero sin modelo 3D (la biblioteca no tiene el SS49E): no se ve, solo pone el punto del sensor. Su anemómetro sale de la física cuando el circuito del montaje tiene el KY-024 como KY1.
+- La estación (`guias\estacion-mecanica.unicomp`) trae el 49E del KY-024 como pieza con `device` y la malla del SS49E. Su anemómetro sale de la física cuando el circuito del montaje tiene el KY-024 como KY1.
 - Una pieza que se mueve choca como su envolvente convexa: una pieza cóncava (una canaleta, un aro) no es exacta. Falta la descomposición convexa.
 - Las relaciones **Tornillo** y **Leva** no pasan.
 - Un cuerpo tiene un solo material.

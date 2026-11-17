@@ -25,7 +25,8 @@ public sealed class JoltFactAttribute : FactAttribute
 
 /// <summary>
 /// Lo que acopla la App al simular con «Física al simular» (MechanicsView arma la escena y llama a <see cref="PhysicsCoupling.Attach"/>):
-/// el paso a paso, el encoder H206, los sensores de distancia y el MPU6050 con su salida eléctrica, y el 49E de la estación.
+/// el paso a paso, el encoder H206, los sensores de distancia y el MPU6050 con su salida eléctrica, el 49E de la estación y la tensión
+/// real del servo.
 /// </summary>
 public sealed class PhysicsCouplingTests(ITestOutputHelper output)
 {
@@ -115,7 +116,7 @@ public sealed class PhysicsCouplingTests(ITestOutputHelper output)
         Supply(c, "U1", "TMC2208_VDD", "TMC2208_GND");
         c.Connect(new PinRef("G1", "GND"), new PinRef("B1", "GND"));
         c.Connect(new PinRef("G1", "VCC"), new PinRef("U1", "TMC2208_STEP"));
-        c.Connect(new PinRef("M1", "JST"), new PinRef("U1", "TMC2208_1A"));
+        c.Connect(new PinRef("M1", "A+"), new PinRef("U1", "TMC2208_1A"));
         var (m, meshes) = Arm(caseDevice: "M1");
         using var scene = Scene(m, meshes);
         var devices = PhysicsCoupling.Attach(scene, m, c, Catalog, null);
@@ -136,6 +137,29 @@ public sealed class PhysicsCouplingTests(ITestOutputHelper output)
         var rel = start.Inverse().Then(scene.FrameOf("PALETA")!.Value);
         double turned = Math.Acos(Math.Clamp((rel[0, 0] + rel[1, 1] + rel[2, 2] - 1) / 2, -1, 1)) * 180 / Math.PI;
         Assert.Equal(Math.Abs(driver.Angle), turned, 1.8);
+    }
+
+    /// <summary>
+    /// El 28BYJ-48 va por hilos al zócalo del ULN2003 (A…D y COM, antes un solo pin MOTOR): la caja del motor encuentra su driver por el
+    /// hilo azul en A y el eje del 3D sale como <c>angle@A</c>.
+    /// </summary>
+    [JoltFact]
+    public void The_28BYJ48_finds_its_ULN2003_by_its_wires()
+    {
+        var c = Powered();
+        c.Components.Add(new ComponentInstance("U1", "ULN2003"));
+        c.Components.Add(new ComponentInstance("M1", "28BYJ-48"));
+        foreach (var (wire, output) in new[] { ("AZUL", "A"), ("ROSA", "B"), ("AMARILLO", "C"), ("NARANJA", "D"), ("ROJO", "COM") })
+            c.Connect(new PinRef("M1", wire), new PinRef("U1", output));
+        var (m, meshes) = Arm(caseDevice: "M1");
+        using var scene = Scene(m, meshes);
+        var stepper = Assert.IsType<StepperDrive>(Assert.Single(PhysicsCoupling.Attach(scene, m, c, Catalog, null)));
+        Assert.Equal("U1", stepper.Component);
+        using var live = new LiveSimulation(Catalog);
+        live.Set(c);
+        live.Physics = new PhysicsClock(scene);
+        live.Advance(0.01);
+        Assert.Contains("angle@A", Model<Uln2003Stepper>(scene, "U1").Visual.Values.Keys);
     }
 
     /// <summary>El disco de la paleta gira a 1 vuelta/s en la ranura del H206: D0 cambia 40 veces por segundo (20 ranuras).</summary>
@@ -250,6 +274,36 @@ public sealed class PhysicsCouplingTests(ITestOutputHelper output)
         Write(imu, 0x6B, 0x00);
         var ay = Read(imu, 0x3D, 2);
         Assert.Equal(1, (short)(ay[0] << 8 | ay[1]) / 16384.0, 0.01);
+    }
+
+    /// <summary>
+    /// El servo con su + y su − cableados toma la tensión de ellos (par, velocidad y reinicio por tensión baja); sin cablear, la nominal.
+    /// Antes el servo era un solo pin y siempre usaba la nominal.
+    /// </summary>
+    [JoltFact]
+    public void The_servo_takes_the_voltage_of_its_wired_plus()
+    {
+        var c = Powered();
+        c.Components.Add(new ComponentInstance("M1", "Servo_SG90"));
+        c.Components.Add(new ComponentInstance("M2", "Servo_SG90"));
+        Supply(c, "M1", "+", "-");
+        var (m, meshes) = Arm(caseDevice: "M1");
+        m.Parts.Add(Part("CAJA2", 100, 10, 0, "abs-fdm", "M2"));
+        meshes["CAJA2"] = Box(20, 20, 20);
+        using var scene = Scene(m, meshes);
+        var drives = PhysicsCoupling.Attach(scene, m, c, Catalog, null).OfType<ServoDrive>().ToList();
+        Assert.Equal(2, drives.Count);
+        Assert.Equal(new PinRef("M1", "+"), drives[0].Supply);
+        Assert.Equal(new PinRef("M1", "-"), drives[0].Ground);
+        Assert.Null(drives[1].Supply);
+        using var live = new LiveSimulation(Catalog);
+        live.Set(c);
+        live.Physics = new PhysicsClock(scene);
+        live.Advance(0.05);
+        Assert.Equal(5, drives[0].Volts, 0.05);
+        Assert.Equal(Servo.Sg90.NominalVolts, drives[1].Volts);
+        // El servo cableado consume del + lo que hace (en reposo, los 10 mA de la hoja).
+        Assert.Equal(Servo.Sg90.IdleAmps, Model<Servo>(scene, "M1").Amps, 1e-9);
     }
 
     /// <summary>

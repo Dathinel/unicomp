@@ -43,7 +43,7 @@ internal static class ServoButtonExample
         c.Components.Add(new ComponentInstance("R1", "Resistencia_10k", 220));
         c.Components.Add(new ComponentInstance("D1", "LED_5mm_Rojo"));
         void Wire(string x, string y) => c.Connect(GuideStep.ParsePin(x), GuideStep.ParsePin(y));
-        Wire("U1.G13", "M1.CABLE");
+        Wire("U1.G13", "M1.S");
         Wire("U1.G27", "SW1.1");
         Wire("SW1.2", "U1.GND");
         Wire("U1.G2", "R1.1");

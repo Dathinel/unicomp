@@ -98,6 +98,7 @@ public static class BuiltInDevices
         new("lcd1602", DeviceLevel.CSharp, "LCD_1602_Verde", c => new BuiltIn.Lcd1602Parallel(c.Definition)),
         new("ssd1306", DeviceLevel.CSharp, "OLED_0.96_SSD1306", _ => new BuiltIn.Ssd1306()),
         new("ds18b20", DeviceLevel.CSharp, "DS18B20", _ => new BuiltIn.Ds18b20()),
+        new("ds18b20", DeviceLevel.CSharp, "DS18B20_sonda", _ => new BuiltIn.Ds18b20()),
         new("hc-sr04", DeviceLevel.CSharp, "HC-SR04", _ => new BuiltIn.HcSr04()),
         new("vl53l0x", DeviceLevel.CSharp, "VL53L0X_GY-VL53L0XV2", _ => new BuiltIn.Vl53l0x()),
         new("fc-51", DeviceLevel.CSharp, "FC-51", _ => new BuiltIn.Fc51()),

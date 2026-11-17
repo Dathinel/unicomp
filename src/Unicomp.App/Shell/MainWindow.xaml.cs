@@ -250,7 +250,7 @@ internal sealed partial class MainWindow : Window, IShellHost, IDisposable
         Canvas.Mechanics.PickSave = name => PickSaveAsync("Plantillas y archivos de corte", ".pdf", name, _settings.Current.LastOpenFolder);
         Canvas.Mechanics.OpenAssembly = OpenFile;
         Canvas.Drawing.PickSave = name => PickSaveAsync("Plano en PDF (y DXF al lado)", ".pdf", name, _settings.Current.LastExportFolder);
-        Canvas.Mechanics.PickImport = () => PickOpenAsync(".step;*.stp;*.stl;*.3mf;*.obj;*.scad", _settings.Current.LastOpenFolder);
+        Canvas.Mechanics.PickImport = () => PickOpenAsync(".step;*.stp;*.stl;*.3mf;*.obj;*.glb;*.scad", _settings.Current.LastOpenFolder);
         Canvas.Mechanics.OpenScadPreference = () => _settings.Current.OpenScad;
 
         // Los avisos y la guía se calculan en otro hilo; cuando llegan, se repinta lo que depende de ellos.

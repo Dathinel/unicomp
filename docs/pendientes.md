@@ -56,7 +56,7 @@ Piezas que se colocan, se cablean y se alimentan como módulos inertes, pero cuy
 
 - **Sensores con estímulo:** DHT11, DHT22, HC-SR04, MPU6050, TCRT5000 y su placa x5, HC-SR501, FC-51, KY-003, VL53L0X, Joystick_KY-023. Falta la forma de dar el estímulo (distancia, luz, temperatura, imán) desde la app.
 - **Pantallas y reloj:** LCD_1602 (paralelo e I2C), OLED_0.96, DS3231.
-- **Servos y motores con driver:** Servo_SG90 y MG996R, 28BYJ-48 con su placa ULN2003, NEMA17, A4988, TMC2208, PCA9685 y el encoder del JGA25. El NEMA17_17HS4401 tiene un solo pin en el modelo (`JST`): sus dos bobinas no se pueden simular hasta reexportarlo con las patas eléctricas.
+- **Servos y motores con driver:** Servo_SG90 y MG996R, 28BYJ-48 con su placa ULN2003, NEMA17, A4988, TMC2208, PCA9685 y el encoder del JGA25. El NEMA17_17HS4401 va por sus cuatro hilos (`A+`, `A-`, `B+`, `B-`, 17-nov); sus bobinas siguen sin estamparse en el MNA.
 - **Teclados matriciales 4x4:** necesitan una forma de pulsar teclas en el 3D (pregunta 3).
 - **Portafusibles_ATO_x4:** cuatro fusibles que comparten `IN`; pide un compuesto que no existe (el x1 sí se simula como fusible).
 - **`IEC_C14_interruptor`:** exporta solo L, N y PE; el interruptor en serie con L de la pieza real es decorativo hasta reexportar el terminal conmutado.

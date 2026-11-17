@@ -1,6 +1,6 @@
 {
  "version": 3,
- "generated": "2026-11-15 17:02",
+ "generated": "2026-11-17 11:20",
  "origin": "Blender 5.1.2",
  "components": [
   {
@@ -174,21 +174,67 @@
    "id": "NEMA17_17HS4401",
    "name": "NEMA17 17HS4401",
    "category": "actuadores",
-   "referencePrefix": "U",
+   "referencePrefix": "M",
    "pins": [
     {
-     "name": "JST",
-     "kind": "Jst",
+     "name": "A+",
+     "kind": "Wire",
      "position": {
-      "x": -0.02565,
+      "x": -0.05565,
       "y": -0.036,
-      "z": 0.0
+      "z": 0.005
      },
      "direction": {
       "x": -1.0,
       "y": 0.0,
       "z": 0.0
-     }
+     },
+     "role": "Passive"
+    },
+    {
+     "name": "A-",
+     "kind": "Wire",
+     "position": {
+      "x": -0.05565,
+      "y": -0.036,
+      "z": 0.001
+     },
+     "direction": {
+      "x": -1.0,
+      "y": 0.0,
+      "z": 0.0
+     },
+     "role": "Passive"
+    },
+    {
+     "name": "B+",
+     "kind": "Wire",
+     "position": {
+      "x": -0.05565,
+      "y": -0.036,
+      "z": -0.001
+     },
+     "direction": {
+      "x": -1.0,
+      "y": 0.0,
+      "z": 0.0
+     },
+     "role": "Passive"
+    },
+    {
+     "name": "B-",
+     "kind": "Wire",
+     "position": {
+      "x": -0.05565,
+      "y": -0.036,
+      "z": -0.005
+     },
+     "direction": {
+      "x": -1.0,
+      "y": 0.0,
+      "z": 0.0
+     },
+     "role": "Passive"
     }
    ],
    "electrical": {
@@ -205,15 +251,15 @@
    },
    "footprint": null,
    "file": "actuadores/NEMA17_17HS4401.glb",
-   "description": "Motor paso a paso NEMA17 17HS4401 (42x42x40, JST-PH 6)",
+   "description": "Motor paso a paso NEMA17 17HS4401 (42x42x40) con conector JST-PH de 6 vias y coleta de 4 hilos de 30 mm (la real ~1 m): A+ negro, A- verde (bobina A), B+ rojo, B- azul (bobina B), pines tipo cable en las puntas, hacia -x. [orden de colores aprox: el de la ficha 17HS4401; hay cables con otro orden]. Cuatro hilos: A+ y A- (bobina A), B+ y B- (bobina B); van a 1A, 1B, 2A y 2B del driver (A4988 o TMC2208).",
    "inferred": false,
    "sizeMm": [
-    46.9,
+    76.8,
     42.3,
     64.0
    ],
    "minMm": [
-    -25.7,
+    -55.6,
     -21.2,
     -40.0
    ],
@@ -272,7 +318,7 @@
    "properties": {},
    "bonds": null,
    "package": "Other",
-   "bytes": 37936,
+   "bytes": 48700,
    "aliases": [
     "paso a paso",
     "stepper"
@@ -290,8 +336,8 @@
    "referencePrefix": "M",
    "pins": [
     {
-     "name": "CABLE",
-     "kind": "Wire",
+     "name": "+",
+     "kind": "Female",
      "position": {
       "x": -0.06685,
       "y": -0.023,
@@ -301,7 +347,50 @@
       "x": -1.0,
       "y": 0.0,
       "z": 0.0
-     }
+     },
+     "aliases": [
+      "V+"
+     ],
+     "role": "PowerIn",
+     "maxVoltage": 7.2
+    },
+    {
+     "name": "-",
+     "kind": "Female",
+     "position": {
+      "x": -0.06685,
+      "y": -0.023,
+      "z": 0.00254
+     },
+     "direction": {
+      "x": -1.0,
+      "y": 0.0,
+      "z": 0.0
+     },
+     "aliases": [
+      "GND"
+     ],
+     "role": "Ground"
+    },
+    {
+     "name": "S",
+     "kind": "Female",
+     "position": {
+      "x": -0.06685,
+      "y": -0.023,
+      "z": -0.00254
+     },
+     "direction": {
+      "x": -1.0,
+      "y": 0.0,
+      "z": 0.0
+     },
+     "aliases": [
+      "SIG",
+      "CABLE"
+     ],
+     "role": "Input",
+     "maxVoltage": 7.2
     }
    ],
    "electrical": {
@@ -318,7 +407,7 @@
    },
    "footprint": null,
    "file": "actuadores/Servo_MG996R.glb",
-   "description": "Servo MG996R con cuerno en cruz",
+   "description": "Servo MG996R con cuerno en cruz. Cable de 3 hilos terminado en conector JR hembra de paso 2,54: pines S (señal, naranja), + (rojo) y - (marron), con la boca hacia -x. Tres hilos: S (señal, naranja), + (rojo, 4,8-7,2 V) y - (marrón). El servo consume del + lo que hace: en reposo 10 mA y bloqueado hasta 2,5 A; con la física, su par sale de la tensión que le llega.",
    "inferred": false,
    "sizeMm": [
     88.8,
@@ -385,7 +474,7 @@
    "properties": {},
    "bonds": null,
    "package": "Other",
-   "bytes": 142856,
+   "bytes": 143592,
    "aliases": [
     "servomotor",
     "servo"
@@ -403,8 +492,8 @@
    "referencePrefix": "M",
    "pins": [
     {
-     "name": "CABLE",
-     "kind": "Wire",
+     "name": "+",
+     "kind": "Female",
      "position": {
       "x": -0.0526,
       "y": -0.0119,
@@ -414,7 +503,50 @@
       "x": -1.0,
       "y": 0.0,
       "z": 0.0
-     }
+     },
+     "aliases": [
+      "V+"
+     ],
+     "role": "PowerIn",
+     "maxVoltage": 6
+    },
+    {
+     "name": "-",
+     "kind": "Female",
+     "position": {
+      "x": -0.0526,
+      "y": -0.0119,
+      "z": 0.00254
+     },
+     "direction": {
+      "x": -1.0,
+      "y": 0.0,
+      "z": 0.0
+     },
+     "aliases": [
+      "GND"
+     ],
+     "role": "Ground"
+    },
+    {
+     "name": "S",
+     "kind": "Female",
+     "position": {
+      "x": -0.0526,
+      "y": -0.0119,
+      "z": -0.00254
+     },
+     "direction": {
+      "x": -1.0,
+      "y": 0.0,
+      "z": 0.0
+     },
+     "aliases": [
+      "SIG",
+      "CABLE"
+     ],
+     "role": "Input",
+     "maxVoltage": 6
     }
    ],
    "electrical": {
@@ -431,7 +563,7 @@
    },
    "footprint": null,
    "file": "actuadores/Servo_SG90.glb",
-   "description": "Servo SG90 9 g con cuerno y cable JR",
+   "description": "Servo SG90 9 g con cuerno y cable JR. Cable de 3 hilos terminado en conector JR hembra de paso 2,54: pines S (señal, naranja), + (rojo) y - (marron), con la boca hacia -x. Tres hilos: S (señal, naranja), + (rojo, 4,8-6 V) y - (marrón). El servo consume del + lo que hace: en reposo 10 mA y bloqueado hasta 650 mA; con la física, su par sale de la tensión que le llega.",
    "inferred": false,
    "sizeMm": [
     70.2,
@@ -498,7 +630,7 @@
    "properties": {},
    "bonds": null,
    "package": "Other",
-   "bytes": 78408,
+   "bytes": 79140,
    "aliases": [
     "servomotor",
     "servo"
@@ -1966,7 +2098,7 @@
    },
    "footprint": null,
    "file": "drivers/PCA9685.glb",
-   "description": "Controlador PWM I2C de 16 canales para servos (Adafruit #815)",
+   "description": "Controlador PWM I2C de 16 canales para servos",
    "inferred": false,
    "sizeMm": [
     62.0,
@@ -1983,7 +2115,7 @@
    "properties": {},
    "bonds": null,
    "package": "Other",
-   "bytes": 125488,
+   "bytes": 125472,
    "aliases": [
     "PWM",
     "servos",
@@ -2298,6 +2430,85 @@
      "maxVoltage": 50
     },
     {
+     "name": "A",
+     "kind": "Jst",
+     "position": {
+      "x": -0.001,
+      "y": 0.0086,
+      "z": -0.012
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     },
+     "role": "Output",
+     "maxVoltage": 50
+    },
+    {
+     "name": "B",
+     "kind": "Jst",
+     "position": {
+      "x": 0.0015,
+      "y": 0.0086,
+      "z": -0.012
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     },
+     "role": "Output",
+     "maxVoltage": 50
+    },
+    {
+     "name": "C",
+     "kind": "Jst",
+     "position": {
+      "x": 0.004,
+      "y": 0.0086,
+      "z": -0.012
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     },
+     "role": "Output",
+     "maxVoltage": 50
+    },
+    {
+     "name": "COM",
+     "kind": "Jst",
+     "position": {
+      "x": 0.009,
+      "y": 0.0086,
+      "z": -0.012
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     },
+     "role": "Passive"
+    },
+    {
+     "name": "D",
+     "kind": "Jst",
+     "position": {
+      "x": 0.0065,
+      "y": 0.0086,
+      "z": -0.012
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     },
+     "role": "Output",
+     "maxVoltage": 50
+    },
+    {
      "name": "IN1",
      "kind": "Male",
      "position": {
@@ -2410,20 +2621,6 @@
      "maxVoltage": 30
     },
     {
-     "name": "MOTOR",
-     "kind": "Jst",
-     "position": {
-      "x": 0.004,
-      "y": 0.0086,
-      "z": -0.012
-     },
-     "direction": {
-      "x": 0.0,
-      "y": 1.0,
-      "z": 0.0
-     }
-    },
-    {
      "name": "−",
      "kind": "Male",
      "position": {
@@ -2456,8 +2653,8 @@
    },
    "footprint": null,
    "file": "drivers/ULN2003.glb",
-   "description": "Modulo ULN2003 para 28BYJ-48 (DIP16, 4 LED, JST-XH 5)",
-   "inferred": false,
+   "description": "Modulo ULN2003 para 28BYJ-48 (DIP16, 4 LED A-D, zocalo JST-XH 5 vias). El zocalo va por pines: A, B, C, D (salidas 1-4, hilos azul, rosa, amarillo y naranja del motor) y COM (+, hilo rojo), de -x a +x a paso 2,5. [orden del zocalo inferido del orden de los hilos del 28BYJ-48]",
+   "inferred": true,
    "sizeMm": [
     35.0,
     32.0,
@@ -2482,7 +2679,7 @@
    "properties": {},
    "bonds": null,
    "package": "Other",
-   "bytes": 89652,
+   "bytes": 90832,
    "aliases": [
     "driver",
     "darlington"
@@ -2840,7 +3037,7 @@
     ]
    },
    "file": "modulos/LCD_1602_Verde.glb",
-   "description": "LCD 16x2 paralela HD44780 (sin mochila I2C): PCB verde 80x36x1,6, 4 agujeros O2,5 a 75x31, marco 71,2x24,2x7, vidrio 64,5x16; header macho de 16 pines paso 2,54 en y=+14 (pin 1 VSS en x=-32, a 8 mm del borde): plastico bajo la PCB y pines que salen hasta z=-8,5 (6 mm tras el plastico) y 2,5 mm por delante. Pines 1 VSS(GND) 2 VDD(VCC) 3 V0(VO) 4 RS 5 RW 6 E 7-14 D0-D7 15 A(BLA) 16 K(BLK). Origen = centro de la cara de abajo de la PCB. Marco metalico negro con 4 pestanas dobladas por detras, 2 gotas COB, soldaduras; vidrio verde-amarillo con letras negras (la otra variante comun). Texto: fila 1 HOLA MUNDO, fila 2 vacia, en matriz de puntos 5x7 alineada a la reticula 16x2 de celdas 5x8. Para cambiarlo: ns={}; exec(open(r'D:\\cosas uni\\Micros\\Blender with claude\\componentes\\_fidelidad_F2.py',encoding='utf-8').read(), ns); ns['texto_lcd'](<coleccion o id>, 'fila 1', 'fila 2').",
+   "description": "LCD 16x2 paralela HD44780 (sin mochila I2C): PCB verde 80x36x1,6, 4 agujeros O2,5 a 75x31, marco 71,2x24,2x7, vidrio 64,5x16; header macho de 16 pines paso 2,54 en y=+14 (pin 1 VSS en x=-32, a 8 mm del borde): plastico bajo la PCB y pines que salen hasta z=-8,5 (6 mm tras el plastico) y 2,5 mm por delante. Pines 1 VSS(GND) 2 VDD(VCC) 3 V0(VO) 4 RS 5 RW 6 E 7-14 D0-D7 15 A(BLA) 16 K(BLK). Origen = centro de la cara de abajo de la PCB. Marco metalico negro con 4 pestanas dobladas por detras, 2 gotas COB, soldaduras; vidrio verde-amarillo con letras negras (la otra variante comun). Texto: fila 1 HOLA MUNDO, fila 2 vacia, en matriz de puntos 5x7 alineada a la reticula 16x2 de celdas 5x8. Para cambiarlo: H['texto_lcd'](<coleccion o id>, 'fila 1', 'fila 2') de blender_helpers.py.",
    "inferred": false,
    "sizeMm": [
     80.0,
@@ -2866,7 +3063,7 @@
    "properties": {},
    "bonds": null,
    "package": "Other",
-   "bytes": 398296,
+   "bytes": 398192,
    "aliases": [
     "pantalla",
     "display"
@@ -3219,7 +3416,7 @@
     ]
    },
    "file": "modulos/LCD_1602_Azul.glb",
-   "description": "LCD 16x2 paralela HD44780 (sin mochila I2C): PCB verde 80x36x1,6, 4 agujeros O2,5 a 75x31, marco 71,2x24,2x7, vidrio 64,5x16; header macho de 16 pines paso 2,54 en y=+14 (pin 1 VSS en x=-32, a 8 mm del borde): plastico bajo la PCB y pines que salen hasta z=-8,5 (6 mm tras el plastico) y 2,5 mm por delante. Pines 1 VSS(GND) 2 VDD(VCC) 3 V0(VO) 4 RS 5 RW 6 E 7-14 D0-D7 15 A(BLA) 16 K(BLK). Origen = centro de la cara de abajo de la PCB. Marco metalico negro con 4 pestanas dobladas por detras, 2 gotas COB, soldaduras; vidrio AZUL saturado (#1a3cff) con borde oscuro y letras BLANCAS, como la del lab 2. Texto: fila 1 HOLA MUNDO, fila 2 vacia, en matriz de puntos 5x7 alineada a la reticula 16x2 de celdas 5x8. Para cambiarlo: ns={}; exec(open(r'D:\\cosas uni\\Micros\\Blender with claude\\componentes\\_fidelidad_F2.py',encoding='utf-8').read(), ns); ns['texto_lcd'](<coleccion o id>, 'fila 1', 'fila 2').",
+   "description": "LCD 16x2 paralela HD44780 (sin mochila I2C): PCB verde 80x36x1,6, 4 agujeros O2,5 a 75x31, marco 71,2x24,2x7, vidrio 64,5x16; header macho de 16 pines paso 2,54 en y=+14 (pin 1 VSS en x=-32, a 8 mm del borde): plastico bajo la PCB y pines que salen hasta z=-8,5 (6 mm tras el plastico) y 2,5 mm por delante. Pines 1 VSS(GND) 2 VDD(VCC) 3 V0(VO) 4 RS 5 RW 6 E 7-14 D0-D7 15 A(BLA) 16 K(BLK). Origen = centro de la cara de abajo de la PCB. Marco metalico negro con 4 pestanas dobladas por detras, 2 gotas COB, soldaduras; vidrio AZUL saturado (#1a3cff) con borde oscuro y letras BLANCAS. Texto: fila 1 HOLA MUNDO, fila 2 vacia, en matriz de puntos 5x7 alineada a la reticula 16x2 de celdas 5x8. Para cambiarlo: H['texto_lcd'](<coleccion o id>, 'fila 1', 'fila 2') de blender_helpers.py.",
    "inferred": false,
    "sizeMm": [
     80.0,
@@ -3245,7 +3442,7 @@
    "properties": {},
    "bonds": null,
    "package": "Other",
-   "bytes": 398072,
+   "bytes": 397948,
    "aliases": [
     "pantalla",
     "display"
@@ -3359,7 +3556,7 @@
     ]
    },
    "file": "modulos/LCD_1602_I2C.glb",
-   "description": "LCD 16x2 (80x36x1,6 PCB verde, 4 agujeros O2,5 a 75x31, marco 71,2x24,2x7, vidrio 64,5x16, 16 pines paso 2,54 en y=+14) con mochila I2C PCF8574 (42x19x1,6) soldada por detras; pines GND/VCC/SDA/SCL acodados hacia -x a z=-11,4 mm. Marco metalico negro con 4 pestanas dobladas por detras, 2 gotas COB, soldaduras; vidrio AZUL con letras BLANCAS; mochila PCF8574T negra con trimmer azul (cruz), jumper LED con lengueta amarilla, LED rojo, pads A0-A2. Texto: fila 1 HOLA MUNDO, fila 2 vacia, en matriz de puntos 5x7 alineada a la reticula 16x2 de celdas 5x8. Para cambiarlo: ns={}; exec(open(r'D:\\cosas uni\\Micros\\Blender with claude\\componentes\\_fidelidad_F2.py',encoding='utf-8').read(), ns); ns['texto_lcd'](<coleccion o id>, 'fila 1', 'fila 2').",
+   "description": "LCD 16x2 (80x36x1,6 PCB verde, 4 agujeros O2,5 a 75x31, marco 71,2x24,2x7, vidrio 64,5x16, 16 pines paso 2,54 en y=+14) con mochila I2C PCF8574 (42x19x1,6) soldada por detras; pines GND/VCC/SDA/SCL acodados hacia -x a z=-11,4 mm. Marco metalico negro con 4 pestanas dobladas por detras, 2 gotas COB, soldaduras; vidrio AZUL con letras BLANCAS; mochila PCF8574T negra con trimmer azul (cruz), jumper LED con lengueta amarilla, LED rojo, pads A0-A2. Texto: fila 1 HOLA MUNDO, fila 2 vacia, en matriz de puntos 5x7 alineada a la reticula 16x2 de celdas 5x8. Para cambiarlo: H['texto_lcd'](<coleccion o id>, 'fila 1', 'fila 2') de blender_helpers.py.",
    "inferred": false,
    "sizeMm": [
     85.5,
@@ -3385,7 +3582,7 @@
    "properties": {},
    "bonds": null,
    "package": "Other",
-   "bytes": 516084,
+   "bytes": 515980,
    "aliases": [
     "pantalla",
     "display",
@@ -4175,6 +4372,357 @@
     "distancia",
     "láser",
     "ToF"
+   ]
+  },
+  {
+   "id": "DS18B20",
+   "name": "DS18B20",
+   "category": "sensores",
+   "referencePrefix": "U",
+   "pins": [
+    {
+     "name": "DQ",
+     "kind": "Leg",
+     "position": {
+      "x": 0.0,
+      "y": -0.012,
+      "z": 0.0
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 5.5
+    },
+    {
+     "name": "GND",
+     "kind": "Leg",
+     "position": {
+      "x": -0.00127,
+      "y": -0.012,
+      "z": 0.0
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Ground"
+    },
+    {
+     "name": "VDD",
+     "kind": "Leg",
+     "position": {
+      "x": 0.00127,
+      "y": -0.012,
+      "z": 0.0
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "PowerIn",
+     "maxVoltage": 5.5
+    }
+   ],
+   "electrical": {
+    "model": "Module",
+    "value": 0,
+    "maxVoltage": 5.5,
+    "maxCurrent": 0.0015,
+    "polarized": false,
+    "pnp": false,
+    "zener": false
+   },
+   "symbol": {
+    "kind": "Module"
+   },
+   "footprint": {
+    "pitchMeters": 0.00254,
+    "pins": [
+     {
+      "pin": "DQ",
+      "columnOffset": 0,
+      "rowOffset": 0
+     },
+     {
+      "pin": "GND",
+      "columnOffset": -1,
+      "rowOffset": 0
+     },
+     {
+      "pin": "VDD",
+      "columnOffset": 1,
+      "rowOffset": 0
+     }
+    ]
+   },
+   "file": "sensores/DS18B20.glb",
+   "description": "Termometro digital DS18B20 (1-Wire) en TO-92: 4,7 x 3,7 x 4,8 negro, cara plana hacia -y con «18B20»; 3 patas paso 1,27 de 12 mm [largo aprox; la hoja da 12,7 minimo]. Con la cara plana al frente y las patas abajo, de -x a +x: GND, DQ, VDD (1, 2, 3). Alimentacion 3,0-5,5 V; DQ necesita un pull-up de 4,7 k a VDD. Origen = base del cuerpo. 1-Wire: DQ necesita un pull-up de 4,7 kΩ a VDD (3,0 a 5,5 V); convierte en 94 a 750 ms según la resolución. Lo simula el modelo DS18B20 de Unicomp.",
+   "inferred": false,
+   "sizeMm": [
+    4.7,
+    3.7,
+    16.8
+   ],
+   "minMm": [
+    -2.3,
+    -1.4,
+    -12.0
+   ],
+   "anchors": [],
+   "pivots": [],
+   "properties": {},
+   "bonds": null,
+   "package": "Other",
+   "bytes": 29252,
+   "aliases": [
+    "temperatura",
+    "termómetro",
+    "1-Wire",
+    "onewire",
+    "sonda",
+    "18B20"
+   ]
+  },
+  {
+   "id": "DS18B20_sonda",
+   "name": "DS18B20 sonda",
+   "category": "sensores",
+   "referencePrefix": "U",
+   "pins": [
+    {
+     "name": "DQ",
+     "kind": "Wire",
+     "position": {
+      "x": 0.165,
+      "y": 0.0007,
+      "z": 0.0
+     },
+     "direction": {
+      "x": 1.0,
+      "y": 0.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 5.5
+    },
+    {
+     "name": "GND",
+     "kind": "Wire",
+     "position": {
+      "x": 0.165,
+      "y": 0.0007,
+      "z": 0.004
+     },
+     "direction": {
+      "x": 1.0,
+      "y": 0.0,
+      "z": 0.0
+     },
+     "role": "Ground"
+    },
+    {
+     "name": "VDD",
+     "kind": "Wire",
+     "position": {
+      "x": 0.165,
+      "y": 0.0007,
+      "z": -0.004
+     },
+     "direction": {
+      "x": 1.0,
+      "y": 0.0,
+      "z": 0.0
+     },
+     "role": "PowerIn",
+     "maxVoltage": 5.5
+    }
+   ],
+   "electrical": {
+    "model": "Module",
+    "value": 0,
+    "maxVoltage": 5.5,
+    "maxCurrent": 0.0015,
+    "polarized": false,
+    "pnp": false,
+    "zener": false
+   },
+   "symbol": {
+    "kind": "Module"
+   },
+   "footprint": null,
+   "file": "sensores/DS18B20_sonda.glb",
+   "description": "Sonda sumergible DS18B20: tubo de acero inoxidable O6 x 50 de punta cerrada [aprox: la medida comercial mas comun], termoencogible y cable negro O4 de 3 hilos acortado a 14 cm (el real mide 1 m), acostada a lo largo de +x. Hilos pelados en x=165: VDD rojo (+y), DQ amarillo (centro), GND negro (-y) [colores aprox: hay sondas con DQ blanco o azul]. Mismo chip que el DS18B20 en TO-92. Origen = punta del tubo, en la mesa. 1-Wire: DQ necesita un pull-up de 4,7 kΩ a VDD (3,0 a 5,5 V); convierte en 94 a 750 ms según la resolución. Lo simula el modelo DS18B20 de Unicomp.",
+   "inferred": false,
+   "sizeMm": [
+    165.0,
+    12.0,
+    6.2
+   ],
+   "minMm": [
+    -0.0,
+    -6.0,
+    -0.1
+   ],
+   "anchors": [],
+   "pivots": [],
+   "properties": {},
+   "bonds": null,
+   "package": "Other",
+   "bytes": 44080,
+   "aliases": [
+    "temperatura",
+    "termómetro",
+    "1-Wire",
+    "onewire",
+    "sonda",
+    "18B20"
+   ]
+  },
+  {
+   "id": "SS49E",
+   "name": "SS49E",
+   "category": "sensores",
+   "referencePrefix": "U",
+   "pins": [
+    {
+     "name": "GND",
+     "kind": "Leg",
+     "position": {
+      "x": 0.0,
+      "y": -0.0145,
+      "z": 0.0
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Ground"
+    },
+    {
+     "name": "OUT",
+     "kind": "Leg",
+     "position": {
+      "x": 0.00127,
+      "y": -0.0145,
+      "z": 0.0
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Output"
+    },
+    {
+     "name": "VCC",
+     "kind": "Leg",
+     "position": {
+      "x": -0.00127,
+      "y": -0.0145,
+      "z": 0.0
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "PowerIn",
+     "maxVoltage": 6.5
+    }
+   ],
+   "electrical": {
+    "model": "Module",
+    "value": 0,
+    "maxVoltage": 6.5,
+    "maxCurrent": 0.01,
+    "polarized": false,
+    "pnp": false,
+    "zener": false,
+    "behavior": "hall-linear",
+    "params": {
+     "rout": 150,
+     "null": 0.5,
+     "dip": 0.1266,
+     "width": 0.1203,
+     "swing": 0.21,
+     "iq": 0.006
+    },
+    "sensor": {
+     "kind": "hall",
+     "quantities": [
+      {
+       "name": "Imanes",
+       "unit": "Hz",
+       "min": 0,
+       "max": 200,
+       "default": 0
+      }
+     ]
+    }
+   },
+   "symbol": {
+    "kind": "Module"
+   },
+   "footprint": {
+    "pitchMeters": 0.00254,
+    "pins": [
+     {
+      "pin": "GND",
+      "columnOffset": 0,
+      "rowOffset": 0
+     },
+     {
+      "pin": "OUT",
+      "columnOffset": 1,
+      "rowOffset": 0
+     },
+     {
+      "pin": "VCC",
+      "columnOffset": -1,
+      "rowOffset": 0
+     }
+    ]
+   },
+   "file": "sensores/SS49E.glb",
+   "description": "Sensor Hall lineal SS49E (49E) suelto en TO-92S: cuerpo negro 4,0 x 1,52 x 3,0 con la cara marcada «49E» hacia -y, 3 patas O0,4 a paso 1,27 de 14,5 mm [cuerpo y patas aprox]. Mirando la cara marcada con las patas abajo, de -x a +x: VCC, GND, OUT (1, 2, 3). Salida ratiometrica: VCC/2 sin campo y ~1,4 mV/G (sur hacia la cara marcada sube la salida) [aprox, de la hoja]; el eje sensible es perpendicular a la cara marcada. Alimentacion 3,0-6,5 V, ~6 mA. ancla_sensor = centro del cuerpo. Origen = base del cuerpo. Es el 49E del KY-024 de la estacion, suelto. Salida ratiométrica: VCC/2 sin campo, sube o baja con el polo del imán que pasa por delante de la cara marcada; detrás de su resistencia de salida (lo mismo que el 49E del KY-024).",
+   "inferred": false,
+   "sizeMm": [
+    4.0,
+    1.5,
+    17.5
+   ],
+   "minMm": [
+    -2.0,
+    -0.8,
+    -14.5
+   ],
+   "anchors": [
+    {
+     "name": "sensor",
+     "position": {
+      "x": 0.0,
+      "y": 0.0015,
+      "z": 0.0
+     }
+    }
+   ],
+   "pivots": [],
+   "properties": {},
+   "bonds": null,
+   "package": "Other",
+   "bytes": 16980,
+   "aliases": [
+    "hall",
+    "hall lineal",
+    "49E",
+    "imán",
+    "magnético"
    ]
   }
  ]

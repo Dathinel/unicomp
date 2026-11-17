@@ -44,7 +44,7 @@ public class BuiltInDeviceTests
     public void El_SG90_va_al_angulo_del_pulso_a_su_velocidad_de_hoja()
     {
         var (servo, host) = Make(new Servo(Servo.Sg90, F4Catalog.Catalog.Get("Servo_SG90")));
-        Assert.Equal("CABLE", servo.Info.Pin(DevicePinRole.Input)!.PartPin);
+        Assert.Equal("S", servo.Info.Pin(DevicePinRole.Input)!.PartPin);
         // 1450 µs → (1450 − 500)/1900·180 = 90°: ya está ahí.
         servo.OnPwm("SIG", Pwm(20_000, 1450));
         Assert.Equal(90, servo.Angle, 9);
@@ -475,6 +475,76 @@ public class BuiltInDeviceTests
 
     private static PinRef Pin(string text) => GuideStep.ParsePin(text);
 
+    /// <summary>La cara física mínima: solo da la corriente que pide el eje (lo que lee el servo de <c>Physics.ServoDrive</c>).</summary>
+    private sealed class ShaftCurrent(double amps) : IPhysicsContext
+    {
+        public double Time => 0;
+        public bool TryRead(string quantity, out double value)
+        {
+            value = amps;
+            return quantity == "current";
+        }
+        public void Apply(string output, double value) { }
+    }
+
+    /// <summary>
+    /// El servo con sus tres hilos (S, + y −) consume del + al −: en reposo los 10 mA de la hoja y, con física, la corriente que da el par
+    /// del eje. Con 100 Ω en el + se ve la caída (antes el cable era un solo pin y el servo no consumía nada en el MNA).
+    /// </summary>
+    [Fact]
+    public void El_servo_consume_de_su_mas_lo_que_pide_su_eje()
+    {
+        var c = new Circuit.Circuit();
+        c.Components.Add(new ComponentInstance("V1", "Bateria_9V_clip", 5));
+        c.Components.Add(new ComponentInstance("R1", "Resistencia_100"));
+        c.Components.Add(new ComponentInstance("M1", "Servo_SG90"));
+        c.Connect(Pin("V1.VCC"), Pin("R1.1"));
+        c.Connect(Pin("R1.2"), Pin("M1.+"));
+        c.Connect(Pin("V1.GND"), Pin("M1.-"));
+        var sim = CircuitAnalysis.Simulation(c, F4Catalog.Catalog);
+        Assert.Empty(sim.Devices.Failures);
+        var servo = (Servo)Assert.Single(sim.Devices.For("M1")).Model;
+        double Plus()
+        {
+            for (int i = 0; i < 20; i++) { sim.Simulator.Step(1e-4); sim.Devices.Advance(sim.Simulator.Time); }
+            return sim.Simulator.Voltage(sim.Nodes.Node(Pin("M1.+"))) - sim.Simulator.Voltage(sim.Nodes.Node(Pin("M1.-")));
+        }
+        Assert.Equal(5 - Servo.Sg90.IdleAmps * 100, Plus(), 0.01);
+        // Bloqueado contra un tope, el eje pide 30 mA: la caída en la resistencia sube a 3 V.
+        servo.Physics(new ShaftCurrent(0.03), 1e-3);
+        Assert.Equal(0.03, servo.Amps);
+        Assert.Equal(5 - 0.03 * 100, Plus(), 0.01);
+    }
+
+    /// <summary>El SS49E suelto (comportamiento hall-linear): VCC/2 sin imanes; con imanes que pasan, la salida baja con cada uno.</summary>
+    [Fact]
+    public void El_49E_suelto_da_la_mitad_de_VCC_y_baja_con_cada_iman()
+    {
+        var c = new Circuit.Circuit();
+        c.Components.Add(new ComponentInstance("V1", "Bateria_9V_clip", 5));
+        c.Components.Add(new ComponentInstance("H1", "SS49E", Stimulus: 0));
+        c.Connect(Pin("V1.VCC"), Pin("H1.VCC"));
+        c.Connect(Pin("V1.GND"), Pin("H1.GND"));
+        var sim = CircuitAnalysis.Simulation(c, F4Catalog.Catalog);
+        var hall = Assert.IsType<Unicomp.Core.Simulation.HallSensor>(sim.Elements["H1"]);
+        int @out = sim.Nodes.Node(Pin("H1.OUT"));
+        for (int i = 0; i < 20; i++) sim.Simulator.Step(1e-4);
+        Assert.Equal(2.5, sim.Simulator.Voltage(@out), 0.01);
+        hall.Stimulus = 100;
+        double low = double.MaxValue;
+        for (int i = 0; i < 300; i++) { sim.Simulator.Step(1e-4); low = Math.Min(low, sim.Simulator.Voltage(@out)); }
+        Assert.InRange(low, 5 * 0.21 - 0.01, 2.5 - 0.3);
+    }
+
+    /// <summary>La sonda sumergible del DS18B20 lleva el mismo modelo que el de TO-92.</summary>
+    [Fact]
+    public void La_sonda_DS18B20_lleva_el_modelo_del_DS18B20()
+    {
+        Assert.Equal("ds18b20", Assert.Single(DeviceRegistry.For("DS18B20")).Id);
+        Assert.Equal("ds18b20", Assert.Single(DeviceRegistry.For("DS18B20_sonda")).Id);
+        Assert.Equal(["DQ", "GND", "VDD"], F4Catalog.Catalog.Get("DS18B20_sonda").Pins.Select(p => p.Name));
+    }
+
     [Fact]
     public void El_PCA9685_mueve_el_servo_conectado_por_el_MNA()
     {
@@ -484,7 +554,7 @@ public class BuiltInDeviceTests
         c.Components.Add(new ComponentInstance("M1", "Servo_SG90"));
         c.Connect(Pin("V1.VCC"), Pin("U1.IN.VCC"));
         c.Connect(Pin("V1.GND"), Pin("U1.IN.GND"));
-        c.Connect(Pin("U1.PWM0"), Pin("M1.CABLE"));
+        c.Connect(Pin("U1.PWM0"), Pin("M1.S"));
         var sim = CircuitAnalysis.Simulation(c, F4Catalog.Catalog);
         Assert.Empty(sim.Devices.Failures);
         var pcaEntry = Assert.Single(sim.Devices.For("U1"));

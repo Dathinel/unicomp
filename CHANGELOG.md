@@ -7,6 +7,9 @@ Una entrada por tarea: qué cambia para quien usa la app y la evidencia. El deta
 ### Biblioteca limpia de marcas, piezas de F4 y F5 y la banda desde la App (17-nov, `main`)
 
 - **Biblioteca sin rutas, textos personales ni logotipos** (`diseno-cad.md` §7.6): `build\revisar-biblioteca.py` sale limpio sobre las 236 piezas. Fuera la ruta `D:\cosas uni\…` de las LCD 1602, el «lab 2» y las fotos personales, el rótulo «EBYTE» del E01-ML01DP5 (blindaje liso), «Joy-it», «Adafruit #815», «Pololu #713», «Songle», «Mean Well», «Ai-Thinker» y «DOIT»; `Laptop_TUF_A15` pasa a **`Portatil_15`** sin el logotipo «TUF GAMING». Revisión visual de logotipos hecha (`legal.md`): también se quitaron «TI» e «IR» de las marcas impresas de los 74HC14/74HC86 y del IRLZ44N y «ESPRESSIF» con su FCC ID del blindaje del ESP-WROOM-32.
+- **Piezas nuevas en el catálogo:** `DS18B20` (TO-92) y `DS18B20_sonda` (sumergible, cable de 3 hilos) con el modelo `ds18b20`; `SS49E` suelto (TO-92S) con el comportamiento `hall-linear`, que además es la malla del 49E de la estación (ya se ve); y seis **carcasas impresas** de sensores (`mecanica\sensores`: HC-SR04, VL53L0X, FC-51, TCRT5000, H206 y GY-521) en la convención de la física. **Importar › STL, 3MF, OBJ o GLB…** acepta el `.glb` de la biblioteca.
+- **Servos con tres hilos** (`S`, `+`, `-`): consumen en el MNA (10 mA en reposo; con física, la corriente del par del eje), y con el `+` cableado su par y su reinicio salen de la tensión real. **NEMA 17 por sus cuatro hilos** (`A+`, `A-`, `B+`, `B-`) y el zócalo del **ULN2003** por pines (`A`…`D`, `COM`).
+- **Arreglado:** un modelo de dispositivo con alimentación y sin pin de masa (el ULN2003) hacía saltar la simulación en cuanto una entrada cambiaba (`DeviceBank` leía la tensión del nodo −1); lo destapó `PhysicsCouplingTests.The_28BYJ48_finds_its_ULN2003_by_its_wires`.
 
 ### Equipo E0 y animación A0: identidad estable, proyecto en carpeta y F-curves de Blender (17-nov, rama `equipo/e0-a0`)
 

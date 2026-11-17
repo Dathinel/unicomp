@@ -36,7 +36,7 @@
                 <!-- Ronda C8 (diseno-cad.md §7): las piezas entran y salen por aquí y por el botón de la pestaña Mecánica. -->
                 <MenuFlyoutSubItem Text="Importar">
                     <MenuFlyoutItem Text="STEP (pieza o ensamblaje)…" Tag="file.importStep" Click="OnActionClick" />
-                    <MenuFlyoutItem Text="STL, 3MF u OBJ…" Tag="file.importMesh" Click="OnActionClick" />
+                    <MenuFlyoutItem Text="STL, 3MF, OBJ o GLB…" Tag="file.importMesh" Click="OnActionClick" />
                     <MenuFlyoutItem Text="OpenSCAD (.scad)…" Tag="file.importScad" Click="OnActionClick" />
                 </MenuFlyoutSubItem>
                 <MenuFlyoutSubItem Text="Exportar">

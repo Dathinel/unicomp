@@ -118,7 +118,8 @@ public sealed class DeviceBank
         {
             var (entry, pin, node, vdd, gnd, level) = _inputs[i];
             if (_syncNodes.Contains(node)) continue;
-            double reference = vdd > 0 ? _sim.Voltage(vdd) - _sim.Voltage(gnd) : 3.3;
+            // Un modelo con alimentación y sin pin de masa (el ULN2003) mide contra la masa del circuito.
+            double reference = vdd > 0 ? _sim.Voltage(vdd) - (gnd > 0 ? _sim.Voltage(gnd) : 0) : 3.3;
             double v = _sim.Voltage(node) - (gnd > 0 ? _sim.Voltage(gnd) : 0);
             bool now = v > High * reference || (v >= Low * reference && level);
             if (now == level) continue;

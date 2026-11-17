@@ -311,7 +311,7 @@ internal sealed partial class MainWindow
             case "file.saveAs": UiTask.Run(SaveAsync(saveAs: true)); break;
             case "file.close": UiTask.Run(CloseDocumentAsync()); break;
             case "file.importStep": UiTask.Run(ImportAsync("STEP", ".step;*.stp")); break;
-            case "file.importMesh": UiTask.Run(ImportAsync("malla", ".stl;*.3mf;*.obj")); break;
+            case "file.importMesh": UiTask.Run(ImportAsync("malla", ".stl;*.3mf;*.obj;*.glb")); break;
             case "file.importScad": UiTask.Run(ImportAsync("OpenSCAD", ".scad")); break;
             case "file.exportStep": UiTask.Run(ExportStepAsync(Core.Cad.Kernel.StepSchema.Ap214)); break;
             case "file.exportStep242": UiTask.Run(ExportStepAsync(Core.Cad.Kernel.StepSchema.Ap242)); break;

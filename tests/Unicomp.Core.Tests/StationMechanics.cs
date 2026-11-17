@@ -577,6 +577,13 @@ internal static class StationMechanics
         return z;
     }
 
+    /// <summary>
+    /// El SS49E de la biblioteca (<c>Datos\SS49E.glb</c>, sensores\SS49E.glb de dist\biblioteca) en el marco de la pieza del 49E: el
+    /// centro del cuerpo en el origen y la cara marcada (el +z del GLB) hacia −Y, así el eje sensible de la pieza (+Y) sale por detrás.
+    /// </summary>
+    internal static PartMesh Ss49e() => MechanicsImport.FromGlb(Geometry.GlbReader.Read(System.IO.Path.Combine(AppContext.BaseDirectory, "Datos", "SS49E.glb")))
+        .Transformed(System.Numerics.Matrix4x4.CreateTranslation(0, -1.5f, 0) * System.Numerics.Matrix4x4.CreateRotationX(MathF.PI / 2));
+
     public static Assembly Mdf() => Build(cardboard: false);
 
     public static Assembly Cardboard() => Build(cardboard: true);
@@ -726,9 +733,12 @@ internal static class StationMechanics
 
         // El 49E del KY-024 en la ranura del disco (r = 25 a 0°), con la cara marcada arriba y su eje sensible (+Y) hacia abajo, como el
         // campo que sale del norte de los imanes que pasan 3,6 mm por encima: es KY1 por fuera (F5), así el anemómetro sale de la física.
-        // La biblioteca no trae el modelo 3D del SS49E (TO-92S): la pieza no tiene malla y solo pone el punto y el eje del sensor.
-        m.Parts.Add(new MechPart(Id(), "49E del KY-024", PartKind.Imported, MechanicsMesh.PoseOf(xm + RMagnet, z["hall"], -ym, (X, 180)))
-        { Group = Group("Disco del KY-024"), Process = Mechanics.Process.Bought, Device = "KY1", Notes = "sensor Hall lineal SS49E del módulo KY-024, patas por la ranura" });
+        // Su malla es el SS49E (TO-92S) de la biblioteca, con el centro del cuerpo en el punto del sensor.
+        string hall = Id();
+        string hallFile = $"mecanica/{hall}.stl";
+        m.Meshes[hallFile] = Ss49e();
+        m.Parts.Add(new MechPart(hall, "49E del KY-024", PartKind.Imported, MechanicsMesh.PoseOf(xm + RMagnet, z["hall"], -ym, (X, 180)))
+        { Group = Group("Disco del KY-024"), Process = Mechanics.Process.Bought, MeshFile = hallFile, Device = "KY1", Notes = "sensor Hall lineal SS49E del módulo KY-024, patas por la ranura" });
 
         // Cargas: viento de 150 km/h del ventilador sobre lo que gira y la punta (el fondo de escala del anemómetro) y 40 km/h sobre la estación entera.
         double cupArea = Math.PI * DCup * DCup / 4, coneArea = (2 * RDisc + 2 * ConeR2) / 2 * ConeH + 2 * RDisc * eDisc, domeArea = Math.PI * DCup * DCup / 8;

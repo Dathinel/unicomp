@@ -272,6 +272,27 @@ public class StationMechanicsTests
         Assert.InRange(0.8696 * 0.66e-3 * gauss, 0.30, 0.33);
     }
 
+    /// <summary>
+    /// El 49E del KY-024 tiene la malla del SS49E de la biblioteca (TO-92S de 4 × 3 × 1,52 mm con patas de 14,5): importada del GLB con
+    /// <see cref="MechanicsImport.Read"/>, en mm, y en la pieza con el centro del cuerpo en el punto del sensor.
+    /// </summary>
+    [Fact]
+    public void The_49E_has_the_SS49E_mesh_from_the_library()
+    {
+        var read = Assert.Single(MechanicsImport.Read(Path.Combine(AppContext.BaseDirectory, "Datos", "SS49E.glb")));
+        Assert.Equal("SS49E", read.Name);
+        Assert.Equal(4.0, read.Mesh.Size.X, 0.05);
+        Assert.Equal(17.5, read.Mesh.Size.Y, 0.05);
+        Assert.Equal(1.6, read.Mesh.Size.Z, 0.1);
+        var m = StationMechanics.Mdf().Mechanics;
+        var hall = Assert.Single(m.Parts, p => p.Device == "KY1");
+        var mesh = m.MeshOf(hall)!;
+        // Cara marcada hacia −Y de la pieza y patas a lo largo de −Z; el cuerpo, centrado en el origen.
+        Assert.Equal(1.6, mesh.Size.Y, 0.1);
+        Assert.InRange(mesh.Min.Y, -0.9, -0.7);
+        Assert.InRange(mesh.Min.Z, -16.1, -15.9);
+    }
+
     /// <summary>guias\estacion-mecanica*.unicomp son lo que da este constructor; con UNICOMP_REGENERAR=1 se reescriben.</summary>
     [Theory]
     [InlineData("estacion-mecanica.unicomp", false)]

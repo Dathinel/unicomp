@@ -38,5 +38,11 @@
  "Tapa_vaso": {"kind": "Commercial", "family": "objeto", "designation": "Tapa del vaso"},
  "Bandera_meta": {"kind": "Fabricated", "family": "pista"},
  "Muro_ladrillo": {"kind": "Fabricated", "family": "pista"},
- "Pista_ejemplo": {"kind": "Fabricated", "family": "pista"}
+ "Pista_ejemplo": {"kind": "Fabricated", "family": "pista"},
+ "Carcasa_HC-SR04": {"kind": "Fabricated", "materialId": "pla-fdm", "process": "Fdm"},
+ "Carcasa_VL53L0X": {"kind": "Fabricated", "materialId": "pla-fdm", "process": "Fdm"},
+ "Carcasa_FC-51": {"kind": "Fabricated", "materialId": "pla-fdm", "process": "Fdm"},
+ "Carcasa_TCRT5000": {"kind": "Fabricated", "materialId": "pla-fdm", "process": "Fdm"},
+ "Carcasa_H206": {"kind": "Fabricated", "materialId": "pla-fdm", "process": "Fdm"},
+ "Carcasa_GY-521": {"kind": "Fabricated", "materialId": "pla-fdm", "process": "Fdm"}
 }

@@ -234,7 +234,7 @@ public interface IMagneticField
 
 /// <summary>Sensor Hall lineal 49E frente a un <see cref="MagnetRotor"/>: salida ratiométrica, VCC·(null − dip·campo) recortada a
 /// su excursión, detrás de la resistencia de salida. Nodos: salida, masa, VCC.</summary>
-public sealed class HallSensor : Element
+public sealed class HallSensor : Element, IStimulated
 {
     private readonly Driver _out;
     private readonly double[] _amps = new double[3];
@@ -257,6 +257,9 @@ public sealed class HallSensor : Element
 
     // La fem cambia con el tiempo: el sello de la matriz no se puede reutilizar entre pasos.
     internal override bool IsNonlinear => true;
+
+    /// <summary>El 49E suelto (SS49E): su estímulo son los imanes por segundo que pasan por delante.</summary>
+    public double Stimulus { get => Frequency; set => Frequency = Math.Max(value, 0); }
 
     // s.Time es el final del paso en el reloj del MNA (el campo de la física se fecha con él, no con un reloj propio que se desfasa al acoplar en marcha).
     internal override void StampMatrix(Stamper s) =>

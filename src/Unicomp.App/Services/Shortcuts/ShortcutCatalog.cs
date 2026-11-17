@@ -58,7 +58,7 @@ public static class ShortcutCatalog
         A("file.exportScopeCsv", "Exportar osciloscopio CSV…"),
         A("file.exportWord", "Informe de Word (IEEE)…"),
         A("file.importStep", "Importar STEP…"),
-        A("file.importMesh", "Importar STL, 3MF u OBJ…"),
+        A("file.importMesh", "Importar STL, 3MF, OBJ o GLB…"),
         A("file.importScad", "Importar OpenSCAD…"),
         A("file.exportStep", "Exportar STEP AP214…"),
         A("file.exportStep242", "Exportar STEP AP242…"),

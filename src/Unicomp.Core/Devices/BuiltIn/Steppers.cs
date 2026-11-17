@@ -148,7 +148,7 @@ public sealed class StepDriver : IDeviceModel
 /// ULN2003 con el 28BYJ-48: las entradas IN1–IN4 encienden cada bobina (y su LED) y la secuencia de bobinas encendidas marca la
 /// posición del rotor en medios pasos (8 por ciclo eléctrico, 64 por vuelta del rotor) con la reductora de 63,68395:1 (hoja de
 /// Kiatronics: 5,625°/64 por medio paso). Pasos más rápidos que el máximo arrastre (parámetro <c>pasosMaxPorSegundo</c>, 1000
-/// medios pasos por segundo a 5 V) se pierden, como en el motor real. El eje sale como <c>angle@MOTOR</c>.
+/// medios pasos por segundo a 5 V) se pierden, como en el motor real. El eje sale como <c>angle@A</c> (la primera salida del zócalo, el hilo azul).
 /// Con física, el eje es el de <c>Physics.StepperDrive</c> (par e inercia, pasos perdidos por la carga).
 /// shortcut: sin la corriente de las bobinas en el MNA.
 /// </summary>
@@ -225,7 +225,7 @@ public sealed class Uln2003Stepper : IDeviceModel
 
     public DeviceVisual Visual => new(new Dictionary<string, double>
     {
-        ["angle@MOTOR"] = Shaft ?? Angle,
+        ["angle@A"] = Shaft ?? Angle,
         ["led1"] = _in[0] ? 1 : 0, ["led2"] = _in[1] ? 1 : 0, ["led3"] = _in[2] ? 1 : 0, ["led4"] = _in[3] ? 1 : 0,
     });
 

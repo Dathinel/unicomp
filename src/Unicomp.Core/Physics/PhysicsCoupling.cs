@@ -16,7 +16,8 @@ namespace Unicomp.Core.Physics;
 /// Convenciones de la pieza mecánica: la caja del servo con el eje en su origen y a lo largo de su +Y; el pulsador con la cara del émbolo
 /// en su origen y el émbolo hacia +Y; el 49E en su origen, sensible a lo largo de su +Y; el motor DC y el paso a paso, la caja de la
 /// bisagra de su eje (el paso a paso puede ser el motor o su driver); el H206, el disco que gira en su bisagra; los sensores de distancia
-/// miran por su +Y desde su origen; el MPU6050 mide en los ejes de su pieza.
+/// miran por su +Y desde su origen; el MPU6050 mide en los ejes de su pieza. El servo con su + y su − cableados toma la tensión real de
+/// ellos (par, velocidad y reinicio); si no, la nominal.
 /// </summary>
 public static partial class PhysicsCoupling
 {
@@ -32,7 +33,7 @@ public static partial class PhysicsCoupling
 
     private static StepperDrive Byj48(string part, string driver) => new(part, 0.0343, 2038, 1.5, 4.4e-5, driver) { Component = driver };
 
-    private static readonly string[] StepDrivers = ["A4988", "TMC2208", "ULN2003"], CoilEnds = ["_1A", "_1B", "_2A", "_2B"];
+    private static readonly string[] StepDrivers = ["A4988", "TMC2208", "ULN2003"], CoilEnds = ["_1A", "_1B", "_2A", "_2B"], UlnOutputs = ["A", "B", "C", "D"];
 
     /// <summary>Los dispositivos que salen del montaje, ya añadidos a la escena (en el orden de las piezas, luego los estudios).</summary>
     public static List<IPhysicsDevice> Attach(PhysicsScene scene, MechanicsModel model, Circuit.Circuit circuit, ComponentCatalog catalog, CommercialLibrary? commercials)
@@ -46,13 +47,22 @@ public static partial class PhysicsCoupling
             .Select(p => MagnetOnPart.FromCommercial(p, commercials, p.Notes.Contains("norte hacia abajo", StringComparison.OrdinalIgnoreCase)))
             .OfType<MagnetOnPart>().ToList();
         CircuitNodes? nodes = null;
-        // El driver de paso a paso conectado a una salida del motor (sus bobinas 1A…2B o el conector MOTOR del ULN2003).
+        // El driver de paso a paso conectado a un hilo del motor (sus bobinas 1A…2B o las salidas A…D del zócalo del ULN2003).
         string? DriverOf(string motor, ComponentDefinition def)
         {
             nodes ??= CircuitAnalysis.Nodes(circuit, catalog);
             var mine = def.Pins.Select(p => nodes.TryNode(new PinRef(motor, p.Name), out int n) ? n : -1).Where(n => n > 0).ToHashSet();
             return circuit.Components.FirstOrDefault(c => StepDrivers.Contains(c.DefinitionId) && catalog.Find(c.DefinitionId) is { } d
-                && d.Pins.Any(p => (p.Name == "MOTOR" || CoilEnds.Any(p.Name.EndsWith)) && nodes.TryNode(new PinRef(c.Reference, p.Name), out int n) && mine.Contains(n)))?.Reference;
+                && d.Pins.Any(p => (UlnOutputs.Contains(p.Name) || CoilEnds.Any(p.Name.EndsWith)) && nodes.TryNode(new PinRef(c.Reference, p.Name), out int n) && mine.Contains(n)))?.Reference;
+        }
+        // Un pin con algo más en su nodo (el + del servo cableado a una fuente); null si está al aire.
+        PinRef? Wired(string reference, string pin)
+        {
+            nodes ??= CircuitAnalysis.Nodes(circuit, catalog);
+            var me = new PinRef(reference, pin);
+            if (!nodes.TryNode(me, out int n)) return null;
+            return circuit.Components.Any(c => catalog.Find(c.DefinitionId) is { } d && d.Pins.Any(p => new PinRef(c.Reference, p.Name) != me
+                && nodes.TryNode(new PinRef(c.Reference, p.Name), out int m) && m == n)) ? me : null;
         }
         foreach (var part in model.Parts)
         {
@@ -68,8 +78,8 @@ public static partial class PhysicsCoupling
             var (on, origin, look) = scene.FrameOf(part.Id) is not null ? (part.Id, default(Point3d), up) : ((string?)null, Rigid.FromPose(part.Pose).T, Rigid.FromPose(part.Pose).Rotate(up));
             IPhysicsDevice? device = (def.Id, e.Model, e.Behavior) switch
             {
-                ("Servo_SG90", _, _) => new ServoDrive(part.Id, Devices.BuiltIn.Servo.Sg90, reference) { Component = reference },
-                ("Servo_MG996R", _, _) => new ServoDrive(part.Id, Devices.BuiltIn.Servo.Mg996r, reference) { Component = reference },
+                ("Servo_SG90", _, _) => new ServoDrive(part.Id, Devices.BuiltIn.Servo.Sg90, reference) { Component = reference, Supply = Wired(reference, "+"), Ground = Wired(reference, "-") },
+                ("Servo_MG996R", _, _) => new ServoDrive(part.Id, Devices.BuiltIn.Servo.Mg996r, reference) { Component = reference, Supply = Wired(reference, "+"), Ground = Wired(reference, "-") },
                 ("A4988" or "TMC2208", _, _) => Nema17(part.Id, reference),
                 ("ULN2003", _, _) => Byj48(part.Id, reference),
                 ("NEMA17_17HS4401", _, _) => DriverOf(reference, def) is { } d ? Nema17(part.Id, d) : null,
@@ -86,14 +96,14 @@ public static partial class PhysicsCoupling
                 (_, ElectricalModel.Motor, _) => new DcMotorDrive(part.Id, reference,
                     Ratio().Match(def.Id) is { Success: true } m && int.TryParse(m.Groups[1].Value, PhysicsDevice.Es, out int ratio) && ratio > 0 ? ratio : e.Param("gear", 1), e.Param("efficiency", 1)),
                 // El 49E en su pieza: el punto y el eje siguen a la pieza en la escena (no la Pose guardada, que el resolvedor puede mover).
-                (_, _, "hall-module" or "hall-switch-module") when magnets.Count > 0 => scene.FrameOf(part.Id) is not null
+                (_, _, "hall-module" or "hall-switch-module" or "hall-linear") when magnets.Count > 0 => scene.FrameOf(part.Id) is not null
                     ? new MagneticProbe(magnets, default, up, reference, part.Id)
                     : new MagneticProbe(magnets, Rigid.FromPose(part.Pose).T, Rigid.FromPose(part.Pose).Rotate(up), reference),
                 _ => null,
             };
             if (device is null)
             {
-                scene.AddNotice("FISICA_SIN_MODELO", $"«{part.Name}» es por fuera {reference} ({def.Id}), que todavía no tiene cara física" + (e.Behavior is "hall-module" or "hall-switch-module" ? " (no hay imanes del catálogo en el montaje)."
+                scene.AddNotice("FISICA_SIN_MODELO", $"«{part.Name}» es por fuera {reference} ({def.Id}), que todavía no tiene cara física" + (e.Behavior is "hall-module" or "hall-switch-module" or "hall-linear" ? " (no hay imanes del catálogo en el montaje)."
                     : def.Id is "NEMA17_17HS4401" or "28BYJ-48" ? " (no hay un A4988, TMC2208 o ULN2003 conectado a sus bobinas)." : "."));
                 continue;
             }

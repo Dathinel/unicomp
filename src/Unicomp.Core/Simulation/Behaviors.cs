@@ -93,6 +93,9 @@ public static class ModuleBehaviors
                     e.Param("vos", 0), e.Param("ron", 40), e.Param("response", 0), e.Param("ib", 0), e.Param("iq", 0), sinkAmps: e.Param("isink", 0)),
                 "hall-module" => new HallModule(pin("AO"), pin("G"), pin("+"), pin("DO"), pin("CURSOR"), e,
                     instance?.Position, SensorModels.Stimulus(def, instance)),
+                // El 49E suelto (SS49E): el mismo sensor que el del KY-024, sin comparador ni trimmer.
+                "hall-linear" => new HallSensor(pin("OUT"), ByRole(PinRole.Ground), pin("VCC"), e.Param("rout", 150), e.Param("null", 0.5),
+                    e.Param("dip", 0.1266), e.Param("width", 0.1203), e.Param("swing", 0.21)) { Stimulus = SensorModels.Stimulus(def, instance) },
                 "hall-switch-module" => new HallSwitchModule(pin("S"), ByRole(PinRole.Ground), pin("+"), e, SensorModels.Stimulus(def, instance)),
                 "module-load" => new ModuleLoad(ByRole(PinRole.PowerIn), ByRole(PinRole.Ground),
                     [.. def.Pins.Where(p => p.Role == PinRole.Bidirectional).Select(p => pin(p.Name))], e.Param("iq", 0), e.Param("pullup", 0)),
@@ -695,12 +698,15 @@ public sealed class QuiescentLoad(int hi, int lo, double amps, double kneeVolts 
     private double _ieq;
     internal override bool IsNonlinear => true;
 
+    /// <summary>La corriente por encima de la rodilla; se puede cambiar entre pasos (el servo, según el par que hace).</summary>
+    public double Amps { get; set; } = amps;
+
     internal override void StampMatrix(Stamper s)
     {
         _ieq = 0;
         if (s.Mode == AnalysisMode.Resistance) return;
-        if (s.V(Nodes[0]) - s.V(Nodes[1]) >= kneeVolts) { _ieq = amps; return; }
-        s.Conductance(Nodes[0], Nodes[1], amps / kneeVolts);
+        if (s.V(Nodes[0]) - s.V(Nodes[1]) >= kneeVolts) { _ieq = Amps; return; }
+        s.Conductance(Nodes[0], Nodes[1], Amps / kneeVolts);
     }
 
     internal override void StampRhs(Stamper s) { if (_ieq != 0) s.CurrentFlow(Nodes[0], Nodes[1], _ieq); }
@@ -708,7 +714,7 @@ public sealed class QuiescentLoad(int hi, int lo, double amps, double kneeVolts 
     internal override void Accept(Stamper s)
     {
         double v = s.V(Nodes[0]) - s.V(Nodes[1]);
-        Current = v >= kneeVolts ? amps : amps / kneeVolts * v;
+        Current = v >= kneeVolts ? Amps : Amps / kneeVolts * v;
         Power = v * Current;
     }
 }

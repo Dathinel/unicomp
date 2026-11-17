@@ -11,7 +11,10 @@ public sealed record ImportedObject(string Name, PartMesh Mesh, bool Repaired);
 /// </summary>
 public static class MechanicsImport
 {
-    /// <summary>Lee un .stl (un objeto con el nombre del archivo), un .3mf (un objeto por item del build, ya en la cama) o un .obj (uno por objeto).</summary>
+    /// <summary>
+    /// Lee un .stl (un objeto con el nombre del archivo), un .3mf (un objeto por item del build, ya en la cama), un .obj (uno por objeto) o
+    /// un .glb (un objeto: todas sus mallas, de metros e y arriba a mm; así entran las piezas de la biblioteca, como las carcasas de los sensores).
+    /// </summary>
     public static List<ImportedObject> Read(string path)
     {
         ArgumentNullException.ThrowIfNull(path);
@@ -21,9 +24,23 @@ public static class MechanicsImport
             ".stl" => [(Path.GetFileNameWithoutExtension(path), PartMesh.FromStl(File.ReadAllBytes(path)))],
             ".3mf" => ReadThreeMf(path),
             ".obj" => ObjFile.Read(File.ReadAllText(path), Path.GetFileNameWithoutExtension(path)),
-            _ => throw new InvalidDataException($"«{Path.GetFileName(path)}»: aquí se importan STL, 3MF y OBJ (STEP y .scad van por Archivo › Importar)."),
+            ".glb" => [(Path.GetFileNameWithoutExtension(path), FromGlb(Geometry.GlbReader.Read(path)))],
+            _ => throw new InvalidDataException($"«{Path.GetFileName(path)}»: aquí se importan STL, 3MF, OBJ y GLB (STEP y .scad van por Archivo › Importar)."),
         };
         return [.. raw.Select(r => Checked(r.Name, r.Mesh))];
+    }
+
+    /// <summary>Todas las mallas de un GLB en una (en mm, el y arriba de glTF se queda: es el de Mecánica).</summary>
+    public static PartMesh FromGlb(Geometry.GlbModel glb)
+    {
+        var mesh = Geometry.TriangleMesh.FromGlb(glb);
+        var soup = new float[mesh.Indices.Count * 3];
+        for (int i = 0; i < mesh.Indices.Count; i++)
+        {
+            var p = mesh.Positions[(int)mesh.Indices[i]] * 1000;
+            (soup[3 * i], soup[3 * i + 1], soup[3 * i + 2]) = (p.X, p.Y, p.Z);
+        }
+        return PartMesh.FromSoup(soup);
     }
 
     private static List<(string, PartMesh)> ReadThreeMf(string path)

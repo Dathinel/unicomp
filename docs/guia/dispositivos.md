@@ -350,16 +350,16 @@ Los ajustes como `direccion`, `oscilador`, `pasosPorVuelta` o `pasosMaxPorSegund
 
 Servos de modelismo: el ancho del pulso de control fija el ángulo objetivo y el brazo va hacia él a la velocidad sin carga de su hoja. Modelos `servo-sg90` (pieza `Servo_SG90`) y `servo-mg996r` (`Servo_MG996R`).
 
-- **Cableado.** La pieza de la biblioteca trae un solo pin, `CABLE`, que es la señal: se cablea a un GPIO del micro o a un `PWMn` del PCA9685. Con una pieza del cable de tres hilos, `S`/`SIG`/`SENAL` sería la señal y `+`/`−` la alimentación. La ficha admite hasta 6 V (SG90) o 7,2 V (MG996R).
+- **Cableado.** El cable de la pieza termina en su conector JR de tres hilos: `S` (naranja, la señal: a un GPIO del micro o a un `PWMn` del PCA9685), `+` (rojo) y `-` (marrón). La ficha admite hasta 6 V (SG90) o 7,2 V (MG996R). Del `+` al `-` el servo consume: en reposo los 10 mA de la hoja y, con la física, la corriente que da el par de su eje (hasta los 650 mA o 2,5 A de bloqueo), así que una fuente pequeña o un buck se cae si el servo se bloquea. Con la física y el `+` cableado, el par y la velocidad salen de la tensión que llega de verdad; sin cablear, de la nominal (4,8 V).
 - **El modelo.** Acepta pulsos de 300 a 3000 µs con un periodo de al menos 2,5 ms (los flancos sueltos se entienden a 20 ms). El ancho manda el ángulo: de 500 a 2400 µs para 180° en el SG90 (el recorrido de las bibliotecas Servo y ESP32Servo) y de 500 a 2500 µs en el MG996R. Dentro de la banda muerta (10 µs el SG90, 5 µs el MG996R) un cambio de pulso no mueve el objetivo. El brazo nace a 90° y corre a 0,1 s/60° (SG90) o 0,17 s/60° (MG996R) a 4,8 V; sin pulsos se queda donde está.
 - **Se ve.** En el 3D gira el cuerno del servo desde el centro de su recorrido. En Comportamiento no hay registros ni transacciones: su estado es el propio movimiento.
-- **No simula aún.** La física: ni par ni carga (F5).
+- **Con física.** El brazo es el de la física, con su par y su carga (ver `fisica.md`).
 
 ### Driver de paso a paso A4988 o TMC2208 con un NEMA 17
 
 Cada flanco de subida de STEP avanza un micropaso en el sentido de DIR. Modelos `a4988` (pieza `A4988`) y `tmc2208` (`TMC2208`); el motor es la pieza `NEMA17_17HS4401` (200 pasos por vuelta, el parámetro `pasosPorVuelta` de la ficha del driver).
 
-- **Cableado.** Los pines de la pieza llevan su prefijo: `A4988_STEP`, `A4988_DIR`, `A4988_EN`, `A4988_MS1`–`A4988_MS3`, `A4988_SLP`, `A4988_RST`, `A4988_VDD` (3,0 a 5,5 V de lógica) y `A4988_GND`; el TMC2208 los mismos con `TMC2208_`, sin SLP ni RST. Las salidas `1A`, `1B`, `2A` y `2B` van a las bobinas del motor. EN es activo bajo: alto suelta el motor y al aire cuenta como bajo (en el modelo no hay pull-up en EN). En el A4988, SLP va a VDD por una resistencia de 10 kΩ de la placa (queda alto solo), pero RST al aire queda bajo y la placa no da pasos, como la real: hay que llevarlo alto.
+- **Cableado.** Los pines de la pieza llevan su prefijo: `A4988_STEP`, `A4988_DIR`, `A4988_EN`, `A4988_MS1`–`A4988_MS3`, `A4988_SLP`, `A4988_RST`, `A4988_VDD` (3,0 a 5,5 V de lógica) y `A4988_GND`; el TMC2208 los mismos con `TMC2208_`, sin SLP ni RST. Las salidas `1A`, `1B`, `2A` y `2B` van a los cuatro hilos del motor: `A+` (negro) y `A-` (verde) de la bobina A, `B+` (rojo) y `B-` (azul) de la bobina B. EN es activo bajo: alto suelta el motor y al aire cuenta como bajo (en el modelo no hay pull-up en EN). En el A4988, SLP va a VDD por una resistencia de 10 kΩ de la placa (queda alto solo), pero RST al aire queda bajo y la placa no da pasos, como la real: hay que llevarlo alto.
 - **El modelo.** La resolución la fijan los pines MS tal como están en el instante del paso:
 
 | Driver | Índice | Micropasos |
@@ -373,7 +373,7 @@ Cada flanco de subida de STEP avanza un micropaso en el sentido de DIR. Modelos 
 
 ### ULN2003 con el 28BYJ-48
 
-La placa ULN2003 con su motor de cinco hilos. Modelo `uln2003-28byj48` (pieza `ULN2003`) con el `28BYJ-48` enchufado a su conector `MOTOR`.
+La placa ULN2003 con su motor de cinco hilos. Modelo `uln2003-28byj48` (pieza `ULN2003`) con el `28BYJ-48` en su zócalo de cinco pines: `A`, `B`, `C` y `D` (las salidas 1 a 4, a los hilos azul, rosa, amarillo y naranja del motor) y `COM` (el rojo, el común a `+`).
 
 - **Cableado.** `+` es la alimentación (5 a 12 V) y `−` la masa común; `IN1`–`IN4` son las entradas de las bobinas e `IN5`–`IN7` quedan sin uso.
 - **El modelo.** La posición sale de la secuencia de bobinas encendidas, en medios pasos: 8 por ciclo eléctrico (IN1; IN1+IN2; IN2; IN2+IN3; IN3; IN3+IN4; IN4; IN4+IN1, el orden de la biblioteca Stepper y del HALF4WIRE de AccelStepper). Adelantar una fase es un medio paso, dos fases un paso entero y la opuesta no define sentido; los cambios dentro de 50 µs cuentan como uno solo (los cuatro pines cambian uno tras otro en pocos µs). Son 64 medios pasos por vuelta del rotor con la reductora real de 63,68395:1: unos 4076 medios pasos por vuelta del eje (la hoja dice 5,625°/64 por medio paso, que serían 4096). Por encima del máximo de arrastre (parámetro `pasosMaxPorSegundo`, 1000 medios pasos por segundo a 5 V) los pasos se pierden, como en el motor real.
@@ -418,7 +418,7 @@ Pantalla OLED de 128×64 con el SSD1306 por I²C. Modelo `ssd1306` (pieza `OLED_
 
 ### DS18B20
 
-El termómetro 1-Wire. Modelo `ds18b20` para una pieza `DS18B20` de tres pines (`GND`, `DQ`, `VDD`) que aún no está en la biblioteca 3D: no la puedes colocar del catálogo; el modelo ya existe y las pruebas la montan con la forma del BC547.
+El termómetro 1-Wire. Modelo `ds18b20` para las piezas `DS18B20` (en TO-92: con la cara plana delante y las patas abajo, `GND`, `DQ`, `VDD`) y `DS18B20_sonda` (la sonda sumergible de acero con cable de tres hilos: `VDD` rojo, `DQ` amarillo, `GND` negro).
 
 - **Cableado.** VDD a 3,3 o 5 V, GND y DQ con su pull-up de 4,7 kΩ. DQ es entrada y salida a la vez: el modelo baja la línea o la suelta en alta impedancia, como el drenador abierto real.
 - **El modelo.** 1-Wire en «modo fino»: el micro emulado ve los flancos de DQ con su instante. Reinicio con la línea baja 480 µs o más (se acepta desde 300 µs) y pulso de presencia (el sensor baja DQ unos 30 µs después y la mantiene baja 120 µs); franjas de escritura (bajo menos de 35 µs es un 1, ya contando el retraso del cuanto) y de lectura (si toca mandar un 0, baja DQ durante 30 µs desde el flanco del maestro). Su holgura declarada es de 8 µs: la biblioteca OneWire muestrea unos 13 µs tras bajar la línea.
@@ -470,16 +470,16 @@ El detalle raro del sketch a mano: **sube DQ 1,2 ms antes de cada reinicio**. Es
 
 | Dispositivo | Pieza | Nivel | Bus o pines | Magnitudes |
 |---|---|---|---|---|
-| Servo SG90 | `Servo_SG90` | C# | Pulso por `CABLE` (PWM o flancos) | — |
-| Servo MG996R | `Servo_MG996R` | C# | Pulso por `CABLE` (PWM o flancos) | — |
+| Servo SG90 | `Servo_SG90` | C# | Pulso por `S` (PWM o flancos); consumo de `+` a `-` | — |
+| Servo MG996R | `Servo_MG996R` | C# | Pulso por `S` (PWM o flancos); consumo de `+` a `-` | — |
 | PCA9685 | `PCA9685` | C# | I²C 0x40 (`direccion`) | — |
 | A4988 | `A4988` | C# | STEP, DIR, EN, MS1–MS3, SLP, RST | — |
 | TMC2208 | `TMC2208` | C# | STEP, DIR, EN, MS1, MS2 | — |
-| ULN2003 + 28BYJ-48 | `ULN2003` | C# | IN1–IN4 | — |
+| ULN2003 + 28BYJ-48 | `ULN2003` | C# | IN1–IN4; zócalo A–D y COM | — |
 | LCD 1602 (HD44780) | `LCD_1602_Azul`, `LCD_1602_Verde` | C# | RS, RW, E, D0–D7 | — |
 | LCD 1602 I²C (PCF8574) | `LCD_1602_I2C` | C# | I²C 0x27 (`direccion`) | — |
 | OLED SSD1306 | `OLED_0.96_SSD1306` | C# | I²C 0x3C (`direccion`) | — |
-| DS18B20 | `DS18B20` (aún sin GLB) | C# | 1-Wire por DQ | T |
+| DS18B20 | `DS18B20`, `DS18B20_sonda` | C# | 1-Wire por DQ | T |
 | HC-SR04 | `HC-SR04` | C# | TRIG y ECHO | distancia, Taire |
 | Zumbador activo | `Buzzer_12mm` | C# | Nivel en `+` | — |
 | Zumbador pasivo | `Buzzer_pasivo_9mm` | C# | PWM en `+` | — |

@@ -26,11 +26,11 @@ La barra de estado resume la entrada, por ejemplo: «motor.step: 5 piezas distin
 
 Como son piezas modeladas normales, puedes abrirlas con **Editar pieza**, cambiarles el material o el acabado, ponerlas en relaciones de ensamblaje o exportarlas otra vez con su forma exacta.
 
-## Importar STL, 3MF u OBJ
+## Importar STL, 3MF, OBJ o GLB
 
-**STL, 3MF u OBJ…** trae mallas sueltas, normalmente para imprimir:
+**STL, 3MF, OBJ o GLB…** trae mallas sueltas, normalmente para imprimir:
 
-- Un STL es una pieza (con el nombre del archivo); un 3MF, una por objeto; un OBJ, una por cada objeto `o` o grupo `g` que declare.
+- Un STL es una pieza (con el nombre del archivo); un 3MF, una por objeto; un OBJ, una por cada objeto `o` o grupo `g` que declare; un GLB, una con todas sus mallas (en metros y con el y hacia arriba, como los de la biblioteca: así entran las carcasas de los sensores de `mecanica\sensores`).
 - Cada una entra como pieza **Importada** en PLA, con capa de 0,2 mm, 4 perímetros y 20 % de relleno, lista para la tanda de impresión. La malla queda dentro del `.unicomp`.
 - Si la malla no está cerrada, Manifold intenta repararla. Si no puede, la pieza se ve igual pero su comprobación queda en rojo y bloquea Fabricar.
 - El OBJ solo trae geometría: las mallas entran sin color ni material. Y como el formato no declara unidades, se lee en milímetros; la barra de estado lo avisa («El OBJ no dice sus unidades: se leyó en mm.»).

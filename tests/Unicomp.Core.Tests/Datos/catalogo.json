@@ -1,6 +1,6 @@
 {
  "version": 3,
- "generated": "2026-11-15 13:25",
+ "generated": "2026-11-17 11:20",
  "origin": "Blender 5.1.2",
  "components": [
   {
@@ -900,7 +900,7 @@
    },
    "bonds": null,
    "package": "Dip",
-   "bytes": 50480,
+   "bytes": 49088,
    "aliases": [
     "inversor",
     "Schmitt",
@@ -1241,7 +1241,7 @@
    },
    "bonds": null,
    "package": "Dip",
-   "bytes": 57860,
+   "bytes": 56468,
    "aliases": [
     "XOR",
     "puerta lógica",
@@ -3161,7 +3161,7 @@
     ]
    ],
    "package": "Other",
-   "bytes": 27024,
+   "bytes": 27032,
    "aliases": [
     "botón",
     "tact switch"
@@ -4135,7 +4135,7 @@
    },
    "footprint": null,
    "file": "drivers/TB6612FNG.glb",
-   "description": "Puente H doble TB6612FNG (Pololu #713) (detallada en Blender, más que en el visor)",
+   "description": "Puente H doble TB6612FNG (detallada en Blender, más que en el visor)",
    "inferred": false,
    "sizeMm": [
     20.3,
@@ -4167,7 +4167,7 @@
     ]
    ],
    "package": "Other",
-   "bytes": 226676,
+   "bytes": 226664,
    "aliases": [
     "puente H",
     "driver de motor"
@@ -4797,7 +4797,7 @@
      "adcMax": 2.45
     },
     "mcu": {
-     "board": "ESP32 DevKit V1 (DOIT, 30 pines)",
+     "board": "ESP32 DevKit V1 (30 pines)",
      "chip": "ESP32-D0WD-V3",
      "module": "ESP32-WROOM-32",
      "cores": 2,
@@ -5232,7 +5232,7 @@
     ]
    },
    "file": "micros/ESP32_DevKit_30P.glb",
-   "description": "ESP32 DevKit V1 DOIT de 30 pines (WROOM-32, CP2102, EN/BOOT, micro-USB). Corriente por pin: 20 mA recomendados (el límite que usa Unicomp); el máximo absoluto es 40 mA.",
+   "description": "ESP32 DevKit V1 de 30 pines (WROOM-32, CP2102, EN/BOOT, micro-USB). Corriente por pin: 20 mA recomendados (el límite que usa Unicomp); el máximo absoluto es 40 mA.",
    "inferred": false,
    "sizeMm": [
     52.4,
@@ -5316,7 +5316,7 @@
     ]
    ],
    "package": "Other",
-   "bytes": 157016,
+   "bytes": 143932,
    "aliases": [
     "microcontrolador",
     "micro",
@@ -5772,7 +5772,7 @@
    "electrical": {
     "model": "Resistor",
     "value": 15000,
-    "maxVoltage": 0,
+    "maxVoltage": 150,
     "maxCurrent": 0,
     "polarized": false,
     "pnp": false,
@@ -5814,7 +5814,7 @@
     ]
    },
    "file": "basicos/LDR_GL5528.glb",
-   "description": "Fotorresistencia GL5528 (LDR de CdS): cabeza O5,1 con dos planos a 4,3 y 2 de grueso, pista naranja en serpentin, patas O0,5 a paso 3,4 (33,6 mm bajo la cabeza; 36 en total). Sin polaridad. 10-20 kohm a 10 lx, 1 Mohm en oscuridad, gamma 0,6. Origen = 5 mm bajo la cabeza (plano de asiento). [inferido: los 5 mm de pata sobre el asiento]",
+   "description": "Fotorresistencia GL5528 (LDR de CdS): cabeza O5,1 con dos planos a 4,3 y 2 de grueso, pista naranja en serpentin, patas O0,5 a paso 3,4 (33,6 mm bajo la cabeza; 36 en total). Sin polaridad. 10-20 kohm a 10 lx, 1 Mohm en oscuridad, gamma 0,6. Origen = 5 mm bajo la cabeza (plano de asiento). [inferido: los 5 mm de pata sobre el asiento]. Simulación con la hoja GL55 de Senba: γ 0,6, 1 MΩ en oscuridad y 150 V máximos [inferido: 15 kΩ a 10 lx, la mitad del rango de 10 a 20 kΩ de la hoja; se calibra].",
    "inferred": true,
    "sizeMm": [
     5.1,
@@ -7407,7 +7407,7 @@
     ]
    ],
    "package": "Other",
-   "bytes": 169980,
+   "bytes": 156912,
    "aliases": [
     "microcontrolador",
     "micro",
@@ -8175,7 +8175,7 @@
      "adcMax": 2.45
     },
     "mcu": {
-     "board": "NodeMCU-32S (Ai-Thinker)",
+     "board": "NodeMCU-32S",
      "chip": "ESP32-D0WD-V3",
      "module": "ESP32-WROOM-32",
      "cores": 2,
@@ -8679,7 +8679,7 @@
     ]
    },
    "file": "micros/NodeMCU_32S.glb",
-   "description": "NodeMCU-32S (Ai-Thinker, modulo ESP-32S, CP2102, micro-USB, botones EN y BOOT) de 38 pines: PCB 48,3x25,4x1,6, dos hileras de 19 a 22,86 mm (entra en las filas b e i de la protoboard), pines hacia -z (tip z=-8,5). Mismos nombres que ESP32_DevKit_38P: hilera -y de la antena (-x) al USB (+x) 3V3 EN G36(SVP) G39(SVN) G34 G35 G32 G33 G25 G26 G27 G14 G12 GND G13 SD2 SD3 CMD 5V; hilera +y GND_2 G23 G22 TX RX G21 GND_3 G19 G18 G5 G17 G16 G4 G0 G2 G15 SD1 SD0 CLK. Origen = centro de la cara de abajo de la PCB. [inferido: posicion de CP2102, AMS1117, LED y botones]. Corriente por pin: 20 mA recomendados (el límite que usa Unicomp); el máximo absoluto es 40 mA.",
+   "description": "NodeMCU-32S (modulo ESP-32S, CP2102, micro-USB, botones EN y BOOT) de 38 pines: PCB 48,3x25,4x1,6, dos hileras de 19 a 22,86 mm (entra en las filas b e i de la protoboard), pines hacia -z (tip z=-8,5). Mismos nombres que ESP32_DevKit_38P: hilera -y de la antena (-x) al USB (+x) 3V3 EN G36(SVP) G39(SVN) G34 G35 G32 G33 G25 G26 G27 G14 G12 GND G13 SD2 SD3 CMD 5V; hilera +y GND_2 G23 G22 TX RX G21 GND_3 G19 G18 G5 G17 G16 G4 G0 G2 G15 SD1 SD0 CLK. Origen = centro de la cara de abajo de la PCB. [inferido: posicion de CP2102, AMS1117, LED y botones]. Corriente por pin: 20 mA recomendados (el límite que usa Unicomp); el máximo absoluto es 40 mA.",
    "inferred": true,
    "sizeMm": [
     49.0,
@@ -8729,7 +8729,7 @@
     ]
    ],
    "package": "Other",
-   "bytes": 398256,
+   "bytes": 398244,
    "aliases": [
     "microcontrolador",
     "micro",
@@ -8894,7 +8894,7 @@
    },
    "footprint": null,
    "file": "modulos/E01-ML01DP5.glb",
-   "description": "Modulo de radio EBYTE E01-ML01DP5 (nRF24L01+ con PA y LNA, 3,3 V): PCB 33,4x18 con blindaje (3,68 con la PCB) y conector SMA de borde con su antena. Modelado acostado sobre el blindaje, con el header 2x4 hacia +z (tip z=12,8) como en el montaje: fila impar a 1,45 del borde +x, pin 1 (GND) a 5,15 del borde +y; 1 GND, 2 VCC, 3 CE, 4 CSN, 5 SCK, 6 MOSI, 7 MISO, 8 IRQ. Origen = centro de la cara del blindaje. [inferido: color de la PCB, grosor 1,6, tamano del blindaje y antena de 105 mm acodada]. Es de 3,3 V (máximo absoluto 3,6 V): nunca al pin de 5 V. El header 2x4 no entra en la protoboard: se cablea con hembras.",
+   "description": "Módulo de radio nRF24L01+ con PA y LNA (E01-ML01DP5), de 3,3 V: PCB 33,4x18 con blindaje (3,68 con la PCB) y conector SMA de borde con su antena. Modelado acostado sobre el blindaje, con el header 2x4 hacia +z (tip z=12,8) como en el montaje: fila impar a 1,45 del borde +x, pin 1 (GND) a 5,15 del borde +y; 1 GND, 2 VCC, 3 CE, 4 CSN, 5 SCK, 6 MOSI, 7 MISO, 8 IRQ. Origen = centro de la cara del blindaje. [inferido: color de la PCB, grosor 1,6, tamano del blindaje y antena de 105 mm acodada]. Es de 3,3 V (máximo absoluto 3,6 V): nunca al pin de 5 V. El header 2x4 no entra en la protoboard: se cablea con hembras. Consume 20 mA en recepción (manual del fabricante, p. 5), lo que simula Unicomp; los picos de 130 mA al transmitir no se simulan.",
    "inferred": true,
    "sizeMm": [
     54.9,
@@ -8911,15 +8911,14 @@
    "properties": {},
    "bonds": null,
    "package": "Other",
-   "bytes": 71196,
+   "bytes": 61508,
    "aliases": [
     "radio",
     "nRF24L01",
     "nRF24",
     "2,4 GHz",
     "antena",
-    "transceptor",
-    "EBYTE"
+    "transceptor"
    ]
   },
   {
@@ -9124,7 +9123,7 @@
     ]
    },
    "file": "sensores/AHT20_BMP280.glb",
-   "description": "Modulo morado AHT20 + BMP280 (I2C, 3,3 V): PCB 16x12, AHT20 3x3x1 y BMP280 2x2,5x0,95; header de 4 en y=+4,4 con los pines hacia -z (tip z=-8,5), de -x a +x VDD GND SDA SCL. Origen = centro de la cara de abajo de la PCB. [inferido: orden fisico de los pines (hay modulos VDD SDA GND SCL: mirar la serigrafia), grosor 1,6 (el dibujo usa 1,2) y posicion de los chips]",
+   "description": "Modulo morado AHT20 + BMP280 (I2C, 3,3 V): PCB 16x12, AHT20 3x3x1 y BMP280 2x2,5x0,95; header de 4 en y=+4,4 con los pines hacia -z (tip z=-8,5), de -x a +x VDD GND SDA SCL. Origen = centro de la cara de abajo de la PCB. [inferido: orden fisico de los pines (hay modulos VDD SDA GND SCL: mirar la serigrafia), grosor 1,6 (el dibujo usa 1,2) y posicion de los chips]. Hasta 3,6 V por el BMP280 (el AHT20 aguanta 5,5 V); en la simulación gasta 1 mA, lo del AHT20 midiendo (980 µA) [inferido: pull-ups de 10 kΩ en SDA y SCL, que las hojas de los chips no dan].",
    "inferred": true,
    "sizeMm": [
     16.0,
@@ -9566,7 +9565,7 @@
    },
    "footprint": null,
    "file": "sensores/KY-024.glb",
-   "description": "Modulo KY-024 (Hall lineal 49E + comparador LM393): PCB roja 36x15x1,6 con serigrafia blanca, agujero O3,2 junto al header y horquilla en +x (ranura 3 x 7 entre dos brazos con agujeros rotulados G y +S); trimmer 3296W azul de 100 k (104) del lado de AO, LM393 SOIC-8 del lado de DO, LED L1 junto a DO y L2 junto a AO, R1..R6 SMD. El 49E va de pie pasada la punta de la horquilla, cara marcada hacia +x, con las patas largas dobladas desde tres pads (+ G S) al fondo de la ranura: envolvente 45x15x14, la de la ficha de Joy-it. Header de 4 acodado hacia -x (tip x=-24): de -y a +y DO, +, G, AO. Pad CURSOR junto al trimmer = cursor del trimmer = pata 3 (IN+) del LM393: ahi llega RH1 (1 M) desde DO. Origen = centro de la cara de abajo de la PCB. [inferido de la foto, sin medir: cotas de ranura y brazos, posicion exacta de cada pieza, color de los LED, que pad del 49E es + G S y el vuelo de 3 mm del 49E]",
+   "description": "Modulo KY-024 (Hall lineal 49E + comparador LM393): PCB roja 36x15x1,6 con serigrafia blanca, agujero O3,2 junto al header y horquilla en +x (ranura 3 x 7 entre dos brazos con agujeros rotulados G y +S); trimmer 3296W azul de 100 k (104) del lado de AO, LM393 SOIC-8 del lado de DO, LED L1 junto a DO y L2 junto a AO, R1..R6 SMD. El 49E va de pie pasada la punta de la horquilla, cara marcada hacia +x, con las patas largas dobladas desde tres pads (+ G S) al fondo de la ranura: envolvente 45x15x14, la de la ficha del fabricante. Header de 4 acodado hacia -x (tip x=-24): de -y a +y DO, +, G, AO. Pad CURSOR junto al trimmer = cursor del trimmer = pata 3 (IN+) del LM393: ahi llega RH1 (1 M) desde DO. Origen = centro de la cara de abajo de la PCB. [inferido de una foto del modulo, sin medir: cotas de ranura y brazos, posicion exacta de cada pieza, color de los LED, que pad del 49E es + G S y el vuelo de 3 mm del 49E]. Resistencias del esquema de Protosupplies (150 Ω, 1 kΩ, trimmer de 100 kΩ y pull-up de 10 kΩ); alimentación de 3 a 5 V (ficha del fabricante) [inferido: 8 mA de consumo, los 6 mA típicos del 49E más el LM393 y el LED de encendido (el de DO se simula aparte), y el máximo de 5,5 V].",
    "inferred": true,
    "sizeMm": [
     45.0,
@@ -9583,7 +9582,7 @@
    "properties": {},
    "bonds": null,
    "package": "Other",
-   "bytes": 221816,
+   "bytes": 221840,
    "aliases": [
     "hall",
     "hall lineal",
@@ -11476,8 +11475,8 @@
    "referencePrefix": "M",
    "pins": [
     {
-     "name": "CABLE",
-     "kind": "Wire",
+     "name": "+",
+     "kind": "Female",
      "position": {
       "x": -0.0526,
       "y": -0.0119,
@@ -11487,7 +11486,50 @@
       "x": -1.0,
       "y": 0.0,
       "z": 0.0
-     }
+     },
+     "aliases": [
+      "V+"
+     ],
+     "role": "PowerIn",
+     "maxVoltage": 6
+    },
+    {
+     "name": "-",
+     "kind": "Female",
+     "position": {
+      "x": -0.0526,
+      "y": -0.0119,
+      "z": 0.00254
+     },
+     "direction": {
+      "x": -1.0,
+      "y": 0.0,
+      "z": 0.0
+     },
+     "aliases": [
+      "GND"
+     ],
+     "role": "Ground"
+    },
+    {
+     "name": "S",
+     "kind": "Female",
+     "position": {
+      "x": -0.0526,
+      "y": -0.0119,
+      "z": -0.00254
+     },
+     "direction": {
+      "x": -1.0,
+      "y": 0.0,
+      "z": 0.0
+     },
+     "aliases": [
+      "SIG",
+      "CABLE"
+     ],
+     "role": "Input",
+     "maxVoltage": 6
     }
    ],
    "electrical": {
@@ -11504,7 +11546,7 @@
    },
    "footprint": null,
    "file": "actuadores/Servo_SG90.glb",
-   "description": "Servo SG90 9 g con cuerno y cable JR",
+   "description": "Servo SG90 9 g con cuerno y cable JR. Cable de 3 hilos terminado en conector JR hembra de paso 2,54: pines S (señal, naranja), + (rojo) y - (marron), con la boca hacia -x. Tres hilos: S (señal, naranja), + (rojo, 4,8-6 V) y - (marrón). El servo consume del + lo que hace: en reposo 10 mA y bloqueado hasta 650 mA; con la física, su par sale de la tensión que le llega.",
    "inferred": false,
    "sizeMm": [
     70.2,
@@ -11571,7 +11613,7 @@
    "properties": {},
    "bonds": null,
    "package": "Other",
-   "bytes": 78408,
+   "bytes": 79140,
    "aliases": [
     "servomotor",
     "servo"

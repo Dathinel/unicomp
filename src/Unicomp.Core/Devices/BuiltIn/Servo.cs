@@ -1,5 +1,6 @@
 using Unicomp.Core.Catalog;
 using Unicomp.Core.Cosim;
+using Unicomp.Core.Simulation;
 
 namespace Unicomp.Core.Devices.BuiltIn;
 
@@ -43,6 +44,8 @@ public sealed class Servo : IDeviceModel
     private IDeviceHost? _host;
     private double _angle, _target, _from, _fromTime, _rise = double.NaN, _pulseUs;
     private bool _moving, _physical;
+    private readonly bool _wired;
+    private QuiescentLoad? _load;
 
     public Servo(ServoSpec spec, ComponentDefinition definition)
     {
@@ -52,8 +55,8 @@ public sealed class Servo : IDeviceModel
         // Con el cable de tres hilos en la biblioteca (S, +, −) se usa cada uno; con el cable de un solo pin, ese pin es la señal.
         string signal = SignalPins.FirstOrDefault(p => definition.Pins.Any(x => x.Name == p)) ?? definition.Pins[0].Name;
         List<DevicePin> pins = [new("SIG", DevicePinRole.Input, signal)];
-        if (definition.Pins.Any(p => p.Name == "+") && definition.Pins.Any(p => p.Name == "-"))
-            pins.AddRange([new("+", DevicePinRole.Power), new("-", DevicePinRole.Ground)]);
+        _wired = definition.Pins.Any(p => p.Name == "+") && definition.Pins.Any(p => p.Name == "-");
+        if (_wired) pins.AddRange([new("+", DevicePinRole.Power), new("-", DevicePinRole.Ground)]);
         Info = new DeviceInfo(spec.Id, spec.Name, 1, DeviceLevel.CSharp, pins) { Source = spec.Source };
         _angle = _target = _from = spec.Range / 2;
     }
@@ -69,6 +72,19 @@ public sealed class Servo : IDeviceModel
     public double PulseMicros => _pulseUs;
 
     public void Attach(IDeviceHost host) => _host = host;
+
+    /// <summary>Lo que consume del + al − (A): en reposo la corriente de la hoja; con física, la que da el par que hace el eje.</summary>
+    public double Amps => _load?.Amps ?? 0;
+
+    /// <summary>
+    /// Cara eléctrica del cable de tres hilos: una carga del + al − (la del consumo en reposo, como el Iq de un integrado). Con física la
+    /// cambia el par del eje (<c>current</c> de <c>Physics.ServoDrive</c>): un servo bloqueado tira de su fuente y la hace caer.
+    /// </summary>
+    public Element? Electrical(ElementContext ctx)
+    {
+        ArgumentNullException.ThrowIfNull(ctx);
+        return _wired ? _load = new QuiescentLoad(ctx.Node("+"), ctx.Node("-"), _spec.IdleAmps) : null;
+    }
 
     public void OnPwm(string pin, PwmDescriptor d)
     {
@@ -125,6 +141,7 @@ public sealed class Servo : IDeviceModel
     {
         ArgumentNullException.ThrowIfNull(ctx);
         ctx.Apply("target", _pulseUs > 0 ? _target * Math.PI / 180 : double.NaN);
+        if (_load is not null && ctx.TryRead("current", out double amps)) _load.Amps = Math.Max(amps, _spec.IdleAmps);
         if (!ctx.TryRead("angle", out double rad)) return;
         _physical = true;
         _angle = rad * 180 / Math.PI;

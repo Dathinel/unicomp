@@ -9,7 +9,7 @@ namespace Unicomp.Core.Catalog;
 /// </summary>
 public sealed record McuCard
 {
-    /// <summary>Nombre comercial: «NodeMCU-32S (Ai-Thinker)».</summary>
+    /// <summary>Nombre comercial: «NodeMCU-32S».</summary>
     public string Board { get; init; } = "";
 
     public string Chip { get; init; } = "";

@@ -150,6 +150,7 @@ public sealed class MagneticProbe(IReadOnlyList<MagnetOnPart> magnets, Point3d s
         {
             case HallModule m when ReferenceEquals(m.Field, this): m.Field = null; break;
             case HallSwitchModule s when ReferenceEquals(s.Field, this): s.Field = null; break;
+            case HallSensor h when ReferenceEquals(h.Field, this): h.Field = null; break;
         }
         (_coupled, _circuit, _offset) = (null, circuit, 0);
         if (reference is null || circuit is null) return;
@@ -158,6 +159,7 @@ public sealed class MagneticProbe(IReadOnlyList<MagnetOnPart> magnets, Point3d s
         {
             case HallModule m: m.Field = this; break;
             case HallSwitchModule s: s.Field = this; break;
+            case HallSensor h: h.Field = this; break;
         }
     }
 
