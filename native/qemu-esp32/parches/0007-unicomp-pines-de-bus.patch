@@ -1,0 +1,55 @@
+diff --git a/hw/gpio/esp32_gpio.c b/hw/gpio/esp32_gpio.c
+index 3727983..d1de603 100644
+--- a/hw/gpio/esp32_gpio.c
++++ b/hw/gpio/esp32_gpio.c
+@@ -312,6 +312,11 @@ static void esp32_gpio_init(Object *obj)
+     qdev_init_gpio_in_named(DEVICE(s), set_gpio, ESP32_GPIOS_IN, 40);
+     s->gpio_in = 0x1;
+     s->gpio_in1 = 0x8;
++    /* Unicomp (0007): GPIO_FUNCn_OUT_SEL vale 0x100 (SIG_GPIO_OUT_IDX) al encender; con 0 un pin que solo se habilita
++     * como salida (la biblioteca OneWire escribe en GPIO_ENABLE y GPIO_OUT sin pasar por gpio_config) sacaba la señal 0. */
++    for (int i = 0; i < 40; i++) {
++        s->gpio_out_sel[i] = 0x100;
++    }
+ }
+ 
+ static Property esp32_gpio_properties[] = {
+diff --git a/hw/xtensa/esp32_picsimlab.c b/hw/xtensa/esp32_picsimlab.c
+index 06879b6..dd88765 100644
+--- a/hw/xtensa/esp32_picsimlab.c
++++ b/hw/xtensa/esp32_picsimlab.c
+@@ -281,6 +281,8 @@ psync_irq_handler(void *opaque, int n, int dir)
+       switch (dir & 0xF000) {
+       case 0x2000: if ((dir & 0xFFF) < 40) unicomp_notify_pad(dir & 0xFFF); break;
+       case 0x4000: if ((dir & 0xFFF) < 40) unicomp_notify_pad(dir & 0xFFF); break;
++      /* 0007: la entrada de una señal cambió de pad (el RX de las UART): el módulo vuelve a mirarlos todos */
++      case 0x1000: for (int g = 0; g < 40; g++) unicomp_notify_pad(g); break;
+       case 0x5000: unicomp_notify_ledc((dir >> 8) & 0xF); break;
+       }
+    }
+@@ -323,6 +325,12 @@ void qemu_unicomp_set_strap(uint32_t strap)
+    global_s->timg[0].flash_boot_mode = flash_boot_mode;
+ }
+ 
++uint32_t qemu_unicomp_in_sel(int signal)
++{
++   if (!global_s || signal < 0 || signal >= 256) return 0;
++   return global_s->gpio.gpio_in_sel[signal];
++}
++
+ int qemu_unicomp_uart_can_receive(int uart)
+ {
+    if (!global_s || uart < 0 || uart >= ESP32_UART_COUNT) return 0;
+diff --git a/include/sysemu/unicomp.h b/include/sysemu/unicomp.h
+index fbf22d5..2c45df0 100644
+--- a/include/sysemu/unicomp.h
++++ b/include/sysemu/unicomp.h
+@@ -36,6 +36,8 @@ int      qemu_unicomp_uart_can_receive(int uart);
+ /* 0005 (depurador) */
+ void     qemu_unicomp_debug_break(void);         /* parar para gdb tras la instrucción en curso; hilo de la vCPU, CON el BQL */
+ int      qemu_unicomp_rtcio_state(int gpio, uint32_t out[4]);   /* pad RTC: registro del pad, bits de RUE/RDE/MUX/IE */
++/* 0007 (pines de bus) */
++uint32_t qemu_unicomp_in_sel(int signal);        /* GPIO_FUNCn_IN_SEL_CFG de una señal de entrada (0-255): el RX de las UART */
+ 
+ /* Interno de QEMU */
+ extern int64_t unicomp_stop_ns;                  /* INT64_MAX = sin parada */

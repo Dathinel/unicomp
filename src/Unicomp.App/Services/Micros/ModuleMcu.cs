@@ -153,6 +153,7 @@ public sealed partial class ModuleMcu : IMcuEngine, IMcuProcess
             {
                 TraceM2W = options.TraceM2W,
                 SupportsDebug = m >= CosimLayout.DebugMinor,
+                SupportsBusCalls = m >= CosimLayout.BusMinor,
             };
         }
         catch (ModuleCallException e)
@@ -235,6 +236,10 @@ public sealed partial class ModuleMcu : IMcuEngine, IMcuProcess
     public ulong HaltedNs => _engine?.HaltedNs ?? 0;
     public bool PostDebugBreak(ulong t) => Engine?.PostDebugBreak(t) ?? false;
     public bool PostPinBreaks(ulong t, ulong fall, ulong rise) => Engine?.PostPinBreaks(t, fall, rise) ?? false;
+
+    public bool SupportsBusCalls => _engine?.SupportsBusCalls ?? false;
+
+    public bool PostBusPins(ulong t, uint kind, ulong mask) => Engine?.PostBusPins(t, kind, mask) ?? false;
 
     /// <summary>El SHA-256 de lo leído de M2W, con <see cref="McuOpenOptions.TraceM2W"/>; null si no.</summary>
     public string? TraceHash => _engine?.TraceHash;

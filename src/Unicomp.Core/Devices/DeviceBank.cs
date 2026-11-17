@@ -53,6 +53,7 @@ public sealed class DeviceBank
     private readonly List<(DeviceEntry Entry, DevicePin Pin, int Node, int Vdd, int Gnd, bool Level)> _inputs = [];
     private readonly PriorityQueue<(DeviceEntry Entry, int Tag), (double Time, long Seq)> _timers = new();
     private readonly List<(string Component, string Device, string Message)> _failures = [];
+    private readonly HashSet<int> _syncNodes = [];
     private Simulator? _sim;
     private long _seq;
 
@@ -96,7 +97,7 @@ public sealed class DeviceBank
                     model.Attach(host);
                     if (model.Electrical(new ElementContext(Node, def, c)) is { } element) sim.Add(element);
                     int v = entry.Node(DevicePinRole.Power), g = entry.Node(DevicePinRole.Ground);
-                    foreach (var p in info.Pins.Where(p => p.Role is DevicePinRole.Input or DevicePinRole.SpiCs or DevicePinRole.SpiSck or DevicePinRole.SpiMosi or DevicePinRole.UartRx))
+                    foreach (var p in info.Pins.Where(p => p.Role is DevicePinRole.Input or DevicePinRole.SpiCs or DevicePinRole.SpiSck or DevicePinRole.SpiMosi or DevicePinRole.UartRx or DevicePinRole.OneWire))
                         bank._inputs.Add((entry, p, Node(p.PartPin), v, g, false));
                     bank._entries.Add(entry);
                 }
@@ -116,6 +117,7 @@ public sealed class DeviceBank
         for (int i = 0; i < _inputs.Count; i++)
         {
             var (entry, pin, node, vdd, gnd, level) = _inputs[i];
+            if (_syncNodes.Contains(node)) continue;
             double reference = vdd > 0 ? _sim.Voltage(vdd) - _sim.Voltage(gnd) : 3.3;
             double v = _sim.Voltage(node) - (gnd > 0 ? _sim.Voltage(gnd) : 0);
             bool now = v > High * reference || (v >= Low * reference && level);
@@ -154,7 +156,7 @@ public sealed class DeviceBank
         for (int i = 0; i < _inputs.Count; i++)
         {
             var (entry, pin, n, vdd, gnd, old) = _inputs[i];
-            if (n != node || old == level) continue;
+            if (n != node || old == level || _syncNodes.Contains(n)) continue;
             _inputs[i] = (entry, pin, n, vdd, gnd, level);
             Call(entry, time, () => entry.Model.OnPin(new PinEvent(pin.Name, level, time)));
         }
@@ -180,6 +182,65 @@ public sealed class DeviceBank
         entry.Host.Time = t.Time;
         Guard(entry, () => response = entry.Model.OnI2c(t));
         return entry.Fault is not null ? I2cResponse.Nack : response;
+    }
+
+    /// <summary>
+    /// Un nodo cuyas entradas ya no salen del MNA (que va un retraso L por detrás del micro) sino de las llamadas del micro, en su
+    /// instante (layout 1.2): el CS de un dispositivo SPI por <see cref="DeliverSync"/> y la línea de 1-Wire por <see cref="OneWire"/>.
+    /// </summary>
+    public void SetSync(int node)
+    {
+        if (node > 0) _syncNodes.Add(node);
+    }
+
+    /// <summary>El micro pone un nodo síncrono a un nivel en <paramref name="time"/> (s): los modelos lo ven en el acto.</summary>
+    public void DeliverSync(int node, double time, bool level)
+    {
+        if (node <= 0) return;
+        for (int i = 0; i < _inputs.Count; i++)
+        {
+            var (entry, pin, n, vdd, gnd, old) = _inputs[i];
+            if (n != node || old == level) continue;
+            _inputs[i] = (entry, pin, n, vdd, gnd, level);
+            Call(entry, time, () => entry.Model.OnPin(new PinEvent(pin.Name, level, time)));
+        }
+    }
+
+    /// <summary>Lo que el micro manda por una UART cuyo TX va al nodo <paramref name="node"/>: lo reciben los RX de los modelos de ese nodo.</summary>
+    public void DeliverUart(int node, double time, ReadOnlyMemory<byte> bytes)
+    {
+        if (node <= 0) return;
+        foreach (var e in _entries)
+            foreach (var p in e.Model.Info.Pins)
+                if (p.Role == DevicePinRole.UartRx && e.Node(p) == node)
+                    Call(e, time, () => e.Model.OnUart(bytes.Span, time));
+    }
+
+    /// <summary>Un modelo mandó bytes por su TX (nodo, instante en s, bytes): el micro cuya RX lee ese nodo los recibe.</summary>
+    public event Action<int, double, byte[]>? UartSent;
+
+    internal void SendUart(int node, double time, byte[] bytes) => UartSent?.Invoke(node, time, bytes);
+
+    /// <summary>Una franja de 1-Wire hacia un modelo, con su instante; uno en fallo no contesta.</summary>
+    public static OneWireResponse OneWire(DeviceEntry entry, OneWireSlot slot)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+        if (entry.Fault is not null) return default;
+        var response = default(OneWireResponse);
+        entry.Host.Time = slot.Time;
+        Guard(entry, () => response = entry.Model.OnOneWire(slot));
+        return entry.Fault is not null ? default : response;
+    }
+
+    /// <summary>Un byte de SPI hacia un modelo, con su instante; devuelve el de MISO (0xFF si falla).</summary>
+    public static byte Spi(DeviceEntry entry, byte mosi, double time)
+    {
+        ArgumentNullException.ThrowIfNull(entry);
+        if (entry.Fault is not null) return 0xFF;
+        byte miso = 0xFF;
+        entry.Host.Time = time;
+        Guard(entry, () => miso = entry.Model.OnSpi(mosi, time));
+        return entry.Fault is not null ? (byte)0xFF : miso;
     }
 
     internal void Schedule(DeviceEntry entry, double time, int tag) => _timers.Enqueue((entry, tag), (time, _seq++));
@@ -234,6 +295,13 @@ internal sealed class DeviceHost(DeviceBank bank, string component, string id, C
     public void Schedule(double time, int tag) => bank.Schedule(Entry!, Math.Max(time, Time), tag);
 
     public void SetPin(string pin, bool? level) => Driver!.Set(Output(pin), level, Time);
+
+    public void SendUart(string pin, ReadOnlySpan<byte> bytes)
+    {
+        if (Entry!.Model.Info.Pins.FirstOrDefault(p => p.Name == pin && p.Role == DevicePinRole.UartTx) is not { } tx)
+            throw new ArgumentException($"«{pin}» no es el TX de una UART del dispositivo.", nameof(pin));
+        bank.SendUart(Entry.Node(tx), Time, bytes.ToArray());
+    }
 
     public void SetPwm(string pin, PwmDescriptor? pwm)
     {

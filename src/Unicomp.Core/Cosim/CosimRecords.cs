@@ -58,6 +58,15 @@ public static class CosimRecords
     /// <summary><c>DEBUG</c> (layout 1.1): puntos de parada por pin; carga de 16 B, u64 de bajadas y u64 de subidas (bit = GPIO).</summary>
     public const uint DebugPinMasks = 2;
 
+    /// <summary><c>BUS_PINS</c> (layout 1.2): los GPIO con 1-Wire, que el módulo atiende por llamadas.</summary>
+    public const uint BusOneWire = 1;
+
+    /// <summary><c>BUS_PINS</c> (layout 1.2): los GPIO que hacen de CS de un dispositivo SPI.</summary>
+    public const uint BusSpiCs = 2;
+
+    /// <summary>Llamadas síncronas (§2.4.6): I²C, SPI (1.2) y 1-Wire (1.2).</summary>
+    public const uint CallI2c = 1, CallSpi = 2, CallOneWire = 3;
+
     public static void WritePinMasks(Span<byte> payload, ulong fall, ulong rise)
     {
         BinaryPrimitives.WriteUInt64LittleEndian(payload, fall);

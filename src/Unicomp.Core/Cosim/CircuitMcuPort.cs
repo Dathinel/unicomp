@@ -33,7 +33,11 @@ public sealed class CircuitMcuPort : IMcuPort
     private readonly List<(string Key, string Text)> _warnings = [];
     private Dictionary<int, (List<ITimedSwitch> Devices, bool Capacitive)>? _timed;
     private readonly Dictionary<int, (double Seconds, int Age)> _deviceSwitch = [];
-    private bool _primed;
+    // Las tres UART (U0, U1, U2): su señal en el GPIO matrix y el GPIO de su TX y de su RX según los PIN_STATE del micro.
+    private static readonly int[] UartSignals = [14, 17, 198];
+    private readonly int[] _uartTx = [-1, -1, -1], _uartRx = [-1, -1, -1];
+    private readonly List<(int Uart, byte[] Bytes)> _serialIn = [];
+    private bool _primed, _busCalls;
 
     public CircuitMcuPort(CircuitSimulation simulation, string reference, I2cBus? i2c = null, string board = "ESP32")
     {
@@ -68,6 +72,39 @@ public sealed class CircuitMcuPort : IMcuPort
                     if (pins.Nodes[3 + i] == d.Node(p) && pins.Nodes[3 + i] != 0)
                         Slack[pins.Gpios[i]] = Math.Min(Slack.GetValueOrDefault(pins.Gpios[i], slack), slack);
         }
+        // Los pines de bus que el módulo atiende por llamadas (layout 1.2): la línea de 1-Wire y el CS de cada dispositivo SPI.
+        foreach (var d in _devices.Entries)
+            foreach (var p in d.Model.Info.Pins.Where(p => p.Role is Devices.DevicePinRole.OneWire or Devices.DevicePinRole.SpiCs))
+                for (int i = 0; i < pins.Gpios.Count; i++)
+                    if (pins.Nodes[3 + i] == d.Node(p) && pins.Nodes[3 + i] != 0)
+                    {
+                        if (p.Role == Devices.DevicePinRole.OneWire) OneWireMask |= 1ul << pins.Gpios[i];
+                        else SpiCsMask |= 1ul << pins.Gpios[i];
+                    }
+        _devices.UartSent += (node, _, bytes) =>
+        {
+            for (int u = 0; u < 3; u++)
+                if (GpioNode(_uartRx[u]) is int n and > 0 && n == node) _serialIn.Add((u, bytes));
+        };
+    }
+
+    public ulong OneWireMask { get; }
+
+    public ulong SpiCsMask { get; }
+
+    public void UseBusCalls()
+    {
+        _busCalls = true;
+        for (int g = 0; g < CosimLayout.Gpios; g++)
+            if ((((OneWireMask | SpiCsMask) >> g) & 1) != 0) _devices.SetSync(GpioNode(g));
+    }
+
+    public IReadOnlyList<(int Uart, byte[] Bytes)> TakeSerialIn()
+    {
+        if (_serialIn.Count == 0) return [];
+        var taken = _serialIn.ToArray();
+        _serialIn.Clear();
+        return taken;
     }
 
     public string Board { get; }
@@ -130,6 +167,14 @@ public sealed class CircuitMcuPort : IMcuPort
         if (i < 0) return;
         var before = _pins.State(i);
         _pins.SetState(i, state);
+        int uart = Array.IndexOf(UartSignals, state.Signal);
+        for (int u = 0; u < 3; u++)
+        {
+            if (_uartTx[u] == g) _uartTx[u] = -1;
+            if (_uartRx[u] == g) _uartRx[u] = -1;
+        }
+        if (uart >= 0 && state.Mode == PinMode.PeripheralOutput) _uartTx[uart] = g;
+        else if (uart >= 0 && state.Mode == PinMode.Input) _uartRx[uart] = g;
         if ((state.PullUp || state.PullDown) && CosimLayout.IsInputOnly(g))
             Warn($"G34–G39 no tienen pull-up ni pull-down internos: el de G{g} de {_reference} no hace nada");
         if (state.Mode is PinMode.GpioOutput or PinMode.PeripheralOutput && CosimLayout.IsInputOnly(g))
@@ -151,7 +196,13 @@ public sealed class CircuitMcuPort : IMcuPort
         _devices.DeliverPwm(_pins.Nodes[3 + i], worldNs * 1e-9, pwm);
     }
 
-    public void UartTx(ulong worldNs, int uart, uint baud, uint frameNs, ReadOnlySpan<byte> bytes) => Serial?.Invoke(worldNs, uart, baud, bytes.ToArray());
+    public void UartTx(ulong worldNs, int uart, uint baud, uint frameNs, ReadOnlySpan<byte> bytes)
+    {
+        var copy = bytes.ToArray();
+        Serial?.Invoke(worldNs, uart, baud, copy);
+        // Lo que sale por el TX de una UART lo reciben los RX de los dispositivos de esa red (la UART0 va además al monitor serie).
+        if (uart is >= 0 and < 3) _devices.DeliverUart(GpioNode(_uartTx[uart]), worldNs * 1e-9, copy);
+    }
 
     public void Reset(ulong worldNs, int reason) { }
 
@@ -252,10 +303,59 @@ public sealed class CircuitMcuPort : IMcuPort
         }
     }
 
-    public double? SlackMicros(int gpio) => Slack.TryGetValue(gpio, out double h) ? h : null;
+    /// <summary>Con el 1-Wire por llamadas su red ya no pide modo fino: el módulo contesta en el instante exacto.</summary>
+    public double? SlackMicros(int gpio) =>
+        _busCalls && gpio is >= 0 and < CosimLayout.Gpios && ((OneWireMask >> gpio) & 1) != 0 ? null : Slack.TryGetValue(gpio, out double h) ? h : null;
 
-    public (uint Status, uint Value) ServeCall(ulong worldNs, uint kind, uint a, uint b) =>
-        kind == 1 && I2c is not null ? (0u, I2c.Event(worldNs, a, b)) : (1u, 0u);
+    public (uint Status, uint Value) ServeCall(ulong worldNs, uint kind, uint a, uint b) => kind switch
+    {
+        CosimRecords.CallI2c when I2c is not null => (0u, I2c.Event(worldNs, a, b)),
+        CosimRecords.CallSpi => (0u, Spi(worldNs * 1e-9, a, b)),
+        CosimRecords.CallOneWire => (0u, OneWire(worldNs * 1e-9, a, b)),
+        _ => (1u, 0u),
+    };
+
+    private int GpioNode(int g) => g is >= 0 and < CosimLayout.Gpios && _index[g] >= 0 ? _pins.Nodes[3 + _index[g]] : -1;
+
+    /// <summary>
+    /// SPI (layout 1.2): el evento 1 es el CS de un dispositivo (bits 16–23 GPIO, bit 24 bajo), que le llega en el acto; el 0, un
+    /// byte (bits 16–23 GPIO del CS bajo más 1; b, el de MOSI) para el dispositivo con el CS en esa red, que contesta el de MISO.
+    /// </summary>
+    private uint Spi(double time, uint a, uint b)
+    {
+        uint ev = (a >> 8) & 0xFF;
+        int gpio = (int)((a >> 16) & 0xFF);
+        if (ev == 1)
+        {
+            _devices.DeliverSync(GpioNode(gpio), time, ((a >> 24) & 1) == 0);
+            return 0;
+        }
+        int node = GpioNode(gpio - 1);
+        if (node <= 0) return 0xFF;
+        foreach (var e in _devices.Entries)
+            if (e.Node(Devices.DevicePinRole.SpiCs) == node) return Devices.DeviceBank.Spi(e, (byte)b, time);
+        return 0xFF;
+    }
+
+    /// <summary>
+    /// 1-Wire (layout 1.2): evento 0, el maestro baja la línea (una lectura para quien tenga un bit que mandar); evento 1, la suelta
+    /// tras b ns (reinicio desde 300 µs; si no, escritura, y menos de 30 µs es un 1). Contesta si algún dispositivo baja la línea: bit
+    /// 0, y en los bits 8–19 desde cuándo (µs) y en los 20–31 cuánto: la presencia a los 30 µs durante 120; un 0 leído, 30 µs desde el flanco.
+    /// </summary>
+    private uint OneWire(double time, uint a, uint b)
+    {
+        int node = GpioNode((int)(a & 0xFF));
+        bool release = ((a >> 8) & 0xFF) == 1;
+        var slot = !release ? new Devices.OneWireSlot(Devices.OneWireSlotKind.Read, false, time)
+            : b >= 300_000 ? new Devices.OneWireSlot(Devices.OneWireSlotKind.Reset, false, time)
+            : new Devices.OneWireSlot(Devices.OneWireSlotKind.Write, b < 30_000, time);
+        bool pull = false;
+        if (node > 0)
+            foreach (var e in _devices.Entries)
+                if (e.Node(Devices.DevicePinRole.OneWire) == node) pull |= Devices.DeviceBank.OneWire(e, slot).Pull;
+        if (!pull || slot.Kind == Devices.OneWireSlotKind.Write) return 0;
+        return slot.Kind == Devices.OneWireSlotKind.Reset ? 1u | 30u << 8 | 120u << 20 : 1u | 30u << 20;
+    }
 
     public void Detach() => _pins.ResetAll();
 }

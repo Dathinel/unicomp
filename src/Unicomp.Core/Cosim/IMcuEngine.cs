@@ -144,6 +144,12 @@ public interface IMcuEngine : IDisposable
 
     /// <summary>Los puntos de parada por pin desde <paramref name="t"/>: un bit por GPIO para la bajada y otro para la subida.</summary>
     bool PostPinBreaks(ulong t, ulong fall, ulong rise) => false;
+
+    /// <summary>Habla <c>BUS_PINS</c> y atiende el 1-Wire y el SPI por llamadas (layout 1.2).</summary>
+    bool SupportsBusCalls => false;
+
+    /// <summary>Los pines de bus desde <paramref name="t"/>: <paramref name="kind"/> es <see cref="CosimRecords.BusOneWire"/> o <see cref="CosimRecords.BusSpiCs"/>.</summary>
+    bool PostBusPins(ulong t, uint kind, ulong mask) => false;
 }
 
 /// <summary>

@@ -56,6 +56,18 @@ public interface IMcuPort
 
     /// <summary>El micro dejó de correr: sus pines quedan en alta impedancia.</summary>
     void Detach();
+
+    /// <summary>Los GPIO con un dispositivo de 1-Wire en su red (un bit por GPIO).</summary>
+    ulong OneWireMask => 0;
+
+    /// <summary>Los GPIO que hacen de CS de un dispositivo SPI.</summary>
+    ulong SpiCsMask => 0;
+
+    /// <summary>El micro atiende el 1-Wire y el SPI por llamadas (layout 1.2): las redes de 1-Wire ya no piden modo fino.</summary>
+    void UseBusCalls() { }
+
+    /// <summary>Lo que los dispositivos mandaron a la RX de cada UART del micro desde la última vez.</summary>
+    IReadOnlyList<(int Uart, byte[] Bytes)> TakeSerialIn() => [];
 }
 
 /// <summary>
@@ -519,7 +531,15 @@ public sealed class CosimCoordinator : IDisposable
                     if (CosimLayout.Exists(g) && !Engine.PostPinLevel(0, g, CosimLayout.IsFlash(g) || Port.Level(g))) Fail("W2M lleno en la corrida 1");
                 // El nivel de partida de EN: el reinicio va en su flanco de subida, así que el módulo lo tiene que saber desde t = 0.
                 if (!Engine.PostEnLevel(0, Port.Level(McuEdge.En))) Fail("W2M lleno en la corrida 1");
+                // Layout 1.2: el 1-Wire y el SPI van por llamadas en los pines que lo necesitan.
+                if (Engine.SupportsBusCalls)
+                {
+                    Port.UseBusCalls();
+                    if (Port.OneWireMask != 0 && !Engine.PostBusPins(0, CosimRecords.BusOneWire, Port.OneWireMask)) Fail("W2M lleno en la corrida 1");
+                    if (Port.SpiCsMask != 0 && !Engine.PostBusPins(0, CosimRecords.BusSpiCs, Port.SpiCsMask)) Fail("W2M lleno en la corrida 1");
+                }
             }
+            foreach (var (uart, bytes) in Port.TakeSerialIn()) QueueRx(uart, bytes);
             // Depurador (F3): puntos de parada por pin y pausa, con el sello del principio de la corrida.
             ulong start = Math.Max(Micro(from), Engine.ReachedNs);
             if (PinBreaks is var (fall, rise))

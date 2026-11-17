@@ -33,6 +33,7 @@ typedef struct {
     void (*ledc_changed)(int, int64_t);
     void (*reset)(int, int64_t);
     void (*run_state)(int, int64_t);   // parche 0005 (depurador)
+    void (*unimp_touched)(const char *, int64_t);   // parche 0009
 } UnicompHooks;
 
 typedef struct {
@@ -66,6 +67,7 @@ static void (*u_set_strap)(uint32_t);
 static int (*u_uart_can_rx)(int);
 static void (*u_debug_break)(void);
 static int (*u_rtcio_state)(int, uint32_t *);
+static uint32_t (*u_in_sel)(int);
 #define SHUTDOWN_CAUSE_HOST_UI 5
 #define SHUTDOWN_CAUSE_HOST_QMP_SYSTEM_RESET 3
 #define INTERNAL_UART0_BAUD 7
@@ -337,6 +339,17 @@ static unsigned iomux_direct_signal(int g, unsigned fn) {
     return 256;
 }
 
+// La UART que lee su RX de este pad (U0RXD 14, U1RXD 17, U2RXD 198): por la matriz (SIG_IN_SEL, bit 7 de GPIO_FUNCn_IN_SEL_CFG)
+// o por el IO_MUX en su pad de siempre (G3, G9, G16). 256 si ninguna.
+static unsigned uart_rx_signal(int g) {
+    static const unsigned sig[3] = { 14, 17, 198 }, pad[3] = { 3, 9, 16 };
+    for (int u = 0; u < 3; u++) {
+        uint32_t r = u_in_sel((int)sig[u]);
+        if ((r & 0x80) ? (int)(r & 0x3F) == g : (int)pad[u] == g) return sig[u];
+    }
+    return 256;
+}
+
 static uint32_t pin_state_now(int g, uint32_t *out_sel_sig) {
     uint32_t r[4];
     if (!pin_exists(g) || !u_pad_state(g, r)) return 0xFFFFFFFFu;
@@ -361,6 +374,7 @@ static uint32_t pin_state_now(int g, uint32_t *out_sel_sig) {
             else mode = ie ? PM_INPUT : PM_ANALOG;
         }
     }
+    if (mode == PM_INPUT && signal == 256) signal = uart_rx_signal(g);   // el RX de una UART: su señal, como la del TX
     if (mode == PM_PERIPH_OUT) {
         level = 0;
         if (signal == 11 || signal == 68) level = 1;                                        // CS0 de HSPI y VSPI
@@ -403,13 +417,75 @@ static void pin_break(int g, int from, int to) {
 
 static int out_level(uint32_t s) { unsigned m = (s >> 8) & 3; return s == 0xFFFFFFFFu || (m != PM_GPIO_OUT && m != PM_PERIPH_OUT) ? -1 : (int)((s >> 11) & 1); }
 
+// ---------------------------------------------------------------- 1-Wire y CS de SPI por llamadas (layout 1.2)
+// En un GPIO con 1-Wire el módulo hace de la línea: cada vez que el maestro la baja y la suelta llama al mundo, y lo que el
+// dispositivo contesta (bajar la línea desde «desde» hasta «hasta») lo pone en la entrada del pin con el instante exacto. Así
+// la presencia y los bits leídos no esperan al retraso L de la corrida (§2.4.4, «respuesta agendada en el módulo»).
+// shortcut: la línea suelta lee 1 (el pull-up del bus se da por puesto); se mira en el mundo si un montaje lo olvida.
+static uint32_t call(uint32_t kind, uint32_t a, uint32_t b);
+static uint64_t ow_mask, spi_cs_mask;
+static int ow_low[40], ow_in[40];
+static int64_t ow_fall[40], ow_from[40], ow_until[40], cur_stop;
+
+static int ow_level(int g, int64_t now) { return !(now >= ow_from[g] && now < ow_until[g]); }
+
+// La entrada que ve el micro en un pin de 1-Wire suelto: alta salvo mientras el dispositivo la baja.
+static void ow_refresh(int g, int64_t now) {
+    int lv = ow_level(g, now);
+    if (!ow_low[g] && lv != ow_in[g]) { ow_in[g] = lv; q_set_pin(g + 1, lv); }
+}
+
+static int64_t ow_next(int64_t now) {
+    int64_t t = INT64_MAX;
+    for (int g = 0; g < 40; g++) {
+        if (!((ow_mask >> g) & 1)) continue;
+        if (ow_from[g] > now && ow_from[g] < t) t = ow_from[g];
+        if (ow_until[g] > now && ow_until[g] < t) t = ow_until[g];
+    }
+    return t;
+}
+
+// La respuesta del mundo: bit 0 baja la línea, bits 8-19 desde (µs tras ahora), bits 20-31 cuánto (µs).
+static void ow_answer(int g, int64_t now, uint32_t v) {
+    if (!(v & 1)) return;
+    ow_from[g] = now + (int64_t)((v >> 8) & 0xFFF) * 1000;
+    ow_until[g] = ow_from[g] + (int64_t)((v >> 20) & 0xFFF) * 1000;
+    if (ow_next(now) < cur_stop) u_cut();   // la corrida para cuando la línea cambie
+}
+
+static void ow_update(int g, uint32_t s, int64_t now) {
+    int low = out_level(s) == 0;
+    if (low == ow_low[g]) return;
+    ow_low[g] = low;
+    if (low) {
+        ow_fall[g] = now;
+        ow_in[g] = 0;   // el pad lee su propia salida
+        ow_answer(g, now, call(CALL_ONEWIRE, (uint32_t)g, 0));
+    } else {
+        ow_answer(g, now, call(CALL_ONEWIRE, (uint32_t)g | 1u << 8, (uint32_t)(now - ow_fall[g])));
+        ow_in[g] = -1;
+        ow_refresh(g, now);
+    }
+}
+
+// El GPIO con el CS bajo entre los de spi_cs_mask (el de número menor), o -1.
+static int spi_selected(void) {
+    for (int g = 0; g < 40; g++) if (((spi_cs_mask >> g) & 1) && out_level(pin_cache[g]) == 0) return g;
+    return -1;
+}
+
 static void pin_update(int g, uint64_t now, int force) {
     uint32_t sig = 256, s = pin_state_now(g, &sig);
     if (s == 0xFFFFFFFFu) return;
     if (force || s != pin_cache[g]) {
-        pin_break(g, out_level(pin_cache[g]), out_level(s));
+        int before = out_level(pin_cache[g]), after = out_level(s);
+        pin_break(g, before, after);
         pin_cache[g] = s; emit(now, K_PIN_STATE, s, NULL, 0);
+        // El CS de un dispositivo SPI le llega en el acto, antes de los bytes que siguen (evento 1: bits 16-23 GPIO, 24 bajo).
+        if (((spi_cs_mask >> g) & 1) && (before == 0) != (after == 0))
+            call(CALL_SPI, 1u << 8 | (uint32_t)g << 16 | (uint32_t)(after == 0) << 24, 0);
     }
+    if ((ow_mask >> g) & 1) ow_update(g, s, (int64_t)now);
     pwm_update(g, sig, now);
 }
 
@@ -424,6 +500,7 @@ static void hk_ledc_changed(int ch, int64_t now) {
 }
 
 static void hk_reset(int reason, int64_t now) {
+    for (int g = 0; g < 40; g++) { ow_low[g] = 0; ow_until[g] = 0; }   // el reinicio suelta las líneas de 1-Wire sin llamar al mundo
     if (InterlockedExchange(&en_reset_pending, 0)) reason = 2;
     else if (!power_on_done) reason = 1;
     power_on_done = 1;
@@ -433,7 +510,33 @@ static void hk_reset(int reason, int64_t now) {
 
 static void cb_write_pin(int pin, int v) { (void)pin; (void)v; }
 static void cb_dir_pin(int pin, int v) { (void)pin; (void)v; }
-static uint8_t cb_spi(const uint8_t id, const uint16_t ev) { (void)id; (void)ev; return 0xFF; }
+// SPI (layout 1.2): cada byte es una llamada con el bus (0 HSPI, 1 VSPI) y el CS bajo; el mundo contesta el byte de MISO.
+// shortcut: el CS por hardware de lcgamboa (SPI.setHwCs) no llega al mundo; se añade si un montaje lo usa.
+static uint8_t cb_spi(const uint8_t id, const uint16_t ev) {
+    if ((ev & 0xFF) != 0) return 0;   // cambio del CS por hardware
+    int sel = spi_selected();
+    return (uint8_t)call(CALL_SPI, (uint32_t)(id & 0xFF) | (uint32_t)(sel + 1) << 16, ev >> 8);
+}
+
+// NOTICE 3 (parche 0009): el programa toca un periférico que el ESP32 emulado no tiene. Solo los que usa un programa (contador
+// de pulsos, MCPWM, TWAI, SDIO); los de radio, el del reloj y el I2S los toca el núcleo en cada arranque. Una vez por periférico.
+static void hk_unimp(const char *name, int64_t now) {
+    static const struct { const char *id, *text; } t[] = {
+        { "esp32.pcnt", "el contador de pulsos (PCNT)" },
+        { "esp32.mcpwm0", "MCPWM0" }, { "esp32.mcpwm1", "MCPWM1" }, { "esp32.twai", "el bus CAN (TWAI)" },
+        { "esp32.hinf", "el esclavo SDIO" }, { "esp32.slc", "el esclavo SDIO" }, { "esp32.slchost", "el esclavo SDIO" },
+    };
+    static uint32_t told;
+    size_t n = strlen(name);
+    if (n > 4 && !strcmp(name + n - 4, "-apb")) n -= 4;
+    for (unsigned i = 0; i < sizeof t / sizeof t[0]; i++) {
+        if (strlen(t[i].id) != n || strncmp(t[i].id, name, n) || ((told >> i) & 1)) continue;
+        told |= 1u << i;
+        char txt[200];
+        int k = snprintf(txt, sizeof txt, "El programa usa %s, que el ESP32 emulado no tiene: lee 0 y lo que escribe no hace nada", t[i].text);
+        emit((uint64_t)now, K_NOTICE, 3, txt, (unsigned)k);
+    }
+}
 static void cb_rmt(const uint8_t c, const uint32_t a, const uint32_t b) { (void)c; (void)a; (void)b; }
 
 // ---------------------------------------------------------------- llamadas síncronas (I²C)
@@ -590,8 +693,10 @@ static void read_w2m(void) {
             snprintf(why, sizeof why, "W2M: EN_LEVEL incoherente");
         else if (kind == K_DEBUG && !((a == DBG_BREAK && bytes == 16) || (a == DBG_PIN_MASKS && bytes == 32)))
             snprintf(why, sizeof why, "W2M: DEBUG incoherente");
+        else if (kind == K_BUS_PINS && !((a == BUS_ONEWIRE || a == BUS_SPI_CS) && bytes == 32))
+            snprintf(why, sizeof why, "W2M: BUS_PINS incoherente");
         if (why[0]) die(ERR_W2M_MALFORMED, why);
-        if (kind == K_PIN_LEVEL || kind == K_UART_RX || kind == K_EN_LEVEL || kind == K_DEBUG) {
+        if (kind == K_PIN_LEVEL || kind == K_UART_RX || kind == K_EN_LEVEL || kind == K_DEBUG || kind == K_BUS_PINS) {
             if (inq_off && inq_off == inq_n) inq_off = inq_n = 0;
             if (inq_n + bytes > 4 * (size_t)w2m.cap) { memmove(inq, inq + inq_off, inq_n - inq_off); inq_n -= inq_off; inq_off = 0; }
             if (inq_n + bytes > 4 * (size_t)w2m.cap) die(ERR_W2M_MALFORMED, "W2M: demasiadas entradas sin aplicar");
@@ -613,7 +718,7 @@ static void apply_inputs(int64_t now) {
         if (kind == K_PIN_LEVEL) {
             int g = (int)(a & 0xFF), lv = (a >> 8) & 1;
             if (t == 0) initial_level[g] = lv;
-            q_set_pin(g + 1, lv);
+            if (!((ow_mask >> g) & 1)) q_set_pin(g + 1, lv);   // en 1-Wire la entrada la pone el módulo
             if (t > 0) pin_break(g, last_in[g], lv);
             last_in[g] = lv;
         } else if (kind == K_UART_RX) {
@@ -634,6 +739,15 @@ static void apply_inputs(int64_t now) {
         } else if (kind == K_DEBUG) {
             if (a == DBG_BREAK) u_debug_break();
             else { break_fall = rd64(r + REC_HDR); break_rise = rd64(r + REC_HDR + 8); }
+        } else if (kind == K_BUS_PINS) {
+            uint64_t m = rd64(r + REC_HDR) & ((1ull << 40) - 1);
+            if (a == BUS_SPI_CS) spi_cs_mask = m;
+            else {
+                uint64_t added = m & ~ow_mask;
+                ow_mask = m;
+                for (int g = 0; g < 40; g++)
+                    if ((added >> g) & 1) { ow_low[g] = out_level(pin_cache[g]) == 0; ow_in[g] = -1; ow_refresh(g, (int64_t)t); }
+            }
         }
         inq_off += bytes;
     }
@@ -737,11 +851,14 @@ static void hk_stop_apply(int64_t now) {
                      (uint32_t)initial_level[2] << 3 | (uint32_t)initial_level[0] << 4 | (uint32_t)initial_level[12] << 5;
         u_set_strap(s);
     }
-    int64_t next = next_input();
+    for (int g = 0; g < 40; g++) if ((ow_mask >> g) & 1) ow_refresh(g, now);
+    int64_t next = next_input(), ow = ow_next(now);
+    if (ow < next) next = ow;
     if (next > target_ns) next = target_ns;
     uint64_t used = m2w_head - ld_acq(cw + W_M2W_TAIL);
     if (m2w.cap - used < 2 * REC_MAX || ovf_n) { cut_pending = 1; next = now; }   // M2W sin sitio: corte anticipado
-    u_set_stop(next < now ? now : next);
+    cur_stop = next < now ? now : next;
+    u_set_stop(cur_stop);
 }
 
 // La VM parada por gdb (un punto de parada, un paso, la conexión) o en marcha otra vez (bucle principal de QEMU). Parado
@@ -754,7 +871,8 @@ static void hk_run_state(int running, int64_t now) {
     if (__atomic_compare_exchange_n((volatile uint32_t *)(cm + M_STATE), &expected, ST_DEBUG, 0, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST)) notify_world();
 }
 
-static UnicompHooks hooks = { sizeof(UnicompHooks), hk_stop_wait, hk_stop_apply, hk_adc_convert, hk_pad_changed, hk_ledc_changed, hk_reset, hk_run_state };
+static UnicompHooks hooks = { sizeof(UnicompHooks), hk_stop_wait, hk_stop_apply, hk_adc_convert, hk_pad_changed, hk_ledc_changed, hk_reset, hk_run_state,
+                              hk_unimp };
 
 // ---------------------------------------------------------------- hilo de control
 static void request_close(void) {
@@ -1002,12 +1120,12 @@ static int load_qemu(const char *dir, char *why, size_t wn) {
     void **slots[] = { (void **)&q_init, (void **)&q_main_loop, (void **)&q_cleanup, (void **)&q_register_cb, (void **)&q_set_pin,
         (void **)&q_uart_rx, (void **)&q_internals, (void **)&q_shutdown_request, (void **)&q_reset_request, (void **)&u_register,
         (void **)&u_set_stop, (void **)&u_cut, (void **)&u_now, (void **)&u_idle, (void **)&u_instr, (void **)&u_pad_state,
-        (void **)&u_ledc_state, (void **)&u_set_strap, (void **)&u_uart_can_rx, (void **)&u_debug_break, (void **)&u_rtcio_state };
+        (void **)&u_ledc_state, (void **)&u_set_strap, (void **)&u_uart_can_rx, (void **)&u_debug_break, (void **)&u_rtcio_state, (void **)&u_in_sel };
     const char *names[] = { "qemu_init", "qemu_main_loop", "qemu_cleanup", "qemu_picsimlab_register_callbacks", "qemu_picsimlab_set_pin",
         "qemu_picsimlab_uart_receive", "qemu_picsimlab_get_internals", "qemu_system_shutdown_request", "qemu_system_reset_request",
         "qemu_unicomp_register", "qemu_unicomp_set_stop", "qemu_unicomp_cut", "qemu_unicomp_now_ns", "qemu_unicomp_idle_ns",
         "qemu_unicomp_instructions", "qemu_unicomp_pad_state", "qemu_unicomp_ledc_state", "qemu_unicomp_set_strap", "qemu_unicomp_uart_can_receive",
-        "qemu_unicomp_debug_break", "qemu_unicomp_rtcio_state" };
+        "qemu_unicomp_debug_break", "qemu_unicomp_rtcio_state", "qemu_unicomp_in_sel" };
     for (size_t i = 0; i < sizeof slots / sizeof slots[0]; i++)
         if (!(*slots[i] = sym(m, names[i]))) { snprintf(why, wn, "libqemu-xtensa.dll no tiene %s: no lleva los parches de Unicomp.", names[i]); return 0; }
     return 1;

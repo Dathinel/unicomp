@@ -53,7 +53,12 @@ public readonly record struct I2cResponse(bool Ack, byte Data = 0xFF)
     public static I2cResponse Nack => new(false);
 }
 
-/// <summary>Una franja de 1-Wire (§2.4.4, modo fino): reinicio, escritura de un bit o lectura de un bit.</summary>
+/// <summary>
+/// Una franja de 1-Wire: reinicio, escritura de un bit o lectura de un bit. Con el micro emulado (layout 1.2) llegan por llamadas
+/// en el instante exacto: <see cref="OneWireSlotKind.Read"/> cuando el maestro baja la línea (cualquier franja; si el dispositivo
+/// tiene un bit que mandar, contesta bajándola), y al soltarla <see cref="OneWireSlotKind.Reset"/> (bajo ≥ 300 µs; contesta con la
+/// presencia) o <see cref="OneWireSlotKind.Write"/> con el bit (bajo menos de 30 µs es un 1; si contestó la franja como lectura, la ignora).
+/// </summary>
 public enum OneWireSlotKind { Reset, Write, Read }
 
 public readonly record struct OneWireSlot(OneWireSlotKind Kind, bool Bit, double Time);
@@ -202,4 +207,7 @@ public interface IDeviceHost
 
     /// <summary>Apunta una línea en el registro de transacciones del dispositivo.</summary>
     void Log(string bus, string text);
+
+    /// <summary>Manda bytes por el TX de una UART del dispositivo (pin de papel <see cref="DevicePinRole.UartTx"/>): los recibe el micro cuya RX lee esa red.</summary>
+    void SendUart(string pin, ReadOnlySpan<byte> bytes) => throw new NotSupportedException("Este anfitrión no manda por UART.");
 }

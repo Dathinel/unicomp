@@ -15,6 +15,9 @@ public static class CosimLayout
 
     /// <summary>El menor que trae el depurador (registro <c>DEBUG</c> y <c>CTRL_M.haltedNs</c>): se usa si el módulo lo dice en <c>open</c>.</summary>
     public const ushort DebugMinor = 1;
+
+    /// <summary>El menor que trae los pines de bus (<c>BUS_PINS</c>) y las llamadas de SPI y de 1-Wire.</summary>
+    public const ushort BusMinor = 2;
     public const int RegionBytes = 0x54000;
 
     public const int OffCtrlW = 0x100, OffCtrlM = 0x140, OffCallReq = 0x180, OffCallRsp = 0x1C0;
@@ -178,6 +181,8 @@ public enum RecordKind : ushort
     NetRx = 0x0104,
     /// <summary>Layout 1.1 (F3): a = 1 parar en t; a = 2 puntos de parada por pin (u64 bajada, u64 subida).</summary>
     Debug = 0x0105,
+    /// <summary>Layout 1.2: a = 1 los GPIO con 1-Wire, a = 2 los CS de dispositivos SPI (u64 de máscara y u64 reservado).</summary>
+    BusPins = 0x0106,
     PinState = 0x0201,
     Pwm = 0x0202,
     UartTx = 0x0203,

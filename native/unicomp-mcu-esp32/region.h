@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
-// Región compartida entre Unicomp y unicomp-mcu-esp32, layout 1.1 (diseno-micros-fisica.md §2.4.6; 1.1 añade el depurador, F3).
+// Región compartida entre Unicomp y unicomp-mcu-esp32, layout 1.2 (diseno-micros-fisica.md §2.4.6; 1.1 añade el depurador, F3;
+// 1.2, los pines de bus: 1-Wire y SPI por llamadas).
 // La usan el módulo y tools\qemu-anfitrion\mundo-prueba.c; el lado C# tiene sus propias constantes.
 #pragma once
 #include <stdint.h>
@@ -7,7 +8,7 @@
 
 #define UC_MAGIC 0x534D4355u   // «UCMS»
 #define UC_LAYOUT_MAJOR 1
-#define UC_LAYOUT_MINOR 1
+#define UC_LAYOUT_MINOR 2
 #define UC_REGION_BYTES 0x54000u
 
 // Cabecera
@@ -64,6 +65,8 @@ enum { ERR_W2M_MALFORMED = 1, ERR_ANALOG_COVERAGE = 2, ERR_TARGET = 3 };
 #define RSP_STATUS 0x08
 #define RSP_VALUE 0x0C
 #define CALL_I2C 1
+#define CALL_SPI 2       // 1.2
+#define CALL_ONEWIRE 3   // 1.2
 
 // STATS
 #define S_INSTRUCTIONS 0x00
@@ -91,12 +94,14 @@ enum { ERR_W2M_MALFORMED = 1, ERR_ANALOG_COVERAGE = 2, ERR_TARGET = 3 };
 #define REC_MAX 4096
 enum {
     K_PAD = 0x0000,
-    K_PIN_LEVEL = 0x0101, K_UART_RX = 0x0102, K_EN_LEVEL = 0x0103, K_NET_RX = 0x0104, K_DEBUG = 0x0105,
+    K_PIN_LEVEL = 0x0101, K_UART_RX = 0x0102, K_EN_LEVEL = 0x0103, K_NET_RX = 0x0104, K_DEBUG = 0x0105, K_BUS_PINS = 0x0106,
     K_PIN_STATE = 0x0201, K_PWM = 0x0202, K_UART_TX = 0x0203, K_ADC_CONV = 0x0204, K_RESET = 0x0205,
     K_NOTICE = 0x0206, K_NET_TX = 0x0207,
 };
 // DEBUG (1.1): a = 1 parar en t; a = 2 puntos de parada por pin, carga u64 bajada y u64 subida (un bit por GPIO)
 enum { DBG_BREAK = 1, DBG_PIN_MASKS = 2 };
+// BUS_PINS (1.2): a = 1 los GPIO con 1-Wire, a = 2 los CS de dispositivos SPI; carga u64 máscara y u64 reservado
+enum { BUS_ONEWIRE = 1, BUS_SPI_CS = 2 };
 #define UART_TX_MAX 4064
 #define UART_RX_MAX 4080
 

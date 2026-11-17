@@ -9,7 +9,8 @@ namespace Unicomp.Core.Devices.BuiltIn;
 /// (READ 0x33, MATCH 0x55, SKIP 0xCC, SEARCH 0xF0 y ALARM SEARCH 0xEC) y de función (CONVERT T 0x44 con su tiempo por
 /// resolución, READ/WRITE SCRATCHPAD 0xBE/0x4E, COPY 0x48, RECALL 0xB8 y READ POWER SUPPLY 0xB4); 85 °C al encender. La
 /// temperatura sale de la magnitud <c>T</c>, redondeada a la resolución de la configuración.
-/// Holgura de 8 µs: la biblioteca OneWire muestrea unos 13 µs después de bajar la línea.
+/// Holgura de 8 µs: la biblioteca OneWire muestrea unos 13 µs después de bajar la línea. Con el ESP32 emulado (layout 1.2) las
+/// franjas llegan por <see cref="OnOneWire"/> en el instante exacto y el módulo pone la respuesta en la línea: no hace falta modo fino.
 /// </summary>
 public sealed class Ds18b20 : IDeviceModel
 {
@@ -28,7 +29,7 @@ public sealed class Ds18b20 : IDeviceModel
     private byte _byte;
 
     public Ds18b20() => Info = new DeviceInfo("ds18b20", "DS18B20", 1, DeviceLevel.CSharp,
-        [new("VDD", DevicePinRole.Power), new("GND", DevicePinRole.Ground), new("DQ", DevicePinRole.Input), new("DQ_OUT", DevicePinRole.Output, "DQ")])
+        [new("VDD", DevicePinRole.Power), new("GND", DevicePinRole.Ground), new("DQ", DevicePinRole.OneWire), new("DQ_OUT", DevicePinRole.Output, "DQ")])
     {
         SlackMicros = 8,
         Supply = new DeviceSupply(3.0, 5.5),
@@ -95,6 +96,23 @@ public sealed class Ds18b20 : IDeviceModel
         if (!_readSlot) Receive(low < 35e-6);
     }
 
+    public OneWireResponse OnOneWire(OneWireSlot s)
+    {
+        switch (s.Kind)
+        {
+            case OneWireSlotKind.Reset:
+                Reset(s.Time, presence: false);
+                return new(true);
+            case OneWireSlotKind.Read:
+                _readSlot = Transmitting;
+                return new(_readSlot && !NextBit());
+            default:
+                if (_readSlot) _readSlot = false;
+                else Receive(s.Bit);
+                return default;
+        }
+    }
+
     private bool Transmitting => _send.Count > 0 || _phase == Phase.Search && _searchStep < 2 || _pollConversion;
 
     private bool NextBit()
@@ -118,12 +136,13 @@ public sealed class Ds18b20 : IDeviceModel
         _host.Schedule(until, Release);
     }
 
-    private void Reset(double time)
+    private void Reset(double time, bool presence = true)
     {
         Resets++;
-        (_phase, _bits, _bitCount, _pollConversion, _alarmOnly) = (Phase.Rom, 0, 0, false, false);
+        (_phase, _bits, _bitCount, _pollConversion, _alarmOnly, _readSlot) = (Phase.Rom, 0, 0, false, false, false);
         _send.Clear();
         _host!.Log("1-Wire", "reinicio");
+        if (!presence) return;
         // Presencia: espera 15–60 µs y baja la línea 60–240 µs (fig. 13).
         _host.Schedule(time + 30e-6, PresenceOn);
     }

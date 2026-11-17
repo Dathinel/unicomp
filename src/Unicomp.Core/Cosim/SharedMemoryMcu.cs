@@ -123,6 +123,17 @@ public sealed class SharedMemoryMcu : IMcuEngine
         return _w2m.TryWrite(t, RecordKind.Debug, CosimRecords.DebugPinMasks, masks);
     }
 
+    /// <summary>El módulo dijo en <c>open</c> un layout 1.2 o más (<c>BUS_PINS</c> y llamadas de SPI y de 1-Wire).</summary>
+    public bool SupportsBusCalls { get; init; }
+
+    public bool PostBusPins(ulong t, uint kind, ulong mask)
+    {
+        if (!SupportsBusCalls || Fault is not null) return false;
+        Span<byte> payload = stackalloc byte[16];
+        CosimRecords.WritePinMasks(payload, mask, 0);
+        return _w2m.TryWrite(t, RecordKind.BusPins, kind, payload);
+    }
+
     public bool PostUartRx(ulong t, int uart, ReadOnlySpan<byte> bytes)
     {
         if (bytes.Length is 0 or > CosimRecords.MaxUartRx) throw new ArgumentOutOfRangeException(nameof(bytes), bytes.Length, "De 1 a 4080 bytes.");

@@ -1,0 +1,130 @@
+diff --git a/hw/misc/unimp.c b/hw/misc/unimp.c
+index db97454..486d070 100644
+--- a/hw/misc/unimp.c
++++ b/hw/misc/unimp.c
+@@ -15,6 +15,7 @@
+ #include "hw/sysbus.h"
+ #include "hw/misc/unimp.h"
+ #include "qemu/log.h"
++#include "sysemu/unicomp.h"
+ #include "qemu/module.h"
+ #include "qapi/error.h"
+ 
+@@ -22,6 +23,7 @@ static uint64_t unimp_read(void *opaque, hwaddr offset, unsigned size)
+ {
+     UnimplementedDeviceState *s = UNIMPLEMENTED_DEVICE(opaque);
+ 
++    unicomp_notify_unimp(s->name);   /* Unicomp (0009) */
+     qemu_log_mask(LOG_UNIMP, "%s: unimplemented device read  "
+                   "(size %d, offset 0x%0*" HWADDR_PRIx ")\n",
+                   s->name, size, s->offset_fmt_width, offset);
+@@ -33,6 +35,7 @@ static void unimp_write(void *opaque, hwaddr offset,
+ {
+     UnimplementedDeviceState *s = UNIMPLEMENTED_DEVICE(opaque);
+ 
++    unicomp_notify_unimp(s->name);   /* Unicomp (0009) */
+     qemu_log_mask(LOG_UNIMP, "%s: unimplemented device write "
+                   "(size %d, offset 0x%0*" HWADDR_PRIx
+                   ", value 0x%0*" PRIx64 ")\n",
+diff --git a/hw/xtensa/esp32_picsimlab.c b/hw/xtensa/esp32_picsimlab.c
+index dd88765..5cd2ce5 100644
+--- a/hw/xtensa/esp32_picsimlab.c
++++ b/hw/xtensa/esp32_picsimlab.c
+@@ -25,6 +25,7 @@
+ #include "hw/qdev-properties.h"
+ #include "hw/xtensa/esp32.h"
+ #include "sysemu/unicomp.h"
++static void unicomp_rtcio_reset(void);   /* Unicomp (0009) */
+ #include "hw/misc/ssi_psram.h"
+ #include "hw/sd/dwc_sdmmc.h"
+ #include "core-esp32/core-isa.h"
+@@ -431,6 +432,7 @@ static void esp32_soc_reset(DeviceState *dev)
+     int unicomp_chip = (s->requested_reset & ESP32_SOC_RESET_PROCPU) != 0;
+     if (s->requested_reset & ESP32_SOC_RESET_RTC) {
+         device_cold_reset(DEVICE(&s->rtc_cntl));
++        unicomp_rtcio_reset();   /* Unicomp (0009) */
+     }
+     if (s->requested_reset & ESP32_SOC_RESET_PERIPH) {
+         device_cold_reset(DEVICE(&s->dport));
+@@ -613,12 +615,19 @@ int qemu_unicomp_rtcio_state(int gpio, uint32_t out[4])
+     return 0;
+ }
+ 
+-static void unicomp_add_rtcio(MemoryRegion *dest, Object *owner)
++/* Valores de reinicio: todo a 0 salvo DRV = 2 en los pads con intensidad (TRM, registros de RTC_IO). 0009: también en cada
++ * reinicio del dominio RTC (encendido, EN, perro guardián del RTC), no solo al crear el banco. */
++static void unicomp_rtcio_reset(void)
+ {
+-    /* valores de reinicio: DRV = 2 en los pads con intensidad (TRM, registros de RTC_IO) */
++    memset(unicomp_rtcio, 0, sizeof unicomp_rtcio);
+     for (int i = 0; i < 18; i++) {
+         if (unicomp_rtc_pads[i].rue) unicomp_rtcio[unicomp_rtc_pads[i].reg / 4] |= 2u << unicomp_rtc_pads[i].drv;
+     }
++}
++
++static void unicomp_add_rtcio(MemoryRegion *dest, Object *owner)
++{
++    unicomp_rtcio_reset();
+     MemoryRegion *mr = g_new(MemoryRegion, 1), *apb = g_new(MemoryRegion, 1);
+     memory_region_init_io(mr, owner, &unicomp_rtcio_ops, NULL, "esp32.rtcio", 0x400);
+     memory_region_add_subregion_overlap(dest, DR_REG_RTCIO_BASE, mr, 0);
+@@ -908,6 +917,11 @@ static void esp32_soc_realize(DeviceState *dev, Error **errp)
+     esp32_soc_add_unimp_device(sys_mem, "esp32.unknown_wifi", DR_REG_NRX_BASE  - 0x0C00, 0x1000,-1);
+     esp32_soc_add_unimp_device(sys_mem, "esp32.unknown_wifi1", DR_REG_BB_BASE , 0x1000,-1);
+     esp32_soc_add_unimp_device(sys_mem, "esp32.bluetooth", DR_REG_BT_BASE , 0x1000,-1);
++    /* Unicomp (0009): sin modelo en el fork; antes un acceso era un error de bus. Leen 0 y avisan al módulo (NOTICE 3). */
++    esp32_soc_add_unimp_device(sys_mem, "esp32.pcnt", DR_REG_PCNT_BASE, 0x1000, 0);
++    esp32_soc_add_unimp_device(sys_mem, "esp32.mcpwm0", 0x3ff5e000, 0x1000, 0);
++    esp32_soc_add_unimp_device(sys_mem, "esp32.mcpwm1", 0x3ff6c000, 0x1000, 0);
++    esp32_soc_add_unimp_device(sys_mem, "esp32.twai", DR_REG_CAN_BASE, 0x1000, 0);
+     
+ 
+     ssi_create_peripheral(s->spi[2].spi, "picsimlab_spi");
+diff --git a/include/sysemu/unicomp.h b/include/sysemu/unicomp.h
+index 2c45df0..88554e0 100644
+--- a/include/sysemu/unicomp.h
++++ b/include/sysemu/unicomp.h
+@@ -19,6 +19,7 @@ typedef struct UnicompHooks {
+     void (*ledc_changed)(int channel, int64_t now_ns);                       /* 0002; -1 = un temporizador */
+     void (*reset)(int reason, int64_t now_ns);       /* 0002; 1 encendido, 3 software, 4 perro guardián */
+     void (*run_state)(int running, int64_t now_ns);  /* 0005: la VM para (depurador) o sigue; bucle principal, CON el BQL */
++    void (*unimp_touched)(const char *name, int64_t now_ns);   /* 0009: el programa leyó o escribió un periférico no emulado */
+ } UnicompHooks;
+ 
+ /* API para el módulo (la DLL la exporta) */
+@@ -52,5 +53,6 @@ int  unicomp_adc_convert(int unit, int channel, int atten, int fallback);
+ bool unicomp_take_break(void);                   /* 0005 */
+ extern bool unicomp_debug_pending;               /* 0005: parada del depurador pedida y la VM aún sin parar */
+ void unicomp_debug_stop_all(CPUState *cpu);      /* 0005: para todas las CPU a la vez y avisa a gdb */
++void unicomp_notify_unimp(const char *name);     /* 0009 */
+ 
+ #endif
+diff --git a/system/unicomp.c b/system/unicomp.c
+index 964e3bb..cde42dc 100644
+--- a/system/unicomp.c
++++ b/system/unicomp.c
+@@ -26,6 +26,10 @@ static void unicomp_vm_state(void *opaque, bool running, RunState state)
+     if (running) {
+         qatomic_set(&unicomp_debug_pending, false);
+     }
++    /* 0009: «parado por el depurador» solo con gdb o una pausa; un pánico del invitado o el apagado no lo son. */
++    if (!running && state != RUN_STATE_DEBUG && state != RUN_STATE_PAUSED) {
++        return;
++    }
+     if (HAS_HOOK(unicomp_hooks, run_state)) {
+         unicomp_hooks->run_state(running, qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL));
+     }
+@@ -99,6 +103,13 @@ uint64_t qemu_unicomp_instructions(void)
+     return icount_enabled() ? (uint64_t)icount_get_raw() : 0;
+ }
+ 
++void unicomp_notify_unimp(const char *name)
++{
++    if (HAS_HOOK(unicomp_hooks, unimp_touched)) {
++        unicomp_hooks->unimp_touched(name, qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL));
++    }
++}
++
+ bool unicomp_stop_reached(void)
+ {
+     int64_t stop = qatomic_read(&unicomp_stop_ns);

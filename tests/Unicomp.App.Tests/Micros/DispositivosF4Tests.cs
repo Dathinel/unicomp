@@ -198,6 +198,7 @@ public sealed class DispositivosF4Tests(ITestOutputHelper output)
             finally
             {
                 Diagnose(live, "U1");
+                output.WriteLine($"llamadas del micro: {host.Micro(Micro)!.Counters.Calls}");
             }
             live.SetQuantity("U1", "T", 23.5);
             int seen = Count();
@@ -210,6 +211,14 @@ public sealed class DispositivosF4Tests(ITestOutputHelper output)
             Assert.Equal(-10.125, Read(), 6);
             var ds = live.Inspect("U1").Single();
             Assert.Null(ds.Fault);
+            // Cada conversación empieza con el bus quieto un segundo: la primera lectura de cada una ya vale (ni −127, sin
+            // presencia o con el CRC mal, ni 85, el bloc de antes de convertir).
+            string serial = live.Serial(Micro);
+            Assert.Contains("# con DallasTemperature", serial, StringComparison.Ordinal);
+            var all = serial.Split('\n').Where(l => l.StartsWith("T_C=", StringComparison.Ordinal))
+                .Select(l => double.Parse(l.TrimEnd('\r')[4..], System.Globalization.CultureInfo.InvariantCulture)).ToList();
+            Assert.Equal(25, all[0], 6);
+            Assert.All(all, t => Assert.Contains(t, new[] { 25, 23.5, -10.125 }));
         }
     }
 }
