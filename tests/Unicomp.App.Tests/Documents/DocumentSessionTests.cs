@@ -109,4 +109,37 @@ public sealed class DocumentSessionTests
         doc.DiscardChanges();
         Assert.Null(doc.RecoverableCopy());
     }
+
+    /// <summary>Ronda E0: el proyecto en carpeta se guarda, se abre (por la carpeta o por su unicomp.json), sale en Recientes con su miniatura y el autoguardado lo compara con su último archivo.</summary>
+    [Fact]
+    public async Task A_folder_project_saves_reopens_and_autosaves_like_a_file()
+    {
+        using var dir = new TempDirectory();
+        var doc = Create(dir);
+        string folder = dir.File("grupo" + UnicompFolder.Extension);
+        string r = doc.Editor.Views.AddComponent("r330", new Point2(10, 10));
+        string uid = doc.Editor.Views.Circuit.Component(r).Uid;
+        Assert.Equal(SaveOutcome.Saved, await doc.SaveAsync(folder, doc.Editor.Views, () => Task.FromResult<byte[]?>([1, 2, 3])));
+        Assert.True(File.Exists(Path.Combine(folder, "circuito.json")));
+        Assert.Equal("grupo.unicompdir", doc.Name);
+
+        var other = Create(dir);
+        other.Open(Path.Combine(folder, UnicompFolder.IndexFile));
+        Assert.Equal(Path.GetFullPath(folder), other.Path);
+        Assert.Equal(uid, other.Editor.Views.Circuit.Component(r).Uid);
+        Assert.False(other.HasChanges);
+
+        var recent = Unicomp.App.Views.Start.Logic.RecentList.Build([folder], other.Autosave);
+        Assert.True(recent[0].Exists);
+        Assert.Equal([1, 2, 3], recent[0].Thumbnail);
+        Assert.Null(recent[0].Recoverable);
+
+        // Una copia de autoguardado más nueva que el último archivo del proyecto se ofrece; una más vieja, no.
+        other.Editor.Views.AddComponent("r330", new Point2(20, 10));
+        Assert.True(await other.WriteAutosaveAsync());
+        File.SetLastWriteTime(other.Autosave.PathFor(other.Path), DateTime.Now.AddMinutes(5));
+        Assert.NotNull(other.Autosave.NewerCopy(other.Path));
+        File.SetLastWriteTime(other.Autosave.PathFor(other.Path), DateTime.Now.AddDays(-5));
+        Assert.Null(other.Autosave.NewerCopy(other.Path));
+    }
 }
