@@ -244,6 +244,41 @@ public sealed class LiveSimulation(ComponentCatalog catalog) : IDisposable
         }
     }
 
+    private IReadOnlyList<(string Component, string Device, Devices.DeviceVisual Visual)> _visuals = [];
+
+    /// <summary>
+    /// Lo que el 3D pinta de los modelos (el ángulo del servo, la pantalla del LCD), copiado bajo el cerrojo. Si el hilo de la
+    /// simulación lo tiene, devuelve la copia anterior sin esperar: se pide en cada cuadro.
+    /// </summary>
+    public IReadOnlyList<(string Component, string Device, Devices.DeviceVisual Visual)> DeviceVisuals()
+    {
+        if (!Monitor.TryEnter(_gate)) return _visuals;
+        try
+        {
+            if (_sim is not { } sim) return _visuals = [];
+            var list = new List<(string, string, Devices.DeviceVisual)>();
+            foreach (var e in sim.Devices.Entries)
+            {
+                if (e.Fault is not null) continue;
+                Devices.DeviceVisual v;
+                try
+                {
+                    v = e.Model.Visual;
+                }
+                catch (Exception ex) when (ex is InvalidOperationException or InvalidDataException or ArgumentException or ArithmeticException)
+                {
+                    continue;
+                }
+                if (v.Values.Count > 0 || v.Text is not null || v.Framebuffer is not null) list.Add((e.Component, e.Model.Info.Id, v));
+            }
+            return _visuals = list;
+        }
+        finally
+        {
+            Monitor.Exit(_gate);
+        }
+    }
+
     /// <summary>El bus I²C del micro emulado (su registro de transacciones y sus dispositivos); null si no se emula.</summary>
     public I2cBus? Bus(string micro)
     {

@@ -18,6 +18,9 @@ public sealed class Stamper
     public IntegrationMethod Method { get; internal set; }
     public AnalysisMode Mode { get; internal set; }
 
+    /// <summary>En el óhmetro, las fuentes de tensión en corto (resistencia de pequeña señal hasta la masa de alterna) en vez de quitadas.</summary>
+    public bool ShortSources { get; internal set; }
+
     /// <summary>Tensión del nodo en la estimación actual (0 es tierra).</summary>
     public double V(int node) => node == 0 ? 0 : X[node - 1];
 

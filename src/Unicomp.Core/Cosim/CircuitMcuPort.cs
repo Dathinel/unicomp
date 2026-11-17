@@ -136,6 +136,8 @@ public sealed class CircuitMcuPort : IMcuPort
             Warn($"G{g} de {_reference} es solo de entrada (G34–G39): el programa la pone como salida y en la placa real no saca nada");
         // En salida el micro lee su propio nivel; el mundo solo dice algo si el pin real no lo sigue.
         if (state.Mode is PinMode.GpioOutput or PinMode.PeripheralOutput) _sent[g] = state.Level;
+        // Los modelos que escuchan este pin ven el flanco con su instante, aunque el pulso sea más corto que el paso del MNA.
+        if (state.Mode == PinMode.GpioOutput && !(state.OpenDrain && state.Level)) _devices.DeliverDrive(_pins.Nodes[3 + i], worldNs * 1e-9, state.Level);
         if (state.InputEnabled && !before.InputEnabled) _pendingEnable[g] = worldNs;
         if (state.InputEnabled && _floating[g] && !UsbRx(g) && !state.PullUp && !state.PullDown && state.Mode == PinMode.Input)
             Warn($"G{g} de {_reference} está al aire: lee 0");

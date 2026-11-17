@@ -83,8 +83,6 @@ public sealed class DeviceBank
                     var model = f.Create(new DeviceCreate(c.Reference, def, c));
                     var entry = new DeviceEntry(c.Reference, model, host, Node);
                     host.Entry = entry;
-                    model.Attach(host);
-                    if (model.Electrical(new ElementContext(Node, def, c)) is { } element) sim.Add(element);
                     var info = model.Info;
                     var outputs = info.Pins.Where(p => p.Role is DevicePinRole.Output or DevicePinRole.SpiMiso or DevicePinRole.UartTx).ToList();
                     if (outputs.Count > 0)
@@ -94,6 +92,9 @@ public sealed class DeviceBank
                         host.Driver = sim.Add(new DevicePinDriver(Node(gnd.PartPin), Node(vdd.PartPin), [.. outputs.Select(o => Node(o.PartPin))]) { Name = $"{c.Reference}:{info.Id}" });
                         host.Outputs = [.. outputs.Select(o => o.Name)];
                     }
+                    // Con las salidas ya armadas: un modelo puede fijar su nivel de reposo al unirse (ECHO bajo del HC-SR04).
+                    model.Attach(host);
+                    if (model.Electrical(new ElementContext(Node, def, c)) is { } element) sim.Add(element);
                     int v = entry.Node(DevicePinRole.Power), g = entry.Node(DevicePinRole.Ground);
                     foreach (var p in info.Pins.Where(p => p.Role is DevicePinRole.Input or DevicePinRole.SpiCs or DevicePinRole.SpiSck or DevicePinRole.SpiMosi or DevicePinRole.UartRx))
                         bank._inputs.Add((entry, p, Node(p.PartPin), v, g, false));
@@ -129,14 +130,34 @@ public sealed class DeviceBank
         }
     }
 
-    /// <summary>Un PWM del micro en el nodo <paramref name="node"/>: lo reciben los pines PWM o de entrada de los modelos en ese nodo.</summary>
-    public void DeliverPwm(int node, double time, in PwmDescriptor pwm)
+    /// <summary>Un PWM del micro (o de otro modelo) en el nodo <paramref name="node"/>: lo reciben los pines PWM o de entrada de los modelos en ese nodo.</summary>
+    public void DeliverPwm(int node, double time, in PwmDescriptor pwm) => DeliverPwm(node, time, pwm, null);
+
+    internal void DeliverPwm(int node, double time, in PwmDescriptor pwm, DeviceEntry? from)
     {
+        if (node <= 0) return;
         var copy = pwm;
         foreach (var e in _entries)
             foreach (var p in e.Model.Info.Pins)
-                if (p.Role is DevicePinRole.Pwm or DevicePinRole.Input && e.Node(p) == node)
+                if (e != from && p.Role is DevicePinRole.Pwm or DevicePinRole.Input && e.Node(p) == node)
                     Call(e, time, () => e.Model.OnPwm(p.Name, copy));
+    }
+
+    /// <summary>
+    /// El micro pone el nodo a un nivel con su salida en el instante exacto <paramref name="time"/>: las entradas de los modelos en
+    /// ese nodo reciben el flanco con su sello aunque el pulso dure menos que un paso del MNA (el disparo de 10 µs del HC-SR04,
+    /// la franja de 1-Wire, el pulso E del LCD). La tensión del paso siguiente ya no repite el flanco.
+    /// </summary>
+    public void DeliverDrive(int node, double time, bool level)
+    {
+        if (node <= 0) return;
+        for (int i = 0; i < _inputs.Count; i++)
+        {
+            var (entry, pin, n, vdd, gnd, old) = _inputs[i];
+            if (n != node || old == level) continue;
+            _inputs[i] = (entry, pin, n, vdd, gnd, level);
+            Call(entry, time, () => entry.Model.OnPin(new PinEvent(pin.Name, level, time)));
+        }
     }
 
     /// <summary>Un evento I²C hacia un modelo, con su instante; un modelo en fallo contesta NACK.</summary>
@@ -201,11 +222,21 @@ internal sealed class DeviceHost(DeviceBank bank, string component, string id, C
 
     public void Schedule(double time, int tag) => bank.Schedule(Entry!, Math.Max(time, Time), tag);
 
-    public void SetPin(string pin, bool? level)
+    public void SetPin(string pin, bool? level) => Driver!.Set(Output(pin), level, Time);
+
+    public void SetPwm(string pin, PwmDescriptor? pwm)
+    {
+        int i = Output(pin);
+        Driver!.SetDuty(i, pwm is { Active: true } p ? p.Duty : null, Time);
+        var off = new PwmDescriptor(-1, i, false, 0, 0, 0, 0, 0);
+        bank.DeliverPwm(Driver.Nodes[2 + i], Time, pwm ?? off, Entry);
+    }
+
+    private int Output(string pin)
     {
         int i = Array.IndexOf(Outputs, pin);
         if (i < 0 || Driver is null) throw new ArgumentException($"«{pin}» no es una salida del dispositivo.", nameof(pin));
-        Driver.Set(i, level);
+        return i;
     }
 
     public void Log(string bus, string text) => Log(bus, text, Time);
@@ -226,31 +257,49 @@ internal sealed class DeviceHost(DeviceBank bank, string component, string id, C
     }
 }
 
-/// <summary>Las salidas de un dispositivo: cada una, a VDD o a GND por su resistencia de salida, o al aire (alta impedancia).</summary>
-public sealed class DevicePinDriver : Element
+/// <summary>
+/// Las salidas de un dispositivo: cada una, a VDD o a GND por su resistencia de salida, al aire (alta impedancia) o, con PWM, su
+/// valor medio (el ciclo útil reparte la conductancia entre VDD y GND: la tensión media con la misma resistencia de Thevenin).
+/// Da al micro el instante exacto de cada cambio (<see cref="ITimedSwitch"/>), como el comparador del KY-024.
+/// </summary>
+public sealed class DevicePinDriver : Element, ITimedSwitch
 {
-    private readonly bool?[] _levels;
+    private readonly double?[] _duty;
+    private readonly Dictionary<int, double> _switched = [];
 
     public DevicePinDriver(int gnd, int vdd, int[] outputs, double ohms = 50) : base([gnd, vdd, .. outputs])
     {
-        _levels = new bool?[outputs.Length];
+        _duty = new double?[outputs.Length];
         Ohms = ohms;
     }
 
     public double Ohms { get; }
 
-    public bool? Level(int output) => _levels[output];
+    /// <summary>Nivel de la salida: alto, bajo o al aire; con PWM, alto si su ciclo útil pasa de la mitad.</summary>
+    public bool? Level(int output) => _duty[output] is double d ? d > 0.5 : null;
 
-    public void Set(int output, bool? level)
+    public double? Duty(int output) => _duty[output];
+
+    public void Set(int output, bool? level, double time = double.NaN) => SetDuty(output, level is bool b ? (b ? 1 : 0) : null, time);
+
+    public void SetDuty(int output, double? duty, double time = double.NaN)
     {
-        if (_levels[output] == level) return;
-        _levels[output] = level;
+        if (_duty[output] == duty) return;
+        _duty[output] = duty;
+        if (!double.IsNaN(time)) _switched[Nodes[2 + output]] = time;
         Invalidate();
     }
 
+    /// <summary>El sello del último cambio de la salida de ese nodo, una sola vez.</summary>
+    public bool TryGetSwitch(int node, out double seconds) => _switched.Remove(node, out seconds);
+
     internal override void StampMatrix(Stamper s)
     {
-        for (int i = 0; i < _levels.Length; i++)
-            if (_levels[i] is bool high) s.Conductance(Nodes[2 + i], high ? Nodes[1] : Nodes[0], 1 / Ohms);
+        for (int i = 0; i < _duty.Length; i++)
+        {
+            if (_duty[i] is not double d) continue;
+            if (d > 0) s.Conductance(Nodes[2 + i], Nodes[1], d / Ohms);
+            if (d < 1) s.Conductance(Nodes[2 + i], Nodes[0], (1 - d) / Ohms);
+        }
     }
 }

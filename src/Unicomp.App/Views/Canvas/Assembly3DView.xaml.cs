@@ -421,6 +421,67 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
         return parts;
     }
 
+    private readonly Dictionary<string, (GpuMesh Body, GpuMesh Moving, Vec3 Pivot)?> _moving = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, (Vec3 TopLeft, Vec3 TopRight, Vec3 BottomRight, Vec3 BottomLeft)?> _screens = new(StringComparer.Ordinal);
+
+    /// <summary>El modelo partido en lo fijo y lo que gira (el cuerno, el eje) con el punto del eje; null si la pieza no tiene parte móvil.</summary>
+    private (GpuMesh Body, GpuMesh Moving, Vec3 Pivot)? MovingFor(string id)
+    {
+        if (_moving.TryGetValue(id, out var cached))
+        {
+            return cached;
+        }
+
+        (GpuMesh, GpuMesh, Vec3)? parts = null;
+        var definition = Session!.Views.Catalog.Get(id);
+        if (definition.File is { } file && File.Exists(Path.Combine(EditorServices.LibraryDirectory, file)))
+        {
+            var glb = GlbReader.Read(Path.Combine(EditorServices.LibraryDirectory, file));
+            var names = DeviceScene.MovingNodes(glb);
+            var moving = names.Count > 0 ? TriangleMesh.FromGlb(glb, names.Contains) : null;
+            if (moving is { Positions.Count: > 0 })
+            {
+                var pivot = definition.Anchors?.FirstOrDefault(a => a.Name == "eje") is { } axis ? axis.Position.ToNumerics() : (moving.Min + moving.Max) / 2;
+                parts = (_renderer!.Upload(TriangleMesh.FromGlb(glb, n => !names.Contains(n))), _renderer.Upload(moving), pivot);
+            }
+        }
+
+        _moving[id] = parts;
+        return parts;
+    }
+
+    /// <summary>Las esquinas de la pantalla de la pieza en su marco (null si no tiene).</summary>
+    private (Vec3 TopLeft, Vec3 TopRight, Vec3 BottomRight, Vec3 BottomLeft)? ScreenFor(string id)
+    {
+        if (_screens.TryGetValue(id, out var cached))
+        {
+            return cached;
+        }
+
+        (Vec3, Vec3, Vec3, Vec3)? corners = null;
+        var definition = Session!.Views.Catalog.Get(id);
+        if (definition.File is { } file && File.Exists(Path.Combine(EditorServices.LibraryDirectory, file)))
+        {
+            var glb = GlbReader.Read(Path.Combine(EditorServices.LibraryDirectory, file));
+            if (DeviceScene.ScreenNode(glb) is { } screen)
+            {
+                corners = DeviceScene.Corners(TriangleMesh.FromGlb(glb, n => n == screen));
+            }
+        }
+
+        _screens[id] = corners;
+        return corners;
+    }
+
+    /// <summary>Pantallas de dispositivos (LCD, OLED) pintadas en el último cuadro (la autoprueba lo comprueba).</summary>
+    public int ScreensPainted { get; private set; }
+
+    /// <summary>Lo que dicen las pantallas de texto en el último cuadro (pieza y texto).</summary>
+    public IReadOnlyList<(string Component, string Text)> ScreenTexts { get; private set; } = [];
+
+    /// <summary>Piezas con su parte móvil girada por su modelo en el último cuadro (servos, motores).</summary>
+    public int MovingPartsPainted { get; private set; }
+
     /// <summary>Piezas pintadas con bandas propias en el último cuadro (la autoprueba lo comprueba).</summary>
     public int BandedPieces { get; private set; }
 
@@ -521,9 +582,16 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
         var snapshot = session.Live.Snapshot;
         var banded = new HashSet<string>(StringComparer.Ordinal);
         HeatTinted = 0;
+        // F4: los modelos de dispositivo giran partes del GLB (cuerno del servo, eje del motor) y pintan pantallas.
+        var visuals = session.Live.DeviceVisuals();
+        var angles = visuals.Count == 0 ? [] : DeviceScene.Angles(visuals, snapshot?.Nodes, session.Views.Circuit,
+            id => MovingFor(id) is null ? null : session.Views.Catalog.Get(id).Pins.Select(p => p.Name).ToList());
+        var worlds = new Dictionary<string, (Matrix4x4 World, string Id)>(StringComparer.Ordinal);
+        MovingPartsPainted = 0;
         foreach (var instance in session.Instances())
         {
             var world = Matrix4x4.CreateRotationY(instance.RotationDegrees * MathF.PI / 180f) * Matrix4x4.CreateTranslation(instance.Position);
+            if (!instance.Ghost) worlds[instance.Reference] = (world, instance.DefinitionId);
             var tint = instance.Ghost ? GhostTint : instance.Selected ? SelectedTint : NoTint;
             // El LED que conduce se aclara con su corriente (emisivo); en sobrecorriente, blanco quemado; quemado (C3), apagado y oscuro.
             if (snapshot is not null && snapshot.Leds.TryGetValue(instance.Reference, out var led) && led.State != LedState.Off)
@@ -549,7 +617,14 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
             // Una resistencia con valor propio lleva las bandas de ese valor, no las del modelo (B6); con una pata doblada (B9) el modelo va sin esa pata, que se pinta como tubo con los cables.
             var parts = instance.Ghost ? null : BandedMeshFor(instance.DefinitionId);
             var bands = parts is { } m ? session.OwnBands(instance.Reference, m.Bands.Length == 5) : null;
-            if (!instance.Ghost && _bent.TryGetValue(instance.Reference, out string? bentPin))
+            if (!instance.Ghost && angles.TryGetValue(instance.Reference, out double angle) && MovingFor(instance.DefinitionId) is { } moving)
+            {
+                var spin = Matrix4x4.CreateTranslation(-moving.Pivot) * Matrix4x4.CreateRotationY((float)(-angle * Math.PI / 180)) * Matrix4x4.CreateTranslation(moving.Pivot);
+                _renderer.Draw(moving.Body, world, tint);
+                _renderer.Draw(moving.Moving, spin * world, tint);
+                MovingPartsPainted++;
+            }
+            else if (!instance.Ghost && _bent.TryGetValue(instance.Reference, out string? bentPin))
             {
                 _renderer.Draw(LeglessFor(instance.DefinitionId, bentPin, bands is not null).Body, world, tint);
             }
@@ -584,6 +659,22 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
         {
             _renderer.Draw(_flow, Matrix4x4.Identity, NoTint);
         }
+
+        // Las pantallas (LCD, OLED) después de todas las mallas: comparten el pipeline de los rótulos.
+        ScreensPainted = 0;
+        foreach (var (component, _, visual) in visuals)
+        {
+            if (visual.Framebuffer is not { } fb || !worlds.TryGetValue(component, out var placed) || ScreenFor(placed.Id) is not { } q)
+            {
+                continue;
+            }
+
+            _renderer.DrawImage(component, fb.Width, fb.Height, fb.Rgba, Vec3.Transform(q.TopLeft, placed.World), Vec3.Transform(q.TopRight, placed.World),
+                Vec3.Transform(q.BottomRight, placed.World), Vec3.Transform(q.BottomLeft, placed.World));
+            ScreensPainted++;
+        }
+
+        ScreenTexts = [.. visuals.Where(v => v.Visual.Text is not null).Select(v => (v.Component, v.Visual.Text!))];
 
         // Los rótulos van al final: comparten pipeline y los planos se tapan con lo ya pintado.
         _renderer.DrawBoardLabels(_boardLabels.Text, BoardLabelWidth, ThemeResources.Vector("BoardLabelColor"));

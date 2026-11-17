@@ -210,7 +210,7 @@ public sealed class I2cBus
                     return Fail($"5 V {line}", string.Create(Es, $"{line} (G{gpio}) de {_micro} está a {v:0.0} V y el ESP32 admite {vdd:0.0} V: los pull-ups del bus I²C deben ir a 3V3, no a 5 V"));
                 if (v < 0.7 * vdd)
                     return Fail($"pull-up {line}", string.Create(Es, $"{line} (G{gpio}) de {_micro} está a {v:0.00} V en reposo y debe pasar de {0.7 * vdd:0.00} V: falta la resistencia de pull-up de {line} a 3V3 (4,7 kΩ), y sin ella los dispositivos no contestan (NACK)"));
-                double ohms = _sim.MeasureResistance(node, gnd);
+                double ohms = _sim.MeasureResistance(node, gnd, shortSources: true);
                 double farads = ((onBus.Count + 1) * PicofaradsPerDevice + PicofaradsPerMeter * CableMeters) * 1e-12;
                 double rise = ohms * farads, limit = ClockHz <= 100_000 ? 1e-6 : 300e-9;
                 if (double.IsFinite(rise) && rise > limit)

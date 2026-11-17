@@ -80,7 +80,11 @@ public interface IPhysicsContext
 /// <summary>Imagen de un framebuffer (SSD1306, LCD) en RGBA de 8 bits por canal.</summary>
 public sealed record DeviceFramebuffer(int Width, int Height, byte[] Rgba);
 
-/// <summary>Lo que el 3D pinta del dispositivo: valores con nombre (ángulo del brazo), texto de pantalla y píxeles.</summary>
+/// <summary>
+/// Lo que el 3D pinta del dispositivo: valores con nombre, texto de pantalla y píxeles. <c>angle</c> (grados) gira la parte móvil de
+/// su pieza (el cuerno del servo, el eje del motor); <c>angle@PIN</c>, la de la pieza conectada a ese pin (el driver mueve el
+/// motor que cuelga de su salida); <c>on</c> (0..1), el brillo de su indicador (el zumbador).
+/// </summary>
 public sealed record DeviceVisual(IReadOnlyDictionary<string, double> Values, string? Text = null, DeviceFramebuffer? Framebuffer = null)
 {
     public static readonly DeviceVisual None = new(new Dictionary<string, double>());
@@ -172,6 +176,12 @@ public interface IDeviceHost
 
     /// <summary>Pone una salida del dispositivo (pin de papel <see cref="DevicePinRole.Output"/>) a nivel alto, bajo o alta impedancia.</summary>
     void SetPin(string pin, bool? level);
+
+    /// <summary>
+    /// Saca un PWM por una salida (el PCA9685 hacia un servo): en el MNA, su valor medio; a los modelos del mismo nodo les llega
+    /// por <see cref="IDeviceModel.OnPwm"/> con el periodo y el ancho exactos. Null lo para (salida baja).
+    /// </summary>
+    void SetPwm(string pin, PwmDescriptor? pwm) => throw new NotSupportedException("Este anfitrión no saca PWM.");
 
     /// <summary>Apunta una línea en el registro de transacciones del dispositivo.</summary>
     void Log(string bus, string text);

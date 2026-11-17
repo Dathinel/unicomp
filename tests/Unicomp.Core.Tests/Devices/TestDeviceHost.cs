@@ -28,6 +28,24 @@ internal sealed class TestDeviceHost(string component = "U9") : IDeviceHost
 
     public void SetPin(string pin, bool? level) => Pins.Add((pin, level));
 
+    public List<(string Pin, Unicomp.Core.Cosim.PwmDescriptor? Pwm)> Pwms { get; } = [];
+
+    public void SetPwm(string pin, Unicomp.Core.Cosim.PwmDescriptor? pwm) => Pwms.Add((pin, pwm));
+
+    /// <summary>Dispara la agenda en orden hasta <paramref name="until"/> (s), como el banco, y deja el reloj ahí.</summary>
+    public void RunTimers(IDeviceModel model, double until)
+    {
+        while (Scheduled.Count > 0)
+        {
+            var next = Scheduled.MinBy(s => s.Time);
+            if (next.Time > until) break;
+            Scheduled.Remove(next);
+            Time = next.Time;
+            model.OnTimer(next.Tag, next.Time);
+        }
+        Time = until;
+    }
+
     public void Log(string bus, string text) => Logged.Add((bus, text));
 }
 

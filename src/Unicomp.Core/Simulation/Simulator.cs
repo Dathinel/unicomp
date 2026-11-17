@@ -197,13 +197,17 @@ public sealed class Simulator
     }
 
     /// <summary>Óhmetro: resistencia entre a y b con las fuentes apagadas, C abiertos y L en corto. Se mide en pequeña señal alrededor de 0 V (una sola solución lineal): las uniones sin polarizar no conducen, como ante la tensión de prueba de un óhmetro real, y la lectura no tiene tope.</summary>
-    public double MeasureResistance(int a, int b)
+    /// <param name="a">Un extremo (nodo).</param>
+    /// <param name="b">El otro extremo (nodo).</param>
+    /// <param name="shortSources">Las fuentes de tensión en corto: la resistencia que ve un nodo hasta la masa de alterna (el pull-up de un bus a su riel), no la de un óhmetro con el circuito apagado.</param>
+    public double MeasureResistance(int a, int b, bool shortSources = false)
     {
         if (_structureDirty) Rebuild();
         if (_s.Size == 0) return a == b ? 0 : double.PositiveInfinity;
         var saved = (double[])_s.X.Clone();
         double time = _s.Time, dt = _s.Dt;
         _s.Mode = AnalysisMode.Resistance;
+        _s.ShortSources = shortSources;
         _s.Dt = 1;
         const double test = 1e-3;
         Array.Clear(_s.X);
@@ -218,6 +222,7 @@ public sealed class Simulator
         double r = _singular ? double.NaN : Voltage(a, b) / test;
         saved.CopyTo(_s.X, 0);
         _s.Mode = AnalysisMode.Transient;
+        _s.ShortSources = false;
         _s.Time = time;
         _s.Dt = dt;
         MatrixDirty = true;

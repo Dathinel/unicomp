@@ -82,11 +82,24 @@ public static class DeviceRegistry
     }
 }
 
-/// <summary>
-/// Los modelos propios en C# (nivel 1) que trae la app. La segunda mitad de F4 añade aquí los suyos (servo, PCA9685,
-/// A4988, LCD…), una línea por pieza: <c>new DeviceFactory("servo-sg90", DeviceLevel.CSharp, "Servo_SG90", c =&gt; new Servo(…))</c>.
-/// </summary>
+/// <summary>Los modelos propios en C# (nivel 1) que trae la app: una línea por pieza del catálogo.</summary>
 public static class BuiltInDevices
 {
-    public static IReadOnlyList<DeviceFactory> All { get; } = [];
+    public static IReadOnlyList<DeviceFactory> All { get; } =
+    [
+        new("servo-sg90", DeviceLevel.CSharp, "Servo_SG90", c => new BuiltIn.Servo(BuiltIn.Servo.Sg90, c.Definition)),
+        new("servo-mg996r", DeviceLevel.CSharp, "Servo_MG996R", c => new BuiltIn.Servo(BuiltIn.Servo.Mg996r, c.Definition)),
+        new("pca9685", DeviceLevel.CSharp, "PCA9685", _ => new BuiltIn.Pca9685()),
+        new("a4988", DeviceLevel.CSharp, "A4988", c => new BuiltIn.StepDriver(BuiltIn.StepDriver.A4988, c.Definition)),
+        new("tmc2208", DeviceLevel.CSharp, "TMC2208", c => new BuiltIn.StepDriver(BuiltIn.StepDriver.Tmc2208, c.Definition)),
+        new("uln2003-28byj48", DeviceLevel.CSharp, "ULN2003", _ => new BuiltIn.Uln2003Stepper()),
+        new("lcd1602-i2c", DeviceLevel.CSharp, "LCD_1602_I2C", c => new BuiltIn.Lcd1602I2c(c.Definition)),
+        new("lcd1602", DeviceLevel.CSharp, "LCD_1602_Azul", c => new BuiltIn.Lcd1602Parallel(c.Definition)),
+        new("lcd1602", DeviceLevel.CSharp, "LCD_1602_Verde", c => new BuiltIn.Lcd1602Parallel(c.Definition)),
+        new("ssd1306", DeviceLevel.CSharp, "OLED_0.96_SSD1306", _ => new BuiltIn.Ssd1306()),
+        new("ds18b20", DeviceLevel.CSharp, "DS18B20", _ => new BuiltIn.Ds18b20()),
+        new("hc-sr04", DeviceLevel.CSharp, "HC-SR04", _ => new BuiltIn.HcSr04()),
+        new("zumbador-activo", DeviceLevel.CSharp, "Buzzer_12mm", _ => new BuiltIn.Buzzer(true)),
+        new("zumbador-pasivo", DeviceLevel.CSharp, "Buzzer_pasivo_9mm", _ => new BuiltIn.Buzzer(false)),
+    ];
 }
