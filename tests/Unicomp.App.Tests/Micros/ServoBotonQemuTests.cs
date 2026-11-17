@@ -55,11 +55,6 @@ public sealed class ServoBotonQemuTests(ITestOutputHelper output)
         string file = Path.Combine(root, "guias", "servo-boton.unicomp");
         Assembly a;
         using (var stream = File.OpenRead(file)) a = UnicompFile.Load(stream);
-        // shortcut: el módulo del ESP32 no lee aún el pull-up de los pads RTC (G27: RTCIO_TOUCH_PAD7, no IO_MUX), así que
-        // INPUT_PULLUP no sube G27 en QEMU; se pone el de 45 kΩ por fuera hasta que el módulo lo lea (pendiente de F3).
-        a.Circuit.Components.Add(new ComponentInstance("RPU", "Resistencia_10k", 45_000));
-        a.Circuit.Connect(new PinRef("RPU", "1"), new PinRef("U1", "3V3"));
-        a.Circuit.Connect(new PinRef("RPU", "2"), new PinRef("U1", "G27"));
         string folder = Path.Combine(Path.GetTempPath(), "unicomp-pruebas", "servo_boton");
         Directory.CreateDirectory(folder);
         using (var zip = ZipFile.OpenRead(file))
@@ -99,8 +94,7 @@ public sealed class ServoBotonQemuTests(ITestOutputHelper output)
         double paddle = Math.Atan2(-along.Z, along.X) * 180 / Math.PI;
         output.WriteLine($"orden en {watch.Command:0.000} s, botón en {button.History.First(e => e.Level).Time:0.0000} s, LED en {watch.LedOn:0.0000} s: {delay * 1000:0.0} ms; paleta a {paddle:0.0}°");
         Assert.InRange(delay, 0.25, 0.45);
-        // La paleta se mide al encenderse el LED, aún empujando: el sketch da 180° a 2500 µs y el SG90 de F4 a 2400 µs, así que cada grado
-        // pedido es 1,05° y llega algo más lejos que con el micro falso (61,8° antes de unir F4 y F5; 63,3° después).
-        Assert.InRange(paddle, 55, 65);
+        // La paleta se mide al encenderse el LED, aún empujando: con ESP32Servo y el recorrido del SG90 (500–2400 µs) cada grado pedido es uno.
+        Assert.InRange(paddle, 55, 62);
     }
 }

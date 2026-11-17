@@ -84,18 +84,14 @@ internal static class ServoButtonExample
         return (a, files);
     }
 
-    /// <summary>El programa del ejemplo, con LEDC del núcleo de Arduino para ESP32 (ESP32Servo no está instalada sin red).</summary>
+    /// <summary>El programa del ejemplo, con la biblioteca ESP32Servo (§5.4) y el recorrido del SG90.</summary>
     public const string SketchText = """
         // Servo, paleta y botón (diseno-micros-fisica.md §5.4): el servo va de 0° a 90° y vuelve cada 2 s, un grado cada 5 ms;
         // la paleta pulsa el botón de G27 y el LED de G2 se enciende mientras esté pulsado (por interrupción).
-        const int PIN_SERVO = 13, PIN_BOTON = 27, PIN_LED = 2;
-        const uint32_t PERIODO_US = 20000;                 // 50 Hz
-        volatile bool cambio = false;
+        #include <ESP32Servo.h>
 
-        void escribirServo(int grados) {                   // 0° = 0,5 ms, 180° = 2,5 ms
-          uint32_t alto = 500 + (uint32_t)grados * 2000 / 180;
-          ledcWrite(PIN_SERVO, (uint32_t)((uint64_t)alto * 65536 / PERIODO_US));
-        }
+        const int PIN_SERVO = 13, PIN_BOTON = 27, PIN_LED = 2;
+        Servo servo;
 
         void IRAM_ATTR boton() {
           digitalWrite(PIN_LED, !digitalRead(PIN_BOTON));
@@ -105,15 +101,16 @@ internal static class ServoButtonExample
           pinMode(PIN_LED, OUTPUT);
           pinMode(PIN_BOTON, INPUT_PULLUP);
           attachInterrupt(digitalPinToInterrupt(PIN_BOTON), boton, CHANGE);
-          ledcAttach(PIN_SERVO, 50, 16);
-          escribirServo(0);
+          servo.setPeriodHertz(50);
+          servo.attach(PIN_SERVO, 500, 2400);              // el recorrido del SG90: 0° = 0,5 ms, 180° = 2,4 ms
+          servo.write(0);
           delay(500);
         }
 
         void loop() {
-          for (int g = 0; g <= 90; g++) { escribirServo(g); delay(5); }
+          for (int g = 0; g <= 90; g++) { servo.write(g); delay(5); }
           delay(2000 - 91 * 5);
-          for (int g = 90; g >= 0; g--) { escribirServo(g); delay(5); }
+          for (int g = 90; g >= 0; g--) { servo.write(g); delay(5); }
           delay(2000 - 91 * 5);
         }
         """;
@@ -131,12 +128,12 @@ internal sealed class ServoButtonFirmware : FakeFirmware
     /// <summary>Cada cambio del LED (ns del micro, encendido).</summary>
     public List<(ulong T, bool On)> LedChanges { get; } = [];
 
+    // ESP32Servo 3.2: write(grados) → map(grados, 0, 180, 500, 2400) µs → cuentas de 10 bits a 50 Hz (usToTicks trunca) → ledcWrite.
     private static void Write(FakeMicro m, int degrees)
     {
-        ulong high = 500 + (ulong)degrees * 2000 / 180;
-        ulong duty = high * 65536 / PeriodUs;
-        // ledcWrite: el periférico saca el alto que da el ciclo de 16 bits (redondeado como el LEDC).
-        m.Pwm(new PwmDescriptor(Servo, 0, true, PeriodUs * 1_000_000, duty * PeriodUs * 1_000_000 / 65536, 0, 16, 1));
+        ulong us = (ulong)degrees * (2400 - 500) / 180 + 500;
+        ulong ticks = us * 1024 / PeriodUs;
+        m.Pwm(new PwmDescriptor(Servo, 0, true, PeriodUs * 1_000_000, ticks * PeriodUs * 1_000_000 / 1024, 0, 10, 1));
     }
 
     public override void Start(FakeMicro mcu)
