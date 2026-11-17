@@ -250,6 +250,27 @@ public sealed class McuDebugger(GdbMiSession session) : IDisposable
 
     public Task DeleteVarAsync(string varObject, CancellationToken cancel = default) => Session.TrySendAsync($"-var-delete {MiText.Quote(varObject)}", cancel: cancel);
 
+    /// <summary>
+    /// Las variables globales (y estáticas de archivo) declaradas en los archivos de una carpeta: las del sketch, no las del núcleo ni
+    /// de las bibliotecas (gdb las tiene todas: <c>-symbol-info-variables</c> las da agrupadas por archivo).
+    /// </summary>
+    public async Task<IReadOnlyList<string>> GlobalsInAsync(string folder, CancellationToken cancel = default)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(folder);
+        var r = await Session.TrySendAsync("-symbol-info-variables", TimeSpan.FromMinutes(1), cancel).ConfigureAwait(false);
+        if (r.IsError) return [];
+        string root = Path.GetFullPath(folder).TrimEnd('\\', '/') + Path.DirectorySeparatorChar;
+        var names = new List<string>();
+        foreach (var file in r.Results["symbols"]?["debug"]?.All() ?? [])
+        {
+            string? full = file.Str("fullname") ?? file.Str("filename");
+            if (full is null || !Path.GetFullPath(full.Replace('/', Path.DirectorySeparatorChar)).StartsWith(root, StringComparison.OrdinalIgnoreCase)) continue;
+            foreach (var s in file["symbols"]?.All() ?? [])
+                if (s.Str("name") is { Length: > 0 } name && !names.Contains(name)) names.Add(name);
+        }
+        return names;
+    }
+
     /// <summary>Evalúa una expresión de C en el marco actual; el texto de gdb o null si no se puede.</summary>
     public async Task<string?> EvaluateAsync(string expression, CancellationToken cancel = default)
     {

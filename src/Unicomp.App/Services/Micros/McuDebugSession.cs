@@ -18,7 +18,7 @@ public sealed record PinBreakpoint(int Gpio, bool Fall, bool Rise)
 /// en ese instante (el coordinador no avanza) y <see cref="LiveSimulation.Halt"/> lo dice.
 /// </summary>
 [SupportedOSPlatform("windows")]
-public sealed class McuDebugSession : IDisposable
+public sealed partial class McuDebugSession : IDisposable
 {
     private readonly Process _gdb;
     private readonly List<PinBreakpoint> _pins = [];

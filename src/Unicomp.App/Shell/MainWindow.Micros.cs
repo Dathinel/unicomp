@@ -50,6 +50,7 @@ internal sealed partial class MainWindow
         Canvas.Code.Bench = _microBench;
         Canvas.Code.WindowHandle = _hwnd;
         Canvas.Code.LoadAndRun ??= reference => CompileAndRunAsync(reference);
+        Canvas.Code.StartDebugging ??= (reference, optimize) => StartDebuggingAsync(reference, optimize);
         if (!_codeHooked)
         {
             // Doble clic en un micro del 3D abre su código (diseno-micros-fisica.md §3.1).

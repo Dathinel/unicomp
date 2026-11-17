@@ -135,7 +135,15 @@ public sealed partial class ArduinoCli(string executable, string cacheFolder)
         return File.Exists(image) && new FileInfo(image).Length == McuOpenOptions.FlashBytes && File.Exists(Elf(image)) ? image : null;
     }
 
-    private string ImagePath(string folder, string fqbn) => Path.Combine(cacheFolder, $"{Path.GetFileName(folder)}-{Fingerprint(folder, fqbn)}.bin");
+    private string ImagePath(string folder, string fqbn) => Path.Combine(cacheFolder, $"{Path.GetFileName(folder)}-{Fingerprint(folder, fqbn)}{(OptimizeForDebug ? DebugSuffix : "")}.bin");
+
+    private const string DebugSuffix = "-og";
+
+    /// <summary>Con -Og (<c>--optimize-for-debug</c>, el «Optimizar para depurar» del Arduino IDE): otra imagen en la caché y otra carpeta de compilación, así cambiar de una a otra no recompila el núcleo.</summary>
+    public bool OptimizeForDebug { get; init; }
+
+    /// <summary>El mismo arduino-cli compilando con -Og.</summary>
+    public ArduinoCli ForDebug() => new(Executable, cacheFolder) { ConfigFile = ConfigFile, Warnings = Warnings, OptimizeForDebug = true };
 
     /// <summary>Compila (o toma de la caché) y devuelve la imagen unida; en el log va la salida del compilador tal cual.</summary>
     public async Task<FirmwareBuild> BuildAsync(string sketch, string fqbn, CancellationToken cancellationToken = default)
@@ -147,7 +155,7 @@ public sealed partial class ArduinoCli(string executable, string cacheFolder)
             return new FirmwareBuild(false, null, $"No está «{name}.ino» en «{folder}»", "", clock.Elapsed, false);
         if (Cached(folder, fqbn) is { } done)
             return new FirmwareBuild(true, done, $"«{name}» sin cambios: se usa la imagen ya compilada", "", clock.Elapsed, true);
-        if (IdeBuild(folder, fqbn) is { } ide)
+        if (!OptimizeForDebug && IdeBuild(folder, fqbn) is { } ide)
             return new FirmwareBuild(true, Keep(ide, folder, fqbn), $"«{name}» ya compilado en el Arduino IDE: se usa esa imagen", "", clock.Elapsed, true);
 
         var (report, log) = await CompileAsync(folder, fqbn, cancellationToken).ConfigureAwait(false);
@@ -184,7 +192,8 @@ public sealed partial class ArduinoCli(string executable, string cacheFolder)
     /// <summary>Con <paramref name="dumpProfile"/>, el informe trae el perfil de <c>sketch.yaml</c> de lo usado (F2.5).</summary>
     public async Task<(CompileReport Report, string Log)> CompileAsync(string folder, string fqbn, bool dumpProfile, CancellationToken cancellationToken = default)
     {
-        string[] args = ["compile", "--fqbn", fqbn, "--format", "json", "--warnings", Warnings, .. dumpProfile ? new[] { "--dump-profile" } : [], folder];
+        string[] debug = OptimizeForDebug ? ["--optimize-for-debug", "--build-path", Path.Combine(cacheFolder, "build-og", Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(folder)))[..32])] : [];
+        string[] args = ["compile", "--fqbn", fqbn, "--format", "json", "--warnings", Warnings, .. debug, .. dumpProfile ? new[] { "--dump-profile" } : [], folder];
         var (json, errors, exit) = await RunAsync(args, cancellationToken).ConfigureAwait(false);
         if (exit is null) return (new CompileReport(false, null, [], null, "", "", $"arduino-cli no terminó en {Timeout.TotalMinutes:0} min"), "");
         var report = CompileReport.Parse(json);
@@ -266,7 +275,9 @@ public sealed partial class ArduinoCli(string executable, string cacheFolder)
         string elf = Path.Combine(Path.GetDirectoryName(merged)!, Path.GetFileName(folder) + ".ino.elf");
         if (File.Exists(elf)) File.Copy(elf, Elf(image), overwrite: true);
         else File.Delete(Elf(image));
-        foreach (string old in Directory.EnumerateFiles(cacheFolder, Path.GetFileName(folder) + "-*.bin").Where(f => !string.Equals(f, image, StringComparison.OrdinalIgnoreCase)))
+        // Las viejas de la misma variante (con -Og o sin él): la otra se queda para no recompilar al cambiar.
+        foreach (string old in Directory.EnumerateFiles(cacheFolder, Path.GetFileName(folder) + "-*.bin").Where(f => !string.Equals(f, image, StringComparison.OrdinalIgnoreCase)
+                     && Path.GetFileNameWithoutExtension(f).EndsWith(DebugSuffix, StringComparison.Ordinal) == OptimizeForDebug))
             try { File.Delete(old); File.Delete(Elf(old)); } catch (IOException) { }
         return image;
     }

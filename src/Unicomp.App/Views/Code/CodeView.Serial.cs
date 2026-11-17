@@ -158,13 +158,14 @@ internal sealed partial class CodeView
         bottom.Children.Add(_plotter);
     }
 
-    /// <summary>0 problemas, 1 salida, 2 monitor, 3 trazador.</summary>
+    /// <summary>0 problemas, 1 salida, 2 monitor, 3 trazador; 4–8, los del depurador (<see cref="ShowDebugPanel"/>).</summary>
     private void ShowBottomPanel(int panel)
     {
         _problems.Visibility = panel == 0 ? Visibility.Visible : Visibility.Collapsed;
         _output.Visibility = panel == 1 ? Visibility.Visible : Visibility.Collapsed;
         _monitor.Visibility = panel == 2 ? Visibility.Visible : Visibility.Collapsed;
         _plotter.Visibility = panel == 3 ? Visibility.Visible : Visibility.Collapsed;
+        ShowDebugPanel(panel);
         if (panel >= 2) RefreshSerial(force: true);
     }
 
