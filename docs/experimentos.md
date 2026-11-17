@@ -742,3 +742,14 @@ Equipo con la sesión de Rodaje trabajando a la vez (`DOTNET_PROCESSOR_COUNT=2`,
 | `ld --stats` | 4,07 s dentro de `ld`: leer los ~100 archivos de ESP-IDF con información de depuración y escribir el ELF de 12 MB |
 
 **Con el equipo cargado no se midió de nuevo.** Las cifras de F3 con cuatro rondas a la vez eran 46–48 s para el mismo cambio, con el arranque 12,7 s, la detección 11 s, los prototipos 13 s y el enlace 13 s: la carga multiplicaba cada fase por 2,5–3. Si la proporción se mantiene, la compilación rápida (casi todo enlace) quedaría en ~20 s con el equipo así de cargado; la meta de < 10 s se cumple en reposo.
+
+**Cabos de la misma ronda (17-nov, la otra sesión trabajando: CPU al 9–29 % antes de cada medida):**
+
+| Medida | Medido |
+|---|---|
+| Compilación rápida con dos compiladores a la vez como mucho (una sin cabecera precompilada y una con ella, otra por cada fallo) | total 7,7–9,7 s, sketch 0,75–2,82 s (CPU al 9–23 %); con tres a la vez y en reposo eran 7,3–7,4 s y 0,75–1,27 s. Se nota poco: lo que pesa es el enlace, que con carga sube a 4,8–5,3 s |
+| Una vez fallaron las dos con la cabecera y ganó la de sin ella | 12,0 s; la cabecera se rehízo de fondo y la siguiente compilación salió con ella en 7,7 s |
+| Arreglar un error dentro de `setup()` tras una compilación que falló | 8,0 s por la vía rápida (CPU al 29 %; la completa de la misma corrida, 42,6 s); antes, 29,3 s por arduino-cli porque el fallo borraba la receta |
+| Autoprueba, «deshecho, compila en» (CPU al 18 %) | 17,3 s (antes 40,8 s) |
+| La imagen de la vía rápida con la cabecera precompilada en QEMU (la estación con un `Serial.println` nuevo en `setup()`) | arranca, llega a la primera trama e imprime la línea nueva, sin fallo del micro |
+| Lo instalado fuera de Unicomp | se ve en la fecha de las carpetas de bibliotecas (bloc e integradas, con cada biblioteca) y de `packages` (fabricante, `hardware`, `tools` y cada plataforma y herramienta): unas 100 fechas por consulta |
