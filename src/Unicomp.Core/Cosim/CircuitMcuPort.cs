@@ -19,6 +19,7 @@ public sealed class CircuitMcuPort : IMcuPort
     public const double BrownoutVolts = 2.43;
 
     private readonly Simulator _sim;
+    private readonly Devices.DeviceBank _devices;
     private readonly McuPins _pins;
     private readonly string _reference;
     private readonly int _gnd, _vdd, _en;
@@ -40,7 +41,7 @@ public sealed class CircuitMcuPort : IMcuPort
         ArgumentException.ThrowIfNullOrEmpty(reference);
         if (!simulation.Elements.TryGetValue(reference, out var e) || e is not McuPins pins)
             throw new ArgumentException($"{reference} no está emulado en esta simulación.", nameof(reference));
-        (_sim, _pins, _reference, I2c, Board) = (simulation.Simulator, pins, reference, i2c, board);
+        (_sim, _pins, _reference, I2c, Board, _devices) = (simulation.Simulator, pins, reference, i2c, board, simulation.Devices);
         (_gnd, _vdd, _en) = (pins.Nodes[0], pins.Nodes[1], pins.Nodes[2]);
         Array.Fill(_index, -1);
         for (int i = 0; i < pins.Gpios.Count; i++) _index[pins.Gpios[i]] = i;
@@ -58,6 +59,15 @@ public sealed class CircuitMcuPort : IMcuPort
         foreach (string flash in new[] { "CLK", "SD0", "SD1", "SD2", "SD3", "CMD" })
             if (simulation.Nodes.TryNode(new Circuit.PinRef(reference, flash), out int n) && touched.ContainsKey(n))
                 Warn($"{flash} de {reference} es de la flash (G6–G11): no es del montaje y conectarlo deja al ESP32 sin arrancar");
+        // La holgura de lazo rápido (§2.4.4) la declara el modelo que cuelga del GPIO; con varios, la más estricta.
+        foreach (var d in _devices.Entries)
+        {
+            if (d.Model.Info.SlackMicros is not double slack) continue;
+            foreach (var p in d.Model.Info.Pins)
+                for (int i = 0; i < pins.Gpios.Count; i++)
+                    if (pins.Nodes[3 + i] == d.Node(p) && pins.Nodes[3 + i] != 0)
+                        Slack[pins.Gpios[i]] = Math.Min(Slack.GetValueOrDefault(pins.Gpios[i], slack), slack);
+        }
     }
 
     public string Board { get; }
@@ -134,7 +144,9 @@ public sealed class CircuitMcuPort : IMcuPort
     public void ApplyPwm(ulong worldNs, in PwmDescriptor pwm)
     {
         int i = pwm.Gpio is >= 0 and < CosimLayout.Gpios ? _index[pwm.Gpio] : -1;
-        if (i >= 0) _pins.SetPwm(i, pwm.Active ? pwm.Duty : null);
+        if (i < 0) return;
+        _pins.SetPwm(i, pwm.Active ? pwm.Duty : null);
+        _devices.DeliverPwm(_pins.Nodes[3 + i], worldNs * 1e-9, pwm);
     }
 
     public void UartTx(ulong worldNs, int uart, uint baud, uint frameNs, ReadOnlySpan<byte> bytes) => Serial?.Invoke(worldNs, uart, baud, bytes.ToArray());
