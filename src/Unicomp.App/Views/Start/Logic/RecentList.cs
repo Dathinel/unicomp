@@ -16,13 +16,14 @@ public static class RecentList
     {
         ArgumentNullException.ThrowIfNull(paths);
         ArgumentNullException.ThrowIfNull(autosave);
-        return [.. paths.Select(path => new RecentEntry(path, Path.GetFileNameWithoutExtension(path), File.Exists(path), autosave.NewerCopy(path), ReadThumbnail(path)))];
+        return [.. paths.Select(path => new RecentEntry(path, Path.GetFileNameWithoutExtension(path), File.Exists(path) || UnicompFolder.IsProject(path), autosave.NewerCopy(path), ReadThumbnail(path)))];
     }
 
     private static byte[]? ReadThumbnail(string path)
     {
         try
         {
+            if (Directory.Exists(path)) return UnicompFolder.ReadThumbnail(path);
             using var stream = File.OpenRead(path);
             return UnicompFile.ReadThumbnail(stream);
         }

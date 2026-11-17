@@ -37,15 +37,23 @@ public sealed class Assembly
     public MechanicsModel Mechanics { get; set; } = new();
     /// <summary>Solo lectura de los v3 de la rama C1: <c>Read</c> pasa su contenido a <c>Mechanics</c> y la deja en null, así que nunca se escribe.</summary>
     public Cad.CadSection? Cad { get; set; }
+    /// <summary>Animación con el modelo de Blender (v5, ronda A0): acciones con F-curves por Uid, cámaras, marcadores; null si el montaje no tiene.</summary>
+    public Animation.AnimationModel? Animation { get; set; }
 }
 
-[JsonSourceGenerationOptions(WriteIndented = true, PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase, UseStringEnumConverter = true, DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull)]
+[JsonSourceGenerationOptions(WriteIndented = true, NewLine = "\n", PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase, UseStringEnumConverter = true, DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull)]
 [JsonSerializable(typeof(Assembly))]
 public sealed partial class AssemblyJsonContext : JsonSerializerContext;
 
 public static class AssemblyJson
 {
-    public static string Write(Assembly assembly) => JsonSerializer.Serialize(assembly, AssemblyJsonContext.Default.Assembly);
+    /// <summary>JSON canónico (v5): orden fijo de claves, sangría de dos espacios y LF; da Uid a los componentes que no lo tengan.</summary>
+    public static string Write(Assembly assembly)
+    {
+        ArgumentNullException.ThrowIfNull(assembly);
+        assembly.Circuit.EnsureUids();
+        return JsonSerializer.Serialize(assembly, AssemblyJsonContext.Default.Assembly);
+    }
 
     public static Assembly Read(string json)
     {
@@ -67,6 +75,9 @@ public static class AssemblyJson
             if (value is null) throw new JsonException($"montaje.json: «{name}» no puede ser null.");
             if (value is IEnumerable<object?> items && items.Contains(null)) throw new JsonException($"montaje.json: «{name}» trae un elemento null.");
         }
+        if (a.Animation?.Problem() is { } animationProblem) throw new JsonException("montaje.json: " + animationProblem);
+        // v4 o anterior, o un Uid repetido a mano: Uid deterministas de la referencia (E0).
+        a.Circuit!.EnsureUids();
         if (a.Mechanics!.SheetProblem() is { } sheetProblem) throw new JsonException("montaje.json: " + sheetProblem);
         // Sin símbolos no hay nada colocado a mano que respetar (D-012).
         if (a.Schematic!.Symbols.Count == 0) a.Schematic.Manual = false;

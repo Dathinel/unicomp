@@ -183,7 +183,8 @@ internal sealed partial class MainWindow
         string wallInstance = part.Instance(wallDef)!.Id;
         Need(changed >= 1 && Canvas.ModeledItems().Any(i => i.PartId == wallInstance), "al cambiar el MDF la pared cerrada salió de la escena");
         if (Canvas.Mechanics.RegeneratingModeled is { } regenerating) await regenerating;
-        await Task.Delay(50);
+        // La escena se rehace en el hilo de la interfaz tras la regeneración: con el equipo cargado 50 ms no bastaban.
+        for (int tries = 0; tries < 200 && !Canvas.ModeledItems().Any(i => i.PartId == wallInstance && !i.Stale); tries++) await Task.Delay(50);
         wallDef = session.Views.Assembly.Mechanics.FindDefinition(wall)!;
         var wallResult = part.Current(wallDef);
         Need(wallResult is not null && Canvas.ModeledItems().Any(i => i.PartId == wallInstance && !i.Stale), "la pared cerrada no se regeneró tras cambiar el MDF");

@@ -552,6 +552,23 @@ Con la vía de una sola interfaz (Uno, plan B), X3L y X3M se cambian por una ron
 
 Con dos o tres ramas en paralelo (A ∥ E ∥ X0), lo de antes de las pruebas de fuego son unas 16 semanas de calendario, sin alargar el camino crítico de `diseno-micros-fisica.md` §9.2. Las apps de Linux y Mac pueden ir en paralelo entre sí tras X2.
 
+### 10.6 Resultado de E0 y A0 (hechas el 17-nov en `equipo/e0-a0`)
+
+**E0, hecha.** `ComponentInstance.Uid` (v5; un v4 recibe `ComponentUid.FromReference`, el SHA-256 de la referencia, siempre igual), `UnicompFolder` (`.unicompdir`) con JSON canónico, conversión ida y vuelta con el `.unicomp` (ahora determinista) y Preferencias › Equipo (`Collab/TeamIdentity`). Terminado cuando, medido: zip → carpeta → zip **igual byte a byte** (un montaje con todo y la estación de las guías); **mover R2 en el 3D cambia 3 líneas, todas en `montaje3d.json`, y 0 en `circuito.json`**; renombrar R1 → R7 conserva su `Uid` al guardar, deshacer y rehacer. La app abre y guarda carpetas (Abrir por su `unicomp.json`, Guardar como con el tipo «Proyecto en carpeta»), con autoguardado, Recientes y miniatura.
+
+**A0, hecha (solo Core y formato).** `Animation/` con `AnimationModel` (§2), `FCurveEvaluator` y `AnimationSampler`; `Time`, `Rational`, `KeyframeMath` y `Effects.cs` de Rodaje enlazados al Core desde el submódulo. Terminado cuando, medido: 18 curvas exportadas de Blender 5.1 (`build\blender-fcurves.py`, `fcurve.evaluate` en 200 instantes) con **error < 1e-6 en todas** y manejadores a ±1e-5; un cuadro a 29,97 fps cae en el tick exacto de Rodaje (`Time.FromFrames`, 23 543 520 ticks por cuadro, probado de 0 a 200 000 cuadros).
+
+Decisiones tomadas al hacerlas (sin cambiar lo que pide el diseño):
+
+- **El orden de las listas no se reordena por `Uid`** (§8.1 decía «componentes ordenados por Uid»): el orden de `Circuit.Components` es el de colocación y lo usan el esquema automático y la lista de materiales; reordenarlo cambiaría resultados. Ya es estable (se añade al final y se edita en su sitio), que es lo que necesita un diff; la unión de E3 irá por `Uid`, no por líneas.
+- **`unicomp.json` lleva el objeto raíz con cada sección sustituida por el nombre de su archivo** (`"circuit": "circuito.json"`): dice qué secciones hay y el `montaje.json` se rehace exacto. Las piezas del CAD cuyo id no sirve de nombre de archivo se quedan dentro de `mecanica.json`. La miniatura va a `.unicomp-cache/` (cambia en cada guardado).
+- **`Vector3.Length` deja de escribirse** en el JSON (era calculado: cada movimiento cambiaba una línea más).
+- **El evaluador de Bézier va en float, como Blender** (manejadores, `correct_bezpart`, `findzero` con la cúbica de Cardano en double y `berekeny`): en double la diferencia con Blender llegaba a 1,2e-6 en las curvas automáticas y a 1e-5 donde x(u) tiene tangente nula. Las facilidades de Rodaje siguen en double. Donde Blender no halla raíz y devuelve 0, Unicomp busca por bisección. Blender 5 limita cada manejador al tramo por separado (medido; no la suma de los dos, como en 2.x).
+- **Con los dos manejadores alineados manda el izquierdo** (en Blender, el que esté elegido). **La rotación en cuaternión con Bézier usa la curva de tiempo de la clave** (no hay manejadores por componente; suave sin `Easing`); si los cuatro canales no comparten instantes va canal a canal y normalizada, como Blender.
+- **El `Uid` va solo en los componentes:** piezas de `Mechanics` (`M1`), definiciones (`PD1`), operaciones, bocetos y cables ya tenían `Id` estable; pasos de guía y archivos de código se anclarán por ruta en E1.
+
+Pendiente: el suavizado «Continuous Acceleration» de Blender (solo «None», el de fábrica); el panel, las cámaras por marcador y los atajos son A1; pedir el alias la primera vez que se comente o se guarde una versión es E1/E2.
+
 ## 11. Preguntas para Daniel
 
 Todo lo demás se decide con la opción recomendada de cada apartado (modelo de Blender, PNG y Media Foundation con «Editar en Rodaje», Render final por acumulación, panel común con chinchetas, carpeta y Git, sala entre pares con iroh y sin CRDT, alias sin correo, motor con API en C ya y apps nativas después). Queda una que depende de dinero y de hardware, no de un criterio:

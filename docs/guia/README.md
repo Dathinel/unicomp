@@ -74,4 +74,5 @@ Ayuda › **Recorrido inicial** repite el tour de seis pasos y **Volver a mostra
 - [Impresión 3D](impresion.md): orientación automática, mapa de voladizos, soportes estimados, imprimibilidad, holguras y 3MF con materiales.
 - [Calibración de la impresora](calibracion-impresora.md): impresión y lectura de la probeta de calibración FDM para registrar holgura, apriete y voladizo real.
 - [Importar y exportar](importar-exportar.md): STEP con ensamblaje, STL, 3MF, OBJ y .scad con OpenSCAD; la salida a STEP y OBJ.
+- [Proyecto en carpeta y equipo](proyecto-en-carpeta.md): formato .unicompdir para Git u OneDrive, archivos por sección, identidad local y trabajo en grupo.
 - [Tarjetas de las placas ESP32](tarjetas-placas.md): periféricos, nombres de Arduino y tabla de pines por placa.

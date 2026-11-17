@@ -94,7 +94,7 @@ public sealed class CircuitViews(ComponentCatalog catalog, Assembly assembly)
         var reference = Circuit.NewReference(def.ReferencePrefix);
         Edit($"colocar {reference}", anchor3D is not null, () =>
         {
-            Circuit.Components.Add(new ComponentInstance(reference, definitionId, value, LegSpan: legSpan));
+            Circuit.Components.Add(new ComponentInstance(reference, definitionId, value, LegSpan: legSpan) { Uid = ComponentUid.New() });
             if (schematicPosition is { } p) Arrange(new SymbolPlacement(reference, p));
             if (anchor3D is { } h && def.Footprint is not null) Plug(reference, h, rotation3D);
             else if (free3D is { } at) Layout.Place(new Layout3D.Placement(reference, at, rotation3D));
@@ -213,7 +213,7 @@ public sealed class CircuitViews(ComponentCatalog catalog, Assembly assembly)
             {
                 var reference = Circuit.NewReference(Catalog.Get(item.DefinitionId).ReferencePrefix);
                 references.Add(reference);
-                Circuit.Components.Add(new ComponentInstance(reference, item.DefinitionId, item.Value, Notes: item.Notes, LegSpan: item.LegSpan, Position: item.Cursor, Signal: item.Signal, Stimulus: item.Stimulus));
+                Circuit.Components.Add(new ComponentInstance(reference, item.DefinitionId, item.Value, Notes: item.Notes, LegSpan: item.LegSpan, Position: item.Cursor, Signal: item.Signal, Stimulus: item.Stimulus) { Uid = ComponentUid.New() });
                 foreach (var symbol in item.Symbols) Arrange(symbol with { Reference = reference, Position = new Point2(symbol.Position.X + offset.X, symbol.Position.Y + offset.Y) });
             }
             foreach (var w in clipboard.Wires) Circuit.Connect(new PinRef(references[w.A], w.PinA), new PinRef(references[w.B], w.PinB), w.Color);

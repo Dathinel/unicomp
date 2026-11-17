@@ -96,6 +96,9 @@ public static class PreferencesDraft
         target.AutosaveMinutes = draft.AutosaveMinutes;
         target.CheckForUpdates = draft.CheckForUpdates;
         target.DefaultBoard = draft.DefaultBoard;
+        target.TeamAlias = draft.TeamAlias;
+        target.TeamColor = draft.TeamColor;
+        target.TeamInitials = draft.TeamInitials;
         target.Normalize();
     }
 }

@@ -29,6 +29,8 @@ internal sealed partial class PreferencesView : UserControl
         foreach ((string label, _) in PreferencesDraft.Views) ViewBox.Items.Add(label);
         foreach ((string label, _) in PreferencesDraft.Speeds) SpeedBox.Items.Add(label);
         DataFolderText.Text = AppDataPaths.Root;
+        TeamColorBox.Items.Add("Automático (del alias)");
+        foreach ((string name, _) in Core.Collab.TeamIdentity.Palette) TeamColorBox.Items.Add(name);
     }
 
     public void Attach(AppSettings live, ShortcutRegistry registry, IReadOnlyList<string> boards)
@@ -64,6 +66,11 @@ internal sealed partial class PreferencesView : UserControl
         ArduinoCliBox.Text = s.ArduinoCli ?? "";
         UpdateCliStatus();
         OpenScadBox.Text = s.OpenScad ?? "";
+        TeamAliasBox.Text = s.TeamAlias ?? "";
+        TeamInitialsBox.Text = s.TeamInitials is { } initials && s.Team is { } team && initials != Core.Collab.TeamIdentity.InitialsOf(team.Alias) ? initials : "";
+        int color = Core.Collab.TeamIdentity.Palette.ToList().FindIndex(c => c.Hex == s.TeamColor);
+        TeamColorBox.SelectedIndex = s.Team is { } chosen && color >= 0 && s.TeamColor != Core.Collab.TeamIdentity.ColorFor(chosen.Alias) ? color + 1 : 0;
+        UpdateTeam();
         UpdateOpenScadStatus();
         UpdateAccent();
         _loading = false;
@@ -93,6 +100,9 @@ internal sealed partial class PreferencesView : UserControl
         s.Esp32ModuleFolder = Esp32ModuleBox.Text;
         s.ArduinoCli = ArduinoCliBox.Text;
         s.OpenScad = OpenScadBox.Text;
+        s.TeamAlias = TeamAliasBox.Text;
+        s.TeamInitials = TeamInitialsBox.Text;
+        s.TeamColor = TeamColorBox.SelectedIndex > 0 ? Core.Collab.TeamIdentity.Palette[TeamColorBox.SelectedIndex - 1].Hex : null;
         PreferencesDraft.Commit(s, live);
         ThemeResources.ApplyCurrent(live);
     }
@@ -155,6 +165,25 @@ internal sealed partial class PreferencesView : UserControl
         string? usable = path.Length > 0 && Path.IsPathFullyQualified(path) ? path : null;
         var found = usable is null ? ArduinoToolchain.Detect() : ArduinoToolchain.Detect(usable, programFiles: "", localAppData: "", path: "", packageFolders: []);
         ArduinoCliStatus.Text = PreferencesDraft.CliStatus(path, found);
+    }
+
+    private void OnTeamChanged(object sender, TextChangedEventArgs e) => UpdateTeam();
+
+    private void OnTeamColorChanged(object sender, SelectionChangedEventArgs e) => UpdateTeam();
+
+    // La chincheta de muestra con las iniciales y el color que verán los demás, o por qué el alias no vale.
+    private void UpdateTeam()
+    {
+        string? color = TeamColorBox.SelectedIndex > 0 ? Core.Collab.TeamIdentity.Palette[TeamColorBox.SelectedIndex - 1].Hex : null;
+        var (_, problem) = Core.Collab.TeamIdentity.CleanAlias(TeamAliasBox.Text);
+        var team = Core.Collab.TeamIdentity.From(TeamAliasBox.Text, color, TeamInitialsBox.Text);
+        TeamBadge.Visibility = team is null ? Visibility.Collapsed : Visibility.Visible;
+        if (team is not null)
+        {
+            TeamBadge.Background = new Microsoft.UI.Xaml.Media.SolidColorBrush(ThemeResources.ToColor(0xFF000000 | AppSettings.ParseRgb(team.Color)!.Value));
+            TeamBadgeText.Text = team.Initials;
+        }
+        TeamStatus.Text = problem ?? (team is null ? "Sin alias: Unicomp te lo pedirá la primera vez que comentes o guardes una versión." : $"Los demás te verán como «{team.Alias}».");
     }
 
     private void Preview()

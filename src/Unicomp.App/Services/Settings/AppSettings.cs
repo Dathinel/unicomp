@@ -147,6 +147,15 @@ public sealed class AppSettings
     public string? Subject { get; set; }
     public string DefaultBoard { get; set; } = "Protoboard_830";
 
+    // Equipo (ronda E0): alias, color e iniciales con que se firman comentarios y versiones; sin correo ni cuenta.
+    public string? TeamAlias { get; set; }
+    public string? TeamColor { get; set; }
+    public string? TeamInitials { get; set; }
+
+    /// <summary>La identidad en el grupo, o null si no se ha puesto alias.</summary>
+    [JsonIgnore]
+    public Core.Collab.TeamIdentity? Team => Core.Collab.TeamIdentity.From(TeamAlias, TeamColor, TeamInitials);
+
     /// <summary>Pone el archivo el primero de los recientes, sin repetirlo y con un máximo.</summary>
     public void AddRecentFile(string path) => Push(RecentFiles, path, MaxRecentFiles);
 
@@ -199,6 +208,8 @@ public sealed class AppSettings
         StudentName = Clean(StudentName);
         Subject = Clean(Subject);
         DefaultBoard = Clean(DefaultBoard) ?? "Protoboard_830";
+        var team = Core.Collab.TeamIdentity.From(TeamAlias, TeamColor, TeamInitials);
+        (TeamAlias, TeamColor, TeamInitials) = (team?.Alias, team?.Color, team?.Initials);
     }
 
     /// <summary>El acento como RGB de 24 bits, o nulo si no es <c>#RRGGBB</c> (con o sin almohadilla).</summary>

@@ -3,3 +3,7 @@
 [externo/rodaje/src/Rodaje.Modules.Protocol/*.cs]
 dotnet_diagnostic.CS0649.severity = none
 dotnet_diagnostic.CsWinRT1028.severity = none
+
+# Effects.cs (enlazado en el Core para KeyframeMath, ronda A0) cita en su documentación el registro de efectos de Rodaje, que no se enlaza.
+[externo/rodaje/src/Rodaje.Core/Model/Effects.cs]
+dotnet_diagnostic.CS1574.severity = none

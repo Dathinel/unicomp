@@ -240,7 +240,7 @@ public class SignalGeneratorTests
         Assert.True(s.Views.SetValue(v, null));
         Assert.NotNull(s.Views.Circuit.Component(v).Signal);
         Assert.True(s.Views.SetValue(v, 12));
-        Assert.Equal(new ComponentInstance(v, "fuente_dc", 12), s.Views.Circuit.Component(v));
+        Assert.Equal(new ComponentInstance(v, "fuente_dc", 12) { Uid = s.Views.Circuit.Component(v).Uid }, s.Views.Circuit.Component(v));
         s.Views.Undo();
         Assert.Equal(sine.Signal, s.Views.Circuit.Component(v).Signal);
     }
