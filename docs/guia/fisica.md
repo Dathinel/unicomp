@@ -88,10 +88,14 @@ Cada dispositivo espera su pieza en una convención concreta:
 - **El pulsador y el final de carrera:** el cuerpo, con la cara del émbolo en su origen y el émbolo hacia +Y.
 - **El motor DC:** la caja, en la bisagra de su eje.
 - **El sensor Hall:** el 49E, sensible a lo largo de su +Y.
+- **El paso a paso:** la caja del motor, en la bisagra de su eje; `device` puede ser el motor (NEMA 17, 28BYJ-48) o su driver (A4988, TMC2208, ULN2003).
+- **El encoder H206:** el disco que gira en su bisagra.
+- **Los sensores de distancia** (HC-SR04, VL53L0X, FC-51, TCRT5000): miran por su +Y desde su origen.
+- **El MPU6050:** mide en los ejes de su pieza.
 
 ### El servo (SG90, MG996R)
 
-La pieza mecánica es la caja del servo y el brazo es la otra pieza de su bisagra: una concéntrica y una coincidente, o una unión de rodamiento. El servo lee el ancho del pulso PWM que le llega del micro (0,5 ms son 0° y 2,5 ms son 180°) y gira la bisagra a su velocidad sin carga — el SG90: 0,1 s por cada 60° a 4,8 V — con el par limitado al de bloqueo (el SG90: 1,8 kgf·cm; el MG996R: 9,4). El par y su reacción los sufren la caja y el brazo. Si el brazo empuja contra un tope más de 1 s, sale el aviso de servo bloqueado con la corriente que consume. El ángulo positivo es antihorario visto desde arriba, a lo largo del +Y de la caja. Sin bisagra hacia el brazo, el aviso dice que falta la relación.
+La pieza mecánica es la caja del servo y el brazo es la otra pieza de su bisagra: una concéntrica y una coincidente, o una unión de rodamiento. El modelo del servo lee el ancho del pulso PWM que le llega del micro o del PCA9685 (el SG90: de 0,5 ms a 2,4 ms para 0° a 180°; el MG996R: hasta 2,5 ms), el mismo que mueve el brazo sin física, y la física gira la bisagra a su velocidad sin carga — el SG90: 0,1 s por cada 60° a 4,8 V — con el par limitado al de bloqueo (el SG90: 1,8 kgf·cm; el MG996R: 9,4). El par y su reacción los sufren la caja y el brazo. Si el brazo empuja contra un tope más de 1 s, sale el aviso de servo bloqueado con la corriente que consume. El ángulo positivo es antihorario visto desde arriba, a lo largo del +Y de la caja. Sin bisagra hacia el brazo, el aviso dice que falta la relación.
 
 ### El pulsador y el final de carrera
 
@@ -109,15 +113,25 @@ La pieza es el 49E, sensible a lo largo de su +Y. El campo lo calculan como un d
 
 Un motor de un estudio de movimiento que lleva un sensor — el viento de la estación — hace girar su eje en la física a la velocidad que da el estímulo del sensor.
 
+### El paso a paso (A4988, TMC2208, 28BYJ-48 con ULN2003)
+
+El driver cuenta los pasos y los micropasos como sin física; la física lleva el eje a ese ángulo con un resorte del par de retención (el NEMA 17 17HS4401: 0,4 N·m y 200 pasos; el 28BYJ-48: 34 mN·m tras su reductora). Si la carga pide más par, el rotor se queda atrás: los pasos perdidos se cuentan de 4 en 4 y se avisan, y el eje que pinta el 3D del circuito es el de la física. Si `device` es el motor, el driver es el que está conectado a sus bobinas (1A…2B, o el conector del ULN2003).
+
+### El encoder H206
+
+El disco de 20 ranuras gira en la horquilla: cada vez que el haz entra o sale de una ranura, D0 cambia en su instante exacto, interpolado dentro del milisegundo de la física, aunque el MNA vaya de 100 en 100 µs. D0 queda alto con el haz cortado.
+
+### Los sensores de distancia (HC-SR04, VL53L0X, FC-51, TCRT5000)
+
+Un rayo al centro y un anillo de rayos en el borde del cono de cada uno buscan lo más cercano en la escena, con la reflectancia infrarroja de su material (`reflectance` en `materiales.json`). Lo que sale por los pines: el eco del HC-SR04 (2·d/c), la distancia en mm del VL53L0X por I²C (8190 sin nada en 2 m), OUT del FC-51 (bajo con un obstáculo dentro de su alcance de 10 cm; una superficie negra no se ve) y AO y DO del TCRT5000 (AO baja con la reflexión, máxima a 2,5 mm). Sin física, la distancia y la reflectancia se mueven en la pestaña Comportamiento.
+
+### El MPU6050
+
+La aceleración (con la gravedad: en reposo, 1 g hacia arriba) y la velocidad angular de su pieza llegan a sus registros, en los rangos que pida el programa.
+
 ### En camino
 
-El motor ya sabe hacerlo, pero todavía no se acopla solo desde la app; llega con los modelos de dispositivo de la ronda F4:
-
-- el paso a paso, con sus pasos perdidos contados y avisados;
-- el disco de encoder de 20 ranuras;
-- el sensor de distancia por rayos, con la reflectancia infrarroja del material (`reflectance` en `materiales.json`);
-- el acelerómetro y el giróscopo (el MPU6050);
-- la banda transportadora: la superficie de una pieza fija se mueve a su velocidad y arrastra por fricción lo que lleva encima.
+La banda transportadora ya la sabe hacer el motor (la superficie de una pieza fija se mueve a su velocidad y arrastra por fricción lo que lleva encima), pero todavía no se acopla sola desde la app.
 
 ### El ejemplo del servo y el botón
 
@@ -128,7 +142,8 @@ El motor ya sabe hacerlo, pero todavía no se acopla solo desde la app; llega co
 
 ## Límites de esta versión
 
-- De los actuadores y sensores, lo que falta por acoplar solo desde la app — el paso a paso con pasos perdidos, el disco de encoder, el sensor de distancia, el MPU6050 y la banda transportadora — está en camino con los modelos de dispositivo de la ronda F4 (arriba, «En camino»).
+- La banda transportadora no se acopla sola desde la app (arriba, «En camino»).
+- La estación (`guias\estacion-mecanica.unicomp`) trae el 49E del KY-024 como pieza con `device`, pero sin modelo 3D (la biblioteca no tiene el SS49E): no se ve, solo pone el punto del sensor. Su anemómetro sale de la física cuando el circuito del montaje tiene el KY-024 como KY1.
 - Una pieza que se mueve choca como su envolvente convexa: una pieza cóncava (una canaleta, un aro) no es exacta. Falta la descomposición convexa.
 - Las relaciones **Tornillo** y **Leva** no pasan.
 - Un cuerpo tiene un solo material.
