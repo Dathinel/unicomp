@@ -442,6 +442,10 @@ internal sealed partial class CodeView
         {
             _services?.Shell.Hint("Depurador: " + e.Message);
         }
+        catch (ObjectDisposedException)
+        {
+            // Detener cerró gdb mientras se rellenaban los paneles (la pila de FreeRTOS tarda): ya no hay nada que enseñar.
+        }
         finally
         {
             if (Interlocked.Exchange(ref _refreshing, 0) == 2 && d.State == DebugState.Stopped) UiRun(RefreshDebugPanelsAsync());
