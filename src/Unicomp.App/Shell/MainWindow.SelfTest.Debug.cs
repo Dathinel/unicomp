@@ -40,6 +40,8 @@ internal sealed partial class MainWindow
         {
             if (clock.Elapsed > TimeSpan.FromSeconds(20) && !code.DebugStarting && code.DebugSession is null) throw new InvalidDataException("Autoprueba: el depurador no arrancó (mira las notificaciones).");
             if (clock.Elapsed > TimeSpan.FromMinutes(8)) throw new InvalidDataException($"Autoprueba: el depurador no paró en la ISR del viento ({code.DebugSession?.Debugger.State}, {code.DebugSession?.Debugger.LastStop?.Describe()}).");
+            // El osciloscopio vuelve a poner su sonda tras rearmar (lo hace en cada refresco; aquí, sin esperar al de la ventana).
+            Bench.Scope.Tick();
             await Task.Delay(100);
         }
         var debug = code.DebugSession!;

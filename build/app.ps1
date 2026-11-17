@@ -168,7 +168,8 @@ if ($Autoprueba) {
     # la línea micro (F1.8) añade la compilación de la estación (de 0 a 90 s según la caché de arduino-cli) y 10 s simulados a ~0,2×;
     # la línea codigo (F2) compila dos veces una copia de la estación (con el error y sin él: ~20 s cada una con la caché, 60 s en frío);
     # la línea depurador (F3) rearma la estación con su gdbstub y la corre hasta el cuarto pulso del viento (≈ 1,6 s simulados a ~0,15×).
-    if (-not $p.WaitForExit(600000)) { $p.Kill(); Mal 'Unicomp no terminó la autoprueba en 600 s.'; exit 1 }
+    # 900 s: con otras rondas compilando a la vez (CPU al 90 %), solo las líneas micro, depurador y codigo pasan de 6 min.
+    if (-not $p.WaitForExit(900000)) { $p.Kill(); Mal 'Unicomp no terminó la autoprueba en 900 s.'; exit 1 }
     $p.Refresh()
     if ($p.ExitCode -ne 0 -or (Informe)) {
         Mal "Unicomp terminó con código $($p.ExitCode)."
