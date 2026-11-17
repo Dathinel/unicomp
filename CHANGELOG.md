@@ -4,6 +4,10 @@
 
 Una entrada por tarea: qué cambia para quien usa la app y la evidencia. El detalle de clases está en el historial de git y el diseño en `docs/diseno.md`.
 
+### Biblioteca limpia de marcas, piezas de F4 y F5 y la banda desde la App (17-nov, `main`)
+
+- **Biblioteca sin rutas, textos personales ni logotipos** (`diseno-cad.md` §7.6): `build\revisar-biblioteca.py` sale limpio sobre las 236 piezas. Fuera la ruta `D:\cosas uni\…` de las LCD 1602, el «lab 2» y las fotos personales, el rótulo «EBYTE» del E01-ML01DP5 (blindaje liso), «Joy-it», «Adafruit #815», «Pololu #713», «Songle», «Mean Well», «Ai-Thinker» y «DOIT»; `Laptop_TUF_A15` pasa a **`Portatil_15`** sin el logotipo «TUF GAMING». Revisión visual de logotipos hecha (`legal.md`): también se quitaron «TI» e «IR» de las marcas impresas de los 74HC14/74HC86 y del IRLZ44N y «ESPRESSIF» con su FCC ID del blindaje del ESP-WROOM-32.
+
 ### Equipo E0 y animación A0: identidad estable, proyecto en carpeta y F-curves de Blender (17-nov, rama `equipo/e0-a0`)
 
 Rondas E0 y A0 de `diseno-equipo-animacion-plataformas.md` (§8.1, §2 y §10). `montaje.json` pasa a la **versión 5**.

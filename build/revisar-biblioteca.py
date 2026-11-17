@@ -1,7 +1,7 @@
 """Revisa la biblioteca exportada antes de publicarla (diseno-cad.md §7.6): falla si catalogo.json o
 los GLB (extras, nombres de nodo y de malla) traen una ruta absoluta, un nombre propio de
 build\\privado.txt (no se versiona) o una marca de build\\marcas.txt (palabra entera, sin distinguir
-mayusculas; el _ no cuenta como letra, asi que TUF casa en Laptop_TUF_A15). catalogo.anterior.json
+mayusculas; el _ no cuenta como letra, asi que TUF casa en Equipo_TUF_1). catalogo.anterior.json
 no se mira. Lo corre exportar-biblioteca.py al final y tambien solo:
   python build\\revisar-biblioteca.py [carpeta]     (por defecto dist\\biblioteca)
 Codigo de salida 1 = hay cosas que corregir (la lista sale por pantalla: pieza -> campo -> hallazgo)."""

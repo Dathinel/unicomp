@@ -10,7 +10,7 @@
  "Separador_M3_30": {"kind": "Commercial", "commercialId": "M3x30-HH"},
  "Soporte_encoder": {"kind": "Fabricated", "materialId": "pla-fdm", "process": "Fdm"},
  "Gabinete_control": {"kind": "Fabricated", "materialId": "pmma", "process": "Laser"},
- "Laptop_TUF_A15": {"kind": "Commercial", "family": "equipo", "designation": "Portátil ASUS TUF A15", "massGrams": 2300, "massSource": "https://www.asus.com/laptops/for-gaming/tuf-gaming/asus-tuf-gaming-a15-2023/techspec/"},
+ "Portatil_15": {"kind": "Commercial", "family": "equipo", "designation": "Portátil de 15,6 pulgadas", "massGrams": 2300, "massSource": "https://www.asus.com/laptops/for-gaming/tuf-gaming/asus-tuf-gaming-a15-2023/techspec/"},
  "Paso_brida_PG7": {"kind": "Commercial", "family": "prensaestopas", "standard": "PG7", "designation": "Pasamuros de brida PG7"},
  "Prensaestopas_PG7": {"kind": "Commercial", "family": "prensaestopas", "standard": "PG7", "designation": "Prensaestopas PG7 de poliamida"},
  "Prensaestopas_PG9": {"kind": "Commercial", "family": "prensaestopas", "standard": "PG9", "designation": "Prensaestopas PG9 de poliamida"},

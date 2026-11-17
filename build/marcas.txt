@@ -13,3 +13,8 @@ SparkFun
 Waveshare
 DFRobot
 Seeed
+Songle
+Mean Well
+Ai-Thinker
+DOIT
+TowerPro

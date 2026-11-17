@@ -56,8 +56,8 @@ class RevisarBiblioteca(unittest.TestCase):
         self.assertTrue(any("Adafruit" in x[2] and "nodes" in x[1] for x in h), h)
 
     def test_palabra_entera(self):
-        # TUF casa en Laptop_TUF_A15 (el _ separa) pero no dentro de otra palabra.
-        biblioteca(self.dir, nodo="Laptop_TUF_A15")
+        # TUF casa en Equipo_TUF_1 (el _ separa) pero no dentro de otra palabra.
+        biblioteca(self.dir, nodo="Equipo_TUF_1")
         self.assertTrue(any("TUF" in x[2] for x in self.hallazgos()))
         biblioteca(self.dir, descripcion="Carcasa STUFA de prueba", nodo="Placa")
         self.assertFalse(any("TUF" in x[2] for x in self.hallazgos()))

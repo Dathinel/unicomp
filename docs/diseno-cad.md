@@ -352,7 +352,7 @@ Esto apareció revisando `catalogo.json` y los bytes de los GLB (las descripcion
 | `E01-ML01DP5` | Rótulo **«EBYTE» modelado** en el blindaje (malla) y en la descripción, también dentro del GLB | Quitar el rótulo (blindaje liso) y dejar la designación técnica: «Módulo de radio nRF24L01+ con PA y LNA (E01-ML01DP5)» |
 | `KY-024` | «Ficha de Joy-it», también dentro del GLB | «Ficha del fabricante» |
 | `PCA9685`, `TB6612FNG` | «Adafruit» y «Pololu» en la descripción | Descripción genérica; la designación del chip se queda |
-| `mecanica/Laptop_TUF_A15` | Nombre de modelo comercial de una marca | Renombrar `Portatil_15` y revisar que no tenga logotipos |
+| `mecanica/Laptop_TUF_A15` | Nombre de modelo comercial de una marca | Renombrar `Portatil_15` y revisar que no tenga logotipos (**hecho el 17-nov**: `mecanica/control/Portatil_15`, sin el «TUF GAMING» de la tapa ni de bajo la pantalla) |
 | Las 164 más las 60 de mecánica | Logotipos en serigrafías (ESP32, CI con «marca impresa») sin revisar en las 13 piezas del 15-nov | Revisión visual con las vistas PNG del índice (casilla de `legal.md`) |
 | `dist\biblioteca\catalogo.anterior.json` | Copia de trabajo | No entra en ningún paquete |
 
@@ -362,7 +362,9 @@ Esto apareció revisando `catalogo.json` y los bytes de los GLB (las descripcion
 - un nombre propio de `build\privado.txt`, que no se versiona;
 - una marca de `build\marcas.txt` (EBYTE, Espressif, Adafruit, Pololu, Joy-it, Arduino, ASUS…) en descripciones, nombres de nodo o el texto de los objetos de texto de Blender.
 
-Las designaciones técnicas (`E01-ML01DP5`, `TB6612FNG`, `74HC14`) se quedan, porque nombran la pieza, no al fabricante. `exportar-biblioteca.py` deja de tener la ruta `D:\cosas uni\Modelado 3D` fija: la lee de `UNICOMP_MODELADO` o de `--origen`.
+Las designaciones técnicas (`E01-ML01DP5`, `TB6612FNG`, `74HC14`) se quedan, porque nombran la pieza, no al fabricante.
+
+**Hecho el 17-nov:** la tabla de arriba entera; `revisar-biblioteca.py` sale limpio sobre las 236 piezas de `dist\biblioteca` y `build\marcas.txt` suma Songle, Mean Well, Ai-Thinker, DOIT y TowerPro. La revisión visual (rótulos, texturas y vistas) está en `legal.md`. Los arreglos de los `.blend` son `componentes\arreglos_17nov.py` de la biblioteca de origen. `exportar-biblioteca.py` deja de tener la ruta `D:\cosas uni\Modelado 3D` fija: la lee de `UNICOMP_MODELADO` o de `--origen`.
 
 ## 8. Interfaz, acabado y rendimiento
 
