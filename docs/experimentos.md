@@ -600,3 +600,22 @@ Mismo equipo, con otras rondas compilando a la vez. `arduino-language-server` y 
 - El servidor de lenguaje procesa los mensajes en orden: mientras genera la base de compilación, `didOpen` y lo que venga detrás esperan. El cliente no bloquea al editor: cada petición tiene 4 s de paciencia y si no, contestan las palabras de Arduino.
 - clangd 14 no rellena `labelDetails`: la firma va en la etiqueta («` begin(…)`», con espacio o «•» delante) y el nombre en `filterText`.
 - El monitor marca cada línea con el instante simulado de su primer carácter (el del registro de UART más un cuadro por byte, 86,8 µs a 115 200 baudios).
+
+## F5. Física con Jolt (primera mitad, 17-nov): la misma traza bit a bit con 0, 2 y 4 hilos; la estación, 88 µs por paso
+
+`unicomp_jolt.dll` (API propia en C, Jolt 5.7.0 estático, `CROSS_PLATFORM_DETERMINISTIC`, CRT estático): **1,17 MB**, compila en 0,7 min con 4 hilos (MSVC 19.44). Pruebas en `tests\Unicomp.Core.Tests\Physics` (Debug, con el equipo cargado por otras tres rondas: ninguna cifra es de un equipo en reposo).
+
+| Medida | Medido |
+|---|---|
+| Determinismo: 12 cajas que caen y chocan, 600 pasos de 1 ms, las 13 poses en cada paso | **idéntica bit a bit** con 0 (un hilo), 2 y 4 hilos del JobSystem; lo mismo armado desde `MechanicsModel` |
+| Caída libre 1 s (paso de 1 ms) | Euler semiimplícito exacto: y = 10 − g·dt²·n(n+1)/2 a 1 mm |
+| Péndulo compuesto (varilla de 0,2 m; paleta de MDF de 60 × 10 × 3 mm armada desde las relaciones) | periodo a ± 1 % del de libro |
+| Plano inclinado a 30° con μ = 0,3 del par de materiales | aceleración a ± 3 % de g·(sin θ − μ·cos θ) |
+| Rebote con e = 0,8 del par | altura a ± 10 % de e²·h |
+| Engranaje 10:20 y piñón-cremallera de r = 10 mm | razón −0,5 a ± 0,01; 100 rad/m |
+| Moneda de 1000 COP (Ø 26,7 × 2 mm) de canto a 40 m/s contra una pared de 1 mm | sin CCD la atraviesa; con CCD (`LinearCast`) no |
+| La estación (8 cuerpos, 4 uniones: 3 fijas y la bisagra del rotor) | **88 µs por paso** de 1 ms, con 2 subpasos de colisión y 2 hilos |
+
+- **Jolt y las piezas pequeñas.** En metros y kilogramos, `MotionProperties` toma por nula una inercia por debajo de 1e-6 kg·m² (una pieza de 5 g y 2 cm) y la cambia por la de una esfera de 1 m: un brazo de servo de 5 g giraba 5000 veces más despacio. La DLL trabaja dentro en **milímetros y gramos** (la API sigue en el SI) con escalas de contacto de montaje: contacto especulativo 1 mm, holgura de penetración 0,1 mm, reposo por debajo de 2 mm/s y restitución desde 50 mm/s (`Small_parts_keep_their_own_inertia`).
+- El motor de posición de una deslizadera acoplada a un piñón-cremallera oscila lento (≈ 0,5 Hz con un muelle de 20 Hz): el muelle de Jolt no ve la inercia que le suma la otra unión. El de una bisagra (el servo) llega al ángulo sin oscilar.
+- Sin medir aún: la escena de las monedas (60 cuerpos y ≈ 200 contactos; meta de 50–100 µs por paso, §8.2) y las cifras con el equipo en reposo.

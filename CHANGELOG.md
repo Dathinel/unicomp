@@ -4,6 +4,15 @@
 
 Una entrada por tarea: qué cambia para quien usa la app y la evidencia. El detalle de clases está en el historial de git y el diseño en `docs/diseno.md`.
 
+### Micros F5, primera mitad: física con Jolt (17-nov, rama `micros/f5-fisica`)
+
+- **Física al simular** (Mecánica, bajo el estudio de movimiento): al correr la simulación las piezas caen, giran en sus relaciones y chocan; arrastrar una pieza mientras simula tira de ella con un muelle, como en Blender. Se guarda en `montaje.json` (`mechanics.physics`, opcional en v4) y se deshace con Ctrl+Z.
+- `unicomp_jolt.dll`: API propia en C sobre Jolt 5.7 (1,17 MB, sin joltc), determinista bit a bit con cualquier número de hilos; dentro trabaja en mm y g para que las piezas pequeñas tengan su inercia.
+- Las relaciones de C4 son uniones de Jolt (bisagra con topes, deslizadera, cilíndrica, plana, rótula, fija, engranaje, piñón-cremallera) y las uniones de fabricación, fijas donde no hay relaciones; masa de la lista de materiales con la inercia exacta de la malla; CCD por debajo de 5 mm.
+- `materiales.json`: tabla `pairs` de fricción y restitución con su fuente (32 pares, Gemini) y la goma NBR.
+- La física va con el reloj virtual de la simulación (1 ms, antes del MNA de su milisegundo), con micros o sin ellos.
+- Pruebas de libro (caída, péndulo, plano inclinado, rebote, engranaje, cremallera, CCD de una moneda), la estación con el rotor en su bisagra y la línea `fisica` de la autoprueba. Guía `docs\guia\fisica.md` (Devin).
+
 ### Mecánica M4: esfuerzos por elementos finitos (16-nov, rama `mecanica/m4-fem`)
 
 Nivel 2 de esfuerzos de `diseno-mecanica.md` §5.2, entero en Core (`Unicomp.Core.Mechanics.Fem`, sin dependencias nuevas) salvo la vista.

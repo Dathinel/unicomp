@@ -1681,3 +1681,26 @@ Total ≈ 86 MB. El `arduino-cli.yaml` pone los datos en `%LOCALAPPDATA%\Unicomp
 - **Paquete de la cadena sin `arduino-cli.yaml`:** `WritePackageConfig` no lo llamaba nadie, así que con el paquete recién instalado `arduino-cli` habría usado el `Arduino15` del usuario. Se escribe la primera vez que se detecta el paquete.
 
 Quedan, menores: «Pausa» del trazador no sigue al cambiar de micro; cerrar el diálogo de subida no cancela la subida; `ArduinoToolchain.Detect` mira el disco en cada uso de `MicroBench.Cli`; la prueba LSP con «digitalRead(A» acepta A0 o la lista recortada (la de «A6» es la que vale).
+
+## Resultado de F5, primera mitad: hecha el 17-nov en `micros/f5-fisica`
+
+**Hecho:**
+
+- **Jolt por una DLL propia** (`native\unicomp_jolt`, API en C como `unicomp_occt`; `build\compilar-jolt.ps1` ya no usa joltc ni su parche): mundo con JobSystem de 0 a 64 hilos (2 en la App), formas (caja, esfera, cilindro, casco convexo, malla, compuesto), cuerpos con masa, centro e inercia propios, CCD, uniones (fija, bisagra, deslizadera, seis grados, engranaje, piñón y cremallera, distancia), motores de velocidad y de posición, impulsos de las uniones, arrastre y rayos. API en el SI y, dentro, mm y g (`experimentos.md`, «F5. Física con Jolt»). `PhysicsWorld` en C# con `LibraryImport`, AOT y sin reflexión. **Determinista**: la misma traza bit a bit con 0, 2 y 4 hilos (cierra el punto 4 de la recomendación de F0).
+- **Cuerpos y uniones desde `Mechanics` y C4** (`PhysicsScene`): un cuerpo por subensamblaje rígido o pieza (`AssemblySolver.BodyOf`); casco convexo si se mueve y la malla tal cual si está fijo; masa de la lista de materiales (`MechanicsBom.UnitMass`, D-001: relleno FDM y comerciales incluidos) con la inercia exacta de la malla; fijo por la relación Fija o el apoyo empotrado, rótula por el apoyo articulado; relaciones → bisagra (concéntrica + coincidente), cilíndrica, deslizadera (dos planos cruzados, o concéntrica con la orientación fija), plana, rótula, fija (bloqueo o sin grados), topes por los límites de ángulo y de distancia (con el sentido medido), engranaje y piñón-cremallera sobre sus bisagras; uniones de fabricación (atornillada, pegada, remachada, ranura = fija) donde no hay relaciones; suelo bajo lo más bajo; las piezas que empiezan metidas una en otra (interferencias de C4.4) no chocan entre sí; avisos `FISICA_*`.
+- **Tabla de pares** en `build\materiales.json` («pairs»: 32 pares con fricción cinética y estática, restitución y fuente, y `goma-nbr`; la hizo Gemini y está revisada: todo `aprox` hasta abrir cada fuente). Va al `ContactListener` de la DLL.
+- **Reloj**: `PhysicsClock` da los pasos de 1 ms antes del MNA de su milisegundo, con el reloj virtual en ns enteros; `LiveSimulation.Physics` lo llama en cada paso del MNA, con micros (por el coordinador) o sin ellos, y rearmar la reinicia.
+- **CCD** para lo que mide menos de 5 mm en alguna dirección (monedas, láminas finas).
+- **Arrastre con el ratón** durante la simulación: un muelle de 5 Hz con amortiguamiento crítico hacia un ancla que sigue al ratón (el de Blender y los ejemplos de Jolt); sin simulación arrastra el resolvedor de siempre.
+- En la App, la casilla **Física al simular** de Mecánica (campo opcional `mechanics.physics` de `montaje.json` v4, sin subir la versión): la escena se arma fuera de la interfaz y el 3D pinta sus marcos a 60 Hz. Autoprueba: línea `fisica`. Guía `docs\guia\fisica.md` (Devin).
+
+**Cifras:** 2832 pruebas (2377 Core, una omitida a propósito, + 455 App; 38 nuevas en `tests\Unicomp.Core.Tests\Physics`), 0 advertencias; la estación, 88 µs por paso de física.
+
+**Pendiente (segunda mitad y lo que no cupo):**
+
+- Los actuadores y sensores del §5.3 (servo con el par según la tensión del MNA, motor DC, paso a paso, botón y final de carrera, imán y Hall, encoder, distancia por rayo, MPU6050), la banda transportadora y los criterios de aceptación de F5 (`servo-boton.unicomp` diez veces igual, la moneda sobre la banda en 10 000 corridas, el KY-024 con un rotor en la física): necesitan el `IDeviceModel` de F4.
+- La descomposición convexa propia de las piezas cóncavas que se mueven: hoy van con su envolvente convexa.
+- Las piezas electrónicas (`Bodies[]`) con la caja y la masa del catálogo: falta saber a qué van atadas.
+- Las copias (`Copies`) de una pieza no entran; un cuerpo compuesto lleva el material de su primera pieza; tornillo y leva no tienen unión en Jolt; paralela, perpendicular y ángulo solas no pasan.
+- Devolver a la mecánica las fuerzas de las uniones como cargas (`JointImpulse` ya está en la API).
+- Las cifras con el equipo en reposo y la escena de las monedas.

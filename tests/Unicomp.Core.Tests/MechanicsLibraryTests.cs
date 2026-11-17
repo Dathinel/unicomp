@@ -28,7 +28,9 @@ public class MechanicsLibraryTests
         string[] design = ["pla-fdm", "petg-fdm", "abs-fdm", "mdf", "triplex", "carton-corrugado-c", "carton-paja", "cartulina", "pmma", "acero-1020-hr", "acero-100cr6", "acero-1045-cd",
             "al-6061-t6", "laton-c360", "pvc-presion", "bambu-pincho", "acero-8.8", "acero-4.8", "inox-a2-70",
             // Chapas de la ronda C5 (build\chapa.json).
-            "aluminio-5052-h32", "aluminio-1050-h14", "acero-dc01", "inox-304", "laton-cuzn37"];
+            "aluminio-5052-h32", "aluminio-1050-h14", "acero-dc01", "inox-304", "laton-cuzn37",
+            // Bandas y ruedas de la física (ronda F5).
+            "goma-nbr"];
         Assert.Equal(design, lib.Materials.Select(m => m.Id));
         Assert.All(lib.Materials, m =>
         {
