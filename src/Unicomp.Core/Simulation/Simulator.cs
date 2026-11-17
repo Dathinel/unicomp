@@ -1,6 +1,6 @@
 namespace Unicomp.Core.Simulation;
 
-/// <summary>Análisis nodal modificado propio: paso fijo, Newton-Raphson con recorte de paso y LU densa.</summary>
+/// <summary>Análisis nodal modificado propio: paso fijo, Newton-Raphson con recorte de paso y LU densa o dispersa (<see cref="Solver"/>).</summary>
 public sealed class Simulator
 {
     private readonly List<Element> _elements = [];
@@ -10,6 +10,8 @@ public sealed class Simulator
     private bool _hasNonlinear;
     private double _lastDt = -1;
     private DenseLu? _lu;
+    private SparseLu? _sparse;
+    private MnaSolver _solver = MnaSolver.Auto;
     private readonly Stamper _s = new();
     private double[] _work = [];
     // Solución al entrar en Solve (lo que queda si nada converge) y ancla móvil de la continuación.
@@ -23,6 +25,30 @@ public sealed class Simulator
     private bool _structureDirty = true;
 
     public IntegrationMethod Method { get; set; } = IntegrationMethod.BackwardEuler;
+
+    /// <summary>LU densa, dispersa o según el tamaño (por omisión); cambiarla rearma la matriz.</summary>
+    public MnaSolver Solver
+    {
+        get => _solver;
+        set
+        {
+            if (_solver == value) return;
+            _solver = value;
+            _structureDirty = true;
+        }
+    }
+
+    /// <summary>Con <see cref="MnaSolver.Auto"/>, incógnitas a partir de las que la LU dispersa gana a la densa (experimentos.md, «F4. MNA disperso»).</summary>
+    public static int SparseThreshold { get; set; } = 20;
+
+    /// <summary>La factorización del último rearme es la dispersa.</summary>
+    public bool IsSparse => _sparse is not null;
+
+    /// <summary>Incógnitas del sistema (tensiones de nodo, nodos internos y corrientes de rama) tras el último rearme.</summary>
+    public int Unknowns => _s.Size;
+
+    /// <summary>Entradas no nulas de A, L y U de la última factorización dispersa (null en densa).</summary>
+    public (int A, int L, int U)? SparseNonzeros => _sparse?.Nonzeros;
     public int MaxIterations { get; set; } = 100;
     /// <summary>Recorte del paso de Newton sobre las tensiones de nodo (V); las uniones PN además se limitan solas.</summary>
     public double MaxVoltageStep { get; set; } = 10;
@@ -98,7 +124,12 @@ public sealed class Simulator
         _work = new double[size];
         _entry = new double[size];
         _anchor = new double[size];
-        _lu = new DenseLu(size);
+        bool sparse = _solver == MnaSolver.Sparse || (_solver == MnaSolver.Auto && size >= SparseThreshold);
+        _lu = sparse ? null : new DenseLu(size);
+        _sparse = sparse ? new SparseLu(size) : null;
+        _s.Mask = sparse ? new bool[size * size] : null;
+        _s.Pattern = [];
+        _s.PatternChanged = sparse;
         _structureDirty = false;
         MatrixDirty = true;
     }
@@ -176,11 +207,11 @@ public sealed class Simulator
         const double test = 1e-3;
         Array.Clear(_s.X);
         Stamp(() => _s.CurrentFlow(b, a, test), 0);
-        _singular = !_lu!.Factor(_s.Matrix);
+        _singular = !Factor();
         if (!_singular)
         {
             _s.Rhs.CopyTo(_s.X, 0);
-            _lu.Solve(_s.X);
+            SolveLinear(_s.X);
             _singular = !Finite(_s.X);
         }
         double r = _singular ? double.NaN : Voltage(a, b) / test;
@@ -192,6 +223,14 @@ public sealed class Simulator
         return r;
     }
 
+    private bool Factor() => _sparse is { } sparse ? sparse.Factor(_s) : _lu!.Factor(_s.Matrix);
+
+    private void SolveLinear(Span<double> b)
+    {
+        if (_sparse is { } sparse) sparse.Solve(b);
+        else _lu!.Solve(b);
+    }
+
     private bool AnyLimited()
     {
         foreach (var e in _elements) if (e.Limited) return true;
@@ -201,11 +240,11 @@ public sealed class Simulator
     /// <summary>Con hold &gt; 0 cada nodo queda además sujeto con esa conductancia a su tensión del ancla (continuación).</summary>
     private void Stamp(Action? extraRhs, double hold)
     {
-        Array.Clear(_s.Matrix);
+        _s.ClearMatrix();
         Array.Clear(_s.Rhs);
         foreach (var e in _elements) e.StampMatrix(_s);
-        int size = _s.Size, voltages = _externalNodes - 1 + _internalNodes;
-        for (int i = 0; i < voltages; i++) _s.Matrix[i * size + i] += Gmin + hold;
+        int voltages = _externalNodes - 1 + _internalNodes;
+        for (int i = 0; i < voltages; i++) _s.Add(i, i, Gmin + hold);
         foreach (var e in _elements) e.StampRhs(_s);
         if (hold > 0) for (int i = 0; i < voltages; i++) _s.Rhs[i] += hold * _anchor[i];
         extraRhs?.Invoke();
@@ -236,7 +275,7 @@ public sealed class Simulator
             if (MatrixDirty)
             {
                 Stamp(null, 0);
-                if (!_lu!.Factor(_s.Matrix)) { Singular(); return; }
+                if (!Factor()) { Singular(); return; }
                 MatrixDirty = false;
             }
             else
@@ -245,7 +284,7 @@ public sealed class Simulator
                 foreach (var e in _elements) e.StampRhs(_s);
             }
             _s.Rhs.CopyTo(_s.X, 0);
-            _lu!.Solve(_s.X);
+            SolveLinear(_s.X);
             if (!Finite(_s.X)) { Singular(); return; }
             LastIterations = 1;
             Converged = true;
@@ -303,9 +342,9 @@ public sealed class Simulator
             // Las vueltas recortadas son el viaje hasta la fuente más lejana: caben las que hagan falta para llegar a ella.
             if (it == 0) for (int k = voltages; k < size; k++) travel = Math.Max(travel, (int)Math.Min(Math.Abs(_s.Rhs[k]) / MaxVoltageStep, 1e6));
             bool limited = AnyLimited();
-            if (!_lu!.Factor(_s.Matrix)) { Singular(); return false; }
+            if (!Factor()) { Singular(); return false; }
             _s.Rhs.CopyTo(x, 0);
-            _lu.Solve(x);
+            SolveLinear(x);
             if (!Finite(x)) { Singular(); return false; }
             double maxDelta = 0;
             bool clamped = false;
