@@ -73,6 +73,7 @@ public sealed partial class ArduinoCli
         {
             // El daemon cargó plataformas y bibliotecas al iniciar su instancia: tras instalar o quitar, uno nuevo en la próxima compilación.
             if (OperatingSystem.IsWindows()) ArduinoDaemon.CloseAll();
+            if (arguments[0] is "core" or "lib") MarkPackagesChanged();
             return new CliOutcome(true, done, log);
         }
         string why = CompileReport.FirstErrorLine(stderr) ?? (stderr.Trim() is { Length: > 0 } e ? e : $"arduino-cli salió con {exit}");

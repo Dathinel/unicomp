@@ -70,8 +70,8 @@ public sealed partial class ArduinoCli(string executable, string cacheFolder)
 
     /// <summary>
     /// La huella del sketch para la caché: la placa y el nombre y contenido de cada archivo fuente de la carpeta (sin <c>build\</c>
-    /// ni ocultos), en orden. Las bibliotecas y el núcleo no entran: shortcut: cambiar una biblioteca instalada no invalida la caché,
-    /// hasta que el IDE (F2) lleve <c>sketch.yaml</c> con sus versiones.
+    /// ni ocultos), en orden. Las bibliotecas y el núcleo no entran: instalar o quitar desde el gestor invalida toda la caché
+    /// (<see cref="PackagesChanged"/>). shortcut: lo instalado fuera de Unicomp (en el Arduino IDE) no la invalida.
     /// </summary>
     public static string Fingerprint(string folder, string fqbn)
     {
@@ -140,7 +140,22 @@ public sealed partial class ArduinoCli(string executable, string cacheFolder)
     {
         string image = ImagePath(SketchFolder(sketch), fqbn);
         // Sin su ELF y la carpeta de la que salió (cachés de antes de F3) se vuelve a compilar una vez: el depurador los necesita.
-        return File.Exists(image) && new FileInfo(image).Length == McuOpenOptions.FlashBytes && File.Exists(Elf(image)) && File.Exists(ElfSourceFile(image)) ? image : null;
+        return File.Exists(image) && new FileInfo(image).Length == McuOpenOptions.FlashBytes && File.Exists(Elf(image)) && File.Exists(ElfSourceFile(image))
+            && File.GetLastWriteTimeUtc(image) > PackagesChanged ? image : null;
+    }
+
+    /// <summary>
+    /// Cuándo instaló o quitó el gestor una placa o una biblioteca por última vez: lo compilado antes no vale, porque un <c>#include</c>
+    /// puede resolver ahora a otra biblioteca (o a una que antes no estaba). La caché va por contenido del sketch y no lo vería.
+    /// </summary>
+    private DateTime PackagesChanged => File.Exists(PackagesStamp) ? File.GetLastWriteTimeUtc(PackagesStamp) : DateTime.MinValue;
+
+    private string PackagesStamp => Path.Combine(cacheFolder, "paquetes-cambiados");
+
+    private void MarkPackagesChanged()
+    {
+        Directory.CreateDirectory(cacheFolder);
+        File.WriteAllText(PackagesStamp, DateTime.UtcNow.ToString("O", System.Globalization.CultureInfo.InvariantCulture));
     }
 
     private string ImagePath(string folder, string fqbn) => Path.Combine(cacheFolder, $"{Path.GetFileName(folder)}-{Fingerprint(folder, fqbn)}{(OptimizeForDebug ? DebugSuffix : "")}.bin");
@@ -169,7 +184,7 @@ public sealed partial class ArduinoCli(string executable, string cacheFolder)
             return new FirmwareBuild(false, null, $"No está «{name}.ino» en «{folder}»", "", clock.Elapsed, false);
         if (Cached(folder, fqbn) is { } done)
             return new FirmwareBuild(true, done, $"«{name}» sin cambios: se usa la imagen ya compilada", "", clock.Elapsed, true);
-        if (!OptimizeForDebug && IdeBuild(folder, fqbn) is { } ide)
+        if (!OptimizeForDebug && IdeBuild(folder, fqbn) is { } ide && File.GetLastWriteTimeUtc(ide) > PackagesChanged)
             return new FirmwareBuild(true, Keep(ide, folder, fqbn), $"«{name}» ya compilado en el Arduino IDE: se usa esa imagen", "", clock.Elapsed, true);
 
         var (report, log) = await CompileAsync(folder, fqbn, cancellationToken).ConfigureAwait(false);

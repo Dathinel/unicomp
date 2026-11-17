@@ -91,6 +91,41 @@ public sealed class ArduinoCliTests : IDisposable
     }
 
     [Fact]
+    public async Task Instalar_o_quitar_desde_el_gestor_invalida_lo_compilado()
+    {
+        // Un sketch compilado sin una biblioteca seguía usando su imagen vieja después de instalarla: la caché va por el contenido.
+        string ino = Touch("blink", "blink.ino");
+        string folder = Path.GetDirectoryName(ino)!, cache = Path.Combine(_folder, "cache");
+        string fake = Path.Combine(_folder, "falso-cli.cmd");
+        File.WriteAllText(fake, "@echo off\r\nexit /b 0\r\n");
+        var cli = new ArduinoCli(fake, cache);
+        string Image()
+        {
+            Directory.CreateDirectory(cache);
+            string image = Path.Combine(cache, $"blink-{ArduinoCli.Fingerprint(folder, "esp32:esp32:esp32")}.bin");
+            using (var f = File.Create(image)) f.SetLength(McuOpenOptions.FlashBytes);
+            File.WriteAllText(ArduinoCli.Elf(image), "");
+            File.WriteAllText(ArduinoCli.Elf(image) + ".carpeta", folder);
+            File.SetLastWriteTimeUtc(image, DateTime.UtcNow.AddMinutes(-1));
+            return image;
+        }
+
+        string image = Image();
+        Assert.Equal(image, cli.Cached(folder, "esp32:esp32:esp32"));
+        // Actualizar los índices no cambia lo instalado.
+        Assert.True((await cli.UpdateIndexesAsync()).Ok);
+        Assert.Equal(image, cli.Cached(folder, "esp32:esp32:esp32"));
+        Assert.True((await cli.InstallLibraryAsync("RF24", "1.6.2")).Ok);
+        Assert.Null(cli.Cached(folder, "esp32:esp32:esp32"));
+        // Lo compilado después vale otra vez; quitar una plataforma lo invalida igual.
+        File.SetLastWriteTimeUtc(Image(), DateTime.UtcNow.AddMinutes(1));
+        Assert.Equal(image, cli.Cached(folder, "esp32:esp32:esp32"));
+        File.SetLastWriteTimeUtc(image, DateTime.UtcNow.AddMinutes(-1));
+        Assert.True((await cli.UninstallPlatformAsync("esp32:esp32")).Ok);
+        Assert.Null(cli.Cached(folder, "esp32:esp32:esp32"));
+    }
+
+    [Fact]
     public void Lo_compilado_en_el_Arduino_IDE_vale_si_es_mas_nuevo_que_el_sketch()
     {
         string ino = Touch("blink", "blink.ino");
