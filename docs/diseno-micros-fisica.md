@@ -1717,3 +1717,41 @@ Primera mitad de la ficha F4 (§9.2): `IDeviceModel` v1, descriptores con su eva
 - `THIRD-PARTY-wasmtime.txt` (`cargo about`) sigue sin hacerse: no hay Rust en el equipo.
 
 **Hallado al probar con QEMU:** con la LU dispersa, `EstacionFirmwareTests.Diez_corridas_con_tramos_distintos_dan_la_misma_traza` daba la misma traza M2W pero 42 instrucciones de diferencia entre corridas. La refactorización reutiliza los pivotes de la factorización anterior y el óhmetro (el bus I²C en cada inicio, la App en cada tramo) factorizaba con la misma LU, así que la marcha dependía de cuándo se midiera: redondeos de 10⁻¹⁶ en el ADC que cambian el camino del firmware. El óhmetro tiene ahora su propia LU dispersa y las diez corridas dan las mismas instrucciones (`SparseMnaTests.Medir_resistencias_entre_pasos_no_cambia_ni_un_bit_la_marcha`, que fallaba antes).
+
+## Resultado de F4, segunda mitad: hecha el 17-nov en `micros/f4-comportamientos`
+
+Los dispositivos de la ficha F4, como modelos propios en C# (`Unicomp.Core.Devices.BuiltIn`, una línea por pieza en `BuiltInDevices.All`) y el MPU6050 por descriptor. Ningún cambio en `montaje.json`. **Pruebas de fuego con el ESP32 emulado** (`DispositivosF4Tests`, sketches en `guias\firmware`):
+
+| Criterio de la ficha | Estado |
+|---|---|
+| `Adafruit_PWMServoDriver` sin cambios mueve los 6 servos | **Con el protocolo de la biblioteca, sí:** los seis SG90 quedan a 0,00 / 29,84 / 59,89 / 89,94 / 119,99 / 150,04° (pedidos 0…150). La biblioteca no está en el bloc de Daniel: el sketch usa la de verdad con `__has_include` y, sin ella, una copia de lo que manda la 3.0 (mismos registros, orden y cuentas). Falta instalar `Adafruit PWM Servo Driver Library` (y `Adafruit BusIO`) y volver a pasar la prueba. |
+| `LiquidCrystal_I2C` escribe «Hola» en el 3D | **Sí**, con la 2.0.0 del bloc sin tocar: el LCD dice «Hola / Unicomp F4», el 3D pinta su pantalla (autoprueba `pantallas:`, `autoprueba-lcd.png`). |
+| `DallasTemperature` lee el DS18B20 | **El modelo, sí; la biblioteca, no está.** Con 1-Wire a mano (las franjas de OneWire 2.3) el ESP32 emulado lee 23,5 y −10,125 °C. Ver «modo fino» abajo: con `DallasTemperature` sin cambios fallaría el primer reinicio de cada conversación. |
+| La estación da los mismos milivoltios con el MNA disperso | Sí (primera mitad, `SparseMnaTests`). |
+
+**Qué hay:**
+
+- **Servo** SG90 y MG996R: pulso de 500–2400 µs (2500 el MG996R) a 0–180°, 0,1 y 0,17 s/60°, banda muerta de 10 y 5 µs; entiende el `PwmDescriptor` (LEDC del micro, PCA9685) y flancos sueltos. El cable de la biblioteca es un solo pin: hace de señal (pendiente: los tres hilos).
+- **PCA9685**: registros del §7.3, auto-incremento, PRE_SCALE solo dormido, RESTART, fases con vuelta, todo encendido y apagado, ALL_LED, INVRT, OE; dirección por el parámetro `direccion`, oscilador por `oscilador` (25 MHz).
+- **Salidas PWM de un modelo** (`IDeviceHost.SetPwm`, nuevo y opcional): en el MNA el valor medio con la misma resistencia de Thevenin; a los modelos del nodo, el descriptor exacto. El servo no depende del paso del MNA.
+- **Flancos exactos:** `CircuitMcuPort` entrega a los modelos de un nodo cada salida del micro con su instante (`DeviceBank.DeliverDrive`), aunque el pulso dure menos que el paso; y `DevicePinDriver` es `ITimedSwitch`: el micro ve el flanco de ECHO del HC-SR04 o la presencia del DS18B20 con el sello del modelo.
+- **A4988 / TMC2208** (tabla de micropasos de cada hoja, EN, SLEEP y RESET; pull-ups y pull-downs internos en la cara eléctrica) y **ULN2003 + 28BYJ-48** (secuencia a medios pasos, 64·63,68395 por vuelta, pasos perdidos por encima de 1000/s). El ángulo sale como `angle@PIN`: el 3D gira el eje del motor que cuelga de esa salida.
+- **HD44780** (tabla 6 completa, 4 y 8 bits con la secuencia de la fig. 24, CGRAM, ROM A00 de la tabla 4) en **LCD paralelo** y en la **mochila PCF8574** (RS P0, RW P1, E P2, luz P3, D4–D7 P4–P7; lectura cuasi bidireccional). **SSD1306** (byte de control, tabla 9, los tres direccionamientos, remapeo, COM, inversión, contraste, bomba de carga).
+- **DS18B20** a nivel de franja (umbral de 35 µs con el retraso del cuanto incluido), ROM con CRC de Maxim, SEARCH/ALARM SEARCH, MATCH, conversión de 93,75–750 ms, bloc y EEPROM. Holgura 8 µs.
+- **HC-SR04** (ráfaga de 200 µs, 2·d/c con c de la temperatura del aire, 38 ms sin eco; con física, la `distance` de F5) y **zumbadores** (activo a 2300 Hz; pasivo a la frecuencia del PWM, para F6).
+- **MPU6050** por descriptor (ChatGPT): rangos y escalas, temperatura, SLEEP de fábrica, DEVICE_RESET, AD0.
+- **3D:** `LiveSimulation.DeviceVisuals()` (copia sin esperar al hilo de la simulación); `DeviceScene` parte el GLB en lo fijo y lo que gira (`…_cuerno`, `…_eje` y lo que cuelga) y halla la pantalla (`…_Area`, `…_Pixeles`); `SceneRenderer.DrawImage` pinta la imagen como textura con el pipeline de los rótulos.
+
+**Hallado y arreglado:** `I2cBus` medía el tiempo de subida con el óhmetro de circuito apagado, que quita las fuentes: un pull-up de 4,7 kΩ a 3V3 sin más carga en el riel salía de 227 MΩ y el bus daba NACK (la estación pasaba porque su riel tiene cargas). `Simulator.MeasureResistance(…, shortSources: true)` mide hasta la masa de alterna (`PullUpOhmmeterTests`, que antes fallaba).
+
+**El modo fino y el 1-Wire (para F3):** con el cuanto de 1 ms, la primera salida de una conversación sale con L ≈ 1 ms y las siguientes, ya en modo fino, con L ≈ 5 µs; como las salidas no se desordenan (`máx(s + L, la anterior)`), el reinicio de 480 µs llegaba al mundo recortado a ≈ 56 µs y el micro leía su propio nivel bajo como presencia. El sketch de prueba sube DQ 1,2 ms antes de cada reinicio para entrar en modo fino antes (en la placa real no hace nada). Con `OneWire` sin cambios hace falta lo del §2.4.4: **corte de la corrida en el módulo al primer PIN_STATE de un pin con holgura**, o la respuesta agendada en el módulo. Es código del módulo del ESP32 (F3).
+
+**Pendiente:**
+
+- Descargar `Adafruit PWM Servo Driver Library` (+ `Adafruit BusIO`), `OneWire` y `DallasTemperature` al bloc y volver a pasar `DispositivosF4Tests` (los sketches las usan solas si están).
+- Corte por pin con holgura o respuesta agendada del 1-Wire en el módulo (F3), para `DallasTemperature` sin el «despertar» del sketch.
+- Biblioteca 3D: los tres hilos del servo (S, +, −), el DS18B20 (hoy no hay GLB; las pruebas usan un TO-92 con sus pines) y el cable del NEMA 17 y del 28BYJ-48 por hilos (hoy un JST de un pin: el giro llega por `angle@PIN`).
+- Corriente de las bobinas de los motores y par del servo: con F5.
+- El desplazamiento continuo del SSD1306 no anima; el LCD en paralelo no saca el bus al leer (LiquidCrystal no lee).
+- Pestaña Comportamiento: editar el `device.json`, compilar el proyecto Wasm y «Duplicar como componente propio» (siguen de la primera mitad).
+- SPI y UART hacia dispositivos desde QEMU (F3).

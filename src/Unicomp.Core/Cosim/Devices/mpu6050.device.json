@@ -7,7 +7,7 @@
   "address": "0x68",
   "addressPin": { "pin": "AD0", "high": "0x69" },
   "mode": "registers",
-  "supply": { "min": 3.3, "max": 5 },
+  "supply": { "min": 3.0, "max": 5.5 },
   "catalog": [ { "id": "GY-521_MPU6050", "vdd": "VCC", "gnd": "GND", "sda": "SDA", "scl": "SCL", "pins": { "AD0": "AD0", "INT": "INT" } } ],
   "pins": [ { "name": "INT", "role": "output" } ],
   "quantities": [

@@ -4,6 +4,19 @@
 
 Una entrada por tarea: qué cambia para quien usa la app y la evidencia. El detalle de clases está en el historial de git y el diseño en `docs/diseno.md`.
 
+### Micros F4, segunda mitad: los dispositivos (17-nov, rama `micros/f4-comportamientos`)
+
+`diseno-micros-fisica.md`, ficha F4; resultado en «Resultado de F4, segunda mitad».
+
+- **Servos SG90 y MG996R:** el ancho del pulso (PWM del micro, del PCA9685 o flancos sueltos) fija el ángulo y el brazo va hacia él a la velocidad de la hoja (0,1 y 0,17 s/60°), con su banda muerta. **El cuerno del GLB gira en el 3D.** Mientras la biblioteca no dé al servo sus tres hilos, el pin del cable es la señal.
+- **PCA9685** con todos sus registros (auto-incremento, PRE_SCALE que solo se escribe dormido, fases ON/OFF con sus bits de todo encendido y apagado, ALL_LED, inversión, OE): **seis servos se mueven a 0, 30, 60, 90, 120 y 150° desde el ESP32 emulado** con lo que manda `Adafruit_PWMServoDriver` (el sketch lleva una copia de su protocolo mientras la biblioteca no esté en el bloc).
+- **A4988 y TMC2208** (STEP/DIR, tabla de micropasos, EN, SLEEP y RESET, resistencias internas) con el **NEMA 17**, y **ULN2003 con el 28BYJ-48** (secuencia de bobinas a medios pasos, reductora 63,68:1, pasos perdidos si van demasiado rápido): **el eje del motor conectado gira en el 3D**.
+- **LCD 1602 en paralelo y con mochila PCF8574** (HD44780 completo: 4 y 8 bits, DDRAM y CGRAM, desplazamientos, cursor, la ROM A00 de caracteres): **`LiquidCrystal_I2C` del bloc, sin cambios, escribe «Hola» en el LCD y el 3D lo pinta** como textura sobre su pantalla. **OLED SSD1306** por I²C (byte de control, órdenes con argumentos, los tres modos de direccionamiento, remapeo, inversión, contraste) con su imagen en la pantalla del 3D.
+- **DS18B20** en 1-Wire a nivel de franja (presencia, ROM con CRC, búsqueda, conversión con su tiempo por resolución, bloc, EEPROM): **el ESP32 emulado lee 23,5 °C y −10,125 °C** del deslizador. **HC-SR04** con su ráfaga y su eco de 2·d/c (38 ms sin obstáculo), **zumbadores** activo y pasivo (la frecuencia del tono queda para el audio de F6) y **MPU6050** por descriptor (rangos, escalas, temperatura, SLEEP y DEVICE_RESET).
+- Los flancos de una salida del micro llegan a los modelos con su instante exacto aunque duren menos que el paso del MNA (el disparo de 10 µs del HC-SR04, las franjas del 1-Wire) y el micro recibe las salidas de los modelos con el suyo.
+- **Arreglo:** el tiempo de subida del I²C medía el pull-up con el óhmetro de circuito apagado (fuentes quitadas): un 4,7 kΩ a 3V3 sin más carga en ese riel salía de cientos de MΩ y el bus daba NACK. Ahora mide con las fuentes en corto (prueba que antes fallaba).
+- Ejemplos en `guias\firmware` (servos, LCD con su montaje, DS18B20). Autoprueba: línea `pantallas:` y `autoprueba-lcd.png`. La ROM del HD44780 la transcribió Gemini y el descriptor del MPU6050, ChatGPT.
+
 ### Micros F4, primera mitad: comportamientos abiertos y MNA disperso (17-nov, rama `micros/f4-comportamientos`)
 
 `diseno-micros-fisica.md` §4 y §8.2; resultado y cifras en «Resultado de F4, primera mitad» y en `experimentos.md` («F4. MNA disperso y combustible de Wasm»).
