@@ -94,6 +94,14 @@ public sealed class DeviceTests(ITestOutputHelper output)
         var tip = s.FrameOf("PALETA")!.Value.Apply(new Point3d(30, 0, 0));
         Assert.InRange(tip.X, -1, 1);
         Assert.InRange(tip.Z, -60.1, -59.9);
+        // Hasta 180° (2,5 ms): la bisagra pasa por ±π y el servo no puede confundirlo con −180°.
+        servo.Pulse = 2.5e-3;
+        double lowest = servo.Angle;
+        Run(s, 0.4, _ => lowest = Math.Min(lowest, servo.Angle));
+        Assert.Equal(Math.PI, servo.Angle, 0.9 * Math.PI / 180);
+        Assert.True(lowest >= Math.PI / 2 - 0.02, $"{lowest} rad");
+        tip = s.FrameOf("PALETA")!.Value.Apply(new Point3d(30, 0, 0));
+        Assert.InRange(tip.X, -60.1, -59.9);
     }
 
     [JoltFact]

@@ -39,7 +39,7 @@ public sealed record ServoSpec(double StallTorque, double NoLoadSpeed, double No
 public sealed class ServoDrive(string casePart, ServoSpec spec, string name = "servo") : IPhysicsDevice
 {
     private int _joint = -1;
-    private double _offset, _blocked;
+    private double _last, _blocked;
     private bool _warned;
     private int _node = -1, _supply = -1, _ground = -1;
     private McuPins[] _mcus = [];
@@ -81,7 +81,7 @@ public sealed class ServoDrive(string casePart, ServoSpec spec, string name = "s
             return;
         }
         Sign = MeasureSign(scene);
-        _offset = StartAngle - Sign * scene.World.JointValue(_joint);
+        _last = scene.World.JointValue(_joint);
         Angle = Target = StartAngle;
     }
 
@@ -137,7 +137,10 @@ public sealed class ServoDrive(string casePart, ServoSpec spec, string name = "s
     public void After(PhysicsScene scene, double dt)
     {
         if (_joint < 0) return;
-        Angle = _offset + Sign * scene.World.JointValue(_joint);
+        // Acumulado paso a paso: la bisagra da el ángulo en ±π y el servo llega a 180° (con el valor directo saltaría a −180°).
+        double now = scene.World.JointValue(_joint);
+        Angle += Sign * DcMotorDrive.AssemblyAngle(now - _last);
+        _last = now;
         if (Pulse is null || Volts < spec.BrownoutVolts) { (Torque, Current, _blocked) = (0, 0, 0); return; }
         double limit = spec.StallTorque * Math.Max(Volts, 0) / spec.NominalVolts;
         Torque = Math.Abs(scene.World.Impulse(_joint).Motor) / (dt / Math.Max(scene.CollisionSteps, 1));

@@ -296,6 +296,8 @@ public sealed class MechanicsModel
     {
         for (int i = 0; i < Bodies.Count; i++) if (Bodies[i].Reference == reference) Bodies[i] = Bodies[i] with { Reference = newReference };
         for (int i = 0; i < Loads.Count; i++) if (Loads[i].BodyReference == reference) Loads[i] = Loads[i] with { BodyReference = newReference };
+        // La pieza mecánica que es por fuera esa pieza del circuito (la física la acopla por su referencia).
+        for (int i = 0; i < Parts.Count; i++) if (Parts[i].Device == reference) Parts[i] = Parts[i] with { Device = newReference };
         // El sensor que conduce un motor es una referencia del circuito: sigue al renombrado (al quitarlo, el estudio lo dice).
         for (int i = 0; i < MotionStudies.Count; i++)
             if (MotionStudies[i].Motors.Any(m => m.Sensor == reference))

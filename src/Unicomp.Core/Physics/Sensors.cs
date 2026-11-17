@@ -61,6 +61,8 @@ public sealed class ContactSwitch(string housingPart, Point3d tipMm, Point3d out
 
     public void Couple(CircuitSimulation? circuit)
     {
+        // Al soltar la física el contacto vuelve a reposo (abierto): no se queda pulsado por el último paso.
+        if (_switch is not null && circuit is null) _switch.Closed = false;
         _switch = reference is not null ? circuit?.Elements.GetValueOrDefault(reference) as Switch : null;
         if (_switch is not null) _switch.Closed = Closed;
     }
@@ -113,16 +115,19 @@ public sealed record MagnetOnPart(string Part, Point3d Center, Point3d North, do
 /// (giro y traslación rígidos), así el MNA ve la forma del pulso aunque un imán pase en menos de un milisegundo. Para el MNA lo da en
 /// las unidades del modelo del KY-024 (1 = <see cref="Unit"/> teslas).
 /// </summary>
-public sealed class MagneticProbe(IReadOnlyList<MagnetOnPart> magnets, Point3d sensorMm, Point3d axis, string? reference = null) : IPhysicsDevice, IMagneticField
+/// <remarks>Con <paramref name="onPart"/>, el punto y el eje van en el marco de esa pieza y siguen dónde está en la escena (el 49E en un carro).</remarks>
+public sealed class MagneticProbe(IReadOnlyList<MagnetOnPart> magnets, Point3d sensorMm, Point3d axis, string? reference = null, string? onPart = null) : IPhysicsDevice, IMagneticField
 {
     public const double Mu0 = 4e-7 * Math.PI;
 
     private readonly record struct Live(int Body, Vec3 Center, Vec3 Moment, Vec3 Com, Vec3 V, Vec3 W);
 
     private Live[] _live = [];
-    private double _t0;
-    private readonly Vec3 _sensor = PhysicsDevice.Meters(sensorMm);
-    private readonly Vec3 _axis = PhysicsDevice.Unit(axis);
+    private double _t0, _offset;
+    private Element? _coupled;
+    private CircuitSimulation? _circuit;
+    private Vec3 _sensor = PhysicsDevice.Meters(sensorMm);
+    private Vec3 _axis = PhysicsDevice.Unit(axis);
 
     public string Name => reference ?? "Hall";
     /// <summary>Teslas que valen 1 en el modelo del sensor (el pico de un imán del estímulo): 45 mT para el 49E del KY-024.</summary>
@@ -140,12 +145,26 @@ public sealed class MagneticProbe(IReadOnlyList<MagnetOnPart> magnets, Point3d s
 
     public void Couple(CircuitSimulation? circuit)
     {
+        // Suelta el sensor de antes (al desacoplar la física en marcha vuelve a su estímulo en Hz).
+        switch (_coupled)
+        {
+            case HallModule m when ReferenceEquals(m.Field, this): m.Field = null; break;
+            case HallSwitchModule s when ReferenceEquals(s.Field, this): s.Field = null; break;
+        }
+        (_coupled, _circuit, _offset) = (null, circuit, 0);
         if (reference is null || circuit is null) return;
-        switch (circuit.Elements.GetValueOrDefault(reference))
+        _coupled = circuit.Elements.GetValueOrDefault(reference);
+        switch (_coupled)
         {
             case HallModule m: m.Field = this; break;
             case HallSwitchModule s: s.Field = this; break;
         }
+    }
+
+    /// <summary>El reloj del MNA y el de la física no tienen por qué empezar juntos (la física se acopla con la simulación en marcha): se guarda la diferencia.</summary>
+    public void BeforeCircuitStep(double time, double dt)
+    {
+        if (_circuit is not null) _offset = time - _circuit.Simulator.Time;
     }
 
     public void After(PhysicsScene scene, double dt)
@@ -157,6 +176,11 @@ public sealed class MagneticProbe(IReadOnlyList<MagnetOnPart> magnets, Point3d s
 
     private void Read(PhysicsScene scene)
     {
+        if (onPart is not null && scene.FrameOf(onPart) is { } at)
+        {
+            _sensor = PhysicsDevice.Meters(at.Apply(sensorMm));
+            _axis = PhysicsDevice.Unit(at.Rotate(axis));
+        }
         var live = new List<Live>(magnets.Count);
         foreach (var m in magnets)
         {
@@ -197,7 +221,7 @@ public sealed class MagneticProbe(IReadOnlyList<MagnetOnPart> magnets, Point3d s
         return Vec3.Dot(field, _axis);
     }
 
-    double IMagneticField.At(double time) => FieldAt(time) / Unit;
+    double IMagneticField.At(double time) => FieldAt(time + _offset) / Unit;
 }
 
 /// <summary>

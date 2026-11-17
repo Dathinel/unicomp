@@ -33,20 +33,32 @@ public static partial class PhysicsCoupling
         var up = new Point3d(0, 1, 0);
         foreach (var part in model.Parts)
         {
-            if (part.Device is not { } reference || circuit.Components.FirstOrDefault(c => c.Reference == reference) is not { } c
-                || catalog.Find(c.DefinitionId) is not { } def) continue;
+            if (part.Device is not { } reference) continue;
+            if (circuit.Components.FirstOrDefault(c => c.Reference == reference) is not { } c || catalog.Find(c.DefinitionId) is not { } def)
+            {
+                scene.AddNotice("FISICA_SIN_PIEZA", $"«{part.Name}» es por fuera {reference}, que no está en el circuito: la física no la acopla.");
+                continue;
+            }
             var e = def.Electrical;
             IPhysicsDevice? device = (def.Id, e.Model, e.Behavior) switch
             {
-                ("Servo_SG90", _, _) => new ServoDrive(part.Id, ServoSpec.Sg90, reference) { Signal = new PinRef(reference, def.Pins[0].Name) },
-                ("Servo_MG996R", _, _) => new ServoDrive(part.Id, ServoSpec.Mg996r, reference) { Signal = new PinRef(reference, def.Pins[0].Name) },
+                ("Servo_SG90", _, _) when def.Pins.Count > 0 => new ServoDrive(part.Id, ServoSpec.Sg90, reference) { Signal = new PinRef(reference, def.Pins[0].Name) },
+                ("Servo_MG996R", _, _) when def.Pins.Count > 0 => new ServoDrive(part.Id, ServoSpec.Mg996r, reference) { Signal = new PinRef(reference, def.Pins[0].Name) },
                 (_, ElectricalModel.Switch, _) => new ContactSwitch(part.Id, default, up,
                     def.Id.Contains("carrera", StringComparison.OrdinalIgnoreCase) ? SwitchSpec.Microswitch : SwitchSpec.Tact6x6, reference),
-                (_, ElectricalModel.Motor, _) => new DcMotorDrive(part.Id, reference, Ratio().Match(def.Id) is { Success: true } m ? int.Parse(m.Groups[1].Value, PhysicsDevice.Es) : e.Param("gear", 1), e.Param("efficiency", 1)),
-                (_, _, "hall-module" or "hall-switch-module") when magnets.Count > 0 => new MagneticProbe(magnets, Rigid.FromPose(part.Pose).T, Rigid.FromPose(part.Pose).Rotate(up), reference),
+                (_, ElectricalModel.Motor, _) => new DcMotorDrive(part.Id, reference,
+                    Ratio().Match(def.Id) is { Success: true } m && int.TryParse(m.Groups[1].Value, PhysicsDevice.Es, out int ratio) && ratio > 0 ? ratio : e.Param("gear", 1), e.Param("efficiency", 1)),
+                // El 49E en su pieza: el punto y el eje siguen a la pieza en la escena (no la Pose guardada, que el resolvedor puede mover).
+                (_, _, "hall-module" or "hall-switch-module") when magnets.Count > 0 => scene.FrameOf(part.Id) is not null
+                    ? new MagneticProbe(magnets, default, up, reference, part.Id)
+                    : new MagneticProbe(magnets, Rigid.FromPose(part.Pose).T, Rigid.FromPose(part.Pose).Rotate(up), reference),
                 _ => null,
             };
-            if (device is null) continue;
+            if (device is null)
+            {
+                scene.AddNotice("FISICA_SIN_MODELO", $"«{part.Name}» es por fuera {reference} ({def.Id}), que todavía no tiene cara física" + (e.Behavior is "hall-module" or "hall-switch-module" ? " (no hay imanes del catálogo en el montaje)." : "."));
+                continue;
+            }
             scene.Add(device);
             devices.Add(device);
         }

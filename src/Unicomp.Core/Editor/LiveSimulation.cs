@@ -141,7 +141,14 @@ public sealed class LiveSimulation(ComponentCatalog catalog) : IDisposable
     public Physics.PhysicsClock? Physics
     {
         get { lock (_gate) return _physics; }
-        set { lock (_gate) _physics = value; }
+        set
+        {
+            lock (_gate)
+            {
+                if (!ReferenceEquals(_physics, value)) _physics?.Detach();
+                _physics = value;
+            }
+        }
     }
     private readonly List<CircuitMcuPort> _ports = [];
 

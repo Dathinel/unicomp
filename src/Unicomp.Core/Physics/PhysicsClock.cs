@@ -64,6 +64,13 @@ public sealed class PhysicsClock(IPhysicsStepper stepper, ulong stepNs = Physics
         NowNs += dtNs;
     }
 
+    /// <summary>Se descuelga de la simulación: los dispositivos sueltan el circuito (el motor DC vuelve a girar solo, el Hall a su estímulo).</summary>
+    public void Detach()
+    {
+        if (_isCoupled && _coupled is not null) Stepper.Couple(null);
+        (_coupled, _isCoupled) = (null, false);
+    }
+
     /// <summary>Al rearmar: el reloj y la física vuelven a 0.</summary>
     public void Restart()
     {

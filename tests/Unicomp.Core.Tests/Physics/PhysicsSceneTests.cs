@@ -148,8 +148,11 @@ public sealed class PhysicsSceneTests
         m.Parts.Add(Part("CAJA-3", -50, 40, 0, material: null));
         m.Mates.Add(new Mate("L", MateKind.Lock, MateRef.AxisY("BASE"), MateRef.AxisY("CAJA")));
         m.Joints.Add(new MechJoint("J1", JointKind.Bolted, ["BASE", "CAJA-2"]));
+        // Una relación que solo orienta no quita la unión atornillada.
+        m.Mates.Add(new Mate("P", MateKind.Parallel, MateRef.AxisY("BASE"), MateRef.AxisY("CAJA-2")));
         using var s = Scene(m, floor: true);
         Assert.Equal([SceneJointKind.Fixed, SceneJointKind.Fixed], s.Joints.Select(j => j.Kind));
+        Assert.Contains(s.Notices, n => n.Code == "FISICA_RELACION");
         Assert.Equal(["J1"], s.JointFrom("J1")!.From);
         Assert.Contains(s.Notices, n => n.Code == "FISICA_SIN_MATERIAL" && n.Text.Contains("CAJA-3", StringComparison.Ordinal));
         Run(s, 0.6);

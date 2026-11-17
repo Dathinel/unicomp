@@ -11,6 +11,7 @@ Una entrada por tarea: qué cambia para quien usa la app y la evidencia. El deta
 - Las piezas fijas convexas van como sólidos: una moneda que giraba cruzaba la malla de la banda.
 - Ejemplo `guias\servo-boton.unicomp` (§5.4) con su programa: el LED se enciende 333,5 ms después de la orden del servo, igual hasta el nanosegundo en diez corridas. La moneda de 1000 COP sobre una banda a 0,2 m/s no atraviesa la canaleta en 10 000 corridas; el KY-024 de la estación con su rotor en la física da 113,703 Hz con el estímulo en 113,682.
 - Pruebas: 15 nuevas en `tests\Unicomp.Core.Tests\Physics` (`DeviceTests`, `AcceptanceTests`).
+- Revisión: el ejemplo corre también con su sketch de verdad en QEMU (`ServoBotonQemuTests`: LED a 327,6 ms de la orden) y usa la NodeMCU-32S, que arranca en QEMU (la DevKit de 38 pines compila en QIO y no arranca). El 49E ya no se desfasa si la física se cuelga con la simulación en marcha y vuelve a su estímulo al descolgarla; el motor DC y el pulsador sueltan el circuito igual. El servo llega a 180° sin confundirlo con −180°. Una relación que solo orienta ya no anula una unión atornillada. `device` sigue al renombrar la pieza del circuito y avisa si no está; el Hall acoplado sigue a su pieza en la escena. La App no pierde el mundo de Jolt si el acoplamiento falla ni instala una escena de un montaje que ya cambió. La moneda: el centro baja hasta 0,93 mm (0,07 mm de contacto); la cifra anterior salía siempre 0. Autoprueba con 900 s de límite, como F3.
 
 ### Micros F5, primera mitad: física con Jolt (17-nov, rama `micros/f5-fisica`)
 

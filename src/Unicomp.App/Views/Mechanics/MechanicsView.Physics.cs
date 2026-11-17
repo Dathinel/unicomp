@@ -16,7 +16,7 @@ namespace Unicomp.App.Views.Mechanics;
 internal sealed partial class MechanicsView
 {
     private PhysicsScene? _physics;
-    private (List<MechPart>, List<Mate>, List<MechJoint>, List<MechSupport>, string)? _physicsKey;
+    private (List<MechPart>, List<Mate>, List<MechJoint>, List<MechSupport>, List<object>, string)? _physicsKey;
     // Los avisos de los dispositivos acoplados (un servo bloqueado) que ya salen en el panel.
     private readonly HashSet<string> _deviceNotices = new(StringComparer.Ordinal);
     private DispatcherTimer? _physicsTimer;
@@ -60,13 +60,15 @@ internal sealed partial class MechanicsView
         _services.Shell.Refresh(on ? "Física al simular: las piezas caen, giran y chocan con la marcha (Ctrl+Z lo quita)." : "Sin física al simular.");
     }
 
-    private (List<MechPart>, List<Mate>, List<MechJoint>, List<MechSupport>, string) PhysicsKey(MechanicsModel model) =>
-        ([.. model.Parts], [.. model.Mates], [.. model.Joints], [.. model.Supports],
-            string.Join(",", model.Parts.Where(p => p.Kind == PartKind.Modeled).Select(p => ModeledMesh?.Invoke(p) is { } m ? System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(m) : 0)) + "|" + model.Meshes.Count);
+    // Lo que arma la escena: piezas, relaciones, uniones, apoyos, estudios (el viento de los rotores), materiales propios y mallas.
+    private (List<MechPart>, List<Mate>, List<MechJoint>, List<MechSupport>, List<object>, string) PhysicsKey(MechanicsModel model) =>
+        ([.. model.Parts], [.. model.Mates], [.. model.Joints], [.. model.Supports], [.. model.MotionStudies, .. model.Materials],
+            string.Join(",", model.Parts.Where(p => p.Kind == PartKind.Modeled).Select(p => ModeledMesh?.Invoke(p) is { } m ? System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(m) : 0))
+            + "|" + string.Join(",", model.Meshes.Select(kv => kv.Key + ":" + System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(kv.Value))));
 
-    private static bool SamePhysicsKey((List<MechPart> P, List<Mate> M, List<MechJoint> J, List<MechSupport> S, string Meshes) a,
-        (List<MechPart> P, List<Mate> M, List<MechJoint> J, List<MechSupport> S, string Meshes) b) =>
-        a.P.SequenceEqual(b.P) && a.M.SequenceEqual(b.M) && a.J.SequenceEqual(b.J) && a.S.SequenceEqual(b.S) && a.Meshes == b.Meshes;
+    private static bool SamePhysicsKey((List<MechPart> P, List<Mate> M, List<MechJoint> J, List<MechSupport> S, List<object> O, string Meshes) a,
+        (List<MechPart> P, List<Mate> M, List<MechJoint> J, List<MechSupport> S, List<object> O, string Meshes) b) =>
+        a.P.SequenceEqual(b.P) && a.M.SequenceEqual(b.M) && a.J.SequenceEqual(b.J) && a.S.SequenceEqual(b.S) && a.O.SequenceEqual(b.O) && a.Meshes == b.Meshes;
 
     /// <summary>Suelta la física: la simulación deja de moverla y el 3D vuelve a las Poses.</summary>
     private void DropPhysics()
@@ -130,15 +132,24 @@ internal sealed partial class MechanicsView
                 PhysicsText.Text = ex.Message;
                 return;
             }
-            if (!PhysicsOn || _services is null)
+            // El montaje pudo cambiar mientras se armaba: esa escena ya no vale (el próximo tic arma la buena).
+            if (!PhysicsOn || _services is null || !SamePhysicsKey(key, PhysicsKey(_services.Session.Views.Assembly.Mechanics)))
             {
                 scene.Dispose();
                 return;
             }
+            try
+            {
+                // Servos, pulsadores, motores y sensores Hall que la pieza mecánica dice ser (MechPart.Device), y el viento de los estudios.
+                PhysicsCoupling.Attach(scene, snapshot, _services.Session.Views.Circuit, _services.Session.Views.Catalog, commercials);
+            }
+            catch
+            {
+                scene.Dispose();
+                throw;
+            }
             _physics = scene;
             _physicsKey = key;
-            // Servos, pulsadores, motores y sensores Hall que la pieza mecánica dice ser (MechPart.Device), y el viento de los estudios.
-            PhysicsCoupling.Attach(scene, snapshot, _services.Session.Views.Circuit, _services.Session.Views.Catalog, commercials);
             _deviceNotices.Clear();
             _services.Session.Live.Physics = new PhysicsClock(scene);
             var notes = scene.Notices.Select(n => n.Text).Distinct().ToList();

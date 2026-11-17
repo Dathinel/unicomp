@@ -265,6 +265,12 @@ public sealed class PhysicsScene : IPhysicsStepper, IDisposable
 
     private void Note(string code, string text) => _notices.Add(new PhysicsNotice(code, text));
 
+    /// <summary>Un aviso de quien acopla la escena (una pieza con Device que no está en el circuito).</summary>
+    internal void AddNotice(string code, string text)
+    {
+        lock (_gate) Note(code, text);
+    }
+
     private string PartName(string id) => _model.Parts.Find(p => p.Id == id)?.Name ?? id;
 
     // ---------------------------------------------------------------- Armado
@@ -526,9 +532,11 @@ public sealed class PhysicsScene : IPhysicsStepper, IDisposable
         var mated = new HashSet<(string, string)>();
         foreach (var pair in geometric.GroupBy(m => PairOf(Body(m.A.PartId), Body(m.B!.PartId))))
         {
-            mated.Add(pair.Key);
             if (!_bodyIndex.TryGetValue(pair.Key.Item1, out int a) || !_bodyIndex.TryGetValue(pair.Key.Item2, out int b)) continue;
+            int before = _joints.Count;
             Pair(a, b, pair.Key.Item1, pair.Key.Item2, [.. pair], start);
+            // Solo cuenta si salió una unión: una relación que solo orienta no anula la unión de fabricación (atornillada, pegada).
+            if (_joints.Count > before) mated.Add(pair.Key);
         }
 
         // Uniones de fabricación entre cuerpos sin relaciones: atornillada, pegada, remachada y ranura = fija.

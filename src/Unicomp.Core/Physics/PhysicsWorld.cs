@@ -258,7 +258,12 @@ public sealed unsafe class PhysicsWorld : IDisposable
     public void SetCcd(int body, bool ccd) => Check(JoltNative.BodySetCcd(W, body, ccd ? 1 : 0));
 
     /// <summary>Banda transportadora: lo que toca el cuerpo ve su superficie a <paramref name="velocity"/> (m/s, marco del cuerpo); cero la quita.</summary>
-    public void SetSurfaceVelocity(int body, Vec3 velocity) => Check(JoltNative.BodySetSurfaceVelocity(W, body, (float*)&velocity));
+    public void SetSurfaceVelocity(int body, Vec3 velocity)
+    {
+        // La DLL no la valida: un NaN dentro del ContactListener envenena el paso entero.
+        if (!float.IsFinite(velocity.X) || !float.IsFinite(velocity.Y) || !float.IsFinite(velocity.Z)) throw new ArgumentException("Velocidad de superficie no finita.", nameof(velocity));
+        Check(JoltNative.BodySetSurfaceVelocity(W, body, (float*)&velocity));
+    }
 
     /// <summary>Unión fija entre a y b (−1: el mundo) tal como están.</summary>
     public int Fixed(int a, int b)

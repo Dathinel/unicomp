@@ -93,6 +93,7 @@ public sealed class AcceptanceTests(ITestOutputHelper output)
             Assert.Equal(first.Command, again.Command);
             Assert.Equal(first.Led, again.Led);
             Assert.Equal(first.ServoAngle, again.ServoAngle);
+            Assert.Equal(first.PaddleAngle, again.PaddleAngle);
         }
     }
 
@@ -151,7 +152,8 @@ public sealed class AcceptanceTests(ITestOutputHelper output)
         const int Runs = 10_000, Workers = 4;
         var failures = new System.Collections.Concurrent.ConcurrentBag<string>();
         long steps = 0;
-        double deepest = 0;
+        // Lo más bajo que llegó el centro de la moneda (m); empezar en 0 dejaba la cifra del informe siempre en 0.
+        double deepest = double.PositiveInfinity;
         var gate = new object();
         var wall = System.Diagnostics.Stopwatch.StartNew();
         Parallel.For(0, Workers, new ParallelOptions { MaxDegreeOfParallelism = Workers }, w =>
@@ -206,37 +208,53 @@ public sealed class AcceptanceTests(ITestOutputHelper output)
         var m = StationMechanics.Mdf().Mechanics;
         var start = AssemblySolver.Solve(m).Frames;
         var commercials = MechanicsLibraryTests.Commercials();
+        var magnets = m.Parts.Where(p => p.Notes.Contains("norte hacia abajo", StringComparison.Ordinal))
+            .Select(p => MagnetOnPart.FromCommercial(p, commercials, northDown: true)).OfType<MagnetOnPart>().ToList();
+        Assert.Equal(3, magnets.Count);
+        // El 49E como pieza del montaje que es KY1 por fuera (MechPart.Device): en el disco del KY-024, bajo el imán 1 tal como empieza
+        // (StationMechanics: z["gap"] = 3,6 mm bajo la base del imán), con su +Y (el eje sensible) hacia abajo, hacia el imán.
+        var under = start[magnets[0].Part].T;
+        m.Parts.Add(new MechPart("HALL", "49E del KY-024", PartKind.Imported, MechanicsMesh.PoseOf(under.X, under.Y - 3.6, under.Z, (Vec3.UnitX, 180))) { Device = "KY1" });
         using var scene = PhysicsScene.Build(m, new PhysicsSceneOptions
         {
             Materials = MechanicsLibraryTests.Materials(), Commercials = commercials, Frames = start, Threads = 2,
         });
         var devices = PhysicsCoupling.Attach(scene, m, circuit, catalog, commercials);
         Assert.Single(devices.OfType<RotorDrive>());
-        var magnets = m.Parts.Where(p => p.Notes.Contains("norte hacia abajo", StringComparison.Ordinal))
-            .Select(p => MagnetOnPart.FromCommercial(p, commercials, northDown: true)).OfType<MagnetOnPart>().ToList();
-        Assert.Equal(3, magnets.Count);
-        // El 49E: en el disco del KY-024, bajo el imán 1 tal como empieza (StationMechanics: z["gap"] = 3,6 mm bajo la base del imán).
-        var under = start[magnets[0].Part].T;
-        var probe = new MagneticProbe(magnets, new Point3d(under.X, under.Y - 3.6, under.Z), new Point3d(0, -1, 0), "KY1");
-        scene.Add(probe);
+        var probe = Assert.Single(devices.OfType<MagneticProbe>());
         // Con el imán 1 encima, el campo apunta hacia abajo (sale del norte): positivo en el eje del sensor.
         output.WriteLine(string.Create(Inv, $"campo con el imán 1 encima: {probe.Tesla * 1000:0.0} mT"));
         Assert.True(probe.Tesla > 0.045, $"{probe.Tesla} T");
 
         using var live = new LiveSimulation(catalog);
         live.Set(circuit);
-        live.Physics = new PhysicsClock(scene);
+        // Como en la App: la física se cuelga con la simulación ya en marcha (el reloj del MNA va por 0,2 s y el de la física empieza en 0).
+        live.Advance(0.2);
+        var clock = new PhysicsClock(scene);
+        live.Physics = clock;
         int dout = live.Node(new PinRef("U3", "G27"))!.Value;
+        List<double> Falls()
+        {
+            double[] v = live.Scope.Snapshot(0);
+            var falls = new List<double>();
+            for (int i = 1; i < v.Length; i++)
+                if (v[i - 1] >= 1.65 && v[i] < 1.65) falls.Add((i - 1 + (v[i - 1] - 1.65) / (v[i - 1] - v[i])) * live.Step);
+            return falls;
+        }
         live.SetScopeNodes(dout);
-        live.Advance(0.45);
-        double[] v = live.Scope.Snapshot(0);
-        var falls = new List<double>();
-        for (int i = 1; i < v.Length; i++)
-            if (v[i - 1] >= 1.65 && v[i] < 1.65) falls.Add((i - 1 + (v[i - 1] - 1.65) / (v[i - 1] - v[i])) * live.Step);
+        var snap = live.Advance(0.45);
+        // El 49E lee el campo del instante de la física que corresponde al del MNA (no 0,2 s más allá).
+        Assert.Equal(probe.FieldAt(clock.NowNs * 1e-9) / probe.Unit, ((Unicomp.Core.Simulation.IMagneticField)probe).At(snap.Time), 1e-6);
+        var falls = Falls();
         // Lo que tarda el rotor en llegar a su velocidad no cuenta.
         falls.RemoveAll(t => t < 0.1);
         double doHz = (falls.Count - 1) / (falls[^1] - falls[0]);
         output.WriteLine(string.Create(Inv, $"estímulo {hz:0.000} Hz; DO de la física {doHz:0.000} Hz en {falls.Count} flancos"));
         Assert.Equal(hz, doHz, hz * 0.002);
+        // Descolgar la física devuelve el KY-024 a su estímulo (si siguiera con la física, quieta, DO no bajaría).
+        live.Physics = null;
+        live.SetScopeNodes(dout);
+        live.Advance(0.2);
+        Assert.InRange(Falls().Count, hz * 0.2 - 2, hz * 0.2 + 2);
     }
 }

@@ -225,7 +225,7 @@ internal sealed class MagnetRotor(double width)
 
 /// <summary>
 /// Campo de imanes que da otro motor (la física, diseno-micros-fisica.md §5.3), en las unidades del <see cref="MagnetRotor"/> (1 = el
-/// pico de un imán que pasa) en un instante (s) del MNA. Sustituye al rotor de imanes del estímulo.
+/// pico de un imán que pasa) en un instante (s) del reloj del MNA (<c>Simulator.Time</c>). Sustituye al rotor de imanes del estímulo.
 /// </summary>
 public interface IMagneticField
 {
@@ -255,20 +255,16 @@ public sealed class HallSensor : Element
     /// <summary>El campo de la física; null: el del rotor de imanes (estímulo en Hz).</summary>
     public IMagneticField? Field { get; set; }
 
-    private double _time;
-
-    private double FieldAhead(double dt) => Field is { } f ? f.At(_time + dt) : _rotor.Field(dt);
-
     // La fem cambia con el tiempo: el sello de la matriz no se puede reutilizar entre pasos.
     internal override bool IsNonlinear => true;
 
+    // s.Time es el final del paso en el reloj del MNA (el campo de la física se fecha con él, no con un reloj propio que se desfasa al acoplar en marcha).
     internal override void StampMatrix(Stamper s) =>
-        _out.Stamp(s, 1 / _ohms, 0, Nodes[2], Nodes[1], Math.Clamp(_null - _dip * FieldAhead(s.Dt), _swing, 1 - _swing));
+        _out.Stamp(s, 1 / _ohms, 0, Nodes[2], Nodes[1], Math.Clamp(_null - _dip * (Field is { } f ? f.At(s.Time) : _rotor.Field(s.Dt)), _swing, 1 - _swing));
 
     internal override void Accept(Stamper s)
     {
         _rotor.Advance(s.Dt);
-        _time += s.Dt;
         Current = _out.Delivered(s);
         Power = (s.V(Nodes[0]) - s.V(Nodes[1])) * Current;
         Array.Clear(_amps);
@@ -381,7 +377,6 @@ public sealed class HallSwitch(int @out, int gnd, int vcc, double on = 0.3, doub
     /// <summary>El campo de la física; null: el del rotor de imanes (estímulo en Hz).</summary>
     public IMagneticField? Field { get; set; }
 
-    private double _time;
     public bool Closed => _closed;
     internal override bool IsNonlinear => true;
 
@@ -394,8 +389,7 @@ public sealed class HallSwitch(int @out, int gnd, int vcc, double on = 0.3, doub
         Current = (s.V(Nodes[0]) - s.V(Nodes[1])) * G;
         Power = (s.V(Nodes[0]) - s.V(Nodes[1])) * Current;
         _rotor.Advance(s.Dt);
-        _time += s.Dt;
-        double field = Field is { } f ? f.At(_time) : _rotor.Field(0);
+        double field = Field is { } f ? f.At(s.Time) : _rotor.Field(0);
         bool closed = s.V(Nodes[2]) - s.V(Nodes[1]) >= minSupply && field > (_closed ? off : on);
         if (closed != _closed) { _closed = closed; Invalidate(); }
     }
