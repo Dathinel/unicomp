@@ -94,6 +94,29 @@ public sealed class CosimCoordinator : IDisposable
 
     public CosimSpeed Speed => _meter.Read();
 
+    /// <summary>
+    /// La tarjeta de cada micro (§2.4.5): velocidad propia y CPU ocupada en la ventana del medidor; las instrucciones por segundo de
+    /// pared, entre esta lectura y la anterior (por eso lo lee una sola vez por tramo quien publica: la simulación).
+    /// </summary>
+    public IReadOnlyList<McuStatus> Status()
+    {
+        var micros = _meter.Micros();
+        long now = Stopwatch.GetTimestamp();
+        var list = new List<McuStatus>(_slots.Count);
+        for (int i = 0; i < _slots.Count; i++)
+        {
+            var s = _slots[i];
+            ulong instructions = s.Live ? s.Engine.Counters.Instructions : s.LastInstructions;
+            double seconds = s.LastRead == 0 ? 0 : Stopwatch.GetElapsedTime(s.LastRead, now).TotalSeconds;
+            double ips = seconds > 0 && instructions >= s.LastInstructions ? (instructions - s.LastInstructions) / seconds : 0;
+            (s.LastInstructions, s.LastRead) = (instructions, now);
+            var fault = s.Live ? null : _faults.FirstOrDefault(f => f.Reference == s.Engine.Reference);
+            var (speed, busy) = i < micros.Length ? micros[i] : (double.NaN, double.NaN);
+            list.Add(new McuStatus(s.Engine.Reference, s.Port.Board, s.Live, fault?.Message, s.Live && s.Engine.Halted, speed, busy, ips));
+        }
+        return list;
+    }
+
     /// <summary>Un cuanto fijo en lugar de la escalera (para medir la barrera); null, el de §2.4.4.</summary>
     public CosimQuantum? FixedQuantum { get; set; }
 
@@ -184,6 +207,8 @@ public sealed class CosimCoordinator : IDisposable
     /// </summary>
     public void Advance(ulong untilNs)
     {
+        // Un micro parado por el depurador congela el mundo: no se avanza hasta que siga (la fase M se retoma donde quedó).
+        if (_pendingM is { } pending && !ContinueM(pending)) return;
         while (_world.NowNs < untilNs)
         {
             bool any = false;
@@ -200,9 +225,34 @@ public sealed class CosimCoordinator : IDisposable
             {
                 var run = _run;
                 _run = null;
-                PhaseM(run);
+                if (!ContinueM(StartM(run))) return;
             }
         }
+    }
+
+    /// <summary>
+    /// El micro parado por el depurador (F3) y dónde: su instante y el del mundo (que va como mucho una corrida por delante y no
+    /// avanza mientras tanto); null si ninguno está parado.
+    /// </summary>
+    public McuHalt? Halt => _pendingM is { Halted: { } slot } ? new McuHalt(slot.Engine.Reference, slot.Engine.HaltedNs, slot.Engine.HaltedNs + slot.Offset) : null;
+
+    /// <summary>
+    /// Los puntos de parada por pin del micro (un bit por GPIO, de bajada y de subida): van al micro al principio de su próxima
+    /// corrida y paran en el instante exacto del flanco, de entrada o de salida. False si el micro no corre o no tiene depurador.
+    /// </summary>
+    public bool SetPinBreaks(string reference, ulong fall, ulong rise)
+    {
+        if (_slots.FirstOrDefault(s => s.Engine.Reference == reference) is not { Live: true } slot || !slot.Engine.SupportsDebug) return false;
+        slot.PinBreaks = (fall, rise);
+        return true;
+    }
+
+    /// <summary>Pausa el micro (y con él el mundo) al principio de su próxima corrida, como un punto de parada en ese instante.</summary>
+    public bool RequestBreak(string reference)
+    {
+        if (_slots.FirstOrDefault(s => s.Engine.Reference == reference) is not { Live: true } slot || !slot.Engine.SupportsDebug) return false;
+        slot.BreakRequested = true;
+        return true;
     }
 
     /// <summary>La corrida en su fase W: de <see cref="From"/> a <see cref="Target"/> a pasos de <see cref="Step"/>.</summary>
@@ -255,32 +305,63 @@ public sealed class CosimCoordinator : IDisposable
         return _world.NowNs >= run.Target;
     }
 
-    private void PhaseM(PendingRun run)
+    /// <summary>La fase M en curso: los micros ya sueltos y por cuál va la espera (se retoma si el depurador para uno).</summary>
+    private sealed class PendingM(PendingRun run, ulong tw, CosimLayout.WorldBits flags)
     {
-        long started = Stopwatch.GetTimestamp();
-        ulong from = run.From, tw = _world.NowNs;
-        var q = run.Quantum;
-        TimeSpan wallW = run.WallW;
+        public PendingRun Run { get; } = run;
+        public ulong Tw { get; } = tw;
+        public CosimLayout.WorldBits Flags { get; } = flags;
+        public int Next { get; set; }
+        public TimeSpan WallW { get; set; } = run.WallW;
+        public TimeSpan Active { get; set; }
+        public ulong Idle0 { get; set; } = ulong.MaxValue;
+        public Slot? Halted { get; set; }
+    }
 
+    private PendingM? _pendingM;
+
+    private PendingM StartM(PendingRun run)
+    {
+        ulong tw = _world.NowNs;
         // Fase M: todos sueltos a la vez (cada proceso corre en paralelo); se esperan en orden.
-        var flags = q.Spin ? CosimLayout.WorldBits.Spin : CosimLayout.WorldBits.None;
+        var flags = run.Quantum.Spin ? CosimLayout.WorldBits.Spin : CosimLayout.WorldBits.None;
         foreach (var s in _slots) if (s.Live) s.Release(tw, flags);
         Runs++;
-        for (int i = 0; i < _slots.Count; i++)
+        Array.Clear(_microWall);
+        Array.Clear(_microIdle);
+        return _pendingM = new PendingM(run, tw, flags);
+    }
+
+    /// <summary>Espera los micros desde donde quedó; false si uno está parado por el depurador (el mundo queda congelado).</summary>
+    private bool ContinueM(PendingM m)
+    {
+        long started = Stopwatch.GetTimestamp();
+        for (; m.Next < _slots.Count; m.Next++)
         {
+            int i = m.Next;
             var s = _slots[i];
-            _microWall[i] = TimeSpan.Zero;
-            _microIdle[i] = 0;
             if (!s.Live) continue;
-            ulong idle0 = s.Engine.IdleVirtualNs;
+            if (m.Idle0 == ulong.MaxValue) m.Idle0 = s.Engine.IdleVirtualNs;
             long m0 = Stopwatch.GetTimestamp();
-            s.AwaitAll(tw, flags);
-            TimeSpan whole = Stopwatch.GetElapsedTime(m0);
-            _microWall[i] = s.MicroWall;
-            wallW += whole - s.MicroWall;
-            _microIdle[i] = s.Engine.IdleVirtualNs - idle0;
+            bool done = s.AwaitAll(m.Tw, m.Flags);
+            TimeSpan whole = done || !s.Engine.Halted ? Stopwatch.GetElapsedTime(m0) : TimeSpan.Zero;
+            _microWall[i] += s.MicroWall;
+            m.WallW += whole - s.MicroWall;
+            if (!done)
+            {
+                m.Halted = s;
+                m.Active += Stopwatch.GetElapsedTime(started) - Stopwatch.GetElapsedTime(m0);
+                return false;
+            }
+            _microIdle[i] = s.Engine.IdleVirtualNs - m.Idle0;
+            m.Idle0 = ulong.MaxValue;
         }
-        _meter.Add(run.WallW + Stopwatch.GetElapsedTime(started), tw - from, wallW, _microWall, _microIdle);
+        m.Halted = null;
+        _pendingM = null;
+        m.Active += Stopwatch.GetElapsedTime(started);
+        // El tiempo parado por el depurador no cuenta para la velocidad.
+        _meter.Add(m.Run.WallW + m.Active, m.Tw - m.Run.From, m.WallW, _microWall, _microIdle);
+        return true;
     }
 
     /// <summary>
@@ -291,6 +372,7 @@ public sealed class CosimCoordinator : IDisposable
     {
         ArgumentNullException.ThrowIfNull(error);
         _run = null;
+        _pendingM = null;
         foreach (var s in _slots)
         {
             if (!s.Live) continue;
@@ -371,6 +453,11 @@ public sealed class CosimCoordinator : IDisposable
 
         public IMcuEngine Engine { get; } = engine;
         public IMcuPort Port { get; } = port;
+        public ulong Offset => offset;
+        public (ulong Fall, ulong Rise)? PinBreaks { get; set; }
+        public ulong LastInstructions { get; set; }
+        public long LastRead { get; set; }
+        public bool BreakRequested { get; set; }
         public bool Live { get; set; } = true;
         public ulong FineUntil { get; private set; }
         public double FineSlack { get; private set; }
@@ -432,6 +519,18 @@ public sealed class CosimCoordinator : IDisposable
                     if (CosimLayout.Exists(g) && !Engine.PostPinLevel(0, g, CosimLayout.IsFlash(g) || Port.Level(g))) Fail("W2M lleno en la corrida 1");
                 // El nivel de partida de EN: el reinicio va en su flanco de subida, así que el módulo lo tiene que saber desde t = 0.
                 if (!Engine.PostEnLevel(0, Port.Level(McuEdge.En))) Fail("W2M lleno en la corrida 1");
+            }
+            // Depurador (F3): puntos de parada por pin y pausa, con el sello del principio de la corrida.
+            ulong start = Math.Max(Micro(from), Engine.ReachedNs);
+            if (PinBreaks is var (fall, rise))
+            {
+                PinBreaks = null;
+                if (!Engine.PostPinBreaks(start, fall, rise)) Fail("W2M lleno");
+            }
+            if (BreakRequested)
+            {
+                BreakRequested = false;
+                if (!Engine.PostDebugBreak(start)) Fail("W2M lleno");
             }
             PostRx(from);
 
@@ -500,7 +599,7 @@ public sealed class CosimCoordinator : IDisposable
         }
 
         /// <summary>Espera la corrida, lee sus salidas y, tras un corte, suelta las de resto hasta llegar a T_w.</summary>
-        public void AwaitAll(ulong tw, CosimLayout.WorldBits flags)
+        public bool AwaitAll(ulong tw, CosimLayout.WorldBits flags)
         {
             MicroWall = TimeSpan.Zero;
             int stalled = 0;
@@ -509,12 +608,13 @@ public sealed class CosimCoordinator : IDisposable
                 ulong before = Engine.ReachedNs;
                 var end = Engine.Await(this);
                 MicroWall += Engine.LastRunWall;
+                if (end is null && Engine.Fault is null && Engine.Halted) return false;
                 if (end is null || !Engine.ReadOutputs(this))
                 {
                     owner.Drop(this, Engine.Fault ?? new McuFault(McuFaultKind.InvalidData, $"El micro {Engine.Reference} mandó datos inválidos"));
-                    return;
+                    return true;
                 }
-                if (!end.Value.CutEarly) return;
+                if (!end.Value.CutEarly) return true;
                 // Un corte sin avanzar es legítimo mientras el módulo vacía lo que no cupo en M2W; sin fin, es un módulo roto.
                 stalled = end.Value.ReachedNs > before ? 0 : stalled + 1;
                 if (stalled > MaxStalledRests)
@@ -522,7 +622,7 @@ public sealed class CosimCoordinator : IDisposable
                     owner.Drop(this, new McuFault(McuFaultKind.InvalidData, $"El micro {Engine.Reference} mandó datos inválidos",
                         $"cortó {stalled} corridas seguidas sin avanzar de {before} ns"));
                     Close();
-                    return;
+                    return true;
                 }
                 // Corrida de resto: el mundo no avanza; L = T_w − T'.
                 owner.RestRuns++;

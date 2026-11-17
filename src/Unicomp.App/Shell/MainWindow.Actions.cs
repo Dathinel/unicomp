@@ -509,6 +509,11 @@ internal sealed partial class MainWindow
             case "sim.loadSignal": LoadSignalFile(); break;
             case "sim.program": UiTask.Run(ChooseProgramAsync()); break;
             case "sim.compile" when Canvas.View == CanvasView.Code: UiTask.Run(Canvas.Code.CompileAsync(load: true)); break;
+            case var debug when debug.StartsWith("debug.", StringComparison.Ordinal):
+                EnsureMicros(session);
+                if (Canvas.View != CanvasView.Code) SetView(CanvasView.Code);
+                Canvas.Code.DebugAction(debug);
+                break;
             case "sim.compile": UiTask.Run(CompileAndRunAsync(Bench.MicroTarget ?? "")); break;
             case "sim.serial": OpenInstrument("micro", "Micro: el programa del ESP32, «Compilar y cargar» (Ctrl+R) y su monitor serie; Intro manda lo escrito."); break;
             case "sim.flow":
@@ -618,7 +623,7 @@ internal sealed partial class MainWindow
         CodeTab.IsChecked = view == CanvasView.Code;
         // En el boceto la barra de Montaje se va entera (diseno-cad.md §8.1) y sus teclas de una letra ceden a las del boceto.
         Toolbar.Visibility = Canvas.SketchOpen || Canvas.PartOpen ? Visibility.Collapsed : Visibility.Visible;
-        _router.Context = Canvas.SketchOpen ? ShortcutGroups.Sketch : Canvas.PartOpen ? ShortcutGroups.Part : view == CanvasView.Mechanics ? ShortcutGroups.Assembly : null;
+        _router.Context = Canvas.SketchOpen ? ShortcutGroups.Sketch : Canvas.PartOpen ? ShortcutGroups.Part : view == CanvasView.Mechanics ? ShortcutGroups.Assembly : view == CanvasView.Code ? ShortcutGroups.Debug : null;
         FitSidePanels();
         Session?.Cancel();
         Refresh(view switch

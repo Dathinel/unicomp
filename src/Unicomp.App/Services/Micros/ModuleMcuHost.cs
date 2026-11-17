@@ -23,6 +23,12 @@ public sealed partial class ModuleMcuHost(Func<string?> locateModule) : IMcuHost
     /// <summary>El exe del módulo del ESP32 tal como se busca ahora (en la App, <see cref="McuModuleLocator.FindEsp32"/>); null si falta.</summary>
     public string? Esp32Module => locateModule();
 
+    /// <summary>El micro que se abre con su gdbstub (F3): el de la sesión de depuración; los demás corren sin él.</summary>
+    public string? DebugReference { get; set; }
+
+    /// <summary>El Job Object de los micros: gdb va dentro, así muere con Unicomp.</summary>
+    public McuJobObject Job => _job;
+
     /// <summary>El último proceso abierto para ese micro (para «Cerrarlo» cuando no responde); null si no hay.</summary>
     public ModuleMcu? Micro(string reference) => _open.GetValueOrDefault(reference);
 
@@ -109,6 +115,7 @@ public sealed partial class ModuleMcuHost(Func<string?> locateModule) : IMcuHost
         // Una MAC por micro (el último byte, del número de la referencia), como el eFuse de placas distintas.
         int n = int.TryParse(new string([.. reference.Where(char.IsAsciiDigit)]), NumberStyles.None, CultureInfo.InvariantCulture, out int k) ? k : 1;
         if (options.Mac == "24:0A:C4:00:00:01") options = options with { Mac = $"24:0A:C4:00:00:{n & 0xFF:X2}" };
+        if (reference == DebugReference) options = options with { Debug = true };
         // Rearmar abre otro proceso con la misma imagen: el nuevo espera (en su arranque, no aquí) a que el anterior la suelte.
         var micro = new ModuleMcu(reference, Esp32Module, options, _job, previous: _open.GetValueOrDefault(reference));
         _open[reference] = micro;

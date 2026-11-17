@@ -12,9 +12,10 @@ public static class ShortcutGroups
     public const string Sketch = "sketch";
     public const string Part = "part";
     public const string Assembly = "assembly";
+    public const string Debug = "debug";
     public const string Help = "help";
 
-    public static IReadOnlyList<string> Order { get; } = [File, Edit, Mode, View, Sim, Sketch, Part, Assembly, Guide, Help];
+    public static IReadOnlyList<string> Order { get; } = [File, Edit, Mode, View, Sim, Sketch, Part, Assembly, Debug, Guide, Help];
 
     public static string Display(string group) => group switch
     {
@@ -27,6 +28,7 @@ public static class ShortcutGroups
         Sketch => "Boceto",
         Part => "Pieza",
         Assembly => "Ensamblaje",
+        Debug => "Depurar",
         Help => "Ayuda",
         _ => group,
     };
@@ -213,6 +215,17 @@ public static class ShortcutCatalog
         A("part.firstError", "Ir al primer error", "F4"),
         A("part.close", "Volver a Mecánica"),
 
+        // Depurar (F3; teclas del Arduino IDE y de VS Code): valen en la pestaña Código y ahí mandan sobre las de Simular (F5, F6, F9).
+        A("debug.start", "Iniciar o continuar la depuración", "F5"),
+        A("debug.pause", "Pausar el micro", "F6"),
+        A("debug.stop", "Detener la depuración", "Mayús+F5"),
+        A("debug.restart", "Reiniciar la depuración", "Ctrl+Mayús+F5"),
+        A("debug.stepOver", "Paso a paso por encima", "F10"),
+        A("debug.stepInto", "Paso a paso por dentro", "F11"),
+        A("debug.stepOut", "Salir de la función", "Mayús+F11"),
+        A("debug.runToCursor", "Ejecutar hasta el cursor", "Ctrl+F10"),
+        A("debug.toggleBreakpoint", "Poner o quitar un punto de parada", "F9"),
+
         // Ensamblaje (diseno-cad.md §8.2, C4): en la pestaña Mecánica fuera de la pieza y del boceto.
         A("assembly.mate", "Relación de ensamblaje", "J"),
         A("assembly.propose", "Proponer relaciones de las uniones"),
@@ -258,8 +271,8 @@ public static class ShortcutCatalog
         return new ShortcutAction(id, label, group, keys)
         {
             Repeats = repeats,
-            Context = group is ShortcutGroups.Sketch or ShortcutGroups.Part or ShortcutGroups.Assembly ? group : null,
-            WorksInTextInput = group is ShortcutGroups.File or ShortcutGroups.View or ShortcutGroups.Sim or ShortcutGroups.Help,
+            Context = group is ShortcutGroups.Sketch or ShortcutGroups.Part or ShortcutGroups.Assembly or ShortcutGroups.Debug ? group : null,
+            WorksInTextInput = group is ShortcutGroups.File or ShortcutGroups.View or ShortcutGroups.Sim or ShortcutGroups.Debug or ShortcutGroups.Help,
         };
     }
 }

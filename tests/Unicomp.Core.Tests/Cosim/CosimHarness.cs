@@ -105,13 +105,13 @@ internal sealed class ScriptPort : IMcuPort
 /// <summary>Región, eventos, micro falso y su motor del lado del mundo, unidos como en la App pero en un solo proceso.</summary>
 internal sealed class CosimRig : IDisposable
 {
-    public CosimRig(FakeFirmware firmware, ICosimWorld? world = null, int processors = 16, TimeSpan? hung = null, string reference = "U1")
+    public CosimRig(FakeFirmware firmware, ICosimWorld? world = null, int processors = 16, TimeSpan? hung = null, string reference = "U1", bool debug = false)
     {
         Memory = new ArrayCosimMemory();
         CosimLayout.WriteHeader(Memory.Bytes);
         Micro = new FakeMicro(Memory, MicroEvent, WorldEvent, firmware);
         Micro.Start();
-        Engine = new SharedMemoryMcu(reference, Memory, MicroEvent, WorldEvent, Micro, Micro.GranularityNs, hung);
+        Engine = new SharedMemoryMcu(reference, Memory, MicroEvent, WorldEvent, Micro, Micro.GranularityNs, hung) { SupportsDebug = debug };
         World = world ?? new ClockWorld();
         Coordinator = new CosimCoordinator(World, processors);
         Coordinator.Attach(Engine, Port);
@@ -134,6 +134,13 @@ internal sealed class CosimRig : IDisposable
     public CosimCoordinator Coordinator { get; }
 
     public void Run(double seconds) => Coordinator.Advance(World.NowNs + (ulong)Math.Round(seconds * 1e9));
+
+    /// <summary>Sigue tras un punto de parada y espera a que el micro salga del estado 3 (como gdb al seguir: no es instantáneo).</summary>
+    public void Resume()
+    {
+        Micro.Resume();
+        SpinWait.SpinUntil(() => Memory.ReadU32(CosimLayout.Micro.State) != (uint)CosimLayout.MicroState.Debugger, 5000);
+    }
 
     public void Dispose()
     {

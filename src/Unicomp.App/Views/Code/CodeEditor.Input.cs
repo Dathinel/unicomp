@@ -270,6 +270,14 @@ internal sealed partial class CodeEditor
         CloseCompletion();
         if (point.Properties.IsRightButtonPressed)
         {
+            if (p.X < BreakpointColumn && BreakpointMenuRequested is { } menu)
+            {
+                // En el margen de los puntos de parada: su menú (condición, contador, quitar), como VS Code.
+                int bpRow = Math.Clamp((int)((p.Y + f.ScrollY) / LineHeight), 0, RowCount - 1);
+                e.Handled = true;
+                menu(f.Folding.LineOfRow(bpRow), p);
+                return;
+            }
             // El botón derecho en una selección la deja; fuera, mueve el cursor allí (para el menú).
             int at = OffsetAt(p, out _);
             if (!f.Editing.Selections.Any(s => s.Start <= at && at <= s.End)) f.Editing.SetCaret(at);

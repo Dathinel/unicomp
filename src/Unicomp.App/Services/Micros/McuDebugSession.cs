@@ -1,0 +1,161 @@
+using System.Diagnostics;
+using System.Runtime.Versioning;
+using Unicomp.Core.Cosim;
+using Unicomp.Core.Debug;
+using Unicomp.Core.Editor;
+
+namespace Unicomp.App.Services.Micros;
+
+/// <summary>Un punto de parada por pin: el GPIO y en qué flanco para (bajada, subida o los dos).</summary>
+public sealed record PinBreakpoint(int Gpio, bool Fall, bool Rise)
+{
+    public string Describe() => $"G{Gpio} {(Fall && Rise ? "cambia" : Fall ? "baja" : "sube")}";
+}
+
+/// <summary>
+/// Una sesión de depuración de un micro emulado (F3): el gdb de Espressif conectado al gdbstub de su módulo, los puntos de parada
+/// por pin del coordinador y lo que hace falta para pararla limpia. Al pararse el micro (por gdb o por un pin) el mundo se congela
+/// en ese instante (el coordinador no avanza) y <see cref="LiveSimulation.Halt"/> lo dice.
+/// </summary>
+[SupportedOSPlatform("windows")]
+public sealed partial class McuDebugSession : IDisposable
+{
+    private readonly Process _gdb;
+    private readonly List<PinBreakpoint> _pins = [];
+    private bool _disposed;
+
+    private McuDebugSession(string reference, LiveSimulation live, ModuleMcuHost host, McuDebugger debugger, Process gdb, string elf)
+    {
+        (Reference, Live, Host, Debugger, _gdb, Elf) = (reference, live, host, debugger, gdb, elf);
+    }
+
+    public string Reference { get; }
+
+    public LiveSimulation Live { get; }
+
+    public ModuleMcuHost Host { get; }
+
+    public McuDebugger Debugger { get; }
+
+    /// <summary>El ELF con los símbolos de la imagen que corre.</summary>
+    public string Elf { get; }
+
+    public IReadOnlyList<PinBreakpoint> PinBreakpoints => _pins;
+
+    /// <summary>La última parada la pidió «Pausar» (F6), no un punto de parada de gdb ni de un pin.</summary>
+    public bool PauseRequested { get; private set; }
+
+    /// <summary>
+    /// Se conecta al micro que el anfitrión abrió con su gdbstub (<see cref="ModuleMcuHost.DebugReference"/>). La simulación tiene que
+    /// estar corriendo (en su hilo): al conectar, QEMU para la VM en la corrida siguiente, y esa la suelta el mundo.
+    /// </summary>
+    public static async Task<McuDebugSession> StartAsync(ModuleMcuHost host, LiveSimulation live, string reference, string elf, string? sketchFolder = null, CancellationToken cancel = default)
+    {
+        ArgumentNullException.ThrowIfNull(host);
+        ArgumentNullException.ThrowIfNull(live);
+        if (!File.Exists(elf)) throw new FileNotFoundException("Falta el ELF con los símbolos del programa (vuelve a compilar).", elf);
+        string gdbFolder = XtensaGdb.Find(ArduinoToolchain.Detect()?.ConfigFile)
+            ?? throw new InvalidOperationException("Falta xtensa-esp-elf-gdb: viene con el núcleo esp32 de Arduino (Herramientas › Gestor de placas › esp32).");
+        var clock = Stopwatch.StartNew();
+        ModuleMcu? micro;
+        while ((micro = host.Micro(reference)) is null || micro.GdbPort is null)
+        {
+            if (micro?.Fault is { } fault) throw new InvalidOperationException(fault.Message + (fault.Detail is { } d ? ": " + d : ""));
+            if (clock.Elapsed > ModuleMcu.OpenTimeout) throw new TimeoutException($"El micro {reference} no abrió su gdbstub.");
+            await Task.Delay(50, cancel).ConfigureAwait(false);
+        }
+        await Task.Run(micro.WaitReady, cancel).ConfigureAwait(false);
+        if (micro.Fault is { } f) throw new InvalidOperationException(f.Message);
+        if (!micro.SupportsDebug) throw new InvalidOperationException("El módulo del ESP32 es anterior al depurador (le falta el parche 0005): recompílalo con build\\compilar-qemu-esp32.ps1.");
+        var (session, process) = XtensaGdb.Start(gdbFolder, host.Job);
+        var debugger = new McuDebugger(session);
+        try
+        {
+            await debugger.ConnectAsync(elf, "127.0.0.1", micro.GdbPort!.Value, cancel).WaitAsync(TimeSpan.FromMinutes(2), cancel).ConfigureAwait(false);
+            // La imagen de la caché pudo salir de una copia del sketch en otra carpeta: gdb busca los fuentes donde están ahora.
+            if (sketchFolder is not null && ArduinoCli.ElfSource(Path.ChangeExtension(elf, ".bin")) is { } built && !string.Equals(Path.GetFullPath(built), Path.GetFullPath(sketchFolder), StringComparison.OrdinalIgnoreCase))
+                await debugger.SubstitutePathAsync(built, sketchFolder, cancel).ConfigureAwait(false);
+        }
+        catch
+        {
+            try { process.Kill(); } catch (InvalidOperationException) { }
+            debugger.Dispose();
+            throw;
+        }
+        return new McuDebugSession(reference, live, host, debugger, process, elf);
+    }
+
+    /// <summary>Un punto de parada por pin más (o el mismo GPIO con otro flanco).</summary>
+    public bool AddPinBreakpoint(PinBreakpoint pin)
+    {
+        ArgumentNullException.ThrowIfNull(pin);
+        if (!CosimLayout.IsBoundary(pin.Gpio)) return false;
+        _pins.RemoveAll(p => p.Gpio == pin.Gpio);
+        _pins.Add(pin);
+        return PushPins();
+    }
+
+    public bool RemovePinBreakpoint(int gpio)
+    {
+        _pins.RemoveAll(p => p.Gpio == gpio);
+        return PushPins();
+    }
+
+    private bool PushPins()
+    {
+        ulong fall = 0, rise = 0;
+        foreach (var p in _pins)
+        {
+            if (p.Fall) fall |= 1ul << p.Gpio;
+            if (p.Rise) rise |= 1ul << p.Gpio;
+        }
+        return Live.SetPinBreaks(Reference, fall, rise);
+    }
+
+    /// <summary>«Pausar» (F6): el micro para al principio de su próxima corrida, en un instante exacto del mundo.</summary>
+    public bool Pause()
+    {
+        PauseRequested = Live.RequestBreak(Reference);
+        return PauseRequested;
+    }
+
+    /// <summary>Antes de seguir (continuar o un paso): la parada siguiente aún no es una pausa.</summary>
+    public void Resuming() => PauseRequested = false;
+
+    /// <summary>
+    /// Para la sesión: quita los puntos de parada, suelta el micro (gdb se desconecta y QEMU deja correr la VM) y cierra gdb. La
+    /// simulación sigue; el micro, sin gdbstub, desde el próximo rearmado.
+    /// </summary>
+    public async Task StopAsync()
+    {
+        if (_disposed) return;
+        _pins.Clear();
+        PushPins();
+        try
+        {
+            foreach (var bp in Debugger.Breakpoints) await Debugger.Session.TrySendAsync("-break-delete " + bp.Id.ToString(System.Globalization.CultureInfo.InvariantCulture)).ConfigureAwait(false);
+            await Debugger.Session.TrySendAsync("-target-detach", TimeSpan.FromSeconds(5)).ConfigureAwait(false);
+            await Debugger.Session.TrySendAsync("-gdb-exit", TimeSpan.FromSeconds(2)).ConfigureAwait(false);
+        }
+        catch (Exception e) when (e is MiException or ObjectDisposedException or TimeoutException)
+        {
+        }
+        Dispose();
+    }
+
+    public void Dispose()
+    {
+        if (_disposed) return;
+        _disposed = true;
+        if (Host.DebugReference == Reference) Host.DebugReference = null;
+        Debugger.Dispose();
+        try
+        {
+            if (!_gdb.WaitForExit(1000)) _gdb.Kill();
+        }
+        catch (InvalidOperationException)
+        {
+        }
+        _gdb.Dispose();
+    }
+}

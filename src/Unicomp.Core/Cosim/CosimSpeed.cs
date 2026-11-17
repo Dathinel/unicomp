@@ -9,7 +9,17 @@ namespace Unicomp.Core.Cosim;
 public sealed record CosimSpeed(double Ratio, string Text, bool Attention, string? Advice)
 {
     public static CosimSpeed Unknown { get; } = new(double.NaN, "—", false, null);
+
+    /// <summary>El micro que limita porque su firmware no duerme (para la barra de «primera vez» del §2.4.5); null si no es eso.</summary>
+    public string? SleeplessMicro { get; init; }
 }
+
+/// <summary>
+/// Un micro en la tarjeta del inspector (§2.4.5): su velocidad propia (tiempo virtual entre la pared de su fase M), la CPU del
+/// invitado ocupada (1 − ocio/virtual) en la ventana, las instrucciones por segundo de pared y si está en marcha, caído o parado
+/// por el depurador.
+/// </summary>
+public sealed record McuStatus(string Reference, string Board, bool Live, string? Fault, bool Halted, double Speed, double Busy, double InstructionsPerSecond);
 
 /// <summary>
 /// Ventana deslizante de 1 s de pared con el tiempo virtual avanzado, el de pared de la fase W (con las llamadas que atendió) y
@@ -86,17 +96,39 @@ public sealed class CosimSpeedMeter
         string shown = "×" + Format(ratio);
         if (ratio >= 0.95 && ratio < 1.05) return new CosimSpeed(ratio, "Tiempo real", false, null);
         if (ratio >= 0.5) return new CosimSpeed(ratio, shown, false, null);
-        string? limiter = null;
+        string? limiter = null, sleepless = null;
         long worst = wallW;
         for (int i = 0; i < n; i++)
         {
             if (mw[i] <= worst) continue;
             worst = mw[i];
-            limiter = mi[i] < virt / 10
+            sleepless = mi[i] < virt / 10 ? _references[i] : null;
+            limiter = sleepless is not null
                 ? $"Limita {_references[i]} ({_boards[i]}): su firmware no duerme. La emulación da {shown}"
                 : $"Limita {_references[i]} ({_boards[i]}): la emulación da {shown}";
         }
-        return new CosimSpeed(ratio, shown, true, limiter ?? $"Limita el circuito: {shown}");
+        return new CosimSpeed(ratio, shown, true, limiter ?? $"Limita el circuito: {shown}") { SleeplessMicro = sleepless };
+    }
+
+    /// <summary>Por micro (en el orden de <see cref="SetMicros"/>): velocidad propia y fracción de CPU del invitado ocupada en la ventana.</summary>
+    public (double Speed, double Busy)[] Micros()
+    {
+        int n = _references.Length;
+        var result = new (double, double)[n];
+        ulong virt = 0;
+        for (int k = 0; k < _count; k++) virt += _virtual[(_head + k) % Capacity];
+        for (int i = 0; i < n; i++)
+        {
+            long wall = 0;
+            ulong idle = 0;
+            for (int k = 0; k < _count; k++)
+            {
+                int s = (_head + k) % Capacity;
+                (wall, idle) = (wall + _microWall[s * n + i], idle + _microIdle[s * n + i]);
+            }
+            result[i] = (wall > 0 ? virt / 1e9 / TimeSpan.FromTicks(wall).TotalSeconds : double.NaN, virt > 0 ? Math.Clamp(1 - (double)idle / virt, 0, 1) : double.NaN);
+        }
+        return result;
     }
 
     /// <summary>Dos cifras significativas con coma: 0,15 · 0,6 · 1,5 · 6.</summary>

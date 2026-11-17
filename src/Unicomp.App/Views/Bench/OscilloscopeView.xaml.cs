@@ -46,7 +46,8 @@ internal sealed partial class OscilloscopeView : UserControl
     private readonly ScopeMeasures?[] _measures = new ScopeMeasures?[Channels];
     private EditorServices? _services;
     private Microsoft.UI.Dispatching.DispatcherQueueTimer? _timer;
-    private (Terminal? A, Terminal? B, Terminal? C, Terminal? D, int Version, object? Views) _probing;
+    // Con Rebuilds: rearmar (Reiniciar, «Compilar y cargar», Depurar) suelta las sondas de la simulación aunque el montaje no cambie.
+    private (Terminal? A, Terminal? B, Terminal? C, Terminal? D, int Version, object? Views, int Rebuilds) _probing;
     private bool[] _active = new bool[Channels];
     private double[][] _snap = [[], [], [], []];
     private int _start;
@@ -151,7 +152,7 @@ internal sealed partial class OscilloscopeView : UserControl
         var probes = session.ScopeProbes;
         // Sin sonda propia, el canal 1 sigue a la punta + del multímetro, como en la versión de dos canales.
         Terminal?[] terminals = [probes[0] ?? session.ProbeA, probes[1], probes[2], probes[3]];
-        var probing = (terminals[0], terminals[1], terminals[2], terminals[3], session.Views.ElectricalVersion, (object?)session.Views);
+        var probing = (terminals[0], terminals[1], terminals[2], terminals[3], session.Views.ElectricalVersion, (object?)session.Views, live.Rebuilds);
         if (probing != _probing)
         {
             _probing = probing;
@@ -169,7 +170,8 @@ internal sealed partial class OscilloscopeView : UserControl
         if (!_visible && !session.Live.Running) return;
         if (PauseButton.IsChecked != true)
         {
-            _snap = live.Scope.Snapshot(AllChannels);
+            // Con el micro parado por el depurador, la traza acaba en el instante de la parada (el mundo calculó una corrida más).
+            _snap = live.Scope.Snapshot(AllChannels, live.Halt?.SamplesAhead ?? 0);
             for (int ch = 0; ch < Channels; ch++) _measures[ch] = _active[ch] ? ScopePanel.Measure(_snap[ch], live.Step) : null;
         }
 

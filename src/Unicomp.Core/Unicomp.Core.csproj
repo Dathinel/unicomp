@@ -27,6 +27,8 @@
     <EmbeddedResource Include="..\..\build\chapa.json" LogicalName="chapa.json" />
     <!-- Descriptores de dispositivo de nivel 2 (diseno-micros-fisica.md §4.3; AHT20 y BMP280 desde F1.4). -->
     <EmbeddedResource Include="Cosim\Devices\*.device.json" LogicalName="devices.%(Filename)%(Extension)" />
+    <!-- Mapa de registros del ESP32 para el panel Periféricos del depurador (F3): lo genera build\generar-perifericos-esp32.py. -->
+    <EmbeddedResource Include="..\..\build\perifericos-esp32.json" LogicalName="perifericos-esp32.json" />
   </ItemGroup>
 
   <ItemGroup>

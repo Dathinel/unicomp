@@ -12,6 +12,9 @@ public static class CosimLayout
     public const uint Magic = 0x534D4355;
     public const ushort Major = 1;
     public const ushort Minor = 0;
+
+    /// <summary>El menor que trae el depurador (registro <c>DEBUG</c> y <c>CTRL_M.haltedNs</c>): se usa si el módulo lo dice en <c>open</c>.</summary>
+    public const ushort DebugMinor = 1;
     public const int RegionBytes = 0x54000;
 
     public const int OffCtrlW = 0x100, OffCtrlM = 0x140, OffCallReq = 0x180, OffCallRsp = 0x1C0;
@@ -39,6 +42,9 @@ public static class CosimLayout
         public const int DoneSeq = OffCtrlM + 0x00, ReachedNs = OffCtrlM + 0x08, M2wHead = OffCtrlM + 0x10, W2mTail = OffCtrlM + 0x18;
         public const int EndReason = OffCtrlM + 0x20, MicroSleeping = OffCtrlM + 0x24, State = OffCtrlM + 0x28, ErrorCode = OffCtrlM + 0x2C;
         public const int Heartbeat = OffCtrlM + 0x30;
+
+        /// <summary>Layout 1.1: el instante (ns del micro) en que lo paró el depurador, con <c>state</c> = 3.</summary>
+        public const int HaltedNs = OffCtrlM + 0x38;
     }
 
     /// <summary>Petición síncrona del micro (<c>CALL_REQ</c>) y respuesta del mundo (<c>CALL_RSP</c>).</summary>
@@ -170,6 +176,8 @@ public enum RecordKind : ushort
     UartRx = 0x0102,
     EnLevel = 0x0103,
     NetRx = 0x0104,
+    /// <summary>Layout 1.1 (F3): a = 1 parar en t; a = 2 puntos de parada por pin (u64 bajada, u64 subida).</summary>
+    Debug = 0x0105,
     PinState = 0x0201,
     Pwm = 0x0202,
     UartTx = 0x0203,

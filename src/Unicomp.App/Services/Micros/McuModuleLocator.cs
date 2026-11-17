@@ -15,6 +15,10 @@ public static class McuModuleLocator
     /// <summary>La ruta del exe, o null si no está en ningún sitio.</summary>
     public static string? FindEsp32(string? preferencesFolder, string? entorno = null, string? startFolder = null)
     {
+        // Una rama que prueba parches nuevos del módulo lo deja en otra carpeta (compilar-qemu-esp32.ps1 -Modulo) y la nombra en
+        // UNICOMP_MODULO_ESP32: manda tras Preferencias, salvo que quien llama dé su propio .entorno.
+        string? branch = entorno is null ? Environment.GetEnvironmentVariable("UNICOMP_MODULO_ESP32") : null;
+        if (string.IsNullOrWhiteSpace(preferencesFolder) && branch is { Length: > 0 } && File.Exists(Path.Combine(branch.Trim(), Esp32Exe))) return Path.Combine(branch.Trim(), Esp32Exe);
         foreach (string folder in Candidates(preferencesFolder, entorno ?? Environment.GetEnvironmentVariable("UNICOMP_ENTORNO"), startFolder ?? AppContext.BaseDirectory))
         {
             string exe = Path.Combine(folder, Esp32Exe);

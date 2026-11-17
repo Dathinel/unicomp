@@ -51,7 +51,7 @@ public sealed class MicroBench(ModuleMcuHost host, Func<string?> cliPreference, 
 
     /// <summary>Un arduino-cli con la configuración de la cadena (la del IDE si es el del IDE), o null si no hay.</summary>
     public ArduinoCli? CliTool(string warnings = "none") =>
-        Toolchain is { } t ? new ArduinoCli(t.Cli, BuildCache) { ConfigFile = t.ConfigFile, Warnings = warnings } : null;
+        Toolchain is { } t ? new ArduinoCli(t.Cli, BuildCache) { ConfigFile = t.ConfigFile, Warnings = warnings, UseDaemon = true } : null;
 
     /// <summary>
     /// La carpeta de verdad del programa de un micro: la del disco si está enlazado, o la de trabajo donde la App saca el sketch de
@@ -85,7 +85,8 @@ public sealed class MicroBench(ModuleMcuHost host, Func<string?> cliPreference, 
         [.. Esp32s(circuit, catalog).Where(c => c.Firmware is { } s && !Directory.Exists(Folder(s))).Select(c => c.Reference)];
 
     /// <summary>Compila el programa del micro (o lo toma de la caché) y lo deja cargado para el próximo rearmado.</summary>
-    public async Task<FirmwareBuild> BuildAndLoadAsync(ComponentInstance micro, ComponentDefinition board, CancellationToken cancellationToken = default)
+    /// <param name="optimizeForDebug">Con -Og (el «Optimizar para depurar» del Arduino IDE): las variables locales se ven en el depurador.</param>
+    public async Task<FirmwareBuild> BuildAndLoadAsync(ComponentInstance micro, ComponentDefinition board, bool optimizeForDebug = false, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(micro);
         ArgumentNullException.ThrowIfNull(board);
@@ -96,6 +97,7 @@ public sealed class MicroBench(ModuleMcuHost host, Func<string?> cliPreference, 
             return Done(new FirmwareBuild(false, null, $"{micro.Reference} se compila para «{fqbn}» y el micro emulado es un ESP32 clásico: elige su placa en la pestaña Código", "", TimeSpan.Zero, false));
         // Una imagen ya compilada de ese sketch tal como está vale sin arduino-cli.
         var builder = CliTool() ?? new ArduinoCli("", BuildCache);
+        if (optimizeForDebug) builder = builder.ForDebug();
         if (builder.Executable.Length == 0 && Directory.Exists(sketch) && builder.Cached(sketch, fqbn) is null)
             return Done(new FirmwareBuild(false, null, "No encuentro arduino-cli: instala el Arduino IDE 2 (lo trae dentro) o indica dónde está en Preferencias › Micros y física", "", TimeSpan.Zero, false));
         Busy = true;

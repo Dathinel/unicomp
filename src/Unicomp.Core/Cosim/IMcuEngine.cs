@@ -37,6 +37,9 @@ public interface IMcuHost
 /// <summary>Cómo terminó una corrida: instante alcanzado (ns del micro) y si fue por M2W lleno (corte anticipado).</summary>
 public readonly record struct McuRunEnd(ulong ReachedNs, bool CutEarly);
 
+/// <summary>Un micro parado por el depurador: su instante (ns del micro) y el mismo en ns del mundo.</summary>
+public readonly record struct McuHalt(string Reference, ulong MicroNs, ulong WorldNs);
+
 /// <summary>Contadores del micro tras la última corrida (de <c>STATS</c>).</summary>
 public readonly record struct McuCounters(ulong Instructions, ulong Runs, ulong Calls, ulong AdcConversions, ulong IdleVirtualNs, ulong WaitWallNs);
 
@@ -123,6 +126,24 @@ public interface IMcuEngine : IDisposable
     /// antes de usarlo, así que abrir un proceso no congela la interfaz. Un micro en proceso ya está listo.
     /// </summary>
     bool WaitReady() => Fault is null;
+
+    /// <summary>Habla el registro <c>DEBUG</c> y dice cuándo lo para el depurador (layout 1.1, F3).</summary>
+    bool SupportsDebug => false;
+
+    /// <summary>
+    /// Parado por el depurador (<c>state</c> = 3): <see cref="Await"/> devuelve null sin <see cref="Fault"/> y el mundo espera
+    /// congelado hasta que siga (§2.4.6, «Pausa» y «Depurador»).
+    /// </summary>
+    bool Halted => false;
+
+    /// <summary>El instante (ns del micro) en que paró el depurador; vale con <see cref="Halted"/>.</summary>
+    ulong HaltedNs => 0;
+
+    /// <summary>Parar el micro en <paramref name="t"/> (un punto de parada por pin de entrada, en el instante del flanco).</summary>
+    bool PostDebugBreak(ulong t) => false;
+
+    /// <summary>Los puntos de parada por pin desde <paramref name="t"/>: un bit por GPIO para la bajada y otro para la subida.</summary>
+    bool PostPinBreaks(ulong t, ulong fall, ulong rise) => false;
 }
 
 /// <summary>

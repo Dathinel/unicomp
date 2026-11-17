@@ -32,6 +32,9 @@ public sealed record McuOpenOptions(string Flash)
     /// <summary>La clave WPA2 del softAP del firmware (la que pasa a <c>WiFi.softAP</c>): con ella el PC entra en su red y el 3333 responde. Null, solo un AP abierto.</summary>
     public string? SoftApPassword { get; init; }
 
+    /// <summary>Con true, el gdbstub de QEMU escucha en un puerto libre de 127.0.0.1 (<see cref="ModuleMcu.GdbPort"/>) para el depurador (F3).</summary>
+    public bool Debug { get; init; }
+
     public const long FlashBytes = 4 * 1024 * 1024;
 }
 
@@ -81,6 +84,9 @@ public sealed partial class ModuleMcu : IMcuEngine, IMcuProcess
 
     /// <summary>Puerto de 127.0.0.1 por el que se llega al 3333 del micro (null si no se reenvía).</summary>
     public int? ForwardedPort { get; private set; }
+
+    /// <summary>Puerto de 127.0.0.1 del gdbstub del micro (con <see cref="McuOpenOptions.Debug"/>); null si no se depura.</summary>
+    public int? GdbPort { get; private set; }
 
     /// <summary>Lo que devolvió <c>open</c> (versión del módulo, de QEMU y de los parches).</summary>
     public JsonElement? OpenResult { get; private set; }
@@ -134,7 +140,8 @@ public sealed partial class ModuleMcu : IMcuEngine, IMcuProcess
             _worldEvent = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\" + worldName);
             var forwards = options.NetworkMode == "internet" ? [] : options.ForwardGuestPorts.Select(g => (Host: FreePort(), Guest: g)).ToList();
             ForwardedPort = forwards.FirstOrDefault(f => f.Guest == 3333).Host is int p and > 0 ? p : null;
-            var result = await client.InvokeAsync("open", OpenParameters(options, _region, microName, worldName, forwards), cancellationToken: timeout.Token).ConfigureAwait(false);
+            GdbPort = options.Debug ? FreePort() : null;
+            var result = await client.InvokeAsync("open", OpenParameters(options, _region, microName, worldName, forwards, GdbPort), cancellationToken: timeout.Token).ConfigureAwait(false);
             OpenResult = result.Value;
             // El módulo no es de confianza: cada campo se comprueba con su tipo antes de leerlo.
             if (result.Value is not { ValueKind: JsonValueKind.Object } value
@@ -145,6 +152,7 @@ public sealed partial class ModuleMcu : IMcuEngine, IMcuProcess
             _engine = new SharedMemoryMcu(Reference, PointerCosimMemory.Of(_region.GetSpan(0, CosimLayout.RegionBytes)), _microEvent, _worldEvent, this, GranularityNs)
             {
                 TraceM2W = options.TraceM2W,
+                SupportsDebug = m >= CosimLayout.DebugMinor,
             };
         }
         catch (ModuleCallException e)
@@ -160,7 +168,7 @@ public sealed partial class ModuleMcu : IMcuEngine, IMcuProcess
         }
     }
 
-    private static JsonElement OpenParameters(McuOpenOptions o, SharedMemoryRegion region, string microName, string worldName, List<(int Host, int Guest)> forwards)
+    private static JsonElement OpenParameters(McuOpenOptions o, SharedMemoryRegion region, string microName, string worldName, List<(int Host, int Guest)> forwards, int? gdbPort)
     {
         var buffer = new ArrayBufferWriter<byte>();
         using (var w = new Utf8JsonWriter(buffer))
@@ -192,6 +200,12 @@ public sealed partial class ModuleMcu : IMcuEngine, IMcuProcess
             }
             w.WriteEndArray();
             w.WriteEndObject();
+            if (gdbPort is { } port)
+            {
+                w.WriteStartObject("debug");
+                w.WriteNumber("gdbPort", port);
+                w.WriteEndObject();
+            }
             w.WriteEndObject();
         }
         using var doc = JsonDocument.Parse(buffer.WrittenMemory);
@@ -216,6 +230,11 @@ public sealed partial class ModuleMcu : IMcuEngine, IMcuProcess
     public McuCounters Counters => _engine?.Counters ?? default;
     public ulong IdleVirtualNs => _engine?.IdleVirtualNs ?? 0;
     public TimeSpan LastRunWall => _engine?.LastRunWall ?? TimeSpan.Zero;
+    public bool SupportsDebug => _engine?.SupportsDebug ?? false;
+    public bool Halted => _engine?.Halted ?? false;
+    public ulong HaltedNs => _engine?.HaltedNs ?? 0;
+    public bool PostDebugBreak(ulong t) => Engine?.PostDebugBreak(t) ?? false;
+    public bool PostPinBreaks(ulong t, ulong fall, ulong rise) => Engine?.PostPinBreaks(t, fall, rise) ?? false;
 
     /// <summary>El SHA-256 de lo leído de M2W, con <see cref="McuOpenOptions.TraceM2W"/>; null si no.</summary>
     public string? TraceHash => _engine?.TraceHash;

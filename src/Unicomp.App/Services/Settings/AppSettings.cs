@@ -136,6 +136,9 @@ public sealed class AppSettings
     public DateTimeOffset? LastUpdateCheck { get; set; }
     public string? DismissedUpdateVersion { get; set; }
 
+    /// <summary>«No volver a mostrar» del aviso de un firmware que no duerme (§2.4.5): el micro emulado va a ×0,15.</summary>
+    public bool HideSlowFirmwareNotice { get; set; }
+
     // Primer arranque.
     public bool ShowStartPage { get; set; } = true;
     public bool TutorialSeen { get; set; }

@@ -63,16 +63,22 @@ public sealed class ScopeBuffer
     public double[] Snapshot(int channel) => Snapshot([channel])[0];
 
     /// <summary>Varios canales en una sola toma: con el búfer lleno, dos tomas seguidas ya no empiezan en la misma muestra y las columnas saldrían desplazadas.</summary>
-    public double[][] Snapshot(IReadOnlyList<int> channels)
+    public double[][] Snapshot(IReadOnlyList<int> channels) => Snapshot(channels, 0);
+
+    /// <summary>Sin las <paramref name="skipNewest"/> muestras más nuevas: con un micro parado por el depurador, el mundo ya calculó hasta
+    /// una corrida más allá del instante de la parada y el osciloscopio enseña la traza hasta ese instante.</summary>
+    public double[][] Snapshot(IReadOnlyList<int> channels, int skipNewest)
     {
         ArgumentNullException.ThrowIfNull(channels);
+        ArgumentOutOfRangeException.ThrowIfNegative(skipNewest);
         lock (_gate)
         {
+            int count = Math.Max(0, _count - skipNewest);
             var copy = new double[channels.Count][];
             for (int c = 0; c < copy.Length; c++)
             {
-                copy[c] = new double[_count];
-                for (int i = 0; i < _count; i++) copy[c][i] = _data[((_start + i) % Capacity) * Channels + channels[c]];
+                copy[c] = new double[count];
+                for (int i = 0; i < count; i++) copy[c][i] = _data[((_start + i) % Capacity) * Channels + channels[c]];
             }
             return copy;
         }

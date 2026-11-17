@@ -69,7 +69,12 @@ public sealed partial class ArduinoCli
         var (stdout, stderr, exit) = await RunAsync(arguments, cancellationToken).ConfigureAwait(false);
         string log = (stdout + stderr).Trim();
         if (exit is null) return new CliOutcome(false, $"arduino-cli no terminó en {Timeout.TotalMinutes:0} min", log);
-        if (exit == 0) return new CliOutcome(true, done, log);
+        if (exit == 0)
+        {
+            // El daemon cargó plataformas y bibliotecas al iniciar su instancia: tras instalar o quitar, uno nuevo en la próxima compilación.
+            if (OperatingSystem.IsWindows()) ArduinoDaemon.CloseAll();
+            return new CliOutcome(true, done, log);
+        }
         string why = CompileReport.FirstErrorLine(stderr) ?? (stderr.Trim() is { Length: > 0 } e ? e : $"arduino-cli salió con {exit}");
         return new CliOutcome(false, why, log);
     }

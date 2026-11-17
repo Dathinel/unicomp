@@ -106,6 +106,23 @@ public sealed class SharedMemoryMcu : IMcuEngine
 
     public bool PostEnLevel(ulong t, bool level) => Fault is null && _w2m.TryWrite(t, RecordKind.EnLevel, level ? 1u : 0);
 
+    /// <summary>El módulo dijo en <c>open</c> un layout 1.1 o más (registro <c>DEBUG</c> y <c>haltedNs</c>).</summary>
+    public bool SupportsDebug { get; init; }
+
+    public bool Halted { get; private set; }
+
+    public ulong HaltedNs { get; private set; }
+
+    public bool PostDebugBreak(ulong t) => SupportsDebug && Fault is null && _w2m.TryWrite(t, RecordKind.Debug, CosimRecords.DebugBreak);
+
+    public bool PostPinBreaks(ulong t, ulong fall, ulong rise)
+    {
+        if (!SupportsDebug || Fault is not null) return false;
+        Span<byte> masks = stackalloc byte[16];
+        CosimRecords.WritePinMasks(masks, fall, rise);
+        return _w2m.TryWrite(t, RecordKind.Debug, CosimRecords.DebugPinMasks, masks);
+    }
+
     public bool PostUartRx(ulong t, int uart, ReadOnlySpan<byte> bytes)
     {
         if (bytes.Length is 0 or > CosimRecords.MaxUartRx) throw new ArgumentOutOfRangeException(nameof(bytes), bytes.Length, "De 1 a 4080 bytes.");
@@ -166,6 +183,18 @@ public sealed class SharedMemoryMcu : IMcuEngine
             ulong done = _m.ReadU64(CosimLayout.Micro.DoneSeq);
             if (done == _runSeq) break;
             if (done != DoneRuns) return Invalid($"doneSeq {done} con la corrida {_runSeq} suelta (la anterior, {DoneRuns})");
+            if (SupportsDebug && _m.ReadU32(CosimLayout.Micro.State) == (uint)CosimLayout.MicroState.Debugger)
+            {
+                // Parado por el depurador: el mundo no avanza; la próxima llamada sigue esperando esta misma corrida.
+                HaltedNs = _m.ReadU64(CosimLayout.Micro.HaltedNs);
+                Halted = true;
+                Volatile.Write(ref _beatAt, 0);
+                WaitHandle.WaitAny(_waits, 10);
+                if (!Watch(ref beat, ref beatAt)) return null;
+                LastRunWall = TimeSpan.Zero;
+                return null;
+            }
+            Halted = false;
             if (busy || spins++ < SpinLimit)
             {
                 Thread.SpinWait(1);

@@ -112,6 +112,7 @@ public sealed class FakeMicro : IMcuProcess, IDisposable
         _thread?.Join(2000);
         _heartbeat?.Dispose();
         _exited.Dispose();
+        _resume.Dispose();
     }
 
     // ---------------------------------------------------------------- API del firmware
@@ -130,8 +131,11 @@ public sealed class FakeMicro : IMcuProcess, IDisposable
     public void SetPin(PinState state)
     {
         if (_pins[state.Gpio] == state) return;
+        var before = _pins[state.Gpio];
         _pins[state.Gpio] = state;
         Emit(Now, RecordKind.PinState, state.Raw);
+        static bool Drives(PinState s) => s.Mode is PinMode.GpioOutput or PinMode.PeripheralOutput;
+        if (Drives(before) && Drives(state) && before.Level != state.Level) PinBreak(state.Gpio, state.Level);
     }
 
     public PinState Pin(int gpio) => _pins[gpio];
@@ -305,6 +309,11 @@ public sealed class FakeMicro : IMcuProcess, IDisposable
                         if (r.A > 1) throw new CosimProtocolException("EN_LEVEL fuera de rango");
                         _inputQueue.Add((r.T, r.Kind, r.A, null));
                         break;
+                    case RecordKind.Debug:
+                        if (r.A is not (CosimRecords.DebugBreak or CosimRecords.DebugPinMasks) || (r.A == CosimRecords.DebugPinMasks && payload.Length < 16))
+                            throw new CosimProtocolException("DEBUG incoherente");
+                        _inputQueue.Add((r.T, r.Kind, r.A, r.A == CosimRecords.DebugPinMasks ? payload[..16].ToArray() : null));
+                        break;
                     default:
                         _unknown++;
                         break;
@@ -400,7 +409,12 @@ public sealed class FakeMicro : IMcuProcess, IDisposable
                 var (gpio, level) = CosimRecords.PinLevel(input.A);
                 if (_inputs[gpio] == level && input.T != 0) return;
                 _inputs[gpio] = level;
+                if (input.T != 0) PinBreak(gpio, level);
                 if (input.T != 0) _firmware.OnPinLevel(this, gpio, level);
+                break;
+            case RecordKind.Debug:
+                if (input.A == CosimRecords.DebugBreak) Halt();
+                else (_breakFall, _breakRise) = (System.Buffers.Binary.BinaryPrimitives.ReadUInt64LittleEndian(input.Payload!), System.Buffers.Binary.BinaryPrimitives.ReadUInt64LittleEndian(input.Payload!.AsSpan(8)));
                 break;
             case RecordKind.UartRx:
                 var (uart, _) = CosimRecords.Uart(input.A);
@@ -420,6 +434,30 @@ public sealed class FakeMicro : IMcuProcess, IDisposable
     }
 
     private int _en = -1;
+    private ulong _breakFall, _breakRise;
+    private readonly ManualResetEventSlim _resume = new(true);
+
+    /// <summary>Parado por un punto de parada (como el módulo con gdb: <c>state</c> = 3 y <c>haltedNs</c>) hasta <see cref="Resume"/>.</summary>
+    public bool Halted => !_resume.IsSet;
+
+    /// <summary>Sigue tras un punto de parada.</summary>
+    public void Resume() => _resume.Set();
+
+    private void PinBreak(int gpio, bool level)
+    {
+        if ((((level ? _breakRise : _breakFall) >> gpio) & 1) != 0) Halt();
+    }
+
+    /// <summary>Para aquí mismo (en el instante <see cref="Now"/>), como gdb con la VM, y espera a <see cref="Resume"/>.</summary>
+    private void Halt()
+    {
+        _resume.Reset();
+        _m.WriteU64(CosimLayout.Micro.HaltedNs, Now);
+        _m.ExchangeU32(CosimLayout.Micro.State, (uint)CosimLayout.MicroState.Debugger);
+        if (_m.ReadU32(CosimLayout.World.WorldSleeping) != 0) _worldEvent.Set();
+        while (!_resume.Wait(50) && !_killed && !_close) { }
+        _m.ExchangeU32(CosimLayout.Micro.State, (uint)CosimLayout.MicroState.Running);
+    }
 
     private void Restart()
     {
@@ -491,7 +529,7 @@ public sealed class FakeMicroEngine : IMcuEngine
         CosimLayout.WriteHeader(Memory.Bytes);
         Micro = new FakeMicro(Memory, _microEvent, _worldEvent, firmware);
         Micro.Start();
-        _engine = new SharedMemoryMcu(reference, Memory, _microEvent, _worldEvent, Micro, Micro.GranularityNs, hungTimeout);
+        _engine = new SharedMemoryMcu(reference, Memory, _microEvent, _worldEvent, Micro, Micro.GranularityNs, hungTimeout) { SupportsDebug = true };
     }
 
     public ArrayCosimMemory Memory { get; }
@@ -506,6 +544,11 @@ public sealed class FakeMicroEngine : IMcuEngine
     public McuCounters Counters => _engine.Counters;
     public ulong IdleVirtualNs => _engine.IdleVirtualNs;
     public TimeSpan LastRunWall => _engine.LastRunWall;
+    public bool SupportsDebug => _engine.SupportsDebug;
+    public bool Halted => _engine.Halted;
+    public ulong HaltedNs => _engine.HaltedNs;
+    public bool PostDebugBreak(ulong t) => _engine.PostDebugBreak(t);
+    public bool PostPinBreaks(ulong t, ulong fall, ulong rise) => _engine.PostPinBreaks(t, fall, rise);
 
     public bool HasRoom(int records) => _engine.HasRoom(records);
     public bool PostPinLevel(ulong t, int gpio, bool level) => _engine.PostPinLevel(t, gpio, level);

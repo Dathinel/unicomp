@@ -283,6 +283,7 @@ int main(int argc, char **argv) {
     int64_t q = 1000000, q_win = 0;
     int spin = 0, want_sha = 0;
     unsigned long long semilla = 1234;
+    int gdb_port = 0;   /* F3: el gdbstub de QEMU en 127.0.0.1:gdb_port; el mundo espera parado mientras gdb tiene el micro parado */
     for (int i = 1; i < argc; i++) {
         const char *a = argv[i], *v = i + 1 < argc ? argv[i + 1] : "";
         if (!strcmp(a, "--vectores")) return vectores();
@@ -304,6 +305,7 @@ int main(int argc, char **argv) {
         else if (!strcmp(a, "--tcp")) { tcp_ns = _atoi64(v) * 1000000; i++; }
         else if (!strcmp(a, "--uart")) { uart_path = v; i++; }
         else if (!strcmp(a, "--semilla")) { semilla = strtoull(v, NULL, 10); i++; }
+        else if (!strcmp(a, "--gdb")) { gdb_port = atoi(v); i++; }
         else if (!strcmp(a, "--tumbar")) { kill_ns = _atoi64(v) * 1000000; i++; }
         else if (!strcmp(a, "--reiniciar")) { en_ns = _atoi64(v) * 1000000; i++; }
         else { fprintf(stderr, "opción desconocida: %s\n", a); return 2; }
@@ -371,12 +373,14 @@ int main(int argc, char **argv) {
     for (const char *p = flash_copy; *p; p++) { if (*p == '\\' || *p == '"') fl[k++] = '\\'; fl[k++] = *p; }
     fl[k] = 0;
     if (fw_host) snprintf(fw, sizeof fw, "{\"host\":%d,\"guest\":%d}", fw_host, fw_guest);
+    char gdb_opt[64] = "";
+    if (gdb_port) snprintf(gdb_opt, sizeof gdb_opt, ",\"debug\":{\"gdbPort\":%d}", gdb_port);
     snprintf(open, sizeof open,
              "{\"type\":\"invoke\",\"id\":1,\"function\":\"open\",\"parameters\":{\"layoutMajor\":1,\"layoutMinor\":0,"
              "\"region\":\"%s\",\"regionBytes\":%u,\"eventMicro\":\"%s\",\"eventWorld\":\"%s\",\"flash\":\"%s\","
              "\"icountShift\":2,\"seed\":\"0x%016llx\",\"mac\":\"24:0A:C4:00:00:01\",\"adcVrefMv\":1100,\"adcNoiseCounts\":0.0,"
-             "\"traceAdc\":false,\"network\":{\"mode\":\"%s\",\"forwards\":[%s]}}}",
-             region, UC_REGION_BYTES, evm, evw, fl, semilla, fw_host ? "forward" : "isolated", fw);
+             "\"traceAdc\":false,\"network\":{\"mode\":\"%s\",\"forwards\":[%s]}%s}}",
+             region, UC_REGION_BYTES, evm, evw, fl, semilla, fw_host ? "forward" : "isolated", fw, gdb_opt);
     send_msg(open);
     double t_open = now_s();
     if (!(m = expect("result", 60000))) { FAIL("open no respondió"); DWORD c; GetExitCodeProcess(proc, &c); fprintf(stderr, "código %lu\n", c); return 1; }

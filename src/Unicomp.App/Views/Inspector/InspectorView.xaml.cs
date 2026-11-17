@@ -255,6 +255,8 @@ internal sealed partial class InspectorView : UserControl, IEditorView
         Show(FineRotateButton, false);
         var card = single ? pieces[0].Definition.Electrical.Mcu : null;
         Show(CardSection, card is not null);
+        Show(McuSection, card is not null);
+        if (card is not null) RefreshMcu(_references[0]);
         if (card is not null)
         {
             CardText.Text = Logic.BoardCardText.Describe(card);
@@ -283,6 +285,23 @@ internal sealed partial class InspectorView : UserControl, IEditorView
         RefreshLive();
     }
 
+    /// <summary>«Cerrarlo» del micro emulado: la ventana mata su proceso (true si lo había).</summary>
+    public Func<string, bool>? KillMicro { get; set; }
+
+    private void OnMcuKillClick(object sender, RoutedEventArgs e)
+    {
+        if (_references.Count == 1 && KillMicro?.Invoke(_references[0]) == true) McuText.Text = $"{_references[0]}: cerrado; el circuito sigue con sus pines al aire.";
+    }
+
+    /// <summary>La tarjeta del micro emulado (§2.4.5): en marcha, parado por el depurador, caído o sin emular (en gris).</summary>
+    private void RefreshMcu(string reference)
+    {
+        var status = Session.Live.McuStatus.FirstOrDefault(s => s.Reference == reference);
+        McuText.Text = Logic.McuCardText.Describe(reference, status, Session.Live.Halt);
+        McuText.Foreground = ThemeResources.Brush(status is { Live: true } ? "TextBrush" : "TextMutedBrush");
+        McuKillButton.Visibility = status is { Live: true } ? Visibility.Visible : Visibility.Collapsed;
+    }
+
     /// <summary>Lectura en vivo de la pieza seleccionada: V por pin, I, P y el LED, con la barra frente a <c>ElectricalSpec.MaxCurrent</c>; la ventana la llama en cada cuadro simulado.</summary>
     public void RefreshLive()
     {
@@ -297,6 +316,8 @@ internal sealed partial class InspectorView : UserControl, IEditorView
         {
             return;
         }
+
+        if (McuSection.Visibility == Visibility.Visible) RefreshMcu(reference);
 
         var def = Views.Catalog.Get(Views.Circuit.Component(reference).DefinitionId);
         var volts = def.Pins.Select(p => (p.Name, Volts: snapshot.Voltage(new PinRef(reference, p.Name)))).ToList();

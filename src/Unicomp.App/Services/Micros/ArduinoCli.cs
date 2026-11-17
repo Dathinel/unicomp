@@ -124,14 +124,40 @@ public sealed partial class ArduinoCli(string executable, string cacheFolder)
 #pragma warning restore CA5351
     }
 
+    /// <summary>El ELF con símbolos que va con una imagen de la caché (el depurador lo lee); puede no existir.</summary>
+    public static string Elf(string image) => Path.ChangeExtension(image, ".elf");
+
+    private static string ElfSourceFile(string image) => Elf(image) + ".carpeta";
+
+    /// <summary>
+    /// La carpeta del sketch con la que se compiló el ELF: sus rutas de depuración (las `#line`) son las de entonces. La caché va por
+    /// contenido, así que la misma imagen sirve a una copia del sketch en otra carpeta; el depurador le dice a gdb dónde están ahora.
+    /// </summary>
+    public static string? ElfSource(string image) => File.Exists(ElfSourceFile(image)) ? File.ReadAllText(ElfSourceFile(image)).Trim() : null;
+
     /// <summary>La imagen ya compilada de ese sketch tal como está ahora, o null.</summary>
     public string? Cached(string sketch, string fqbn)
     {
         string image = ImagePath(SketchFolder(sketch), fqbn);
-        return File.Exists(image) && new FileInfo(image).Length == McuOpenOptions.FlashBytes ? image : null;
+        // Sin su ELF y la carpeta de la que salió (cachés de antes de F3) se vuelve a compilar una vez: el depurador los necesita.
+        return File.Exists(image) && new FileInfo(image).Length == McuOpenOptions.FlashBytes && File.Exists(Elf(image)) && File.Exists(ElfSourceFile(image)) ? image : null;
     }
 
-    private string ImagePath(string folder, string fqbn) => Path.Combine(cacheFolder, $"{Path.GetFileName(folder)}-{Fingerprint(folder, fqbn)}.bin");
+    private string ImagePath(string folder, string fqbn) => Path.Combine(cacheFolder, $"{Path.GetFileName(folder)}-{Fingerprint(folder, fqbn)}{(OptimizeForDebug ? DebugSuffix : "")}.bin");
+
+    private const string DebugSuffix = "-og";
+
+    /// <summary>Con -Og (<c>--optimize-for-debug</c>, el «Optimizar para depurar» del Arduino IDE): otra imagen en la caché y otra carpeta de compilación, así cambiar de una a otra no recompila el núcleo.</summary>
+    public bool OptimizeForDebug { get; init; }
+
+    /// <summary>El mismo arduino-cli compilando con -Og.</summary>
+    public ArduinoCli ForDebug() => new(Executable, cacheFolder) { ConfigFile = ConfigFile, Warnings = Warnings, OptimizeForDebug = true, UseDaemon = UseDaemon };
+
+    /// <summary>
+    /// Compilar por <c>arduino-cli daemon</c> vivo (<see cref="ArduinoDaemon"/>): sin arrancar arduino-cli ni recargar sus índices en
+    /// cada compilación. Si el daemon no arranca o falla la llamada, la línea de órdenes de siempre.
+    /// </summary>
+    public bool UseDaemon { get; init; }
 
     /// <summary>Compila (o toma de la caché) y devuelve la imagen unida; en el log va la salida del compilador tal cual.</summary>
     public async Task<FirmwareBuild> BuildAsync(string sketch, string fqbn, CancellationToken cancellationToken = default)
@@ -143,7 +169,7 @@ public sealed partial class ArduinoCli(string executable, string cacheFolder)
             return new FirmwareBuild(false, null, $"No está «{name}.ino» en «{folder}»", "", clock.Elapsed, false);
         if (Cached(folder, fqbn) is { } done)
             return new FirmwareBuild(true, done, $"«{name}» sin cambios: se usa la imagen ya compilada", "", clock.Elapsed, true);
-        if (IdeBuild(folder, fqbn) is { } ide)
+        if (!OptimizeForDebug && IdeBuild(folder, fqbn) is { } ide)
             return new FirmwareBuild(true, Keep(ide, folder, fqbn), $"«{name}» ya compilado en el Arduino IDE: se usa esa imagen", "", clock.Elapsed, true);
 
         var (report, log) = await CompileAsync(folder, fqbn, cancellationToken).ConfigureAwait(false);
@@ -180,7 +206,21 @@ public sealed partial class ArduinoCli(string executable, string cacheFolder)
     /// <summary>Con <paramref name="dumpProfile"/>, el informe trae el perfil de <c>sketch.yaml</c> de lo usado (F2.5).</summary>
     public async Task<(CompileReport Report, string Log)> CompileAsync(string folder, string fqbn, bool dumpProfile, CancellationToken cancellationToken = default)
     {
-        string[] args = ["compile", "--fqbn", fqbn, "--format", "json", "--warnings", Warnings, .. dumpProfile ? new[] { "--dump-profile" } : [], folder];
+        string? debugBuild = OptimizeForDebug ? Path.Combine(cacheFolder, "build-og", Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(folder)))[..32]) : null;
+        if (UseDaemon && !dumpProfile && OperatingSystem.IsWindows() && await ArduinoDaemon.GetAsync(Executable, ConfigFile, cancellationToken).ConfigureAwait(false) is { } daemon)
+        {
+            try
+            {
+                var viaDaemon = await daemon.CompileAsync(folder, fqbn, Warnings, OptimizeForDebug, debugBuild, cancellationToken).ConfigureAwait(false);
+                return (viaDaemon, (viaDaemon.CompilerOut + viaDaemon.CompilerErr).Trim());
+            }
+            catch (Exception e) when (e is HttpRequestException or IOException or FormatException or ObjectDisposedException || (e is OperationCanceledException && !cancellationToken.IsCancellationRequested))
+            {
+                Trace.WriteLine($"Unicomp: arduino-cli daemon falló ({e.Message}); se compila por la línea de órdenes.");
+            }
+        }
+        string[] debug = debugBuild is not null ? ["--optimize-for-debug", "--build-path", debugBuild] : [];
+        string[] args = ["compile", "--fqbn", fqbn, "--format", "json", "--warnings", Warnings, .. debug, .. dumpProfile ? new[] { "--dump-profile" } : [], folder];
         var (json, errors, exit) = await RunAsync(args, cancellationToken).ConfigureAwait(false);
         if (exit is null) return (new CompileReport(false, null, [], null, "", "", $"arduino-cli no terminó en {Timeout.TotalMinutes:0} min"), "");
         var report = CompileReport.Parse(json);
@@ -258,8 +298,15 @@ public sealed partial class ArduinoCli(string executable, string cacheFolder)
         string image = ImagePath(folder, fqbn);
         File.Copy(merged, image + ".tmp", overwrite: true);
         File.Move(image + ".tmp", image, overwrite: true);
-        foreach (string old in Directory.EnumerateFiles(cacheFolder, Path.GetFileName(folder) + "-*.bin").Where(f => !string.Equals(f, image, StringComparison.OrdinalIgnoreCase)))
-            try { File.Delete(old); } catch (IOException) { }
+        // El ELF de la misma compilación, con sus símbolos: lo que lee el depurador (F3).
+        string elf = Path.Combine(Path.GetDirectoryName(merged)!, Path.GetFileName(folder) + ".ino.elf");
+        if (File.Exists(elf)) File.Copy(elf, Elf(image), overwrite: true);
+        else File.Delete(Elf(image));
+        File.WriteAllText(ElfSourceFile(image), Path.GetFullPath(folder));
+        // Las viejas de la misma variante (con -Og o sin él): la otra se queda para no recompilar al cambiar.
+        foreach (string old in Directory.EnumerateFiles(cacheFolder, Path.GetFileName(folder) + "-*.bin").Where(f => !string.Equals(f, image, StringComparison.OrdinalIgnoreCase)
+                     && Path.GetFileNameWithoutExtension(f).EndsWith(DebugSuffix, StringComparison.Ordinal) == OptimizeForDebug))
+            try { File.Delete(old); File.Delete(Elf(old)); File.Delete(ElfSourceFile(old)); } catch (IOException) { }
         return image;
     }
     /// <summary>

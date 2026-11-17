@@ -398,6 +398,7 @@ internal sealed partial class MainWindow : Window, IShellHost, IDisposable
                 : $"● Simulando {snapshot?.Time ?? 0:0.00} s {(measured ? cosim!.Text : SpeedText(session.Live.Speed))}{(session.Live.Slow && !measured ? " (lento)" : "")}";
             SimulationText.Foreground = ThemeResources.Brush(snapshot is { Converged: false } || (measured ? cosim!.Attention : session.Live.Slow) ? "WarningBrush" : "AccentBrush");
             ToolTipService.SetToolTip(SimulationText, measured ? cosim!.Advice : null);
+            if (measured && cosim!.SleeplessMicro is { } slow) NotifySlowFirmware(slow, cosim.Text);
         }
         else
         {

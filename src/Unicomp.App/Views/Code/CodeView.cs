@@ -118,10 +118,10 @@ internal sealed partial class CodeView : UserControl, IEditorView
     {
         // Como el Arduino IDE: primero Verificar y Compilar y cargar, después qué micro y qué placa; el resto en Proyecto.
         var toolbar = new Grid { Padding = new Thickness(8, 6, 8, 6), ColumnSpacing = 8 };
-        UIElement[] items = [_verifyButton, _uploadButton, _progress, _microBox, _boardBox, _projectButton];
+        UIElement[] items = [_verifyButton, _uploadButton, _debugButton, _progress, _microBox, _boardBox, _projectButton];
         for (int i = 0; i < items.Length; i++)
         {
-            toolbar.ColumnDefinitions.Add(new ColumnDefinition { Width = i == 4 ? new GridLength(1, GridUnitType.Star) : GridLength.Auto });
+            toolbar.ColumnDefinitions.Add(new ColumnDefinition { Width = i == 5 ? new GridLength(1, GridUnitType.Star) : GridLength.Auto });
             Grid.SetColumn((FrameworkElement)items[i], i);
             toolbar.Children.Add(items[i]);
         }
@@ -183,6 +183,8 @@ internal sealed partial class CodeView : UserControl, IEditorView
         bottom.Children.Add(_problems);
         bottom.Children.Add(_output);
         BuildSerial(bottomTabs, bottom);
+        var debugHost = new Grid();
+        BuildDebug(debugHost, bottomTabs, bottom);
 
         var status = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Padding = new Thickness(8, 3, 8, 3), Background = ThemeResources.Brush("BarBrush") };
         status.Children.Add(_statusText);
@@ -196,18 +198,20 @@ internal sealed partial class CodeView : UserControl, IEditorView
         AutomationName(_dataBar, "Memoria de las variables globales usada");
 
         var root = new Grid { Background = ThemeResources.Brush("PanelBrush") };
-        foreach (var h in new[] { GridLength.Auto, GridLength.Auto, new GridLength(1, GridUnitType.Star), GridLength.Auto, GridLength.Auto, GridLength.Auto })
+        foreach (var h in new[] { GridLength.Auto, GridLength.Auto, GridLength.Auto, new GridLength(1, GridUnitType.Star), GridLength.Auto, GridLength.Auto, GridLength.Auto })
             root.RowDefinitions.Add(new RowDefinition { Height = h });
         root.Children.Add(toolbar);
-        Grid.SetRow(tabsRow, 1);
+        Grid.SetRow(debugHost, 1);
+        root.Children.Add(debugHost);
+        Grid.SetRow(tabsRow, 2);
         root.Children.Add(tabsRow);
-        Grid.SetRow(_editorHost, 2);
+        Grid.SetRow(_editorHost, 3);
         root.Children.Add(_editorHost);
-        Grid.SetRow(_findBar, 3);
+        Grid.SetRow(_findBar, 4);
         root.Children.Add(_findBar);
-        Grid.SetRow(bottom, 4);
+        Grid.SetRow(bottom, 5);
         root.Children.Add(bottom);
-        Grid.SetRow(status, 5);
+        Grid.SetRow(status, 6);
         root.Children.Add(status);
         Content = root;
 

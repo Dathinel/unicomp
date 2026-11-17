@@ -1,8 +1,8 @@
 #!/bin/bash
 # Parte MSYS2 (UCRT64) de compilar-qemu-esp32.ps1:
-#   compilar-qemu-esp32.sh <rel|dbg> <commit> <tools/qemu-anfitrion> <native/qemu-esp32/parches> <native/unicomp-mcu-esp32>
+#   compilar-qemu-esp32.sh <rel|dbg> <commit> <tools/qemu-anfitrion> <native/qemu-esp32/parches> <native/unicomp-mcu-esp32> [carpeta del módulo]
 set -e
-variante=$1 commit=$2 herr=$3 parches=$4 modsrc=$5
+variante=$1 commit=$2 herr=$3 parches=$4 modsrc=$5 modname=${6:-modulo}
 anf=$herr/anfitrion.c
 src=/q/fuentes/qemu-lcgamboa
 out=/q/qemu-esp32/bin-$variante
@@ -58,13 +58,15 @@ gcc -O2 -Wall -Wextra -Werror -o $out/anfitrion.exe "$anf"
 
 # El módulo y su mundo de prueba; la huella de los parches (16 hex del SHA-256 de todos seguidos) va en el «open».
 huella=$(cat "$parches"/*.patch | sha256sum | cut -c1-16)
-mod=/q/qemu-esp32/modulo
+mod=/q/qemu-esp32/$modname
 rm -rf $mod && mkdir -p $mod
 ( cd "$parches" && sha256sum *.patch ) > $mod/parches.txt
 gcc -O2 -Wall -Wextra -Werror -DUNICOMP_PARCHES="\"$huella\"" -o $mod/unicomp-mcu-esp32.exe "$modsrc"/modulo.c "$modsrc"/json.c -lm
 gcc -O2 -Wall -Wextra -Werror -I"$modsrc" -o $out/mundo-prueba.exe "$herr"/mundo-prueba.c -lbcrypt -lws2_32
 cp $out/libqemu-xtensa.dll $mod/ && strip $mod/libqemu-xtensa.dll
 cp ../pc-bios/esp32-v3-rom.bin ../pc-bios/esp32-v3-rom-app.bin $mod/
+# La tabla del ADC medida con barrido_adc (build\medir-tabla-adc.ps1); sin ella el módulo usa el ajuste lineal del IDF.
+if [ -f "$modsrc/adc-esp32-vref1100.csv" ]; then cp "$modsrc/adc-esp32-vref1100.csv" $mod/; fi
 ntldd -R $mod/libqemu-xtensa.dll $mod/unicomp-mcu-esp32.exe | grep -i ucrt64 | sed 's/.*=> //; s/ (0x.*//' | sort -u |
   while IFS= read -r f; do cp "$(cygpath -u "$f")" $mod/; done
 cp ../COPYING $mod/COPYING-QEMU.txt
