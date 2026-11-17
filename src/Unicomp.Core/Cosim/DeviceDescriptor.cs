@@ -18,7 +18,11 @@ public sealed record DeviceCatalogBinding(string Id, string Vdd, string Gnd, str
 public sealed record DeviceSupply(double Min, double Max);
 
 /// <summary>Una magnitud física que el dispositivo mide (la temperatura, la presión), con su rango y su valor de fábrica.</summary>
-public sealed record DeviceQuantity(string Name, string Label, string Unit, double Min, double Max, double Default);
+public sealed record DeviceQuantity(string Name, string Label, string Unit, double Min, double Max, double Default)
+{
+    /// <summary>La magnitud de la física que la fija cuando la pieza va acoplada (<c>acceleration.x</c>, en el SI); null si solo se fija a mano.</summary>
+    public string? Physics { get; init; }
+}
 
 /// <summary>
 /// Una cuenta cruda que se despeja de la ley que usa el firmware: el entero de [Min, Max] cuya <c>law</c> queda más cerca de
@@ -312,6 +316,14 @@ public sealed class DescriptorDevice : IDeviceModel
         Component = host.Component;
         _quantities = host.Quantities;
         foreach (var q in _d.Quantities) _quantities.TryAdd(q.Name, q.Default);
+    }
+
+    /// <summary>Con la pieza acoplada a la física, cada magnitud con <see cref="DeviceQuantity.Physics"/> sale de ella (la aceleración del MPU6050).</summary>
+    public void Physics(IPhysicsContext ctx, double dt)
+    {
+        ArgumentNullException.ThrowIfNull(ctx);
+        foreach (var q in _d.Quantities)
+            if (q.Physics is { } name && ctx.TryRead(name, out double si)) _quantities[q.Name] = PhysicsUnits.To(q.Unit, si);
     }
 
     public void OnPin(PinEvent e)

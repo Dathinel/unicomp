@@ -11,12 +11,30 @@ namespace Unicomp.Core.Physics;
 /// Un actuador o sensor entre la física y la electrónica (diseno-micros-fisica.md §5.3, ronda F5). La escena lo llama siempre en el
 /// mismo orden (el de <see cref="PhysicsScene.Devices"/>) y desde el hilo del mundo: <see cref="Before"/> pone fuerzas y motores con lo
 /// que salió del circuito en el milisegundo anterior, <see cref="After"/> lee el mundo y fecha dentro del paso lo que cambió, y
-/// <see cref="BeforeCircuitStep"/> lo entrega al MNA en el paso de 100 µs que le toca. Cuando llegue el <c>IDeviceModel</c> de F4, su
-/// cara física (§4.2) llamará a estos mismos objetos.
+/// <see cref="BeforeCircuitStep"/> lo entrega al MNA en el paso de 100 µs que le toca. Con <see cref="Component"/>, el dispositivo es la
+/// cara física (§4.2) de los <c>IDeviceModel</c> de esa pieza del circuito: tras cada paso la escena les pasa lo que mide
+/// (<see cref="TryRead"/>, <see cref="Edges"/>) y les deja pedir lo que mueve (<see cref="Apply"/>). Un solo modelo del servo o del paso
+/// a paso: el de F4 entiende el pulso y este hace el par contra el eje.
 /// </summary>
 public interface IPhysicsDevice
 {
     string Name { get; }
+
+    /// <summary>La pieza del circuito cuyos modelos de dispositivo usan este como cara física; null si no hay modelo.</summary>
+    string? Component => null;
+
+    /// <summary>Lo que mide ahora, en el SI (<c>angle</c> en rad, <c>distance</c> en m, <c>acceleration.x</c> en m/s²).</summary>
+    bool TryRead(string quantity, out double value)
+    {
+        value = 0;
+        return false;
+    }
+
+    /// <summary>Lo que pide el modelo para el próximo paso (<c>target</c>: el ángulo objetivo en rad; NaN lo suelta).</summary>
+    void Apply(string output, double value) { }
+
+    /// <summary>Los cambios de la señal dentro del último paso, con el instante de la física.</summary>
+    IReadOnlyList<SensorEdge> Edges(string signal) => [];
 
     /// <summary>Se ata a la escena recién armada (o rearmada): busca sus cuerpos y uniones y crea los suyos.</summary>
     void Attach(PhysicsScene scene);

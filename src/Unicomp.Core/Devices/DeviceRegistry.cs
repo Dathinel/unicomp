@@ -99,6 +99,10 @@ public static class BuiltInDevices
         new("ssd1306", DeviceLevel.CSharp, "OLED_0.96_SSD1306", _ => new BuiltIn.Ssd1306()),
         new("ds18b20", DeviceLevel.CSharp, "DS18B20", _ => new BuiltIn.Ds18b20()),
         new("hc-sr04", DeviceLevel.CSharp, "HC-SR04", _ => new BuiltIn.HcSr04()),
+        new("vl53l0x", DeviceLevel.CSharp, "VL53L0X_GY-VL53L0XV2", _ => new BuiltIn.Vl53l0x()),
+        new("fc-51", DeviceLevel.CSharp, "FC-51", _ => new BuiltIn.Fc51()),
+        new("tcrt5000", DeviceLevel.CSharp, "TCRT5000_modulo", _ => new BuiltIn.Tcrt5000()),
+        new("h206", DeviceLevel.CSharp, "H206_encoder", _ => new BuiltIn.H206()),
         new("zumbador-activo", DeviceLevel.CSharp, "Buzzer_12mm", _ => new BuiltIn.Buzzer(true)),
         new("zumbador-pasivo", DeviceLevel.CSharp, "Buzzer_pasivo_9mm", _ => new BuiltIn.Buzzer(false)),
     ];

@@ -3,28 +3,46 @@ using Unicomp.Core.Cosim;
 
 namespace Unicomp.Core.Devices.BuiltIn;
 
-/// <summary>Lo que distingue un servo de otro: recorrido de pulsos, velocidad sin carga y banda muerta (hoja del fabricante).</summary>
-public sealed record ServoSpec(string Id, string Name, double MinPulseUs, double MaxPulseUs, double Range, double SecondsPer60, double DeadbandUs, string Source);
+/// <summary>
+/// Lo que distingue un servo de otro (hoja del fabricante): recorrido de pulsos, velocidad sin carga y banda muerta, y para la física
+/// (§5.3) el par de bloqueo (N·m) a la tensión nominal (los dos escalan con V/Vnom) y la corriente en reposo y bloqueado.
+/// </summary>
+public sealed record ServoSpec(string Id, string Name, double MinPulseUs, double MaxPulseUs, double Range, double SecondsPer60, double DeadbandUs, string Source)
+{
+    public double StallTorque { get; init; }
+    public double NominalVolts { get; init; } = 4.8;
+    public double IdleAmps { get; init; } = 0.01;
+    public double StallAmps { get; init; }
+
+    /// <summary>Velocidad sin carga a la tensión nominal (rad/s).</summary>
+    public double NoLoadSpeed => Math.PI / 3 / SecondsPer60;
+
+    /// <summary>La banda muerta pasada a ángulo (rad).</summary>
+    public double DeadbandAngle => DeadbandUs / (MaxPulseUs - MinPulseUs) * Range * Math.PI / 180;
+}
 
 /// <summary>
 /// Servo de modelismo (SG90, MG996R): el ancho del pulso de control (PWM del micro, del PCA9685 o flancos sueltos) fija el
 /// ángulo objetivo y el brazo va hacia él a la velocidad sin carga de la hoja; sin pulsos se queda donde está. El ángulo sale en
-/// <see cref="Visual"/> (<c>angle</c>, 0..180°) para el cuerno del GLB. Sin física aún (F5): no hay par ni carga.
+/// <see cref="Visual"/> (<c>angle</c>, 0..180°) para el cuerno del GLB. Con la pieza acoplada a la física (F5), su cara física pide ese
+/// ángulo al eje (<c>target</c>) y el brazo está donde lo deja la física, con su par y su carga (<c>Physics.ServoDrive</c>).
 /// </summary>
 public sealed class Servo : IDeviceModel
 {
     public static readonly ServoSpec Sg90 = new("servo-sg90", "Servo SG90", 500, 2400, 180, 0.1, 10,
-        "TowerPro SG90: 0,1 s/60° a 4,8 V, banda muerta 10 µs; recorrido de 500 a 2400 µs para 180° (el de las bibliotecas Servo y ESP32Servo)");
+        "TowerPro SG90: 0,1 s/60° a 4,8 V, banda muerta 10 µs; recorrido de 500 a 2400 µs para 180° (el de las bibliotecas Servo y ESP32Servo); 1,8 kgf·cm, bloqueo 650 mA (verificar con la hoja)")
+    { StallTorque = 1.8 * 9.80665e-2, StallAmps = 0.65 };
 
     public static readonly ServoSpec Mg996r = new("servo-mg996r", "Servo MG996R", 500, 2500, 180, 0.17, 5,
-        "TowerPro MG996R: 0,17 s/60° a 4,8 V, banda muerta 5 µs; recorrido de 500 a 2500 µs para 180°");
+        "TowerPro MG996R: 0,17 s/60° a 4,8 V, banda muerta 5 µs; recorrido de 500 a 2500 µs para 180°; 9,4 kgf·cm, bloqueo 2,5 A (verificar con la hoja)")
+    { StallTorque = 9.4 * 9.80665e-2, StallAmps = 2.5 };
 
     private const double TickSeconds = 0.005;
     private static readonly string[] SignalPins = ["S", "SIG", "SENAL"];
     private readonly ServoSpec _spec;
     private IDeviceHost? _host;
     private double _angle, _target, _from, _fromTime, _rise = double.NaN, _pulseUs;
-    private bool _moving;
+    private bool _moving, _physical;
 
     public Servo(ServoSpec spec, ComponentDefinition definition)
     {
@@ -41,6 +59,8 @@ public sealed class Servo : IDeviceModel
     }
 
     public DeviceInfo Info { get; }
+
+    public ServoSpec Spec => _spec;
 
     /// <summary>El ángulo del brazo ahora (grados).</summary>
     public double Angle => _angle;
@@ -77,7 +97,7 @@ public sealed class Servo : IDeviceModel
         Settle(t);
         _target = Math.Clamp((us - _spec.MinPulseUs) / (_spec.MaxPulseUs - _spec.MinPulseUs), 0, 1) * _spec.Range;
         (_from, _fromTime) = (_angle, t);
-        if (!_moving && _target != _angle)
+        if (!_moving && !_physical && _target != _angle)
         {
             _moving = true;
             _host.Schedule(t + TickSeconds, 0);
@@ -86,6 +106,7 @@ public sealed class Servo : IDeviceModel
 
     private void Settle(double t)
     {
+        if (_physical) return;
         double rate = 60 / _spec.SecondsPer60;
         double reach = Math.Abs(_target - _from) / rate;
         _angle = t - _fromTime >= reach ? _target : _from + Math.Sign(_target - _from) * rate * (t - _fromTime);
@@ -93,9 +114,20 @@ public sealed class Servo : IDeviceModel
 
     public void OnTimer(int tag, double time)
     {
+        if (_physical) { _moving = false; return; }
         Settle(time);
         if (_angle == _target) _moving = false;
         else _host!.Schedule(time + TickSeconds, 0);
+    }
+
+    /// <summary>Con física, el brazo es el del eje: se pide el ángulo del último pulso (sin pulso, suelto) y se lee dónde quedó.</summary>
+    public void Physics(IPhysicsContext ctx, double dt)
+    {
+        ArgumentNullException.ThrowIfNull(ctx);
+        ctx.Apply("target", _pulseUs > 0 ? _target * Math.PI / 180 : double.NaN);
+        if (!ctx.TryRead("angle", out double rad)) return;
+        _physical = true;
+        _angle = rad * 180 / Math.PI;
     }
 
     public DeviceVisual Visual => new(new Dictionary<string, double> { ["angle"] = _angle, ["target"] = _target });

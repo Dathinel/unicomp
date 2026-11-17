@@ -3745,6 +3745,437 @@
     "massGrams": 9,
     "massSource": "https://handsontec.com/dataspecs/sensor/SR-04-Ultrasonic.pdf"
    }
+  },
+  {
+   "id": "H206_encoder",
+   "name": "H206 encoder",
+   "category": "sensores",
+   "referencePrefix": "U",
+   "pins": [
+    {
+     "name": "D0",
+     "kind": "Male",
+     "position": {
+      "x": 0.0232,
+      "y": 0.00287,
+      "z": -0.00254
+     },
+     "direction": {
+      "x": 1.0,
+      "y": 0.0,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "GND",
+     "kind": "Male",
+     "position": {
+      "x": 0.0232,
+      "y": 0.00287,
+      "z": 0.0
+     },
+     "direction": {
+      "x": 1.0,
+      "y": 0.0,
+      "z": 0.0
+     },
+     "role": "Ground"
+    },
+    {
+     "name": "VCC",
+     "kind": "Male",
+     "position": {
+      "x": 0.0232,
+      "y": 0.00287,
+      "z": 0.00254
+     },
+     "direction": {
+      "x": 1.0,
+      "y": 0.0,
+      "z": 0.0
+     },
+     "role": "PowerIn",
+     "maxVoltage": 5.5
+    }
+   ],
+   "electrical": {
+    "model": "None",
+    "value": 0,
+    "maxVoltage": 0,
+    "maxCurrent": 0,
+    "polarized": false,
+    "pnp": false,
+    "zener": false
+   },
+   "symbol": {
+    "kind": "Ic"
+   },
+   "footprint": {
+    "pitchMeters": 0.00254,
+    "pins": [
+     {
+      "pin": "D0",
+      "columnOffset": 0,
+      "rowOffset": 0
+     },
+     {
+      "pin": "GND",
+      "columnOffset": 0,
+      "rowOffset": -1
+     },
+     {
+      "pin": "VCC",
+      "columnOffset": 0,
+      "rowOffset": -2
+     }
+    ]
+   },
+   "file": "sensores/H206_encoder.glb",
+   "description": "Encoder optico de ranura H206 (LM393)",
+   "inferred": false,
+   "sizeMm": [
+    39.2,
+    14.0,
+    15.1
+   ],
+   "minMm": [
+    -16.0,
+    -7.0,
+    -2.5
+   ],
+   "anchors": [
+    {
+     "name": "haz",
+     "position": {
+      "x": -0.0085,
+      "y": 0.0071,
+      "z": 0.0
+     }
+    }
+   ],
+   "pivots": [],
+   "properties": {},
+   "bonds": null,
+   "package": "Other",
+   "bytes": 102936,
+   "aliases": null
+  },
+  {
+   "id": "TCRT5000_modulo",
+   "name": "TCRT5000 modulo",
+   "category": "sensores",
+   "referencePrefix": "U",
+   "pins": [
+    {
+     "name": "AO",
+     "kind": "Male",
+     "position": {
+      "x": 0.0232,
+      "y": 0.00287,
+      "z": -0.00381
+     },
+     "direction": {
+      "x": 1.0,
+      "y": 0.0,
+      "z": 0.0
+     },
+     "role": "Output"
+    },
+    {
+     "name": "DO",
+     "kind": "Male",
+     "position": {
+      "x": 0.0232,
+      "y": 0.00287,
+      "z": -0.00127
+     },
+     "direction": {
+      "x": 1.0,
+      "y": 0.0,
+      "z": 0.0
+     },
+     "role": "Output"
+    },
+    {
+     "name": "GND",
+     "kind": "Male",
+     "position": {
+      "x": 0.0232,
+      "y": 0.00287,
+      "z": 0.00127
+     },
+     "direction": {
+      "x": 1.0,
+      "y": 0.0,
+      "z": 0.0
+     },
+     "role": "Ground"
+    },
+    {
+     "name": "VCC",
+     "kind": "Male",
+     "position": {
+      "x": 0.0232,
+      "y": 0.00287,
+      "z": 0.00381
+     },
+     "direction": {
+      "x": 1.0,
+      "y": 0.0,
+      "z": 0.0
+     },
+     "role": "PowerIn",
+     "maxVoltage": 5.5
+    }
+   ],
+   "electrical": {
+    "model": "Module",
+    "value": 0,
+    "maxVoltage": 0,
+    "maxCurrent": 0,
+    "polarized": false,
+    "pnp": false,
+    "zener": false
+   },
+   "symbol": {
+    "kind": "Module"
+   },
+   "footprint": {
+    "pitchMeters": 0.00254,
+    "pins": [
+     {
+      "pin": "AO",
+      "columnOffset": 0,
+      "rowOffset": 0
+     },
+     {
+      "pin": "DO",
+      "columnOffset": 0,
+      "rowOffset": -1
+     },
+     {
+      "pin": "GND",
+      "columnOffset": 0,
+      "rowOffset": -2
+     },
+     {
+      "pin": "VCC",
+      "columnOffset": 0,
+      "rowOffset": -3
+     }
+    ]
+   },
+   "file": "sensores/TCRT5000_modulo.glb",
+   "description": "Modulo TCRT5000 de 1 canal (DO/AO, LM393)",
+   "inferred": false,
+   "sizeMm": [
+    39.2,
+    14.0,
+    16.4
+   ],
+   "minMm": [
+    -16.0,
+    -7.0,
+    -9.3
+   ],
+   "anchors": [],
+   "pivots": [
+    {
+     "name": "optica",
+     "position": {
+      "x": -0.012,
+      "y": -0.0078,
+      "z": 0.0
+     }
+    }
+   ],
+   "properties": {},
+   "bonds": null,
+   "package": "Other",
+   "bytes": 145588,
+   "aliases": [
+    "infrarrojo",
+    "línea",
+    "reflexión"
+   ],
+   "mechanical": {
+    "kind": "Body",
+    "massGrams": 2,
+    "massSource": "https://zbotic.in/product/tcrt5000-single-channel-line-tracking-sensor-module/ (tienda)"
+   }
+  },
+  {
+   "id": "VL53L0X_GY-VL53L0XV2",
+   "name": "VL53L0X GY-VL53L0XV2",
+   "category": "sensores",
+   "referencePrefix": "U",
+   "pins": [
+    {
+     "name": "GND",
+     "kind": "Male",
+     "position": {
+      "x": -0.00381,
+      "y": 0.0102,
+      "z": -0.0035
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     },
+     "role": "Ground"
+    },
+    {
+     "name": "GPIO1",
+     "kind": "Male",
+     "position": {
+      "x": 0.00381,
+      "y": 0.0102,
+      "z": -0.0035
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "SCL",
+     "kind": "Male",
+     "position": {
+      "x": -0.00127,
+      "y": 0.0102,
+      "z": -0.0035
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "SDA",
+     "kind": "Male",
+     "position": {
+      "x": 0.00127,
+      "y": 0.0102,
+      "z": -0.0035
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "VIN",
+     "kind": "Male",
+     "position": {
+      "x": -0.00635,
+      "y": 0.0102,
+      "z": -0.0035
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "XSHUT",
+     "kind": "Male",
+     "position": {
+      "x": 0.00635,
+      "y": 0.0102,
+      "z": -0.0035
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     }
+    }
+   ],
+   "electrical": {
+    "model": "None",
+    "value": 0,
+    "maxVoltage": 0,
+    "maxCurrent": 0,
+    "polarized": false,
+    "pnp": false,
+    "zener": false
+   },
+   "symbol": {
+    "kind": "Ic"
+   },
+   "footprint": {
+    "pitchMeters": 0.00254,
+    "pins": [
+     {
+      "pin": "GND",
+      "columnOffset": 0,
+      "rowOffset": 0
+     },
+     {
+      "pin": "GPIO1",
+      "columnOffset": 3,
+      "rowOffset": 0
+     },
+     {
+      "pin": "SCL",
+      "columnOffset": 1,
+      "rowOffset": 0
+     },
+     {
+      "pin": "SDA",
+      "columnOffset": 2,
+      "rowOffset": 0
+     },
+     {
+      "pin": "VIN",
+      "columnOffset": -1,
+      "rowOffset": 0
+     },
+     {
+      "pin": "XSHUT",
+      "columnOffset": 4,
+      "rowOffset": 0
+     }
+    ]
+   },
+   "file": "sensores/VL53L0X_GY-VL53L0XV2.glb",
+   "description": "Modulo laser de distancia VL53L0X (GY-VL53L0XV2)",
+   "inferred": false,
+   "sizeMm": [
+    25.0,
+    10.7,
+    11.6
+   ],
+   "minMm": [
+    -12.5,
+    -5.4,
+    -1.4
+   ],
+   "anchors": [],
+   "pivots": [
+    {
+     "name": "optica",
+     "position": {
+      "x": 0.0,
+      "y": -0.00105,
+      "z": 0.0018
+     }
+    }
+   ],
+   "properties": {},
+   "bonds": null,
+   "package": "Other",
+   "bytes": 128824,
+   "aliases": [
+    "distancia",
+    "láser",
+    "ToF"
+   ]
   }
  ]
 }

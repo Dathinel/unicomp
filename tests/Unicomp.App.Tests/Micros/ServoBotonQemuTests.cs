@@ -33,7 +33,7 @@ public sealed class ServoBotonQemuTests(ITestOutputHelper output)
 
         /// <summary>Cómo ve el MNA el pin del servo (para el mensaje de un fallo).</summary>
         public string Servo(int gpio) => _circuit?.Elements.Values.OfType<Core.Simulation.McuPins>().FirstOrDefault() is { } pins && pins.IndexOf(gpio) is >= 0 and int i
-            ? $"G{gpio}: {pins.State(i)}, pulso {servo.Pulse?.ToString("0.000000", System.Globalization.CultureInfo.InvariantCulture) ?? "ninguno"}" : "sin micro";
+            ? $"G{gpio}: {pins.State(i)}, objetivo {servo.Target?.ToString("0.000", System.Globalization.CultureInfo.InvariantCulture) ?? "ninguno"} rad" : "sin micro";
 
         public void After(PhysicsScene scene, double dt)
         {
@@ -99,6 +99,8 @@ public sealed class ServoBotonQemuTests(ITestOutputHelper output)
         double paddle = Math.Atan2(-along.Z, along.X) * 180 / Math.PI;
         output.WriteLine($"orden en {watch.Command:0.000} s, botón en {button.History.First(e => e.Level).Time:0.0000} s, LED en {watch.LedOn:0.0000} s: {delay * 1000:0.0} ms; paleta a {paddle:0.0}°");
         Assert.InRange(delay, 0.25, 0.45);
-        Assert.InRange(paddle, 55, 62);
+        // La paleta se mide al encenderse el LED, aún empujando: el sketch da 180° a 2500 µs y el SG90 de F4 a 2400 µs, así que cada grado
+        // pedido es 1,05° y llega algo más lejos que con el micro falso (61,8° antes de unir F4 y F5; 63,3° después).
+        Assert.InRange(paddle, 55, 65);
     }
 }

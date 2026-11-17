@@ -140,7 +140,7 @@ internal sealed partial class MechanicsView
             }
             try
             {
-                // Servos, pulsadores, motores y sensores Hall que la pieza mecánica dice ser (MechPart.Device), y el viento de los estudios.
+                // Los actuadores y sensores que la pieza mecánica dice ser (MechPart.Device): la cara física de sus modelos; y el viento de los estudios.
                 PhysicsCoupling.Attach(scene, snapshot, _services.Session.Views.Circuit, _services.Session.Views.Catalog, commercials);
             }
             catch

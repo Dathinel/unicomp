@@ -1,4 +1,5 @@
 using Unicomp.Core.Circuit;
+using Unicomp.Core.Devices.BuiltIn;
 using Unicomp.Core.Simulation;
 using Unicomp.Core.Sync;
 using Vec3 = System.Numerics.Vector3;
@@ -6,51 +7,31 @@ using Vec3 = System.Numerics.Vector3;
 namespace Unicomp.Core.Physics;
 
 /// <summary>
-/// Lo que hace falta de un servo de modelismo (§4.5 y §5.3): par de bloqueo y velocidad sin carga a la tensión nominal (los dos escalan
-/// con V/Vnom), pulso de 0° y de 180°, banda muerta, ganancia del lazo interno (1/s), y la corriente en reposo y bloqueado.
-/// </summary>
-public sealed record ServoSpec(double StallTorque, double NoLoadSpeed, double NominalVolts, double IdleAmps, double StallAmps)
-{
-    /// <summary>TowerPro SG90: 1,8 kgf·cm y 0,1 s/60° a 4,8 V; 10 µs de banda muerta; bloqueo 650 mA (electrico.json). (verificar con la hoja)</summary>
-    public static ServoSpec Sg90 { get; } = new(1.8 * 9.80665e-2, Math.PI / 3 / 0.1, 4.8, 0.01, 0.65);
-
-    /// <summary>TowerPro MG996R: 9,4 kgf·cm y 0,17 s/60° a 4,8 V; 5 µs de banda muerta; bloqueo 2,5 A. (verificar con la hoja)</summary>
-    public static ServoSpec Mg996r { get; } = new(9.4 * 9.80665e-2, Math.PI / 3 / 0.17, 4.8, 0.01, 2.5) { Deadband = 5e-6 };
-
-    public double MinPulse { get; init; } = 0.5e-3;
-    public double MaxPulse { get; init; } = 2.5e-3;
-    /// <summary>Recorrido entre MinPulse y MaxPulse (rad).</summary>
-    public double Range { get; init; } = Math.PI;
-    /// <summary>Banda muerta en ancho de pulso (s).</summary>
-    public double Deadband { get; init; } = 10e-6;
-    /// <summary>Ganancia del lazo de posición (rad/s por rad): la velocidad pedida antes de saturar.</summary>
-    public double Gain { get; init; } = 40;
-    /// <summary>Por debajo de esta tensión el servo se reinicia y suelta (§5.3: el buck que cae por el bloqueo).</summary>
-    public double BrownoutVolts { get; init; } = 3.5;
-
-    public double Angle(double pulse) => Math.Clamp((pulse - MinPulse) / (MaxPulse - MinPulse), 0, 1) * Range;
-}
-
-/// <summary>
-/// Servo (§5.3): el pulso del micro (el descriptor PWM, no el valor medio del MNA) da el ángulo objetivo; un motor de velocidad en la
-/// bisagra de la caja hace de lazo interno con su par limitado al de bloqueo por V/Vnom y su velocidad a la sin carga. La reacción la
-/// sufre la caja. Lee el par que de verdad hizo (el impulso del motor) y de él la corriente; si empuja contra un tope más de 1 s, avisa.
+/// Servo (§5.3): la cara física del <see cref="Devices.BuiltIn.Servo"/> de F4, que entiende el pulso y pide el ángulo (<see cref="Target"/>);
+/// un motor de velocidad en la bisagra de la caja hace de lazo interno con su par limitado al de bloqueo por V/Vnom y su velocidad a la
+/// sin carga. La reacción la sufre la caja. Lee el par que de verdad hizo (el impulso del motor) y de él la corriente; si empuja contra
+/// un tope más de 1 s, avisa.
 /// </summary>
 public sealed class ServoDrive(string casePart, ServoSpec spec, string name = "servo") : IPhysicsDevice
 {
+    /// <summary>Ganancia del lazo de posición (rad/s por rad): la velocidad pedida antes de saturar.</summary>
+    public const double Gain = 40;
+
+    /// <summary>Por debajo de esta tensión el servo se reinicia y suelta (§5.3: el buck que cae por el bloqueo).</summary>
+    public const double BrownoutVolts = 3.5;
+
     private int _joint = -1;
     private double _last, _blocked;
     private bool _warned;
-    private int _node = -1, _supply = -1, _ground = -1;
-    private McuPins[] _mcus = [];
+    private int _supply = -1, _ground = -1;
     // Se cambia entero (no se añade) para que la interfaz lo lea sin candado mientras corre el mundo.
     private PhysicsNotice[] _notices = [];
 
     public string Name => name;
     public ServoSpec Spec => spec;
 
-    /// <summary>El pin por el que llega el pulso (el GPIO del micro o el cable de señal); null: lo pone <see cref="Pulse"/> a mano.</summary>
-    public PinRef? Signal { get; init; }
+    /// <summary>La pieza del circuito cuyo modelo de servo pide el ángulo; null: lo pone <see cref="Target"/> a mano.</summary>
+    public string? Component { get; init; }
     /// <summary>Alimentación y masa del servo en el circuito; sin ellas, la tensión nominal.</summary>
     public PinRef? Supply { get; init; }
     public PinRef? Ground { get; init; }
@@ -59,11 +40,10 @@ public sealed class ServoDrive(string casePart, ServoSpec spec, string name = "s
     /// <summary>Ángulo (rad) que tiene el brazo tal como está en el montaje.</summary>
     public double StartAngle { get; init; }
 
-    /// <summary>Ancho del pulso (s); null sin pulso: el motor queda suelto.</summary>
-    public double? Pulse { get; set; }
+    /// <summary>El ángulo pedido (rad, 0..π); null sin pulso: el motor queda suelto.</summary>
+    public double? Target { get; set; }
     public double Volts { get; set; } = spec.NominalVolts;
     public double Angle { get; private set; }
-    public double Target { get; private set; }
     /// <summary>Par que hizo el motor en el último paso (N·m, en valor absoluto).</summary>
     public double Torque { get; private set; }
     public double Current { get; private set; }
@@ -82,7 +62,7 @@ public sealed class ServoDrive(string casePart, ServoSpec spec, string name = "s
         }
         Sign = MeasureSign(scene);
         _last = scene.World.JointValue(_joint);
-        Angle = Target = StartAngle;
+        Angle = StartAngle;
     }
 
     /// <summary>Gira un poco el brazo alrededor del +Y de la caja por el eje y mira hacia dónde va el ángulo de la bisagra.</summary>
@@ -105,32 +85,37 @@ public sealed class ServoDrive(string casePart, ServoSpec spec, string name = "s
 
     public void Couple(CircuitSimulation? circuit)
     {
-        _mcus = circuit is null ? [] : [.. circuit.Elements.Values.OfType<McuPins>()];
-        _node = Node(circuit, Signal);
         _supply = Node(circuit, Supply);
         _ground = Node(circuit, Ground);
     }
 
     private static int Node(CircuitSimulation? circuit, PinRef? pin) => circuit is not null && pin is { } p && circuit.Nodes.TryNode(p, out int n) ? n : -1;
 
+    public bool TryRead(string quantity, out double value)
+    {
+        value = quantity switch { "angle" => Angle, "torque" => Torque, "current" => Current, _ => double.NaN };
+        return _joint >= 0 && !double.IsNaN(value);
+    }
+
+    public void Apply(string output, double value)
+    {
+        if (output == "target") Target = double.IsNaN(value) ? null : value;
+    }
+
     public void Before(PhysicsScene scene, double dt)
     {
         if (_joint < 0) return;
         var circuit = scene.Circuit;
-        if (circuit is not null && _node >= 0)
-            Pulse = _mcus.Select(m => m.PulseOn(_node)).FirstOrDefault(p => p is not null)?.High;
         if (circuit is not null && _supply >= 0) Volts = circuit.Simulator.Voltage(_supply) - (_ground >= 0 ? circuit.Simulator.Voltage(_ground) : 0);
-        if (Pulse is not { } pulse || Volts < spec.BrownoutVolts)
+        if (Target is not { } target || Volts < BrownoutVolts)
         {
             scene.World.Motor(_joint, MotorMode.Off, 0);
             return;
         }
         double scale = Math.Max(Volts, 0) / spec.NominalVolts;
         // Dentro de la banda muerta no corrige: queda frenado donde está.
-        double band = spec.Deadband / (spec.MaxPulse - spec.MinPulse) * spec.Range;
-        Target = spec.Angle(pulse);
-        double error = Math.Abs(Target - Angle) <= band / 2 ? 0 : Target - Angle;
-        double speed = Math.Clamp(spec.Gain * error, -spec.NoLoadSpeed * scale, spec.NoLoadSpeed * scale);
+        double error = Math.Abs(target - Angle) <= spec.DeadbandAngle / 2 ? 0 : target - Angle;
+        double speed = Math.Clamp(Gain * error, -spec.NoLoadSpeed * scale, spec.NoLoadSpeed * scale);
         scene.World.Motor(_joint, MotorMode.Velocity, Sign * speed, spec.StallTorque * scale);
     }
 
@@ -141,16 +126,16 @@ public sealed class ServoDrive(string casePart, ServoSpec spec, string name = "s
         double now = scene.World.JointValue(_joint);
         Angle += Sign * DcMotorDrive.AssemblyAngle(now - _last);
         _last = now;
-        if (Pulse is null || Volts < spec.BrownoutVolts) { (Torque, Current, _blocked) = (0, 0, 0); return; }
+        if (Target is not { } target || Volts < BrownoutVolts) { (Torque, Current, _blocked) = (0, 0, 0); return; }
         double limit = spec.StallTorque * Math.Max(Volts, 0) / spec.NominalVolts;
         Torque = Math.Abs(scene.World.Impulse(_joint).Motor) / (dt / Math.Max(scene.CollisionSteps, 1));
         Current = spec.IdleAmps + (spec.StallAmps - spec.IdleAmps) * Math.Min(1, Torque / spec.StallTorque);
-        _blocked = Torque >= 0.9 * limit && Math.Abs(Target - Angle) > 0.05 ? _blocked + dt : 0;
+        _blocked = Torque >= 0.9 * limit && Math.Abs(target - Angle) > 0.05 ? _blocked + dt : 0;
         if (_blocked > 1 && !_warned)
         {
             _warned = true;
             _notices = [.. _notices, new PhysicsNotice("FISICA_SERVO_TOPE", string.Create(PhysicsDevice.Es,
-                $"El servo {name} empuja contra un tope desde hace más de 1 s ({Angle * 180 / Math.PI:0}° de {Target * 180 / Math.PI:0}°): consume {Current * 1000:0} mA, cerca de los {spec.StallAmps * 1000:0} mA de bloqueo."))];
+                $"El servo {name} empuja contra un tope desde hace más de 1 s ({Angle * 180 / Math.PI:0}° de {target * 180 / Math.PI:0}°): consume {Current * 1000:0} mA, cerca de los {spec.StallAmps * 1000:0} mA de bloqueo."))];
         }
     }
 }
@@ -212,39 +197,55 @@ public sealed class DcMotorDrive(string casePart, string reference, double ratio
 /// MaxSpeed). El resorte va dentro de Jolt (motor de posición hacia el equilibrio más cercano, con su rigidez de pequeño ángulo
 /// retención·N/4 por la inercia del rotor y el par limitado al de retención): uno explícito a 1 ms no es estable con la rigidez de un
 /// NEMA 17. Si la carga lo saca más de medio ciclo eléctrico, el equilibrio más cercano es el de al lado: cuatro pasos perdidos, avisados.
+/// Es la cara física del driver de F4 (A4988, TMC2208, ULN2003), que cuenta los pasos y pide el ángulo (<see cref="Target"/>).
 /// </summary>
 public sealed class StepperDrive(string casePart, double holdingTorque, int stepsPerTurn = 200, double maxSpeed = 60, double rotorInertia = 54e-7, string name = "paso a paso") : IPhysicsDevice
 {
     private int _joint = -1;
-    private double _zero, _last;
+    // El ángulo del driver cuando se acopló (la física puede llegar con el driver ya girado): el rotor empieza ahí.
+    private double _zero, _last, _origin = double.NaN;
     // Se cambia entero (no se añade) para que la interfaz lo lea sin candado mientras corre el mundo.
     private PhysicsNotice[] _notices = [];
 
     public string Name => name;
     public int Sign { get; init; } = 1;
-    /// <summary>Pasos dados por el driver (con signo).</summary>
-    public long Steps { get; set; }
+    /// <summary>La pieza del circuito cuyo driver da los pasos; null: los pone <see cref="Target"/> a mano.</summary>
+    public string? Component { get; init; }
+    /// <summary>El ángulo al que han llevado los pasos del driver (rad, con signo y con los micropasos).</summary>
+    public double Target { get; set; }
     public double Angle { get; private set; }
     public double Speed { get; private set; }
     /// <summary>Pasos perdidos (con signo: los que el rotor quedó atrás).</summary>
     public long Lost { get; private set; }
     public IReadOnlyList<PhysicsNotice> Notices => _notices;
 
-    private double StepAngle => 2 * Math.PI / stepsPerTurn;
-
     public void Attach(PhysicsScene scene)
     {
         ArgumentNullException.ThrowIfNull(scene);
         _joint = PhysicsDevice.JointOf(scene, casePart, SceneJointKind.Hinge)?.Index ?? -1;
         _zero = _last = _joint >= 0 ? scene.World.JointValue(_joint) : 0;
-        (Angle, Speed, Lost, Steps) = (0, 0, 0, 0);
+        (Angle, Speed, Lost, Target, _origin) = (0, 0, 0, 0, double.NaN);
         _notices = [];
+    }
+
+    public bool TryRead(string quantity, out double value)
+    {
+        value = quantity switch { "angle" => (double.IsNaN(_origin) ? 0 : _origin) + Angle, "speed" => Speed, "lost" => Lost, _ => double.NaN };
+        return _joint >= 0 && !double.IsNaN(value);
+    }
+
+    /// <summary><c>target</c>: el ángulo del driver (rad); el primero que llega es el cero del rotor.</summary>
+    public void Apply(string output, double value)
+    {
+        if (output != "target" || double.IsNaN(value)) return;
+        if (double.IsNaN(_origin)) _origin = value;
+        Target = value - _origin;
     }
 
     public void Before(PhysicsScene scene, double dt)
     {
         if (_joint < 0) return;
-        double poles = stepsPerTurn / 4.0, target = Steps * StepAngle;
+        double poles = stepsPerTurn / 4.0, target = Target;
         double cycles = Math.Round(poles * (target - Angle) / (2 * Math.PI));
         double equilibrium = target - cycles * 2 * Math.PI / poles;
         double available = holdingTorque * Math.Max(0.05, 1 - Math.Abs(Speed) / maxSpeed);
@@ -261,7 +262,7 @@ public sealed class StepperDrive(string casePart, double holdingTorque, int step
         Angle += turned;
         Speed = turned / dt;
         // Ciclos eléctricos de atraso: cada uno son 4 pasos que el rotor ya no recupera.
-        long cycles = (long)Math.Round(stepsPerTurn / 4.0 * (Steps * StepAngle - Angle) / (2 * Math.PI));
+        long cycles = (long)Math.Round(stepsPerTurn / 4.0 * (Target - Angle) / (2 * Math.PI));
         if (cycles * 4 != Lost)
         {
             Lost = cycles * 4;

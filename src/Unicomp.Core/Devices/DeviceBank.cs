@@ -160,6 +160,17 @@ public sealed class DeviceBank
         }
     }
 
+    /// <summary>
+    /// La cara física (§4.2) de los modelos de la pieza <paramref name="component"/>, tras un paso de física de <paramref name="dt"/>:
+    /// la escena la llama desde el hilo del mundo, en el orden de sus dispositivos, con el instante del MNA en que empezó el paso.
+    /// </summary>
+    public void Physics(string component, IPhysicsContext ctx, double dt)
+    {
+        ArgumentNullException.ThrowIfNull(ctx);
+        foreach (var e in _entries)
+            if (e.Component == component) Call(e, ctx.Time, () => e.Model.Physics(ctx, dt));
+    }
+
     /// <summary>Un evento I²C hacia un modelo, con su instante; un modelo en fallo contesta NACK.</summary>
     public static I2cResponse I2c(DeviceEntry entry, I2cTransaction t)
     {

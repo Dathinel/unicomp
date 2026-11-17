@@ -226,18 +226,29 @@ public sealed class MagneticProbe(IReadOnlyList<MagnetOnPart> magnets, Point3d s
 
 /// <summary>
 /// Disco de encoder en un eje (§5.3, Disco_encoder_20 con el H206): las ranuras dan un flanco al entrar y otro al salir del haz, cada
-/// uno con su instante interpolado en el paso por el ángulo de la bisagra.
+/// uno con su instante interpolado en el paso por el ángulo de la bisagra. Es la cara física del H206: <c>slot</c> (1: el haz pasa por
+/// una ranura) y sus cambios del último paso.
 /// </summary>
 public sealed class EncoderDisk(string partId, int slots = 20, string name = "encoder") : IPhysicsDevice
 {
-    private int _joint = -1;
+    private int _joint = -1, _stepStart;
     private double _angle, _last;
 
     public string Name => name;
+    /// <summary>La pieza del circuito (el H206) que lee el disco; null si no hay.</summary>
+    public string? Component { get; init; }
     public double Angle => _angle;
-    /// <summary>Flancos (alto = haz libre por la ranura) con su instante.</summary>
-    public List<SensorEdge> Edges { get; } = [];
+    /// <summary>Flancos (alto = haz libre por la ranura) con su instante, desde que se ató.</summary>
+    public List<SensorEdge> History { get; } = [];
     public bool Level => Lit(_angle);
+
+    public bool TryRead(string quantity, out double value)
+    {
+        value = quantity switch { "slot" => Level ? 1 : 0, "angle" => _angle, _ => double.NaN };
+        return _joint >= 0 && !double.IsNaN(value);
+    }
+
+    public IReadOnlyList<SensorEdge> Edges(string signal) => signal == "slot" && _stepStart < History.Count ? History[_stepStart..] : [];
 
     // Media ranura alta y media baja: el haz pasa en [k·p, k·p + p/2), con p = 2π/slots.
     private bool Lit(double a) => (long)Math.Floor(a * slots / Math.PI) % 2 == 0;
@@ -247,13 +258,14 @@ public sealed class EncoderDisk(string partId, int slots = 20, string name = "en
         ArgumentNullException.ThrowIfNull(scene);
         _joint = PhysicsDevice.JointOf(scene, partId, SceneJointKind.Hinge)?.Index ?? -1;
         _last = _joint >= 0 ? scene.World.JointValue(_joint) : 0;
-        _angle = 0;
-        Edges.Clear();
+        (_angle, _stepStart) = (0, 0);
+        History.Clear();
     }
 
     public void After(PhysicsScene scene, double dt)
     {
         if (_joint < 0) return;
+        _stepStart = History.Count;
         double now = scene.World.JointValue(_joint), turned = DcMotorDrive.AssemblyAngle(now - _last);
         _last = now;
         double a0 = _angle, a1 = a0 + turned, half = Math.PI / slots;
@@ -264,7 +276,7 @@ public sealed class EncoderDisk(string partId, int slots = 20, string name = "en
             if (at == a0) continue;
             double t = scene.Time - dt + dt * (at - a0) / (a1 - a0);
             // Hacia delante se entra en el tramo k; hacia atrás, en el k − 1.
-            Edges.Add(new SensorEdge(t, (long)(k - (turned < 0 ? 1 : 0)) % 2 == 0));
+            History.Add(new SensorEdge(t, (long)(k - (turned < 0 ? 1 : 0)) % 2 == 0));
         }
         _angle = a1;
     }
@@ -272,13 +284,27 @@ public sealed class EncoderDisk(string partId, int slots = 20, string name = "en
 
 /// <summary>
 /// Sensor de distancia por rayos (§5.3: VL53L0X, HC-SR04, FC-51, TCRT5000): un rayo al centro y un anillo en el borde del cono contra la
-/// escena de Jolt; da la distancia del más cercano y la reflectancia infrarroja de su material (materiales.json; 0,5 sin dato).
+/// escena de Jolt; da la distancia del más cercano y la reflectancia infrarroja de su material (materiales.json; 0,5 sin dato). Es la cara
+/// física del sensor de <see cref="Component"/>: <c>distance</c> (m; sin nada delante no hay lectura) y <c>reflectance</c>.
 /// </summary>
 public sealed class RangeSensor(string? partId, Point3d originMm, Point3d direction, double halfAngle, double range, string name = "distancia") : IPhysicsDevice
 {
     private Vec3 _origin, _direction;
 
     public string Name => name;
+    public string? Component { get; init; }
+
+    public bool TryRead(string quantity, out double value)
+    {
+        (bool ok, value) = quantity switch
+        {
+            "distance" => (Distance is not null, Distance ?? 0),
+            "reflectance" => (Distance is not null, Reflectance),
+            _ => (false, 0),
+        };
+        return ok;
+    }
+
     /// <summary>Rayos del anillo (además del central).</summary>
     public int Ring { get; init; } = 8;
     /// <summary>Distancia (m) al primer objeto; null si no hay nada en el alcance.</summary>
@@ -307,6 +333,22 @@ public sealed class RangeSensor(string? partId, Point3d originMm, Point3d direct
         Measure(scene);
     }
 
+    /// <summary>
+    /// Un rayo desde el sensor. Si sale de dentro de su propia pieza (un sólido convexo da fracción 0), avanza de medio en medio milímetro
+    /// hasta salir de ella. shortcut: la distancia cuenta desde el origen de la pieza, no desde su cara; con una DLL que ignore un cuerpo
+    /// en <c>uj_raycast</c> sobraría el bucle.
+    /// </summary>
+    private (int Body, double Distance)? Cast(PhysicsScene scene, Vec3 dir)
+    {
+        int own = partId is not null && scene.PartIn(partId) is { } p ? p.Body : -1;
+        for (double skip = 0; skip < range; skip += 0.5e-3)
+        {
+            if (scene.World.Raycast(_origin + dir * (float)skip, dir * (float)(range - skip)) is not { } hit) return null;
+            if (hit.Body != own || hit.Fraction > 0) return (hit.Body, skip + hit.Fraction * (range - skip));
+        }
+        return null;
+    }
+
     private void Measure(PhysicsScene scene)
     {
         (Distance, Reflectance, Body) = (null, 0, -1);
@@ -319,8 +361,8 @@ public sealed class RangeSensor(string? partId, Point3d originMm, Point3d direct
                 var spin = Quat.CreateFromAxisAngle(_direction, (float)(2 * Math.PI * (i - 1) / Ring));
                 dir = Vec3.Transform(Vec3.Transform(_direction, Quat.CreateFromAxisAngle(side, (float)halfAngle)), spin);
             }
-            if (scene.World.Raycast(_origin, dir * (float)range) is not { } hit) continue;
-            double d = hit.Fraction * range;
+            if (Cast(scene, dir) is not { } hit) continue;
+            double d = hit.Distance;
             if (Distance is { } best && d >= best) continue;
             Distance = d;
             Body = hit.Body;
@@ -332,7 +374,8 @@ public sealed class RangeSensor(string? partId, Point3d originMm, Point3d direct
 
 /// <summary>
 /// Acelerómetro y giróscopo pegados a una pieza (§5.3, MPU6050): la aceleración del punto (por la velocidad de un paso a otro, con el
-/// término de giro) menos la gravedad, y la velocidad angular, las dos en el marco de la pieza.
+/// término de giro) menos la gravedad, y la velocidad angular, las dos en el marco de la pieza: <c>acceleration.x</c> (m/s²) y
+/// <c>angularVelocity.x</c> (rad/s), con los ejes del chip iguales a los de la pieza.
 /// </summary>
 public sealed class InertialProbe(string partId, Point3d pointMm, string name = "MPU6050") : IPhysicsDevice
 {
@@ -340,6 +383,19 @@ public sealed class InertialProbe(string partId, Point3d pointMm, string name = 
     private bool _first = true;
 
     public string Name => name;
+    public string? Component { get; init; }
+
+    public bool TryRead(string quantity, out double value)
+    {
+        value = quantity switch
+        {
+            "acceleration.x" => Acceleration.X, "acceleration.y" => Acceleration.Y, "acceleration.z" => Acceleration.Z,
+            "angularVelocity.x" => AngularVelocity.X, "angularVelocity.y" => AngularVelocity.Y, "angularVelocity.z" => AngularVelocity.Z,
+            _ => double.NaN,
+        };
+        return !_first && !double.IsNaN(value);
+    }
+
     public Vec3 Gravity { get; init; } = new(0, -9.81f, 0);
     /// <summary>Fuerza específica (m/s²) en el marco de la pieza: en reposo sobre la mesa, +9,81 hacia arriba.</summary>
     public Vec3 Acceleration { get; private set; }

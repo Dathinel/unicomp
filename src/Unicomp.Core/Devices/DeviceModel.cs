@@ -70,11 +70,28 @@ public sealed record ElementContext(Func<string, int> Node, ComponentDefinition 
 /// </summary>
 public interface IPhysicsContext
 {
+    /// <summary>Instante del mundo (s, el reloj del MNA) en que empieza el paso de física que acaba de darse.</summary>
     double Time { get; }
 
     bool TryRead(string quantity, out double value);
 
     void Apply(string output, double value);
+
+    /// <summary>Los cambios de una señal dentro del paso (<c>slot</c> del disco de encoder), con su instante en el reloj de <see cref="Time"/>.</summary>
+    IReadOnlyList<(double Time, bool Level)> Edges(string signal) => [];
+}
+
+/// <summary>Las magnitudes de la física van en el SI; un dispositivo las quiere en la unidad de su magnitud (g, °/s, cm).</summary>
+public static class PhysicsUnits
+{
+    public static double To(string unit, double si) => unit switch
+    {
+        "g" => si / 9.80665,
+        "°/s" or "°" => si * 180 / Math.PI,
+        "cm" => si * 100,
+        "mm" => si * 1000,
+        _ => si,
+    };
 }
 
 /// <summary>Imagen de un framebuffer (SSD1306, LCD) en RGBA de 8 bits por canal.</summary>

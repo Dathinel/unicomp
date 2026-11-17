@@ -13,7 +13,9 @@ public sealed record StepDriverSpec(string Id, string Name, string Prefix, strin
 /// ignoran los pasos y llevan el traductor a su posición de origen. El ángulo del eje sale en <see cref="Visual"/> como
 /// <c>angle@&lt;salida 1A&gt;</c>, para el motor que cuelga de las salidas (NEMA 17: 200 pasos por vuelta, parámetro
 /// <c>pasosPorVuelta</c>). Las resistencias internas de los pines de la hoja van en la cara eléctrica.
-/// shortcut: las bobinas no se estampan en el MNA (sin corriente del motor ni límite de par); llega con F5 y la física.
+/// Con física, su cara física pide ese ángulo al eje del motor (<c>Physics.StepperDrive</c>: par de retención y pasos perdidos) y
+/// <c>angle@</c> es el del eje.
+/// shortcut: las bobinas no se estampan en el MNA (sin corriente del motor en el circuito).
 /// </summary>
 public sealed class StepDriver : IDeviceModel
 {
@@ -62,8 +64,13 @@ public sealed class StepDriver : IDeviceModel
 
     public bool Enabled => !_enHigh && !_sleepLow && !_resetLow;
 
-    /// <summary>Ángulo del eje (grados), con la resolución de cada paso tal como se dio.</summary>
+    /// <summary>Ángulo que piden los pasos (grados), con la resolución de cada paso tal como se dio.</summary>
     public double Angle { get; private set; }
+
+    /// <summary>Ángulo del eje en la física (grados); null sin física.</summary>
+    public double? Shaft { get; private set; }
+
+    public void Physics(IPhysicsContext ctx, double dt) => Shaft = StepperPhysics.Follow(ctx, Angle);
 
     public void Attach(IDeviceHost host)
     {
@@ -118,7 +125,7 @@ public sealed class StepDriver : IDeviceModel
         }
     }
 
-    public DeviceVisual Visual => new(new Dictionary<string, double> { [$"angle@{Motor}"] = Angle, ["enabled"] = Enabled ? 1 : 0, ["microsteps"] = _lastResolution });
+    public DeviceVisual Visual => new(new Dictionary<string, double> { [$"angle@{Motor}"] = Shaft ?? Angle, ["enabled"] = Enabled ? 1 : 0, ["microsteps"] = _lastResolution });
 
     public IReadOnlyList<RegisterView> Registers =>
     [
@@ -142,7 +149,8 @@ public sealed class StepDriver : IDeviceModel
 /// posición del rotor en medios pasos (8 por ciclo eléctrico, 64 por vuelta del rotor) con la reductora de 63,68395:1 (hoja de
 /// Kiatronics: 5,625°/64 por medio paso). Pasos más rápidos que el máximo arrastre (parámetro <c>pasosMaxPorSegundo</c>, 1000
 /// medios pasos por segundo a 5 V) se pierden, como en el motor real. El eje sale como <c>angle@MOTOR</c>.
-/// shortcut: sin la corriente de las bobinas en el MNA ni la inercia del rotor; llega con F5.
+/// Con física, el eje es el de <c>Physics.StepperDrive</c> (par e inercia, pasos perdidos por la carga).
+/// shortcut: sin la corriente de las bobinas en el MNA.
 /// </summary>
 public sealed class Uln2003Stepper : IDeviceModel
 {
@@ -168,6 +176,11 @@ public sealed class Uln2003Stepper : IDeviceModel
     public long LostSteps { get; private set; }
 
     public double Angle => HalfSteps * 360.0 / (64 * Gear);
+
+    /// <summary>Ángulo del eje en la física (grados); null sin física.</summary>
+    public double? Shaft { get; private set; }
+
+    public void Physics(IPhysicsContext ctx, double dt) => Shaft = StepperPhysics.Follow(ctx, Angle);
 
     public void Attach(IDeviceHost host)
     {
@@ -212,7 +225,7 @@ public sealed class Uln2003Stepper : IDeviceModel
 
     public DeviceVisual Visual => new(new Dictionary<string, double>
     {
-        ["angle@MOTOR"] = Angle,
+        ["angle@MOTOR"] = Shaft ?? Angle,
         ["led1"] = _in[0] ? 1 : 0, ["led2"] = _in[1] ? 1 : 0, ["led3"] = _in[2] ? 1 : 0, ["led4"] = _in[3] ? 1 : 0,
     });
 
@@ -231,6 +244,17 @@ public sealed class Uln2003Stepper : IDeviceModel
         HalfSteps = (long)s.Values.GetValueOrDefault("halfSteps");
         LostSteps = (long)s.Values.GetValueOrDefault("lost");
         _phase = (int)s.Values.GetValueOrDefault("phase", -1);
+    }
+}
+
+/// <summary>La cara física de un driver de paso a paso: pide al eje el ángulo de los pasos y devuelve dónde quedó (grados).</summary>
+internal static class StepperPhysics
+{
+    public static double? Follow(IPhysicsContext ctx, double degrees)
+    {
+        ArgumentNullException.ThrowIfNull(ctx);
+        ctx.Apply("target", degrees * Math.PI / 180);
+        return ctx.TryRead("angle", out double rad) ? rad * 180 / Math.PI : null;
     }
 }
 

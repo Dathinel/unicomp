@@ -1,5 +1,6 @@
 ﻿using Unicomp.Core.Cad.Kernel;
 using Unicomp.Core.Circuit;
+using Unicomp.Core.Devices.BuiltIn;
 using Unicomp.Core.Editor;
 using Unicomp.Core.Geometry;
 using Unicomp.Core.Mechanics;
@@ -78,15 +79,15 @@ public sealed class DeviceTests(ITestOutputHelper output)
     {
         var m = Arm(out var meshes);
         using var s = Scene(m, meshes);
-        var servo = new ServoDrive("CAJA", ServoSpec.Sg90) { Pulse = 1.5e-3 };
+        var servo = new ServoDrive("CAJA", Servo.Sg90) { Target = Math.PI / 2 };
         s.Add(servo);
         Assert.Empty(servo.Notices);
         double? at45 = null;
         Run(s, 0.4, t => { if (at45 is null && servo.Angle >= Math.PI / 4) at45 = t; });
-        // 1,5 ms es el centro de 0,5–2,5 ms: 90°. Banda muerta de 10 µs = 0,9°.
-        Assert.Equal(Math.PI / 2, servo.Angle, 0.9 * Math.PI / 180);
+        // Banda muerta de 10 µs en 1900 µs de recorrido: 0,95°.
+        Assert.Equal(Math.PI / 2, servo.Angle, Servo.Sg90.DeadbandAngle);
         // Hasta 45° va saturado a la velocidad sin carga (0,1 s/60° a 4,8 V): 75 ms más el arranque.
-        double book = Math.PI / 4 / ServoSpec.Sg90.NoLoadSpeed;
+        double book = Math.PI / 4 / Servo.Sg90.NoLoadSpeed;
         Assert.InRange(at45!.Value, book, book * 1.1);
         // Sin carga casi no hace par: la corriente se queda cerca de la de reposo.
         Assert.True(servo.Current < 0.05, $"{servo.Current} A");
@@ -94,11 +95,11 @@ public sealed class DeviceTests(ITestOutputHelper output)
         var tip = s.FrameOf("PALETA")!.Value.Apply(new Point3d(30, 0, 0));
         Assert.InRange(tip.X, -1, 1);
         Assert.InRange(tip.Z, -60.1, -59.9);
-        // Hasta 180° (2,5 ms): la bisagra pasa por ±π y el servo no puede confundirlo con −180°.
-        servo.Pulse = 2.5e-3;
+        // Hasta 180°: la bisagra pasa por ±π y el servo no puede confundirlo con −180°.
+        servo.Target = Math.PI;
         double lowest = servo.Angle;
         Run(s, 0.4, _ => lowest = Math.Min(lowest, servo.Angle));
-        Assert.Equal(Math.PI, servo.Angle, 0.9 * Math.PI / 180);
+        Assert.Equal(Math.PI, servo.Angle, Servo.Sg90.DeadbandAngle);
         Assert.True(lowest >= Math.PI / 2 - 0.02, $"{lowest} rad");
         tip = s.FrameOf("PALETA")!.Value.Apply(new Point3d(30, 0, 0));
         Assert.InRange(tip.X, -60.1, -59.9);
@@ -114,14 +115,14 @@ public sealed class DeviceTests(ITestOutputHelper output)
         m.Mates.Add(new Mate("T", MateKind.Fixed, MateRef.AxisY("TOPE")));
         meshes["TOPE"] = PhysicsSceneTests.Box(10, 10, 4);
         using var s = Scene(m, meshes);
-        var servo = new ServoDrive("CAJA", ServoSpec.Sg90) { Pulse = 1.5e-3, Volts = 5 };
+        var servo = new ServoDrive("CAJA", Servo.Sg90) { Target = Math.PI / 2, Volts = 5 };
         s.Add(servo);
         Run(s, 0.9);
         Assert.InRange(servo.Angle, 25 * Math.PI / 180, 32 * Math.PI / 180);
         Assert.Empty(servo.Notices);
-        double stall = ServoSpec.Sg90.StallTorque * 5 / 4.8;
+        double stall = Servo.Sg90.StallTorque * 5 / 4.8;
         Assert.Equal(stall, servo.Torque, stall * 0.02);
-        Assert.Equal(ServoSpec.Sg90.StallAmps, servo.Current, 0.02);
+        Assert.Equal(Servo.Sg90.StallAmps, servo.Current, 0.02);
         Run(s, 0.3);
         var notice = Assert.Single(servo.Notices);
         Assert.Equal("FISICA_SERVO_TOPE", notice.Code);
@@ -188,7 +189,7 @@ public sealed class DeviceTests(ITestOutputHelper output)
         var disk = new EncoderDisk("PALETA", 20);
         s.Add(disk);
         Run(s, 1.1);
-        var edges = disk.Edges.Where(e => e.Time > 0.1).ToList();
+        var edges = disk.History.Where(e => e.Time > 0.1).ToList();
         Assert.InRange(edges.Count, 39, 41);
         var gaps = edges.Zip(edges.Skip(1), (x, y) => y.Time - x.Time).ToList();
         Assert.All(gaps, g => Assert.Equal(1.0 / 40, g, 1.0 / 40 * 0.02));
@@ -207,7 +208,7 @@ public sealed class DeviceTests(ITestOutputHelper output)
         float sense = 0;
         for (int k = 1; k <= 200; k++)
         {
-            stepper.Steps = k;
+            stepper.Target = k * 2 * Math.PI / 200;
             Run(s, 0.005);
             sense += s.World.Velocity(paddle).Angular.Y;
         }
@@ -221,7 +222,7 @@ public sealed class DeviceTests(ITestOutputHelper output)
         s.Add(new Each(sc => sc.World.AddTorque(paddle, new Vec3(0, -sense, 0))));
         for (int k = 201; k <= 260; k++)
         {
-            stepper.Steps = k;
+            stepper.Target = k * 2 * Math.PI / 200;
             Run(s, 0.005);
         }
         Assert.True(stepper.Lost >= 52, $"perdió {stepper.Lost}");

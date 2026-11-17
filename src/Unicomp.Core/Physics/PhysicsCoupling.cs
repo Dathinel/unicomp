@@ -4,20 +4,35 @@ using Unicomp.Core.Catalog;
 using Unicomp.Core.Circuit;
 using Unicomp.Core.Mechanics;
 using Unicomp.Core.Simulation;
+using Unicomp.Core.Sync;
 
 namespace Unicomp.Core.Physics;
 
 /// <summary>
 /// Acopla una escena con el circuito (§5.3): cada pieza mecánica con <see cref="MechPart.Device"/> se vuelve el actuador o sensor de su
-/// pieza del circuito según el modelo de esta (servo, pulsador o final de carrera, motor DC, sensor Hall), y cada motor de un estudio
-/// de movimiento conducido por un sensor (el viento del KY-024) hace girar su eje a esa velocidad. Convenciones de la pieza mecánica:
-/// la caja del servo con el eje en su origen y a lo largo de su +Y; el pulsador con la cara del émbolo en su origen y el émbolo hacia +Y;
-/// el 49E en su origen, sensible a lo largo de su +Y; el motor, la caja de la bisagra de su eje.
+/// pieza del circuito según el modelo de esta (servo, paso a paso, pulsador o final de carrera, motor DC, sensor Hall, encoder H206,
+/// sensores de distancia, MPU6050), y cada motor de un estudio de movimiento conducido por un sensor (el viento del KY-024) hace girar
+/// su eje a esa velocidad. Los que tienen modelo de dispositivo (F4) son su cara física (<see cref="IPhysicsDevice.Component"/>).
+/// Convenciones de la pieza mecánica: la caja del servo con el eje en su origen y a lo largo de su +Y; el pulsador con la cara del émbolo
+/// en su origen y el émbolo hacia +Y; el 49E en su origen, sensible a lo largo de su +Y; el motor DC y el paso a paso, la caja de la
+/// bisagra de su eje (el paso a paso puede ser el motor o su driver); el H206, el disco que gira en su bisagra; los sensores de distancia
+/// miran por su +Y desde su origen; el MPU6050 mide en los ejes de su pieza.
 /// </summary>
 public static partial class PhysicsCoupling
 {
     [GeneratedRegex(@"1[-:](\d+)")]
     private static partial Regex Ratio();
+
+    private static double Deg(double d) => d * Math.PI / 180;
+
+    // El paso a paso: el driver de F4 cuenta los pasos y el motor pone par, pasos por vuelta e inercia (en el eje de salida).
+    // NEMA 17 17HS4401: 0,4 N·m de retención, 200 pasos, 54 g·cm². 28BYJ-48 tras su reductora de 63,68:1: 34,3 mN·m (Kiatronics),
+    // 2038 pasos enteros por vuelta, ≈ 1,5 rad/s a 1000 medios pasos por segundo; la inercia del rotor reflejada es estimada.
+    private static StepperDrive Nema17(string part, string driver) => new(part, 0.4, 200, 60, 54e-7, driver) { Component = driver };
+
+    private static StepperDrive Byj48(string part, string driver) => new(part, 0.0343, 2038, 1.5, 4.4e-5, driver) { Component = driver };
+
+    private static readonly string[] StepDrivers = ["A4988", "TMC2208", "ULN2003"], CoilEnds = ["_1A", "_1B", "_2A", "_2B"];
 
     /// <summary>Los dispositivos que salen del montaje, ya añadidos a la escena (en el orden de las piezas, luego los estudios).</summary>
     public static List<IPhysicsDevice> Attach(PhysicsScene scene, MechanicsModel model, Circuit.Circuit circuit, ComponentCatalog catalog, CommercialLibrary? commercials)
@@ -30,7 +45,15 @@ public static partial class PhysicsCoupling
         var magnets = commercials is null ? [] : model.Parts
             .Select(p => MagnetOnPart.FromCommercial(p, commercials, p.Notes.Contains("norte hacia abajo", StringComparison.OrdinalIgnoreCase)))
             .OfType<MagnetOnPart>().ToList();
-        var up = new Point3d(0, 1, 0);
+        CircuitNodes? nodes = null;
+        // El driver de paso a paso conectado a una salida del motor (sus bobinas 1A…2B o el conector MOTOR del ULN2003).
+        string? DriverOf(string motor, ComponentDefinition def)
+        {
+            nodes ??= CircuitAnalysis.Nodes(circuit, catalog);
+            var mine = def.Pins.Select(p => nodes.TryNode(new PinRef(motor, p.Name), out int n) ? n : -1).Where(n => n > 0).ToHashSet();
+            return circuit.Components.FirstOrDefault(c => StepDrivers.Contains(c.DefinitionId) && catalog.Find(c.DefinitionId) is { } d
+                && d.Pins.Any(p => (p.Name == "MOTOR" || CoilEnds.Any(p.Name.EndsWith)) && nodes.TryNode(new PinRef(c.Reference, p.Name), out int n) && mine.Contains(n)))?.Reference;
+        }
         foreach (var part in model.Parts)
         {
             if (part.Device is not { } reference) continue;
@@ -40,10 +63,24 @@ public static partial class PhysicsCoupling
                 continue;
             }
             var e = def.Electrical;
+            var up = new Point3d(0, 1, 0);
+            // Un sensor en una pieza que no es un cuerpo de la escena (sin malla) mira desde donde la deja su Pose.
+            var (on, origin, look) = scene.FrameOf(part.Id) is not null ? (part.Id, default(Point3d), up) : ((string?)null, Rigid.FromPose(part.Pose).T, Rigid.FromPose(part.Pose).Rotate(up));
             IPhysicsDevice? device = (def.Id, e.Model, e.Behavior) switch
             {
-                ("Servo_SG90", _, _) when def.Pins.Count > 0 => new ServoDrive(part.Id, ServoSpec.Sg90, reference) { Signal = new PinRef(reference, def.Pins[0].Name) },
-                ("Servo_MG996R", _, _) when def.Pins.Count > 0 => new ServoDrive(part.Id, ServoSpec.Mg996r, reference) { Signal = new PinRef(reference, def.Pins[0].Name) },
+                ("Servo_SG90", _, _) => new ServoDrive(part.Id, Devices.BuiltIn.Servo.Sg90, reference) { Component = reference },
+                ("Servo_MG996R", _, _) => new ServoDrive(part.Id, Devices.BuiltIn.Servo.Mg996r, reference) { Component = reference },
+                ("A4988" or "TMC2208", _, _) => Nema17(part.Id, reference),
+                ("ULN2003", _, _) => Byj48(part.Id, reference),
+                ("NEMA17_17HS4401", _, _) => DriverOf(reference, def) is { } d ? Nema17(part.Id, d) : null,
+                ("28BYJ-48", _, _) => DriverOf(reference, def) is { } d ? Byj48(part.Id, d) : null,
+                ("H206_encoder", _, _) => new EncoderDisk(part.Id, 20, reference) { Component = reference },
+                // Cono y alcance de la hoja de cada uno: HC-SR04 15° y 4 m; VL53L0X 25° y 2 m; FC-51 y TCRT5000, su haz de IR (verificar).
+                ("HC-SR04", _, _) => new RangeSensor(on, origin, look, Deg(15), 4, reference) { Component = reference },
+                ("VL53L0X_GY-VL53L0XV2", _, _) => new RangeSensor(on, origin, look, Deg(12.5), 2, reference) { Component = reference },
+                ("FC-51", _, _) => new RangeSensor(on, origin, look, Deg(17.5), 0.3, reference) { Component = reference },
+                ("TCRT5000_modulo", _, _) => new RangeSensor(on, origin, look, Deg(5), 0.03, reference) { Component = reference },
+                ("GY-521_MPU6050", _, _) => new InertialProbe(part.Id, default, reference) { Component = reference },
                 (_, ElectricalModel.Switch, _) => new ContactSwitch(part.Id, default, up,
                     def.Id.Contains("carrera", StringComparison.OrdinalIgnoreCase) ? SwitchSpec.Microswitch : SwitchSpec.Tact6x6, reference),
                 (_, ElectricalModel.Motor, _) => new DcMotorDrive(part.Id, reference,
@@ -56,7 +93,8 @@ public static partial class PhysicsCoupling
             };
             if (device is null)
             {
-                scene.AddNotice("FISICA_SIN_MODELO", $"«{part.Name}» es por fuera {reference} ({def.Id}), que todavía no tiene cara física" + (e.Behavior is "hall-module" or "hall-switch-module" ? " (no hay imanes del catálogo en el montaje)." : "."));
+                scene.AddNotice("FISICA_SIN_MODELO", $"«{part.Name}» es por fuera {reference} ({def.Id}), que todavía no tiene cara física" + (e.Behavior is "hall-module" or "hall-switch-module" ? " (no hay imanes del catálogo en el montaje)."
+                    : def.Id is "NEMA17_17HS4401" or "28BYJ-48" ? " (no hay un A4988, TMC2208 o ULN2003 conectado a sus bobinas)." : "."));
                 continue;
             }
             scene.Add(device);

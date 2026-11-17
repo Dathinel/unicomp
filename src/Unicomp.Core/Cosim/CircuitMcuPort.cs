@@ -147,7 +147,7 @@ public sealed class CircuitMcuPort : IMcuPort
     {
         int i = pwm.Gpio is >= 0 and < CosimLayout.Gpios ? _index[pwm.Gpio] : -1;
         if (i < 0) return;
-        _pins.SetPwm(i, pwm.Active ? pwm.Duty : null, pwm.PeriodPs * 1e-12, pwm.HighPs * 1e-12);
+        _pins.SetPwm(i, pwm.Active ? pwm.Duty : null);
         _devices.DeliverPwm(_pins.Nodes[3 + i], worldNs * 1e-9, pwm);
     }
 

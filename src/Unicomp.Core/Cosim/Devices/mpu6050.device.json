@@ -11,12 +11,12 @@
   "catalog": [ { "id": "GY-521_MPU6050", "vdd": "VCC", "gnd": "GND", "sda": "SDA", "scl": "SCL", "pins": { "AD0": "AD0", "INT": "INT" } } ],
   "pins": [ { "name": "INT", "role": "output" } ],
   "quantities": [
-    { "name": "ax", "label": "Aceleración X", "unit": "g", "min": -16, "max": 16, "default": 0 },
-    { "name": "ay", "label": "Aceleración Y", "unit": "g", "min": -16, "max": 16, "default": 0 },
-    { "name": "az", "label": "Aceleración Z", "unit": "g", "min": -16, "max": 16, "default": 1 },
-    { "name": "gx", "label": "Giro X", "unit": "°/s", "min": -2000, "max": 2000, "default": 0 },
-    { "name": "gy", "label": "Giro Y", "unit": "°/s", "min": -2000, "max": 2000, "default": 0 },
-    { "name": "gz", "label": "Giro Z", "unit": "°/s", "min": -2000, "max": 2000, "default": 0 },
+    { "name": "ax", "label": "Aceleración X", "unit": "g", "min": -16, "max": 16, "default": 0, "physics": "acceleration.x" },
+    { "name": "ay", "label": "Aceleración Y", "unit": "g", "min": -16, "max": 16, "default": 0, "physics": "acceleration.y" },
+    { "name": "az", "label": "Aceleración Z", "unit": "g", "min": -16, "max": 16, "default": 1, "physics": "acceleration.z" },
+    { "name": "gx", "label": "Giro X", "unit": "°/s", "min": -2000, "max": 2000, "default": 0, "physics": "angularVelocity.x" },
+    { "name": "gy", "label": "Giro Y", "unit": "°/s", "min": -2000, "max": 2000, "default": 0, "physics": "angularVelocity.y" },
+    { "name": "gz", "label": "Giro Z", "unit": "°/s", "min": -2000, "max": 2000, "default": 0, "physics": "angularVelocity.z" },
     { "name": "T", "label": "Temperatura", "unit": "°C", "min": -40, "max": 85, "default": 25 }
   ],
   "state": { "sampleDivider": 0, "config": 0, "gyroConfig": 0, "accelConfig": 0, "interruptPinConfig": 0, "interruptEnable": 0, "userControl": 0, "powerManagement1": 64, "powerManagement2": 0 },

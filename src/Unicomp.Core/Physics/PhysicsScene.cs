@@ -1,5 +1,6 @@
 using System.Globalization;
 using Unicomp.Core.Cad.Kernel;
+using Unicomp.Core.Devices;
 using Unicomp.Core.Geometry;
 using Unicomp.Core.Mechanics;
 using Unicomp.Core.Sync;
@@ -78,7 +79,28 @@ public sealed class PhysicsScene : IPhysicsStepper, IDisposable
     private int _drag = -1;
     private Vec3 _dragTarget;
     private readonly List<IPhysicsDevice> _devices = [];
+    private readonly ModelContext _context = new();
     private CircuitSimulation? _circuit;
+
+    /// <summary>Lo que ve la cara física de un modelo de F4: el dispositivo de la escena con los instantes pasados al reloj del MNA.</summary>
+    private sealed class ModelContext : IPhysicsContext
+    {
+        public IPhysicsDevice Device { get; set; } = null!;
+
+        public double Offset { get; set; }
+
+        public double Time { get; set; }
+
+        public bool TryRead(string quantity, out double value) => Device.TryRead(quantity, out value);
+
+        public void Apply(string output, double value) => Device.Apply(output, value);
+
+        public IReadOnlyList<(double Time, bool Level)> Edges(string signal)
+        {
+            var edges = Device.Edges(signal);
+            return edges.Count == 0 ? [] : [.. edges.Select(e => (e.Time + Offset, e.Level))];
+        }
+    }
 
     private PhysicsScene(MechanicsModel model, PhysicsSceneOptions options) => (_model, _options) = (model, options);
 
@@ -200,6 +222,18 @@ public sealed class PhysicsScene : IPhysicsStepper, IDisposable
             _world.Step(seconds, _options.CollisionSteps);
             Time += seconds;
             foreach (var d in _devices) d.After(this, seconds);
+            if (_circuit is { } circuit)
+            {
+                // El paso empezó en Time − seconds de la física, que para el MNA es su instante de ahora.
+                _context.Offset = circuit.Simulator.Time - (Time - seconds);
+                _context.Time = circuit.Simulator.Time;
+                foreach (var d in _devices)
+                    if (d.Component is { } component)
+                    {
+                        _context.Device = d;
+                        circuit.Devices.Physics(component, _context, seconds);
+                    }
+            }
             Steps++;
             StepWall += System.Diagnostics.Stopwatch.GetElapsedTime(started);
         }
