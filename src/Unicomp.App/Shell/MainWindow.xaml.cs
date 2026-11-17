@@ -196,6 +196,29 @@ internal sealed partial class MainWindow : Window, IShellHost, IDisposable
         Close();
     }
 
+    /// <summary>
+    /// Los paquetes <c>component</c> instalados en <c>&lt;datos&gt;\complementos\paquetes</c> (diseno-micros-fisica.md §4.3): sus
+    /// modelos entran en el registro de dispositivos y sus fichas en el catálogo. Uno roto se avisa y no impide los demás; los
+    /// instalados desde una carpeta local no están firmados y también se avisa.
+    /// </summary>
+    private ComponentCatalog WithComponentPackages(ComponentCatalog catalog)
+    {
+        var loaded = Unicomp.Core.Devices.Packages.ComponentPackages.LoadFolder(Path.Combine(Services.AppDataPaths.Root, "complementos", "paquetes"));
+        var errors = loaded.Errors.ToList();
+        catalog = Unicomp.Core.Devices.Packages.ComponentPackages.Install(catalog, loaded.Packages, errors);
+        if (errors.Count > 0)
+        {
+            Notify(NotificationSeverity.Warning, "Paquetes de componentes", string.Join(Environment.NewLine, errors));
+        }
+
+        if (loaded.Packages.Count > 0)
+        {
+            Notify(NotificationSeverity.Informational, "Paquetes de componentes sin firmar", $"Instalados desde la carpeta local: {string.Join(", ", loaded.Packages.Select(p => $"{p.Manifest.Name} {p.Manifest.Version}"))}. Sus modelos Wasm corren aislados y con combustible.");
+        }
+
+        return catalog;
+    }
+
     private void LoadCatalog()
     {
         string path = EditorServices.CatalogPath;
@@ -207,7 +230,8 @@ internal sealed partial class MainWindow : Window, IShellHost, IDisposable
 
         try
         {
-            _services = new EditorServices(new EditorSession(StartupWarmup.TakeCatalog() ?? CatalogJson.ReadFile(path)), _settings, this, new Views.Canvas.Thumbnails(Canvas.Assembly, ThumbnailCache.DefaultFolder));
+            var catalog = WithComponentPackages(StartupWarmup.TakeCatalog() ?? CatalogJson.ReadFile(path));
+            _services = new EditorServices(new EditorSession(catalog), _settings, this, new Views.Canvas.Thumbnails(Canvas.Assembly, ThumbnailCache.DefaultFolder));
             _document = new DocumentSession(_services.Session, _autosave);
         }
         catch (Exception ex) when (ex is IOException or System.Text.Json.JsonException)
@@ -222,6 +246,7 @@ internal sealed partial class MainWindow : Window, IShellHost, IDisposable
             view.Attach(_services);
         }
 
+        Inspector.PickSave = name => PickSaveAsync("Transacciones del bus (CSV)", ".csv", name, _settings.Current.LastExportFolder);
         Canvas.Mechanics.PickSave = name => PickSaveAsync("Plantillas y archivos de corte", ".pdf", name, _settings.Current.LastOpenFolder);
         Canvas.Mechanics.OpenAssembly = OpenFile;
         Canvas.Drawing.PickSave = name => PickSaveAsync("Plano en PDF (y DXF al lado)", ".pdf", name, _settings.Current.LastExportFolder);

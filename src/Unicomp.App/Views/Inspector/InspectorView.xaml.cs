@@ -84,7 +84,7 @@ internal sealed partial class InspectorView : UserControl, IEditorView
     public void Attach(EditorServices services)
     {
         _services = services;
-        foreach (var section in new[] { AssemblySection, IdentitySection, ValueSection, StimulusSection, PlacementSection, LiveSection, NotesSection, WireSection })
+        foreach (var section in new[] { AssemblySection, IdentitySection, ValueSection, StimulusSection, PlacementSection, LiveSection, BehaviorSection, NotesSection, WireSection })
         {
             section.Remember(services.Settings.Current);
         }
@@ -152,6 +152,8 @@ internal sealed partial class InspectorView : UserControl, IEditorView
             Show(LiveSection, pieces && _references.Count == 1 && (Session.Live.Running || Session.Live.Snapshot is not null));
             Show(NotesSection, pieces);
             Show(WireSection, wire);
+            Show(BehaviorSection, false);
+            _behaviorReference = null;
             if (pieces) FillPieces();
             else if (wire) FillWire();
             else FillAssembly();
@@ -266,6 +268,7 @@ internal sealed partial class InspectorView : UserControl, IEditorView
 
         string reference = _references[0];
         FillStimulus(reference, pieces[0].Definition);
+        FillBehavior(reference, pieces[0].Definition.Id);
         var placement = Views.Layout.PlacementOf(reference);
         var symbol = Views.Assembly.Schematic.SymbolOf(reference);
         int? legSpan = Session.LegSpanOf(reference);
@@ -283,6 +286,7 @@ internal sealed partial class InspectorView : UserControl, IEditorView
     /// <summary>Lectura en vivo de la pieza seleccionada: V por pin, I, P y el LED, con la barra frente a <c>ElectricalSpec.MaxCurrent</c>; la ventana la llama en cada cuadro simulado.</summary>
     public void RefreshLive()
     {
+        RefreshBehavior();
         if (_services is null || LiveSection.Visibility != Visibility.Visible || _references.Count != 1 || Session.Live.Snapshot is not { } snapshot)
         {
             return;

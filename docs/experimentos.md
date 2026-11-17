@@ -600,3 +600,36 @@ Mismo equipo, con otras rondas compilando a la vez. `arduino-language-server` y 
 - El servidor de lenguaje procesa los mensajes en orden: mientras genera la base de compilación, `didOpen` y lo que venga detrás esperan. El cliente no bloquea al editor: cada petición tiene 4 s de paciencia y si no, contestan las palabras de Arduino.
 - clangd 14 no rellena `labelDetails`: la firma va en la etiqueta («` begin(…)`», con espacio o «•» delante) y el nombre en `filterText`.
 - El monitor marca cada línea con el instante simulado de su primer carácter (el del registro de UART más un cuadro por byte, 86,8 µs a 115 200 baudios).
+
+## F4. MNA disperso y combustible de Wasm (17-nov, `micros/f4-comportamientos`): la escena de 200 nodos ≈ 10× más rápida; un bucle sin fin se corta en milisegundos
+
+Mismo equipo, con otras tres rondas compilando y probando a la vez. MNA en Release con la compilación por niveles apagada (`DOTNET_TieredCompilation=0`, lo más parecido al exe AOT; con ella encendida los métodos llamados menos de 30 veces quedan en el nivel 0 y las cifras salen 3–10 veces peores), mejor de 5 tandas de 50 pasos de 1 µs. Escena sintética: rejilla de filas × columnas con resistencias entre vecinos, un condensador a tierra por nodo, un diodo por columna en la última fila (Newton refactoriza en cada vuelta: 2–3 vueltas por paso) y 4 fuentes (`SparseMnaTests.Scene`).
+
+| Nodos (incógnitas) | Densa (µs/paso) | Dispersa (µs/paso) | Ganancia |
+|---|---|---|---|
+| 10 (14) | 4,5 | 4,1 | 1,1× |
+| 18 (22) | 9,5 | 6,7 | 1,4× |
+| 40 (44) | 27,6 | 15,6 | 1,8× |
+| 80 (84) | 115,7 | 33,3 | 3,5× |
+| 120 (124) | 483,8 | 92,4 | 5,2× |
+| **200 (204)** | **1587** | **164** | **9,7×** |
+| 300 (304) | 5257 | 300 | 17,6× |
+| 500 (504) | 15 270 | 851 | 17,9× |
+
+- 200 nodos: A con 948 no nulos, L 1467 y U 1472 (diagonales incluidas) con el orden de mínimo grado: el relleno es del 55 %. Por factorización, 42 µs reutilizando pivotes y 112 µs con pivoteo completo (Gilbert-Peierls con su recorrido por columna); la refactorización con los mismos pivotes (como `klu_refactor`) fue lo que bajó el paso de 352 a 164 µs. Resolver, 8–9 µs. El orden de mínimo grado de esos 204 se calcula en 1–12 ms, una vez al rearmar.
+- El §8.2 estimaba 20–40 µs por paso para 120 nodos «por factorización»; aquí son ≈ 30 µs por vuelta de Newton, con 2–3 vueltas por paso por los diodos. La tarea siguiente para bajar más es saltarse los dispositivos que no cambian y las islas sin conexión (§8.2).
+- La dispersa ya gana con 14 incógnitas; `Simulator.SparseThreshold` queda en 20 (`MnaSolver.Auto`). La estación (52 incógnitas) pasa a dispersa y da los mismos valores: diferencia máxima 0,000 µV en todos los nodos en 20 ms de transitorio (`SparseMnaTests.La_estacion_da_los_mismos_milivoltios_con_el_MNA_disperso`).
+
+Wasmtime 50.0.1 (la DLL completa de `native\bin\wasmtime`, 20,27 MB), mismo equipo, pruebas en Debug:
+
+| Medida | Medido |
+|---|---|
+| `wat2wasm` del módulo de prueba (registros por I²C con agenda, salida y magnitud) | 28,6 ms la primera vez (incluye cargar la DLL) |
+| Compilar el módulo con Cranelift | 11,1 ms; el mismo contenido otra vez sale de la caché por SHA-256 |
+| Instanciar el primer dispositivo (almacén, límites y enlazador con las 9 funciones `host_*`) | 10,7 ms; el segundo del mismo módulo, 0,35 ms |
+| Una llamada `dev_i2c` (escritura de un byte) de ida y vuelta | 1,35 µs, 23 unidades de combustible |
+| Bucle sin fin con 5 000 000 de combustible por llamada | cortado con `OUT_OF_FUEL` en 8,0 ms; el dispositivo queda en rojo y las llamadas siguientes contestan NACK sin entrar al módulo |
+| La estación con el firmware de prueba y un dispositivo Wasm colgado en 0x40 | el escaneo I²C sigue encontrando 0x38 y 0x77, temperatura de referencia 25,00 °C, aviso `MICRO_BUS` «sin combustible» (`DeviceBankTests.Un_dispositivo_Wasm_con_un_bucle_sin_fin_no_cuelga_la_estacion`) |
+
+- Con 1,35 µs por byte, una transacción de lectura de 6 bytes del BMP280 cuesta ≈ 10 µs en Wasm: por debajo de un cuanto de 20 µs del §2.4. El combustible por llamada (5·10⁶) deja ≈ 200 000 veces el trabajo de una llamada normal antes de cortar.
+- Peso: se distribuye la DLL completa (20,27 MB) y no la de `min\` (1,95 MB), que solo carga módulos ya compilados (`.cwasm`) y los ata a la versión exacta de Wasmtime: un paquete de terceros dejaría de cargar en cada actualización. Con ella el total medido en F0 queda en 145,0 MB frente a los 140 aprobados; ver «Resultado de F4, primera mitad».

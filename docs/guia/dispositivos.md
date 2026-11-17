@@ -302,12 +302,52 @@ powershell -NoProfile -ExecutionPolicy Bypass -File build\probar.ps1 -Filtro Uni
 
 La compilación exige cero advertencias. Si falta `native\bin\wasmtime\wasmtime.dll`, las pruebas `[WasmFact]` se muestran como omitidas. Eso no comprueba que tu módulo funcione: repite la prueba en un entorno que ya tenga Wasmtime.
 
-Prepara una carpeta con tu `*.device.json` y, para nivel 3, el `.wasm` indicado. La ficha enlaza un comportamiento a una pieza existente; no crea geometría ni una nueva pieza del catálogo. Esta revisión todavía no contiene el cargador de paquetes de componentes; no hay aquí un formato de manifiesto o un recorrido de instalación que puedas usar.
+## Instalarlo como paquete
 
-La instalación como paquete: ver la sección Paquetes cuando exista
+Un dispositivo se instala como un **paquete de componentes**: una carpeta con `paquete.json` en la raíz y los archivos que nombran sus elementos. El formato es el de los paquetes de Rodaje (`externo/rodaje/docs/formato-paquete.md`), con `"kind": "component"` y `"unicomp"` en `apps`:
 
-## Consultar el comportamiento
+```json
+{
+  "formatVersion": 1,
+  "id": "termometros-del-aula",
+  "version": "1.0.0",
+  "kind": "component",
+  "name": "Termómetros del aula",
+  "author": "Tu nombre",
+  "license": "CC0-1.0",
+  "apps": ["unicomp"],
+  "items": [
+    { "id": "termometro", "kind": "device", "name": "Termómetro didáctico", "file": "dispositivos/thermometer.device.json" },
+    { "id": "sensor", "kind": "part", "name": "Sensor del aula", "file": "piezas/sensor.json" },
+    { "id": "modelo", "kind": "model", "name": "Modelo 3D", "file": "modelos/sensor.glb" }
+  ]
+}
+```
 
-El contrato ofrece las magnitudes y el mapa vivo para la pestaña **Comportamiento**. En un descriptor de registros, cada fila expone dirección, nombre, acceso, valor y campos; `LastWritten` identifica lo que escribió el firmware en su última transacción de escritura con datos. Cambiar una magnitud no escribe un registro: la fórmula decide cuándo se captura o se lee.
+| Elemento | Qué es |
+|---|---|
+| `device` | Un `*.device.json`. Si es de nivel 3, su `.wasm` va junto a él (el nombre de `wasm` es relativo a la carpeta del descriptor). |
+| `part` | Una ficha del catálogo (una entrada de `catalogo.json`, formato en `docs/biblioteca.md`); su `file` (el GLB) es relativo a la carpeta del paquete. |
+| `model` | Un archivo del paquete que solo se comprueba que exista (el GLB de una ficha). |
 
-El diseño contempla edición y compilación desde esa pestaña. Esta guía no presupone que esos botones estén disponibles: para reproducir los ejemplos edita los archivos y ejecuta las pruebas anteriores. Si añades otro ajuste, una orden o un pin, añade una transacción de prueba que demuestre su respuesta.
+Copia la carpeta a `%LOCALAPPDATA%\Unicomp\complementos\paquetes\<id>\` (o a `complementos\paquetes` dentro de la carpeta de `UNICOMP_DATOS`) y abre Unicomp. Al arrancar, sus dispositivos entran en el registro de modelos y sus fichas en el catálogo:
+
+- Un paquete roto no impide los demás: el aviso dice cuál y por qué (falta `license`, una ruta sale del paquete, un descriptor de una Unicomp más nueva…).
+- Si el mismo `id` está dos veces, gana la versión mayor.
+- Una ficha con el id de una pieza que ya está en el catálogo no se carga; su dispositivo sí puede ir en una pieza oficial, detrás de los que trae Unicomp.
+- Un elemento de un tipo que esta Unicomp no conoce se omite con una nota.
+- Lo instalado desde una carpeta local **no está firmado** y se avisa. Un descriptor es dato; el `.wasm` es código, y por eso corre aislado y con combustible.
+
+Los archivos van en UTF-8, un JSON hasta 1 MB y un `.wasm` hasta 8 MB. Instalar desde un `.paquete` (el zip, el índice y la firma) lo hará el instalador de Rodaje.
+
+## Verlo en la app: la sección Comportamiento
+
+Elige en el montaje una pieza con modelos y abre la sección **Comportamiento** del inspector. Sin simular dice qué modelos lleva; simulando enseña, de cada uno (si hay varios, se elige en la lista):
+
+- **La cabecera:** nombre, nivel (propio, descriptor o WebAssembly), dirección I²C y la hoja de datos de donde salen sus registros.
+- **El motivo en rojo** si el modelo dejó de funcionar: se quedó sin combustible, tuvo una trampa o una expresión no se pudo evaluar. El bus contesta NACK y el aviso del micro dice lo mismo.
+- **Sus magnitudes**, cada una con su deslizador (temperatura, humedad, presión…). El cambio llega a la simulación en el acto; la fórmula decide cuándo lo ve el firmware (el AHT20, al pedirle una medida).
+- **El mapa de registros:** dirección, nombre, valor en hexadecimal, en binario partido por sus campos (`001|001|11`) y cada campo con su valor (`osrs_t=1 osrs_p=1 mode=3`). Lo que el firmware escribió en su última escritura va resaltado con ▶.
+- **Las transacciones** del bus con el instante simulado: `W 0x77 F4 27`, `R 0x77 → 51 2A 00`, un `NACK` donde no contestó. El filtro pide que estén todas las palabras que escribas (`0x77 W`, `F4`); se enseñan las 200 últimas de las 2000 que se guardan. **Exportar…** las guarda en CSV (pieza, dispositivo, tiempo, bus y transacción) con el filtro aplicado.
+
+Cambiar una magnitud no escribe un registro: la fórmula decide cuándo se captura o se lee. Si añades otro ajuste, una orden o un pin, añade una transacción de prueba que demuestre su respuesta.

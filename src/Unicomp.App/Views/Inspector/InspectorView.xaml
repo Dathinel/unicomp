@@ -78,6 +78,37 @@
                 </StackPanel>
             </local:InspectorSection>
 
+            <!--
+                F4 (diseno-micros-fisica.md §4.4): los modelos de dispositivo de la pieza. Sus magnitudes con deslizador, el mapa de
+                registros vivo (hexadecimal y binario por campos, la última escritura del firmware resaltada) y el registro de
+                transacciones del bus con su sello, filtro y exportación. Un modelo en rojo (sin combustible, trampa) dice por qué.
+            -->
+            <local:InspectorSection x:Name="BehaviorSection" Key="comportamiento" Title="Comportamiento">
+                <StackPanel Spacing="4">
+                    <ComboBox x:Name="BehaviorDeviceBox" HorizontalAlignment="Stretch" SelectionChanged="OnBehaviorDeviceChanged" AutomationProperties.Name="Modelo del componente" />
+                    <TextBlock x:Name="BehaviorHeaderText" Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" TextTrimming="None" IsTextSelectionEnabled="True" />
+                    <TextBlock x:Name="BehaviorFaultText" Foreground="{StaticResource WarningErrorBrush}" TextWrapping="Wrap" TextTrimming="None" IsTextSelectionEnabled="True" AutomationProperties.LiveSetting="Assertive" />
+                    <StackPanel x:Name="BehaviorQuantitiesPanel" Spacing="2" AutomationProperties.Name="Magnitudes del dispositivo" />
+                    <TextBlock x:Name="BehaviorRegistersLabel" Text="Mapa de registros" Style="{StaticResource CaptionTextStyle}" Margin="0,4,0,0" />
+                    <ScrollViewer x:Name="BehaviorRegistersScroll" MaxHeight="220" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto" HorizontalScrollMode="Auto">
+                        <TextBlock x:Name="BehaviorRegistersText" FontFamily="{StaticResource MonoFontFamily}" IsTextSelectionEnabled="True" AutomationProperties.Name="Mapa de registros" />
+                    </ScrollViewer>
+                    <TextBlock Text="Transacciones" Style="{StaticResource CaptionTextStyle}" Margin="0,4,0,0" />
+                    <Grid ColumnSpacing="6">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBox x:Name="BehaviorFilterBox" PlaceholderText="Filtrar: 0x77, W, F4…" TextChanged="OnBehaviorFilterChanged" AutomationProperties.Name="Filtro del registro de transacciones" />
+                        <Button Grid.Column="1" Content="Exportar…" Click="OnBehaviorExportClick" ToolTipService.ToolTip="Guardar las transacciones filtradas en CSV" />
+                    </Grid>
+                    <ScrollViewer x:Name="BehaviorLogScroll" MaxHeight="240" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto" HorizontalScrollMode="Auto">
+                        <TextBlock x:Name="BehaviorLogText" FontFamily="{StaticResource MonoFontFamily}" IsTextSelectionEnabled="True" AutomationProperties.Name="Registro de transacciones" />
+                    </ScrollViewer>
+                    <TextBlock x:Name="BehaviorLogCount" Style="{StaticResource CaptionTextStyle}" />
+                </StackPanel>
+            </local:InspectorSection>
+
             <!-- F2.9: la tarjeta de capacidades de una placa con micro (diseno-micros-fisica.md §2.7); lo no emulado, en gris. -->
             <local:InspectorSection x:Name="CardSection" Key="tarjeta" Title="Tarjeta de la placa">
                 <StackPanel Spacing="4">

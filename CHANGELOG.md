@@ -4,6 +4,18 @@
 
 Una entrada por tarea: qué cambia para quien usa la app y la evidencia. El detalle de clases está en el historial de git y el diseño en `docs/diseno.md`.
 
+### Micros F4, primera mitad: comportamientos abiertos y MNA disperso (17-nov, rama `micros/f4-comportamientos`)
+
+`diseno-micros-fisica.md` §4 y §8.2; resultado y cifras en «Resultado de F4, primera mitad» y en `experimentos.md` («F4. MNA disperso y combustible de Wasm»).
+
+- **Modelos de dispositivo v1.** Cada pieza del catálogo puede llevar modelos con cuatro caras (eléctrica, digital, física y visual), propios en C#, por descriptor JSON o en WebAssembly. La simulación los crea al armar el circuito, pone sus salidas en el MNA (a VDD o a GND por 50 Ω, o al aire), les pasa los flancos de sus entradas con histéresis, el PWM del micro y una agenda determinista; uno que falla queda en rojo con el motivo y el resto sigue. El bus I²C del micro emulado atiende a cualquier modelo, no solo a los descriptores.
+- **Descriptores ampliados** sin cambiar su formato: campos de bits, valor de reinicio, registros W1C, el pin que cambia la dirección I²C, SPI por registros (con el bit de lectura) y los pines con su papel. El BMP280 de la estación lleva los nombres de su calibración y los campos de `ctrl_meas`, `config` y `status`.
+- **Dispositivos en WebAssembly** (Wasmtime 50 por su API en C): la ABI de dispositivo v1 (`dev_*` y `host_*`), sin archivos ni red, 16 MiB de memoria y combustible por llamada. **Un dispositivo con un bucle sin fin se corta en milisegundos y queda en rojo; la estación sigue leyendo sus dos sensores** (prueba con el firmware de la estación y un módulo que se cuelga en 0x40).
+- **Sección Comportamiento** en el inspector: los modelos de la pieza, sus magnitudes con deslizador (por fin la temperatura, la humedad y la presión del AHT20+BMP280 se cambian desde la app), el mapa de registros vivo en hexadecimal y en binario por campos con la última escritura del firmware resaltada, y el registro de transacciones con su sello, filtro y exportación a CSV. Autoprueba: línea `comportamiento:` y `autoprueba-comportamiento.png`.
+- **Paquetes de componentes** desde una carpeta local (`complementos\paquetes`): `paquete.json` con el formato de Rodaje, `kind: component`, dispositivos de nivel 2 y 3, fichas del catálogo y modelos; uno roto no impide los demás y lo no firmado se avisa. La instalación desde un `.paquete` la hará Rodaje (P0).
+- **MNA disperso:** LU dispersa con orden de mínimo grado y refactorización con los mismos pivotes; se usa sola desde 20 incógnitas. La estación da los mismos milivoltios (ni un microvoltio de diferencia en 20 ms); una escena de 200 nodos va ≈ 10 veces más rápida (1,6 ms → 0,16 ms por paso) y una de 500, ≈ 18 veces.
+- Guía `docs\guia\dispositivos.md` (escribir un dispositivo por descriptor o en Wasm, instalarlo y verlo en la sección Comportamiento), por ChatGPT; pruebas de libro de la LU dispersa por Gemini.
+
 ### Mecánica M4: esfuerzos por elementos finitos (16-nov, rama `mecanica/m4-fem`)
 
 Nivel 2 de esfuerzos de `diseno-mecanica.md` §5.2, entero en Core (`Unicomp.Core.Mechanics.Fem`, sin dependencias nuevas) salvo la vista.

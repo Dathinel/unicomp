@@ -127,10 +127,45 @@ internal sealed partial class MainWindow
         if (problems.Count > 0) throw new InvalidDataException($"Autoprueba: el firmware de la estación en el micro emulado: {string.Join("; ", problems)}.\n{serial}");
 
         session.Live.Pause();
+        string behavior = await SelfTestBehaviorAsync(dist, session);
         string serialPanels = await SelfTestSerialPanelsAsync(dist, session, micro, Log);
         var es = Unicomp.Core.Mechanics.SpanishNumbers.Culture;
         string compiled = build.Cached ? "imagen en caché" : string.Create(es, $"compilado en {build.Elapsed.TotalSeconds:0.0} s");
-        return string.Create(es, $"micro: estación por su guía con estacion_meteo.ino en {micro}, {compiled}, corriendo a los {toRunning.TotalSeconds:0.0} s del clic; 10 s simulados en {seconds:0.0} s (×{10 / seconds:0.00}); {frames.Frames.Count} tramas, I2C 0x38 0x77; T {t:0.00} °C (MNA {mna:0.00}), 3V3 {v33:0} mV, viento {kmh:0.0} km/h ({stimulusKmh:0.0} de estímulo), AHT20 25 °C 50 %, BMP280 1013,25 hPa; «cal?» contestado; {tcpFrames.Frames.Count} tramas por 127.0.0.1:{port}; captura autoprueba-micro.png\n{serialPanels}");
+        return string.Create(es, $"micro: estación por su guía con estacion_meteo.ino en {micro}, {compiled}, corriendo a los {toRunning.TotalSeconds:0.0} s del clic; 10 s simulados en {seconds:0.0} s (×{10 / seconds:0.00}); {frames.Frames.Count} tramas, I2C 0x38 0x77; T {t:0.00} °C (MNA {mna:0.00}), 3V3 {v33:0} mV, viento {kmh:0.0} km/h ({stimulusKmh:0.0} de estímulo), AHT20 25 °C 50 %, BMP280 1013,25 hPa; «cal?» contestado; {tcpFrames.Frames.Count} tramas por 127.0.0.1:{port}; captura autoprueba-micro.png\n{behavior}{serialPanels}");
+    }
+
+    /// <summary>
+    /// F4 (§4.4): la sección Comportamiento del módulo AHT20+BMP280 con la estación corriendo: el mapa de registros del BMP280
+    /// con ctrl_meas por campos y el registro de transacciones con las lecturas del firmware de verdad.
+    /// </summary>
+    private async Task<string> SelfTestBehaviorAsync(string dist, EditorSession session)
+    {
+        string module = session.Views.Circuit.Components.FirstOrDefault(c => c.DefinitionId == "AHT20_BMP280")?.Reference
+            ?? throw new InvalidDataException("Autoprueba: la estación de la guía no tiene el módulo AHT20+BMP280.");
+        session.SelectReference(module);
+        Refresh();
+        Inspector.Refresh(Canvas.ShowingSchematic);
+        Inspector.RefreshLive();
+        await Task.Delay(200);
+        var devices = session.Live.Inspect(module);
+        var problems = new List<string>();
+        if (devices.Select(d => d.Info.Id).ToArray() is not ["aht20", "bmp280"]) problems.Add($"modelos {string.Join(", ", devices.Select(d => d.Info.Id))}");
+        if (devices.FirstOrDefault(d => d.Info.Id == "aht20") is not { TransactionCount: > 0 }) problems.Add("el AHT20 no tiene transacciones");
+        else if (!Inspector.BehaviorLog.Contains("W 0x38 AC 33 00", StringComparison.Ordinal)) problems.Add($"el registro del AHT20 no enseña la medida: {Inspector.BehaviorLog[..Math.Min(200, Inspector.BehaviorLog.Length)]}");
+        Inspector.SelectBehaviorDevice(1);
+        Inspector.RefreshLive();
+        await Task.Delay(200);
+        if (!Inspector.BehaviorRegisters.Contains("ctrl_meas", StringComparison.Ordinal) || !Inspector.BehaviorRegisters.Contains("osrs_t=", StringComparison.Ordinal))
+            problems.Add("el mapa de registros del BMP280 no tiene ctrl_meas por campos");
+        if (!Inspector.BehaviorLog.Contains("R 0x77 →", StringComparison.Ordinal)) problems.Add("el registro del BMP280 no tiene lecturas");
+        if (problems.Count > 0) throw new InvalidDataException($"Autoprueba: la sección Comportamiento: {string.Join("; ", problems)}.");
+        byte[] pixels = CaptureWindow(out int w, out int h);
+        File.WriteAllBytes(Path.Combine(dist, "autoprueba-comportamiento.png"), await PngImage.EncodeAsync(pixels, w, h));
+        session.SelectReference(null);
+        Refresh();
+        var bmp = devices[1];
+        return string.Create(Unicomp.Core.Mechanics.SpanishNumbers.Culture,
+            $"comportamiento: {module} con AHT20 y BMP280 por descriptor; {bmp.Registers.Count} registros del BMP280, {devices[0].TransactionCount} + {bmp.TransactionCount} transacciones; captura autoprueba-comportamiento.png\n");
     }
 
     /// <summary>
