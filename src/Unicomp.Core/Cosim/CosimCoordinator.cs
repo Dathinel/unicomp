@@ -94,6 +94,29 @@ public sealed class CosimCoordinator : IDisposable
 
     public CosimSpeed Speed => _meter.Read();
 
+    /// <summary>
+    /// La tarjeta de cada micro (§2.4.5): velocidad propia y CPU ocupada en la ventana del medidor; las instrucciones por segundo de
+    /// pared, entre esta lectura y la anterior (por eso lo lee una sola vez por tramo quien publica: la simulación).
+    /// </summary>
+    public IReadOnlyList<McuStatus> Status()
+    {
+        var micros = _meter.Micros();
+        long now = Stopwatch.GetTimestamp();
+        var list = new List<McuStatus>(_slots.Count);
+        for (int i = 0; i < _slots.Count; i++)
+        {
+            var s = _slots[i];
+            ulong instructions = s.Live ? s.Engine.Counters.Instructions : s.LastInstructions;
+            double seconds = s.LastRead == 0 ? 0 : Stopwatch.GetElapsedTime(s.LastRead, now).TotalSeconds;
+            double ips = seconds > 0 && instructions >= s.LastInstructions ? (instructions - s.LastInstructions) / seconds : 0;
+            (s.LastInstructions, s.LastRead) = (instructions, now);
+            var fault = s.Live ? null : _faults.FirstOrDefault(f => f.Reference == s.Engine.Reference);
+            var (speed, busy) = i < micros.Length ? micros[i] : (double.NaN, double.NaN);
+            list.Add(new McuStatus(s.Engine.Reference, s.Port.Board, s.Live, fault?.Message, s.Live && s.Engine.Halted, speed, busy, ips));
+        }
+        return list;
+    }
+
     /// <summary>Un cuanto fijo en lugar de la escalera (para medir la barrera); null, el de §2.4.4.</summary>
     public CosimQuantum? FixedQuantum { get; set; }
 
@@ -432,6 +455,8 @@ public sealed class CosimCoordinator : IDisposable
         public IMcuPort Port { get; } = port;
         public ulong Offset => offset;
         public (ulong Fall, ulong Rise)? PinBreaks { get; set; }
+        public ulong LastInstructions { get; set; }
+        public long LastRead { get; set; }
         public bool BreakRequested { get; set; }
         public bool Live { get; set; } = true;
         public ulong FineUntil { get; private set; }

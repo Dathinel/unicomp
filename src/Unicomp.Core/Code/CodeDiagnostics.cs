@@ -113,6 +113,74 @@ public sealed record CompileReport(bool Success, string? BuildPath, IReadOnlyLis
         }
     }
 
+    /// <summary>
+    /// El mismo informe desde la respuesta de <c>arduino-cli daemon</c> (gRPC): el <c>BuilderResult</c> en protobuf (build_path 1,
+    /// used_libraries 2, executable_sections_size 3, build_platform 5, diagnostics 8), la salida del compilador y el error de gRPC.
+    /// </summary>
+    public static CompileReport FromDaemon(ReadOnlyMemory<byte> builderResult, string compilerOut, string compilerErr, string? error)
+    {
+        string? buildPath = null;
+        var diagnostics = new List<CodeDiagnostic>();
+        var libraries = new List<PackageVersion>();
+        PackageVersion? platform = null;
+        long text = 0, textMax = 0, data = 0, dataMax = 0;
+        try
+        {
+            foreach (var f in ProtoReader.Fields(builderResult))
+            {
+                switch (f.Number)
+                {
+                    case 1: buildPath = f.Text; break;
+                    case 2:
+                        string name = "", version = "", folder = "";
+                        int location = 0;
+                        foreach (var l in ProtoReader.Fields(f.Data))
+                            switch (l.Number) { case 1: name = l.Text; break; case 10: folder = l.Text; break; case 21: version = l.Text; break; case 24: location = (int)l.Value; break; }
+                        // LibraryLocation de arduino-cli, con los nombres de su salida JSON.
+                        string where = location switch { 0 => "ide_builtin", 1 => "user", 2 => "platform", 3 => "ref-platform", 4 => "unmanaged", _ => "profile" };
+                        if (name.Length > 0) libraries.Add(new PackageVersion(name, version, where, folder.Length > 0 ? folder : null));
+                        break;
+                    case 3:
+                        string section = "";
+                        long size = 0, max = 0;
+                        foreach (var s in ProtoReader.Fields(f.Data))
+                            switch (s.Number) { case 1: section = s.Text; break; case 2: size = (long)s.Value; break; case 3: max = (long)s.Value; break; }
+                        if (section == "text") (text, textMax) = (size, max);
+                        else if (section == "data") (data, dataMax) = (size, max);
+                        break;
+                    case 5:
+                        string id = "", ver = "", dir = "", url = "";
+                        foreach (var p in ProtoReader.Fields(f.Data))
+                            switch (p.Number) { case 1: id = p.Text; break; case 2: ver = p.Text; break; case 3: dir = p.Text; break; case 4: url = p.Text; break; }
+                        if (id.Length > 0) platform = new PackageVersion(id, ver, null, dir.Length > 0 ? dir : null, url.Length > 0 ? url : null);
+                        break;
+                    case 8:
+                        string severity = "", message = "", file = "";
+                        long line = 0, column = 0;
+                        foreach (var d in ProtoReader.Fields(f.Data))
+                            switch (d.Number) { case 1: severity = d.Text; break; case 2: message = d.Text; break; case 3: file = d.Text; break; case 4: line = (long)d.Value; break; case 5: column = (long)d.Value; break; }
+                        if (file.Length == 0) break;
+                        int cut = message.IndexOf('\n', StringComparison.Ordinal);
+                        diagnostics.Add(new CodeDiagnostic(file, new TextPosition((int)Math.Max(0, line - 1), (int)Math.Max(0, column - 1)), null, Severity(severity),
+                            cut < 0 ? message : message[..cut], "arduino-cli"));
+                        break;
+                }
+            }
+        }
+        catch (FormatException e)
+        {
+            error ??= "respuesta de arduino-cli daemon ilegible: " + e.Message;
+        }
+        bool ok = error is null;
+        if (!ok && error!.Length == 0) error = null;
+        if (!ok) error ??= diagnostics.FirstOrDefault(d => d.Severity == DiagnosticSeverity.Error)?.Message ?? FirstErrorLine(compilerErr);
+        return new CompileReport(ok, buildPath, diagnostics, textMax > 0 ? new SketchSize(text, textMax, data, dataMax) : null, compilerOut, compilerErr, ok ? null : error)
+        {
+            Libraries = libraries,
+            Platform = platform,
+        };
+    }
+
     private static CompileReport Failed(string message) => new(false, null, [], null, "", message, message.Length > 300 ? message[..300] + "…" : message);
 
     private static DiagnosticSeverity Severity(string? text) => text?.ToUpperInvariant() switch

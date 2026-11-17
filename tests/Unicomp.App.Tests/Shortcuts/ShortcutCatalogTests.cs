@@ -42,7 +42,7 @@ public sealed class ShortcutCatalogTests
 
     [Fact]
     public void Text_input_only_lets_file_view_sim_and_help_through() =>
-        Assert.All(ShortcutCatalog.All, a => Assert.Equal(a.Group is "file" or "view" or "sim" or "help", a.WorksInTextInput));
+        Assert.All(ShortcutCatalog.All, a => Assert.Equal(a.Group is "file" or "view" or "sim" or "debug" or "help", a.WorksInTextInput));
 
     [Fact]
     public void Every_action_tag_in_the_xaml_is_registered()

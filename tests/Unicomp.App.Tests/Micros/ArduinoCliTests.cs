@@ -220,6 +220,7 @@ public sealed class ArduinoCliTests : IDisposable
         string image = Path.Combine(bench.BuildCache, $"blink-{ArduinoCli.Fingerprint(Path.GetDirectoryName(ino)!, "esp32:esp32:nodemcu-32s")}.bin");
         Directory.CreateDirectory(bench.BuildCache);
         using (var f = File.Create(image)) f.SetLength(McuOpenOptions.FlashBytes);
+        File.WriteAllText(ArduinoCli.Elf(image), "");
         var build = await bench.BuildAndLoadAsync(c.Components[2], Catalog.Get("NodeMCU_32S"));
         Assert.True(build is { Ok: true, Cached: true }, build.Message);
         Assert.Equal(image, host.Image("M1"));

@@ -143,7 +143,13 @@ public sealed partial class ArduinoCli(string executable, string cacheFolder)
     public bool OptimizeForDebug { get; init; }
 
     /// <summary>El mismo arduino-cli compilando con -Og.</summary>
-    public ArduinoCli ForDebug() => new(Executable, cacheFolder) { ConfigFile = ConfigFile, Warnings = Warnings, OptimizeForDebug = true };
+    public ArduinoCli ForDebug() => new(Executable, cacheFolder) { ConfigFile = ConfigFile, Warnings = Warnings, OptimizeForDebug = true, UseDaemon = UseDaemon };
+
+    /// <summary>
+    /// Compilar por <c>arduino-cli daemon</c> vivo (<see cref="ArduinoDaemon"/>): sin arrancar arduino-cli ni recargar sus índices en
+    /// cada compilación. Si el daemon no arranca o falla la llamada, la línea de órdenes de siempre.
+    /// </summary>
+    public bool UseDaemon { get; init; }
 
     /// <summary>Compila (o toma de la caché) y devuelve la imagen unida; en el log va la salida del compilador tal cual.</summary>
     public async Task<FirmwareBuild> BuildAsync(string sketch, string fqbn, CancellationToken cancellationToken = default)
@@ -192,7 +198,20 @@ public sealed partial class ArduinoCli(string executable, string cacheFolder)
     /// <summary>Con <paramref name="dumpProfile"/>, el informe trae el perfil de <c>sketch.yaml</c> de lo usado (F2.5).</summary>
     public async Task<(CompileReport Report, string Log)> CompileAsync(string folder, string fqbn, bool dumpProfile, CancellationToken cancellationToken = default)
     {
-        string[] debug = OptimizeForDebug ? ["--optimize-for-debug", "--build-path", Path.Combine(cacheFolder, "build-og", Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(folder)))[..32])] : [];
+        string? debugBuild = OptimizeForDebug ? Path.Combine(cacheFolder, "build-og", Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(folder)))[..32]) : null;
+        if (UseDaemon && !dumpProfile && OperatingSystem.IsWindows() && await ArduinoDaemon.GetAsync(Executable, ConfigFile, cancellationToken).ConfigureAwait(false) is { } daemon)
+        {
+            try
+            {
+                var viaDaemon = await daemon.CompileAsync(folder, fqbn, Warnings, OptimizeForDebug, debugBuild, cancellationToken).ConfigureAwait(false);
+                return (viaDaemon, (viaDaemon.CompilerOut + viaDaemon.CompilerErr).Trim());
+            }
+            catch (Exception e) when (e is HttpRequestException or IOException or FormatException)
+            {
+                Trace.WriteLine($"Unicomp: arduino-cli daemon falló ({e.Message}); se compila por la línea de órdenes.");
+            }
+        }
+        string[] debug = debugBuild is not null ? ["--optimize-for-debug", "--build-path", debugBuild] : [];
         string[] args = ["compile", "--fqbn", fqbn, "--format", "json", "--warnings", Warnings, .. debug, .. dumpProfile ? new[] { "--dump-profile" } : [], folder];
         var (json, errors, exit) = await RunAsync(args, cancellationToken).ConfigureAwait(false);
         if (exit is null) return (new CompileReport(false, null, [], null, "", "", $"arduino-cli no terminó en {Timeout.TotalMinutes:0} min"), "");

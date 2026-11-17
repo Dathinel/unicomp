@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
+﻿<?xml version="1.0" encoding="utf-8"?>
 <!--
     Inspector (panel derecho, diseno.md §3.4): sin selección, el montaje; con una pieza, identidad, valor (con las bandas
     de la resistencia), colocación, lectura en vivo y notas; con varias, solo lo común; con un cable, color, largo y red.
@@ -83,6 +83,14 @@
                 <StackPanel Spacing="4">
                     <TextBlock x:Name="CardText" Style="{StaticResource BodyTextStyle}" TextWrapping="Wrap" TextTrimming="None" IsTextSelectionEnabled="True" AutomationProperties.Name="Tarjeta de la placa" />
                     <TextBlock x:Name="CardMissingText" Style="{StaticResource CaptionTextStyle}" Foreground="{StaticResource TextMutedBrush}" TextWrapping="Wrap" TextTrimming="None" />
+                </StackPanel>
+            </local:InspectorSection>
+
+            <!-- F3 (§2.4.5): el micro emulado en marcha: velocidad propia, CPU del invitado ocupada e instrucciones por segundo; «Cerrarlo» si no responde. -->
+            <local:InspectorSection x:Name="McuSection" Key="micro" Title="Micro emulado">
+                <StackPanel Spacing="4">
+                    <TextBlock x:Name="McuText" Style="{StaticResource BodyTextStyle}" TextWrapping="Wrap" TextTrimming="None" IsTextSelectionEnabled="True" AutomationProperties.Name="Micro emulado" />
+                    <Button x:Name="McuKillButton" Content="Cerrarlo" Click="OnMcuKillClick" AutomationProperties.Name="Cerrar el micro emulado" />
                 </StackPanel>
             </local:InspectorSection>
 

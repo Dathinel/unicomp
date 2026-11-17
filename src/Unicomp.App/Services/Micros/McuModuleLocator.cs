@@ -15,6 +15,10 @@ public static class McuModuleLocator
     /// <summary>La ruta del exe, o null si no está en ningún sitio.</summary>
     public static string? FindEsp32(string? preferencesFolder, string? entorno = null, string? startFolder = null)
     {
+        // Una rama que prueba parches nuevos del módulo lo deja en otra carpeta (compilar-qemu-esp32.ps1 -Modulo) y la nombra en
+        // UNICOMP_MODULO_ESP32: manda tras Preferencias, salvo que quien llama dé su propio .entorno.
+        string? branch = entorno is null ? Environment.GetEnvironmentVariable("UNICOMP_MODULO_ESP32") : null;
+        if (string.IsNullOrWhiteSpace(preferencesFolder) && branch is { Length: > 0 } && File.Exists(Path.Combine(branch.Trim(), Esp32Exe))) return Path.Combine(branch.Trim(), Esp32Exe);
         foreach (string folder in Candidates(preferencesFolder, entorno ?? Environment.GetEnvironmentVariable("UNICOMP_ENTORNO"), startFolder ?? AppContext.BaseDirectory))
         {
             string exe = Path.Combine(folder, Esp32Exe);
@@ -42,8 +46,6 @@ public static class McuModuleLocator
     public static IEnumerable<string> Candidates(string? preferencesFolder, string? entorno, string startFolder)
     {
         if (!string.IsNullOrWhiteSpace(preferencesFolder)) yield return preferencesFolder.Trim();
-        // Una rama que prueba parches nuevos del módulo lo deja en otra carpeta (compilar-qemu-esp32.ps1 -Modulo) y la nombra aquí.
-        if (Environment.GetEnvironmentVariable("UNICOMP_MODULO_ESP32") is { Length: > 0 } module) yield return module.Trim();
         if (!string.IsNullOrWhiteSpace(entorno)) yield return Path.Combine(entorno.Trim(), EntornoSubfolder);
         for (var dir = new DirectoryInfo(startFolder); dir is not null; dir = dir.Parent)
         {

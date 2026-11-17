@@ -469,11 +469,61 @@ static uint64_t xoshiro(void) {
 static double uniform01(void) { return (double)(xoshiro() >> 11) * 0x1.0p-53; }
 static double gauss(void) { double u = uniform01(), v = uniform01(); if (u < 1e-300) u = 1e-300; return sqrt(-2 * log(u)) * cos(2 * M_PI * v); }
 
-// shortcut: inversa del ajuste lineal del IDF (esp_adc_cal, Vref 1100 mV; los coeficientes de ADC1 también para
-// ADC2), no la tabla medida con barrido_adc; F1.3 la sustituye por adc-esp32-vref1100.csv.
+// Sin la tabla medida (adc-esp32-vref1100.csv junto al exe): la inversa del ajuste lineal del IDF (esp_adc_cal, Vref 1100 mV;
+// los coeficientes de ADC1 también para ADC2).
 static const double adc_a[4] = { 57431.0 * 1100 / 4096, 76236.0 * 1100 / 4096, 105481.0 * 1100 / 4096, 196602.0 * 1100 / 4096 };
 static const double adc_b[4] = { 75, 78, 107, 142 };
 static uint32_t air_notice;
+
+// La tabla medida con barrido_adc (§2.4.7, «La tabla» y «La inversa»): por columna (ADC1 a0-a3, ADC2 a0-a3), los puntos (mV, media
+// de las cuentas que dan ese mV) en orden creciente.
+static double tbl_mv[8][4096], tbl_raw[8][4096];
+static int tbl_n[8];
+static char tbl_desc[160] = "ajuste lineal del IDF (falta adc-esp32-vref1100.csv), vref 1100";
+
+static void load_adc_table(const char *dir) {
+    char path[MAX_PATH + 40];
+    snprintf(path, sizeof path, "%s\\adc-esp32-vref1100.csv", dir);
+    FILE *f = fopen(path, "r");
+    if (!f) return;
+    static int raw_of[8][4096], mv_of[8][4096];
+    int rows = 0;
+    char line[256], version[120] = "";
+    while (fgets(line, sizeof line, f)) {
+        if (line[0] == '#') { if (!version[0] && sscanf(line, "# arduino-esp32 %100[^,]", version) != 1) version[0] = 0; continue; }
+        int r, m[8];
+        if (sscanf(line, "%d,%d,%d,%d,%d,%d,%d,%d,%d", &r, &m[0], &m[1], &m[2], &m[3], &m[4], &m[5], &m[6], &m[7]) != 9 || r < 0 || r > 4095) continue;
+        for (int c = 0; c < 8; c++) { raw_of[c][rows] = r; mv_of[c][rows] = m[c]; }
+        rows++;
+    }
+    fclose(f);
+    if (rows != 4096) return;
+    for (int c = 0; c < 8; c++) {
+        int n = 0;
+        for (int i = 0; i < rows;) {
+            if (mv_of[c][i] < 0) { i++; continue; }
+            int j = i; double sum = 0;
+            while (j < rows && mv_of[c][j] == mv_of[c][i]) sum += raw_of[c][j++];
+            if (n > 0 && mv_of[c][i] <= tbl_mv[c][n - 1]) { i = j; continue; }   // no creciente: se salta (no pasa con el ajuste del IDF)
+            tbl_mv[c][n] = mv_of[c][i]; tbl_raw[c][n] = sum / (j - i); n++;
+            i = j;
+        }
+        tbl_n[c] = n;
+    }
+    snprintf(tbl_desc, sizeof tbl_desc, "arduino-esp32 %s medida con barrido_adc, vref 1100", version[0] ? version : "?");
+}
+
+// La cuenta (sin redondear) que da mv por la columna c; < 0 si la columna no tiene tabla.
+static double adc_inverse(int c, double mv) {
+    int n = tbl_n[c];
+    if (n < 2) return -1;
+    if (mv <= tbl_mv[c][0]) return 0;
+    if (mv >= tbl_mv[c][n - 1]) return 4095;
+    int lo = 0, hi = n - 1;
+    while (hi - lo > 1) { int mid = (lo + hi) / 2; if (tbl_mv[c][mid] <= mv) lo = mid; else hi = mid; }
+    double f = (mv - tbl_mv[c][lo]) / (tbl_mv[c][hi] - tbl_mv[c][lo]);
+    return tbl_raw[c][lo] + f * (tbl_raw[c][hi] - tbl_raw[c][lo]);
+}
 
 static int hk_adc_convert(int unit, int ch, int atten, int64_t now) {
     int row = unit == 1 ? ch : 8 + ch;
@@ -499,7 +549,8 @@ static int hk_adc_convert(int unit, int ch, int atten, int64_t now) {
     } else {
         uv = u0 + f * ((double)u1 - u0);
         double mv = uv / 1000.0;
-        double xr = (mv - adc_b[atten]) * 65536.0 / adc_a[atten];
+        double xr = adc_inverse((unit - 1) * 4 + atten, mv);
+        if (xr < 0) xr = (mv - adc_b[atten]) * 65536.0 / adc_a[atten];
         if (adc_noise > 0) xr += adc_noise * gauss();
         xr = nearbyint(xr);   // redondeo a par con el modo por omisión
         raw = xr < 0 ? 0 : xr > 4095 ? 4095 : (int)xr;
@@ -616,8 +667,8 @@ static void send_open_result(void) {
     char out[600];
     snprintf(out, sizeof out,
              "{\"type\":\"result\",\"id\":%lld,\"value\":{\"layoutMinor\":%d,\"module\":\"%s\",\"qemu\":\"%s\",\"fork\":\"%s\","
-             "\"patches\":\"%s\",\"stopGranularityNs\":%lld,\"adcTable\":\"ajuste lineal del IDF (provisional hasta F1.3), vref 1100\"}}",
-             (long long)open_id, UC_LAYOUT_MINOR, MODULE_VERSION, QEMU_VERSION, FORK_COMMIT, UNICOMP_PARCHES, (long long)gran);
+             "\"patches\":\"%s\",\"stopGranularityNs\":%lld,\"adcTable\":\"%s\"}}",
+             (long long)open_id, UC_LAYOUT_MINOR, MODULE_VERSION, QEMU_VERSION, FORK_COMMIT, UNICOMP_PARCHES, (long long)gran, tbl_desc);
     send_json(out);
     InterlockedExchange(&open_answered, 1);
 }
@@ -1014,6 +1065,7 @@ static void do_open(const jnode *m, const char *dir) {
     CloseHandle(fh); free(wf);
     if (!write_efuse(o.mac)) { snprintf(why, sizeof why, "No se pudo escribir el eFuse en %%TEMP%%."); FAIL("qemu-failed"); }
     if (!load_qemu(dir, why, sizeof why)) FAIL("qemu-failed");
+    load_adc_table(dir);
     gran = 1LL << o.shift;
     uint64_t sm = seed;
     for (int i = 0; i < 4; i++) xs[i] = splitmix(&sm);

@@ -171,6 +171,10 @@ public sealed class LiveSimulation(ComponentCatalog catalog) : IDisposable
     }
 
     private volatile CosimSpeed? _speed;
+    private volatile IReadOnlyList<McuStatus> _status = [];
+
+    /// <summary>La tarjeta de cada micro emulado tras el último tramo (velocidad propia, CPU ocupada, instrucciones por segundo).</summary>
+    public IReadOnlyList<McuStatus> McuStatus => _status;
     private volatile IReadOnlyDictionary<(string, int), string> _serial = new Dictionary<(string, int), string>();
     private volatile IReadOnlyDictionary<(string, int), SerialText> _serialLines = new Dictionary<(string, int), SerialText>();
     private volatile IReadOnlyDictionary<(string, int), uint> _serialBauds = new Dictionary<(string, int), uint>();
@@ -203,6 +207,7 @@ public sealed class LiveSimulation(ComponentCatalog catalog) : IDisposable
     private void PublishMicros(CosimCoordinator cosim)
     {
         _speed = cosim.Speed;
+        _status = cosim.Status();
         long version = cosim.SerialVersion;
         if (version == _cosimSerialSeen) return;
         _cosimSerialSeen = version;
@@ -351,6 +356,7 @@ public sealed class LiveSimulation(ComponentCatalog catalog) : IDisposable
         _cosim = null;
         _stepVolts = null;
         _speed = null;
+        _status = [];
         _serial = new Dictionary<(string, int), string>();
         _emulated = new HashSet<string>();
         _toMicro.Clear();

@@ -136,6 +136,20 @@ Sin tecla de fábrica: Pieza nueva, Revolución, Vaciado, Ángulo de salida, Ner
 
 Sin tecla de fábrica: Proponer relaciones de las uniones, Calcular el estudio de movimiento, Explosionado automático, Calcular el estudio de esfuerzos.
 
+## Depurar
+
+| Acción | Tecla |
+|---|---|
+| Iniciar o continuar la depuración | F5 |
+| Pausar el micro | F6 |
+| Detener la depuración | Mayús+F5 |
+| Reiniciar la depuración | Ctrl+Mayús+F5 |
+| Paso a paso por encima | F10 |
+| Paso a paso por dentro | F11 |
+| Salir de la función | Mayús+F11 |
+| Ejecutar hasta el cursor | Ctrl+F10 |
+| Poner o quitar un punto de parada | F9 |
+
 ## Guía
 
 | Acción | Tecla |

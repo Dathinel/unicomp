@@ -67,6 +67,7 @@ Ayuda › **Recorrido inicial** repite el tour de seis pasos y **Volver a mostra
 ## Más guías
 
 - [La pestaña Código](codigo.md): proyectos por micro, editor, compilación con Arduino, memoria y atajos.
+- [El depurador](depurador.md): puntos de parada, pasos, variables, tareas de FreeRTOS, periféricos y parada del mundo.
 - [La pestaña Mecánica](mecanica.md): piezas, materiales, esfuerzos, lista de materiales, cambio en cadena y fabricación.
 - [El ESP32 emulado](micros.md): el firmware real corriendo en QEMU contra el circuito, compilar con Ctrl+R, el monitor serie y el 3333 por TCP.
 - [Esfuerzos por elementos finitos](esfuerzos.md): análisis de nivel 2 en 3D, condiciones de contorno, mapa de von Mises y deformada.

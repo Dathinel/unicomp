@@ -9,6 +9,20 @@ namespace Unicomp.App.Shell;
 /// </summary>
 internal sealed partial class MainWindow
 {
+    private bool _slowFirmwareShown;
+
+    /// <summary>
+    /// La barra de «primera vez por sesión» del §2.4.5: un firmware cuyo <c>loop()</c> no duerme hace ir la emulación a ×0,15, y eso es
+    /// lo normal, no una avería. Una vez por sesión, con «No volver a mostrar».
+    /// </summary>
+    private void NotifySlowFirmware(string micro, string speed)
+    {
+        if (_slowFirmwareShown || _settings.Current.HideSlowFirmwareNotice) return;
+        _slowFirmwareShown = true;
+        Notify(NotificationSeverity.Informational, $"{micro} va a {speed} del tiempo real",
+            $"El firmware de {micro} no duerme, así que la emulación del ESP32 va a {speed} del tiempo real. Lo que mide el firmware y lo que marcan los instrumentos es exacto; solo va más lento. Si loop() espera con delay(), la simulación va más rápido.",
+            new NotificationAction("No volver a mostrar", () => _settings.Current.HideSlowFirmwareNotice = true));
+    }
     private async Task<McuDebugSession?> StartDebuggingAsync(string reference, bool optimize)
     {
         if (Session is not { } session) return null;

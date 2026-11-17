@@ -53,7 +53,7 @@ public sealed class DepuradorTests(ITestOutputHelper output)
     public async Task F3_parar_en_la_ISR_del_viento_ensena_dt_previo_y_el_osciloscopio_quieto()
     {
         var host = new ModuleMcuHost(() => QemuBench.Module) { DebugReference = Micro };
-        host.Load(Micro, QemuBench.StationImage, Path.Combine(Path.GetTempPath(), "unicomp-pruebas", "flash"), ArduinoCli.SoftApPassword(QemuBench.Sketch!));
+        host.Load(Micro, QemuBench.StationImage, Path.Combine(Path.GetTempPath(), "unicomp-pruebas", "flash-depurador"), ArduinoCli.SoftApPassword(QemuBench.Sketch!));
         var live = new LiveSimulation(QemuBench.Catalog) { Micros = host };
         live.Set(QemuBench.Station());
         // 20 km/h: el KY-024 da 13,78 imanes por segundo; el periodo entre bajadas de DO es 1/13,78 s.

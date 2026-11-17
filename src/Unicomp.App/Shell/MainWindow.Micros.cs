@@ -35,6 +35,8 @@ internal sealed partial class MainWindow
         _microBench ??= new MicroBench(_micros, () => _settings.Current.ArduinoCli, Path.Combine(AppDataPaths.Root, "micros"));
         session.Live.Micros ??= _micros;
         Bench.AttachMicros(_microBench);
+        ArduinoDaemon.Job ??= _micros.Job;
+        Inspector.KillMicro ??= reference => { if (_micros?.Micro(reference) is not { } m) return false; m.Kill(); return true; };
         // La UART0 de cada micro en un puerto TCP local (§3.5): pyserial, Thonny o PuTTY sin puerto COM virtual.
         _serialBridge ??= new SerialSocketBridge((reference, bytes) => Session?.Live.SendSerial(reference, bytes) ?? false);
         if (!ReferenceEquals(_bridgedLive, session.Live))

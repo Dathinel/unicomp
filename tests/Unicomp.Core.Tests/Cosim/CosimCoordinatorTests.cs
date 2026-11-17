@@ -251,6 +251,11 @@ public class CosimCoordinatorTests(ITestOutputHelper output)
         Assert.Equal("×0,15", speed.Text);
         Assert.True(speed.Attention);
         Assert.Equal("Limita U1 (ESP32): su firmware no duerme. La emulación da ×0,15", speed.Advice);
+        Assert.Equal("U1", speed.SleeplessMicro);
+        // La tarjeta del micro (§2.4.5): 7,5 ms virtuales por 45 ms de su fase M = ×0,17 propio; sin ocio, CPU ocupada al 100 %.
+        var (own, busy) = Assert.Single(meter.Micros());
+        Assert.Equal(7.5 / 45, own, 6);
+        Assert.Equal(1.0, busy, 6);
         meter.Clear();
         for (int i = 0; i < 20; i++)
             meter.Add(TimeSpan.FromMilliseconds(50), 30_000_000, TimeSpan.FromMilliseconds(45), [TimeSpan.FromMilliseconds(5)], [30_000_000]);

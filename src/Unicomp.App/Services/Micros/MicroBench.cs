@@ -51,7 +51,7 @@ public sealed class MicroBench(ModuleMcuHost host, Func<string?> cliPreference, 
 
     /// <summary>Un arduino-cli con la configuración de la cadena (la del IDE si es el del IDE), o null si no hay.</summary>
     public ArduinoCli? CliTool(string warnings = "none") =>
-        Toolchain is { } t ? new ArduinoCli(t.Cli, BuildCache) { ConfigFile = t.ConfigFile, Warnings = warnings } : null;
+        Toolchain is { } t ? new ArduinoCli(t.Cli, BuildCache) { ConfigFile = t.ConfigFile, Warnings = warnings, UseDaemon = true } : null;
 
     /// <summary>
     /// La carpeta de verdad del programa de un micro: la del disco si está enlazado, o la de trabajo donde la App saca el sketch de
