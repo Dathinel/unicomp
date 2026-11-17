@@ -37,7 +37,8 @@ mkdir -p build-$variante && cd build-$variante
   --disable-werror --enable-gcrypt --enable-slirp $dbg
 # meson guardó la ruta real (D:\…\Programas de uso libre\…): ninja corre desde ahí, o tracetool mezcla Q: y D: en relpath.
 cd "$(cygpath -u "$(python3 -c 'import os; print(os.path.realpath("."))')")"
-ninja -j"$(nproc)" qemu-system-xtensa.exe
+# UNICOMP_TRABAJOS limita los trabajos de ninja (con otra sesión compilando a la vez, 2).
+ninja -j"${UNICOMP_TRABAJOS:-$(nproc)}" qemu-system-xtensa.exe
 
 # La DLL: la misma orden de enlace del exe, sin system_main.c.o y con -shared (como hace el fork en Linux).
 rm -f qemu-system-xtensa.exe

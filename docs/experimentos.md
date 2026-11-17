@@ -692,3 +692,24 @@ Mismo equipo, **con cuatro rondas trabajando a la vez** (la CPU entre el 80 y el
 | Incremental, línea de órdenes frente a `arduino-cli daemon` (`ArduinoDaemonTests`, el mismo equipo cargado) | **corrección de la revisión:** esas tres corridas (110,5/53,8, 62,5/86,0 y 150,6/125,7 s) eran las dos por la línea de órdenes, porque el daemon salía al arrancar (entrada estándar cerrada) y el mensaje gRPC iba en HTTP/1.1; arreglado, 48,1 s frente a 46,2 s con el equipo cargado; en las dos, mismo tamaño, misma carpeta de compilación y mismas bibliotecas. **Ni la meta de < 10 s ni el ahorro del daemon se pudieron medir**: con la CPU ocupada por otras rondas ni la línea de órdenes baja de 35 s sin cambios (F2 midió 22,7–24,4 s) |
 | Cierre del módulo con un firmware ocioso | 8 de 9 corridas salen en 12–88 ms; 1 no salió en 5 s (con el equipo cargado; también con el módulo de F1 se vio una vez en F1, ver pendiente) |
 | Determinismo (`Diez_corridas_con_tramos_distintos_dan_la_misma_traza`) con el equipo cargado | la traza (M2W, serie, instante final) igual en todas; el contador de instrucciones difiere en 14 con el módulo de F1 y en 4 643 con el de F3, ambos fuera del ±4 de la prueba (residuo ya anotado en la revisión de F1) |
+
+## Ronda del emulador (17-nov, `main`): la misma cuenta de instrucciones en las diez corridas; DallasTemperature lee bien la primera vez
+
+Equipo con la sesión de Rodaje trabajando a la vez (`DOTNET_PROCESSOR_COUNT=2`, QEMU con 2 trabajos de ninja). Módulo con los parches 0001–0009 (layout 1.2) en `.entorno\qemu-esp32\modulo`. Las pruebas, con `build\probar.ps1 -Filtro` o `dotnet test --filter` sobre el módulo de trabajo.
+
+| Medida | Medido |
+|---|---|
+| Recompilar `libqemu-xtensa.dll` tras tocar 3–6 archivos del fork (ninja -j2, enlace incluido) | 28 s |
+| Corrida de 2 s de la estación con el fork instrumentado: vueltas del hilo de turnos / ejecuciones de una CPU / saltos de `unicomp_warp` / temporizadores virtuales | 77 289 / 153 814 / 29 / 3 334, todos los temporizadores en el hilo de la vCPU; fecha límite de `QEMU_CLOCK_REALTIME` −1 en todas las vueltas |
+| `cpu_exit` desde otro hilo durante la corrida | 223 + 223 al arrancar (antes de la primera instrucción); después, solo los de `pause_all_vcpus` del reinicio del APP CPU |
+| Diferencia entre corridas iguales sin el parche 0006 | la CPU 1 ejecuta 0 o 1 instrucción antes de que el bucle principal la pare (2 de 10 corridas, en reposo); con 0–4 ms de retraso inyectado antes del reinicio, +17 (497 675 415 frente a 497 675 398) |
+| `Diez_corridas_con_tramos_distintos_dan_la_misma_traza` con 0006 | 497 264 213 instrucciones en las diez, en reposo y con el retraso inyectado; M2W `F10A206E…075F` con el módulo final (el `PIN_STATE` de G3 lleva ya la señal de RX de la UART0), 353 llamadas, 256 conversiones, 1 999 000 003 ns |
+| DS18B20 con `DallasTemperature` 4.0.6 y `OneWire` 2.3.8 sin cambios (`El_DS18B20_se_lee_por_1_Wire_desde_el_ESP32`) | primera lectura 25,0000 °C; luego 23,5 y −10,125; 23 152 llamadas en la prueba (dos por franja; DallasTemperature espera la conversión sondeando con franjas de lectura); 79 s de pared |
+| Franjas en el ESP32 emulado (registro de 1-Wire del módulo) | con OneWire: reinicio 481 µs bajo, escribir 0 68 µs, leer 2,3–2,9 µs; con `pinMode`/`digitalWrite` a mano: escribir 1 19 µs, escribir 0 74 µs, leer 12 µs (por eso el sketch a mano de F4 leía a los ≈ 30 µs, al borde de la respuesta de 30 µs) |
+| `ModuloEsp32Tests` (SPI, UART, G27, PCNT, EN) | «FF BE DF», «HOLA», G27 a 3,3 V y 0 V tras EN, PCNT 0 con un NOTICE 3; 32 s |
+| Lo mismo con el módulo de F3 (`mundo-prueba`) | G27 = 1 (el pull-up ya iba), SPI «FF FF FF» y el programa no llega a «# listo» en 2 s (el acceso al PCNT sin mapear lo tumba) |
+| ESP32 DevKit (`esp32:esp32:esp32`, flash QIO) | arranca y llega a «# listo»; 32 s |
+| `servo_boton.ino` con ESP32Servo en QEMU | orden 0,864 s, botón 1,1939 s, LED 331,0 ms después, paleta 61,3° |
+| PCA9685 con Adafruit PWM Servo Driver 3.0.3 de verdad | 0,00 / 29,84 / 59,89 / 89,94 / 119,99 / 150,04°; 11 s |
+| VL53L0X de Pololu 1.3.1 (`El_VL53L0X_se_lee_con_la_biblioteca_de_Pololu`) | 500 y 1234 mm; 40 s |
+| Cierre del módulo con un firmware ocioso (`mundo-prueba`, 2 s simulados) | 12 de 12 en 6–11 ms (8 de ellas en 8 ms); ninguna se quedó colgada |
