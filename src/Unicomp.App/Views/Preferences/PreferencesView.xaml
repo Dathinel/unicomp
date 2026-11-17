@@ -70,6 +70,20 @@
                 <TextBlock Text="Unicomp no trae OpenSCAD (GPL-2.0): lo usa por su línea de órdenes para generar las piezas de .scad con las variables del inspector." Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" />
             </StackPanel>
         </TabViewItem>
+        <TabViewItem Header="Equipo" IsClosable="False">
+            <StackPanel Spacing="12" Padding="12">
+                <TextBox x:Name="TeamAliasBox" Header="Alias" PlaceholderText="Cómo te ven los demás: «Ana», «Grupo 3 - Luis»" MaxLength="40" TextChanged="OnTeamChanged" AutomationProperties.Name="Alias en el equipo" />
+                <TextBox x:Name="TeamInitialsBox" Header="Iniciales" MaxLength="3" Width="120" HorizontalAlignment="Left" TextChanged="OnTeamChanged" AutomationProperties.Name="Iniciales en el equipo" />
+                <ComboBox x:Name="TeamColorBox" Header="Color" MinWidth="240" SelectionChanged="OnTeamColorChanged" AutomationProperties.Name="Color en el equipo" />
+                <StackPanel Orientation="Horizontal" Spacing="10">
+                    <Border x:Name="TeamBadge" Width="32" Height="32" CornerRadius="16">
+                        <TextBlock x:Name="TeamBadgeText" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="White" FontWeight="SemiBold" />
+                    </Border>
+                    <TextBlock x:Name="TeamStatus" VerticalAlignment="Center" Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" MaxWidth="460" />
+                </StackPanel>
+                <TextBlock Text="Con este alias se firman los comentarios y las versiones del proyecto. Unicomp no pide correo ni cuenta y no guarda nada más de ti; el alias viaja solo en los proyectos que compartas." Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" />
+            </StackPanel>
+        </TabViewItem>
         <TabViewItem x:Name="ShortcutsTab" Header="Atajos" IsClosable="False" />
         <TabViewItem Header="Avanzado" IsClosable="False">
             <StackPanel Spacing="12" Padding="12">

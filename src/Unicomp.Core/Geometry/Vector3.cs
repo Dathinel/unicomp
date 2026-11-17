@@ -6,6 +6,8 @@ public readonly record struct Vector3(float X, float Y, float Z)
     public static readonly Vector3 Zero = new(0, 0, 0);
     public static readonly Vector3 Up = new(0, 1, 0);
 
+    /// <summary>Calculada: no se escribe en el JSON (cada cambio de posición movía una línea más en el diff, ronda E0).</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
     public float Length => MathF.Sqrt(X * X + Y * Y + Z * Z);
 
     public static Vector3 operator +(Vector3 a, Vector3 b) => new(a.X + b.X, a.Y + b.Y, a.Z + b.Z);

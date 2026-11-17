@@ -33,7 +33,7 @@ public class MechanicsModelTests
     {
         var a = WithMechanics(out var led);
         string json = AssemblyJson.Write(a);
-        Assert.Contains("\"version\": 4", json, StringComparison.Ordinal);
+        Assert.Contains($"\"version\": {FormatVersion.Current}", json, StringComparison.Ordinal);
         var back = AssemblyJson.Read(json);
         Assert.Equal(json, AssemblyJson.Write(back));
         Assert.Equal("ISO 2768-m", back.Mechanics.GeneralTolerance);

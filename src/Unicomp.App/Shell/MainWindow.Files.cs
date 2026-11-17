@@ -104,8 +104,10 @@ internal sealed partial class MainWindow
             return;
         }
 
-        if (await PickOpenAsync(UnicompFile.Extension, _settings.Current.LastOpenFolder) is { } path)
+        // Un proyecto en carpeta (.unicompdir) se abre eligiendo su unicomp.json.
+        if (await PickOpenAsync(UnicompFile.Extension + ";" + UnicompFolder.IndexFile, _settings.Current.LastOpenFolder) is { } path)
         {
+            if (UnicompFolder.IsProject(path)) path = UnicompFolder.FolderOf(path);
             _settings.Current.LastOpenFolder = Path.GetDirectoryName(path);
             OpenFile(path);
         }
@@ -176,7 +178,8 @@ internal sealed partial class MainWindow
         {
             if (saveAs || path is null)
             {
-                path = await PickSaveAsync("Montaje de Unicomp", UnicompFile.Extension, path is null ? "montaje" : Path.GetFileNameWithoutExtension(path), _settings.Current.LastSaveFolder);
+                path = FileDialogs.Save(_hwnd, "Montaje de Unicomp", path is null ? "montaje" : Path.GetFileNameWithoutExtension(path), UnicompFile.Extension, _settings.Current.LastSaveFolder,
+                    ("Montaje de Unicomp (.unicomp)", "*" + UnicompFile.Extension), ("Proyecto en carpeta, para Git u OneDrive (.unicompdir)", "*" + UnicompFolder.Extension));
                 if (path is null)
                 {
                     return;

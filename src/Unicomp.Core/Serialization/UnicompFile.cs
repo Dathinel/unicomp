@@ -23,6 +23,13 @@ public static class UnicompFile
     /// </summary>
     public static Action<Stream> Prepare(Assembly assembly, byte[]? thumbnailPng, IReadOnlyDictionary<string, byte[]>? extra = null)
     {
+        var entries = PrepareEntries(assembly, thumbnailPng, extra);
+        return stream => WriteZip(stream, entries());
+    }
+
+    /// <summary>Como <see cref="Prepare"/>, pero devuelve quién arma las entradas (nombre y bytes): para el zip o para la carpeta <c>.unicompdir</c>.</summary>
+    public static Func<List<KeyValuePair<string, byte[]>>> PrepareEntries(Assembly assembly, byte[]? thumbnailPng, IReadOnlyDictionary<string, byte[]>? extra = null)
+    {
         ArgumentNullException.ThrowIfNull(assembly);
         string json = AssemblyJson.Write(assembly);
         // Solo las mallas que usa alguna pieza: las de un import deshecho se quedan fuera.
@@ -35,18 +42,64 @@ public static class UnicompFile
             if (name is AssemblyEntry or ThumbnailEntry || IsAttached(name) || name.Contains("..", StringComparison.Ordinal))
                 throw new ArgumentException($"«{name}» no vale como entrada extra.", nameof(extra));
         entries.InsertRange(0, files.Select(f => new KeyValuePair<string, byte[]>(f.Name, f.Data)));
-        return stream =>
+        return () =>
         {
-            using var zip = new ZipArchive(stream, ZipArchiveMode.Create, leaveOpen: true);
-            using (var writer = new StreamWriter(zip.CreateEntry(AssemblyEntry).Open())) writer.Write(json);
-            if (thumbnailPng is { Length: > 0 })
-                using (var entry = zip.CreateEntry(ThumbnailEntry, CompressionLevel.NoCompression).Open()) entry.Write(thumbnailPng);
-            foreach (var (file, mesh) in meshes)
-                using (var entry = zip.CreateEntry(file, CompressionLevel.Optimal).Open()) entry.Write(mesh.ToStl("Unicomp " + file));
-            foreach (var (name, data) in entries)
-                using (var entry = zip.CreateEntry(name, CompressionLevel.Fastest).Open()) entry.Write(data);
+            var all = new List<KeyValuePair<string, byte[]>> { new(AssemblyEntry, new System.Text.UTF8Encoding(false).GetBytes(json)) };
+            if (thumbnailPng is { Length: > 0 }) all.Add(new(ThumbnailEntry, thumbnailPng));
+            all.AddRange(meshes.Select(m => new KeyValuePair<string, byte[]>(m.File, m.Mesh.ToStl("Unicomp " + m.File))));
+            all.AddRange(entries);
+            return all;
         };
     }
+
+    /// <summary>
+    /// Escribe el zip de forma determinista (ronda E0): mismas entradas, mismos bytes. montaje.json y la miniatura primero y
+    /// el resto por nombre ordinal, con fecha fija y compresión según el nombre; así la carpeta <c>.unicompdir</c> vuelve al
+    /// mismo <c>.unicomp</c> byte a byte (<see cref="UnicompFolder"/>).
+    /// </summary>
+    public static void WriteZip(Stream stream, IEnumerable<KeyValuePair<string, byte[]>> entries)
+    {
+        ArgumentNullException.ThrowIfNull(entries);
+        var ordered = entries.OrderBy(e => e.Key == AssemblyEntry ? 0 : e.Key == ThumbnailEntry ? 1 : 2).ThenBy(e => e.Key, StringComparer.Ordinal).ToList();
+        for (int i = 1; i < ordered.Count; i++)
+            if (ordered[i].Key == ordered[i - 1].Key) throw new ArgumentException($"«{ordered[i].Key}» está dos veces.", nameof(entries));
+        using var zip = new ZipArchive(stream, ZipArchiveMode.Create, leaveOpen: true);
+        foreach (var (name, data) in ordered)
+        {
+            var entry = zip.CreateEntry(name, Compression(name));
+            entry.LastWriteTime = FixedTime;
+            using var s = entry.Open();
+            s.Write(data);
+        }
+    }
+
+    /// <summary>La fecha de todas las entradas: el zip no guarda cuándo se guardó (eso es del sistema de archivos y de Git).</summary>
+    private static readonly DateTimeOffset FixedTime = new(2000, 1, 1, 0, 0, 0, TimeSpan.Zero);
+
+    private static CompressionLevel Compression(string name) =>
+        name == AssemblyEntry ? CompressionLevel.Optimal
+        : name == ThumbnailEntry ? CompressionLevel.NoCompression
+        : name.StartsWith(MeshFolder, StringComparison.Ordinal) && name.EndsWith(".stl", StringComparison.OrdinalIgnoreCase) ? CompressionLevel.Optimal
+        : CompressionLevel.Fastest;
+
+    /// <summary>Todas las entradas del zip con su contenido (lo que <see cref="UnicompFolder"/> reparte en archivos).</summary>
+    public static List<KeyValuePair<string, byte[]>> ReadAll(Stream stream)
+    {
+        using var zip = new ZipArchive(stream, ZipArchiveMode.Read, leaveOpen: true);
+        var result = new List<KeyValuePair<string, byte[]>>(zip.Entries.Count);
+        foreach (var entry in zip.Entries)
+        {
+            if (entry.FullName.EndsWith('/')) continue;
+            using var s = entry.Open();
+            using var memory = new MemoryStream();
+            s.CopyTo(memory);
+            result.Add(new(entry.FullName, memory.ToArray()));
+        }
+        return result;
+    }
+
+    internal const string AssemblyName = AssemblyEntry;
+    internal const string ThumbnailName = ThumbnailEntry;
 
     public static Assembly Load(Stream stream)
     {

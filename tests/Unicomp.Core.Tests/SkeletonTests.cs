@@ -5,8 +5,8 @@ namespace Unicomp.Core.Tests;
 public class SkeletonTests
 {
     [Fact]
-    public void Format_version_is_four_since_the_mechanics_section()
+    public void Format_version_is_five_since_uid_and_animation()
     {
-        Assert.Equal(4, FormatVersion.Current);
+        Assert.Equal(5, FormatVersion.Current);
     }
 }

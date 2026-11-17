@@ -43,7 +43,10 @@ public class SchematicClipboardTests
         var pasted = editor.Views.Paste(SchematicClipboard.From(editor.Views, [v]), new Point2(6, 4));
 
         // La copia es la misma pieza salvo la referencia: sin la señal sería una continua que la original no era.
-        Assert.Equal(editor.Views.Circuit.Component(v) with { Reference = pasted[0] }, editor.Views.Circuit.Component(pasted[0]));
+        var copy = editor.Views.Circuit.Component(pasted[0]);
+        Assert.Equal(editor.Views.Circuit.Component(v) with { Reference = pasted[0], Uid = copy.Uid }, copy);
+        // Y otra identidad (E0): pegar crea una pieza nueva.
+        Assert.NotEqual(editor.Views.Circuit.Component(v).Uid, copy.Uid);
     }
 
     [Fact]

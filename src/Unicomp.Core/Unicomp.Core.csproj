@@ -26,6 +26,14 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- Animación (ronda A0): el tiempo en ticks de Rodaje y las fórmulas de sus facilidades, enlazados desde el submódulo sin copiarlos (diseno-equipo-animacion-plataformas.md §1). -->
+    <Compile Include="..\..\externo\rodaje\src\Rodaje.Core\Timing\Time.cs" Link="Animation\Rodaje\Time.cs" />
+    <Compile Include="..\..\externo\rodaje\src\Rodaje.Core\Timing\Rational.cs" Link="Animation\Rodaje\Rational.cs" />
+    <Compile Include="..\..\externo\rodaje\src\Rodaje.Core\Model\KeyframeMath.cs" Link="Animation\Rodaje\KeyframeMath.cs" />
+    <Compile Include="..\..\externo\rodaje\src\Rodaje.Core\Model\Effects.cs" Link="Animation\Rodaje\Effects.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
     <InternalsVisibleTo Include="Unicomp.Core.Tests" />
   </ItemGroup>
 

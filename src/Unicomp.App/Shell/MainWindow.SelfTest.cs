@@ -236,7 +236,8 @@ internal sealed partial class MainWindow
             string guides = SelfTestGuides();
             string informe = await SelfTestReportAsync(dist);
             string kernel = SelfTestKernel(dist);
-            string report = $"gpu: {Canvas.Assembly.AdapterName}\ncuadros: {Canvas.Assembly.FramesPainted}\ntriangulos: {Canvas.Assembly.Triangles}\nms: {_selfTest!.ElapsedMilliseconds}\npng: {width}x{height}\n{alpha}{notices}{views}{cad}{arrange}catalogo: {Catalog.ItemCount} celdas en {Catalog.SectionCount} secciones; soltar sobre c30 colocó y se deshizo\n{sheet}{thumbnails}{catalog}{autosave}{fc51}{theme}{inspector}{wires}{legs}{bench}{probe}{unplaced}{boards}{warnings}{live}{shortCircuit}{mechanics}{part}{advanced}{sheetMetal}{assembly}{coins}{fem}{printing}{exchange}{drawings}{instruments}{micro}{code}{guides}{informe}{kernel}{_selfTestReport}";
+            string team = SelfTestTeam();
+            string report = $"gpu: {Canvas.Assembly.AdapterName}\ncuadros: {Canvas.Assembly.FramesPainted}\ntriangulos: {Canvas.Assembly.Triangles}\nms: {_selfTest!.ElapsedMilliseconds}\npng: {width}x{height}\n{alpha}{notices}{views}{cad}{arrange}catalogo: {Catalog.ItemCount} celdas en {Catalog.SectionCount} secciones; soltar sobre c30 colocó y se deshizo\n{sheet}{thumbnails}{catalog}{autosave}{fc51}{theme}{inspector}{wires}{legs}{bench}{probe}{unplaced}{boards}{warnings}{live}{shortCircuit}{mechanics}{part}{advanced}{sheetMetal}{assembly}{coins}{fem}{printing}{exchange}{drawings}{instruments}{micro}{code}{guides}{informe}{kernel}{team}{_selfTestReport}";
             File.WriteAllText(Path.Combine(dist, "autoprueba.txt"), report);
             Environment.Exit(0);
         }

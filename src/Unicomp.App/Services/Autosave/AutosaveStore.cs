@@ -64,8 +64,12 @@ public sealed class AutosaveStore(string folder)
             }
         }
 
-        return written is { } w && (documentPath is null || !File.Exists(documentPath) || w > File.GetLastWriteTime(documentPath)) ? w : null;
+        return written is { } w && (documentPath is null || DocumentTime(documentPath) is not { } saved || w > saved) ? w : null;
     }
+
+    /// <summary>Cuándo se guardó el documento: el archivo, o el último archivo que cambió en un proyecto en carpeta.</summary>
+    private static DateTime? DocumentTime(string path) =>
+        Directory.Exists(path) ? Core.Serialization.UnicompFolder.LastWriteTime(path) : File.Exists(path) ? File.GetLastWriteTime(path) : null;
 
     /// <summary>Al ofrecer la copia: se aparta para que el temporizador siga escribiendo la viva sin pisarla hasta Recuperar o Descartar.</summary>
     public void Hold(string? documentPath)

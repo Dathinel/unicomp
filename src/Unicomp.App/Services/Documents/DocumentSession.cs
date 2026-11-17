@@ -1,6 +1,7 @@
 using Unicomp.App.Services.Autosave;
 using Unicomp.Core.Editor;
 using Unicomp.Core.Nets;
+using Unicomp.Core.Serialization;
 using Unicomp.Core.Sync;
 
 namespace Unicomp.App.Services.Documents;
@@ -39,9 +40,17 @@ public sealed class DocumentSession(EditorSession editor, AutosaveStore autosave
         MarkSaved(null);
     }
 
-    /// <summary>Abre el archivo; los errores de lectura o de formato los avisa quien llama.</summary>
+    /// <summary>Abre el archivo (o la carpeta .unicompdir, o su unicomp.json); los errores de lectura o de formato los avisa quien llama.</summary>
     public void Open(string path)
     {
+        if (UnicompFolder.IsProject(path))
+        {
+            string folder = UnicompFolder.FolderOf(path);
+            using (var zip = UnicompFolder.OpenAsZip(folder)) editor.Load(zip);
+            MarkSaved(folder);
+            return;
+        }
+
         using (var stream = File.OpenRead(path)) editor.Load(stream);
         MarkSaved(path);
     }
@@ -66,7 +75,16 @@ public sealed class DocumentSession(EditorSession editor, AutosaveStore autosave
             using (var memory = new MemoryStream())
             {
                 editor.Save(memory, png);
-                File.WriteAllBytes(path, memory.ToArray());
+                if (UnicompFolder.IsFolderPath(path))
+                {
+                    // Proyecto en carpeta (E0): el mismo zip repartido en archivos; solo se reescribe lo que cambió.
+                    memory.Position = 0;
+                    UnicompFolder.FromZip(memory, path);
+                }
+                else
+                {
+                    File.WriteAllBytes(path, memory.ToArray());
+                }
             }
             // Lo guardado ya no necesita copia (tampoco la de la ruta anterior tras «Guardar como»).
             autosave.Discard(Path);
