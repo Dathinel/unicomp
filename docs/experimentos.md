@@ -600,3 +600,21 @@ Mismo equipo, con otras rondas compilando a la vez. `arduino-language-server` y 
 - El servidor de lenguaje procesa los mensajes en orden: mientras genera la base de compilación, `didOpen` y lo que venga detrás esperan. El cliente no bloquea al editor: cada petición tiene 4 s de paciencia y si no, contestan las palabras de Arduino.
 - clangd 14 no rellena `labelDetails`: la firma va en la etiqueta («` begin(…)`», con espacio o «•» delante) y el nombre en `filterText`.
 - El monitor marca cada línea con el instante simulado de su primer carácter (el del registro de UART más un cuadro por byte, 86,8 µs a 115 200 baudios).
+
+## F3. Depurador, tabla del ADC y compilar por el daemon (17-nov): parado en la ISR del viento a los 44–65 s, dt_previo a 0,02 %; compilar por el daemon, sin conclusión con el equipo cargado
+
+Mismo equipo, **con cuatro rondas trabajando a la vez** (la CPU entre el 80 y el 100 % en todas las medidas): ninguna cifra de tiempo es de un equipo en reposo. Módulo del ESP32 con el parche 0005 en `.entorno\qemu-esp32\modulo-f3` (`UNICOMP_MODULO_ESP32`), `xtensa-esp-elf-gdb` 17.1_20260402 del núcleo `esp32:esp32` 3.3.12, `arduino-cli` 1.6.0.
+
+| Medida | Medido |
+|---|---|
+| Criterio de F3 (`DepuradorTests`): conectar gdb, punto de parada en `dt_previo = dt;` con «dt_previo > 0» y contador 3, seguir hasta que pare | 44–65 s de pared (la estación arranca a ×0,12–0,2 y para en el quinto pulso, t = 0,69–4,18 s simulados según cuándo se conecta) |
+| `dt_previo` a 20 km/h (13,780 imanes/s, periodo 72 571 µs) | 72 557, 72 570 y 72 503 µs en tres corridas (−0,02 %, −0,001 %, −0,09 %) |
+| El mundo parado | el instante de la instantánea y el número de muestras del osciloscopio no cambian en 1,5 s de pared; la traza acaba en el paso del MNA anterior al flanco de bajada de G27 (3,28 V) y el primer paso tras la parada ya está en 0,08 V |
+| Puntos de parada del mundo con el micro falso (`CosimDebugTests`) | parada por pin de entrada a [t, t + 3 ns] del flanco; por pin de salida, en el instante exacto de la escritura; parar y seguir dan la misma traza que sin parar |
+| Primer intento sin la guarda `unicomp_debug_pending` (parche 0005) | 1 de 1: un punto de parada que cae justo en la parada del mundo deja el micro en la barrera (`state` = 1) y el mundo lo da por colgado a los 5 s; con la guarda, 0 en las corridas siguientes |
+| Tabla del ADC (`build\medir-tabla-adc.ps1`, 4096 cuentas × 8 columnas por la UART a 921 600 baudios) | 6 s simulados; ADC1 a 11 dB reproduce los cuatro puntos de F0 (100 → 223, 1500 → 1350, 1900 → 1673, 2000 → 1753 mV); ADC2 sale con sus propios coeficientes (cuenta 0: 63 mV a 0 dB frente a 75 de ADC1) |
+| F1.3 con la tabla medida | 10,09 / 25,05 / 60,06 °C (las mismas que con el ajuste lineal: ADC1 ya era ese ajuste) |
+| `arduino-cli compile` de la estación por la línea de órdenes, equipo al 90 % | en frío 156 s; sin cambios 35 s; con el `.ino` tocado 77 s (arranque 12,7 s, ganchos previos 4,3 s, detección de bibliotecas 11 s, prototipos 13 s, sketch 12,6 s, núcleo 2 s, enlace 13 s, imagen y unión 5 s) |
+| Incremental, línea de órdenes frente a `arduino-cli daemon` (`ArduinoDaemonTests`, el mismo equipo cargado) | tres corridas: 110,5 s frente a 53,8 s, 62,5 s frente a 86,0 s y 150,6 s frente a 125,7 s (la carga cambia más que lo que se ahorra); en las dos, mismo tamaño, misma carpeta de compilación y mismas bibliotecas. **Ni la meta de < 10 s ni el ahorro del daemon se pudieron medir**: con la CPU ocupada por otras rondas ni la línea de órdenes baja de 35 s sin cambios (F2 midió 22,7–24,4 s) |
+| Cierre del módulo con un firmware ocioso | 8 de 9 corridas salen en 12–88 ms; 1 no salió en 5 s (con el equipo cargado; también con el módulo de F1 se vio una vez en F1, ver pendiente) |
+| Determinismo (`Diez_corridas_con_tramos_distintos_dan_la_misma_traza`) con el equipo cargado | la traza (M2W, serie, instante final) igual en todas; el contador de instrucciones difiere en 14 con el módulo de F1 y en 4 643 con el de F3, ambos fuera del ±4 de la prueba (residuo ya anotado en la revisión de F1) |
