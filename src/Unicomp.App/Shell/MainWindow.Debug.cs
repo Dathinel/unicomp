@@ -51,7 +51,7 @@ internal sealed partial class MainWindow
         Refresh($"Conectando el depurador con {reference}…");
         try
         {
-            return await McuDebugSession.StartAsync(_micros, session.Live, reference, ArduinoCli.Elf(image));
+            return await McuDebugSession.StartAsync(_micros, session.Live, reference, ArduinoCli.Elf(image), ArduinoCli.SketchFolder(micro.Firmware));
         }
         catch (Exception e) when (e is InvalidOperationException or TimeoutException or IOException or Unicomp.Core.Debug.MiException or System.ComponentModel.Win32Exception)
         {

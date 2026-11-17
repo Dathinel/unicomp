@@ -89,6 +89,10 @@ public sealed class McuDebugger(GdbMiSession session) : IDisposable
         Changed?.Invoke();
     }
 
+    /// <summary>Los fuentes que el ELF dice en <paramref name="from"/> están ahora en <paramref name="to"/> (<c>set substitute-path</c>).</summary>
+    public Task SubstitutePathAsync(string from, string to, CancellationToken cancel = default) =>
+        Session.SendAsync("-interpreter-exec console " + MiText.Quote($"set substitute-path {MiText.Quote(GdbPath(from))} {MiText.Quote(GdbPath(to))}"), cancel: cancel);
+
     /// <summary>gdb en Windows lee bien las rutas con «/»; con «\» habría que doblar cada una dentro de las comillas.</summary>
     public static string GdbPath(string path) => path.Replace('\\', '/');
 
@@ -102,7 +106,8 @@ public sealed class McuDebugger(GdbMiSession session) : IDisposable
         if (!string.IsNullOrWhiteSpace(condition)) cmd += " -c " + MiText.Quote(condition.Trim());
         if (ignoreCount > 0) cmd += " -i " + ignoreCount.ToString(CultureInfo.InvariantCulture);
         cmd += $" --source {MiText.Quote(GdbPath(file))} --line {line.ToString(CultureInfo.InvariantCulture)}";
-        var r = await Session.SendAsync(cmd, cancel: cancel).ConfigureAwait(false);
+        // El primero hace que gdb lea la información de depuración del archivo entero: con el equipo cargado pasa de 30 s.
+        var r = await Session.SendAsync(cmd, TimeSpan.FromMinutes(2), cancel).ConfigureAwait(false);
         var bp = ReadBreakpoint(r.Results["bkpt"] ?? throw new MiException(cmd, "gdb no devolvió el punto de parada"), file, line);
         lock (_gate) _breakpoints[bp.Id] = bp;
         Changed?.Invoke();
@@ -215,20 +220,21 @@ public sealed class McuDebugger(GdbMiSession session) : IDisposable
                 continue;
             }
             // Sin valor simple (estructura, vector): un objeto de gdb para desplegarla.
-            list.Add(await CreateAsync(name, $"{where} -", cancel).ConfigureAwait(false));
+            list.Add(await CreateAsync(name, where, cancel).ConfigureAwait(false));
         }
         return list;
     }
 
     /// <summary>Una expresión vigilada (o una global): un objeto de gdb que sigue su valor entre paradas.</summary>
-    public Task<DebugVariable> WatchAsync(string expression, CancellationToken cancel = default) => CreateAsync(expression, "-", cancel, global: true);
+    public Task<DebugVariable> WatchAsync(string expression, CancellationToken cancel = default) => CreateAsync(expression, null, cancel);
 
-    private async Task<DebugVariable> CreateAsync(string expression, string frameArgs, CancellationToken cancel, bool global = false)
+    private async Task<DebugVariable> CreateAsync(string expression, string? frameArgs, CancellationToken cancel)
     {
         // «@» crea un objeto flotante (se evalúa en el marco actual en cada parada); «*» lo ata al marco de ahora.
-        string cmd = global ? $"-var-create - @ {MiText.Quote(expression)}" : $"-var-create {frameArgs.Replace(" -", "", StringComparison.Ordinal)} - * {MiText.Quote(expression)}";
+        string cmd = frameArgs is null ? $"-var-create - @ {MiText.Quote(expression)}" : $"-var-create {frameArgs} - * {MiText.Quote(expression)}";
         var r = await Session.TrySendAsync(cmd, cancel: cancel).ConfigureAwait(false);
         if (r.IsError) return new DebugVariable(expression, null, "<" + (r.ErrorMessage ?? "error") + ">", null, 0, expression);
+        if (r.Results.Str("name") is { } created) lock (_gate) _varObjects.Add(created);
         return new DebugVariable(expression, r.Results.Str("type"), r.Results.Str("value"), r.Results.Str("name"), r.Results.Number("numchild") ?? 0, expression);
     }
 
@@ -249,6 +255,16 @@ public sealed class McuDebugger(GdbMiSession session) : IDisposable
     }
 
     public Task DeleteVarAsync(string varObject, CancellationToken cancel = default) => Session.TrySendAsync($"-var-delete {MiText.Quote(varObject)}", cancel: cancel);
+
+    private readonly List<string> _varObjects = [];
+
+    /// <summary>Borra en gdb los objetos de variables creados hasta ahora (con sus hijos): los paneles los crean de nuevo en cada parada.</summary>
+    public async Task ReleaseVarsAsync(CancellationToken cancel = default)
+    {
+        string[] old;
+        lock (_gate) { old = [.. _varObjects]; _varObjects.Clear(); }
+        foreach (string v in old) await DeleteVarAsync(v, cancel).ConfigureAwait(false);
+    }
 
     /// <summary>
     /// Las variables globales (y estáticas de archivo) declaradas en los archivos de una carpeta: las del sketch, no las del núcleo ni
@@ -322,7 +338,6 @@ public sealed class McuDebugger(GdbMiSession session) : IDisposable
         var v = r.Results;
         var f = v["frame"] is { } fr ? ReadFrame(fr) : null;
         LastStop = new DebugStop(v.Str("reason") ?? "", v.Number("thread-id"), v.Number("bkptno"), f?.Address, f?.Function, f?.File, f?.Line, v.Str("signal-name"));
-        if (v.Number("bkptno") is { } id) Update(id, b => b with { Hits = b.Hits + 1 });
         State = v.Str("reason") is "exited" or "exited-normally" or "exited-signalled" ? DebugState.Exited : DebugState.Stopped;
         Changed?.Invoke();
     }

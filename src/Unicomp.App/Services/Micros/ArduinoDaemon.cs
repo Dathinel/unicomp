@@ -72,7 +72,9 @@ public sealed partial class ArduinoDaemon : IDisposable
     private static async Task<ArduinoDaemon> StartAsync(string cli, string? configFile, CancellationToken cancel)
     {
         int port = FreePort();
-        var start = new ProcessStartInfo(cli) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
+        // Sin --daemonize, arduino-cli daemon sale en cuanto su entrada estándar se cierra («si el proceso padre muere»): sin una entrada
+        // abierta (la App no tiene consola, las pruebas tampoco) salía al instante y todo compilaba por la línea de órdenes.
+        var start = new ProcessStartInfo(cli) { UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true };
         if (configFile is not null) { start.ArgumentList.Add("--config-file"); start.ArgumentList.Add(configFile); }
         foreach (string a in (string[])["daemon", "--port", port.ToString(System.Globalization.CultureInfo.InvariantCulture)]) start.ArgumentList.Add(a);
         var process = Process.Start(start) ?? throw new InvalidOperationException("no se pudo lanzar arduino-cli daemon");
@@ -165,7 +167,8 @@ public sealed partial class ArduinoDaemon : IDisposable
         var body = new byte[5 + request.Length];
         BinaryPrimitives.WriteUInt32BigEndian(body.AsSpan(1), (uint)request.Length);
         request.CopyTo(body, 5);
-        using var message = new HttpRequestMessage(HttpMethod.Post, Service + method) { Content = new ByteArrayContent(body) };
+        // DefaultRequestVersion solo vale para GetAsync y compañía: un mensaje propio va en HTTP/1.1 si no lo dice (el daemon cortaba la conexión).
+        using var message = new HttpRequestMessage(HttpMethod.Post, Service + method) { Content = new ByteArrayContent(body), Version = HttpVersion.Version20, VersionPolicy = HttpVersionPolicy.RequestVersionExact };
         message.Content.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue("application/grpc");
         message.Headers.TryAddWithoutValidation("te", "trailers");
         using var response = await _http.SendAsync(message, HttpCompletionOption.ResponseHeadersRead, cancel).ConfigureAwait(false);
@@ -211,8 +214,8 @@ public sealed partial class ArduinoDaemon : IDisposable
 
     public void Dispose()
     {
+        // _one no se libera: una compilación en curso aún lo suelta (la llamada falla y vuelve a la línea de órdenes).
         _http.Dispose();
-        _one.Dispose();
         try { if (!_process.HasExited) _process.Kill(); } catch (InvalidOperationException) { }
         _process.Dispose();
     }

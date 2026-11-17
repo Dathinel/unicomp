@@ -31,6 +31,8 @@ public sealed class ArduinoDaemonTests(ITestOutputHelper output)
         Assert.True(warm.Success, warm.Error);
         var (first, _) = await viaDaemon.CompileAsync(folder, fqbn);
         Assert.True(first.Success, first.Error);
+        // Sin esto la prueba pasaría igual si el daemon no arrancara (se vuelve en silencio a la línea de órdenes).
+        Assert.NotNull(await ArduinoDaemon.GetAsync(toolchain.Cli, toolchain.ConfigFile));
 
         string ino = Path.Combine(folder, "estacion_meteo.ino");
         File.AppendAllText(ino, "\n// cambio 1\n");

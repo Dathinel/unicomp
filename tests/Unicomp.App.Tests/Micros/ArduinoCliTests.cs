@@ -79,6 +79,10 @@ public sealed class ArduinoCliTests : IDisposable
         // Sin el ELF (una caché de antes de F3) no vale: el depurador lo necesita y se compila una vez.
         Assert.Null(cli.Cached(folder, "esp32:esp32:esp32"));
         File.WriteAllText(ArduinoCli.Elf(image), "");
+        // Ni sin la carpeta de la que salió el ELF: gdb busca los fuentes por sus rutas de entonces.
+        Assert.Null(cli.Cached(folder, "esp32:esp32:esp32"));
+        File.WriteAllText(ArduinoCli.Elf(image) + ".carpeta", folder);
+        Assert.Equal(folder, ArduinoCli.ElfSource(image));
         Assert.Equal(image, cli.Cached(folder, "esp32:esp32:esp32"));
         var build = await cli.BuildAsync(ino, "esp32:esp32:esp32");
         Assert.True(build.Ok && build.Cached && build.Image == image, build.Message);
@@ -221,6 +225,7 @@ public sealed class ArduinoCliTests : IDisposable
         Directory.CreateDirectory(bench.BuildCache);
         using (var f = File.Create(image)) f.SetLength(McuOpenOptions.FlashBytes);
         File.WriteAllText(ArduinoCli.Elf(image), "");
+        File.WriteAllText(ArduinoCli.Elf(image) + ".carpeta", Path.GetDirectoryName(ino)!);
         var build = await bench.BuildAndLoadAsync(c.Components[2], Catalog.Get("NodeMCU_32S"));
         Assert.True(build is { Ok: true, Cached: true }, build.Message);
         Assert.Equal(image, host.Image("M1"));

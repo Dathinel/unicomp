@@ -237,11 +237,12 @@ internal sealed partial class CodeView
             if (_debug is null) return;
             _debug.Debugger.Changed += () => DispatcherQueue.TryEnqueue(OnDebugChanged);
             _gdbBreaks.Clear();
+            _lastBreakError = null;
             // Los puntos de parada del margen de todos los archivos del sketch, con su condición y su contador.
             foreach (var file in c.Files)
                 foreach (int line in file.Breakpoints)
                     await InsertBreakpointAsync(file.Path, line);
-            _services?.Shell.Refresh($"Depurando {c.Reference}: {_gdbBreaks.Count} puntos de parada. F5 sigue, F10 y F11 avanzan, Mayús+F5 detiene.");
+            _services?.Shell.Refresh($"Depurando {c.Reference}: {_gdbBreaks.Count} puntos de parada. F5 sigue, F10 y F11 avanzan, Mayús+F5 detiene." + (_lastBreakError is { } why ? " " + why : ""));
             Resume(_debug.Debugger.ContinueAsync());
         }
         finally
@@ -268,6 +269,8 @@ internal sealed partial class CodeView
         await StartDebugAsync();
     }
 
+    private string? _lastBreakError;
+
     private async Task InsertBreakpointAsync(string file, int line)
     {
         if (_debug?.Debugger is not { } d) return;
@@ -279,7 +282,8 @@ internal sealed partial class CodeView
         }
         catch (MiException e)
         {
-            _services?.Shell.Hint($"No se pudo poner el punto de parada en {Path.GetFileName(file)}:{line + 1}: {e.Message}");
+            _lastBreakError = $"No se pudo poner el punto de parada en {Path.GetFileName(file)}:{line + 1}: {e.Message}";
+            _services?.Shell.Hint(_lastBreakError);
         }
     }
 
@@ -406,16 +410,18 @@ internal sealed partial class CodeView
     {
         string text = stop?.Describe() ?? "Parado";
         if (stop is { Reason: "signal-received" } && _debug is { } s)
-            text = text.Replace(stop.Signal is "SIGINT" or "0" ? "pausa" : $"señal {stop.Signal}", s.PauseRequested ? "pausa" : s.PinBreakpoints.Count > 0 ? "punto de parada por pin" : "pausa", StringComparison.Ordinal);
+            text = text[..text.LastIndexOf(": ", StringComparison.Ordinal)] + ": " + (s.PauseRequested ? "pausa" : s.PinBreakpoints.Count > 0 ? "punto de parada por pin" : "pausa");   // solo el porqué: la función puede llamarse «pausar…»
         if (_services?.Session.Live.Halt is { } h) text += $" · t = {h.Seconds.ToString("0.000000", Unicomp.Core.Mechanics.SpanishNumbers.Culture)} s, el mundo quieto";
         return text;
     }
 
     private async Task RefreshDebugPanelsAsync()
     {
-        if (_debug?.Debugger is not { } d || Interlocked.Exchange(ref _refreshing, 1) == 1) return;
+        // Una parada que llega mientras se rellenan los paneles (F10 seguido) los vuelve a rellenar al acabar, no se pierde.
+        if (_debug?.Debugger is not { } d || Interlocked.Exchange(ref _refreshing, 1) != 0) { Interlocked.CompareExchange(ref _refreshing, 2, 1); return; }
         try
         {
+            await d.ReleaseVarsAsync();
             int thread = d.LastStop?.ThreadId ?? 1;
             // Variables: locales del marco 0 y globales del sketch.
             _varsTree.RootNodes.Clear();
@@ -438,7 +444,7 @@ internal sealed partial class CodeView
         }
         finally
         {
-            Interlocked.Exchange(ref _refreshing, 0);
+            if (Interlocked.Exchange(ref _refreshing, 0) == 2 && d.State == DebugState.Stopped) UiRun(RefreshDebugPanelsAsync());
         }
     }
 

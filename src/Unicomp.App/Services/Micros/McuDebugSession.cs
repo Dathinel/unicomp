@@ -49,7 +49,7 @@ public sealed partial class McuDebugSession : IDisposable
     /// Se conecta al micro que el anfitrión abrió con su gdbstub (<see cref="ModuleMcuHost.DebugReference"/>). La simulación tiene que
     /// estar corriendo (en su hilo): al conectar, QEMU para la VM en la corrida siguiente, y esa la suelta el mundo.
     /// </summary>
-    public static async Task<McuDebugSession> StartAsync(ModuleMcuHost host, LiveSimulation live, string reference, string elf, CancellationToken cancel = default)
+    public static async Task<McuDebugSession> StartAsync(ModuleMcuHost host, LiveSimulation live, string reference, string elf, string? sketchFolder = null, CancellationToken cancel = default)
     {
         ArgumentNullException.ThrowIfNull(host);
         ArgumentNullException.ThrowIfNull(live);
@@ -72,6 +72,9 @@ public sealed partial class McuDebugSession : IDisposable
         try
         {
             await debugger.ConnectAsync(elf, "127.0.0.1", micro.GdbPort!.Value, cancel).WaitAsync(TimeSpan.FromMinutes(2), cancel).ConfigureAwait(false);
+            // La imagen de la caché pudo salir de una copia del sketch en otra carpeta: gdb busca los fuentes donde están ahora.
+            if (sketchFolder is not null && ArduinoCli.ElfSource(Path.ChangeExtension(elf, ".bin")) is { } built && !string.Equals(Path.GetFullPath(built), Path.GetFullPath(sketchFolder), StringComparison.OrdinalIgnoreCase))
+                await debugger.SubstitutePathAsync(built, sketchFolder, cancel).ConfigureAwait(false);
         }
         catch
         {

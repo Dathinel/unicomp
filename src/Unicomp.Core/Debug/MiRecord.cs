@@ -150,7 +150,8 @@ public static class MiText
             if (c == '"') break;
             if (c != '\\')
             {
-                int n = Encoding.UTF8.GetBytes([c], utf8);
+                // Un carácter fuera del BMP son dos char: se codifican juntos (por separado saldrían dos U+FFFD).
+                int n = char.IsHighSurrogate(c) && pos < line.Length && char.IsLowSurrogate(line[pos]) ? Encoding.UTF8.GetBytes([c, line[pos++]], utf8) : Encoding.UTF8.GetBytes([c], utf8);
                 for (int i = 0; i < n; i++) bytes.Add(utf8[i]);
                 continue;
             }
@@ -232,7 +233,7 @@ public static class MiParser
         {
             return Parse(line);
         }
-        catch (FormatException)
+        catch (Exception e) when (e is FormatException or OverflowException)   // Overflow: una ficha de más de 19 cifras
         {
             return null;
         }
@@ -277,6 +278,7 @@ public static class MiParser
                 while (true)
                 {
                     // Una lista lleva valores (empiezan por «"», «{» o «[») o resultados (nombre=valor).
+                    if (pos >= line.Length) throw new FormatException("Lista sin cerrar.");
                     if (line[pos] is '"' or '{' or '[') items.Add((null, ReadValue(line, ref pos)));
                     else items.Add(ReadResult(line, ref pos));
                     if (pos >= line.Length) throw new FormatException("Lista sin cerrar.");

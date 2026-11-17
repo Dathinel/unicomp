@@ -38,8 +38,8 @@ internal sealed partial class MainWindow
         Invoke("debug.start");
         while (code.DebugSession?.Debugger is not { State: DebugState.Stopped, LastStop.Reason: "breakpoint-hit" })
         {
-            if (clock.Elapsed > TimeSpan.FromSeconds(20) && !code.DebugStarting && code.DebugSession is null) throw new InvalidDataException("Autoprueba: el depurador no arrancó (mira las notificaciones).");
-            if (clock.Elapsed > TimeSpan.FromMinutes(8)) throw new InvalidDataException($"Autoprueba: el depurador no paró en la ISR del viento ({code.DebugSession?.Debugger.State}, {code.DebugSession?.Debugger.LastStop?.Describe()}).");
+            if (clock.Elapsed > TimeSpan.FromSeconds(20) && !code.DebugStarting && code.DebugSession is null) throw new InvalidDataException($"Autoprueba: el depurador no arrancó: {Notification.Title}: {Notification.Message} ({HintText.Text}).");
+            if (clock.Elapsed > TimeSpan.FromMinutes(8)) throw new InvalidDataException($"Autoprueba: el depurador no paró en la ISR del viento ({code.DebugSession?.Debugger.State}, {code.DebugSession?.Debugger.LastStop}, puntos {string.Join("; ", code.DebugSession?.Debugger.Breakpoints.Select(b => $"{b.Id} {b.Function} {b.Line} {b.Hits} veces") ?? [])}, t = {session.Live.Snapshot?.Time} s; {Notification.Title}: {Notification.Message}; {HintText.Text}).");
             // El osciloscopio vuelve a poner su sonda tras rearmar (lo hace en cada refresco; aquí, sin esperar al de la ventana).
             Bench.Scope.Tick();
             await Task.Delay(100);

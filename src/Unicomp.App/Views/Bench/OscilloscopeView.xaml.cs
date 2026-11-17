@@ -170,7 +170,8 @@ internal sealed partial class OscilloscopeView : UserControl
         if (!_visible && !session.Live.Running) return;
         if (PauseButton.IsChecked != true)
         {
-            _snap = live.Scope.Snapshot(AllChannels);
+            // Con el micro parado por el depurador, la traza acaba en el instante de la parada (el mundo calculó una corrida más).
+            _snap = live.Scope.Snapshot(AllChannels, live.Halt?.SamplesAhead ?? 0);
             for (int ch = 0; ch < Channels; ch++) _measures[ch] = _active[ch] ? ScopePanel.Measure(_snap[ch], live.Step) : null;
         }
 

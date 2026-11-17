@@ -127,12 +127,20 @@ public sealed partial class ArduinoCli(string executable, string cacheFolder)
     /// <summary>El ELF con símbolos que va con una imagen de la caché (el depurador lo lee); puede no existir.</summary>
     public static string Elf(string image) => Path.ChangeExtension(image, ".elf");
 
+    private static string ElfSourceFile(string image) => Elf(image) + ".carpeta";
+
+    /// <summary>
+    /// La carpeta del sketch con la que se compiló el ELF: sus rutas de depuración (las `#line`) son las de entonces. La caché va por
+    /// contenido, así que la misma imagen sirve a una copia del sketch en otra carpeta; el depurador le dice a gdb dónde están ahora.
+    /// </summary>
+    public static string? ElfSource(string image) => File.Exists(ElfSourceFile(image)) ? File.ReadAllText(ElfSourceFile(image)).Trim() : null;
+
     /// <summary>La imagen ya compilada de ese sketch tal como está ahora, o null.</summary>
     public string? Cached(string sketch, string fqbn)
     {
         string image = ImagePath(SketchFolder(sketch), fqbn);
-        // Sin su ELF (cachés de antes de F3) se vuelve a compilar una vez: el depurador lo necesita.
-        return File.Exists(image) && new FileInfo(image).Length == McuOpenOptions.FlashBytes && File.Exists(Elf(image)) ? image : null;
+        // Sin su ELF y la carpeta de la que salió (cachés de antes de F3) se vuelve a compilar una vez: el depurador los necesita.
+        return File.Exists(image) && new FileInfo(image).Length == McuOpenOptions.FlashBytes && File.Exists(Elf(image)) && File.Exists(ElfSourceFile(image)) ? image : null;
     }
 
     private string ImagePath(string folder, string fqbn) => Path.Combine(cacheFolder, $"{Path.GetFileName(folder)}-{Fingerprint(folder, fqbn)}{(OptimizeForDebug ? DebugSuffix : "")}.bin");
@@ -206,7 +214,7 @@ public sealed partial class ArduinoCli(string executable, string cacheFolder)
                 var viaDaemon = await daemon.CompileAsync(folder, fqbn, Warnings, OptimizeForDebug, debugBuild, cancellationToken).ConfigureAwait(false);
                 return (viaDaemon, (viaDaemon.CompilerOut + viaDaemon.CompilerErr).Trim());
             }
-            catch (Exception e) when (e is HttpRequestException or IOException or FormatException)
+            catch (Exception e) when (e is HttpRequestException or IOException or FormatException or ObjectDisposedException || (e is OperationCanceledException && !cancellationToken.IsCancellationRequested))
             {
                 Trace.WriteLine($"Unicomp: arduino-cli daemon falló ({e.Message}); se compila por la línea de órdenes.");
             }
@@ -294,10 +302,11 @@ public sealed partial class ArduinoCli(string executable, string cacheFolder)
         string elf = Path.Combine(Path.GetDirectoryName(merged)!, Path.GetFileName(folder) + ".ino.elf");
         if (File.Exists(elf)) File.Copy(elf, Elf(image), overwrite: true);
         else File.Delete(Elf(image));
+        File.WriteAllText(ElfSourceFile(image), Path.GetFullPath(folder));
         // Las viejas de la misma variante (con -Og o sin él): la otra se queda para no recompilar al cambiar.
         foreach (string old in Directory.EnumerateFiles(cacheFolder, Path.GetFileName(folder) + "-*.bin").Where(f => !string.Equals(f, image, StringComparison.OrdinalIgnoreCase)
                      && Path.GetFileNameWithoutExtension(f).EndsWith(DebugSuffix, StringComparison.Ordinal) == OptimizeForDebug))
-            try { File.Delete(old); File.Delete(Elf(old)); } catch (IOException) { }
+            try { File.Delete(old); File.Delete(Elf(old)); File.Delete(ElfSourceFile(old)); } catch (IOException) { }
         return image;
     }
     /// <summary>

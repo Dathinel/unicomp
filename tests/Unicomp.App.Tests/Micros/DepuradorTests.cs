@@ -138,5 +138,13 @@ public sealed class DepuradorTests(ITestOutputHelper output)
 [SupportedOSPlatform("windows")]
 public sealed class GdbFactAttribute : FactAttribute
 {
-    public GdbFactAttribute() => Skip = QemuBench.Missing ?? (XtensaGdb.Find() is null ? "falta xtensa-esp-elf-gdb (viene con el núcleo esp32 de Arduino)" : null);
+    public GdbFactAttribute() => Skip = QemuBench.Missing ?? (XtensaGdb.Find() is null ? "falta xtensa-esp-elf-gdb (viene con el núcleo esp32 de Arduino)" : null)
+        ?? (WithDebugger(QemuBench.Module!) ? null : "el módulo del ESP32 no lleva el parche 0005 (depurador): build\\compilar-qemu-esp32.ps1, o UNICOMP_MODULO_ESP32 con uno que lo lleve");
+
+    /// <summary>El módulo se compiló con el parche 0005 (lo dice su parches.txt).</summary>
+    private static bool WithDebugger(string exe)
+    {
+        string list = Path.Combine(Path.GetDirectoryName(exe)!, "parches.txt");
+        return File.Exists(list) && File.ReadAllText(list).Contains("0005-", StringComparison.Ordinal);
+    }
 }
