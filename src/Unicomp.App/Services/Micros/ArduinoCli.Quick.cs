@@ -124,7 +124,7 @@ public sealed partial class ArduinoCli
         File.WriteAllText(cppPath, cpp);
         File.WriteAllText(mergedPath, merged[..(second + 1)] + newIno);
         var prototypes = clock.Elapsed;
-        if (!await CompileSketchAsync(work, cpp, cwd, compile, cancel).ConfigureAwait(false)) return null;
+        if (await CompileSketchAsync(work, cpp, cwd, compile, cancel).ConfigureAwait(false) is not { } how) return null;
         StartPrecompiledHeader(work, cpp, cwd, compile);
         var sketch = clock.Elapsed;
         TimeSpan? link = null;
@@ -148,7 +148,7 @@ public sealed partial class ArduinoCli
         var report = new CompileReport(true, build, [], size, "", "", null) { Quick = true };
         var linked = link ?? clock.Elapsed;
         string phases = string.Create(CultureInfo.CurrentCulture,
-            $"Compilación rápida en {clock.Elapsed.TotalSeconds:0.0} s: prototipos {prototypes.TotalSeconds:0.00} s, sketch {(sketch - prototypes).TotalSeconds:0.00} s, enlace {(linked - sketch).TotalSeconds:0.00} s, imagen y tamaño {(clock.Elapsed - linked).TotalSeconds:0.00} s.");
+            $"Compilación rápida en {clock.Elapsed.TotalSeconds:0.0} s: prototipos {prototypes.TotalSeconds:0.00} s, sketch {(sketch - prototypes).TotalSeconds:0.00} s ({how}), enlace {(linked - sketch).TotalSeconds:0.00} s, imagen y tamaño {(clock.Elapsed - linked).TotalSeconds:0.00} s.");
         return (report, (phases + "\n" + (size?.Describe() ?? "")).Trim());
     }
 
@@ -167,16 +167,19 @@ public sealed partial class ArduinoCli
 
     /// <summary>
     /// Compila el .ino.cpp: con la cabecera precompilada de su principio si ya está (de ~4 s a ~0,5 s: casi todo es leer las
-    /// cabeceras del núcleo y de WiFi), si no con la orden tal cual. Falso si falla o avisa de algo: los diagnósticos los da arduino-cli.
+    /// cabeceras del núcleo y de WiFi), si no con la orden tal cual. Devuelve cómo («con cabecera precompilada»…), o null si falla o
+    /// avisa de algo: los diagnósticos los da arduino-cli.
     /// </summary>
-    private static async Task<bool> CompileSketchAsync(string work, string cpp, string? cwd, string[] args, CancellationToken cancel)
+    private static async Task<string?> CompileSketchAsync(string work, string cpp, string? cwd, string[] args, CancellationToken cancel)
     {
         static bool Clean((string Stdout, string Stderr, int? Exit) r) => r.Exit == 0 && r.Stderr.Trim().Length == 0;
-        if (PrecompiledSource(work, cpp, args) is not { } source) return Clean(await RunProcessAsync(args[0], args[1..], cwd, cancel).ConfigureAwait(false));
+        if (PrecompiledSource(work, cpp, args) is not { } source)
+            return Clean(await RunProcessAsync(args[0], args[1..], cwd, cancel).ConfigureAwait(false)) ? "sin cabecera precompilada todavía" : null;
 
         // El GCC de MinGW no siempre puede poner la cabecera precompilada en la dirección donde se hizo (depende de cómo quedó la
-        // memoria del proceso): falla a ratos, a los ~2 s («PCH allocation failure», tras 4 esperas de 0,5 s). Así que se lanzan dos
-        // con ella y una sin ella a la vez, otra con ella por cada una que falla así, y vale la primera que acabe bien.
+        // memoria del proceso): falla a ratos, a los ~2 s («PCH allocation failure», tras 4 esperas de 0,5 s). Así que se lanzan a la
+        // vez una sin ella y una con ella (dos procesos como mucho: la norma de 2 núcleos con el equipo cargado), otra con ella por
+        // cada una que falla así mientras la de sin ella sigue, y vale la primera que acabe bien.
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(cancel);
         var running = new Dictionary<Task<(string Stdout, string Stderr, int? Exit)>, string>();
         string withoutObj = Path.Combine(work, "sin-prefijo.o");
@@ -189,7 +192,6 @@ public sealed partial class ArduinoCli
         }
 
         Start(false);
-        Start(true);
         Start(true);
         try
         {
@@ -204,12 +206,12 @@ public sealed partial class ArduinoCli
                     // Ganó la de sin cabecera: las de con ella fallaron todas, y esa dirección choca a menudo; se rehace (otra dirección).
                     if (obj == withoutObj) File.Delete(Path.Combine(work, "prefijo.clave"));
                     File.Move(obj, args[^1], overwrite: true);
-                    return true;
+                    return obj == withoutObj ? "sin cabecera precompilada" : "con cabecera precompilada";
                 }
-                if (obj == withoutObj || !r.Stderr.Contains("PCH allocation failure", StringComparison.Ordinal)) return false;
+                if (obj == withoutObj || !r.Stderr.Contains("PCH allocation failure", StringComparison.Ordinal)) return null;
                 if (tries < 6 && running.ContainsValue(withoutObj)) Start(true);
             }
-            return false;
+            return null;
         }
         finally
         {
