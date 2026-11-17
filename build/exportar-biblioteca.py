@@ -297,6 +297,8 @@ def main():
     os.makedirs(SALIDA, exist_ok=True)
     for tabla in TABLAS_MECANICAS:
         shutil.copyfile(os.path.join(os.path.dirname(ELECTRICO), tabla), os.path.join(SALIDA, tabla))
+    # La licencia viaja con la biblioteca (legal.md, lista de comprobación).
+    shutil.copyfile(os.path.join(os.path.dirname(os.path.abspath(__file__)), "licencias", "LICENCIA-biblioteca.md"), os.path.join(SALIDA, "LICENCIA.md"))
     catalogo = {"version": 3, "generated": time.strftime("%Y-%m-%d %H:%M"), "origin": "Blender " + bpy.app.version_string,
                 "components": entradas}
     with open(os.path.join(SALIDA, "catalogo.json"), "w", encoding="utf-8") as f:

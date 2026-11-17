@@ -1700,7 +1700,7 @@ Primera mitad de la ficha F4 (§9.2): `IDeviceModel` v1, descriptores con su eva
 
 **Decisiones de la ronda (para Daniel):**
 
-- **Peso de Wasmtime (pendiente desde F0):** se usa la DLL completa (20,27 MB), no la de `min\`. La mínima solo carga `.cwasm` precompilados, que van atados a la versión exacta de Wasmtime: cada actualización rompería los paquetes de terceros y obligaría a recompilarlos. El presupuesto pasa de 140 a 145 MB si se aprueba; la alternativa es cachear en disco el `.cwasm` que compila la DLL completa la primera vez (ahorra los 11 ms de compilar, no el peso).
+- **Peso de Wasmtime (resuelto en D-019: presupuesto de 145 MB):** se usa la DLL completa (20,27 MB), no la de `min\`. La mínima solo carga `.cwasm` precompilados, que van atados a la versión exacta de Wasmtime: cada actualización rompería los paquetes de terceros y obligaría a recompilarlos. El presupuesto pasa de 140 a 145 MB si se aprueba; la alternativa es cachear en disco el `.cwasm` que compila la DLL completa la primera vez (ahorra los 11 ms de compilar, no el peso).
 - **Mínimo grado exacto en lugar de AMD:** misma calidad de orden; AMD solo se justifica por velocidad con decenas de miles de nodos. Queda como `shortcut` en el código.
 - **I²C evento a evento** en `OnI2c` (no la transacción entera): es lo que entrega lcgamboa de forma síncrona y lo que necesita un dispositivo que contesta según lo escrito.
 - `dev_tick` no está en la ABI v1: un dispositivo pide su próximo instante con `host_schedule` y recibe `dev_timer`; llamar a todos los módulos en cada paso del MNA costaría 1,35 µs por dispositivo y paso.
