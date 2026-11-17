@@ -134,7 +134,7 @@ public sealed class CircuitMcuPort : IMcuPort
     public void ApplyPwm(ulong worldNs, in PwmDescriptor pwm)
     {
         int i = pwm.Gpio is >= 0 and < CosimLayout.Gpios ? _index[pwm.Gpio] : -1;
-        if (i >= 0) _pins.SetPwm(i, pwm.Active ? pwm.Duty : null);
+        if (i >= 0) _pins.SetPwm(i, pwm.Active ? pwm.Duty : null, pwm.PeriodPs * 1e-12, pwm.HighPs * 1e-12);
     }
 
     public void UartTx(ulong worldNs, int uart, uint baud, uint frameNs, ReadOnlySpan<byte> bytes) => Serial?.Invoke(worldNs, uart, baud, bytes.ToArray());

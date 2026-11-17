@@ -28,7 +28,7 @@ extern "C" {
 #endif
 
 /* Versión de esta API; sube al cambiar cualquier firma. */
-#define UJ_API_VERSION 1
+#define UJ_API_VERSION 2
 
 enum uj_status
 {
@@ -113,6 +113,8 @@ UJ_API int uj_body_add_impulse(uj_world* world, int body, const float* impulse, 
 /* Cinemático: llega a esa pose al final del próximo paso de dt segundos. */
 UJ_API int uj_body_move_kinematic(uj_world* world, int body, const float* position, const float* rotation, float dt);
 UJ_API int uj_body_set_ccd(uj_world* world, int body, int ccd);
+/* Banda transportadora: lo que toca el cuerpo ve su superficie moverse a velocity (m/s, en el marco del cuerpo); 0 la quita. */
+UJ_API int uj_body_set_surface_velocity(uj_world* world, int body, const float* velocity);
 /* Los dos cuerpos dejan de chocar entre sí (los de una misma unión). */
 UJ_API int uj_world_ignore_pair(uj_world* world, int body_a, int body_b);
 

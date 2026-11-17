@@ -11372,6 +11372,215 @@
     "electrolítico",
     "polarizado"
    ]
+  },
+  {
+   "id": "Motor_TT_1-48",
+   "name": "Motor TT 1-48",
+   "category": "actuadores",
+   "referencePrefix": "M",
+   "pins": [
+    {
+     "name": "M+",
+     "kind": "Pad",
+     "position": {
+      "x": 0.0639,
+      "y": 0.0052,
+      "z": -0.0045
+     },
+     "direction": {
+      "x": 1.0,
+      "y": 0.0,
+      "z": 0.0
+     },
+     "role": "Positive"
+    },
+    {
+     "name": "M-",
+     "kind": "Pad",
+     "position": {
+      "x": 0.0639,
+      "y": 0.0052,
+      "z": 0.0045
+     },
+     "direction": {
+      "x": 1.0,
+      "y": 0.0,
+      "z": 0.0
+     },
+     "role": "Negative"
+    }
+   ],
+   "electrical": {
+    "model": "Motor",
+    "value": 0,
+    "maxVoltage": 6,
+    "maxCurrent": 0.25,
+    "polarized": false,
+    "pnp": false,
+    "zener": false
+   },
+   "symbol": {
+    "kind": "Module"
+   },
+   "footprint": null,
+   "file": "actuadores/Motor_TT_1-48.glb",
+   "description": "Motorreductor TT 1:48 con soportes en T",
+   "inferred": false,
+   "sizeMm": [
+    75.7,
+    29.7,
+    30.6
+   ],
+   "minMm": [
+    -11.7,
+    -14.9,
+    -15.8
+   ],
+   "anchors": [
+    {
+     "name": "ranura_int",
+     "position": {
+      "x": 0.024,
+      "y": 0.0145,
+      "z": 0.0109
+     }
+    },
+    {
+     "name": "ranura_ext",
+     "position": {
+      "x": 0.024,
+      "y": 0.0145,
+      "z": -0.0109
+     }
+    }
+   ],
+   "pivots": [],
+   "properties": {},
+   "bonds": null,
+   "package": "Other",
+   "bytes": 678520,
+   "aliases": [
+    "motorreductor",
+    "motor DC"
+   ],
+   "mechanical": {
+    "kind": "Body",
+    "massGrams": 30.6,
+    "massSource": "https://www.adafruit.com/product/3777"
+   }
+  },
+  {
+   "id": "Servo_SG90",
+   "name": "Servo SG90",
+   "category": "actuadores",
+   "referencePrefix": "M",
+   "pins": [
+    {
+     "name": "CABLE",
+     "kind": "Wire",
+     "position": {
+      "x": -0.0526,
+      "y": -0.0119,
+      "z": 0.0
+     },
+     "direction": {
+      "x": -1.0,
+      "y": 0.0,
+      "z": 0.0
+     }
+    }
+   ],
+   "electrical": {
+    "model": "Module",
+    "value": 0,
+    "maxVoltage": 6,
+    "maxCurrent": 0.65,
+    "polarized": false,
+    "pnp": false,
+    "zener": false
+   },
+   "symbol": {
+    "kind": "Module"
+   },
+   "footprint": null,
+   "file": "actuadores/Servo_SG90.glb",
+   "description": "Servo SG90 9 g con cuerno y cable JR",
+   "inferred": false,
+   "sizeMm": [
+    70.2,
+    11.8,
+    31.5
+   ],
+   "minMm": [
+    -52.6,
+    -5.9,
+    -15.9
+   ],
+   "anchors": [
+    {
+     "name": "tornillo_2",
+     "position": {
+      "x": -0.0191,
+      "y": 0.0,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "tornillo_1",
+     "position": {
+      "x": 0.0084,
+      "y": 0.0,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "cuerno_punta",
+     "position": {
+      "x": 0.0143,
+      "y": 0.015,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "eje",
+     "position": {
+      "x": 0.0,
+      "y": 0.0108,
+      "z": 0.0
+     }
+    }
+   ],
+   "pivots": [
+    {
+     "name": "cuerpo",
+     "position": {
+      "x": 0.0,
+      "y": 0.0,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "cuerno",
+     "position": {
+      "x": 0.0,
+      "y": 0.0,
+      "z": 0.0
+     }
+    }
+   ],
+   "properties": {},
+   "bonds": null,
+   "package": "Other",
+   "bytes": 78408,
+   "aliases": [
+    "servomotor",
+    "servo"
+   ],
+   "mechanical": {
+    "kind": "Body",
+    "massGrams": 9,
+    "massSource": "https://www.readymaderc.com/products/details/87004-towerpro-sg90-mini-micro-servo-90-degree-rotation (ficha TowerPro)"
+   }
   }
  ]
 }

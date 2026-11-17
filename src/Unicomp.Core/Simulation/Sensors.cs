@@ -223,6 +223,15 @@ internal sealed class MagnetRotor(double width)
     }
 }
 
+/// <summary>
+/// Campo de imanes que da otro motor (la física, diseno-micros-fisica.md §5.3), en las unidades del <see cref="MagnetRotor"/> (1 = el
+/// pico de un imán que pasa) en un instante (s) del MNA. Sustituye al rotor de imanes del estímulo.
+/// </summary>
+public interface IMagneticField
+{
+    double At(double time);
+}
+
 /// <summary>Sensor Hall lineal 49E frente a un <see cref="MagnetRotor"/>: salida ratiométrica, VCC·(null − dip·campo) recortada a
 /// su excursión, detrás de la resistencia de salida. Nodos: salida, masa, VCC.</summary>
 public sealed class HallSensor : Element
@@ -243,15 +252,23 @@ public sealed class HallSensor : Element
     /// <summary>Pasos de imán por segundo; 0 = sin imán delante.</summary>
     public double Frequency { get => _rotor.Frequency; set => _rotor.Frequency = value; }
 
+    /// <summary>El campo de la física; null: el del rotor de imanes (estímulo en Hz).</summary>
+    public IMagneticField? Field { get; set; }
+
+    private double _time;
+
+    private double FieldAhead(double dt) => Field is { } f ? f.At(_time + dt) : _rotor.Field(dt);
+
     // La fem cambia con el tiempo: el sello de la matriz no se puede reutilizar entre pasos.
     internal override bool IsNonlinear => true;
 
     internal override void StampMatrix(Stamper s) =>
-        _out.Stamp(s, 1 / _ohms, 0, Nodes[2], Nodes[1], Math.Clamp(_null - _dip * _rotor.Field(s.Dt), _swing, 1 - _swing));
+        _out.Stamp(s, 1 / _ohms, 0, Nodes[2], Nodes[1], Math.Clamp(_null - _dip * FieldAhead(s.Dt), _swing, 1 - _swing));
 
     internal override void Accept(Stamper s)
     {
         _rotor.Advance(s.Dt);
+        _time += s.Dt;
         Current = _out.Delivered(s);
         Power = (s.V(Nodes[0]) - s.V(Nodes[1])) * Current;
         Array.Clear(_amps);
@@ -307,6 +324,19 @@ public sealed class HallModule : Composite, IStimulated
     /// <summary>DO en bajo (LED del módulo encendido).</summary>
     public bool OutputLow => _comparator?.OutputLow(0) ?? false;
 
+    private IMagneticField? _field;
+
+    /// <summary>El campo de los imanes de la física (§5.3); null: el del estímulo en Hz.</summary>
+    public IMagneticField? Field
+    {
+        get => _field;
+        set
+        {
+            _field = value;
+            if (_hall is not null) _hall.Field = value;
+        }
+    }
+
     internal override int InternalNodeCount => 1;
 
     /// <summary>Partes: 49E, RAO, trimmer, comparador, pull-up, resistencia del LED, LED y consumo.</summary>
@@ -317,6 +347,7 @@ public sealed class HallModule : Composite, IStimulated
         _hall = new HallSensor(ao, gnd, vcc, p.Param("rout", 150), p.Param("null", 0.5), p.Param("dip", 0.1), p.Param("width", 0.1), p.Param("swing", 0.21))
         {
             Frequency = _stimulus * p.Param("hzPerUnit", 1),
+            Field = _field,
         };
         _trimmer = new Potentiometer(vcc, cursor, gnd, p.Param("trimmer", 1e5), _position);
         _comparator = new Comparator(vcc, gnd, [(cursor, ao, @do)], p.Param("vos", 0), p.Param("ron", 40), p.Param("response", 0), p.Param("ib", 0));
@@ -346,6 +377,11 @@ public sealed class HallSwitch(int @out, int gnd, int vcc, double on = 0.3, doub
     private bool _closed;
 
     public double Frequency { get => _rotor.Frequency; set => _rotor.Frequency = value; }
+
+    /// <summary>El campo de la física; null: el del rotor de imanes (estímulo en Hz).</summary>
+    public IMagneticField? Field { get; set; }
+
+    private double _time;
     public bool Closed => _closed;
     internal override bool IsNonlinear => true;
 
@@ -358,7 +394,9 @@ public sealed class HallSwitch(int @out, int gnd, int vcc, double on = 0.3, doub
         Current = (s.V(Nodes[0]) - s.V(Nodes[1])) * G;
         Power = (s.V(Nodes[0]) - s.V(Nodes[1])) * Current;
         _rotor.Advance(s.Dt);
-        bool closed = s.V(Nodes[2]) - s.V(Nodes[1]) >= minSupply && _rotor.Field(0) > (_closed ? off : on);
+        _time += s.Dt;
+        double field = Field is { } f ? f.At(_time) : _rotor.Field(0);
+        bool closed = s.V(Nodes[2]) - s.V(Nodes[1]) >= minSupply && field > (_closed ? off : on);
         if (closed != _closed) { _closed = closed; Invalidate(); }
     }
 
@@ -392,6 +430,19 @@ public sealed class HallSwitchModule : Composite, IStimulated
 
     public bool OutputLow => _hall?.Closed ?? false;
 
+    private IMagneticField? _field;
+
+    /// <summary>El campo de los imanes de la física (§5.3); null: el del estímulo en Hz.</summary>
+    public IMagneticField? Field
+    {
+        get => _field;
+        set
+        {
+            _field = value;
+            if (_hall is not null) _hall.Field = value;
+        }
+    }
+
     internal override int InternalNodeCount => 1;
 
     /// <summary>Partes: A3144, resistencia del LED, LED, consumo y el pull-up si lo hay.</summary>
@@ -402,6 +453,7 @@ public sealed class HallSwitchModule : Composite, IStimulated
         _hall = new HallSwitch(signal, gnd, vcc, p.Param("on", 0.3), p.Param("off", 0.2), p.Param("width", 0.1), p.Param("ron", 25))
         {
             Frequency = _stimulus * p.Param("hzPerUnit", 1),
+            Field = _field,
         };
         var parts = new List<Element>
         {

@@ -163,6 +163,8 @@ class Contacts final : public ContactListener
 public:
   std::unordered_map<uint64_t, std::pair<float, float>> materialPairs;
   std::unordered_set<uint64_t> ignored;
+  // Velocidad de superficie de cada banda (mm/s, en el marco del cuerpo).
+  std::unordered_map<uint32_t, Vec3> surface;
 
   ValidateResult OnContactValidate(const Body& a, const Body& b, RVec3Arg, const CollideShapeResult&) override
   {
@@ -176,6 +178,13 @@ public:
 private:
   void Apply(const Body& a, const Body& b, ContactSettings& io) const
   {
+    // Bandas transportadoras (como ConveyorBeltTest de Jolt): la superficie de b menos la de a, cada una girada con su cuerpo.
+    if (!surface.empty())
+    {
+      auto sa = surface.find(IndexOf(a)), sb = surface.find(IndexOf(b));
+      if (sa != surface.end()) io.mRelativeLinearSurfaceVelocity -= a.GetRotation() * sa->second;
+      if (sb != surface.end()) io.mRelativeLinearSurfaceVelocity += b.GetRotation() * sb->second;
+    }
     int ma = MaterialOf(a), mb = MaterialOf(b);
     if (ma < 0 || mb < 0 || materialPairs.empty()) return;
     auto it = materialPairs.find(PairKey(uint32_t(ma), uint32_t(mb)));
@@ -606,6 +615,15 @@ UJ_API int uj_body_set_ccd(uj_world* world, int body, int ccd)
 {
   if (!BodyOk(world, body)) return Fail(UJ_INVALID_ARGUMENT, "Cuerpo no válido.");
   world->Bodies().SetMotionQuality(IdOf(world, body), ccd ? EMotionQuality::LinearCast : EMotionQuality::Discrete);
+  return UJ_OK;
+}
+
+UJ_API int uj_body_set_surface_velocity(uj_world* world, int body, const float* velocity)
+{
+  if (!BodyOk(world, body) || velocity == nullptr) return Fail(UJ_INVALID_ARGUMENT, "Cuerpo no válido.");
+  Vec3 v = V(velocity, kL);
+  if (v.IsNearZero(0.0f)) world->contacts.surface.erase(uint32_t(body));
+  else world->contacts.surface[uint32_t(body)] = v;
   return UJ_OK;
 }
 

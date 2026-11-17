@@ -133,6 +133,8 @@ internal sealed partial class MechanicsView
             }
             _physics = scene;
             _physicsKey = key;
+            // Servos, pulsadores, motores y sensores Hall que la pieza mecánica dice ser (MechPart.Device), y el viento de los estudios.
+            PhysicsCoupling.Attach(scene, snapshot, _services.Session.Views.Circuit, _services.Session.Views.Catalog, commercials);
             _services.Session.Live.Physics = new PhysicsClock(scene);
             var notes = scene.Notices.Select(n => n.Text).Distinct().ToList();
             PhysicsText.Text = $"{scene}." + (notes.Count == 0 ? "" : " " + string.Join(" ", notes.Take(3)) + (notes.Count > 3 ? $" (y {notes.Count - 3} avisos más)" : ""));

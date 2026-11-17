@@ -69,6 +69,11 @@ public sealed record MechPart(string Id, string Name, PartKind Kind, Pose Pose =
     public IReadOnlyList<Pose>? Copies { get; init; }
     /// <summary>Una Imported que sale de un .scad (diseno-cad.md §7.1): se vuelve a generar con OpenSCAD al cambiar sus variables.</summary>
     public ScadSource? Scad { get; init; }
+    /// <summary>
+    /// La pieza del circuito que esta pieza mecánica es por fuera (la caja del servo M1, el cuerpo del pulsador SW1, el 49E del KY1): la
+    /// física la acopla con su modelo (diseno-micros-fisica.md §5.3, ronda F5). Campo opcional de montaje.json v4 (null no se escribe).
+    /// </summary>
+    public string? Device { get; init; }
 }
 
 /// <summary>

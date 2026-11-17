@@ -1,3 +1,5 @@
+using Unicomp.Core.Sync;
+
 namespace Unicomp.Core.Physics;
 
 /// <summary>Lo que el reloj de la física avanza: un mundo de física a paso fijo (<see cref="PhysicsScene"/>).</summary>
@@ -8,6 +10,12 @@ public interface IPhysicsStepper
 
     /// <summary>Vuelve al estado de partida (al rearmar la simulación).</summary>
     void Restart();
+
+    /// <summary>El circuito simulado con el que se acoplan los actuadores y sensores (§5.3); null sin circuito. Cambia al rearmarlo.</summary>
+    void Couple(CircuitSimulation? circuit) { }
+
+    /// <summary>El MNA va a dar un paso de <paramref name="dt"/> desde <paramref name="time"/> (s): lo que la física fechó dentro entra ahora.</summary>
+    void BeforeCircuitStep(double time, double dt) { }
 }
 
 /// <summary>
@@ -32,15 +40,27 @@ public sealed class PhysicsClock(IPhysicsStepper stepper, ulong stepNs = Physics
 
     public long Steps { get; private set; }
 
-    /// <summary>El MNA va a avanzar <paramref name="dtNs"/> desde <see cref="NowNs"/>: primero la física que toca.</summary>
-    public void BeforeWorldStep(ulong dtNs)
+    private CircuitSimulation? _coupled;
+    private bool _isCoupled;
+
+    /// <summary>
+    /// El MNA de <paramref name="circuit"/> va a avanzar <paramref name="dtNs"/> desde <see cref="NowNs"/>: primero la física que toca.
+    /// Si el circuito es otro (se rearmó), los actuadores y sensores se acoplan antes al nuevo.
+    /// </summary>
+    public void BeforeWorldStep(ulong dtNs, CircuitSimulation? circuit = null)
     {
+        if (!_isCoupled || !ReferenceEquals(circuit, _coupled))
+        {
+            (_coupled, _isCoupled) = (circuit, true);
+            Stepper.Couple(circuit);
+        }
         while (NextNs <= NowNs)
         {
             Stepper.Advance(StepNs * 1e-9);
             NextNs += StepNs;
             Steps++;
         }
+        Stepper.BeforeCircuitStep(NowNs * 1e-9, dtNs * 1e-9);
         NowNs += dtNs;
     }
 
@@ -49,6 +69,7 @@ public sealed class PhysicsClock(IPhysicsStepper stepper, ulong stepNs = Physics
     {
         NowNs = NextNs = 0;
         Steps = 0;
+        (_coupled, _isCoupled) = (null, false);
         Stepper.Restart();
     }
 }

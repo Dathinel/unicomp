@@ -28,6 +28,10 @@ public sealed record Material(string Id, string Name, MaterialKind Kind, double 
     public Confidence? MaxLoadedTemperatureConfidence { get; init; }
     /// <summary>Coeficiente de Poisson para los elementos finitos (§5.2); null: el típico de su clase (<c>FemMaterial.Poisson</c>).</summary>
     public double? Poisson { get; init; }
+    /// <summary>Reflectancia difusa en el infrarrojo cercano (850–940 nm, 0..1) para los sensores ópticos y de rango (F5, §5.3); null: 0,5 con aviso.</summary>
+    public double? Reflectance { get; init; }
+    public string? ReflectanceSource { get; init; }
+    public string? ReflectanceNote { get; init; }
 }
 
 /// <summary>

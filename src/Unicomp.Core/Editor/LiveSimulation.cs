@@ -429,7 +429,7 @@ public sealed class LiveSimulation(ComponentCatalog catalog) : IDisposable
                 if (found is not null) return;
                 try
                 {
-                    _physics?.BeforeWorldStep((ulong)Math.Round(dt * 1e9));
+                    _physics?.BeforeWorldStep((ulong)Math.Round(dt * 1e9), sim);
                     sim.Simulator.Step(dt);
                 }
                 catch (Exception e)
@@ -673,7 +673,7 @@ public sealed class LiveSimulation(ComponentCatalog catalog) : IDisposable
         _cosim = new CosimCoordinator(_world);
         _cosim.UartOutput += (reference, uart, bytes) => UartOutput?.Invoke(reference, uart, bytes);
         // El ESP32 lee sus pines de arranque (G0, G2, G4, G5, G12, G15) con la alimentación ya puesta: un paso del MNA antes de abrirlo.
-        _physics?.BeforeWorldStep(_world.StepNs);
+        _physics?.BeforeWorldStep(_world.StepNs, sim);
         sim.Simulator.Step(_world.StepNs * 1e-9);
         _world.NowNs = _world.StepNs;
         _cosimUntil = 0;

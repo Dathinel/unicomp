@@ -60,6 +60,7 @@ internal static unsafe partial class JoltNative
     [LibraryImport(Lib, EntryPoint = "uj_body_add_impulse")] internal static partial int BodyAddImpulse(nint world, int body, float* impulse, float* point);
     [LibraryImport(Lib, EntryPoint = "uj_body_move_kinematic")] internal static partial int BodyMoveKinematic(nint world, int body, float* position, float* rotation, float dt);
     [LibraryImport(Lib, EntryPoint = "uj_body_set_ccd")] internal static partial int BodySetCcd(nint world, int body, int ccd);
+    [LibraryImport(Lib, EntryPoint = "uj_body_set_surface_velocity")] internal static partial int BodySetSurfaceVelocity(nint world, int body, float* velocity);
 
     [LibraryImport(Lib, EntryPoint = "uj_joint_fixed")] internal static partial int JointFixed(nint world, int a, int b, out int joint);
     [LibraryImport(Lib, EntryPoint = "uj_joint_hinge")] internal static partial int JointHinge(nint world, int a, int b, float* point, float* axis, float* normal, float min, float max, float friction, out int joint);

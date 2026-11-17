@@ -2,6 +2,7 @@ using System.Globalization;
 using Unicomp.Core.Cad.Kernel;
 using Unicomp.Core.Geometry;
 using Unicomp.Core.Mechanics;
+using Unicomp.Core.Sync;
 using Quat = System.Numerics.Quaternion;
 using Vec3 = System.Numerics.Vector3;
 
@@ -76,6 +77,8 @@ public sealed class PhysicsScene : IPhysicsStepper, IDisposable
     private float[] _poses = [];
     private int _drag = -1;
     private Vec3 _dragTarget;
+    private readonly List<IPhysicsDevice> _devices = [];
+    private CircuitSimulation? _circuit;
 
     private PhysicsScene(MechanicsModel model, PhysicsSceneOptions options) => (_model, _options) = (model, options);
 
@@ -95,6 +98,19 @@ public sealed class PhysicsScene : IPhysicsStepper, IDisposable
     public IReadOnlyList<SceneJoint> Joints => _joints;
     public IReadOnlyList<PhysicsNotice> Notices => _notices;
 
+    /// <summary>Subpasos de colisión por paso: el impulso de una unión que da Jolt es el del último.</summary>
+    public int CollisionSteps => _options.CollisionSteps;
+
+    /// <summary>La biblioteca de materiales de la escena (reflectancia de los sensores ópticos); null sin ella.</summary>
+    public MaterialLibrary? Materials => _options.Materials;
+
+    /// <summary>Antes de cada paso del MNA (de <paramref name="dt"/> desde <paramref name="time"/>, s): los sensores ponen lo que cambió dentro.</summary>
+    public void BeforeCircuitStep(double time, double dt)
+    {
+        lock (_gate)
+            foreach (var d in _devices) d.BeforeCircuitStep(time, dt);
+    }
+
     /// <summary>Segundos simulados desde que se armó (o se reinició).</summary>
     public double Time { get; private set; }
 
@@ -102,6 +118,48 @@ public sealed class PhysicsScene : IPhysicsStepper, IDisposable
 
     /// <summary>Tiempo de pared que llevan los pasos (para experimentos.md: µs por paso).</summary>
     public TimeSpan StepWall { get; private set; }
+
+    /// <summary>Los actuadores y sensores acoplados (§5.3), en el orden en que se llaman en cada paso.</summary>
+    public IReadOnlyList<IPhysicsDevice> Devices => _devices;
+
+    /// <summary>El circuito simulado al que van acoplados; null sin circuito.</summary>
+    public CircuitSimulation? Circuit => _circuit;
+
+    /// <summary>Acopla un actuador o sensor: se ata a la escena ahora y cada vez que se rearma.</summary>
+    public void Add(IPhysicsDevice device)
+    {
+        ArgumentNullException.ThrowIfNull(device);
+        lock (_gate)
+        {
+            _devices.Add(device);
+            device.Attach(this);
+            device.Couple(_circuit);
+        }
+    }
+
+    public void Couple(CircuitSimulation? circuit)
+    {
+        lock (_gate)
+        {
+            _circuit = circuit;
+            foreach (var d in _devices) d.Couple(circuit);
+        }
+    }
+
+    /// <summary>Dónde está ahora la pieza (marco del ensamble, mm); null si no está en la escena.</summary>
+    public Rigid? FrameOf(string partId)
+    {
+        lock (_gate)
+        {
+            if (!_partIn.TryGetValue(partId, out var p)) return null;
+            var pose = _world.Pose(p.Body);
+            Span<float> f = [pose.Position.X, pose.Position.Y, pose.Position.Z, pose.Rotation.X, pose.Rotation.Y, pose.Rotation.Z, pose.Rotation.W];
+            return p.Local.Then(BodyFrame(f));
+        }
+    }
+
+    /// <summary>El índice del cuerpo de una pieza y su marco dentro de él (mm); null si no está.</summary>
+    public (int Body, Rigid Local)? PartIn(string partId) => _partIn.TryGetValue(partId, out var p) ? p : null;
 
     public SceneBody? BodyOf(string partId) => _partIn.TryGetValue(partId, out var p) ? _bodies.Find(b => b.Index == p.Body) : null;
 
@@ -128,6 +186,7 @@ public sealed class PhysicsScene : IPhysicsStepper, IDisposable
             Steps = 0;
             StepWall = TimeSpan.Zero;
             Populate();
+            foreach (var d in _devices) d.Attach(this);
         }
     }
 
@@ -137,8 +196,10 @@ public sealed class PhysicsScene : IPhysicsStepper, IDisposable
         {
             long started = System.Diagnostics.Stopwatch.GetTimestamp();
             if (_drag >= 0) _world.MoveDrag(_drag, _dragTarget, seconds);
+            foreach (var d in _devices) d.Before(this, seconds);
             _world.Step(seconds, _options.CollisionSteps);
             Time += seconds;
+            foreach (var d in _devices) d.After(this, seconds);
             Steps++;
             StepWall += System.Diagnostics.Stopwatch.GetElapsedTime(started);
         }
@@ -237,6 +298,7 @@ public sealed class PhysicsScene : IPhysicsStepper, IDisposable
             var masses = new List<BodyMass>();
             string? material = null;
             var withMesh = new List<string>();
+            bool convex = true;
             foreach (var part in members)
             {
                 var mesh = meshOf(part);
@@ -257,9 +319,11 @@ public sealed class PhysicsScene : IPhysicsStepper, IDisposable
                     lowest = Math.Min(lowest, w.Y);
                 }
                 if (fixedBody)
+                {
                     foreach (uint vi in mesh.Indices) triangles.Add(pts[vi]);
-                else
-                    hulls.Add(Distinct(pts));
+                    convex = convex && IsConvex(pts, mesh.Indices);
+                }
+                hulls.Add(Distinct(pts));
 
                 var mat = materials is null ? null : MechanicsBom.MaterialOf(part, materials, commercials ?? EmptyCommercials) ?? CommercialMaterial(part, materials, commercials);
                 material ??= mat?.Id;
@@ -276,7 +340,9 @@ public sealed class PhysicsScene : IPhysicsStepper, IDisposable
 
             int shape;
             var motion = fixedBody ? BodyMotion.Static : BodyMotion.Dynamic;
-            if (fixedBody)
+            // Un fijo cóncavo (canaleta, embudo) va como su malla; uno convexo (una placa, una pared), como sólido: una malla no tiene
+            // dentro y lo que gira rápido (una moneda) la puede cruzar de un paso a otro.
+            if (fixedBody && !convex)
                 shape = _world.Mesh([.. triangles], [.. Enumerable.Range(0, triangles.Count)]);
             else
             {
@@ -356,6 +422,22 @@ public sealed class PhysicsScene : IPhysicsStepper, IDisposable
     private string KeyOf(int body) => _bodies.Find(b => b.Index == body)?.Key ?? "";
 
     private static Vec3[] Distinct(Vec3[] points) => [.. points.Distinct()];
+
+    /// <summary>¿Todos los vértices quedan detrás (o en) el plano de cada triángulo? Una malla cerrada con las caras hacia fuera, convexa.</summary>
+    internal static bool IsConvex(Vec3[] points, IReadOnlyList<uint> indices)
+    {
+        const float Tolerance = 1e-5f; // 0,01 mm
+        for (int t = 0; t + 2 < indices.Count; t += 3)
+        {
+            Vec3 a = points[indices[t]], n = Vec3.Cross(points[indices[t + 1]] - a, points[indices[t + 2]] - a);
+            float length = n.Length();
+            if (length < 1e-12f) continue;
+            n /= length;
+            foreach (var p in points)
+                if (Vec3.Dot(p - a, n) > Tolerance) return false;
+        }
+        return true;
+    }
 
     /// <summary>El casco convexo; si Jolt no puede (demasiados vértices o casi plano), con menos puntos, y si no, la caja.</summary>
     private int Hull(Vec3[] points, string key)

@@ -31,6 +31,7 @@ public sealed class McuPins : Element
     private readonly double _inputOhms;
     private readonly PinState[] _states;
     private readonly double?[] _duty;
+    private readonly (double Period, double High)[] _pulse;
     private readonly Driver[] _drivers;
     private readonly bool[] _driving;
     private readonly double[] _amps;
@@ -44,6 +45,7 @@ public sealed class McuPins : Element
         _inputOhms = inputOhms;
         _states = [.. gpios.Select(PinState.Reset)];
         _duty = new double?[pins.Length];
+        _pulse = new (double, double)[pins.Length];
         _drivers = [.. pins.Select(p => new Driver(p, gnd))];
         _driving = new bool[pins.Length];
         _amps = new double[Nodes.Length];
@@ -65,17 +67,29 @@ public sealed class McuPins : Element
     }
 
     /// <summary>Ciclo de trabajo de un PWM en el pin (null = sin PWM): con el pin en modo 2 se estampa su valor medio.</summary>
-    public void SetPwm(int index, double? duty)
+    public void SetPwm(int index, double? duty, double period = 0, double high = 0)
     {
+        _pulse[index] = duty is null ? default : (period, high);
         if (_duty[index] == duty) return;
         _duty[index] = duty;
         Invalidate();
     }
 
+    /// <summary>
+    /// El PWM que el micro saca por el pin del nodo <paramref name="node"/> (periodo y ancho del pulso, s), o null: lo que lee un servo
+    /// (§5.3), que mide el pulso y no el valor medio que ve el MNA.
+    /// </summary>
+    public (double Period, double High)? PulseOn(int node)
+    {
+        for (int i = 0; i < _duty.Length; i++)
+            if (Nodes[3 + i] == node && _duty[i] is not null && _pulse[i].Period > 0 && _states[i].Mode == PinMode.PeripheralOutput) return _pulse[i];
+        return null;
+    }
+
     /// <summary>Todos los pines a su estado de reinicio: entrada sin pulls, como un micro sin firmware o que se cerró.</summary>
     public void ResetAll()
     {
-        for (int i = 0; i < _states.Length; i++) (_states[i], _duty[i]) = (PinState.Reset(_gpios[i]), null);
+        for (int i = 0; i < _states.Length; i++) (_states[i], _duty[i], _pulse[i]) = (PinState.Reset(_gpios[i]), null, default);
         Invalidate();
     }
 
