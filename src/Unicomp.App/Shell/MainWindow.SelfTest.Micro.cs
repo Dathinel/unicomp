@@ -129,8 +129,9 @@ internal sealed partial class MainWindow
         session.Live.Pause();
         string behavior = await SelfTestBehaviorAsync(dist, session);
         string serialPanels = await SelfTestSerialPanelsAsync(dist, session, micro, Log);
-        string screens = await SelfTestScreensAsync(dist, Log);
         string debugger = await SelfTestDebugAsync(dist, session, micro, Log);
+        // Pantallas va al final: borra la estación y monta su propio circuito del LCD.
+        string screens = await SelfTestScreensAsync(dist, Log);
         var es = Unicomp.Core.Mechanics.SpanishNumbers.Culture;
         string compiled = build.Cached ? "imagen en caché" : string.Create(es, $"compilado en {build.Elapsed.TotalSeconds:0.0} s");
         return string.Create(es, $"micro: estación por su guía con estacion_meteo.ino en {micro}, {compiled}, corriendo a los {toRunning.TotalSeconds:0.0} s del clic; 10 s simulados en {seconds:0.0} s (×{10 / seconds:0.00}); {frames.Frames.Count} tramas, I2C 0x38 0x77; T {t:0.00} °C (MNA {mna:0.00}), 3V3 {v33:0} mV, viento {kmh:0.0} km/h ({stimulusKmh:0.0} de estímulo), AHT20 25 °C 50 %, BMP280 1013,25 hPa; «cal?» contestado; {tcpFrames.Frames.Count} tramas por 127.0.0.1:{port}; captura autoprueba-micro.png\n{behavior}{serialPanels}{screens}{debugger}");
