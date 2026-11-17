@@ -10,9 +10,9 @@ using Xunit.Abstractions;
 namespace Unicomp.App.Tests.Micros;
 
 /// <summary>
-/// La ronda del emulador (17-nov) con QEMU: <c>guias\firmware\modulo_esp32</c> compilado con arduino-cli. INPUT_PULLUP sube
-/// un pad RTC y un reinicio por EN lo devuelve a su valor de reinicio; SPI y UART llegan a los dispositivos del montaje (OnSpi,
-/// OnUart) y su respuesta vuelve al programa; un periférico no emulado da el NOTICE 3.
+/// La ronda del emulador (17-nov) con QEMU: <c>guias\firmware\modulo_esp32</c> compilado con arduino-cli. La ESP32 DevKit (flash
+/// QIO) arranca; INPUT_PULLUP sube un pad RTC y un reinicio por EN lo devuelve a su valor de reinicio; SPI y UART llegan a los
+/// dispositivos del montaje (OnSpi, OnUart) y su respuesta vuelve al programa; un periférico no emulado da el NOTICE 3.
 /// </summary>
 [SupportedOSPlatform("windows")]
 public sealed class ModuloEsp32Tests(ITestOutputHelper output)
@@ -174,6 +174,20 @@ public sealed class ModuloEsp32Tests(ITestOutputHelper output)
             double v = live.Snapshot!.Voltage(new PinRef(Micro, "G27"))!.Value;
             output.WriteLine($"G27 tras EN: {v:0.000} V");
             Assert.True(v < 0.5, $"G27 sigue a {v:0.000} V tras el reinicio por EN: RTC_IO no volvió a su valor de reinicio");
+        }
+    }
+
+    [QemuFact]
+    public void La_ESP32_DevKit_con_flash_QIO_arranca()
+    {
+        var (live, host) = Start("ESP32_DevKit_38P", Build("esp32:esp32:esp32"));
+        using (host)
+        using (live)
+        {
+            Until(live, () => live.Serial(Micro).Contains("# listo", StringComparison.Ordinal), 10, "arrancó con la flash en QIO");
+            output.WriteLine(live.Serial(Micro));
+            Assert.DoesNotContain("Failed to set QIE bit", live.Serial(Micro), StringComparison.Ordinal);
+            Assert.Null(host.Micro(Micro)!.Fault);
         }
     }
 }
