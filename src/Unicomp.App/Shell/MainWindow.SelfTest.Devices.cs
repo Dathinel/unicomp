@@ -26,9 +26,11 @@ internal sealed partial class MainWindow
         session.SetFirmware("M1", folder);
         session.Analysis.Wait();
         log("LCD armado; compilar y cargar M1");
-        bool running = await CompileAndRunAsync("M1", log);
+        // Lo que cuenta es que compile y cargue: el plazo de 60 s de CompileAndRunAsync incluye la compilación en frío (≈ 50 s con
+        // el equipo cargado) y el arranque de QEMU; el bucle de abajo ya espera a «lcd listo» con su propio plazo simulado.
+        await CompileAndRunAsync("M1", log);
         var build = _microBench!.LastBuild;
-        if (!running || build is not { Ok: true })
+        if (build is not { Ok: true })
         {
             // Sin LiquidCrystal_I2C en el bloc no compila: se dice y no falla (como las pruebas con QEMU).
             if (build?.Log.Contains("LiquidCrystal_I2C.h", StringComparison.Ordinal) == true) return "pantallas: omitida, falta LiquidCrystal_I2C en el bloc de Arduino\n";

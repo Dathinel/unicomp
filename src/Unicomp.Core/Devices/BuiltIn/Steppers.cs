@@ -85,7 +85,7 @@ public sealed class StepDriver : IDeviceModel
         }
         else
         {
-            // TMC2208: MS1 y MS2 con pull-down interno; EN con pull-up a VIO en la placa (el motor suelto hasta que se baje).
+            // TMC2208: MS1 y MS2 con pull-down interno. EN no lleva resistencia en el modelo: al aire lee bajo y el driver queda activo.
             pulls.Add((ctx.Node(_spec.Prefix + "MS1"), gnd, 100e3));
             pulls.Add((ctx.Node(_spec.Prefix + "MS2"), gnd, 100e3));
         }

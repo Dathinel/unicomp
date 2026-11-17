@@ -146,7 +146,9 @@ public sealed class Pca9685 : IDeviceModel
             int on = _reg[baseReg] | (_reg[baseReg + 1] & 0x0F) << 8, off = _reg[baseReg + 2] | (_reg[baseReg + 3] & 0x0F) << 8;
             bool fullOn = (_reg[baseReg + 1] & 0x10) != 0, fullOff = (_reg[baseReg + 3] & 0x10) != 0;
             PwmDescriptor? pwm;
-            if (asleep || _oeHigh || fullOff) pwm = Constant(i, invert, false);
+            // OE alto con OUTNE = 00 (§7.4): la salida queda baja, sin la inversión de INVRT.
+            if (_oeHigh) pwm = Constant(i, false, false);
+            else if (asleep || fullOff) pwm = Constant(i, invert, false);
             else if (fullOn) pwm = Constant(i, invert, true);
             else
             {

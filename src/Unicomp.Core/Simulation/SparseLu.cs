@@ -174,8 +174,14 @@ internal sealed class SparseLu
                     _ux[unz++] = x[i];
                 }
             }
-            if (ipiv < 0 || best <= 0 || !double.IsFinite(best)) return false;
-            if (_pinv[col] < 0 && Math.Abs(x[col]) >= best * PivotTolerance) ipiv = col;
+            if (ipiv < 0 || best <= 0 || !double.IsFinite(best))
+            {
+                // Sin dejar restos en x: la próxima factorización solo limpia su propio alcance.
+                Array.Clear(x);
+                return false;
+            }
+            // La diagonal solo si está en el alcance de la columna (si no, x[col] no es de esta columna).
+            if (_pinv[col] < 0 && _mark[col] == _stamp && Math.Abs(x[col]) >= best * PivotTolerance) ipiv = col;
             double pivot = x[ipiv];
             _ui[unz] = k;
             _ux[unz++] = pivot;

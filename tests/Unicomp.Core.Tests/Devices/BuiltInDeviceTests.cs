@@ -133,6 +133,9 @@ public class BuiltInDeviceTests
         Assert.Equal(0.0, pca.Output(3)!.Value.Duty);
         Assert.Contains(pca.Registers, r => r.Name == "LED0" && r.LastWritten);
         Assert.Contains(pca.Registers, r => r.Name == "MODE1" && !r.LastWritten);
+        // Con INVRT también: OUTNE = 00 deja la salida baja, sin invertir (§7.4).
+        I2cWrite(pca, host, 0x01, 0x14);
+        Assert.Equal(0.0, pca.Output(3)!.Value.Duty);
     }
 
     [Fact]
@@ -286,6 +289,15 @@ public class BuiltInDeviceTests
         var fb = oled.Visual.Framebuffer!;
         Assert.Equal((128, 64), (fb.Width, fb.Height));
         Assert.True(fb.Rgba[(0 * 128 + 0) * 4] > 200);
+        // Por páginas, tras la columna 127 vuelve a la 0 de la misma página.
+        I2cWrite(oled, host, 0x00, 0x20, 0x02, 0xB0, 0x0F, 0x17);
+        I2cWrite(oled, host, 0x40, 0x01, 0x01);
+        Assert.True(oled.Pixel(127, 0));
+        Assert.True(oled.Pixel(0, 0));
+        // El nibble alto de columna solo tiene 3 bits (0x10–0x17): 0x18 es la columna 0, no la 128 fuera de la GDDRAM.
+        I2cWrite(oled, host, 0x00, 0xB7, 0x00, 0x18);
+        I2cWrite(oled, host, 0x40, 0x80);
+        Assert.True(oled.Pixel(0, 63));
     }
 
     [Fact]

@@ -340,6 +340,153 @@ Copia la carpeta a `%LOCALAPPDATA%\Unicomp\complementos\paquetes\<id>\` (o a `co
 
 Los archivos van en UTF-8, un JSON hasta 1 MB y un `.wasm` hasta 8 MB. Instalar desde un `.paquete` (el zip, el índice y la firma) lo hará el instalador de Rodaje.
 
+## Dispositivos que trae Unicomp
+
+Estas piezas del catálogo ya llevan su modelo: las colocas, las cableas y al simular hacen lo suyo sin instalar nada. Todos son propios (nivel 1) salvo el MPU6050 y los dos sensores del módulo `AHT20_BMP280`, que son descriptores (nivel 2) como los de esta guía; están en `src\Unicomp.Core\Cosim\Devices\`. Sin simular, la sección Comportamiento del inspector ya dice qué modelos lleva la pieza elegida; simulando enseña sus registros con sus campos, el registro de transacciones y un deslizador por cada magnitud.
+
+Los ajustes como `direccion`, `oscilador`, `pasosPorVuelta` o `pasosMaxPorSegundo` son parámetros de la ficha eléctrica de la pieza (los `params` de `electrico.json`), no del ejemplar montado: para otro valor hace falta una ficha propia, instalada como paquete.
+
+### Servo SG90 y MG996R
+
+Servos de modelismo: el ancho del pulso de control fija el ángulo objetivo y el brazo va hacia él a la velocidad sin carga de su hoja. Modelos `servo-sg90` (pieza `Servo_SG90`) y `servo-mg996r` (`Servo_MG996R`).
+
+- **Cableado.** La pieza de la biblioteca trae un solo pin, `CABLE`, que es la señal: se cablea a un GPIO del micro o a un `PWMn` del PCA9685. Con una pieza del cable de tres hilos, `S`/`SIG`/`SENAL` sería la señal y `+`/`−` la alimentación. La ficha admite hasta 6 V (SG90) o 7,2 V (MG996R).
+- **El modelo.** Acepta pulsos de 300 a 3000 µs con un periodo de al menos 2,5 ms (los flancos sueltos se entienden a 20 ms). El ancho manda el ángulo: de 500 a 2400 µs para 180° en el SG90 (el recorrido de las bibliotecas Servo y ESP32Servo) y de 500 a 2500 µs en el MG996R. Dentro de la banda muerta (10 µs el SG90, 5 µs el MG996R) un cambio de pulso no mueve el objetivo. El brazo nace a 90° y corre a 0,1 s/60° (SG90) o 0,17 s/60° (MG996R) a 4,8 V; sin pulsos se queda donde está.
+- **Se ve.** En el 3D gira el cuerno del servo desde el centro de su recorrido. En Comportamiento no hay registros ni transacciones: su estado es el propio movimiento.
+- **No simula aún.** La física: ni par ni carga (F5).
+
+### Driver de paso a paso A4988 o TMC2208 con un NEMA 17
+
+Cada flanco de subida de STEP avanza un micropaso en el sentido de DIR. Modelos `a4988` (pieza `A4988`) y `tmc2208` (`TMC2208`); el motor es la pieza `NEMA17_17HS4401` (200 pasos por vuelta, el parámetro `pasosPorVuelta` de la ficha del driver).
+
+- **Cableado.** Los pines de la pieza llevan su prefijo: `A4988_STEP`, `A4988_DIR`, `A4988_EN`, `A4988_MS1`–`A4988_MS3`, `A4988_SLP`, `A4988_RST`, `A4988_VDD` (3,0 a 5,5 V de lógica) y `A4988_GND`; el TMC2208 los mismos con `TMC2208_`, sin SLP ni RST. Las salidas `1A`, `1B`, `2A` y `2B` van a las bobinas del motor. EN es activo bajo: alto suelta el motor y al aire cuenta como bajo (en el modelo no hay pull-up en EN). En el A4988, SLP va a VDD por una resistencia de 10 kΩ de la placa (queda alto solo), pero RST al aire queda bajo y la placa no da pasos, como la real: hay que llevarlo alto.
+- **El modelo.** La resolución la fijan los pines MS tal como están en el instante del paso:
+
+| Driver | Índice | Micropasos |
+|---|---|---|
+| A4988 | MS1 + 2·MS2 + 4·MS3 | 0 → 1, 1 → 2, 2 → 4, 3 → 8, 4 a 7 → 16 |
+| TMC2208 | MS1 + 2·MS2 | 0 → 8, 1 → 2, 2 → 4, 3 → 16 |
+
+  Las resistencias internas de la hoja sí están en el circuito: pull-down de 100 kΩ en MS1 y de 50 kΩ en MS2 y MS3 (A4988: con los MS al aire da pasos enteros) o de 100 kΩ en los dos (TMC2208: al aire da ×8). RESET bajo lleva el traductor a su origen: la cuenta de micropasos vuelve a 0 y el eje se queda donde estaba. El TMC2208 interpola a 256 según su hoja; el modelo cuenta el micropaso de la tabla.
+- **Se ve.** En el 3D gira el eje del motor enchufado al pin `1A` (`angle@A4988_1A` o `angle@TMC2208_1A`: lo mueve la pieza conectada ahí que tenga parte móvil, como el NEMA 17). En Comportamiento: «Estado» (ACTIVO, DIR, EN, SLEEP, RESET) y «Micropasos» (la cuenta con signo).
+- **No simula aún.** Las bobinas no se estampan en el MNA: ni corriente del motor ni límite de par (llegan con F5 y la física). Del TMC2208 solo el modo autónomo: sin su UART ni el pin PDN.
+
+### ULN2003 con el 28BYJ-48
+
+La placa ULN2003 con su motor de cinco hilos. Modelo `uln2003-28byj48` (pieza `ULN2003`) con el `28BYJ-48` enchufado a su conector `MOTOR`.
+
+- **Cableado.** `+` es la alimentación (5 a 12 V) y `−` la masa común; `IN1`–`IN4` son las entradas de las bobinas e `IN5`–`IN7` quedan sin uso.
+- **El modelo.** La posición sale de la secuencia de bobinas encendidas, en medios pasos: 8 por ciclo eléctrico (IN1; IN1+IN2; IN2; IN2+IN3; IN3; IN3+IN4; IN4; IN4+IN1, el orden de la biblioteca Stepper y del HALF4WIRE de AccelStepper). Adelantar una fase es un medio paso, dos fases un paso entero y la opuesta no define sentido; los cambios dentro de 50 µs cuentan como uno solo (los cuatro pines cambian uno tras otro en pocos µs). Son 64 medios pasos por vuelta del rotor con la reductora real de 63,68395:1: unos 4076 medios pasos por vuelta del eje (la hoja dice 5,625°/64 por medio paso, que serían 4096). Por encima del máximo de arrastre (parámetro `pasosMaxPorSegundo`, 1000 medios pasos por segundo a 5 V) los pasos se pierden, como en el motor real.
+- **Se ve.** En el 3D gira el eje del 28BYJ-48. En Comportamiento: «Bobinas» (IN1–IN4), «Medios pasos» y «Pasos perdidos»; cada paso perdido deja una línea en el registro.
+- **No simula aún.** La corriente de las bobinas en el MNA ni la inercia del rotor (F5).
+
+### PCA9685
+
+Dieciséis salidas PWM de 12 bits por I²C, para servos o LED. Modelo `pca9685` (pieza `PCA9685`, hoja NXP rev. 4).
+
+- **Cableado.** `IN.VCC` y `IN.GND` (2,3 a 5,5 V), `IN.SDA` y `IN.SCL`, `IN.OE` (habilitación, activa baja) y `PWM0` a `PWM15` hacia los servos. Dirección 0x40 de fábrica; la cambia el parámetro `direccion` (los puentes A0–A5 de la placa). Los pines `OUT.*` son el encadenado hacia otro PCA9685 y `T.V+` la bornera de potencia: el modelo no los usa.
+- **El modelo.** Los registros del §7.3 de la hoja con auto-incremento (MODE1.AI: el puntero recorre 0x00–0x45 y vuelve; desde ALL_LED y PRE_SCALE sube hasta 0xFF). MODE1 nace en 0x11 (dormido y todo apagado); cada canal tiene sus fases ON/OFF de 12 bits con los bits de «todo encendido» y «todo apagado» (OFF gana); ALL_LED escribe los dieciséis a la vez; PRE_SCALE solo se escribe dormido y no baja de 3; RESTART reanuda las salidas con sus valores tras dormir; OE alto las apaga todas. El periodo de cada canal es 4096·(PRE_SCALE+1)/25 MHz (con el 0x1E de fábrica, unos 200 Hz; el oscilador es el parámetro `oscilador`, 25 MHz) y sale como un PWM exacto, con su fase, hacia lo que cuelgue del canal.
+- **Se ve.** En el 3D, lo que cuelga de un canal hace lo suyo: un servo va a su ángulo. En Comportamiento: MODE1 (RESTART, EXTCLK, AI, SLEEP, SUB1–3, ALLCALL), MODE2 (INVRT, OCH, OUTDRV, OUTNE), LED0–LED15 (ON, ON_FULL, OFF, OFF_FULL) y PRE_SCALE, más las transacciones I²C.
+- **No simula aún.** El retardo del oscilador al despertar (las salidas vuelven en cuanto baja SLEEP), EXTCLK ni las direcciones de llamada (SUB1–3 y ALLCALL se guardan, pero solo contesta a la suya); de MODE2 solo se aplica INVRT, y la bornera V+ no lleva corriente: en el MNA cada canal es su tensión media.
+
+### LCD 1602 en paralelo
+
+El LCD de 16×2 con el controlador HD44780U, en azul o en verde. Modelo `lcd1602` (piezas `LCD_1602_Azul` y `LCD_1602_Verde`).
+
+- **Cableado.** `VDD` y `VSS` (4,5 a 5,5 V), `RS`, `RW`, `E` y `D0`–`D7`; cada bajada de E con RW bajo escribe lo que hay en el bus (en 4 bits solo cuentan D4–D7, dos ciclos por byte). La pieza trae también `V0` (contraste) y `A`/`K` (luz de fondo): el modelo no los usa y la luz se da por encendida.
+- **El modelo.** El HD44780 de la tabla 6 de su hoja: DDRAM de 80 bytes (línea 1 en 0x00–0x27, línea 2 en 0x40–0x67), CGRAM de 8 caracteres propios, modo de entrada, desplazamiento del cursor y de la pantalla, encendido, cursor y parpadeo, interfaz de 8 y de 4 bits con la secuencia de arranque por software de la fig. 24, y ocupado el tiempo de cada instrucción: 37 µs, y 1,52 ms para borrar o volver al inicio. La ROM de caracteres es la A00 (0x7E es «→», 0x7F «←», 0xDF «°»).
+- **Se ve.** En el 3D, la pantalla se pinta como textura sobre el área del GLB, con el color de la pieza, el cursor y el parpadeo (medio segundo cada fase). En Comportamiento: «Dirección (AC)», «Modo» (I/D, S), «Pantalla» (D, C, B), «Función» (DL, N) y «Desplazamiento»; en el registro, cada escritura queda como `orden` o `dato` en el bus `lcd`.
+- **No simula aún.** Con RW alto el LCD no saca el bus hacia el micro: leer el ocupado en paralelo no funciona (LiquidCrystal no lee). Tampoco el contraste de V0 ni la corriente de la luz.
+
+### LCD 1602 con mochila I²C
+
+El mismo HD44780 detrás de un PCF8574T. Modelo `lcd1602-i2c` (pieza `LCD_1602_I2C`).
+
+- **Cableado.** `VCC`, `GND`, `SDA` y `SCL` (el LCD pide sus 4,5 a 5,5 V en VCC; SDA y SCL con sus pull-ups como en cualquier I²C). Dirección 0x27 con A0–A2 al aire; la cambia el parámetro `direccion` (en el PCF8574AT sería 0x3F).
+- **El modelo.** Cada byte escrito por I²C es el puerto P0–P7, que va al LCD como RS = P0, RW = P1, E = P2, luz de fondo = P3 y D4–D7 = P4–P7: la conexión que supone LiquidCrystal_I2C. Una bajada de E con RW bajo escribe el nibble. Leer devuelve el puerto, cuasi bidireccional: un 1 escrito lee lo que pone el LCD, así que con RW y E altos sí llegan el ocupado y la dirección (el nibble alto en la primera lectura, el bajo en la segunda).
+- **Se ve.** Igual que el paralelo, pero con la luz obedeciendo a P3. En Comportamiento se añade «Puerto PCF8574» (RS, RW, E, LUZ, D7–D4) a los registros del HD44780, y las transacciones I²C.
+- **No simula aún.** Los puentes A0–A2 no son pines: la dirección solo cambia con `direccion`.
+
+### OLED SSD1306
+
+Pantalla OLED de 128×64 con el SSD1306 por I²C. Modelo `ssd1306` (pieza `OLED_0.96_SSD1306`, hoja Solomon Systech rev. 1.1).
+
+- **Cableado.** `VCC`, `GND`, `SDA` y `SCL` (3,0 a 5,5 V). Dirección 0x3C; 0x3D con SA0 alto, por el parámetro `direccion`.
+- **El modelo.** El byte de control (Co, D/C#) del §8.1.5.2: con Co en 0, lo que sigue hasta el STOP son datos de pantalla u órdenes según D/C#; con Co en 1, un solo byte y de vuelta a esperar control. Las órdenes de la tabla 9 con sus argumentos: direccionamiento horizontal, vertical o por páginas (por páginas de fábrica), ventana de columnas (0x21) y de páginas (0x22), línea de inicio, contraste (0x7F de fábrica), remap de segmentos, sentido del barrido de COM, desplazamiento de la imagen, inversión, «todo encendido», multiplex, bomba de carga y encendido. Para ver algo hacen falta las dos: encendido (0xAF) y bomba de carga (0x8D con 0x14). Leer por I²C da el byte de estado, con el bit 6 alto si está apagada.
+- **Se ve.** El framebuffer se pinta como textura de 128×64 sobre la pieza: píxeles blancos con el nivel que da el contraste y fondo negro. En Comportamiento: «Direccionamiento», «Columnas», «Páginas», «Contraste», «Bomba de carga», «Estado» (ON, INV, REMAP, COM, SCROLL), «Puntero» (COLUMNA, PÁGINA), las transacciones I²C y una línea `orden` si un STOP corta una orden a la mitad.
+- **No simula aún.** El desplazamiento continuo (0x26, 0x27, 0x29 y 0x2A se aceptan y apuntan SCROLL, pero la imagen queda quieta); las órdenes de reloj, precarga, patas COM y VCOMH (0xD5, 0xD9, 0xDA y 0xDB) y el fundido (0xA3) se tragan sin efecto; la lectura da solo el estado, no la GDDRAM; y el modo SPI no está (la pieza no trae esos pines).
+
+### DS18B20
+
+El termómetro 1-Wire. Modelo `ds18b20` para una pieza `DS18B20` de tres pines (`GND`, `DQ`, `VDD`) que aún no está en la biblioteca 3D: no la puedes colocar del catálogo; el modelo ya existe y las pruebas la montan con la forma del BC547.
+
+- **Cableado.** VDD a 3,3 o 5 V, GND y DQ con su pull-up de 4,7 kΩ. DQ es entrada y salida a la vez: el modelo baja la línea o la suelta en alta impedancia, como el drenador abierto real.
+- **El modelo.** 1-Wire en «modo fino»: el micro emulado ve los flancos de DQ con su instante. Reinicio con la línea baja 480 µs o más (se acepta desde 300 µs) y pulso de presencia (el sensor baja DQ unos 30 µs después y la mantiene baja 120 µs); franjas de escritura (bajo menos de 35 µs es un 1, ya contando el retraso del cuanto) y de lectura (si toca mandar un 0, baja DQ durante 30 µs desde el flanco del maestro). Su holgura declarada es de 8 µs: la biblioteca OneWire muestrea unos 13 µs tras bajar la línea.
+- ROM de 64 bits con familia 0x28, número de serie de la semilla del montaje y CRC8 de Maxim; órdenes de ROM READ (0x33), MATCH (0x55), SKIP (0xCC), SEARCH (0xF0) y ALARM SEARCH (0xEC), que solo contesta si la alarma salta (la lectura entera llega a TH o baja a TL). De función: CONVERT T (0x44), READ y WRITE SCRATCHPAD (0xBE y 0x4E), COPY (0x48), RECALL (0xB8) y READ POWER SUPPLY (0xB4).
+- CONVERT T tarda lo de la tabla 2 de la hoja: 93,75 ms a 9 bits y el doble por cada bit más, hasta 750 ms a 12. Mientras dura, y durante los 10 ms del COPY a la EEPROM, las lecturas dan 0; al acabar, 1. Al encender marca 85 °C y el bloc arranca con TH = 75, TL = 70 y 12 bits de resolución.
+- **Se ve.** El 3D no cambia (es un transistor de tres patas). En Comportamiento: «Temperatura» (SIGNO, ENTERO, FRACCIÓN), «TH», «TL», «Configuración» (la resolución R), «CRC» y «ROM» (FAMILIA, SERIE, CRC); en el registro `1-Wire` quedan los reinicios y las órdenes.
+- **Deslizador.** `T`, la temperatura: de −55 a 125 °C, 25 de fábrica; el modelo la redondea a la resolución configurada.
+- **No simula aún.** La alimentación parásita: READ POWER SUPPLY siempre contesta 1, alimentado por VDD. De WRITE SCRATCHPAD solo cuentan TH, TL y la resolución (los bits 6 y 5; el resto del byte queda fijo).
+
+### HC-SR04
+
+El sensor de distancia por ultrasonidos. Modelo `hc-sr04` (pieza `HC-SR04`, hoja de ElecFreaks).
+
+- **Cableado.** `VCC` y `GND` (4,5 a 5,5 V), `TRIG` (entrada) y `ECHO` (salida).
+- **El modelo.** Un pulso de al menos 10 µs en TRIG manda la ráfaga de 8 ciclos a 40 kHz (200 µs) y ECHO queda alto lo que tarda el sonido en ir y volver: 2·d/c con c = 331,3 + 0,606·T m/s. Fuera de 2 a 400 cm no hay eco y ECHO baja a los 38 ms, lo que mide la placa real sin obstáculo. Mientras dura una medida ignora otro disparo. Los flancos de ECHO llevan su instante exacto: el micro mide el ancho al microsegundo aunque el paso del MNA sea de 100 µs.
+- **Se ve.** El 3D no cambia. En Comportamiento: «Último eco (µs)» y «Medidas»; cada medida deja una línea `eco` (por ejemplo «100,0 cm → 5824 µs», con el aire a 20 °C).
+- **Deslizadores.** `distancia` (2 a 450 cm, 100 de fábrica; por encima de 400 el modelo da el eco vacío de 38 ms) y `Taire` (−10 a 50 °C, 20). Con la física (F5) la distancia saldrá de lo que tenga delante.
+- **No simula aún.** El eco no mira la escena ni hay cono del ultrasonido: hoy es solo la magnitud del deslizador.
+
+### Zumbadores
+
+`zumbador-activo` (pieza `Buzzer_12mm`) y `zumbador-pasivo` (`Buzzer_pasivo_9mm`), de dos pines: `+` y `−`.
+
+- El activo lleva oscilador: con continua en `+` suena a sus 2300 Hz (TMB12A05: 2300 ± 300 Hz a 5 V, suena desde 3 V). El pasivo es un piezo (resonancia en 2,7 kHz): suena con la frecuencia del PWM que le llega, la de `tone()`; un nivel continuo no lo mueve.
+- Lo que hacen es visual hasta F6, cuando llegue el audio: publican `on` y `frecuencia` para el 3D y cada cambio de tono queda en el registro (`tono`: «440 Hz» o «silencio»). Sin registros ni deslizadores.
+
+### MPU6050
+
+Acelerómetro y giróscopo en la placa GY-521. Modelo `mpu6050` (pieza `GY-521_MPU6050`), el único de la lista escrito como descriptor (nivel 2): sirve de ejemplo real de uno.
+
+- **Cableado.** `VCC`, `GND`, `SDA` y `SCL` (3,0 a 5,5 V), `AD0` e `INT`. Dirección 0x68; con AD0 alto pasa a 0x69: es un `addressPin` del descriptor, no un parámetro.
+- **El modelo.** El mapa del RM-MPU-6000A-00 rev. 4.2: SMPLRT_DIV, CONFIG (DLPF_CFG, EXT_SYNC_SET), GYRO_CONFIG y ACCEL_CONFIG (FS_SEL, AFS_SEL y los bits de autotest), INT_PIN_CFG, INT_ENABLE, INT_STATUS, las salidas de aceleración, temperatura y giro, USER_CTRL, PWR_MGMT_1, PWR_MGMT_2 y WHO_AM_I (0x68). Escribir DEVICE_RESET en PWR_MGMT_1 reinicia todo el estado; en USER_CTRL solo queda el nibble alto.
+- Las lecturas salen de las magnitudes con la escala elegida: 16384/2^AFS_SEL cuentas por g (16384 a ±2 g, 2048 a ±16 g), 131/65,5/32,8/16,4 cuentas por °/s según FS_SEL (de ±250 a ±2000 °/s) y la temperatura como (T − 36,53)·340. Dormido (SLEEP de PWR_MGMT_1) todo lee cero, INT_STATUS incluido.
+- **Se ve.** El 3D no cambia (hasta que la física pegue el módulo a un cuerpo). En Comportamiento: los registros con sus campos y las transacciones I²C.
+- **Deslizadores.** `ax`, `ay` y `az` en g (−16 a 16; `az` nace en 1), `gx`, `gy` y `gz` en °/s (−2000 a 2000) y `T` en °C.
+- **No simula aún.** El pin INT está declarado pero nunca sube (aunque `DATA_RDY_INT` lea 1); no hay FIFO, DMP, frecuencia de muestreo (SMPLRT_DIV y DLPF solo se guardan), CLKSEL ni espera por ejes; los bits de autotest, el maestro I²C y el bypass no hacen nada; y SIGNAL_PATH_RESET se acepta sin reiniciar medida.
+
+### Ejemplos
+
+Tres sketches de `guias\firmware` para probarlos con el micro emulado; cada uno avisa por serie de qué biblioteca está usando:
+
+- **`f4_lcd_hola`**: LiquidCrystal_I2C, la del bloc de Arduino sin cambios, escribe «Hola» en un LCD 1602 con la mochila en 0x27. Su `montaje.json` es la guía montable: NodeMCU-32S, el LCD y dos resistencias de 4,7 kΩ de pull-up a 3V3 en SDA (G21) y SCL (G22), VCC a 5 V. Si la biblioteca no está en el bloc el sketch no compila: este no trae repuesto.
+- **`f4_servos_pca9685`**: seis SG90 en los canales 0 a 5 de un PCA9685 (0x40), cada uno a 30·n grados; a 50 Hz, entre las cuentas 102 y 492 de 4096, que son los 500 y 2400 µs del SG90. Usa Adafruit_PWMServoDriver si está en el bloc; si no, el sketch trae una copia del protocolo de la 3.0: los mismos registros, en el mismo orden y con las mismas cuentas (`reset` escribe 0x80 en MODE1, `setPWMFreq` duerme el chip, escribe PRE_SCALE y despierta con RESTART y auto-incremento, y `setPWM` escribe los cuatro bytes de cada LEDn).
+- **`f4_ds18b20`**: lee el DS18B20 en G4 (DQ con 4,7 kΩ a 3V3) y escribe `T_C=…` cada segundo. Con OneWire y DallasTemperature instaladas las usa; sin ellas habla 1-Wire a mano con las mismas franjas que la OneWire 2.3 en el ESP32 (reinicio de 480 µs y muestra a los 70; escribir un 1 son 10 µs bajos y un 0, 65; leer baja 3 µs y muestrea a los 10) y las órdenes de DallasTemperature (SKIP ROM, CONVERT T y READ SCRATCHPAD con su CRC).
+
+El detalle raro del sketch a mano: **sube DQ 1,2 ms antes de cada reinicio**. Ese flanco, en una red con holgura, pone al micro emulado en modo fino (cuantos de 5 µs) y el reinicio ya va con la latencia corta; sin él la conversación empezaría con el cuanto normal de 1 ms y el reinicio llegaría recortado. En la placa real no hace nada: la línea ya está alta por su pull-up.
+
+### Resumen
+
+| Dispositivo | Pieza | Nivel | Bus o pines | Magnitudes |
+|---|---|---|---|---|
+| Servo SG90 | `Servo_SG90` | C# | Pulso por `CABLE` (PWM o flancos) | — |
+| Servo MG996R | `Servo_MG996R` | C# | Pulso por `CABLE` (PWM o flancos) | — |
+| PCA9685 | `PCA9685` | C# | I²C 0x40 (`direccion`) | — |
+| A4988 | `A4988` | C# | STEP, DIR, EN, MS1–MS3, SLP, RST | — |
+| TMC2208 | `TMC2208` | C# | STEP, DIR, EN, MS1, MS2 | — |
+| ULN2003 + 28BYJ-48 | `ULN2003` | C# | IN1–IN4 | — |
+| LCD 1602 (HD44780) | `LCD_1602_Azul`, `LCD_1602_Verde` | C# | RS, RW, E, D0–D7 | — |
+| LCD 1602 I²C (PCF8574) | `LCD_1602_I2C` | C# | I²C 0x27 (`direccion`) | — |
+| OLED SSD1306 | `OLED_0.96_SSD1306` | C# | I²C 0x3C (`direccion`) | — |
+| DS18B20 | `DS18B20` (aún sin GLB) | C# | 1-Wire por DQ | T |
+| HC-SR04 | `HC-SR04` | C# | TRIG y ECHO | distancia, Taire |
+| Zumbador activo | `Buzzer_12mm` | C# | Nivel en `+` | — |
+| Zumbador pasivo | `Buzzer_pasivo_9mm` | C# | PWM en `+` | — |
+| MPU6050 | `GY-521_MPU6050` | descriptor | I²C 0x68 (0x69 con AD0 alto) | ax, ay, az, gx, gy, gz, T |
+| AHT20 | `AHT20_BMP280` | descriptor | I²C 0x38 | T, HR |
+| BMP280 | `AHT20_BMP280` | descriptor | I²C 0x77 | T, P |
+
 ## Verlo en la app: la sección Comportamiento
 
 Elige en el montaje una pieza con modelos y abre la sección **Comportamiento** del inspector. Sin simular dice qué modelos lleva; simulando enseña, de cada uno (si hay varios, se elige en la lista):

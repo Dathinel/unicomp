@@ -109,5 +109,11 @@ public sealed class Servo : IDeviceModel
         _target = s.Values.GetValueOrDefault("target", _angle);
         _pulseUs = s.Values.GetValueOrDefault("pulse");
         _fromTime = _host?.Time ?? 0;
+        // A medio camino: sigue hacia el objetivo con su agenda.
+        if (_host is not null && !_moving && _target != _angle)
+        {
+            _moving = true;
+            _host.Schedule(_fromTime + TickSeconds, 0);
+        }
     }
 }

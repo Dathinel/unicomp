@@ -113,11 +113,14 @@ public sealed class Hd44780
     }
 
     /// <summary>El código de carácter de la celda visible (fila, columna) con el desplazamiento de pantalla aplicado.</summary>
-    public byte Cell(int row, int column)
+    public byte Cell(int row, int column) => _ddram[CellAddress(row, column)];
+
+    /// <summary>La dirección de la DDRAM que enseña la celda (fila, columna); en una línea, la fila 1 no existe y da la de la 0.</summary>
+    private int CellAddress(int row, int column)
     {
         int length = _twoLines ? 40 : 80;
         int offset = ((column + _shift) % length + length) % length;
-        return _ddram[(row == 0 ? 0 : 0x40) + offset];
+        return (row == 0 || !_twoLines ? 0 : 0x40) + offset;
     }
 
     /// <summary>Lo que se lee en la pantalla (dos líneas sin espacios al final); vacío si está apagada.</summary>
@@ -165,8 +168,8 @@ public sealed class Hd44780
                 bool lit = _displayOn && (r == 0 || _twoLines);
                 byte code = lit ? Cell(r, c) : (byte)0x20;
                 ReadOnlySpan<byte> glyph = code < 0x10 ? _cgram.AsSpan((code & 7) * 8, 8) : Hd44780Rom.Glyph(code);
-                int address = (r == 0 ? 0 : 0x40) + c;
-                bool cursorHere = lit && !_cgMode && _address == address;
+                // El cursor va con la celda que enseña su dirección, con el desplazamiento de pantalla aplicado.
+                bool cursorHere = lit && !_cgMode && _address == CellAddress(r, c);
                 for (int y = 0; y < 8; y++)
                     for (int x = 0; x < 5; x++)
                     {

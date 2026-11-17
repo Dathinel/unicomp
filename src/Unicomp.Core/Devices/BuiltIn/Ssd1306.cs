@@ -89,7 +89,8 @@ public sealed class Ssd1306 : IDeviceModel
                 if (++_page > _pageEnd) { _page = _pageStart; if (++_col > _colEnd) _col = _colStart; }
                 break;
             default:
-                if (_col < Width - 1) _col++;
+                // Por páginas (§10.1.3): al pasar de la última columna vuelve a la 0 en la misma página.
+                _col = (_col + 1) % Width;
                 break;
         }
     }
@@ -129,7 +130,7 @@ public sealed class Ssd1306 : IDeviceModel
             case >= 0x40 and <= 0x7F: _startLine = op & 0x3F; break;
             case >= 0xB0 and <= 0xB7: _page = op & 7; break;
             case <= 0x0F: _col = _col & 0xF0 | op; break;
-            case >= 0x10 and <= 0x1F: _col = (op & 0x0F) << 4 | _col & 0x0F; break;
+            case >= 0x10 and <= 0x1F: _col = (op & 0x07) << 4 | _col & 0x0F; break;
             default: break;
         }
     }
