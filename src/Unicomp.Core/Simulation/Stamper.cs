@@ -24,10 +24,10 @@ public sealed class Stamper
     /// <summary>Valor de una incógnita cualquiera (tensión de nodo o corriente de rama).</summary>
     public double Unknown(int index) => X[index];
 
-    // Con la LU dispersa: qué posiciones de la matriz se han sellado alguna vez (el patrón) y si cambió desde el último orden.
+    // Con la LU dispersa: qué posiciones de la matriz se han sellado alguna vez (el patrón) y cuántas veces creció (cada LU rehace su orden al verlo cambiar).
     internal bool[]? Mask;
     internal List<int> Pattern = [];
-    internal bool PatternChanged;
+    internal int PatternVersion;
 
     public void Add(int row, int col, double value)
     {
@@ -38,7 +38,7 @@ public sealed class Stamper
         {
             mask[i] = true;
             Pattern.Add(i);
-            PatternChanged = true;
+            PatternVersion++;
         }
     }
 

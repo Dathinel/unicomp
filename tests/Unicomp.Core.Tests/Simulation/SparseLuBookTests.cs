@@ -140,7 +140,6 @@ public sealed class SparseLuBookTests
         var pattern = s.Pattern.ToArray();
         foreach (int index in pattern) s.Matrix[index] *= 3;
         for (int i = 0; i < s.Size; i++) s.Add(i, i, 1);
-        Assert.False(s.PatternChanged);
         Assert.Equal(pattern, s.Pattern);
         Assert.True(lu.Factor(s));
         Assert.Equal(count + 1, lu.Refactorizations);
@@ -163,7 +162,6 @@ public sealed class SparseLuBookTests
         int count = lu.Refactorizations, orderings = lu.Orderings;
         for (int col = 0; col < 2; col++)
             (s.Matrix[col], s.Matrix[2 + col]) = (s.Matrix[2 + col], s.Matrix[col]);
-        Assert.False(s.PatternChanged);
         Assert.True(lu.Factor(s));
         Assert.Equal(count, lu.Refactorizations);
         Assert.Equal(orderings, lu.Orderings);

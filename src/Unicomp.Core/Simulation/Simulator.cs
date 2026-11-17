@@ -10,7 +10,7 @@ public sealed class Simulator
     private bool _hasNonlinear;
     private double _lastDt = -1;
     private DenseLu? _lu;
-    private SparseLu? _sparse;
+    private SparseLu? _sparse, _measure;
     private MnaSolver _solver = MnaSolver.Auto;
     private readonly Stamper _s = new();
     private double[] _work = [];
@@ -127,9 +127,10 @@ public sealed class Simulator
         bool sparse = _solver == MnaSolver.Sparse || (_solver == MnaSolver.Auto && size >= SparseThreshold);
         _lu = sparse ? null : new DenseLu(size);
         _sparse = sparse ? new SparseLu(size) : null;
+        _measure = sparse ? new SparseLu(size) : null;
         _s.Mask = sparse ? new bool[size * size] : null;
         _s.Pattern = [];
-        _s.PatternChanged = sparse;
+        _s.PatternVersion++;
         _structureDirty = false;
         MatrixDirty = true;
     }
@@ -207,11 +208,11 @@ public sealed class Simulator
         const double test = 1e-3;
         Array.Clear(_s.X);
         Stamp(() => _s.CurrentFlow(b, a, test), 0);
-        _singular = !Factor();
+        _singular = !Factor(measure: true);
         if (!_singular)
         {
             _s.Rhs.CopyTo(_s.X, 0);
-            SolveLinear(_s.X);
+            SolveLinear(_s.X, measure: true);
             _singular = !Finite(_s.X);
         }
         double r = _singular ? double.NaN : Voltage(a, b) / test;
@@ -223,11 +224,13 @@ public sealed class Simulator
         return r;
     }
 
-    private bool Factor() => _sparse is { } sparse ? sparse.Factor(_s) : _lu!.Factor(_s.Matrix);
+    // El óhmetro factoriza con su propia LU dispersa: así la de la marcha solo ve los pasos y su refactorización (con los
+    // pivotes de la vez anterior) da lo mismo midan o no por el camino, como la densa. Sin eso la traza dependía de los tramos.
+    private bool Factor(bool measure = false) => (measure ? _measure : _sparse) is { } sparse ? sparse.Factor(_s) : _lu!.Factor(_s.Matrix);
 
-    private void SolveLinear(Span<double> b)
+    private void SolveLinear(Span<double> b, bool measure = false)
     {
-        if (_sparse is { } sparse) sparse.Solve(b);
+        if ((measure ? _measure : _sparse) is { } sparse) sparse.Solve(b);
         else _lu!.Solve(b);
     }
 

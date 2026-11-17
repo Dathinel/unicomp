@@ -48,7 +48,7 @@ internal sealed class SparseLu
     /// <summary>Factoriza la matriz del Stamper; falso si es singular.</summary>
     public bool Factor(Stamper s)
     {
-        if (s.PatternChanged || _ap.Length == 0)
+        if (s.PatternVersion != _version || _ap.Length == 0)
         {
             Analyze(s);
             _factored = false;
@@ -67,6 +67,7 @@ internal sealed class SparseLu
     }
 
     private bool _factored;
+    private int _version = -1;
 
     /// <summary>Factorizaciones que reutilizaron los pivotes (menos las que tuvieron que volver a pivotar).</summary>
     public int Refactorizations { get; private set; }
@@ -128,7 +129,7 @@ internal sealed class SparseLu
             _source[p] = index;
         }
         _q = MinimumDegree.Order(n, _ap, _ai);
-        s.PatternChanged = false;
+        _version = s.PatternVersion;
         Orderings++;
     }
 

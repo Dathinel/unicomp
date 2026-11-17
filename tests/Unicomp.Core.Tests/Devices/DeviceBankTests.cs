@@ -166,6 +166,41 @@ public class DeviceBankTests
         Assert.Equal(31, live.Inspect("U4")[0].Quantities[0].Value);
     }
 
+    /// <summary>
+    /// Determinismo (§2.4.2) con el MNA disperso: la estación con el micro falso y el I²C (que mide el pull-up con el óhmetro en
+    /// cada inicio) da las mismas tensiones, bit a bit, avanzada en tramos de tamaños distintos.
+    /// </summary>
+    [Fact]
+    public void La_estacion_con_I2C_da_lo_mismo_bit_a_bit_con_tramos_distintos()
+    {
+        long[] Run(int seed)
+        {
+            var c = EstacionMeteoTests.Estacion();
+            c.Components.Add(new ComponentInstance("U4", "AHT20_BMP280"));
+            c.Connect(Pin("U3.3V3"), Pin("U4.VDD"));
+            c.Connect(Pin("U3.GND"), Pin("U4.GND"));
+            c.Connect(Pin("U3.G21"), Pin("U4.SDA"));
+            c.Connect(Pin("U3.G22"), Pin("U4.SCL"));
+            var firmware = new StationFirmware();
+            using var live = new LiveSimulation(Catalog) { Micros = new FakeHost().With("U3", () => firmware) };
+            live.Set(c);
+            var random = new Random(seed);
+            int left = 13_000;
+            while (left > 0)
+            {
+                int steps = Math.Min(left, seed == 0 ? 500 : random.Next(1, 300));
+                live.Advance(steps * LiveSimulation.StepSeconds);
+                left -= steps;
+            }
+            var snap = live.Snapshot!;
+            return [.. c.Components.SelectMany(x => Catalog.Get(x.DefinitionId).Pins.Select(p => new PinRef(x.Reference, p.Name)))
+                .Select(p => BitConverter.DoubleToInt64Bits(snap.Voltage(p) ?? 0))];
+        }
+        var first = Run(0);
+        Assert.Equal(first, Run(1));
+        Assert.Equal(first, Run(2));
+    }
+
     [WasmFact]
     public void Un_dispositivo_Wasm_con_un_bucle_sin_fin_no_cuelga_la_estacion()
     {

@@ -86,6 +86,25 @@ public class SparseMnaTests(ITestOutputHelper output)
         for (int i = 0; i < dense.Length; i++) Assert.Equal(dense[i], sparse[i], 9);
     }
 
+    /// <summary>
+    /// Determinismo (§2.4.2): medir con el óhmetro entre pasos (el bus I²C lo hace en cada inicio, la App al tramo) no cambia
+    /// ni un bit la marcha. La refactorización reutiliza los pivotes de la vez anterior; si el óhmetro los cambiaba, la traza
+    /// del micro dependía de los tramos (EstacionFirmwareTests.Diez_corridas…).
+    /// </summary>
+    [Fact]
+    public void Medir_resistencias_entre_pasos_no_cambia_ni_un_bit_la_marcha()
+    {
+        var quiet = Scene(6, 10, MnaSolver.Sparse);
+        var measured = Scene(6, 10, MnaSolver.Sparse);
+        for (int i = 0; i < 200; i++)
+        {
+            quiet.Step(1e-6);
+            if (i % 7 == 0) Assert.True(double.IsFinite(measured.MeasureResistance(1 + i % 60, 0)));
+            measured.Step(1e-6);
+        }
+        for (int n = 0; n < 61; n++) Assert.Equal(BitConverter.DoubleToInt64Bits(quiet.Voltage(n)), BitConverter.DoubleToInt64Bits(measured.Voltage(n)));
+    }
+
     [Fact]
     public void Dos_fuentes_enfrentadas_son_singulares_tambien_en_dispersa()
     {
