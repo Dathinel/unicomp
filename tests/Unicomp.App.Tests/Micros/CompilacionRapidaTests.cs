@@ -193,11 +193,18 @@ public sealed class CompilacionRapidaTests(ITestOutputHelper output)
         var (added, _) = await cli.CompileAsync(folder, fqbn);
         Assert.True(added.Success && !added.Quick, added.Error);
 
-        // Un error lo cuenta arduino-cli, con su línea.
-        File.AppendAllText(ino, "int roto = ;\n");
+        // Un error dentro de setup(), como el de la autoprueba: lo cuenta arduino-cli, con su línea.
+        string good = File.ReadAllText(ino);
+        File.WriteAllText(ino, good.Replace(Begin + nl, Begin + " int x = ;" + nl, StringComparison.Ordinal));
         var (broken, _) = await cli.CompileAsync(folder, fqbn);
         Assert.False(broken.Success);
-        Assert.Contains(broken.Diagnostics, d => d.Severity == Unicomp.Core.Code.DiagnosticSeverity.Error && Path.GetFileName(d.File) == "estacion_meteo.ino");
+        Assert.Contains(broken.Diagnostics, d => d.Severity == DiagnosticSeverity.Error && Path.GetFileName(d.File) == "estacion_meteo.ino");
+        // Arreglarlo vuelve por la vía rápida: la compilación que falló no se llevó la receta.
+        File.WriteAllText(ino, good);
+        clock.Restart();
+        var (repaired, repairedLog) = await cli.CompileAsync(folder, fqbn);
+        output.WriteLine($"arreglado: {clock.Elapsed.TotalSeconds:0.0} s; {repairedLog}");
+        Assert.True(repaired.Success && repaired.Quick, repaired.Error);
         ArduinoDaemon.CloseAll();
     }
 

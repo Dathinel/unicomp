@@ -34,8 +34,10 @@ public sealed partial class ArduinoCli
         string recipe = Path.Combine(build, QuickFolder, "receta.txt");
         try
         {
-            if (File.Exists(recipe)) File.Delete(recipe);
+            // Una compilación que falla (un error del sketch) deja la receta de la última buena: el enlace y lo de detrás no cambian, y
+            // arreglar el error vuelve por la vía rápida (que comprueba otra vez placa, avisos, bibliotecas, directivas y firmas).
             if (!report.Success) return;
+            if (File.Exists(recipe)) File.Delete(recipe);
             var commands = report.CompilerOut.Split('\n').Select(l => l.TrimEnd('\r')).Where(l => Command(l) is not null).ToList();
             string elf = Path.GetFileName(folder) + ".ino.elf";
             int link = commands.FindIndex(l => Command(l) is { } a && a.Any(t => t.EndsWith(elf, StringComparison.OrdinalIgnoreCase)) && a.Contains("-o"));
