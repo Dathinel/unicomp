@@ -69,6 +69,11 @@ public sealed record MechPart(string Id, string Name, PartKind Kind, Pose Pose =
     public IReadOnlyList<Pose>? Copies { get; init; }
     /// <summary>Una Imported que sale de un .scad (diseno-cad.md §7.1): se vuelve a generar con OpenSCAD al cambiar sus variables.</summary>
     public ScadSource? Scad { get; init; }
+    /// <summary>
+    /// La pieza del circuito que esta pieza mecánica es por fuera (la caja del servo M1, el cuerpo del pulsador SW1, el 49E del KY1): la
+    /// física la acopla con su modelo (diseno-micros-fisica.md §5.3, ronda F5). Campo opcional de montaje.json v4 (null no se escribe).
+    /// </summary>
+    public string? Device { get; init; }
 }
 
 /// <summary>
@@ -162,6 +167,11 @@ public sealed class MechanicsModel
     public List<FemStudy> FemStudies { get; set; } = [];
     /// <summary>Pasos de la vista explosionada (diseno-cad.md §4.5); los lee el plano de conjunto (M3.6) con <c>ExplodedView</c>.</summary>
     public List<ExplodeStep> Explode { get; set; } = [];
+    /// <summary>
+    /// true: al simular, las piezas se mueven con la física (Jolt, diseno-micros-fisica.md §5, ronda F5). Campo opcional de montaje.json v4
+    /// (null no se escribe): sin él, la simulación no mueve las piezas.
+    /// </summary>
+    public bool? Physics { get; set; }
     /// <summary>Lo que quema el láser (mm): los contornos se compensan con Kerf/2 al exportar (§6).</summary>
     public double Kerf { get; set; } = 0.15;
     /// <summary>Variables del montaje (diseno-cad.md §4.4: T, kerf, holguras), que usan las cotas de todos los bocetos.</summary>
@@ -286,6 +296,8 @@ public sealed class MechanicsModel
     {
         for (int i = 0; i < Bodies.Count; i++) if (Bodies[i].Reference == reference) Bodies[i] = Bodies[i] with { Reference = newReference };
         for (int i = 0; i < Loads.Count; i++) if (Loads[i].BodyReference == reference) Loads[i] = Loads[i] with { BodyReference = newReference };
+        // La pieza mecánica que es por fuera esa pieza del circuito (la física la acopla por su referencia).
+        for (int i = 0; i < Parts.Count; i++) if (Parts[i].Device == reference) Parts[i] = Parts[i] with { Device = newReference };
         // El sensor que conduce un motor es una referencia del circuito: sigue al renombrado (al quitarlo, el estudio lo dice).
         for (int i = 0; i < MotionStudies.Count; i++)
             if (MotionStudies[i].Motors.Any(m => m.Sensor == reference))

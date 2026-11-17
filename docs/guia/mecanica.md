@@ -105,6 +105,7 @@ La misma pestaña monta el conjunto:
 
 - **Relaciones:** con el tipo elegido en la lista y **Relación en el 3D (J)**, dos clics en las caras o ejes de las piezas (Esc cancela). **De las uniones** las propone a partir de las uniones de fabricación. La lista dice los grados de libertad que quedan (⚓ fijo, ↻ libre) y marca en rojo las que no se cumplen; cada una se edita (valor, límites, invertir, suprimir) o se quita.
 - **Estudio de movimiento:** **Motor en el 3D** y un clic en una cara cilíndrica crean un motor; se ajustan rpm (o un sensor del circuito), duración y pasos, **Calcular** lo corre detectando choques paso a paso y **Reproducir** lo mueve, con su gráfica.
+- **Física al simular:** con la casilla marcada, al correr la simulación las piezas caen, giran en sus relaciones y chocan de verdad, y se arrastran con un muelle. La guía completa está en [fisica.md](fisica.md).
 - **Interferencias (I):** choques y contactos entre piezas; un choque bloquea Fabricar.
 - **Explosionado:** **Explosionado automático** crea los pasos por las uniones; el deslizador y **Animar** (Ctrl+Mayús+E) lo muestran; cada paso cambia su distancia, sube, baja o se quita.
 

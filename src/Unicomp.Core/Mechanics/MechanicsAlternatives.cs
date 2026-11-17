@@ -96,7 +96,7 @@ public static class MechanicsAlternatives
         ArgumentNullException.ThrowIfNull(m);
         return new MechanicsModel
         {
-            Units = m.Units, Projection = m.Projection, GeneralTolerance = m.GeneralTolerance, Kerf = m.Kerf, Printer = m.Printer,
+            Units = m.Units, Projection = m.Projection, GeneralTolerance = m.GeneralTolerance, Kerf = m.Kerf, Printer = m.Printer, Physics = m.Physics,
             Materials = [.. m.Materials], Parts = [.. m.Parts], Bodies = [.. m.Bodies], Joints = [.. m.Joints], Supports = [.. m.Supports],
             Loads = [.. m.Loads], Checks = [.. m.Checks], Variables = [.. m.Variables], PartDefinitions = [.. m.PartDefinitions.Select(d => d.Clone())],
             Sketches = m.Sketches is null ? null : [.. m.Sketches], Meshes = m.Meshes, Files = m.Files, Mates = [.. m.Mates], FlexibleGroups = [.. m.FlexibleGroups], MotionStudies = [.. m.MotionStudies], FemStudies = [.. m.FemStudies], Explode = [.. m.Explode], Sheets = [.. m.Sheets],

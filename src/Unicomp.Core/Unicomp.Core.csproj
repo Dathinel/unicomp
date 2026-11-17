@@ -16,6 +16,8 @@
     <None Include="..\..\native\bin\manifold\*.dll;..\..\native\bin\manifold\*.txt" Link="manifold\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Visible="false" />
     <!-- Comportamientos de nivel 3 (diseno-micros-fisica.md §4.3): la DLL completa de build\obtener-wasmtime.ps1, con su compilador. -->
     <None Include="..\..\native\bin\wasmtime\*.dll;..\..\native\bin\wasmtime\*.txt" Link="wasmtime\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Visible="false" />
+    <!-- Motor de física (diseno-micros-fisica.md §5.1): unicomp_jolt.dll de build\compilar-jolt.ps1, en jolt\. -->
+    <None Include="..\..\native\bin\jolt\*.dll;..\..\native\bin\jolt\*.txt" Link="jolt\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Visible="false" />
   </ItemGroup>
 
   <ItemGroup>

@@ -169,6 +169,9 @@ public sealed class DcMotor(int positive, int negative, double ohms = 2, double 
 
     /// <summary>Velocidad angular (rad/s).</summary>
     public double Speed { get; private set; }
+    /// <summary>La velocidad que impone la física (rad/s, §5.3): la fem sale de ella y el par (<see cref="Torque"/>) va al eje; null gira solo.</summary>
+    public double? DrivenSpeed { get; set; }
+
     /// <summary>Par de carga (N·m), positivo frena.</summary>
     public double LoadTorque { get; set; }
     public double Torque => ke * Current;
@@ -184,9 +187,9 @@ public sealed class DcMotor(int positive, int negative, double ohms = 2, double 
 
     internal override void StampMatrix(Stamper s)
     {
-        if (s.Mode == AnalysisMode.OperatingPoint) _emfLevel.Level = -ke * LoadTorque / friction;
+        if (s.Mode == AnalysisMode.OperatingPoint && DrivenSpeed is null) _emfLevel.Level = -ke * LoadTorque / friction;
         base.StampMatrix(s);
-        if (s.Mode == AnalysisMode.OperatingPoint) s.Add(_emf!.Branch, _emf.Branch, -ke * ke / friction);
+        if (s.Mode == AnalysisMode.OperatingPoint && DrivenSpeed is null) s.Add(_emf!.Branch, _emf.Branch, -ke * ke / friction);
     }
 
     internal override void Accept(Stamper s)
@@ -194,6 +197,12 @@ public sealed class DcMotor(int positive, int negative, double ohms = 2, double 
         base.Accept(s);
         Current = _emf!.Current;
         Power = (s.V(Nodes[0]) - s.V(Nodes[1])) * Current;
+        if (DrivenSpeed is { } driven)
+        {
+            Speed = driven;
+            _emfLevel.Level = ke * Speed;
+            return;
+        }
         if (s.Mode == AnalysisMode.OperatingPoint)
         {
             Speed = (Torque - LoadTorque) / friction;

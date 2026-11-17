@@ -166,7 +166,8 @@ if ($Autoprueba) {
     $null = $p.Handle
     # 300 s: con C4 (el estudio de movimiento buscando choques, unos 8 s, y las interferencias de la estación y del organizador) pasa de 60;
     # la línea micro (F1.8) añade la compilación de la estación (de 0 a 90 s según la caché de arduino-cli) y 10 s simulados a ~0,2×;
-    # la línea codigo (F2) compila dos veces una copia de la estación (con el error y sin él: ~20 s cada una con la caché, 60 s en frío).
+    # la línea codigo (F2) compila dos veces una copia de la estación (con el error y sin él: ~20 s cada una con la caché, 60 s en frío);
+    # la línea fisica (F5) arma Jolt con la estación y la corre un segundo.
     # 900 s: con cuatro rondas compilando y probando a la vez la autoprueba pasó de 10 min (17-nov, E0+A0).
     if (-not $p.WaitForExit(900000)) { $p.Kill(); Mal 'Unicomp no terminó la autoprueba en 900 s.'; exit 1 }
     $p.Refresh()

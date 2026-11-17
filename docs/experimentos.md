@@ -633,3 +633,44 @@ Wasmtime 50.0.1 (la DLL completa de `native\bin\wasmtime`, 20,27 MB), mismo equi
 
 - Con 1,35 µs por byte, una transacción de lectura de 6 bytes del BMP280 cuesta ≈ 10 µs en Wasm: por debajo de un cuanto de 20 µs del §2.4. El combustible por llamada (5·10⁶) deja ≈ 200 000 veces el trabajo de una llamada normal antes de cortar.
 - Peso: se distribuye la DLL completa (20,27 MB) y no la de `min\` (1,95 MB), que solo carga módulos ya compilados (`.cwasm`) y los ata a la versión exacta de Wasmtime: un paquete de terceros dejaría de cargar en cada actualización. Con ella el total medido en F0 queda en 145,0 MB frente a los 140 aprobados; ver «Resultado de F4, primera mitad».
+
+## F5. Física con Jolt (primera mitad, 17-nov): la misma traza bit a bit con 0, 2 y 4 hilos; la estación, 88 µs por paso
+
+`unicomp_jolt.dll` (API propia en C, Jolt 5.7.0 estático, `CROSS_PLATFORM_DETERMINISTIC`, CRT estático): **1,17 MB**, compila en 0,7 min con 4 hilos (MSVC 19.44). Pruebas en `tests\Unicomp.Core.Tests\Physics` (Debug, con el equipo cargado por otras tres rondas: ninguna cifra es de un equipo en reposo).
+
+| Medida | Medido |
+|---|---|
+| Determinismo: 12 cajas que caen y chocan, 600 pasos de 1 ms, las 13 poses en cada paso | **idéntica bit a bit** con 0 (un hilo), 2 y 4 hilos del JobSystem; lo mismo armado desde `MechanicsModel` |
+| Caída libre 1 s (paso de 1 ms) | Euler semiimplícito exacto: y = 10 − g·dt²·n(n+1)/2 a 1 mm |
+| Péndulo compuesto (varilla de 0,2 m; paleta de MDF de 60 × 10 × 3 mm armada desde las relaciones) | periodo a ± 1 % del de libro |
+| Plano inclinado a 30° con μ = 0,3 del par de materiales | aceleración a ± 3 % de g·(sin θ − μ·cos θ) |
+| Rebote con e = 0,8 del par | altura a ± 10 % de e²·h |
+| Engranaje 10:20 y piñón-cremallera de r = 10 mm | razón −0,5 a ± 0,01; 100 rad/m |
+| Moneda de 1000 COP (Ø 26,7 × 2 mm) de canto a 40 m/s contra una pared de 1 mm | sin CCD la atraviesa; con CCD (`LinearCast`) no |
+| La estación (8 cuerpos, 4 uniones: 3 fijas y la bisagra del rotor) | **88 µs por paso** de 1 ms, con 2 subpasos de colisión y 2 hilos |
+
+- **Jolt y las piezas pequeñas.** En metros y kilogramos, `MotionProperties` toma por nula una inercia por debajo de 1e-6 kg·m² (una pieza de 5 g y 2 cm) y la cambia por la de una esfera de 1 m: un brazo de servo de 5 g giraba 5000 veces más despacio. La DLL trabaja dentro en **milímetros y gramos** (la API sigue en el SI) con escalas de contacto de montaje: contacto especulativo 1 mm, holgura de penetración 0,1 mm, reposo por debajo de 2 mm/s y restitución desde 50 mm/s (`Small_parts_keep_their_own_inertia`).
+- El motor de posición de una deslizadera acoplada a un piñón-cremallera oscila lento (≈ 0,5 Hz con un muelle de 20 Hz): el muelle de Jolt no ve la inercia que le suma la otra unión. El de una bisagra (el servo) llega al ángulo sin oscilar.
+- Sin medir aún: la escena de las monedas (60 cuerpos y ≈ 200 contactos; meta de 50–100 µs por paso, §8.2) y las cifras con el equipo en reposo.
+
+**Segunda mitad (17-nov): actuadores y sensores.** Pruebas en `tests\Unicomp.Core.Tests\Physics\DeviceTests.cs` y `AcceptanceTests.cs`, con el equipo cargado (cuatro rondas a la vez).
+
+| Medida | Medido |
+|---|---|
+| Servo SG90 sin carga, pulso de 1,5 ms | llega a 90° ± 0,9° (banda muerta de 10 µs); 45° entre 75 y 82 ms (libro: 75 ms a 0,1 s/60°) |
+| SG90 bloqueado a 30° a 5 V | par = 1,8 kgf·cm·5/4,8 a ± 2 %, 650 mA; aviso `FISICA_SERVO_TOPE` a 1 s |
+| Pulsador 6×6 empujado con 1,4 N y con 1,8 N | no cierra / cierra al fondo (0,25 mm) dentro de los 10 ms siguientes |
+| Imán Ø5 × 3 N42 en su eje y en su ecuador a 20 mm | el dipolo de libro a 1e-5 |
+| Encoder de 20 ranuras a 1 vuelta/s | 40 flancos alternos por vuelta, separados 25 ms ± 2 % |
+| Paso a paso de 0,4 N·m, 200 pasos en 1 s | una vuelta ± 1 paso; con 1 N·m en contra pierde los pasos de 4 en 4 y avisa |
+| Motor TT 1:48 con 9 V moviendo una barra de acero | V = R·I + ke·ω del motor a ± 2 % con ω de la física |
+| Bloque de PLA en una banda de goma a 0,2 m/s (μ = 0,6) | llega a 0,1 m/s en 17,0 ms (libro: v/(2μg) = 17,0 ms) |
+| VL53L0X (9 rayos en 25°) contra una pared a 100 mm | 100 ± 0,5 mm y la reflectancia del PLA |
+| MPU6050 quieto / en caída libre | +9,81 ± 0,05 m/s² hacia arriba / 0 ± 0,1 |
+| `servo-boton.unicomp` (§5.4), 10 corridas de 1 s con el micro falso | LED 333,5 ms después de la orden (0,25–0,45 s), paleta a 61°; las diez iguales hasta el ns |
+| Moneda de 1000 COP lanzada al azar en una canaleta con banda a 0,2 m/s, 10 000 corridas de 0,25 s | ninguna atraviesa; lo más que se mete es 1 mm (el centro baja a 0); 33–56 µs por paso y escena con 4 escenas en paralelo |
+| KY-024 de la estación con el rotor en la física (150 km/h) | DO a 113,703 Hz con el estímulo en 113,682 (0,02 %); 92 mT con el imán encima del 49E |
+
+- **Fijos convexos como sólidos.** Con la banda como `MeshShape` (una malla no tiene dentro), una moneda que gira a 50 rad/s la cruzaba en 6 de 10 000 corridas: el CCD de Jolt (`LinearCast`) barre la traslación, no el giro. Ahora una pieza fija convexa (placas, paredes) va como su casco y solo la cóncava como malla; con eso, ninguna.
+- **Acoplamiento explícito al milisegundo.** El servo lee el pulso, el motor DC su corriente y el paso a paso sus pasos al principio del milisegundo; la física devuelve velocidades y contactos al final. Es estable mientras la constante de tiempo mecánica pase de 1 ms: una barra de acero de 1,7·10⁻⁴ kg·m² en un TT 1:48 sí (la fem amortigua con b = kt·ke·48²/R ≈ 0,12 N·m·s: hace falta J > b·dt/2 = 6·10⁻⁵); una paleta de 1,5 g directamente en el eje, no. El paso a paso no puede ir explícito (su rigidez de pequeño ángulo, retención·50, da ≈ 300 Hz con la inercia de un NEMA 17): va como motor de posición de Jolt hacia el equilibrio más cercano con el par limitado.
+- El pulsador es un émbolo propio en una deslizadera con un motor de posición rígido (5 kHz) y la fuerza limitada a la de accionamiento: con un muelle de 200 Hz cedía con 0,01 N (el muelle de Jolt escala con la masa del émbolo, 0,05 g).

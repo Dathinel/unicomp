@@ -117,7 +117,7 @@ Revisión de la ronda F0.6, hecha sobre los archivos de licencia de cada reposit
 ### Física y comportamientos: Jolt, joltc y Wasmtime (van en el instalador)
 
 - **Jolt Physics 5.7.0 — MIT** (© 2021 Jorrit Rouwe). Sin dependencias de terceros.
-- **joltc — MIT** (© Amer Koleci and Contributors). Lleva Jolt estático dentro de `joltc.dll`: junto a la DLL van **los dos avisos MIT**. joltc no tiene etiquetas, así que el script de compilación lo fija por commit y SHA-256.
+- **joltc — MIT** (© Amer Koleci and Contributors). Solo lo usó el experimento de F0 (`experimentos\JoltCubo`). Desde F5, Jolt va estático dentro del envoltorio propio `unicomp_jolt.dll` (`native\unicomp_jolt`, código de Unicomp): junto a la DLL va **el aviso MIT de Jolt** (`LICENSE-jolt.txt`) y joltc no se distribuye.
 - **Wasmtime v50.0.1 — Apache-2.0 WITH LLVM-exception**, sin NOTICE. Los crates que admite su `deny.toml` (MIT, Apache-2.0, BSD-3-Clause, ISC, Zlib, Unicode-3.0, MPL-2.0, CDLA-Permissive-2.0) son todos compatibles con la GPLv3. Junto a `wasmtime.dll` van su LICENSE y un `THIRD-PARTY-wasmtime.txt` generado con `cargo about` sobre `crates/c-api` en la etiqueta fijada; si entra algún crate MPL-2.0, ese archivo dice dónde está su fuente (MPL §3.2). Los `.wasm` de terceros son datos que se ejecutan aislados: su licencia la cumple quien los distribuye.
 
 ### Renode, MicroPython y simavr

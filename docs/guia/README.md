@@ -68,6 +68,7 @@ Ayuda › **Recorrido inicial** repite el tour de seis pasos y **Volver a mostra
 
 - [La pestaña Código](codigo.md): proyectos por micro, editor, compilación con Arduino, memoria y atajos.
 - [La pestaña Mecánica](mecanica.md): piezas, materiales, esfuerzos, lista de materiales, cambio en cadena y fabricación.
+- [La física al simular](fisica.md): la mecánica en marcha con la simulación — cuerpos, uniones, materiales y avisos.
 - [El ESP32 emulado](micros.md): el firmware real corriendo en QEMU contra el circuito, compilar con Ctrl+R, el monitor serie y el 3333 por TCP.
 - [Escribir un dispositivo](dispositivos.md): el comportamiento de un componente por descriptor JSON o en WebAssembly, instalarlo como paquete y verlo en la sección Comportamiento (registros y transacciones del bus).
 - [Esfuerzos por elementos finitos](esfuerzos.md): análisis de nivel 2 en 3D, condiciones de contorno, mapa de von Mises y deformada.
