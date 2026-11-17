@@ -221,4 +221,40 @@ public sealed class DispositivosF4Tests(ITestOutputHelper output)
             Assert.All(all, t => Assert.Contains(t, new[] { 25, 23.5, -10.125 }));
         }
     }
+
+    /// <summary>La biblioteca VL53L0X de Pololu sin cambios (init con la calibración de SPAD y readRangeSingleMillimeters) lee la distancia del modelo.</summary>
+    [QemuFact]
+    public void El_VL53L0X_se_lee_con_la_biblioteca_de_Pololu()
+    {
+        var c = WithMicro(out var wire, out var add);
+        add("U1", "VL53L0X_GY-VL53L0XV2", null);
+        I2cPullUps(wire, add);
+        wire("U1.VIN", $"{Micro}.3V3");
+        wire("U1.GND", $"{Micro}.GND");
+        wire("U1.SDA", $"{Micro}.G21");
+        wire("U1.SCL", $"{Micro}.G22");
+        var (live, host) = Start(c, Build("vl53l0x_pololu"));
+        using (host)
+        using (live)
+        {
+            int Count() => live.Serial(Micro).Split('\n').Count(l => l.StartsWith("D_mm=", StringComparison.Ordinal));
+            double Read() => double.Parse(live.Serial(Micro).Split('\n').Select(l => l.TrimEnd('\r')).Last(l => l.StartsWith("D_mm=", StringComparison.Ordinal))[5..],
+                System.Globalization.CultureInfo.InvariantCulture);
+            try
+            {
+                Until(live, () => Count() >= 1, 10, "llegó una distancia «D_mm=»");
+            }
+            finally
+            {
+                Diagnose(live, "U1");
+            }
+            Assert.Contains("# con VL53L0X de Pololu", live.Serial(Micro), StringComparison.Ordinal);
+            Assert.Equal(500, Read());
+            live.SetQuantity("U1", "distancia", 1234);
+            int seen = Count();
+            Until(live, () => Count() >= seen + 2, 5, "llegaron dos distancias más");
+            Assert.Equal(1234, Read());
+            Assert.DoesNotContain("tiempo agotado", live.Serial(Micro), StringComparison.Ordinal);
+        }
+    }
 }
