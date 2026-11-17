@@ -207,9 +207,9 @@ public sealed class EstacionFirmwareTests(ITestOutputHelper output)
                 trace += "\n" + live.Serial(Micro);
                 if (first is null) (first, firstInstructions) = (trace, c.Instructions);
                 else Assert.Equal(first, trace);
-                // shortcut: el contador de instrucciones sale 1 más alto en ~3 % de las corridas (1 de 30 con mundo-prueba) con la traza
-                // y el instante final idénticos (un salto de reloj 4 ns más corto); exigirlo igual cuando se encuentre la causa en QEMU.
-                Assert.InRange((long)c.Instructions - (long)firstInstructions, -4, 4);
+                // Igual a la instrucción (parche 0006): el reinicio del APP CPU que hace el arranque dejaba correr la otra CPU hasta
+                // que el bucle principal de QEMU lo atendía, de 0 a miles de instrucciones según la carga del equipo.
+                Assert.Equal(firstInstructions, c.Instructions);
             }
         }
     }

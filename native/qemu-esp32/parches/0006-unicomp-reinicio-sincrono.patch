@@ -1,0 +1,103 @@
+diff --git a/accel/tcg/tcg-accel-ops-icount.c b/accel/tcg/tcg-accel-ops-icount.c
+index 2d97de3..5afe064 100644
+--- a/accel/tcg/tcg-accel-ops-icount.c
++++ b/accel/tcg/tcg-accel-ops-icount.c
+@@ -46,10 +46,15 @@ static int64_t icount_get_limit(void)
+          */
+         deadline = qemu_clock_deadline_ns_all(QEMU_CLOCK_VIRTUAL,
+                                               QEMU_TIMER_ATTR_ALL);
+-        /* Check realtime timers, because they help with input processing */
+-        deadline = qemu_soonest_timeout(deadline,
+-                qemu_clock_deadline_ns_all(QEMU_CLOCK_REALTIME,
+-                                           QEMU_TIMER_ATTR_ALL));
++        /*
++         * Check realtime timers, because they help with input processing.
++         * Unicomp (0006): no; el presupuesto (y con él el reparto entre las dos CPU) dependería del reloj de pared.
++         */
++        if (!unicomp_hooks) {
++            deadline = qemu_soonest_timeout(deadline,
++                    qemu_clock_deadline_ns_all(QEMU_CLOCK_REALTIME,
++                                               QEMU_TIMER_ATTR_ALL));
++        }
+ 
+         /*
+          * Maintain prior (possibly buggy) behaviour where if no deadline
+diff --git a/accel/tcg/tcg-accel-ops-rr.c b/accel/tcg/tcg-accel-ops-rr.c
+index 4d7a1b3..9bf610b 100644
+--- a/accel/tcg/tcg-accel-ops-rr.c
++++ b/accel/tcg/tcg-accel-ops-rr.c
+@@ -107,15 +107,33 @@ static void rr_stop_kick_timer(void)
+     }
+ }
+ 
++/*
++ * Unicomp (0006): alguna CPU está parada a la espera del bucle principal (un reinicio pedido por el invitado). Hasta que la
++ * reanude, este hilo no corre temporizadores, ni hace la barrera del mundo, ni salta el reloj: si no, lo que hiciera antes o
++ * después del reinicio dependería del reloj de pared.
++ */
++static bool unicomp_cpus_paused(void)
++{
++    CPUState *c;
++    CPU_FOREACH(c) {
++        if (c->stop || c->stopped) {
++            return true;
++        }
++    }
++    return false;
++}
++
+ static void rr_wait_io_event(void)
+ {
+     CPUState *cpu;
+ 
+     /* Unicomp (0005): con la VM parada (depurador) se espera aunque la parada del mundo ya esté alcanzada. */
+-    while (all_cpu_threads_idle() && (!runstate_is_running() || qatomic_read(&unicomp_debug_pending) || !unicomp_stop_reached())) {
++    while (all_cpu_threads_idle() && (!runstate_is_running() || qatomic_read(&unicomp_debug_pending) ||
++                                      (unicomp_hooks && unicomp_cpus_paused()) || !unicomp_stop_reached())) {
+         rr_stop_kick_timer();
+         /* Unicomp: con sleep=off el salto del reloj lo da este hilo (ver icount_start_warp_timer). */
+-        if (runstate_is_running() && !qatomic_read(&unicomp_debug_pending) && icount_enabled() && unicomp_warp()) {
++        if (runstate_is_running() && !qatomic_read(&unicomp_debug_pending) && !(unicomp_hooks && unicomp_cpus_paused()) &&
++            icount_enabled() && unicomp_warp()) {
+             break;
+         }
+         qemu_cond_wait_bql(first_cpu->halt_cond);
+@@ -229,7 +247,7 @@ static void *rr_cpu_thread_fn(void *arg)
+         replay_mutex_lock();
+         bql_lock();
+ 
+-        if (icount_enabled()) {
++        if (icount_enabled() && !(unicomp_hooks && unicomp_cpus_paused())) {
+             int cpu_count = rr_cpu_count();
+ 
+             /* Account partial waits to QEMU_CLOCK_VIRTUAL.  */
+diff --git a/system/runstate.c b/system/runstate.c
+index c2c9afa..958f89c 100644
+--- a/system/runstate.c
++++ b/system/runstate.c
+@@ -56,6 +56,7 @@
+ #include "sysemu/replay.h"
+ #include "sysemu/reset.h"
+ #include "sysemu/runstate.h"
++#include "sysemu/unicomp.h"
+ #include "sysemu/runstate-action.h"
+ #include "sysemu/sysemu.h"
+ #include "sysemu/tpm.h"
+@@ -636,6 +637,17 @@ void qemu_system_reset_request(ShutdownCause reason)
+         reset_requested = reason;
+     }
+     cpu_stop_current();
++    /*
++     * Unicomp (0006): el reinicio lo hace el bucle principal cuando le toca según el reloj de pared; mientras tanto la otra CPU
++     * seguía ejecutando (de 0 a miles de instrucciones según la carga del equipo). Paran todas en esta frontera de instrucción.
++     */
++    if (unicomp_hooks && current_cpu) {
++        CPUState *c;
++        CPU_FOREACH(c) {
++            c->stop = true;
++            cpu_exit(c);
++        }
++    }
+     qemu_notify_event();
+ }
+ 
