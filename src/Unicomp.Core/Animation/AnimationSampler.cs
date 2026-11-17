@@ -81,7 +81,12 @@ public sealed class AnimationSampler
 
         private double[] Slerp(List<AnimKey> keys, long ticks)
         {
-            Quaternion At(int i) => Quaternion.Normalize(new Quaternion((float)Source[1]!.Keys[i].Value, (float)Source[2]!.Keys[i].Value, (float)Source[3]!.Keys[i].Value, (float)Source[0]!.Keys[i].Value));
+            Quaternion At(int i)
+            {
+                var q = new Quaternion((float)Source[1]!.Keys[i].Value, (float)Source[2]!.Keys[i].Value, (float)Source[3]!.Keys[i].Value, (float)Source[0]!.Keys[i].Value);
+                // Una clave (0, 0, 0, 0) escrita a mano no tiene dirección: sin giro, como el camino canal a canal, en vez de NaN.
+                return q.LengthSquared() == 0 ? Quaternion.Identity : Quaternion.Normalize(q);
+            }
             var extrapolation = Source[0]!.Extrapolation;
             long first = keys[0].Time, last = keys[^1].Time;
             if (extrapolation == Extrapolation.Cycle && last > first && (ticks < first || ticks > last))

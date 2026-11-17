@@ -44,5 +44,7 @@ public class TeamIdentityTests
         Assert.Equal("ABC", TeamIdentity.From("Ana", null, "a.b-c")!.Initials);
         Assert.Equal("AN", TeamIdentity.From("Ana", null, "ABCD")!.Initials);
         Assert.Equal(TeamIdentity.MaxAlias, TeamIdentity.From(new string('x', 60), null, null)!.Alias.Length);
+        // Un emoji en el carácter 40 no se parte por la mitad.
+        Assert.Equal(new string('x', 39), TeamIdentity.From(new string('x', 39) + "😀yy", null, null)!.Alias);
     }
 }

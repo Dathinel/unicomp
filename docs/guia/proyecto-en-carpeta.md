@@ -20,7 +20,7 @@ Unicomp guarda los montajes en dos formatos: el archivo comprimido `.unicomp` y 
 Al guardar en carpeta:
 - Unicomp solo reescribe los archivos cuyo contenido haya cambiado de verdad; los archivos que no cambian conservan su fecha y contenido intactos.
 - Se borran automáticamente los archivos de piezas o secciones que ya no forman parte del montaje.
-- No se tocan archivos ocultos ni la carpeta `.git`.
+- No se tocan archivos ocultos ni la carpeta `.git`, ni lo que pongas tú junto al proyecto fuera de `cad/`, `codigo/` y `mecanica/` (un `README.md`, una licencia, una carpeta de informes): Unicomp solo borra lo suyo.
 - Si la carpeta elegida ya tiene archivos y no es un proyecto de Unicomp (no tiene `unicomp.json`), la app se niega a guardar para no sobrescribir ni borrar documentos ajenos.
 
 ### Abrir un proyecto en carpeta
@@ -94,5 +94,5 @@ Unicomp nunca lee tu correo de Git, el nombre de tu cuenta de Windows ni tus dat
 ## Qué no hacer
 
 - **No edites los JSON a mano mientras la app tiene el proyecto abierto**: Unicomp conserva el estado del montaje en memoria. Si editas un archivo con un editor externo mientras Unicomp está abierto, la aplicación sobrescribirá el archivo al guardar o al autoguardar. Para editar un JSON a mano, cierra antes Unicomp.
-- **No metas una carpeta de proyecto dentro de otra**: no guardes un proyecto `.unicompdir` dentro de otra carpeta `.unicompdir`. Anidar proyectos confunde la detección de archivos y cachés, y al guardar se podrían borrar archivos del proyecto interior.
+- **No metas una carpeta de proyecto dentro de otra**: no guardes un proyecto `.unicompdir` dentro de otra carpeta `.unicompdir`. Anidar proyectos confunde la detección de archivos y cachés: el de fuera vería los archivos del de dentro como suyos al exportarse a `.unicomp`.
 - **No guardes en carpetas con archivos de otros programas**: Unicomp rechaza guardar en carpetas con archivos que no pertenezcan a un proyecto previo, protegiendo tus documentos de borrados accidentales.

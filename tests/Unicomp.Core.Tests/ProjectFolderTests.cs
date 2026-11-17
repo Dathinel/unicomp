@@ -240,6 +240,9 @@ public sealed class ProjectFolderTests : IDisposable
         Directory.CreateDirectory(Path.Combine(dir, ".git"));
         File.WriteAllText(Path.Combine(dir, ".git", "HEAD"), "ref: refs/heads/main\n");
         File.WriteAllText(Path.Combine(dir, ".gitignore"), "propio\n");
+        File.WriteAllText(Path.Combine(dir, "README.md"), "# Estación del grupo 3\n");
+        Directory.CreateDirectory(Path.Combine(dir, "informes"));
+        File.WriteAllText(Path.Combine(dir, "informes", "medidas.csv"), "t;v\n");
         var stamp = new DateTime(2020, 1, 1, 0, 0, 0, DateTimeKind.Utc);
         File.SetLastWriteTimeUtc(Path.Combine(dir, "esquema.json"), stamp);
 
@@ -250,6 +253,16 @@ public sealed class ProjectFolderTests : IDisposable
         Assert.False(Directory.Exists(Path.Combine(dir, "codigo")));
         Assert.True(File.Exists(Path.Combine(dir, ".git", "HEAD")));
         Assert.Equal("propio\n", File.ReadAllText(Path.Combine(dir, ".gitignore")));
+        // Lo que el alumno pone junto al proyecto (la raíz de su repositorio) no es de Unicomp: guardar no lo borra.
+        Assert.Equal("# Estación del grupo 3\n", File.ReadAllText(Path.Combine(dir, "README.md")));
+        Assert.Equal("t;v\n", File.ReadAllText(Path.Combine(dir, "informes", "medidas.csv")));
+        Assert.Equal(views.Assembly.Mechanics.PartDefinitions.Count, UnicompFolder.Load(dir).Mechanics.PartDefinitions.Count);
+        using (var zip = new MemoryStream())
+        {
+            UnicompFolder.ToZip(dir, zip);
+            zip.Position = 0;
+            Assert.DoesNotContain(UnicompFile.ReadAll(zip), e => e.Key.StartsWith("README", StringComparison.Ordinal) || e.Key.StartsWith("informes/", StringComparison.Ordinal));
+        }
         Assert.Equal(stamp, File.GetLastWriteTimeUtc(Path.Combine(dir, "esquema.json")));
         Assert.Empty(Directory.EnumerateFiles(dir, "*.unicomp-tmp", SearchOption.AllDirectories));
     }
@@ -311,6 +324,9 @@ public sealed class ProjectFolderTests : IDisposable
         Assert.Contains("\"frameRate\": {\n      \"num\": 30,\n      \"den\": 1\n    }", json, StringComparison.Ordinal);
         var unordered = json.Replace("\"time\": 705600000", "\"time\": -5", StringComparison.Ordinal);
         Assert.Throws<JsonException>(() => AssemblyJson.Read(unordered));
+        var huge = json.Replace("\"index\": 0", "\"index\": 2000000000", StringComparison.Ordinal);
+        Assert.NotEqual(json, huge);
+        Assert.Contains("índice 2000000000", Assert.Throws<JsonException>(() => AssemblyJson.Read(huge)).Message, StringComparison.Ordinal);
     }
 
     [Fact]

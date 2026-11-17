@@ -90,7 +90,7 @@ public static partial class UnicompFolder
         }
         var keep = files.Select(f => f.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
         foreach (var name in ProjectFiles(root))
-            if (!keep.Contains(name)) File.Delete(Path.Combine(root, name));
+            if (!keep.Contains(name) && Owned(name)) File.Delete(Path.Combine(root, name));
         RemoveEmptyFolders(root, root);
         foreach (var (name, text) in new[] { (".gitignore", GitIgnore), (".gitattributes", GitAttributes) })
             if (!File.Exists(Path.Combine(root, name))) File.WriteAllText(Path.Combine(root, name), text, new UTF8Encoding(false));
@@ -101,7 +101,7 @@ public static partial class UnicompFolder
     {
         var root = Path.GetFullPath(folder);
         if (!File.Exists(Path.Combine(root, IndexFile))) return null;
-        return ProjectFiles(root).Select(f => File.GetLastWriteTime(Path.Combine(root, f))).Max();
+        return ProjectFiles(root).Where(Owned).Select(f => File.GetLastWriteTime(Path.Combine(root, f))).Max();
     }
 
     /// <summary>La miniatura de la página Inicio, sin leer el montaje; null si no hay.</summary>
@@ -121,7 +121,8 @@ public static partial class UnicompFolder
         string index = Path.Combine(root, IndexFile);
         if (!File.Exists(index)) throw new FileNotFoundException($"La carpeta no es un proyecto de Unicomp: falta {IndexFile}.", index);
         var files = new Dictionary<string, byte[]>(StringComparer.Ordinal);
-        foreach (var name in ProjectFiles(root)) files[name] = File.ReadAllBytes(Path.Combine(root, name));
+        // Solo lo del proyecto: un README o los informes del alumno no viajan al .unicomp ni se leen al abrir.
+        foreach (var name in ProjectFiles(root).Where(Owned)) files[name] = File.ReadAllBytes(Path.Combine(root, name));
         return Join(files);
     }
 
@@ -250,6 +251,17 @@ public static partial class UnicompFolder
         string.Equals(name, IndexFile, StringComparison.OrdinalIgnoreCase)
         || Sections.Any(s => string.Equals(s.File, name, StringComparison.OrdinalIgnoreCase))
         || (name.StartsWith(CadFolder, StringComparison.OrdinalIgnoreCase) && name.IndexOf('/', CadFolder.Length) < 0 && name.EndsWith(".json", StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>
+    /// Lo que Unicomp puede borrar al guardar: lo que fabrica la carpeta, la caché y las carpetas del montaje. Un README, una
+    /// licencia o unas notas que el alumno ponga junto al proyecto (es la raíz de su repositorio) no son suyos y se quedan.
+    /// </summary>
+    // shortcut: una entrada nueva fuera de estas carpetas no se borra cuando sobra; quien la añada al montaje, que añada aquí su carpeta.
+    private static bool Owned(string name) =>
+        IsGenerated(name) || name.StartsWith(CacheFolder, StringComparison.Ordinal)
+        || OwnedFolders.Any(f => name.StartsWith(f, StringComparison.OrdinalIgnoreCase));
+
+    private static readonly string[] OwnedFolders = [UnicompFile.MeshFolder, CadFolder, Code.CodeWorkspace.Folder];
 
     /// <summary>Una entrada del zip que no puede salir de la carpeta ni esconderse en ella.</summary>
     private static void CheckEntryName(string name)

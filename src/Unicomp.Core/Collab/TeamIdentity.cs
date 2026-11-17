@@ -25,7 +25,9 @@ public sealed record TeamIdentity(string Alias, string Color, string Initials)
         if (alias.Any(char.IsControl)) return (null, "El alias no puede llevar caracteres de control.");
         // Privacidad (§8.8): un alias, nunca un correo.
         if (alias.Contains('@', StringComparison.Ordinal)) return (null, "Pon un alias, no un correo: los demás solo ven el alias.");
-        return (alias.Length > MaxAlias ? alias[..MaxAlias].TrimEnd() : alias, null);
+        if (alias.Length <= MaxAlias) return (alias, null);
+        // Sin partir un emoji (par sustituto) por la mitad.
+        return (alias[..(char.IsHighSurrogate(alias[MaxAlias - 1]) ? MaxAlias - 1 : MaxAlias)].TrimEnd(), null);
     }
 
     /// <summary>Iniciales de las dos primeras palabras («Ana María» → «AM»; «Ana» → «AN»).</summary>

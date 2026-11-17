@@ -152,6 +152,9 @@ public sealed class AnimationModel
         return FrameTicks(f) < Range.Start ? f + 1 : f;
     }
 
+    /// <summary>El mayor índice de canal (una matriz 4×4 cabe de sobra).</summary>
+    public const int MaxChannelIndex = 15;
+
     /// <summary>Lo que hace inválida la sección (nulos, rango vacío, claves desordenadas o no finitas), o null.</summary>
     public string? Problem()
     {
@@ -164,6 +167,8 @@ public sealed class AnimationModel
             foreach (var channel in action.Channels)
             {
                 if (channel.Keys is null || channel.Keys.Contains(null!)) return $"«{action.Id}.{channel.Property}[{channel.Index}]» trae claves en null.";
+                // El evaluador reserva un hueco por índice: uno enorme en un archivo ajeno no puede pedir gigas de memoria.
+                if (channel.Index is < 0 or > MaxChannelIndex) return $"«{action.Id}.{channel.Property}» tiene el índice {channel.Index}, fuera de 0–{MaxChannelIndex}.";
                 for (int i = 0; i < channel.Keys.Count; i++)
                 {
                     var k = channel.Keys[i];

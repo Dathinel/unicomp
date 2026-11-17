@@ -16,6 +16,10 @@ internal sealed partial class MainWindow
     {
         Core.Serialization.Assembly station;
         using (var s = File.OpenRead(Path.Combine(EditorServices.GuidesDirectory, "estacion-mecanica.unicomp"))) station = UnicompFile.Load(s);
+        // La estación de las guías es solo mecánica: dos piezas del circuito, una colocada (Uid aleatorio) y otra como de un v4 (sin Uid).
+        station.Circuit.Components.Add(new Core.Circuit.ComponentInstance("R1", "Resistencia_1k") { Uid = Core.Circuit.ComponentUid.New() });
+        station.Circuit.Components.Add(new Core.Circuit.ComponentInstance("R2", "Resistencia_1k"));
+        station.Circuit.EnsureUids();
         var uids = station.Circuit.Components.Select(c => c.Uid).ToList();
         station.Animation = new AnimationModel
         {
@@ -42,7 +46,7 @@ internal sealed partial class MainWindow
         using var back = UnicompFolder.OpenAsZip(folder);
         if (!back.ToArray().AsSpan().SequenceEqual(zip)) throw new InvalidDataException("Autoprueba: la estación no volvió de la carpeta al mismo .unicomp.");
         var reopened = UnicompFolder.Load(folder);
-        if (!reopened.Circuit.Components.Select(c => c.Uid).SequenceEqual(uids) || uids.Distinct().Count() != uids.Count || uids.Any(string.IsNullOrEmpty))
+        if (!reopened.Circuit.Components.Select(c => c.Uid).SequenceEqual(uids) || uids.Distinct().Count() != uids.Count || uids.Any(string.IsNullOrEmpty) || uids[^1] != Core.Circuit.ComponentUid.FromReference("R2"))
             throw new InvalidDataException("Autoprueba: los Uid de la estación cambiaron al pasar por la carpeta.");
         int files = Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories).Count();
 

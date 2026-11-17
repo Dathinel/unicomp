@@ -122,6 +122,15 @@ public class AnimationModelTests
     }
 
     [Fact]
+    public void A_zero_quaternion_key_turns_into_no_rotation_instead_of_NaN()
+    {
+        var to = Quaternion.CreateFromAxisAngle(Vector3.UnitZ, 1f);
+        var sampler = new AnimationSampler(Rotating(new Quaternion(0, 0, 0, 0), to, KeyInterpolation.Linear));
+        var q = Q(sampler.Sample(Time.TicksPerSecond / 2)[0].Value);
+        Assert.True(Math.Abs(Quaternion.Dot(q, Quaternion.CreateFromAxisAngle(Vector3.UnitZ, 0.5f))) > 1 - 1e-6, q.ToString());
+    }
+
+    [Fact]
     public void A_cycled_rotation_repeats()
     {
         var to = Quaternion.CreateFromAxisAngle(Vector3.UnitZ, 1f);
