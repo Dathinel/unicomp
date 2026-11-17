@@ -37,7 +37,8 @@ public sealed class AcceptanceTests(ITestOutputHelper output)
         read.Position = 0;
         using var zip = new System.IO.Compression.ZipArchive(read);
         using var sketch = new StreamReader(zip.GetEntry(ServoButtonExample.Sketch)!.Open());
-        Assert.Equal(ServoButtonExample.SketchText, sketch.ReadToEnd());
+        // Con core.autocrlf el texto del .cs sale con CRLF; el .unicomp guarda LF.
+        Assert.Equal(ServoButtonExample.SketchText.ReplaceLineEndings("\n"), sketch.ReadToEnd());
     }
 
     private sealed record Run(ulong Command, List<(ulong T, bool On)> Led, double ServoAngle, IReadOnlyList<PhysicsNotice> Notices, double PaddleAngle);

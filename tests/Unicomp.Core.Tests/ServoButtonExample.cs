@@ -80,7 +80,7 @@ internal static class ServoButtonExample
         m.Mates.AddRange(MateProposals.FromJoints(m));
         m.Physics = true;
 
-        var files = new Dictionary<string, byte[]>(StringComparer.Ordinal) { [Sketch] = Encoding.UTF8.GetBytes(SketchText) };
+        var files = new Dictionary<string, byte[]>(StringComparer.Ordinal) { [Sketch] = Encoding.UTF8.GetBytes(SketchText.ReplaceLineEndings("\n")) };
         return (a, files);
     }
 

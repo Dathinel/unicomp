@@ -20,11 +20,15 @@ if ($Filtro) { $argumentos += @('--filter', ('"FullyQualifiedName~' + $Filtro + 
 # Las pruebas con QEMU (EstacionFirmwareTests) se omiten sin el módulo, arduino-cli o el sketch: se cuentan para que no pase
 # desapercibido un verde sin ellas.
 $qemuOmitidas = 0
+$resumenes = 0
 & $Dotnet @argumentos | ForEach-Object {
     Write-Host $_
     if ($_ -match '^\s*(Omitido|Skipped)\s+\S*EstacionFirmwareTests') { $qemuOmitidas++ }
+    if ($_ -match '(Superado|Passed):\s+\d+') { $resumenes++ }
 }
 $codigo = $LASTEXITCODE
+# Un filtro que no coincide con nada sale con 0 sin correr ninguna prueba: eso no es un verde.
+if ($codigo -eq 0 -and $resumenes -eq 0) { Write-Host "[probar] No corrió ninguna prueba (¿el filtro no coincide con nada?)."; exit 1 }
 if ($qemuOmitidas -gt 0) {
     Write-Host "[probar] $qemuOmitidas pruebas con QEMU omitidas: falta el módulo (build\compilar-qemu-esp32.ps1), arduino-cli o el sketch de la estación (UNICOMP_ESTACION_FIRMWARE o .entorno\estacion\estacion_meteo)."
 }

@@ -80,7 +80,8 @@ public sealed class DepuradorTests(ITestOutputHelper output)
             Assert.True(line > 0, "no está «dt_previo = dt;» en el sketch");
             // Condicional y con contador: el primer flanco tras attachInterrupt puede no ser de un imán (el pin se configura), así que
             // se saltan los tres primeros con dt_previo puesto; desde ahí dt_previo es un periodo entero.
-            var bp = await gdb.AddBreakpointAsync(ino, line, "dt_previo > 0", ignoreCount: 3);
+            // Por el nombre: la imagen sale de la caché por contenido y su ELF puede traer la ruta del árbol que la compiló.
+            var bp = await gdb.AddBreakpointAsync(Path.GetFileName(ino), line, "dt_previo > 0", ignoreCount: 3);
             output.WriteLine($"punto de parada {bp.Id} en {bp.Function} 0x{bp.Address:X8} ({Path.GetFileName(bp.File)}:{bp.Line})");
             await gdb.ContinueAsync();
             await UntilStopped(gdb, TimeSpan.FromMinutes(6));
