@@ -133,6 +133,37 @@ internal sealed partial class CodeEditor : UserControl
     /// <summary>Se puso o quitó un punto de parada en el margen.</summary>
     public event Action<int>? BreakpointToggled;
 
+    /// <summary>Clic derecho en el margen de los puntos de parada: la línea (0 = la primera) y el punto, para el menú del depurador.</summary>
+    public Action<int, Windows.Foundation.Point>? BreakpointMenuRequested { get; set; }
+
+    /// <summary>
+    /// La línea (0 = la primera) donde está parado el programa en el archivo que se ve: banda de color y flecha en el margen, como
+    /// en VS Code; null, ninguna.
+    /// </summary>
+    public int? ExecutionLine
+    {
+        get => _executionLine;
+        set
+        {
+            if (_executionLine == value) return;
+            _executionLine = value;
+            Invalidate();
+        }
+    }
+
+    private int? _executionLine;
+
+    /// <summary>Lleva la vista a la línea (0 = la primera) sin mover el cursor si ya se ve.</summary>
+    public void RevealLine(int line)
+    {
+        if (File is not { } f) return;
+        int row = f.Folding.RowOfLine(Math.Clamp(line, 0, f.Document.LineCount - 1));
+        float y = row * LineHeight;
+        if (y < f.ScrollY || y > f.ScrollY + ViewHeight - 2 * LineHeight) f.ScrollY = Math.Max(0, y - ViewHeight / 3);
+        UpdateBars();
+        Invalidate();
+    }
+
     protected override AutomationPeer OnCreateAutomationPeer() => new CodeEditorAutomationPeer(this);
 
     /// <summary>Enseña un archivo (o ninguno); la vista vuelve a donde estaba en ese archivo.</summary>
@@ -418,6 +449,9 @@ internal sealed partial class CodeEditor : UserControl
                 r.FillRect(x0 + sx, y, Math.Max(2, ex - sx), lh, _colors.Match);
             }
 
+            // La línea donde está parado el depurador, debajo de la selección.
+            if (line == _executionLine) r.FillRect(x0 - 4, y, ViewWidth, lh, _colors.Match);
+
             foreach (var s in f.Editing.Selections)
             {
                 if (s.IsEmpty || s.End < lineStart || s.Start > lineStart + lineLength + 1) continue;
@@ -486,6 +520,7 @@ internal sealed partial class CodeEditor : UserControl
             int line = f.Folding.LineOfRow(row);
             float y = offsetY + i * lh;
             if (f.Breakpoints.Contains(line)) r.Dot(BreakpointColumn / 2 + 1, y + lh / 2, 5, _colors.Breakpoint);
+            if (line == _executionLine) r.Chevron(BreakpointColumn / 2 + 1, y + lh / 2, 10, false, _colors.Warning);
             uint numberColor = worst.TryGetValue(line, out var sev) ? Severity(sev) : line == caretLine ? _colors.CurrentLineNumber : _colors.LineNumber;
             r.Text((line + 1).ToString(System.Globalization.CultureInfo.InvariantCulture), 0, y, numberColor, right: BreakpointColumn + NumberWidth - 6);
             if (f.Folding.Ranges.Any(fr => fr.StartLine == line))

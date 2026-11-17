@@ -124,11 +124,15 @@ public sealed partial class ArduinoCli(string executable, string cacheFolder)
 #pragma warning restore CA5351
     }
 
+    /// <summary>El ELF con símbolos que va con una imagen de la caché (el depurador lo lee); puede no existir.</summary>
+    public static string Elf(string image) => Path.ChangeExtension(image, ".elf");
+
     /// <summary>La imagen ya compilada de ese sketch tal como está ahora, o null.</summary>
     public string? Cached(string sketch, string fqbn)
     {
         string image = ImagePath(SketchFolder(sketch), fqbn);
-        return File.Exists(image) && new FileInfo(image).Length == McuOpenOptions.FlashBytes ? image : null;
+        // Sin su ELF (cachés de antes de F3) se vuelve a compilar una vez: el depurador lo necesita.
+        return File.Exists(image) && new FileInfo(image).Length == McuOpenOptions.FlashBytes && File.Exists(Elf(image)) ? image : null;
     }
 
     private string ImagePath(string folder, string fqbn) => Path.Combine(cacheFolder, $"{Path.GetFileName(folder)}-{Fingerprint(folder, fqbn)}.bin");
@@ -258,8 +262,12 @@ public sealed partial class ArduinoCli(string executable, string cacheFolder)
         string image = ImagePath(folder, fqbn);
         File.Copy(merged, image + ".tmp", overwrite: true);
         File.Move(image + ".tmp", image, overwrite: true);
+        // El ELF de la misma compilación, con sus símbolos: lo que lee el depurador (F3).
+        string elf = Path.Combine(Path.GetDirectoryName(merged)!, Path.GetFileName(folder) + ".ino.elf");
+        if (File.Exists(elf)) File.Copy(elf, Elf(image), overwrite: true);
+        else File.Delete(Elf(image));
         foreach (string old in Directory.EnumerateFiles(cacheFolder, Path.GetFileName(folder) + "-*.bin").Where(f => !string.Equals(f, image, StringComparison.OrdinalIgnoreCase)))
-            try { File.Delete(old); } catch (IOException) { }
+            try { File.Delete(old); File.Delete(Elf(old)); } catch (IOException) { }
         return image;
     }
     /// <summary>

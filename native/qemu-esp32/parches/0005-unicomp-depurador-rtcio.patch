@@ -15,11 +15,11 @@ diff --git a/accel/tcg/tcg-accel-ops-rr.c b/accel/tcg/tcg-accel-ops-rr.c
  
 -    while (all_cpu_threads_idle() && !unicomp_stop_reached()) {
 +    /* Unicomp (0005): con la VM parada (depurador) se espera aunque la parada del mundo ya esté alcanzada. */
-+    while (all_cpu_threads_idle() && (!runstate_is_running() || !unicomp_stop_reached())) {
++    while (all_cpu_threads_idle() && (!runstate_is_running() || qatomic_read(&unicomp_debug_pending) || !unicomp_stop_reached())) {
          rr_stop_kick_timer();
          /* Unicomp: con sleep=off el salto del reloj lo da este hilo (ver icount_start_warp_timer). */
 -        if (icount_enabled() && unicomp_warp()) {
-+        if (runstate_is_running() && icount_enabled() && unicomp_warp()) {
++        if (runstate_is_running() && !qatomic_read(&unicomp_debug_pending) && icount_enabled() && unicomp_warp()) {
              break;
          }
          qemu_cond_wait_bql(first_cpu->halt_cond);
@@ -28,7 +28,7 @@ diff --git a/accel/tcg/tcg-accel-ops-rr.c b/accel/tcg/tcg-accel-ops-rr.c
               * durante stop_wait, para que el salto de sleep=off no adelante el reloj; stop_apply fija la siguiente.
               */
 -            if (unicomp_hooks && unicomp_stop_reached()) {
-+            if (unicomp_hooks && runstate_is_running() && unicomp_stop_reached()) {
++            if (unicomp_hooks && runstate_is_running() && !qatomic_read(&unicomp_debug_pending) && unicomp_stop_reached()) {
                  int64_t now = qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL);
                  bql_unlock();
                  unicomp_hooks->stop_wait(now);
@@ -255,18 +255,19 @@ diff --git a/include/sysemu/unicomp.h b/include/sysemu/unicomp.h
  
  /* Interno de QEMU */
  extern int64_t unicomp_stop_ns;                  /* INT64_MAX = sin parada */
-@@ -43,5 +47,7 @@
+@@ -43,5 +47,8 @@
  void unicomp_notify_ledc(int channel);
  void unicomp_notify_reset(int reason);
  int  unicomp_adc_convert(int unit, int channel, int atten, int fallback);
 +bool unicomp_take_break(void);                   /* 0005 */
++extern bool unicomp_debug_pending;               /* 0005: parada del depurador pedida y la VM aún sin parar */
 +void unicomp_debug_stop_all(CPUState *cpu);      /* 0005: para todas las CPU a la vez y avisa a gdb */
  
  #endif
 diff --git a/system/unicomp.c b/system/unicomp.c
 --- a/system/unicomp.c
 +++ b/system/unicomp.c
-@@ -9,14 +9,58 @@
+@@ -9,14 +9,66 @@
  #include "hw/core/cpu.h"
  #include "sysemu/cpu-timers.h"
  #include "sysemu/unicomp.h"
@@ -280,8 +281,13 @@ diff --git a/system/unicomp.c b/system/unicomp.c
 +/* 0005: la tabla crece por el final; un módulo viejo (size menor) no tiene run_state. */
 +#define HAS_HOOK(h, f) ((h) && (h)->size >= offsetof(UnicompHooks, f) + sizeof((h)->f) && (h)->f)
 +
++bool unicomp_debug_pending;
++
 +static void unicomp_vm_state(void *opaque, bool running, RunState state)
 +{
++    if (running) {
++        qatomic_set(&unicomp_debug_pending, false);
++    }
 +    if (HAS_HOOK(unicomp_hooks, run_state)) {
 +        unicomp_hooks->run_state(running, qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL));
 +    }
@@ -318,6 +324,9 @@ diff --git a/system/unicomp.c b/system/unicomp.c
 +void unicomp_debug_stop_all(CPUState *cpu)
 +{
 +    CPUState *c;
++    /* Hasta que la VM pare, el hilo de turnos no hace la barrera aunque esté en la parada del mundo: si la hiciera, el
++     * micro quedaría en la barrera (state = 1) en lugar de parado por el depurador (state = 3). */
++    qatomic_set(&unicomp_debug_pending, true);
 +    CPU_FOREACH(c) {
 +        qatomic_set(&c->stop, true);
 +    }

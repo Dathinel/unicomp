@@ -76,6 +76,9 @@ public sealed class ArduinoCliTests : IDisposable
         Directory.CreateDirectory(Path.Combine(_folder, "cache"));
         string image = Path.Combine(_folder, "cache", $"blink-{ArduinoCli.Fingerprint(folder, "esp32:esp32:esp32")}.bin");
         using (var f = File.Create(image)) f.SetLength(McuOpenOptions.FlashBytes);
+        // Sin el ELF (una caché de antes de F3) no vale: el depurador lo necesita y se compila una vez.
+        Assert.Null(cli.Cached(folder, "esp32:esp32:esp32"));
+        File.WriteAllText(ArduinoCli.Elf(image), "");
         Assert.Equal(image, cli.Cached(folder, "esp32:esp32:esp32"));
         var build = await cli.BuildAsync(ino, "esp32:esp32:esp32");
         Assert.True(build.Ok && build.Cached && build.Image == image, build.Message);

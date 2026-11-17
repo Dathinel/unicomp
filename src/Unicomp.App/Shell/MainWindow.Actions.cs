@@ -618,7 +618,7 @@ internal sealed partial class MainWindow
         CodeTab.IsChecked = view == CanvasView.Code;
         // En el boceto la barra de Montaje se va entera (diseno-cad.md §8.1) y sus teclas de una letra ceden a las del boceto.
         Toolbar.Visibility = Canvas.SketchOpen || Canvas.PartOpen ? Visibility.Collapsed : Visibility.Visible;
-        _router.Context = Canvas.SketchOpen ? ShortcutGroups.Sketch : Canvas.PartOpen ? ShortcutGroups.Part : view == CanvasView.Mechanics ? ShortcutGroups.Assembly : null;
+        _router.Context = Canvas.SketchOpen ? ShortcutGroups.Sketch : Canvas.PartOpen ? ShortcutGroups.Part : view == CanvasView.Mechanics ? ShortcutGroups.Assembly : view == CanvasView.Code ? ShortcutGroups.Debug : null;
         FitSidePanels();
         Session?.Cancel();
         Refresh(view switch

@@ -42,6 +42,8 @@ public static class McuModuleLocator
     public static IEnumerable<string> Candidates(string? preferencesFolder, string? entorno, string startFolder)
     {
         if (!string.IsNullOrWhiteSpace(preferencesFolder)) yield return preferencesFolder.Trim();
+        // Una rama que prueba parches nuevos del módulo lo deja en otra carpeta (compilar-qemu-esp32.ps1 -Modulo) y la nombra aquí.
+        if (Environment.GetEnvironmentVariable("UNICOMP_MODULO_ESP32") is { Length: > 0 } module) yield return module.Trim();
         if (!string.IsNullOrWhiteSpace(entorno)) yield return Path.Combine(entorno.Trim(), EntornoSubfolder);
         for (var dir = new DirectoryInfo(startFolder); dir is not null; dir = dir.Parent)
         {
