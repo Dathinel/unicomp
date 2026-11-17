@@ -30,7 +30,13 @@ internal sealed partial class MechanicsView
     {
         _physicsTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(1000.0 / 60) };
         _physicsTimer.Tick += (_, _) => PhysicsTick();
-        _physicsTimer.Start();
+    }
+
+    /// <summary>El reloj de la vista solo corre con la casilla marcada (o mientras queda una escena por soltar).</summary>
+    private void TimePhysics()
+    {
+        if (PhysicsOn || _physics is not null) _physicsTimer?.Start();
+        else _physicsTimer?.Stop();
     }
 
     private void FillPhysics()
@@ -38,6 +44,7 @@ internal sealed partial class MechanicsView
         PhysicsBox.IsChecked = PhysicsOn;
         PhysicsBox.IsEnabled = PhysicsScene.Missing is null;
         if (PhysicsScene.Missing is { } missing) PhysicsText.Text = missing;
+        TimePhysics();
     }
 
     private void OnPhysicsToggled(object sender, RoutedEventArgs e)
@@ -47,6 +54,7 @@ internal sealed partial class MechanicsView
         _services.Session.Views.EditMechanics(on ? "física al simular" : "sin física al simular", m => m.Physics = on ? true : null);
         DropPhysics();
         PhysicsText.Text = on ? "La física arranca con la simulación (F5)." : "";
+        TimePhysics();
         _services.Shell.Refresh(on ? "Física al simular: las piezas caen, giran y chocan con la marcha (Ctrl+Z lo quita)." : "Sin física al simular.");
     }
 
@@ -80,6 +88,7 @@ internal sealed partial class MechanicsView
         if (!PhysicsOn || model.Parts.Count == 0 || PhysicsScene.Missing is not null)
         {
             if (_physics is not null) DropPhysics();
+            TimePhysics();
             return;
         }
         if (_physics is not null && _physicsKey is { } key && !SamePhysicsKey(key, PhysicsKey(model))) DropPhysics();

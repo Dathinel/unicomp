@@ -28,6 +28,8 @@ internal sealed partial class MainWindow
         var view = Canvas.Mechanics;
         await view.Ready;
         session.Views.EditMechanics("física al simular", m => m.Physics = true);
+        Refresh();
+        await view.Ready;
         session.Live.Run();
         for (int i = 0; i < 200 && view.Physics is null; i++) await Task.Delay(50);
         var scene = view.Physics ?? throw new InvalidDataException("Autoprueba (física): la escena no se armó al simular.");
