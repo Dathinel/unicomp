@@ -724,6 +724,12 @@ internal static class StationMechanics
         m.Parts.Add(new MechPart(dome, "Cúpula del difusor", PartKind.Imported, MechanicsMesh.PoseOf(xm, z["difusor"] + eDisc, -ym))
         { Group = "Punta", Process = Mechanics.Process.Bought, MeshFile = domeFile, Notes = "media pelota de ping-pong de Ø40, boca abajo sobre la LDR" });
 
+        // El 49E del KY-024 en la ranura del disco (r = 25 a 0°), con la cara marcada arriba y su eje sensible (+Y) hacia abajo, como el
+        // campo que sale del norte de los imanes que pasan 3,6 mm por encima: es KY1 por fuera (F5), así el anemómetro sale de la física.
+        // La biblioteca no trae el modelo 3D del SS49E (TO-92S): la pieza no tiene malla y solo pone el punto y el eje del sensor.
+        m.Parts.Add(new MechPart(Id(), "49E del KY-024", PartKind.Imported, MechanicsMesh.PoseOf(xm + RMagnet, z["hall"], -ym, (X, 180)))
+        { Group = Group("Disco del KY-024"), Process = Mechanics.Process.Bought, Device = "KY1", Notes = "sensor Hall lineal SS49E del módulo KY-024, patas por la ranura" });
+
         // Cargas: viento de 150 km/h del ventilador sobre lo que gira y la punta (el fondo de escala del anemómetro) y 40 km/h sobre la estación entera.
         double cupArea = Math.PI * DCup * DCup / 4, coneArea = (2 * RDisc + 2 * ConeR2) / 2 * ConeH + 2 * RDisc * eDisc, domeArea = Math.PI * DCup * DCup / 8;
         double domeY = z["difusor"] + 3 + 4 * (DCup / 2) / (3 * Math.PI);

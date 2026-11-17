@@ -203,7 +203,8 @@ public sealed class MagneticProbe(IReadOnlyList<MagnetOnPart> magnets, Point3d s
             if (tau != 0 && (m.W.LengthSquared() > 0 || m.V.LengthSquared() > 0))
             {
                 float angle = m.W.Length() * (float)tau;
-                var q = angle > 0 ? Quat.CreateFromAxisAngle(Vec3.Normalize(m.W), angle) : Quat.Identity;
+                // tau va hacia atrás dentro del paso (el MNA pregunta por instantes anteriores a _t0): el ángulo es negativo.
+                var q = angle != 0 ? Quat.CreateFromAxisAngle(Vec3.Normalize(m.W), angle) : Quat.Identity;
                 center = m.Com + m.V * (float)tau + Vec3.Transform(center - m.Com, q);
                 moment = Vec3.Transform(moment, q);
             }

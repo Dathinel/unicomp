@@ -195,10 +195,19 @@ public sealed class AcceptanceTests(ITestOutputHelper output)
         Assert.True(failures.IsEmpty, string.Join("\n", failures.Take(10)));
     }
 
+    /// <summary>El campo más alto que ha leído el 49E en el eje de su sensor (T).</summary>
+    private sealed class FieldPeak(MagneticProbe probe) : IPhysicsDevice
+    {
+        public string Name => "pico";
+        public double Tesla { get; private set; }
+        public void Attach(PhysicsScene scene) { }
+        public void After(PhysicsScene scene, double dt) => Tesla = Math.Max(Tesla, probe.Tesla);
+    }
+
     /// <summary>
     /// El KY-024 de la estación con su rotor en la física: el viento (el estímulo de KY1, 150 km/h) hace girar el rotor en su 608 por el
-    /// estudio E1, los tres imanes Ø5 × 3 N42 pasan 3,6 mm sobre el 49E del disco y el campo de dipolo de cada uno, no el estímulo en Hz,
-    /// mueve AO; DO baja una vez por imán a la frecuencia del estímulo.
+    /// estudio E1, los tres imanes Ø5 × 3 N42 pasan 3,6 mm sobre el 49E del disco (la pieza de StationMechanics que es KY1 por fuera) y el
+    /// campo de dipolo de cada uno, no el estímulo en Hz, mueve AO; DO baja una vez por imán a la frecuencia del estímulo.
     /// </summary>
     [JoltFact]
     public void The_station_KY024_counts_a_physical_rotor_at_the_stimulus_frequency()
@@ -212,10 +221,9 @@ public sealed class AcceptanceTests(ITestOutputHelper output)
         var magnets = m.Parts.Where(p => p.Notes.Contains("norte hacia abajo", StringComparison.Ordinal))
             .Select(p => MagnetOnPart.FromCommercial(p, commercials, northDown: true)).OfType<MagnetOnPart>().ToList();
         Assert.Equal(3, magnets.Count);
-        // El 49E como pieza del montaje que es KY1 por fuera (MechPart.Device): en el disco del KY-024, bajo el imán 1 tal como empieza
-        // (StationMechanics: z["gap"] = 3,6 mm bajo la base del imán), con su +Y (el eje sensible) hacia abajo, hacia el imán.
-        var under = start[magnets[0].Part].T;
-        m.Parts.Add(new MechPart("HALL", "49E del KY-024", PartKind.Imported, MechanicsMesh.PoseOf(under.X, under.Y - 3.6, under.Z, (Vec3.UnitX, 180))) { Device = "KY1" });
+        // El 49E de la estación es KY1 por fuera, en el círculo de los imanes y z["gap"] = 3,6 mm por debajo de su base.
+        var hall = Assert.Single(m.Parts, p => p.Device == "KY1");
+        Assert.Equal(StationMechanics.Heights(StationMechanics.TMdf, StationMechanics.TMdf)["gap"], start[magnets[0].Part].T.Y - Rigid.FromPose(hall.Pose).T.Y, 4);
         using var scene = PhysicsScene.Build(m, new PhysicsSceneOptions
         {
             Materials = MechanicsLibraryTests.Materials(), Commercials = commercials, Frames = start, Threads = 2,
@@ -223,9 +231,8 @@ public sealed class AcceptanceTests(ITestOutputHelper output)
         var devices = PhysicsCoupling.Attach(scene, m, circuit, catalog, commercials);
         Assert.Single(devices.OfType<RotorDrive>());
         var probe = Assert.Single(devices.OfType<MagneticProbe>());
-        // Con el imán 1 encima, el campo apunta hacia abajo (sale del norte): positivo en el eje del sensor.
-        output.WriteLine(string.Create(Inv, $"campo con el imán 1 encima: {probe.Tesla * 1000:0.0} mT"));
-        Assert.True(probe.Tesla > 0.045, $"{probe.Tesla} T");
+        var peak = new FieldPeak(probe);
+        scene.Add(peak);
 
         using var live = new LiveSimulation(catalog);
         live.Set(circuit);
@@ -246,6 +253,12 @@ public sealed class AcceptanceTests(ITestOutputHelper output)
         var snap = live.Advance(0.45);
         // El 49E lee el campo del instante de la física que corresponde al del MNA (no 0,2 s más allá).
         Assert.Equal(probe.FieldAt(clock.NowNs * 1e-9) / probe.Unit, ((Unicomp.Core.Simulation.IMagneticField)probe).At(snap.Time), 1e-6);
+        // Dentro del milisegundo de física el campo sigue al rotor (los imanes giran hacia atrás desde el final del paso): antes salía
+        // constante en todo el paso y DO bajaba siempre en el borde de un milisegundo.
+        Assert.NotEqual(probe.FieldAt(clock.NowNs * 1e-9), probe.FieldAt(clock.NowNs * 1e-9 - 5e-4));
+        // Con un imán encima, el campo apunta hacia abajo (sale del norte): positivo en el eje del sensor.
+        output.WriteLine(string.Create(Inv, $"campo con un imán encima: {peak.Tesla * 1000:0.0} mT"));
+        Assert.True(peak.Tesla > 0.045, $"{peak.Tesla} T");
         var falls = Falls();
         // Lo que tarda el rotor en llegar a su velocidad no cuenta.
         falls.RemoveAll(t => t < 0.1);

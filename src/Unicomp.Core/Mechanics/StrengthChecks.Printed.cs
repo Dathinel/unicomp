@@ -273,6 +273,8 @@ public sealed partial class StrengthChecks
         foreach (var p in model.Parts.Where(p => p.Kind == PartKind.Imported))
         {
             var mesh = model.MeshOf(p);
+            // Sin archivo y siendo una pieza del circuito (el 49E de la estación) no se fabrica: solo pone el punto del sensor en la física.
+            if (mesh is null && p.MeshFile is null && p.Device is not null) continue;
             if (mesh is null)
             {
                 yield return new CheckResult($"malla:{p.Id}", $"Malla de {p.Name}", p.Id, CheckStatus.Fail, 0, 0, "", 0, 1, p.Name,

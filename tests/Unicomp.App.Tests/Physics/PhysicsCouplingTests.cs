@@ -251,4 +251,45 @@ public sealed class PhysicsCouplingTests(ITestOutputHelper output)
         var ay = Read(imu, 0x3D, 2);
         Assert.Equal(1, (short)(ay[0] << 8 | ay[1]) / 16384.0, 0.01);
     }
+
+    /// <summary>
+    /// La estación de la guía (guias\estacion-mecanica.unicomp) trae el 49E como pieza que es KY1 por fuera: con un KY-024 en el circuito, el
+    /// rotor gira con el viento del estímulo (estudio E1), los imanes pasan sobre el 49E y AO sigue el campo de la física (el estímulo en Hz
+    /// ya no lo mueve), con un pulso por imán.
+    /// </summary>
+    [JoltFact]
+    public void The_station_KY024_reads_its_rotor_from_the_physics()
+    {
+        Assembly a;
+        using (var stream = File.OpenRead(Path.Combine(NoLooseColorsTest.RepositoryRoot(), "guias", "estacion-mecanica.unicomp"))) a = UnicompFile.Load(stream);
+        var m = a.Mechanics;
+        var hall = Assert.Single(m.Parts, p => p.Device == "KY1");
+        Assert.Equal("49E del KY-024", hall.Name);
+        const double Hz = 100;
+        var c = Powered();
+        c.Components.Add(new ComponentInstance("KY1", "KY-024", Stimulus: Hz));
+        Supply(c, "KY1", "+", "G");
+        var commercials = MechanicsLibraryJson.ReadCommercials(File.ReadAllText(Library("comerciales.json")));
+        using var scene = PhysicsScene.Build(m, new PhysicsSceneOptions { Materials = Materials(), Commercials = commercials, Frames = AssemblySolver.Solve(m).Frames, Threads = 2 });
+        var devices = PhysicsCoupling.Attach(scene, m, c, Catalog, commercials);
+        var probe = Assert.Single(devices.OfType<MagneticProbe>());
+        Assert.Single(devices.OfType<RotorDrive>());
+        Assert.DoesNotContain(scene.Notices, n => n.Code is "FISICA_SIN_PIEZA" or "FISICA_SIN_MODELO");
+        using var live = new LiveSimulation(Catalog);
+        live.Set(c);
+        live.Physics = new PhysicsClock(scene);
+        int ao = live.Node(new PinRef("KY1", "AO"))!.Value;
+        live.Advance(0.1);
+        Assert.Same(probe, Assert.IsType<HallModule>(scene.Circuit!.Elements["KY1"]).Field);
+        live.SetScopeNodes(ao);
+        live.Advance(0.3);
+        double[] v = live.Scope.Snapshot(0);
+        double mid = (v.Max() + v.Min()) / 2;
+        int pulses = 0;
+        for (int i = 1; i < v.Length; i++)
+            if (v[i - 1] < mid && v[i] >= mid) pulses++;
+        output.WriteLine($"AO de {v.Min():0.000} a {v.Max():0.000} V, {pulses} pulsos en 0,3 s (estímulo {Hz} Hz)");
+        Assert.True(v.Max() - v.Min() > 0.05, "AO no se mueve con los imanes");
+        Assert.InRange(pulses, Hz * 0.3 - 2, Hz * 0.3 + 2);
+    }
 }
