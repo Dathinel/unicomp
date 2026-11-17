@@ -78,9 +78,57 @@ Debajo de la casilla se ven los tres primeros y, si hay más, «(y N avisos más
 | … no tiene unión en Jolt: no pasa a la física | Relación Tornillo o Leva. | Pendiente de una versión futura; el contacto hace lo que pueda. |
 | …: no se puede medir a lo largo de la unión; no pasa a la física | Un límite de distancia o de ángulo sin dirección medible. | Revisar el límite o quitarlo. |
 
+## Actuadores y sensores
+
+Con la física en marcha, las piezas del circuito se acoplan con las mecánicas: un servo mueve una paleta, un pulsador se cierra cuando algo lo empuja y un sensor Hall lee el campo de un imán. El acople es por pieza: en el montaje, cada pieza mecánica puede llevar el campo `device` con la referencia de la pieza del circuito que es por fuera — `"device": "M1"` en la caja del servo. Al armar la escena, con la casilla marcada y la simulación corriendo, la app convierte esa pieza en el actuador o sensor que el modelo del componente dice ser, y la física y el MNA se pasan las señales en cada paso.
+
+Cada dispositivo espera su pieza en una convención concreta:
+
+- **El servo:** la caja, con el eje en su origen y a lo largo de su +Y; el brazo es la otra pieza de su bisagra.
+- **El pulsador y el final de carrera:** el cuerpo, con la cara del émbolo en su origen y el émbolo hacia +Y.
+- **El motor DC:** la caja, en la bisagra de su eje.
+- **El sensor Hall:** el 49E, sensible a lo largo de su +Y.
+
+### El servo (SG90, MG996R)
+
+La pieza mecánica es la caja del servo y el brazo es la otra pieza de su bisagra: una concéntrica y una coincidente, o una unión de rodamiento. El servo lee el ancho del pulso PWM que le llega del micro (0,5 ms son 0° y 2,5 ms son 180°) y gira la bisagra a su velocidad sin carga — el SG90: 0,1 s por cada 60° a 4,8 V — con el par limitado al de bloqueo (el SG90: 1,8 kgf·cm; el MG996R: 9,4). El par y su reacción los sufren la caja y el brazo. Si el brazo empuja contra un tope más de 1 s, sale el aviso de servo bloqueado con la corriente que consume. El ángulo positivo es antihorario visto desde arriba, a lo largo del +Y de la caja. Sin bisagra hacia el brazo, el aviso dice que falta la relación.
+
+### El pulsador y el final de carrera
+
+La pieza es el cuerpo del pulsador, con la cara del émbolo en su origen y el émbolo hacia +Y. Unicomp le pone un émbolo propio que se hunde hasta 0,25 mm; el contacto eléctrico se cierra cuando algo lo empuja con más de la fuerza de accionamiento (1,6 N en el 6×6; el final de carrera: 0,5 N y 1,5 mm de recorrido). El instante del cierre sale interpolado dentro del milisegundo de la física y el MNA lo ve en su paso de 100 µs.
+
+### El motor DC
+
+La pieza es la caja del motor: el par kt·I del circuito, por la reductora (la razón sale del nombre: `Motor_TT_1-48` es 1:48), empuja la bisagra, y la fuerza contraelectromotriz del motor sale de la velocidad que da la física.
+
+### El sensor Hall (KY-024, KY-003)
+
+La pieza es el 49E, sensible a lo largo de su +Y. El campo lo calculan como un dipolo los imanes de disco del montaje — los comerciales como `S-05-03-N`, cuyo grado da la remanencia; «norte hacia abajo» en las notas de la pieza lo invierte — y sustituye al estímulo en Hz. Sin pieza con `device` o sin imanes de disco, el sensor sigue con el estímulo de siempre.
+
+### Los estudios de movimiento
+
+Un motor de un estudio de movimiento que lleva un sensor — el viento de la estación — hace girar su eje en la física a la velocidad que da el estímulo del sensor.
+
+### En camino
+
+El motor ya sabe hacerlo, pero todavía no se acopla solo desde la app; llega con los modelos de dispositivo de la ronda F4:
+
+- el paso a paso, con sus pasos perdidos contados y avisados;
+- el disco de encoder de 20 ranuras;
+- el sensor de distancia por rayos, con la reflectancia infrarroja del material (`reflectance` en `materiales.json`);
+- el acelerómetro y el giróscopo (el MPU6050);
+- la banda transportadora: la superficie de una pieza fija se mueve a su velocidad y arrastra por fricción lo que lleva encima.
+
+### El ejemplo del servo y el botón
+
+`guias\servo-boton.unicomp` es el montaje completo: un ESP32 con el SG90 en G13, el pulsador de G27 a masa (el programa lo lee con `INPUT_PULLUP`) y un LED con una resistencia de 220 Ω en G2; en Mecánica, una base de MDF con el servo atornillado, una paleta de madera de 60 × 10 × 3 mm en su eje y el pulsador a 40 mm del eje y a 60°, sobre un taco de MDF.
+
+1. Abre el archivo con Archivo › **Abrir…** (Ctrl+O). El sketch ya va dentro del montaje (`codigo/U1/servo_boton/servo_boton.ino`, en la pestaña Código): escribe el PWM con `ledcAttach` y `ledcWrite`, sube el servo de 0° a 90° un grado cada 5 ms y lo devuelve, con unos 2 s por cada sentido; la interrupción de G27 enciende el LED mientras el botón está pulsado.
+2. Pulsa **Compilar y cargar** (Ctrl+R) para pasar el sketch al ESP32 emulado y arranca la simulación con F5. Lo que se ve: la paleta toca el botón a unos 60°, el LED se enciende unos 0,33 s después de la orden (el escenario pide entre 0,25 y 0,45 s), el servo queda bloqueado contra el botón y avisa, y a los 2,5 s vuelve y el LED se apaga. Diez corridas dan exactamente lo mismo.
+
 ## Límites de esta versión
 
-- Los actuadores y sensores del diseño — servos, motores, botones que se cierran por contacto, imanes y Hall, banda transportadora, sensores de distancia, MPU6050 — todavía no hablan con la física: el circuito no la mueve ni la física mueve el circuito.
+- De los actuadores y sensores, lo que falta por acoplar solo desde la app — el paso a paso con pasos perdidos, el disco de encoder, el sensor de distancia, el MPU6050 y la banda transportadora — está en camino con los modelos de dispositivo de la ronda F4 (arriba, «En camino»).
 - Una pieza que se mueve choca como su envolvente convexa: una pieza cóncava (una canaleta, un aro) no es exacta. Falta la descomposición convexa.
 - Las relaciones **Tornillo** y **Leva** no pasan.
 - Un cuerpo tiene un solo material.

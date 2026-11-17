@@ -43,7 +43,8 @@ public sealed class ServoDrive(string casePart, ServoSpec spec, string name = "s
     private bool _warned;
     private int _node = -1, _supply = -1, _ground = -1;
     private McuPins[] _mcus = [];
-    private readonly List<PhysicsNotice> _notices = [];
+    // Se cambia entero (no se añade) para que la interfaz lo lea sin candado mientras corre el mundo.
+    private PhysicsNotice[] _notices = [];
 
     public string Name => name;
     public ServoSpec Spec => spec;
@@ -73,10 +74,10 @@ public sealed class ServoDrive(string casePart, ServoSpec spec, string name = "s
         ArgumentNullException.ThrowIfNull(scene);
         _joint = PhysicsDevice.JointOf(scene, casePart, SceneJointKind.Hinge)?.Index ?? -1;
         (_blocked, _warned, Torque, Current) = (0, false, 0, spec.IdleAmps);
-        _notices.Clear();
+        _notices = [];
         if (_joint < 0)
         {
-            _notices.Add(new PhysicsNotice("FISICA_SERVO_SIN_EJE", $"El servo {name} no tiene una bisagra hacia su brazo: relaciona el brazo con la caja (concéntrica y coincidente)."));
+            _notices = [.. _notices, new PhysicsNotice("FISICA_SERVO_SIN_EJE", $"El servo {name} no tiene una bisagra hacia su brazo: relaciona el brazo con la caja (concéntrica y coincidente).")];
             return;
         }
         Sign = MeasureSign(scene);
@@ -145,8 +146,8 @@ public sealed class ServoDrive(string casePart, ServoSpec spec, string name = "s
         if (_blocked > 1 && !_warned)
         {
             _warned = true;
-            _notices.Add(new PhysicsNotice("FISICA_SERVO_TOPE", string.Create(PhysicsDevice.Es,
-                $"El servo {name} empuja contra un tope desde hace más de 1 s ({Angle * 180 / Math.PI:0}° de {Target * 180 / Math.PI:0}°): consume {Current * 1000:0} mA, cerca de los {spec.StallAmps * 1000:0} mA de bloqueo.")));
+            _notices = [.. _notices, new PhysicsNotice("FISICA_SERVO_TOPE", string.Create(PhysicsDevice.Es,
+                $"El servo {name} empuja contra un tope desde hace más de 1 s ({Angle * 180 / Math.PI:0}° de {Target * 180 / Math.PI:0}°): consume {Current * 1000:0} mA, cerca de los {spec.StallAmps * 1000:0} mA de bloqueo."))];
         }
     }
 }
@@ -213,7 +214,8 @@ public sealed class StepperDrive(string casePart, double holdingTorque, int step
 {
     private int _joint = -1;
     private double _zero, _last;
-    private readonly List<PhysicsNotice> _notices = [];
+    // Se cambia entero (no se añade) para que la interfaz lo lea sin candado mientras corre el mundo.
+    private PhysicsNotice[] _notices = [];
 
     public string Name => name;
     public int Sign { get; init; } = 1;
@@ -233,7 +235,7 @@ public sealed class StepperDrive(string casePart, double holdingTorque, int step
         _joint = PhysicsDevice.JointOf(scene, casePart, SceneJointKind.Hinge)?.Index ?? -1;
         _zero = _last = _joint >= 0 ? scene.World.JointValue(_joint) : 0;
         (Angle, Speed, Lost, Steps) = (0, 0, 0, 0);
-        _notices.Clear();
+        _notices = [];
     }
 
     public void Before(PhysicsScene scene, double dt)
@@ -260,9 +262,9 @@ public sealed class StepperDrive(string casePart, double holdingTorque, int step
         if (cycles * 4 != Lost)
         {
             Lost = cycles * 4;
-            if (_notices.Count == 0)
-                _notices.Add(new PhysicsNotice("FISICA_PASOS_PERDIDOS", string.Create(PhysicsDevice.Es,
-                    $"El motor {name} pierde pasos: la carga pide más par que los {holdingTorque:0.###} N·m de retención a {Math.Abs(Speed) * 60 / (2 * Math.PI):0} rpm.")));
+            if (_notices.Length == 0)
+                _notices = [.. _notices, new PhysicsNotice("FISICA_PASOS_PERDIDOS", string.Create(PhysicsDevice.Es,
+                    $"El motor {name} pierde pasos: la carga pide más par que los {holdingTorque:0.###} N·m de retención a {Math.Abs(Speed) * 60 / (2 * Math.PI):0} rpm."))];
         }
     }
 }

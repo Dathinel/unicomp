@@ -1704,3 +1704,22 @@ Quedan, menores: «Pausa» del trazador no sigue al cambiar de micro; cerrar el 
 - Las copias (`Copies`) de una pieza no entran; un cuerpo compuesto lleva el material de su primera pieza; tornillo y leva no tienen unión en Jolt; paralela, perpendicular y ángulo solas no pasan.
 - Devolver a la mecánica las fuerzas de las uniones como cargas (`JointImpulse` ya está en la API).
 - Las cifras con el equipo en reposo y la escena de las monedas.
+
+## Resultado de F5, segunda mitad: hecha el 17-nov en `micros/f5-fisica`
+
+**Hecho:**
+
+- **Dispositivos con cara física** (`IPhysicsDevice`, `src\Unicomp.Core\Physics\Actuators.cs` y `Sensors.cs`): la escena los llama en orden fijo antes y después de cada paso de 1 ms y antes de cada paso de 100 µs del MNA (lo que un sensor fecha dentro del milisegundo entra en su paso); `PhysicsClock` acopla la escena con el circuito simulado al rearmarlo. Servo con el pulso del descriptor PWM (`McuPins.PulseOn`), par y velocidad por V/Vnom, corriente por el par y aviso de bloqueo; motor DC (`DcMotor.DrivenSpeed`: la fem sale de la física); paso a paso con pasos perdidos; pulsador y final de carrera por contacto con su fuerza; imanes y Hall (campo de dipolo, `IMagneticField` en el 49E y el A3144, sustituye al estímulo); disco de encoder; distancia por rayos con la reflectancia del material; acelerómetro y giróscopo; banda transportadora (velocidad de superficie nueva en `unicomp_jolt`, API 2); rotor de un estudio con sensor (el viento).
+- **Acoplamiento en la App** (`PhysicsCoupling`): campo opcional `device` de cada pieza mecánica (`montaje.json` v4, sin subir la versión) con la referencia de la pieza del circuito que es; servo, pulsador, final de carrera, motor DC y sensor Hall se acoplan solos, y los motores de los estudios con sensor giran su eje.
+- **Los tres criterios de terminado:** `guias\servo-boton.unicomp` (con su programa) pasa su escenario de §5.4 diez veces igual hasta el nanosegundo (LED a 333,5 ms de la orden); la moneda de 1000 COP sobre la banda a 0,2 m/s no atraviesa la canaleta en 10 000 corridas; el KY-024 de la estación con su rotor en la física da los Hz del estímulo a 0,02 %.
+- Las piezas fijas convexas van como sólidos y no como malla. Reflectancia infrarroja en `materiales.json` (Gemini, revisada). Guía de los dispositivos en `docs\guia\fisica.md` (Devin).
+
+**Cifras:** 15 pruebas nuevas en `tests\Unicomp.Core.Tests\Physics` (53 en esa carpeta); la tabla de `experimentos.md` («F5. Física con Jolt», segunda mitad).
+
+**Pendiente:**
+
+- Pasar estos dispositivos a la cara física del `IDeviceModel` de F4 al unir (`IPhysicsContext` de F4 → estos objetos) y acoplar desde la App el paso a paso (A4988, TMC2208, 28BYJ-48), el encoder (H206), los sensores de distancia (VL53L0X, HC-SR04, FC-51, TCRT5000, con su salida eléctrica) y el MPU6050, que hoy solo existen en el motor.
+- El servo del catálogo tiene un solo pin (`CABLE`): para el consumo en el MNA, la caída del buck al bloquearse y el par según la tensión real hay que partirlo en señal, V+ y GND (`electrico.json` y `exportar-biblioteca.py`, que corre con Blender). Hoy usa la tensión nominal y su corriente solo se informa.
+- `ESP32Servo` no está instalada (sin red): el programa del ejemplo usa `ledcAttach`/`ledcWrite`; el escenario corre con el micro falso, no con QEMU.
+- La estación no lleva el 49E del KY1 como pieza con `device`: en la App el KY-024 sigue con el estímulo en Hz hasta que se le ponga (la prueba da el punto a mano, 3,6 mm bajo los imanes).
+- El émbolo del pulsador no sale en el 3D (no es una pieza); el acoplamiento es explícito al milisegundo (ver `experimentos.md`): con inercias por debajo de b·dt/2 un motor DC oscila.

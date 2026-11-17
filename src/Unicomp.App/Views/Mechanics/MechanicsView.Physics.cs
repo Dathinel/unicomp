@@ -17,6 +17,8 @@ internal sealed partial class MechanicsView
 {
     private PhysicsScene? _physics;
     private (List<MechPart>, List<Mate>, List<MechJoint>, List<MechSupport>, string)? _physicsKey;
+    // Los avisos de los dispositivos acoplados (un servo bloqueado) que ya salen en el panel.
+    private readonly HashSet<string> _deviceNotices = new(StringComparer.Ordinal);
     private DispatcherTimer? _physicsTimer;
     private bool _physicsBuilding;
     private bool _physicsFrames;
@@ -97,6 +99,8 @@ internal sealed partial class MechanicsView
             if (live.Running && !_physicsBuilding) UiTask.Run(BuildPhysicsAsync(model));
             return;
         }
+        foreach (var n in _physics.Devices.SelectMany(d => d.Notices))
+            if (_deviceNotices.Add(n.Text)) PhysicsText.Text += " " + n.Text;
         if (live.Running || _physics.Dragging || !_physicsFrames)
         {
             _physicsFrames = true;
@@ -135,6 +139,7 @@ internal sealed partial class MechanicsView
             _physicsKey = key;
             // Servos, pulsadores, motores y sensores Hall que la pieza mecánica dice ser (MechPart.Device), y el viento de los estudios.
             PhysicsCoupling.Attach(scene, snapshot, _services.Session.Views.Circuit, _services.Session.Views.Catalog, commercials);
+            _deviceNotices.Clear();
             _services.Session.Live.Physics = new PhysicsClock(scene);
             var notes = scene.Notices.Select(n => n.Text).Distinct().ToList();
             PhysicsText.Text = $"{scene}." + (notes.Count == 0 ? "" : " " + string.Join(" ", notes.Take(3)) + (notes.Count > 3 ? $" (y {notes.Count - 3} avisos más)" : ""));

@@ -4,6 +4,14 @@
 
 Una entrada por tarea: qué cambia para quien usa la app y la evidencia. El detalle de clases está en el historial de git y el diseño en `docs/diseno.md`.
 
+### Micros F5, segunda mitad: actuadores y sensores con física (17-nov, rama `micros/f5-fisica`)
+
+- **Las piezas del circuito empujan y sienten el mundo**: una pieza mecánica dice qué pieza del circuito es por fuera (campo opcional `device` de `montaje.json` v4, sin subir la versión) y, con «Física al simular», el servo SG90/MG996R gira su brazo con el pulso del micro y su par de bloqueo (avisa si empuja contra un tope más de 1 s), el pulsador y el final de carrera se cierran cuando algo los empuja con su fuerza de accionamiento (1,6 N el 6×6), el motor DC empuja su eje con kt·I y su fem sale de la velocidad de la física, y el KY-024/KY-003 mide el campo de dipolo de los imanes del montaje en lugar del estímulo en Hz. El motor de un estudio con sensor (el viento de la estación) gira su eje en la física.
+- En el motor, para los modelos de F4: paso a paso con pasos perdidos, disco de encoder con flancos fechados, distancia por rayos con la reflectancia infrarroja del material (`reflectance` en `materiales.json`, Gemini), acelerómetro y giróscopo, y banda transportadora (velocidad de superficie en `unicomp_jolt.dll`, API 2).
+- Las piezas fijas convexas van como sólidos: una moneda que giraba cruzaba la malla de la banda.
+- Ejemplo `guias\servo-boton.unicomp` (§5.4) con su programa: el LED se enciende 333,5 ms después de la orden del servo, igual hasta el nanosegundo en diez corridas. La moneda de 1000 COP sobre una banda a 0,2 m/s no atraviesa la canaleta en 10 000 corridas; el KY-024 de la estación con su rotor en la física da 113,703 Hz con el estímulo en 113,682.
+- Pruebas: 15 nuevas en `tests\Unicomp.Core.Tests\Physics` (`DeviceTests`, `AcceptanceTests`).
+
 ### Micros F5, primera mitad: física con Jolt (17-nov, rama `micros/f5-fisica`)
 
 - **Física al simular** (Mecánica, bajo el estudio de movimiento): al correr la simulación las piezas caen, giran en sus relaciones y chocan; arrastrar una pieza mientras simula tira de ella con un muelle, como en Blender. Se guarda en `montaje.json` (`mechanics.physics`, opcional en v4) y se deshace con Ctrl+Z.
