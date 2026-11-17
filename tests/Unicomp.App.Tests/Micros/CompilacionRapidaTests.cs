@@ -1,6 +1,8 @@
 using System.Diagnostics;
 using System.Runtime.Versioning;
 using Unicomp.App.Services.Micros;
+using Unicomp.Core.Code;
+using Unicomp.Core.Editor;
 using Xunit.Abstractions;
 
 namespace Unicomp.App.Tests.Micros;
@@ -130,15 +132,29 @@ public sealed class CompilacionRapidaTests(ITestOutputHelper output)
         output.WriteLine($"cabecera precompilada: {clock.Elapsed.TotalSeconds:0.0} s");
         Assert.False(File.ReadAllText(key).StartsWith("fallo", StringComparison.Ordinal));
 
-        // Una línea nueva dentro de setup(): todo lo de debajo baja una línea, y con ello los #line de sus prototipos.
+        // Una línea nueva dentro de setup() que se ve por el serie: todo lo de debajo baja una línea, y con ello los #line de sus prototipos.
         string nl = original.Contains("\r\n", StringComparison.Ordinal) ? "\r\n" : "\n";
-        File.WriteAllText(ino, original.Replace("void setup() {" + nl, "void setup() {" + nl + "  delay(0);" + nl, StringComparison.Ordinal));
-        clock.Restart();
-        var (quick, log) = await cli.CompileAsync(folder, fqbn);
-        output.WriteLine($"rápida con la cabecera precompilada: {clock.Elapsed.TotalSeconds:0.0} s; {log}");
-        Assert.True(quick.Success && quick.Quick, quick.Error);
+        const string Begin = "  Serial.begin(115200);";
+        Assert.Contains(Begin + nl, original, StringComparison.Ordinal);
+        File.WriteAllText(ino, original.Replace(Begin + nl, Begin + nl + "  Serial.println(\"# compilado por la via rapida\");" + nl, StringComparison.Ordinal));
+        CompileReport quick;
+        string log;
+        // Si las dos con la cabecera precompilada fallan («PCH allocation failure») gana la de sin ella y la cabecera se rehace: otra vez.
+        for (int attempt = 0; ; attempt++)
+        {
+            clock.Restart();
+            (quick, log) = await cli.CompileAsync(folder, fqbn);
+            output.WriteLine($"rápida con la cabecera precompilada: {clock.Elapsed.TotalSeconds:0.0} s; {log}");
+            Assert.True(quick.Success && quick.Quick, quick.Error);
+            if (log.Contains("(con cabecera precompilada)", StringComparison.Ordinal) || attempt == 3) break;
+            clock.Restart();
+            while ((!File.Exists(key) || File.ReadAllText(key).StartsWith("fallo", StringComparison.Ordinal)) && clock.Elapsed < TimeSpan.FromMinutes(2)) await Task.Delay(200);
+        }
+        Assert.Contains("(con cabecera precompilada)", log, StringComparison.Ordinal);
         string cpp = Path.Combine(build, "sketch", "estacion_meteo.ino.cpp"), elf = Path.Combine(build, "estacion_meteo.ino.elf");
         string strippedWithHeader = Stripped(build, elf, "con-cabecera");
+        string imageWithHeader = Path.Combine(Path.GetTempPath(), "unicomp-pruebas", "rapida", "con-cabecera.bin");
+        File.Copy(Path.Combine(build, "estacion_meteo.ino.merged.bin"), imageWithHeader, overwrite: true);
 
         // Lo mismo sin ella (una clave que no casa).
         File.WriteAllText(key, "otra");
@@ -160,6 +176,17 @@ public sealed class CompilacionRapidaTests(ITestOutputHelper output)
         Assert.True(File.ReadAllBytes(Path.Combine(build, "estacion_meteo.ino.merged.bin")).AsSpan().SequenceEqual(quickImage), "la imagen de la vía rápida no es la de arduino-cli");
         Assert.Equal(again.Size, quick.Size);
         Assert.True(File.ReadAllBytes(Stripped(build, elf, "arduino")).AsSpan().SequenceEqual(File.ReadAllBytes(strippedWithHeader)), "con la cabecera precompilada cambió algo más que la depuración");
+
+        // La imagen de la vía rápida con la cabecera precompilada, en el ESP32 emulado con la estación: arranca e imprime la línea nueva.
+        using (var host = new ModuleMcuHost(() => QemuBench.Module))
+        {
+            host.Load("M1", imageWithHeader, Path.Combine(Path.GetTempPath(), "unicomp-pruebas", "flash-rapida"), ArduinoCli.SoftApPassword(folder));
+            using var live = new LiveSimulation(QemuBench.Catalog) { Micros = host };
+            live.Set(QemuBench.Station());
+            QemuBench.UntilFrames(live, "M1", 1);
+            Assert.Contains("# compilado por la via rapida", live.Serial("M1"), StringComparison.Ordinal);
+            Assert.Null(host.Micro("M1")!.Fault);
+        }
 
         // Una función nueva cambia los prototipos: compila arduino-cli (y deja otra vez la receta).
         File.AppendAllText(ino, "\nint nueva() { return 1; }\n");
