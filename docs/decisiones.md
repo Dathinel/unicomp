@@ -185,6 +185,7 @@ Una por número; no se borran, se marcan superadas.
   - Rust en la cadena de compilación (`unicomp_p2p`) y su inventario de licencias.
   - Los relés públicos de iroh no garantizan servicio; un relé propio es opcional.
 - **Pendiente de Daniel:** si consigue un Mac y paga la cuota de Apple ya o Linux primero (`diseno-equipo-animacion-plataformas.md` §11).
+- **Resuelto (Daniel, 17-nov): Mac se aplaza.** X0 y las apps fuera de Windows van **solo a Linux**; nada de la app de Mac (Swift, `.app`, firma, notarización, MoltenVK) entra en la hoja de ruta hasta que Daniel lo reabra. Motivo: la app de Mac pide un Mac para compilarla (Xcode y Swift no corren en Windows) y, para repartirla sin el aviso de Gatekeeper, la cuota anual del Apple Developer Program (firma Developer ID y notarización). El motor sigue sin nada de Windows, así que reabrir Mac después no obliga a deshacer nada.
 
 - **Aceptada por Daniel (15-nov):** la sala entre pares con iroh, igual que lo que se diseñó para Rodaje. Un cambio frente a la propuesta: iroh no entra como DLL dentro del proceso sino como **proceso aparte** (`unicomp-p2p`, en Rust), como en el diseño de Rodaje y como los módulos de QEMU: un fallo de red o del runtime de Rust no tumba la app, y el mismo ayudante puede compartirse con Rodaje (mismo código de invitación con la clave pública del anfitrión, sin cuentas ni puertos abiertos, relé de n0 por defecto y relé propio opcional). E5.1 se ajusta a eso. Mac o Linux primero: Linux primero (opción recomendada).
 
