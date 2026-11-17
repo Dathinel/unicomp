@@ -69,12 +69,13 @@ public sealed class MicroBench(ModuleMcuHost host, Func<string?> cliPreference, 
     public IReadOnlyList<ComponentInstance> Stale(Circuit circuit, ComponentCatalog catalog)
     {
         var stale = new List<ComponentInstance>();
-        string? cli = null;
+        ArduinoCli? cli = null;
         foreach (var c in Esp32s(circuit, catalog))
         {
             if (c.Firmware is not { } firmware || Folder(firmware) is not { } sketch || !Directory.Exists(sketch)) continue;
-            cli ??= Cli ?? "";
-            string? image = new ArduinoCli(cli, BuildCache).Cached(sketch, Fqbn(c, catalog.Get(c.DefinitionId)));
+            // Con la configuración de arduino-cli: la caché mira sus carpetas de bibliotecas y plataformas.
+            cli ??= CliTool() ?? new ArduinoCli(Cli ?? "", BuildCache);
+            string? image = cli.Cached(sketch, Fqbn(c, catalog.Get(c.DefinitionId)));
             if (image is null || !string.Equals(image, host.Image(c.Reference), StringComparison.OrdinalIgnoreCase)) stale.Add(c);
         }
         return stale;

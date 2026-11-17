@@ -145,10 +145,65 @@ public sealed partial class ArduinoCli(string executable, string cacheFolder)
     }
 
     /// <summary>
-    /// Cuándo instaló o quitó el gestor una placa o una biblioteca por última vez: lo compilado antes no vale, porque un <c>#include</c>
+    /// Cuándo se instaló o quitó por última vez una placa o una biblioteca: lo compilado antes no vale, porque un <c>#include</c>
     /// puede resolver ahora a otra biblioteca (o a una que antes no estaba). La caché va por contenido del sketch y no lo vería.
+    /// Desde el gestor deja una marca; desde fuera (el Arduino IDE, arduino-cli a mano) se ve en la fecha de las carpetas donde se
+    /// instala (<see cref="InstalledFolders"/>).
     /// </summary>
-    private DateTime PackagesChanged => File.Exists(PackagesStamp) ? File.GetLastWriteTimeUtc(PackagesStamp) : DateTime.MinValue;
+    private DateTime PackagesChanged
+    {
+        get
+        {
+            var latest = File.Exists(PackagesStamp) ? File.GetLastWriteTimeUtc(PackagesStamp) : DateTime.MinValue;
+            foreach (string dir in InstalledFolders(ConfigFile))
+                if (Directory.GetLastWriteTimeUtc(dir) is var t && t > latest) latest = t;
+            return latest;
+        }
+    }
+
+    /// <summary>
+    /// Las carpetas cuya fecha cambia al instalar, actualizar o quitar algo: las de bibliotecas del bloc y las integradas, y cada
+    /// biblioteca dentro; en <c>packages</c>, cada fabricante y su <c>hardware</c> y <c>tools</c> con cada plataforma y herramienta
+    /// (una versión nueva es una carpeta nueva dentro). shortcut: editar a mano un archivo dentro de una biblioteca sin crear ni
+    /// borrar ninguno no cambia esas fechas; para eso, recompilar con la caché vacía.
+    /// </summary>
+    public static IEnumerable<string> InstalledFolders(string? configFile)
+    {
+        string? data = null, user = null, builtin = null;
+        if (configFile is not null && File.Exists(configFile))
+        {
+            bool inDirectories = false;
+            foreach (string raw in File.ReadLines(configFile))
+            {
+                string line = raw.TrimEnd(), t = line.TrimStart();
+                if (line.Length > 0 && !char.IsWhiteSpace(line[0])) inDirectories = line.StartsWith("directories:", StringComparison.Ordinal);
+                else if (inDirectories && t.Split(':', 2) is [var key, var value] && value.Trim().Trim('"', '\'') is { Length: > 0 } v)
+                    switch (key) { case "data": data = v; break; case "user": user = v; break; case "libraries": builtin = v; break; }
+            }
+        }
+        data ??= Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Arduino15");
+        user ??= Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "Arduino");
+        foreach (string? libraries in (string?[])[Path.Combine(user, "libraries"), builtin])
+        {
+            if (libraries is null || !Directory.Exists(libraries)) continue;
+            yield return libraries;
+            foreach (string library in Directory.EnumerateDirectories(libraries)) yield return library;
+        }
+        string packages = Path.Combine(data, "packages");
+        if (!Directory.Exists(packages)) yield break;
+        yield return packages;
+        foreach (string vendor in Directory.EnumerateDirectories(packages))
+        {
+            yield return vendor;
+            foreach (string kind in (string[])["hardware", "tools"])
+            {
+                string dir = Path.Combine(vendor, kind);
+                if (!Directory.Exists(dir)) continue;
+                yield return dir;
+                foreach (string item in Directory.EnumerateDirectories(dir)) yield return item;
+            }
+        }
+    }
 
     private string PackagesStamp => Path.Combine(cacheFolder, "paquetes-cambiados");
 

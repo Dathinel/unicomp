@@ -126,6 +126,50 @@ public sealed class ArduinoCliTests : IDisposable
     }
 
     [Fact]
+    public void Lo_instalado_fuera_de_Unicomp_tambien_invalida_lo_compilado()
+    {
+        // Desde el Arduino IDE o con arduino-cli a mano no pasa por el gestor: se ve en la fecha de las carpetas donde se instala.
+        string ino = Touch("blink", "blink.ino");
+        string folder = Path.GetDirectoryName(ino)!, cache = Path.Combine(_folder, "cache");
+        string data = Path.Combine(_folder, "datos"), user = Path.Combine(_folder, "bloc");
+        string arch = Path.Combine(data, "packages", "esp32", "hardware", "esp32"), libraries = Path.Combine(user, "libraries");
+        Directory.CreateDirectory(Path.Combine(arch, "3.3.12"));
+        Directory.CreateDirectory(Path.Combine(libraries, "RF24"));
+        string config = Path.Combine(_folder, "arduino-cli.yaml");
+        File.WriteAllText(config, $"board_manager:\n    additional_urls: []\ndirectories:\n    data: {data}\n    user: \"{user}\"\nlocale: es\n");
+        var past = DateTime.UtcNow.AddHours(-1);
+        foreach (string dir in ArduinoCli.InstalledFolders(config)) Directory.SetLastWriteTimeUtc(dir, past);
+        Assert.Contains(arch, ArduinoCli.InstalledFolders(config));
+        Assert.Contains(Path.Combine(libraries, "RF24"), ArduinoCli.InstalledFolders(config));
+
+        var cli = new ArduinoCli("no-hay-cli.exe", cache) { ConfigFile = config };
+        Directory.CreateDirectory(cache);
+        string image = Path.Combine(cache, $"blink-{ArduinoCli.Fingerprint(folder, "esp32:esp32:esp32")}.bin");
+        using (var f = File.Create(image)) f.SetLength(McuOpenOptions.FlashBytes);
+        File.WriteAllText(ArduinoCli.Elf(image), "");
+        File.WriteAllText(ArduinoCli.Elf(image) + ".carpeta", folder);
+        void Built() => File.SetLastWriteTimeUtc(image, DateTime.UtcNow.AddMinutes(-1));
+        Built();
+        Assert.Equal(image, cli.Cached(folder, "esp32:esp32:esp32"));
+
+        // Una biblioteca nueva en el bloc.
+        Directory.CreateDirectory(Path.Combine(libraries, "Adafruit_BMP280"));
+        Assert.Null(cli.Cached(folder, "esp32:esp32:esp32"));
+        foreach (string dir in ArduinoCli.InstalledFolders(config)) Directory.SetLastWriteTimeUtc(dir, past);
+        Assert.Equal(image, cli.Cached(folder, "esp32:esp32:esp32"));
+
+        // Una versión nueva de la plataforma.
+        Built();
+        Directory.CreateDirectory(Path.Combine(arch, "3.4.0"));
+        Assert.Null(cli.Cached(folder, "esp32:esp32:esp32"));
+        foreach (string dir in ArduinoCli.InstalledFolders(config)) Directory.SetLastWriteTimeUtc(dir, past);
+
+        // Una biblioteca actualizada en su sitio (archivos nuevos dentro).
+        File.WriteAllText(Path.Combine(libraries, "RF24", "library.properties"), "version=1.6.3");
+        Assert.Null(cli.Cached(folder, "esp32:esp32:esp32"));
+    }
+
+    [Fact]
     public void Lo_compilado_en_el_Arduino_IDE_vale_si_es_mas_nuevo_que_el_sketch()
     {
         string ino = Touch("blink", "blink.ino");
