@@ -56,6 +56,16 @@
     <x:String x:Key="FavoriteIcon">&#xE734;</x:String>
     <x:String x:Key="FavoriteFilledIcon">&#xE735;</x:String>
 
+    <!-- Panel de animación (A1): reproducir, parar, cuadro a cuadro, extremos, marcador y cámara. -->
+    <x:String x:Key="PlayIcon">&#xE768;</x:String>
+    <x:String x:Key="PauseIcon">&#xE769;</x:String>
+    <x:String x:Key="FirstFrameIcon">&#xE892;</x:String>
+    <x:String x:Key="LastFrameIcon">&#xE893;</x:String>
+    <x:String x:Key="PrevFrameIcon">&#xE76B;</x:String>
+    <x:String x:Key="NextFrameIcon">&#xE76C;</x:String>
+    <x:String x:Key="MarkerIcon">&#xE7C1;</x:String>
+    <x:String x:Key="CameraIcon">&#xE722;</x:String>
+
     <!-- Comunes -->
     <x:String x:Key="CloseIcon">&#xE711;</x:String>
     <x:String x:Key="ChevronDownIcon">&#xE96E;</x:String>
