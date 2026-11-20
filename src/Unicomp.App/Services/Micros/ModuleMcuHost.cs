@@ -23,6 +23,9 @@ public sealed partial class ModuleMcuHost(Func<string?> locateModule) : IMcuHost
     /// <summary>El exe del módulo del ESP32 tal como se busca ahora (en la App, <see cref="McuModuleLocator.FindEsp32"/>); null si falta.</summary>
     public string? Esp32Module => locateModule();
 
+    /// <summary>La red Wi-Fi del montaje: la que ve la estación de todos los micros que se abran (null, las de ejemplo del emulador).</summary>
+    public string? WifiSsid { get; set; }
+
     /// <summary>El micro que se abre con su gdbstub (F3): el de la sesión de depuración; los demás corren sin él.</summary>
     public string? DebugReference { get; set; }
 
@@ -116,6 +119,9 @@ public sealed partial class ModuleMcuHost(Func<string?> locateModule) : IMcuHost
         int n = int.TryParse(new string([.. reference.Where(char.IsAsciiDigit)]), NumberStyles.None, CultureInfo.InvariantCulture, out int k) ? k : 1;
         if (options.Mac == "24:0A:C4:00:00:01") options = options with { Mac = $"24:0A:C4:00:00:{n & 0xFF:X2}" };
         if (reference == DebugReference) options = options with { Debug = true };
+        // La red del montaje: la que se puso a mano o, si no, la que el programa del micro pide con WiFi.begin().
+        string? ssid = options.WifiSsid ?? WifiSsid ?? (_sketches.TryGetValue(reference, out string? sketch) ? ArduinoCli.StationSsid(sketch) : null);
+        if (ssid is not null) options = options with { WifiSsid = ssid };
         // Rearmar abre otro proceso con la misma imagen: el nuevo espera (en su arranque, no aquí) a que el anterior la suelte.
         var micro = new ModuleMcu(reference, Esp32Module, options, _job, previous: _open.GetValueOrDefault(reference));
         _open[reference] = micro;

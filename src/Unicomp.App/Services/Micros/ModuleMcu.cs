@@ -32,6 +32,12 @@ public sealed record McuOpenOptions(string Flash)
     /// <summary>La clave WPA2 del softAP del firmware (la que pasa a <c>WiFi.softAP</c>): con ella el PC entra en su red y el 3333 responde. Null, solo un AP abierto.</summary>
     public string? SoftApPassword { get; init; }
 
+    /// <summary>
+    /// El nombre de la red Wi-Fi del montaje (de 1 a 32 caracteres ASCII): la única que ve la estación del firmware, que se une a ella con
+    /// <c>WiFi.begin("nombre", …)</c>; la red es abierta y la clave no se comprueba. Null, las tres redes de ejemplo de PICSimLab.
+    /// </summary>
+    public string? WifiSsid { get; init; }
+
     /// <summary>Con true, el gdbstub de QEMU escucha en un puerto libre de 127.0.0.1 (<see cref="ModuleMcu.GdbPort"/>) para el depurador (F3).</summary>
     public bool Debug { get; init; }
 
@@ -66,6 +72,7 @@ public sealed partial class ModuleMcu : IMcuEngine, IMcuProcess
         ArgumentException.ThrowIfNullOrEmpty(reference);
         ArgumentNullException.ThrowIfNull(options);
         Reference = reference;
+        Mac = options.Mac;
         GranularityNs = 1u << options.IcountShift;
         _ready = Task.Run(() =>
         {
@@ -154,6 +161,7 @@ public sealed partial class ModuleMcu : IMcuEngine, IMcuProcess
                 TraceM2W = options.TraceM2W,
                 SupportsDebug = m >= CosimLayout.DebugMinor,
                 SupportsBusCalls = m >= CosimLayout.BusMinor,
+                SupportsNet = m >= CosimLayout.NetMinor,
             };
         }
         catch (ModuleCallException e)
@@ -191,6 +199,7 @@ public sealed partial class ModuleMcu : IMcuEngine, IMcuProcess
             w.WriteStartObject("network");
             w.WriteString("mode", forwards.Count > 0 && o.NetworkMode == "isolated" ? "forward" : o.NetworkMode);
             if (o.SoftApPassword is { Length: >= 8 and <= 63 } password) w.WriteString("softApPassword", password);
+            if (o.WifiSsid is { Length: >= 1 and <= 32 } ssid) w.WriteString("ssid", ssid);
             w.WriteStartArray("forwards");
             foreach (var (host, guest) in forwards)
             {
@@ -238,6 +247,13 @@ public sealed partial class ModuleMcu : IMcuEngine, IMcuProcess
     public bool PostPinBreaks(ulong t, ulong fall, ulong rise) => Engine?.PostPinBreaks(t, fall, rise) ?? false;
 
     public bool SupportsBusCalls => _engine?.SupportsBusCalls ?? false;
+
+    public bool SupportsNet => _engine?.SupportsNet ?? false;
+
+    /// <summary>La MAC del Wi-Fi del micro (la de su eFuse).</summary>
+    public string? Mac { get; }
+
+    public bool PostNetRx(ulong t, int rssiDbm, ReadOnlySpan<byte> frame) => Engine?.PostNetRx(t, rssiDbm, frame) ?? false;
 
     public bool PostBusPins(ulong t, uint kind, ulong mask) => Engine?.PostBusPins(t, kind, mask) ?? false;
 

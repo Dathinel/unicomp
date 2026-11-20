@@ -7,6 +7,8 @@ using Unicomp.App.Services.Settings;
 using Unicomp.Core.Camera;
 using Unicomp.Core.Circuit;
 using Unicomp.Core.Editor;
+using Unicomp.Core.Physics;
+using Unicomp.Core.Radio;
 
 namespace Unicomp.App.Shell;
 
@@ -32,6 +34,8 @@ internal sealed partial class MainWindow
     private CameraSceneBuilder? _cameraBuilder;
     private Microsoft.UI.Dispatching.DispatcherQueueTimer? _cameraTimer;
     private int _cameraRevision = -1;
+    private LiveSimulation? _radioLive;
+    private int _radioRevision = -1;
     private WasapiSink? _audioSink;
     private bool _audioFailed;
     private WasapiCapture? _microphone;
@@ -69,8 +73,22 @@ internal sealed partial class MainWindow
         return _cameraBuilder.Build(pieces, boards);
     }
 
+    /// <summary>
+    /// Dónde está la antena de cada pieza para el concentrador de radio (§2.5): el sitio de la pieza en el 3D y, si la mecánica la sujeta a un
+    /// cuerpo, donde esté ese cuerpo (con la física en marcha se repite en cada tic: el carro se aleja del receptor).
+    /// </summary>
+    private void SyncRadioPositions(EditorSession session)
+    {
+        var scene = session.Live.Physics?.Stepper as PhysicsScene;
+        if (scene is null && ReferenceEquals(_radioLive, session.Live) && _radioRevision == session.Revision) return;
+        foreach (var piece in session.Instances().Where(i => !i.Ghost)) session.Live.SetRadioPosition(piece.Reference, piece.Position);
+        foreach (var (reference, position) in RadioPositions.FromMechanics(session.Views.Assembly.Mechanics, scene)) session.Live.SetRadioPosition(reference, position);
+        (_radioLive, _radioRevision) = (session.Live, session.Revision);
+    }
+
     private void OnCameraTick()
     {
+        if (!_closed && Session is { } placed) SyncRadioPositions(placed);
         if (_closed || Session is not { } session || !_settings.Current.CameraServer) return;
         bool watching = _cameras?.Watching == true || Canvas.Assembly.LookingThrough is not null;
         if (_cameras is not null && !watching && _cameraRevision == session.Revision) return;
