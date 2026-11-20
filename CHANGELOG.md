@@ -7,7 +7,7 @@ Una entrada por tarea: qué cambia para quien usa la app y la evidencia. El deta
 ### Ronda A1: panel de animación (20-nov, `ronda/a1`)
 
 - **Panel de animación** bajo el lienzo (Ctrl+Mayús+T) en Montaje, Dividido y Mecánica: barra de tiempo, Hoja de claves, Curvas con manejadores, marcadores, cámaras desde la vista ligadas a marcadores (el cambio de cámara se ve con Num 0), autoclave (marco rojo) y las teclas de Blender (I, Alt+I, Espacio, flechas, M, Ctrl+B, T, V). La escena reproduce las pistas con el tiempo del montaje sin mover el montaje (D-001); cada edición es un paso de deshacer y todo va en el `.unicomp` y en el proyecto en carpeta.
-- **Pruebas:** 15 secuencias de edición contra Blender 5.1 (`build\blender-edicion.py`), reglas a mano, reloj, sesión y eje del tiempo; autoprueba con la línea `animacion` y medición `animacion_30_canales` (`docs/experimentos.md`). Guía en `docs/guia/animacion.md`, 15 puntos con ratón en `docs/pruebas-a-mano.md` y «Resultado de A1» en `docs/diseno-equipo-animacion-plataformas.md`.
+- **Pruebas:** 15 secuencias de edición contra Blender 5.1 (`build\blender-edicion.py`), reglas a mano, reloj, sesión y eje del tiempo; autoprueba con la línea `animacion` y medición `animacion_30_canales`: 30 canales reproduciendo a una media de 6,65 ms por cuadro (p95 24,8 ms, igual de alto sin animación) y 3 µs para evaluarlos (`docs/experimentos.md`). Guía en `docs/guia/animacion.md`, 15 puntos con ratón en `docs/pruebas-a-mano.md` y «Resultado de A1» en `docs/diseno-equipo-animacion-plataformas.md`.
 
 ### Revisión ucrev1: compilación rápida, física y SPI (19-nov, `main`)
 

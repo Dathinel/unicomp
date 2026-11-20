@@ -1545,12 +1545,13 @@ private static IEnumerable<DependencyObject> Descendants(DependencyObject root)
             var (fpsFlow, paintFlowMs) = OrbitFor(5);
             view.AnimateFlow = false;
 
+            // A1: antes de leer todas las mallas: tras PreloadMeshes el mismo bucle de orbitar da 0,2 ms por cuadro en vez de 8 (medido; no se sabe por qué) y no mediría lo que pinta la escena.
+            string animation = MeasureAnimation(session, view);
             // Lo que B2 necesita en frío: leer los 131 GLB y subirlos a la GPU.
             int sceneTriangles = view.Triangles;
             clock.Restart();
             view.PreloadMeshes();
             double meshesMs = clock.Elapsed.TotalMilliseconds;
-            string animation = MeasureAnimation(session, view);
             string report = $"gpu: {view.AdapterName}\nlienzo: {view.SurfaceWidth}x{view.SurfaceHeight}\n" +
                 $"primer_cuadro_ms: {firstFrame}\n" +
                 $"escena: {views.Circuit.Components.Count} componentes, {views.Layout.Wires.Count} cables, {sceneTriangles} triangulos\n" +

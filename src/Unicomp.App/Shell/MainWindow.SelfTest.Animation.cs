@@ -179,31 +179,34 @@ internal sealed partial class MainWindow
         for (int i = 0; i < evaluations; i++) anim.PoseAt(i * (Time.TicksPerSecond / 60));
         double evaluateUs = clock.Elapsed.TotalMilliseconds * 1000 / evaluations;
 
-        (double Mean, double P95, double Max, int Frames, double Fps) Run(bool playing)
+        (double Mean, double P95, double Max, int Frames, double Fps, double Paint) Run(bool playing)
         {
             anim.Open = playing;
             if (playing) anim.TogglePlay(Stopwatch.GetTimestamp());
             var times = new List<double>(2048);
+            double paint = 0;
             var wall = Stopwatch.StartNew();
             while (wall.Elapsed.TotalSeconds < 5)
             {
                 long t = Stopwatch.GetTimestamp();
                 if (playing) anim.Tick(t);
                 view.Camera.Orbit(0.002f, 0);
-                view.Paint(read: false);
-                view.Present(0);
+                long p = Stopwatch.GetTimestamp();
+                // Con lectura del cuadro a CPU: espera a que la GPU lo termine (sin ella, con la ventana fuera de pantalla, Present no frena y solo se mide lo que tarda en mandar las órdenes).
+                view.Paint(read: true);
+                paint += Stopwatch.GetElapsedTime(p).TotalMilliseconds;
                 times.Add(Stopwatch.GetElapsedTime(t).TotalMilliseconds);
             }
 
             if (playing) anim.TogglePlay(Stopwatch.GetTimestamp());
             times.Sort();
-            return (times.Average(), times[(int)(times.Count * 0.95)], times[^1], times.Count, times.Count / wall.Elapsed.TotalSeconds);
+            return (times.Average(), times[(int)(times.Count * 0.95)], times[^1], times.Count, times.Count / wall.Elapsed.TotalSeconds, paint / times.Count);
         }
 
         var still = Run(playing: false);
         var play = Run(playing: true);
         string F(double v) => v.ToString("0.00", CultureInfo.InvariantCulture);
-        return $"animacion_30_canales: cuadro medio {F(play.Mean)} ms, p95 {F(play.P95)} ms, máximo {F(play.Max)} ms ({play.Fps:0} cuadros/s sin vsync, {play.Frames} cuadros en 5 s; {channels} canales, {uids.Count} piezas) contra {F(still.Mean)} ms medio y p95 {F(still.P95)} ms sin animación\n" +
+        return $"animacion_30_canales: cuadro medio {F(play.Mean)} ms (pintar y leer {F(play.Paint)}), p95 {F(play.P95)} ms, máximo {F(play.Max)} ms ({play.Fps:0} cuadros/s con la GPU terminando cada uno, {play.Frames} cuadros en 5 s; {channels} canales, {uids.Count} piezas) contra {F(still.Mean)} ms medio (pintar {F(still.Paint)}) y p95 {F(still.P95)} ms sin animación\n" +
             $"animacion_evaluar_us: {evaluateUs:0.0} (los {channels} canales en un instante)\n" +
             $"animacion_clave_ms: {editMs:0.00} (una clave con {channels} canales, un paso de deshacer; armar los {channels} canales en una edición: {buildMs:0.0})\n";
     }

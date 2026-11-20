@@ -588,6 +588,8 @@ Decisiones tomadas al hacerla (las recomendadas del diseño, sin cambiarlas):
 - **Portapapeles de claves propio** (`AnimationEdit.Copy/Paste`) en vez del `KeyframeClipboard` de Rodaje: ese trabaja sobre los `Keyframe<T>` de su modelo y arrastraría `Rodaje.Core.Commands`.
 - **Un mismo `Time`/`KeyframeMath` de Rodaje** (enlazados desde A0) para el eje del tiempo y las facilidades.
 
+**Cifras** (`experimentos.md`, «A1»): reproducir la escena de 20 piezas con **30 canales animados** da una media de **6,65 ms por cuadro (150 cuadros/s)** con la GPU terminando cada cuadro, p95 24,8 ms; sin animación, 7,4 ms y p95 27,5 ms. **El criterio de 60 fps se cumple de media pero no en el p95** (uno de cada veinte cuadros pasa de 16,7 ms): es la escena y la carga del equipo, no la animación, que cuesta 3 µs por cuadro. No se midió con vsync (la medición va con la ventana fuera de pantalla).
+
 No entró (queda en A2/A3 o en pendientes):
 
 - **Los cables, rótulos y avisos no siguen a la pieza animada** (se quedan en el montaje): la animación mueve la pieza, no lo conectado. Hace falta evaluar la ruta del cable con la pose (A2 o antes si molesta).
