@@ -2023,7 +2023,7 @@ Las decisiones que el diseño recomendaba se tomaron sin preguntar; están escri
 
 **Pendiente:**
 
-- **La autoprueba (`build\app.ps1 -Autoprueba`, línea `micropython`) y el AOT publicado: pendientes** (no se ejecutaron porque había `medicion-en-curso.txt`); hasta entonces la interfaz nueva (`CodeView.MicroPython.cs`) y `SerialPortLink` solo están compilados en Debug.
+- **Autoprueba tras unir a `main` (20-nov):** la línea `micropython` pasa con el AOT publicado (REPL a los 12,5 s del clic, `print(1 + 1)` = 2, un archivo sube y baja igual, Jedi completa `machine.` con `Pin`), como `camara`, `audio`, `progreso` y `animacion`; no hay línea `radio` en `main`. **Pero la etapa `depurador` de la línea `micro` (anterior a F7) falló en 4 de 5 corridas con «el depurador no arrancó» a ×0,02 del tiempo real** (pasó una vez); para sacar el resto de líneas se omitió a mano con una variable temporal que no se ha commiteado. Sin causa hallada: sus pruebas con xUnit (`DepuradorTests`) pasan con el módulo unido.
 - **La placa real, sin probar con hardware** (punto 6 de las pruebas a mano): la placa de Daniel no se ha tocado.
 - El Python embebido y empaquetar Jedi y los stubs con la instalación (hoy: `pip install --target`).
 - `network`, Wi-Fi y demás de MicroPython: solo están probados el REPL, los archivos, `machine`, `onewire` y `ds18x20`.
