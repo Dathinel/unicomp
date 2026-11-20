@@ -1,0 +1,254 @@
+using System.Text;
+
+namespace Unicomp.Core.Code.MicroPython;
+
+/// <summary>
+/// El canal de bytes hacia el REPL de un micro: la UART del micro emulado o el puerto serie de una placa real
+/// (diseno-micros-fisica.md §3.4, ronda F7). El cliente del REPL en crudo no sabe cuál es: pregunta la hora del canal, escribe, lee lo
+/// que haya y, si no hay nada, deja pasar un poco de tiempo (en el emulado, avanzar la simulación; en el real, dormir).
+/// </summary>
+public interface IReplLink
+{
+    /// <summary>Segundos en el reloj del canal (el tiempo simulado, o el de pared en una placa real); los plazos se miden con él.</summary>
+    double Now { get; }
+
+    void Write(ReadOnlySpan<byte> bytes);
+
+    /// <summary>Lo que haya llegado, sin esperar; 0 si nada.</summary>
+    int Read(Span<byte> buffer);
+
+    /// <summary>Deja pasar un poco de tiempo para que el micro conteste.</summary>
+    void Idle();
+}
+
+/// <summary>Lo que dejó un programa mandado por el REPL en crudo: su salida y su error (el texto de la excepción, vacío si fue bien).</summary>
+public sealed record ReplResult(string Output, string Error)
+{
+    public bool Ok => Error.Length == 0;
+}
+
+public sealed class ReplException(string message) : Exception(message);
+
+/// <summary>
+/// Cliente del <b>REPL en crudo</b> de MicroPython (el protocolo de <c>pyboard.py</c>, <c>mpremote</c> y Thonny): Ctrl+A entra, el
+/// programa se manda con Ctrl+D al final (con el «raw paste» y su control de flujo si el firmware lo trae, en trozos si no) y contesta
+/// «OK», la salida, Ctrl+D, el error, Ctrl+D y el indicador «&gt;». Propio, sin <c>mpremote</c> ni Python.
+/// </summary>
+public sealed class RawRepl(IReplLink link)
+{
+    public const byte CtrlA = 0x01, CtrlB = 0x02, CtrlC = 0x03, CtrlD = 0x04, CtrlE = 0x05;
+    private const string RawBanner = "raw REPL; CTRL-B to exit\r\n";
+    private readonly Queue<byte> _pending = new();
+
+    /// <summary>Plazo por omisión de cada espera, en segundos del canal.</summary>
+    public double Timeout { get; set; } = 20;
+
+    /// <summary>Si el firmware habló de «raw paste» (la última vez que se probó).</summary>
+    public bool UsesRawPaste { get; private set; }
+
+    /// <summary>Tamaño de los trozos si no hay «raw paste» (el búfer de entrada del REPL del ESP32 es de 256 bytes).</summary>
+    public int ChunkSize { get; set; } = 128;
+
+    /// <summary>Quita del canal lo que hubiera pendiente (el arranque del micro, el eco de antes).</summary>
+    public void Drain(double quiet = 0.3)
+    {
+        _pending.Clear();
+        var buffer = new byte[256];
+        double last = link.Now;
+        while (link.Now - last < quiet)
+        {
+            if (link.Read(buffer) > 0) last = link.Now;
+            else link.Idle();
+        }
+    }
+
+    /// <summary>Interrumpe lo que corra, entra en el REPL en crudo (su indicador «>» lo consume el primer programa, como en <c>pyboard.py</c>).</summary>
+    public void Enter()
+    {
+        link.Write([(byte)'\r', CtrlC, CtrlC]);
+        Drain(0.3);
+        link.Write([(byte)'\r', CtrlA]);
+        ReadUntil(RawBanner, Timeout, "el micro no entró en el REPL en crudo (¿tiene MicroPython y no está ocupado?)");
+    }
+
+    /// <summary>Sale del REPL en crudo al normal (Ctrl+B).</summary>
+    public void Leave()
+    {
+        link.Write([CtrlB]);
+        Drain(0.2);
+    }
+
+    /// <summary>Reinicio en blando desde el REPL normal (Ctrl+D): vuelve a correr <c>boot.py</c> y <c>main.py</c>.</summary>
+    public void SoftReset()
+    {
+        link.Write([CtrlC, CtrlC]);
+        Drain(0.2);
+        link.Write([CtrlD]);
+    }
+
+    /// <summary>Manda un programa y espera a que acabe; devuelve lo que imprimió y su error.</summary>
+    public ReplResult Execute(string code) => Execute(code, null);
+
+    public ReplResult Execute(string code, Action<string>? output)
+    {
+        StartRun(code);
+        return Follow(output);
+    }
+
+    /// <summary>Manda el programa y vuelve en cuanto el micro dice «OK», sin esperar su final (el programa puede no acabar nunca).</summary>
+    public void StartRun(string code)
+    {
+        ArgumentNullException.ThrowIfNull(code);
+        byte[] bytes = Encoding.UTF8.GetBytes(code);
+        ReadUntil(">", Timeout, "el REPL en crudo no está listo");
+        if (!TryRawPaste(bytes)) SendChunked(bytes);
+        ReadUntil("OK", Timeout, "el micro no aceptó el programa");
+    }
+
+    /// <summary>Espera el final de lo que se lanzó con <see cref="StartRun"/> y lee su salida y su error.</summary>
+    public ReplResult Follow(Action<string>? output = null, double? timeout = null)
+    {
+        double limit = timeout ?? Timeout;
+        string text = ReadUntil("\u0004", limit, "el programa no acabó a tiempo", output);
+        string error = ReadUntil("\u0004", limit, "no llegó el error del programa");
+        return new ReplResult(text[..^1], error[..^1]);
+    }
+
+    /// <summary>
+    /// «Raw paste» (Ctrl+E, «A», Ctrl+A): el micro dice cuántos bytes caben y avisa con 0x01 cada vez que hace sitio. true si lo
+    /// trae el firmware; false si no (versiones viejas o un REPL que no lo conoce), y entonces el programa va en trozos.
+    /// </summary>
+    private bool TryRawPaste(byte[] code)
+    {
+        link.Write([CtrlE, (byte)'A', CtrlA]);
+        string head = ReadExactly(2, Timeout);
+        if (head != "R\u0001")
+        {
+            UsesRawPaste = false;
+            // «R\0»: lo conoce pero está apagado; «ra»: el REPL en crudo normal contesta «raw REPL…»; en los dos hay que seguir con trozos.
+            if (head == "ra") ReadUntil("w REPL; CTRL-B to exit\r\n>", Timeout, "respuesta rara del REPL en crudo");
+            return false;
+        }
+
+        UsesRawPaste = true;
+        string size = ReadExactly(2, Timeout);
+        int window = size[0] | size[1] << 8;
+        if (window <= 0) throw new ReplException("El micro dio una ventana de «raw paste» de 0 bytes.");
+        int remain = window, sent = 0;
+        while (sent < code.Length)
+        {
+            while (remain == 0 || HasPending())
+            {
+                byte b = NextByte(Timeout);
+                if (b == CtrlA) remain += window;
+                else if (b == CtrlD)
+                {
+                    // El micro cortó la entrada (sin memoria, o un programa demasiado largo).
+                    link.Write([CtrlD]);
+                    return true;
+                }
+                else throw new ReplException($"Respuesta inesperada en el «raw paste»: 0x{b:X2}.");
+            }
+
+            int take = Math.Min(remain, code.Length - sent);
+            link.Write(code.AsSpan(sent, take));
+            sent += take;
+            remain -= take;
+        }
+
+        link.Write([CtrlD]);
+        ReadUntil("\u0004", Timeout, "el «raw paste» no cerró con Ctrl+D");
+        return true;
+    }
+
+    // Lo que llegó y aún no se consumió, sin esperar: el micro avisa con 0x01 mientras se le manda.
+    private bool HasPending()
+    {
+        Fill(new byte[64]);
+        return _pending.Count > 0;
+    }
+
+    private void SendChunked(byte[] code)
+    {
+        for (int i = 0; i < code.Length; i += ChunkSize)
+        {
+            link.Write(code.AsSpan(i, Math.Min(ChunkSize, code.Length - i)));
+            double until = link.Now + 0.01;
+            while (link.Now < until) link.Idle();
+        }
+
+        link.Write([CtrlD]);
+    }
+
+    private void Fill(byte[] buffer)
+    {
+        int n = link.Read(buffer);
+        for (int i = 0; i < n; i++) _pending.Enqueue(buffer[i]);
+    }
+
+    private byte NextByte(double timeout)
+    {
+        var buffer = new byte[256];
+        double limit = link.Now + timeout;
+        while (_pending.Count == 0)
+        {
+            Fill(buffer);
+            if (_pending.Count > 0) break;
+            if (link.Now > limit) throw new ReplException("El micro no contestó a tiempo.");
+            link.Idle();
+        }
+
+        return _pending.Dequeue();
+    }
+
+    private string ReadExactly(int count, double timeout)
+    {
+        var chars = new char[count];
+        for (int i = 0; i < count; i++) chars[i] = (char)NextByte(timeout);
+        return new string(chars);
+    }
+
+    /// <summary>Lee hasta que lo leído acabe en <paramref name="end"/> (que va incluido); los bytes son Latin-1 (cada uno, un carácter).</summary>
+    private string ReadUntil(string end, double timeout, string failure, Action<string>? output = null)
+    {
+        var text = new StringBuilder();
+        int shown = 0;
+        var buffer = new byte[256];
+        double limit = link.Now + timeout;
+        while (true)
+        {
+            while (_pending.Count > 0)
+            {
+                text.Append((char)_pending.Dequeue());
+                if (text.Length >= end.Length && text.ToString(text.Length - end.Length, end.Length) == end)
+                {
+                    if (output is not null && text.Length - end.Length > shown) output(Decode(text, shown, text.Length - end.Length - shown));
+                    return Decode(text, 0, text.Length);
+                }
+            }
+
+            if (output is not null && text.Length > shown)
+            {
+                output(Decode(text, shown, text.Length - shown));
+                shown = text.Length;
+            }
+
+            Fill(buffer);
+            if (_pending.Count > 0) continue;
+            if (link.Now > limit) throw new ReplException($"{failure}. Se esperaba {Describe(end)}; llegó «{Printable(text.ToString())}».");
+            link.Idle();
+        }
+    }
+
+    /// <summary>Los bytes (Latin-1) como UTF-8: lo que imprime MicroPython.</summary>
+    private static string Decode(StringBuilder text, int start, int length)
+    {
+        var bytes = new byte[length];
+        for (int i = 0; i < length; i++) bytes[i] = (byte)text[start + i];
+        return Encoding.UTF8.GetString(bytes);
+    }
+
+    private static string Describe(string end) => end switch { "\u0004" => "Ctrl+D", _ => $"«{Printable(end)}»" };
+
+    private static string Printable(string text) => text.Length > 120 ? "…" + Printable(text[^120..]) : text.Replace("\r", "\\r", StringComparison.Ordinal).Replace("\n", "\\n", StringComparison.Ordinal);
+}

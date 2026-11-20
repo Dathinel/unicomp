@@ -1,0 +1,155 @@
+using System.Security.Cryptography;
+using Unicomp.Core.Progress;
+
+namespace Unicomp.Core.Code.MicroPython;
+
+/// <summary>
+/// Un paquete de firmware de MicroPython para una placa (diseno-micros-fisica.md §3.4, ronda F7): el <c>.bin</c> oficial de
+/// micropython.org (licencia MIT), que se graba en 0x1000 de la flash. El SHA-256 es el que calculó Unicomp al bajarlo (micropython.org
+/// no publica ninguno): se comprueba al instalar y cada vez que se usa.
+/// </summary>
+public sealed record FirmwarePackage(string Id, string Board, string Version, Uri Url, string FileName, string Sha256, long Size, string License, int FlashOffset, int FlashMiB)
+{
+    public string Title => $"MicroPython {Version} para {Board}";
+
+    public string LicenseText => $"{License}, de micropython.org";
+}
+
+/// <summary>Los paquetes que conoce Unicomp (uno por familia de placa; se amplían al añadir placas).</summary>
+public static class FirmwareCatalog
+{
+    /// <summary>
+    /// MicroPython 1.29.0 para <c>ESP32_GENERIC</c> (20-nov-2026): la última versión estable de la página de descargas. El SHA-256 es el
+    /// que calculó Unicomp (15-nov y 20-nov, dos descargas con el mismo resultado); la página no publica ningún checksum.
+    /// </summary>
+    public static readonly FirmwarePackage Esp32Generic = new(
+        "micropython-esp32-generic", "ESP32_GENERIC", "1.29.0", new Uri("https://micropython.org/resources/firmware/ESP32_GENERIC-20260824-v1.29.0.bin"),
+        "ESP32_GENERIC-20260824-v1.29.0.bin", "e67ad6015a0a504c1fec9aa9bbf589d0432ed28e62546f4f8dd8a147f8bd95f6", 1_790_544, "MIT", 0x1000, 4);
+
+    public static IReadOnlyList<FirmwarePackage> All { get; } = [Esp32Generic];
+
+    public static FirmwarePackage? Find(string id) => All.FirstOrDefault(p => p.Id == id);
+}
+
+/// <summary>
+/// Dónde están instalados los paquetes de firmware: <c>%LOCALAPPDATA%\Unicomp\firmware\micropython</c> (o la carpeta que se dé) y,
+/// solo para leer, el <c>.entorno\micropython</c> del árbol de desarrollo. Instalar baja el <c>.bin</c> con barra de progreso, lo
+/// comprueba contra el SHA-256 y lo deja en su sitio; un archivo con otro SHA no cuenta como instalado.
+/// </summary>
+public sealed class FirmwareStore(string folder, string? extraFolder = null, Func<HttpClient>? http = null)
+{
+    public string Folder { get; } = folder;
+
+    public static string DefaultFolder() =>
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Unicomp", "firmware", "micropython");
+
+    /// <summary>La carpeta de <c>.entorno\micropython</c> de <c>UNICOMP_ENTORNO</c> o del árbol de desarrollo, si existe.</summary>
+    public static string? DevelopmentFolder(string? entorno = null, string? startFolder = null)
+    {
+        entorno ??= Environment.GetEnvironmentVariable("UNICOMP_ENTORNO");
+        var roots = new List<string>();
+        if (!string.IsNullOrWhiteSpace(entorno)) roots.Add(entorno.Trim());
+        for (var dir = new DirectoryInfo(startFolder ?? AppContext.BaseDirectory); dir is not null; dir = dir.Parent) roots.Add(Path.Combine(dir.FullName, ".entorno"));
+        return roots.Select(r => Path.Combine(r, "micropython")).FirstOrDefault(Directory.Exists);
+    }
+
+    /// <summary>El <c>.bin</c> instalado (con el SHA-256 bueno), o null.</summary>
+    public string? Find(FirmwarePackage package)
+    {
+        ArgumentNullException.ThrowIfNull(package);
+        foreach (string? dir in new[] { Folder, extraFolder })
+        {
+            if (dir is null) continue;
+            string path = Path.Combine(dir, package.FileName);
+            if (File.Exists(path) && new FileInfo(path).Length == package.Size && Matches(path, package)) return path;
+        }
+
+        return null;
+    }
+
+    public bool IsInstalled(FirmwarePackage package) => Find(package) is not null;
+
+    public static bool Matches(string path, FirmwarePackage package)
+    {
+        using var stream = File.OpenRead(path);
+        return string.Equals(Convert.ToHexString(SHA256.HashData(stream)), package.Sha256, StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>Las fases de la barra de progreso de instalar.</summary>
+    public static readonly IReadOnlyList<ProgressPhase> InstallPlan =
+    [
+        new("download", "descargando de micropython.org", 6),
+        new("verify", "comprobando el SHA-256", 0.3),
+        new("save", "guardando", 0.2),
+    ];
+
+    /// <summary>Baja el paquete (a un archivo temporal), comprueba el SHA-256 y lo deja en <see cref="Folder"/>; devuelve su ruta.</summary>
+    public async Task<string> InstallAsync(FirmwarePackage package, IOperationReporter? reporter = null, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(package);
+        reporter ??= SilentReporter.Instance;
+        Directory.CreateDirectory(Folder);
+        string path = Path.Combine(Folder, package.FileName), part = path + ".part";
+        reporter.Phase("download");
+        var client = http?.Invoke() ?? new HttpClient();
+        try
+        {
+            using var response = await client.GetAsync(package.Url, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
+            response.EnsureSuccessStatusCode();
+            long total = response.Content.Headers.ContentLength ?? package.Size;
+            await using var source = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
+            await using (var target = File.Create(part))
+            {
+                var buffer = new byte[64 * 1024];
+                long done = 0;
+                int n;
+                while ((n = await source.ReadAsync(buffer, cancellationToken).ConfigureAwait(false)) > 0)
+                {
+                    await target.WriteAsync(buffer.AsMemory(0, n), cancellationToken).ConfigureAwait(false);
+                    done += n;
+                    reporter.Advance(Math.Min(1, (double)done / Math.Max(1, total)));
+                    reporter.Detail($"{done / 1024:N0} de {total / 1024:N0} KB");
+                }
+            }
+
+            reporter.Phase("verify");
+            if (!Matches(part, package))
+                throw new InvalidDataException($"El archivo bajado de {package.Url.Host} no tiene el SHA-256 esperado ({package.Sha256[..12]}…): no se instala.");
+            reporter.Phase("save");
+            File.Move(part, path, overwrite: true);
+            return path;
+        }
+        finally
+        {
+            if (http is null) client.Dispose();
+            try { File.Delete(part); } catch (IOException) { }
+        }
+    }
+
+    /// <summary>Quita el paquete instalado en <see cref="Folder"/> (no toca <c>.entorno</c>).</summary>
+    public void Remove(FirmwarePackage package)
+    {
+        string path = Path.Combine(Folder, package.FileName);
+        if (File.Exists(path)) File.Delete(path);
+    }
+
+    /// <summary>
+    /// La flash de 4 MiB que se le da al micro emulado: 0xFF con el firmware en su desplazamiento (el gestor de arranque, la tabla de
+    /// particiones y la aplicación vienen juntos en el <c>.bin</c> de micropython.org). El sistema de archivos lo crea MicroPython al
+    /// arrancar la primera vez.
+    /// </summary>
+    public string BuildFlashImage(FirmwarePackage package, string destinationFolder)
+    {
+        string source = Find(package) ?? throw new FileNotFoundException($"{package.Title} no está instalado.");
+        Directory.CreateDirectory(destinationFolder);
+        string target = Path.Combine(destinationFolder, $"{package.Id}-{package.Version}-{package.FlashMiB}mb.bin");
+        if (File.Exists(target) && new FileInfo(target).Length == package.FlashMiB * 1024L * 1024 && File.GetLastWriteTimeUtc(target) >= File.GetLastWriteTimeUtc(source)) return target;
+        var flash = new byte[package.FlashMiB * 1024 * 1024];
+        Array.Fill(flash, (byte)0xFF);
+        byte[] firmware = File.ReadAllBytes(source);
+        if (package.FlashOffset + firmware.Length > flash.Length) throw new InvalidDataException("El firmware no cabe en la flash.");
+        firmware.CopyTo(flash, package.FlashOffset);
+        File.WriteAllBytes(target, flash);
+        return target;
+    }
+}
