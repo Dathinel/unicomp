@@ -98,8 +98,8 @@ public sealed partial class ArduinoCli(string executable, string cacheFolder)
     {
         arduinoCache ??= Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "arduino");
         string build = IdeBuildFolder(arduinoCache, folder);
-        string merged = Path.Combine(build, Path.GetFileName(folder) + ".ino.merged.bin"), options = Path.Combine(build, "build.options.json");
-        if (!File.Exists(merged) || !File.Exists(options) || new FileInfo(merged).Length != McuOpenOptions.FlashBytes) return null;
+        string merged = Path.Combine(build, Path.GetFileName(folder) + ".ino.merged.bin"), options = Path.Combine(build, "build.options.json"), stamp = ImageStampFile(build);
+        if (!File.Exists(merged) || !File.Exists(options) || !File.Exists(stamp) || new FileInfo(merged).Length != McuOpenOptions.FlashBytes) return null;
         try
         {
             using var doc = JsonDocument.Parse(File.ReadAllText(options));
@@ -112,9 +112,17 @@ public sealed partial class ArduinoCli(string executable, string cacheFolder)
             return null;
         }
 
-        DateTime built = File.GetLastWriteTimeUtc(merged);
-        return Sources(folder).All(f => File.GetLastWriteTimeUtc(f) < built) ? merged : null;
+        // La huella del contenido de los fuentes y los datos (la misma de la caché), no sus fechas: un archivo restaurado de una copia
+        // (partitions.csv) lleva una fecha vieja y la imagen de antes parecería al día. La huella tiene que ser posterior a la imagen: una
+        // compilación de fuera (el Arduino IDE) que la reescriba después deja una huella que ya no habla de ella.
+        return File.ReadAllText(stamp) == Fingerprint(folder, fqbn) && File.GetLastWriteTimeUtc(stamp) >= File.GetLastWriteTimeUtc(merged) ? merged : null;
     }
+
+    /// <summary>
+    /// La huella (<see cref="Fingerprint"/>) del sketch con que se hizo la imagen unida de esa carpeta de compilación, que escribe
+    /// Unicomp tras cada compilación buena y borra la que falla: la única verdad de «la imagen está al día» (<see cref="IdeBuild"/>).
+    /// </summary>
+    public static string ImageStampFile(string build) => Path.Combine(build, QuickFolder, "imagen.huella");
 
     /// <summary>La carpeta de compilación que arduino-cli da a un sketch: el MD5 de su ruta, en mayúsculas.</summary>
     public static string IdeBuildFolder(string arduinoCache, string folder)
@@ -310,8 +318,12 @@ public sealed partial class ArduinoCli(string executable, string cacheFolder)
         string? reported = null;
         try
         {
+            // La huella de los fuentes de antes de compilar: si cambian durante la compilación, la imagen no vale para los nuevos.
+            string print = Fingerprint(folder, fqbn);
+            DropImage(folder, null, imageToo: false);
             var result = await CompileCoreAsync(folder, fqbn, dumpProfile, cancellationToken).ConfigureAwait(false);
             (built, reported) = (result.Report.Success, result.Report.BuildPath);
+            if (built) WriteStamp(reported ?? BuildFolderFor(folder), print);
             return result;
         }
         finally
@@ -322,11 +334,25 @@ public sealed partial class ArduinoCli(string executable, string cacheFolder)
         }
     }
 
-    private void DropImage(string folder, string? reported)
+    private void DropImage(string folder, string? reported, bool imageToo = true)
     {
         foreach (string build in new[] { BuildFolderFor(folder), reported }.OfType<string>().Distinct())
-            try { File.Delete(Path.Combine(build, Path.GetFileName(folder) + ".ino.merged.bin")); }
+            try
+            {
+                File.Delete(ImageStampFile(build));
+                if (imageToo) File.Delete(Path.Combine(build, Path.GetFileName(folder) + ".ino.merged.bin"));
+            }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Trace.WriteLine($"Unicomp: no se borró la imagen de una compilación fallida: {e.Message}"); }
+    }
+
+    private static void WriteStamp(string build, string print)
+    {
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(ImageStampFile(build))!);
+            File.WriteAllText(ImageStampFile(build), print);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Trace.WriteLine($"Unicomp: no se guardó la huella de la imagen: {e.Message}"); }
     }
 
     private async Task<(CompileReport Report, string Log)> CompileCoreAsync(string folder, string fqbn, bool dumpProfile, CancellationToken cancellationToken)

@@ -170,7 +170,7 @@ public sealed class ArduinoCliTests : IDisposable
     }
 
     [Fact]
-    public void Lo_compilado_en_el_Arduino_IDE_vale_si_es_mas_nuevo_que_el_sketch()
+    public void Lo_compilado_vale_si_la_huella_de_la_imagen_es_la_del_contenido_del_sketch()
     {
         string ino = Touch("blink", "blink.ino");
         string folder = Path.GetDirectoryName(ino)!, cache = Path.Combine(_folder, "arduino");
@@ -185,13 +185,24 @@ public sealed class ArduinoCliTests : IDisposable
         File.SetLastWriteTimeUtc(ino, DateTime.UtcNow.AddMinutes(-5));
         using (var f = File.Create(merged)) f.SetLength(McuOpenOptions.FlashBytes);
         Options("esp32:esp32:esp32");
+        // Sin la huella que deja Unicomp tras compilar (la imagen de otro programa, el Arduino IDE): no se puede saber de qué fuentes es.
+        Assert.Null(ArduinoCli.IdeBuild(folder, "esp32:esp32:esp32", cache));
+        void Stamp() => File.WriteAllText(ArduinoCli.ImageStampFile(build), ArduinoCli.Fingerprint(folder, "esp32:esp32:esp32"));
+        Directory.CreateDirectory(Path.GetDirectoryName(ArduinoCli.ImageStampFile(build))!);
+        Stamp();
         Assert.Equal(merged, ArduinoCli.IdeBuild(folder, "esp32:esp32:esp32", cache));
         Assert.Null(ArduinoCli.IdeBuild(folder, "esp32:esp32:nodemcu-32s", cache));
         Options("esp32:esp32:esp32", "build.extra_flags=-DUSAR_E01=1");
         Assert.Null(ArduinoCli.IdeBuild(folder, "esp32:esp32:esp32", cache));
         Options("esp32:esp32:esp32");
-        // Editado después de compilar: hay que volver a compilar.
-        File.SetLastWriteTimeUtc(ino, DateTime.UtcNow.AddMinutes(5));
+        // Editado después de compilar (aunque su fecha sea de antes: una copia restaurada): hay que volver a compilar.
+        File.AppendAllText(ino, "// cambio\n");
+        File.SetLastWriteTimeUtc(ino, DateTime.UtcNow.AddMinutes(-10));
+        Assert.Null(ArduinoCli.IdeBuild(folder, "esp32:esp32:esp32", cache));
+        // La imagen reescrita después de la huella (otro programa compiló encima) ya no es de esa huella.
+        Stamp();
+        Assert.Equal(merged, ArduinoCli.IdeBuild(folder, "esp32:esp32:esp32", cache));
+        File.SetLastWriteTimeUtc(merged, DateTime.UtcNow.AddMinutes(5));
         Assert.Null(ArduinoCli.IdeBuild(folder, "esp32:esp32:esp32", cache));
     }
 
