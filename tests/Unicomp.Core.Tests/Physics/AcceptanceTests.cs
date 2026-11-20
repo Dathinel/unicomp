@@ -3,6 +3,7 @@ using Unicomp.Core.Cad.Kernel;
 using Unicomp.Core.Circuit;
 using Unicomp.Core.Editor;
 using Unicomp.Core.Geometry;
+using Unicomp.Core.Layout3D;
 using Unicomp.Core.Mechanics;
 using Unicomp.Core.Physics;
 using Unicomp.Core.Serialization;
@@ -51,6 +52,28 @@ public sealed class AcceptanceTests(ITestOutputHelper output)
         Assert.Null(session.UnplacedNotice);
         Assert.Equal(session.Views.Circuit.Components.Count, session.Views.Layout.Placements.Count);
         Assert.Null(session.Views.Layout.PlacementOf("M1")!.Anchor);
+    }
+
+    /// <summary>
+    /// Tercer repaso con ratón (hallazgo 1): la App abre el ejemplo con <c>session.Load</c> (no con el constructor), y ese camino no
+    /// completaba las posiciones: las 7 piezas quedaban «sin colocar» y el aviso culpaba a una protoboard vacía. Con el ejemplo de ahora
+    /// (con la fuente de 12 V y el regulador), cada pieza queda colocada y la fuente, sin patas para protoboard, suelta en la mesa sin pisar la placa.
+    /// </summary>
+    [Fact]
+    public void Loading_the_shipped_servo_button_example_in_a_session_leaves_every_piece_placed_and_the_supply_off_the_board()
+    {
+        var session = new EditorSession(EstacionMeteoTests.Catalog);
+        using (var read = File.OpenRead(ShippedPath)) session.Load(read);
+        Assert.Empty(session.Unplaced);
+        Assert.Null(session.UnplacedNotice);
+        var views = session.Views;
+        Assert.Equal(views.Circuit.Components.Count, views.Layout.Placements.Count);
+        Assert.Contains(views.Circuit.Components, c => c.DefinitionId == "Fuente_12V_5A");
+        var supply = views.Circuit.Components.Single(c => c.DefinitionId == "Fuente_12V_5A").Reference;
+        Assert.Null(views.Layout.PlacementOf(supply)!.Anchor);
+        var box = AutoPlace3D.BoxOf(EstacionMeteoTests.Catalog.Get("Fuente_12V_5A"), views.Layout.PlacementOf(supply)!)!.Value;
+        foreach (var board in views.Layout.NewBoard()!.Boards.Select(b => b.Bounds))
+            Assert.False(box.Min.X < board.Max.X && board.Min.X < box.Max.X && box.Min.Z < board.Max.Z && board.Min.Z < box.Max.Z, "la fuente pisa la protoboard");
     }
 
     private sealed record Run(ulong Command, List<(ulong T, bool On)> Led, double ServoAngle, IReadOnlyList<PhysicsNotice> Notices, double PaddleAngle, string? Overload);
