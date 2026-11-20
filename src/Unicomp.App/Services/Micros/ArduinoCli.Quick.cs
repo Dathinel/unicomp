@@ -160,7 +160,11 @@ public sealed partial class ArduinoCli
         SketchSize? size = null;
         if (Get("size")?.Split('\t') is [var pm, var dm] && Get("recipe.size.regex") is { } re && Get("recipe.size.regex.data") is { } reData)
             size = new SketchSize(SumSections(sizeOut, re), long.Parse(pm, CultureInfo.InvariantCulture), SumSections(sizeOut, reData), long.Parse(dm, CultureInfo.InvariantCulture));
-        var report = new CompileReport(true, build, [], size, "", "", null) { Quick = true };
+        // Como arduino-cli tras enlazar: un programa o unas globales que pasan del máximo de la placa no son una compilación buena.
+        string? tooBig = size is { Level: DiagnosticSeverity.Error }
+            ? string.Create(CultureInfo.CurrentCulture, $"{(size.ProgramFraction > 1 ? "El programa no cabe en la partición de la aplicación" : "Las variables globales no caben en la memoria")} ({size.Describe()})")
+            : null;
+        var report = new CompileReport(tooBig is null, build, [], size, "", "", tooBig) { Quick = true };
         var linked = link ?? clock.Elapsed;
         string phases = string.Create(CultureInfo.CurrentCulture,
             $"Compilación rápida en {clock.Elapsed.TotalSeconds:0.0} s: prototipos {prototypes.TotalSeconds:0.00} s, sketch {(sketch - prototypes).TotalSeconds:0.00} s ({how}), enlace {(linked - sketch).TotalSeconds:0.00} s, imagen y tamaño {(clock.Elapsed - linked).TotalSeconds:0.00} s.");
