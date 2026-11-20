@@ -19,6 +19,22 @@ public sealed partial class ArduinoCli
     private const string RecipeHeader = "unicomp-receta 2";
     private static readonly SemaphoreSlim s_quick = new(1, 1);
 
+    // Los compiladores en marcha como mucho (la norma de 2 núcleos con el equipo cargado): los del sketch y los de la cabecera precompilada.
+    private static readonly SemaphoreSlim s_compilers = new(2, 2);
+
+    private static async Task<(string Stdout, string Stderr, int? Exit)> RunCompilerAsync(string file, IEnumerable<string> arguments, string? workingDirectory, CancellationToken cancel)
+    {
+        await s_compilers.WaitAsync(cancel).ConfigureAwait(false);
+        try
+        {
+            return await RunProcessAsync(file, arguments, workingDirectory, cancel).ConfigureAwait(false);
+        }
+        finally
+        {
+            s_compilers.Release();
+        }
+    }
+
     /// <summary>La carpeta de compilación de ese sketch: la de arduino-cli (la del IDE) o, con -Og, la propia.</summary>
     private string BuildFolderFor(string folder) => OptimizeForDebug
         ? Path.Combine(cacheFolder, "build-og", Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(folder)))[..32])
@@ -193,7 +209,7 @@ public sealed partial class ArduinoCli
     {
         static bool Clean((string Stdout, string Stderr, int? Exit) r) => r.Exit == 0 && r.Stderr.Trim().Length == 0;
         if (PrecompiledSource(work, cpp, args) is not { } source)
-            return Clean(await RunProcessAsync(args[0], args[1..], cwd, cancel).ConfigureAwait(false)) ? "sin cabecera precompilada todavía" : null;
+            return Clean(await RunCompilerAsync(args[0], args[1..], cwd, cancel).ConfigureAwait(false)) ? "sin cabecera precompilada todavía" : null;
 
         // El GCC de MinGW no siempre puede poner la cabecera precompilada en la dirección donde se hizo (depende de cómo quedó la
         // memoria del proceso): falla a ratos, a los ~2 s («PCH allocation failure», tras 4 esperas de 0,5 s). Así que se lanzan a la
@@ -207,7 +223,7 @@ public sealed partial class ArduinoCli
         {
             string obj = header ? Path.Combine(work, $"con-prefijo-{++tries}.o") : withoutObj;
             string[] a = header ? [.. args[..^3], source, "-o", obj] : [.. args[..^1], obj];
-            running.Add(RunProcessAsync(a[0], a[1..], cwd, stop.Token), obj);
+            running.Add(RunCompilerAsync(a[0], a[1..], cwd, stop.Token), obj);
         }
 
         Start(false);
@@ -359,7 +375,7 @@ public sealed partial class ArduinoCli
                 File.WriteAllText(next, header);
                 // -MD -MF: la lista de todo lo que leyó, para que un encabezado que cambie (el del núcleo, el de una biblioteca) la invalide.
                 string[] pch = [args[0], "-x", "c++-header", .. args[1..^3].Where(a => a is not "-MMD" and not "-c"), "-MD", "-MF", Path.ChangeExtension(next, ".d"), next, "-o", next + ".gch"];
-                var (_, err, exit) = await RunProcessAsync(pch[0], pch[1..], cwd, CancellationToken.None).ConfigureAwait(false);
+                var (_, err, exit) = await RunCompilerAsync(pch[0], pch[1..], cwd, CancellationToken.None).ConfigureAwait(false);
                 if (exit == 0 && err.Trim().Length == 0 && File.Exists(Path.ChangeExtension(next, ".d")))
                 {
                     File.Move(next, Path.Combine(work, "prefijo.h"), overwrite: true);
