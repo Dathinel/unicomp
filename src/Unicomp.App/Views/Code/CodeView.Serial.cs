@@ -89,6 +89,7 @@ internal sealed partial class CodeView
         save.Click += (_, _) => SaveSerial();
         var top = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Padding = new Thickness(8, 2, 8, 0) };
         foreach (var e in new FrameworkElement[] { _baudBox, _endingBox, _stampToggle, _scrollToggle, _filterBox, clear, save, _tcpText }) top.Children.Add(e);
+        BuildRepl(top);
         _baudWarning.Foreground = ThemeResources.Brush("WarningBrush");
         _baudFix.Click += (_, _) =>
         {
@@ -268,6 +269,7 @@ internal sealed partial class CodeView
     private void SendSerial()
     {
         if (_services is not { } s || _current is not { } c) return;
+        if (TrySendReplLine()) return;
         var ending = SerialConsole.Endings[Math.Max(0, _endingBox.SelectedIndex)].Ending;
         if (SerialConsole.Encode(_sendBox.Text, ending, _hexToggle.IsChecked == true, out string? error) is not { } bytes)
         {

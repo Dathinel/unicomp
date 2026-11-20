@@ -162,6 +162,7 @@ internal sealed partial class CodeView
                 IReadOnlyList<PlatformInfo> found = installedOnly.IsChecked == true ? [.. installed.Where(p => q.Length == 0 || p.Id.Contains(q, StringComparison.OrdinalIgnoreCase) || p.Name.Contains(q, StringComparison.OrdinalIgnoreCase))]
                     : await cli.SearchPlatformsAsync(q);
                 if (mine != generation) return;
+                foreach (var row in FirmwareRows(() => UiRun(Load()), status, Run)) list.Children.Add(row);
                 foreach (var p in found)
                     list.Children.Add(PlatformRow(cli, p with { Installed = installed.FirstOrDefault(i => i.Id == p.Id)?.Installed ?? p.Installed }, () => UiRun(Load()), status, Run));
                 status.Text = found.Count == 0 ? "Nada con ese nombre." : $"{found.Count} plataformas.";

@@ -106,6 +106,13 @@ internal sealed partial class CodeView
         _serverKey = null;
         _baseline.Clear();
         _rawClangd.Clear();
+        if (_jedi is { } jedi)
+        {
+            _jedi = null;
+            foreach (var m in _micros.Values) foreach (var f in m.Files) f.SetDiagnostics("jedi", []);
+            _ = jedi.DisposeAsync().AsTask();
+        }
+
         if (_server is not { } old) return;
         _server = null;
         foreach (var m in _micros.Values) foreach (var f in m.Files) f.SetDiagnostics("clangd", []);
@@ -158,7 +165,7 @@ internal sealed partial class CodeView
     }
 
     /// <summary>Un archivo nuevo del proyecto (abierto, creado): al servidor, si lo hay.</summary>
-    private void OpenInLanguage(CodeFile file) => _server?.Client.Open(file.Path, file.Document);
+    private void OpenInLanguage(CodeFile file) => (_server?.Client ?? _jedi?.Client)?.Open(file.Path, file.Document);
 
     /// <summary>Tras guardar en el disco: el servidor rehace su base de datos de compilación.</summary>
     private void SavedInLanguage(CodeFile file)
@@ -185,6 +192,13 @@ internal sealed partial class CodeView
     public void Lint()
     {
         if (_current is not { } c) return;
+        if (IsPython(c))
+        {
+            foreach (var f in c.Files) f.SetDiagnostics(BoardLint.Source, []);
+            RefreshProblems();
+            return;
+        }
+
         var card = CardOf(c.Reference);
         IReadOnlyList<CodeDiagnostic> found = card is null || c.Files.Count == 0 ? [] : BoardLint.Check(c.Files.ToDictionary(f => f.Path, f => f.Document.Text), card);
         foreach (var f in c.Files) f.SetDiagnostics(BoardLint.Source, found);

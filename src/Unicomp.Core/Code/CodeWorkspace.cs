@@ -122,7 +122,7 @@ public static class SketchFiles
 {
     /// <summary>Extensiones que son del sketch (las que arduino-cli compila o lee, más notas y datos pequeños).</summary>
     public static bool IsSource(string path) =>
-        Path.GetExtension(path).ToLowerInvariant() is ".ino" or ".pde" or ".h" or ".hpp" or ".c" or ".cpp" or ".s" or ".csv" or ".txt" or ".yaml" or ".md" or ".json";
+        Path.GetExtension(path).ToLowerInvariant() is ".ino" or ".pde" or ".h" or ".hpp" or ".c" or ".cpp" or ".s" or ".py" or ".csv" or ".txt" or ".yaml" or ".md" or ".json";
 
     /// <summary>Los fuentes del sketch: los de su carpeta y de <c>src\</c> (sin <c>build\</c> ni ocultos), en orden.</summary>
     public static IEnumerable<string> Sources(string folder)
@@ -140,8 +140,9 @@ public static class SketchFiles
     public static List<string> CodeFiles(string folder)
     {
         string main = Path.Combine(folder, Path.GetFileName(folder.TrimEnd(Path.DirectorySeparatorChar)) + ".ino");
-        return [.. Sources(folder).Where(f => Path.GetExtension(f).ToLowerInvariant() is ".ino" or ".pde" or ".h" or ".hpp" or ".c" or ".cpp" or ".s")
-            .OrderBy(f => string.Equals(f, main, StringComparison.OrdinalIgnoreCase) ? 0 : 1).ThenBy(f => f, StringComparer.Ordinal)];
+        string mainPy = Path.Combine(folder, "main.py");
+        return [.. Sources(folder).Where(f => Path.GetExtension(f).ToLowerInvariant() is ".ino" or ".pde" or ".h" or ".hpp" or ".c" or ".cpp" or ".s" or ".py")
+            .OrderBy(f => string.Equals(f, main, StringComparison.OrdinalIgnoreCase) || string.Equals(f, mainPy, StringComparison.OrdinalIgnoreCase) ? 0 : 1).ThenBy(f => f, StringComparer.Ordinal)];
     }
 
     /// <summary>Un nombre válido de sketch: letras, cifras y «_» (Arduino no admite espacios ni que empiece por cifra).</summary>

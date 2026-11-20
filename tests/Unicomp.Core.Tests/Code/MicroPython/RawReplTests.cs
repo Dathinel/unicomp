@@ -72,7 +72,7 @@ internal sealed class FakeReplDevice(Func<string, (string Out, string Err)> run,
                 break;
             case Mode.Paste when b == 0x04:
                 Say("\u0004");
-                Finish();
+                Finish(ok: false);
                 break;
             case Mode.Paste:
                 _code.Add(b);
@@ -81,14 +81,14 @@ internal sealed class FakeReplDevice(Func<string, (string Out, string Err)> run,
         }
     }
 
-    private void Finish()
+    private void Finish(bool ok = true)
     {
         string program = Encoding.UTF8.GetString([.. _code]);
         _code.Clear();
         _mode = Mode.Raw;
         Programs.Add(program);
         var (output, error) = run(program);
-        Say($"OK{output}\u0004{error}\u0004>");
+        Say($"{(ok ? "OK" : "")}{output}\u0004{error}\u0004>");
     }
 
     public int Read(Span<byte> buffer)

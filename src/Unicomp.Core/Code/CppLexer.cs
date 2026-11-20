@@ -26,6 +26,8 @@ public enum LexState : byte
     BlockComment,
     StringContinued,
     PreprocessorContinued,
+    TripleDouble,
+    TripleSingle,
 }
 
 /// <summary>

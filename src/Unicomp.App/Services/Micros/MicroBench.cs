@@ -1,6 +1,7 @@
 using System.Runtime.Versioning;
 using Unicomp.Core.Catalog;
 using Unicomp.Core.Circuit;
+using Unicomp.Core.Code.MicroPython;
 using Unicomp.Core.Cosim;
 using Unicomp.Core.Progress;
 
@@ -24,6 +25,16 @@ public sealed class MicroBench(ModuleMcuHost host, Func<string?> cliPreference, 
 
     /// <summary>La última compilación (con su salida, para enseñarla si falló).</summary>
     public FirmwareBuild? LastBuild { get; private set; }
+
+    /// <summary>Los paquetes de firmware de MicroPython instalados (F7): <c>%LOCALAPPDATA%\Unicomp\firmware</c> y, para desarrollo, <c>.entorno\micropython</c>.</summary>
+    public FirmwareStore Firmware { get; set; } = new(FirmwareStore.DefaultFolder(), FirmwareStore.DevelopmentFolder());
+
+    /// <summary>El programa del micro es de MicroPython (una carpeta con <c>.py</c> y sin <c>.ino</c>): se carga el firmware y los archivos suben por el REPL.</summary>
+    public bool IsPython(ComponentInstance micro) => micro.Firmware is { } fw && Folder(fw) is { } folder && MicroPythonProject.IsProject(folder);
+
+    /// <summary>La imagen de flash con MicroPython que lleva el micro (el paquete de su placa), o null si no está instalado.</summary>
+    public string? PythonImage() =>
+        Firmware.IsInstalled(FirmwareCatalog.Esp32Generic) ? Firmware.BuildFlashImage(FirmwareCatalog.Esp32Generic, Path.Combine(dataRoot, "micropython")) : null;
 
     /// <summary>Carpeta de las imágenes compiladas.</summary>
     public string BuildCache => Path.Combine(dataRoot, "arduino");
@@ -74,6 +85,12 @@ public sealed class MicroBench(ModuleMcuHost host, Func<string?> cliPreference, 
         foreach (var c in Esp32s(circuit, catalog))
         {
             if (c.Firmware is not { } firmware || Folder(firmware) is not { } sketch || !Directory.Exists(sketch)) continue;
+            if (MicroPythonProject.IsProject(sketch))
+            {
+                if (PythonImage() is not { } flash || !string.Equals(flash, host.Image(c.Reference), StringComparison.OrdinalIgnoreCase)) stale.Add(c);
+                continue;
+            }
+
             // Con la configuración de arduino-cli: la caché mira sus carpetas de bibliotecas y plataformas.
             cli ??= CliTool() ?? new ArduinoCli(Cli ?? "", BuildCache);
             string? image = cli.Cached(sketch, Fqbn(c, catalog.Get(c.DefinitionId)));
@@ -95,6 +112,17 @@ public sealed class MicroBench(ModuleMcuHost host, Func<string?> cliPreference, 
         if (micro.Firmware is null)
             return Done(new FirmwareBuild(false, null, $"{micro.Reference} no tiene programa: elige su sketch (.ino) con «Programa…»", "", TimeSpan.Zero, false));
         string sketch = Folder(micro.Firmware), name = Path.GetFileName(sketch), fqbn = Fqbn(micro, board);
+        if (MicroPythonProject.IsProject(sketch))
+        {
+            // MicroPython no se compila: se carga su firmware (el del paquete instalado) y el programa sube por el REPL en crudo.
+            string? flash = PythonImage();
+            if (flash is null)
+                return Done(new FirmwareBuild(false, null, $"{FirmwareCatalog.Esp32Generic.Title} no está instalado: Proyecto › Gestor de placas › MicroPython", "", TimeSpan.Zero, false));
+            progress?.Phase(CompilePlans.Load.Key);
+            host.Load(micro.Reference, flash, Path.Combine(dataRoot, "micros"), null, micro.Firmware);
+            return Done(new FirmwareBuild(true, flash, $"{name} en {micro.Reference}: {FirmwareCatalog.Esp32Generic.Title} cargado; el programa sube por el REPL.", "", TimeSpan.Zero, false));
+        }
+
         if (!ArduinoCli.Emulable(fqbn))
             return Done(new FirmwareBuild(false, null, $"{micro.Reference} se compila para «{fqbn}» y el micro emulado es un ESP32 clásico: elige su placa en la pestaña Código", "", TimeSpan.Zero, false));
         // Una imagen ya compilada de ese sketch tal como está vale sin arduino-cli.

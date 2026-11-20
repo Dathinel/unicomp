@@ -40,6 +40,16 @@ public static class CodeProject
         return firmware;
     }
 
+    /// <summary>Un programa de MicroPython nuevo dentro del montaje (su <c>main.py</c> de plantilla); devuelve su <c>Firmware</c>.</summary>
+    public static string CreateEmbeddedPython(CodeWorkspace workspace, string reference)
+    {
+        ArgumentNullException.ThrowIfNull(workspace);
+        string firmware = CodeWorkspace.EmbeddedPath(reference, SketchFiles.ValidName("micropython_" + reference.ToLowerInvariant()));
+        if (!workspace.Files(firmware).Any())
+            workspace.SetFile(firmware, Unicomp.Core.Code.MicroPython.MicroPythonProject.MainFile, System.Text.Encoding.UTF8.GetBytes(Unicomp.Core.Code.MicroPython.MicroPythonProject.Template));
+        return firmware;
+    }
+
     /// <summary>Copia un sketch enlazado dentro del montaje (con el nombre de su carpeta) y devuelve el <c>Firmware</c> nuevo.</summary>
     public static string Embed(CodeWorkspace workspace, string reference, string folder)
     {

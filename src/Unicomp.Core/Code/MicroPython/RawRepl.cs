@@ -101,7 +101,9 @@ public sealed class RawRepl(IReplLink link)
         ArgumentNullException.ThrowIfNull(code);
         byte[] bytes = Encoding.UTF8.GetBytes(code);
         ReadUntil(">", Timeout, "el REPL en crudo no está listo");
-        if (!TryRawPaste(bytes)) SendChunked(bytes);
+        // Con «raw paste» el micro no dice «OK»: contesta con Ctrl+D al final de los datos (pyboard.py hace igual).
+        if (TryRawPaste(bytes)) return;
+        SendChunked(bytes);
         ReadUntil("OK", Timeout, "el micro no aceptó el programa");
     }
 

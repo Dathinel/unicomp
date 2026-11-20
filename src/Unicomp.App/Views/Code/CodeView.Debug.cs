@@ -178,6 +178,14 @@ internal sealed partial class CodeView
     /// <summary>Una acción del grupo Depurar (la ventana la manda con la pestaña Código delante).</summary>
     public void DebugAction(string id)
     {
+        if (IsPython(_current) && _debug is null && id is "debug.start" or "debug.toggleBreakpoint" or "debug.stepOver" or "debug.stepInto" or "debug.stepOut" or "debug.runToCursor" or "debug.pause")
+        {
+            // MicroPython del ESP32 no trae sys.settrace: no hay puntos de parada por línea (diseno-micros-fisica.md, Resultado de F7). F5 ejecuta el archivo.
+            if (id == "debug.start") UiRun(RunOpenFileAsync());
+            else _services?.Shell.Hint("MicroPython en el ESP32 no se puede depurar por líneas (el firmware no trae sys.settrace): F5 ejecuta el archivo abierto y el REPL deja probar a mano.");
+            return;
+        }
+
         var d = _debug?.Debugger;
         bool stopped = d?.State == DebugState.Stopped;
         switch (id)
@@ -228,6 +236,12 @@ internal sealed partial class CodeView
     private async Task StartDebugAsync()
     {
         if (_current is not { } c || StartDebugging is not { } start || _debugStarting) return;
+        if (IsPython(c))
+        {
+            DebugAction("debug.start");
+            return;
+        }
+
         _debugStarting = true;
         UpdateDebugBar();
         try

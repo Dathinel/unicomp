@@ -143,6 +143,7 @@ public sealed class LspClient : ICodeIntelligence, IAsyncDisposable
     public static string LanguageOf(string path) => Path.GetExtension(path).ToLowerInvariant() switch
     {
         ".c" => "c",
+        ".py" => "python",
         ".ino" => "cpp", // arduino-language-server habla del .ino como C++, igual que el Arduino IDE 2
         _ => "cpp",
     };

@@ -13,10 +13,15 @@ public sealed class CodeHighlighter
     private int _valid = 1;
     private readonly List<CodeToken> _scratch = [];
 
-    public CodeHighlighter(CodeDocument document)
+    private readonly bool _python;
+
+    /// <param name="document">El documento que se colorea.</param>
+    /// <param name="python">Léxico de Python (archivos .py de MicroPython) en vez del de C++.</param>
+    public CodeHighlighter(CodeDocument document, bool python = false)
     {
         ArgumentNullException.ThrowIfNull(document);
         _document = document;
+        _python = python;
         document.Changed += OnChanged;
     }
 
@@ -36,7 +41,7 @@ public sealed class CodeHighlighter
         {
             int prev = _valid - 1;
             _scratch.Clear();
-            var next = CppLexer.Tokenize(_document.GetLine(prev), _starts[prev], _scratch);
+            var next = Lex(_document.GetLine(prev), _starts[prev], _scratch);
             if (_valid < _starts.Count) _starts[_valid] = next; else _starts.Add(next);
             _valid++;
         }
@@ -50,7 +55,7 @@ public sealed class CodeHighlighter
         ArgumentNullException.ThrowIfNull(tokens);
         tokens.Clear();
         var state = StateAt(line);
-        var end = CppLexer.Tokenize(_document.GetLine(line), state, tokens);
+        var end = Lex(_document.GetLine(line), state, tokens);
         // De paso deja listo el estado de la siguiente.
         if (line + 1 < _document.LineCount && _valid == line + 1)
         {
@@ -58,4 +63,7 @@ public sealed class CodeHighlighter
             _valid++;
         }
     }
+
+    private LexState Lex(string line, LexState state, List<CodeToken> tokens) =>
+        _python ? PythonLexer.Tokenize(line, state, tokens) : CppLexer.Tokenize(line, state, tokens);
 }

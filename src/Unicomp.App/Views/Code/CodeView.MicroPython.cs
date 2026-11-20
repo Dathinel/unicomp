@@ -1,0 +1,472 @@
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Unicomp.App.Services.Micros;
+using Unicomp.App.Shell;
+using Unicomp.App.Theme;
+using Unicomp.App.Views.Code.Logic;
+using Unicomp.Core.Code;
+using Unicomp.Core.Code.MicroPython;
+using Unicomp.Core.Progress;
+
+namespace Unicomp.App.Views.Code;
+
+/// <summary>
+/// MicroPython en la pestaña Código (ronda F7, diseno-micros-fisica.md §3.4): el firmware por placa en el gestor, «Cargar MicroPython»
+/// (Ctrl+R: carga el firmware en el micro emulado y sube los <c>.py</c> por el REPL en crudo), «Ejecutar el archivo abierto» (F5, sin
+/// guardarlo en la flash), el panel «Archivos del micro», el REPL en el monitor y el autocompletado de Jedi con los stubs.
+/// </summary>
+internal sealed partial class CodeView
+{
+    private readonly ReplConsole _repl = new();
+    private readonly ToggleButton _replToggle = new() { Content = "REPL" };
+    private readonly Button _ctrlC = new() { Content = "Ctrl+C" };
+    private readonly Button _ctrlD = new() { Content = "Ctrl+D" };
+    private JediLanguageServer? _jedi;
+
+    /// <summary>El programa del micro que se ve es de MicroPython.</summary>
+    private bool IsPython(MicroState? c) => c?.Folder is { } folder && MicroPythonProject.IsProject(folder);
+
+    public bool IsPythonCurrent => IsPython(_current);
+
+    private void BuildRepl(StackPanel top)
+    {
+        ToolTipService.SetToolTip(_replToggle, "REPL de MicroPython: Intro manda la línea, Tab pide completar al micro, flecha arriba y abajo recorren el historial");
+        ToolTipService.SetToolTip(_ctrlC, "Interrumpir el programa del micro (Ctrl+C)");
+        ToolTipService.SetToolTip(_ctrlD, "Reiniciar en blando: vuelve a correr boot.py y main.py (Ctrl+D)");
+        AutomationName(_replToggle, "REPL de MicroPython");
+        _ctrlC.Click += (_, _) => SendRepl(ReplConsole.Interrupt);
+        _ctrlD.Click += (_, _) => SendRepl(ReplConsole.SoftReset);
+        _sendBox.PreviewKeyDown += (_, e) =>
+        {
+            if (_replToggle.IsChecked != true) return;
+            switch (e.Key)
+            {
+                case Windows.System.VirtualKey.Up: _sendBox.Text = _repl.Previous(_sendBox.Text); _sendBox.SelectionStart = _sendBox.Text.Length; e.Handled = true; break;
+                case Windows.System.VirtualKey.Down: _sendBox.Text = _repl.Next(_sendBox.Text); _sendBox.SelectionStart = _sendBox.Text.Length; e.Handled = true; break;
+                case Windows.System.VirtualKey.Tab:
+                    SendRepl(ReplConsole.Tab(_sendBox.Text));
+                    _sendBox.Text = "";
+                    e.Handled = true;
+                    break;
+            }
+        };
+        foreach (var e in new FrameworkElement[] { _replToggle, _ctrlC, _ctrlD }) top.Children.Add(e);
+    }
+
+    private bool SendRepl(byte[] bytes)
+    {
+        if (_services is not { } s || _current is not { } c) return false;
+        if (s.Session.Live.SendSerial(c.Reference, bytes)) return true;
+        s.Shell.Hint($"{c.Reference} no está simulando: «Cargar MicroPython» (Ctrl+R) lo arranca.");
+        return false;
+    }
+
+    /// <summary>Intro con el REPL activado: la línea con «\r», guardada en el historial.</summary>
+    private bool TrySendReplLine()
+    {
+        if (_replToggle.IsChecked != true) return false;
+        if (SendRepl(_repl.Submit(_sendBox.Text))) _sendBox.Text = "";
+        return true;
+    }
+
+    private void SyncPythonToolbar()
+    {
+        bool py = IsPython(_current);
+        _verifyButton.Content = py ? "Ejecutar archivo (F5)" : "Verificar";
+        _uploadButton.Content = py ? "Cargar MicroPython" : "Compilar y cargar";
+        ToolTipService.SetToolTip(_verifyButton, py ? "Manda el archivo abierto al micro por el REPL en crudo, sin guardarlo en su flash (F5)"
+            : "Compila con arduino-cli y marca los errores en su línea (sin cargar)");
+        ToolTipService.SetToolTip(_uploadButton, py ? "Carga MicroPython en el micro emulado, sube los .py por el REPL en crudo y los corre (Ctrl+R)"
+            : "Compila, carga el programa en el micro emulado y simula (Ctrl+R)");
+    }
+
+    private void AddMicroPythonItems(MenuFlyout menu, MicroState c)
+    {
+        void Item(string text, Action action, bool enabled = true)
+        {
+            var item = new MenuFlyoutItem { Text = text, IsEnabled = enabled };
+            item.Click += (_, _) => action();
+            menu.Items.Add(item);
+        }
+
+        bool py = IsPython(c);
+        menu.Items.Add(new MenuFlyoutSeparator());
+        Item("Programa nuevo de MicroPython dentro del montaje", () => UseMicroPython(c.Reference));
+        Item("Ejecutar el archivo abierto (F5)", () => UiRun(RunOpenFileAsync()), py && !_busy);
+        Item("Subir el proyecto al micro y reiniciarlo", () => UiRun(UploadProjectAsync(run: true)), py && !_busy);
+        Item("Archivos del micro…", () => UiRun(ShowMicroFilesAsync()), py);
+        Item("Firmware de MicroPython…", () => UiRun(ShowManagerAsync(libraries: false)));
+    }
+
+    /// <summary>El micro pasa a MicroPython: un <c>main.py</c> de plantilla dentro del montaje.</summary>
+    private void UseMicroPython(string reference)
+    {
+        if (_services is not { } s) return;
+        string firmware = CodeProject.CreateEmbeddedPython(s.Session.Code, reference);
+        s.Session.SetFirmware(reference, firmware);
+        s.Shell.Refresh($"{reference} corre MicroPython: su main.py viaja con el .unicomp. «Cargar MicroPython» (Ctrl+R) lo arranca.");
+        Refresh();
+    }
+
+    // ---- Cargar y ejecutar ----
+
+    private static readonly IReadOnlyList<ProgressPhase> PythonLoadPlan =
+        [CompilePlans.Prepare, CompilePlans.Load, CompilePlans.Start, new("py.subir", "subiendo el programa por el REPL en crudo", 4)];
+
+    /// <summary>Ctrl+R en un micro de MicroPython: firmware, arranque y los <c>.py</c> por el REPL; devuelve true si el programa quedó corriendo.</summary>
+    private async Task<bool> LoadPythonAsync()
+    {
+        if (_services is not { } s || _current is not { } c || LoadAndRun is not { } run || _busy) return false;
+        SaveFiles(c);
+        try
+        {
+            return await s.Progress.RunAsync($"Cargando MicroPython en {c.Reference}", PythonLoadPlan, async progress =>
+            {
+                if (!await run(c.Reference, progress)) return false;
+                return await UploadCoreAsync(c, runAfter: true, progress);
+            });
+        }
+        catch (OperationCanceledException)
+        {
+            s.Shell.Refresh("Cargar MicroPython: cancelado.");
+            return false;
+        }
+    }
+
+    private async Task UploadProjectAsync(bool run)
+    {
+        if (_services is not { } s || _current is not { } c || !IsPython(c) || _busy) return;
+        SaveFiles(c);
+        try
+        {
+            await s.Progress.RunAsync($"Subiendo el programa a {c.Reference}", [new ProgressPhase("py.subir", "subiendo el programa por el REPL en crudo", 4)], progress => UploadCoreAsync(c, run, progress));
+        }
+        catch (OperationCanceledException)
+        {
+            s.Shell.Refresh("Subir al micro: cancelado.");
+        }
+    }
+
+    /// <summary>Espera el «&gt;&gt;&gt; » del REPL (el primer arranque crea el sistema de archivos y tarda), sube los <c>.py</c> y, si se pide, reinicia en blando.</summary>
+    private async Task<bool> UploadCoreAsync(MicroState c, bool runAfter, IOperationReporter progress)
+    {
+        if (_services is not { } s || c.Folder is null) return false;
+        var live = s.Session.Live;
+        progress.Phase("py.subir");
+        progress.Detail("esperando el REPL del micro");
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        while (!live.Serial(c.Reference).Contains(">>> ", StringComparison.Ordinal))
+        {
+            if (clock.Elapsed > TimeSpan.FromSeconds(120) || !live.Running)
+            {
+                s.Shell.Hint($"El micro {c.Reference} no llegó al REPL de MicroPython: mira su monitor serie.");
+                return false;
+            }
+
+            await Task.Delay(100, progress.Cancellation);
+        }
+
+        var files = c.Files.Where(f => f.Path.EndsWith(".py", StringComparison.OrdinalIgnoreCase)).Select(f => (Name: Path.GetRelativePath(c.Folder, f.Path).Replace('\\', '/'), f.Document.Text)).ToList();
+        try
+        {
+            await Task.Run(() =>
+            {
+                using var link = new SimulationReplLink(live, c.Reference, drive: false);
+                var repl = new RawRepl(link) { Timeout = 60 };
+                repl.Enter();
+                var fs = new ReplFiles(repl);
+                for (int i = 0; i < files.Count; i++)
+                {
+                    int index = i;
+                    progress.Detail($"{files[i].Name} ({i + 1} de {files.Count})");
+                    fs.Put("/" + files[i].Name, files[i].Text, f => progress.Advance((index + f) / files.Count));
+                    progress.Cancellation.ThrowIfCancellationRequested();
+                }
+
+                repl.Leave();
+                if (runAfter) repl.SoftReset();
+            }, progress.Cancellation);
+        }
+        catch (ReplException e)
+        {
+            s.Shell.Hint($"No se pudo subir el programa de {c.Reference}: {e.Message}");
+            return false;
+        }
+
+        s.Shell.Refresh($"{files.Count} archivos subidos a {c.Reference}{(runAfter ? " y el micro reiniciado: corre su main.py" : "")}.");
+        return true;
+    }
+
+    /// <summary>F5: el archivo abierto va al micro por el REPL en crudo y corre sin guardarse en su flash; su salida sale en el monitor.</summary>
+    private async Task RunOpenFileAsync()
+    {
+        if (_services is not { } s || _current is not { } c || _editor.File is not { } file) return;
+        if (!IsPython(c))
+        {
+            s.Shell.Hint("Ejecutar el archivo abierto es de MicroPython: este micro tiene un sketch de Arduino.");
+            return;
+        }
+
+        var live = s.Session.Live;
+        if (!live.Running || !live.Serial(c.Reference).Contains(">>> ", StringComparison.Ordinal))
+        {
+            s.Shell.Hint($"{c.Reference} no está en su REPL: «Cargar MicroPython» (Ctrl+R) lo arranca.");
+            return;
+        }
+
+        string code = file.Document.Text;
+        try
+        {
+            await Task.Run(() =>
+            {
+                using var link = new SimulationReplLink(live, c.Reference, drive: false);
+                var repl = new RawRepl(link) { Timeout = 30 };
+                repl.Enter();
+                repl.StartRun(code);
+            });
+        }
+        catch (ReplException e)
+        {
+            s.Shell.Hint($"No se pudo ejecutar {file.Name}: {e.Message}");
+            return;
+        }
+
+        ShowBottomPanel(2);
+        s.Shell.Refresh($"{file.Name} corre en {c.Reference} sin guardarse en su flash; Ctrl+C en el monitor lo interrumpe.");
+    }
+
+    // ---- Archivos del micro ----
+
+    private async Task ShowMicroFilesAsync()
+    {
+        if (_services is not { } s || _current is not { } c) return;
+        var live = s.Session.Live;
+        string directory = "/";
+        var list = new ListView { MinWidth = 520, MaxHeight = 320, SelectionMode = ListViewSelectionMode.Single };
+        var status = new TextBlock { TextWrapping = TextWrapping.Wrap, Foreground = ThemeResources.Brush("TextMutedBrush") };
+        var bar = new ProgressBar { Maximum = 1, Visibility = Visibility.Collapsed };
+        var entries = new List<MicroFile>();
+        bool busy = false;
+
+        async Task Work(string what, Action<ReplFiles> action)
+        {
+            if (busy) return;
+            busy = true;
+            status.Text = what + "…";
+            bar.Value = 0;
+            bar.Visibility = Visibility.Visible;
+            try
+            {
+                await Task.Run(() =>
+                {
+                    using var link = new SimulationReplLink(live, c.Reference, drive: false);
+                    var repl = new RawRepl(link) { Timeout = 30 };
+                    repl.Enter();
+                    action(new ReplFiles(repl));
+                    repl.Leave();
+                });
+                status.Text = what + ": hecho.";
+            }
+            catch (ReplException e)
+            {
+                status.Text = $"{what}: {e.Message}";
+            }
+            catch (IOException e)
+            {
+                status.Text = $"{what}: {e.Message}";
+            }
+            finally
+            {
+                bar.Visibility = Visibility.Collapsed;
+                busy = false;
+            }
+        }
+
+        async Task Reload()
+        {
+            if (!live.Running || !live.Serial(c.Reference).Contains(">>> ", StringComparison.Ordinal))
+            {
+                status.Text = $"{c.Reference} no está en su REPL: «Cargar MicroPython» (Ctrl+R) lo arranca.";
+                return;
+            }
+
+            IReadOnlyList<MicroFile> found = [];
+            await Work($"Leyendo {directory}", fs => found = fs.List(directory));
+            entries.Clear();
+            list.Items.Clear();
+            if (directory != "/") list.Items.Add("..  (subir de carpeta)");
+            foreach (var f in found)
+            {
+                entries.Add(f);
+                list.Items.Add(f.IsDirectory ? $"{f.Name}/" : $"{f.Name}  ·  {f.Size:N0} bytes");
+            }
+        }
+
+        MicroFile? Selected()
+        {
+            int i = list.SelectedIndex - (directory != "/" ? 1 : 0);
+            return i >= 0 && i < entries.Count ? entries[i] : null;
+        }
+
+        string Full(string name) => (directory == "/" ? "/" : directory + "/") + name;
+        var refresh = new Button { Content = "Actualizar" };
+        var upload = new Button { Content = "Subir…" };
+        var uploadOpen = new Button { Content = "Subir el archivo abierto" };
+        var download = new Button { Content = "Bajar…" };
+        var delete = new Button { Content = "Borrar" };
+        refresh.Click += (_, _) => UiRun(Reload());
+        list.DoubleTapped += (_, _) =>
+        {
+            if (directory != "/" && list.SelectedIndex == 0) { directory = directory.LastIndexOf('/') <= 0 ? "/" : directory[..directory.LastIndexOf('/')]; UiRun(Reload()); }
+            else if (Selected() is { IsDirectory: true } d) { directory = Full(d.Name); UiRun(Reload()); }
+        };
+        upload.Click += async (_, _) =>
+        {
+            if (FileDialogs.Open(WindowHandle, "Archivo para subir al micro", ".py", s.Settings.Current.LastExportFolder) is not { } path) return;
+            byte[] data = File.ReadAllBytes(path);
+            await Work($"Subiendo {Path.GetFileName(path)}", fs => fs.Put(Full(Path.GetFileName(path)), data, f => DispatcherQueue.TryEnqueue(() => bar.Value = f)));
+            await Reload();
+        };
+        uploadOpen.Click += async (_, _) =>
+        {
+            if (_editor.File is not { } file) return;
+            string text = file.Document.Text;
+            await Work($"Subiendo {file.Name}", fs => fs.Put(Full(file.Name), text, f => DispatcherQueue.TryEnqueue(() => bar.Value = f)));
+            await Reload();
+        };
+        download.Click += async (_, _) =>
+        {
+            if (Selected() is not { IsDirectory: false } f) return;
+            if (FileDialogs.Save(WindowHandle, "Guardar el archivo del micro", f.Name, Path.GetExtension(f.Name), s.Settings.Current.LastExportFolder, ("Todos", "*.*")) is not { } path) return;
+            await Work($"Bajando {f.Name}", fs => File.WriteAllBytes(path, fs.Get(Full(f.Name), p => DispatcherQueue.TryEnqueue(() => bar.Value = p))));
+        };
+        delete.Click += async (_, _) =>
+        {
+            if (Selected() is not { } f) return;
+            await Work($"Borrando {f.Name}", fs => { if (f.IsDirectory) fs.DeleteTree(Full(f.Name)); else fs.Delete(Full(f.Name)); });
+            await Reload();
+        };
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+        foreach (var b in new[] { refresh, upload, uploadOpen, download, delete }) buttons.Children.Add(b);
+        var panel = new StackPanel { Spacing = 8 };
+        panel.Children.Add(buttons);
+        panel.Children.Add(bar);
+        panel.Children.Add(status);
+        panel.Children.Add(list);
+        AutomationName(list, $"Archivos de {c.Reference}");
+        var dialog = new ContentDialog { Title = $"Archivos de {c.Reference} (por el REPL en crudo)", Content = panel, CloseButtonText = "Cerrar", XamlRoot = XamlRoot };
+        UiRun(Reload());
+        await DialogGate.ShowAsync(dialog);
+    }
+
+    // ---- Firmware en el gestor de placas ----
+
+    /// <summary>Las filas del firmware de MicroPython al principio del gestor de placas: instalar con barra, quitar y usarlo en el micro que se ve.</summary>
+    private IEnumerable<Grid> FirmwareRows(Action reload, TextBlock status, RunOperation run)
+    {
+        if (Bench is not { } bench) yield break;
+        foreach (var package in FirmwareCatalog.All)
+        {
+            bool installed = bench.Firmware.IsInstalled(package);
+            var install = new Button { Content = installed ? "Reinstalar" : "Instalar" };
+            var remove = new Button { Content = "Quitar", IsEnabled = installed && bench.Firmware.Find(package) is { } p && Path.GetDirectoryName(p) == Path.GetFullPath(bench.Firmware.Folder).TrimEnd('\\') };
+            var use = new Button { Content = _current is { } cur ? $"Usar en {cur.Reference}" : "Usar", IsEnabled = installed && _current is not null };
+            install.Click += async (_, _) =>
+            {
+                install.IsEnabled = false;
+                status.Text = $"Instalando {package.Title} ({package.Size / 1024:N0} KB de micropython.org)…";
+                var r = await run($"Instalando {package.Title}", FirmwareStore.InstallPlan, async progress =>
+                {
+                    try
+                    {
+                        await bench.Firmware.InstallAsync(package, progress, progress.Cancellation);
+                        return new CliOutcome(true, $"{package.Title} instalado y comprobado (SHA-256).", "");
+                    }
+                    catch (Exception e) when (e is HttpRequestException or InvalidDataException or IOException)
+                    {
+                        return new CliOutcome(false, e.Message, "");
+                    }
+                });
+                status.Text = r.Message;
+                reload();
+            };
+            remove.Click += (_, _) =>
+            {
+                bench.Firmware.Remove(package);
+                status.Text = $"{package.Title} quitado.";
+                reload();
+            };
+            use.Click += (_, _) =>
+            {
+                if (_current is { } cur) UseMicroPython(cur.Reference);
+            };
+            string state = installed ? "  ·  instalado" : "";
+            yield return Row($"{package.Title}{state}", $"Firmware oficial de micropython.org, licencia {package.License}. Se graba en el micro emulado (y con esptool en una placa real). SHA-256 {package.Sha256[..16]}…", install, remove, use);
+        }
+    }
+
+    // ---- Jedi ----
+
+    private void EnsurePythonLanguage(MicroState c)
+    {
+        _hub.Card = CardOf(c.Reference);
+        if (c.Folder is null) return;
+        string key = c.Folder + "|jedi";
+        if (key == _serverKey)
+        {
+            if (_jedi is { } live) foreach (var f in c.Files) live.Client.Open(f.Path, f.Document);
+            return;
+        }
+
+        StopLanguage();
+        _serverKey = key;
+        if (PythonToolchain.Detect() is not { } toolchain)
+        {
+            _languageText.Text = "Autocompletado: sin Python o jedi-language-server (pip install --target .entorno\\python-lsp jedi-language-server micropython-esp32-stubs)";
+            return;
+        }
+
+        _languageText.Text = "Autocompletado: preparando Jedi…";
+        UiRun(StartPythonLanguageAsync(toolchain, c, key));
+    }
+
+    private async Task StartPythonLanguageAsync(PythonToolchain toolchain, MicroState c, string key)
+    {
+        JediLanguageServer server;
+        try
+        {
+            server = await JediLanguageServer.StartAsync(toolchain, c.Folder!);
+        }
+        catch (Exception e) when (e is InvalidOperationException or IOException or OperationCanceledException or System.ComponentModel.Win32Exception or Unicomp.Core.Code.Lsp.JsonRpcException)
+        {
+            if (key == _serverKey) _languageText.Text = "Autocompletado: el servidor de Python no arrancó";
+            return;
+        }
+
+        if (key != _serverKey)
+        {
+            await server.DisposeAsync();
+            return;
+        }
+
+        _jedi = server;
+        var queue = DispatcherQueue;
+        server.Client.Diagnostics += (file, list) => queue.TryEnqueue(() =>
+        {
+            foreach (var m in _micros.Values)
+                foreach (var f in m.Files.Where(f => f.SameFile(file))) f.SetDiagnostics("jedi", list);
+            RefreshProblems();
+        });
+        server.Client.Closed += _ => queue.TryEnqueue(() =>
+        {
+            if (!ReferenceEquals(_jedi, server)) return;
+            _hub.Lsp = null;
+            _jedi = null;
+            _serverKey = null;
+            _languageText.Text = "Autocompletado: el servidor de Python se cerró";
+        });
+        foreach (var f in c.Files) server.Client.Open(f.Path, f.Document);
+        _hub.Lsp = server.Client;
+        _languageText.Text = $"Autocompletado: Jedi con los stubs de MicroPython ({server.StartupTime.TotalSeconds:0.0} s en arrancar)";
+    }
+}

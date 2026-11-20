@@ -56,6 +56,10 @@ Ctrl+R compila el sketch de un ESP32 del montaje con `arduino-cli` y lo corre en
 
 Ctrl+5 abre la pestaña Código: programas cada micro del circuito en C++ de Arduino, compilas con arduino-cli y cargas en el micro emulado. La guía completa está en [codigo.md](codigo.md).
 
+## MicroPython
+
+El mismo ESP32 emulado corre MicroPython (firmware oficial de micropython.org, instalado desde el gestor de placas con su barra de progreso): REPL en el monitor, archivos de la flash por el REPL en crudo, F5 para ejecutar el archivo abierto y autocompletado con Jedi y los stubs. El `main.py` del canal de temperatura (`onewire` y `ds18x20`) lee el DS18B20 simulado. La guía completa está en [micropython.md](micropython.md).
+
 ## Cámara y audio
 
 Las webcams del catálogo salen por `http://127.0.0.1:8090/<ref>.mjpg` para `cv2.VideoCapture`; Ctrl+Num 0 mira por la cámara; con Sonido encendido los zumbadores suenan por el altavoz (`tone(25, 440)` da 440 Hz) y el micrófono MAX4466 oye un generador, un aplauso o el micrófono del PC. La guía completa está en [camara-audio.md](camara-audio.md).
@@ -71,6 +75,7 @@ Ayuda › **Recorrido inicial** repite el tour de seis pasos y **Volver a mostra
 ## Más guías
 
 - [La pestaña Código](codigo.md): proyectos por micro, editor, compilación con Arduino, memoria y atajos.
+- [MicroPython](micropython.md): instalar el firmware por placa, cargar y ejecutar, el REPL en el monitor, los archivos del micro por el REPL en crudo, Jedi con los stubs y la placa real.
 - [El depurador](depurador.md): puntos de parada, pasos, variables, tareas de FreeRTOS, periféricos y parada del mundo.
 - [La pestaña Mecánica](mecanica.md): piezas, materiales, esfuerzos, lista de materiales, cambio en cadena y fabricación.
 - [La física al simular](fisica.md): la mecánica en marcha con la simulación — cuerpos, uniones, materiales y avisos.

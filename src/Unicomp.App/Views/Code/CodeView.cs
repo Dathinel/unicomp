@@ -341,7 +341,8 @@ internal sealed partial class CodeView : UserControl, IEditorView
 
         HideEmpty();
         ShowFile(Math.Clamp(state.Active, 0, state.Files.Count - 1));
-        EnsureLanguage(state, MicroBench.Fqbn(micro, s.Session.Views.Catalog.Get(micro.DefinitionId)));
+        if (IsPython(state)) EnsurePythonLanguage(state);
+        else EnsureLanguage(state, MicroBench.Fqbn(micro, s.Session.Views.Catalog.Get(micro.DefinitionId)));
         foreach (var f in state.Files) f.SetDiagnostics(BoardLint.Source, []);
         ShowReport(state);
         Lint();
@@ -388,6 +389,7 @@ internal sealed partial class CodeView : UserControl, IEditorView
             bool has = micro.Firmware is not null;
             _verifyButton.IsEnabled = has && !_busy;
             _uploadButton.IsEnabled = has && !_busy;
+            SyncPythonToolbar();
         }
         finally
         {
@@ -468,6 +470,7 @@ internal sealed partial class CodeView : UserControl, IEditorView
         menu.Items.Add(new MenuFlyoutSeparator());
         menu.Items.Add(warnings);
         AddManagerItems(menu, c);
+        AddMicroPythonItems(menu, c);
         menu.Items.Add(new MenuFlyoutSeparator());
         Item("Guardar todo", () => SaveAll(), c.Files.Any(f => f.Document.Modified));
         Item("Quitar el programa del micro", () =>
@@ -679,6 +682,14 @@ internal sealed partial class CodeView : UserControl, IEditorView
     public async Task<bool> CompileAsync(bool load)
     {
         if (_services is not { } s || _current is not { } c || c.Folder is null || _busy) return false;
+        if (IsPython(c))
+        {
+            // MicroPython no se compila: Verificar es «Ejecutar el archivo abierto» y cargar sube el firmware y los .py.
+            if (load) return await LoadPythonAsync();
+            await RunOpenFileAsync();
+            return true;
+        }
+
         try
         {
             // Una sola barra (fases reales, porcentaje, Cancelar) desde preparar hasta cargar el micro y arrancarlo; sin rueda.

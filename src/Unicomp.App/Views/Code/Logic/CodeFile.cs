@@ -19,7 +19,7 @@ public sealed class CodeFile
         Path = System.IO.Path.GetFullPath(path);
         Document = document;
         Editing = new CodeEditing(document, tabSize);
-        Highlighter = new CodeHighlighter(document);
+        Highlighter = new CodeHighlighter(document, string.Equals(System.IO.Path.GetExtension(path), ".py", StringComparison.OrdinalIgnoreCase));
         Folding = new CodeFolding(document);
         Editing.LineStep = Folding.Step;
         document.Changed += OnChanged;
