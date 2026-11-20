@@ -46,6 +46,8 @@ public sealed partial class EditorSession
         // Las piezas con un modelo que el catálogo no reconoce (montaje escrito a mano) se quitan, no fallan al pintar.
         var dropped = assembly is null ? [] : AssemblyJson.DropUnknown(assembly, catalog);
         Views = assembly is null ? new CircuitViews(catalog) : new CircuitViews(catalog, assembly);
+        // Un archivo sin posiciones en el 3D (una guía escrita a mano): lo que no cabe en una placa queda suelto en la mesa en vez de «sin sitio». No es un paso de deshacer.
+        if (Unplaced.Count > 0) AutoPlace3D.Fill(Views.Circuit, Views.Layout, catalog);
         Board = Views.Layout.NewBoard() ?? new Breadboard(BreadboardKind.Points830);
         Live = new LiveSimulation(catalog);
         Schematic = new SchematicSession(this);
@@ -127,10 +129,29 @@ public sealed partial class EditorSession
     /// <summary>Piezas sin sitio en el 3D (un archivo que no las trae colocadas, hasta la primera edición: el montaje deja en la mesa lo que no cabe en una placa); se colocan a mano con <see cref="BeginMove(string)"/> o se quitan.</summary>
     public IReadOnlyList<string> Unplaced => Views.Circuit.Components.Where(c => Views.Layout.PlacementOf(c.Reference) is null).Select(c => c.Reference).ToList();
 
-    /// <summary>«3 piezas sin sitio (R7, R8, LED3): colócalas a mano.», o null si todas tienen sitio.</summary>
-    public string? UnplacedNotice => Unplaced is { Count: > 0 } u
-        ? $"{Plural(u.Count, "pieza")} sin sitio ({string.Join(", ", u)}): {(u.Count == 1 ? "colócala" : "colócalas")} a mano."
-        : null;
+    /// <summary>Por qué cada pieza sin sitio no está en la placa, separando «no cabe en la protoboard» (módulo más grande que ella o sin patas para protoboard) de «la protoboard no tiene huecos libres»; null si todas tienen sitio.</summary>
+    public string? UnplacedNotice
+    {
+        get
+        {
+            var u = Unplaced;
+            if (u.Count == 0) return null;
+            bool Fits(string reference)
+            {
+                if (Definition(reference) is not { Footprint: not null } def) return false;
+                var box = AutoPlace3D.BoxOf(def, AutoPlace3D.OnTable(def, reference, 0, 0, 0));
+                if (box is null) return true;
+                float w = box.Value.Max.X - box.Value.Min.X, d = box.Value.Max.Z - box.Value.Min.Z;
+                return Board.Boards.Any(b => (w <= b.Bounds.Max.X - b.Bounds.Min.X && d <= b.Bounds.Max.Z - b.Bounds.Min.Z) || (d <= b.Bounds.Max.X - b.Bounds.Min.X && w <= b.Bounds.Max.Z - b.Bounds.Min.Z));
+            }
+            var big = u.Where(r => !Fits(r)).ToList();
+            var full = u.Except(big).ToList();
+            var parts = new List<string>();
+            if (big.Count > 0) parts.Add($"{string.Join(", ", big)} no {(big.Count == 1 ? "cabe" : "caben")} en la protoboard (módulo grande o sin patas para protoboard)");
+            if (full.Count > 0) parts.Add($"{string.Join(", ", full)}: la protoboard no tiene huecos libres");
+            return $"{Plural(u.Count, "pieza")} sin colocar: {string.Join("; ", parts)}. {(u.Count == 1 ? "Colócala" : "Colócalas")} a mano.";
+        }
+    }
 
     private static string Plural(int count, string noun) => $"{count} {noun}{(count == 1 ? "" : "s")}";
 

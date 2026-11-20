@@ -123,6 +123,22 @@ public class AutoPlaceTests
     private static Aabb Box(CircuitViews views, string reference) => AutoPlace3D.BoxOf(Def(views, reference), views.Layout.PlacementOf(reference)!)!.Value;
 
     [Fact]
+    public void The_unplaced_notice_tells_a_module_that_does_not_fit_from_a_board_with_no_free_holes()
+    {
+        var s = new EditorSession(Real, new Assembly());
+        var m1 = s.Views.AddComponent("Servo_SG90");
+        var r1 = s.Views.AddComponent("Resistencia_330");
+        Assert.Null(s.UnplacedNotice);
+        Assert.Null(s.Views.Layout.PlacementOf(m1)!.Anchor);
+        s.Views.Layout.Placements.RemoveAll(p => p.Reference is "M1" or "R1");
+        Assert.Equal([m1, r1], s.Unplaced);
+        var notice = s.UnplacedNotice!;
+        Assert.Contains("M1 no cabe en la protoboard (módulo grande o sin patas para protoboard)", notice);
+        Assert.Contains("R1: la protoboard no tiene huecos libres", notice);
+        Assert.DoesNotContain("llena", notice);
+    }
+
+    [Fact]
     public void Full_board_leaves_the_next_piece_loose_on_the_table_with_its_cable_from_the_pin()
     {
         var s = new EditorSession(Real, new Assembly { Layout3D = { Board = BreadboardKind.Points400 } });

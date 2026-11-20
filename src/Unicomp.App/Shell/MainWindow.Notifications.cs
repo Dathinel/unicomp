@@ -37,12 +37,12 @@ internal sealed partial class MainWindow
         _unplacedNotified = notice;
         if (notice is null)
         {
-            if (Notification.IsOpen && Notification.Title == "Protoboard llena") CloseNotification();
+            if (Notification.IsOpen && Notification.Title == "Piezas sin colocar") CloseNotification();
             return;
         }
 
         var first = session.Unplaced[0];
-        Notify(NotificationSeverity.Warning, "Protoboard llena", notice, new NotificationAction($"Colocar {first}", () =>
+        Notify(NotificationSeverity.Warning, "Piezas sin colocar", notice, new NotificationAction($"Colocar {first}", () =>
         {
             if (session.BeginMove(first))
             {

@@ -41,6 +41,18 @@ public sealed class AcceptanceTests(ITestOutputHelper output)
         Assert.Equal(ServoButtonExample.SketchText.ReplaceLineEndings("\n"), sketch.ReadToEnd());
     }
 
+    /// <summary>La guía no trae posiciones en 3D: al abrirla, ninguna pieza queda «sin sitio» (el servo, sin patas para protoboard, espera suelto en la mesa).</summary>
+    [Fact]
+    public void Opening_the_shipped_servo_button_example_leaves_every_piece_placed()
+    {
+        using var read = File.OpenRead(ShippedPath);
+        var session = new EditorSession(EstacionMeteoTests.Catalog, UnicompFile.Load(read));
+        Assert.Empty(session.Unplaced);
+        Assert.Null(session.UnplacedNotice);
+        Assert.Equal(5, session.Views.Layout.Placements.Count);
+        Assert.Null(session.Views.Layout.PlacementOf("M1")!.Anchor);
+    }
+
     private sealed record Run(ulong Command, List<(ulong T, bool On)> Led, double ServoAngle, IReadOnlyList<PhysicsNotice> Notices, double PaddleAngle);
 
     /// <summary>Una corrida del ejemplo: el circuito con el micro falso, la escena del montaje acoplada y el reloj de la física.</summary>

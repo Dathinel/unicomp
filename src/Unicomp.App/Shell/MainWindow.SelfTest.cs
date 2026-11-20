@@ -1061,7 +1061,7 @@ internal sealed partial class MainWindow
             Invoke("view.assembly");
             await Task.Delay(100);
             var loose = new[] { u1, u2, u3 }.Where(r => session.Views.Layout.PlacementOf(r) is { Anchor: null }).ToList();
-            bool full = Notification.IsOpen && Notification.Title == "Protoboard llena";
+            bool full = Notification.IsOpen && Notification.Title == "Piezas sin colocar";
             if (session.Unplaced.Count != 0 || loose.Count != 2 || full)
             {
                 throw new InvalidDataException($"Autoprueba: la 400 con 3 ESP32 dejó {session.Unplaced.Count} piezas sin sitio y {loose.Count} sueltas en la mesa, aviso de protoboard llena {full} (se esperaban 0, 2 y sin aviso).");
