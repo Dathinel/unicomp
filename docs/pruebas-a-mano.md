@@ -312,3 +312,27 @@ Con ratón y teclado, `UNICOMP_DATOS` en `dist\autoprueba-datos` y `TEMP` en `%L
 3. **Texto mejorado (496b20f), sin poder probarlo con prueba:** en el código ya se pintaba «Compilando X para depurar…» antes de «Conectando…» (desde el 16-nov) y la barra de Código dice «Compilando y conectando el depurador…»; lo que tarda minutos con el equipo cargado es la lectura de símbolos de gdb, que es lo que hay tras «Conectando». Ahora ese texto lo dice y el de compilar avisa de que con -Og la primera vez compila el núcleo aparte. No se ha podido ver en la ventana (no se lanza el exe con otra sesión usando el equipo): si vuelve a verse «Conectando» durante una compilación, hay que mirar quién repinta la barra sin pista. Decía: la primera vez que se depura con la simulación en marcha, la barra se queda en «Conectando el depurador con U1…» más de tres minutos (el equipo estaba cargado por otra sesión y había que compilar con -Og): falta un texto de progreso («Compilando para depurar…»).
 4. **No es de la app (sin cambios):** el botón «Abrir guía…» del panel Guía (`GuideView`, solo visible sin guía abierta) llama a `OnActionClick` → `Shell.Invoke("guide.open")`, el mismo camino y la misma acción (`OpenGuideAsync`) que el menú Guía › Abrir guía…, sin condiciones; el manejador está bien y coincide con lo ya anotado de los clics directos que pierde WinUI con la herramienta. Ctrl+O no es una comparación: es `file.open` (abrir proyecto), otra acción. Si vuelve a pasar con un ratón real, mirar si el diálogo sale detrás de la ventana. (Con el ratón no abrió ningún cuadro en dos intentos, con hover y espera y con pulsar y soltar.)
 5. **De la herramienta, no de la app:** `open_application` abre una segunda copia de Unicomp con los ajustes reales; hay que enfocar la ventana por su PID.
+
+### Tercer repaso (20-nov, exe publicado a las 04:2x con los arreglos hasta `f544199`)
+
+Con ratón y teclado, `UNICOMP_DATOS` en una carpeta aparte (`D:\tmp-integracion\datos-raton`) y `TEMP` en `%LOCALAPPDATA%\Temp`. Los botones y pestañas de WinUI responden a «mover, esperar 1 s y pulsar»; el teclado (Ctrl+…, F, 7, F5, I) y el lienzo responden siempre. La tecla `W` no cambió al modo Cable (sí el botón de la barra): sin explicar, probar en otra sesión.
+
+| Qué | Con ratón | Resultado |
+|---|---|---|
+| Arreglo: «49» en el catálogo | Sí | Encuentra HC49 (cristal), KY-024, SS49E y A4988 (con ruido, como se aceptó) |
+| Arreglo: Mecánica del ejemplo servo-botón | Sí | «Todas las comprobaciones pasan» y la exportación activa |
+| Arreglo: aviso de piezas sin colocar | Sí, **con fallo** | Ver hallazgo 1 |
+| Cables (puntos 19, 21, 31) | Sí | Cinco cables entre huecos y a las puntas de la batería; la tira bajo el puntero se pone en verde; los arcos de la batería pasan por encima de R1 y D1 sin atravesarlos; el inspector del cable da color (12) y forma (Arco, Puente, Recto) |
+| Simular (36), corriente animada (37) | Sí | F5 simula («Simulando 4,12 s ×1», botón «Parar») y `I` colorea los cables (rojo la tensión de la batería, azul 0 V) |
+| Avisos (71) | Sí | La pestaña dice «Sin avisos: el montaje está bien.» |
+| Cerrar (Ctrl+W) y Recientes (2) | Sí | Vuelve Inicio con el reciente y sin pedir guardar si no hay cambios |
+| Abrir proyecto, pistas de primera vez | Sí | Salen «Cambiar el valor» y «Ponerle corriente» |
+| «Lectura en vivo» del LED (38) | **No** | No conseguí seleccionar el LED con un cable encima; sin comprobar |
+| Instrumentos, informe, ajustes, CAD, planos, guías | **No** | Solo pruebas y autoprueba |
+
+**Hallazgos nuevos**
+
+1. **Abrir `servo-boton.unicomp` deja las 7 piezas sin colocar, ninguna visible en el 3D,** y la barra dice «U1, SW1, R1, D1: la protoboard no tiene huecos libres» con la placa vacía. El arreglo `66d1999` decía que lo que no cabe queda suelto en la mesa y se ve; no ocurre con el ejemplo actual (con la fuente y el regulador añadidos). El inspector las lista como «Sin colocar» con un botón «Colocar X» por pieza, y el esquema sí las tiene todas.
+2. **La tecla `W` no activa el modo Cable** con el lienzo enfocado (el botón sí).
+3. **Compilación completa rota por el cerrojo entre procesos** (visto por la suite, no por el ratón): `02437bc` puso `compilando.cerrojo` dentro de la carpeta que `arduino-cli` limpia al compilar y toda compilación completa con compilación previa falla («cleaning build path: unlinkat … compilando.cerrojo»). En arreglo.
+4. **La autoprueba no corrió con la pantalla en uso:** «Autoprueba: Windows no dio la imagen de la ventana» durante el ciclo de las 04:23 (Rodaje y yo con la app a la vista). Hay que repetirla con el escritorio libre.
