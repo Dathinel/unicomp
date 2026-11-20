@@ -54,8 +54,10 @@ public sealed partial class ArduinoCli
             foreach (string? watched in report.Libraries.Select(l => l.Folder is { } f ? Path.Combine(f, "library.properties") : null)
                          .Append(report.Platform?.Folder is { } p ? Path.Combine(p, "platform.txt") : null))
                 if (watched is not null && File.Exists(watched)) text.Append(CultureInfo.InvariantCulture, $"watch\t{File.GetLastWriteTimeUtc(watched).Ticks}\t{watched}\n");
-            // Los fuentes de entonces: si falta uno, su objeto sigue en la carpeta de compilación y el enlace lo recogería.
-            foreach (string source in SketchFiles.Sources(folder)) text.Append("source\t").Append(Path.GetRelativePath(folder, source)).Append('\n');
+            // Los fuentes de entonces: si falta uno, su objeto sigue en la carpeta de compilación y el enlace lo recogería. Los archivos
+            // de datos (partitions.csv, sketch.yaml…) llevan su huella: los pasos que los leen están antes del enlace y la rápida no los repite.
+            foreach (string source in SketchFiles.Sources(folder))
+                text.Append("source\t").Append(IsData(source) ? DataHash(source) : "-").Append('\t').Append(Path.GetRelativePath(folder, source)).Append('\n');
             text.Append("ctags\t").Append(ctags).Append('\n');
             foreach (string c in commands.Skip(link)) text.Append("cmd\t").Append(c).Append('\n');
             Directory.CreateDirectory(Path.GetDirectoryName(recipe)!);
@@ -68,6 +70,11 @@ public sealed partial class ArduinoCli
             Trace.WriteLine($"Unicomp: no se guardó la receta de la compilación rápida: {e.Message}");
         }
     }
+
+    // Lo que arduino-cli lee en pasos de antes del enlace (la tabla de particiones, el perfil): si cambia, la rápida no sirve.
+    private static bool IsData(string path) => Path.GetExtension(path).ToLowerInvariant() is ".csv" or ".txt" or ".yaml" or ".json";
+
+    private static string DataHash(string path) => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(path)))[..16];
 
     /// <summary>La compilación rápida, o null si no se puede (y entonces compila arduino-cli).</summary>
     private async Task<(CompileReport Report, string Log)?> TryQuickAsync(string folder, string fqbn, CancellationToken cancel)
@@ -98,7 +105,9 @@ public sealed partial class ArduinoCli
         foreach (var w in recipe.Where(r => r[0] == "watch").Select(r => r[1].Split('\t', 2)))
             if (!File.Exists(w[1]) || File.GetLastWriteTimeUtc(w[1]).Ticks.ToString(CultureInfo.InvariantCulture) != w[0]) return null;
 
-        if (recipe.Any(r => r[0] == "source" && r.Length == 2 && !File.Exists(Path.Combine(folder, r[1])))) return null;
+        var known = recipe.Where(r => r[0] == "source" && r.Length == 2).Select(r => r[1].Split('\t', 2)).Where(s => s.Length == 2).ToList();
+        if (known.Any(s => !File.Exists(Path.Combine(folder, s[1])))) return null;
+        if (SketchFiles.Sources(folder).Where(IsData).Any(f => !known.Any(s => s[1] == Path.GetRelativePath(folder, f) && s[0] == DataHash(f)))) return null;
 
         // Solo el .ino principal puede haber cambiado: el resto de código tiene que ser la copia que arduino-cli dejó en build\sketch.
         string ino = Path.Combine(folder, name + ".ino"), sketchBuild = Path.Combine(build, "sketch");
