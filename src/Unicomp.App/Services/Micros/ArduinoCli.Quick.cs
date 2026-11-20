@@ -79,7 +79,7 @@ public sealed partial class ArduinoCli
             Directory.CreateDirectory(Path.GetDirectoryName(recipe)!);
             File.WriteAllText(recipe, text.ToString());
             string cpp = Path.Combine(build, "sketch", Path.GetFileName(folder) + ".ino.cpp");
-            if (File.Exists(cpp) && SketchCompile(build, cpp) is var (cwd, args)) StartPrecompiledHeader(Path.GetDirectoryName(recipe)!, File.ReadAllText(cpp), cwd, args);
+            if (File.Exists(cpp) && SketchCompile(build, cpp) is var (cwd, args)) _ = StartPrecompiledHeader(Path.GetDirectoryName(recipe)!, File.ReadAllText(cpp), cwd, args);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException)
         {
@@ -156,7 +156,7 @@ public sealed partial class ArduinoCli
         File.WriteAllText(mergedPath, merged[..(second + 1)] + newIno);
         var prototypes = clock.Elapsed;
         if (await CompileSketchAsync(work, cpp, cwd, compile, cancel).ConfigureAwait(false) is not { } how) return null;
-        StartPrecompiledHeader(work, cpp, cwd, compile);
+        _ = StartPrecompiledHeader(work, cpp, cwd, compile);
         var sketch = clock.Elapsed;
         TimeSpan? link = null;
 
@@ -208,7 +208,7 @@ public sealed partial class ArduinoCli
     private static async Task<string?> CompileSketchAsync(string work, string cpp, string? cwd, string[] args, CancellationToken cancel)
     {
         static bool Clean((string Stdout, string Stderr, int? Exit) r) => r.Exit == 0 && r.Stderr.Trim().Length == 0;
-        if (PrecompiledSource(work, cpp, args) is not { } source)
+        if (PrecompiledSource(work, cpp, cwd, args) is not { } source)
             return Clean(await RunCompilerAsync(args[0], args[1..], cwd, cancel).ConfigureAwait(false)) ? "sin cabecera precompilada todavía" : null;
 
         // El GCC de MinGW no siempre puede poner la cabecera precompilada en la dirección donde se hizo (depende de cómo quedó la
@@ -295,8 +295,8 @@ public sealed partial class ArduinoCli
     /// La clave que vale hoy para esa cabecera: las líneas y la orden (<paramref name="wanted"/>) y, con ellas, la huella de todo lo
     /// que leyó el compilador al hacerla (<c>prefijo.d</c>). Null si no hay lista de dependencias.
     /// </summary>
-    private static string? PrecompiledStamp(string work, string wanted) =>
-        DependencyStamp(Path.Combine(work, "prefijo.d"), work) is { } stamp ? wanted + "\n" + stamp : null;
+    private static string? PrecompiledStamp(string work, string wanted, string? cwd) =>
+        DependencyStamp(Path.Combine(work, "prefijo.d"), work, cwd) is { } stamp ? wanted + "\n" + stamp : null;
 
     /// <summary>
     /// La huella (ruta, fecha y tamaño) de cada archivo que lista el <c>.d</c> del compilador: los encabezados del núcleo, de las
@@ -304,7 +304,7 @@ public sealed partial class ArduinoCli
     /// que son la propia cabecera). shortcut: un encabezado que cambia mientras se hace la cabecera cuenta como el de antes si el
     /// cambio cae tras leerlo y antes de esta huella; se arregla en la siguiente compilación completa.
     /// </summary>
-    private static string? DependencyStamp(string dFile, string work)
+    public static string? DependencyStamp(string dFile, string work, string? cwd)
     {
         if (!File.Exists(dFile)) return null;
         using var sha = System.Security.Cryptography.IncrementalHash.CreateHash(System.Security.Cryptography.HashAlgorithmName.SHA256);
@@ -342,11 +342,11 @@ public sealed partial class ArduinoCli
     /// El .ino.cpp que empieza por <c>#include "prefijo.h"</c> (la cabecera precompilada de las primeras líneas) y sigue igual, con
     /// su <c>#line</c>; null si no está la cabecera de esas líneas y esa orden.
     /// </summary>
-    private static string? PrecompiledSource(string work, string cpp, string[] args)
+    private static string? PrecompiledSource(string work, string cpp, string? cwd, string[] args)
     {
         if (PrecompilablePrefix(cpp) is not var (cut, key)) return null;
         string keyFile = Path.Combine(work, "prefijo.clave");
-        if (!File.Exists(Path.Combine(work, "prefijo.h.gch")) || !File.Exists(keyFile) || File.ReadAllText(keyFile) != PrecompiledStamp(work, PrecompiledKey(key, args))) return null;
+        if (!File.Exists(Path.Combine(work, "prefijo.h.gch")) || !File.Exists(keyFile) || File.ReadAllText(keyFile) != PrecompiledStamp(work, PrecompiledKey(key, args), cwd)) return null;
         string[] lines = cpp.Split('\n');
         string source = Path.Combine(work, Path.GetFileName(args[^3]));
         File.WriteAllText(source, $"#include \"prefijo.h\"\n#line {cut - 1} {lines[1]["#line 1 ".Length..]}\n" + string.Join('\n', lines[cut..]));
@@ -356,17 +356,24 @@ public sealed partial class ArduinoCli
     private static readonly HashSet<string> s_precompiling = [];
 
     /// <summary>
-    /// Precompila de fondo el principio del .ino.cpp (~5 s de una CPU) si cambió, para la próxima compilación rápida; no espera.
-    /// Si falla, no se vuelve a intentar con las mismas líneas.
+    /// La marca de una cabecera que no se pudo hacer: las líneas y la orden y la huella de los encabezados que leyó el compilador del
+    /// sketch en la compilación completa (su <c>.d</c>, de <c>-MMD</c>), para que un cambio en uno de ellos la reintente.
     /// </summary>
-    private static void StartPrecompiledHeader(string work, string cpp, string? cwd, string[] args)
+    private static string FailedKey(string work, string wanted, string? cwd, string[] args) =>
+        "fallo " + wanted + "\n" + DependencyStamp(Path.ChangeExtension(args[^1], ".d"), work, cwd);
+
+    /// <summary>
+    /// Precompila de fondo el principio del .ino.cpp (~5 s de una CPU) si cambió, para la próxima compilación rápida; no espera.
+    /// Si falla, no se vuelve a intentar con las mismas líneas y encabezados.
+    /// </summary>
+    public static Task? StartPrecompiledHeader(string work, string cpp, string? cwd, string[] args)
     {
-        if (PrecompilablePrefix(cpp) is not var (cut, key)) return;
+        if (PrecompilablePrefix(cpp) is not var (cut, key)) return null;
         string keyFile = Path.Combine(work, "prefijo.clave"), wanted = PrecompiledKey(key, args);
-        if (File.Exists(keyFile) && File.ReadAllText(keyFile) is var done && (done == PrecompiledStamp(work, wanted) || done == "fallo " + wanted)) return;
-        lock (s_precompiling) if (!s_precompiling.Add(work)) return;
+        if (File.Exists(keyFile) && File.ReadAllText(keyFile) is var done && (done == PrecompiledStamp(work, wanted, cwd) || done == FailedKey(work, wanted, cwd, args))) return null;
+        lock (s_precompiling) if (!s_precompiling.Add(work)) return null;
         string header = string.Join('\n', cpp.Split('\n')[..cut]) + "\n";
-        _ = Task.Run(async () =>
+        return Task.Run(async () =>
         {
             try
             {
@@ -381,11 +388,11 @@ public sealed partial class ArduinoCli
                     File.Move(next, Path.Combine(work, "prefijo.h"), overwrite: true);
                     File.Move(next + ".gch", Path.Combine(work, "prefijo.h.gch"), overwrite: true);
                     File.Move(Path.ChangeExtension(next, ".d"), Path.Combine(work, "prefijo.d"), overwrite: true);
-                    File.WriteAllText(keyFile, PrecompiledStamp(work, wanted) ?? "fallo " + wanted);
+                    File.WriteAllText(keyFile, PrecompiledStamp(work, wanted, cwd) ?? FailedKey(work, wanted, cwd, args));
                 }
                 else
                 {
-                    File.WriteAllText(keyFile, "fallo " + wanted);
+                    File.WriteAllText(keyFile, FailedKey(work, wanted, cwd, args));
                 }
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException or System.ComponentModel.Win32Exception)
