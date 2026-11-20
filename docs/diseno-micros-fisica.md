@@ -551,7 +551,7 @@ Productor y consumidor únicos. `head` y `tail` son posiciones en bytes que solo
 | `0x0101` | `PIN_LEVEL` | bits 0–7 GPIO, bit 8 nivel | — | en `t` fija el nivel que ve el buffer de entrada (`qemu_picsimlab_set_pin` con el mapa identidad de `anfitrion.c`) |
 | `0x0102` | `UART_RX` | bits 0–7 UART (0–2), bits 8–19 `n` (1–4080) | `n` bytes, relleno a 16 | entrega el byte i en `t + i·frameNs` con `frameNs = round(10·10⁹/baud)` y el baud actual del invitado; si `uart_can_receive` da 0 en ese instante, el byte se pierde y suma `uartRxDropped` (como un FIFO real desbordado) |
 | `0x0103` | `EN_LEVEL` | bit 0 nivel de EN | — | en el flanco de subida pide `qemu_system_reset_request`. Mientras EN está bajo, el firmware sigue en el emulador (simplificación de F1: el mundo avisa si EN pasa más de 1 ms bajo) |
-| `0x0104` | `NET_RX` (F8) | interfaz (0 = Wi-Fi) | `i32 rssiDbm`, `u32 n`, `u64` reservado, `n` bytes de la trama de `esp32_wifi` | se define con el parche 0004 |
+| `0x0104` | `NET_RX` (layout 1.3, F8) | interfaz (0 = Wi-Fi) | `i32 rssiDbm`, `u32 n` (14 a 1518), `u64` reservado, `n` bytes de la trama Ethernet de `esp32_wifi` (ESP-NOW o su ACK; el canal va en el byte 12) | parche 0010: `qemu_unicomp_net_rx` la pasa a la tarjeta de red en el instante `t`, con el RSSI que verá el programa |
 
 La corrida 1 debe llevar un `PIN_LEVEL` con `t` = 0 para cada GPIO que exista. Con ellos el módulo fija los niveles iniciales y el registro de arranque (`strap_mode`, formato de `GPIO_STRAP_REG` del TRM, desde G0, G2, G4, G5, G12 y G15) **antes de la primera instrucción**. G0 bajo arranca en modo descarga, como la placa.
 
@@ -566,7 +566,7 @@ La corrida 1 debe llevar un `PIN_LEVEL` con `t` = 0 para cada GPIO que exista. C
 | `0x0204` | `ADC_CONV` (con `TRACE_ADC`) | bits 0–7 fila (0–17), bits 8–9 atenuación, bits 16–27 cuenta | `i32 uv` usado, `i32` reservado, `u64` reservado |
 | `0x0205` | `RESET` | motivo: 1 encendido, 2 EN, 3 por software, 4 otro | — ; le siguen `PIN_STATE` de todos los pines con el mismo `t` |
 | `0x0206` | `NOTICE` | código: 1 ADC en pin al aire, 2 UART desbordada, 3 periférico no emulado tocado | texto UTF-8 de hasta 240 B; Unicomp lo enseña como aviso del micro (una vez por código y pin) |
-| `0x0207` | `NET_TX` (F8) | interfaz | `u32 n`, 12 B reservados, la trama |
+| `0x0207` | `NET_TX` (layout 1.3, F8) | interfaz (0 = Wi-Fi) | `i32` 0, `u32 n`, `u64` reservado y la trama, como en `NET_RX`: el sello es el instante en que el controlador la entregó a la antena |
 
 **`PIN_STATE`:** todo el estado eléctrico de un pin en un `u32`. El módulo lo emite cuando cambia cualquiera de sus bits, con el sello exacto de la escritura que lo cambió (`qemu_unicomp_now_ns` dentro de la retrollamada de E/S).
 
