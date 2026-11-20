@@ -162,6 +162,9 @@ public interface IDeviceModel
 
     void Physics(IPhysicsContext ctx, double dt) { }
 
+    /// <summary>La física se descolgó (se quitó su reloj o la escena): el modelo deja lo que tomó de ella y vuelve a su modo autónomo.</summary>
+    void PhysicsDetached() { }
+
     DeviceVisual Visual => DeviceVisual.None;
 
     /// <summary>El mapa de registros vivo para la pestaña Comportamiento (vacío si no tiene).</summary>

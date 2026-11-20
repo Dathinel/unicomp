@@ -80,6 +80,14 @@ public abstract class ReflectiveSensor : IDeviceModel
         Update(Host.Quantities["distancia"], Host.Quantities["reflectancia"]);
     }
 
+    /// <summary>Sin física vuelve a sondear la distancia y la reflectancia de la pieza (el sondeo se había parado).</summary>
+    public void PhysicsDetached()
+    {
+        if (!_physical) return;
+        _physical = false;
+        Host.Schedule(Host.Time, 0);
+    }
+
     public void OnTimer(int tag, double time)
     {
         if (_physical) return;

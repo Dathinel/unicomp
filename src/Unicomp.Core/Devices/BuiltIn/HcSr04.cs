@@ -75,6 +75,8 @@ public sealed class HcSr04 : IDeviceModel
         _physics = ctx.TryRead("distance", out double m) ? m : double.NaN;
     }
 
+    public void PhysicsDetached() => _physics = double.NaN;
+
     public DeviceVisual Visual => new(new Dictionary<string, double> { ["echo"] = _busy ? 1 : 0 });
 
     public IReadOnlyList<RegisterView> Registers => [new(0, "Último eco (µs)", 4, "r", (ulong)Math.Round(LastEcho * 1e6), []), new(4, "Medidas", 4, "r", (ulong)Measurements, [])];

@@ -163,6 +163,10 @@ public sealed class PhysicsScene : IPhysicsStepper, IDisposable
     {
         lock (_gate)
         {
+            // Sin circuito, los modelos de F4 que tomaron lo suyo de la física (el servo, los sensores) vuelven a su modo autónomo.
+            if (circuit is null && _circuit is { } old)
+                foreach (var d in _devices)
+                    if (d.Component is { } component) old.Devices.PhysicsDetached(component, old.Simulator.Time);
             _circuit = circuit;
             foreach (var d in _devices) d.Couple(circuit);
         }

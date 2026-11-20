@@ -147,6 +147,22 @@ public sealed class Servo : IDeviceModel
         _angle = rad * 180 / Math.PI;
     }
 
+    /// <summary>Sin eje, el brazo sigue desde donde quedó hacia el último pulso (si lo hubo), a la velocidad de la hoja, y consume lo del reposo.</summary>
+    public void PhysicsDetached()
+    {
+        if (!_physical) return;
+        _physical = false;
+        if (_load is not null) _load.Amps = _spec.IdleAmps;
+        if (_pulseUs <= 0) _target = _angle;
+        double t = _host!.Time;
+        (_from, _fromTime) = (_angle, t);
+        if (!_moving && _target != _angle)
+        {
+            _moving = true;
+            _host.Schedule(t + TickSeconds, 0);
+        }
+    }
+
     public DeviceVisual Visual => new(new Dictionary<string, double> { ["angle"] = _angle, ["target"] = _target });
 
     public DeviceState Snapshot() => new(new Dictionary<string, double> { ["angle"] = _angle, ["target"] = _target, ["pulse"] = _pulseUs });

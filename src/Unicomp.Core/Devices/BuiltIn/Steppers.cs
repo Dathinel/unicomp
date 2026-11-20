@@ -72,6 +72,8 @@ public sealed class StepDriver : IDeviceModel
 
     public void Physics(IPhysicsContext ctx, double dt) => Shaft = StepperPhysics.Follow(ctx, Angle);
 
+    public void PhysicsDetached() => Shaft = null;
+
     public void Attach(IDeviceHost host)
     {
         _host = host;
@@ -181,6 +183,8 @@ public sealed class Uln2003Stepper : IDeviceModel
     public double? Shaft { get; private set; }
 
     public void Physics(IPhysicsContext ctx, double dt) => Shaft = StepperPhysics.Follow(ctx, Angle);
+
+    public void PhysicsDetached() => Shaft = null;
 
     public void Attach(IDeviceHost host)
     {

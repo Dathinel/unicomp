@@ -174,6 +174,13 @@ public sealed class DeviceBank
             if (e.Component == component) Call(e, ctx.Time, () => e.Model.Physics(ctx, dt));
     }
 
+    /// <summary>La física dejó la pieza <paramref name="component"/> en el instante <paramref name="time"/> (s): sus modelos vuelven a su modo autónomo.</summary>
+    public void PhysicsDetached(string component, double time)
+    {
+        foreach (var e in _entries)
+            if (e.Component == component) Call(e, time, e.Model.PhysicsDetached);
+    }
+
     /// <summary>Un evento I²C hacia un modelo, con su instante; un modelo en fallo contesta NACK.</summary>
     public static I2cResponse I2c(DeviceEntry entry, I2cTransaction t)
     {

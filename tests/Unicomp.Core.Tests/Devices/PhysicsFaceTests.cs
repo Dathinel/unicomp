@@ -178,4 +178,46 @@ public sealed class PhysicsFaceTests
         range = Read(0x1E, 2);
         Assert.Equal(8190, range[0] << 8 | range[1]);
     }
+
+    /// <summary>Hallazgo 4 de la revisión ucrev1: al descolgar la física, lo que el modelo tomó de ella (el eco, el eje) vuelve a lo suyo.</summary>
+    [Fact]
+    public void Sin_fisica_el_HC_SR04_y_los_drivers_de_paso_vuelven_a_su_distancia_y_a_su_angulo()
+    {
+        var us = new HcSr04();
+        var host = new TestDeviceHost();
+        us.Attach(host);
+        double speed = 331.3 + 0.606 * 20;
+        void Trigger(double t)
+        {
+            us.OnPin(new PinEvent("TRIG", true, t));
+            us.OnPin(new PinEvent("TRIG", false, t + 20e-6));
+        }
+        var world = new World();
+        world.Readings["distance"] = 1.0;
+        us.Physics(world, 1e-3);
+        Trigger(0);
+        Assert.Equal(2 * 1.0 / speed, us.LastEcho, 9);
+        host.RunTimers(us, 0.1);
+        host.Quantities["distancia"] = 50;
+        us.PhysicsDetached();
+        Trigger(0.2);
+        Assert.Equal(2 * 0.5 / speed, us.LastEcho, 9);
+
+        var driver = new StepDriver(StepDriver.Tmc2208, F4Catalog.Catalog.Get("TMC2208"));
+        driver.Attach(new TestDeviceHost());
+        world = new World();
+        world.Readings["angle"] = 3 * Math.PI / 180;
+        driver.Physics(world, 1e-3);
+        Assert.Equal(3, driver.Visual.Values[$"angle@{driver.Motor}"], 9);
+        driver.PhysicsDetached();
+        Assert.Equal(driver.Angle, driver.Visual.Values[$"angle@{driver.Motor}"]);
+        Assert.Null(driver.Shaft);
+
+        var uln = new Uln2003Stepper();
+        uln.Attach(new TestDeviceHost());
+        uln.Physics(world, 1e-3);
+        Assert.NotNull(uln.Shaft);
+        uln.PhysicsDetached();
+        Assert.Null(uln.Shaft);
+    }
 }
