@@ -4,6 +4,13 @@
 
 Una entrada por tarea: qué cambia para quien usa la app y la evidencia. El detalle de clases está en el historial de git y el diseño en `docs/diseno.md`.
 
+### Barras de progreso en toda operación larga (20-nov, `main`)
+
+- **Componente común** (`Unicomp.Core.Progress.OperationProgress`): fases con lo que tardaron las últimas ejecuciones (en los ajustes), porcentaje que no retrocede, «quedan ~N s», «Sigue trabajando · último avance hace N s» pasados 8 s sin avance, cancelación, y el texto del Narrador.
+- **En la app:** una barra determinada en el InfoBar (con Cancelar si se puede parar) para Verificar, Compilar y cargar, Simular con programas sin cargar, «Programa…», Fijar versiones, Depurar (de compilar a leer los símbolos de gdb), esfuerzos, estudio de movimiento, comprobar choques, exportar a STEP/OBJ, importar, Fabricar, exportar un plano, y el informe; dentro del diálogo, el gestor de placas y bibliotecas (porcentaje de la descarga) y Subir a la placa real (porcentaje de esptool). Sin rueda en la pestaña Código.
+- **Sin barra todavía:** abrir un proyecto grande, las miniaturas, SVG/PNG/CSV (ver `docs/diseno-progreso.md`).
+- Autoprueba: línea `progreso:` (barra determinada con 4 valores crecientes, Cancelar y 100 %). Diseño en `docs/diseno-progreso.md`; repaso a mano en `docs/pruebas-a-mano.md` («Barras de progreso»); guías en `docs/guia/codigo.md` y `micros.md`.
+
 ### F6: cámara y audio virtuales (20-nov, `ronda/f6`)
 
 - **Cámara:** las webcams del catálogo salen por `http://127.0.0.1:8090/<ref>.mjpg` (también `.jpg` y `.json` con su calibración): `cv2.VideoCapture(url)` las abre sin instalar nada. Lente de agujero con la focal y el sensor de su hoja, distorsión de Brown–Conrady, ruido y JPEG; solo pinta si alguien mira y solo escucha en 127.0.0.1. **Ctrl+Num 0** mira por la cámara con el marco de su sensor. Un guion de OpenCV detecta un marcador ArUco a 0,2 mm a 30 cm (`guias\camararuco_pose.py`).
