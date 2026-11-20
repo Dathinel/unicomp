@@ -126,8 +126,13 @@ public sealed partial class ArduinoCli(string executable, string cacheFolder)
     /// </summary>
     public static string ImageStampFile(string build) => Path.Combine(build, QuickFolder, "imagen.huella");
 
-    /// <summary>El archivo que un proceso de Unicomp tiene abierto en exclusiva mientras compila en esa carpeta de compilación: la exclusión entre procesos.</summary>
-    public static string CompileLockFile(string build) => Path.Combine(build, QuickFolder, "compilando.cerrojo");
+    /// <summary>
+    /// El archivo que un proceso de Unicomp tiene abierto en exclusiva mientras compila en esa carpeta de compilación: la exclusión
+    /// entre procesos. Fuera de la carpeta de compilación, que arduino-cli limpia entera al empezar una compilación completa (y falla si
+    /// uno de sus archivos está abierto): en <c>%LOCALAPPDATA%\Unicomp\cerrojos</c>, con la huella de la ruta como nombre.
+    /// </summary>
+    public static string CompileLockFile(string build) => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Unicomp", "cerrojos",
+        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(Path.GetFullPath(build).ToUpperInvariant())))[..32] + ".cerrojo");
 
     /// <summary>La carpeta de compilación que arduino-cli da a un sketch: el MD5 de su ruta, en mayúsculas.</summary>
     public static string IdeBuildFolder(string arduinoCache, string folder)
