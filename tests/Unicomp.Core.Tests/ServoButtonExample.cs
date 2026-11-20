@@ -37,7 +37,8 @@ internal static class ServoButtonExample
         a.Circuit.Name = "Servo, paleta y botón (ejemplo de §5.4)";
         var c = a.Circuit;
         // La NodeMCU-32S del curso: compila en DIO y arranca en QEMU (la DevKit de 38 pines compila en QIO y QEMU no la arranca).
-        c.Components.Add(new ComponentInstance("U1", "NodeMCU_32S"));
+        // Firmware apunta al sketch de dentro del archivo: sin él la pestaña Código dice «U1 todavía no tiene programa».
+        c.Components.Add(new ComponentInstance("U1", "NodeMCU_32S", Firmware: Unicomp.Core.Code.CodeWorkspace.EmbeddedPath("U1", "servo_boton")));
         c.Components.Add(new ComponentInstance("M1", "Servo_SG90"));
         c.Components.Add(new ComponentInstance("SW1", "Pulsador_6x6"));
         c.Components.Add(new ComponentInstance("R1", "Resistencia_10k", 220));
