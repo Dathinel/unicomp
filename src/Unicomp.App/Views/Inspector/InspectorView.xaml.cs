@@ -84,7 +84,7 @@ internal sealed partial class InspectorView : UserControl, IEditorView
     public void Attach(EditorServices services)
     {
         _services = services;
-        foreach (var section in new[] { AssemblySection, IdentitySection, ValueSection, StimulusSection, PlacementSection, LiveSection, BehaviorSection, NotesSection, WireSection })
+        foreach (var section in new[] { AssemblySection, IdentitySection, ValueSection, StimulusSection, PlacementSection, LiveSection, MediaSection, BehaviorSection, NotesSection, WireSection })
         {
             section.Remember(services.Settings.Current);
         }
@@ -148,6 +148,7 @@ internal sealed partial class InspectorView : UserControl, IEditorView
             Show(IdentitySection, pieces);
             Show(ValueSection, pieces);
             Show(StimulusSection, false);
+            Show(MediaSection, false);
             Show(PlacementSection, pieces && _references.Count == 1);
             Show(LiveSection, pieces && _references.Count == 1 && (Session.Live.Running || Session.Live.Snapshot is not null));
             Show(NotesSection, pieces);
@@ -270,6 +271,7 @@ internal sealed partial class InspectorView : UserControl, IEditorView
 
         string reference = _references[0];
         FillStimulus(reference, pieces[0].Definition);
+        FillMedia(reference, pieces[0].Definition);
         FillBehavior(reference, pieces[0].Definition.Id);
         var placement = Views.Layout.PlacementOf(reference);
         var symbol = Views.Assembly.Schematic.SymbolOf(reference);
@@ -351,6 +353,53 @@ internal sealed partial class InspectorView : UserControl, IEditorView
             CurrentBar.Value = Math.Clamp(Math.Abs(amps) / def.Electrical.MaxCurrent, 0, 1);
             CurrentBarText.Text = $"{Measurement.Format(Math.Abs(amps), "A")} de {Measurement.Format(def.Electrical.MaxCurrent, "A")} máximos";
         }
+    }
+
+    /// <summary>La sección Cámara y audio (F6): la dirección MJPEG de una webcam y la fuente de audio de un micrófono.</summary>
+    private void FillMedia(string reference, ComponentDefinition def)
+    {
+        var card = def.Electrical.Camera;
+        bool microphone = def.Electrical.Behavior == "microphone";
+        Show(MediaSection, card is not null || microphone);
+        Show(CameraPanel, card is not null);
+        Show(AudioPanel, microphone);
+        if (card is not null)
+        {
+            var spec = card.ToSpec();
+            CameraInfoText.Text = $"{spec.Width}×{spec.Height} a {spec.Fps:0} fps · focal {spec.FocalMm:0.##} mm · campo {spec.HorizontalFovDegrees:0.#}° · JPEG {spec.JpegQuality}";
+            string? url = _services!.Shell.CameraUrl(reference);
+            CameraUrlBox.Text = url ?? "";
+            CameraHintText.Text = url is null
+                ? "El servidor de cámaras está apagado (Preferencias) o esta pieza aún no está colocada."
+                : $"cv2.VideoCapture(\"{url}\") la abre sin instalar nada; {url[..^5]}.json da su matriz de cámara. Solo escucha en 127.0.0.1 y solo pinta si alguien mira.";
+            CameraCopyButton.IsEnabled = CameraLookButton.IsEnabled = url is not null;
+        }
+
+        if (microphone)
+        {
+            if (AudioSourceBox.Items.Count == 0)
+                foreach (var (_, label) in MainWindow.AudioSources) AudioSourceBox.Items.Add(label);
+            AudioSourceBox.SelectedIndex = Array.FindIndex(MainWindow.AudioSources, a => a.Id == _services!.Shell.AudioSourceOf(reference));
+            AudioHintText.Text = "Sin fuente, oye un tono de 1 kHz con el nivel del Estímulo. Sale como tensión sobre VCC/2 (6,3 mV/Pa por la ganancia de 25).";
+        }
+    }
+
+    private void OnCameraCopyClick(object sender, RoutedEventArgs e)
+    {
+        if (CameraUrlBox.Text.Length == 0) return;
+        var data = new Windows.ApplicationModel.DataTransfer.DataPackage();
+        data.SetText(CameraUrlBox.Text);
+        Windows.ApplicationModel.DataTransfer.Clipboard.SetContent(data);
+        _services?.Shell.Hint("Dirección de la cámara copiada.");
+    }
+
+    private void OnCameraLookClick(object sender, RoutedEventArgs e) => _services?.Shell.Invoke("view.lookThrough");
+
+    private void OnAudioSourceChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_filling || _services is null || _references.Count != 1 || AudioSourceBox.SelectedIndex < 0) return;
+        string id = MainWindow.AudioSources[AudioSourceBox.SelectedIndex].Id;
+        if (id != _services.Shell.AudioSourceOf(_references[0])) _services.Shell.SetAudioSource(_references[0], id);
     }
 
     /// <summary>La sección Estímulo de una pieza: la magnitud del sensor con su deslizador (logarítmico para la luz) y el cursor si lo tiene.</summary>

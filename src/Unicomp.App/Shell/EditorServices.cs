@@ -38,6 +38,14 @@ internal interface IShellHost
     /// <summary>Abre la pestaña Avisos con los de esa pieza desplegados (clic en su icono del 3D).</summary>
     void ShowWarnings(string reference);
 
+    /// <summary>La dirección MJPEG local de una cámara del montaje (<c>http://127.0.0.1:8090/U7.mjpg</c>); null si esa pieza no es una cámara o el servidor está apagado.</summary>
+    string? CameraUrl(string reference);
+
+    /// <summary>La fuente de audio que oye un micrófono (id de <c>MainWindow.AudioSources</c>).</summary>
+    string AudioSourceOf(string reference);
+
+    void SetAudioSource(string reference, string kind);
+
     /// <summary>El menú contextual del lienzo (diseno.md §3.2) junto al puntero, con los mismos ids que el teclado.</summary>
     void ShowContextMenu(ContextTarget target, Microsoft.UI.Xaml.UIElement anchor, Windows.Foundation.Point position);
 }

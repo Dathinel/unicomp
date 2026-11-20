@@ -13,7 +13,7 @@ namespace Unicomp.App.Services.Audio;
 /// con la razón filtrada de «lo que hay en cola entre lo previsto»): a ×0,5 suena a la mitad de tono, que es lo honesto. Sin muestras, silencio.
 /// </summary>
 [SupportedOSPlatform("windows")]
-public sealed unsafe class WasapiSink : IAudioSink, IDisposable
+public sealed unsafe partial class WasapiSink : IAudioSink, IDisposable
 {
     /// <summary>CLSCTX_INPROC_SERVER | CLSCTX_INPROC_HANDLER | CLSCTX_LOCAL_SERVER | CLSCTX_REMOTE_SERVER (CLSCTX_ALL de la cabecera de COM).</summary>
     private const uint ClsctxAll = 0x17;
@@ -177,7 +177,7 @@ public sealed unsafe class WasapiSink : IAudioSink, IDisposable
 /// cuando el usuario lo pide: Windows respeta su ajuste de privacidad (si el acceso está denegado, <see cref="TryOpen"/> da el motivo).
 /// </summary>
 [SupportedOSPlatform("windows")]
-public sealed unsafe class WasapiCapture : IAudioSource, IDisposable
+public sealed unsafe partial class WasapiCapture : IAudioSource, IDisposable
 {
     /// <summary>CLSCTX_INPROC_SERVER | CLSCTX_INPROC_HANDLER | CLSCTX_LOCAL_SERVER | CLSCTX_REMOTE_SERVER (CLSCTX_ALL de la cabecera de COM).</summary>
     private const uint ClsctxAll = 0x17;

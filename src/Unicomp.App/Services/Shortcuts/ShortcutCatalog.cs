@@ -110,6 +110,7 @@ public static class ShortcutCatalog
         A("view.cycle", "Siguiente vista", "Ctrl+Tab"),
         A("view.fit", "Encuadrar", "F"),
         A("view.top", "Cenital", "7"),
+        A("view.lookThrough", "Mirar por la cámara", "Ctrl+Num 0"),
         A("view.centerSelection", "Centrar selección", "Ctrl+Inicio"),
         Repeating("view.zoomIn", "Acercar", "+"),
         Repeating("view.zoomOut", "Alejar", "-"),
