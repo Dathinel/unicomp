@@ -501,18 +501,41 @@ public sealed partial class ArduinoCli(string executable, string cacheFolder)
         return (await stdout.ConfigureAwait(false), await stderr.ConfigureAwait(false), process.ExitCode);
     }
 
-    /// <summary>Guarda la imagen en la caché por la huella del sketch; las viejas del mismo sketch se borran.</summary>
+    private static readonly object s_keep = new();
+
+    /// <summary>
+    /// Guarda la imagen en la caché por la huella del sketch; las viejas del mismo sketch se borran. Se prepara entera (imagen, ELF y
+    /// carpeta) en una carpeta temporal única de la caché y se publica de una vez: el ELF y la carpeta primero y la imagen la última,
+    /// que es lo que <see cref="Cached"/> mira para darla por hecha. Dos copias del mismo sketch (otra carpeta de compilación, mismo
+    /// contenido) publican por turnos y no comparten ningún temporal.
+    /// </summary>
     private string Keep(string merged, string folder, string fqbn, string print)
     {
         Directory.CreateDirectory(cacheFolder);
         string image = ImagePath(folder, fqbn, print);
-        File.Copy(merged, image + ".tmp", overwrite: true);
-        File.Move(image + ".tmp", image, overwrite: true);
-        // El ELF de la misma compilación, con sus símbolos: lo que lee el depurador (F3).
-        string elf = Path.Combine(Path.GetDirectoryName(merged)!, Path.GetFileName(folder) + ".ino.elf");
-        if (File.Exists(elf)) File.Copy(elf, Elf(image), overwrite: true);
-        else File.Delete(Elf(image));
-        File.WriteAllText(ElfSourceFile(image), Path.GetFullPath(folder));
+        string stage = Path.Combine(cacheFolder, ".tmp-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(stage);
+        try
+        {
+            File.Copy(merged, Path.Combine(stage, "imagen"));
+            // El ELF de la misma compilación, con sus símbolos: lo que lee el depurador (F3).
+            string elf = Path.Combine(Path.GetDirectoryName(merged)!, Path.GetFileName(folder) + ".ino.elf");
+            bool hasElf = File.Exists(elf);
+            if (hasElf) File.Copy(elf, Path.Combine(stage, "elf"));
+            File.WriteAllText(Path.Combine(stage, "carpeta"), Path.GetFullPath(folder));
+            lock (s_keep)
+            {
+                if (hasElf) File.Move(Path.Combine(stage, "elf"), Elf(image), overwrite: true);
+                else File.Delete(Elf(image));
+                File.Move(Path.Combine(stage, "carpeta"), ElfSourceFile(image), overwrite: true);
+                File.Move(Path.Combine(stage, "imagen"), image, overwrite: true);
+            }
+        }
+        finally
+        {
+            try { Directory.Delete(stage, recursive: true); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        }
+
         // Las viejas de la misma variante (con -Og o sin él): la otra se queda para no recompilar al cambiar.
         foreach (string old in Directory.EnumerateFiles(cacheFolder, Path.GetFileName(folder) + "-*.bin").Where(f => !string.Equals(f, image, StringComparison.OrdinalIgnoreCase)
                      && Path.GetFileNameWithoutExtension(f).EndsWith(DebugSuffix, StringComparison.Ordinal) == OptimizeForDebug))
