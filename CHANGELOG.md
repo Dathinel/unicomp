@@ -16,6 +16,13 @@ Una entrada por tarea: qué cambia para quien usa la app y la evidencia. El deta
 - **Física:** un 28BYJ-48 con las cuatro bobinas apagadas suelta el eje; reiniciar la escena también restablece el «suelto» del motor paso a paso.
 - Los quince hallazgos de Devin, cuáles se reprodujeron y los siete que no se tocaron, en `docs/diseno-micros-fisica.md` («Segunda revisión»).
 
+### Revisión ucrev3: cerrojo por carpeta de compilación, huella de la imagen y depurador (20-nov, `main`)
+
+- **Compilar:** un cerrojo por carpeta de compilación cubre toda la compilación, su limpieza y la copia a la caché; la imagen de una compilación que no acaba bien (también cancelada o con tiempo agotado) se borra; las completas (arduino-cli y daemon) cuentan en el límite de dos compiladores; la marca de fallo de la cabecera precompilada ya no depende del `.ino.cpp` que regenera la rápida.
+- **Caché:** la imagen de la carpeta de compilación vale por la huella del contenido de los fuentes y datos, no por fechas (un `partitions.csv` restaurado de una copia ya no sirve la tabla de antes). Una imagen hecha por el Arduino IDE ya no se aprovecha: la primera compilación tras el IDE se hace aquí.
+- **Depurador:** un punto de parada en una ruta que el ELF no trae prueba sufijos de la ruta del más largo al más corto y valida dónde lo puso gdb (dos `control.cpp` ya no se confunden; si no se puede decidir, falla diciéndolo); un punto con varias ubicaciones ya no deja la orden esperando 2 minutos.
+- Los seis hallazgos y una propuesta para simplificar la compilación rápida, en `docs/diseno-micros-fisica.md` («Tercera revisión»).
+
 ### Biblioteca limpia de marcas, piezas de F4 y F5 y la banda desde la App (17-nov, `main`)
 
 - **Biblioteca sin rutas, textos personales ni logotipos** (`diseno-cad.md` §7.6): `build\revisar-biblioteca.py` sale limpio sobre las 236 piezas. Fuera la ruta `D:\cosas uni\…` de las LCD 1602, el «lab 2» y las fotos personales, el rótulo «EBYTE» del E01-ML01DP5 (blindaje liso), «Joy-it», «Adafruit #815», «Pololu #713», «Songle», «Mean Well», «Ai-Thinker» y «DOIT»; `Laptop_TUF_A15` pasa a **`Portatil_15`** sin el logotipo «TUF GAMING». Revisión visual de logotipos hecha (`legal.md`): también se quitaron «TI» e «IR» de las marcas impresas de los 74HC14/74HC86 y del IRLZ44N y «ESPRESSIF» con su FCC ID del blindaje del ESP-WROOM-32.
