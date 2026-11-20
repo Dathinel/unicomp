@@ -26,6 +26,16 @@ public sealed class MiParserTests
 
     // ---- cabeceras: ficha, clases de resultado, error ----
 
+    /// <summary>Ucrev3, hallazgo 3: un punto con varias ubicaciones trae las demás como tuplas sin nombre tras <c>bkpt={…}</c> (manual de GDB/MI).</summary>
+    [Fact]
+    public void Las_ubicaciones_de_un_punto_con_varias_son_tuplas_sin_nombre_tras_la_primera()
+    {
+        var r = MiParser.Parse("^done,bkpt={number=\"1\",addr=\"<MULTIPLE>\",times=\"0\"},{number=\"1.1\",fullname=\"/a/c.cpp\",line=\"3\"},{number=\"1.2\",fullname=\"/b/c.cpp\",line=\"3\"}");
+        Assert.Equal("<MULTIPLE>", r.Results["bkpt"]!.Str("addr"));
+        var places = r.Results.Items.Where(i => i.Name is null).Select(i => i.Value).ToList();
+        Assert.Equal(["/a/c.cpp", "/b/c.cpp"], places.Select(p => p.Str("fullname")));
+    }
+
     [Fact]
     public void El_prompt_gdb_se_ley()
     {

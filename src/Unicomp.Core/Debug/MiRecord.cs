@@ -217,7 +217,9 @@ public static class MiParser
                 {
                     if (line[pos] != ',') throw new FormatException($"Se esperaba «,» en la columna {pos + 1}.");
                     pos++;
-                    results.Add(ReadResult(line, ref pos));
+                    // gdb escribe las ubicaciones de un punto con varias después del primero como tuplas sin nombre: bkpt={…},{…},{…}.
+                    if (pos < line.Length && line[pos] is '{' or '[') results.Add((null, ReadValue(line, ref pos)));
+                    else results.Add(ReadResult(line, ref pos));
                 }
                 var rk = kind switch { '^' => MiRecordKind.Result, '*' => MiRecordKind.ExecAsync, '+' => MiRecordKind.StatusAsync, _ => MiRecordKind.NotifyAsync };
                 return new MiRecord(rk, token, cls, MiValue.Tuple(results));

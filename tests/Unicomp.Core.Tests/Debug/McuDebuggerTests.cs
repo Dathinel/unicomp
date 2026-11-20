@@ -78,12 +78,7 @@ public sealed class McuDebuggerTests
     [Fact]
     public async Task Un_punto_de_parada_en_una_ruta_que_el_ELF_no_trae_se_pone_por_el_nombre_del_archivo()
     {
-        var gdb = new FakeGdb
-        {
-            Answer = c => !c.StartsWith("-break-insert", StringComparison.Ordinal) ? ""
-                : c.Contains("--source \"C:/Temp/Unicomp/codigo/sesion2/servo_boton.ino\"", StringComparison.Ordinal) ? "error:No source file named C:/Temp/Unicomp/codigo/sesion2/servo_boton.ino."
-                : "bkpt={number=\"1\",enabled=\"y\",addr=\"0x400d1234\",func=\"loop\",times=\"0\",line=\"13\"}",
-        };
+        var gdb = new FakeGdb { Answer = ElfWith("C:/Temp/Unicomp/codigo/sesion1/servo_boton.ino") };
         using var session = new GdbMiSession(gdb.Reader(), gdb);
         using var debugger = new McuDebugger(session);
         var bp = await debugger.AddBreakpointAsync(@"C:\Temp\Unicomp\codigo\sesion2\servo_boton.ino", 13, "g > 3");
@@ -99,6 +94,57 @@ public sealed class McuDebuggerTests
         using var session = new GdbMiSession(gdb.Reader(), gdb);
         using var debugger = new McuDebugger(session);
         await Assert.ThrowsAsync<MiException>(() => debugger.AddBreakpointAsync(@"C:\Temp\otro.ino", 3));
+        gdb.Output.CompleteAdding();
+    }
+
+    /// <summary>
+    /// Un gdb con esas fuentes en el ELF: <c>-break-insert --source X</c> casa X con el final del nombre de cada una (por componentes),
+    /// como hace gdb; una sola da su punto, varias dan <c>addr="&lt;MULTIPLE&gt;"</c> y una tupla por ubicación, sin nombre.
+    /// </summary>
+    private static Func<string, string> ElfWith(params string[] sources) => c =>
+    {
+        if (!c.StartsWith("-break-insert", StringComparison.Ordinal)) return "";
+        int from = c.IndexOf("--source \"", StringComparison.Ordinal) + "--source \"".Length;
+        string query = c[from..c.IndexOf('"', from)];
+        var hits = sources.Where(s => s == query || s.EndsWith("/" + query, StringComparison.OrdinalIgnoreCase)).ToList();
+        string Place(string number, string file) => $"number=\"{number}\",enabled=\"y\",addr=\"0x400d1234\",func=\"f\",file=\"control.cpp\",fullname=\"{file}\",line=\"30\"";
+        return hits.Count switch
+        {
+            0 => $"error:No source file named {query}.",
+            1 => $"bkpt={{{Place("1", hits[0])},times=\"0\"}}",
+            _ => "bkpt={number=\"1\",enabled=\"y\",addr=\"<MULTIPLE>\",times=\"0\"}," + string.Join(",", hits.Select((h, i) => "{" + Place($"1.{i + 1}", h) + "}")),
+        };
+    };
+
+    /// <summary>
+    /// Ucrev3, hallazgo 3: con dos <c>control.cpp</c> en carpetas distintas, el reintento va de la ruta más larga a la más corta y
+    /// se queda con la primera que gdb conoce: <c>src/a/control.cpp</c>, no el nombre suelto (que casaría con las dos).
+    /// </summary>
+    [Fact]
+    public async Task Un_punto_de_parada_en_una_ruta_que_el_ELF_no_trae_prueba_sufijos_de_la_ruta_antes_que_el_nombre_suelto()
+    {
+        var gdb = new FakeGdb { Answer = ElfWith("C:/Temp/Unicomp/sesion1/src/a/control.cpp", "C:/Temp/Unicomp/sesion1/src/b/control.cpp") };
+        using var session = new GdbMiSession(gdb.Reader(), gdb);
+        using var debugger = new McuDebugger(session);
+        var bp = await debugger.AddBreakpointAsync(@"C:\Temp\Unicomp\sesion2\src\a\control.cpp", 30).WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.Equal("C:/Temp/Unicomp/sesion1/src/a/control.cpp", bp.File);
+        Assert.Contains("-break-insert --source \"src/a/control.cpp\" --line 30", gdb.Commands);
+        Assert.DoesNotContain("-break-insert --source \"control.cpp\" --line 30", gdb.Commands);
+        gdb.Output.CompleteAdding();
+    }
+
+    /// <summary>Ucrev3, hallazgo 3: si solo queda el nombre suelto y casa con varias fuentes, no se acepta a ciegas: falla diciéndolo.</summary>
+    [Fact]
+    public async Task Un_punto_de_parada_que_solo_casa_por_el_nombre_con_varias_fuentes_falla_y_lo_dice()
+    {
+        var gdb = new FakeGdb { Answer = ElfWith("C:/Temp/Unicomp/sesion1/src/a/control.cpp", "C:/Temp/Unicomp/sesion1/src/b/control.cpp") };
+        using var session = new GdbMiSession(gdb.Reader(), gdb);
+        using var debugger = new McuDebugger(session);
+        var e = await Assert.ThrowsAsync<MiException>(() => debugger.AddBreakpointAsync(@"C:\Temp\Unicomp\sesion2\src\c\control.cpp", 30).WaitAsync(TimeSpan.FromSeconds(10)));
+        Assert.Contains("control.cpp", e.Message, StringComparison.Ordinal);
+        Assert.Contains("2 fuentes", e.Message, StringComparison.Ordinal);
+        // Y no deja el punto puesto en las dos.
+        Assert.Contains("-break-delete 1", gdb.Commands);
         gdb.Output.CompleteAdding();
     }
 

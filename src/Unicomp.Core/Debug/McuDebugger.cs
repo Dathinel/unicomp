@@ -106,23 +106,56 @@ public sealed class McuDebugger(GdbMiSession session) : IDisposable
         if (!string.IsNullOrWhiteSpace(condition)) cmd += " -c " + MiText.Quote(condition.Trim());
         if (ignoreCount > 0) cmd += " -i " + ignoreCount.ToString(CultureInfo.InvariantCulture);
         string at = $" --line {line.ToString(CultureInfo.InvariantCulture)}";
-        // El primero hace que gdb lea la información de depuración del archivo entero: con el equipo cargado pasa de 30 s.
-        MiRecord r;
-        try
-        {
-            r = await Session.SendAsync(cmd + $" --source {MiText.Quote(GdbPath(file))}" + at, TimeSpan.FromMinutes(2), cancel).ConfigureAwait(false);
-        }
         // El ELF de la caché trae los nombres de la carpeta con la que se compiló, y un sketch de dentro del montaje se saca a otra carpeta temporal cada sesión:
-        // gdb casa por el final del nombre, así que el nombre base lo encuentra donde la ruta de ahora no.
-        catch (MiException e) when (e.Message.Contains("No source file named", StringComparison.Ordinal) && Path.GetFileName(file) is { Length: > 0 } name && name != file)
+        // gdb casa por el final del nombre (por componentes), así que se prueba la ruta entera y luego cada sufijo, del más largo al más corto, hasta que
+        // gdb conozca uno. El primero hace que gdb lea la información de depuración del archivo entero: con el equipo cargado pasa de 30 s.
+        string[] names = PathSuffixes(GdbPath(file));
+        MiRecord r;
+        int attempt = 0;
+        while (true)
         {
-            r = await Session.SendAsync(cmd + $" --source {MiText.Quote(name)}" + at, TimeSpan.FromMinutes(2), cancel).ConfigureAwait(false);
+            try
+            {
+                r = await Session.SendAsync(cmd + $" --source {MiText.Quote(names[attempt])}" + at, TimeSpan.FromMinutes(2), cancel).ConfigureAwait(false);
+                break;
+            }
+            catch (MiException e) when (e.Message.Contains("No source file named", StringComparison.Ordinal) && attempt + 1 < names.Length)
+            {
+                attempt++;
+            }
         }
 
-        var bp = ReadBreakpoint(r.Results["bkpt"] ?? throw new MiException(cmd, "gdb no devolvió el punto de parada"), file, line);
+        var placed = r.Results["bkpt"] ?? throw new MiException(cmd, "gdb no devolvió el punto de parada");
+        if (attempt > 0) await CheckPlacedAsync(r.Results, placed, names[attempt], file, cmd, cancel).ConfigureAwait(false);
+        var bp = ReadBreakpoint(placed, file, line);
         lock (_gate) _breakpoints[bp.Id] = bp;
         Changed?.Invoke();
         return bp;
+    }
+
+    /// <summary>La ruta entera y sus sufijos por componentes, del más largo al más corto (<c>a/b/c.cpp</c>, <c>b/c.cpp</c>, <c>c.cpp</c>).</summary>
+    public static string[] PathSuffixes(string path)
+    {
+        string[] parts = path.Split('/', StringSplitOptions.RemoveEmptyEntries);
+        return [path, .. Enumerable.Range(1, Math.Max(0, parts.Length - 1)).Select(i => string.Join('/', parts[i..]))];
+    }
+
+    /// <summary>
+    /// Un punto que gdb puso por un sufijo de la ruta pedida: tiene que ser en un solo archivo y que acabe en ese sufijo. Con varias
+    /// fuentes que casan (el nombre suelto de dos <c>control.cpp</c>) no se acepta a ciegas: se quita el punto y se dice.
+    /// </summary>
+    private async Task CheckPlacedAsync(MiValue results, MiValue placed, string sent, string requested, string cmd, CancellationToken cancel)
+    {
+        var places = results.Items.Where(i => i.Name is null).Select(i => i.Value).Concat(placed["locations"]?.All() ?? []).DefaultIfEmpty(placed);
+        var files = places.Select(p => p.Str("fullname") ?? p.Str("file")).OfType<string>().Select(GdbPath).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        string? problem = files.Count > 1 ? string.Create(CultureInfo.InvariantCulture, $"«{sent}» casa con {files.Count} fuentes del programa ({string.Join(", ", files)}) y la ruta «{requested}» no basta para decidir cuál")
+            : files.Count == 1 && !(files[0].Equals(sent, StringComparison.OrdinalIgnoreCase) || files[0].EndsWith("/" + sent, StringComparison.OrdinalIgnoreCase)) ? $"gdb puso el punto en «{files[0]}», que no es «{sent}»"
+            : null;
+        if (problem is null) return;
+        if (placed.Number("number") is { } id)
+            try { await Session.SendAsync("-break-delete " + id.ToString(CultureInfo.InvariantCulture), cancel: cancel).ConfigureAwait(false); }
+            catch (MiException) { }
+        throw new MiException(cmd, problem);
     }
 
     public async Task RemoveBreakpointAsync(int id, CancellationToken cancel = default)
