@@ -25,6 +25,8 @@ public sealed class StationSsidTests : IDisposable
     [InlineData("void setup() { WiFi.begin(\"RedDelAula\", \"clave\"); }", "RedDelAula")]
     [InlineData("#define RED \"Laboratorio 3\"\nvoid setup() { WiFi.begin(RED, CLAVE); }", "Laboratorio 3")]
     [InlineData("const char* ssid = \"mi_red\";\nvoid setup() { WiFi . begin ( ssid , pass ); }", "mi_red")]
+    [InlineData("/* WiFi.begin(\"RedVieja\"); */ void setup() { WiFi.begin(\"RedNueva\"); }", "RedNueva")]
+    [InlineData("/* antes:\n   WiFi.begin(\"RedVieja\", \"x\");\n*/\nvoid setup() { WiFi.begin(\"RedNueva\"); }", "RedNueva")]
     [InlineData("// WiFi.begin(\"comentada\", \"x\");\nvoid setup() { WiFi.begin(\"real\"); }", "real")]
     public void Se_lee_la_red_que_pide_el_programa(string sketch, string expected) => Assert.Equal(expected, Ssid(sketch));
 

@@ -42,7 +42,8 @@ public class RadioHubTests
         var d = Assert.Single(b.Got);
         Assert.Equal(1.021, d.Time, 12);
         Assert.Empty(a.Got);
-        Assert.Equal(0.020, hub.Stats(RadioTech.EspNow).MeanLatency, 12);
+        // Entregada a su hora nominal: el mundo no llegó tarde.
+        Assert.Equal(0, hub.Stats(RadioTech.EspNow).MeanLag, 12);
     }
 
     [Fact]
@@ -54,6 +55,8 @@ public class RadioHubTests
         Assert.Empty(b.Got);
         hub.Advance(5.0001);
         Assert.Equal(1.001, Assert.Single(b.Got).Time, 12);
+        // El retraso medido es el real: se pidió en 5,0001 s una entrega de las 1,001.
+        Assert.Equal(5.0001 - 1.001, hub.Stats(RadioTech.EspNow).MeanLag, 9);
     }
 
     [Fact]
@@ -131,7 +134,31 @@ public class RadioHubTests
         }
 
         Assert.Equal(0, Lost(3));
-        Assert.InRange(Lost(380), 120, 280);
+        // p sale del modelo (a 380 m el margen es −0,08 dB: 0,513) y se acepta ±4σ de una binomial de 400.
+        var probe = new RadioHub { Config = new RadioConfig() };
+        probe.SetPosition("B", new Vector3(380, 0, 0));
+        double p = probe.LossProbability(probe.Rssi("A", "B", 19.5), -98);
+        Assert.InRange(p, 0.5, 0.53);
+        Assert.InRange(Lost(380), 400 * p - 4 * Math.Sqrt(400 * p * (1 - p)), 400 * p + 4 * Math.Sqrt(400 * p * (1 - p)));
         Assert.Equal(400, Lost(2000));
+    }
+
+    [Fact]
+    public void Las_perdidas_de_un_nodo_no_cambian_al_anadir_o_reordenar_otros_nodos()
+    {
+        static List<long> LostFor(bool extraFirst)
+        {
+            var hub = new RadioHub { Config = new RadioConfig { FixedLoss = 0.4, Seed = 11 }, Record = true };
+            var a = new Listener("A");
+            var b = new Listener("B");
+            if (extraFirst) hub.Register(new Listener("Z"));
+            hub.Register(a);
+            hub.Register(b);
+            for (int i = 0; i < 300; i++) hub.Transmit("A", RadioTech.EspNow, 1, [1], i * 0.01, 0.0003, 0);
+            hub.Advance(100);
+            return [.. hub.Events.Where(e => e.Lost && e.To == "B").Select(e => e.Packet)];
+        }
+
+        Assert.Equal(LostFor(false), LostFor(true));
     }
 }

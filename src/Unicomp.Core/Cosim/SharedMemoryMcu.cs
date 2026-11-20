@@ -147,6 +147,8 @@ public sealed class SharedMemoryMcu : IMcuEngine
         return _w2m.TryWrite(t, RecordKind.NetRx, 0, payload);
     }
 
+    public bool HasNetRoom(int frameBytes) => Fault is null && _w2m.Fits(CosimRecords.NetHeader + frameBytes);
+
     public bool PostUartRx(ulong t, int uart, ReadOnlySpan<byte> bytes)
     {
         if (bytes.Length is 0 or > CosimRecords.MaxUartRx) throw new ArgumentOutOfRangeException(nameof(bytes), bytes.Length, "De 1 a 4080 bytes.");

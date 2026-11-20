@@ -42,6 +42,7 @@ public sealed class Nrf24 : IDeviceModel, IRadioDevice
     private readonly PriorityQueue<(Ev Kind, int Gen, RadioDelivery Delivery), (double At, long Seq)> _events = new();
     private readonly int[] _lastPid = [-1, -1, -1, -1, -1, -1];
     private readonly byte[]?[] _lastData = new byte[6][];
+    private readonly (int Pid, byte[] Data)?[] _ackSent = new (int, byte[])?[6];
     private readonly List<byte> _write = [];
     private IDeviceHost? _host;
     private double _now, _readyAt, _listenFrom = double.PositiveInfinity, _armed = double.PositiveInfinity;
@@ -443,9 +444,15 @@ public sealed class Nrf24 : IDeviceModel, IRadioDevice
             UpdateIrq();
         }
         if ((flags & 4) != 0 || ((_reg[EnAa] >> pipe) & 1) == 0) return;
+        // §7.6.3: la carga del ACK se retiene hasta un paquete con PID nuevo: si el ACK se perdió y llega la retransmisión (mismo PID), se manda la misma.
         byte[] ackPayload = [];
-        int k = _ackPayloads.FindIndex(a => a.Pipe == pipe);
-        if (k >= 0) { ackPayload = _ackPayloads[k].Data; _ackPayloads.RemoveAt(k); }
+        if (duplicate && _ackSent[pipe] is { } sent && sent.Pid == (flags & 3)) ackPayload = sent.Data;
+        else
+        {
+            int k = _ackPayloads.FindIndex(a => a.Pipe == pipe);
+            if (k >= 0) { ackPayload = _ackPayloads[k].Data; _ackPayloads.RemoveAt(k); }
+            _ackSent[pipe] = (flags & 3, ackPayload);
+        }
         double airtime = Airtime(ackPayload.Length);
         double power = ChipPower[(_reg[RfSetup] >> 1) & 3] + _host!.Param("paGainDb", 20);
         _host.Radio!.Transmit(_host.Component, RadioTech.Nrf24, _reg[RfCh], Pack(flags & 3, false, true, Rate, addr.ToArray(), ackPayload), _now + StandbyToActive, airtime, power);

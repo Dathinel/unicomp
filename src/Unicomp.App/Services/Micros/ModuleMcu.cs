@@ -260,6 +260,8 @@ public sealed partial class ModuleMcu : IMcuEngine, IMcuProcess
     /// <summary>La MAC del Wi-Fi del micro (la de su eFuse).</summary>
     public string? Mac { get; }
 
+    public bool HasNetRoom(int frameBytes) => Engine?.HasNetRoom(frameBytes) ?? false;
+
     public bool PostNetRx(ulong t, int rssiDbm, ReadOnlySpan<byte> frame) => Engine?.PostNetRx(t, rssiDbm, frame) ?? false;
 
     public bool PostBusPins(ulong t, uint kind, ulong mask) => Engine?.PostBusPins(t, kind, mask) ?? false;

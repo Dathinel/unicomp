@@ -62,15 +62,18 @@ public interface IRadioNode
 }
 
 /// <summary>Contadores del aire, por tecnología.</summary>
-public sealed record RadioStats(long Transmissions, long Offered, long Lost, long Delivered, double LatencySum, double LatencyMin, double LatencyMax)
+public sealed record RadioStats(long Transmissions, long Offered, long Lost, long Delivered, double LagSum, double LagMin, double LagMax)
 {
     public static readonly RadioStats Empty = new(0, 0, 0, 0, 0, double.PositiveInfinity, double.NegativeInfinity);
 
     /// <summary>Fracción de tramas ofrecidas que se perdieron.</summary>
     public double LossRate => Offered == 0 ? 0 : (double)Lost / Offered;
 
-    /// <summary>Latencia media entre el fin de la trama y su llegada (s).</summary>
-    public double MeanLatency => Delivered == 0 ? 0 : LatencySum / Delivered;
+    /// <summary>
+    /// Retraso medio (s) con que el concentrador entregó cada trama respecto a su hora nominal (fin de la trama más la latencia configurada): lo que
+    /// tardó el mundo en llegar a ella. No es la latencia configurada (esa es la hora nominal misma); es lo que se mide al entregar.
+    /// </summary>
+    public double MeanLag => Delivered == 0 ? 0 : LagSum / Delivered;
 }
 
 /// <summary>
@@ -169,7 +172,7 @@ public sealed class RadioHub
                 var node = _nodes[i];
                 if (node.Tech != tech || node.Id == sender || !node.Wants(packet)) continue;
                 double rssi = RssiLocked(sender, node.Id, txPowerDbm);
-                bool lost = Uniform(packet.Id, i) < LossProbability(rssi, node.SensitivityDbm);
+                bool lost = Uniform(packet.Id, node.Id) < LossProbability(rssi, node.SensitivityDbm);
                 s = _stats[tech];
                 if (lost)
                 {
@@ -210,11 +213,11 @@ public sealed class RadioHub
                 if (!_pending.TryPeek(out item, out var at) || at.Time > now) return false;
                 _pending.Dequeue();
                 var s = _stats[item.Node.Tech];
-                double latency = item.Delivery.Time - item.Delivery.Packet.End;
+                double lag = Math.Max(0, now - item.Delivery.Time);
                 _stats[item.Node.Tech] = s with
                 {
-                    Delivered = s.Delivered + 1, LatencySum = s.LatencySum + latency,
-                    LatencyMin = Math.Min(s.LatencyMin, latency), LatencyMax = Math.Max(s.LatencyMax, latency),
+                    Delivered = s.Delivered + 1, LagSum = s.LagSum + lag,
+                    LagMin = Math.Min(s.LagMin, lag), LagMax = Math.Max(s.LagMax, lag),
                 };
                 Note(new RadioEvent(item.Delivery.Packet.Id, item.Delivery.Packet.Sender, item.Node.Id, item.Node.Tech, item.Delivery.Packet.Start, item.Delivery.Time, item.Delivery.RssiDbm, false, item.Delivery.Packet.Data.Length));
             }
@@ -231,10 +234,12 @@ public sealed class RadioHub
         _events.Add(e);
     }
 
-    /// <summary>Un número en [0, 1) que solo depende de la semilla, la transmisión y el receptor.</summary>
-    private double Uniform(long packet, int receiver)
+    /// <summary>Un número en [0, 1) que solo depende de la semilla, la transmisión y el id del receptor.</summary>
+    private double Uniform(long packet, string receiver)
     {
-        ulong z = Config.Seed + (ulong)packet * 0x9E3779B97F4A7C15UL + (ulong)receiver * 0xD1B54A32D192ED03UL;
+        ulong id = 14695981039346656037UL;   // FNV-1a del id del nodo: no cambia si se añaden o reordenan otros nodos
+        foreach (char c in receiver) id = (id ^ c) * 1099511628211UL;
+        ulong z = Config.Seed + (ulong)packet * 0x9E3779B97F4A7C15UL + id * 0xD1B54A32D192ED03UL;
         z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9UL;
         z = (z ^ (z >> 27)) * 0x94D049BB133111EBUL;
         z ^= z >> 31;

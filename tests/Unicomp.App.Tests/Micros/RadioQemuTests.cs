@@ -162,7 +162,7 @@ public sealed partial class RadioQemuTests(ITestOutputHelper output)
         output.WriteLine($"  emisor: {r.Sent} enviados, {r.Ok} ok, {r.Fail} fallo; receptor: {r.Received} recibidos, {r.Dup} duplicados; RSSI medio {r.Rssi:0.0} dBm");
         output.WriteLine($"  latencia entre relojes: media {r.MeanUs / 1000:0.000} ms, mínima {r.MinUs / 1000.0:0.000} ms, máxima {r.MaxUs / 1000.0:0.000} ms");
         output.WriteLine($"  eventos: {r.Events[..Math.Min(r.Events.Length, 900)]}");
-        output.WriteLine($"  concentrador: {r.Stats.Transmissions} tramas, {r.Stats.Offered} ofrecidas, {r.Stats.Lost} perdidas ({r.Stats.LossRate:P2}), {r.Stats.Delivered} entregadas, latencia media {r.Stats.MeanLatency * 1000:0.000} ms");
+        output.WriteLine($"  concentrador: {r.Stats.Transmissions} tramas, {r.Stats.Offered} ofrecidas, {r.Stats.Lost} perdidas ({r.Stats.LossRate:P2}), {r.Stats.Delivered} entregadas, retraso medio de entrega {r.Stats.MeanLag * 1000:0.000} ms");
     }
 
     [QemuFact]
@@ -194,7 +194,9 @@ public sealed partial class RadioQemuTests(ITestOutputHelper output)
 
         // Latencia: el concentrador entrega a fin de trama + 20 ms exactos y los relojes de los micros ven la misma diferencia, ±1,5 ms
         // (el tic de 1 ms del sistema operativo del ESP32 y los 100 µs del paso del MNA).
-        Assert.Equal(0.020, run.Stats.MeanLatency, 9);
+        // El concentrador entrega a fin de trama + 20 ms por construcción; lo que se mide aquí es lo que tarda el mundo en llegar a esa hora
+        // (como mucho un paso del MNA, 100 µs): la latencia de verdad es la de los relojes de los micros, abajo.
+        Assert.InRange(run.Stats.MeanLag, 0, 0.0002);
         double added = (run.MeanUs - reference.MeanUs) / 1000.0;
         output.WriteLine($"  latencia añadida medida en los micros: {added:0.000} ms (configurada 20)");
         Assert.InRange(added, 20 - 1.5, 20 + 1.5);
@@ -222,7 +224,8 @@ public sealed partial class RadioQemuTests(ITestOutputHelper output)
         Assert.Equal(0, none.Ok);
         // El controlador reintenta cada envío sin ACK (32 veces, un tiempo de espera cada una), todo se pierde y ninguno cuenta como enviado bien.
         // shortcut: la retrollamada de «fallo» tras agotar los reintentos no llega en el emulador (se mira con los reintentos, no con ella).
-        Assert.True(none.Stats.Transmissions >= 4 * 16, $"{none.Stats.Transmissions} transmisiones");
+        // Medido: 32 transmisiones por mensaje, ni una más ni una menos (los 12 s de margen dan para los 4 × 32 × 40 ms = 5,1 s de reintentos).
+        Assert.Equal(4 * 32, none.Stats.Transmissions);
         Assert.Equal(none.Stats.Offered, none.Stats.Lost);
     }
 
@@ -237,6 +240,63 @@ public sealed partial class RadioQemuTests(ITestOutputHelper output)
         Assert.Equal(a.Events, b.Events);
         Assert.Equal((a.Received, a.MeanUs, a.MinUs, a.MaxUs), (b.Received, b.MeanUs, b.MinUs, b.MaxUs));
         Assert.InRange(a.Received, 150 * 0.7 - 24, 150 * 0.7 + 24);
+    }
+
+    [QemuFact]
+    public void Un_RSSI_de_0_dBm_se_entrega_al_programa_y_no_basura_de_memoria()
+    {
+        // A 0,2 m el modelo da +0,3 dBm, que el concentrador redondea a 0: el valor 0 no puede ser el «sin RSSI» del fork.
+        var config = new RadioConfig();
+        var run = RunEspNow(30, config, meters: 0.2);
+        Report("0,2 m", run, config);
+        Assert.Equal(30, run.Received);
+        // El fork suma de 0 a 9 dB de su generador de ruido: la media queda entre 0 y 9, no en un valor sin relación.
+        Assert.InRange(run.Rssi, -1, 10);
+    }
+
+    [QemuFact]
+    public void Un_modulo_nuevo_con_una_libqemu_anterior_arranca_sin_radio()
+    {
+        string? old = Environment.GetEnvironmentVariable("UNICOMP_MODULO_ANTIGUO") ?? (QemuBench.Module is { } m ? Path.Combine(Path.GetDirectoryName(Path.GetDirectoryName(m))!, "modulo") : null);
+        if (old is null || !File.Exists(Path.Combine(old, "libqemu-xtensa.dll")) || File.ReadAllBytes(Path.Combine(old, "libqemu-xtensa.dll")).AsSpan().IndexOf("qemu_unicomp_net_rx"u8) >= 0)
+        {
+            output.WriteLine("Sin una libqemu anterior al parche 0010 (UNICOMP_MODULO_ANTIGUO o la carpeta modulo del .entorno): no se puede comprobar.");
+            return;
+        }
+        // La carpeta del módulo viejo con el ejecutable nuevo.
+        string folder = Path.Combine(Path.GetTempPath(), "unicomp-pruebas", "modulo-mixto-" + Guid.NewGuid().ToString("N")[..8]);
+        Directory.CreateDirectory(folder);
+        foreach (string file in Directory.GetFiles(old)) File.Copy(file, Path.Combine(folder, Path.GetFileName(file)), overwrite: true);
+        File.Copy(QemuBench.Module!, Path.Combine(folder, McuModuleLocator.Esp32Exe), overwrite: true);
+        try
+        {
+            string image = Build(Guia("f8_wifi_estacion"));
+            var host = new ModuleMcuHost(() => Path.Combine(folder, McuModuleLocator.Esp32Exe)) { WifiSsid = "RedDelMontaje" };
+            host.Load(Sender, image, Path.Combine(Path.GetTempPath(), "unicomp-pruebas", "flash-f8"));
+            using (host)
+            using (var live = new LiveSimulation(QemuBench.Catalog) { Micros = host })
+            {
+                live.Set(Fresh());
+                live.Advance(0.0001);
+                Assert.True(host.Micro(Sender)!.WaitReady(), $"no arrancó: {host.Micro(Sender)!.Fault?.Message} {host.Micro(Sender)!.Fault?.Detail}");
+                Assert.False(host.Micro(Sender)!.SupportsNet, "con una libqemu sin el parche 0010 la radio tiene que quedar apagada");
+                double start = live.Snapshot?.Time ?? 0;
+                while (!live.Serial(Sender).Contains("REDES", StringComparison.Ordinal) && live.Advance(0.1).Time - start < 20) { }
+                Assert.Contains("REDES", live.Serial(Sender), StringComparison.Ordinal);
+                Assert.Null(host.Micro(Sender)!.Fault);
+            }
+        }
+        finally
+        {
+            try { Directory.Delete(folder, recursive: true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+        }
+    }
+
+    private static Circuit Fresh()
+    {
+        var c = new Circuit();
+        c.Components.Add(new ComponentInstance(Sender, "NodeMCU_32S"));
+        return c;
     }
 
     [GeneratedRegex(@"RED \d+ (?<ssid>.+)")]
@@ -264,6 +324,8 @@ public sealed partial class RadioQemuTests(ITestOutputHelper output)
                 output.WriteLine($"{name}:\n{serial}");
                 var networks = NetworkLine().Matches(serial).Select(m => m.Groups["ssid"].Value.Trim()).ToList();
                 Assert.Equal(["RedDelMontaje"], networks);
+                // Es la primera de las tres de PICSimLab con otro nombre: canal 1 y su BSSID (no la «Espressif» del canal 5).
+                Assert.Contains("CANAL 0 1 10:01:00:C4:0A:56", serial, StringComparison.Ordinal);
                 if (connects)
                 {
                     Assert.Contains("ESTADO 3", serial, StringComparison.Ordinal);
@@ -346,7 +408,7 @@ public sealed partial class RadioQemuTests(ITestOutputHelper output)
             Assert.Null(host.Micro("M1")!.Fault);
             Assert.Null(host.Micro(Receiver)!.Fault);
             var stats = live.Radio!.Stats(RadioTech.Nrf24);
-            output.WriteLine($"nRF24: {stats.Transmissions} tramas, {stats.Lost} perdidas, latencia media {stats.MeanLatency * 1e6:0} µs");
+            output.WriteLine($"nRF24: {stats.Transmissions} tramas, {stats.Lost} perdidas, retraso medio de entrega {stats.MeanLag * 1e6:0} µs");
             Assert.True(stats.Delivered >= 2 * matched, "los paquetes y sus ACK pasaron por el concentrador");
         }
     }

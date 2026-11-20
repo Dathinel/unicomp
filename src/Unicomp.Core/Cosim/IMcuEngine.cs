@@ -162,6 +162,9 @@ public interface IMcuEngine : IDisposable
 
     /// <summary>Una trama de radio que le llega al micro en <paramref name="t"/>, con su RSSI en dBm.</summary>
     bool PostNetRx(ulong t, int rssiDbm, ReadOnlySpan<byte> frame) => false;
+
+    /// <summary>Cabe en W2M una trama de radio de <paramref name="frameBytes"/> bytes (puede ocupar hasta ~1,5 KB, más que lo que reserva <see cref="HasRoom"/> para los pines): si no, espera al paso siguiente.</summary>
+    bool HasNetRoom(int frameBytes) => true;
 }
 
 /// <summary>

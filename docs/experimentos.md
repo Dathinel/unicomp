@@ -833,19 +833,19 @@ Equipo de desarrollo con la otra sesión trabajando a la vez, `DOTNET_PROCESSOR_
 | WASAPI compartido, 48 kHz mono, búfer de 100 ms | abre el dispositivo predeterminado y consume 0,3 s de silencio sin vacíos; con un productor a ×0,5 la razón de consumo converge a 0,50 (4 s) |
 
 
-## F8. Radio del montaje (20-nov, `ronda/f8`): 1000 mensajes de ESP-NOW con 20 ms y 20 % configurados salen con 20,1 ms y 18,6 %; el E01 de la estación y su receptor se hablan por SPI
+## F8. Radio del montaje (20-nov, `ronda/f8`): 1000 mensajes de ESP-NOW con 20 ms y 20 % configurados salen con 20,1 ms y 17,9 %; el E01 de la estación y su receptor se hablan por SPI
 
 Equipo de desarrollo con la otra sesión trabajando a la vez, `DOTNET_PROCESSOR_COUNT=2`, Debug, módulo `modulo-f8` (parches 0010 y 0011, layout 1.3), dos ESP32 emulados a la vez. Cada cifra sale de `RadioQemuTests` (`--logger "console;verbosity=detailed"`).
 
 **ESP-NOW por difusión, M1 a M9 a 3 m, un mensaje cada 10 ms** (`guias\firmware\f8_espnow_emisor` y `f8_espnow_receptor`; el emisor numera cada mensaje y le pone `micros()`; el receptor mide `micros()` propio menos el del mensaje):
 
-| Corrida | Recibidos de lo enviado | Pérdida del concentrador | Latencia entre relojes (media, mín., máx.) | Latencia que da el concentrador |
+| Corrida | Recibidos de lo enviado | Pérdida del concentrador | Latencia entre relojes (media, mín., máx.) | Retraso de entrega del concentrador (media) |
 |---|---|---|---|---|
-| Referencia: pérdida 0, latencia 0 | 100 de 100 | 0 de 100 | 5,830 ms, 5,810, 5,850 | 0 |
-| **Configurada: pérdida 0,2, latencia 20 ms, semilla 0xF8** | **814 de 1000** | **186 de 1000 (18,60 %)** | **25,930 ms, 25,730, 26,129** | 20,000 ms exactos |
-| Semilla 42, pérdida 0,3, latencia 5 ms (dos corridas) | 100 de 150, las dos | 50 de 150, las mismas tramas | 10,801 ms, 10,730, 12,833, las dos | 5,000 ms |
+| Referencia: pérdida 0, latencia 0 | 100 de 100 | 0 de 100 | 5,830 ms, 5,810, 5,850 | 0,379 ms |
+| **Configurada: pérdida 0,2, latencia 20 ms, semilla 0xF8** | **821 de 1000** | **179 de 1000 (17,90 %)** | **25,931 ms, 25,731, 26,130** | 0,079 ms |
+| Semilla 42, pérdida 0,3, latencia 5 ms (dos corridas) | 106 de 150, las dos | 44 de 150, las mismas tramas | 10,820 ms, 10,730, 12,853, las dos | 0,079 ms |
 
-- **Tolerancias y por qué.** *Pérdida:* cada receptor pierde cada trama con probabilidad `p`; con 1000 tramas la desviación es √(p(1−p)/1000) = 1,26 puntos para p = 0,2, y se acepta **±4σ = ±5 puntos** (18,6 % está a 1,1σ; con 4σ el azar sale de la banda una vez de cada 15 800). Además, lo que el receptor no cuenta es exactamente lo que el concentrador perdió (814 recibidos = 814 entregados, 0 duplicados). *Latencia:* la diferencia entre la corrida configurada y la de referencia es **20,100 ms** y se acepta **±1,5 ms** (el tic de 1 ms del sistema operativo del ESP32, que cuantiza cuándo corre la retrollamada, y el paso de 100 µs del MNA); lo medido está 0,1 ms por encima. La mínima da 19,92 ms (25,730 − 5,810).
+- **Tolerancias y por qué.** *Pérdida:* cada receptor pierde cada trama con probabilidad `p`; con 1000 tramas la desviación es √(p(1−p)/1000) = 1,26 puntos para p = 0,2, y se acepta **±4σ = ±5 puntos** (17,9 % está a 1,7σ; con 4σ el azar sale de la banda una vez de cada 15 800). Además, lo que el receptor no cuenta es exactamente lo que el concentrador perdió (821 recibidos = 821 entregados, 0 duplicados). *Latencia:* la diferencia entre la corrida configurada y la de referencia es **20,102 ms** y se acepta **±1,5 ms** (el tic de 1 ms del sistema operativo del ESP32, que cuantiza cuándo corre la retrollamada, y el paso de 100 µs del MNA); lo medido está 0,1 ms por encima. La mínima da 19,92 ms (25,731 − 5,810).
 - **Los 5,83 ms de la referencia** son lo que el firmware gasta entre `esp_now_send` y la retrollamada con el aire sin latencia: el fork entrega al controlador cada trama con 5 ms de separación (`INTER_FRAME_TIME`), el tiempo en el aire a 1 Mbps (192 µs de preámbulo y unos 0,3 ms de trama), la entrega con el cuanto de 1 ms de la cosimulación. Por eso la prueba compara dos corridas en vez de pedir un valor absoluto.
 - **A 5 ms de periodo se formaba cola** (el controlador del emulador solo entrega una trama cada 5 ms): la media subía a 12,6 ms con máxima de 15,9 ms; por eso el emisor manda cada 10 ms.
 - **RSSI medio** que lee el firmware: −30,4 a −30,7 dBm a 3 m (el concentrador entrega 19,5 − (40,2 + 30·log₁₀ 3) = −35,0 dBm; el fork suma un ruido de 0 a 9 dB de su generador de semilla fija).

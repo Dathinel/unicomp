@@ -70,6 +70,7 @@ static void (*u_debug_break)(void);
 static int (*u_rtcio_state)(int, uint32_t *);
 static uint32_t (*u_in_sel)(int);
 static void (*u_net_rx)(const uint8_t *, size_t, int);
+static int layout_minor = UC_LAYOUT_MINOR;   // 2 si la libqemu no lleva el parche de la radio
 #define SHUTDOWN_CAUSE_HOST_UI 5
 #define SHUTDOWN_CAUSE_HOST_QMP_SYSTEM_RESET 3
 #define INTERNAL_UART0_BAUD 7
@@ -763,7 +764,7 @@ static void apply_inputs(int64_t now) {
             if (a == DBG_BREAK) u_debug_break();
             else { break_fall = rd64(r + REC_HDR); break_rise = rd64(r + REC_HDR + 8); }
         } else if (kind == K_NET_RX) {
-            u_net_rx(r + REC_HDR + NET_HDR, rd32(r + REC_HDR + 4), (int)(int32_t)rd32(r + REC_HDR));
+            if (u_net_rx) u_net_rx(r + REC_HDR + NET_HDR, rd32(r + REC_HDR + 4), (int)(int32_t)rd32(r + REC_HDR));
         } else if (kind == K_BUS_PINS) {
             uint64_t m = rd64(r + REC_HDR) & ((1ull << 40) - 1);
             if (a == BUS_SPI_CS) spi_cs_mask = m;
@@ -807,7 +808,7 @@ static void send_open_result(void) {
     snprintf(out, sizeof out,
              "{\"type\":\"result\",\"id\":%lld,\"value\":{\"layoutMinor\":%d,\"module\":\"%s\",\"qemu\":\"%s\",\"fork\":\"%s\","
              "\"patches\":\"%s\",\"stopGranularityNs\":%lld,\"adcTable\":\"%s\"}}",
-             (long long)open_id, UC_LAYOUT_MINOR, MODULE_VERSION, QEMU_VERSION, FORK_COMMIT, UNICOMP_PARCHES, (long long)gran, tbl_desc);
+             (long long)open_id, layout_minor, MODULE_VERSION, QEMU_VERSION, FORK_COMMIT, UNICOMP_PARCHES, (long long)gran, tbl_desc);
     send_json(out);
     InterlockedExchange(&open_answered, 1);
 }
@@ -1173,14 +1174,20 @@ static int load_qemu(const char *dir, char *why, size_t wn) {
     void **slots[] = { (void **)&q_init, (void **)&q_main_loop, (void **)&q_cleanup, (void **)&q_register_cb, (void **)&q_set_pin,
         (void **)&q_uart_rx, (void **)&q_internals, (void **)&q_shutdown_request, (void **)&q_reset_request, (void **)&u_register,
         (void **)&u_set_stop, (void **)&u_cut, (void **)&u_now, (void **)&u_idle, (void **)&u_instr, (void **)&u_pad_state,
-        (void **)&u_ledc_state, (void **)&u_set_strap, (void **)&u_uart_can_rx, (void **)&u_debug_break, (void **)&u_rtcio_state, (void **)&u_in_sel, (void **)&u_net_rx };
+        (void **)&u_ledc_state, (void **)&u_set_strap, (void **)&u_uart_can_rx, (void **)&u_debug_break, (void **)&u_rtcio_state, (void **)&u_in_sel };
     const char *names[] = { "qemu_init", "qemu_main_loop", "qemu_cleanup", "qemu_picsimlab_register_callbacks", "qemu_picsimlab_set_pin",
         "qemu_picsimlab_uart_receive", "qemu_picsimlab_get_internals", "qemu_system_shutdown_request", "qemu_system_reset_request",
         "qemu_unicomp_register", "qemu_unicomp_set_stop", "qemu_unicomp_cut", "qemu_unicomp_now_ns", "qemu_unicomp_idle_ns",
         "qemu_unicomp_instructions", "qemu_unicomp_pad_state", "qemu_unicomp_ledc_state", "qemu_unicomp_set_strap", "qemu_unicomp_uart_can_receive",
-        "qemu_unicomp_debug_break", "qemu_unicomp_rtcio_state", "qemu_unicomp_in_sel", "qemu_unicomp_net_rx" };
+        "qemu_unicomp_debug_break", "qemu_unicomp_rtcio_state", "qemu_unicomp_in_sel" };
     for (size_t i = 0; i < sizeof slots / sizeof slots[0]; i++)
         if (!(*slots[i] = sym(m, names[i]))) { snprintf(why, wn, "libqemu-xtensa.dll no tiene %s: no lleva los parches de Unicomp.", names[i]); return 0; }
+    // La radio (parche 0010) es opcional: con una libqemu de antes el módulo habla el layout 1.2, sin NET_RX/NET_TX ni red del montaje, y todo lo demás funciona.
+    *(void **)&u_net_rx = (void *)GetProcAddress(m, "qemu_unicomp_net_rx");
+    if (!u_net_rx) {
+        layout_minor = 2;
+        fprintf(stderr, "unicomp-mcu-esp32: libqemu-xtensa.dll no lleva el parche 0010: sin radio (ESP-NOW ni red Wi-Fi del montaje); layout 1.2\n");
+    }
     return 1;
 }
 
@@ -1258,8 +1265,8 @@ static void do_open(const jnode *m, const char *dir) {
     ARG("-seed"); ARG("%llu", (unsigned long long)seed);
     ARG("-nic"); ARG("%s", o.netargs);
     if (o.wifi_password[0]) { ARG("-global"); ARG("driver=esp32_wifi,property=softap-password,value=%s", o.wifi_password); }
-    if (o.wifi_ssid[0]) { ARG("-global"); ARG("driver=esp32_wifi,property=ap-ssid,value=%s", o.wifi_ssid); }
-    if (o.ack_timeout_ms) { ARG("-global"); ARG("driver=esp32_wifi,property=ack-timeout-ms,value=%lld", (long long)o.ack_timeout_ms); }
+    if (o.wifi_ssid[0] && u_net_rx) { ARG("-global"); ARG("driver=esp32_wifi,property=ap-ssid,value=%s", o.wifi_ssid); }
+    if (o.ack_timeout_ms && u_net_rx) { ARG("-global"); ARG("driver=esp32_wifi,property=ack-timeout-ms,value=%lld", (long long)o.ack_timeout_ms); }
     if (o.gdb_port) { ARG("-gdb"); ARG("tcp:127.0.0.1:%lld", (long long)o.gdb_port); }
 #undef ARG
     open_id = id;

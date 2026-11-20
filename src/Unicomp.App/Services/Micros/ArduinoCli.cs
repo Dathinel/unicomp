@@ -594,7 +594,7 @@ public sealed partial class ArduinoCli(string executable, string cacheFolder)
         string text = string.Join('\n', Directory.EnumerateFiles(sketchFolder)
             .Where(f => Path.GetExtension(f).ToLowerInvariant() is ".ino" or ".h" or ".hpp" or ".cpp")
             .Order(StringComparer.Ordinal).Select(File.ReadAllText));
-        text = LineComment().Replace(text, "");
+        text = BlockComment().Replace(LineComment().Replace(text, ""), "");
         if (StationBeginCall().Match(text) is not { Success: true } call) return null;
         string argument = call.Groups["ssid"].Value.Trim();
         string? value = Literal().Match(argument) is { Success: true } lit ? lit.Groups[1].Value
@@ -608,6 +608,9 @@ public sealed partial class ArduinoCli(string executable, string cacheFolder)
 
     [GeneratedRegex(@"//[^\n]*")]
     private static partial Regex LineComment();
+
+    [GeneratedRegex(@"/\*.*?\*/", RegexOptions.Singleline)]
+    private static partial Regex BlockComment();
 
     [GeneratedRegex(@"WiFi\s*\.\s*softAP\s*\(\s*[^,()]+,\s*(?<pass>[^,()]+)\s*[,)]")]
     private static partial Regex SoftApCall();

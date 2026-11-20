@@ -458,6 +458,7 @@ public sealed class CosimCoordinator : IDisposable
 
         private readonly record struct Out(ulong T, OutKind Kind, uint Raw, PwmDescriptor Pwm, int UartStart, int UartLength, uint Baud, uint Frame, string? Text, byte[]? Net = null, ulong Emitted = 0);
         private readonly List<Radio.McuNetFrame> _netIn = [];
+        private readonly Queue<Radio.McuNetFrame> _netWait = new();
 
         private readonly Queue<Out> _queue = new();
         private readonly List<byte> _uartBytes = [];
@@ -600,7 +601,14 @@ public sealed class CosimCoordinator : IDisposable
             foreach (var e in edges) Post(e);
             _netIn.Clear();
             Port.CollectNet(_netIn);
-            foreach (var f in _netIn) PostNet(f);
+            foreach (var f in _netIn) _netWait.Enqueue(f);
+            // Una trama puede ocupar ~1,5 KB en W2M, más de lo que el corte de cuanto reserva por paso: las que no caben esperan al paso siguiente
+            // (o a la próxima corrida, cuando el micro ha vaciado el anillo) en lugar de dejar al micro en rojo.
+            while (_netWait.TryPeek(out var next) && Engine.HasNetRoom(next.Frame.Length))
+            {
+                _netWait.Dequeue();
+                PostNet(next);
+            }
             Port.SampleAnalog(LastSample);
             for (int row = 0; row < CosimLayout.AnalogPins; row++) _track[row * CosimLayout.AnalogMaxSamples + _samples] = LastSample[row];
             _samples++;

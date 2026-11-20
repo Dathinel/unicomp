@@ -372,4 +372,31 @@ public class Nrf24Tests
         var got = a.Spi(0.032, [RRxPayload, Nop, Nop, Nop]);
         Assert.Equal(new byte[] { 0xAA, 0xBB, 0xCC }, got[1..]);
     }
+
+    [Fact]
+    public void Con_el_ACK_perdido_la_carga_del_ACK_se_repite_en_la_retransmision_hasta_un_PID_nuevo()
+    {
+        int lostAckThenOk = 0, withTxDs = 0;
+        for (ulong seed = 1; seed <= 80; seed++)
+        {
+            var air = new Air(new RadioConfig { FixedLoss = 0.5, Seed = seed });
+            air.Link(setupRetr: 0x4F);   // ARD 1500 µs, 15 reintentos: a 250 kbps el ACK con carga tarda más de los 500 µs
+            var (a, b) = (air.A, air.B);
+            a.Write(0.0101, 0x1D, 0x02);
+            b.Write(0.0102, 0x1D, 0x02);
+            b.Spi(0.0104, [0xA8, 0xAA, 0xBB, 0xCC]);   // W_ACK_PAYLOAD tubería 0
+            b.Ce(0.011, true);
+            a.Spi(0.012, [WTxPayload, .. Payload(2)]);
+            a.Ce(0.013, true);
+            air.Run(0.060);
+            if ((a.Read(0.061, Status) & 0x20) == 0) continue;   // sin TX_DS (agotó los reintentos): nada que comprobar
+            withTxDs++;
+            int retries = a.Read(0.0611, ObserveTx) & 0x0F;
+            var got = a.Spi(0.062, [RRxPayload, Nop, Nop, Nop]);
+            // Si llegó el ACK, trae la carga, también cuando el primer ACK se perdió y lo que llegó fue el de un reintento.
+            Assert.Equal(new byte[] { 0xAA, 0xBB, 0xCC }, got[1..]);
+            if (retries > 0) lostAckThenOk++;
+        }
+        Assert.True(lostAckThenOk > 5, $"solo {lostAckThenOk} corridas con un ACK perdido y reintento ({withTxDs} con TX_DS)");
+    }
 }
