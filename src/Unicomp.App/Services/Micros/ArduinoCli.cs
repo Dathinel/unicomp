@@ -276,6 +276,17 @@ public sealed partial class ArduinoCli(string executable, string cacheFolder)
     /// <summary>Con <paramref name="dumpProfile"/>, el informe trae el perfil de <c>sketch.yaml</c> de lo usado (F2.5).</summary>
     public async Task<(CompileReport Report, string Log)> CompileAsync(string folder, string fqbn, bool dumpProfile, CancellationToken cancellationToken = default)
     {
+        var result = await CompileCoreAsync(folder, fqbn, dumpProfile, cancellationToken).ConfigureAwait(false);
+        // Un fallo de tamaño («el programa no cabe») llega después de generar el merged.bin, y sigue ahí: IdeBuild lo daría por la
+        // imagen buena de la siguiente llamada sin cambios.
+        if (!result.Report.Success && result.Report.BuildPath is { } build)
+            try { File.Delete(Path.Combine(build, Path.GetFileName(folder) + ".ino.merged.bin")); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Trace.WriteLine($"Unicomp: no se borró la imagen de una compilación fallida: {e.Message}"); }
+        return result;
+    }
+
+    private async Task<(CompileReport Report, string Log)> CompileCoreAsync(string folder, string fqbn, bool dumpProfile, CancellationToken cancellationToken)
+    {
         if (!dumpProfile && await TryQuickAsync(folder, fqbn, cancellationToken).ConfigureAwait(false) is { } quick) return quick;
         string? debugBuild = OptimizeForDebug ? BuildFolderFor(folder) : null;
         // Siempre con -v: de su salida sale la receta de la compilación rápida; el log se queda con lo de sin -v.

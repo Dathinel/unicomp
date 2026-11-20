@@ -23,5 +23,15 @@ public sealed partial class CompilacionRapidaRevisionTests
         Assert.True(verify.Report?.Size is { } big && big.Program > big.ProgramMax);
         // Y no queda en la caché una imagen que no cabe como si fuera buena.
         Assert.Null(p.Cli.Cached(p.Folder, Fqbn));
+
+        // Ucrev2, hallazgo 3: ni la siguiente llamada sin cambios la da por buena desde la carpeta de compilación (BuildAsync → IdeBuild),
+        // ni con el fallo de arduino-cli («Sketch too big»), que deja también su merged.bin.
+        var again = await p.Cli.BuildAsync(p.Folder, Fqbn);
+        output.WriteLine($"{again.Message}\n{again.Log}");
+        Assert.False(again.Ok, "BuildAsync sirvió como buena la imagen que no cabe, la que dejó la rápida en la carpeta de compilación");
+        var (viaCli, _) = await p.Cli.CompileAsync(p.Folder, Fqbn, dumpProfile: true);
+        Assert.False(viaCli.Success, "arduino-cli dio por bueno un programa mayor que la partición");
+        var third = await p.Cli.BuildAsync(p.Folder, Fqbn);
+        Assert.False(third.Ok, "BuildAsync sirvió como buena la imagen que no cabe, la que dejó arduino-cli en la carpeta de compilación");
     }
 }
