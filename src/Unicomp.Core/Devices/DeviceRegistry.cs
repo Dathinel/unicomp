@@ -104,6 +104,7 @@ public static class BuiltInDevices
         new("fc-51", DeviceLevel.CSharp, "FC-51", _ => new BuiltIn.Fc51()),
         new("tcrt5000", DeviceLevel.CSharp, "TCRT5000_modulo", _ => new BuiltIn.Tcrt5000()),
         new("h206", DeviceLevel.CSharp, "H206_encoder", _ => new BuiltIn.H206()),
+        new("nrf24-e01", DeviceLevel.CSharp, "E01-ML01DP5", _ => new BuiltIn.Nrf24()),
         new("zumbador-activo", DeviceLevel.CSharp, "Buzzer_12mm", _ => new BuiltIn.Buzzer(true)),
         new("zumbador-pasivo", DeviceLevel.CSharp, "Buzzer_pasivo_9mm", _ => new BuiltIn.Buzzer(false)),
     ];

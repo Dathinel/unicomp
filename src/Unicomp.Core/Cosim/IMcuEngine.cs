@@ -67,6 +67,9 @@ public interface IMcuOutputSink
 
     /// <summary>Un tipo de registro que este lado no conoce (con tamaño válido): se salta y se avisa una vez.</summary>
     void OnUnknown(ulong t, ushort kind);
+
+    /// <summary>Una trama de radio (ESP-NOW o su ACK, Ethernet con la cabecera de <c>esp32_wifi</c>) que el micro manda al aire (layout 1.3).</summary>
+    void OnNetTx(ulong t, ReadOnlySpan<byte> frame) { }
 }
 
 /// <summary>
@@ -150,6 +153,15 @@ public interface IMcuEngine : IDisposable
 
     /// <summary>Los pines de bus desde <paramref name="t"/>: <paramref name="kind"/> es <see cref="CosimRecords.BusOneWire"/> o <see cref="CosimRecords.BusSpiCs"/>.</summary>
     bool PostBusPins(ulong t, uint kind, ulong mask) => false;
+
+    /// <summary>Habla <c>NET_RX</c> y <c>NET_TX</c> (layout 1.3): el Wi-Fi del micro oye y habla por el concentrador de radio del montaje.</summary>
+    bool SupportsNet => false;
+
+    /// <summary>La MAC del Wi-Fi del micro (la de su eFuse), con la que el concentrador reparte las tramas; null si no la dice.</summary>
+    string? Mac => null;
+
+    /// <summary>Una trama de radio que le llega al micro en <paramref name="t"/>, con su RSSI en dBm.</summary>
+    bool PostNetRx(ulong t, int rssiDbm, ReadOnlySpan<byte> frame) => false;
 }
 
 /// <summary>

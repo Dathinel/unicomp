@@ -1,6 +1,7 @@
 using Unicomp.Core.Catalog;
 using Unicomp.Core.Circuit;
 using Unicomp.Core.Cosim;
+using Unicomp.Core.Radio;
 using Unicomp.Core.Simulation;
 
 namespace Unicomp.Core.Devices;
@@ -178,9 +179,27 @@ public interface IDeviceModel
     string? Fault => null;
 }
 
+/// <summary>Un modelo que habla por el concentrador de radio (el nRF24): el banco lo registra con la referencia de su pieza.</summary>
+public interface IRadioDevice
+{
+    RadioTech Tech { get; }
+
+    /// <summary>Potencia mínima que oye (dBm).</summary>
+    double SensitivityDbm { get; }
+
+    /// <summary>¿Le interesa esta trama? (canal, dirección, si está escuchando).</summary>
+    bool Wants(RadioPacket packet);
+
+    /// <summary>Llega una trama (fin de la trama + latencia, en s del mundo).</summary>
+    void OnRadio(in RadioDelivery delivery);
+}
+
 /// <summary>Lo que el banco le da a cada modelo.</summary>
 public interface IDeviceHost
 {
+    /// <summary>El concentrador de radio del montaje; null en un anfitrión que no lo tiene.</summary>
+    RadioHub? Radio => null;
+
     /// <summary>La pieza del montaje (U3).</summary>
     string Component { get; }
 

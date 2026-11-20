@@ -18,6 +18,9 @@ public static class CosimLayout
 
     /// <summary>El menor que trae los pines de bus (<c>BUS_PINS</c>) y las llamadas de SPI y de 1-Wire.</summary>
     public const ushort BusMinor = 2;
+
+    /// <summary>El menor que trae la radio (<c>NET_RX</c> y <c>NET_TX</c>): ESP-NOW por el concentrador del montaje.</summary>
+    public const ushort NetMinor = 3;
     public const int RegionBytes = 0x54000;
 
     public const int OffCtrlW = 0x100, OffCtrlM = 0x140, OffCallReq = 0x180, OffCallRsp = 0x1C0;
