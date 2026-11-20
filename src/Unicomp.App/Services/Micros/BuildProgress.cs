@@ -40,6 +40,18 @@ public static class CompilePlans
 
     /// <summary>Compilar y cargar: lo mismo, más cargar la imagen en el micro y arrancarlo.</summary>
     public static IReadOnlyList<ProgressPhase> CompileAndLoad { get; } = [Prepare, .. Full, Load, Start];
+
+    /// <summary>
+    /// Depurar: compilar con -Og, cargar y arrancar el micro, abrir gdb, leer los símbolos (la espera larga: minutos con el equipo
+    /// cargado) y conectar con el gdbstub. Los 25 s de los símbolos son una estimación de la primera vez; luego mandan los medidos.
+    /// </summary>
+    public static IReadOnlyList<ProgressPhase> Debug { get; } =
+    [
+        Prepare, .. Full, Load, Start,
+        new("depurar.gdb", "abriendo gdb", 2),
+        new("depurar.simbolos", "gdb lee los símbolos del programa", 25),
+        new("depurar.conectar", "conectando con el micro", 2),
+    ];
 }
 
 /// <summary>

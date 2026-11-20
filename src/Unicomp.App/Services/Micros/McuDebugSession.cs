@@ -49,7 +49,7 @@ public sealed partial class McuDebugSession : IDisposable
     /// Se conecta al micro que el anfitrión abrió con su gdbstub (<see cref="ModuleMcuHost.DebugReference"/>). La simulación tiene que
     /// estar corriendo (en su hilo): al conectar, QEMU para la VM en la corrida siguiente, y esa la suelta el mundo.
     /// </summary>
-    public static async Task<McuDebugSession> StartAsync(ModuleMcuHost host, LiveSimulation live, string reference, string elf, string? sketchFolder = null, CancellationToken cancel = default)
+    public static async Task<McuDebugSession> StartAsync(ModuleMcuHost host, LiveSimulation live, string reference, string elf, string? sketchFolder = null, Unicomp.Core.Progress.IOperationReporter? progress = null, CancellationToken cancel = default)
     {
         ArgumentNullException.ThrowIfNull(host);
         ArgumentNullException.ThrowIfNull(live);
@@ -67,11 +67,12 @@ public sealed partial class McuDebugSession : IDisposable
         await Task.Run(micro.WaitReady, cancel).ConfigureAwait(false);
         if (micro.Fault is { } f) throw new InvalidOperationException(f.Message);
         if (!micro.SupportsDebug) throw new InvalidOperationException("El módulo del ESP32 es anterior al depurador (le falta el parche 0005): recompílalo con build\\compilar-qemu-esp32.ps1.");
+        progress?.Phase("depurar.gdb");
         var (session, process) = XtensaGdb.Start(gdbFolder, host.Job);
         var debugger = new McuDebugger(session);
         try
         {
-            await debugger.ConnectAsync(elf, "127.0.0.1", micro.GdbPort!.Value, cancel).WaitAsync(TimeSpan.FromMinutes(2), cancel).ConfigureAwait(false);
+            await debugger.ConnectAsync(elf, "127.0.0.1", micro.GdbPort!.Value, progress, cancel).WaitAsync(TimeSpan.FromMinutes(2), cancel).ConfigureAwait(false);
             // La imagen de la caché pudo salir de una copia del sketch en otra carpeta: gdb busca los fuentes donde están ahora.
             if (sketchFolder is not null && ArduinoCli.ElfSource(Path.ChangeExtension(elf, ".bin")) is { } built && !string.Equals(Path.GetFullPath(built), Path.GetFullPath(sketchFolder), StringComparison.OrdinalIgnoreCase))
                 await debugger.SubstitutePathAsync(built, sketchFolder, cancel).ConfigureAwait(false);
