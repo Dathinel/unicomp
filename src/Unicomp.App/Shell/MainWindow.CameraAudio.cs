@@ -69,26 +69,62 @@ internal sealed partial class MainWindow
         return _cameraBuilder.Build(pieces, boards);
     }
 
+    private int _cameraPort;
+    private string? _cameraErrorShown;
+
+    /// <summary>Cada 100 ms, desde el hilo de la interfaz: no lanza jamás (un fallo de las cámaras no puede tumbar la ventana).</summary>
     private void OnCameraTick()
     {
-        if (_closed || Session is not { } session || !_settings.Current.CameraServer) return;
-        bool watching = _cameras?.Watching == true || Canvas.Assembly.LookingThrough is not null;
-        if (_cameras is not null && !watching && _cameraRevision == session.Revision) return;
-        var scene = BuildCameraScene(session);
-        _cameraRevision = session.Revision;
-        if (scene is null)
+        if (_closed || Session is not { } session) return;
+        try
         {
-            if (Canvas.Assembly.LookingThrough is not null) Canvas.Assembly.ExitLookThrough();
-            _cameras?.Update(new CameraScene([], []));
-            return;
-        }
+            if (!_settings.Current.CameraServer || (_cameras is not null && _cameraPort != _settings.Current.CameraPort))
+            {
+                // Apagado en Preferencias, o puerto nuevo: se cierra el servidor y, si sigue activo, se abre de nuevo con el ajuste.
+                if (Canvas.Assembly.LookingThrough is not null) Canvas.Assembly.ExitLookThrough();
+                _cameras?.Dispose();
+                _cameras = null;
+                _cameraRevision = -1;
+                if (!_settings.Current.CameraServer) return;
+            }
 
-        _cameras ??= new CameraService(_settings.Current.CameraPort) { VirtualClock = () => Session is { Live.Running: true } s ? s.Live.Snapshot?.Time : null };
-        _cameras.Update(scene);
-        if (Canvas.Assembly.LookingThrough is { } looking)
+            bool watching = _cameras?.Watching == true || Canvas.Assembly.LookingThrough is not null;
+            if (_cameras is not null && !watching && _cameraRevision == session.Revision) return;
+            var scene = BuildCameraScene(session);
+            _cameraRevision = session.Revision;
+            if (scene is null)
+            {
+                if (Canvas.Assembly.LookingThrough is not null) Canvas.Assembly.ExitLookThrough();
+                _cameras?.Update(new CameraScene([], []));
+                return;
+            }
+
+            if (_cameras is null)
+            {
+                _cameraPort = _settings.Current.CameraPort;
+                _cameras = new CameraService(_cameraPort) { VirtualClock = () => Session is { Live.Running: true } s ? s.Live.Snapshot?.Time : null };
+            }
+
+            _cameras.Update(scene);
+            if (_cameras.LastError is { } error && error != _cameraErrorShown)
+            {
+                _cameraErrorShown = error;
+                Notify(NotificationSeverity.Warning, "Cámaras virtuales", error);
+            }
+
+            if (Canvas.Assembly.LookingThrough is { } looking)
+            {
+                if (scene.Cameras.FirstOrDefault(c => c.Reference == looking) is { } source) Canvas.Assembly.LookThrough(source);
+                else Canvas.Assembly.ExitLookThrough();
+            }
+        }
+        catch (Exception e) when (e is IOException or InvalidDataException or InvalidOperationException or ArgumentException or System.Net.Sockets.SocketException or ObjectDisposedException)
         {
-            if (scene.Cameras.FirstOrDefault(c => c.Reference == looking) is { } source) Canvas.Assembly.LookThrough(source);
-            else Canvas.Assembly.ExitLookThrough();
+            if (e.Message != _cameraErrorShown)
+            {
+                _cameraErrorShown = e.Message;
+                Notify(NotificationSeverity.Warning, "Cámaras virtuales", e.Message);
+            }
         }
     }
 

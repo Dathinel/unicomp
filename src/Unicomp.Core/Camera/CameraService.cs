@@ -123,10 +123,15 @@ public sealed class CameraService : IDisposable
         lock (_gate) return _cameras.TryGetValue(reference, out var camera) ? camera.Frames : 0;
     }
 
-    /// <summary>La escena de ahora: da de alta las cámaras nuevas (abre el servidor con la primera) y da de baja las que ya no están.</summary>
+    /// <summary>
+    /// La escena de ahora: da de alta las cámaras nuevas (abre el servidor con la primera) y da de baja las que ya no están, cerrando sus
+    /// flujos; sin cámaras el servidor se apaga y suelta el puerto. No lanza: lo que no se puede publicar (un puerto que no abre, un
+    /// nombre vacío) queda en <see cref="LastError"/>, porque lo llama el temporizador de la interfaz.
+    /// </summary>
     public void Update(CameraScene scene)
     {
         ArgumentNullException.ThrowIfNull(scene);
+        MjpegServer? closing = null;
         lock (_gate)
         {
             _scene = scene;
@@ -138,21 +143,39 @@ public sealed class CameraService : IDisposable
 
             foreach (var source in scene.Cameras)
             {
-                if (_cameras.TryGetValue(source.Reference, out var existing) && existing.Spec == Specialized(source.Spec)) continue;
-                _server ??= new MjpegServer(_port);
-                string reference = source.Reference;
-                var camera = new VirtualCamera(reference, Specialized(source.Spec), () => ViewOf(reference));
-                _cameras[reference] = camera;
-                _server.Set(reference, camera.Feed, camera.Spec.InfoJson(reference));
+                try
+                {
+                    if (_cameras.TryGetValue(source.Reference, out var existing) && existing.Spec == Specialized(source.Spec)) continue;
+                    _server ??= new MjpegServer(_port);
+                    string reference = source.Reference;
+                    var camera = new VirtualCamera(reference, Specialized(source.Spec), () => ViewOf(reference));
+                    _server.Set(reference, camera.Feed, camera.Spec.InfoJson(reference));
+                    _cameras[reference] = camera;
+                    LastError = null;
+                }
+                catch (Exception e) when (e is ArgumentException or System.Net.Sockets.SocketException or InvalidOperationException or ObjectDisposedException)
+                {
+                    LastError = $"La cámara «{source.Reference}» no se pudo publicar: {e.Message}";
+                }
             }
 
-            if (_cameras.Count > 0 && _thread is null)
+            if (_cameras.Count == 0 && _server is not null)
+            {
+                closing = _server;
+                _server = null;
+            }
+            else if (_cameras.Count > 0 && _thread is null)
             {
                 _thread = new Thread(Loop) { IsBackground = true, Name = "Cámaras virtuales", Priority = ThreadPriority.BelowNormal };
                 _thread.Start();
             }
         }
+
+        closing?.Dispose();
     }
+
+    /// <summary>Por qué la última <see cref="Update"/> no pudo publicar una cámara (null si fue bien).</summary>
+    public string? LastError { get; private set; }
 
     /// <summary>La simulación se rearmó: el reloj virtual vuelve a 0 y cada cámara espera su primer cuadro.</summary>
     public void Reset()
