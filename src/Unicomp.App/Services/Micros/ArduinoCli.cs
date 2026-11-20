@@ -237,12 +237,17 @@ public sealed partial class ArduinoCli(string executable, string cacheFolder)
         string name = Path.GetFileName(folder);
         if (!File.Exists(Path.Combine(folder, name + ".ino")))
             return new FirmwareBuild(false, null, $"No está «{name}.ino» en «{folder}»", "", clock.Elapsed, false);
+        return await InBuildFolderAsync(folder, () => BuildLockedAsync(folder, name, fqbn, clock, cancellationToken), cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task<FirmwareBuild> BuildLockedAsync(string folder, string name, string fqbn, Stopwatch clock, CancellationToken cancellationToken)
+    {
         if (Cached(folder, fqbn) is { } done)
             return new FirmwareBuild(true, done, $"«{name}» sin cambios: se usa la imagen ya compilada", "", clock.Elapsed, true);
         if (!OptimizeForDebug && IdeBuild(folder, fqbn) is { } ide && File.GetLastWriteTimeUtc(ide) > PackagesChanged)
             return new FirmwareBuild(true, Keep(ide, folder, fqbn), $"«{name}» ya compilado en el Arduino IDE: se usa esa imagen", "", clock.Elapsed, true);
 
-        var (report, log) = await CompileAsync(folder, fqbn, cancellationToken).ConfigureAwait(false);
+        var (report, log) = await CompileLockedAsync(folder, fqbn, false, cancellationToken).ConfigureAwait(false);
         string? merged = report.BuildPath is { } p ? Path.Combine(p, name + ".ino.merged.bin") : null;
         if (!report.Success || merged is null || !File.Exists(merged))
             return new FirmwareBuild(false, null, report.Error ?? "arduino-cli no terminó bien", log, clock.Elapsed, false, report);
@@ -262,11 +267,14 @@ public sealed partial class ArduinoCli(string executable, string cacheFolder)
         string name = Path.GetFileName(folder);
         if (!File.Exists(Path.Combine(folder, name + ".ino")))
             return new FirmwareBuild(false, null, $"No está «{name}.ino» en «{folder}»", "", clock.Elapsed, false);
-        var (report, log) = await CompileAsync(folder, fqbn, cancellationToken).ConfigureAwait(false);
-        if (!report.Success) return new FirmwareBuild(false, null, report.Error ?? "arduino-cli no terminó bien", log, clock.Elapsed, false, report);
-        string? merged = report.BuildPath is { } p ? Path.Combine(p, name + ".ino.merged.bin") : null;
-        string? image = merged is not null && File.Exists(merged) && new FileInfo(merged).Length == McuOpenOptions.FlashBytes ? Keep(merged, folder, fqbn) : null;
-        return new FirmwareBuild(true, image, report.Size?.Describe() ?? "Compilado", log, clock.Elapsed, false, report);
+        return await InBuildFolderAsync(folder, async () =>
+        {
+            var (report, log) = await CompileLockedAsync(folder, fqbn, false, cancellationToken).ConfigureAwait(false);
+            if (!report.Success) return new FirmwareBuild(false, null, report.Error ?? "arduino-cli no terminó bien", log, clock.Elapsed, false, report);
+            string? merged = report.BuildPath is { } p ? Path.Combine(p, name + ".ino.merged.bin") : null;
+            string? image = merged is not null && File.Exists(merged) && new FileInfo(merged).Length == McuOpenOptions.FlashBytes ? Keep(merged, folder, fqbn) : null;
+            return new FirmwareBuild(true, image, report.Size?.Describe() ?? "Compilado", log, clock.Elapsed, false, report);
+        }, cancellationToken).ConfigureAwait(false);
     }
 
     /// <summary><c>arduino-cli compile --format json</c> y su informe; el log es la salida del compilador tal cual.</summary>
@@ -274,7 +282,29 @@ public sealed partial class ArduinoCli(string executable, string cacheFolder)
         CompileAsync(folder, fqbn, false, cancellationToken);
 
     /// <summary>Con <paramref name="dumpProfile"/>, el informe trae el perfil de <c>sketch.yaml</c> de lo usado (F2.5).</summary>
-    public async Task<(CompileReport Report, string Log)> CompileAsync(string folder, string fqbn, bool dumpProfile, CancellationToken cancellationToken = default)
+    public Task<(CompileReport Report, string Log)> CompileAsync(string folder, string fqbn, bool dumpProfile, CancellationToken cancellationToken = default) =>
+        InBuildFolderAsync(folder, () => CompileLockedAsync(folder, fqbn, dumpProfile, cancellationToken), cancellationToken);
+
+    // Un solo cerrojo por carpeta de compilación para TODO lo que la toca (la rápida, arduino-cli y el daemon, el borrado de lo que
+    // falla y la copia de la imagen a la caché): sin él, el borrado de una compilación que acaba mal se llevaba la imagen buena que otra
+    // del mismo sketch acababa de dejar. Va por fuera de s_quick y de los sitios de compilador: nada que los tenga espera por este.
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, SemaphoreSlim> s_folders = new(StringComparer.OrdinalIgnoreCase);
+
+    private async Task<T> InBuildFolderAsync<T>(string folder, Func<Task<T>> work, CancellationToken cancellationToken)
+    {
+        var gate = s_folders.GetOrAdd(BuildFolderFor(folder), _ => new SemaphoreSlim(1, 1));
+        await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            return await work().ConfigureAwait(false);
+        }
+        finally
+        {
+            gate.Release();
+        }
+    }
+
+    private async Task<(CompileReport Report, string Log)> CompileLockedAsync(string folder, string fqbn, bool dumpProfile, CancellationToken cancellationToken)
     {
         bool built = false;
         string? reported = null;
