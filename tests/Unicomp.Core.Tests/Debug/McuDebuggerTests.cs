@@ -78,12 +78,12 @@ public sealed class McuDebuggerTests
     [Fact]
     public async Task Un_punto_de_parada_en_una_ruta_que_el_ELF_no_trae_se_pone_por_el_nombre_del_archivo()
     {
-        var gdb = new FakeGdb { Answer = ElfWith("C:/Temp/Unicomp/codigo/sesion1/servo_boton.ino") };
+        var gdb = new FakeGdb { Answer = ElfWith("C:/Temp/Unicomp/codigo/sesion1/U1/servo_boton/servo_boton.ino") };
         using var session = new GdbMiSession(gdb.Reader(), gdb);
         using var debugger = new McuDebugger(session);
-        var bp = await debugger.AddBreakpointAsync(@"C:\Temp\Unicomp\codigo\sesion2\servo_boton.ino", 13, "g > 3");
+        var bp = await debugger.AddBreakpointAsync(@"C:\Temp\Unicomp\codigo\sesion2\U1\servo_boton\servo_boton.ino", 13, "g > 3");
         Assert.Equal(1, bp.Id);
-        Assert.Contains("-break-insert -c \"g > 3\" --source \"servo_boton.ino\" --line 13", gdb.Commands);
+        Assert.Contains("-break-insert -c \"g > 3\" --source \"U1/servo_boton/servo_boton.ino\" --line 13", gdb.Commands);
         gdb.Output.CompleteAdding();
     }
 
@@ -145,6 +145,22 @@ public sealed class McuDebuggerTests
         Assert.Contains("2 fuentes", e.Message, StringComparison.Ordinal);
         // Y no deja el punto puesto en las dos.
         Assert.Contains("-break-delete 1", gdb.Commands);
+        gdb.Output.CompleteAdding();
+    }
+
+    /// <summary>
+    /// Ucrev4, hallazgo 3: un único <c>control.cpp</c> en otra carpeta (el ELF no tiene el pedido) no se acepta por casar con el nombre
+    /// suelto: tiene que conservar al menos la carpeta y el archivo del pedido (<c>a/control.cpp</c>).
+    /// </summary>
+    [Fact]
+    public async Task Un_punto_de_parada_en_un_unico_homonimo_de_otra_carpeta_no_se_acepta()
+    {
+        var gdb = new FakeGdb { Answer = ElfWith("C:/Temp/Unicomp/sesion1/src/b/control.cpp") };
+        using var session = new GdbMiSession(gdb.Reader(), gdb);
+        using var debugger = new McuDebugger(session);
+        var e = await Assert.ThrowsAsync<MiException>(() => debugger.AddBreakpointAsync(@"C:\Temp\Unicomp\sesion2\src\a\control.cpp", 30).WaitAsync(TimeSpan.FromSeconds(10)));
+        Assert.Contains("a/control.cpp", e.Message, StringComparison.Ordinal);
+        Assert.Empty(debugger.Breakpoints);
         gdb.Output.CompleteAdding();
     }
 

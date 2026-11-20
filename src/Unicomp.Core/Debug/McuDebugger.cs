@@ -141,15 +141,18 @@ public sealed class McuDebugger(GdbMiSession session) : IDisposable
     }
 
     /// <summary>
-    /// Un punto que gdb puso por un sufijo de la ruta pedida: tiene que ser en un solo archivo y que acabe en ese sufijo. Con varias
+    /// Un punto que gdb puso por un sufijo de la ruta pedida: tiene que ser en un solo archivo y que acabe en ese sufijo (de dos componentes como mínimo si el pedido los tiene: carpeta y archivo). Con varias
     /// fuentes que casan (el nombre suelto de dos <c>control.cpp</c>) no se acepta a ciegas: se quita el punto y se dice.
     /// </summary>
     private async Task CheckPlacedAsync(MiValue results, MiValue placed, string sent, string requested, string cmd, CancellationToken cancel)
     {
         var places = results.Items.Where(i => i.Name is null).Select(i => i.Value).Concat(placed["locations"]?.All() ?? []).DefaultIfEmpty(placed);
+        // Como mínimo la carpeta y el archivo del pedido (la del sketch, que se llama como su .ino): el nombre suelto de un homónimo de otra carpeta no basta.
+        string[] parts = GdbPath(requested).Split('/', StringSplitOptions.RemoveEmptyEntries);
+        string need = sent.Contains('/', StringComparison.Ordinal) || parts.Length < 2 ? sent : string.Join('/', parts[^2..]);
         var files = places.Select(p => p.Str("fullname") ?? p.Str("file")).OfType<string>().Select(GdbPath).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         string? problem = files.Count > 1 ? string.Create(CultureInfo.InvariantCulture, $"«{sent}» casa con {files.Count} fuentes del programa ({string.Join(", ", files)}) y la ruta «{requested}» no basta para decidir cuál")
-            : files.Count == 1 && !(files[0].Equals(sent, StringComparison.OrdinalIgnoreCase) || files[0].EndsWith("/" + sent, StringComparison.OrdinalIgnoreCase)) ? $"gdb puso el punto en «{files[0]}», que no es «{sent}»"
+            : files.Count == 1 && !(files[0].Equals(need, StringComparison.OrdinalIgnoreCase) || files[0].EndsWith("/" + need, StringComparison.OrdinalIgnoreCase)) ? $"gdb puso el punto en «{files[0]}», que no es «{need}»: la ruta «{requested}» no está en el programa"
             : null;
         if (problem is null) return;
         if (placed.Number("number") is { } id)
