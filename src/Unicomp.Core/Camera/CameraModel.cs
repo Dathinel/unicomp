@@ -85,7 +85,7 @@ public sealed record CameraSpec
     /// OpenCV: el píxel (0, 0) tiene su centro en (0, 0), así que el punto principal es (W−1)/2, (H−1)/2).
     /// </summary>
     public string InfoJson(string name) => string.Create(CultureInfo.InvariantCulture,
-        $"{{\"name\":\"{name}\",\"width\":{Width},\"height\":{Height},\"fps\":{Fps},\"fx\":{Fx:R},\"fy\":{Fy:R},\"cx\":{(Width - 1) / 2.0:R},\"cy\":{(Height - 1) / 2.0:R},\"distCoeffs\":[{K1:R},{K2:R},{P1:R},{P2:R},0],\"focalMm\":{FocalMm:R},\"sensorMm\":[{SensorWidthMm:R},{SensorHeightMm:R}],\"jpegQuality\":{JpegQuality}}}");
+        $"{{\"name\":\"{System.Text.Json.JsonEncodedText.Encode(name)}\",\"width\":{Width},\"height\":{Height},\"fps\":{Fps},\"fx\":{Fx:R},\"fy\":{Fy:R},\"cx\":{(Width - 1) / 2.0:R},\"cy\":{(Height - 1) / 2.0:R},\"distCoeffs\":[{K1:R},{K2:R},{P1:R},{P2:R},0],\"focalMm\":{FocalMm:R},\"sensorMm\":[{SensorWidthMm:R},{SensorHeightMm:R}],\"jpegQuality\":{JpegQuality}}}");
 }
 
 /// <summary>Dónde está la cámara y hacia dónde mira, en el mundo de la escena (metros, y arriba, mano derecha).</summary>

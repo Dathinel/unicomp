@@ -319,7 +319,7 @@ Con `shift=2`, un firmware cuyo `loop()` no duerme va a **0,15–0,27×** (F0; l
 - **Quién limita.** El coordinador suma por ventana el tiempo de pared de la fase W (con las llamadas que atendió) y el de la fase M de cada micro (de soltarlo a «hecha», sin las llamadas). Gana el mayor: «Limita U1 (ESP32): su firmware no duerme. La emulación da ×0,15» o «Limita el circuito: ×0,6». «No duerme» se afirma si `idleVirtualNs` (§2.4.6) es menos del 10 % del tiempo virtual de la ventana.
 - **Primera vez por sesión**, una barra informativa en Montaje: «El firmware de U1 no duerme, así que la emulación del ESP32 va a ×0,15 del tiempo real. Lo que mide el firmware y lo que marcan los instrumentos es exacto; solo va más lento. Si `loop()` espera con `delay()`, la simulación va más rápido.» Con «No volver a mostrar».
 - **Tarjeta del micro** en el inspector: velocidad propia, CPU del invitado ocupada (`1 − idleVirtualNs/virtual`) e instrucciones por segundo.
-- **Todo sigue al tiempo virtual:** las marcas del monitor serie, el osciloscopio, la animación 3D (va a cámara lenta) y, desde F6, el audio, que se silencia por debajo de ×0,9.
+- **Todo sigue al tiempo virtual:** las marcas del monitor serie, el osciloscopio, la animación 3D (va a cámara lenta) y, desde F6, el audio: sigue al tiempo virtual con el tono proporcional a la velocidad (a ×0,5, una octava más grave, §6.4) y se **calla por debajo de ×0,25** (revisión de F6, hallazgo 7).
 - **Hacia fuera:** un cliente TCP conectado a la estación por el reenvío del 3333 recibe una trama cada 6,7 s de pared a ×0,15. La tarjeta del micro lo dice.
 - **Plazos de pared que dependen de esto:** la autoprueba de F1.8 simula 10 s y se le dan 120 s de pared; ningún vigilante de Unicomp mide el avance del micro en tiempo de pared, sino su latido (§2.4.6).
 
@@ -1970,6 +1970,27 @@ Las decisiones que el diseño recomendaba se tomaron sin preguntar (MJPEG local 
 - Profundidad de campo, desenfoque de movimiento, *rolling shutter*, balance de blancos y la luz del anillo LED de la `Webcam_1080p_anillo` no entraron.
 - `Microfono_MAX4466` no consume corriente en el MNA (0,5 mA reales) y no tiene el recorte de banda de la cápsula (50 Hz–16 kHz).
 - Una cámara por MJPEG gasta CPU de la simulación mientras alguien mira; con el montaje grande conviene bajar `Supersample` a 1 (error del ArUco: 0,5 mm en lugar de 0,2).
+
+## Revisión de F6 (20-nov, `ronda/f6-rev`)
+
+Revisión de lectura de Gemini sobre la unión de F6 (`bf322cf`): 12 hallazgos (informe en `mesa-agentes\datos	rabajosgy-ucf6rev-20261120-070220`). Cada uno se verificó primero con una prueba que fallaba; las pruebas están en `Camera\CameraReviewTests`, `Audio\AudioReviewTests` y `Sound\WasapiTests`. Los commits agrupan los hallazgos que comparten archivos (no se pudo partir el mismo archivo por hallazgo).
+
+| # | Hallazgo | Reproducido | Qué se hizo | Commit |
+|---|---|---|---|---|
+| 1 | `Host` ausente, con espacio antes de los dos puntos, repetido o `localhost:evil.com` pasaba | Sí (5 de 5 variantes) | `Host` obligatorio y estricto (una sola cabecera, `127.0.0.1`, `localhost` o `[::1]`, y el puerto, si lo lleva, numérico y el del servidor); si no, 403. No se permite HTTP/1.0 sin `Host`: ningún cliente de visión lo necesita (ffmpeg y `urllib` lo mandan) y un navegador siempre lo manda | `18b0db2` |
+| 2 | Una referencia con espacios o acentos lanzaba `ArgumentException` en el hilo de la interfaz | Sí | El nombre va codificado (`Uri.EscapeDataString`) en la dirección y escapado en el `.json`; `CameraService.Update` no lanza (`LastError`) y `OnCameraTick` captura y avisa una vez | `18b0db2` |
+| 3 | Quitar una cámara dejaba colgados los flujos abiertos | Sí (el cliente no recibía el cierre en 5 s) | `CameraFeed.Close` al quitar, sustituir o cerrar el servidor | `18b0db2` |
+| 4 | El servidor no se apagaba sin cámaras ni al desactivarlo; el puerto nuevo no se aplicaba | Sí | Sin cámaras `CameraService` cierra el servidor y suelta el puerto; apagar la casilla o cambiar el puerto cierra el servicio y lo reabre con el ajuste | `18b0db2` |
+| 5 | `LongRunning` con `async` no aísla del grupo de hilos | **La afirmación es cierta** (el hilo dedicado acaba en el primer `await`), **pero el síntoma no se reproduce**: con el grupo saturado el servidor responde en menos de 1,5 s también antes del arreglo (las continuaciones de los sockets van por E/S). El timeout de la suite era de carga | Se quitó el `LongRunning` y se corrigió el comentario; sin hilos propios ni sockets bloqueantes | `18b0db2` |
+| 6 | El micrófono real llega cortado con la cosimulación lenta (la cola se descarta o se rellena de silencio) | Sí, por análisis (la captura va en tiempo de pared; no hay forma de probarla con un micrófono real) | No se implementó el estiramiento: `AudioInputPolicy` no ofrece el micrófono del PC con micro emulado ni a velocidad distinta de ×1 y la App lo avisa; un WAV, el aplauso o un generador siguen al tiempo virtual | `00482a5` |
+| 7 | El diseño decía «se silencia por debajo de ×0,9» y el código llegaba a ×0,05 | Sí (contradicción) | Decisión: el tono proporcional a la velocidad (§6.4) es lo honesto; `WasapiSink.MinRate = 0,25` calla por debajo (más de dos octavas más grave es ruido) y se corrigió el §2.4. A ×0,5 sigue sonando | `00482a5` |
+| 8 | `_phases` retenía emisores quitados si la cuenta no bajaba | Sí (solo con un sustituto callado: los callados no tienen fase y la cuenta no sube) | Se depura cada vez que cambia la lista de emisores | `2feb17f` |
+| 9 | `Pause` no vaciaba el bloque de audio a medias | Sí | `Pause` llama a `Flush` | `2feb17f` |
+| 10 | `Assert.True(Queued > 0 \|\| Underruns >= 0)` es siempre cierta | Sí (tautología) | Ahora exige más de 1000 muestras en cola tras entregar 14 400 | `00482a5` |
+| 11 | Las fuentes no vuelven a empezar al rearmar (el aplauso de un solo uso calla) | Sí (el segundo aplauso daba 0,000 V) | `IAudioSource.Rewind` (método por omisión); lo implementan `ClapSource`, `SampleSource` y `SignalSource`, y `LiveSimulation` lo llama al rearmar. El micrófono del PC no lo necesita | `2feb17f` |
+| 12 | El volumen por corriente se aplica a cualquier `IsBuzzer`, no solo al activo | Sí (con `maxCurrent` en el pasivo sonaba por debajo del máximo) | Solo el `Buzzer` activo se modula por su corriente | `2feb17f` |
+
+**Pendiente:** estirar o remuestrear la captura del micrófono del PC para poder usarlo con la cosimulación lenta (hoy no se ofrece); la comprobación de `Host` sigue siendo la única defensa contra DNS rebinding (el MJPEG no lleva autenticación: cualquier programa del PC en 127.0.0.1 lo ve).
 
 ## Revisión ucrev1 (19-nov)
 

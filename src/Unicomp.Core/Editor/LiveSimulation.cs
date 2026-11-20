@@ -198,7 +198,7 @@ public sealed class LiveSimulation(ComponentCatalog catalog) : IDisposable
     /// <summary>El activo suena según lo que le circula (a 15 mA, el máximo de la hoja); el pasivo, a su PWM, siempre al máximo.</summary>
     private double EmitterVolume(ISoundEmitter emitter) =>
         _sim is { } sim && _emitterOwners.TryGetValue(emitter, out string? reference) && _circuit.Components.Find(c => c.Reference == reference) is { } c
-            && catalog.Find(c.DefinitionId) is { IsBuzzer: true } && sim.Elements.GetValueOrDefault(reference) is { } element
+            && emitter is Devices.BuiltIn.Buzzer { IsActive: true } && catalog.Find(c.DefinitionId) is { IsBuzzer: true } && sim.Elements.GetValueOrDefault(reference) is { } element
             ? Math.Clamp(Math.Abs(element.Current) / 0.015, 0, 1) : 1;
 
     /// <summary>Quien abre los micros con firmware (la App, con el módulo del ESP32); null, ningún micro se emula.</summary>
@@ -519,6 +519,8 @@ public sealed class LiveSimulation(ComponentCatalog catalog) : IDisposable
         _running = false;
         _thread?.Join();
         _thread = null;
+        // El bloque de audio a medias llega a la salida al parar (si no, hasta 10 ms quedan retenidos).
+        lock (_gate) _audio?.Flush();
     }
 
     /// <summary>Avanza de forma síncrona (pruebas y autoprueba) y devuelve la instantánea.</summary>
@@ -772,7 +774,10 @@ public sealed class LiveSimulation(ComponentCatalog catalog) : IDisposable
             _emitters = [.. _emitterOwners.Keys];
             _audio?.Reset();
             foreach (var (reference, source) in _audioSources)
+            {
+                source.Rewind();
                 if (_sim.Elements.GetValueOrDefault(reference) is IAudioInput input) input.Source = source;
+            }
             var nodes = _sim.Nodes;
             _watches = [.. _circuit.Components.SelectMany(c =>
             {

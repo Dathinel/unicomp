@@ -18,6 +18,9 @@ public sealed unsafe partial class WasapiSink : IAudioSink, IDisposable
     /// <summary>CLSCTX_INPROC_SERVER | CLSCTX_INPROC_HANDLER | CLSCTX_LOCAL_SERVER | CLSCTX_REMOTE_SERVER (CLSCTX_ALL de la cabecera de COM).</summary>
     private const uint ClsctxAll = 0x17;
     private const double TargetSeconds = 0.1;
+
+    /// <summary>Por debajo de esta razón (la simulación a menos de ×0,25: más de dos octavas más grave) el audio se calla: sería ruido, no un tono.</summary>
+    public const double MinRate = 0.25;
     private readonly Lock _gate = new();
     private readonly Queue<float> _queue = new();
     private readonly Thread _thread;
@@ -56,6 +59,12 @@ public sealed unsafe partial class WasapiSink : IAudioSink, IDisposable
     public double Rate
     {
         get { lock (_gate) return _rate; }
+    }
+
+    /// <summary>La razón está por debajo de <see cref="MinRate"/>: se consume la cola pero se entrega silencio.</summary>
+    public bool Muted
+    {
+        get { lock (_gate) return _rate < MinRate; }
     }
 
     public void Write(ReadOnlySpan<float> samples)
@@ -141,7 +150,7 @@ public sealed unsafe partial class WasapiSink : IAudioSink, IDisposable
                         }
 
                         float next = _queue.Count > 0 ? _queue.Peek() : previous;
-                        output[i] = previous + (next - previous) * (float)position;
+                        output[i] = _rate < MinRate ? 0 : previous + (next - previous) * (float)position;
                     }
                 }
 
@@ -174,7 +183,7 @@ public sealed unsafe partial class WasapiSink : IAudioSink, IDisposable
 /// <summary>
 /// Captura del micrófono del PC por WASAPI (modo compartido, 48 kHz mono) como <see cref="IAudioSource"/>: lo que llega del dispositivo se
 /// escala a pascales con <see cref="FullScalePascals"/> (±1,0 de fondo de escala = esa presión de pico) y espera en una cola de 1 s. Solo se abre
-/// cuando el usuario lo pide: Windows respeta su ajuste de privacidad (si el acceso está denegado, <see cref="TryOpen"/> da el motivo).
+/// cuando el usuario lo pide y solo a ×1 (<see cref="AudioInputPolicy"/>: va en tiempo de pared; a otra velocidad la cola se descarta o se rellena con silencio): Windows respeta su ajuste de privacidad (si el acceso está denegado, <see cref="TryOpen"/> da el motivo).
 /// </summary>
 [SupportedOSPlatform("windows")]
 public sealed unsafe partial class WasapiCapture : IAudioSource, IDisposable
