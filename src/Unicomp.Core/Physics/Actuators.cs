@@ -234,10 +234,15 @@ public sealed class StepperDrive(string casePart, double holdingTorque, int step
         return _joint >= 0 && !double.IsNaN(value);
     }
 
-    /// <summary><c>target</c>: el ángulo del driver (rad); el primero que llega es el cero del rotor.</summary>
+    /// <summary>El driver está deshabilitado (EN alto, SLEEP o RESET bajos): sin corriente en las bobinas, el rotor queda suelto.</summary>
+    public bool Released { get; private set; }
+
+    /// <summary><c>target</c>: el ángulo del driver (rad); el primero que llega es el cero del rotor. NaN: el driver suelta el eje.</summary>
     public void Apply(string output, double value)
     {
-        if (output != "target" || double.IsNaN(value)) return;
+        if (output != "target") return;
+        Released = double.IsNaN(value);
+        if (Released) return;
         if (double.IsNaN(_origin)) _origin = value;
         Target = value - _origin;
     }
@@ -245,6 +250,11 @@ public sealed class StepperDrive(string casePart, double holdingTorque, int step
     public void Before(PhysicsScene scene, double dt)
     {
         if (_joint < 0) return;
+        if (Released)
+        {
+            scene.World.Motor(_joint, MotorMode.Off, 0);
+            return;
+        }
         double poles = stepsPerTurn / 4.0, target = Target;
         double cycles = Math.Round(poles * (target - Angle) / (2 * Math.PI));
         double equilibrium = target - cycles * 2 * Math.PI / poles;
@@ -261,6 +271,8 @@ public sealed class StepperDrive(string casePart, double holdingTorque, int step
         _last = now;
         Angle += turned;
         Speed = turned / dt;
+        // Suelto, el eje gira por la carga: no son pasos perdidos del motor.
+        if (Released) return;
         // Ciclos eléctricos de atraso: cada uno son 4 pasos que el rotor ya no recupera.
         long cycles = (long)Math.Round(stepsPerTurn / 4.0 * (Target - Angle) / (2 * Math.PI));
         if (cycles * 4 != Lost)

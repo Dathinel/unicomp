@@ -70,7 +70,8 @@ public sealed class StepDriver : IDeviceModel
     /// <summary>Ángulo del eje en la física (grados); null sin física.</summary>
     public double? Shaft { get; private set; }
 
-    public void Physics(IPhysicsContext ctx, double dt) => Shaft = StepperPhysics.Follow(ctx, Angle);
+    /// <summary>Deshabilitado, el driver no da corriente a las bobinas: pide al eje que quede suelto (NaN).</summary>
+    public void Physics(IPhysicsContext ctx, double dt) => Shaft = StepperPhysics.Follow(ctx, Enabled ? Angle : double.NaN);
 
     public void PhysicsDetached() => Shaft = null;
 
