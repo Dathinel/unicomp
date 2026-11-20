@@ -27,7 +27,13 @@ public sealed class OrbitCamera
     /// <summary>Proyección ortográfica (vista cenital para el informe); cualquier giro vuelve a perspectiva.</summary>
     public bool Orthographic { get; set; }
 
-    public Vec3 Position => Target + Distance * Direction;
+    /// <summary>
+    /// «Mirar por la cámara» (F6, §6.1): la vista de una cámara virtual (matriz de vista) y su campo de visión vertical en radianes; mientras
+    /// esté puesta la cámara no orbita: manda esta vista, con la proporción del sensor. null vuelve a la órbita de siempre.
+    /// </summary>
+    public (Matrix4x4 View, float VerticalFov, float Aspect)? Through { get; set; }
+
+    public Vec3 Position => Through is { } t && Matrix4x4.Invert(t.View, out var inverse) ? inverse.Translation : Target + Distance * Direction;
 
     private Vec3 Direction => new(MathF.Cos(Pitch) * MathF.Sin(Yaw), MathF.Sin(Pitch), MathF.Cos(Pitch) * MathF.Cos(Yaw));
 
@@ -90,10 +96,17 @@ public sealed class OrbitCamera
         return new Ray(Orthographic ? start : Position, Vec3.Normalize(target));
     }
 
-    public Matrix4x4 View => Matrix4x4.CreateLookAt(Position, Target, Vec3.UnitY);
+    public Matrix4x4 View => Through?.View ?? Matrix4x4.CreateLookAt(Position, Target, Vec3.UnitY);
 
     public Matrix4x4 Projection(float aspect)
     {
+        if (Through is { } through)
+        {
+            // El marco del sensor cabe entero en la vista: si la ventana es más estrecha que el sensor, el campo vertical crece para que el ancho entre.
+            float fov = aspect >= through.Aspect ? through.VerticalFov : 2 * MathF.Atan(MathF.Tan(through.VerticalFov / 2) * through.Aspect / aspect);
+            return Matrix4x4.CreatePerspectiveFieldOfView(fov, aspect, Near, Far);
+        }
+
         if (!Orthographic) return Matrix4x4.CreatePerspectiveFieldOfView(FieldOfView, aspect, Near, Far);
         float height = 2 * Distance * MathF.Tan(FieldOfView / 2);
         return Matrix4x4.CreateOrthographic(height * aspect, height, Near, Far);

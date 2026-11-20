@@ -4,7 +4,7 @@ La genera `build\exportar-biblioteca.py` (Blender 5.1 en lote, ver la cabecera d
 
 ## `catalogo.json`: un solo formato
 
-Es el `ComponentCatalog` de `Unicomp.Core.Catalog` serializado tal cual (`CatalogJson`, camelCase, enums como texto): lo que lee la App, `CircuitViews`, `AutoPlace3D`, `WarningRules` y `CircuitAnalysis`. La geometría sale de Blender y el modelo eléctrico de **`build\electrico.json`**, escrito a mano; el exportador los funde. Un componente que no esté en `electrico.json` queda con `model: "None"` (sin modelo eléctrico): se dibuja igual, pero no simula ni avisa. Hoy (17-nov): 236 componentes (68 de mecánica), 116 con modelo eléctrico.
+Es el `ComponentCatalog` de `Unicomp.Core.Catalog` serializado tal cual (`CatalogJson`, camelCase, enums como texto): lo que lee la App, `CircuitViews`, `AutoPlace3D`, `WarningRules` y `CircuitAnalysis`. La geometría sale de Blender y el modelo eléctrico de **`build\electrico.json`**, escrito a mano; el exportador los funde. Un componente que no esté en `electrico.json` queda con `model: "None"` (sin modelo eléctrico): se dibuja igual, pero no simula ni avisa. Hoy (20-nov): 238 componentes (68 de mecánica), 117 con modelo eléctrico; F6 añadió `Microfono_MAX4466` (behavior `microphone`) y `Marcador_ArUco_4x4_id7` (ambos de `componentes\modelar_f6.py` de la biblioteca 3D) y el bloque `camera` de las dos webcams (`electrico.json` → `electrical.camera`: pivote de la lente, vista y arriba de la imagen en el marco de la pieza, focal y sensor de la hoja).
 
 ```json
 {

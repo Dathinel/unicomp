@@ -96,6 +96,9 @@ public static class ModuleBehaviors
                 // El 49E suelto (SS49E): el mismo sensor que el del KY-024, sin comparador ni trimmer.
                 "hall-linear" => new HallSensor(pin("OUT"), ByRole(PinRole.Ground), pin("VCC"), e.Param("rout", 150), e.Param("null", 0.5),
                     e.Param("dip", 0.1266), e.Param("width", 0.1203), e.Param("swing", 0.21)) { Stimulus = SensorModels.Stimulus(def, instance) },
+                // Micrófono analógico (F6): sensibilidad de la cápsula (V/Pa), ganancia del módulo y polarización a VCC/2.
+                "microphone" => new Microphone(pin("OUT"), ByRole(PinRole.Ground), pin("VCC"), e.Param("sens", 0.0063), e.Param("gain", 25),
+                    e.Param("rout", 100), e.Param("bias", 0.5), e.Param("margin", 0.1)) { Stimulus = SensorModels.Stimulus(def, instance) },
                 "hall-switch-module" => new HallSwitchModule(pin("S"), ByRole(PinRole.Ground), pin("+"), e, SensorModels.Stimulus(def, instance)),
                 "module-load" => new ModuleLoad(ByRole(PinRole.PowerIn), ByRole(PinRole.Ground),
                     [.. def.Pins.Where(p => p.Role == PinRole.Bidirectional).Select(p => pin(p.Name))], e.Param("iq", 0), e.Param("pullup", 0)),

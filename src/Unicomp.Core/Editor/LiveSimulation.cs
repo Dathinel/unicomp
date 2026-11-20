@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using Unicomp.Core.Audio;
 using Unicomp.Core.Catalog;
 using Unicomp.Core.Circuit;
 using Unicomp.Core.Cosim;
@@ -160,6 +161,45 @@ public sealed class LiveSimulation(ComponentCatalog catalog) : IDisposable
         }
     }
     private readonly List<CircuitMcuPort> _ports = [];
+
+    private AudioEngine? _audio;
+    private ISoundEmitter[] _emitters = [];
+    private readonly Dictionary<ISoundEmitter, string> _emitterOwners = new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<string, IAudioSource> _audioSources = [];
+
+    /// <summary>
+    /// El motor de audio (F6): sintetiza lo que suena en el montaje (zumbadores activos y pasivos) en tiempo virtual y lo entrega a su
+    /// <see cref="IAudioSink"/>. null: no se sintetiza nada (el valor por omisión; el ajuste Sonido de la App lo activa).
+    /// </summary>
+    public AudioEngine? Audio
+    {
+        get { lock (_gate) return _audio; }
+        set
+        {
+            lock (_gate)
+            {
+                _audio = value;
+                if (value is not null) value.VolumeOf = EmitterVolume;
+            }
+        }
+    }
+
+    /// <summary>El sonido que oye un micrófono del montaje (<c>IAudioInput</c>: el MAX4466); null vuelve a su tono de estímulo. Vale también tras rearmar.</summary>
+    public void SetAudioSource(string reference, IAudioSource? source)
+    {
+        lock (_gate)
+        {
+            if (source is null) _audioSources.Remove(reference);
+            else _audioSources[reference] = source;
+            if (_sim?.Elements.GetValueOrDefault(reference) is IAudioInput input) input.Source = source;
+        }
+    }
+
+    /// <summary>El activo suena según lo que le circula (a 15 mA, el máximo de la hoja); el pasivo, a su PWM, siempre al máximo.</summary>
+    private double EmitterVolume(ISoundEmitter emitter) =>
+        _sim is { } sim && _emitterOwners.TryGetValue(emitter, out string? reference) && _circuit.Components.Find(c => c.Reference == reference) is { } c
+            && catalog.Find(c.DefinitionId) is { IsBuzzer: true } && sim.Elements.GetValueOrDefault(reference) is { } element
+            ? Math.Clamp(Math.Abs(element.Current) / 0.015, 0, 1) : 1;
 
     /// <summary>Quien abre los micros con firmware (la App, con el módulo del ESP32); null, ningún micro se emula.</summary>
     public IMcuHost? Micros { get; set; }
@@ -521,6 +561,7 @@ public sealed class LiveSimulation(ComponentCatalog catalog) : IDisposable
                 }
                 converged &= sim.Simulator.Converged;
                 sim.Devices.Advance(sim.Simulator.Time);
+                _audio?.Advance(sim.Simulator.Time, _emitters);
                 foreach (var w in _watches) w.Check(sim.Simulator);
                 if (scoped)
                 {
@@ -725,6 +766,13 @@ public sealed class LiveSimulation(ComponentCatalog catalog) : IDisposable
             _failures.Clear();
             _guard = new ShortGuard(_circuit, catalog, _sim);
             _short = ShortGuard.Structural(_circuit, catalog, _sim);
+            _emitterOwners.Clear();
+            foreach (var entry in _sim.Devices.Entries)
+                if (entry.Model is ISoundEmitter emitter) _emitterOwners[emitter] = entry.Component;
+            _emitters = [.. _emitterOwners.Keys];
+            _audio?.Reset();
+            foreach (var (reference, source) in _audioSources)
+                if (_sim.Elements.GetValueOrDefault(reference) is IAudioInput input) input.Source = source;
             var nodes = _sim.Nodes;
             _watches = [.. _circuit.Components.SelectMany(c =>
             {

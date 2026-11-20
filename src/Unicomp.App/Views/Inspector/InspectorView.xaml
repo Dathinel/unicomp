@@ -83,6 +83,26 @@
                 registros vivo (hexadecimal y binario por campos, la última escritura del firmware resaltada) y el registro de
                 transacciones del bus con su sello, filtro y exportación. Un modelo en rojo (sin combustible, trampa) dice por qué.
             -->
+            <!-- Cámara y audio virtuales (F6): la dirección MJPEG local de una webcam y la fuente de audio de un micrófono. -->
+            <local:InspectorSection x:Name="MediaSection" Key="camara-audio" Title="Cámara y audio">
+                <StackPanel Spacing="8">
+                    <StackPanel x:Name="CameraPanel" Spacing="4">
+                        <TextBlock x:Name="CameraInfoText" Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" TextTrimming="None" />
+                        <TextBox x:Name="CameraUrlBox" IsReadOnly="True" FontFamily="{StaticResource MonoFontFamily}" AutomationProperties.Name="Dirección MJPEG de la cámara" />
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <Button x:Name="CameraCopyButton" Content="Copiar dirección" Click="OnCameraCopyClick" />
+                            <Button x:Name="CameraLookButton" Content="Mirar por la cámara" Click="OnCameraLookClick" ToolTipService.ToolTip="Ctrl+Num 0" />
+                        </StackPanel>
+                        <TextBlock x:Name="CameraHintText" Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" TextTrimming="None" />
+                    </StackPanel>
+                    <StackPanel x:Name="AudioPanel" Spacing="4">
+                        <TextBlock Text="Sonido que oye" Style="{StaticResource TitleTextStyle}" />
+                        <ComboBox x:Name="AudioSourceBox" HorizontalAlignment="Stretch" SelectionChanged="OnAudioSourceChanged" AutomationProperties.Name="Fuente de audio del micrófono" />
+                        <TextBlock x:Name="AudioHintText" Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" TextTrimming="None" />
+                    </StackPanel>
+                </StackPanel>
+            </local:InspectorSection>
+
             <local:InspectorSection x:Name="BehaviorSection" Key="comportamiento" Title="Comportamiento">
                 <StackPanel Spacing="4">
                     <ComboBox x:Name="BehaviorDeviceBox" HorizontalAlignment="Stretch" SelectionChanged="OnBehaviorDeviceChanged" AutomationProperties.Name="Modelo del componente" />

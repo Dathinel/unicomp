@@ -440,7 +440,8 @@ internal sealed partial class MainWindow
             case "view.zoom100":
                 if (Canvas.ShowingSchematic) Canvas.Schematic.ZoomDefault(); else Hint("Zoom 100 % es del esquema; en el montaje, F encuadra.");
                 break;
-            case "view.top": Canvas.Assembly.Camera.TopView(); Refresh("Vista cenital ortográfica: Exportar PNG la guarda para el informe; arrastrar vuelve a perspectiva."); break;
+            case "view.lookThrough": ToggleLookThrough(session); break;
+            case "view.top": Canvas.Assembly.ExitLookThrough(); Canvas.Assembly.Camera.TopView(); Refresh("Vista cenital ortográfica: Exportar PNG la guarda para el informe; arrastrar vuelve a perspectiva."); break;
             case "view.grid":
                 _settings.Current.ShowGrid = !_settings.Current.ShowGrid;
                 Canvas.Assembly.Invalidate();
@@ -500,7 +501,8 @@ internal sealed partial class MainWindow
             case "sim.speedMax": SetSimSpeed(0, "lo más rápido"); break;
             case "sim.sound":
                 _settings.Current.Sound = !_settings.Current.Sound;
-                Refresh(_settings.Current.Sound ? "Sonido: el zumbador pita y el LED quemado chasquea." : "Sonido desactivado.");
+                ApplyAudioSettings();
+                Refresh(_settings.Current.Sound ? "Sonido: el zumbador suena por la salida de audio y el LED quemado chasquea." : "Sonido desactivado.");
                 break;
             case "sim.noteMeasurement": Refresh(Bench.NoteMeasurement()); break;
             case "sim.meter": OpenInstrument("multimetro", "Multímetro: elige la función y pon las puntas (M) en un pin, un hueco o un cable."); break;

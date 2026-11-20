@@ -90,6 +90,7 @@
                 <MenuFlyoutSeparator />
                 <MenuFlyoutItem Text="Encuadrar" Tag="view.fit" Click="OnActionClick" />
                 <MenuFlyoutItem Text="Cenital" Tag="view.top" Click="OnActionClick" />
+                <MenuFlyoutItem Text="Mirar por la cámara" Tag="view.lookThrough" Click="OnActionClick" />
                 <MenuFlyoutItem Text="Centrar selección" Tag="view.centerSelection" Click="OnActionClick" />
                 <MenuFlyoutItem Text="Acercar" Tag="view.zoomIn" Click="OnActionClick" />
                 <MenuFlyoutItem Text="Alejar" Tag="view.zoomOut" Click="OnActionClick" />

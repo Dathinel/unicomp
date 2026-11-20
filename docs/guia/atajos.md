@@ -62,6 +62,7 @@ Sin tecla de fábrica: Caja del módulo completa o compacta, Ficha del component
 | Siguiente vista | Ctrl+Tab |
 | Encuadrar | F |
 | Cenital | 7 |
+| Mirar por la cámara | Ctrl+Num 0 |
 | Centrar selección | Ctrl+Inicio |
 | Acercar | + |
 | Alejar | - |

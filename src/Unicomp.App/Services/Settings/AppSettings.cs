@@ -115,6 +115,10 @@ public sealed class AppSettings
     public bool ToggleLayer(string layer) => Layers[layer] = !LayerVisible(layer);
     public bool AnimateFlow { get; set; } = true;
     public bool Sound { get; set; }
+    /// <summary>Las cámaras del montaje por MJPEG local en 127.0.0.1 (F6); solo se abre un puerto si el montaje tiene una pieza con cámara.</summary>
+    public bool CameraServer { get; set; } = true;
+    /// <summary>Puerto del MJPEG local; si está ocupado, uno libre (se ve en el inspector de la cámara).</summary>
+    public int CameraPort { get; set; } = 8090;
     /// <summary>Medir reabre el banco si está cerrado (B13).</summary>
     public bool OpenBenchOnMeasure { get; set; } = true;
 

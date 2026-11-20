@@ -56,6 +56,8 @@ internal sealed partial class PreferencesView : UserControl
         SpeedBox.SelectedIndex = PreferencesDraft.SpeedIndex(s.SimulationSpeed);
         StepBox.Value = s.SimulationStepMicros;
         SoundBox.IsChecked = s.Sound;
+        CameraBox.IsChecked = s.CameraServer;
+        CameraPortBox.Value = s.CameraPort;
         AutosaveBox.Value = s.AutosaveMinutes;
         UpdatesBox.IsChecked = s.CheckForUpdates;
         BoardBox.Items.Clear();
@@ -94,6 +96,8 @@ internal sealed partial class PreferencesView : UserControl
         s.SimulationSpeed = PreferencesDraft.Speeds[Math.Max(0, SpeedBox.SelectedIndex)].Speed;
         s.SimulationStepMicros = double.IsFinite(StepBox.Value) ? (int)Math.Round(StepBox.Value) : s.SimulationStepMicros;
         s.Sound = SoundBox.IsChecked == true;
+        s.CameraServer = CameraBox.IsChecked == true;
+        s.CameraPort = double.IsFinite(CameraPortBox.Value) ? (int)Math.Round(CameraPortBox.Value) : s.CameraPort;
         s.AutosaveMinutes = double.IsFinite(AutosaveBox.Value) ? (int)Math.Round(AutosaveBox.Value) : s.AutosaveMinutes;
         s.CheckForUpdates = UpdatesBox.IsChecked == true;
         s.DefaultBoard = BoardBox.SelectedIndex >= 0 ? _boards[BoardBox.SelectedIndex] : s.DefaultBoard;
