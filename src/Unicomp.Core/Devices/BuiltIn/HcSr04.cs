@@ -1,3 +1,4 @@
+using Unicomp.Core.Audio;
 using Unicomp.Core.Cosim;
 
 namespace Unicomp.Core.Devices.BuiltIn;
@@ -83,15 +84,20 @@ public sealed class HcSr04 : IDeviceModel
 }
 
 /// <summary>
-/// Zumbador activo (lleva oscilador: suena con continua) o pasivo (piezo: suena con la frecuencia que le den, tone()). Lo que
-/// hace es visual hasta F6 (el audio): <c>on</c> y <c>frecuencia</c> en <see cref="Visual"/> para el altavoz del 3D, y cada
-/// cambio de tono en el registro. Activo: 2300 Hz de la hoja (TMB12A05); pasivo: la del PWM que le llega.
+/// Zumbador activo (lleva oscilador: suena con continua) o pasivo (piezo: suena con la frecuencia que le den, tone()). Es un
+/// <see cref="ISoundEmitter"/> (F6): el motor de audio sintetiza su onda cuadrada de banda limitada a su frecuencia y su ciclo
+/// exactos, no la corriente del MNA (a 10 kHz no la representa); <c>on</c> y <c>frecuencia</c> siguen en <see cref="Visual"/> para el
+/// altavoz del 3D, y cada cambio de tono en el registro. Activo: 2300 Hz de la hoja (TMB12A05); pasivo: la del PWM que le llega.
 /// </summary>
-public sealed class Buzzer(bool active) : IDeviceModel
+public sealed class Buzzer(bool active) : IDeviceModel, ISoundEmitter
 {
+    /// <summary>Frecuencia del zumbador activo (TMB12A05).</summary>
+    public const double ActiveHertz = 2300;
+
     private IDeviceHost? _host;
     private bool _level;
     private double _frequency;
+    private double _duty = 0.5;
 
     public DeviceInfo Info { get; } = new(active ? "zumbador-activo" : "zumbador-pasivo", active ? "Zumbador activo" : "Zumbador pasivo", 1, DeviceLevel.CSharp,
         [new("+", DevicePinRole.Input), new("-", DevicePinRole.Ground)])
@@ -101,7 +107,11 @@ public sealed class Buzzer(bool active) : IDeviceModel
 
     public bool Sounding => active ? _level : _frequency > 0;
 
-    public double Frequency => active ? (_level ? 2300 : 0) : _frequency;
+    public double Frequency => active ? (_level ? ActiveHertz : 0) : _frequency;
+
+    double ISoundEmitter.SoundFrequency => Frequency;
+
+    double ISoundEmitter.SoundDuty => active ? 0.5 : _duty;
 
     public void Attach(IDeviceHost host) => _host = host;
 
@@ -110,6 +120,7 @@ public sealed class Buzzer(bool active) : IDeviceModel
     public void OnPwm(string pin, PwmDescriptor d)
     {
         double f = d.Active && d.PeriodPs > 0 && d.Duty is > 0 and < 1 ? 1e12 / d.PeriodPs : 0;
+        if (f > 0) _duty = d.Duty;
         if (f == _frequency) return;
         _frequency = f;
         _host?.Log("tono", f > 0 ? $"{f:0} Hz" : "silencio");
