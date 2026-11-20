@@ -54,6 +54,33 @@ public static class CompilePlans
     ];
 }
 
+/// <summary>Las fases de instalar, quitar y actualizar del gestor de placas y bibliotecas (diseno-progreso.md); la descarga cuenta por su porcentaje.</summary>
+public static class ManagerPlans
+{
+    public static readonly IReadOnlyList<ProgressPhase> Install =
+    [
+        new("gestor.preparar", "preparando la instalación", 1),
+        new("gestor.descargar", "descargando", 30),
+        new("gestor.instalar", "instalando y configurando", 10),
+    ];
+
+    public static readonly IReadOnlyList<ProgressPhase> Uninstall = [new("gestor.quitar", "quitando", 3)];
+
+    public static readonly IReadOnlyList<ProgressPhase> Update = [new("gestor.indices", "bajando los índices de placas y bibliotecas", 8)];
+}
+
+/// <summary>Las fases de subir a la placa real: compilar (las de la completa o la rápida), conectar con la placa, escribir y reiniciar.</summary>
+public static class UploadPlans
+{
+    public static readonly ProgressPhase Connect = new("subir.conectar", "conectando con la placa", 3);
+
+    public static readonly ProgressPhase Write = new("subir.escribir", "escribiendo en la memoria flash", 15);
+
+    public static readonly ProgressPhase Restart = new("subir.reiniciar", "reiniciando la placa", 1);
+
+    public static IReadOnlyList<ProgressPhase> Plan { get; } = [CompilePlans.Prepare, .. CompilePlans.Full, Connect, Write, Restart];
+}
+
 /// <summary>
 /// Las fases de una compilación completa, que arduino-cli no cuenta: se leen de lo que va dejando en la carpeta de compilación
 /// (los prototipos del .ino.cpp y los primeros .o dicen que ya compila; el .map, que enlaza; el .elf, que hace la imagen) cada 400 ms

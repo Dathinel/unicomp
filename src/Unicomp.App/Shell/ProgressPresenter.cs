@@ -56,6 +56,30 @@ internal sealed class ProgressPresenter
         }
     }
 
+    /// <summary>
+    /// Lo mismo dentro de un diálogo (el InfoBar queda tapado): la barra, la línea y el botón Cancelar son los del diálogo. La línea
+    /// queda con el último estado; el texto final lo pone quien llama.
+    /// </summary>
+    public async Task<T> RunInDialogAsync<T>(string title, IReadOnlyList<ProgressPhase> plan, Microsoft.UI.Xaml.Controls.ProgressBar bar, Microsoft.UI.Xaml.Controls.TextBlock line,
+        Microsoft.UI.Xaml.Controls.Button? cancel, Func<OperationProgress, Task<T>> work, Func<T, bool>? succeeded = null)
+    {
+        ArgumentNullException.ThrowIfNull(work);
+        using var progress = new OperationProgress(title, plan, _history);
+        bool ok = false;
+        try
+        {
+            using var binder = new ProgressBinder(progress, bar, line, cancel);
+            var result = await work(progress);
+            ok = succeeded?.Invoke(result) ?? true;
+            return result;
+        }
+        finally
+        {
+            progress.Finish(ok);
+            _settings.SaveIfChanged();
+        }
+    }
+
     /// <summary>Lo mismo para una tarea sin resultado.</summary>
     public Task RunAsync(string title, IReadOnlyList<ProgressPhase> plan, Func<IOperationReporter, Task> work, bool canCancel = true, CancellationToken outer = default) =>
         RunAsync<bool>(title, plan, async reporter => { await work(reporter); return true; }, canCancel, outer);
