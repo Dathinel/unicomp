@@ -4,6 +4,12 @@
 
 Una entrada por tarea: qué cambia para quien usa la app y la evidencia. El detalle de clases está en el historial de git y el diseño en `docs/diseno.md`.
 
+### Revisión ucrev1: compilación rápida, física y SPI (19-nov, `main`)
+
+- **Compilación rápida:** la cabecera precompilada se descarta si cambia cualquiera de sus encabezados (huella del `.d` del compilador); quitar un fuente o cambiar `partitions.csv` y demás archivos de datos manda a la compilación completa; un programa que no cabe en la placa es un fallo, como en arduino-cli; y la cabecera de fondo y el sketch comparten un solo límite de dos compiladores.
+- **Física:** al quitar el reloj de la física, el servo, los sensores de reflexión, el HC-SR04 y los pasos vuelven a su modo autónomo; un driver de pasos deshabilitado (EN alto, SLEEP o RESET bajos) suelta el eje.
+- **SPI:** el byte y su respuesta salen del bus que lo emite (HSPI o VSPI) y de las redes de SCK, MOSI y MISO (módulo rehecho). Detalle y lo que queda sin hacer en `docs/diseno-micros-fisica.md` («Revisión ucrev1»).
+
 ### Biblioteca limpia de marcas, piezas de F4 y F5 y la banda desde la App (17-nov, `main`)
 
 - **Biblioteca sin rutas, textos personales ni logotipos** (`diseno-cad.md` §7.6): `build\revisar-biblioteca.py` sale limpio sobre las 236 piezas. Fuera la ruta `D:\cosas uni\…` de las LCD 1602, el «lab 2» y las fotos personales, el rótulo «EBYTE» del E01-ML01DP5 (blindaje liso), «Joy-it», «Adafruit #815», «Pololu #713», «Songle», «Mean Well», «Ai-Thinker» y «DOIT»; `Laptop_TUF_A15` pasa a **`Portatil_15`** sin el logotipo «TUF GAMING». Revisión visual de logotipos hecha (`legal.md`): también se quitaron «TI» e «IR» de las marcas impresas de los 74HC14/74HC86 y del IRLZ44N y «ESPRESSIF» con su FCC ID del blindaje del ESP-WROOM-32.
