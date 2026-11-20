@@ -94,7 +94,7 @@ public sealed partial class ArduinoCli(string executable, string cacheFolder)
     /// <c>%LOCALAPPDATA%\arduino\sketches\&lt;MD5 de la ruta del sketch&gt;</c>. Así el primer clic tras compilar en el IDE no compila otra vez.
     /// shortcut: supone la caché de compilación por omisión de arduino-cli (no lee su <c>build_cache.path</c>).
     /// </summary>
-    public static string? IdeBuild(string folder, string fqbn, string? arduinoCache = null)
+    public static string? IdeBuild(string folder, string fqbn, string? arduinoCache = null, string? print = null)
     {
         arduinoCache ??= Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "arduino");
         string build = IdeBuildFolder(arduinoCache, folder);
@@ -115,7 +115,7 @@ public sealed partial class ArduinoCli(string executable, string cacheFolder)
         // La huella del contenido de los fuentes y los datos (la misma de la caché), no sus fechas: un archivo restaurado de una copia
         // (partitions.csv) lleva una fecha vieja y la imagen de antes parecería al día. La huella tiene que ser posterior a la imagen: una
         // compilación de fuera (el Arduino IDE) que la reescriba después deja una huella que ya no habla de ella.
-        return File.ReadAllText(stamp) == Fingerprint(folder, fqbn) && File.GetLastWriteTimeUtc(stamp) >= File.GetLastWriteTimeUtc(merged) ? merged : null;
+        return File.ReadAllText(stamp) == (print ?? Fingerprint(folder, fqbn)) && File.GetLastWriteTimeUtc(stamp) >= File.GetLastWriteTimeUtc(merged) ? merged : null;
     }
 
     /// <summary>
@@ -221,7 +221,7 @@ public sealed partial class ArduinoCli(string executable, string cacheFolder)
         File.WriteAllText(PackagesStamp, DateTime.UtcNow.ToString("O", System.Globalization.CultureInfo.InvariantCulture));
     }
 
-    private string ImagePath(string folder, string fqbn) => Path.Combine(cacheFolder, $"{Path.GetFileName(folder)}-{Fingerprint(folder, fqbn)}{(OptimizeForDebug ? DebugSuffix : "")}.bin");
+    private string ImagePath(string folder, string fqbn, string? print = null) => Path.Combine(cacheFolder, $"{Path.GetFileName(folder)}-{print ?? Fingerprint(folder, fqbn)}{(OptimizeForDebug ? DebugSuffix : "")}.bin");
 
     private const string DebugSuffix = "-og";
 
@@ -250,18 +250,21 @@ public sealed partial class ArduinoCli(string executable, string cacheFolder)
 
     private async Task<FirmwareBuild> BuildLockedAsync(string folder, string name, string fqbn, Stopwatch clock, CancellationToken cancellationToken)
     {
+        // La huella del contenido de antes de compilar: con ella se compila y se publica todo (la clave de la caché incluida), nunca con la
+        // de después, que puede ser la de una edición guardada mientras compilaba.
+        string print = Fingerprint(folder, fqbn);
         if (Cached(folder, fqbn) is { } done)
             return new FirmwareBuild(true, done, $"«{name}» sin cambios: se usa la imagen ya compilada", "", clock.Elapsed, true);
-        if (!OptimizeForDebug && IdeBuild(folder, fqbn) is { } ide && File.GetLastWriteTimeUtc(ide) > PackagesChanged)
-            return new FirmwareBuild(true, Keep(ide, folder, fqbn), $"«{name}» ya compilado en el Arduino IDE: se usa esa imagen", "", clock.Elapsed, true);
+        if (!OptimizeForDebug && IdeBuild(folder, fqbn, null, print) is { } ide && File.GetLastWriteTimeUtc(ide) > PackagesChanged)
+            return new FirmwareBuild(true, Keep(ide, folder, fqbn, print), $"«{name}» ya compilado en el Arduino IDE: se usa esa imagen", "", clock.Elapsed, true);
 
-        var (report, log) = await CompileLockedAsync(folder, fqbn, false, cancellationToken).ConfigureAwait(false);
+        var (report, log) = await CompileLockedAsync(folder, fqbn, false, print, cancellationToken).ConfigureAwait(false);
         string? merged = report.BuildPath is { } p ? Path.Combine(p, name + ".ino.merged.bin") : null;
         if (!report.Success || merged is null || !File.Exists(merged))
             return new FirmwareBuild(false, null, report.Error ?? "arduino-cli no terminó bien", log, clock.Elapsed, false, report);
         if (new FileInfo(merged).Length != McuOpenOptions.FlashBytes)
             return new FirmwareBuild(false, null, $"La imagen unida mide {new FileInfo(merged).Length} B y el micro emulado necesita 4 MiB (¿placa sin flash de 4 MB?)", log, clock.Elapsed, false, report);
-        return new FirmwareBuild(true, Keep(merged, folder, fqbn), report.Size?.Describe() ?? "Compilado", log, clock.Elapsed, false, report);
+        return new FirmwareBuild(true, Keep(merged, folder, fqbn, print), report.Size?.Describe() ?? "Compilado", log, clock.Elapsed, false, report);
     }
 
     /// <summary>
@@ -277,10 +280,11 @@ public sealed partial class ArduinoCli(string executable, string cacheFolder)
             return new FirmwareBuild(false, null, $"No está «{name}.ino» en «{folder}»", "", clock.Elapsed, false);
         return await InBuildFolderAsync(folder, async () =>
         {
-            var (report, log) = await CompileLockedAsync(folder, fqbn, false, cancellationToken).ConfigureAwait(false);
+            string print = Fingerprint(folder, fqbn);
+            var (report, log) = await CompileLockedAsync(folder, fqbn, false, print, cancellationToken).ConfigureAwait(false);
             if (!report.Success) return new FirmwareBuild(false, null, report.Error ?? "arduino-cli no terminó bien", log, clock.Elapsed, false, report);
             string? merged = report.BuildPath is { } p ? Path.Combine(p, name + ".ino.merged.bin") : null;
-            string? image = merged is not null && File.Exists(merged) && new FileInfo(merged).Length == McuOpenOptions.FlashBytes ? Keep(merged, folder, fqbn) : null;
+            string? image = merged is not null && File.Exists(merged) && new FileInfo(merged).Length == McuOpenOptions.FlashBytes ? Keep(merged, folder, fqbn, print) : null;
             return new FirmwareBuild(true, image, report.Size?.Describe() ?? "Compilado", log, clock.Elapsed, false, report);
         }, cancellationToken).ConfigureAwait(false);
     }
@@ -291,7 +295,7 @@ public sealed partial class ArduinoCli(string executable, string cacheFolder)
 
     /// <summary>Con <paramref name="dumpProfile"/>, el informe trae el perfil de <c>sketch.yaml</c> de lo usado (F2.5).</summary>
     public Task<(CompileReport Report, string Log)> CompileAsync(string folder, string fqbn, bool dumpProfile, CancellationToken cancellationToken = default) =>
-        InBuildFolderAsync(folder, () => CompileLockedAsync(folder, fqbn, dumpProfile, cancellationToken), cancellationToken);
+        InBuildFolderAsync(folder, () => CompileLockedAsync(folder, fqbn, dumpProfile, null, cancellationToken), cancellationToken);
 
     // Un solo cerrojo por carpeta de compilación para TODO lo que la toca (la rápida, arduino-cli y el daemon, el borrado de lo que
     // falla y la copia de la imagen a la caché): sin él, el borrado de una compilación que acaba mal se llevaba la imagen buena que otra
@@ -312,14 +316,14 @@ public sealed partial class ArduinoCli(string executable, string cacheFolder)
         }
     }
 
-    private async Task<(CompileReport Report, string Log)> CompileLockedAsync(string folder, string fqbn, bool dumpProfile, CancellationToken cancellationToken)
+    private async Task<(CompileReport Report, string Log)> CompileLockedAsync(string folder, string fqbn, bool dumpProfile, string? print, CancellationToken cancellationToken)
     {
         bool built = false;
         string? reported = null;
         try
         {
             // La huella de los fuentes de antes de compilar: si cambian durante la compilación, la imagen no vale para los nuevos.
-            string print = Fingerprint(folder, fqbn);
+            print ??= Fingerprint(folder, fqbn);
             DropImage(folder, null, imageToo: false);
             var result = await CompileCoreAsync(folder, fqbn, dumpProfile, cancellationToken).ConfigureAwait(false);
             (built, reported) = (result.Report.Success, result.Report.BuildPath);
@@ -461,10 +465,10 @@ public sealed partial class ArduinoCli(string executable, string cacheFolder)
     }
 
     /// <summary>Guarda la imagen en la caché por la huella del sketch; las viejas del mismo sketch se borran.</summary>
-    private string Keep(string merged, string folder, string fqbn)
+    private string Keep(string merged, string folder, string fqbn, string print)
     {
         Directory.CreateDirectory(cacheFolder);
-        string image = ImagePath(folder, fqbn);
+        string image = ImagePath(folder, fqbn, print);
         File.Copy(merged, image + ".tmp", overwrite: true);
         File.Move(image + ".tmp", image, overwrite: true);
         // El ELF de la misma compilación, con sus símbolos: lo que lee el depurador (F3).

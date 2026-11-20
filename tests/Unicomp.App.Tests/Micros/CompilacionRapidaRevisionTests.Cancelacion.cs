@@ -25,7 +25,7 @@ public sealed partial class CompilacionRapidaRevisionTests
 
         public string Log => Path.Combine(Root, "registro.txt");
 
-        public string Cache => Path.Combine(Root, "cache");
+        public string Cache { get; }
 
         /// <summary>La carpeta de compilación del sketch (la de arduino-cli, que es donde mira IdeBuild).</summary>
         public string Build { get; }
@@ -34,16 +34,22 @@ public sealed partial class CompilacionRapidaRevisionTests
 
         public ArduinoCli Cli { get; }
 
-        public FakeCli(string name, int seconds)
+        /// <summary>
+        /// <paramref name="instance"/>: el nombre de la carpeta de pruebas (para varias copias del mismo sketch); <paramref name="sharedCache"/>:
+        /// la caché de imágenes, común a varias copias; <paramref name="script"/>: las líneas del .cmd si no es el de esperar y fallar.
+        /// </summary>
+        public FakeCli(string name, int seconds, string? instance = null, string? sharedCache = null, Func<FakeCli, string[]>? script = null)
         {
-            Root = Scratch(name);
+            Root = Scratch(instance ?? name);
+            Cache = sharedCache ?? Path.Combine(Root, "cache");
             Folder = Path.Combine(Root, name);
             Directory.CreateDirectory(Folder);
             File.WriteAllText(Path.Combine(Folder, name + ".ino"), "void setup() {}\nvoid loop() {}\n");
             Build = ArduinoCli.IdeBuildFolder(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "arduino"), Folder);
             if (Directory.Exists(Build)) Directory.Delete(Build, recursive: true);
             string exe = Path.Combine(Root, "arduino-cli-falso.cmd");
-            File.WriteAllText(exe, string.Join("\r\n", "@echo off", "echo S>>\"%~dp0registro.txt\"", $"ping -n {seconds + 1} 127.0.0.1 >nul", "echo E>>\"%~dp0registro.txt\"", "exit /b 1", ""));
+            string[] lines = script?.Invoke(this) ?? ["@echo off", "echo S>>\"%~dp0registro.txt\"", $"ping -n {seconds + 1} 127.0.0.1 >nul", "echo E>>\"%~dp0registro.txt\"", "exit /b 1"];
+            File.WriteAllText(exe, string.Join("\r\n", lines) + "\r\n");
             Cli = new ArduinoCli(exe, Cache);
         }
 
