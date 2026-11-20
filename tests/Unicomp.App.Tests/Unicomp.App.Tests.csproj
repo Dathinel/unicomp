@@ -57,6 +57,8 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- La salida de sonido por WASAPI (Services\Audio) usa los enlaces COM de TerraFX, los mismos de la GPU de la App. -->
+    <PackageReference Include="TerraFX.Interop.Windows" Version="10.0.26100.6" />
     <PackageReference Include="coverlet.collector" Version="10.1.0">
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
       <PrivateAssets>all</PrivateAssets>
