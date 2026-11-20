@@ -286,3 +286,29 @@ Con `dist\Unicomp\Unicomp.exe` publicado ese día (AOT, 41,1 MB), `UNICOMP_DATOS
 3. **Arreglado (b93a083):** los términos de dos caracteres con una cifra («49», «12») buscan dentro del texto; las letras sueltas siguen siendo solo prefijo de referencia. «12» ahora también trae el TB6612FNG.
 4. **Arreglado (e5db539):** el servo se alimenta de `Fuente_12V_5A` → `Buck_LM2596` a 5 V → `M1.+`, con `M1.-` a la masa de la fuente y a `U1.GND`. Desde el pin 5V de la NodeMCU no valía: el servo atascado pide 650 mA y el pin da 500 mA, y la simulación se detenía a los 0,88 s. Con el buck (3 A) los números de §5.4 no cambian y no hay sobrecarga.
 5. **Sin probar:** «Compilar y cargar» desde la app. Esta sesión tiene `TEMP` en `C:\WINDOWS\TEMP`, donde `cc1plus` no puede escribir (las pruebas de Arduino fallan igual con ese `TEMP`; con `TEMP` en una carpeta escribible pasan).
+
+### Segundo repaso del 19-20-nov (exe publicado el 19-nov a las 23:13, sin los arreglos 66d1999 y siguientes)
+
+Con ratón y teclado, `UNICOMP_DATOS` en `dist\autoprueba-datos` y `TEMP` en `%LOCALAPPDATA%\Temp`. Los botones de WinUI pierden clics directos: hay que mover el ratón encima, esperar 1 s y pulsar. El teclado y el lienzo responden siempre.
+
+| Punto | Resultado | Nota |
+|---|---|---|
+| 2 | Bien | Inicio con recientes (servo-boton y estacion-mecanica con «Recuperable: copia de las 23:20»), Nuevo montaje, guías |
+| 5, 7 | Bien | «led» y «fuente» filtran lo esperado; lo colocado entra en Recientes |
+| 10, 14 | Bien | El LED se clava y avisa; la vista cenital (7) y encuadrar (F) muestran las letras y los números de la protoboard |
+| 12 | Bien | Una fuente de 12 V 5 A en cenital con zoom: «No cabe: pisa la protoboard.» y el fantasma sigue al puntero |
+| Abrir proyecto | Bien | Ctrl+O, aviso de cambios sin guardar, ruta tecleada |
+| Código (Ctrl+5) | Bien | El programa de `servo-boton.unicomp` sale dentro del montaje, con resaltado |
+| Compilar y cargar (Ctrl+R) | Bien | Compila, carga, y el banco Micro enseña el arranque del ESP32 y el puerto 3333 |
+| Mecánica + física + QEMU | Bien | La paleta del servo gira de 0° a unos 60° y toca el pulsador |
+| Esquema en vivo | Bien | V1 12 V, regulador a 4,93 V con 301 mA del servo en marcha, y el LED a 6,17 mA cuando la paleta aprieta el pulsador |
+| Depurar (F5) | **Falla** | Ver hallazgo 1 |
+| Aviso del 0,027× | Bien | La primera vez sale «U1 va a ~0,027 del tiempo real…» con «No volver a mostrar» |
+
+**Hallazgos nuevos**
+
+1. **Depurar un programa de dentro del montaje no puede poner puntos de parada.** La barra dice «Depurando U1: 0 puntos de parada… No se pudo poner el punto de parada en servo_boton.ino:13: No source file named C:/Users/…/Temp/Unicomp/codigo/<sesión>/codigo/U1/servo_boton/servo_boton.ino». Cada sesión materializa el sketch en otra carpeta temporal y gdb no reconoce ese nombre; hace falta pasarle el nombre que trae el ELF o solo el nombre de archivo. La autoprueba no lo ve porque depura un sketch de fuera del montaje.
+2. **Mecánica de `servo-boton.unicomp` en rojo:** «Paleta en el eje del servo: no es un rodamiento de comerciales.json», y la «Caja del SG90» sale con ✗; «Exportar SVG, DXF, plantillas…» queda desactivado. El ejemplo debería salir sin errores.
+3. **Sin explicar:** la primera vez que se depura con la simulación en marcha, la barra se queda en «Conectando el depurador con U1…» más de tres minutos (el equipo estaba cargado por otra sesión y había que compilar con -Og): falta un texto de progreso («Compilando para depurar…»).
+4. **No comprobado:** el botón «Abrir guía…» del panel Guía no abrió ningún cuadro con el ratón en dos intentos (con hover y espera, y con pulsar y soltar); Ctrl+O sí funciona.
+5. **De la herramienta, no de la app:** `open_application` abre una segunda copia de Unicomp con los ajustes reales; hay que enfocar la ventana por su PID.
