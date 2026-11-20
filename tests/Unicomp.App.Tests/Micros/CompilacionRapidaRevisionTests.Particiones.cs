@@ -19,6 +19,9 @@ public sealed partial class CompilacionRapidaRevisionTests
         Assert.Equal(0x140000, PartitionSize(image, "app0"));
 
         p.Write("partitions.csv", Csv(0x150000));
+        // Con la fecha de antes de la imagen (un archivo restaurado de una copia): sin la huella de los datos de la receta, el
+        // «ya está hecho» del replay (salida más nueva que sus entradas) se saltaría gen_esp32part y la tabla seguiría igual.
+        File.SetLastWriteTimeUtc(p.PathOf("partitions.csv"), DateTime.UtcNow.AddDays(-1));
         var (second, log) = await p.CompileAsync();
         output.WriteLine(log);
         Assert.True(second.Success, second.Error);
