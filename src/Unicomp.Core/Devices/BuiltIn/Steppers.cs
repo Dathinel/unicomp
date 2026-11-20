@@ -183,7 +183,8 @@ public sealed class Uln2003Stepper : IDeviceModel
     /// <summary>Ángulo del eje en la física (grados); null sin física.</summary>
     public double? Shaft { get; private set; }
 
-    public void Physics(IPhysicsContext ctx, double dt) => Shaft = StepperPhysics.Follow(ctx, Angle);
+    /// <summary>Con las cuatro bobinas apagadas el motor está desenergizado: suelta el eje, como un driver de STEP/DIR deshabilitado.</summary>
+    public void Physics(IPhysicsContext ctx, double dt) => Shaft = StepperPhysics.Follow(ctx, _in.Any(c => c) ? Angle : double.NaN);
 
     public void PhysicsDetached() => Shaft = null;
 

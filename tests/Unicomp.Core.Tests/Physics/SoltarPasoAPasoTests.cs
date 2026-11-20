@@ -69,6 +69,27 @@ public sealed class SoltarPasoAPasoTests
         Assert.True(double.IsNaN(shaft.Requested));
     }
 
+    /// <summary>Ucrev2, hallazgo 5: el 28BYJ-48 con las cuatro bobinas apagadas está desenergizado: es el «deshabilitado» del ULN2003.</summary>
+    [Fact]
+    public void Un_ULN2003_con_las_cuatro_bobinas_apagadas_suelta_el_eje()
+    {
+        var shaft = new Shaft();
+        var uln = new Uln2003Stepper();
+        uln.Attach(new TestDeviceHost());
+        // Sin ninguna entrada a nivel alto (las del ULN2003 sin conectar leen bajo): nada energiza el motor.
+        uln.Physics(shaft, 1e-3);
+        Assert.True(double.IsNaN(shaft.Requested), "sin bobinas energizadas pide un ángulo en vez de soltar");
+        uln.OnPin(new PinEvent("IN1", true, 0));
+        uln.Physics(shaft, 1e-3);
+        Assert.Equal(0, shaft.Requested);
+        uln.OnPin(new PinEvent("IN1", false, 1e-3));
+        uln.Physics(shaft, 1e-3);
+        Assert.True(double.IsNaN(shaft.Requested), "con las cuatro bobinas apagadas sigue pidiendo el ángulo");
+        uln.OnPin(new PinEvent("IN2", true, 2e-3));
+        uln.Physics(shaft, 1e-3);
+        Assert.False(double.IsNaN(shaft.Requested));
+    }
+
     [JoltFact]
     public void Un_paso_a_paso_que_el_driver_suelta_deja_de_retener_el_eje()
     {
