@@ -37,7 +37,7 @@ internal sealed partial class MainWindow
         }
 
         session.Live.Pause();
-        Refresh($"Compilando {Path.GetFileName(bench.Folder(micro.Firmware))} para depurar…");
+        Refresh($"Compilando {Path.GetFileName(bench.Folder(micro.Firmware))} para depurar…" + (optimize ? " (con -Og la primera vez compila el núcleo aparte y tarda)" : ""));
         var build = await bench.BuildAndLoadAsync(micro, session.Views.Catalog.Get(micro.DefinitionId), optimizeForDebug: optimize);
         if (!build.Ok || _micros!.Image(reference) is not { } image)
         {
@@ -48,7 +48,7 @@ internal sealed partial class MainWindow
         _micros.DebugReference = reference;
         session.Live.Reset();
         session.Live.Run();
-        Refresh($"Conectando el depurador con {reference}…");
+        Refresh($"Conectando el depurador con {reference}: gdb lee los símbolos del programa (con el equipo cargado tarda unos minutos)…");
         try
         {
             // La carpeta de verdad (la de trabajo, si el sketch va dentro del montaje): micro.Firmware solo es el nombre lógico («codigo/U1/…»).
