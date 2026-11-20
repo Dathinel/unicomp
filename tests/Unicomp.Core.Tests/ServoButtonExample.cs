@@ -11,7 +11,7 @@ namespace Unicomp.Core.Tests;
 /// <summary>
 /// El ejemplo de Daniel (diseno-micros-fisica.md §5.4): «un servo mueve una madera que pulsa un botón que activa el micro». El ESP32 con
 /// el SG90 en G13, el pulsador 6×6 de G27 a masa (INPUT_PULLUP) y un LED en G2; en Mecánica, la base de MDF, el servo atornillado a ella,
-/// la paleta de madera de 60 × 10 × 3 mm en su eje (rodamiento: un grado, el giro del servo) y el pulsador a 40 mm del eje, a 60°, sobre un
+/// la paleta de madera de 60 × 10 × 3 mm en su eje (concéntrica y asentada: un grado, el giro del servo) y el pulsador a 40 mm del eje, a 60°, sobre un
 /// soporte pegado a la base. Se guarda en guias\servo-boton.unicomp con su programa (<c>ServoButtonTests</c>); solo se rehace con UNICOMP_REGENERAR=1.
 /// </summary>
 internal static class ServoButtonExample
@@ -83,10 +83,12 @@ internal static class ServoButtonExample
         var back = tip - outward * 8;
         Add("P5", "Soporte del pulsador", Box(-3, 3, 0, PaddleMid + 3, -5, 5), MechanicsMesh.PoseOf(back.X, 0, back.Z, (Vec3.UnitY, Angle - 90)), "mdf", notes: "taco de MDF pegado a la base");
         m.Joints.Add(new MechJoint("J1", JointKind.Bolted, ["P1", "P2"]) { Name = "Servo atornillado a la base" });
-        m.Joints.Add(new MechJoint("J2", JointKind.Bearing, ["P3", "P2"], Axis: new Geometry.Vector3(0, 1, 0)) { Name = "Paleta en el eje del servo" });
         m.Joints.Add(new MechJoint("J3", JointKind.Glued, ["P1", "P5"]) { Name = "Soporte pegado a la base" });
         m.Joints.Add(new MechJoint("J4", JointKind.Glued, ["P5", "P4"]) { Name = "Pulsador pegado al soporte" });
         m.Mates.Add(new Mate("R1", MateKind.Fixed, MateRef.AxisY("P1")) { Name = "Base en la mesa" });
+        // La paleta gira en el eje del servo: concéntrica y asentada a 4 mm. Va como relaciones, no como unión de rodamiento (que es de un rodamiento comercial).
+        m.Mates.Add(new Mate("R2", MateKind.Concentric, MateRef.AxisY("P2") with { Origin = new Core.Cad.Kernel.Point3d(0, 4, 0) }, MateRef.AxisY("P3")) { Name = "Paleta en el eje del servo: eje" });
+        m.Mates.Add(new Mate("R3", MateKind.Coincident, MateRef.PlaneY("P2", 4), MateRef.PlaneY("P3", 0, down: true)) { Name = "Paleta en el eje del servo: asiento" });
         m.Mates.AddRange(MateProposals.FromJoints(m));
         m.Physics = true;
 

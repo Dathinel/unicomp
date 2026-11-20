@@ -37,6 +37,20 @@ public sealed class MechanicsPanelTests
         Assert.Contains(clean.Checks, c => c.Id == "choques" && c.Status == CheckStatus.Pass);
     }
 
+    /// <summary>Los ejemplos de la carpeta guias salen de Mecánica sin comprobaciones en rojo y con la exportación a fabricación activa (repaso del 19-nov: el servo-botón traía «no es un rodamiento»).</summary>
+    [Theory]
+    [InlineData("servo-boton.unicomp")]
+    [InlineData("estacion-mecanica.unicomp")]
+    [InlineData("estacion-mecanica-carton.unicomp")]
+    [InlineData("monedas-mecanica.unicomp")]
+    public void The_examples_open_without_fabrication_errors(string file)
+    {
+        var panel = Station(file);
+        Assert.Empty(panel.Checks.Where(c => c.Status == CheckStatus.Fail).Select(c => $"{c.Name}: {c.Summary}"));
+        Assert.Empty(panel.Blockers());
+        Assert.NotEmpty(panel.Model.Parts);
+    }
+
     [Fact]
     public void The_tree_groups_the_station_and_labels_material_and_process()
     {
