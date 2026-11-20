@@ -1952,8 +1952,43 @@ Revisión de lectura de ChatGPT sobre `3a3c8a2..935b237` (ocho hallazgos, `mesa-
 **Sin hacer (visto al comprobar):**
 
 - La rápida no se usa con sketches de más de un archivo (`.h`, `.cpp`): arduino-cli antepone `#line 1` a cada copia de `build\sketch` y la comparación byte a byte nunca casa (medido con un `.h`). Habría que comparar quitando esa línea. Hasta entonces los puntos 1 y 2 solo afectan a las bibliotecas y a los fuentes que se borran dejando solo el `.ino`.
-- Tras un fallo de tamaño, el `merged.bin` que deja la rápida (como el de arduino-cli con «Sketch too big») sigue en la carpeta de compilación: `BuildAsync` lo daría por válido por `IdeBuild` en la siguiente llamada sin cambios. Pendiente de un arreglo común a las dos vías.
+- ~~Tras un fallo de tamaño, el `merged.bin` que deja la rápida (como el de arduino-cli con «Sketch too big») sigue en la carpeta de compilación: `BuildAsync` lo daría por válido por `IdeBuild`.~~ **Arreglado (20-nov, ucrev2 hallazgo 3):** `CompileAsync` borra el `merged.bin` de toda compilación que no acaba bien, por las dos vías.
 - La huella de la cabecera se calcula tras compilarla: un encabezado que cambia durante esos ~5 s cuenta como el de antes (se arregla en la siguiente completa).
-- El ULN2003 con las cuatro bobinas apagadas no suelta el eje (solo se modelan los drivers STEP/DIR).
+- ~~El ULN2003 con las cuatro bobinas apagadas no suelta el eje (solo se modelan los drivers STEP/DIR).~~ **Arreglado (20-nov, ucrev2 hallazgo 5).**
 - SPI con HSPI y VSPI a la vez en firmware real (un dispositivo en cada uno) y el CS por hardware: sin probar en QEMU.
 - `CompilacionRapidaRevisionTests` usa el `arduino-cli` y el núcleo ESP32 del equipo: se omite sin ellos.
+
+### Segunda revisión (ucrev2, Devin)
+
+Revisión de lectura de Devin sobre `935b237..35b3b09` (quince hallazgos, `mesa-agentes\datos\trabajos\devin-ucrev2-20261120-011926\final.txt`). Los cinco de gravedad media (1 a 5) y otros tres bajos (8, 11 y 12) se comprobaron igual que los de ucrev1: la prueba de la secuencia primero y vista fallar con el código de entonces; un commit por hallazgo. **Siete se reprodujeron tal cual y uno solo en parte** (el 4: la mitad de los dos puntos embebidos no se reproduce con .NET 10). Los otros siete (6, 7, 9, 10, 13, 14, 15) no se tocaron; ninguno resultó grave al leer el código para arreglar los de arriba.
+
+| # | Hallazgo | ¿Reproducido? | Commit |
+|---|---|---|---|
+| 1 | La marca «fallo» de la cabecera no lleva sello de dependencias | Sí | `cad22e6` |
+| 2 | El límite de dos compiladores no cubre el enlace | Sí (3 `g++` a la vez) | `3e7acbd` |
+| 3 | La imagen que no cabe queda como buena en la caché del IDE | Sí | `1c47513` |
+| 4 | `DependencyStamp`: rutas relativas y token inválido | Parcial | `52c61e0` |
+| 5 | El ULN2003 apagado retiene el eje | Sí | `d8c9dc9` |
+| 8 | La prueba de `partitions.csv` no discrimina | Sí (pasaba sin la huella) | `5994e93` |
+| 11 | `StepperDrive.Attach` no restablece `Released` | Sí | `3f5dfbd` |
+| 12 | `.d` sin dependencias da una huella vacía válida | Sí | `7af7fa6` |
+
+- **1.** El sello del fallo sale del `.d` del `.o` del sketch (`-MMD`, de la compilación completa): con errores GCC no escribe el `.d` de la cabecera, así que no hay otro. Cambiar uno de esos encabezados la reintenta; con todo igual, no. Prueba con un compilador falso (`.cmd`), sin `arduino-cli`.
+- **2.** La orden de enlace, la imagen y el tamaño de la receta pasan por `RunCompilerAsync`. Sin bloqueo mutuo: cada proceso toma un sitio y lo suelta al acabar, y las rápidas ya van de una en una (`s_quick`). Un contador de `cc1plus` no lo veía (cada compilación es un `xtensa-esp32-elf-g++` que lanza un `xtensa-esp-elf-g++` y este un `cc1plus`); la prueba cuenta los `xtensa-esp-elf-g++`.
+- **3.** Reproducido como decía: «ya compilado en el Arduino IDE: se usa esa imagen» tras el fallo. Borra el `merged.bin` en `CompileAsync` (vale para la rápida, arduino-cli y el daemon). Cierra el pendiente «merged.bin que no cabe» de ucrev1.
+- **4.** *Relativas:* reproducido (se sellaban «falta»); ahora se resuelven contra el `directory` de `compile_commands.json`. *Token inválido:* el ejemplo de la revisión (`a:b:c.h`, un `:` embebido) **no** hace fallar a `Path.GetFullPath` ni a `FileInfo` con .NET 10; sí un NUL o una ruta de más de 32 K (cosas que GCC no escribe). Se endureció igual: la huella da null y la cabecera queda como fallida, sin abortar la rápida.
+- **5.** Un 28BYJ-48 cuyo ULN2003 no tiene entradas altas (también el recién colocado, con las entradas al aire) ya no retiene el eje.
+- **8.** La prueba ahora deja el `partitions.csv` nuevo con la fecha de ayer: sin la huella de datos de `03937f4` el replay se salta `gen_esp32part` (comprobado desactivando la comprobación: falla con `app0` de 0x140000).
+- **11 y 12.** Pequeños, con su prueba.
+
+**Los que no se tocaron:**
+
+- **6.** *Aceptado.* `_spiLow` solo cambia con los eventos 1 y no se limpia al soltar el pin de `spi_cs_mask`: un CS que sale de la máscara estando bajo sigue entregando bytes. Requiere que el firmware reasigne el CS a mitad de una transacción; sin prueba aún.
+- **7.** *Pendiente (rendimiento).* `spi_pads` pregunta a QEMU por los 40 GPIO en cada byte de SPI; se arreglaría con una caché invalidada al escribir la matriz GPIO. La lógica es correcta; solo cuesta con tráfico denso (SSD1306).
+- **9.** *Aceptado.* `UnplacedNotice.Fits` da «cabe» a una pieza sin `Bounds` y no mira el patrón de patas: aviso impreciso, no funcional.
+- **10.** *Pendiente (decisión).* Al descolgar la física `distancia` y `reflectancia` se quedan con el último valor físico (el HC-SR04 no); habría que decidir si el deslizador sigue a la física o se restaura.
+- **13.** *Aceptado.* Falsos positivos del buscador por cifra («12», «a4», «49»): ya documentados en su commit; refinar a límite de palabra si el repaso con ratón los nota.
+- **14.** *Aceptado (preexistente).* Un CS que nace bajo no entrega su primer flanco de bajada a `OnPin`; los modelos SPI actuales usan `DeviceBank.Spi` y no lo notan.
+- **15.** *Aceptado.* `Limite` cuenta `cc1plus` de todo el equipo cada 15 ms: margen de falso negativo de la prueba, no del producto (la de `El_enlace_de_la_rapida…` cuenta `g++` cada 20 ms con la misma limitación).
+
+**Lo que Devin no pudo comprobar leyendo:** la numeración de señales de `u_pad_state`/`u_in_sel` de QEMU contra `spi_pads` (VSPI 63–68, HSPI 8–11), el reencolado de `OnTimer` tras `PhysicsDetached` bajo el candado de `LiveSimulation` y el `.d` real con rutas no ASCII o reglas `-MP`. Sin comprobar aquí tampoco.

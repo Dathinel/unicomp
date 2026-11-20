@@ -10,6 +10,12 @@ Una entrada por tarea: qué cambia para quien usa la app y la evidencia. El deta
 - **Física:** al quitar el reloj de la física, el servo, los sensores de reflexión, el HC-SR04 y los pasos vuelven a su modo autónomo; un driver de pasos deshabilitado (EN alto, SLEEP o RESET bajos) suelta el eje.
 - **SPI:** el byte y su respuesta salen del bus que lo emite (HSPI o VSPI) y de las redes de SCK, MOSI y MISO (módulo rehecho). Detalle y lo que queda sin hacer en `docs/diseno-micros-fisica.md` («Revisión ucrev1»).
 
+### Revisión ucrev2: segunda lectura de la compilación rápida y la física (20-nov, `main`)
+
+- **Compilación rápida:** una cabecera precompilada que falla se reintenta si cambia un encabezado del sketch; el enlace, la imagen y el tamaño cuentan en el límite de dos compiladores; una compilación que falla (el programa no cabe) borra su `merged.bin` y `BuildAsync` ya no la sirve como buena desde la caché del IDE; la huella de la cabecera resuelve las rutas relativas del `.d` y un `.d` sin dependencias no vale.
+- **Física:** un 28BYJ-48 con las cuatro bobinas apagadas suelta el eje; reiniciar la escena también restablece el «suelto» del motor paso a paso.
+- Los quince hallazgos de Devin, cuáles se reprodujeron y los siete que no se tocaron, en `docs/diseno-micros-fisica.md` («Segunda revisión»).
+
 ### Biblioteca limpia de marcas, piezas de F4 y F5 y la banda desde la App (17-nov, `main`)
 
 - **Biblioteca sin rutas, textos personales ni logotipos** (`diseno-cad.md` §7.6): `build\revisar-biblioteca.py` sale limpio sobre las 236 piezas. Fuera la ruta `D:\cosas uni\…` de las LCD 1602, el «lab 2» y las fotos personales, el rótulo «EBYTE» del E01-ML01DP5 (blindaje liso), «Joy-it», «Adafruit #815», «Pololu #713», «Songle», «Mean Well», «Ai-Thinker» y «DOIT»; `Laptop_TUF_A15` pasa a **`Portatil_15`** sin el logotipo «TUF GAMING». Revisión visual de logotipos hecha (`legal.md`): también se quitaron «TI» e «IR» de las marcas impresas de los 74HC14/74HC86 y del IRLZ44N y «ESPRESSIF» con su FCC ID del blindaje del ESP-WROOM-32.
