@@ -169,6 +169,23 @@ public sealed class ArduinoCliTests : IDisposable
         Assert.Null(cli.Cached(folder, "esp32:esp32:esp32"));
     }
 
+    /// <summary>Ucrev4, hallazgo 2: una huella que otro proceso tiene abierta o acaba de borrar descarta la caché, no lanza.</summary>
+    [Fact]
+    public void Una_huella_que_no_se_puede_leer_descarta_la_imagen_en_vez_de_lanzar()
+    {
+        string ino = Touch("blink", "blink.ino");
+        string folder = Path.GetDirectoryName(ino)!, cache = Path.Combine(_folder, "arduino");
+        string build = ArduinoCli.IdeBuildFolder(cache, folder);
+        Directory.CreateDirectory(Path.GetDirectoryName(ArduinoCli.ImageStampFile(build))!);
+        using (var f = File.Create(Path.Combine(build, "blink.ino.merged.bin"))) f.SetLength(McuOpenOptions.FlashBytes);
+        File.WriteAllText(Path.Combine(build, "build.options.json"),
+            $$"""{"fqbn": "esp32:esp32:esp32", "customBuildProperties": "", "sketchLocation": "{{folder.Replace("\\", "\\\\", StringComparison.Ordinal)}}"}""");
+        File.WriteAllText(ArduinoCli.ImageStampFile(build), ArduinoCli.Fingerprint(folder, "esp32:esp32:esp32"));
+        Assert.NotNull(ArduinoCli.IdeBuild(folder, "esp32:esp32:esp32", cache));
+        using var held = new FileStream(ArduinoCli.ImageStampFile(build), FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+        Assert.Null(ArduinoCli.IdeBuild(folder, "esp32:esp32:esp32", cache));
+    }
+
     [Fact]
     public void Lo_compilado_vale_si_la_huella_de_la_imagen_es_la_del_contenido_del_sketch()
     {

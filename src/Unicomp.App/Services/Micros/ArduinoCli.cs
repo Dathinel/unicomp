@@ -106,8 +106,10 @@ public sealed partial class ArduinoCli(string executable, string cacheFolder)
             string? Get(string key) => doc.RootElement.TryGetProperty(key, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
             if (Get("fqbn") != fqbn || !string.Equals(Get("sketchLocation"), folder, StringComparison.OrdinalIgnoreCase) || !string.IsNullOrEmpty(Get("customBuildProperties")))
                 return null;
+            // Una huella que otro proceso tiene abierta o acaba de borrar descarta la imagen, no lanza.
+            if (File.ReadAllText(stamp) != (print ?? Fingerprint(folder, fqbn))) return null;
         }
-        catch (Exception e) when (e is JsonException or IOException)
+        catch (Exception e) when (e is JsonException or IOException or UnauthorizedAccessException)
         {
             return null;
         }
@@ -115,7 +117,7 @@ public sealed partial class ArduinoCli(string executable, string cacheFolder)
         // La huella del contenido de los fuentes y los datos (la misma de la caché), no sus fechas: un archivo restaurado de una copia
         // (partitions.csv) lleva una fecha vieja y la imagen de antes parecería al día. La huella tiene que ser posterior a la imagen: una
         // compilación de fuera (el Arduino IDE) que la reescriba después deja una huella que ya no habla de ella.
-        return File.ReadAllText(stamp) == (print ?? Fingerprint(folder, fqbn)) && File.GetLastWriteTimeUtc(stamp) >= File.GetLastWriteTimeUtc(merged) ? merged : null;
+        return File.GetLastWriteTimeUtc(stamp) >= File.GetLastWriteTimeUtc(merged) ? merged : null;
     }
 
     /// <summary>
@@ -123,6 +125,9 @@ public sealed partial class ArduinoCli(string executable, string cacheFolder)
     /// Unicomp tras cada compilación buena y borra la que falla: la única verdad de «la imagen está al día» (<see cref="IdeBuild"/>).
     /// </summary>
     public static string ImageStampFile(string build) => Path.Combine(build, QuickFolder, "imagen.huella");
+
+    /// <summary>El archivo que un proceso de Unicomp tiene abierto en exclusiva mientras compila en esa carpeta de compilación: la exclusión entre procesos.</summary>
+    public static string CompileLockFile(string build) => Path.Combine(build, QuickFolder, "compilando.cerrojo");
 
     /// <summary>La carpeta de compilación que arduino-cli da a un sketch: el MD5 de su ruta, en mayúsculas.</summary>
     public static string IdeBuildFolder(string arduinoCache, string folder)
@@ -304,15 +309,44 @@ public sealed partial class ArduinoCli(string executable, string cacheFolder)
 
     private async Task<T> InBuildFolderAsync<T>(string folder, Func<Task<T>> work, CancellationToken cancellationToken)
     {
-        var gate = s_folders.GetOrAdd(BuildFolderFor(folder), _ => new SemaphoreSlim(1, 1));
+        string build = BuildFolderFor(folder);
+        var gate = s_folders.GetOrAdd(build, _ => new SemaphoreSlim(1, 1));
         await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
+            // Y entre procesos (dos Unicomp, el de la autoprueba): un archivo abierto en exclusiva mientras dura. Sin Mutex con nombre porque
+            // este tiene dueño de hilo y aquí se continúa en otro; un archivo se suelta con el proceso si se cae.
+            using var disk = await LockOnDiskAsync(build, cancellationToken).ConfigureAwait(false);
             return await work().ConfigureAwait(false);
         }
         finally
         {
             gate.Release();
+        }
+    }
+
+    private static async Task<FileStream?> LockOnDiskAsync(string build, CancellationToken cancellationToken)
+    {
+        string path = CompileLockFile(build);
+        var clock = Stopwatch.StartNew();
+        while (true)
+        {
+            try
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+                return new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None, 1);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                // Otro proceso la tiene (o la carpeta no se puede crear): se espera un rato y, pasado el máximo de una compilación, se sigue sin ella.
+                if (clock.Elapsed > Timeout)
+                {
+                    Trace.WriteLine($"Unicomp: sin cerrojo de la carpeta de compilación ({e.Message}); se sigue sin él.");
+                    return null;
+                }
+
+                await Task.Delay(200, cancellationToken).ConfigureAwait(false);
+            }
         }
     }
 
@@ -359,7 +393,10 @@ public sealed partial class ArduinoCli(string executable, string cacheFolder)
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(ImageStampFile(build))!);
-            File.WriteAllText(ImageStampFile(build), print);
+            // Atómica: un lector no ve media huella ni la de otra ejecución a medio escribir.
+            string temp = ImageStampFile(build) + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            File.WriteAllText(temp, print);
+            File.Move(temp, ImageStampFile(build), overwrite: true);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Trace.WriteLine($"Unicomp: no se guardó la huella de la imagen: {e.Message}"); }
     }
