@@ -90,6 +90,20 @@ public sealed class SoltarPasoAPasoTests
         Assert.False(double.IsNaN(shaft.Requested));
     }
 
+    /// <summary>Ucrev2, hallazgo 11: reiniciar la escena vuelve el motor a su estado de partida, con el driver sin soltar el eje.</summary>
+    [JoltFact]
+    public void Reiniciar_la_escena_vuelve_a_enganchar_un_paso_a_paso_soltado()
+    {
+        var m = DeviceTests.Arm(out var meshes);
+        using var s = DeviceTests.Scene(m, meshes);
+        var stepper = new StepperDrive("CAJA", holdingTorque: 0.4, stepsPerTurn: 200);
+        s.Add(stepper);
+        stepper.Apply("target", double.NaN);
+        Assert.True(stepper.Released);
+        s.Restart();
+        Assert.False(stepper.Released, "tras reiniciar sigue soltando el eje hasta el próximo Apply");
+    }
+
     [JoltFact]
     public void Un_paso_a_paso_que_el_driver_suelta_deja_de_retener_el_eje()
     {

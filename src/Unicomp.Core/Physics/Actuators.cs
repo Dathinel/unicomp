@@ -224,7 +224,7 @@ public sealed class StepperDrive(string casePart, double holdingTorque, int step
         ArgumentNullException.ThrowIfNull(scene);
         _joint = PhysicsDevice.JointOf(scene, casePart, SceneJointKind.Hinge)?.Index ?? -1;
         _zero = _last = _joint >= 0 ? scene.World.JointValue(_joint) : 0;
-        (Angle, Speed, Lost, Target, _origin) = (0, 0, 0, 0, double.NaN);
+        (Angle, Speed, Lost, Target, _origin, Released) = (0, 0, 0, 0, double.NaN, false);
         _notices = [];
     }
 
