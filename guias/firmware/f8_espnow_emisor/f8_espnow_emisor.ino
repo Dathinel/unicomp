@@ -1,4 +1,4 @@
-// F8: emisor de ESP-NOW. Manda MENSAJES mensajes numerados cada PERIODO_MS ms, con la hora del emisor (micros) dentro, a la dirección
+// F8: emisor de ESP-NOW. Manda MENSAJES mensajes numerados cada PERIODO_MS ms (10), con la hora del emisor (micros) dentro, a la dirección
 // de difusión (sin ACK ni reintentos: lo que no llega es de la radio) o, con UNICAST = 1, a la MAC del receptor (con ACK).
 // Imprime «EMISOR_FIN enviados=… ok=… fallo=…» cuando acaba (ok y fallo son los de la retrollamada de envío).
 #include <WiFi.h>
@@ -8,7 +8,7 @@
 #define MENSAJES 1000
 #endif
 #ifndef PERIODO_MS
-#define PERIODO_MS 5
+#define PERIODO_MS 10
 #endif
 #ifndef UNICAST
 #define UNICAST 0
@@ -23,7 +23,7 @@ volatile uint32_t ok = 0, fallo = 0;
 uint32_t seq = 0;
 bool terminado = false;
 
-void alEnviar(const uint8_t *mac, esp_now_send_status_t estado) {
+void alEnviar(const wifi_tx_info_t *info, esp_now_send_status_t estado) {
   if (estado == ESP_NOW_SEND_SUCCESS) ok++; else fallo++;
 }
 

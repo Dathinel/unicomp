@@ -11,6 +11,14 @@ Una entrada por tarea: qué cambia para quien usa la app y la evidencia. El deta
 - **Sin barra todavía:** abrir un proyecto grande, las miniaturas, SVG/PNG/CSV (ver `docs/diseno-progreso.md`).
 - Autoprueba: línea `progreso:` (barra determinada con 4 valores crecientes, Cancelar y 100 %). Diseño en `docs/diseno-progreso.md`; repaso a mano en `docs/pruebas-a-mano.md` («Barras de progreso»); guías en `docs/guia/codigo.md` y `micros.md`.
 
+### F8: radio del montaje (20-nov, `ronda/f8`)
+
+- **Un aire común** para los micros y los módulos de radio, en tiempo virtual: cada trama llega al fin de su tiempo en el aire más la latencia configurada, o se pierde según la distancia entre las piezas (RSSI contra la sensibilidad del receptor, modelo log-distancia) o con una pérdida fija; la semilla hace que dos corridas pierdan las mismas tramas. Las posiciones salen de las piezas colocadas en el 3D y de los cuerpos de la mecánica que las sujetan.
+- **ESP-NOW entre dos ESP32 emulados**, con el firmware real: 1000 mensajes con 20 ms de latencia y un 20 % de pérdida configurados dan 20,1 ms medidos en los micros y un 18,6 % de pérdida; el envío a una MAC espera su ACK por el mismo aire. Módulo con el layout 1.3 y parches 0010 y 0011 del fork (`build\compilar-qemu-esp32.ps1`).
+- **nRF24 (E01-ML01DP5) por SPI** con sus registros, FIFO, ACK automático, reintentos, IRQ y `RPD`: `estacion_meteo` con `USAR_E01 = 1` y `receptor_e01` se hablan en dos ESP32 y el receptor imprime las líneas de la estación (a la resolución de su paquete de 32 B).
+- **Wi-Fi en modo estación** con la red del montaje: el emulador solo ofrece la red que pide el programa (o la que fija quien abre el micro) en lugar de las tres de ejemplo; la red es abierta.
+- Guía `docs\guia\radio.md`; cifras en `experimentos.md` («F8») y decisiones, desviaciones y pendientes en `diseno-micros-fisica.md` («Resultado de F8»).
+
 ### F6: cámara y audio virtuales (20-nov, `ronda/f6`)
 
 - **Cámara:** las webcams del catálogo salen por `http://127.0.0.1:8090/<ref>.mjpg` (también `.jpg` y `.json` con su calibración): `cv2.VideoCapture(url)` las abre sin instalar nada. Lente de agujero con la focal y el sensor de su hoja, distorsión de Brown–Conrady, ruido y JPEG; solo pinta si alguien mira y solo escucha en 127.0.0.1. **Ctrl+Num 0** mira por la cámara con el marco de su sensor. Un guion de OpenCV detecta un marcador ArUco a 0,2 mm a 30 cm (`guias\camararuco_pose.py`).

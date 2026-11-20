@@ -38,6 +38,12 @@ public sealed record McuOpenOptions(string Flash)
     /// </summary>
     public string? WifiSsid { get; init; }
 
+    /// <summary>
+    /// Cuánto espera el Wi-Fi del micro el ACK de un envío de ESP-NOW a una MAC antes de darlo por perdido (ms, en tiempo virtual). El ACK vuelve
+    /// por el concentrador (como mínimo un cuanto de ida y otro de vuelta más la latencia configurada): con la latencia, sube.
+    /// </summary>
+    public int EspNowAckTimeoutMs { get; init; } = 40;
+
     /// <summary>Con true, el gdbstub de QEMU escucha en un puerto libre de 127.0.0.1 (<see cref="ModuleMcu.GdbPort"/>) para el depurador (F3).</summary>
     public bool Debug { get; init; }
 
@@ -200,6 +206,7 @@ public sealed partial class ModuleMcu : IMcuEngine, IMcuProcess
             w.WriteString("mode", forwards.Count > 0 && o.NetworkMode == "isolated" ? "forward" : o.NetworkMode);
             if (o.SoftApPassword is { Length: >= 8 and <= 63 } password) w.WriteString("softApPassword", password);
             if (o.WifiSsid is { Length: >= 1 and <= 32 } ssid) w.WriteString("ssid", ssid);
+            w.WriteNumber("ackTimeoutMs", Math.Clamp(o.EspNowAckTimeoutMs, 1, 10_000));
             w.WriteStartArray("forwards");
             foreach (var (host, guest) in forwards)
             {

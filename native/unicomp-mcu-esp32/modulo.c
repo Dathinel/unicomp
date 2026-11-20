@@ -972,7 +972,7 @@ static DWORD WINAPI control_thread(void *p) {
 
 // ---------------------------------------------------------------- open
 typedef struct { char region[160], ev_m[160], ev_w[160], flash[MAX_PATH * 3]; int64_t region_bytes, major, minor, shift; uint8_t mac[6];
-                 char netargs[2048]; char wifi_password[160]; char wifi_ssid[80]; int64_t gdb_port; } open_params;
+                 char netargs[2048]; char wifi_password[160]; char wifi_ssid[80]; int64_t gdb_port, ack_timeout_ms; } open_params;
 
 static const jnode *field(const jnode *o, const char *k, jtype t, char *why, size_t wn) {
     const jnode *v = json_get(o, k);
@@ -1070,6 +1070,8 @@ static int parse_open(const jnode *p, open_params *o, char *why, size_t wn) {
         }
         o->wifi_ssid[k2] = 0;
     }
+    o->ack_timeout_ms = 0;
+    if (json_get(net, "ackTimeoutMs") && !int_field(net, "ackTimeoutMs", 1, 10000, &o->ack_timeout_ms, why, wn)) return 0;
     const jnode *fw = json_get(net, "forwards");
     if (fw && fw->type != J_ARRAY) { snprintf(why, wn, "«network.forwards» debe ser una lista."); return 0; }
     int nf = 0;
@@ -1189,7 +1191,7 @@ static wchar_t *widen(const char *s) {
     return w;
 }
 
-static char qargs_store[32][2200];
+static char qargs_store[40][2200];
 
 // Una ruta dentro de las opciones de QEMU: la coma separa opciones, así que se dobla (como en la clave WPA2).
 static const char *qemu_opt_path(char *out, size_t n, const char *path) {
@@ -1243,7 +1245,7 @@ static void do_open(const jnode *m, const char *dir) {
     xchg32(cm + M_STATE, ST_STARTING);
 
     // la línea de F0 (docs/evidencia/f0-qemu), armada aquí
-    const char *a[32]; int n = 0;
+    const char *a[40]; int n = 0;
 #define ARG(...) (snprintf(qargs_store[n], sizeof qargs_store[n], __VA_ARGS__), a[n] = qargs_store[n], n++)
     ARG("qemu-system-xtensa"); ARG("-M"); ARG("esp32-picsimlab"); ARG("-m"); ARG("4M"); ARG("-nographic"); ARG("-monitor"); ARG("none");
     ARG("-serial"); ARG("null"); ARG("-L"); ARG("%s", dir);
@@ -1257,6 +1259,7 @@ static void do_open(const jnode *m, const char *dir) {
     ARG("-nic"); ARG("%s", o.netargs);
     if (o.wifi_password[0]) { ARG("-global"); ARG("driver=esp32_wifi,property=softap-password,value=%s", o.wifi_password); }
     if (o.wifi_ssid[0]) { ARG("-global"); ARG("driver=esp32_wifi,property=ap-ssid,value=%s", o.wifi_ssid); }
+    if (o.ack_timeout_ms) { ARG("-global"); ARG("driver=esp32_wifi,property=ack-timeout-ms,value=%lld", (long long)o.ack_timeout_ms); }
     if (o.gdb_port) { ARG("-gdb"); ARG("tcp:127.0.0.1:%lld", (long long)o.gdb_port); }
 #undef ARG
     open_id = id;

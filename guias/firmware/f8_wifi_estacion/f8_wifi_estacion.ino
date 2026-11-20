@@ -14,7 +14,7 @@ void setup() {
   int n = WiFi.scanNetworks();
   Serial.printf("REDES %d\n", n);
   for (int i = 0; i < n; i++) Serial.printf("RED %d %s\n", i, WiFi.SSID(i).c_str());
-  WiFi.begin(RED, "clave-del-aula");
+  WiFi.begin(RED);   // la red del montaje es abierta: con clave, el controlador rechaza una red sin WPA2
   for (int i = 0; i < 400 && WiFi.status() != WL_CONNECTED; i++) delay(50);
   Serial.printf("ESTADO %d\n", (int)WiFi.status());
   if (WiFi.status() == WL_CONNECTED) Serial.printf("WIFI_OK ssid=%s ip=%s\n", WiFi.SSID().c_str(), WiFi.localIP().toString().c_str());

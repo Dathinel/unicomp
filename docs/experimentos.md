@@ -814,3 +814,29 @@ Equipo de desarrollo con la otra sesión trabajando a la vez, `DOTNET_PROCESSOR_
 | Un aplauso de 6 Pa de pico en la salida del MAX4466 | > 0,5 V de oscilación (el ruido de 40 dB, < 50 mV) |
 | `f6_aplauso` en QEMU (G34, umbral 250 cuentas, 300 ms) con el aplauso a los 2,500 s | LED encendido a los **2,510 s**, apagado a los 2,820 s; ninguna vez encendido antes (37 s de pared) |
 | WASAPI compartido, 48 kHz mono, búfer de 100 ms | abre el dispositivo predeterminado y consume 0,3 s de silencio sin vacíos; con un productor a ×0,5 la razón de consumo converge a 0,50 (4 s) |
+
+
+## F8. Radio del montaje (20-nov, `ronda/f8`): 1000 mensajes de ESP-NOW con 20 ms y 20 % configurados salen con 20,1 ms y 18,6 %; el E01 de la estación y su receptor se hablan por SPI
+
+Equipo de desarrollo con la otra sesión trabajando a la vez, `DOTNET_PROCESSOR_COUNT=2`, Debug, módulo `modulo-f8` (parches 0010 y 0011, layout 1.3), dos ESP32 emulados a la vez. Cada cifra sale de `RadioQemuTests` (`--logger "console;verbosity=detailed"`).
+
+**ESP-NOW por difusión, M1 a M9 a 3 m, un mensaje cada 10 ms** (`guias\firmware\f8_espnow_emisor` y `f8_espnow_receptor`; el emisor numera cada mensaje y le pone `micros()`; el receptor mide `micros()` propio menos el del mensaje):
+
+| Corrida | Recibidos de lo enviado | Pérdida del concentrador | Latencia entre relojes (media, mín., máx.) | Latencia que da el concentrador |
+|---|---|---|---|---|
+| Referencia: pérdida 0, latencia 0 | 100 de 100 | 0 de 100 | 5,830 ms, 5,810, 5,850 | 0 |
+| **Configurada: pérdida 0,2, latencia 20 ms, semilla 0xF8** | **814 de 1000** | **186 de 1000 (18,60 %)** | **25,930 ms, 25,730, 26,129** | 20,000 ms exactos |
+| Semilla 42, pérdida 0,3, latencia 5 ms (dos corridas) | 100 de 150, las dos | 50 de 150, las mismas tramas | 10,801 ms, 10,730, 12,833, las dos | 5,000 ms |
+
+- **Tolerancias y por qué.** *Pérdida:* cada receptor pierde cada trama con probabilidad `p`; con 1000 tramas la desviación es √(p(1−p)/1000) = 1,26 puntos para p = 0,2, y se acepta **±4σ = ±5 puntos** (18,6 % está a 1,1σ; con 4σ el azar sale de la banda una vez de cada 15 800). Además, lo que el receptor no cuenta es exactamente lo que el concentrador perdió (814 recibidos = 814 entregados, 0 duplicados). *Latencia:* la diferencia entre la corrida configurada y la de referencia es **20,100 ms** y se acepta **±1,5 ms** (el tic de 1 ms del sistema operativo del ESP32, que cuantiza cuándo corre la retrollamada, y el paso de 100 µs del MNA); lo medido está 0,1 ms por encima. La mínima da 19,92 ms (25,730 − 5,810).
+- **Los 5,83 ms de la referencia** son lo que el firmware gasta entre `esp_now_send` y la retrollamada con el aire sin latencia: el fork entrega al controlador cada trama con 5 ms de separación (`INTER_FRAME_TIME`), el tiempo en el aire a 1 Mbps (192 µs de preámbulo y unos 0,3 ms de trama), la entrega con el cuanto de 1 ms de la cosimulación. Por eso la prueba compara dos corridas en vez de pedir un valor absoluto.
+- **A 5 ms de periodo se formaba cola** (el controlador del emulador solo entrega una trama cada 5 ms): la media subía a 12,6 ms con máxima de 15,9 ms; por eso el emisor manda cada 10 ms.
+- **RSSI medio** que lee el firmware: −30,4 a −30,7 dBm a 3 m (el concentrador entrega 19,5 − (40,2 + 30·log₁₀ 3) = −35,0 dBm; el fork suma un ruido de 0 a 9 dB de su generador de semilla fija).
+
+**ESP-NOW a una MAC (con ACK):** 60 mensajes sin pérdida: 60 recibidos, 60 `ESP_NOW_SEND_SUCCESS`, 0 fallos, 120 tramas en el aire (cada mensaje y su ACK, que viaja de vuelta por el mismo concentrador y llega 0,38 ms después de la trama), latencia entre relojes 5,822 ms. Con **todo perdido** ningún mensaje llega ni cuenta como enviado bien, y el controlador reintenta cada uno por su cuenta: 128 transmisiones para 4 mensajes (32 reintentos cada uno), un tiempo de espera de ACK por intento (40 ms de fábrica); la retrollamada de «fallo» tras agotar los reintentos **no llega** en el emulador (0 ok y 0 fallo a los 12 s: pendiente). Antes del parche 0011 el mismo envío daba 0 `SEND_SUCCESS` y 60 fallos con 1999 tramas y 20 duplicados: el controlador leía «sin ACK» al instante y reintentaba 32 veces seguidas en 12 µs cada una, porque con el mundo a un cuanto de distancia el ACK no puede llegar en microsegundos.
+
+**El E01 de la estación con `USAR_E01 = 1` y `receptor_e01`**, dos ESP32 y dos nRF24 a 8 m (RF24 1.6.2, canal 80, 250 kbps, PA_HIGH, ACK automático): la estación imprime «E01: si» y cinco tramas de las suyas llegan a la serie del receptor con el mismo `t_ms` y los mismos campos salvo la resolución del paquete de 32 B (`T_C` ×100, `P_hPa` ×50 con +300 de desplazamiento, `lux` logarítmico): 1013,25 hPa sale 1013,26 y 1006,8 lx sale 1006,9 (media cifra del paquete más el redondeo impreso; el sumidero decodifica con las mismas funciones que `prueba_firmware.py`). Diez tramas en el aire para cinco paquetes (el paquete y su ACK), ninguna perdida; un paquete de 32 B a 250 kbps ocupa 1,316 ms y su ACK sin carga 0,292 ms, calculados de los bits.
+
+**Wi-Fi estación:** la estación escanea y ve **una sola red**, la del montaje («RedDelMontaje»), se asocia (`WL_CONNECTED`) y recibe `192.168.4.15` de SLIRP; con otra red en `WiFi.begin` el escaneo sigue enseñando solo la del montaje y el estado queda en 6 (`WL_DISCONNECTED`).
+
+**Pruebas sin QEMU:** 18 en `Unicomp.Core.Tests.Radio` (concentrador: latencia exacta, pérdida fija dentro de ±4σ para p = 0,05, 0,2 y 0,5 con 4000 tramas, determinismo con la semilla, modelo log-distancia; nRF24: registros de la hoja, FIFO, ACK, MAX_RT con `ARC_CNT` y `PLOS_CNT`, IRQ, sin ACK, ACK con carga, nunca un duplicado con ACK perdido en 120 semillas, tiempos en el aire de la hoja).

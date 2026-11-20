@@ -29,7 +29,7 @@ Monta dos NodeMCU-32S (M1 y M9, por ejemplo) con un programa cada uno: no hace f
 - `f8_espnow_emisor` manda 1000 mensajes numerados, uno cada 5 ms, a la difusión o (con `UNICAST 1`) a la MAC del receptor, con ACK.
 - `f8_espnow_receptor` cuenta lo que llega y cuánto tardó, y lo imprime cada segundo.
 
-Una difusión no lleva ACK ni reintentos: lo que no llega es lo que la radio perdió. Un mensaje a una MAC sí: el receptor contesta con un ACK que viaja por el mismo aire y que puede perderse, y el emisor se entera por la retrollamada de envío (`ESP_NOW_SEND_FAIL` si no llegó).
+Una difusión no lleva ACK ni reintentos: lo que no llega es lo que la radio perdió. Un mensaje a una MAC sí: el receptor contesta con un ACK que viaja por el mismo aire y que puede perderse, y el emisor se entera por la retrollamada de envío (`ESP_NOW_SEND_SUCCESS` cuando llega el ACK). Si el ACK no llega, el controlador reintenta; la retrollamada de fallo tras agotar los reintentos todavía no llega en el emulador.
 
 ## El nRF24 (E01) por SPI
 
@@ -39,7 +39,7 @@ Para probar el enlace de la estación: pon `USAR_E01 = 1` en `estacion_meteo.ino
 
 ## El Wi-Fi en modo estación
 
-La estación del ESP32 solo ve la **red del montaje**: la que el programa pide con `WiFi.begin("red", …)` (Unicomp la lee del sketch) o la que fija quien abre el micro. La red es abierta: la clave que da el programa no se comprueba. Con ella el micro se asocia, recibe su dirección (`192.168.4.x`) y sale por la red del emulador como siempre. Una red con otro nombre no aparece en el escaneo y el programa se queda en `WL_NO_SSID_AVAIL`. El emulador ya no ofrece las tres redes de ejemplo de PICSimLab cuando hay una red del montaje.
+La estación del ESP32 solo ve la **red del montaje**: la que el programa pide con `WiFi.begin("red", …)` (Unicomp la lee del sketch) o la que fija quien abre el micro. La red es abierta: llama a `WiFi.begin("red")` sin clave (con una clave, el controlador exige WPA2 y rechaza una red abierta; la estación con WPA2 no está hecha). Con ella el micro se asocia, recibe su dirección (`192.168.4.x`) y sale por la red del emulador como siempre. Una red con otro nombre no aparece en el escaneo y el programa no se une (queda en `WL_DISCONNECTED`). El emulador ya no ofrece las tres redes de ejemplo de PICSimLab cuando hay una red del montaje.
 
 ## Medidas
 
