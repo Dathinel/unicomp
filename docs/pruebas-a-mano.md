@@ -261,3 +261,28 @@ Avance parcial (en curso). La herramienta de control abortó todas las teclas su
 | 60 | Bien | Guardar: zip con montaje.json y miniatura de 256 px |
 | 73 | Bien | Arreglar pone 560 Ω en serie |
 | 78 | Corregido; falta ratón | La sonda sigue al puntero y desaparece al salir del cable/pin, del lienzo o al ocultar Montaje; no aparece en ejecución de fondo |
+
+## Repaso con ratón de Claude (19-nov-2026)
+
+Con `dist\Unicomp\Unicomp.exe` publicado ese día (AOT, 41,1 MB), `UNICOMP_DATOS` en `dist\autoprueba-datos` y la ventana a la vista, con Daniel delante. Esta vez sí funcionaron las teclas (Ctrl+F, Ctrl+O, Ctrl+1/2/4/5, Ctrl+B, Ctrl+R, F, F5). Es un repaso corto de lo que más cambió; no cubre los 107 puntos.
+
+| Punto | Resultado | Nota |
+|---|---|---|
+| 2, 3 | Bien | Inicio abre la guía «Estación meteorológica» en el panel; el recorrido sale con «Siguiente» y «Saltar el recorrido» |
+| 5 | Bien | Ctrl+F y «infrarrojo»: solo FC-51 y TCRT5000 módulo |
+| 7 | Bien | El FC-51 colocado entra en «Recientes» |
+| 10 | Falta | El fantasma sigue al puntero y se clava en la mesa; no probé sobre la protoboard |
+| Cambios sin guardar | Bien | Abrir con cambios pendientes pregunta Guardar · No guardar · Cancelar |
+| Mecánica (Ctrl+4) | Bien | `estacion-mecanica.unicomp`: 154 piezas en 49 referencias, «Todas las comprobaciones pasan», relaciones, estudio del viento del KY-024, explosionado, impresión y calibración |
+| Física al simular | Bien | La casilla arranca con F5 («● Simulando») y lista sus avisos de material por pieza; sin circuito el rotor no gira (esperado) |
+| Esquema (Ctrl+2) | Bien | `servo-boton.unicomp`: el servo ya tiene +, − y S; F5 simula |
+| Código (Ctrl+5) | Bien, tras arreglo | Editor con resaltado y pestaña del archivo; ver hallazgo 1 |
+| Catálogo | Bien | DS18B20 (TO-92 y sonda), servos SG90 y MG996R y SS49E con miniatura |
+
+**Hallazgos**
+
+1. **Arreglado (67d3444):** abrir `servo-boton.unicomp` decía «U1 todavía no tiene programa» aunque el archivo trae `codigo/U1/servo_boton`. Faltaba `Firmware` en U1. El ejemplo se regeneró y la prueba con QEMU sigue pasando.
+2. **Por arreglar:** al abrir ese ejemplo sale «Protoboard llena: 5 piezas sin sitio (U1, M1, SW1, R1, D1)». La protoboard no está llena: el montaje no trae posiciones en 3D y la NodeMCU y el servo no caben en ella. El texto engaña.
+3. **Por arreglar:** buscar «49» en el catálogo no encuentra el SS49E; «SS49» y «hall» sí. La búsqueda parece ir por prefijo de palabra.
+4. **Por arreglar:** el ejemplo deja el + y el − del servo sin conectar (usa la tensión nominal). Con los tres hilos conviene alimentarlo desde la NodeMCU.
+5. **Sin probar:** «Compilar y cargar» desde la app. Esta sesión tiene `TEMP` en `C:\WINDOWS\TEMP`, donde `cc1plus` no puede escribir (las pruebas de Arduino fallan igual con ese `TEMP`; con `TEMP` en una carpeta escribible pasan).
