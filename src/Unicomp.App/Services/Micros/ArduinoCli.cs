@@ -337,12 +337,17 @@ public sealed partial class ArduinoCli(string executable, string cacheFolder)
     private void DropImage(string folder, string? reported, bool imageToo = true)
     {
         foreach (string build in new[] { BuildFolderFor(folder), reported }.OfType<string>().Distinct())
-            try
-            {
-                File.Delete(ImageStampFile(build));
-                if (imageToo) File.Delete(Path.Combine(build, Path.GetFileName(folder) + ".ino.merged.bin"));
-            }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Trace.WriteLine($"Unicomp: no se borró la imagen de una compilación fallida: {e.Message}"); }
+        {
+            if (imageToo) TryDelete(Path.Combine(build, Path.GetFileName(folder) + ".ino.merged.bin"));
+            TryDelete(ImageStampFile(build));
+        }
+    }
+
+    private static void TryDelete(string file)
+    {
+        // Sin la carpeta (la huella vive en una que puede no existir todavía) File.Delete lanza: no puede impedir borrar lo demás.
+        try { File.Delete(file); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Trace.WriteLine($"Unicomp: no se borró «{file}»: {e.Message}"); }
     }
 
     private static void WriteStamp(string build, string print)
@@ -364,7 +369,17 @@ public sealed partial class ArduinoCli(string executable, string cacheFolder)
         {
             try
             {
-                var viaDaemon = await daemon.CompileAsync(folder, fqbn, Warnings, OptimizeForDebug, debugBuild, cancellationToken).ConfigureAwait(false);
+                await s_compilers.WaitAsync(cancellationToken).ConfigureAwait(false);
+                CompileReport viaDaemon;
+                try
+                {
+                    viaDaemon = await daemon.CompileAsync(folder, fqbn, Warnings, OptimizeForDebug, debugBuild, cancellationToken).ConfigureAwait(false);
+                }
+                finally
+                {
+                    s_compilers.Release();
+                }
+
                 SaveRecipe(folder, fqbn, viaDaemon);
                 return (viaDaemon, (QuietOutput(viaDaemon.CompilerOut) + viaDaemon.CompilerErr).Trim());
             }
@@ -375,7 +390,7 @@ public sealed partial class ArduinoCli(string executable, string cacheFolder)
         }
         string[] debug = debugBuild is not null ? ["--optimize-for-debug", "--build-path", debugBuild] : [];
         string[] args = ["compile", "--fqbn", fqbn, "--format", "json", "-v", "--warnings", Warnings, .. debug, .. dumpProfile ? new[] { "--dump-profile" } : [], folder];
-        var (json, errors, exit) = await RunAsync(args, cancellationToken).ConfigureAwait(false);
+        var (json, errors, exit) = await InCompilerSlotAsync(() => RunAsync(args, cancellationToken), cancellationToken).ConfigureAwait(false);
         if (exit is null) return (new CompileReport(false, null, [], null, "", "", $"arduino-cli no terminó en {Timeout.TotalMinutes:0} min"), "");
         var report = CompileReport.Parse(json);
         SaveRecipe(folder, fqbn, report);

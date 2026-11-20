@@ -23,12 +23,20 @@ public sealed partial class ArduinoCli
     // y los pasos de después (enlace, imagen, tamaño). Nadie espera un sitio con otro en la mano: cada proceso toma uno y lo suelta al acabar.
     private static readonly SemaphoreSlim s_compilers = new(2, 2);
 
-    private static async Task<(string Stdout, string Stderr, int? Exit)> RunCompilerAsync(string file, IEnumerable<string> arguments, string? workingDirectory, CancellationToken cancel)
+    public static Task<(string Stdout, string Stderr, int? Exit)> RunCompilerAsync(string file, IEnumerable<string> arguments, string? workingDirectory, CancellationToken cancel) =>
+        InCompilerSlotAsync(() => RunProcessAsync(file, arguments, workingDirectory, cancel), cancel);
+
+    /// <summary>
+    /// Un sitio de los dos: lo que lanza Unicomp y pesa (cada compilador, el enlace, la cabecera de fondo y también una compilación completa
+    /// de arduino-cli o del daemon, que cuenta como uno aunque por dentro lance varios: su paralelismo es suyo, no se puede repartir desde
+    /// aquí). Nadie pide un segundo sitio con uno en la mano, así que no hay bloqueo mutuo.
+    /// </summary>
+    private static async Task<T> InCompilerSlotAsync<T>(Func<Task<T>> work, CancellationToken cancel)
     {
         await s_compilers.WaitAsync(cancel).ConfigureAwait(false);
         try
         {
-            return await RunProcessAsync(file, arguments, workingDirectory, cancel).ConfigureAwait(false);
+            return await work().ConfigureAwait(false);
         }
         finally
         {
