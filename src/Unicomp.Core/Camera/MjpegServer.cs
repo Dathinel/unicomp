@@ -23,6 +23,28 @@ public sealed class CameraFeed
         get { lock (_gate) return _jpeg; }
     }
 
+    private int _watchers;
+
+    /// <summary>Cuántos clientes están pidiendo cuadros ahora: la cámara solo pinta si alguien mira (un flujo abierto o un <c>.jpg</c> pendiente).</summary>
+    public int Watchers => Volatile.Read(ref _watchers);
+
+    /// <summary>Un cliente empieza a mirar; al soltar el valor devuelto deja de contar.</summary>
+    public IDisposable Watch()
+    {
+        Interlocked.Increment(ref _watchers);
+        return new Watcher(this);
+    }
+
+    private sealed class Watcher(CameraFeed feed) : IDisposable
+    {
+        private int _done;
+
+        public void Dispose()
+        {
+            if (Interlocked.Exchange(ref _done, 1) == 0) Interlocked.Decrement(ref feed._watchers);
+        }
+    }
+
     public void Publish(byte[] jpeg)
     {
         ArgumentNullException.ThrowIfNull(jpeg);
@@ -182,13 +204,14 @@ public sealed class MjpegServer : IDisposable
                     {
                         using var wait = CancellationTokenSource.CreateLinkedTokenSource(_stop.Token);
                         wait.CancelAfter(TimeSpan.FromSeconds(5));
+                        using var watch = feed.Watch();
                         var frame = await feed.NextAsync(-1, wait.Token).ConfigureAwait(false);
                         if (frame is null) await Reply(stream, "503 Service Unavailable", "text/plain; charset=utf-8", "La cámara aún no dio ningún cuadro.\n"u8.ToArray()).ConfigureAwait(false);
                         else await Reply(stream, "200 OK", "image/jpeg", frame.Value.Jpeg).ConfigureAwait(false);
                         break;
                     }
                     case ".mjpg":
-                        await Stream(stream, feed).ConfigureAwait(false);
+                        using (feed.Watch()) await Stream(stream, feed).ConfigureAwait(false);
                         break;
                     default:
                         await Reply(stream, "404 Not Found", "text/plain; charset=utf-8", "Usa <cámara>.mjpg, .jpg o .json\n"u8.ToArray()).ConfigureAwait(false);

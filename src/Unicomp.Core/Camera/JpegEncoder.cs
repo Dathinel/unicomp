@@ -1,3 +1,5 @@
+using System.Runtime.Intrinsics;
+
 namespace Unicomp.Core.Camera;
 
 /// <summary>
@@ -147,25 +149,35 @@ public static class JpegEncoder
         return output.ToArray();
     }
 
+    private static readonly Vector256<float>[] DctColumns = BuildDctColumns();
+    private static readonly float[] DctRows = BuildDct();
+
+    // DctColumns[x] = (T[0, x], …, T[7, x]): una fila de píxeles por la transformada son ocho multiplicaciones de un escalar por un vector.
+    private static Vector256<float>[] BuildDctColumns()
+    {
+        var columns = new Vector256<float>[8];
+        for (int x = 0; x < 8; x++) columns[x] = Vector256.Create(Dct[x], Dct[8 + x], Dct[16 + x], Dct[24 + x], Dct[32 + x], Dct[40 + x], Dct[48 + x], Dct[56 + x]);
+        return columns;
+    }
+
     private static int Block(BitWriter writer, Span<float> pixels, int[] quant, int lastDc, Code[] dc, Code[] ac)
     {
-        Span<float> tmp = stackalloc float[64], freq = stackalloc float[64];
-        // Filas: tmp = pixeles · Tᵗ; columnas: freq = T · tmp.
+        Span<Vector256<float>> tmp = stackalloc Vector256<float>[8];
+        Span<float> freq = stackalloc float[64];
+        // Filas: tmp[j] = Σx pixeles[j, x] · T[·, x]; columnas: freq[v] = Σj T[v, j] · tmp[j].
         for (int j = 0; j < 8; j++)
-            for (int u = 0; u < 8; u++)
-            {
-                float sum = 0;
-                for (int x = 0; x < 8; x++) sum += pixels[j * 8 + x] * Dct[u * 8 + x];
-                tmp[j * 8 + u] = sum;
-            }
+        {
+            var sum = Vector256<float>.Zero;
+            for (int x = 0; x < 8; x++) sum += Vector256.Create(pixels[j * 8 + x]) * DctColumns[x];
+            tmp[j] = sum;
+        }
 
         for (int v = 0; v < 8; v++)
-            for (int u = 0; u < 8; u++)
-            {
-                float sum = 0;
-                for (int j = 0; j < 8; j++) sum += Dct[v * 8 + j] * tmp[j * 8 + u];
-                freq[v * 8 + u] = sum;
-            }
+        {
+            var sum = Vector256<float>.Zero;
+            for (int j = 0; j < 8; j++) sum += Vector256.Create(DctRows[v * 8 + j]) * tmp[j];
+            sum.CopyTo(freq.Slice(v * 8, 8));
+        }
 
         Span<int> q = stackalloc int[64];
         for (int i = 0; i < 64; i++) q[i] = (int)MathF.Round(freq[ZigZag[i]] / quant[ZigZag[i]]);

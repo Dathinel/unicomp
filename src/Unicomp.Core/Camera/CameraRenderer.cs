@@ -53,25 +53,40 @@ public sealed class CameraRenderer(CameraSpec spec)
         int bands = (ch + BandRows - 1) / BandRows;
         Parallel.For(0, bands, new ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, Threads) }, band => RasterizeBand(triangles, band, s, cw, ch, canvas));
         var rgb = new byte[w * h * 3];
+        bool noisy = Spec.ReadNoise > 0 || Spec.ShotNoise > 0;
         var random = new Xorshift((ulong)(frame * 2654435761L + 88172645463325252L));
-        double exposure = Spec.Exposure;
+        double exposure = Spec.Exposure * 255;
         for (int j = 0; j < h; j++)
         {
             for (int i = 0; i < w; i++)
             {
-                double uc = i + 0.5 + marginX, vc = j + 0.5 + marginY;
+                int o = (j * w + i) * 3;
+                double r, g, b;
                 if (Spec.HasDistortion)
                 {
+                    // Remapeo: el píxel de la imagen real sale del punto sin distorsión que la lente le manda (interpolación bilineal).
                     var (xu, yu) = Spec.Undistort((i + 0.5 - w / 2.0) / Spec.Fx, (j + 0.5 - h / 2.0) / Spec.Fy);
-                    (uc, vc) = (cw / 2.0 + xu * Spec.Fx, ch / 2.0 + yu * Spec.Fy);
+                    (r, g, b) = Bilinear(canvas, cw, ch, cw / 2.0 + xu * Spec.Fx - 0.5, ch / 2.0 + yu * Spec.Fy - 0.5);
+                }
+                else
+                {
+                    int at = ((j + marginY) * cw + i + marginX) * 3;
+                    (r, g, b) = (canvas[at], canvas[at + 1], canvas[at + 2]);
                 }
 
-                for (int c = 0; c < 3; c++)
+                r *= exposure;
+                g *= exposure;
+                b *= exposure;
+                if (noisy)
                 {
-                    double value = Sample(canvas, cw, ch, uc - 0.5, vc - 0.5, c) * exposure * 255;
-                    if (Spec.ReadNoise > 0 || Spec.ShotNoise > 0) value += random.Gauss() * Math.Sqrt(Spec.ReadNoise * Spec.ReadNoise + Spec.ShotNoise * Math.Max(value, 0));
-                    rgb[(j * w + i) * 3 + c] = (byte)Math.Clamp(Math.Round(value), 0, 255);
+                    r += random.Gauss() * Math.Sqrt(Spec.ReadNoise * Spec.ReadNoise + Spec.ShotNoise * Math.Max(r, 0));
+                    g += random.Gauss() * Math.Sqrt(Spec.ReadNoise * Spec.ReadNoise + Spec.ShotNoise * Math.Max(g, 0));
+                    b += random.Gauss() * Math.Sqrt(Spec.ReadNoise * Spec.ReadNoise + Spec.ShotNoise * Math.Max(b, 0));
                 }
+
+                rgb[o] = (byte)Math.Clamp(Math.Round(r), 0, 255);
+                rgb[o + 1] = (byte)Math.Clamp(Math.Round(g), 0, 255);
+                rgb[o + 2] = (byte)Math.Clamp(Math.Round(b), 0, 255);
             }
         }
 
@@ -82,12 +97,16 @@ public sealed class CameraRenderer(CameraSpec spec)
     public byte[] RenderJpeg(IReadOnlyList<RenderItem> items, CameraPose pose, long frame = 0) =>
         JpegEncoder.Encode(RenderRgb(items, pose, frame), Spec.Width, Spec.Height, Spec.JpegQuality);
 
-    private static double Sample(float[] canvas, int cw, int ch, double x, double y, int channel)
+    private static (double R, double G, double B) Bilinear(float[] canvas, int cw, int ch, double x, double y)
     {
         int x0 = (int)Math.Floor(x), y0 = (int)Math.Floor(y);
         double fx = x - x0, fy = y - y0;
-        double At(int ix, int iy) => canvas[(Math.Clamp(iy, 0, ch - 1) * cw + Math.Clamp(ix, 0, cw - 1)) * 3 + channel];
-        return (At(x0, y0) * (1 - fx) + At(x0 + 1, y0) * fx) * (1 - fy) + (At(x0, y0 + 1) * (1 - fx) + At(x0 + 1, y0 + 1) * fx) * fy;
+        int a = (Math.Clamp(y0, 0, ch - 1) * cw + Math.Clamp(x0, 0, cw - 1)) * 3, b = (Math.Clamp(y0, 0, ch - 1) * cw + Math.Clamp(x0 + 1, 0, cw - 1)) * 3;
+        int c = (Math.Clamp(y0 + 1, 0, ch - 1) * cw + Math.Clamp(x0, 0, cw - 1)) * 3, d = (Math.Clamp(y0 + 1, 0, ch - 1) * cw + Math.Clamp(x0 + 1, 0, cw - 1)) * 3;
+        double w00 = (1 - fx) * (1 - fy), w10 = fx * (1 - fy), w01 = (1 - fx) * fy, w11 = fx * fy;
+        return (canvas[a] * w00 + canvas[b] * w10 + canvas[c] * w01 + canvas[d] * w11,
+            canvas[a + 1] * w00 + canvas[b + 1] * w10 + canvas[c + 1] * w01 + canvas[d + 1] * w11,
+            canvas[a + 2] * w00 + canvas[b + 2] * w10 + canvas[c + 2] * w01 + canvas[d + 2] * w11);
     }
 
     /// <summary>Un triángulo ya en el lienzo submuestreado: posiciones de pantalla, 1/z y el color de cada vértice entre z.</summary>
