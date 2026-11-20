@@ -191,6 +191,13 @@ internal sealed partial class MainWindow
     public void SetAudioSource(string reference, string kind)
     {
         if (Session is not { } session) return;
+        if (kind == "pc" && AudioInputPolicy.RealMicrophoneBlockedBecause(session.Live.Speed, session.Live.CosimSpeed is not null) is { } why)
+        {
+            Notify(NotificationSeverity.Warning, "El micrófono del PC no se ofrece", why + ". Usa un archivo WAV, el aplauso o un generador: siguen al tiempo virtual.");
+            Refresh();
+            return;
+        }
+
         IAudioSource? source = kind switch
         {
             "pc" => OpenMicrophone(),

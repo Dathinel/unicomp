@@ -29,7 +29,8 @@ public sealed class WasapiTests(ITestOutputHelper output)
         var engine = new AudioEngine(sink!);
         for (double t = 1e-4; t < 0.3 + 1e-9; t += 1e-4) engine.Advance(t, []);
         engine.Flush();
-        Assert.True(sink!.Queued > 0 || sink.Underruns >= 0);
+        // Justo tras entregar los 0,3 s todavía hay cola: la salida los consume a su ritmo, no al instante.
+        Assert.True(sink!.Queued > 1000, $"la cola quedó en {sink.Queued} muestras tras entregar 14 400");
         Assert.True(SpinWait.SpinUntil(() => sink.Queued < 2000, TimeSpan.FromSeconds(5)), $"la cola no se vacía: {sink.Queued} muestras");
         output.WriteLine($"cola vaciada; razón de consumo {sink.Rate:0.00}, vacíos {sink.Underruns}");
     }
@@ -58,4 +59,43 @@ public sealed class WasapiTests(ITestOutputHelper output)
         output.WriteLine($"productor a ×0,5: razón {sink!.Rate:0.00}");
         Assert.InRange(sink.Rate, 0.3, 0.7);
     }
+
+    [WasapiFact]
+    public void Hallazgo_7_por_debajo_de_x0_25_el_audio_se_calla_y_a_x0_5_sigue_sonando()
+    {
+        foreach (var (speed, muted) in new[] { (0.1, true), (0.5, false) })
+        {
+            using var sink = WasapiSink.TryOpen(out string? error);
+            Assert.True(sink is not null, error);
+            var chunk = new float[240];
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            long sent = 0;
+            while (clock.Elapsed < TimeSpan.FromSeconds(4))
+            {
+                long due = (long)(clock.Elapsed.TotalSeconds * AudioFormat.SampleRate * speed);
+                while (sent + chunk.Length <= due)
+                {
+                    sink!.Write(chunk);
+                    sent += chunk.Length;
+                }
+
+                Thread.Sleep(5);
+            }
+
+            output.WriteLine($"productor a ×{speed}: razón {sink!.Rate:0.00}, callado {sink.Muted}");
+            Assert.Equal(muted, sink.Muted);
+        }
+    }
+}
+
+[SupportedOSPlatform("windows")]
+public sealed class AudioInputPolicyTests
+{
+    [Theory]
+    [InlineData(1.0, false, true)]
+    [InlineData(0.5, false, false)]
+    [InlineData(1.0, true, false)]
+    [InlineData(0.0, false, false)]
+    public void Hallazgo_6_el_microfono_del_PC_solo_se_ofrece_a_x1_y_sin_micro_emulado(double speed, bool micro, bool allowed) =>
+        Assert.Equal(allowed, AudioInputPolicy.RealMicrophoneBlockedBecause(speed, micro) is null);
 }
