@@ -309,6 +309,7 @@ public sealed partial class ArduinoCli
     {
         if (!File.Exists(dFile)) return null;
         using var sha = System.Security.Cryptography.IncrementalHash.CreateHash(System.Security.Cryptography.HashAlgorithmName.SHA256);
+        int count = 0;
         try
         {
             // Las rutas relativas del .d lo son al directorio donde corrió el compilador (compile_commands.json), no al de este proceso.
@@ -319,6 +320,7 @@ public sealed partial class ArduinoCli
                 if (string.Equals(Path.GetDirectoryName(path), own, StringComparison.OrdinalIgnoreCase)) continue;
                 var info = new FileInfo(path);
                 sha.AppendData(Encoding.UTF8.GetBytes(info.Exists ? $"{path}|{info.LastWriteTimeUtc.Ticks}|{info.Length}\n" : $"{path}|falta\n"));
+                count++;
             }
         }
         catch (Exception e) when (e is ArgumentException or NotSupportedException or IOException)
@@ -328,7 +330,8 @@ public sealed partial class ArduinoCli
             return null;
         }
 
-        return Convert.ToHexString(sha.GetHashAndReset());
+        // Un .d truncado o sin dependencias (el de un compilador sano lista siempre los encabezados del núcleo) no vigila nada: no vale.
+        return count == 0 ? null : Convert.ToHexString(sha.GetHashAndReset());
     }
 
     /// <summary>Las dependencias de un <c>.d</c> de GCC (formato de make: <c>objetivo: dep dep \ ...</c>, con los espacios de una ruta como <c>\ </c>).</summary>
