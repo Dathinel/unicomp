@@ -716,6 +716,8 @@ Equipo con la sesión de Rodaje trabajando a la vez (`DOTNET_PROCESSOR_COUNT=2`,
 
 ## Compilar la estación incremental (§8.3, 17-nov, `main`): un cambio de una línea, de 28 s por el daemon a 7,3–7,4 s por la compilación rápida
 
+> **Nota del 20-nov:** la cabecera precompilada de fondo que da las cifras de 7,3–7,4 s **se quitó** (ver «Sin cabecera precompilada» al final de esta sección): la compilación rápida de ahora tarda en torno a 10 s. Lo de abajo es el histórico de la ronda del 17-nov.
+
 **Equipo en reposo** (la CPU al 1–8 % antes de cada medida; la sesión de Rodaje no compilaba). `arduino-cli` 1.6.0 del Arduino IDE, núcleo `esp32:esp32` 3.3.12, `esp32:esp32:nodemcu-32s`, la estación de `.entorno\estacion\estacion_meteo` copiada a una carpeta temporal. «Cambio de una línea»: un comentario al final o una línea nueva dentro de `setup()` (todo lo de debajo baja una línea). Reparto de arduino-cli por las marcas de tiempo de su salida con `-v`; el de la compilación rápida lo escribe ella en el log (`CompilacionRapidaTests`).
 
 | Fase | `arduino-cli compile` (línea de órdenes) | Por el daemon | Compilación rápida |
@@ -753,3 +755,19 @@ Equipo con la sesión de Rodaje trabajando a la vez (`DOTNET_PROCESSOR_COUNT=2`,
 | Autoprueba, «deshecho, compila en» (CPU al 18 %) | 17,3 s (antes 40,8 s) |
 | La imagen de la vía rápida con la cabecera precompilada en QEMU (la estación con un `Serial.println` nuevo en `setup()`) | arranca, llega a la primera trama e imprime la línea nueva, sin fallo del micro |
 | Lo instalado fuera de Unicomp | se ve en la fecha de las carpetas de bibliotecas (bloc e integradas, con cada biblioteca) y de `packages` (fabricante, `hardware`, `tools` y cada plataforma y herramienta): unas 100 fechas por consulta |
+
+### Sin cabecera precompilada (20-nov, `main`): un cambio de una línea en torno a 10 s
+
+Tres revisiones de lectura seguidas (ucrev1-3, `diseno-micros-fisica.md`) encontraron unos siete defectos en la cabecera precompilada de fondo (marca de fallo, huella de dependencias, reintentos, límite de procesos) a cambio de ~2 s de unos 8; se quitó con todo lo que solo la servía (la huella de dependencias del `.d`, la marca de fallo, `PrecompilablePrefix`, el proceso de fondo y sus pruebas). Se conservan la receta, la huella de los datos, los prototipos con ctags y el replay de las órdenes de enlace.
+
+**Equipo casi en reposo, no del todo:** la CPU al 11–17 % antes de la medida (otra sesión con sus procesos de fondo, sin compilar); misma estación, mismo `arduino-cli` 1.6.0, mismo núcleo 3.3.12 y misma línea nueva en `setup()` que arriba, con el daemon para la completa previa (`CompilacionRapidaTests.La_estacion_recompila_un_cambio_de_una_linea_por_la_via_rapida`, que lo escribe en su salida):
+
+| Medida | Medido |
+|---|---|
+| Completa por el daemon (la receta) | 29,5 s |
+| Compilación rápida, un cambio de una línea | **10,5 s** (prototipos 0,09 s, sketch 4,05 s, enlace 4,50 s, imagen y tamaño 1,87 s) |
+| Arreglar un error de `setup()` tras una compilación que falló | **10,5 s** por la vía rápida (sketch 4,05 s, enlace 4,55 s, imagen y tamaño 1,86 s) |
+| Imagen de la vía rápida en QEMU (la estación con la línea nueva) | arranca, llega a la primera trama e imprime la línea nueva, sin fallo del micro; la imagen es byte a byte la de arduino-cli, con el mismo `.ino.cpp` y el mismo tamaño |
+
+Es lo que decía la medición de antes sin cabecera (10,1–10,3 s en reposo) más ~0,3 s por la carga de esta corrida: compilar el sketch (4 s, casi todo leer las cabeceras del núcleo, de WiFi y de ESP-IDF) y enlazar (4,5 s) son el 80 %. **La meta de «< 10 s» no se cumple por poco: queda en «en torno a 10 s».** Frente a 28 s del daemon sigue siendo casi tres veces menos. Con el equipo cargado no se midió de nuevo (la estimación de ~20 s de arriba cambia a ~22 s por el sketch).
+

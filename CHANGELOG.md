@@ -21,7 +21,8 @@ Una entrada por tarea: qué cambia para quien usa la app y la evidencia. El deta
 - **Compilar:** un cerrojo por carpeta de compilación cubre toda la compilación, su limpieza y la copia a la caché; la imagen de una compilación que no acaba bien (también cancelada o con tiempo agotado) se borra; las completas (arduino-cli y daemon) cuentan en el límite de dos compiladores; la marca de fallo de la cabecera precompilada ya no depende del `.ino.cpp` que regenera la rápida.
 - **Caché:** la imagen de la carpeta de compilación vale por la huella del contenido de los fuentes y datos, no por fechas (un `partitions.csv` restaurado de una copia ya no sirve la tabla de antes). Una imagen hecha por el Arduino IDE ya no se aprovecha: la primera compilación tras el IDE se hace aquí.
 - **Depurador:** un punto de parada en una ruta que el ELF no trae prueba sufijos de la ruta del más largo al más corto y valida dónde lo puso gdb (dos `control.cpp` ya no se confunden; si no se puede decidir, falla diciéndolo); un punto con varias ubicaciones ya no deja la orden esperando 2 minutos.
-- Los seis hallazgos y una propuesta para simplificar la compilación rápida, en `docs/diseno-micros-fisica.md` («Tercera revisión»).
+- **Compilación rápida sin cabecera precompilada:** se quitó la cabecera precompilada de fondo (la que más fallaba y ahorraba ~2 s) con su huella de dependencias y sus pruebas; sin proceso de fondo. Un cambio de una línea de la estación tarda **10,5 s** (CPU al 11–17 %; antes 7,3–7,4 s con la cabecera; 28 s por el daemon): la meta «< 10 s» queda en «en torno a 10 s». Cifras en `docs/experimentos.md`, guía en `docs/guia/codigo.md`.
+- Los seis hallazgos de ucrev3 y la decisión sobre la rápida, en `docs/diseno-micros-fisica.md` («Tercera revisión»).
 
 ### Biblioteca limpia de marcas, piezas de F4 y F5 y la banda desde la App (17-nov, `main`)
 

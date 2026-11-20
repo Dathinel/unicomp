@@ -91,7 +91,7 @@ Una compilación completa con `arduino-cli` puede tardar cerca de medio minuto p
   4. La placa (FQBN) y el nivel de avisos del compilador se mantienen idénticos.
   5. Ninguno de los archivos vigilados (`platform.txt` de la plataforma ni `library.properties` de las bibliotecas utilizadas) ha cambiado su fecha de modificación.
 
-  En este caso, Unicomp reasigna las líneas de los prototipos generados con ctags (0,08–0,09 s), compila el objeto `.o` del sketch reutilizando la cabecera precompilada del encabezado (0,58–1,27 s frente a ~4 s) y ejecuta directamente las órdenes de enlace y generación de la imagen (`merged.bin`) guardadas en la receta previa (4,3–4,7 s).
+  En este caso, Unicomp reasigna las líneas de los prototipos generados con ctags (0,08–0,09 s), compila el objeto `.o` del sketch con la misma orden de la última compilación completa (unos 4 s: casi todo es leer las cabeceras del núcleo, de WiFi y de ESP-IDF; no hay cabecera precompilada, se quitó por ser lo que más fallaba y ahorraba ~2 s) y ejecuta directamente las órdenes de enlace y generación de la imagen (`merged.bin`) guardadas en la receta previa (unos 4,5 s el enlace y 1,9 s la imagen y el tamaño).
 
 - **Cuándo vuelve a `arduino-cli` completo**:
   - Si es la primera vez que se compila el sketch en esa sesión y no hay receta guardada.
@@ -108,9 +108,8 @@ Una compilación completa con `arduino-cli` puede tardar cerca de medio minuto p
   Medido con el firmware de la estación meteorológica en un cambio habitual (añadir una línea de código o un comentario dentro de `setup()`):
   - **32–34 s** con `arduino-cli` desde la línea de comandos.
   - **28,1–28,7 s** con `arduino-cli` mediante su daemon (servicio en segundo plano).
-  - **7,3–7,4 s** con la **compilación rápida de Unicomp** en un equipo en reposo (CPU al 1–8 %; o 10,1–10,3 s si se realiza sin cabecera precompilada).
-  - Con carga moderada de CPU (la otra sesión trabajando, CPU al 9–29 %), la compilación rápida tarda **7,7–9,7 s** (sketch 0,75–2,82 s, enlace 4,8–5,3 s). Corregir un fallo de sintaxis tras un error previo tarda unos **8,0 s**.
-  - *Salvedad importante:* estos tiempos dependen directamente de la carga de procesador del equipo. Con carga alta de CPU (múltiples compilaciones simultáneas o procesos pesados), la compilación rápida se estima en torno a **~20 s** (frente a 46–48 s con arduino-cli), ya que la fase de enlace del ESP-IDF (con cerca de 100 archivos y un ELF de 12 MB) escala con la carga del sistema.
+  - **En torno a 10 s** con la **compilación rápida de Unicomp**: 10,1–10,3 s en un equipo en reposo (CPU al 1–8 %) y 10,5 s medidos el 20-nov con la CPU al 11–17 % (prototipos 0,09 s, sketch 4,05 s, enlace 4,5 s, imagen y tamaño 1,9 s). Corregir un fallo de sintaxis tras un error previo tarda lo mismo (10,5 s). Las cifras de 7,3–7,4 s de antes eran con una cabecera precompilada de fondo que ya no existe.
+  - *Salvedad importante:* estos tiempos dependen directamente de la carga de procesador del equipo. Con carga alta de CPU (múltiples compilaciones simultáneas o procesos pesados), la compilación rápida se estima en torno a **~22 s** (frente a 46–48 s con arduino-cli; sin medir de nuevo), ya que la fase de enlace del ESP-IDF (con cerca de 100 archivos y un ELF de 12 MB) escala con la carga del sistema.
 
 - **Invalidación de la compilación guardada**:
   Instalar o desinstalar cualquier biblioteca o placa —tanto desde el Gestor de bibliotecas o el Gestor de placas de Unicomp como externamente desde el Arduino IDE— actualiza la fecha global de paquetes del sistema (`PackagesChanged`). Esto **invalida automáticamente la compilación guardada y la receta rápida**, obligando a que la siguiente verificación o carga ejecute una compilación completa limpia con `arduino-cli` para registrar las nuevas rutas e índices. En cambio, editar manualmente un archivo fuente dentro de una biblioteca instalada sin alterar su archivo `library.properties` no invalida la marca global.
