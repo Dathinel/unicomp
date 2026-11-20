@@ -29,6 +29,7 @@ public sealed class AppSettings
     public const double DefaultCatalogWidth = 280;
     public const double DefaultRightPanelWidth = 320;
     public const double DefaultBenchShare = 0.25;
+    public const double DefaultTimelineHeight = 240;
     public const int MaxRecentFiles = 10;
     public const int MaxRecentComponents = 8;
 
@@ -57,6 +58,8 @@ public sealed class AppSettings
     public double RightPanelWidth { get; set; } = DefaultRightPanelWidth;
     /// <summary>Alto del banco como parte del alto de la ventana.</summary>
     public double BenchShare { get; set; } = DefaultBenchShare;
+    /// <summary>Alto del panel de animación (A1) en píxeles independientes del DPI.</summary>
+    public double TimelineHeight { get; set; } = DefaultTimelineHeight;
     public bool CatalogCollapsed { get; set; }
     public bool RightPanelCollapsed { get; set; }
     /// <summary>Banco cerrado del todo (sin fila ni separador); Ctrl+B, la × y el separador hasta abajo (B13).</summary>
@@ -188,6 +191,7 @@ public sealed class AppSettings
         CatalogWidth = Clamp(CatalogWidth, 200, 600, DefaultCatalogWidth);
         RightPanelWidth = Clamp(RightPanelWidth, 240, 700, DefaultRightPanelWidth);
         BenchShare = Clamp(BenchShare, 0.1, 0.6, DefaultBenchShare);
+        TimelineHeight = Clamp(TimelineHeight, 140, 900, DefaultTimelineHeight);
         RightPanelTab = Clean(RightPanelTab) ?? "inspector";
         BenchTab = Clean(BenchTab) ?? "multimetro";
         if (!Enum.IsDefined(DefaultView))

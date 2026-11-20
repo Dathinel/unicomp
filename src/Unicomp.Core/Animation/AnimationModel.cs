@@ -136,6 +136,11 @@ public sealed class AnimationModel
     public List<AnimAction> Actions { get; set; } = [];
     public List<GeneratedAnimation> Generated { get; set; } = [];
 
+    /// <summary>Una sección que no dice nada: sin acciones, cámaras, marcadores ni generadas, con la tasa y el rango de fábrica.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool IsEmpty => Actions.Count == 0 && Cameras.Count == 0 && Markers.Count == 0 && Generated.Count == 0
+        && FrameRate.Equals(Rational.Fps30) && Range == new TimeRange(0, 10 * Time.TicksPerSecond);
+
     /// <summary>Tick en que empieza el cuadro <paramref name="frame"/> (contado desde 0): exactamente el de Rodaje.</summary>
     public long FrameTicks(long frame) => Time.FromFrames(frame, FrameRate).Ticks;
 

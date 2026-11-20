@@ -772,6 +772,23 @@ Tres revisiones de lectura seguidas (ucrev1-3, `diseno-micros-fisica.md`) encont
 Es lo que decía la medición de antes sin cabecera (10,1–10,3 s en reposo) más ~0,3 s por la carga de esta corrida: compilar el sketch (4 s, casi todo leer las cabeceras del núcleo, de WiFi y de ESP-IDF) y enlazar (4,5 s) son el 80 %. **La meta de «< 10 s» no se cumple por poco: queda en «en torno a 10 s».** Frente a 28 s del daemon sigue siendo casi tres veces menos. Con el equipo cargado no se midió de nuevo (la estimación de ~20 s de arriba cambia a ~22 s por el sketch).
 
 
+## A1. Panel de animación (20-nov, `ronda/a1`): 30 canales reproduciendo, cuadro medio 6,7 ms con la GPU terminando cada uno; evaluar los 30 canales, 3 µs
+
+Equipo de Daniel (Ryzen 7 7435HS, RTX 3050), exe AOT, `Unicomp.bat -Medir` (la escena de §5: 20 piezas, 30 cables, 39 178 triángulos, lienzo de 814×790), con otras dos sesiones usando el equipo (la CPU baila). El montaje de prueba anima **la ubicación de 10 piezas (30 canales, 5 claves cada uno, a 30 fps)** y se reproduce 5 s por el mismo camino del panel (`AnimationSession.Tick` + `Paint` con la pose de `EditorSession.Instances()`), contra el mismo bucle con el panel cerrado. Cada cuadro se **lee a CPU** (`Paint(read: true)`), así que lo medido incluye que la GPU lo termine; con `Present(0)` y la ventana fuera de pantalla el bucle solo mide lo que tarda la CPU en mandar las órdenes (0,4–0,8 ms por cuadro y 2 000 cuadros/s en dos corridas anteriores, sin que la GPU frenara) y no vale como cifra de fluidez.
+
+| Medida | Resultado |
+|---|---|
+| Reproducir 30 canales (5 s, 752 cuadros) | **media 6,65 ms (150 cuadros/s), p95 24,83 ms, máximo 31,51 ms** |
+| El mismo bucle sin animación | media 7,42 ms, p95 27,52 ms |
+| Evaluar los 30 canales en un instante (`PoseAt`, 20 000 evaluaciones) | **3,3–4,1 µs** |
+| Insertar una clave con 30 canales (dos instantáneas del montaje, un paso de deshacer) | 4,0–5,3 ms |
+| Armar los 30 canales (150 claves) en una sola edición | 2,4–3,0 ms |
+
+- **60 fps: se cumple de media y no en cada cuadro.** La media (6,65 ms) cabe cuatro veces en el cuadro de 16,7 ms, pero el p95 (24,8 ms) lo pasa: uno de cada veinte cuadros tarda más. **Lo causa la escena y la carga del equipo, no la animación**: sin animación el p95 es peor (27,5 ms) y la media también (7,4 ms; la diferencia entra en el ruido). El cuadro de la reproducción de verdad (con `Present` y sin la lectura a CPU, 1–2 ms menos) no se midió con vsync: la ventana de la medición va fuera de pantalla.
+- Animar no cuesta casi nada: evaluar 30 canales son 3 µs por cuadro, el 0,05 % de un cuadro a 60 Hz. Lo que pesa es pintar, igual que en §5 (6,6–8,6 ms por cuadro con 20 piezas, 115–150 cuadros/s).
+- La edición con 30 canales (4–5 ms) cuesta lo que cuestan las instantáneas de `montaje.json` de deshacer (D-014), no el evaluador; un arrastre de claves es un solo paso al soltar, no uno por movimiento del ratón.
+- Un detalle de la medición: después de `PreloadMeshes` el mismo bucle de orbitar dio 0,2 ms por cuadro en vez de 7–8 (sin saber por qué); la animación se mide antes.
+
 ## F6. Cámara y audio virtuales (20-nov, `ronda/f6`): el marcador ArUco sale a 0,2 mm a 30 cm; `tone(25, 440)` mide 440,000 Hz; el aplauso enciende el LED a los 10 ms
 
 Equipo de desarrollo con la otra sesión trabajando a la vez, `DOTNET_PROCESSOR_COUNT=2`; pruebas en Debug (el AOT irá más rápido). OpenCV 5.1.0 (`opencv-contrib-python-headless`, NumPy 2.5.5) en `.entorno\python-opencv`; Python 3.14. Cifras de `ITestOutputHelper`, no de un banco aparte.

@@ -677,6 +677,41 @@ public sealed class CircuitViews(ComponentCatalog catalog, Assembly assembly)
             before.Length + after.Length);
     }
 
+    /// <summary>Sube con cada edición de la animación (y su deshacer o rehacer): quien guarda una caché de lo evaluado sabe cuándo soltarla.</summary>
+    public int AnimationVersion { get; private set; }
+
+    /// <summary>
+    /// Edición de la animación (ronda A1): un paso del mismo historial, sin tocar el Circuit ni reconciliar las vistas (D-001: animar no es
+    /// editar). Crea la sección si el montaje no tenía. Si <paramref name="apply"/> no cambia nada, no deja paso.
+    /// </summary>
+    public void EditAnimation(string label, Action<Animation.AnimationModel> apply)
+    {
+        ArgumentNullException.ThrowIfNull(apply);
+        Notice = null;
+        var before = AssemblyJson.Write(Assembly);
+        bool created = Assembly.Animation is null;
+        try
+        {
+            apply(Assembly.Animation ??= new Animation.AnimationModel());
+            if (created && Assembly.Animation.IsEmpty) Assembly.Animation = null;
+        }
+        catch
+        {
+            Assembly = Restore(before);
+            _snapshot = before;
+            AnimationVersion++;
+            throw;
+        }
+        var after = AssemblyJson.Write(Assembly);
+        AnimationVersion++;
+        if (after == before) return;
+        _snapshot = after;
+        History.Execute(label,
+            () => { Assembly = Restore(after); _snapshot = after; VisualVersion++; AnimationVersion++; },
+            () => { Assembly = Restore(before); _snapshot = before; VisualVersion++; AnimationVersion++; },
+            before.Length + after.Length);
+    }
+
     private void Bump(bool visual, bool warnings)
     {
         if (visual) VisualVersion++;

@@ -13,8 +13,8 @@ namespace Unicomp.Core.Editor;
 
 public enum EditorMode { Select, Place, Wire, Move, Measure }
 
-/// <summary>Pieza a pintar: el componente y su transformación, y si está seleccionada o es el fantasma de colocar.</summary>
-public sealed record SceneInstance(string Reference, string DefinitionId, Vec3 Position, float RotationDegrees, bool Selected, bool Ghost);
+/// <summary>Pieza a pintar: el componente y su transformación, y si está seleccionada o es el fantasma de colocar. <c>Orientation</c>: el giro completo cuando la animación (A1) lo manda; si no, solo el giro sobre Y.</summary>
+public sealed record SceneInstance(string Reference, string DefinitionId, Vec3 Position, float RotationDegrees, bool Selected, bool Ghost, System.Numerics.Quaternion? Orientation = null);
 
 /// <summary>Highlighted: pertenece a la red del cable seleccionado en cualquiera de las dos vistas (NetHighlight, C5).</summary>
 public sealed record SceneWire(string Id, WireRoute Route, string Color, bool Selected = false, bool Highlighted = false);
@@ -53,6 +53,7 @@ public sealed partial class EditorSession
         Schematic = new SchematicSession(this);
         Sketch = new Cad.SketchSession(this);
         Part = new Cad.PartSession(this);
+        Animation = new Animation.AnimationSession(this);
         Analyze();
         if (dropped.Count > 0) Notice = DroppedNotice(dropped);
     }
@@ -66,6 +67,9 @@ public sealed partial class EditorSession
     public Cad.PartSession Part { get; }
     /// <summary>Los programas de los micros guardados dentro del montaje (<c>codigo/…</c>, F2.4).</summary>
     public Code.CodeWorkspace Code { get; } = new();
+
+    /// <summary>La animación del montaje (ronda A1): reloj, autoclave, claves y pose; solo la lee, nunca mueve el montaje (D-001).</summary>
+    public Animation.AnimationSession Animation { get; }
     /// <summary>Las protoboards del montaje (una de 830 si no tiene ninguna).</summary>
     public BoardSet Board { get; private set; }
     public EditorMode Mode { get; private set; }
@@ -747,6 +751,15 @@ public sealed partial class EditorSession
                 if (Ghost is { } ghost && ghost != current)
                 {
                     if (!Fits(ghost, _catalog.Get(Placing!), moving, SpanOf(moving))) return;
+                    // Autoclave (A1): se pone clave en el cuadro actual en vez de mover el montaje; sin él, una pieza animada no se deja mover a ciegas.
+                    if (Animation.AutoKeyPlacement(moving, ghost.Position, ghost.RotationDegrees) || NoteAnimated(moving))
+                    {
+                        Mode = EditorMode.Select;
+                        Moving = null;
+                        Placing = null;
+                        Ghost = null;
+                        break;
+                    }
                     string? label = current is null ? $"colocar {moving}" : null;
                     if (ghost.Anchor is { } target) Views.Place3D(moving, target, ghost.RotationDegrees, label);
                     else Views.PlaceFree(moving, ghost.Position, ghost.RotationDegrees, label);
@@ -798,6 +811,14 @@ public sealed partial class EditorSession
         Revision++;
     }
 
+    /// <summary>Una pieza con claves no se mueve con el panel abierto sin autoclave: se vería quieta. Avisa y devuelve si lo hizo.</summary>
+    private bool NoteAnimated(string reference)
+    {
+        if (!Animation.IsAnimated(reference)) return false;
+        Notice = $"{reference} está animada: activa el autoclave (●) o pon una clave con I para moverla en el tiempo.";
+        return true;
+    }
+
     /// <summary>R: gira 90° el fantasma, la protoboard que se lleva o el componente seleccionado. Una pieza suelta en la mesa gira sobre el centro de su caja y admite cualquier paso (15°); una clavada, solo cuartos de vuelta.</summary>
     public void Rotate(float degrees = 90)
     {
@@ -821,6 +842,7 @@ public sealed partial class EditorSession
             var def = _catalog.Find(Views.Circuit.Component(reference).DefinitionId);
             if (def is null) return;
             var rotation = (((p.RotationDegrees + degrees) % 360) + 360) % 360;
+            if (Animation.AutoKeyPlacement(reference, null, rotation) || NoteAnimated(reference)) { Changed(); return; }
             if (p.Anchor is { } anchor)
             {
                 if (degrees % 90 != 0) { Notice = quarterOnly; Revision++; return; }
@@ -876,7 +898,19 @@ public sealed partial class EditorSession
     public IEnumerable<SceneInstance> Instances()
     {
         foreach (var p in Views.Layout.Placements)
-            yield return new SceneInstance(p.Reference, Views.Circuit.Component(p.Reference).DefinitionId, p.Position.ToNumerics(), p.RotationDegrees, _selection.Contains(p.Reference), false);
+        {
+            var component = Views.Circuit.Component(p.Reference);
+            var position = p.Position.ToNumerics();
+            System.Numerics.Quaternion? orientation = null;
+            // Con el panel de animación abierto, las claves mandan sobre el montaje (solo en pantalla: el Layout no cambia).
+            if (Animation.PoseOf(component.Uid) is { } pose)
+            {
+                if (pose.Visible == false) continue;
+                if (pose.HasLocation) position = pose.LocationOver(position * 1000f) / 1000f;
+                if (pose.HasRotation) orientation = pose.Rotation;
+            }
+            yield return new SceneInstance(p.Reference, component.DefinitionId, position, p.RotationDegrees, _selection.Contains(p.Reference), false, orientation);
+        }
         if (Ghost is { } g && Placing is { } id && (Moving is null || g != Views.Layout.PlacementOf(Moving)))
             yield return new SceneInstance(Moving ?? "?", id, g.Position.ToNumerics(), g.RotationDegrees, false, true);
     }

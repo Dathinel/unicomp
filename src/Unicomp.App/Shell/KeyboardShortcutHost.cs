@@ -80,6 +80,8 @@ internal sealed partial class KeyboardShortcutHost
         {
             TextBox or PasswordBox or RichEditBox or AutoSuggestBox or NumberBox => KeyFocus.TextInput,
             Views.Code.CodeEditor => KeyFocus.Code,
+            // Los lienzos del panel de animación (A1) son como el del montaje: pasan las teclas de una letra, Espacio y las flechas.
+            Views.Timeline.TimelineSurface => KeyFocus.Canvas,
             MenuFlyoutItemBase => KeyFocus.KeyboardMenu,
             MenuBarItem => _menuByKeyboard ? KeyFocus.KeyboardMenu : KeyFocus.Other,
             SelectorItem or ListViewBase => KeyFocus.List,

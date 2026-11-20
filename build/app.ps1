@@ -76,7 +76,7 @@ function Publicar {
     $anterior = $ErrorActionPreference
     $ErrorActionPreference = 'Continue'
     try {
-        & $Dotnet publish $Proyecto -c Release -o $Salida --nologo -m:4 2>&1 | ForEach-Object { $lineas.Add("$_") }
+        & $Dotnet publish $Proyecto -c Release -o $Salida --nologo -m:$(if ($env:UNICOMP_MSBUILD_NODOS) { $env:UNICOMP_MSBUILD_NODOS } else { 4 }) 2>&1 | ForEach-Object { $lineas.Add("$_") }
         $codigo = $LASTEXITCODE
     } finally {
         $ErrorActionPreference = $anterior
