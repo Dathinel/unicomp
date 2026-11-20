@@ -31,7 +31,7 @@ def main() -> int:
     ap.add_argument("--cuadros", type=int, default=5, help="cuadros que se leen; se usa el último")
     args = ap.parse_args()
 
-    info = json.load(urllib.request.urlopen(args.url.rsplit(".", 1)[0] + ".json", timeout=10))
+    info = json.load(urllib.request.urlopen(args.url.rsplit(".", 1)[0] + ".json", timeout=60))
     matriz = np.array([[info["fx"], 0, info["cx"]], [0, info["fy"], info["cy"]], [0, 0, 1]], dtype=np.float64)
     dist = np.array(info["distCoeffs"], dtype=np.float64)
 

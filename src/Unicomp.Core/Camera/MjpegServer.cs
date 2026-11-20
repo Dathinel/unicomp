@@ -117,7 +117,8 @@ public sealed class MjpegServer : IDisposable
         }
 
         Port = ((IPEndPoint)_listener.LocalEndpoint).Port;
-        _accept = Task.Run(AcceptLoop);
+        // Hilo propio: con el grupo de hilos ocupado (las pruebas en paralelo, un montaje grande) las peticiones no deben esperar.
+        _accept = Task.Factory.StartNew(AcceptLoop, TaskCreationOptions.LongRunning).Unwrap();
     }
 
     public int Port { get; }
@@ -156,7 +157,7 @@ public sealed class MjpegServer : IDisposable
                 return;
             }
 
-            _ = Task.Run(() => Serve(client));
+            _ = Task.Factory.StartNew(() => Serve(client), TaskCreationOptions.LongRunning).Unwrap();
         }
     }
 

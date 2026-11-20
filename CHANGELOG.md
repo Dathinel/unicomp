@@ -4,6 +4,12 @@
 
 Una entrada por tarea: qué cambia para quien usa la app y la evidencia. El detalle de clases está en el historial de git y el diseño en `docs/diseno.md`.
 
+### F6: cámara y audio virtuales (20-nov, `ronda/f6`)
+
+- **Cámara:** las webcams del catálogo salen por `http://127.0.0.1:8090/<ref>.mjpg` (también `.jpg` y `.json` con su calibración): `cv2.VideoCapture(url)` las abre sin instalar nada. Lente de agujero con la focal y el sensor de su hoja, distorsión de Brown–Conrady, ruido y JPEG; solo pinta si alguien mira y solo escucha en 127.0.0.1. **Ctrl+Num 0** mira por la cámara con el marco de su sensor. Un guion de OpenCV detecta un marcador ArUco a 0,2 mm a 30 cm (`guias\camararuco_pose.py`).
+- **Audio:** con Sonido encendido los zumbadores suenan por WASAPI: el pasivo a la frecuencia exacta de su PWM (`tone(25, 440)` mide 440,000 Hz con FFT), el activo a 2300 Hz; a ×0,5 suena una octava más grave. Pieza nueva `Micrófono MAX4466` (6,3 mV/Pa por una ganancia de 25, sobre VCC/2) que oye un generador, un aplauso, un WAV o el micrófono del PC; un aplauso enciende un LED por umbral en el firmware (`guiasirmware6_aplauso`).
+- **Biblioteca:** 238 piezas (`Microfono_MAX4466`, `Marcador_ArUco_4x4_id7`) y el bloque `camera` de las webcams. Guía en `docs\guia\camara-audio.md`; cifras en `experimentos.md` («F6») y lo que no entró en `diseno-micros-fisica.md` («Resultado de F6»).
+
 ### Revisión ucrev1: compilación rápida, física y SPI (19-nov, `main`)
 
 - **Compilación rápida:** la cabecera precompilada se descarta si cambia cualquiera de sus encabezados (huella del `.d` del compilador); quitar un fuente o cambiar `partitions.csv` y demás archivos de datos manda a la compilación completa; un programa que no cabe en la placa es un fallo, como en arduino-cli; y la cabecera de fondo y el sketch comparten un solo límite de dos compiladores.
