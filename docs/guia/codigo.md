@@ -80,6 +80,41 @@ Al terminar la compilación:
 - Si la compilación falla, el editor enfoca directamente el primer error.
 - F8 avanza al siguiente problema del proyecto y Mayús+F8 retrocede al anterior.
 
+### Compilación rápida y caché
+
+Una compilación completa con `arduino-cli` puede tardar cerca de medio minuto porque el compilador vuelve a buscar bibliotecas instaladas (cinco pasadas del preprocesador), genera prototipos con ctags y comprueba el núcleo precompilado. Para acelerar las pruebas, Unicomp incluye una **compilación rápida incremental**:
+
+- **Cuándo se usa la compilación rápida**:
+  1. Ya existe una compilación completa previa con éxito (la app guarda la «receta» en `unicomp-rapida/receta.txt` dentro de la carpeta de compilación con las órdenes exactas de compilación, enlace, ctags y los archivos a vigilar).
+  2. Solo se ha modificado el archivo principal `.ino` del sketch. Los archivos `.cpp`, `.h` u otros `.ino` secundarios deben coincidir byte a byte con la copia de la última compilación en `build\sketch`.
+  3. Las directivas de preprocesador (`#include`, `#define`, etc.) del `.ino` son exactamente las mismas que en la compilación anterior.
+  4. La placa (FQBN) y el nivel de avisos del compilador se mantienen idénticos.
+  5. Ninguno de los archivos vigilados (`platform.txt` de la plataforma ni `library.properties` de las bibliotecas utilizadas) ha cambiado su fecha de modificación.
+
+  En este caso, Unicomp reasigna las líneas de los prototipos generados con ctags (0,08–0,09 s), compila el objeto `.o` del sketch reutilizando la cabecera precompilada del encabezado (0,58–1,27 s frente a ~4 s) y ejecuta directamente las órdenes de enlace y generación de la imagen (`merged.bin`) guardadas en la receta previa (4,3–4,7 s).
+
+- **Cuándo vuelve a `arduino-cli` completo**:
+  - Si es la primera vez que se compila el sketch en esa sesión y no hay receta guardada.
+  - Si se añade, elimina o altera cualquier directiva `#include` o `#define`.
+  - Si se añaden o modifican archivos secundarios `.cpp`, `.h` u otros `.ino`.
+  - Si cambian las firmas de funciones de modo que los prototipos no se puedan reasignar directamente con ctags.
+  - Si se cambia la placa seleccionada (FQBN) o el nivel de avisos del compilador.
+  - Si falla alguna orden interna de compilación o enlace (en cuyo caso `arduino-cli` asume la compilación completa para generar los diagnósticos detallados).
+  - Si se instala o desinstala cualquier biblioteca o placa (ver invalidación de caché más abajo).
+
+  *Errores de sintaxis:* si una compilación rápida falla por un error en el código del `.ino` (por ejemplo, dentro de `setup()`), la receta de la última compilación correcta **se conserva**. Al arreglar el fallo, la siguiente pulsación de Ctrl+R vuelve a tomar la vía rápida de inmediato.
+
+- **Cuánto tarda en un cambio de una línea**:
+  Medido con el firmware de la estación meteorológica en un cambio habitual (añadir una línea de código o un comentario dentro de `setup()`):
+  - **32–34 s** con `arduino-cli` desde la línea de comandos.
+  - **28,1–28,7 s** con `arduino-cli` mediante su daemon (servicio en segundo plano).
+  - **7,3–7,4 s** con la **compilación rápida de Unicomp** en un equipo en reposo (CPU al 1–8 %; o 10,1–10,3 s si se realiza sin cabecera precompilada).
+  - Con carga moderada de CPU (la otra sesión trabajando, CPU al 9–29 %), la compilación rápida tarda **7,7–9,7 s** (sketch 0,75–2,82 s, enlace 4,8–5,3 s). Corregir un fallo de sintaxis tras un error previo tarda unos **8,0 s**.
+  - *Salvedad importante:* estos tiempos dependen directamente de la carga de procesador del equipo. Con carga alta de CPU (múltiples compilaciones simultáneas o procesos pesados), la compilación rápida se estima en torno a **~20 s** (frente a 46–48 s con arduino-cli), ya que la fase de enlace del ESP-IDF (con cerca de 100 archivos y un ELF de 12 MB) escala con la carga del sistema.
+
+- **Invalidación de la compilación guardada**:
+  Instalar o desinstalar cualquier biblioteca o placa —tanto desde el Gestor de bibliotecas o el Gestor de placas de Unicomp como externamente desde el Arduino IDE— actualiza la fecha global de paquetes del sistema (`PackagesChanged`). Esto **invalida automáticamente la compilación guardada y la receta rápida**, obligando a que la siguiente verificación o carga ejecute una compilación completa limpia con `arduino-cli` para registrar las nuevas rutas e índices. En cambio, editar manualmente un archivo fuente dentro de una biblioteca instalada sin alterar su archivo `library.properties` no invalida la marca global.
+
 ### Memoria de programa y variables globales
 
 La barra de estado inferior muestra el consumo de memoria frente a los límites de la placa:

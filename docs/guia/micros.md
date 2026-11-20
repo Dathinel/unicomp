@@ -36,7 +36,7 @@ Si no lo encuentra, simular da el aviso «El micro no arrancó» con la causa «
 - **Simular** (F5) hace lo mismo con todos los que lo necesitan: si el sketch de un micro cambió desde la última carga, lo compila antes de arrancar.
 - La compilación usa el `arduino-cli` de Preferencias › Micros y física o, si está vacío, el del Arduino IDE 2 instalado (para todos o para el usuario) o el del PATH. Sin él, el botón dice que lo instales o que lo indiques.
 - La placa sale del catálogo: el NodeMCU-32S compila como `esp32:esp32:nodemcu-32s` y los DevKit como el ESP32 genérico.
-- La caché es por contenido (la placa y las fuentes del sketch): si nada cambió no se recompila, y si el Arduino IDE ya compiló ese mismo sketch su imagen también vale. Si `arduino-cli` compila, el clic a la primera salida serie suma unos 16,6 s con su caché de compilación caliente y unos 90 s en frío; con la imagen ya hecha, de 9 a 15 s según la carga del equipo. Una compilación se corta a los 10 minutos.
+- La caché es por contenido (la placa y las fuentes del sketch): si nada cambió no se recompila, y si el Arduino IDE ya compiló ese mismo sketch su imagen también vale. Tras la primera compilación completa, las ediciones sucesivas del `.ino` emplean la **compilación rápida incremental** de Unicomp (7,3–7,4 s en reposo para un cambio de una línea frente a los 28–34 s de `arduino-cli`, cifra que depende de la carga del equipo; ver detalles en [codigo.md](codigo.md)). Instalar o quitar una biblioteca o placa invalida la compilación guardada y fuerza una compilación completa con `arduino-cli`. Una compilación se corta a los 10 minutos.
 - Si no compila, sale un aviso con el primer «error» del compilador y el montaje sigue sin emular el micro. La app espera hasta 60 s la primera salida serie; si el micro no arranca, sus avisos dicen por qué.
 
 Al cargar, la imagen es una copia propia por micro (el emulador escribe en ella la NVS del firmware): Reiniciar (Ctrl+F5) y editar el montaje lo rearrancan desde cero conservando su NVS, y una carga nueva (compilar otra vez) empieza con la NVS vacía.
@@ -132,7 +132,7 @@ Está en la lista de la revisión de F1, sin fechas:
 
 **El micro dejó de responder.** A los 5 s sin latido la app lo cierra sola y el circuito sigue con sus pines al aire; «Cerrarlo» lo hace antes, y el aviso en rojo dice la causa con la cola de su salida de errores. Ctrl+F5 lo vuelve a abrir desde el arranque.
 
-**¿Se edita el código dentro de la app?** No: el `.ino` se escribe fuera (Arduino IDE o cualquier editor), «Programa…» lo elige y Ctrl+R lo compila y carga.
+**¿Se edita el código dentro de la app?** Sí: la pestaña **Código** (Ctrl+5) incluye editor con autocompletado y diagnósticos de clangd, gestor de bibliotecas y placas, compilación rápida incremental y monitor y trazador serie (ver [codigo.md](codigo.md)). También puedes enlazar una carpeta de sketch externa y editarla con tu editor de siempre.
 
 ## Atajos de la pestaña
 

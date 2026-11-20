@@ -93,7 +93,7 @@ Cada dispositivo espera su pieza en una convención concreta:
 - **Los sensores de distancia** (HC-SR04, VL53L0X, FC-51, TCRT5000): miran por su +Y desde su origen.
 - **El MPU6050:** mide en los ejes de su pieza.
 
-Para que un sensor tenga cuerpo en Mecánica, la biblioteca trae su **carcasa impresa** ya en esa convención: `Carcasa_HC-SR04`, `Carcasa_VL53L0X`, `Carcasa_FC-51`, `Carcasa_TCRT5000`, `Carcasa_H206` y `Carcasa_GY-521` (en `biblioteca\mecanica\sensores`, PLA), con el origen en el ojo del sensor y su +Y hacia donde mide. Se importan con Archivo › Importar › **STL, 3MF, OBJ o GLB…** (el `.glb` de la biblioteca) y se les pone el `device` del módulo. El 49E suelto es `SS49E` y la sonda de temperatura, `DS18B20` o `DS18B20_sonda`.
+Para que un sensor tenga cuerpo en Mecánica, la biblioteca incluye seis **carcasas impresas** ya diseñadas bajo esa convención: `Carcasa_HC-SR04`, `Carcasa_VL53L0X`, `Carcasa_FC-51`, `Carcasa_TCRT5000`, `Carcasa_H206` y `Carcasa_GY-521` (en `biblioteca\mecanica\sensores`, fabricadas en PLA según `mecanica-biblioteca.json`), con el origen en el ojo o punto de detección del sensor, su eje de medida orientado hacia +Y y el punto `ancla_modulo` para asentar la placa. Se importan en el ensamblaje con Archivo › Importar › **STL, 3MF, OBJ o GLB…** (eligiendo el `.glb` de la biblioteca) y se les asigna en sus propiedades el `device` con la referencia del componente del circuito (por ejemplo `"device": "US1"` o `"IMU1"`). La física acopla automáticamente la detección espacial con las señales eléctricas del sensor. La biblioteca trae además mallas bajo esta convención para el 49E suelto (`SS49E`) y la sonda de temperatura (`DS18B20` o `DS18B20_sonda`).
 
 ### El servo (SG90, MG996R)
 
@@ -133,7 +133,13 @@ La aceleración (con la gravedad: en reposo, 1 g hacia arriba) y la velocidad an
 
 ### La banda transportadora
 
-Una pieza con el campo `belt` es una banda: su superficie se mueve y arrastra por fricción lo que lleva encima (monedas, vasos), y patina si la fricción no alcanza. `belt` lleva la dirección en el marco de la pieza (`"direction": {"x": 1, "y": 0, "z": 0}`) y, o una velocidad fija en mm/s (`"speed": 200`), o el rodillo que la mueve (`"roller": "P7"`, una pieza en bisagra, con `"rollerRadius": 10` en mm): entonces va a ω·r de ese rodillo, que puede girar un motor DC o un paso a paso con su `device`. La banda tiene que ser un cuerpo propio (una pieza fija sin otras piezas pegadas).
+Una pieza con la propiedad `belt` se acopla sola desde la App a la física al simular (F5), convirtiéndose mediante `PhysicsCoupling` en un actuador `ConveyorBelt` de Jolt. Su superficie animada se mueve y arrastra por fricción lo que lleva encima (monedas, piezas, probetas), y patina si la fuerza de rozamiento no alcanza para vencer la inercia.
+
+El campo `belt` lleva la dirección del arrastre en el marco local de la pieza (`"direction": {"x": 1, "y": 0, "z": 0}`) y se puede accionar de dos formas:
+- **Velocidad lineal fija:** especificando `"speed": 200` (en mm/s).
+- **Accionada por rodillo:** enlazando `"roller": "P7"` (una pieza cilíndrica en bisagra) y `"rollerRadius": 10` (en mm): la velocidad de avance es la velocidad tangencial $\omega \cdot r$ de ese rodillo, que a su vez puede girar accionado por un motor DC o un motor paso a paso con su `device`.
+
+Para que funcione correctamente, la banda debe ser un cuerpo propio (una pieza fija sin otras piezas pegadas rígidamente a ella).
 
 ### El ejemplo del servo y el botón
 
@@ -144,13 +150,13 @@ Una pieza con el campo `belt` es una banda: su superficie se mueve y arrastra po
 
 ## Límites de esta versión
 
-- El campo `belt` de una banda y el `device` de una pieza todavía se escriben en el montaje: el inspector de Mecánica no los edita.
-- La estación (`guias\estacion-mecanica.unicomp`) trae el 49E del KY-024 como pieza con `device` y la malla del SS49E. Su anemómetro sale de la física cuando el circuito del montaje tiene el KY-024 como KY1.
-- Una pieza que se mueve choca como su envolvente convexa: una pieza cóncava (una canaleta, un aro) no es exacta. Falta la descomposición convexa.
-- Las relaciones **Tornillo** y **Leva** no pasan.
-- Un cuerpo tiene un solo material.
-- Los cuerpos electrónicos del montaje no entran en la física.
-- Las fuerzas de la simulación no alimentan todavía las comprobaciones de esfuerzo.
+- El campo `belt` de una banda transportadora y el campo `device` de una pieza mecánica **todavía no** se editan desde la interfaz visual del inspector de Mecánica: se especifican directamente en el archivo de montaje (`montaje.json`).
+- La estación meteorológica (`guias\estacion-mecanica.unicomp`) trae el 49E del KY-024 como pieza con `device` y la malla del SS49E. Su anemómetro sale de la física cuando el circuito del montaje tiene el KY-024 como KY1; sin el circuito en el mismo archivo, el viento **todavía no** mueve el rotor.
+- Una pieza que se mueve choca como su envolvente convexa: para piezas con cavidades complejas **todavía no** hay descomposición convexa automática.
+- Las relaciones **Tornillo** y **Leva** **todavía no** pasan a la física: las resuelve el contacto entre superficies con un aviso.
+- Un cuerpo físico tiene un solo material: **todavía no** se admiten materiales compuestos dentro de un mismo subensamblaje rígido.
+- Los componentes electrónicos del montaje sobre la protoboard **todavía no** entran en la simulación de colisiones de la física.
+- Las fuerzas y aceleraciones de la simulación dinámica **todavía no** alimentan el análisis de esfuerzos por elementos finitos.
 
 ## Atajos
 

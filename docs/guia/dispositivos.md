@@ -348,12 +348,17 @@ Los ajustes como `direccion`, `oscilador`, `pasosPorVuelta` o `pasosMaxPorSegund
 
 ### Servo SG90 y MG996R
 
-Servos de modelismo: el ancho del pulso de control fija el ángulo objetivo y el brazo va hacia él a la velocidad sin carga de su hoja. Modelos `servo-sg90` (pieza `Servo_SG90`) y `servo-mg996r` (`Servo_MG996R`).
+Servos de modelismo: el ancho del pulso de control fija el ángulo objetivo y el brazo va hacia él a la velocidad sin carga de su hoja de datos. Modelos `servo-sg90` (pieza `Servo_SG90`) y `servo-mg996r` (`Servo_MG996R`).
 
-- **Cableado.** El cable de la pieza termina en su conector JR de tres hilos: `S` (naranja, la señal: a un GPIO del micro o a un `PWMn` del PCA9685), `+` (rojo) y `-` (marrón). La ficha admite hasta 6 V (SG90) o 7,2 V (MG996R). Del `+` al `-` el servo consume: en reposo los 10 mA de la hoja y, con la física, la corriente que da el par de su eje (hasta los 650 mA o 2,5 A de bloqueo), así que una fuente pequeña o un buck se cae si el servo se bloquea. Con la física y el `+` cableado, el par y la velocidad salen de la tensión que llega de verdad; sin cablear, de la nominal (4,8 V).
+- **Cableado y alimentación.** El cable de la pieza termina en su conector hembra JR de tres hilos: `S` (naranja o amarillo: la señal de control PWM), `+` (rojo: positivo de alimentación) y `-` (marrón o negro: masa común). La ficha técnica admite tensiones de 4,8 a 6,0 V en el SG90 y de 4,8 a 7,2 V en el MG996R.
+  - *Señal (`S`):* se conecta directamente a un GPIO del microcontrolador (por ejemplo G13) o a una salida `PWMn` del PCA9685. Los pines GPIO del ESP32 operan a 3,3 V y entregan un máximo de 12–20 mA por pin: **nunca intentes alimentar el servo conectando su pin `+` a un pin GPIO del micro**.
+  - *Alimentación desde la placa (`+` y `-`):* en montajes didácticos sencillos con un solo servo sin carga mecánica pesada, el pin `+` se puede alimentar desde el pin `5V` (o `VIN`) de la placa ESP32 (que toma los 5 V directamente del bus USB del PC), y el pin `-` al pin `GND` de la placa.
+  - *Alimentación con fuente externa:* en reposo el servo consume apenas unos 10 mA, pero bajo esfuerzo mecánico o si el brazo se bloquea contra un tope, la corriente se dispara bruscamente hasta **650 mA en el SG90** y hasta **2,5 A en el MG996R**. El regulador de la placa ESP32 no soporta esta demanda y sufre caídas de tensión (brownout) que reinician el microcontrolador. Para montajes con varios servos o con simulación física activa, el `+` y el `-` deben provenir de una **fuente de alimentación externa dedicada** (una fuente de 5 V o un convertidor buck conectado a 12 V). En este caso, une siempre el terminal `-` de la fuente externa con el pin `GND` del ESP32 para compartir la referencia de masa común.
+  - *Desde un PCA9685:* la lógica se alimenta desde `IN.VCC` (3,3 V o 5 V) y la potencia de los servos se conecta a su bornera de tornillo `T.V+` y masa.
+  - *En la física:* con la física y el `+` cableados, el par motor y la velocidad de desplazamiento salen de la tensión calculada por el circuito en tiempo real (por debajo de 3,5 V el servo se reinicia y se suelta); sin cablear, se asume la tensión nominal de 4,8 V.
 - **El modelo.** Acepta pulsos de 300 a 3000 µs con un periodo de al menos 2,5 ms (los flancos sueltos se entienden a 20 ms). El ancho manda el ángulo: de 500 a 2400 µs para 180° en el SG90 (el recorrido de las bibliotecas Servo y ESP32Servo) y de 500 a 2500 µs en el MG996R. Dentro de la banda muerta (10 µs el SG90, 5 µs el MG996R) un cambio de pulso no mueve el objetivo. El brazo nace a 90° y corre a 0,1 s/60° (SG90) o 0,17 s/60° (MG996R) a 4,8 V; sin pulsos se queda donde está.
 - **Se ve.** En el 3D gira el cuerno del servo desde el centro de su recorrido. En Comportamiento no hay registros ni transacciones: su estado es el propio movimiento.
-- **Con física.** El brazo es el de la física, con su par y su carga (ver `fisica.md`).
+- **Con física.** El brazo es el de la física, con su par y su carga (ver [fisica.md](fisica.md)).
 
 ### Driver de paso a paso A4988 o TMC2208 con un NEMA 17
 
@@ -418,15 +423,34 @@ Pantalla OLED de 128×64 con el SSD1306 por I²C. Modelo `ssd1306` (pieza `OLED_
 
 ### DS18B20
 
-El termómetro 1-Wire. Modelo `ds18b20` para las piezas `DS18B20` (en TO-92: con la cara plana delante y las patas abajo, `GND`, `DQ`, `VDD`) y `DS18B20_sonda` (la sonda sumergible de acero con cable de tres hilos: `VDD` rojo, `DQ` amarillo, `GND` negro).
+El termómetro digital por bus 1-Wire. Modelo `ds18b20` para las piezas `DS18B20` (encapsulado plástico TO-92) y `DS18B20_sonda` (sonda sumergible tubular de acero inoxidable de Ø6 × 50 mm con cable de tres hilos).
 
-- **Cableado.** VDD a 3,3 o 5 V, GND y DQ con su pull-up de 4,7 kΩ. DQ es entrada y salida a la vez: el modelo baja la línea o la suelta en alta impedancia, como el drenador abierto real.
-- **El modelo.** 1-Wire en «modo fino»: el micro emulado ve los flancos de DQ con su instante. Reinicio con la línea baja 480 µs o más (se acepta desde 300 µs) y pulso de presencia (el sensor baja DQ unos 30 µs después y la mantiene baja 120 µs); franjas de escritura (bajo menos de 35 µs es un 1, ya contando el retraso del cuanto) y de lectura (si toca mandar un 0, baja DQ durante 30 µs desde el flanco del maestro). Su holgura declarada es de 8 µs: la biblioteca OneWire muestrea unos 13 µs tras bajar la línea.
+- **Formatos y cableado:**
+  - *Cápsula TO-92 (`DS18B20`):* mirando la cara plana frontal serigrafiada con las tres patas hacia abajo, de izquierda a derecha (pines 1 a 3) son: `GND` (pin 1, masa), `DQ` (pin 2, línea de datos bidireccional) y `VDD` (pin 3, alimentación de 3,0 a 5,5 V).
+  - *Sonda estanca (`DS18B20_sonda`):* cable de 3 hilos de colores: `VDD` (hilo rojo), `DQ` (hilo amarillo) y `GND` (hilo negro).
+  - *Resistencia de pull-up de 4,7 kΩ en el pin DQ:* el bus 1-Wire funciona mediante un único hilo bidireccional (`DQ`) en configuración de drenador abierto (open-drain). El sensor o el micro pueden tirar de la línea a nivel bajo (0 V), pero dependen de una resistencia externa para devolver la línea a nivel alto. Por ello, es **obligatorio conectar una resistencia de pull-up de 4,7 kΩ entre el pin DQ y VDD** (3,3 V o 5 V). Sin esta resistencia, la línea queda flotante en alta impedancia, impidiendo que el micro reciba el pulso de presencia o las lecturas (daría lecturas erróneas como −127 °C u 85 °C). El pin `DQ` se conecta a un GPIO del microcontrolador (por ejemplo GPIO4).
+- **El modelo.** 1-Wire síncrono por llamadas en el emulador (layout 1.2): el micro emulado ve los flancos y conversaciones de DQ con exactitud temporal. Reinicio con la línea baja 480 µs o más (se acepta desde 300 µs) y pulso de presencia (el sensor baja DQ unos 30 µs después y la mantiene baja 120 µs); franjas de escritura (bajo menos de 35 µs es un 1) y de lectura (si toca mandar un 0, baja DQ durante 30 µs desde el flanco del maestro).
 - ROM de 64 bits con familia 0x28, número de serie de la semilla del montaje y CRC8 de Maxim; órdenes de ROM READ (0x33), MATCH (0x55), SKIP (0xCC), SEARCH (0xF0) y ALARM SEARCH (0xEC), que solo contesta si la alarma salta (la lectura entera llega a TH o baja a TL). De función: CONVERT T (0x44), READ y WRITE SCRATCHPAD (0xBE y 0x4E), COPY (0x48), RECALL (0xB8) y READ POWER SUPPLY (0xB4).
 - CONVERT T tarda lo de la tabla 2 de la hoja: 93,75 ms a 9 bits y el doble por cada bit más, hasta 750 ms a 12. Mientras dura, y durante los 10 ms del COPY a la EEPROM, las lecturas dan 0; al acabar, 1. Al encender marca 85 °C y el bloc arranca con TH = 75, TL = 70 y 12 bits de resolución.
-- **Se ve.** El 3D no cambia (es un transistor de tres patas). En Comportamiento: «Temperatura» (SIGNO, ENTERO, FRACCIÓN), «TH», «TL», «Configuración» (la resolución R), «CRC» y «ROM» (FAMILIA, SERIE, CRC); en el registro `1-Wire` quedan los reinicios y las órdenes.
+- **Se ve.** En el 3D se representa como un transistor TO-92 o como la sonda con su cable. En Comportamiento: «Temperatura» (SIGNO, ENTERO, FRACCIÓN), «TH», «TL», «Configuración» (la resolución R), «CRC» y «ROM» (FAMILIA, SERIE, CRC); en el registro `1-Wire` quedan los reinicios y las órdenes.
 - **Deslizador.** `T`, la temperatura: de −55 a 125 °C, 25 de fábrica; el modelo la redondea a la resolución configurada.
 - **No simula aún.** La alimentación parásita: READ POWER SUPPLY siempre contesta 1, alimentado por VDD. De WRITE SCRATCHPAD solo cuentan TH, TL y la resolución (los bits 6 y 5; el resto del byte queda fijo).
+
+### Sensor Hall lineal SS49E
+
+Sensor magnético de efecto Hall lineal en cápsula TO-92S (pieza `SS49E`, comportamiento `hall-linear`). Es el mismo transductor 49E del módulo KY-024 de la estación meteorológica, pero en componente suelto de tres patas, sin comparador LM393 ni potenciómetro.
+
+- **Pines y cableado:** mirando la cara frontal marcada con «49E» y las patas hacia abajo, de izquierda a derecha (de -x a +x):
+  - Pin 1 (`VCC`): alimentación positiva de 3,0 a 6,5 V (típicamente 5 V o 3,3 V; consumo ~6 mA).
+  - Pin 2 (`GND`): masa común (0 V).
+  - Pin 3 (`OUT`): salida analógica de tensión ratiométrica, con una resistencia interna de salida de ~150 Ω.
+  Se conecta `OUT` a una entrada analógica del microcontrolador (por ejemplo GPIO34 o GPIO35 en el ESP32) para leer la tensión con `analogRead()`.
+- **Funcionamiento:**
+  - *Salida ratiométrica:* en ausencia de campo magnético (en reposo), la tensión en el pin `OUT` es exactamente la mitad de la alimentación: $\frac{V_{CC}}{2}$ (2,5 V si se alimenta a 5 V, o 1,65 V si se alimenta a 3,3 V).
+  - *Sensibilidad:* varía linealmente a razón de ~1,4 mV/Gauss respecto al eje perpendicular a la cara frontal marcada. Un polo sur magnético que se aproxima a la cara marcada eleva la tensión de salida por encima de $\frac{V_{CC}}{2}$; un polo norte que se aproxima disminuye la tensión por debajo de $\frac{V_{CC}}{2}$.
+- **Simulación y física:**
+  - En el inspector (sección Comportamiento) incluye el deslizador de estímulo `Imanes` (en Hz o imanes por segundo, de 0 a 200 Hz; de fábrica 0 Hz). Con cada imán que pasa, la tensión de salida produce un valle analógico medible.
+  - Con física activa (F5), `PhysicsCoupling` y `MagneticProbe` calculan la posición de los imanes del ensamblaje 3D (como los imanes de neodimio de un disco giratorio) y modulan en tiempo real la tensión analógica que lee el ADC del ESP32.
 
 ### HC-SR04
 
@@ -458,13 +482,30 @@ Acelerómetro y giróscopo en la placa GY-521. Modelo `mpu6050` (pieza `GY-521_M
 
 ### Ejemplos
 
-Tres sketches de `guias\firmware` para probarlos con el micro emulado; cada uno avisa por serie de qué biblioteca está usando:
+Cinco sketches de ejemplo para probar los dispositivos con el microcontrolador emulado o en la placa física:
 
-- **`f4_lcd_hola`**: LiquidCrystal_I2C, la del bloc de Arduino sin cambios, escribe «Hola» en un LCD 1602 con la mochila en 0x27. Su `montaje.json` es la guía montable: NodeMCU-32S, el LCD y dos resistencias de 4,7 kΩ de pull-up a 3V3 en SDA (G21) y SCL (G22), VCC a 5 V. Si la biblioteca no está en el bloc el sketch no compila: este no trae repuesto.
-- **`f4_servos_pca9685`**: seis SG90 en los canales 0 a 5 de un PCA9685 (0x40), cada uno a 30·n grados; a 50 Hz, entre las cuentas 102 y 492 de 4096, que son los 500 y 2400 µs del SG90. Usa Adafruit_PWMServoDriver si está en el bloc; si no, el sketch trae una copia del protocolo de la 3.0: los mismos registros, en el mismo orden y con las mismas cuentas (`reset` escribe 0x80 en MODE1, `setPWMFreq` duerme el chip, escribe PRE_SCALE y despierta con RESTART y auto-incremento, y `setPWM` escribe los cuatro bytes de cada LEDn).
-- **`f4_ds18b20`**: lee el DS18B20 en G4 (DQ con 4,7 kΩ a 3V3) y escribe `T_C=…` cada segundo. Con OneWire y DallasTemperature instaladas las usa; sin ellas habla 1-Wire a mano con las mismas franjas que la OneWire 2.3 en el ESP32 (reinicio de 480 µs y muestra a los 70; escribir un 1 son 10 µs bajos y un 0, 65; leer baja 3 µs y muestrea a los 10) y las órdenes de DallasTemperature (SKIP ROM, CONVERT T y READ SCRATCHPAD con su CRC).
+- **`f4_lcd_hola`** (`guias\firmware\f4_lcd_hola`): LiquidCrystal_I2C escribe «Hola» en un LCD 1602 con la mochila en 0x27. Su montaje es la guía montable: NodeMCU-32S, el LCD y dos resistencias de 4,7 kΩ de pull-up a 3V3 en SDA (G21) y SCL (G22), VCC a 5 V.
+- **`f4_servos_pca9685`** (`guias\firmware\f4_servos_pca9685`): seis servos SG90 en los canales 0 a 5 de un PCA9685 (dirección I²C 0x40), cada uno situado a 30·n grados (a 50 Hz, entre las cuentas 102 y 492 de 4096, que corresponden a 500 y 2400 µs del SG90). Usa la biblioteca `Adafruit PWM Servo Driver Library` (con su dependencia `Adafruit BusIO`).
+- **`f4_ds18b20`** (`guias\firmware\f4_ds18b20`): lee la temperatura del sensor `DS18B20` (o `DS18B20_sonda`) conectado al pin G4 (con su resistencia obligatoria de 4,7 kΩ de pull-up a 3V3) y envía por el puerto serie `T_C=…` cada segundo mediante las bibliotecas oficiales `OneWire` y `DallasTemperature`.
+- **`servo-boton`** (`guias\servo-boton.unicomp`, sketch `servo_boton.ino`): controla un servo SG90 en G13 utilizando la biblioteca `ESP32Servo` (`attach(13, 500, 2400)`), barriendo de 0° a 90° cada 2 s mediante el generador PWM por hardware (LEDC) del ESP32. Un pulsador en G27 con interrupción enciende el LED de G2 al ser presionado por la paleta del servo en la simulación física.
+- **`vl53l0x_pololu`** (`guias\firmware\vl53l0x_pololu`): utiliza la biblioteca `VL53L0X` de Pololu para comunicarse por I²C (dirección 0x29) con el sensor de distancia por tiempo de vuelo láser, inicializarlo y leer la distancia en milímetros mediante `readRangeSingleMillimeters()`.
 
-El detalle raro del sketch a mano: **sube DQ 1,2 ms antes de cada reinicio**. Ese flanco, en una red con holgura, pone al micro emulado en modo fino (cuantos de 5 µs) y el reinicio ya va con la latencia corta; sin él la conversación empezaría con el cuanto normal de 1 ms y el reinicio llegaría recortado. En la placa real no hace nada: la línea ya está alta por su pull-up.
+### Bibliotecas de Arduino para los ejemplos
+
+Para compilar y verificar estos ejemplos en Unicomp, las bibliotecas pueden instalarse directamente desde la aplicación abriendo el menú **Proyecto › Gestor de bibliotecas…** (en la pestaña Código, Ctrl+5), desmarcando la casilla «Solo instaladas», buscando el nombre de la biblioteca y pulsando **Instalar esta versión**.
+
+También puedes instalarlas desde una ventana de terminal o PowerShell mediante la herramienta `arduino-cli`:
+
+| Biblioteca | Usada por | Orden de instalación |
+|---|---|---|
+| **Adafruit PWM Servo Driver** | `f4_servos_pca9685` (control del chip PCA9685 por I²C) | `arduino-cli lib install "Adafruit PWM Servo Driver Library"` |
+| **Adafruit BusIO** | Dependencia I²C/SPI necesaria para Adafruit PWM Servo Driver | `arduino-cli lib install "Adafruit BusIO"` |
+| **OneWire** | `f4_ds18b20` (comunicación de bajo nivel del bus 1-Wire) | `arduino-cli lib install "OneWire"` |
+| **DallasTemperature** | `f4_ds18b20` (inicialización y conversión de temperatura del DS18B20) | `arduino-cli lib install "DallasTemperature"` |
+| **ESP32Servo** | `servo-boton` (control PWM preciso para servos en ESP32 con LEDC) | `arduino-cli lib install "ESP32Servo"` |
+| **VL53L0X** | `vl53l0x_pololu` (control del sensor láser ToF VL53L0X de Pololu) | `arduino-cli lib install "VL53L0X"` |
+
+Al instalar o desinstalar cualquiera de estas bibliotecas, Unicomp detecta el cambio de paquetes e invalida automáticamente la caché de compilación previa, asegurando que la siguiente compilación enlace limpiamente las rutas de las nuevas bibliotecas.
 
 ### Resumen
 
@@ -479,7 +520,8 @@ El detalle raro del sketch a mano: **sube DQ 1,2 ms antes de cada reinicio**. Es
 | LCD 1602 (HD44780) | `LCD_1602_Azul`, `LCD_1602_Verde` | C# | RS, RW, E, D0–D7 | — |
 | LCD 1602 I²C (PCF8574) | `LCD_1602_I2C` | C# | I²C 0x27 (`direccion`) | — |
 | OLED SSD1306 | `OLED_0.96_SSD1306` | C# | I²C 0x3C (`direccion`) | — |
-| DS18B20 | `DS18B20`, `DS18B20_sonda` | C# | 1-Wire por DQ | T |
+| DS18B20 | `DS18B20`, `DS18B20_sonda` | C# | 1-Wire por DQ (con pull-up 4,7 kΩ) | T |
+| Sensor Hall lineal SS49E | `SS49E` | C# | Salida analógica en `OUT` (ratiométrica $\frac{V_{CC}}{2}$) | Imanes |
 | HC-SR04 | `HC-SR04` | C# | TRIG y ECHO | distancia, Taire |
 | Zumbador activo | `Buzzer_12mm` | C# | Nivel en `+` | — |
 | Zumbador pasivo | `Buzzer_pasivo_9mm` | C# | PWM en `+` | — |
