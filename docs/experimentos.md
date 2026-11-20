@@ -814,3 +814,22 @@ Equipo de desarrollo con la otra sesión trabajando a la vez, `DOTNET_PROCESSOR_
 | Un aplauso de 6 Pa de pico en la salida del MAX4466 | > 0,5 V de oscilación (el ruido de 40 dB, < 50 mV) |
 | `f6_aplauso` en QEMU (G34, umbral 250 cuentas, 300 ms) con el aplauso a los 2,500 s | LED encendido a los **2,510 s**, apagado a los 2,820 s; ninguna vez encendido antes (37 s de pared) |
 | WASAPI compartido, 48 kHz mono, búfer de 100 ms | abre el dispositivo predeterminado y consume 0,3 s de silencio sin vacíos; con un productor a ×0,5 la razón de consumo converge a 0,50 (4 s) |
+
+## F7. MicroPython en el ESP32 emulado (20-nov, `ronda/f7`): el DS18B20 se lee con `onewire` y `ds18x20`; el REPL en crudo sube 3 KB en 0,7 s simulados
+
+Todo con `ESP32_GENERIC-20260824-v1.29.0.bin` (SHA-256 `e67ad601…8bd95f6`, dos descargas iguales: micropython.org no publica ninguno) en una flash de 4 MiB, el módulo con el parche 0012, el equipo con otras sesiones trabajando (no es una medida en reposo). Salen de `MicroPythonTests` (líneas «MEDIDA»).
+
+| Qué | Cifra |
+|---|---|
+| Firmware ESP32_GENERIC 1.29.0 | 1 790 544 bytes; instalar lo baja con barra y lo comprueba (SHA-256) |
+| Arranque hasta el primer `>>> ` (crea su sistema de archivos) | 0,70 s simulados en 14,3 s de reloj (×0,05) |
+| Entrar en el REPL en crudo (Ctrl+C, Ctrl+A) y `print(1 + 1)` | 0,40 s simulados |
+| Subir 3 025 bytes (120 líneas con tildes) por el REPL en crudo con «raw paste» | 0,72 s simulados (≈ 4,2 KB/s: base64 y una ida y vuelta por cada KiB) |
+| Bajar los mismos 3 025 bytes (hexadecimal, 512 B por lectura) | 0,90 s simulados |
+| Reinicio en blando (Ctrl+D) hasta la primera `T_C=` de `f7_ds18x20/main.py` | 1,22 s simulados (la conversión del DS18B20 son 0,75 s) |
+| Lecturas del DS18B20 desde MicroPython (`onewire` + `ds18x20`) con T = 25, 23,5 y −10,125 °C | 25,0000, 23,5000 y −10,1250 exactas; ni −127 ni 85; sin fallo del dispositivo |
+| El mismo `main.py` con el módulo SIN el parche 0012 | `ow.reset()` da True pero `readbit()` da siempre 1: `scan()` devuelve `[]` y el programa dice «sin sensor» |
+| `ReadROM` (0x33) con el parche | bits 0 0 0 1: la familia 0x28 |
+| `hasattr(sys, 'settrace')` | `False`: sin puntos de parada por línea |
+| Jedi (`jedi-language-server` 0.47.0 y los stubs 1.29.0), arranque y `machine.` → `Pin`, `ADC`, `I2C` | 1–5 s según el equipo; la prueba espera hasta 60 s |
+| Instalación de Jedi, los stubs y sus dependencias (`pip install --target`) | 32 MB en disco |

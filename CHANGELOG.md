@@ -4,6 +4,15 @@
 
 Una entrada por tarea: qué cambia para quien usa la app y la evidencia. El detalle de clases está en el historial de git y el diseño en `docs/diseno.md`.
 
+### F7: MicroPython y REPL (20-nov, `ronda/f7`)
+
+- **MicroPython en el ESP32 emulado:** el firmware oficial 1.29.0 (`ESP32_GENERIC`, MIT) se instala desde el gestor de placas con su barra de progreso y su SHA-256, y un micro cuya carpeta tiene `.py` (y ningún `.ino`) corre MicroPython: «Cargar MicroPython» (Ctrl+R) arranca el firmware, sube los `.py` por el REPL en crudo y reinicia en blando; **F5** ejecuta el archivo abierto sin guardarlo en la flash. «Usar en M1» le da un `main.py` de plantilla dentro del montaje.
+- **REPL en el monitor** (botón «REPL»: Intro, Tab que completa el micro, historial con las flechas, Ctrl+C y Ctrl+D) y **«Archivos del micro…»** (listar, subir, bajar, borrar) por el REPL en crudo, también con una placa real por su puerto COM (sin probar con hardware: no había placa).
+- **Autocompletado y errores** de los `.py` con `jedi-language-server` y los stubs de MicroPython (`machine.Pin(`, `onewire`, `ds18x20`), y colores propios de Python.
+- **El canal de temperatura del monitor de estrés en MicroPython** (`guias\firmware\f7_ds18x20\main.py`, `onewire` y `ds18x20`) lee el DS18B20 simulado: 25,0000, 23,5000 y −10,1250 °C. Para eso hizo falta el parche `0012` del fork de QEMU (el pad ya no pisa la respuesta del esclavo con el pin en drenador abierto de MicroPython): **hay que rehacer el módulo (`build\compilar-qemu-esp32.ps1`) al unir**.
+- **No se puede depurar por líneas:** el firmware del ESP32 no trae `sys.settrace` (medido); F5 ejecuta el archivo y el depurador avisa por qué no actúa.
+- Licencias en `docs/legal.md` y `LICENCIAS.md` (MicroPython, jedi-language-server y los stubs). Guía: `docs/guia/micropython.md`; cifras: `docs/experimentos.md` («F7»); repaso a mano: «MicroPython (F7)» en `docs/pruebas-a-mano.md`.
+
 ### Barras de progreso en toda operación larga (20-nov, `main`)
 
 - **Componente común** (`Unicomp.Core.Progress.OperationProgress`): fases con lo que tardaron las últimas ejecuciones (en los ajustes), porcentaje que no retrocede, «quedan ~N s», «Sigue trabajando · último avance hace N s» pasados 8 s sin avance, cancelación, y el texto del Narrador.

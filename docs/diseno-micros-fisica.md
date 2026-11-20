@@ -1316,7 +1316,7 @@ Cámara virtual (§6.1) con MJPEG local; «mirar por la cámara»; fuentes de au
 
 #### F7: MicroPython y REPL (2 semanas)
 
-Paquete del firmware por placa, REPL, archivos del micro por REPL en crudo (emulado y real), `jedi-language-server` con *stubs*, ejecutar el archivo abierto, depuración por líneas si el puerto lo permite. **Terminado cuando:** el canal de temperatura del monitor de estrés escrito en MicroPython (`onewire`, `ds18x20`) lee el DS18B20 simulado en el ESP32 emulado, y el mismo archivo sube a la placa real de Daniel.
+Paquete del firmware por placa, REPL, archivos del micro por REPL en crudo (emulado y real), `jedi-language-server` con *stubs*, ejecutar el archivo abierto, depuración por líneas si el puerto lo permite. **Terminado cuando:** el canal de temperatura del monitor de estrés escrito en MicroPython (`onewire`, `ds18x20`) lee el DS18B20 simulado en el ESP32 emulado, y el mismo archivo sube a la placa real de Daniel. **Hecha el 20-nov en `ronda/f7`** (la placa real, sin probar con hardware): «Resultado de F7».
 
 #### F8: radio (2 semanas)
 
@@ -1991,6 +1991,44 @@ Revisión de lectura de Gemini sobre la unión de F6 (`bf322cf`): 12 hallazgos (
 | 12 | El volumen por corriente se aplica a cualquier `IsBuzzer`, no solo al activo | Sí (con `maxCurrent` en el pasivo sonaba por debajo del máximo) | Solo el `Buzzer` activo se modula por su corriente | `2feb17f` |
 
 **Pendiente:** estirar o remuestrear la captura del micrófono del PC para poder usarlo con la cosimulación lenta (hoy no se ofrece); la comprobación de `Host` sigue siendo la única defensa contra DNS rebinding (el MJPEG no lleva autenticación: cualquier programa del PC en 127.0.0.1 lo ve).
+
+## Resultado de F7 (MicroPython y REPL): hecha el 20-nov en `ronda/f7`
+
+Las decisiones que el diseño recomendaba se tomaron sin preguntar; están escritas abajo con su motivo.
+
+**Hecho:**
+
+- **Paquete del firmware por placa** (`Unicomp.Core.Code.MicroPython.FirmwareStore`): `ESP32_GENERIC` 1.29.0 de micropython.org (MIT), con su SHA-256 fijado, que se instala desde el gestor de placas con la barra de progreso de `diseno-progreso.md` (descargar, comprobar, guardar; Cancelar) en `%LOCALAPPDATA%\Unicomp\firmware\micropython`, y se lee además de `.entorno\micropython` en desarrollo. Un archivo con otro SHA no se instala ni deja restos; uno instalado y cambiado deja de contar. «Usar en M1» le da al micro un `main.py` de plantilla dentro del montaje. La flash del micro emulado es el `.bin` en 0x1000 de 4 MiB de 0xFF (`BuildFlashImage`); el sistema de archivos lo crea MicroPython al arrancar.
+- **REPL en el monitor:** botón «REPL» (Intro manda con «\r», Tab manda lo escrito con «\t» para que complete el micro, flechas por el historial de 200 líneas), «Ctrl+C» y «Ctrl+D» (`ReplConsole`, sin interfaz).
+- **Archivos del micro por el REPL en crudo** (`RawRepl` y `ReplFiles`, cliente propio del protocolo de `pyboard.py`, `mpremote` y Thonny): entra con Ctrl+A, manda el programa con el «raw paste» y su ventana de control de flujo (en trozos de 128 bytes si el firmware no lo trae) y lee «salida, Ctrl+D, error, Ctrl+D». Encima, listar (`os.ilistdir`), subir (base64 en trozos de 1 KiB), bajar (hexadecimal), borrar (con carpetas) y ejecutar. El mismo cliente habla con dos canales (`IReplLink`): la UART del micro emulado (`SimulationReplLink`, bytes crudos por `LiveSimulation.UartOutput`) y una placa real por su COM (`SerialPortLink`, Win32 directo, DTR y RTS apagados para no reiniciarla). Panel «Archivos del micro…» en la pestaña Código.
+- **Ejecutar el archivo abierto:** F5 en un micro de MicroPython (donde antes iba «Depurar») manda el archivo por el REPL en crudo sin guardarlo en la flash; Ctrl+R («Cargar MicroPython») carga el firmware, espera el REPL, sube los `.py` y reinicia en blando para que corra `main.py`.
+- **Jedi:** `jedi-language-server` 0.47.0 con `micropython-esp32-stubs` y `micropython-stdlib-stubs` 1.29.0, instalados con `pip install --target .entorno\python-lsp` (nada en el Python del sistema); `JediLanguageServer` lo lanza con `PYTHONPATH` apuntando a esa carpeta, de modo que los `.pyi` (`machine`, `network`, `onewire`, `ds18x20`…) valen para el autocompletado, la ayuda y la firma; los errores de sintaxis salen al escribir. Colores propios de Python (`PythonLexer`, con cadenas triples de varias líneas). Se lanza con `python -c "from jedi_language_server.cli import cli; cli()"` (el paquete no se puede ejecutar con `-m`).
+- **El criterio:** `El_canal_de_temperatura_en_MicroPython_con_onewire_y_ds18x20_lee_el_DS18B20_simulado` sube `guias\firmware\f7_ds18x20\main.py` por el REPL en crudo al ESP32 emulado, reinicia en blando y lee 25,0000, 23,5000 y −10,1250 °C del DS18B20 del banco, sin fallo del dispositivo.
+
+**El arreglo del fork (parche `0012-unicomp-gpio-abierto`):** con `onewire` de MicroPython, `ow.reset()` daba presencia pero `readbit()` leía siempre 1 y `scan()` salía vacío. La causa: MicroPython deja el pin en drenador abierto (ENABLE siempre a 1; suelta la línea con OUT = 1), mientras que la biblioteca de Arduino baja ENABLE al soltar. En `esp32_gpio.c`, al escribir OUT o ENABLE de un pin con salida, el fork avisaba al módulo (`qemu_set_irq`, donde el módulo pone la respuesta del esclavo en la entrada) y *después* copiaba el nivel de salida a `GPIO_IN` («el pad lee su propia salida»), pisando la respuesta del esclavo recién puesta. En la franja de lectura (baja y suelta en ~1–6 µs) el esclavo no llegaba a leerse. El parche hace la copia antes del aviso. Con él, `ReadROM` da la familia 0x28 y la búsqueda de ROM encuentra el sensor. El módulo de esta rama es `.entorno\qemu-esp32\modulo-f7` (las pruebas lo eligen con `UNICOMP_MODULO_ESP32`); **al unir a `main` hay que rehacer `modulo` con `build\compilar-qemu-esp32.ps1`**.
+
+**Decisiones de esta ronda (las recomendadas):**
+
+- El micro de MicroPython se reconoce por su carpeta: al menos un `.py` y ningún `.ino` (`MicroPythonProject.IsProject`); no hay campo nuevo en el `.unicomp` (sin tocar `montaje.json`). Verificar se convierte en «Ejecutar archivo» y Compilar y cargar en «Cargar MicroPython».
+- Los archivos viajan por el REPL en crudo, no por `mpremote` ni Thonny (diseño §3.4): un cliente propio de unas 250 líneas, sin Python.
+- El firmware se baja desde el gestor de placas (no con el instalador) y el SHA-256 lo fija Unicomp, porque micropython.org no publica ninguno.
+- Placa real: Unicomp **no graba** el firmware (la prueba nunca escribe en la flash de la placa salvo un archivo de prueba que borra); eso lo hace `esptool` a mano (la guía lo dice).
+- Jedi corre con el Python que haya (`UNICOMP_PYTHON`, `.entorno\python` o el PATH); el «Python embebido» del §3.4 queda como pendiente (la descarga de un Python embebible no estaba autorizada).
+
+**Depurar por líneas: no se puede con este puerto.** El diseño pedía puntos de parada por `sys.settrace` «cuando el puerto lo admita (verificar en el ESP32)». Verificado en el micro emulado: `hasattr(sys, 'settrace')` da `False` en `ESP32_GENERIC` 1.29.0 (el gancho de traza es una opción de compilación, `MICROPY_PY_SYS_SETTRACE`, apagada en este puerto), así que no hay forma de recibir cada línea. Lo que se hizo en su lugar: F5 y «Depurar» en un micro de MicroPython ejecutan el archivo, y el resto de las teclas del depurador avisan de por qué no hacen nada; el paso a paso se prueba a mano línea a línea en el REPL (con «Ctrl+C» para interrumpir). Una depuración de verdad exigiría compilar un firmware propio de MicroPython con esa opción, que no se hizo.
+
+**Placa real: sin probar con hardware.** `MicroPythonPlacaRealTests` sube el mismo `main.py` a una placa por su COM (con otro nombre, lo lee y compara, lo ejecuta 4 s sin guardarlo y lo borra) y **se omite** si no hay puerto o el puerto no contesta como MicroPython. En esta tanda no había placa enchufada (el CP210x de Daniel figura desconectado), así que esa parte quedó solo escrita y verificada contra el REPL emulado, que habla el mismo protocolo. Punto 6 de «MicroPython (F7)» en `pruebas-a-mano.md`.
+
+**Pruebas nuevas** (que antes no podían ni compilar): `RawReplTests` (6, con un REPL de mentira que habla «raw paste» con ventana de 32 bytes y sin él), `FirmwareStoreTests` (6: barra creciente, SHA mal, restos, instalado cambiado, carpeta de desarrollo, flash), `ReplConsoleTests` (6) y `PythonLexerTests` (3) en Core; `MicroPythonTests` (3 con QEMU: REPL, archivos y el DS18B20), `JediLanguageServerTests` (1) y `MicroPythonPlacaRealTests` (1, omitida sin placa) en la App; y la línea `micropython` de la autoprueba. Cifras en `experimentos.md`, «F7».
+
+**Pendiente:**
+
+- La placa real, con el hardware (punto 6 de las pruebas a mano).
+- El Python embebido y empaquetar Jedi y los stubs con la instalación (hoy: `pip install --target`).
+- `network`, Wi-Fi y demás de MicroPython: solo están probados el REPL, los archivos, `machine`, `onewire` y `ds18x20`.
+- Subcarpetas en el proyecto (`lib\`): el proyecto del micro solo sube los `.py` de su carpeta y de `src\`; las demás se suben desde «Archivos del micro…».
+- Solo hay paquete de firmware para `ESP32_GENERIC` (las placas que no sean un ESP32 clásico no se emulan).
+- Los módulos de las demás ramas (`modulo`, `modulo-f3`, `modulo-f8`…) no llevan el parche 0012: sin él, MicroPython no ve el DS18B20.
 
 ## Revisión ucrev1 (19-nov)
 

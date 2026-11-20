@@ -1,5 +1,6 @@
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
 using Unicomp.App.Services.Micros;
 using Unicomp.App.Shell;
 using Unicomp.App.Theme;
@@ -24,7 +25,7 @@ internal sealed partial class CodeView
     private JediLanguageServer? _jedi;
 
     /// <summary>El programa del micro que se ve es de MicroPython.</summary>
-    private bool IsPython(MicroState? c) => c?.Folder is { } folder && MicroPythonProject.IsProject(folder);
+    private static bool IsPython(MicroState? c) => c?.Folder is { } folder && MicroPythonProject.IsProject(folder);
 
     public bool IsPythonCurrent => IsPython(_current);
 
