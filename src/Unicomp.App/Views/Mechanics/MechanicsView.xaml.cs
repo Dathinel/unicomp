@@ -391,14 +391,16 @@ internal sealed partial class MechanicsView : UserControl, IEditorView
     /// Exporta a <paramref name="folder"/>: los archivos escritos, o nada y las razones si algo bloquea. Si no hay una comprobación de
     /// interferencias de este montaje (no se pulsó I, o se abrió el archivo), la hace antes: un choque bloquea (D-015).
     /// </summary>
-    public async Task<(List<ExportedFile> Files, IReadOnlyList<string> Blocked)> ExportToAsync(string folder)
+    public async Task<(List<ExportedFile> Files, IReadOnlyList<string> Blocked)> ExportToAsync(string folder, Unicomp.Core.Progress.IOperationReporter? progress = null)
     {
+        progress ??= Unicomp.Core.Progress.SilentReporter.Instance;
         // Si ya hay algo en rojo no se exporta igual: las interferencias (lo que más tarda) se dejan para cuando se arregle.
         if (_panel is { } before && before.Blockers() is { Count: > 0 } already) return ([], already);
         if (_services is not null && InterferenceReport is null && _services.Session.Views.Assembly.Mechanics.Parts.Count > 1)
         {
             Exported.Text = "Comprobando interferencias antes de exportar…";
-            await CheckInterferenceAsync();
+            progress.Phase("fab.interferencias");
+            await CheckInterferenceAsync(progress);
             await Ready;
         }
         if (_panel is not { } panel) return ([], ["La pestaña aún no cargó la biblioteca mecánica."]);
@@ -407,6 +409,7 @@ internal sealed partial class MechanicsView : UserControl, IEditorView
         string title = Title;
         // El panel calcula sobre una copia del modelo: se escribe en otro hilo aunque la persona siga editando.
         var session = _services?.Session.Part;
+        progress.Phase("fab.teselar");
         return await Task.Run(() =>
         {
             // Las modeladas impresas salen con la teselación fina (0,01 mm y 11°), no la del visor (0,05 mm y 20°): una holgura de 0,1 no se pierde en las facetas.
@@ -419,6 +422,7 @@ internal sealed partial class MechanicsView : UserControl, IEditorView
                         fine[p.Id] = PartMesh.FromSolidMesh(session.Service.Mesh(p.DefinitionId!, body, fine: true));
                 panel.Model.ModeledMeshes = fine;
             }
+            progress.Phase("fab.escribir");
             return Export(panel, title, folder);
         });
     }
@@ -444,7 +448,9 @@ internal sealed partial class MechanicsView : UserControl, IEditorView
         // shortcut: el asistente por proceso de §9 (preguntas antes de exportar) llega con M3.7; aquí se exporta todo a la carpeta.
         Fabricate.IsEnabled = false;
         Exported.Text = "Exportando…";
-        var (files, blocked) = await ExportToAsync(folder);
+        var (files, blocked) = _services is { } services
+            ? await services.Progress.RunAsync("Exportando la fabricación", Unicomp.App.Shell.MechanicsPlans.Fabricate, p => ExportToAsync(folder, p), canCancel: false)
+            : await ExportToAsync(folder);
         if (_panel is { } now) Fabricate.IsEnabled = now.Blockers().Count == 0 && now.Model.Parts.Count > 0;
         Exported.Text = blocked.Count > 0
             ? "No se exportó: " + string.Join("; ", blocked)

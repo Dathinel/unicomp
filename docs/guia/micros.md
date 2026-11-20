@@ -41,6 +41,10 @@ Si no lo encuentra, simular da el aviso «El micro no arrancó» con la causa «
 
 Al cargar, la imagen es una copia propia por micro (el emulador escribe en ella la NVS del firmware): Reiniciar (Ctrl+F5) y editar el montaje lo rearrancan desde cero conservando su NVS, y una carga nueva (compilar otra vez) empieza con la NVS vacía.
 
+## La barra de progreso al compilar, cargar y depurar
+
+«Compilar y cargar», «Simular» con un programa sin cargar y «Depurar» enseñan una sola barra en el InfoBar, con fases y porcentaje: preparar, compilar (por la vía rápida de unos 10 s o la completa de unos 30 s), cargar la imagen en el micro emulado y arrancarlo («esperando la primera línea del serie»); al depurar, además abrir gdb, **leer los símbolos del programa** (la espera larga, minutos con el equipo cargado) y conectar con el micro. «Cancelar» la para; «Sigue trabajando · último avance hace N s» dice que no se quedó colgada. Detalle y límites en `docs/diseno-progreso.md` y en la guía de Código.
+
 ## La pestaña Micro y el monitor serie
 
 Se abre con Ctrl+Mayús+M, con Simular › Monitor serie o desde el banco (Ctrl+B). Arriba van el desplegable del micro, el nombre de su programa («Sin programa: elige su sketch (.ino)» si no tiene), los botones **Programa…**, **Compilar y cargar** y **Cerrarlo**, y el texto de estado: lo que hace la compilación, «M1 corriendo a los N s del clic» y el reenvío «TCP 127.0.0.1:N → 3333 del micro».

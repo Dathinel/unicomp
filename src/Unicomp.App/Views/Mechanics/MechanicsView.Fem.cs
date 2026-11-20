@@ -309,7 +309,9 @@ internal sealed partial class MechanicsView
         FemText.Text = "Calculando…";
         try
         {
-            var run = await Task.Run(() => FemStudyRunner.Run(snapshot, study, materials, commercials, mesh, r => faces.GetValueOrDefault(r), token), token);
+            // La barra de la ventana (fases y porcentaje del gradiente conjugado) con Cancelar, además de «Calcular otra vez».
+            var run = await _services.Progress.RunAsync("Calculando los esfuerzos", Unicomp.App.Shell.MechanicsPlans.Fem,
+                p => Task.Run(() => FemStudyRunner.Run(snapshot, study, materials, commercials, mesh, r => faces.GetValueOrDefault(r), p, p.Cancellation), p.Cancellation), outer: token);
             // Mientras calculaba se pudo quitar el estudio, elegir otro o cambiarlo: ese resultado ya no es de lo que se ve.
             var now = ChosenFemStudy;
             if (now is null || !SameSetup(study, now))

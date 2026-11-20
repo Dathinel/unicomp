@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Unicomp.Core.Code;
+using Unicomp.Core.Progress;
 
 namespace Unicomp.App.Services.Micros;
 
@@ -103,25 +104,31 @@ public sealed partial class ArduinoCli
     private static string DataHash(string path) => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(path)))[..16];
 
     /// <summary>La compilación rápida, o null si no se puede (y entonces compila arduino-cli).</summary>
-    private async Task<(CompileReport Report, string Log)?> TryQuickAsync(string folder, string fqbn, CancellationToken cancel)
+    private async Task<(CompileReport Report, string Log)?> TryQuickAsync(string folder, string fqbn, IOperationReporter progress, CancellationToken cancel)
     {
+        // Con receta, las fases son las de la rápida; si luego no se puede, vuelven las de la completa (el porcentaje no retrocede).
+        bool maybeQuick = File.Exists(Path.Combine(BuildFolderFor(folder), QuickFolder, "receta.txt"));
+        if (maybeQuick) progress.Replan(CompilePlans.Group, CompilePlans.Quick);
+        (CompileReport Report, string Log)? result = null;
         await s_quick.WaitAsync(cancel).ConfigureAwait(false);
         try
         {
-            return await QuickAsync(folder, fqbn, cancel).ConfigureAwait(false);
+            result = await QuickAsync(folder, fqbn, progress, cancel).ConfigureAwait(false);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or FormatException or InvalidOperationException or System.ComponentModel.Win32Exception)
         {
             Trace.WriteLine($"Unicomp: compilación rápida descartada ({e.Message}); compila arduino-cli.");
-            return null;
         }
         finally
         {
             s_quick.Release();
         }
+
+        if (result is null && maybeQuick) progress.Replan(CompilePlans.Group, CompilePlans.Full);
+        return result;
     }
 
-    private async Task<(CompileReport Report, string Log)?> QuickAsync(string folder, string fqbn, CancellationToken cancel)
+    private async Task<(CompileReport Report, string Log)?> QuickAsync(string folder, string fqbn, IOperationReporter progress, CancellationToken cancel)
     {
         string name = Path.GetFileName(folder), build = BuildFolderFor(folder), recipeFile = Path.Combine(build, QuickFolder, "receta.txt");
         if (!File.Exists(recipeFile) || File.GetLastWriteTimeUtc(recipeFile) <= PackagesChanged) return null;
@@ -154,6 +161,7 @@ public sealed partial class ArduinoCli
 
         string work = Path.Combine(build, QuickFolder);
         var clock = Stopwatch.StartNew();
+        progress.Phase("rapida.prototipos");
         var ctags = Command(Get("ctags") ?? "");
         if (ctags is null) return null;
         var oldTags = await TagsAsync(ctags, work, "antes.cpp", oldIno, cancel).ConfigureAwait(false);
@@ -165,6 +173,7 @@ public sealed partial class ArduinoCli
         File.WriteAllText(cppPath, cpp);
         File.WriteAllText(mergedPath, merged[..(second + 1)] + newIno);
         var prototypes = clock.Elapsed;
+        progress.Phase("rapida.compilar");
         if (!await CompileSketchAsync(cwd, compile, cancel).ConfigureAwait(false)) return null;
         var sketch = clock.Elapsed;
         TimeSpan? link = null;
@@ -175,6 +184,8 @@ public sealed partial class ArduinoCli
             var argv = Command(line);
             if (argv is null) return null;
             if (UpToDate(argv)) continue;
+            // La primera orden que corre es el enlace; las de detrás, la imagen y el tamaño.
+            progress.Phase(link is null ? "rapida.enlazar" : "rapida.imagen");
             var (stdout, _, exit) = await RunCompilerAsync(argv[0], argv[1..], cwd, cancel).ConfigureAwait(false);
             if (exit != 0) return null;
             sizeOut = stdout;

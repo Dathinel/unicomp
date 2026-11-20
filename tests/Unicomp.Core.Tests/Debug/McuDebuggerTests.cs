@@ -205,6 +205,22 @@ public sealed class McuDebuggerTests
         gdb.Output.CompleteAdding();
     }
 
+    /// <summary>La espera larga de depurar (gdb leyendo los símbolos) ya no es un «Conectando» sin más: cuenta sus fases (diseno-progreso.md).</summary>
+    [Fact]
+    public async Task Connecting_reports_the_symbols_and_the_connection_as_phases()
+    {
+        var gdb = new FakeGdb();
+        using var session = new GdbMiSession(gdb.Reader(), gdb);
+        using var debugger = new McuDebugger(session);
+        using var progress = new Unicomp.Core.Progress.OperationProgress("Depurando", [new("depurar.simbolos", "leyendo los símbolos", 25), new("depurar.conectar", "conectando", 2)]);
+        var keys = new List<string>();
+        progress.Changed += () => { lock (keys) keys.Add(progress.Snapshot().PhaseKey); };
+        await debugger.ConnectAsync("estacion.elf", "127.0.0.1", 1234, progress);
+        lock (keys) Assert.Equal(["depurar.simbolos", "depurar.conectar"], keys.Where(k => k.Length > 0).Distinct());
+        Assert.Contains("-file-exec-and-symbols \"estacion.elf\"", gdb.Commands);
+        gdb.Output.CompleteAdding();
+    }
+
     [Fact]
     public async Task Los_aciertos_de_un_punto_de_parada_son_los_que_dice_gdb_sin_contarlos_dos_veces()
     {

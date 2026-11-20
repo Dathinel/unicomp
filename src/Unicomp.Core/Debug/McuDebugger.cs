@@ -72,7 +72,7 @@ public sealed class McuDebugger(GdbMiSession session) : IDisposable
     /// Lee los símbolos del ELF y se conecta al gdbstub (el micro queda parado al conectar: QEMU para la VM). El ELF es el que deja
     /// <c>arduino-cli compile</c> junto a la imagen (con <c>-g</c>; «Depurar» además con <c>-Og</c>).
     /// </summary>
-    public async Task ConnectAsync(string elf, string host, int port, CancellationToken cancel = default)
+    public async Task ConnectAsync(string elf, string host, int port, Progress.IOperationReporter? progress = null, CancellationToken cancel = default)
     {
         ArgumentException.ThrowIfNullOrEmpty(elf);
         Session.Stopped += OnStopped;
@@ -82,7 +82,10 @@ public sealed class McuDebugger(GdbMiSession session) : IDisposable
         foreach (string setup in (string[])["-gdb-set mi-async on", "-gdb-set confirm off", "-gdb-set pagination off", "-gdb-set print pretty off",
                      "-gdb-set print elements 64", "-gdb-set print repeats 16", "-gdb-set charset UTF-8", "-gdb-set remotetimeout 20"])
             await Session.TrySendAsync(setup, cancel: cancel).ConfigureAwait(false);
+        // Lo que tarda minutos con el equipo cargado: gdb lee la información de depuración de todo el programa.
+        progress?.Phase("depurar.simbolos");
         await Session.SendAsync("-file-exec-and-symbols " + MiText.Quote(GdbPath(elf)), TimeSpan.FromMinutes(2), cancel).ConfigureAwait(false);
+        progress?.Phase("depurar.conectar");
         await Session.SendAsync($"-target-select remote {host}:{port.ToString(CultureInfo.InvariantCulture)}", TimeSpan.FromMinutes(1), cancel).ConfigureAwait(false);
         State = DebugState.Stopped;
         LastStop ??= new DebugStop("signal-received", null, null, null, null, null, null, "SIGINT");

@@ -1,4 +1,9 @@
+using System.Diagnostics;
+using System.Globalization;
+using System.Text;
+using System.Text.RegularExpressions;
 using Unicomp.Core.Code;
+using Unicomp.Core.Progress;
 
 namespace Unicomp.App.Services.Micros;
 
@@ -45,28 +50,41 @@ public sealed partial class ArduinoCli
     }
 
     /// <summary>Baja los índices de placas y de bibliotecas (<c>update</c>): lo único que necesita red además de instalar.</summary>
-    public Task<CliOutcome> UpdateIndexesAsync(CancellationToken cancellationToken = default) => Change(["update"], "Índices de placas y bibliotecas al día", cancellationToken);
+    public Task<CliOutcome> UpdateIndexesAsync(CancellationToken cancellationToken = default) => UpdateIndexesAsync(null, cancellationToken);
+
+    /// <summary>Con <paramref name="progress"/>, cuenta lo que va diciendo arduino-cli (<see cref="ManagerPlans"/>).</summary>
+    public Task<CliOutcome> UpdateIndexesAsync(IOperationReporter? progress, CancellationToken cancellationToken = default) => Change(["update"], "Índices de placas y bibliotecas al día", progress, cancellationToken);
 
     /// <summary>Instala una plataforma en esa versión (<c>core install esp32:esp32@3.3.12</c>), o la última sin versión.</summary>
-    public Task<CliOutcome> InstallPlatformAsync(string id, string? version, CancellationToken cancellationToken = default) =>
-        Change(["core", "install", Spec(id, version)], $"Instalada {Spec(id, version)}", cancellationToken);
+    public Task<CliOutcome> InstallPlatformAsync(string id, string? version, CancellationToken cancellationToken = default) => InstallPlatformAsync(id, version, null, cancellationToken);
 
-    public Task<CliOutcome> UninstallPlatformAsync(string id, CancellationToken cancellationToken = default) =>
-        Change(["core", "uninstall", id], $"Quitada {id}", cancellationToken);
+    public Task<CliOutcome> InstallPlatformAsync(string id, string? version, IOperationReporter? progress, CancellationToken cancellationToken = default) =>
+        Change(["core", "install", Spec(id, version)], $"Instalada {Spec(id, version)}", progress, cancellationToken);
+
+    public Task<CliOutcome> UninstallPlatformAsync(string id, CancellationToken cancellationToken = default) => UninstallPlatformAsync(id, null, cancellationToken);
+
+    public Task<CliOutcome> UninstallPlatformAsync(string id, IOperationReporter? progress, CancellationToken cancellationToken = default) =>
+        Change(["core", "uninstall", id], $"Quitada {id}", progress, cancellationToken);
 
     /// <summary>Instala una biblioteca en esa versión (<c>lib install RF24@1.6.2</c>) con sus dependencias.</summary>
-    public Task<CliOutcome> InstallLibraryAsync(string name, string? version, CancellationToken cancellationToken = default) =>
-        Change(["lib", "install", Spec(name, version)], $"Instalada {Spec(name, version)}", cancellationToken);
+    public Task<CliOutcome> InstallLibraryAsync(string name, string? version, CancellationToken cancellationToken = default) => InstallLibraryAsync(name, version, null, cancellationToken);
 
-    public Task<CliOutcome> UninstallLibraryAsync(string name, CancellationToken cancellationToken = default) =>
-        Change(["lib", "uninstall", name], $"Quitada {name}", cancellationToken);
+    public Task<CliOutcome> InstallLibraryAsync(string name, string? version, IOperationReporter? progress, CancellationToken cancellationToken = default) =>
+        Change(["lib", "install", Spec(name, version)], $"Instalada {Spec(name, version)}", progress, cancellationToken);
+
+    public Task<CliOutcome> UninstallLibraryAsync(string name, CancellationToken cancellationToken = default) => UninstallLibraryAsync(name, null, cancellationToken);
+
+    public Task<CliOutcome> UninstallLibraryAsync(string name, IOperationReporter? progress, CancellationToken cancellationToken = default) =>
+        Change(["lib", "uninstall", name], $"Quitada {name}", progress, cancellationToken);
 
     /// <summary>«nombre@versión», o el nombre solo si no hay versión.</summary>
     public static string Spec(string name, string? version) => string.IsNullOrWhiteSpace(version) ? name : $"{name}@{version.Trim()}";
 
-    private async Task<CliOutcome> Change(string[] arguments, string done, CancellationToken cancellationToken)
+    private async Task<CliOutcome> Change(string[] arguments, string done, IOperationReporter? progress, CancellationToken cancellationToken)
     {
-        var (stdout, stderr, exit) = await RunAsync(arguments, cancellationToken).ConfigureAwait(false);
+        var (stdout, stderr, exit) = progress is null
+            ? await RunAsync(arguments, cancellationToken).ConfigureAwait(false)
+            : await RunStreamingAsync(arguments, line => Follow(line, progress), cancellationToken).ConfigureAwait(false);
         string log = (stdout + stderr).Trim();
         if (exit is null) return new CliOutcome(false, $"arduino-cli no terminó en {Timeout.TotalMinutes:0} min", log);
         if (exit == 0)
@@ -81,13 +99,103 @@ public sealed partial class ArduinoCli
     }
 
     /// <summary>
+    /// Lo que dice una línea de arduino-cli al descargar, instalar o quitar, para la barra: la fase («Downloading…», «Installing…»), el
+    /// porcentaje («45.20 MiB / 321.75 MiB 14.05%») o el tamaño bajado sobre el total; <c>Phase</c> y <c>Fraction</c> nulos si la línea
+    /// no dice nada de eso. shortcut: el formato de las líneas de arduino-cli no se verificó con una descarga real (la de 2 GB del ESP32
+    /// cambia la caché de paquetes de todas las sesiones): se reconoce por palabras y por el «%» o «a MiB / b MiB».
+    /// </summary>
+    public static (string? Phase, double? Fraction) ParseInstallLine(string line)
+    {
+        ArgumentNullException.ThrowIfNull(line);
+        string? phase = line.Contains("download", StringComparison.OrdinalIgnoreCase) || line.Contains("descarg", StringComparison.OrdinalIgnoreCase) ? "gestor.descargar"
+            : line.Contains("install", StringComparison.OrdinalIgnoreCase) || line.Contains("configur", StringComparison.OrdinalIgnoreCase) || line.Contains("extract", StringComparison.OrdinalIgnoreCase) ? "gestor.instalar"
+            : null;
+        double? fraction = null;
+        if (InstallPercent().Match(line) is { Success: true } p && double.TryParse(p.Groups[1].Value.Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out double percent))
+            fraction = Math.Clamp(percent / 100, 0, 1);
+        else if (InstallSizes().Match(line) is { Success: true } s && Bytes(s.Groups[1].Value, s.Groups[2].Value) is { } got && Bytes(s.Groups[3].Value, s.Groups[4].Value) is { } total and > 0)
+            fraction = Math.Clamp(got / total, 0, 1);
+        // «downloaded» o «installed» a secas: esa fase acabó.
+        else if (Regex.IsMatch(line, @"\b(downloaded|installed|descargad[oa]|instalad[oa])\b", RegexOptions.IgnoreCase, TimeSpan.FromSeconds(1))) fraction = 1;
+        return (phase, fraction);
+    }
+
+    private static double? Bytes(string number, string unit) =>
+        double.TryParse(number.Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out double v)
+            ? v * (unit.ToUpperInvariant() switch { "KIB" or "KB" => 1024.0, "MIB" or "MB" => 1048576.0, "GIB" or "GB" => 1073741824.0, _ => 1.0 })
+            : null;
+
+    private static void Follow(string line, IOperationReporter progress)
+    {
+        string text = line.Trim();
+        if (text.Length == 0) return;
+        var (phase, fraction) = ParseInstallLine(text);
+        if (phase is not null) progress.Phase(phase);
+        if (fraction is { } f) progress.Advance(f);
+        progress.Detail(text.Length > 90 ? text[..90] : text);
+    }
+
+    [GeneratedRegex(@"(\d{1,3}(?:[.,]\d+)?)\s*%")]
+    private static partial Regex InstallPercent();
+
+    [GeneratedRegex(@"(\d+(?:[.,]\d+)?)\s*(KiB|MiB|GiB|KB|MB|GB|B)\s*/\s*(\d+(?:[.,]\d+)?)\s*(KiB|MiB|GiB|KB|MB|GB|B)", RegexOptions.IgnoreCase)]
+    private static partial Regex InstallSizes();
+
+    /// <summary>Lanza arduino-cli y entrega cada línea (también las que acaban en «\r», como las barras de descarga) a <paramref name="onLine"/> según llega.</summary>
+    private async Task<(string Stdout, string Stderr, int? Exit)> RunStreamingAsync(string[] arguments, Action<string> onLine, CancellationToken cancellationToken)
+    {
+        var start = new ProcessStartInfo(Executable)
+        {
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            StandardOutputEncoding = Encoding.UTF8,
+            StandardErrorEncoding = Encoding.UTF8,
+        };
+        foreach (string a in ConfigFile is null ? arguments : ["--config-file", ConfigFile, .. arguments]) start.ArgumentList.Add(a);
+        using var process = Process.Start(start) ?? throw new InvalidOperationException("No se pudo lanzar arduino-cli.");
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeout.CancelAfter(Timeout);
+        async Task<string> Pump(StreamReader reader)
+        {
+            var text = new StringBuilder();
+            while (await reader.ReadLineAsync(timeout.Token).ConfigureAwait(false) is { } line)
+            {
+                text.AppendLine(line);
+                onLine(line);
+            }
+
+            return text.ToString();
+        }
+
+        var stdout = Pump(process.StandardOutput);
+        var stderr = Pump(process.StandardError);
+        try
+        {
+            await process.WaitForExitAsync(timeout.Token).ConfigureAwait(false);
+            return (await stdout.ConfigureAwait(false), await stderr.ConfigureAwait(false), process.ExitCode);
+        }
+        catch (OperationCanceledException)
+        {
+            try { process.Kill(entireProcessTree: true); } catch (InvalidOperationException) { }
+            if (cancellationToken.IsCancellationRequested) throw;
+            return ("", "", null);
+        }
+    }
+
+    /// <summary>
     /// Fija las versiones del proyecto: compila con <c>--dump-profile</c> y escribe en <c>sketch.yaml</c> el perfil con la
     /// plataforma y las bibliotecas que de verdad usó (y la placa por omisión). Devuelve el perfil, o null si no compiló.
     /// </summary>
-    public async Task<(SketchProfile? Profile, CompileReport Report)> PinVersionsAsync(string sketch, string fqbn, CancellationToken cancellationToken = default)
+    public Task<(SketchProfile? Profile, CompileReport Report)> PinVersionsAsync(string sketch, string fqbn, CancellationToken cancellationToken = default) =>
+        PinVersionsAsync(sketch, fqbn, null, cancellationToken);
+
+    /// <summary>Con <paramref name="progress"/>, cuenta las fases de la compilación (<see cref="CompilePlans"/>).</summary>
+    public async Task<(SketchProfile? Profile, CompileReport Report)> PinVersionsAsync(string sketch, string fqbn, IOperationReporter? progress, CancellationToken cancellationToken = default)
     {
         string folder = SketchFolder(sketch);
-        var (report, _) = await CompileAsync(folder, fqbn, true, cancellationToken).ConfigureAwait(false);
+        var (report, _) = await CompileAsync(folder, fqbn, true, progress, cancellationToken).ConfigureAwait(false);
         if (!report.Success) return (null, report);
         var profile = SketchYaml.FromBuild(ProfileName(fqbn), fqbn, report);
         SketchYaml.Load(folder).WithProfile(profile).Save(folder);

@@ -31,12 +31,37 @@ internal sealed partial class MainWindow
 
     private async Task OpenReportAsync(EditorSession session, bool word)
     {
+        // Una barra con las fases del informe (vistas, esquema, tablas, osciloscopio) y no «Preparando…» a secas.
+        if (_services is not { } services)
+        {
+            await OpenReportCoreAsync(session, word, Unicomp.Core.Progress.SilentReporter.Instance);
+            return;
+        }
+
+        await services.Progress.RunAsync("Preparando el informe", MechanicsPlans.Report, p => OpenReportCoreAsync(session, word, p), canCancel: false);
+    }
+
+    private async Task OpenReportCoreAsync(EditorSession session, bool word, Unicomp.Core.Progress.IOperationReporter progress)
+    {
+        progress.Phase("informe.vistas");
         var views = session.Views;
         var assembly = views.Assembly;
         var top = CaptureCamera.Top(session.SceneBoxes(), 1280f / 720);
         var current = Canvas.Assembly.Camera;
         var perspective = new OrbitCamera { Target = current.Target, Yaw = current.Yaw, Pitch = current.Pitch, Distance = current.Distance, FieldOfView = current.FieldOfView };
         const int width = 1280, height = 720;
+        byte[] topPng = await CapturePngAsync(top, width, height);
+        byte[] perspectivePng = await CapturePngAsync(perspective, width, height);
+        progress.Phase("informe.esquema");
+        string schematicSvg = SvgWriter.Write(views.Circuit, views.Schematic, views.Catalog, "none");
+        byte[]? schematicPng = word ? await CaptureReportSchematicAsync() : null;
+        progress.Phase("informe.tablas");
+        var materialsTable = MaterialsTable(BillOfMaterials.Build(views.Circuit, views.Layout, views.Catalog));
+        var connections = ConnectionTable.ForReport(ConnectionTable.Build(views.Circuit, views.Layout, views.Catalog));
+        var measurements = MeasurementTable.ForReport(assembly.Measurements);
+        progress.Phase("informe.osciloscopio");
+        var scopeCaptures = await ScopeCapturesAsync();
+        progress.Phase("informe.abrir");
         var model = new ReportModel
         {
             Title = views.Circuit.Name,
@@ -45,14 +70,14 @@ internal sealed partial class MainWindow
             Date = assembly.ReportDate.Length > 0 ? assembly.ReportDate : ReportWriter.DateLabel(DateTime.Now),
             Notes = assembly.Notes,
             BoardName = (session.Board.Boards.Count == 1 ? "Protoboard " : "Protoboards ") + string.Join(" + ", session.Board.Boards.Select(b => b.Kind == BreadboardKind.Points400 ? "400" : "830")),
-            TopViewPng = await CapturePngAsync(top, width, height),
-            PerspectivePng = await CapturePngAsync(perspective, width, height),
-            SchematicSvg = SvgWriter.Write(views.Circuit, views.Schematic, views.Catalog, "none"),
-            SchematicPng = word ? await CaptureReportSchematicAsync() : null,
-            Materials = MaterialsTable(BillOfMaterials.Build(views.Circuit, views.Layout, views.Catalog)),
-            Connections = ConnectionTable.ForReport(ConnectionTable.Build(views.Circuit, views.Layout, views.Catalog)),
-            Measurements = MeasurementTable.ForReport(assembly.Measurements),
-            ScopeCaptures = await ScopeCapturesAsync(),
+            TopViewPng = topPng,
+            PerspectivePng = perspectivePng,
+            SchematicSvg = schematicSvg,
+            SchematicPng = schematicPng,
+            Materials = materialsTable,
+            Connections = connections,
+            Measurements = measurements,
+            ScopeCaptures = scopeCaptures,
             Warnings = session.Warnings.Select(w => WarningTexts.Explain(w) is { } e ? $"{e.Title} — {e.What}" : w.Message).ToList(),
             GuideLine = session.Guide is { } guide ? $"{guide.Title}: {session.GuideProgress?.Done.Count(d => d) ?? 0} de {guide.Steps.Count} pasos cumplidos" : null,
         };

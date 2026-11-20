@@ -17,6 +17,14 @@ public sealed class SignalSource(AudioWave shape, double hertz, double levelDbSp
     private ulong _state = seed == 0 ? 1 : seed;
     private double _b0, _b1, _b2, _b3, _b4, _b5, _b6;
 
+    public void Rewind()
+    {
+        _n = 0;
+        _phase = 0;
+        _state = seed == 0 ? 1 : seed;
+        (_b0, _b1, _b2, _b3, _b4, _b5, _b6) = (0, 0, 0, 0, 0, 0, 0);
+    }
+
     public int Read(Span<float> destination)
     {
         for (int i = 0; i < destination.Length; i++)
@@ -86,6 +94,12 @@ public sealed class ClapSource(double startSeconds, double peakPascals = 6, ulon
     private readonly SignalSource _noise = new(AudioWave.WhiteNoise, 0, AudioFormat.DbFromPascals(1), seed: seed);
     private long _n;
 
+    public void Rewind()
+    {
+        _n = 0;
+        _noise.Rewind();
+    }
+
     public int Read(Span<float> destination)
     {
         _noise.Read(destination);
@@ -106,6 +120,8 @@ public sealed class ClapSource(double startSeconds, double peakPascals = 6, ulon
 public sealed class SampleSource(float[] pascals, bool loop = false) : IAudioSource
 {
     private int _next;
+
+    public void Rewind() => _next = 0;
 
     public int Read(Span<float> destination)
     {

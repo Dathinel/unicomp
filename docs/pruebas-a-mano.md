@@ -350,3 +350,20 @@ Mismas condiciones que el tercero. Todo con ratón o teclado sobre la app.
 | Preferencias (100) y tema Claro (95) | Bien: Ctrl+, abre General · Cables · Simulación · Micros y física · Herramientas; el combo trae Grafito, Claro, Seguir a Windows, Alto contraste, Crema y Medianoche; Claro se aplica al guardar, también en el 3D |
 
 **Sin comprobar con ratón todavía:** instrumentos (Multímetro, Osciloscopio, Generador), Guía paso a paso, Medir, Esquema (ordenar, dos vistas), exportaciones, CAD y planos, depurador con puntos de parada en el sketch embebido (el arreglo `c68d44b` solo con pruebas).
+
+## Barras de progreso (20-nov; para repasar con el ratón)
+
+Toda operación larga enseña una barra con porcentaje y fase (diseno-progreso.md). Con el equipo cargado se ve mejor (más lento). En los cinco temas: Grafito, Claro, Alto contraste, Crema y Medianoche.
+
+1. **Verificar (Ctrl+R en Código) con un cambio de una línea tras una compilación completa.** Arriba, en el InfoBar, una barra fina determinada (no una rueda) con «NN % · generando los prototipos · quedan ~N s» y «Paso 1 de 5: …»; el porcentaje sube sin bajar nunca y la barra desaparece al acabar. Dura unos 10 s.
+2. **Verificar la primera vez (o tras instalar una biblioteca).** La barra pasa por «buscando las bibliotecas y generando los prototipos», «compilando…», «enlazando…» y «generando la imagen…»; tarda 25–30 s. La fase de enlazar puede no verse (salta a la imagen).
+3. **Cancelar:** en medio de una compilación, el botón «Cancelar» del InfoBar la para y la barra se va; la barra de estado dice «Compilación cancelada.».
+4. **«Sigue trabajando»:** con el equipo muy cargado (otra compilación a la vez), si una fase pasa de 8 s sin novedades el texto dice «NN % · Sigue trabajando · último avance hace N s» y vuelve a lo normal al haber avance.
+5. **Compilar y cargar (Ctrl+Mayús+R) o F5 con un programa sin cargar:** una sola barra desde preparar hasta «arrancando el micro emulado» («esperando la primera línea del serie de U1»); no hay rueda en la pestaña Código.
+6. **Depurar con optimizar para depurar:** la barra sigue de compilar a «gdb lee los símbolos del programa» (la espera larga) y «conectando con el micro»; ya no dice «Conectando» sin más. Cancelar suelta la sesión.
+7. **Gestor de bibliotecas (Proyecto › Gestor de bibliotecas): Instalar una pequeña (RF24).** Dentro del diálogo, bajo la lista, una barra con «Instalando RF24: NN % · descargando…» y botón Cancelar; al acabar desaparece y la lista se recarga. (Placas: el ESP32 baja unos 2 GB; no repetir sin necesidad: cambia los paquetes de todas las sesiones.) **Vigilar si el porcentaje es real o solo por tiempo**: el formato de las líneas de arduino-cli no está verificado con una descarga real.
+8. **Subir a la placa real (con una placa por USB):** en el diálogo, la barra pasa por compilar, «conectando con la placa», «escribiendo en la memoria flash» con el porcentaje de esptool y «reiniciando la placa». Con BOOT sin pulsar sale el aviso de siempre.
+9. **Mecánica: Calcular esfuerzos** en un estudio con una pieza voxelizada: la barra pasa por voxelizar, ensamblar y resolver con porcentajes distintos; Cancelar la para.
+10. **Mecánica: exportar a STEP, a OBJ, «Fabricar» y exportar un plano (PDF y DXF); el informe (Archivo › Informe).** Cada una enseña su barra con sus fases y, si pasan de 8 s sin novedades, «Sigue trabajando». Estas **no** tienen botón Cancelar (no se pueden parar a medias).
+11. **Accesibilidad:** con el Narrador, al empezar una operación lee «título, NN %, Paso N de M: fase»; el botón dice «Cancelar: título».
+12. **Lo que no tiene barra todavía** (ver diseno-progreso.md): abrir un proyecto grande, las miniaturas del catálogo y exportar SVG/PNG/CSV. Si alguna se queda «pegada» más de 1 s, anótala.

@@ -11,6 +11,7 @@ public sealed class CameraFeed
     private readonly List<TaskCompletionSource> _waiters = [];
     private byte[]? _jpeg;
     private long _sequence;
+    private bool _closed;
 
     /// <summary>Cuántos cuadros se han publicado.</summary>
     public long Sequence
@@ -45,6 +46,20 @@ public sealed class CameraFeed
         }
     }
 
+    /// <summary>La cámara se quitó o el servidor se cierra: los que esperan un cuadro reciben null y sus flujos terminan.</summary>
+    public void Close()
+    {
+        TaskCompletionSource[] wake;
+        lock (_gate)
+        {
+            _closed = true;
+            wake = [.. _waiters];
+            _waiters.Clear();
+        }
+
+        foreach (var w in wake) w.TrySetResult();
+    }
+
     public void Publish(byte[] jpeg)
     {
         ArgumentNullException.ThrowIfNull(jpeg);
@@ -60,7 +75,7 @@ public sealed class CameraFeed
         foreach (var w in wake) w.TrySetResult();
     }
 
-    /// <summary>El primer cuadro con número mayor que <paramref name="after"/>; null si se cancela antes.</summary>
+    /// <summary>El primer cuadro con número mayor que <paramref name="after"/>; null si se cancela o la cámara se cierra antes.</summary>
     public async Task<(byte[] Jpeg, long Sequence)?> NextAsync(long after, CancellationToken cancel)
     {
         while (true)
@@ -69,6 +84,7 @@ public sealed class CameraFeed
             lock (_gate)
             {
                 if (_jpeg is not null && _sequence > after) return (_jpeg, _sequence);
+                if (_closed) return null;
                 waiter = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
                 _waiters.Add(waiter);
             }
@@ -117,30 +133,44 @@ public sealed class MjpegServer : IDisposable
         }
 
         Port = ((IPEndPoint)_listener.LocalEndpoint).Port;
-        // Hilo propio: con el grupo de hilos ocupado (las pruebas en paralelo, un montaje grande) las peticiones no deben esperar.
-        _accept = Task.Factory.StartNew(AcceptLoop, TaskCreationOptions.LongRunning).Unwrap();
+        // Sockets asíncronos, sin un hilo por cliente. (Un LongRunning con async no aísla del grupo: el hilo acaba en el primer await.)
+        _accept = Task.Run(AcceptLoop);
     }
 
     public int Port { get; }
 
     /// <summary>La dirección del flujo de una cámara.</summary>
-    public string Url(string name) => $"http://127.0.0.1:{Port}/{name}.mjpg";
+    public string Url(string name) => $"http://127.0.0.1:{Port}/{Uri.EscapeDataString(name)}.mjpg";
 
     public IReadOnlyList<string> Names
     {
         get { lock (_gate) return [.. _cameras.Keys]; }
     }
 
-    /// <summary>Publica una cámara bajo <paramref name="name"/> (la referencia de la pieza); la anterior con ese nombre se sustituye.</summary>
+    /// <summary>Publica una cámara bajo <paramref name="name"/> (la referencia de la pieza, con cualquier carácter: va codificada en la dirección); la anterior con ese nombre se cierra y se sustituye.</summary>
     public void Set(string name, CameraFeed feed, string infoJson)
     {
-        if (name.Length == 0 || name.Any(c => !(char.IsAsciiLetterOrDigit(c) || c is '_' or '-' or '.'))) throw new ArgumentException("El nombre solo puede llevar letras, cifras, «_», «-» y «.».", nameof(name));
-        lock (_gate) _cameras[name] = (feed, infoJson);
+        ArgumentException.ThrowIfNullOrEmpty(name);
+        CameraFeed? old = null;
+        lock (_gate)
+        {
+            if (_cameras.TryGetValue(name, out var previous)) old = previous.Feed;
+            _cameras[name] = (feed, infoJson);
+        }
+
+        if (!ReferenceEquals(old, feed)) old?.Close();
     }
 
+    /// <summary>Quita una cámara y cierra los flujos que la estén mirando.</summary>
     public void Remove(string name)
     {
-        lock (_gate) _cameras.Remove(name);
+        CameraFeed? old = null;
+        lock (_gate)
+        {
+            if (_cameras.Remove(name, out var previous)) old = previous.Feed;
+        }
+
+        old?.Close();
     }
 
     private async Task AcceptLoop()
@@ -157,7 +187,7 @@ public sealed class MjpegServer : IDisposable
                 return;
             }
 
-            _ = Task.Factory.StartNew(() => Serve(client), TaskCreationOptions.LongRunning).Unwrap();
+            _ = Task.Run(() => Serve(client));
         }
     }
 
@@ -171,16 +201,16 @@ public sealed class MjpegServer : IDisposable
                 var stream = client.GetStream();
                 using var timeout = CancellationTokenSource.CreateLinkedTokenSource(_stop.Token);
                 timeout.CancelAfter(TimeSpan.FromSeconds(5));
-                var (path, host) = await ReadRequest(stream, timeout.Token).ConfigureAwait(false);
+                var (path, hostOk) = await ReadRequest(stream, Port, timeout.Token).ConfigureAwait(false);
                 if (path is null) return;
-                if (host is not null && !IsLocalHost(host))
+                if (!hostOk)
                 {
-                    await Reply(stream, "403 Forbidden", "text/plain; charset=utf-8", "Solo se acepta 127.0.0.1.\n"u8.ToArray()).ConfigureAwait(false);
+                    await Reply(stream, "403 Forbidden", "text/plain; charset=utf-8", "Hace falta una cabecera Host de 127.0.0.1, localhost o [::1].\n"u8.ToArray()).ConfigureAwait(false);
                     return;
                 }
 
                 int dot = path.LastIndexOf('.');
-                string name = dot > 1 ? path[1..dot] : path.TrimStart('/');
+                string name = Uri.UnescapeDataString(dot > 1 ? path[1..dot] : path.TrimStart('/'));
                 string extension = dot > 0 ? path[dot..].ToLowerInvariant() : "";
                 CameraFeed? feed = null;
                 string info = "";
@@ -247,40 +277,55 @@ public sealed class MjpegServer : IDisposable
         await stream.WriteAsync(body).ConfigureAwait(false);
     }
 
-    private static bool IsLocalHost(string host)
+    /// <summary>127.0.0.1, localhost o [::1], con el puerto del servidor si lo lleva (solo cifras): lo demás es otro nombre.</summary>
+    private static bool IsLocalHost(string host, int port)
     {
+        string name = host;
         int colon = host.LastIndexOf(':');
-        string name = colon > 0 && !host.EndsWith(']') ? host[..colon] : host;
-        return name is "127.0.0.1" or "localhost" or "[::1]";
+        if (colon > 0 && !host.EndsWith(']'))
+        {
+            string digits = host[(colon + 1)..];
+            if (digits.Length == 0 || digits.Length > 5 || !digits.All(char.IsAsciiDigit) || int.Parse(digits, System.Globalization.CultureInfo.InvariantCulture) != port) return false;
+            name = host[..colon];
+        }
+
+        return name.ToLowerInvariant() is "127.0.0.1" or "localhost" or "[::1]";
     }
 
-    /// <summary>La ruta y el Host de una petición GET (cabeceras hasta la línea en blanco, con tope de 8 KB); la ruta es null si no es un GET legible.</summary>
-    private static async Task<(string? Path, string? Host)> ReadRequest(NetworkStream stream, CancellationToken cancel)
+    /// <summary>La ruta de un GET y si su cabecera Host es válida: una sola, bien escrita (sin espacio antes de los dos puntos) y local. Cabeceras hasta la línea en blanco, con tope de 8 KB.</summary>
+    private static async Task<(string? Path, bool HostOk)> ReadRequest(NetworkStream stream, int port, CancellationToken cancel)
     {
         var buffer = new byte[8192];
         int length = 0;
         while (length < buffer.Length)
         {
             int read = await stream.ReadAsync(buffer.AsMemory(length), cancel).ConfigureAwait(false);
-            if (read == 0) return (null, null);
+            if (read == 0) return (null, false);
             length += read;
             if (Encoding.ASCII.GetString(buffer, 0, length).Contains("\r\n\r\n", StringComparison.Ordinal)) break;
         }
 
         var lines = Encoding.ASCII.GetString(buffer, 0, length).Split("\r\n");
         var first = lines[0].Split(' ');
-        if (first.Length < 2 || first[0] != "GET") return (null, null);
+        if (first.Length < 2 || first[0] != "GET") return (null, false);
         string path = first[1];
         int query = path.IndexOf('?', StringComparison.Ordinal);
         if (query >= 0) path = path[..query];
-        string? host = lines.Skip(1).FirstOrDefault(l => l.StartsWith("Host:", StringComparison.OrdinalIgnoreCase))?[5..].Trim();
-        return (path, host);
+        var hosts = lines.Skip(1).Where(l => l.Length > 4 && l.StartsWith("host", StringComparison.OrdinalIgnoreCase) && (l[4] == ':' || l[4] == ' ' || l[4] == '\t')).ToList();
+        bool ok = hosts.Count == 1 && hosts[0][4] == ':' && IsLocalHost(hosts[0][5..].Trim(), port);
+        return (path, ok);
     }
 
     public void Dispose()
     {
         _stop.Cancel();
         _listener.Stop();
+        lock (_gate)
+        {
+            foreach (var (feed, _) in _cameras.Values) feed.Close();
+            _cameras.Clear();
+        }
+
         try
         {
             _accept.Wait(TimeSpan.FromSeconds(2));

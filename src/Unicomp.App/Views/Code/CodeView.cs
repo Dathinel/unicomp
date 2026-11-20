@@ -9,6 +9,7 @@ using Unicomp.App.Theme;
 using Unicomp.App.Views.Code.Logic;
 using Unicomp.Core.Circuit;
 using Unicomp.Core.Code;
+using Unicomp.Core.Progress;
 using Windows.System;
 
 namespace Unicomp.App.Views.Code;
@@ -93,7 +94,7 @@ internal sealed partial class CodeView : UserControl, IEditorView
     public MicroBench? Bench { get; set; }
 
     /// <summary>«Compilar y cargar»: la ventana carga lo compilado en el micro y simula (Ctrl+R).</summary>
-    public Func<string, Task<bool>>? LoadAndRun { get; set; }
+    public Func<string, IOperationReporter, Task<bool>>? LoadAndRun { get; set; }
 
     /// <summary>El último informe de compilación del micro que se ve (la autoprueba lo lee).</summary>
     public CompileReport? LastReport => _current?.Report;
@@ -677,6 +678,21 @@ internal sealed partial class CodeView : UserControl, IEditorView
     /// </summary>
     public async Task<bool> CompileAsync(bool load)
     {
+        if (_services is not { } s || _current is not { } c || c.Folder is null || _busy) return false;
+        try
+        {
+            // Una sola barra (fases reales, porcentaje, Cancelar) desde preparar hasta cargar el micro y arrancarlo; sin rueda.
+            return await s.Progress.RunAsync($"Compilando {Path.GetFileName(c.Folder)}", load ? CompilePlans.CompileAndLoad : CompilePlans.Verify, progress => CompileCoreAsync(load, progress));
+        }
+        catch (OperationCanceledException)
+        {
+            s.Shell.Refresh("Compilación cancelada.");
+            return false;
+        }
+    }
+
+    private async Task<bool> CompileCoreAsync(bool load, IOperationReporter progress)
+    {
         if (_services is not { } s || _current is not { } c || Micro(c.Reference) is not { } micro || c.Folder is null || _busy) return false;
         if (Bench?.CliTool(_warnings switch { 1 => "default", 2 => "more", 3 => "all", _ => "none" }) is not { } cliTool)
         {
@@ -691,7 +707,7 @@ internal sealed partial class CodeView : UserControl, IEditorView
         FirmwareBuild build;
         try
         {
-            build = await cliTool.VerifyAsync(c.Folder, fqbn);
+            build = await cliTool.VerifyAsync(c.Folder, fqbn, progress, progress.Cancellation);
         }
         finally
         {
@@ -723,14 +739,13 @@ internal sealed partial class CodeView : UserControl, IEditorView
             return true;
         }
 
-        return LoadAndRun is { } run && await run(c.Reference);
+        return LoadAndRun is { } run && await run(c.Reference, progress);
     }
 
     private void SetBusy(bool busy, string? text)
     {
+        // Sin rueda: el avance de compilar lo da la barra del InfoBar (diseno-progreso.md).
         _busy = busy;
-        _progress.IsActive = busy;
-        _progress.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
         _verifyButton.IsEnabled = _uploadButton.IsEnabled = !busy && _current?.Firmware is not null;
         if (text is not null) _services?.Shell.Hint(text);
     }

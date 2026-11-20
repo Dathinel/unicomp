@@ -18,6 +18,9 @@ internal sealed class ProgressPresenter
     private readonly SettingsStore _settings;
     private readonly PhaseHistory _history;
 
+    /// <summary>La última foto de una operación acabada (la autoprueba mira que llegó a 100 %).</summary>
+    public ProgressSnapshot? Last { get; private set; }
+
     public ProgressPresenter(IShellHost shell, SettingsStore settings)
     {
         _shell = shell;
@@ -50,8 +53,40 @@ internal sealed class ProgressPresenter
         finally
         {
             progress.Finish(ok);
+            Last = progress.Snapshot();
             timer?.Stop();
             _shell.ShowProgress(null);
+            _settings.SaveIfChanged();
+        }
+    }
+
+    /// <summary>
+    /// Para una operación que a veces corre sola y a veces dentro de otra (comprobar choques, que también hace la exportación): si ya hay
+    /// un reportero, las fases van en su barra; si no, una barra propia. Así no se tapan dos barras entre sí.
+    /// </summary>
+    public Task<T> RunOrJoinAsync<T>(IOperationReporter? outer, string title, IReadOnlyList<ProgressPhase> plan, Func<IOperationReporter, Task<T>> work, bool canCancel = false) =>
+        outer is not null ? work(outer) : RunAsync(title, plan, work, canCancel);
+
+    /// <summary>
+    /// Lo mismo dentro de un diálogo (el InfoBar queda tapado): la barra, la línea y el botón Cancelar son los del diálogo. La línea
+    /// queda con el último estado; el texto final lo pone quien llama.
+    /// </summary>
+    public async Task<T> RunInDialogAsync<T>(string title, IReadOnlyList<ProgressPhase> plan, Microsoft.UI.Xaml.Controls.ProgressBar bar, Microsoft.UI.Xaml.Controls.TextBlock line,
+        Microsoft.UI.Xaml.Controls.Button? cancel, Func<OperationProgress, Task<T>> work, Func<T, bool>? succeeded = null)
+    {
+        ArgumentNullException.ThrowIfNull(work);
+        using var progress = new OperationProgress(title, plan, _history);
+        bool ok = false;
+        try
+        {
+            using var binder = new ProgressBinder(progress, bar, line, cancel);
+            var result = await work(progress);
+            ok = succeeded?.Invoke(result) ?? true;
+            return result;
+        }
+        finally
+        {
+            progress.Finish(ok);
             _settings.SaveIfChanged();
         }
     }

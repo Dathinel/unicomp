@@ -32,7 +32,7 @@ Sin instalar nada más: es MJPEG sobre HTTP. Además de `U7.mjpg`:
 | `…/U7.jpg` | un solo cuadro |
 | `…/U7.json` | la matriz de la cámara (`fx`, `fy`, `cx`, `cy`) y los coeficientes de distorsión `[k1, k2, p1, p2, 0]`, como los daría `cv2.calibrateCamera`; `cx` y `cy` son los de OpenCV, `(ancho − 1)/2` y `(alto − 1)/2` |
 
-La referencia del nombre (`U7`) es la de la pieza en el montaje; si la renombras cambia la dirección. El servidor **solo escucha en 127.0.0.1**, rechaza cabeceras `Host` de otro nombre y no abre el puerto hasta que el montaje tiene una webcam; si el 8090 está ocupado (otra copia de Unicomp) usa uno libre y el inspector lo dice. Se apaga en Preferencias › Simulación («Cámaras virtuales por MJPEG local»), donde también se cambia el puerto.
+La referencia del nombre (`U7`) es la de la pieza en el montaje; si la renombras cambia la dirección. El servidor **solo escucha en 127.0.0.1**, rechaza cabeceras `Host` de otro nombre y no abre el puerto hasta que el montaje tiene una webcam; si el 8090 está ocupado (otra copia de Unicomp) usa uno libre y el inspector lo dice. Se apaga en Preferencias › Simulación («Cámaras virtuales por MJPEG local»), donde también se cambia el puerto; sin cámaras en el montaje, o con la casilla apagada, el servidor se cierra y suelta el puerto. Si renombras la pieza con espacios o acentos, la dirección lleva el nombre codificado (`Cam%201.mjpg`).
 
 ### Detectar un marcador ArUco
 
@@ -60,7 +60,7 @@ Con **Sonido** encendido (Simulación › Sonido, o Preferencias › Simulación
 - el **activo** (`Buzzer 12mm`) suena a **2300 Hz** mientras lo alimentes (desde ~2,3 V), con un volumen que sigue su corriente;
 - el **pasivo** (`Buzzer pasivo 9mm`) suena a la **frecuencia y el ciclo exactos del PWM** que le saque el micro: `tone(25, 440)` en el ESP32 emulado da 440 Hz, medidos con una FFT sobre lo que se entrega a la salida.
 
-No se «remuestrea» la corriente del circuito (a 10 kHz no representa un tono con armónicos): se sintetiza la onda cuadrada del dispositivo, con banda limitada para que no haya pitidos fantasma. El sonido va al ritmo **virtual**: a ×0,5 la simulación produce la mitad de las muestras por segundo y el tono sale una octava más grave, que es lo honesto. Sin salida de sonido en el equipo, la preferencia se queda apagada y un aviso lo dice; el multímetro y el LED quemado siguen con sus pitidos de siempre.
+No se «remuestrea» la corriente del circuito (a 10 kHz no representa un tono con armónicos): se sintetiza la onda cuadrada del dispositivo, con banda limitada para que no haya pitidos fantasma. El sonido va al ritmo **virtual**: a ×0,5 la simulación produce la mitad de las muestras por segundo y el tono sale una octava más grave, que es lo honesto; por debajo de ×0,25 el audio se calla. Sin salida de sonido en el equipo, la preferencia se queda apagada y un aviso lo dice; el multímetro y el LED quemado siguen con sus pitidos de siempre.
 
 ### Sonido de entrada: el micrófono
 
@@ -71,7 +71,7 @@ En el inspector, **Sonido que oye** elige la fuente:
 | Fuente | Qué es |
 |---|---|
 | Tono de 1 kHz | el de siempre: con el nivel del deslizador **Estímulo** (dB SPL); 0 es silencio |
-| Micrófono del PC | tu micrófono real por WASAPI compartido (Windows respeta su ajuste de privacidad y la primera vez puede pedir permiso); ±1,0 de fondo de escala son 10 Pa de pico |
+| Micrófono del PC | tu micrófono real por WASAPI compartido (Windows respeta su ajuste de privacidad y la primera vez puede pedir permiso); ±1,0 de fondo de escala son 10 Pa de pico. **Solo a ×1 y sin micro emulado**: va en tiempo de pared y con la simulación lenta llegaría cortado; con el ESP32 emulado usa un WAV, el aplauso o un generador |
 | Aplauso cada 3 s | un aplauso sintético de unos 6 Pa de pico |
 | Ruido rosa o blanco | de 70 dB SPL |
 | Barrido | de 100 Hz a 5 kHz a 80 dB SPL |

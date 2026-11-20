@@ -5,6 +5,7 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using Unicomp.Core.Catalog;
 using Unicomp.Core.Code;
+using Unicomp.Core.Progress;
 
 namespace Unicomp.App.Services.Micros;
 
@@ -248,17 +249,20 @@ public sealed partial class ArduinoCli(string executable, string cacheFolder)
     public bool UseDaemon { get; init; }
 
     /// <summary>Compila (o toma de la caché) y devuelve la imagen unida; en el log va la salida del compilador tal cual.</summary>
-    public async Task<FirmwareBuild> BuildAsync(string sketch, string fqbn, CancellationToken cancellationToken = default)
+    public Task<FirmwareBuild> BuildAsync(string sketch, string fqbn, CancellationToken cancellationToken = default) => BuildAsync(sketch, fqbn, null, cancellationToken);
+
+    /// <summary>Con <paramref name="progress"/>, cuenta las fases (<see cref="CompilePlans"/>): preparar, prototipos o bibliotecas, compilar, enlazar, imagen.</summary>
+    public async Task<FirmwareBuild> BuildAsync(string sketch, string fqbn, IOperationReporter? progress, CancellationToken cancellationToken = default)
     {
         var clock = Stopwatch.StartNew();
         string folder = SketchFolder(sketch);
         string name = Path.GetFileName(folder);
         if (!File.Exists(Path.Combine(folder, name + ".ino")))
             return new FirmwareBuild(false, null, $"No está «{name}.ino» en «{folder}»", "", clock.Elapsed, false);
-        return await InBuildFolderAsync(folder, () => BuildLockedAsync(folder, name, fqbn, clock, cancellationToken), cancellationToken).ConfigureAwait(false);
+        return await InBuildFolderAsync(folder, () => BuildLockedAsync(folder, name, fqbn, clock, progress, cancellationToken), cancellationToken).ConfigureAwait(false);
     }
 
-    private async Task<FirmwareBuild> BuildLockedAsync(string folder, string name, string fqbn, Stopwatch clock, CancellationToken cancellationToken)
+    private async Task<FirmwareBuild> BuildLockedAsync(string folder, string name, string fqbn, Stopwatch clock, IOperationReporter? progress, CancellationToken cancellationToken)
     {
         // La huella del contenido de antes de compilar: con ella se compila y se publica todo (la clave de la caché incluida), nunca con la
         // de después, que puede ser la de una edición guardada mientras compilaba.
@@ -268,7 +272,7 @@ public sealed partial class ArduinoCli(string executable, string cacheFolder)
         if (!OptimizeForDebug && IdeBuild(folder, fqbn, null, print) is { } ide && File.GetLastWriteTimeUtc(ide) > PackagesChanged)
             return new FirmwareBuild(true, Keep(ide, folder, fqbn, print), $"«{name}» ya compilado en el Arduino IDE: se usa esa imagen", "", clock.Elapsed, true);
 
-        var (report, log) = await CompileLockedAsync(folder, fqbn, false, print, cancellationToken).ConfigureAwait(false);
+        var (report, log) = await CompileLockedAsync(folder, fqbn, false, print, progress, cancellationToken).ConfigureAwait(false);
         string? merged = report.BuildPath is { } p ? Path.Combine(p, name + ".ino.merged.bin") : null;
         if (!report.Success || merged is null || !File.Exists(merged))
             return new FirmwareBuild(false, null, report.Error ?? "arduino-cli no terminó bien", log, clock.Elapsed, false, report);
@@ -281,7 +285,10 @@ public sealed partial class ArduinoCli(string executable, string cacheFolder)
     /// Compila siempre (Verificar de la pestaña Código, F2.4): el informe con diagnósticos y tamaño; si la imagen unida vale para el
     /// micro emulado, queda en la caché para que Simular no vuelva a compilar.
     /// </summary>
-    public async Task<FirmwareBuild> VerifyAsync(string sketch, string fqbn, CancellationToken cancellationToken = default)
+    public Task<FirmwareBuild> VerifyAsync(string sketch, string fqbn, CancellationToken cancellationToken = default) => VerifyAsync(sketch, fqbn, null, cancellationToken);
+
+    /// <summary>Con <paramref name="progress"/>, cuenta las fases como <see cref="BuildAsync(string, string, IOperationReporter?, CancellationToken)"/>.</summary>
+    public async Task<FirmwareBuild> VerifyAsync(string sketch, string fqbn, IOperationReporter? progress, CancellationToken cancellationToken = default)
     {
         var clock = Stopwatch.StartNew();
         string folder = SketchFolder(sketch);
@@ -291,7 +298,7 @@ public sealed partial class ArduinoCli(string executable, string cacheFolder)
         return await InBuildFolderAsync(folder, async () =>
         {
             string print = Fingerprint(folder, fqbn);
-            var (report, log) = await CompileLockedAsync(folder, fqbn, false, print, cancellationToken).ConfigureAwait(false);
+            var (report, log) = await CompileLockedAsync(folder, fqbn, false, print, progress, cancellationToken).ConfigureAwait(false);
             if (!report.Success) return new FirmwareBuild(false, null, report.Error ?? "arduino-cli no terminó bien", log, clock.Elapsed, false, report);
             string? merged = report.BuildPath is { } p ? Path.Combine(p, name + ".ino.merged.bin") : null;
             string? image = merged is not null && File.Exists(merged) && new FileInfo(merged).Length == McuOpenOptions.FlashBytes ? Keep(merged, folder, fqbn, print) : null;
@@ -305,7 +312,11 @@ public sealed partial class ArduinoCli(string executable, string cacheFolder)
 
     /// <summary>Con <paramref name="dumpProfile"/>, el informe trae el perfil de <c>sketch.yaml</c> de lo usado (F2.5).</summary>
     public Task<(CompileReport Report, string Log)> CompileAsync(string folder, string fqbn, bool dumpProfile, CancellationToken cancellationToken = default) =>
-        InBuildFolderAsync(folder, () => CompileLockedAsync(folder, fqbn, dumpProfile, null, cancellationToken), cancellationToken);
+        CompileAsync(folder, fqbn, dumpProfile, null, cancellationToken);
+
+    /// <summary>Con <paramref name="progress"/>, cuenta las fases (<see cref="CompilePlans"/>).</summary>
+    public Task<(CompileReport Report, string Log)> CompileAsync(string folder, string fqbn, bool dumpProfile, IOperationReporter? progress, CancellationToken cancellationToken = default) =>
+        InBuildFolderAsync(folder, () => CompileLockedAsync(folder, fqbn, dumpProfile, null, progress, cancellationToken), cancellationToken);
 
     // Un solo cerrojo por carpeta de compilación para TODO lo que la toca (la rápida, arduino-cli y el daemon, el borrado de lo que
     // falla y la copia de la imagen a la caché): sin él, el borrado de una compilación que acaba mal se llevaba la imagen buena que otra
@@ -355,8 +366,9 @@ public sealed partial class ArduinoCli(string executable, string cacheFolder)
         }
     }
 
-    private async Task<(CompileReport Report, string Log)> CompileLockedAsync(string folder, string fqbn, bool dumpProfile, string? print, CancellationToken cancellationToken)
+    private async Task<(CompileReport Report, string Log)> CompileLockedAsync(string folder, string fqbn, bool dumpProfile, string? print, IOperationReporter? progress, CancellationToken cancellationToken)
     {
+        progress ??= SilentReporter.Instance;
         bool built = false;
         string? reported = null;
         try
@@ -364,7 +376,7 @@ public sealed partial class ArduinoCli(string executable, string cacheFolder)
             // La huella de los fuentes de antes de compilar: si cambian durante la compilación, la imagen no vale para los nuevos.
             print ??= Fingerprint(folder, fqbn);
             DropImage(folder, null, imageToo: false);
-            var result = await CompileCoreAsync(folder, fqbn, dumpProfile, cancellationToken).ConfigureAwait(false);
+            var result = await CompileCoreAsync(folder, fqbn, dumpProfile, progress, cancellationToken).ConfigureAwait(false);
             (built, reported) = (result.Report.Success, result.Report.BuildPath);
             if (built) WriteStamp(reported ?? BuildFolderFor(folder), print);
             return result;
@@ -406,9 +418,13 @@ public sealed partial class ArduinoCli(string executable, string cacheFolder)
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Trace.WriteLine($"Unicomp: no se guardó la huella de la imagen: {e.Message}"); }
     }
 
-    private async Task<(CompileReport Report, string Log)> CompileCoreAsync(string folder, string fqbn, bool dumpProfile, CancellationToken cancellationToken)
+    private async Task<(CompileReport Report, string Log)> CompileCoreAsync(string folder, string fqbn, bool dumpProfile, IOperationReporter progress, CancellationToken cancellationToken)
     {
-        if (!dumpProfile && await TryQuickAsync(folder, fqbn, cancellationToken).ConfigureAwait(false) is { } quick) return quick;
+        progress.Phase(CompilePlans.Prepare.Key);
+        if (!dumpProfile && await TryQuickAsync(folder, fqbn, progress, cancellationToken).ConfigureAwait(false) is { } quick) return quick;
+        // La completa: arduino-cli no cuenta lo que hace por dentro, así que sus fases se leen de lo que va dejando en la carpeta de compilación.
+        progress.Phase(CompilePlans.Full[0].Key);
+        using var watch = new BuildWatcher(BuildFolderFor(folder), Path.GetFileName(folder), progress);
         string? debugBuild = OptimizeForDebug ? BuildFolderFor(folder) : null;
         // Siempre con -v: de su salida sale la receta de la compilación rápida; el log se queda con lo de sin -v.
         if (UseDaemon && !dumpProfile && OperatingSystem.IsWindows() && await ArduinoDaemon.GetAsync(Executable, ConfigFile, cancellationToken).ConfigureAwait(false) is { } daemon)

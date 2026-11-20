@@ -114,6 +114,12 @@ Una compilación completa con `arduino-cli` puede tardar cerca de medio minuto p
 - **Invalidación de la compilación guardada**:
   Instalar o desinstalar cualquier biblioteca o placa —tanto desde el Gestor de bibliotecas o el Gestor de placas de Unicomp como externamente desde el Arduino IDE— actualiza la fecha global de paquetes del sistema (`PackagesChanged`). Esto **invalida automáticamente la compilación guardada y la receta rápida**, obligando a que la siguiente verificación o carga ejecute una compilación completa limpia con `arduino-cli` para registrar las nuevas rutas e índices. En cambio, editar manualmente un archivo fuente dentro de una biblioteca instalada sin alterar su archivo `library.properties` no invalida la marca global.
 
+### La barra de progreso
+
+Compilar, verificar, compilar y cargar y depurar enseñan, arriba, una **barra de progreso** (no una rueda): una línea fina con «37 % · enlazando · quedan ~6 s» y, debajo del título, «Paso 3 de 5: enlazando». Las fases son las reales de la compilación: **preparar**, después las de la vía rápida (prototipos, sketch, enlazar, imagen) o las de la completa (buscar bibliotecas y generar prototipos, compilar el sketch, las bibliotecas y el núcleo, enlazar, imagen) y, con «Compilar y cargar», **cargar** la imagen en el micro y **arrancarlo**. El porcentaje sale de lo que tardó cada fase las últimas veces (la primera, de valores medidos con la estación); nunca baja. Si pasan más de 8 s sin novedades, el texto cambia a «Sigue trabajando · último avance hace N s» (así se distingue de un cuelgue) y vuelve a lo normal al haber avance. El botón **Cancelar** del InfoBar para la compilación. Lo mismo vale para **Fijar las versiones**, el **gestor** de placas y bibliotecas (dentro del diálogo, con el porcentaje de la descarga) y **Subir a la placa real** (con el de esptool).
+
+Dos límites: arduino-cli no cuenta lo que hace por dentro, así que en una compilación completa el programa lee sus fases de lo que va dejando en la carpeta de compilación (el enlace a veces no se ve) y, si casi todo está al día, la fase de compilar casi no se nota; y el formato de las líneas de la descarga del gestor se reconoce por palabras y porcentajes, sin haberse comprobado con una descarga real.
+
 ### Memoria de programa y variables globales
 
 La barra de estado inferior muestra el consumo de memoria frente a los límites de la placa:

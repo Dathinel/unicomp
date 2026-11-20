@@ -2,6 +2,7 @@ using System.Runtime.Versioning;
 using Unicomp.Core.Catalog;
 using Unicomp.Core.Circuit;
 using Unicomp.Core.Cosim;
+using Unicomp.Core.Progress;
 
 namespace Unicomp.App.Services.Micros;
 
@@ -87,7 +88,7 @@ public sealed class MicroBench(ModuleMcuHost host, Func<string?> cliPreference, 
 
     /// <summary>Compila el programa del micro (o lo toma de la caché) y lo deja cargado para el próximo rearmado.</summary>
     /// <param name="optimizeForDebug">Con -Og (el «Optimizar para depurar» del Arduino IDE): las variables locales se ven en el depurador.</param>
-    public async Task<FirmwareBuild> BuildAndLoadAsync(ComponentInstance micro, ComponentDefinition board, bool optimizeForDebug = false, CancellationToken cancellationToken = default)
+    public async Task<FirmwareBuild> BuildAndLoadAsync(ComponentInstance micro, ComponentDefinition board, bool optimizeForDebug = false, IOperationReporter? progress = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(micro);
         ArgumentNullException.ThrowIfNull(board);
@@ -105,7 +106,8 @@ public sealed class MicroBench(ModuleMcuHost host, Func<string?> cliPreference, 
         Status = $"Compilando {name} para {micro.Reference}…";
         try
         {
-            var build = await builder.BuildAsync(sketch, fqbn, cancellationToken).ConfigureAwait(false);
+            var build = await builder.BuildAsync(sketch, fqbn, progress, cancellationToken).ConfigureAwait(false);
+            progress?.Phase(CompilePlans.Load.Key);
             if (build.Ok) host.Load(micro.Reference, build.Image!, Path.Combine(dataRoot, "micros"), ArduinoCli.SoftApPassword(sketch), micro.Firmware);
             return Done(build with
             {

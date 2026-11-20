@@ -236,10 +236,11 @@ public sealed class FemProblem
     }
 
     /// <summary>Ensambla y resuelve. Si la pieza no está sujeta, lanza con lo que le falta.</summary>
-    public FemSolution Solve(CancellationToken cancel = default)
+    public FemSolution Solve(Progress.IOperationReporter? progress = null, CancellationToken cancel = default)
     {
         if (Unrestrained() is { } why) throw new InvalidOperationException("La pieza no está sujeta: " + why + ".");
         var clock = Stopwatch.StartNew();
+        progress?.Phase("fem.ensamblar");
         var k = Assemble();
         var assemble = clock.Elapsed;
         clock.Restart();
@@ -267,7 +268,8 @@ public sealed class FemProblem
             };
         }
         var x = new double[dofs];
-        var (iterations, residual, converged) = ConjugateGradient(k, rhs, x, projector, precond, cancel);
+        progress?.Phase("fem.resolver");
+        var (iterations, residual, converged) = ConjugateGradient(k, rhs, x, projector, precond, cancel, progress);
         for (int i = 0; i < dofs; i++) x[i] += _prescribed[i];
         var (tetStress, nodeStress) = Stresses(x);
         return new FemSolution(Mesh, x, tetStress, nodeStress, iterations, residual, converged, assemble, clock.Elapsed, k.Bytes, k.FullNonZeros);
@@ -505,7 +507,7 @@ public sealed class FemProblem
         return inv;
     }
 
-    private static (int Iterations, double Residual, bool Converged) ConjugateGradient(SymmetricBlockMatrix k, double[] f, double[] x, Dictionary<int, double[]> projector, Action<double[], double[]> precond, CancellationToken cancel)
+    private static (int Iterations, double Residual, bool Converged) ConjugateGradient(SymmetricBlockMatrix k, double[] f, double[] x, Dictionary<int, double[]> projector, Action<double[], double[]> precond, CancellationToken cancel, Progress.IOperationReporter? progress = null)
     {
         int n = f.Length;
         double fnorm = Math.Sqrt(Dot(f, f));
@@ -534,6 +536,8 @@ public sealed class FemProblem
             }
 
             double res = Math.Sqrt(Dot(r, r)) / fnorm;
+            // El avance del gradiente conjugado: cuántas cifras del residuo ya bajó de las que le faltan hasta la tolerancia.
+            if (progress is not null && res > 0) progress.Advance(Math.Clamp(-Math.Log10(res) / -Math.Log10(Tolerance), 0, 1));
             if (res < Tolerance) return (it, res, true);
             precond(r, z);
             double next = Dot(r, z), beta = next / rz;
