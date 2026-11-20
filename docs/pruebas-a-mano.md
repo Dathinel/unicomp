@@ -336,3 +336,17 @@ Con ratón y teclado, `UNICOMP_DATOS` en una carpeta aparte (`D:\tmp-integracion
 2. **La tecla `W` no activa el modo Cable** con el lienzo enfocado (el botón sí). **No reproducido en el código (20-nov), sin tocar código:** el enrutador de atajos lanza `mode.wire` con la `W` y el foco en el lienzo, y ninguna otra acción usa esa tecla (prueba nueva en `ShortcutRouterTests`, que pasa; queda como guarda); nada en la ventana ni en el lienzo captura la `W` (no hay más manejadores de teclas que el túnel de la raíz); `BeginWire` alterna, así que una `W` con el modo Cable ya activo lo apaga. Queda por mirar a mano con un `atajos.json` limpio y sin repetición de tecla: una tecla repetida (`WasKeyDown`) se consume sin lanzar la acción, y una herramienta de entrada puede mandarla así.
 3. **Compilación completa rota por el cerrojo entre procesos** (visto por la suite, no por el ratón): `02437bc` puso `compilando.cerrojo` dentro de la carpeta que `arduino-cli` limpia al compilar y toda compilación completa con compilación previa falla («cleaning build path: unlinkat … compilando.cerrojo»). **Arreglado (`8f88b50`):** el cerrojo pasó a `%LOCALAPPDATA%\Unicomp\cerrojos`.
 4. **La autoprueba no corrió con la pantalla en uso:** «Autoprueba: Windows no dio la imagen de la ventana» durante el ciclo de las 04:23 (Rodaje y yo con la app a la vista). Hay que repetirla con el escritorio libre.
+
+### Cuarto repaso (20-nov, exe publicado a las 05:3x con todos los arreglos hasta `68972c9`)
+
+Mismas condiciones que el tercero. Todo con ratón o teclado sobre la app.
+
+| Qué | Resultado |
+|---|---|
+| Abrir `servo-boton.unicomp` (arreglo `eb3fc43`) | Bien: las 7 piezas salen colocadas en el 3D (protoboard, NodeMCU, pulsador, resistencia, LED, servo, regulador y fuente), 12 cables, sin aviso. «Recuperable: hay una copia de «Montaje sin guardar» de las 05:01» aparece y descarta |
+| Tecla `W` (hallazgo 2 del tercer repaso) | Bien: con el lienzo enfocado la barra dice «Modo cable: clic en un pin o hueco y clic en otro.». Antes faltaba foco en el lienzo; no era un fallo de la app |
+| Compilar y cargar (Ctrl+R) con un cambio en el programa (cerrojo `8f88b50`) | Bien: compila y carga sin error en unos 14 s; la barra dice «servo_boton en U1: sin cambios desde la última compilación» porque un comentario no cambia la imagen |
+| Informe (84) | Bien: el diálogo trae datos de la portada, secciones con casillas y una vista previa con el título, la fecha y el montaje cenital |
+| Preferencias (100) y tema Claro (95) | Bien: Ctrl+, abre General · Cables · Simulación · Micros y física · Herramientas; el combo trae Grafito, Claro, Seguir a Windows, Alto contraste, Crema y Medianoche; Claro se aplica al guardar, también en el 3D |
+
+**Sin comprobar con ratón todavía:** instrumentos (Multímetro, Osciloscopio, Generador), Guía paso a paso, Medir, Esquema (ordenar, dos vistas), exportaciones, CAD y planos, depurador con puntos de parada en el sketch embebido (el arreglo `c68d44b` solo con pruebas).
