@@ -38,6 +38,14 @@ internal interface IShellHost
     /// <summary>Abre la pestaña Avisos con los de esa pieza desplegados (clic en su icono del 3D).</summary>
     void ShowWarnings(string reference);
 
+    /// <summary>La dirección MJPEG local de una cámara del montaje (<c>http://127.0.0.1:8090/U7.mjpg</c>); null si esa pieza no es una cámara o el servidor está apagado.</summary>
+    string? CameraUrl(string reference);
+
+    /// <summary>La fuente de audio que oye un micrófono (id de <c>MainWindow.AudioSources</c>).</summary>
+    string AudioSourceOf(string reference);
+
+    void SetAudioSource(string reference, string kind);
+
     /// <summary>El menú contextual del lienzo (diseno.md §3.2) junto al puntero, con los mismos ids que el teclado.</summary>
     void ShowContextMenu(ContextTarget target, Microsoft.UI.Xaml.UIElement anchor, Windows.Foundation.Point position);
 }
@@ -72,6 +80,9 @@ internal sealed class EditorServices(EditorSession session, SettingsStore settin
     public SettingsStore Settings { get; } = settings;
 
     public IShellHost Shell { get; } = shell;
+
+    /// <summary>La barra de progreso de las operaciones largas (compilar, depurar, instalar, exportar…): <c>Progress.RunAsync</c>.</summary>
+    public ProgressPresenter Progress { get; } = new(shell, settings);
 
     /// <summary>Miniaturas de las piezas del catálogo (B2): <c>GetOrRender(definición)</c> y <c>Invalidate(glb)</c>.</summary>
     public Views.Canvas.Thumbnails Thumbnails { get; } = thumbnails;

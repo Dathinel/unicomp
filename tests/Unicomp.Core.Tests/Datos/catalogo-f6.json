@@ -1,0 +1,450 @@
+{
+ "version": 3,
+ "generated": "2026-11-20 05:45",
+ "origin": "Blender 5.1.2",
+ "components": [
+  {
+   "id": "Marcador_ArUco_4x4_id7",
+   "name": "Marcador ArUco 4x4 id7",
+   "category": "sensores",
+   "referencePrefix": "U",
+   "pins": [],
+   "electrical": {
+    "model": "None",
+    "value": 0,
+    "maxVoltage": 0,
+    "maxCurrent": 0,
+    "polarized": false,
+    "pnp": false,
+    "zener": false
+   },
+   "symbol": {
+    "kind": "Ic"
+   },
+   "footprint": null,
+   "file": "sensores/Marcador_ArUco_4x4_id7.glb",
+   "description": "Tarjeta de 60 x 60 x 0,4 con un marcador ArUco del diccionario DICT_4X4_50 de OpenCV (id 7): rejilla de 6 x 6 celdas de 6,67 mm (40 mm con su borde negro de una celda y los 4 x 4 de datos) y 10 mm de margen blanco. Tendida con la cara hacia +z (en el GLB, +Y); vista desde arriba con el arriba de la imagen hacia -y (en el GLB, -Z) sale derecha. Es el blanco de la camara virtual: cv2.aruco lo detecta con DICT_4X4_50 y el lado de 40 mm. Origen = centro de la cara de abajo.",
+   "inferred": false,
+   "sizeMm": [
+    60.0,
+    60.0,
+    0.5
+   ],
+   "minMm": [
+    -30.0,
+    -30.0,
+    0.0
+   ],
+   "anchors": [
+    {
+     "name": "marcador",
+     "position": {
+      "x": 0.0,
+      "y": 0.00046,
+      "z": 0.0
+     }
+    }
+   ],
+   "pivots": [],
+   "properties": {},
+   "bonds": null,
+   "package": "Other",
+   "bytes": 36652,
+   "aliases": [
+    "marcador",
+    "ArUco",
+    "fiducial",
+    "visión",
+    "OpenCV",
+    "QR"
+   ],
+   "mechanical": {
+    "kind": "Body",
+    "massGrams": 2,
+    "massSource": "tarjeta de cartulina de 60 x 60 x 0,4 mm [aprox]"
+   }
+  },
+  {
+   "id": "Microfono_MAX4466",
+   "name": "Microfono MAX4466",
+   "category": "sensores",
+   "referencePrefix": "MK",
+   "pins": [
+    {
+     "name": "GND",
+     "kind": "Male",
+     "position": {
+      "x": 0.00504,
+      "y": -0.0085,
+      "z": 0.0062
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Ground"
+    },
+    {
+     "name": "OUT",
+     "kind": "Male",
+     "position": {
+      "x": 0.0025,
+      "y": -0.0085,
+      "z": 0.0062
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Output"
+    },
+    {
+     "name": "VCC",
+     "kind": "Male",
+     "position": {
+      "x": 0.00758,
+      "y": -0.0085,
+      "z": 0.0062
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "PowerIn",
+     "maxVoltage": 5.5
+    }
+   ],
+   "electrical": {
+    "model": "Module",
+    "value": 0,
+    "maxVoltage": 5.5,
+    "maxCurrent": 0.001,
+    "polarized": false,
+    "pnp": false,
+    "zener": false,
+    "behavior": "microphone",
+    "params": {
+     "sens": 0.0063,
+     "gain": 25,
+     "rout": 100,
+     "bias": 0.5,
+     "margin": 0.1
+    },
+    "sensor": {
+     "kind": "sound",
+     "quantities": [
+      {
+       "name": "Sonido",
+       "unit": "dB SPL",
+       "min": 0,
+       "max": 130,
+       "default": 0
+      }
+     ]
+    }
+   },
+   "symbol": {
+    "kind": "Module"
+   },
+   "footprint": {
+    "pitchMeters": 0.00254,
+    "pins": [
+     {
+      "pin": "GND",
+      "columnOffset": 0,
+      "rowOffset": 0
+     },
+     {
+      "pin": "OUT",
+      "columnOffset": -1,
+      "rowOffset": 0
+     },
+     {
+      "pin": "VCC",
+      "columnOffset": 1,
+      "rowOffset": 0
+     }
+    ]
+   },
+   "file": "sensores/Microfono_MAX4466.glb",
+   "description": "Modulo de microfono electret con amplificador MAX4466 (el de 3 pines de las tiendas): placa azul de 25 x 14,5 x 1,6 [aprox] con la capsula metalica de O9,7 x 6,7 en el extremo -x, el MAX4466 en SOT-23-5, un trimmer de ganancia (25 a 125 veces) y el header de 3 pines en y=-6,2 hacia -z (tip z=-8,5). Orden con la capsula arriba, de -x a +x: OUT, GND, VCC. Salida analogica polarizada a VCC/2 (sin sonido), 2,4 a 5,5 V, ~0,5 mA. ancla_microfono = la boca de la capsula. Origen = centro de la cara de abajo de la placa. Salida polarizada a VCC/2 con el sonido sumado encima: cápsula electret de -44 dBV/Pa (6,3 mV/Pa) por la ganancia del trimmer (25 por omisión; hasta 125) y recorte a 0,1 V de cada riel; sin AGC (el MAX9814 lo lleva, este no). La simulación la ve muestreada a 10 kHz (hasta 5 kHz de banda). Sin una fuente de audio, el estímulo es un tono de 1 kHz con el nivel en dB SPL (94 dB = 1 Pa).",
+   "inferred": false,
+   "sizeMm": [
+    25.0,
+    14.7,
+    16.9
+   ],
+   "minMm": [
+    -12.5,
+    -7.5,
+    -8.5
+   ],
+   "anchors": [
+    {
+     "name": "microfono",
+     "position": {
+      "x": -0.0072,
+      "y": 0.0083,
+      "z": 0.0
+     }
+    }
+   ],
+   "pivots": [],
+   "properties": {},
+   "bonds": null,
+   "package": "Other",
+   "bytes": 98256,
+   "aliases": [
+    "micrófono",
+    "sonido",
+    "audio",
+    "electret",
+    "MAX4466",
+    "aplauso"
+   ]
+  },
+  {
+   "id": "Webcam_1080p_anillo",
+   "name": "Webcam 1080p anillo",
+   "category": "sensores",
+   "referencePrefix": "U",
+   "pins": [
+    {
+     "name": "USB",
+     "kind": "Wire",
+     "position": {
+      "x": 0.057,
+      "y": 0.002,
+      "z": 0.0
+     },
+     "direction": {
+      "x": 1.0,
+      "y": 0.0,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "anillo_+5V",
+     "kind": "Wire",
+     "position": {
+      "x": -0.003,
+      "y": -0.0218,
+      "z": -0.028
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     }
+    },
+    {
+     "name": "anillo_GND",
+     "kind": "Wire",
+     "position": {
+      "x": 0.003,
+      "y": -0.0218,
+      "z": -0.028
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     }
+    }
+   ],
+   "electrical": {
+    "model": "None",
+    "value": 0,
+    "maxVoltage": 0,
+    "maxCurrent": 0,
+    "polarized": false,
+    "pnp": false,
+    "zener": false,
+    "camera": {
+     "lens": "optica",
+     "forward": [
+      0,
+      -1,
+      0
+     ],
+     "up": [
+      0,
+      0,
+      -1
+     ],
+     "focalMm": 3.67,
+     "sensorWidthMm": 5.19,
+     "sensorHeightMm": 2.92,
+     "width": 1920,
+     "height": 1080,
+     "fps": 30,
+     "jpegQuality": 85,
+     "source": "Logitech C920e como referencia: 1920 x 1080 a 30 fps, campo de visión diagonal de 78° (focal 3,67 mm y sensor de 5,19 x 2,92 mm salen de él) [aprox]; misma óptica y misma orientación que la Webcam_720p"
+    }
+   },
+   "symbol": {
+    "kind": "Ic"
+   },
+   "footprint": null,
+   "file": "sensores/Webcam_1080p_anillo.glb",
+   "description": "Webcam USB 1080p con anillo de luz LED y rotula (detallada en Blender, más que en el visor)",
+   "inferred": false,
+   "sizeMm": [
+    87.2,
+    60.4,
+    64.3
+   ],
+   "minMm": [
+    -30.2,
+    -30.2,
+    -27.3
+   ],
+   "anchors": [
+    {
+     "name": "soporte",
+     "position": {
+      "x": 0.0,
+      "y": 0.037,
+      "z": 0.02
+     }
+    }
+   ],
+   "pivots": [
+    {
+     "name": "optica",
+     "position": {
+      "x": 0.0,
+      "y": -0.0273,
+      "z": 0.0
+     }
+    }
+   ],
+   "properties": {
+    "ajustes": "Los +5V/GND del anillo de luz son el cable propio del anillo (no un header): tipo cable, como pidio la sesion principal. El USB queda tipo cable como en la plantilla webcam. En conexiones.py el anillo es un dispositivo aparte (id anillo, plantilla tira_led): aqui quedan como cam_cenital.anillo_+5V / anillo_GND."
+   },
+   "bonds": null,
+   "package": "Other",
+   "bytes": 546384,
+   "aliases": [
+    "cámara",
+    "webcam",
+    "visión",
+    "OpenCV",
+    "MJPEG"
+   ],
+   "mechanical": {
+    "kind": "Body",
+    "massGrams": 162,
+    "massSource": "https://Logitech.Com/content/dam/logitech/en/video-collaboration/pdf/c920e-datasheet.pdf (Logitech C920e, sin el anillo)"
+   }
+  },
+  {
+   "id": "Webcam_720p",
+   "name": "Webcam 720p",
+   "category": "sensores",
+   "referencePrefix": "U",
+   "pins": [
+    {
+     "name": "USB",
+     "kind": "Wire",
+     "position": {
+      "x": 0.057,
+      "y": 0.002,
+      "z": 0.0
+     },
+     "direction": {
+      "x": 1.0,
+      "y": 0.0,
+      "z": 0.0
+     }
+    }
+   ],
+   "electrical": {
+    "model": "None",
+    "value": 0,
+    "maxVoltage": 0,
+    "maxCurrent": 0,
+    "polarized": false,
+    "pnp": false,
+    "zener": false,
+    "camera": {
+     "lens": "optica",
+     "forward": [
+      0,
+      -1,
+      0
+     ],
+     "up": [
+      0,
+      0,
+      -1
+     ],
+     "focalMm": 4.0,
+     "sensorWidthMm": 3.63,
+     "sensorHeightMm": 2.04,
+     "width": 1280,
+     "height": 720,
+     "fps": 30,
+     "jpegQuality": 85,
+     "source": "Logitech C270 como referencia: 1280 x 720 a 30 fps, campo de visión diagonal de 55° (focal 4,0 mm y sensor de 3,63 x 2,04 mm salen de él) [aprox]; la óptica es el pivote «optica» y mira hacia -Y del modelo (hacia abajo, como cam_cenital), con el arriba de la imagen hacia -Z"
+    }
+   },
+   "symbol": {
+    "kind": "Ic"
+   },
+   "footprint": null,
+   "file": "sensores/Webcam_720p.glb",
+   "description": "Webcam USB 720p sin anillo (detallada en Blender, más que en el visor)",
+   "inferred": false,
+   "sizeMm": [
+    78.0,
+    43.0,
+    64.3
+   ],
+   "minMm": [
+    -21.0,
+    -22.0,
+    -27.3
+   ],
+   "anchors": [
+    {
+     "name": "soporte",
+     "position": {
+      "x": 0.0,
+      "y": 0.037,
+      "z": 0.02
+     }
+    }
+   ],
+   "pivots": [
+    {
+     "name": "optica",
+     "position": {
+      "x": 0.0,
+      "y": -0.0273,
+      "z": 0.0
+     }
+    }
+   ],
+   "properties": {},
+   "bonds": null,
+   "package": "Other",
+   "bytes": 301940,
+   "aliases": [
+    "cámara",
+    "webcam",
+    "visión",
+    "OpenCV",
+    "MJPEG"
+   ],
+   "mechanical": {
+    "kind": "Body",
+    "massGrams": 75,
+    "massSource": "https://secure.logitech.com/en-ch/product/hd-webcam-c270 (Logitech C270 como referencia)"
+   }
+  }
+ ]
+}

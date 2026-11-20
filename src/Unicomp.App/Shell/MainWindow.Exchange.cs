@@ -19,7 +19,7 @@ internal sealed partial class MainWindow
         var view = Canvas.Mechanics;
         await view.Ready;
         Refresh($"Importando {Path.GetFileName(path)}…");
-        string result = await view.ImportAsync(path);
+        string result = _services is { } services ? await services.Progress.RunAsync($"Importando {Path.GetFileName(path)}", MechanicsPlans.Import, _ => view.ImportAsync(path), canCancel: false) : await view.ImportAsync(path);
         Report($"No se pudo importar el {kind}", result);
     }
 
@@ -37,7 +37,10 @@ internal sealed partial class MainWindow
         var view = Canvas.Mechanics;
         await view.Ready;
         Refresh($"Exportando {Path.GetFileName(path)}…");
-        Report("No se pudo exportar a STEP", await view.ExportStepAsync(path, schema, selectionOnly: view.SelectedPart is not null && IsMechanicsSelection()));
+        bool only = view.SelectedPart is not null && IsMechanicsSelection();
+        Report("No se pudo exportar a STEP", _services is { } services
+            ? await services.Progress.RunAsync($"Exportando {Path.GetFileName(path)}", MechanicsPlans.ExportStep, p => view.ExportStepAsync(path, schema, only, p), canCancel: false)
+            : await view.ExportStepAsync(path, schema, selectionOnly: only));
     }
 
     private async Task ExportObjAsync()
@@ -52,7 +55,10 @@ internal sealed partial class MainWindow
         _settings.Current.LastExportFolder = Path.GetDirectoryName(path);
         var view = Canvas.Mechanics;
         await view.Ready;
-        Report("No se pudo exportar a OBJ", await view.ExportObjAsync(path, selectionOnly: view.SelectedPart is not null && IsMechanicsSelection()));
+        bool only = view.SelectedPart is not null && IsMechanicsSelection();
+        Report("No se pudo exportar a OBJ", _services is { } services
+            ? await services.Progress.RunAsync($"Exportando {Path.GetFileName(path)}", MechanicsPlans.ExportObj, p => view.ExportObjAsync(path, only, p), canCancel: false)
+            : await view.ExportObjAsync(path, selectionOnly: only));
     }
 
     // Con piezas elegidas en Mecánica se exportan solo ellas (como «Guardar selección» de SolidWorks); en otra pestaña, todo.

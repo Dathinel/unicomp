@@ -75,7 +75,7 @@ internal sealed partial class MainWindow
     }
 
     /// <summary>Num 0: mira por la cámara que manda en el cabezal (la del último marcador ligado); otra vez, vuelve a la vista del lienzo.</summary>
-    private void ToggleLookThrough()
+    private void ToggleAnimLookThrough()
     {
         if (Session is not { } session)
         {
@@ -86,7 +86,7 @@ internal sealed partial class MainWindow
         if (anim.LookThrough)
         {
             anim.LookThrough = false;
-            Canvas.Assembly.EndLookThrough();
+            Canvas.Assembly.EndAnimLookThrough();
             Refresh("Vista del lienzo.");
             return;
         }
@@ -103,7 +103,7 @@ internal sealed partial class MainWindow
             return;
         }
 
-        Canvas.Assembly.BeginLookThrough();
+        Canvas.Assembly.BeginAnimLookThrough();
         anim.LookThrough = true;
         Refresh($"Mirando por «{anim.CameraAtCursor.Name}»: arrastrar el lienzo vuelve a la vista libre; Num 0 la devuelve donde estaba.");
     }

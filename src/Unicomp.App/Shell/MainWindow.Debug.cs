@@ -1,5 +1,6 @@
 using Rodaje.App.Services;
 using Unicomp.App.Services.Micros;
+using Unicomp.Core.Progress;
 
 namespace Unicomp.App.Shell;
 
@@ -25,6 +26,22 @@ internal sealed partial class MainWindow
     }
     private async Task<McuDebugSession?> StartDebuggingAsync(string reference, bool optimize)
     {
+        if (_services is not { } services) return null;
+        try
+        {
+            // Una sola barra de compilar a conectar: lo que antes decía «Conectando» sin más y tardaba minutos (diseno-progreso.md).
+            return await services.Progress.RunAsync($"Depurando {reference}", CompilePlans.Debug, progress => StartDebuggingCoreAsync(reference, optimize, progress));
+        }
+        catch (OperationCanceledException)
+        {
+            if (_micros is not null) _micros.DebugReference = null;
+            Hint("Depuración cancelada.");
+            return null;
+        }
+    }
+
+    private async Task<McuDebugSession?> StartDebuggingCoreAsync(string reference, bool optimize, IOperationReporter progress)
+    {
         if (Session is not { } session) return null;
         EnsureMicros(session);
         var bench = _microBench!;
@@ -38,7 +55,7 @@ internal sealed partial class MainWindow
 
         session.Live.Pause();
         Refresh($"Compilando {Path.GetFileName(bench.Folder(micro.Firmware))} para depurar…" + (optimize ? " (con -Og la primera vez compila el núcleo aparte y tarda)" : ""));
-        var build = await bench.BuildAndLoadAsync(micro, session.Views.Catalog.Get(micro.DefinitionId), optimizeForDebug: optimize);
+        var build = await bench.BuildAndLoadAsync(micro, session.Views.Catalog.Get(micro.DefinitionId), optimizeForDebug: optimize, progress: progress, cancellationToken: progress.Cancellation);
         if (!build.Ok || _micros!.Image(reference) is not { } image)
         {
             Notify(NotificationSeverity.Error, $"El programa de {reference} no compiló", build.Message);
@@ -46,13 +63,14 @@ internal sealed partial class MainWindow
         }
 
         _micros.DebugReference = reference;
+        progress.Phase(CompilePlans.Start.Key);
         session.Live.Reset();
         session.Live.Run();
         Refresh($"Conectando el depurador con {reference}: gdb lee los símbolos del programa (con el equipo cargado tarda unos minutos)…");
         try
         {
             // La carpeta de verdad (la de trabajo, si el sketch va dentro del montaje): micro.Firmware solo es el nombre lógico («codigo/U1/…»).
-            return await McuDebugSession.StartAsync(_micros, session.Live, reference, ArduinoCli.Elf(image), bench.Folder(micro.Firmware));
+            return await McuDebugSession.StartAsync(_micros, session.Live, reference, ArduinoCli.Elf(image), bench.Folder(micro.Firmware), progress, progress.Cancellation);
         }
         catch (Exception e) when (e is InvalidOperationException or TimeoutException or IOException or Unicomp.Core.Debug.MiException or System.ComponentModel.Win32Exception)
         {

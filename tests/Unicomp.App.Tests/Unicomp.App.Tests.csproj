@@ -18,6 +18,7 @@
     <Using Include="Xunit" />
     <None Include="..\Unicomp.Core.Tests\Datos\catalogo.json" Link="Datos\catalogo.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\Unicomp.Core.Tests\Datos\catalogo-f4.json" Link="Datos\catalogo-f4.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\Unicomp.Core.Tests\Datos\catalogo-f6.json" Link="Datos\catalogo-f6.json" CopyToOutputDirectory="PreserveNewest" />
     <Compile Include="..\..\src\Unicomp.App\Services\**\*.cs" Link="Services\%(RecursiveDir)%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Unicomp.App\Views\*\Logic\**\*.cs" Link="Views\%(RecursiveDir)%(Filename)%(Extension)" />
     <!-- Disposición de la ventana sin WinUI (patrón de Rodaje.App.Tests con SidePanelLayout). -->
@@ -56,6 +57,8 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- La salida de sonido por WASAPI (Services\Audio) usa los enlaces COM de TerraFX, los mismos de la GPU de la App. -->
+    <PackageReference Include="TerraFX.Interop.Windows" Version="10.0.26100.6" />
     <PackageReference Include="coverlet.collector" Version="10.1.0">
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
       <PrivateAssets>all</PrivateAssets>

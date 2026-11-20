@@ -322,10 +322,10 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
     private (Vec3 Target, float Yaw, float Pitch, float Distance, float Fov, bool Orthographic)? _freeCamera;
 
     /// <summary>Empieza a mirar por la cámara de la animación: guarda la vista del lienzo para devolverla al salir.</summary>
-    public void BeginLookThrough() => _freeCamera ??= (Camera.Target, Camera.Yaw, Camera.Pitch, Camera.Distance, Camera.FieldOfView, Camera.Orthographic);
+    public void BeginAnimLookThrough() => _freeCamera ??= (Camera.Target, Camera.Yaw, Camera.Pitch, Camera.Distance, Camera.FieldOfView, Camera.Orthographic);
 
     /// <summary>Deja de mirar por la cámara y vuelve a la vista que había (o se queda donde está si el alumno ya movió la cámara).</summary>
-    public void EndLookThrough(bool restore = true)
+    public void EndAnimLookThrough(bool restore = true)
     {
         if (restore && _freeCamera is { } saved)
         {
@@ -337,7 +337,7 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
     }
 
     /// <summary>El alumno movió la cámara con el ratón: deja de seguir a la de la animación (la vista se queda donde la puso).</summary>
-    private void StopLookThrough()
+    private void StopAnimLookThrough()
     {
         if (Session?.Animation is { LookThrough: true } anim)
         {
@@ -1037,7 +1037,11 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
         FitNow(boxes);
     }
 
-    private void FitNow(IReadOnlyList<Aabb> boxes) => CaptureCamera.Fit(Camera, boxes, (float)(Math.Max(1, Viewport.ActualWidth) / Math.Max(1, Viewport.ActualHeight)));
+    private void FitNow(IReadOnlyList<Aabb> boxes)
+    {
+        ExitLookThrough();
+        CaptureCamera.Fit(Camera, boxes, (float)(Math.Max(1, Viewport.ActualWidth) / Math.Max(1, Viewport.ActualHeight)));
+    }
 
     // Lo encuadrado con FitAndKeep: se vuelve a encuadrar si el lienzo cambia de tamaño hasta que se mueva la cámara a mano.
     private IReadOnlyList<Aabb>? _keepFit;
@@ -1067,6 +1071,7 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
 
     private void OnViewportSizeChanged()
     {
+        LayoutSensorFrame();
         if (_keepFit is { } keep) FitNow(keep);
         _dirty = true;
     }
@@ -1111,12 +1116,13 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
         {
             // Pulsar sobre una pieza clavada y arrastrar la mueve (la sesión decide al superar el umbral); en el vacío, orbita.
             if (!ShowingMechanics && Session is { } s && s.MoveTo(RayAt(position), Screen(position))) _dirty = true;
-            else if (gesture == CameraGesture.Orbit) { StopLookThrough(); Camera.Orbit(-dx * 0.01f, dy * 0.01f); _keepFit = null; _dirty = true; _services?.Shell.ShowHint(OnboardingGuide.FirstOrbit); }
+            else if (gesture == CameraGesture.Orbit) { StopAnimLookThrough(); ExitLookThrough(); Camera.Orbit(-dx * 0.01f, dy * 0.01f); _keepFit = null; _dirty = true; _services?.Shell.ShowHint(OnboardingGuide.FirstOrbit); }
         }
         else if (gesture == CameraGesture.Pan)
         {
+            ExitLookThrough();
             float height = (float)Math.Max(1, Viewport.ActualHeight);
-            StopLookThrough();
+            StopAnimLookThrough();
             Camera.Pan(dx / height, dy / height);
             _keepFit = null;
             _dirty = true;
@@ -1289,8 +1295,9 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
             }
         }
 
+        ExitLookThrough();
         // Hacia el punto de la superficie bajo el ratón; mirando al cielo, hacia el centro.
-        StopLookThrough();
+        StopAnimLookThrough();
         if (ray.HitPlaneY(0) is { } t) Camera.ZoomAt(steps, ray.At(t)); else Camera.Zoom(steps);
         _keepFit = null;
         _dirty = true;

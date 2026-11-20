@@ -481,6 +481,14 @@ public sealed class AnimationSession
 
     public void SetHandle(KeyRef key, bool left, long time, double value) => Edit("manejador de la clave", m => AnimationEdit.SetHandle(m, key, left, time, value));
 
+    /// <summary>Extrapolación (constante, lineal o ciclo) de los canales de las propiedades de las claves elegidas; el ciclo repite el tramo, como el modificador Ciclos de Blender.</summary>
+    public void SetExtrapolationOfSelection(Extrapolation extrapolation)
+    {
+        var chosen = _selection.Select(k => (k.Target, k.Property)).Distinct().ToList();
+        if (chosen.Count == 0) return;
+        Edit("extrapolación de los canales", m => { foreach (var (target, property) in chosen) AnimationEdit.SetExtrapolation(m, target, property, extrapolation); });
+    }
+
     public void SetExtrapolation(string target, string property, Extrapolation extrapolation) =>
         Edit("extrapolación", m => AnimationEdit.SetExtrapolation(m, target, property, extrapolation));
 

@@ -4,6 +4,7 @@ using Unicomp.App.Services.Micros;
 using Unicomp.App.Shell;
 using Unicomp.App.Theme;
 using Unicomp.Core.Code;
+using Unicomp.Core.Progress;
 
 namespace Unicomp.App.Views.Code;
 
@@ -47,11 +48,16 @@ internal sealed partial class CodeView
         if (_services is not { } s || _current is not { Folder: { } folder } c || Micro(c.Reference) is not { } micro || Bench?.CliTool() is not { } cli) return;
         SaveFiles(c);
         string fqbn = MicroBench.Fqbn(micro, s.Session.Views.Catalog.Get(micro.DefinitionId));
-        SetBusy(true, $"Compilando {Path.GetFileName(folder)} para fijar sus versiones…");
+        SetBusy(true, null);
         (SketchProfile? Profile, CompileReport Report) result;
         try
         {
-            result = await cli.PinVersionsAsync(folder, fqbn);
+            result = await s.Progress.RunAsync($"Fijando las versiones de {Path.GetFileName(folder)}", CompilePlans.Verify, progress => cli.PinVersionsAsync(folder, fqbn, progress, progress.Cancellation));
+        }
+        catch (OperationCanceledException)
+        {
+            s.Shell.Refresh("Fijar las versiones: cancelado.");
+            return;
         }
         finally
         {
@@ -94,9 +100,30 @@ internal sealed partial class CodeView
         header.Children.Add(installedOnly);
         header.Children.Add(update);
         var panel = new StackPanel { Spacing = 8, MinWidth = 640 };
+        // El avance de instalar, quitar y actualizar (diseno-progreso.md): dentro del diálogo, que tapa el InfoBar de la ventana.
+        var bar = new ProgressBar { Maximum = 1, MinWidth = 360, Visibility = Visibility.Collapsed, VerticalAlignment = VerticalAlignment.Center };
+        var progressLine = new TextBlock { Visibility = Visibility.Collapsed, TextWrapping = TextWrapping.Wrap, Foreground = ThemeResources.Brush("TextMutedBrush") };
+        var cancel = new Button { Content = "Cancelar", Visibility = Visibility.Collapsed };
+        var progressRow = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+        progressRow.Children.Add(bar);
+        progressRow.Children.Add(cancel);
         panel.Children.Add(header);
         panel.Children.Add(status);
+        panel.Children.Add(progressRow);
+        panel.Children.Add(progressLine);
         panel.Children.Add(new ScrollViewer { Content = list, MaxHeight = 420 });
+        async Task<CliOutcome> Run(string title, IReadOnlyList<ProgressPhase> plan, Func<IOperationReporter, Task<CliOutcome>> work)
+        {
+            try
+            {
+                return await s.Progress.RunInDialogAsync(title, plan, bar, progressLine, cancel, work, outcome => outcome.Ok);
+            }
+            catch (OperationCanceledException)
+            {
+                return new CliOutcome(false, "cancelado", "");
+            }
+        }
+
         var dialog = new ContentDialog
         {
             Title = libraries ? "Gestor de bibliotecas" : "Gestor de placas",
@@ -123,7 +150,7 @@ internal sealed partial class CodeView
                 foreach (var lib in found.Take(80))
                 {
                     var mineInstalled = installed.FirstOrDefault(i => i.Name == lib.Name);
-                    list.Children.Add(LibraryRow(cli, lib with { Installed = mineInstalled?.Installed ?? lib.Installed, Location = mineInstalled?.Location ?? lib.Location }, () => UiRun(Load()), status));
+                    list.Children.Add(LibraryRow(cli, lib with { Installed = mineInstalled?.Installed ?? lib.Installed, Location = mineInstalled?.Location ?? lib.Location }, () => UiRun(Load()), status, Run));
                 }
 
                 status.Text = found.Count == 0 ? (q.Length == 0 ? "No hay bibliotecas instaladas." : "Nada con ese nombre en el índice (¿«Actualizar índices»?).")
@@ -136,7 +163,7 @@ internal sealed partial class CodeView
                     : await cli.SearchPlatformsAsync(q);
                 if (mine != generation) return;
                 foreach (var p in found)
-                    list.Children.Add(PlatformRow(cli, p with { Installed = installed.FirstOrDefault(i => i.Id == p.Id)?.Installed ?? p.Installed }, () => UiRun(Load()), status));
+                    list.Children.Add(PlatformRow(cli, p with { Installed = installed.FirstOrDefault(i => i.Id == p.Id)?.Installed ?? p.Installed }, () => UiRun(Load()), status, Run));
                 status.Text = found.Count == 0 ? "Nada con ese nombre." : $"{found.Count} plataformas.";
             }
         }
@@ -150,7 +177,7 @@ internal sealed partial class CodeView
         update.Click += async (_, _) =>
         {
             status.Text = "Bajando los índices…";
-            var r = await cli.UpdateIndexesAsync();
+            var r = await Run("Actualizando los índices", ManagerPlans.Update, progress => cli.UpdateIndexesAsync(progress, progress.Cancellation));
             status.Text = r.Ok ? r.Message : $"No se pudieron bajar: {r.Message}";
             if (r.Ok) await Load();
         };
@@ -160,7 +187,9 @@ internal sealed partial class CodeView
         _installedBoards = null; // lo instalado pudo cambiar: la lista de placas se vuelve a pedir
     }
 
-    private static Grid LibraryRow(ArduinoCli cli, LibraryInfo lib, Action reload, TextBlock status)
+    private delegate Task<CliOutcome> RunOperation(string title, IReadOnlyList<ProgressPhase> plan, Func<IOperationReporter, Task<CliOutcome>> work);
+
+    private static Grid LibraryRow(ArduinoCli cli, LibraryInfo lib, Action reload, TextBlock status, RunOperation run)
     {
         var versions = new ComboBox { MinWidth = 110 };
         var all = lib.Versions.Count > 0 ? lib.Versions : [.. new[] { lib.Latest, lib.Installed }.OfType<string>().Distinct()];
@@ -174,14 +203,14 @@ internal sealed partial class CodeView
         {
             install.IsEnabled = false;
             status.Text = $"Instalando {ArduinoCli.Spec(lib.Name, versions.SelectedItem as string)}…";
-            var r = await cli.InstallLibraryAsync(lib.Name, versions.SelectedItem as string);
+            var r = await run($"Instalando {lib.Name}", ManagerPlans.Install, progress => cli.InstallLibraryAsync(lib.Name, versions.SelectedItem as string, progress, progress.Cancellation));
             status.Text = r.Ok ? r.Message : $"No se instaló: {r.Message}";
             reload();
         };
         remove.Click += async (_, _) =>
         {
             remove.IsEnabled = false;
-            var r = await cli.UninstallLibraryAsync(lib.Name);
+            var r = await run($"Quitando {lib.Name}", ManagerPlans.Uninstall, progress => cli.UninstallLibraryAsync(lib.Name, progress, progress.Cancellation));
             status.Text = r.Ok ? r.Message : $"No se quitó: {r.Message}";
             reload();
         };
@@ -189,7 +218,7 @@ internal sealed partial class CodeView
         return Row($"{lib.Name}{state}", $"{lib.Author}{(lib.Author.Length > 0 ? " · " : "")}{lib.Sentence}", versions, install, remove);
     }
 
-    private static Grid PlatformRow(ArduinoCli cli, PlatformInfo p, Action reload, TextBlock status)
+    private static Grid PlatformRow(ArduinoCli cli, PlatformInfo p, Action reload, TextBlock status, RunOperation run)
     {
         var versions = new ComboBox { MinWidth = 110 };
         foreach (string v in p.Versions.Reverse()) versions.Items.Add(v);
@@ -201,14 +230,14 @@ internal sealed partial class CodeView
         {
             install.IsEnabled = false;
             status.Text = $"Instalando {ArduinoCli.Spec(p.Id, versions.SelectedItem as string)} (el ESP32 baja cerca de 2 GB)…";
-            var r = await cli.InstallPlatformAsync(p.Id, versions.SelectedItem as string);
+            var r = await run($"Instalando {p.Name}", ManagerPlans.Install, progress => cli.InstallPlatformAsync(p.Id, versions.SelectedItem as string, progress, progress.Cancellation));
             status.Text = r.Ok ? r.Message : $"No se instaló: {r.Message}";
             reload();
         };
         remove.Click += async (_, _) =>
         {
             remove.IsEnabled = false;
-            var r = await cli.UninstallPlatformAsync(p.Id);
+            var r = await run($"Quitando {p.Name}", ManagerPlans.Uninstall, progress => cli.UninstallPlatformAsync(p.Id, progress, progress.Cancellation));
             status.Text = r.Ok ? r.Message : $"No se quitó: {r.Message}";
             reload();
         };
@@ -251,7 +280,10 @@ internal sealed partial class CodeView
         string fqbn = MicroBench.Fqbn(micro, s.Session.Views.Catalog.Get(micro.DefinitionId));
         var ports = new ComboBox { MinWidth = 320, PlaceholderText = "Buscando placas…" };
         var refresh = new Button { Content = "Buscar otra vez" };
+        // La barra de subir (diseno-progreso.md): fases de compilar, conectar, escribir y reiniciar con su porcentaje y Cancelar; «line» es la última línea de esptool.
         var bar = new ProgressBar { Maximum = 1, IsIndeterminate = false, Visibility = Visibility.Collapsed };
+        var barLine = new TextBlock { TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed, Foreground = ThemeResources.Brush("TextMutedBrush") };
+        var cancelUpload = new Button { Content = "Cancelar", Visibility = Visibility.Collapsed };
         var line = new TextBlock { TextWrapping = TextWrapping.Wrap, FontFamily = new Microsoft.UI.Xaml.Media.FontFamily("Cascadia Mono, Consolas"), FontSize = 12 };
         var boot = new TextBlock { Text = "Se queda en «Connecting…»: mantén pulsado BOOT en la placa hasta que empiece a escribir.", Foreground = ThemeResources.Brush("WarningBrush"), TextWrapping = TextWrapping.Wrap, Visibility = Visibility.Collapsed };
         var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
@@ -261,6 +293,8 @@ internal sealed partial class CodeView
         panel.Children.Add(new TextBlock { Text = $"Compila {Path.GetFileName(folder)} para {fqbn} y lo graba en la placa conectada por USB.", TextWrapping = TextWrapping.Wrap });
         panel.Children.Add(row);
         panel.Children.Add(bar);
+        panel.Children.Add(barLine);
+        panel.Children.Add(cancelUpload);
         panel.Children.Add(boot);
         panel.Children.Add(line);
         AutomationName(ports, "Puerto de la placa");
@@ -287,37 +321,55 @@ internal sealed partial class CodeView
 
             string port = found[ports.SelectedIndex].Address;
             dialog.IsPrimaryButtonEnabled = false;
-            bar.Visibility = Visibility.Visible;
-            bar.IsIndeterminate = true;
-            line.Text = $"Compilando para {fqbn}…";
+            line.Text = "";
             SaveFiles(c);
-            var build = await cli.VerifyAsync(folder, fqbn);
-            c.Report = build.Report;
-            c.Log = build.Log;
-            ShowReport(c);
-            if (!build.Ok)
+            CliOutcome? result = null;
+            string? failed = null;
+            try
             {
-                line.Text = $"No compiló: {build.Message}";
-                bar.Visibility = Visibility.Collapsed;
+                // Una sola barra de compilar a reiniciar la placa; el porcentaje de esptool («Writing at 0x… (37 %)») es el de la fase de escribir.
+                var outcome = await s.Progress.RunInDialogAsync<(string? Failure, CliOutcome? Upload)>($"Subiendo {Path.GetFileName(folder)}", UploadPlans.Plan, bar, barLine, cancelUpload, async p =>
+                {
+                    var build = await cli.VerifyAsync(folder, fqbn, p, p.Cancellation);
+                    c.Report = build.Report;
+                    c.Log = build.Log;
+                    ShowReport(c);
+                    if (!build.Ok) return (Failure: $"No compiló: {build.Message}", Upload: (CliOutcome?)null);
+                    p.Phase(UploadPlans.Connect.Key);
+                    var progress = new Progress<UploadProgress>(u =>
+                    {
+                        if (u.Fraction is { } f)
+                        {
+                            p.Phase(UploadPlans.Write.Key);
+                            p.Advance(f);
+                        }
+                        else if (u.Line.Length > 0) p.Activity();
+
+                        line.Text = u.Line;
+                        boot.Visibility = u.NeedsBoot ? Visibility.Visible : Visibility.Collapsed;
+                    });
+                    var uploaded = await cli.UploadAsync(folder, fqbn, port, progress, p.Cancellation);
+                    p.Phase(UploadPlans.Restart.Key);
+                    return (Failure: (string?)null, Upload: (CliOutcome?)uploaded);
+                }, r => r.Failure is null && r.Upload is { Ok: true });
+                (failed, result) = outcome;
+            }
+            catch (OperationCanceledException)
+            {
+                failed = "Subida cancelada.";
+            }
+
+            if (result is null)
+            {
+                line.Text = failed ?? "La subida no empezó.";
                 dialog.IsPrimaryButtonEnabled = true;
                 return;
             }
 
-            var progress = new Progress<UploadProgress>(u =>
-            {
-                if (u.Fraction is { } f)
-                {
-                    bar.IsIndeterminate = false;
-                    bar.Value = f;
-                }
-
-                line.Text = u.Line;
-                boot.Visibility = u.NeedsBoot ? Visibility.Visible : Visibility.Collapsed;
-            });
-            var result = await cli.UploadAsync(folder, fqbn, port, progress);
             c.Log += "\n" + result.Log;
             _output.Text = c.Log;
             bar.IsIndeterminate = false;
+            bar.Visibility = Visibility.Visible;
             bar.Value = result.Ok ? 1 : 0;
             boot.Visibility = Visibility.Collapsed;
             line.Text = result.Ok ? $"Subido a {port}. La placa se reinicia con el programa nuevo." : result.Message;

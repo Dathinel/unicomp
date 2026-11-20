@@ -8,6 +8,18 @@ Una entrada por tarea: qué cambia para quien usa la app y la evidencia. El deta
 
 - **Panel de animación** bajo el lienzo (Ctrl+Mayús+T) en Montaje, Dividido y Mecánica: barra de tiempo, Hoja de claves, Curvas con manejadores, marcadores, cámaras desde la vista ligadas a marcadores (el cambio de cámara se ve con Num 0), autoclave (marco rojo) y las teclas de Blender (I, Alt+I, Espacio, flechas, M, Ctrl+B, T, V). La escena reproduce las pistas con el tiempo del montaje sin mover el montaje (D-001); cada edición es un paso de deshacer y todo va en el `.unicomp` y en el proyecto en carpeta.
 - **Pruebas:** 15 secuencias de edición contra Blender 5.1 (`build\blender-edicion.py`), reglas a mano, reloj, sesión y eje del tiempo; autoprueba con la línea `animacion` y medición `animacion_30_canales`: 30 canales reproduciendo a una media de 6,65 ms por cuadro (p95 24,8 ms, igual de alto sin animación) y 3 µs para evaluarlos (`docs/experimentos.md`). Guía en `docs/guia/animacion.md`, 15 puntos con ratón en `docs/pruebas-a-mano.md` y «Resultado de A1» en `docs/diseno-equipo-animacion-plataformas.md`.
+### Barras de progreso en toda operación larga (20-nov, `main`)
+
+- **Componente común** (`Unicomp.Core.Progress.OperationProgress`): fases con lo que tardaron las últimas ejecuciones (en los ajustes), porcentaje que no retrocede, «quedan ~N s», «Sigue trabajando · último avance hace N s» pasados 8 s sin avance, cancelación, y el texto del Narrador.
+- **En la app:** una barra determinada en el InfoBar (con Cancelar si se puede parar) para Verificar, Compilar y cargar, Simular con programas sin cargar, «Programa…», Fijar versiones, Depurar (de compilar a leer los símbolos de gdb), esfuerzos, estudio de movimiento, comprobar choques, exportar a STEP/OBJ, importar, Fabricar, exportar un plano, y el informe; dentro del diálogo, el gestor de placas y bibliotecas (porcentaje de la descarga) y Subir a la placa real (porcentaje de esptool). Sin rueda en la pestaña Código.
+- **Sin barra todavía:** abrir un proyecto grande, las miniaturas, SVG/PNG/CSV (ver `docs/diseno-progreso.md`).
+- Autoprueba: línea `progreso:` (barra determinada con 4 valores crecientes, Cancelar y 100 %). Diseño en `docs/diseno-progreso.md`; repaso a mano en `docs/pruebas-a-mano.md` («Barras de progreso»); guías en `docs/guia/codigo.md` y `micros.md`.
+
+### F6: cámara y audio virtuales (20-nov, `ronda/f6`)
+
+- **Cámara:** las webcams del catálogo salen por `http://127.0.0.1:8090/<ref>.mjpg` (también `.jpg` y `.json` con su calibración): `cv2.VideoCapture(url)` las abre sin instalar nada. Lente de agujero con la focal y el sensor de su hoja, distorsión de Brown–Conrady, ruido y JPEG; solo pinta si alguien mira y solo escucha en 127.0.0.1. **Ctrl+Num 0** mira por la cámara con el marco de su sensor. Un guion de OpenCV detecta un marcador ArUco a 0,2 mm a 30 cm (`guias\camararuco_pose.py`).
+- **Audio:** con Sonido encendido los zumbadores suenan por WASAPI: el pasivo a la frecuencia exacta de su PWM (`tone(25, 440)` mide 440,000 Hz con FFT), el activo a 2300 Hz; a ×0,5 suena una octava más grave. Pieza nueva `Micrófono MAX4466` (6,3 mV/Pa por una ganancia de 25, sobre VCC/2) que oye un generador, un aplauso, un WAV o el micrófono del PC; un aplauso enciende un LED por umbral en el firmware (`guiasirmware6_aplauso`).
+- **Biblioteca:** 238 piezas (`Microfono_MAX4466`, `Marcador_ArUco_4x4_id7`) y el bloque `camera` de las webcams. Guía en `docs\guia\camara-audio.md`; cifras en `experimentos.md` («F6») y lo que no entró en `diseno-micros-fisica.md` («Resultado de F6»).
 
 ### Revisión ucrev1: compilación rápida, física y SPI (19-nov, `main`)
 

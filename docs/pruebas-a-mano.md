@@ -353,7 +353,38 @@ Con ratón y teclado, `UNICOMP_DATOS` en una carpeta aparte (`D:\tmp-integracion
 
 **Hallazgos nuevos**
 
-1. **Abrir `servo-boton.unicomp` deja las 7 piezas sin colocar, ninguna visible en el 3D,** y la barra dice «U1, SW1, R1, D1: la protoboard no tiene huecos libres» con la placa vacía. El arreglo `66d1999` decía que lo que no cabe queda suelto en la mesa y se ve; no ocurre con el ejemplo actual (con la fuente y el regulador añadidos). El inspector las lista como «Sin colocar» con un botón «Colocar X» por pieza, y el esquema sí las tiene todas.
-2. **La tecla `W` no activa el modo Cable** con el lienzo enfocado (el botón sí).
-3. **Compilación completa rota por el cerrojo entre procesos** (visto por la suite, no por el ratón): `02437bc` puso `compilando.cerrojo` dentro de la carpeta que `arduino-cli` limpia al compilar y toda compilación completa con compilación previa falla («cleaning build path: unlinkat … compilando.cerrojo»). En arreglo.
+1. **Abrir `servo-boton.unicomp` deja las 7 piezas sin colocar, ninguna visible en el 3D,** y la barra dice «U1, SW1, R1, D1: la protoboard no tiene huecos libres» con la placa vacía. El arreglo `66d1999` decía que lo que no cabe queda suelto en la mesa y se ve; no ocurre con el ejemplo actual (con la fuente y el regulador añadidos). El inspector las lista como «Sin colocar» con un botón «Colocar X» por pieza, y el esquema sí las tiene todas. **Arreglado (`eb3fc43`, 20-nov):** la App abre los archivos con `EditorSession.Load`, y ese camino no completaba las posiciones (el arreglo `66d1999` solo estaba en el constructor, que es lo que usaba su prueba); ahora `Reset` las completa: cada pieza queda colocada (en la protoboard si cabe, suelta en la mesa y visible si no) y sin aviso. Prueba nueva por `Load` con el ejemplo de ahora. Nota: el catálogo da a `Fuente_12V_5A` 110,5 × 78 × 36 mm (no 215 mm); queda suelta, fuera de la protoboard.
+2. **La tecla `W` no activa el modo Cable** con el lienzo enfocado (el botón sí). **No reproducido en el código (20-nov), sin tocar código:** el enrutador de atajos lanza `mode.wire` con la `W` y el foco en el lienzo, y ninguna otra acción usa esa tecla (prueba nueva en `ShortcutRouterTests`, que pasa; queda como guarda); nada en la ventana ni en el lienzo captura la `W` (no hay más manejadores de teclas que el túnel de la raíz); `BeginWire` alterna, así que una `W` con el modo Cable ya activo lo apaga. Queda por mirar a mano con un `atajos.json` limpio y sin repetición de tecla: una tecla repetida (`WasKeyDown`) se consume sin lanzar la acción, y una herramienta de entrada puede mandarla así.
+3. **Compilación completa rota por el cerrojo entre procesos** (visto por la suite, no por el ratón): `02437bc` puso `compilando.cerrojo` dentro de la carpeta que `arduino-cli` limpia al compilar y toda compilación completa con compilación previa falla («cleaning build path: unlinkat … compilando.cerrojo»). **Arreglado (`8f88b50`):** el cerrojo pasó a `%LOCALAPPDATA%\Unicomp\cerrojos`.
 4. **La autoprueba no corrió con la pantalla en uso:** «Autoprueba: Windows no dio la imagen de la ventana» durante el ciclo de las 04:23 (Rodaje y yo con la app a la vista). Hay que repetirla con el escritorio libre.
+
+### Cuarto repaso (20-nov, exe publicado a las 05:3x con todos los arreglos hasta `68972c9`)
+
+Mismas condiciones que el tercero. Todo con ratón o teclado sobre la app.
+
+| Qué | Resultado |
+|---|---|
+| Abrir `servo-boton.unicomp` (arreglo `eb3fc43`) | Bien: las 7 piezas salen colocadas en el 3D (protoboard, NodeMCU, pulsador, resistencia, LED, servo, regulador y fuente), 12 cables, sin aviso. «Recuperable: hay una copia de «Montaje sin guardar» de las 05:01» aparece y descarta |
+| Tecla `W` (hallazgo 2 del tercer repaso) | Bien: con el lienzo enfocado la barra dice «Modo cable: clic en un pin o hueco y clic en otro.». Antes faltaba foco en el lienzo; no era un fallo de la app |
+| Compilar y cargar (Ctrl+R) con un cambio en el programa (cerrojo `8f88b50`) | Bien: compila y carga sin error en unos 14 s; la barra dice «servo_boton en U1: sin cambios desde la última compilación» porque un comentario no cambia la imagen |
+| Informe (84) | Bien: el diálogo trae datos de la portada, secciones con casillas y una vista previa con el título, la fecha y el montaje cenital |
+| Preferencias (100) y tema Claro (95) | Bien: Ctrl+, abre General · Cables · Simulación · Micros y física · Herramientas; el combo trae Grafito, Claro, Seguir a Windows, Alto contraste, Crema y Medianoche; Claro se aplica al guardar, también en el 3D |
+
+**Sin comprobar con ratón todavía:** instrumentos (Multímetro, Osciloscopio, Generador), Guía paso a paso, Medir, Esquema (ordenar, dos vistas), exportaciones, CAD y planos, depurador con puntos de parada en el sketch embebido (el arreglo `c68d44b` solo con pruebas).
+
+## Barras de progreso (20-nov; para repasar con el ratón)
+
+Toda operación larga enseña una barra con porcentaje y fase (diseno-progreso.md). Con el equipo cargado se ve mejor (más lento). En los cinco temas: Grafito, Claro, Alto contraste, Crema y Medianoche.
+
+1. **Verificar (Ctrl+R en Código) con un cambio de una línea tras una compilación completa.** Arriba, en el InfoBar, una barra fina determinada (no una rueda) con «NN % · generando los prototipos · quedan ~N s» y «Paso 1 de 5: …»; el porcentaje sube sin bajar nunca y la barra desaparece al acabar. Dura unos 10 s.
+2. **Verificar la primera vez (o tras instalar una biblioteca).** La barra pasa por «buscando las bibliotecas y generando los prototipos», «compilando…», «enlazando…» y «generando la imagen…»; tarda 25–30 s. La fase de enlazar puede no verse (salta a la imagen).
+3. **Cancelar:** en medio de una compilación, el botón «Cancelar» del InfoBar la para y la barra se va; la barra de estado dice «Compilación cancelada.».
+4. **«Sigue trabajando»:** con el equipo muy cargado (otra compilación a la vez), si una fase pasa de 8 s sin novedades el texto dice «NN % · Sigue trabajando · último avance hace N s» y vuelve a lo normal al haber avance.
+5. **Compilar y cargar (Ctrl+Mayús+R) o F5 con un programa sin cargar:** una sola barra desde preparar hasta «arrancando el micro emulado» («esperando la primera línea del serie de U1»); no hay rueda en la pestaña Código.
+6. **Depurar con optimizar para depurar:** la barra sigue de compilar a «gdb lee los símbolos del programa» (la espera larga) y «conectando con el micro»; ya no dice «Conectando» sin más. Cancelar suelta la sesión.
+7. **Gestor de bibliotecas (Proyecto › Gestor de bibliotecas): Instalar una pequeña (RF24).** Dentro del diálogo, bajo la lista, una barra con «Instalando RF24: NN % · descargando…» y botón Cancelar; al acabar desaparece y la lista se recarga. (Placas: el ESP32 baja unos 2 GB; no repetir sin necesidad: cambia los paquetes de todas las sesiones.) **Vigilar si el porcentaje es real o solo por tiempo**: el formato de las líneas de arduino-cli no está verificado con una descarga real.
+8. **Subir a la placa real (con una placa por USB):** en el diálogo, la barra pasa por compilar, «conectando con la placa», «escribiendo en la memoria flash» con el porcentaje de esptool y «reiniciando la placa». Con BOOT sin pulsar sale el aviso de siempre.
+9. **Mecánica: Calcular esfuerzos** en un estudio con una pieza voxelizada: la barra pasa por voxelizar, ensamblar y resolver con porcentajes distintos; Cancelar la para.
+10. **Mecánica: exportar a STEP, a OBJ, «Fabricar» y exportar un plano (PDF y DXF); el informe (Archivo › Informe).** Cada una enseña su barra con sus fases y, si pasan de 8 s sin novedades, «Sigue trabajando». Estas **no** tienen botón Cancelar (no se pueden parar a medias).
+11. **Accesibilidad:** con el Narrador, al empezar una operación lee «título, NN %, Paso N de M: fase»; el botón dice «Cancelar: título».
+12. **Lo que no tiene barra todavía** (ver diseno-progreso.md): abrir un proyecto grande, las miniaturas del catálogo y exportar SVG/PNG/CSV. Si alguna se queda «pegada» más de 1 s, anótala.

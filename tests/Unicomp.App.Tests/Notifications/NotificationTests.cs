@@ -17,6 +17,25 @@ public sealed class NotificationTests
         Assert.Equal("", new LongActionStatus("Informe", "", null).ProgressText);
     }
 
+    /// <summary>La barra de las operaciones largas (diseno-progreso.md): la línea, lo que lee el Narrador y el botón Cancelar salen de la foto del avance.</summary>
+    [Fact]
+    public void The_status_of_an_operation_carries_its_line_its_spoken_text_and_its_cancel()
+    {
+        using var progress = new Unicomp.Core.Progress.OperationProgress("Compilando", [new("a", "preparando", 2), new("b", "enlazando", 6)]);
+        progress.Phase("b");
+        bool cancelled = false;
+        var status = LongActionStatus.From(progress.Snapshot(), () => cancelled = true);
+        Assert.Equal("Compilando", status.Title);
+        Assert.Equal("Paso 2 de 2: enlazando", status.Message);
+        Assert.Contains(" % · enlazando · quedan ~", status.ProgressText, StringComparison.Ordinal);
+        Assert.Contains("Compilando", status.Spoken, StringComparison.Ordinal);
+        Assert.NotNull(status.Cancel);
+        status.Cancel!();
+        Assert.True(cancelled);
+        progress.Finish(true);
+        Assert.Null(LongActionStatus.From(progress.Snapshot(), () => { }).Cancel);
+    }
+
     [Fact]
     public void A_notice_without_a_button_closes_alone_after_six_seconds()
     {

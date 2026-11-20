@@ -53,6 +53,8 @@ public sealed record ElectricalSpec(ElectricalModel Model, double Value = 0, dou
     public SensorSpec? Sensor { get; init; }
     /// <summary>La tarjeta de la placa (§2.7, F2.9) si la pieza es una placa con micro; null en el resto.</summary>
     public McuCard? Mcu { get; init; }
+    /// <summary>La lente y el sensor de una webcam (F6); null en el resto.</summary>
+    public CameraCard? Camera { get; init; }
 
     public double Param(string name, double fallback) => Params is not null && Params.TryGetValue(name, out double v) ? v : fallback;
 }

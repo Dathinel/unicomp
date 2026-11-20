@@ -6,6 +6,22 @@ namespace Unicomp.App.Tests.Settings;
 
 public class SettingsStoreTests
 {
+    /// <summary>Lo que tardó cada fase de las operaciones largas se guarda en los ajustes y alimenta el historial de la barra de progreso.</summary>
+    [Fact]
+    public void Phase_durations_round_trip_and_feed_the_history()
+    {
+        using var dir = new TempDirectory();
+        string path = dir.File(SettingsStore.FileName);
+        var store = new SettingsStore(path);
+        var history = new Unicomp.Core.Progress.PhaseHistory(store.Current.PhaseDurations);
+        history.Record("compilar.enlazar", 4.5);
+        history.Record("compilar.enlazar", 5.5);
+        store.Save();
+        var loaded = new SettingsStore(path);
+        Assert.Null(loaded.Load());
+        Assert.Equal(5.0, new Unicomp.Core.Progress.PhaseHistory(loaded.Current.PhaseDurations).Expected("compilar.enlazar"));
+    }
+
     [Fact]
     public void Save_and_load_round_trips_everything()
     {

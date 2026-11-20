@@ -1310,6 +1310,8 @@ public sealed partial class EditorSession
     {
         CloseLiveInteraction(commit: false);
         Views = views;
+        // Abrir un archivo sin posiciones en el 3D (una guía escrita a mano) por Load, que es el camino de la App, también deja lo que no cabe en una placa suelto en la mesa, no «sin colocar».
+        if (Unplaced.Count > 0) AutoPlace3D.Fill(Views.Circuit, Views.Layout, _catalog);
         Cancel();
         Select(null);
         SelectedWire = null;

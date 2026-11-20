@@ -62,6 +62,11 @@
                                     <MenuFlyoutItem Text="Alineado" Tag="Aligned" Click="OnHandleTypeClick" />
                                     <MenuFlyoutItem Text="Libre" Tag="Free" Click="OnHandleTypeClick" />
                                 </MenuFlyoutSubItem>
+                                <MenuFlyoutSubItem Text="Extrapolación">
+                                    <MenuFlyoutItem Text="Constante" Tag="Constant" Click="OnExtrapolationClick" />
+                                    <MenuFlyoutItem Text="Lineal" Tag="Linear" Click="OnExtrapolationClick" />
+                                    <MenuFlyoutItem Text="Ciclo (repite el tramo)" Tag="Cycle" Click="OnExtrapolationClick" />
+                                </MenuFlyoutSubItem>
                                 <MenuFlyoutItem Text="Escalar ×2 en el tiempo" Tag="anim.scaleDouble" Click="OnActionClick" />
                                 <MenuFlyoutItem Text="Escalar ×0,5 en el tiempo" Tag="anim.scaleHalf" Click="OnActionClick" />
                                 <MenuFlyoutSeparator />
@@ -79,7 +84,7 @@
                             <MenuFlyout x:Name="CamerasMenu" Opening="OnCamerasOpening" />
                         </Button.Flyout>
                     </Button>
-                    <ToggleButton x:Name="LookThroughButton" Content="{StaticResource CameraIcon}" Tag="view.lookThrough" Style="{StaticResource ToolToggleButtonStyle}" Click="OnActionClick" AutomationProperties.Name="Mirar por la cámara" ToolTipService.ToolTip="Mirar por la cámara que manda en el cabezal (Num 0)" />
+                    <ToggleButton x:Name="LookThroughButton" Content="{StaticResource CameraIcon}" Tag="view.animLookThrough" Style="{StaticResource ToolToggleButtonStyle}" Click="OnActionClick" AutomationProperties.Name="Mirar por la cámara" ToolTipService.ToolTip="Mirar por la cámara que manda en el cabezal (Num 0)" />
                     <Rectangle Style="{StaticResource ToolbarSeparatorStyle}" />
                     <RadioButton x:Name="DopeTab" Content="Hoja de claves" GroupName="timelineView" IsChecked="True" Style="{StaticResource PanelTabStyle}" Checked="OnViewTabChecked" Tag="dope" AutomationProperties.Name="Hoja de claves" />
                     <RadioButton x:Name="CurvesTab" Content="Curvas" GroupName="timelineView" Style="{StaticResource PanelTabStyle}" Checked="OnViewTabChecked" Tag="curves" AutomationProperties.Name="Curvas" />

@@ -49,7 +49,7 @@ Con el panel abierto y el autoclave apagado, una pieza con claves no se deja mov
 
 ### Interpolación y manejadores
 
-**T** (o Claves › Interpolación) cambia el tramo que empieza en cada clave elegida: Constante, Lineal, Bézier, o las facilidades de Rodaje (entrada suave, salida suave, ambas, rebote, elástico: la misma curva que en el editor de vídeo). **V** cambia el tipo de manejador: automático limitado (el de fábrica), automático, vectorial, alineado o libre. Una clave nueva hereda la interpolación de la anterior, como en Blender. La extrapolación de fábrica es constante: antes de la primera clave y después de la última la pieza se queda quieta.
+**T** (o Claves › Interpolación) cambia el tramo que empieza en cada clave elegida: Constante, Lineal, Bézier, o las facilidades de Rodaje (entrada suave, salida suave, ambas, rebote, elástico: la misma curva que en el editor de vídeo). **V** cambia el tipo de manejador: automático limitado (el de fábrica), automático, vectorial, alineado o libre. Una clave nueva hereda la interpolación de la anterior, como en Blender. La extrapolación de fábrica es constante: antes de la primera clave y después de la última la pieza se queda quieta; Claves › Extrapolación la cambia a lineal o a **ciclo** (repite el tramo entre la primera y la última clave, para un giro sin fin).
 
 ## Marcadores y cámaras
 
@@ -76,7 +76,7 @@ Con el foco en el panel (un clic en la hoja o en la regla) valen las teclas de B
 | Ctrl+C / Ctrl+V | Copiar claves / pegarlas en el cuadro actual (en la pieza elegida si lo copiado era de un solo objeto) |
 | Ctrl+Tab | Hoja de claves o Curvas |
 | Ctrl+Mayús+T | Abrir o cerrar el panel (en cualquier sitio) |
-| Num 0 | Mirar por la cámara (en cualquier sitio) |
+| Num 0 | Mirar por la cámara de la animación (en cualquier sitio; Ctrl+Num 0 es la de las webcams del montaje) |
 
 Todas se pueden reasignar en Ayuda › Atajos (F1); la lista de fábrica completa está en [atajos.md](atajos.md). Fuera del panel, **I** sigue siendo «Animar corriente» en Montaje e «Interferencias» en Mecánica.
 

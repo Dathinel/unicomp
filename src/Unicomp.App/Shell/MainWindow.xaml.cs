@@ -101,6 +101,7 @@ internal sealed partial class MainWindow : Window, IShellHost, IDisposable
         _liveReadoutTimer = DispatcherQueue.CreateTimer();
         _liveReadoutTimer.Interval = LiveReadout.Interval;
         _liveReadoutTimer.Tick += (_, _) => { SyncLiveReadoutTimer(); RefreshLiveReadout(); };
+        SetUpCameraAudio();
         CatalogSplitter.Resized += (_, size) => _settings.Current.CatalogWidth = size;
         RightSplitter.Resized += (_, size) => _settings.Current.RightPanelWidth = size;
         CatalogSplitter.DoubleClicked += (_, _) => { _settings.Current.CatalogWidth = AppSettings.DefaultCatalogWidth; FitSidePanels(); };
@@ -162,6 +163,7 @@ internal sealed partial class MainWindow : Window, IShellHost, IDisposable
     {
         _autosaveTimer?.Stop();
         _liveReadoutTimer.Stop();
+        DisposeCameraAudio();
         _sounds.Dispose();
         _services?.Session.Live.Dispose();
         // Tras soltar la simulación: los micros salen solos (guardan su NVS y borran su eFuse) antes de que el Job Object los mate.
@@ -363,6 +365,7 @@ internal sealed partial class MainWindow : Window, IShellHost, IDisposable
         {
             session.Live.Step = Math.Max(1e-6, _settings.Current.SimulationStepMicros * 1e-6);
             session.Live.Speed = _settings.Current.SimulationSpeed;
+            ApplyAudioSettings();
             // Los micros con firmware corren en su módulo; la carpeta de Preferencias se lee al abrir cada uno.
             EnsureMicros(session);
         }
@@ -383,7 +386,8 @@ internal sealed partial class MainWindow : Window, IShellHost, IDisposable
         NotifyLiveWarnings(snapshot);
         NotifyShort(session);
         // El zumbador suena simulando; el pitido de continuidad del multímetro, también en pausa (el óhmetro mide sin alimentación).
-        _sounds.Buzz(_settings.Current.Sound && (Bench.Beeping || session.Live.Running && snapshot is not null && SimulationSoundModel.Buzzing(snapshot, session.Views.Circuit, session.Views.Catalog).Count != 0));
+        // Con la salida WASAPI (F6) el zumbador suena por el motor de audio, con su onda; el pitido de Console.Beep queda para el multímetro y sin ella.
+        _sounds.Buzz(_settings.Current.Sound && (Bench.Beeping || session.Live.Audio is null && session.Live.Running && snapshot is not null && SimulationSoundModel.Buzzing(snapshot, session.Views.Circuit, session.Views.Catalog).Count != 0));
         if (session.Live.Fault is { } fault)
         {
             SimulationText.Text = $"⛔ Detenida por corto en {fault.Culprit} a los {Measurement.Format(fault.Time, "s")}";

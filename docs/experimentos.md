@@ -788,3 +788,46 @@ Equipo de Daniel (Ryzen 7 7435HS, RTX 3050), exe AOT, `Unicomp.bat -Medir` (la e
 - Animar no cuesta casi nada: evaluar 30 canales son 3 µs por cuadro, el 0,05 % de un cuadro a 60 Hz. Lo que pesa es pintar, igual que en §5 (6,6–8,6 ms por cuadro con 20 piezas, 115–150 cuadros/s).
 - La edición con 30 canales (4–5 ms) cuesta lo que cuestan las instantáneas de `montaje.json` de deshacer (D-014), no el evaluador; un arrastre de claves es un solo paso al soltar, no uno por movimiento del ratón.
 - Un detalle de la medición: después de `PreloadMeshes` el mismo bucle de orbitar dio 0,2 ms por cuadro en vez de 7–8 (sin saber por qué); la animación se mide antes.
+
+## F6. Cámara y audio virtuales (20-nov, `ronda/f6`): el marcador ArUco sale a 0,2 mm a 30 cm; `tone(25, 440)` mide 440,000 Hz; el aplauso enciende el LED a los 10 ms
+
+Equipo de desarrollo con la otra sesión trabajando a la vez, `DOTNET_PROCESSOR_COUNT=2`; pruebas en Debug (el AOT irá más rápido). OpenCV 5.1.0 (`opencv-contrib-python-headless`, NumPy 2.5.5) en `.entorno\python-opencv`; Python 3.14. Cifras de `ITestOutputHelper`, no de un banco aparte.
+
+**Cámara (CPU, `CameraRenderer`):**
+
+| Medida | Medido |
+|---|---|
+| Un cuadro de 1280 × 720 de la escena de prueba (marcador de 6 × 6 celdas y fondo), submuestreo 1 / 2 | 74 ms / 122 ms (dos hilos; antes de quitar el `Sample` genérico y con la DCT escalar eran 262 / 298 ms y 296 ms de JPEG) |
+| JPEG de 1280 × 720, calidad 85 (DCT con `Vector256`) | 124–156 ms (antes 296–304 ms), 34–36 KB |
+| JPEG de 640 × 360, calidad 90, decodificado por `cv2.imread` | PSNR de 47,4 dB contra el cuadro sin comprimir |
+| Servidor MJPEG: cuadro suelto, `.json` y rechazo de `Host` ajeno, flujo `multipart/x-mixed-replace` en orden | 23–48 ms por petición; cada cuadro nuevo llega en su parte, en orden |
+| Pintado determinista | el mismo cuadro da los mismos bytes; el ruido cambia con el número de cuadro (el error cuadrático medio queda entre 2 y 4 niveles con `ReadNoise = 3`) |
+
+**ArUco con OpenCV** (`DICT_4X4_50`, id 7, lado de 40 mm, cámara a unos 30 cm con focal de 4 mm y sensor de 3,63 mm: 1410 px de focal, el marcador ocupa 188 px; `cv2.VideoCapture` del MJPEG, esquinas a subpíxel, `solvePnP` con `IPPE_SQUARE`):
+
+| Escenario | Error de posición (norma de los tres ejes) |
+|---|---|
+| Cámara inclinada, marcador girado 20°, JPEG 85, ruido de lectura 1,5 y de disparo 0,3 | **0,19–0,23 mm** (casi todo en z: 297,87 mm de verdad, 298,06–298,10 medidos; x e y a 0,01 mm) |
+| Con distorsión `k1 = −0,12`, `k2 = 0,03`, `p1 = 0,0004`, `p2 = −0,0003`, marcador hacia la esquina (73, 39, 295 mm) | **0,22–0,24 mm** |
+| Por el servicio de cámaras con la webcam del catálogo, marcador girado 25° a (15, 10, 300) mm, submuestreo 2 | 0,05 mm |
+| Lo mismo con submuestreo 1 (el del flujo de la App al principio) | 0,50 mm (con ruido ninguno): por eso el servicio usa 2 |
+| Control: la focal declarada en el `.json` un 1 % mal | **3,21 mm** (el criterio de 1 mm es sensible) |
+| Bordes del marcador contra la proyección de la lente, sin OpenCV (submuestreo 4) | 546,000 px medidos contra 545,969 proyectados y 734,000 contra 734,031: 0,03 px, 0,006 mm |
+| Distorsión: el borde del marcador cae donde dice Brown–Conrady | medido 1009,07 px, fórmula 1009,25, sin distorsión 1016,12 |
+
+**Audio:**
+
+| Medida | Medido |
+|---|---|
+| FFT de una senoidal de 1234,5 Hz (1 s) | 1234,5 Hz a 0,05 |
+| Zumbador pasivo con PWM de 440 Hz (1 s al `IAudioSink`) | 440,00 Hz a 0,05; pico 0,50 |
+| Zumbador activo alimentado | 2300,00 Hz a 0,05 |
+| `tone(G25, 440)` en el ESP32 emulado (QEMU, NodeMCU-32S, un segundo tras 2,5 s simulados; 43 s de pared) | **440,000 Hz**, pico 0,50, 48 000 muestras; sin el motor de audio, 0 muestras |
+| Con el micro falso (`FakeMicro`, PWM por G25) | 440 Hz a ±0,1; el activo con 5 V, 2300 Hz a ±0,2 |
+| Cuadrada de 6,1 kHz: 5.º armónico plegado (17,5 kHz) respecto del fundamental | −27,7 dB con PolyBLEP (la ingenua: −14 dB) |
+| MAX4466 sin sonido | 1,650 V ± 0,01 con 3,3 V |
+| MAX4466 a 94 dB SPL, 500 Hz | 221 mV de pico (esperado 0,223 × 0,99 por el filtro de caja de 100 µs); 1000 Hz, 0,2227 × 0,984 |
+| MAX4466 a 130 dB SPL (63 Pa) | recorta en 3,0–3,2 V y 0,05–0,3 V |
+| Un aplauso de 6 Pa de pico en la salida del MAX4466 | > 0,5 V de oscilación (el ruido de 40 dB, < 50 mV) |
+| `f6_aplauso` en QEMU (G34, umbral 250 cuentas, 300 ms) con el aplauso a los 2,500 s | LED encendido a los **2,510 s**, apagado a los 2,820 s; ninguna vez encendido antes (37 s de pared) |
+| WASAPI compartido, 48 kHz mono, búfer de 100 ms | abre el dispositivo predeterminado y consume 0,3 s de silencio sin vacíos; con un productor a ×0,5 la razón de consumo converge a 0,50 (4 s) |

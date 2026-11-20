@@ -252,7 +252,7 @@ public static class FemStudyRunner
     /// (desde 0) de esa malla que forman la cara de una referencia con Topo (lo resuelve quien tiene el kernel).
     /// </summary>
     public static FemRun Run(MechanicsModel model, FemStudy study, MaterialLibrary materials, CommercialLibrary commercials, TriangleMesh? mesh = null,
-        Func<MateRef, IReadOnlyList<int>?>? faceTriangles = null, CancellationToken cancel = default)
+        Func<MateRef, IReadOnlyList<int>?>? faceTriangles = null, Progress.IOperationReporter? progress = null, CancellationToken cancel = default)
     {
         ArgumentNullException.ThrowIfNull(model);
         ArgumentNullException.ThrowIfNull(study);
@@ -268,6 +268,7 @@ public static class FemStudyRunner
         double e = material.E ?? throw new InvalidOperationException($"{material.Name} no tiene módulo E: mídalo (§5.4)");
         var warnings = new List<string>();
 
+        progress?.Phase("fem.preparar");
         var partMesh = ToPartMesh(mesh);
         if (!partMesh.IsClosed) warnings.Add(string.Create(SpanishNumbers.Culture, $"La malla no es estanca ({partMesh.OpenEdges} aristas abiertas): el voxelizado puede dejar huecos."));
         if (material.Kind == MaterialKind.Printed)
@@ -281,6 +282,7 @@ public static class FemStudyRunner
         }
 
         cancel.ThrowIfCancellationRequested();
+        progress?.Phase("fem.voxelizar");
         var tets = Voxelizer.Build(partMesh, study.MaxNodes, cancel: cancel);
         if (tets.Layers < 3) warnings.Add(string.Create(SpanishNumbers.Culture, $"Solo {tets.Layers:0} capas de elementos en el espesor más fino (el diseño pide 3): suba los nodos; la flexión sale aún más rígida."));
         double nu = FemMaterial.Poisson(material);
@@ -326,7 +328,7 @@ public static class FemStudyRunner
         }
 
         if (problem.Unrestrained() is { } loose) throw new InvalidOperationException($"{part.Name} no está sujeta: {loose}; añada un empotrado o un apoyo");
-        var solution = problem.Solve(cancel);
+        var solution = problem.Solve(progress, cancel);
         if (!solution.Converged) warnings.Add(string.Create(SpanishNumbers.Culture, $"El gradiente conjugado no llegó a la tolerancia en {solution.Iterations} iteraciones (‖r‖/‖f‖ = {solution.Residual:0.0e+0}): el resultado es aproximado."));
         var (fs, criterion, target) = Criteria(part, material, study.Duration, solution);
         return new FemRun(study, part, material, mesh, solution, e, nu, fs, criterion, target, warnings);

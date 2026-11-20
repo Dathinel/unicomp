@@ -75,6 +75,9 @@ public sealed class AppSettings
     public List<string> Favorites { get; set; } = [];
     public List<string> RecentComponents { get; set; } = [];
 
+    /// <summary>Lo que tardó cada fase de las operaciones largas en las últimas ejecuciones (segundos, hasta 5 por clave): de ahí salen el porcentaje y el «quedan ~6 s» de la barra de progreso (diseno-progreso.md).</summary>
+    public Dictionary<string, List<double>> PhaseDurations { get; set; } = [];
+
     // Archivos y última carpeta por diálogo.
     public List<string> RecentFiles { get; set; } = [];
     public string? LastOpenFolder { get; set; }
@@ -115,6 +118,10 @@ public sealed class AppSettings
     public bool ToggleLayer(string layer) => Layers[layer] = !LayerVisible(layer);
     public bool AnimateFlow { get; set; } = true;
     public bool Sound { get; set; }
+    /// <summary>Las cámaras del montaje por MJPEG local en 127.0.0.1 (F6); solo se abre un puerto si el montaje tiene una pieza con cámara.</summary>
+    public bool CameraServer { get; set; } = true;
+    /// <summary>Puerto del MJPEG local; si está ocupado, uno libre (se ve en el inspector de la cámara).</summary>
+    public int CameraPort { get; set; } = 8090;
     /// <summary>Medir reabre el banco si está cerrado (B13).</summary>
     public bool OpenBenchOnMeasure { get; set; } = true;
 
@@ -176,6 +183,7 @@ public sealed class AppSettings
     public void Normalize()
     {
         Version = Math.Max(Version, CurrentVersion);
+        PhaseDurations ??= [];
         WindowWidth = WindowWidth == 0 ? 0 : Clamp(WindowWidth, 800, 10000, 0);
         WindowHeight = WindowHeight == 0 ? 0 : Clamp(WindowHeight, 500, 10000, 0);
         WindowX = WindowX is { } x && double.IsFinite(x) ? Math.Clamp(x, -20000, 20000) : null;

@@ -186,6 +186,13 @@ internal sealed partial class TimelineView : UserControl, IEditorView
         if (sender is FrameworkElement { Tag: string tag }) SetHandleType(tag);
     }
 
+    private void OnExtrapolationClick(object sender, RoutedEventArgs e)
+    {
+        if (sender is not FrameworkElement { Tag: string tag } || Anim is not { } anim) return;
+        anim.SetExtrapolationOfSelection(tag switch { "Linear" => Extrapolation.Linear, "Cycle" => Extrapolation.Cycle, _ => Extrapolation.Constant });
+        Changed();
+    }
+
     private void SetInterpolation(string name)
     {
         KeyInterpolation? interp = name switch

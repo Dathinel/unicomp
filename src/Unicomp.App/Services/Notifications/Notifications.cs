@@ -7,8 +7,24 @@ namespace Unicomp.App.Services.Notifications;
 /// <param name="Progress">De 0 a 1, o nulo si no se sabe cuánto falta (barra indeterminada).</param>
 public sealed record LongActionStatus(string Title, string Message, double? Progress)
 {
-    /// <summary>«42 %», o vacío si el avance no se conoce.</summary>
-    public string ProgressText => Progress is { } p ? string.Create(CultureInfo.InvariantCulture, $"{Math.Floor(p * 100):0} %") : "";
+    /// <summary>La línea completa de la barra («37 % · enlazando · quedan ~6 s»); si no hay, solo el porcentaje.</summary>
+    public string? Line { get; init; }
+
+    /// <summary>Lo que lee el Narrador (título, porcentaje y paso); si no hay, el nombre de siempre de la barra.</summary>
+    public string? Spoken { get; init; }
+
+    /// <summary>Lo que hace el botón «Cancelar»; nulo si la operación no se puede cancelar.</summary>
+    public Action? Cancel { get; init; }
+
+    /// <summary>«42 %», o vacío si el avance no se conoce; con <see cref="Line"/>, esa línea.</summary>
+    public string ProgressText => Line ?? (Progress is { } p ? string.Create(CultureInfo.InvariantCulture, $"{Math.Floor(p * 100):0} %") : "");
+
+    /// <summary>De una foto del avance (<see cref="Unicomp.Core.Progress.OperationProgress"/>) a lo que pinta el InfoBar.</summary>
+    public static LongActionStatus From(Unicomp.Core.Progress.ProgressSnapshot snapshot, Action? cancel)
+    {
+        ArgumentNullException.ThrowIfNull(snapshot);
+        return new LongActionStatus(snapshot.Title, snapshot.Step, snapshot.Fraction) { Line = snapshot.Line, Spoken = snapshot.Spoken, Cancel = snapshot.CanCancel ? cancel : null };
+    }
 }
 
 /// <summary>Cuánto dura un aviso en el InfoBar: si no pide decidir nada se cierra solo; con botón espera a la persona.</summary>

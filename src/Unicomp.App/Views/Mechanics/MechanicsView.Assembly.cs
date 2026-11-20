@@ -654,13 +654,19 @@ internal sealed partial class MechanicsView
         MotionResult r;
         try
         {
-            r = await Task.Run(() =>
+            // Una barra con Cancelar (la de la ventana) además de «Calcular otra vez»; cada paso del movimiento da su avance.
+            r = await _services.Progress.RunAsync("Calculando el estudio de movimiento", Unicomp.App.Shell.MechanicsPlans.Study, p => Task.Run(() =>
             {
+                var steps2 = new Progress<int>(k =>
+                {
+                    ((IProgress<int>)progress).Report(k);
+                    p.Advance(Math.Min(1.0, k / (double)steps));
+                });
                 // Las piezas quietas guardan su árbol de cajas y su sólido de un paso a otro.
                 using var cache = new Interference.Cache();
                 return MotionRunner.Run(snapshot, study, s => hz.GetValueOrDefault(s),
-                    (frames, moving) => Interference.FirstClash(snapshot, commercials, frames, moving, p => modeled.GetValueOrDefault(p.Id), cache: cache), progress, cts.Token);
-            }, cts.Token);
+                    (frames, moving) => Interference.FirstClash(snapshot, commercials, frames, moving, part => modeled.GetValueOrDefault(part.Id), cache: cache), steps2, p.Cancellation);
+            }, p.Cancellation), outer: cts.Token);
         }
         catch (OperationCanceledException)
         {
@@ -723,7 +729,7 @@ internal sealed partial class MechanicsView
     // --- Interferencias ---
 
     /// <summary>Comprueba interferencias y holguras en otro hilo; lo que choca queda en rojo en Comprobaciones y bloquea Fabricar.</summary>
-    public async Task<InterferenceReport?> CheckInterferenceAsync()
+    public async Task<InterferenceReport?> CheckInterferenceAsync(Unicomp.Core.Progress.IOperationReporter? joined = null)
     {
         if (_services is null || _commercials is not { } commercials) return null;
         var model = _services.Session.Views.Assembly.Mechanics;
@@ -732,7 +738,8 @@ internal sealed partial class MechanicsView
         var modeled = snapshot.Parts.Where(p => p.Kind == PartKind.Modeled).ToDictionary(p => p.Id, p => ModeledMesh?.Invoke(p), StringComparer.Ordinal);
         var exact = ExactBodies(snapshot);
         _services.Shell.Hint("Comprobando interferencias…");
-        var report = await Task.Run(() => Interference.Check(snapshot, commercials, new InterferenceOptions { Modeled = p => modeled.GetValueOrDefault(p.Id), Exact = exact }));
+        var report = await _services.Progress.RunOrJoinAsync(joined, "Comprobando choques", Unicomp.App.Shell.MechanicsPlans.Interference,
+            _ => Task.Run(() => Interference.Check(snapshot, commercials, new InterferenceOptions { Modeled = p => modeled.GetValueOrDefault(p.Id), Exact = exact })));
         _interference = (key, report);
         Refresh();
         int clashes = report.Interferences.Count();

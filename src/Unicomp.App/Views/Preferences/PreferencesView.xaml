@@ -50,8 +50,10 @@
             <StackPanel Spacing="12" Padding="12">
                 <ComboBox x:Name="SpeedBox" Header="Velocidad" MinWidth="240" />
                 <NumberBox x:Name="StepBox" Header="Paso del integrador (µs)" Minimum="1" Maximum="10000" SpinButtonPlacementMode="Inline" MinWidth="240" />
-                <CheckBox x:Name="SoundBox" Content="Sonido (zumbador y relé)" />
-                <TextBlock Text="La simulación en vivo toma la velocidad, el paso y el sonido desde la ronda C3; hasta entonces se guardan." Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" />
+                <CheckBox x:Name="SoundBox" Content="Sonido (zumbador por la salida de audio, LED quemado y multímetro)" />
+                <CheckBox x:Name="CameraBox" Content="Cámaras virtuales por MJPEG local (solo en 127.0.0.1)" />
+                <NumberBox x:Name="CameraPortBox" Header="Puerto del MJPEG local (si está ocupado, uno libre)" Minimum="1024" Maximum="65535" SpinButtonPlacementMode="Inline" MinWidth="240" />
+                <TextBlock Text="El sonido sale por el dispositivo de reproducción predeterminado de Windows a ritmo de la simulación (a ×0,5 suena una octava más grave). El servidor de cámaras solo abre el puerto si el montaje tiene una webcam." Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" />
             </StackPanel>
         </TabViewItem>
         <TabViewItem Header="Micros y física" IsClosable="False">

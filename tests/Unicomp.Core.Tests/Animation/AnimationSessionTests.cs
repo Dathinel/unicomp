@@ -294,6 +294,23 @@ public class AnimationSessionTests
     }
 
     [Fact]
+    public void Cycle_extrapolation_on_the_selected_channels_repeats_the_span_and_undoes()
+    {
+        var (s, r, uid) = Scene();
+        s.Views.EditAnimation("claves", m =>
+        {
+            AnimationEdit.InsertKey(m, uid, AnimProperties.Location, 0, 0, 0, KeyInterpolation.Linear);
+            AnimationEdit.InsertKey(m, uid, AnimProperties.Location, 0, S, 10, KeyInterpolation.Linear);
+        });
+        s.Animation.SelectKeys([new KeyRef(uid, AnimProperties.Location, 0, 0)]);
+        s.Animation.SetExtrapolationOfSelection(Extrapolation.Cycle);
+        s.Animation.Seek(S + S / 2);
+        Assert.Equal(5, s.Animation.PoseOf(uid)!.Location.X, 1e-3);
+        s.Views.Undo();
+        Assert.Equal(10, s.Animation.PoseOf(uid)!.Location.X, 1e-3);
+    }
+
+    [Fact]
     public void Channel_labels_name_the_quaternion_components_W_X_Y_Z_and_the_location_axes_X_Y_Z()
     {
         Assert.Equal(["Rotación W", "Rotación X", "Rotación Y", "Rotación Z"], Enumerable.Range(0, 4).Select(i => AnimationSession.ChannelLabel(AnimProperties.Rotation, i)));

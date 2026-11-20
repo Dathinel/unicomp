@@ -90,6 +90,7 @@
                 <MenuFlyoutSeparator />
                 <MenuFlyoutItem Text="Encuadrar" Tag="view.fit" Click="OnActionClick" />
                 <MenuFlyoutItem Text="Cenital" Tag="view.top" Click="OnActionClick" />
+                <MenuFlyoutItem Text="Mirar por la cámara" Tag="view.lookThrough" Click="OnActionClick" />
                 <MenuFlyoutItem Text="Centrar selección" Tag="view.centerSelection" Click="OnActionClick" />
                 <MenuFlyoutItem Text="Acercar" Tag="view.zoomIn" Click="OnActionClick" />
                 <MenuFlyoutItem Text="Alejar" Tag="view.zoomOut" Click="OnActionClick" />
@@ -108,7 +109,7 @@
                 <MenuFlyoutItem Text="Panel derecho" Tag="view.rightPanel" Click="OnActionClick" />
                 <MenuFlyoutItem Text="Banco" Tag="view.bench" Click="OnActionClick" />
                 <MenuFlyoutItem Text="Panel de animación" Tag="view.timeline" Click="OnActionClick" />
-                <MenuFlyoutItem Text="Mirar por la cámara de la animación" Tag="view.lookThrough" Click="OnActionClick" />
+                <MenuFlyoutItem Text="Mirar por la cámara de la animación" Tag="view.animLookThrough" Click="OnActionClick" />
                 <MenuFlyoutSeparator />
                 <MenuFlyoutItem Text="Presentación" Tag="view.presentation" Click="OnActionClick" />
                 <MenuFlyoutSubItem Text="Escala">

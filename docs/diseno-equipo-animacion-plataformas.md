@@ -594,7 +594,7 @@ No entró (queda en A2/A3 o en pendientes):
 
 - **Los cables, rótulos y avisos no siguen a la pieza animada** (se quedan en el montaje): la animación mueve la pieza, no lo conectado. Hace falta evaluar la ruta del cable con la pose (A2 o antes si molesta).
 - **Opacidad y color de material** tienen canal en el archivo y en el evaluador, pero el 3D no los pinta; tampoco el explosionado (`explode.N`) ni el corte de sección ni la luz: son propiedades de A2.
-- **Mayús+Ctrl+arrastre y el modificador Ciclos** de Blender: la extrapolación en ciclo existe en el evaluador pero el panel no la ofrece todavía (la usará el giro de A2).
+- **Extrapolación en ciclo:** ya la ofrece el panel (Claves › Extrapolación, tras la unión con `main`). **Cables y rótulos que siguen a la pieza animada:** no entró (hay que transformar la ruta del cable con la pose, no es pequeño); queda para A2.
 - **El panel no hace vídeo ni PNG, ni Editar en Rodaje** (A3), ni animación generada ni toma de simulación (A2).
 - **Pruebas con ratón de verdad:** 15 puntos en `pruebas-a-mano.md` («Animación (A1)»); la ronda solo se vio con la autoprueba y las pruebas.
 - **X0 (fachada `Unicomp.Engine`) no existía:** la lógica vive en `Unicomp.Core` (`AnimationSession`) con la forma que la fachada tomará (sin tipos de WinUI), así que pasarla al motor es mover una referencia, no reescribir.

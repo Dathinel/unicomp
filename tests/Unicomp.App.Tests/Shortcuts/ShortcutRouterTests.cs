@@ -39,6 +39,17 @@ public sealed class ShortcutRouterTests
         Assert.Equal([outside, inside], invoked);
     }
 
+    /// <summary>Tercer repaso con ratón (hallazgo 2): la W con el lienzo enfocado lanza el modo Cable, y solo ella (sin otra acción con la misma tecla).</summary>
+    [Fact]
+    public void W_on_the_canvas_starts_wire_mode_and_nothing_else_takes_it()
+    {
+        var (router, invoked) = Router();
+
+        Assert.Equal(["mode.wire"], router.Registry.FindActions(K("W")));
+        Assert.True(router.Dispatch(K("W"), false, KeyFocus.Canvas));
+        Assert.Equal(["mode.wire"], invoked);
+    }
+
     [Fact]
     public void Sketch_only_keys_do_nothing_outside_the_sketch()
     {
