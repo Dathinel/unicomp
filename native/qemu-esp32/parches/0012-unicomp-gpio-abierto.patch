@@ -1,0 +1,19 @@
+diff --git a/hw/gpio/esp32_gpio.c b/hw/gpio/esp32_gpio.c
+--- a/hw/gpio/esp32_gpio.c
++++ b/hw/gpio/esp32_gpio.c
+@@ -249,12 +249,14 @@
+         uint32_t diff = (s->gpio_out ^ oldvalue) | (s->gpio_enable ^ oldenable);
+         for (int i = 0; i < 32; i++) {
+             if (((1 << i) & diff)&&((1 << i) & s->gpio_enable)){
+-                qemu_set_irq(s->gpios[i], (s->gpio_out & (1 << i)) ? 1 : 0);
+                 if(s->gpio_out & (1 << i)){
+                    s->gpio_in |= (1 << i);
+                 }else{
+                    s->gpio_in &= ~(1 << i); 
+                 } 
++                /* Unicomp (0012): the pad reads its own output BEFORE the module is told, otherwise the input the module sets
++                   (the 1-Wire slave on an open-drain pin, which MicroPython never disables when releasing) is overwritten. */
++                qemu_set_irq(s->gpios[i], (s->gpio_out & (1 << i)) ? 1 : 0);
+             }
+         }
+     }
