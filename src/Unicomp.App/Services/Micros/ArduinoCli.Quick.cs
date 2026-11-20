@@ -310,10 +310,10 @@ public sealed partial class ArduinoCli
     /// <summary>
     /// La huella (ruta, fecha y tamaño) de cada archivo que lista el <c>.d</c> del compilador: los encabezados del núcleo, de las
     /// bibliotecas y los del sketch, con los que incluyen estos. Cambia si cambia o falta cualquiera (menos los de <paramref name="work"/>,
-    /// que son la propia cabecera). shortcut: un encabezado que cambia mientras se hace la cabecera cuenta como el de antes si el
+    /// que son la propia cabecera, y <paramref name="skip"/>, el archivo que genera la propia rápida: el .ino.cpp). shortcut: un encabezado que cambia mientras se hace la cabecera cuenta como el de antes si el
     /// cambio cae tras leerlo y antes de esta huella; se arregla en la siguiente compilación completa.
     /// </summary>
-    public static string? DependencyStamp(string dFile, string work, string? cwd)
+    public static string? DependencyStamp(string dFile, string work, string? cwd, string? skip = null)
     {
         if (!File.Exists(dFile)) return null;
         using var sha = System.Security.Cryptography.IncrementalHash.CreateHash(System.Security.Cryptography.HashAlgorithmName.SHA256);
@@ -321,11 +321,11 @@ public sealed partial class ArduinoCli
         try
         {
             // Las rutas relativas del .d lo son al directorio donde corrió el compilador (compile_commands.json), no al de este proceso.
-            string root = Path.GetFullPath(cwd ?? Environment.CurrentDirectory), own = Path.GetFullPath(work);
+            string root = Path.GetFullPath(cwd ?? Environment.CurrentDirectory), own = Path.GetFullPath(work), generated = skip is null ? "" : Path.GetFullPath(skip, root);
             foreach (string dependency in Dependencies(File.ReadAllText(dFile)))
             {
                 string path = Path.GetFullPath(dependency, root);
-                if (string.Equals(Path.GetDirectoryName(path), own, StringComparison.OrdinalIgnoreCase)) continue;
+                if (string.Equals(Path.GetDirectoryName(path), own, StringComparison.OrdinalIgnoreCase) || string.Equals(path, generated, StringComparison.OrdinalIgnoreCase)) continue;
                 var info = new FileInfo(path);
                 sha.AppendData(Encoding.UTF8.GetBytes(info.Exists ? $"{path}|{info.LastWriteTimeUtc.Ticks}|{info.Length}\n" : $"{path}|falta\n"));
                 count++;
@@ -385,7 +385,7 @@ public sealed partial class ArduinoCli
     /// sketch en la compilación completa (su <c>.d</c>, de <c>-MMD</c>), para que un cambio en uno de ellos la reintente.
     /// </summary>
     private static string FailedKey(string work, string wanted, string? cwd, string[] args) =>
-        "fallo " + wanted + "\n" + DependencyStamp(Path.ChangeExtension(args[^1], ".d"), work, cwd);
+        "fallo " + wanted + "\n" + DependencyStamp(Path.ChangeExtension(args[^1], ".d"), work, cwd, args[^3]);
 
     /// <summary>
     /// Precompila de fondo el principio del .ino.cpp (~5 s de una CPU) si cambió, para la próxima compilación rápida; no espera.

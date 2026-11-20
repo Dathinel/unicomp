@@ -31,12 +31,17 @@ public sealed partial class CompilacionRapidaRevisionTests
         string cpp = "#include <Arduino.h>\n#line 1 \"x.ino\"\n#include <MiLib.h>\nvoid setup() {}\nvoid loop() {}\n";
         string[] args = [fake, "-DPRUEBA", Path.Combine(dir, "x.ino.cpp"), "-o", obj];
 
+        string generated = Path.Combine(dir, "x.ino.cpp");
+        File.WriteAllText(generated, "// una versión\n");
         File.WriteAllText(flag, "");
         var first = ArduinoCli.StartPrecompiledHeader(work, cpp, null, args);
         Assert.NotNull(first);
         await first;
         Assert.StartsWith("fallo", File.ReadAllText(key), StringComparison.Ordinal);
-        // Con todo igual no se reintenta (cada intento son ~5 s de una CPU).
+        // Con todo igual no se reintenta (cada intento son ~5 s de una CPU). Ucrev3, hallazgo 6: ni cuando la rápida reescribe el .ino.cpp
+        // (generado por ella, y que el .d del sketch lista) con otra fecha y otro tamaño, aunque no cambie ningún encabezado.
+        File.WriteAllText(generated, "// otra versión, más larga\n");
+        File.SetLastWriteTimeUtc(generated, DateTime.UtcNow.AddMinutes(5));
         Assert.Null(ArduinoCli.StartPrecompiledHeader(work, cpp, null, args));
 
         // Se arregla el encabezado: la cabecera se rehace.
