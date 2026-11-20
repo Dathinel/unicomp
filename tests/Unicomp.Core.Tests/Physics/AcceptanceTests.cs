@@ -49,11 +49,11 @@ public sealed class AcceptanceTests(ITestOutputHelper output)
         var session = new EditorSession(EstacionMeteoTests.Catalog, UnicompFile.Load(read));
         Assert.Empty(session.Unplaced);
         Assert.Null(session.UnplacedNotice);
-        Assert.Equal(5, session.Views.Layout.Placements.Count);
+        Assert.Equal(session.Views.Circuit.Components.Count, session.Views.Layout.Placements.Count);
         Assert.Null(session.Views.Layout.PlacementOf("M1")!.Anchor);
     }
 
-    private sealed record Run(ulong Command, List<(ulong T, bool On)> Led, double ServoAngle, IReadOnlyList<PhysicsNotice> Notices, double PaddleAngle);
+    private sealed record Run(ulong Command, List<(ulong T, bool On)> Led, double ServoAngle, IReadOnlyList<PhysicsNotice> Notices, double PaddleAngle, string? Overload);
 
     /// <summary>Una corrida del ejemplo: el circuito con el micro falso, la escena del montaje acoplada y el reloj de la física.</summary>
     private static Run Scenario(double seconds)
@@ -80,7 +80,7 @@ public sealed class AcceptanceTests(ITestOutputHelper output)
         for (double t = 0; t < seconds - 1e-9; t += 0.05) live.Advance(0.05);
         var frame = scene.FrameOf("P3")!.Value;
         var along = frame.Rotate(new Point3d(1, 0, 0));
-        return new Run(firmware.CommandNs ?? 0, [.. firmware.LedChanges], servo.Angle, [.. devices.SelectMany(d => d.Notices)], Math.Atan2(-along.Z, along.X));
+        return new Run(firmware.CommandNs ?? 0, [.. firmware.LedChanges], servo.Angle, [.. devices.SelectMany(d => d.Notices)], Math.Atan2(-along.Z, along.X), live.Fault?.Message);
     }
 
     /// <summary>
@@ -115,6 +115,8 @@ public sealed class AcceptanceTests(ITestOutputHelper output)
     {
         var run = Scenario(2.9);
         Assert.Contains(run.Notices, n => n.Code == "FISICA_SERVO_TOPE");
+        // El servo atascado tira de 650 mA del buck (3 A) y no de la NodeMCU: ninguna sobrecarga detiene la simulación.
+        Assert.Null(run.Overload);
         // A los 2,5 s el servo vuelve a 0°: el botón suelta y el LED se apaga (al arrancar, el pull-up da un flanco que deja el LED apagado).
         var after = run.Led.Where(l => l.T > run.Command).ToList();
         Assert.Equal([true, false], after.Select(l => l.On));

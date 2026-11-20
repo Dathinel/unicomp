@@ -41,9 +41,18 @@ internal static class ServoButtonExample
         c.Components.Add(new ComponentInstance("U1", "NodeMCU_32S", Firmware: Unicomp.Core.Code.CodeWorkspace.EmbeddedPath("U1", "servo_boton")));
         c.Components.Add(new ComponentInstance("M1", "Servo_SG90"));
         c.Components.Add(new ComponentInstance("SW1", "Pulsador_6x6"));
+        // El servo no cuelga del 5V de la NodeMCU (va por USB y no da los 650 mA del SG90 atascado): fuente de 12 V → buck a 5 V → servo, con la masa común.
+        c.Components.Add(new ComponentInstance("V1", "Fuente_12V_5A"));
+        c.Components.Add(new ComponentInstance("PS1", "Buck_LM2596", 5));
         c.Components.Add(new ComponentInstance("R1", "Resistencia_10k", 220));
         c.Components.Add(new ComponentInstance("D1", "LED_5mm_Rojo"));
         void Wire(string x, string y) => c.Connect(GuideStep.ParsePin(x), GuideStep.ParsePin(y));
+        Wire("V1.+V1", "PS1.IN+");
+        Wire("V1.-V1", "PS1.IN-");
+        Wire("PS1.OUT+", "M1.+");
+        Wire("PS1.OUT-", "M1.-");
+        Wire("M1.-", "V1.-V1");
+        Wire("M1.-", "U1.GND");
         Wire("U1.G13", "M1.S");
         Wire("U1.G27", "SW1.1");
         Wire("SW1.2", "U1.GND");
