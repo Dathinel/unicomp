@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Runtime.Versioning;
 using Unicomp.App.Services.Micros;
 using Unicomp.Core.Code;
+using Unicomp.Core.Progress;
 using Unicomp.Core.Editor;
 using Xunit.Abstractions;
 
@@ -95,6 +96,29 @@ public sealed class CompilacionRapidaTests(ITestOutputHelper output)
         }
     }
 
+    private static List<(string Key, double Fraction)> Watch(OperationProgress progress)
+    {
+        var steps = new List<(string, double)>();
+        progress.Changed += () =>
+        {
+            var snapshot = progress.Snapshot();
+            lock (steps) steps.Add((snapshot.PhaseKey, snapshot.Fraction!.Value));
+        };
+        return steps;
+    }
+
+    private void AssertProgress(List<(string Key, double Fraction)> steps, params string[] phases)
+    {
+        (string Key, double Fraction)[] seen;
+        lock (steps) seen = [.. steps];
+        output.WriteLine(string.Join(" ", seen.Select(x => $"{x.Fraction:P0}")));
+        Assert.Equal(seen.Select(x => x.Fraction).Order(), seen.Select(x => x.Fraction));
+        Assert.True(seen.Select(x => x.Fraction).Distinct().Count() >= 4, "la barra tomó menos de 4 valores distintos");
+        Assert.Equal(1.0, seen[^1].Fraction);
+        var keys = seen.Select(x => x.Key).Where(k => k.Length > 0).Distinct().ToList();
+        Assert.Equal(phases, keys.Where(phases.Contains));
+    }
+
     [QemuFact]
     public async Task La_estacion_recompila_un_cambio_de_una_linea_por_la_via_rapida()
     {
@@ -110,18 +134,29 @@ public sealed class CompilacionRapidaTests(ITestOutputHelper output)
         const string fqbn = "esp32:esp32:nodemcu-32s";
 
         var clock = Stopwatch.StartNew();
-        var (full, _) = await cli.CompileAsync(folder, fqbn);
+        // La barra de progreso (diseno-progreso.md): fases reales con porcentajes distintos y crecientes, y 100 % al acabar.
+        using var fullProgress = new OperationProgress("Compilando", CompilePlans.Verify);
+        var fullSteps = Watch(fullProgress);
+        var (full, _) = await cli.CompileAsync(folder, fqbn, false, fullProgress);
         output.WriteLine($"completa (daemon): {clock.Elapsed.TotalSeconds:0.0} s");
         Assert.True(full.Success && !full.Quick, full.Error);
+        fullProgress.Finish(true);
+        // Lo que arduino-cli no rehace (los .o al día de una compilación de antes) y el enlace (el .map sale con el .elf) no se ven desde
+        // fuera: las fases que sí, en orden.
+        AssertProgress(fullSteps, "completa.bibliotecas", "completa.imagen");
         // Una línea nueva dentro de setup() que se ve por el serie: todo lo de debajo baja una línea, y con ello los #line de sus prototipos.
         string nl = original.Contains("\r\n", StringComparison.Ordinal) ? "\r\n" : "\n";
         const string Begin = "  Serial.begin(115200);";
         Assert.Contains(Begin + nl, original, StringComparison.Ordinal);
         File.WriteAllText(ino, original.Replace(Begin + nl, Begin + nl + "  Serial.println(\"# compilado por la via rapida\");" + nl, StringComparison.Ordinal));
         clock.Restart();
-        var (quick, log) = await cli.CompileAsync(folder, fqbn);
+        using var quickProgress = new OperationProgress("Compilando", CompilePlans.Verify);
+        var quickSteps = Watch(quickProgress);
+        var (quick, log) = await cli.CompileAsync(folder, fqbn, false, quickProgress);
         output.WriteLine($"rápida: {clock.Elapsed.TotalSeconds:0.0} s; {log}");
         Assert.True(quick.Success && quick.Quick, quick.Error);
+        quickProgress.Finish(true);
+        AssertProgress(quickSteps, "rapida.prototipos", "rapida.compilar", "rapida.enlazar", "rapida.imagen");
         string cpp = Path.Combine(build, "sketch", "estacion_meteo.ino.cpp");
         string quickCpp = File.ReadAllText(cpp);
         string quickImage = Path.Combine(Path.GetTempPath(), "unicomp-pruebas", "rapida", "rapida.bin");

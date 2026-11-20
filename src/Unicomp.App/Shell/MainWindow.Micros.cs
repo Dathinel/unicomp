@@ -2,6 +2,7 @@ using System.Diagnostics;
 using Rodaje.App.Services;
 using Unicomp.App.Services;
 using Unicomp.App.Services.Micros;
+using Unicomp.Core.Progress;
 
 namespace Unicomp.App.Shell;
 
@@ -51,7 +52,7 @@ internal sealed partial class MainWindow
         _microBench.Folder = firmware => Canvas.Code.FolderOf(firmware);
         Canvas.Code.Bench = _microBench;
         Canvas.Code.WindowHandle = _hwnd;
-        Canvas.Code.LoadAndRun ??= reference => CompileAndRunAsync(reference);
+        Canvas.Code.LoadAndRun ??= (reference, progress) => CompileAndRunAsync(reference, null, progress);
         Canvas.Code.StartDebugging ??= (reference, optimize) => StartDebuggingAsync(reference, optimize);
         if (!_codeHooked)
         {
@@ -95,7 +96,27 @@ internal sealed partial class MainWindow
     /// «Compilar y cargar» (o Simular con programas sin cargar): compila lo que haga falta (con caché), carga cada imagen en su micro,
     /// rearma y simula, y mide del clic a la primera salida serie. <paramref name="only"/> null: todos los que hacen falta.
     /// </summary>
-    private async Task<bool> CompileAndRunAsync(string? only, Action<string>? log = null)
+    private Task<bool> CompileAndRunAsync(string? only, Action<string>? log = null, IOperationReporter? progress = null)
+    {
+        // Con barra propia si nadie la trae (Simular con programas sin cargar, «Programa…»); desde Código, la de Verificar sigue.
+        if (progress is not null || _services is not { } services) return CompileAndRunCoreAsync(only, log, progress ?? SilentReporter.Instance);
+        return RunWithProgressAsync(services, only, log);
+    }
+
+    private async Task<bool> RunWithProgressAsync(EditorServices services, string? only, Action<string>? log)
+    {
+        try
+        {
+            return await services.Progress.RunAsync("Compilando y cargando el programa", CompilePlans.CompileAndLoad, reporter => CompileAndRunCoreAsync(only, log, reporter));
+        }
+        catch (OperationCanceledException)
+        {
+            Hint("Compilación cancelada.");
+            return false;
+        }
+    }
+
+    private async Task<bool> CompileAndRunCoreAsync(string? only, Action<string>? log, IOperationReporter progress)
     {
         if (Session is not { } session) return false;
         EnsureMicros(session);
@@ -124,7 +145,7 @@ internal sealed partial class MainWindow
         foreach (var micro in micros)
         {
             Refresh($"Compilando {Path.GetFileName(ArduinoCli.SketchFolder(micro.Firmware!))} para {micro.Reference} con arduino-cli…");
-            var build = await bench.BuildAndLoadAsync(micro, catalog.Get(micro.DefinitionId));
+            var build = await bench.BuildAndLoadAsync(micro, catalog.Get(micro.DefinitionId), progress: progress, cancellationToken: progress.Cancellation);
             if (!build.Ok)
             {
                 Notify(NotificationSeverity.Error, $"El programa de {micro.Reference} no compiló", build.Message);
@@ -134,14 +155,16 @@ internal sealed partial class MainWindow
         }
 
         log?.Invoke($"cargado: {bench.Status}");
+        progress.Phase(CompilePlans.Start.Key);
         session.Live.Reset();
         session.Live.Run();
         Refresh(bench.Status);
         log?.Invoke("simulando");
         string first = micros[0].Reference;
+        progress.Detail($"esperando la primera línea del serie de {first}");
         while (clock.Elapsed < TimeSpan.FromSeconds(60) && session.Live.Running && session.Live.Serial(first).Length == 0 && session.Live.Snapshot?.Warnings.Any(w => w.Code is "MICRO_SIN_ABRIR" or "MICRO_CERRADO") != true)
         {
-            await Task.Delay(50);
+            await Task.Delay(50, progress.Cancellation);
             log?.Invoke($"t = {session.Live.Snapshot?.Time ?? 0:0.000} s, {session.Live.Serial(first).Length} caracteres");
         }
         bool running = session.Live.Serial(first).Length > 0;

@@ -180,10 +180,40 @@ public sealed class OperationProgressTests
     {
         using var progress = New(new ManualTime());
         progress.Phase("compilar");
-        progress.Text("compilando sketch.ino");
+        progress.Detail("compilando sketch.ino");
         Assert.Equal("compilando sketch.ino", progress.Snapshot().PhaseText);
         progress.Phase("enlazar");
         Assert.Equal("enlazando", progress.Snapshot().PhaseText);
+    }
+
+    [Fact]
+    public void Replanning_a_group_swaps_its_phases_keeps_the_ones_around_and_never_moves_the_bar_back()
+    {
+        var time = new ManualTime();
+        var history = new PhaseHistory();
+        ProgressPhase[] full = [new("completa.a", "buscando bibliotecas", 10, "compilar"), new("completa.b", "compilando", 8, "compilar")];
+        ProgressPhase[] quick = [new("rapida.a", "prototipos", 1, "compilar"), new("rapida.b", "compilando", 4, "compilar"), new("rapida.c", "enlazando", 5, "compilar")];
+        using var progress = new OperationProgress("Compilando", [new("preparar", "preparando", 1), .. full, new("cargar", "cargando", 1)], history, time);
+        progress.Phase("preparar");
+        time.Advance(2);
+        double before = progress.Snapshot().Fraction!.Value;
+        progress.Replan("compilar", quick);
+        var after = progress.Snapshot();
+        Assert.True(after.Fraction >= before);
+        Assert.Equal(5, after.PhaseCount);
+        Assert.Equal("preparar", after.PhaseKey);
+        progress.Phase("rapida.a");
+        progress.Phase("rapida.c");
+        Assert.Equal("rapida.c", progress.Snapshot().PhaseKey);
+        // La primera del grupo y la última siguen donde estaban: la fase de después del grupo es la de antes.
+        progress.Phase("cargar");
+        Assert.Equal(("cargar", 4), (progress.Snapshot().PhaseKey, progress.Snapshot().PhaseIndex));
+        progress.Finish(true);
+        Assert.Equal(1.0, progress.Snapshot().Fraction);
+        // Solo se recuerda lo que de verdad corrió: la fase de antes del grupo y las del grupo nuevo, no las del viejo.
+        Assert.NotNull(history.Expected("preparar"));
+        Assert.Null(history.Expected("completa.a"));
+        Assert.NotNull(history.Expected("rapida.c"));
     }
 
     [Theory]
