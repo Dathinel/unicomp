@@ -18,6 +18,9 @@ internal sealed class ProgressPresenter
     private readonly SettingsStore _settings;
     private readonly PhaseHistory _history;
 
+    /// <summary>La última foto de una operación acabada (la autoprueba mira que llegó a 100 %).</summary>
+    public ProgressSnapshot? Last { get; private set; }
+
     public ProgressPresenter(IShellHost shell, SettingsStore settings)
     {
         _shell = shell;
@@ -50,6 +53,7 @@ internal sealed class ProgressPresenter
         finally
         {
             progress.Finish(ok);
+            Last = progress.Snapshot();
             timer?.Stop();
             _shell.ShowProgress(null);
             _settings.SaveIfChanged();

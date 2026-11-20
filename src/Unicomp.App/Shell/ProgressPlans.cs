@@ -39,6 +39,14 @@ public static class MechanicsPlans
 
     public static readonly IReadOnlyList<ProgressPhase> ExportObj = [new("obj.preparar", "reuniendo las mallas", 1), new("obj.escribir", "escribiendo el OBJ", 2)];
 
+    /// <summary>Exportar un plano (PDF y DXF): recomponerlo con el montaje de ahora, el PDF y el DXF (en otro hilo, para que la barra se repinte).</summary>
+    public static readonly IReadOnlyList<ProgressPhase> Drawing =
+    [
+        new("plano.componer", "recomponiendo el plano con el montaje", 3),
+        new("plano.pdf", "escribiendo el PDF", 3),
+        new("plano.dxf", "escribiendo el DXF", 1),
+    ];
+
     public static readonly IReadOnlyList<ProgressPhase> Import = [new("importar.leer", "leyendo y convirtiendo el archivo", 6)];
 
     /// <summary>El informe: las vistas 3D, el esquema, las tablas y el osciloscopio, y abrir la página.</summary>

@@ -512,7 +512,9 @@ internal sealed partial class DrawingView : UserControl, IEditorView
         }
         string name = (Sheet!.Fields.Number.Length > 0 ? Sheet.Fields.Number : "plano").Replace(' ', '-');
         if (PickSave is null || await PickSave(name) is not { } path) return;
-        var files = await WriteAsync(path);
+        var files = _services is { } services
+            ? await services.Progress.RunAsync("Exportando el plano", Unicomp.App.Shell.MechanicsPlans.Drawing, p => WriteAsync(path, p), canCancel: false)
+            : await WriteAsync(path);
         Exported.Text = $"Exportado: {string.Join(", ", files.Select(Path.GetFileName))}.";
     }
 
@@ -550,8 +552,10 @@ internal sealed partial class DrawingView : UserControl, IEditorView
     /// Escribe el PDF en <paramref name="pdfPath"/> y el DXF a su lado, siempre con el plano del montaje de ahora (recompone antes si
     /// cambió); no escribe si algo bloquea. La primera vez fija la fecha de emisión en el cajetín (ISO 7200: no cambia en cada exportación).
     /// </summary>
-    public async Task<List<string>> WriteAsync(string pdfPath)
+    public async Task<List<string>> WriteAsync(string pdfPath, Unicomp.Core.Progress.IOperationReporter? progress = null)
     {
+        progress ??= Unicomp.Core.Progress.SilentReporter.Instance;
+        progress.Phase("plano.componer");
         await EnsureCurrentAsync();
         if (!Current || Blocked().Count > 0) throw new InvalidOperationException("El plano tiene algo que lo bloquea.");
         if (Sheet is { Fields.Date.Length: 0 })
@@ -563,9 +567,12 @@ internal sealed partial class DrawingView : UserControl, IEditorView
         }
         var page = Page!;
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(pdfPath))!);
-        File.WriteAllBytes(pdfPath, DrawingPdf.Write([page]));
         string dxf = Path.ChangeExtension(pdfPath, ".dxf");
-        File.WriteAllText(dxf, DrawingPdf.Dxf(page), System.Text.Encoding.ASCII);
+        // En otro hilo: con el de la interfaz ocupado la barra no se repinta y parecería colgado.
+        progress.Phase("plano.pdf");
+        await Task.Run(() => File.WriteAllBytes(pdfPath, DrawingPdf.Write([page])));
+        progress.Phase("plano.dxf");
+        await Task.Run(() => File.WriteAllText(dxf, DrawingPdf.Dxf(page), System.Text.Encoding.ASCII));
         return [pdfPath, dxf];
     }
 
