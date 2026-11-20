@@ -2023,7 +2023,8 @@ Las decisiones que el diseño recomendaba se tomaron sin preguntar; están escri
 
 **Pendiente:**
 
-- La placa real, con el hardware (punto 6 de las pruebas a mano).
+- **La autoprueba (`build\app.ps1 -Autoprueba`, línea `micropython`) y el AOT publicado: pendientes** (no se ejecutaron porque había `medicion-en-curso.txt`); hasta entonces la interfaz nueva (`CodeView.MicroPython.cs`) y `SerialPortLink` solo están compilados en Debug.
+- **La placa real, sin probar con hardware** (punto 6 de las pruebas a mano): la placa de Daniel no se ha tocado.
 - El Python embebido y empaquetar Jedi y los stubs con la instalación (hoy: `pip install --target`).
 - `network`, Wi-Fi y demás de MicroPython: solo están probados el REPL, los archivos, `machine`, `onewire` y `ds18x20`.
 - Subcarpetas en el proyecto (`lib\`): el proyecto del micro solo sube los `.py` de su carpeta y de `src\`; las demás se suben desde «Archivos del micro…».
