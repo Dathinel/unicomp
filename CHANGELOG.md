@@ -24,6 +24,12 @@ Una entrada por tarea: qué cambia para quien usa la app y la evidencia. El deta
 - **Compilación rápida sin cabecera precompilada:** se quitó la cabecera precompilada de fondo (la que más fallaba y ahorraba ~2 s) con su huella de dependencias y sus pruebas; sin proceso de fondo. Un cambio de una línea de la estación tarda **10,5 s** (CPU al 11–17 %; antes 7,3–7,4 s con la cabecera; 28 s por el daemon): la meta «< 10 s» queda en «en torno a 10 s». Cifras en `docs/experimentos.md`, guía en `docs/guia/codigo.md`.
 - Los seis hallazgos de ucrev3 y la decisión sobre la rápida, en `docs/diseno-micros-fisica.md` («Tercera revisión»).
 
+### Revisión ucrev4: huella de antes de compilar, cerrojo entre procesos y depurador (20-nov, `main`)
+
+- **Compilar:** la imagen se guarda en la caché bajo el contenido con que se compiló (no el de una edición guardada durante la compilación); la exclusión por carpeta de compilación vale también entre procesos (archivo de cerrojo) y la huella de la imagen se escribe atómicamente; varias copias del mismo sketch publican a la vez en la caché sin pisarse (carpeta temporal única y la imagen la última).
+- **Depurador:** un punto de parada por un sufijo de la ruta tiene que conservar al menos la carpeta y el archivo pedidos (un único homónimo de otra carpeta ya no se acepta), y si gdb no llega a quitar un punto ambiguo, sigue en la lista y el error lo dice.
+- Los cinco hallazgos y lo que queda, en `docs/diseno-micros-fisica.md` («Cuarta revisión»).
+
 ### Biblioteca limpia de marcas, piezas de F4 y F5 y la banda desde la App (17-nov, `main`)
 
 - **Biblioteca sin rutas, textos personales ni logotipos** (`diseno-cad.md` §7.6): `build\revisar-biblioteca.py` sale limpio sobre las 236 piezas. Fuera la ruta `D:\cosas uni\…` de las LCD 1602, el «lab 2» y las fotos personales, el rótulo «EBYTE» del E01-ML01DP5 (blindaje liso), «Joy-it», «Adafruit #815», «Pololu #713», «Songle», «Mean Well», «Ai-Thinker» y «DOIT»; `Laptop_TUF_A15` pasa a **`Portatil_15`** sin el logotipo «TUF GAMING». Revisión visual de logotipos hecha (`legal.md`): también se quitaron «TI» e «IR» de las marcas impresas de los 74HC14/74HC86 y del IRLZ44N y «ESPRESSIF» con su FCC ID del blindaje del ESP-WROOM-32.

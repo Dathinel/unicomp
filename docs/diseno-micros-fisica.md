@@ -2019,3 +2019,21 @@ Revisión de lectura de ChatGPT sobre `35b3b09..6f15e94` (seis hallazgos, cinco 
 **Cifra medida** (`experimentos.md`, «Sin cabecera precompilada»): un cambio de una línea de la estación, **10,5 s** por la vía rápida (sketch 4,05 s, enlace 4,5 s, imagen y tamaño 1,9 s; CPU al 11–17 %, no en reposo del todo; en reposo la medición de antes sin cabecera daba 10,1–10,3 s). La meta de «< 10 s» (§8.3) queda en «en torno a 10 s». La prueba QEMU de la rápida sigue pasando: la imagen arranca e imprime su línea nueva y es byte a byte la de arduino-cli.
 
 **Pendiente de esta tanda:** los hallazgos 7 (caché de `spi_pads`) y 10 (la magnitud de los sensores ópticos al descolgar la física) de ucrev2 siguen pendientes, sin tocar; la rápida sigue sin usarse con sketches de varios archivos; la vía del daemon del límite global no tiene prueba.
+
+### Cuarta revisión (ucrev4, ChatGPT)
+
+Revisión de lectura de ChatGPT sobre `6f15e94..61a1c03` (cinco hallazgos medios, ninguno alto; `mesa-agentes/datos/trabajos/codex-ucrev4-20261120-034401/final.txt`), que además confirma que la retirada de la cabecera precompilada no dejó restos. Cada uno se comprobó con una prueba vista fallar; **los cinco se reprodujeron** (el 2 solo en su parte determinista: la intercalación exacta de dos procesos no se puede provocar). Un commit por hallazgo.
+
+| # | Hallazgo | ¿Reproducido? | Commit |
+|---|---|---|---|
+| 1 | Una edición durante la compilación guarda la imagen A bajo la huella de B | Sí | `a907e13` |
+| 2 | Dos procesos de Unicomp se borran o certifican la imagen | Parcial | `02437bc` |
+| 3 | Un único homónimo de otra carpeta se acepta | Sí | `aa69607` |
+| 4 | El borrado fallido del punto ambiguo lo deja activo y fuera de la lista | Sí | `a79e9ad` |
+| 5 | Copias del mismo sketch comparten el temporal de la caché | Sí (3 de 3) | `1b33a25` |
+
+- **1.** La huella se calcula una vez, antes de compilar, y se pasa a todo lo que publica (la huella de la imagen, la clave de la caché de `Keep`, `IdeBuild`). Prueba sin toolchain: el `arduino-cli` falso edita el `.ino` y da la compilación por buena.
+- **2.** Es alcanzable, pero poco: dos Unicomp (o el de la autoprueba y el de siempre) sobre el mismo sketch. Se hizo lo mínimo: además del semáforo del proceso, la compilación abre en exclusiva `unicomp-rapida\compilando.cerrojo` mientras dura (un `Mutex` con nombre no sirve con `await`: tiene dueño de hilo; el archivo lo suelta el sistema si el proceso se cae y, pasado el máximo de una compilación, se sigue sin él). `imagen.huella` se escribe en un temporal único y se publica con `File.Move` sobre la anterior, y su lectura en `IdeBuild` va dentro del `try`. Pruebas: «otro proceso» es un `FileStream` en exclusiva sobre el cerrojo (la compilación espera) y sobre la huella (`IdeBuild` da null; lanzaba `IOException`). **Sin probar:** la intercalación exacta de dos procesos reales.
+- **3.** Si el pedido tiene dos o más componentes, el archivo donde gdb pone el punto tiene que acabar al menos en «carpeta/archivo» del pedido (`a/control.cpp`). El caso de las carpetas temporales de sesión sigue valiendo porque la carpeta del sketch se llama como su `.ino` (`…/<sesión>/codigo/U1/servo_boton/servo_boton.ino`). **Limitación que queda:** otro `a/control.cpp` bajo otra raíz es indistinguible por el nombre, y un pedido de un solo componente se acepta con el nombre suelto.
+- **4.** El punto se apunta en la lista nada más ponerlo y se quita por `RemoveBreakpointAsync` (que solo lo saca de la lista cuando gdb lo borra); si el borrado falla, el punto sigue en la lista con su id y el error dice que sigue activo. El gdb falso de la prueba lleva ahora inventario de puntos y borrado que se puede hacer fallar.
+- **5.** `Keep` prepara imagen, ELF y carpeta en una carpeta temporal única de la caché (Guid) y los publica por turnos: el ELF y la carpeta primero, la imagen la última (lo que `Cached` toma por «completo»). Con ocho copias a la vez, todas bien; antes, archivo en uso. **Pendiente:** el cerrojo de `Keep` es del proceso; entre dos procesos queda la posibilidad de mezclar ELF y carpeta de dos copias del mismo contenido (los binarios son iguales; solo cambiaría de qué carpeta lee el depurador).
