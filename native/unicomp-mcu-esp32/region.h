@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
-// Región compartida entre Unicomp y unicomp-mcu-esp32, layout 1.2 (diseno-micros-fisica.md §2.4.6; 1.1 añade el depurador, F3;
-// 1.2, los pines de bus: 1-Wire y SPI por llamadas).
+// Región compartida entre Unicomp y unicomp-mcu-esp32, layout 1.3 (diseno-micros-fisica.md §2.4.6; 1.1 añade el depurador, F3;
+// 1.2, los pines de bus: 1-Wire y SPI por llamadas; 1.3, la radio: NET_RX y NET_TX de ESP-NOW).
 // La usan el módulo y tools\qemu-anfitrion\mundo-prueba.c; el lado C# tiene sus propias constantes.
 #pragma once
 #include <stdint.h>
@@ -8,7 +8,7 @@
 
 #define UC_MAGIC 0x534D4355u   // «UCMS»
 #define UC_LAYOUT_MAJOR 1
-#define UC_LAYOUT_MINOR 2
+#define UC_LAYOUT_MINOR 3
 #define UC_REGION_BYTES 0x54000u
 
 // Cabecera
@@ -102,6 +102,10 @@ enum {
 enum { DBG_BREAK = 1, DBG_PIN_MASKS = 2 };
 // BUS_PINS (1.2): a = 1 los GPIO con 1-Wire, a = 2 los CS de dispositivos SPI; carga u64 máscara y u64 reservado
 enum { BUS_ONEWIRE = 1, BUS_SPI_CS = 2 };
+// NET_RX / NET_TX (1.3): a = interfaz (0 = Wi-Fi); carga i32 rssi (dBm; en NET_TX, 0), u32 n (14 a 1518), u64 reservado y la trama
+// Ethernet que esp32_wifi manda o recibe (ESP-NOW y su ACK; el resto del Wi-Fi sigue por SLIRP)
+#define NET_HDR 16
+#define NET_MAX 1518
 #define UART_TX_MAX 4064
 #define UART_RX_MAX 4080
 

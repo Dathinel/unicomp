@@ -60,6 +60,10 @@ Ctrl+5 abre la pestaña Código: programas cada micro del circuito en C++ de Ard
 
 El mismo ESP32 emulado corre MicroPython (firmware oficial de micropython.org, instalado desde el gestor de placas con su barra de progreso): REPL en el monitor, archivos de la flash por el REPL en crudo, F5 para ejecutar el archivo abierto y autocompletado con Jedi y los stubs. El `main.py` del canal de temperatura (`onewire` y `ds18x20`) lee el DS18B20 simulado. La guía completa está en [micropython.md](micropython.md).
 
+## Animación
+
+Ctrl+Mayús+T abre el panel de animación bajo el lienzo: claves de ubicación y giro con el modelo de Blender (curvas con manejadores, marcadores, cámaras ligadas a marcadores), autoclave y reproducción en el 3D. La guía completa está en [animacion.md](animacion.md).
+
 ## Cámara y audio
 
 Las webcams del catálogo salen por `http://127.0.0.1:8090/<ref>.mjpg` para `cv2.VideoCapture`; Ctrl+Num 0 mira por la cámara; con Sonido encendido los zumbadores suenan por el altavoz (`tone(25, 440)` da 440 Hz) y el micrófono MAX4466 oye un generador, un aplauso o el micrófono del PC. La guía completa está en [camara-audio.md](camara-audio.md).
@@ -74,6 +78,7 @@ Ayuda › **Recorrido inicial** repite el tour de seis pasos y **Volver a mostra
 
 ## Más guías
 
+- [Animación](animacion.md): el panel de tiempo bajo el lienzo, claves y curvas con las teclas de Blender, autoclave, marcadores y cámaras por marcador, y lo que todavía no hace.
 - [La pestaña Código](codigo.md): proyectos por micro, editor, compilación con Arduino, memoria y atajos.
 - [MicroPython](micropython.md): instalar el firmware por placa, cargar y ejecutar, el REPL en el monitor, los archivos del micro por el REPL en crudo, Jedi con los stubs y la placa real.
 - [El depurador](depurador.md): puntos de parada, pasos, variables, tareas de FreeRTOS, periféricos y parada del mundo.
@@ -89,4 +94,5 @@ Ayuda › **Recorrido inicial** repite el tour de seis pasos y **Volver a mostra
 - [Proyecto en carpeta y equipo](proyecto-en-carpeta.md): formato .unicompdir para Git u OneDrive, archivos por sección, identidad local y trabajo en grupo.
 - [Tarjetas de las placas ESP32](tarjetas-placas.md): periféricos, nombres de Arduino y tabla de pines por placa.
 - [Cámara y audio virtuales](camara-audio.md): las webcams del catálogo por MJPEG local para OpenCV (ArUco incluido), «mirar por la cámara», los zumbadores por el altavoz y el micrófono analógico con su fuente de audio.
+- [La radio del montaje](radio.md): el aire común de los micros y los módulos, con tiempo virtual y pérdidas por distancia; ESP-NOW entre dos ESP32, el nRF24 (E01) por SPI y el Wi-Fi en modo estación con la red del montaje.
 - [La biblioteca de componentes y su licencia](biblioteca.md): catálogo de piezas 3D, regeneración con Blender y licencia CC BY 4.0 con permiso añadido para tus diseños.

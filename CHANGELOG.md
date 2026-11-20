@@ -13,12 +13,24 @@ Una entrada por tarea: qué cambia para quien usa la app y la evidencia. El deta
 - **No se puede depurar por líneas:** el firmware del ESP32 no trae `sys.settrace` (medido); F5 ejecuta el archivo y el depurador avisa por qué no actúa.
 - Licencias en `docs/legal.md` y `LICENCIAS.md` (MicroPython, jedi-language-server y los stubs). Guía: `docs/guia/micropython.md`; cifras: `docs/experimentos.md` («F7»); repaso a mano: «MicroPython (F7)» en `docs/pruebas-a-mano.md`.
 
+### Ronda A1: panel de animación (20-nov, `ronda/a1`)
+
+- **Panel de animación** bajo el lienzo (Ctrl+Mayús+T) en Montaje, Dividido y Mecánica: barra de tiempo, Hoja de claves, Curvas con manejadores, marcadores, cámaras desde la vista ligadas a marcadores (el cambio de cámara se ve con Num 0), autoclave (marco rojo) y las teclas de Blender (I, Alt+I, Espacio, flechas, M, Ctrl+B, T, V). La escena reproduce las pistas con el tiempo del montaje sin mover el montaje (D-001); cada edición es un paso de deshacer y todo va en el `.unicomp` y en el proyecto en carpeta.
+- **Pruebas:** 15 secuencias de edición contra Blender 5.1 (`build\blender-edicion.py`), reglas a mano, reloj, sesión y eje del tiempo; autoprueba con la línea `animacion` y medición `animacion_30_canales`: 30 canales reproduciendo a una media de 6,65 ms por cuadro (p95 24,8 ms, igual de alto sin animación) y 3 µs para evaluarlos (`docs/experimentos.md`). Guía en `docs/guia/animacion.md`, 15 puntos con ratón en `docs/pruebas-a-mano.md` y «Resultado de A1» en `docs/diseno-equipo-animacion-plataformas.md`.
 ### Barras de progreso en toda operación larga (20-nov, `main`)
 
 - **Componente común** (`Unicomp.Core.Progress.OperationProgress`): fases con lo que tardaron las últimas ejecuciones (en los ajustes), porcentaje que no retrocede, «quedan ~N s», «Sigue trabajando · último avance hace N s» pasados 8 s sin avance, cancelación, y el texto del Narrador.
 - **En la app:** una barra determinada en el InfoBar (con Cancelar si se puede parar) para Verificar, Compilar y cargar, Simular con programas sin cargar, «Programa…», Fijar versiones, Depurar (de compilar a leer los símbolos de gdb), esfuerzos, estudio de movimiento, comprobar choques, exportar a STEP/OBJ, importar, Fabricar, exportar un plano, y el informe; dentro del diálogo, el gestor de placas y bibliotecas (porcentaje de la descarga) y Subir a la placa real (porcentaje de esptool). Sin rueda en la pestaña Código.
 - **Sin barra todavía:** abrir un proyecto grande, las miniaturas, SVG/PNG/CSV (ver `docs/diseno-progreso.md`).
 - Autoprueba: línea `progreso:` (barra determinada con 4 valores crecientes, Cancelar y 100 %). Diseño en `docs/diseno-progreso.md`; repaso a mano en `docs/pruebas-a-mano.md` («Barras de progreso»); guías en `docs/guia/codigo.md` y `micros.md`.
+
+### F8: radio del montaje (20-nov, `ronda/f8`)
+
+- **Un aire común** para los micros y los módulos de radio, en tiempo virtual: cada trama llega al fin de su tiempo en el aire más la latencia configurada, o se pierde según la distancia entre las piezas (RSSI contra la sensibilidad del receptor, modelo log-distancia) o con una pérdida fija; la semilla hace que dos corridas pierdan las mismas tramas. Las posiciones salen de las piezas colocadas en el 3D y de los cuerpos de la mecánica que las sujetan.
+- **ESP-NOW entre dos ESP32 emulados**, con el firmware real: 1000 mensajes con 20 ms de latencia y un 20 % de pérdida configurados dan 20,1 ms medidos en los micros y un 17,9 % de pérdida; el envío a una MAC espera su ACK por el mismo aire. Módulo con el layout 1.3 y parches 0010 y 0011 del fork (`build\compilar-qemu-esp32.ps1`).
+- **nRF24 (E01-ML01DP5) por SPI** con sus registros, FIFO, ACK automático, reintentos, IRQ y `RPD`: `estacion_meteo` con `USAR_E01 = 1` y `receptor_e01` se hablan en dos ESP32 y el receptor imprime las líneas de la estación (a la resolución de su paquete de 32 B).
+- **Wi-Fi en modo estación** con la red del montaje: el emulador solo ofrece la red que pide el programa (o la que fija quien abre el micro) en lugar de las tres de ejemplo; la red es abierta.
+- Guía `docs\guia\radio.md`; cifras en `experimentos.md` («F8») y decisiones, desviaciones y pendientes en `diseno-micros-fisica.md` («Resultado de F8»).
 
 ### F6: cámara y audio virtuales (20-nov, `ronda/f6`)
 

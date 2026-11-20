@@ -38,14 +38,16 @@ public sealed class CircuitMcuPort : IMcuPort
     private readonly int[] _uartTx = [-1, -1, -1], _uartRx = [-1, -1, -1];
     private readonly List<(int Uart, byte[] Bytes)> _serialIn = [];
     private bool _primed, _busCalls;
+    private readonly string? _mac;
+    private Radio.McuRadioNode? _radio;
 
-    public CircuitMcuPort(CircuitSimulation simulation, string reference, I2cBus? i2c = null, string board = "ESP32")
+    public CircuitMcuPort(CircuitSimulation simulation, string reference, I2cBus? i2c = null, string board = "ESP32", string? mac = null)
     {
         ArgumentNullException.ThrowIfNull(simulation);
         ArgumentException.ThrowIfNullOrEmpty(reference);
         if (!simulation.Elements.TryGetValue(reference, out var e) || e is not McuPins pins)
             throw new ArgumentException($"{reference} no está emulado en esta simulación.", nameof(reference));
-        (_sim, _pins, _reference, I2c, Board, _devices) = (simulation.Simulator, pins, reference, i2c, board, simulation.Devices);
+        (_sim, _pins, _reference, I2c, Board, _devices, _mac) = (simulation.Simulator, pins, reference, i2c, board, simulation.Devices, mac);
         (_gnd, _vdd, _en) = (pins.Nodes[0], pins.Nodes[1], pins.Nodes[2]);
         Array.Fill(_index, -1);
         for (int i = 0; i < pins.Gpios.Count; i++) _index[pins.Gpios[i]] = i;
@@ -98,6 +100,16 @@ public sealed class CircuitMcuPort : IMcuPort
         for (int g = 0; g < CosimLayout.Gpios; g++)
             if ((((OneWireMask | SpiCsMask) >> g) & 1) != 0) _devices.SetSync(GpioNode(g));
     }
+
+    /// <summary>Layout 1.3: el Wi-Fi del micro entra en el concentrador del montaje con la MAC de su eFuse.</summary>
+    public void UseNet()
+    {
+        if (_radio is null && _mac is not null) _radio = new Radio.McuRadioNode(_devices.Radio, _reference, _mac);
+    }
+
+    public void NetTx(ulong emittedNs, ReadOnlySpan<byte> frame) => _radio?.Transmit(emittedNs, frame);
+
+    public void CollectNet(List<Radio.McuNetFrame> into) => _radio?.Take(into);
 
     public IReadOnlyList<(int Uart, byte[] Bytes)> TakeSerialIn()
     {

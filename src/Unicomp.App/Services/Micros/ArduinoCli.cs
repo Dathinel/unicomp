@@ -584,8 +584,33 @@ public sealed partial class ArduinoCli(string executable, string cacheFolder)
         return value is { Length: >= 8 and <= 63 } && value.All(c => c is >= ' ' and <= '~') ? value : null;
     }
 
+    /// <summary>
+    /// La red a la que se une el sketch en modo estación (<c>WiFi.begin("red", …)</c>, con una constante o un <c>#define</c> del mismo
+    /// sketch): el emulador la ofrece como la red del montaje. Null si no hay o no se puede saber (<c>shortcut</c>: lee el texto).
+    /// </summary>
+    public static string? StationSsid(string sketchFolder)
+    {
+        if (!Directory.Exists(sketchFolder)) return null;
+        string text = string.Join('\n', Directory.EnumerateFiles(sketchFolder)
+            .Where(f => Path.GetExtension(f).ToLowerInvariant() is ".ino" or ".h" or ".hpp" or ".cpp")
+            .Order(StringComparer.Ordinal).Select(File.ReadAllText));
+        text = BlockComment().Replace(LineComment().Replace(text, ""), "");
+        if (StationBeginCall().Match(text) is not { Success: true } call) return null;
+        string argument = call.Groups["ssid"].Value.Trim();
+        string? value = Literal().Match(argument) is { Success: true } lit ? lit.Groups[1].Value
+            : Identifier().IsMatch(argument) && Regex.Match(text, $@"(?:#define\s+{argument}\s+|\b{argument}\s*(?:\[\s*\])?\s*=\s*)""([^""\\]*)""", RegexOptions.None, TimeSpan.FromSeconds(1)) is { Success: true } def
+                ? def.Groups[1].Value : null;
+        return value is { Length: >= 1 and <= 32 } && value.All(c => c is >= ' ' and <= '~') ? value : null;
+    }
+
+    [GeneratedRegex(@"WiFi\s*\.\s*begin\s*\(\s*(?<ssid>[^,()]+)")]
+    private static partial Regex StationBeginCall();
+
     [GeneratedRegex(@"//[^\n]*")]
     private static partial Regex LineComment();
+
+    [GeneratedRegex(@"/\*.*?\*/", RegexOptions.Singleline)]
+    private static partial Regex BlockComment();
 
     [GeneratedRegex(@"WiFi\s*\.\s*softAP\s*\(\s*[^,()]+,\s*(?<pass>[^,()]+)\s*[,)]")]
     private static partial Regex SoftApCall();

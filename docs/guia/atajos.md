@@ -73,6 +73,8 @@ Sin tecla de fábrica: Caja del módulo completa o compacta, Ficha del component
 | Panel derecho | F8 |
 | Banco | Ctrl+B, F9 |
 | Presentación | Ctrl+Mayús+P |
+| Panel de animación | Ctrl+Mayús+T |
+| Mirar por la cámara de la animación | Num 0 |
 | Buscar en el catálogo | Ctrl+F |
 
 Sin tecla de fábrica: Boceto de la mecánica, Pieza de la mecánica, Planos de la mecánica, Capa de cables, Capa de etiquetas, Capa de avisos, Capa de marcadores de guía, Capa de tensiones y corrientes, Escala 90 %, Escala 100 %, Escala 110 %, Escala 125 %.
@@ -136,6 +138,31 @@ Sin tecla de fábrica: Pieza nueva, Revolución, Vaciado, Ángulo de salida, Ner
 | Cara del estudio de esfuerzos | K |
 
 Sin tecla de fábrica: Proponer relaciones de las uniones, Calcular el estudio de movimiento, Explosionado automático, Calcular el estudio de esfuerzos.
+
+## Animación
+
+| Acción | Tecla |
+|---|---|
+| Reproducir o parar la animación | Espacio |
+| Cuadro anterior | ← |
+| Cuadro siguiente | → |
+| Clave anterior | ↓ |
+| Clave siguiente | ↑ |
+| Ir al principio | Mayús+← |
+| Ir al final | Mayús+→ |
+| Insertar clave en lo elegido | I |
+| Quitar la clave del cuadro actual | Alt+I |
+| Borrar las claves elegidas | Supr |
+| Elegir todas las claves | A |
+| Poner o quitar el marcador del cuadro | M |
+| Ligar la cámara elegida al marcador | Ctrl+B |
+| Interpolación de las claves… | T |
+| Tipo de manejador… | V |
+| Copiar las claves | Ctrl+C |
+| Pegar las claves en el cuadro actual | Ctrl+V |
+| Hoja de claves o Curvas | Ctrl+Tab |
+
+Sin tecla de fábrica: Autoclave, Añadir cámara desde la vista, Insertar clave de ubicación, Insertar clave de giro, Insertar clave: visible, Insertar clave: oculta, Escalar las claves ×2 en el tiempo, Escalar las claves ×0,5 en el tiempo, Reproducir en bucle.
 
 ## Depurar
 
