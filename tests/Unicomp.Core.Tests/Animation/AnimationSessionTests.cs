@@ -294,6 +294,14 @@ public class AnimationSessionTests
     }
 
     [Fact]
+    public void Channel_labels_name_the_quaternion_components_W_X_Y_Z_and_the_location_axes_X_Y_Z()
+    {
+        Assert.Equal(["Rotación W", "Rotación X", "Rotación Y", "Rotación Z"], Enumerable.Range(0, 4).Select(i => AnimationSession.ChannelLabel(AnimProperties.Rotation, i)));
+        Assert.Equal(["Ubicación X", "Ubicación Y", "Ubicación Z"], Enumerable.Range(0, 3).Select(i => AnimationSession.ChannelLabel(AnimProperties.Location, i)));
+        Assert.Equal("Visible", AnimationSession.ChannelLabel(AnimProperties.Visible, 0));
+    }
+
+    [Fact]
     public void Moving_and_scaling_the_selected_keys_follow_the_selection_and_undo_in_one_step_each()
     {
         var (s, _, uid) = Scene();

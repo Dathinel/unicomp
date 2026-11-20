@@ -237,7 +237,7 @@ public sealed class AnimationSession
         return property switch
         {
             AnimProperties.Location => "Ubicación " + axis,
-            AnimProperties.Rotation => "Rotación " + (index == 0 ? "W" : axis),
+            AnimProperties.Rotation => "Rotación " + (index switch { 0 => "W", 1 => "X", 2 => "Y", 3 => "Z", _ => axis }),
             AnimProperties.RotationEuler => "Rotación " + axis + " (°)",
             AnimProperties.Visible => "Visible",
             AnimProperties.Opacity => "Opacidad",

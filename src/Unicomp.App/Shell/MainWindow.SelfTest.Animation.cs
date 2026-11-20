@@ -53,14 +53,15 @@ internal sealed partial class MainWindow
         var ray = new Core.Geometry.Ray(board.Position(new Hole("c", 26)).ToNumerics() + System.Numerics.Vector3.UnitY * 0.1f, -System.Numerics.Vector3.UnitY);
         session.BeginMove(led);
         session.MoveCursor(ray);
+        double wantedX = (session.Ghost?.Position.X ?? 0) * 1000;
         session.Click(ray);
         Invoke("anim.autokey");
         bool montageUntouched = views.Layout.PlacementOf(led)!.Position == origin;
         var xKeys = AnimationEdit.Channel(views.Assembly.Animation!, views.Circuit.Component(led).Uid, AnimProperties.Location, 0)!.Keys;
         double xAtMid = anim.PoseOf(views.Circuit.Component(led).Uid)!.Location.X;
-        if (channels != 7 || !montageUntouched || xKeys.Count != 2 || xKeys[0].Time != 0 || xKeys[1].Time != Time.FromSeconds(1.5).Ticks || Math.Abs(xAtMid - board.Position(new Hole("c", 26)).X * 1000) > 0.5)
+        if (channels != 7 || !montageUntouched || xKeys.Count != 2 || xKeys[0].Time != 0 || xKeys[1].Time != Time.FromSeconds(1.5).Ticks || Math.Abs(xAtMid - wantedX) > 0.5 || Math.Abs(wantedX - origin.X * 1000) < 1)
         {
-            throw new InvalidDataException($"Autoprueba: «I» puso {channels} canales (7), el montaje quedó quieto {montageUntouched}, el autoclave dejó {xKeys.Count} claves en X (2), X a los 1,5 s = {xAtMid:0.00} mm.");
+            throw new InvalidDataException($"Autoprueba: «I» puso {channels} canales (7), el montaje quedó quieto {montageUntouched}, el autoclave dejó {xKeys.Count} claves en X (2), X a los 1,5 s = {xAtMid:0.00} mm (esperado {wantedX:0.00}).");
         }
 
         // Una cámara desde la vista, ligada a un marcador en el cuadro 0 y otra a los 1,5 s: el cambio de cámara por marcador.
@@ -90,7 +91,7 @@ internal sealed partial class MainWindow
         double xDuring = anim.PoseOf(views.Circuit.Component(led).Uid)!.Location.X;
         Invoke("anim.play");
         long painted = Canvas.Assembly.FramesPainted - frames0;
-        if (!playing || during < Time.FromSeconds(0.3).Ticks || xDuring <= board.Position(new Hole("c", 20)).X * 1000 - 0.5 || painted < 5)
+        if (!playing || during < Time.FromSeconds(0.3).Ticks || xDuring <= Math.Min(origin.X * 1000, wantedX) - 0.5 || xDuring >= Math.Max(origin.X * 1000, wantedX) + 0.5 || painted < 5)
         {
             throw new InvalidDataException($"Autoprueba: reproducir dejó el cabezal en {during / (double)Time.TicksPerSecond:0.00} s (sonando {playing}), el LED en x = {xDuring:0.00} mm y {painted} cuadros pintados.");
         }
@@ -114,12 +115,12 @@ internal sealed partial class MainWindow
 
         // Deshacer y rehacer: ligar la cámara fue un paso del mismo historial que mover una pieza.
         Invoke("edit.undo");
-        bool undone = views.Assembly.Animation!.Markers.Count == 2 && views.Assembly.Animation.Markers[^1].CameraId is null;
+        bool undone = views.Assembly.Animation!.Markers.Count == 1;
         Invoke("edit.redo");
-        bool redone = views.Assembly.Animation!.Markers[^1].CameraId is not null;
+        bool redone = views.Assembly.Animation!.Markers is [_, { CameraId: not null }];
         if (!undone || !redone)
         {
-            throw new InvalidDataException($"Autoprueba: deshacer dejó la cámara sin ligar {undone} y rehacer la volvió a ligar {redone}.");
+            throw new InvalidDataException($"Autoprueba: deshacer quitó el marcador de la segunda cámara {undone} y rehacer lo devolvió ligado {redone}.");
         }
 
         // Guardar y abrir: la animación vuelve del archivo con todo lo suyo (JSON generado, sin reflexión).
@@ -143,7 +144,7 @@ internal sealed partial class MainWindow
             throw new InvalidDataException($"Autoprueba: al cerrar, el panel está {Timeline.Visibility} y la animación {(anim.Open ? "sigue abierta" : "cerrada")}.");
         }
 
-        return $"animacion: panel bajo el lienzo ({diamonds} rombos y {markers} marcadores, {curveHits} puntos en Curvas), I puso {channels} canales, el autoclave dejó el montaje quieto y X = {xAtMid:0.00} mm a los 1,5 s, la cámara cambia por marcador (Cámara 1 → Cámara 2), reproducir pintó {painted} cuadros, guardar y abrir conserva todo y {undone} deshacer la quitan\n";
+        return $"animacion: panel bajo el lienzo ({diamonds} rombos y {markers} marcadores, {curveHits} puntos en Curvas), I puso {channels} canales, el autoclave dejó el montaje quieto y X = {xAtMid:0.00} mm a los 1,5 s, la cámara cambia por marcador (Cámara 1 → Cámara 2), reproducir pintó {painted} cuadros, deshacer y rehacer quitan y devuelven el marcador de la segunda cámara, y guardar y abrir conserva todo\n";
     }
 
     /// <summary>

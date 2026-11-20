@@ -161,7 +161,7 @@ internal sealed partial class TimelineView
                 XamlCanvas.SetTop(flag, h - 11);
                 Ruler.Children.Add(flag);
                 Ruler.Children.Add(Stroke(x, h - 1, x, h, Paint("GuideMarkerBrush")));
-                string name = bound && model.Cameras.Find(c => c.Id == marker.CameraId) is { } camera ? $"{marker.Name} ({camera.Name})" : marker.Name;
+                string name = bound && model.Cameras.Find(c => c.Id == marker.CameraId) is { } camera && camera.Name != marker.Name ? $"{marker.Name} ({camera.Name})" : marker.Name;
                 Ruler.Children.Add(Text(name, x + 7, 12, "MicroTextStyle", Paint(bound ? "AccentBrush" : "GuideMarkerBrush")));
                 _markerHits.Add((marker.Time, x));
             }

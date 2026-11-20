@@ -109,12 +109,12 @@ internal sealed partial class TimelineView : UserControl, IEditorView
             PlayButton.Content = ThemeResources.Icon(t.Playing ? "PauseIcon" : "PlayIcon");
             LoopButton.IsChecked = t.Loop;
             AutoKeyButton.IsChecked = anim.AutoKey;
-            AutoKeyButton.Foreground = anim.AutoKey ? ThemeResources.Brush("WarningErrorBrush") : null;
+            if (anim.AutoKey) AutoKeyButton.Foreground = ThemeResources.Brush("WarningErrorBrush"); else AutoKeyButton.ClearValue(ForegroundProperty);
             LookThroughButton.IsChecked = anim.LookThrough;
             if (RateBox.SelectedItem is not ComboBoxItem { Tag: Rational current } || !current.Equals(t.Rate))
                 RateBox.SelectedIndex = Array.FindIndex(Rates, r => r.Rate.Equals(t.Rate));
             double seconds = (t.Range.End - t.Range.Start) / (double)Time.TicksPerSecond;
-            if (Math.Abs(DurationBox.Value - seconds) > 1e-6 && DurationBox.FocusState == FocusState.Unfocused) DurationBox.Value = Math.Round(seconds, 3);
+            if ((double.IsNaN(DurationBox.Value) || Math.Abs(DurationBox.Value - seconds) > 1e-6) && DurationBox.FocusState == FocusState.Unfocused) DurationBox.Value = Math.Round(seconds, 3);
             StatusText.Text = anim.Notice ?? t.Report ?? (anim.Selection.Count > 0 ? $"{anim.Selection.Count} {(anim.Selection.Count == 1 ? "clave elegida" : "claves elegidas")}" : anim.CameraAtCursor is { } cam ? $"Cámara: {cam.Name}" : "");
         }
         finally
