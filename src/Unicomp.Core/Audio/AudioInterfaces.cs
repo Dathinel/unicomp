@@ -36,4 +36,7 @@ public interface IAudioSource
     /// por ahora (un micrófono real que aún no capturó, un archivo que acabó) y el resto es silencio.
     /// </summary>
     int Read(Span<float> destination);
+
+    /// <summary>Vuelve al principio: la simulación se rearmó y el tiempo vuelve a 0 (un aplauso de un solo uso ha de volver a sonar). Las fuentes en vivo (el micrófono del PC) no hacen nada.</summary>
+    void Rewind() { }
 }

@@ -24,6 +24,7 @@ public sealed class AudioEngine(IAudioSink sink, int blockSamples = AudioEngine.
     private readonly float[] _block = new float[blockSamples];
     private readonly Dictionary<ISoundEmitter, double> _phases = new(ReferenceEqualityComparer.Instance);
     private double[] _volumes = [];
+    private IReadOnlyList<ISoundEmitter>? _lastEmitters;
     private int _filled;
     private long _next;
 
@@ -42,6 +43,7 @@ public sealed class AudioEngine(IAudioSink sink, int blockSamples = AudioEngine.
         _next = 0;
         _filled = 0;
         _phases.Clear();
+        _lastEmitters = null;
     }
 
     /// <summary>Sintetiza hasta el instante <paramref name="time"/> (s del reloj del MNA) con el estado actual de <paramref name="emitters"/>.</summary>
@@ -70,8 +72,12 @@ public sealed class AudioEngine(IAudioSink sink, int blockSamples = AudioEngine.
 
         _next += count;
         if (target - _next > 0) _next = target;
-        // Los emisores que ya no están no guardan fase.
-        if (_phases.Count > emitters.Count) foreach (var stale in _phases.Keys.Where(k => !emitters.Contains(k)).ToList()) _phases.Remove(stale);
+        // Los emisores que ya no están no guardan fase: cada vez que cambia la lista (un zumbador quitado y otro puesto no cambia la cuenta).
+        if (!ReferenceEquals(emitters, _lastEmitters))
+        {
+            _lastEmitters = emitters;
+            foreach (var stale in _phases.Keys.Where(k => !emitters.Contains(k)).ToList()) _phases.Remove(stale);
+        }
     }
 
     /// <summary>Entrega lo sintetizado aunque no llene un bloque (al parar la simulación).</summary>

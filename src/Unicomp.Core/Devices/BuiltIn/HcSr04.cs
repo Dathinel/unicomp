@@ -105,6 +105,9 @@ public sealed class Buzzer(bool active) : IDeviceModel, ISoundEmitter
         Source = active ? "TMB12A05: 2300 ± 300 Hz a 5 V, suena desde 3 V" : "Piezo pasivo de 9 mm: resonancia en 2,7 kHz, suena con la frecuencia del PWM",
     };
 
+    /// <summary>Activo (lleva oscilador) o pasivo (suena con la frecuencia que le den).</summary>
+    public bool IsActive => active;
+
     public bool Sounding => active ? _level : _frequency > 0;
 
     public double Frequency => active ? (_level ? ActiveHertz : 0) : _frequency;
