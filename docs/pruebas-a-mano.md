@@ -282,7 +282,7 @@ Con `dist\Unicomp\Unicomp.exe` publicado ese día (AOT, 41,1 MB), `UNICOMP_DATOS
 **Hallazgos**
 
 1. **Arreglado (67d3444):** abrir `servo-boton.unicomp` decía «U1 todavía no tiene programa» aunque el archivo trae `codigo/U1/servo_boton`. Faltaba `Firmware` en U1. El ejemplo se regeneró y la prueba con QEMU sigue pasando.
-2. **Por arreglar:** al abrir ese ejemplo sale «Protoboard llena: 5 piezas sin sitio (U1, M1, SW1, R1, D1)». La protoboard no está llena: el montaje no trae posiciones en 3D y la NodeMCU y el servo no caben en ella. El texto engaña.
-3. **Por arreglar:** buscar «49» en el catálogo no encuentra el SS49E; «SS49» y «hall» sí. La búsqueda parece ir por prefijo de palabra.
-4. **Por arreglar:** el ejemplo deja el + y el − del servo sin conectar (usa la tensión nominal). Con los tres hilos conviene alimentarlo desde la NodeMCU.
+2. **Arreglado (66d1999):** el archivo no traía posiciones en 3D y nadie las completaba al abrirlo. Ahora `EditorSession` lo hace al cargar (lo que no cabe en una placa queda suelto en la mesa, sin paso de deshacer) y el aviso, si aún saliera, se llama «Piezas sin colocar» y separa «no cabe en la protoboard» de «la protoboard no tiene huecos libres». La NodeMCU sí cabe en la 830; solo el servo queda suelto.
+3. **Arreglado (b93a083):** los términos de dos caracteres con una cifra («49», «12») buscan dentro del texto; las letras sueltas siguen siendo solo prefijo de referencia. «12» ahora también trae el TB6612FNG.
+4. **Por arreglar, con un hallazgo:** alimentar el servo desde `U1.5V`/`U1.GND` hace que, al toparse con el botón (bloqueo, 650 mA), la simulación se detenga a los 0,88 s con «Sobrecarga de U1.5V: 650 mA, da como mucho 500 mA»; el escenario de §5.4 deja de cumplirse. Hace falta decidir: fuente de 5 V externa en el catálogo, otro límite para el pin 5V o dejarlo como está.
 5. **Sin probar:** «Compilar y cargar» desde la app. Esta sesión tiene `TEMP` en `C:\WINDOWS\TEMP`, donde `cc1plus` no puede escribir (las pruebas de Arduino fallan igual con ese `TEMP`; con `TEMP` en una carpeta escribible pasan).
