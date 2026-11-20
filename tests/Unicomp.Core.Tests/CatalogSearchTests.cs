@@ -20,7 +20,7 @@ public class CatalogSearchTests
     [InlineData("switch", "Pulsador_6x6")]
     [InlineData("infrarrojo", "FC-51")]
     [InlineData("micro", "ESP32_DevKit_30P;ESP32_DevKit_38P;NodeMCU_32S")]
-    [InlineData("12", "Fuente_12V_5A")]
+    [InlineData("12", "Fuente_12V_5A;TB6612FNG")]
     [InlineData("breadboard", "Protoboard_830")]
     [InlineData("esp32 micro", "ESP32_DevKit_30P;ESP32_DevKit_38P;NodeMCU_32S")]
     [InlineData("sensores", "AHT20_BMP280;DS3231;FC-51;Iman_N50_5x3;KY-003_A3144;KY-024;Mastil_estacion;Rotor_anemometro;Sonda_NTC_10k_B3950")]
@@ -30,6 +30,17 @@ public class CatalogSearchTests
     [InlineData("xyz", "")]
     public void Queries_return_the_expected_component(string query, string expected) =>
         Assert.Equal(expected.Split(';', StringSplitOptions.RemoveEmptyEntries), Ids(Exported, query));
+
+    // «49» está dentro del alias «49E» y del id «SS49E»: dos caracteres con cifra buscan en el texto, no solo por prefijo de palabra.
+    [Theory]
+    [InlineData("49")]
+    [InlineData("SS49")]
+    [InlineData("hall")]
+    public void The_SS49E_is_found_by_digits_inside_its_name(string query)
+    {
+        var f4 = CatalogJson.ReadFile(Path.Combine(AppContext.BaseDirectory, "Datos", "catalogo-f4.json"));
+        Assert.Contains("SS49E", Ids(f4, query));
+    }
 
     [Fact]
     public void Empty_query_returns_everything() => Assert.Equal(Exported.Components.Count, Ids(Exported, "  ").Length);

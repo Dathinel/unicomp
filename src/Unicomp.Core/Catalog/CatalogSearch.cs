@@ -49,7 +49,7 @@ public static class CatalogSearch
     private static string[] Terms(string word) =>
         Synonyms.FirstOrDefault(g => g.Contains(word)) ?? [word];
 
-    // Una o dos letras solo valen como prefijo de referencia («R», «C»); si no, «r» casaría con casi todo.
+    // Una o dos letras solo valen como prefijo de referencia («R», «C»); si no, «r» casaría con casi todo. Dos caracteres con una cifra («49» en SS49E) sí buscan dentro del texto.
     private static bool MatchTerm(string term, string text, string prefix) =>
-        term.Length <= 2 ? term == prefix : text.Contains(term, StringComparison.Ordinal);
+        term.Length <= 2 && !(term.Length == 2 && term.Any(char.IsAsciiDigit)) ? term == prefix : text.Contains(term, StringComparison.Ordinal);
 }
