@@ -107,13 +107,16 @@ internal sealed partial class MechanicsView
     /// C8.2: el montaje (o lo elegido) a STEP con nombres, colores y materiales. Las modeladas van con su forma exacta: se copia cada
     /// cuerpo con el candado de su pieza (la regeneración no lo toca a la vez) y el archivo se escribe en otro hilo.
     /// </summary>
-    public async Task<string> ExportStepAsync(string path, StepSchema schema, bool selectionOnly = false)
+    public async Task<string> ExportStepAsync(string path, StepSchema schema, bool selectionOnly = false, Unicomp.Core.Progress.IOperationReporter? progress = null)
     {
         ArgumentNullException.ThrowIfNull(path);
+        progress ??= Unicomp.Core.Progress.SilentReporter.Instance;
         var session = _services!.Session.Part;
         if (session.Service.Kernel is not { } kernel) return "No se pudo exportar a STEP: " + (session.Service.KernelMissing ?? "falta el kernel CAD") + ".";
         if (_commercials is not { } commercials) return "No se pudo exportar a STEP: la pestaña aún no cargó la biblioteca mecánica.";
+        progress.Phase("step.regenerar");
         if (session.Stale().Count > 0) await session.RegenerateStaleAsync();
+        progress.Phase("step.copiar");
         var model = MechanicsPanel.Snapshot(_services.Session.Views.Assembly.Mechanics);
         var only = Chosen(selectionOnly);
         var bodies = new Dictionary<string, PartResult>(StringComparer.Ordinal);
@@ -129,6 +132,7 @@ internal sealed partial class MechanicsView
             }
             string title = Title;
             var materials = _materials;
+            progress.Phase("step.escribir");
             var report = await Task.Run(() => StepExchange.Write(kernel, model, path, schema, title, p => bodies.GetValueOrDefault(p.Id),
                 p => MechanicsMesh.Build(p, model, commercials), materials, only));
             string text = $"STEP {(schema == StepSchema.Ap242 ? "AP242" : "AP214")} guardado en {Path.GetFileName(path)}: {report.Instances} pieza{(report.Instances == 1 ? "" : "s")} ({report.Exact} con su forma exacta).";
@@ -147,9 +151,11 @@ internal sealed partial class MechanicsView
     }
 
     /// <summary>C8.4: lo que se ve en Mecánica (o lo elegido) a OBJ en mm con y arriba, una pieza por objeto y su color en el .mtl.</summary>
-    public async Task<string> ExportObjAsync(string path, bool selectionOnly = false)
+    public async Task<string> ExportObjAsync(string path, bool selectionOnly = false, Unicomp.Core.Progress.IOperationReporter? progress = null)
     {
         ArgumentNullException.ThrowIfNull(path);
+        progress ??= Unicomp.Core.Progress.SilentReporter.Instance;
+        progress.Phase("obj.preparar");
         if (_panel is not { } panel) return "No se pudo exportar a OBJ: la pestaña aún no cargó la biblioteca mecánica.";
         var model = panel.Model;
         var only = Chosen(selectionOnly);
@@ -166,6 +172,7 @@ internal sealed partial class MechanicsView
         try
         {
             string title = Title;
+            progress.Phase("obj.escribir");
             int triangles = await Task.Run(() => ObjFile.Write(path, items, title));
             return string.Create(SpanishNumbers.Culture, $"OBJ guardado en {Path.GetFileName(path)} y {Path.GetFileName(Path.ChangeExtension(path, ".mtl"))}: {items.Count} objetos, {triangles} triángulos, en mm con y arriba.")
                 + (missing > 0 ? $" {missing} pieza{(missing == 1 ? "" : "s")} modelada{(missing == 1 ? "" : "s")} aún sin teselar no salieron." : "");

@@ -57,6 +57,13 @@ internal sealed class ProgressPresenter
     }
 
     /// <summary>
+    /// Para una operación que a veces corre sola y a veces dentro de otra (comprobar choques, que también hace la exportación): si ya hay
+    /// un reportero, las fases van en su barra; si no, una barra propia. Así no se tapan dos barras entre sí.
+    /// </summary>
+    public Task<T> RunOrJoinAsync<T>(IOperationReporter? outer, string title, IReadOnlyList<ProgressPhase> plan, Func<IOperationReporter, Task<T>> work, bool canCancel = false) =>
+        outer is not null ? work(outer) : RunAsync(title, plan, work, canCancel);
+
+    /// <summary>
     /// Lo mismo dentro de un diálogo (el InfoBar queda tapado): la barra, la línea y el botón Cancelar son los del diálogo. La línea
     /// queda con el último estado; el texto final lo pone quien llama.
     /// </summary>

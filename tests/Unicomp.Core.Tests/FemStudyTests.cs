@@ -48,6 +48,23 @@ public class FemStudyTests
         ],
     };
 
+    /// <summary>Calcular esfuerzos enseña su avance (diseno-progreso.md): las fases en orden, con el residuo del gradiente conjugado como avance de la última.</summary>
+    [Fact]
+    public void A_study_reports_its_phases_with_growing_percentages()
+    {
+        using var progress = new Unicomp.Core.Progress.OperationProgress("Calculando", [new("fem.preparar", "preparando", 1), new("fem.voxelizar", "voxelizando", 3), new("fem.ensamblar", "ensamblando", 2), new("fem.resolver", "resolviendo", 5)]);
+        var seen = new List<(string Key, double Fraction)>();
+        progress.Changed += () => { var s = progress.Snapshot(); lock (seen) seen.Add((s.PhaseKey, s.Fraction!.Value)); };
+        FemStudyRunner.Run(Bar(), Cantilever(100), MechanicsLibraryTests.Materials(), MechanicsLibraryTests.Commercials(), progress: progress);
+        progress.Finish(true);
+        (string Key, double Fraction)[] steps;
+        lock (seen) steps = [.. seen];
+        Assert.Equal(steps.Select(s => s.Fraction).Order(), steps.Select(s => s.Fraction));
+        Assert.True(steps.Select(s => s.Fraction).Distinct().Count() >= 4);
+        Assert.Equal(1.0, steps[^1].Fraction);
+        Assert.Equal(["fem.preparar", "fem.voxelizar", "fem.ensamblar", "fem.resolver"], steps.Select(s => s.Key).Where(k => k.Length > 0).Distinct());
+    }
+
     [Fact]
     public void A_cantilever_study_bends_like_the_beam_and_reports_its_worst_node_at_the_root()
     {
