@@ -276,13 +276,27 @@ public sealed partial class ArduinoCli(string executable, string cacheFolder)
     /// <summary>Con <paramref name="dumpProfile"/>, el informe trae el perfil de <c>sketch.yaml</c> de lo usado (F2.5).</summary>
     public async Task<(CompileReport Report, string Log)> CompileAsync(string folder, string fqbn, bool dumpProfile, CancellationToken cancellationToken = default)
     {
-        var result = await CompileCoreAsync(folder, fqbn, dumpProfile, cancellationToken).ConfigureAwait(false);
-        // Un fallo de tamaño («el programa no cabe») llega después de generar el merged.bin, y sigue ahí: IdeBuild lo daría por la
-        // imagen buena de la siguiente llamada sin cambios.
-        if (!result.Report.Success && result.Report.BuildPath is { } build)
+        bool built = false;
+        string? reported = null;
+        try
+        {
+            var result = await CompileCoreAsync(folder, fqbn, dumpProfile, cancellationToken).ConfigureAwait(false);
+            (built, reported) = (result.Report.Success, result.Report.BuildPath);
+            return result;
+        }
+        finally
+        {
+            // Lo que no acaba bien (un fallo de tamaño, una cancelación, el tiempo agotado, una excepción) puede haber dejado ya su
+            // merged.bin, más nuevo que los fuentes: IdeBuild lo daría por la imagen buena de la siguiente llamada.
+            if (!built) DropImage(folder, reported);
+        }
+    }
+
+    private void DropImage(string folder, string? reported)
+    {
+        foreach (string build in new[] { BuildFolderFor(folder), reported }.OfType<string>().Distinct())
             try { File.Delete(Path.Combine(build, Path.GetFileName(folder) + ".ino.merged.bin")); }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Trace.WriteLine($"Unicomp: no se borró la imagen de una compilación fallida: {e.Message}"); }
-        return result;
     }
 
     private async Task<(CompileReport Report, string Log)> CompileCoreAsync(string folder, string fqbn, bool dumpProfile, CancellationToken cancellationToken)
