@@ -134,6 +134,86 @@ public sealed class DepuradorTests(ITestOutputHelper output)
             host.Dispose();
         }
     }
+
+    /// <summary>
+    /// Un sketch de dentro del montaje se materializa en otra carpeta temporal en cada sesión, pero la caché por contenido sirve el
+    /// ELF compilado en la primera: sus nombres de archivo son los de aquella carpeta. Los puntos de parada que pone la pestaña
+    /// Código (con la ruta de ahora) tienen que ponerse y parar igual, y la parada tiene que decir un archivo de la carpeta de ahora.
+    /// </summary>
+    [GdbFact]
+    public Task F3_un_sketch_en_otra_carpeta_que_la_compilada_pone_sus_puntos_de_parada_y_gdb_para_en_ellos() => StopInCopy(copy => copy);
+
+    /// <summary>
+    /// Lo mismo cuando la sesión no sabe dónde está la copia: la App pasó una vez el nombre lógico del sketch dentro del montaje
+    /// («codigo/U1/…», relativo al directorio de trabajo) y no la carpeta de trabajo. El punto de parada se pone igual, por el nombre del archivo.
+    /// </summary>
+    [GdbFact]
+    public Task F3_los_puntos_de_parada_se_ponen_aunque_la_carpeta_que_se_dice_no_sea_la_de_la_copia() => StopInCopy(_ => ArduinoCli.SketchFolder("codigo/U1/estacion_meteo"), checkFile: false);
+
+    /// <summary>
+    /// Con «Optimizar para depurar» (-Og): la imagen sale de la carpeta de compilación aparte de -Og (<c>build-og</c>), compilada una vez en una
+    /// carpeta fija; la copia de la sesión la toma de la caché y depura igual. -Og puede mover la línea del punto de parada: se mira la función.
+    /// </summary>
+    [GdbFact]
+    public Task F3_con_Og_un_sketch_en_otra_carpeta_tambien_para_en_su_punto_de_parada() => StopInCopy(copy => copy, optimize: true);
+
+    private static string CopySketch(string folder)
+    {
+        Directory.CreateDirectory(folder);
+        foreach (string f in Directory.EnumerateFiles(QemuBench.Sketch!)) File.Copy(f, Path.Combine(folder, Path.GetFileName(f)), overwrite: true);
+        return folder;
+    }
+
+    private async Task StopInCopy(Func<string, string> statedFolder, bool checkFile = true, bool optimize = false)
+    {
+        const string Fqbn = "esp32:esp32:nodemcu-32s";
+        var cli = new ArduinoCli(QemuBench.Cli!, Path.Combine(Path.GetTempPath(), "unicomp-pruebas", "arduino"));
+        string image = QemuBench.StationImage;
+        if (optimize)
+        {
+            cli = cli.ForDebug();
+            var first = await cli.BuildAsync(CopySketch(Path.Combine(Path.GetTempPath(), "unicomp-pruebas", "depurar-og", "estacion_meteo")), Fqbn);
+            Assert.True(first.Ok, $"No compiló con -Og: {first.Message}\n{first.Log}");
+            image = first.Image!;
+        }
+        string copy = CopySketch(Path.Combine(Path.GetTempPath(), "unicomp-pruebas", "otra-sesion-" + Guid.NewGuid().ToString("N")[..8], "estacion_meteo"));
+        var rebuilt = await cli.BuildAsync(copy, Fqbn);
+        Assert.True(rebuilt.Cached && rebuilt.Image == image, "la copia debería salir de la caché por contenido");
+        Assert.False(string.Equals(Path.GetFullPath(copy), Path.GetFullPath(ArduinoCli.ElfSource(image)!), StringComparison.OrdinalIgnoreCase));
+
+        var host = new ModuleMcuHost(() => QemuBench.Module) { DebugReference = Micro };
+        host.Load(Micro, image, Path.Combine(Path.GetTempPath(), "unicomp-pruebas", "flash-depurador-otra"), ArduinoCli.SoftApPassword(copy));
+        var live = new LiveSimulation(QemuBench.Catalog) { Micros = host };
+        live.Set(QemuBench.Station());
+        live.SetStimulus("M3", 20 / 1.4514158);
+        live.Advance(0.0001);
+        using var pump = new WorldPump(live);
+        McuDebugSession? session = null;
+        try
+        {
+            session = await McuDebugSession.StartAsync(host, live, Micro, ArduinoCli.Elf(image), statedFolder(copy)).WaitAsync(TimeSpan.FromMinutes(3));
+            string ino = Path.Combine(copy, "estacion_meteo.ino");
+            int line = Array.FindIndex(File.ReadAllLines(ino), l => l.Trim() == "dt_previo = dt;") + 1;
+            Assert.True(line > 0, "no está «dt_previo = dt;» en el sketch");
+            var bp = await session.Debugger.AddBreakpointAsync(ino, line);
+            output.WriteLine($"punto de parada {bp.Id} en {bp.Function} 0x{bp.Address:X8} ({bp.File}:{bp.Line})");
+            await session.Debugger.ContinueAsync();
+            await UntilStopped(session.Debugger, TimeSpan.FromMinutes(6), () => $"t = {live.Snapshot?.Time:0.000} s");
+            var stop = session.Debugger.LastStop!;
+            output.WriteLine(stop.Describe() + " " + stop.File);
+            Assert.Equal("breakpoint-hit", stop.Reason);
+            Assert.StartsWith("isrViento", stop.Function);
+            if (!optimize) Assert.Equal(line, stop.Line);
+            if (checkFile) Assert.StartsWith(Path.GetFullPath(copy), Path.GetFullPath(stop.File!), StringComparison.OrdinalIgnoreCase);
+        }
+        finally
+        {
+            pump.Dispose();
+            if (session is not null) await session.StopAsync();
+            live.Dispose();
+            host.Dispose();
+        }
+    }
 }
 
 /// <summary>Como <see cref="QemuFactAttribute"/>, y además con el gdb de Espressif del núcleo esp32.</summary>

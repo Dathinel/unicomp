@@ -105,9 +105,20 @@ public sealed class McuDebugger(GdbMiSession session) : IDisposable
         string cmd = "-break-insert";
         if (!string.IsNullOrWhiteSpace(condition)) cmd += " -c " + MiText.Quote(condition.Trim());
         if (ignoreCount > 0) cmd += " -i " + ignoreCount.ToString(CultureInfo.InvariantCulture);
-        cmd += $" --source {MiText.Quote(GdbPath(file))} --line {line.ToString(CultureInfo.InvariantCulture)}";
+        string at = $" --line {line.ToString(CultureInfo.InvariantCulture)}";
         // El primero hace que gdb lea la información de depuración del archivo entero: con el equipo cargado pasa de 30 s.
-        var r = await Session.SendAsync(cmd, TimeSpan.FromMinutes(2), cancel).ConfigureAwait(false);
+        MiRecord r;
+        try
+        {
+            r = await Session.SendAsync(cmd + $" --source {MiText.Quote(GdbPath(file))}" + at, TimeSpan.FromMinutes(2), cancel).ConfigureAwait(false);
+        }
+        // El ELF de la caché trae los nombres de la carpeta con la que se compiló, y un sketch de dentro del montaje se saca a otra carpeta temporal cada sesión:
+        // gdb casa por el final del nombre, así que el nombre base lo encuentra donde la ruta de ahora no.
+        catch (MiException e) when (e.Message.Contains("No source file named", StringComparison.Ordinal) && Path.GetFileName(file) is { Length: > 0 } name && name != file)
+        {
+            r = await Session.SendAsync(cmd + $" --source {MiText.Quote(name)}" + at, TimeSpan.FromMinutes(2), cancel).ConfigureAwait(false);
+        }
+
         var bp = ReadBreakpoint(r.Results["bkpt"] ?? throw new MiException(cmd, "gdb no devolvió el punto de parada"), file, line);
         lock (_gate) _breakpoints[bp.Id] = bp;
         Changed?.Invoke();

@@ -37,7 +37,7 @@ internal sealed partial class MainWindow
         }
 
         session.Live.Pause();
-        Refresh($"Compilando {Path.GetFileName(ArduinoCli.SketchFolder(micro.Firmware))} para depurar…");
+        Refresh($"Compilando {Path.GetFileName(bench.Folder(micro.Firmware))} para depurar…");
         var build = await bench.BuildAndLoadAsync(micro, session.Views.Catalog.Get(micro.DefinitionId), optimizeForDebug: optimize);
         if (!build.Ok || _micros!.Image(reference) is not { } image)
         {
@@ -51,7 +51,8 @@ internal sealed partial class MainWindow
         Refresh($"Conectando el depurador con {reference}…");
         try
         {
-            return await McuDebugSession.StartAsync(_micros, session.Live, reference, ArduinoCli.Elf(image), ArduinoCli.SketchFolder(micro.Firmware));
+            // La carpeta de verdad (la de trabajo, si el sketch va dentro del montaje): micro.Firmware solo es el nombre lógico («codigo/U1/…»).
+            return await McuDebugSession.StartAsync(_micros, session.Live, reference, ArduinoCli.Elf(image), bench.Folder(micro.Firmware));
         }
         catch (Exception e) when (e is InvalidOperationException or TimeoutException or IOException or Unicomp.Core.Debug.MiException or System.ComponentModel.Win32Exception)
         {
