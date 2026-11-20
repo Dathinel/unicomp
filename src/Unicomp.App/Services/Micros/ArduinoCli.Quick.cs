@@ -309,10 +309,23 @@ public sealed partial class ArduinoCli
     {
         if (!File.Exists(dFile)) return null;
         using var sha = System.Security.Cryptography.IncrementalHash.CreateHash(System.Security.Cryptography.HashAlgorithmName.SHA256);
-        foreach (string path in Dependencies(File.ReadAllText(dFile)).Where(d => !string.Equals(Path.GetDirectoryName(Path.GetFullPath(d)), Path.GetFullPath(work), StringComparison.OrdinalIgnoreCase)))
+        try
         {
-            var info = new FileInfo(path);
-            sha.AppendData(Encoding.UTF8.GetBytes(info.Exists ? $"{path}|{info.LastWriteTimeUtc.Ticks}|{info.Length}\n" : $"{path}|falta\n"));
+            // Las rutas relativas del .d lo son al directorio donde corrió el compilador (compile_commands.json), no al de este proceso.
+            string root = Path.GetFullPath(cwd ?? Environment.CurrentDirectory), own = Path.GetFullPath(work);
+            foreach (string dependency in Dependencies(File.ReadAllText(dFile)))
+            {
+                string path = Path.GetFullPath(dependency, root);
+                if (string.Equals(Path.GetDirectoryName(path), own, StringComparison.OrdinalIgnoreCase)) continue;
+                var info = new FileInfo(path);
+                sha.AppendData(Encoding.UTF8.GetBytes(info.Exists ? $"{path}|{info.LastWriteTimeUtc.Ticks}|{info.Length}\n" : $"{path}|falta\n"));
+            }
+        }
+        catch (Exception e) when (e is ArgumentException or NotSupportedException or IOException)
+        {
+            // Una ruta que no es una ruta (un NUL, una de más de 32 K): la huella no vale y la cabecera queda como fallida.
+            Trace.WriteLine($"Unicomp: huella de dependencias descartada ({e.Message}).");
+            return null;
         }
 
         return Convert.ToHexString(sha.GetHashAndReset());
