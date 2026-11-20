@@ -49,21 +49,14 @@ public sealed partial class McuDebugSession : IDisposable
     /// Se conecta al micro que el anfitrión abrió con su gdbstub (<see cref="ModuleMcuHost.DebugReference"/>). La simulación tiene que
     /// estar corriendo (en su hilo): al conectar, QEMU para la VM en la corrida siguiente, y esa la suelta el mundo.
     /// </summary>
-    public static async Task<McuDebugSession> StartAsync(ModuleMcuHost host, LiveSimulation live, string reference, string elf, string? sketchFolder = null, Unicomp.Core.Progress.IOperationReporter? progress = null, CancellationToken cancel = default)
+    public static async Task<McuDebugSession> StartAsync(ModuleMcuHost host, LiveSimulation live, string reference, string elf, string? sketchFolder = null, Unicomp.Core.Progress.IOperationReporter? progress = null, ModuleMcu? previous = null, CancellationToken cancel = default)
     {
         ArgumentNullException.ThrowIfNull(host);
         ArgumentNullException.ThrowIfNull(live);
         if (!File.Exists(elf)) throw new FileNotFoundException("Falta el ELF con los símbolos del programa (vuelve a compilar).", elf);
         string gdbFolder = XtensaGdb.Find(ArduinoToolchain.Detect()?.ConfigFile)
             ?? throw new InvalidOperationException("Falta xtensa-esp-elf-gdb: viene con el núcleo esp32 de Arduino (Herramientas › Gestor de placas › esp32).");
-        var clock = Stopwatch.StartNew();
-        ModuleMcu? micro;
-        while ((micro = host.Micro(reference)) is null || micro.GdbPort is null)
-        {
-            if (micro?.Fault is { } fault) throw new InvalidOperationException(fault.Message + (fault.Detail is { } d ? ": " + d : ""));
-            if (clock.Elapsed > ModuleMcu.OpenTimeout) throw new TimeoutException($"El micro {reference} no abrió su gdbstub.");
-            await Task.Delay(50, cancel).ConfigureAwait(false);
-        }
+        var micro = await WaitForMicroAsync(() => host.Micro(reference), reference, previous, cancel).ConfigureAwait(false);
         await Task.Run(micro.WaitReady, cancel).ConfigureAwait(false);
         if (micro.Fault is { } f) throw new InvalidOperationException(f.Message);
         if (!micro.SupportsDebug) throw new InvalidOperationException("El módulo del ESP32 es anterior al depurador (le falta el parche 0005): recompílalo con build\\compilar-qemu-esp32.ps1.");
@@ -84,6 +77,28 @@ public sealed partial class McuDebugSession : IDisposable
             throw;
         }
         return new McuDebugSession(reference, live, host, debugger, process, elf);
+    }
+
+    /// <summary>
+    /// Espera al micro nuevo con su gdbstub. <paramref name="previous"/> es el que había antes de rearmar: tras <c>Reset</c> sigue siendo el
+    /// de <c>host.Micro</c> (ya cerrado, con su <see cref="ModuleMcu.Fault"/>, y en un reinicio con el puerto de la sesión anterior) hasta
+    /// que el hilo del mundo abre el nuevo, y con la CPU cargada esa ventana dura segundos: no se toma por el micro de ahora.
+    /// </summary>
+    public static async Task<ModuleMcu> WaitForMicroAsync(Func<ModuleMcu?> current, string reference, ModuleMcu? previous, CancellationToken cancel = default)
+    {
+        ArgumentNullException.ThrowIfNull(current);
+        var clock = Stopwatch.StartNew();
+        while (true)
+        {
+            if (current() is { } micro && !ReferenceEquals(micro, previous))
+            {
+                if (micro.Fault is { } fault) throw new InvalidOperationException(fault.Message + (fault.Detail is { } d ? ": " + d : ""));
+                if (micro.GdbPort is not null) return micro;
+            }
+
+            if (clock.Elapsed > ModuleMcu.OpenTimeout * 2) throw new TimeoutException($"El micro {reference} no abrió su gdbstub.");
+            await Task.Delay(50, cancel).ConfigureAwait(false);
+        }
     }
 
     /// <summary>Un punto de parada por pin más (o el mismo GPIO con otro flanco).</summary>
