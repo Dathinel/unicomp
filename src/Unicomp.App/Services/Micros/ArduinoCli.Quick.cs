@@ -19,7 +19,8 @@ public sealed partial class ArduinoCli
     private const string RecipeHeader = "unicomp-receta 2";
     private static readonly SemaphoreSlim s_quick = new(1, 1);
 
-    // Los compiladores en marcha como mucho (la norma de 2 núcleos con el equipo cargado): los del sketch y los de la cabecera precompilada.
+    // Los compiladores en marcha como mucho (la norma de 2 núcleos con el equipo cargado): los del sketch, los de la cabecera precompilada
+    // y los pasos de después (enlace, imagen, tamaño). Nadie espera un sitio con otro en la mano: cada proceso toma uno y lo suelta al acabar.
     private static readonly SemaphoreSlim s_compilers = new(2, 2);
 
     private static async Task<(string Stdout, string Stderr, int? Exit)> RunCompilerAsync(string file, IEnumerable<string> arguments, string? workingDirectory, CancellationToken cancel)
@@ -166,7 +167,7 @@ public sealed partial class ArduinoCli
             var argv = Command(line);
             if (argv is null) return null;
             if (UpToDate(argv)) continue;
-            var (stdout, _, exit) = await RunProcessAsync(argv[0], argv[1..], cwd, cancel).ConfigureAwait(false);
+            var (stdout, _, exit) = await RunCompilerAsync(argv[0], argv[1..], cwd, cancel).ConfigureAwait(false);
             if (exit != 0) return null;
             sizeOut = stdout;
             link ??= clock.Elapsed;
