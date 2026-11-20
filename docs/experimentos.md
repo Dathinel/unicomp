@@ -831,5 +831,6 @@ Todo con `ESP32_GENERIC-20260824-v1.29.0.bin` (SHA-256 `e67ad601…8bd95f6`, dos
 | El mismo `main.py` con el módulo SIN el parche 0012 | `ow.reset()` da True pero `readbit()` da siempre 1: `scan()` devuelve `[]` y el programa dice «sin sensor» |
 | `ReadROM` (0x33) con el parche | bits 0 0 0 1: la familia 0x28 |
 | `hasattr(sys, 'settrace')` | `False`: sin puntos de parada por línea |
-| Jedi (`jedi-language-server` 0.47.0 y los stubs 1.29.0), arranque y `machine.` → `Pin`, `ADC`, `I2C` | 1–5 s según el equipo; la prueba espera hasta 60 s |
+| Jedi (`jedi-language-server` 0.47.0 y los stubs 1.29.0): arrancar, completar `machine.` (Pin, ADC, I2C), `p.` (value, irq), `ds18x20.` y subrayar y desubrayar un error de sintaxis | 5 s la prueba entera (la primera vez, 34 s con el disco en frío) |
+| Suite completa de la rama (con el equipo cargado) | Core 2 818 (2 816 pasan, 1 omitida a propósito, 1 que cae bajo carga —`CameraReviewTests.Hallazgo_5…`, hilos saturados— y pasa sola); App 536 (535 pasan, 1 omitida: la placa real sin puerto); 0 advertencias |
 | Instalación de Jedi, los stubs y sus dependencias (`pip install --target`) | 32 MB en disco |

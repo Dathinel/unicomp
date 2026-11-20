@@ -99,12 +99,16 @@ public sealed class MicroPythonTests(ITestOutputHelper output)
         using (live)
         using (var link = new SimulationReplLink(live, Micro))
         {
+            var wall = System.Diagnostics.Stopwatch.StartNew();
             Until(live, () => live.Serial(Micro).Contains(">>> ", StringComparison.Ordinal), 90, "llegó el indicador «>>> »");
+            output.WriteLine($"MEDIDA arranque hasta el primer REPL (crea su sistema de archivos): {live.Snapshot!.Time:0.00} s simulados en {wall.Elapsed.TotalSeconds:0.0} s de reloj");
             output.WriteLine(Printable(live.Serial(Micro)));
             Assert.Contains("MicroPython v1.29.0", live.Serial(Micro), StringComparison.Ordinal);
             var repl = new RawRepl(link) { Timeout = 30 };
+            double t0 = live.Snapshot!.Time;
             repl.Enter();
             var sum = repl.Execute("print(1 + 1)");
+            output.WriteLine($"MEDIDA entrar en el REPL en crudo y print(1 + 1): {live.Snapshot!.Time - t0:0.00} s simulados");
             Assert.Equal("2\r\n", sum.Output);
             Assert.True(sum.Ok);
             Assert.Equal("160000000\r\n", repl.Execute("import machine; print(machine.freq())").Output);
@@ -133,7 +137,9 @@ public sealed class MicroPythonTests(ITestOutputHelper output)
             string text = string.Concat(Enumerable.Range(0, 120).Select(i => $"# línea {i}: ñandú °C\n")) + "print('listo')\n";
             byte[] binary = [.. Enumerable.Range(0, 700).Select(i => (byte)(i * 7))];
             var progress = new List<double>();
+            double tPut = live.Snapshot!.Time;
             files.Put("/hola.py", text, progress.Add);
+            output.WriteLine($"MEDIDA subir {Encoding.UTF8.GetByteCount(text)} bytes por el REPL en crudo: {live.Snapshot.Time - tPut:0.00} s simulados");
             files.Put("/datos.bin", binary);
             files.MakeDirectory("/lib");
             files.Put("/lib/util.py", "VALOR = 42\n");
@@ -145,7 +151,9 @@ public sealed class MicroPythonTests(ITestOutputHelper output)
             Assert.Equal(Encoding.UTF8.GetByteCount(text), root.Single(f => f.Name == "hola.py").Size);
             Assert.Equal(binary.Length, root.Single(f => f.Name == "datos.bin").Size);
             Assert.True(root.Single(f => f.Name == "lib").IsDirectory);
+            double tGet = live.Snapshot.Time;
             Assert.Equal(text, files.GetText("/hola.py"));
+            output.WriteLine($"MEDIDA bajar {Encoding.UTF8.GetByteCount(text)} bytes: {live.Snapshot.Time - tGet:0.00} s simulados");
             Assert.Equal(binary, files.Get("/datos.bin"));
             Assert.Equal("42\r\n", repl.Execute("import sys; sys.path.append('/lib'); import util; print(util.VALOR)").Output);
 
@@ -183,6 +191,7 @@ public sealed class MicroPythonTests(ITestOutputHelper output)
             Assert.Equal(program, files.GetText("/main.py"));
             repl.Leave();
             int before = live.Serial(Micro).Length;
+            double tReset = live.Snapshot!.Time;
             repl.SoftReset();
 
             int Count() => live.Serial(Micro)[before..].Split('\n').Count(l => l.StartsWith("T_C=", StringComparison.Ordinal));
@@ -198,6 +207,7 @@ public sealed class MicroPythonTests(ITestOutputHelper output)
                 foreach (var d in live.Inspect("U1")) output.WriteLine($"{d.Info.Id}: {d.TransactionCount} transacciones, fallo {d.Fault}");
             }
 
+            output.WriteLine($"MEDIDA del reinicio en blando a la primera lectura T_C=: {live.Snapshot!.Time - tReset:0.00} s simulados");
             Assert.Contains("# con MicroPython: onewire + ds18x20", live.Serial(Micro), StringComparison.Ordinal);
             Assert.Equal(25, Read(), 6);
             live.SetQuantity("U1", "T", 23.5);
