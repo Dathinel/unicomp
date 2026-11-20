@@ -66,8 +66,17 @@ public interface IMcuPort
     /// <summary>El micro atiende el 1-Wire y el SPI por llamadas (layout 1.2): las redes de 1-Wire ya no piden modo fino.</summary>
     void UseBusCalls() { }
 
+    /// <summary>El micro habla de radio (layout 1.3): su Wi-Fi entra en el concentrador del montaje.</summary>
+    void UseNet() { }
+
     /// <summary>Lo que los dispositivos mandaron a la RX de cada UART del micro desde la última vez.</summary>
     IReadOnlyList<(int Uart, byte[] Bytes)> TakeSerialIn() => [];
+
+    /// <summary>El micro mandó una trama de radio: <paramref name="emittedNs"/> es el instante del mundo en que la dio a la antena (sin el retraso L de las salidas).</summary>
+    void NetTx(ulong emittedNs, ReadOnlySpan<byte> frame) { }
+
+    /// <summary>Las tramas de radio que ya llegaron al micro, para pasárselas con su sello (<see cref="IMcuEngine.PostNetRx"/>).</summary>
+    void CollectNet(List<Radio.McuNetFrame> into) { }
 }
 
 /// <summary>
@@ -445,9 +454,11 @@ public sealed class CosimCoordinator : IDisposable
     /// <summary>Un micro con su cola de salidas hacia el mundo (agendadas en s + L, sin desordenarse nunca).</summary>
     private sealed class Slot(CosimCoordinator owner, IMcuEngine engine, IMcuPort port, ulong offset) : IMcuOutputSink, IMcuCallHandler
     {
-        private enum OutKind : byte { Pin, Pwm, Uart, Reset, Notice }
+        private enum OutKind : byte { Pin, Pwm, Uart, Reset, Notice, Net }
 
-        private readonly record struct Out(ulong T, OutKind Kind, uint Raw, PwmDescriptor Pwm, int UartStart, int UartLength, uint Baud, uint Frame, string? Text);
+        private readonly record struct Out(ulong T, OutKind Kind, uint Raw, PwmDescriptor Pwm, int UartStart, int UartLength, uint Baud, uint Frame, string? Text, byte[]? Net = null, ulong Emitted = 0);
+        private readonly List<Radio.McuNetFrame> _netIn = [];
+        private readonly Queue<Radio.McuNetFrame> _netWait = new();
 
         private readonly Queue<Out> _queue = new();
         private readonly List<byte> _uartBytes = [];
@@ -538,6 +549,8 @@ public sealed class CosimCoordinator : IDisposable
                     if (Port.OneWireMask != 0 && !Engine.PostBusPins(0, CosimRecords.BusOneWire, Port.OneWireMask)) Fail("W2M lleno en la corrida 1");
                     if (Port.SpiCsMask != 0 && !Engine.PostBusPins(0, CosimRecords.BusSpiCs, Port.SpiCsMask)) Fail("W2M lleno en la corrida 1");
                 }
+                // Layout 1.3: el Wi-Fi del micro entra en el concentrador de radio del montaje.
+                if (Engine.SupportsNet) Port.UseNet();
             }
             foreach (var (uart, bytes) in Port.TakeSerialIn()) QueueRx(uart, bytes);
             // Depurador (F3): puntos de parada por pin y pausa, con el sello del principio de la corrida.
@@ -575,6 +588,7 @@ public sealed class CosimCoordinator : IDisposable
                         break;
                     case OutKind.Reset: Port.Reset(o.T, (int)o.Raw); break;
                     case OutKind.Notice: Port.Notice(o.T, (int)o.Raw, o.Text!); break;
+                    case OutKind.Net: Port.NetTx(o.Emitted, o.Net!); break;
                 }
             }
             if (_queue.Count == 0) _uartBytes.Clear();
@@ -585,6 +599,16 @@ public sealed class CosimCoordinator : IDisposable
             edges.Clear();
             Port.CollectEdges(from, to, edges);
             foreach (var e in edges) Post(e);
+            _netIn.Clear();
+            Port.CollectNet(_netIn);
+            foreach (var f in _netIn) _netWait.Enqueue(f);
+            // Una trama puede ocupar ~1,5 KB en W2M, más de lo que el corte de cuanto reserva por paso: las que no caben esperan al paso siguiente
+            // (o a la próxima corrida, cuando el micro ha vaciado el anillo) en lugar de dejar al micro en rojo.
+            while (_netWait.TryPeek(out var next) && Engine.HasNetRoom(next.Frame.Length))
+            {
+                _netWait.Dequeue();
+                PostNet(next);
+            }
             Port.SampleAnalog(LastSample);
             for (int row = 0; row < CosimLayout.AnalogPins; row++) _track[row * CosimLayout.AnalogMaxSamples + _samples] = LastSample[row];
             _samples++;
@@ -602,6 +626,14 @@ public sealed class CosimCoordinator : IDisposable
             ulong mt = Math.Max(Micro(t), Engine.ReachedNs);
             bool ok = e.Gpio == McuEdge.En ? Engine.PostEnLevel(mt, e.Level) : Engine.PostPinLevel(mt, e.Gpio, e.Level);
             if (!ok) Fail("W2M lleno");
+        }
+
+        /// <summary>Una trama de radio que llega al micro: con su sello dentro de la corrida y sin retroceder, como un flanco.</summary>
+        private void PostNet(Radio.McuNetFrame f)
+        {
+            ulong t = Math.Min(Math.Max(Math.Max(f.WorldNs, _runFrom), _lastPosted), owner._world.NowNs - 1);
+            _lastPosted = t;
+            if (!Engine.PostNetRx(Math.Max(Micro(t), Engine.ReachedNs), f.RssiDbm, f.Frame)) Fail("W2M lleno");
         }
 
         public void Release(ulong tw, CosimLayout.WorldBits flags)
@@ -672,6 +704,9 @@ public sealed class CosimCoordinator : IDisposable
                 FineSlack = h;
             }
         }
+
+        public void OnNetTx(ulong t, ReadOnlySpan<byte> frame) =>
+            _queue.Enqueue(new Out(Schedule(t), OutKind.Net, 0, default, 0, 0, 0, 0, null, frame.ToArray(), t + offset));
 
         public void OnPwm(ulong t, in PwmDescriptor pwm) => _queue.Enqueue(new Out(Schedule(t), OutKind.Pwm, 0, pwm, 0, 0, 0, 0, null));
 

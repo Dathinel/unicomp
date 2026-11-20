@@ -1,6 +1,7 @@
 using Unicomp.Core.Catalog;
 using Unicomp.Core.Circuit;
 using Unicomp.Core.Cosim;
+using Unicomp.Core.Radio;
 using Unicomp.Core.Simulation;
 using Unicomp.Core.Sync;
 
@@ -59,6 +60,9 @@ public sealed class DeviceBank
 
     public static readonly DeviceBank Empty = new();
 
+    /// <summary>El concentrador de radio del montaje (§2.5): los nRF24 y el Wi-Fi de los micros emulados hablan por él, en el tiempo de esta simulación.</summary>
+    public RadioHub Radio { get; } = new();
+
     public IReadOnlyList<DeviceEntry> Entries => _entries;
 
     public IReadOnlyList<(string Component, string Device, string Message)> Failures => _failures;
@@ -100,6 +104,7 @@ public sealed class DeviceBank
                     foreach (var p in info.Pins.Where(p => p.Role is DevicePinRole.Input or DevicePinRole.SpiCs or DevicePinRole.SpiSck or DevicePinRole.SpiMosi or DevicePinRole.UartRx or DevicePinRole.OneWire))
                         bank._inputs.Add((entry, p, Node(p.PartPin), v, g, false));
                     bank._entries.Add(entry);
+                    if (model is IRadioDevice radio) bank.Radio.Register(new DeviceRadioNode(entry, radio));
                 }
                 catch (Exception e) when (e is InvalidDataException or InvalidOperationException or IOException or DllNotFoundException or EntryPointNotFoundException or BadImageFormatException)
                 {
@@ -126,10 +131,37 @@ public sealed class DeviceBank
             _inputs[i] = (entry, pin, node, vdd, gnd, now);
             Call(entry, time, () => entry.Model.OnPin(new PinEvent(pin.Name, now, time)));
         }
-        while (_timers.TryPeek(out var item, out var at) && at.Time <= time)
+        // Avisos agendados y tramas de radio, mezclados en orden de tiempo: un nRF24 tiene que ver el final de su transmisión antes que el ACK que llega después.
+        while (true)
         {
-            _timers.Dequeue();
-            Call(item.Entry, at.Time, () => item.Entry.Model.OnTimer(item.Tag, at.Time));
+            double? timer = _timers.TryPeek(out _, out var next) && next.Time <= time ? next.Time : null;
+            double? radio = Radio.NextDelivery is double r && r <= time ? r : null;
+            if (timer is null && radio is null) break;
+            if (radio is null || timer is double t && t <= radio)
+            {
+                var item = _timers.Dequeue();
+                double at = timer!.Value;
+                Call(item.Entry, at, () => item.Entry.Model.OnTimer(item.Tag, at));
+            }
+            else Radio.DeliverNext(time);
+        }
+    }
+
+    /// <summary>Un dispositivo de radio como nodo del concentrador: lo que recibe le llega con su instante y un fallo suyo queda en su pieza.</summary>
+    private sealed class DeviceRadioNode(DeviceEntry entry, IRadioDevice device) : IRadioNode
+    {
+        public string Id => entry.Component;
+
+        public RadioTech Tech => device.Tech;
+
+        public double SensitivityDbm => device.SensitivityDbm;
+
+        public bool Wants(RadioPacket packet) => entry.Fault is null && device.Wants(packet);
+
+        public void Receive(in RadioDelivery delivery)
+        {
+            var d = delivery;
+            Call(entry, d.Time, () => device.OnRadio(d));
         }
     }
 
@@ -289,6 +321,8 @@ internal sealed class DeviceHost(DeviceBank bank, string component, string id, C
     public string Component => component;
 
     public double Time { get; set; }
+
+    public RadioHub Radio => bank.Radio;
 
     public ulong Seed { get; } = Fnv(component + "/" + id);
 

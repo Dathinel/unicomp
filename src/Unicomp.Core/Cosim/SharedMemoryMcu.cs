@@ -134,6 +134,21 @@ public sealed class SharedMemoryMcu : IMcuEngine
         return _w2m.TryWrite(t, RecordKind.BusPins, kind, payload);
     }
 
+    /// <summary>El módulo dijo en <c>open</c> un layout 1.3 o más (<c>NET_RX</c> y <c>NET_TX</c>).</summary>
+    public bool SupportsNet { get; init; }
+
+    public bool PostNetRx(ulong t, int rssiDbm, ReadOnlySpan<byte> frame)
+    {
+        if (!SupportsNet || Fault is not null) return false;
+        if (frame.Length is < CosimRecords.MinNetFrame or > CosimRecords.MaxNetFrame) throw new ArgumentOutOfRangeException(nameof(frame), frame.Length, "De 14 a 1518 bytes.");
+        Span<byte> payload = stackalloc byte[CosimRecords.NetHeader + CosimRecords.MaxNetFrame];
+        payload = payload[..(CosimRecords.NetHeader + frame.Length)];
+        CosimRecords.WriteNetRx(payload, rssiDbm, frame);
+        return _w2m.TryWrite(t, RecordKind.NetRx, 0, payload);
+    }
+
+    public bool HasNetRoom(int frameBytes) => Fault is null && _w2m.Fits(CosimRecords.NetHeader + frameBytes);
+
     public bool PostUartRx(ulong t, int uart, ReadOnlySpan<byte> bytes)
     {
         if (bytes.Length is 0 or > CosimRecords.MaxUartRx) throw new ArgumentOutOfRangeException(nameof(bytes), bytes.Length, "De 1 a 4080 bytes.");
@@ -341,6 +356,9 @@ public sealed class SharedMemoryMcu : IMcuEngine
                         break;
                     case RecordKind.Notice:
                         sink.OnNotice(r.T, (int)r.A, CosimRecords.ReadNotice(payload));
+                        break;
+                    case RecordKind.NetTx:
+                        sink.OnNetTx(r.T, CosimRecords.ReadNetFrame(payload));
                         break;
                     default:
                         if (!_unknownWarned) sink.OnUnknown(r.T, (ushort)r.Kind);

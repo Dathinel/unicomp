@@ -100,18 +100,27 @@ internal sealed class ScriptPort : IMcuPort
     }
 
     public void Detach() => Detached = true;
+
+    /// <summary>Tramas de radio que le llegan al micro en el próximo paso.</summary>
+    public List<Unicomp.Core.Radio.McuNetFrame> Net { get; } = [];
+
+    public void CollectNet(List<Unicomp.Core.Radio.McuNetFrame> into)
+    {
+        into.AddRange(Net);
+        Net.Clear();
+    }
 }
 
 /// <summary>Región, eventos, micro falso y su motor del lado del mundo, unidos como en la App pero en un solo proceso.</summary>
 internal sealed class CosimRig : IDisposable
 {
-    public CosimRig(FakeFirmware firmware, ICosimWorld? world = null, int processors = 16, TimeSpan? hung = null, string reference = "U1", bool debug = false)
+    public CosimRig(FakeFirmware firmware, ICosimWorld? world = null, int processors = 16, TimeSpan? hung = null, string reference = "U1", bool debug = false, bool net = false)
     {
         Memory = new ArrayCosimMemory();
         CosimLayout.WriteHeader(Memory.Bytes);
         Micro = new FakeMicro(Memory, MicroEvent, WorldEvent, firmware);
         Micro.Start();
-        Engine = new SharedMemoryMcu(reference, Memory, MicroEvent, WorldEvent, Micro, Micro.GranularityNs, hung) { SupportsDebug = debug };
+        Engine = new SharedMemoryMcu(reference, Memory, MicroEvent, WorldEvent, Micro, Micro.GranularityNs, hung) { SupportsDebug = debug, SupportsNet = net };
         World = world ?? new ClockWorld();
         Coordinator = new CosimCoordinator(World, processors);
         Coordinator.Attach(Engine, Port);

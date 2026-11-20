@@ -1,0 +1,44 @@
+diff --git a/hw/misc/esp32_wifi_ap.c b/hw/misc/esp32_wifi_ap.c
+index ba21e8c..ce90f6e 100644
+--- a/hw/misc/esp32_wifi_ap.c
++++ b/hw/misc/esp32_wifi_ap.c
+@@ -103,8 +103,9 @@ static void esp32_wifi_set_softap_password(Object *obj, const char *value, Error
+     snprintf(softap_password, sizeof(softap_password), "%s", value);
+ }
+ 
+-/* Unicomp: la red Wi-Fi del montaje. Con ap-ssid puesto, la estación del invitado solo ve esa red (en lugar de las tres de
+- * PICSimLab): Espressif, de 5 canales, en su sitio; abierta, la clave que dé el programa no se comprueba. */
++/* Unicomp: la red Wi-Fi del montaje. Con ap-ssid puesto, la estación del invitado solo ve una red: la primera de las tres de PICSimLab
++ * («PICSimLabWifi», canal 1, BSSID 10:01:00:c4:0a:56) con el nombre cambiado; Espressif (canal 5) y MasseyWifi dejan de verse. Es abierta:
++ * la clave que dé el programa no se comprueba (y con clave, arduino-esp32 pide WPA2 y rechaza una red abierta). */
+ static char unicomp_ap_ssid[33];
+ 
+ /* Unicomp (0011): el envío a una MAC acaba (interrupción de fin de transmisión) cuando llega su ACK o vence ack-timeout-ms, no al instante:
+@@ -903,6 +904,7 @@ static _Bool Esp32_WLAN_can_receive(NetClientState *ncs)
+ 
+ /* Unicomp (0010): el RSSI con que el concentrador de radio entrega la trama que se está recibiendo; 0 = el de siempre. */
+ static int unicomp_net_rssi;
++static bool unicomp_net_rssi_valid;   /* 0 dBm es un RSSI como otro cualquiera */
+ static Esp32WifiState *unicomp_wifi;
+ 
+ static ssize_t Esp32_WLAN_receive(NetClientState *ncs,
+@@ -968,7 +970,7 @@ static ssize_t Esp32_WLAN_receive(NetClientState *ncs,
+ 
+           //action frame  
+           Esp32_WLAN_init_ap_frame(s, frame);
+-          if (unicomp_net_rssi) {
++          if (unicomp_net_rssi_valid) {
+               frame->signal_strength = unicomp_net_rssi;
+           }
+           memcpy(frame->data_and_fcs, buf+14, size-14);   
+@@ -1118,8 +1120,9 @@ void qemu_unicomp_net_rx(const uint8_t *frame, size_t len, int rssi_dbm)
+         return;
+     }
+     unicomp_net_rssi = rssi_dbm;
++    unicomp_net_rssi_valid = true;
+     Esp32_WLAN_receive(qemu_get_queue(unicomp_wifi->nic), frame, len);
+-    unicomp_net_rssi = 0;
++    unicomp_net_rssi_valid = false;
+ }
+ 
+ static void send_single_frame(Esp32WifiState *s, struct mac80211_frame *frame, struct mac80211_frame *reply) {

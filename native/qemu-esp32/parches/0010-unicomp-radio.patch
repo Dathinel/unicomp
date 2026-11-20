@@ -1,0 +1,154 @@
+diff --git a/hw/misc/esp32_wifi_ap.c b/hw/misc/esp32_wifi_ap.c
+index 415b772..0303535 100644
+--- a/hw/misc/esp32_wifi_ap.c
++++ b/hw/misc/esp32_wifi_ap.c
+@@ -41,6 +41,7 @@
+ #include "esp32_wlan_packet.h"
+ #include "crypto/hmac.h"
+ #include "crypto/pbkdf.h"
++#include "sysemu/unicomp.h"
+ 
+ // 50ms between beacons
+ #define BEACON_TIME 500000000
+@@ -102,6 +103,24 @@ static void esp32_wifi_set_softap_password(Object *obj, const char *value, Error
+     snprintf(softap_password, sizeof(softap_password), "%s", value);
+ }
+ 
++/* Unicomp: la red Wi-Fi del montaje. Con ap-ssid puesto, la estación del invitado solo ve esa red (en lugar de las tres de
++ * PICSimLab): Espressif, de 5 canales, en su sitio; abierta, la clave que dé el programa no se comprueba. */
++static char unicomp_ap_ssid[33];
++
++static char *esp32_wifi_get_ap_ssid(Object *obj, Error **errp)
++{
++    return g_strdup(unicomp_ap_ssid);
++}
++
++static void esp32_wifi_set_ap_ssid(Object *obj, const char *value, Error **errp)
++{
++    snprintf(unicomp_ap_ssid, sizeof(unicomp_ap_ssid), "%s", value);
++    if (unicomp_ap_ssid[0]) {
++        access_points[0].ssid = unicomp_ap_ssid;
++        nb_aps = 1;
++    }
++}
++
+ void Esp32_WLAN_class_init(ObjectClass *klass)
+ {
+     object_class_property_add_bool(klass, "access-points-off",
+@@ -110,6 +129,9 @@ void Esp32_WLAN_class_init(ObjectClass *klass)
+     object_class_property_add_str(klass, "softap-password",
+                                   esp32_wifi_get_softap_password,
+                                   esp32_wifi_set_softap_password);
++    object_class_property_add_str(klass, "ap-ssid",
++                                  esp32_wifi_get_ap_ssid,
++                                  esp32_wifi_set_ap_ssid);
+ }
+ 
+ static void esp32_wifi_send_deauth(Esp32WifiState *s)
+@@ -858,6 +880,10 @@ static _Bool Esp32_WLAN_can_receive(NetClientState *ncs)
+     return 1;
+ }
+ 
++/* Unicomp (0010): el RSSI con que el concentrador de radio entrega la trama que se está recibiendo; 0 = el de siempre. */
++static int unicomp_net_rssi;
++static Esp32WifiState *unicomp_wifi;
++
+ static ssize_t Esp32_WLAN_receive(NetClientState *ncs,
+                                     const uint8_t *buf, size_t size)
+ {
+@@ -921,6 +947,9 @@ static ssize_t Esp32_WLAN_receive(NetClientState *ncs,
+ 
+           //action frame  
+           Esp32_WLAN_init_ap_frame(s, frame);
++          if (unicomp_net_rssi) {
++              frame->signal_strength = unicomp_net_rssi;
++          }
+           memcpy(frame->data_and_fcs, buf+14, size-14);   
+           memcpy(frame->destination_address, &buf[0], 6);
+           memcpy(frame->source_address, &buf[6], 6);
+@@ -971,6 +1000,7 @@ static ssize_t Esp32_WLAN_receive(NetClientState *ncs,
+            * Send 802.3 frame
+            */
+           qemu_send_packet(qemu_get_queue(s->nic), ethernet_frame, ethernet_frame_size);
++          unicomp_notify_net_tx(ethernet_frame, ethernet_frame_size);
+ 
+           return size; 
+         }
+@@ -1055,9 +1085,22 @@ void Esp32_WLAN_setup_ap(DeviceState *dev,Esp32WifiState *s) {
+     s->wait_ack_timer = timer_new_ns(QEMU_CLOCK_VIRTUAL, Esp32_WLAN_Wait_ACk_timer, s);
+ 
+     s->nic = qemu_new_nic(&net_info, &s->conf, object_get_typename(OBJECT(s)), dev->id, &dev->mem_reentrancy_guard, s);
++    /* Unicomp (0010): la MAC de la estación es la de la tarjeta (-nic mac=): con las dos a cero, ESP-NOW descartaba todo lo recibido. */
++    memcpy(s->macaddr, s->conf.macaddr.a, 6);
++    unicomp_wifi = s;
+     qemu_format_nic_info_str(qemu_get_queue(s->nic), s->macaddr);
+ }
+ 
++void qemu_unicomp_net_rx(const uint8_t *frame, size_t len, int rssi_dbm)
++{
++    if (!unicomp_wifi || len < 14 || len > 1518 || (frame[12] & 0xE0) != IEEE80211_ENCAPSULATED) {
++        return;
++    }
++    unicomp_net_rssi = rssi_dbm;
++    Esp32_WLAN_receive(qemu_get_queue(unicomp_wifi->nic), frame, len);
++    unicomp_net_rssi = 0;
++}
++
+ static void send_single_frame(Esp32WifiState *s, struct mac80211_frame *frame, struct mac80211_frame *reply) {
+     reply->sequence_control.sequence_number = s->inject_sequence_number++ +0x730;
+     reply->signal_strength=-10;
+@@ -1170,6 +1213,7 @@ void Esp32_WLAN_handle_frame(Esp32WifiState *s, struct mac80211_frame *frame)
+                 * Send 802.3 frame
+                 */
+                 qemu_send_packet(qemu_get_queue(s->nic), ethernet_frame, ethernet_frame_size);
++                unicomp_notify_net_tx(ethernet_frame, ethernet_frame_size);
+                  
+                 //if destination is not broadcast wait for ack 
+                 if(memcmp(&ethernet_frame[0],BROADCAST,6)){ 
+diff --git a/include/sysemu/unicomp.h b/include/sysemu/unicomp.h
+index fb8327c..c2dbf38 100644
+--- a/include/sysemu/unicomp.h
++++ b/include/sysemu/unicomp.h
+@@ -20,6 +20,7 @@ typedef struct UnicompHooks {
+     void (*reset)(int reason, int64_t now_ns);       /* 0002; 1 encendido, 3 software, 4 perro guardián */
+     void (*run_state)(int running, int64_t now_ns);  /* 0005: la VM para (depurador) o sigue; bucle principal, CON el BQL */
+     void (*unimp_touched)(const char *name, int64_t now_ns);   /* 0009: el programa leyó o escribió un periférico no emulado */
++    void (*net_tx)(const uint8_t *frame, int len, int64_t now_ns);   /* 0010: el invitado mandó una trama de radio (ESP-NOW o su ACK), CON el BQL */
+ } UnicompHooks;
+ 
+ /* API para el módulo (la DLL la exporta) */
+@@ -40,6 +41,9 @@ int      qemu_unicomp_rtcio_state(int gpio, uint32_t out[4]);   /* pad RTC: regi
+ /* 0007 (pines de bus) */
+ uint32_t qemu_unicomp_in_sel(int signal);        /* GPIO_FUNCn_IN_SEL_CFG de una señal de entrada (0-255): el RX de las UART */
+ 
++/* 0010 (radio): una trama de ESP-NOW o su ACK que llega por el concentrador de Unicomp; hilo de la vCPU, CON el BQL */
++void     qemu_unicomp_net_rx(const uint8_t *frame, size_t len, int rssi_dbm);
++
+ /* Interno de QEMU */
+ extern int64_t unicomp_stop_ns;                  /* INT64_MAX = sin parada */
+ extern bool unicomp_reset_pending;               /* 0006: reinicio pedido por el invitado, las CPU paradas hasta hacerlo */
+@@ -55,5 +59,6 @@ bool unicomp_take_break(void);                   /* 0005 */
+ extern bool unicomp_debug_pending;               /* 0005: parada del depurador pedida y la VM aún sin parar */
+ void unicomp_debug_stop_all(CPUState *cpu);      /* 0005: para todas las CPU a la vez y avisa a gdb */
+ void unicomp_notify_unimp(const char *name);     /* 0009 */
++void unicomp_notify_net_tx(const uint8_t *frame, size_t len);   /* 0010 */
+ 
+ #endif
+diff --git a/system/unicomp.c b/system/unicomp.c
+index 3fdfaa1..6c20d88 100644
+--- a/system/unicomp.c
++++ b/system/unicomp.c
+@@ -111,6 +111,13 @@ void unicomp_notify_unimp(const char *name)
+     }
+ }
+ 
++void unicomp_notify_net_tx(const uint8_t *frame, size_t len)
++{
++    if (HAS_HOOK(unicomp_hooks, net_tx)) {
++        unicomp_hooks->net_tx(frame, (int)len, qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL));
++    }
++}
++
+ bool unicomp_stop_reached(void)
+ {
+     int64_t stop = qatomic_read(&unicomp_stop_ns);

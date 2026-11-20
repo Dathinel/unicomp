@@ -73,6 +73,27 @@ public static class CosimRecords
         BinaryPrimitives.WriteUInt64LittleEndian(payload[8..], rise);
     }
 
+    /// <summary>Cabecera de la carga de <c>NET_RX</c> y <c>NET_TX</c>: i32 RSSI (dBm), u32 bytes de la trama y 8 B reservados.</summary>
+    public const int NetHeader = 16;
+
+    public const int MinNetFrame = 14, MaxNetFrame = 1518;
+
+    public static void WriteNetRx(Span<byte> payload, int rssiDbm, ReadOnlySpan<byte> frame)
+    {
+        BinaryPrimitives.WriteInt32LittleEndian(payload, rssiDbm);
+        BinaryPrimitives.WriteUInt32LittleEndian(payload[4..], (uint)frame.Length);
+        payload[8..NetHeader].Clear();
+        frame.CopyTo(payload[NetHeader..]);
+    }
+
+    public static ReadOnlySpan<byte> ReadNetFrame(ReadOnlySpan<byte> payload)
+    {
+        if (payload.Length < NetHeader) throw new CosimProtocolException("NET_TX sin su cabecera");
+        uint n = BinaryPrimitives.ReadUInt32LittleEndian(payload[4..]);
+        if (n is < MinNetFrame or > MaxNetFrame || NetHeader + n > payload.Length) throw new CosimProtocolException($"NET_TX de {n} bytes");
+        return payload.Slice(NetHeader, (int)n);
+    }
+
     public static void WriteNotice(Span<byte> into, string text, out int bytes)
     {
         ArgumentNullException.ThrowIfNull(text);

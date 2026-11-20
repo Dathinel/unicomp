@@ -3,6 +3,7 @@ using Unicomp.Core.Audio;
 using Unicomp.Core.Catalog;
 using Unicomp.Core.Circuit;
 using Unicomp.Core.Cosim;
+using Unicomp.Core.Radio;
 using Unicomp.Core.Simulation;
 using Unicomp.Core.Sync;
 using Unicomp.Core.Warnings;
@@ -200,6 +201,57 @@ public sealed class LiveSimulation(ComponentCatalog catalog) : IDisposable
         _sim is { } sim && _emitterOwners.TryGetValue(emitter, out string? reference) && _circuit.Components.Find(c => c.Reference == reference) is { } c
             && emitter is Devices.BuiltIn.Buzzer { IsActive: true } && catalog.Find(c.DefinitionId) is { IsBuzzer: true } && sim.Elements.GetValueOrDefault(reference) is { } element
             ? Math.Clamp(Math.Abs(element.Current) / 0.015, 0, 1) : 1;
+
+    private RadioConfig _radioConfig = new();
+    private bool _radioRecord;
+    private RadioHub? _radioHub;
+    private readonly Lock _radioLock = new();
+    private readonly Dictionary<string, System.Numerics.Vector3> _radioPositions = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// Cómo es el aire del montaje (§2.5): pérdida por distancia, latencia y semilla de las pérdidas. Se aplica también a la simulación en
+    /// marcha. Tiene su propio candado: la interfaz lo toca sin esperar al hilo de la simulación.
+    /// </summary>
+    public RadioConfig RadioConfig
+    {
+        get { lock (_radioLock) return _radioConfig; }
+        set
+        {
+            ArgumentNullException.ThrowIfNull(value);
+            lock (_radioLock) { _radioConfig = value; if (_radioHub is { } hub) hub.Config = value; }
+        }
+    }
+
+    /// <summary>Dónde está la antena de una pieza (m): sale de la pieza colocada en el 3D o del cuerpo de la mecánica que la sujeta. Sin posición, la pieza está en el origen.</summary>
+    public void SetRadioPosition(string reference, System.Numerics.Vector3 meters)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(reference);
+        lock (_radioLock) { _radioPositions[reference] = meters; _radioHub?.SetPosition(reference, meters); }
+    }
+
+    /// <summary>Con true, el concentrador apunta cada trama (para medir latencias y pérdidas).</summary>
+    public bool RadioRecord
+    {
+        get { lock (_radioLock) return _radioRecord; }
+        set { lock (_radioLock) { _radioRecord = value; if (_radioHub is { } hub) hub.Record = value; } }
+    }
+
+    /// <summary>El concentrador de radio de la simulación armada (para sus contadores y eventos); null sin armar.</summary>
+    public RadioHub? Radio
+    {
+        get { lock (_radioLock) return _radioHub; }
+    }
+
+    private void ApplyRadio(RadioHub hub)
+    {
+        lock (_radioLock)
+        {
+            hub.Config = _radioConfig;
+            hub.Record = _radioRecord;
+            foreach (var (reference, position) in _radioPositions) hub.SetPosition(reference, position);
+            _radioHub = hub;
+        }
+    }
 
     /// <summary>Quien abre los micros con firmware (la App, con el módulo del ESP32); null, ningún micro se emula.</summary>
     public IMcuHost? Micros { get; set; }
@@ -761,6 +813,7 @@ public sealed class LiveSimulation(ComponentCatalog catalog) : IDisposable
         {
             var emulated = Micros?.Emulated(_circuit, catalog) ?? new HashSet<string>();
             _sim = CircuitAnalysis.Simulation(_circuit, catalog, emulated);
+            ApplyRadio(_sim.Devices.Radio);
             Rebuilds++;
             if (emulated.Count > 0) OpenMicros(_sim, emulated);
             _emulated = emulated;
@@ -826,7 +879,7 @@ public sealed class LiveSimulation(ComponentCatalog catalog) : IDisposable
             try
             {
                 engine = Micros!.Open(c.Reference, catalog.Get(c.DefinitionId));
-                var port = new CircuitMcuPort(sim, c.Reference, new I2cBus(sim, _circuit, catalog, c.Reference));
+                var port = new CircuitMcuPort(sim, c.Reference, new I2cBus(sim, _circuit, catalog, c.Reference), mac: engine.Mac);
                 _cosim.Attach(engine, port);
                 _ports.Add(port);
             }

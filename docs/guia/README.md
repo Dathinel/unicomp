@@ -89,4 +89,5 @@ Ayuda › **Recorrido inicial** repite el tour de seis pasos y **Volver a mostra
 - [Proyecto en carpeta y equipo](proyecto-en-carpeta.md): formato .unicompdir para Git u OneDrive, archivos por sección, identidad local y trabajo en grupo.
 - [Tarjetas de las placas ESP32](tarjetas-placas.md): periféricos, nombres de Arduino y tabla de pines por placa.
 - [Cámara y audio virtuales](camara-audio.md): las webcams del catálogo por MJPEG local para OpenCV (ArUco incluido), «mirar por la cámara», los zumbadores por el altavoz y el micrófono analógico con su fuente de audio.
+- [La radio del montaje](radio.md): el aire común de los micros y los módulos, con tiempo virtual y pérdidas por distancia; ESP-NOW entre dos ESP32, el nRF24 (E01) por SPI y el Wi-Fi en modo estación con la red del montaje.
 - [La biblioteca de componentes y su licencia](biblioteca.md): catálogo de piezas 3D, regeneración con Blender y licencia CC BY 4.0 con permiso añadido para tus diseños.
