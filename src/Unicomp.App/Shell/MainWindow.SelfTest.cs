@@ -238,7 +238,8 @@ internal sealed partial class MainWindow
             string informe = await SelfTestReportAsync(dist);
             string kernel = SelfTestKernel(dist);
             string team = SelfTestTeam();
-            string report = $"gpu: {Canvas.Assembly.AdapterName}\ncuadros: {Canvas.Assembly.FramesPainted}\ntriangulos: {Canvas.Assembly.Triangles}\nms: {_selfTest!.ElapsedMilliseconds}\npng: {width}x{height}\n{alpha}{notices}{views}{cad}{arrange}catalogo: {Catalog.ItemCount} celdas en {Catalog.SectionCount} secciones; soltar sobre c30 colocó y se deshizo\n{sheet}{thumbnails}{catalog}{autosave}{fc51}{theme}{inspector}{wires}{legs}{bench}{probe}{unplaced}{boards}{warnings}{live}{shortCircuit}{mechanics}{part}{advanced}{sheetMetal}{assembly}{physics}{coins}{fem}{printing}{exchange}{drawings}{instruments}{micro}{code}{guides}{informe}{kernel}{team}{_selfTestReport}";
+            string animation = await SelfTestAnimationAsync(dist);
+            string report = $"gpu: {Canvas.Assembly.AdapterName}\ncuadros: {Canvas.Assembly.FramesPainted}\ntriangulos: {Canvas.Assembly.Triangles}\nms: {_selfTest!.ElapsedMilliseconds}\npng: {width}x{height}\n{alpha}{notices}{views}{cad}{arrange}catalogo: {Catalog.ItemCount} celdas en {Catalog.SectionCount} secciones; soltar sobre c30 colocó y se deshizo\n{sheet}{thumbnails}{catalog}{autosave}{fc51}{theme}{inspector}{wires}{legs}{bench}{probe}{unplaced}{boards}{warnings}{live}{shortCircuit}{mechanics}{part}{advanced}{sheetMetal}{assembly}{physics}{coins}{fem}{printing}{exchange}{drawings}{instruments}{micro}{code}{guides}{informe}{kernel}{team}{animation}{_selfTestReport}";
             File.WriteAllText(Path.Combine(dist, "autoprueba.txt"), report);
             Environment.Exit(0);
         }
@@ -1549,6 +1550,7 @@ private static IEnumerable<DependencyObject> Descendants(DependencyObject root)
             clock.Restart();
             view.PreloadMeshes();
             double meshesMs = clock.Elapsed.TotalMilliseconds;
+            string animation = MeasureAnimation(session, view);
             string report = $"gpu: {view.AdapterName}\nlienzo: {view.SurfaceWidth}x{view.SurfaceHeight}\n" +
                 $"primer_cuadro_ms: {firstFrame}\n" +
                 $"escena: {views.Circuit.Components.Count} componentes, {views.Layout.Wires.Count} cables, {sceneTriangles} triangulos\n" +
@@ -1557,7 +1559,7 @@ private static IEnumerable<DependencyObject> Descendants(DependencyObject root)
                 $"rearmar_mna_ms: {rebuildMs:0.00} (Live.Set + primer paso)\npaso_ms: {stepMs:0.000} (paso de {LiveSimulation.StepSeconds * 1000} ms simulados)\n" +
                 $"fps: {fps:0} (5 s orbitando sin vsync; pintar {paintMs:0.00} ms por cuadro)\n" +
                 $"fps_animacion: {fpsFlow:0} (igual, con la animación de corriente; pintar {paintFlowMs:0.00} ms)\n" +
-                $"mallas_ms: {meshesMs:0} ({views.Catalog.Components.Count} GLB leídos y subidos, {view.Triangles} triangulos en total)\n" +
+                $"mallas_ms: {meshesMs:0} ({views.Catalog.Components.Count} GLB leídos y subidos, {view.Triangles} triangulos en total)\n" + animation +
                 Program.Metrics.Report();
             File.WriteAllText(Path.Combine(AppContext.BaseDirectory, "..", "medir.txt"), report);
             Environment.Exit(0);

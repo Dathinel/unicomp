@@ -569,6 +569,34 @@ Decisiones tomadas al hacerlas (sin cambiar lo que pide el diseño):
 
 Pendiente: el suavizado «Continuous Acceleration» de Blender (solo «None», el de fábrica); el panel, las cámaras por marcador y los atajos son A1; pedir el alias la primera vez que se comente o se guarde una versión es E1/E2.
 
+### 10.7 Resultado de A1 (20-nov, `ronda/a1`)
+
+**A1, hecha** (panel, lógica y reproducción; sin vídeo). Lo que hay:
+
+- **Motor (`Unicomp.Core.Animation`):** `AnimationEdit` (insertar con las reglas de Blender, reemplazar, borrar, mover y escalar claves, manejadores arrastrados, tipos de interpolación y de manejador, portapapeles, marcadores, cámaras y `ActiveCamera`), `AnimationTransport` (reloj en ticks de Rodaje, bucle, «24 de 30 fps»), `AnimationSession` (I, Alt+I, autoclave, filas del panel, pose de cada objeto en el cabezal, cámara que manda y su `ViewPoint`) y `CircuitViews.EditAnimation` (cada edición, un paso del único historial). `EditorSession.Instances()` enseña la pose con el panel abierto (el `Layout` no se toca: D-001) y `Assembly3DView` la pinta también en las piezas de Mecánica.
+- **WinUI (`Views/Timeline`):** barra de tiempo, regla con marcadores, Hoja de claves y Curvas, caja de selección, arrastre en tiempo y valor, manejadores, zoom y encuadre; bajo el lienzo (Ctrl+Mayús+T) en Montaje, Dividido y Mecánica, no en Esquema ni Código. Grupo de atajos `anim` con las teclas de Blender y contexto de teclado propio cuando el panel tiene el foco.
+- **Pruebas** contra Blender 5.1 (`build\blender-edicion.py`: 15 secuencias de insertar, reemplazar, borrar, mover y escalar con la curva en 200 instantes a < 1e-5) y a mano (edición, reloj, sesión con guardar y abrir, deshacer, autoclave y cambio de cámara por marcador, eje del tiempo).
+
+Decisiones tomadas al hacerla (las recomendadas del diseño, sin cambiarlas):
+
+- **El panel va bajo el lienzo, no a todo el ancho de la ventana** (el banco ocupa el ancho; los dos conviven). Es el mismo patrón de separador y alto persistente (`TimelineHeight`).
+- **El panel cerrado muestra el montaje tal cual; abierto, las claves mandan en pantalla.** En Blender un objeto con curvas siempre las obedece; aquí, mientras el alumno edita el montaje con el panel cerrado, nada se le escapa de las manos.
+- **Una clave es de un canal; el rombo de un objeto es la unión de los suyos** en ese tick (Blender igual). La rotación va en cuaternión con el hemisferio de la clave anterior (camino corto del slerp).
+- **Autoclave:** al soltar una pieza inserta ubicación (y giro si cambió o ya tenía) en el cuadro actual y, si la pieza no tenía animación y no es el primer cuadro, guarda también su posición del montaje en el primero. Es la única desviación de Blender (que no lo hace) y evita que la pieza «salte». Con el autoclave apagado, una pieza con claves no se deja mover a ciegas (avisa); no actúa en Mecánica (las piezas se mueven por relaciones: ahí se pone la clave con I).
+- **Reproduciendo, la vista se evalúa entre cuadros** (fluida a 60 Hz con una animación a 30); parado, recorriendo y al renderizar, en el cuadro exacto.
+- **Cámaras:** el objeto cámara tiene claves de ubicación y giro como una pieza y se crea desde la vista del lienzo; la cámara que manda sale del último marcador ligado (antes del primero, la del primero, como `BKE_scene_camera_switch_find`). Sin alabeo y con el sensor como altura del encuadre.
+- **Portapapeles de claves propio** (`AnimationEdit.Copy/Paste`) en vez del `KeyframeClipboard` de Rodaje: ese trabaja sobre los `Keyframe<T>` de su modelo y arrastraría `Rodaje.Core.Commands`.
+- **Un mismo `Time`/`KeyframeMath` de Rodaje** (enlazados desde A0) para el eje del tiempo y las facilidades.
+
+No entró (queda en A2/A3 o en pendientes):
+
+- **Los cables, rótulos y avisos no siguen a la pieza animada** (se quedan en el montaje): la animación mueve la pieza, no lo conectado. Hace falta evaluar la ruta del cable con la pose (A2 o antes si molesta).
+- **Opacidad y color de material** tienen canal en el archivo y en el evaluador, pero el 3D no los pinta; tampoco el explosionado (`explode.N`) ni el corte de sección ni la luz: son propiedades de A2.
+- **Mayús+Ctrl+arrastre y el modificador Ciclos** de Blender: la extrapolación en ciclo existe en el evaluador pero el panel no la ofrece todavía (la usará el giro de A2).
+- **El panel no hace vídeo ni PNG, ni Editar en Rodaje** (A3), ni animación generada ni toma de simulación (A2).
+- **Pruebas con ratón de verdad:** 15 puntos en `pruebas-a-mano.md` («Animación (A1)»); la ronda solo se vio con la autoprueba y las pruebas.
+- **X0 (fachada `Unicomp.Engine`) no existía:** la lógica vive en `Unicomp.Core` (`AnimationSession`) con la forma que la fachada tomará (sin tipos de WinUI), así que pasarla al motor es mover una referencia, no reescribir.
+
 ## 11. Preguntas para Daniel
 
 Todo lo demás se decide con la opción recomendada de cada apartado (modelo de Blender, PNG y Media Foundation con «Editar en Rodaje», Render final por acumulación, panel común con chinchetas, carpeta y Git, sala entre pares con iroh y sin CRDT, alias sin correo, motor con API en C ya y apps nativas después). Queda una que depende de dinero y de hardware, no de un criterio:

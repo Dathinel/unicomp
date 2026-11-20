@@ -19,6 +19,13 @@ internal sealed partial class TimelineView
     private sealed record Hit(IReadOnlyList<KeyRef> Keys, double X, double Y, int Kind, Shape Shape, Shape? Line = null);
 
     private readonly List<Hit> _hits = [];
+
+    /// <summary>Lo que hay dibujado y se puede tocar (la autoprueba lo cuenta): rombos o puntos de clave y manejadores.</summary>
+    internal int HitCount => _hits.Count;
+
+    /// <summary>Marcadores dibujados en la regla.</summary>
+    internal int MarkerCount => _markerHits.Count;
+
     private readonly List<(long Time, double X)> _markerHits = [];
     private readonly HashSet<(string Target, string Property, int Index)> _hidden = [];
     private Line? _headKeys, _headCurves, _headRuler;

@@ -56,6 +56,10 @@ Ctrl+R compila el sketch de un ESP32 del montaje con `arduino-cli` y lo corre en
 
 Ctrl+5 abre la pestaña Código: programas cada micro del circuito en C++ de Arduino, compilas con arduino-cli y cargas en el micro emulado. La guía completa está en [codigo.md](codigo.md).
 
+## Animación
+
+Ctrl+Mayús+T abre el panel de animación bajo el lienzo: claves de ubicación y giro con el modelo de Blender (curvas con manejadores, marcadores, cámaras ligadas a marcadores), autoclave y reproducción en el 3D. La guía completa está en [animacion.md](animacion.md).
+
 ## Atajos
 
 F1 (Ayuda › Atajos) abre la lista completa con búsqueda y reasignación; Ayuda › **Hoja de atajos** deja un HTML imprimible. La lista de fábrica está en [atajos.md](atajos.md).
@@ -66,6 +70,7 @@ Ayuda › **Recorrido inicial** repite el tour de seis pasos y **Volver a mostra
 
 ## Más guías
 
+- [Animación](animacion.md): el panel de tiempo bajo el lienzo, claves y curvas con las teclas de Blender, autoclave, marcadores y cámaras por marcador, y lo que todavía no hace.
 - [La pestaña Código](codigo.md): proyectos por micro, editor, compilación con Arduino, memoria y atajos.
 - [El depurador](depurador.md): puntos de parada, pasos, variables, tareas de FreeRTOS, periféricos y parada del mundo.
 - [La pestaña Mecánica](mecanica.md): piezas, materiales, esfuerzos, lista de materiales, cambio en cadena y fabricación.
