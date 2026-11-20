@@ -156,6 +156,17 @@ internal sealed partial class MainWindow
         NotificationProgressBar.IsIndeterminate = status.Progress is null;
         NotificationProgressBar.Value = status.Progress ?? 0;
         NotificationProgressText.Text = status.ProgressText;
+        // El Narrador lee el título, el porcentaje y el paso (no solo «Avance»), y el botón Cancelar, si la operación se puede cancelar.
+        AutomationProperties.SetName(NotificationProgressBar, status.Spoken ?? "Avance");
+        AutomationProperties.SetName(NotificationProgressText, status.Spoken ?? "Avance");
+        if (status.Cancel is { } cancel)
+        {
+            _notificationSecondaryAction = new NotificationAction("Cancelar", cancel);
+            NotificationSecondaryButton.Content = "Cancelar";
+            NotificationSecondaryButton.Visibility = Visibility.Visible;
+            AutomationProperties.SetName(NotificationSecondaryButton, $"Cancelar: {status.Title}");
+        }
+
         NotificationProgress.Visibility = Visibility.Visible;
         Notification.IsOpen = true;
     }

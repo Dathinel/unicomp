@@ -73,6 +73,9 @@ internal sealed class EditorServices(EditorSession session, SettingsStore settin
 
     public IShellHost Shell { get; } = shell;
 
+    /// <summary>La barra de progreso de las operaciones largas (compilar, depurar, instalar, exportar…): <c>Progress.RunAsync</c>.</summary>
+    public ProgressPresenter Progress { get; } = new(shell, settings);
+
     /// <summary>Miniaturas de las piezas del catálogo (B2): <c>GetOrRender(definición)</c> y <c>Invalidate(glb)</c>.</summary>
     public Views.Canvas.Thumbnails Thumbnails { get; } = thumbnails;
 }

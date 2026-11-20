@@ -72,6 +72,9 @@ public sealed class AppSettings
     public List<string> Favorites { get; set; } = [];
     public List<string> RecentComponents { get; set; } = [];
 
+    /// <summary>Lo que tardó cada fase de las operaciones largas en las últimas ejecuciones (segundos, hasta 5 por clave): de ahí salen el porcentaje y el «quedan ~6 s» de la barra de progreso (diseno-progreso.md).</summary>
+    public Dictionary<string, List<double>> PhaseDurations { get; set; } = [];
+
     // Archivos y última carpeta por diálogo.
     public List<string> RecentFiles { get; set; } = [];
     public string? LastOpenFolder { get; set; }
@@ -173,6 +176,7 @@ public sealed class AppSettings
     public void Normalize()
     {
         Version = Math.Max(Version, CurrentVersion);
+        PhaseDurations ??= [];
         WindowWidth = WindowWidth == 0 ? 0 : Clamp(WindowWidth, 800, 10000, 0);
         WindowHeight = WindowHeight == 0 ? 0 : Clamp(WindowHeight, 500, 10000, 0);
         WindowX = WindowX is { } x && double.IsFinite(x) ? Math.Clamp(x, -20000, 20000) : null;
