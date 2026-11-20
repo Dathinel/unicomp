@@ -72,6 +72,18 @@ public sealed class AnimationSession
     /// <summary>Cuadro de la vista Curvas o Hoja de claves: la que enseña el panel (lo guarda la sesión para que sobreviva a cambiar de pestaña).</summary>
     public bool ShowCurves { get; set; }
 
+    private int _selectionVersion;
+
+    /// <summary>Cambia cuando cambia la selección de claves: el panel sabe cuándo repintar los rombos elegidos.</summary>
+    public int SelectionVersion
+    {
+        get
+        {
+            Sync();
+            return _selectionVersion;
+        }
+    }
+
     public IReadOnlySet<KeyRef> Selection
     {
         get
@@ -114,6 +126,7 @@ public sealed class AnimationSession
         {
             _views = Views;
             _selection.Clear();
+            _selectionVersion++;
             ActiveCameraId = null;
         }
         if (model is null)
@@ -122,7 +135,7 @@ public sealed class AnimationSession
             return;
         }
         if (!_transport.Rate.Equals(model.FrameRate) || _transport.Range != model.Range) _transport.Configure(model.FrameRate, model.Range);
-        if (_selection.Count > 0) _selection.RemoveWhere(k => AnimationEdit.Channel(model, k.Target, k.Property, k.Index)?.Keys.Exists(x => x.Time == k.Time) != true);
+        if (_selection.Count > 0 && _selection.RemoveWhere(k => AnimationEdit.Channel(model, k.Target, k.Property, k.Index)?.Keys.Exists(x => x.Time == k.Time) != true) > 0) _selectionVersion++;
         if (ActiveCameraId is { } id && model.Cameras.All(c => c.Id != id)) ActiveCameraId = null;
     }
 
@@ -153,6 +166,26 @@ public sealed class AnimationSession
     {
         Sync();
         Transport.Seek(ticks);
+        _owner.Touch();
+    }
+
+    /// <summary>Mayús+←: para y va al primer cuadro.</summary>
+    public void GoToStart()
+    {
+        Sync();
+        _lastWall = null;
+        _transport.Pause();
+        _transport.Seek(_transport.Range.Start);
+        _owner.Touch();
+    }
+
+    /// <summary>Mayús+→: para y va al último cuadro.</summary>
+    public void GoToEnd()
+    {
+        Sync();
+        _lastWall = null;
+        _transport.Pause();
+        _transport.SeekFrame(_transport.LastFrame);
         _owner.Touch();
     }
 
@@ -233,12 +266,17 @@ public sealed class AnimationSession
     {
         if (!extend) _selection.Clear();
         foreach (var k in keys) _selection.Add(k);
+        _selectionVersion++;
         _owner.Touch();
     }
+
+    /// <summary>A: elige todas las claves.</summary>
+    public void SelectAllKeys() => SelectKeys(AnimationEdit.Keys(Model ?? new AnimationModel()).ToList());
 
     public void ToggleKey(KeyRef key)
     {
         if (!_selection.Remove(key)) _selection.Add(key);
+        _selectionVersion++;
         _owner.Touch();
     }
 
@@ -246,6 +284,7 @@ public sealed class AnimationSession
     {
         if (_selection.Count == 0) return;
         _selection.Clear();
+        _selectionVersion++;
         _owner.Touch();
     }
 
@@ -395,6 +434,7 @@ public sealed class AnimationSession
         if (doomed.Count == 0) return 0;
         Edit($"borrar {doomed.Count} {(doomed.Count == 1 ? "clave" : "claves")}", m => AnimationEdit.DeleteKeys(m, doomed));
         _selection.ExceptWith(doomed);
+        _selectionVersion++;
         return doomed.Count;
     }
 
@@ -407,6 +447,7 @@ public sealed class AnimationSession
         Edit(dt != 0 ? "mover claves en el tiempo" : "mover claves", m => moved = AnimationEdit.MoveKeys(m, chosen, dt, dv));
         _selection.Clear();
         _selection.UnionWith(moved);
+        _selectionVersion++;
     }
 
     /// <summary>Escala el tiempo de las claves elegidas respecto al cabezal.</summary>
@@ -419,6 +460,7 @@ public sealed class AnimationSession
         Edit("escalar claves en el tiempo", m => moved = AnimationEdit.ScaleKeys(m, chosen, pivot, factor));
         _selection.Clear();
         _selection.UnionWith(moved);
+        _selectionVersion++;
     }
 
     public void SetInterpolation(KeyInterpolation interp)
@@ -460,6 +502,7 @@ public sealed class AnimationSession
         Edit("pegar claves", m => pasted = AnimationEdit.Paste(m, _clipboard, at, to));
         _selection.Clear();
         _selection.UnionWith(pasted);
+        _selectionVersion++;
         return pasted.Count;
     }
 

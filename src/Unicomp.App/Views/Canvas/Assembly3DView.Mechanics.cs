@@ -27,7 +27,7 @@ internal sealed partial class Assembly3DView
     private readonly Dictionary<Core.Geometry.TriangleMesh, GpuMesh> _idMeshes = new(ReferenceEqualityComparer.Instance);
     private (Core.Geometry.TriangleMesh Mesh, int Face, GpuMesh Gpu)? _hoverMesh;
     // El búfer de ids vale mientras no cambien la cámara (vista y proyección), la escena ni el tamaño.
-    private (Matrix4x4 ViewProjection, int Scene, int Width, int Height)? _idsKey;
+    private (Matrix4x4 ViewProjection, int Scene, int Width, int Height, long Pose)? _idsKey;
     private int _sceneVersion;
     private Point? _boxStart;
     private (IdHit Hit, Vector3 Grab, Vector3 Normal)? _dragging;
@@ -96,7 +96,7 @@ internal sealed partial class Assembly3DView
         {
             var tint = it.Map ? NoTint : it.Ghost ? (map ? StaleTint : GhostTint) : it.Stale ? StaleTint : it.PartId == SelectedMechanicsPart || SelectedMechanicsParts.Contains(it.PartId) ? SelectedTint
                 : it.Status switch { CheckStatus.Fail => FailTint, CheckStatus.Warning => WarnTint, _ => NoTint };
-            _renderer.Draw(GpuOf(it.Mesh), it.World, tint);
+            _renderer.Draw(GpuOf(it.Mesh), WorldOf(it), tint);
         }
 
         // La cara bajo el ratón, encima (no en las capturas).
@@ -107,10 +107,23 @@ internal sealed partial class Assembly3DView
                 ClearHover();
                 _hoverMesh = (hovered.Mesh, Hovered.Face, _renderer.Upload(IdBuffer.FaceMesh(hovered.Mesh, Hovered.Face - 1, Vector4.One)));
             }
-            _renderer.DrawOver(_hoverMesh!.Value.Gpu, hovered.World, HoverTint);
+            _renderer.DrawOver(_hoverMesh!.Value.Gpu, WorldOf(hovered), HoverTint);
         }
 
         return true;
+    }
+
+    /// <summary>
+    /// Dónde se ve la pieza: con el panel de animación abierto, la pose de sus claves (ronda A1) en vez de la del montaje. Las copias
+    /// de la misma pieza (Quantity &gt; 1) se llevan el mismo movimiento relativo. Nada cambia en el montaje.
+    /// </summary>
+    private Matrix4x4 WorldOf(MechanicsSceneItem item)
+    {
+        if (Session?.Animation is not { Evaluating: true } anim || anim.PoseOf(item.PartId) is not { } pose || !(pose.HasLocation || pose.HasRotation)) return item.World;
+        if (Session.Views.Assembly.Mechanics.Parts.Find(p => p.Id == item.PartId) is not { } part || !Matrix4x4.Invert(MechanicsMesh.World(part.Pose), out var inverse)) return item.World;
+        var rotation = pose.HasRotation ? pose.Rotation : new Quaternion(part.Pose.Qx, part.Pose.Qy, part.Pose.Qz, part.Pose.Qw);
+        var position = pose.LocationOver(new Vector3(part.Pose.Position.X, part.Pose.Position.Y, part.Pose.Position.Z));
+        return item.World * inverse * (Matrix4x4.CreateFromQuaternion(Quaternion.Normalize(rotation)) * Matrix4x4.CreateTranslation(position * 0.001f));
     }
 
     private GpuMesh GpuOf(Core.Geometry.TriangleMesh mesh)
@@ -131,7 +144,7 @@ internal sealed partial class Assembly3DView
         if (_mechanics is not { } items || _renderer is null) return false;
         int w = PixelWidth(), h = PixelHeight();
         if (w <= 0 || h <= 0) return false;
-        var key = (Camera.View * Camera.Projection((float)w / h), _sceneVersion, w, h);
+        var key = (Camera.View * Camera.Projection((float)w / h), _sceneVersion, w, h, Session?.Animation is { Evaluating: true } anim ? anim.EvaluatedTicks ^ ((long)anim.Version << 40) : 0L);
         if (_idsKey == key) return true;
         _renderer.RenderIds(w, h, Camera, () =>
         {
@@ -139,7 +152,7 @@ internal sealed partial class Assembly3DView
             {
                 if (items[i].Ghost) continue;
                 if (!_idMeshes.TryGetValue(items[i].Mesh, out var gpu)) _idMeshes[items[i].Mesh] = gpu = _renderer.Upload(IdBuffer.IdMesh(items[i].Mesh));
-                _renderer.DrawIds(gpu, items[i].World, i + 1);
+                _renderer.DrawIds(gpu, WorldOf(items[i]), i + 1);
             }
         });
         _idsKey = key;

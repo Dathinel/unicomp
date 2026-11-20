@@ -107,6 +107,8 @@
                 <MenuFlyoutItem Text="Catálogo" Tag="view.catalog" Click="OnActionClick" />
                 <MenuFlyoutItem Text="Panel derecho" Tag="view.rightPanel" Click="OnActionClick" />
                 <MenuFlyoutItem Text="Banco" Tag="view.bench" Click="OnActionClick" />
+                <MenuFlyoutItem Text="Panel de animación" Tag="view.timeline" Click="OnActionClick" />
+                <MenuFlyoutItem Text="Mirar por la cámara de la animación" Tag="view.lookThrough" Click="OnActionClick" />
                 <MenuFlyoutSeparator />
                 <MenuFlyoutItem Text="Presentación" Tag="view.presentation" Click="OnActionClick" />
                 <MenuFlyoutSubItem Text="Escala">

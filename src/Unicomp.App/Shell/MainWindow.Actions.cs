@@ -293,6 +293,11 @@ internal sealed partial class MainWindow
             return;
         }
 
+        if (ExecuteAnimation(id))
+        {
+            return;
+        }
+
         if (ExecuteAssembly(id))
         {
             return;
@@ -464,6 +469,8 @@ internal sealed partial class MainWindow
             case "view.catalog": _settings.Current.CatalogCollapsed = !_settings.Current.CatalogCollapsed; FitSidePanels(); break;
             case "view.rightPanel": _settings.Current.RightPanelCollapsed = !_settings.Current.RightPanelCollapsed; FitSidePanels(); break;
             case "view.bench": ToggleBench(); break;
+            case "view.timeline": ToggleTimeline(); break;
+            case "view.lookThrough": ToggleLookThrough(); break;
             case "view.searchCatalog":
                 if (_settings.Current.CatalogCollapsed) { _settings.Current.CatalogCollapsed = false; FitSidePanels(); }
                 Catalog.FocusSearch();
@@ -623,8 +630,9 @@ internal sealed partial class MainWindow
         CodeTab.IsChecked = view == CanvasView.Code;
         // En el boceto la barra de Montaje se va entera (diseno-cad.md §8.1) y sus teclas de una letra ceden a las del boceto.
         Toolbar.Visibility = Canvas.SketchOpen || Canvas.PartOpen ? Visibility.Collapsed : Visibility.Visible;
-        _router.Context = Canvas.SketchOpen ? ShortcutGroups.Sketch : Canvas.PartOpen ? ShortcutGroups.Part : view == CanvasView.Mechanics ? ShortcutGroups.Assembly : view == CanvasView.Code ? ShortcutGroups.Debug : null;
+        UpdateRouterContext();
         FitSidePanels();
+        ApplyTimeline();
         Session?.Cancel();
         Refresh(view switch
         {

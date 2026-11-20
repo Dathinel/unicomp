@@ -107,6 +107,7 @@ internal sealed partial class MainWindow : Window, IShellHost, IDisposable
         RightSplitter.DoubleClicked += (_, _) => { _settings.Current.RightPanelWidth = AppSettings.DefaultRightPanelWidth; FitSidePanels(); };
         BenchSplitter.Resized += (_, size) => OnBenchResized(size);
         BenchSplitter.DoubleClicked += (_, _) => ToggleBench();
+        SetUpTimeline();
         Root.SizeChanged += (_, e) => { FitSidePanels(e.NewSize.Width); ApplyBenchShare(); UpdateDragRegion(); };
         Closed += (_, _) => { _closed = true; ThemeResources.ThemeChanged -= OnThemeChanged; Dispose(); };
         AppWindow.Closing += OnClosing;
@@ -241,7 +242,7 @@ internal sealed partial class MainWindow : Window, IShellHost, IDisposable
         }
 
         // El catálogo se adjunta tras el primer cuadro (FinishStartup).
-        foreach (IEditorView view in new IEditorView[] { Canvas, Inspector, Guide, Warnings, Connections, Bench })
+        foreach (IEditorView view in new IEditorView[] { Canvas, Inspector, Guide, Warnings, Connections, Bench, Timeline })
         {
             view.Attach(_services);
         }
@@ -272,6 +273,7 @@ internal sealed partial class MainWindow : Window, IShellHost, IDisposable
         Inspector.Refresh(Canvas.ShowingSchematic);
         Connections.Refresh();
         Bench.Refresh();
+        SyncAutoKeyFrame();
         CountText.Text = Canvas.SketchOpen ? session.Sketch.Status : session.Status;
         Canvas.Sketch.Redraw();
         HintText.Text = hint ?? session.Notice ?? "";

@@ -12,10 +12,11 @@ public static class ShortcutGroups
     public const string Sketch = "sketch";
     public const string Part = "part";
     public const string Assembly = "assembly";
+    public const string Anim = "anim";
     public const string Debug = "debug";
     public const string Help = "help";
 
-    public static IReadOnlyList<string> Order { get; } = [File, Edit, Mode, View, Sim, Sketch, Part, Assembly, Debug, Guide, Help];
+    public static IReadOnlyList<string> Order { get; } = [File, Edit, Mode, View, Sim, Sketch, Part, Assembly, Anim, Debug, Guide, Help];
 
     public static string Display(string group) => group switch
     {
@@ -28,6 +29,7 @@ public static class ShortcutGroups
         Sketch => "Boceto",
         Part => "Pieza",
         Assembly => "Ensamblaje",
+        Anim => "Animación",
         Debug => "Depurar",
         Help => "Ayuda",
         _ => group,
@@ -125,6 +127,8 @@ public static class ShortcutCatalog
         A("view.rightPanel", "Panel derecho", "F8"),
         A("view.bench", "Banco", "Ctrl+B", "F9"),
         A("view.presentation", "Presentación", "Ctrl+Mayús+P"),
+        A("view.timeline", "Panel de animación", "Ctrl+Mayús+T"),
+        A("view.lookThrough", "Mirar por la cámara de la animación", "Num 0", "Ctrl+Num 0"),
         A("view.searchCatalog", "Buscar en el catálogo", "Ctrl+F"),
         A("view.scale90", "Escala 90 %"),
         A("view.scale100", "Escala 100 %"),
@@ -236,6 +240,35 @@ public static class ShortcutCatalog
         A("assembly.femPick", "Cara del estudio de esfuerzos", "K"),
         A("assembly.femRun", "Calcular el estudio de esfuerzos"),
 
+        // Animación (diseno-equipo-animacion-plataformas.md §3, teclas de Blender): valen con el foco en el panel de animación y ahí mandan sobre las globales (I, Espacio, Supr…).
+        A("anim.play", "Reproducir o parar la animación", "Espacio"),
+        Repeating("anim.stepBack", "Cuadro anterior", "←"),
+        Repeating("anim.stepForward", "Cuadro siguiente", "→"),
+        A("anim.prevKey", "Clave anterior", "↓"),
+        A("anim.nextKey", "Clave siguiente", "↑"),
+        A("anim.start", "Ir al principio", "Mayús+←"),
+        A("anim.end", "Ir al final", "Mayús+→"),
+        A("anim.insertKey", "Insertar clave en lo elegido", "I"),
+        A("anim.deleteKeyHere", "Quitar la clave del cuadro actual", "Alt+I"),
+        A("anim.deleteSelected", "Borrar las claves elegidas", "Supr"),
+        A("anim.selectAll", "Elegir todas las claves", "A"),
+        A("anim.marker", "Poner o quitar el marcador del cuadro", "M"),
+        A("anim.bindCamera", "Ligar la cámara elegida al marcador", "Ctrl+B"),
+        A("anim.interpolation", "Interpolación de las claves…", "T"),
+        A("anim.handleType", "Tipo de manejador…", "V"),
+        A("anim.copyKeys", "Copiar las claves", "Ctrl+C"),
+        A("anim.pasteKeys", "Pegar las claves en el cuadro actual", "Ctrl+V"),
+        A("anim.toggleView", "Hoja de claves o Curvas", "Ctrl+Tab"),
+        A("anim.autokey", "Autoclave"),
+        A("anim.addCamera", "Añadir cámara desde la vista"),
+        A("anim.insertLocation", "Insertar clave de ubicación"),
+        A("anim.insertRotation", "Insertar clave de giro"),
+        A("anim.insertVisible", "Insertar clave: visible"),
+        A("anim.insertHidden", "Insertar clave: oculta"),
+        A("anim.scaleDouble", "Escalar las claves ×2 en el tiempo"),
+        A("anim.scaleHalf", "Escalar las claves ×0,5 en el tiempo"),
+        A("anim.loop", "Reproducir en bucle"),
+
         A("guide.open", "Abrir guía…"),
         A("guide.next", "Paso siguiente", "Ctrl+→"),
         A("guide.previous", "Paso anterior", "Ctrl+←"),
@@ -271,7 +304,7 @@ public static class ShortcutCatalog
         return new ShortcutAction(id, label, group, keys)
         {
             Repeats = repeats,
-            Context = group is ShortcutGroups.Sketch or ShortcutGroups.Part or ShortcutGroups.Assembly or ShortcutGroups.Debug ? group : null,
+            Context = group is ShortcutGroups.Sketch or ShortcutGroups.Part or ShortcutGroups.Assembly or ShortcutGroups.Anim or ShortcutGroups.Debug ? group : null,
             WorksInTextInput = group is ShortcutGroups.File or ShortcutGroups.View or ShortcutGroups.Sim or ShortcutGroups.Debug or ShortcutGroups.Help,
         };
     }

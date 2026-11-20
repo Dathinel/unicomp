@@ -16,6 +16,7 @@
     xmlns:warnings="using:Unicomp.App.Views.Warnings"
     xmlns:connections="using:Unicomp.App.Views.Connections"
     xmlns:bench="using:Unicomp.App.Views.Bench"
+    xmlns:timeline="using:Unicomp.App.Views.Timeline"
     Title="Unicomp">
 
     <Grid x:Name="Root" Background="{StaticResource BackgroundBrush}">
@@ -149,7 +150,19 @@
             <catalog:CatalogView x:Name="Catalog" />
             <rodaje:PaneSplitter x:Name="CatalogSplitter" Grid.Column="1" TargetIndex="0" GrowsTowardEnd="True" MinSize="200" MaxSize="600" ReserveForStar="480"
                                 ToolTipService.ToolTip="Arrastra para cambiar el ancho del catálogo. Doble clic: ancho de fábrica" AutomationProperties.Name="Separador del catálogo" />
-            <shell:CanvasHost x:Name="Canvas" Grid.Column="2" />
+            <!-- El lienzo y, debajo, el panel de animación (A1): cerrado no ocupa fila ni separador; el marco rojo avisa del autoclave. -->
+            <Grid x:Name="CenterArea" Grid.Column="2">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="*" MinHeight="160" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition x:Name="TimelineRow" Height="0" />
+                </Grid.RowDefinitions>
+                <shell:CanvasHost x:Name="Canvas" />
+                <Border x:Name="AutoKeyFrame" BorderBrush="{StaticResource WarningErrorBrush}" BorderThickness="3" IsHitTestVisible="False" Visibility="Collapsed" />
+                <rodaje:PaneSplitter x:Name="TimelineSplitter" Grid.Row="1" Height="8" ResizesColumn="False" ShowGrip="True" TargetIndex="2" GrowsTowardEnd="False" MinSize="140" MaxSize="900" ReserveForStar="160" Visibility="Collapsed"
+                                    ToolTipService.ToolTip="Arrastra para cambiar el alto del panel de animación. Doble clic: cerrarlo" AutomationProperties.Name="Separador del lienzo y el panel de animación" />
+                <timeline:TimelineView x:Name="Timeline" Grid.Row="2" Visibility="Collapsed" />
+            </Grid>
             <rodaje:PaneSplitter x:Name="RightSplitter" Grid.Column="3" TargetIndex="4" GrowsTowardEnd="False" MinSize="240" MaxSize="700" ReserveForStar="480"
                                 ToolTipService.ToolTip="Arrastra para cambiar el ancho del panel derecho. Doble clic: ancho de fábrica" AutomationProperties.Name="Separador del panel derecho" />
 
