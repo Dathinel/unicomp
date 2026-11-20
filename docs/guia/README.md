@@ -56,6 +56,10 @@ Ctrl+R compila el sketch de un ESP32 del montaje con `arduino-cli` y lo corre en
 
 Ctrl+5 abre la pestaña Código: programas cada micro del circuito en C++ de Arduino, compilas con arduino-cli y cargas en el micro emulado. La guía completa está en [codigo.md](codigo.md).
 
+## Cámara y audio
+
+Las webcams del catálogo salen por `http://127.0.0.1:8090/<ref>.mjpg` para `cv2.VideoCapture`; Ctrl+Num 0 mira por la cámara; con Sonido encendido los zumbadores suenan por el altavoz (`tone(25, 440)` da 440 Hz) y el micrófono MAX4466 oye un generador, un aplauso o el micrófono del PC. La guía completa está en [camara-audio.md](camara-audio.md).
+
 ## Atajos
 
 F1 (Ayuda › Atajos) abre la lista completa con búsqueda y reasignación; Ayuda › **Hoja de atajos** deja un HTML imprimible. La lista de fábrica está en [atajos.md](atajos.md).
@@ -79,4 +83,5 @@ Ayuda › **Recorrido inicial** repite el tour de seis pasos y **Volver a mostra
 - [Importar y exportar](importar-exportar.md): STEP con ensamblaje, STL, 3MF, OBJ y .scad con OpenSCAD; la salida a STEP y OBJ.
 - [Proyecto en carpeta y equipo](proyecto-en-carpeta.md): formato .unicompdir para Git u OneDrive, archivos por sección, identidad local y trabajo en grupo.
 - [Tarjetas de las placas ESP32](tarjetas-placas.md): periféricos, nombres de Arduino y tabla de pines por placa.
+- [Cámara y audio virtuales](camara-audio.md): las webcams del catálogo por MJPEG local para OpenCV (ArUco incluido), «mirar por la cámara», los zumbadores por el altavoz y el micrófono analógico con su fuente de audio.
 - [La biblioteca de componentes y su licencia](biblioteca.md): catálogo de piezas 3D, regeneración con Blender y licencia CC BY 4.0 con permiso añadido para tus diseños.
