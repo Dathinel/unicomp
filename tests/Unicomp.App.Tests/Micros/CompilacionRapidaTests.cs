@@ -95,18 +95,6 @@ public sealed class CompilacionRapidaTests(ITestOutputHelper output)
         }
     }
 
-    [Fact]
-    public void Se_precompila_el_principio_hasta_la_primera_linea_de_codigo()
-    {
-        string head = $"#include <Arduino.h>\n#line 1 {P}\n/*\n int x = 1; dentro del comentario\n */\n#ifndef A // uno\n#define A 0\n#endif\n#include <Wire.h>\n";
-        Assert.Equal((9, $"#include <Arduino.h>\n#line 1 {P}\n\n\n\n#ifndef A\n#define A 0\n#endif\n#include <Wire.h>"),
-            ArduinoCli.PrecompilablePrefix(head + "int y = 2;\nvoid setup() {}\n"));
-        // Un #if que sigue abierto en la primera línea de código se deja fuera; una macro de dos líneas entra entera.
-        Assert.Equal(9, ArduinoCli.PrecompilablePrefix(head + "#if A\nint y;\n#endif\n")?.Lines);
-        Assert.Equal(11, ArduinoCli.PrecompilablePrefix(head + "#define B \\\n  1\nint y;\n")?.Lines);
-        Assert.Null(ArduinoCli.PrecompilablePrefix($"#include <Arduino.h>\n#line 1 {P}\nint y;\n"));
-    }
-
     [QemuFact]
     public async Task La_estacion_recompila_un_cambio_de_una_linea_por_la_via_rapida()
     {
@@ -125,62 +113,34 @@ public sealed class CompilacionRapidaTests(ITestOutputHelper output)
         var (full, _) = await cli.CompileAsync(folder, fqbn);
         output.WriteLine($"completa (daemon): {clock.Elapsed.TotalSeconds:0.0} s");
         Assert.True(full.Success && !full.Quick, full.Error);
-        // Lo que tarda en editar: la cabecera precompilada se hace de fondo tras la compilación completa.
-        string work = Path.Combine(build, "unicomp-rapida"), key = Path.Combine(work, "prefijo.clave");
-        clock.Restart();
-        while (!File.Exists(key) && clock.Elapsed < TimeSpan.FromMinutes(2)) await Task.Delay(200);
-        output.WriteLine($"cabecera precompilada: {clock.Elapsed.TotalSeconds:0.0} s");
-        Assert.False(File.ReadAllText(key).StartsWith("fallo", StringComparison.Ordinal));
-
         // Una línea nueva dentro de setup() que se ve por el serie: todo lo de debajo baja una línea, y con ello los #line de sus prototipos.
         string nl = original.Contains("\r\n", StringComparison.Ordinal) ? "\r\n" : "\n";
         const string Begin = "  Serial.begin(115200);";
         Assert.Contains(Begin + nl, original, StringComparison.Ordinal);
         File.WriteAllText(ino, original.Replace(Begin + nl, Begin + nl + "  Serial.println(\"# compilado por la via rapida\");" + nl, StringComparison.Ordinal));
-        CompileReport quick;
-        string log;
-        // Si las dos con la cabecera precompilada fallan («PCH allocation failure») gana la de sin ella y la cabecera se rehace: otra vez.
-        for (int attempt = 0; ; attempt++)
-        {
-            clock.Restart();
-            (quick, log) = await cli.CompileAsync(folder, fqbn);
-            output.WriteLine($"rápida con la cabecera precompilada: {clock.Elapsed.TotalSeconds:0.0} s; {log}");
-            Assert.True(quick.Success && quick.Quick, quick.Error);
-            if (log.Contains("(con cabecera precompilada)", StringComparison.Ordinal) || attempt == 3) break;
-            clock.Restart();
-            while ((!File.Exists(key) || File.ReadAllText(key).StartsWith("fallo", StringComparison.Ordinal)) && clock.Elapsed < TimeSpan.FromMinutes(2)) await Task.Delay(200);
-        }
-        Assert.Contains("(con cabecera precompilada)", log, StringComparison.Ordinal);
-        string cpp = Path.Combine(build, "sketch", "estacion_meteo.ino.cpp"), elf = Path.Combine(build, "estacion_meteo.ino.elf");
-        string strippedWithHeader = Stripped(build, elf, "con-cabecera");
-        string imageWithHeader = Path.Combine(Path.GetTempPath(), "unicomp-pruebas", "rapida", "con-cabecera.bin");
-        File.Copy(Path.Combine(build, "estacion_meteo.ino.merged.bin"), imageWithHeader, overwrite: true);
-
-        // Lo mismo sin ella (una clave que no casa).
-        File.WriteAllText(key, "otra");
         clock.Restart();
-        var (bare, _) = await cli.CompileAsync(folder, fqbn);
-        output.WriteLine($"rápida sin la cabecera precompilada: {clock.Elapsed.TotalSeconds:0.0} s");
-        Assert.True(bare.Success && bare.Quick, bare.Error);
+        var (quick, log) = await cli.CompileAsync(folder, fqbn);
+        output.WriteLine($"rápida: {clock.Elapsed.TotalSeconds:0.0} s; {log}");
+        Assert.True(quick.Success && quick.Quick, quick.Error);
+        string cpp = Path.Combine(build, "sketch", "estacion_meteo.ino.cpp");
         string quickCpp = File.ReadAllText(cpp);
-        byte[] quickImage = File.ReadAllBytes(Path.Combine(build, "estacion_meteo.ino.merged.bin"));
+        string quickImage = Path.Combine(Path.GetTempPath(), "unicomp-pruebas", "rapida", "rapida.bin");
+        File.Copy(Path.Combine(build, "estacion_meteo.ino.merged.bin"), quickImage, overwrite: true);
 
-        // arduino-cli, con lo mismo, deja el mismo .ino.cpp, la misma imagen y el mismo tamaño; con la cabecera precompilada solo
-        // cambia la información de depuración (el ELF sin ella es el mismo byte a byte).
-        File.Delete(Path.Combine(work, "receta.txt"));
+        // arduino-cli, con lo mismo, deja el mismo .ino.cpp, la misma imagen y el mismo tamaño.
+        File.Delete(Path.Combine(build, "unicomp-rapida", "receta.txt"));
         File.Delete(cpp + ".o");
         var plain = new ArduinoCli(toolchain.Cli, cache) { ConfigFile = toolchain.ConfigFile };
         var (again, _) = await plain.CompileAsync(folder, fqbn);
         Assert.True(again.Success && !again.Quick, again.Error);
         Assert.Equal(File.ReadAllText(cpp), quickCpp);
-        Assert.True(File.ReadAllBytes(Path.Combine(build, "estacion_meteo.ino.merged.bin")).AsSpan().SequenceEqual(quickImage), "la imagen de la vía rápida no es la de arduino-cli");
+        Assert.True(File.ReadAllBytes(Path.Combine(build, "estacion_meteo.ino.merged.bin")).AsSpan().SequenceEqual(File.ReadAllBytes(quickImage)), "la imagen de la vía rápida no es la de arduino-cli");
         Assert.Equal(again.Size, quick.Size);
-        Assert.True(File.ReadAllBytes(Stripped(build, elf, "arduino")).AsSpan().SequenceEqual(File.ReadAllBytes(strippedWithHeader)), "con la cabecera precompilada cambió algo más que la depuración");
 
-        // La imagen de la vía rápida con la cabecera precompilada, en el ESP32 emulado con la estación: arranca e imprime la línea nueva.
+        // La imagen de la vía rápida, en el ESP32 emulado con la estación: arranca e imprime la línea nueva.
         using (var host = new ModuleMcuHost(() => QemuBench.Module))
         {
-            host.Load("M1", imageWithHeader, Path.Combine(Path.GetTempPath(), "unicomp-pruebas", "flash-rapida"), ArduinoCli.SoftApPassword(folder));
+            host.Load("M1", quickImage, Path.Combine(Path.GetTempPath(), "unicomp-pruebas", "flash-rapida"), ArduinoCli.SoftApPassword(folder));
             using var live = new LiveSimulation(QemuBench.Catalog) { Micros = host };
             live.Set(QemuBench.Station());
             QemuBench.UntilFrames(live, "M1", 1);
@@ -206,18 +166,5 @@ public sealed class CompilacionRapidaTests(ITestOutputHelper output)
         output.WriteLine($"arreglado: {clock.Elapsed.TotalSeconds:0.0} s; {repairedLog}");
         Assert.True(repaired.Success && repaired.Quick, repaired.Error);
         ArduinoDaemon.CloseAll();
-    }
-
-    /// <summary>Una copia del ELF sin la información de depuración (objcopy de la misma cadena que compiló).</summary>
-    private static string Stripped(string build, string elf, string tag)
-    {
-        using var db = System.Text.Json.JsonDocument.Parse(File.ReadAllText(Path.Combine(build, "compile_commands.json")));
-        string gpp = db.RootElement[0].GetProperty("arguments")[0].GetString()!;
-        string objcopy = Path.Combine(Path.GetDirectoryName(gpp)!, Path.GetFileName(gpp).Replace("g++", "objcopy", StringComparison.Ordinal));
-        string output = Path.Combine(Path.GetTempPath(), "unicomp-pruebas", "rapida", $"sin-depuracion-{tag}.elf");
-        using var p = Process.Start(new ProcessStartInfo(objcopy, ["--strip-debug", elf, output]) { UseShellExecute = false, CreateNoWindow = true })!;
-        p.WaitForExit();
-        Assert.Equal(0, p.ExitCode);
-        return output;
     }
 }

@@ -19,15 +19,16 @@ public sealed partial class ArduinoCli
     private const string RecipeHeader = "unicomp-receta 2";
     private static readonly SemaphoreSlim s_quick = new(1, 1);
 
-    // Los compiladores en marcha como mucho (la norma de 2 núcleos con el equipo cargado): los del sketch, los de la cabecera precompilada
-    // y los pasos de después (enlace, imagen, tamaño). Nadie espera un sitio con otro en la mano: cada proceso toma uno y lo suelta al acabar.
+    // Los compiladores en marcha como mucho (la norma de 2 núcleos con el equipo cargado): el del sketch, los pasos de después (enlace,
+    // imagen, tamaño) y las compilaciones completas de otros sketches. Nadie espera un sitio con otro en la mano: cada proceso toma uno
+    // y lo suelta al acabar.
     private static readonly SemaphoreSlim s_compilers = new(2, 2);
 
     public static Task<(string Stdout, string Stderr, int? Exit)> RunCompilerAsync(string file, IEnumerable<string> arguments, string? workingDirectory, CancellationToken cancel) =>
         InCompilerSlotAsync(() => RunProcessAsync(file, arguments, workingDirectory, cancel), cancel);
 
     /// <summary>
-    /// Un sitio de los dos: lo que lanza Unicomp y pesa (cada compilador, el enlace, la cabecera de fondo y también una compilación completa
+    /// Un sitio de los dos: lo que lanza Unicomp y pesa (cada compilador, el enlace y también una compilación completa
     /// de arduino-cli o del daemon, que cuenta como uno aunque por dentro lance varios: su paralelismo es suyo, no se puede repartir desde
     /// aquí). Nadie pide un segundo sitio con uno en la mano, así que no hay bloqueo mutuo.
     /// </summary>
@@ -87,8 +88,8 @@ public sealed partial class ArduinoCli
             foreach (string c in commands.Skip(link)) text.Append("cmd\t").Append(c).Append('\n');
             Directory.CreateDirectory(Path.GetDirectoryName(recipe)!);
             File.WriteAllText(recipe, text.ToString());
-            string cpp = Path.Combine(build, "sketch", Path.GetFileName(folder) + ".ino.cpp");
-            if (File.Exists(cpp) && SketchCompile(build, cpp) is var (cwd, args)) _ = StartPrecompiledHeader(Path.GetDirectoryName(recipe)!, File.ReadAllText(cpp), cwd, args);
+            // La cabecera precompilada de las versiones de antes (decenas de MB): ya no se usa.
+            foreach (string old in Directory.EnumerateFiles(Path.GetDirectoryName(recipe)!, "prefijo*")) File.Delete(old);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException)
         {
@@ -164,8 +165,7 @@ public sealed partial class ArduinoCli
         File.WriteAllText(cppPath, cpp);
         File.WriteAllText(mergedPath, merged[..(second + 1)] + newIno);
         var prototypes = clock.Elapsed;
-        if (await CompileSketchAsync(work, cpp, cwd, compile, cancel).ConfigureAwait(false) is not { } how) return null;
-        _ = StartPrecompiledHeader(work, cpp, cwd, compile);
+        if (!await CompileSketchAsync(cwd, compile, cancel).ConfigureAwait(false)) return null;
         var sketch = clock.Elapsed;
         TimeSpan? link = null;
 
@@ -192,7 +192,7 @@ public sealed partial class ArduinoCli
         var report = new CompileReport(tooBig is null, build, [], size, "", "", tooBig) { Quick = true };
         var linked = link ?? clock.Elapsed;
         string phases = string.Create(CultureInfo.CurrentCulture,
-            $"Compilación rápida en {clock.Elapsed.TotalSeconds:0.0} s: prototipos {prototypes.TotalSeconds:0.00} s, sketch {(sketch - prototypes).TotalSeconds:0.00} s ({how}), enlace {(linked - sketch).TotalSeconds:0.00} s, imagen y tamaño {(clock.Elapsed - linked).TotalSeconds:0.00} s.");
+            $"Compilación rápida en {clock.Elapsed.TotalSeconds:0.0} s: prototipos {prototypes.TotalSeconds:0.00} s, sketch {(sketch - prototypes).TotalSeconds:0.00} s, enlace {(linked - sketch).TotalSeconds:0.00} s, imagen y tamaño {(clock.Elapsed - linked).TotalSeconds:0.00} s.");
         return (report, (phases + "\n" + (size?.Describe() ?? "")).Trim());
     }
 
@@ -209,226 +209,11 @@ public sealed partial class ArduinoCli
         return args.Length >= 4 && args[^2] == "-o" && string.Equals(args[^3], cppPath, StringComparison.OrdinalIgnoreCase) ? (cwd, args) : null;
     }
 
-    /// <summary>
-    /// Compila el .ino.cpp: con la cabecera precompilada de su principio si ya está (de ~4 s a ~0,5 s: casi todo es leer las
-    /// cabeceras del núcleo y de WiFi), si no con la orden tal cual. Devuelve cómo («con cabecera precompilada»…), o null si falla o
-    /// avisa de algo: los diagnósticos los da arduino-cli.
-    /// </summary>
-    private static async Task<string?> CompileSketchAsync(string work, string cpp, string? cwd, string[] args, CancellationToken cancel)
+    /// <summary>Compila el .ino.cpp con la orden tal cual: true si acaba bien y sin avisos (los diagnósticos los da arduino-cli).</summary>
+    private static async Task<bool> CompileSketchAsync(string? cwd, string[] args, CancellationToken cancel)
     {
-        static bool Clean((string Stdout, string Stderr, int? Exit) r) => r.Exit == 0 && r.Stderr.Trim().Length == 0;
-        if (PrecompiledSource(work, cpp, cwd, args) is not { } source)
-            return Clean(await RunCompilerAsync(args[0], args[1..], cwd, cancel).ConfigureAwait(false)) ? "sin cabecera precompilada todavía" : null;
-
-        // El GCC de MinGW no siempre puede poner la cabecera precompilada en la dirección donde se hizo (depende de cómo quedó la
-        // memoria del proceso): falla a ratos, a los ~2 s («PCH allocation failure», tras 4 esperas de 0,5 s). Así que se lanzan a la
-        // vez una sin ella y una con ella (dos procesos como mucho: la norma de 2 núcleos con el equipo cargado), otra con ella por
-        // cada una que falla así mientras la de sin ella sigue, y vale la primera que acabe bien.
-        using var stop = CancellationTokenSource.CreateLinkedTokenSource(cancel);
-        var running = new Dictionary<Task<(string Stdout, string Stderr, int? Exit)>, string>();
-        string withoutObj = Path.Combine(work, "sin-prefijo.o");
-        int tries = 0;
-        void Start(bool header)
-        {
-            string obj = header ? Path.Combine(work, $"con-prefijo-{++tries}.o") : withoutObj;
-            string[] a = header ? [.. args[..^3], source, "-o", obj] : [.. args[..^1], obj];
-            running.Add(RunCompilerAsync(a[0], a[1..], cwd, stop.Token), obj);
-        }
-
-        Start(false);
-        Start(true);
-        try
-        {
-            while (running.Count > 0)
-            {
-                var done = await Task.WhenAny(running.Keys).ConfigureAwait(false);
-                string obj = running[done];
-                running.Remove(done);
-                var r = await done.ConfigureAwait(false);
-                if (Clean(r))
-                {
-                    // Ganó la de sin cabecera: las de con ella fallaron todas, y esa dirección choca a menudo; se rehace (otra dirección).
-                    if (obj == withoutObj) File.Delete(Path.Combine(work, "prefijo.clave"));
-                    File.Move(obj, args[^1], overwrite: true);
-                    return obj == withoutObj ? "sin cabecera precompilada" : "con cabecera precompilada";
-                }
-                if (obj == withoutObj || !r.Stderr.Contains("PCH allocation failure", StringComparison.Ordinal)) return null;
-                if (tries < 6 && running.ContainsValue(withoutObj)) Start(true);
-            }
-            return null;
-        }
-        finally
-        {
-            await stop.CancelAsync().ConfigureAwait(false);
-            foreach (var t in running.Keys)
-                try { await t.ConfigureAwait(false); } catch (OperationCanceledException) { }
-        }
-    }
-
-    /// <summary>
-    /// Cuántas líneas del principio del .ino.cpp se pueden precompilar (solo directivas, comentarios y blancos, con los <c>#if</c>
-    /// cerrados) y su clave (esas líneas sin comentarios). Null si ninguna más que la cabecera de arduino-cli o si es todo el archivo.
-    /// </summary>
-    public static (int Lines, string Key)? PrecompilablePrefix(string cpp)
-    {
-        string[] lines = cpp.Split('\n');
-        var key = new StringBuilder();
-        bool comment = false, continued = false;
-        int depth = 0, cut = 0;
-        for (int i = 0; i < lines.Length; i++)
-        {
-            var code = new StringBuilder();
-            string line = lines[i];
-            for (int k = 0; k < line.Length; k++)
-            {
-                if (comment) { if (line[k] == '*' && k + 1 < line.Length && line[k + 1] == '/') { comment = false; k++; } continue; }
-                if (line[k] == '/' && k + 1 < line.Length && line[k + 1] == '/') break;
-                if (line[k] == '/' && k + 1 < line.Length && line[k + 1] == '*') { comment = true; k++; continue; }
-                code.Append(line[k]);
-            }
-            string t = code.ToString().Trim();
-            if (!continued && t.Length > 0 && !t.StartsWith('#')) break;
-            if (!continued && t.StartsWith("#if", StringComparison.Ordinal)) depth++;
-            else if (!continued && t.StartsWith("#endif", StringComparison.Ordinal)) depth--;
-            continued = t.EndsWith('\\');
-            key.Append(t).Append('\n');
-            if (depth == 0 && !continued && !comment) cut = i + 1;
-        }
-        return cut > 2 && cut < lines.Length ? (cut, string.Join('\n', key.ToString().Split('\n').Take(cut))) : null;
-    }
-
-    private static string PrecompiledKey(string prefixKey, string[] args) =>
-        Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(prefixKey + "\n" + string.Join('\n', args))));
-
-    /// <summary>
-    /// La clave que vale hoy para esa cabecera: las líneas y la orden (<paramref name="wanted"/>) y, con ellas, la huella de todo lo
-    /// que leyó el compilador al hacerla (<c>prefijo.d</c>). Null si no hay lista de dependencias.
-    /// </summary>
-    private static string? PrecompiledStamp(string work, string wanted, string? cwd) =>
-        DependencyStamp(Path.Combine(work, "prefijo.d"), work, cwd) is { } stamp ? wanted + "\n" + stamp : null;
-
-    /// <summary>
-    /// La huella (ruta, fecha y tamaño) de cada archivo que lista el <c>.d</c> del compilador: los encabezados del núcleo, de las
-    /// bibliotecas y los del sketch, con los que incluyen estos. Cambia si cambia o falta cualquiera (menos los de <paramref name="work"/>,
-    /// que son la propia cabecera, y <paramref name="skip"/>, el archivo que genera la propia rápida: el .ino.cpp). shortcut: un encabezado que cambia mientras se hace la cabecera cuenta como el de antes si el
-    /// cambio cae tras leerlo y antes de esta huella; se arregla en la siguiente compilación completa.
-    /// </summary>
-    public static string? DependencyStamp(string dFile, string work, string? cwd, string? skip = null)
-    {
-        if (!File.Exists(dFile)) return null;
-        using var sha = System.Security.Cryptography.IncrementalHash.CreateHash(System.Security.Cryptography.HashAlgorithmName.SHA256);
-        int count = 0;
-        try
-        {
-            // Las rutas relativas del .d lo son al directorio donde corrió el compilador (compile_commands.json), no al de este proceso.
-            string root = Path.GetFullPath(cwd ?? Environment.CurrentDirectory), own = Path.GetFullPath(work), generated = skip is null ? "" : Path.GetFullPath(skip, root);
-            foreach (string dependency in Dependencies(File.ReadAllText(dFile)))
-            {
-                string path = Path.GetFullPath(dependency, root);
-                if (string.Equals(Path.GetDirectoryName(path), own, StringComparison.OrdinalIgnoreCase) || string.Equals(path, generated, StringComparison.OrdinalIgnoreCase)) continue;
-                var info = new FileInfo(path);
-                sha.AppendData(Encoding.UTF8.GetBytes(info.Exists ? $"{path}|{info.LastWriteTimeUtc.Ticks}|{info.Length}\n" : $"{path}|falta\n"));
-                count++;
-            }
-        }
-        catch (Exception e) when (e is ArgumentException or NotSupportedException or IOException)
-        {
-            // Una ruta que no es una ruta (un NUL, una de más de 32 K): la huella no vale y la cabecera queda como fallida.
-            Trace.WriteLine($"Unicomp: huella de dependencias descartada ({e.Message}).");
-            return null;
-        }
-
-        // Un .d truncado o sin dependencias (el de un compilador sano lista siempre los encabezados del núcleo) no vigila nada: no vale.
-        return count == 0 ? null : Convert.ToHexString(sha.GetHashAndReset());
-    }
-
-    /// <summary>Las dependencias de un <c>.d</c> de GCC (formato de make: <c>objetivo: dep dep \ ...</c>, con los espacios de una ruta como <c>\ </c>).</summary>
-    public static IEnumerable<string> Dependencies(string d)
-    {
-        string text = d.Replace("\\\r\n", " ", StringComparison.Ordinal).Replace("\\\n", " ", StringComparison.Ordinal);
-        int colon = text.IndexOf(": ", StringComparison.Ordinal);
-        if (colon < 0) yield break;
-        var token = new StringBuilder();
-        for (int i = colon + 2; i < text.Length; i++)
-        {
-            if (text[i] == '\\' && i + 1 < text.Length && text[i + 1] == ' ') { token.Append(' '); i++; }
-            else if (char.IsWhiteSpace(text[i]))
-            {
-                if (token.Length > 0) yield return token.ToString();
-                token.Clear();
-            }
-            else token.Append(text[i]);
-        }
-
-        if (token.Length > 0) yield return token.ToString();
-    }
-
-    /// <summary>
-    /// El .ino.cpp que empieza por <c>#include "prefijo.h"</c> (la cabecera precompilada de las primeras líneas) y sigue igual, con
-    /// su <c>#line</c>; null si no está la cabecera de esas líneas y esa orden.
-    /// </summary>
-    private static string? PrecompiledSource(string work, string cpp, string? cwd, string[] args)
-    {
-        if (PrecompilablePrefix(cpp) is not var (cut, key)) return null;
-        string keyFile = Path.Combine(work, "prefijo.clave");
-        if (!File.Exists(Path.Combine(work, "prefijo.h.gch")) || !File.Exists(keyFile) || File.ReadAllText(keyFile) != PrecompiledStamp(work, PrecompiledKey(key, args), cwd)) return null;
-        string[] lines = cpp.Split('\n');
-        string source = Path.Combine(work, Path.GetFileName(args[^3]));
-        File.WriteAllText(source, $"#include \"prefijo.h\"\n#line {cut - 1} {lines[1]["#line 1 ".Length..]}\n" + string.Join('\n', lines[cut..]));
-        return source;
-    }
-
-    private static readonly HashSet<string> s_precompiling = [];
-
-    /// <summary>
-    /// La marca de una cabecera que no se pudo hacer: las líneas y la orden y la huella de los encabezados que leyó el compilador del
-    /// sketch en la compilación completa (su <c>.d</c>, de <c>-MMD</c>), para que un cambio en uno de ellos la reintente.
-    /// </summary>
-    private static string FailedKey(string work, string wanted, string? cwd, string[] args) =>
-        "fallo " + wanted + "\n" + DependencyStamp(Path.ChangeExtension(args[^1], ".d"), work, cwd, args[^3]);
-
-    /// <summary>
-    /// Precompila de fondo el principio del .ino.cpp (~5 s de una CPU) si cambió, para la próxima compilación rápida; no espera.
-    /// Si falla, no se vuelve a intentar con las mismas líneas y encabezados.
-    /// </summary>
-    public static Task? StartPrecompiledHeader(string work, string cpp, string? cwd, string[] args)
-    {
-        if (PrecompilablePrefix(cpp) is not var (cut, key)) return null;
-        string keyFile = Path.Combine(work, "prefijo.clave"), wanted = PrecompiledKey(key, args);
-        if (File.Exists(keyFile) && File.ReadAllText(keyFile) is var done && (done == PrecompiledStamp(work, wanted, cwd) || done == FailedKey(work, wanted, cwd, args))) return null;
-        lock (s_precompiling) if (!s_precompiling.Add(work)) return null;
-        string header = string.Join('\n', cpp.Split('\n')[..cut]) + "\n";
-        return Task.Run(async () =>
-        {
-            try
-            {
-                Directory.CreateDirectory(work);
-                string next = Path.Combine(work, "prefijo-nuevo.h");
-                File.WriteAllText(next, header);
-                // -MD -MF: la lista de todo lo que leyó, para que un encabezado que cambie (el del núcleo, el de una biblioteca) la invalide.
-                string[] pch = [args[0], "-x", "c++-header", .. args[1..^3].Where(a => a is not "-MMD" and not "-c"), "-MD", "-MF", Path.ChangeExtension(next, ".d"), next, "-o", next + ".gch"];
-                var (_, err, exit) = await RunCompilerAsync(pch[0], pch[1..], cwd, CancellationToken.None).ConfigureAwait(false);
-                if (exit == 0 && err.Trim().Length == 0 && File.Exists(Path.ChangeExtension(next, ".d")))
-                {
-                    File.Move(next, Path.Combine(work, "prefijo.h"), overwrite: true);
-                    File.Move(next + ".gch", Path.Combine(work, "prefijo.h.gch"), overwrite: true);
-                    File.Move(Path.ChangeExtension(next, ".d"), Path.Combine(work, "prefijo.d"), overwrite: true);
-                    File.WriteAllText(keyFile, PrecompiledStamp(work, wanted, cwd) ?? FailedKey(work, wanted, cwd, args));
-                }
-                else
-                {
-                    File.WriteAllText(keyFile, FailedKey(work, wanted, cwd, args));
-                }
-            }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException or System.ComponentModel.Win32Exception)
-            {
-                Trace.WriteLine($"Unicomp: no se precompiló la cabecera del sketch: {e.Message}");
-            }
-            finally
-            {
-                lock (s_precompiling) s_precompiling.Remove(work);
-            }
-        });
+        var r = await RunCompilerAsync(args[0], args[1..], cwd, cancel).ConfigureAwait(false);
+        return r.Exit == 0 && r.Stderr.Trim().Length == 0;
     }
 
     /// <summary>

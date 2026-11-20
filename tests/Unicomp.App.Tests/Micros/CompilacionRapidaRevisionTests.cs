@@ -33,8 +33,6 @@ public sealed partial class CompilacionRapidaRevisionTests(ITestOutputHelper out
         /// <summary>La carpeta de usuario de arduino-cli de esta prueba (con <c>libraries</c>): no se toca la del equipo.</summary>
         public string User => Path.Combine(_root, "usuario");
 
-        public string Work => Path.Combine(Build, "unicomp-rapida");
-
         public ArduinoCli Cli { get; }
 
         public Project(string name, params (string File, string Text)[] files)
@@ -61,21 +59,6 @@ public sealed partial class CompilacionRapidaRevisionTests(ITestOutputHelper out
         public void Write(string file, string text) => File.WriteAllText(PathOf(file), text);
 
         public async Task<(CompileReport Report, string Log)> CompileAsync() => await Cli.CompileAsync(Folder, Fqbn);
-
-        /// <summary>Espera a que la cabecera precompilada de fondo esté hecha (con su clave escrita después de <paramref name="after"/>).</summary>
-        public async Task<bool> WaitHeaderAsync(DateTime after, int seconds = 60)
-        {
-            string key = Path.Combine(Work, "prefijo.clave");
-            var clock = Stopwatch.StartNew();
-            while (clock.Elapsed < TimeSpan.FromSeconds(seconds))
-            {
-                if (File.Exists(key) && File.GetLastWriteTimeUtc(key) > after && !File.Exists(Path.Combine(Work, "prefijo-nuevo.h.gch")))
-                    return !File.ReadAllText(key).StartsWith("fallo", StringComparison.Ordinal);
-                await Task.Delay(200);
-            }
-
-            return false;
-        }
 
         private void Clean()
         {

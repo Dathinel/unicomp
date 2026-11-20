@@ -5,6 +5,14 @@ namespace Unicomp.App.Tests.Micros;
 
 public sealed partial class CompilacionRapidaRevisionTests
 {
+    private static string Scratch(string name)
+    {
+        string dir = Path.Combine(Path.GetTempPath(), "unicomp-pruebas", "ucrev2", name);
+        if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true);
+        Directory.CreateDirectory(dir);
+        return dir;
+    }
+
     /// <summary>
     /// Un «arduino-cli» falso (un .cmd que espera <paramref name="seconds"/> s y apunta su entrada y su salida en <c>registro.txt</c>) y un
     /// sketch de verdad (solo el .ino), sin toolchain: lo justo para probar el orden de las compilaciones y su limpieza.
