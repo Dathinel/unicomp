@@ -16,7 +16,7 @@ namespace Unicomp.App.Services.Micros;
 public sealed partial class ArduinoCli
 {
     private const string QuickFolder = "unicomp-rapida";
-    private const string RecipeHeader = "unicomp-receta 1";
+    private const string RecipeHeader = "unicomp-receta 2";
     private static readonly SemaphoreSlim s_quick = new(1, 1);
 
     /// <summary>La carpeta de compilación de ese sketch: la de arduino-cli (la del IDE) o, con -Og, la propia.</summary>
@@ -54,6 +54,8 @@ public sealed partial class ArduinoCli
             foreach (string? watched in report.Libraries.Select(l => l.Folder is { } f ? Path.Combine(f, "library.properties") : null)
                          .Append(report.Platform?.Folder is { } p ? Path.Combine(p, "platform.txt") : null))
                 if (watched is not null && File.Exists(watched)) text.Append(CultureInfo.InvariantCulture, $"watch\t{File.GetLastWriteTimeUtc(watched).Ticks}\t{watched}\n");
+            // Los fuentes de entonces: si falta uno, su objeto sigue en la carpeta de compilación y el enlace lo recogería.
+            foreach (string source in SketchFiles.Sources(folder)) text.Append("source\t").Append(Path.GetRelativePath(folder, source)).Append('\n');
             text.Append("ctags\t").Append(ctags).Append('\n');
             foreach (string c in commands.Skip(link)) text.Append("cmd\t").Append(c).Append('\n');
             Directory.CreateDirectory(Path.GetDirectoryName(recipe)!);
@@ -95,6 +97,8 @@ public sealed partial class ArduinoCli
         if (recipe.Count == 0 || recipe[0][0] != RecipeHeader || Get("fqbn") != fqbn || Get("warnings") != Warnings) return null;
         foreach (var w in recipe.Where(r => r[0] == "watch").Select(r => r[1].Split('\t', 2)))
             if (!File.Exists(w[1]) || File.GetLastWriteTimeUtc(w[1]).Ticks.ToString(CultureInfo.InvariantCulture) != w[0]) return null;
+
+        if (recipe.Any(r => r[0] == "source" && r.Length == 2 && !File.Exists(Path.Combine(folder, r[1])))) return null;
 
         // Solo el .ino principal puede haber cambiado: el resto de código tiene que ser la copia que arduino-cli dejó en build\sketch.
         string ino = Path.Combine(folder, name + ".ino"), sketchBuild = Path.Combine(build, "sketch");
