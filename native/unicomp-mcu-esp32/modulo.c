@@ -510,12 +510,30 @@ static void hk_reset(int reason, int64_t now) {
 
 static void cb_write_pin(int pin, int v) { (void)pin; (void)v; }
 static void cb_dir_pin(int pin, int v) { (void)pin; (void)v; }
-// SPI (layout 1.2): cada byte es una llamada con el bus (0 HSPI, 1 VSPI) y el CS bajo; el mundo contesta el byte de MISO.
+// Los GPIO que un bus SPI (0 HSPI, 1 VSPI) tiene ahora en SCK, MOSI y MISO, más uno cada uno (0 si ninguno), en los bits 0-7, 8-15
+// y 16-23: SCK y MOSI son los pads cuya salida lleva la señal CLK y D del bus (por la matriz o por el IO_MUX); MISO es el pad que
+// elige la entrada del bus (la matriz, o su pad de siempre: G12 de HSPI, G19 de VSPI).
+static uint32_t spi_pads(int bus) {
+    static const unsigned clk[2] = { 8, 63 }, mosi[2] = { 10, 65 }, miso_in[2] = { 9, 64 }, miso_pad[2] = { 12, 19 };
+    uint32_t sck = 0, d = 0;
+    for (int g = 0; g < 40; g++) {
+        uint32_t sig = 256, s = pin_state_now(g, &sig);
+        if (s == 0xFFFFFFFFu || ((s >> 8) & 3) != PM_PERIPH_OUT) continue;
+        if (sig == clk[bus] && !sck) sck = (uint32_t)g + 1;
+        if (sig == mosi[bus] && !d) d = (uint32_t)g + 1;
+    }
+    uint32_t r = u_in_sel((int)miso_in[bus]);
+    uint32_t miso = ((r & 0x80) ? (r & 0x3F) : miso_pad[bus]) + 1u;
+    return sck | (d << 8) | (miso << 16);
+}
+
+// SPI (layout 1.2): cada byte es una llamada con el bus (0 HSPI, 1 VSPI) y el CS bajo (el de número menor); el mundo contesta el byte
+// de MISO. Con el byte de MOSI van los pines del bus (spi_pads, en los bits 8-31): el dispositivo tiene que estar en esas redes.
 // shortcut: el CS por hardware de lcgamboa (SPI.setHwCs) no llega al mundo; se añade si un montaje lo usa.
 static uint8_t cb_spi(const uint8_t id, const uint16_t ev) {
     if ((ev & 0xFF) != 0) return 0;   // cambio del CS por hardware
     int sel = spi_selected();
-    return (uint8_t)call(CALL_SPI, (uint32_t)(id & 0xFF) | (uint32_t)(sel + 1) << 16, ev >> 8);
+    return (uint8_t)call(CALL_SPI, (uint32_t)(id & 0xFF) | (uint32_t)(sel + 1) << 16, (uint32_t)(ev >> 8) | (spi_pads(id & 1) << 8));
 }
 
 // NOTICE 3 (parche 0009): el programa toca un periférico que el ESP32 emulado no tiene. Solo los que usa un programa (contador

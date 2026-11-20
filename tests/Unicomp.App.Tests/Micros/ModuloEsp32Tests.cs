@@ -90,7 +90,8 @@ public sealed class ModuloEsp32Tests(ITestOutputHelper output)
         return build.Image!;
     }
 
-    private static Circuit Montaje(string board)
+    /// <summary><paramref name="loose"/>: los hilos del dispositivo SPI (CS, SCK, MOSI, MISO) que no se conectan.</summary>
+    private static Circuit Montaje(string board, params string[] loose)
     {
         var c = new Circuit();
         c.Components.Add(new ComponentInstance(Micro, board));
@@ -103,10 +104,8 @@ public sealed class ModuloEsp32Tests(ITestOutputHelper output)
             Wire($"{u}.VCC", $"{Micro}.3V3");
             Wire($"{u}.GND", $"{Micro}.GND");
         }
-        Wire("U1.CS", $"{Micro}.G5");
-        Wire("U1.SCK", $"{Micro}.G18");
-        Wire("U1.MOSI", $"{Micro}.G23");
-        Wire("U1.MISO", $"{Micro}.G19");
+        foreach (var (wire, gpio) in new[] { ("CS", "G5"), ("SCK", "G18"), ("MOSI", "G23"), ("MISO", "G19") })
+            if (!loose.Contains(wire)) Wire($"U1.{wire}", $"{Micro}.{gpio}");
         Wire("U2.RX", $"{Micro}.G17");
         Wire("U2.TX", $"{Micro}.G16");
         // El botón EN de la placa: los pares 1-3 y 2-4 del pulsador van unidos por dentro, así que conmuta entre 1 y 2.
@@ -121,12 +120,12 @@ public sealed class ModuloEsp32Tests(ITestOutputHelper output)
         return new PinRef(text[..dot], text[(dot + 1)..]);
     }
 
-    private static (LiveSimulation Live, ModuleMcuHost Host) Start(string board, string image)
+    private static (LiveSimulation Live, ModuleMcuHost Host) Start(string board, string image, params string[] loose)
     {
         var host = new ModuleMcuHost(() => QemuBench.Module);
         host.Load(Micro, image, Path.Combine(Path.GetTempPath(), "unicomp-pruebas", "flash-modulo-" + board), null);
         var live = new LiveSimulation(s_catalog.Value) { Micros = host };
-        live.Set(Montaje(board));
+        live.Set(Montaje(board, loose));
         return (live, host);
     }
 
@@ -174,6 +173,23 @@ public sealed class ModuloEsp32Tests(ITestOutputHelper output)
             double v = live.Snapshot!.Voltage(new PinRef(Micro, "G27"))!.Value;
             output.WriteLine($"G27 tras EN: {v:0.000} V");
             Assert.True(v < 0.5, $"G27 sigue a {v:0.000} V tras el reinicio por EN: RTC_IO no volvió a su valor de reinicio");
+        }
+    }
+
+    /// <summary>Hallazgo 6 de la revisión ucrev1: con un hilo del bus sin conectar, el firmware no recibe lo que contesta el dispositivo.</summary>
+    [QemuFact]
+    public void Un_SPI_con_un_hilo_sin_conectar_no_devuelve_la_respuesta_del_dispositivo()
+    {
+        string image = Build("esp32:esp32:nodemcu-32s");
+        foreach (string loose in new[] { "MISO", "SCK", "MOSI" })
+        {
+            var (live, host) = Start("NodeMCU_32S", image, loose);
+            using (host)
+            using (live)
+            {
+                Until(live, () => live.Serial(Micro).Contains("# listo", StringComparison.Ordinal), 10, $"llegó «# listo» sin {loose}");
+                Assert.Equal("FF FF FF", Line(live, "SPI"));
+            }
         }
     }
 

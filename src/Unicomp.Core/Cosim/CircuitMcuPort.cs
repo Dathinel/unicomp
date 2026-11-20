@@ -317,9 +317,15 @@ public sealed class CircuitMcuPort : IMcuPort
 
     private int GpioNode(int g) => g is >= 0 and < CosimLayout.Gpios && _index[g] >= 0 ? _pins.Nodes[3 + _index[g]] : -1;
 
+    // Los GPIO de dispositivos SPI con el CS bajo ahora (por los eventos 1 de Spi: un bit por GPIO).
+    private ulong _spiLow;
+
     /// <summary>
     /// SPI (layout 1.2): el evento 1 es el CS de un dispositivo (bits 16–23 GPIO, bit 24 bajo), que le llega en el acto; el 0, un
-    /// byte (bits 16–23 GPIO del CS bajo más 1; b, el de MOSI) para el dispositivo con el CS en esa red, que contesta el de MISO.
+    /// byte del bus de a (bits 0–7: 0 HSPI, 1 VSPI): b lleva el de MOSI (bits 0–7) y los GPIO que ese bus tiene en SCK, MOSI y MISO
+    /// (más uno, en los bits 8–15, 16–23 y 24–31). Lo recibe el dispositivo con el CS bajo cuyo SCK y MOSI están en la red de esos
+    /// pines, y su respuesta solo llega al micro si el MISO del dispositivo está en la red del pin MISO del bus; si no, la línea
+    /// queda alta (0xFF). Un módulo que no da los pines (b &gt;&gt; 8 = 0) elige solo por el CS más bajo, el de los bits 16–23 de a.
     /// </summary>
     private uint Spi(double time, uint a, uint b)
     {
@@ -327,13 +333,31 @@ public sealed class CircuitMcuPort : IMcuPort
         int gpio = (int)((a >> 16) & 0xFF);
         if (ev == 1)
         {
-            _devices.DeliverSync(GpioNode(gpio), time, ((a >> 24) & 1) == 0);
+            bool low = ((a >> 24) & 1) != 0;
+            if (gpio < 64) _spiLow = low ? _spiLow | 1ul << gpio : _spiLow & ~(1ul << gpio);
+            _devices.DeliverSync(GpioNode(gpio), time, !low);
             return 0;
         }
-        int node = GpioNode(gpio - 1);
-        if (node <= 0) return 0xFF;
+        if ((b >> 8) == 0)
+        {
+            int selected = GpioNode(gpio - 1);
+            if (selected <= 0) return 0xFF;
+            foreach (var e in _devices.Entries)
+                if (e.Node(Devices.DevicePinRole.SpiCs) == selected) return Devices.DeviceBank.Spi(e, (byte)b, time);
+            return 0xFF;
+        }
+        int sck = (int)((b >> 8) & 0xFF) - 1, mosi = (int)((b >> 16) & 0xFF) - 1, miso = (int)((b >> 24) & 0xFF) - 1;
+        // Un dispositivo que no tiene ese pin en su modelo no se puede comprobar: vale.
+        bool Wired(Devices.DeviceEntry e, Devices.DevicePinRole role, int g) =>
+            e.Model.Info.Pin(role) is null || (GpioNode(g) is var node and > 0 && e.Node(role) == node);
         foreach (var e in _devices.Entries)
-            if (e.Node(Devices.DevicePinRole.SpiCs) == node) return Devices.DeviceBank.Spi(e, (byte)b, time);
+        {
+            int cs = e.Node(Devices.DevicePinRole.SpiCs);
+            if (cs <= 0 || !Enumerable.Range(0, CosimLayout.Gpios).Any(g => ((_spiLow >> g) & 1) != 0 && GpioNode(g) == cs)) continue;
+            if (!Wired(e, Devices.DevicePinRole.SpiSck, sck) || !Wired(e, Devices.DevicePinRole.SpiMosi, mosi)) continue;
+            byte reply = Devices.DeviceBank.Spi(e, (byte)b, time);
+            return Wired(e, Devices.DevicePinRole.SpiMiso, miso) ? reply : 0xFFu;
+        }
         return 0xFF;
     }
 
