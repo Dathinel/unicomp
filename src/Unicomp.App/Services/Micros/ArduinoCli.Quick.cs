@@ -259,6 +259,53 @@ public sealed partial class ArduinoCli
         Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(prefixKey + "\n" + string.Join('\n', args))));
 
     /// <summary>
+    /// La clave que vale hoy para esa cabecera: las líneas y la orden (<paramref name="wanted"/>) y, con ellas, la huella de todo lo
+    /// que leyó el compilador al hacerla (<c>prefijo.d</c>). Null si no hay lista de dependencias.
+    /// </summary>
+    private static string? PrecompiledStamp(string work, string wanted) =>
+        DependencyStamp(Path.Combine(work, "prefijo.d"), work) is { } stamp ? wanted + "\n" + stamp : null;
+
+    /// <summary>
+    /// La huella (ruta, fecha y tamaño) de cada archivo que lista el <c>.d</c> del compilador: los encabezados del núcleo, de las
+    /// bibliotecas y los del sketch, con los que incluyen estos. Cambia si cambia o falta cualquiera (menos los de <paramref name="work"/>,
+    /// que son la propia cabecera). shortcut: un encabezado que cambia mientras se hace la cabecera cuenta como el de antes si el
+    /// cambio cae tras leerlo y antes de esta huella; se arregla en la siguiente compilación completa.
+    /// </summary>
+    private static string? DependencyStamp(string dFile, string work)
+    {
+        if (!File.Exists(dFile)) return null;
+        using var sha = System.Security.Cryptography.IncrementalHash.CreateHash(System.Security.Cryptography.HashAlgorithmName.SHA256);
+        foreach (string path in Dependencies(File.ReadAllText(dFile)).Where(d => !string.Equals(Path.GetDirectoryName(Path.GetFullPath(d)), Path.GetFullPath(work), StringComparison.OrdinalIgnoreCase)))
+        {
+            var info = new FileInfo(path);
+            sha.AppendData(Encoding.UTF8.GetBytes(info.Exists ? $"{path}|{info.LastWriteTimeUtc.Ticks}|{info.Length}\n" : $"{path}|falta\n"));
+        }
+
+        return Convert.ToHexString(sha.GetHashAndReset());
+    }
+
+    /// <summary>Las dependencias de un <c>.d</c> de GCC (formato de make: <c>objetivo: dep dep \ ...</c>, con los espacios de una ruta como <c>\ </c>).</summary>
+    public static IEnumerable<string> Dependencies(string d)
+    {
+        string text = d.Replace("\\\r\n", " ", StringComparison.Ordinal).Replace("\\\n", " ", StringComparison.Ordinal);
+        int colon = text.IndexOf(": ", StringComparison.Ordinal);
+        if (colon < 0) yield break;
+        var token = new StringBuilder();
+        for (int i = colon + 2; i < text.Length; i++)
+        {
+            if (text[i] == '\\' && i + 1 < text.Length && text[i + 1] == ' ') { token.Append(' '); i++; }
+            else if (char.IsWhiteSpace(text[i]))
+            {
+                if (token.Length > 0) yield return token.ToString();
+                token.Clear();
+            }
+            else token.Append(text[i]);
+        }
+
+        if (token.Length > 0) yield return token.ToString();
+    }
+
+    /// <summary>
     /// El .ino.cpp que empieza por <c>#include "prefijo.h"</c> (la cabecera precompilada de las primeras líneas) y sigue igual, con
     /// su <c>#line</c>; null si no está la cabecera de esas líneas y esa orden.
     /// </summary>
@@ -266,7 +313,7 @@ public sealed partial class ArduinoCli
     {
         if (PrecompilablePrefix(cpp) is not var (cut, key)) return null;
         string keyFile = Path.Combine(work, "prefijo.clave");
-        if (!File.Exists(Path.Combine(work, "prefijo.h.gch")) || !File.Exists(keyFile) || File.ReadAllText(keyFile) != PrecompiledKey(key, args)) return null;
+        if (!File.Exists(Path.Combine(work, "prefijo.h.gch")) || !File.Exists(keyFile) || File.ReadAllText(keyFile) != PrecompiledStamp(work, PrecompiledKey(key, args))) return null;
         string[] lines = cpp.Split('\n');
         string source = Path.Combine(work, Path.GetFileName(args[^3]));
         File.WriteAllText(source, $"#include \"prefijo.h\"\n#line {cut - 1} {lines[1]["#line 1 ".Length..]}\n" + string.Join('\n', lines[cut..]));
@@ -283,7 +330,7 @@ public sealed partial class ArduinoCli
     {
         if (PrecompilablePrefix(cpp) is not var (cut, key)) return;
         string keyFile = Path.Combine(work, "prefijo.clave"), wanted = PrecompiledKey(key, args);
-        if (File.Exists(keyFile) && File.ReadAllText(keyFile) is var done && (done == wanted || done == "fallo " + wanted)) return;
+        if (File.Exists(keyFile) && File.ReadAllText(keyFile) is var done && (done == PrecompiledStamp(work, wanted) || done == "fallo " + wanted)) return;
         lock (s_precompiling) if (!s_precompiling.Add(work)) return;
         string header = string.Join('\n', cpp.Split('\n')[..cut]) + "\n";
         _ = Task.Run(async () =>
@@ -293,13 +340,15 @@ public sealed partial class ArduinoCli
                 Directory.CreateDirectory(work);
                 string next = Path.Combine(work, "prefijo-nuevo.h");
                 File.WriteAllText(next, header);
-                string[] pch = [args[0], "-x", "c++-header", .. args[1..^3].Where(a => a is not "-MMD" and not "-c"), next, "-o", next + ".gch"];
+                // -MD -MF: la lista de todo lo que leyó, para que un encabezado que cambie (el del núcleo, el de una biblioteca) la invalide.
+                string[] pch = [args[0], "-x", "c++-header", .. args[1..^3].Where(a => a is not "-MMD" and not "-c"), "-MD", "-MF", Path.ChangeExtension(next, ".d"), next, "-o", next + ".gch"];
                 var (_, err, exit) = await RunProcessAsync(pch[0], pch[1..], cwd, CancellationToken.None).ConfigureAwait(false);
-                if (exit == 0 && err.Trim().Length == 0)
+                if (exit == 0 && err.Trim().Length == 0 && File.Exists(Path.ChangeExtension(next, ".d")))
                 {
                     File.Move(next, Path.Combine(work, "prefijo.h"), overwrite: true);
                     File.Move(next + ".gch", Path.Combine(work, "prefijo.h.gch"), overwrite: true);
-                    File.WriteAllText(keyFile, wanted);
+                    File.Move(Path.ChangeExtension(next, ".d"), Path.Combine(work, "prefijo.d"), overwrite: true);
+                    File.WriteAllText(keyFile, PrecompiledStamp(work, wanted) ?? "fallo " + wanted);
                 }
                 else
                 {
