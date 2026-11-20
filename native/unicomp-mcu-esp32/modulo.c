@@ -34,6 +34,7 @@ typedef struct {
     void (*reset)(int, int64_t);
     void (*run_state)(int, int64_t);   // parche 0005 (depurador)
     void (*unimp_touched)(const char *, int64_t);   // parche 0009
+    void (*net_tx)(const uint8_t *, int, int64_t);   // parche 0010
 } UnicompHooks;
 
 typedef struct {
@@ -68,6 +69,7 @@ static int (*u_uart_can_rx)(int);
 static void (*u_debug_break)(void);
 static int (*u_rtcio_state)(int, uint32_t *);
 static uint32_t (*u_in_sel)(int);
+static void (*u_net_rx)(const uint8_t *, size_t, int);
 #define SHUTDOWN_CAUSE_HOST_UI 5
 #define SHUTDOWN_CAUSE_HOST_QMP_SYSTEM_RESET 3
 #define INTERNAL_UART0_BAUD 7
@@ -713,8 +715,11 @@ static void read_w2m(void) {
             snprintf(why, sizeof why, "W2M: DEBUG incoherente");
         else if (kind == K_BUS_PINS && !((a == BUS_ONEWIRE || a == BUS_SPI_CS) && bytes == 32))
             snprintf(why, sizeof why, "W2M: BUS_PINS incoherente");
+        else if (kind == K_NET_RX && (a != 0 || bytes < REC_HDR + NET_HDR + 16 || rd32(r + REC_HDR + 4) < 14 || rd32(r + REC_HDR + 4) > NET_MAX ||
+                                      bytes != rec_round(REC_HDR + NET_HDR + rd32(r + REC_HDR + 4))))
+            snprintf(why, sizeof why, "W2M: NET_RX incoherente");
         if (why[0]) die(ERR_W2M_MALFORMED, why);
-        if (kind == K_PIN_LEVEL || kind == K_UART_RX || kind == K_EN_LEVEL || kind == K_DEBUG || kind == K_BUS_PINS) {
+        if (kind == K_PIN_LEVEL || kind == K_UART_RX || kind == K_EN_LEVEL || kind == K_DEBUG || kind == K_BUS_PINS || kind == K_NET_RX) {
             if (inq_off && inq_off == inq_n) inq_off = inq_n = 0;
             if (inq_n + bytes > 4 * (size_t)w2m.cap) { memmove(inq, inq + inq_off, inq_n - inq_off); inq_n -= inq_off; inq_off = 0; }
             if (inq_n + bytes > 4 * (size_t)w2m.cap) die(ERR_W2M_MALFORMED, "W2M: demasiadas entradas sin aplicar");
@@ -757,6 +762,8 @@ static void apply_inputs(int64_t now) {
         } else if (kind == K_DEBUG) {
             if (a == DBG_BREAK) u_debug_break();
             else { break_fall = rd64(r + REC_HDR); break_rise = rd64(r + REC_HDR + 8); }
+        } else if (kind == K_NET_RX) {
+            u_net_rx(r + REC_HDR + NET_HDR, rd32(r + REC_HDR + 4), (int)(int32_t)rd32(r + REC_HDR));
         } else if (kind == K_BUS_PINS) {
             uint64_t m = rd64(r + REC_HDR) & ((1ull << 40) - 1);
             if (a == BUS_SPI_CS) spi_cs_mask = m;
@@ -889,8 +896,18 @@ static void hk_run_state(int running, int64_t now) {
     if (__atomic_compare_exchange_n((volatile uint32_t *)(cm + M_STATE), &expected, ST_DEBUG, 0, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST)) notify_world();
 }
 
+// ESP-NOW (parche 0010): la trama que el invitado manda (o el ACK que contesta) sale al mundo con el instante virtual en que el
+// controlador la entrega a la radio; el concentrador de Unicomp decide quién la oye, con qué RSSI y cuándo.
+static void hk_net_tx(const uint8_t *frame, int len, int64_t now) {
+    if (len < 14 || len > NET_MAX) return;
+    uint8_t p[NET_HDR + NET_MAX] = {0};
+    wr32(p, 0); wr32(p + 4, (uint32_t)len);
+    memcpy(p + NET_HDR, frame, (size_t)len);
+    emit((uint64_t)now, K_NET_TX, 0, p, NET_HDR + (unsigned)len);
+}
+
 static UnicompHooks hooks = { sizeof(UnicompHooks), hk_stop_wait, hk_stop_apply, hk_adc_convert, hk_pad_changed, hk_ledc_changed, hk_reset, hk_run_state,
-                              hk_unimp };
+                              hk_unimp, hk_net_tx };
 
 // ---------------------------------------------------------------- hilo de control
 static void request_close(void) {
@@ -955,7 +972,7 @@ static DWORD WINAPI control_thread(void *p) {
 
 // ---------------------------------------------------------------- open
 typedef struct { char region[160], ev_m[160], ev_w[160], flash[MAX_PATH * 3]; int64_t region_bytes, major, minor, shift; uint8_t mac[6];
-                 char netargs[2048]; char wifi_password[160]; int64_t gdb_port; } open_params;
+                 char netargs[2048]; char wifi_password[160]; char wifi_ssid[80]; int64_t gdb_port; } open_params;
 
 static const jnode *field(const jnode *o, const char *k, jtype t, char *why, size_t wn) {
     const jnode *v = json_get(o, k);
@@ -1039,6 +1056,20 @@ static int parse_open(const jnode *p, open_params *o, char *why, size_t wn) {
         }
         o->wifi_password[k2] = 0;
     }
+    // La red Wi-Fi del montaje (parche 0010): la única que ve la estación del invitado.
+    const jnode *ss = json_get(net, "ssid");
+    if (ss) {
+        if (ss->type != J_STRING || ss->len < 1 || ss->len > 32 || strlen(ss->str) != ss->len) {
+            snprintf(why, wn, "«network.ssid» debe tener de 1 a 32 caracteres."); return 0;
+        }
+        size_t k2 = 0;
+        for (const char *c = ss->str; *c; c++) {
+            if ((unsigned char)*c < 0x20 || (unsigned char)*c > 0x7e) { snprintf(why, wn, "«network.ssid» solo admite ASCII imprimible."); return 0; }
+            if (*c == ',') o->wifi_ssid[k2++] = ',';
+            o->wifi_ssid[k2++] = *c;
+        }
+        o->wifi_ssid[k2] = 0;
+    }
     const jnode *fw = json_get(net, "forwards");
     if (fw && fw->type != J_ARRAY) { snprintf(why, wn, "«network.forwards» debe ser una lista."); return 0; }
     int nf = 0;
@@ -1051,6 +1082,8 @@ static int parse_open(const jnode *p, open_params *o, char *why, size_t wn) {
     // Aislada y sin reenvíos, la Wi-Fi va a un concentrador sin nadie más, sin SLIRP: el bucle principal de QEMU entrega a
     // destiempo paquetes propios de SLIRP (según el reloj de pared), y sin él la traza es determinista (§2.4.2).
     if (!strcmp(v->str, "isolated") && nf == 0) snprintf(o->netargs, sizeof o->netargs, "hubport,hubid=0,model=esp32_wifi");
+    // La MAC de la tarjeta es la del eFuse (parche 0010): ESP-NOW compara con ella el origen y el destino de cada trama.
+    snprintf(o->netargs + strlen(o->netargs), sizeof o->netargs - strlen(o->netargs), ",mac=%02x:%02x:%02x:%02x:%02x:%02x", o->mac[0], o->mac[1], o->mac[2], o->mac[3], o->mac[4], o->mac[5]);
     // Depurador (F3, layout 1.1): el gdbstub de QEMU en 127.0.0.1:gdbPort; gdb se conecta con la VM en la barrera.
     const jnode *dbg = json_get(p, "debug");
     if (dbg) {
@@ -1138,12 +1171,12 @@ static int load_qemu(const char *dir, char *why, size_t wn) {
     void **slots[] = { (void **)&q_init, (void **)&q_main_loop, (void **)&q_cleanup, (void **)&q_register_cb, (void **)&q_set_pin,
         (void **)&q_uart_rx, (void **)&q_internals, (void **)&q_shutdown_request, (void **)&q_reset_request, (void **)&u_register,
         (void **)&u_set_stop, (void **)&u_cut, (void **)&u_now, (void **)&u_idle, (void **)&u_instr, (void **)&u_pad_state,
-        (void **)&u_ledc_state, (void **)&u_set_strap, (void **)&u_uart_can_rx, (void **)&u_debug_break, (void **)&u_rtcio_state, (void **)&u_in_sel };
+        (void **)&u_ledc_state, (void **)&u_set_strap, (void **)&u_uart_can_rx, (void **)&u_debug_break, (void **)&u_rtcio_state, (void **)&u_in_sel, (void **)&u_net_rx };
     const char *names[] = { "qemu_init", "qemu_main_loop", "qemu_cleanup", "qemu_picsimlab_register_callbacks", "qemu_picsimlab_set_pin",
         "qemu_picsimlab_uart_receive", "qemu_picsimlab_get_internals", "qemu_system_shutdown_request", "qemu_system_reset_request",
         "qemu_unicomp_register", "qemu_unicomp_set_stop", "qemu_unicomp_cut", "qemu_unicomp_now_ns", "qemu_unicomp_idle_ns",
         "qemu_unicomp_instructions", "qemu_unicomp_pad_state", "qemu_unicomp_ledc_state", "qemu_unicomp_set_strap", "qemu_unicomp_uart_can_receive",
-        "qemu_unicomp_debug_break", "qemu_unicomp_rtcio_state", "qemu_unicomp_in_sel" };
+        "qemu_unicomp_debug_break", "qemu_unicomp_rtcio_state", "qemu_unicomp_in_sel", "qemu_unicomp_net_rx" };
     for (size_t i = 0; i < sizeof slots / sizeof slots[0]; i++)
         if (!(*slots[i] = sym(m, names[i]))) { snprintf(why, wn, "libqemu-xtensa.dll no tiene %s: no lleva los parches de Unicomp.", names[i]); return 0; }
     return 1;
@@ -1223,6 +1256,7 @@ static void do_open(const jnode *m, const char *dir) {
     ARG("-seed"); ARG("%llu", (unsigned long long)seed);
     ARG("-nic"); ARG("%s", o.netargs);
     if (o.wifi_password[0]) { ARG("-global"); ARG("driver=esp32_wifi,property=softap-password,value=%s", o.wifi_password); }
+    if (o.wifi_ssid[0]) { ARG("-global"); ARG("driver=esp32_wifi,property=ap-ssid,value=%s", o.wifi_ssid); }
     if (o.gdb_port) { ARG("-gdb"); ARG("tcp:127.0.0.1:%lld", (long long)o.gdb_port); }
 #undef ARG
     open_id = id;
