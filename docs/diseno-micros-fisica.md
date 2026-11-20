@@ -2129,7 +2129,7 @@ Las decisiones recomendadas del diseño se tomaron sin preguntar; las desviacion
 | Dos ESP32 con ESP-NOW intercambian 1000 mensajes con la latencia y la pérdida configuradas | emisor y receptor reales; pérdida 0,2 y latencia 20 ms contra una referencia a 0 | 814 de 1000 recibidos (pérdida 18,6 %, tolerancia ±5 puntos = 4σ) y latencia añadida de **20,100 ms** (tolerancia ±1,5 ms); el concentrador entrega 814 y el receptor cuenta 814 |
 | Determinismo | dos corridas, semilla 42, pérdida 0,3, latencia 5 ms | los mismos eventos del concentrador y las mismas cifras en el receptor (100 de 150) |
 
-**Cifras:** las de `experimentos.md`, «F8».
+**Cifras:** las de `experimentos.md`, «F8». Suite completa (`build\probar.ps1` con `UNICOMP_MODULO_ESP32` en `modulo-f8`): 2814 pruebas de Core (1 omitida a propósito) y 544 de App, 0 advertencias, todas en verde (las de QEMU de la estación, el depurador y el servo contra el módulo nuevo incluidas). La autoprueba de la App no se corrió: `medicion-en-curso.txt` existía.
 
 **Desviaciones y lo que no salió:**
 
