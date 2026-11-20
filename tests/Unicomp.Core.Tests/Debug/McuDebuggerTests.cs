@@ -164,6 +164,47 @@ public sealed class McuDebuggerTests
         gdb.Output.CompleteAdding();
     }
 
+    /// <summary>Un gdb con inventario: <c>-break-insert</c> deja el punto 1 y <c>-break-delete</c> lo quita, o falla si se le dice.</summary>
+    private static Func<string, string> WithInventory(Func<string, string> elf, HashSet<int> inventory, Func<bool> failDelete) => c =>
+    {
+        if (c.StartsWith("-break-delete", StringComparison.Ordinal))
+        {
+            if (failDelete()) return "error:Command aborted.";
+            inventory.Remove(int.Parse(c["-break-delete ".Length..].Trim(), System.Globalization.CultureInfo.InvariantCulture));
+            return "";
+        }
+
+        string r = elf(c);
+        if (r.StartsWith("bkpt=", StringComparison.Ordinal)) inventory.Add(1);
+        return r;
+    };
+
+    /// <summary>
+    /// Ucrev4, hallazgo 4: el punto ambiguo que se quita deja a gdb y a la lista vacíos; si gdb no llega a quitarlo, sigue en la lista (con
+    /// su id, para quitarlo desde ahí) y el error lo dice.
+    /// </summary>
+    [Fact]
+    public async Task Un_punto_ambiguo_que_gdb_no_llega_a_quitar_queda_en_la_lista_y_el_error_lo_dice()
+    {
+        var inventory = new HashSet<int>();
+        bool failDelete = false;
+        var gdb = new FakeGdb { Answer = WithInventory(ElfWith("C:/Temp/Unicomp/sesion1/src/a/control.cpp", "C:/Temp/Unicomp/sesion1/src/b/control.cpp"), inventory, () => failDelete) };
+        using var session = new GdbMiSession(gdb.Reader(), gdb);
+        using var debugger = new McuDebugger(session);
+        string requested = @"C:\Temp\Unicomp\sesion2\src\c\control.cpp";
+
+        await Assert.ThrowsAsync<MiException>(() => debugger.AddBreakpointAsync(requested, 30).WaitAsync(TimeSpan.FromSeconds(10)));
+        Assert.Empty(inventory);
+        Assert.Empty(debugger.Breakpoints);
+
+        failDelete = true;
+        var e = await Assert.ThrowsAsync<MiException>(() => debugger.AddBreakpointAsync(requested, 30).WaitAsync(TimeSpan.FromSeconds(10)));
+        Assert.Contains("sigue activo", e.Message, StringComparison.Ordinal);
+        Assert.Contains(1, inventory);
+        Assert.Equal([1], debugger.Breakpoints.Select(b => b.Id));
+        gdb.Output.CompleteAdding();
+    }
+
     [Fact]
     public async Task Los_aciertos_de_un_punto_de_parada_son_los_que_dice_gdb_sin_contarlos_dos_veces()
     {

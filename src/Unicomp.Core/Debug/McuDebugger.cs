@@ -126,10 +126,24 @@ public sealed class McuDebugger(GdbMiSession session) : IDisposable
         }
 
         var placed = r.Results["bkpt"] ?? throw new MiException(cmd, "gdb no devolvió el punto de parada");
-        if (attempt > 0) await CheckPlacedAsync(r.Results, placed, names[attempt], file, cmd, cancel).ConfigureAwait(false);
         var bp = ReadBreakpoint(placed, file, line);
+        // En la lista antes de validar: si gdb no llega a quitar el que no vale, la lista sigue diciendo lo que gdb tiene.
         lock (_gate) _breakpoints[bp.Id] = bp;
         Changed?.Invoke();
+        if (attempt > 0 && PlacementProblem(r.Results, placed, names[attempt], file) is { } problem)
+        {
+            try
+            {
+                await RemoveBreakpointAsync(bp.Id, cancel).ConfigureAwait(false);
+            }
+            catch (MiException e)
+            {
+                throw new MiException(cmd, $"{problem}. Además gdb no quitó el punto {bp.Id} ({e.Message}): sigue activo y en la lista de puntos; quítalo desde ahí.");
+            }
+
+            throw new MiException(cmd, problem);
+        }
+
         return bp;
     }
 
@@ -141,10 +155,10 @@ public sealed class McuDebugger(GdbMiSession session) : IDisposable
     }
 
     /// <summary>
-    /// Un punto que gdb puso por un sufijo de la ruta pedida: tiene que ser en un solo archivo y que acabe en ese sufijo (de dos componentes como mínimo si el pedido los tiene: carpeta y archivo). Con varias
-    /// fuentes que casan (el nombre suelto de dos <c>control.cpp</c>) no se acepta a ciegas: se quita el punto y se dice.
+    /// Un punto que gdb puso por un sufijo de la ruta pedida: tiene que ser en un solo archivo y que acabe en ese sufijo (de dos
+    /// componentes como mínimo si el pedido los tiene: carpeta y archivo). Con varias fuentes que casan (el nombre suelto de dos <c>control.cpp</c>) no se acepta a ciegas: se quita el punto y se dice (null si vale).
     /// </summary>
-    private async Task CheckPlacedAsync(MiValue results, MiValue placed, string sent, string requested, string cmd, CancellationToken cancel)
+    private static string? PlacementProblem(MiValue results, MiValue placed, string sent, string requested)
     {
         var places = results.Items.Where(i => i.Name is null).Select(i => i.Value).Concat(placed["locations"]?.All() ?? []).DefaultIfEmpty(placed);
         // Como mínimo la carpeta y el archivo del pedido (la del sketch, que se llama como su .ino): el nombre suelto de un homónimo de otra carpeta no basta.
@@ -154,11 +168,7 @@ public sealed class McuDebugger(GdbMiSession session) : IDisposable
         string? problem = files.Count > 1 ? string.Create(CultureInfo.InvariantCulture, $"«{sent}» casa con {files.Count} fuentes del programa ({string.Join(", ", files)}) y la ruta «{requested}» no basta para decidir cuál")
             : files.Count == 1 && !(files[0].Equals(need, StringComparison.OrdinalIgnoreCase) || files[0].EndsWith("/" + need, StringComparison.OrdinalIgnoreCase)) ? $"gdb puso el punto en «{files[0]}», que no es «{need}»: la ruta «{requested}» no está en el programa"
             : null;
-        if (problem is null) return;
-        if (placed.Number("number") is { } id)
-            try { await Session.SendAsync("-break-delete " + id.ToString(CultureInfo.InvariantCulture), cancel: cancel).ConfigureAwait(false); }
-            catch (MiException) { }
-        throw new MiException(cmd, problem);
+        return problem;
     }
 
     public async Task RemoveBreakpointAsync(int id, CancellationToken cancel = default)
