@@ -9,7 +9,7 @@ using Unicomp.Core.Serialization;
 namespace Unicomp.Core.Sync;
 
 /// <summary>Mantiene Layout3D y Schematic coherentes con el Circuit (D-001): editar en cualquier vista actualiza el Circuit y la otra vista solo rellena lo que le falta. Cada método público es un paso de deshacer con su etiqueta.</summary>
-public sealed class CircuitViews(ComponentCatalog catalog, Assembly assembly)
+public sealed partial class CircuitViews(ComponentCatalog catalog, Assembly assembly)
 {
     private bool _schematicPending = true;
 
