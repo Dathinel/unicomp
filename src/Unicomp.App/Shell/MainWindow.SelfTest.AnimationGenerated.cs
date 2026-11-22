@@ -92,6 +92,17 @@ internal sealed partial class MainWindow
         Timeline.Tick(force: true);
         Need(session.Live.Replay is null && session.Views.Assembly.Animation?.Generated.Exists(g => g.Kind == GeneratedKind.SimulationTake) != true, "deshacer no quitó la toma");
 
+        // Grabando, otro montaje (Nuevo): la toma era del anterior y no entra en el nuevo (revisión ucreva2, M1).
+        Invoke("sim.toggle");
+        await Task.Delay(200);
+        Invoke("anim.recordTake");
+        await Task.Delay(300);
+        session.Clear();
+        for (int i = 0; i < 40 && Timeline.Recording; i++) await Task.Delay(50);
+        if (session.Live.Running) Invoke("sim.toggle");
+        Need(!Timeline.Recording && session.Views.Assembly.Animation is null && !session.Views.Assembly.Mechanics.Files.Keys.Any(k => k.StartsWith(AnimationGenerator.TakeFolder, StringComparison.Ordinal)),
+            "la toma grabada antes de empezar otro montaje acabó en el nuevo");
+
         // 4.2: el explosionado de la estación mecánica (pasos de C4) y el ensamblado, que lo sustituye.
         using (var stream = File.OpenRead(Path.Combine(EditorServices.GuidesDirectory, "estacion-mecanica.unicomp"))) session.Load(stream);
         SetView(CanvasView.Mechanics);
