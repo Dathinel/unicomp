@@ -114,7 +114,9 @@ Revisión de la ronda F0.6, hecha sobre los archivos de licencia de cada reposit
 
 **El núcleo esp32 de Espressif (3.3.12) no lo redistribuye Unicomp:** lo baja `arduino-cli core install` del índice oficial a la carpeta del usuario. Contiene el núcleo arduino-esp32 (**LGPL-2.1**), las bibliotecas de ESP-IDF y los blobs de Wi-Fi (**Apache-2.0**), esptool (**GPL-2.0-or-later**) y GCC, binutils y `xtensa-esp-elf-gdb` (**GPL-3**, con sus licencias en `tools/esp-x32/<versión>/share/licenses/`, que no se abrieron en esta revisión). Todo se usa como procesos. El firmware que compila el alumno lleva el núcleo LGPL estático y responde de él quien lo reparte; por eso **no se suben a git imágenes `.bin` de ejemplo** (se generan en `.entorno\`). **ESP-IDF** (Apache-2.0), si llega «ESP-IDF en C», lo instala el usuario.
 
-**Marca:** «Arduino» es marca de Arduino. La pestaña se llama «Código» y se dice «compatible con Arduino» o «usa arduino-cli», nunca «Arduino IDE».
+**`avr-gdb` (F9) — GPL-3.0-or-later.** El depurador del AVR emulado habla con `avr-gdb` 17.2 de la cadena avr-gcc 16.1.0 de ZakKemble (https://github.com/ZakKemble/avr-gcc-build; GCC y binutils GPL-3, AVR-LibC BSD-3-Clause). Como el `xtensa-esp-elf-gdb` del núcleo esp32, es una herramienta externa que corre en su proceso por GDB/MI; **Unicomp no la redistribuye** (está en `.entornovr-gcc` del desarrollo y se busca también en `UNICOMP_AVR_GDB`). El núcleo `arduino:avr` 1.8.8 no trae gdb.
+
+**Marca:** «Arduino» es marca de Arduino. Las placas de F9 se llaman «Placa Uno R3», «Placa Nano» y «Placa Mega 2560» (compatibles), sin la marca en el catálogo. La pestaña se llama «Código» y se dice «compatible con Arduino» o «usa arduino-cli», nunca «Arduino IDE».
 
 ### Física y comportamientos: Jolt, joltc y Wasmtime (van en el instalador)
 
