@@ -186,4 +186,18 @@ public sealed class AvrCosimTests(ITestOutputHelper output)
         Assert.True(live.Advance(0.5).Current("D1") > 0.005);
         Assert.True(live.Advance(1.0).Current("D1") < 0.001);
     }
+
+    [Fact]
+    public void Los_avisos_del_codigo_entienden_los_pines_del_Uno()
+    {
+        var card = Catalog.Value.Get("Placa_Uno_R3").Electrical.Mcu!;
+        var files = new Dictionary<string, string> { ["s.ino"] = "void setup(){ Serial.begin(9600); pinMode(1, OUTPUT); analogRead(0); analogRead(A5); analogRead(13); }" };
+        var found = Unicomp.Core.Code.BoardLint.Check(files, card);
+        // analogRead(0) es A0 y A5 tiene ADC; D13 no; D1 es el TX del puente USB.
+        Assert.Single(found, d => d.Message.Contains("D13 no tiene ADC", StringComparison.Ordinal));
+        Assert.Single(found, d => d.Message.StartsWith("D1 es TXD", StringComparison.Ordinal));
+        Assert.Equal(2, found.Count);
+        Assert.Equal(13, card.ArduinoNames()["LED_BUILTIN"]);
+        Assert.Equal(18, card.ArduinoNames()["SDA"]);
+    }
 }

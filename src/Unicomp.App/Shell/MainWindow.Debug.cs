@@ -1,5 +1,6 @@
 using Rodaje.App.Services;
 using Unicomp.App.Services.Micros;
+using Unicomp.Core.Cosim;
 using Unicomp.Core.Progress;
 
 namespace Unicomp.App.Shell;
@@ -46,10 +47,18 @@ internal sealed partial class MainWindow
         EnsureMicros(session);
         var bench = _microBench!;
         if (bench.Busy) return null;
-        var micro = MicroBench.Esp32s(session.Views.Circuit, session.Views.Catalog).FirstOrDefault(m => m.Reference == reference);
+        var micro = MicroBench.Micros(session.Views.Circuit, session.Views.Catalog).FirstOrDefault(m => m.Reference == reference);
         if (micro?.Firmware is null)
         {
             Hint($"{reference} no tiene programa: créalo o enlázalo en la pestaña Código.");
+            return null;
+        }
+
+        // shortcut: el AVR trae su gdbstub (F9), pero el núcleo arduino:avr no trae avr-gdb y el depurador habla con gdb por GDB/MI; se
+        // conecta cuando haya un avr-gdb (Preferencias o la cadena de Arduino).
+        if (McuFamily.IsAvr(session.Views.Catalog.Get(micro.DefinitionId)))
+        {
+            Hint($"{reference} es un ATmega328P: su gdbstub está listo, pero falta avr-gdb (no viene con el núcleo arduino:avr). Usa Compilar y cargar (Ctrl+R) y el monitor serie.");
             return null;
         }
 

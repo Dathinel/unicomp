@@ -47,8 +47,11 @@ public sealed record McuCard
     /// <summary>Lo que el micro emulado no hace («dac», «touch», «ble», «hall-interno»): sale en gris en la ficha.</summary>
     public IReadOnlyList<string> NotEmulated { get; init; } = [];
 
-    /// <summary>El GPIO de un pin de la tarjeta («G34» → 34, «TX» → 1); null si no es un GPIO del ESP32.</summary>
-    public static int? Gpio(string pin) => Esp32Pins.Gpio(pin);
+    /// <summary>El número de un pin de la tarjeta: el GPIO del ESP32 («G34» → 34, «TX» → 1) o el de Arduino del AVR («D13» → 13, «A0» → 14); null si no es ninguno.</summary>
+    public static int? Gpio(string pin) => Esp32Pins.Gpio(pin) ?? McuFamily.AvrGpio(pin);
+
+    /// <summary>La placa lleva un AVR (los pines por su número de Arduino).</summary>
+    public bool IsAvr => Engine?.Kind == "avr";
 
     /// <summary>El pin de la placa que es ese GPIO, o null si la placa no lo saca.</summary>
     public string? PinOf(int gpio) => Pins.Keys.FirstOrDefault(p => Gpio(p) == gpio);

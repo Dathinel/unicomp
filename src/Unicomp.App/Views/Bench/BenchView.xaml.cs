@@ -153,7 +153,7 @@ internal sealed partial class BenchView : UserControl, IEditorView
 
     private void RefreshMicro(EditorSession session)
     {
-        var micros = MicroBench.Esp32s(session.Views.Circuit, session.Views.Catalog);
+        var micros = MicroBench.Micros(session.Views.Circuit, session.Views.Catalog);
         string? target = MicroTarget;
         _fillingMicros = true;
         if (MicroBox.Items.Count != micros.Count || micros.Where((m, i) => !Equals(MicroBox.Items[i], m.Reference)).Any())

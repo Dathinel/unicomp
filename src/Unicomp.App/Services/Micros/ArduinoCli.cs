@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Unicomp.Core.Catalog;
+using Unicomp.Core.Cosim;
 using Unicomp.Core.Code;
 using Unicomp.Core.Progress;
 
@@ -47,11 +48,17 @@ public sealed partial class ArduinoCli(string executable, string cacheFolder)
         ArgumentNullException.ThrowIfNull(board);
         if (!string.IsNullOrWhiteSpace(chosen)) return chosen.Trim();
         if (board.Electrical.Mcu?.Engine?.Fqbn is { Length: > 0 } card) return card;
+        // Las placas con ATmega328P (F9): la tarjeta no lleva el FQBN porque nombra la marca; sale de aquí.
+        if (McuFamily.IsAvr(board)) return board.Id == "Placa_Nano" ? "arduino:avr:nano:cpu=atmega328" : "arduino:avr:uno";
         return board.Id == "NodeMCU_32S" ? "esp32:esp32:nodemcu-32s" : "esp32:esp32:esp32";
     }
 
-    /// <summary>Si el micro emulado (QEMU del ESP32 clásico) puede correr lo compilado para esa placa: el resto solo se verifica.</summary>
-    public static bool Emulable(string fqbn) =>
+    /// <summary>Lo compilado para esa placa corre en un ATmega328P emulado (el núcleo propio de F9): Uno, Nano y sus variantes de 328P.</summary>
+    public static bool IsAvr(string fqbn) =>
+        fqbn is "arduino:avr:uno" || fqbn.StartsWith("arduino:avr:nano", StringComparison.Ordinal) && !fqbn.Contains("atmega168", StringComparison.Ordinal);
+
+    /// <summary>Si un micro emulado (QEMU del ESP32 clásico o el ATmega328P propio) puede correr lo compilado para esa placa: el resto solo se verifica.</summary>
+    public static bool Emulable(string fqbn) => IsAvr(fqbn) ||
         fqbn.StartsWith("esp32:esp32:", StringComparison.Ordinal) && fqbn.Split(':')[2] is var b
         && !b.Contains("s2", StringComparison.OrdinalIgnoreCase) && !b.Contains("s3", StringComparison.OrdinalIgnoreCase)
         && !b.Contains("c3", StringComparison.OrdinalIgnoreCase) && !b.Contains("c6", StringComparison.OrdinalIgnoreCase)
@@ -159,7 +166,7 @@ public sealed partial class ArduinoCli(string executable, string cacheFolder)
     {
         string image = ImagePath(SketchFolder(sketch), fqbn);
         // Sin su ELF y la carpeta de la que salió (cachés de antes de F3) se vuelve a compilar una vez: el depurador los necesita.
-        return File.Exists(image) && new FileInfo(image).Length == McuOpenOptions.FlashBytes && File.Exists(Elf(image)) && File.Exists(ElfSourceFile(image))
+        return File.Exists(image) && (IsAvr(fqbn) || new FileInfo(image).Length == McuOpenOptions.FlashBytes) && File.Exists(Elf(image)) && File.Exists(ElfSourceFile(image))
             && File.GetLastWriteTimeUtc(image) > PackagesChanged ? image : null;
     }
 
@@ -232,6 +239,9 @@ public sealed partial class ArduinoCli(string executable, string cacheFolder)
         File.WriteAllText(PackagesStamp, DateTime.UtcNow.ToString("O", System.Globalization.CultureInfo.InvariantCulture));
     }
 
+    /// <summary>Lo que carga el micro emulado: la imagen unida de 4 MiB del ESP32 o el Intel HEX del AVR (sin cargador de arranque).</summary>
+    public static string ImageSuffix(string fqbn) => IsAvr(fqbn) ? ".ino.hex" : ".ino.merged.bin";
+
     private string ImagePath(string folder, string fqbn, string? print = null) => Path.Combine(cacheFolder, $"{Path.GetFileName(folder)}-{print ?? Fingerprint(folder, fqbn)}{(OptimizeForDebug ? DebugSuffix : "")}.bin");
 
     private const string DebugSuffix = "-og";
@@ -273,10 +283,10 @@ public sealed partial class ArduinoCli(string executable, string cacheFolder)
             return new FirmwareBuild(true, Keep(ide, folder, fqbn, print), $"«{name}» ya compilado en el Arduino IDE: se usa esa imagen", "", clock.Elapsed, true);
 
         var (report, log) = await CompileLockedAsync(folder, fqbn, false, print, progress, cancellationToken).ConfigureAwait(false);
-        string? merged = report.BuildPath is { } p ? Path.Combine(p, name + ".ino.merged.bin") : null;
+        string? merged = report.BuildPath is { } p ? Path.Combine(p, name + ImageSuffix(fqbn)) : null;
         if (!report.Success || merged is null || !File.Exists(merged))
             return new FirmwareBuild(false, null, report.Error ?? "arduino-cli no terminó bien", log, clock.Elapsed, false, report);
-        if (new FileInfo(merged).Length != McuOpenOptions.FlashBytes)
+        if (!IsAvr(fqbn) && new FileInfo(merged).Length != McuOpenOptions.FlashBytes)
             return new FirmwareBuild(false, null, $"La imagen unida mide {new FileInfo(merged).Length} B y el micro emulado necesita 4 MiB (¿placa sin flash de 4 MB?)", log, clock.Elapsed, false, report);
         return new FirmwareBuild(true, Keep(merged, folder, fqbn, print), report.Size?.Describe() ?? "Compilado", log, clock.Elapsed, false, report);
     }
@@ -300,8 +310,8 @@ public sealed partial class ArduinoCli(string executable, string cacheFolder)
             string print = Fingerprint(folder, fqbn);
             var (report, log) = await CompileLockedAsync(folder, fqbn, false, print, progress, cancellationToken).ConfigureAwait(false);
             if (!report.Success) return new FirmwareBuild(false, null, report.Error ?? "arduino-cli no terminó bien", log, clock.Elapsed, false, report);
-            string? merged = report.BuildPath is { } p ? Path.Combine(p, name + ".ino.merged.bin") : null;
-            string? image = merged is not null && File.Exists(merged) && new FileInfo(merged).Length == McuOpenOptions.FlashBytes ? Keep(merged, folder, fqbn, print) : null;
+            string? merged = report.BuildPath is { } p ? Path.Combine(p, name + ImageSuffix(fqbn)) : null;
+            string? image = merged is not null && File.Exists(merged) && (IsAvr(fqbn) || new FileInfo(merged).Length == McuOpenOptions.FlashBytes) ? Keep(merged, folder, fqbn, print) : null;
             return new FirmwareBuild(true, image, report.Size?.Describe() ?? "Compilado", log, clock.Elapsed, false, report);
         }, cancellationToken).ConfigureAwait(false);
     }
