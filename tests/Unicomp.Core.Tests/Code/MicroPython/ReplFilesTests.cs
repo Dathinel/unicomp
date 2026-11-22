@@ -69,6 +69,29 @@ public class ReplFilesTests
     }
 
     [Fact]
+    public void Los_py_de_lib_y_src_son_del_proyecto_y_suben_con_el()
+    {
+        string folder = Path.Combine(Path.GetTempPath(), "unicomp-pruebas", "py-lib-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            MicroPythonProject.Create(folder);
+            foreach (string f in new[] { "lib/sensores.py", "lib/notas.txt", "src/util.py", "otra/nada.py" })
+            {
+                string path = Path.Combine(folder, f.Replace('/', Path.DirectorySeparatorChar));
+                Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+                File.WriteAllText(path, "x = 1\n");
+            }
+
+            var names = Unicomp.Core.Code.SketchFiles.CodeFiles(folder).Select(f => Path.GetRelativePath(folder, f).Replace('\\', '/')).ToList();
+            Assert.Equal(["main.py", "lib/sensores.py", "src/util.py"], names);
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    [Fact]
     public void Un_archivo_vacio_tambien_sube()
     {
         var device = new FakeReplDevice(_ => ("", ""));
