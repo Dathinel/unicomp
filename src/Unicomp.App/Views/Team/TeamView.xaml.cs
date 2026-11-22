@@ -295,7 +295,15 @@ internal sealed partial class TeamView : UserControl, IEditorView
             var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
             int number = v.Number;
             buttons.Children.Add(Button("Comparar con ahora", () => Compare(number)));
-            buttons.Children.Add(Button("Restaurar", () => UiTask.Run(RestoreVersionAsync(folder, number))));
+            // Restaurar entero o solo una sección (§8.3): «el código de la versión 7».
+            var restore = new MenuFlyout();
+            foreach (var (text, section) in new (string, string?)[] { ("Todo el proyecto", null), ("Solo el circuito (con su 3D y esquema)", "circuito"), ("Solo la mecánica", "mecanica"), ("Solo la animación", "animacion"), ("Solo el código", "codigo") })
+            {
+                var item = new MenuFlyoutItem { Text = text };
+                item.Click += (_, _) => UiTask.Run(RestoreVersionAsync(folder, number, section));
+                restore.Items.Add(item);
+            }
+            buttons.Children.Add(new Button { Content = "Restaurar ▾", Padding = new Thickness(8, 2, 8, 2), Flyout = restore });
             card.Children.Add(buttons);
             Versions.Children.Add(card);
         }
@@ -473,7 +481,13 @@ internal sealed partial class TeamView : UserControl, IEditorView
         }
     }
 
-    private async Task RestoreVersionAsync(string folder, int number)
+    private static string SectionName(string? section) => section switch
+    {
+        "circuito" => "el circuito", "mecanica" => "la mecánica", "animacion" => "la animación", "codigo" => "el código", _ => "todo",
+    };
+
+    /// <summary>Restaura la versión entera o solo una sección; antes deja lo de ahora como versión y después otra con lo restaurado.</summary>
+    private async Task RestoreVersionAsync(string folder, int number, string? section = null)
     {
         if (!HasIdentity()) return;
         var session = _services!.Session;
@@ -488,18 +502,23 @@ internal sealed partial class TeamView : UserControl, IEditorView
             return;
         }
         // Lo de ahora queda en el historial (el código no pasa por deshacer); restaurar nunca borra.
-        if (await CreateVersionAsync(folder, $"Antes de restaurar la v{number}", "", ProjectHistory.Auto) is null) return;
+        string what = section is null ? $"la v{number}" : $"{SectionName(section)} de la v{number}";
+        if (await CreateVersionAsync(folder, $"Antes de restaurar {what}", "", ProjectHistory.Auto) is null) return;
         var codeBefore = new Dictionary<string, byte[]>(session.Code.Entries, StringComparer.Ordinal);
         var viewsBefore = session.Views;
         var assemblyBefore = session.Views.Assembly;
         bool assembly = false;
         try
         {
-            session.Views.RestoreAll($"restaurar la versión {number}", old.Assembly);
+            if (section is null) session.Views.RestoreAll($"restaurar la versión {number}", old.Assembly);
+            else if (section != "codigo") session.Views.RestoreSection($"restaurar {what}", old.Assembly, section);
             // RestoreAll solo deja paso (y otro montaje) si había algo que cambiar.
             assembly = !ReferenceEquals(assemblyBefore, session.Views.Assembly);
-            session.Code.Import(old.Code);
-            CodeReplaced?.Invoke();
+            if (section is null or "codigo")
+            {
+                session.Code.Import(old.Code);
+                CodeReplaced?.Invoke();
+            }
         }
         catch (Exception ex) when (ex is IOException or InvalidDataException or ArgumentException or InvalidOperationException or System.Text.Json.JsonException)
         {
@@ -511,9 +530,10 @@ internal sealed partial class TeamView : UserControl, IEditorView
             _services.Shell.Refresh();
             return;
         }
-        await CreateVersionAsync(folder, $"Restaurada la v{number}", "", ProjectHistory.Restore);
+        await CreateVersionAsync(folder, section is null ? $"Restaurada la v{number}" : $"Restaurado {what}", "", ProjectHistory.Restore);
         (_compared, _diff) = (null, null);
-        _services.Shell.Refresh($"Restaurada la versión {number}: Ctrl+Z deshace el montaje; el código de antes está en la versión «Antes de restaurar la v{number}».");
+        _services.Shell.Refresh(section == "codigo" ? $"Restaurado {what}; el de antes está en la versión «Antes de restaurar {what}»."
+            : $"Restaurado {what}: Ctrl+Z deshace el montaje" + (section is null ? $"; el código de antes está en la versión «Antes de restaurar {what}»." : "."));
     }
 
     private void RestoreObject(Action<Core.Sync.CircuitViews> restore)

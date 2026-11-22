@@ -33,6 +33,37 @@ public sealed partial class CircuitViews
         History.Execute(label, () => Show(after), () => Show(before), before.Length + after.Length);
     }
 
+    /// <summary>Las secciones que se pueden restaurar solas (§8.3) y sus claves de montaje.json.</summary>
+    public static readonly IReadOnlyDictionary<string, string[]> Sections = new Dictionary<string, string[]>(StringComparer.Ordinal)
+    {
+        ["circuito"] = ["circuit", "layout3D", "schematic", "measurements"],
+        ["mecanica"] = ["mechanics"],
+        ["animacion"] = ["animation"],
+    };
+
+    /// <summary>
+    /// Solo una sección de <paramref name="old"/> («restaurar la mecánica de la versión 7»): el circuito con su 3D, esquema y medidas,
+    /// la mecánica o la animación; lo demás se queda como está. Un paso de deshacer. El código lo restaura quien tiene los archivos.
+    /// </summary>
+    public void RestoreSection(string label, Assembly old, string section)
+    {
+        ArgumentNullException.ThrowIfNull(old);
+        if (!Sections.TryGetValue(section, out var keys)) throw new ArgumentException($"No hay una sección «{section}».", nameof(section));
+        var now = (System.Text.Json.Nodes.JsonObject)System.Text.Json.Nodes.JsonNode.Parse(AssemblyJson.Write(Assembly))!;
+        var then = (System.Text.Json.Nodes.JsonObject)System.Text.Json.Nodes.JsonNode.Parse(AssemblyJson.Write(old))!;
+        foreach (var key in keys)
+        {
+            if (then[key] is { } value) now[key] = value.DeepClone();
+            else now.Remove(key);
+        }
+        var mixed = AssemblyJson.Read(now.ToJsonString());
+        foreach (var (name, mesh) in Assembly.Mechanics.Meshes) mixed.Mechanics.Meshes.TryAdd(name, mesh);
+        foreach (var (name, data) in Assembly.Mechanics.Files) mixed.Mechanics.Files.TryAdd(name, data);
+        foreach (var (name, mesh) in old.Mechanics.Meshes) mixed.Mechanics.Meshes.TryAdd(name, mesh);
+        foreach (var (name, data) in old.Mechanics.Files) mixed.Mechanics.Files.TryAdd(name, data);
+        RestoreAll(label, mixed);
+    }
+
     /// <summary>
     /// «Devolver R3 como estaba»: la pieza con su referencia, valor y modelo de <paramref name="old"/>, su sitio en el 3D, sus símbolos
     /// del esquema y sus cables lógicos y físicos tal como estaban (los suyos de ahora se quitan; los de la versión vuelven si la otra

@@ -439,4 +439,20 @@ public sealed class CollabTests : IDisposable
         var back = ProjectComments.Load(folder).Thread(id);
         Assert.Equal(("montaje", camera), (back.View, back.Camera));
     }
+
+    [Fact]
+    public void Restoring_one_section_leaves_the_others()
+    {
+        var old = Station();
+        var views = new CircuitViews(EstacionMeteoTests.Catalog, Clone(old));
+        views.SetValue("NTC1", 1000);
+        views.EditMechanics("radio", m => m.PartDefinitions[0].Features[0] = m.PartDefinitions[0].Features[0] with { Params = new Dictionary<string, string> { ["radius"] = "5" } });
+        views.RestoreSection("restaurar la mecánica", old, "mecanica");
+        Assert.Equal(("2", 1000.0), (views.Assembly.Mechanics.PartDefinitions[0].Features[0].Params["radius"], views.Circuit.Component("NTC1").Value));
+        views.RestoreSection("restaurar el circuito", old, "circuito");
+        Assert.Empty(ProjectDiff.Compare(new ProjectSnapshot(old, new Dictionary<string, byte[]>()), new ProjectSnapshot(views.Assembly, new Dictionary<string, byte[]>())));
+        views.Undo();
+        Assert.Equal(1000.0, views.Circuit.Component("NTC1").Value);
+        Assert.Throws<ArgumentException>(() => views.RestoreSection("x", old, "nada"));
+    }
 }
