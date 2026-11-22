@@ -672,6 +672,8 @@ Lo que A2 había dejado fuera y es suyo: **la toma guarda también lo que pintan
 
 Las pruebas de M3, B13, B14 y de los servos, pantallas y avisos usan el formato v2 y no compilan con el de antes; las demás se vieron fallar con el código anterior y pasar con el nuevo.
 
+**Cierre (22-nov, tras unir `main` con R4):** `dotnet build Unicomp.slnx -warnaserror` limpio; suite de Core completa 2 930 (2 929 y 1 omitida a propósito); suite de App 569 con un fallo propio de A2 (`TitleBarMenuTests` no admitía los ids `anim.*` del submenú Ver › Generar animación; arreglado y vuelto a pasar solo); autoprueba completa en verde en 705 s. La captura `autoprueba-animacion-guia.png` salía con la escena de A1 (la interfaz no se había puesto al día tras armar la estación): ahora espera a que se vacíe la cola de la interfaz y comprueba la barra de estado, y la captura enseña la estación a los 59 s del montaje paso a paso (29 piezas, 49 cables, «78 pasos en 118.5 s»).
+
 ## 11. Preguntas para Daniel
 
 Todo lo demás se decide con la opción recomendada de cada apartado (modelo de Blender, PNG y Media Foundation con «Editar en Rodaje», Render final por acumulación, panel común con chinchetas, carpeta y Git, sala entre pares con iroh y sin CRDT, alias sin correo, motor con API en C ya y apps nativas después). Queda una que depende de dinero y de hardware, no de un criterio:
