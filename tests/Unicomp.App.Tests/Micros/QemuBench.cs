@@ -32,7 +32,9 @@ internal static class QemuBench
         : null;
 
     private static readonly Lazy<FirmwareBuild> s_station = new(() =>
-        new ArduinoCli(Cli!, Path.Combine(Path.GetTempPath(), "unicomp-pruebas", "arduino")).BuildAsync(Sketch!, "esp32:esp32:nodemcu-32s").GetAwaiter().GetResult());
+        // Caché propia: las pruebas que compilan otra copia de estacion_meteo en la caché común publican su imagen y borran las «viejas» del
+        // mismo nombre, y esta desaparecía a mitad de la suite («Could not find file …estacion_meteo-….bin»).
+        new ArduinoCli(Cli!, Path.Combine(Path.GetTempPath(), "unicomp-pruebas", "arduino-estacion")).BuildAsync(Sketch!, "esp32:esp32:nodemcu-32s").GetAwaiter().GetResult());
 
     /// <summary>La imagen de la estación compilada (una vez por corrida de pruebas; la caché la guarda entre corridas).</summary>
     public static string StationImage
