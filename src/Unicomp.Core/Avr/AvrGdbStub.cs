@@ -79,11 +79,10 @@ public sealed class AvrGdbStub : IDisposable
 
     public void PinBreaks(ulong fall, ulong rise) => (_fall, _rise) = (fall, rise);
 
-    /// <summary>Un pin cambió (salida, o entrada vista por el chip): para si hay un punto de parada en ese flanco.</summary>
-    public void PinChanged(Cosim.PinState state)
+    /// <summary>Un pin cambió de nivel (salida, o entrada que llega del mundo): para si hay un punto de parada en ese flanco.</summary>
+    public void LevelChanged(int gpio, bool level)
     {
-        ulong bit = 1ul << state.Gpio;
-        if (((state.Level ? _rise : _fall) & bit) != 0) _core.StopRequested = true;
+        if (gpio < 64 && ((level ? _rise : _fall) >> gpio & 1) != 0) _core.StopRequested = true;
     }
 
     private void Serve()
@@ -133,7 +132,16 @@ public sealed class AvrGdbStub : IDisposable
             if (b != '$') continue;
             packet.Clear();
             while ((b = s.ReadByte()) >= 0 && b != '#') packet.Append((char)b);
-            if (b < 0 || s.ReadByte() < 0 || s.ReadByte() < 0) return;
+            int hi = s.ReadByte(), lo = s.ReadByte();
+            if (b < 0 || hi < 0 || lo < 0) return;
+            int sum = 0;
+            foreach (char ch in packet.ToString()) sum += ch;
+            // La suma mal: «-» y gdb lo repite.
+            if (!int.TryParse($"{(char)hi}{(char)lo}", System.Globalization.NumberStyles.HexNumber, System.Globalization.CultureInfo.InvariantCulture, out int given) || given != (sum & 0xFF))
+            {
+                s.WriteByte((byte)'-');
+                continue;
+            }
             s.WriteByte((byte)'+');
             string? reply;
             try

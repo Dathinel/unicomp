@@ -25,13 +25,17 @@ public sealed class AvrUsart : AvrPeripheral
     private readonly Queue<(ulong Done, byte Value)> _incoming = new();
 
     // tx: (ciclo, baudio, ns de la trama, byte) al empezar cada trama.
-    public AvrUsart(AvrCore core, Spec spec, AvrPorts pins, Action<ulong, uint, uint, byte> tx) : base(core)
+    public AvrUsart(AvrCore core, Spec spec, AvrPorts pins, Action<ulong, uint, uint, byte> tx, Action<string>? notice = null) : base(core)
     {
         (_s, _pins, _tx) = (spec, pins, tx);
         core.MapIo(spec.Udr, _ => ReadData(), (_, v) => WriteData(v));
         core.MapIo(spec.Ucsra, _ => _a, (_, v) => { _a = (byte)((_a & ~0x03 & ~(v & 0x40)) | (v & 0x03)); Irqs(); });
         core.MapIo(spec.Ucsrb, _ => _b, (_, v) => WriteControl(v));
-        core.MapIo(spec.Ucsrc, _ => _c, (_, v) => _c = v);
+        core.MapIo(spec.Ucsrc, _ => _c, (_, v) =>
+        {
+            _c = v;
+            if ((v & 0xC0) != 0) notice?.Invoke("USART: el modo síncrono y el de SPI maestro (UMSEL) no están emulados; sigue como asíncrona");
+        });
         core.MapIo(spec.Ubrrl, _ => _ubrrl, (_, v) => _ubrrl = v);
         core.MapIo(spec.Ubrrh, _ => _ubrrh, (_, v) => _ubrrh = (byte)(v & 0x0F));
         core.OnAcknowledge(spec.VectorTx, _ => { _a &= unchecked((byte)~0x40); Irqs(); });

@@ -262,7 +262,7 @@ public sealed partial class AvrCore
                 ulong wake = Math.Min(_nextEvent, until);
                 if (wake > _cycle) _cycle = wake;
                 if (_cycle >= _nextEvent) Events();
-                if ((_irq & WakeMask()) != 0 && (_sreg & FlagI) != 0) Interrupt();
+                Wake();
                 continue;
             }
             bool watch = _breaks is not null;
@@ -284,11 +284,22 @@ public sealed partial class AvrCore
         {
             _cycle++;
             if (_cycle >= _nextEvent) Events();
-            if (_irq != 0 && (_sreg & FlagI) != 0) Interrupt();
+            Wake();
             return;
         }
         Execute(ulong.MaxValue, true);
         After();
+    }
+
+    /// <summary>
+    /// Una interrupción habilitada y pendiente que el modo de reposo deja pasar despierta al micro; con I a 1 entra en su vector y con I a 0
+    /// sigue tras SLEEP sin entrar (el patrón «cli(); if (…) sleep_cpu();» de la hoja, §10.1).
+    /// </summary>
+    private void Wake()
+    {
+        if ((_irq & WakeMask()) == 0) return;
+        _sleeping = false;
+        if ((_sreg & FlagI) != 0) Interrupt();
     }
 
     private void After()
@@ -347,7 +358,9 @@ public sealed partial class AvrCore
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
     private void Push(byte v)
     {
-        if ((uint)Sp < (uint)Data.Length) Data[Sp] = v;
+        // El espacio de datos es uno: una pila en la zona de E/S escribe sus registros (un programa roto, pero el chip lo hace).
+        if (Sp is >= IoStart and < ExtIoEnd) WriteIo(Sp, v);
+        else if ((uint)Sp < (uint)Data.Length) Data[Sp] = v;
         Sp = (Sp - 1) & 0xFFFF;
     }
 
@@ -355,6 +368,7 @@ public sealed partial class AvrCore
     private byte Pop()
     {
         Sp = (Sp + 1) & 0xFFFF;
+        if (Sp is >= IoStart and < ExtIoEnd) return ReadIo(Sp);
         return (uint)Sp < (uint)Data.Length ? Data[Sp] : (byte)0;
     }
 }

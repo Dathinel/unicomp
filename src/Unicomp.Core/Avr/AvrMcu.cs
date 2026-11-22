@@ -47,7 +47,11 @@ public sealed class AvrMcu : IMcuEngine, IAvrHost
                 _ => throw new NotSupportedException($"El chip «{options.Chip}» no está emulado"),
             };
             _chip.LoadHex(File.ReadAllText(options.Hex));
-            if (options.Debug) _gdb = new AvrGdbStub(this, _chip.Core);
+            if (options.Debug)
+            {
+                _gdb = new AvrGdbStub(this, _chip.Core);
+                _chip.Ports.LevelChanged += _gdb.LevelChanged;
+            }
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or FormatException or ArgumentException or NotSupportedException
             or System.Net.Sockets.SocketException)
@@ -229,7 +233,6 @@ public sealed class AvrMcu : IMcuEngine, IAvrHost
     void IAvrHost.PinChanged(ulong cycle, PinState state)
     {
         _outs.Add(new Out(cycle, OutKind.Pin, state.Raw, default, 0, 0, null));
-        _gdb?.PinChanged(state);
     }
 
     void IAvrHost.Pwm(ulong cycle, PwmDescriptor pwm) => _outs.Add(new Out(cycle, OutKind.Pwm, 0, pwm, 0, 0, null));

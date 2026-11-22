@@ -154,6 +154,12 @@ public sealed class AvrTimer : AvrPeripheral
     private void SetCount(int v)
     {
         _count = v & Max;
+        // shortcut: en doble pendiente una cuenta escrita por encima de TOP se queda en TOP (el chip sigue hasta MAX y da la vuelta).
+        if (Dual && _count > Top)
+        {
+            _count = Top;
+            _down = false;
+        }
         _base = Core.Cycle;
     }
 
@@ -327,6 +333,7 @@ public sealed class AvrTimer : AvrPeripheral
                 {
                     if (Mode().From == TopFrom.Icr) _tifr |= 0x20;
                     Load();
+                    TurnAtTop();
                 }
                 break;
             case Kind.PhaseFrequency:
@@ -349,6 +356,17 @@ public sealed class AvrTimer : AvrPeripheral
         if (_ocra == _ocraBuf && _ocrb == _ocrbBuf) return;
         (_ocra, _ocrb) = (_ocraBuf, _ocrbBuf);
         Outputs();
+    }
+
+    /// <summary>
+    /// En TOP el contador siempre da la vuelta (§15.7.4), aunque la carga del búfer haya cambiado TOP: con uno mayor baja desde el viejo;
+    /// con uno menor (shortcut) se queda en el nuevo TOP, que el chip alcanzaría bajando.
+    /// </summary>
+    private void TurnAtTop()
+    {
+        int top = Top;
+        if (_count > top) _count = top;
+        _down = _count < top;
     }
 
     private int Com(int which) => (_tccra >> (which == 0 ? 6 : 4)) & 3;

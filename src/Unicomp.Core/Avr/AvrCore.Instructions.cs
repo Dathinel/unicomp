@@ -614,7 +614,8 @@ public sealed partial class AvrCore
                 break;
             }
             case Op.Bset:
-                if (d == 7 && (_sreg & FlagI) == 0) _irqBlock = _attention = true;
+                // Tras cada SEI va una instrucción más antes de la primera interrupción, aunque I ya estuviera a 1.
+                if (d == 7) _irqBlock = _attention = true;
                 _sreg |= (byte)(1 << d);
                 _cycle++;
                 break;

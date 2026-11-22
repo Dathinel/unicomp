@@ -122,7 +122,7 @@ public sealed class AvrChip
         Adc = new AvrAdc(c, VAdc, _host.Analog, () => _host.Vcc, Note);
         c.Attach(Adc);
         Usart0 = new AvrUsart(c, new(0xC6, 0xC0, 0xC1, 0xC2, 0xC4, 0xC5, VUsartRx, VUsartUdre, VUsartTx, Tx, Rx, 0), Ports,
-            (cycle, baud, frame, b) => _host.UartByte(cycle, 0, baud, frame, b));
+            (cycle, baud, frame, b) => _host.UartByte(cycle, 0, baud, frame, b), Note);
         c.Attach(Usart0);
         Twi = new AvrTwi(c, VTwi, Ports, Sda, Scl, Call);
         c.Attach(Twi);
@@ -135,7 +135,17 @@ public sealed class AvrChip
         // shortcut: los relojes de los temporizadores siguen contando dormidos (en el chip se paran) y no se suman los 4 ciclos de despertar.
         const ulong Async = 1ul << VInt0 | 1ul << VInt1 | 1ul << VPcint0 | 1ul << VPcint1 | 1ul << VPcint2 | 1ul << VWdt | 1ul << VTwi;
         const ulong T2 = 1ul << VT2CompA | 1ul << VT2CompB | 1ul << VT2Ovf;
-        c.WakeMask = () => ((c.Data[0x53] >> 1) & 7) switch { 2 or 6 => Async, 3 or 7 => Async | T2, _ => ulong.MaxValue };
+        // En ADC Noise Reduction, además el Timer2, el ADC, EE_READY y SPM_READY (ni Timer0/1 ni la USART ni el SPI).
+        const ulong Adcnr = Async | T2 | 1ul << VAdc | 1ul << VEeReady | 1ul << VSpmReady;
+        c.WakeMask = () => ((c.Data[0x53] >> 1) & 7) switch { 1 => Adcnr, 2 or 6 => Async, 3 or 7 => Async | T2, _ => ulong.MaxValue };
+        // Reservados del mapa de E/S del 328P: leen 0 y no guardan lo escrito.
+        foreach (int a in (int[])[0x51, 0x52, 0x56, 0x58, 0x59, 0x5A, 0x5B, 0x5C, 0x62, 0x63, 0x65, 0x67, 0x6A, 0x71, 0x72, 0x73, 0x74, 0x75, 0x76, 0x77, 0x7D, 0x83, 0x8C, 0x8D, 0x8E, 0x8F, 0xB5, 0xB7, 0xBE, 0xBF, 0xC3, 0xC7])
+            c.MapIo(a, _ => 0, (_, _) => { });
+        c.MapIo(0x64, a => c.Data[a], (a, v) =>
+        {
+            c.Data[a] = v;
+            if (v != 0) Note("PRR: apagar periféricos para ahorrar no está emulado; siguen funcionando");
+        });
         c.MapIo(0x60, a => c.Data[a], (a, v) =>
         {
             c.Data[a] = (byte)(v & ~0x80);

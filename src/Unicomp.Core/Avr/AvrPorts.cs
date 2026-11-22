@@ -103,6 +103,9 @@ public sealed class AvrPorts : AvrPeripheral
     /// <summary>Un pin que salía pasa a entrada (suelta la línea): el 1-Wire mide cuánto la tuvo baja.</summary>
     public event Action<ulong, int>? Released;
 
+    /// <summary>Cambió el nivel que ve el chip en un pin (de entrada por el mundo o de salida por sí mismo): los puntos de parada por flanco.</summary>
+    public event Action<int, bool>? LevelChanged;
+
     /// <summary>Una entrada del mundo en el ciclo <paramref name="cycle"/> (ya pasado o futuro): se aplica en ese ciclo, en orden.</summary>
     public void Input(ulong cycle, int gpio, bool level)
     {
@@ -217,6 +220,7 @@ public sealed class AvrPorts : AvrPeripheral
         bool before = _level[g];
         if (before == level) return;
         _level[g] = level;
+        LevelChanged?.Invoke(g, level);
         for (int i = 0; i < _external.Length; i++)
         {
             if (_external[i].Gpio != g) continue;
