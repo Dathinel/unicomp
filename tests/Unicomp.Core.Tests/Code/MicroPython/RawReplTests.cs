@@ -4,7 +4,7 @@ using Unicomp.Core.Code.MicroPython;
 namespace Unicomp.Core.Tests.Code.MicroPython;
 
 /// <summary>Un REPL de MicroPython de mentira que habla el protocolo en crudo (Ctrl+A, «raw paste» con su ventana, «OK», salida, error).</summary>
-internal sealed class FakeReplDevice(Func<string, (string Out, string Err)> run, bool rawPaste = true, int window = 32) : IReplLink
+internal sealed class FakeReplDevice(Func<string, (string Out, string Err)> run, bool rawPaste = true, int window = 32, int readLimit = int.MaxValue) : IReplLink
 {
     private readonly Queue<byte> _toHost = new();
     private readonly List<byte> _code = [];
@@ -18,6 +18,9 @@ internal sealed class FakeReplDevice(Func<string, (string Out, string Err)> run,
     public List<string> Programs { get; } = [];
 
     public int Interrupts { get; private set; }
+
+    /// <summary>En el REPL en crudo (o en un «raw paste»), no en el normal.</summary>
+    public bool InRaw => _mode != Mode.Normal;
 
     private void Say(string text)
     {
@@ -94,7 +97,7 @@ internal sealed class FakeReplDevice(Func<string, (string Out, string Err)> run,
     public int Read(Span<byte> buffer)
     {
         int n = 0;
-        while (n < buffer.Length && _toHost.TryDequeue(out byte b)) buffer[n++] = b;
+        while (n < buffer.Length && n < readLimit && _toHost.TryDequeue(out byte b)) buffer[n++] = b;
         return n;
     }
 
@@ -172,14 +175,81 @@ public class RawReplTests
         Assert.Equal(2, device.Interrupts);
     }
 
-    private sealed class SilentLink : IReplLink
+    [Fact]
+    public void La_salida_que_va_llegando_no_parte_las_tildes_entre_trozos()
     {
-        public double Now { get; private set; }
+        // Un byte por lectura: el «°» (C2 B0) llega en dos trozos y la salida que se va enseñando no puede dar U+FFFD.
+        const string text = "23,5 °C ñandú\r\n";
+        var device = new FakeReplDevice(_ => (string.Concat(Encoding.UTF8.GetBytes(text).Select(b => (char)b)), ""), readLimit: 1);
+        var repl = Connect(device);
+        var shown = new StringBuilder();
+        Assert.Equal(text, repl.Execute("x", t => shown.Append(t)).Output);
+        Assert.Equal(text, shown.ToString());
+    }
+
+    [Fact]
+    public void Con_el_reloj_del_micro_parado_Cancelar_corta_la_espera()
+    {
+        // La simulación en pausa: el tiempo simulado no avanza y el plazo del canal no vence nunca.
+        using var cancel = new CancellationTokenSource();
+        var repl = new RawRepl(new SilentLink(step: 0)) { Timeout = 1, Cancellation = cancel.Token };
+        var waiting = Task.Run(repl.Enter);
+        cancel.CancelAfter(100);
+        Assert.True(((IAsyncResult)waiting).AsyncWaitHandle.WaitOne(TimeSpan.FromSeconds(10)), "Enter siguió esperando tras Cancelar");
+        Assert.True(waiting.IsCanceled || waiting.Exception?.InnerException is OperationCanceledException);
+    }
+
+    [Fact]
+    public void Con_el_reloj_del_micro_parado_vence_el_plazo_de_pared()
+    {
+        var repl = new RawRepl(new SilentLink(step: 0)) { Timeout = 1, WallTimeout = TimeSpan.FromMilliseconds(200) };
+        var waiting = Task.Run(repl.Enter);
+        Assert.True(((IAsyncResult)waiting).AsyncWaitHandle.WaitOne(TimeSpan.FromSeconds(10)), "Enter siguió esperando con el reloj parado");
+        var e = Assert.IsType<ReplException>(waiting.Exception?.InnerException);
+        Assert.Contains("de reloj", e.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Si_el_reloj_del_micro_vuelve_a_cero_la_espera_falla_enseguida()
+    {
+        // Un rearmado a mitad: el tiempo simulado vuelve a 0 y el plazo no puede ser «lo de antes + Timeout».
+        var link = new SilentLink(step: 0.001) { Now = 100 };
+        var repl = new RawRepl(link) { Timeout = 1 };
+        link.ResetAfter = 500;
+        Assert.Throws<ReplException>(repl.Enter);
+        Assert.True(link.Idles < 2000, $"esperó {link.Idles} vueltas tras volver el reloj a 0");
+    }
+
+    [Fact]
+    public void Launch_deja_el_micro_camino_del_REPL_normal_y_Abort_tambien()
+    {
+        var device = new FakeReplDevice(_ => ("", ""));
+        var repl = Connect(device);
+        repl.Launch("print(1)");
+        Assert.False(device.InRaw);
+        repl = Connect(device);
+        Assert.True(device.InRaw);
+        repl.Abort();
+        Assert.False(device.InRaw);
+    }
+
+    private sealed class SilentLink(double step = 0.01) : IReplLink
+    {
+        public double Now { get; set; }
+
+        /// <summary>Tras tantas vueltas, el reloj vuelve a 0 (un rearmado).</summary>
+        public int ResetAfter { get; set; } = int.MaxValue;
+
+        public int Idles { get; private set; }
 
         public void Write(ReadOnlySpan<byte> bytes) { }
 
         public int Read(Span<byte> buffer) => 0;
 
-        public void Idle() => Now += 0.01;
+        public void Idle()
+        {
+            if (++Idles == ResetAfter) Now = 0;
+            Now += step;
+        }
     }
 }
