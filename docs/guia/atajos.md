@@ -78,7 +78,7 @@ Sin tecla de fábrica: Caja del módulo completa o compacta, Ficha del component
 | Mirar por la cámara de la animación | Num 0 |
 | Buscar en el catálogo | Ctrl+F |
 
-Sin tecla de fábrica: Boceto de la mecánica, Pieza de la mecánica, Planos de la mecánica, Capa de cables, Capa de etiquetas, Capa de avisos, Capa de marcadores de guía, Capa de tensiones y corrientes, Escala 90 %, Escala 100 %, Escala 110 %, Escala 125 %.
+Sin tecla de fábrica: Boceto de la mecánica, Pieza de la mecánica, Planos de la mecánica, Capa de cables, Capa de etiquetas, Capa de avisos, Capa de comentarios, Capa de marcadores de guía, Capa de tensiones y corrientes, Escala 90 %, Escala 100 %, Escala 110 %, Escala 125 %.
 
 ## Simular
 
