@@ -90,7 +90,7 @@ public static class AnimationGenerator
         GenerationResult? result = null;
         session.Views.EditAnimation("generar el montaje desde la guía", model =>
         {
-            bool overwrote = Forget(model, GeneratedKind.Assembly);
+            bool overwrote = Forget(model, GeneratedKind.Assembly) | Clear(model, steps.Select(x => x.Target), GeneratedKind.Assembly);
             var camera = AnimationEdit.AddCamera(model, "Guía");
             var markers = new List<long>();
             Quaternion? last = null;
@@ -118,10 +118,9 @@ public static class AnimationGenerator
                 last = Camera(model, camera.Id, t + dur / 3, eye * 1000f, turn, last);
                 last = Camera(model, camera.Id, t + dur, eye * 1000f, turn, last);
                 string name = $"Paso {(index + 1).ToString(CultureInfo.InvariantCulture)}: {text}";
-                AnimationEdit.AddMarker(model, t, name.Length > 120 ? name[..119] + "…" : name);
-                markers.Add(t);
+                if (NewMarker(model, t, name.Length > 120 ? name[..119] + "…" : name)) markers.Add(t);
             }
-            AnimationEdit.BindCamera(model, 0, camera.Id);
+            if (Bind(model, 0, camera.Id)) markers.Add(0);
             model.Range = new TimeRange(0, Math.Max(total, model.Range.End));
             Remember(model, GeneratedKind.Assembly, [.. steps.Select(x => x.Target), camera.Id], markers, camera.Id, new() { ["guide"] = guide.Title, ["stepSeconds"] = Invariant(stepSeconds) });
             double seconds = (double)total / Time.TicksPerSecond;
@@ -154,7 +153,7 @@ public static class AnimationGenerator
         GenerationResult? result = null;
         session.Views.EditAnimation(assemble ? "generar el ensamblado" : "generar el explosionado", model =>
         {
-            bool overwrote = Forget(model, kind);
+            bool overwrote = Forget(model, kind) | Clear(model, moving.SelectMany(x => x.Parts).Where(parts.ContainsKey), kind);
             var offsets = new Dictionary<string, Point3d>(StringComparer.Ordinal);
             var markers = new List<long>();
             for (int k = 0; k < moving.Count; k++)
@@ -172,8 +171,7 @@ public static class AnimationGenerator
                 }
                 long marker = assemble ? total - dur * (k + 1) : dur * k;
                 string name = string.IsNullOrWhiteSpace(step.Name) ? step.Id : step.Name;
-                AnimationEdit.AddMarker(model, marker, (assemble ? "Ensamblar " : "Separar ") + name);
-                markers.Add(marker);
+                if (NewMarker(model, marker, (assemble ? "Ensamblar " : "Separar ") + name)) markers.Add(marker);
             }
             model.Range = new TimeRange(0, Math.Max(total + Time.TicksPerSecond / 2, model.Range.End));
             Remember(model, kind, [.. offsets.Keys], markers, null, new() { ["mode"] = assemble ? "assemble" : "explode", ["steps"] = moving.Count.ToString(CultureInfo.InvariantCulture), ["stepSeconds"] = Invariant(stepSeconds) });
@@ -222,9 +220,9 @@ public static class AnimationGenerator
                 channel.Extrapolation = Extrapolation.Cycle;
                 FCurveEvaluator.RecalculateHandles(channel, model.FrameRate);
             }
-            AnimationEdit.BindCamera(model, model.Range.Start, camera.Id);
             if (alone) model.Range = new TimeRange(0, turn);
-            Remember(model, GeneratedKind.Turntable, [camera.Id], [], camera.Id, new() { ["seconds"] = Invariant(seconds) });
+            var markers = Bind(model, model.Range.Start, camera.Id, force: true) ? new[] { model.Range.Start } : Array.Empty<long>();
+            Remember(model, GeneratedKind.Turntable, [camera.Id], markers, camera.Id, new() { ["seconds"] = Invariant(seconds) });
             result = new GenerationResult(1, seconds, overwrote, $"Giro alrededor: la cámara «Giro» da una vuelta cada {seconds:0.#} s (Num 0 mira por ella){(overwrote ? "; se rehízo encima de retoques tuyos (Ctrl+Z los devuelve)" : "")}.");
         });
         return result!;
@@ -266,7 +264,7 @@ public static class AnimationGenerator
                     ["speed"] = Invariant(take.Speed),
                 },
             });
-            AnimationEdit.AddMarker(model, at, $"Toma {id[4..]}");
+            NewMarker(model, at, $"Toma {id[4..]}");
             if (at + length > model.Range.End) model.Range = new TimeRange(model.Range.Start, at + length + 1);
         });
         return id;
@@ -298,7 +296,7 @@ public static class AnimationGenerator
         {
             return SimulationTake.Read(data);
         }
-        catch (InvalidDataException)
+        catch (Exception e) when (e is InvalidDataException or IOException)
         {
             return null;
         }
@@ -336,9 +334,9 @@ public static class AnimationGenerator
         var old = model.Generated.Find(g => g.Kind == kind);
         if (old is null) return false;
         var targets = Split(old.Params.GetValueOrDefault(TargetsParam));
-        bool touched = old.Params.GetValueOrDefault(HashParam) != Fingerprint(model, targets);
-        model.Actions.RemoveAll(a => targets.Contains(a.Target));
+        bool touched = old.Params.GetValueOrDefault(HashParam) != Fingerprint(model, targets, kind);
         if (old.Params.GetValueOrDefault(CameraParam) is { Length: > 0 } camera) AnimationEdit.RemoveCamera(model, camera);
+        Clear(model, targets, kind);
         foreach (var t in Split(old.Params.GetValueOrDefault(MarkersParam)))
             if (long.TryParse(t, NumberStyles.Integer, CultureInfo.InvariantCulture, out long time)) AnimationEdit.RemoveMarker(model, time);
         model.Generated.Remove(old);
@@ -351,20 +349,57 @@ public static class AnimationGenerator
         extra[TargetsParam] = string.Join(',', targets);
         extra[MarkersParam] = string.Join(',', markers.Select(m => m.ToString(CultureInfo.InvariantCulture)));
         if (camera is not null) extra[CameraParam] = camera;
-        extra[HashParam] = Fingerprint(model, set);
+        extra[HashParam] = Fingerprint(model, set, kind);
         string id = "gen1";
         for (int n = 2; model.Generated.Exists(g => g.Id == id); n++) id = "gen" + n.ToString(CultureInfo.InvariantCulture);
         model.Generated.Add(new GeneratedAnimation { Id = id, Kind = kind, Params = extra, Baked = true });
     }
 
+    /// <summary>Lo que cada generada escribe (y rehace): el resto de canales de esos objetos es del alumno y no se toca.</summary>
+    private static string[] Owned(GeneratedKind kind) => kind switch
+    {
+        GeneratedKind.Assembly => [AnimProperties.Location, AnimProperties.Visible, AnimProperties.Grow],
+        GeneratedKind.Explode => [AnimProperties.Location],
+        _ => [AnimProperties.Location, AnimProperties.Rotation],
+    };
+
+    /// <summary>Quita de esos objetos los canales que escribe la generada; devuelve si había alguno (se pisan claves que ya estaban).</summary>
+    private static bool Clear(AnimationModel model, IEnumerable<string> targets, GeneratedKind kind)
+    {
+        var owned = Owned(kind);
+        var set = targets.ToHashSet(StringComparer.Ordinal);
+        int removed = 0;
+        foreach (var action in model.Actions.Where(a => set.Contains(a.Target))) removed += action.Channels.RemoveAll(c => owned.Contains(c.Property));
+        model.Actions.RemoveAll(a => set.Contains(a.Target) && a.Channels.Count == 0);
+        return removed > 0;
+    }
+
+    /// <summary>Un marcador nuevo en ese tick; si ya hay uno (del alumno o de otra generada), se respeta y no se cuenta como suyo.</summary>
+    private static bool NewMarker(AnimationModel model, long time, string name)
+    {
+        if (model.Markers.Exists(m => m.Time == time)) return false;
+        AnimationEdit.AddMarker(model, time, name);
+        return true;
+    }
+
+    /// <summary>Liga la cámara en ese tick si el marcador de ahí no tiene ya otra (o con <paramref name="force"/>); devuelve si creó el marcador.</summary>
+    private static bool Bind(AnimationModel model, long time, string camera, bool force = false)
+    {
+        var existing = model.Markers.Find(m => m.Time == time);
+        if (existing is { CameraId: not null } && !force && model.Cameras.Exists(c => c.Id == existing.CameraId)) return false;
+        AnimationEdit.BindCamera(model, time, camera);
+        return existing is null;
+    }
+
     private static HashSet<string> Split(string? list) => (list ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries).ToHashSet(StringComparer.Ordinal);
 
     /// <summary>Huella estable (entre sesiones) de las claves de esos objetos: tiempo, valor, interpolación y manejadores.</summary>
-    private static string Fingerprint(AnimationModel model, HashSet<string> targets)
+    private static string Fingerprint(AnimationModel model, HashSet<string> targets, GeneratedKind kind)
     {
+        var owned = Owned(kind);
         var text = new StringBuilder();
         foreach (var action in model.Actions.Where(a => targets.Contains(a.Target)).OrderBy(a => a.Target, StringComparer.Ordinal))
-            foreach (var channel in action.Channels.OrderBy(c => c.Property, StringComparer.Ordinal).ThenBy(c => c.Index))
+            foreach (var channel in action.Channels.Where(c => owned.Contains(c.Property)).OrderBy(c => c.Property, StringComparer.Ordinal).ThenBy(c => c.Index))
             {
                 text.Append(action.Target).Append('|').Append(channel.Property).Append('|').Append(channel.Index).Append('|').Append(channel.Extrapolation).Append(';');
                 foreach (var k in channel.Keys)

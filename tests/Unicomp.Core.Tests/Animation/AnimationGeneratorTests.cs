@@ -112,6 +112,32 @@ public class AnimationGeneratorTests
     }
 
     [Fact]
+    public void Generating_keeps_the_students_own_markers_and_channels_and_says_it_replaced_their_keys()
+    {
+        var (s, guide) = Station();
+        using var live = s.Live;
+        var uid = s.Views.Circuit.Component("M1").Uid;
+        // Del alumno antes de generar: un marcador en el cuadro 0, un giro de M1 y una clave de ubicación de M1 a los 50 s.
+        s.Views.EditAnimation("lo del alumno", m =>
+        {
+            AnimationEdit.AddMarker(m, 0, "Mío");
+            foreach (var (i, v) in new[] { (0, 1.0), (1, 0.0), (2, 0.0), (3, 0.0) }) AnimationEdit.InsertKey(m, uid, AnimProperties.Rotation, i, 0, v);
+            AnimationEdit.InsertKey(m, uid, AnimProperties.Location, 0, 50 * S, 123);
+        });
+        var first = AnimationGenerator.FromGuide(s, guide, 1);
+        Assert.True(first.Overwrote, first.Message);
+        var model = s.Views.Assembly.Animation!;
+        Assert.Equal("Mío", model.Markers.Single(m => m.Time == 0).Name);
+        Assert.DoesNotContain(AnimationEdit.Channel(model, uid, AnimProperties.Location, 0)!.Keys, k => k.Time == 50 * S);
+        var again = AnimationGenerator.FromGuide(s, guide, 1);
+        Assert.False(again.Overwrote, again.Message);
+        model = s.Views.Assembly.Animation!;
+        Assert.Equal("Mío", model.Markers.Single(m => m.Time == 0).Name);
+        Assert.NotNull(AnimationEdit.Channel(model, uid, AnimProperties.Rotation, 3));
+        Assert.Equal(first.Targets - 1, model.Markers.Count(m => m.Name.StartsWith("Paso ", StringComparison.Ordinal)));
+    }
+
+    [Fact]
     public void A_partial_wire_keeps_its_start_and_ends_where_the_route_is_at_that_fraction()
     {
         var arc = new WireRoute(WireShape.Arc, [new(0, 0, 0), new(0, 0.02f, 0), new(0.1f, 0.02f, 0), new(0.1f, 0, 0)]);

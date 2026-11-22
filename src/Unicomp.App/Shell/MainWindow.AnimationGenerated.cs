@@ -22,7 +22,10 @@ internal sealed partial class MainWindow
     private DispatcherQueueTimer? _recordingTimer;
     private (string File, byte[] Data, SimulationTake? Take)? _takeCache;
     private bool _takeFrames;
-    private (EditorSession? Session, long Ticks, int Version, bool Active) _takeKey;
+    private (EditorSession? Session, object? Views, int Electrical, long Ticks, int Version, bool Active) _takeKey;
+
+    /// <summary>Lo más que graba una toma (s de simulación): una olvidada no se come la memoria.</summary>
+    private const double MaxTakeSeconds = 600;
 
     /// <summary>Los ids de generar y grabar; los demás <c>anim.*</c> son del panel.</summary>
     private bool ExecuteGenerated(string id)
@@ -120,10 +123,19 @@ internal sealed partial class MainWindow
             return;
         }
 
-        if (session.Live.Snapshot is { } snapshot)
+        if (session.Live.Snapshot is not { } snapshot)
         {
-            take.Add(snapshot, Canvas.Mechanics.Physics?.Frames());
+            return;
         }
+
+        // Reiniciar la simulación (el tiempo vuelve atrás) o cambiar el circuito (otros nodos) acaba la toma: lo de después ya no encaja.
+        if (snapshot.Time < (take.LastTime ?? double.NegativeInfinity) || take.NodeCount >= 0 && snapshot.Nodes.Count != take.NodeCount || take.Duration >= MaxTakeSeconds)
+        {
+            FinishRecording();
+            return;
+        }
+
+        take.Add(snapshot, Canvas.Mechanics.Physics?.Frames());
     }
 
     private void FinishRecording()
@@ -178,7 +190,7 @@ internal sealed partial class MainWindow
 
         bool active = _recording is null && !live.Running && session.Animation.Open;
         // Solo se rehace si cambió el cabezal, la animación o el estado: parado en un cuadro, la escena quieta no gasta.
-        var key = (session, session.Animation.EvaluatedTicks, session.Animation.Version, active);
+        var key = (session, (object?)session.Views, session.Views.ElectricalVersion, session.Animation.EvaluatedTicks, session.Animation.Version, active);
         if (key == _takeKey)
         {
             return;
@@ -186,8 +198,21 @@ internal sealed partial class MainWindow
 
         _takeKey = key;
         var hit = active ? AnimationGenerator.TakeAt(session, session.Animation.EvaluatedTicks, Load) : null;
-        var shown = hit is { } h ? h.Take.SnapshotAt(h.Seconds, session.Views.Circuit, session.Views.Catalog) : null;
-        var frames = hit is { } f ? f.Take.FramesAt(f.Seconds) : null;
+        SimulationSnapshot? shown = null;
+        IReadOnlyDictionary<string, Core.Mechanics.Rigid>? frames = null;
+        if (hit is { } h)
+        {
+            try
+            {
+                shown = h.Take.SnapshotAt(h.Seconds, session.Views.Circuit, session.Views.Catalog);
+                frames = h.Take.FramesAt(h.Seconds);
+            }
+            catch (Exception ex) when (ex is ArgumentException or KeyNotFoundException or IndexOutOfRangeException)
+            {
+                // Una toma que no encaja con el montaje de ahora (otra biblioteca) no se pinta: el montaje se ve tal cual.
+                App.WriteError(ex.ToString());
+            }
+        }
         if (shown is null && live.Replay is null && !_takeFrames)
         {
             return;

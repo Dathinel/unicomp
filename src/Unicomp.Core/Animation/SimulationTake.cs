@@ -41,6 +41,9 @@ public sealed class SimulationTake
 
     public int Count => _frames.Count;
 
+    /// <summary>El instante (s de simulación) del último estado guardado, o null si no hay ninguno.</summary>
+    public double? LastTime => _frames.Count == 0 ? null : _frames[^1].Time;
+
     /// <summary>Lo que dura (s de simulación) del primer estado al último.</summary>
     public double Duration => _frames.Count < 2 ? 0 : _frames[^1].Time - _frames[0].Time;
 
@@ -54,7 +57,7 @@ public sealed class SimulationTake
     public bool Add(SimulationSnapshot snapshot, IReadOnlyDictionary<string, Rigid>? frames = null)
     {
         ArgumentNullException.ThrowIfNull(snapshot);
-        if (NodeCount >= 0 && snapshot.Nodes.Count != NodeCount) return false;
+        if (NodeCount >= 0 && snapshot.Nodes.Count != NodeCount || snapshot.NodeVoltages.Count != snapshot.Nodes.Count) return false;
         if (_frames.Count > 0 && snapshot.Time < _frames[^1].Time + Interval * (1 - 1e-9)) return false;
         NodeCount = snapshot.Nodes.Count;
         var volts = new float[snapshot.NodeVoltages.Count];
@@ -212,13 +215,16 @@ public sealed class SimulationTake
             using var r = new BinaryReader(new MemoryStream(data), Encoding.UTF8);
             if (Encoding.ASCII.GetString(r.ReadBytes(4)) != Magic) throw new InvalidDataException("No es una toma de Unicomp.");
             if (r.ReadInt32() is var version && version != FormatVersion) throw new InvalidDataException($"Toma de la versión {version}; esta lee la {FormatVersion}.");
-            var take = new SimulationTake(r.ReadDouble()) { Speed = r.ReadDouble() };
+            double interval = r.ReadDouble();
+            if (!(interval > 0) || !double.IsFinite(interval)) throw new InvalidDataException("La toma está dañada.");
+            var take = new SimulationTake(interval) { Speed = r.ReadDouble() };
             take.NodeCount = r.ReadInt32();
             foreach (var (names, kind) in new[] { (take._currents, "i:"), (take._pins, "p:"), (take._leds, "l:"), (take._hot, "h:"), (take._parts, "f:") })
             {
                 int n = ReadCount(r, data.Length);
                 for (int i = 0; i < n; i++) take.Slot(names, kind, r.ReadString());
             }
+            if (take._pins.Any(p => p.IndexOf('.', StringComparison.Ordinal) < 1)) throw new InvalidDataException("La toma está dañada.");
             int frames = ReadCount(r, data.Length);
             for (int i = 0; i < frames; i++)
             {
@@ -231,16 +237,16 @@ public sealed class SimulationTake
                 for (int k = 0; k < hot.Length; k++) hot[k] = r.ReadInt32();
                 var poses = ReadFloats(r, data.Length);
                 if (amps.Length > take._currents.Count || pinAmps.Length > take._pins.Count || ledState.Length > take._leds.Count || ledGlow.Length != ledState.Length
-                    || hot.Any(h => (uint)h >= take._hot.Count) || poses.Length > take._parts.Count * 12 || poses.Length % 12 != 0 || i > 0 && volts.Length != take._frames[0].Volts.Length
+                    || hot.Any(h => (uint)h >= take._hot.Count) || poses.Length > take._parts.Count * 12 || poses.Length % 12 != 0 || volts.Length != take.NodeCount
                     || !double.IsFinite(time) || i > 0 && time < take._frames[^1].Time)
                     throw new InvalidDataException("La toma está dañada.");
                 take._frames.Add(new Frame(time, converged, volts, amps, pinAmps, ledState, ledGlow, hot, poses));
             }
             return take;
         }
-        catch (EndOfStreamException)
+        catch (Exception e) when (e is EndOfStreamException or IOException or FormatException or ArgumentException or OverflowException)
         {
-            throw new InvalidDataException("La toma está cortada.");
+            throw new InvalidDataException("La toma está dañada o cortada.", e);
         }
     }
 

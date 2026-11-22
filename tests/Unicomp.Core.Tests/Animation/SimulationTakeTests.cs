@@ -149,6 +149,10 @@ public class SimulationTakeTests(ITestOutputHelper output)
         Assert.True(take.Add(live.Advance(0.02)));
         var bytes = take.Write();
         Assert.Throws<InvalidDataException>(() => SimulationTake.Read(bytes[..^3]));
+        // Un intervalo que no es un número (antes, ArgumentOutOfRangeException fuera del catch de quien la abre).
+        var nan = (byte[])bytes.Clone();
+        BitConverter.GetBytes(double.NaN).CopyTo(nan, 8);
+        Assert.Throws<InvalidDataException>(() => SimulationTake.Read(nan));
         var big = (byte[])bytes.Clone();
         big[^1] = 0x7f;
         Assert.Throws<InvalidDataException>(() => SimulationTake.Read(big));
