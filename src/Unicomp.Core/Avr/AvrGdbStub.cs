@@ -198,7 +198,7 @@ public sealed class AvrGdbStub : IDisposable
             case '?':
                 // Espera a que la CPU haya parado (corre en el hilo de la simulación); si el mundo no corre, la da por parada.
                 var clock = System.Diagnostics.Stopwatch.StartNew();
-                while (!_halted && clock.ElapsedMilliseconds < 10_000) Thread.Sleep(5);
+                while (!_halted && clock.ElapsedMilliseconds < 3_000) Thread.Sleep(5);
                 _halted = true;
                 _attaching = false;
                 return "S05";
@@ -295,6 +295,9 @@ public sealed class AvrGdbStub : IDisposable
 
     private void Continue(bool step)
     {
+        // Una parada pedida antes (la de conectar, que «?» dio por hecha) no vale para lo que sigue.
+        _attaching = false;
+        _core.StopRequested = false;
         _step = step;
         _resume = true;
         _halted = false;

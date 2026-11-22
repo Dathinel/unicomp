@@ -86,9 +86,17 @@ public sealed class AvrRevisionTests
         using (mcu)
         using (client)
         {
+            Assert.Equal("S05", Ask(s, "?"));
             Assert.Equal("OK", Ask(s, "Z0,40,2"));
+            s.Write(Encoding.ASCII.GetBytes("$c#63"));
+            Assert.Equal('+', (char)s.ReadByte());
+            var start = System.Diagnostics.Stopwatch.StartNew();
+            while (mcu.Halted && start.ElapsedMilliseconds < 5000) Thread.Sleep(5);
             mcu.Release(10_000_000, CosimLayout.WorldBits.None);
             Assert.Null(mcu.Await(new NoCalls()));
+            // La parada del punto de parada (la anuncia con S05).
+            Assert.Equal("$S05#b8", Encoding.ASCII.GetString([.. Enumerable.Range(0, 7).Select(_ => (byte)s.ReadByte())]));
+            s.WriteByte((byte)'+');
             s.Write(Encoding.ASCII.GetBytes("$z0,40,2#" + Sum("z0,40,2")));
             s.Write(Encoding.ASCII.GetBytes("$c#63"));
             var clock = System.Diagnostics.Stopwatch.StartNew();
@@ -126,6 +134,12 @@ public sealed class AvrRevisionTests
         using (mcu)
         using (client)
         {
+            // Al conectar el micro para: «?» y «c» lo sueltan, como hace gdb.
+            Assert.Equal("S05", Ask(s, "?"));
+            s.Write(Encoding.ASCII.GetBytes("$c#63"));
+            Assert.Equal('+', (char)s.ReadByte());
+            var wait = System.Diagnostics.Stopwatch.StartNew();
+            while (mcu.Halted && wait.ElapsedMilliseconds < 5000) Thread.Sleep(5);
             mcu.Release(1_000_000, CosimLayout.WorldBits.None);
             Assert.NotNull(mcu.Await(new NoCalls()));
             // DDRB (0x24) con D13 (PB5) en salida.

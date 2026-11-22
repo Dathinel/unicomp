@@ -66,9 +66,11 @@ public sealed class AvrGdbStubTests
         client.ReceiveTimeout = 10_000;
         var gdb = new Rsp(client);
         Assert.StartsWith("PacketSize", gdb.Ask("qSupported:multiprocess+"), StringComparison.Ordinal);
+        // Al conectar el micro queda parado (como QEMU con -S); nadie corre la CPU aquí, así que «?» lo da por parado.
         Assert.Equal("S05", gdb.Ask("?"));
         // TIMER0_OVF es el vector 16: palabra 32, byte 0x40 para gdb.
         Assert.Equal("OK", gdb.Ask("Z0,40,2"));
+        Continue(gdb, mcu);
         mcu.Release(10_000_000, CosimLayout.WorldBits.None);
         Assert.Null(mcu.Await(new NoCalls()));
         Assert.True(mcu.Halted);

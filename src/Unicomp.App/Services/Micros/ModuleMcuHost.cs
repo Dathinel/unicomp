@@ -37,9 +37,18 @@ public sealed partial class ModuleMcuHost(Func<string?> locateModule) : IMcuHost
     /// <summary>La imagen cargada para ese micro es un HEX de AVR (empieza por «:»), no la imagen de 4 MiB del ESP32.</summary>
     public bool IsAvr(string reference)
     {
-        if (_firmware.GetValueOrDefault(reference) is not { } o || !File.Exists(o.Flash)) return false;
-        using var f = File.OpenRead(o.Flash);
-        return f.ReadByte() == ':';
+        // La imagen de la caché (la copia del micro la tiene abierta QEMU sin compartir); un HEX empieza por «:».
+        string? image = _images.GetValueOrDefault(reference) ?? _firmware.GetValueOrDefault(reference)?.Flash;
+        if (image is null || !File.Exists(image)) return false;
+        try
+        {
+            using var f = new FileStream(image, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            return f.ReadByte() == ':';
+        }
+        catch (IOException)
+        {
+            return false;
+        }
     }
 
     /// <summary>El último AVR abierto para ese micro (su gdbstub, sus contadores); null si no hay.</summary>
