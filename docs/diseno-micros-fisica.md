@@ -2027,9 +2027,30 @@ Las decisiones que el diseño recomendaba se tomaron sin preguntar; están escri
 - **La placa real, sin probar con hardware** (punto 6 de las pruebas a mano): la placa de Daniel no se ha tocado.
 - El Python embebido y empaquetar Jedi y los stubs con la instalación (hoy: `pip install --target`).
 - `network`, Wi-Fi y demás de MicroPython: solo están probados el REPL, los archivos, `machine`, `onewire` y `ds18x20`.
-- Subcarpetas en el proyecto (`lib\`): el proyecto del micro solo sube los `.py` de su carpeta y de `src\`; las demás se suben desde «Archivos del micro…».
+- ~~Subcarpetas en el proyecto (`lib\`): el proyecto del micro solo sube los `.py` de su carpeta y de `src\`.~~ **Arreglado (22-nov, revisión ucrev4 de Devin):** los `.py` de `lib\` son del proyecto y las carpetas se crean al subir.
 - Solo hay paquete de firmware para `ESP32_GENERIC` (las placas que no sean un ESP32 clásico no se emulan).
 - Los módulos de las demás ramas (`modulo`, `modulo-f3`, `modulo-f8`…) no llevan el parche 0012: sin él, MicroPython no ve el DS18B20.
+
+### Revisión ucrev4 de F7 (Devin, 22-nov)
+
+Revisión de lectura de Devin sobre `bf322cf..83a3b37` (19 hallazgos de progreso, A1 y F7; `mesa-agentes\datos\trabajos\devin-ucrev4-20261122-120652\final.txt`; no confundir con la «cuarta revisión» de ChatGPT de arriba, que era de la compilación). Los de F7, del 1 al 10; los de A1 están en `diseno-equipo-animacion-plataformas.md` §10.7 y los de las barras en `diseno-progreso.md`. Cada arreglo de lógica lleva su prueba, vista fallar con el código de antes (con `Launch`, `Abort`, `Cancellation` y `WallTimeout` puestos de relleno para que compilara): las 13 nuevas de `RawReplTests` y `ReplFilesTests` fallaron todas.
+
+| # | Hallazgo | ¿Real? | Arreglo | Commit |
+|---|---|---|---|---|
+| 1 (alta) | El REPL se cuelga sin plazo y Cancelar no lo para | Sí | `RawRepl.Cancellation` y `WallTimeout` en cada espera; un reloj del canal que vuelve atrás (rearmado) falla al momento | `f2ed7cc`, `ec214a2` |
+| 2 | Tras F5 el micro se queda en el REPL en crudo | Sí | `RawRepl.Launch` deja el Ctrl+B en la entrada del micro; un fallo deja el REPL normal (`Abort`) | `f2ed7cc`, `ec214a2` |
+| 3 | Dos clientes del REPL en crudo a la vez | Sí | `WithRawReplAsync`: un solo cliente; Cargar y Subir ponen `_busy`; el monitor, el menú y «Compilar y cargar» respetan `ReplBusy` | `ec214a2` |
+| 4 | «Bajar» guarda un archivo corrupto | Sí | `Get`: tamaño por `os.stat`, líneas «:hex» y «=total»; una línea dañada o una cuenta que no sale es un error y no se escribe nada | `f2ed7cc` |
+| 5 | Un fallo a mitad deja el archivo truncado | Sí | `Put` escribe en `.part` y hace `os.rename` al final (sobre littlefs pisa el de antes: probado en QEMU) | `f2ed7cc` |
+| 6 | El error de «Archivos del micro» se borra al instante | Sí | `Work` devuelve si fue bien; la lista se rehace sin pisar el estado y solo si fue bien; con el REPL ocupado lo dice y no vacía la lista | `ec214a2` |
+| 7 | Los `.py` de subcarpetas no suben | Sí | `Put` crea las carpetas que falten; `SketchFiles.Sources` incluye los `.py` de `lib\` | `f2ed7cc`, `ec214a2` |
+| 8 (baja) | El gestor de firmware puede cerrar la App | Sí | Instalar atrapa también `UnauthorizedAccessException`; Quitar atrapa E/S y permisos | `ec214a2` |
+| 9 (baja) | Progreso de «Bajar» solo al final; «ñ» partida en la salida | Sí | El avance llega con los datos; la salida que se va enseñando pasa por un `Decoder` UTF-8 | `f2ed7cc` |
+| 10 (baja) | SHA-256 de 1,7 MB en cada `Find`; dos `BuildFlashImage` a la vez | Sí (sin medir) | Pendiente (abajo) | — |
+
+**Pruebas:** `RawReplTests` (+5: Cancelar con el reloj parado, plazo de pared, reloj que vuelve a 0, `Launch`/`Abort`, tildes partidas), `ReplFilesTests` (nueva, 9: bajada limpia con impresiones de fondo, cuatro bajadas dañadas, temporal y carpetas, trozo que falla, archivo vacío, `lib\`), `MicroPythonTests` con el firmware real (sustituir un archivo, subir a carpetas que no existen, sin `.part` sueltos; F5 y luego el REPL normal contesta `print(6 * 7)`). Lo de la App (un solo cliente, `_busy`, F5 desde la pestaña Código) va en la autoprueba `micropython`: Ctrl+R por la pestaña Código, durante la subida F5, otro Ctrl+R y «Compilar y cargar» no entran, y tras F5 y Ctrl+C el REPL del monitor contesta.
+
+**Límites que quedan:** cancelar a mitad de un «raw paste» manda Ctrl+D (el trozo cortado no compila; un programa de F5 cortado justo en un fin de línea correría a medias); un `.part` de una subida cancelada se queda en la flash hasta la siguiente subida de ese archivo (el de antes sigue entero); un programa de F5 que lee `sys.stdin` se comería el Ctrl+B. Pendientes: el 10 (cachear el SHA por tamaño y fecha y un cerrojo en `BuildFlashImage`) y los dos bajos del arreglo del depurador (cancelar tras el rearmado deja el gdbstub abierto; si el micro no se emula tras rearmar se esperan 2 × `OpenTimeout` con un error genérico): en `pendientes.md`.
 
 ## Revisión ucrev1 (19-nov)
 

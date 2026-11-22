@@ -50,6 +50,13 @@ Lo que queda abierto, por tema. Cada punto se quita al cerrarlo y lo cerrado va 
 29. (Baja) **Un montaje necesita al menos una protoboard** (`RemoveBoard` no quita la última): un proyecto solo de módulos unidos por Dupont lleva una placa vacía. La lista de materiales tampoco cuenta las placas.
 30. (Baja) **`InteractionTests.El_paso_y_la_velocidad_se_aplican` depende del reloj:** con la CPU ocupada por otra compilación falló una vez (`live.Slow`) y pasó al repetirla.
 
+### De la revisión ucrev4 de Devin (22-nov: progreso, A1 y F7)
+
+31. (Baja) **Firmware de MicroPython:** `FirmwareStore.Find` calcula el SHA-256 de 1,7 MB en cada llamada (también al pintar el gestor, en el hilo de la interfaz) y dos `BuildFlashImage` a la vez pueden chocar en el mismo archivo: cachear la huella por tamaño y fecha y escribir la imagen por temporal con cerrojo.
+32. (Baja) **Lente de las cámaras de A1:** `ViewPoint.FovOf` y `AddCameraFromView` toman `Sensor = 36` como alto; en Blender, con `sensor_fit AUTO`, es el ancho en encuadre apaisado (con 50 mm a 16:9 saldrían ~22,8° verticales y no ~39,6°). Comprobarlo con el exportador de E0 antes de cambiarlo.
+33. (Baja) **Dos operaciones largas a la vez** (esfuerzos y Ctrl+R) se alternan en el InfoBar cada 400 ms y la primera en acabar lo esconde hasta el siguiente tic de la otra: una pila de operaciones en `ProgressPresenter`.
+34. (Baja) **Depurador:** cancelar tras el rearmado deja el gdbstub del micro abierto hasta el siguiente rearmado; si el micro deja de emularse al rearmar se esperan 2 × `OpenTimeout` y el error es genérico.
+
 ## Comportamientos diferidos
 
 Piezas que se colocan, se cablean y se alimentan como módulos inertes, pero cuyo comportamiento pide diseño propio. Los behaviors que sí se simulan están en `modelos.md`.
