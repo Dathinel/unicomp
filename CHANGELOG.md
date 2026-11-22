@@ -4,6 +4,12 @@
 
 Una entrada por tarea: qué cambia para quien usa la app y la evidencia. El detalle de clases está en el historial de git y el diseño en `docs/diseno.md`.
 
+### E1 y E2: comentarios, historial, comparar y restaurar (22-nov, `ronda/e1`)
+
+- **Panel Equipo** (pestaña del panel derecho, Ctrl+Mayús+K): comentarios sobre lo elegido (pieza, pin, cable, pieza mecánica, operación del CAD o el proyecto), anclados por su identificador: siguen a la pieza al renombrarla y, si se borra, quedan «sin ancla» con lo último que se sabía y todo su texto. Hilos con respuestas, `@Alias` con contador de menciones, resolver y reabrir, filtro «en esta vista», «Ir». Firmados con el alias de Preferencias › Equipo (se pide la primera vez); se guardan en `equipo/comentarios.json` de la carpeta del proyecto, fuera del montaje: no se deshacen, no se pierden al restaurar y no van en el `.unicomp` ni en el informe.
+- **Historial local:** versiones con nombre, autor, fecha y nota en `.unicomp-historial/` (sin red), más una automática al guardar el informe y al exportar a fabricación. **Comparar con ahora** lista los cambios por objeto (piezas, valores, nombres, redes que se unen o se separan, movimientos en el 3D con sus mm, rutas de cables, operaciones y cotas del CAD, claves de animación, líneas de código) en verde, rojo y ámbar. **Restaurar** la versión entera (deja antes una versión de lo de ahora) o una pieza, una pieza mecánica o una del CAD, en un paso de deshacer.
+- **Evidencia:** entre dos versiones de la estación con 7 cambios sembrados el comparador da exactamente los 7; autoprueba ampliada en la línea `equipo`. Solo en proyectos en carpeta. Faltan las chinchetas sobre el lienzo, la vista en color con deslizador, restaurar una sección y el repaso con ratón (`docs/pruebas-a-mano.md`, «Equipo»). Guía: `docs/guia/equipo.md`; «Resultado de E1 y E2» en `docs/diseno-equipo-animacion-plataformas.md`.
+
 ### F7: MicroPython y REPL (20-nov, `ronda/f7`)
 
 - **MicroPython en el ESP32 emulado:** el firmware oficial 1.29.0 (`ESP32_GENERIC`, MIT) se instala desde el gestor de placas con su barra de progreso y su SHA-256, y un micro cuya carpeta tiene `.py` (y ningún `.ino`) corre MicroPython: «Cargar MicroPython» (Ctrl+R) arranca el firmware, sube los `.py` por el REPL en crudo y reinicia en blando; **F5** ejecuta el archivo abierto sin guardarlo en la flash. «Usar en M1» le da un `main.py` de plantilla dentro del montaje.
