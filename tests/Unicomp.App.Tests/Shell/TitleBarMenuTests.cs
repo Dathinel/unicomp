@@ -16,7 +16,8 @@ public sealed class TitleBarMenuTests
         Assert.True(items.Count >= 60, $"solo {items.Count} entradas");
         Assert.All(items, item => Assert.Equal("OnActionClick", (string?)item.Attribute("Click")));
         var ids = items.Select(item => (string?)item.Attribute("Tag")).ToList();
-        Assert.All(ids, id => Assert.Matches("^(file|edit|view|sim|guide|help)\\.[a-zA-Z0-9]+$", id));
+        // anim.*: Ver › Generar animación dispara las mismas acciones del panel (A2), por el mismo Invoke.
+        Assert.All(ids, id => Assert.Matches("^(file|edit|view|sim|guide|help|anim)\\.[a-zA-Z0-9]+$", id));
         Assert.Equal(ids.Count, ids.Distinct(StringComparer.Ordinal).Count());
         foreach (string expected in new[] { "file.new", "file.open", "file.save", "edit.undo", "mode.select", "view.assembly", "sim.toggle", "guide.next", "help.about" })
         {

@@ -639,13 +639,38 @@ Decisiones tomadas al hacerla:
 
 Pendiente (honesto):
 
-- **La toma no guarda** el ángulo de los servos ni las pantallas de los módulos (`DeviceVisuals` de F4), ni los avisos ni los detalles de un LED quemado (sí su estado). Al reproducir, esas piezas se ven como estén ahora.
+- **La toma no guarda los detalles de un LED quemado** (corriente y resistencia del mensaje; sí su estado, que es lo que se pinta).
 - **Por encima de ×1** (Velocidad: lo más rápido), la interfaz muestrea cada 16 ms de pared y la toma queda con menos de 60 estados por segundo de simulación; no se pierde nada de lo que se vio, pero la reproducción es más escalonada.
 - **La toma de 30 s se probó sin el micro emulado** (la prueba no arranca QEMU). Con el micro, la reproducción sigue siendo idéntica por construcción, pero dos grabaciones de la misma escena dependen del determinismo de QEMU con SLIRP (pendiente de F1).
-- **Sin guía no hay montaje paso a paso:** el orden de colocación sale del historial de E2, que no existe.
+- **Sin guía no hay montaje paso a paso:** **depende de E2** (el historial dice en qué orden se colocaron las piezas); E2 no está en `main`. Es lo único de §4 que queda fuera de A2.
 - **Sin líneas de trayectoria** en el explosionado ni rótulos como títulos editables del `.rodaje` (A3); los cables siguen sin seguir a una pieza animada (en el montaje paso a paso no se nota: cada cable aparece con su pieza ya en su sitio).
-- **El esquema y el inspector con la toma** solo se comprobaron por `Live.Snapshot`, que es lo que leen (no se miraron sus capturas); el repaso con ratón son los 5 puntos «Animaciones generadas (A2)» de `pruebas-a-mano.md`.
-- **Unión con R4:** A2 toca `AnimationSession` solo en `PoseAt` (caso `grow`), `TargetExists`, `TargetLabel` y `ChannelLabel` (los cables son objetos animables); no toca el autoclave ni `Assembly3DView`.
+- **El esquema y el inspector con la toma** solo se comprobaron por `Live.Snapshot`, que es lo que leen (no se miraron sus capturas); la capa viva del esquema solo se repinta con la simulación en marcha, así que con la toma se ve en los repintados completos. El repaso con ratón son los 5 puntos «Animaciones generadas (A2)» de `pruebas-a-mano.md`.
+- **Unión con R4 (hecha, `ce8825a`):** A2 toca `AnimationSession` solo en `PoseAt` (caso `grow`), `TargetExists`, `TargetLabel` y `ChannelLabel` (los cables son objetos animables); no toca el autoclave ni `Assembly3DView`.
+
+#### Revisión ucreva2 de A2 (Devin, 22-nov) y lo que faltaba
+
+Lo que A2 había dejado fuera y es suyo: **la toma guarda también lo que pintan los dispositivos de F4** (el ángulo de servos y motores, el texto y la pantalla de los LCD y OLED, cada pantalla una sola vez mientras no cambia) **y los avisos** (formato `UCTK` v2; al reproducir, `LiveSimulation.DeviceVisuals` y `Snapshot.Warnings` devuelven lo grabado). Revisión de lectura de Devin (0 altos, 2 medios, 3 bajos-medios y 11 bajos), cada uno comprobado:
+
+| # | Hallazgo | ¿Real? | Arreglo | Prueba (vista fallar antes) |
+|---|---|---|---|---|
+| M1 | Grabando, abrir otro montaje mete la toma en el nuevo | Sí | La App guarda qué `CircuitViews` grababa: si cambió, la toma se descarta y lo dice | Autoprueba `animacion` (grabar y Nuevo) |
+| M2 | Una toma cortada por editar el circuito queda como pista muerta | Sí | `AddTake` devuelve null si la toma no encaja con el circuito; la App lo dice | `A_take_that_no_longer_fits…` |
+| M3 | `ReadString` sin tope (OOM) | Sí | Cadenas con longitud propia acotada por lo que queda del archivo; UTF-8 estricto; se lee hasta el último byte | `A_hostile_name_length…` |
+| M4 | El giro pisa la cámara del marcador del alumno y al rehacerlo la pierde | Sí | Apunta la cámara anterior y la devuelve al rehacer o quitar el giro | `The_turntable_gives_the_students_camera_back…` |
+| M5 | La huella del montaje no cubre el giro de la cámara Guía | Sí | La huella cubre todos los canales de la cámara generada | `Turning_the_guide_camera_by_hand…` |
+| B6 | Un «Conecta» con alias de pin no halla su cable | Sí | Pines por su nombre de catálogo (`PinIdentity`) en los dos lados | `A_connect_step_written_with_a_pin_alias…` |
+| B7 | `CircuitNodes` en cada tic | Sí | `SimulationTake.NodesOf` y la App los rehace solo al cambiar el circuito | — (coste) |
+| B8 | El multímetro lee la simulación parada, no la toma | Sí | V, A en un pin o cable y el ADC leen `Snapshot`; con toma, sin ventana ni corriente entre puntas | `Setting_another_circuit_drops_the_replay…` |
+| B9 | `Live.Set` no suelta la toma | Sí | `Set` limpia `Replay` y `ReplayVisuals`; la App la vuelve a poner si encaja | ídem |
+| B10 | Una pista muerta calla | Sí | `TakeProblemAt` y la barra de estado dicen por qué (falta el archivo, dañada, otro circuito) | — (App) |
+| B11 | `ReadBytes` corto sin error | Sí | Lectura exacta o `InvalidDataException`; estados de LED validados | cubierto por M3 y los truncados |
+| B12 | Tope por duración, no por bytes | Sí | `ApproxBytes` y tope de 256 MB además de 10 min | — |
+| B13 | Pin con «.» se parte mal | Sí | Separador U+001F | `Pins_with_dots_warnings_and_device_visuals…` |
+| B14 | La física no se retiene entre estados | Sí | Cada estado parte de las poses del anterior | `The_physics_is_held…` |
+| B15 | Ids con coma en `Params` | Sí | Listas separadas por salto de línea | `A_part_id_with_a_comma…` |
+| B16 | Un marcador del alumno en el tick de la toma la deja sin marcador | Sí, cosmético | Se deja así a propósito: se respeta el marcador del alumno (la pista se ve igual en la regla) | — |
+
+Las pruebas de M3, B13, B14 y de los servos, pantallas y avisos usan el formato v2 y no compilan con el de antes; las demás se vieron fallar con el código anterior y pasar con el nuevo.
 
 ## 11. Preguntas para Daniel
 

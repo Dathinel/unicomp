@@ -67,9 +67,9 @@ Con el panel abierto y el autoclave apagado, una pieza con claves no se deja mov
 
 ## Grabar la simulación
 
-Con la simulación corriendo (F5), **● Grabar toma** (Mayús+R con el panel enfocado) guarda lo que pasa: tensiones y corrientes, LED encendidos o quemados, resistencias al rojo y, con «Física al simular», dónde está cada pieza. Graba en **tiempo de simulación**: si la simulación iba a ×0,6, la toma se ve a velocidad real igual. Pulsa otra vez para parar; parar o reiniciar la simulación y cambiar el circuito también la terminan, y no pasa de 10 minutos.
+Con la simulación corriendo (F5), **● Grabar toma** (Mayús+R con el panel enfocado) guarda lo que pasa: tensiones y corrientes, LED encendidos o quemados, resistencias al rojo, los avisos, el ángulo de los servos y motores, lo que muestran las pantallas (LCD, OLED) y, con «Física al simular», dónde está cada pieza. Graba en **tiempo de simulación**: si la simulación iba a ×0,6, la toma se ve a velocidad real igual. Pulsa otra vez para parar; parar o reiniciar la simulación y cambiar el circuito también la terminan, y no pasa de 10 minutos (ni de 256 MB). Si el circuito cambió o abriste otro montaje mientras grababas, la toma se descarta y la barra de estado lo dice: ya no se podría reproducir.
 
-La toma es una **pista** que empieza en el cuadro donde estaba el cabezal al grabar, con un marcador «Toma N». Con la simulación parada y el panel abierto, al reproducir o recorrer ese tramo el 3D, el esquema y el inspector enseñan lo grabado **sin volver a simular**: dos reproducciones son idénticas y no dependen de lo rápido que vaya el equipo. Encima se puede animar la cámara con claves normales. Se guarda dentro del proyecto (`anim/toma1.bin`). Deshacer quita la pista.
+La toma es una **pista** que empieza en el cuadro donde estaba el cabezal al grabar, con un marcador «Toma N». Con la simulación parada y el panel abierto, al reproducir o recorrer ese tramo el 3D, el esquema, el inspector y el multímetro (la tensión y la corriente del instante) enseñan lo grabado **sin volver a simular**: dos reproducciones son idénticas y no dependen de lo rápido que vaya el equipo. Encima se puede animar la cámara con claves normales. Se guarda dentro del proyecto (`anim/toma1.bin`). Deshacer quita la pista. Si una pista no se puede enseñar (falta su archivo, está dañada o el circuito cambió), la barra de estado lo dice al pasar el cabezal por ella.
 
 ## Atajos
 
@@ -99,7 +99,7 @@ Todas se pueden reasignar en Ayuda › Atajos (F1); la lista de fábrica complet
 
 - Los cables, los rótulos y los avisos del 3D **no siguen a la pieza animada**: se quedan donde está el montaje. La animación mueve la pieza, no lo conectado a ella. En el montaje paso a paso no se nota porque cada cable aparece cuando su pieza ya está en su sitio.
 - La opacidad y el color de los materiales tienen su canal en el archivo pero el 3D todavía no los pinta. Tampoco el corte de sección ni las líneas de trayectoria del explosionado.
-- La toma no guarda el ángulo de los servos, lo que muestran las pantallas ni los avisos: al reproducirla, esas piezas se ven como estén ahora.
+- Sin guía no hay montaje paso a paso: el orden en que se colocaron las piezas saldrá del historial de versiones (ronda E2), que todavía no existe.
 - Sin render a imagen o vídeo ni «Editar en Rodaje»: es la ronda A3.
 - La rotación de las cámaras no tiene alabeo (la vista del lienzo siempre tiene el cielo arriba).
 - En Mecánica, una pieza con copias (cantidad mayor que 1) mueve todas sus copias con el mismo movimiento relativo.
