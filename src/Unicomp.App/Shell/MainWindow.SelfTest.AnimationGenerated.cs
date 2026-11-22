@@ -40,9 +40,15 @@ internal sealed partial class MainWindow
         Timeline.Tick(force: true);
         int hidden = session.Views.Layout.Placements.Count - session.Instances().Count(i => !i.Ghost);
         Need(hidden > 0, "a mitad del montaje ya se ven todas las piezas");
-        Refresh();
         Canvas.Assembly.Invalidate();
-        await Task.Delay(800);
+        // Armar la estación deja mucho trabajo encolado en la interfaz: se espera a que se vacíe (la captura salía con la escena de antes).
+        for (int i = 0; i < 3; i++)
+        {
+            await UiIdleAsync();
+            await Task.Delay(300);
+        }
+
+        Need(HintText.Text.Contains("Montaje paso a paso", StringComparison.Ordinal), $"la barra de estado dice «{HintText.Text}» al capturar el montaje paso a paso");
         File.WriteAllBytes(Path.Combine(dist, "autoprueba-animacion-guia.png"), await PngImage.EncodeAsync(CaptureWindow(out int w, out int h), w, h));
 
         // 4.3: el giro alrededor, mirando por su cámara.
@@ -115,5 +121,13 @@ internal sealed partial class MainWindow
         SetView(CanvasView.Assembly);
 
         return $", y generadas (A2): la guía de la estación da {guideSeconds:0.0} s en {guideSteps} pasos ({hidden} piezas por llegar a mitad), el giro alrededor mira por su cámara, una toma de {seconds:0.00} s se reproduce igual dos veces y se deshace, y el explosionado de la estación mecánica anima {moved} piezas en {steps} pasos (también al revés)";
+    }
+
+    /// <summary>Espera a que la cola de la interfaz llegue a lo de baja prioridad: lo de antes (repintados, avisos, filas) ya se hizo.</summary>
+    private Task UiIdleAsync()
+    {
+        var done = new TaskCompletionSource();
+        if (!DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, done.SetResult)) done.SetResult();
+        return done.Task;
     }
 }
