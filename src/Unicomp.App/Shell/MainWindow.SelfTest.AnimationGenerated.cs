@@ -29,6 +29,7 @@ internal sealed partial class MainWindow
         session.Clear();
         GuideReplay.Run(session, GuideJson.ReadFile(Path.Combine(EditorServices.GuidesDirectory, "estacion-meteorologica.json")));
         session.Analysis.Wait();
+        session.ViewsChanged();
         SetView(CanvasView.Assembly);
         Invoke("anim.generateGuide");
         var model = session.Views.Assembly.Animation;
@@ -39,7 +40,9 @@ internal sealed partial class MainWindow
         Timeline.Tick(force: true);
         int hidden = session.Views.Layout.Placements.Count - session.Instances().Count(i => !i.Ghost);
         Need(hidden > 0, "a mitad del montaje ya se ven todas las piezas");
-        await Task.Delay(300);
+        Refresh();
+        Canvas.Assembly.Invalidate();
+        await Task.Delay(800);
         File.WriteAllBytes(Path.Combine(dist, "autoprueba-animacion-guia.png"), await PngImage.EncodeAsync(CaptureWindow(out int w, out int h), w, h));
 
         // 4.3: el giro alrededor, mirando por su cámara.
