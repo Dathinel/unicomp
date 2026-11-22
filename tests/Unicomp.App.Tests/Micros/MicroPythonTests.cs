@@ -141,7 +141,9 @@ public sealed class MicroPythonTests(ITestOutputHelper output)
             files.Put("/hola.py", text, progress.Add);
             output.WriteLine($"MEDIDA subir {Encoding.UTF8.GetByteCount(text)} bytes por el REPL en crudo: {live.Snapshot.Time - tPut:0.00} s simulados");
             files.Put("/datos.bin", binary);
-            files.MakeDirectory("/lib");
+            // Revisión ucrev4: sustituir un archivo que ya existe (por el temporal y os.rename) y subir a una carpeta que aún no existe.
+            files.Put("/datos.bin", binary.Reverse().ToArray());
+            files.Put("/datos.bin", binary);
             files.Put("/lib/util.py", "VALOR = 42\n");
             Assert.True(progress.Count >= 2 && progress[^1] == 1);
             Assert.Equal(progress.Order(), progress);
@@ -151,6 +153,7 @@ public sealed class MicroPythonTests(ITestOutputHelper output)
             Assert.Equal(Encoding.UTF8.GetByteCount(text), root.Single(f => f.Name == "hola.py").Size);
             Assert.Equal(binary.Length, root.Single(f => f.Name == "datos.bin").Size);
             Assert.True(root.Single(f => f.Name == "lib").IsDirectory);
+            Assert.DoesNotContain(root, f => f.Name.EndsWith(".part", StringComparison.Ordinal));
             double tGet = live.Snapshot.Time;
             Assert.Equal(text, files.GetText("/hola.py"));
             output.WriteLine($"MEDIDA bajar {Encoding.UTF8.GetByteCount(text)} bytes: {live.Snapshot.Time - tGet:0.00} s simulados");
@@ -170,6 +173,66 @@ public sealed class MicroPythonTests(ITestOutputHelper output)
             Assert.Contains("datos.bin", after);
             var missing = Assert.Throws<ReplException>(() => files.Delete("/no-existe.py"));
             Assert.Contains("ENOENT", missing.Message, StringComparison.Ordinal);
+        }
+    }
+
+    [MicroPythonFact]
+    public void Tras_lanzar_un_programa_con_F5_el_REPL_normal_vuelve_a_contestar()
+    {
+        var (live, host) = Start(_ => { });
+        using (host)
+        using (live)
+        using (var link = new SimulationReplLink(live, Micro))
+        {
+            Until(live, () => live.Serial(Micro).Contains(">>> ", StringComparison.Ordinal), 90, "llegó el indicador «>>> »");
+            var repl = new RawRepl(link) { Timeout = 30 };
+            repl.Enter();
+            // Un programa que no acaba solo, como el main.py de plantilla: F5 vuelve en cuanto el micro lo acepta.
+            repl.Launch("import time\nwhile True:\n    time.sleep_ms(100)\n");
+            for (int i = 0; i < 10; i++) live.Advance(0.1);
+            int mark = live.Serial(Micro).Length;
+            live.SendSerial(Micro, [RawRepl.CtrlC]);
+            for (int i = 0; i < 5; i++) live.Advance(0.1);
+            live.SendSerial(Micro, "print(6 * 7)\r"u8.ToArray());
+            try
+            {
+                Until(live, () => live.Serial(Micro)[mark..].Contains("42\r\n>>> ", StringComparison.Ordinal), 30, "contestó el REPL normal a print(6 * 7)");
+            }
+            finally
+            {
+                output.WriteLine(Printable(live.Serial(Micro)[mark..]));
+            }
+        }
+    }
+
+    [MicroPythonFact]
+    public void Entrar_en_el_REPL_en_crudo_justo_tras_un_reinicio_en_blando_con_main_py_en_bucle()
+    {
+        // Revisión ucrev4 (visto en la autoprueba): Ctrl+R sube main.py y reinicia en blando; un Ctrl+C que llega mientras el micro
+        // reinicia se pierde y main.py se queda en su bucle. Enter repite el Ctrl+C hasta entrar.
+        var (live, host) = Start(_ => { });
+        using (host)
+        using (live)
+        using (var link = new SimulationReplLink(live, Micro))
+        {
+            Until(live, () => live.Serial(Micro).Contains(">>> ", StringComparison.Ordinal), 90, "llegó el indicador «>>> »");
+            var repl = new RawRepl(link) { Timeout = 30 };
+            repl.Enter();
+            new ReplFiles(repl).Put("/main.py", MicroPythonProject.Template);
+            repl.Leave();
+            repl.SoftReset();
+            var again = new RawRepl(link) { Timeout = 30 };
+            try
+            {
+                again.Enter();
+            }
+            finally
+            {
+                output.WriteLine(Printable(live.Serial(Micro)[^Math.Min(600, live.Serial(Micro).Length)..]));
+            }
+
+            Assert.Equal("2\r\n", again.Execute("print(1 + 1)").Output);
+            new ReplFiles(again).Delete("/main.py");
         }
     }
 

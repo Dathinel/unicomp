@@ -599,6 +599,19 @@ No entró (queda en A2/A3 o en pendientes):
 - **Pruebas con ratón de verdad:** 15 puntos en `pruebas-a-mano.md` («Animación (A1)»); la ronda solo se vio con la autoprueba y las pruebas.
 - **X0 (fachada `Unicomp.Engine`) no existía:** la lógica vive en `Unicomp.Core` (`AnimationSession`) con la forma que la fachada tomará (sin tipos de WinUI), así que pasarla al motor es mover una referencia, no reescribir.
 
+#### Revisión ucrev4 de A1 (Devin, 22-nov)
+
+Revisión de lectura de Devin (19 hallazgos de progreso, A1 y F7; los de F7 en `diseno-micros-fisica.md`, los de las barras en `diseno-progreso.md`). Los de A1:
+
+| # | Hallazgo | ¿Real? | Arreglo | Commit |
+|---|---|---|---|---|
+| 11 (media-alta) | El giro animado de los componentes no se pinta | Sí: `Assembly3DView` usaba solo `RotationDegrees` | `SceneInstance.World` (giro de las claves si lo hay); lo usan el 3D, las cámaras virtuales (`PlacedPiece.Orientation`) y la caja del zoom de las capturas (`Aabb.Placed` con matriz). La radio solo usa la posición, que ya era la animada | `61b4471` |
+| 12 (media) | El autoclave sobre un componente sin colocar pone claves y no lo coloca | Sí | `AutoKeyPlacement` devuelve false sin sitio en el montaje: se coloca como sin autoclave | `61b4471` |
+| 13 (baja) | La lente de las cámaras no casa con Blender (`sensor_fit AUTO`) | Sin comprobar | Pendiente: verificarlo con el exportador de E0 antes de tocar `FovOf` | — |
+| 14 (baja) | Pausar deja el cabezal antes del inicio de un rango que no empieza en borde de cuadro | Sí | `Pause` lo deja en `Range.Start` como ya hacía `Seek` | `61b4471` |
+
+**Pruebas:** `AnimationSessionTests` (+2: la matriz `World` lleva el giro de R con el autoclave; una pieza sin sitio se coloca y no deja claves, vista fallar con el código de antes) y `AnimationTransportTests` (+1, vista fallar). El 3D va en la autoprueba `animacion`: R con el autoclave sobre la resistencia y el 3D la pinta girada (`Assembly3DView.PaintedWorld`) con el montaje sin cambiar.
+
 ### 10.8 Resultado de E1 y E2 (22-nov, `ronda/e1`)
 
 **E1 y E2, hechas en lo que pide el «terminado cuando» medible por pruebas; la parte visual sobre el lienzo queda pendiente.** Sin red y sin Sala (E3 y E5 van después). Lo que hay:

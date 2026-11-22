@@ -24,6 +24,12 @@ internal sealed partial class CodeView
     private readonly Button _ctrlD = new() { Content = "Ctrl+D" };
     private JediLanguageServer? _jedi;
 
+    // Un solo cliente del REPL en crudo a la vez (subir, F5, Archivos del micro): dos sobre la misma UART se pisan los bytes.
+    private bool _replInUse;
+
+    /// <summary>El REPL en crudo de un micro está ocupado (subiendo, F5, Archivos del micro): Compilar y cargar espera a que acabe.</summary>
+    public bool ReplBusy => _replInUse;
+
     /// <summary>El programa del micro que se ve es de MicroPython.</summary>
     private static bool IsPython(MicroState? c) => c?.Folder is { } folder && MicroPythonProject.IsProject(folder);
 
@@ -57,6 +63,12 @@ internal sealed partial class CodeView
     private bool SendRepl(byte[] bytes)
     {
         if (_services is not { } s || _current is not { } c) return false;
+        if (_replInUse)
+        {
+            s.Shell.Hint($"El REPL de {c.Reference} está ocupado (subiendo o leyendo archivos por el REPL en crudo): espera a que acabe.");
+            return false;
+        }
+
         if (s.Session.Live.SendSerial(c.Reference, bytes)) return true;
         s.Shell.Hint($"{c.Reference} no está simulando: «Cargar MicroPython» (Ctrl+R) lo arranca.");
         return false;
@@ -93,9 +105,9 @@ internal sealed partial class CodeView
         bool py = IsPython(c);
         menu.Items.Add(new MenuFlyoutSeparator());
         Item("Programa nuevo de MicroPython dentro del montaje", () => UseMicroPython(c.Reference));
-        Item("Ejecutar el archivo abierto (F5)", () => UiRun(RunOpenFileAsync()), py && !_busy);
-        Item("Subir el proyecto al micro y reiniciarlo", () => UiRun(UploadProjectAsync(run: true)), py && !_busy);
-        Item("Archivos del micro…", () => UiRun(ShowMicroFilesAsync()), py);
+        Item("Ejecutar el archivo abierto (F5)", () => UiRun(RunOpenFileAsync()), py && !_busy && !_replInUse);
+        Item("Subir el proyecto al micro y reiniciarlo", () => UiRun(UploadProjectAsync(run: true)), py && !_busy && !_replInUse);
+        Item("Archivos del micro…", () => UiRun(ShowMicroFilesAsync()), py && !_replInUse);
         Item("Firmware de MicroPython…", () => UiRun(ShowManagerAsync(libraries: false)));
     }
 
@@ -111,14 +123,51 @@ internal sealed partial class CodeView
 
     // ---- Cargar y ejecutar ----
 
+    /// <summary>
+    /// Una sesión del REPL en crudo con el micro, en otro hilo: entra, hace <paramref name="body"/> y vuelve al REPL normal; si falla o
+    /// se cancela, lo deja en el REPL normal sin esperar (<see cref="RawRepl.Abort"/>). Si otra sesión lo tiene, falla sin tocar la UART.
+    /// </summary>
+    private async Task WithRawReplAsync(MicroState c, double timeout, Action<RawRepl> body, CancellationToken cancellation, bool leave = true)
+    {
+        if (_services is not { } s) return;
+        if (_replInUse) throw new ReplException("el REPL en crudo del micro está ocupado con otra operación; espera a que acabe");
+        var live = s.Session.Live;
+        _replInUse = true;
+        try
+        {
+            await Task.Run(() =>
+            {
+                using var link = new SimulationReplLink(live, c.Reference, drive: false);
+                // El plazo de pared cubre la simulación en pausa (el tiempo simulado no avanza); a ×0,12 son unos 8 s de reloj por segundo simulado.
+                var repl = new RawRepl(link) { Timeout = timeout, WallTimeout = TimeSpan.FromSeconds(Math.Max(60, timeout * 4)), Cancellation = cancellation };
+                try
+                {
+                    repl.Enter();
+                    body(repl);
+                    if (leave) repl.Leave();
+                }
+                catch (Exception e) when (e is ReplException or OperationCanceledException or IOException or UnauthorizedAccessException)
+                {
+                    repl.Abort();
+                    throw;
+                }
+            }, CancellationToken.None);
+        }
+        finally
+        {
+            _replInUse = false;
+        }
+    }
+
     private static readonly IReadOnlyList<ProgressPhase> PythonLoadPlan =
         [CompilePlans.Prepare, CompilePlans.Load, CompilePlans.Start, new("py.subir", "subiendo el programa por el REPL en crudo", 4)];
 
     /// <summary>Ctrl+R en un micro de MicroPython: firmware, arranque y los <c>.py</c> por el REPL; devuelve true si el programa quedó corriendo.</summary>
     private async Task<bool> LoadPythonAsync()
     {
-        if (_services is not { } s || _current is not { } c || LoadAndRun is not { } run || _busy) return false;
+        if (_services is not { } s || _current is not { } c || LoadAndRun is not { } run || _busy || _replInUse) return false;
         SaveFiles(c);
+        SetBusy(true, null);
         try
         {
             return await s.Progress.RunAsync($"Cargando MicroPython en {c.Reference}", PythonLoadPlan, async progress =>
@@ -132,12 +181,17 @@ internal sealed partial class CodeView
             s.Shell.Refresh("Cargar MicroPython: cancelado.");
             return false;
         }
+        finally
+        {
+            SetBusy(false, null);
+        }
     }
 
     private async Task UploadProjectAsync(bool run)
     {
-        if (_services is not { } s || _current is not { } c || !IsPython(c) || _busy) return;
+        if (_services is not { } s || _current is not { } c || !IsPython(c) || _busy || _replInUse) return;
         SaveFiles(c);
+        SetBusy(true, null);
         try
         {
             await s.Progress.RunAsync($"Subiendo el programa a {c.Reference}", [new ProgressPhase("py.subir", "subiendo el programa por el REPL en crudo", 4)], progress => UploadCoreAsync(c, run, progress));
@@ -145,6 +199,10 @@ internal sealed partial class CodeView
         catch (OperationCanceledException)
         {
             s.Shell.Refresh("Subir al micro: cancelado.");
+        }
+        finally
+        {
+            SetBusy(false, null);
         }
     }
 
@@ -170,23 +228,19 @@ internal sealed partial class CodeView
         var files = c.Files.Where(f => f.Path.EndsWith(".py", StringComparison.OrdinalIgnoreCase)).Select(f => (Name: Path.GetRelativePath(c.Folder, f.Path).Replace('\\', '/'), f.Document.Text)).ToList();
         try
         {
-            await Task.Run(() =>
+            await WithRawReplAsync(c, 60, repl =>
             {
-                using var link = new SimulationReplLink(live, c.Reference, drive: false);
-                var repl = new RawRepl(link) { Timeout = 60 };
-                repl.Enter();
                 var fs = new ReplFiles(repl);
                 for (int i = 0; i < files.Count; i++)
                 {
                     int index = i;
                     progress.Detail($"{files[i].Name} ({i + 1} de {files.Count})");
                     fs.Put("/" + files[i].Name, files[i].Text, f => progress.Advance((index + f) / files.Count));
-                    progress.Cancellation.ThrowIfCancellationRequested();
                 }
 
                 repl.Leave();
                 if (runAfter) repl.SoftReset();
-            }, progress.Cancellation);
+            }, progress.Cancellation, leave: false);
         }
         catch (ReplException e)
         {
@@ -216,20 +270,20 @@ internal sealed partial class CodeView
         }
 
         string code = file.Document.Text;
+        SetBusy(true, null);
         try
         {
-            await Task.Run(() =>
-            {
-                using var link = new SimulationReplLink(live, c.Reference, drive: false);
-                var repl = new RawRepl(link) { Timeout = 30 };
-                repl.Enter();
-                repl.StartRun(code);
-            });
+            // Launch deja el Ctrl+B esperando en el micro: al acabar el programa (o con Ctrl+C) el REPL del monitor vuelve a contestar.
+            await WithRawReplAsync(c, 30, repl => repl.Launch(code), CancellationToken.None, leave: false);
         }
         catch (ReplException e)
         {
             s.Shell.Hint($"No se pudo ejecutar {file.Name}: {e.Message}");
             return;
+        }
+        finally
+        {
+            SetBusy(false, null);
         }
 
         ShowBottomPanel(2);
@@ -247,43 +301,44 @@ internal sealed partial class CodeView
         var status = new TextBlock { TextWrapping = TextWrapping.Wrap, Foreground = ThemeResources.Brush("TextMutedBrush") };
         var bar = new ProgressBar { Maximum = 1, Visibility = Visibility.Collapsed };
         var entries = new List<MicroFile>();
-        bool busy = false;
+        // Cerrar el diálogo corta lo que esté haciendo (el micro queda en su REPL normal).
+        using var closing = new CancellationTokenSource();
 
-        async Task Work(string what, Action<ReplFiles> action)
+        // true si fue bien; el texto de estado dice qué pasó (y se queda: un error no lo tapa el «Leyendo /» de después).
+        async Task<bool> Work(string what, Action<ReplFiles> action, bool quiet = false)
         {
-            if (busy) return;
-            busy = true;
-            status.Text = what + "…";
+            if (_replInUse)
+            {
+                status.Text = $"{what}: el REPL del micro está ocupado con otra operación; espera a que acabe.";
+                return false;
+            }
+
+            if (!quiet) status.Text = what + "…";
             bar.Value = 0;
             bar.Visibility = Visibility.Visible;
             try
             {
-                await Task.Run(() =>
-                {
-                    using var link = new SimulationReplLink(live, c.Reference, drive: false);
-                    var repl = new RawRepl(link) { Timeout = 30 };
-                    repl.Enter();
-                    action(new ReplFiles(repl));
-                    repl.Leave();
-                });
-                status.Text = what + ": hecho.";
+                await WithRawReplAsync(c, 30, repl => action(new ReplFiles(repl)), closing.Token);
+                if (!quiet) status.Text = what + ": hecho.";
+                return true;
             }
-            catch (ReplException e)
+            catch (Exception e) when (e is ReplException or IOException or UnauthorizedAccessException)
             {
                 status.Text = $"{what}: {e.Message}";
+                return false;
             }
-            catch (IOException e)
+            catch (OperationCanceledException)
             {
-                status.Text = $"{what}: {e.Message}";
+                return false;
             }
             finally
             {
                 bar.Visibility = Visibility.Collapsed;
-                busy = false;
             }
         }
 
-        async Task Reload()
+        // Tras subir o borrar, la lista se rehace sin pisar el «hecho» (o el error) de la operación.
+        async Task Reload(bool quiet = false)
         {
             if (!live.Running || !live.Serial(c.Reference).Contains(">>> ", StringComparison.Ordinal))
             {
@@ -292,7 +347,7 @@ internal sealed partial class CodeView
             }
 
             IReadOnlyList<MicroFile> found = [];
-            await Work($"Leyendo {directory}", fs => found = fs.List(directory));
+            if (!await Work($"Leyendo {directory}", fs => found = fs.List(directory), quiet)) return;
             entries.Clear();
             list.Items.Clear();
             if (directory != "/") list.Items.Add("..  (subir de carpeta)");
@@ -325,27 +380,25 @@ internal sealed partial class CodeView
         {
             if (FileDialogs.Open(WindowHandle, "Archivo para subir al micro", ".py", s.Settings.Current.LastExportFolder) is not { } path) return;
             byte[] data = File.ReadAllBytes(path);
-            await Work($"Subiendo {Path.GetFileName(path)}", fs => fs.Put(Full(Path.GetFileName(path)), data, f => DispatcherQueue.TryEnqueue(() => bar.Value = f)));
-            await Reload();
+            if (await Work($"Subiendo {Path.GetFileName(path)}", fs => fs.Put(Full(Path.GetFileName(path)), data, f => DispatcherQueue.TryEnqueue(() => bar.Value = f)))) await Reload(quiet: true);
         };
         uploadOpen.Click += async (_, _) =>
         {
             if (_editor.File is not { } file) return;
             string text = file.Document.Text;
-            await Work($"Subiendo {file.Name}", fs => fs.Put(Full(file.Name), text, f => DispatcherQueue.TryEnqueue(() => bar.Value = f)));
-            await Reload();
+            if (await Work($"Subiendo {file.Name}", fs => fs.Put(Full(file.Name), text, f => DispatcherQueue.TryEnqueue(() => bar.Value = f)))) await Reload(quiet: true);
         };
         download.Click += async (_, _) =>
         {
             if (Selected() is not { IsDirectory: false } f) return;
             if (FileDialogs.Save(WindowHandle, "Guardar el archivo del micro", f.Name, Path.GetExtension(f.Name), s.Settings.Current.LastExportFolder, ("Todos", "*.*")) is not { } path) return;
+            // Se baja entero y comprobado antes de escribir nada en el disco: uno dañado no deja un archivo a medias.
             await Work($"Bajando {f.Name}", fs => File.WriteAllBytes(path, fs.Get(Full(f.Name), p => DispatcherQueue.TryEnqueue(() => bar.Value = p))));
         };
         delete.Click += async (_, _) =>
         {
             if (Selected() is not { } f) return;
-            await Work($"Borrando {f.Name}", fs => { if (f.IsDirectory) fs.DeleteTree(Full(f.Name)); else fs.Delete(Full(f.Name)); });
-            await Reload();
+            if (await Work($"Borrando {f.Name}", fs => { if (f.IsDirectory) fs.DeleteTree(Full(f.Name)); else fs.Delete(Full(f.Name)); })) await Reload(quiet: true);
         };
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
         foreach (var b in new[] { refresh, upload, uploadOpen, download, delete }) buttons.Children.Add(b);
@@ -358,6 +411,7 @@ internal sealed partial class CodeView
         var dialog = new ContentDialog { Title = $"Archivos de {c.Reference} (por el REPL en crudo)", Content = panel, CloseButtonText = "Cerrar", XamlRoot = XamlRoot };
         UiRun(Reload());
         await DialogGate.ShowAsync(dialog);
+        closing.Cancel();
     }
 
     // ---- Firmware en el gestor de placas ----
@@ -383,7 +437,7 @@ internal sealed partial class CodeView
                         await bench.Firmware.InstallAsync(package, progress, progress.Cancellation);
                         return new CliOutcome(true, $"{package.Title} instalado y comprobado (SHA-256).", "");
                     }
-                    catch (Exception e) when (e is HttpRequestException or InvalidDataException or IOException)
+                    catch (Exception e) when (e is HttpRequestException or InvalidDataException or IOException or UnauthorizedAccessException)
                     {
                         return new CliOutcome(false, e.Message, "");
                     }
@@ -393,8 +447,16 @@ internal sealed partial class CodeView
             };
             remove.Click += (_, _) =>
             {
-                bench.Firmware.Remove(package);
-                status.Text = $"{package.Title} quitado.";
+                try
+                {
+                    bench.Firmware.Remove(package);
+                    status.Text = $"{package.Title} quitado.";
+                }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+                {
+                    status.Text = $"No se pudo quitar {package.Title}: {e.Message}";
+                }
+
                 reload();
             };
             use.Click += (_, _) =>

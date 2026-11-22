@@ -84,7 +84,7 @@ public sealed partial class ArduinoCli
     {
         var (stdout, stderr, exit) = progress is null
             ? await RunAsync(arguments, cancellationToken).ConfigureAwait(false)
-            : await RunStreamingAsync(arguments, line => Follow(line, progress), cancellationToken).ConfigureAwait(false);
+            : await RunStreamingAsync(arguments, new InstallFollower(progress).Line, cancellationToken).ConfigureAwait(false);
         string log = (stdout + stderr).Trim();
         if (exit is null) return new CliOutcome(false, $"arduino-cli no terminó en {Timeout.TotalMinutes:0} min", log);
         if (exit == 0)
@@ -125,14 +125,41 @@ public sealed partial class ArduinoCli
             ? v * (unit.ToUpperInvariant() switch { "KIB" or "KB" => 1024.0, "MIB" or "MB" => 1048576.0, "GIB" or "GB" => 1073741824.0, _ => 1.0 })
             : null;
 
-    private static void Follow(string line, IOperationReporter progress)
+    /// <summary>
+    /// Lleva las líneas de un «core install» o «lib install» a la barra. arduino-cli baja e instala varios paquetes seguidos, cada uno de 0
+    /// a 100 %, sin decir cuántos son: cada paquete acabado deja hecha la mitad de lo que faltaba de la fase (½, ¾, ⅞…), así el primero
+    /// (que suele ser pequeño) no llena la fase y la barra sigue avanzando con los siguientes. shortcut: sin el total de paquetes ni sus
+    /// tamaños; si arduino-cli los diera, repartir la fase por bytes.
+    /// </summary>
+    public sealed class InstallFollower(IOperationReporter progress)
     {
-        string text = line.Trim();
-        if (text.Length == 0) return;
-        var (phase, fraction) = ParseInstallLine(text);
-        if (phase is not null) progress.Phase(phase);
-        if (fraction is { } f) progress.Advance(f);
-        progress.Detail(text.Length > 90 ? text[..90] : text);
+        private string? _phase;
+        private int _done;
+        private double _last;
+
+        public void Line(string line)
+        {
+            ArgumentNullException.ThrowIfNull(line);
+            string text = line.Trim();
+            if (text.Length == 0) return;
+            var (phase, fraction) = ParseInstallLine(text);
+            if (phase is not null && phase != _phase)
+            {
+                (_phase, _done, _last) = (phase, 0, 0);
+                progress.Phase(phase);
+            }
+
+            if (fraction is { } f)
+            {
+                // Bajó el porcentaje sin un «downloaded» antes: empezó otro paquete.
+                if (f < _last) _done++;
+                _last = f;
+                progress.Advance(1 - Math.Pow(0.5, _done) * (1 - f / 2));
+                if (f >= 1) (_done, _last) = (_done + 1, 0);
+            }
+
+            progress.Detail(text.Length > 90 ? text[..90] : text);
+        }
     }
 
     [GeneratedRegex(@"(\d{1,3}(?:[.,]\d+)?)\s*%")]

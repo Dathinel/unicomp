@@ -259,14 +259,17 @@ public sealed class OperationProgress : IOperationReporter, IDisposable
             _plan.RemoveRange(first, count);
             _plan.InsertRange(first, phases);
             // Dentro del grupo cambiado, la siguiente fase que llegue es la primera del nuevo; después de él, el mismo sitio.
+            bool inGroup = _phase >= first && _phase < first + count;
             if (_phase >= first)
             {
-                if (_phase < first + count) (_phase, _open) = (first - 1, false);
+                if (inGroup) (_phase, _open) = (first - 1, false);
                 else _phase += phases.Count - count;
             }
 
             long now = _time.GetTimestamp();
-            (_lastActivity, _phaseStart, _inPhase) = (now, now, null);
+            _lastActivity = now;
+            // Solo se vuelve a medir si la fase en curso era del grupo cambiado: otra («preparar») sigue contando desde que empezó.
+            if (inGroup) (_phaseStart, _inPhase) = (now, null);
         }
 
         Changed?.Invoke();

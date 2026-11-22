@@ -22,9 +22,9 @@ public sealed class ReplFiles(RawRepl repl)
     private static string Quote(string text) =>
         "'" + text.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("'", "\\'", StringComparison.Ordinal).Replace("\n", "\\n", StringComparison.Ordinal).Replace("\r", "\\r", StringComparison.Ordinal) + "'";
 
-    private ReplResult Run(string code)
+    private ReplResult Run(string code, Action<string>? output = null)
     {
-        var result = repl.Execute(code);
+        var result = repl.Execute(code, output);
         if (!result.Ok) throw new ReplException(Summary(result.Error));
         return result;
     }
@@ -50,10 +50,17 @@ public sealed class ReplFiles(RawRepl repl)
         return [.. files.OrderByDescending(f => f.IsDirectory).ThenBy(f => f.Name, StringComparer.OrdinalIgnoreCase)];
     }
 
-    /// <summary>Sube un archivo (se crea o se sustituye); el avance va de 0 a 1.</summary>
+    /// <summary>
+    /// Sube un archivo (se crea o se sustituye, con las carpetas que falten); el avance va de 0 a 1. Se escribe en un temporal
+    /// (<c>.part</c>) que solo al final se renombra encima: un fallo o un Cancelar a medias no deja cortado el archivo de antes.
+    /// </summary>
     public void Put(string path, ReadOnlySpan<byte> data, Action<double>? progress = null)
     {
-        Run($"f = open({Quote(path)}, 'wb')\nimport binascii\nw = f.write\na = binascii.a2b_base64");
+        string temp = path + ".part";
+        var parents = new List<string>();
+        for (int slash = path.IndexOf('/', 1); slash > 0; slash = path.IndexOf('/', slash + 1)) parents.Add(Quote(path[..slash]));
+        string mkdirs = parents.Count == 0 ? "" : $"for d in [{string.Join(", ", parents)}]:\n    try:\n        os.mkdir(d)\n    except OSError:\n        pass\n";
+        Run($"import os, binascii\n{mkdirs}f = open({Quote(temp)}, 'wb')\nw = f.write\na = binascii.a2b_base64");
         try
         {
             for (int offset = 0; offset < data.Length; offset += UploadChunk)
@@ -62,36 +69,53 @@ public sealed class ReplFiles(RawRepl repl)
                 Run($"w(a('{Convert.ToBase64String(part)}'))");
                 progress?.Invoke((double)(offset + part.Length) / data.Length);
             }
+
+            Run($"f.close()\nos.rename({Quote(temp)}, {Quote(path)})");
         }
-        catch
+        catch (Exception e) when (e is ReplException or OperationCanceledException)
         {
-            try { repl.Execute("f.close()"); } catch (ReplException) { }
+            // Cancelado no deja hablar al micro: el .part se queda (el archivo de antes sigue entero) y lo pisa la próxima subida.
+            if (!repl.Cancellation.IsCancellationRequested)
+                try { repl.Execute($"f.close()\nos.remove({Quote(temp)})"); } catch (ReplException) { }
             throw;
         }
 
-        Run("f.close()");
         progress?.Invoke(1);
     }
 
     public void Put(string path, string text, Action<double>? progress = null) => Put(path, Encoding.UTF8.GetBytes(text), progress);
 
-    /// <summary>Baja un archivo entero.</summary>
+    /// <summary>
+    /// Baja un archivo entero; el avance va llegando con los datos. Cada trozo va en una línea «:hex» y al final «=total»: una línea
+    /// dañada o una cuenta que no sale (un byte perdido) es un error, y lo que imprima de fondo el programa del micro no se mezcla.
+    /// </summary>
     public byte[] Get(string path, Action<double>? progress = null)
     {
-        long size = 0;
-        string dir = path.Contains('/', StringComparison.Ordinal) ? path[..path.LastIndexOf('/')] : "";
-        string name = path[(path.LastIndexOf('/') + 1)..];
-        foreach (var f in List(dir.Length == 0 ? "/" : dir))
-            if (f.Name == name) size = f.Size;
-        var result = Run($"import binascii\nf = open({Quote(path)}, 'rb')\nwhile True:\n    b = f.read({DownloadChunk})\n    if not b: break\n    print(binascii.hexlify(b).decode())\nf.close()");
+        long size = long.Parse(Run($"import os\nprint(os.stat({Quote(path)})[6])").Output.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture);
+        long seen = 0;
+        var result = Run($"import binascii\nf = open({Quote(path)}, 'rb')\nn = 0\nwhile True:\n    b = f.read({DownloadChunk})\n    if not b: break\n    n += len(b)\n    print(':' + binascii.hexlify(b).decode())\nf.close()\nprint('=%d' % n)",
+            text =>
+            {
+                seen += text.Length;
+                // Cada byte son dos cifras hexadecimales (más «:» y el salto de línea de cada trozo).
+                if (size > 0) progress?.Invoke(Math.Min(0.99, seen / (2.0 * size)));
+            });
         var bytes = new List<byte>();
-        foreach (string line in result.Output.Split('\n', StringSplitOptions.RemoveEmptyEntries))
+        long? total = null;
+        foreach (string raw in result.Output.Split('\n', StringSplitOptions.RemoveEmptyEntries))
         {
-            string hex = line.TrimEnd('\r');
-            if (hex.Length % 2 == 0 && hex.All(Uri.IsHexDigit)) bytes.AddRange(Convert.FromHexString(hex));
-            progress?.Invoke(size > 0 ? Math.Min(1.0, (double)bytes.Count / size) : 0);
+            string line = raw.TrimEnd('\r');
+            if (line.StartsWith(':'))
+            {
+                string hex = line[1..];
+                if (hex.Length % 2 != 0 || !hex.All(char.IsAsciiHexDigit)) throw new ReplException($"Llegó una línea dañada al bajar {path}: «{(line.Length > 40 ? line[..40] + "…" : line)}».");
+                bytes.AddRange(Convert.FromHexString(hex));
+            }
+            else if (line.StartsWith('=') && long.TryParse(line[1..], NumberStyles.Integer, CultureInfo.InvariantCulture, out long n)) total = n;
         }
 
+        if (total != size || bytes.Count != size)
+            throw new ReplException($"{path}: llegaron {bytes.Count} de {size} bytes{(total is { } t && t != size ? $" (el micro leyó {t})" : "")}; no se guarda.");
         progress?.Invoke(1);
         return [.. bytes];
     }

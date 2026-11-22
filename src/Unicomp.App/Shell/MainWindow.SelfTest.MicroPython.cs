@@ -28,10 +28,31 @@ internal sealed partial class MainWindow
         session.SetFirmware(micro, folder);
         session.Analysis.Wait();
         EnsureMicros(session);
+        // Ctrl+R por la pestaña Código, como lo pulsa el alumno: firmware, arranque y main.py subido por el REPL en crudo.
+        Invoke("view.code");
+        await Task.Delay(600);
+        var code = Canvas.Code;
+        code.Select(micro);
         var clock = Stopwatch.StartNew();
-        bool running = await CompileAndRunAsync(micro);
+        var loading = code.CompileAsync(load: true);
+        // Revisión ucrev4: mientras sube por el REPL en crudo, ni F5, ni otro Ctrl+R, ni «Compilar y cargar» abren otro cliente sobre la misma UART.
+        bool sawUpload = false, othersRefused = true;
+        while (!loading.IsCompleted)
+        {
+            if (code.ReplBusy && !sawUpload)
+            {
+                sawUpload = true;
+                othersRefused = code.Busy && !await code.CompileAsync(load: false) && !await code.CompileAsync(load: true) && !await CompileAndRunAsync(micro);
+            }
+
+            await Task.Delay(20);
+        }
+
+        bool running = await loading;
         if (!running || _microBench!.LastBuild is not { Ok: true })
             throw new InvalidDataException($"Autoprueba (MicroPython): el micro no arrancó con el firmware: {_microBench!.Status}");
+        if (!sawUpload || !othersRefused)
+            throw new InvalidDataException($"Autoprueba (MicroPython): durante la subida por el REPL en crudo {(sawUpload ? "otra operación entró a la vez" : "no se vio el REPL ocupado")}.");
         var live = session.Live;
         while (!live.Serial(micro).Contains(">>> ", StringComparison.Ordinal))
         {
@@ -59,6 +80,22 @@ internal sealed partial class MainWindow
         if (sum != "2") throw new InvalidDataException($"Autoprueba (MicroPython): print(1 + 1) dio «{sum}».");
         double repl2 = upload.Elapsed.TotalSeconds;
 
+        // Revisión ucrev4: F5 lanza el main.py abierto (un bucle sin fin); tras Ctrl+C el REPL del monitor vuelve a contestar con eco.
+        if (code.Editor.File?.Name != "main.py") throw new InvalidDataException($"Autoprueba (MicroPython): la pestaña Código abrió {code.Editor.File?.Name ?? "nada"} y no main.py.");
+        if (!await code.CompileAsync(load: false)) throw new InvalidDataException("Autoprueba (MicroPython): F5 no lanzó el archivo abierto.");
+        await Task.Delay(1500);
+        int mark = live.Serial(micro).Length;
+        live.SendSerial(micro, [RawRepl.CtrlC]);
+        await Task.Delay(500);
+        live.SendSerial(micro, "print(6 * 7)\r"u8.ToArray());
+        var f5 = Stopwatch.StartNew();
+        while (!live.Serial(micro)[mark..].Contains("42\r\n>>> ", StringComparison.Ordinal))
+        {
+            if (f5.Elapsed > TimeSpan.FromSeconds(60))
+                throw new InvalidDataException($"Autoprueba (MicroPython): tras F5 y Ctrl+C el REPL del monitor no contestó a print(6 * 7):\n{live.Serial(micro)[mark..]}");
+            await Task.Delay(50);
+        }
+
         string jedi = "sin Jedi (pip install --target .entorno\\python-lsp jedi-language-server micropython-esp32-stubs)";
         if (PythonToolchain.Detect() is { } toolchain)
         {
@@ -84,6 +121,6 @@ internal sealed partial class MainWindow
 
         live.Pause();
         session.Clear();
-        return string.Create(CultureInfo.InvariantCulture, $"micropython: {FirmwareCatalog.Esp32Generic.Title} en {micro}: REPL a los {toRepl:0.0} s del clic, print(1 + 1) = 2, un archivo sube y baja igual ({repl2:0.0} s); {jedi}\n");
+        return string.Create(CultureInfo.InvariantCulture, $"micropython: {FirmwareCatalog.Esp32Generic.Title} en {micro}: REPL a los {toRepl:0.0} s del clic, print(1 + 1) = 2, un archivo sube y baja igual ({repl2:0.0} s), Ctrl+R sube con el REPL ocupado para los demás y tras F5 el REPL del monitor contesta; {jedi}\n");
     }
 }

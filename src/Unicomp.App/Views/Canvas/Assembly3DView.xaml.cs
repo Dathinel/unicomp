@@ -527,6 +527,12 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
     /// <summary>Lo que dicen las pantallas de texto en el último cuadro (pieza y texto).</summary>
     public IReadOnlyList<(string Component, string Text)> ScreenTexts { get; private set; } = [];
 
+    // Las matrices con que se pintó cada pieza en el último cuadro (la autoprueba de A1 mira que lleven el giro de las claves).
+    private Dictionary<string, (Matrix4x4 World, string Id)> _paintedWorlds = [];
+
+    /// <summary>La matriz con que se pintó la pieza en el último cuadro; null si no se pintó.</summary>
+    public Matrix4x4? PaintedWorld(string reference) => _paintedWorlds.TryGetValue(reference, out var w) ? w.World : null;
+
     /// <summary>Piezas con su parte móvil girada por su modelo en el último cuadro (servos, motores).</summary>
     public int MovingPartsPainted { get; private set; }
 
@@ -635,10 +641,12 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
         var angles = visuals.Count == 0 ? [] : DeviceScene.Angles(visuals, snapshot?.Nodes, session.Views.Circuit,
             id => MovingFor(id) is null ? null : session.Views.Catalog.Get(id).Pins.Select(p => p.Name).ToList());
         var worlds = new Dictionary<string, (Matrix4x4 World, string Id)>(StringComparer.Ordinal);
+        _paintedWorlds = worlds;
         MovingPartsPainted = 0;
         foreach (var instance in session.Instances())
         {
-            var world = Matrix4x4.CreateRotationY(instance.RotationDegrees * MathF.PI / 180f) * Matrix4x4.CreateTranslation(instance.Position);
+            // Con el panel de animación, el giro de las claves (Orientation) manda sobre el del montaje.
+            var world = instance.World;
             if (!instance.Ghost) worlds[instance.Reference] = (world, instance.DefinitionId);
             var tint = instance.Ghost ? GhostTint : instance.Selected ? SelectedTint : NoTint;
             // El LED que conduce se aclara con su corriente (emisivo); en sobrecorriente, blanco quemado; quemado (C3), apagado y oscuro.
