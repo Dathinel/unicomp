@@ -599,6 +599,41 @@ No entró (queda en A2/A3 o en pendientes):
 - **Pruebas con ratón de verdad:** 15 puntos en `pruebas-a-mano.md` («Animación (A1)»); la ronda solo se vio con la autoprueba y las pruebas.
 - **X0 (fachada `Unicomp.Engine`) no existía:** la lógica vive en `Unicomp.Core` (`AnimationSession`) con la forma que la fachada tomará (sin tipos de WinUI), así que pasarla al motor es mover una referencia, no reescribir.
 
+### 10.8 Resultado de A2 (22-nov, `ronda/a2`)
+
+**A2, hecha** (generadas y toma; sin vídeo). Lo que hay:
+
+- **Motor (`Unicomp.Core.Animation`):** `AnimationGenerator` con `FromGuide` (§4.1), `Explode` con `assemble` (§4.2), `Turntable` (§4.3) y `AddTake`/`TakeAt`/`LoadTake` (§4.4); `SimulationTake` (grabar en tiempo virtual, reproducir por muestra y retención, formato binario `UCTK` v1). Canal nuevo `grow` de los cables (`WireRoute.Partial` parte la Bézier por De Casteljau o la poligonal por longitud) y `LiveSimulation.Replay`, que hace que `Snapshot` devuelva la toma con la simulación parada: el 3D (LED, al rojo, puntos de corriente), el esquema y el inspector la pintan sin cambios.
+- **WinUI:** «Generar ▾» y «● Grabar toma» en el panel, Ver › Generar animación, paleta (`anim.generateGuide`, `anim.generateExplode`, `anim.generateAssemble`, `anim.generateTurntable`, `anim.recordTake` con Mayús+R en el grupo `anim`). La toma del cabezal se pinta en cada tic del panel (30 Hz) y solo si cambió el cabezal, la animación o el circuito.
+- **Formato:** la toma va en `anim/<id>.bin` con los adjuntos del montaje (`Mechanics.Files`, como el BRep de un STEP importado): sobrevive a deshacer y solo se guarda si la animación la usa; `.unicompdir` reconoce la carpeta `anim/`. `GeneratedAnimation.Params` lleva el archivo, el inicio (`at`, ticks), la duración y la velocidad de la toma; en las generadas, los objetos, marcadores, cámara y la huella de lo generado.
+
+**Terminado cuando, medido:**
+
+- **La guía de la estación genera su animación sin tocar nada:** 78 pasos (29 «Coloca» y 49 «Conecta», todos encontrados en el montaje armado por la guía), **118,5 s** a 1,5 s por paso más uno de remate, 78 marcadores, cámara «Guía» ligada al cuadro 0; un paso de deshacer (`AnimationGeneratorTests`, autoprueba).
+- **Una toma de 30 s de la estación se reproduce idéntica dos veces:** 1 798 estados grabados con el NTC subiendo a 60 °C a los 10 s, en **14,6 s de pared** (×2 del tiempo real, sin micro emulado), 1 366 KB sin comprimir; los 901 cuadros a 30 fps salen iguales en dos reproducciones, tras escribir y leer el binario, y tras guardar el proyecto y abrirlo en otra sesión (`SimulationTakeTests`). Con F5, una caja que cae de 60 mm: los marcos de la física se reproducen igual (`[JoltFact]`).
+- **El explosionado de un ensamblaje C4 genera su animación:** la estación mecánica con sus 13 pasos guardados mueve 45 de sus 49 piezas en 19,5 s; sin pasos, los automáticos de `ExplodedView.Auto` animan sin escribirse en el montaje; el ensamblado es exactamente el explosionado al revés en el tiempo.
+- **El giro funciona:** a 33 instantes de la vuelta la cámara está a la misma distancia del centro (±1 %) y lo mira (< 2,6°); a los 10 s está donde a los 2 s (ciclo).
+- **Todo con deshacer:** cada generada y cada toma son un paso; regenerar es otro paso que Ctrl+Z devuelve.
+
+Decisiones tomadas al hacerla:
+
+- **El explosionado se hornea en claves de ubicación de cada pieza**, no en el canal `explode.N` de §2: así se retoca como cualquier clave y el plano de conjunto sigue leyendo `Mechanics.Explode` sin saber de animación.
+- **1,5 s por paso dan 118,5 s, no 60:** el criterio era «60 s sin tocar nada» y se cumple de sobra. `stepSeconds` está en el motor; la App no pregunta (un diálogo de duración no se pidió).
+- **Regenerar solo rehace lo suyo:** cada generada es dueña de unos canales (montaje: ubicación, visibilidad y `grow`; explosionado: ubicación; giro: su cámara). Los demás canales de esos objetos (un giro que puso el alumno) y los marcadores que ya había se respetan. Si pisa claves que estaban (antes de la primera generación o retocadas después), lo dice: la huella SHA-256 de sus canales va en `Params`.
+- **La cámara del montaje se liga al cuadro 0 solo si ahí no manda otra; la del giro, siempre** (generarla es pedir verla). Su ubicación va en Bézier automática y su giro en lineal: el círculo sale a ritmo casi constante y mira siempre al centro. Con el giro también en Bézier, el giro se adelantaba hasta 4°.
+- **La toma se graba desde la interfaz cada 16 ms con muestras cada 1/60 s de tiempo virtual,** y se reproduce por muestra y retención (el último estado en o antes del instante), sin interpolar: es lo que da la igualdad exacta.
+- **Grabar se para solo** al parar o reiniciar la simulación, al cambiar el circuito (otros nodos) y a los 10 min de simulación. Una toma dañada u hostil da `InvalidDataException` (cuentas acotadas por el tamaño del archivo, intervalo, pines y tensiones validados) y la App la ignora.
+
+Pendiente (honesto):
+
+- **La toma no guarda** el ángulo de los servos ni las pantallas de los módulos (`DeviceVisuals` de F4), ni los avisos ni los detalles de un LED quemado (sí su estado). Al reproducir, esas piezas se ven como estén ahora.
+- **Por encima de ×1** (Velocidad: lo más rápido), la interfaz muestrea cada 16 ms de pared y la toma queda con menos de 60 estados por segundo de simulación; no se pierde nada de lo que se vio, pero la reproducción es más escalonada.
+- **La toma de 30 s se probó sin el micro emulado** (la prueba no arranca QEMU). Con el micro, la reproducción sigue siendo idéntica por construcción, pero dos grabaciones de la misma escena dependen del determinismo de QEMU con SLIRP (pendiente de F1).
+- **Sin guía no hay montaje paso a paso:** el orden de colocación sale del historial de E2, que no existe.
+- **Sin líneas de trayectoria** en el explosionado ni rótulos como títulos editables del `.rodaje` (A3); los cables siguen sin seguir a una pieza animada (en el montaje paso a paso no se nota: cada cable aparece con su pieza ya en su sitio).
+- **El esquema y el inspector con la toma** solo se comprobaron por `Live.Snapshot`, que es lo que leen (no se miraron sus capturas); el repaso con ratón son los 5 puntos «Animaciones generadas (A2)» de `pruebas-a-mano.md`.
+- **Unión con R4:** A2 toca `AnimationSession` solo en `PoseAt` (caso `grow`), `TargetExists`, `TargetLabel` y `ChannelLabel` (los cables son objetos animables); no toca el autoclave ni `Assembly3DView`.
+
 ## 11. Preguntas para Daniel
 
 Todo lo demás se decide con la opción recomendada de cada apartado (modelo de Blender, PNG y Media Foundation con «Editar en Rodaje», Render final por acumulación, panel común con chinchetas, carpeta y Git, sala entre pares con iroh y sin CRDT, alias sin correo, motor con API en C ya y apps nativas después). Queda una que depende de dinero y de hardware, no de un criterio:

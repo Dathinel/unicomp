@@ -57,6 +57,20 @@ Con el panel abierto y el autoclave apagado, una pieza con claves no se deja mov
 
 **Num 0** (o el icono de cámara) mira por la cámara que manda en el cabezal: la vista del lienzo la sigue mientras reproduces o recorres el tiempo. Arrastrar el lienzo o la rueda suelta la cámara y la vista se queda donde esté; Num 0 mientras la sigues devuelve la vista libre que tenías.
 
+## Animaciones generadas
+
+**Generar ▾** en el panel (o Ver › Generar animación, o la paleta) hace las animaciones que más se usan sin poner una clave a mano. Todas dejan **claves normales**: después se retocan como cualquier otra. Cada una es **un paso de deshacer** (Ctrl+Z la quita entera). Generar otra vez la misma rehace sus claves desde la fuente. Si habías retocado alguna, la barra de estado lo dice y Ctrl+Z la devuelve. Los canales que no son suyos (un giro que pusiste tú a una pieza) y los marcadores que ya había no se tocan.
+
+- **Montaje paso a paso desde la guía.** Con la guía del montaje abierta (Guía › Abrir guía…), cada «Coloca» hace aparecer su pieza, que baja 60 mm hasta su sitio frenando. Cada «Conecta» hace **crecer** su cable de un extremo al otro. Cada paso dura 1,5 s y lleva un marcador con su texto («Paso 4: Coloca R2…»). La cámara «Guía» encuadra lo de cada paso; mírala con Num 0. La guía de la estación da 78 pasos, casi dos minutos. Los pasos que tu montaje no tiene (una pieza que no pusiste) se saltan y se cuentan.
+- **Explosionado y ensamblado desde el CAD.** Las piezas de Mecánica se separan paso a paso, en el orden de los pasos del explosionado (Mecánica › Explosionado), 1,5 s cada uno. Si el montaje no tiene pasos guardados, usa los automáticos por las uniones y relaciones (C4) **sin guardarlos**. El ensamblado es lo mismo al revés: empieza separado y se monta. Uno sustituye al otro.
+- **Giro alrededor.** La cámara «Giro» da una vuelta a la escena en 8 s, un poco desde arriba y a la distancia que la encuadra entera, en ciclo (la animación puede durar más y sigue girando). En Mecánica rodea las piezas; en Montaje, la protoboard y lo colocado. Al generarla ya se mira por ella. Es lo que más se usa en una exposición.
+
+## Grabar la simulación
+
+Con la simulación corriendo (F5), **● Grabar toma** (Mayús+R con el panel enfocado) guarda lo que pasa: tensiones y corrientes, LED encendidos o quemados, resistencias al rojo y, con «Física al simular», dónde está cada pieza. Graba en **tiempo de simulación**: si la simulación iba a ×0,6, la toma se ve a velocidad real igual. Pulsa otra vez para parar; parar o reiniciar la simulación y cambiar el circuito también la terminan, y no pasa de 10 minutos.
+
+La toma es una **pista** que empieza en el cuadro donde estaba el cabezal al grabar, con un marcador «Toma N». Con la simulación parada y el panel abierto, al reproducir o recorrer ese tramo el 3D, el esquema y el inspector enseñan lo grabado **sin volver a simular**: dos reproducciones son idénticas y no dependen de lo rápido que vaya el equipo. Encima se puede animar la cámara con claves normales. Se guarda dentro del proyecto (`anim/toma1.bin`). Deshacer quita la pista.
+
 ## Atajos
 
 Con el foco en el panel (un clic en la hoja o en la regla) valen las teclas de Blender y mandan sobre las globales de la misma tecla:
@@ -77,13 +91,15 @@ Con el foco en el panel (un clic en la hoja o en la regla) valen las teclas de B
 | Ctrl+Tab | Hoja de claves o Curvas |
 | Ctrl+Mayús+T | Abrir o cerrar el panel (en cualquier sitio) |
 | Num 0 | Mirar por la cámara de la animación (en cualquier sitio; Ctrl+Num 0 es la de las webcams del montaje) |
+| Mayús+R | Grabar o parar la toma de la simulación |
 
 Todas se pueden reasignar en Ayuda › Atajos (F1); la lista de fábrica completa está en [atajos.md](atajos.md). Fuera del panel, **I** sigue siendo «Animar corriente» en Montaje e «Interferencias» en Mecánica.
 
 ## Lo que todavía no hace
 
-- Los cables, los rótulos y los avisos del 3D **no siguen a la pieza animada**: se quedan donde está el montaje. La animación mueve la pieza, no lo conectado a ella.
-- La opacidad y el color de los materiales tienen su canal en el archivo pero el 3D todavía no los pinta. Tampoco el explosionado ni el corte de sección.
-- Sin render a imagen o vídeo, ni «Editar en Rodaje», ni la animación generada desde la guía o el explosionado, ni grabar la simulación: son las rondas A2 y A3.
+- Los cables, los rótulos y los avisos del 3D **no siguen a la pieza animada**: se quedan donde está el montaje. La animación mueve la pieza, no lo conectado a ella. En el montaje paso a paso no se nota porque cada cable aparece cuando su pieza ya está en su sitio.
+- La opacidad y el color de los materiales tienen su canal en el archivo pero el 3D todavía no los pinta. Tampoco el corte de sección ni las líneas de trayectoria del explosionado.
+- La toma no guarda el ángulo de los servos, lo que muestran las pantallas ni los avisos: al reproducirla, esas piezas se ven como estén ahora.
+- Sin render a imagen o vídeo ni «Editar en Rodaje»: es la ronda A3.
 - La rotación de las cámaras no tiene alabeo (la vista del lienzo siempre tiene el cielo arriba).
 - En Mecánica, una pieza con copias (cantidad mayor que 1) mueve todas sus copias con el mismo movimiento relativo.
