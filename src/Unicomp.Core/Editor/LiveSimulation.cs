@@ -428,7 +428,13 @@ public sealed class LiveSimulation(ComponentCatalog catalog) : IDisposable
     public bool Running => _running;
     /// <summary>Detenida por corto (D-013): no avanza ni arranca hasta una edición o Reintentar (<see cref="Reset"/>).</summary>
     public ShortCircuit? Fault => _short;
-    public SimulationSnapshot? Snapshot => _snapshot;
+    public SimulationSnapshot? Snapshot => !_running && Replay is { } replay ? replay : _snapshot;
+
+    /// <summary>
+    /// El estado de una toma grabada que se está reproduciendo (A2, <see cref="Animation.SimulationTake"/>): con la simulación parada, las
+    /// vistas (LED, puntos de corriente, esquema, inspector) pintan esto en vez de la última instantánea; correr la simulación manda sobre él.
+    /// </summary>
+    public SimulationSnapshot? Replay { get; set; }
     /// <summary>Paso del integrador en segundos (Preferencias › Simulación).</summary>
     public double Step { get; set; } = StepSeconds;
     /// <summary>Segundos simulados por segundo real: 1 tiempo real, 0,1 lento, 0 lo más rápido posible.</summary>

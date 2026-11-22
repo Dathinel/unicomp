@@ -220,7 +220,8 @@ public sealed class AnimationSession
     }
 
     public bool TargetExists(string target) =>
-        target == SceneTarget || Views.Circuit.ByUid(target) is not null || Views.Assembly.Mechanics.Parts.Exists(p => p.Id == target) || Model?.Cameras.Exists(c => c.Id == target) == true;
+        target == SceneTarget || Views.Circuit.ByUid(target) is not null || Views.Assembly.Mechanics.Parts.Exists(p => p.Id == target) || Model?.Cameras.Exists(c => c.Id == target) == true
+        || Views.Layout.Wires.Exists(w => w.Id == target);
 
     public string TargetLabel(string target)
     {
@@ -228,6 +229,7 @@ public sealed class AnimationSession
         if (Views.Circuit.ByUid(target) is { } component) return component.Reference;
         if (Views.Assembly.Mechanics.Parts.Find(p => p.Id == target) is { } part) return string.IsNullOrEmpty(part.Name) ? part.Id : $"{part.Id} · {part.Name}";
         if (Model?.Cameras.Find(c => c.Id == target) is { } camera) return "Cámara · " + camera.Name;
+        if (Views.Layout.Wires.Exists(w => w.Id == target)) return "Cable " + target;
         return "falta " + target;
     }
 
@@ -241,6 +243,7 @@ public sealed class AnimationSession
             AnimProperties.RotationEuler => "Rotación " + axis + " (°)",
             AnimProperties.Visible => "Visible",
             AnimProperties.Opacity => "Opacidad",
+            AnimProperties.Grow => "Crecer",
             _ => $"{property}[{index}]",
         };
     }
@@ -633,6 +636,9 @@ public sealed class AnimationSession
                     break;
                 case AnimProperties.Opacity:
                     target.Opacity = v.Value.Length > 0 ? Math.Clamp(v.Value[0], 0, 1) : null;
+                    break;
+                case AnimProperties.Grow:
+                    target.Grow = v.Value.Length > 0 ? Math.Clamp(v.Value[0], 0, 1) : null;
                     break;
             }
         }
