@@ -86,7 +86,7 @@ public static class CaptureRun
             return null;
         }
 
-        var box = bounds.Placed(instance.Position, instance.RotationDegrees);
+        var box = bounds.Placed(instance.World);
         var margin = new Vec3(ZoomMargin, 0, ZoomMargin);
         return new Aabb(Vector3.From(box.Min.ToNumerics() - margin), Vector3.From(box.Max.ToNumerics() + margin));
     }

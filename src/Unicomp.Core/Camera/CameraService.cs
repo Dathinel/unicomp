@@ -12,7 +12,7 @@ public sealed record CameraSource(string Reference, CameraSpec Spec, CameraPose 
 public sealed record CameraScene(IReadOnlyList<RenderItem> Items, IReadOnlyList<CameraSource> Cameras);
 
 /// <summary>Una pieza colocada del montaje, sin saber de WinUI: lo que hace falta para pintarla desde una cámara.</summary>
-public readonly record struct PlacedPiece(string Reference, string DefinitionId, Vec3 Position, float RotationDegrees);
+public readonly record struct PlacedPiece(string Reference, string DefinitionId, Vec3 Position, float RotationDegrees, Quaternion? Orientation = null);
 
 /// <summary>
 /// Arma la <see cref="CameraScene"/> del montaje de circuito (§6.1): cada pieza con su malla del GLB en su sitio (giro sobre Y y posición, como
@@ -59,7 +59,7 @@ public sealed class CameraSceneBuilder(ComponentCatalog catalog, Func<ComponentD
         var cameras = new List<CameraSource>();
         foreach (var piece in pieces)
         {
-            var world = Matrix4x4.CreateRotationY(piece.RotationDegrees * MathF.PI / 180f) * Matrix4x4.CreateTranslation(piece.Position);
+            var world = Editor.SceneInstance.WorldOf(piece.Position, piece.RotationDegrees, piece.Orientation);
             if (MeshOf(piece.DefinitionId) is { } mesh) items.Add(new RenderItem(mesh, world, Vector4.One));
             if (catalog.Find(piece.DefinitionId) is not { Electrical.Camera: { } card } definition) continue;
             var lens = definition.Pivots?.FirstOrDefault(p => p.Name == card.Lens)?.Position;

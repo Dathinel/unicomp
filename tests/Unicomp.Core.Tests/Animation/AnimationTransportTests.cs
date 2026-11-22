@@ -30,6 +30,18 @@ public class AnimationTransportTests
     }
 
     [Fact]
+    public void Pausing_on_a_range_that_does_not_start_on_a_frame_keeps_the_playhead_inside()
+    {
+        // Revisión ucrev4: un rango importado que empieza a mitad de cuadro; pausar no lleva el cabezal antes de su inicio.
+        var t = new AnimationTransport();
+        t.Configure(Rational.Fps30, new TimeRange(S / 100, 2 * S));
+        t.Play(0);
+        t.Advance(S / 1000, S / 1000);
+        t.Pause();
+        Assert.True(t.Ticks >= t.Range.Start, $"el cabezal quedó en {t.Ticks}, antes del inicio {t.Range.Start}");
+    }
+
+    [Fact]
     public void Playing_advances_with_wall_time_and_loops_back_to_the_start()
     {
         var t = Make();

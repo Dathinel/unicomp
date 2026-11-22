@@ -14,7 +14,16 @@ namespace Unicomp.Core.Editor;
 public enum EditorMode { Select, Place, Wire, Move, Measure }
 
 /// <summary>Pieza a pintar: el componente y su transformación, y si está seleccionada o es el fantasma de colocar. <c>Orientation</c>: el giro completo cuando la animación (A1) lo manda; si no, solo el giro sobre Y.</summary>
-public sealed record SceneInstance(string Reference, string DefinitionId, Vec3 Position, float RotationDegrees, bool Selected, bool Ghost, System.Numerics.Quaternion? Orientation = null);
+public sealed record SceneInstance(string Reference, string DefinitionId, Vec3 Position, float RotationDegrees, bool Selected, bool Ghost, System.Numerics.Quaternion? Orientation = null)
+{
+    /// <summary>La matriz con la que se pinta: el giro completo si la animación lo manda y, si no, el del montaje sobre Y; luego el sitio.</summary>
+    public System.Numerics.Matrix4x4 World => WorldOf(Position, RotationDegrees, Orientation);
+
+    /// <summary>La misma matriz para quien solo tiene los datos sueltos (las cámaras virtuales).</summary>
+    public static System.Numerics.Matrix4x4 WorldOf(Vec3 position, float rotationDegrees, System.Numerics.Quaternion? orientation) =>
+        (orientation is { } q ? System.Numerics.Matrix4x4.CreateFromQuaternion(q) : System.Numerics.Matrix4x4.CreateRotationY(rotationDegrees * MathF.PI / 180f))
+        * System.Numerics.Matrix4x4.CreateTranslation(position);
+}
 
 /// <summary>Highlighted: pertenece a la red del cable seleccionado en cualquiera de las dos vistas (NetHighlight, C5).</summary>
 public sealed record SceneWire(string Id, WireRoute Route, string Color, bool Selected = false, bool Highlighted = false);
