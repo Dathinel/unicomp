@@ -1,0 +1,1767 @@
+{
+ "version": 3,
+ "generated": "2026-11-22 12:49",
+ "origin": "Blender 5.1.2",
+ "components": [
+  {
+   "id": "Placa_Uno_R3",
+   "name": "Placa Uno R3",
+   "category": "micros",
+   "referencePrefix": "U",
+   "pins": [
+    {
+     "name": "3V3",
+     "kind": "Female",
+     "position": {
+      "x": 0.00127,
+      "y": 0.0101,
+      "z": 0.02413
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     },
+     "role": "PowerOut",
+     "nominalVoltage": 3.3,
+     "maxCurrent": 0.05
+    },
+    {
+     "name": "5V",
+     "kind": "Female",
+     "position": {
+      "x": 0.00381,
+      "y": 0.0101,
+      "z": 0.02413
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     },
+     "role": "PowerOut",
+     "maxVoltage": 5.5,
+     "nominalVoltage": 5,
+     "maxCurrent": 0.5
+    },
+    {
+     "name": "A0",
+     "kind": "Female",
+     "position": {
+      "x": 0.01651,
+      "y": 0.0101,
+      "z": 0.02413
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 5.5,
+     "adc": true
+    },
+    {
+     "name": "A1",
+     "kind": "Female",
+     "position": {
+      "x": 0.01905,
+      "y": 0.0101,
+      "z": 0.02413
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 5.5,
+     "adc": true
+    },
+    {
+     "name": "A2",
+     "kind": "Female",
+     "position": {
+      "x": 0.02159,
+      "y": 0.0101,
+      "z": 0.02413
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 5.5,
+     "adc": true
+    },
+    {
+     "name": "A3",
+     "kind": "Female",
+     "position": {
+      "x": 0.02413,
+      "y": 0.0101,
+      "z": 0.02413
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 5.5,
+     "adc": true
+    },
+    {
+     "name": "A4",
+     "kind": "Female",
+     "position": {
+      "x": 0.02667,
+      "y": 0.0101,
+      "z": 0.02413
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 5.5,
+     "adc": true
+    },
+    {
+     "name": "A5",
+     "kind": "Female",
+     "position": {
+      "x": 0.02921,
+      "y": 0.0101,
+      "z": 0.02413
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 5.5,
+     "adc": true
+    },
+    {
+     "name": "AREF",
+     "kind": "Female",
+     "position": {
+      "x": -0.00787,
+      "y": 0.0101,
+      "z": -0.02413
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     },
+     "role": "Input",
+     "maxVoltage": 5.5
+    },
+    {
+     "name": "D0",
+     "kind": "Female",
+     "position": {
+      "x": 0.03175,
+      "y": 0.0101,
+      "z": -0.02413
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 5.5,
+     "aliases": [
+      "0",
+      "RX"
+     ]
+    },
+    {
+     "name": "D1",
+     "kind": "Female",
+     "position": {
+      "x": 0.02921,
+      "y": 0.0101,
+      "z": -0.02413
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 5.5,
+     "aliases": [
+      "1",
+      "TX"
+     ]
+    },
+    {
+     "name": "D10",
+     "kind": "Female",
+     "position": {
+      "x": 0.00483,
+      "y": 0.0101,
+      "z": -0.02413
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 5.5,
+     "aliases": [
+      "\u0001"
+     ]
+    },
+    {
+     "name": "D11",
+     "kind": "Female",
+     "position": {
+      "x": 0.00229,
+      "y": 0.0101,
+      "z": -0.02413
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 5.5,
+     "aliases": [
+      "\u0001"
+     ]
+    },
+    {
+     "name": "D12",
+     "kind": "Female",
+     "position": {
+      "x": -0.00025,
+      "y": 0.0101,
+      "z": -0.02413
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 5.5,
+     "aliases": [
+      "\u0001"
+     ]
+    },
+    {
+     "name": "D13",
+     "kind": "Female",
+     "position": {
+      "x": -0.00279,
+      "y": 0.0101,
+      "z": -0.02413
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 5.5,
+     "aliases": [
+      "\u0001"
+     ]
+    },
+    {
+     "name": "D2",
+     "kind": "Female",
+     "position": {
+      "x": 0.02667,
+      "y": 0.0101,
+      "z": -0.02413
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 5.5,
+     "aliases": [
+      "\u0001"
+     ]
+    },
+    {
+     "name": "D3",
+     "kind": "Female",
+     "position": {
+      "x": 0.02413,
+      "y": 0.0101,
+      "z": -0.02413
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 5.5,
+     "aliases": [
+      "\u0001"
+     ]
+    },
+    {
+     "name": "D4",
+     "kind": "Female",
+     "position": {
+      "x": 0.02159,
+      "y": 0.0101,
+      "z": -0.02413
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 5.5,
+     "aliases": [
+      "\u0001"
+     ]
+    },
+    {
+     "name": "D5",
+     "kind": "Female",
+     "position": {
+      "x": 0.01905,
+      "y": 0.0101,
+      "z": -0.02413
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 5.5,
+     "aliases": [
+      "\u0001"
+     ]
+    },
+    {
+     "name": "D6",
+     "kind": "Female",
+     "position": {
+      "x": 0.01651,
+      "y": 0.0101,
+      "z": -0.02413
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 5.5,
+     "aliases": [
+      "\u0001"
+     ]
+    },
+    {
+     "name": "D7",
+     "kind": "Female",
+     "position": {
+      "x": 0.01397,
+      "y": 0.0101,
+      "z": -0.02413
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 5.5,
+     "aliases": [
+      "\u0001"
+     ]
+    },
+    {
+     "name": "D8",
+     "kind": "Female",
+     "position": {
+      "x": 0.00991,
+      "y": 0.0101,
+      "z": -0.02413
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 5.5,
+     "aliases": [
+      "\u0001"
+     ]
+    },
+    {
+     "name": "D9",
+     "kind": "Female",
+     "position": {
+      "x": 0.00737,
+      "y": 0.0101,
+      "z": -0.02413
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 5.5,
+     "aliases": [
+      "\u0001"
+     ]
+    },
+    {
+     "name": "GND",
+     "kind": "Female",
+     "position": {
+      "x": 0.00635,
+      "y": 0.0101,
+      "z": 0.02413
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     },
+     "role": "Ground"
+    },
+    {
+     "name": "GND_2",
+     "kind": "Female",
+     "position": {
+      "x": 0.00889,
+      "y": 0.0101,
+      "z": 0.02413
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     },
+     "role": "Ground"
+    },
+    {
+     "name": "GND_3",
+     "kind": "Female",
+     "position": {
+      "x": -0.00533,
+      "y": 0.0101,
+      "z": -0.02413
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     },
+     "role": "Ground"
+    },
+    {
+     "name": "IOREF",
+     "kind": "Female",
+     "position": {
+      "x": -0.00381,
+      "y": 0.0101,
+      "z": 0.02413
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     },
+     "role": "PowerOut",
+     "nominalVoltage": 5,
+     "maxCurrent": 0.05
+    },
+    {
+     "name": "RESET",
+     "kind": "Female",
+     "position": {
+      "x": -0.00127,
+      "y": 0.0101,
+      "z": 0.02413
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     },
+     "role": "Input",
+     "maxVoltage": 5.5
+    },
+    {
+     "name": "SCL",
+     "kind": "Female",
+     "position": {
+      "x": -0.01295,
+      "y": 0.0101,
+      "z": -0.02413
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 5.5
+    },
+    {
+     "name": "SDA",
+     "kind": "Female",
+     "position": {
+      "x": -0.01041,
+      "y": 0.0101,
+      "z": -0.02413
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 5.5
+    },
+    {
+     "name": "VIN",
+     "kind": "Female",
+     "position": {
+      "x": 0.01143,
+      "y": 0.0101,
+      "z": 0.02413
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     },
+     "role": "PowerIn",
+     "maxVoltage": 12,
+     "nominalVoltage": 9
+    }
+   ],
+   "electrical": {
+    "model": "Microcontroller",
+    "value": 5,
+    "maxVoltage": 5.5,
+    "maxCurrent": 0.02,
+    "polarized": false,
+    "pnp": false,
+    "zener": false,
+    "params": {
+     "inputOhms": 100000000.0,
+     "adcFullScale": 5.0,
+     "adcBits": 10
+    },
+    "mcu": {
+     "board": "Uno R3 (ATmega328P)",
+     "chip": "ATmega328P",
+     "cores": 1,
+     "clockMHz": 16,
+     "flashMB": 0.03125,
+     "sramKB": 2,
+     "psramMB": 0,
+     "engine": {
+      "kind": "avr",
+      "machine": "atmega328p"
+     },
+     "logic": {
+      "vdd": 5.0,
+      "vih": 0.6,
+      "vil": 0.3,
+      "pinMaxMa": 40,
+      "pinTotalMa": 200,
+      "pullOhms": 35000
+     },
+     "adc": {
+      "bits": 10,
+      "units": [
+       {
+        "id": "ADC",
+        "pins": [
+         "A0",
+         "A1",
+         "A2",
+         "A3",
+         "A4",
+         "A5"
+        ]
+       }
+      ],
+      "atten": [],
+      "noiseCounts": 0
+     },
+     "pwm": {
+      "kind": "timers",
+      "channels": 6,
+      "maxBits": 16,
+      "clockHz": 16000000
+     },
+     "buses": {
+      "i2c": 1,
+      "spi": 1,
+      "uart": 1,
+      "i2s": 0,
+      "can": 0,
+      "oneWire": "bitbang"
+     },
+     "radio": {
+      "wifi": false,
+      "espNow": false,
+      "ble": false
+     },
+     "builtinLed": "D13",
+     "pins": {
+      "D0": {
+       "uart": "RXD",
+       "arduino": [
+        "0"
+       ]
+      },
+      "D1": {
+       "uart": "TXD",
+       "arduino": [
+        "1"
+       ]
+      },
+      "D2": {
+       "arduino": [
+        "2"
+       ]
+      },
+      "D3": {
+       "arduino": [
+        "3"
+       ]
+      },
+      "D4": {
+       "arduino": [
+        "4"
+       ]
+      },
+      "D5": {
+       "arduino": [
+        "5"
+       ]
+      },
+      "D6": {
+       "arduino": [
+        "6"
+       ]
+      },
+      "D7": {
+       "arduino": [
+        "7"
+       ]
+      },
+      "D8": {
+       "arduino": [
+        "8"
+       ]
+      },
+      "D9": {
+       "arduino": [
+        "9"
+       ]
+      },
+      "D10": {
+       "arduino": [
+        "10",
+        "SS"
+       ]
+      },
+      "D11": {
+       "arduino": [
+        "11",
+        "MOSI"
+       ]
+      },
+      "D12": {
+       "arduino": [
+        "12",
+        "MISO"
+       ]
+      },
+      "D13": {
+       "arduino": [
+        "13",
+        "LED_BUILTIN",
+        "SCK"
+       ]
+      },
+      "A0": {
+       "adc": "ADC0",
+       "arduino": [
+        "A0"
+       ]
+      },
+      "A1": {
+       "adc": "ADC1",
+       "arduino": [
+        "A1"
+       ]
+      },
+      "A2": {
+       "adc": "ADC2",
+       "arduino": [
+        "A2"
+       ]
+      },
+      "A3": {
+       "adc": "ADC3",
+       "arduino": [
+        "A3"
+       ]
+      },
+      "A4": {
+       "adc": "ADC4",
+       "arduino": [
+        "A4",
+        "SDA"
+       ]
+      },
+      "A5": {
+       "adc": "ADC5",
+       "arduino": [
+        "A5",
+        "SCL"
+       ]
+      }
+     },
+     "notEmulated": [
+      "wdt",
+      "comparador-analogico",
+      "captura-de-entrada",
+      "twi-esclavo",
+      "spi-esclavo"
+     ]
+    }
+   },
+   "symbol": {
+    "kind": "Module"
+   },
+   "footprint": null,
+   "file": "micros/Placa_Uno_R3.glb",
+   "description": "Placa compatible con Uno R3 (ATmega328P a 16 MHz, USB-B, cabeceras hembra). Corriente por pin: 20 mA recomendados (40 mA máximo absoluto). Corriente por pin: 20 mA recomendados (el límite que usa Unicomp); el máximo absoluto es 40 mA.",
+   "inferred": false,
+   "sizeMm": [
+    70.7,
+    53.3,
+    12.6
+   ],
+   "minMm": [
+    -36.4,
+    -26.7,
+    0.0
+   ],
+   "anchors": [],
+   "pivots": [],
+   "properties": {
+    "numeracion": "pines por su nombre en la placa (D0–D13, A0–A5); SDA y SCL de la cabecera R3 son los mismos que A4 y A5; GND, GND_2 y GND_3 son la misma masa"
+   },
+   "bonds": [
+    [
+     "GND",
+     "GND_2",
+     "GND_3"
+    ],
+    [
+     "A4",
+     "SDA"
+    ],
+    [
+     "A5",
+     "SCL"
+    ]
+   ],
+   "package": "Other",
+   "bytes": 28252,
+   "aliases": [
+    "microcontrolador",
+    "micro",
+    "Uno",
+    "ATmega328P",
+    "AVR"
+   ],
+   "mechanical": {
+    "kind": "Body",
+    "massGrams": 25,
+    "massSource": "https://docs.arduino.cc/hardware/uno-rev3 (ficha técnica)"
+   }
+  },
+  {
+   "id": "Placa_Nano",
+   "name": "Placa Nano",
+   "category": "micros",
+   "referencePrefix": "U",
+   "pins": [
+    {
+     "name": "3V3",
+     "kind": "Male",
+     "position": {
+      "x": 0.01524,
+      "y": 0.0,
+      "z": 0.00762
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "PowerOut",
+     "nominalVoltage": 3.3,
+     "maxCurrent": 0.05
+    },
+    {
+     "name": "5V",
+     "kind": "Male",
+     "position": {
+      "x": -0.01016,
+      "y": 0.0,
+      "z": 0.00762
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "PowerOut",
+     "maxVoltage": 5.5,
+     "nominalVoltage": 5,
+     "maxCurrent": 0.5
+    },
+    {
+     "name": "A0",
+     "kind": "Male",
+     "position": {
+      "x": 0.01016,
+      "y": 0.0,
+      "z": 0.00762
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 5.5,
+     "adc": true
+    },
+    {
+     "name": "A1",
+     "kind": "Male",
+     "position": {
+      "x": 0.00762,
+      "y": 0.0,
+      "z": 0.00762
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 5.5,
+     "adc": true
+    },
+    {
+     "name": "A2",
+     "kind": "Male",
+     "position": {
+      "x": 0.00508,
+      "y": 0.0,
+      "z": 0.00762
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 5.5,
+     "adc": true
+    },
+    {
+     "name": "A3",
+     "kind": "Male",
+     "position": {
+      "x": 0.00254,
+      "y": 0.0,
+      "z": 0.00762
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 5.5,
+     "adc": true
+    },
+    {
+     "name": "A4",
+     "kind": "Male",
+     "position": {
+      "x": 0.0,
+      "y": 0.0,
+      "z": 0.00762
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 5.5,
+     "adc": true
+    },
+    {
+     "name": "A5",
+     "kind": "Male",
+     "position": {
+      "x": -0.00254,
+      "y": 0.0,
+      "z": 0.00762
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 5.5,
+     "adc": true
+    },
+    {
+     "name": "A6",
+     "kind": "Male",
+     "position": {
+      "x": -0.00508,
+      "y": 0.0,
+      "z": 0.00762
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Input",
+     "maxVoltage": 5.5,
+     "adc": true
+    },
+    {
+     "name": "A7",
+     "kind": "Male",
+     "position": {
+      "x": -0.00762,
+      "y": 0.0,
+      "z": 0.00762
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Input",
+     "maxVoltage": 5.5,
+     "adc": true
+    },
+    {
+     "name": "AREF",
+     "kind": "Male",
+     "position": {
+      "x": 0.0127,
+      "y": 0.0,
+      "z": 0.00762
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Input",
+     "maxVoltage": 5.5
+    },
+    {
+     "name": "D0",
+     "kind": "Male",
+     "position": {
+      "x": -0.01524,
+      "y": 0.0,
+      "z": -0.00762
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 5.5,
+     "aliases": [
+      "0",
+      "RX"
+     ]
+    },
+    {
+     "name": "D1",
+     "kind": "Male",
+     "position": {
+      "x": -0.01778,
+      "y": 0.0,
+      "z": -0.00762
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 5.5,
+     "aliases": [
+      "1",
+      "TX"
+     ]
+    },
+    {
+     "name": "D10",
+     "kind": "Male",
+     "position": {
+      "x": 0.0127,
+      "y": 0.0,
+      "z": -0.00762
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 5.5,
+     "aliases": [
+      "\u0001"
+     ]
+    },
+    {
+     "name": "D11",
+     "kind": "Male",
+     "position": {
+      "x": 0.01524,
+      "y": 0.0,
+      "z": -0.00762
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 5.5,
+     "aliases": [
+      "\u0001"
+     ]
+    },
+    {
+     "name": "D12",
+     "kind": "Male",
+     "position": {
+      "x": 0.01778,
+      "y": 0.0,
+      "z": -0.00762
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 5.5,
+     "aliases": [
+      "\u0001"
+     ]
+    },
+    {
+     "name": "D13",
+     "kind": "Male",
+     "position": {
+      "x": 0.01778,
+      "y": 0.0,
+      "z": 0.00762
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 5.5,
+     "aliases": [
+      "\u0001"
+     ]
+    },
+    {
+     "name": "D2",
+     "kind": "Male",
+     "position": {
+      "x": -0.00762,
+      "y": 0.0,
+      "z": -0.00762
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 5.5,
+     "aliases": [
+      "\u0001"
+     ]
+    },
+    {
+     "name": "D3",
+     "kind": "Male",
+     "position": {
+      "x": -0.00508,
+      "y": 0.0,
+      "z": -0.00762
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 5.5,
+     "aliases": [
+      "\u0001"
+     ]
+    },
+    {
+     "name": "D4",
+     "kind": "Male",
+     "position": {
+      "x": -0.00254,
+      "y": 0.0,
+      "z": -0.00762
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 5.5,
+     "aliases": [
+      "\u0001"
+     ]
+    },
+    {
+     "name": "D5",
+     "kind": "Male",
+     "position": {
+      "x": 0.0,
+      "y": 0.0,
+      "z": -0.00762
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 5.5,
+     "aliases": [
+      "\u0001"
+     ]
+    },
+    {
+     "name": "D6",
+     "kind": "Male",
+     "position": {
+      "x": 0.00254,
+      "y": 0.0,
+      "z": -0.00762
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 5.5,
+     "aliases": [
+      "\u0001"
+     ]
+    },
+    {
+     "name": "D7",
+     "kind": "Male",
+     "position": {
+      "x": 0.00508,
+      "y": 0.0,
+      "z": -0.00762
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 5.5,
+     "aliases": [
+      "\u0001"
+     ]
+    },
+    {
+     "name": "D8",
+     "kind": "Male",
+     "position": {
+      "x": 0.00762,
+      "y": 0.0,
+      "z": -0.00762
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 5.5,
+     "aliases": [
+      "\u0001"
+     ]
+    },
+    {
+     "name": "D9",
+     "kind": "Male",
+     "position": {
+      "x": 0.01016,
+      "y": 0.0,
+      "z": -0.00762
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 5.5,
+     "aliases": [
+      "\u0001"
+     ]
+    },
+    {
+     "name": "GND",
+     "kind": "Male",
+     "position": {
+      "x": -0.01016,
+      "y": 0.0,
+      "z": -0.00762
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Ground"
+    },
+    {
+     "name": "GND_2",
+     "kind": "Male",
+     "position": {
+      "x": -0.01524,
+      "y": 0.0,
+      "z": 0.00762
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Ground"
+    },
+    {
+     "name": "RESET",
+     "kind": "Male",
+     "position": {
+      "x": -0.0127,
+      "y": 0.0,
+      "z": -0.00762
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Input",
+     "maxVoltage": 5.5
+    },
+    {
+     "name": "RESET_2",
+     "kind": "Male",
+     "position": {
+      "x": -0.0127,
+      "y": 0.0,
+      "z": 0.00762
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Input",
+     "maxVoltage": 5.5
+    },
+    {
+     "name": "VIN",
+     "kind": "Male",
+     "position": {
+      "x": -0.01778,
+      "y": 0.0,
+      "z": 0.00762
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "PowerIn",
+     "maxVoltage": 12,
+     "nominalVoltage": 9
+    }
+   ],
+   "electrical": {
+    "model": "Microcontroller",
+    "value": 5,
+    "maxVoltage": 5.5,
+    "maxCurrent": 0.02,
+    "polarized": false,
+    "pnp": false,
+    "zener": false,
+    "params": {
+     "inputOhms": 100000000.0,
+     "adcFullScale": 5.0,
+     "adcBits": 10
+    },
+    "mcu": {
+     "board": "Nano (ATmega328P)",
+     "chip": "ATmega328P",
+     "cores": 1,
+     "clockMHz": 16,
+     "flashMB": 0.03125,
+     "sramKB": 2,
+     "psramMB": 0,
+     "engine": {
+      "kind": "avr",
+      "machine": "atmega328p"
+     },
+     "logic": {
+      "vdd": 5.0,
+      "vih": 0.6,
+      "vil": 0.3,
+      "pinMaxMa": 40,
+      "pinTotalMa": 200,
+      "pullOhms": 35000
+     },
+     "adc": {
+      "bits": 10,
+      "units": [
+       {
+        "id": "ADC",
+        "pins": [
+         "A0",
+         "A1",
+         "A2",
+         "A3",
+         "A4",
+         "A5",
+         "A6",
+         "A7"
+        ]
+       }
+      ],
+      "atten": [],
+      "noiseCounts": 0
+     },
+     "pwm": {
+      "kind": "timers",
+      "channels": 6,
+      "maxBits": 16,
+      "clockHz": 16000000
+     },
+     "buses": {
+      "i2c": 1,
+      "spi": 1,
+      "uart": 1,
+      "i2s": 0,
+      "can": 0,
+      "oneWire": "bitbang"
+     },
+     "radio": {
+      "wifi": false,
+      "espNow": false,
+      "ble": false
+     },
+     "builtinLed": "D13",
+     "pins": {
+      "D0": {
+       "uart": "RXD",
+       "arduino": [
+        "0"
+       ]
+      },
+      "D1": {
+       "uart": "TXD",
+       "arduino": [
+        "1"
+       ]
+      },
+      "D2": {
+       "arduino": [
+        "2"
+       ]
+      },
+      "D3": {
+       "arduino": [
+        "3"
+       ]
+      },
+      "D4": {
+       "arduino": [
+        "4"
+       ]
+      },
+      "D5": {
+       "arduino": [
+        "5"
+       ]
+      },
+      "D6": {
+       "arduino": [
+        "6"
+       ]
+      },
+      "D7": {
+       "arduino": [
+        "7"
+       ]
+      },
+      "D8": {
+       "arduino": [
+        "8"
+       ]
+      },
+      "D9": {
+       "arduino": [
+        "9"
+       ]
+      },
+      "D10": {
+       "arduino": [
+        "10",
+        "SS"
+       ]
+      },
+      "D11": {
+       "arduino": [
+        "11",
+        "MOSI"
+       ]
+      },
+      "D12": {
+       "arduino": [
+        "12",
+        "MISO"
+       ]
+      },
+      "D13": {
+       "arduino": [
+        "13",
+        "LED_BUILTIN",
+        "SCK"
+       ]
+      },
+      "A0": {
+       "adc": "ADC0",
+       "arduino": [
+        "A0"
+       ]
+      },
+      "A1": {
+       "adc": "ADC1",
+       "arduino": [
+        "A1"
+       ]
+      },
+      "A2": {
+       "adc": "ADC2",
+       "arduino": [
+        "A2"
+       ]
+      },
+      "A3": {
+       "adc": "ADC3",
+       "arduino": [
+        "A3"
+       ]
+      },
+      "A4": {
+       "adc": "ADC4",
+       "arduino": [
+        "A4",
+        "SDA"
+       ]
+      },
+      "A5": {
+       "adc": "ADC5",
+       "arduino": [
+        "A5",
+        "SCL"
+       ]
+      },
+      "A6": {
+       "adc": "ADC6",
+       "arduino": [
+        "A6"
+       ],
+       "inputOnly": true
+      },
+      "A7": {
+       "adc": "ADC7",
+       "arduino": [
+        "A7"
+       ],
+       "inputOnly": true
+      }
+     },
+     "notEmulated": [
+      "wdt",
+      "comparador-analogico",
+      "captura-de-entrada",
+      "twi-esclavo",
+      "spi-esclavo"
+     ]
+    }
+   },
+   "symbol": {
+    "kind": "Module"
+   },
+   "footprint": {
+    "pitchMeters": 0.00254,
+    "pins": [
+     {
+      "pin": "3V3",
+      "columnOffset": 0,
+      "rowOffset": 0
+     },
+     {
+      "pin": "5V",
+      "columnOffset": -10,
+      "rowOffset": 0
+     },
+     {
+      "pin": "A0",
+      "columnOffset": -2,
+      "rowOffset": 0
+     },
+     {
+      "pin": "A1",
+      "columnOffset": -3,
+      "rowOffset": 0
+     },
+     {
+      "pin": "A2",
+      "columnOffset": -4,
+      "rowOffset": 0
+     },
+     {
+      "pin": "A3",
+      "columnOffset": -5,
+      "rowOffset": 0
+     },
+     {
+      "pin": "A4",
+      "columnOffset": -6,
+      "rowOffset": 0
+     },
+     {
+      "pin": "A5",
+      "columnOffset": -7,
+      "rowOffset": 0
+     },
+     {
+      "pin": "A6",
+      "columnOffset": -8,
+      "rowOffset": 0
+     },
+     {
+      "pin": "A7",
+      "columnOffset": -9,
+      "rowOffset": 0
+     },
+     {
+      "pin": "AREF",
+      "columnOffset": -1,
+      "rowOffset": 0
+     },
+     {
+      "pin": "D0",
+      "columnOffset": -12,
+      "rowOffset": 4
+     },
+     {
+      "pin": "D1",
+      "columnOffset": -13,
+      "rowOffset": 4
+     },
+     {
+      "pin": "D10",
+      "columnOffset": -1,
+      "rowOffset": 4
+     },
+     {
+      "pin": "D11",
+      "columnOffset": 0,
+      "rowOffset": 4
+     },
+     {
+      "pin": "D12",
+      "columnOffset": 1,
+      "rowOffset": 4
+     },
+     {
+      "pin": "D13",
+      "columnOffset": 1,
+      "rowOffset": 0
+     },
+     {
+      "pin": "D2",
+      "columnOffset": -9,
+      "rowOffset": 4
+     },
+     {
+      "pin": "D3",
+      "columnOffset": -8,
+      "rowOffset": 4
+     },
+     {
+      "pin": "D4",
+      "columnOffset": -7,
+      "rowOffset": 4
+     },
+     {
+      "pin": "D5",
+      "columnOffset": -6,
+      "rowOffset": 4
+     },
+     {
+      "pin": "D6",
+      "columnOffset": -5,
+      "rowOffset": 4
+     },
+     {
+      "pin": "D7",
+      "columnOffset": -4,
+      "rowOffset": 4
+     },
+     {
+      "pin": "D8",
+      "columnOffset": -3,
+      "rowOffset": 4
+     },
+     {
+      "pin": "D9",
+      "columnOffset": -2,
+      "rowOffset": 4
+     },
+     {
+      "pin": "GND",
+      "columnOffset": -10,
+      "rowOffset": 4
+     },
+     {
+      "pin": "GND_2",
+      "columnOffset": -12,
+      "rowOffset": 0
+     },
+     {
+      "pin": "RESET",
+      "columnOffset": -11,
+      "rowOffset": 4
+     },
+     {
+      "pin": "RESET_2",
+      "columnOffset": -11,
+      "rowOffset": 0
+     },
+     {
+      "pin": "VIN",
+      "columnOffset": -13,
+      "rowOffset": 0
+     }
+    ]
+   },
+   "file": "micros/Placa_Nano.glb",
+   "description": "Placa compatible con Nano 3.x (ATmega328P a 16 MHz, mini-USB, 30 pines machos para protoboard). Corriente por pin: 20 mA recomendados (40 mA máximo absoluto). Corriente por pin: 20 mA recomendados (el límite que usa Unicomp); el máximo absoluto es 40 mA.",
+   "inferred": false,
+   "sizeMm": [
+    45.1,
+    17.8,
+    15.1
+   ],
+   "minMm": [
+    -21.6,
+    -8.9,
+    -1.0
+   ],
+   "anchors": [],
+   "pivots": [],
+   "properties": {
+    "asiento_mm": 6.0,
+    "numeracion": "fila 1 de D1 (TX) a D12, fila 2 de D13 a VIN; RESET_2 y GND_2 repiten RESET y GND"
+   },
+   "bonds": [
+    [
+     "GND",
+     "GND_2"
+    ],
+    [
+     "RESET",
+     "RESET_2"
+    ]
+   ],
+   "package": "Other",
+   "bytes": 49468,
+   "aliases": [
+    "microcontrolador",
+    "micro",
+    "Nano",
+    "ATmega328P",
+    "AVR"
+   ],
+   "mechanical": {
+    "kind": "Body",
+    "massGrams": 7,
+    "massSource": "https://docs.arduino.cc/hardware/nano (ficha técnica)"
+   }
+  }
+ ]
+}
