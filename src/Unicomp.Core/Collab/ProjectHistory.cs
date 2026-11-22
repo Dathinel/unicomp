@@ -78,8 +78,13 @@ public static class ProjectHistory
         if (!System.IO.File.Exists(path)) return new VersionIndex();
         try
         {
-            var index = JsonSerializer.Deserialize(System.IO.File.ReadAllBytes(path), CollabJsonContext.Default.VersionIndex) ?? new VersionIndex();
-            if (index.Versions is null || index.Versions.Contains(null!)) throw new InvalidDataException($"{IndexName}: hay una versión vacía.");
+            var index = JsonSerializer.Deserialize(AtomicFile.Read(path), CollabJsonContext.Default.VersionIndex) ?? new VersionIndex();
+            if (index.Version > 1) throw new InvalidDataException($"{IndexName} es de una versión más nueva de Unicomp ({index.Version}): actualiza la app para leerlo.");
+            if (index.Versions is null || index.Versions.Any(v => v?.Name is null || v.Author is null || v.Color is null || v.File is null))
+                throw new InvalidDataException($"{IndexName}: hay una versión incompleta.");
+            // La nota y el tipo son opcionales en el archivo: sin ellos, vacía y manual.
+            for (int i = 0; i < index.Versions.Count; i++)
+                if (index.Versions[i].Note is null || index.Versions[i].Kind is null) index.Versions[i] = index.Versions[i] with { Note = index.Versions[i].Note ?? "", Kind = index.Versions[i].Kind ?? Manual };
             return index;
         }
         catch (JsonException e)

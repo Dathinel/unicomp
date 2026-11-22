@@ -33,6 +33,8 @@ public sealed record CommentAnchor(AnchorKind Kind)
         AnchorKind.Point or AnchorKind.AnimationAction => view is "montaje" or "mecanica",
         AnchorKind.MechPart or AnchorKind.Feature => view == "mecanica",
         AnchorKind.Code => view == "codigo",
+        // El paso de la guía se lee en la pestaña Guía, que comparte sitio con el panel: sale en «todos».
+        AnchorKind.GuideStep => false,
         _ => true,
     };
 }
@@ -94,13 +96,26 @@ public sealed partial class CommentFile
     /// <summary>Los alias que han escrito en el proyecto: entre ellos se puede mencionar (E4 añadirá <c>equipo/miembros.json</c>).</summary>
     public IReadOnlyList<string> Members() => Threads.SelectMany(t => t.Messages).Select(m => m.Author).Distinct(StringComparer.CurrentCultureIgnoreCase).Order(StringComparer.CurrentCulture).ToList();
 
-    /// <summary>Los hilos abiertos que mencionan a <paramref name="alias"/> con <c>@Alias</c>: el contador del panel (sin correo).</summary>
+    /// <summary>
+    /// Los hilos abiertos que mencionan a <paramref name="alias"/> con <c>@Alias</c>: el contador del panel (sin correo). Tras cada @
+    /// cuenta el alias conocido más largo que encaja («@Ana María» es de «Ana María», no de «Ana»), sin distinguir mayúsculas.
+    /// </summary>
     public IReadOnlyList<CommentThread> Mentioning(string alias)
     {
         ArgumentNullException.ThrowIfNull(alias);
-        // El alias puede llevar espacios: «@Ana María» menciona a «Ana María», no a «Ana».
-        var mention = new Regex("(^|[^\\w@])@" + Regex.Escape(alias) + "(?![\\w])", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
-        return Threads.Where(t => !t.Resolved && t.Messages.Any(m => m.Author != alias && mention.IsMatch(m.Text))).ToList();
+        var known = Members().Append(alias).Distinct(StringComparer.OrdinalIgnoreCase).OrderByDescending(m => m.Length).ToList();
+        bool Mentions(string text)
+        {
+            for (int at = text.IndexOf('@', StringComparison.Ordinal); at >= 0; at = text.IndexOf('@', at + 1))
+            {
+                if (at > 0 && (char.IsLetterOrDigit(text[at - 1]) || text[at - 1] == '_')) continue;
+                string? who = known.FirstOrDefault(m => string.Compare(text, at + 1, m, 0, m.Length, StringComparison.OrdinalIgnoreCase) == 0
+                    && (at + 1 + m.Length == text.Length || !char.IsLetterOrDigit(text[at + 1 + m.Length])));
+                if (who is not null && string.Equals(who, alias, StringComparison.OrdinalIgnoreCase)) return true;
+            }
+            return false;
+        }
+        return Threads.Where(t => !t.Resolved && t.Messages.Any(m => !string.Equals(m.Author, alias, StringComparison.OrdinalIgnoreCase) && Mentions(m.Text))).ToList();
     }
 
     private static CommentMessage Message(string text, TeamIdentity who, DateTimeOffset now)
@@ -116,6 +131,7 @@ public sealed partial class CommentFile
 [JsonSourceGenerationOptions(WriteIndented = true, NewLine = "\n", PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase, UseStringEnumConverter = true, DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull)]
 [JsonSerializable(typeof(CommentFile))]
 [JsonSerializable(typeof(VersionIndex))]
+[JsonSerializable(typeof(ProjectLockInfo))]
 internal sealed partial class CollabJsonContext : JsonSerializerContext;
 
 /// <summary>
@@ -133,7 +149,8 @@ public static class ProjectComments
         if (!File.Exists(path)) return new CommentFile();
         try
         {
-            var file = JsonSerializer.Deserialize(File.ReadAllBytes(path), CollabJsonContext.Default.CommentFile) ?? new CommentFile();
+            var file = JsonSerializer.Deserialize(AtomicFile.Read(path), CollabJsonContext.Default.CommentFile) ?? new CommentFile();
+            if (file.Version > 1) throw new InvalidDataException($"{FileName} es de una versión más nueva de Unicomp ({file.Version}): actualiza la app para leerlo.");
             if (file.Threads is null || file.Threads.Any(t => t?.Messages is not { Count: > 0 } || t.Anchor is null || t.Id is null
                 || t.Messages.Any(m => m?.Author is null || m.Color is null || m.Text is null)))
                 throw new InvalidDataException($"{FileName}: hay un hilo incompleto.");
@@ -158,6 +175,20 @@ public static class ProjectComments
         return result;
     }
 
+    /// <summary>
+    /// La tabla del anexo del informe (§8.2, «Anexo de comentarios resueltos», apagado por defecto): sobre qué era, la conversación
+    /// con sus alias y quién lo resolvió y cuándo.
+    /// </summary>
+    public static Report.ReportTable ResolvedTable(CommentFile file)
+    {
+        ArgumentNullException.ThrowIfNull(file);
+        var rows = file.Threads.Where(t => t.Resolved && t.Messages.Count > 0).OrderBy(t => t.Messages[0].Time)
+            .Select(t => (IReadOnlyList<string>)[t.Label, string.Join("\n", t.Messages.Select(m => $"{m.Author}: {m.Text}")),
+                $"{t.ResolvedBy}{(t.ResolvedAt is { } at ? ", " + at.ToString("d", System.Globalization.CultureInfo.CurrentCulture) : "")}"])
+            .ToList();
+        return new Report.ReportTable(["Sobre", "Conversación", "Resuelto por"], rows);
+    }
+
     private static string PathOf(string projectFolder) => Path.Combine(projectFolder, "equipo", "comentarios.json");
 }
 
@@ -168,7 +199,7 @@ public static class CommentAnchors
     /// Cómo se llama hoy lo anclado («R3 (10k)», «Caja › Redondeo 1»), o null si ya no existe en el montaje. <paramref name="code"/>
     /// son los archivos de código del proyecto (<c>codigo/…</c>) para las anclas de código.
     /// </summary>
-    public static string? Describe(CommentAnchor anchor, Assembly assembly, IReadOnlyDictionary<string, byte[]>? code = null)
+    public static string? Describe(CommentAnchor anchor, Assembly assembly, IReadOnlyDictionary<string, byte[]>? code = null, Catalog.ComponentCatalog? catalog = null)
     {
         ArgumentNullException.ThrowIfNull(anchor);
         ArgumentNullException.ThrowIfNull(assembly);
@@ -180,7 +211,10 @@ public static class CommentAnchors
             case AnchorKind.Component:
                 return circuit.ByUid(anchor.Target ?? "") is { } c ? ComponentLabel(c) : null;
             case AnchorKind.Pin:
-                return circuit.ByUid(anchor.Target ?? "") is { } p ? $"{p.Reference}.{anchor.Detail}" : null;
+                if (circuit.ByUid(anchor.Target ?? "") is not { } p) return null;
+                // Con otro modelo sin ese pin, el hilo queda sin ancla (con lo último que se supo).
+                if (catalog?.Components.FirstOrDefault(d => d.Id == p.DefinitionId) is { } model && !model.Pins.Any(x => x.Matches(anchor.Detail ?? ""))) return null;
+                return $"{p.Reference}.{anchor.Detail}";
             case AnchorKind.Wire:
                 if (circuit.Wires.Find(w => w.Id == anchor.Target) is { } wire) return $"cable {wire.A} → {wire.B}";
                 return assembly.Layout3D.Wires.Find(w => w.Id == anchor.Target) is { } physical ? $"cable {physical.A} → {physical.B}" : null;
@@ -193,7 +227,7 @@ public static class CommentAnchors
                 if (anchor.Detail is null) return definition.Name;
                 return definition.Features.Find(f => f.Id == anchor.Detail) is { } feature ? $"{definition.Name} › {(feature.Name.Length > 0 ? feature.Name : feature.Id)}" : null;
             case AnchorKind.GuideStep:
-                return $"paso {anchor.Detail} de la guía";
+                return anchor.Target is null || string.Equals(anchor.Target, assembly.GuidePath, StringComparison.OrdinalIgnoreCase) ? $"paso {anchor.Detail} de la guía" : null;
             case AnchorKind.Code:
                 if (anchor.Target is null || code is null || !code.TryGetValue(anchor.Target, out var data)) return null;
                 return CodeLine(anchor, Encoding.UTF8.GetString(data)) is { } line ? $"{Path.GetFileName(anchor.Target)}, línea {line}" : null;
@@ -223,14 +257,14 @@ public static class CommentAnchors
     }
 
     /// <summary>Pone al día la etiqueta de las anclas vivas; devuelve los hilos sin ancla (los que guardan lo último que se supo).</summary>
-    public static IReadOnlyList<CommentThread> Refresh(CommentFile file, Assembly assembly, IReadOnlyDictionary<string, byte[]>? code, out bool changed)
+    public static IReadOnlyList<CommentThread> Refresh(CommentFile file, Assembly assembly, IReadOnlyDictionary<string, byte[]>? code, out bool changed, Catalog.ComponentCatalog? catalog = null)
     {
         ArgumentNullException.ThrowIfNull(file);
         changed = false;
         var lost = new List<CommentThread>();
         foreach (var thread in file.Threads)
         {
-            if (Describe(thread.Anchor, assembly, code) is not { } label) lost.Add(thread);
+            if (Describe(thread.Anchor, assembly, code, catalog) is not { } label) lost.Add(thread);
             else if (label != thread.Label)
             {
                 thread.Label = label;
@@ -256,6 +290,33 @@ public static class CommentAnchors
         return (anchor, Describe(anchor, assembly) ?? "Proyecto");
     }
 
+    /// <summary>
+    /// Las chinchetas del lienzo (§8.2): una por objeto con hilos abiertos y anclados a algo que existe, con el color del primer
+    /// autor del hilo más reciente y cuántos hilos tiene. El 3D las pone sobre la pieza, en el cable o en el punto; el esquema, en el símbolo.
+    /// </summary>
+    public static IReadOnlyList<CommentPin> Pins(CommentFile file, Assembly assembly)
+    {
+        ArgumentNullException.ThrowIfNull(file);
+        ArgumentNullException.ThrowIfNull(assembly);
+        var pins = new List<CommentPin>();
+        foreach (var group in file.Threads.Where(t => !t.Resolved && t.Messages.Count > 0).GroupBy(t => Target(t.Anchor, assembly)).Where(g => g.Key is not null))
+        {
+            var last = group.OrderByDescending(t => t.Messages[^1].Time).First();
+            var (reference, wire, point) = group.Key!.Value;
+            pins.Add(new CommentPin(reference, wire, point, last.Messages[0].Color, group.Count(), last.Id));
+        }
+        return pins;
+    }
+
+    /// <summary>Dónde va la chincheta del ancla: la referencia de hoy de su pieza, el id del cable o el punto; null si no tiene sitio en el lienzo.</summary>
+    private static (string? Reference, string? Wire, Vector3? Point)? Target(CommentAnchor anchor, Assembly assembly) => anchor.Kind switch
+    {
+        AnchorKind.Component or AnchorKind.Pin when ReferenceOf(anchor, assembly) is { } r => (r, null, null),
+        AnchorKind.Wire when anchor.Target is { } id && (assembly.Circuit.Wires.Any(w => w.Id == id) || assembly.Layout3D.Wires.Any(w => w.Id == id)) => (null, id, null),
+        AnchorKind.Point when anchor.Point is { } p => (null, null, p),
+        _ => null,
+    };
+
     /// <summary>La referencia de hoy del componente de un ancla (para elegirlo con «Ir»), o null.</summary>
     public static string? ReferenceOf(CommentAnchor anchor, Assembly assembly)
     {
@@ -269,14 +330,53 @@ public static class CommentAnchors
     private static ComponentInstance? Find(Assembly assembly, string reference) => assembly.Circuit.Components.Find(c => c.Reference == reference);
 }
 
-/// <summary>Escribe un archivo entero de una vez (temporal y cambio de nombre): quien lo lea a la vez ve el viejo o el nuevo, nunca medio.</summary>
+/// <summary>Una chincheta del lienzo: sobre la pieza (<see cref="Reference"/>), el cable o el punto 3D, con el color del autor y cuántos hilos lleva.</summary>
+public sealed record CommentPin(string? Reference, string? Wire, Vector3? Point, string Color, int Threads, string ThreadId);
+
+/// <summary>
+/// Escribe un archivo entero de una vez (temporal con nombre único y cambio de nombre): quien lo lea a la vez ve el viejo o el nuevo,
+/// nunca medio. En una carpeta compartida otra instancia puede tenerlo abierto un instante: se reintenta antes de rendirse.
+/// </summary>
 internal static class AtomicFile
 {
+    private const int Attempts = 8;
+
     public static void Write(string path, byte[] data)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        string temp = path + ".unicomp-tmp";
+        // Único por escritura: dos instancias que escriben a la vez no comparten temporal.
+        string temp = $"{path}.{Guid.NewGuid():N}.unicomp-tmp";
         File.WriteAllBytes(temp, data);
-        File.Move(temp, path, overwrite: true);
+        try
+        {
+            Retry(() => File.Move(temp, path, overwrite: true));
+        }
+        finally
+        {
+            if (File.Exists(temp)) File.Delete(temp);
+        }
+    }
+
+    public static byte[] Read(string path)
+    {
+        byte[] data = [];
+        Retry(() => data = File.ReadAllBytes(path));
+        return data;
+    }
+
+    private static void Retry(Action action)
+    {
+        for (int attempt = 1; ; attempt++)
+        {
+            try
+            {
+                action();
+                return;
+            }
+            catch (Exception e) when (attempt < Attempts && (e is UnauthorizedAccessException || e is IOException && e is not FileNotFoundException and not DirectoryNotFoundException))
+            {
+                Thread.Sleep(25 * attempt);
+            }
+        }
     }
 }

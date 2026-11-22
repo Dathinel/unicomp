@@ -17,6 +17,8 @@ public enum ReportSections
     Guide = 128,
     Notes = 256,
     Connections = 512,
+    /// <summary>Anexo de comentarios resueltos del equipo (§8.2); apagado por defecto: no entra en <see cref="All"/>.</summary>
+    Comments = 1024,
     All = TopView | Perspective | Schematic | Materials | Measurements | Scope | Warnings | Guide | Notes | Connections,
 }
 
@@ -47,6 +49,8 @@ public sealed class ReportModel
     public IReadOnlyList<string> Warnings { get; set; } = [];
     /// <summary>«LED básico: 5 de 5 pasos cumplidos» o null si no hay guía abierta.</summary>
     public string? GuideLine { get; set; }
+    /// <summary>Los hilos resueltos del equipo para el anexo (sobre qué, la conversación y quién lo resolvió); null sin proyecto en carpeta.</summary>
+    public ReportTable? Comments { get; set; }
 }
 
 /// <summary>
@@ -188,6 +192,13 @@ public static class ReportWriter
             html.Append("<section>\n<h2>Notas</h2>\n<p>");
             html.Append(model.Notes.Length == 0 ? "Sin notas." : Escape(model.Notes).Replace("\n", "<br>\n"));
             html.Append("</p>\n</section>\n");
+        }
+
+        if (s.HasFlag(ReportSections.Comments))
+        {
+            html.Append("<section>\n<h2>Anexo: comentarios resueltos</h2>\n");
+            Table(html, model.Comments, "No hay comentarios resueltos.");
+            html.Append("</section>\n");
         }
 
         html.Append("</main>\n<footer>Informe generado con Unicomp, montajes electrónicos en 3D.</footer>\n</body>\n</html>\n");

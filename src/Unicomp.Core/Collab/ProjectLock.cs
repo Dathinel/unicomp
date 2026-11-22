@@ -1,0 +1,67 @@
+using System.Text;
+using System.Text.Json;
+
+namespace Unicomp.Core.Collab;
+
+/// <summary>Quién tiene abierto el proyecto: alias, color, la instancia de Unicomp, desde cuándo y su último latido.</summary>
+public sealed record ProjectLockInfo(string Alias, string Color, string Instance, DateTimeOffset Since, DateTimeOffset Heartbeat);
+
+/// <summary>
+/// Candado de carpeta compartida (§8.5): <c>equipo/abierto-por.json</c> con el alias y un latido cada 30 s. Quien abre un proyecto
+/// que otra instancia tiene con el latido vivo lo abre en solo lectura («Ana lo tiene abierto desde las 10:42»); un latido de más
+/// de 90 s es de una instancia que se cerró mal y se puede tomar. No es un cerrojo del sistema (OneDrive no lo respeta): avisa.
+/// </summary>
+public static class ProjectLock
+{
+    public const string FileName = "equipo/abierto-por.json";
+    public static readonly TimeSpan Beat = TimeSpan.FromSeconds(30);
+    public static readonly TimeSpan Stale = TimeSpan.FromSeconds(90);
+
+    /// <summary>Toma el candado si está libre, es suyo o está caducado (null); si lo tiene otra instancia viva, devuelve quién.</summary>
+    public static ProjectLockInfo? Acquire(string projectFolder, TeamIdentity? who, string instance, DateTimeOffset now)
+    {
+        var current = Read(projectFolder);
+        if (current is not null && current.Instance != instance && now - current.Heartbeat < Stale) return current;
+        Write(projectFolder, new ProjectLockInfo(who?.Alias ?? "Sin alias", who?.Color ?? "#808080", instance,
+            current?.Instance == instance ? current.Since : now, now));
+        // Dos que lo toman a la vez: gana el último que escribió; el otro lo ve al releer.
+        var mine = Read(projectFolder);
+        return mine is null || mine.Instance == instance ? null : mine;
+    }
+
+    /// <summary>El latido: true si el candado sigue siendo de esta instancia (y lo renueva); false si otra lo tomó.</summary>
+    public static bool Heartbeat(string projectFolder, string instance, DateTimeOffset now)
+    {
+        var current = Read(projectFolder);
+        if (current is not null && current.Instance != instance) return false;
+        Write(projectFolder, current is null ? new ProjectLockInfo("Sin alias", "#808080", instance, now, now) : current with { Heartbeat = now });
+        return true;
+    }
+
+    /// <summary>Lo suelta al cerrar el proyecto, si es suyo.</summary>
+    public static void Release(string projectFolder, string instance)
+    {
+        if (Read(projectFolder)?.Instance == instance) File.Delete(PathOf(projectFolder));
+    }
+
+    /// <summary>Quién lo tiene, o null; un archivo dañado cuenta como libre (se reescribe al tomarlo).</summary>
+    public static ProjectLockInfo? Read(string projectFolder)
+    {
+        string path = PathOf(projectFolder);
+        if (!File.Exists(path)) return null;
+        try
+        {
+            var info = JsonSerializer.Deserialize(AtomicFile.Read(path), CollabJsonContext.Default.ProjectLockInfo);
+            return info?.Instance is null || info.Alias is null || info.Color is null ? null : info;
+        }
+        catch (Exception e) when (e is JsonException or IOException)
+        {
+            return null;
+        }
+    }
+
+    private static void Write(string projectFolder, ProjectLockInfo info) =>
+        AtomicFile.Write(PathOf(projectFolder), Encoding.UTF8.GetBytes(JsonSerializer.Serialize(info, CollabJsonContext.Default.ProjectLockInfo) + "\n"));
+
+    private static string PathOf(string projectFolder) => Path.Combine(projectFolder, "equipo", "abierto-por.json");
+}

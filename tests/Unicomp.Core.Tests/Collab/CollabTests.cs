@@ -326,4 +326,107 @@ public sealed class CollabTests : IDisposable
         Assert.True(clash.SetReference("LDR1", "NTC1"));
         Assert.Throws<InvalidOperationException>(() => clash.RestoreComponent(old, uid));
     }
+
+    // ---- Tras la revisión de Devin: restaurar una operación, chinchetas, colores, candado, anexo ----
+
+    [Fact]
+    public void Restoring_one_cad_operation_leaves_the_others_and_the_material()
+    {
+        var old = Station();
+        old.Mechanics.PartDefinitions[0].Features.Add(new Feature("F2", "Chamfer") { Name = "Chaflán 1", Params = new Dictionary<string, string> { ["d"] = "1" } });
+        var views = new CircuitViews(EstacionMeteoTests.Catalog, Clone(old));
+        views.EditMechanics("cambios", m =>
+        {
+            var d = m.PartDefinitions[0];
+            d.Features[0] = d.Features[0] with { Params = new Dictionary<string, string> { ["radius"] = "3" } };
+            d.Features[1] = d.Features[1] with { Params = new Dictionary<string, string> { ["d"] = "2" } };
+            d.MaterialId = "pla";
+        });
+        views.RestoreFeature(old, old.Mechanics.PartDefinitions[0].Id, "F1");
+        var now = views.Assembly.Mechanics.PartDefinitions[0];
+        Assert.Equal(("2", "2", "pla"), (now.Features[0].Params["radius"], now.Features[1].Params["d"], now.MaterialId));
+
+        // Una operación quitada vuelve en su sitio (tras la que la precedía).
+        views.EditMechanics("quitar", m => m.PartDefinitions[0].Features.RemoveAt(0));
+        views.RestoreFeature(old, old.Mechanics.PartDefinitions[0].Id, "F1");
+        Assert.Equal(["F1", "F2"], views.Assembly.Mechanics.PartDefinitions[0].Features.Select(f => f.Id));
+        views.Undo();
+        Assert.Equal(["F2"], views.Assembly.Mechanics.PartDefinitions[0].Features.Select(f => f.Id));
+    }
+
+    [Fact]
+    public void Canvas_pins_and_diff_marks_point_at_live_objects()
+    {
+        var a = Station();
+        var file = new CommentFile();
+        string ntc = a.Circuit.Component("NTC1").Uid;
+        file.Add(new CommentAnchor(AnchorKind.Pin) { Target = ntc, Detail = "1" }, "NTC1.1", "uno", Ana, Now);
+        file.Add(new CommentAnchor(AnchorKind.Component) { Target = ntc }, "NTC1", "dos", Luis, Now.AddMinutes(1));
+        file.Add(new CommentAnchor(AnchorKind.Wire) { Target = a.Circuit.Wires[0].Id }, "cable", "tres", Ana, Now);
+        file.Add(new CommentAnchor(AnchorKind.Component) { Target = "no-existe" }, "R9", "perdido", Ana, Now);
+        string resolved = file.Add(CommentAnchor.Project, "Proyecto", "resuelto", Ana, Now).Id;
+        file.SetResolved(resolved, true, Ana, Now);
+        var pins = CommentAnchors.Pins(file, a);
+        Assert.Equal(2, pins.Count);
+        var piece = Assert.Single(pins, p => p.Reference == "NTC1");
+        Assert.Equal((2, Luis.Color), (piece.Threads, piece.Color));
+        Assert.Single(pins, p => p.Wire == a.Circuit.Wires[0].Id);
+
+        var marks = ProjectDiff.Marks(
+        [
+            new ProjectChange(ProjectDiff.CircuitSection, ChangeKind.Changed, "x", new CommentAnchor(AnchorKind.Component) { Target = "u1" }),
+            new ProjectChange(ProjectDiff.CircuitSection, ChangeKind.Removed, "y", new CommentAnchor(AnchorKind.Component) { Target = "u1" }),
+            new ProjectChange(ProjectDiff.MechanicsSection, ChangeKind.Added, "z", new CommentAnchor(AnchorKind.MechPart) { Target = "M1" }),
+            new ProjectChange(ProjectDiff.CodeSection, ChangeKind.Changed, "c", new CommentAnchor(AnchorKind.Code) { Target = "codigo/a.ino" }),
+        ]);
+        Assert.Equal(2, marks.Count);
+        Assert.Equal((ChangeKind.Removed, ChangeKind.Added), (marks["u1"], marks["M1"]));
+    }
+
+    [Fact]
+    public void The_pin_anchor_is_lost_when_the_new_model_has_no_such_pin()
+    {
+        var a = Station();
+        var anchor = new CommentAnchor(AnchorKind.Pin) { Target = a.Circuit.Component("NTC1").Uid, Detail = "1" };
+        Assert.Equal("NTC1.1", CommentAnchors.Describe(anchor, a, catalog: EstacionMeteoTests.Catalog));
+        Assert.Null(CommentAnchors.Describe(anchor with { Detail = "no_existe" }, a, catalog: EstacionMeteoTests.Catalog));
+    }
+
+    [Fact]
+    public void The_shared_folder_lock_lets_the_second_open_read_only_until_the_heartbeat_dies()
+    {
+        string folder = Project();
+        Assert.Null(ProjectLock.Acquire(folder, Ana, "pc-ana", Now));
+        var holder = ProjectLock.Acquire(folder, Luis, "pc-luis", Now.AddSeconds(40));
+        Assert.Equal(("Ana", Now), (holder?.Alias, holder?.Since));
+        Assert.True(ProjectLock.Heartbeat(folder, "pc-ana", Now.AddSeconds(60)));
+        Assert.NotNull(ProjectLock.Acquire(folder, Luis, "pc-luis", Now.AddSeconds(120)));
+        // Ana se fue sin cerrar: a los 90 s sin latido, Luis lo toma y Ana ya no late.
+        Assert.Null(ProjectLock.Acquire(folder, Luis, "pc-luis", Now.AddSeconds(151)));
+        Assert.False(ProjectLock.Heartbeat(folder, "pc-ana", Now.AddSeconds(152)));
+        ProjectLock.Release(folder, "pc-ana");
+        Assert.Equal("Luis Pérez", ProjectLock.Read(folder)?.Alias);
+        ProjectLock.Release(folder, "pc-luis");
+        Assert.Null(ProjectLock.Read(folder));
+        // El candado no viaja en el zip ni lo borra guardar.
+        Assert.DoesNotContain(UnicompFolder.Read(folder), e => e.Key.StartsWith("equipo/", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void The_report_annex_lists_resolved_threads_only_when_asked()
+    {
+        var file = new CommentFile();
+        string id = file.Add(CommentAnchor.Project, "Proyecto", "Falta el informe", Ana, Now).Id;
+        file.Reply(id, "Hecho", Luis, Now);
+        file.SetResolved(id, true, Luis, Now);
+        file.Add(CommentAnchor.Project, "Proyecto", "abierto", Ana, Now);
+        var table = ProjectComments.ResolvedTable(file);
+        var row = Assert.Single(table.Rows);
+        Assert.Equal("Ana: Falta el informe\nLuis Pérez: Hecho", row[1]);
+        var model = new Unicomp.Core.Report.ReportModel { Title = "t", Comments = table };
+        Assert.DoesNotContain("comentarios resueltos", Unicomp.Core.Report.ReportWriter.ToHtml(model), StringComparison.Ordinal);
+        model.Sections |= Unicomp.Core.Report.ReportSections.Comments;
+        Assert.Contains("Anexo: comentarios resueltos", Unicomp.Core.Report.ReportWriter.ToHtml(model), StringComparison.Ordinal);
+        Assert.NotEmpty(Unicomp.Core.Report.DocxReportWriter.ToDocx(model));
+    }
 }

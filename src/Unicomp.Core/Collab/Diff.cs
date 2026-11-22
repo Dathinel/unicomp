@@ -45,8 +45,10 @@ public static class ProjectDiff
         LayoutChanges(before.Assembly, after.Assembly, a, b, common, addedWires, removedWires, changes);
         SchematicChanges(before.Assembly, after.Assembly, common, changes);
         MechanicsChanges(a["mechanics"] as JsonObject, b["mechanics"] as JsonObject, changes);
-        AnimationChanges(before.Assembly, after.Assembly, changes);
+        AnimationChanges(before.Assembly, after.Assembly, a["animation"] as JsonObject, b["animation"] as JsonObject, changes);
         CodeChanges(before.Code, after.Code, changes);
+        if (before.Assembly.Circuit.Name != after.Assembly.Circuit.Name)
+            changes.Add(new(ProjectSection, ChangeKind.Changed, $"El montaje se llama ahora «{after.Assembly.Circuit.Name}» (antes «{before.Assembly.Circuit.Name}»)", CommentAnchor.Project));
         var info = ChangedKeys(Pick(a, "student", "subject", "notes", "reportDate"), Pick(b, "student", "subject", "notes", "reportDate"));
         if (info.Count > 0) changes.Add(new(ProjectSection, ChangeKind.Changed, $"Cambian los datos del proyecto ({string.Join(", ", info)})", CommentAnchor.Project));
         int measured = before.Assembly.Measurements.Count, measuredNow = after.Assembly.Measurements.Count;
@@ -130,10 +132,17 @@ public static class ProjectDiff
                 if (parts.Count > 1) changes.Add(new(CircuitSection, kind, $"{verb} las redes de {string.Join(" y ", parts)}"));
             }
         }
+        void Whole(Dictionary<string, int> from, Dictionary<string, int> to, Assembly named, ChangeKind kind, string verb)
+        {
+            foreach (var group in to.GroupBy(p => p.Value).Where(g => g.Count() > 1 && g.All(p => !from.ContainsKey(p.Key))))
+                changes.Add(new(CircuitSection, kind, $"{verb} la red de {string.Join(", ", group.Select(p => Name(named, p.Key)).Order(StringComparer.Ordinal))}"));
+        }
         var x = Partition(before);
         var y = Partition(after);
         Report(x, y, after, ChangeKind.Changed, "Se unen");
         Report(y, x, before, ChangeKind.Changed, "Se separan");
+        Whole(x, y, after, ChangeKind.Added, "Se forma");
+        Whole(y, x, before, ChangeKind.Removed, "Se deshace");
     }
 
     // ---- 3D y esquema ----
@@ -206,7 +215,8 @@ public static class ProjectDiff
             if (keys.Remove("pose"))
             {
                 double d = Distance(x[id]["pose"]?["position"], y[id]["pose"]?["position"]);
-                changes.Add(new(MechanicsSection, ChangeKind.Changed, d > 0.005 ? $"{name} se movió {Mm(d)} mm" : $"{name} giró", Part(id)));
+                string moved = d >= 0.05 ? $"{name} se movió {Mm(d)} mm" : d > 1e-6 ? $"{name} se movió menos de 0,1 mm" : $"{name} giró";
+                changes.Add(new(MechanicsSection, ChangeKind.Changed, moved, Part(id)));
             }
             if (keys.Remove("materialId")) changes.Add(new(MechanicsSection, ChangeKind.Changed, $"{name}: material {Text(x[id]["materialId"])} → {Text(y[id]["materialId"])}", Part(id)));
             if (keys.Count > 0) changes.Add(new(MechanicsSection, ChangeKind.Changed, $"{name}: cambia {string.Join(", ", keys)}", Part(id)));
@@ -256,7 +266,7 @@ public static class ProjectDiff
         var y = ById(b, "id");
         string Name(JsonObject f) => f["name"]?.GetValue<string>() is { Length: > 0 } n ? n : f["id"]!.GetValue<string>();
         CommentAnchor At(string id) => new(AnchorKind.Feature) { Target = definition, Detail = id };
-        foreach (var (_, f) in x.Where(p => !y.ContainsKey(p.Key))) changes.Add(new(Cad, ChangeKind.Removed, $"{part}: se quitó {Name(f)}", new(AnchorKind.Feature) { Target = definition }));
+        foreach (var (_, f) in x.Where(p => !y.ContainsKey(p.Key))) changes.Add(new(Cad, ChangeKind.Removed, $"{part}: se quitó {Name(f)}", At(f["id"]!.GetValue<string>())));
         foreach (var (id, f) in y.Where(p => !x.ContainsKey(p.Key))) changes.Add(new(Cad, ChangeKind.Added, $"{part}: se añadió {Name(f)}", At(id)));
         foreach (var id in x.Keys.Where(y.ContainsKey))
         {
@@ -280,8 +290,13 @@ public static class ProjectDiff
                     string dim = c1[c]["name"]?.GetValue<string>() ?? c;
                     changes.Add(new(Cad, ChangeKind.Changed, $"{name}: cota {dim} {Text(c0[c]["expr"])} → {Text(c1[c]["expr"])}", At(id)));
                 }
-                var s0 = x[id]["sketch"]!.DeepClone().AsObject();
-                var s1 = y[id]["sketch"]!.DeepClone().AsObject();
+                if (x[id]["sketch"] is not JsonObject sketch0 || y[id]["sketch"] is not JsonObject sketch1)
+                {
+                    changes.Add(new(Cad, ChangeKind.Changed, x[id]["sketch"] is null ? $"{name}: boceto nuevo" : $"{name}: sin boceto", At(id)));
+                    goto Rest;
+                }
+                var s0 = sketch0.DeepClone().AsObject();
+                var s1 = sketch1.DeepClone().AsObject();
                 if (dims)
                 {
                     // Lo que no son las cotas ya listadas (entidades movidas, otras restricciones) sale como «boceto cambiado».
@@ -290,6 +305,7 @@ public static class ProjectDiff
                 }
                 if (!JsonNode.DeepEquals(s0, s1)) changes.Add(new(Cad, ChangeKind.Changed, $"{name}: boceto cambiado", At(id)));
             }
+        Rest:
             if (keys.Count > 0) changes.Add(new(Cad, ChangeKind.Changed, $"{name}: cambia {string.Join(", ", keys)}", At(id)));
         }
     }
@@ -306,31 +322,69 @@ public static class ProjectDiff
 
     // ---- Animación y código ----
 
-    private static void AnimationChanges(Assembly before, Assembly after, List<ProjectChange> changes)
+    private static void AnimationChanges(Assembly before, Assembly after, JsonObject? a, JsonObject? b, List<ProjectChange> changes)
     {
-        var x = (before.Animation?.Actions ?? []).GroupBy(a => a.Id).ToDictionary(g => g.Key, g => g.First());
-        var y = (after.Animation?.Actions ?? []).GroupBy(a => a.Id).ToDictionary(g => g.Key, g => g.First());
-        string Who(Assembly s, Animation.AnimAction a) => s.Circuit.ByUid(a.Target)?.Reference ?? s.Mechanics.Parts.Find(p => p.Id == a.Target)?.Name ?? a.Target;
+        a ??= [];
+        b ??= [];
+        var x = ById(a["actions"], "id");
+        var y = ById(b["actions"], "id");
+        string Who(Assembly s, string? target) => target is null ? "?" : s.Circuit.ByUid(target)?.Reference ?? s.Mechanics.Parts.Find(p => p.Id == target)?.Name ?? target;
+        string Target(JsonObject action) => action["target"]?.GetValue<string>() ?? "";
         CommentAnchor At(string id) => new(AnchorKind.AnimationAction) { Target = id };
-        foreach (var id in x.Keys.Where(k => !y.ContainsKey(k))) changes.Add(new(AnimationSection, ChangeKind.Removed, $"Se quitó la animación de {Who(before, x[id])}", At(id)));
-        foreach (var id in y.Keys.Where(k => !x.ContainsKey(k))) changes.Add(new(AnimationSection, ChangeKind.Added, $"Se animó {Who(after, y[id])}", At(id)));
+        foreach (var id in x.Keys.Where(k => !y.ContainsKey(k))) changes.Add(new(AnimationSection, ChangeKind.Removed, $"Se quitó la animación de {Who(before, Target(x[id]))}", At(id)));
+        foreach (var id in y.Keys.Where(k => !x.ContainsKey(k))) changes.Add(new(AnimationSection, ChangeKind.Added, $"Se animó {Who(after, Target(y[id]))}", At(id)));
         foreach (var id in x.Keys.Where(y.ContainsKey))
         {
-            var k0 = Keys(x[id]);
-            var k1 = Keys(y[id]);
-            int added = k1.Keys.Count(k => !k0.ContainsKey(k)), removed = k0.Keys.Count(k => !k1.ContainsKey(k)), moved = k0.Keys.Count(k => k1.TryGetValue(k, out var v) && v != k0[k]);
-            if (added + removed + moved == 0) continue;
-            var parts = new List<string>();
-            if (added > 0) parts.Add($"{added} claves añadidas");
-            if (removed > 0) parts.Add($"{removed} quitadas");
-            if (moved > 0) parts.Add($"{moved} cambiadas");
-            changes.Add(new(AnimationSection, ChangeKind.Changed, $"Animación de {Who(after, y[id])}: {string.Join(", ", parts)}", At(id)));
+            string who = Who(after, Target(y[id]));
+            var keys = ChangedKeys(x[id], y[id]);
+            if (keys.Remove("target")) changes.Add(new(AnimationSection, ChangeKind.Changed, $"La animación de {Who(before, Target(x[id]))} pasa a {who}", At(id)));
+            if (keys.Remove("channels"))
+            {
+                static string Channel(JsonObject c) => $"{c["property"]?.GetValue<string>()}[{c["index"]?.ToJsonString() ?? "0"}]";
+                var c0 = (x[id]["channels"] as JsonArray ?? []).OfType<JsonObject>().GroupBy(Channel).ToDictionary(g => g.Key, g => g.First());
+                var c1 = (y[id]["channels"] as JsonArray ?? []).OfType<JsonObject>().GroupBy(Channel).ToDictionary(g => g.Key, g => g.First());
+                int added = 0, removed = 0, moved = 0, changed = 0;
+                var other = new List<string>();
+                foreach (var channel in c0.Keys.Union(c1.Keys))
+                {
+                    var k0 = KeysOf(c0.GetValueOrDefault(channel));
+                    var k1 = KeysOf(c1.GetValueOrDefault(channel));
+                    int plus = k1.Keys.Count(t => !k0.ContainsKey(t)), minus = k0.Keys.Count(t => !k1.ContainsKey(t));
+                    // Una clave que cambia de instante es una movida, no una quitada y otra puesta.
+                    int shifted = Math.Min(plus, minus);
+                    (added, removed, moved) = (added + plus - shifted, removed + minus - shifted, moved + shifted);
+                    changed += k0.Keys.Count(t => k1.TryGetValue(t, out var v) && !JsonNode.DeepEquals(v, k0[t]));
+                    if (c0.GetValueOrDefault(channel) is { } o && c1.GetValueOrDefault(channel) is { } n)
+                        other.AddRange(ChangedKeys(o, n).Where(k => k != "keys").Select(k => k == "extrapolation" ? "extrapolación" : k));
+                }
+                var parts = new List<string>();
+                if (added > 0) parts.Add($"{added} claves añadidas");
+                if (removed > 0) parts.Add($"{removed} quitadas");
+                if (moved > 0) parts.Add($"{moved} movidas en el tiempo");
+                if (changed > 0) parts.Add($"{changed} cambiadas");
+                parts.AddRange(other.Distinct(StringComparer.Ordinal).Select(o => "cambia " + o));
+                if (parts.Count > 0) changes.Add(new(AnimationSection, ChangeKind.Changed, $"Animación de {who}: {string.Join(", ", parts)}", At(id)));
+            }
+            if (keys.Count > 0) changes.Add(new(AnimationSection, ChangeKind.Changed, $"Animación de {who}: cambia {string.Join(", ", keys)}", At(id)));
         }
-        static Dictionary<(string, int, long), string> Keys(Animation.AnimAction a) =>
-            a.Channels.SelectMany(c => c.Keys.Select(k => ((c.Property, c.Index, k.Time), k.ToString()))).GroupBy(p => p.Item1).ToDictionary(g => g.Key, g => g.Last().Item2);
-        var m0 = before.Animation is { } ma ? string.Join("|", ma.Markers.Select(m => m.ToString())) + string.Join("|", ma.Cameras.Select(c => c.Id)) : "";
-        var m1 = after.Animation is { } mb ? string.Join("|", mb.Markers.Select(m => m.ToString())) + string.Join("|", mb.Cameras.Select(c => c.Id)) : "";
-        if (m0 != m1) changes.Add(new(AnimationSection, ChangeKind.Changed, "Cambian los marcadores o las cámaras", CommentAnchor.Project));
+        static Dictionary<string, JsonNode> KeysOf(JsonObject? channel)
+        {
+            var result = new Dictionary<string, JsonNode>(StringComparer.Ordinal);
+            foreach (var key in (channel?["keys"] as JsonArray ?? []).OfType<JsonObject>())
+                if (key["time"] is { } time) result[time.ToJsonString()] = key;
+            return result;
+        }
+
+        var cx = ById(a["cameras"], "id");
+        var cy = ById(b["cameras"], "id");
+        string Camera(JsonObject c) => c["name"]?.GetValue<string>() is { Length: > 0 } n ? n : c["id"]!.GetValue<string>();
+        foreach (var id in cx.Keys.Where(k => !cy.ContainsKey(k))) changes.Add(new(AnimationSection, ChangeKind.Removed, $"Se quitó la cámara {Camera(cx[id])}", CommentAnchor.Project));
+        foreach (var id in cy.Keys.Where(k => !cx.ContainsKey(k))) changes.Add(new(AnimationSection, ChangeKind.Added, $"Cámara nueva: {Camera(cy[id])}", CommentAnchor.Project));
+        foreach (var id in cx.Keys.Where(cy.ContainsKey).Where(k => !JsonNode.DeepEquals(cx[k], cy[k])))
+            changes.Add(new(AnimationSection, ChangeKind.Changed, $"Cámara {Camera(cy[id])}: cambia {string.Join(", ", ChangedKeys(cx[id], cy[id]))}", CommentAnchor.Project));
+        if (!JsonNode.DeepEquals(a["markers"], b["markers"])) changes.Add(new(AnimationSection, ChangeKind.Changed, "Cambian los marcadores", CommentAnchor.Project));
+        var rest = ChangedKeys(a, b).Where(k => k is not ("actions" or "cameras" or "markers")).ToList();
+        if (rest.Count > 0) changes.Add(new(AnimationSection, ChangeKind.Changed, $"Animación: cambia {string.Join(", ", rest)}", CommentAnchor.Project));
     }
 
     private static void CodeChanges(IReadOnlyDictionary<string, byte[]> before, IReadOnlyDictionary<string, byte[]> after, List<ProjectChange> changes)
@@ -387,6 +441,23 @@ public static class ProjectDiff
         }
         result.AddRange(a.Skip(a.Length - end).Select(l => new DiffLine(' ', l)));
         return result;
+    }
+
+    /// <summary>
+    /// Lo que pinta la vista visual (§8.3): por Uid de componente, id de pieza mecánica o de pieza del CAD, si se añadió, se quitó o
+    /// cambió (lo peor gana: quitada sobre añadida sobre cambiada). Los cambios del proyecto, el código y la animación no tienen objeto en el lienzo.
+    /// </summary>
+    public static IReadOnlyDictionary<string, ChangeKind> Marks(IEnumerable<ProjectChange> changes)
+    {
+        ArgumentNullException.ThrowIfNull(changes);
+        var marks = new Dictionary<string, ChangeKind>(StringComparer.Ordinal);
+        foreach (var c in changes)
+        {
+            if (c.Anchor is not { Kind: AnchorKind.Component or AnchorKind.MechPart or AnchorKind.Feature, Target: { } target }) continue;
+            if (!marks.TryGetValue(target, out var kind) || Rank(c.Kind) > Rank(kind)) marks[target] = c.Kind;
+        }
+        return marks;
+        static int Rank(ChangeKind k) => k switch { ChangeKind.Removed => 2, ChangeKind.Added => 1, _ => 0 };
     }
 
     // ---- Utilidades ----
