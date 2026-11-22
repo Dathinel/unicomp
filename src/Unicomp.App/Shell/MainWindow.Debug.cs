@@ -54,14 +54,6 @@ internal sealed partial class MainWindow
             return null;
         }
 
-        // shortcut: el AVR trae su gdbstub (F9), pero el núcleo arduino:avr no trae avr-gdb y el depurador habla con gdb por GDB/MI; se
-        // conecta cuando haya un avr-gdb (Preferencias o la cadena de Arduino).
-        if (McuFamily.IsAvr(session.Views.Catalog.Get(micro.DefinitionId)))
-        {
-            Hint($"{reference} es un ATmega328P: su gdbstub está listo, pero falta avr-gdb (no viene con el núcleo arduino:avr). Usa Compilar y cargar (Ctrl+R) y el monitor serie.");
-            return null;
-        }
-
         bool wasRunning = session.Live.Running;
         session.Live.Pause();
         Refresh($"Compilando {Path.GetFileName(bench.Folder(micro.Firmware))} para depurar…" + (optimize ? " (con -Og la primera vez compila el núcleo aparte y tarda)" : ""));
@@ -86,13 +78,14 @@ internal sealed partial class MainWindow
         _micros.DebugReference = reference;
         progress.Phase(CompilePlans.Start.Key);
         var previous = _micros.Micro(reference);
+        var previousAvr = _micros.Avr(reference);
         session.Live.Reset();
         session.Live.Run();
         Refresh($"Conectando el depurador con {reference}: gdb lee los símbolos del programa (con el equipo cargado tarda unos minutos)…");
         try
         {
             // La carpeta de verdad (la de trabajo, si el sketch va dentro del montaje): micro.Firmware solo es el nombre lógico («codigo/U1/…»).
-            return await McuDebugSession.StartAsync(_micros, session.Live, reference, ArduinoCli.Elf(image), bench.Folder(micro.Firmware), progress, previous, progress.Cancellation);
+            return await McuDebugSession.StartAsync(_micros, session.Live, reference, ArduinoCli.Elf(image), bench.Folder(micro.Firmware), progress, previous, previousAvr, progress.Cancellation);
         }
         catch (Exception e) when (e is InvalidOperationException or TimeoutException or IOException or Unicomp.Core.Debug.MiException or System.ComponentModel.Win32Exception)
         {

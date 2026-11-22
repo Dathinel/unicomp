@@ -22,7 +22,7 @@ public sealed class AvrGdbStub : IDisposable
     private readonly object _gate = new();
     private readonly HashSet<int> _breaks = [];
     private NetworkStream? _stream;
-    private volatile bool _halted, _step, _closed, _resume;
+    private volatile bool _halted, _step, _closed, _resume, _attaching;
     private ulong _fall, _rise;
 
     public AvrGdbStub(AvrMcu mcu, AvrCore core)
@@ -61,6 +61,13 @@ public sealed class AvrGdbStub : IDisposable
             if (_core.AtBreak || _core.StopRequested)
             {
                 _core.StopRequested = false;
+                // La parada de la conexión no se anuncia: gdb la pregunta con «?».
+                if (_attaching)
+                {
+                    _attaching = false;
+                    _halted = true;
+                    return false;
+                }
                 return Stop();
             }
         }
@@ -102,6 +109,12 @@ public sealed class AvrGdbStub : IDisposable
             {
                 client.NoDelay = true;
                 _stream = client.GetStream();
+                // Como el gdbstub de QEMU: al conectar gdb el micro para (en la próxima instrucción que corra el hilo de la simulación).
+                if (!_halted)
+                {
+                    _attaching = true;
+                    Break();
+                }
                 try
                 {
                     Session(_stream);
@@ -182,7 +195,13 @@ public sealed class AvrGdbStub : IDisposable
         if (p.Length == 0) return "";
         switch (p[0])
         {
-            case '?': return "S05";
+            case '?':
+                // Espera a que la CPU haya parado (corre en el hilo de la simulación); si el mundo no corre, la da por parada.
+                var clock = System.Diagnostics.Stopwatch.StartNew();
+                while (!_halted && clock.ElapsedMilliseconds < 10_000) Thread.Sleep(5);
+                _halted = true;
+                _attaching = false;
+                return "S05";
             case 'g':
                 lock (_gate) return Hex(Registers());
             case 'G':

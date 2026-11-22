@@ -15,8 +15,10 @@ internal sealed partial class MainWindow
 {
     private const string AvrSelfTestSketch = """
         // Autoprueba del AVR (F9): el LED de D13 cambia cada 0,5 s y la serie da lo que lee A0.
+        int lecturas = 0;
         void setup() { Serial.begin(9600); pinMode(13, OUTPUT); }
         void loop() {
+          lecturas = lecturas + 1;
           digitalWrite(13, (millis() / 500) % 2);
           Serial.println(analogRead(A0));
           delay(100);
@@ -80,7 +82,59 @@ internal sealed partial class MainWindow
         // Cada 0,5 s desde el arranque: en 3 s, 5 cambios, el primero a los 0,5 s (más el paso de 10 ms y el cuanto).
         if (changes != 5 || first is not (>= 0.5 and < 0.52) || last is not (>= 2.5 and < 2.52))
             throw new InvalidDataException($"Autoprueba (AVR): el LED de D13 cambió {changes} veces (primera a {first} s, última a {last} s).");
-        return string.Create(CultureInfo.InvariantCulture,
+        string debug = await SelfTestAvrDebugAsync(uno, folder);
+        return debug + string.Create(CultureInfo.InvariantCulture,
             $"avr: Uno compilado y cargado con Ctrl+R en {toRunning:0.0} s; A0 = {a0:0.000} V → {expected} en {lines.Length} líneas; LED de D13 cambió {changes} veces cada 0,5 s; {avr.Counters.Instructions / 1e6:0.0} M instrucciones, ×{speed:0.00} del tiempo real con el MNA\n");
+    }
+
+    /// <summary>
+    /// Depurar el Uno (F9) por la misma acción que F5: avr-gdb contra el gdbstub del AVR, punto de parada en «lecturas = lecturas + 1;»,
+    /// el mundo quieto mientras está parado, la variable leída, un paso por encima y Mayús+F5. Sin avr-gdb, la línea dice qué falta.
+    /// </summary>
+    private async Task<string> SelfTestAvrDebugAsync(string uno, string folder)
+    {
+        if (AvrGdb.Find() is null) return "avr-depurador: omitida, falta avr-gdb (.entorno\\avr-gcc o UNICOMP_AVR_GDB)\n";
+        var session = Session!;
+        session.Live.Pause();
+        Invoke("view.code");
+        await Task.Delay(300);
+        var code = Canvas.Code;
+        code.Select(uno);
+        int line = Array.FindIndex(File.ReadAllLines(Path.Combine(folder, "autoprueba_avr.ino")), l => l.Trim() == "lecturas = lecturas + 1;");
+        if (line < 0 || !code.SetBreakpoint("autoprueba_avr.ino", line))
+            throw new InvalidDataException("Autoprueba (AVR): no se pudo poner el punto de parada en «lecturas = lecturas + 1;».");
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        Invoke("debug.start");
+        while (code.DebugSession?.Debugger is not { State: Unicomp.Core.Debug.DebugState.Stopped, LastStop.Reason: "breakpoint-hit" })
+        {
+            if (clock.Elapsed > TimeSpan.FromSeconds(20) && !code.DebugStarting && code.DebugSession is null)
+                throw new InvalidDataException($"Autoprueba (AVR): el depurador no arrancó: {Notification.Title}: {Notification.Message} ({HintText.Text}).");
+            if (clock.Elapsed > TimeSpan.FromMinutes(4))
+                throw new InvalidDataException($"Autoprueba (AVR): avr-gdb no paró en el punto de parada ({code.DebugSession?.Debugger.State}, {code.DebugSession?.Debugger.LastStop}; {Notification.Title}: {Notification.Message}).");
+            await Task.Delay(100);
+        }
+        double toStop = clock.Elapsed.TotalSeconds;
+        var debugger = code.DebugSession!.Debugger;
+        var stop = debugger.LastStop!;
+        ulong count = await debugger.EvaluateNumberAsync("lecturas") ?? 0;
+        while (session.Live.Halt is null && clock.Elapsed < TimeSpan.FromMinutes(5)) await Task.Delay(20);
+        double t0 = session.Live.Snapshot!.Time;
+        await Task.Delay(500);
+        bool frozen = t0 == session.Live.Snapshot!.Time;
+        await debugger.StepOverAsync();
+        for (int i = 0; i < 300 && debugger is not { State: Unicomp.Core.Debug.DebugState.Stopped, LastStop.Reason: "end-stepping-range" }; i++) await Task.Delay(50);
+        int? stepped = debugger.LastStop?.Line;
+        ulong after = await debugger.EvaluateNumberAsync("lecturas") ?? 0;
+        Invoke("debug.stop");
+        for (int i = 0; i < 100 && code.DebugSession is not null; i++) await Task.Delay(50);
+        session.Live.Pause();
+        var problems = new List<string>();
+        if (stop.Line != line + 1) problems.Add($"paró en la línea {stop.Line} y no en la {line + 1}");
+        if (!frozen) problems.Add("el mundo siguió con el micro parado");
+        if (stepped is not int l || l <= line + 1) problems.Add($"el paso dejó la línea {stepped}");
+        if (after != count + 1) problems.Add($"lecturas pasó de {count} a {after} en un paso");
+        if (problems.Count > 0) throw new InvalidDataException($"Autoprueba (AVR): depurador: {string.Join("; ", problems)}.");
+        return string.Create(CultureInfo.InvariantCulture,
+            $"avr-depurador: F5 con avr-gdb, parado en {stop.Function} (autoprueba_avr.ino:{stop.Line}) a los {toStop:0.0} s con lecturas = {count}; mundo quieto en t = {t0:0.000000} s; un paso a la línea {stepped} con lecturas = {after}\n");
     }
 }

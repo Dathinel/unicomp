@@ -34,6 +34,14 @@ public sealed partial class ModuleMcuHost(Func<string?> locateModule) : IMcuHost
 
     private readonly ConcurrentDictionary<string, Core.Avr.AvrMcu> _avr = new(StringComparer.Ordinal);
 
+    /// <summary>La imagen cargada para ese micro es un HEX de AVR (empieza por «:»), no la imagen de 4 MiB del ESP32.</summary>
+    public bool IsAvr(string reference)
+    {
+        if (_firmware.GetValueOrDefault(reference) is not { } o || !File.Exists(o.Flash)) return false;
+        using var f = File.OpenRead(o.Flash);
+        return f.ReadByte() == ':';
+    }
+
     /// <summary>El último AVR abierto para ese micro (su gdbstub, sus contadores); null si no hay.</summary>
     public Core.Avr.AvrMcu? Avr(string reference) => _avr.GetValueOrDefault(reference);
 
