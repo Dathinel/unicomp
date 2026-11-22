@@ -39,6 +39,9 @@ public sealed record CommentAnchor(AnchorKind Kind)
     };
 }
 
+/// <summary>La cámara del 3D cuando se escribió el comentario (§8.2, «comentario con vista»): «Ir» vuelve a ella.</summary>
+public sealed record CommentCamera(Vector3 Target, float Yaw, float Pitch, float Distance);
+
 /// <summary>Un mensaje del hilo, firmado con el alias y el color de quien lo escribió (§8.8: nunca correo ni cuenta).</summary>
 public sealed record CommentMessage(string Id, string Author, string Color, DateTimeOffset Time, string Text);
 
@@ -51,6 +54,8 @@ public sealed class CommentThread
     public string Label { get; set; } = "";
     /// <summary>La pestaña donde se escribió («montaje»…), para «Ir».</summary>
     public string? View { get; set; }
+    /// <summary>La cámara del 3D al escribirlo, o null (se escribió en otra pestaña).</summary>
+    public CommentCamera? Camera { get; set; }
     public List<CommentMessage> Messages { get; set; } = [];
     public bool Resolved { get; set; }
     public string? ResolvedBy { get; set; }
@@ -65,10 +70,10 @@ public sealed partial class CommentFile
     public List<CommentThread> Threads { get; set; } = [];
 
     /// <summary>Hilo nuevo con su primer mensaje.</summary>
-    public CommentThread Add(CommentAnchor anchor, string label, string text, TeamIdentity who, DateTimeOffset now, string? view = null)
+    public CommentThread Add(CommentAnchor anchor, string label, string text, TeamIdentity who, DateTimeOffset now, string? view = null, CommentCamera? camera = null)
     {
         ArgumentNullException.ThrowIfNull(anchor);
-        var thread = new CommentThread { Id = Guid.NewGuid().ToString("N"), Anchor = anchor, Label = label, View = view };
+        var thread = new CommentThread { Id = Guid.NewGuid().ToString("N"), Anchor = anchor, Label = label, View = view, Camera = camera };
         thread.Messages.Add(Message(text, who, now));
         Threads.Add(thread);
         return thread;

@@ -429,4 +429,14 @@ public sealed class CollabTests : IDisposable
         Assert.Contains("Anexo: comentarios resueltos", Unicomp.Core.Report.ReportWriter.ToHtml(model), StringComparison.Ordinal);
         Assert.NotEmpty(Unicomp.Core.Report.DocxReportWriter.ToDocx(model));
     }
+
+    [Fact]
+    public void A_comment_keeps_its_view_and_camera()
+    {
+        string folder = Project();
+        var camera = new CommentCamera(new Vector3(0.01f, 0.02f, 0.03f), 0.6f, 0.5f, 0.3f);
+        string id = ProjectComments.Change(folder, f => f.Add(CommentAnchor.Project, "Proyecto", "mira aquí", Ana, Now, "montaje", camera).Id);
+        var back = ProjectComments.Load(folder).Thread(id);
+        Assert.Equal(("montaje", camera), (back.View, back.Camera));
+    }
 }

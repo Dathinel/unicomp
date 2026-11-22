@@ -45,11 +45,22 @@ internal sealed partial class TeamView : UserControl, IEditorView
     /// <summary>«Ir»: elige y centra lo anclado en su vista.</summary>
     public Action<CommentAnchor>? GoTo { get; set; }
 
+    /// <summary>«Ir» de un hilo: su pestaña y su cámara si las guardó, y luego lo anclado.</summary>
+    public Action<CommentThread>? GoToThread { get; set; }
+
+    /// <summary>La cámara del 3D si se está mirando el 3D (se guarda con el comentario), o null.</summary>
+    public Func<CommentCamera?>? CurrentCamera { get; set; }
+
     /// <summary>Pasa al montaje lo escrito en la pestaña Código (antes de guardar una versión).</summary>
     public Action? FlushCode { get; set; }
 
     /// <summary>El código del montaje se cambió al restaurar: la pestaña Código lo vuelve a sacar.</summary>
     public Action? CodeReplaced { get; set; }
+
+    /// <summary>Otras anclas que ofrece «Comentar en» además de lo elegido: la línea del código, el paso de la guía, el punto que mira la vista, la animación.</summary>
+    public Func<IReadOnlyList<(CommentAnchor Anchor, string Label)>>? MoreAnchors { get; set; }
+
+    private List<(CommentAnchor Anchor, string Label)> _anchors = [];
 
     /// <summary>La comparación que el 3D y el esquema tienen que pintar (null: ninguna).</summary>
     public event Action<DiffOverlay?>? DiffShown;
@@ -143,7 +154,12 @@ internal sealed partial class TeamView : UserControl, IEditorView
         int mentions = me is null ? 0 : file.Mentioning(me.Alias).Count;
         Who.Text = me is null ? "Sin alias: el primer comentario te lo pedirá (Preferencias › Equipo)."
             : $"Eres {me.Alias}" + (mentions > 0 ? $" · {mentions} {(mentions == 1 ? "mención abierta" : "menciones abiertas")}" : "") + $" · {file.Threads.Count(t => !t.Resolved)} hilos abiertos";
-        AnchorText.Text = "Comentar en: " + Anchor().Label;
+        // «Comentar en»: lo elegido primero y, detrás, lo demás que tiene sentido ahora; se conserva la opción si sigue ahí.
+        string? kept = AnchorChoice.SelectedIndex > 0 && AnchorChoice.SelectedIndex < _anchors.Count ? _anchors[AnchorChoice.SelectedIndex].Label : null;
+        _anchors = [Anchor(), .. MoreAnchors?.Invoke() ?? []];
+        AnchorChoice.Items.Clear();
+        foreach (var (_, label) in _anchors) AnchorChoice.Items.Add(label);
+        AnchorChoice.SelectedIndex = Math.Max(0, _anchors.FindIndex(a => a.Label == kept));
 
         string view = CurrentView?.Invoke() ?? "montaje";
         var shown = file.Threads.Where(t => Filter.SelectedIndex switch
@@ -187,7 +203,7 @@ internal sealed partial class TeamView : UserControl, IEditorView
             _drafts.Remove(thread.Id);
             if (!Act(folder, f => f.Reply(thread.Id, text, Me!, DateTimeOffset.Now))) _drafts[thread.Id] = text;
         }));
-        if (!lost && thread.Anchor.Kind != AnchorKind.Project) buttons.Children.Add(Button("Ir", () => GoTo?.Invoke(thread.Anchor)));
+        if (!lost && (thread.Anchor.Kind != AnchorKind.Project || thread.Camera is not null)) buttons.Children.Add(Button("Ir", () => GoToThread?.Invoke(thread)));
         buttons.Children.Add(Button(thread.Resolved ? "Reabrir" : "Resolver", () => Act(folder, f => f.SetResolved(thread.Id, !thread.Resolved, Me!, DateTimeOffset.Now))));
         body.Children.Add(buttons);
         return new Border
@@ -200,9 +216,10 @@ internal sealed partial class TeamView : UserControl, IEditorView
     private void OnComment(object sender, RoutedEventArgs e)
     {
         if (Folder is not { } folder) return;
-        var (anchor, label) = Anchor();
+        var (anchor, label) = AnchorChoice.SelectedIndex > 0 && AnchorChoice.SelectedIndex < _anchors.Count ? _anchors[AnchorChoice.SelectedIndex] : Anchor();
         string view = CurrentView?.Invoke() ?? "montaje";
-        if (Act(folder, f => f.Add(anchor, label, NewComment.Text, Me!, DateTimeOffset.Now, view))) NewComment.Text = "";
+        var camera = CurrentCamera?.Invoke();
+        if (Act(folder, f => f.Add(anchor, label, NewComment.Text, Me!, DateTimeOffset.Now, view, camera))) NewComment.Text = "";
     }
 
     /// <summary>

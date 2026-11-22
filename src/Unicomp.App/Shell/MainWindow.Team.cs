@@ -48,6 +48,12 @@ internal sealed partial class MainWindow
         };
         Team.SelectedMechPart = () => Canvas.Mechanics.SelectedPart;
         Team.GoTo = GoToAnchor;
+        Team.MoreAnchors = MoreAnchors;
+        Team.GoToThread = GoToThread;
+        Team.CurrentCamera = () => Canvas.View is CanvasView.Assembly or CanvasView.Split or CanvasView.Mechanics && !Canvas.ShowingSchematic
+            ? new CommentCamera(new Core.Geometry.Vector3(Canvas.Assembly.Camera.Target.X, Canvas.Assembly.Camera.Target.Y, Canvas.Assembly.Camera.Target.Z),
+                Canvas.Assembly.Camera.Yaw, Canvas.Assembly.Camera.Pitch, Canvas.Assembly.Camera.Distance)
+            : null;
         Team.FlushCode = () => Canvas.Code.SaveAll();
         Team.CodeReplaced = Canvas.Code.Reopen;
         Team.DiffShown += overlay =>
@@ -202,7 +208,44 @@ internal sealed partial class MainWindow
         return true;
     }
 
+    /// <summary>Lo que «Comentar en» ofrece además de lo elegido, según la pestaña (§8.2).</summary>
+    private List<(CommentAnchor Anchor, string Label)> MoreAnchors()
+    {
+        var more = new List<(CommentAnchor Anchor, string Label)>();
+        if (Session is not { } session) return more;
+        if (Canvas.View == CanvasView.Code && Canvas.Code.CurrentLine() is { } line)
+            more.Add((new CommentAnchor(AnchorKind.Code) { Target = line.Entry, Detail = line.Line.ToString(System.Globalization.CultureInfo.InvariantCulture), Context = line.Text.Trim() },
+                $"{Path.GetFileName(line.Entry)}, línea {line.Line}"));
+        if (session.Guide is not null && session.GuidePath is { } guide)
+            more.Add((new CommentAnchor(AnchorKind.GuideStep) { Target = guide, Detail = (session.GuideStep + 1).ToString(System.Globalization.CultureInfo.InvariantCulture) },
+                $"paso {session.GuideStep + 1} de la guía"));
+        if (Canvas.View is CanvasView.Assembly or CanvasView.Split or CanvasView.Mechanics)
+        {
+            var target = Canvas.Assembly.Camera.Target;
+            var point = new Core.Geometry.Vector3(target.X, target.Y, target.Z);
+            more.Add((new CommentAnchor(AnchorKind.Point) { Point = point }, $"el punto que mira la vista ({point.X * 1000:0.#}; {point.Y * 1000:0.#}; {point.Z * 1000:0.#}) mm"));
+        }
+        if (_timelineOpen && session.Selected is { } selected && session.Views.Circuit.Components.Find(c => c.Reference == selected) is { } piece
+            && session.Views.Assembly.Animation?.Actions.Find(a => a.Target == piece.Uid) is { } action)
+            more.Add((new CommentAnchor(AnchorKind.AnimationAction) { Target = action.Id }, $"la animación de {selected}"));
+        return more;
+    }
+
     // ---- Ir ----
+
+    /// <summary>«Ir» de un hilo: la pestaña donde se escribió y su cámara (comentario con vista), y luego lo anclado.</summary>
+    private void GoToThread(CommentThread thread)
+    {
+        var view = thread.View switch { "esquema" => CanvasView.Schematic, "mecanica" => CanvasView.Mechanics, "codigo" => CanvasView.Code, "montaje" => CanvasView.Assembly, _ => (CanvasView?)null };
+        if (view is { } v && Canvas.View != v) SetView(v);
+        GoToAnchor(thread.Anchor);
+        if (thread.Camera is { } c && Canvas.View is CanvasView.Assembly or CanvasView.Split or CanvasView.Mechanics)
+        {
+            var camera = Canvas.Assembly.Camera;
+            (camera.Target, camera.Yaw, camera.Pitch, camera.Distance) = (c.Target.ToNumerics(), c.Yaw, c.Pitch, c.Distance);
+            Canvas.Assembly.Invalidate();
+        }
+    }
 
     private void GoToAnchor(CommentAnchor anchor)
     {

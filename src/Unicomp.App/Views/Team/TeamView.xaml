@@ -28,7 +28,7 @@
                     <ComboBoxItem Content="Todos los abiertos" />
                     <ComboBoxItem Content="Resueltos" />
                 </ComboBox>
-                <TextBlock x:Name="AnchorText" TextWrapping="Wrap" Style="{StaticResource CaptionTextStyle}" />
+                <ComboBox x:Name="AnchorChoice" Header="Comentar en" HorizontalAlignment="Stretch" AutomationProperties.Name="Sobre qué va el comentario" />
                 <TextBox x:Name="NewComment" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="56" PlaceholderText="Escribe un comentario (@Alias menciona)" AutomationProperties.Name="Comentario nuevo" />
                 <Button x:Name="CommentButton" Content="Comentar" Click="OnComment" AutomationProperties.Name="Comentar lo elegido" />
                 <StackPanel x:Name="Threads" Spacing="8" />
