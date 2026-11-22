@@ -206,6 +206,37 @@ public sealed class MicroPythonTests(ITestOutputHelper output)
     }
 
     [MicroPythonFact]
+    public void Entrar_en_el_REPL_en_crudo_justo_tras_un_reinicio_en_blando_con_main_py_en_bucle()
+    {
+        // Revisión ucrev4 (visto en la autoprueba): Ctrl+R sube main.py y reinicia en blando; un Ctrl+C que llega mientras el micro
+        // reinicia se pierde y main.py se queda en su bucle. Enter repite el Ctrl+C hasta entrar.
+        var (live, host) = Start(_ => { });
+        using (host)
+        using (live)
+        using (var link = new SimulationReplLink(live, Micro))
+        {
+            Until(live, () => live.Serial(Micro).Contains(">>> ", StringComparison.Ordinal), 90, "llegó el indicador «>>> »");
+            var repl = new RawRepl(link) { Timeout = 30 };
+            repl.Enter();
+            new ReplFiles(repl).Put("/main.py", MicroPythonProject.Template);
+            repl.Leave();
+            repl.SoftReset();
+            var again = new RawRepl(link) { Timeout = 30 };
+            try
+            {
+                again.Enter();
+            }
+            finally
+            {
+                output.WriteLine(Printable(live.Serial(Micro)[^Math.Min(600, live.Serial(Micro).Length)..]));
+            }
+
+            Assert.Equal("2\r\n", again.Execute("print(1 + 1)").Output);
+            new ReplFiles(again).Delete("/main.py");
+        }
+    }
+
+    [MicroPythonFact]
     public void El_canal_de_temperatura_en_MicroPython_con_onewire_y_ds18x20_lee_el_DS18B20_simulado()
     {
         var (live, host) = Start(Ds18b20OnG4);

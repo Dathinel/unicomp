@@ -146,7 +146,7 @@ internal sealed partial class CodeView
                     body(repl);
                     if (leave) repl.Leave();
                 }
-                catch (Exception e) when (e is ReplException or OperationCanceledException or IOException)
+                catch (Exception e) when (e is ReplException or OperationCanceledException or IOException or UnauthorizedAccessException)
                 {
                     repl.Abort();
                     throw;

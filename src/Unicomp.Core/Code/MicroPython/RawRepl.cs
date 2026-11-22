@@ -77,10 +77,26 @@ public sealed class RawRepl(IReplLink link)
     /// <summary>Interrumpe lo que corra, entra en el REPL en crudo (su indicador «>» lo consume el primer programa, como en <c>pyboard.py</c>).</summary>
     public void Enter()
     {
-        link.Write([(byte)'\r', CtrlC, CtrlC]);
-        Drain(0.3);
-        link.Write([(byte)'\r', CtrlA]);
-        ReadUntil(RawBanner, Timeout, "el micro no entró en el REPL en crudo (¿tiene MicroPython y no está ocupado?)");
+        // Un Ctrl+C que llega mientras el micro arranca (tras un reinicio en blando, que en el ESP32 reinicia el chip) se pierde y
+        // main.py se queda en su bucle: se repite cada 2 s del canal hasta el plazo.
+        const double retry = 2;
+        double start = link.Now;
+        long wall = Stopwatch.GetTimestamp();
+        while (true)
+        {
+            link.Write([(byte)'\r', CtrlC, CtrlC]);
+            Drain(0.3);
+            link.Write([(byte)'\r', CtrlA]);
+            double left = Timeout - (link.Now - start);
+            try
+            {
+                ReadUntil(RawBanner, Math.Min(left, retry), "el micro no entró en el REPL en crudo (¿tiene MicroPython y no está ocupado?)");
+                return;
+            }
+            catch (ReplException) when (left > retry && link.Now >= start && Stopwatch.GetElapsedTime(wall) < WallTimeout)
+            {
+            }
+        }
     }
 
     /// <summary>Sale del REPL en crudo al normal (Ctrl+B).</summary>
