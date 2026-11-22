@@ -764,10 +764,7 @@ internal sealed partial class MechanicsView
     /// <summary>Pasos automáticos por las uniones (un paso de deshacer); devuelve cuántos.</summary>
     public int AutoExplode()
     {
-        if (_services is null || _commercials is not { } commercials) return 0;
-        var model = _services.Session.Views.Assembly.Mechanics;
-        var boxes = ExplodedView.Boxes(model, commercials, ModeledMesh);
-        var steps = ExplodedView.Auto(model, ExplodedView.Centers(boxes), boxes: boxes);
+        if (_services is null || AutoExplodeSteps() is not { } steps) return 0;
         _services.Session.Views.EditMechanics("explosionado automático", m =>
         {
             m.Explode.Clear();
@@ -777,6 +774,27 @@ internal sealed partial class MechanicsView
         _services.Shell.Refresh($"{Count(steps.Count, "paso", "pasos")} de explosionado por las uniones; Ctrl+Mayús+E lo anima.");
         return steps.Count;
     }
+
+    /// <summary>Los pasos automáticos por las uniones y relaciones (C4), sin escribirlos en el montaje; null sin biblioteca de comerciales.</summary>
+    public List<ExplodeStep>? AutoExplodeSteps()
+    {
+        if (_services is null || _commercials is not { } commercials) return null;
+        var model = _services.Session.Views.Assembly.Mechanics;
+        var boxes = ExplodedView.Boxes(model, commercials, ModeledMesh);
+        return ExplodedView.Auto(model, ExplodedView.Centers(boxes), boxes: boxes);
+    }
+
+    /// <summary>La caja de todas las piezas (metros), para el giro alrededor en Mecánica; null sin piezas o sin biblioteca.</summary>
+    public Core.Geometry.Aabb? PartsBounds()
+    {
+        if (_services is null || _commercials is not { } commercials || _services.Session.Views.Assembly.Mechanics.Parts.Count == 0) return null;
+        var boxes = ExplodedView.Boxes(_services.Session.Views.Assembly.Mechanics, commercials, ModeledMesh).Values.ToList();
+        static Core.Geometry.Vector3 M(double x, double y, double z) => new((float)(x / 1000), (float)(y / 1000), (float)(z / 1000));
+        return new Core.Geometry.Aabb(M(boxes.Min(b => b.Min.X), boxes.Min(b => b.Min.Y), boxes.Min(b => b.Min.Z)), M(boxes.Max(b => b.Max.X), boxes.Max(b => b.Max.Y), boxes.Max(b => b.Max.Z)));
+    }
+
+    /// <summary>Enseña los marcos de una toma grabada (A2) como los de la física al simular; null vuelve a las Poses.</summary>
+    public void ShowTakeFrames(IReadOnlyDictionary<string, Rigid>? frames) => ShowFrames(frames);
 
     private void FillExplodeSteps(MechanicsModel model)
     {

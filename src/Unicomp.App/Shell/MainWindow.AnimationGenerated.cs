@@ -1,0 +1,205 @@
+using System.Diagnostics;
+using System.Globalization;
+using Microsoft.UI.Dispatching;
+using Rodaje.Core.Timing;
+using Unicomp.App.Services.Settings;
+using Unicomp.Core.Animation;
+using Unicomp.Core.Editor;
+
+namespace Unicomp.App.Shell;
+
+/// <summary>
+/// Las animaciones generadas de la ronda A2 (diseno-equipo-animacion-plataformas.md §4) desde el panel, el menú Ver › Generar animación y la
+/// paleta: el montaje desde la guía, el explosionado y el ensamblado del CAD, el giro alrededor y grabar la toma de la simulación (Mayús+R con
+/// el panel enfocado). La lógica es de <see cref="AnimationGenerator"/>; aquí se elige la fuente, se graba y se pinta la toma del cabezal.
+/// </summary>
+internal sealed partial class MainWindow
+{
+    private SimulationTake? _recording;
+    private long _recordingAt;
+    private long _recordingStarted;
+    private EditorSession? _recordingSession;
+    private DispatcherQueueTimer? _recordingTimer;
+    private (string File, byte[] Data, SimulationTake? Take)? _takeCache;
+    private bool _takeFrames;
+    private (EditorSession? Session, long Ticks, int Version, bool Active) _takeKey;
+
+    /// <summary>Los ids de generar y grabar; los demás <c>anim.*</c> son del panel.</summary>
+    private bool ExecuteGenerated(string id)
+    {
+        if (Session is not { } session)
+        {
+            return false;
+        }
+
+        switch (id)
+        {
+            case "anim.generateGuide":
+                if (session.Guide is not { } guide)
+                {
+                    Refresh("Abre la guía del montaje (Guía › Abrir guía…) para generar su montaje paso a paso.");
+                    return true;
+                }
+
+                Generated(AnimationGenerator.FromGuide(session, guide));
+                return true;
+            case "anim.generateExplode":
+            case "anim.generateAssemble":
+                var mechanics = session.Views.Assembly.Mechanics;
+                var steps = mechanics.Explode.Count > 0 ? mechanics.Explode : Canvas.Mechanics.AutoExplodeSteps() ?? [];
+                Generated(AnimationGenerator.Explode(session, steps, assemble: id == "anim.generateAssemble"));
+                return true;
+            case "anim.generateTurntable":
+                var bounds = Canvas.View == CanvasView.Mechanics && Canvas.Mechanics.PartsBounds() is { } parts ? parts : session.SceneBounds();
+                var turn = AnimationGenerator.Turntable(session, bounds);
+                session.Animation.GoToStart();
+                if (!session.Animation.LookThrough)
+                {
+                    ToggleAnimLookThrough();
+                }
+
+                Generated(turn);
+                return true;
+            case "anim.recordTake":
+                ToggleRecording(session);
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    private void Generated(GenerationResult result)
+    {
+        Timeline.FitAll();
+        Canvas.Assembly.Invalidate();
+        Refresh(result.Message);
+    }
+
+    /// <summary>Mayús+R o «● Grabar toma»: empieza a guardar los estados de la simulación (que tiene que estar corriendo) o para y deja la pista en el cabezal donde empezó.</summary>
+    private void ToggleRecording(EditorSession session)
+    {
+        if (_recording is not null)
+        {
+            FinishRecording();
+            return;
+        }
+
+        if (!session.Live.Running)
+        {
+            Refresh("Arranca la simulación (F5) y pulsa «● Grabar toma»: graba en tiempo de simulación lo que pasa, con la física si está activada.");
+            return;
+        }
+
+        session.Live.Replay = null;
+        _recording = new SimulationTake();
+        _recordingSession = session;
+        _recordingAt = session.Animation.Transport.FrameStartTicks;
+        _recordingStarted = Stopwatch.GetTimestamp();
+        _recordingTimer ??= DispatcherQueue.CreateTimer();
+        _recordingTimer.Interval = TimeSpan.FromMilliseconds(16);
+        _recordingTimer.IsRepeating = true;
+        _recordingTimer.Tick -= OnRecordingTick;
+        _recordingTimer.Tick += OnRecordingTick;
+        _recordingTimer.Start();
+        Timeline.Recording = true;
+        Timeline.Tick(force: true);
+        Refresh("Grabando la toma: pulsa otra vez «● Grabar toma» (Mayús+R) para pararla; parar la simulación también la termina.");
+    }
+
+    private void OnRecordingTick(DispatcherQueueTimer sender, object args)
+    {
+        if (_recording is not { } take || _recordingSession is not { } session)
+        {
+            sender.Stop();
+            return;
+        }
+
+        if (!ReferenceEquals(Session, session) || !session.Live.Running)
+        {
+            FinishRecording();
+            return;
+        }
+
+        if (session.Live.Snapshot is { } snapshot)
+        {
+            take.Add(snapshot, Canvas.Mechanics.Physics?.Frames());
+        }
+    }
+
+    private void FinishRecording()
+    {
+        _recordingTimer?.Stop();
+        var (take, session) = (_recording, _recordingSession);
+        _recording = null;
+        _recordingSession = null;
+        Timeline.Recording = false;
+        Timeline.Tick(force: true);
+        if (take is null || session is null || !ReferenceEquals(Session, session))
+        {
+            return;
+        }
+
+        if (take.Count < 2)
+        {
+            Refresh("La toma quedó vacía: la simulación no avanzó mientras grababa.");
+            return;
+        }
+
+        double wall = Stopwatch.GetElapsedTime(_recordingStarted).TotalSeconds;
+        take.Speed = wall > 0 ? take.Duration / wall : 1;
+        string id = AnimationGenerator.AddTake(session, take, _recordingAt);
+        Timeline.FitAll();
+        Refresh($"Toma «{id}»: {take.Duration.ToString("0.0", CultureInfo.CurrentCulture)} s de simulación ({take.Count} estados, ×{take.Speed.ToString("0.00", CultureInfo.CurrentCulture)} del tiempo real) desde los {(_recordingAt / (double)Time.TicksPerSecond).ToString("0.0", CultureInfo.CurrentCulture)} s; para la simulación y reproduce el panel para verla sin volver a simular.");
+    }
+
+    /// <summary>Cada tic del panel: con la simulación parada, el 3D, el esquema y el inspector enseñan la toma que cubre el cabezal (y sus piezas de la física).</summary>
+    private void SyncTake()
+    {
+        if (Session is not { } session)
+        {
+            return;
+        }
+
+        var live = session.Live;
+        SimulationTake? Load(string file)
+        {
+            if (!session.Views.Assembly.Mechanics.Files.TryGetValue(file, out var data))
+            {
+                return null;
+            }
+
+            if (_takeCache is not { } cached || cached.File != file || !ReferenceEquals(cached.Data, data))
+            {
+                _takeCache = cached = (file, data, AnimationGenerator.LoadTake(session, file));
+            }
+
+            return cached.Take;
+        }
+
+        bool active = _recording is null && !live.Running && session.Animation.Open;
+        // Solo se rehace si cambió el cabezal, la animación o el estado: parado en un cuadro, la escena quieta no gasta.
+        var key = (session, session.Animation.EvaluatedTicks, session.Animation.Version, active);
+        if (key == _takeKey)
+        {
+            return;
+        }
+
+        _takeKey = key;
+        var hit = active ? AnimationGenerator.TakeAt(session, session.Animation.EvaluatedTicks, Load) : null;
+        var shown = hit is { } h ? h.Take.SnapshotAt(h.Seconds, session.Views.Circuit, session.Views.Catalog) : null;
+        var frames = hit is { } f ? f.Take.FramesAt(f.Seconds) : null;
+        if (shown is null && live.Replay is null && !_takeFrames)
+        {
+            return;
+        }
+
+        live.Replay = shown;
+        if (frames is not null || _takeFrames)
+        {
+            Canvas.Mechanics.ShowTakeFrames(frames);
+            _takeFrames = frames is not null;
+        }
+
+        Canvas.Assembly.Invalidate();
+    }
+}

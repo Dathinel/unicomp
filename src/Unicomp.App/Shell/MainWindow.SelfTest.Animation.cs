@@ -137,6 +137,7 @@ internal sealed partial class MainWindow
             throw new InvalidDataException($"Autoprueba: tras guardar y abrir hay {reopened.Markers.Count} marcadores (2), {reopened.Cameras.Count} cámaras (2) y {reopened.Actions.Count} acciones (3).");
         }
 
+        string generated = await SelfTestGeneratedAsync(dist);
         Invoke("view.timeline");
         session.Clear();
         if (Timeline.Visibility != Visibility.Collapsed || anim.Open)
@@ -144,7 +145,7 @@ internal sealed partial class MainWindow
             throw new InvalidDataException($"Autoprueba: al cerrar, el panel está {Timeline.Visibility} y la animación {(anim.Open ? "sigue abierta" : "cerrada")}.");
         }
 
-        return $"animacion: panel bajo el lienzo ({diamonds} rombos y {markers} marcadores, {curveHits} puntos en Curvas), I puso {channels} canales, el autoclave dejó el montaje quieto y X = {xAtMid:0.00} mm a los 1,5 s, la cámara cambia por marcador (Cámara 1 → Cámara 2), reproducir pintó {painted} cuadros, deshacer y rehacer quitan y devuelven el marcador de la segunda cámara, y guardar y abrir conserva todo\n";
+        return $"animacion: panel bajo el lienzo ({diamonds} rombos y {markers} marcadores, {curveHits} puntos en Curvas), I puso {channels} canales, el autoclave dejó el montaje quieto y X = {xAtMid:0.00} mm a los 1,5 s, la cámara cambia por marcador (Cámara 1 → Cámara 2), reproducir pintó {painted} cuadros, deshacer y rehacer quitan y devuelven el marcador de la segunda cámara, y guardar y abrir conserva todo{generated}\n";
     }
 
     /// <summary>
