@@ -18,6 +18,17 @@ Toda función nueva se mide contra eso: ¿acerca a que un universitario saque su
 | 1 | Estación meteorológica (Sensores, guía 8) | `D:\cosas uni\Sensores\estacion_meteorologica` | En curso: `prueba-estacion.md` |
 | 2 | Organizador de monedas, «Sistema de Logística de Monedas Inteligentes» (Micros, proyecto final) | `D:\cosas uni\Micros\Micros teoria\github\Sensores-Teoria\proyecto-final` (lista y justificación de componentes en `D:\cosas uni\Micros\Micros teoria\github\`) | Mecánica con piezas impresas o cortadas, actuadores, sensores de paso, micro |
 | 3 | Proyecto de Sensores teoría, monitor de estrés y fatiga: electrodos y guantes (ECG, humedad de la piel/GSR, temperatura) | `D:\cosas uni\Proyecto Final Sensores` (`Canal1_ECG…`, `Canal2_GSR_Piel`, `Canal3_Temperatura_DS18B20`, `diseno`, `manual_armado`) | Amplificador de instrumentación, señales pequeñas, filtros, electrodos |
+| 4 | **Modo caos** (Daniel, 22-nov: «igual que en Rodaje», para sacar la 0.0.1 lo más pulida posible) | Los tres proyectos de arriba, en el exe AOT publicado | Que nada rompa a Unicomp: ver abajo |
+
+### Prueba de fuego 4: modo caos
+
+Va la última, antes del repaso final con ratón, y se repite tras cada arreglo hasta que una pasada larga no deje fallos. Corre el exe AOT publicado (no Debug), de fondo como la autoprueba (`build\app.ps1 -Caos [-Semilla n] [-Minutos m]`), con `UNICOMP_DATOS` propio.
+
+- **Acciones al azar con semilla** (la semilla y la lista de acciones quedan en el informe, así que cualquier fallo se reproduce igual): comandos del catálogo de atajos y de la paleta, clics y arrastres en el 3D y el esquema, cambiar de pestaña, abrir y cerrar paneles, editar el código, Ctrl+Z/Ctrl+Y en ráfaga, simular/pausar/reiniciar, compilar y cargar, depurar y pasos, generar animaciones y tomas, exportar (STL, STEP, DXF, PDF, informe), guardar, abrir, guardar como, cerrar con cambios.
+- **Interrupciones a destiempo:** Cancelar en mitad de cada operación con barra; matar QEMU, gdb, arduino-cli, clangd y OpenSCAD mientras trabajan; cortar el puerto 3333 y la cámara; cerrar la ventana a mitad de un guardado.
+- **Datos hostiles:** abrir proyectos dañados, truncados, de una versión futura o con archivos que faltan (mallas, firmware, tomas, comentarios); catálogo y bibliotecas con entradas rotas; disco lleno y carpeta sin permiso de escritura; rutas largas y con tildes, espacios y emojis; dos instancias sobre la misma carpeta.
+- **Invariantes que se comprueban tras cada acción:** ninguna excepción sin atrapar ni cierre; la interfaz responde en < 2 s (sin cuelgues; un vigilante saca la pila si no); deshacer todo devuelve el proyecto exacto del principio (huella del `montaje.json`); guardar y abrir da el mismo proyecto; nada se pierde ni se corrompe (los archivos del proyecto siempre se leen); la memoria y los procesos hijos no crecen sin límite; ningún proceso hijo queda huérfano al cerrar; los avisos dicen la causa en español.
+- **Terminado cuando:** 3 corridas de 60 min con semillas distintas sobre cada proyecto de prueba sin un solo fallo, y cada fallo encontrado por el camino arreglado con su prueba que antes fallaba (y su semilla convertida en prueba de regresión).
 
 ## Ideas
 
