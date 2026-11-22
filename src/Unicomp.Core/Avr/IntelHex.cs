@@ -24,12 +24,14 @@ public static class IntelHex
             foreach (byte b in rec) sum += b;
             if (sum != 0) throw new FormatException($"Línea {line} del HEX: la suma de comprobación no cuadra.");
             int address = rec[1] << 8 | rec[2];
+            if (rec[3] is 2 or 4 && count != 2) throw new FormatException($"Línea {line} del HEX: el registro de dirección trae {count} bytes y no 2.");
             switch (rec[3])
             {
                 case 0:
                     for (int i = 0; i < count; i++)
                     {
                         int a = upper + address + i;
+                        if (a < 0 || a >= MaxImage) throw new FormatException($"Línea {line} del HEX: dirección 0x{a:X} fuera de la flash.");
                         bytes[a] = rec[4 + i];
                         end = Math.Max(end, a + 1);
                     }
@@ -51,6 +53,9 @@ public static class IntelHex
         }
         return Image(bytes, end);
     }
+
+    /// <summary>La flash más grande de un AVR (256 KiB del ATmega2560): más allá, el HEX no es de un AVR.</summary>
+    public const int MaxImage = 256 * 1024;
 
     private static string Short(string s) => s.Length > 20 ? s[..20] + "…" : s;
 

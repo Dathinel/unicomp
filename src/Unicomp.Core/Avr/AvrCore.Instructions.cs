@@ -306,13 +306,8 @@ public sealed partial class AvrCore
         do
         {
         _irqBlock = false;
-        if ((uint)_pc >= (uint)code.Length)
-        {
-            IllegalCount++;
-            _pc = 0;
-            _cycle++;
-            continue;
-        }
+        // El PC tiene los bits justos de la flash: un salto o un RET fuera de ella da la vuelta, como en el chip.
+        _pc &= code.Length - 1;
         ref readonly Inst i = ref code[_pc];
         int d = i.D;
         _pc++;

@@ -135,7 +135,16 @@ public sealed class AvrGdbStub : IDisposable
             while ((b = s.ReadByte()) >= 0 && b != '#') packet.Append((char)b);
             if (b < 0 || s.ReadByte() < 0 || s.ReadByte() < 0) return;
             s.WriteByte((byte)'+');
-            string? reply = Handle(packet.ToString());
+            string? reply;
+            try
+            {
+                reply = Handle(packet.ToString());
+            }
+            catch (Exception e) when (e is FormatException or ArgumentException or OverflowException or IndexOutOfRangeException)
+            {
+                // Un paquete mal formado no tira la app: gdb recibe un error.
+                reply = "E01";
+            }
             if (reply is not null) Send(reply);
         }
     }
@@ -198,7 +207,7 @@ public sealed class AvrGdbStub : IDisposable
             case 'm':
             {
                 var (addr, len) = AddressLength(p.AsSpan(1));
-                var buffer = new byte[Math.Min(len, 4096)];
+                var buffer = new byte[Math.Clamp(len, 0, 4096)];
                 lock (_gate)
                     for (int i = 0; i < buffer.Length; i++) buffer[i] = Peek(addr + i);
                 return Hex(buffer);
@@ -299,7 +308,7 @@ public sealed class AvrGdbStub : IDisposable
     private byte Peek(long addr) => addr switch
     {
         >= EepromBase => addr - EepromBase < _core.Eeprom.Length ? _core.Eeprom[addr - EepromBase] : (byte)0,
-        >= SramBase => _core.Peek((int)(addr - SramBase)),
+        >= SramBase => addr - SramBase is >= AvrCore.IoStart and < AvrCore.ExtIoEnd and not (0xC6 or 0x4E or 0x4D) ? _core.ReadIo((int)(addr - SramBase)) : _core.Peek((int)(addr - SramBase)),
         _ => addr / 2 < _core.Flash.Length ? (byte)(_core.Flash[addr / 2] >> (int)(addr % 2 * 8)) : (byte)0xFF,
     };
 
@@ -312,7 +321,9 @@ public sealed class AvrGdbStub : IDisposable
         else if (addr >= SramBase)
         {
             int a = (int)(addr - SramBase);
-            if (a < _core.Data.Length) _core.Data[a] = v;
+            // La E/S por sus registros (PORTB = 0x20 enciende el LED); UDR0 y SPDR mandarían un byte y se escriben sin efecto.
+            if (a is >= AvrCore.IoStart and < AvrCore.ExtIoEnd and not (0xC6 or 0x4E)) _core.WriteIo(a, v);
+            else if (a < _core.Data.Length) _core.Data[a] = v;
         }
     }
 

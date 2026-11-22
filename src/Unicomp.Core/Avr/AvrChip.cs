@@ -131,6 +131,11 @@ public sealed class AvrChip
         Eeprom = new AvrEeprom(c, VEeReady);
         c.Attach(Eeprom);
         c.SleepEnabled = () => (c.Data[0x53] & 1) != 0;
+        // Tabla 9-1 de la hoja: en Power-down y Standby solo despiertan INT0/1, PCINT, TWI y WDT; en Power-save y Extended Standby, además el Timer2.
+        // shortcut: los relojes de los temporizadores siguen contando dormidos (en el chip se paran) y no se suman los 4 ciclos de despertar.
+        const ulong Async = 1ul << VInt0 | 1ul << VInt1 | 1ul << VPcint0 | 1ul << VPcint1 | 1ul << VPcint2 | 1ul << VWdt | 1ul << VTwi;
+        const ulong T2 = 1ul << VT2CompA | 1ul << VT2CompB | 1ul << VT2Ovf;
+        c.WakeMask = () => ((c.Data[0x53] >> 1) & 7) switch { 2 or 6 => Async, 3 or 7 => Async | T2, _ => ulong.MaxValue };
         c.MapIo(0x60, a => c.Data[a], (a, v) =>
         {
             c.Data[a] = (byte)(v & ~0x80);

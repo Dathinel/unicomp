@@ -178,6 +178,9 @@ public sealed class CircuitMcuPort : IMcuPort
         return gpio == McuEdge.En ? _level[CosimLayout.Gpios] : gpio is >= 0 and < CosimLayout.Gpios && _index[gpio] >= 0 && _level[gpio];
     }
 
+    /// <summary>Solo en el ESP32 los números 6–11 son de la flash; en el AVR son D6–D11 y valen lo que dé el circuito.</summary>
+    public bool InitialLevel(int gpio) => Family == McuFamily.Esp32 ? CosimLayout.IsFlash(gpio) || Level(gpio) : Level(gpio);
+
     public void ApplyPinState(ulong worldNs, PinState state)
     {
         int g = state.Gpio, i = _index[g];

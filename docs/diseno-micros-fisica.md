@@ -2235,3 +2235,25 @@ Las decisiones del diseño se tomaron sin preguntar; las desviaciones van abajo 
 - **No emulado** (avisa si se usa): perro guardián, CLKPR, captura de entrada, comparador analógico, TWI y SPI esclavos; tampoco el sincronizador de 1,5 ciclos de PINx, el bloqueo de comparación tras escribir TCNT, el sensor de temperatura del ADC ni la EEPROM entre rearmados.
 - **La placa se da por alimentada por USB:** VIN es una entrada de señal, no de alimentación (si no, sin nada en VIN el 5V quedaba a 0 V).
 - **El AHT20+BMP280 del catálogo es de 3,3 V:** con el Uno a 5 V avisa de sus pines (bien); a 3,3 V el bus no pasa el VIH de la TWI (0,7·VCC, como dice la hoja). Falta un conversor de nivel en el catálogo.
+
+### Revisión de F9 (22-nov, revisión de lectura independiente, 13 hallazgos)
+
+La Cuadrilla estaba sin cuota (ChatGPT hasta las 13:48, Devin hasta las 14:28, Gemini hasta las 18:29): la revisión la hizo un agente de Claude aparte, sin ver estas notas. No encontró fallos en la CPU (decodificación, banderas y ciclos repasados a mano contra el manual). Cada hallazgo se comprobó leyendo el código; las pruebas están en `AvrRevisionTests` (se escribieron con el arreglo ya hecho: no se vieron fallar antes).
+
+| # | Hallazgo | Gravedad | Qué se hizo |
+|---|---|---|---|
+| 1 | La corrida 1 daba D6–D11 altos (la regla de la flash del ESP32, G6–G11) y D8 a GND se leía 1 | alta | `IMcuPort.InitialLevel`: solo el ESP32 sube la flash; prueba en el montaje |
+| 2 | Un paquete mal formado al gdbstub lanzaba en su hilo y cerraba la app | media | respuesta `E01`; prueba |
+| 3 | Si gdb mandaba «c» antes de que el coordinador mirase `Halted`, el micro salía por «datos inválidos» | media | `Halted` sigue verdadero hasta la siguiente `Await`; prueba |
+| 4 | Con el depurador, RESET bajo no paraba la CPU | media | `AvrMcu` no pasa por el gdbstub con RESET bajo; prueba |
+| 5 | Apagar TXEN con un byte en el búfer dejaba UDRE a 0 | media-baja | UDRE vuelve a 1 (*shortcut*: lo pendiente se corta en el acto); prueba |
+| 6 | gdb leía y escribía la E/S en `Data`, donde los periféricos no guardan su estado | media | por `ReadIo`/`WriteIo` salvo UDR0, SPDR y SPSR (con efectos al leerse); prueba |
+| 7 | Fase correcta con TOP = OCRnA: al cargar un TOP nuevo no da la vuelta | baja | **pendiente** |
+| 8 | SLEEP ignoraba el modo: en Power-down despertaba el Timer0 | baja | máscara de despertar por modo (tabla 9-1); *shortcut*: los temporizadores siguen contando dormidos y sin los 4 ciclos de despertar; prueba |
+| 9 | Empezar una trama borraba TXC | baja | ya no; prueba |
+| 10 | TCCR1B perdía ICNC1 e ICES1 | baja | se guardan; prueba |
+| 11 | Un HEX con un registro de dirección corto lanzaba `IndexOutOfRange` en el constructor | baja | `FormatException` y el micro en rojo; prueba |
+| 12 | Un salto fuera de la flash iba a 0 en lugar de dar la vuelta | baja | el PC se enmascara a 14 bits; prueba |
+| 13 | `ReachedNs` podía pasarse hasta 62 ns del objetivo (dudoso) | baja | se da el objetivo pedido |
+
+Una segunda pasada de otro modelo queda pendiente (la Cuadrilla sin cuota).

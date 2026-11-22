@@ -32,6 +32,9 @@ public interface IMcuPort
     /// <summary>El nivel lógico que ve ahora la entrada del GPIO (o de EN con −1): lo que va en la corrida 1 con t = 0.</summary>
     bool Level(int gpio);
 
+    /// <summary>El nivel de partida de la corrida 1 (t = 0): el del circuito y, en el ESP32, los pines de la flash (G6–G11) altos.</summary>
+    bool InitialLevel(int gpio) => CosimLayout.IsFlash(gpio) || Level(gpio);
+
     void ApplyPinState(ulong worldNs, PinState state);
 
     void ApplyPwm(ulong worldNs, in PwmDescriptor pwm);
@@ -539,7 +542,7 @@ public sealed class CosimCoordinator : IDisposable
             {
                 _first = false;
                 for (int g = 0; g < CosimLayout.Gpios; g++)
-                    if (CosimLayout.Exists(g) && !Engine.PostPinLevel(0, g, CosimLayout.IsFlash(g) || Port.Level(g))) Fail("W2M lleno en la corrida 1");
+                    if (CosimLayout.Exists(g) && !Engine.PostPinLevel(0, g, Port.InitialLevel(g))) Fail("W2M lleno en la corrida 1");
                 // El nivel de partida de EN: el reinicio va en su flanco de subida, así que el módulo lo tiene que saber desde t = 0.
                 if (!Engine.PostEnLevel(0, Port.Level(McuEdge.En))) Fail("W2M lleno en la corrida 1");
                 // Layout 1.2: el 1-Wire y el SPI van por llamadas en los pines que lo necesitan.

@@ -125,6 +125,9 @@ public sealed partial class AvrCore
     /// <summary>Un código que no es una instrucción (o un salto fuera de la flash): la CPU sigue como NOP y lo cuenta.</summary>
     public int IllegalCount { get; private set; }
 
+    /// <summary>Los vectores que despiertan del modo de reposo de ahora (SMCR.SM): en Power-down, solo INT, PCINT, TWI y WDT.</summary>
+    public Func<ulong> WakeMask { get; set; } = () => ulong.MaxValue;
+
     /// <summary>SMCR.SE: SLEEP solo duerme con este bit (lo da el chip).</summary>
     public Func<bool> SleepEnabled { get; set; } = () => true;
 
@@ -259,7 +262,7 @@ public sealed partial class AvrCore
                 ulong wake = Math.Min(_nextEvent, until);
                 if (wake > _cycle) _cycle = wake;
                 if (_cycle >= _nextEvent) Events();
-                if (_irq != 0 && (_sreg & FlagI) != 0) Interrupt();
+                if ((_irq & WakeMask()) != 0 && (_sreg & FlagI) != 0) Interrupt();
                 continue;
             }
             bool watch = _breaks is not null;

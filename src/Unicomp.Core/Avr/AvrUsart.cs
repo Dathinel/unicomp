@@ -111,7 +111,6 @@ public sealed class AvrUsart : AvrPeripheral
     private void StartFrame(ulong cycle, byte v)
     {
         _txEnd = cycle + FrameCycles;
-        _a &= unchecked((byte)~0x40);
         _tx(cycle, Baud, FrameNs, v);
         Plan();
     }
@@ -120,7 +119,12 @@ public sealed class AvrUsart : AvrPeripheral
     {
         bool wasTx = (_b & 0x08) != 0;
         _b = (byte)((v & ~0x02) | (_b & 0x02));
-        if (wasTx && (v & 0x08) == 0) (_buffer, _txEnd) = (null, ulong.MaxValue);
+        // shortcut: apagar TXEN corta lo pendiente al momento (el chip acaba la trama en curso); UDRE vuelve a 1.
+        if (wasTx && (v & 0x08) == 0)
+        {
+            (_buffer, _txEnd) = (null, ulong.MaxValue);
+            _a |= 0x20;
+        }
         if ((_b & 0x10) == 0)
         {
             _fifo.Clear();

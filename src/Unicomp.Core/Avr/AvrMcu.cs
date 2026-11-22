@@ -114,7 +114,9 @@ public sealed class AvrMcu : IMcuEngine, IAvrHost
         (_trackT0, _trackDt, _trackCount) = (t0Ns, dtNs, count);
     }
 
-    public void Release(ulong targetNs, CosimLayout.WorldBits flags) => _target = AvrChip.NsToCycles(targetNs);
+    public void Release(ulong targetNs, CosimLayout.WorldBits flags) => (_target, _targetNs) = (AvrChip.NsToCycles(targetNs), targetNs);
+
+    private ulong _targetNs;
 
     public bool SupportsBusCalls => true;
 
@@ -128,7 +130,12 @@ public sealed class AvrMcu : IMcuEngine, IAvrHost
     public McuRunEnd? Await(IMcuCallHandler calls)
     {
         if (Fault is not null) return null;
-        if (_gdb is { Halted: true }) return null;
+        if (_gdb is { Halted: true })
+        {
+            _haltedRun = true;
+            return null;
+        }
+        _haltedRun = false;
         _calls = calls;
         var clock = Stopwatch.StartNew();
         try
@@ -142,9 +149,14 @@ public sealed class AvrMcu : IMcuEngine, IAvrHost
                     a();
                 }
                 ulong until = _timed.Count > 0 ? Math.Min(_target, _timed.Keys[0].Cycle) : _target;
-                if (_gdb is { } gdb)
+                // Con RESET bajo la CPU no corre, con depurador o sin él.
+                if (_gdb is { } gdb && !_chip.HeldInReset)
                 {
-                    if (!gdb.Run(until)) return null;
+                    if (!gdb.Run(until))
+                    {
+                        _haltedRun = true;
+                        return null;
+                    }
                 }
                 else _chip.Run(until);
             }
@@ -160,7 +172,8 @@ public sealed class AvrMcu : IMcuEngine, IAvrHost
             _calls = null;
         }
         _runs++;
-        _reachedNs = Math.Max(_reachedNs, AvrChip.CyclesToNs(_target));
+        // El micro llega al primer ciclo en o tras el objetivo (hasta 62 ns más); se da el objetivo pedido, como QEMU con su icount.
+        _reachedNs = Math.Max(_reachedNs, _targetNs);
         return new McuRunEnd(_reachedNs, false);
     }
 
@@ -190,7 +203,10 @@ public sealed class AvrMcu : IMcuEngine, IAvrHost
 
     public bool SupportsDebug => _gdb is not null;
 
-    public bool Halted => _gdb?.Halted ?? false;
+    // Parado en la última corrida: lo sigue siendo hasta la próxima Await, aunque gdb mande «c» antes de que el coordinador lo mire.
+    public bool Halted => _haltedRun || (_gdb?.Halted ?? false);
+
+    private bool _haltedRun;
 
     public ulong HaltedNs => AvrChip.CyclesToNs(_chip.Core.Cycle);
 

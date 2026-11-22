@@ -38,7 +38,7 @@ public sealed class AvrTimer : AvrPeripheral
     {
         (_s, _pins, _pwm, _notice) = (spec, pins, pwm, notice);
         core.MapIo(spec.Tccra, _ => _tccra, (_, v) => Configure(() => _tccra = v));
-        core.MapIo(spec.Tccrb, _ => _tccrb, (_, v) => Configure(() => _tccrb = (byte)(v & 0x3F)));
+        core.MapIo(spec.Tccrb, _ => _tccrb, (_, v) => Configure(() => _tccrb = (byte)(v & (spec.Wide ? 0xDF : 0x0F))));
         if (spec.Tccrc != 0) core.MapIo(spec.Tccrc, _ => 0, null);
         core.MapIo(spec.Timsk, _ => _timsk, (_, v) => { _timsk = v; Irqs(); });
         core.MapIo(spec.Tifr, _ => { Sync(); return _tifr; }, (_, v) => { Sync(); _tifr &= (byte)~v; Irqs(); }, writeOneSemantics: true);
