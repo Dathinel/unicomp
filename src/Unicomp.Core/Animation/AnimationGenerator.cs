@@ -31,7 +31,9 @@ public static class AnimationGenerator
     /// <summary>Desde cuánto más arriba (mm) cae una pieza en el montaje paso a paso.</summary>
     public const double DropMillimetres = 60;
 
-    private const string TargetsParam = "targets", MarkersParam = "markers", CameraParam = "camera", HashParam = "hash";
+    private const string TargetsParam = "targets", MarkersParam = "markers", CameraParam = "camera", HashParam = "hash", PreviousCameraParam = "previousCamera", BoundAtParam = "boundAt";
+    // Separa los ids de las listas de Params: un id de pieza importada puede llevar comas.
+    private const char ListSeparator = '\n';
     private static readonly Vec3 GuideView = Vec3.Normalize(new Vec3(0.35f, 0.9f, 1f));
 
     // --- 4.1 Montaje paso a paso ---
@@ -49,10 +51,13 @@ public static class AnimationGenerator
         var views = session.Views;
         var mapping = GuideRunner.Evaluate(guide, views.Circuit, views.Catalog, views.Layout).Mapping;
         string Mapped(string guideReference) => mapping.TryGetValue(guideReference, out var r) ? r : guideReference;
+        // Un pin escrito con su alias en la guía («GPIO12») es el mismo que el cable guarda con su nombre de catálogo («G12»).
+        var identity = new Circuit.PinIdentity(views.Circuit, views.Catalog);
+        Terminal Canonical(Terminal t) => t.Pin is { } pin ? Terminal.Of(identity.Of(pin)) : t;
         Terminal End(string text)
         {
             var end = GuideStep.ParseEnd(text);
-            return end.Pin is { } pin ? Terminal.Of(pin with { Component = Mapped(pin.Component) }) : end;
+            return Canonical(end.Pin is { } pin ? Terminal.Of(pin with { Component = Mapped(pin.Component) }) : end);
         }
 
         var steps = new List<(int Index, string Text, string Target, bool Wire, Vec3 Seat, Vec3 Center, float Size)>();
@@ -75,7 +80,7 @@ public static class AnimationGenerator
             else if (step.Kind == GuideStepKind.Connect && step.From is { } from && step.To is { } to)
             {
                 Terminal a = End(from), b = End(to);
-                var wire = views.Layout.Wires.Find(w => !used.Contains(w.Id) && (w.A == a && w.B == b || w.A == b && w.B == a));
+                var wire = views.Layout.Wires.Find(w => !used.Contains(w.Id) && Canonical(w.A) is var wa && Canonical(w.B) is var wb && (wa == a && wb == b || wa == b && wb == a));
                 if (wire is null || AutoPlace3D.Route(wire, views.Circuit, views.Layout, views.Catalog) is not { } route) { skipped++; continue; }
                 used.Add(wire.Id);
                 var points = route.Sample(16).Select(p => p.ToNumerics()).ToList();
@@ -221,8 +226,17 @@ public static class AnimationGenerator
                 FCurveEvaluator.RecalculateHandles(channel, model.FrameRate);
             }
             if (alone) model.Range = new TimeRange(0, turn);
-            var markers = Bind(model, model.Range.Start, camera.Id, force: true) ? new[] { model.Range.Start } : Array.Empty<long>();
-            Remember(model, GeneratedKind.Turntable, [camera.Id], markers, camera.Id, new() { ["seconds"] = Invariant(seconds) });
+            long start = model.Range.Start;
+            // Si el marcador del inicio ya tenía cámara (la del alumno), se apunta para devolvérsela al rehacer o al quitar el giro.
+            string? before = model.Markers.Find(m => m.Time == start)?.CameraId;
+            var markers = Bind(model, start, camera.Id, force: true) ? new[] { start } : Array.Empty<long>();
+            var extra = new Dictionary<string, string> { ["seconds"] = Invariant(seconds) };
+            if (before is not null && before != camera.Id)
+            {
+                extra[PreviousCameraParam] = before;
+                extra[BoundAtParam] = start.ToString(CultureInfo.InvariantCulture);
+            }
+            Remember(model, GeneratedKind.Turntable, [camera.Id], markers, camera.Id, extra);
             result = new GenerationResult(1, seconds, overwrote, $"Giro alrededor: la cámara «Giro» da una vuelta cada {seconds:0.#} s (Num 0 mira por ella){(overwrote ? "; se rehízo encima de retoques tuyos (Ctrl+Z los devuelve)" : "")}.");
         });
         return result!;
@@ -236,13 +250,15 @@ public static class AnimationGenerator
     /// <summary>
     /// Guarda la toma grabada en el montaje (§4.4) como una pista que empieza en <paramref name="at"/> (ticks): sus bytes van a los archivos del
     /// proyecto y la animación lleva la entrada <see cref="GeneratedKind.SimulationTake"/> con su archivo, su inicio y su duración. Deshacer
-    /// quita la pista. Devuelve el id.
+    /// quita la pista. Devuelve el id, o null si la toma ya no encaja con el circuito del montaje (se editó o se abrió otro mientras grababa):
+    /// una pista que nunca se podría reproducir no se guarda.
     /// </summary>
-    public static string AddTake(EditorSession session, SimulationTake take, long at)
+    public static string? AddTake(EditorSession session, SimulationTake take, long at)
     {
         ArgumentNullException.ThrowIfNull(session);
         ArgumentNullException.ThrowIfNull(take);
         if (take.Count == 0) throw new ArgumentException("La toma está vacía.", nameof(take));
+        if (take.SnapshotAt(0, session.Views.Circuit, session.Views.Catalog) is null) return null;
         var files = session.Views.Assembly.Mechanics.Files;
         string id = "toma1";
         for (int n = 2; files.ContainsKey(TakeFolder + id + ".bin") || session.Views.Assembly.Animation?.Generated.Exists(g => g.Id == id) == true; n++) id = "toma" + n.ToString(CultureInfo.InvariantCulture);
@@ -283,6 +299,28 @@ public static class AnimationGenerator
             double seconds = (double)(ticks - at) / Time.TicksPerSecond;
             if (seconds > take.Duration + take.Interval) continue;
             return (g, take, seconds);
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// Si en ese tick hay una pista de toma que no se puede enseñar, por qué («falta su archivo», «está dañada», «el circuito cambió»); null si no
+    /// hay ninguna o se ve bien. Así una pista muerta no calla.
+    /// </summary>
+    public static string? TakeProblemAt(EditorSession session, long ticks, Func<string, SimulationTake?> load)
+    {
+        ArgumentNullException.ThrowIfNull(session);
+        ArgumentNullException.ThrowIfNull(load);
+        if (session.Views.Assembly.Animation is not { } model) return null;
+        foreach (var g in model.Generated.Where(g => g.Kind == GeneratedKind.SimulationTake).Reverse())
+        {
+            if (!long.TryParse(g.Params.GetValueOrDefault("at"), NumberStyles.Integer, CultureInfo.InvariantCulture, out long at) || ticks < at) continue;
+            double declared = double.TryParse(g.Params.GetValueOrDefault("seconds"), NumberStyles.Float, CultureInfo.InvariantCulture, out double s) ? s : 0;
+            if ((double)(ticks - at) / Time.TicksPerSecond > declared + SimulationTake.DefaultInterval) continue;
+            string file = g.Params.GetValueOrDefault("file") ?? "";
+            if (!session.Views.Assembly.Mechanics.Files.ContainsKey(file)) return $"La toma «{g.Id}» no se ve: falta su archivo {file} en el proyecto.";
+            if (load(file) is not { } take) return $"La toma «{g.Id}» no se ve: su archivo {file} está dañado.";
+            return take.SnapshotAt(0, session.Views.Circuit, session.Views.Catalog) is null ? $"La toma «{g.Id}» no se ve: el circuito cambió desde que se grabó." : null;
         }
         return null;
     }
@@ -334,11 +372,17 @@ public static class AnimationGenerator
         var old = model.Generated.Find(g => g.Kind == kind);
         if (old is null) return false;
         var targets = Split(old.Params.GetValueOrDefault(TargetsParam));
-        bool touched = old.Params.GetValueOrDefault(HashParam) != Fingerprint(model, targets, kind);
-        if (old.Params.GetValueOrDefault(CameraParam) is { Length: > 0 } camera) AnimationEdit.RemoveCamera(model, camera);
+        string? camera = old.Params.GetValueOrDefault(CameraParam) is { Length: > 0 } c ? c : null;
+        bool touched = old.Params.GetValueOrDefault(HashParam) != Fingerprint(model, targets, kind, camera);
+        if (camera is not null) AnimationEdit.RemoveCamera(model, camera);
         Clear(model, targets, kind);
         foreach (var t in Split(old.Params.GetValueOrDefault(MarkersParam)))
             if (long.TryParse(t, NumberStyles.Integer, CultureInfo.InvariantCulture, out long time)) AnimationEdit.RemoveMarker(model, time);
+        // La cámara que el marcador tenía antes del giro vuelve a mandar ahí.
+        if (old.Params.GetValueOrDefault(PreviousCameraParam) is { } previous && model.Cameras.Exists(x => x.Id == previous)
+            && long.TryParse(old.Params.GetValueOrDefault(BoundAtParam), NumberStyles.Integer, CultureInfo.InvariantCulture, out long at)
+            && model.Markers.Find(m => m.Time == at) is { CameraId: null })
+            AnimationEdit.BindCamera(model, at, previous);
         model.Generated.Remove(old);
         return touched;
     }
@@ -346,10 +390,10 @@ public static class AnimationGenerator
     private static void Remember(AnimationModel model, GeneratedKind kind, IReadOnlyCollection<string> targets, IEnumerable<long> markers, string? camera, Dictionary<string, string> extra)
     {
         var set = targets.ToHashSet(StringComparer.Ordinal);
-        extra[TargetsParam] = string.Join(',', targets);
-        extra[MarkersParam] = string.Join(',', markers.Select(m => m.ToString(CultureInfo.InvariantCulture)));
+        extra[TargetsParam] = string.Join(ListSeparator, targets);
+        extra[MarkersParam] = string.Join(ListSeparator, markers.Select(m => m.ToString(CultureInfo.InvariantCulture)));
         if (camera is not null) extra[CameraParam] = camera;
-        extra[HashParam] = Fingerprint(model, set, kind);
+        extra[HashParam] = Fingerprint(model, set, kind, camera);
         string id = "gen1";
         for (int n = 2; model.Generated.Exists(g => g.Id == id); n++) id = "gen" + n.ToString(CultureInfo.InvariantCulture);
         model.Generated.Add(new GeneratedAnimation { Id = id, Kind = kind, Params = extra, Baked = true });
@@ -391,15 +435,15 @@ public static class AnimationGenerator
         return existing is null;
     }
 
-    private static HashSet<string> Split(string? list) => (list ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries).ToHashSet(StringComparer.Ordinal);
+    private static HashSet<string> Split(string? list) => (list ?? "").Split(ListSeparator, StringSplitOptions.RemoveEmptyEntries).ToHashSet(StringComparer.Ordinal);
 
-    /// <summary>Huella estable (entre sesiones) de las claves de esos objetos: tiempo, valor, interpolación y manejadores.</summary>
-    private static string Fingerprint(AnimationModel model, HashSet<string> targets, GeneratedKind kind)
+    /// <summary>Huella estable (entre sesiones) de las claves de esos objetos: tiempo, valor, interpolación y manejadores. De la cámara generada, todos sus canales (el giro también).</summary>
+    private static string Fingerprint(AnimationModel model, HashSet<string> targets, GeneratedKind kind, string? camera)
     {
         var owned = Owned(kind);
         var text = new StringBuilder();
         foreach (var action in model.Actions.Where(a => targets.Contains(a.Target)).OrderBy(a => a.Target, StringComparer.Ordinal))
-            foreach (var channel in action.Channels.Where(c => owned.Contains(c.Property)).OrderBy(c => c.Property, StringComparer.Ordinal).ThenBy(c => c.Index))
+            foreach (var channel in action.Channels.Where(c => owned.Contains(c.Property) || action.Target == camera).OrderBy(c => c.Property, StringComparer.Ordinal).ThenBy(c => c.Index))
             {
                 text.Append(action.Target).Append('|').Append(channel.Property).Append('|').Append(channel.Index).Append('|').Append(channel.Extrapolation).Append(';');
                 foreach (var k in channel.Keys)

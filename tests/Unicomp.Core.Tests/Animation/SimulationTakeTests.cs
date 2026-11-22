@@ -83,7 +83,7 @@ public class SimulationTakeTests(ITestOutputHelper output)
         Assert.Equal(take.Write(), take.Write());
 
         // Guardada en el proyecto y abierta en otra sesión, la pista da los mismos cuadros.
-        string id = AnimationGenerator.AddTake(s, take, at: 0);
+        string id = AnimationGenerator.AddTake(s, take, at: 0)!;
         using var file = new MemoryStream();
         s.Save(file, null);
         file.Position = 0;
