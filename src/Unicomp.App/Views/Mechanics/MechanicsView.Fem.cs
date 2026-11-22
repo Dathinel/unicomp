@@ -328,6 +328,8 @@ internal sealed partial class MechanicsView
         // Cancelado por un cálculo nuevo; dentro de un Parallel.For (el voxelizado) la cancelación llega envuelta.
         catch (Exception ex) when (ex is OperationCanceledException || (ex is AggregateException ae && ae.Flatten().InnerExceptions.All(i => i is OperationCanceledException)))
         {
+            // Cancelado desde la barra (no por un cálculo nuevo, que ya pone su texto): no se queda en «Calculando…».
+            if (!token.IsCancellationRequested) FemText.Text = "Cálculo cancelado.";
             return null;
         }
         catch (Exception ex) when (ex is InvalidOperationException or ArgumentException or KeyNotFoundException or FormatException)

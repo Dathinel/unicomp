@@ -122,6 +122,12 @@ internal sealed partial class MainWindow
         EnsureMicros(session);
         var bench = _microBench!;
         if (bench.Busy) return false;
+        if (Canvas.Code.ReplBusy)
+        {
+            Hint("Un micro está ocupado con su REPL en crudo (subiendo o leyendo archivos): espera a que acabe para cargar.");
+            return false;
+        }
+
         var clock = Stopwatch.StartNew();
         var circuit = session.Views.Circuit;
         var catalog = session.Views.Catalog;
@@ -139,19 +145,29 @@ internal sealed partial class MainWindow
         }
 
         log?.Invoke("pausa");
+        bool wasRunning = session.Live.Running;
         session.Live.Pause();
         OpenInstrument("micro", null);
         log?.Invoke("compilando");
-        foreach (var micro in micros)
+        try
         {
-            Refresh($"Compilando {Path.GetFileName(ArduinoCli.SketchFolder(micro.Firmware!))} para {micro.Reference} con arduino-cli…");
-            var build = await bench.BuildAndLoadAsync(micro, catalog.Get(micro.DefinitionId), progress: progress, cancellationToken: progress.Cancellation);
-            if (!build.Ok)
+            foreach (var micro in micros)
             {
-                Notify(NotificationSeverity.Error, $"El programa de {micro.Reference} no compiló", build.Message);
-                Refresh(build.Message);
-                return false;
+                Refresh($"Compilando {Path.GetFileName(ArduinoCli.SketchFolder(micro.Firmware!))} para {micro.Reference} con arduino-cli…");
+                var build = await bench.BuildAndLoadAsync(micro, catalog.Get(micro.DefinitionId), progress: progress, cancellationToken: progress.Cancellation);
+                if (!build.Ok)
+                {
+                    Notify(NotificationSeverity.Error, $"El programa de {micro.Reference} no compiló", build.Message);
+                    Refresh(build.Message);
+                    return false;
+                }
             }
+        }
+        catch (OperationCanceledException)
+        {
+            // Cancelar la compilación deja la simulación como estaba (no cargó nada nuevo).
+            if (wasRunning) session.Live.Run();
+            throw;
         }
 
         log?.Invoke($"cargado: {bench.Status}");

@@ -53,3 +53,17 @@ Se reutiliza el **InfoBar único** (el de los avisos; ya tenía una barra determ
 - Ajustes: las duraciones de las fases dan la vuelta por `ajustes.json`.
 - Autoprueba: línea `progreso:` (compila algo y comprueba que la barra tomó al menos 4 valores y terminó en 100 %).
 - A mano: «Barras de progreso» en `pruebas-a-mano.md`.
+
+## 5. Revisión ucrev4 (Devin, 22-nov)
+
+Revisión de lectura de Devin (19 hallazgos de progreso, A1 y F7; los de F7 en `diseno-micros-fisica.md` y los de A1 en `diseno-equipo-animacion-plataformas.md` §10.7). Los de las barras:
+
+| # | Hallazgo | ¿Real? | Arreglo | Commit |
+|---|---|---|---|---|
+| 15 (baja-media) | Una tarea que devuelve false se apunta como buena (100 % y su fase en las estimaciones) | Sí | `ProgressPresenter.RunAsync`: `ok = result is not false` | `84b4ddc` |
+| 16 (baja-media) | Instalar una plataforma llena la fase de descarga con el primer paquete | Sí | `ArduinoCli.InstallFollower`: cada paquete acabado (o un porcentaje que baja) deja hecha la mitad de lo que faltaba de la fase (½, ¾, ⅞…). «Sigue trabajando» no sale mientras llegan líneas porque sí hay actividad: eso es correcto | `84b4ddc` |
+| 17 (baja) | Cancelar deja las cosas a medias | Sí | Compilar y cargar y Depurar reanudan la simulación si corría; Esfuerzos y Estudio dicen «Cálculo cancelado»; el estudio solo enseña pasos crecientes y nada tras acabar | `ec214a2`, `84b4ddc` |
+| 18 (baja) | Dos operaciones a la vez se pelean por el InfoBar | Sí | Pendiente (`pendientes.md`): una pila de operaciones en el presentador | — |
+| 19 (baja) | `Replan` vuelve a contar desde 0 la fase en curso aunque no sea del grupo | Sí | Solo se reinicia la medida si la fase en curso era del grupo cambiado | `84b4ddc` |
+
+**Pruebas:** `OperationProgressTests` (+1, vista fallar: «preparar» medía 1 s en vez de 3), `CompilacionRapidaRevisionTests.Several_packages_in_a_row_do_not_fill_the_download_phase_with_the_first` (nueva) y, en la autoprueba `progreso`, una tarea que devuelve false no acaba en 100 % ni como buena. Lo del 17 (la simulación reanudada, los textos de Esfuerzos y Estudio) es de interfaz y depende de cuándo se pulse Cancelar: **sin prueba automática**; queda para el repaso con ratón («Barras de progreso» en `pruebas-a-mano.md`). Sigue sin probarse con una descarga real de arduino-cli.

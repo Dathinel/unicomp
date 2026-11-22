@@ -123,6 +123,28 @@ internal sealed partial class MainWindow
             throw new InvalidDataException($"Autoprueba: deshacer quitó el marcador de la segunda cámara {undone} y rehacer lo devolvió ligado {redone}.");
         }
 
+        // Revisión ucrev4: R con el autoclave gira la resistencia en el cuadro actual; el montaje no cambia y el 3D la pinta girada (la
+        // matriz de SceneInstance.World, no solo el giro sobre Y del montaje).
+        anim.Seek(Time.FromSeconds(1.5).Ticks);
+        session.SelectReference(resistor);
+        float yaw0 = views.Layout.PlacementOf(resistor)!.RotationDegrees;
+        Invoke("anim.autokey");
+        session.Rotate();
+        Invoke("anim.autokey");
+        var expectedAxis = System.Numerics.Vector3.TransformNormal(System.Numerics.Vector3.UnitX, System.Numerics.Matrix4x4.CreateRotationY((yaw0 + 90) * MathF.PI / 180f));
+        System.Numerics.Vector3 paintedAxis = default;
+        for (int i = 0; i < 40; i++)
+        {
+            await Task.Delay(50);
+            if (Canvas.Assembly.PaintedWorld(resistor) is { } pw) paintedAxis = System.Numerics.Vector3.TransformNormal(System.Numerics.Vector3.UnitX, pw);
+            if (System.Numerics.Vector3.Distance(paintedAxis, expectedAxis) < 0.01f) break;
+        }
+
+        if (System.Numerics.Vector3.Distance(paintedAxis, expectedAxis) >= 0.01f || views.Layout.PlacementOf(resistor)!.RotationDegrees != yaw0)
+        {
+            throw new InvalidDataException($"Autoprueba: tras R con el autoclave el 3D pinta el eje X de {resistor} en {paintedAxis} (esperado {expectedAxis}) y el montaje gira {views.Layout.PlacementOf(resistor)!.RotationDegrees} (era {yaw0}).");
+        }
+
         // Guardar y abrir: la animación vuelve del archivo con todo lo suyo (JSON generado, sin reflexión).
         using (var file = new MemoryStream())
         {
@@ -132,9 +154,9 @@ internal sealed partial class MainWindow
         }
 
         var reopened = session.Views.Assembly.Animation ?? throw new InvalidDataException("Autoprueba: la animación no volvió del archivo.");
-        if (reopened.Markers.Count != 2 || reopened.Cameras.Count != 2 || reopened.Actions.Count != 3 || session.Views.Layout.PlacementOf(led)!.Position != origin)
+        if (reopened.Markers.Count != 2 || reopened.Cameras.Count != 2 || reopened.Actions.Count != 4 || session.Views.Layout.PlacementOf(led)!.Position != origin)
         {
-            throw new InvalidDataException($"Autoprueba: tras guardar y abrir hay {reopened.Markers.Count} marcadores (2), {reopened.Cameras.Count} cámaras (2) y {reopened.Actions.Count} acciones (3).");
+            throw new InvalidDataException($"Autoprueba: tras guardar y abrir hay {reopened.Markers.Count} marcadores (2), {reopened.Cameras.Count} cámaras (2) y {reopened.Actions.Count} acciones (4).");
         }
 
         string generated = await SelfTestGeneratedAsync(dist);
@@ -145,7 +167,7 @@ internal sealed partial class MainWindow
             throw new InvalidDataException($"Autoprueba: al cerrar, el panel está {Timeline.Visibility} y la animación {(anim.Open ? "sigue abierta" : "cerrada")}.");
         }
 
-        return $"animacion: panel bajo el lienzo ({diamonds} rombos y {markers} marcadores, {curveHits} puntos en Curvas), I puso {channels} canales, el autoclave dejó el montaje quieto y X = {xAtMid:0.00} mm a los 1,5 s, la cámara cambia por marcador (Cámara 1 → Cámara 2), reproducir pintó {painted} cuadros, deshacer y rehacer quitan y devuelven el marcador de la segunda cámara, y guardar y abrir conserva todo{generated}\n";
+        return $"animacion: panel bajo el lienzo ({diamonds} rombos y {markers} marcadores, {curveHits} puntos en Curvas), I puso {channels} canales, el autoclave dejó el montaje quieto y X = {xAtMid:0.00} mm a los 1,5 s, la cámara cambia por marcador (Cámara 1 → Cámara 2), reproducir pintó {painted} cuadros, R con el autoclave se pinta girado en el 3D, deshacer y rehacer quitan y devuelven el marcador de la segunda cámara, y guardar y abrir conserva todo{generated}\n";
     }
 
     /// <summary>

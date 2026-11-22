@@ -686,8 +686,7 @@ internal sealed partial class CodeView : UserControl, IEditorView
         {
             // MicroPython no se compila: Verificar es «Ejecutar el archivo abierto» y cargar sube el firmware y los .py.
             if (load) return await LoadPythonAsync();
-            await RunOpenFileAsync();
-            return true;
+            return await RunOpenFileAsync();
         }
 
         try

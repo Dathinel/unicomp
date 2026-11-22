@@ -385,23 +385,25 @@ public sealed class AnimationSession
     /// <summary>
     /// Autoclave: la pieza se soltó en esa posición (metros; null si solo se giró) y con ese giro. Inserta las claves en el cuadro actual; si la
     /// pieza no tenía animación y el cuadro no es el primero, también guarda su posición del montaje en el primero (Blender no lo hace: aquí
-    /// evita que salte al inicio). Devuelve false si el autoclave está apagado o la pieza no se puede animar.
+    /// evita que salte al inicio). Devuelve false si el autoclave está apagado, la pieza no se puede animar o aún no está colocada (sin sitio
+    /// en el montaje no se vería: primero se coloca, como sin autoclave).
     /// </summary>
     public bool AutoKeyPlacement(string reference, Core.Geometry.Vector3? position, float yawDegrees)
     {
         if (!AutoKey || Views.Circuit.Components.Find(c => c.Reference == reference) is not { Uid.Length: > 0 } component) return false;
+        if (Views.Layout.PlacementOf(reference) is not { } layout) return false;
         Sync();
         long at = Transport.FrameStartTicks, first = Transport.FirstFrameTicks;
-        var layout = Views.Layout.PlacementOf(reference);
         var q = Quaternion.CreateFromAxisAngle(Vec3.UnitY, yawDegrees * MathF.PI / 180f);
         bool hadRotation = Model is { } m && AnimationEdit.Channel(m, component.Uid, AnimProperties.Rotation, 0) is not null;
-        bool turned = layout is { } l && Math.Abs(((yawDegrees - l.RotationDegrees) % 360 + 540) % 360 - 180) > 0.01f;
+        bool turned = Math.Abs(((yawDegrees - layout.RotationDegrees) % 360 + 540) % 360 - 180) > 0.01f;
         bool animated = Model is { } model && AnimationEdit.ActionOf(model, component.Uid) is not null;
         bool rotation = position is null || turned || hadRotation;
         Edit($"mover {reference} (clave)", model =>
         {
-            if (!animated && at > first && layout is { } start)
+            if (!animated && at > first)
             {
+                var start = layout;
                 if (position is not null) KeyLocation(model, component.Uid, first, new Vec3(start.Position.X, start.Position.Y, start.Position.Z) * 1000f);
                 if (rotation) KeyRotation(model, component.Uid, first, Quaternion.CreateFromAxisAngle(Vec3.UnitY, start.RotationDegrees * MathF.PI / 180f));
             }
