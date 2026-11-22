@@ -91,7 +91,11 @@ public sealed class ReplFiles(RawRepl repl)
     /// </summary>
     public byte[] Get(string path, Action<double>? progress = null)
     {
-        long size = long.Parse(Run($"import os\nprint(os.stat({Quote(path)})[6])").Output.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture);
+        // El tamaño es la última línea: antes puede colarse lo que imprima de fondo el programa del micro.
+        string stat = Run($"import os\nprint(os.stat({Quote(path)})[6])").Output;
+        string last = stat.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).LastOrDefault() ?? "";
+        if (!long.TryParse(last, NumberStyles.None, CultureInfo.InvariantCulture, out long size))
+            throw new ReplException($"no llegó el tamaño de {path}");
         long seen = 0;
         var result = Run($"import binascii\nf = open({Quote(path)}, 'rb')\nn = 0\nwhile True:\n    b = f.read({DownloadChunk})\n    if not b: break\n    n += len(b)\n    print(':' + binascii.hexlify(b).decode())\nf.close()\nprint('=%d' % n)",
             text =>
