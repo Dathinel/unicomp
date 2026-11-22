@@ -45,11 +45,10 @@ public static class ProjectHistory
         string clean = (name ?? "").Trim();
         if (clean.Length == 0) throw new ArgumentException("La versión necesita un nombre.", nameof(name));
         var index = Load(projectFolder);
-        int number = index.Versions.Count == 0 ? 1 : index.Versions.Max(v => v.Number) + 1;
+        // Un número nunca se reutiliza: tampoco el de un archivo huérfano (índice sin escribir o perdido), que no se pisa.
+        int number = 1 + Math.Max(index.Versions.Count == 0 ? 0 : index.Versions.Max(v => v.Number), Orphans(projectFolder));
         string file = "v" + number.ToString("0000", CultureInfo.InvariantCulture) + ".unicomp";
         string path = Path.Combine(projectFolder, Folder, file);
-        // Un número nunca se reutiliza: si quedó un archivo huérfano (índice sin escribir), no se pisa.
-        if (System.IO.File.Exists(path)) throw new IOException($"Ya hay un {file} en el historial y no está en su índice: revisa {Folder}.");
         AtomicFile.Write(path, zip);
         var version = new ProjectVersion(number, clean, who.Alias, who.Color, now) { Note = (note ?? "").Trim(), Kind = kind, File = file };
         index.Versions.Add(version);
@@ -64,6 +63,13 @@ public static class ProjectHistory
         if (Path.GetFileName(version.File) != version.File || !version.File.EndsWith(".unicomp", StringComparison.OrdinalIgnoreCase))
             throw new InvalidDataException($"{IndexName}: «{version.File}» no vale como archivo de versión.");
         return System.IO.File.ReadAllBytes(Path.Combine(projectFolder, Folder, version.File));
+    }
+
+    private static int Orphans(string projectFolder)
+    {
+        string folder = Path.Combine(projectFolder, Folder);
+        if (!Directory.Exists(folder)) return 0;
+        return Directory.EnumerateFiles(folder, "v*.unicomp").Select(f => int.TryParse(Path.GetFileNameWithoutExtension(f)[1..], NumberStyles.None, CultureInfo.InvariantCulture, out int n) ? n : 0).DefaultIfEmpty(0).Max();
     }
 
     private static VersionIndex Load(string projectFolder)

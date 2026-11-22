@@ -22,6 +22,7 @@ internal sealed partial class TeamView : UserControl, IEditorView
     private object? _shown;
     private int? _compared;
     private (string Folder, int Number, ProjectSnapshot Snapshot)? _old;
+    private readonly Dictionary<string, string> _drafts = new(StringComparer.Ordinal);
 
     public TeamView() => InitializeComponent();
 
@@ -70,8 +71,11 @@ internal sealed partial class TeamView : UserControl, IEditorView
             if (CommentsTab.IsChecked == true) ShowComments(folder, me);
             else ShowHistory(folder);
         }
-        catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException)
+        catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException or KeyNotFoundException or System.Text.Json.JsonException)
         {
+            // Una versión ilegible no se vuelve a comparar en cada edición.
+            _compared = null;
+            _old = null;
             services.Shell.Notify(NotificationSeverity.Error, "No se pudo leer el equipo del proyecto", e.Message);
         }
     }
@@ -92,7 +96,8 @@ internal sealed partial class TeamView : UserControl, IEditorView
         var session = _services!.Session;
         var file = ProjectComments.Load(folder);
         var lost = CommentAnchors.Refresh(file, session.Views.Assembly, session.Code.Entries, out bool changed).ToHashSet();
-        if (changed) ProjectComments.Save(folder, file);
+        // Lo último que se supo de cada ancla se guarda (es lo que dirá el hilo si la pieza se borra), releyendo por si otro escribió.
+        if (changed) ProjectComments.Change(folder, f => CommentAnchors.Refresh(f, session.Views.Assembly, session.Code.Entries, out _));
         int mentions = me is null ? 0 : file.Mentioning(me.Alias).Count;
         Who.Text = me is null ? "Sin alias: el primer comentario te lo pedirá (Preferencias › Equipo)."
             : $"Eres {me.Alias}" + (mentions > 0 ? $" · {mentions} {(mentions == 1 ? "mención abierta" : "menciones abiertas")}" : "") + $" · {file.Threads.Count(t => !t.Resolved)} hilos abiertos";
@@ -128,11 +133,13 @@ internal sealed partial class TeamView : UserControl, IEditorView
         }
         if (thread.Resolved) body.Children.Add(new TextBlock { Text = $"Resuelto por {thread.ResolvedBy}", Style = ThemeResources.Style("CaptionTextStyle") });
 
-        var reply = new TextBox { PlaceholderText = "Responder", AcceptsReturn = true, TextWrapping = TextWrapping.Wrap };
+        // El borrador sobrevive a los repintados (cada cambio de elección o del montaje rehace las tarjetas).
+        var reply = new TextBox { PlaceholderText = "Responder", AcceptsReturn = true, TextWrapping = TextWrapping.Wrap, Text = _drafts.GetValueOrDefault(thread.Id, "") };
+        reply.TextChanged += (_, _) => _drafts[thread.Id] = reply.Text;
         AutomationProperties.SetName(reply, "Respuesta a " + thread.Label);
         if (!thread.Resolved) body.Children.Add(reply);
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
-        if (!thread.Resolved) buttons.Children.Add(Button("Responder", () => Act(folder, f => f.Reply(thread.Id, reply.Text, Me!, DateTimeOffset.Now))));
+        if (!thread.Resolved) buttons.Children.Add(Button("Responder", () => { if (Act(folder, f => f.Reply(thread.Id, reply.Text, Me!, DateTimeOffset.Now))) _drafts.Remove(thread.Id); }));
         if (!lost && thread.Anchor.Kind != AnchorKind.Project) buttons.Children.Add(Button("Ir", () => GoTo?.Invoke(thread.Anchor)));
         buttons.Children.Add(Button(thread.Resolved ? "Reabrir" : "Resolver", () => Act(folder, f => f.SetResolved(thread.Id, !thread.Resolved, Me!, DateTimeOffset.Now))));
         body.Children.Add(buttons);
@@ -159,7 +166,7 @@ internal sealed partial class TeamView : UserControl, IEditorView
         {
             ProjectComments.Change(folder, f => { change(f); return 0; });
         }
-        catch (Exception ex) when (ex is ArgumentException or IOException or InvalidDataException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is ArgumentException or IOException or InvalidDataException or UnauthorizedAccessException or KeyNotFoundException)
         {
             _services!.Shell.Notify(NotificationSeverity.Warning, "No se guardó el comentario", ex.Message);
             return false;
@@ -295,13 +302,13 @@ internal sealed partial class TeamView : UserControl, IEditorView
             session.Code.Import(old.Code);
             CreateVersion(folder, $"Restaurada la v{number}", "", ProjectHistory.Restore);
         }
-        catch (Exception ex) when (ex is IOException or InvalidDataException or KeyNotFoundException or System.Text.Json.JsonException)
+        catch (Exception ex) when (ex is IOException or InvalidDataException or KeyNotFoundException or System.Text.Json.JsonException or UnauthorizedAccessException or ArgumentException or InvalidOperationException)
         {
             _services.Shell.Notify(NotificationSeverity.Error, $"No se pudo restaurar la versión {number}", ex.Message);
             return;
         }
         _compared = null;
-        _services.Shell.Refresh($"Restaurada la versión {number} (Ctrl+Z la deshace en el montaje).");
+        _services.Shell.Refresh($"Restaurada la versión {number}: Ctrl+Z deshace el montaje; el código de antes está en la versión «Antes de restaurar la v{number}».");
     }
 
     private void RestoreObject(Assembly old, AnchorKind kind, string target)
@@ -312,7 +319,7 @@ internal sealed partial class TeamView : UserControl, IEditorView
             if (kind == AnchorKind.Component) views.RestoreComponent(old, target);
             else views.RestoreMechanics(old, target);
         }
-        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or KeyNotFoundException)
         {
             _services.Shell.Notify(NotificationSeverity.Warning, "No se pudo restaurar", ex.Message);
             return;

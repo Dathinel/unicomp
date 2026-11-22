@@ -210,6 +210,50 @@ public sealed class CollabTests : IDisposable
     }
 
     [Fact]
+    public void Renaming_a_part_is_one_change_even_with_pin_wires_and_measurements()
+    {
+        var start = Station();
+        var pin = new Unicomp.Core.Nets.Terminal(new PinRef("NTC1", "1"), null);
+        start.Layout3D.Wires.Add(new LayoutWire("LX", pin, new Unicomp.Core.Nets.Terminal(new PinRef("U1", "1"), null)));
+        start.Measurements.Add(new NotedMeasurement(pin, new Unicomp.Core.Nets.Terminal(new PinRef("U1", "1"), null), new Unicomp.Core.Editor.Measurement(1.0, null, null)));
+        // Una edición cualquiera deja el montaje reconciliado (el cable del 3D ya tiene su cable lógico).
+        var settled = new CircuitViews(EstacionMeteoTests.Catalog, start);
+        settled.SetNotes("U1", "probado");
+        var before = Clone(settled.Assembly);
+        var views = new CircuitViews(EstacionMeteoTests.Catalog, Clone(before));
+        Assert.True(views.SetReference("NTC1", "NTC2"));
+        var changes = ProjectDiff.Compare(new ProjectSnapshot(before, new Dictionary<string, byte[]>()), new ProjectSnapshot(views.Assembly, new Dictionary<string, byte[]>()));
+        Assert.Equal("NTC1 se llama ahora NTC2", Assert.Single(changes).Text);
+    }
+
+    [Fact]
+    public void Reordering_cad_operations_is_listed()
+    {
+        var before = Station();
+        before.Mechanics.PartDefinitions[0].Features.Add(new Feature("F2", "Chamfer") { Name = "Chaflán 1" });
+        var after = Clone(before);
+        after.Mechanics.PartDefinitions[0].Features.Reverse();
+        var changes = ProjectDiff.Compare(new ProjectSnapshot(before, new Dictionary<string, byte[]>()), new ProjectSnapshot(after, new Dictionary<string, byte[]>()));
+        Assert.Equal("Caja: cambia el orden de las operaciones", Assert.Single(changes).Text);
+    }
+
+    [Fact]
+    public void A_broken_comment_file_or_a_lost_index_does_not_block_the_project()
+    {
+        string folder = Project();
+        Directory.CreateDirectory(Path.Combine(folder, "equipo"));
+        File.WriteAllText(Path.Combine(folder, "equipo", "comentarios.json"), "{\"threads\":[{\"id\":\"a\",\"anchor\":{\"kind\":\"Project\"},\"messages\":[]}]}");
+        Assert.Throws<InvalidDataException>(() => ProjectComments.Load(folder));
+
+        // Si versiones.json se pierde, la versión nueva no pisa el archivo que quedó.
+        ProjectHistory.Create(folder, [1, 2, 3], "Una", "", Ana, Now);
+        File.Delete(Path.Combine(folder, ProjectHistory.Folder, "versiones.json"));
+        Assert.Equal(2, ProjectHistory.Create(folder, [4, 5], "Otra", "", Ana, Now).Number);
+        Assert.Equal([1, 2, 3], File.ReadAllBytes(Path.Combine(folder, ProjectHistory.Folder, "v0001.unicomp")));
+        Assert.Contains(".unicomp-historial/", File.ReadAllText(Path.Combine(folder, ".gitignore")), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Line_diff_keeps_order_and_counts()
     {
         var lines = ProjectDiff.Lines("a\nb\nc\nd\n", "a\nx\nc\nd\ne\n");

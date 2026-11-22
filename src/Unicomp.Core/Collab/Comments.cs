@@ -134,7 +134,8 @@ public static class ProjectComments
         try
         {
             var file = JsonSerializer.Deserialize(File.ReadAllBytes(path), CollabJsonContext.Default.CommentFile) ?? new CommentFile();
-            if (file.Threads is null || file.Threads.Any(t => t?.Messages is null || t.Anchor is null || t.Messages.Contains(null!)))
+            if (file.Threads is null || file.Threads.Any(t => t?.Messages is not { Count: > 0 } || t.Anchor is null || t.Id is null
+                || t.Messages.Any(m => m?.Author is null || m.Color is null || m.Text is null)))
                 throw new InvalidDataException($"{FileName}: hay un hilo incompleto.");
             return file;
         }

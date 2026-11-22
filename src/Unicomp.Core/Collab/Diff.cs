@@ -47,7 +47,7 @@ public static class ProjectDiff
         var info = ChangedKeys(Pick(a, "student", "subject", "notes", "reportDate"), Pick(b, "student", "subject", "notes", "reportDate"));
         if (info.Count > 0) changes.Add(new(ProjectSection, ChangeKind.Changed, $"Cambian los datos del proyecto ({string.Join(", ", info)})", CommentAnchor.Project));
         int measured = before.Assembly.Measurements.Count, measuredNow = after.Assembly.Measurements.Count;
-        if (!JsonNode.DeepEquals(a["measurements"], b["measurements"]))
+        if (!JsonNode.DeepEquals(Uids(a["measurements"], before.Assembly), Uids(b["measurements"], after.Assembly)))
             changes.Add(new(ProjectSection, ChangeKind.Changed, measuredNow > measured ? $"{measuredNow - measured} medidas anotadas más" : "Cambian las medidas anotadas", CommentAnchor.Project));
         return changes;
     }
@@ -163,7 +163,8 @@ public static class ProjectDiff
         foreach (var (id, _) in y.Where(p => !x.ContainsKey(p.Key) && !Counted(p.Value, addedWires))) changes.Add(new(ThreeD, ChangeKind.Added, $"Se tendió el cable {id} en el 3D", Wire(id)));
         foreach (var id in x.Keys.Where(y.ContainsKey))
         {
-            var keys = ChangedKeys(x[id], y[id]);
+            // Renombrar una pieza reescribe los extremos de sus cables: por Uid no es otra ruta.
+            var keys = ChangedKeys(Uids(x[id], before), Uids(y[id], after));
             keys.Remove("circuitWireId");
             if (keys.Remove("color")) changes.Add(new(ThreeD, ChangeKind.Changed, $"El cable {id} es ahora {y[id]["color"]?.GetValue<string>() ?? "del color de fábrica"}", Wire(id)));
             if (keys.Count > 0) changes.Add(new(ThreeD, ChangeKind.Changed, $"El cable {id} va por otra ruta", Wire(id)));
@@ -219,7 +220,14 @@ public static class ProjectDiff
             var keys = ChangedKeys(dx[id], dy[id]);
             // «active» es la lista calculada de operaciones hasta la barra de retroceso: lo dicen ya «features» y «rollback».
             keys.Remove("active");
-            if (keys.Remove("features")) FeatureChanges(id, part, dx[id]["features"], dy[id]["features"], changes);
+            if (keys.Remove("features"))
+            {
+                FeatureChanges(id, part, dx[id]["features"], dy[id]["features"], changes);
+                var common = ById(dx[id]["features"], "id").Keys.Intersect(ById(dy[id]["features"], "id").Keys).ToHashSet(StringComparer.Ordinal);
+                var o0 = ById(dx[id]["features"], "id").Keys.Where(common.Contains);
+                var o1 = ById(dy[id]["features"], "id").Keys.Where(common.Contains);
+                if (!o0.SequenceEqual(o1)) changes.Add(new(Cad, ChangeKind.Changed, $"{part}: cambia el orden de las operaciones", Def(id)));
+            }
             if (keys.Remove("variables")) VariableChanges(Cad, part + ": ", dx[id]["variables"], dy[id]["variables"], changes, Def(id));
             if (keys.Remove("materialId")) changes.Add(new(Cad, ChangeKind.Changed, $"{part}: material {Text(dx[id]["materialId"])} → {Text(dy[id]["materialId"])}", Def(id)));
             if (keys.Count > 0) changes.Add(new(Cad, ChangeKind.Changed, $"{part}: cambia {string.Join(", ", keys)}", Def(id)));
@@ -380,6 +388,27 @@ public static class ProjectDiff
 
     private static CommentAnchor Component(string uid) => new(AnchorKind.Component) { Target = uid };
     private static CommentAnchor Wire(string id) => new(AnchorKind.Wire) { Target = id };
+
+    /// <summary>Una copia con cada «component» (referencia de pin) cambiado por el Uid de la pieza: renombrar no cuenta como cambio.</summary>
+    private static JsonNode? Uids(JsonNode? node, Assembly assembly)
+    {
+        if (node is null) return null;
+        var uid = assembly.Circuit.Components.GroupBy(c => c.Reference).ToDictionary(g => g.Key, g => g.First().Uid, StringComparer.Ordinal);
+        var copy = node.DeepClone();
+        void Walk(JsonNode? n)
+        {
+            if (n is JsonArray array) foreach (var item in array) Walk(item);
+            else if (n is JsonObject o)
+            {
+                if (o["component"] is JsonValue v && v.TryGetValue(out string? reference) && uid.TryGetValue(reference, out var id)) o["component"] = id;
+                foreach (var (_, child) in o.ToList()) Walk(child);
+            }
+        }
+        Walk(copy);
+        return copy;
+    }
+
+    private static JsonObject Uids(JsonObject node, Assembly assembly) => (JsonObject)Uids((JsonNode)node, assembly)!;
 
     private static Dictionary<string, JsonObject> ById(JsonNode? array, string key)
     {

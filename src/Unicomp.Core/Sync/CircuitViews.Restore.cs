@@ -11,9 +11,7 @@ public sealed partial class CircuitViews
     {
         ArgumentNullException.ThrowIfNull(old);
         Notice = null;
-        // shortcut: una malla con el mismo nombre en las dos versiones se queda con la de ahora; los imports no reutilizan nombres (MechanicsImport.Add).
-        foreach (var (name, mesh) in old.Mechanics.Meshes) Assembly.Mechanics.Meshes.TryAdd(name, mesh);
-        foreach (var (name, data) in old.Mechanics.Files) Assembly.Mechanics.Files.TryAdd(name, data);
+        AdoptAttachments(old);
         old.GuidePath = Assembly.GuidePath;
         old.GuideStep = Assembly.GuideStep;
         var before = AssemblyJson.Write(Assembly);
@@ -66,10 +64,19 @@ public sealed partial class CircuitViews
         });
     }
 
+    /// <summary>Las mallas y archivos importados de la versión, para que la pieza devuelta no se quede sin la suya al guardar.</summary>
+    // shortcut: una malla con el mismo nombre en las dos versiones se queda con la de ahora (un import tras reabrir puede reutilizar el nombre); renombrar si llega a pasar.
+    private void AdoptAttachments(Assembly old)
+    {
+        foreach (var (name, mesh) in old.Mechanics.Meshes) Assembly.Mechanics.Meshes.TryAdd(name, mesh);
+        foreach (var (name, data) in old.Mechanics.Files) Assembly.Mechanics.Files.TryAdd(name, data);
+    }
+
     /// <summary>Una pieza mecánica (por su id) o una pieza modelada del CAD (por el de su definición) como estaba en <paramref name="old"/>.</summary>
     public void RestoreMechanics(Assembly old, string id)
     {
         ArgumentNullException.ThrowIfNull(old);
+        AdoptAttachments(old);
         if (old.Mechanics.Parts.Find(p => p.Id == id) is { } part)
         {
             EditMechanics($"devolver {part.Name} como estaba", m =>

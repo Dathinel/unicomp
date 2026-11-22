@@ -27,7 +27,8 @@ public static partial class UnicompFolder
         ("measurements", "medidas.json"), ("mechanics", "mecanica.json"), ("animation", "animacion.json"),
     ];
 
-    private const string GitIgnore = ".unicomp-cache/\n";
+    // El historial de E2 son .unicomp enteros: no van al repositorio (con Git, las versiones serán commits, E3).
+    private const string GitIgnore = ".unicomp-cache/\n.unicomp-historial/\n";
     // E3 añadirá aquí merge=unicomp y diff=unicomp.
     private const string GitAttributes = "*.json text eol=lf\n*.ino text eol=lf\n*.py text eol=lf\n*.h text eol=lf\n*.cpp text eol=lf\n*.stl binary\n*.png binary\n*.brep binary\n";
 
