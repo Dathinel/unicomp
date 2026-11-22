@@ -77,6 +77,8 @@ public sealed partial class CircuitViews
     {
         ArgumentNullException.ThrowIfNull(old);
         AdoptAttachments(old);
+        // Una copia: la definición devuelta no puede ser el mismo objeto que la versión (quien la guarda para comparar la vería cambiar).
+        old = AssemblyJson.Read(AssemblyJson.Write(old));
         if (old.Mechanics.Parts.Find(p => p.Id == id) is { } part)
         {
             EditMechanics($"devolver {part.Name} como estaba", m =>

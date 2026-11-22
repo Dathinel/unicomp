@@ -289,6 +289,13 @@ internal sealed partial class CodeView : UserControl, IEditorView
         _editor.Show(null);
     }
 
+    /// <summary>El código del montaje cambió por fuera (restaurar una versión, E2): se suelta la carpeta de trabajo y se vuelve a sacar.</summary>
+    public void Reopen()
+    {
+        _views = null;
+        EnsureMontaje();
+    }
+
     /// <summary>La carpeta de verdad del programa de un micro (la usan también los micros del banco para compilar).</summary>
     public string FolderOf(string firmware)
     {

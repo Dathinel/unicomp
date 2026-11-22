@@ -38,6 +38,12 @@ internal sealed partial class TeamView : UserControl, IEditorView
     /// <summary>«Ir»: elige y centra lo anclado en su vista.</summary>
     public Action<CommentAnchor>? GoTo { get; set; }
 
+    /// <summary>Pasa al montaje lo escrito en la pestaña Código (antes de guardar una versión).</summary>
+    public Action? FlushCode { get; set; }
+
+    /// <summary>El código del montaje se cambió al restaurar: la pestaña Código lo vuelve a sacar.</summary>
+    public Action? CodeReplaced { get; set; }
+
     public void Attach(EditorServices services) => _services = services;
 
     private string? Folder => ProjectFolder?.Invoke();
@@ -71,7 +77,8 @@ internal sealed partial class TeamView : UserControl, IEditorView
             if (CommentsTab.IsChecked == true) ShowComments(folder, me);
             else ShowHistory(folder);
         }
-        catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException or KeyNotFoundException or System.Text.Json.JsonException)
+        catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException or KeyNotFoundException or System.Text.Json.JsonException
+            or ArgumentException or InvalidOperationException or InvalidCastException or FormatException)
         {
             // Una versión ilegible no se vuelve a comparar en cada edición.
             _compared = null;
@@ -139,7 +146,12 @@ internal sealed partial class TeamView : UserControl, IEditorView
         AutomationProperties.SetName(reply, "Respuesta a " + thread.Label);
         if (!thread.Resolved) body.Children.Add(reply);
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
-        if (!thread.Resolved) buttons.Children.Add(Button("Responder", () => { if (Act(folder, f => f.Reply(thread.Id, reply.Text, Me!, DateTimeOffset.Now))) _drafts.Remove(thread.Id); }));
+        if (!thread.Resolved) buttons.Children.Add(Button("Responder", () =>
+        {
+            string text = reply.Text;
+            _drafts.Remove(thread.Id);
+            if (!Act(folder, f => f.Reply(thread.Id, text, Me!, DateTimeOffset.Now))) _drafts[thread.Id] = text;
+        }));
         if (!lost && thread.Anchor.Kind != AnchorKind.Project) buttons.Children.Add(Button("Ir", () => GoTo?.Invoke(thread.Anchor)));
         buttons.Children.Add(Button(thread.Resolved ? "Reabrir" : "Resolver", () => Act(folder, f => f.SetResolved(thread.Id, !thread.Resolved, Me!, DateTimeOffset.Now))));
         body.Children.Add(buttons);
@@ -278,6 +290,7 @@ internal sealed partial class TeamView : UserControl, IEditorView
         if (_services is not { } services || Me is not { } me) return null;
         try
         {
+            FlushCode?.Invoke();
             using var memory = new MemoryStream();
             services.Session.Save(memory, null);
             return ProjectHistory.Create(folder, memory.ToArray(), name, note, me, DateTimeOffset.Now, kind);
@@ -300,6 +313,7 @@ internal sealed partial class TeamView : UserControl, IEditorView
             if (CreateVersion(folder, $"Antes de restaurar la v{number}", "", ProjectHistory.Auto) is null) return;
             session.Views.RestoreAll($"restaurar la versión {number}", old.Assembly);
             session.Code.Import(old.Code);
+            CodeReplaced?.Invoke();
             CreateVersion(folder, $"Restaurada la v{number}", "", ProjectHistory.Restore);
         }
         catch (Exception ex) when (ex is IOException or InvalidDataException or KeyNotFoundException or System.Text.Json.JsonException or UnauthorizedAccessException or ArgumentException or InvalidOperationException)
@@ -319,7 +333,7 @@ internal sealed partial class TeamView : UserControl, IEditorView
             if (kind == AnchorKind.Component) views.RestoreComponent(old, target);
             else views.RestoreMechanics(old, target);
         }
-        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or KeyNotFoundException)
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or KeyNotFoundException or InvalidDataException)
         {
             _services.Shell.Notify(NotificationSeverity.Warning, "No se pudo restaurar", ex.Message);
             return;

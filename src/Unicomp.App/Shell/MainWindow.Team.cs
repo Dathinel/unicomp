@@ -22,6 +22,8 @@ internal sealed partial class MainWindow
         };
         Team.SelectedMechPart = () => Canvas.Mechanics.SelectedPart;
         Team.GoTo = GoToAnchor;
+        Team.FlushCode = () => Canvas.Code.SaveAll();
+        Team.CodeReplaced = Canvas.Code.Reopen;
         var pick = Canvas.Mechanics.PickSave;
         Canvas.Mechanics.PickSave = async name =>
         {

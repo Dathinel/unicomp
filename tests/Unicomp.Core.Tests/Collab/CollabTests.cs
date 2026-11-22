@@ -216,6 +216,7 @@ public sealed class CollabTests : IDisposable
         var pin = new Unicomp.Core.Nets.Terminal(new PinRef("NTC1", "1"), null);
         start.Layout3D.Wires.Add(new LayoutWire("LX", pin, new Unicomp.Core.Nets.Terminal(new PinRef("U1", "1"), null)));
         start.Measurements.Add(new NotedMeasurement(pin, new Unicomp.Core.Nets.Terminal(new PinRef("U1", "1"), null), new Unicomp.Core.Editor.Measurement(1.0, null, null)));
+        start.Mechanics.Bodies.Add(new Unicomp.Core.Mechanics.MechBody("NTC1"));
         // Una edición cualquiera deja el montaje reconciliado (el cable del 3D ya tiene su cable lógico).
         var settled = new CircuitViews(EstacionMeteoTests.Catalog, start);
         settled.SetNotes("U1", "probado");
@@ -224,6 +225,8 @@ public sealed class CollabTests : IDisposable
         Assert.True(views.SetReference("NTC1", "NTC2"));
         var changes = ProjectDiff.Compare(new ProjectSnapshot(before, new Dictionary<string, byte[]>()), new ProjectSnapshot(views.Assembly, new Dictionary<string, byte[]>()));
         Assert.Equal("NTC1 se llama ahora NTC2", Assert.Single(changes).Text);
+        // Guardar el código con otros saltos de línea no es un cambio.
+        Assert.Empty(ProjectDiff.Compare(new ProjectSnapshot(before, Code("a\nb\n")), new ProjectSnapshot(before, Code("a\r\nb"))));
     }
 
     [Fact]

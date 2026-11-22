@@ -37,6 +37,9 @@ public static class ProjectDiff
         ArgumentNullException.ThrowIfNull(after);
         var a = Node(before.Assembly);
         var b = Node(after.Assembly);
+        // Renombrar una pieza reescribe las referencias de la mecánica (cuerpos, cargas, dispositivos, sensores): por Uid no cambian.
+        a["mechanics"] = Uids(a["mechanics"], before.Assembly, MechanicsReferences);
+        b["mechanics"] = Uids(b["mechanics"], after.Assembly, MechanicsReferences);
         var changes = new List<ProjectChange>();
         var common = CircuitChanges(before.Assembly, after.Assembly, a, b, changes, out var addedWires, out var removedWires);
         LayoutChanges(before.Assembly, after.Assembly, a, b, common, addedWires, removedWires, changes);
@@ -87,8 +90,8 @@ public static class ProjectDiff
         // Cables lógicos por id, con sus extremos por Uid (renombrar una pieza no cambia sus cables).
         string End(Assembly s, PinRef p) => (s.Circuit.Components.Find(c => c.Reference == p.Component)?.Uid ?? p.Component) + "." + p.Pin;
         string Ends(Assembly s, Wire w) => string.Join("|", new[] { End(s, w.A), End(s, w.B) }.Order(StringComparer.Ordinal));
-        var wx = before.Circuit.Wires.ToDictionary(w => w.Id);
-        var wy = after.Circuit.Wires.ToDictionary(w => w.Id);
+        var wx = before.Circuit.Wires.GroupBy(w => w.Id).ToDictionary(g => g.Key, g => g.First());
+        var wy = after.Circuit.Wires.GroupBy(w => w.Id).ToDictionary(g => g.Key, g => g.First());
         removedWires = wx.Keys.Where(k => !wy.ContainsKey(k)).ToHashSet(StringComparer.Ordinal);
         addedWires = wy.Keys.Where(k => !wx.ContainsKey(k)).ToHashSet(StringComparer.Ordinal);
         foreach (var id in removedWires) changes.Add(new(CircuitSection, ChangeKind.Removed, $"Se quitó el cable {wx[id].A} → {wx[id].B}", Wire(id)));
@@ -305,8 +308,8 @@ public static class ProjectDiff
 
     private static void AnimationChanges(Assembly before, Assembly after, List<ProjectChange> changes)
     {
-        var x = (before.Animation?.Actions ?? []).ToDictionary(a => a.Id);
-        var y = (after.Animation?.Actions ?? []).ToDictionary(a => a.Id);
+        var x = (before.Animation?.Actions ?? []).GroupBy(a => a.Id).ToDictionary(g => g.Key, g => g.First());
+        var y = (after.Animation?.Actions ?? []).GroupBy(a => a.Id).ToDictionary(g => g.Key, g => g.First());
         string Who(Assembly s, Animation.AnimAction a) => s.Circuit.ByUid(a.Target)?.Reference ?? s.Mechanics.Parts.Find(p => p.Id == a.Target)?.Name ?? a.Target;
         CommentAnchor At(string id) => new(AnchorKind.AnimationAction) { Target = id };
         foreach (var id in x.Keys.Where(k => !y.ContainsKey(k))) changes.Add(new(AnimationSection, ChangeKind.Removed, $"Se quitó la animación de {Who(before, x[id])}", At(id)));
@@ -340,6 +343,8 @@ public static class ProjectDiff
         {
             if (before[path].AsSpan().SequenceEqual(after[path])) continue;
             var lines = Lines(Encoding.UTF8.GetString(before[path]), Encoding.UTF8.GetString(after[path]));
+            // Solo saltos de línea o el final del archivo: no hay nada que enseñar.
+            if (lines.All(l => l.Kind == ' ')) continue;
             changes.Add(new(CodeSection, ChangeKind.Changed, $"{Short(path)}: +{lines.Count(l => l.Kind == '+')} −{lines.Count(l => l.Kind == '-')} líneas", At(path)));
         }
     }
@@ -390,8 +395,12 @@ public static class ProjectDiff
     private static CommentAnchor Wire(string id) => new(AnchorKind.Wire) { Target = id };
 
     /// <summary>Una copia con cada «component» (referencia de pin) cambiado por el Uid de la pieza: renombrar no cuenta como cambio.</summary>
-    private static JsonNode? Uids(JsonNode? node, Assembly assembly)
+    private static readonly string[] PinReferences = ["component"];
+    private static readonly string[] MechanicsReferences = ["component", "reference", "bodyReference", "device", "sensor"];
+
+    private static JsonNode? Uids(JsonNode? node, Assembly assembly, string[]? keys = null)
     {
+        keys ??= PinReferences;
         if (node is null) return null;
         var uid = assembly.Circuit.Components.GroupBy(c => c.Reference).ToDictionary(g => g.Key, g => g.First().Uid, StringComparer.Ordinal);
         var copy = node.DeepClone();
@@ -400,7 +409,8 @@ public static class ProjectDiff
             if (n is JsonArray array) foreach (var item in array) Walk(item);
             else if (n is JsonObject o)
             {
-                if (o["component"] is JsonValue v && v.TryGetValue(out string? reference) && uid.TryGetValue(reference, out var id)) o["component"] = id;
+                foreach (var key in keys)
+                    if (o[key] is JsonValue v && v.TryGetValue(out string? reference) && uid.TryGetValue(reference, out var id)) o[key] = id;
                 foreach (var (_, child) in o.ToList()) Walk(child);
             }
         }
