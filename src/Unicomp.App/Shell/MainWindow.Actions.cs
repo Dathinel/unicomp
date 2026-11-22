@@ -468,6 +468,7 @@ internal sealed partial class MainWindow
             case "view.scale110": SetScale(110); break;
             case "view.scale125": SetScale(125); break;
             case "view.catalog": _settings.Current.CatalogCollapsed = !_settings.Current.CatalogCollapsed; FitSidePanels(); break;
+            case "view.team": ShowTeam(); break;
             case "view.rightPanel": _settings.Current.RightPanelCollapsed = !_settings.Current.RightPanelCollapsed; FitSidePanels(); break;
             case "view.bench": ToggleBench(); break;
             case "view.timeline": ToggleTimeline(); break;

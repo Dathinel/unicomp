@@ -20,6 +20,10 @@ internal static partial class ThemeResources
 
     public static double Size(string key) => (double)Application.Current.Resources[key];
 
+    /// <summary>El color de un alias del equipo (#RRGGBB de <c>TeamIdentity.Palette</c>, que viaja en el proyecto); gris si no se entiende.</summary>
+    public static SolidColorBrush TeamBrush(string hex) =>
+        new(ToColor(0xFF000000u | (uint.TryParse(hex.TrimStart('#'), System.Globalization.NumberStyles.HexNumber, System.Globalization.CultureInfo.InvariantCulture, out uint rgb) ? rgb & 0xFFFFFFu : 0x808080u)));
+
     /// <summary>Un glifo de Icons.xaml.</summary>
     public static string Icon(string key) => (string)Application.Current.Resources[key];
 

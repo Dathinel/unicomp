@@ -74,6 +74,7 @@ Sin tecla de fábrica: Caja del módulo completa o compacta, Ficha del component
 | Banco | Ctrl+B, F9 |
 | Presentación | Ctrl+Mayús+P |
 | Panel de animación | Ctrl+Mayús+T |
+| Panel Equipo (comentarios e historial) | Ctrl+Mayús+K |
 | Mirar por la cámara de la animación | Num 0 |
 | Buscar en el catálogo | Ctrl+F |
 

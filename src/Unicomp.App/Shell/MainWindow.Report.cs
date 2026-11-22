@@ -158,6 +158,7 @@ internal sealed partial class MainWindow
             byte[] docx = DocxReportWriter.ToDocx(model);
             await File.WriteAllBytesAsync(path, docx);
             _settings.Current.LastReportFolder = Path.GetDirectoryName(path);
+            AutoVersion("Al entregar el informe");
             Notify(NotificationSeverity.Informational, "Informe de Word guardado", Path.GetFileName(path));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
@@ -187,6 +188,7 @@ internal sealed partial class MainWindow
         }
 
         session.ViewsChanged();
+        AutoVersion("Al entregar el informe");
         Notify(NotificationSeverity.Informational, "Informe guardado", Path.GetFileName(path), new NotificationAction("Abrir", () =>
         {
             System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(path) { UseShellExecute = true });

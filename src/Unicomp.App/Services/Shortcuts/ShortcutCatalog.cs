@@ -129,6 +129,7 @@ public static class ShortcutCatalog
         A("view.bench", "Banco", "Ctrl+B", "F9"),
         A("view.presentation", "Presentación", "Ctrl+Mayús+P"),
         A("view.timeline", "Panel de animación", "Ctrl+Mayús+T"),
+        A("view.team", "Panel Equipo (comentarios e historial)", "Ctrl+Mayús+K"),
         A("view.animLookThrough", "Mirar por la cámara de la animación", "Num 0"),
         A("view.searchCatalog", "Buscar en el catálogo", "Ctrl+F"),
         A("view.scale90", "Escala 90 %"),

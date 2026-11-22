@@ -17,6 +17,7 @@
     xmlns:connections="using:Unicomp.App.Views.Connections"
     xmlns:bench="using:Unicomp.App.Views.Bench"
     xmlns:timeline="using:Unicomp.App.Views.Timeline"
+    xmlns:team="using:Unicomp.App.Views.Team"
     Title="Unicomp">
 
     <Grid x:Name="Root" Background="{StaticResource BackgroundBrush}">
@@ -181,17 +182,20 @@
                             <Grid.RowDefinitions>
                                 <RowDefinition Height="Auto" />
                                 <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
                             </Grid.RowDefinitions>
                             <RadioButton x:Name="InspectorTab" Content="Inspector" Tag="inspector" Style="{StaticResource PanelTabStyle}" Checked="OnRightTabChecked" />
                             <RadioButton x:Name="GuideTab" Grid.Column="1" Content="Guía" Tag="guia" Style="{StaticResource PanelTabStyle}" Checked="OnRightTabChecked" />
                             <RadioButton x:Name="WarningsTab" Grid.Row="1" Content="Avisos" Tag="avisos" Style="{StaticResource PanelTabStyle}" Checked="OnRightTabChecked" />
                             <RadioButton x:Name="ConnectionsTab" Grid.Row="1" Grid.Column="1" Content="Conexiones" Tag="conexiones" Style="{StaticResource PanelTabStyle}" Checked="OnRightTabChecked" />
+                            <RadioButton x:Name="TeamTab" Grid.Row="2" Content="Equipo" Tag="equipo" Style="{StaticResource PanelTabStyle}" Checked="OnRightTabChecked" />
                         </Grid>
                     </Grid>
                     <inspector:InspectorView x:Name="Inspector" Grid.Row="1" />
                     <guide:GuideView x:Name="Guide" Grid.Row="1" Visibility="Collapsed" />
                     <warnings:WarningsView x:Name="Warnings" Grid.Row="1" Visibility="Collapsed" />
                     <connections:ConnectionsView x:Name="Connections" Grid.Row="1" Visibility="Collapsed" />
+                    <team:TeamView x:Name="Team" Grid.Row="1" Visibility="Collapsed" />
                 </Grid>
             </Border>
         </Grid>

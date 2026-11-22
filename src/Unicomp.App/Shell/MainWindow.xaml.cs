@@ -244,7 +244,7 @@ internal sealed partial class MainWindow : Window, IShellHost, IDisposable
         }
 
         // El catálogo se adjunta tras el primer cuadro (FinishStartup).
-        foreach (IEditorView view in new IEditorView[] { Canvas, Inspector, Guide, Warnings, Connections, Bench, Timeline })
+        foreach (IEditorView view in new IEditorView[] { Canvas, Inspector, Guide, Warnings, Connections, Bench, Timeline, Team })
         {
             view.Attach(_services);
         }
@@ -255,6 +255,7 @@ internal sealed partial class MainWindow : Window, IShellHost, IDisposable
         Canvas.Drawing.PickSave = name => PickSaveAsync("Plano en PDF (y DXF al lado)", ".pdf", name, _settings.Current.LastExportFolder);
         Canvas.Mechanics.PickImport = () => PickOpenAsync(".step;*.stp;*.stl;*.3mf;*.obj;*.glb;*.scad", _settings.Current.LastOpenFolder);
         Canvas.Mechanics.OpenScadPreference = () => _settings.Current.OpenScad;
+        AttachTeam();
 
         // Los avisos y la guía se calculan en otro hilo; cuando llegan, se repinta lo que depende de ellos.
         _services.Session.Analyzed += () => DispatcherQueue.TryEnqueue(RefreshAnalysis);
@@ -274,6 +275,7 @@ internal sealed partial class MainWindow : Window, IShellHost, IDisposable
         UiTask.Run(session.Analysis); // Si el cálculo de avisos falla, llega al informe de fallos en vez de perderse.
         Inspector.Refresh(Canvas.ShowingSchematic);
         Connections.Refresh();
+        Team.Refresh();
         Bench.Refresh();
         SyncAutoKeyFrame();
         CountText.Text = Canvas.SketchOpen ? session.Sketch.Status : session.Status;
@@ -553,6 +555,8 @@ internal sealed partial class MainWindow : Window, IShellHost, IDisposable
         Guide.Visibility = tab == "guia" ? Visibility.Visible : Visibility.Collapsed;
         Warnings.Visibility = tab == "avisos" ? Visibility.Visible : Visibility.Collapsed;
         Connections.Visibility = tab == "conexiones" ? Visibility.Visible : Visibility.Collapsed;
+        Team.Visibility = tab == "equipo" ? Visibility.Visible : Visibility.Collapsed;
+        Team.Refresh(force: true);
         _settings.Current.RightPanelTab = tab;
     }
 
