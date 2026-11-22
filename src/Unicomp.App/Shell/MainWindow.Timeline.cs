@@ -16,6 +16,7 @@ internal sealed partial class MainWindow
     private void SetUpTimeline()
     {
         Timeline.Repaint = () => Canvas.Assembly.Invalidate();
+        Timeline.Ticked = SyncTake;
         TimelineSplitter.Resized += (_, height) =>
         {
             _settings.Current.TimelineHeight = Math.Clamp(height, 140, 900);
@@ -36,6 +37,7 @@ internal sealed partial class MainWindow
     {
         bool show = _timelineOpen && TimelineAllowed && Session is not null;
         Timeline.SetOpen(show);
+        SyncTake();
 
         TimelineSplitter.Visibility = show ? Visibility.Visible : Visibility.Collapsed;
         double room = Math.Max(140, CenterArea.ActualHeight > 0 ? CenterArea.ActualHeight - 200 : 900);
@@ -125,6 +127,12 @@ internal sealed partial class MainWindow
         if (!TimelineAllowed)
         {
             Refresh("El panel de animación se abre en Montaje, Dividido y Mecánica.");
+            return true;
+        }
+
+        if (ExecuteGenerated(id))
+        {
+            SyncAutoKeyFrame();
             return true;
         }
 

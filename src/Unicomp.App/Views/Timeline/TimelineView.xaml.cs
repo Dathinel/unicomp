@@ -62,6 +62,19 @@ internal sealed partial class TimelineView : UserControl, IEditorView
     /// <summary>Pinta de nuevo el lienzo 3D (al recorrer el tiempo no hace falta repintar nada más); lo pone la ventana.</summary>
     public Action? Repaint { get; set; }
 
+    /// <summary>Corre tras cada tic del panel (unas 30 veces por segundo con el panel abierto): la ventana pinta ahí la toma del cabezal (A2).</summary>
+    public Action? Ticked { get; set; }
+
+    /// <summary>Se está grabando una toma: el botón «● Grabar toma» se queda pulsado y en rojo.</summary>
+    public bool Recording { get; set; }
+
+    /// <summary>Encuadra el eje del tiempo en todo el rango (tras generar una animación más larga que la vista).</summary>
+    public void FitAll()
+    {
+        _fitted = false;
+        Tick(force: true);
+    }
+
     /// <summary>La hoja de claves o Curvas, la que se ve.</summary>
     public bool ShowingCurves => Anim?.ShowCurves == true;
 
@@ -111,6 +124,8 @@ internal sealed partial class TimelineView : UserControl, IEditorView
             AutoKeyButton.IsChecked = anim.AutoKey;
             if (anim.AutoKey) AutoKeyButton.Foreground = ThemeResources.Brush("WarningErrorBrush"); else AutoKeyButton.ClearValue(ForegroundProperty);
             LookThroughButton.IsChecked = anim.LookThrough;
+            RecordButton.IsChecked = Recording;
+            if (Recording) RecordButton.Foreground = ThemeResources.Brush("WarningErrorBrush"); else RecordButton.ClearValue(ForegroundProperty);
             if (RateBox.SelectedItem is not ComboBoxItem { Tag: Rational current } || !current.Equals(t.Rate))
                 RateBox.SelectedIndex = Array.FindIndex(Rates, r => r.Rate.Equals(t.Rate));
             double seconds = (t.Range.End - t.Range.Start) / (double)Time.TicksPerSecond;
@@ -125,6 +140,7 @@ internal sealed partial class TimelineView : UserControl, IEditorView
         if (!_fitted && KeyCanvas.ActualWidth > 0 && anim.Model is not null) FitTime();
         Redraw(force);
         UpdatePlayhead();
+        Ticked?.Invoke();
     }
 
     private void FitTime()

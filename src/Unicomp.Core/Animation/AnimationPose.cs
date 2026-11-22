@@ -15,6 +15,8 @@ public sealed class TargetPose
     public bool HasRotation { get; internal set; }
     public bool? Visible { get; internal set; }
     public double? Opacity { get; internal set; }
+    /// <summary>De un cable: la parte de su recorrido que se ve (0–1).</summary>
+    public double? Grow { get; internal set; }
 
     /// <summary>La posición en mm: la animada en los ejes con canal y <paramref name="baseline"/> en los demás.</summary>
     public Vector3 LocationOver(Vector3 baseline) => new(

@@ -185,6 +185,34 @@ public sealed record WireRoute(WireShape Shape, IReadOnlyList<Vector3> Points)
 
     private static bool Ahead(Vector3 p, Vector3 from, Vector3 direction) => (p.X - from.X) * direction.X + (p.Z - from.Z) * direction.Z >= -Margin;
 
+    /// <summary>El cable desde su principio hasta <paramref name="t"/> (0–1) de su recorrido, con la misma forma: lo que se ve mientras crece en el montaje paso a paso (A2).</summary>
+    public WireRoute Partial(float t)
+    {
+        t = Math.Clamp(t, 0, 1);
+        if (t >= 1) return this;
+        if (Shape == WireShape.Arc)
+        {
+            // De Casteljau: el primer tramo de la Bézier partida en t es otra Bézier de 4 puntos.
+            Vector3 a = Lerp(Points[0], Points[1], t), b = Lerp(Points[1], Points[2], t), c = Lerp(Points[2], Points[3], t);
+            Vector3 d = Lerp(a, b, t), e = Lerp(b, c, t);
+            return this with { Points = [Points[0], a, d, Lerp(d, e, t)] };
+        }
+        float target = t * Length, walked = 0;
+        var points = new List<Vector3> { Points[0] };
+        for (var i = 1; i < Points.Count; i++)
+        {
+            float segment = (Points[i] - Points[i - 1]).Length;
+            if (walked + segment >= target)
+            {
+                points.Add(segment > 0 ? Lerp(Points[i - 1], Points[i], (target - walked) / segment) : Points[i]);
+                break;
+            }
+            points.Add(Points[i]);
+            walked += segment;
+        }
+        return this with { Points = points };
+    }
+
     public Vector3 At(float t)
     {
         t = Math.Clamp(t, 0, 1);

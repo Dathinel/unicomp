@@ -84,6 +84,17 @@
                             <MenuFlyout x:Name="CamerasMenu" Opening="OnCamerasOpening" />
                         </Button.Flyout>
                     </Button>
+                    <Button Content="Generar ▾" AutomationProperties.Name="Generar animación" ToolTipService.ToolTip="Animaciones generadas: el montaje desde la guía, el explosionado o el ensamblado del CAD y el giro alrededor, como claves normales que se retocan después">
+                        <Button.Flyout>
+                            <MenuFlyout>
+                                <MenuFlyoutItem Text="Montaje paso a paso desde la guía" Tag="anim.generateGuide" Click="OnActionClick" />
+                                <MenuFlyoutItem Text="Explosionado desde el CAD" Tag="anim.generateExplode" Click="OnActionClick" />
+                                <MenuFlyoutItem Text="Ensamblado desde el CAD" Tag="anim.generateAssemble" Click="OnActionClick" />
+                                <MenuFlyoutItem Text="Giro alrededor" Tag="anim.generateTurntable" Click="OnActionClick" />
+                            </MenuFlyout>
+                        </Button.Flyout>
+                    </Button>
+                    <ToggleButton x:Name="RecordButton" Content="● Grabar toma" Tag="anim.recordTake" Click="OnActionClick" AutomationProperties.Name="Grabar toma" ToolTipService.ToolTip="Con la simulación corriendo, graba lo que pasa como una pista que se reproduce sin volver a simular (Mayús+R)" />
                     <ToggleButton x:Name="LookThroughButton" Content="{StaticResource CameraIcon}" Tag="view.animLookThrough" Style="{StaticResource ToolToggleButtonStyle}" Click="OnActionClick" AutomationProperties.Name="Mirar por la cámara" ToolTipService.ToolTip="Mirar por la cámara que manda en el cabezal (Num 0)" />
                     <Rectangle Style="{StaticResource ToolbarSeparatorStyle}" />
                     <RadioButton x:Name="DopeTab" Content="Hoja de claves" GroupName="timelineView" IsChecked="True" Style="{StaticResource PanelTabStyle}" Checked="OnViewTabChecked" Tag="dope" AutomationProperties.Name="Hoja de claves" />

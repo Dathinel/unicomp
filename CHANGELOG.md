@@ -4,6 +4,12 @@
 
 Una entrada por tarea: qué cambia para quien usa la app y la evidencia. El detalle de clases está en el historial de git y el diseño en `docs/diseno.md`.
 
+### Ronda A2: animaciones generadas (22-nov, `ronda/a2`)
+
+- **Generar ▾** en el panel de animación (y Ver › Generar animación): el **montaje paso a paso desde la guía** (cada pieza baja a su sitio, cada cable crece, un marcador por paso y la cámara «Guía» encuadra lo del paso; la guía de la estación da 118,5 s), el **explosionado** y el **ensamblado** del CAD (pasos guardados o los automáticos de C4, sin escribirlos) y el **giro alrededor** (cámara «Giro», 8 s por vuelta en ciclo). Claves normales, un paso de deshacer cada una; regenerar rehace lo suyo, respeta lo del alumno y avisa si pisa retoques.
+- **● Grabar toma** (Mayús+R con el panel enfocado): graba la simulación en tiempo virtual (tensiones, corrientes, LED, avisos, el ángulo de servos y motores, las pantallas LCD/OLED y, con F5, la física) como una pista que se reproduce sin volver a simular; el multímetro lee lo grabado. Va en el proyecto como `anim/<id>.bin`. Una toma que ya no encaja (otro montaje, circuito editado) se descarta con aviso. Arreglos de la revisión ucreva2 de Devin en «Resultado de A2».
+- **Pruebas:** 30 s de la estación grabados en 14,6 s de pared se reproducen idénticos dos veces y tras guardar y abrir; la caja de la física cae igual en cada reproducción; explosionado de la estación mecánica con sus pasos y con los automáticos; giro a distancia constante mirando al centro. Autoprueba: la línea `animacion` añade las generadas. Guía en `docs/guia/animacion.md`; «Resultado de A2» en `docs/diseno-equipo-animacion-plataformas.md`.
+
 ### F7: MicroPython y REPL (20-nov, `ronda/f7`)
 
 - **MicroPython en el ESP32 emulado:** el firmware oficial 1.29.0 (`ESP32_GENERIC`, MIT) se instala desde el gestor de placas con su barra de progreso y su SHA-256, y un micro cuya carpeta tiene `.py` (y ningún `.ino`) corre MicroPython: «Cargar MicroPython» (Ctrl+R) arranca el firmware, sube los `.py` por el REPL en crudo y reinicia en blando; **F5** ejecuta el archivo abierto sin guardarlo en la flash. «Usar en M1» le da un `main.py` de plantilla dentro del montaje.

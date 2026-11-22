@@ -76,6 +76,8 @@ public static class AnimProperties
     /// <summary>0 o 1, siempre constante.</summary>
     public const string Visible = "visible";
     public const string Opacity = "opacity";
+    /// <summary>De un cable: cuánto de su recorrido se ve (0 nada, 1 entero), para que crezca en el montaje paso a paso (A2).</summary>
+    public const string Grow = "grow";
 }
 
 /// <summary>Una F-curve: un canal (propiedad e índice) con sus claves ordenadas por tiempo.</summary>

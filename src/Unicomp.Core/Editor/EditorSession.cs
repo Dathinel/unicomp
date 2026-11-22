@@ -934,6 +934,12 @@ public sealed partial class EditorSession
                 // Durante el arrastre la ruta sale de la copia viva de vértices (D3); los extremos se re-resuelven siempre.
                 if (VertexDrag is { } vd && vd.WireId == w.Id && _vertexDragPoints is { } dpts)
                     route = new WireRoute(route.Shape, [route.Start, ..dpts, route.End]);
+                // Con el panel de animación abierto, el cable que aún no se ha puesto no se ve y el que se está poniendo crece (A2).
+                if (Animation.PoseOf(w.Id) is { } pose)
+                {
+                    if (pose.Visible == false || pose.Grow <= 0) continue;
+                    if (pose.Grow is { } grow && grow < 1) route = route.Partial((float)grow);
+                }
                 yield return new SceneWire(w.Id, route, w.Color ?? WireColors.Default, w.Id == SelectedWire,
                     nets is not null && (nets.PinsOf(w.A).Any(net.Contains) || SelectedConnection is { } terminal && nets.Connected(terminal, w.A)));
             }

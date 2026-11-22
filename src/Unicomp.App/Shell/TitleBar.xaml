@@ -110,6 +110,13 @@
                 <MenuFlyoutItem Text="Banco" Tag="view.bench" Click="OnActionClick" />
                 <MenuFlyoutItem Text="Panel de animación" Tag="view.timeline" Click="OnActionClick" />
                 <MenuFlyoutItem Text="Mirar por la cámara de la animación" Tag="view.animLookThrough" Click="OnActionClick" />
+                <MenuFlyoutSubItem Text="Generar animación">
+                    <MenuFlyoutItem Text="Montaje paso a paso desde la guía" Tag="anim.generateGuide" Click="OnActionClick" />
+                    <MenuFlyoutItem Text="Explosionado desde el CAD" Tag="anim.generateExplode" Click="OnActionClick" />
+                    <MenuFlyoutItem Text="Ensamblado desde el CAD" Tag="anim.generateAssemble" Click="OnActionClick" />
+                    <MenuFlyoutItem Text="Giro alrededor" Tag="anim.generateTurntable" Click="OnActionClick" />
+                    <MenuFlyoutItem Text="Grabar o parar la toma de la simulación" Tag="anim.recordTake" Click="OnActionClick" />
+                </MenuFlyoutSubItem>
                 <MenuFlyoutSeparator />
                 <MenuFlyoutItem Text="Presentación" Tag="view.presentation" Click="OnActionClick" />
                 <MenuFlyoutSubItem Text="Escala">
