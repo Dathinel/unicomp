@@ -206,15 +206,16 @@ public sealed class I2cBus
             foreach (var (line, node, gpio) in new[] { ("SDA", sda, sdaGpio), ("SCL", scl, sclGpio) })
             {
                 double v = _sim.Voltage(node) - _sim.Voltage(gnd);
+                string pin = _pins.Family.Label(gpio), rail = _pins.Family.SupplyPin;
                 if (v > vdd + 0.3)
-                    return Fail($"5 V {line}", string.Create(Es, $"{line} (G{gpio}) de {_micro} está a {v:0.0} V y el ESP32 admite {vdd:0.0} V: los pull-ups del bus I²C deben ir a 3V3, no a 5 V"));
+                    return Fail($"5 V {line}", string.Create(Es, $"{line} ({pin}) de {_micro} está a {v:0.0} V y el {_pins.Family.Name} admite {vdd:0.0} V: los pull-ups del bus I²C deben ir a {rail}, no a 5 V"));
                 if (v < 0.7 * vdd)
-                    return Fail($"pull-up {line}", string.Create(Es, $"{line} (G{gpio}) de {_micro} está a {v:0.00} V en reposo y debe pasar de {0.7 * vdd:0.00} V: falta la resistencia de pull-up de {line} a 3V3 (4,7 kΩ), y sin ella los dispositivos no contestan (NACK)"));
+                    return Fail($"pull-up {line}", string.Create(Es, $"{line} ({pin}) de {_micro} está a {v:0.00} V en reposo y debe pasar de {0.7 * vdd:0.00} V: falta la resistencia de pull-up de {line} a {rail} (4,7 kΩ), y sin ella los dispositivos no contestan (NACK)"));
                 double ohms = _sim.MeasureResistance(node, gnd, shortSources: true);
                 double farads = ((onBus.Count + 1) * PicofaradsPerDevice + PicofaradsPerMeter * CableMeters) * 1e-12;
                 double rise = ohms * farads, limit = ClockHz <= 100_000 ? 1e-6 : 300e-9;
                 if (double.IsFinite(rise) && rise > limit)
-                    return Fail($"subida {line}", string.Create(Es, $"El tiempo de subida de {line} (G{gpio}) de {_micro} es {rise * 1e6:0.00} µs ({ohms / 1000:0.#} kΩ con {farads * 1e12:0} pF) y a {ClockHz / 1000:0} kHz debe ser menor de {limit * 1e6:0.##} µs: el pull-up es débil (pon 4,7 kΩ a 3V3) y los dispositivos no contestan (NACK)"));
+                    return Fail($"subida {line}", string.Create(Es, $"El tiempo de subida de {line} ({pin}) de {_micro} es {rise * 1e6:0.00} µs ({ohms / 1000:0.#} kΩ con {farads * 1e12:0} pF) y a {ClockHz / 1000:0} kHz debe ser menor de {limit * 1e6:0.##} µs: el pull-up es débil (pon 4,7 kΩ a {rail}) y los dispositivos no contestan (NACK)"));
             }
 
             return true;

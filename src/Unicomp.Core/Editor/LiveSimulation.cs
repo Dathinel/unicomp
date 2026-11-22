@@ -878,8 +878,9 @@ public sealed class LiveSimulation(ComponentCatalog catalog) : IDisposable
             IMcuEngine? engine = null;
             try
             {
-                engine = Micros!.Open(c.Reference, catalog.Get(c.DefinitionId));
-                var port = new CircuitMcuPort(sim, c.Reference, new I2cBus(sim, _circuit, catalog, c.Reference), mac: engine.Mac);
+                var board = catalog.Get(c.DefinitionId);
+                engine = Micros!.Open(c.Reference, board);
+                var port = new CircuitMcuPort(sim, c.Reference, new I2cBus(sim, _circuit, catalog, c.Reference), mac: engine.Mac, family: McuFamily.Of(board));
                 _cosim.Attach(engine, port);
                 _ports.Add(port);
             }

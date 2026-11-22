@@ -41,8 +41,10 @@ public sealed class CircuitMcuPort : IMcuPort
     private readonly string? _mac;
     private Radio.McuRadioNode? _radio;
 
-    public CircuitMcuPort(CircuitSimulation simulation, string reference, I2cBus? i2c = null, string board = "ESP32", string? mac = null)
+    public CircuitMcuPort(CircuitSimulation simulation, string reference, I2cBus? i2c = null, string? board = null, string? mac = null, McuFamily? family = null)
     {
+        Family = family ?? McuFamily.Esp32;
+        board ??= Family.Name;
         ArgumentNullException.ThrowIfNull(simulation);
         ArgumentException.ThrowIfNullOrEmpty(reference);
         if (!simulation.Elements.TryGetValue(reference, out var e) || e is not McuPins pins)
@@ -59,9 +61,9 @@ public sealed class CircuitMcuPort : IMcuPort
         }
         for (int g = 0; g < CosimLayout.Gpios; g++)
             _floating[g] = _index[g] < 0 || (pins.Nodes[3 + _index[g]] != 0 && !touched.ContainsKey(pins.Nodes[3 + _index[g]]));
-        foreach (var (pin, gpio) in new[] { ("TX", 1), ("RX", 3) })
+        foreach (var (pin, gpio) in new[] { ("TX", Family.UsbTx), ("RX", Family.UsbRx) })
             if (_index[gpio] >= 0 && !_floating[gpio])
-                Warn($"{pin} (G{gpio}) de {reference} va al puente USB de la placa (UART0): conectarlo a otra cosa choca con el monitor serie");
+                Warn($"{pin} ({Family.Label(gpio)}) de {reference} va al puente USB de la placa (UART0): conectarlo a otra cosa choca con el monitor serie");
         foreach (string flash in new[] { "CLK", "SD0", "SD1", "SD2", "SD3", "CMD" })
             if (simulation.Nodes.TryNode(new Circuit.PinRef(reference, flash), out int n) && touched.ContainsKey(n))
                 Warn($"{flash} de {reference} es de la flash (G6–G11): no es del montaje y conectarlo deja al ESP32 sin arrancar");
@@ -121,6 +123,9 @@ public sealed class CircuitMcuPort : IMcuPort
 
     public string Board { get; }
 
+    /// <summary>La familia del micro: nombres de pines, alimentación, pista analógica.</summary>
+    public McuFamily Family { get; }
+
     /// <summary>El micro del montaje (U1).</summary>
     public string Reference => _reference;
 
@@ -146,7 +151,7 @@ public sealed class CircuitMcuPort : IMcuPort
     private double Vdd => _sim.Voltage(_vdd) - _sim.Voltage(_gnd);
 
     /// <summary>RX0 (G3) sin nada del montaje lo lleva el puente USB de la placa, en reposo alto: no está al aire.</summary>
-    private bool UsbRx(int gpio) => gpio == 3 && _floating[3];
+    private bool UsbRx(int gpio) => gpio == Family.UsbRx && _floating[gpio];
 
     private double PinVolts(int gpio) => _sim.Voltage(_pins.Nodes[3 + _index[gpio]]) - _sim.Voltage(_gnd);
 
@@ -187,17 +192,17 @@ public sealed class CircuitMcuPort : IMcuPort
         }
         if (uart >= 0 && state.Mode == PinMode.PeripheralOutput) _uartTx[uart] = g;
         else if (uart >= 0 && state.Mode == PinMode.Input) _uartRx[uart] = g;
-        if ((state.PullUp || state.PullDown) && CosimLayout.IsInputOnly(g))
-            Warn($"G34–G39 no tienen pull-up ni pull-down internos: el de G{g} de {_reference} no hace nada");
-        if (state.Mode is PinMode.GpioOutput or PinMode.PeripheralOutput && CosimLayout.IsInputOnly(g))
-            Warn($"G{g} de {_reference} es solo de entrada (G34–G39): el programa la pone como salida y en la placa real no saca nada");
+        if ((state.PullUp || state.PullDown) && Family.InputOnly(g))
+            Warn($"{Family.Label(g)} de {_reference} no tiene pull-up ni pull-down internos: el que pone el programa no hace nada");
+        if (state.Mode is PinMode.GpioOutput or PinMode.PeripheralOutput && Family.InputOnly(g))
+            Warn($"{Family.Label(g)} de {_reference} es solo de entrada: el programa la pone como salida y en la placa real no saca nada");
         // En salida el micro lee su propio nivel; el mundo solo dice algo si el pin real no lo sigue.
         if (state.Mode is PinMode.GpioOutput or PinMode.PeripheralOutput) _sent[g] = state.Level;
         // Los modelos que escuchan este pin ven el flanco con su instante, aunque el pulso sea más corto que el paso del MNA.
         if (state.Mode == PinMode.GpioOutput && !(state.OpenDrain && state.Level)) _devices.DeliverDrive(_pins.Nodes[3 + i], worldNs * 1e-9, state.Level);
         if (state.InputEnabled && !before.InputEnabled) _pendingEnable[g] = worldNs;
         if (state.InputEnabled && _floating[g] && !UsbRx(g) && !state.PullUp && !state.PullDown && state.Mode == PinMode.Input)
-            Warn($"G{g} de {_reference} está al aire: lee 0");
+            Warn($"{Family.Label(g)} de {_reference} está al aire: lee 0");
     }
 
     public void ApplyPwm(ulong worldNs, in PwmDescriptor pwm)
@@ -229,7 +234,7 @@ public sealed class CircuitMcuPort : IMcuPort
             foreach (var d in devices)
                 if (d.TryGetSwitch(node, out double sec)) _deviceSwitch[node] = (sec, 0);
         double vdd = Vdd;
-        if (vdd < 3.0 && vdd > 0.5) Warn("vdd", string.Create(Es, $"{_reference} funciona con {vdd:0.00} V: por debajo de 3,0 V queda fuera de la hoja del ESP32"));
+        if (vdd < Family.MinVdd && vdd > 0.5) Warn("vdd", string.Create(Es, $"{_reference} funciona con {vdd:0.00} V: por debajo de {Family.MinVdd:0.0} V queda fuera de la hoja del {Family.Name}"));
         int start = into.Count;
         for (int g = 0; g < CosimLayout.Gpios; g++)
         {
@@ -239,8 +244,8 @@ public sealed class CircuitMcuPort : IMcuPort
         }
         // EN: su nivel lógico, y la caída de tensión lo baja como el detector del IDF.
         double en = _sim.Voltage(_en) - _sim.Voltage(_gnd);
-        if (vdd < BrownoutVolts) en = 0;
-        Edge(CosimLayout.Gpios, _en, en, Math.Max(vdd, BrownoutVolts), fromNs, toNs, true, into);
+        if (vdd < Family.BrownoutVolts) en = 0;
+        Edge(CosimLayout.Gpios, _en, en, Math.Max(vdd, Family.BrownoutVolts), fromNs, toNs, true, into);
         // El cambio del dispositivo se ve en la tensión un paso después; pasado eso, ya no es de ningún flanco.
         if (_deviceSwitch.Count > 0)
             foreach (int key in _deviceSwitch.Keys.ToArray())
@@ -304,7 +309,17 @@ public sealed class CircuitMcuPort : IMcuPort
     {
         for (int row = 0; row < CosimLayout.AnalogPins; row++)
         {
-            int g = CosimLayout.AnalogGpios[row];
+            if (row >= Family.AnalogGpios.Count)
+            {
+                microvolts[row] = int.MinValue;
+                continue;
+            }
+            int g = Family.AnalogGpios[row];
+            if (g == McuFamily.Supply)
+            {
+                microvolts[row] = (int)Math.Clamp(Math.Round(Vdd * 1e6), int.MinValue + 1, int.MaxValue);
+                continue;
+            }
             int i = _index[g];
             if (i < 0 || (_floating[g] && !_pins.State(i).PullUp && !_pins.State(i).PullDown))
             {
