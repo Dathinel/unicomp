@@ -1,10 +1,14 @@
-# Placas Uno y Nano (ATmega328P)
+# Placas Uno, Nano y Mega 2560 (AVR)
 
-Desde la ronda F9 Unicomp emula el **ATmega328P** de las placas compatibles con Uno R3 y con Nano con un núcleo propio, ciclo a ciclo a 16 MHz, dentro de la propia app (no hace falta ningún módulo aparte, como el del ESP32). El programa es el mismo `.ino` que cargarías en la placa: lo compila `arduino-cli` (el del Arduino IDE 2) para `arduino:avr:uno` o `arduino:avr:nano:cpu=atmega328` y el micro emulado corre el HEX que sale.
+Desde la ronda F9 Unicomp emula el **ATmega328P** de las placas compatibles con Uno R3 y con Nano, y el **ATmega2560** de la Mega 2560, con un núcleo propio, ciclo a ciclo a 16 MHz, dentro de la propia app (no hace falta ningún módulo aparte, como el del ESP32). El programa es el mismo `.ino` que cargarías en la placa: lo compila `arduino-cli` (el del Arduino IDE 2) para `arduino:avr:uno`, `arduino:avr:nano:cpu=atmega328` o `arduino:avr:mega:cpu=atmega2560` y el micro emulado corre el HEX que sale.
 
 ## Poner una placa
 
-En el catálogo, **Placa Uno R3** (cabeceras hembra: se conecta con cables a sus pines desde arriba; descansa en la mesa) y **Placa Nano** (30 pines machos: entra en la protoboard, a caballo del canal). Sus pines se llaman como en la serigrafía: `D0`–`D13`, `A0`–`A5` (y `A6`, `A7` en el Nano, solo analógicos), `5V`, `3V3`, `GND`, `VIN`, `RESET`, `AREF`; en el Uno, `SDA` y `SCL` de la cabecera R3 son los mismos que `A4` y `A5`. La placa se da por alimentada por USB: `5V` y `3V3` dan tensión sin conectar nada a `VIN`.
+En el catálogo, **Placa Uno R3** (cabeceras hembra: se conecta con cables a sus pines desde arriba; descansa en la mesa) y **Placa Nano** (30 pines machos: entra en la protoboard, a caballo del canal). Sus pines se llaman como en la serigrafía: `D0`–`D13`, `A0`–`A5` (y `A6`, `A7` en el Nano, solo analógicos), `5V`, `3V3`, `GND`, `VIN`, `RESET`, `AREF`; en el Uno, `SDA` y `SCL` de la cabecera R3 son los mismos que `A4` y `A5`. En la **Placa Mega 2560** (cabeceras hembra, en la mesa): `D0`–`D53` y `A0`–`A15`, con `SDA`/`SCL` iguales a `D20`/`D21` y Serial1, Serial2 y Serial3 en `D18`/`D19`, `D16`/`D17` y `D14`/`D15`. La placa se da por alimentada por USB: `5V` y `3V3` dan tensión sin conectar nada a `VIN`.
+
+## Un módulo de 3,3 V con una placa de 5 V
+
+El AHT20+BMP280 y muchos módulos son de 3,3 V: a 5 V se queman, y a 3,3 V sus unos no llegan al nivel alto que pide la TWI del AVR (0,7·5 V). Entre medias va el **Conversor de nivel lógico (4 canales)** del catálogo: `LV` al `3V3` de la placa, `HV` al `5V`, `GND` a masa, el módulo en `LV1`…`LV4` y la placa en `HV1`…`HV4` (para I²C, SDA y SCL en dos canales). Trae sus pull-ups de 10 kΩ a los dos lados; el bus I²C de la simulación cruza el conversor y no sale ningún aviso.
 
 ## Programarla
 
@@ -22,7 +26,7 @@ Los avisos del código conocen la placa: `analogRead(13)` dice que D13 no tiene 
 - **SPI maestro** con el CS de cada dispositivo del montaje, **INT0/INT1** (`attachInterrupt`) y las **interrupciones de cambio de pin**, la **EEPROM** (3,4 ms por escritura) y el **1-Wire** por llamadas (OneWire, DallasTemperature).
 - El botón **RESET** y la caída de la alimentación por debajo de 2,7 V reinician el micro.
 
-No emula (dice un aviso si el programa lo usa): el perro guardián, dividir el reloj (`CLKPR`), la captura de entrada del Timer1, el comparador analógico, la TWI y el SPI como esclavos. La EEPROM empieza borrada en cada arranque de la simulación.
+No emula (dice un aviso si el programa lo usa): el perro guardián, dividir el reloj (`CLKPR`), apagar periféricos (`PRR`), la captura de entrada, el comparador analógico, la USART síncrona, la TWI y el SPI como esclavos. En la Mega, además, PCINT1 y la UART3 en el monitor serie (sí sale por sus pines). La EEPROM empieza borrada en cada arranque de la simulación.
 
 ## Velocidad
 
@@ -30,7 +34,7 @@ Sin circuito alrededor, Blink corre a unas **7 veces el tiempo real** (unos 85 m
 
 ## Depurar
 
-El micro emulado trae su **gdbstub** (el protocolo remoto de gdb, con el mapa de memoria de `avr-gdb`), pero el núcleo `arduino:avr` no trae `avr-gdb`, así que el botón Depurar de la pestaña Código todavía no conecta con un Uno: avisa y no hace nada. Hasta entonces, `Serial.print` y el trazador.
+**Depurar** (F5) en la pestaña Código funciona con un Uno, un Nano o una Mega igual que con el ESP32: puntos de parada en el `.ino` (también con condición o contador), Continuar, Pausar, pasos, Variables y Pila, con el mundo congelado mientras el micro está parado. Usa `avr-gdb` (de la cadena avr-gcc de ZakKemble, que el núcleo `arduino:avr` no trae): Unicomp lo busca en `.entorno\avr-gcc` o en la variable `UNICOMP_AVR_GDB`; sin él, Depurar dice que falta. Los paneles Periféricos y Tareas son del ESP32 y no enseñan nada con un AVR, y los puntos de parada por pin solo valen hoy con el ESP32.
 
 ## El ejemplo del servo y el botón
 

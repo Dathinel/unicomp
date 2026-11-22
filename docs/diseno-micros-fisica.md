@@ -2252,12 +2252,12 @@ Las decisiones del diseño se tomaron sin preguntar; las desviaciones van abajo 
 **Desviaciones y pendientes:**
 
 - **Sin simavr:** no estaba instalado y no se descargó; las trazas se comparan con los valores calculados de la hoja. Contrastar con simavr queda pendiente (instalarlo con permiso).
-- **Sin ATmega2560 ni placa Mega:** la frontera llega hasta el número 39 (`CosimLayout.Gpios`, máscaras de 64 bits) y el Mega tiene 70 pines. La CPU ya admite PC de 22 bits (EIJMP, EICALL, ELPM, RAMPZ); faltan el mapa de E/S del 2560, sus 4 USART y 6 temporizadores, y ampliar la frontera.
-- **Depurador:** el gdbstub está probado con un cliente propio del protocolo, pero no con `avr-gdb` (no viene con el núcleo `arduino:avr` 1.8.8 y no se descargó); el botón Depurar avisa con un Uno.
-- **Placas en la biblioteca de Daniel:** los `.blend` los genera `build\modelar-placas-avr.py` en una carpeta aparte (`--salida`) y se exportan con `--origen` a `dist\biblioteca`; no se copiaron a `Modelado 3D\componentes\micros` (fuera del repositorio). Al unir: correr el script con `--salida` en la biblioteca, regenerar `INDICE.json` y exportar. Modelado sencillo (placa, cabeceras, chip, USB), sin la serigrafía completa.
+- ~~**Sin ATmega2560 ni placa Mega**~~ **Hecho en la segunda tanda** (ver «F9, segunda tanda» abajo).
+- ~~**Depurador sin avr-gdb**~~ **Hecho en la segunda tanda**: Depurar un Uno con avr-gdb desde el botón Depurar.
+- ~~**Placas fuera de la biblioteca de Daniel**~~ **Hecho en la segunda tanda**: los `.blend` están en `Modelado 3D\componentes` y la exportación completa los saca.
 - **No emulado** (avisa si se usa): perro guardián, CLKPR, captura de entrada, comparador analógico, TWI y SPI esclavos; tampoco el sincronizador de 1,5 ciclos de PINx, el bloqueo de comparación tras escribir TCNT, el sensor de temperatura del ADC ni la EEPROM entre rearmados.
 - **La placa se da por alimentada por USB:** VIN es una entrada de señal, no de alimentación (si no, sin nada en VIN el 5V quedaba a 0 V).
-- **El AHT20+BMP280 del catálogo es de 3,3 V:** con el Uno a 5 V avisa de sus pines (bien); a 3,3 V el bus no pasa el VIH de la TWI (0,7·VCC, como dice la hoja). Falta un conversor de nivel en el catálogo.
+- ~~**Falta un conversor de nivel**~~ **Hecho en la segunda tanda**: el conversor BSS138 de 4 canales; el AHT20+BMP280 de 3,3 V con el Uno a 5 V lee sin avisos.
 
 ### Revisión de F9 (22-nov, revisión de lectura independiente, 13 hallazgos)
 
@@ -2282,3 +2282,35 @@ La Cuadrilla estaba sin cuota (ChatGPT hasta las 13:48, Devin hasta las 14:28, G
 Una segunda pasada de otro modelo queda pendiente (la Cuadrilla sin cuota).
 
 **Suite y autoprueba (22-nov):** suite completa antes de los arreglos de la revisión: Core 2919 superadas y 1 omitida a propósito; App 560 de 568, con 7 fallos: `CodeLogicTests.Solo_el_ESP32_clasico…` (decía que el Uno no se carga: actualizada) y 6 de `EstacionFirmwareTests` por la imagen de la caché borrada a mitad de la corrida («Could not find file …estacion_meteo-….bin»), que pasan las 17 de esas clases corriendo solas. Tras los arreglos: las 117 de `Avr` y `Cosim` en verde. `buildpp.ps1 -Autoprueba` en verde, con las líneas `micro`, `depurador`, `micropython` y la nueva `avr`: «Uno compilado y cargado con Ctrl+R en 2.5 s; A0 = 1.599 V → 327 en 30 líneas; LED de D13 cambió 5 veces cada 0,5 s; ×7.53 del tiempo real con el MNA».
+
+### F9, segunda tanda (22-nov): segunda revisión, Mega 2560, depurar con avr-gdb, conversor de nivel
+
+**Segunda revisión de lectura (Devin, 1 media y 13 bajas).** Cada hallazgo se comprobó; los reales tienen su prueba en `AvrRevision2Tests`, que **se vio fallar** (11 de 11) antes del arreglo:
+
+| # | Hallazgo | ¿Real? | Qué se hizo |
+|---|---|---|---|
+| M1 | Con I = 0 una interrupción habilitada y pendiente no despertaba de SLEEP | sí | despierta y sigue tras SLEEP sin ir al vector (`Wake`) |
+| B1 | ADC Noise Reduction (SM = 1) despertaba con todo | sí | máscara de la tabla 10-1 (INT, PCINT, TWI, Timer2, ADC, EE_READY, SPM_READY, WDT) |
+| B2 | XCH, LAS, LAC y LAT decodifican como ilegales | **no** | son del núcleo XMEGA; el juego de instrucciones del ATmega328P (resumen de la hoja, §31) no las tiene |
+| B3 | Un segundo SEI no difería las interrupciones | sí | cada SEI deja pasar una instrucción |
+| B4 | El paso a paso dormido ignoraba el modo | sí | usa el mismo `Wake` |
+| B5 | El gdbstub no comprobaba la suma de los paquetes | sí | «-» y no se ejecuta |
+| B6 | Los puntos de parada por flanco no saltaban en entradas | sí | `AvrPorts.LevelChanged` (entradas y salidas) |
+| B7 | ICF1 en fase y frecuencia correctas en TOP y no en BOTTOM | **no** | la hoja (§16.9.5): «…the OCF1A or ICF1 Flag set when TCNT1 has reached TOP» |
+| B8 | TCNT escrito sobre TOP en doble pendiente daba cuentas negativas | sí | *shortcut*: se queda en TOP (el chip sigue hasta MAX) |
+| B9 | El SPI no toma MOSI y SCK; CPOL y CPHA no llegan al mundo | **a medias** | MOSI y SCK son «definidos por el usuario» en maestro (tabla 18-1): eso está bien; CPOL/CPHA no viajan en la llamada: simplificación declarada |
+| B10 | UMSEL (síncrona, SPI maestro) se comportaba como asíncrona sin avisar | sí | aviso |
+| B11 | La pila por debajo de 0x100 no tocaba la E/S | sí | `Push`/`Pop` pasan por la E/S |
+| B12 | Los reservados leían lo escrito; PRR no avisaba | sí | los reservados del 328P leen 0; PRR avisa |
+| B13 | TWSTA no se borraba tras el START | **no** | la hoja (§22.9.2): «TWSTA must be cleared by software» |
+| pendiente 7 | Fase correcta con TOP = OCRnA: al cargar un TOP nuevo no daba la vuelta | sí | en TOP siempre da la vuelta (`TurnAtTop`); con un TOP menor, *shortcut*: se queda en el nuevo TOP |
+
+**ATmega2560 y la placa Mega 2560** (`AvrChip.Atmega2560`, `McuFamily.Mega`, `Placa_Mega_2560`): 256 KiB de flash con PC de 17 bits (llamadas de 5 ciclos y retorno de 3 bytes), 8 KiB de SRAM, la E/S extendida hasta 0x1FF (puertos H, J, K y L, Timer5, USART3), seis temporizadores (los de 16 bits con la comparación C), cuatro USART, INT0–INT5 con EICRB, PCINT0 y PCINT2, el ADC de 16 canales con MUX5 y las referencias de 1,1 y 2,56 V. **La frontera pasa de 40 a 70 números de pin** (D0–D53 = 0–53, A0–A15 = 54–69): `McuFamily.PinCount`, `IMcuPort.PinCount` y `HasPin`, y `PinState` admite hasta 255. *Shortcut*: las máscaras de 1-Wire, CS de SPI y puntos de parada por pin son de 64 bits, así que A10–A15 no van por llamadas ni paran el depurador. Sin hacer: PCINT1 (PE0 y PJ0–PJ6), la UART3 en el monitor (la frontera lleva tres). Pruebas `AvrMegaTests`: Blink en D13 (PB7) a 1000,0–1000,02 ms, Serial1 por D18 a 9615 baudios con la señal de la UART1 de la frontera, un LED en A15 (pin 69) y Serial1 en el monitor del montaje (`LiveSimulation.Serial("U1", 1)`).
+
+**Depurar un Uno con avr-gdb** desde el botón Depurar: `AvrGdb` busca `avr-gdb.exe` (17.2, de la cadena avr-gcc 16.1.0 de ZakKemble, en `.entorno\avr-gcc` o `UNICOMP_AVR_GDB`; GPL-3, externa y no redistribuida: `legal.md`, `LICENCIAS.md`) y `McuDebugSession` lo lanza contra el gdbstub del micro AVR en lugar del gdb de Espressif. El gdbstub para el micro al conectar (como QEMU con `-S`) sin anunciarlo, y «?» espera a la parada. `AvrDepuradorTests` (sketch real, -Og): punto de parada condicional en una línea del `.ino`, el mundo quieto, la variable leída por `-data-evaluate-expression`, un paso por encima (con -Og la línea siguiente puede fundirse con la de después) y seguir; línea **`avr-depurador`** de la autoprueba por F5. El panel Periféricos y las tareas de FreeRTOS son del ESP32 y no se enseñan con un AVR; los puntos de parada por pin de la pestaña Código siguen limitados a los GPIO del ESP32.
+
+**Conversor de nivel lógico** (`Conversor_Nivel_BSS138_4ch`, comportamiento `level-shifter`): por canal un MOSFET N (umbral de 1,3 V), su diodo de cuerpo y los pull-ups de 10 kΩ a LV y a HV (nota AN10441 de NXP). `I2cBus` une las redes LVk y HVk de un conversor como una sola línea del bus. Con el AHT20+BMP280 de 3,3 V en el lado bajo y el Uno a 5 V en el alto, el ejemplo Wire lee «62.50 31.25» **sin ningún aviso**, con 3,3 V en el lado del módulo y 5 V en A4 (`Wire_lee_el_AHT20_de_3_3_V_por_el_conversor_de_nivel_sin_avisos`); el conversor pasa los ceros en los dos sentidos (`El_conversor_de_nivel_pasa_los_ceros_en_los_dos_sentidos`).
+
+**Biblioteca de Daniel:** `build\modelar-placas-avr.py --salida "D:\cosas uni\Modelado 3D"` dejó `Placa_Uno_R3`, `Placa_Nano`, `Placa_Mega_2560` (micros) y `Conversor_Nivel_BSS138_4ch` (modulos) en `componentes\` y los añadió a `INDICE.json` sin tocar lo demás (198 → 202 entradas; copia del índice anterior guardada antes de escribir); la exportación completa (`exportar-biblioteca.py --origen`) da 242 componentes y `revisar-biblioteca` limpio. Sin vistas renderizadas de las piezas nuevas (el script no las hace).
+
+**simavr:** sigue sin instalarse (fuera de esta tanda por decisión); el oráculo sigue siendo la hoja.

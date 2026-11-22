@@ -4,12 +4,16 @@
 
 Una entrada por tarea: qué cambia para quien usa la app y la evidencia. El detalle de clases está en el historial de git y el diseño en `docs/diseno.md`.
 
-### F9: placas Uno y Nano con un ATmega328P emulado (22-nov, `ronda/f9`)
+### F9: placas Uno, Nano y Mega 2560 con un AVR emulado (22-nov, `ronda/f9`)
 
 - **Núcleo AVR propio**, ciclo a ciclo a 16 MHz y dentro de la app: CPU, temporizadores 0/1/2 (millis, delay, tone, Servo.h y analogWrite con los tiempos de la placa), ADC, USART, I²C (Wire) y SPI contra los dispositivos del montaje, INT0/INT1 y cambio de pin, EEPROM, RESET. Blink corre a ×7 del tiempo real solo y a ×1,6 con el circuito.
 - **Placas Uno R3 y Nano** en el catálogo con su tarjeta; «Compilar y cargar» (Ctrl+R) las compila con arduino-cli y carga el HEX; monitor serie, trazador y avisos del código como con el ESP32.
 - **El ejemplo del servo y el botón corre con un Uno** (LED 0,33 s tras la rampa, paleta a 61°); Blink, AnalogReadSerial, Sweep y Wire con el AHT20 dan la traza calculada de la hoja (no había simavr para contrastarla).
-- **Pendiente:** el Mega (ATmega2560), depurar con avr-gdb (el gdbstub ya está), simavr como oráculo. Guía `docs/guia/avr.md`; cifras y pendientes en «Resultado de F9» de `docs/diseno-micros-fisica.md`; autoprueba con la línea `avr`.
+- **Placa Mega 2560** con su ATmega2560 (70 pines, seis temporizadores, cuatro USART: Serial1 sale por D18 y llega al monitor).
+- **Depurar un Uno, un Nano o una Mega** con F5 en la pestaña Código, con avr-gdb (herramienta externa, no se redistribuye): puntos de parada en el .ino, pasos, variables y el mundo quieto.
+- **Conversor de nivel lógico** de 4 canales (BSS138) en el catálogo: el AHT20+BMP280 de 3,3 V con el Uno a 5 V lee sin avisos.
+- Dos revisiones de lectura con sus arreglos (SLEEP con I a 0, el TOP en fase correcta, el gdbstub, D6–D11 al arrancar…).
+- **Pendiente:** simavr como oráculo. Guía `docs/guia/avr.md`; cifras y pendientes en «Resultado de F9» de `docs/diseno-micros-fisica.md`; autoprueba con las líneas `avr` y `avr-depurador`.
 
 ### F7: MicroPython y REPL (20-nov, `ronda/f7`)
 
