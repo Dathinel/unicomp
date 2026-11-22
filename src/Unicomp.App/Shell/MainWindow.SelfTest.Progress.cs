@@ -43,7 +43,11 @@ internal sealed partial class MainWindow
         bool ok = report.Success && seen.Count >= 4 && !indeterminate && cancelShown && last is { Succeeded: true, Fraction: 1.0 };
         if (!ok)
             throw new InvalidDataException($"Autoprueba: progreso: compiló {report.Success} ({report.Error}), la barra tomó {seen.Count} valores ({string.Join(" ", seen.Select(v => v.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)))}), indeterminada {indeterminate}, Cancelar {cancelShown}, final {last?.Fraction:P0}, última línea «{lastLine}».");
+        // Revisión ucrev4: una tarea que devuelve false (Verificar con errores) no acaba en 100 % ni como buena.
+        await services.Progress.RunAsync("Una tarea que falla", CompilePlans.Verify, _ => Task.FromResult(false));
+        if (services.Progress.Last is not { Succeeded: false } failed || failed.Fraction >= 1)
+            throw new InvalidDataException($"Autoprueba: progreso: una tarea que devolvió false acabó como buena ({services.Progress.Last?.Fraction:P0}).");
         Directory.Delete(Path.Combine(dist, "autoprueba-progreso"), recursive: true);
-        return $"progreso: la compilación enseñó una barra determinada con {seen.Count} valores crecientes ({seen[0]:P0} a {seen[^1]:P0}), con Cancelar, y acabó en {last!.Fraction:P0} («{lastLine}»)\n";
+        return $"progreso: la compilación enseñó una barra determinada con {seen.Count} valores crecientes ({seen[0]:P0} a {seen[^1]:P0}), con Cancelar, y acabó en {last!.Fraction:P0} («{lastLine}»); una tarea que devuelve false no acaba como buena\n";
     }
 }

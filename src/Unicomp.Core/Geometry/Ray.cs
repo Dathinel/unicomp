@@ -20,6 +20,20 @@ public readonly record struct Aabb(Vector3 Min, Vector3 Max)
         return new Aabb(Vector3.From(min), Vector3.From(max));
     }
 
+    /// <summary>La caja llevada por una matriz cualquiera (con el giro completo de la animación), vuelta a alinear con los ejes.</summary>
+    public Aabb Placed(System.Numerics.Matrix4x4 world)
+    {
+        var min = new Vec3(float.MaxValue);
+        var max = new Vec3(float.MinValue);
+        for (int i = 0; i < 8; i++)
+        {
+            var corner = Vec3.Transform(new Vec3((i & 1) == 0 ? Min.X : Max.X, (i & 2) == 0 ? Min.Y : Max.Y, (i & 4) == 0 ? Min.Z : Max.Z), world);
+            min = Vec3.Min(min, corner);
+            max = Vec3.Max(max, corner);
+        }
+        return new Aabb(Vector3.From(min), Vector3.From(max));
+    }
+
     /// <summary>Lo que la caja ocupa en la mesa una vez girada sobre y y desplazada: su rectángulo girado, no la envolvente alineada con los ejes.</summary>
     public FloorRect Floor(Vec3 position, float rotationDegrees)
     {

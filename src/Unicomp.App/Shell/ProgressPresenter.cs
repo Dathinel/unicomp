@@ -47,7 +47,8 @@ internal sealed class ProgressPresenter
         try
         {
             var result = await work(progress);
-            ok = true;
+            // Una tarea que devuelve false (Verificar con errores, Cargar que no arranca) falló: ni 100 % ni su fase en las estimaciones.
+            ok = result is not false;
             return result;
         }
         finally

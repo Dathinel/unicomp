@@ -89,7 +89,8 @@ public sealed class AnimationTransport
     {
         if (!Playing) return;
         Playing = false;
-        Ticks = FrameStartTicks;
+        // Un rango que no empieza en borde de cuadro (importado): el cuadro que contiene el cabezal puede caer antes de su inicio.
+        Ticks = Math.Max(Range.Start, FrameStartTicks);
     }
 
     /// <summary>

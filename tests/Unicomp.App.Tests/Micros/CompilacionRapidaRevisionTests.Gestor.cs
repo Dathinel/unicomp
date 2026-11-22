@@ -58,6 +58,58 @@ public sealed partial class CompilacionRapidaRevisionTests
         Assert.Equal(1.0, seen[^1]);
     }
 
+    /// <summary>
+    /// Revisión ucrev4: «core install esp32» baja varias herramientas seguidas, cada una de 0 a 100 %. La primera (pequeña) no puede llenar
+    /// la fase de descarga: la barra sigue subiendo con las siguientes y no llega al 100 % de la fase hasta acabar.
+    /// </summary>
+    [Fact]
+    public void Several_packages_in_a_row_do_not_fill_the_download_phase_with_the_first()
+    {
+        var seen = new Recorder();
+        var follower = new ArduinoCli.InstallFollower(seen);
+        foreach (string line in new[]
+        {
+            "Downloading packages...",
+            "esp32:esptool_py@5.0.0 downloading 50.00%",
+            "esp32:esptool_py@5.0.0 downloaded",
+            "esp32:esp-x32@2511 downloading 10.00%",
+            "esp32:esp-x32@2511 downloading 90.00%",
+            "esp32:esp32-arduino-libs@5.5 downloading 5.00%",
+            "esp32:esp32-arduino-libs@5.5 downloaded",
+            "Installing esp32:esptool_py@5.0.0",
+            "Tool esp32:esptool_py@5.0.0 installed",
+        })
+        {
+            follower.Line(line);
+        }
+
+        var download = seen.Advances.Where(a => a.Phase == "gestor.descargar").Select(a => a.Fraction).ToList();
+        Assert.Equal(download.Order(), download);
+        Assert.True(download.Count == 6 && download.All(f => f < 1), string.Join(" ", download));
+        Assert.Equal(0.5, download[1], 6);
+        Assert.True(download[^1] > 0.85, string.Join(" ", download));
+        Assert.Equal(["gestor.descargar", "gestor.instalar"], seen.Phases);
+    }
+
+    private sealed class Recorder : IOperationReporter
+    {
+        public List<string> Phases { get; } = [];
+
+        public List<(string? Phase, double Fraction)> Advances { get; } = [];
+
+        public CancellationToken Cancellation => CancellationToken.None;
+
+        public void Phase(string key) => Phases.Add(key);
+
+        public void Advance(double fractionInPhase) => Advances.Add((Phases.LastOrDefault(), fractionInPhase));
+
+        public void Activity() { }
+
+        public void Detail(string text) { }
+
+        public void Replan(string group, IReadOnlyList<ProgressPhase> phases) { }
+    }
+
     [Fact]
     public async Task Cancelling_an_install_stops_it()
     {

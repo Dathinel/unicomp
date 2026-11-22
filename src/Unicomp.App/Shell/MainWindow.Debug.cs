@@ -62,9 +62,21 @@ internal sealed partial class MainWindow
             return null;
         }
 
+        bool wasRunning = session.Live.Running;
         session.Live.Pause();
         Refresh($"Compilando {Path.GetFileName(bench.Folder(micro.Firmware))} para depurar…" + (optimize ? " (con -Og la primera vez compila el núcleo aparte y tarda)" : ""));
-        var build = await bench.BuildAndLoadAsync(micro, session.Views.Catalog.Get(micro.DefinitionId), optimizeForDebug: optimize, progress: progress, cancellationToken: progress.Cancellation);
+        FirmwareBuild build;
+        try
+        {
+            build = await bench.BuildAndLoadAsync(micro, session.Views.Catalog.Get(micro.DefinitionId), optimizeForDebug: optimize, progress: progress, cancellationToken: progress.Cancellation);
+        }
+        catch (OperationCanceledException)
+        {
+            // Cancelar mientras compila deja la simulación como estaba.
+            if (wasRunning) session.Live.Run();
+            throw;
+        }
+
         if (!build.Ok || _micros!.Image(reference) is not { } image)
         {
             Notify(NotificationSeverity.Error, $"El programa de {reference} no compiló", build.Message);

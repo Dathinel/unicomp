@@ -62,7 +62,7 @@ internal sealed partial class MainWindow
     private CameraScene? BuildCameraScene(EditorSession session)
     {
         _cameraBuilder ??= new CameraSceneBuilder(session.Views.Catalog, CameraSceneBuilder.FromLibrary(EditorServices.LibraryDirectory));
-        var pieces = session.Instances().Where(i => !i.Ghost).Select(i => new PlacedPiece(i.Reference, i.DefinitionId, i.Position, i.RotationDegrees)).ToList();
+        var pieces = session.Instances().Where(i => !i.Ghost).Select(i => new PlacedPiece(i.Reference, i.DefinitionId, i.Position, i.RotationDegrees, i.Orientation)).ToList();
         if (!_cameraBuilder.HasCamera(pieces)) return null;
         var boards = session.Board.Boards.Select(b =>
         {

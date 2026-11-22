@@ -124,14 +124,18 @@ public static class SketchFiles
     public static bool IsSource(string path) =>
         Path.GetExtension(path).ToLowerInvariant() is ".ino" or ".pde" or ".h" or ".hpp" or ".c" or ".cpp" or ".s" or ".py" or ".csv" or ".txt" or ".yaml" or ".md" or ".json";
 
-    /// <summary>Los fuentes del sketch: los de su carpeta y de <c>src\</c> (sin <c>build\</c> ni ocultos), en orden.</summary>
+    /// <summary>
+    /// Los fuentes del sketch: los de su carpeta y de <c>src\</c> (sin <c>build\</c> ni ocultos), y los <c>.py</c> de <c>lib\</c> (la carpeta
+    /// de módulos de MicroPython), en orden.
+    /// </summary>
     public static IEnumerable<string> Sources(string folder)
     {
         if (!Directory.Exists(folder)) return [];
         return Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories)
             .Where(f => Path.GetRelativePath(folder, f).Split(Path.DirectorySeparatorChar) is var parts
                         && !parts.Any(p => p.StartsWith('.')) && !string.Equals(parts[0], "build", StringComparison.OrdinalIgnoreCase)
-                        && (parts.Length == 1 || string.Equals(parts[0], "src", StringComparison.OrdinalIgnoreCase)))
+                        && (parts.Length == 1 || string.Equals(parts[0], "src", StringComparison.OrdinalIgnoreCase)
+                            || (string.Equals(parts[0], "lib", StringComparison.OrdinalIgnoreCase) && f.EndsWith(".py", StringComparison.OrdinalIgnoreCase))))
             .Where(IsSource)
             .Order(StringComparer.Ordinal);
     }

@@ -199,6 +199,41 @@ public class AnimationSessionTests
     }
 
     [Fact]
+    public void The_3D_paints_the_keyed_rotation_and_not_only_the_assembly_yaw()
+    {
+        // Revisión ucrev4: el 3D, las cámaras y la caja del zoom toman la matriz de SceneInstance.World, que lleva el giro de las claves.
+        var (s, r, _) = Scene();
+        s.Animation.AutoKey = true;
+        s.SelectReference(r);
+        s.Rotate();
+        var shown = Shown(s, r);
+        Assert.Equal(0, shown.RotationDegrees);
+        var x = Vec3.TransformNormal(Vec3.UnitX, shown.World);
+        Assert.Equal(0, x.X, 1e-5f);
+        Assert.Equal(-1, x.Z, 1e-5f);
+        Assert.Equal(shown.Position, shown.World.Translation);
+    }
+
+    [Fact]
+    public void With_autokey_placing_a_piece_that_had_no_place_places_it_and_keys_nothing()
+    {
+        // Revisión ucrev4: una pieza puesta desde el esquema, sin sitio en el montaje, se coloca como siempre aunque el autoclave esté activo.
+        var s = new EditorSession(TestCatalog.Create());
+        s.Animation.Open = true;
+        string r = s.Views.AddComponent("resistencia_330");
+        s.Views.Layout.Remove(r);
+        Assert.Null(s.Views.Layout.PlacementOf(r));
+        s.Animation.AutoKey = true;
+        s.Animation.Seek(S);
+        Assert.True(s.BeginMove(r));
+        s.MoveCursor(Over(new Hole("a", 20)));
+        s.Click(Over(new Hole("a", 20)));
+        Assert.NotNull(s.Views.Layout.PlacementOf(r));
+        Assert.Null(s.Views.Assembly.Animation);
+        Assert.Contains(s.Instances(), i => i.Reference == r && !i.Ghost);
+    }
+
+    [Fact]
     public void The_animation_survives_save_and_open_with_markers_cameras_and_the_pose()
     {
         var (s, r, uid) = Scene();
