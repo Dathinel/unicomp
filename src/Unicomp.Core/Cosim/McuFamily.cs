@@ -57,6 +57,12 @@ public sealed class McuFamily
     /// <summary>El detector de caída: por debajo, el micro se queda en reinicio.</summary>
     public double BrownoutVolts { get; }
 
+    /// <summary>
+    /// Toda entrada tiene su buffer encendido desde el arranque (el AVR): no se sabe qué pin lee el programa, así que el aviso de pin al
+    /// aire no se da (saldría uno por cada pin libre de la placa).
+    /// </summary>
+    public bool InputsAlwaysOn => this == Avr;
+
     /// <summary>El estado de un pin al arrancar el chip, antes de que el micro diga nada.</summary>
     public Func<int, PinState> ResetState { get; }
 

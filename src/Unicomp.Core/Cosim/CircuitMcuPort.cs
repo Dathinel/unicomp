@@ -201,7 +201,7 @@ public sealed class CircuitMcuPort : IMcuPort
         // Los modelos que escuchan este pin ven el flanco con su instante, aunque el pulso sea más corto que el paso del MNA.
         if (state.Mode == PinMode.GpioOutput && !(state.OpenDrain && state.Level)) _devices.DeliverDrive(_pins.Nodes[3 + i], worldNs * 1e-9, state.Level);
         if (state.InputEnabled && !before.InputEnabled) _pendingEnable[g] = worldNs;
-        if (state.InputEnabled && _floating[g] && !UsbRx(g) && !state.PullUp && !state.PullDown && state.Mode == PinMode.Input)
+        if (state.InputEnabled && _floating[g] && !UsbRx(g) && !state.PullUp && !state.PullDown && state.Mode == PinMode.Input && !Family.InputsAlwaysOn)
             Warn($"{Family.Label(g)} de {_reference} está al aire: lee 0");
     }
 

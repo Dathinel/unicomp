@@ -1,6 +1,6 @@
 {
  "version": 3,
- "generated": "2026-11-22 12:49",
+ "generated": "2026-11-22 12:56",
  "origin": "Blender 5.1.2",
  "components": [
   {
@@ -553,9 +553,8 @@
       "y": 1.0,
       "z": 0.0
      },
-     "role": "PowerIn",
-     "maxVoltage": 12,
-     "nominalVoltage": 9
+     "role": "Input",
+     "maxVoltage": 12
     }
    ],
    "electrical": {
@@ -1343,9 +1342,8 @@
       "y": -1.0,
       "z": 0.0
      },
-     "role": "PowerIn",
-     "maxVoltage": 12,
-     "nominalVoltage": 9
+     "role": "Input",
+     "maxVoltage": 12
     }
    ],
    "electrical": {
