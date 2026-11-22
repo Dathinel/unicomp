@@ -162,7 +162,9 @@ internal sealed partial class MainWindow
         log?.Invoke("simulando");
         string first = micros[0].Reference;
         progress.Detail($"esperando la primera línea del serie de {first}");
-        while (clock.Elapsed < TimeSpan.FromSeconds(60) && session.Live.Running && session.Live.Serial(first).Length == 0 && session.Live.Snapshot?.Warnings.Any(w => w.Code is "MICRO_SIN_ABRIR" or "MICRO_CERRADO") != true)
+        // Los 60 s cuentan desde la carga, no desde el clic: una compilación completa lenta no debe comerse la espera.
+        var waiting = Stopwatch.StartNew();
+        while (waiting.Elapsed < TimeSpan.FromSeconds(60) && session.Live.Running && session.Live.Serial(first).Length == 0 && session.Live.Snapshot?.Warnings.Any(w => w.Code is "MICRO_SIN_ABRIR" or "MICRO_CERRADO") != true)
         {
             await Task.Delay(50, progress.Cancellation);
             log?.Invoke($"t = {session.Live.Snapshot?.Time ?? 0:0.000} s, {session.Live.Serial(first).Length} caracteres");
