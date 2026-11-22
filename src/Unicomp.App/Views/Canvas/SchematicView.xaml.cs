@@ -265,6 +265,7 @@ internal sealed partial class SchematicView : UserControl, IEditorView
                 Surface.Children.Add(box);
             }
         }
+        DrawTeam(views, preview);
         // Conexiones del montaje sin cable dibujado (ratsnest): recta discontinua de pin a pin.
         foreach (var w in showWires ? views.PendingConnections() : [])
         {

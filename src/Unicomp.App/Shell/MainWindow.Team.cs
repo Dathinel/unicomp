@@ -1,15 +1,41 @@
-using Microsoft.UI.Xaml;
+using Microsoft.UI.Dispatching;
+using Rodaje.App.Services;
+using Rodaje.App.Services.Crashes;
 using Unicomp.App.Services.Settings;
+using Unicomp.Core.Circuit;
 using Unicomp.Core.Collab;
+using Unicomp.Core.Nets;
+using Unicomp.Core.Report;
 using Unicomp.Core.Serialization;
 
 namespace Unicomp.App.Shell;
 
-/// <summary>El panel Equipo (rondas E1 y E2): de dónde saca la carpeta, la vista y la elección, «Ir» y las versiones automáticas.</summary>
+/// <summary>
+/// El equipo en la ventana (rondas E1 y E2): de dónde saca el panel la carpeta, la vista y la elección; «Ir»; las versiones
+/// automáticas; las chinchetas y los colores de la comparación en el 3D y el esquema; el anexo del informe; y el candado de
+/// carpeta compartida (§8.5) con su latido y el modo de solo lectura.
+/// </summary>
 internal sealed partial class MainWindow
 {
+    /// <summary>Esta instancia de Unicomp en el candado (no es la persona: dos ventanas de Ana son dos instancias).</summary>
+    private readonly string _instance = Guid.NewGuid().ToString("N");
+    private string? _lockedFolder;
+    private string? _readOnlyFolder;
+    private DispatcherQueueTimer? _lockTimer;
+    private (string Folder, DateTime Stamp, long Checked, CommentFile File)? _comments;
+    private (string? Path, string? Folder) _teamFolder;
+
     /// <summary>La carpeta del proyecto abierto si es un <c>.unicompdir</c>; los comentarios y el historial solo viven ahí.</summary>
-    private string? TeamFolder => _document?.Path is { } path && UnicompFolder.IsProject(path) ? UnicompFolder.FolderOf(path) : null;
+    private string? TeamFolder
+    {
+        get
+        {
+            string? path = _document?.Path;
+            // El lienzo la pide en cada cuadro: se mira el disco solo cuando cambia la ruta del documento.
+            if (path != _teamFolder.Path) _teamFolder = (path, path is not null && UnicompFolder.IsProject(path) ? UnicompFolder.FolderOf(path) : null);
+            return _teamFolder.Folder;
+        }
+    }
 
     private void AttachTeam()
     {
@@ -24,6 +50,20 @@ internal sealed partial class MainWindow
         Team.GoTo = GoToAnchor;
         Team.FlushCode = () => Canvas.Code.SaveAll();
         Team.CodeReplaced = Canvas.Code.Reopen;
+        Team.DiffShown += overlay =>
+        {
+            Canvas.Assembly.Diff = overlay;
+            Canvas.Schematic.Diff = overlay;
+            Canvas.Assembly.Invalidate();
+            Canvas.Schematic.Redraw();
+        };
+        Canvas.Assembly.CommentPins = CanvasPins;
+        Canvas.Schematic.CommentPins = CanvasPins;
+        Canvas.Schematic.CommentPinClicked += thread =>
+        {
+            ShowTeam();
+            Team.FocusThread(thread);
+        };
         var pick = Canvas.Mechanics.PickSave;
         Canvas.Mechanics.PickSave = async name =>
         {
@@ -31,6 +71,10 @@ internal sealed partial class MainWindow
             if (path is not null) AutoVersion("Al exportar a fabricación");
             return path;
         };
+        _lockTimer = DispatcherQueue.CreateTimer();
+        _lockTimer.Interval = ProjectLock.Beat;
+        _lockTimer.Tick += (_, _) => BeatLock();
+        _lockTimer.Start();
     }
 
     private void ShowTeam()
@@ -40,11 +84,125 @@ internal sealed partial class MainWindow
         TeamTab.IsChecked = true;
     }
 
-    /// <summary>Versión automática (§8.3: al exportar a fabricación y al entregar el informe); sin carpeta o sin alias no hace nada ni pregunta.</summary>
+    /// <summary>Versión automática (§8.3: al exportar a fabricación, a STEP u OBJ y al entregar el informe); sin carpeta o sin alias no hace nada ni pregunta.</summary>
     private void AutoVersion(string name)
     {
-        if (TeamFolder is { } folder && _settings.Current.Team is not null) Team.CreateVersion(folder, name, "", ProjectHistory.Auto);
+        if (TeamFolder is { } folder && _settings.Current.Team is not null) UiTask.Run(Team.CreateVersionAsync(folder, name, "", ProjectHistory.Auto));
     }
+
+    /// <summary>Los comentarios del proyecto, releídos solo si el archivo cambió (el lienzo los pide en cada cuadro).</summary>
+    private CommentFile? Comments()
+    {
+        if (TeamFolder is not { } folder) return null;
+        long now = Environment.TickCount64;
+        // Como mucho una mirada al disco por segundo (otra instancia puede escribir en la carpeta compartida).
+        if (_comments is { } recent && recent.Folder == folder && now - recent.Checked < 1000) return recent.File;
+        string path = Path.Combine(folder, "equipo", "comentarios.json");
+        DateTime stamp = File.Exists(path) ? File.GetLastWriteTimeUtc(path) : default;
+        if (_comments is { } cached && cached.Folder == folder && cached.Stamp == stamp)
+        {
+            _comments = cached with { Checked = now };
+            return cached.File;
+        }
+        try
+        {
+            _comments = (folder, stamp, now, ProjectComments.Load(folder));
+        }
+        catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException)
+        {
+            _comments = (folder, stamp, now, new CommentFile());
+        }
+        return _comments.Value.File;
+    }
+
+    private IReadOnlyList<CommentPin> CanvasPins() =>
+        Session is { } session && Comments() is { } file ? CommentAnchors.Pins(file, session.Views.Assembly) : [];
+
+    /// <summary>El anexo del informe con los hilos resueltos (solo en un proyecto en carpeta; la casilla sale apagada).</summary>
+    private ReportTable? ResolvedComments() => Comments() is { } file ? ProjectComments.ResolvedTable(file) : null;
+
+    // ---- Candado de carpeta compartida (§8.5) ----
+
+    /// <summary>Tras abrir, guardar o cerrar: suelta el candado del proyecto anterior y toma (o mira) el del nuevo.</summary>
+    private void SyncLock()
+    {
+        string? folder = TeamFolder;
+        if (folder is not null && (folder == _lockedFolder || folder == _readOnlyFolder)) return;
+        if (folder is null && _lockedFolder is null && _readOnlyFolder is null) return;
+        ReleaseLock();
+        if (folder is not null) TakeLock(folder, notify: true);
+    }
+
+    private void TakeLock(string folder, bool notify)
+    {
+        try
+        {
+            var holder = ProjectLock.Acquire(folder, _settings.Current.Team, _instance, DateTimeOffset.Now);
+            if (holder is null)
+            {
+                bool wasReadOnly = _readOnlyFolder == folder;
+                (_lockedFolder, _readOnlyFolder) = (folder, null);
+                if (wasReadOnly) Notify(NotificationSeverity.Informational, "Ya puedes guardar", "Quien tenía abierto el proyecto lo cerró: los cambios se guardan otra vez en la carpeta.");
+            }
+            else
+            {
+                (_lockedFolder, _readOnlyFolder) = (null, folder);
+                if (notify)
+                    Notify(NotificationSeverity.Warning, "Abierto en solo lectura",
+                        $"{holder.Alias} lo tiene abierto desde las {holder.Since.ToLocalTime():HH:mm}. Puedes mirarlo y comentar; para guardar tus cambios usa Guardar como (otra carpeta).");
+            }
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            App.WriteError(e.ToString());
+        }
+    }
+
+    /// <summary>Cada 30 s: renueva el candado propio o, en solo lectura, mira si quien lo tenía se fue.</summary>
+    private void BeatLock()
+    {
+        try
+        {
+            if (_lockedFolder is { } mine && !ProjectLock.Heartbeat(mine, _instance, DateTimeOffset.Now))
+            {
+                // Otro lo tomó (este equipo estuvo dormido más de 90 s): a solo lectura.
+                (_lockedFolder, _readOnlyFolder) = (null, mine);
+                var holder = ProjectLock.Read(mine);
+                Notify(NotificationSeverity.Warning, "Abierto en solo lectura", $"{holder?.Alias ?? "Otra persona"} abrió el proyecto mientras este equipo no respondía: para guardar tus cambios usa Guardar como.");
+            }
+            else if (_readOnlyFolder is { } theirs) TakeLock(theirs, notify: false);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            App.WriteError(e.ToString());
+        }
+    }
+
+    private void ReleaseLock()
+    {
+        try
+        {
+            if (_lockedFolder is { } folder) ProjectLock.Release(folder, _instance);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            App.WriteError(e.ToString());
+        }
+        (_lockedFolder, _readOnlyFolder) = (null, null);
+    }
+
+    /// <summary>Guardar en una carpeta que otro tiene abierta no se hace: se avisa (Guardar como a otra sí).</summary>
+    private bool BlockedByLock(string path)
+    {
+        if (_readOnlyFolder is not { } folder || !UnicompFolder.IsFolderPath(path)
+            || !string.Equals(Path.GetFullPath(path).TrimEnd('\\', '/'), folder.TrimEnd('\\', '/'), StringComparison.OrdinalIgnoreCase)) return false;
+        var holder = ProjectLock.Read(folder);
+        Notify(NotificationSeverity.Warning, "No se guardó: el proyecto está abierto en otro equipo",
+            $"{holder?.Alias ?? "Otra persona"} lo tiene abierto. Usa Guardar como para guardar tus cambios en otra carpeta.");
+        return true;
+    }
+
+    // ---- Ir ----
 
     private void GoToAnchor(CommentAnchor anchor)
     {
@@ -57,28 +215,50 @@ internal sealed partial class MainWindow
         }
         switch (anchor.Kind)
         {
-            case AnchorKind.Component or AnchorKind.Pin when CommentAnchors.ReferenceOf(anchor, assembly) is { } reference:
+            case AnchorKind.Pin when CommentAnchors.ReferenceOf(anchor, assembly) is { } reference && anchor.Detail is { } pin:
+                Electrical(reference);
+                session.SelectConnection(Terminal.Of(new PinRef(reference, pin)));
+                Refresh($"{reference}.{pin}");
+                break;
+            case AnchorKind.Component when CommentAnchors.ReferenceOf(anchor, assembly) is { } reference:
                 Electrical(reference);
                 break;
             case AnchorKind.Wire when assembly.Layout3D.Wires.Find(w => w.Id == anchor.Target || w.CircuitWireId == anchor.Target) is { } wire:
                 Electrical(wire.Id);
                 break;
-            case AnchorKind.MechPart or AnchorKind.Feature:
-                string? part = anchor.Kind == AnchorKind.MechPart ? anchor.Target : assembly.Mechanics.Parts.Find(p => p.DefinitionId == anchor.Target)?.Id;
+            case AnchorKind.MechPart:
                 SetView(CanvasView.Mechanics);
-                if (part is not null) Canvas.Mechanics.Select(part);
+                if (anchor.Target is { } part) Canvas.Mechanics.Select(part);
                 Refresh();
                 break;
-            case AnchorKind.Code:
+            case AnchorKind.Feature when anchor.Target is { } definition && assembly.Mechanics.FindDefinition(definition) is not null:
+                // La operación en su árbol: la pieza abierta en el contexto Pieza y la operación elegida.
+                OpenPart(session, definition);
+                if (anchor.Detail is { } feature) session.Part.Select(feature);
+                Refresh();
+                break;
+            case AnchorKind.Code when anchor.Target is { } file:
                 SetView(CanvasView.Code);
+                if (assembly.Circuit.Components.Find(c => c.Firmware is { } fw && file.StartsWith(fw.TrimEnd('/') + "/", StringComparison.Ordinal)) is { } micro)
+                {
+                    Canvas.Code.Select(micro.Reference);
+                    if (session.Code.Entries.TryGetValue(file, out var data) && CommentAnchors.CodeLine(anchor, System.Text.Encoding.UTF8.GetString(data)) is { } line)
+                        Canvas.Code.Editor.RevealLine(line);
+                }
+                Refresh();
+                break;
+            case AnchorKind.GuideStep:
+                ShowGuideTab();
                 break;
             case AnchorKind.Point when anchor.Point is { } point:
                 if (Canvas.View is not CanvasView.Assembly and not CanvasView.Mechanics) SetView(CanvasView.Assembly);
                 Canvas.Assembly.Camera.Target = point.ToNumerics();
                 Canvas.Assembly.Invalidate();
                 break;
-            case AnchorKind.AnimationAction:
+            case AnchorKind.AnimationAction when assembly.Animation?.Actions.Find(a => a.Id == anchor.Target) is { } action:
                 if (Canvas.View is not CanvasView.Assembly and not CanvasView.Mechanics) SetView(CanvasView.Assembly);
+                if (!_timelineOpen) ToggleTimeline();
+                if (assembly.Circuit.ByUid(action.Target) is { } animated) Reveal(animated.Reference);
                 break;
         }
     }

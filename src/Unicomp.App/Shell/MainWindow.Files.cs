@@ -188,6 +188,7 @@ internal sealed partial class MainWindow
                 _settings.Current.LastSaveFolder = Path.GetDirectoryName(path);
             }
 
+            if (BlockedByLock(path)) return;
             if (await document.SaveAsync(path, views, CaptureThumbnailAsync) == SaveOutcome.Superseded)
             {
                 Notify(NotificationSeverity.Warning, "No se guardó", "El montaje cambió mientras se guardaba: vuelve a guardar.");
@@ -196,6 +197,7 @@ internal sealed partial class MainWindow
 
             _settings.Current.AddRecentFile(path);
             ShowRecentFiles();
+            Team.SyncLabels();
             Refresh($"Guardado {Path.GetFileName(path)}.");
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)

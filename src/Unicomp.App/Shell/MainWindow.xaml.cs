@@ -170,6 +170,8 @@ internal sealed partial class MainWindow : Window, IShellHost, IDisposable
         _micros?.Dispose();
         _serialBridge?.Dispose();
         Canvas.Code.ShutdownLanguage();
+        _lockTimer?.Stop();
+        ReleaseLock();
         Canvas.Assembly.StopRendering();
     }
 
@@ -275,6 +277,7 @@ internal sealed partial class MainWindow : Window, IShellHost, IDisposable
         UiTask.Run(session.Analysis); // Si el cálculo de avisos falla, llega al informe de fallos en vez de perderse.
         Inspector.Refresh(Canvas.ShowingSchematic);
         Connections.Refresh();
+        SyncLock();
         Team.Refresh();
         Bench.Refresh();
         SyncAutoKeyFrame();

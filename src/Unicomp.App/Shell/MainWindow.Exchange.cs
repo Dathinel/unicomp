@@ -38,9 +38,9 @@ internal sealed partial class MainWindow
         await view.Ready;
         Refresh($"Exportando {Path.GetFileName(path)}…");
         bool only = view.SelectedPart is not null && IsMechanicsSelection();
-        Report("No se pudo exportar a STEP", _services is { } services
+        if (Report("No se pudo exportar a STEP", _services is { } services
             ? await services.Progress.RunAsync($"Exportando {Path.GetFileName(path)}", MechanicsPlans.ExportStep, p => view.ExportStepAsync(path, schema, only, p), canCancel: false)
-            : await view.ExportStepAsync(path, schema, selectionOnly: only));
+            : await view.ExportStepAsync(path, schema, selectionOnly: only))) AutoVersion("Al exportar a STEP");
     }
 
     private async Task ExportObjAsync()
@@ -56,9 +56,9 @@ internal sealed partial class MainWindow
         var view = Canvas.Mechanics;
         await view.Ready;
         bool only = view.SelectedPart is not null && IsMechanicsSelection();
-        Report("No se pudo exportar a OBJ", _services is { } services
+        if (Report("No se pudo exportar a OBJ", _services is { } services
             ? await services.Progress.RunAsync($"Exportando {Path.GetFileName(path)}", MechanicsPlans.ExportObj, p => view.ExportObjAsync(path, only, p), canCancel: false)
-            : await view.ExportObjAsync(path, selectionOnly: only));
+            : await view.ExportObjAsync(path, selectionOnly: only))) AutoVersion("Al exportar a OBJ");
     }
 
     // Con piezas elegidas en Mecánica se exportan solo ellas (como «Guardar selección» de SolidWorks); en otra pestaña, todo.
@@ -68,10 +68,12 @@ internal sealed partial class MainWindow
         session.Views.Assembly.Circuit.Name is { Length: > 0 } n ? string.Join("_", n.Split(Path.GetInvalidFileNameChars())) : "mecanica";
 
     /// <summary>La barra de estado lleva el resultado; si empieza por «No se pudo», además un aviso con el motivo.</summary>
-    private void Report(string title, string result)
+    /// <summary>Enseña el resultado; true si salió bien.</summary>
+    private bool Report(string title, string result)
     {
         Refresh(result);
-        if (result.StartsWith("No ", StringComparison.Ordinal) || result.StartsWith("OpenSCAD no", StringComparison.Ordinal))
-            Notify(NotificationSeverity.Error, title, result);
+        if (!result.StartsWith("No ", StringComparison.Ordinal) && !result.StartsWith("OpenSCAD no", StringComparison.Ordinal)) return true;
+        Notify(NotificationSeverity.Error, title, result);
+        return false;
     }
 }

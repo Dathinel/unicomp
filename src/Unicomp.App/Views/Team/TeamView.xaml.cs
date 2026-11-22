@@ -2,8 +2,10 @@ using System.Globalization;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Documents;
 using Microsoft.UI.Xaml.Media;
 using Rodaje.App.Services;
+using Rodaje.App.Services.Crashes;
 using Unicomp.App.Shell;
 using Unicomp.App.Theme;
 using Unicomp.Core.Collab;
@@ -13,15 +15,20 @@ namespace Unicomp.App.Views.Team;
 
 /// <summary>
 /// Panel Equipo (rondas E1 y E2): los hilos de comentarios del proyecto, filtrados por la vista o todos, con responder, resolver
-/// e «Ir»; y el historial: guardar versión, comparar una con lo de ahora y restaurarla entera o un objeto. Lo pesado está en
-/// <c>Unicomp.Core.Collab</c>; aquí solo se pinta y se llama.
+/// e «Ir»; y el historial: guardar versión, comparar una con lo de ahora (lista y colores en el lienzo con el deslizador) y
+/// restaurarla entera, una pieza o una operación del CAD. Lo pesado está en <c>Unicomp.Core.Collab</c>; aquí solo se pinta y se llama.
 /// </summary>
 internal sealed partial class TeamView : UserControl, IEditorView
 {
+    private const int MaxCodeLines = 2000;
     private EditorServices? _services;
     private object? _shown;
+    private string? _folder;
     private int? _compared;
     private (string Folder, int Number, ProjectSnapshot Snapshot)? _old;
+    private (object Key, List<ProjectChange> Changes)? _diff;
+    private DiffOverlay? _published;
+    private string? _focusThread;
     private readonly Dictionary<string, string> _drafts = new(StringComparer.Ordinal);
 
     public TeamView() => InitializeComponent();
@@ -44,22 +51,49 @@ internal sealed partial class TeamView : UserControl, IEditorView
     /// <summary>El código del montaje se cambió al restaurar: la pestaña Código lo vuelve a sacar.</summary>
     public Action? CodeReplaced { get; set; }
 
+    /// <summary>La comparación que el 3D y el esquema tienen que pintar (null: ninguna).</summary>
+    public event Action<DiffOverlay?>? DiffShown;
+
+    /// <summary>Los cambios de la última comparación pintada (la autoprueba los mira).</summary>
+    public IReadOnlyList<ProjectChange> LastChanges { get; private set; } = [];
+
     public void Attach(EditorServices services) => _services = services;
 
     private string? Folder => ProjectFolder?.Invoke();
 
     private TeamIdentity? Me => _services?.Settings.Current.Team;
 
+    /// <summary>Abre Comentarios con todos los hilos abiertos y ese hilo arriba (clic en una chincheta del lienzo).</summary>
+    public void FocusThread(string threadId)
+    {
+        _focusThread = threadId;
+        CommentsTab.IsChecked = true;
+        Filter.SelectedIndex = 1;
+        Refresh(force: true);
+    }
+
     /// <summary>Repinta si está a la vista y cambió algo de lo que enseña (montaje, elección, vista, archivos del equipo).</summary>
     public void Refresh(bool force = false)
     {
-        if (_services is not { } services || Visibility != Visibility.Visible) return;
+        if (_services is not { } services) return;
+        if (Visibility != Visibility.Visible)
+        {
+            Publish(null);
+            return;
+        }
         var session = services.Session;
         string? folder = Folder;
+        if (folder != _folder)
+        {
+            // Otro proyecto: lo comparado, los borradores y la caché eran del anterior.
+            _folder = folder;
+            (_compared, _old, _diff, _focusThread) = (null, null, null, null);
+            _drafts.Clear();
+        }
         DateTime Stamp(string? path) => path is not null && File.Exists(path) ? File.GetLastWriteTimeUtc(path) : default;
         var key = (folder, session.Views, session.Views.ElectricalVersion, session.Views.VisualVersion, session.Code.Version, session.Selected, session.SelectedWire,
             session.SelectedConnection, SelectedMechPart?.Invoke(), session.Part.Selected, CurrentView?.Invoke(), Filter.SelectedIndex, HistoryTab.IsChecked,
-            Stamp(folder is null ? null : Path.Combine(folder, "equipo", "comentarios.json")), Stamp(folder is null ? null : Path.Combine(folder, ProjectHistory.Folder, "versiones.json")), _compared);
+            (Stamp(folder is null ? null : Path.Combine(folder, "equipo", "comentarios.json")), Stamp(folder is null ? null : Path.Combine(folder, ProjectHistory.Folder, "versiones.json")), _compared, DiffMix.Value, DiffOnCanvas.IsOn));
         if (!force && Equals(key, _shown)) return;
         _shown = key;
 
@@ -70,6 +104,7 @@ internal sealed partial class TeamView : UserControl, IEditorView
         if (folder is null)
         {
             Who.Text = me is null ? "Sin alias: ponlo en Preferencias › Equipo." : $"Eres {me.Alias}.";
+            Publish(null);
             return;
         }
         try
@@ -78,11 +113,11 @@ internal sealed partial class TeamView : UserControl, IEditorView
             else ShowHistory(folder);
         }
         catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException or KeyNotFoundException or System.Text.Json.JsonException
-            or ArgumentException or InvalidOperationException or InvalidCastException or FormatException)
+            or ArgumentException or InvalidOperationException or InvalidCastException or FormatException or NullReferenceException)
         {
             // Una versión ilegible no se vuelve a comparar en cada edición.
-            _compared = null;
-            _old = null;
+            (_compared, _old, _diff) = (null, null, null);
+            Publish(null);
             services.Shell.Notify(NotificationSeverity.Error, "No se pudo leer el equipo del proyecto", e.Message);
         }
     }
@@ -100,11 +135,11 @@ internal sealed partial class TeamView : UserControl, IEditorView
 
     private void ShowComments(string folder, TeamIdentity? me)
     {
+        Publish(_compared is null ? null : _published);
         var session = _services!.Session;
+        // Solo lectura: lo último que se supo de cada ancla se guarda al comentar y al guardar el proyecto (SyncLabels), nunca al repintar.
         var file = ProjectComments.Load(folder);
-        var lost = CommentAnchors.Refresh(file, session.Views.Assembly, session.Code.Entries, out bool changed).ToHashSet();
-        // Lo último que se supo de cada ancla se guarda (es lo que dirá el hilo si la pieza se borra), releyendo por si otro escribió.
-        if (changed) ProjectComments.Change(folder, f => CommentAnchors.Refresh(f, session.Views.Assembly, session.Code.Entries, out _));
+        var lost = CommentAnchors.Refresh(file, session.Views.Assembly, session.Code.Entries, out _, session.Views.Catalog).ToHashSet();
         int mentions = me is null ? 0 : file.Mentioning(me.Alias).Count;
         Who.Text = me is null ? "Sin alias: el primer comentario te lo pedirá (Preferencias › Equipo)."
             : $"Eres {me.Alias}" + (mentions > 0 ? $" · {mentions} {(mentions == 1 ? "mención abierta" : "menciones abiertas")}" : "") + $" · {file.Threads.Count(t => !t.Resolved)} hilos abiertos";
@@ -116,7 +151,7 @@ internal sealed partial class TeamView : UserControl, IEditorView
             0 => !t.Resolved && (t.Anchor.ShownIn(view) || lost.Contains(t)),
             1 => !t.Resolved,
             _ => t.Resolved,
-        }).OrderByDescending(t => t.Messages[^1].Time).ToList();
+        }).OrderByDescending(t => t.Id == _focusThread).ThenByDescending(t => t.Messages[^1].Time).ToList();
         Threads.Children.Clear();
         if (shown.Count == 0) Threads.Children.Add(new TextBlock { Text = "No hay comentarios aquí.", Style = ThemeResources.Style("PlaceholderTextStyle") });
         foreach (var thread in shown) Threads.Children.Add(ThreadCard(folder, thread, lost.Contains(thread)));
@@ -133,9 +168,9 @@ internal sealed partial class TeamView : UserControl, IEditorView
         foreach (var m in thread.Messages)
         {
             var line = new TextBlock { TextWrapping = TextWrapping.Wrap, Style = ThemeResources.Style("BodyTextStyle") };
-            line.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = m.Author, Foreground = Brush(m.Color), FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
-            line.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = $"  {m.Time.ToLocalTime().ToString("g", CultureInfo.CurrentCulture)}\n", Foreground = ThemeResources.Brush("TextMutedBrush") });
-            line.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = m.Text });
+            line.Inlines.Add(new Run { Text = m.Author, Foreground = Brush(m.Color), FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
+            line.Inlines.Add(new Run { Text = $"  {m.Time.ToLocalTime().ToString("g", CultureInfo.CurrentCulture)}\n", Foreground = ThemeResources.Brush("TextMutedBrush") });
+            line.Inlines.Add(new Run { Text = m.Text });
             body.Children.Add(line);
         }
         if (thread.Resolved) body.Children.Add(new TextBlock { Text = $"Resuelto por {thread.ResolvedBy}", Style = ThemeResources.Style("CaptionTextStyle") });
@@ -158,7 +193,7 @@ internal sealed partial class TeamView : UserControl, IEditorView
         return new Border
         {
             Child = body, Padding = new Thickness(8), BorderThickness = new Thickness(3, 1, 1, 1), CornerRadius = new CornerRadius(4),
-            BorderBrush = Brush(thread.Messages[0].Color), Background = ThemeResources.Brush("ControlBrush"),
+            BorderBrush = Brush(thread.Messages[0].Color), Background = ThemeResources.Brush(thread.Id == _focusThread ? "AccentSubtleBrush" : "ControlBrush"),
         };
     }
 
@@ -170,21 +205,49 @@ internal sealed partial class TeamView : UserControl, IEditorView
         if (Act(folder, f => f.Add(anchor, label, NewComment.Text, Me!, DateTimeOffset.Now, view))) NewComment.Text = "";
     }
 
-    /// <summary>Lee, cambia y escribe comentarios.json; sin alias, lo pide (§8.1: la primera vez que se comenta, nunca antes).</summary>
+    /// <summary>
+    /// Lee, cambia y escribe comentarios.json, poniendo al día de paso lo último que se sabe de cada ancla; sin alias, lo pide
+    /// (§8.1: la primera vez que se comenta, nunca antes).
+    /// </summary>
     private bool Act(string folder, Action<CommentFile> change)
     {
         if (!HasIdentity()) return false;
+        var session = _services!.Session;
         try
         {
-            ProjectComments.Change(folder, f => { change(f); return 0; });
+            ProjectComments.Change(folder, f =>
+            {
+                change(f);
+                return CommentAnchors.Refresh(f, session.Views.Assembly, session.Code.Entries, out _, session.Views.Catalog);
+            });
         }
         catch (Exception ex) when (ex is ArgumentException or IOException or InvalidDataException or UnauthorizedAccessException or KeyNotFoundException)
         {
-            _services!.Shell.Notify(NotificationSeverity.Warning, "No se guardó el comentario", ex.Message);
+            _services.Shell.Notify(NotificationSeverity.Warning, "No se guardó el comentario", ex.Message);
             return false;
         }
+        _services.Shell.Refresh();
         Refresh(force: true);
         return true;
+    }
+
+    /// <summary>
+    /// Tras guardar el proyecto: guarda lo último que se sabe de cada ancla viva (lo que dirá el hilo si su objeto se borra). Solo
+    /// escribe si algo cambió y releyendo, para no pisar lo que otro escribió.
+    /// </summary>
+    public void SyncLabels()
+    {
+        if (_services is not { } services || Folder is not { } folder) return;
+        var session = services.Session;
+        try
+        {
+            CommentAnchors.Refresh(ProjectComments.Load(folder), session.Views.Assembly, session.Code.Entries, out bool changed, session.Views.Catalog);
+            if (changed) ProjectComments.Change(folder, f => CommentAnchors.Refresh(f, session.Views.Assembly, session.Code.Entries, out _, session.Views.Catalog));
+        }
+        catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException)
+        {
+            App.WriteError(ex.ToString());
+        }
     }
 
     private bool HasIdentity()
@@ -207,33 +270,51 @@ internal sealed partial class TeamView : UserControl, IEditorView
         {
             var card = new StackPanel { Spacing = 2 };
             var title = new TextBlock { TextWrapping = TextWrapping.Wrap, Style = ThemeResources.Style("BodyTextStyle") };
-            title.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = $"v{v.Number} · {v.Name}  ", FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
-            title.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = v.Author, Foreground = Brush(v.Color) });
-            title.Inlines.Add(new Microsoft.UI.Xaml.Documents.Run { Text = $" · {v.Time.ToLocalTime().ToString("g", CultureInfo.CurrentCulture)}" + (v.Kind == ProjectHistory.Manual ? "" : $" · {v.Kind}"), Foreground = ThemeResources.Brush("TextMutedBrush") });
+            title.Inlines.Add(new Run { Text = $"v{v.Number} · {v.Name}  ", FontWeight = Microsoft.UI.Text.FontWeights.SemiBold });
+            title.Inlines.Add(new Run { Text = v.Author, Foreground = Brush(v.Color) });
+            title.Inlines.Add(new Run { Text = $" · {v.Time.ToLocalTime().ToString("g", CultureInfo.CurrentCulture)}" + (v.Kind == ProjectHistory.Manual ? "" : $" · {v.Kind}"), Foreground = ThemeResources.Brush("TextMutedBrush") });
             card.Children.Add(title);
             if (v.Note.Length > 0) card.Children.Add(new TextBlock { Text = v.Note, TextWrapping = TextWrapping.Wrap, Style = ThemeResources.Style("CaptionTextStyle") });
             var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
             int number = v.Number;
-            buttons.Children.Add(Button("Comparar con ahora", () => { _compared = number; Refresh(force: true); }));
-            buttons.Children.Add(Button("Restaurar", () => RestoreVersion(folder, number)));
+            buttons.Children.Add(Button("Comparar con ahora", () => Compare(number)));
+            buttons.Children.Add(Button("Restaurar", () => UiTask.Run(RestoreVersionAsync(folder, number))));
             card.Children.Add(buttons);
             Versions.Children.Add(card);
         }
         ShowDiff(folder);
     }
 
+    /// <summary>Compara esa versión con lo de ahora (lista y colores en el lienzo).</summary>
+    public void Compare(int number)
+    {
+        _compared = number;
+        DiffMix.Value = 1;
+        HistoryTab.IsChecked = true;
+        Refresh(force: true);
+    }
+
     private void ShowDiff(string folder)
     {
         Changes.Children.Clear();
-        CodeDiff.Visibility = Visibility.Collapsed;
-        DiffTitle.Visibility = _compared is null ? Visibility.Collapsed : Visibility.Visible;
-        if (_compared is not { } number) return;
+        (CodeTitle.Visibility, CodeSides.Visibility) = (Visibility.Collapsed, Visibility.Collapsed);
+        DiffTitle.Visibility = DiffTools.Visibility = _compared is null ? Visibility.Collapsed : Visibility.Visible;
+        if (_compared is not { } number)
+        {
+            LastChanges = [];
+            Publish(null);
+            return;
+        }
         var session = _services!.Session;
-        // La versión no cambia: se lee una vez y se compara con lo de ahora en cada edición.
+        // La versión no cambia: se lee una vez. La lista se rehace solo si cambió el montaje o el código, no al elegir otra cosa.
         if (_old is not { } cached || cached.Number != number || cached.Folder != folder) _old = cached = (folder, number, ProjectSnapshot.FromZip(ProjectHistory.Read(folder, number)));
         var old = cached.Snapshot;
         var now = new ProjectSnapshot(session.Views.Assembly, session.Code.Entries);
-        var changes = ProjectDiff.Compare(old, now);
+        object key = (folder, number, session.Views, session.Views.ElectricalVersion, session.Views.VisualVersion, session.Views.AnimationVersion, session.Code.Version);
+        if (_diff is not { } diff || !Equals(diff.Key, key)) _diff = diff = (key, ProjectDiff.Compare(old, now));
+        var changes = diff.Changes;
+        LastChanges = changes;
+        Publish(DiffOnCanvas.IsOn ? new DiffOverlay(old.Assembly, ProjectDiff.Marks(changes), DiffMix.Value) : null);
         DiffTitle.Text = changes.Count == 0 ? $"Ningún cambio desde la v{number}" : $"{changes.Count} cambios desde la v{number}";
         foreach (var c in changes)
         {
@@ -250,8 +331,7 @@ internal sealed partial class TeamView : UserControl, IEditorView
             var actions = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 2 };
             if (c.Anchor is { Kind: AnchorKind.Code, Target: { } file }) actions.Children.Add(Button("Ver", () => ShowCode(file, old, now)));
             else if (c.Anchor is { Kind: not AnchorKind.Project } goTo && c.Kind != ChangeKind.Removed) actions.Children.Add(Button("Ir", () => GoTo?.Invoke(goTo)));
-            if (c.Anchor is { Kind: AnchorKind.Component or AnchorKind.MechPart or AnchorKind.Feature, Target: { } target } anchor && c.Kind != ChangeKind.Added)
-                actions.Children.Add(Button("Restaurar", () => RestoreObject(old.Assembly, anchor.Kind, target)));
+            if (c.Kind != ChangeKind.Added && RestoreAction(old.Assembly, c.Anchor) is var (label, restore)) actions.Children.Add(Button(label, restore));
             Grid.SetColumn(actions, 2);
             row.Children.Add(actions);
             AutomationProperties.SetName(row, $"{c.Kind}: {c.Section}: {c.Text}");
@@ -259,12 +339,73 @@ internal sealed partial class TeamView : UserControl, IEditorView
         }
     }
 
+    /// <summary>
+    /// Qué devuelve «Restaurar» en una línea: la pieza, la pieza mecánica o solo la operación del CAD; un cambio de la pieza del CAD
+    /// que no es de una operación (material, variables, orden) devuelve la pieza entera, y el botón lo dice y lo confirma.
+    /// </summary>
+    private (string Label, Action Run)? RestoreAction(Assembly old, CommentAnchor? anchor) => anchor switch
+    {
+        { Kind: AnchorKind.Component, Target: { } uid } => ("Restaurar", () => RestoreObject(v => v.RestoreComponent(old, uid))),
+        { Kind: AnchorKind.MechPart, Target: { } part } => ("Restaurar", () => RestoreObject(v => v.RestoreMechanics(old, part))),
+        { Kind: AnchorKind.Feature, Target: { } definition, Detail: { } feature } => ("Restaurar", () => RestoreObject(v => v.RestoreFeature(old, definition, feature))),
+        { Kind: AnchorKind.Feature, Target: { } definition } => ("Restaurar la pieza entera…", () => UiTask.Run(ConfirmWholePartAsync(old, definition))),
+        _ => null,
+    };
+
+    private async Task ConfirmWholePartAsync(Assembly old, string definition)
+    {
+        string name = old.Mechanics.FindDefinition(definition)?.Name ?? definition;
+        var dialog = new ContentDialog
+        {
+            XamlRoot = XamlRoot, Title = $"¿Restaurar {name} entera?",
+            Content = new TextBlock { Text = $"Vuelven todas las operaciones, el material y las variables de {name} como estaban en la versión; los demás cambios de esta pieza se pierden (Ctrl+Z lo deshace).", TextWrapping = TextWrapping.Wrap },
+            PrimaryButtonText = "Restaurar la pieza", CloseButtonText = "Cancelar", DefaultButton = ContentDialogButton.Close,
+        };
+        if (await DialogGate.ShowAsync(dialog) == ContentDialogResult.Primary) RestoreObject(v => v.RestoreMechanics(old, definition));
+    }
+
     private void ShowCode(string file, ProjectSnapshot old, ProjectSnapshot now)
     {
         static string Text(ProjectSnapshot s, string f) => s.Code.TryGetValue(f, out var d) ? System.Text.Encoding.UTF8.GetString(d) : "";
-        // shortcut: diferencia unificada en texto; la vista lado a lado del diseño queda pendiente.
-        CodeDiff.Text = string.Join("\n", ProjectDiff.Lines(Text(old, file), Text(now, file)).Select(l => $"{l.Kind} {l.Text}"));
-        CodeDiff.Visibility = Visibility.Visible;
+        // Lado a lado (§8.3): a la izquierda la versión, a la derecha ahora; lo quitado en rojo, lo puesto en verde, alineados por fila.
+        var lines = ProjectDiff.Lines(Text(old, file), Text(now, file));
+        CodeBefore.Inlines.Clear();
+        CodeAfter.Inlines.Clear();
+        var removed = ThemeResources.Brush("WarningErrorBrush");
+        var added = ThemeResources.Brush("BandGreenBrush");
+        int rows = 0;
+        for (int i = 0; i < lines.Count && rows < MaxCodeLines; rows++)
+        {
+            // Un bloque de quitadas seguido de puestas se pinta en paralelo, fila con fila.
+            if (lines[i].Kind == '-')
+            {
+                int minus = i, plus = i;
+                while (plus < lines.Count && lines[plus].Kind == '-') plus++;
+                int end = plus;
+                while (end < lines.Count && lines[end].Kind == '+') end++;
+                for (int k = 0; k < Math.Max(plus - minus, end - plus) && rows < MaxCodeLines; k++, rows++)
+                {
+                    Row(CodeBefore, minus + k < plus ? lines[minus + k].Text : null, removed);
+                    Row(CodeAfter, plus + k < end ? lines[plus + k].Text : null, added);
+                }
+                rows--;
+                i = end;
+                continue;
+            }
+            Row(CodeBefore, lines[i].Kind == ' ' ? lines[i].Text : null, null);
+            Row(CodeAfter, lines[i].Text, lines[i].Kind == '+' ? added : null);
+            i++;
+        }
+        CodeTitle.Text = $"{file} (versión ◀ ▶ ahora)" + (rows >= MaxCodeLines ? $": las primeras {MaxCodeLines} filas" : "");
+        (CodeTitle.Visibility, CodeSides.Visibility) = (Visibility.Visible, Visibility.Visible);
+
+        static void Row(TextBlock side, string? text, Brush? brush)
+        {
+            if (side.Inlines.Count > 0) side.Inlines.Add(new LineBreak());
+            var run = new Run { Text = text ?? " " };
+            if (brush is not null) run.Foreground = brush;
+            side.Inlines.Add(run);
+        }
     }
 
     private void OnSaveVersion(object sender, RoutedEventArgs e)
@@ -275,7 +416,12 @@ internal sealed partial class TeamView : UserControl, IEditorView
             _services!.Shell.Hint("Pon un nombre a la versión («Antes de cambiar a ESP32-S3»).");
             return;
         }
-        if (CreateVersion(folder, VersionName.Text, VersionNote.Text, ProjectHistory.Manual) is { } v)
+        UiTask.Run(SaveVersionAsync(folder));
+    }
+
+    private async Task SaveVersionAsync(string folder)
+    {
+        if (await CreateVersionAsync(folder, VersionName.Text, VersionNote.Text, ProjectHistory.Manual) is { } v)
         {
             VersionName.Text = "";
             VersionNote.Text = "";
@@ -284,16 +430,24 @@ internal sealed partial class TeamView : UserControl, IEditorView
         Refresh(force: true);
     }
 
-    /// <summary>Lo que hay delante (con lo no guardado y el código) como versión nueva; null si no se pudo.</summary>
-    public ProjectVersion? CreateVersion(string folder, string name, string note, string kind)
+    /// <summary>
+    /// Lo que hay delante (con lo no guardado y el código) como versión nueva; null si no se pudo. El montaje se toma aquí y se
+    /// comprime y escribe en otro hilo, como el autoguardado: un proyecto con mallas no traba la ventana.
+    /// </summary>
+    public async Task<ProjectVersion?> CreateVersionAsync(string folder, string name, string note, string kind)
     {
         if (_services is not { } services || Me is not { } me) return null;
         try
         {
             FlushCode?.Invoke();
-            using var memory = new MemoryStream();
-            services.Session.Save(memory, null);
-            return ProjectHistory.Create(folder, memory.ToArray(), name, note, me, DateTimeOffset.Now, kind);
+            var write = services.Session.PrepareSave(null);
+            var now = DateTimeOffset.Now;
+            return await Task.Run(() =>
+            {
+                using var memory = new MemoryStream();
+                write(memory);
+                return ProjectHistory.Create(folder, memory.ToArray(), name, note, me, now, kind);
+            });
         }
         catch (Exception ex) when (ex is ArgumentException or IOException or InvalidDataException or UnauthorizedAccessException)
         {
@@ -302,50 +456,86 @@ internal sealed partial class TeamView : UserControl, IEditorView
         }
     }
 
-    private void RestoreVersion(string folder, int number)
+    private async Task RestoreVersionAsync(string folder, int number)
     {
         if (!HasIdentity()) return;
         var session = _services!.Session;
+        ProjectSnapshot old;
         try
         {
-            var old = ProjectSnapshot.FromZip(ProjectHistory.Read(folder, number));
-            // Lo de ahora queda en el historial (el código no pasa por deshacer); restaurar nunca borra.
-            if (CreateVersion(folder, $"Antes de restaurar la v{number}", "", ProjectHistory.Auto) is null) return;
-            session.Views.RestoreAll($"restaurar la versión {number}", old.Assembly);
-            session.Code.Import(old.Code);
-            CodeReplaced?.Invoke();
-            CreateVersion(folder, $"Restaurada la v{number}", "", ProjectHistory.Restore);
+            old = ProjectSnapshot.FromZip(ProjectHistory.Read(folder, number));
         }
-        catch (Exception ex) when (ex is IOException or InvalidDataException or KeyNotFoundException or System.Text.Json.JsonException or UnauthorizedAccessException or ArgumentException or InvalidOperationException)
+        catch (Exception ex) when (ex is IOException or InvalidDataException or KeyNotFoundException or System.Text.Json.JsonException or UnauthorizedAccessException)
         {
-            _services.Shell.Notify(NotificationSeverity.Error, $"No se pudo restaurar la versión {number}", ex.Message);
+            _services.Shell.Notify(NotificationSeverity.Error, $"No se pudo leer la versión {number}", ex.Message);
             return;
         }
-        _compared = null;
+        // Lo de ahora queda en el historial (el código no pasa por deshacer); restaurar nunca borra.
+        if (await CreateVersionAsync(folder, $"Antes de restaurar la v{number}", "", ProjectHistory.Auto) is null) return;
+        var codeBefore = new Dictionary<string, byte[]>(session.Code.Entries, StringComparer.Ordinal);
+        var viewsBefore = session.Views;
+        var assemblyBefore = session.Views.Assembly;
+        bool assembly = false;
+        try
+        {
+            session.Views.RestoreAll($"restaurar la versión {number}", old.Assembly);
+            // RestoreAll solo deja paso (y otro montaje) si había algo que cambiar.
+            assembly = !ReferenceEquals(assemblyBefore, session.Views.Assembly);
+            session.Code.Import(old.Code);
+            CodeReplaced?.Invoke();
+        }
+        catch (Exception ex) when (ex is IOException or InvalidDataException or ArgumentException or InvalidOperationException or System.Text.Json.JsonException)
+        {
+            // A medias no: el montaje y el código vuelven a lo de antes.
+            if (assembly && ReferenceEquals(viewsBefore, session.Views)) session.Views.Undo();
+            session.Code.Import(codeBefore);
+            CodeReplaced?.Invoke();
+            _services.Shell.Notify(NotificationSeverity.Error, $"No se pudo restaurar la versión {number}", ex.Message);
+            _services.Shell.Refresh();
+            return;
+        }
+        await CreateVersionAsync(folder, $"Restaurada la v{number}", "", ProjectHistory.Restore);
+        (_compared, _diff) = (null, null);
         _services.Shell.Refresh($"Restaurada la versión {number}: Ctrl+Z deshace el montaje; el código de antes está en la versión «Antes de restaurar la v{number}».");
     }
 
-    private void RestoreObject(Assembly old, AnchorKind kind, string target)
+    private void RestoreObject(Action<Core.Sync.CircuitViews> restore)
     {
         var views = _services!.Session.Views;
         try
         {
-            if (kind == AnchorKind.Component) views.RestoreComponent(old, target);
-            else views.RestoreMechanics(old, target);
+            restore(views);
         }
         catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or KeyNotFoundException or InvalidDataException)
         {
             _services.Shell.Notify(NotificationSeverity.Warning, "No se pudo restaurar", ex.Message);
             return;
         }
-        _services.Shell.Refresh($"Hecho: {views.History.UndoLabel} (Ctrl+Z lo deshace).");
+        _services.Shell.Refresh(views.Notice ?? $"Hecho: {views.History.UndoLabel} (Ctrl+Z lo deshace).");
     }
 
     // ---- Comunes ----
 
+    private void Publish(DiffOverlay? overlay)
+    {
+        if (ReferenceEquals(overlay, _published) || overlay is null && _published is null) return;
+        _published = overlay;
+        DiffShown?.Invoke(overlay);
+    }
+
     private void OnSection(object sender, RoutedEventArgs e) => Refresh(force: true);
 
     private void OnFilter(object sender, SelectionChangedEventArgs e) => Refresh(force: true);
+
+    private void OnDiffMix(object sender, Microsoft.UI.Xaml.Controls.Primitives.RangeBaseValueChangedEventArgs e) => Refresh();
+
+    private void OnDiffCanvas(object sender, RoutedEventArgs e) => Refresh();
+
+    private void OnCloseDiff(object sender, RoutedEventArgs e)
+    {
+        (_compared, _diff) = (null, null);
+        Refresh(force: true);
+    }
 
     private static Button Button(string text, Action click)
     {

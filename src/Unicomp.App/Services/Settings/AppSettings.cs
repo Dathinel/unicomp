@@ -107,6 +107,7 @@ public sealed class AppSettings
     public const string LayerWires = "cables";
     public const string LayerLabels = "etiquetas";
     public const string LayerWarnings = "avisos";
+    public const string LayerComments = "comentarios";
     public const string LayerGuide = "guia";
     /// <summary>Tensión de cada red y corriente de cada pieza sobre el esquema mientras se simula.</summary>
     public const string LayerLive = "simulacion";

@@ -123,6 +123,7 @@
                                 <MenuFlyoutItem Text="Cables" Tag="view.layerWires" Click="OnActionClick" />
                                 <MenuFlyoutItem Text="Etiquetas" Tag="view.layerLabels" Click="OnActionClick" />
                                 <MenuFlyoutItem Text="Avisos" Tag="view.layerWarnings" Click="OnActionClick" />
+                                <MenuFlyoutItem Text="Comentarios" Tag="view.layerComments" Click="OnActionClick" />
                                 <MenuFlyoutItem Text="Marcadores de guía" Tag="view.layerGuide" Click="OnActionClick" />
                                 <MenuFlyoutItem Text="Tensiones y corrientes" Tag="view.layerLive" Click="OnActionClick" />
                             </MenuFlyout>

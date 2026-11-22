@@ -41,8 +41,24 @@
                 <Button Content="Guardar versión" Click="OnSaveVersion" AutomationProperties.Name="Guardar una versión del proyecto" />
                 <StackPanel x:Name="Versions" Spacing="4" />
                 <TextBlock x:Name="DiffTitle" TextWrapping="Wrap" Style="{StaticResource SubtitleTextStyle}" Visibility="Collapsed" />
+                <StackPanel x:Name="DiffTools" Spacing="4" Visibility="Collapsed">
+                    <ToggleSwitch x:Name="DiffOnCanvas" Header="Colorear en el lienzo" IsOn="True" Toggled="OnDiffCanvas" AutomationProperties.Name="Colorear los cambios en el 3D y el esquema" />
+                    <Slider x:Name="DiffMix" Header="Versión ◀ ▶ Ahora" Minimum="0" Maximum="1" StepFrequency="0.05" Value="1" ValueChanged="OnDiffMix"
+                            AutomationProperties.Name="Deslizador entre la versión y ahora: las piezas movidas se pintan entre sus dos sitios" />
+                    <Button x:Name="CloseDiff" Content="Cerrar la comparación" Click="OnCloseDiff" AutomationProperties.Name="Cerrar la comparación" />
+                </StackPanel>
                 <StackPanel x:Name="Changes" Spacing="4" />
-                <TextBlock x:Name="CodeDiff" FontFamily="Cascadia Mono, Consolas" IsTextSelectionEnabled="True" Visibility="Collapsed" Style="{StaticResource CaptionTextStyle}" />
+                <TextBlock x:Name="CodeTitle" TextWrapping="Wrap" Style="{StaticResource LabelTextStyle}" Visibility="Collapsed" />
+                <ScrollViewer x:Name="CodeSides" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled" Visibility="Collapsed">
+                    <Grid ColumnSpacing="12">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock x:Name="CodeBefore" FontFamily="Cascadia Mono, Consolas" IsTextSelectionEnabled="True" Style="{StaticResource CaptionTextStyle}" AutomationProperties.Name="El archivo en la versión" />
+                        <TextBlock x:Name="CodeAfter" Grid.Column="1" FontFamily="Cascadia Mono, Consolas" IsTextSelectionEnabled="True" Style="{StaticResource CaptionTextStyle}" AutomationProperties.Name="El archivo ahora" />
+                    </Grid>
+                </ScrollViewer>
             </StackPanel>
         </ScrollViewer>
     </Grid>

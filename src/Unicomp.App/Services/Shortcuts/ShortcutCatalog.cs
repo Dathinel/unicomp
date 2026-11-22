@@ -122,6 +122,7 @@ public static class ShortcutCatalog
         A("view.layerWires", "Capa de cables"),
         A("view.layerLabels", "Capa de etiquetas"),
         A("view.layerWarnings", "Capa de avisos"),
+        A("view.layerComments", "Capa de comentarios"),
         A("view.layerGuide", "Capa de marcadores de guía"),
         A("view.layerLive", "Capa de tensiones y corrientes"),
         A("view.catalog", "Catálogo", "F7"),

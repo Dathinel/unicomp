@@ -103,6 +103,70 @@ internal sealed partial class MainWindow
         if (views.Circuit.ByUid(uid)?.Reference != "R1") throw new InvalidDataException("Autoprueba: devolver R1 no la trajo como estaba.");
         views.Undo();
         if (views.Circuit.ByUid(uid) is not null) throw new InvalidDataException("Autoprueba: deshacer no quitó la R1 devuelta.");
-        return $"comentario en R1.1 visto en montaje y esquema, sigue a R7 y queda sin ancla con sus 2 mensajes al borrarla; {ProjectHistory.List(folder).Count} versiones y el comparador da los {changes.Count} cambios sembrados; devolver R1 es un paso de deshacer";
+        string canvas = SelfTestCollabCanvas(folder, me, now);
+        return $"comentario en R1.1 visto en montaje y esquema, sigue a R7 y queda sin ancla con sus 2 mensajes al borrarla; {ProjectHistory.List(folder).Count} versiones y el comparador da los {changes.Count} cambios sembrados; devolver R1 es un paso de deshacer; {canvas}";
+    }
+
+    /// <summary>
+    /// Lo de la revisión en el exe: restaurar una operación del CAD deja las demás; el candado manda al segundo a solo lectura; el
+    /// anexo lleva los hilos resueltos; y el 3D y el esquema pintan la chincheta y los colores de la comparación con el deslizador.
+    /// </summary>
+    private string SelfTestCollabCanvas(string folder, TeamIdentity me, DateTimeOffset now)
+    {
+        var session = Session!;
+        var cad = new Core.Sync.CircuitViews(session.Views.Catalog, UnicompFolder.Load(folder));
+        string definition = "";
+        cad.EditMechanics("pieza", m =>
+        {
+            definition = m.AddModeledPart("Caja", null, 3);
+            m.FindDefinition(definition)!.Features.AddRange([new Core.Cad.Feature("F1", "Fillet") { Params = new Dictionary<string, string> { ["radius"] = "2" } },
+                new Core.Cad.Feature("F2", "Chamfer") { Params = new Dictionary<string, string> { ["d"] = "1" } }]);
+        });
+        var version = AssemblyJson.Read(AssemblyJson.Write(cad.Assembly));
+        cad.EditMechanics("cambios", m =>
+        {
+            var d = m.FindDefinition(definition)!;
+            d.Features[0] = d.Features[0] with { Params = new Dictionary<string, string> { ["radius"] = "3" } };
+            d.Features[1] = d.Features[1] with { Params = new Dictionary<string, string> { ["d"] = "2" } };
+        });
+        cad.RestoreFeature(version, definition, "F1");
+        var restored = cad.Assembly.Mechanics.FindDefinition(definition)!;
+        if (restored.Features[0].Params["radius"] != "2" || restored.Features[1].Params["d"] != "2")
+            throw new InvalidDataException("Autoprueba: restaurar una operación del CAD tocó otra.");
+
+        if (ProjectLock.Acquire(folder, me, "autoprueba-a", now) is not null || ProjectLock.Acquire(folder, TeamIdentity.From("Otra", null, null), "autoprueba-b", now.AddSeconds(5)) is not { Alias: "Autoprueba" })
+            throw new InvalidDataException("Autoprueba: el candado de la carpeta no mandó al segundo a solo lectura.");
+        ProjectLock.Release(folder, "autoprueba-a");
+
+        var file = new CommentFile();
+        var piece = session.Views.Circuit.Components[0];
+        file.Add(new CommentAnchor(AnchorKind.Component) { Target = piece.Uid }, piece.Reference, "¿Esto va así?", me, now);
+        string done = file.Add(CommentAnchor.Project, "Proyecto", "Falta el informe", me, now).Id;
+        file.SetResolved(done, true, me, now);
+        if (ProjectComments.ResolvedTable(file).Rows.Count != 1) throw new InvalidDataException("Autoprueba: el anexo de comentarios no tiene el hilo resuelto.");
+
+        var old = AssemblyJson.Read(AssemblyJson.Write(session.Views.Assembly));
+        var overlay = new Views.Team.DiffOverlay(old, new Dictionary<string, ChangeKind> { [piece.Uid] = ChangeKind.Changed }, 0.5);
+        var view = Canvas.View;
+        try
+        {
+            Canvas.Assembly.CommentPins = Canvas.Schematic.CommentPins = () => CommentAnchors.Pins(file, session.Views.Assembly);
+            Canvas.Assembly.Diff = Canvas.Schematic.Diff = overlay;
+            SetView(Services.Settings.CanvasView.Assembly);
+            Canvas.Assembly.Paint(read: false);
+            int pins3D = Canvas.Assembly.CommentPinsPainted, tinted = Canvas.Assembly.DiffTinted;
+            SetView(Services.Settings.CanvasView.Schematic);
+            Canvas.Schematic.Redraw();
+            int pinsSchematic = Canvas.Schematic.CommentPinsPainted, framed = Canvas.Schematic.DiffMarked;
+            if (pins3D < 1 || tinted < 1 || pinsSchematic < 1 || framed < 1)
+                throw new InvalidDataException($"Autoprueba: chinchetas 3D {pins3D}, piezas teñidas {tinted}, chinchetas en el esquema {pinsSchematic}, símbolos marcados {framed}.");
+            return $"una operación del CAD vuelve sola, el candado deja al segundo en solo lectura, anexo con 1 hilo resuelto; {piece.Reference} con chincheta y en ámbar en el 3D ({tinted}) y en el esquema ({framed})";
+        }
+        finally
+        {
+            Canvas.Assembly.CommentPins = Canvas.Schematic.CommentPins = CanvasPins;
+            Canvas.Assembly.Diff = Canvas.Schematic.Diff = null;
+            SetView(view);
+        }
     }
 }

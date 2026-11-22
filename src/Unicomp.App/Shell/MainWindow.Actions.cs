@@ -456,6 +456,7 @@ internal sealed partial class MainWindow
             case "view.layerWires": ToggleLayer(AppSettings.LayerWires, "cables"); break;
             case "view.layerLabels": ToggleLayer(AppSettings.LayerLabels, "etiquetas"); break;
             case "view.layerWarnings": ToggleLayer(AppSettings.LayerWarnings, "avisos"); break;
+            case "view.layerComments": ToggleLayer(AppSettings.LayerComments, "comentarios"); break;
             case "view.layerGuide": ToggleLayer(AppSettings.LayerGuide, "marcadores de guía"); break;
             case "view.layerLive": ToggleLayer(AppSettings.LayerLive, "tensiones y corrientes"); break;
             case "view.presentation":

@@ -79,6 +79,7 @@ internal sealed partial class MainWindow
             Measurements = measurements,
             ScopeCaptures = scopeCaptures,
             Warnings = session.Warnings.Select(w => WarningTexts.Explain(w) is { } e ? $"{e.Title} — {e.What}" : w.Message).ToList(),
+            Comments = ResolvedComments(),
             GuideLine = session.Guide is { } guide ? $"{guide.Title}: {session.GuideProgress?.Done.Count(d => d) ?? 0} de {guide.Steps.Count} pasos cumplidos" : null,
         };
         var view = new ReportView();

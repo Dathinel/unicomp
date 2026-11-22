@@ -92,10 +92,18 @@ internal sealed partial class Assembly3DView
 
         // Con un mapa de esfuerzos, lo demás va en gris apagado: el verde del fantasma se confundía con la escala de colores.
         bool map = items.Any(i => i.Map);
+        DiffTinted = 0;
         foreach (var it in items)
         {
             var tint = it.Map ? NoTint : it.Ghost ? (map ? StaleTint : GhostTint) : it.Stale ? StaleTint : it.PartId == SelectedMechanicsPart || SelectedMechanicsParts.Contains(it.PartId) ? SelectedTint
                 : it.Status switch { CheckStatus.Fail => FailTint, CheckStatus.Warning => WarnTint, _ => NoTint };
+            // Comparar versiones: la pieza (o la del CAD que la modela) con el color de lo que le pasó.
+            if (Diff is { } diff && !it.Ghost && (diff.Marks.TryGetValue(it.PartId, out var kind)
+                || Session?.Views.Assembly.Mechanics.Parts.Find(p => p.Id == it.PartId)?.DefinitionId is { } definition && diff.Marks.TryGetValue(definition, out kind)))
+            {
+                tint *= DiffTint(kind);
+                DiffTinted++;
+            }
             _renderer.Draw(GpuOf(it.Mesh), WorldOf(it), tint);
         }
 
