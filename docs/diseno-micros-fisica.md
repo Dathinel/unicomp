@@ -2198,3 +2198,40 @@ Cada hallazgo se probó antes de tocar nada. Los de QEMU se arreglaron con una s
 | 11 | Aserción de reintentos a la mitad | **La causa del informe no:** el emisor imprime `EMISOR_FIN` a los 500 ms, pero la prueba sigue 12 s después; los 4 mensajes completan **128 = 4 × 32** transmisiones | La aserción es ahora la igualdad con 128 |
 
 **Sin cambios de comportamiento nuevos más allá de lo anterior.** Lo de la retrollamada de «fallo» tras agotar los reintentos (§ «Resultado de F8») sigue sin hacer.
+
+## Resultado de F9 (AVR): hecha el 22-nov en `ronda/f9`
+
+Las decisiones del diseño se tomaron sin preguntar; las desviaciones van abajo con su motivo.
+
+**Hecho:**
+
+- **Núcleo ATmega328P propio en C#** (`Unicomp.Core.Avr`): la CPU AVRe+ con todas las instrucciones del 328P, decodificadas una vez a una tabla, sus ciclos del manual, las banderas, la pila (el retorno con el byte alto en la dirección baja, como lo lee gdb) y las interrupciones (4 ciclos de entrada, la de vector más bajo primero, una instrucción tras SEI y RETI). Los periféricos van por **eventos en el ciclo exacto** (un evento por desborde, comparación, fin de conversión o de trama; entre eventos, lo que se lee se calcula al vuelo): temporizadores 0/1/2 en todos sus modos WGM con el preescalador común, doble búfer de OCR, OCnx por comparación y el PWM como descriptor (`PwmDescriptor`); ADC (13/25 ciclos de su reloj, AVcc y 1,1 V); USART con FIFO de 2 y DOR; TWI maestro con los estados de TWSR; SPI maestro; INT0/INT1 y PCINT0–2; EEPROM (3,4 y 1,8 ms); SLEEP; el pin RESET y el detector de caída a 2,7 V. `IntelHex` lee lo que deja arduino-cli.
+- **`AvrMcu : IMcuEngine`** en el propio proceso: la corrida es síncrona en `Await` y el mundo es el mismo de F1 (`CosimCoordinator`, `CircuitMcuPort`, `McuPins`). Tiempos del micro en ns = ciclos·62,5 (granularidad 1 ns). Las llamadas de I²C, SPI y 1-Wire son las del layout 1.2 del ESP32, así que `I2cBus`, el SPI con su comprobación de cableado y el 1-Wire de F4 valen sin cambios.
+- **La frontera por familia** (`McuFamily`): nombres de pines (D0–D13 = 0–13, A0–A7 = 14–21), 5V y RESET, filas de la pista analógica (los 8 canales y AVcc en la fila 8), puente USB en D1/D0, tensión mínima y caída, estado de arranque de los pines. `CircuitMcuPort`, `McuPins`, `CircuitAnalysis` e `I2cBus` la usan en lugar de dar el ESP32 por hecho. El AVR usa las señales U0TXD/U0RXD e I2CEXT0 del ESP32 para que la frontera reconozca su UART y su I²C.
+- **gdbstub** (`AvrGdbStub`): protocolo remoto de gdb por TCP con el mapa de `avr-gdb` (r0–r31, SREG, SP, PC en bytes; flash en 0, SRAM en 0x800000, EEPROM en 0x810000), puntos de parada, paso, Ctrl+C y puntos de parada por flanco de pin; el mundo se congela con el micro como en F3.
+- **Placas Uno R3 y Nano** (`Placa_Uno_R3`, `Placa_Nano`): `build\modelar-placas-avr.py` las modela con los helpers de la biblioteca (medidas de los planos de referencia: cabeceras a 0,1 in y el salto de 0,16 in del Uno; dos filas de 15 a 0,6 in del Nano, que entra en la protoboard), `exportar-biblioteca.py` las exporta (limpias de marcas: «Arduino» no sale en el catálogo y el FQBN lo pone `ArduinoCli.Fqbn`) y su tarjeta (motor `avr`, ADC de 10 bits, UART, pines con sus nombres de Arduino) va en `electrico.json`. Para las pruebas, `tests\Unicomp.Core.Tests\Datos\catalogo-f9.json`.
+- **App:** «Compilar y cargar» con el FQBN de la placa, la imagen es el HEX en la caché de siempre, el anfitrión de micros abre el AVR en el proceso, el banco y la pestaña Código lo cuentan como micro, los avisos del código entienden sus pines (`analogRead(0)` es A0). Línea **`avr`** de la autoprueba. Guía `docs\guia\avr.md`.
+
+**Criterio de terminado** (sin simavr en el equipo: el oráculo son los valores calculados de los registros y los tiempos, escritos en cada aserción):
+
+| Ejemplo | Cómo se mide | Resultado |
+|---|---|---|
+| `Blink` | flancos de D13 en el chip y la corriente del LED en el MNA | flancos cada 16 000 172 ciclos (1000,011 ms; delay(1000) con micros() de 4 µs da 1000,000–1000,020); en el montaje, el LED a 0,002/1,002/2,002/3,002 s |
+| `AnalogReadSerial` | divisor 10 k/4,7 k en A0 | 1,5986 V de 5,000 V → ⌊1,5986·1024/5⌋ = 327 en las 58 líneas de 0,3 s (9615 baudios: UBRR = 207 con U2X) |
+| `Servo/Sweep` | flancos de D9 | un pulso cada 20,000 ms ± 10 µs; ancho = map(ángulo, 0, 180, 544, 2400) µs −3/+8 µs (el tic de 0,5 µs y la ISR del Timer0 que retrasa la del Timer1: el temblor de Servo.h también en la placa); el ángulo sube y baja un grado cada 15 ms |
+| `Wire` con el AHT20 | el AHT20 de descriptor (F4) en A4/A5 y uno de mentira por las llamadas | secuencia `W38 BE 08 00 P W38 AC 33 00 P R38 r×7 P`, 80,0–80,5 ms entre orden y lectura; en el montaje, HR = 62,5 % y T = 31,25 °C puestas → «62.50 31.25» |
+| Ejemplo de Daniel (§5.4) con un Uno | `guias\servo-boton.unicomp` con U1 cambiado por la placa Uno (servo en D9, botón en D2 por INT0, LED en D13) y la física de Jolt | LED 325,2 ms después de empezar la rampa (0,25–0,45 como con el ESP32) y la paleta a 60,9° (55–62) |
+
+**Velocidad** (equipo de desarrollo cargado con otra ronda y Rodaje, pruebas en Release): bucle de 3 instrucciones a 150–240 M instrucciones/s; **Blink solo en el chip a ×7,0 del tiempo real (86 M instrucciones/s)**; Blink en el montaje con el MNA, ×1,6 (3,3 s en 2,0 s, con `Advance` de 2 ms); en Debug, ×0,7–1,4. La compilación por niveles del JIT dejaba el despacho en código instrumentado a la mitad (×3,2): `Execute` va con `AggressiveOptimization` (en la app AOT no hay niveles). El §1.1 estimaba 6–20×: se cumple por abajo.
+
+**Pruebas nuevas** (todas fallaban o no compilaban antes): `AvrCpuTests` (9: banderas, ciclos de llamadas, saltos de dos palabras, LD/ST, MUL, interrupciones tras SEI, puntos de parada, HEX, ns↔ciclos), `AvrPeripheralTests` (9: Timer1 CTC, PWM de los tres temporizadores, ADC, USART con y sin FIFO llena, TWI con NACK, SPI con CS, INT0 y PCINT, EEPROM), `AvrSketchTests` (3), `AvrCosimTests` (7, con los avisos del código del Uno), `AvrServoBotonTests` (1), `AvrGdbStubTests` (1) en Core; `AvrMicroTests` (2) en la App. Las de arduino-cli se omiten sin él (`AvrFact`).
+
+**Desviaciones y pendientes:**
+
+- **Sin simavr:** no estaba instalado y no se descargó; las trazas se comparan con los valores calculados de la hoja. Contrastar con simavr queda pendiente (instalarlo con permiso).
+- **Sin ATmega2560 ni placa Mega:** la frontera llega hasta el número 39 (`CosimLayout.Gpios`, máscaras de 64 bits) y el Mega tiene 70 pines. La CPU ya admite PC de 22 bits (EIJMP, EICALL, ELPM, RAMPZ); faltan el mapa de E/S del 2560, sus 4 USART y 6 temporizadores, y ampliar la frontera.
+- **Depurador:** el gdbstub está probado con un cliente propio del protocolo, pero no con `avr-gdb` (no viene con el núcleo `arduino:avr` 1.8.8 y no se descargó); el botón Depurar avisa con un Uno.
+- **Placas en la biblioteca de Daniel:** los `.blend` los genera `build\modelar-placas-avr.py` en una carpeta aparte (`--salida`) y se exportan con `--origen` a `dist\biblioteca`; no se copiaron a `Modelado 3D\componentes\micros` (fuera del repositorio). Al unir: correr el script con `--salida` en la biblioteca, regenerar `INDICE.json` y exportar. Modelado sencillo (placa, cabeceras, chip, USB), sin la serigrafía completa.
+- **No emulado** (avisa si se usa): perro guardián, CLKPR, captura de entrada, comparador analógico, TWI y SPI esclavos; tampoco el sincronizador de 1,5 ciclos de PINx, el bloqueo de comparación tras escribir TCNT, el sensor de temperatura del ADC ni la EEPROM entre rearmados.
+- **La placa se da por alimentada por USB:** VIN es una entrada de señal, no de alimentación (si no, sin nada en VIN el 5V quedaba a 0 V).
+- **El AHT20+BMP280 del catálogo es de 3,3 V:** con el Uno a 5 V avisa de sus pines (bien); a 3,3 V el bus no pasa el VIH de la TWI (0,7·VCC, como dice la hoja). Falta un conversor de nivel en el catálogo.

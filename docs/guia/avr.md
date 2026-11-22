@@ -1,0 +1,37 @@
+# Placas Uno y Nano (ATmega328P)
+
+Desde la ronda F9 Unicomp emula el **ATmega328P** de las placas compatibles con Uno R3 y con Nano con un núcleo propio, ciclo a ciclo a 16 MHz, dentro de la propia app (no hace falta ningún módulo aparte, como el del ESP32). El programa es el mismo `.ino` que cargarías en la placa: lo compila `arduino-cli` (el del Arduino IDE 2) para `arduino:avr:uno` o `arduino:avr:nano:cpu=atmega328` y el micro emulado corre el HEX que sale.
+
+## Poner una placa
+
+En el catálogo, **Placa Uno R3** (cabeceras hembra: se conecta con cables a sus pines desde arriba; descansa en la mesa) y **Placa Nano** (30 pines machos: entra en la protoboard, a caballo del canal). Sus pines se llaman como en la serigrafía: `D0`–`D13`, `A0`–`A5` (y `A6`, `A7` en el Nano, solo analógicos), `5V`, `3V3`, `GND`, `VIN`, `RESET`, `AREF`; en el Uno, `SDA` y `SCL` de la cabecera R3 son los mismos que `A4` y `A5`. La placa se da por alimentada por USB: `5V` y `3V3` dan tensión sin conectar nada a `VIN`.
+
+## Programarla
+
+Igual que un ESP32 (guía [micros.md](micros.md)): «Programa…» en la pestaña Micro del banco o «Nuevo programa» en la pestaña Código, y **Compilar y cargar** (Ctrl+R). La placa de la pieza elige el FQBN; si la cambias a mano en la pestaña Código por una que no es de un ATmega328P, se verifica pero no se carga. El monitor serie, el trazador y el envío de texto funcionan igual (la UART0 sale por `D1` y entra por `D0`, a la velocidad de `Serial.begin`: 9600 queda en 9615 baudios y 115 200 en 117 647, como en la placa real, por el divisor UBRR).
+
+Los avisos del código conocen la placa: `analogRead(13)` dice que D13 no tiene ADC, usar `D0`/`D1` con `Serial` avisa del puente USB, y `analogRead(0)` es A0, como en el AVR.
+
+## Qué emula
+
+- **CPU** completa (todas las instrucciones del ATmega328P con sus ciclos, banderas, pila e interrupciones con su prioridad y su latencia).
+- **Temporizadores 0, 1 y 2** en todos sus modos (normal, CTC, PWM rápido, fase correcta y fase y frecuencia correctas), con el preescalador común: `millis()`, `delay()`, `micros()`, `tone()` y `Servo.h` van con los tiempos de la placa. `analogWrite` en D3, D5, D6, D9, D10 y D11 sale como PWM con su periodo exacto (490 Hz o 976 Hz) y el MNA ve su valor medio; las salidas por comparación en CTC conmutan el pin en el ciclo justo.
+- **ADC** de 10 bits: 13 ciclos de su reloj por conversión (25 la primera), referencias AVcc (la tensión del `5V` de la placa en el MNA) y 1,1 V internos.
+- **USART0**, con su FIFO de dos bytes y la pérdida de lo que no se lee a tiempo.
+- **TWI (I²C) maestro** con los códigos de estado de la hoja: `Wire` habla con los sensores del montaje (AHT20, BMP280…) igual que el ESP32, con la comprobación de pull-ups, alimentación y direcciones.
+- **SPI maestro** con el CS de cada dispositivo del montaje, **INT0/INT1** (`attachInterrupt`) y las **interrupciones de cambio de pin**, la **EEPROM** (3,4 ms por escritura) y el **1-Wire** por llamadas (OneWire, DallasTemperature).
+- El botón **RESET** y la caída de la alimentación por debajo de 2,7 V reinician el micro.
+
+No emula (dice un aviso si el programa lo usa): el perro guardián, dividir el reloj (`CLKPR`), la captura de entrada del Timer1, el comparador analógico, la TWI y el SPI como esclavos. La EEPROM empieza borrada en cada arranque de la simulación.
+
+## Velocidad
+
+Sin circuito alrededor, Blink corre a unas **7 veces el tiempo real** (unos 85 millones de instrucciones por segundo en el equipo de desarrollo, en la app compilada AOT y en las pruebas en Release); con el MNA de un montaje pequeño, entre 1,5 y 3 veces. Cifras en «Resultado de F9» de `docs/diseno-micros-fisica.md`.
+
+## Depurar
+
+El micro emulado trae su **gdbstub** (el protocolo remoto de gdb, con el mapa de memoria de `avr-gdb`), pero el núcleo `arduino:avr` no trae `avr-gdb`, así que el botón Depurar de la pestaña Código todavía no conecta con un Uno: avisa y no hace nada. Hasta entonces, `Serial.print` y el trazador.
+
+## El ejemplo del servo y el botón
+
+`guias\servo-boton.unicomp` con la placa Uno en lugar del ESP32 (servo en D9 con `Servo.h`, botón en D2 por `attachInterrupt`, LED en D13) se comporta igual que con el ESP32: la paleta toca el botón hacia los 61° y el LED se enciende unos 0,33 s después de empezar la rampa. Ojo, como en la placa real: `Servo.h` saca un primer pulso de 1,5 ms (90°) entre `attach()` y `write(0)`.

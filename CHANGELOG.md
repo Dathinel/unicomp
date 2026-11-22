@@ -4,6 +4,13 @@
 
 Una entrada por tarea: qué cambia para quien usa la app y la evidencia. El detalle de clases está en el historial de git y el diseño en `docs/diseno.md`.
 
+### F9: placas Uno y Nano con un ATmega328P emulado (22-nov, `ronda/f9`)
+
+- **Núcleo AVR propio**, ciclo a ciclo a 16 MHz y dentro de la app: CPU, temporizadores 0/1/2 (millis, delay, tone, Servo.h y analogWrite con los tiempos de la placa), ADC, USART, I²C (Wire) y SPI contra los dispositivos del montaje, INT0/INT1 y cambio de pin, EEPROM, RESET. Blink corre a ×7 del tiempo real solo y a ×1,6 con el circuito.
+- **Placas Uno R3 y Nano** en el catálogo con su tarjeta; «Compilar y cargar» (Ctrl+R) las compila con arduino-cli y carga el HEX; monitor serie, trazador y avisos del código como con el ESP32.
+- **El ejemplo del servo y el botón corre con un Uno** (LED 0,33 s tras la rampa, paleta a 61°); Blink, AnalogReadSerial, Sweep y Wire con el AHT20 dan la traza calculada de la hoja (no había simavr para contrastarla).
+- **Pendiente:** el Mega (ATmega2560), depurar con avr-gdb (el gdbstub ya está), simavr como oráculo. Guía `docs/guia/avr.md`; cifras y pendientes en «Resultado de F9» de `docs/diseno-micros-fisica.md`; autoprueba con la línea `avr`.
+
 ### F7: MicroPython y REPL (20-nov, `ronda/f7`)
 
 - **MicroPython en el ESP32 emulado:** el firmware oficial 1.29.0 (`ESP32_GENERIC`, MIT) se instala desde el gestor de placas con su barra de progreso y su SHA-256, y un micro cuya carpeta tiene `.py` (y ningún `.ino`) corre MicroPython: «Cargar MicroPython» (Ctrl+R) arranca el firmware, sube los `.py` por el REPL en crudo y reinicia en blando; **F5** ejecuta el archivo abierto sin guardarlo en la flash. «Usar en M1» le da un `main.py` de plantilla dentro del montaje.
