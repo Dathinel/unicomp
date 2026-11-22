@@ -295,7 +295,9 @@ public sealed partial class AvrCore
     /// Ejecuta instrucciones hasta <paramref name="limit"/> o hasta que algo pida atención (una interrupción, un evento antes, SLEEP, SEI,
     /// RETI, una parada); con <paramref name="single"/>, solo una. Todo en un método: el despacho es lo que más pesa del emulador.
     /// </summary>
+    // Optimizado desde la primera llamada: con la compilación por niveles el despacho se quedaba en el código instrumentado y corría a la mitad.
     [System.Runtime.CompilerServices.SkipLocalsInit]
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveOptimization)]
     private void Execute(ulong limit, bool single)
     {
         byte[] r = Data;
