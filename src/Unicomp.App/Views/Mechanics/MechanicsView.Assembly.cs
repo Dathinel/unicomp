@@ -647,9 +647,14 @@ internal sealed partial class MechanicsView
         var modeled = snapshot.Parts.Where(p => p.Kind == PartKind.Modeled).ToDictionary(p => p.Id, p => ModeledMesh?.Invoke(p), StringComparer.Ordinal);
         int steps = Math.Max(1, study.Steps);
         StudyText.Text = "Calculando…";
+        // Los pasos llegan por el grupo de hilos y pueden adelantarse unos a otros: solo se enseña uno mayor que el último, y nada tras acabar.
+        int shown = 0;
+        bool over = false;
         var progress = new Progress<int>(k =>
         {
-            if (!cts.IsCancellationRequested) StudyText.Text = $"Calculando… paso {k.ToString(Es)} de {steps.ToString(Es)} (Calcular otra vez lo empieza de nuevo).";
+            if (cts.IsCancellationRequested || over || k <= shown) return;
+            shown = k;
+            StudyText.Text = $"Calculando… paso {k.ToString(Es)} de {steps.ToString(Es)} (Calcular otra vez lo empieza de nuevo).";
         });
         MotionResult r;
         try
@@ -670,10 +675,13 @@ internal sealed partial class MechanicsView
         }
         catch (OperationCanceledException)
         {
+            // Cancelado desde la barra (uno nuevo ya pone su propio texto): no se queda en «Calculando… paso k de N».
+            if (!cts.IsCancellationRequested) StudyText.Text = "Cálculo cancelado.";
             return null;
         }
         finally
         {
+            over = true;
             if (ReferenceEquals(_cancelStudy, cancel)) _cancelStudy = null;
         }
         if (cts.IsCancellationRequested) return null;

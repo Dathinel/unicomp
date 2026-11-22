@@ -216,6 +216,26 @@ public sealed class OperationProgressTests
         Assert.NotNull(history.Expected("rapida.c"));
     }
 
+    [Fact]
+    public void Replanning_another_group_does_not_cut_the_time_of_the_phase_in_course()
+    {
+        // Revisión ucrev4: con «preparar» abierta, rehacer el plan de «compilar» (la compilación rápida) no la vuelve a contar desde 0.
+        var time = new ManualTime();
+        var history = new PhaseHistory();
+        ProgressPhase[] full = [new("completa.a", "buscando bibliotecas", 10, "compilar")];
+        ProgressPhase[] quick = [new("rapida.a", "compilando", 4, "compilar")];
+        using var progress = new OperationProgress("Compilando", [new("preparar", "preparando", 1), .. full, new("cargar", "cargando", 1)], history, time);
+        progress.Phase("preparar");
+        progress.Advance(0.5);
+        time.Advance(2);
+        double before = progress.Snapshot().Fraction!.Value;
+        progress.Replan("compilar", quick);
+        Assert.True(progress.Snapshot().Fraction >= before);
+        time.Advance(1);
+        progress.Phase("rapida.a");
+        Assert.Equal(3, history.Expected("preparar")!.Value, 6);
+    }
+
     [Theory]
     [InlineData(0.2, "1 s")]
     [InlineData(6, "6 s")]
