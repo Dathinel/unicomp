@@ -50,16 +50,19 @@ public sealed record McuCard
     /// <summary>El número de un pin de la tarjeta: el GPIO del ESP32 («G34» → 34, «TX» → 1) o el de Arduino del AVR («D13» → 13, «A0» → 14); null si no es ninguno.</summary>
     public static int? Gpio(string pin) => Esp32Pins.Gpio(pin) ?? McuFamily.AvrGpio(pin);
 
+    /// <summary>El número de un pin en esta placa: en la Mega 2560, D0–D53 y A0–A15 = 54–69; en las demás, como <see cref="Gpio"/>.</summary>
+    public int? Number(string pin) => Engine?.Machine == "atmega2560" ? McuFamily.MegaGpio(pin) : Gpio(pin);
+
     /// <summary>La placa lleva un AVR (los pines por su número de Arduino).</summary>
     public bool IsAvr => Engine?.Kind == "avr";
 
     /// <summary>El pin de la placa que es ese GPIO, o null si la placa no lo saca.</summary>
-    public string? PinOf(int gpio) => Pins.Keys.FirstOrDefault(p => Gpio(p) == gpio);
+    public string? PinOf(int gpio) => Pins.Keys.FirstOrDefault(p => Number(p) == gpio);
 
     public McuPin? PinInfo(int gpio) => PinOf(gpio) is { } p ? Pins[p] : null;
 
     /// <summary>La unidad del ADC de ese GPIO («ADC1», «ADC2»), o null si no tiene ADC.</summary>
-    public McuAdcUnit? AdcUnit(int gpio) => Adc?.Units.FirstOrDefault(u => u.Pins.Any(p => Gpio(p) == gpio));
+    public McuAdcUnit? AdcUnit(int gpio) => Adc?.Units.FirstOrDefault(u => u.Pins.Any(p => Number(p) == gpio));
 
     /// <summary>
     /// Los nombres de Arduino que valen cada GPIO («A6» → 34, «LED_BUILTIN» → 2, «SDA» → 21), de la variante de la placa. Los
@@ -71,7 +74,7 @@ public sealed record McuCard
         var twice = new HashSet<string>(StringComparer.Ordinal);
         foreach (var (pin, info) in Pins)
         {
-            if (Gpio(pin) is not { } g) continue;
+            if (Number(pin) is not { } g) continue;
             foreach (string name in info.Arduino ?? [])
                 if (!map.TryAdd(name, g) && map[name] != g) twice.Add(name);
         }

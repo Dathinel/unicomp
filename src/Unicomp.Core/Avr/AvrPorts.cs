@@ -29,11 +29,15 @@ public sealed class AvrPorts : AvrPeripheral
     private readonly int _mcucr, _eicra, _eimsk, _eifr, _pcicr, _pcifr;
     private readonly SortedList<(ulong Cycle, long Seq), (int Gpio, bool Level)> _inputs = [];
     private long _seq;
+    private byte _eicrbValue;
+
+    private int Sense(int i) => (i < 4 ? _eicraValue >> (2 * i) : _eicrbValue >> (2 * (i - 4))) & 3;
+
     private byte _eicraValue, _eimskValue, _eifrValue, _pcicrValue, _pcifrValue;
     private readonly byte[] _pcmsk;
 
     public AvrPorts(AvrCore core, PortSpec[] ports, int gpioCount, (int Gpio, int Vector)[] external, int[] pcintVectors, Action<ulong, PinState> emit,
-        int mcucr = 0x55, int eicra = 0x69, int eimsk = 0x3D, int eifr = 0x3C, int pcicr = 0x68, int pcifr = 0x3B) : base(core)
+        int mcucr = 0x55, int eicra = 0x69, int eimsk = 0x3D, int eifr = 0x3C, int pcicr = 0x68, int pcifr = 0x3B, int eicrb = 0) : base(core)
     {
         (_ports, _emit, _external, _pcintVector) = (ports, emit, external, pcintVectors);
         (_mcucr, _eicra, _eimsk, _eifr, _pcicr, _pcifr) = (mcucr, eicra, eimsk, eifr, pcicr, pcifr);
@@ -62,6 +66,8 @@ public sealed class AvrPorts : AvrPeripheral
             }
         }
         core.MapIo(_eicra, _ => _eicraValue, (_, v) => { _eicraValue = v; LevelIrqs(); });
+        // INT4–INT7 del ATmega2560 se configuran en EICRB.
+        if (eicrb != 0) core.MapIo(eicrb, _ => _eicrbValue, (_, v) => { _eicrbValue = v; LevelIrqs(); });
         core.MapIo(_eimsk, _ => _eimskValue, (_, v) => { _eimskValue = v; Irqs(); });
         core.MapIo(_eifr, _ => _eifrValue, (_, v) => { _eifrValue &= (byte)~v; Irqs(); }, writeOneSemantics: true);
         core.MapIo(_pcicr, _ => _pcicrValue, (_, v) => { _pcicrValue = v; Irqs(); });
@@ -71,7 +77,7 @@ public sealed class AvrPorts : AvrPeripheral
         {
             int bit = i;
             // Por nivel bajo no hay bandera: entrar en el vector no borra nada.
-            core.OnAcknowledge(external[i].Vector, _ => { if ((_eicraValue >> (2 * bit) & 3) != 0) _eifrValue &= (byte)~(1 << bit); Irqs(); });
+            core.OnAcknowledge(external[i].Vector, _ => { if (Sense(bit) != 0) _eifrValue &= (byte)~(1 << bit); Irqs(); });
         }
         for (int i = 0; i < pcintVectors.Length; i++)
         {
@@ -147,7 +153,7 @@ public sealed class AvrPorts : AvrPeripheral
         Array.Clear(_port);
         Array.Clear(_pcmsk);
         Array.Clear(_override);
-        (_eicraValue, _eimskValue, _eifrValue, _pcicrValue, _pcifrValue) = (0, 0, 0, 0, 0);
+        (_eicraValue, _eicrbValue, _eimskValue, _eifrValue, _pcicrValue, _pcifrValue) = (0, 0, 0, 0, 0, 0);
         Core.Data[_mcucr] = 0;
         RefreshAll();
         Irqs();
@@ -224,7 +230,7 @@ public sealed class AvrPorts : AvrPeripheral
         for (int i = 0; i < _external.Length; i++)
         {
             if (_external[i].Gpio != g) continue;
-            int sense = _eicraValue >> (2 * i) & 3;
+            int sense = Sense(i);
             if (sense == 1 || (sense == 2 && !level) || (sense == 3 && level)) _eifrValue |= (byte)(1 << i);
         }
         int port = _portOf[g];
@@ -240,7 +246,7 @@ public sealed class AvrPorts : AvrPeripheral
         {
             bool enabled = (_eimskValue >> i & 1) != 0;
             // ISC = 00: interrupción mientras el pin esté bajo, sin bandera.
-            bool low = (_eicraValue >> (2 * i) & 3) == 0 && !_level[_external[i].Gpio];
+            bool low = Sense(i) == 0 && !_level[_external[i].Gpio];
             Core.SetIrq(_external[i].Vector, enabled && ((_eifrValue >> i & 1) != 0 || low));
         }
         for (int i = 0; i < _pcintVector.Length; i++)

@@ -1,6 +1,6 @@
-"""Modela las placas compatibles con Uno R3 y con Nano (ronda F9) con los helpers de la biblioteca y los deja como componentes de la
+"""Modela las placas compatibles con Uno R3, Nano y Mega 2560 y el conversor de nivel BSS138 de 4 canales (ronda F9) con los helpers de la biblioteca y los deja como componentes de la
 categoria micros en una carpeta con la forma de «Modelado 3D» (componentes\\micros\\*.blend e INDICE.json), lista para
-build\\exportar-biblioteca.py --origen <carpeta> --solo Placa_Uno_R3 Placa_Nano. Se corre con Blender en lote:
+build\\exportar-biblioteca.py --origen <carpeta> --solo Placa_Uno_R3 Placa_Nano Placa_Mega_2560 Conversor_Nivel_BSS138_4ch. Se corre con Blender en lote:
   "C:\\Program Files\\Blender Foundation\\Blender 5.1\\blender.exe" -b --python build\\modelar-placas-avr.py -- --salida <carpeta> [--helpers <blender_helpers.py>]
 Medidas: los planos de referencia publicados (Uno Rev3: placa de 2,7 x 2,1 pulgadas, cabeceras a 0,1 in y el salto de 0,16 in entre
 D7 y D8; Nano 3.x: 0,7 x 1,7 in, dos filas de 15 pines a 0,6 in). Metros, z arriba, origen en la cara de abajo del circuito impreso
@@ -12,7 +12,6 @@ args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 SALIDA = args[args.index("--salida") + 1] if "--salida" in args else sys.exit("falta --salida <carpeta>")
 HELPERS = args[args.index("--helpers") + 1] if "--helpers" in args else os.path.join(os.environ.get("UNICOMP_MODELADO", r"D:\cosas uni\Modelado 3D"), "blender_helpers.py")
 IN = 0.0254
-CARPETA = os.path.join(SALIDA, "componentes", "micros")
 
 
 def nuevo():
@@ -21,16 +20,17 @@ def nuevo():
     return bpy.app.driver_namespace["H"]
 
 
-def guardar(H, cn, cc, descripcion, fuente, extra):
+def guardar(H, cn, cc, descripcion, fuente, extra, categoria="micros"):
     for k, v in extra.items(): cc[k] = v
     cc["descripcion"] = descripcion; cc["fuente"] = fuente
     cc["medidas_mm"], cc["min_mm"] = H["caja_coleccion"](cn)
     cc["pines"] = json.dumps([o["pin"] for o in cc.all_objects if o.get("pin") is not None], ensure_ascii=False)
-    os.makedirs(CARPETA, exist_ok=True)
-    ruta = os.path.join(CARPETA, cn + ".blend")
+    carpeta = os.path.join(SALIDA, "componentes", categoria)
+    os.makedirs(carpeta, exist_ok=True)
+    ruta = os.path.join(carpeta, cn + ".blend")
     bpy.ops.wm.save_as_mainfile(filepath=ruta, compress=True)
     print("guardado", ruta, list(cc["medidas_mm"]))
-    return {"nombre": cn, "archivo": f"micros/{cn}.blend", "categoria": "micros", "colecciones": [cn]}
+    return {"nombre": cn, "archivo": f"{categoria}/{cn}.blend", "categoria": categoria, "colecciones": [cn]}
 
 
 def uno():
@@ -113,12 +113,85 @@ def nano():
                    {"asiento_mm": largo * 1000, "numeracion": "fila 1 de D1 (TX) a D12, fila 2 de D13 a VIN; RESET_2 y GND_2 repiten RESET y GND"})
 
 
+def mega():
+    H = nuevo(); cn = "Placa_Mega_2560"
+    cc, raiz = H["raiz_componente"](cn); c = cc.name
+    pcb = H["mat"]("Mat_Mega_PCB", (0.0, 0.42, 0.55), rough=0.6)
+    negro = H["mat"]("Mat_Mega_Negro", (0.03, 0.03, 0.03), rough=0.6)
+    metal = H["mat"]("Mat_Mega_Metal", (0.75, 0.75, 0.76), metal=1.0, rough=0.3)
+    blanco = H["mat"]("Mat_Mega_Serigrafia", (0.95, 0.95, 0.95), rough=0.8)
+    t = 1.6e-3
+    ox, oy = 4.0 * IN / 2, 2.1 * IN / 2
+    P = lambda x, y, z=0.0: (x * IN - ox, y * IN - oy, z)
+    H["box"](f"{cn}_PCB", P(2.0, 1.05, t / 2), (4.0 * IN, 2.1 * IN, t), pcb, c)
+    H["box"](f"{cn}_USB", P(0.25, 1.5, t + 0.0055), (0.0163, 0.012, 0.011), metal, c)
+    H["box"](f"{cn}_Jack", P(0.2, 0.4, t + 0.0055), (0.0143, 0.009, 0.011), negro, c)
+    H["box"](f"{cn}_ATmega2560", P(2.2, 1.0, t + 0.0007), (0.014, 0.014, 0.0012), negro, c)
+    hdr_h = 0.0085
+    def cabecera(nombre, xs, ys):
+        x0, x1, y0, y1 = min(xs) - 0.05, max(xs) + 0.05, min(ys) - 0.05, max(ys) + 0.05
+        H["box"](nombre, P((x0 + x1) / 2, (y0 + y1) / 2, t + hdr_h / 2), ((x1 - x0) * IN, (y1 - y0) * IN, hdr_h), negro, c)
+    grupos = {
+        "D0_D7": [(f"D{i}", 2.6 - 0.1 * i, 2.0) for i in range(8)],
+        "D8_SCL": [(n, x, 2.0) for n, x in (("D8", 1.74), ("D9", 1.64), ("D10", 1.54), ("D11", 1.44), ("D12", 1.34), ("D13", 1.24), ("GND_3", 1.14), ("AREF", 1.04), ("SDA", 0.94), ("SCL", 0.84))],
+        "D14_D21": [(f"D{14 + i}", 2.74 + 0.1 * i, 2.0) for i in range(8)],
+        "Potencia": [(n, 1.1 + 0.1 * i, 0.1) for i, n in enumerate(("NC", "IOREF", "RESET", "3V3", "5V", "GND", "GND_2", "VIN"))],
+        "A0_A7": [(f"A{i}", 2.0 + 0.1 * i, 0.1) for i in range(8)],
+        "A8_A15": [(f"A{8 + i}", 2.9 + 0.1 * i, 0.1) for i in range(8)],
+        # La doble fila del extremo: 5V arriba, D22–D53 por parejas y GND abajo [posición inferida de fotos].
+        "Doble": [(n, 3.8 + 0.1 * k, 1.95 - 0.1 * fila) for fila, par in enumerate([("5V_2", "5V_3")] + [(f"D{22 + 2 * j}", f"D{23 + 2 * j}") for j in range(16)] + [("GND_4", "GND_5")]) for k, n in enumerate(par)],
+    }
+    for nombre, pines in grupos.items():
+        cabecera(f"{cn}_Cabecera_{nombre}", [x for _, x, _ in pines], [y for _, _, y in pines])
+        for pin, x, y in pines:
+            if pin == "NC": continue
+            H["pin_empty"](pin, P(x, y, t + hdr_h), dir=(0, 0, 1), tipo="hembra", c=c)
+    H["text"](f"{cn}_Rotulo", "MEGA", P(1.2, 1.2, t + 0.0001), 0.006, blanco, c)
+    H["colgar_de"](c, raiz)
+    return guardar(H, cn, cc, "Placa compatible con Mega 2560 (ATmega2560 a 16 MHz, USB-B, 54 pines digitales y 16 analógicos en cabeceras hembra). Corriente por pin: 20 mA recomendados (40 mA máximo absoluto).",
+                   "plano de referencia publicado de la placa Mega 2560 (cabeceras de la parte común con el Uno); la doble fila del extremo, inferida",
+                   {"numeracion": "pines por su nombre en la placa (D0–D53, A0–A15); SDA y SCL son D20 y D21; 5V_2 y 5V_3 repiten 5V; GND a GND_5 son la misma masa"})
+
+
+def conversor():
+    H = nuevo(); cn = "Conversor_Nivel_BSS138_4ch"
+    cc, raiz = H["raiz_componente"](cn); c = cc.name
+    pcb = H["mat"]("Mat_Conv_PCB", (0.05, 0.25, 0.6), rough=0.6)
+    negro = H["mat"]("Mat_Conv_Negro", (0.03, 0.03, 0.03), rough=0.6)
+    oro = H["mat"]("Mat_Conv_Pin", (0.85, 0.7, 0.3), metal=1.0, rough=0.3)
+    t, largo, plastico = 1.6e-3, 0.006, 0.0025
+    z = largo + plastico
+    paso = 0.1 * IN
+    H["box"](f"{cn}_PCB", (0, 0, z + t / 2), (0.6 * IN, 0.55 * IN, t), pcb, c)
+    for k in range(4):
+        H["box"](f"{cn}_BSS138_{k + 1}", ((k - 1.5) * paso, 0, z + t + 0.0006), (0.0029, 0.0013, 0.0011), negro, c)
+    # Dos filas de 6 a 0,5 in: lado bajo (LV) y lado alto (HV), como el módulo de 4 canales más común.
+    for y, fila in ((0.25 * IN, ["LV1", "LV2", "LV", "GND", "LV3", "LV4"]), (-0.25 * IN, ["HV1", "HV2", "HV", "GND_2", "HV3", "HV4"])):
+        H["box"](f"{cn}_Plastico_{fila[0]}", (0, y, largo + plastico / 2), (6 * paso, paso, plastico), negro, c)
+        for i, nombre in enumerate(fila):
+            x = (i - 2.5) * paso
+            H["box"](f"{cn}_Pin_{nombre}", (x, y, (z + t) / 2), (0.00064, 0.00064, z + t + 0.002), oro, c)
+            H["pin_empty"](nombre, (x, y, 0.0), dir=(0, 0, -1), tipo="macho", c=c)
+    H["colgar_de"](c, raiz)
+    return guardar(H, cn, cc, "Conversor de nivel lógico bidireccional de 4 canales (BSS138 con pull-ups de 10 kΩ a LV y a HV): pasa I²C y señales entre 3,3 V y 5 V.",
+                   "hoja del BSS138 y nota de aplicación AN10441 de NXP (el circuito); medidas del módulo inferidas",
+                   {"asiento_mm": largo * 1000, "numeracion": "fila LV (LV1, LV2, LV, GND, LV3, LV4) y fila HV (HV1, HV2, HV, GND_2, HV3, HV4)"}, categoria="modulos")
+
+
 def main():
     t0 = time.time()
-    entradas = [uno(), nano()]
-    with open(os.path.join(SALIDA, "componentes", "INDICE.json"), "w", encoding="utf-8") as f:
-        json.dump({"generado": time.strftime("%Y-%m-%d %H:%M"), "componentes": entradas}, f, ensure_ascii=False, indent=1)
-    print(f"{len(entradas)} placas en {time.time() - t0:.1f} s")
+    entradas = [uno(), nano(), mega(), conversor()]
+    # El índice se completa, no se reescribe: si la carpeta es la biblioteca de verdad, conserva sus demás piezas.
+    ruta = os.path.join(SALIDA, "componentes", "INDICE.json")
+    indice = {"generado": "", "componentes": []}
+    if os.path.exists(ruta):
+        with open(ruta, encoding="utf-8") as f: indice = json.load(f)
+    nombres = {e["nombre"] for e in entradas}
+    indice["componentes"] = [e for e in indice["componentes"] if e["nombre"] not in nombres] + entradas
+    indice["generado"] = time.strftime("%Y-%m-%d %H:%M")
+    with open(ruta, "w", encoding="utf-8") as f:
+        json.dump(indice, f, ensure_ascii=False, indent=1)
+    print(f"{len(entradas)} piezas en {time.time() - t0:.1f} s")
 
 
 main()

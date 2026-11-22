@@ -316,7 +316,7 @@ public sealed class AvrGdbStub : IDisposable
     private byte Peek(long addr) => addr switch
     {
         >= EepromBase => addr - EepromBase < _core.Eeprom.Length ? _core.Eeprom[addr - EepromBase] : (byte)0,
-        >= SramBase => addr - SramBase is >= AvrCore.IoStart and < AvrCore.ExtIoEnd and not (0xC6 or 0x4E or 0x4D) ? _core.ReadIo((int)(addr - SramBase)) : _core.Peek((int)(addr - SramBase)),
+        >= SramBase => addr - SramBase >= AvrCore.IoStart && addr - SramBase < _core.IoEnd && addr - SramBase is not (0xC6 or 0x4E or 0x4D) ? _core.ReadIo((int)(addr - SramBase)) : _core.Peek((int)(addr - SramBase)),
         _ => addr / 2 < _core.Flash.Length ? (byte)(_core.Flash[addr / 2] >> (int)(addr % 2 * 8)) : (byte)0xFF,
     };
 
@@ -330,7 +330,7 @@ public sealed class AvrGdbStub : IDisposable
         {
             int a = (int)(addr - SramBase);
             // La E/S por sus registros (PORTB = 0x20 enciende el LED); UDR0 y SPDR mandarían un byte y se escriben sin efecto.
-            if (a is >= AvrCore.IoStart and < AvrCore.ExtIoEnd and not (0xC6 or 0x4E)) _core.WriteIo(a, v);
+            if (a >= AvrCore.IoStart && a < _core.IoEnd && a is not (0xC6 or 0x4E)) _core.WriteIo(a, v);
             else if (a < _core.Data.Length) _core.Data[a] = v;
         }
     }

@@ -123,7 +123,7 @@ public sealed partial class ModuleMcuHost(Func<string?> locateModule) : IMcuHost
         // El AVR (F9) es un núcleo propio en este proceso: lee el HEX y corre en el hilo de la simulación, sin módulo ni Job Object.
         if (McuFamily.IsAvr(board))
         {
-            var avr = new Core.Avr.AvrMcu(reference, new Core.Avr.AvrMcuOptions(options.Flash) { Debug = reference == DebugReference });
+            var avr = new Core.Avr.AvrMcu(reference, new Core.Avr.AvrMcuOptions(options.Flash) { Chip = McuFamily.AvrChip(board), Debug = reference == DebugReference });
             if (_avr.TryGetValue(reference, out var old)) old.Dispose();
             _avr[reference] = avr;
             return avr;

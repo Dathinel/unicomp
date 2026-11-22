@@ -26,7 +26,9 @@ public sealed class AvrMicroTests
         Assert.Equal("arduino:avr:uno", ArduinoCli.Fqbn(s_catalog.Value.Get("Placa_Uno_R3")));
         Assert.Equal("arduino:avr:nano:cpu=atmega328", ArduinoCli.Fqbn(s_catalog.Value.Get("Placa_Nano")));
         Assert.True(ArduinoCli.Emulable("arduino:avr:uno") && ArduinoCli.IsAvr("arduino:avr:nano:cpu=atmega328"));
-        Assert.False(ArduinoCli.Emulable("arduino:avr:mega:cpu=atmega2560"));
+        Assert.True(ArduinoCli.Emulable("arduino:avr:mega:cpu=atmega2560"));
+        Assert.Equal("atmega2560", ArduinoCli.AvrChip("arduino:avr:mega:cpu=atmega2560"));
+        Assert.False(ArduinoCli.Emulable("arduino:avr:leonardo"));
         Assert.False(ArduinoCli.IsAvr("arduino:avr:nano:cpu=atmega168"));
         Assert.Equal(".ino.hex", ArduinoCli.ImageSuffix("arduino:avr:uno"));
     }

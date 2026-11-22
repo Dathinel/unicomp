@@ -85,6 +85,7 @@ public static class ModuleBehaviors
                 "xor-gate" => new XorGates(pin("14"), pin("7"),
                     [(pin("1"), pin("2"), pin("3")), (pin("4"), pin("5"), pin("6")), (pin("9"), pin("10"), pin("8")), (pin("12"), pin("13"), pin("11"))]),
                 "optocoupler" => new Optocouplers(pin("GND"), [(pin("IN1"), pin("OUT1")), (pin("IN2"), pin("OUT2"))]),
+                "level-shifter" => new LevelShifter(pin("LV"), pin("HV"), [.. Enumerable.Range(1, 4).Select(k => (pin($"LV{k}"), pin($"HV{k}")))]),
                 "hbridge" => HBridgeFor(def, pin),
                 "timer555" => new Timer555(pin("8"), pin("1"), pin("2"), pin("3"), pin("4"), pin("5"), pin("6"), pin("7")),
                 "opamp" => OpAmpFor(def, pin),
@@ -429,6 +430,37 @@ public sealed class OptoSwitch(int @in, int @out, int low, double threshold = 1.
 
 /// <summary>Dos canales de optoacoplador (PC817): entrada LED (Vf 1,15 V) con su resistencia serie de 68 Ω y salida que
 /// drena a GND al encender el LED. Simplificación: umbral de corriente de entrada en vez del CTR. Nodos: GND, (IN,OUT)…</summary>
+/// <summary>
+/// El conversor de nivel bidireccional de BSS138 (nota AN10441 de NXP): por canal, un MOSFET N con la puerta en LV, la fuente en el lado
+/// bajo y el drenador en el alto, su diodo de cuerpo y los pull-ups de 10 kΩ a LV y a HV. Quien tira del lado bajo hace conducir al
+/// MOSFET; quien tira del lado alto baja el bajo por el diodo y el MOSFET acaba de bajarlo. Partes por canal: (Rl, Rh, M, D).
+/// </summary>
+public sealed class LevelShifter(int lv, int hv, (int Low, int High)[] channels) : Composite([lv, hv, .. channels.SelectMany(c => new[] { c.Low, c.High })])
+{
+    private readonly (int Low, int High)[] _channels = channels;
+
+    protected override Element[] CreateParts(int internalStart)
+    {
+        var parts = new List<Element>();
+        foreach (var (low, high) in _channels)
+        {
+            parts.Add(new Resistor(Nodes[0], low, 10_000));
+            parts.Add(new Resistor(Nodes[1], high, 10_000));
+            // BSS138: umbral de 1,3 V típico (0,8–1,5 V de la hoja).
+            parts.Add(new Mosfet(high, Nodes[0], low, threshold: 1.3, kp: 0.5));
+            parts.Add(new Diode(low, high));
+        }
+        return [.. parts];
+    }
+
+    internal override void Accept(Stamper s)
+    {
+        base.Accept(s);
+        Current = Parts.OfType<Resistor>().Sum(r => Math.Abs(r.Current));
+        Power = Parts.Sum(p => p.Power);
+    }
+}
+
 public sealed class Optocouplers(int gnd, (int In, int Out)[] channels) : Composite([gnd, .. channels.SelectMany(c => new[] { c.In, c.Out })])
 {
     private readonly (int In, int Out)[] _channels = channels;

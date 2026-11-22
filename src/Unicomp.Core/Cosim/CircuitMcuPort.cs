@@ -23,12 +23,10 @@ public sealed class CircuitMcuPort : IMcuPort
     private readonly McuPins _pins;
     private readonly string _reference;
     private readonly int _gnd, _vdd, _en;
-    private readonly int[] _index = new int[CosimLayout.Gpios];
-    private readonly bool[] _level = new bool[CosimLayout.Gpios + 1];
-    private readonly bool[] _sent = new bool[CosimLayout.Gpios + 1];
-    private readonly double[] _prev = new double[CosimLayout.Gpios + 1];
-    private readonly bool[] _floating = new bool[CosimLayout.Gpios];
-    private readonly ulong?[] _pendingEnable = new ulong?[CosimLayout.Gpios];
+    private readonly int[] _index;
+    private readonly bool[] _level, _sent, _floating;
+    private readonly double[] _prev;
+    private readonly ulong?[] _pendingEnable;
     // Un aviso por causa (la clave no lleva cifras): una alimentación que oscila actualiza su texto en vez de sumar avisos.
     private readonly List<(string Key, string Text)> _warnings = [];
     private Dictionary<int, (List<ITimedSwitch> Devices, bool Capacitive)>? _timed;
@@ -45,6 +43,8 @@ public sealed class CircuitMcuPort : IMcuPort
     {
         Family = family ?? McuFamily.Esp32;
         board ??= Family.Name;
+        int count = Family.PinCount;
+        (_index, _level, _sent, _prev, _floating, _pendingEnable) = (new int[count], new bool[count + 1], new bool[count + 1], new double[count + 1], new bool[count], new ulong?[count]);
         ArgumentNullException.ThrowIfNull(simulation);
         ArgumentException.ThrowIfNullOrEmpty(reference);
         if (!simulation.Elements.TryGetValue(reference, out var e) || e is not McuPins pins)
@@ -59,7 +59,7 @@ public sealed class CircuitMcuPort : IMcuPort
             if (el == pins) continue;
             foreach (int n in el.Nodes.Distinct()) touched[n] = touched.GetValueOrDefault(n) + 1;
         }
-        for (int g = 0; g < CosimLayout.Gpios; g++)
+        for (int g = 0; g < Pins; g++)
             _floating[g] = _index[g] < 0 || (pins.Nodes[3 + _index[g]] != 0 && !touched.ContainsKey(pins.Nodes[3 + _index[g]]));
         foreach (var (pin, gpio) in new[] { ("TX", Family.UsbTx), ("RX", Family.UsbRx) })
             if (_index[gpio] >= 0 && !_floating[gpio])
@@ -80,7 +80,8 @@ public sealed class CircuitMcuPort : IMcuPort
         foreach (var d in _devices.Entries)
             foreach (var p in d.Model.Info.Pins.Where(p => p.Role is Devices.DevicePinRole.OneWire or Devices.DevicePinRole.SpiCs))
                 for (int i = 0; i < pins.Gpios.Count; i++)
-                    if (pins.Nodes[3 + i] == d.Node(p) && pins.Nodes[3 + i] != 0)
+                    // shortcut: las máscaras son de 64 bits; un 1-Wire o un CS en A10–A15 de la Mega (64–69) no va por llamadas.
+                    if (pins.Nodes[3 + i] == d.Node(p) && pins.Nodes[3 + i] != 0 && pins.Gpios[i] < 64)
                     {
                         if (p.Role == Devices.DevicePinRole.OneWire) OneWireMask |= 1ul << pins.Gpios[i];
                         else SpiCsMask |= 1ul << pins.Gpios[i];
@@ -88,7 +89,7 @@ public sealed class CircuitMcuPort : IMcuPort
         _devices.UartSent += (node, _, bytes) =>
         {
             for (int u = 0; u < 3; u++)
-                if (GpioNode(_uartRx[u]) is int n and > 0 && n == node) _serialIn.Add((u, bytes));
+                if (GpioNode(_uartRx[u]) is int rxNode and > 0 && rxNode == node) _serialIn.Add((u, bytes));
         };
     }
 
@@ -99,8 +100,8 @@ public sealed class CircuitMcuPort : IMcuPort
     public void UseBusCalls()
     {
         _busCalls = true;
-        for (int g = 0; g < CosimLayout.Gpios; g++)
-            if ((((OneWireMask | SpiCsMask) >> g) & 1) != 0) _devices.SetSync(GpioNode(g));
+        for (int g = 0; g < Pins; g++)
+            if (g < 64 && (((OneWireMask | SpiCsMask) >> g) & 1) != 0) _devices.SetSync(GpioNode(g));
     }
 
     /// <summary>Layout 1.3: el Wi-Fi del micro entra en el concentrador del montaje con la MAC de su eFuse.</summary>
@@ -125,6 +126,14 @@ public sealed class CircuitMcuPort : IMcuPort
 
     /// <summary>La familia del micro: nombres de pines, alimentación, pista analógica.</summary>
     public McuFamily Family { get; }
+
+    /// <summary>Cuántos números de pin tiene el micro.</summary>
+    public int PinCount => Family.PinCount;
+
+    private int Pins => Family.PinCount;
+
+    /// <summary>En el ESP32, los GPIO que existen; en el AVR, los que saca la placa.</summary>
+    public bool HasPin(int gpio) => Family == McuFamily.Esp32 ? CosimLayout.Exists(gpio) : gpio >= 0 && gpio < Pins && _index[gpio] >= 0;
 
     /// <summary>El micro del montaje (U1).</summary>
     public string Reference => _reference;
@@ -160,7 +169,7 @@ public sealed class CircuitMcuPort : IMcuPort
         if (_primed) return;
         _primed = true;
         double vdd = Vdd;
-        for (int g = 0; g < CosimLayout.Gpios; g++)
+        for (int g = 0; g < Pins; g++)
         {
             if (_index[g] < 0) continue;
             double v = PinVolts(g);
@@ -168,14 +177,14 @@ public sealed class CircuitMcuPort : IMcuPort
             _sent[g] = _level[g];
         }
         double en = _sim.Voltage(_en) - _sim.Voltage(_gnd);
-        (_prev[CosimLayout.Gpios], _level[CosimLayout.Gpios]) = (en, en >= 0.5 * vdd);
-        _sent[CosimLayout.Gpios] = _level[CosimLayout.Gpios];
+        (_prev[Pins], _level[Pins]) = (en, en >= 0.5 * vdd);
+        _sent[Pins] = _level[Pins];
     }
 
     public bool Level(int gpio)
     {
         Prime();
-        return gpio == McuEdge.En ? _level[CosimLayout.Gpios] : gpio is >= 0 and < CosimLayout.Gpios && _index[gpio] >= 0 && _level[gpio];
+        return gpio == McuEdge.En ? _level[Pins] : gpio >= 0 && gpio < Pins && _index[gpio] >= 0 && _level[gpio];
     }
 
     /// <summary>Solo en el ESP32 los números 6–11 son de la flash; en el AVR son D6–D11 y valen lo que dé el circuito.</summary>
@@ -210,7 +219,7 @@ public sealed class CircuitMcuPort : IMcuPort
 
     public void ApplyPwm(ulong worldNs, in PwmDescriptor pwm)
     {
-        int i = pwm.Gpio is >= 0 and < CosimLayout.Gpios ? _index[pwm.Gpio] : -1;
+        int i = pwm.Gpio >= 0 && pwm.Gpio < Pins ? _index[pwm.Gpio] : -1;
         if (i < 0) return;
         _pins.SetPwm(i, pwm.Active ? pwm.Duty : null);
         _devices.DeliverPwm(_pins.Nodes[3 + i], worldNs * 1e-9, pwm);
@@ -239,7 +248,7 @@ public sealed class CircuitMcuPort : IMcuPort
         double vdd = Vdd;
         if (vdd < Family.MinVdd && vdd > 0.5) Warn("vdd", string.Create(Es, $"{_reference} funciona con {vdd:0.00} V: por debajo de {Family.MinVdd:0.0} V queda fuera de la hoja del {Family.Name}"));
         int start = into.Count;
-        for (int g = 0; g < CosimLayout.Gpios; g++)
+        for (int g = 0; g < Pins; g++)
         {
             int i = _index[g];
             if (i < 0 || UsbRx(g)) continue;
@@ -248,7 +257,7 @@ public sealed class CircuitMcuPort : IMcuPort
         // EN: su nivel lógico, y la caída de tensión lo baja como el detector del IDF.
         double en = _sim.Voltage(_en) - _sim.Voltage(_gnd);
         if (vdd < Family.BrownoutVolts) en = 0;
-        Edge(CosimLayout.Gpios, _en, en, Math.Max(vdd, Family.BrownoutVolts), fromNs, toNs, true, into);
+        Edge(Pins, _en, en, Math.Max(vdd, Family.BrownoutVolts), fromNs, toNs, true, into);
         // El cambio del dispositivo se ve en la tensión un paso después; pasado eso, ya no es de ningún flanco.
         if (_deviceSwitch.Count > 0)
             foreach (int key in _deviceSwitch.Keys.ToArray())
@@ -276,11 +285,11 @@ public sealed class CircuitMcuPort : IMcuPort
             if (_timed is { } t && t.TryGetValue(node, out var dev) && !dev.Capacitive && _deviceSwitch.Remove(node, out var sw))
                 at = (ulong)Math.Max(0, Math.Floor(sw.Seconds * 1e9));
         }
-        else if (g < CosimLayout.Gpios && _pendingEnable[g] is ulong enabled) at = Math.Max(from, enabled);
-        if (g < CosimLayout.Gpios) _pendingEnable[g] = null;
+        else if (g < Pins && _pendingEnable[g] is ulong enabled) at = Math.Max(from, enabled);
+        if (g < Pins) _pendingEnable[g] = null;
         if (!inputEnabled || _sent[g] == _level[g]) return;
         _sent[g] = _level[g];
-        into.Add(new McuEdge(Math.Min(at, to - 1), g == CosimLayout.Gpios ? McuEdge.En : g, _level[g]));
+        into.Add(new McuEdge(Math.Min(at, to - 1), g == Pins ? McuEdge.En : g, _level[g]));
     }
 
     /// <summary>Los nodos de pines con un dispositivo de salida temporizada y si además cuelga un condensador.</summary>
@@ -335,7 +344,7 @@ public sealed class CircuitMcuPort : IMcuPort
 
     /// <summary>Con el 1-Wire por llamadas su red ya no pide modo fino: el módulo contesta en el instante exacto.</summary>
     public double? SlackMicros(int gpio) =>
-        _busCalls && gpio is >= 0 and < CosimLayout.Gpios && ((OneWireMask >> gpio) & 1) != 0 ? null : Slack.TryGetValue(gpio, out double h) ? h : null;
+        _busCalls && gpio is >= 0 and < 64 && ((OneWireMask >> gpio) & 1) != 0 ? null : Slack.TryGetValue(gpio, out double h) ? h : null;
 
     public (uint Status, uint Value) ServeCall(ulong worldNs, uint kind, uint a, uint b) => kind switch
     {
@@ -345,7 +354,7 @@ public sealed class CircuitMcuPort : IMcuPort
         _ => (1u, 0u),
     };
 
-    private int GpioNode(int g) => g is >= 0 and < CosimLayout.Gpios && _index[g] >= 0 ? _pins.Nodes[3 + _index[g]] : -1;
+    private int GpioNode(int g) => g >= 0 && g < Pins && _index[g] >= 0 ? _pins.Nodes[3 + _index[g]] : -1;
 
     // Los GPIO de dispositivos SPI con el CS bajo ahora (por los eventos 1 de Spi: un bit por GPIO).
     private ulong _spiLow;
@@ -383,7 +392,7 @@ public sealed class CircuitMcuPort : IMcuPort
         foreach (var e in _devices.Entries)
         {
             int cs = e.Node(Devices.DevicePinRole.SpiCs);
-            if (cs <= 0 || !Enumerable.Range(0, CosimLayout.Gpios).Any(g => ((_spiLow >> g) & 1) != 0 && GpioNode(g) == cs)) continue;
+            if (cs <= 0 || !Enumerable.Range(0, Math.Min(Pins, 64)).Any(g => ((_spiLow >> g) & 1) != 0 && GpioNode(g) == cs)) continue;
             if (!Wired(e, Devices.DevicePinRole.SpiSck, sck) || !Wired(e, Devices.DevicePinRole.SpiMosi, mosi)) continue;
             byte reply = Devices.DeviceBank.Spi(e, (byte)b, time);
             return Wired(e, Devices.DevicePinRole.SpiMiso, miso) ? reply : 0xFFu;

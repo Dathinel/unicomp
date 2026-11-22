@@ -12,16 +12,16 @@ namespace Unicomp.Core.Tests.Avr;
 /// <summary>Abre los AVR de un montaje en el proceso, cada referencia con su HEX (lo que hace la App con lo compilado).</summary>
 internal sealed class AvrHost : IMcuHost
 {
-    private readonly Dictionary<string, string> _hex = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, (string Hex, string Chip)> _hex = new(StringComparer.Ordinal);
 
     public List<AvrMcu> Opened { get; } = [];
 
-    public AvrHost With(string reference, string hexText)
+    public AvrHost With(string reference, string hexText, string chip = "atmega328p")
     {
         string file = Path.Combine(Path.GetTempPath(), "unicomp-pruebas", "avr", $"{reference}-{Guid.NewGuid():N}.hex");
         Directory.CreateDirectory(Path.GetDirectoryName(file)!);
         File.WriteAllText(file, hexText);
-        _hex[reference] = file;
+        _hex[reference] = (file, chip);
         return this;
     }
 
@@ -30,7 +30,7 @@ internal sealed class AvrHost : IMcuHost
 
     public IMcuEngine Open(string reference, ComponentDefinition board)
     {
-        var engine = new AvrMcu(reference, new AvrMcuOptions(_hex[reference]));
+        var engine = new AvrMcu(reference, new AvrMcuOptions(_hex[reference].Hex) { Chip = _hex[reference].Chip });
         Opened.Add(engine);
         return engine;
     }
@@ -141,18 +141,23 @@ public sealed class AvrCosimTests(ITestOutputHelper output)
         Assert.Equal(9615u, live.SerialBaud("U1"));
     }
 
+    /// <summary>
+    /// El AHT20+BMP280 del catálogo es de 3,3 V: con el Uno a 5 V va por el conversor de nivel de BSS138 (LV a 3V3, HV a 5V), como en la
+    /// placa real. El bus cruza el conversor, los pull-ups son los del módulo, y no sale ni un aviso.
+    /// </summary>
     [AvrFact]
-    public void Wire_lee_el_AHT20_del_montaje_por_A4_y_A5()
+    public void Wire_lee_el_AHT20_de_3_3_V_por_el_conversor_de_nivel_sin_avisos()
     {
-        var c = Uno(("U2", "AHT20_BMP280", null), ("R1", "Resistencia_10k", 4_700), ("R2", "Resistencia_10k", 4_700));
-        c.Connect(Pin("U1.5V"), Pin("U2.VDD"));
+        var c = Uno(("U2", "AHT20_BMP280", null), ("U3", "Conversor_Nivel_BSS138_4ch", null));
+        c.Connect(Pin("U1.3V3"), Pin("U2.VDD"));
         c.Connect(Pin("U1.GND"), Pin("U2.GND"));
-        c.Connect(Pin("U1.A4"), Pin("U2.SDA"));
-        c.Connect(Pin("U1.A5"), Pin("U2.SCL"));
-        c.Connect(Pin("U1.5V"), Pin("R1.1"));
-        c.Connect(Pin("R1.2"), Pin("U1.A4"));
-        c.Connect(Pin("U1.5V"), Pin("R2.1"));
-        c.Connect(Pin("R2.2"), Pin("U1.A5"));
+        c.Connect(Pin("U1.3V3"), Pin("U3.LV"));
+        c.Connect(Pin("U1.5V"), Pin("U3.HV"));
+        c.Connect(Pin("U1.GND_2"), Pin("U3.GND"));
+        c.Connect(Pin("U2.SDA"), Pin("U3.LV1"));
+        c.Connect(Pin("U2.SCL"), Pin("U3.LV2"));
+        c.Connect(Pin("U1.A4"), Pin("U3.HV1"));
+        c.Connect(Pin("U1.A5"), Pin("U3.HV2"));
         var host = new AvrHost().With("U1", AvrBench.Hex("WireAht20", AvrSketchTests.WireAht20));
         using var live = new LiveSimulation(Catalog.Value) { Micros = host };
         live.Set(c);
@@ -162,12 +167,38 @@ public sealed class AvrCosimTests(ITestOutputHelper output)
         var snap = live.Advance(1.2);
         string serial = live.Serial("U1");
         output.WriteLine(serial);
-        output.WriteLine(string.Join(" | ", snap.Warnings.Select(w => w.Message)));
         Assert.Null(host.Opened[0].Fault);
-        // El módulo del catálogo es de 3,3 V: a 5 V avisa de sus pines (como debe); el bus no falla (pull-ups de 4,7 kΩ a 5V).
-        Assert.DoesNotContain(snap.Warnings, w => w.Message.Contains("I²C", StringComparison.Ordinal) || w.Message.Contains("al aire", StringComparison.Ordinal));
+        Assert.Empty(snap.Warnings.Select(w => w.Message));
+        // El lado bajo queda a 3,3 V y el alto a 5 V con los pull-ups del conversor.
+        Assert.InRange(snap.Voltage(Pin("U2.SDA"))!.Value - snap.Voltage(Pin("U1.GND"))!.Value, 3.2, 3.4);
+        Assert.InRange(snap.Voltage(Pin("U1.A4"))!.Value - snap.Voltage(Pin("U1.GND"))!.Value, 4.8, 5.05);
         // El AHT20 da 20 bits de cada magnitud (paso de 0,0001 % y 0,0002 °C): el sketch imprime con dos decimales justo lo que se puso.
         Assert.Contains("62.50 31.25", serial, StringComparison.Ordinal);
+    }
+
+    /// <summary>El conversor en el MNA: bajar el lado de 5 V baja el de 3,3 V (por el diodo y el MOSFET) y al revés; suelto, cada lado en su tensión.</summary>
+    [Fact]
+    public void El_conversor_de_nivel_pasa_los_ceros_en_los_dos_sentidos()
+    {
+        double Run(bool lowSide, bool pull)
+        {
+            var c = new Circuit.Circuit();
+            c.Components.Add(new ComponentInstance("U3", "Conversor_Nivel_BSS138_4ch"));
+            // La placa sin programa da 5V y 3V3 (alimentada por USB).
+            c.Components.Add(new ComponentInstance("U1", "Placa_Uno_R3"));
+            c.Connect(Pin("U1.5V"), Pin("U3.HV"));
+            c.Connect(Pin("U1.3V3"), Pin("U3.LV"));
+            c.Connect(Pin("U1.GND"), Pin("U3.GND"));
+            if (pull) c.Connect(Pin(lowSide ? "U3.LV1" : "U3.HV1"), Pin("U3.GND"));
+            using var live = new LiveSimulation(Catalog.Value);
+            live.Set(c);
+            var snap = live.Advance(0.001);
+            return snap.Voltage(Pin(lowSide ? "U3.HV1" : "U3.LV1"))!.Value - snap.Voltage(Pin("U3.GND"))!.Value;
+        }
+        Assert.InRange(Run(true, false), 4.9, 5.01);
+        Assert.InRange(Run(false, false), 3.2, 3.31);
+        Assert.InRange(Run(true, true), 0, 0.2);
+        Assert.InRange(Run(false, true), 0, 0.8);
     }
 
     [AvrFact]

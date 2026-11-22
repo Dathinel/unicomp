@@ -31,8 +31,8 @@ public sealed class AvrMcu : IMcuEngine, IAvrHost
     private readonly AvrGdbStub? _gdb;
     private ulong _reachedNs;
 
-    /// <summary>La fila de AVcc en la pista (la novena de <see cref="McuFamily.Avr"/>).</summary>
-    private const int SupplyRow = 8;
+    /// <summary>La fila de AVcc en la pista (8 en el 328P, 16 en el 2560).</summary>
+    private int SupplyRow => _chip.SupplyRow;
 
     public AvrMcu(string reference, AvrMcuOptions options)
     {
@@ -44,6 +44,7 @@ public sealed class AvrMcu : IMcuEngine, IAvrHost
             _chip = options.Chip switch
             {
                 "atmega328p" => AvrChip.Atmega328P(this),
+                "atmega2560" => AvrChip.Atmega2560(this),
                 _ => throw new NotSupportedException($"El chip «{options.Chip}» no está emulado"),
             };
             _chip.LoadHex(File.ReadAllText(options.Hex));
@@ -107,7 +108,7 @@ public sealed class AvrMcu : IMcuEngine, IAvrHost
 
     public bool PostUartRx(ulong t, int uart, ReadOnlySpan<byte> bytes)
     {
-        if (uart == 0) _chip.Usart0.Receive(AvrChip.NsToCycles(t), bytes);
+        if (uart >= 0 && uart < _chip.Usarts.Count) _chip.Usarts[uart].Receive(AvrChip.NsToCycles(t), bytes);
         return true;
     }
 
@@ -194,7 +195,7 @@ public sealed class AvrMcu : IMcuEngine, IAvrHost
                 case OutKind.Pwm: sink.OnPwm(t, o.Pwm); break;
                 case OutKind.Uart:
                     one[0] = (byte)o.Raw;
-                    sink.OnUartTx(t, 0, o.Baud, o.Frame, one);
+                    sink.OnUartTx(t, (int)(o.Raw >> 8), o.Baud, o.Frame, one);
                     break;
                 case OutKind.Notice: sink.OnNotice(t, 0, o.Text!); break;
             }
@@ -237,7 +238,7 @@ public sealed class AvrMcu : IMcuEngine, IAvrHost
 
     void IAvrHost.Pwm(ulong cycle, PwmDescriptor pwm) => _outs.Add(new Out(cycle, OutKind.Pwm, 0, pwm, 0, 0, null));
 
-    void IAvrHost.UartByte(ulong cycle, int uart, uint baud, uint frameNs, byte value) => _outs.Add(new Out(cycle, OutKind.Uart, value, default, baud, frameNs, null));
+    void IAvrHost.UartByte(ulong cycle, int uart, uint baud, uint frameNs, byte value) => _outs.Add(new Out(cycle, OutKind.Uart, (uint)(uart << 8 | value), default, baud, frameNs, null));
 
     void IAvrHost.Notice(ulong cycle, string text) => _outs.Add(new Out(cycle, OutKind.Notice, 0, default, 0, 0, text));
 

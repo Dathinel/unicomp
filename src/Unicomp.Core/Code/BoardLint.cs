@@ -55,8 +55,9 @@ public static partial class BoardLint
                         if (call.Name is "ledcAttach" && call.Args.Count >= 3) Ledc(card, call.Args[1], call.Args[2], constants, list, Diag);
                         break;
                     case "analogRead" or "analogReadMilliVolts" or "adcAttachPin" when pin is { } g0:
-                        // En el AVR analogRead(0) es el canal 0, es decir A0.
-                        int ch = card.IsAvr && g0 < 8 ? g0 + 14 : g0;
+                        // En el AVR analogRead(0) es el canal 0, es decir A0 (14 en el 328P, 54 en la Mega).
+                        bool mega = card.Engine?.Machine == "atmega2560";
+                        int ch = card.IsAvr && g0 < (mega ? 16 : 8) ? g0 + (mega ? 54 : 14) : g0;
                         if (Info(card, ch, list, Diag) is null) break;
                         var unit = card.AdcUnit(ch);
                         if (unit is null) list.Add(Diag(DiagnosticSeverity.Error, card.IsAvr

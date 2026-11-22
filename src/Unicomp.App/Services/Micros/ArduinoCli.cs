@@ -49,13 +49,18 @@ public sealed partial class ArduinoCli(string executable, string cacheFolder)
         if (!string.IsNullOrWhiteSpace(chosen)) return chosen.Trim();
         if (board.Electrical.Mcu?.Engine?.Fqbn is { Length: > 0 } card) return card;
         // Las placas con ATmega328P (F9): la tarjeta no lleva el FQBN porque nombra la marca; sale de aquí.
-        if (McuFamily.IsAvr(board)) return board.Id == "Placa_Nano" ? "arduino:avr:nano:cpu=atmega328" : "arduino:avr:uno";
+        if (McuFamily.IsAvr(board))
+            return McuFamily.AvrChip(board) == "atmega2560" ? "arduino:avr:mega:cpu=atmega2560" : board.Id == "Placa_Nano" ? "arduino:avr:nano:cpu=atmega328" : "arduino:avr:uno";
         return board.Id == "NodeMCU_32S" ? "esp32:esp32:nodemcu-32s" : "esp32:esp32:esp32";
     }
 
-    /// <summary>Lo compilado para esa placa corre en un ATmega328P emulado (el núcleo propio de F9): Uno, Nano y sus variantes de 328P.</summary>
+    /// <summary>Lo compilado para esa placa corre en un AVR emulado (el núcleo propio de F9): Uno, Nano con 328P y Mega 2560.</summary>
     public static bool IsAvr(string fqbn) =>
-        fqbn is "arduino:avr:uno" || fqbn.StartsWith("arduino:avr:nano", StringComparison.Ordinal) && !fqbn.Contains("atmega168", StringComparison.Ordinal);
+        fqbn is "arduino:avr:uno" or "arduino:avr:mega" or "arduino:avr:mega:cpu=atmega2560"
+        || fqbn.StartsWith("arduino:avr:nano", StringComparison.Ordinal) && !fqbn.Contains("atmega168", StringComparison.Ordinal);
+
+    /// <summary>El chip emulado de ese FQBN («atmega2560» para la Mega, «atmega328p» para el resto de los AVR).</summary>
+    public static string AvrChip(string fqbn) => fqbn.StartsWith("arduino:avr:mega", StringComparison.Ordinal) ? "atmega2560" : "atmega328p";
 
     /// <summary>Si un micro emulado (QEMU del ESP32 clásico o el ATmega328P propio) puede correr lo compilado para esa placa: el resto solo se verifica.</summary>
     public static bool Emulable(string fqbn) => IsAvr(fqbn) ||

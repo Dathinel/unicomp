@@ -36,9 +36,9 @@ public sealed partial class AvrCore
     public const byte FlagC = 1, FlagZ = 2, FlagN = 4, FlagV = 8, FlagS = 16, FlagH = 32, FlagT = 64, FlagI = 128;
 
     private readonly Inst[] _code;
-    private readonly Func<int, byte>?[] _reads = new Func<int, byte>?[ExtIoEnd];
-    private readonly Action<int, byte>?[] _writes = new Action<int, byte>?[ExtIoEnd];
-    private readonly bool[] _writeOne = new bool[ExtIoEnd];
+    private readonly Func<int, byte>?[] _reads;
+    private readonly Action<int, byte>?[] _writes;
+    private readonly bool[] _writeOne;
     private readonly List<AvrPeripheral> _peripherals = [];
     private readonly Action<int>?[] _ack;
     private readonly bool _pc22;
@@ -47,8 +47,13 @@ public sealed partial class AvrCore
     private bool _irqBlock;
     private bool[]? _breaks;
 
-    public AvrCore(int flashBytes, int dataBytes, int vectors, int eepromBytes)
+    // ioEnd: Fin de la E/S en el espacio de datos: 0x100 en el 328P, 0x200 en el 2560 (los puertos H–L y el Timer5 viven en 0x100–0x1FF).
+    public AvrCore(int flashBytes, int dataBytes, int vectors, int eepromBytes, int ioEnd = ExtIoEnd)
     {
+        IoEnd = ioEnd;
+        _reads = new Func<int, byte>?[ioEnd];
+        _writes = new Action<int, byte>?[ioEnd];
+        _writeOne = new bool[ioEnd];
         Flash = new ushort[flashBytes / 2];
         _code = new Inst[Flash.Length];
         Data = new byte[dataBytes];
@@ -60,6 +65,9 @@ public sealed partial class AvrCore
         Sp = dataBytes - 1;
         Decode();
     }
+
+    /// <summary>Fin de la zona de E/S del espacio de datos (lo de debajo pasa por los registros de los periféricos).</summary>
+    public int IoEnd { get; }
 
     /// <summary>Palabras del programa (la flash).</summary>
     public ushort[] Flash { get; }
@@ -205,7 +213,7 @@ public sealed partial class AvrCore
     public byte Read(int a)
     {
         if (a < IoStart) return Data[a];
-        if (a < ExtIoEnd) return ReadIo(a);
+        if (a < IoEnd) return ReadIo(a);
         return a < Data.Length ? Data[a] : (byte)0;
     }
 
@@ -213,7 +221,7 @@ public sealed partial class AvrCore
     public void Write(int a, byte v)
     {
         if (a < IoStart) Data[a] = v;
-        else if (a < ExtIoEnd) WriteIo(a, v);
+        else if (a < IoEnd) WriteIo(a, v);
         else if (a < Data.Length) Data[a] = v;
     }
 
@@ -359,7 +367,7 @@ public sealed partial class AvrCore
     private void Push(byte v)
     {
         // El espacio de datos es uno: una pila en la zona de E/S escribe sus registros (un programa roto, pero el chip lo hace).
-        if (Sp is >= IoStart and < ExtIoEnd) WriteIo(Sp, v);
+        if (Sp >= IoStart && Sp < IoEnd) WriteIo(Sp, v);
         else if ((uint)Sp < (uint)Data.Length) Data[Sp] = v;
         Sp = (Sp - 1) & 0xFFFF;
     }
@@ -368,7 +376,7 @@ public sealed partial class AvrCore
     private byte Pop()
     {
         Sp = (Sp + 1) & 0xFFFF;
-        if (Sp is >= IoStart and < ExtIoEnd) return ReadIo(Sp);
+        if (Sp >= IoStart && Sp < IoEnd) return ReadIo(Sp);
         return (uint)Sp < (uint)Data.Length ? Data[Sp] : (byte)0;
     }
 }

@@ -18,24 +18,35 @@ public sealed class McuFamily
     private readonly Func<ComponentDefinition, bool> _is;
 
     private McuFamily(string name, string supplyPin, string resetPin, int[] analog, int usbTx, int usbRx, double minVdd, double brownout,
-        Func<string, int?> gpio, Func<int, bool> inputOnly, Func<int, string> label, Func<ComponentDefinition, bool> isBoard, Func<int, PinState> reset)
+        Func<string, int?> gpio, Func<int, bool> inputOnly, Func<int, string> label, Func<ComponentDefinition, bool> isBoard, Func<int, PinState> reset, int pinCount)
     {
+        PinCount = pinCount;
         (Name, SupplyPin, ResetPin, AnalogGpios, UsbTx, UsbRx, MinVdd, BrownoutVolts) = (name, supplyPin, resetPin, analog, usbTx, usbRx, minVdd, brownout);
         (_gpio, _inputOnly, _label, _is, ResetState) = (gpio, inputOnly, label, isBoard, reset);
     }
 
     /// <summary>El ESP32 de QEMU: GPIO del chip, 3V3 y EN, las 18 entradas del ADC.</summary>
     public static readonly McuFamily Esp32 = new("ESP32", "3V3", "EN", [.. CosimLayout.AnalogGpios.ToArray()], 1, 3, 3.0, CircuitMcuPort.BrownoutVolts,
-        Esp32Pins.Gpio, CosimLayout.IsInputOnly, g => $"G{g}", Esp32Pins.IsEsp32, PinState.Reset);
+        Esp32Pins.Gpio, CosimLayout.IsInputOnly, g => $"G{g}", Esp32Pins.IsEsp32, PinState.Reset, CosimLayout.Gpios);
 
     /// <summary>
     /// El ATmega328P de las placas Uno y Nano: los números de Arduino (D0–D13 = 0–13, A0–A7 = 14–21; A6 y A7 solo analógicos), 5V y
     /// RESET, los ocho canales del ADC y AVcc en la fila 8, la UART0 en D1 (TX) y D0 (RX) y el detector de caída de las placas (2,7 V).
     /// </summary>
     public static readonly McuFamily Avr = new("ATmega328P", "5V", "RESET", [14, 15, 16, 17, 18, 19, 20, 21, Supply], 1, 0, 4.5, 2.7,
-        AvrGpio, g => g is 20 or 21, g => g < 14 ? $"D{g}" : $"A{g - 14}", IsAvr, g => PinState.Create(g, PinMode.Input, inputEnabled: true));
+        AvrGpio, g => g is 20 or 21, g => g < 14 ? $"D{g}" : $"A{g - 14}", IsAvr328, g => PinState.Create(g, PinMode.Input, inputEnabled: true), 22);
+
+    /// <summary>
+    /// El ATmega2560 de la placa Mega 2560: D0–D53 = 0–53 y A0–A15 = 54–69 (más de los 40 números del ESP32), 5V y RESET, los 16 canales
+    /// del ADC y AVcc en la fila 16, la UART0 en D1/D0.
+    /// </summary>
+    public static readonly McuFamily Mega = new("ATmega2560", "5V", "RESET", [.. Enumerable.Range(54, 16), Supply], 1, 0, 4.5, 2.7,
+        MegaGpio, _ => false, g => g < 54 ? $"D{g}" : $"A{g - 54}", IsMega, g => PinState.Create(g, PinMode.Input, inputEnabled: true), 70);
 
     public string Name { get; }
+
+    /// <summary>Cuántos números de pin hay (de 0 a este menos uno).</summary>
+    public int PinCount { get; }
 
     /// <summary>El pin de la placa que alimenta el micro (su VDD).</summary>
     public string SupplyPin { get; }
@@ -61,7 +72,7 @@ public sealed class McuFamily
     /// Toda entrada tiene su buffer encendido desde el arranque (el AVR): no se sabe qué pin lee el programa, así que el aviso de pin al
     /// aire no se da (saldría uno por cada pin libre de la placa).
     /// </summary>
-    public bool InputsAlwaysOn => this == Avr;
+    public bool InputsAlwaysOn => this == Avr || this == Mega;
 
     /// <summary>El estado de un pin al arrancar el chip, antes de que el micro diga nada.</summary>
     public Func<int, PinState> ResetState { get; }
@@ -77,7 +88,7 @@ public sealed class McuFamily
     public static McuFamily? Of(ComponentDefinition board)
     {
         ArgumentNullException.ThrowIfNull(board);
-        return Esp32._is(board) ? Esp32 : Avr._is(board) ? Avr : null;
+        return Esp32._is(board) ? Esp32 : Avr._is(board) ? Avr : Mega._is(board) ? Mega : null;
     }
 
     /// <summary>Los pines de la placa que cruzan la frontera, con su número (uno por número).</summary>
@@ -104,10 +115,30 @@ public sealed class McuFamily
         };
     }
 
-    /// <summary>Una placa con ATmega328P del catálogo (tarjeta con el motor «avr»).</summary>
+    /// <summary>Una placa con un AVR del catálogo (tarjeta con el motor «avr»: ATmega328P o ATmega2560).</summary>
     public static bool IsAvr(ComponentDefinition board)
     {
         ArgumentNullException.ThrowIfNull(board);
         return board.Electrical.Model == ElectricalModel.Microcontroller && board.Electrical.Mcu?.Engine?.Kind == "avr";
+    }
+
+    /// <summary>El chip de la placa AVR («atmega328p», «atmega2560»).</summary>
+    public static string AvrChip(ComponentDefinition board) => board.Electrical.Mcu?.Engine?.Machine ?? "atmega328p";
+
+    private static bool IsAvr328(ComponentDefinition board) => IsAvr(board) && AvrChip(board) != "atmega2560";
+
+    private static bool IsMega(ComponentDefinition board) => IsAvr(board) && AvrChip(board) == "atmega2560";
+
+    /// <summary>«D53» → 53, «A0» → 54, «A15» → 69 (la placa Mega 2560).</summary>
+    public static int? MegaGpio(string pin)
+    {
+        ArgumentNullException.ThrowIfNull(pin);
+        if (pin.Length < 2 || !int.TryParse(pin.AsSpan(1), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out int n)) return null;
+        return pin[0] switch
+        {
+            'D' when n <= 53 => n,
+            'A' when n <= 15 => 54 + n,
+            _ => null,
+        };
     }
 }

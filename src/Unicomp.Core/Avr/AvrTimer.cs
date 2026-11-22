@@ -15,7 +15,8 @@ public sealed class AvrTimer : AvrPeripheral
     /// <summary>Las direcciones y vectores de un temporizador concreto.</summary>
     public sealed record Spec(
         string Name, bool Wide, int[] Prescalers, int Tccra, int Tccrb, int Tcnt, int Ocra, int Ocrb, int Timsk, int Tifr,
-        int VectorCompA, int VectorCompB, int VectorOvf, int OcA, int OcB, int Icr = 0, int Tccrc = 0, int VectorCapt = -1);
+        int VectorCompA, int VectorCompB, int VectorOvf, int OcA, int OcB, int Icr = 0, int Tccrc = 0, int VectorCapt = -1,
+        int Ocrc = 0, int VectorCompC = -1, int OcC = -1);
 
     private enum Kind { Normal, Ctc, Fast, PhaseCorrect, PhaseFrequency }
 
@@ -26,13 +27,17 @@ public sealed class AvrTimer : AvrPeripheral
     private readonly Action<ulong, PwmDescriptor> _pwm;
     private readonly Action<string> _notice;
     private byte _tccra, _tccrb, _timsk, _tifr, _temp;
-    private int _ocra, _ocrb, _ocraBuf, _ocrbBuf, _icr;
+    // Los OCR en uso y los del búfer, por canal (A, B y, en los de 16 bits del ATmega2560, C).
+    private readonly int[] _ocr = new int[3], _ocrBuf = new int[3];
+    private int _icr;
+    private int Channels => _s.Ocrc != 0 ? 3 : 2;
+    private int _ocra => _ocr[0];
     // El contador como fase de su ciclo: subiendo, fase = cuenta; bajando (doble pendiente), fase = 2·TOP − cuenta.
     private int _count;
     private bool _down;
     private ulong _base;
-    private readonly bool[] _oc = new bool[2];
-    private readonly PwmDescriptor?[] _pwmSent = new PwmDescriptor?[2];
+    private readonly bool[] _oc = new bool[3];
+    private readonly PwmDescriptor?[] _pwmSent = new PwmDescriptor?[3];
 
     public AvrTimer(AvrCore core, Spec spec, AvrPorts pins, Action<ulong, PwmDescriptor> pwm, Action<string> notice) : base(core)
     {
@@ -45,18 +50,20 @@ public sealed class AvrTimer : AvrPeripheral
         if (spec.Wide)
         {
             Map16(spec.Tcnt, () => { Sync(); return _count; }, v => Configure(() => SetCount(v)));
-            Map16(spec.Ocra, () => _ocraBuf, v => Configure(() => SetOcr(0, v)));
-            Map16(spec.Ocrb, () => _ocrbBuf, v => Configure(() => SetOcr(1, v)));
+            Map16(spec.Ocra, () => _ocrBuf[0], v => Configure(() => SetOcr(0, v)));
+            Map16(spec.Ocrb, () => _ocrBuf[1], v => Configure(() => SetOcr(1, v)));
+            if (spec.Ocrc != 0) Map16(spec.Ocrc, () => _ocrBuf[2], v => Configure(() => SetOcr(2, v)));
             Map16(spec.Icr, () => _icr, v => Configure(() => _icr = v));
         }
         else
         {
             core.MapIo(spec.Tcnt, _ => { Sync(); return (byte)_count; }, (_, v) => Configure(() => SetCount(v)));
-            core.MapIo(spec.Ocra, _ => (byte)_ocraBuf, (_, v) => Configure(() => SetOcr(0, v)));
-            core.MapIo(spec.Ocrb, _ => (byte)_ocrbBuf, (_, v) => Configure(() => SetOcr(1, v)));
+            core.MapIo(spec.Ocra, _ => (byte)_ocrBuf[0], (_, v) => Configure(() => SetOcr(0, v)));
+            core.MapIo(spec.Ocrb, _ => (byte)_ocrBuf[1], (_, v) => Configure(() => SetOcr(1, v)));
         }
         core.OnAcknowledge(spec.VectorCompA, _ => { _tifr &= unchecked((byte)~2); Irqs(); });
         core.OnAcknowledge(spec.VectorCompB, _ => { _tifr &= unchecked((byte)~4); Irqs(); });
+        if (spec.VectorCompC >= 0) core.OnAcknowledge(spec.VectorCompC, _ => { _tifr &= unchecked((byte)~8); Irqs(); });
         core.OnAcknowledge(spec.VectorOvf, _ => { _tifr &= unchecked((byte)~1); Irqs(); });
         if (spec.VectorCapt >= 0) core.OnAcknowledge(spec.VectorCapt, _ => { _tifr &= unchecked((byte)~0x20); Irqs(); });
     }
@@ -74,9 +81,11 @@ public sealed class AvrTimer : AvrPeripheral
     public void Reset()
     {
         (_tccra, _tccrb, _timsk, _tifr, _temp) = (0, 0, 0, 0, 0);
-        (_ocra, _ocrb, _ocraBuf, _ocrbBuf, _icr, _count, _down) = (0, 0, 0, 0, 0, 0, false);
+        Array.Clear(_ocr);
+        Array.Clear(_ocrBuf);
+        (_icr, _count, _down) = (0, 0, false);
         _base = Core.Cycle;
-        _oc[0] = _oc[1] = false;
+        Array.Clear(_oc);
         Decode();
         Outputs();
         Irqs();
@@ -166,13 +175,11 @@ public sealed class AvrTimer : AvrPeripheral
     private void SetOcr(int which, int v)
     {
         v &= Max;
-        if (which == 0) _ocraBuf = v;
-        else _ocrbBuf = v;
+        _ocrBuf[which] = v;
         // Sin PWM, OCR se escribe al momento; con PWM, en TOP o en BOTTOM.
         if (!Pwm)
         {
-            if (which == 0) _ocra = v;
-            else _ocrb = v;
+            _ocr[which] = v;
         }
     }
 
@@ -183,7 +190,7 @@ public sealed class AvrTimer : AvrPeripheral
         change();
         Decode();
         if (Prescale == 0 && (_tccrb & 7) >= 6 && !_s.Name.EndsWith('2')) _notice($"{_s.Name}: el reloj externo (pin T) no está emulado; el temporizador queda parado");
-        if (!Pwm) (_ocra, _ocrb) = (_ocraBuf, _ocrbBuf);
+        if (!Pwm) Array.Copy(_ocrBuf, _ocr, 3);
         if (before != Prescale) _base = Core.Cycle;
         if (Top < 1 && Dual) _notice($"{_s.Name}: TOP vale 0 en un modo de doble pendiente");
         Outputs();
@@ -271,8 +278,8 @@ public sealed class AvrTimer : AvrPeripheral
         if (Dual)
         {
             yield return top;
-            foreach (int ocr in new[] { _ocra, _ocrb })
-                if (ocr <= top)
+            for (int k = 0; k < Channels; k++)
+                if (_ocr[k] is var ocr && ocr <= top)
                 {
                     yield return ocr;
                     if (ocr > 0 && ocr < top) yield return 2 * top - ocr;
@@ -280,8 +287,8 @@ public sealed class AvrTimer : AvrPeripheral
         }
         else
         {
-            foreach (int ocr in new[] { _ocra, _ocrb })
-                if (ocr < period) yield return (ocr + 1) % period;
+            for (int k = 0; k < Channels; k++)
+                if (_ocr[k] is var ocr && ocr < period) yield return (ocr + 1) % period;
         }
     }
 
@@ -297,20 +304,14 @@ public sealed class AvrTimer : AvrPeripheral
         long phase = (before + ticks) % period;
         SetPhase(phase, top);
         var kind = Mode().Kind;
-        bool matchA = false, matchB = false, bottom = phase == 0, atTop = Dual && phase == top;
-        if (Dual)
+        bool bottom = phase == 0, atTop = Dual && phase == top;
+        int left = (int)((phase - 1 + period) % period);
+        for (int k = 0; k < Channels; k++)
         {
-            matchA = _ocra <= top && (phase == _ocra || phase == 2 * top - _ocra);
-            matchB = _ocrb <= top && (phase == _ocrb || phase == 2 * top - _ocrb);
+            int ocr = _ocr[k];
+            bool match = Dual ? ocr <= top && (phase == ocr || phase == 2 * top - ocr) : left == ocr;
+            if (match) Compare(k, cycle);
         }
-        else
-        {
-            int left = (int)((phase - 1 + period) % period);
-            matchA = left == _ocra;
-            matchB = left == _ocrb;
-        }
-        if (matchA) Compare(0, cycle);
-        if (matchB) Compare(1, cycle);
         switch (kind)
         {
             case Kind.Normal:
@@ -353,8 +354,8 @@ public sealed class AvrTimer : AvrPeripheral
     /// <summary>Carga los OCR del búfer (PWM): si cambia el ciclo de trabajo, sale el PWM nuevo.</summary>
     private void Load()
     {
-        if (_ocra == _ocraBuf && _ocrb == _ocrbBuf) return;
-        (_ocra, _ocrb) = (_ocraBuf, _ocrbBuf);
+        if (_ocr.AsSpan().SequenceEqual(_ocrBuf)) return;
+        Array.Copy(_ocrBuf, _ocr, 3);
         Outputs();
     }
 
@@ -369,16 +370,18 @@ public sealed class AvrTimer : AvrPeripheral
         _down = _count < top;
     }
 
-    private int Com(int which) => (_tccra >> (which == 0 ? 6 : 4)) & 3;
+    private int Com(int which) => (_tccra >> (6 - 2 * which)) & 3;
+
+    private int Oc(int which) => which switch { 0 => _s.OcA, 1 => _s.OcB, _ => _s.OcC };
 
     private void Compare(int which, ulong cycle)
     {
-        _tifr |= (byte)(which == 0 ? 2 : 4);
+        _tifr |= (byte)(2 << which);
         if (Pwm) return;
         int com = Com(which);
         if (com == 0) return;
         _oc[which] = com switch { 1 => !_oc[which], 2 => false, _ => true };
-        int gpio = which == 0 ? _s.OcA : _s.OcB;
+        int gpio = Oc(which);
         ulong now = Core.Cycle;
         Core.Cycle = cycle;
         _pins.SetOverride(gpio, new PinOverride(null, _oc[which], Peripheral: false));
@@ -388,9 +391,9 @@ public sealed class AvrTimer : AvrPeripheral
     /// <summary>Lo que sacan OCnA y OCnB con la configuración de ahora (descriptor de PWM o el nivel del registro OC).</summary>
     private void Outputs()
     {
-        for (int which = 0; which < 2; which++)
+        for (int which = 0; which < Channels; which++)
         {
-            int gpio = which == 0 ? _s.OcA : _s.OcB;
+            int gpio = Oc(which);
             if (gpio < 0) continue;
             int com = Com(which);
             var (kind, from, _) = Mode();
@@ -402,7 +405,7 @@ public sealed class AvrTimer : AvrPeripheral
                 int top = Top, n = Prescale;
                 ulong tickPs = (ulong)n * AvrChip.CyclePs;
                 ulong periodTicks, highTicks;
-                int ocr = which == 0 ? _ocra : _ocrb;
+                int ocr = _ocr[which];
                 if (toggle) (periodTicks, highTicks) = (Dual ? 4ul * (ulong)top : 2ul * ((ulong)top + 1), Dual ? 2ul * (ulong)top : (ulong)top + 1);
                 else if (kind == Kind.Fast) (periodTicks, highTicks) = ((ulong)top + 1, (ulong)Math.Min(ocr + 1, top + 1));
                 else (periodTicks, highTicks) = (2ul * (ulong)top, 2ul * (ulong)Math.Min(ocr, top));
@@ -431,6 +434,7 @@ public sealed class AvrTimer : AvrPeripheral
         Core.SetIrq(_s.VectorOvf, (_tifr & _timsk & 1) != 0);
         Core.SetIrq(_s.VectorCompA, (_tifr & _timsk & 2) != 0);
         Core.SetIrq(_s.VectorCompB, (_tifr & _timsk & 4) != 0);
+        if (_s.VectorCompC >= 0) Core.SetIrq(_s.VectorCompC, (_tifr & _timsk & 8) != 0);
         if (_s.VectorCapt >= 0) Core.SetIrq(_s.VectorCapt, (_tifr & _timsk & 0x20) != 0);
     }
 }

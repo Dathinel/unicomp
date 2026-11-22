@@ -34,6 +34,10 @@ public sealed class I2cBus
     private readonly McuPins _pins;
     private readonly string _micro;
     private readonly List<Attached> _devices = [];
+    private readonly List<(int Low, int High)> _bridges = [];
+
+    /// <summary>La red del dispositivo es la del micro, directamente o por un canal de un conversor de nivel.</summary>
+    private bool Same(int device, int micro) => device == micro || _bridges.Exists(b => (b.Low == device && b.High == micro) || (b.High == device && b.Low == micro));
     // Un aviso por causa (la clave no lleva cifras): una tensión que cambia actualiza el texto en vez de sumar avisos.
     private readonly List<(string Key, string Text)> _warnings = [];
     private readonly List<string> _log = [];
@@ -61,6 +65,14 @@ public sealed class I2cBus
         {
             if (d.Model.Info.I2cAddress is null || d.Node(DevicePinRole.I2cSda) < 0 || d.Node(DevicePinRole.I2cScl) < 0) continue;
             _devices.Add(new Attached(d, d.Node(DevicePinRole.Power), d.Node(DevicePinRole.Ground), d.Node(DevicePinRole.I2cSda), d.Node(DevicePinRole.I2cScl)));
+        }
+        // Un conversor de nivel (BSS138) une el bus de un lado con el del otro: LVk y HVk son la misma línea para la transacción.
+        foreach (var c in circuit.Components)
+        {
+            if (catalog.Find(c.DefinitionId) is not { Electrical.Behavior: "level-shifter" }) continue;
+            for (int k = 1; k <= 4; k++)
+                if (simulation.Nodes.TryNode(new PinRef(c.Reference, $"LV{k}"), out int low) && simulation.Nodes.TryNode(new PinRef(c.Reference, $"HV{k}"), out int high))
+                    _bridges.Add((low, high));
         }
     }
 
@@ -173,7 +185,7 @@ public sealed class I2cBus
         var (sda, scl, sdaGpio, sclGpio) = lines;
         int gnd = _pins.Nodes[0];
         double vdd = _sim.Voltage(_pins.Nodes[1]) - _sim.Voltage(gnd);
-        var onBus = _devices.Where(d => d.Sda == sda && d.Scl == scl).ToList();
+        var onBus = _devices.Where(d => Same(d.Sda, sda) && Same(d.Scl, scl)).ToList();
         var same = onBus.Where(d => d.Address == address).ToList();
         // Sin nadie en esa dirección es un NACK normal (el escaneo); el bus se mira igual para avisar de lo que haya.
         if (same.Count == 0)

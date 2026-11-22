@@ -15,6 +15,7 @@ public sealed class AvrAdc : AvrPeripheral
     private readonly Func<double> _vcc;
     private readonly Action<string> _notice;
     private readonly int _vector;
+    private readonly bool _mega;
     private byte _admux, _adcsra, _adcsrb;
     private int _result;
     private bool _first = true;
@@ -22,8 +23,10 @@ public sealed class AvrAdc : AvrPeripheral
     private double _held;
 
     // sample: La tensión (V, respecto a la masa) del canal en ese ciclo.
-    public AvrAdc(AvrCore core, int vector, Func<int, ulong, double> sample, Func<double> vcc, Action<string> notice) : base(core)
+    // mega: el ADC del ATmega2560 (16 canales con MUX5 en ADCSRB, 1,1 y 2,56 V internas).
+    public AvrAdc(AvrCore core, int vector, Func<int, ulong, double> sample, Func<double> vcc, Action<string> notice, bool mega = false) : base(core)
     {
+        _mega = mega;
         (_vector, _sample, _vcc, _notice) = (vector, sample, vcc, notice);
         core.MapIo(Admux, _ => _admux, (_, v) => _admux = v);
         core.MapIo(Adcsrb, _ => _adcsrb, (_, v) => _adcsrb = v);
@@ -107,25 +110,30 @@ public sealed class AvrAdc : AvrPeripheral
 
     private double Measure(ulong cycle)
     {
-        int refs = _admux >> 6, mux = _admux & 0xF;
-        double vref = refs == 3 ? 1.1 : _vcc();
+        int refs = _admux >> 6;
+        double vref = refs switch { 3 => _mega ? 2.56 : 1.1, 2 when _mega => 1.1, _ => _vcc() };
         if (refs == 0) _notice("ADC: la referencia AREF no está conectada en el modelo; se toma AVcc");
+        // El canal: en el 328P MUX3:0 (0–7 pines, 14 la banda prohibida de 1,1 V, 15 masa); en el 2560 MUX5:0 con MUX5 en ADCSRB
+        // (0x00–0x07 y 0x20–0x27 los 16 pines, 0x1E la banda prohibida, 0x1F masa).
+        int mux = _mega ? (_admux & 0x1F) | ((_adcsrb & 0x08) << 2) : _admux & 0xF;
+        int channel = _mega ? mux switch { < 8 => mux, >= 0x20 and < 0x28 => mux - 0x18, _ => -1 } : mux < 8 ? mux : -1;
+        bool bandgap = _mega ? mux == 0x1E : mux == 14, ground = _mega ? mux == 0x1F : mux == 15;
         double vin;
-        if (mux < 8)
+        if (channel >= 0)
         {
-            vin = _sample(mux, cycle);
+            vin = _sample(channel, cycle);
             if (double.IsNaN(vin))
             {
                 // shortcut: un pin al aire lee 0 (el chip real lee lo que quede en el condensador de muestreo).
-                _notice($"ADC: el canal {mux} está al aire; lee 0");
+                _notice($"ADC: el canal {channel} está al aire; lee 0");
                 return 0;
             }
         }
-        else if (mux == 14) vin = 1.1;
-        else if (mux == 15) vin = 0;
+        else if (bandgap) vin = 1.1;
+        else if (ground) vin = 0;
         else
         {
-            _notice($"ADC: el canal {mux} (sensor de temperatura o reservado) no está emulado; lee 0");
+            _notice($"ADC: el canal {mux} (sensor de temperatura, diferencial o reservado) no está emulado; lee 0");
             return 0;
         }
         if (vref <= 0) return 1023;
