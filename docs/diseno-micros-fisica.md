@@ -2417,6 +2417,25 @@ Lo que se puede hacer no va a pendientes. Pruebas en `AvrRevision7Tests`, **vist
 
 **Cierre de la séptima tanda (23-nov):** `main` (2651122, con la segunda tanda de F10 y los docs) unida; `dotnet build Unicomp.slnx -warnaserror` sin advertencias; suite de Core 3139 superadas y 1 omitida a propósito; suite de la App 578 superadas y 1 omitida (la placa real de MicroPython); `buildpp.ps1 -Autoprueba` en verde con todas sus líneas, `rp2040` incluida («avr: … LED de D13 cambió 5 veces cada 0,5 s; ×6.62 del tiempo real con el MNA»). No quedan pendientes del reposo del AVR; los atajos declarados siguen siendo el Timer2 asíncrono y la TWI como esclava.
 
+### F9, octava tanda (23-nov): séptima revisión y los dos atajos que quedaban
+
+**Séptima revisión de lectura (Devin, `devin-ucrevf9g`, 2 medias y 4 bajas)** y los dos atajos del reposo. Pruebas en `AvrRevision8Tests`, todas **vistas fallar** antes del arreglo:
+
+| # | Hallazgo | Qué se hizo |
+|---|---|---|
+| 1 (media) | Un flanco de INT con clkI/O parado se perdía para siempre | el detector de flanco es por muestreo con clkI/O (la hoja: «recognition of falling or rising edge interrupts on INT0 or INT1 requires the presence of an I/O clock»): `AvrPorts` guarda la última muestra de cada INT; sin reloj no muestrea, y al volver (`IoClockResumed`, en el punto único al despertar) compara con el pin: si quedó en el nivel nuevo, INTF sube. INT3:0 del 2560 siguen asíncronos |
+| 2 (media) | Una interrupción llegada entre corridas con el micro despierto entraba al final de la corrida siguiente | `AvrCore.Run` la atiende antes de ejecutar: entra en su vector al empezar, como el caso dormido de la séptima tanda |
+| 3 | Lo escrito con un periférico parado (gdb dormido) salía al mundo con una hora del pasado | `AvrPeripheral.WhenRunning`: UDR, SPDR y TWCR escritos parados esperan al reloj y su trama o transacción sale al volver, con la hora de verdad; un reset tira lo que esperaba |
+| 4 | `IoClock` no miraba `HeldInReset` | con RESET bajo no se registra ningún flanco |
+| 5 | `AwakeCycles` contaba el reset como despierto y hacía underflow si `Cycle` retrocedía | `AvrCore.Hold` (el tiempo en reset no cuenta) y `AwakeCycles` que nunca baja de cero |
+| 6 | La EEPROM programaba su fin en ciclos absolutos | usa `Now` como los demás: si alguien la para, acaba en su tiempo |
+
+**Atajos cerrados:**
+- **Timer2 asíncrono** (ASSR): con AS2 el Timer2 cuenta con el cristal de 32,768 kHz de TOSC1/TOSC2. El temporizador cuenta ahora con un reloj fraccionario (`_num/_den` ciclos por tic: N con clkI/O, N·15 625/32 con el cristal), sigue en ADC Noise Reduction, Power-save y Extended Standby (clkASY, tabla 9-1) y despierta con su desborde o comparación. Escribir TCNT2, OCR2A/B o TCCR2A/B pone su bit de ocupado en ASSR durante dos flancos de TOSC1. Un aviso dice que el cristal se supone (en el Uno y el Nano TOSC1/TOSC2 llevan el cristal de 16 MHz; en la Mega no salen a la placa); EXCLK se trata como el cristal. Prueba: /1 desborda a los 125 000 ciclos y despierta de Power-save.
+- **TWI como esclava** (TWAR, TWAMR, TWGCE): reconoce su dirección de forma asíncrona y despierta de Power-down; los sucesos del maestro (0x60/0x70 SLA+W, 0x80/0x88/0x90/0x98 dato, 0xA0 parada, 0xA8 SLA+R, 0xB8/0xC0) suben TWINT cuando el programa ha atendido el anterior. En el montaje, `I2cBus` encuentra los micros que hacen de esclavo (`IMcuEngine.I2cTarget`) en las redes de su SDA y su SCL: el ejemplo «master_writer» en un Uno y «slave_receiver» en otro, unidos por A4/A5 con sus pull-ups, saca «x is 1 … x is 9» por el monitor del esclavo. *Shortcut*: entre micros no se estira SCL, así que el maestro no espera al programa del esclavo y, al leer, se lleva lo que haya en TWDR en ese momento (el primer byte de un `onRequest` llega a destiempo).
+
+**Cierre de la octava tanda (23-nov):** `main` (91ad54d) unida; `dotnet build Unicomp.slnx -warnaserror` sin advertencias; suite de Core 3151 superadas y 1 omitida a propósito; suite de la App 582 superadas y 1 omitida (la placa real de MicroPython); `buildpp.ps1 -Autoprueba` en verde con todas sus líneas, `rp2040` incluida («avr: … LED de D13 cambió 5 veces cada 0,5 s; ×6.85 del tiempo real con el MNA»). La primera autoprueba cayó en la línea `micro` del ESP32 con «Windows no dio la imagen de la ventana» (la captura de pantalla, con otra sesión midiendo en el PC); la repetición salió entera en verde. Del AVR no queda ningún atajo del reposo; el que queda es el de no estirar SCL entre micros.
+
 ## Resultado de F10 (RP2040): hecha el 23-nov en `ronda/f10`
 
 Las decisiones del diseño se tomaron sin preguntar; las desviaciones van abajo con su motivo. **Sin rp2040js** (no estaba autorizado descargarlo): el oráculo es la hoja de datos del RP2040 (citada por sección en cada clase de `Unicomp.Core.Rp2040`) y lo que el programa dice que tiene que salir, como hizo F9 con simavr.
