@@ -81,8 +81,9 @@ public sealed class RenodeMcu : IMcuEngine
                 RedirectStandardError = true,
                 RedirectStandardInput = true,
             };
-            // El secreto solo viaja en los argumentos del hijo, nunca en el script temporal.
-            foreach (string a in new[] { "--disable-gui", "--plain", "-P", "-1", "-e", $"set unicompSession \"{Convert.ToHexString(_session)}\"; i @arranque.resc" }) psi.ArgumentList.Add(a);
+            // El secreto se hereda por el entorno del hijo, fuera de argumentos y archivos temporales.
+            psi.Environment["UNICOMP_SESSION"] = Convert.ToHexString(_session);
+            foreach (string a in new[] { "--disable-gui", "--plain", "-P", "-1", "-e", "i @arranque.resc" }) psi.ArgumentList.Add(a);
             psi.Environment["TEMP"] = psi.Environment["TMP"] = _work;
             var clock = Stopwatch.StartNew();
             _process = Process.Start(psi) ?? throw new InvalidOperationException("Renode no arrancó.");
@@ -149,7 +150,7 @@ public sealed class RenodeMcu : IMcuEngine
         s.AppendLine("emulation SetAdvanceImmediately true");
         if (_options.Debug) s.AppendLine(CultureInfo.InvariantCulture, $"machine StartGdbServer {GdbPort} false");
         string uarts = _family == McuFamily.Stm32F1 ? "usart1,usart2,usart3" : "usart2,usart1,usart6";
-        s.AppendLine(CultureInfo.InvariantCulture, $"sysbus.unicomp Conectar {port} {(_family == McuFamily.Stm32F1 ? 1 : 4)} \"{uarts}\" $unicompSession");
+        s.AppendLine(CultureInfo.InvariantCulture, $"sysbus.unicomp Conectar {port} {(_family == McuFamily.Stm32F1 ? 1 : 4)} \"{uarts}\"");
         return s.ToString();
     }
 

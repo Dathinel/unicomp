@@ -2718,3 +2718,50 @@ No se ejecutaron la suite completa, la autoprueba ni una publicación Native AOT
 
 **Referencias:** [ST RM0008](https://www.st.com/resource/en/reference_manual/cd00171190.pdf), registros RCC_APB1RSTR/APB2RSTR, AFIO_MAPR y tablas de remapeo de TIM1–TIM4, TIMx_CR1.CMS y diagramas de PWM centrado, modos forzados OCxM, SPI_CR1.DFF/LSBFIRST y ADC_CR2.ADON; [ST RM0368](https://www.st.com/resource/en/reference_manual/rm0368-stm32f401xbc-and-stm32f401xde-advanced-armbased-32bit-mcus-stmicroelectronics.pdf), ADC y §11.9 (sensor de temperatura del F401 en ADC1_IN18). El F401 de estas placas se contrasta con RM0368, no con los registros de otra variante F4.
 
+
+### Correcciones N1–N5 de la revisión de F11b (23-nov, `codex/ucf11b`, base `ad04c7c`)
+
+Se atendió la revisión `codex-ucrevf11c-20261123-153328/final.txt`. Cada hallazgo tuvo una prueba ejecutada y fallida antes de modificar su implementación.
+
+| Hallazgo | Reproducción antes del arreglo | Corrección y cobertura |
+|---|---|---|
+| **N1. Secreto en argumentos** | `N1_El_secreto_no_aparece_en_argumentos_ni_archivos` encontró `unicompSession` en `ArgumentList`. | El padre entrega los 32 bytes aleatorios como hexadecimal en la variable heredada `UNICOMP_SESSION`. El puente la lee y la borra de su entorno. Los argumentos y `arranque.resc` no contienen el secreto. La prueba comprueba también los archivos de la corrida y la autenticación del puente real; las pruebas anteriores conservan el rechazo de secreto, familia y versión incorrectos. |
+| **N2. Bloques UART intercalados** | `N2_UART_conserva_el_orden_entre_bloques_sin_TX_previo`: receptor a 9600, sin TX previo, 256 «A» y luego «Z»; la «Z» apareció en la posición 24. | El puente conserva un instante libre por UART. Cada bloque comienza como pronto al terminar los bytes ya reservados, con la velocidad de Renode, manteniendo la entrega por byte y las entradas GPIO intermedias. |
+| **N3. PWM → I²C en RP2040** | `N3_Rp2040_retirar_PWM_conserva_el_reposo_I2c` observó GP4 bajo tras cambiar GP4/GP5 de PWM a I²C mediante los registros reales de RP2040. | La retirada de PWM no aplica su nivel de reposo sobre un pin que ya lleva una señal I²C o UART. La prueba recorre `RpGpio`/`RpPwm`, `CircuitMcuPort`, MNA y el ACK del AHT20. La salida forzada alta de STM32 conserva su prueba H08. |
+| **N4. Estado I²C compartido** | Cuatro casos: BMP280 devolvía `0xF5` donde se esperaba `0x20` (STM32 y RP2040); el AVR recibía un STOP ajeno pendiente; otros START cerraban prematuramente el registro de transacciones. | `I2cBus` mantiene destinatario, fallo, esclavos direccionados, texto y tiempo de inicio por bus. El cambio está en la frontera común a todas las familias. Las pruebas intercalan tres buses, escrituras y lecturas de sensores distintos, STOP, reinicio, NACK y eventos con bus inválido, sin afectar las otras transacciones. |
+| **N5. Último byte con ACK** | `N5_Stm32_envia_NACK_al_Avr_en_el_ultimo_byte`: el byte leído era `0x5A`, pero el AVR veía `0xB8` en vez de `0xC0`. | El STM32 calcula ACK/POS/STOP antes de la llamada y transmite 0 para ACK o 1 para NACK. La prueba cruza Renode, `I2cBus` y `AvrTwi`; se amplió con una lectura de dos bytes con POS para exigir `0xC0`, `0xB8`, `0xC0` entre las dos transacciones. |
+
+**Evidencia roja:** `artifacts/f11/f11-n1-n5-antes.trx` contiene las reproducciones de N1, N2 y N3. Los primeros intentos de N4 y N5 en ese archivo tenían errores de preparación (PB11 no expuesto en la Nucleo y falta de configuración GPIO del I²C); no se usan como evidencia funcional. Corregidos los montajes, `artifacts/f11/f11-n4-n5-antes.trx` contiene los cuatro fallos válidos de N4 y el fallo ACK/NACK de N5. Las ejecuciones iniciales incluyeron también casos anteriores que coincidían con esos prefijos.
+
+**1-Wire:** el cierre anterior está incorporado en `ad04c7c`; no se rehízo ni se encontró una implementación a medias. Permanecen sus límites documentados: pull-up ideal en la vía de llamadas, sin EXTI ni pulsos eléctricos del sensor en MNA, sin subida RC ni acreditación de alimentación parásita. La aceptación anterior usa alimentación externa y resistencia.
+
+**Entorno:** SDK 10.0.401, `DOTNET_PROCESSOR_COUNT=2`, `-m:2`, TEMP/TMP en `D:\tmp-integracion\codex-f11`, sin restaurar paquetes, compilador compartido ni reutilización de nodos MSBuild. `AvrBench` y `Rp2040Bench` fijan ahora `--jobs 2`, `--build-path` y la caché de Arduino dentro de ese TEMP, como ya hacía `Stm32Bench`. No se modifica `build/probar.ps1`.
+
+**Ajuste del test durante la validación:** el caso de reinicio del esclavo AVR esperaba `0xA8` sin atender antes `0xA0`. Se corrigió la prueba para comprobar ambos estados y borrar TWINT entre ellos; no se cambió el producto para saltarse esa secuencia. Se conserva el resultado inicial y se revalida el caso corregido.
+
+**Validación final:** el build de `Unicomp.slnx` con `--no-restore -warnaserror -m:2 -p:UseSharedCompilation=false -nodeReuse:false` terminó con **0 advertencias y 0 errores**. El primer build tardó 6 min 12,61 s (`artifacts/f11/f11-n1-n5-build.log`); el build final, después del ajuste del test, 2 min 4,02 s (`f11-n1-n5-build-final.log`). El producto no cambió entre la ejecución filtrada de Core y la revalidación: solo se ajustó la secuencia esperada del test del AVR.
+
+| Ejecución | Superadas | Fallidas | Omitidas | Registro en `artifacts/f11/` |
+|---|---:|---:|---:|---|
+| Core: unión de `Stm32`, `Cosim`, `Rp2040` y `Avr` | 328 | 1 | 0 | `f11-n1-n5-core-filtradas.trx` |
+| Core: revalidación de `Stm32CosimF11BusTests`, incluido el test corregido | 5 | 0 | 0 | `f11-n3-n4-cierre.trx` |
+| App: la misma unión de cuatro filtros | 12 | 0 | 0 | `f11-n1-n5-app-filtradas.trx` |
+
+Son **341 casos distintos superados al cierre: 329 Core y 12 App**. Los cinco casos de revalidación pertenecen a los 329 y no se suman otra vez. La única caída de la ejecución filtrada fue la expectativa incompleta de `0xA0`/`0xA8` del test nuevo, corregida y revalidada; no se presenta esa primera corrida como íntegramente verde. Las ocho regresiones nuevas de N1–N5 pasan. Los cinco casos de `Stm32OneWireTests` y H08 (salida forzada alta) están incluidos. No hubo omisiones. Core tardó 37,83 min y App 4,64 min, incluyendo compilaciones de firmware; no se ejecutó la suite completa, autoprueba ni publicación Native AOT.
+
+Comandos usados, con `UNICOMP_ENTORNO` apuntando al SDK y herramientas ya instalados:
+
+```powershell
+$env:DOTNET_PROCESSOR_COUNT = '2'
+$env:TEMP = $env:TMP = 'D:\tmp-integracion\codex-f11'
+$dotnet = Join-Path $env:UNICOMP_ENTORNO 'dotnet\dotnet.exe'
+$filtro = 'FullyQualifiedName~Stm32|FullyQualifiedName~Cosim|FullyQualifiedName~Rp2040|FullyQualifiedName~Avr'
+& $dotnet build Unicomp.slnx --no-restore -warnaserror -m:2 -p:UseSharedCompilation=false -nodeReuse:false
+& $dotnet test tests/Unicomp.Core.Tests/Unicomp.Core.Tests.csproj --no-build --no-restore -m:2 -nodeReuse:false --filter $filtro
+& $dotnet test tests/Unicomp.Core.Tests/Unicomp.Core.Tests.csproj --no-build --no-restore -m:2 -nodeReuse:false --filter 'FullyQualifiedName~Stm32CosimF11BusTests'
+& $dotnet test tests/Unicomp.App.Tests/Unicomp.App.Tests.csproj --no-build --no-restore -m:2 -nodeReuse:false --filter $filtro
+```
+
+**Archivos fuente y documentación modificados (9):** `native/renode/unicomp_puente.cs`; `src/Unicomp.Core/Stm32/RenodeMcu.cs`; `src/Unicomp.Core/Cosim/CircuitMcuPort.cs`; `src/Unicomp.Core/Cosim/I2cBus.cs`; `tests/Unicomp.Core.Tests/Stm32/Stm32RevisionTests.cs`; `tests/Unicomp.Core.Tests/Stm32/F11BusFixture.cs` (nuevo); `tests/Unicomp.Core.Tests/Avr/AvrBench.cs`; `tests/Unicomp.Core.Tests/Rp2040/Rp2040Bench.cs`; este documento. Los registros nuevos están en `artifacts/f11/`; se conservó el contenido previo de `artifacts/`.
+
+**Entrega:** rama `codex/ucf11b`, HEAD `ad04c7c`; sin commit, push, merge, rebase ni cambio de rama. `build/probar.ps1` no tiene diferencias. La comprobación final no encontró procesos de Renode ni procesos de pruebas, compilación o depuración ligados a este worktree o su TEMP; no se abrieron interfaces gráficas. N1–N5 quedan listos para la revisión y confirmación de Claude.

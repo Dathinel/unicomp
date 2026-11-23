@@ -12,6 +12,85 @@ namespace Unicomp.Core.Tests.Stm32;
 
 public sealed class Stm32RevisionTests
 {
+    [Stm32Fact]
+    public void N1_El_secreto_no_aparece_en_argumentos_ni_archivos()
+    {
+        using var engine = new RenodeMcu("U1", Options());
+        var start = engine.Process!.StartInfo;
+        Assert.DoesNotContain(start.ArgumentList, a => a.Contains("unicompSession", StringComparison.Ordinal));
+        string secret = start.Environment["UNICOMP_SESSION"]!;
+        Assert.Equal(64, secret.Length);
+        Assert.DoesNotContain(start.ArgumentList, a => a.Contains(secret, StringComparison.Ordinal));
+        foreach (string file in Directory.GetFiles(start.WorkingDirectory))
+            Assert.DoesNotContain(secret, File.ReadAllText(file), StringComparison.Ordinal);
+        Assert.True(engine.WaitReady(), engine.Fault?.ToString());
+    }
+
+    [Stm32Fact]
+    public void N2_UART_conserva_el_orden_entre_bloques_sin_TX_previo()
+    {
+        const string source = """
+            char received[257]; int count = 0;
+            void setup(){Serial.begin(9600);}
+            void loop(){
+              if(count < 257 && Serial.available()) received[count++] = Serial.read();
+              if(count == 257){Serial.write((uint8_t*)received,257);count++;}
+            }
+            """;
+        using var engine = new RenodeMcu("U1", new(Stm32Bench.Elf("RxBlocks", source), McuFamily.Stm32F1));
+        var sink = new Sink();
+        sink.Run(engine, 100_000_000);
+        Assert.Empty(sink.Serial.ToString());
+        engine.PostUartRx(110_000_000, 0, Enumerable.Repeat((byte)'A', 256).ToArray());
+        sink.Run(engine, 133_000_000);
+        engine.PostUartRx(134_000_000, 0, "Z"u8);
+        sink.Run(engine, 750_000_000);
+        Assert.Equal(new string('A', 256) + "Z", sink.Serial.ToString());
+    }
+
+    [Stm32Fact]
+    public void N5_Stm32_envia_NACK_al_Avr_en_el_ultimo_byte()
+    {
+        var fixture = new F11BusFixture();
+        var avr = Unicomp.Core.Avr.AvrChip.Atmega328P(new Avr.TraceHost());
+        avr.Core.WriteIo(0xBA, 8 << 1);
+        avr.Core.WriteIo(0xBC, 0x45);
+        fixture.Attach(avr.Twi);
+        var statuses = new List<int>();
+        var sink = new Sink { Call = (t, kind, a, b) =>
+        {
+            if (kind != CosimRecords.CallI2c) return (0, 0);
+            uint value = fixture.Bus.Event(t, a, b);
+            if (((a >> 16) & 255) == 0)
+            {
+                avr.Core.WriteIo(0xBB, 0x5A);
+                avr.Core.WriteIo(0xBC, 0xC5);
+            }
+            if (((a >> 16) & 255) == 6)
+            {
+                statuses.Add(avr.Core.ReadIo(0xB9) & 0xF8);
+                avr.Core.WriteIo(0xBC, 0xC5);
+            }
+            return (0, value);
+        }};
+        const string source = """
+            #include <Wire.h>
+            void setup(){
+              Serial.begin(115200); Wire.begin();
+              RCC->APB1ENR |= RCC_APB1ENR_I2C1EN;
+              I2C1->CR1=1; I2C1->CR1=0x101; I2C1->DR=17;
+              volatile uint32_t sr=I2C1->SR1; sr=I2C1->SR2;
+              Serial.println(I2C1->DR,HEX); I2C1->CR1=0x201;
+              I2C1->CR1=0x901; I2C1->DR=17;
+              sr=I2C1->SR1; sr=I2C1->SR2;
+              Serial.println(I2C1->DR,HEX); Serial.println(I2C1->DR,HEX); I2C1->CR1=0x201;
+            } void loop(){}
+            """;
+        using var engine = new RenodeMcu("U1", new(Stm32Bench.Elf("ReadNack", source), McuFamily.Stm32F1));
+        sink.Run(engine, 100_000_000);
+        Assert.Equal("5A\r\n5A\r\n5A\r\n", sink.Serial.ToString());
+        Assert.Equal(new[] { 0xC0, 0xB8, 0xC0 }, statuses);
+    }
     [Theory]
     [InlineData(2, 0, 0, 1, 2, 3)]
     [InlineData(2, 1, 15, 19, 2, 3)]
@@ -127,7 +206,7 @@ public sealed class Stm32RevisionTests
                     BinaryPrimitives.WriteInt32LittleEndian(hello.AsSpan(1), 40);
                     BinaryPrimitives.WriteInt32LittleEndian(hello.AsSpan(5), invalid == 2 ? RenodeMcu.BridgeVersion - 1 : RenodeMcu.BridgeVersion);
                     BinaryPrimitives.WriteInt32LittleEndian(hello.AsSpan(9), invalid == 1 ? 4 : 1);
-                    if (invalid != 0) Convert.FromHexString(p.StartInfo.ArgumentList[^1].Split('"')[1]).CopyTo(hello, 13);
+                    if (invalid != 0) Convert.FromHexString(p.StartInfo.Environment["UNICOMP_SESSION"]!).CopyTo(hello, 13);
                     stranger.GetStream().Write(hello);
                 },
             });
@@ -303,6 +382,7 @@ public sealed class Stm32RevisionTests
 
     private sealed class Sink : IMcuOutputSink, IMcuCallHandler
     {
+        public Func<ulong, uint, uint, uint, (uint Status, uint Value)>? Call { get; init; }
         public StringBuilder Serial { get; } = new();
         public List<uint> Spi { get; } = [];
         public List<ulong> Times { get; } = [];
@@ -320,6 +400,7 @@ public sealed class Stm32RevisionTests
         public void OnUnknown(ulong t, ushort kind) { }
         public (uint Status, uint Value) OnCall(ulong t, uint kind, uint a, uint b)
         {
+            if (Call is not null) return Call(t, kind, a, b);
             if (kind != CosimRecords.CallSpi) return (0, 0);
             Spi.Add(b & 255);
             return (0, Spi.Count == 1 ? 0x12u : 0x34u);

@@ -39,6 +39,7 @@ namespace Antmicro.Renode.Peripherals.Unicomp
         private ulong[] _temporizadores = new ulong[0];
         private uint[][] _fotosPuerto, _fotosTemporizador;
         private readonly List<IUART> _uarts = new List<IUART>();
+        private readonly List<ulong> _rxLibre = new List<ulong>();
         private readonly List<IGPIOReceiver> _entradas = new List<IGPIOReceiver>();
         private bool _parado, _enReinicio;
         private Thread _vigia;
@@ -64,8 +65,10 @@ namespace Antmicro.Renode.Peripherals.Unicomp
         private ulong Ahora => _machine.ElapsedVirtualTime.TimeElapsed.TotalNanoseconds;
 
         /// <summary>Llamado desde el script: serie 1 (F1) o 4 (F4), las UART en el orden del monitor y el puerto de Unicomp.</summary>
-        public void Conectar(int puerto, int serie, string uarts, string secreto)
+        public void Conectar(int puerto, int serie, string uarts)
         {
+            string secreto = Environment.GetEnvironmentVariable("UNICOMP_SESSION") ?? "";
+            Environment.SetEnvironmentVariable("UNICOMP_SESSION", null);
             _serie = serie;
             _puertos = serie == 1
                 ? new ulong[] { 0x40010800, 0x40010C00, 0x40011000, 0x40011400 }
@@ -88,6 +91,7 @@ namespace Antmicro.Renode.Peripherals.Unicomp
                 int indice = _uarts.Count;
                 u.CharReceived += b => UartTx(indice, b);
                 _uarts.Add(u);
+                _rxLibre.Add(0);
             }
             _cpu = _machine.SystemBus.GetCPUs().First();
             ReinicioDePuertos();
@@ -374,7 +378,8 @@ namespace Antmicro.Renode.Peripherals.Unicomp
                         {
                             ulong t = BitConverter.ToUInt64(m, 0);
                             int uart = m[8];
-                            if (uart >= _uarts.Count) break;
+                            if (uart >= _uarts.Count || m.Length == 9) break;
+                            t = Math.Max(t, _rxLibre[uart]);
                             uint baud = _uarts[uart].BaudRate;
                             ulong frame = baud == 0 ? 0 : (10_000_000_000UL + baud - 1) / baud;
                             for (int i = 9; i < m.Length; i++)
@@ -382,6 +387,7 @@ namespace Antmicro.Renode.Peripherals.Unicomp
                                 byte value = m[i];
                                 _pendientes.Add(Tuple.Create(t + (ulong)(i - 9) * frame, (Action)(() => _uarts[uart].WriteChar(value))));
                             }
+                            _rxLibre[uart] = t + (ulong)(m.Length - 9) * frame;
                             break;
                         }
                         case 'E':
@@ -791,10 +797,10 @@ namespace Antmicro.Renode.Peripherals.Unicomp
         /// <summary>El esclavo manda un byte: a DR si está libre, al registro de desplazamiento (BTF) si no.</summary>
         private void Recibir()
         {
-            byte b = (byte)Llamar(6);
             // El ACK de este byte: el bit ACK de ahora (con POS, el primero de dos lleva ACK).
             bool pos = (_cr1 & (1u << 11)) != 0;
             bool ack = ((_cr1 & (1u << 10)) != 0 || (pos && _primero)) && (_cr1 & (1u << 9)) == 0;
+            byte b = (byte)Llamar(6, ack ? 0u : 1u);
             _primero = false;
             if ((_sr1 & (1u << 6)) == 0)
             {
