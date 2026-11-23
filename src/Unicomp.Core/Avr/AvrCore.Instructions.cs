@@ -635,7 +635,11 @@ public sealed partial class AvrCore
                 break;
             case Op.Sleep:
                 _cycle++;
-                if (SleepEnabled()) _sleeping = _attention = true;
+                if (SleepEnabled())
+                {
+                    _sleeping = _attention = true;
+                    SleepChanged?.Invoke(true);
+                }
                 break;
             case Op.Break:
                 // Sin depurador conectado, BREAK es un NOP (así lo hace el chip con OCDEN sin programar).

@@ -61,6 +61,15 @@ public sealed class AvrFactAttribute : FactAttribute
     }
 }
 
+/// <summary>Teoría con un programa compilado por arduino-cli: omitida si no está.</summary>
+public sealed class AvrTheoryAttribute : TheoryAttribute
+{
+    public AvrTheoryAttribute()
+    {
+        if (AvrBench.Cli is null) Skip = "falta arduino-cli (el del Arduino IDE) con el núcleo arduino:avr";
+    }
+}
+
 /// <summary>Un anfitrión que apunta todo: los cambios de pin, los PWM, la serie y los avisos; la parte analógica y las llamadas son guionables.</summary>
 internal sealed class TraceHost : IAvrHost
 {

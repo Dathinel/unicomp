@@ -306,7 +306,7 @@ public sealed partial class AvrCore
     private void Wake()
     {
         if ((_irq & WakeMask()) == 0) return;
-        _sleeping = false;
+        Awake();
         if ((_sreg & FlagI) != 0) Interrupt();
     }
 
@@ -334,10 +334,20 @@ public sealed partial class AvrCore
         }
     }
 
+    /// <summary>Al dormir (true) y al despertar (false): el chip para los relojes que el modo de reposo apaga.</summary>
+    public Action<bool>? SleepChanged { get; set; }
+
+    private void Awake()
+    {
+        if (!_sleeping) return;
+        _sleeping = false;
+        SleepChanged?.Invoke(false);
+    }
+
     private void Interrupt()
     {
         int v = System.Numerics.BitOperations.TrailingZeroCount(_irq);
-        _sleeping = false;
+        Awake();
         _ack[v]?.Invoke(v);
         PushPc(Pc);
         Sreg &= unchecked((byte)~FlagI);
@@ -346,7 +356,7 @@ public sealed partial class AvrCore
         if (_cycle >= _nextEvent) Events();
     }
 
-    // La pila va a la SRAM sin pasar por la E/S (una pila en la E/S es un programa roto; el chip tampoco lo para).
+    // La pila: en la SRAM directa; en la zona de E/S, por sus registros (Push y Pop).
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
     private void PushPc(int pc)
     {

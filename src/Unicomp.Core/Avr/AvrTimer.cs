@@ -80,7 +80,7 @@ public sealed class AvrTimer : AvrPeripheral
 
     public void Reset()
     {
-        (_tccra, _tccrb, _timsk, _tifr, _temp) = (0, 0, 0, 0, 0);
+        (_tccra, _tccrb, _timsk, _tifr, _temp, _frozen) = (0, 0, 0, 0, 0, false);
         Array.Clear(_ocr);
         Array.Clear(_ocrBuf);
         (_icr, _count, _down) = (0, 0, false);
@@ -214,7 +214,7 @@ public sealed class AvrTimer : AvrPeripheral
     /// <summary>Tics entre <see cref="_base"/> y <paramref name="now"/>: sin cruzar ningún evento (los eventos van antes).</summary>
     private void Ticks(ulong now)
     {
-        if (_prescale == 0 || now <= _base)
+        if (_prescale == 0 || _frozen || now <= _base)
         {
             if (now > _base) _base = now;
             return;
@@ -256,10 +256,29 @@ public sealed class AvrTimer : AvrPeripheral
     /// <summary>Los tics hasta que la fase valga <paramref name="target"/> (al menos uno).</summary>
     private static long Until(int phase, int target, int period) => (((target - phase - 1) % period) + period) % period + 1;
 
+    private bool _frozen;
+
+    /// <summary>Con el reloj de E/S parado (Power-down, Standby, ADC Noise Reduction…) el temporizador no cuenta: se congela en ese ciclo.</summary>
+    public void Freeze()
+    {
+        Sync();
+        _frozen = true;
+        Plan();
+    }
+
+    /// <summary>El reloj vuelve: sigue contando desde donde quedó.</summary>
+    public void Thaw()
+    {
+        if (!_frozen) return;
+        _frozen = false;
+        _base = Core.Cycle;
+        Plan();
+    }
+
     private void Plan()
     {
         int n = Prescale;
-        if (n == 0)
+        if (n == 0 || _frozen)
         {
             Reschedule(ulong.MaxValue);
             return;

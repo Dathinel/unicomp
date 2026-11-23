@@ -15,7 +15,8 @@ public readonly record struct PinOverride(bool? Output, bool? Level, bool OpenDr
 public sealed class AvrPorts : AvrPeripheral
 {
     /// <summary>Un puerto: letra, direcciones de PINx (las otras dos son +1 y +2) y el número de frontera de cada bit (−1 si no sale).</summary>
-    public sealed record PortSpec(char Letter, int PinAddress, int[] Gpios, int PcintGroup = -1, int PcintMaskAddress = 0);
+    // PcintBits: el bit de PCMSKn de cada bit del puerto cuando no es el mismo (PCINT1 de la Mega: PE0 es el 0 y PJ0–PJ6 del 1 al 7); −1, sin PCINT.
+    public sealed record PortSpec(char Letter, int PinAddress, int[] Gpios, int PcintGroup = -1, int PcintMaskAddress = 0, int[]? PcintBits = null);
 
     private readonly PortSpec[] _ports;
     private readonly byte[] _ddr, _port;
@@ -234,7 +235,8 @@ public sealed class AvrPorts : AvrPeripheral
             if (sense == 1 || (sense == 2 && !level) || (sense == 3 && level)) _eifrValue |= (byte)(1 << i);
         }
         int port = _portOf[g];
-        if (_ports[port].PcintGroup is int grp and >= 0 && (_pcmsk[grp] >> _bitOf[g] & 1) != 0) _pcifrValue |= (byte)(1 << grp);
+        int pcbit = _ports[port].PcintBits is { } bits ? bits[_bitOf[g]] : _bitOf[g];
+        if (_ports[port].PcintGroup is int grp and >= 0 && pcbit >= 0 && (_pcmsk[grp] >> pcbit & 1) != 0) _pcifrValue |= (byte)(1 << grp);
         Irqs();
     }
 
