@@ -129,7 +129,7 @@ internal sealed partial class CodeView
         _stackList.ItemClick += (_, e) => { if (e.ClickedItem is FrameworkElement { Tag: DebugFrame f } && f.File is { } file && f.Line is { } l) OpenAt(file, new TextPosition(l - 1, 0)); };
 
         // Punto de parada por pin: «parar cuando G27 baje» (§3.6, lo propio de Unicomp).
-        for (int g = 0; g < CosimLayout.Gpios; g++) if (CosimLayout.IsBoundary(g)) _pinBox.Items.Add($"G{g}");
+        FillPinBox(McuFamily.Esp32);
         foreach (string edge in new[] { "baja", "sube", "cambia" }) _edgeBox.Items.Add(edge);
         _edgeBox.SelectedIndex = 0;
         var addPin = new Button { Content = "Parar cuando…" };
@@ -249,6 +249,8 @@ internal sealed partial class CodeView
             SaveFiles(c);
             _debug = await start(c.Reference, _optimizeDebug.IsChecked == true);
             if (_debug is null) return;
+            FillPinBox(_debug.Family);
+            BuildPeripheralTree();   // el mapa de la familia del micro (ESP32, 328P o 2560)
             _debug.Debugger.Changed += () => DispatcherQueue.TryEnqueue(OnDebugChanged);
             _gdbBreaks.Clear();
             _lastBreakError = null;
@@ -364,16 +366,24 @@ internal sealed partial class CodeView
         RefreshBreakpointList();
     }
 
+    /// <summary>Los pines de la lista con los nombres de la familia del micro (G0–G39 del ESP32, D0–D13 y A0–A5 del Uno…).</summary>
+    private void FillPinBox(McuFamily family)
+    {
+        _pinBox.Items.Clear();
+        for (int g = 0; g < family.PinCount; g++) if (family.IsBoundary(g)) _pinBox.Items.Add(new ComboBoxItem { Content = family.Label(g), Tag = g });
+        _pinBox.PlaceholderText = family == McuFamily.Esp32 ? "GPIO" : "Pin";
+    }
+
     private void AddPinBreakpoint()
     {
-        if (_pinBox.SelectedItem is not string pin || !int.TryParse(pin.AsSpan(1), NumberStyles.None, CultureInfo.InvariantCulture, out int gpio)) return;
+        if (_pinBox.SelectedItem is not ComboBoxItem { Tag: int gpio }) return;
         if (_debug is null)
         {
             _services?.Shell.Hint("Los puntos de parada por pin van con la depuración en marcha: F5 la empieza.");
             return;
         }
         var bp = new PinBreakpoint(gpio, _edgeBox.SelectedIndex != 1, _edgeBox.SelectedIndex != 0);
-        _services?.Shell.Hint(_debug.AddPinBreakpoint(bp) ? $"Punto de parada: cuando {bp.Describe()}." : "El micro no admite puntos de parada por pin.");
+        _services?.Shell.Hint(_debug.AddPinBreakpoint(bp) ? $"Punto de parada: cuando {bp.Describe(_debug.Family)}." : "El micro no admite puntos de parada por pin.");
         RefreshBreakpointList();
     }
 
@@ -556,7 +566,7 @@ internal sealed partial class CodeView
         foreach (var p in _debug?.PinBreakpoints ?? [])
         {
             var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-            row.Children.Add(new TextBlock { Text = $"Pin: cuando {p.Describe()}", VerticalAlignment = VerticalAlignment.Center });
+            row.Children.Add(new TextBlock { Text = $"Pin: cuando {p.Describe(_debug?.Family)}", VerticalAlignment = VerticalAlignment.Center });
             var remove = new Button { Content = "Quitar", Padding = new Thickness(6, 1, 6, 1) };
             remove.Click += (_, _) => { _debug?.RemovePinBreakpoint(p.Gpio); RefreshBreakpointList(); };
             row.Children.Add(remove);
@@ -568,7 +578,8 @@ internal sealed partial class CodeView
 
     private void BuildPeripheralTree()
     {
-        foreach (var p in PeripheralMap.Esp32.Peripherals)
+        _periphTree.RootNodes.Clear();
+        foreach (var p in PeripheralMap.For(_debug?.Family ?? McuFamily.Esp32).Peripherals)
             _periphTree.RootNodes.Add(new TreeViewNode { Content = $"{p.Title}  ({p.Base})", HasUnrealizedChildren = true }.WithVarObject("periph:" + p.Name));
     }
 
@@ -583,22 +594,22 @@ internal sealed partial class CodeView
     private async Task FillPeripheralAsync(TreeViewNode node)
     {
         if (VarObjectOf(node) is not { } key || !key.StartsWith("periph:", StringComparison.Ordinal)) return;
-        var p = PeripheralMap.Esp32.Peripherals.First(x => x.Name == key[7..]);
+        if (PeripheralMap.For(_debug?.Family ?? McuFamily.Esp32).Peripherals.FirstOrDefault(x => x.Name == key[7..]) is not { } p) return;
         node.Children.Clear();
         if (_debug?.Debugger is not { State: DebugState.Stopped } d)
         {
             node.Children.Add(new TreeViewNode { Content = "Se lee con el micro parado (un punto de parada o F6)." });
             return;
         }
-        var values = new Dictionary<uint, uint>();
+        var read = new List<(uint, byte[])>();
         foreach (var (address, bytes) in PeripheralMap.ReadRanges(p))
-            if (await d.ReadMemoryAsync(address, bytes) is { } data)
-                for (int i = 0; i + 3 < data.Length; i += 4) values[address + (uint)i] = BitConverter.ToUInt32(data, i);
+            if (await d.ReadMemoryAsync(address, bytes) is { } data) read.Add((address, data));
+        var values = PeripheralMap.Values(p, read);
         foreach (var r in p.Registers)
         {
-            if (!r.Readable) { node.Children.Add(new TreeViewNode { Content = $"{r.Name}  {r.Address}  (no se lee: leerlo vacía la FIFO)" }); continue; }
+            if (!r.Readable) { node.Children.Add(new TreeViewNode { Content = $"{r.Name}  {r.Address}  (no se lee: leerlo tiene efectos, vacía la FIFO o el dato recibido)" }); continue; }
             if (!values.TryGetValue(r.Addr, out uint v)) continue;
-            var reg = new TreeViewNode { Content = $"{r.Name} = 0x{v:X8}  ({r.Address})" };
+            var reg = new TreeViewNode { Content = $"{r.Name} = 0x{v.ToString("X" + (2 * r.Bytes), CultureInfo.InvariantCulture)}  ({r.Address})" };
             foreach (var (field, value) in PeripheralMap.Decode(r, v))
                 reg.Children.Add(new TreeViewNode { Content = $"{field.Name} [{field.Lsb + field.Width - 1}:{field.Lsb}] = {value} (0x{value:X}){(field.Description.Length > 0 ? " — " + field.Description : "")}" });
             node.Children.Add(reg);

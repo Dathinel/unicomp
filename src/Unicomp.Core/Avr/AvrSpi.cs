@@ -28,12 +28,12 @@ public sealed class AvrSpi : AvrPeripheral
         core.OnAcknowledge(vector, _ => { _spsr &= 0x3F; Irq(); });
         pins.OutputChanged += (cycle, gpio, level) =>
         {
-            if ((CsMask >> gpio & 1) != 0) _call(CosimRecords.CallSpi, 1u << 8 | (uint)gpio << 16 | (level ? 0 : 1u << 24), 0);
+            if (gpio < 128 && ((CsMask >> gpio) & UInt128.One) != 0) _call(CosimRecords.CallSpi, 1u << 8 | (uint)gpio << 16 | (level ? 0 : 1u << 24), 0);
         };
     }
 
     /// <summary>Los pines que son CS de un dispositivo SPI del montaje (un bit por número de la frontera).</summary>
-    public ulong CsMask { get; set; }
+    public UInt128 CsMask { get; set; }
 
     public int Transfers { get; private set; }
 

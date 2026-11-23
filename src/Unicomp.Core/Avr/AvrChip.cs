@@ -82,8 +82,10 @@ public sealed class AvrChip
     /// <summary>El pin RESET está bajo: la CPU no corre (y los pines quedan como en el reinicio).</summary>
     public bool HeldInReset { get; private set; }
 
-    /// <summary>Número de canales del ADC a pines de la frontera (canal → número de Arduino) en el 328P.</summary>
-    public static int AdcGpio(int channel) => 14 + channel;
+    /// <summary>Los registros de E/S con efectos al leerse o escribirse desde fuera (UDR de cada USART, SPDR, SPSR): gdb no los toca.</summary>
+    public IReadOnlySet<int> SideEffectRegisters => _effects;
+
+    private readonly HashSet<int> _effects = [0x4D, 0x4E];
 
     /// <summary>Todos los temporizadores (0, 1, 2 y, en el 2560, 3, 4 y 5).</summary>
     public IReadOnlyList<AvrTimer> Timers => _timers;
@@ -149,6 +151,7 @@ public sealed class AvrChip
             (cycle, baud, frame, b) => _host.UartByte(cycle, 0, baud, frame, b), Note);
         c.Attach(Usart0);
         _usarts.Add(Usart0);
+        _effects.Add(0xC6);
         Twi = new AvrTwi(c, VTwi, Ports, Sda, Scl, Call);
         c.Attach(Twi);
         Spi = new AvrSpi(c, VSpi, Ports, Sck, Mosi, Miso, Call);
@@ -156,6 +159,7 @@ public sealed class AvrChip
         Eeprom = new AvrEeprom(c, VEeReady);
         c.Attach(Eeprom);
         c.SleepEnabled = () => (c.Data[0x53] & 1) != 0;
+        FreezeTimersAsleep();
         // Tabla 9-1 de la hoja: en Power-down y Standby solo despiertan INT0/1, PCINT, TWI y WDT; en Power-save y Extended Standby, además el Timer2.
         // shortcut: los relojes de los temporizadores siguen contando dormidos (en el chip se paran) y no se suman los 4 ciclos de despertar.
         const ulong Async = 1ul << VInt0 | 1ul << VInt1 | 1ul << VPcint0 | 1ul << VPcint1 | 1ul << VPcint2 | 1ul << VWdt | 1ul << VTwi;
@@ -194,11 +198,11 @@ public sealed class AvrChip
             new('B', 0x23, P(53, 52, 51, 50, 10, 11, 12, 13), 0, 0x6B),
             new('C', 0x26, P(37, 36, 35, 34, 33, 32, 31, 30)),
             new('D', 0x29, P(21, 20, 19, 18, -1, -1, -1, 38)),
-            new('E', 0x2C, P(0, 1, -1, 5, 2, 3, -1, -1)),
+            new('E', 0x2C, P(0, 1, -1, 5, 2, 3, -1, -1), 1, 0x6C, [0, -1, -1, -1, -1, -1, -1, -1]),
             new('F', 0x2F, P(54, 55, 56, 57, 58, 59, 60, 61)),
             new('G', 0x32, P(41, 40, 39, -1, -1, 4, -1, -1)),
             new('H', 0x100, P(17, 16, -1, 6, 7, 8, 9, -1)),
-            new('J', 0x103, P(15, 14, -1, -1, -1, -1, -1, -1)),
+            new('J', 0x103, P(15, 14, -1, -1, -1, -1, -1, -1), 1, 0x6C, [1, 2, 3, 4, 5, 6, 7, -1]),
             new('K', 0x106, P(62, 63, 64, 65, 66, 67, 68, 69), 2, 0x6D),
             new('L', 0x109, P(49, 48, 47, 46, 45, 44, 43, 42)),
         ], 70, [(21, 1), (20, 2), (19, 3), (18, 4), (2, 5), (3, 6)], [9, 10, 11], _host.PinChanged, eicrb: 0x6A);
@@ -230,6 +234,7 @@ public sealed class AvrChip
                 (cycle, baud, frame, v) => _host.UartByte(cycle, index, baud, frame, v), Note);
             c.Attach(u);
             _usarts.Add(u);
+            _effects.Add(b + 6);
         }
         Usart0 = _usarts[0];
         Twi = new AvrTwi(c, 39, Ports, 20, 21, Call);
@@ -239,6 +244,7 @@ public sealed class AvrChip
         Eeprom = new AvrEeprom(c, 30);
         c.Attach(Eeprom);
         c.SleepEnabled = () => (c.Data[0x53] & 1) != 0;
+        FreezeTimersAsleep();
         // Despertar como en el 328P (tabla 11-1 del 2560): INT0–7, PCINT, WDT y TWI; Timer2 en Power-save; ADC y EEPROM en ADCNR.
         const ulong Async = 0x1FEul | 1ul << 9 | 1ul << 10 | 1ul << 11 | 1ul << 12 | 1ul << 39;
         const ulong T2m = 1ul << 13 | 1ul << 14 | 1ul << 15;
@@ -259,6 +265,24 @@ public sealed class AvrChip
         {
             if ((v & 0x80) == 0 && (v & 0x0F) != 0) Note("CLKPR: dividir el reloj no está emulado; el micro sigue a 16 MHz");
         });
+    }
+
+    /// <summary>
+    /// Dormido en un modo que para clkI/O (todos menos Idle: ADC Noise Reduction, Power-down, Power-save, Standby y Extended Standby,
+    /// tabla 9-1), los temporizadores no cuentan. shortcut: el Timer2 asíncrono (ASSR) de Power-save no está emulado, así que también para.
+    /// </summary>
+    private void FreezeTimersAsleep()
+    {
+        var c = Core;
+        c.SleepChanged = asleep =>
+        {
+            bool stops = ((c.Data[0x53] >> 1) & 7) != 0;
+            foreach (var t in _timers)
+            {
+                if (asleep && stops) t.Freeze();
+                else if (!asleep) t.Thaw();
+            }
+        };
     }
 
     /// <summary>El reinicio (encendido o RESET): CPU, periféricos y pines como los deja la hoja; la SRAM conserva lo que tenía.</summary>

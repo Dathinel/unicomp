@@ -23,11 +23,12 @@ public sealed class AvrGdbStub : IDisposable
     private readonly HashSet<int> _breaks = [];
     private NetworkStream? _stream;
     private volatile bool _halted, _step, _closed, _resume, _attaching;
-    private ulong _fall, _rise;
+    private UInt128 _fall, _rise;
 
-    public AvrGdbStub(AvrMcu mcu, AvrCore core)
+    // effects: los registros de E/S que gdb no lee ni escribe por sus periféricos (leerlos o escribirlos hace algo: las UDR, SPDR, SPSR).
+    public AvrGdbStub(AvrMcu mcu, AvrCore core, IReadOnlySet<int>? effects = null)
     {
-        (_mcu, _core) = (mcu, core);
+        (_mcu, _core, _effects) = (mcu, core, effects ?? new HashSet<int> { 0xC6, 0x4E, 0x4D });
         _listener = new TcpListener(IPAddress.Loopback, 0);
         _listener.Start();
         Port = ((IPEndPoint)_listener.LocalEndpoint).Port;
@@ -84,12 +85,12 @@ public sealed class AvrGdbStub : IDisposable
     /// <summary>La pausa del montaje o un punto de parada en un instante: para antes de la próxima instrucción.</summary>
     public void Break() => _core.StopRequested = true;
 
-    public void PinBreaks(ulong fall, ulong rise) => (_fall, _rise) = (fall, rise);
+    public void PinBreaks(UInt128 fall, UInt128 rise) => (_fall, _rise) = (fall, rise);
 
     /// <summary>Un pin cambió de nivel (salida, o entrada que llega del mundo): para si hay un punto de parada en ese flanco.</summary>
     public void LevelChanged(int gpio, bool level)
     {
-        if (gpio < 64 && ((level ? _rise : _fall) >> gpio & 1) != 0) _core.StopRequested = true;
+        if (gpio < 128 && (((level ? _rise : _fall) >> gpio) & UInt128.One) != 0) _core.StopRequested = true;
     }
 
     private void Serve()
@@ -144,7 +145,16 @@ public sealed class AvrGdbStub : IDisposable
             }
             if (b != '$') continue;
             packet.Clear();
-            while ((b = s.ReadByte()) >= 0 && b != '#') packet.Append((char)b);
+            while ((b = s.ReadByte()) >= 0 && b != '#')
+            {
+                // Un Ctrl+C a mitad de un paquete es la pausa, no parte del paquete.
+                if (b == 0x03)
+                {
+                    if (!_halted) Break();
+                    continue;
+                }
+                packet.Append((char)b);
+            }
             int hi = s.ReadByte(), lo = s.ReadByte();
             if (b < 0 || hi < 0 || lo < 0) return;
             int sum = 0;
@@ -234,7 +244,10 @@ public sealed class AvrGdbStub : IDisposable
             case 'm':
             {
                 var (addr, len) = AddressLength(p.AsSpan(1));
-                var buffer = new byte[Math.Clamp(len, 0, 4096)];
+                // Lo que cae fuera de la memoria de su tramo (flash, SRAM o EEPROM) no se lee: se recorta, y si no queda nada, error.
+                int valid = Math.Clamp(Math.Min(len, (int)Math.Min(int.MaxValue, Math.Max(0, RegionEnd(addr) - addr))), 0, 4096);
+                if (valid == 0) return "E01";
+                var buffer = new byte[valid];
                 lock (_gate)
                     for (int i = 0; i < buffer.Length; i++) buffer[i] = Peek(addr + i);
                 return Hex(buffer);
@@ -335,10 +348,20 @@ public sealed class AvrGdbStub : IDisposable
         _ => (-1, 0),
     };
 
+    private readonly IReadOnlySet<int> _effects;
+
+    /// <summary>El final (exclusivo) del tramo de memoria de gdb al que pertenece <paramref name="addr"/>.</summary>
+    private long RegionEnd(long addr) => addr switch
+    {
+        >= EepromBase => EepromBase + _core.Eeprom.Length,
+        >= SramBase => SramBase + _core.Data.Length,
+        _ => _core.Flash.Length * 2L,
+    };
+
     private byte Peek(long addr) => addr switch
     {
         >= EepromBase => addr - EepromBase < _core.Eeprom.Length ? _core.Eeprom[addr - EepromBase] : (byte)0,
-        >= SramBase => addr - SramBase >= AvrCore.IoStart && addr - SramBase < _core.IoEnd && addr - SramBase is not (0xC6 or 0x4E or 0x4D) ? _core.ReadIo((int)(addr - SramBase)) : _core.Peek((int)(addr - SramBase)),
+        >= SramBase => addr - SramBase >= AvrCore.IoStart && addr - SramBase < _core.IoEnd && !_effects.Contains((int)(addr - SramBase)) ? _core.ReadIo((int)(addr - SramBase)) : _core.Peek((int)(addr - SramBase)),
         _ => addr / 2 < _core.Flash.Length ? (byte)(_core.Flash[addr / 2] >> (int)(addr % 2 * 8)) : (byte)0xFF,
     };
 
@@ -352,7 +375,7 @@ public sealed class AvrGdbStub : IDisposable
         {
             int a = (int)(addr - SramBase);
             // La E/S por sus registros (PORTB = 0x20 enciende el LED); UDR0 y SPDR mandarían un byte y se escriben sin efecto.
-            if (a >= AvrCore.IoStart && a < _core.IoEnd && a is not (0xC6 or 0x4E)) _core.WriteIo(a, v);
+            if (a >= AvrCore.IoStart && a < _core.IoEnd && !_effects.Contains(a)) _core.WriteIo(a, v);
             else if (a < _core.Data.Length) _core.Data[a] = v;
         }
     }

@@ -148,11 +148,17 @@ public interface IMcuEngine : IDisposable
     /// <summary>Los puntos de parada por pin desde <paramref name="t"/>: un bit por GPIO para la bajada y otro para la subida.</summary>
     bool PostPinBreaks(ulong t, ulong fall, ulong rise) => false;
 
+    /// <summary>Lo mismo con 128 bits por flanco (la placa Mega llega al número 69); el ESP32 se queda con los 64 de abajo.</summary>
+    bool PostPinBreaksWide(ulong t, UInt128 fall, UInt128 rise) => PostPinBreaks(t, (ulong)fall, (ulong)rise);
+
     /// <summary>Habla <c>BUS_PINS</c> y atiende el 1-Wire y el SPI por llamadas (layout 1.2).</summary>
     bool SupportsBusCalls => false;
 
     /// <summary>Los pines de bus desde <paramref name="t"/>: <paramref name="kind"/> es <see cref="CosimRecords.BusOneWire"/> o <see cref="CosimRecords.BusSpiCs"/>.</summary>
     bool PostBusPins(ulong t, uint kind, ulong mask) => false;
+
+    /// <summary>Lo mismo con 128 bits (los pines de la Mega por encima de 63); el ESP32 se queda con los 64 de abajo.</summary>
+    bool PostBusPinsWide(ulong t, uint kind, UInt128 mask) => PostBusPins(t, kind, (ulong)mask);
 
     /// <summary>Habla <c>NET_RX</c> y <c>NET_TX</c> (layout 1.3): el Wi-Fi del micro oye y habla por el concentrador de radio del montaje.</summary>
     bool SupportsNet => false;

@@ -62,6 +62,9 @@ public sealed class McuFamily
 
     public int UsbRx { get; }
 
+    /// <summary>Cuántas UART tiene el chip para el monitor serie (Serial, Serial1…): tres el ESP32, una el 328P, cuatro el 2560.</summary>
+    public int Uarts => this == Mega ? 4 : this == Avr ? 1 : 3;
+
     /// <summary>Por debajo de esta alimentación el micro queda fuera de su hoja (aviso).</summary>
     public double MinVdd { get; }
 
@@ -83,6 +86,15 @@ public sealed class McuFamily
 
     /// <summary>Cómo se llama el pin en los avisos («G34», «D13», «A0»).</summary>
     public string Label(int gpio) => _label(gpio);
+
+    /// <summary>
+    /// Un pin que cruza la frontera con nivel digital (puntos de parada por pin): del ESP32, sin la flash; del AVR, todos menos A6 y A7
+    /// del 328P, que solo son del ADC.
+    /// </summary>
+    public bool IsBoundary(int gpio) => this == Esp32 ? CosimLayout.IsBoundary(gpio) : gpio >= 0 && gpio < PinCount && !InputOnly(gpio);
+
+    /// <summary>La familia del chip AVR emulado por su nombre («ATmega2560» o «ATmega328P»).</summary>
+    public static McuFamily OfAvrChip(string chip) => string.Equals(chip, Mega.Name, StringComparison.OrdinalIgnoreCase) ? Mega : Avr;
 
     /// <summary>La familia de una placa del catálogo; null si no se emula.</summary>
     public static McuFamily? Of(ComponentDefinition board)

@@ -85,6 +85,8 @@
                     </Grid.RowDefinitions>
                     <StackPanel Orientation="Horizontal" Spacing="8">
                         <ComboBox x:Name="MicroBox" MinWidth="90" SelectionChanged="OnMicroChanged" AutomationProperties.Name="Micro" VerticalAlignment="Center" />
+                        <ComboBox x:Name="UartBox" MinWidth="90" SelectionChanged="OnUartChanged" AutomationProperties.Name="UART del monitor" VerticalAlignment="Center" Visibility="Collapsed"
+                                  ToolTipService.ToolTip="Qué UART del micro enseña el monitor y a cuál manda (Serial, Serial1…)" />
                         <TextBlock x:Name="ProgramText" Style="{StaticResource BodyTextStyle}" VerticalAlignment="Center" />
                         <Button Content="Programa…" Tag="sim.program" Click="OnActionClick" ToolTipService.ToolTip="Elegir el sketch (.ino) que corre este micro" />
                         <Button x:Name="CompileButton" Content="Compilar y cargar" Tag="sim.compile" Click="OnActionClick" Style="{StaticResource AccentButtonStyle}"

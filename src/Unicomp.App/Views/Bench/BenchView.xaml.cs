@@ -25,6 +25,7 @@ internal sealed partial class BenchView : UserControl, IEditorView
     private long _serialShown = -1;
     private string? _serialFor;
     private bool _fillingMicros;
+    private int _uart;
     private (int Electrical, int Visual)? _bomVersion;
 
     public BenchView()
@@ -163,20 +164,31 @@ internal sealed partial class BenchView : UserControl, IEditorView
         }
 
         MicroBox.SelectedItem = target;
-        _fillingMicros = false;
         var micro = micros.FirstOrDefault(m => m.Reference == target);
+        // Las UART del chip (la Mega lleva cuatro: Serial3 también se ve aquí).
+        int uarts = micro is not null && session.Views.Catalog.Find(micro.DefinitionId) is { } board && Core.Cosim.McuFamily.Of(board) is { } family ? family.Uarts : 1;
+        if (UartBox.Items.Count != uarts)
+        {
+            UartBox.Items.Clear();
+            for (int u = 0; u < uarts; u++) UartBox.Items.Add(u == 0 ? "Serial" : $"Serial{u}");
+        }
+        _uart = Math.Min(_uart, uarts - 1);
+        UartBox.SelectedIndex = _uart;
+        UartBox.Visibility = uarts > 1 ? Visibility.Visible : Visibility.Collapsed;
+        _fillingMicros = false;
         ProgramText.Text = SerialMonitorText.Program(micro?.Firmware, micros.Count);
         CompileButton.IsEnabled = micro is not null && _micros?.Busy != true;
         var module = target is null ? null : _micros?.Host.Micro(target);
         TcpText.Text = (module is null ? null : SerialMonitorText.Silent(target!, module.Silence))
             ?? SerialMonitorText.Status(_micros?.Status, module?.ForwardedPort, session.Live.Running);
         KillButton.IsEnabled = session.Live.Running && module is { Fault: null };
-        string serial = target is null ? "" : session.Live.Serial(target);
+        string serial = target is null ? "" : session.Live.Serial(target, _uart);
         MicroTab.Content = SerialMonitorText.Tab(target, serial);
         long version = session.Live.SerialVersion;
-        if (version != _serialShown || target != _serialFor)
+        string shownFor = $"{target}:{_uart}";
+        if (version != _serialShown || shownFor != _serialFor)
         {
-            (_serialShown, _serialFor) = (version, target);
+            (_serialShown, _serialFor) = (version, shownFor);
             // Como el monitor del Arduino IDE: sigue la última línea si ya se estaba al final.
             bool atEnd = SerialScroll.VerticalOffset >= SerialScroll.ScrollableHeight - 4;
             SerialBox.Text = SerialMonitorText.Shown(serial);
@@ -192,6 +204,13 @@ internal sealed partial class BenchView : UserControl, IEditorView
     {
         if (_fillingMicros) return;
         _chosenMicro = MicroBox.SelectedItem as string;
+        Refresh();
+    }
+
+    private void OnUartChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_fillingMicros || UartBox.SelectedIndex < 0) return;
+        _uart = UartBox.SelectedIndex;
         Refresh();
     }
 
@@ -215,7 +234,7 @@ internal sealed partial class BenchView : UserControl, IEditorView
     {
         text ??= SendBox.Text;
         if (_services?.Session is not { } session || MicroTarget is not { } target) return false;
-        if (!session.Live.SendSerial(target, text + "\n"))
+        if (!session.Live.SendSerial(target, text + "\n", _uart))
         {
             _services.Shell.Hint($"{target} no está corriendo: compílalo y simula (F5) para hablarle por serie.");
             return false;

@@ -27,7 +27,7 @@ public sealed class AvrMcu : IMcuEngine, IAvrHost
     private ulong _trackT0;
     private uint _trackDt;
     private int _trackCount;
-    private ulong _oneWire;
+    private UInt128 _oneWire;
     private readonly AvrGdbStub? _gdb;
     private ulong _reachedNs;
 
@@ -50,7 +50,7 @@ public sealed class AvrMcu : IMcuEngine, IAvrHost
             _chip.LoadHex(File.ReadAllText(options.Hex));
             if (options.Debug)
             {
-                _gdb = new AvrGdbStub(this, _chip.Core);
+                _gdb = new AvrGdbStub(this, _chip.Core, _chip.SideEffectRegisters);
                 _chip.Ports.LevelChanged += _gdb.LevelChanged;
             }
         }
@@ -95,7 +95,9 @@ public sealed class AvrMcu : IMcuEngine, IAvrHost
 
     public bool PostPinLevel(ulong t, int gpio, bool level)
     {
-        if (_oneWireHold.TryGetValue(gpio, out var hold) && AvrChip.NsToCycles(t) < hold) return true;
+        // Una línea de 1-Wire la hace el micro con las llamadas (como el módulo del ESP32): lo que el MNA vio de ella llega una corrida tarde
+        // (el pulso del propio maestro, la subida por el pull-up) y caería en otra ranura; suelta lee 1 salvo cuando el dispositivo la baja.
+        if (gpio < 128 && ((_oneWire >> gpio) & UInt128.One) != 0) return true;
         _chip.Ports.Input(AvrChip.NsToCycles(t), gpio, level);
         return true;
     }
@@ -125,7 +127,9 @@ public sealed class AvrMcu : IMcuEngine, IAvrHost
 
     public bool SupportsBusCalls => true;
 
-    public bool PostBusPins(ulong t, uint kind, ulong mask)
+    public bool PostBusPins(ulong t, uint kind, ulong mask) => PostBusPinsWide(t, kind, mask);
+
+    public bool PostBusPinsWide(ulong t, uint kind, UInt128 mask)
     {
         if (kind == CosimRecords.BusSpiCs) _chip.Spi.CsMask = mask;
         else if (kind == CosimRecords.BusOneWire) UseOneWire(mask);
@@ -222,7 +226,9 @@ public sealed class AvrMcu : IMcuEngine, IAvrHost
         return true;
     }
 
-    public bool PostPinBreaks(ulong t, ulong fall, ulong rise)
+    public bool PostPinBreaks(ulong t, ulong fall, ulong rise) => PostPinBreaksWide(t, fall, rise);
+
+    public bool PostPinBreaksWide(ulong t, UInt128 fall, UInt128 rise)
     {
         if (_gdb is null) return false;
         At(t, () => _gdb.PinBreaks(fall, rise));
@@ -274,27 +280,35 @@ public sealed class AvrMcu : IMcuEngine, IAvrHost
     /// Las líneas de 1-Wire se atienden por llamadas, como en el ESP32: al bajar el maestro la línea (salida a 0) va el evento 0 y al
     /// soltarla el 1 con lo que estuvo baja; si el dispositivo contesta tirando de la línea, el pin se lee bajo en su ventana.
     /// </summary>
-    private void UseOneWire(ulong mask)
+    private void UseOneWire(UInt128 mask)
     {
         _oneWire = mask;
         if (_oneWireHooked) return;
         _oneWireHooked = true;
         _chip.Ports.OutputChanged += (cycle, gpio, level) =>
         {
-            if ((_oneWire >> gpio & 1) == 0 || level || !_chip.Ports.IsOutput(gpio)) return;
+            if (gpio >= 128 || ((_oneWire >> gpio) & UInt128.One) == 0 || !_chip.Ports.IsOutput(gpio)) return;
+            // La OneWire de AVR acaba la ranura de escritura llevando la salida a 1 (DIRECT_WRITE_HIGH), sin pasar a entrada: también suelta.
+            if (level)
+            {
+                Release(cycle, gpio);
+                return;
+            }
             _lowSince[gpio] = cycle;
             uint r = Call1W(cycle, gpio, 0, 0);
             if ((r & 1) != 0) Hold(gpio, cycle, r);
         };
-        _chip.Ports.Released += (cycle, gpio) =>
-        {
-            if ((_oneWire >> gpio & 1) == 0 || !_lowSince.Remove(gpio, out ulong since)) return;
-            ulong lowNs = AvrChip.CyclesToNs(cycle) - AvrChip.CyclesToNs(since);
-            uint r = Call1W(cycle, gpio, 1, (uint)Math.Min(lowNs, uint.MaxValue));
-            if ((r & 1) != 0) Hold(gpio, cycle, r);
-            // Sin respuesta, la línea sube por su pull-up en el acto (el mundo lo diría una corrida tarde).
-            else if (!_oneWireHold.TryGetValue(gpio, out ulong end) || end <= cycle) _chip.Ports.Input(cycle, gpio, true);
-        };
+        _chip.Ports.Released += Release;
+    }
+
+    private void Release(ulong cycle, int gpio)
+    {
+        if (gpio >= 128 || ((_oneWire >> gpio) & UInt128.One) == 0 || !_lowSince.Remove(gpio, out ulong since)) return;
+        ulong lowNs = AvrChip.CyclesToNs(cycle) - AvrChip.CyclesToNs(since);
+        uint r = Call1W(cycle, gpio, 1, (uint)Math.Min(lowNs, uint.MaxValue));
+        if ((r & 1) != 0) Hold(gpio, cycle, r);
+        // Sin respuesta, la línea sube por su pull-up en el acto (el mundo lo diría una corrida tarde).
+        else if (!_oneWireHold.TryGetValue(gpio, out ulong end) || end <= cycle) _chip.Ports.Input(cycle, gpio, true);
     }
 
     /// <summary>El dispositivo tira de la línea desde (bits 8–19) µs tras <paramref name="from"/> durante (bits 20–31) µs.</summary>

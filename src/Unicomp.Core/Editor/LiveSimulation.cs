@@ -325,7 +325,7 @@ public sealed class LiveSimulation(ComponentCatalog catalog) : IDisposable
         var lines = new Dictionary<(string, int), SerialText>();
         var bauds = new Dictionary<(string, int), uint>();
         foreach (var (engine, _, _) in cosim.Micros)
-            for (int u = 0; u < 3; u++)
+            for (int u = 0; u < CosimCoordinator.Uarts; u++)
             {
                 bauds[(engine.Reference, u)] = cosim.SerialBaud(engine.Reference, u);
                 if (cosim.SerialLines(engine.Reference, u) is not { Text.Length: > 0 } text) continue;
@@ -965,7 +965,7 @@ public sealed class LiveSimulation(ComponentCatalog catalog) : IDisposable
     /// Los puntos de parada por pin de un micro emulado (bits por GPIO, bajada y subida): paran el micro y el mundo en el instante
     /// del flanco, de entrada o de salida. False si el micro no se emula o su módulo no tiene depurador.
     /// </summary>
-    public bool SetPinBreaks(string reference, ulong fall, ulong rise)
+    public bool SetPinBreaks(string reference, UInt128 fall, UInt128 rise)
     {
         lock (_gate) return _cosim?.SetPinBreaks(reference, fall, rise) ?? false;
     }

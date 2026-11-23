@@ -69,8 +69,14 @@ public interface IMcuPort
     /// <summary>Los GPIO con un dispositivo de 1-Wire en su red (un bit por GPIO).</summary>
     ulong OneWireMask => 0;
 
+    /// <summary>Los pines con 1-Wire, hasta el número 127.</summary>
+    UInt128 OneWirePins => OneWireMask;
+
     /// <summary>Los GPIO que hacen de CS de un dispositivo SPI.</summary>
     ulong SpiCsMask => 0;
+
+    /// <summary>Los CS de SPI, hasta el número 127.</summary>
+    UInt128 SpiCsPins => SpiCsMask;
 
     /// <summary>El micro atiende el 1-Wire y el SPI por llamadas (layout 1.2): las redes de 1-Wire ya no piden modo fino.</summary>
     void UseBusCalls() { }
@@ -185,6 +191,9 @@ public sealed class CosimCoordinator : IDisposable
     /// <summary>Cuánto texto de cada UART se guarda: lo que el monitor enseña.</summary>
     public const int SerialKeep = 48 * 1024;
 
+    /// <summary>UART que lleva cada micro hacia el monitor: las tres del ESP32 y las cuatro de la Mega 2560.</summary>
+    public const int Uarts = 4;
+
     /// <summary>
     /// Cortes seguidos sin avanzar que se admiten: el módulo guarda hasta 1 MiB que no cupo en M2W (de 64 KiB como poco) y lo
     /// vacía en corridas de resto, que pueden no avanzar mientras tanto (16 como mucho).
@@ -207,7 +216,7 @@ public sealed class CosimCoordinator : IDisposable
     public bool SendSerial(string reference, int uart, ReadOnlySpan<byte> bytes)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(uart);
-        ArgumentOutOfRangeException.ThrowIfGreaterThan(uart, 2);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(uart, Uarts - 1);
         if (_slots.FirstOrDefault(s => s.Engine.Reference == reference) is not { Live: true } slot) return false;
         slot.QueueRx(uart, bytes);
         return true;
@@ -270,7 +279,7 @@ public sealed class CosimCoordinator : IDisposable
     /// Los puntos de parada por pin del micro (un bit por GPIO, de bajada y de subida): van al micro al principio de su próxima
     /// corrida y paran en el instante exacto del flanco, de entrada o de salida. False si el micro no corre o no tiene depurador.
     /// </summary>
-    public bool SetPinBreaks(string reference, ulong fall, ulong rise)
+    public bool SetPinBreaks(string reference, UInt128 fall, UInt128 rise)
     {
         if (_slots.FirstOrDefault(s => s.Engine.Reference == reference) is not { Live: true } slot || !slot.Engine.SupportsDebug) return false;
         slot.PinBreaks = (fall, rise);
@@ -471,14 +480,14 @@ public sealed class CosimCoordinator : IDisposable
 
         private readonly Queue<Out> _queue = new();
         private readonly List<byte> _uartBytes = [];
-        private readonly SerialLog[] _serial = [new(SerialKeep), new(SerialKeep), new(SerialKeep)];
+        private readonly SerialLog[] _serial = [new(SerialKeep), new(SerialKeep), new(SerialKeep), new(SerialKeep)];
         private readonly HashSet<(int, string)> _notices = [];
         private readonly char[] _chars = new char[CosimRecords.MaxUartTx + 4];
-        private readonly Decoder[] _decoders = [Encoding.UTF8.GetDecoder(), Encoding.UTF8.GetDecoder(), Encoding.UTF8.GetDecoder()];
+        private readonly Decoder[] _decoders = [Encoding.UTF8.GetDecoder(), Encoding.UTF8.GetDecoder(), Encoding.UTF8.GetDecoder(), Encoding.UTF8.GetDecoder()];
         private readonly int[] _track = new int[CosimLayout.AnalogPins * CosimLayout.AnalogMaxSamples];
-        private readonly Queue<byte>[] _rx = [new(), new(), new()];
-        private readonly uint[] _baud = [115_200, 115_200, 115_200];
-        private readonly ulong[] _rxFree = new ulong[3];
+        private readonly Queue<byte>[] _rx = [new(), new(), new(), new()];
+        private readonly uint[] _baud = [115_200, 115_200, 115_200, 115_200];
+        private readonly ulong[] _rxFree = new ulong[Uarts];
         private ulong _lastScheduled, _lastPosted, _delay, _runFrom;
         private int _samples;
         private bool _first = true;
@@ -486,7 +495,7 @@ public sealed class CosimCoordinator : IDisposable
         public IMcuEngine Engine { get; } = engine;
         public IMcuPort Port { get; } = port;
         public ulong Offset => offset;
-        public (ulong Fall, ulong Rise)? PinBreaks { get; set; }
+        public (UInt128 Fall, UInt128 Rise)? PinBreaks { get; set; }
         public ulong LastInstructions { get; set; }
         public long LastRead { get; set; }
         public bool BreakRequested { get; set; }
@@ -496,11 +505,11 @@ public sealed class CosimCoordinator : IDisposable
         public int[] LastSample { get; } = new int[CosimLayout.AnalogPins];
         public TimeSpan MicroWall { get; private set; }
 
-        public string Serial(int uart) => uart is >= 0 and < 3 ? _serial[uart].ToString() : "";
+        public string Serial(int uart) => uart is >= 0 and < Uarts ? _serial[uart].ToString() : "";
 
-        public SerialText SerialSnapshot(int uart) => uart is >= 0 and < 3 ? _serial[uart].Snapshot() : SerialText.Empty;
+        public SerialText SerialSnapshot(int uart) => uart is >= 0 and < Uarts ? _serial[uart].Snapshot() : SerialText.Empty;
 
-        public uint Baud(int uart) => uart is >= 0 and < 3 ? _baud[uart] : 0;
+        public uint Baud(int uart) => uart is >= 0 and < Uarts ? _baud[uart] : 0;
 
         private bool _closed;
 
@@ -524,7 +533,7 @@ public sealed class CosimCoordinator : IDisposable
         {
             ulong start = Math.Max(Micro(from), Engine.ReachedNs);
             Span<byte> chunk = stackalloc byte[MaxRxChunk];
-            for (int u = 0; u < 3; u++)
+            for (int u = 0; u < Uarts; u++)
             {
                 if (_rx[u].Count == 0 || _rxFree[u] > start) continue;
                 int n = Math.Min(_rx[u].Count, MaxRxChunk);
@@ -555,8 +564,8 @@ public sealed class CosimCoordinator : IDisposable
                 if (Engine.SupportsBusCalls)
                 {
                     Port.UseBusCalls();
-                    if (Port.OneWireMask != 0 && !Engine.PostBusPins(0, CosimRecords.BusOneWire, Port.OneWireMask)) Fail("W2M lleno en la corrida 1");
-                    if (Port.SpiCsMask != 0 && !Engine.PostBusPins(0, CosimRecords.BusSpiCs, Port.SpiCsMask)) Fail("W2M lleno en la corrida 1");
+                    if (Port.OneWirePins != 0 && !Engine.PostBusPinsWide(0, CosimRecords.BusOneWire, Port.OneWirePins)) Fail("W2M lleno en la corrida 1");
+                    if (Port.SpiCsPins != 0 && !Engine.PostBusPinsWide(0, CosimRecords.BusSpiCs, Port.SpiCsPins)) Fail("W2M lleno en la corrida 1");
                 }
                 // Layout 1.3: el Wi-Fi del micro entra en el concentrador de radio del montaje.
                 if (Engine.SupportsNet) Port.UseNet();
@@ -567,7 +576,7 @@ public sealed class CosimCoordinator : IDisposable
             if (PinBreaks is var (fall, rise))
             {
                 PinBreaks = null;
-                if (!Engine.PostPinBreaks(start, fall, rise)) Fail("W2M lleno");
+                if (!Engine.PostPinBreaksWide(start, fall, rise)) Fail("W2M lleno");
             }
             if (BreakRequested)
             {
@@ -721,7 +730,7 @@ public sealed class CosimCoordinator : IDisposable
 
         public void OnUartTx(ulong t, int uart, uint baud, uint frameNs, ReadOnlySpan<byte> bytes)
         {
-            if (baud > 0 && uart is >= 0 and < 3) _baud[uart] = baud;
+            if (baud > 0 && uart is >= 0 and < Uarts) _baud[uart] = baud;
             int start = _uartBytes.Count;
             foreach (byte b in bytes) _uartBytes.Add(b);
             _queue.Enqueue(new Out(Schedule(t), OutKind.Uart, (uint)uart, default, start, bytes.Length, baud, frameNs, null));
