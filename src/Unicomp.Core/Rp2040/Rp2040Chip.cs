@@ -199,6 +199,12 @@ public sealed partial class Rp2040Chip : IArmBus
 
     public RpRtc Rtc { get; }
 
+    /// <summary>La radio de la Pico W en GP23–GP25 y GP29 (null en la Pico).</summary>
+    public Cyw43439? Cyw43 { get; private set; }
+
+    /// <summary>Monta el CYW43439 de la Pico W (una vez).</summary>
+    public Cyw43439 AddCyw43() => Cyw43 ??= new Cyw43439(this);
+
     private readonly RpXosc _xosc;
     private readonly RpRosc _rosc;
 

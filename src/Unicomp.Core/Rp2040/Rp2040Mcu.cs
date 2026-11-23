@@ -41,6 +41,14 @@ public sealed class Rp2040Mcu : IMcuEngine, IRp2040Host
             _chip.Load(File.ReadAllBytes(options.Image));
             _chip.Rom2.FlashWritten += () => _flashDirty = true;
             _chip.Gpio.PadChanged += PadChanged;
+            if (options.PicoW)
+            {
+                // El LED de la placa va por WL_GPIO0 de la radio: sale al mundo como el número que lo nombra en la tarjeta.
+                _chip.AddCyw43().GpioChanged += (n, level) =>
+                {
+                    if (n == 0) ((IRp2040Host)this).PinChanged(_chip.NowNs, PinState.Create(McuFamily.Rp2040WlGpio0, PinMode.GpioOutput, level));
+                };
+            }
             if (options.Debug)
             {
                 _gdb = new Rp2040GdbStub(_chip, reference);
@@ -310,8 +318,9 @@ public sealed class Rp2040Mcu : IMcuEngine, IRp2040Host
     double IRp2040Host.Analog(int row, ulong ns)
     {
         double v = Track(row, ns);
-        // GP29 de la Pico mide VSYS/3 por el divisor de la placa (no sale a ningún pin).
-        if (row == 3 && double.IsNaN(v) && _options.Gp29Volts is double fixedV) return fixedV;
+        // GP29 de la Pico mide VSYS/3 por el divisor de la placa (no sale a ningún pin); en la Pico W solo con GP25 (WL_CS) alto, y
+        // si no, lee el CLK de la radio, bajo: así distingue Arduino-Pico una placa de otra.
+        if (row == 3 && double.IsNaN(v) && _options.Gp29Volts is double fixedV) return _options.PicoW && !_chip.Gpio.Level(Cyw43439.PinCs) ? 0 : fixedV;
         return v;
     }
 
@@ -400,4 +409,7 @@ public sealed record Rp2040McuOptions(string Image)
     public double? Gp29Volts { get; init; } = (5.0 - 0.3) / 3;
 
     public double TemperatureC { get; init; } = 27;
+
+    /// <summary>La placa es una Pico W: lleva el CYW43439 (<see cref="Rp2040Chip.Cyw43"/>) en GP23–GP25 y GP29.</summary>
+    public bool PicoW { get; init; }
 }

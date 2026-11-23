@@ -156,6 +156,8 @@ public sealed class RpUart : RpPeripheral
     /// <summary>Cambió algún pin de entrada: si fue el de CTS, CTSRMIS y quizá vuelve a mandar.</summary>
     public void InputsChanged(uint changed)
     {
+        // Los pines que pueden ser su CTS (GP2, 14, 18 la UART0; GP6, 10, 22, 26 la UART1): el resto ni se mira.
+        if ((changed & (_index == 0 ? 0x00044004u : 0x04400440u)) == 0) return;
         int p = CtsPin();
         if (p < 0 || (changed >> p & 1) == 0) return;
         _ris |= 2;

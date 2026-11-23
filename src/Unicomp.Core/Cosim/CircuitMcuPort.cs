@@ -226,6 +226,8 @@ public sealed class CircuitMcuPort : IMcuPort
     public void ApplyPinState(ulong worldNs, PinState state)
     {
         if (_ledGpio >= 0 && state.Gpio == _ledGpio) BoardLedOn = state.Mode is PinMode.GpioOutput or PinMode.PeripheralOutput && state.Level != _ledActiveLow;
+        // Lo que no es un pin del micro (el WL_GPIO0 de la radio de la Pico W) solo cuenta para el LED de la placa.
+        if (state.Gpio >= Pins) return;
         int g = state.Gpio, i = _index[g];
         if (i < 0) return;
         var before = _pins.State(i);

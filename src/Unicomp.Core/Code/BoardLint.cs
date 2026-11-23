@@ -84,24 +84,22 @@ public static partial class BoardLint
                 list.Add(new CodeDiagnostic(file, lines.Position(ble.Index), null, DiagnosticSeverity.Information,
                     "El micro emulado no emula Bluetooth (BLE): el sketch compila pero en la simulación no anuncia ni conecta", Source));
 
-            // La Pico W: el Wi-Fi y el LED de la placa van por el CYW43439, que no se emula.
+            // La Pico W: su CYW43439 arranca y enciende el LED, pero el aire está vacío (no hay redes que encontrar).
             if (card.NotEmulated.Contains("wifi") && WifiUse().Match(text) is { Success: true } w43)
                 list.Add(new CodeDiagnostic(file, lines.Position(w43.Index), null, DiagnosticSeverity.Warning, NoRadio, Source));
-            if (card.NotEmulated.Contains("led-cyw43") && LedBuiltin().Match(text) is { Success: true } led43)
-                list.Add(new CodeDiagnostic(file, lines.Position(led43.Index), null, DiagnosticSeverity.Warning, NoCywLed("LED_BUILTIN"), Source));
         }
 
         return [.. list.Distinct()];
     }
 
-    private const string NoRadio = "La Pico W emulada no tiene el chip de radio CYW43439: el Wi-Fi no conecta en la simulación (no encuentra redes ni da IP); en la placa real sí";
+    private const string NoRadio = "La Pico W emulada arranca su CYW43439 en un aire sin redes: el Wi-Fi no conecta en la simulación (no encuentra la red ni da IP; un escaneo no ve ninguna); en la placa real sí";
 
-    private static string NoCywLed(string what) =>
-        $"El LED de la Pico W va por el chip de radio CYW43439, que no se emula: {what} no lo enciende en la simulación (en la placa real sí). Para verlo, ponga un LED con su resistencia en un GP";
+    private const string NoMicroPythonW =
+        "MicroPython para la Pico W (RPI_PICO_W) no está en el gestor de placas: con el de la Pico no hay módulo network y Pin(\"LED\") mueve GP25, que en la Pico W es el CS de la radio y no enciende el LED. Con Arduino-Pico (rpipicow) el LED y el Wi-Fi sí van";
 
     /// <summary>
     /// Los avisos de la placa en un programa de MicroPython: en la Pico W, el Wi-Fi (<c>network.WLAN</c>) y el LED de la placa
-    /// (<c>Pin("LED")</c>), que van por el CYW43439 y no se emulan.
+    /// (<c>Pin("LED")</c>) necesitan el MicroPython de la Pico W, que no está en el gestor de placas.
     /// </summary>
     public static IReadOnlyList<CodeDiagnostic> CheckPython(IReadOnlyDictionary<string, string> files, McuCard card)
     {
@@ -113,10 +111,10 @@ public static partial class BoardLint
             // Los comentarios de Python fuera: de # al final de la línea (sin mirar si va dentro de una cadena).
             string text = PythonComment().Replace(raw, m => new string(' ', m.Length));
             var lines = new LineIndex(text);
-            if (card.NotEmulated.Contains("wifi") && PythonWlan().Match(text) is { Success: true } w)
-                list.Add(new CodeDiagnostic(file, lines.Position(w.Index), lines.Position(w.Index + w.Length), DiagnosticSeverity.Warning, NoRadio, Source));
-            if (card.NotEmulated.Contains("led-cyw43") && PythonLed().Match(text) is { Success: true } l)
-                list.Add(new CodeDiagnostic(file, lines.Position(l.Index), lines.Position(l.Index + l.Length), DiagnosticSeverity.Warning, NoCywLed("Pin(\"LED\")"), Source));
+            if (card.NotEmulated.Contains("micropython-w") && PythonWlan().Match(text) is { Success: true } w)
+                list.Add(new CodeDiagnostic(file, lines.Position(w.Index), lines.Position(w.Index + w.Length), DiagnosticSeverity.Warning, NoMicroPythonW, Source));
+            if (card.NotEmulated.Contains("micropython-w") && PythonLed().Match(text) is { Success: true } l)
+                list.Add(new CodeDiagnostic(file, lines.Position(l.Index), lines.Position(l.Index + l.Length), DiagnosticSeverity.Warning, NoMicroPythonW, Source));
         }
 
         return list;
@@ -330,9 +328,6 @@ public static partial class BoardLint
 
     [GeneratedRegex(@"#\s*include\s*<(?:BLEDevice|NimBLEDevice|BluetoothSerial)\.h>|\bBLEDevice\s*::\s*init\s*\(")]
     private static partial Regex Ble();
-
-    [GeneratedRegex(@"\bLED_BUILTIN\b")]
-    private static partial Regex LedBuiltin();
 
     [GeneratedRegex(@"#[^\n]*")]
     private static partial Regex PythonComment();

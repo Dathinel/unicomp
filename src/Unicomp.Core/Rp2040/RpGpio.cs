@@ -60,6 +60,9 @@ public sealed class RpGpio : RpPeripheral
 
     public uint PadOe => _padOe;
 
+    /// <summary>Pines unidos a algo de la propia placa (el CYW43439 de la Pico W): su <see cref="PinState"/> no sale al anfitrión.</summary>
+    public uint Internal { get; set; }
+
     /// <summary>Cambió lo que sale hacia un pad (habilitación, nivel): el 1-Wire y el CS de SPI por llamadas.</summary>
     public event Action<int, bool, bool>? PadChanged;
 
@@ -92,12 +95,18 @@ public sealed class RpGpio : RpPeripheral
         }
     }
 
-    /// <summary>Recalcula la salida de todos los pines y la manda al mundo si cambió (y las entradas, que en salida se leen a sí mismas).</summary>
-    public void Refresh()
+    /// <summary>
+    /// Recalcula la salida de los pines (todos, o los de <paramref name="pins"/> cuando solo cambió lo que saca un periférico ya elegido:
+    /// el PIO de la Pico W mueve su bus millones de veces) y la manda al mundo si cambió (y las entradas, que en salida se leen a sí mismas).
+    /// </summary>
+    public void Refresh(uint pins = uint.MaxValue)
     {
-        uint padOut = 0, padOe = 0;
+        bool all = pins == uint.MaxValue;
+        if (all) InputMasks();
+        uint padOut = _padOut & ~pins, padOe = _padOe & ~pins;
         for (int pin = 0; pin < Pins; pin++)
         {
+            if ((pins >> pin & 1) == 0) continue;
             var d = Drive(pin);
             uint c = _ctrl[pin];
             bool o = (c >> 8 & 3) switch { 0 => d.Out, 1 => !d.Out, 2 => false, _ => true };
@@ -111,6 +120,8 @@ public sealed class RpGpio : RpPeripheral
             if (f == FuncI2c) _softI2cCandidate |= 1u << pin;
             else if (f != FuncSio) _softI2cCandidate &= ~(1u << pin);
             bool soft = f == FuncSio && (_softI2cCandidate >> pin & 1) != 0;
+            // Los pines que no salen de la placa (la radio de la Pico W) no van al mundo: su reloj de bus cambia millones de veces.
+            if ((Internal >> pin & 1) != 0) continue;
             if (soft) d = d with { Signal = (pin & 1) == 0 ? I2cBus.Signals[pin >> 1 & 1].Sda : I2cBus.Signals[pin >> 1 & 1].Scl };
             var mode = e ? (f is FuncSio or FuncPio0 or FuncPio1 ? PinMode.GpioOutput : PinMode.PeripheralOutput) : PinMode.Input;
             // El I²C saca solo ceros (drenador abierto): en la frontera el pin queda suelto en alto con su señal y las transacciones van por llamadas.
@@ -128,36 +139,51 @@ public sealed class RpGpio : RpPeripheral
                 Chip.Host.PinChanged(Chip.NowNs, state);
             }
         }
-        uint softNow = SoftI2cPins;
+        uint softNow = all ? SoftI2cPins : _lastSoft;
         uint changed = (padOut ^ _padOut) | (padOe ^ _padOe) | (softNow ^ _lastSoft);
         _lastSoft = softNow;
         _padOut = padOut;
         _padOe = padOe;
-        if (changed != 0 && PadChanged is { } handler)
-            for (int pin = 0; pin < Pins; pin++)
-                if ((changed >> pin & 1) != 0) handler(pin, (padOe >> pin & 1) != 0, (padOut >> pin & 1) != 0);
+        if (PadChanged is { } handler)
+            for (uint m = changed; m != 0; m &= m - 1)
+            {
+                int pin = System.Numerics.BitOperations.TrailingZeroCount(m);
+                handler(pin, (padOe >> pin & 1) != 0, (padOut >> pin & 1) != 0);
+            }
         Inputs();
-        Chip.Pwm.Publish();
+        if (all) Chip.Pwm.Publish();
+    }
+
+    private uint _inputEnable, _inputInvert, _inputLow, _inputHigh;
+
+    private void InputMasks()
+    {
+        (_inputEnable, _inputInvert, _inputLow, _inputHigh) = (0, 0, 0, 0);
+        for (int pin = 0; pin < Pins; pin++)
+        {
+            uint bit = 1u << pin;
+            if ((Chip.Pads.Pad(pin) & 0x40) != 0) _inputEnable |= bit;
+            switch (_ctrl[pin] >> 16 & 3)
+            {
+                case 1: _inputInvert |= bit; break;
+                case 2: _inputLow |= bit; break;
+                case 3: _inputHigh |= bit; break;
+            }
+        }
     }
 
     private void Inputs()
     {
-        uint levels = 0;
-        for (int pin = 0; pin < Pins; pin++)
-        {
-            uint bit = 1u << pin;
-            bool raw = (_padOe & bit) != 0 ? (_padOut & bit) != 0 : (_world & bit) != 0;
-            if ((Chip.Pads.Pad(pin) & 0x40) == 0) raw = false;
-            bool v = (_ctrl[pin] >> 16 & 3) switch { 0 => raw, 1 => !raw, 2 => false, _ => true };
-            if (v) levels |= bit;
-        }
+        // IE del pad y INOVER de cada pin, en máscaras (las rehace el Refresh completo, que es el que sigue a sus escrituras).
+        uint raw = ((_padOe & _padOut) | (~_padOe & _world)) & _inputEnable;
+        uint levels = ((raw ^ _inputInvert) & ~_inputLow) | _inputHigh;
         uint changed = levels ^ _levels;
         uint old = _levels;
         _levels = levels;
         if (changed == 0) return;
-        for (int pin = 0; pin < Pins; pin++)
+        for (uint m = changed; m != 0; m &= m - 1)
         {
-            if ((changed >> pin & 1) == 0) continue;
+            int pin = System.Numerics.BitOperations.TrailingZeroCount(m);
             bool v = (levels >> pin & 1) != 0;
             bool irqLevel = (_ctrl[pin] >> 28 & 3) switch { 0 => v, 1 => !v, 2 => false, _ => true };
             bool wasIrq = (_ctrl[pin] >> 28 & 3) switch { 0 => (old >> pin & 1) != 0, 1 => (old >> pin & 1) == 0, 2 => false, _ => true };
@@ -216,7 +242,7 @@ public sealed class RpGpio : RpPeripheral
         for (int core = 0; core < 2; core++)
         {
             bool any = false;
-            for (int r = 0; r < 4 && !any; r++) any = ((Raw(r) & _inte[core, r]) | _intf[core, r]) != 0;
+            for (int r = 0; r < 4 && !any; r++) any = (_inte[core, r] | _intf[core, r]) != 0 && ((Raw(r) & _inte[core, r]) | _intf[core, r]) != 0;
             Chip.SetIrq(core, Rp2040Chip.IrqIoBank0, any);
         }
     }
