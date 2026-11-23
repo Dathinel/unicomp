@@ -9,6 +9,30 @@ using Unicomp.Core.Sync;
 namespace Unicomp.Core.Cosim;
 
 /// <summary>
+/// Un micro como esclavo I²C (la TWI del AVR con TWAR): el bus le pasa lo que hace el maestro y él contesta con ACK o con el dato. Sin
+/// estirar SCL entre micros: el maestro no espera a que el programa del esclavo atienda cada byte.
+/// </summary>
+public interface II2cTarget
+{
+    /// <summary>Los pines de SDA y SCL del esclavo (números de la frontera).</summary>
+    int SdaGpio { get; }
+
+    int SclGpio { get; }
+
+    /// <summary>SLA+R/W: true (ACK) si la dirección es la suya (TWAR, TWAMR, llamada general) con TWEN y TWEA.</summary>
+    bool Address(int address, bool read);
+
+    /// <summary>Un byte del maestro: ACK según TWEA.</summary>
+    bool Write(byte value);
+
+    /// <summary>Un byte que el maestro lee: lo que el esclavo tenga en TWDR.</summary>
+    byte Read();
+
+    /// <summary>Parada (o reinicio) del maestro.</summary>
+    void StopCondition();
+}
+
+/// <summary>
 /// Los buses I²C de un micro emulado, por transacción y con comprobación eléctrica (§2.3, «Buses», y §2.4.6, «Llamadas
 /// síncronas»). Cada evento que entrega lcgamboa (inicio, byte escrito, byte pedido, fin) llega como una llamada y se atiende
 /// en el acto contra los dispositivos de descriptor que cuelgan de las mismas redes que SDA y SCL. En cada inicio se mira el
@@ -125,6 +149,12 @@ public sealed class I2cBus
                 Flush();
                 bool read = ev == 0;
                 _target = null;
+                if (MicroTarget(bus, address, read))
+                {
+                    _failed = false;
+                    _startTime = t;
+                    return 0;
+                }
                 _startTime = t;
                 _failed = !Check(bus, address, out _target);
                 _pending.Append(string.Create(CultureInfo.InvariantCulture, $"{(read ? "R" : "W")} 0x{address:X2}"));
@@ -137,17 +167,31 @@ public sealed class I2cBus
                 if (read) _pending.Append(" →");
                 return 0;
             case 5:
+                if (_slave is { } mw)
+                {
+                    bool mack = mw.Write((byte)b);
+                    _pending.Append(string.Create(CultureInfo.InvariantCulture, $" {(byte)b:X2}{(mack ? "" : " NACK")}"));
+                    return mack ? 0u : 1u;
+                }
                 if (_failed || _target is null) return 1;
                 bool ack = DeviceBank.I2c(_target.Device, new I2cTransaction(I2cEventKind.Write, false, (byte)b, t)).Ack;
                 _pending.Append(string.Create(CultureInfo.InvariantCulture, $" {(byte)b:X2}{(ack ? "" : " NACK")}"));
                 return ack ? 0u : 1u;
             case 6:
+                if (_slave is { } mr)
+                {
+                    byte mv = mr.Read();
+                    _pending.Append(string.Create(CultureInfo.InvariantCulture, $" {mv:X2}"));
+                    return mv;
+                }
                 if (_failed || _target is null) return 0xFF;
                 var r = DeviceBank.I2c(_target.Device, new I2cTransaction(I2cEventKind.Read, true, 0, t));
                 byte value = r.Ack ? r.Data : (byte)0xFF;
                 _pending.Append(string.Create(CultureInfo.InvariantCulture, $" {value:X2}"));
                 return value;
             case 3:
+                _slave?.StopCondition();
+                _slave = null;
                 if (_target is not null && !_failed) DeviceBank.I2c(_target.Device, new I2cTransaction(I2cEventKind.Stop, false, 0, t));
                 Flush();
                 (_target, _failed) = (null, false);
@@ -155,6 +199,26 @@ public sealed class I2cBus
             default:
                 return 0;
         }
+    }
+
+    /// <summary>Los otros micros del montaje que pueden ser esclavos I²C, con las redes de su SDA y su SCL.</summary>
+    public Func<IEnumerable<(string Reference, int Sda, int Scl, II2cTarget Target)>>? Micros { get; set; }
+
+    private II2cTarget? _slave;
+
+    // Un micro esclavo en este bus con esa dirección (su TWAR): el primero que contesta con ACK.
+    private bool MicroTarget(int bus, int address, bool read)
+    {
+        _slave = null;
+        if (Micros is null || BusNodes(bus) is not { } lines) return false;
+        foreach (var (reference, sda, scl, target) in Micros())
+            if (sda > 0 && scl > 0 && Same(sda, lines.Sda) && Same(scl, lines.Scl) && target.Address(address, read))
+            {
+                _slave = target;
+                _pending.Append(string.Create(CultureInfo.InvariantCulture, $"{(read ? "R" : "W")} 0x{address:X2} ({reference})"));
+                return true;
+            }
+        return false;
     }
 
     private void Flush()

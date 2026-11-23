@@ -7,10 +7,13 @@ namespace Unicomp.Core.Avr;
 /// sin ACK, 0x28/0x30 dato enviado, 0x40/0x48 SLA+R, 0x50/0x58 dato recibido con ACK o NACK, 0xF8 nada). Cada acción la atiende el
 /// mundo al empezar, por una llamada de I²C como las del ESP32 (<see cref="CosimRecords.CallI2c"/>: inicio de lectura o escritura con
 /// la dirección, byte escrito, byte pedido y parada), y TWINT sube cuando acabaría en el bus: 9 periodos de SCL un byte, uno el
-/// inicio, con SCL = F_CPU / (16 + 2·TWBR·4^TWPS). SDA y SCL quedan en drenador abierto mientras TWEN. Simplificaciones declaradas:
-/// sin modo esclavo, sin pérdida de arbitraje y sin estirar SCL.
+/// inicio, con SCL = F_CPU / (16 + 2·TWBR·4^TWPS). SDA y SCL quedan en drenador abierto mientras TWEN. Como esclava (TWAR, TWAMR, la
+/// llamada general con TWGCE) contesta a otro micro del montaje por <see cref="II2cTarget"/>: la dirección se reconoce de forma
+/// asíncrona (despierta de Power-down, tabla 9-1) y cada suceso del maestro (0x60/0x70 SLA+W, 0x80/0x88/0x90/0x98 dato, 0xA0 parada,
+/// 0xA8 SLA+R, 0xB8/0xC0 dato enviado) sube TWINT cuando el programa ha atendido el anterior. Simplificaciones declaradas: sin pérdida
+/// de arbitraje y sin estirar SCL (entre micros el maestro no espera al programa del esclavo: lee lo que haya en TWDR).
 /// </summary>
-public sealed class AvrTwi : AvrPeripheral
+public sealed class AvrTwi : AvrPeripheral, II2cTarget
 {
     public const int Twbr = 0xB8, Twsr = 0xB9, Twar = 0xBA, Twdr = 0xBB, Twcr = 0xBC, Twamr = 0xBD;
 
@@ -37,7 +40,7 @@ public sealed class AvrTwi : AvrPeripheral
         core.MapIo(Twar, _ => _twar, (_, v) => _twar = v);
         core.MapIo(Twamr, _ => _twamr, (_, v) => _twamr = v);
         core.MapIo(Twdr, _ => _twdr, (_, v) => WriteData(v));
-        core.MapIo(Twcr, _ => _twcr, (_, v) => WriteControl(v));
+        core.MapIo(Twcr, _ => _twcr, (_, v) => WhenRunning(() => WriteControl(v)));
     }
 
     /// <summary>Transacciones iniciadas (para las pruebas y la tarjeta).</summary>
@@ -45,7 +48,8 @@ public sealed class AvrTwi : AvrPeripheral
 
     public void Reset()
     {
-        (_twbr, _twsr, _twar, _twdr, _twcr, _twamr, _phase) = (0, 0xF8, 0, 0xFF, 0, 0, Phase.Idle);
+        (_twbr, _twsr, _twar, _twdr, _twcr, _twamr, _phase, _slave) = (0, 0xF8, 0, 0xFF, 0, 0, Phase.Idle, Slave.None);
+        _slaveEvents.Clear();
         Pins();
         Irq();
         Reschedule(ulong.MaxValue);
@@ -72,11 +76,15 @@ public sealed class AvrTwi : AvrPeripheral
         if ((v & 0x04) == 0)
         {
             _phase = Phase.Idle;
+            _slave = Slave.None;
+            _slaveEvents.Clear();
             Reschedule(ulong.MaxValue);
             Irq();
             return;
         }
-        if (clear) Act();
+        // Borrar TWINT como esclava (sin TWSTA) da paso al siguiente suceso del maestro; si no, es una acción de maestro.
+        if (clear && (v & 0x20) == 0 && (_slave != Slave.None || _slaveEvents.Count > 0)) Present();
+        else if (clear) Act();
         Irq();
     }
 
@@ -152,4 +160,66 @@ public sealed class AvrTwi : AvrPeripheral
     }
 
     private void Irq() => Core.SetIrq(_vector, (_twcr & 0x81) == 0x81);
+
+    public int SdaGpio => _sda;
+
+    public int SclGpio => _scl;
+
+    private enum Slave { None, Receiver, General, Transmitter }
+
+    private Slave _slave;
+    private readonly Queue<(byte Status, int Data)> _slaveEvents = new();
+
+    public bool Address(int address, bool read)
+    {
+        // Sin TWEN o sin TWEA la TWI no contesta a su dirección (hoja, «Slave Receiver Mode»).
+        if ((_twcr & 0x44) != 0x44) return false;
+        bool general = address == 0 && !read && (_twar & 1) != 0;
+        if (!general && ((address ^ (_twar >> 1)) & ~(_twamr >> 1) & 0x7F) != 0) return false;
+        _slave = read ? Slave.Transmitter : general ? Slave.General : Slave.Receiver;
+        Post(read ? (byte)0xA8 : general ? (byte)0x70 : (byte)0x60, -1);
+        return true;
+    }
+
+    public bool Write(byte value)
+    {
+        if (_slave is not (Slave.Receiver or Slave.General)) return false;
+        bool ack = (_twcr & 0x40) != 0;
+        bool general = _slave == Slave.General;
+        Post(general ? (ack ? (byte)0x90 : (byte)0x98) : ack ? (byte)0x80 : (byte)0x88, value);
+        if (!ack) _slave = Slave.None;
+        return ack;
+    }
+
+    public byte Read()
+    {
+        if (_slave != Slave.Transmitter) return 0xFF;
+        byte value = _twdr;
+        Post(0xB8, -1);
+        return value;
+    }
+
+    public void StopCondition()
+    {
+        // El receptor ve la parada (0xA0); el transmisor, el NACK del último byte que pide el maestro antes de parar (0xC0).
+        if (_slave is Slave.Receiver or Slave.General) Post(0xA0, -1);
+        else if (_slave == Slave.Transmitter) Post(0xC0, -1);
+        _slave = Slave.None;
+    }
+
+    private void Post(byte status, int data)
+    {
+        _slaveEvents.Enqueue((status, data));
+        if ((_twcr & 0x80) == 0) Present();
+    }
+
+    // El siguiente suceso del maestro, si el programa ya atendió el anterior (TWINT a 0).
+    private void Present()
+    {
+        if (!_slaveEvents.TryDequeue(out var e)) return;
+        _twsr = (byte)(e.Status | (_twsr & 3));
+        if (e.Data >= 0) _twdr = (byte)e.Data;
+        _twcr |= 0x80;
+        Irq();
+    }
 }

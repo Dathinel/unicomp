@@ -374,6 +374,9 @@ public sealed class CircuitMcuPort : IMcuPort
         _ => (1u, 0u),
     };
 
+    /// <summary>La red del pin <paramref name="gpio"/> de este micro (−1 si no está en la frontera).</summary>
+    public int NodeOf(int gpio) => GpioNode(gpio);
+
     private int GpioNode(int g) => g >= 0 && g < Pins && _index[g] >= 0 ? _pins.Nodes[3 + _index[g]] : -1;
 
     // Los GPIO de dispositivos SPI con el CS bajo ahora (por los eventos 1 de Spi: un bit por GPIO).
