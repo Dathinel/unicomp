@@ -25,6 +25,12 @@ internal static class Program
     /// <summary>Lo pedido con <c>--capturar</c> (MainWindow.Capture), o <c>null</c>.</summary>
     public static CaptureOptions? Capture { get; private set; }
 
+    /// <summary>Lo pedido con <c>--caos</c> (MainWindow.Chaos, docs\caos.md), o <c>null</c>.</summary>
+    public static Services.Chaos.ChaosOptions? Chaos { get; private set; }
+
+    /// <summary>El código de salida del proceso: el modo caos pone 2 si algo falló (y 4 si la ventana se cerró antes de tiempo).</summary>
+    public static int ExitCode { get; set; }
+
     [STAThread]
     private static int Main(string[] args)
     {
@@ -44,7 +50,15 @@ internal static class Program
             return 1;
         }
 
-        Background = (Capture is not null || args.Contains("--autoprueba", StringComparer.OrdinalIgnoreCase) || args.Contains("--medir", StringComparer.OrdinalIgnoreCase))
+        Chaos = Services.Chaos.ChaosOptions.Parse(args, out string? chaosError);
+        // El caos no deja rastro fuera de su carpeta: sin UNICOMP_DATOS escribiría en los datos de la persona.
+        if (chaosError is not null || Chaos is not null && !Services.AppDataPaths.Overridden)
+        {
+            return 1;
+        }
+
+        // El caos va siempre de fondo, aunque se pida --visible: mientras alguien usa el equipo no se le pone delante.
+        Background = Chaos is not null || (Capture is not null || args.Contains("--autoprueba", StringComparer.OrdinalIgnoreCase) || args.Contains("--medir", StringComparer.OrdinalIgnoreCase))
             && !args.Contains("--visible", StringComparer.OrdinalIgnoreCase);
         StartupWarmup.Start();
         try
@@ -64,6 +78,7 @@ internal static class Program
                 GC.KeepAlive(app);
             });
             Metrics.Milestone("winui_end");
+            Shell.MainWindow.ChaosMark("Main termina");
         }
 #pragma warning disable CA1031 // Último recurso: deja el motivo en un archivo junto al exe y en fallos\.
         catch (Exception ex)
@@ -92,6 +107,6 @@ internal static class Program
             return 3;
         }
 
-        return 0;
+        return ExitCode;
     }
 }

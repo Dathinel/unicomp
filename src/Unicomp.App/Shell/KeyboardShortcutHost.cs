@@ -36,6 +36,9 @@ internal sealed partial class KeyboardShortcutHost
         _root.GettingFocus += OnGettingFocus;
     }
 
+    /// <summary>Modo caos: una tecla por el mismo camino que <c>PreviewKeyDown</c>, con el foco que haya; <c>true</c> si fue un atajo.</summary>
+    public bool Press(KeyChord chord) => _intercept?.Invoke(chord) == true || _router.Dispatch(chord, false, FocusKind(null));
+
     public static KeyModifiers CurrentModifiers() => ModifierKeys.From(
         IsDown(VirtualKey.LeftControl),
         IsDown(VirtualKey.RightControl),

@@ -49,7 +49,7 @@ public sealed partial class ArduinoCli
     /// <summary>La carpeta de compilación de ese sketch: la de arduino-cli (la del IDE) o, con -Og, la propia.</summary>
     private string BuildFolderFor(string folder) => OptimizeForDebug
         ? Path.Combine(cacheFolder, "build-og", Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(folder)))[..32])
-        : IdeBuildFolder(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "arduino"), folder);
+        : IdeBuildFolder(ArduinoCache(), folder);
 
     /// <summary>
     /// Tras una compilación completa con <c>-v</c>: guarda en la carpeta de compilación lo que la rápida repite (ctags, el enlace y lo

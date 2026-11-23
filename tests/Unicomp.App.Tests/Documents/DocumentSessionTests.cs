@@ -23,6 +23,75 @@ public sealed class DocumentSessionTests
 
     private static Task<byte[]?> NoThumbnail() => Task.FromResult<byte[]?>(null);
 
+    [Fact]
+    public async Task N10_el_cierre_con_montaje_incluye_la_escritura_del_codigo_en_su_tope()
+    {
+        using var dir = new TempDirectory();
+        using var release = new ManualResetEventSlim();
+        var doc = Create(dir);
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var code = new Unicomp.App.Views.Code.Logic.CodeFile(dir.File("enlazado.ino"), new Unicomp.Core.Code.CodeDocument(),
+            write: (_, _) => { entered.SetResult(); release.Wait(TimeSpan.FromSeconds(5)); });
+        string path = dir.File("montaje.unicomp");
+        int pending = 0;
+        var closing = DocumentSavePipeline.RunAsync(
+            () => doc.SaveAsync(path, doc.Editor.Views, NoThumbnail, prepare: code.SaveAsync),
+            new CloseBudget(TimeSpan.FromMilliseconds(50)), () => pending++, e => Assert.Fail(e.Message));
+        try
+        {
+            await entered.Task.WaitAsync(TimeSpan.FromSeconds(3));
+            Assert.Null(await closing.WaitAsync(TimeSpan.FromSeconds(3)));
+            Assert.Equal(1, pending);
+            Assert.True(doc.Busy);
+            Assert.False(File.Exists(path));
+        }
+        finally
+        {
+            release.Set();
+            Assert.True(await doc.DrainAsync(TimeSpan.FromSeconds(5)));
+        }
+        Assert.True(File.Exists(path));
+    }
+
+    [Fact]
+    public async Task N10_guardar_como_reserva_el_destino_mientras_el_codigo_esta_pendiente()
+    {
+        using var dir = new TempDirectory();
+        var doc = Create(dir);
+        string old = dir.File("antes.unicomp"), target = dir.File("despues.unicomp");
+        await doc.SaveAsync(old, doc.Editor.Views, NoThumbnail);
+        var code = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var savingAs = doc.SaveAsync(target, doc.Editor.Views, NoThumbnail, prepare: () => code.Task);
+        Assert.Equal(target, doc.Path);
+        var savingAgain = doc.SaveAsync(doc.Path!, doc.Editor.Views, NoThumbnail);
+        code.SetResult();
+        Assert.Equal(SaveOutcome.Saved, await savingAs);
+        Assert.Equal(SaveOutcome.Saved, await savingAgain);
+        Assert.Equal(target, doc.Path);
+        Assert.True(File.Exists(target));
+    }
+
+    [Fact]
+    public async Task N10_nuevo_durante_la_consulta_del_candado_invalida_el_guardado()
+    {
+        using var dir = new TempDirectory();
+        var doc = Create(dir);
+        string path = dir.File("anterior.unicomp");
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var allowed = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var saving = doc.SaveAsync(path, doc.Editor.Views, NoThumbnail, allowedAsync: () =>
+        {
+            entered.SetResult();
+            return allowed.Task;
+        });
+        await entered.Task.WaitAsync(TimeSpan.FromSeconds(3));
+        doc.Replace(BreadboardKind.Points400);
+        allowed.SetResult(true);
+        Assert.Equal(SaveOutcome.Superseded, await saving);
+        Assert.False(File.Exists(path));
+        Assert.Null(doc.Path);
+    }
+
     private static int ComponentsIn(string path)
     {
         using var stream = File.OpenRead(path);
@@ -182,9 +251,12 @@ public sealed class DocumentSessionTests
         Task<SaveOutcome> first, second;
         using (HoldSaves(b))
         {
-            first = doc.SaveAsync(b, doc.Editor.Views, NoThumbnail);
+            // El arnés no tiene el hilo único de WinUI: no dejar que PrepareSave enumere el circuito mientras lo editamos.
+            var thumbnail = new TaskCompletionSource<byte[]?>(TaskCreationOptions.RunContinuationsAsynchronously);
+            first = doc.SaveAsync(b, doc.Editor.Views, () => thumbnail.Task);
             doc.Editor.Views.AddComponent("r330", new Point2(30, 10));
             second = doc.SaveAsync(doc.Path!, doc.Editor.Views, NoThumbnail);
+            thumbnail.SetResult(null);
             await Task.Delay(200);
         }
         await Task.WhenAll(first, second);
@@ -434,6 +506,84 @@ public sealed class DocumentSessionTests
         {
             SynchronizationContext.SetSynchronizationContext(before);
         }
+    }
+
+    [Fact]
+    public async Task N1_una_discrepancia_invalidada_no_llega_al_dialogo()
+    {
+        using var dir = new TempDirectory();
+        var doc = Create(dir);
+        string folder = dir.File("viejo" + UnicompFolder.Extension);
+        UnicompFolder.Save(folder, new Assembly(), null);
+        string circuit = Path.Combine(folder, "circuito.json");
+        File.AppendAllText(circuit, " ");
+        var opening = doc.OpenAsync(folder);
+        await Task.Delay(150);
+        Assert.False(opening.IsCompleted);
+        doc.Replace(BreadboardKind.Points400);
+        doc.Editor.Views.AddComponent("r330", new Point2(10, 10));
+        Assert.False(await opening);
+        Assert.Null(doc.Path);
+        Assert.Single(doc.Editor.Views.Circuit.Components);
+        Assert.True(doc.HasChanges);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task N1_la_respuesta_no_revive_una_apertura_que_quedo_atras(bool anotherOpen)
+    {
+        using var dir = new TempDirectory();
+        var doc = Create(dir);
+        string folder = dir.File("viejo" + UnicompFolder.Extension);
+        UnicompFolder.Save(folder, new Assembly(), null);
+        File.AppendAllText(Path.Combine(folder, "circuito.json"), " ");
+        var shown = new TaskCompletionSource();
+        var answer = new TaskCompletionSource<bool>();
+        Func<bool>? stillCurrent = null;
+        var opening = doc.OpenWithConfirmationAsync(folder, (_, current) =>
+        {
+            stillCurrent = current;
+            shown.SetResult();
+            return answer.Task;
+        });
+        await shown.Task.WaitAsync(TimeSpan.FromSeconds(15));
+        Assert.True(stillCurrent!());
+        string? expectedPath = null;
+        if (anotherOpen)
+        {
+            expectedPath = dir.File("otro.unicomp");
+            using (var stream = File.Create(expectedPath)) UnicompFile.Save(stream, new Assembly(), null);
+            Assert.True(await doc.OpenAsync(expectedPath));
+        }
+        else doc.Replace(BreadboardKind.Points400);
+        doc.Editor.Views.AddComponent("r330", new Point2(10, 10));
+        Assert.False(stillCurrent());
+        answer.SetResult(true);
+        Assert.False(await opening);
+        Assert.Equal(expectedPath, doc.Path);
+        Assert.Single(doc.Editor.Views.Circuit.Components);
+        Assert.True(doc.HasChanges);
+    }
+
+    [Fact]
+    public async Task N1_confirmar_la_peticion_vigente_si_abre_el_proyecto()
+    {
+        using var dir = new TempDirectory();
+        var doc = Create(dir);
+        string folder = dir.File("confirmado" + UnicompFolder.Extension);
+        UnicompFolder.Save(folder, new Assembly(), null);
+        File.AppendAllText(Path.Combine(folder, "circuito.json"), " ");
+        int questions = 0;
+        Assert.True(await doc.OpenWithConfirmationAsync(folder, (mismatch, current) =>
+        {
+            questions++;
+            Assert.Contains("circuito.json", mismatch.Files);
+            Assert.True(current());
+            return Task.FromResult(true);
+        }));
+        Assert.Equal(1, questions);
+        Assert.Equal(folder, doc.Path);
     }
 
     // La cola de la interfaz: lo que se publica espera a que la prueba lo corra.

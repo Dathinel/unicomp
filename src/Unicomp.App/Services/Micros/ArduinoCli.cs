@@ -132,7 +132,7 @@ public sealed partial class ArduinoCli(string executable, string cacheFolder)
     /// </summary>
     public static string? IdeBuild(string folder, string fqbn, string? arduinoCache = null, string? print = null)
     {
-        arduinoCache ??= Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "arduino");
+        arduinoCache ??= ArduinoCache();
         string build = IdeBuildFolder(arduinoCache, folder);
         string merged = Path.Combine(build, Path.GetFileName(folder) + ".ino.merged.bin"), options = Path.Combine(build, "build.options.json"), stamp = ImageStampFile(build);
         if (!File.Exists(merged) || !File.Exists(options) || !File.Exists(stamp) || new FileInfo(merged).Length != McuOpenOptions.FlashBytes) return null;
@@ -167,8 +167,20 @@ public sealed partial class ArduinoCli(string executable, string cacheFolder)
     /// entre procesos. Fuera de la carpeta de compilación, que arduino-cli limpia entera al empezar una compilación completa (y falla si
     /// uno de sus archivos está abierto): en <c>%LOCALAPPDATA%\Unicomp\cerrojos</c>, con la huella de la ruta como nombre.
     /// </summary>
-    public static string CompileLockFile(string build) => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Unicomp", "cerrojos",
+    /// <remarks>Con <c>ARDUINO_BUILD_CACHE_PATH</c> (el modo caos) va dentro de esa caché, junto a las carpetas que guarda.</remarks>
+    public static string CompileLockFile(string build, Func<string, string?>? environment = null) => Path.Combine(
+        CacheOverride(environment) is { } cache ? Path.Combine(cache, "cerrojos-unicomp") : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Unicomp", "cerrojos"),
         Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(Path.GetFullPath(build).ToUpperInvariant())))[..32] + ".cerrojo");
+
+    /// <summary>
+    /// La caché de compilación de arduino-cli (sus carpetas <c>sketches\</c>): la de <c>ARDUINO_BUILD_CACHE_PATH</c> si está, que
+    /// arduino-cli también lee (el modo caos la lleva a su carpeta), o la suya por omisión.
+    /// </summary>
+    public static string ArduinoCache(Func<string, string?>? environment = null) =>
+        CacheOverride(environment) ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "arduino");
+
+    private static string? CacheOverride(Func<string, string?>? environment) =>
+        (environment ?? Environment.GetEnvironmentVariable)("ARDUINO_BUILD_CACHE_PATH") is { Length: > 0 } path ? Path.GetFullPath(path) : null;
 
     /// <summary>La carpeta de compilación que arduino-cli da a un sketch: el MD5 de su ruta, en mayúsculas.</summary>
     public static string IdeBuildFolder(string arduinoCache, string folder)
@@ -527,8 +539,15 @@ public sealed partial class ArduinoCli(string executable, string cacheFolder)
     private Task<(string Stdout, string Stderr, int? Exit)> RunAsync(string[] arguments, CancellationToken cancellationToken) =>
         RunProcessAsync(Executable, ConfigFile is null ? arguments : ["--config-file", ConfigFile, .. arguments], null, cancellationToken);
 
+    /// <summary>
+    /// Donde van las órdenes de arduino-cli (compilar, placas, bibliotecas, subir): mueren con Unicomp. Sin él, una compilación en
+    /// marcha al cerrar seguía sola, huérfana (modo caos, semilla 103).
+    /// </summary>
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
+    internal static McuJobObject Job { get; } = new();
+
     /// <summary>Lanza un programa sin ventana y espera; <c>Exit</c> null si pasó <see cref="Timeout"/> (lo mata con sus hijos).</summary>
-    private static async Task<(string Stdout, string Stderr, int? Exit)> RunProcessAsync(string file, IEnumerable<string> arguments, string? workingDirectory, CancellationToken cancellationToken)
+    internal static async Task<(string Stdout, string Stderr, int? Exit)> RunProcessAsync(string file, IEnumerable<string> arguments, string? workingDirectory, CancellationToken cancellationToken)
     {
         var start = new ProcessStartInfo(file)
         {
@@ -542,6 +561,7 @@ public sealed partial class ArduinoCli(string executable, string cacheFolder)
         };
         foreach (string a in arguments) start.ArgumentList.Add(a);
         using var process = Process.Start(start) ?? throw new InvalidOperationException($"No se pudo lanzar {Path.GetFileName(file)}.");
+        if (OperatingSystem.IsWindows()) Job.TryAssign(process);
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(Timeout);
         var stdout = process.StandardOutput.ReadToEndAsync(timeout.Token);

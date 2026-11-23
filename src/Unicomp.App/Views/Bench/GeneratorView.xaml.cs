@@ -88,7 +88,7 @@ internal sealed partial class GeneratorView : UserControl
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
         {
-            return $"No se pudo leer {Path.GetFileName(path)}: {ex.Message}";
+            return $"No se pudo leer {Path.GetFileName(path)}: {Services.Notifications.ErrorText.Of(ex)}";
         }
     }
 

@@ -912,6 +912,7 @@ public sealed class LiveSimulation(ComponentCatalog catalog) : IDisposable
         _world.NowNs = _world.StepNs;
         _cosimUntil = 0;
         var targets = new List<(string Reference, CircuitMcuPort Port, II2cTarget Target, double MinVdd)>();
+        var spiTargets = new List<(CircuitMcuPort Port, ISpiTarget Target)>();
         foreach (var c in _circuit.Components)
         {
             if (!emulated.Contains(c.Reference) || sim.Elements.GetValueOrDefault(c.Reference) is not McuPins) continue;
@@ -925,6 +926,7 @@ public sealed class LiveSimulation(ComponentCatalog catalog) : IDisposable
                 _cosim.Attach(engine, port);
                 _ports.Add(port);
                 if (engine.I2cTarget is { } target) targets.Add((c.Reference, port, target, port.Family.MinVdd));
+                if (engine.SpiTarget is { } spiTarget) spiTargets.Add((port, spiTarget));
                 // Un AVR maestro sabe esperar a un esclavo que estira SCL; el ESP32 de QEMU no.
                 if (port.I2c is { } own) own.MasterWaits = port.Family != McuFamily.Esp32;
             }
@@ -936,9 +938,18 @@ public sealed class LiveSimulation(ComponentCatalog catalog) : IDisposable
             }
         }
         // Los micros que hacen de esclavo I²C (TWAR) están en el bus de los demás: el maestro los encuentra por sus redes de SDA y SCL.
+        // Un RP2040 puede ser maestro con un I2C y esclavo con el otro: él mismo está en su bus (un AVR, con una sola TWI, no).
         foreach (var port in _ports)
             if (port.I2c is { } bus)
-                bus.Micros = () => targets.Where(t => t.Port != port).Select(t => (t.Reference, t.Port.NodeOf(t.Target.SdaGpio), t.Port.NodeOf(t.Target.SclGpio), t.Port.VddNode, t.Port.GndNode, t.MinVdd, t.Target));
+                bus.Micros = () => targets.Where(t => t.Port != port || t.Port.Family == McuFamily.Rp2040)
+                    .Select(t => (t.Reference, t.Port.NodeOf(t.Target.SdaGpio), t.Port.NodeOf(t.Target.SclGpio), t.Port.VddNode, t.Port.GndNode, t.MinVdd, t.Target));
+        // SPI entre micros: el maestro avisa de los flancos de los pines que van al CS de un esclavo posible y lo busca en cada byte.
+        foreach (var port in _ports)
+        {
+            port.SpiMicros = () => spiTargets;
+            foreach (var (other, target) in spiTargets)
+                foreach (int cs in target.CsCandidates) port.AddSpiCsNode(other.NodeOf(cs));
+        }
     }
 
     /// <summary>

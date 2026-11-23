@@ -109,6 +109,8 @@ public sealed unsafe class PhysicsWorld : IDisposable
     public void ReadPoses(Span<float> poses)
     {
         if (poses.Length < BodyCount * 7) throw new ArgumentException("Hacen falta 7 floats por cuerpo.", nameof(poses));
+        // Sin cuerpos no hay nada que leer: un arreglo vacío llegaría como puntero nulo y Jolt lo rechaza.
+        if (BodyCount == 0) return;
         fixed (float* p = poses) Check(JoltNative.WorldReadPoses(W, p, BodyCount));
     }
 

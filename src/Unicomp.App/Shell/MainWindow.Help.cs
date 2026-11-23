@@ -33,7 +33,7 @@ internal sealed partial class MainWindow
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            Notify(NotificationSeverity.Error, "Hoja de atajos", $"No se pudo escribir «{path}»: {ex.Message}");
+            Notify(NotificationSeverity.Error, "Hoja de atajos", $"No se pudo escribir «{path}»: {Services.Notifications.ErrorText.Of(ex)}");
             return;
         }
 
@@ -47,11 +47,11 @@ internal sealed partial class MainWindow
         try
         {
             Directory.CreateDirectory(folder);
-            using Process? _ = Process.Start(new ProcessStartInfo("explorer.exe", $"\"{folder}\"") { UseShellExecute = false });
+            SystemAccess.OpenFolder(folder);
         }
         catch (Exception ex) when (ex is Win32Exception or InvalidOperationException or IOException or UnauthorizedAccessException)
         {
-            Notify(NotificationSeverity.Warning, "Informes de fallos", $"No se pudo abrir «{folder}»: {ex.Message}");
+            Notify(NotificationSeverity.Warning, "Informes de fallos", $"No se pudo abrir «{folder}»: {Services.Notifications.ErrorText.Of(ex)}");
         }
     }
 
@@ -59,11 +59,11 @@ internal sealed partial class MainWindow
     {
         try
         {
-            using Process? _ = Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
+            SystemAccess.Open(path);
         }
         catch (Exception ex) when (ex is Win32Exception or InvalidOperationException)
         {
-            Notify(NotificationSeverity.Warning, "No se pudo abrir " + what, $"«{path}»: {ex.Message}");
+            Notify(NotificationSeverity.Warning, "No se pudo abrir " + what, $"«{path}»: {Services.Notifications.ErrorText.Of(ex)}");
         }
     }
 }

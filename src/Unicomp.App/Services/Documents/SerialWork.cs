@@ -6,8 +6,9 @@ namespace Unicomp.App.Services.Documents;
 /// aún no ha terminado no se repite (el doble clic): se devuelve el que ya está. Cerrar espera a que se vacíe, con un tope.
 /// </summary>
 /// <remarks>Se usa desde un solo hilo (la interfaz): ni encolar ni <see cref="Busy"/> se protegen para varios hilos.</remarks>
-public sealed class SerialWork
+public sealed class SerialWork(TimeProvider? clock = null)
 {
+    private readonly TimeProvider _clock = clock ?? TimeProvider.System;
     private Task _tail = Task.CompletedTask;
     private readonly Dictionary<string, Task> _pending = new(StringComparer.Ordinal);
 
@@ -45,14 +46,17 @@ public sealed class SerialWork
     /// <summary>Espera a que la cola se vacíe (también lo que se encole mientras); false si pasa <paramref name="max"/>.</summary>
     public async Task<bool> DrainAsync(TimeSpan max)
     {
-        var deadline = DateTime.UtcNow + max;
+        var budget = new CloseBudget(max, _clock);
+        budget.Start();
         while (Busy)
         {
             var tail = _tail;
-            var left = deadline - DateTime.UtcNow;
+            var left = budget.Remaining;
             if (left <= TimeSpan.Zero) return false;
             var done = tail.ContinueWith(static _ => { }, CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.Default);
-            if (await Task.WhenAny(done, Task.Delay(left)) != done) return false;
+            using var delay = new CancellationTokenSource();
+            if (await Task.WhenAny(done, Task.Delay(left, delay.Token)) != done) return false;
+            await delay.CancelAsync();
         }
         return true;
     }

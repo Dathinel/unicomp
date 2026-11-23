@@ -182,6 +182,7 @@ public sealed partial class ArduinoCli
         };
         foreach (string a in ConfigFile is null ? arguments : ["--config-file", ConfigFile, .. arguments]) start.ArgumentList.Add(a);
         using var process = Process.Start(start) ?? throw new InvalidOperationException("No se pudo lanzar arduino-cli.");
+        if (OperatingSystem.IsWindows()) Job.TryAssign(process);
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(Timeout);
         async Task<string> Pump(StreamReader reader)

@@ -21,6 +21,12 @@ public interface IArmBus
     /// <summary>La dirección no es de nada (el chip da un fallo de bus).</summary>
     bool Faults(uint a);
 
+    /// <summary>Escribir ahí da un fallo de bus (lo de <see cref="Faults"/> y lo que no se puede escribir).</summary>
+    bool WriteFaults(uint a) => Faults(a);
+
+    /// <summary>Los ciclos de espera de buscar una instrucción en esa dirección (la caché de XIP); 0 si no hay.</summary>
+    int FetchStall(uint a) => 0;
+
     /// <summary>Una llamada a la ROM sin código (la bootrom mínima): el bus la atiende y devuelve los ciclos que costó.</summary>
     int RomCall(CortexM0 core, uint pc);
 }
@@ -565,7 +571,7 @@ public sealed partial class CortexM0
         }
         if ((a & 3) != 0) { Fault($"STR desalineado en 0x{a:X8}"); return; }
         if (a >= 0xE0000000) { Ppb.Write(this, a, v); return; }
-        if (_bus.Faults(a)) { Fault($"escritura en 0x{a:X8}, que no es de nada"); return; }
+        if (_bus.WriteFaults(a)) { Fault($"escritura en 0x{a:X8}, que no es de nada"); return; }
         _bus.Write32(this, a, v);
     }
 
@@ -573,14 +579,14 @@ public sealed partial class CortexM0
     {
         if ((a & 1) != 0) { Fault($"STRH desalineado en 0x{a:X8}"); return; }
         if (a >= 0xE0000000) { PpbNarrow(a, v, 0xFFFF); return; }
-        if (_bus.Faults(a)) { Fault($"escritura en 0x{a:X8}, que no es de nada"); return; }
+        if (_bus.WriteFaults(a)) { Fault($"escritura en 0x{a:X8}, que no es de nada"); return; }
         _bus.Write16(this, a, (ushort)v);
     }
 
     private void Store8(uint a, uint v)
     {
         if (a >= 0xE0000000) { PpbNarrow(a, v, 0xFF); return; }
-        if (_bus.Faults(a)) { Fault($"escritura en 0x{a:X8}, que no es de nada"); return; }
+        if (_bus.WriteFaults(a)) { Fault($"escritura en 0x{a:X8}, que no es de nada"); return; }
         _bus.Write8(this, a, (byte)v);
     }
 
