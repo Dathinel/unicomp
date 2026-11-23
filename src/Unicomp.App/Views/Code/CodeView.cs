@@ -264,7 +264,7 @@ internal sealed partial class CodeView : UserControl, IEditorView
             if (target is null)
             {
                 _current = null;
-                ShowEmpty("El montaje no tiene ningún micro. Pon un ESP32 (NodeMCU-32S o DevKit) desde el catálogo para escribir su programa.", []);
+                ShowEmpty("El montaje no tiene ningún micro. Pon un micro (un ESP32, una placa Uno, Nano o Mega, o una Pico) desde el catálogo para escribir su programa.", []);
                 return;
             }
         }

@@ -51,6 +51,8 @@ public sealed partial class ArduinoCli(string executable, string cacheFolder)
         // Las placas con ATmega328P (F9): la tarjeta no lleva el FQBN porque nombra la marca; sale de aquí.
         if (McuFamily.IsAvr(board))
             return McuFamily.AvrChip(board) == "atmega2560" ? "arduino:avr:mega:cpu=atmega2560" : board.Id == "Placa_Nano" ? "arduino:avr:nano:cpu=atmega328" : "arduino:avr:uno";
+        // La Pico (F10): el núcleo rp2040:rp2040 de Arduino-Pico (Earle Philhower).
+        if (McuFamily.IsRp2040(board)) return board.Id == "Placa_Pico_W" ? "rp2040:rp2040:rpipicow" : "rp2040:rp2040:rpipico";
         return board.Id == "NodeMCU_32S" ? "esp32:esp32:nodemcu-32s" : "esp32:esp32:esp32";
     }
 
@@ -59,11 +61,20 @@ public sealed partial class ArduinoCli(string executable, string cacheFolder)
         fqbn is "arduino:avr:uno" or "arduino:avr:mega" or "arduino:avr:mega:cpu=atmega2560"
         || fqbn.StartsWith("arduino:avr:nano", StringComparison.Ordinal) && !fqbn.Contains("atmega168", StringComparison.Ordinal);
 
+    /// <summary>Lo compilado para esa placa corre en el RP2040 emulado (F10): la Pico y la Pico W de Arduino-Pico.</summary>
+    public static bool IsRp2040(string fqbn) => fqbn.StartsWith("rp2040:rp2040:rpipico", StringComparison.Ordinal);
+
+    /// <summary>La familia emulada de lo compilado para esa placa («avr», «rp2040», «esp32»), para ver si casa con la pieza.</summary>
+    public static string FamilyOf(string fqbn) => IsAvr(fqbn) ? "avr" : IsRp2040(fqbn) ? "rp2040" : "esp32";
+
+    /// <summary>La imagen de la compilación sirve al micro emulado: el HEX del AVR y el UF2 del RP2040 siempre; la del ESP32, si es de 4 MiB.</summary>
+    private static bool ImageFits(string fqbn, string image) => IsAvr(fqbn) || IsRp2040(fqbn) || new FileInfo(image).Length == McuOpenOptions.FlashBytes;
+
     /// <summary>El chip emulado de ese FQBN («atmega2560» para la Mega, «atmega328p» para el resto de los AVR).</summary>
     public static string AvrChip(string fqbn) => fqbn.StartsWith("arduino:avr:mega", StringComparison.Ordinal) ? "atmega2560" : "atmega328p";
 
     /// <summary>Si un micro emulado (QEMU del ESP32 clásico o el ATmega328P propio) puede correr lo compilado para esa placa: el resto solo se verifica.</summary>
-    public static bool Emulable(string fqbn) => IsAvr(fqbn) ||
+    public static bool Emulable(string fqbn) => IsAvr(fqbn) || IsRp2040(fqbn) ||
         fqbn.StartsWith("esp32:esp32:", StringComparison.Ordinal) && fqbn.Split(':')[2] is var b
         && !b.Contains("s2", StringComparison.OrdinalIgnoreCase) && !b.Contains("s3", StringComparison.OrdinalIgnoreCase)
         && !b.Contains("c3", StringComparison.OrdinalIgnoreCase) && !b.Contains("c6", StringComparison.OrdinalIgnoreCase)
@@ -171,7 +182,7 @@ public sealed partial class ArduinoCli(string executable, string cacheFolder)
     {
         string image = ImagePath(SketchFolder(sketch), fqbn);
         // Sin su ELF y la carpeta de la que salió (cachés de antes de F3) se vuelve a compilar una vez: el depurador los necesita.
-        return File.Exists(image) && (IsAvr(fqbn) || new FileInfo(image).Length == McuOpenOptions.FlashBytes) && File.Exists(Elf(image)) && File.Exists(ElfSourceFile(image))
+        return File.Exists(image) && ImageFits(fqbn, image) && File.Exists(Elf(image)) && File.Exists(ElfSourceFile(image))
             && File.GetLastWriteTimeUtc(image) > PackagesChanged ? image : null;
     }
 
@@ -244,8 +255,8 @@ public sealed partial class ArduinoCli(string executable, string cacheFolder)
         File.WriteAllText(PackagesStamp, DateTime.UtcNow.ToString("O", System.Globalization.CultureInfo.InvariantCulture));
     }
 
-    /// <summary>Lo que carga el micro emulado: la imagen unida de 4 MiB del ESP32 o el Intel HEX del AVR (sin cargador de arranque).</summary>
-    public static string ImageSuffix(string fqbn) => IsAvr(fqbn) ? ".ino.hex" : ".ino.merged.bin";
+    /// <summary>Lo que carga el micro emulado: la imagen unida de 4 MiB del ESP32, el Intel HEX del AVR (sin cargador de arranque) o el UF2 del RP2040.</summary>
+    public static string ImageSuffix(string fqbn) => IsAvr(fqbn) ? ".ino.hex" : IsRp2040(fqbn) ? ".ino.uf2" : ".ino.merged.bin";
 
     private string ImagePath(string folder, string fqbn, string? print = null) => Path.Combine(cacheFolder, $"{Path.GetFileName(folder)}-{print ?? Fingerprint(folder, fqbn)}{(OptimizeForDebug ? DebugSuffix : "")}.bin");
 
@@ -291,7 +302,7 @@ public sealed partial class ArduinoCli(string executable, string cacheFolder)
         string? merged = report.BuildPath is { } p ? Path.Combine(p, name + ImageSuffix(fqbn)) : null;
         if (!report.Success || merged is null || !File.Exists(merged))
             return new FirmwareBuild(false, null, report.Error ?? "arduino-cli no terminó bien", log, clock.Elapsed, false, report);
-        if (!IsAvr(fqbn) && new FileInfo(merged).Length != McuOpenOptions.FlashBytes)
+        if (!ImageFits(fqbn, merged))
             return new FirmwareBuild(false, null, $"La imagen unida mide {new FileInfo(merged).Length} B y el micro emulado necesita 4 MiB (¿placa sin flash de 4 MB?)", log, clock.Elapsed, false, report);
         return new FirmwareBuild(true, Keep(merged, folder, fqbn, print), report.Size?.Describe() ?? "Compilado", log, clock.Elapsed, false, report);
     }
@@ -316,7 +327,7 @@ public sealed partial class ArduinoCli(string executable, string cacheFolder)
             var (report, log) = await CompileLockedAsync(folder, fqbn, false, print, progress, cancellationToken).ConfigureAwait(false);
             if (!report.Success) return new FirmwareBuild(false, null, report.Error ?? "arduino-cli no terminó bien", log, clock.Elapsed, false, report);
             string? merged = report.BuildPath is { } p ? Path.Combine(p, name + ImageSuffix(fqbn)) : null;
-            string? image = merged is not null && File.Exists(merged) && (IsAvr(fqbn) || new FileInfo(merged).Length == McuOpenOptions.FlashBytes) ? Keep(merged, folder, fqbn, print) : null;
+            string? image = merged is not null && File.Exists(merged) && ImageFits(fqbn, merged) ? Keep(merged, folder, fqbn, print) : null;
             return new FirmwareBuild(true, image, report.Size?.Describe() ?? "Compilado", log, clock.Elapsed, false, report);
         }, cancellationToken).ConfigureAwait(false);
     }

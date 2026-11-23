@@ -12,15 +12,18 @@ public static class MicroPythonProject
         && !Directory.EnumerateFiles(folder, "*.ino", SearchOption.TopDirectoryOnly).Any();
 
     /// <summary>Un <c>main.py</c> de partida: parpadea el LED de la placa (G2) y dice por el REPL que corre.</summary>
-    public static string Template =>
-        "from machine import Pin\nimport time\n\nled = Pin(2, Pin.OUT)\nprint('Hola desde MicroPython')\nwhile True:\n    led.value(not led.value())\n    time.sleep_ms(500)\n";
+    public static string Template => TemplateFor(2);
+
+    /// <summary>El <c>main.py</c> de partida con el LED de otra placa (GP25 en la Pico).</summary>
+    public static string TemplateFor(int led) =>
+        $"from machine import Pin\nimport time\n\nled = Pin({led}, Pin.OUT)\nprint('Hola desde MicroPython')\nwhile True:\n    led.value(not led.value())\n    time.sleep_ms(500)\n";
 
     /// <summary>Crea la carpeta con su <c>main.py</c> si no existe; devuelve la carpeta.</summary>
-    public static string Create(string folder)
+    public static string Create(string folder, int led = 2)
     {
         Directory.CreateDirectory(folder);
         string main = Path.Combine(folder, MainFile);
-        if (!File.Exists(main)) File.WriteAllText(main, Template, new System.Text.UTF8Encoding(false));
+        if (!File.Exists(main)) File.WriteAllText(main, TemplateFor(led), new System.Text.UTF8Encoding(false));
         return folder;
     }
 }

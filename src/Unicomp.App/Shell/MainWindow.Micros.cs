@@ -81,7 +81,7 @@ internal sealed partial class MainWindow
         OpenInstrument("micro", null);
         if (Bench.MicroTarget is not { } target)
         {
-            Hint("El montaje no tiene ningún micro: pon uno (NodeMCU-32S, DevKit, Uno o Nano) para darle programa.");
+            Hint("El montaje no tiene ningún micro: pon uno (NodeMCU-32S, DevKit, Uno, Nano, Mega o Pico) para darle programa.");
             return;
         }
 

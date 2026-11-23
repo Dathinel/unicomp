@@ -20,6 +20,7 @@
     <None Include="..\Unicomp.Core.Tests\Datos\catalogo-f4.json" Link="Datos\catalogo-f4.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\Unicomp.Core.Tests\Datos\catalogo-f6.json" Link="Datos\catalogo-f6.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\Unicomp.Core.Tests\Datos\catalogo-f9.json" Link="Datos\catalogo-f9.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\Unicomp.Core.Tests\Datos\catalogo-f10.json" Link="Datos\catalogo-f10.json" CopyToOutputDirectory="PreserveNewest" />
     <Compile Include="..\..\src\Unicomp.App\Services\**\*.cs" Link="Services\%(RecursiveDir)%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Unicomp.App\Views\*\Logic\**\*.cs" Link="Views\%(RecursiveDir)%(Filename)%(Extension)" />
     <!-- Disposición de la ventana sin WinUI (patrón de Rodaje.App.Tests con SidePanelLayout). -->

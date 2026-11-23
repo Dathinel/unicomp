@@ -26,7 +26,15 @@ public static class FirmwareCatalog
         "micropython-esp32-generic", "ESP32_GENERIC", "1.29.0", new Uri("https://micropython.org/resources/firmware/ESP32_GENERIC-20260824-v1.29.0.bin"),
         "ESP32_GENERIC-20260824-v1.29.0.bin", "e67ad6015a0a504c1fec9aa9bbf589d0432ed28e62546f4f8dd8a147f8bd95f6", 1_790_544, "MIT", 0x1000, 4);
 
-    public static IReadOnlyList<FirmwarePackage> All { get; } = [Esp32Generic];
+    /// <summary>
+    /// MicroPython 1.29.0 para <c>RPI_PICO</c> (la Raspberry Pi Pico, F10): el UF2 oficial de la misma versión. El SHA-256 es el que calculó
+    /// Unicomp al bajarlo (22-nov-2026). La flash de la placa es de 2 MiB; el UF2 se desempaqueta en ella al cargarlo.
+    /// </summary>
+    public static readonly FirmwarePackage RpiPico = new(
+        "micropython-rpi-pico", "RPI_PICO", "1.29.0", new Uri("https://micropython.org/resources/firmware/RPI_PICO-20260824-v1.29.0.uf2"),
+        "RPI_PICO-20260824-v1.29.0.uf2", "e1160e602e277d85920adb5fe741435edccba9ba6ecadc85fdab75252eeff4e9", 680_960, "MIT", 0, 2);
+
+    public static IReadOnlyList<FirmwarePackage> All { get; } = [Esp32Generic, RpiPico];
 
     public static FirmwarePackage? Find(string id) => All.FirstOrDefault(p => p.Id == id);
 }
@@ -144,11 +152,17 @@ public sealed class FirmwareStore(string folder, string? extraFolder = null, Fun
         Directory.CreateDirectory(destinationFolder);
         string target = Path.Combine(destinationFolder, $"{package.Id}-{package.Version}-{package.FlashMiB}mb.bin");
         if (File.Exists(target) && new FileInfo(target).Length == package.FlashMiB * 1024L * 1024 && File.GetLastWriteTimeUtc(target) >= File.GetLastWriteTimeUtc(source)) return target;
-        var flash = new byte[package.FlashMiB * 1024 * 1024];
-        Array.Fill(flash, (byte)0xFF);
         byte[] firmware = File.ReadAllBytes(source);
-        if (package.FlashOffset + firmware.Length > flash.Length) throw new InvalidDataException("El firmware no cabe en la flash.");
-        firmware.CopyTo(flash, package.FlashOffset);
+        byte[] flash;
+        // Un UF2 (la Pico) lleva sus direcciones: se desempaqueta en la flash; un .bin va tal cual en su desplazamiento.
+        if (Rp2040.Rp2040Image.IsUf2(firmware)) flash = Rp2040.Rp2040Image.FlashOf(firmware, package.FlashMiB * 1024 * 1024);
+        else
+        {
+            flash = new byte[package.FlashMiB * 1024 * 1024];
+            Array.Fill(flash, (byte)0xFF);
+            if (package.FlashOffset + firmware.Length > flash.Length) throw new InvalidDataException("El firmware no cabe en la flash.");
+            firmware.CopyTo(flash, package.FlashOffset);
+        }
         File.WriteAllBytes(target, flash);
         return target;
     }

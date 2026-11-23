@@ -41,17 +41,17 @@ public static partial class BoardLint
                         string mode = call.Args[1].Trim();
                         if (Info(card, g, list, Diag) is not { } info) break;
                         if (info.InputOnly && mode.StartsWith("OUTPUT", StringComparison.Ordinal))
-                            list.Add(Diag(DiagnosticSeverity.Error, $"G{g} es solo de entrada (G34–G39 no tienen salida): pinMode({call.Args[0].Trim()}, {mode}) no saca nada en la placa"));
+                            list.Add(Diag(DiagnosticSeverity.Error, $"{card.Label(g)} es solo de entrada (G34–G39 no tienen salida): pinMode({call.Args[0].Trim()}, {mode}) no saca nada en la placa"));
                         else if (info.InputOnly && mode is "INPUT_PULLUP" or "INPUT_PULLDOWN")
-                            list.Add(Diag(DiagnosticSeverity.Warning, $"G{g} no tiene pull-up ni pull-down internos (G34–G39): {mode} no hace nada; ponga una resistencia externa"));
+                            list.Add(Diag(DiagnosticSeverity.Warning, $"{card.Label(g)} no tiene pull-up ni pull-down internos (G34–G39): {mode} no hace nada; ponga una resistencia externa"));
                         Strap(g, info, mode, list, Diag);
                         Uart0(g, info, serial0, list, Diag);
                         break;
                     case "digitalWrite" or "analogWrite" or "ledcAttach" or "ledcAttachPin" or "ledcAttachChannel" or "dacWrite" or "tone" when pin is { } g:
                         if (Info(card, g, list, Diag) is not { } w) break;
-                        if (w.InputOnly) list.Add(Diag(DiagnosticSeverity.Error, $"G{g} es solo de entrada (G34–G39 no tienen salida): {call.Name} no hace nada en la placa"));
+                        if (w.InputOnly) list.Add(Diag(DiagnosticSeverity.Error, $"{card.Label(g)} es solo de entrada (G34–G39 no tienen salida): {call.Name} no hace nada en la placa"));
                         Uart0(g, w, serial0, list, Diag);
-                        if (call.Name == "dacWrite" && w.Dac is null) list.Add(Diag(DiagnosticSeverity.Error, $"G{g} no tiene DAC: dacWrite solo vale en G25 y G26"));
+                        if (call.Name == "dacWrite" && w.Dac is null) list.Add(Diag(DiagnosticSeverity.Error, $"{card.Label(g)} no tiene DAC: dacWrite solo vale en G25 y G26"));
                         if (call.Name is "ledcAttach" && call.Args.Count >= 3) Ledc(card, call.Args[1], call.Args[2], constants, list, Diag);
                         break;
                     case "analogRead" or "analogReadMilliVolts" or "adcAttachPin" when pin is { } g0:
@@ -62,12 +62,13 @@ public static partial class BoardLint
                         var unit = card.AdcUnit(ch);
                         if (unit is null) list.Add(Diag(DiagnosticSeverity.Error, card.IsAvr
                             ? $"{card.PinOf(ch)} no tiene ADC: {call.Name} solo lee A0–A{card.Adc?.Units.Sum(u => u.Pins.Count) - 1}"
-                            : $"G{ch} no tiene ADC: {call.Name} siempre da 0 (con ADC: {card.FreeAdcPins()} y los de ADC2)"));
+                            : card.IsRp2040 ? $"{card.Label(ch)} no tiene ADC: {call.Name} solo lee GP26–GP28 (A0–A2)"
+                            : $"{card.Label(ch)} no tiene ADC: {call.Name} siempre da 0 (con ADC: {card.FreeAdcPins()} y los de ADC2)"));
                         else if (unit.Conflict == "wifi" && wifi)
                             list.Add(Diag(DiagnosticSeverity.Warning, $"{unit.Id} no lee con Wi-Fi encendido: {call.Name}(G{ch}) falla mientras la radio está activa; use {card.FreeAdcPins()}"));
                         break;
                     case "touchRead" when pin is { } g:
-                        if (Info(card, g, list, Diag) is { Touch: null }) list.Add(Diag(DiagnosticSeverity.Error, $"G{g} no es táctil: touchRead no lee nada ahí"));
+                        if (Info(card, g, list, Diag) is { Touch: null }) list.Add(Diag(DiagnosticSeverity.Error, $"{card.Label(g)} no es táctil: touchRead no lee nada ahí"));
                         break;
                     case "ledcSetup" when call.Args.Count >= 3:
                         Ledc(card, call.Args[1], call.Args[2], constants, list, Diag);

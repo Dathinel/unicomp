@@ -81,6 +81,7 @@ Ayuda › **Recorrido inicial** repite el tour de seis pasos y **Volver a mostra
 - [Animación](animacion.md): el panel de tiempo bajo el lienzo, claves y curvas con las teclas de Blender, autoclave, marcadores y cámaras por marcador, y lo que todavía no hace.
 - [La pestaña Código](codigo.md): proyectos por micro, editor, compilación con Arduino, memoria y atajos.
 - [Placas Uno, Nano y Mega 2560 (AVR)](avr.md): el AVR emulado ciclo a ciclo dentro de la app, compilar y cargar el HEX, depurar con avr-gdb, el conversor de nivel para módulos de 3,3 V, qué periféricos emula y su velocidad.
+- [Placa Pico (RP2040)](rp2040.md): los dos Cortex-M0+ emulados dentro de la app, Arduino-Pico y MicroPython (REPL y archivos del micro por el USB), el PIO, depurar con arm-none-eabi-gdb, qué periféricos emula y su velocidad.
 - [MicroPython](micropython.md): instalar el firmware por placa, cargar y ejecutar, el REPL en el monitor, los archivos del micro por el REPL en crudo, Jedi con los stubs y la placa real.
 - [El depurador](depurador.md): puntos de parada, pasos, variables, tareas de FreeRTOS, periféricos y parada del mundo.
 - [La pestaña Mecánica](mecanica.md): piezas, materiales, esfuerzos, lista de materiales, cambio en cadena y fabricación.

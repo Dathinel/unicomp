@@ -51,6 +51,30 @@ public sealed partial class ModuleMcuHost(Func<string?> locateModule) : IMcuHost
         }
     }
 
+    private readonly ConcurrentDictionary<string, Core.Rp2040.Rp2040Mcu> _rp2040 = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, McuFamily> _families = new(StringComparer.Ordinal);
+
+    /// <summary>El micro es un RP2040 (lo fue al abrirse, o su imagen es un UF2): se depura con arm-none-eabi-gdb contra su gdbstub.</summary>
+    public bool IsRp2040(string reference)
+    {
+        if (_families.TryGetValue(reference, out var family)) return family == McuFamily.Rp2040;
+        string? image = _images.GetValueOrDefault(reference) ?? _firmware.GetValueOrDefault(reference)?.Flash;
+        if (image is null || !File.Exists(image)) return false;
+        try
+        {
+            using var f = new FileStream(image, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            Span<byte> head = stackalloc byte[512];
+            return f.Read(head) == 512 && Core.Rp2040.Rp2040Image.IsUf2(head);
+        }
+        catch (IOException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>El último RP2040 abierto para ese micro (su gdbstub, su chip); null si no hay.</summary>
+    public Core.Rp2040.Rp2040Mcu? Rp2040(string reference) => _rp2040.GetValueOrDefault(reference);
+
     /// <summary>El último AVR abierto para ese micro (su gdbstub, sus contadores); null si no hay.</summary>
     public Core.Avr.AvrMcu? Avr(string reference) => _avr.GetValueOrDefault(reference);
 
@@ -80,7 +104,11 @@ public sealed partial class ModuleMcuHost(Func<string?> locateModule) : IMcuHost
         Directory.CreateDirectory(folder);
         string prefix = $"{Environment.ProcessId}-{reference}-";
         string flash = Path.Combine(folder, prefix + Interlocked.Increment(ref _loads).ToString(CultureInfo.InvariantCulture) + ".bin");
-        File.Copy(image, flash, overwrite: true);
+        // El UF2 del RP2040 se desempaqueta en su flash de 2 MiB: la copia es la flash, que el micro reescribe al cerrar (los archivos de MicroPython).
+        byte[] head = new byte[512];
+        using (var f = File.OpenRead(image)) _ = f.Read(head);
+        if (Core.Rp2040.Rp2040Image.IsUf2(head)) File.WriteAllBytes(flash, Core.Rp2040.Rp2040Image.FlashOf(File.ReadAllBytes(image)));
+        else File.Copy(image, flash, overwrite: true);
         File.SetLastWriteTimeUtc(flash, DateTime.UtcNow);
         // Las copias de antes de este micro, y las de sesiones de Unicomp que ya no corren («pid-ref-n.bin»), se borran si ya nadie
         // las tiene abiertas; las de otra sesión viva se quedan (su módulo puede estar usándolas).
@@ -137,6 +165,16 @@ public sealed partial class ModuleMcuHost(Func<string?> locateModule) : IMcuHost
     public IMcuEngine Open(string reference, ComponentDefinition board)
     {
         var options = _firmware[reference];
+        if (McuFamily.Of(board) is { } family) _families[reference] = family;
+        // El RP2040 (F10) es un núcleo propio en este proceso, como el AVR: su flash es la copia de la imagen.
+        if (McuFamily.IsRp2040(board))
+        {
+            // El de antes guarda su flash antes de que el nuevo la lea.
+            if (_rp2040.TryGetValue(reference, out var was)) was.Dispose();
+            var rp = new Core.Rp2040.Rp2040Mcu(reference, new Core.Rp2040.Rp2040McuOptions(options.Flash) { Debug = reference == DebugReference, PersistFlash = true });
+            _rp2040[reference] = rp;
+            return rp;
+        }
         // El AVR (F9) es un núcleo propio en este proceso: lee el HEX y corre en el hilo de la simulación, sin módulo ni Job Object.
         if (McuFamily.IsAvr(board))
         {
@@ -169,6 +207,7 @@ public sealed partial class ModuleMcuHost(Func<string?> locateModule) : IMcuHost
     {
         var clock = System.Diagnostics.Stopwatch.StartNew();
         foreach (var avr in _avr.Values) avr.Dispose();
+        foreach (var rp in _rp2040.Values) rp.Dispose();
         foreach (var micro in _open.Values) micro.Dispose();
         foreach (var micro in _open.Values)
         {

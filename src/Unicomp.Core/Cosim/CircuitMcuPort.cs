@@ -63,7 +63,7 @@ public sealed class CircuitMcuPort : IMcuPort
         for (int g = 0; g < Pins; g++)
             _floating[g] = _index[g] < 0 || (pins.Nodes[3 + _index[g]] != 0 && !touched.ContainsKey(pins.Nodes[3 + _index[g]]));
         foreach (var (pin, gpio) in new[] { ("TX", Family.UsbTx), ("RX", Family.UsbRx) })
-            if (_index[gpio] >= 0 && !_floating[gpio])
+            if (gpio >= 0 && _index[gpio] >= 0 && !_floating[gpio])
                 Warn($"{pin} ({Family.Label(gpio)}) de {reference} va al puente USB de la placa (UART0): conectarlo a otra cosa choca con el monitor serie");
         foreach (string flash in new[] { "CLK", "SD0", "SD1", "SD2", "SD3", "CMD" })
             if (simulation.Nodes.TryNode(new Circuit.PinRef(reference, flash), out int n) && touched.ContainsKey(n))

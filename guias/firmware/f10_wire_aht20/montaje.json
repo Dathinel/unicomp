@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "title": "El AHT20 por I²C con la Pico",
+  "description": "El módulo AHT20+BMP280 en el I2C0 de la Pico: VDD a 3V3, SDA a GP4 y SCL a GP5 (los pines de Wire en Arduino-Pico). El programa (guias\firmware\f10_wire_aht20) escribe la humedad y la temperatura por el USB.",
+  "steps": [
+    { "kind": "Place", "text": "Coloca la Pico donde quieras.", "reference": "U1", "definitionId": "Placa_Pico",
+      "explanation": "El RP2040 es de 3,3 V, igual que el módulo: no hace falta conversor de nivel." },
+    { "kind": "Place", "text": "Coloca el módulo AHT20+BMP280.", "reference": "U2", "definitionId": "AHT20_BMP280",
+      "explanation": "Lleva sus pull-ups de I²C: no hacen falta resistencias aparte." },
+    { "kind": "Connect", "text": "Cable rojo de 3V3 de la Pico a VDD del módulo.", "from": "U1.3V3", "to": "U2.VDD", "color": "rojo",
+      "explanation": "3V3 es el pin 36: la salida del regulador de la placa." },
+    { "kind": "Connect", "text": "Cable negro de GND de la Pico a GND del módulo.", "from": "U1.GND", "to": "U2.GND", "color": "negro",
+      "explanation": "Masa común: sin ella el bus no tiene referencia." },
+    { "kind": "Connect", "text": "Cable azul de GP4 (SDA) a SDA del módulo.", "from": "U1.GP4", "to": "U2.SDA", "color": "azul",
+      "explanation": "GP4 es el SDA de Wire por omisión en Arduino-Pico (I2C0)." },
+    { "kind": "Connect", "text": "Cable amarillo de GP5 (SCL) a SCL del módulo.", "from": "U1.GP5", "to": "U2.SCL", "color": "amarillo",
+      "explanation": "GP5 es el SCL de Wire." },
+    { "kind": "Check", "text": "Comprueba: cuatro cables y ningún aviso. Carga guias\firmware\f10_wire_aht20 en la Pico y simula: el monitor serie da la humedad y la temperatura que pongas en el sensor.",
+      "explanation": "En la pestaña Comportamiento del módulo se cambian la humedad y la temperatura que mide." }
+  ]
+}
