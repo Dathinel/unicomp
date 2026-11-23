@@ -40,7 +40,7 @@ public sealed class AvrEeprom : AvrPeripheral
 
     private void WriteControl(byte v)
     {
-        bool busy = Next != ulong.MaxValue;
+        bool busy = (_eecr & 0x02) != 0;
         if (Core.Cycle > _masterUntil) _eecr &= unchecked((byte)~4);
         // EEPM solo se cambia sin escritura en curso; EERIE siempre.
         _eecr = (byte)((_eecr & 0x07) | (v & 0x08) | (busy ? _eecr & 0x30 : v & 0x30));

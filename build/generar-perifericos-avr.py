@@ -16,13 +16,14 @@ from pathlib import Path
 import re
 import sys
 
+# Chip, cabecera, su marca, sufijo del JSON y lo que el compilador define para él (avr/common.h lo mira: arquitectura y fin de la RAM).
 CHIPS = (
-    ("atmega328p", "iom328p.h", "__AVR_ATmega328P__", "avr328p"),
-    ("atmega2560", "iom2560.h", "__AVR_ATmega2560__", "avr2560"),
+    ("atmega328p", "iom328p.h", "__AVR_ATmega328P__", "avr328p", {"__AVR_ARCH__": 5, "XRAMEND": 0x8FF}),
+    ("atmega2560", "iom2560.h", "__AVR_ATmega2560__", "avr2560", {"__AVR_ARCH__": 6, "XRAMEND": 0x21FF}),
 )
 SRAM = 0x800000
 REG = re.compile(r"^#\s*define\s+(\w+)\s+_SFR_(IO|MEM)8\s*\(\s*(0[xX][0-9A-Fa-f]+|\d+)\s*\)")
-BIT = re.compile(r"^#\s*define\s+(\w+)\s+([0-7])\s*(?:/\*.*)?$")
+BIT = re.compile(r"^#\s*define\s+(\w+)\s+\(?\s*([0-7])\s*\)?\s*(?:/\*.*)?$")
 INCLUDE = re.compile(r'^#\s*include\s+[<"]avr/(\w+\.h)[>"]')
 
 # Periférico de cada registro: (nombre, título, patrón). El primero que encaja; lo demás va a «CPU».
@@ -40,7 +41,7 @@ GROUPS = (
 EFFECTS = re.compile(r"UDR[0-3]|SPDR|SPSR")
 
 
-def preprocess(folder, name, defined, out):
+def preprocess(folder, name, defined, out, values):
     """Las líneas del archivo con sus #if resueltos para el chip (defined(X) solo de X en «defined»; __ASSEMBLER__ no)."""
     stack = []   # (activo, ya tomado)
     for raw in (folder / name).read_text(encoding="latin-1").splitlines():
@@ -50,11 +51,11 @@ def preprocess(folder, name, defined, out):
         if m:
             kind, expr = m.group(1), m.group(2).strip()
             if kind in ("if", "ifdef", "ifndef"):
-                v = expr in defined if kind == "ifdef" else expr not in defined if kind == "ifndef" else evaluate(expr, defined)
+                v = expr in defined if kind == "ifdef" else expr not in defined if kind == "ifndef" else evaluate(expr, defined, values)
                 stack.append((v, v))
             elif kind == "elif":
                 _, taken = stack[-1]
-                v = not taken and evaluate(expr, defined)
+                v = not taken and evaluate(expr, defined, values)
                 stack[-1] = (v, taken or v)
             elif kind == "else":
                 _, taken = stack[-1]
@@ -68,17 +69,19 @@ def preprocess(folder, name, defined, out):
             defined.add(d.group(1))   # __ATmegaxx0__ y las demás marcas que la cabecera define para sus #if
         inc = INCLUDE.match(line)
         if inc and (folder / inc.group(1)).exists() and inc.group(1).startswith("iom"):
-            preprocess(folder, inc.group(1), defined, out)
+            preprocess(folder, inc.group(1), defined, out, values)
             continue
         out.append(line)
 
 
-def evaluate(expr, defined):
+def evaluate(expr, defined, values):
     expr = re.sub(r"/\*.*?\*/", "", expr)
     expr = re.sub(r"defined\s*\(\s*(\w+)\s*\)|defined\s+(\w+)", lambda m: "1" if (m.group(1) or m.group(2)) in defined else "0", expr)
-    expr = expr.replace("||", " or ").replace("&&", " and ").replace("!", " not ")
-    if not re.fullmatch(r"[\s01()a-z]*", expr):
-        return False   # una condición de valor (__AVR_ARCH__ > 5…): no es de esta cabecera de registros
+    expr = re.sub(r"\b(\w+)\b", lambda m: str(values[m.group(1)]) if m.group(1) in values else m.group(1), expr)
+    expr = expr.replace("||", " or ").replace("&&", " and ")
+    expr = re.sub(r"!(?!=)", " not ", expr)
+    if not re.fullmatch(r"[\s0-9()<>=!]*", re.sub(r"\b(?:and|or|not)\b", "", expr)):
+        return False   # una macro que no sabemos: esa rama no es de los registros
     return bool(eval(expr, {"__builtins__": {}}))
 
 
@@ -90,9 +93,12 @@ def group_of(name):
     return "CPU", "CPU y sistema"
 
 
-def build(folder, header, macro):
+def build(folder, header, macro, values):
     lines = []
-    preprocess(folder, header, {macro}, lines)
+    # avr/io.h incluye avr/common.h (SREG, SPL, SPH) antes que la cabecera del chip.
+    defined = {macro, "__AVR_HAVE_SPH__"}
+    preprocess(folder, "common.h", defined, lines, values)
+    preprocess(folder, header, defined, lines, values)
     regs, seen, current = [], set(), None
     for line in lines:
         m = REG.match(line)
@@ -104,6 +110,8 @@ def build(folder, header, macro):
                 regs.append(current)
             continue
         b = BIT.match(line)
+        if b and "_vect" in b.group(1):
+            b = None   # INT0_vect_num 0 y los demás números de vector no son bits del registro de antes
         if b and current is not None and all(f["lsb"] != int(b.group(2)) for f in current["fields"]):
             current["fields"].append({"name": b.group(1), "lsb": int(b.group(2)), "width": 1, "access": "R/W", "reset": "x", "description": ""})
         elif re.match(r"#\s*define", line):
@@ -132,8 +140,8 @@ def main():
             sys.exit("Falta avr/include/avr de avr-gcc: pasa --include.")
         folder = found[0]
     folder = Path(folder)
-    for chip, header, macro, suffix in CHIPS:
-        data = {"chip": chip, "source": f"avr-libc, avr/{header}", "peripherals": build(folder, header, macro)}
+    for chip, header, macro, suffix, values in CHIPS:
+        data = {"chip": chip, "source": f"avr-libc, avr/common.h y avr/{header}", "peripherals": build(folder, header, macro, values)}
         out = Path(__file__).resolve().with_name(f"perifericos-{suffix}.json")
         out.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
         print(out.name, len(data["peripherals"]), "periféricos,", sum(len(p["registers"]) for p in data["peripherals"]), "registros")

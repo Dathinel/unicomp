@@ -1,6 +1,6 @@
 {
   "chip": "atmega2560",
-  "source": "avr-libc, avr/iom2560.h",
+  "source": "avr-libc, avr/common.h y avr/iom2560.h",
   "peripherals": [
     {
       "name": "PORTA",
@@ -4626,6 +4626,110 @@
           "bytes": 1
         },
         {
+          "name": "SPL",
+          "address": "0x80005D",
+          "readable": true,
+          "fields": [
+            {
+              "name": "SPL",
+              "lsb": 0,
+              "width": 8,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            }
+          ],
+          "bytes": 1
+        },
+        {
+          "name": "SPH",
+          "address": "0x80005E",
+          "readable": true,
+          "fields": [
+            {
+              "name": "SPH",
+              "lsb": 0,
+              "width": 8,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            }
+          ],
+          "bytes": 1
+        },
+        {
+          "name": "SREG",
+          "address": "0x80005F",
+          "readable": true,
+          "fields": [
+            {
+              "name": "SREG_C",
+              "lsb": 0,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "SREG_Z",
+              "lsb": 1,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "SREG_N",
+              "lsb": 2,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "SREG_V",
+              "lsb": 3,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "SREG_S",
+              "lsb": 4,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "SREG_H",
+              "lsb": 5,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "SREG_T",
+              "lsb": 6,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            },
+            {
+              "name": "SREG_I",
+              "lsb": 7,
+              "width": 1,
+              "access": "R/W",
+              "reset": "x",
+              "description": ""
+            }
+          ],
+          "bytes": 1
+        },
+        {
           "name": "WDTCSR",
           "address": "0x800060",
           "readable": true,
@@ -8042,9 +8146,9 @@
           "readable": false,
           "fields": [
             {
-              "name": "INT0_vect_num",
-              "lsb": 1,
-              "width": 1,
+              "name": "UDR3",
+              "lsb": 0,
+              "width": 8,
               "access": "R/W",
               "reset": "x",
               "description": ""

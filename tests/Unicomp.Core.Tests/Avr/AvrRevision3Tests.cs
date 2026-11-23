@@ -20,7 +20,7 @@ public sealed class AvrRevision3Tests(ITestOutputHelper output)
     private static PinRef Pin(string text) => GuideStep.ParsePin(text);
 
     /// <summary>Un HEX de un programa escrito a mano (palabras), para abrir un AvrMcu sin compilar.</summary>
-    private static string HexOf(params ushort[] words)
+    internal static string HexOf(params ushort[] words)
     {
         var sb = new StringBuilder();
         var bytes = words.SelectMany(w => new[] { (byte)w, (byte)(w >> 8) }).ToArray();
@@ -39,7 +39,7 @@ public sealed class AvrRevision3Tests(ITestOutputHelper output)
         return file;
     }
 
-    private sealed class NoCalls : IMcuCallHandler
+    internal sealed class NoCalls : IMcuCallHandler
     {
         public (uint Status, uint Value) OnCall(ulong t, uint kind, uint a, uint b) => (1, 0);
     }
@@ -56,7 +56,7 @@ public sealed class AvrRevision3Tests(ITestOutputHelper output)
         public void OnUnknown(ulong t, ushort kind) { }
     }
 
-    private static string Ask(NetworkStream s, string body)
+    internal static string Ask(NetworkStream s, string body)
     {
         int sum = 0;
         foreach (char ch in body) sum += ch;

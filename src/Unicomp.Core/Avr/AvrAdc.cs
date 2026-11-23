@@ -82,6 +82,8 @@ public sealed class AvrAdc : AvrPeripheral
 
     private ulong _end;
 
+    protected override void Shift(ulong by) => (_sampleAt, _end) = (_sampleAt + by, _end + by);
+
     public override void OnEvent(ulong cycle)
     {
         if (double.IsNaN(_held) && cycle >= _sampleAt)

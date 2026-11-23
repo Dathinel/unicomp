@@ -2345,3 +2345,24 @@ Una segunda pasada de otro modelo queda pendiente (la Cuadrilla sin cuota).
 **Cierre de la tercera tanda (22-nov):** `dotnet build Unicomp.slnx -warnaserror` sin advertencias; suite de Core 3038 superadas y 1 omitida a propósito; suite de la App 570 superadas, 1 omitida (la placa real de MicroPython) y 1 que falló en la suite completa y pasa sola (`CompilacionRapidaTests.La_estacion_recompila_un_cambio_de_una_linea_por_la_via_rapida`, 3 min 43 s bajo carga frente a 2 min 44 s sola: tiempo, no lógica; no toca nada de F9). `buildpp.ps1 -Autoprueba` en verde con todas sus líneas, entre ellas «avr: Uno compilado y cargado con Ctrl+R en 0.1 s; A0 = 1.599 V → 327 en 30 líneas; LED de D13 cambió 5 veces cada 0,5 s; ×7.36 del tiempo real con el MNA» y «avr-depurador: F5 con avr-gdb, parado en loop (autoprueba_avr.ino:5) a los 0.2 s con lecturas = 2; mundo quieto en t = 0.200901 s; un paso a la línea 6 con lecturas = 3».
 
 **Pendiente de F9 tras la tercera tanda:** simavr como oráculo (fuera por decisión); el Timer2 asíncrono; el puerto TCP del monitor sigue siendo solo de la UART0.
+
+### F9, cuarta tanda (23-nov): cuarta revisión
+
+**Cuarta revisión de lectura (Devin, `devin-ucrevf9d`, 1 media y 11 bajas).** Ninguna se rechaza. Pruebas en `AvrRevision4Tests`, todas **vistas fallar** antes del arreglo (12 de 12), salvo la de dos DS18B20 en una línea, que ya pasaba (véase 4):
+
+| # | Hallazgo | Qué se hizo |
+|---|---|---|
+| 1 (media) | Tras SLEEP, `After()` entraba en cualquier interrupción pendiente: con «cli; …; sei; sleep» y TOV0 ya levantado, Power-down no dormía | dormido, `After()` solo pasa por `Wake()`, que mira la máscara del modo (tabla 9-1 del 328P y 11-1 del 2560). En Idle el desborde sigue despertando |
+| 2 | El aviso del conversor sin alimentar solo miraba SDA | mira el puente de SDA y el de SCL; prueba con SDA por un conversor alimentado y SCL por otro con LV a masa |
+| 3 | Escribir SPSR por gdb ya no llegaba al registro | SPSR solo tiene efecto al leerse (medio borrado de SPIF): `M` la escribe por su registro (SPI2X) |
+| 4 | El pin de 1-Wire leía 0 en reposo hasta la primera transacción; la línea compartida | al pasar a 1-Wire, el pin suelto lee 1 en el acto (el pull-up dado por puesto, como en el módulo del ESP32). Varios dispositivos en la línea ya iban: las llamadas suman lo que contesta cada uno (`Dos_DS18B20_en_la_misma_linea_se_leen`: «2 25.00 25.00»). *Shortcut*, el mismo del módulo del ESP32: lo que tire de la línea sin hablar 1-Wire (otro maestro, un corto) no llega al micro |
+| 5 | `INT0_vect_num` salía como campo de UDR3 | el generador descarta los `*_vect*` |
+| 6 | SREG, SPL y SPH faltaban en los mapas | el generador sigue `avr/common.h` (con `__AVR_ARCH__` y `XRAMEND` de cada chip): 87 y 185 registros, SREG con sus ocho bits |
+| 7 | `m` en `ffffffffffffffff` leía la flash | la dirección se lee sin signo: fuera de rango, `E01` |
+| 8 | Un 0x03 entre los dígitos de la suma la rompía | también ahí es la pausa |
+| 9 | Dormido, la EEPROM, el ADC y la USART acababan su trabajo | `AvrPeripheral.Freeze`/`Thaw`/`Shift`: con clkI/O parado se paran temporizadores y USART; con el reloj principal y clkADC parados (todo menos Idle y ADC Noise Reduction), también el ADC y la EEPROM. En ADC Noise Reduction el ADC y la EEPROM acaban. *Shortcut*: lo que llega por RX dormido se recibe al despertar en vez de perderse |
+| 10 | `SendSerial` a una UART que el chip no tiene devolvía true | `LiveSimulation` y el coordinador saben cuántas UART tiene cada micro (`IMcuPort.Uarts`, `McuFamily.Uarts`) y devuelven false |
+| 11 | La señal 255 de un pin del ESP32 lo hacía TX de una «UART3» | solo cuentan las UART de la familia (`CircuitMcuPort.UartPins`) |
+| 12 | Al despertar, el preescalador empezaba de nuevo su fase | `AvrTimer` cuenta los tics sin los ciclos que estuvo parado: 500 + 600 ciclos despierto con /1024 dan un tic |
+
+**Cierre de la cuarta tanda (23-nov):** `main` (a93e105) unida; `dotnet build Unicomp.slnx -warnaserror` sin advertencias; suite de Core 3055 superadas y 1 omitida a propósito; suite de la App 571 superadas y 1 omitida (la placa real de MicroPython); `buildpp.ps1 -Autoprueba` en verde con todas sus líneas («avr: … A0 = 1.599 V → 327 en 30 líneas; LED de D13 cambió 5 veces cada 0,5 s; ×7.29 del tiempo real con el MNA», «avr-depurador: … parado en loop (autoprueba_avr.ino:5) … un paso a la línea 6 con lecturas = 3»).

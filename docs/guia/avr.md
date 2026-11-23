@@ -26,7 +26,7 @@ Los avisos del código conocen la placa: `analogRead(13)` dice que D13 no tiene 
 - **SPI maestro** con el CS de cada dispositivo del montaje, **INT0/INT1** (`attachInterrupt`) y las **interrupciones de cambio de pin**, la **EEPROM** (3,4 ms por escritura) y el **1-Wire** por llamadas (OneWire, DallasTemperature).
 - El botón **RESET** y la caída de la alimentación por debajo de 2,7 V reinician el micro.
 
-No emula (dice un aviso si el programa lo usa): el perro guardián, dividir el reloj (`CLKPR`), apagar periféricos (`PRR`), la captura de entrada, el comparador analógico, la USART síncrona, la TWI y el SPI como esclavos. Dormido en un modo que para el reloj de E/S (todos menos Idle) los temporizadores se paran, también el Timer2 de Power-save (su reloj asíncrono de 32 kHz no se emula). En el monitor serie se elige la UART (Serial, Serial1… hasta Serial3 en la Mega). La EEPROM empieza borrada en cada arranque de la simulación.
+No emula (dice un aviso si el programa lo usa): el perro guardián, dividir el reloj (`CLKPR`), apagar periféricos (`PRR`), la captura de entrada, el comparador analógico, la USART síncrona, la TWI y el SPI como esclavos. Dormido en un modo que para el reloj de E/S (todos menos Idle) los temporizadores y la USART se paran, también el Timer2 de Power-save (su reloj asíncrono de 32 kHz no se emula); en Power-down, Power-save y Standby, además, el ADC y la EEPROM, y solo despierta lo que la hoja dice para ese modo. En el monitor serie se elige la UART (Serial, Serial1… hasta Serial3 en la Mega). La EEPROM empieza borrada en cada arranque de la simulación.
 
 ## Velocidad
 

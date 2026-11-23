@@ -269,18 +269,20 @@ public sealed class AvrChip
 
     /// <summary>
     /// Dormido en un modo que para clkI/O (todos menos Idle: ADC Noise Reduction, Power-down, Power-save, Standby y Extended Standby,
-    /// tabla 9-1), los temporizadores no cuentan. shortcut: el Timer2 asíncrono (ASSR) de Power-save no está emulado, así que también para.
+    /// tabla 9-1 del 328P y 11-1 del 2560), los temporizadores y las USART se paran; en los que paran también clkADC y el reloj principal
+    /// (todos menos Idle y ADC Noise Reduction), el ADC y la EEPROM. shortcut: el Timer2 asíncrono (ASSR) de Power-save no está emulado,
+    /// así que también para; y lo que llega por RX dormido se recibe al despertar en vez de perderse.
     /// </summary>
     private void FreezeTimersAsleep()
     {
         var c = Core;
         c.SleepChanged = asleep =>
         {
-            bool stops = ((c.Data[0x53] >> 1) & 7) != 0;
-            foreach (var t in _timers)
+            int sm = (c.Data[0x53] >> 1) & 7;
+            foreach (var p in _timers.Concat<AvrPeripheral>(_usarts).Append(Adc).Append(Eeprom))
             {
-                if (asleep && stops) t.Freeze();
-                else if (!asleep) t.Thaw();
+                if (!asleep) p.Thaw();
+                else if (sm != 0 && (sm != 1 || p is not (AvrAdc or AvrEeprom))) p.Freeze();
             }
         };
     }
