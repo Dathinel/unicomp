@@ -157,6 +157,7 @@ public sealed class AvrPorts : AvrPeripheral
         (_eicraValue, _eicrbValue, _eimskValue, _eifrValue, _pcicrValue, _pcifrValue) = (0, 0, 0, 0, 0, 0);
         Core.Data[_mcucr] = 0;
         RefreshAll();
+        _sampled = [.. _external.Select(e => _level[e.Gpio])];
         Irqs();
     }
 
@@ -231,9 +232,9 @@ public sealed class AvrPorts : AvrPeripheral
         for (int i = 0; i < _external.Length; i++)
         {
             if (_external[i].Gpio != g) continue;
-            int sense = Sense(i);
-            // El flanco se reconoce con clkI/O; sin él (dormido en un modo que lo para) solo los INT asíncronos (INT3:0 del 2560).
-            if ((sense == 1 || (sense == 2 && !level) || (sense == 3 && level)) && (i < AsyncEdgeInts || IoClock())) _eifrValue |= (byte)(1 << i);
+            // El flanco se reconoce muestreando con clkI/O; sin él (dormido en un modo que lo para, o en reset) el detector se queda con
+            // su última muestra y lo ve cuando vuelve el reloj (IoClockResumed). INT3:0 del 2560 son asíncronos: siempre.
+            if (i < AsyncEdgeInts || IoClock()) Sample(i, level);
         }
         int port = _portOf[g];
         int pcbit = _ports[port].PcintBits is { } bits ? bits[_bitOf[g]] : _bitOf[g];
@@ -242,6 +243,26 @@ public sealed class AvrPorts : AvrPeripheral
     }
 
     private void LevelIrqs() => Irqs();
+
+    // La última muestra del detector de flanco de cada INT.
+    private bool[] _sampled = [];
+
+    private void Sample(int i, bool level)
+    {
+        if (_sampled.Length != _external.Length) _sampled = new bool[_external.Length];
+        bool before = _sampled[i];
+        _sampled[i] = level;
+        if (before == level) return;
+        int sense = Sense(i);
+        if (sense == 1 || (sense == 2 && !level) || (sense == 3 && level)) _eifrValue |= (byte)(1 << i);
+    }
+
+    /// <summary>Vuelve clkI/O: los detectores de flanco muestrean el pin otra vez y ven lo que cambió mientras estaban parados.</summary>
+    public void IoClockResumed()
+    {
+        for (int i = AsyncEdgeInts; i < _external.Length; i++) Sample(i, _level[_external[i].Gpio]);
+        Irqs();
+    }
 
     /// <summary>Cuántos INT (los primeros) reconocen el flanco sin reloj de E/S: ninguno en el 328P, INT3:0 en el 2560.</summary>
     public int AsyncEdgeInts { get; set; }

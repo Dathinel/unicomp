@@ -24,7 +24,7 @@ public sealed class AvrSpi : AvrPeripheral
         (_vector, _pins, _sck, _mosi, _miso, _call) = (vector, pins, sck, mosi, miso, call);
         core.MapIo(Spcr, _ => _spcr, (_, v) => { _spcr = v; Pins(); Irq(); });
         core.MapIo(Spsr, _ => { _spifSeen = (_spsr & 0x80) != 0; return _spsr; }, (_, v) => _spsr = (byte)((_spsr & 0xC0) | (v & 1)));
-        core.MapIo(Spdr, _ => { Touch(); return _spdr; }, (_, v) => Transfer(v));
+        core.MapIo(Spdr, _ => { Touch(); return _spdr; }, (_, v) => WhenRunning(() => Transfer(v)));
         core.MapPeek(Spsr, () => _spsr);
         core.MapPeek(Spdr, () => _spdr);
         core.OnAcknowledge(vector, _ => { _spsr &= 0x3F; Irq(); });

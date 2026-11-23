@@ -28,7 +28,7 @@ public sealed class AvrUsart : AvrPeripheral
     public AvrUsart(AvrCore core, Spec spec, AvrPorts pins, Action<ulong, uint, uint, byte> tx, Action<string>? notice = null) : base(core)
     {
         (_s, _pins, _tx) = (spec, pins, tx);
-        core.MapIo(spec.Udr, _ => ReadData(), (_, v) => WriteData(v));
+        core.MapIo(spec.Udr, _ => ReadData(), (_, v) => WhenRunning(() => WriteData(v)));
         core.MapPeek(spec.Udr, () => _fifo.TryPeek(out byte head) ? head : (byte)0);
         core.MapIo(spec.Ucsra, _ => _a, (_, v) => { _a = (byte)((_a & ~0x03 & ~(v & 0x40)) | (v & 0x03)); Irqs(); });
         core.MapIo(spec.Ucsrb, _ => _b, (_, v) => WriteControl(v));

@@ -57,7 +57,7 @@ public sealed class AvrEeprom : AvrPeripheral
             (_writeAddress, _writeData) = (Address, _eedr);
             Core.Cycle += 2;
             double ms = _mode == 0 ? 3.4 : 1.8;
-            Reschedule(Core.Cycle + (ulong)(ms * 1e-3 * AvrChip.ClockHz));
+            Reschedule(Now + (ulong)(ms * 1e-3 * AvrChip.ClockHz));
         }
         if ((v & 0x01) != 0 && !busy)
         {
