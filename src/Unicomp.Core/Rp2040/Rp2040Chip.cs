@@ -83,6 +83,7 @@ public sealed partial class Rp2040Chip : IArmBus
         Pios = [new RpPio(this, 0), new RpPio(this, 1)];
         Dma = new RpDma(this);
         Ssi = new RpSsi(this);
+        Xip = new RpXip(this);
         IoQspi = new RpIoQspi(this);
         Rom2 = new Rp2040Rom(this);
         Map(0, new RpSysInfo(this));
@@ -124,6 +125,24 @@ public sealed partial class Rp2040Chip : IArmBus
     public byte[] Rom { get; }
 
     public byte[] Flash { get; }
+
+    /// <summary>La caché de XIP y su XIP_CTRL.</summary>
+    public RpXip Xip { get; }
+
+    /// <summary>Lo copia el DMA: los fallos de la caché de XIP no esperan en un núcleo.</summary>
+    internal bool InDma { get; set; }
+
+    public int FetchStall(uint a) => Xip.Fetch(a);
+
+    public bool WriteFaults(uint a) => Faults(a) || Xip.BadWrite(a);
+
+    // Una lectura de datos de la flash pasa por la caché: el núcleo espera lo que cueste un fallo.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private void XipData(CortexM0 core, uint a)
+    {
+        int stall = Xip.Access(a);
+        if (stall > 0 && !InDma) core.Cycle += (ulong)stall;
+    }
 
     public byte[] Sram { get; }
 
@@ -429,6 +448,7 @@ public sealed partial class Rp2040Chip : IArmBus
         foreach (var e in _sysTick) e?.Cancel();
         foreach (var p in _apb) p?.Reset();
         foreach (var p in new RpPeripheral[] { Sio, Usb, Pios[0], Pios[1], Dma, Ssi }) p.Reset();
+        Xip.Reset();
         Watchdog.ScratchKeep(warm);
         if (warm) Vreg.WarmReset();
         if (!warm) Array.Clear(Sram);
@@ -500,7 +520,11 @@ public sealed partial class Rp2040Chip : IArmBus
     public uint Read32(CortexM0 core, uint a)
     {
         if (a - SramBase < SramSize) return BinaryPrimitives.ReadUInt32LittleEndian(Sram.AsSpan((int)(a - SramBase)));
-        if (a - XipBase < 0x04000000) return FlashRead32(a);
+        if (a - XipBase < 0x04000000)
+        {
+            XipData(core, a);
+            return FlashRead32(a);
+        }
         return ReadSlow(a & ~3u);
     }
 
@@ -515,7 +539,11 @@ public sealed partial class Rp2040Chip : IArmBus
     public ushort Read16(CortexM0 core, uint a)
     {
         if (a - SramBase < SramSize) return BinaryPrimitives.ReadUInt16LittleEndian(Sram.AsSpan((int)(a - SramBase)));
-        if (a - XipBase < 0x04000000) return BinaryPrimitives.ReadUInt16LittleEndian(Flash.AsSpan((int)(a & 0xFFFFFE) % Flash.Length));
+        if (a - XipBase < 0x04000000)
+        {
+            XipData(core, a);
+            return BinaryPrimitives.ReadUInt16LittleEndian(Flash.AsSpan((int)(a & 0xFFFFFE) % Flash.Length));
+        }
         // Fuera de todo, la búsqueda de instrucción da UDF: un HardFault como el del bus.
         if (Faults(a)) return 0xDEFE;
         return (ushort)(ReadSlow(a & ~3u) >> (int)(8 * (a & 2)));
@@ -524,7 +552,11 @@ public sealed partial class Rp2040Chip : IArmBus
     public byte Read8(CortexM0 core, uint a)
     {
         if (a - SramBase < SramSize) return Sram[a - SramBase];
-        if (a - XipBase < 0x04000000) return Flash[(int)(a & 0xFFFFFF) % Flash.Length];
+        if (a - XipBase < 0x04000000)
+        {
+            XipData(core, a);
+            return Flash[(int)(a & 0xFFFFFF) % Flash.Length];
+        }
         return (byte)(ReadSlow(a & ~3u) >> (int)(8 * (a & 3)));
     }
 
@@ -533,7 +565,7 @@ public sealed partial class Rp2040Chip : IArmBus
         switch (a >> 24)
         {
             case 0x00: return a < RomSize ? BinaryPrimitives.ReadUInt32LittleEndian(Rom.AsSpan((int)a)) : 0;
-            case 0x14: return XipCtrl(a);
+            case 0x14: return Xip.Read(a);
             case 0x15: return (_xipSram ??= new XipCache()).Read(a);
             case 0x18: return Ssi.Read(a & 0xFFF);
             case 0x21:
@@ -622,7 +654,11 @@ public sealed partial class Rp2040Chip : IArmBus
                 (_xipSram ??= new XipCache()).Write(a, v, lanes);
                 return;
             case 0x14:
+                Xip.Write(a, v);
+                return;
             case 0x10 or 0x11 or 0x12 or 0x13:
+                Xip.Written(a);
+                return;
             case 0x00:
                 return;
             case 0x18:
@@ -679,13 +715,6 @@ public sealed partial class Rp2040Chip : IArmBus
         }
     }
 
-    private static uint XipCtrl(uint a) => (a & 0xFF) switch
-    {
-        0x00 => 3,      // CTRL: EN y ERR_BADWRITE
-        0x08 => 0x3,    // STAT: FLUSH_READY y FIFO_EMPTY
-        _ => 0,
-    };
-
     public int RomCall(CortexM0 core, uint pc) => Rom2.Call(core, pc);
 
     /// <summary>La caché de XIP usada como SRAM (0x15000000, 16 KiB) cuando el programa la apaga.</summary>
@@ -709,6 +738,9 @@ public sealed partial class Rp2040Chip : IArmBus
     {
         if (Faults(a)) return 0;
         if (a >= 0xE0000000) return (byte)(_cores[0].DebugRead32(a & ~3u) >> (int)(8 * (a & 3)));
+        // gdb lee la flash sin pasar por la caché (ni la cuenta ni la llena).
+        if (a - XipBase < 0x04000000) return Flash[(int)(a & 0xFFFFFF) % Flash.Length];
+        if (a >> 24 == 0x14) return 0;
         if (a >> 24 == 0x18) return (byte)(Ssi.Peek(a & 0xFFC) >> (int)(8 * (a & 3)));
         if (a >> 24 is 0x40 or 0x50 or 0xD0 && (a & 0xFFFFF000) != 0x50100000)
         {

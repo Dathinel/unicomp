@@ -64,6 +64,50 @@ public sealed class Rp2040BloquesTests
         Assert.InRange(chip.Timer.Read(0x28) - t0, 1u, 200u);
     }
 
+    /// <summary>
+    /// La caché de XIP (§2.6.3): 16 KiB en dos vías de líneas de 8 bytes. CTR_ACC cuenta cada acceso a la flash y CTR_HIT los que sirve la
+    /// caché; FLUSH la vacía; el alias 0x13000000 no la mira ni la llena; un fallo cuesta la lectura por QSPI (con la caché apagada, siempre).
+    /// </summary>
+    [Fact]
+    public void La_cache_de_XIP_cuenta_aciertos_y_los_fallos_cuestan()
+    {
+        var (chip, _) = Idle();
+        var core = chip.Core0;
+        chip.Read32(core, 0x10000100);
+        chip.Read32(core, 0x10000104);                 // la misma línea: acierto
+        Assert.Equal(2u, chip.Read32(core, 0x14000010));
+        Assert.Equal(1u, chip.Read32(core, 0x1400000C));
+        chip.Write32(core, 0x14000004, 1);             // FLUSH
+        chip.Read32(core, 0x10000100);
+        chip.Read32(core, 0x13000100);                 // sin caché
+        chip.Read32(core, 0x13000100);
+        Assert.Equal(5u, chip.Read32(core, 0x14000010));
+        Assert.Equal(1u, chip.Read32(core, 0x1400000C));
+        chip.Write32(core, 0x1400000C, 0);
+        Assert.Equal(0u, chip.Read32(core, 0x1400000C));
+
+        // El mismo bucle (16 NOP, subs r1,#1, bne; al acabar, WFI) desde la SRAM y desde la flash: la diferencia son los fallos de línea.
+        ushort[] loop = [.. Enumerable.Repeat((ushort)0xBF00, 16), 0x3901, 0xD1ED, 0xBF30, 0xE7FD];
+        ulong Cycles(uint at, bool cacheOn)
+        {
+            var (c, _) = Idle();
+            for (int i = 0; i < loop.Length; i++)
+            {
+                if (at >= 0x20000000) c.Write16(c.Core0, at + 2 * (uint)i, loop[i]);
+                else System.Buffers.Binary.BinaryPrimitives.WriteUInt16LittleEndian(c.Flash.AsSpan((int)(at & 0xFFFFFF) + 2 * i), loop[i]);
+            }
+            if (!cacheOn) c.Write32(c.Core0, 0x14000000, 2);
+            c.Core0.Start(at, 0x20040000);
+            c.Core0[1] = 3;
+            ulong start = c.Core0.Cycle;
+            c.RunUntil(c.NowPs + 2 * Ms);
+            return c.Core0.Cycle - start;
+        }
+        ulong sram = Cycles(0x20002000, true), cached = Cycles(0x10000400, true), uncached = Cycles(0x10000400, false);
+        Assert.True(cached > sram, $"SRAM {sram}, flash con caché {cached}");
+        Assert.True(uncached > cached, $"con caché {cached}, sin caché {uncached}");
+    }
+
     private static RpUart Uart0(Rp2040Chip chip)
     {
         W(chip.Clocks, 0x48, 1u << 11);                // CLK_PERI de clk_sys

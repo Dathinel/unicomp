@@ -205,6 +205,7 @@ public sealed class RpDma : RpPeripheral
         35 => Chip.I2cs[1].RxReady,
         >= 24 and <= 31 => Chip.Pwm.WrapReady(sel - 24),
         36 => Chip.Adc.DmaReady,
+        37 => Chip.Xip.StreamReady,
         0x3F => true,
         >= 0x3B and <= 0x3E => TimerAvailable(sel - 0x3B) > 0,
         _ => false,
@@ -250,6 +251,7 @@ public sealed class RpDma : RpPeripheral
         var c = _ch[n];
         int size = 1 << (int)(c.Ctrl >> 2 & 3);
         var core = Chip.Core0;
+        Chip.InDma = true;
         uint v = size switch
         {
             1 => Chip.Read8(core, c.Read),
@@ -258,6 +260,7 @@ public sealed class RpDma : RpPeripheral
         };
         if ((c.Ctrl & 1u << 22) != 0)
             v = size switch { 2 => (uint)((v & 0xFF) << 8 | (v >> 8 & 0xFF)), 4 => System.Buffers.Binary.BinaryPrimitives.ReverseEndianness(v), _ => v };
+        Chip.InDma = false;
         switch (size)
         {
             case 1: Chip.Write8(core, c.Write, (byte)v); break;

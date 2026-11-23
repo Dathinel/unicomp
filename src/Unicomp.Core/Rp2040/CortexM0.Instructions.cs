@@ -71,7 +71,8 @@ public sealed partial class CortexM0
         uint next = pc + 2;
         _r[15] = next;
         Instructions++;
-        ulong cycles = 1;
+        // Lo que tarda la caché de XIP en traer la instrucción si no la tenía.
+        ulong cycles = pc - 0x10000000u < 0x04000000u ? 1 + (ulong)_bus.FetchStall(pc) : 1;
         // R15 leído en una instrucción vale la dirección de la instrucción + 4.
         uint pcRead = pc + 4;
         switch (op >> 11)

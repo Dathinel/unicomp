@@ -729,6 +729,31 @@ public sealed class RpIoQspi(Rp2040Chip chip) : RpPeripheral(chip)
 /// </summary>
 public sealed class RpSsi(Rp2040Chip chip) : RpPeripheral(chip)
 {
+    /// <summary>
+    /// Lo que espera un fallo de la caché de XIP: leer una línea (8 bytes) por QSPI con el SSI como esté. En SPI estándar, la orden, 24
+    /// bits de dirección y 64 de datos; en dual o quad (CTRLR0.SPI_FRF), la instrucción y la dirección por SPI_CTRLR0 (INST_L, ADDR_L,
+    /// TRANS_TYPE), los ciclos de espera y los datos por las líneas que haya; por BAUDR ciclos de clk_sys cada uno, y dos de bus.
+    /// </summary>
+    public int XipMissCycles
+    {
+        get
+        {
+            uint baud = _regs[5] & 0xFFFE;
+            if (baud == 0) baud = 2;
+            int frf = (int)(_regs[0] >> 21 & 3), clocks;
+            if (frf == 0) clocks = 8 + 24 + 64;
+            else
+            {
+                int lanes = frf == 1 ? 2 : 4;
+                uint sc = _regs[0xF4 / 4];
+                int inst = (int)(sc >> 8 & 3) switch { 0 => 0, 1 => 4, 2 => 8, _ => 16 }, addr = (int)(sc >> 2 & 0xF) * 4;
+                int trans = (int)(sc & 3);
+                clocks = (trans == 2 ? inst / lanes : inst) + (trans != 0 ? addr / lanes : addr) + (int)(sc >> 11 & 0x1F) + 64 / lanes;
+            }
+            return clocks * (int)baud + 2;
+        }
+    }
+
     private readonly uint[] _regs = new uint[64];
     private readonly Queue<byte> _rx = new();
     private readonly List<byte> _command = [];
