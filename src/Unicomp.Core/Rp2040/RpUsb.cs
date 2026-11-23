@@ -38,6 +38,7 @@ public sealed class RpUsb : RpPeripheral
     public override void Reset()
     {
         (_addr, _mainCtrl, _sieCtrl, _sieStatus, _intEpCtrl, _buffStatus, _abort, _stallArm, _nakPoll, _stallNak, _muxing, _pwr) = (0, 0, 0, 0, 0, 0, 0, 0, 0x100010, 0, 1, 0);
+        Array.Clear(_nextBuffer);
         (_phyDirect, _phyOverride, _phyTrim, _inte, _intf, _frame, _sofPending, _connDis) = (0, 0, 0x1F1F, 0, 0, 0, false, false);
         _service.Cancel();
         _sof.Cancel();
@@ -99,7 +100,7 @@ public sealed class RpUsb : RpPeripheral
             case 0x8C: return Intr();
             case 0x90: return _inte;
             case 0x94: return _intf;
-            case 0x98: return (Intr() | _intf) & _inte;
+            case 0x98: return (Intr() & _inte) | _intf;
             default: return 0;
         }
     }
@@ -149,7 +150,7 @@ public sealed class RpUsb : RpPeripheral
         Irq();
     }
 
-    private void Irq() => Chip.SetIrq(Rp2040Chip.IrqUsb, ((Intr() | _intf) & _inte) != 0);
+    private void Irq() => Chip.SetIrq(Rp2040Chip.IrqUsb, ((Intr() & _inte) | _intf) != 0);
 
     /// <summary>La DPRAM cambió: si fue un control de búfer con AVAILABLE, el anfitrión mira en un momento.</summary>
     internal void DpramWritten(uint offset, uint before, uint after)
@@ -187,6 +188,7 @@ public sealed class RpUsb : RpPeripheral
 
     private void BusReset()
     {
+        Array.Clear(_nextBuffer);
         _sieStatus |= 1u << 19 | 1u << 16;
         _connDis = true;
         _log.Clear();
@@ -244,41 +246,41 @@ public sealed class RpUsb : RpPeripheral
         Irq();
     }
 
-    /// <summary>Toma un búfer IN lleno (y el segundo si va doble); null si el micro no ha dejado ninguno.</summary>
     /// <summary>EP_ABORT del endpoint: el controlador no le hace caso (§4.1.2.5) y ABORT_DONE lo dice.</summary>
     private bool Aborted(int ep, bool @in) => (_abort >> (2 * ep + (@in ? 0 : 1)) & 1) != 0;
 
-    private byte[]? TakeIn(int ep)
+    // Con doble búfer, el búfer (0 o 1) que toca a cada endpoint y sentido: el controlador los alterna (§4.1.2.6.2).
+    private readonly int[] _nextBuffer = new int[32];
+
+    /// <summary>Toma el búfer IN lleno que toca (con doble búfer, alternando); null si el micro no lo ha dejado.</summary>
+    internal byte[]? TakeIn(int ep)
     {
         if (Aborted(ep, true)) return null;
         uint c = BufCtrl(ep, true);
-        if ((c & 0x8400) != 0x8400) return null;
         var (address, dbl) = Buffer(ep, true);
-        int len = (int)(c & 0x3FF);
-        var data = new List<byte>(Chip.UsbRam.AsSpan(address, Math.Min(len, 64)).ToArray());
-        c &= ~0x8400u;
-        if (dbl && len == 64 && (c & 0x84000000) == 0x84000000)
-        {
-            int len1 = (int)(c >> 16 & 0x3FF);
-            data.AddRange(Chip.UsbRam.AsSpan(address + 64, Math.Min(len1, 64)).ToArray());
-            c &= ~0x84000000u;
-        }
-        SetBufCtrl(ep, true, c);
-        _nextDelay = 20_000_000 + (ulong)data.Count * 700_000;
+        int b = dbl ? _nextBuffer[2 * ep] : 0, shift = 16 * b;
+        if ((c >> shift & 0x8400) != 0x8400) return null;
+        int len = (int)(c >> shift & 0x3FF);
+        byte[] data = Chip.UsbRam.AsSpan(address + 64 * b, Math.Min(len, 64)).ToArray();
+        SetBufCtrl(ep, true, c & ~(0x8400u << shift));
+        if (dbl) _nextBuffer[2 * ep] ^= 1;
+        _nextDelay = 20_000_000 + (ulong)data.Length * 700_000;
         Done(ep, true);
-        return [.. data];
+        return data;
     }
 
     /// <summary>Llena el búfer OUT que el micro dejó disponible; false si no hay ninguno.</summary>
-    private bool PutOut(int ep, ReadOnlySpan<byte> data)
+    internal bool PutOut(int ep, ReadOnlySpan<byte> data)
     {
         if (Aborted(ep, false)) return false;
         uint c = BufCtrl(ep, false);
-        if ((c & 0x8400) != 0x0400) return false;
-        var (address, _) = Buffer(ep, false);
-        data.CopyTo(Chip.UsbRam.AsSpan(address));
-        c = (c & ~0x87FFu) | 0x8000 | (uint)data.Length;
+        var (address, dbl) = Buffer(ep, false);
+        int b = dbl ? _nextBuffer[2 * ep + 1] : 0, shift = 16 * b;
+        if ((c >> shift & 0x8400) != 0x0400) return false;
+        data.CopyTo(Chip.UsbRam.AsSpan(address + 64 * b));
+        c = (c & ~(0x87FFu << shift)) | (0x8000u | (uint)data.Length) << shift;
         SetBufCtrl(ep, false, c);
+        if (dbl) _nextBuffer[2 * ep + 1] ^= 1;
         _nextDelay = 20_000_000 + (ulong)data.Length * 700_000;
         Done(ep, false);
         return true;

@@ -55,7 +55,7 @@ public sealed class RpTimer : RpPeripheral
             case 0x34: return _intr;
             case 0x38: return _inte;
             case 0x3C: return _intf;
-            case 0x40: return (_intr | _intf) & _inte;
+            case 0x40: return (_intr & _inte) | _intf;
             default: return 0;
         }
     }
@@ -128,7 +128,7 @@ public sealed class RpTimer : RpPeripheral
 
     private void Irq()
     {
-        uint s = (_intr | _intf) & _inte;
+        uint s = (_intr & _inte) | _intf;
         for (int i = 0; i < 4; i++) Chip.SetIrq(Rp2040Chip.IrqTimer0 + i, (s >> i & 1) != 0);
     }
 }

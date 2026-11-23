@@ -429,6 +429,14 @@ public sealed partial class CortexM0
         if ((excReturn & 0xF) != 0x1) _ipsr = 0;
         _attention = true;
         Cycle += 10;
+        // El retorno de excepción pone el evento de WFE (B1.5.18).
+        _event = true;
+        // EPSR.T = 0 en el marco: la instrucción de vuelta no se puede ejecutar (B1.4.2): HardFault con ella como retorno.
+        if ((xpsr & 1u << 24) == 0)
+        {
+            _instructionPc = _r[15];
+            Fault("EPSR.T = 0 al volver de la excepción");
+        }
     }
 
     // ── Bucle ────────────────────────────────────────────────────────────────────────────────────────────────────────────────

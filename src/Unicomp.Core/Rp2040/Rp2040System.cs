@@ -157,7 +157,7 @@ public sealed class RpClocks : RpPeripheral
             0xB8 => 0,
             0xBC => _inte,
             0xC0 => _intf,
-            0xC4 => _inte & _intf,
+            0xC4 => _intf,
             _ => 0,
         };
     }

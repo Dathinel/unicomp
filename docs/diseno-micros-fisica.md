@@ -2557,6 +2557,31 @@ Revisión de lectura con otro modelo (Devin, trabajo `devin-ucrevf10-20261123-03
 
 **Cierre de la segunda tanda (23-nov):** `main` (5c97412, con la quinta pasada de E1) unida en `ronda/f10`; `dotnet build Unicomp.slnx -warnaserror` sin advertencias; suites completas (`build\probar.ps1`) sobre la unión: Core 3129 superadas, 1 omitida a propósito y 1 fallo ajeno a F10 (CollabReviewTests.M7, de E1: «comentarios.json» bloqueado con el equipo cargado; pasa sola tres veces seguidas, 50 de 50) y App 578 superadas y 1 omitida (la placa real de MicroPython); antes de unir main, Core 3125 y App 577, todas en verde; `build\app.ps1 -Autoprueba` en verde sobre la unión, con «rp2040: … ×11.68 del tiempo real con el MNA; MicroPython en la Pico: REPL a los 1.2 s del clic, print(1+1) = 2 y machine.Pin(25) enciende el LED de la placa, también en el 3D; parpadeo por PIO del LED de GP15 cada 80.0 ms» y «rp2040-depurador: … parado en loop (autoprueba_rp2040.ino:5) … 1 paso(s) hasta la línea 6». Pruebas nuevas: `Rp2040Revision2Tests` (8), `Rp2040SoftResetTests` (1), `Rp2040PicoWTests` (2), `LedDePlacaTests` (6) en Core; en la App, el LED de la placa en `DeviceSceneTests` y `rp2` en `JediLanguageServerTests`.
 
+### Tercera revisión de F10 (23-nov, ChatGPT, 16 hallazgos)
+
+Revisión de lectura con ChatGPT (trabajo `codex-ucrevf10b-20261123-104629`), sobre lo que no vieron la revisión interna ni la de Devin. Los 16 son reales y se aceptan; cada uno tiene su prueba en `Rp2040Revision3Tests`, escrita antes del arreglo y vista fallar (las 16 fallaron por lo que dice el hallazgo). El orden de INTS (11) sale de los registros del pico-sdk: `TIMER_INTS` es «Interrupt status after masking & forcing» y `DMA_INTF0` dice que el forzado sigue «until INTF0 is cleared»; IRQ_QUIET (2) y el DREQ del ADC (3), de las descripciones de `DMA_CH0_CTRL_TRIG_IRQ_QUIET`, `ADC_FCS_DREQ_EN` y `ADC_FCS_THRESH`.
+
+| # | Hallazgo | Qué se hizo |
+|---|---|---|
+| 1 | Disparar otra vez un canal DMA ocupado lo recargaba y copiaba fuera del bloque | un disparo a un canal ocupado no hace nada (§2.5.2) |
+| 2 | Con IRQ_QUIET, el disparo nulo no levantaba la interrupción del fin de la cadena | el disparo nulo pone su bit de INTR (§2.5.2.3) |
+| 3 | El DREQ del ADC no miraba DREQ_EN ni el umbral | DREQ = DREQ_EN y la FIFO en su umbral (§4.9.2.5) |
+| 4 | El USB con doble búfer no alternaba: con solo el búfer 1 listo se atascaba, y tomaba los dos de una vez | cada endpoint y sentido alterna 0 y 1, un paquete y su BUFF_STATUS por búfer (§4.1.2.6.2); se reinicia con el bus |
+| 5 | IN con autopush y la RX llena seguía (y dejaba la muestra en el ISR) | la instrucción espera sitio con el ISR ya desplazado y empuja al haberlo (§3.5.4.1) |
+| 6 | Con autopull, PULL tiraba la palabra ya precargada | PULL no hace nada con el OSR lleno (§3.5.4.2) |
+| 7 | En la misma instrucción, SET ganaba al side-set del mismo pin (y daba dos flancos) | el side-set va después: gana (§3.5.6); si la instrucción se para, sale al pararse |
+| 8 | Una instrucción forzada parada no seguía con la máquina deshabilitada | la despierta lo que espera, como al programa (§3.5.7) |
+| 9 | MOV EXEC y OUT EXEC esperaban su retardo | se ignora: la inyectada va en el ciclo siguiente (§3.4.5.2, §3.4.8.2) |
+| 10 | Saltarse un bucle de cuenta largo lo recortaba a 2³¹ ciclos | los tics de una instrucción van en 64 bits |
+| 11 | INTS era (INTR \| INTF) & INTE en todos los bloques | (INTR & INTE) \| INTF en el temporizador, el DMA, el PIO, el GPIO, el ADC, el PWM y el USB |
+| 12 | El retorno de excepción no ponía el evento de WFE | lo pone (ARMv6-M B1.5.18) |
+| 13 | Sin privilegio, CPS cambiaba PRIMASK y MRS leía MSP/PSP/PRIMASK | CPS no hace nada y esas lecturas dan 0 (B4.2.1, B4.2.2) |
+| 14 | Volver con EPSR.T = 0 en el marco seguía ejecutando | HardFault con la instrucción de vuelta como retorno (B1.4.2) |
+| 15 | gdb leía byte a byte los periféricos sin alinear y perdía los tres bytes altos | se lee la palabra alineada y se saca el byte |
+| 16 | El PWM en fase correcta llegaba a TOP + 1 | cuenta 0…TOP y TOP…0 (§4.5.2.1) |
+
+**Cierre de la tercera tanda (23-nov):** `main` (1c44b31, con F11, la novena tanda de F9 y E1) unida en `ronda/f10`, con su `dist\biblioteca` (246 piezas) y su `native\bin`; `build\probar.ps1` (compila con `-warnaserror` sin advertencias): Core 3203 superadas y 1 omitida a propósito, App 590 superadas y 1 omitida (la placa real de MicroPython); las 73 de `Rp2040` sin ninguna omitida. `build\app.ps1 -Autoprueba` en verde con todas sus líneas: «rp2040: … ×9.38 del tiempo real con el MNA; MicroPython en la Pico: REPL a los 1.3 s del clic … también en el 3D; parpadeo por PIO … cada 80.0 ms», «rp2040-depurador: … parado en loop (autoprueba_rp2040.ino:5) …», y las de F11: «stm32: Blue Pill compilada y cargada con Ctrl+R en 80.3 s (Renode arrancó en 8.7 s) …» y «stm32-depurador: F5 con arm-none-eabi-gdb contra el gdbstub de Renode, parado en loop (autoprueba_stm32.ino:13) …».
+
 ## Resultado de F11 (STM32): hecha el 23-nov en `ronda/f11`
 
 Las decisiones del diseño se tomaron sin preguntar; las desviaciones van abajo con su motivo. No se descargó nada: Renode 1.17.0 (carpeta portable) ya estaba en `.entorno\renode` y el núcleo `STMicroelectronics:stm32` 3.1.0 en Arduino15.

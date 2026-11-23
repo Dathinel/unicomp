@@ -447,7 +447,8 @@ public sealed partial class CortexM0
             case 0x6: // CPS
                 if ((op & 0xFFEF) == 0xB662)
                 {
-                    _primask = (op & 0x10) != 0;
+                    // Sin privilegio, CPS no hace nada (B4.2.1).
+                    if (_ipsr != 0 || !_npriv) _primask = (op & 0x10) != 0;
                     _attention = true;
                     return 1;
                 }
@@ -550,15 +551,16 @@ public sealed partial class CortexM0
         return 1;
     }
 
+    // Sin privilegio, MSP, PSP y PRIMASK se leen como 0 (B4.2.2).
     private uint ReadSpecial(int sysm) => sysm switch
     {
         0 or 1 or 2 or 3 => (Xpsr & 0xF0000000u) | ((sysm & 1) != 0 ? (uint)_ipsr : 0),
         5 => (uint)_ipsr,
         6 => 0,
         7 => (uint)_ipsr,
-        8 => Msp,
-        9 => Psp,
-        16 => _primask ? 1u : 0,
+        8 => _ipsr != 0 || !_npriv ? Msp : 0,
+        9 => _ipsr != 0 || !_npriv ? Psp : 0,
+        16 => (_ipsr != 0 || !_npriv) && _primask ? 1u : 0,
         20 => Control,
         _ => 0,
     };
