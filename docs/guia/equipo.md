@@ -41,7 +41,7 @@ En la sección **Historial**:
   - una **operación del CAD** (un redondeo, una cota de su boceto) vuelve sola, sin tocar las demás ni el material; si se había quitado, vuelve tras la que la precedía;
   - un cambio de la pieza del CAD que no es de una operación (el material, sus variables, el orden) dice **«Restaurar la pieza entera…»** y lo pregunta antes.
 
-Las versiones son archivos `.unicomp` en `.unicomp-historial/` dentro de la carpeta, con su índice `versiones.json`. Para que no crezca sin fin, Preferencias › Equipo dice cuántas **automáticas** se guardan (20 de fábrica); las que guardas tú con nombre no se borran nunca. Guardar el proyecto no las toca y el `.gitignore` que escribe Unicomp (también el de un proyecto de una versión anterior) las deja fuera de Git, igual que el candado; los comentarios sí van a Git, porque son del grupo.
+Las versiones son archivos `.unicomp` en `.unicomp-historial/` dentro de la carpeta, con su índice `versiones.json`. Para que no crezca sin fin, Preferencias › Equipo dice cuántas **automáticas** se guardan (20 de fábrica); las que guardas tú con nombre no se borran nunca. La copia «Antes de restaurar» tampoco se borra nunca, y los números de versión no se repiten aunque se borren las viejas. Guardar el proyecto no las toca y el `.gitignore` que escribe Unicomp (también el de un proyecto de una versión anterior) las deja fuera de Git, igual que el candado; los comentarios sí van a Git, porque son del grupo.
 
 ## Lo que todavía no hay
 
