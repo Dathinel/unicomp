@@ -683,6 +683,65 @@ build\probar-p0.ps1 -Proyecto src\Unicomp.App\Unicomp.App.csproj -Compilar
 
 `probar-p0.ps1` fija `DOTNET_PROCESSOR_COUNT=2`, `-m:2`, `-warnaserror`, desactiva la auditoría NuGet por red y usa únicamente el almacén local. No se ejecutó la suite .NET completa ni la autoprueba. Los registros de esta ronda están en `dist/p0-*.log` (productos locales, no versionados).
 
+#### Corrección de los nueve hallazgos de P0/P1 (23-nov-2026)
+
+Esta revisión sustituye la evidencia de reproducibilidad anterior. Trabajo local en `codex/ucp0`, sin commit, cambio de rama ni publicación. `UNICOMP_ENTORNO` apunta a `.entorno` de este worktree; TEMP/TMP, a `D:\tmp-integracion\codex-p0`; dos procesadores y `-m:2`. No se modificó la biblioteca de Daniel ni se abrió ninguna aplicación con interfaz.
+
+| Hallazgo | Corrección | Regresión observada antes de corregir |
+|---|---|---|
+| 1. GLB cíclico cierra la app | Validación iterativa de toda la jerarquía, incluso nodos fuera de escena: ciclos, padres/hijos repetidos y límite de 128 niveles. Se validan vectores, materiales, índices, atributos, rangos de buffers y presupuesto de geometría antes de entregarla al renderizador. Instalación inválida rechazada antes del intercambio. | `H1_*`: se aceptaban ciclos directos e indirectos, profundidad 1024, rotación corta, color vacío, hijos repetidos y extras de tipo incorrecto; el paquete cíclico sustituía el anterior. |
+| 2. GLB dañado aborta la biblioteca | La carga captura `InvalidDataException` por modelo, conserva la definición con `File = null` y añade un aviso en español que identifica la pieza y la caja. Los errores de catálogo se contienen por paquete. El refresco muestra los avisos. | `H2_Glb_danado_deja_caja_y_aviso_sin_perder_la_biblioteca`: el GLB truncado propagaba `InvalidDataException`. |
+| 3. Refrescar rompe rehacer/versiones | La restauración incorpora las definiciones de la instantánea al catálogo activo y sincroniza el editor y el simulador. Si las definiciones no cambian se conserva el catálogo, evitando reinicios de simulación innecesarios. | `H3_Restaurar_despues_de_refrescar_recupera_definiciones`, tanto rehacer como `RestoreAll`: la definición revisionada desaparecía tras el refresco. |
+| 4. Catálogos que rompen la interfaz | Campos obligatorios, nulabilidad, enumeraciones, pines, huellas, dimensiones, parámetros eléctricos y datos opcionales se validan antes del uso. La instalación convierte el error de JSON en un error de paquete en español y conserva el paquete anterior. El lector existente de manifiestos se comprueba también con entradas malformadas. | `H4_Catalogo_inseguro_no_sustituye_paquete_anterior`: nombres/categorías/prefijos nulos, huella sin pines, dimensiones incompletas y resistencia sin pines se aceptaban; un pin nulo escapaba como `JsonException`. |
+| 5. SPDT cambia de comportamiento | La selección del conmutador resuelve `Source.Component`, conservado al actualizar, antes del ID de la revisión. | `H5_Spdt_actualizado_conserva_modelo_conmutador`: con el catálogo real producía `Switch` en lugar de `ChangeoverSwitch`. |
+| 6. Instalación interrumpida | Recuperación antes del escaneo. Rodaje ejecuta también `ValidateContent` al decidir si una instalación está completa; un manifiesto válido con catálogo dañado no permite descartar la versión buena. | `LibraryRecoveryTests.H6_*`: falta de recuperación y pérdida de la versión anterior. Las pruebas definitivas usan `.anterior-0123456789ab-mi-pieza`; ambas se ejecutaron en rojo contra los binarios previos conservados en `dist/revision-baseline`. |
+| 7. Geometría sustituida sin pedirlo | Se conserva SHA-256 del GLB validado. Para reutilizarlo deben coincidir huella, definición, identidad del componente y versión; el origen incluida/instalada puede cambiar. Sin evidencia suficiente se conserva la definición y se usa la caja. | `H7_Otra_version_no_presta_su_geometria`, con y sin pines: se reutilizaba `nueva.glb`. Se comprueba además reutilización idéntica y rechazo de cambios de GLB o dimensiones con igual versión. |
+| 8. Pieza propia pierde contexto | Se exporta la misma instantánea de pieza/contexto usada al regenerar: variables globales, instancia con espesor/material/configuración, kerf, impresora y adjuntos BREP. | `H8_Pieza_exportada_regenera_con_variables_espesor_y_configuracion`: `pieza.json` no contenía la variable global. La comprobación regenera el árbol instalado con OCCT y compara el volumen. |
+| 9. Evidencia desactualizada | Dos empaquetados del contenido definitivo y comprobación de cada entrada ZIP contra ambas carpetas extraídas. La prueba genera además dos juegos nuevos a partir de la biblioteca real. | `test_h9_evidencia_real_coincide_con_entrada_definitiva`: diferencia de alimentación reproducida antes de regenerar. |
+
+Pruebas nuevas en `tests/Unicomp.Core.Tests/LibraryReviewTests.cs`, `LibraryRecoveryTests.cs` y `build/pruebas_paquetes.py`. Registros de fallo previo: `dist/revision-p0-rojo.log`, `revision-p0-rojo-extra.log`, `revision-p0-recuperacion-rojo.log` y `revision-p0-h9-rojo.log`. Las primeras muestras del SPDT y del nombre temporal de recuperación se corrigieron y se repitieron contra el código previo; los fallos de esas muestras iniciales no se cuentan como evidencia del arreglo. No se ejecutó un recorrido recursivo del GLB cíclico para provocar un cierre: se comprobó su rechazo en la frontera de lectura.
+
+Los ocho archivos contienen **246 piezas y 273 entradas**, **7.507.395 bytes** en total. Cada archivo del ZIP coincide con su copia extraída, sin entradas adicionales. Huellas de ambos juegos, calculadas de nuevo sobre el contenido final:
+
+| Paquete | SHA-256 |
+|---|---|
+| actuadores | `ee7c0317c24ef28d90effa16c61eadc7846272905e15d4924cf63cc7a7bc496b` |
+| alimentación | `7714b45da5e638857058493ff0161ce6850af57df2f45a8b8d86e2e6d36896e7` |
+| básicos | `7943f57526f6f79b858f496149695a78abba3447a0570ab2323841f47ea025a4` |
+| drivers | `bbad26a5b93ad4f48aec4d4475a95d83e7be95f1bdc26160e0c18ff843af7b95` |
+| mecánica | `dd450dcb48ce9468b7d991c6d57b6af15fa73400aba4060cf9600af771f884ad` |
+| micros | `125f848939a59a8681a3759ce630347aa18ab23144466b04436b852049c2423f` |
+| módulos | `8c389c0ef2799739b4eed6ebab0dd8f9dad964040c5055f4a06e748002288dd7` |
+| sensores | `4c3e3d1e54c7b4ba0a9afc8c5316396f46126e9032d5b13b42ee2c6d58388b1b` |
+
+Evidencia actual: `dist/revision-p0-sha256.json`, `revision-p0-paquetes.log` y `revision-p0-h9-verde.log`. La entrada `dist/biblioteca/catalogo.json` tiene SHA-256 `1b29c3b34b4e816ded3c0730e0b280209a03dbfb4571a4f1d9e72caa274ba8e0`. Los registros `dist/p0-*` anteriores son históricos y no acreditan por sí solos esta revisión. Los cambios del submódulo están sin commit en `externo/rodaje/src/Rodaje.Packages/PackageInstaller.cs` y requieren la revisión de Claude junto con los cambios de Unicomp.
+
+Compatibilidad: un respaldo antiguo sin huella del GLB conserva su definición y se muestra como caja, porque no permite acreditar que la geometría instalada sea la original. Un modelo rechazado al instalar no sustituye el paquete anterior; si se daña después, la carga lo degrada a caja y avisa. Los catálogos o manifiestos que no permiten construir definiciones válidas se rechazan o se omiten con aviso por paquete; los montajes conservan sus definiciones de respaldo.
+
+Validación de esta revisión: **157 pruebas Core, 51 App, 103 Rodaje y 2 Python, todas superadas; ninguna omitida**. Core incluye 33 casos de las dos clases nuevas. El SPDT actualizado conmuta tres veces con corriente de 15–15,2 mA por la salida elegida y menos de 0,1 µA por la otra, sin rearmar el simulador. La pieza paramétrica instalada regenera **5.106 mm³**, iguales al original. Los 246 componentes oficiales cargan sin avisos. Registros: `dist/revision-p0-verde.log`, `revision-p0-app.log`, `revision-p0-rodaje.log` y `revision-p0-h9-verde.log`. **Compilación final de App correcta: 0 advertencias y 0 errores**, con `-warnaserror`, en `dist/revision-p0-build.log`. `git diff --check` pasa en el worktree y en Rodaje. No se ejecutaron la suite completa, la app con interfaz, Native AOT ni una instalación en máquina limpia.
+
+Archivos de entrega (17 de Unicomp y uno dentro de Rodaje; productos de compilación y evidencia en `dist` aparte):
+
+- `src/Unicomp.Core/Catalog/`: `CatalogJson.cs`, `ComponentDefinition.cs`, `LibraryPackages.cs`, `LibrarySet.cs`, `OwnParts.cs`.
+- `src/Unicomp.Core/Geometry/GlbReader.cs`, `Editor/EditorSession.cs`, `Serialization/AssemblyLibrary.cs`, `Sync/CircuitAnalysis.cs`, `Sync/CircuitViews.cs`.
+- `src/Unicomp.App/Shell/MainWindow.Library.cs` y `MainWindow.xaml.cs`.
+- `tests/Unicomp.Core.Tests/LibraryReviewTests.cs` y `LibraryRecoveryTests.cs`.
+- `build/probar-p0.ps1`, `build/pruebas_paquetes.py` y este `docs/diseno-cad.md`.
+- Submódulo: `externo/rodaje/src/Rodaje.Packages/PackageInstaller.cs`, sin commit.
+
+Comandos de esta revisión, desde el worktree y uno a la vez:
+
+```powershell
+build\probar-p0.ps1 -Filtro 'FullyQualifiedName~LibraryReviewTests|FullyQualifiedName~LibraryRecoveryTests|FullyQualifiedName~LibrarySetTests|FullyQualifiedName~GlbReaderTests|FullyQualifiedName~CatalogJsonTests|FullyQualifiedName~ElectricalModelRegressionTests|FullyQualifiedName~CircuitViewsTests|FullyQualifiedName~RestoreTests|FullyQualifiedName~InteractionTests'
+build\probar-p0.ps1 -Proyecto tests\Unicomp.App.Tests\Unicomp.App.Tests.csproj -Filtro 'FullyQualifiedName~CatalogSectionsTests|FullyQualifiedName~MechanicsPanelTests|FullyQualifiedName~ThumbnailCacheTests|FullyQualifiedName~DocumentSessionTests'
+build\probar-p0.ps1 -Proyecto externo\rodaje\tests\Rodaje.Packages.Tests\Rodaje.Packages.Tests.csproj -Filtro 'FullyQualifiedName~ExtraKindsTests|FullyQualifiedName~ManifestReaderTests|FullyQualifiedName~PackageLibraryTests|FullyQualifiedName~PackageInstallerTests'
+build\probar-p0.ps1 -Proyecto src\Unicomp.App\Unicomp.App.csproj -Compilar
+$env:TEMP = 'D:\tmp-integracion\codex-p0'; $env:TMP = $env:TEMP
+python build/empaquetar.py --salida dist/paquetes
+python build/empaquetar.py --salida dist/paquetes-repeticion
+python -m unittest build.pruebas_paquetes
+```
+
 ### C9: acabado
 
 Atajos completos y reasignables, preferencias, recorrido de primera vez del CAD y guía «Diseña la caja de tu montaje», montaje de rendimiento con las cifras de §8.5 en `experimentos.md`, autoprueba de §8.6 y repaso con ratón (puntos nuevos en `pruebas-a-mano.md`).

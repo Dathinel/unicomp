@@ -7,6 +7,32 @@ import zipfile
 
 
 class Paquetes(unittest.TestCase):
+    def test_h9_evidencia_real_coincide_con_entrada_definitiva(self):
+        root = Path(__file__).resolve().parent.parent
+        catalog = json.loads((root / 'dist/biblioteca/catalogo.json').read_text(encoding='utf-8'))
+        self.assertEqual(len(catalog['components']), 246)
+        first, second = root / 'dist/paquetes', root / 'dist/paquetes-repeticion'
+        self.assertEqual(len(list(first.glob('*.paquete'))), 8)
+        for archive in first.glob('*.paquete'):
+            self.assertEqual(archive.read_bytes(), (second / archive.name).read_bytes(), archive.name)
+            with zipfile.ZipFile(archive) as z:
+                parts = json.loads(z.read('catalogo.json'))['components']
+                self.assertGreater(len(parts), 0)
+                for part in parts:
+                    self.assertEqual(part, next(p for p in catalog['components'] if p['id'] == part['id']))
+                    self.assertEqual(z.read(part['file']), (root / 'dist/biblioteca' / part['file']).read_bytes())
+                for name in z.namelist():
+                    self.assertEqual(z.read(name), (first / 'biblioteca' / archive.stem / name).read_bytes())
+        spec = importlib.util.spec_from_file_location('empaquetar', root / 'build/empaquetar.py')
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        with tempfile.TemporaryDirectory() as tmp:
+            for name in ('a', 'b'):
+                output = Path(tmp) / name
+                mod.pack(root / 'dist/biblioteca', output, '1.0.0')
+                for archive in first.glob('*.paquete'):
+                    self.assertEqual(archive.read_bytes(), (output / archive.name).read_bytes(), archive.name)
+
     def test_ocho_archivos_reproducibles_sin_copia_anterior(self):
         path = Path(__file__).with_name('empaquetar.py')
         self.assertTrue(path.exists(), 'Falta el empaquetador por categoría')

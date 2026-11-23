@@ -640,6 +640,7 @@ public sealed partial class CircuitViews(ComponentCatalog catalog, Assembly asse
     private Assembly Restore(string json)
     {
         var a = AssemblyJson.Read(json);
+        Catalog = AssemblyLibrary.Restore(a, Catalog);
         a.DefinitionCatalog = Catalog;
         a.Mechanics.Meshes = Assembly.Mechanics.Meshes;
         a.Mechanics.Files = Assembly.Mechanics.Files;

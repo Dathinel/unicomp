@@ -63,7 +63,7 @@ internal sealed partial class MainWindow
         {
             install.IsEnabled = refresh.IsEnabled = false;
             try { await action(); }
-            catch (Exception ex) when (ex is IOException or PackageInstallException or PackageDownloadException or UnauthorizedAccessException or System.Text.Json.JsonException)
+            catch (Exception ex) when (ex is InvalidDataException or IOException or PackageInstallException or PackageDownloadException or UnauthorizedAccessException or System.Text.Json.JsonException)
             { status.Text = ex.Message; }
             finally { install.IsEnabled = refresh.IsEnabled = true; }
         }
@@ -119,7 +119,9 @@ internal sealed partial class MainWindow
     private void ReloadLibrary()
     {
         if (Session is not { } session || _services is null) return;
-        session.RefreshLibrary(WithComponentPackages(EditorServices.LoadLibrary().Catalog));
+        var library = EditorServices.LoadLibrary();
+        session.RefreshLibrary(WithComponentPackages(library.Catalog));
+        if (library.Errors.Count > 0) Notify(Rodaje.App.Services.NotificationSeverity.Warning, "Biblioteca", string.Join(Environment.NewLine, library.Errors));
         Catalog.Attach(_services);
         Refresh();
     }
@@ -142,7 +144,9 @@ internal sealed partial class MainWindow
         if (await dialog.ShowAsync() != ContentDialogResult.Primary) return;
         try
         {
-            var result = await session.Part.RegenerateAsync(part);
+            part = part.Clone();
+            var context = session.Part.Context(part);
+            var result = await session.Part.Service.RegenerateAsync(part, context);
             if (result.Blocks || result.Body is null) { Hint("Corrige los errores de la pieza antes de guardarla."); return; }
             var mesh = session.Part.Service.Mesh(part.Id, result.Body);
             var brep = session.Part.Service.Use(part.Id, k => k.SaveBrep(result.Body.Shape));
@@ -162,11 +166,11 @@ internal sealed partial class MainWindow
                 thumbnail = Services.Thumbnails.PngWriter.Encode(Canvas.Assembly.RenderComponent(definition, 256, Services.Thumbnails.GlbHash.Of(glb)), 256, 256);
             }
             finally { if (File.Exists(preview)) File.Delete(preview); }
-            OwnParts.Save(EditorServices.LibraryLocations.Own, name.Text, part, mesh, brep, thumbnail, author.Text, (string)license.SelectedItem, session.Part.Mechanics.Files);
+            OwnParts.Save(EditorServices.LibraryLocations.Own, name.Text, part, mesh, brep, thumbnail, author.Text, (string)license.SelectedItem, context: context);
             ReloadLibrary();
             Hint("Pieza guardada en Mis piezas. Puedes exportarla desde Complementos.");
         }
-        catch (Exception ex) when (ex is IOException or Core.Cad.Kernel.KernelException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is InvalidDataException or IOException or Core.Cad.Kernel.KernelException or UnauthorizedAccessException)
         { Hint(ex.Message); }
     }
 }

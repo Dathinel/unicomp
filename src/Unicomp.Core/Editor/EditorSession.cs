@@ -1592,6 +1592,11 @@ public sealed partial class EditorSession
 
     private void AfterHistory()
     {
+        if (!ReferenceEquals(_catalog, Views.Catalog))
+        {
+            _catalog = Views.Catalog;
+            Live.SetCatalog(_catalog);
+        }
         ClearConnectionSelection();
         Notice = Views.Notice;
         _selection.RemoveAll(r => Views.Layout.PlacementOf(r) is null);

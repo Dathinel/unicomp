@@ -109,6 +109,8 @@ public sealed record ComponentDefinition(
 {
     /// <summary>Ruta del GLB relativa a la carpeta del catálogo.</summary>
     public string? File { get; init; }
+    /// <summary>Huella del GLB validado; permite recuperar su geometría sin sustituir una versión guardada.</summary>
+    public string? ModelSha256 { get; init; }
     public string? Description { get; init; }
     /// <summary>Otros nombres con los que se busca en el catálogo («infrarrojo» para el FC-51); de <c>build/electrico.json</c>.</summary>
     public IReadOnlyList<string>? Aliases { get; init; }

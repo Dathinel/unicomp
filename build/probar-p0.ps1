@@ -1,6 +1,6 @@
 param([string]$Proyecto = 'tests\Unicomp.Core.Tests\Unicomp.Core.Tests.csproj', [string]$Filtro = 'FullyQualifiedName~LibrarySetTests', [switch]$Compilar)
 $ErrorActionPreference = 'Stop'
-$env:UNICOMP_ENTORNO = 'D:\Proyectos\Programas de uso libre\Unicomp\.entorno'
+$env:UNICOMP_ENTORNO = Join-Path (Split-Path $PSScriptRoot) '.entorno'
 $env:UNICOMP_MODELADO = 'D:\cosas uni\Modelado 3D\componentes'
 $env:TEMP = 'D:\tmp-integracion\codex-p0'
 $env:TMP = $env:TEMP

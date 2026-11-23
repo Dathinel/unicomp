@@ -261,7 +261,7 @@ internal sealed partial class MainWindow : Window, IShellHost, IDisposable
             _services = new EditorServices(new EditorSession(catalog), _settings, this, new Views.Canvas.Thumbnails(Canvas.Assembly, ThumbnailCache.DefaultFolder));
             _document = new DocumentSession(_services.Session, _autosave);
         }
-        catch (Exception ex) when (ex is IOException or System.Text.Json.JsonException)
+        catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
         {
             Notify(NotificationSeverity.Error, "No se pudo leer catalogo.json", ex.Message);
             return;

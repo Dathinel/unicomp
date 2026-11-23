@@ -28,7 +28,8 @@ public sealed class LibraryPackages
             if (Path.GetFileName(file) != "LICENSE" && extension is not (".json" or ".glb" or ".png" or ".pieza" or ".brep" or ".md" or ".txt"))
                 throw new InvalidDataException($"El paquete contiene un archivo no permitido: {Path.GetFileName(file)}.");
         }
-        _ = LibrarySet.ReadComponents(package);
+        try { _ = LibrarySet.ReadComponents(package); }
+        catch (System.Text.Json.JsonException ex) { throw new InvalidDataException("El catálogo del paquete no es válido: " + ex.Message, ex); }
     }
 
     public InstallResult InstallFile(string path, string? expectedSha256 = null, CancellationToken cancellationToken = default)

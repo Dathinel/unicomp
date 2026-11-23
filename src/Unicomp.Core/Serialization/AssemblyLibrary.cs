@@ -23,15 +23,24 @@ public static class AssemblyLibrary
         ArgumentNullException.ThrowIfNull(assembly);
         ArgumentNullException.ThrowIfNull(installed);
         var parts = installed.Components.ToDictionary(d => d.Id, StringComparer.Ordinal);
+        bool changed = false;
         foreach (var definition in assembly.Definitions)
         {
-            var current = installed.Find(definition.Source?.Component ?? definition.Id);
-            bool same = current is not null && current.Pins.Select(p => (p.Name, p.Kind, p.Position, p.Direction))
-                .SequenceEqual(definition.Pins.Select(p => (p.Name, p.Kind, p.Position, p.Direction)));
-            parts[definition.Id] = definition with { File = same ? current!.File : null };
+            var current = installed.Find(definition.Id) ?? installed.Find(definition.Source?.Component ?? definition.Id);
+            bool same = current is not null && definition.ModelSha256 is not null
+                && current.ModelSha256 == definition.ModelSha256 && Identity(current) == Identity(definition);
+            var restored = definition with { File = same ? current!.File : null };
+            if (parts.TryGetValue(definition.Id, out var previous)
+                && CatalogJson.Write(new(3, [previous])) == CatalogJson.Write(new(3, [restored]))) continue;
+            parts[definition.Id] = restored;
+            changed = true;
         }
-        return installed with { Components = [.. parts.Values] };
+        return changed ? installed with { Components = [.. parts.Values] } : installed;
     }
+
+    private static string Identity(ComponentDefinition part) => CatalogJson.Write(new(3,
+        [part with { Id = part.Source?.Component ?? part.Id, File = null,
+            Source = part.Source is { } source ? source with { Origin = PackageOrigin.Bundled } : null }]));
 
     public static IReadOnlyList<PackageRequirement> Missing(Assembly assembly, ComponentCatalog installed)
     {

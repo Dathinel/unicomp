@@ -13,7 +13,7 @@ namespace Unicomp.Core.Catalog;
 public static class OwnParts
 {
     public static string Save(string ownRoot, string id, PartDefinition part, SolidMesh mesh, byte[] brep, byte[] thumbnail,
-        string author = "", string license = "CC-BY-4.0", IReadOnlyDictionary<string, byte[]>? files = null)
+        string author = "", string license = "CC-BY-4.0", IReadOnlyDictionary<string, byte[]>? files = null, PartContext? context = null)
     {
         ArgumentNullException.ThrowIfNull(part);
         ArgumentNullException.ThrowIfNull(mesh);
@@ -31,6 +31,18 @@ public static class OwnParts
         {
             var document = new Assembly();
             document.Mechanics.PartDefinitions.Add(part.Clone());
+            if (context is not null)
+            {
+                document.Mechanics.Variables.AddRange(context.Globals);
+                document.Mechanics.Kerf = context.Kerf;
+                document.Mechanics.Printer = context.Printer ?? new();
+                document.Mechanics.Parts.Add(new("M1", part.Name, Mechanics.PartKind.Modeled)
+                {
+                    DefinitionId = part.Id, Configuration = context.Configuration,
+                    NominalThickness = context.Thickness ?? 0, MaterialId = context.MaterialId, Process = part.Process,
+                });
+                files ??= context.Files;
+            }
             File.WriteAllText(Path.Combine(staging, "pieza.json"), AssemblyJson.Write(document));
             foreach (string file in part.Features.Where(f => f.Kind == FeatureKinds.Imported).Select(f => f.Param("file")).OfType<string>().Distinct(StringComparer.Ordinal))
             {

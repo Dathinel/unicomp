@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Security.Cryptography;
 using Rodaje.Packages;
 
 namespace Unicomp.Core.Catalog;
@@ -17,20 +18,24 @@ public sealed record LibrarySet(ComponentCatalog Catalog, PackageScan Scan, IRea
     public static LibrarySet Load(PackageLocations locations, ComponentCatalog? legacy = null)
     {
         ArgumentNullException.ThrowIfNull(locations);
+        var errors = new List<string>();
+        try { new LibraryPackages(locations).Installer.CleanUpLeftovers(); }
+        catch (Exception ex) when (ex is PackageInstallException or IOException or UnauthorizedAccessException)
+        { errors.Add("No se pudo recuperar la instalación interrumpida: " + ex.Message); }
         var scan = PackageLibrary.Scan(locations, "unicomp", ReadOptions);
         var own = PackageLibrary.Scan(locations with { Packages = locations.Own, Modules = locations.Own + ".unused", Own = locations.Own + ".unused", Bundled = [] }, "unicomp", ReadOptions);
         var candidates = scan.Packages.Concat(own.Packages.Select(p => p with { Origin = PackageOrigin.Own }));
         scan = new PackageScan([.. candidates.GroupBy(p => p.Id, StringComparer.Ordinal)
             .Select(g => g.OrderByDescending(p => p.Manifest.Version).ThenByDescending(p => p.Origin == PackageOrigin.Own).First())],
             [.. scan.Problems, .. own.Problems]);
-        var errors = scan.Problems.Select(p => p.Message).ToList();
+        errors.AddRange(scan.Problems.Select(p => p.Message));
         var parts = (legacy?.Components ?? []).ToDictionary(c => c.Id, StringComparer.Ordinal);
         var owners = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var package in scan.Packages)
         {
             try
             {
-                var fragment = ReadComponents(package);
+                var fragment = ReadComponents(package, errors);
                 foreach (var part in fragment)
                 {
                     if (owners.TryGetValue(part.Id, out var owner))
@@ -42,15 +47,15 @@ public sealed record LibrarySet(ComponentCatalog Catalog, PackageScan Scan, IRea
                     parts[part.Id] = part;
                 }
             }
-            catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException or ArgumentException)
+            catch (Exception ex) when (ex is InvalidDataException or IOException or JsonException or UnauthorizedAccessException or ArgumentException)
             {
-                errors.Add($"{package.Id}: {ex.Message}");
+                errors.Add($"No se pudo cargar el paquete {package.Id}: {ex.Message}");
             }
         }
         return new LibrarySet(new ComponentCatalog(3, [.. parts.Values.OrderBy(p => p.Id, StringComparer.Ordinal)]), scan, errors);
     }
 
-    public static IReadOnlyList<ComponentDefinition> ReadComponents(InstalledPackage package)
+    public static IReadOnlyList<ComponentDefinition> ReadComponents(InstalledPackage package, ICollection<string>? errors = null)
     {
         ArgumentNullException.ThrowIfNull(package);
         var parts = new List<ComponentDefinition>();
@@ -67,17 +72,29 @@ public sealed record LibrarySet(ComponentCatalog Catalog, PackageScan Scan, IRea
                 if (!package.Id.StartsWith("unicomp-", StringComparison.Ordinal) && package.Origin != PackageOrigin.Own
                     && !part.Id.StartsWith(package.Id + ".", StringComparison.Ordinal))
                     throw new InvalidDataException($"La pieza {part.Id} necesita el prefijo {package.Id}.");
-                string? file = part.File is null ? null : Inside(package.Directory, part.File);
-                if (file is not null && !file.EndsWith(".glb", StringComparison.OrdinalIgnoreCase))
-                    throw new InvalidDataException("El modelo debe ser GLB.");
-                if (file is not null)
+                string? file = null;
+                string? modelHash = null;
+                if (part.File is not null)
                 {
-                    try { _ = Geometry.GlbReader.Read(file); }
-                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { file = null; }
+                    try
+                    {
+                        file = Inside(package.Directory, part.File);
+                        if (!file.EndsWith(".glb", StringComparison.OrdinalIgnoreCase)) throw new InvalidDataException("El modelo debe ser GLB.");
+                        var bytes = Geometry.GlbReader.ReadBytes(file);
+                        _ = Geometry.GlbReader.Read(bytes);
+                        modelHash = Convert.ToHexString(SHA256.HashData(bytes));
+                    }
+                    catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException)
+                    {
+                        if (errors is null) throw new InvalidDataException($"El modelo de {part.Id} no es válido: {ex.Message}", ex);
+                        errors.Add($"La pieza {part.Id} se muestra como caja porque su GLB no es válido: {ex.Message}");
+                        file = null;
+                    }
                 }
                 parts.Add(part with
                 {
                     File = file,
+                    ModelSha256 = modelHash,
                     Source = new ComponentSource(package.Id, package.Manifest.Version.ToString(), item.License ?? package.Manifest.License, package.Origin, part.Id),
                 });
             }
