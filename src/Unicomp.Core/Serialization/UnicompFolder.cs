@@ -18,12 +18,14 @@ public static partial class UnicompFolder
     public const string CacheFolder = ".unicomp-cache/";
     // El cerrojo de guardar la carpeta (<c>.unicomp-guardar.lock</c>), entre instancias que escriben. Leer no lo toma.
     private const string SaveGate = ".unicomp-guardar";
-    // Mientras se guarda existe la marca; al acabar se escribe un sello nuevo. Quien lee mira los dos antes y después: si hubo
-    // un guardado en medio, vuelve a leer. Leer no crea nada (vale en una carpeta de solo lectura) ni espera a otro lector.
-    private const string SavingMark = ".unicomp-guardando";
-    private const string Seal = ".unicomp-sello";
-    // Una marca más vieja que esto es de un guardado que murió a medias: se lee igual.
-    private static readonly TimeSpan StaleMark = TimeSpan.FromMinutes(2);
+    // La huella (SHA-256) de cada archivo del proyecto, en unicomp.json, que se escribe el último: quien lee comprueba cada una y, si
+    // alguna no cuadra, es que lo está escribiendo otro (o llegó a medias por OneDrive): vuelve a leer. Sin marcas, sin tiempos y
+    // sin crear nada al leer.
+    private const string HashesKey = "huellas";
+    // Lo que dejó la sexta pasada (marca y sello), que ya no se usa: guardar lo borra.
+    private static readonly string[] Leftovers = [".unicomp-guardando", ".unicomp-sello"];
+    private const int ReadAttempts = 40;
+    private static readonly TimeSpan ReadPause = TimeSpan.FromMilliseconds(100);
     private const string CadFolder = "cad/";
     private const string CadCache = "cad/cache/";
     private const string PartDefinitions = "partDefinitions";
@@ -37,7 +39,7 @@ public static partial class UnicompFolder
 
     // El historial de E2 son .unicomp enteros: no van al repositorio (con Git, las versiones serán commits, E3).
     // El candado y sus cerrojos son de cada equipo; los comentarios (equipo/comentarios.json) sí viajan: son del grupo (§8.5).
-    private const string GitIgnore = ".unicomp-cache/\n.unicomp-historial/\nequipo/abierto-por.json\nequipo/*.lock\n.unicomp-guardar.lock\n*.unicomp-tmp\n.unicomp-guardando\n.unicomp-sello\n";
+    private const string GitIgnore = ".unicomp-cache/\n.unicomp-historial/\nequipo/abierto-por.json\nequipo/*.lock\n.unicomp-guardar.lock\n*.unicomp-tmp\n";
     // E3 añadirá aquí merge=unicomp y diff=unicomp.
     private const string GitAttributes = "*.json text eol=lf\n*.ino text eol=lf\n*.py text eol=lf\n*.h text eol=lf\n*.cpp text eol=lf\n*.stl binary\n*.png binary\n*.brep binary\n";
 
@@ -99,32 +101,22 @@ public static partial class UnicompFolder
         if (Directory.Exists(root) && !File.Exists(Path.Combine(root, IndexFile)) && ProjectFiles(root).Count > 0)
             throw new IOException($"«{root}» ya tiene archivos y no es un proyecto de Unicomp: elige una carpeta nueva o vacía.");
         Directory.CreateDirectory(root);
-        string mark = Path.Combine(root, SavingMark);
-        File.WriteAllText(mark, DateTime.UtcNow.ToString("O", System.Globalization.CultureInfo.InvariantCulture));
-        try
+        // Cada archivo por temporal y renombrado; unicomp.json, con las huellas, el último (Split lo deja al final).
+        WriteFiles(root, files);
+        foreach (var leftover in Leftovers)
         {
-            WriteFiles(root, files);
-            // Con un contador además de la huella: dos guardados que dejan lo mismo (A, B, A) no dan el mismo sello a quien leyó en medio.
-            long count = long.TryParse(SealOf(root)?.Split(' ')[0], out long n) ? n + 1 : 1;
-            Collab.AtomicFile.Write(Path.Combine(root, Seal), Encoding.UTF8.GetBytes(count.ToString(System.Globalization.CultureInfo.InvariantCulture) + " " + SealFor(files)));
-        }
-        finally
-        {
-            File.Delete(mark);
+            try
+            {
+                File.Delete(Path.Combine(root, leftover));
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                // Un resto de antes que no se deja borrar no estorba: ya nadie lo mira.
+            }
         }
     }
 
-    /// <summary>El sello de lo escrito: la huella de todos sus archivos (el mismo contenido da el mismo sello; otro, otro).</summary>
-    private static string SealFor(List<KeyValuePair<string, byte[]>> files)
-    {
-        using var hash = System.Security.Cryptography.IncrementalHash.CreateHash(System.Security.Cryptography.HashAlgorithmName.SHA256);
-        foreach (var (name, data) in files.OrderBy(f => f.Key, StringComparer.Ordinal))
-        {
-            hash.AppendData(Encoding.UTF8.GetBytes(name + "\0"));
-            hash.AppendData(data);
-        }
-        return Convert.ToHexString(hash.GetHashAndReset());
-    }
+    private static string HashOf(byte[] data) => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(data)).ToLowerInvariant();
 
     private static void WriteFiles(string root, List<KeyValuePair<string, byte[]>> files)
     {
@@ -175,69 +167,85 @@ public static partial class UnicompFolder
     /// <summary>La ruta es de un proyecto en carpeta (existente, o nuevo porque termina en .unicompdir).</summary>
     public static bool IsFolderPath(string path) => path.TrimEnd('\\', '/').EndsWith(Extension, StringComparison.OrdinalIgnoreCase) || IsProject(path);
 
-    /// <summary>Las entradas del zip que la carpeta guarda.</summary>
+    /// <summary>
+    /// Las entradas del zip que la carpeta guarda. Con huellas en unicomp.json, lee solo lo que el índice nombra (y la caché) y
+    /// comprueba cada huella; si una no cuadra o falta un archivo, lo está guardando otro: vuelve a leer tras una espera corta, y
+    /// tras unos 4 s lo dice en vez de devolver una mezcla. Un proyecto sin huellas (de antes) se lee como siempre. No crea nada.
+    /// </summary>
     public static List<KeyValuePair<string, byte[]>> Read(string folder)
     {
         var root = Path.GetFullPath(folder);
-        // Quien abre mientras otra instancia guarda no lee el índice de una y las secciones de otra: sello y marca antes y después.
-        for (int attempt = 0; attempt < 20; attempt++)
-        {
-            if (Consistent(root) is { } files) return files;
-            Thread.Sleep(50);
-        }
-        // Un segundo sin poder leer entre dos guardados (otra instancia guarda sin parar): se toma el turno de los que escriben, si se puede.
-        try
-        {
-            return Collab.AtomicFile.Exclusive(Path.Combine(root, SaveGate), () => ReadLocked(root));
-        }
-        catch (UnauthorizedAccessException)
-        {
-            // Carpeta de solo lectura: no se puede tomar el turno; se sigue mirando hasta unos 5 s.
-        }
-        for (int attempt = 0; attempt < 80; attempt++)
-        {
-            if (Consistent(root) is { } files) return files;
-            Thread.Sleep(50);
-        }
-        throw new IOException($"Otra instancia no deja de guardar en «{root}»: vuelve a abrirlo en un momento.");
-    }
-
-    /// <summary>Una lectura entre dos guardados (sin marca, el mismo sello antes y después), o null si hubo uno en medio.</summary>
-    private static List<KeyValuePair<string, byte[]>>? Consistent(string root)
-    {
-        if (Saving(root)) return null;
-        string? before = SealOf(root);
-        var files = ReadLocked(root);
-        return Saving(root) || SealOf(root) != before ? null : files;
-    }
-
-    private static bool Saving(string root)
-    {
-        string mark = Path.Combine(root, SavingMark);
-        return File.Exists(mark) && DateTime.UtcNow - File.GetLastWriteTimeUtc(mark) < StaleMark;
-    }
-
-    private static string? SealOf(string root)
-    {
-        string path = Path.Combine(root, Seal);
-        try
-        {
-            return File.Exists(path) ? File.ReadAllText(path) : null;
-        }
-        catch (IOException)
-        {
-            return "?";
-        }
-    }
-
-    private static List<KeyValuePair<string, byte[]>> ReadLocked(string root)
-    {
         string index = Path.Combine(root, IndexFile);
         if (!File.Exists(index)) throw new FileNotFoundException($"La carpeta no es un proyecto de Unicomp: falta {IndexFile}.", index);
+        Dictionary<string, byte[]>? previous = null;
+        for (int attempt = 1; ; attempt++)
+        {
+            Dictionary<string, byte[]>? files = null;
+            try
+            {
+                files = ReadOnce(root, out bool verified);
+                if (verified) return Join(files);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException or JsonException && attempt < ReadAttempts)
+            {
+                // Un archivo que se estaba renombrando o que otro borró al guardar: se vuelve a leer.
+            }
+            // Un repositorio de Git: una unión o una edición a mano cambia archivos sin rehacer las huellas. Si dos lecturas seguidas
+            // dan lo mismo, no hay nadie guardando: se acepta tal cual.
+            if (files is not null && previous is not null && Directory.Exists(Path.Combine(root, ".git")) && Same(files, previous)) return Join(files);
+            if (attempt >= ReadAttempts)
+            {
+                // Un archivo roto o que falta se dice por su nombre (Join); si todo se entiende pero las huellas no cuadran, es otro guardado.
+                if (files is not null) Join(files);
+                throw new IOException("El proyecto se está guardando desde otro sitio (o le falta un archivo por sincronizar, o se cambió a mano fuera de Git): reintenta en un momento.");
+            }
+            previous = files;
+            Thread.Sleep(ReadPause);
+        }
+    }
+
+    private static bool Same(Dictionary<string, byte[]> a, Dictionary<string, byte[]> b) =>
+        a.Count == b.Count && a.All(p => b.TryGetValue(p.Key, out var other) && p.Value.AsSpan().SequenceEqual(other));
+
+    /// <summary>Una lectura: los archivos y si sus huellas cuadran con las del índice (true también sin huellas: proyecto de antes).</summary>
+    private static Dictionary<string, byte[]> ReadOnce(string root, out bool verified)
+    {
         var files = new Dictionary<string, byte[]>(StringComparer.Ordinal);
-        // Solo lo del proyecto: un README o los informes del alumno no viajan al .unicomp ni se leen al abrir.
-        foreach (var name in ProjectFiles(root).Where(Owned)) files[name] = File.ReadAllBytes(Path.Combine(root, name));
-        return Join(files);
+        byte[] indexBytes = File.ReadAllBytes(Path.Combine(root, IndexFile));
+        files[IndexFile] = indexBytes;
+        JsonObject? hashes = null;
+        try
+        {
+            hashes = (JsonNode.Parse(indexBytes) as JsonObject)?[HashesKey] as JsonObject;
+        }
+        catch (JsonException)
+        {
+            // Un índice a medio escribir no pasa: Join lo dirá si sigue así.
+        }
+        if (hashes is null)
+        {
+            // Solo lo del proyecto: un README o los informes del alumno no viajan al .unicomp ni se leen al abrir.
+            foreach (var name in ProjectFiles(root).Where(Owned)) files[name] = File.ReadAllBytes(Path.Combine(root, name));
+            verified = true;
+            return files;
+        }
+        verified = true;
+        foreach (var (name, hash) in hashes)
+        {
+            if (Path.IsPathRooted(name) || name.Contains("..", StringComparison.Ordinal)) throw new InvalidDataException($"{IndexFile}: «{name}» no vale como archivo del proyecto.");
+            string path = Path.Combine(root, name);
+            if (!File.Exists(path))
+            {
+                verified = false;
+                continue;
+            }
+            byte[] data = File.ReadAllBytes(path);
+            files[name] = data;
+            if (hash?.GetValue<string>() != HashOf(data)) verified = false;
+        }
+        // La caché (miniatura, sólidos del CAD) no lleva huella: si es de otro guardado, se rehace.
+        foreach (var name in ProjectFiles(root).Where(n => n.StartsWith(CacheFolder, StringComparison.Ordinal))) files[name] = File.ReadAllBytes(Path.Combine(root, name));
+        return files;
     }
 
     /// <summary>Reparte las entradas del zip en archivos de la carpeta (nombre relativo con «/» y contenido).</summary>
@@ -286,6 +294,11 @@ public static partial class UnicompFolder
             Add(file, Text(section, newline: true));
             root[key] = file;
         }
+        // Las huellas de todo lo escrito menos la caché, en orden de nombre: quien lee sabe si tiene un guardado entero.
+        var hashes = new JsonObject();
+        foreach (var (name, data) in result.Where(f => !f.Key.StartsWith(CacheFolder, StringComparison.Ordinal)).OrderBy(f => f.Key, StringComparer.Ordinal))
+            hashes[name] = HashOf(data);
+        root[HashesKey] = hashes;
         Add(IndexFile, Text(root, newline: true));
         return result;
     }
@@ -307,6 +320,8 @@ public static partial class UnicompFolder
         }
 
         var root = Parse(IndexFile) as JsonObject ?? throw new InvalidDataException($"{IndexFile} no es un objeto JSON.");
+        // Las huellas son de la carpeta, no del montaje: el zip sale igual byte a byte.
+        root.Remove(HashesKey);
         foreach (var (key, file) in Sections)
         {
             if (root[key] is not JsonValue reference || reference.GetValueKind() != JsonValueKind.String) continue;
