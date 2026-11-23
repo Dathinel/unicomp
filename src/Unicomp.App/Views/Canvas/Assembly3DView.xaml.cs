@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Numerics;
+using System.Runtime.CompilerServices;
 using Microsoft.UI.Input;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
@@ -878,7 +879,9 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
         var session = Session!;
         var settings = _services!.Settings.Current;
         bool showWires = settings.LayerVisible(AppSettings.LayerWires), showGuide = settings.LayerVisible(AppSettings.LayerGuide);
-        string layers = $"{showWires}{showGuide}";
+        // La comparación con una versión también tiñe los cables: su estado entra en la clave de la caché de tubos.
+        var wireMarks = Diff?.Marks;
+        string layers = $"{showWires}{showGuide}{RuntimeHelpers.GetHashCode(wireMarks)}";
         if (session.Revision == _sceneRevision && layers == _sceneLayers)
         {
             return;
@@ -894,7 +897,15 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
         float radius = WireRadius * (settings.Presentation ? 1.6f : 1f);
         // El cable seleccionado se aclara; los de su red (o la del cable elegido en el esquema) se tiñen de NetHighlight.
         var highlight = ThemeResources.Vector("NetHighlightColor");
-        var tubes = (showWires ? session.Wires() : []).Select(w => (TubeMesh.Build(w.Route, radius, w.Selected ? SelectedTint * WireColorOf(w.Color) : w.Highlighted ? highlight : WireColorOf(w.Color)), Vec3.Zero)).ToList();
+        var logicalOf = session.Views.Layout.Wires.Where(w => w.CircuitWireId is not null).ToDictionary(w => w.Id, w => w.CircuitWireId!, StringComparer.Ordinal);
+        Vector4 ColorOf(SceneWire w)
+        {
+            var color = w.Selected ? SelectedTint * WireColorOf(w.Color) : w.Highlighted ? highlight : WireColorOf(w.Color);
+            if (wireMarks is null) return color;
+            if (wireMarks.TryGetValue(w.Id, out var kind) || logicalOf.TryGetValue(w.Id, out var logical) && wireMarks.TryGetValue(logical, out kind)) return color * DiffTint(kind);
+            return color;
+        }
+        var tubes = (showWires ? session.Wires() : []).Select(w => (TubeMesh.Build(w.Route, radius, ColorOf(w)), Vec3.Zero)).ToList();
         if (session.PendingWire() is { } pending)
         {
             tubes.Add((TubeMesh.Build(pending.Route, radius, WireColorOf(pending.Color)), Vec3.Zero));

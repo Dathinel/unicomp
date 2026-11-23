@@ -39,6 +39,9 @@ internal sealed partial class TeamView : UserControl, IEditorView
     /// <summary>La vista del lienzo («montaje», «esquema», «mecanica», «codigo») para el filtro «en esta vista».</summary>
     public Func<string>? CurrentView { get; set; }
 
+    /// <summary>Quién tiene abierto el proyecto si esta ventana lo abrió en solo lectura, o null: entonces no se escriben versiones ni se restaura.</summary>
+    public Func<string?>? ReadOnlyHolder { get; set; }
+
     /// <summary>La pieza elegida en Mecánica, o null.</summary>
     public Func<string?>? SelectedMechPart { get; set; }
 
@@ -229,6 +232,7 @@ internal sealed partial class TeamView : UserControl, IEditorView
     private bool Act(string folder, Action<CommentFile> change)
     {
         if (!HasIdentity()) return false;
+        _focusThread = null;
         var session = _services!.Session;
         try
         {
@@ -435,7 +439,7 @@ internal sealed partial class TeamView : UserControl, IEditorView
 
     private void OnSaveVersion(object sender, RoutedEventArgs e)
     {
-        if (Folder is not { } folder || !HasIdentity()) return;
+        if (Folder is not { } folder || !HasIdentity() || !Writable()) return;
         if (VersionName.Text.Trim().Length == 0)
         {
             _services!.Shell.Hint("Pon un nombre a la versión («Antes de cambiar a ESP32-S3»).");
@@ -461,7 +465,7 @@ internal sealed partial class TeamView : UserControl, IEditorView
     /// </summary>
     public async Task<ProjectVersion?> CreateVersionAsync(string folder, string name, string note, string kind)
     {
-        if (_services is not { } services || Me is not { } me) return null;
+        if (_services is not { } services || Me is not { } me || ReadOnlyHolder?.Invoke() is not null) return null;
         try
         {
             FlushCode?.Invoke();
@@ -489,7 +493,7 @@ internal sealed partial class TeamView : UserControl, IEditorView
     /// <summary>Restaura la versión entera o solo una sección; antes deja lo de ahora como versión y después otra con lo restaurado.</summary>
     private async Task RestoreVersionAsync(string folder, int number, string? section = null)
     {
-        if (!HasIdentity()) return;
+        if (!HasIdentity() || !Writable()) return;
         var session = _services!.Session;
         ProjectSnapshot old;
         try
@@ -560,9 +564,26 @@ internal sealed partial class TeamView : UserControl, IEditorView
         DiffShown?.Invoke(overlay);
     }
 
-    private void OnSection(object sender, RoutedEventArgs e) => Refresh(force: true);
+    private void OnSection(object sender, RoutedEventArgs e)
+    {
+        _focusThread = null;
+        Refresh(force: true);
+    }
 
-    private void OnFilter(object sender, SelectionChangedEventArgs e) => Refresh(force: true);
+    private void OnFilter(object sender, SelectionChangedEventArgs e)
+    {
+        if (Filter.SelectedIndex != 1) _focusThread = null;
+        Refresh(force: true);
+    }
+
+    /// <summary>En solo lectura no se escribe en la carpeta del otro más que los comentarios: ni versiones ni restaurar.</summary>
+    private bool Writable()
+    {
+        if (ReadOnlyHolder?.Invoke() is not { } holder) return true;
+        _services!.Shell.Notify(NotificationSeverity.Warning, "Solo lectura",
+            $"{holder} tiene abierto el proyecto: no se guardan versiones ni se restaura en su carpeta. Puedes comentar, o Guardar como en otra carpeta.");
+        return false;
+    }
 
     private void OnDiffMix(object sender, Microsoft.UI.Xaml.Controls.Primitives.RangeBaseValueChangedEventArgs e) => Refresh();
 

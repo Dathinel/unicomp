@@ -324,6 +324,13 @@ public sealed class SchematicSession(EditorSession editor)
         SetWire(null);
     }
 
+    /// <summary>Elige un cable lógico por su id («Ir» de un comentario a un cable sin tendido en el 3D); uno que no existe deselecciona.</summary>
+    public void SelectWire(string? wireId)
+    {
+        Select((string?)null);
+        SetWire(wireId is { } id && Views.Circuit.Wires.Any(w => w.Id == id) ? id : null);
+    }
+
     /// <summary>Esc o pérdida de la captura: se suelta el gesto sin tocar el modelo.</summary>
     public void Cancel() => (Drag, WireFrom, _dragReference) = (SchematicDrag.None, null, null);
 

@@ -21,6 +21,8 @@ internal sealed partial class MainWindow
     private readonly string _instance = Guid.NewGuid().ToString("N");
     private string? _lockedFolder;
     private string? _readOnlyFolder;
+    // La carpeta cuyo candado no se pudo escribir: no se reintenta en cada repintado (lo hace el latido, cada 30 s).
+    private string? _lockFailed;
     private DispatcherQueueTimer? _lockTimer;
     private (string Folder, DateTime Stamp, long Checked, CommentFile File)? _comments;
     private (string? Path, string? Folder) _teamFolder;
@@ -40,6 +42,7 @@ internal sealed partial class MainWindow
     private void AttachTeam()
     {
         Team.ProjectFolder = () => TeamFolder;
+        Team.ReadOnlyHolder = () => _readOnlyFolder is { } folder && folder == TeamFolder ? ProjectLock.Read(folder)?.Alias ?? "Otra persona" : null;
         Team.CurrentView = () => Canvas.View switch
         {
             CanvasView.Mechanics => "mecanica",
@@ -133,7 +136,7 @@ internal sealed partial class MainWindow
     private void SyncLock()
     {
         string? folder = TeamFolder;
-        if (folder is not null && (folder == _lockedFolder || folder == _readOnlyFolder)) return;
+        if (folder is not null && (folder == _lockedFolder || folder == _readOnlyFolder || folder == _lockFailed)) return;
         if (folder is null && _lockedFolder is null && _readOnlyFolder is null) return;
         ReleaseLock();
         if (folder is not null) TakeLock(folder, notify: true);
@@ -144,6 +147,7 @@ internal sealed partial class MainWindow
         try
         {
             var holder = ProjectLock.Acquire(folder, _settings.Current.Team, _instance, DateTimeOffset.Now);
+            _lockFailed = null;
             if (holder is null)
             {
                 bool wasReadOnly = _readOnlyFolder == folder;
@@ -160,7 +164,10 @@ internal sealed partial class MainWindow
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
-            App.WriteError(e.ToString());
+            // Una carpeta que no deja escribir el candado: se avisa una vez y lo reintenta el latido, no cada repintado.
+            if (_lockFailed != folder)
+                Notify(NotificationSeverity.Warning, "No se pudo marcar el proyecto como abierto", $"Unicomp no puede escribir en {Path.Combine(folder, "equipo")}: los demás no sabrán que lo tienes abierto. {e.Message}");
+            _lockFailed = folder;
         }
     }
 
@@ -169,7 +176,14 @@ internal sealed partial class MainWindow
     {
         try
         {
-            if (_lockedFolder is { } mine && !ProjectLock.Heartbeat(mine, _instance, DateTimeOffset.Now))
+            if (_lockFailed is { } failed && failed == TeamFolder) TakeLock(failed, notify: false);
+            else if (_lockedFolder is { } gone && ProjectLock.Read(gone) is null)
+            {
+                // Alguien borró el candado: se vuelve a tomar con el alias (nunca como «Sin alias»).
+                _lockedFolder = null;
+                TakeLock(gone, notify: false);
+            }
+            else if (_lockedFolder is { } mine && !ProjectLock.Heartbeat(mine, _instance, DateTimeOffset.Now))
             {
                 // Otro lo tomó (este equipo estuvo dormido más de 90 s): a solo lectura.
                 (_lockedFolder, _readOnlyFolder) = (null, mine);
@@ -194,7 +208,7 @@ internal sealed partial class MainWindow
         {
             App.WriteError(e.ToString());
         }
-        (_lockedFolder, _readOnlyFolder) = (null, null);
+        (_lockedFolder, _readOnlyFolder, _lockFailed) = (null, null, null);
     }
 
     /// <summary>Guardar en una carpeta que otro tiene abierta no se hace: se avisa (Guardar como a otra sí).</summary>
@@ -269,6 +283,12 @@ internal sealed partial class MainWindow
             case AnchorKind.Wire when assembly.Layout3D.Wires.Find(w => w.Id == anchor.Target || w.CircuitWireId == anchor.Target) is { } wire:
                 Electrical(wire.Id);
                 break;
+            case AnchorKind.Wire when anchor.Target is { } logical && assembly.Circuit.Wires.Any(w => w.Id == logical):
+                // Un cable lógico sin tendido en el 3D: se elige en el esquema.
+                SetView(CanvasView.Schematic);
+                session.Schematic.SelectWire(logical);
+                Refresh();
+                break;
             case AnchorKind.MechPart:
                 SetView(CanvasView.Mechanics);
                 if (anchor.Target is { } part) Canvas.Mechanics.Select(part);
@@ -292,6 +312,13 @@ internal sealed partial class MainWindow
                 break;
             case AnchorKind.GuideStep:
                 ShowGuideTab();
+                // Al paso comentado: hacia atrás siempre; hacia delante, solo por pasos ya cumplidos (la guía no deja saltar).
+                if (int.TryParse(anchor.Detail, out int step) && session.Guide is not null)
+                {
+                    while (session.GuideStep > step - 1 && session.GuidePrevious()) { }
+                    while (session.GuideStep < step - 1 && session.GuideNext()) { }
+                    Refresh(session.GuideStep == step - 1 ? $"Paso {step} de la guía." : $"El paso {step} aún no está abierto: termina antes el {session.GuideStep + 1}.");
+                }
                 break;
             case AnchorKind.Point when anchor.Point is { } point:
                 if (Canvas.View is not CanvasView.Assembly and not CanvasView.Mechanics) SetView(CanvasView.Assembly);

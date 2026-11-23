@@ -118,6 +118,22 @@ internal sealed partial class Assembly3DView
             _renderer.DrawOver(_hoverMesh!.Value.Gpu, WorldOf(hovered), HoverTint);
         }
 
+        // Las chinchetas de los comentarios de piezas y operaciones (§8.2), encima de la caja de su pieza.
+        CommentPinsPainted = 0;
+        if (_services?.Settings.Current.LayerVisible(Services.Settings.AppSettings.LayerComments) != false && CommentPins?.Invoke() is { Count: > 0 } pins)
+        {
+            var labels = new List<OverlayLabel>();
+            foreach (var pin in pins)
+            {
+                if (pin.Part is not { } part || items.FirstOrDefault(i => i.PartId == part && !i.Ghost) is not { } it) continue;
+                var top = new Vector3((it.Mesh.Min.X + it.Mesh.Max.X) / 2, it.Mesh.Max.Y, (it.Mesh.Min.Z + it.Mesh.Max.Z) / 2);
+                labels.Add(new OverlayLabel(Theme.ThemeResources.Icon("CommentGlyph"), Vector3.Transform(top, WorldOf(it)) + Vector3.UnitY * 0.012f, WarningIconWidth, LabelPriority.Status,
+                    Icon: true, Color: Theme.ThemeResources.TeamVector(pin.Color)));
+            }
+            CommentPinsPainted = labels.Count;
+            if (labels.Count > 0) _renderer.DrawOverlays(labels);
+        }
+
         return true;
     }
 

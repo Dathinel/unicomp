@@ -168,4 +168,15 @@ public sealed class CollabReviewTests2 : IDisposable
         var changes = ProjectDiff.Compare(new ProjectSnapshot(before, NoCode), new ProjectSnapshot(after, NoCode));
         Assert.Equal("Soporte: cambia su malla", Assert.Single(changes).Text);
     }
+
+    [Fact]
+    public void N8_a_logical_wire_without_a_3d_route_can_be_chosen_in_the_schematic()
+    {
+        var session = new EditorSession(EstacionMeteoTests.Catalog, Station());
+        string wire = session.Views.Circuit.Wires[0].Id;
+        session.Schematic.SelectWire(wire);
+        Assert.Equal(wire, session.Schematic.SelectedWire);
+        session.Schematic.SelectWire("no-existe");
+        Assert.Null(session.Schematic.SelectedWire);
+    }
 }
