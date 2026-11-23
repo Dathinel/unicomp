@@ -86,18 +86,18 @@ public sealed partial class Rp2040Chip : IArmBus
         IoQspi = new RpIoQspi(this);
         Rom2 = new Rp2040Rom(this);
         Map(0, new RpSysInfo(this));
-        Map(1, new RpSysCfg(this));
+        Map(1, SysCfg = new RpSysCfg(this));
         Map(2, Clocks);
         Map(3, Resets);
         Map(4, Psm);
         Map(5, Gpio);
         Map(6, IoQspi);
         Map(7, Pads);
-        Map(8, new RpScratch(this, 0x40020000, 0x18));
+        Map(8, PadsQspi = new RpScratch(this, 0x40020000, 0x18));
         Map(9, new RpXosc(this));
         Map(10, Clocks.PllSys);
         Map(11, Clocks.PllUsb);
-        Map(12, new RpScratch(this, 0x40030000, 0x28));
+        Map(12, BusCtrl = new RpScratch(this, 0x40030000, 0x28));
         Map(13, Uarts[0]);
         Map(14, Uarts[1]);
         Map(15, Spis[0]);
@@ -108,10 +108,10 @@ public sealed partial class Rp2040Chip : IArmBus
         Map(20, Pwm);
         Map(21, Timer);
         Map(22, Watchdog);
-        Map(23, new RpRtc(this));
+        Map(23, Rtc = new RpRtc(this));
         Map(24, new RpRosc(this));
         Map(25, Vreg = new RpVreg(this));
-        Map(27, new RpScratch(this, 0x4006C000, 0x4, 0x5));
+        Map(27, Tbman = new RpScratch(this, 0x4006C000, 0x4, 0x5));
     }
 
     private void Map(int block, RpPeripheral p) => _apb[block] = p;
@@ -177,6 +177,16 @@ public sealed partial class Rp2040Chip : IArmBus
     internal Rp2040Rom Rom2 { get; }
 
     public RpVreg Vreg { get; }
+
+    public RpRtc Rtc { get; }
+
+    public RpSysCfg SysCfg { get; }
+
+    public RpScratch BusCtrl { get; }
+
+    public RpScratch PadsQspi { get; }
+
+    public RpScratch Tbman { get; }
 
     /// <summary>Instrucciones de los dos núcleos.</summary>
     public ulong Instructions => _cores[0].Instructions + _cores[1].Instructions;
@@ -503,7 +513,7 @@ public sealed partial class Rp2040Chip : IArmBus
             }
             case 0x40:
             {
-                var p = _apb[(a >> 14) & 0x1F];
+                var p = a < 0x40070000 ? _apb[(a >> 14) & 0x1F] : null;
                 if (p is null) return Unmapped(a);
                 return p.Read(a & 0xFFF);
             }
@@ -598,7 +608,7 @@ public sealed partial class Rp2040Chip : IArmBus
             }
             case 0x40:
             {
-                var p = _apb[(a >> 14) & 0x1F];
+                var p = a < 0x40070000 ? _apb[(a >> 14) & 0x1F] : null;
                 if (p is null)
                 {
                     Unmapped(a);

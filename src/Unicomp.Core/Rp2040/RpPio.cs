@@ -29,6 +29,8 @@ public sealed class RpPio : RpPeripheral
     {
         Array.Clear(_mem);
         (_ctrl, _fdebug, _irq, _inputSyncBypass, _padOut, _padOe) = (0, 0, 0, 0, 0, 0);
+        Array.Fill(_outAt, ulong.MaxValue);
+        Array.Fill(_oeAt, ulong.MaxValue);
         Array.Clear(_inte);
         Array.Clear(_intf);
         foreach (var m in _sm) m.Reset();
@@ -520,8 +522,8 @@ public sealed class RpPio : RpPeripheral
             }
             if (count == 0) return;
             int baseline = (int)(PinCtrl >> 10 & 0x1F);
-            if ((ExecCtrl & 1u << 29) != 0) _pio.WriteOe(baseline, count, (uint)value);
-            else _pio.WriteOut(baseline, count, (uint)value);
+            if ((ExecCtrl & 1u << 29) != 0) _pio.WriteOe(Number, baseline, count, (uint)value);
+            else _pio.WriteOut(Number, baseline, count, (uint)value);
         }
 
         private int Delay(ushort op) => (op >> 8 & 0x1F) & ((1 << DelayBits) - 1);
@@ -686,10 +688,10 @@ public sealed class RpPio : RpPeripheral
                     _osrCount = Math.Min(32, _osrCount + n);
                     switch (op >> 5 & 7)
                     {
-                        case 0: _pio.WriteOut((int)(PinCtrl & 0x1F), (int)(PinCtrl >> 20 & 0x3F), data); break;
+                        case 0: _pio.WriteOut(Number, (int)(PinCtrl & 0x1F), (int)(PinCtrl >> 20 & 0x3F), data); break;
                         case 1: _x = data; break;
                         case 2: _y = data; break;
-                        case 4: _pio.WriteOe((int)(PinCtrl & 0x1F), (int)(PinCtrl >> 20 & 0x3F), data); break;
+                        case 4: _pio.WriteOe(Number, (int)(PinCtrl & 0x1F), (int)(PinCtrl >> 20 & 0x3F), data); break;
                         case 5: Pc = (int)(data & 31); jumped = true; break;
                         case 6: _isr = data; _isrCount = n; break;
                         case 7: _exec = (ushort)data; break;
@@ -745,7 +747,7 @@ public sealed class RpPio : RpPeripheral
                     };
                     switch (op >> 5 & 7)
                     {
-                        case 0: _pio.WriteOut((int)(PinCtrl & 0x1F), (int)(PinCtrl >> 20 & 0x3F), src); break;
+                        case 0: _pio.WriteOut(Number, (int)(PinCtrl & 0x1F), (int)(PinCtrl >> 20 & 0x3F), src); break;
                         case 1: _x = src; break;
                         case 2: _y = src; break;
                         case 4: _exec = (ushort)src; break;
@@ -782,10 +784,10 @@ public sealed class RpPio : RpPeripheral
                     int setBase = (int)(PinCtrl >> 5 & 0x1F), setCount = (int)(PinCtrl >> 26 & 7);
                     switch (op >> 5 & 7)
                     {
-                        case 0: _pio.WriteOut(setBase, setCount, data); break;
+                        case 0: _pio.WriteOut(Number, setBase, setCount, data); break;
                         case 1: _x = data; break;
                         case 2: _y = data; break;
-                        case 4: _pio.WriteOe(setBase, setCount, data); break;
+                        case 4: _pio.WriteOe(Number, setBase, setCount, data); break;
                     }
                     break;
                 }
@@ -818,29 +820,32 @@ public sealed class RpPio : RpPeripheral
 
     // ── Pines ──
 
-    private void WriteOut(int start, int count, uint value)
+    // El instante y la máquina de la última escritura de cada pin (salida y dirección), para la prioridad del mismo ciclo.
+    private readonly ulong[] _outAt = new ulong[32], _oeAt = new ulong[32];
+    private readonly int[] _outSm = new int[32], _oeSm = new int[32];
+
+    /// <summary>
+    /// Escribe los pines de una máquina. Si otra de número más alto ya escribió el mismo pin en este mismo instante (el mismo ciclo del
+    /// PIO), gana la suya (§3.5.6): el orden en que el emulador las corre no cuenta.
+    /// </summary>
+    private void WritePins(ref uint pads, ulong[] at, int[] who, int sm, int start, int count, uint value)
     {
-        uint before = _padOut;
+        uint before = pads;
+        ulong now = Chip.NowPs;
         for (int i = 0; i < count; i++)
         {
             int pin = (start + i) & 31;
-            if ((value >> i & 1) != 0) _padOut |= 1u << pin;
-            else _padOut &= ~(1u << pin);
+            if (at[pin] == now && who[pin] > sm) continue;
+            (at[pin], who[pin]) = (now, sm);
+            if ((value >> i & 1) != 0) pads |= 1u << pin;
+            else pads &= ~(1u << pin);
         }
-        if (before != _padOut) PadsChanged();
+        if (before != pads) PadsChanged();
     }
 
-    private void WriteOe(int start, int count, uint value)
-    {
-        uint before = _padOe;
-        for (int i = 0; i < count; i++)
-        {
-            int pin = (start + i) & 31;
-            if ((value >> i & 1) != 0) _padOe |= 1u << pin;
-            else _padOe &= ~(1u << pin);
-        }
-        if (before != _padOe) PadsChanged();
-    }
+    private void WriteOut(int sm, int start, int count, uint value) => WritePins(ref _padOut, _outAt, _outSm, sm, start, count, value);
+
+    private void WriteOe(int sm, int start, int count, uint value) => WritePins(ref _padOe, _oeAt, _oeSm, sm, start, count, value);
 }
 
 internal static class BitOps

@@ -127,7 +127,10 @@ public sealed class RpUsb : RpPeripheral
             }
             case 0x54: _intEpCtrl = Merge(_intEpCtrl, value, mask); break;
             case 0x58: _buffStatus = ClearOnOne(_buffStatus, value, mask); break;
-            case 0x60: _abort = Merge(_abort, value, mask); break;
+            case 0x60:
+                _abort = Merge(_abort, value, mask);
+                Kick();
+                break;
             case 0x64: _abort = ClearOnOne(_abort, value, mask); break;
             case 0x68: _stallArm = Merge(_stallArm, value, mask) & 3; break;
             case 0x6C: _nakPoll = Merge(_nakPoll, value, mask); break;
@@ -242,8 +245,12 @@ public sealed class RpUsb : RpPeripheral
     }
 
     /// <summary>Toma un búfer IN lleno (y el segundo si va doble); null si el micro no ha dejado ninguno.</summary>
+    /// <summary>EP_ABORT del endpoint: el controlador no le hace caso (§4.1.2.5) y ABORT_DONE lo dice.</summary>
+    private bool Aborted(int ep, bool @in) => (_abort >> (2 * ep + (@in ? 0 : 1)) & 1) != 0;
+
     private byte[]? TakeIn(int ep)
     {
+        if (Aborted(ep, true)) return null;
         uint c = BufCtrl(ep, true);
         if ((c & 0x8400) != 0x8400) return null;
         var (address, dbl) = Buffer(ep, true);
@@ -265,6 +272,7 @@ public sealed class RpUsb : RpPeripheral
     /// <summary>Llena el búfer OUT que el micro dejó disponible; false si no hay ninguno.</summary>
     private bool PutOut(int ep, ReadOnlySpan<byte> data)
     {
+        if (Aborted(ep, false)) return false;
         uint c = BufCtrl(ep, false);
         if ((c & 0x8400) != 0x0400) return false;
         var (address, _) = Buffer(ep, false);
