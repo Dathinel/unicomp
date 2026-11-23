@@ -61,7 +61,7 @@ public sealed class RpDma : RpPeripheral
             0x41C => (_intr & _inte[1]) | _intf[1],
             >= 0x420 and <= 0x42C => _timer[(offset - 0x420) / 4],
             0x434 => _sniffCtrl,
-            0x438 => _sniffData,
+            0x438 => SniffOut(),
             0x448 => 12,
             >= 0x800 and < 0xB00 when (offset & 0x3F) == 0x04 => _ch[(offset - 0x800) / 0x40].Reload,
             _ => 0,
@@ -125,10 +125,7 @@ public sealed class RpDma : RpPeripheral
                     if ((v >> i & 1) != 0) Trigger(i);
                 break;
             }
-            case 0x434:
-                _sniffCtrl = Merge(_sniffCtrl, value, mask);
-                if ((_sniffCtrl & 1) != 0) Chip.Notice("El sniffer del DMA del RP2040 (CRC y sumas) no está emulado");
-                break;
+            case 0x434: _sniffCtrl = Merge(_sniffCtrl, value, mask) & 0xFFF; break;
             case 0x438: _sniffData = Merge(_sniffData, value, mask); break;
             case 0x444:
             {
@@ -269,6 +266,7 @@ public sealed class RpDma : RpPeripheral
         }
         int ring = (int)(c.Ctrl >> 6 & 0xF);
         bool ringWrite = (c.Ctrl & 1u << 10) != 0;
+        if ((_sniffCtrl & 1) != 0 && (c.Ctrl & 1u << 23) != 0 && (_sniffCtrl >> 1 & 0xF) == n) Sniff(v, size);
         if ((c.Ctrl & 1u << 4) != 0) c.Read = Step(c.Read, size, ring != 0 && !ringWrite ? ring : 0);
         if ((c.Ctrl & 1u << 5) != 0) c.Write = Step(c.Write, size, ring != 0 && ringWrite ? ring : 0);
         if (--c.Count == 0)
@@ -276,6 +274,53 @@ public sealed class RpDma : RpPeripheral
             c.Busy = false;
             Finish(n);
         }
+    }
+
+    /// <summary>
+    /// El sniffer (§2.5.5.4) con lo que copia su canal: los bytes de cada transferencia en el orden de la memoria (BSWAP los da la vuelta), por
+    /// CRC-32 (0x04C11DB7, de MSB a LSB; CALC 1 con cada byte al revés), CRC-16-CCITT (0x1021; CALC 3 al revés), paridad (0xE) o suma (0xF).
+    /// </summary>
+    private void Sniff(uint value, int size)
+    {
+        int calc = (int)(_sniffCtrl >> 5 & 0xF);
+        if ((_sniffCtrl & 1u << 9) != 0)
+            value = size switch { 2 => (value & 0xFF) << 8 | (value >> 8 & 0xFF), 4 => System.Buffers.Binary.BinaryPrimitives.ReverseEndianness(value), _ => value };
+        switch (calc)
+        {
+            case 0xE:
+                _sniffData ^= (uint)System.Numerics.BitOperations.PopCount(size == 4 ? value : value & ((1u << 8 * size) - 1)) & 1;
+                return;
+            case 0xF:
+                _sniffData += size == 4 ? value : value & ((1u << 8 * size) - 1);
+                return;
+        }
+        for (int i = 0; i < size; i++)
+        {
+            uint b = value >> 8 * i & 0xFF;
+            if (calc is 1 or 3) b = BitOps.Reverse(b) >> 24;
+            if (calc is 0 or 1)
+            {
+                _sniffData ^= b << 24;
+                for (int k = 0; k < 8; k++) _sniffData = (_sniffData & 0x80000000) != 0 ? _sniffData << 1 ^ 0x04C11DB7 : _sniffData << 1;
+            }
+            else if (calc is 2 or 3)
+            {
+                uint crc = (_sniffData & 0xFFFF) ^ b << 8;
+                for (int k = 0; k < 8; k++) crc = (crc & 0x8000) != 0 ? (crc << 1 ^ 0x1021) & 0xFFFF : crc << 1 & 0xFFFF;
+                _sniffData = (_sniffData & 0xFFFF0000) | crc;
+            }
+        }
+    }
+
+    /// <summary>SNIFF_DATA al leerlo: OUT_REV da la vuelta a los bits y OUT_INV los invierte (en 16 bits con los CRC-16).</summary>
+    private uint SniffOut()
+    {
+        int calc = (int)(_sniffCtrl >> 5 & 0xF);
+        bool crc16 = calc is 2 or 3;
+        uint v = _sniffData;
+        if ((_sniffCtrl & 1u << 10) != 0) v = crc16 ? (v & 0xFFFF0000) | BitOps.Reverse(v & 0xFFFF) >> 16 : BitOps.Reverse(v);
+        if ((_sniffCtrl & 1u << 11) != 0) v ^= crc16 ? 0xFFFFu : 0xFFFFFFFF;
+        return v;
     }
 
     private static uint Step(uint address, int size, int ring)

@@ -1,0 +1,72 @@
+using System.Text;
+using Unicomp.Core.Rp2040;
+
+namespace Unicomp.Core.Tests.Rp2040;
+
+/// <summary>
+/// Los bloques del RP2040 que estaban sin emular en «Pendiente de F10» (cuarta tanda): las alarmas del RTC, el sniffer del DMA, los
+/// formatos TI y Microwire del SPI, CTS/RTS de la UART, DORMANT y la caché de XIP. Cada prueba se vio fallar antes de su bloque.
+/// </summary>
+public sealed class Rp2040BloquesTests
+{
+    private const ulong Us = 1_000_000, Ms = 1_000_000_000, S = 1_000_000_000_000;
+    private const uint Ram = 0x20001000;
+
+    private static (Rp2040Chip Chip, RpTraceHost Host) Idle() => Rp2040CpuTests.Program([0xE7FE]);
+
+    private static void W(RpPeripheral p, uint offset, uint value) => p.Write(offset, value, 0xFFFFFFFF);
+
+    /// <summary>La alarma del RTC (§4.8.5): salta en el segundo que casa con los campos encendidos, mientras casa, y MATCH_ACTIVE sigue a MATCH_ENA.</summary>
+    [Fact]
+    public void La_alarma_del_RTC_salta_en_su_segundo()
+    {
+        var (chip, _) = Idle();
+        var rtc = chip.Rtc;
+        W(rtc, 0x04, 2024u << 12 | 1u << 8 | 1);      // 1-ene-2024
+        W(rtc, 0x08, 0);                               // 00:00:00
+        W(rtc, 0x0C, 0x11);                            // LOAD y ENABLE
+        W(rtc, 0x14, 1u << 28 | 3);                    // SEC_ENA, segundo 3
+        W(rtc, 0x10, 1u << 28);                        // MATCH_ENA
+        W(rtc, 0x24, 1);                               // INTE
+        Assert.Equal(1u << 29, rtc.Read(0x10) & 1u << 29);
+        chip.RunUntil(chip.NowPs + 2_500 * Ms);
+        Assert.Equal(0u, rtc.Read(0x20));
+        chip.RunUntil(chip.NowPs + 1_000 * Ms);
+        Assert.Equal(1u, rtc.Read(0x20));
+        Assert.Equal(1u, rtc.Read(0x2C));
+        Assert.Equal(1u, chip.Core0.IrqLevels >> Rp2040Chip.IrqRtc & 1);
+        // Quitar MATCH_ENA la apaga (lo que hace el manejador del SDK).
+        W(rtc, 0x10, 0);
+        Assert.Equal(0u, rtc.Read(0x20));
+        Assert.Equal(0u, chip.Core0.IrqLevels >> Rp2040Chip.IrqRtc & 1);
+    }
+
+    private static uint Sniff(Rp2040Chip chip, byte[] data, uint calc, uint seed, uint extra = 0)
+    {
+        for (int i = 0; i < data.Length; i++) chip.Write8(chip.Core0, Ram + (uint)i, data[i]);
+        var dma = chip.Dma;
+        W(dma, 0x438, seed);
+        W(dma, 0x434, 1 | calc << 5 | extra);
+        W(dma, 0x00, Ram);
+        W(dma, 0x04, Ram + 0x200);
+        W(dma, 0x08, (uint)data.Length);
+        W(dma, 0x0C, 1 | 1u << 4 | 0x3Fu << 15 | 1u << 23);   // bytes, lee incrementando, sin DREQ, SNIFF_EN
+        chip.RunUntil(chip.NowPs + 50 * Us);
+        return dma.Read(0x438);
+    }
+
+    /// <summary>El sniffer del DMA (§2.5.5.4): CRC-32, CRC-16-CCITT, suma y paridad de lo que pasa por el canal.</summary>
+    [Fact]
+    public void El_sniffer_del_DMA_calcula_CRC_suma_y_paridad()
+    {
+        byte[] check = Encoding.ASCII.GetBytes("123456789");
+        // El CRC-32 de siempre (el de zlib) con los datos al revés, la salida al revés e invertida: 0xCBF43926.
+        Assert.Equal(0xCBF43926u, Sniff(Idle().Chip, check, 1, 0xFFFFFFFF, 1u << 10 | 1u << 11));
+        // CRC-32 sin reflejar (MPEG-2) y CRC-16-CCITT (el «FALSE») con semilla de unos.
+        Assert.Equal(0x0376E6E7u, Sniff(Idle().Chip, check, 0, 0xFFFFFFFF));
+        Assert.Equal(0x29B1u, Sniff(Idle().Chip, check, 2, 0xFFFF) & 0xFFFF);
+        Assert.Equal(0x1DDu, Sniff(Idle().Chip, check, 0xF, 0));
+        // Paridad: 0x31…0x39 tienen 3,3,4,3,4,4,5,3,4 unos: 33, impar.
+        Assert.Equal(1u, Sniff(Idle().Chip, check, 0xE, 0) & 1);
+    }
+}

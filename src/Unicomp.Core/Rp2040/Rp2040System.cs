@@ -584,7 +584,48 @@ public sealed class RpRtc(Rp2040Chip chip) : RpPeripheral(chip)
     private ulong _basePs;
     private DateTime _latched;
 
-    public override void Reset() => (_clkdiv, _setup0, _setup1, _ctrl, _irq0, _irq1, _inte, _intf) = (0, 0, 0, 0, 0, 0, 0, 0);
+    public override void Reset()
+    {
+        (_clkdiv, _setup0, _setup1, _ctrl, _irq0, _irq1, _inte, _intf) = (0, 0, 0, 0, 0, 0, 0, 0);
+        Update();
+    }
+
+    private RpEvent? _second;
+
+    private bool Running => (_ctrl & 1) != 0;
+
+    /// <summary>
+    /// La alarma (§4.8.5): casa mientras la hora tiene los campos encendidos de IRQ_SETUP_0/1 (un segundo entero), con MATCH_ENA. El SDK la
+    /// apaga en su manejador quitando MATCH_ENA.
+    /// </summary>
+    private bool Matching()
+    {
+        if ((_irq0 & 1u << 28) == 0 || !Running) return false;
+        var t = Now;
+        return ((_irq0 & 1u << 26) == 0 || t.Year == (int)(_irq0 >> 12 & 0xFFF))
+            && ((_irq0 & 1u << 25) == 0 || t.Month == (int)(_irq0 >> 8 & 0xF))
+            && ((_irq0 & 1u << 24) == 0 || t.Day == (int)(_irq0 & 0x1F))
+            && ((_irq1 & 1u << 31) == 0 || (int)t.DayOfWeek == (int)(_irq1 >> 24 & 7))
+            && ((_irq1 & 1u << 30) == 0 || t.Hour == (int)(_irq1 >> 16 & 0x1F))
+            && ((_irq1 & 1u << 29) == 0 || t.Minute == (int)(_irq1 >> 8 & 0x3F))
+            && ((_irq1 & 1u << 28) == 0 || t.Second == (int)(_irq1 & 0x3F));
+    }
+
+    private uint Intr => Matching() ? 1u : 0;
+
+    /// <summary>La línea de la IRQ y, con la alarma encendida y el reloj en marcha, el próximo segundo en que mirar otra vez.</summary>
+    private void Update()
+    {
+        Chip.SetIrq(Rp2040Chip.IrqRtc, ((Intr & _inte) | _intf) != 0);
+        if ((_irq0 & 1u << 28) == 0 || !Running)
+        {
+            _second?.Cancel();
+            return;
+        }
+        _second ??= new RpEvent(Chip, _ => Update());
+        ulong elapsed = Chip.NowPs - _basePs, sec = 1_000_000_000_000;
+        _second.Arm(_basePs + (elapsed / sec + 1) * sec);
+    }
 
     private DateTime Now => (_ctrl & 1) == 0 ? _base : _base.AddTicks((long)((Chip.NowPs - _basePs) / 100_000_000) * 1000);
 
@@ -596,15 +637,17 @@ public sealed class RpRtc(Rp2040Chip chip) : RpPeripheral(chip)
             case 0x4: return _setup0;
             case 0x8: return _setup1;
             case 0xC: return _ctrl | ((_ctrl & 1) != 0 ? 2u : 0);
-            case 0x10: return _irq0;
+            case 0x10: return _irq0 | ((_irq0 & 1u << 28) != 0 ? 1u << 29 : 0);
             case 0x14: return _irq1;
             case 0x18:
                 return (uint)(_latched.Year << 12 | _latched.Month << 8 | _latched.Day);
             case 0x1C:
                 _latched = Now;
                 return (uint)((int)_latched.DayOfWeek << 24 | _latched.Hour << 16 | _latched.Minute << 8 | _latched.Second);
+            case 0x20: return Intr;
             case 0x24: return _inte;
             case 0x28: return _intf;
+            case 0x2C: return (Intr & _inte) | _intf;
             default: return 0;
         }
     }
@@ -636,11 +679,12 @@ public sealed class RpRtc(Rp2040Chip chip) : RpPeripheral(chip)
                 _ctrl = v & 0x101;
                 break;
             }
-            case 0x10: _irq0 = Merge(_irq0, value, mask); break;
+            case 0x10: _irq0 = Merge(_irq0, value, mask) & ~(1u << 29); break;
             case 0x14: _irq1 = Merge(_irq1, value, mask); break;
-            case 0x24: _inte = Merge(_inte, value, mask); break;
-            case 0x28: _intf = Merge(_intf, value, mask); break;
+            case 0x24: _inte = Merge(_inte, value, mask) & 1; break;
+            case 0x28: _intf = Merge(_intf, value, mask) & 1; break;
         }
+        Update();
     }
 }
 
