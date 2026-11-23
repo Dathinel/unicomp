@@ -180,22 +180,35 @@ public static partial class UnicompFolder
     {
         var root = Path.GetFullPath(folder);
         // Quien abre mientras otra instancia guarda no lee el índice de una y las secciones de otra: sello y marca antes y después.
-        for (int attempt = 0; ; attempt++)
+        for (int attempt = 0; attempt < 20; attempt++)
         {
-            if (Saving(root) && attempt < 100)
-            {
-                Thread.Sleep(50);
-                continue;
-            }
-            string? before = SealOf(root);
-            var files = ReadLocked(root);
-            if (attempt < 100 && (Saving(root) || SealOf(root) != before))
-            {
-                Thread.Sleep(50);
-                continue;
-            }
-            return files;
+            if (Consistent(root) is { } files) return files;
+            Thread.Sleep(50);
         }
+        // Un segundo sin poder leer entre dos guardados (otra instancia guarda sin parar): se toma el turno de los que escriben, si se puede.
+        try
+        {
+            return Collab.AtomicFile.Exclusive(Path.Combine(root, SaveGate), () => ReadLocked(root));
+        }
+        catch (UnauthorizedAccessException)
+        {
+            // Carpeta de solo lectura: no se puede tomar el turno; se sigue mirando hasta unos 5 s.
+        }
+        for (int attempt = 0; attempt < 80; attempt++)
+        {
+            if (Consistent(root) is { } files) return files;
+            Thread.Sleep(50);
+        }
+        throw new IOException($"Otra instancia no deja de guardar en «{root}»: vuelve a abrirlo en un momento.");
+    }
+
+    /// <summary>Una lectura entre dos guardados (sin marca, el mismo sello antes y después), o null si hubo uno en medio.</summary>
+    private static List<KeyValuePair<string, byte[]>>? Consistent(string root)
+    {
+        if (Saving(root)) return null;
+        string? before = SealOf(root);
+        var files = ReadLocked(root);
+        return Saving(root) || SealOf(root) != before ? null : files;
     }
 
     private static bool Saving(string root)

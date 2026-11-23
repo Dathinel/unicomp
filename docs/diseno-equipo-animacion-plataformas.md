@@ -693,7 +693,7 @@ Las pruebas de M3, B13, B14 y de los servos, pantallas y avisos usan el formato 
 - E2: entre dos versiones de la estación de Sensores con **7 cambios sembrados**, el comparador da **exactamente esas 7 líneas** (`CollabTests.Diff_between_two_versions_of_the_station_lists_exactly_the_seven_seeded_changes`) y 0 sin cambios; **la vista los colorea**: la autoprueba pinta en el exe la pieza cambiada en ámbar en el 3D y la enmarca en el esquema.
 - E1: comentar un pin de NTC1 lo ve en Montaje y Esquema, renombrarla lo sigue y borrarla deja el hilo **sin ancla con su texto** (`Comment_on_a_pin_shows_in_assembly_and_schematic_and_survives_deleting_the_part`); la autoprueba lo repite en el exe y pinta la chincheta en el 3D y en el esquema. El paso con ratón está escrito en `pruebas-a-mano.md` (E1-1 a E2-8) y **no se ha hecho**.
 - Autoprueba (línea `equipo`): lo anterior más dos versiones con los 3 cambios sembrados, devolver R1 como un paso de deshacer, restaurar una operación del CAD sin tocar otra, el candado que deja al segundo en solo lectura y el anexo con el hilo resuelto.
-- **Pruebas:** con `build\probar.ps1` tras unir `main` (244bcd6, F9 cuarta tanda y F10) y la cuarta revisión: **Core 3106 casos y App 577, App en verde (576 y 1 omitida); en Core cayó una sola, `CameraReviewTests.Hallazgo_5_con_el_grupo_de_hilos_saturado_el_servidor_responde`** (tardó 12 s con el grupo de hilos ocupado, con otra tanda corriendo a la vez), que pasa sola, y la suite de Core repetida entera dio 3105 y 1 omitida, 0 fallos. De Core, 30 de `CollabTests`, 11 + 12 + 4 + 4 de `CollabReviewTests` 1 a 4. **Autoprueba: no quedó en verde por F10, no por E1/E2.** Con la `dist\biblioteca` de `main` falta `Placa_Pico` (se copió la de `uc-f10`); después, dos corridas cayeron en la línea `rp2040`: tras la carga, el reinicio en blando arranca `main.py` y el REPL no vuelve a responder (salía «MPY: soft reboot · Hola desde MicroPython» y nada más, ni con Ctrl+C reintentado tres veces). La rama de F10 tiene después de `244bcd6` su segunda revisión (`0765562`, con «EP_ABORT del USB») que aún no está en `main`; su propia autoprueba pasa. No se trajo a E1 (es trabajo en curso de otra ronda). La línea `equipo` corre antes que `rp2040` y no falló; una tercera corrida cayó antes, en la captura de la ventana («Windows no dio la imagen de la ventana»), por el equipo bloqueado de madrugada.
+- **Pruebas:** PRUEBAS_SEXTA
 
 #### Revisión ucreve1 de E1 y E2 (Devin, 22-nov)
 
@@ -781,6 +781,30 @@ Antes de nada se comprobó `main` unida: con E1/E2 encima, `build\probar.ps1` (c
 | Baja | `SyncLabels` síncrono tras cada guardado | `SyncLabelsAsync` en otro hilo con la instantánea | De ventana |
 
 Notas menores: la errata del CHANGELOG, corregida; `FocusThread` pone el foco antes de cambiar de pestaña (un repintado menos).
+
+#### Quinta revisión ucreve1e (Devin, 23-nov) y el diseño que cierra la familia del guardado
+
+La quinta revisión dejó 5 medios y 6 bajos, casi todos nacidos de haber movido el guardado a segundo plano: cerrar no esperaba al guardado en vuelo (M1), abrir esperaba el cerrojo en la interfaz (M2) y fallaba en una carpeta de solo lectura porque creaba el cerrojo (M3), «No guardar» no esperaba al autoguardado (M4), y un Guardar detrás de un «Guardar como» en marcha volvía a la carpeta vieja (M5). En vez de un arreglo suelto por caso, se cambió el diseño:
+
+- **Una sola cola de guardado por documento** (`DocumentSession` con `SerialWork`): Guardar, Guardar como, el autoguardado y «No guardar» se encolan y corren de uno en uno, en orden. Cada turno toma el montaje en la interfaz y comprime y escribe en otro hilo. **Guardar como fija la ruta al encolarse**, no al terminar, así que lo que venga detrás va a la carpeta nueva. El candado de otra instancia se vuelve a mirar en el turno, justo antes de escribir (`SaveOutcome.Blocked`). **Cerrar espera a que se vacíe** (y la cola del equipo), con un tope de 20 s: si se pasa, avisa y la ventana sigue abierta, en vez de cerrar con la carpeta a medias.
+- **Abrir no toma el cerrojo de escritura ni crea nada.** Quien guarda (con el cerrojo `.unicomp-guardar.lock` solo entre escritores) deja la marca `.unicomp-guardando` mientras escribe y al acabar un **sello** `.unicomp-sello` (un contador y la huella SHA-256 de lo escrito: el contador evita que un lector en medio de dos guardados A, B, A tome por coherente una mezcla). Quien lee mira la marca y el sello antes y después; si hubo un guardado en medio, vuelve a leer tras 50 ms. Si en un segundo no encuentra hueco (otra instancia guardando sin parar), toma el turno de los que escriben para leer, y si la carpeta es de solo lectura sigue mirando hasta ~5 s y luego dice que vuelva a intentarlo; nunca devuelve una mezcla (la suite completa lo cazó bajo carga con la primera versión, que leía lo que hubiera tras 5 s). Una marca de más de 2 min es de un guardado que murió y no se espera. Leer va en otro hilo (`OpenAsync`) y vale en una carpeta de solo lectura. Marca y sello empiezan por punto: guardar no los lee ni los copia al zip, y el `.gitignore` los deja fuera.
+- **Una sola cola de escritura del equipo** (`TeamView`): comentar, responder, resolver, guardar versión y las etiquetas tras guardar van por ella en orden; ninguna se descarta (antes un segundo «Resolver» durante una escritura se perdía en silencio), y una acción igual que aún no ha terminado no se repite (doble clic en Comentar, Responder o Guardar versión). El montaje para poner al día las etiquetas se toma en su turno: dos guardados seguidos no dejan la etiqueta vieja.
+- **Reintentos por tiempo**: escribir un archivo que otro proceso tiene abierto reintenta hasta 5 s (antes 8 intentos, ~0,7 s). `CollabReviewTests.M7` cayó una vez bajo carga al unir F10 por eso: el lector de la prueba podía tardar más que los reintentos.
+
+| # | Hallazgo | Arreglo | Prueba (vista fallar antes) |
+|---|---|---|---|
+| M1 | Cerrar no esperaba al guardado en vuelo | Cola del documento y cierre que la vacía (tope y aviso) | `Closing_and_discarding_wait_for_the_save_in_flight` (App; la API no existía antes) |
+| M2 | Abrir esperaba el cerrojo de guardar en la interfaz | Abrir no lo toma (marca y sello) y lee en otro hilo | `Opening_a_folder_whose_save_lock_is_held_does_not_wait` (App) y `Opening_does_not_wait_for_the_lock_of_writers_when_nobody_is_writing` (Core): antes, ~5 s y error |
+| M3 | Abrir en una carpeta de solo lectura fallaba | Leer no crea nada | `A_project_in_a_read_only_folder_opens_and_nothing_is_created` (escritura denegada por ACL) |
+| M4 | «No guardar» no esperaba al autoguardado | `DiscardChanges` va por la cola, detrás | La misma prueba de M1 |
+| M5 | Guardar tras «Guardar como» en marcha escribía en la carpeta vieja | La ruta se fija al encolar | `Save_after_a_save_as_still_in_flight_goes_to_the_new_folder` (App) |
+| B1 | Se bloqueaba por «solo lectura» con el candado ya libre | Si nadie lo tiene, se toma y se guarda | De ventana |
+| B2 | Errores de datos al guardar o autoguardar salían como fallo | Se avisan (`InvalidDataException`, `ArgumentException`) | De ventana |
+| B3 | Dos `SyncLabels` solapadas | Por la cola del equipo, con el montaje del turno | De ventana |
+| B4 | Resolver o responder durante una escritura se perdían | Cola del equipo: nada se descarta | `The_serial_work_runs_in_order_and_does_not_repeat_a_pending_job` (App) |
+| B5 | «Guardar versión» duplicable | Por la cola con su clave | La misma |
+| B6 | `SaveAsync` asume el hilo de la interfaz | **Rechazado como fallo**: es el contrato (el montaje se toma en la interfaz; solo comprimir y escribir van a otro hilo), escrito en `DocumentSession` y `SerialWork` | — |
+| M7 (primera revisión) | Caía una vez bajo carga | Reintentos por tiempo | `Writing_waits_for_a_reader_that_holds_the_file_for_a_while` (1,5 s) |
 
 Decisiones tomadas al hacerlas:
 
