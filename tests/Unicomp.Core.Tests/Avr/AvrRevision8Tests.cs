@@ -194,22 +194,25 @@ public sealed class AvrRevision8Tests(ITestOutputHelper output)
         c.Step();
         Assert.False(chip.Twi.Address(9, false));
         Assert.True(chip.Twi.Address(8, false));
-        Assert.True(chip.Twi.Write(0x42));
-        chip.Twi.StopCondition();
         chip.Run(c.Cycle + 100);
         Assert.False(c.Sleeping);
         Assert.Equal(0x60, c.ReadIo(0xB9) & 0xF8);
+        // (Novena tanda: mientras TWINT está a 1 la esclava estira SCL y el byte espera.)
+        Assert.Equal(-1, chip.Twi.Write(0x42));
         c.WriteIo(0xBC, 0xC5);                       // borra TWINT: el siguiente
+        Assert.Equal(0, chip.Twi.Write(0x42));
         Assert.Equal(0x80, c.ReadIo(0xB9) & 0xF8);
         Assert.Equal(0x42, c.ReadIo(0xBB));
         c.WriteIo(0xBC, 0xC5);
+        chip.Twi.StopCondition();
         Assert.Equal(0xA0, c.ReadIo(0xB9) & 0xF8);
-        // Como transmisor: SLA+R (0xA8) y el maestro lee lo que hay en TWDR.
+        // Como transmisor: SLA+R (0xA8); el programa carga TWDR, borra TWINT y el maestro lo lee.
         c.WriteIo(0xBC, 0xC5);
         Assert.True(chip.Twi.Address(8, true));
         Assert.Equal(0xA8, c.ReadIo(0xB9) & 0xF8);
         c.WriteIo(0xBB, 0x5A);
-        Assert.Equal(0x5A, chip.Twi.Read());
+        c.WriteIo(0xBC, 0xC5);
+        Assert.Equal(0x5A, chip.Twi.Read(true));
     }
 
     /// <summary>
