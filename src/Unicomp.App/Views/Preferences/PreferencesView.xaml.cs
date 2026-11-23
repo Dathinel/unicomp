@@ -69,6 +69,7 @@ internal sealed partial class PreferencesView : UserControl
         UpdateCliStatus();
         OpenScadBox.Text = s.OpenScad ?? "";
         TeamAliasBox.Text = s.TeamAlias ?? "";
+        HistoryKeepBox.Value = s.HistoryKeep;
         TeamInitialsBox.Text = s.TeamInitials is { } initials && s.Team is { } team && initials != Core.Collab.TeamIdentity.InitialsOf(team.Alias) ? initials : "";
         int color = Core.Collab.TeamIdentity.Palette.ToList().FindIndex(c => c.Hex == s.TeamColor);
         TeamColorBox.SelectedIndex = s.Team is { } chosen && color >= 0 && s.TeamColor != Core.Collab.TeamIdentity.ColorFor(chosen.Alias) ? color + 1 : 0;
@@ -105,6 +106,7 @@ internal sealed partial class PreferencesView : UserControl
         s.ArduinoCli = ArduinoCliBox.Text;
         s.OpenScad = OpenScadBox.Text;
         s.TeamAlias = TeamAliasBox.Text;
+        s.HistoryKeep = double.IsFinite(HistoryKeepBox.Value) ? (int)Math.Round(HistoryKeepBox.Value) : s.HistoryKeep;
         s.TeamInitials = TeamInitialsBox.Text;
         s.TeamColor = TeamColorBox.SelectedIndex > 0 ? Core.Collab.TeamIdentity.Palette[TeamColorBox.SelectedIndex - 1].Hex : null;
         PreferencesDraft.Commit(s, live);

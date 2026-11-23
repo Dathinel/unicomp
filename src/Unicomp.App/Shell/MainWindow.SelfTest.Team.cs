@@ -146,7 +146,10 @@ internal sealed partial class MainWindow
         if (ProjectComments.ResolvedTable(file).Rows.Count != 1) throw new InvalidDataException("Autoprueba: el anexo de comentarios no tiene el hilo resuelto.");
 
         var old = AssemblyJson.Read(AssemblyJson.Write(session.Views.Assembly));
-        var overlay = new Views.Team.DiffOverlay(old, new Dictionary<string, ChangeKind> { [piece.Uid] = ChangeKind.Changed }, 0.5);
+        var marks = new Dictionary<string, ChangeKind> { [piece.Uid] = ChangeKind.Changed };
+        // Un cable de la versión marcado como quitado: el 3D lo pinta en fantasma con su ruta de entonces.
+        if (old.Layout3D.Wires.FirstOrDefault() is { } removed) marks[removed.Id] = ChangeKind.Removed;
+        var overlay = new Views.Team.DiffOverlay(old, marks, 0.5);
         var view = Canvas.View;
         try
         {
@@ -154,13 +157,14 @@ internal sealed partial class MainWindow
             Canvas.Assembly.Diff = Canvas.Schematic.Diff = overlay;
             SetView(Services.Settings.CanvasView.Assembly);
             Canvas.Assembly.Paint(read: false);
-            int pins3D = Canvas.Assembly.CommentPinsPainted, tinted = Canvas.Assembly.DiffTinted;
+            int pins3D = Canvas.Assembly.CommentPinsPainted, tinted = Canvas.Assembly.DiffTinted, ghosts = Canvas.Assembly.GhostWiresPainted;
             SetView(Services.Settings.CanvasView.Schematic);
             Canvas.Schematic.Redraw();
             int pinsSchematic = Canvas.Schematic.CommentPinsPainted, framed = Canvas.Schematic.DiffMarked;
-            if (pins3D < 1 || tinted < 1 || pinsSchematic < 1 || framed < 1)
-                throw new InvalidDataException($"Autoprueba: chinchetas 3D {pins3D}, piezas teñidas {tinted}, chinchetas en el esquema {pinsSchematic}, símbolos marcados {framed}.");
-            return $"una operación del CAD vuelve sola, el candado deja al segundo en solo lectura, anexo con 1 hilo resuelto; {piece.Reference} con chincheta y en ámbar en el 3D ({tinted}) y en el esquema ({framed})";
+            bool anyWire = old.Layout3D.Wires.Count > 0;
+            if (pins3D < 1 || tinted < 1 || pinsSchematic < 1 || framed < 1 || anyWire && ghosts < 1)
+                throw new InvalidDataException($"Autoprueba: chinchetas 3D {pins3D}, piezas teñidas {tinted}, cables fantasma {ghosts}, chinchetas en el esquema {pinsSchematic}, símbolos marcados {framed}.");
+            return $"una operación del CAD vuelve sola, el candado deja al segundo en solo lectura, anexo con 1 hilo resuelto; {piece.Reference} con chincheta y en ámbar en el 3D ({tinted}) y en el esquema ({framed}); {ghosts} cable quitado en fantasma";
         }
         finally
         {

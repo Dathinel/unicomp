@@ -133,6 +133,9 @@ internal sealed partial class CodeEditor : UserControl
     /// <summary>Se puso o quitó un punto de parada en el margen.</summary>
     public event Action<int>? BreakpointToggled;
 
+    /// <summary>Las líneas (desde 0) con comentarios abiertos del equipo y el color (ARGB) de quien escribió: un punto en el margen (§8.2).</summary>
+    public IReadOnlyDictionary<int, uint> CommentLines { get; set; } = new Dictionary<int, uint>();
+
     /// <summary>Clic derecho en el margen de los puntos de parada: la línea (0 = la primera) y el punto, para el menú del depurador.</summary>
     public Action<int, Windows.Foundation.Point>? BreakpointMenuRequested { get; set; }
 
@@ -520,6 +523,8 @@ internal sealed partial class CodeEditor : UserControl
             int line = f.Folding.LineOfRow(row);
             float y = offsetY + i * lh;
             if (f.Breakpoints.Contains(line)) r.Dot(BreakpointColumn / 2 + 1, y + lh / 2, 5, _colors.Breakpoint);
+            // La chincheta del comentario: abajo del punto de parada si lo hay, centrada si no.
+            if (CommentLines.TryGetValue(line, out uint comment)) r.Dot(BreakpointColumn / 2 + 1, f.Breakpoints.Contains(line) ? y + lh - 3 : y + lh / 2, 3.5f, comment);
             if (line == _executionLine) r.Chevron(BreakpointColumn / 2 + 1, y + lh / 2, 10, false, _colors.Warning);
             uint numberColor = worst.TryGetValue(line, out var sev) ? Severity(sev) : line == caretLine ? _colors.CurrentLineNumber : _colors.LineNumber;
             r.Text((line + 1).ToString(System.Globalization.CultureInfo.InvariantCulture), 0, y, numberColor, right: BreakpointColumn + NumberWidth - 6);

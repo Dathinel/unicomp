@@ -166,6 +166,12 @@ public sealed class AppSettings
     public string? TeamColor { get; set; }
     public string? TeamInitials { get; set; }
 
+    /// <summary>
+    /// Cuántas versiones automáticas (al exportar, al entregar el informe, al restaurar) guarda el historial de cada proyecto; las
+    /// que el alumno guarda con nombre se quedan siempre (E2). 0: ninguna automática.
+    /// </summary>
+    public int HistoryKeep { get; set; } = 20;
+
     /// <summary>La identidad en el grupo, o null si no se ha puesto alias.</summary>
     [JsonIgnore]
     public Core.Collab.TeamIdentity? Team => Core.Collab.TeamIdentity.From(TeamAlias, TeamColor, TeamInitials);
@@ -219,6 +225,7 @@ public sealed class AppSettings
         ArduinoCli = Folder(ArduinoCli);
         OpenScad = Folder(OpenScad);
         AutosaveMinutes = Math.Clamp(AutosaveMinutes, 1, 30);
+        HistoryKeep = Math.Clamp(HistoryKeep, 0, 1000);
         DismissedUpdateVersion = Clean(DismissedUpdateVersion);
         HintsShown = CleanList(HintsShown, int.MaxValue);
         StudentName = Clean(StudentName);

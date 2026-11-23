@@ -317,6 +317,33 @@ public static class CommentAnchors
         return pins;
     }
 
+    /// <summary>
+    /// Las chinchetas del margen del código (§8.2): una por línea con hilos abiertos de ese archivo (<c>codigo/…</c>), en la línea
+    /// donde está hoy su texto (se reubica como <see cref="CodeLine"/>), con el color de quien escribió el hilo más reciente.
+    /// </summary>
+    public static IReadOnlyList<(int Line, string Color, int Threads, string ThreadId)> CodePins(CommentFile file, string entry, string text)
+    {
+        ArgumentNullException.ThrowIfNull(file);
+        ArgumentNullException.ThrowIfNull(text);
+        var pins = new List<(int, string, int, string)>();
+        var placed = file.Threads.Where(t => !t.Resolved && t.Messages.Count > 0 && t.Anchor is { Kind: AnchorKind.Code } a && a.Target == entry)
+            .Select(t => (Thread: t, Line: CodeLine(t.Anchor, text))).Where(x => x.Line is not null);
+        foreach (var group in placed.GroupBy(x => x.Line!.Value))
+        {
+            var last = group.OrderByDescending(x => x.Thread.Messages[^1].Time).First().Thread;
+            pins.Add((group.Key, last.Messages[0].Color, group.Count(), last.Id));
+        }
+        return pins;
+    }
+
+    /// <summary>Las acciones de animación con hilos abiertos y cuántos: el panel de animación pinta su chincheta en la fila.</summary>
+    public static IReadOnlyDictionary<string, int> AnimationPins(CommentFile file)
+    {
+        ArgumentNullException.ThrowIfNull(file);
+        return file.Threads.Where(t => !t.Resolved && t.Messages.Count > 0 && t.Anchor is { Kind: AnchorKind.AnimationAction, Target: not null })
+            .GroupBy(t => t.Anchor.Target!).ToDictionary(g => g.Key, g => g.Count(), StringComparer.Ordinal);
+    }
+
     /// <summary>Dónde va la chincheta del ancla: la referencia de hoy de su pieza, el id del cable o el punto; null si no tiene sitio en el lienzo.</summary>
     private static (string? Reference, string? Wire, Vector3? Point, string? Part)? Target(CommentAnchor anchor, Assembly assembly) => anchor.Kind switch
     {

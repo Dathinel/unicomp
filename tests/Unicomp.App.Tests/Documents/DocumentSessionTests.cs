@@ -260,4 +260,60 @@ public sealed class DocumentSessionTests
         await after;
         Assert.Equal("cuatro", order[^1]);
     }
+
+    /// <summary>Sexta revisión (5): un «Guardar como» que acaba bloqueado deja el documento donde estaba.</summary>
+    [Fact]
+    public async Task A_save_as_that_ends_blocked_leaves_the_document_where_it_was()
+    {
+        using var dir = new TempDirectory();
+        var doc = Create(dir);
+        string a = dir.File("a.unicomp"), b = dir.File("b.unicomp");
+        doc.Editor.Views.AddComponent("r330", new Point2(10, 10));
+        Assert.Equal(SaveOutcome.Saved, await doc.SaveAsync(a, doc.Editor.Views, NoThumbnail));
+        doc.Editor.Views.AddComponent("r330", new Point2(20, 10));
+        Assert.Equal(SaveOutcome.Blocked, await doc.SaveAsync(b, doc.Editor.Views, NoThumbnail, allowed: () => false));
+        Assert.Equal(a, doc.Path);
+        Assert.False(File.Exists(b));
+    }
+
+    /// <summary>Sexta revisión (6): tras «No guardar», un tic del autoguardado (en el cierre) no deja copia que recuperar.</summary>
+    [Fact]
+    public async Task An_autosave_tick_after_discarding_writes_no_copy()
+    {
+        using var dir = new TempDirectory();
+        var doc = Create(dir);
+        string a = dir.File("a.unicomp");
+        doc.Editor.Views.AddComponent("r330", new Point2(10, 10));
+        Assert.Equal(SaveOutcome.Saved, await doc.SaveAsync(a, doc.Editor.Views, NoThumbnail));
+        doc.Editor.Views.AddComponent("r330", new Point2(20, 10));
+        await doc.DiscardChanges();
+        Assert.False(await doc.WriteAutosaveAsync());
+        Assert.Null(doc.RecoverableCopy());
+    }
+
+    /// <summary>Sexta revisión (7): dos aperturas seguidas: gana la última elegida, no la que acaba antes.</summary>
+    [Fact]
+    public async Task Of_two_opens_in_a_row_the_last_chosen_wins()
+    {
+        using var dir = new TempDirectory();
+        var doc = Create(dir);
+        string slow = dir.File("lento" + UnicompFolder.Extension), quick = dir.File("rapido.unicomp");
+        doc.Editor.Views.AddComponent("r330", new Point2(10, 10));
+        doc.Editor.Views.AddComponent("r330", new Point2(20, 10));
+        Assert.Equal(SaveOutcome.Saved, await doc.SaveAsync(slow, doc.Editor.Views, NoThumbnail));
+        doc.Replace(BreadboardKind.Points830);
+        doc.Editor.Views.AddComponent("r330", new Point2(10, 10));
+        Assert.Equal(SaveOutcome.Saved, await doc.SaveAsync(quick, doc.Editor.Views, NoThumbnail));
+        // La carpeta lenta tiene su índice a medio llegar (otra instancia guardando): su lectura tarda.
+        string index = Path.Combine(slow, UnicompFolder.IndexFile);
+        string good = File.ReadAllText(index);
+        File.WriteAllText(index, good.Replace("\"huellas\": {", "\"huellas\": {\n    \"falta.json\": \"0\",", StringComparison.Ordinal));
+        var first = doc.OpenAsync(slow);
+        var second = doc.OpenAsync(quick);
+        await Task.Delay(300);
+        File.WriteAllText(index, good);
+        await Task.WhenAll(first, second);
+        Assert.Equal(quick, doc.Path);
+        Assert.Single(doc.Editor.Views.Circuit.Components);
+    }
 }

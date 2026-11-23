@@ -113,8 +113,7 @@ public sealed class ProjectFolderTests : IDisposable
         foreach (var f in new[] { "unicomp.json", "circuito.json", "montaje3d.json", "esquema.json", "medidas.json", "mecanica.json", "animacion.json", "cad/PD1.json", "cad/PD2.json",
             "codigo/U1/blink/blink.ino", ".unicomp-cache/miniatura.png", ".unicomp-cache/cad/cache/abc123.brep", ".gitignore", ".gitattributes" })
             Assert.Contains(f, files);
-        // 14 del proyecto y el sello de guardado (.unicomp-sello, fuera de Git y del zip).
-        Assert.Equal(15, files.Count);
+        Assert.Equal(14, files.Count);
         foreach (var json in files.Where(f => f.EndsWith(".json", StringComparison.Ordinal)))
         {
             string text = File.ReadAllText(Path.Combine(Dir("p"), json));
@@ -126,7 +125,7 @@ public sealed class ProjectFolderTests : IDisposable
         Assert.Contains("\"version\": 5", index, StringComparison.Ordinal);
         Assert.Contains("\"circuit\": \"circuito.json\"", index, StringComparison.Ordinal);
         Assert.Contains("\"partDefinitions\": [\n    \"PD1\",\n    \"PD2\"\n  ]", File.ReadAllText(Path.Combine(Dir("p"), "mecanica.json")), StringComparison.Ordinal);
-        Assert.Equal(".unicomp-cache/\n.unicomp-historial/\nequipo/abierto-por.json\nequipo/*.lock\n.unicomp-guardar.lock\n*.unicomp-tmp\n.unicomp-guardando\n.unicomp-sello\n", File.ReadAllText(Path.Combine(Dir("p"), ".gitignore")));
+        Assert.Equal(".unicomp-cache/\n.unicomp-historial/\nequipo/abierto-por.json\nequipo/*.lock\n.unicomp-guardar.lock\n*.unicomp-tmp\n", File.ReadAllText(Path.Combine(Dir("p"), ".gitignore")));
     }
 
     private static (int Added, int Removed) LineDiff(string before, string after)
@@ -156,7 +155,9 @@ public sealed class ProjectFolderTests : IDisposable
         var after3D = Texts(Dir("p"));
         Assert.Equal(before["circuito.json"], after3D["circuito.json"]);
         var changed = before.Keys.Where(k => before[k] != after3D[k]).ToList();
-        Assert.Equal(["montaje3d.json"], changed);
+        // Y en unicomp.json solo cambia la huella de montaje3d.json (E1/E2, séptima pasada: abrir comprueba las huellas).
+        Assert.Equal(["montaje3d.json", "unicomp.json"], changed.Order(StringComparer.Ordinal));
+        Assert.Equal((1, 1), LineDiff(before["unicomp.json"], after3D["unicomp.json"]));
         var (added, removed) = LineDiff(before["montaje3d.json"], after3D["montaje3d.json"]);
         Assert.InRange(added, 1, 5);
         Assert.InRange(removed, 1, 5);
@@ -166,7 +167,7 @@ public sealed class ProjectFolderTests : IDisposable
         var afterSchematic = Texts(Dir("p"));
         Assert.Equal(before["circuito.json"], afterSchematic["circuito.json"]);
         // En el esquema se mueve el símbolo y se vuelven a trazar sus cables: cambia esquema.json y nada más.
-        Assert.Equal(["esquema.json"], after3D.Keys.Where(k => after3D[k] != afterSchematic[k]).ToList());
+        Assert.Equal(["esquema.json", "unicomp.json"], after3D.Keys.Where(k => after3D[k] != afterSchematic[k]).Order(StringComparer.Ordinal));
     }
 
     [Fact]

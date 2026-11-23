@@ -268,4 +268,25 @@ public class SettingsStoreTests
             Environment.SetEnvironmentVariable(AppDataPaths.OverrideVariable, before);
         }
     }
+
+    /// <summary>E2: el límite del historial viene en 20 versiones automáticas, se guarda y no admite negativos ni disparates.</summary>
+    [Fact]
+    public void The_history_limit_defaults_to_twenty_round_trips_and_is_clamped()
+    {
+        using var dir = new TempDirectory();
+        string path = dir.File(SettingsStore.FileName);
+        var store = new SettingsStore(path);
+        Assert.Equal(20, store.Current.HistoryKeep);
+        store.Current.HistoryKeep = 7;
+        store.Save();
+        var loaded = new SettingsStore(path);
+        loaded.Load();
+        Assert.Equal(7, loaded.Current.HistoryKeep);
+        var settings = new AppSettings { HistoryKeep = -3 };
+        settings.Normalize();
+        Assert.Equal(0, settings.HistoryKeep);
+        settings.HistoryKeep = 5000;
+        settings.Normalize();
+        Assert.Equal(1000, settings.HistoryKeep);
+    }
 }

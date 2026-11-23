@@ -303,6 +303,28 @@ internal sealed partial class CodeView : UserControl, IEditorView
         return (firmware.TrimEnd('/') + "/" + relative, line + 1, file.Document.GetLine(line));
     }
 
+    /// <summary>Las chinchetas de un archivo (entrada <c>codigo/…</c> y su texto de ahora): línea desde 1 y color del autor.</summary>
+    public Func<string, string, IReadOnlyList<(int Line, string Color, int Threads, string ThreadId)>>? CommentPins { get; set; }
+
+    /// <summary>Chinchetas pintadas en el margen del archivo abierto (la autoprueba lo mira).</summary>
+    public int CommentPinsShown => _editor.CommentLines.Count;
+
+    /// <summary>Pone al día las chinchetas del margen del archivo que se ve (solo si va dentro del montaje).</summary>
+    public void RefreshCommentPins()
+    {
+        Dictionary<int, uint> lines = [];
+        if (_current is { Firmware: { } firmware, Folder: { } folder } && CodeWorkspace.IsEmbedded(firmware) && _editor.File is { } file && CommentPins is { } pins)
+        {
+            string relative = Path.GetRelativePath(folder, file.Path).Replace('\\', '/');
+            if (!relative.StartsWith("..", StringComparison.Ordinal))
+                foreach (var pin in pins(firmware.TrimEnd('/') + "/" + relative, file.Document.Text))
+                    lines[pin.Line - 1] = 0xFF000000u | (uint.TryParse(pin.Color.TrimStart('#'), System.Globalization.NumberStyles.HexNumber, System.Globalization.CultureInfo.InvariantCulture, out uint rgb) ? rgb & 0xFFFFFFu : 0x808080u);
+        }
+        if (lines.Count == _editor.CommentLines.Count && lines.All(l => _editor.CommentLines.TryGetValue(l.Key, out uint c) && c == l.Value)) return;
+        _editor.CommentLines = lines;
+        _editor.Invalidate();
+    }
+
     /// <summary>El código del montaje cambió por fuera (restaurar una versión, E2): se suelta la carpeta de trabajo y se vuelve a sacar.</summary>
     public void Reopen()
     {
