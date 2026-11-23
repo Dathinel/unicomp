@@ -188,4 +188,36 @@ public sealed class Rp2040CosimTests(ITestOutputHelper output)
         Assert.Contains("print(1+1)\r\n2\r\n>>> ", serial, StringComparison.Ordinal);
         Assert.True((host.Opened[0].Chip.Gpio.PadOut >> 25 & 1) != 0 && (host.Opened[0].Chip.Gpio.PadOe >> 25 & 1) != 0, "GP25 no salió alto");
     }
+
+    [ArduinoPicoFact]
+    public void Un_DS18B20_se_lee_por_OneWire_en_GP22()
+    {
+        const string sketch = """
+            #include <OneWire.h>
+            #include <DallasTemperature.h>
+            OneWire ow(22);
+            DallasTemperature ds(&ow);
+            void setup() { Serial.begin(115200); ds.begin(); }
+            void loop() { ds.requestTemperatures(); Serial.println(ds.getTempCByIndex(0), 4); delay(100); }
+            """;
+        var basic = Catalog.Value;
+        var f4 = CatalogJson.ReadFile(Path.Combine(AppContext.BaseDirectory, "Datos", "catalogo-f4.json"));
+        var ids = f4.Components.Select(x => x.Id).ToHashSet();
+        var catalog = basic with { Components = [.. basic.Components.Where(x => !ids.Contains(x.Id)), .. f4.Components] };
+        var c = Pico(("U2", "DS18B20", null), ("R1", "Resistencia_10k", 4_700));
+        c.Connect(Pin("U1.3V3"), Pin("U2.VDD"));
+        c.Connect(Pin("U1.GND"), Pin("U2.GND"));
+        c.Connect(Pin("U1.GP22"), Pin("U2.DQ"));
+        c.Connect(Pin("U1.3V3"), Pin("R1.1"));
+        c.Connect(Pin("R1.2"), Pin("U1.GP22"));
+        var host = new Rp2040Host().With("U1", Rp2040Bench.Uf2("Ds18b20", sketch));
+        using var live = new LiveSimulation(catalog) { Micros = host };
+        live.Set(c);
+        var snap = live.Advance(2.0);
+        string serial = live.Serial("U1");
+        output.WriteLine($"llamadas {host.Opened[0].Counters.Calls}; avisos: {string.Join(" | ", snap.Warnings.Select(w => w.Message))}");
+        output.WriteLine(serial);
+        var lines = serial.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        Assert.Contains(lines, l => double.TryParse(l, NumberStyles.Float, CultureInfo.InvariantCulture, out double t) && Math.Abs(t - 25) < 0.1);
+    }
 }

@@ -58,6 +58,7 @@ public sealed partial class Rp2040Chip : IArmBus
         _cores = [new CortexM0(this, 0), new CortexM0(this, 1)];
         foreach (var c in _cores)
         {
+            (c.Sram, c.Flash) = (Sram, Flash);
             c.Woken = Woke;
             c.SendEvent = Sev;
             c.ResetRequested = () => Schedule(NowPs, _ => Reset(warm: false));

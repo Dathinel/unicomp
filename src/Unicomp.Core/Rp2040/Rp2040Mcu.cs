@@ -284,14 +284,18 @@ public sealed class Rp2040Mcu : IMcuEngine, IRp2040Host
         {
             uint r = ((IRp2040Host)this).BusCall(now, CosimRecords.CallOneWire, (uint)pin | 1u << 8, (uint)Math.Min(now - since, uint.MaxValue));
             if ((r & 1) != 0) Hold(pin, now, r);
-            else _chip.Gpio.Input(pin, true);
+            // Sin respuesta, la línea sube por su pull-up en el acto, salvo que el dispositivo la tenga baja (el 0 de una lectura).
+            else if (!_holdEnd.TryGetValue(pin, out ulong end) || end <= now) _chip.Gpio.Input(pin, true);
         }
     }
+
+    private readonly Dictionary<int, ulong> _holdEnd = [];
 
     /// <summary>El dispositivo tira de la línea desde (bits 8–19) µs tras <paramref name="fromNs"/> durante (bits 20–31) µs.</summary>
     private void Hold(int pin, ulong fromNs, uint r)
     {
         ulong start = fromNs + ((r >> 8) & 0xFFF) * 1000, end = start + ((r >> 20) & 0xFFF) * 1000;
+        _holdEnd[pin] = end;
         At(start, () => _chip.Gpio.Input(pin, false));
         At(end, () => _chip.Gpio.Input(pin, true));
     }

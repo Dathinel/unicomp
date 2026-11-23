@@ -208,4 +208,30 @@ public sealed class Rp2040SketchTests(ITestOutputHelper output)
         Assert.InRange(a, 9, 11);
         Assert.InRange(b, 31, 35);
     }
+
+    public const string Busy = """
+        volatile uint32_t vueltas = 0;
+        void setup() { pinMode(15, OUTPUT); }
+        void loop() { vueltas++; if ((vueltas & 0xFFFF) == 0) digitalWrite(15, !digitalRead(15)); }
+        """;
+
+    /// <summary>La velocidad del núcleo sin dormir (un loop() que no espera): millones de instrucciones por segundo de pared.</summary>
+    [ArduinoPicoFact]
+    public void Un_bucle_sin_esperas_mide_la_velocidad_del_nucleo()
+    {
+        var (chip, host) = Run("Busy", Busy, 0.3);
+        Assert.True(host.Edges(15).Count > 2, "el bucle no avanzó");
+        Assert.True(chip.Instructions > 1_000_000);
+    }
+
+    /// <summary>La Pico W corre lo que no es de su radio: un Blink en GP15 compilado para rpipicow.</summary>
+    [ArduinoPicoFact]
+    public void La_Pico_W_corre_un_Blink_en_GP15()
+    {
+        var host = new RpTraceHost();
+        var chip = host.Chip(File.ReadAllBytes(Rp2040Bench.Uf2("BlinkPicoW", Rp2040CosimTests.BlinkGp15, "rp2040:rp2040:rpipicow")));
+        chip.RunUntil(3000 * Ms);
+        output.WriteLine($"avisos: {string.Join(" | ", host.Notices)}; fallos: {string.Join(" | ", chip.Core0.FaultLog)}");
+        Assert.True(host.Edges(15).SkipWhile(e => !e.Level).Count() >= 3, $"GP15 cambió {host.Edges(15).Count} veces");
+    }
 }

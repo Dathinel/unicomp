@@ -503,8 +503,14 @@ public sealed partial class CortexM0
 
     // ── Memoria ─────────────────────────────────────────────────────────────────────────────────────────────────────────
 
+    /// <summary>La SRAM y la flash del chip para los accesos rápidos (las pone el chip; vacías, todo va por el bus).</summary>
+    public byte[] Sram { get; set; } = [];
+
+    public byte[] Flash { get; set; } = [];
+
     private uint Load32(uint a)
     {
+        if (a - 0x20000000u < (uint)Sram.Length && (a & 3) == 0) return System.Buffers.Binary.BinaryPrimitives.ReadUInt32LittleEndian(Sram.AsSpan((int)(a - 0x20000000u)));
         if ((a & 3) != 0) { Fault($"LDR desalineado en 0x{a:X8}"); return 0; }
         if (a >= 0xE0000000) return Ppb.Read(this, a);
         if (_bus.Faults(a)) { Fault($"lectura de 0x{a:X8}, que no es de nada"); return 0; }
@@ -528,6 +534,11 @@ public sealed partial class CortexM0
 
     private void Store32(uint a, uint v)
     {
+        if (a - 0x20000000u < (uint)Sram.Length && (a & 3) == 0)
+        {
+            System.Buffers.Binary.BinaryPrimitives.WriteUInt32LittleEndian(Sram.AsSpan((int)(a - 0x20000000u)), v);
+            return;
+        }
         if ((a & 3) != 0) { Fault($"STR desalineado en 0x{a:X8}"); return; }
         if (a >= 0xE0000000) { Ppb.Write(this, a, v); return; }
         if (_bus.Faults(a)) { Fault($"escritura en 0x{a:X8}, que no es de nada"); return; }

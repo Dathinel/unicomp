@@ -165,4 +165,45 @@ public sealed class Rp2040MicroPythonPerifericosTests(ITestOutputHelper output)
         Assert.DoesNotContain(files.List("/"), f => f.Name == "hola.txt");
         repl.Leave();
     }
+
+    [MicroPythonPicoFact]
+    public void PWM_Timer_hilo_en_el_segundo_nucleo_y_UART_responden()
+    {
+        var (chip, host) = Rp2040MicroPythonTests.Boot(output);
+        Rp2040MicroPythonTests.Send(chip, host, "\r\n", ">>> ");
+        var repl = new RawRepl(new ChipLink(chip, host));
+        repl.Enter();
+        var r =repl.Execute("""
+            from machine import Pin, PWM, Timer, UART
+            import _thread, time
+            pwm = PWM(Pin(16), freq=1000, duty_u16=16384)
+            n = [0]
+            def tic(t): n[0] += 1
+            tim = Timer(period=10, mode=Timer.PERIODIC, callback=tic)
+            otro = [0]
+            def hilo():
+                for i in range(5):
+                    otro[0] += 1
+                    time.sleep_ms(10)
+            _thread.start_new_thread(hilo, ())
+            uart = UART(0, baudrate=9600, tx=Pin(0), rx=Pin(1))
+            uart.write(b"hola")
+            time.sleep_ms(200)
+            tim.deinit()
+            print(n[0], otro[0])
+            """);
+        Assert.True(r.Ok, r.Error);
+        output.WriteLine(r.Output);
+        var parts = r.Output.Trim().Split(' ');
+        Assert.InRange(int.Parse(parts[0], System.Globalization.CultureInfo.InvariantCulture), 18, 22);
+        Assert.Equal("5", parts[1]);
+        Assert.True(chip.Core1.Instructions > 0, "el segundo núcleo no corrió");
+        var pwm = host.Pwms.Last(p => p.Pwm.Gpio == 16).Pwm;
+        Assert.True(pwm.Active);
+        Assert.InRange(pwm.PeriodPs, 999_000_000ul, 1_001_000_000ul);
+        Assert.InRange(pwm.Duty, 0.24, 0.26);
+        // UART0 es la «UART 1» del monitor, a 9600 baudios.
+        Assert.Equal("hola", host.Serial(1));
+        Assert.Contains(host.Pins, p => p.State.Gpio == 0 && p.State.Signal == 17);
+    }
 }

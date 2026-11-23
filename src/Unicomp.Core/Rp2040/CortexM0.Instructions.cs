@@ -62,7 +62,10 @@ public sealed partial class CortexM0
             Instructions++;
             return;
         }
-        ushort op = _bus.Read16(this, pc);
+        // La búsqueda de instrucciones va directa a la SRAM y a la flash (lo de cada ciclo); el resto, por el bus.
+        ushort op = pc - 0x20000000u < (uint)Sram.Length ? System.Buffers.Binary.BinaryPrimitives.ReadUInt16LittleEndian(Sram.AsSpan((int)(pc - 0x20000000u)))
+            : pc - 0x10000000u < 0x01000000u && (int)(pc & 0xFFFFFF) < Flash.Length - 1 ? System.Buffers.Binary.BinaryPrimitives.ReadUInt16LittleEndian(Flash.AsSpan((int)(pc & 0xFFFFFF)))
+            : _bus.Read16(this, pc);
         Tracer?.Invoke(this, pc, op);
         uint next = pc + 2;
         _r[15] = next;
