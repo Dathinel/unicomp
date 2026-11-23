@@ -192,6 +192,8 @@ internal sealed partial class TimelineView
         LabelCanvas.Children.Clear();
         var t = anim.Transport;
         var model = anim.Model;
+        var commentPins = CommentPins?.Invoke();
+        CommentBadges = 0;
         Brush stroke = Paint("StrokeBrush");
         double startX = _axis.X(t.Range.Start), endX = _axis.X(t.Range.End);
         for (int i = 0; i < rows.Count; i++)
@@ -220,6 +222,23 @@ internal sealed partial class TimelineView
             var current = row;
             label.Tapped += (_, _) => PickRow(current);
             LabelCanvas.Children.Add(label);
+            // La chincheta de los comentarios de la animación de este objeto (§8.2), con cuántos hilos tiene.
+            if (summary && model is not null && commentPins is { Count: > 0 }
+                && model.Actions.Where(a => a.Target == row.Target).Sum(a => commentPins.GetValueOrDefault(a.Id)) is > 0 and var threads)
+            {
+                var badge = new Border
+                {
+                    Width = 16, Height = 16, CornerRadius = new CornerRadius(8, 8, 8, 0), Background = Paint("AccentBrush"),
+                    Child = new TextBlock { Text = threads.ToString(System.Globalization.CultureInfo.CurrentCulture), FontSize = ThemeResources.Size("MicroFontSize"),
+                        Foreground = Paint("AccentForegroundBrush"), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center },
+                };
+                ToolTipService.SetToolTip(badge, threads == 1 ? "1 comentario abierto" : $"{threads} comentarios abiertos");
+                Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(badge, $"Comentarios de la animación de {row.Label}");
+                Microsoft.UI.Xaml.Controls.Canvas.SetLeft(badge, 166);
+                Microsoft.UI.Xaml.Controls.Canvas.SetTop(badge, y + 2);
+                LabelCanvas.Children.Add(badge);
+                CommentBadges++;
+            }
             if (model is null) continue;
 
             var keys = summary

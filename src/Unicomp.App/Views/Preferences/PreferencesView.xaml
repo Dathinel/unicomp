@@ -77,6 +77,8 @@
                 <TextBox x:Name="TeamAliasBox" Header="Alias" PlaceholderText="Cómo te ven los demás: «Ana», «Grupo 3 - Luis»" MaxLength="40" TextChanged="OnTeamChanged" AutomationProperties.Name="Alias en el equipo" />
                 <TextBox x:Name="TeamInitialsBox" Header="Iniciales" MaxLength="3" Width="120" HorizontalAlignment="Left" TextChanged="OnTeamChanged" AutomationProperties.Name="Iniciales en el equipo" />
                 <ComboBox x:Name="TeamColorBox" Header="Color" MinWidth="240" SelectionChanged="OnTeamColorChanged" AutomationProperties.Name="Color en el equipo" />
+                <NumberBox x:Name="HistoryKeepBox" Header="Versiones automáticas que guarda el historial (las que tienen nombre se guardan siempre)" Minimum="0" Maximum="1000" SpinButtonPlacementMode="Inline" MinWidth="240"
+                           AutomationProperties.Name="Versiones automáticas que guarda el historial" />
                 <StackPanel Orientation="Horizontal" Spacing="10">
                     <Border x:Name="TeamBadge" Width="32" Height="32" CornerRadius="16">
                         <TextBlock x:Name="TeamBadgeText" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="White" FontWeight="SemiBold" />

@@ -538,11 +538,15 @@ internal sealed partial class TeamView : UserControl, IEditorView
                 FlushCode?.Invoke();
                 var write = services.Session.PrepareSave(null);
                 var now = DateTimeOffset.Now;
+                int keep = services.Settings.Current.HistoryKeep;
                 return await Task.Run(() =>
                 {
                     using var memory = new MemoryStream();
                     write(memory);
-                    return (ProjectVersion?)ProjectHistory.Create(folder, memory.ToArray(), name, note, me, now, kind);
+                    var version = ProjectHistory.Create(folder, memory.ToArray(), name, note, me, now, kind);
+                    // El límite de Preferencias › Equipo: las automáticas más viejas se van; las que tienen nombre, nunca.
+                    if (kind != ProjectHistory.Manual) ProjectHistory.Prune(folder, keep);
+                    return (ProjectVersion?)version;
                 });
             }
             catch (Exception ex) when (ex is ArgumentException or IOException or InvalidDataException or UnauthorizedAccessException)

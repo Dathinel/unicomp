@@ -19,6 +19,12 @@ namespace Unicomp.App.Views.Timeline;
 /// </summary>
 internal sealed partial class TimelineView : UserControl, IEditorView
 {
+    /// <summary>Las acciones de animación con comentarios abiertos y cuántos (§8.2), o null.</summary>
+    public Func<IReadOnlyDictionary<string, int>>? CommentPins { get; set; }
+
+    /// <summary>Chinchetas de comentarios pintadas en las filas en el último repintado (la autoprueba lo mira).</summary>
+    public int CommentBadges { get; private set; }
+
     private const double RowHeight = 22;
     private const double RulerHeight = 28;
     private const double KeyRadius = 5;

@@ -60,6 +60,26 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
     /// <summary>Piezas teñidas por la comparación en el último cuadro (añadidas, cambiadas y quitadas; la autoprueba lo mira).</summary>
     public int DiffTinted { get; private set; }
 
+    /// <summary>Cables quitados pintados en fantasma al comparar (la autoprueba lo mira).</summary>
+    public int GhostWiresPainted { get; private set; }
+
+    private (Views.Team.DiffOverlay Diff, List<Core.Layout3D.WireRoute> Routes)? _ghosts;
+
+    /// <summary>Las rutas de los cables quitados, calculadas una vez por comparación con el montaje de la versión.</summary>
+    private List<Core.Layout3D.WireRoute> GhostWires(Views.Team.DiffOverlay diff)
+    {
+        if (_ghosts is { } cached && ReferenceEquals(cached.Diff.Old, diff.Old) && ReferenceEquals(cached.Diff.Marks, diff.Marks)) return cached.Routes;
+        var ids = Core.Collab.ProjectDiff.GhostWires(diff.Old, diff.Marks).ToHashSet(StringComparer.Ordinal);
+        List<Core.Layout3D.WireRoute> routes = [];
+        if (ids.Count > 0 && Session is { } session)
+        {
+            var then = new EditorSession(session.Views.Catalog, Core.Serialization.AssemblyJson.Read(Core.Serialization.AssemblyJson.Write(diff.Old)));
+            routes = [.. then.Wires().Where(w => ids.Contains(w.Id)).Select(w => w.Route)];
+        }
+        _ghosts = (diff, routes);
+        return routes;
+    }
+
     /// <summary>Chinchetas de comentarios pintadas en el último cuadro.</summary>
     public int CommentPinsPainted { get; private set; }
 
@@ -941,6 +961,16 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
             return color;
         }
         var tubes = (showWires ? session.Wires() : []).Select(w => (TubeMesh.Build(w.Route, radius, ColorOf(w)), Vec3.Zero)).ToList();
+        // Los cables quitados desde la versión que se compara: su ruta de entonces, en rojo fantasma (§8.3).
+        GhostWiresPainted = 0;
+        if (Diff is { } diff && showWires)
+        {
+            foreach (var ghost in GhostWires(diff))
+            {
+                tubes.Add((TubeMesh.Build(ghost, radius, RemovedTint * new Vector4(1, 1, 1, 0.5f)), Vec3.Zero));
+                GhostWiresPainted++;
+            }
+        }
         if (session.PendingWire() is { } pending)
         {
             tubes.Add((TubeMesh.Build(pending.Route, radius, WireColorOf(pending.Color)), Vec3.Zero));

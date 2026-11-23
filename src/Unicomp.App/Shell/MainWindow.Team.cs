@@ -67,6 +67,8 @@ internal sealed partial class MainWindow
             Canvas.Schematic.Redraw();
         };
         Canvas.Assembly.CommentPins = CanvasPins;
+        Canvas.Code.CommentPins = (entry, text) => Comments() is { } file ? CommentAnchors.CodePins(file, entry, text) : [];
+        Timeline.CommentPins = () => Comments() is { } file ? CommentAnchors.AnimationPins(file) : new Dictionary<string, int>();
         Canvas.Schematic.CommentPins = CanvasPins;
         Canvas.Schematic.CommentPinClicked += thread =>
         {

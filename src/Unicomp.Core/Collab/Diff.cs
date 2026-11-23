@@ -473,6 +473,18 @@ public static class ProjectDiff
         static int Rank(ChangeKind k) => k switch { ChangeKind.Removed => 2, ChangeKind.Added => 1, _ => 0 };
     }
 
+    /// <summary>
+    /// Los cables del 3D de la versión que hay que pintar en rojo fantasma (§8.3): los quitados, por su id o por el de su cable
+    /// lógico. Su ruta la calcula el 3D con el montaje de la versión.
+    /// </summary>
+    public static IReadOnlyList<string> GhostWires(Assembly old, IReadOnlyDictionary<string, ChangeKind> marks)
+    {
+        ArgumentNullException.ThrowIfNull(old);
+        ArgumentNullException.ThrowIfNull(marks);
+        bool Removed(string? id) => id is not null && marks.TryGetValue(id, out var kind) && kind == ChangeKind.Removed;
+        return old.Layout3D.Wires.Where(w => Removed(w.Id) || Removed(w.CircuitWireId)).Select(w => w.Id).ToList();
+    }
+
     // ---- Utilidades ----
 
     private static CommentAnchor Component(string uid) => new(AnchorKind.Component) { Target = uid };

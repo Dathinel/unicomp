@@ -62,6 +62,38 @@ public static class ProjectHistory
         return version;
     }
 
+    /// <summary>
+    /// El límite del historial (Preferencias › Equipo): deja las <paramref name="keepAutomatic"/> versiones automáticas más nuevas
+    /// (al exportar, al entregar el informe, al restaurar) y todas las que el alumno guardó con nombre; borra las demás y su archivo.
+    /// Devuelve cuántas borró. Los números no se reutilizan.
+    /// </summary>
+    public static int Prune(string projectFolder, int keepAutomatic)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(keepAutomatic);
+        return AtomicFile.Exclusive(Path.Combine(projectFolder, Folder, IndexName), () =>
+        {
+            var index = Load(projectFolder);
+            var drop = index.Versions.Where(v => v.Kind != Manual).OrderByDescending(v => v.Number).Skip(keepAutomatic).ToList();
+            if (drop.Count == 0) return 0;
+            index.Versions.RemoveAll(drop.Contains);
+            // Primero el índice (sin ellas) y después los archivos: si algo se corta, queda un archivo huérfano, nunca una entrada sin archivo.
+            AtomicFile.Write(Path.Combine(projectFolder, Folder, IndexName), Encoding.UTF8.GetBytes(JsonSerializer.Serialize(index, CollabJsonContext.Default.VersionIndex) + "\n"));
+            foreach (var version in drop)
+            {
+                if (Path.GetFileName(version.File) != version.File) continue;
+                try
+                {
+                    File.Delete(Path.Combine(projectFolder, Folder, version.File));
+                }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+                {
+                    // Otro lo tiene abierto (comparando): se borra en la próxima poda o queda huérfano, sin estorbar.
+                }
+            }
+            return drop.Count;
+        });
+    }
+
     /// <summary>El .unicomp de esa versión.</summary>
     public static byte[] Read(string projectFolder, int number)
     {
