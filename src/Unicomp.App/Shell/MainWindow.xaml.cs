@@ -198,7 +198,8 @@ internal sealed partial class MainWindow : Window, IShellHost, IDisposable
     /// <summary>La X, Alt+F4 y Archivo › Salir: pregunta por los cambios sin guardar y cierra (Window.Close() no pasa por AppWindow.Closing).</summary>
     private async Task ConfirmCloseAsync()
     {
-        if (DialogGate.IsOpen || !await AskSaveChangesAsync(closing: true))
+        var closing = new CloseBudget(CloseWait);
+        if (DialogGate.IsOpen || !await AskSaveChangesAsync(closing))
         {
             return;
         }
@@ -206,7 +207,7 @@ internal sealed partial class MainWindow : Window, IShellHost, IDisposable
         if (_document?.Busy == true || Team.Busy)
         {
             Hint("Terminando de guardar antes de cerrar…");
-            var drained = await Task.WhenAll(_document?.DrainAsync(CloseWait) ?? Task.FromResult(true), Team.DrainAsync(CloseWait));
+            var drained = await Task.WhenAll(_document?.DrainAsync(closing.Remaining) ?? Task.FromResult(true), Team.DrainAsync(closing.Remaining));
             if (!drained[0] || !drained[1])
             {
                 NotifyStillSaving();

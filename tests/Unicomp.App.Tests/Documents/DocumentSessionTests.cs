@@ -436,6 +436,84 @@ public sealed class DocumentSessionTests
         }
     }
 
+    [Fact]
+    public async Task N1_una_discrepancia_invalidada_no_llega_al_dialogo()
+    {
+        using var dir = new TempDirectory();
+        var doc = Create(dir);
+        string folder = dir.File("viejo" + UnicompFolder.Extension);
+        UnicompFolder.Save(folder, new Assembly(), null);
+        string circuit = Path.Combine(folder, "circuito.json");
+        File.AppendAllText(circuit, " ");
+        var opening = doc.OpenAsync(folder);
+        await Task.Delay(150);
+        Assert.False(opening.IsCompleted);
+        doc.Replace(BreadboardKind.Points400);
+        doc.Editor.Views.AddComponent("r330", new Point2(10, 10));
+        Assert.False(await opening);
+        Assert.Null(doc.Path);
+        Assert.Single(doc.Editor.Views.Circuit.Components);
+        Assert.True(doc.HasChanges);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task N1_la_respuesta_no_revive_una_apertura_que_quedo_atras(bool anotherOpen)
+    {
+        using var dir = new TempDirectory();
+        var doc = Create(dir);
+        string folder = dir.File("viejo" + UnicompFolder.Extension);
+        UnicompFolder.Save(folder, new Assembly(), null);
+        File.AppendAllText(Path.Combine(folder, "circuito.json"), " ");
+        var shown = new TaskCompletionSource();
+        var answer = new TaskCompletionSource<bool>();
+        Func<bool>? stillCurrent = null;
+        var opening = doc.OpenWithConfirmationAsync(folder, (_, current) =>
+        {
+            stillCurrent = current;
+            shown.SetResult();
+            return answer.Task;
+        });
+        await shown.Task.WaitAsync(TimeSpan.FromSeconds(15));
+        Assert.True(stillCurrent!());
+        string? expectedPath = null;
+        if (anotherOpen)
+        {
+            expectedPath = dir.File("otro.unicomp");
+            using (var stream = File.Create(expectedPath)) UnicompFile.Save(stream, new Assembly(), null);
+            Assert.True(await doc.OpenAsync(expectedPath));
+        }
+        else doc.Replace(BreadboardKind.Points400);
+        doc.Editor.Views.AddComponent("r330", new Point2(10, 10));
+        Assert.False(stillCurrent());
+        answer.SetResult(true);
+        Assert.False(await opening);
+        Assert.Equal(expectedPath, doc.Path);
+        Assert.Single(doc.Editor.Views.Circuit.Components);
+        Assert.True(doc.HasChanges);
+    }
+
+    [Fact]
+    public async Task N1_confirmar_la_peticion_vigente_si_abre_el_proyecto()
+    {
+        using var dir = new TempDirectory();
+        var doc = Create(dir);
+        string folder = dir.File("confirmado" + UnicompFolder.Extension);
+        UnicompFolder.Save(folder, new Assembly(), null);
+        File.AppendAllText(Path.Combine(folder, "circuito.json"), " ");
+        int questions = 0;
+        Assert.True(await doc.OpenWithConfirmationAsync(folder, (mismatch, current) =>
+        {
+            questions++;
+            Assert.Contains("circuito.json", mismatch.Files);
+            Assert.True(current());
+            return Task.FromResult(true);
+        }));
+        Assert.Equal(1, questions);
+        Assert.Equal(folder, doc.Path);
+    }
+
     // La cola de la interfaz: lo que se publica espera a que la prueba lo corra.
     private sealed class UiQueue : SynchronizationContext
     {

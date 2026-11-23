@@ -116,18 +116,23 @@ public static partial class UnicompFolder
         }
     }
 
-    /// <summary>Lo que escribió el guardado anterior (los nombres de sus huellas), o null si no tenía huellas.</summary>
+    /// <summary>Lo que escribió el guardado anterior, o null si era un índice válido sin huellas. Un índice ilegible impide guardar.</summary>
     private static HashSet<string>? PreviouslyWritten(string root)
     {
         try
         {
             string index = Path.Combine(root, IndexFile);
-            if (!File.Exists(index) || (JsonNode.Parse(File.ReadAllBytes(index)) as JsonObject)?[HashesKey] is not JsonObject hashes) return null;
+            if (!File.Exists(index)) return null;
+            if (JsonNode.Parse(File.ReadAllBytes(index)) is not JsonObject previous)
+                throw new InvalidDataException($"{IndexFile}: no es un objeto JSON; repara el índice o guarda en otra carpeta.");
+            if (!previous.TryGetPropertyValue(HashesKey, out var inventory)) return null;
+            if (inventory is not JsonObject hashes)
+                throw new InvalidDataException($"{IndexFile}: el inventario de huellas no es válido; repara el índice o guarda en otra carpeta.");
             return hashes.Select(h => h.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
         }
-        catch (JsonException)
+        catch (JsonException error)
         {
-            return null;
+            throw new InvalidDataException($"{IndexFile}: no se puede leer; repara el índice o guarda en otra carpeta.", error);
         }
     }
 
@@ -138,9 +143,7 @@ public static partial class UnicompFolder
         var written = PreviouslyWritten(root);
         foreach (var (name, data) in files)
         {
-            string path = Path.GetFullPath(Path.Combine(root, name));
-            if (File.Exists(path) && File.ReadAllBytes(path).AsSpan().SequenceEqual(data)) continue;
-            Collab.AtomicFile.Write(path, data);
+            if (name != IndexFile) WriteChanged(name, data);
         }
         // Se borra solo lo que el guardado anterior escribió (lo que nombraban sus huellas) y ya no está; lo que se añadió por fuera
         // (un .h de Git o del editor) se queda. Sin huellas anteriores (proyecto de antes), como siempre: lo propio que sobra.
@@ -149,6 +152,9 @@ public static partial class UnicompFolder
             if (!keep.Contains(name) && Owned(name) && (written is null || written.Contains(name) || name.StartsWith(CacheFolder, StringComparison.Ordinal)))
                 File.Delete(Path.Combine(root, name));
         RemoveEmptyFolders(root, root);
+        // Publicar después de los borrados: si uno falla, el índice anterior sigue diciendo qué debe borrar el reintento.
+        var index = files.Single(f => f.Key == IndexFile);
+        WriteChanged(index.Key, index.Value);
         foreach (var (name, text) in new[] { (".gitignore", GitIgnore), (".gitattributes", GitAttributes) })
         {
             string path = Path.Combine(root, name);
@@ -165,6 +171,13 @@ public static partial class UnicompFolder
             var missing = text.Split('\n', StringSplitOptions.RemoveEmptyEntries).Where(l => !have.Contains(l)).ToList();
             if (missing.Count > 0)
                 File.AppendAllText(path, (current.Length > 0 && !current.EndsWith('\n') ? "\n" : "") + string.Join("\n", missing) + "\n", new UTF8Encoding(false));
+        }
+
+        void WriteChanged(string name, byte[] data)
+        {
+            string path = Path.GetFullPath(Path.Combine(root, name));
+            if (File.Exists(path) && File.ReadAllBytes(path).AsSpan().SequenceEqual(data)) return;
+            Collab.AtomicFile.Write(path, data);
         }
     }
 
@@ -229,12 +242,13 @@ public static partial class UnicompFolder
 
     /// <summary>
     /// Una lectura: los archivos, y en <paramref name="mismatched"/> los que no cuadran con su huella o faltan (vacío también sin huellas:
-    /// proyecto de antes). Los archivos del proyecto que el índice no nombra (un .h añadido con Git o a mano) se leen también: no se
-    /// pierden al abrir ni se borran al guardar.
+    /// proyecto de antes). Los archivos del proyecto que el índice no nombra también se leen, pero son discrepancias: pueden
+    /// venir de un guardado a medio llegar. Solo se incorporan con la confirmación explícita de quien abre.
     /// </summary>
     private static Dictionary<string, byte[]> ReadOnce(string root, List<string> mismatched)
     {
-        var files = new Dictionary<string, byte[]>(StringComparer.Ordinal);
+        // La misma identidad de rutas que al guardar: pines.h y Pines.h son el mismo archivo en Windows.
+        var files = new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase);
         byte[] indexBytes = File.ReadAllBytes(Path.Combine(root, IndexFile));
         files[IndexFile] = indexBytes;
         JsonObject? hashes = null;
@@ -265,9 +279,13 @@ public static partial class UnicompFolder
             files[name] = data;
             if (hash?.GetValue<string>() != HashOf(data)) mismatched.Add(name);
         }
-        // La caché (miniatura, sólidos del CAD) no lleva huella: si es de otro guardado, se rehace. Y lo del proyecto que el índice
-        // no nombra (añadido por fuera) entra tal cual.
-        foreach (var name in ProjectFiles(root).Where(Owned).Where(n => !files.ContainsKey(n))) files[name] = File.ReadAllBytes(Path.Combine(root, name));
+        // La caché es reconstruible. Todo otro archivo no inventariado exige confirmar: puede ser una adición adelantada
+        // o un borrado retrasado por la sincronización, aunque las huellas inventariadas sí coincidan.
+        foreach (var name in ProjectFiles(root).Where(Owned).Where(n => !files.ContainsKey(n)))
+        {
+            files[name] = File.ReadAllBytes(Path.Combine(root, name));
+            if (!name.StartsWith(CacheFolder, StringComparison.Ordinal)) mismatched.Add(name);
+        }
         return files;
     }
 

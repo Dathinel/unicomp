@@ -29,6 +29,7 @@ public sealed class DocumentSession(EditorSession editor, AutosaveStore autosave
     private (int Electrical, int Visual) _autosavedVersion;
     private CircuitViews? _offered;
     private int _replacements;
+    private int _openRequests;
 
     /// <summary>
     /// La generación del documento: sube con Nuevo, Cerrar, Recuperar, Abrir (al cargar) y «Guardar como» (al pedirlo). Lo que se pidió
@@ -68,6 +69,7 @@ public sealed class DocumentSession(EditorSession editor, AutosaveStore autosave
     /// <summary>Abre el archivo (o la carpeta .unicompdir, o su unicomp.json); los errores de lectura o de formato los avisa quien llama.</summary>
     public void Open(string path)
     {
+        _openRequests++;
         var (bytes, opened) = Read(path);
         using (var stream = new MemoryStream(bytes)) editor.Load(stream);
         Generation++;
@@ -82,14 +84,40 @@ public sealed class DocumentSession(EditorSession editor, AutosaveStore autosave
     /// <paramref name="acceptDisk"/>: la persona confirmó abrir lo que hay en disco tras un <see cref="ProjectMismatchException"/>.
     /// Devuelve false si no cargó porque entre tanto hubo Nuevo, Cerrar o Recuperar.
     /// </remarks>
-    public Task<bool> OpenAsync(string path, bool acceptDisk = false)
+    public Task<bool> OpenAsync(string path, bool acceptDisk = false) => OpenRequestAsync(path, acceptDisk, null);
+
+    /// <summary>La confirmación y el reintento pertenecen a la misma apertura; esperar un diálogo no autoriza sustituir otro documento.</summary>
+    public Task<bool> OpenWithConfirmationAsync(string path, Func<ProjectMismatchException, Func<bool>, Task<bool>> confirm)
+    {
+        ArgumentNullException.ThrowIfNull(confirm);
+        return OpenRequestAsync(path, acceptDisk: false, confirm);
+    }
+
+    private async Task<bool> OpenRequestAsync(string path, bool acceptDisk, Func<ProjectMismatchException, Func<bool>, Task<bool>>? confirm)
     {
         int replacements = _replacements;
-        return _queue.Enqueue(async () =>
+        int request = ++_openRequests;
+        bool Current() => replacements == _replacements && request == _openRequests;
+
+        try
         {
-            // Por la cola: dos aperturas seguidas cargan en el orden en que se pidieron (gana la última elegida) y cerrar la espera.
-            var (bytes, opened) = await Task.Run(() => Read(path, acceptDisk));
-            if (replacements != _replacements) return false;
+            return await LoadAsync(acceptDisk);
+        }
+        catch (ProjectMismatchException mismatch)
+        {
+            // También una lectura fallida puede haberse quedado atrás. No llega al diálogo del documento nuevo.
+            if (!Current()) return false;
+            if (confirm is null) throw;
+            if (!await confirm(mismatch, Current) || !Current()) return false;
+            return await LoadAsync(accept: true);
+        }
+
+        Task<bool> LoadAsync(bool accept) => _queue.Enqueue(async () =>
+        {
+            // La lectura y el reintento pasan por la cola; la decisión humana queda fuera para no retener otros trabajos.
+            if (!Current()) return false;
+            var (bytes, opened) = await Task.Run(() => Read(path, accept));
+            if (!Current()) return false;
             using (var stream = new MemoryStream(bytes)) editor.Load(stream);
             Generation++;
             MarkSaved(opened);
