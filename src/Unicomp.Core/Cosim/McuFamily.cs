@@ -62,6 +62,9 @@ public sealed class McuFamily
 
     public int UsbRx { get; }
 
+    /// <summary>Cuántas UART tiene el chip para el monitor serie (Serial, Serial1…): tres el ESP32, una el 328P, cuatro el 2560.</summary>
+    public int Uarts => this == Mega ? 4 : this == Avr ? 1 : 3;
+
     /// <summary>Por debajo de esta alimentación el micro queda fuera de su hoja (aviso).</summary>
     public double MinVdd { get; }
 
