@@ -1,4 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="..\..\externo\rodaje\src\Rodaje.Media\Rodaje.Media.csproj" />
+  </ItemGroup>
 
   <!-- La app: WinUI 3 sin empaquetar, autocontenida y con Native AOT, con el visor 3D en un SwapChainPanel. -->
   <PropertyGroup>

@@ -4,6 +4,13 @@
 
 Una entrada por tarea: qué cambia para quien usa la app y la evidencia. El detalle de clases está en el historial de git y el diseño en `docs/diseno.md`.
 
+### Ronda A3: render y vídeo (23-nov, `codex/uca3`, pendiente de revisión)
+
+- **Exportar…** en el panel de animación: PNG con alfa, MP4 H.264/HEVC de Windows, GIF y proyecto editable de Rodaje con clips por plano, títulos y marcadores. Los codificadores se comprueban antes de ofrecerlos. ProRes 4444 con alfa y AV1 usan un FFmpeg LGPL compatible de Rodaje si está disponible, sin descargas ni binarios adicionales en la distribución.
+- **Cola de render…:** copia del montaje por trabajo, avance y miniatura, pausar y reanudar; procesa también los trabajos añadidos mientras renderiza. PNG conserva los cuadros válidos y repara los dañados. Los vídeos cancelados limpian sus temporales y conservan el archivo anterior.
+- **Trayectorias** opcionales del explosionado en Mecánica y en la exportación; reproducción fuera de línea de cámaras, piezas, cables y estados de la toma. Incluye LED de placas, pantallas, partes móviles, bandas de resistencias, patas dobladas, referencias, avisos y puntos de corriente.
+- Pruebas y límites de la comprobación en `docs/informe-a3.md`; guía en `docs/guia/animacion.md`, diseño en «Resultado de A3». Sin suite completa ni autoprueba en este encargo.
+
 ### E1 y E2: comentarios, historial, comparar y restaurar (22-nov, `ronda/e1`)
 
 - **Panel Equipo** (pestaña del panel derecho, Ctrl+Mayús+K): comentarios sobre lo elegido (pieza, pin, cable, pieza mecánica, operación del CAD) o, según la pestaña, sobre la línea del código, el paso de la guía, el punto que mira el 3D o la animación; anclados por su identificador: siguen a la pieza al renombrarla y, si se borra, quedan «sin ancla» con lo último que se sabía. Hilos, `@Alias` con contador, resolver y reabrir, filtro «en esta vista», «Ir» (con la pestaña y la cámara de cuando se escribió). **Chinchetas** del color del autor en el 3D y en el esquema (capa Comentarios). Firmados con el alias de Preferencias › Equipo; se guardan en `equipo/comentarios.json`, fuera del montaje.

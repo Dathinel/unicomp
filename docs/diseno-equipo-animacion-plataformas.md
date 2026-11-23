@@ -867,6 +867,19 @@ No entró (pendiente honesto):
 - Al restaurar, una malla importada con el mismo nombre en las dos versiones se queda con la de ahora (anotado en el código).
 - **Repaso con ratón**: nada de esto se ha visto con la app visible (E1-1 a E2-8 de `pruebas-a-mano.md`).
 
+### 10.10 Resultado de A3 (23-nov, `codex/uca3`)
+
+Implementación en el worktree, pendiente de revisión y confirmación de Claude; sin commits ni cambios del submódulo.
+
+- **Render fuera de línea:** `AnimationRenderPlan` recorre el rango semiabierto en ticks exactos, con tasas racionales y cortes por marcadores de cámara. Un dispositivo D3D11 propio renderiza a textura, con tres texturas de lectura; no crea ventanas ni usa el SwapChainPanel. La cola usa un hilo de prioridad baja, una instantánea `.unicomp` por trabajo y avisos de avance cada 100 ms (cuadros, fps, restante y miniatura). No modifica el montaje que se edita ni vuelve a simular la toma.
+- **Salidas:** PNG RGBA con alfa directa, escrito con el codificador PNG ya existente de Unicomp; MP4 H.264/HEVC con Media Foundation y transformaciones de hardware habilitadas; GIF propio de 15 fps y lado máximo 640. Los formatos de Windows se sondean escribiendo y cerrando un cuadro 1080p; si faltan, la interfaz muestra el motivo y permite PNG/GIF.
+- **Cola y reanudación:** instantáneas y estados guardados atómicamente, exclusión por carpeta y trabajos incorporados durante la ejecución. Pausar o cerrar conserva el trabajo. PNG usa un registro SHA-256 de las opciones, la instantánea, la biblioteca y cada cuadro: salta los válidos y rehace los dañados. Los vídeos incompletos reinician; se escribe a un temporal y solo se sustituye el destino al terminar. Los fallos de un trabajo quedan visibles y se sigue con los demás.
+- **Rodaje:** `ProjectReference` a `Rodaje.Core` del submódulo presente (`91096d7`, que ya contiene el serializador y el esquema v13 utilizados), en lugar de duplicar los tipos enlazados de tiempo. Un clip MP4 a 50 Mbps por plano, rutas relativas `video/plano_NN.mp4`, marcadores y títulos editables de los pasos en la pista superior. Abrir el resultado usa la asociación `.rodaje` de Windows y, si falta, abre la carpeta. No se ejecutó Rodaje con interfaz.
+- **Más formatos con Rodaje:** referencia a `Rodaje.Media`; reutiliza `FfmpegLocator` mediante `FfmpegExecutable`, su validación de licencia/versión/DLL, las sondas de codificador, el catálogo y `FfmpegPipeSink`. ProRes 4444 con alfa y AV1 solo se habilitan cuando funciona la instalación compatible. No se incluyen ni descargan binarios de FFmpeg. No fue necesario cambiar `Rodaje.Core` ni otro fuente del submódulo.
+- **Interfaz y escena:** Exportar, Cola de render y Trayectorias en el panel y la paleta. Las trayectorias de Mecánica y del archivo salen de las claves actuales del explosionado. La escena incluye cámaras, visibilidad, cables crecientes, poses físicas grabadas, LED y LED de placas, calor, partes móviles de servo/motor, pantallas, bandas propias, patas dobladas, referencias, avisos y corriente evaluada por tiempo de animación.
+
+Las evidencias y los límites de la validación de esta entrega se registran en `docs/informe-a3.md`. No se ejecutan aquí la suite completa, la autoprueba ni pruebas con ventanas. A4 conserva la calidad final (sombras, acumulación, profundidad de campo y desenfoque); los canales de material y corte de sección que el lienzo aún no pinta tampoco se añaden en A3.
+
 ## 11. Preguntas para Daniel
 
 Todo lo demás se decide con la opción recomendada de cada apartado (modelo de Blender, PNG y Media Foundation con «Editar en Rodaje», Render final por acumulación, panel común con chinchetas, carpeta y Git, sala entre pares con iroh y sin CRDT, alias sin correo, motor con API en C ya y apps nativas después). Queda una que depende de dinero y de hardware, no de un criterio:

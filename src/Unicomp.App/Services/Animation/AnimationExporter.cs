@@ -1,0 +1,199 @@
+using System.Diagnostics;
+using System.Globalization;
+using System.Security.Cryptography;
+using System.Text;
+using Rodaje.Core.Serialization;
+using Rodaje.Core.Timing;
+using Unicomp.App.Gpu;
+using Unicomp.App.Services.Thumbnails;
+using Unicomp.Core.Animation;
+using Unicomp.Core.Catalog;
+using Unicomp.Core.Editor;
+
+namespace Unicomp.App.Services.Animation;
+
+internal enum AnimationExportFormat { Png, Mp4, Hevc, Gif, Rodaje, ProRes, Av1 }
+
+internal sealed record AnimationExportRequest
+{
+    public string Snapshot { get; init; } = "";
+    public string Library { get; init; } = "";
+    public string Output { get; init; } = "";
+    public AnimationExportFormat Format { get; init; }
+    public int Width { get; init; } = 1920;
+    public int Height { get; init; } = 1080;
+    public bool Mechanics { get; init; }
+    public bool Trails { get; init; }
+    public bool Transparent { get; init; } = true;
+    public float[]? Camera { get; init; }
+}
+
+internal sealed record AnimationExportProgress(long Frames, long Total, double Fps, TimeSpan Remaining, byte[] Thumbnail);
+
+internal static class AnimationExporter
+{
+    public static void Export(AnimationExportRequest request, Action<AnimationExportProgress>? progress, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        cancellationToken.ThrowIfCancellationRequested();
+        if (!Enum.IsDefined(request.Format)) throw new ArgumentException("Formato de render desconocido.", nameof(request));
+        byte[] saved = File.ReadAllBytes(request.Snapshot);
+        var catalog = CatalogJson.ReadFile(Path.Combine(request.Library, "catalogo.json"));
+        var session = new EditorSession(catalog);
+        using var live = session.Live;
+        using (var input = new MemoryStream(saved, writable: false)) session.Load(input);
+        var model = session.Views.Assembly.Animation ?? throw new InvalidOperationException("El montaje no contiene una animación.");
+        int width = request.Width, height = request.Height;
+        if (request.Format == AnimationExportFormat.Gif)
+        {
+            model.FrameRate = new Rational(15, 1);
+            double scale = Math.Min(1, 640.0 / Math.Max(width, height));
+            width = Math.Max(1, (int)(width * scale));
+            height = Math.Max(1, (int)(height * scale));
+        }
+        var plan = new AnimationRenderPlan(model, width, height);
+        string output = Path.GetFullPath(request.Output);
+        Directory.CreateDirectory(request.Format == AnimationExportFormat.Png ? output : Path.GetDirectoryName(output)!);
+        using var gpu = GpuDevice.Create();
+        using var renderer = new SceneRenderer(gpu);
+        using var scene = new AnimationRenderScene(session, renderer, request);
+        var clock = Stopwatch.StartNew();
+        long lastReport = -100, completed = 0;
+        void Report(byte[] pixels)
+        {
+            completed++;
+            if (progress is null || (clock.ElapsedMilliseconds - lastReport < 100 && completed < plan.FrameCount)) return;
+            lastReport = clock.ElapsedMilliseconds;
+            double fps = completed / Math.Max(0.001, clock.Elapsed.TotalSeconds);
+            progress(new AnimationExportProgress(completed, plan.FrameCount, fps, TimeSpan.FromSeconds((plan.FrameCount - completed) / fps), Thumbnail(pixels, width, height)));
+        }
+        void Render(long first, long count, Action<long, byte[]> write) => renderer.RenderOffline(width, height, first, count,
+            n => scene.Prepare(plan.TicksAt(n)), _ => scene.Draw(), (n, pixels) =>
+            {
+                if (request.Format != AnimationExportFormat.ProRes && (request.Format != AnimationExportFormat.Png || !request.Transparent)) Composite(pixels);
+                write(n, pixels);
+                Report(pixels);
+            }, cancellationToken);
+        if (request.Format == AnimationExportFormat.Png)
+        {
+            using var sequence = new AnimationPngSequence(plan, output, Identity(request, saved, catalog, session));
+            var missing = sequence.MissingFrames(cancellationToken);
+            completed = plan.FrameCount - missing.Count;
+            // Tramos consecutivos: los cuadros que ya estaban no vuelven a pintarse ni codificarse.
+            for (int i = 0; i < missing.Count;)
+            {
+                int end = i + 1;
+                while (end < missing.Count && missing[end] == missing[end - 1] + 1) end++;
+                Render(missing[i], end - i, (n, pixels) => sequence.Write(n, pixels, cancellationToken));
+                i = end;
+            }
+            return;
+        }
+        if (request.Format == AnimationExportFormat.Rodaje)
+        {
+            string parent = Path.GetDirectoryName(output)!;
+            string video = Path.Combine(parent, "video");
+            if (Directory.Exists(video)) throw new InvalidOperationException("La carpeta ya contiene video/. Exporta el proyecto Rodaje a una carpeta nueva.");
+            string staging = Path.Combine(parent, ".unicomp-render-" + Guid.NewGuid().ToString("N", CultureInfo.InvariantCulture));
+            Directory.CreateDirectory(Path.Combine(staging, "video"));
+            bool moved = false;
+            try
+            {
+                int shot = 0;
+                foreach (var segment in plan.Shots)
+                {
+                    string path = Path.Combine(staging, "video", "plano_" + (++shot).ToString("D2", CultureInfo.InvariantCulture) + ".mp4");
+                    using var writer = new AnimationMp4Writer(path, width, height, plan.Rate.Num, plan.Rate.Den);
+                    Render(segment.FirstFrame, segment.FrameCount, (_, pixels) => writer.WriteFrame(pixels));
+                    cancellationToken.ThrowIfCancellationRequested();
+                    writer.Complete();
+                }
+                var project = AnimationRodaje.Create(model, plan, Path.GetFileNameWithoutExtension(output));
+                string json = ProjectSerializer.Serialize(project);
+                _ = ProjectSerializer.Deserialize(json);
+                cancellationToken.ThrowIfCancellationRequested();
+                Directory.Move(Path.Combine(staging, "video"), video);
+                moved = true;
+                AnimationPngSequence.AtomicWrite(output, Encoding.UTF8.GetBytes(json));
+                moved = false;
+            }
+            finally
+            {
+                if (moved) Directory.Move(video, Path.Combine(staging, "video"));
+                Directory.Delete(staging, recursive: true);
+            }
+            return;
+        }
+        if (request.Format is AnimationExportFormat.ProRes or AnimationExportFormat.Av1)
+        {
+            var executable = AnimationRodajeFormats.Locate(out string? problem) ?? throw new InvalidOperationException(problem);
+            if (executable.ProbeEncoder(AnimationRodajeFormats.Encoder(request.Format).Id) is { } failure) throw new InvalidOperationException(failure);
+            var sinkRequest = AnimationRodajeFormats.Request(request, plan);
+            using var sink = new Rodaje.Media.Export.FfmpegPipeSink(executable);
+            sink.Start(sinkRequest, cancellationToken);
+            Render(0, plan.FrameCount, (n, pixels) =>
+            {
+                byte[] rgba = AnimationRodajeFormats.ToRgba(pixels);
+                sink.WriteVideo(new Rodaje.Media.Export.ExportVideoFrame(n, sinkRequest.Video!, rgba, width * 4), cancellationToken);
+            });
+            sink.Complete(cancellationToken);
+            return;
+        }
+        string temp = output + ".unicomp.tmp" + (request.Format == AnimationExportFormat.Gif ? ".gif" : ".mp4");
+        using var outputLock = new FileStream(output + ".unicomp.lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None, 1, FileOptions.DeleteOnClose);
+        try
+        {
+            if (request.Format == AnimationExportFormat.Gif)
+            {
+                using var stream = File.Create(temp);
+                using var gif = new AnimationGifWriter(stream, width, height);
+                Render(0, plan.FrameCount, (_, pixels) => gif.WriteFrame(pixels));
+            }
+            else
+            {
+                using var writer = new AnimationMp4Writer(temp, width, height, plan.Rate.Num, plan.Rate.Den, request.Format == AnimationExportFormat.Hevc);
+                Render(0, plan.FrameCount, (_, pixels) => writer.WriteFrame(pixels));
+                cancellationToken.ThrowIfCancellationRequested();
+                writer.Complete();
+            }
+            cancellationToken.ThrowIfCancellationRequested();
+            File.Move(temp, output, overwrite: true);
+        }
+        finally { File.Delete(temp); }
+    }
+
+    private static string Identity(AnimationExportRequest request, byte[] saved, ComponentCatalog catalog, EditorSession session)
+    {
+        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        hash.AppendData(saved);
+        hash.AppendData(Encoding.UTF8.GetBytes(string.Create(CultureInfo.InvariantCulture, $"{request.Mechanics}|{request.Trails}|{request.Transparent}|{string.Join(',', (request.Camera ?? []).Select(v => v.ToString("R", CultureInfo.InvariantCulture)))}")));
+        var files = session.Views.Circuit.Components.Select(c => catalog.Get(c.DefinitionId).File)
+            .Concat(new[] { catalog.Find("Protoboard_830")?.File, catalog.Find("Protoboard_400")?.File, "catalogo.json", "materiales.json", "comerciales.json" })
+            .Where(f => f is not null).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal);
+        foreach (string? file in files)
+        {
+            string path = Path.Combine(request.Library, file!);
+            if (File.Exists(path)) hash.AppendData(SHA256.HashData(File.ReadAllBytes(path)));
+        }
+        return Convert.ToHexString(hash.GetHashAndReset());
+    }
+
+    private static void Composite(byte[] pixels)
+    {
+        for (int p = 0; p < pixels.Length; p += 4)
+        {
+            int background = (255 - pixels[p + 3]) * 32 / 255;
+            for (int c = 0; c < 3; c++) pixels[p + c] = (byte)Math.Min(255, pixels[p + c] + background);
+            pixels[p + 3] = 255;
+        }
+    }
+
+    private static byte[] Thumbnail(byte[] pixels, int width, int height)
+    {
+        int w = Math.Min(160, width), h = Math.Max(1, height * w / width);
+        var small = new byte[w * h * 4];
+        for (int y = 0; y < h; y++)
+            for (int x = 0; x < w; x++) pixels.AsSpan(((y * height / h) * width + x * width / w) * 4, 4).CopyTo(small.AsSpan((y * w + x) * 4));
+        return PngWriter.Encode(small, w, h);
+    }
+}

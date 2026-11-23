@@ -1,6 +1,6 @@
 # Animación
 
-El panel de animación pone tiempo al montaje: mueves una pieza, la giras o la haces desaparecer a lo largo de los segundos, cambias de cámara con un marcador y lo ves reproducir en el 3D. Es el modelo de Blender (claves, curvas con manejadores, marcadores, cámaras ligadas a marcadores) con sus mismas teclas, así que lo que sabes de Blender vale aquí. Salir a vídeo, la animación generada desde la guía y la grabación de la simulación llegan en las rondas siguientes (A2 y A3); esta guía cubre lo que ya hay: el panel.
+El panel de animación pone tiempo al montaje: mueves una pieza, la giras o la haces desaparecer a lo largo de los segundos, cambias de cámara con un marcador y lo ves reproducir en el 3D. Es el modelo de Blender (claves, curvas con manejadores, marcadores, cámaras ligadas a marcadores) con sus mismas teclas. También permite generar animaciones, grabar la simulación y exportar imágenes, vídeo o un proyecto editable de Rodaje.
 
 La animación **nunca mueve el montaje**: lo lee y lo pinta encima mientras el panel está abierto. Mover R1 en la línea de tiempo no la mueve en el esquema ni en la lista de materiales, y cerrar el panel devuelve las piezas a donde las pusiste. Todo se deshace con Ctrl+Z (una clave, un arrastre o un marcador es un paso) y se guarda dentro del `.unicomp` y del proyecto en carpeta.
 
@@ -97,9 +97,25 @@ Todas se pueden reasignar en Ayuda › Atajos (F1); la lista de fábrica complet
 
 ## Lo que todavía no hace
 
-- Los cables, los rótulos y los avisos del 3D **no siguen a la pieza animada**: se quedan donde está el montaje. La animación mueve la pieza, no lo conectado a ella. En el montaje paso a paso no se nota porque cada cable aparece cuando su pieza ya está en su sitio.
-- La opacidad y el color de los materiales tienen su canal en el archivo pero el 3D todavía no los pinta. Tampoco el corte de sección ni las líneas de trayectoria del explosionado.
-- Sin guía no hay montaje paso a paso: el orden en que se colocaron las piezas saldrá del historial de versiones (ronda E2), que todavía no existe.
-- Sin render a imagen o vídeo ni «Editar en Rodaje»: es la ronda A3.
+- Los cables **no siguen a la pieza animada**: se quedan donde está el montaje. En el montaje paso a paso no se nota porque cada cable aparece cuando su pieza ya está en su sitio. En la vista previa tampoco siguen los rótulos y avisos; la exportación de A3 sí los sitúa sobre la pieza animada y los oculta con ella.
+- La opacidad y el color de los materiales tienen su canal en el archivo pero el 3D todavía no los pinta. Tampoco el corte de sección. Las trayectorias del explosionado se activan con **Trayectorias**.
+- Sin guía no hay montaje paso a paso: todavía no se extrae el orden de colocación del historial de versiones.
+- La calidad de render final (sombras, acumulación y desenfoque) corresponde a A4.
 - La rotación de las cámaras no tiene alabeo (la vista del lienzo siempre tiene el cielo arriba).
 - En Mecánica, una pieza con copias (cantidad mayor que 1) mueve todas sus copias con el mismo movimiento relativo.
+
+## Exportar y reanudar (resultado de A3)
+
+Abre **Exportar…** en el panel de animación. Elige 720p o 1080p y el formato. Se exporta el rango completo con los fps de la animación, desde una copia del montaje: puedes seguir editando mientras la cola trabaja.
+
+- **Secuencia PNG:** una carpeta con `cuadro_000001.png`, `cuadro_000002.png`… y fondo transparente opcional. El selector pide un nombre terminado en `.png`; se usa ese nombre sin extensión como carpeta. Es la salida recomendada si necesitas reanudar: los cuadros escritos y comprobados no se repiten. Conserva el archivo oculto `.unicomp-render.json` junto a las imágenes.
+- **MP4 H.264 / HEVC:** codificación de Windows, con transformaciones de hardware habilitadas y la alternativa del sistema cuando la ofrece Windows. Cada opción se comprueba codificando un cuadro; si no está disponible, queda desactivada con el motivo. En Windows N puede faltar Media Foundation. PNG y GIF siguen disponibles.
+- **GIF:** limita el lado mayor a 640 píxeles y usa 15 fps. Su fondo es opaco.
+- **Editar en Rodaje:** guarda un `.rodaje` y `video/plano_01.mp4`, etc., en una carpeta que no tenga ya `video/`. Cada cambio de cámara inicia un clip; conserva marcadores y los textos de la guía como títulos editables. Tras terminar, **Abrir en Rodaje** usa la asociación de Windows; si no existe, abre la carpeta. Lleva contigo el proyecto y su carpeta `video/`.
+- **Más formatos con Rodaje:** ProRes 4444 con alfa y AV1 aparecen desactivados si no se encuentra un FFmpeg LGPL compatible o su codificador no funciona. Se usa el localizador y verificador de Rodaje; no se descarga FFmpeg. Una instalación que no esté en sus rutas puede indicarse mediante `RODAJE_FFMPEG`.
+
+**Añadir y renderizar** guarda la copia y arranca la cola. **Solo añadir a la cola** permite preparar varios trabajos. En **Cola de render…** puedes ver su estado, cuadros, fps, tiempo restante y miniatura, pausar o iniciar/reanudar. También procesa los trabajos añadidos mientras está funcionando. Un trabajo fallido muestra su motivo y no impide los siguientes.
+
+Al cerrar Unicomp la cola se pausa y conserva las copias. Al abrirlo, entra en la cola y pulsa **Iniciar / reanudar**. PNG continúa por los cuadros que faltan (también repara los dañados). MP4, GIF y Rodaje vuelven a empezar el trabajo incompleto; cancelar elimina sus temporales y conserva el archivo anterior. Un resultado terminado se abre con el botón de su fila.
+
+**Trayectorias** muestra las líneas del explosionado en Mecánica; la opción del diálogo permite incluirlas en el archivo. Se calculan desde las claves actuales, por lo que siguen los retoques. El render reproduce la toma grabada sin arrancar la simulación ni los micros.
