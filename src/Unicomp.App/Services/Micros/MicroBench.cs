@@ -128,8 +128,8 @@ public sealed class MicroBench(ModuleMcuHost host, Func<string?> cliPreference, 
         }
 
         if (!ArduinoCli.Emulable(fqbn))
-            return Done(new FirmwareBuild(false, null, $"{micro.Reference} se compila para «{fqbn}», que no se emula (ESP32 clásico, Uno, Nano, Mega o Pico): elige su placa en la pestaña Código", "", TimeSpan.Zero, false));
-        if (ArduinoCli.FamilyOf(fqbn) != (McuFamily.IsAvr(board) ? "avr" : McuFamily.IsRp2040(board) ? "rp2040" : "esp32"))
+            return Done(new FirmwareBuild(false, null, $"{micro.Reference} se compila para «{fqbn}», que no se emula (ESP32 clásico, Uno, Nano, Mega, Pico, Blue Pill o Nucleo F401RE): elige su placa en la pestaña Código", "", TimeSpan.Zero, false));
+        if (ArduinoCli.FamilyOf(fqbn) != (McuFamily.IsAvr(board) ? "avr" : McuFamily.IsRp2040(board) ? "rp2040" : McuFamily.IsStm32(board) ? "stm32" : "esp32"))
             return Done(new FirmwareBuild(false, null, $"{micro.Reference} es {board.Name} y su programa se compila para «{fqbn}»: elige la placa de la pieza en la pestaña Código", "", TimeSpan.Zero, false));
         // Una imagen ya compilada de ese sketch tal como está vale sin arduino-cli.
         var builder = CliTool() ?? new ArduinoCli("", BuildCache);

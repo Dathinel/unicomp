@@ -70,6 +70,9 @@ public sealed partial class ArduinoCli
             int link = commands.FindIndex(l => Command(l) is { } a && a.Any(t => t.EndsWith(elf, StringComparison.OrdinalIgnoreCase)) && a.Contains("-o"));
             string? ctags = commands.FirstOrDefault(l => Command(l) is { } a && Path.GetFileNameWithoutExtension(a[0]) == "ctags");
             if (link < 0 || ctags is null) return;
+            // El núcleo STM32 enlaza el sketch desde un archivo (sketch\objs.a) que se hace antes del enlace: la rápida no lo rehace y el
+            // enlace lo vería al día, así que esas plataformas van siempre por arduino-cli.
+            if (Command(commands[link])!.Any(t => t.Replace('\\', '/').Contains("/sketch/", StringComparison.OrdinalIgnoreCase) && t.EndsWith(".a", StringComparison.OrdinalIgnoreCase))) return;
             var text = new StringBuilder(RecipeHeader + "\n");
             text.Append("fqbn\t").Append(fqbn).Append("\nwarnings\t").Append(Warnings).Append('\n');
             if (report.Size is { } size) text.Append(CultureInfo.InvariantCulture, $"size\t{size.ProgramMax}\t{size.DataMax}\n");

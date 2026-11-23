@@ -41,8 +41,9 @@ public sealed class CircuitMcuPort : IMcuPort
     private Radio.McuRadioNode? _radio;
 
     public CircuitMcuPort(CircuitSimulation simulation, string reference, I2cBus? i2c = null, string? board = null, string? mac = null, McuFamily? family = null,
-        string? boardLed = null)
+        string? boardLed = null, bool boardLedActiveLow = false)
     {
+        _ledActiveLow = boardLedActiveLow;
         Family = family ?? McuFamily.Esp32;
         _ledGpio = boardLed is null ? -1 : Family.Gpio(boardLed) ?? -1;
         board ??= Family.Name;
@@ -203,13 +204,14 @@ public sealed class CircuitMcuPort : IMcuPort
     public bool InitialLevel(int gpio) => Family == McuFamily.Esp32 ? CosimLayout.IsFlash(gpio) || Level(gpio) : Level(gpio);
 
     private readonly int _ledGpio;
+    private readonly bool _ledActiveLow;
 
     /// <summary>El LED de la placa (D13, GP25, G2) encendido: su pin en salida a 1 o con PWM. GP25 no sale a la placa y no tiene nodo.</summary>
     public bool BoardLedOn { get; private set; }
 
     public void ApplyPinState(ulong worldNs, PinState state)
     {
-        if (_ledGpio >= 0 && state.Gpio == _ledGpio) BoardLedOn = state.Mode is PinMode.GpioOutput or PinMode.PeripheralOutput && state.Level;
+        if (_ledGpio >= 0 && state.Gpio == _ledGpio) BoardLedOn = state.Mode is PinMode.GpioOutput or PinMode.PeripheralOutput && state.Level != _ledActiveLow;
         int g = state.Gpio, i = _index[g];
         if (i < 0) return;
         var before = _pins.State(i);
@@ -238,7 +240,7 @@ public sealed class CircuitMcuPort : IMcuPort
 
     public void ApplyPwm(ulong worldNs, in PwmDescriptor pwm)
     {
-        if (_ledGpio >= 0 && pwm.Gpio == _ledGpio) BoardLedOn = pwm.Duty > 0;
+        if (_ledGpio >= 0 && pwm.Gpio == _ledGpio) BoardLedOn = _ledActiveLow ? pwm.Duty < 1 : pwm.Duty > 0;
         int i = pwm.Gpio >= 0 && pwm.Gpio < Pins ? _index[pwm.Gpio] : -1;
         if (i < 0) return;
         _pins.SetPwm(i, pwm.Active ? pwm.Duty : null);

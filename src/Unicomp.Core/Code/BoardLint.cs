@@ -63,6 +63,7 @@ public static partial class BoardLint
                         if (unit is null) list.Add(Diag(DiagnosticSeverity.Error, card.IsAvr
                             ? $"{card.PinOf(ch)} no tiene ADC: {call.Name} solo lee A0–A{card.Adc?.Units.Sum(u => u.Pins.Count) - 1}"
                             : card.IsRp2040 ? $"{card.Label(ch)} no tiene ADC: {call.Name} solo lee GP26–GP28 (A0–A2)"
+                            : card.IsStm32 ? $"{card.Label(ch)} no tiene ADC: {call.Name} solo lee {string.Join(", ", card.Adc?.Units.SelectMany(u => u.Pins) ?? [])}"
                             : $"{card.Label(ch)} no tiene ADC: {call.Name} siempre da 0 (con ADC: {card.FreeAdcPins()} y los de ADC2)"));
                         else if (unit.Conflict == "wifi" && wifi)
                             list.Add(Diag(DiagnosticSeverity.Warning, $"{unit.Id} no lee con Wi-Fi encendido: {call.Name}(G{ch}) falla mientras la radio está activa; use {card.FreeAdcPins()}"));

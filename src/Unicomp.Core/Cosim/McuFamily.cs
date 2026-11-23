@@ -52,6 +52,25 @@ public sealed class McuFamily
     public static readonly McuFamily Rp2040 = new("RP2040", "3V3", "RUN", [26, 27, 28, 29, Supply], -1, -1, 1.62, 1.5,
         Rp2040Gpio, _ => false, g => $"GP{g}", IsRp2040, g => PinState.Create(g, PinMode.Input, pullDown: true, inputEnabled: true), 30);
 
+    /// <summary>
+    /// El STM32F103C8 de la Blue Pill (Renode, F11): los pines por su puerto (PA0–PA15 = 0–15, PB0–PB15 = 16–31, PC13–PC15 = 45–47), 3V3 y
+    /// RESET, los diez canales del ADC (PA0–PA7, PB0 y PB1) y VDDA en la fila 10. Serial es la USART1 (PA9 TX, PA10 RX), donde va el
+    /// adaptador USB-serie; el monitor ve la USART1, la USART2 y la USART3 como UART 0, 1 y 2. Al reinicio, entradas flotantes.
+    /// </summary>
+    public static readonly McuFamily Stm32F1 = new("STM32F103C8", "3V3", "RESET", [0, 1, 2, 3, 4, 5, 6, 7, 16, 17, Supply], 9, 10, 2.0, 1.9,
+        Stm32Gpio, _ => false, Stm32Label, IsStm32F1, g => PinState.Create(g, PinMode.Input, inputEnabled: true), 64);
+
+    /// <summary>
+    /// El STM32F401RE de la Nucleo F401RE (Renode, F11): los pines por su puerto (PA0–PD15 = 0–63), 3V3 y RESET, los dieciséis canales del
+    /// ADC (PA0–PA7, PB0, PB1 y PC0–PC5) y VDDA en la fila 16. Serial es la USART2 (PA2 TX, PA3 RX), que va al USB del ST-LINK de la placa;
+    /// el monitor ve la USART2, la USART1 y la USART6 como UART 0, 1 y 2.
+    /// </summary>
+    public static readonly McuFamily Stm32F4 = new("STM32F401RE", "3V3", "RESET", [0, 1, 2, 3, 4, 5, 6, 7, 16, 17, 32, 33, 34, 35, 36, 37, Supply], 2, 3, 1.7, 1.6,
+        Stm32Gpio, _ => false, Stm32Label, IsStm32F4, g => PinState.Create(g, PinMode.Input, inputEnabled: true), 64);
+
+    /// <summary>Las dos familias STM32 (se emulan con Renode).</summary>
+    public bool IsStm32Family => this == Stm32F1 || this == Stm32F4;
+
     public string Name { get; }
 
     /// <summary>Cuántos números de pin hay (de 0 a este menos uno).</summary>
@@ -112,7 +131,7 @@ public sealed class McuFamily
     public static McuFamily? Of(ComponentDefinition board)
     {
         ArgumentNullException.ThrowIfNull(board);
-        return Esp32._is(board) ? Esp32 : Avr._is(board) ? Avr : Mega._is(board) ? Mega : Rp2040._is(board) ? Rp2040 : null;
+        return Esp32._is(board) ? Esp32 : Avr._is(board) ? Avr : Mega._is(board) ? Mega : Rp2040._is(board) ? Rp2040 : Stm32F1._is(board) ? Stm32F1 : Stm32F4._is(board) ? Stm32F4 : null;
     }
 
     /// <summary>Los pines de la placa que cruzan la frontera, con su número (uno por número).</summary>
@@ -168,6 +187,32 @@ public sealed class McuFamily
             || !int.TryParse(pin.AsSpan(2), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out int n)) return null;
         return n <= 29 ? n : null;
     }
+
+    /// <summary>Una placa con un STM32 (tarjeta con el motor «stm32»: la Blue Pill o la Nucleo F401RE).</summary>
+    public static bool IsStm32(ComponentDefinition board)
+    {
+        ArgumentNullException.ThrowIfNull(board);
+        return board.Electrical.Model == ElectricalModel.Microcontroller && board.Electrical.Mcu?.Engine?.Kind == "stm32";
+    }
+
+    /// <summary>El chip de la placa STM32 («stm32f103», «stm32f401»).</summary>
+    public static string Stm32Chip(ComponentDefinition board) => board.Electrical.Mcu?.Engine?.Machine ?? "stm32f103";
+
+    private static bool IsStm32F1(ComponentDefinition board) => IsStm32(board) && Stm32Chip(board) != "stm32f401";
+
+    private static bool IsStm32F4(ComponentDefinition board) => IsStm32(board) && Stm32Chip(board) == "stm32f401";
+
+    /// <summary>«PA0» → 0, «PB7» → 23, «PC13» → 45, «PD2» → 50 (los puertos A–D del STM32); null para lo demás.</summary>
+    public static int? Stm32Gpio(string pin)
+    {
+        ArgumentNullException.ThrowIfNull(pin);
+        if (pin.Length is < 3 or > 4 || pin[0] != 'P' || pin[1] is < 'A' or > 'D'
+            || !int.TryParse(pin.AsSpan(2), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out int n) || n > 15) return null;
+        return (pin[1] - 'A') * 16 + n;
+    }
+
+    /// <summary>23 → «PB7».</summary>
+    public static string Stm32Label(int gpio) => $"P{(char)('A' + gpio / 16)}{gpio % 16}";
 
     /// <summary>«D53» → 53, «A0» → 54, «A15» → 69 (la placa Mega 2560).</summary>
     public static int? MegaGpio(string pin)

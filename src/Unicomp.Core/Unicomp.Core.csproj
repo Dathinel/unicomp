@@ -16,6 +16,8 @@
     <None Include="..\..\native\bin\manifold\*.dll;..\..\native\bin\manifold\*.txt" Link="manifold\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Visible="false" />
     <!-- Comportamientos de nivel 3 (diseno-micros-fisica.md §4.3): la DLL completa de build\obtener-wasmtime.ps1, con su compilador. -->
     <None Include="..\..\native\bin\wasmtime\*.dll;..\..\native\bin\wasmtime\*.txt" Link="wasmtime\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Visible="false" />
+    <!-- STM32 (F11): el puente de Unicomp que Renode compila al cargarlo y las placas, en renode\ junto al exe y a las pruebas. -->
+    <None Include="..\..\native\renode\*.cs;..\..\native\renode\*.repl" Link="renode\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Visible="false" />
     <!-- Motor de física (diseno-micros-fisica.md §5.1): unicomp_jolt.dll de build\compilar-jolt.ps1, en jolt\. -->
     <None Include="..\..\native\bin\jolt\*.dll;..\..\native\bin\jolt\*.txt" Link="jolt\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Visible="false" />
   </ItemGroup>
@@ -34,6 +36,9 @@
     <EmbeddedResource Include="..\..\build\perifericos-avr2560.json" LogicalName="perifericos-avr2560.json" />
     <!-- El del RP2040 (F10): lo genera build\generar-perifericos-rp2040.py del RP2040.svd del pico-sdk. -->
     <EmbeddedResource Include="..\..\build\perifericos-rp2040.json" LogicalName="perifericos-rp2040.json" />
+    <!-- Los de la Blue Pill y la Nucleo F401RE (F11): los genera build\generar-perifericos-stm32.py de las cabeceras CMSIS del núcleo STM32 de Arduino. -->
+    <EmbeddedResource Include="..\..\build\perifericos-stm32f103.json" LogicalName="perifericos-stm32f103.json" />
+    <EmbeddedResource Include="..\..\build\perifericos-stm32f401.json" LogicalName="perifericos-stm32f401.json" />
   </ItemGroup>
 
   <ItemGroup>
