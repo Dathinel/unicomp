@@ -23,8 +23,9 @@ Una entrada por tarea: qué cambia para quien usa la app y la evidencia. El deta
 - **Arduino-Pico** (`rp2040:rp2040`): «Compilar y cargar» (Ctrl+R) compila con arduino-cli y carga el UF2; el monitor serie ve el USB como Serial y las UART como Serial1 y Serial2. Blink, AnalogReadSerial, Wire con el AHT20, Servo (por PIO), el parpadeo por PIO y los dos núcleos (`setup1`/`loop1`) dan lo que dicen la hoja y el programa.
 - **MicroPython 1.29 para la Pico** (en el gestor de placas, con su SHA-256): el REPL contesta por el monitor, `machine.Pin(25)` enciende el LED de la placa, ADC, PWM, I²C (también `scan()`), UART, Timer, `_thread` y `rp2.PIO`; **Archivos del micro** lista, sube y baja, y la flash se conserva al rearmar.
 - **Depurar una Pico** con F5 y `arm-none-eabi-gdb` del núcleo rp2040 (herramienta externa, no se redistribuye): puntos de parada en el .ino, pasos, variables, el mundo quieto, puntos de parada por pin y el panel Periféricos con los registros del RP2040.
-- **Ejemplos** en `guiasirmware10_*` (cinco de Arduino-Pico y cuatro de MicroPython, dos con su guía de montaje), cada uno con su prueba.
+- **Ejemplos** en `guias\firmware\f10_*` (cinco de Arduino-Pico y cuatro de MicroPython, dos con su guía de montaje), cada uno con su prueba.
 - Arreglo de F9: los alias por número de los pines de las placas AVR (`D13` → «13») salían como un carácter de control.
+- **Segunda tanda:** los 12 hallazgos de la revisión de Devin (ocho arreglados con su prueba vista fallar, cuatro y medio rechazados con la cita de ARMv6-M o de la hoja); el LED de las placas se enciende en el 3D (GP25 de la Pico, D13 del Uno, el Nano y la Mega, G2 del NodeMCU-32S); `rp2.PIO`, `StateMachine` y `asm_pio` se completan en MicroPython (stubs escritos a mano); en la Pico W, usar el Wi-Fi o el LED de la placa avisa en el editor.
 - Guía `docs/guia/rp2040.md`; cifras y pendientes en «Resultado de F10» de `docs/diseno-micros-fisica.md`; autoprueba con las líneas `rp2040` y `rp2040-depurador`.
 
 ### F9: placas Uno, Nano y Mega 2560 con un AVR emulado (22-nov, `ronda/f9`)

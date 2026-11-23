@@ -82,9 +82,43 @@ public static partial class BoardLint
             if (card.NotEmulated.Contains("ble") && Ble().Match(text) is { Success: true } ble)
                 list.Add(new CodeDiagnostic(file, lines.Position(ble.Index), null, DiagnosticSeverity.Information,
                     "El micro emulado no emula Bluetooth (BLE): el sketch compila pero en la simulación no anuncia ni conecta", Source));
+
+            // La Pico W: el Wi-Fi y el LED de la placa van por el CYW43439, que no se emula.
+            if (card.NotEmulated.Contains("wifi") && WifiUse().Match(text) is { Success: true } w43)
+                list.Add(new CodeDiagnostic(file, lines.Position(w43.Index), null, DiagnosticSeverity.Warning, NoRadio, Source));
+            if (card.NotEmulated.Contains("led-cyw43") && LedBuiltin().Match(text) is { Success: true } led43)
+                list.Add(new CodeDiagnostic(file, lines.Position(led43.Index), null, DiagnosticSeverity.Warning, NoCywLed("LED_BUILTIN"), Source));
         }
 
         return [.. list.Distinct()];
+    }
+
+    private const string NoRadio = "La Pico W emulada no tiene el chip de radio CYW43439: el Wi-Fi no conecta en la simulación (no encuentra redes ni da IP); en la placa real sí";
+
+    private static string NoCywLed(string what) =>
+        $"El LED de la Pico W va por el chip de radio CYW43439, que no se emula: {what} no lo enciende en la simulación (en la placa real sí). Para verlo, ponga un LED con su resistencia en un GP";
+
+    /// <summary>
+    /// Los avisos de la placa en un programa de MicroPython: en la Pico W, el Wi-Fi (<c>network.WLAN</c>) y el LED de la placa
+    /// (<c>Pin("LED")</c>), que van por el CYW43439 y no se emulan.
+    /// </summary>
+    public static IReadOnlyList<CodeDiagnostic> CheckPython(IReadOnlyDictionary<string, string> files, McuCard card)
+    {
+        ArgumentNullException.ThrowIfNull(files);
+        ArgumentNullException.ThrowIfNull(card);
+        var list = new List<CodeDiagnostic>();
+        foreach (var (file, raw) in files)
+        {
+            // Los comentarios de Python fuera: de # al final de la línea (sin mirar si va dentro de una cadena).
+            string text = PythonComment().Replace(raw, m => new string(' ', m.Length));
+            var lines = new LineIndex(text);
+            if (card.NotEmulated.Contains("wifi") && PythonWlan().Match(text) is { Success: true } w)
+                list.Add(new CodeDiagnostic(file, lines.Position(w.Index), lines.Position(w.Index + w.Length), DiagnosticSeverity.Warning, NoRadio, Source));
+            if (card.NotEmulated.Contains("led-cyw43") && PythonLed().Match(text) is { Success: true } l)
+                list.Add(new CodeDiagnostic(file, lines.Position(l.Index), lines.Position(l.Index + l.Length), DiagnosticSeverity.Warning, NoCywLed("Pin(\"LED\")"), Source));
+        }
+
+        return list;
     }
 
     private static McuPin? Info(McuCard card, int gpio, List<CodeDiagnostic> list, Func<DiagnosticSeverity, string, CodeDiagnostic> diag)
@@ -295,4 +329,16 @@ public static partial class BoardLint
 
     [GeneratedRegex(@"#\s*include\s*<(?:BLEDevice|NimBLEDevice|BluetoothSerial)\.h>|\bBLEDevice\s*::\s*init\s*\(")]
     private static partial Regex Ble();
+
+    [GeneratedRegex(@"\bLED_BUILTIN\b")]
+    private static partial Regex LedBuiltin();
+
+    [GeneratedRegex(@"#[^\n]*")]
+    private static partial Regex PythonComment();
+
+    [GeneratedRegex(@"\bnetwork\s*\.\s*WLAN\s*\(|\bimport\s+network\b")]
+    private static partial Regex PythonWlan();
+
+    [GeneratedRegex(@"\bPin\s*\(\s*[""']LED[""']")]
+    private static partial Regex PythonLed();
 }
