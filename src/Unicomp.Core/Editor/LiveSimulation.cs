@@ -913,10 +913,11 @@ public sealed class LiveSimulation(ComponentCatalog catalog) : IDisposable
                     boardLed: board.Electrical.Mcu?.BuiltinLed, boardLedActiveLow: board.Electrical.Mcu?.BuiltinLedActiveLow ?? false);
                 _cosim.Attach(engine, port);
                 _ports.Add(port);
-                if (engine.I2cTarget is { } target) targets.Add((c.Reference, port, target, port.Family.MinVdd));
-                if (engine.SpiTarget is { } spiTarget) spiTargets.Add((port, spiTarget));
+                foreach (var target in engine.I2cTargets) targets.Add((c.Reference, port, target, port.Family.MinVdd));
+                foreach (var spiTarget in engine.SpiTargets) spiTargets.Add((port, spiTarget));
                 // Un AVR maestro sabe esperar a un esclavo que estira SCL; el ESP32 de QEMU no.
-                if (port.I2c is { } own) own.MasterWaits = port.Family != McuFamily.Esp32;
+                // El ESP32 de QEMU y el STM32 de Renode no saben esperar a mitad de una llamada de I²C: su bus no les dice «espera».
+                if (port.I2c is { } own) own.MasterWaits = port.Family.I2cMasterWaits;
             }
             catch (Exception e)
             {

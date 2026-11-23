@@ -166,6 +166,12 @@ public interface IMcuEngine : IDisposable
     /// <summary>El micro como esclavo SPI de otro micro del montaje (o de otro SPI suyo); null si no lo hace.</summary>
     ISpiTarget? SpiTarget => null;
 
+    /// <summary>Sus esclavos I²C, uno por controlador (el RP2040 tiene dos, cada uno en sus pines).</summary>
+    IReadOnlyList<II2cTarget> I2cTargets => I2cTarget is { } t ? [t] : [];
+
+    /// <summary>Sus esclavos SPI, uno por controlador.</summary>
+    IReadOnlyList<ISpiTarget> SpiTargets => SpiTarget is { } t ? [t] : [];
+
     /// <summary>Habla <c>NET_RX</c> y <c>NET_TX</c> (layout 1.3): el Wi-Fi del micro oye y habla por el concentrador de radio del montaje.</summary>
     bool SupportsNet => false;
 

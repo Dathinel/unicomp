@@ -353,6 +353,13 @@ public sealed class RpI2c : RpPeripheral, II2cTarget
         lock (Chip.Sync)
         {
             if (!Answers(address, read)) return false;
+            // Lo que quedó de una lectura anterior no sale en esta: se tira con TX_ABRT (ABRT_SLVFLUSH_TXFIFO, §4.3.10.1.2).
+            if (read && _tx.Count > 0)
+            {
+                _tx.Clear();
+                _abortSource |= 1u << 13;
+                _raw |= 1u << 6;
+            }
             (_addressed, _slaveRead, _firstByte, _generalCall) = (true, read, true, address == 0);
             _raw |= 1u << 10;
             Irq();

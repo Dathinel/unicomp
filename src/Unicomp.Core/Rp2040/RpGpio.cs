@@ -203,6 +203,9 @@ public sealed class RpGpio : RpPeripheral
     /// <summary>DORMANT_WAKE_INTS: los sucesos de INTR con su máscara de DORMANT_WAKE_INTE, y los forzados.</summary>
     private uint DormantInts(int reg) => (Raw(reg) & _dormant[reg]) | _dormant[4 + reg];
 
+    /// <summary>Mira si ya hay un suceso de despertar al entrar en DORMANT.</summary>
+    internal void DormantWakeCheck() => DormantWake();
+
     /// <summary>Un suceso que despierta de DORMANT.</summary>
     private void DormantWake()
     {
