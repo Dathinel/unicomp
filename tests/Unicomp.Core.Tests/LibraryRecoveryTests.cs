@@ -1,3 +1,4 @@
+using System.IO.Compression;
 using Rodaje.Packages;
 using Unicomp.Core.Catalog;
 
@@ -23,9 +24,62 @@ public sealed class LibraryRecoveryTests : IDisposable
     }
 
     [Theory]
+    [InlineData(false, "ejecutable")]
+    [InlineData(false, "modulo")]
+    [InlineData(false, "manifiesto")]
+    [InlineData(false, "tamano")]
+    [InlineData(false, "ruta")]
+    [InlineData(false, "glb")]
+    [InlineData(true, "ejecutable")]
+    [InlineData(true, "modulo")]
+    [InlineData(true, "manifiesto")]
+    [InlineData(true, "tamano")]
+    [InlineData(true, "ruta")]
+    [InlineData(true, "glb")]
+    public void R6_Copia_rechazada_al_instalar_se_descarta_con_aviso(bool previous, string damage)
+    {
+        string source = Package(Path.Combine(_root, "fuente"));
+        switch (damage)
+        {
+            case "ejecutable": File.WriteAllText(Path.Combine(source, "intruso.exe"), "no ejecutar"); break;
+            case "modulo":
+                string manifest = Path.Combine(source, "paquete.json");
+                File.WriteAllText(manifest, File.ReadAllText(manifest)
+                    .Replace("\"kind\":\"content\"", "\"kind\":\"module\",\"module\":{\"entry\":\"catalogo.json\",\"protocol\":1,\"functions\":[]}", StringComparison.Ordinal));
+                break;
+            case "manifiesto": Damage(source, "manifiesto"); break;
+            case "tamano":
+                using (var file = File.Create(Path.Combine(source, "grande.txt"))) file.SetLength(LibraryPackages.MaxBytes + 1);
+                break;
+            case "ruta": File.WriteAllText(Path.Combine(source, " inseguro.txt"), "ruta prohibida"); break;
+            case "glb": BrokenModel(source); break;
+        }
+        if (damage != "manifiesto")
+            Assert.True(ManifestReader.ReadFile(Path.Combine(source, "paquete.json"), options: LibrarySet.ReadOptions).IsValid);
+        string archive = Path.Combine(_root, "rechazado.paquete");
+        ZipFile.CreateFromDirectory(source, archive);
+        var locations = PackageLocations.Under(Path.Combine(_root, "datos"));
+        var client = new LibraryPackages(locations);
+        Assert.Throws<PackageInstallException>(() => client.InstallFile(archive));
+        string root = previous && damage == "modulo" ? locations.Modules : locations.Packages;
+        Directory.CreateDirectory(root);
+        string staging = Path.Combine(root, previous ? ".anterior-0123456789ab-mi-pieza" : ".instalando-0123456789ab");
+        Directory.Move(source, staging);
+
+        var recovered = LibrarySet.Load(locations);
+
+        Assert.Empty(recovered.Catalog.Components);
+        Assert.False(Directory.Exists(staging));
+        Assert.False(Directory.Exists(Path.Combine(locations.Packages, "mi-pieza")));
+        Assert.False(Directory.Exists(Path.Combine(locations.Modules, "mi-pieza")));
+        Assert.Contains(recovered.Errors, e => e.Contains("descart", StringComparison.OrdinalIgnoreCase));
+        Assert.Empty(LibrarySet.Load(locations).Catalog.Components);
+    }
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void R4_Recupera_respaldo_con_GLB_danado_si_destino_falta_o_esta_danado(bool brokenTarget)
+    public void R6_Descarta_respaldo_con_GLB_que_la_instalacion_rechaza(bool brokenTarget)
     {
         var locations = PackageLocations.Under(_root);
         string target = Package(locations.Packages);
@@ -35,7 +89,6 @@ public sealed class LibraryRecoveryTests : IDisposable
             Components = [catalog.Components[0] with { File = "modelo.glb" }],
         }));
         File.WriteAllBytes(Path.Combine(target, "modelo.glb"), [1, 2, 3]);
-        byte[] previousCatalog = File.ReadAllBytes(Path.Combine(target, "catalogo.json"));
         string previous = Path.Combine(locations.Packages, ".anterior-0123456789ab-mi-pieza");
         Directory.Move(target, previous);
         string staging = Path.Combine(locations.Packages, ".instalando-0123456789ab");
@@ -49,12 +102,11 @@ public sealed class LibraryRecoveryTests : IDisposable
 
         var recovered = LibrarySet.Load(locations);
 
-        Assert.Null(Assert.Single(recovered.Catalog.Components).File);
-        Assert.Contains(recovered.Errors, e => e.Contains("mi-pieza.caja", StringComparison.Ordinal) && e.Contains("caja", StringComparison.Ordinal));
-        Assert.Equal(previousCatalog, File.ReadAllBytes(Path.Combine(target, "catalogo.json")));
+        Assert.Empty(recovered.Catalog.Components);
+        Assert.Contains(recovered.Errors, e => e.Contains("descartó", StringComparison.Ordinal) && e.Contains("GLB", StringComparison.Ordinal));
         Assert.False(Directory.Exists(previous));
         Assert.False(Directory.Exists(staging));
-        Assert.Single(LibrarySet.Load(locations).Catalog.Components);
+        Assert.Empty(LibrarySet.Load(locations).Catalog.Components);
     }
 
     [Fact]
@@ -106,11 +158,10 @@ public sealed class LibraryRecoveryTests : IDisposable
     [InlineData(true, "json")]
     [InlineData(true, "segundo")]
     [InlineData(true, "manifiesto")]
-    public void R5_Recupera_unica_copia_legible_incluso_desde_instalando(bool installing, string damage)
+    public void R6_Recupera_respaldo_valido_pero_descarta_extraccion_sin_verificacion(bool installing, string damage)
     {
         var locations = PackageLocations.Under(_root);
         string target = Package(locations.Packages);
-        BrokenModel(target);
         byte[] catalog = File.ReadAllBytes(Path.Combine(target, "catalogo.json"));
         byte[] manifest = File.ReadAllBytes(Path.Combine(target, "paquete.json"));
         string leftover = Path.Combine(locations.Packages, installing ? ".instalando-0123456789ab" : ".anterior-0123456789ab-mi-pieza");
@@ -127,9 +178,45 @@ public sealed class LibraryRecoveryTests : IDisposable
             Damage(target, damage);
         }
 
-        AssertRecovered(locations, target, catalog, manifest);
+        var recovered = LibrarySet.Load(locations);
+        if (installing)
+        {
+            Assert.Empty(recovered.Catalog.Components);
+            Assert.Contains(recovered.Errors, e => e.Contains("verificación", StringComparison.Ordinal));
+            Assert.Empty(LibrarySet.Load(locations).Catalog.Components);
+        }
+        else
+        {
+            Assert.Equal("mi-pieza.caja", Assert.Single(recovered.Catalog.Components).Id);
+            Assert.Empty(recovered.Errors);
+            Assert.Equal(catalog, File.ReadAllBytes(Path.Combine(target, "catalogo.json")));
+            Assert.Equal(manifest, File.ReadAllBytes(Path.Combine(target, "paquete.json")));
+            Assert.Single(LibrarySet.Load(locations).Catalog.Components);
+        }
         Assert.False(Directory.Exists(leftover));
-        Assert.Equal([target], Directory.GetDirectories(locations.Packages));
+        Assert.DoesNotContain(Directory.GetDirectories(locations.Packages), d => Path.GetFileName(d).StartsWith('.'));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void R6_Extraccion_sin_hash_verificable_no_se_activa_ni_reemplaza_destino(bool installed)
+    {
+        string source = Package(Path.Combine(_root, "fuente"));
+        string archive = Path.Combine(_root, "prueba.paquete");
+        ZipFile.CreateFromDirectory(source, archive);
+        var locations = PackageLocations.Under(Path.Combine(_root, "datos"));
+        var client = new LibraryPackages(locations);
+        if (installed) client.InstallFile(archive, PackageInstaller.ComputeSha256(archive));
+        Assert.Throws<PackageInstallException>(() => client.InstallFile(archive, new string('0', 64)));
+        Directory.CreateDirectory(locations.Packages);
+        string staging = Path.Combine(locations.Packages, ".instalando-0123456789ab");
+        Directory.Move(source, staging);
+        var recovered = LibrarySet.Load(locations);
+        Assert.Equal(installed ? 1 : 0, recovered.Catalog.Components.Count);
+        Assert.Contains(recovered.Errors, e => e.Contains("descartó", StringComparison.Ordinal) && e.Contains("verificación", StringComparison.Ordinal));
+        Assert.False(Directory.Exists(staging));
+        Assert.Equal(installed ? 1 : 0, LibrarySet.Load(locations).Catalog.Components.Count);
     }
 
     private static void BrokenModel(string directory)

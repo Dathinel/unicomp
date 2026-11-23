@@ -16,7 +16,6 @@ public sealed class LibraryPackages
         Installer = new PackageInstaller(locations, "unicomp", new InstallLimits { MaxTotalBytes = MaxBytes }, LibrarySet.ReadOptions)
         {
             ValidateContent = Validate,
-            ValidateRecoveryContent = package => _ = LibrarySet.ReadComponents(package, []),
         };
     }
 

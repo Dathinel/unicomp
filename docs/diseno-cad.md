@@ -815,6 +815,35 @@ build\probar-p0.ps1 -Proyecto src\Unicomp.App\Unicomp.App.csproj -Compilar
 
 Alcance: estados intermedios de instalación reproducidos en disco, sin apagón físico, interfaz WinUI, firmware ni Native AOT. No se abrió ninguna aplicación con interfaz. Claude debe revisar y confirmar los cambios; no se hace commit, push, merge, rebase ni cambio de rama.
 
+#### Corrección de la promoción de extracciones sin validar (23-nov-2026)
+
+Revisión de partida: `codex-ucrevp0e-20261123-182737/final.txt`. Base: Unicomp `0fc621c`, rama `codex/ucp0`, Rodaje `57bda9d`. El reintento encontró ambos árboles limpios; el intento interrumpido no había modificado archivos. Los cambios quedan sin commit para revisión de Claude.
+
+| Caso | Resultado de P0 y P1 | Prueba |
+|---|---|---|
+| Extracción `.instalando-*` sin ZIP ni verificación de procedencia | Se descarta y se pide volver a instalar. No se deduce que pasó la firma, el hash, los límites del ZIP o la comprobación contra el índice firmado por tener un catálogo legible. La firma sigue verificándose en el descargador y el hash antes de extraer; no se añade otra implementación de esas comprobaciones. | `R6_Extraccion_sin_hash_verificable_no_se_activa_ni_reemplaza_destino`, con destino ausente y previamente instalado; regresiones de índice firmado y descargador. |
+| Respaldo `.anterior-*` de una instalación anterior | La restauración usa el mismo `ValidatePackage` que la instalación: árbol completo, límites de entradas y bytes, rutas seguras, ausencia de enlaces, manifiesto, aplicación, id reservado, conflicto de tipo y `ValidateContent`. Se comprueba además que id y tipo coincidan con la ubicación del respaldo. Se elimina `ValidateRecoveryContent`. | `R6_Copia_rechazada_al_instalar_se_descarta_con_aviso`: ejecutable, módulo válido, manifiesto inválido, exceso de 64 MB, ruta prohibida y GLB inválido, tanto extracción como respaldo; pruebas de Rodaje de límite de entradas y del mismo callback de contenido. |
+| Copia rechazada | Se borra y el motivo se entrega a `LibrarySet.Errors`, que ya muestra la aplicación. Si el sistema impide borrarla, se informa de que no pudo descartarse; no se promueve. | Los 12 casos R6 comprueban ausencia de activación, eliminación, aviso y segunda carga. |
+| Copia válida y destino dañado | Un respaldo válido sigue restaurándose. Un destino existente con catálogo legible y GLB dañado sigue conservándose frente a restos inválidos y se muestra como caja. | Cinco estados del destino para respaldo/extracción; ocho variantes de `R5_Conserva_destino_legible_con_GLB_danado_frente_a_resto_ilegible`. |
+| Cambio de criterio respecto a R4/R5 | Ya no se restaura un respaldo cuyo GLB rechazaría la instalación normal, ni se promueve una extracción huérfana aunque sus archivos parezcan válidos. Las pruebas anteriores se actualizan expresamente a la regla de este encargo. La tolerancia al GLB dañado permanece en la lectura de paquetes ya instalados. | `R6_Descarta_respaldo_con_GLB_que_la_instalacion_rechaza`, dos estados del destino. |
+
+**Rojo observado:** la matriz definitiva de 12 casos R6 falló completa contra las DLL de producción anteriores al cambio; cero superados y cero omitidos. Diez variantes activaban contenido rechazado por la instalación normal y las dos de manifiesto inválido no avisaban del descarte. Antes se ejecutó una primera matriz de seis casos, también roja; se corrigió el fixture de módulo para exigir que su manifiesto fuera válido antes de probar la prohibición del tipo.
+
+La restauración de `.anterior-*` es un rollback de contenido previamente instalado; no vuelve a autenticar un ZIP que ya no existe. La extracción incompleta se trata de forma conservadora precisamente porque no conserva esa garantía. No se implementa reanudación automática desde un ZIP persistido ni se modifica la política de firmas de las instalaciones locales o del catálogo.
+
+Comandos de comprobación (una ejecución a la vez, con el entorno, TEMP, dos procesadores y `-m:2` fijados por `build/probar-p0.ps1`):
+
+```powershell
+build\probar-p0.ps1 -Filtro 'FullyQualifiedName~LibraryRecoveryTests|FullyQualifiedName~LibrarySetTests|FullyQualifiedName~LibraryReviewTests'
+build\probar-p0.ps1 -Proyecto externo\rodaje\tests\Rodaje.Packages.Tests\Rodaje.Packages.Tests.csproj -Filtro 'FullyQualifiedName~PackageInstallerTests|FullyQualifiedName~InstallContractTests|FullyQualifiedName~ManifestReaderTests|FullyQualifiedName~ExtraKindsTests|FullyQualifiedName~SignedIndexTests|FullyQualifiedName~GitHubReleaseDownloaderTests'
+build\probar-p0.ps1 -Proyecto src\Unicomp.App\Unicomp.App.csproj -Compilar
+build\probar-p0.ps1 -Proyecto tests\Unicomp.App.Tests\Unicomp.App.Tests.csproj -Filtro 'FullyQualifiedName~VersionRestoreTests|FullyQualifiedName~DocumentSessionTests|FullyQualifiedName~MontageReviewTests|FullyQualifiedName~ConnectionsPanelTests|FullyQualifiedName~CatalogSectionsTests'
+```
+
+**Verde de esta corrección:** 83 Core + 176 Rodaje + 37 App = **296 pruebas superadas**, cero fallidas y cero omitidas. El filtro exploratorio inicial de App seleccionó solo una prueba y pasó; se sustituyó por el filtro explícito de 37 casos indicado arriba. No se suma esa ejecución exploratoria a la batería definitiva. **Build de `Unicomp.App`: 0 advertencias y 0 errores**, con `-warnaserror`, en 2 min 58 s. Las salidas se comprobaron directamente en la ejecución; no se crearon carpetas de evidencias.
+
+Archivos modificados: `src/Unicomp.Core/Catalog/LibraryPackages.cs`, `src/Unicomp.Core/Catalog/LibrarySet.cs`, `tests/Unicomp.Core.Tests/LibraryRecoveryTests.cs`, `externo/rodaje/src/Rodaje.Packages/PackageInstaller.cs`, `externo/rodaje/tests/Rodaje.Packages.Tests/PackageInstallerTests.cs` y este informe. `git diff --check` pasa en Unicomp y Rodaje. No hay cambios preparados en los índices y los HEAD no cambian. Al terminar se comprobaron cero procesos con ejecutable dentro del worktree. Sin interfaz, suite completa, publicación Native AOT ni apagón físico; la interrupción se reproduce mediante estados de disco. Pendiente únicamente la revisión y confirmación de Claude, con los cambios de Rodaje dentro del submódulo y sin commit.
+
 ### C9: acabado
 
 Atajos completos y reasignables, preferencias, recorrido de primera vez del CAD y guía «Diseña la caja de tu montaje», montaje de rendimiento con las cifras de §8.5 en `experimentos.md`, autoprueba de §8.6 y repaso con ratón (puntos nuevos en `pruebas-a-mano.md`).

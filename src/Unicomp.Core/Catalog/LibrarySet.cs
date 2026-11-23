@@ -19,7 +19,7 @@ public sealed record LibrarySet(ComponentCatalog Catalog, PackageScan Scan, IRea
     {
         ArgumentNullException.ThrowIfNull(locations);
         var errors = new List<string>();
-        try { new LibraryPackages(locations).Installer.CleanUpLeftovers(); }
+        try { new LibraryPackages(locations).Installer.CleanUpLeftovers(errors.Add); }
         catch (Exception ex) when (ex is PackageInstallException or IOException or UnauthorizedAccessException)
         { errors.Add("No se pudo recuperar la instalación interrumpida: " + ex.Message); }
         var scan = PackageLibrary.Scan(locations, "unicomp", ReadOptions);
