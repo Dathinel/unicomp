@@ -693,7 +693,7 @@ Las pruebas de M3, B13, B14 y de los servos, pantallas y avisos usan el formato 
 - E2: entre dos versiones de la estación de Sensores con **7 cambios sembrados**, el comparador da **exactamente esas 7 líneas** (`CollabTests.Diff_between_two_versions_of_the_station_lists_exactly_the_seven_seeded_changes`) y 0 sin cambios; **la vista los colorea**: la autoprueba pinta en el exe la pieza cambiada en ámbar en el 3D y la enmarca en el esquema.
 - E1: comentar un pin de NTC1 lo ve en Montaje y Esquema, renombrarla lo sigue y borrarla deja el hilo **sin ancla con su texto** (`Comment_on_a_pin_shows_in_assembly_and_schematic_and_survives_deleting_the_part`); la autoprueba lo repite en el exe y pinta la chincheta en el 3D y en el esquema. El paso con ratón está escrito en `pruebas-a-mano.md` (E1-1 a E2-8) y **no se ha hecho**.
 - Autoprueba (línea `equipo`): lo anterior más dos versiones con los 3 cambios sembrados, devolver R1 como un paso de deshacer, restaurar una operación del CAD sin tocar otra, el candado que deja al segundo en solo lectura y el anexo con el hilo resuelto.
-- **Pruebas:** con `build\probar.ps1` tras unir `main` (dc33678, A2 y F9) y la segunda revisión: **Core 3028 casos, 3027 superadas y 1 omitida a propósito; App 572, 571 y 1 omitida; 0 fallos.** De Core, 30 de `CollabTests`, 11 de `CollabReviewTests` y 12 de `CollabReviewTests2`. La primera corrida tras el arreglo de N1 tumbó 6 pruebas de guías (`GuideSessionTests`, `StudentGuideTests`, `AuditRegresionTests`): cerrar la guía al cambiar de montaje borraba la del archivo antes de que `Load` la leyera; ahora solo abrir una guía la escribe en el montaje, y pasan. Autoprueba: `build\app.ps1 -Autoprueba` correcta (22-nov, tras copiar a `dist\biblioteca` la biblioteca con las placas AVR de F9: con la de antes la línea de F9 caía por falta de `Placa_Uno_R3`, no por E1/E2); la línea `equipo` repinta la chincheta y el ámbar en el 3D y el esquema.
+- **Pruebas:** con `build\probar.ps1` tras unir `main` (aba6135, tercera tanda de F9) y la tercera revisión: **Core 3043 casos, 3042 superadas y 1 omitida a propósito; App 572, 571 y 1 omitida; 0 fallos.** De Core, 30 de `CollabTests`, 11 de `CollabReviewTests`, 12 de `CollabReviewTests2` y 4 de `CollabReviewTests3`. Autoprueba: `build\app.ps1 -Autoprueba` correcta (22-nov, exe AOT de 44,2 MB, con la `dist\biblioteca` de `main`, que ya trae las placas AVR); la línea `equipo` repinta la chincheta y el ámbar en el 3D y el esquema.
 
 #### Revisión ucreve1 de E1 y E2 (Devin, 22-nov)
 
@@ -745,6 +745,21 @@ Devin dio por cerrados los 21 hallazgos de la primera (B12 a medias, M7 con rest
 | B12 (resto) | Una malla importada que cambia con el mismo nombre no se listaba | Sí | «Soporte: cambia su malla» |
 
 Las pruebas de N2c, N4 (el aviso), N6 (el teñido), N7 (en Mecánica), N9 y N13 son de la ventana y no tienen prueba de Core propia; la autoprueba repinta la chincheta y el ámbar en el 3D y el esquema.
+
+#### Tercera revisión ucreve1c (Devin, 22-nov, tras unir `main` con la tercera tanda de F9)
+
+8 hallazgos (2 medios, 6 bajos), todos reales. Lo de Core lleva su prueba en `CollabReviewTests3`, vista fallar antes del arreglo (la del guardado mezclado hizo falta repetirla 400 veces para que la carrera saliera; con el arreglo pasa siempre).
+
+| # | Hallazgo | Arreglo | Prueba |
+|---|---|---|---|
+| Media | El foco de la chincheta se perdía al venir de «Historial»: el cambio de pestaña que hace `FocusThread` lo soltaba | Ese cambio de pestaña y de filtro no suelta el foco; los de la persona, sí | De ventana (sin prueba de App: son manejadores de WinUI) |
+| Media | `ProjectLock.Acquire` admitía dos dueños a la vez (y a veces la segunda fallaba al escribir) | Mirar y tomar bajo un cerrojo de archivo (`AtomicFile.Exclusive`, como mucho ~0,5 s de espera, que se mira desde la interfaz); latido y soltar, igual | 60 rondas de dos `Acquire` a la vez: siempre uno solo gana |
+| Baja | Dos guardados del proyecto a la vez dejaban `circuito.json` de uno y `montaje3d.json` del otro | `UnicompFolder.Write` va entero bajo el cerrojo `.unicomp-guardar.lock` de la carpeta | 400 rondas de dos guardados a la vez: nombre, notas y protoboards siempre del mismo |
+| Baja | «Ir» a un paso de una guía que no está abierta no hacía nada | Lo avisa; y si la guía aún se está comprobando, lo dice en vez de «el paso no está abierto» | De ventana |
+| Baja | Guardar sin la guía cargada borraba `guidePath` (y las anclas de sus pasos) | Sin la guía cargada se guarda la del montaje tal cual | `Saving_without_the_guide_loaded_keeps_the_guide_of_the_file` |
+| Baja | Comentar en el hilo de la interfaz podía congelarla ~5 s | Comentar, responder y resolver escriben en otro hilo con una copia del montaje | De ventana |
+| Baja | `Writable()` podía lanzar `UnauthorizedAccessException` | `ProjectLock.Read` da «desconocido» con un candado ilegible (sin permiso o dañado) | Un `abierto-por.json` con la lectura denegada por ACL |
+| Baja | El foco no se soltaba al cambiar de pestaña del panel derecho | Se suelta en cuanto el panel deja de verse | De ventana |
 
 Decisiones tomadas al hacerlas:
 
