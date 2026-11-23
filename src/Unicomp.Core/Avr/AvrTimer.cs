@@ -80,7 +80,7 @@ public sealed class AvrTimer : AvrPeripheral
 
     public void Reset()
     {
-        (_tccra, _tccrb, _timsk, _tifr, _temp, _frozen, _skew) = (0, 0, 0, 0, 0, false, 0);
+        (_tccra, _tccrb, _timsk, _tifr, _temp, _skew) = (0, 0, 0, 0, 0, 0);
         Array.Clear(_ocr);
         Array.Clear(_ocrBuf);
         (_icr, _count, _down) = (0, 0, false);
@@ -199,6 +199,8 @@ public sealed class AvrTimer : AvrPeripheral
 
     private void Sync()
     {
+        // Parado, ni sus eventos vencen ni la cuenta corre aunque alguien la lea (el depurador, el panel).
+        if (Frozen) return;
         ulong now = Core.Cycle;
         while (Next <= now) Fire(Next);
         Ticks(now);
@@ -214,7 +216,9 @@ public sealed class AvrTimer : AvrPeripheral
     /// <summary>Tics entre <see cref="_base"/> y <paramref name="now"/>: sin cruzar ningún evento (los eventos van antes).</summary>
     private void Ticks(ulong now)
     {
-        if (_prescale == 0 || _frozen || now <= _base)
+        // Parado, la cuenta (y _base, el ciclo en que paró) no se mueve aunque alguien la lea.
+        if (Frozen) return;
+        if (_prescale == 0 || now <= _base)
         {
             if (now > _base) _base = now;
             return;
@@ -256,33 +260,23 @@ public sealed class AvrTimer : AvrPeripheral
     /// <summary>Los tics hasta que la fase valga <paramref name="target"/> (al menos uno).</summary>
     private static long Until(int phase, int target, int period) => (((target - phase - 1) % period) + period) % period + 1;
 
-    private bool _frozen;
-
     // Los ciclos que el preescalador estuvo parado: sus tics caen en múltiplos de N contados sin ellos, así la fase sigue donde quedó.
+    // También con CS = 0: el preescalador corre aparte del CS (hoja del 328P, «Timer/Counter0 and Timer/Counter1 Prescalers») y para
+    // con clkI/O.
     private ulong _skew;
 
-    /// <summary>Con el reloj de E/S parado (Power-down, Standby, ADC Noise Reduction…) el temporizador no cuenta: se congela en ese ciclo.</summary>
-    public override void Freeze()
-    {
-        Sync();
-        _frozen = true;
-        Plan();
-    }
+    protected override void BeforeFreeze() => Sync();
 
-    /// <summary>El reloj vuelve: sigue contando desde donde quedó, con el preescalador en su fase.</summary>
-    public override void Thaw()
+    protected override void Shift(ulong by)
     {
-        if (!_frozen) return;
-        _frozen = false;
-        _skew += Core.Cycle - _base;
-        _base = Core.Cycle;
-        Plan();
+        _base += by;
+        _skew += by;
     }
 
     private void Plan()
     {
         int n = Prescale;
-        if (n == 0 || _frozen)
+        if (n == 0)
         {
             Reschedule(ulong.MaxValue);
             return;

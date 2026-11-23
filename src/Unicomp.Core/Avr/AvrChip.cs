@@ -268,10 +268,8 @@ public sealed class AvrChip
     }
 
     /// <summary>
-    /// Dormido en un modo que para clkI/O (todos menos Idle: ADC Noise Reduction, Power-down, Power-save, Standby y Extended Standby,
-    /// tabla 9-1 del 328P y 11-1 del 2560), los temporizadores y las USART se paran; en los que paran también clkADC y el reloj principal
-    /// (todos menos Idle y ADC Noise Reduction), el ADC y la EEPROM. shortcut: el Timer2 asíncrono (ASSR) de Power-save no está emulado,
-    /// así que también para; y lo que llega por RX dormido se recibe al despertar en vez de perderse.
+    /// El único punto que para y reanuda los relojes al dormir: todos los periféricos con reloj se paran salvo los que la tabla 9-1 del
+    /// 328P (11-1 del 2560) deja correr en ese modo (<see cref="Runs"/>), y al despertar (o con un reset dormido) vuelven todos.
     /// </summary>
     private void FreezeTimersAsleep()
     {
@@ -279,17 +277,29 @@ public sealed class AvrChip
         c.SleepChanged = asleep =>
         {
             int sm = (c.Data[0x53] >> 1) & 7;
-            foreach (var p in _timers.Concat<AvrPeripheral>(_usarts).Append(Adc).Append(Eeprom))
+            foreach (var p in c.Peripherals)
             {
                 if (!asleep) p.Thaw();
-                else if (sm != 0 && (sm != 1 || p is not (AvrAdc or AvrEeprom))) p.Freeze();
+                else if (!Runs(p, sm)) p.Freeze();
             }
+            // «If the ADC is enabled, a conversion starts automatically when this mode is entered» (ADC Noise Reduction Mode).
+            if (asleep && sm == 1) Adc.StartOnNoiseReduction();
         };
     }
+
+    /// <summary>
+    /// Si el periférico sigue en el modo de reposo SM (tabla 9-1 / 11-1). Idle (0): todo. ADC Noise Reduction (1): clkI/O parado, siguen
+    /// clkADC y el reloj principal: el ADC y la EEPROM. Power-down, Power-save, Standby y Extended Standby: nada con reloj. Los puertos
+    /// (INT y PCINT) no tienen reloj: siempre. shortcut: el Timer2 asíncrono (ASSR, Power-save) y la TWI como esclava no están emulados,
+    /// así que paran con los demás.
+    /// </summary>
+    private static bool Runs(AvrPeripheral p, int sm) => sm == 0 || p is AvrPorts || (sm == 1 && p is AvrAdc or AvrEeprom);
 
     /// <summary>El reinicio (encendido o RESET): CPU, periféricos y pines como los deja la hoja; la SRAM conserva lo que tenía.</summary>
     public void Reset()
     {
+        // Un reset dormido despierta los relojes: nada queda parado a medias.
+        foreach (var p in Core.Peripherals) p.Thaw();
         Core.ResetCpu();
         Array.Clear(Core.Data, AvrCore.IoStart, Core.IoEnd - AvrCore.IoStart);
         Ports.Reset();

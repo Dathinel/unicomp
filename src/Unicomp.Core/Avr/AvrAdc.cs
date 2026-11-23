@@ -82,6 +82,14 @@ public sealed class AvrAdc : AvrPeripheral
 
     private ulong _end;
 
+    /// <summary>Al entrar en ADC Noise Reduction con el ADC encendido y parado, la conversión arranca sola (hoja, «ADC Noise Reduction Mode»).</summary>
+    public void StartOnNoiseReduction()
+    {
+        if ((_adcsra & 0xC0) != 0x80) return;
+        Start(Core.Cycle);
+        Irq();
+    }
+
     protected override void Shift(ulong by) => (_sampleAt, _end) = (_sampleAt + by, _end + by);
 
     public override void OnEvent(ulong cycle)
