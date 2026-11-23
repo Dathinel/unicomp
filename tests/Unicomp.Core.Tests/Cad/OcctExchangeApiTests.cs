@@ -84,6 +84,30 @@ public class OcctExchangeApiTests
         }
     }
 
+    /// <summary>Modo caos, semilla 101 (pasos 1134, 1238 y 1413): exportar a STEP en una carpeta con tildes, espacios y emojis, y en una ruta de más de 260.</summary>
+    [OcctFact]
+    public void Exporta_a_rutas_con_tildes_emojis_y_largas()
+    {
+        string root = Path.Combine(Path.GetTempPath(), "unicomp-xstep-ruta " + Guid.NewGuid().ToString("N")[..8]);
+        string deep = Path.Combine(root, "carpeta ñandú 🚀", string.Join(Path.DirectorySeparatorChar, Enumerable.Repeat("subcarpeta con nombre largo ñ 😀", 6)));
+        Directory.CreateDirectory(deep);
+        using var cube = K.Box(new Point3d(0, 0, 0), 10, 10, 10);
+        try
+        {
+            foreach (string path in new[] { Path.Combine(root, "guardado ñ.step"), Path.Combine(deep, "guardado-13 ñ.step") })
+            {
+                K.WriteStep(cube, path, StepSchema.Ap242);
+                using var back = K.ReadStep(path);
+                K.WriteStepTree([new(-1, false, "Raíz", StepNode.Identity), new(0, true, "Cubo", StepNode.Identity) { Shape = cube }], path);
+                Assert.True(File.Exists(path));
+            }
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
     [OcctFact]
     public void NombresConTildes_SeConservan()
     {

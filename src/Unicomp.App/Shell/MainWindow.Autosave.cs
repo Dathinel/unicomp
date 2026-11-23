@@ -51,7 +51,7 @@ internal sealed partial class MainWindow
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or ArgumentException)
         {
             App.WriteError(ex.ToString());
-            Notify(NotificationSeverity.Warning, "No se pudo autoguardar", ex.Message);
+            Notify(NotificationSeverity.Warning, "No se pudo autoguardar", Services.Notifications.ErrorText.Of(ex));
             return false;
         }
     }
@@ -87,7 +87,7 @@ internal sealed partial class MainWindow
         catch (Exception ex) when (ex is IOException or InvalidDataException or System.Text.Json.JsonException or FormatException or KeyNotFoundException)
         {
             App.WriteError(ex.ToString());
-            Notify(NotificationSeverity.Error, "No se pudo recuperar la copia", ex.Message);
+            Notify(NotificationSeverity.Error, "No se pudo recuperar la copia", Services.Notifications.ErrorText.Of(ex));
         }
     }
 }

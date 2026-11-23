@@ -20,6 +20,7 @@ internal sealed partial class CodeView
     private readonly TextBlock _languageText = new() { VerticalAlignment = Microsoft.UI.Xaml.VerticalAlignment.Center };
     private ArduinoLanguageServer? _server;
     private string? _serverKey;
+    private readonly LatestStart _starting = new();
     private DispatcherQueueTimer? _lintTimer;
     private readonly DiagnosticBaseline _baseline = new();
     private readonly Dictionary<string, IReadOnlyList<CodeDiagnostic>> _rawClangd = new(StringComparer.OrdinalIgnoreCase);
@@ -62,15 +63,16 @@ internal sealed partial class CodeView
         }
 
         _languageText.Text = "Autocompletado: preparando clangd…";
-        UiRun(StartLanguageAsync(toolchain, c, fqbn, key));
+        UiRun(StartLanguageAsync(toolchain, c, fqbn, key, _starting.Begin()));
     }
 
-    private async Task StartLanguageAsync(ArduinoToolchain toolchain, MicroState c, string fqbn, string key)
+    private async Task StartLanguageAsync(ArduinoToolchain toolchain, MicroState c, string fqbn, string key, CancellationToken cancellationToken)
     {
         ArduinoLanguageServer server;
         try
         {
-            server = await ArduinoLanguageServer.StartAsync(toolchain, c.Folder!, fqbn);
+            // Otro micro u otra placa antes de que acabe de arrancar: se cancela y el proceso se cierra (StartAsync lo mata).
+            server = await ArduinoLanguageServer.StartAsync(toolchain, c.Folder!, fqbn, cancellationToken);
         }
         catch (Exception e) when (e is InvalidOperationException or IOException or OperationCanceledException or System.ComponentModel.Win32Exception or Unicomp.Core.Code.Lsp.JsonRpcException)
         {
@@ -78,7 +80,9 @@ internal sealed partial class CodeView
             return;
         }
 
-        if (key != _serverKey)
+        // Otra puesta en marcha empezó después (aunque sea para la misma placa: ida y vuelta de micro mientras arrancaba): esta sobra.
+        // Antes solo se miraba la clave y la segunda pisaba a la primera sin cerrarla (modo caos, semilla 102: 21 servidores).
+        if (key != _serverKey || cancellationToken.IsCancellationRequested || _server is not null)
         {
             await server.DisposeAsync();
             return;
@@ -102,6 +106,7 @@ internal sealed partial class CodeView
 
     private void StopLanguage()
     {
+        _starting.Cancel();
         _hub.Lsp = null;
         _serverKey = null;
         _baseline.Clear();

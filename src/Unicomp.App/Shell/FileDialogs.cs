@@ -16,9 +16,20 @@ internal static unsafe class FileDialogs
     private const uint FosPathMustExist = 0x800;
     private const uint FosFileMustExist = 0x1000;
 
+    /// <summary>Modo caos: contesta en lugar del diálogo de abrir (título y extensiones «.a;*.b») con una ruta o null.</summary>
+    public static Func<string, string, string?>? FakeOpen { get; set; }
+
+    /// <summary>Modo caos: contesta en lugar del diálogo de guardar (título, nombre propuesto, extensión y filtros) con una ruta o null.</summary>
+    public static Func<string, string, string, (string Name, string Spec)[], string?>? FakeSave { get; set; }
+
     /// <summary>Ruta elegida, o null si se canceló. Desde el hilo de la interfaz (STA).</summary>
     public static string? Open(nint owner, string title, string extension, string? folder)
     {
+        if (FakeOpen is { } fake)
+        {
+            return fake(title, extension);
+        }
+
         IFileOpenDialog* dialog = null;
         IShellItem* result = null;
         try
@@ -46,6 +57,11 @@ internal static unsafe class FileDialogs
     /// <summary>Ruta donde guardar, o null si se canceló.</summary>
     public static string? Save(nint owner, string title, string suggestedName, string defaultExtension, string? folder, params (string Name, string Spec)[] filters)
     {
+        if (FakeSave is { } fake)
+        {
+            return fake(title, suggestedName, defaultExtension, filters);
+        }
+
         IFileSaveDialog* dialog = null;
         IShellItem* result = null;
         try

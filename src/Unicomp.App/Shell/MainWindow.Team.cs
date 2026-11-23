@@ -169,7 +169,7 @@ internal sealed partial class MainWindow
         {
             // Una carpeta que no deja escribir el candado: se avisa una vez y lo reintenta el latido, no cada repintado.
             if (_lockFailed != folder)
-                Notify(NotificationSeverity.Warning, "No se pudo marcar el proyecto como abierto", $"Unicomp no puede escribir en {Path.Combine(folder, "equipo")}: los demás no sabrán que lo tienes abierto. {e.Message}");
+                Notify(NotificationSeverity.Warning, "No se pudo marcar el proyecto como abierto", $"Unicomp no puede escribir en {Path.Combine(folder, "equipo")}: los demás no sabrán que lo tienes abierto. {Services.Notifications.ErrorText.Of(e)}");
             _lockFailed = folder;
         }
     }

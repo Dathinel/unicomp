@@ -195,7 +195,7 @@ internal sealed partial class MainWindow
             }
 
             App.WriteError(ex.ToString());
-            Notify(NotificationSeverity.Error, "No se pudo abrir el montaje", ex.Message);
+            Notify(NotificationSeverity.Error, "No se pudo abrir el montaje", Services.Notifications.ErrorText.Of(ex));
         }
     }
 
@@ -257,7 +257,7 @@ internal sealed partial class MainWindow
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or InvalidDataException or ArgumentException)
         {
             App.WriteError(ex.ToString());
-            Notify(NotificationSeverity.Error, "No se pudo guardar el montaje", ex.Message);
+            Notify(NotificationSeverity.Error, "No se pudo guardar el montaje", Services.Notifications.ErrorText.Of(ex));
         }
     }
 
@@ -293,7 +293,7 @@ internal sealed partial class MainWindow
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            Notify(NotificationSeverity.Error, "No se pudo exportar el esquema", $"{path}: {ex.Message}");
+            Notify(NotificationSeverity.Error, "No se pudo exportar el esquema", $"{path}: {Services.Notifications.ErrorText.Of(ex)}");
         }
     }
 
@@ -326,7 +326,7 @@ internal sealed partial class MainWindow
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
         {
-            Notify(NotificationSeverity.Error, "No se pudo exportar el esquema", $"{path}: {ex.Message}");
+            Notify(NotificationSeverity.Error, "No se pudo exportar el esquema", $"{path}: {Services.Notifications.ErrorText.Of(ex)}");
         }
     }
 
@@ -386,7 +386,7 @@ internal sealed partial class MainWindow
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
         {
-            Notify(NotificationSeverity.Error, "No se pudo exportar la vista 3D", $"{path}: {ex.Message}");
+            Notify(NotificationSeverity.Error, "No se pudo exportar la vista 3D", $"{path}: {Services.Notifications.ErrorText.Of(ex)}");
         }
     }
 
@@ -422,13 +422,12 @@ internal sealed partial class MainWindow
         {
             var package = new DataPackage();
             package.SetText(Core.Bom.BillOfMaterials.Tsv(bom));
-            Clipboard.SetContent(package);
-            Clipboard.Flush();
+            SystemAccess.SetClipboard(package);
             Hint($"Lista de materiales copiada como tabla ({bom.Components.Count + bom.Wires.Count} filas): pégala en Word o Excel.");
         }
         catch (Exception ex) when (ex is InvalidOperationException or System.Runtime.InteropServices.COMException)
         {
-            Notify(NotificationSeverity.Error, "No se pudo copiar la lista de materiales", ex.Message);
+            Notify(NotificationSeverity.Error, "No se pudo copiar la lista de materiales", Services.Notifications.ErrorText.Of(ex));
         }
     }
 
@@ -454,7 +453,7 @@ internal sealed partial class MainWindow
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             App.WriteError(ex.ToString());
-            Notify(NotificationSeverity.Error, "No se pudo guardar la lista de materiales", ex.Message);
+            Notify(NotificationSeverity.Error, "No se pudo guardar la lista de materiales", Services.Notifications.ErrorText.Of(ex));
         }
     }
 
@@ -486,7 +485,7 @@ internal sealed partial class MainWindow
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             App.WriteError(ex.ToString());
-            Notify(NotificationSeverity.Error, "No se pudo guardar la traza", ex.Message);
+            Notify(NotificationSeverity.Error, "No se pudo guardar la traza", Services.Notifications.ErrorText.Of(ex));
         }
     }
 
@@ -518,7 +517,7 @@ internal sealed partial class MainWindow
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             App.WriteError(ex.ToString());
-            Notify(NotificationSeverity.Error, "No se pudo guardar las medidas", ex.Message);
+            Notify(NotificationSeverity.Error, "No se pudo guardar las medidas", Services.Notifications.ErrorText.Of(ex));
         }
     }
 
@@ -554,7 +553,7 @@ internal sealed partial class MainWindow
         catch (Exception ex) when (ex is IOException or System.Text.Json.JsonException or FormatException or KeyNotFoundException)
         {
             App.WriteError(ex.ToString());
-            Notify(NotificationSeverity.Error, "No se pudo abrir la guía", ex.Message);
+            Notify(NotificationSeverity.Error, "No se pudo abrir la guía", Services.Notifications.ErrorText.Of(ex));
         }
     }
 
@@ -575,13 +574,12 @@ internal sealed partial class MainWindow
             await stream.WriteAsync(png.AsBuffer());
             var package = new DataPackage();
             package.SetBitmap(RandomAccessStreamReference.CreateFromStream(stream));
-            Clipboard.SetContent(package);
-            Clipboard.Flush();
+            SystemAccess.SetClipboard(package);
             Hint($"Vista 3D copiada ({width}×{height}).");
         }
         catch (Exception ex) when (ex is InvalidOperationException or System.Runtime.InteropServices.COMException)
         {
-            Notify(NotificationSeverity.Error, "No se pudo copiar la vista 3D", ex.Message);
+            Notify(NotificationSeverity.Error, "No se pudo copiar la vista 3D", Services.Notifications.ErrorText.Of(ex));
         }
     }
 
@@ -643,7 +641,7 @@ internal sealed partial class MainWindow
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             App.WriteError(ex.ToString());
-            Notify(NotificationSeverity.Error, "No se pudo leer la guía", ex.Message);
+            Notify(NotificationSeverity.Error, "No se pudo leer la guía", Services.Notifications.ErrorText.Of(ex));
             return;
         }
 

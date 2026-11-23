@@ -77,13 +77,12 @@ internal sealed partial class ConnectionsView : UserControl, IEditorView
         {
             var package = new DataPackage();
             package.SetText(ConnectionTable.Csv(_model.Rows));
-            Clipboard.SetContent(package);
-            Clipboard.Flush();
+            Shell.SystemAccess.SetClipboard(package);
             services.Shell.Hint($"Tabla de conexiones copiada como CSV ({_model.Rows.Count} filas).");
         }
         catch (Exception ex) when (ex is InvalidOperationException or System.Runtime.InteropServices.COMException)
         {
-            services.Shell.Notify(NotificationSeverity.Error, "No se pudo copiar la tabla de conexiones", ex.Message);
+            services.Shell.Notify(NotificationSeverity.Error, "No se pudo copiar la tabla de conexiones", Services.Notifications.ErrorText.Of(ex));
         }
     }
 }

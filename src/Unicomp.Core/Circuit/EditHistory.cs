@@ -13,6 +13,8 @@ public sealed class EditHistory
     public long Budget { get; init; } = long.MaxValue;
     /// <summary>Lo que pesan ahora los pasos que se pueden deshacer.</summary>
     public long Cost { get; private set; }
+    /// <summary>Los pasos viejos que se olvidaron por <see cref="Budget"/>: con alguno, deshacerlo todo ya no llega al principio.</summary>
+    public int Forgotten { get; private set; }
 
     public bool CanUndo => _done.Count > 0;
     public bool CanRedo => _undone.Count > 0;
@@ -35,7 +37,7 @@ public sealed class EditHistory
     {
         _done.Add(entry);
         Cost += entry.Cost;
-        for (; Cost > Budget && _done.Count > 1; _done.RemoveAt(0)) Cost -= _done[0].Cost;
+        for (; Cost > Budget && _done.Count > 1; _done.RemoveAt(0), Forgotten++) Cost -= _done[0].Cost;
     }
 
     /// <summary>Las ediciones hechas dentro quedan como un solo paso con esta etiqueta; si una falla, se revierten las anteriores. Anidado, se funde con el grupo de fuera.</summary>

@@ -60,7 +60,7 @@ public sealed class SettingsStore
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            return _loadWarning = $"No se pudieron leer los ajustes ({ex.Message}); se usan los de fábrica.";
+            return _loadWarning = $"No se pudieron leer los ajustes ({Notifications.ErrorText.Of(ex)}); se usan los de fábrica.";
         }
 
         string? aside = AppDataPaths.SetAside(Path, ".dañado");
