@@ -46,12 +46,12 @@ internal sealed partial class CodeView
     private async Task PinVersionsAsync()
     {
         if (_services is not { } s || _current is not { Folder: { } folder } c || Micro(c.Reference) is not { } micro || Bench?.CliTool() is not { } cli) return;
-        SaveFiles(c);
         string fqbn = MicroBench.Fqbn(micro, s.Session.Views.Catalog.Get(micro.DefinitionId));
         SetBusy(true, null);
         (SketchProfile? Profile, CompileReport Report) result;
         try
         {
+            if (!await SaveFilesAsync(c)) return;
             result = await s.Progress.RunAsync($"Fijando las versiones de {Path.GetFileName(folder)}", CompilePlans.Verify, progress => cli.PinVersionsAsync(folder, fqbn, progress, progress.Cancellation));
         }
         catch (OperationCanceledException)
@@ -323,11 +323,15 @@ internal sealed partial class CodeView
             string port = found[ports.SelectedIndex].Address;
             dialog.IsPrimaryButtonEnabled = false;
             line.Text = "";
-            SaveFiles(c);
             CliOutcome? result = null;
             string? failed = null;
             try
             {
+                if (!await SaveFilesAsync(c))
+                {
+                    dialog.IsPrimaryButtonEnabled = true;
+                    return;
+                }
                 // Una sola barra de compilar a reiniciar la placa; el porcentaje de esptool («Writing at 0x… (37 %)») es el de la fase de escribir.
                 var outcome = await s.Progress.RunInDialogAsync<(string? Failure, CliOutcome? Upload)>($"Subiendo {Path.GetFileName(folder)}", UploadPlans.Plan, bar, barLine, cancelUpload, async p =>
                 {
@@ -358,6 +362,10 @@ internal sealed partial class CodeView
             catch (OperationCanceledException)
             {
                 failed = "Subida cancelada.";
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+            {
+                failed = $"No se pudo guardar o subir el sketch: {error.Message}";
             }
 
             if (result is null)

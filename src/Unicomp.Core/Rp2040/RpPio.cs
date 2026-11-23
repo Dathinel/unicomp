@@ -50,14 +50,16 @@ public sealed class RpPio : RpPeripheral
 
     private uint Pins => Chip.Gpio.InputLevels;
 
-    private void PadsChanged()
+    /// <summary>Cambió lo que saca el bloque en <paramref name="changed"/>: se recalculan solo esos pines, si son suyos.</summary>
+    private void PadsChanged(uint changed)
     {
-        for (int pin = 0; pin < RpGpio.Pins; pin++)
-            if (Chip.Gpio.Function(pin) == Func)
-            {
-                Chip.Gpio.Refresh();
-                return;
-            }
+        uint mine = 0;
+        for (uint m = changed & ((1u << RpGpio.Pins) - 1); m != 0; m &= m - 1)
+        {
+            int pin = System.Numerics.BitOperations.TrailingZeroCount(m);
+            if (Chip.Gpio.Function(pin) == Func) mine |= 1u << pin;
+        }
+        if (mine != 0) Chip.Gpio.Refresh(mine);
     }
 
     /// <summary>Cambiaron los niveles de los GPIO: las máquinas que esperan un pin miran otra vez.</summary>
@@ -161,7 +163,11 @@ public sealed class RpPio : RpPeripheral
                     if (((was ^ _ctrl) >> i & 1) != 0) _sm[i].SetEnabled((_ctrl >> i & 1) != 0);
                 break;
             }
-            case 0x008: _fdebug = ClearOnOne(_fdebug, value, mask); break;
+            case 0x008:
+                _fdebug = ClearOnOne(_fdebug, value, mask);
+                // La máquina que sigue parada vuelve a marcar su TXSTALL o RXSTALL al ciclo siguiente (el cyw43-driver borra y espera).
+                foreach (var m in _sm) _fdebug |= m.StallBits;
+                break;
             case >= 0x010 and <= 0x01C:
             {
                 var m = _sm[(offset - 0x10) / 4];
@@ -254,6 +260,9 @@ public sealed class RpPio : RpPeripheral
         public int Pc;
 
         public bool Stalled => _waitingFor != 0;
+
+        /// <summary>Los bits de FDEBUG de la parada de ahora: TXSTALL esperando la FIFO TX, RXSTALL esperando sitio en la RX.</summary>
+        public uint StallBits => !_enabled ? 0 : _waitingFor == WakeTx ? 1u << (24 + Number) : _waitingFor == WakeRx ? 1u << Number : 0;
 
         public int TxDepth => (ShiftCtrl & 1u << 30) != 0 ? 8 : (ShiftCtrl & 1u << 31) != 0 ? 0 : 4;
 
@@ -866,7 +875,7 @@ public sealed class RpPio : RpPeripheral
             if ((value >> i & 1) != 0) pads |= 1u << pin;
             else pads &= ~(1u << pin);
         }
-        if (before != pads) PadsChanged();
+        if (before != pads) PadsChanged(before ^ pads);
     }
 
     private void WriteOut(int sm, int start, int count, uint value) => WritePins(ref _padOut, _outAt, _outSm, sm, start, count, value);

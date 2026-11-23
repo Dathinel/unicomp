@@ -62,7 +62,9 @@ public sealed class CollabReviewTests7 : IDisposable
         var code = new Dictionary<string, byte[]> { ["codigo/U1/sk/sk.ino"] = Encoding.UTF8.GetBytes("void loop() {}\n") };
         string project = Saved(Named("A", 1), code);
         File.WriteAllText(Path.Combine(project, "codigo", "U1", "sk", "pines.h"), "#define LED 2\n");
-        var entries = UnicompFolder.Read(project);
+        // Octava revisión, N2: lo añadido por fuera se conserva, pero incorporarlo requiere confirmar.
+        Assert.Throws<ProjectMismatchException>(() => UnicompFolder.Read(project));
+        var entries = UnicompFolder.Read(project, acceptDisk: true);
         Assert.Contains(entries, e => e.Key == "codigo/U1/sk/pines.h");
         UnicompFolder.Write(project, entries);
         Assert.True(File.Exists(Path.Combine(project, "codigo", "U1", "sk", "pines.h")));

@@ -940,12 +940,7 @@
        "adc": "ADC2"
       }
      },
-     "notEmulated": [
-      "dormant",
-      "sniffer-dma",
-      "spi-esclavo",
-      "i2c-esclavo"
-     ],
+     "notEmulated": [],
      "builtinLed": "GP25"
     }
    },
@@ -2142,12 +2137,9 @@
      "notEmulated": [
       "wifi",
       "ble",
-      "led-cyw43",
-      "dormant",
-      "sniffer-dma",
-      "spi-esclavo",
-      "i2c-esclavo"
-     ]
+      "micropython-w"
+     ],
+     "builtinLed": "WL_GPIO0"
     }
    },
    "symbol": {

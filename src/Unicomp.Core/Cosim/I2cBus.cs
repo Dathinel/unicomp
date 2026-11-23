@@ -145,7 +145,10 @@ public sealed class I2cBus
 
     private IDictionary<string, double>? Quantities(string component) => _devices.FirstOrDefault(d => d.Device.Component == component)?.Device.Host.Quantities;
 
-    /// <summary>Un evento de QEMU (§2.4.6): <paramref name="a"/> trae bus, dirección y evento; <paramref name="b"/>, el byte escrito.</summary>
+    /// <summary>
+    /// Un evento de QEMU (§2.4.6): <paramref name="a"/> trae bus, dirección y evento; <paramref name="b"/>, el byte escrito. En el inicio, un
+    /// maestro que sabe sus pines (el RP2040) los manda en <paramref name="b"/>: SDA + 1 en el byte bajo y SCL + 1 en el siguiente.
+    /// </summary>
     public uint Event(ulong worldNs, uint a, uint b)
     {
         int bus = (int)(a & 0xFF), address = (int)((a >> 8) & 0x7F), ev = (int)((a >> 16) & 0xFF);
@@ -153,6 +156,7 @@ public sealed class I2cBus
         switch (ev)
         {
             case 0 or 1:
+                if (b != 0 && bus is >= 0 and <= 1) _pinsOf[bus] = ((int)(b & 0xFF) - 1, (int)(b >> 8 & 0xFF) - 1);
                 Flush();
                 bool read = ev == 0;
                 _target = null;
@@ -234,6 +238,9 @@ public sealed class I2cBus
 
     private readonly List<II2cTarget> _slaves = [];
 
+    // Los pines que el maestro dijo en el último inicio de cada bus.
+    private readonly (int Sda, int Scl)?[] _pinsOf = new (int, int)?[2];
+
     private void Flush()
     {
         if (_pending.Length == 0) return;
@@ -262,7 +269,10 @@ public sealed class I2cBus
             if (s.Signal == Signals[bus].Sda) sda = i;
             if (s.Signal == Signals[bus].Scl) scl = i;
         }
-        if (bus == 0 && sda < 0 && scl < 0) (sda, scl) = (_pins.IndexOf(DefaultSda), _pins.IndexOf(DefaultScl));
+        // Sin PIN_STATE todavía (la primera transacción llega antes que las salidas de la corrida): los pines que dijo el maestro al
+        // empezar; si no dijo nada, los de siempre del ESP32 en el bus 0.
+        if (sda < 0 && scl < 0 && _pinsOf[bus] is var (hs, hc)) (sda, scl) = (_pins.IndexOf(hs), _pins.IndexOf(hc));
+        else if (bus == 0 && sda < 0 && scl < 0) (sda, scl) = (_pins.IndexOf(DefaultSda), _pins.IndexOf(DefaultScl));
         if (sda < 0 || scl < 0) return null;
         return (_pins.Nodes[3 + sda], _pins.Nodes[3 + scl], _pins.Gpios[sda], _pins.Gpios[scl]);
     }

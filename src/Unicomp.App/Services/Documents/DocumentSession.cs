@@ -17,7 +17,7 @@ public enum SaveOutcome
 
 /// <summary>
 /// El documento abierto, sin WinUI (diseno.md §3.8): ruta, versión guardada, versión de la última copia de autoguardado
-/// y la copia apartada mientras se ofrece recuperarla. Guardar, Guardar como, el autoguardado y «No guardar» pasan por una sola
+/// y la copia apartada mientras se ofrece recuperarla. Guardar código, Guardar, Guardar como, el autoguardado y «No guardar» pasan por una sola
 /// cola (<see cref="SerialWork"/>), en orden; cerrar espera a que se vacíe (<see cref="DrainAsync"/>). Cada turno comprueba que el
 /// montaje sigue siendo el que se pidió guardar; los diálogos (elegir ruta, preguntar por los cambios) siguen en Shell.
 /// </summary>
@@ -29,6 +29,7 @@ public sealed class DocumentSession(EditorSession editor, AutosaveStore autosave
     private (int Electrical, int Visual) _autosavedVersion;
     private CircuitViews? _offered;
     private int _replacements;
+    private int _openRequests;
 
     /// <summary>
     /// La generación del documento: sube con Nuevo, Cerrar, Recuperar, Abrir (al cargar) y «Guardar como» (al pedirlo). Lo que se pidió
@@ -44,11 +45,14 @@ public sealed class DocumentSession(EditorSession editor, AutosaveStore autosave
     // Los programas de dentro del montaje (F2.4) cuentan como cambio visual: no rearman nada, pero hay que guardarlos.
     private (int Electrical, int Visual) Version => (editor.Views.ElectricalVersion, editor.Views.VisualVersion + editor.Code.Version);
 
-    /// <summary>Hay un guardado, una copia o un descarte en la cola o escribiéndose.</summary>
+    /// <summary>Hay un guardado de código o montaje, una copia o un descarte en la cola o escribiéndose.</summary>
     public bool Busy => _queue.Busy;
 
     /// <summary>Espera a que la cola se vacíe (cerrar la ventana); false si pasa <paramref name="max"/>.</summary>
     public Task<bool> DrainAsync(TimeSpan max) => _queue.DrainAsync(max);
+
+    /// <summary>El código usa la misma cola que el montaje; Busy y el cierre incluyen también un guardado solo de sketch.</summary>
+    public Task SaveCodeAsync(Func<Task> save) => _queue.Enqueue(save);
 
     /// <summary>Nuevo o Cerrar: montaje vacío sobre esa protoboard y sin ruta; quien llama ya preguntó por los cambios.</summary>
     public void Replace(BreadboardKind board)
@@ -68,6 +72,7 @@ public sealed class DocumentSession(EditorSession editor, AutosaveStore autosave
     /// <summary>Abre el archivo (o la carpeta .unicompdir, o su unicomp.json); los errores de lectura o de formato los avisa quien llama.</summary>
     public void Open(string path)
     {
+        _openRequests++;
         var (bytes, opened) = Read(path);
         using (var stream = new MemoryStream(bytes)) editor.Load(stream);
         Generation++;
@@ -82,14 +87,40 @@ public sealed class DocumentSession(EditorSession editor, AutosaveStore autosave
     /// <paramref name="acceptDisk"/>: la persona confirmó abrir lo que hay en disco tras un <see cref="ProjectMismatchException"/>.
     /// Devuelve false si no cargó porque entre tanto hubo Nuevo, Cerrar o Recuperar.
     /// </remarks>
-    public Task<bool> OpenAsync(string path, bool acceptDisk = false)
+    public Task<bool> OpenAsync(string path, bool acceptDisk = false) => OpenRequestAsync(path, acceptDisk, null);
+
+    /// <summary>La confirmación y el reintento pertenecen a la misma apertura; esperar un diálogo no autoriza sustituir otro documento.</summary>
+    public Task<bool> OpenWithConfirmationAsync(string path, Func<ProjectMismatchException, Func<bool>, Task<bool>> confirm)
+    {
+        ArgumentNullException.ThrowIfNull(confirm);
+        return OpenRequestAsync(path, acceptDisk: false, confirm);
+    }
+
+    private async Task<bool> OpenRequestAsync(string path, bool acceptDisk, Func<ProjectMismatchException, Func<bool>, Task<bool>>? confirm)
     {
         int replacements = _replacements;
-        return _queue.Enqueue(async () =>
+        int request = ++_openRequests;
+        bool Current() => replacements == _replacements && request == _openRequests;
+
+        try
         {
-            // Por la cola: dos aperturas seguidas cargan en el orden en que se pidieron (gana la última elegida) y cerrar la espera.
-            var (bytes, opened) = await Task.Run(() => Read(path, acceptDisk));
-            if (replacements != _replacements) return false;
+            return await LoadAsync(acceptDisk);
+        }
+        catch (ProjectMismatchException mismatch)
+        {
+            // También una lectura fallida puede haberse quedado atrás. No llega al diálogo del documento nuevo.
+            if (!Current()) return false;
+            if (confirm is null) throw;
+            if (!await confirm(mismatch, Current) || !Current()) return false;
+            return await LoadAsync(accept: true);
+        }
+
+        Task<bool> LoadAsync(bool accept) => _queue.Enqueue(async () =>
+        {
+            // La lectura y el reintento pasan por la cola; la decisión humana queda fuera para no retener otros trabajos.
+            if (!Current()) return false;
+            var (bytes, opened) = await Task.Run(() => Read(path, accept));
+            if (!Current()) return false;
             using (var stream = new MemoryStream(bytes)) editor.Load(stream);
             Generation++;
             MarkSaved(opened);
@@ -111,7 +142,8 @@ public sealed class DocumentSession(EditorSession editor, AutosaveStore autosave
     /// no escribe. La ruta se fija al encolar: un Guardar que llegue detrás de un «Guardar como» aún en marcha va a la ruta nueva.
     /// <paramref name="allowed"/>, si se da, se mira justo antes de escribir (el candado de otra instancia pudo llegar mientras tanto).
     /// </summary>
-    public Task<SaveOutcome> SaveAsync(string path, CircuitViews views, Func<Task<byte[]?>> thumbnail, Func<bool>? allowed = null)
+    public Task<SaveOutcome> SaveAsync(string path, CircuitViews views, Func<Task<byte[]?>> thumbnail, Func<bool>? allowed = null,
+        Func<Task<bool>>? allowedAsync = null, Func<Task>? prepare = null)
     {
         ArgumentNullException.ThrowIfNull(thumbnail);
         string? before = Path;
@@ -135,9 +167,14 @@ public sealed class DocumentSession(EditorSession editor, AutosaveStore autosave
         return _queue.Enqueue(async () =>
         {
             if (!ReferenceEquals(views, editor.Views)) return Undo(SaveOutcome.Superseded);
+            // El destino ya quedó reservado al encolar; guardar código no retrasa esa reserva ni bloquea la interfaz.
+            if (prepare is not null) await prepare();
+            if (!ReferenceEquals(views, editor.Views)) return Undo(SaveOutcome.Superseded);
             byte[]? png = await thumbnail();
             if (!ReferenceEquals(views, editor.Views)) return Undo(SaveOutcome.Superseded);
             if (allowed is not null && !allowed()) return Undo(SaveOutcome.Blocked);
+            if (allowedAsync is not null && !await allowedAsync()) return Undo(SaveOutcome.Blocked);
+            if (!ReferenceEquals(views, editor.Views)) return Undo(SaveOutcome.Superseded);
             // El montaje se toma aquí; se comprime y se escribe en otro hilo: en una carpeta compartida guardar puede esperar a que
             // otra instancia termine el suyo (cerrojo de la carpeta), y esa espera no puede congelar la ventana.
             var write = editor.PrepareSave(png);
