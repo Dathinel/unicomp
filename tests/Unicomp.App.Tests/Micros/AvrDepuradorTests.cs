@@ -16,16 +16,18 @@ namespace Unicomp.App.Tests.Micros;
 public sealed class AvrDepuradorTests(ITestOutputHelper output)
 {
     public const string Sketch = """
-        // Cuenta las vueltas y enciende el LED en las pares.
+        // Cuenta las vueltas y enciende el LED (y D8) en las pares.
         int vueltas = 0;
 
         void setup() {
           pinMode(13, OUTPUT);
+          pinMode(8, OUTPUT);
         }
 
         void loop() {
           vueltas = vueltas + 1;
           digitalWrite(13, vueltas % 2 == 0);
+          digitalWrite(8, vueltas % 2 == 0);
           delay(10);
         }
         """;
@@ -112,6 +114,15 @@ public sealed class AvrDepuradorTests(ITestOutputHelper output)
         await gdb.ContinueAsync();
         clock.Restart();
         while (live.Halt is not null || live.Snapshot!.Time <= t + 0.05) { Assert.True(clock.Elapsed < TimeSpan.FromSeconds(30), "el mundo no siguió"); await Task.Delay(20); }
+        // Revisión 3, 5: un punto de parada por pin en D8 (G8 sería la flash del ESP32 y se rechazaba) para el micro y el mundo al subir.
+        Assert.Same(Unicomp.Core.Cosim.McuFamily.Avr, session.Family);
+        var pin = new PinBreakpoint(8, Fall: false, Rise: true);
+        Assert.True(session.AddPinBreakpoint(pin));
+        Assert.Equal("D8 sube", pin.Describe(session.Family));
+        await UntilStopped(gdb, TimeSpan.FromSeconds(30));
+        clock.Restart();
+        while (live.Halt is null) { Assert.True(clock.Elapsed < TimeSpan.FromSeconds(10), "el pin no congeló el mundo"); await Task.Delay(10); }
+        Assert.True(session.RemovePinBreakpoint(8));
         await session.StopAsync();
     }
 }

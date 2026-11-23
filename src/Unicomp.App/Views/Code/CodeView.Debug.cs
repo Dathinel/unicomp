@@ -129,7 +129,7 @@ internal sealed partial class CodeView
         _stackList.ItemClick += (_, e) => { if (e.ClickedItem is FrameworkElement { Tag: DebugFrame f } && f.File is { } file && f.Line is { } l) OpenAt(file, new TextPosition(l - 1, 0)); };
 
         // Punto de parada por pin: «parar cuando G27 baje» (§3.6, lo propio de Unicomp).
-        for (int g = 0; g < CosimLayout.Gpios; g++) if (CosimLayout.IsBoundary(g)) _pinBox.Items.Add($"G{g}");
+        FillPinBox(McuFamily.Esp32);
         foreach (string edge in new[] { "baja", "sube", "cambia" }) _edgeBox.Items.Add(edge);
         _edgeBox.SelectedIndex = 0;
         var addPin = new Button { Content = "Parar cuando…" };
@@ -249,6 +249,7 @@ internal sealed partial class CodeView
             SaveFiles(c);
             _debug = await start(c.Reference, _optimizeDebug.IsChecked == true);
             if (_debug is null) return;
+            FillPinBox(_debug.Family);
             _debug.Debugger.Changed += () => DispatcherQueue.TryEnqueue(OnDebugChanged);
             _gdbBreaks.Clear();
             _lastBreakError = null;
@@ -364,16 +365,24 @@ internal sealed partial class CodeView
         RefreshBreakpointList();
     }
 
+    /// <summary>Los pines de la lista con los nombres de la familia del micro (G0–G39 del ESP32, D0–D13 y A0–A5 del Uno…).</summary>
+    private void FillPinBox(McuFamily family)
+    {
+        _pinBox.Items.Clear();
+        for (int g = 0; g < family.PinCount; g++) if (family.IsBoundary(g)) _pinBox.Items.Add(new ComboBoxItem { Content = family.Label(g), Tag = g });
+        _pinBox.PlaceholderText = family == McuFamily.Esp32 ? "GPIO" : "Pin";
+    }
+
     private void AddPinBreakpoint()
     {
-        if (_pinBox.SelectedItem is not string pin || !int.TryParse(pin.AsSpan(1), NumberStyles.None, CultureInfo.InvariantCulture, out int gpio)) return;
+        if (_pinBox.SelectedItem is not ComboBoxItem { Tag: int gpio }) return;
         if (_debug is null)
         {
             _services?.Shell.Hint("Los puntos de parada por pin van con la depuración en marcha: F5 la empieza.");
             return;
         }
         var bp = new PinBreakpoint(gpio, _edgeBox.SelectedIndex != 1, _edgeBox.SelectedIndex != 0);
-        _services?.Shell.Hint(_debug.AddPinBreakpoint(bp) ? $"Punto de parada: cuando {bp.Describe()}." : "El micro no admite puntos de parada por pin.");
+        _services?.Shell.Hint(_debug.AddPinBreakpoint(bp) ? $"Punto de parada: cuando {bp.Describe(_debug.Family)}." : "El micro no admite puntos de parada por pin.");
         RefreshBreakpointList();
     }
 
@@ -556,7 +565,7 @@ internal sealed partial class CodeView
         foreach (var p in _debug?.PinBreakpoints ?? [])
         {
             var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-            row.Children.Add(new TextBlock { Text = $"Pin: cuando {p.Describe()}", VerticalAlignment = VerticalAlignment.Center });
+            row.Children.Add(new TextBlock { Text = $"Pin: cuando {p.Describe(_debug?.Family)}", VerticalAlignment = VerticalAlignment.Center });
             var remove = new Button { Content = "Quitar", Padding = new Thickness(6, 1, 6, 1) };
             remove.Click += (_, _) => { _debug?.RemovePinBreakpoint(p.Gpio); RefreshBreakpointList(); };
             row.Children.Add(remove);

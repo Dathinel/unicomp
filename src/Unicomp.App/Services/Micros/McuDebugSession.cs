@@ -9,7 +9,8 @@ namespace Unicomp.App.Services.Micros;
 /// <summary>Un punto de parada por pin: el GPIO y en qué flanco para (bajada, subida o los dos).</summary>
 public sealed record PinBreakpoint(int Gpio, bool Fall, bool Rise)
 {
-    public string Describe() => $"G{Gpio} {(Fall && Rise ? "cambia" : Fall ? "baja" : "sube")}";
+    /// <summary>«G27 baja», «D13 sube»: el pin con el nombre de su familia.</summary>
+    public string Describe(McuFamily? family = null) => $"{(family ?? McuFamily.Esp32).Label(Gpio)} {(Fall && Rise ? "cambia" : Fall ? "baja" : "sube")}";
 }
 
 /// <summary>
@@ -24,12 +25,15 @@ public sealed partial class McuDebugSession : IDisposable
     private readonly List<PinBreakpoint> _pins = [];
     private bool _disposed;
 
-    private McuDebugSession(string reference, LiveSimulation live, ModuleMcuHost host, McuDebugger debugger, Process gdb, string elf)
+    private McuDebugSession(string reference, LiveSimulation live, ModuleMcuHost host, McuDebugger debugger, Process gdb, string elf, McuFamily family)
     {
-        (Reference, Live, Host, Debugger, _gdb, Elf) = (reference, live, host, debugger, gdb, elf);
+        (Reference, Live, Host, Debugger, _gdb, Elf, Family) = (reference, live, host, debugger, gdb, elf, family);
     }
 
     public string Reference { get; }
+
+    /// <summary>La familia del micro depurado: qué pines admiten punto de parada y cómo se llaman (G27, D13, A10).</summary>
+    public McuFamily Family { get; }
 
     public LiveSimulation Live { get; }
 
@@ -74,7 +78,7 @@ public sealed partial class McuDebugSession : IDisposable
                 avrDebugger.Dispose();
                 throw;
             }
-            return new McuDebugSession(reference, live, host, avrDebugger, avrProcess, elf);
+            return new McuDebugSession(reference, live, host, avrDebugger, avrProcess, elf, McuFamily.OfAvrChip(avr.Chip.Name));
         }
         string gdbFolder = XtensaGdb.Find(ArduinoToolchain.Detect()?.ConfigFile)
             ?? throw new InvalidOperationException("Falta xtensa-esp-elf-gdb: viene con el núcleo esp32 de Arduino (Herramientas › Gestor de placas › esp32).");
@@ -98,7 +102,7 @@ public sealed partial class McuDebugSession : IDisposable
             debugger.Dispose();
             throw;
         }
-        return new McuDebugSession(reference, live, host, debugger, process, elf);
+        return new McuDebugSession(reference, live, host, debugger, process, elf, McuFamily.Esp32);
     }
 
     /// <summary>
@@ -145,7 +149,7 @@ public sealed partial class McuDebugSession : IDisposable
     public bool AddPinBreakpoint(PinBreakpoint pin)
     {
         ArgumentNullException.ThrowIfNull(pin);
-        if (!CosimLayout.IsBoundary(pin.Gpio)) return false;
+        if (!Family.IsBoundary(pin.Gpio)) return false;
         _pins.RemoveAll(p => p.Gpio == pin.Gpio);
         _pins.Add(pin);
         return PushPins();
