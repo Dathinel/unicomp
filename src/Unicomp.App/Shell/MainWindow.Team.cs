@@ -312,8 +312,20 @@ internal sealed partial class MainWindow
                 break;
             case AnchorKind.GuideStep:
                 ShowGuideTab();
+                if (session.Guide is null)
+                {
+                    Notify(NotificationSeverity.Informational, "La guía no está abierta",
+                        $"El comentario es del paso {anchor.Detail} de «{Path.GetFileName(anchor.Target ?? "")}», que no se pudo abrir con el montaje: ábrela con Guía › Abrir guía.");
+                    break;
+                }
+                if (session.GuideProgress is null)
+                {
+                    // El progreso de la guía se calcula en segundo plano: sin él no se sabe qué pasos están cumplidos.
+                    Refresh("La guía aún se está comprobando: vuelve a pulsar «Ir» en un momento.");
+                    break;
+                }
                 // Al paso comentado: hacia atrás siempre; hacia delante, solo por pasos ya cumplidos (la guía no deja saltar).
-                if (int.TryParse(anchor.Detail, out int step) && session.Guide is not null)
+                if (int.TryParse(anchor.Detail, out int step))
                 {
                     while (session.GuideStep > step - 1 && session.GuidePrevious()) { }
                     while (session.GuideStep < step - 1 && session.GuideNext()) { }
