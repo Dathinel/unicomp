@@ -35,8 +35,8 @@ public sealed class CollabReviewTests6 : IDisposable
         string other = Snapshot(Named("B", 3));
         // Llegó por OneDrive el circuito de B y aún no su índice ni su montaje 3D: no hay un guardado entero que leer.
         File.Copy(Path.Combine(other, "circuito.json"), Path.Combine(project, "circuito.json"), overwrite: true);
-        var error = Assert.Throws<IOException>(() => UnicompFolder.Load(project));
-        Assert.Contains("guardando desde otro sitio", error.Message, StringComparison.Ordinal);
+        var error = Assert.Throws<ProjectMismatchException>(() => UnicompFolder.Load(project));
+        Assert.Equal(["circuito.json"], error.Files);
     }
 
     [Fact]
@@ -69,6 +69,7 @@ public sealed class CollabReviewTests6 : IDisposable
         Assert.Equal("A2", UnicompFolder.Load(project).Circuit.Name);
     }
 
+    /// <summary>Desde la revisión de ChatGPT (hallazgo 1), solo si la persona lo confirma: sin confirmar, se pregunta.</summary>
     [Fact]
     public void A_git_merge_that_edits_a_section_by_hand_still_opens()
     {
@@ -76,6 +77,10 @@ public sealed class CollabReviewTests6 : IDisposable
         Directory.CreateDirectory(Path.Combine(project, ".git"));
         string path = Path.Combine(project, "circuito.json");
         File.WriteAllText(path, File.ReadAllText(path).Replace("\"A\"", "\"A unido\"", StringComparison.Ordinal));
-        Assert.Equal("A unido", UnicompFolder.Load(project).Circuit.Name);
+        Assert.Throws<ProjectMismatchException>(() => UnicompFolder.Load(project));
+        using var zip = new MemoryStream();
+        UnicompFile.WriteZip(zip, UnicompFolder.Read(project, acceptDisk: true));
+        zip.Position = 0;
+        Assert.Equal("A unido", UnicompFile.Load(zip).Circuit.Name);
     }
 }
