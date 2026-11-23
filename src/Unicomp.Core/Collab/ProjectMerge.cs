@@ -180,7 +180,9 @@ public sealed partial class ProjectMerge
         else if (node is JsonObject obj)
             foreach (var (key, value) in obj.ToArray())
             {
-                if ((key == "component" || key == "reference" && path != "/circuit/components[]") && value is JsonValue v && v.TryGetValue<string>(out var text) && names.TryGetValue(text, out var uid)) obj[key] = uid;
+                if ((key == "component" || key == "reference" && path != "/circuit/components[]"
+                    || path.StartsWith("/mechanics/", StringComparison.Ordinal) && key is "device" or "sensor" or "bodyReference")
+                    && value is JsonValue v && v.TryGetValue<string>(out var text) && names.TryGetValue(text, out var uid)) obj[key] = uid;
                 else if (value is JsonObject or JsonArray) Translate(value, names, path + "/" + key);
             }
     }
@@ -207,6 +209,14 @@ public sealed partial class ProjectMerge
                 if (ShortGuard.Structural(a.Circuit, catalog, sim) is { } shorted)
                     result.Add(new("circuit", "corto:" + shorted.Culprit, shorted.Message));
             }
+            else result.Add(new("entorno", "electrica-incompleta", "No se pudo completar la comprobación eléctrica: corrige los nombres o pines inválidos antes de unir."));
+            var references = a.Mechanics.Bodies.Select(b => b.Reference)
+                .Concat(a.Mechanics.Parts.Select(p => p.Device))
+                .Concat(a.Mechanics.Loads.Select(l => l.BodyReference))
+                .Concat(a.Mechanics.MotionStudies.SelectMany(s => s.Motors).Select(m => m.Sensor));
+            foreach (string reference in references.OfType<string>().Where(r => r.Length > 0).Distinct(StringComparer.Ordinal))
+                if (!a.Circuit.Components.Any(c => c.Reference == reference))
+                    result.Add(new("mechanics", "referencia:" + reference, "La mecánica apunta a un componente que no existe: " + reference));
             foreach (var micro in a.Circuit.Components.Where(c => c.Firmware is not null))
             {
                 var definition = catalog.Get(micro.DefinitionId);

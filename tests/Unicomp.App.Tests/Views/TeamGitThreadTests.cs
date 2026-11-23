@@ -4,6 +4,31 @@ namespace Unicomp.App.Tests.Views;
 
 public sealed class TeamGitThreadTests
 {
+    [Fact]
+    public void Correction3_merge_awaits_E1_flush_and_document_queue()
+    {
+        string source = File.ReadAllText(Path.Combine(NoLooseColorsTest.AppDirectory(), "Views", "Team", "TeamView.Git.cs"));
+        Assert.DoesNotContain("FlushCode?.Invoke()", source, StringComparison.Ordinal);
+        Assert.Contains("await FlushCodeAsync()", source, StringComparison.Ordinal);
+        Assert.Contains("MergeWriteAsync", source, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Correction3_disk_reads_and_choices_run_off_UI()
+    {
+        string source = File.ReadAllText(Path.Combine(NoLooseColorsTest.AppDirectory(), "Views", "Team", "TeamView.Git.cs"));
+        Assert.Contains("await Task.Run(() => resolve(choice))", source, StringComparison.Ordinal);
+        Assert.DoesNotContain("using var disk = UnicompFolder.OpenAsZip(folder);", source, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Correction3_report_defers_optional_authorship()
+    {
+        string source = File.ReadAllText(Path.Combine(NoLooseColorsTest.AppDirectory(), "Shell", "MainWindow.Report.cs"));
+        Assert.DoesNotContain("ProjectTeam.Authorship(teamFolder)", source, StringComparison.Ordinal);
+        Assert.Contains("AuthorshipLoader", source, StringComparison.Ordinal);
+    }
+
     // WinUI no se carga en estas pruebas: se vigilan los accesos que no pueden cruzar a Task.Run.
     [Theory]
     [InlineData("git.Send(note.Text)")]

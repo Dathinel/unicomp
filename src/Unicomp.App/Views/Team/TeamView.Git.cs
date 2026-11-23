@@ -68,8 +68,8 @@ internal sealed partial class TeamView
 
     public void CheckGitConflicts()
     {
-        if (Folder is not { } folder || !File.Exists(Path.Combine(folder, "equipo", "conflictos.json")) && !File.Exists(Path.Combine(folder, GitMerge.PendingFolder, "suyo.unicomp"))) return;
-        UiTask.Run(GitActionAsync(folder, static (_, merge) => merge.Resume(), checkSaved: false));
+        if (Folder is not { } folder || !Directory.Exists(Path.Combine(folder, ".git")) && !File.Exists(Path.Combine(folder, ".git"))) return;
+        UiTask.Run(GitActionAsync(folder, static (git, merge) => git.NeedsProjectReview() ? merge.Resume() : null, checkSaved: false));
     }
 
     private Task<bool> GitActionAsync(string folder, Func<ProjectGit, GitMerge, ProjectMerge?> action, bool checkSaved = true)
@@ -80,24 +80,36 @@ internal sealed partial class TeamView
             if (_closed || !SameDocument(generation, "No se ejecutó Git") || Folder != folder || !Writable()) return false;
             try
             {
-                FlushCode?.Invoke();
-                if (checkSaved)
-                {
-                    using var disk = UnicompFolder.OpenAsZip(folder);
-                    var saved = ProjectSnapshot.FromZip(disk.ToArray());
-                    var now = new ProjectSnapshot(_services!.Session.Views.Assembly, _services.Session.Code.Entries);
-                    if (ProjectDiff.Compare(saved, now).Count > 0) throw new IOException("Guarda el proyecto antes de ejecutar Git.");
-                }
+                if (FlushCodeAsync is not null) await FlushCodeAsync();
+                if (_closed || !SameDocument(generation, "No se ejecutó Git") || Folder != folder) return false;
+                if (!checkSaved && DocumentHasChanges?.Invoke() == true) throw new IOException("Guarda los cambios del documento antes de revisar la unión.");
+                if (MergeWriteAsync is null) throw new InvalidOperationException("No está disponible la cola del documento.");
+                var write = _services!.Session.PrepareSave(null);
+                var views = _services.Session.Views;
+                var version = (views.ElectricalVersion, views.VisualVersion, _services.Session.Code.Version);
+                bool Current() => !_closed && Folder == folder && (DocumentGeneration?.Invoke() ?? 0) == generation
+                    && ReferenceEquals(views, _services.Session.Views) && version == (views.ElectricalVersion, views.VisualVersion, _services.Session.Code.Version);
+                var catalog = views.Catalog;
                 var git = new ProjectGit(folder);
-                var merge = new GitMerge(git, _services!.Session.Views.Catalog, MergeLibrary());
-                var proposal = await Task.Run(() => action(git, merge));
-                if (_closed || !SameDocument(generation, "Git terminó en el proyecto anterior")) return false;
+                GitMerge? merge = null;
+                ProjectMerge? proposal = null;
+                if (!await MergeWriteAsync(generation, Current, () =>
+                {
+                    if (checkSaved)
+                    {
+                        using var disk = UnicompFolder.OpenAsZip(git.Folder);
+                        using var memory = new MemoryStream(); write(memory);
+                        if (ProjectDiff.Compare(ProjectSnapshot.FromZip(disk.ToArray()), ProjectSnapshot.FromZip(memory.ToArray())).Count > 0)
+                            throw new IOException("Guarda el proyecto antes de ejecutar Git.");
+                    }
+                    merge = new GitMerge(git, catalog, MergeLibrary());
+                    proposal = action(git, merge);
+                }, static () => { })) return false;
                 if (proposal is not null && await MergeDialogAsync(proposal))
                 {
-                    if (!SameDocument(generation, "No se aceptó la unión") || !Writable()) return false;
-                    await Task.Run(() => merge.Accept(proposal));
-                    if (_closed || !SameDocument(generation, "La unión se guardó en el proyecto anterior")) return false;
-                    ApplyProposal(proposal);
+                    if (!Current() || !Writable()) return false;
+                    if (!await MergeWriteAsync(generation, Current, () => merge!.Accept(proposal), () => ApplyProposal(proposal)))
+                        throw new IOException("El documento cambió durante la unión; se conservaron sus ediciones y no se aplicó la propuesta.");
                 }
                 _services!.Shell.Refresh("Git terminó; los conflictos pendientes se conservan para revisarlos.");
                 Refresh(force: true);
@@ -119,10 +131,14 @@ internal sealed partial class TeamView
             if (_closed || !SameDocument(generation, "No se unió") || !Writable() || !HasIdentity()) return false;
             try
             {
-                FlushCode?.Invoke();
+                if (FlushCodeAsync is not null) await FlushCodeAsync();
+                if (_closed || !SameDocument(generation, "No se unió") || Folder != folder) return false;
                 var write = _services!.Session.PrepareSave(null);
-                var catalog = _services.Session.Views.Catalog;
-                var library = MergeLibrary();
+                var views = _services.Session.Views;
+                var version = (views.ElectricalVersion, views.VisualVersion, _services.Session.Code.Version);
+                bool Current() => !_closed && Folder == folder && (DocumentGeneration?.Invoke() ?? 0) == generation
+                    && ReferenceEquals(views, _services.Session.Views) && version == (views.ElectricalVersion, views.VisualVersion, _services.Session.Code.Version);
+                var catalog = views.Catalog;
                 var mine = await Task.Run(() =>
                 {
                     using var memory = new MemoryStream();
@@ -130,18 +146,18 @@ internal sealed partial class TeamView
                     return ProjectSnapshot.FromZip(memory.ToArray());
                 });
                 var proposal = await Task.Run(() => new ProjectMerge(ProjectSnapshot.FromZip(ProjectHistory.Read(folder, original)), mine,
-                    ProjectSnapshot.FromZip(ProjectHistory.Read(folder, other)), catalog, library));
-                if (!SameDocument(generation, "No se unió") || !await MergeDialogAsync(proposal) || !SameDocument(generation, "No se unió") || !Writable()) return false;
+                    ProjectSnapshot.FromZip(ProjectHistory.Read(folder, other)), catalog, MergeLibrary()));
+                if (!Current() || !await MergeDialogAsync(proposal) || !Current() || !Writable()) return false;
+                if (MergeWriteAsync is null) throw new InvalidOperationException("No está disponible la cola del documento.");
                 var who = Me!;
-                await Task.Run(() =>
+                if (!await MergeWriteAsync(generation, Current, () =>
                 {
                     using var backup = new MemoryStream();
                     UnicompFile.Save(backup, mine.Assembly, null, mine.Code);
                     ProjectHistory.Create(folder, backup.ToArray(), "Antes de unir", "", who, DateTimeOffset.Now, ProjectHistory.BeforeRestore);
                     UnicompFolder.Save(folder, proposal.Snapshot!.Assembly, null, proposal.Snapshot.Code);
-                });
-                if (_closed || !SameDocument(generation, "La unión se guardó en el proyecto anterior")) return false;
-                ApplyProposal(proposal);
+                }, () => ApplyProposal(proposal)))
+                    throw new IOException("El documento cambió durante la unión; se conservaron sus ediciones y no se aplicó la propuesta.");
                 _services.Shell.Refresh("Unión guardada; la versión anterior está en Historial.");
                 return true;
             }
@@ -162,22 +178,54 @@ internal sealed partial class TeamView
 
     private async Task<bool> MergeDialogAsync(ProjectMerge proposal)
     {
+        int generation = DocumentGeneration?.Invoke() ?? 0;
+        var write = _services!.Session.PrepareSave(null);
+        var now = await Task.Run(() =>
+        {
+            using var memory = new MemoryStream(); write(memory);
+            return ProjectSnapshot.FromZip(memory.ToArray());
+        });
+        if (_closed || !SameDocument(generation, "No se abrió la unión")) return false;
         var rows = new StackPanel { Spacing = 8 };
-        var dialog = new ContentDialog { XamlRoot = XamlRoot, Title = "Unir", Content = new ScrollViewer { Content = rows, MaxHeight = 580 }, PrimaryButtonText = "Aceptar", CloseButtonText = "Revisar después" };
+        var content = new ScrollViewer { Content = rows, MaxHeight = 580 };
+        var dialog = new ContentDialog { XamlRoot = XamlRoot, Title = "Unir", Content = content, PrimaryButtonText = "Aceptar", CloseButtonText = "Revisar después" };
+        bool resolving = false;
+        dialog.Closing += (_, args) => { if (resolving) args.Cancel = true; };
+        async Task ResolveAsync(Action<MergeChoice> resolve, MergeChoice choice)
+        {
+            if (resolving) return;
+            resolving = true;
+            content.IsEnabled = false;
+            dialog.IsPrimaryButtonEnabled = false;
+            try
+            {
+                await Task.Run(() => resolve(choice));
+                if (_closed || !SameDocument(generation, "No se aplicó la elección")) return;
+                await RebuildAsync();
+            }
+            catch (Exception e) when (e is IOException or InvalidOperationException or ArgumentException)
+            {
+                rows.Children.Add(TeamText("No se pudo validar la elección: " + e.Message));
+            }
+            finally { resolving = false; content.IsEnabled = true; }
+        }
         void Choice(string title, string both, Action<MergeChoice> resolve, bool enabled = true)
         {
             rows.Children.Add(TeamText(title));
             var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
             foreach (var (label, choice) in new[] { ("Quedarme con lo mío", MergeChoice.Mine), ("Con lo suyo", MergeChoice.Theirs) })
             {
-                var button = Button(label, () => { resolve(choice); Rebuild(); }); button.IsEnabled = enabled; buttons.Children.Add(button);
+                var button = Button(label, () => UiTask.Run(ResolveAsync(resolve, choice))); button.IsEnabled = enabled; buttons.Children.Add(button);
             }
             var detail = TeamText(both); detail.Visibility = Visibility.Collapsed;
             buttons.Children.Add(Button("Ver los dos", () => detail.Visibility = detail.Visibility == Visibility.Visible ? Visibility.Collapsed : Visibility.Visible));
             rows.Children.Add(buttons); rows.Children.Add(detail);
         }
-        void Rebuild()
+        async Task RebuildAsync()
         {
+            var changes = proposal.Snapshot is { } snapshot
+                ? await Task.Run(() => ProjectDiff.Compare(now, snapshot)) : [];
+            if (_closed || !SameDocument(generation, "No se actualizó la unión")) return;
             rows.Children.Clear();
             dialog.IsPrimaryButtonEnabled = proposal.CanAccept;
             foreach (var c in proposal.Document.Conflicts.ToArray())
@@ -192,16 +240,15 @@ internal sealed partial class TeamView
             foreach (var problem in proposal.Problems)
                 Choice(problem.Message, "Esta elección recupera la sección completa del lado elegido; en circuito incluye montaje y código para mantenerlos coherentes.", choice => proposal.ResolveDomain(problem.Domain, choice), problem.Domain != "entorno");
             foreach (string notice in proposal.Document.Notices) rows.Children.Add(TeamText(notice));
-            if (proposal.Snapshot is { } snapshot)
+            if (proposal.Snapshot is not null)
             {
-                var now = new ProjectSnapshot(_services!.Session.Views.Assembly, _services.Session.Code.Entries);
-                var changes = ProjectDiff.Compare(now, snapshot);
                 foreach (var change in changes) rows.Children.Add(TeamText(change.Section + ": " + change.Text));
                 Publish(new DiffOverlay(now.Assembly, ProjectDiff.Marks(changes), 1));
             }
         }
-        Rebuild();
-        try { return await dialog.ShowAsync() == ContentDialogResult.Primary && proposal.CanAccept; }
+        await RebuildAsync();
+        if (_closed || !SameDocument(generation, "No se abrió la unión")) return false;
+        try { return await dialog.ShowAsync() == ContentDialogResult.Primary && proposal.CanAccept && SameDocument(generation, "No se aceptó la unión"); }
         finally { Publish(null); }
     }
 }

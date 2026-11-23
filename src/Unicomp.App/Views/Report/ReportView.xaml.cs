@@ -21,6 +21,7 @@ internal sealed partial class ReportView : UserControl
     public ReportView() => InitializeComponent();
 
     public ReportModel Model => _model;
+    public Logic.AuthorshipLoader? AuthorshipLoader { get; set; }
 
     public event Action? SaveRequested;
     public event Action? SaveWordRequested;
@@ -38,7 +39,7 @@ internal sealed partial class ReportView : UserControl
         ConnectionsBox.IsChecked = Has(ReportSections.Connections);
         CommentsBox.IsChecked = Has(ReportSections.Comments);
         AuthorshipBox.IsChecked = Has(ReportSections.Authorship);
-        AuthorshipBox.Visibility = model.Authorship is null ? Visibility.Collapsed : Visibility.Visible;
+        AuthorshipBox.Visibility = model.Authorship is null && AuthorshipLoader is null ? Visibility.Collapsed : Visibility.Visible;
         // Sin proyecto en carpeta no hay comentarios que anexar.
         CommentsBox.Visibility = model.Comments is null ? Visibility.Collapsed : Visibility.Visible;
         (TopViewBox.IsChecked, PerspectiveBox.IsChecked, SchematicBox.IsChecked, MaterialsBox.IsChecked, MeasurementsBox.IsChecked) =
@@ -83,7 +84,35 @@ internal sealed partial class ReportView : UserControl
             _ => ReportSections.Notes,
         };
         _model.Sections = box.IsChecked == true ? _model.Sections | section : _model.Sections & ~section;
+        if (section == ReportSections.Authorship && box.IsChecked == true && _model.Authorship is null && AuthorshipLoader is not null)
+        {
+            _model.Sections &= ~ReportSections.Authorship;
+            UiTask.Run(LoadAuthorshipAsync());
+            return;
+        }
         RebuildPreview();
+    }
+
+    private async Task LoadAuthorshipAsync()
+    {
+        var model = _model;
+        var loader = AuthorshipLoader!;
+        AuthorshipBox.IsEnabled = SaveButton.IsEnabled = SaveWordButton.IsEnabled = false;
+        AuthorshipStatus.Text = "Leyendo el historial…";
+        try
+        {
+            var table = await loader.LoadAsync(true);
+            if (!ReferenceEquals(model, _model)) return;
+            model.Authorship = table;
+            if (table is not null) model.Sections |= ReportSections.Authorship;
+            else AuthorshipBox.IsChecked = false;
+            AuthorshipStatus.Text = loader.Error ?? "";
+            RebuildPreview();
+        }
+        finally
+        {
+            if (ReferenceEquals(model, _model)) AuthorshipBox.IsEnabled = SaveButton.IsEnabled = SaveWordButton.IsEnabled = true;
+        }
     }
 
     private void OnSave(object sender, RoutedEventArgs e) => SaveRequested?.Invoke();

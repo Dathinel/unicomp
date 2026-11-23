@@ -23,6 +23,83 @@ public sealed class DocumentSessionTests
 
     private static Task<byte[]?> NoThumbnail() => Task.FromResult<byte[]?>(null);
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Correction3_merge_waits_for_code_and_rejects_newer_document(bool replace)
+    {
+        using var dir = new TempDirectory();
+        var doc = Create(dir);
+        var release = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var blocked = doc.SaveCodeAsync(() => release.Task);
+        bool wrote = false, applied = false;
+        var merge = doc.MergeWriteAsync(doc.Generation, () => true, () => wrote = true, () => applied = true);
+        Assert.True(doc.Busy);
+        Assert.False(merge.IsCompleted);
+        if (replace) doc.Replace(BreadboardKind.Points400);
+        else doc.Editor.Views.AddComponent("r330", new Point2(10, 10));
+        release.SetResult();
+        await blocked;
+        Assert.False(await merge);
+        Assert.False(wrote);
+        Assert.False(applied);
+    }
+
+    [Fact]
+    public async Task Correction3_edit_while_merge_writes_is_not_replaced()
+    {
+        using var dir = new TempDirectory();
+        var doc = Create(dir);
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var release = new ManualResetEventSlim();
+        bool applied = false;
+        var merge = doc.MergeWriteAsync(doc.Generation, () => true, () =>
+        {
+            entered.SetResult();
+            if (!release.Wait(TimeSpan.FromSeconds(10))) throw new TimeoutException();
+        }, () => applied = true);
+        try
+        {
+            await entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            Assert.False(merge.IsCompleted);
+            Assert.True(doc.Busy);
+            doc.Editor.Views.AddComponent("r330", new Point2(10, 10));
+        }
+        finally { release.Set(); }
+        Assert.False(await merge);
+        Assert.False(applied);
+        Assert.Single(doc.Editor.Views.Circuit.Components);
+        Assert.True(doc.HasChanges);
+    }
+
+    [Fact]
+    public async Task Correction3_save_after_merge_serializes_the_applied_proposal()
+    {
+        using var dir = new TempDirectory();
+        var doc = Create(dir);
+        string path = dir.File("montaje.unicomp");
+        await doc.SaveAsync(path, doc.Editor.Views, NoThumbnail);
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var release = new ManualResetEventSlim();
+        var merge = doc.MergeWriteAsync(doc.Generation, () => true, () =>
+        {
+            entered.SetResult();
+            if (!release.Wait(TimeSpan.FromSeconds(10))) throw new TimeoutException();
+        }, () => doc.Editor.Views.AddComponent("r330", new Point2(10, 10)));
+        Task<SaveOutcome> saving;
+        try
+        {
+            await entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            saving = doc.SaveAsync(path, doc.Editor.Views, NoThumbnail);
+            Assert.False(saving.IsCompleted);
+        }
+        finally { release.Set(); }
+        Assert.True(await merge);
+        Assert.Equal(SaveOutcome.Saved, await saving);
+        using var saved = File.OpenRead(path);
+        Assert.Single(UnicompFile.Load(saved).Circuit.Components);
+    }
+
     [Fact]
     public async Task N10_el_cierre_con_montaje_incluye_la_escritura_del_codigo_en_su_tope()
     {

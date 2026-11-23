@@ -1028,6 +1028,26 @@ Evidencia local en `D:\tmp-integracion\codex-e3\resultados`: `e3-e4-build.log`, 
 
 **Límites y comprobaciones no realizadas:** no se ha abierto la app con ventana, ejecutado autoprueba, publicado AOT ni corrido la suite completa. No se han usado cuentas ni remotos reales. MinGit como paquete queda anotado, conforme al encargo. La creación del repositorio de GitHub y su autenticación se realizan fuera de Unicomp. Sin Git se unen instantáneas del historial: no hay gestor de ramas locales con nombre ni detección automática de copias en conflicto de OneDrive. La sala simultánea sigue en E5. Falta la revisión de Claude y el repaso manual del diálogo WinUI.
 
+#### Corrección 3 de la revisión de E3/E4 (23-nov)
+
+Se conserva la unión con E1 ya presente en `ac96ceb` y el trabajo del intento anterior. Las dos llamadas de E3 esperan `FlushCodeAsync` y comprueban otra vez la generación del documento. La integración añade un turno de `DocumentSession` para preparar las operaciones de Git y aceptar las uniones, compartido con Guardar, el código y el autoguardado.
+
+| N.º | Prioridad | Hallazgo y corrección | Regresión |
+|---|---|---|---|
+| 1 | Alta | API retirada de E1: ambas rutas esperan `FlushCodeAsync` y descartan continuaciones de otro documento. | Build anterior con `CS0103`; comprobación del contrato y build conjunto. |
+| 2 | Alta | Instantáneas antiguas: huellas del árbol y de las revisiones al iniciar la revisión; retomar y aceptar se bloquean si cambiaron. Copia «Antes de unir», con los documentos de equipo sustituidos. Escritura en la cola de `DocumentSession`, con control de generación y versiones antes y después. | Cambios posteriores de montaje y código; edición o sustitución mientras se espera la cola; edición durante la escritura; Guardar detrás de una unión. |
+| 3 | Alta | Una mezcla JSON limpia deja señal de revisión. También se detectan uniones externas por `MERGE_HEAD` o el último commit de unión, aunque falte esa señal. Enviar queda bloqueado hasta validar y aceptar el proyecto completo. | Unión externa limpia y corto nuevo, antes y después del commit; resolución del circuito; primer envío sin historial. |
+| 4 | Alta | Un pin inválido ya existente no cuenta como validación eléctrica completada: se conserva un bloqueo explícito de comprobación incompleta. | Pin inválido previo, esquema manual y corto introducido al combinar cables. |
+| 5 | Alta | Se normalizan y restauran `device`, `sensor` y `bodyReference`; se comprueban referencias mecánicas colgantes. | Renombrado con nuevos enlaces de pieza, motor y carga; componente borrado con pieza nueva. |
+| 6 | Media | Una base Git vacía representa ausencia. Los lados de tareas y miembros se recuperan también del índice cuando falta el registro auxiliar. | Primeras tareas y miembros creados a la vez; resolución con y sin `conflictos.json`. |
+| 7 | Media | Se conserva la secuencia interna de cada rama; fecha e identificador solo desempatan las inserciones disponibles entre ramas. | Inserciones de una y dos ramas con orden deliberadamente distinto del cronológico; matriz previa de uniones. |
+| 8 | Media | Leer y comparar carpetas, cargar la biblioteca y revalidar elecciones van fuera del hilo de interfaz. El diálogo serializa las elecciones, bloquea aceptar/cerrar durante la validación y descarta resultados de otro documento. | Guardas del fuente, cola real del documento y build WinUI; no se ejecuta la ventana. |
+| 9 | Media | La autoría se calcula solo al activar la casilla, en otro hilo. Un historial ilegible muestra un error de esa sección y permite entregar el resto. | Historial con una versión ausente, opción activada/desactivada, salida HTML y Word y lectura que cede el hilo. |
+
+La corrección conservadora del punto 4 exige reparar los pines inválidos antes de aceptar. Una revisión pendiente cuyo árbol cambió se detiene sin sustituir archivos; no se reconstruye automáticamente sobre esas ediciones. Las pruebas del punto 8 que inspeccionan WinUI son estáticas; las de `DocumentSession` sí ejecutan la coordinación asíncrona.
+
+Los once casos iniciales de Core fallaron por las regresiones esperadas con `TEMP` y `TMP` en `D:\tmp-integracion\codex-e3`, sin rechazo del hook. En App fallaron las tres nuevas guardas y pasaron las tres anteriores. Se conserva además el build del intento previo que demuestra la incompatibilidad con E1. Evidencias en `dist/correccion3/`.
+
 ## 11. Preguntas para Daniel
 
 Todo lo demás se decide con la opción recomendada de cada apartado (modelo de Blender, PNG y Media Foundation con «Editar en Rodaje», Render final por acumulación, panel común con chinchetas, carpeta y Git, sala entre pares con iroh y sin CRDT, alias sin correo, motor con API en C ya y apps nativas después). Queda una que depende de dinero y de hardware, no de un criterio:

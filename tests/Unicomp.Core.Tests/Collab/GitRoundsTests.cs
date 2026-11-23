@@ -65,7 +65,7 @@ public sealed class GitRoundsTests : IDisposable
         var merged = git.Run("merge", "--no-commit", "--no-ff", "ana");
         Assert.Equal(conflict ? 1 : 0, merged.ExitCode);
         Assert.NotNull(JsonNode.Parse(File.ReadAllText(Path.Combine(git.Folder, "circuito.json"))));
-        Assert.Equal(conflict, File.Exists(Path.Combine(git.Folder, "equipo", "conflictos.json")));
+        Assert.True(File.Exists(Path.Combine(git.Folder, "equipo", "conflictos.json")));
         using var readable = UnicompFolder.OpenAsZip(git.Folder, acceptDisk: true);
         Assert.NotEmpty(UnicompFile.Load(readable).Circuit.Components);
         if (conflict) Assert.Throws<IOException>(git.EnsureNoConflicts);
@@ -92,6 +92,21 @@ public sealed class GitRoundsTests : IDisposable
         git.Send("Compartir estación");
         Assert.Equal(git.Run("rev-parse", "HEAD").Text, new ProjectGit(bare).Run("rev-parse", "refs/heads/main").Text);
         Assert.Equal(["push", "--set-upstream", "origin", "HEAD"], ProjectGit.SendCommands("Cambios")[2]);
+    }
+
+    [Fact]
+    public void Correction3_first_share_has_no_merge_to_review()
+    {
+        string folder = Path.Combine(_root, "nuevo.unicompdir");
+        string bare = Path.Combine(_root, "remoto.git"); Directory.CreateDirectory(bare);
+        new ProjectGit(bare).Run("init", "--bare").RequireSuccess();
+        UnicompFolder.Save(folder, new Assembly(), null);
+        var git = new ProjectGit(folder);
+        git.PrepareShare(new Uri(bare + Path.DirectorySeparatorChar).AbsoluteUri, "Ana", Driver);
+        git.Run("config", "--local", "user.email", "prueba@example.invalid").RequireSuccess();
+        git.Run("config", "--local", "commit.gpgsign", "false").RequireSuccess();
+        git.Send("Primer envío");
+        Assert.Equal(git.Run("rev-parse", "HEAD").Text, new ProjectGit(bare).Run("rev-parse", "refs/heads/main").Text);
     }
 
     [Fact]
@@ -169,7 +184,8 @@ public sealed class GitRoundsTests : IDisposable
         Assert.True(merger.HasPending);
         Assert.Throws<IOException>(git.EnsureNoConflicts);
         Assert.Equal(!conflict, proposal.CanAccept);
-        UnicompFolder.Save(git.Folder, proposal.Snapshot!.Assembly, null, proposal.Snapshot.Code);
+        using var pendingDisk = UnicompFolder.OpenAsZip(git.Folder, acceptDisk: true);
+        Assert.NotEmpty(pendingDisk.ToArray());
         Assert.True(merger.HasPending);
         proposal = merger.Resume();
         if (conflict)
@@ -184,6 +200,112 @@ public sealed class GitRoundsTests : IDisposable
         var result = UnicompFolder.Load(git.Folder);
         Assert.Equal(conflict ? 54321 : 12345, result.Circuit.Component(resistors[0].Reference).Value);
         if (!conflict) Assert.Equal(54321, result.Circuit.Component(resistors[1].Reference).Value);
+        Assert.Empty(git.Run("diff", "--name-only", "--diff-filter=U").Text);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Correction3_resume_and_accept_preserve_later_edits(bool code)
+    {
+        var git = Repository();
+        string reference = UnicompFolder.Load(git.Folder).Circuit.Components.First(c => c.Reference.StartsWith('R')).Reference;
+        git.Run("switch", "-c", "ana").RequireSuccess();
+        Change(git, reference, 12345); Commit(git, "Ana");
+        git.Run("switch", "main").RequireSuccess();
+        Change(git, reference, 54321); Commit(git, "Luis");
+        Assert.Equal(1, git.Run("merge", "--no-commit", "ana").ExitCode);
+        var merger = new GitMerge(git, EstacionMeteoTests.Catalog);
+        var proposal = merger.Resume();
+        foreach (var c in proposal.Document.Conflicts.ToArray()) proposal.Resolve(c.Id, MergeChoice.Mine);
+        string edited = Path.Combine(git.Folder, code ? "codigo/U1/nuevo.ino" : "circuito.json");
+        if (code)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(edited)!);
+            File.WriteAllText(edited, "// Trabajo posterior\n");
+        }
+        else Change(git, reference, 98765);
+        byte[] changed = File.ReadAllBytes(edited);
+        Assert.Throws<IOException>(() => merger.Resume());
+        Assert.Throws<IOException>(() => merger.Accept(proposal));
+        Assert.Equal(changed, File.ReadAllBytes(edited));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Correction3_external_clean_merge_requires_project_review(bool commit)
+    {
+        var git = Repository();
+        var references = UnicompFolder.Load(git.Folder).Circuit.Components.Where(c => c.Reference.StartsWith('R')).Take(2).ToArray();
+        git.Run("switch", "-c", "ana").RequireSuccess();
+        Change(git, references[0].Reference, 12345); Commit(git, "Ana");
+        git.Run("switch", "main").RequireSuccess();
+        Change(git, references[1].Reference, 54321); Commit(git, "Luis");
+        git.Run("merge", "--no-commit", "ana").RequireSuccess();
+        if (commit) Commit(git, "Unión externa");
+        File.Delete(Path.Combine(git.Folder, "equipo", "conflictos.json"));
+        Assert.Throws<IOException>(git.EnsureNoConflicts);
+        var merger = new GitMerge(git, EstacionMeteoTests.Catalog);
+        var proposal = merger.Resume();
+        Assert.True(proposal.CanAccept);
+        merger.Accept(proposal);
+        git.EnsureNoConflicts();
+        Assert.Contains(ProjectHistory.List(git.Folder), v => v.Name == "Antes de unir");
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Correction3_external_short_is_blocked_until_domain_resolution(bool commit)
+    {
+        var git = Repository();
+        var assembly = new Assembly();
+        assembly.Circuit.Components.Add(new("U1", "ESP32_DevKit_38P") { Uid = "micro" });
+        assembly.Circuit.Components.Add(new("R1", "Resistencia_10k", 10000) { Uid = "resistor" });
+        UnicompFolder.Save(git.Folder, assembly, null); Commit(git, "Circuito base");
+        git.Run("switch", "-c", "ana").RequireSuccess();
+        assembly.Circuit.Wires.Add(new("ana", new("U1", "5V"), new("R1", "1")));
+        UnicompFolder.Save(git.Folder, assembly, null); Commit(git, "Alimentación");
+        git.Run("switch", "main").RequireSuccess();
+        assembly = UnicompFolder.Load(git.Folder);
+        assembly.Circuit.Wires.Add(new("luis", new("U1", "GND"), new("R1", "1")));
+        UnicompFolder.Save(git.Folder, assembly, null); Commit(git, "Tierra");
+        git.Run("merge", "--no-commit", "ana").RequireSuccess();
+        if (commit) Commit(git, "Unión externa");
+        Assert.Throws<IOException>(() => git.Send("No debe enviar"));
+        var merger = new GitMerge(git, EstacionMeteoTests.Catalog);
+        var proposal = merger.Resume();
+        Assert.Contains(proposal.Problems, p => p.Id.StartsWith("corto:", StringComparison.Ordinal));
+        Assert.Throws<InvalidOperationException>(() => merger.Accept(proposal));
+        proposal.ResolveDomain("circuit", MergeChoice.Mine);
+        merger.Accept(proposal);
+        git.EnsureNoConflicts();
+        Assert.Single(UnicompFolder.Load(git.Folder).Circuit.Wires);
+    }
+
+    [Theory]
+    [InlineData("tareas.json", false)]
+    [InlineData("miembros.json", false)]
+    [InlineData("tareas.json", true)]
+    public void Correction3_first_team_files_are_resolvable_even_without_sidecar(string name, bool removeSidecar)
+    {
+        var git = Repository();
+        string path = Path.Combine(git.Folder, "equipo", name);
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        git.Run("switch", "-c", "ana").RequireSuccess();
+        File.WriteAllText(path, "{\"items\":[{\"id\":\"ana\"}]}"); Commit(git, "Ana");
+        git.Run("switch", "main").RequireSuccess();
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.WriteAllText(path, "{\"items\":[{\"id\":\"luis\"}]}"); Commit(git, "Luis");
+        Assert.Equal(1, git.Run("merge", "--no-commit", "ana").ExitCode);
+        if (removeSidecar) File.Delete(Path.Combine(git.Folder, "equipo", "conflictos.json"));
+        var merger = new GitMerge(git, EstacionMeteoTests.Catalog);
+        var proposal = merger.Resume();
+        Assert.True(proposal.ExtraDocuments.TryGetValue("equipo/" + name, out var document));
+        foreach (var c in document.Conflicts.ToArray()) document.Resolve(c.Id, MergeChoice.Theirs);
+        merger.Accept(proposal);
+        Assert.Equal("ana", JsonNode.Parse(File.ReadAllText(path))!["items"]![0]!["id"]!.GetValue<string>());
         Assert.Empty(git.Run("diff", "--name-only", "--diff-filter=U").Text);
     }
 

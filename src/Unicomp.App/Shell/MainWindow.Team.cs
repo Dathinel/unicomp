@@ -58,6 +58,9 @@ internal sealed partial class MainWindow
                 Canvas.Assembly.Camera.Yaw, Canvas.Assembly.Camera.Pitch, Canvas.Assembly.Camera.Distance)
             : null;
         Team.FlushCodeAsync = Canvas.Code.SaveAllAsync;
+        Team.MergeWriteAsync = (generation, current, write, apply) => _document is { } document
+            ? document.MergeWriteAsync(generation, current, write, apply) : Task.FromResult(false);
+        Team.DocumentHasChanges = () => _document?.HasChanges == true;
         Team.DocumentGeneration = () => _document?.Generation ?? 0;
         Team.CodeReplaced = Canvas.Code.Reopen;
         Team.DiffShown += overlay =>

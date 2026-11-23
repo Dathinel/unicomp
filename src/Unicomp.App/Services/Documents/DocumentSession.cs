@@ -54,6 +54,23 @@ public sealed class DocumentSession(EditorSession editor, AutosaveStore autosave
     /// <summary>El código usa la misma cola que el montaje; Busy y el cierre incluyen también un guardado solo de sketch.</summary>
     public Task SaveCodeAsync(Func<Task> save) => _queue.Enqueue(save);
 
+    /// <summary>Git y las uniones comparten turno con Guardar y el código; una edición posterior impide aplicar una propuesta vieja.</summary>
+    public Task<bool> MergeWriteAsync(int generation, Func<bool> current, Action write, Action apply)
+    {
+        ArgumentNullException.ThrowIfNull(current); ArgumentNullException.ThrowIfNull(write); ArgumentNullException.ThrowIfNull(apply);
+        var views = editor.Views;
+        var version = Version;
+        bool Current() => generation == Generation && ReferenceEquals(views, editor.Views) && version == Version && current();
+        return _queue.Enqueue(async () =>
+        {
+            if (!Current()) return false;
+            await Task.Run(write);
+            if (!Current()) return false;
+            apply();
+            return true;
+        });
+    }
+
     /// <summary>Nuevo o Cerrar: montaje vacío sobre esa protoboard y sin ruta; quien llama ya preguntó por los cambios.</summary>
     public void Replace(BreadboardKind board)
     {

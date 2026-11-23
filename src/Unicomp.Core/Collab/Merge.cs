@@ -101,7 +101,22 @@ public static class Merge
                 if (!inserts.TryGetValue(key, out var list)) return;
                 if (list.Count > 1 && list.Any(k => !bm.ContainsKey(k) && mm.ContainsKey(k)) && list.Any(k => !bm.ContainsKey(k) && tm.ContainsKey(k)))
                     notices.Add($"{path}: inserciones en el mismo sitio, ordenadas por fecha e identificador.");
-                foreach (string item in list.OrderBy(k => merged[k]["createdAt"]?.ToString() ?? "", StringComparer.Ordinal).ThenBy(k => k, StringComparer.Ordinal)) Emit(item);
+                // Solo se desempatan las cabezas disponibles; cada rama conserva su secuencia interna.
+                var sequences = new[] { mm, tm }.Select(side => side.Keys.Where(list.Contains).ToList()).ToArray();
+                var remaining = list.ToHashSet(StringComparer.Ordinal);
+                while (remaining.Count > 0)
+                {
+                    var heads = remaining.Where(k => sequences.All(s => !s.Contains(k, StringComparer.Ordinal) || s.First(remaining.Contains) == k)).ToArray();
+                    if (heads.Length == 0)
+                    {
+                        var chosen = Conflict(path + "/inserciones/" + Escape(key), "Ambos ordenaron las inserciones de forma incompatible", ba, ma, ta, choices, conflicts);
+                        foreach (string item in ((JsonArray)chosen!).Select(Key).Where(remaining.Contains)) Emit(item);
+                        foreach (string item in list.Where(remaining.Contains)) Emit(item);
+                        break;
+                    }
+                    string next = heads.OrderBy(k => merged[k]["createdAt"]?.ToString() ?? "", StringComparer.Ordinal).ThenBy(k => k, StringComparer.Ordinal).First();
+                    Emit(next); remaining.Remove(next);
+                }
             }
             Gap("");
             foreach (string key in order) { Emit(key); Gap(key); }

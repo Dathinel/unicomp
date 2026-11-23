@@ -95,8 +95,32 @@ public sealed class ProjectGit(string folder)
     {
         if (File.Exists(Path.Combine(Folder, "equipo", "conflictos.json"))
             || File.Exists(Path.Combine(Folder, GitMerge.PendingFolder, "suyo.unicomp"))
-            || Run("diff", "--name-only", "--diff-filter=U").Text.Length > 0)
+            || Run("diff", "--name-only", "--diff-filter=U").Text.Length > 0 || NeedsProjectReview())
             throw new IOException("Resuelve los conflictos de Unir antes de enviar o cambiar de rama.");
+    }
+
+    public bool NeedsProjectReview()
+    {
+        if (File.Exists(Path.Combine(Folder, "equipo", "conflictos.json"))
+            || File.Exists(Path.Combine(Folder, GitMerge.PendingFolder, "suyo.unicomp"))) return true;
+        string tree;
+        if (Run("rev-parse", "--verify", "MERGE_HEAD").ExitCode == 0)
+        {
+            var index = Run("write-tree");
+            if (index.ExitCode != 0) return true;
+            tree = index.Text;
+        }
+        else
+        {
+            if (Run("rev-parse", "--verify", "HEAD").ExitCode != 0) return false;
+            var latest = Run("rev-list", "--first-parent", "--merges", "-1", "HEAD");
+            latest.RequireSuccess();
+            if (latest.Text.Length == 0) return false;
+            if (Run("config", "--local", "--get", "unicomp.reviewedMerge").Text == latest.Text) return false;
+            var merged = Run("rev-parse", latest.Text + "^{tree}"); merged.RequireSuccess();
+            tree = merged.Text;
+        }
+        return Run("config", "--local", "--get", "unicomp.reviewedTree").Text != tree;
     }
 
     public void CreateBranch(string name)
@@ -122,13 +146,14 @@ public static class GitDriver
                 return 0;
             }
             if (args.Length != 5 || args[0] != "--unir") throw new ArgumentException("Uso: --unir base mío suyo ruta | --diff archivo");
-            var b = JsonNode.Parse(File.ReadAllText(args[1]));
+            string original = File.ReadAllText(args[1]);
+            var b = string.IsNullOrWhiteSpace(original) ? null : JsonNode.Parse(original);
             var m = JsonNode.Parse(File.ReadAllText(args[2]));
             var t = JsonNode.Parse(File.ReadAllText(args[3]));
             var result = Merge.Json(b, m, t, args[4]);
             if (Path.GetFileName(args[4]) == "unicomp.json" && result.Value is JsonObject index) index.Remove("huellas");
             AtomicFile.Write(Path.GetFullPath(args[2]), Encoding.UTF8.GetBytes((result.Value?.ToJsonString(Options) ?? "null") + "\n"));
-            if (result.CanAccept) return 0;
+            // Un archivo limpio no acredita el circuito, el CAD ni las referencias entre archivos.
             string conflicts = Path.Combine(folder, "equipo", "conflictos.json");
             AtomicFile.Exclusive(conflicts, () =>
             {
@@ -137,7 +162,7 @@ public static class GitDriver
                 AtomicFile.Write(conflicts, Encoding.UTF8.GetBytes(file.ToJsonString(Options) + "\n"));
                 return 0;
             });
-            return 1;
+            return result.CanAccept ? 0 : 1;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or ArgumentException or InvalidOperationException)
         {
