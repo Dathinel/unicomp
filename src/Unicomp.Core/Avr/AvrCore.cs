@@ -17,8 +17,41 @@ public abstract class AvrPeripheral(AvrCore core)
     /// <summary>Cambió la configuración: <see cref="Next"/> puede ser otro.</summary>
     protected void Reschedule(ulong next)
     {
+        if (_frozenAt != ulong.MaxValue)
+        {
+            _heldNext = next;
+            return;
+        }
         Next = next;
         Core.Reschedule();
+    }
+
+    private ulong _frozenAt = ulong.MaxValue, _heldNext;
+
+    /// <summary>
+    /// Su reloj se para (el micro duerme en un modo que lo apaga): lo que tenía programado espera y, al volver, llega tan tarde como
+    /// estuvo parado (<see cref="Shift"/> corre los demás instantes que guarde).
+    /// </summary>
+    public virtual void Freeze()
+    {
+        if (_frozenAt != ulong.MaxValue) return;
+        (_frozenAt, _heldNext) = (Core.Cycle, Next);
+        Next = ulong.MaxValue;
+        Core.Reschedule();
+    }
+
+    public virtual void Thaw()
+    {
+        if (_frozenAt == ulong.MaxValue) return;
+        ulong by = Core.Cycle - _frozenAt;
+        _frozenAt = ulong.MaxValue;
+        Shift(by);
+        Reschedule(_heldNext == ulong.MaxValue ? ulong.MaxValue : _heldNext + by);
+    }
+
+    /// <summary>Corre <paramref name="by"/> ciclos los instantes propios (fin de trama, de conversión…) tras estar parado.</summary>
+    protected virtual void Shift(ulong by)
+    {
     }
 }
 
@@ -313,6 +346,13 @@ public sealed partial class AvrCore
     private void After()
     {
         if (_cycle >= _nextEvent) Events();
+        // Dormido (tras SLEEP) solo despierta lo que deja pasar el modo (tabla 9-1 del 328P, 11-1 del 2560): con «cli; …; sei; sleep» y
+        // un flag ya levantado de otra fuente, el chip se queda dormido.
+        if (_sleeping)
+        {
+            Wake();
+            return;
+        }
         // Tras SEI o RETI va una instrucción más antes de la primera interrupción.
         if (_irq != 0 && (_sreg & FlagI) != 0 && !_irqBlock) Interrupt();
     }

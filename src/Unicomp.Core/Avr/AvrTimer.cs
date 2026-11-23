@@ -80,7 +80,7 @@ public sealed class AvrTimer : AvrPeripheral
 
     public void Reset()
     {
-        (_tccra, _tccrb, _timsk, _tifr, _temp, _frozen) = (0, 0, 0, 0, 0, false);
+        (_tccra, _tccrb, _timsk, _tifr, _temp, _frozen, _skew) = (0, 0, 0, 0, 0, false, 0);
         Array.Clear(_ocr);
         Array.Clear(_ocrBuf);
         (_icr, _count, _down) = (0, 0, false);
@@ -219,7 +219,7 @@ public sealed class AvrTimer : AvrPeripheral
             if (now > _base) _base = now;
             return;
         }
-        long ticks = (long)(now >> _shift) - (long)(_base >> _shift);
+        long ticks = (long)((now - _skew) >> _shift) - (long)((_base - _skew) >> _shift);
         _base = now;
         if (ticks != 0) Move(ticks);
     }
@@ -258,19 +258,23 @@ public sealed class AvrTimer : AvrPeripheral
 
     private bool _frozen;
 
+    // Los ciclos que el preescalador estuvo parado: sus tics caen en múltiplos de N contados sin ellos, así la fase sigue donde quedó.
+    private ulong _skew;
+
     /// <summary>Con el reloj de E/S parado (Power-down, Standby, ADC Noise Reduction…) el temporizador no cuenta: se congela en ese ciclo.</summary>
-    public void Freeze()
+    public override void Freeze()
     {
         Sync();
         _frozen = true;
         Plan();
     }
 
-    /// <summary>El reloj vuelve: sigue contando desde donde quedó.</summary>
-    public void Thaw()
+    /// <summary>El reloj vuelve: sigue contando desde donde quedó, con el preescalador en su fase.</summary>
+    public override void Thaw()
     {
         if (!_frozen) return;
         _frozen = false;
+        _skew += Core.Cycle - _base;
         _base = Core.Cycle;
         Plan();
     }
@@ -287,7 +291,7 @@ public sealed class AvrTimer : AvrPeripheral
         long best = long.MaxValue;
         foreach (int t in Targets(top, period)) best = Math.Min(best, Until(phase, t, period));
         // La fase está al día en _base: el próximo evento cuenta los tics desde ahí.
-        Reschedule((_base / (ulong)n + (ulong)best) * (ulong)n);
+        Reschedule(((_base - _skew) / (ulong)n + (ulong)best) * (ulong)n + _skew);
     }
 
     /// <summary>Las fases donde pasa algo: el paso por BOTTOM y por TOP, y las comparaciones (al dejar OCR subiendo; al llegar en doble pendiente).</summary>
@@ -318,7 +322,7 @@ public sealed class AvrTimer : AvrPeripheral
         int period = Period(out int top);
         long before = Phase(top);
         // La fase justo antes del tic del evento y, tras moverla, la nueva.
-        long ticks = (long)(cycle / (ulong)n) - (long)(_base / (ulong)n);
+        long ticks = (long)((cycle - _skew) / (ulong)n) - (long)((_base - _skew) / (ulong)n);
         _base = cycle;
         long phase = (before + ticks) % period;
         SetPhase(phase, top);

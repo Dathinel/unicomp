@@ -147,6 +147,11 @@ public sealed class AvrUsart : AvrPeripheral
         _pins.SetOverride(_s.RxGpio, (_b & 0x10) != 0 ? new PinOverride(false, null, Signal: signal) : null);
     }
 
+    protected override void Shift(ulong by)
+    {
+        if (_txEnd != ulong.MaxValue) _txEnd += by;
+    }
+
     private void Plan()
     {
         ulong next = _txEnd;
