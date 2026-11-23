@@ -178,8 +178,8 @@ public sealed class AvrRevision4Tests(ITestOutputHelper output)
     }
 
     /// <summary>
-    /// 9 (baja): en Power-down solo se paraban los temporizadores; la EEPROM y el ADC acababan dormidos. En ADC Noise Reduction el ADC y
-    /// la EEPROM siguen (tabla 9-1: clkADC activo; EE_READY despierta en ese modo).
+    /// 9 (baja): en Power-down solo se paraban los temporizadores; el ADC acababa dormido. En ADC Noise Reduction el ADC sigue (tabla 9-1:
+    /// clkADC activo). La EEPROM acaba su escritura en cualquier modo (sexta tanda: va con su oscilador, como dice la hoja).
     /// </summary>
     [Fact]
     public void En_Power_down_la_EEPROM_y_el_ADC_se_paran()
@@ -195,7 +195,7 @@ public sealed class AvrRevision4Tests(ITestOutputHelper output)
         c.Step();
         chip.Run(c.Cycle + 10 * Ms);
         Assert.True(c.Sleeping);
-        Assert.Equal(0, chip.Eeprom.Writes);
+        Assert.Equal(1, chip.Eeprom.Writes);
         Assert.Equal(0ul, chip.Adc.Conversions);
         var nr = AvrChip.Atmega328P(new TraceHost());
         nr.Core.LoadProgram([0x88, 0x95, 0xFF, 0xCF]);

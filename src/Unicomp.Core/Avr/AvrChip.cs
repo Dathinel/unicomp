@@ -282,18 +282,22 @@ public sealed class AvrChip
                 if (!asleep) p.Thaw();
                 else if (!Runs(p, sm)) p.Freeze();
             }
-            // «If the ADC is enabled, a conversion starts automatically when this mode is entered» (ADC Noise Reduction Mode).
-            if (asleep && sm == 1) Adc.StartOnNoiseReduction();
+            if (asleep && sm is 4 or 5) Note($"SMCR: el modo de reposo SM = {sm} está reservado en la hoja; se trata como Idle");
+            // «If the ADC is enabled, a conversion starts automatically when this mode is entered» (ADC Noise Reduction Mode); con una
+            // fuente de despertar ya pendiente el SLEEP no llega a dormir y no entra en el modo.
+            if (asleep && sm == 1 && (c.PendingIrqs & c.WakeMask()) == 0) Adc.StartOnNoiseReduction();
         };
     }
 
     /// <summary>
-    /// Si el periférico sigue en el modo de reposo SM (tabla 9-1 / 11-1). Idle (0): todo. ADC Noise Reduction (1): clkI/O parado, siguen
-    /// clkADC y el reloj principal: el ADC y la EEPROM. Power-down, Power-save, Standby y Extended Standby: nada con reloj. Los puertos
-    /// (INT y PCINT) no tienen reloj: siempre. shortcut: el Timer2 asíncrono (ASSR, Power-save) y la TWI como esclava no están emulados,
-    /// así que paran con los demás.
+    /// Si el periférico sigue en el modo de reposo SM (tabla 9-1 / 11-1). Idle (0) y los reservados (4 y 5, como Idle también para
+    /// despertar): todo. ADC Noise Reduction (1): clkI/O parado, sigue clkADC: el ADC. Power-down, Power-save, Standby y Extended Standby:
+    /// nada con reloj de la tabla. Siempre: los puertos (INT y PCINT no tienen reloj) y la EEPROM, que se temporiza con su oscilador
+    /// («When entering Power-down sleep mode while an EEPROM write operation is active, the EEPROM write operation will continue, and
+    /// will complete before the Write Access time has passed»). shortcut: el Timer2 asíncrono (ASSR, Power-save) y la TWI como esclava
+    /// no están emulados, así que paran con los demás.
     /// </summary>
-    private static bool Runs(AvrPeripheral p, int sm) => sm == 0 || p is AvrPorts || (sm == 1 && p is AvrAdc or AvrEeprom);
+    private static bool Runs(AvrPeripheral p, int sm) => sm is 0 or 4 or 5 || p is AvrPorts or AvrEeprom || (sm == 1 && p is AvrAdc);
 
     /// <summary>El reinicio (encendido o RESET): CPU, periféricos y pines como los deja la hoja; la SRAM conserva lo que tenía.</summary>
     public void Reset()

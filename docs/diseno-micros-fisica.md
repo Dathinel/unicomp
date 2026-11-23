@@ -2390,6 +2390,22 @@ Una segunda pasada de otro modelo queda pendiente (la Cuadrilla sin cuota).
 
 **Cierre de la quinta tanda (23-nov):** `main` (244bcd6, con F10) unida; `dotnet build Unicomp.slnx -warnaserror` sin advertencias; suite de Core 3109 superadas y 1 omitida a propósito; suite de la App 575 superadas y 1 omitida (la placa real de MicroPython); `build\app.ps1 -Autoprueba` en verde con todas sus líneas, también las de F10 («avr: … A0 = 1.599 V → 327 en 30 líneas; LED de D13 cambió 5 veces cada 0,5 s; ×7.32 del tiempo real con el MNA», «avr-depurador: … parado en loop (autoprueba_avr.ino:5) … un paso a la línea 6»). La primera autoprueba falló porque la copia de `dist\biblioteca` de este worktree no tenía las placas Pico de F10; se copió la de `uc-f10` (la misma más `Placa_Pico` y `Placa_Pico_W`).
 
+### F9, sexta tanda (23-nov): sexta revisión (reposo)
+
+**Sexta revisión de lectura (Devin, `devin-ucrevf9f`, 1 media y 4 bajas, más 2 preexistentes anotadas).** Pruebas en `AvrRevision6Tests`, **vistas fallar** las 5 antes del arreglo. El punto único de la quinta tanda se queda; cambia qué sigue en cada modo y el tiempo en que cuenta lo que se toca parado:
+
+| # | Hallazgo | Qué se hizo |
+|---|---|---|
+| media | Una escritura de EEPROM en curso se paraba en Power-down | la hoja del 328P: «When entering Power-down sleep mode while an EEPROM write operation is active, the EEPROM write operation will continue, and will complete before the Write Access time has passed». La EEPROM va con su oscilador: sale del punto único (`Runs` la deja correr siempre) y acaba dormida. La ventana de 4 ciclos de EEMPE es de la CPU: cuenta en `AvrCore.AwakeCycles` (los ciclos con clkCPU), que dormida no avanza, en vez de correrla al despertar. La prueba de la quinta tanda de esa ventana pasa ahora por un SLEEP de verdad y un PCINT que despierta; la de la cuarta («En Power-down la EEPROM y el ADC se paran») espera ahora que la EEPROM acabe |
+| baja | `Reschedule`/`Configure` sobre un periférico parado mezclaba ciclos absolutos con los suyos | `AvrPeripheral.Now`: parado, el ciclo en que paró. TWI, SPI, ADC, USART y temporizador programan desde `Now`, así lo escrito dormido (gdb) cuenta en el tiempo del periférico y al volver se corre como lo demás |
+| baja | EECR leído dormido enseñaba EEMPE caducado | lo arregla la misma `AwakeCycles` |
+| baja | `StartOnNoiseReduction` arrancaba aunque el SLEEP no llegara a dormir | solo si no hay ya una fuente de despertar del modo pendiente (`PendingIrqs & WakeMask`) |
+| baja | SM = 4 y 5 (reservados) paraban como Power-down y despertaban como Idle | Idle en las dos cosas, con el aviso «el modo de reposo SM = … está reservado en la hoja; se trata como Idle» |
+| preexistente | El flanco de INT0/1 levanta EIFR en Power-down (en la hoja solo despierta INT por nivel y PCINT) | anotado, sin tocar (no es de esta tanda): **pendiente** |
+| preexistente | Una entrada «en pasado» con el micro dormido despierta al final de la corrida | anotado, sin tocar (estructura de `Run`): **pendiente** |
+
+**Cierre de la sexta tanda (23-nov):** `main` (5c97412) unida; `dotnet build Unicomp.slnx -warnaserror` sin advertencias; suite de Core 3118 superadas y 1 omitida a propósito; suite de la App 576 superadas y 1 omitida (la placa real de MicroPython); `buildpp.ps1 -Autoprueba` en verde con todas sus líneas, `rp2040` incluida («avr: … A0 = 1.599 V → 327 en 30 líneas; LED de D13 cambió 5 veces cada 0,5 s; ×7.45 del tiempo real con el MNA», «avr-depurador: … parado en loop (autoprueba_avr.ino:5) … un paso a la línea 6»).
+
 ## Resultado de F10 (RP2040): hecha el 23-nov en `ronda/f10`
 
 Las decisiones del diseño se tomaron sin preguntar; las desviaciones van abajo con su motivo. **Sin rp2040js** (no estaba autorizado descargarlo): el oráculo es la hoja de datos del RP2040 (citada por sección en cada clase de `Unicomp.Core.Rp2040`) y lo que el programa dice que tiene que salir, como hizo F9 con simavr.

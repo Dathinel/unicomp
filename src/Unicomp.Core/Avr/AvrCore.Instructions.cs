@@ -638,6 +638,7 @@ public sealed partial class AvrCore
                 if (SleepEnabled())
                 {
                     _sleeping = _attention = true;
+                    _sleptAt = _cycle;
                     SleepChanged?.Invoke(true);
                 }
                 break;

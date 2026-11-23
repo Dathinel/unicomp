@@ -24,6 +24,12 @@ public abstract class AvrPeripheral(AvrCore core)
     private ulong _frozenAt;
 
     /// <summary>
+    /// El ciclo en el tiempo del periférico: parado, el de cuando paró. Lo que programe desde fuera mientras está parado (gdb escribiendo
+    /// sus registros con el micro dormido) cuenta desde ahí, y al volver se corre como lo demás.
+    /// </summary>
+    protected ulong Now => Frozen ? _frozenAt : Core.Cycle;
+
+    /// <summary>
     /// Su reloj está parado (el micro duerme en un modo que lo apaga, <see cref="AvrChip"/>): la CPU no lo atiende, pero su estado y su
     /// <see cref="Next"/> siguen como estaban (quien pregunte si está ocupado lo ve ocupado). Lo que pase mientras, cuenta en el tiempo
     /// del periférico, que no avanza.
@@ -253,8 +259,17 @@ public sealed partial class AvrCore
         Sreg = 0;
         Sp = Data.Length - 1;
         _irq = 0;
+        if (_sleeping) _slept += _cycle - _sleptAt;
         _sleeping = false;
     }
+
+    private ulong _sleptAt, _slept;
+
+    /// <summary>Ciclos con la CPU despierta (clkCPU): dormida no cuentan. La ventana de 4 ciclos de EEMPE va en estos.</summary>
+    public ulong AwakeCycles => _cycle - _slept - (_sleeping ? _cycle - _sleptAt : 0);
+
+    /// <summary>Las interrupciones pendientes (un bit por vector).</summary>
+    public ulong PendingIrqs => _irq;
 
     // ── Espacio de datos ──────────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -396,6 +411,7 @@ public sealed partial class AvrCore
     private void Awake()
     {
         if (!_sleeping) return;
+        _slept += _cycle - _sleptAt;
         _sleeping = false;
         SleepChanged?.Invoke(false);
     }

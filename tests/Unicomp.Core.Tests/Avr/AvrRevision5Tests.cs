@@ -86,17 +86,26 @@ public sealed class AvrRevision5Tests
         Assert.Equal(1, chip.Timer0.Count);
     }
 
-    /// <summary>Baja: la ventana de 4 ciclos de EEMPE corría dormida; con el reloj parado no corre y EEPE al despertar escribe.</summary>
+    /// <summary>
+    /// Baja: la ventana de 4 ciclos de EEMPE corría dormida; son ciclos de la CPU, parada dormida, y EEPE al despertar escribe. (Sexta
+    /// tanda: ya no se congela la EEPROM, que sigue con su oscilador; la ventana cuenta los ciclos despiertos.)
+    /// </summary>
     [Fact]
     public void La_ventana_de_EEMPE_no_corre_dormida()
     {
         var chip = AvrChip.Atmega328P(new TraceHost());
         var c = chip.Core;
-        c.LoadProgram([0xFF, 0xCF]);
+        c.LoadProgram(Sleep);
+        c.WriteIo(0x68, 0x01);                       // PCICR: PCIE0
+        c.WriteIo(0x6B, 0x01);                       // PCMSK0: PB0 = D8
+        c.WriteIo(0x53, 0x05);                       // Power-down
         c.WriteIo(0x3F, 0x04);                       // EEMPE
-        chip.Eeprom.Freeze();
+        c.Step();
+        Assert.True(c.Sleeping);
         chip.Run(c.Cycle + 1_000);
-        chip.Eeprom.Thaw();
+        chip.Ports.Input(c.Cycle, 8, true);          // PCINT0 despierta (I a 0: sin vector)
+        chip.Run(c.Cycle + 1);
+        Assert.False(c.Sleeping);
         c.WriteIo(0x3F, 0x02);                       // EEPE
         Assert.Equal(0x02, c.ReadIo(0x3F) & 0x02);
     }

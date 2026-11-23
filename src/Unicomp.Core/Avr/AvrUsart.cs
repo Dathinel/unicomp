@@ -110,7 +110,7 @@ public sealed class AvrUsart : AvrPeripheral
     private void WriteData(byte v)
     {
         if ((_b & 0x08) == 0) return;
-        if (_txEnd == ulong.MaxValue) StartFrame(Core.Cycle, v);
+        if (_txEnd == ulong.MaxValue) StartFrame(Now, v);
         else if (_buffer is null)
         {
             _buffer = v;
