@@ -171,7 +171,7 @@ internal sealed partial class MainWindow : Window, IShellHost, IDisposable
         _serialBridge?.Dispose();
         Canvas.Code.ShutdownLanguage();
         _lockTimer?.Stop();
-        Team.Shutdown();
+        Team.Closed();
         ReleaseLock();
         Canvas.Assembly.StopRendering();
     }
@@ -181,7 +181,9 @@ internal sealed partial class MainWindow : Window, IShellHost, IDisposable
     // args.Cancel se decide dentro del evento; la pregunta por los cambios va después, y Close() con _allowClose no vuelve a preguntar.
     private void OnClosing(AppWindow sender, AppWindowClosingEventArgs args)
     {
-        if (_allowClose || !HasChanges)
+        // Con algo en la cola de guardar o en la del equipo, se cierra cuando se vacía (si no, la carpeta podía quedar a medias).
+        bool busy = _document?.Busy == true || Team.Busy;
+        if (_allowClose || !HasChanges && !busy)
         {
             return;
         }
@@ -190,12 +192,28 @@ internal sealed partial class MainWindow : Window, IShellHost, IDisposable
         UiTask.Run(ConfirmCloseAsync());
     }
 
+    /// <summary>Lo que se espera al cerrar a que acaben el guardado y lo del equipo; si se pasa, se avisa y la ventana sigue abierta.</summary>
+    private static readonly TimeSpan CloseWait = TimeSpan.FromSeconds(20);
+
     /// <summary>La X, Alt+F4 y Archivo › Salir: pregunta por los cambios sin guardar y cierra (Window.Close() no pasa por AppWindow.Closing).</summary>
     private async Task ConfirmCloseAsync()
     {
         if (DialogGate.IsOpen || !await AskSaveChangesAsync())
         {
             return;
+        }
+
+        if (_document?.Busy == true || Team.Busy)
+        {
+            Hint("Terminando de guardar antes de cerrar…");
+            bool saved = _document is null || await _document.DrainAsync(CloseWait);
+            bool team = await Team.DrainAsync(CloseWait);
+            if (!saved || !team)
+            {
+                Notify(NotificationSeverity.Warning, "Aún se está guardando",
+                    "El guardado (o un comentario o una versión) sigue esperando a otra instancia en la carpeta compartida. La ventana no se cierra para no dejar la carpeta a medias: vuelve a cerrar en un momento.");
+                return;
+            }
         }
 
         _allowClose = true;

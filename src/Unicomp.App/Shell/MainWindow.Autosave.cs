@@ -48,7 +48,7 @@ internal sealed partial class MainWindow
         {
             return await document.WriteAutosaveAsync();
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or ArgumentException)
         {
             App.WriteError(ex.ToString());
             Notify(NotificationSeverity.Warning, "No se pudo autoguardar", ex.Message);

@@ -11,16 +11,20 @@ public enum SaveOutcome
     Saved,
     /// <summary>Mientras se esperaba la miniatura terminó Nuevo, Abrir o Recuperar: no se escribió nada.</summary>
     Superseded,
+    /// <summary>Al llegarle el turno, la carpeta la tenía abierta otra instancia (lo dijo quien lo comprueba): no se escribió nada.</summary>
+    Blocked,
 }
 
 /// <summary>
 /// El documento abierto, sin WinUI (diseno.md §3.8): ruta, versión guardada, versión de la última copia de autoguardado
-/// y la copia apartada mientras se ofrece recuperarla. Guardar va de uno en uno y comprueba tras cada espera que el
+/// y la copia apartada mientras se ofrece recuperarla. Guardar, Guardar como, el autoguardado y «No guardar» pasan por una sola
+/// cola (<see cref="SerialWork"/>), en orden; cerrar espera a que se vacíe (<see cref="DrainAsync"/>). Cada turno comprueba que el
 /// montaje sigue siendo el que se pidió guardar; los diálogos (elegir ruta, preguntar por los cambios) siguen en Shell.
 /// </summary>
+/// <remarks>Se usa desde el hilo de la interfaz: el montaje se toma ahí y solo comprimir y escribir van a otro hilo.</remarks>
 public sealed class DocumentSession(EditorSession editor, AutosaveStore autosave)
 {
-    private Task _saving = Task.CompletedTask;
+    private readonly SerialWork _queue = new();
     private (int Electrical, int Visual) _savedVersion;
     private (int Electrical, int Visual) _autosavedVersion;
     private CircuitViews? _offered;
@@ -33,6 +37,12 @@ public sealed class DocumentSession(EditorSession editor, AutosaveStore autosave
     // Los programas de dentro del montaje (F2.4) cuentan como cambio visual: no rearman nada, pero hay que guardarlos.
     private (int Electrical, int Visual) Version => (editor.Views.ElectricalVersion, editor.Views.VisualVersion + editor.Code.Version);
 
+    /// <summary>Hay un guardado, una copia o un descarte en la cola o escribiéndose.</summary>
+    public bool Busy => _queue.Busy;
+
+    /// <summary>Espera a que la cola se vacíe (cerrar la ventana); false si pasa <paramref name="max"/>.</summary>
+    public Task<bool> DrainAsync(TimeSpan max) => _queue.DrainAsync(max);
+
     /// <summary>Nuevo o Cerrar: montaje vacío sobre esa protoboard y sin ruta; quien llama ya preguntó por los cambios.</summary>
     public void Replace(BreadboardKind board)
     {
@@ -43,34 +53,47 @@ public sealed class DocumentSession(EditorSession editor, AutosaveStore autosave
     /// <summary>Abre el archivo (o la carpeta .unicompdir, o su unicomp.json); los errores de lectura o de formato los avisa quien llama.</summary>
     public void Open(string path)
     {
-        if (UnicompFolder.IsProject(path))
-        {
-            string folder = UnicompFolder.FolderOf(path);
-            using (var zip = UnicompFolder.OpenAsZip(folder)) editor.Load(zip);
-            MarkSaved(folder);
-            return;
-        }
+        var (bytes, opened) = Read(path);
+        using (var stream = new MemoryStream(bytes)) editor.Load(stream);
+        MarkSaved(opened);
+    }
 
-        using (var stream = File.OpenRead(path)) editor.Load(stream);
-        MarkSaved(path);
+    /// <summary>
+    /// Lo mismo sin trabar la ventana: leer (y, en una carpeta que otra instancia está guardando, esperar a que acabe) va en otro
+    /// hilo; cargar el montaje, aquí.
+    /// </summary>
+    public async Task OpenAsync(string path)
+    {
+        var (bytes, opened) = await Task.Run(() => Read(path));
+        using (var stream = new MemoryStream(bytes)) editor.Load(stream);
+        MarkSaved(opened);
+    }
+
+    private static (byte[] Bytes, string Path) Read(string path)
+    {
+        if (!UnicompFolder.IsProject(path)) return (File.ReadAllBytes(path), path);
+        string folder = UnicompFolder.FolderOf(path);
+        using var zip = UnicompFolder.OpenAsZip(folder);
+        return (zip.ToArray(), folder);
     }
 
     /// <summary>
     /// Guarda en <paramref name="path"/> el montaje que la persona tenía delante al pedirlo (<paramref name="views"/>) con la
-    /// miniatura que produzca <paramref name="thumbnail"/>; si al volver de una espera el montaje ya es otro, no escribe.
+    /// miniatura que produzca <paramref name="thumbnail"/>; si al llegarle el turno o al volver de una espera el montaje ya es otro,
+    /// no escribe. La ruta se fija al encolar: un Guardar que llegue detrás de un «Guardar como» aún en marcha va a la ruta nueva.
+    /// <paramref name="allowed"/>, si se da, se mira justo antes de escribir (el candado de otra instancia pudo llegar mientras tanto).
     /// </summary>
-    public async Task<SaveOutcome> SaveAsync(string path, CircuitViews views, Func<Task<byte[]?>> thumbnail)
+    public Task<SaveOutcome> SaveAsync(string path, CircuitViews views, Func<Task<byte[]?>> thumbnail, Func<bool>? allowed = null)
     {
         ArgumentNullException.ThrowIfNull(thumbnail);
-        Task previous = _saving;
-        var turn = new TaskCompletionSource();
-        _saving = turn.Task;
-        try
+        string? before = Path;
+        if (ReferenceEquals(views, editor.Views)) Path = path;
+        return _queue.Enqueue(async () =>
         {
-            await previous;
             if (!ReferenceEquals(views, editor.Views)) return SaveOutcome.Superseded;
             byte[]? png = await thumbnail();
             if (!ReferenceEquals(views, editor.Views)) return SaveOutcome.Superseded;
+            if (allowed is not null && !allowed()) return SaveOutcome.Blocked;
             // El montaje se toma aquí; se comprime y se escribe en otro hilo: en una carpeta compartida guardar puede esperar a que
             // otra instancia termine el suyo (cerrojo de la carpeta), y esa espera no puede congelar la ventana.
             var write = editor.PrepareSave(png);
@@ -94,30 +117,23 @@ public sealed class DocumentSession(EditorSession editor, AutosaveStore autosave
             // Mientras se escribía terminó Nuevo o Abrir: lo escrito es el montaje de antes; el de ahora no queda marcado como guardado.
             if (!ReferenceEquals(views, editor.Views)) return SaveOutcome.Superseded;
             // Lo guardado ya no necesita copia (tampoco la de la ruta anterior tras «Guardar como»).
-            autosave.Discard(Path);
+            autosave.Discard(before);
+            autosave.Discard(path);
             MarkSaved(path, version);
             _autosavedVersion = _savedVersion;
             return SaveOutcome.Saved;
-        }
-        finally
-        {
-            turn.SetResult();
-        }
+        });
     }
 
     /// <summary>
-    /// El temporizador: copia si hay cambios sin guardar distintos de la última copia; <c>true</c> si escribió. El montaje se toma aquí y
-    /// se comprime y escribe en otro hilo, en la misma cola que Guardar (una copia no reaparece después de guardar).
+    /// El temporizador: copia si hay cambios sin guardar distintos de la última copia; <c>true</c> si escribió. El montaje se toma en
+    /// su turno de la cola y se comprime y escribe en otro hilo (una copia no reaparece después de guardar ni de «No guardar»).
     /// </summary>
-    public async Task<bool> WriteAutosaveAsync()
+    public Task<bool> WriteAutosaveAsync()
     {
-        if (!HasChanges || Version == _autosavedVersion) return false;
-        Task previous = _saving;
-        var turn = new TaskCompletionSource();
-        _saving = turn.Task;
-        try
+        if (!HasChanges || Version == _autosavedVersion) return Task.FromResult(false);
+        return _queue.Enqueue(async () =>
         {
-            await previous;
             if (!HasChanges || Version == _autosavedVersion) return false;
             var version = Version;
             string? path = Path;
@@ -125,11 +141,7 @@ public sealed class DocumentSession(EditorSession editor, AutosaveStore autosave
             await Task.Run(() => autosave.Write(path, write));
             _autosavedVersion = version;
             return true;
-        }
-        finally
-        {
-            turn.SetResult();
-        }
+        }, key: "autoguardado");
     }
 
     /// <summary>Si hay una copia más nueva que el documento, la aparta (el temporizador no la pisa mientras se decide) y dice de cuándo es.</summary>
@@ -151,8 +163,16 @@ public sealed class DocumentSession(EditorSession editor, AutosaveStore autosave
         return true;
     }
 
-    /// <summary>«No guardar»: la persona ya decidió, la copia también se va.</summary>
-    public void DiscardChanges() => autosave.Discard(Path);
+    /// <summary>«No guardar»: la persona ya decidió, la copia también se va, detrás de lo que haya en la cola (una copia en marcha no reaparece).</summary>
+    public Task DiscardChanges()
+    {
+        string? path = Path;
+        return _queue.Enqueue(() =>
+        {
+            autosave.Discard(path);
+            return Task.CompletedTask;
+        });
+    }
 
     private void MarkSaved(string? path, (int Electrical, int Visual)? version = null)
     {

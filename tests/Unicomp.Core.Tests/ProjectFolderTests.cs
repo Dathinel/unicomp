@@ -113,7 +113,8 @@ public sealed class ProjectFolderTests : IDisposable
         foreach (var f in new[] { "unicomp.json", "circuito.json", "montaje3d.json", "esquema.json", "medidas.json", "mecanica.json", "animacion.json", "cad/PD1.json", "cad/PD2.json",
             "codigo/U1/blink/blink.ino", ".unicomp-cache/miniatura.png", ".unicomp-cache/cad/cache/abc123.brep", ".gitignore", ".gitattributes" })
             Assert.Contains(f, files);
-        Assert.Equal(14, files.Count);
+        // 14 del proyecto y el sello de guardado (.unicomp-sello, fuera de Git y del zip).
+        Assert.Equal(15, files.Count);
         foreach (var json in files.Where(f => f.EndsWith(".json", StringComparison.Ordinal)))
         {
             string text = File.ReadAllText(Path.Combine(Dir("p"), json));
@@ -125,7 +126,7 @@ public sealed class ProjectFolderTests : IDisposable
         Assert.Contains("\"version\": 5", index, StringComparison.Ordinal);
         Assert.Contains("\"circuit\": \"circuito.json\"", index, StringComparison.Ordinal);
         Assert.Contains("\"partDefinitions\": [\n    \"PD1\",\n    \"PD2\"\n  ]", File.ReadAllText(Path.Combine(Dir("p"), "mecanica.json")), StringComparison.Ordinal);
-        Assert.Equal(".unicomp-cache/\n.unicomp-historial/\nequipo/abierto-por.json\nequipo/*.lock\n.unicomp-guardar.lock\n*.unicomp-tmp\n", File.ReadAllText(Path.Combine(Dir("p"), ".gitignore")));
+        Assert.Equal(".unicomp-cache/\n.unicomp-historial/\nequipo/abierto-por.json\nequipo/*.lock\n.unicomp-guardar.lock\n*.unicomp-tmp\n.unicomp-guardando\n.unicomp-sello\n", File.ReadAllText(Path.Combine(Dir("p"), ".gitignore")));
     }
 
     private static (int Added, int Removed) LineDiff(string before, string after)
