@@ -112,4 +112,17 @@ public sealed class ChaosServicesTests
             child.Kill(entireProcessTree: true);
         }
     }
+
+    /// <summary>Semilla 102: placa A, placa B y otra vez A mientras arrancaba; solo la última puesta en marcha sigue viva.</summary>
+    [Fact]
+    public void Only_the_latest_start_stays_alive()
+    {
+        var starting = new Unicomp.App.Views.Code.Logic.LatestStart();
+        CancellationToken a = starting.Begin(), b = starting.Begin(), again = starting.Begin();
+        Assert.True(a.IsCancellationRequested);
+        Assert.True(b.IsCancellationRequested);
+        Assert.False(again.IsCancellationRequested);
+        starting.Cancel();
+        Assert.True(again.IsCancellationRequested);
+    }
 }

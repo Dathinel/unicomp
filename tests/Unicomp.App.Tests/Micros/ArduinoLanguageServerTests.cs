@@ -57,6 +57,30 @@ public sealed class ArduinoLanguageServerTests : IDisposable
 
     private static string Show(IEnumerable<CodeDiagnostic> list) => string.Join(" | ", list.Select(d => $"{d.Start.Line}:{d.Start.Column} {d.Message}"));
 
+    /// <summary>
+    /// Modo caos, semilla 102: cambiar de placa varias veces seguidas dejaba un arduino-language-server arrancando por cada cambio
+    /// (hasta 21 a la vez y 5 min cada uno). La puesta en marcha superada se cancela y su proceso se cierra.
+    /// </summary>
+    [ArduinoLspFact]
+    public async Task Cambiar_de_placa_enseguida_cierra_el_servidor_anterior()
+    {
+        string folder = CopyStation();
+        int before = Servers();
+        for (int i = 0; i < 3; i++)
+        {
+            var server = await ArduinoLanguageServer.StartAsync(ArduinoLspFactAttribute.Toolchain!, folder, i % 2 == 0 ? "esp32:esp32:nodemcu-32s" : "esp32:esp32:esp32");
+            foreach (string f in Directory.EnumerateFiles(folder)) server.Client.Open(f, CodeDocument.FromBytes(File.ReadAllBytes(f)));
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            var closing = server.DisposeAsync().AsTask();
+            Assert.True(await Task.WhenAny(closing, Task.Delay(TimeSpan.FromSeconds(20))) == closing, $"cerrar el servidor {i} no terminó en 20 s");
+        }
+
+        await Task.Delay(1000);
+        Assert.Equal(before, Servers());
+    }
+
+    private static int Servers() => Unicomp.App.Services.Chaos.ProcessTree.Descendants(Environment.ProcessId).Count(p => p.Name.StartsWith("arduino-language-server", StringComparison.OrdinalIgnoreCase));
+
     [ArduinoLspFact]
     public async Task Completa_Wire_y_los_pines_y_subraya_el_error_al_escribir()
     {

@@ -103,6 +103,9 @@ internal sealed partial class MainWindow
         // Los procesos hijos que se matan a mitad de trabajo (por su nombre de ejecutable).
         private static readonly Regex ChildNames = new(@"qemu|renode|gdb|arduino|clangd|openscad|language-server|jedi|python|unicomp-mcu|avr|ctags|xtensa|esptool", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
+        // Los obreros del compilador: arduino-cli lanza uno por núcleo (g++ y cc1plus) y su número lo pone él, no la app.
+        private static readonly Regex CompilerWorkers = new(@"g\+\+|gcc|cc1|collect2|ld\.exe|as\.exe|ar\.exe|conhost", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
         private const int MaxChildren = 24;
         private const long MaxPrivateBytes = 6L << 30;
 
@@ -127,6 +130,9 @@ internal sealed partial class MainWindow
 
         public int Step { get; private set; }
 
+        /// <summary>Lo que se está haciendo ahora (la acción o el control): el vigilante lo anota si la interfaz se cuelga.</summary>
+        public string Doing { get; private set; } = "";
+
         public void Dispose() => _watchdog?.Dispose();
 
         public void Unexpected(string details)
@@ -142,6 +148,12 @@ internal sealed partial class MainWindow
             _closed = true;
             if (!_finished) log.Line($"{Step}\tCIERRE\tla ventana se cerró antes de tiempo");
             ChaosMark("ventana cerrada");
+            if (!_finished) return;
+            // Desmontar WinUI tras cerrar la ventana de fondo termina siempre en 0xC000027B sin informe (abierto en docs\caos.md; pasa
+            // también con 0 pasos): con todo ya soltado (Dispose corrió antes), se sale como la autoprueba para no tapar lo demás.
+            ChaosMark("salida directa");
+            log.Dispose();
+            Environment.Exit(Program.ExitCode);
         }
 
         /// <summary>Cada aviso del InfoBar: tiene que decir la causa en español.</summary>
@@ -171,7 +183,7 @@ internal sealed partial class MainWindow
         public async Task RunAsync()
         {
             log.Line(string.Create(CultureInfo.InvariantCulture, $"caos: semilla {options.Seed}, {options.Minutes} min, proyecto {options.Project ?? "(vacío)"}, proceso {Environment.ProcessId}"));
-            _watchdog = new ChaosWatchdog(w.DispatcherQueue, log, Path.Combine(root, "fallos"), () => Step);
+            _watchdog = new ChaosWatchdog(w.DispatcherQueue, log, Path.Combine(root, "fallos"), () => Step, () => Doing);
             try
             {
                 await PrepareAsync();
@@ -216,7 +228,13 @@ internal sealed partial class MainWindow
             log.Line($"{Step}\tcierre");
             HeavyCheck();
             // Cerrar con trabajo pendiente: un guardado recién pedido y una ráfaga de deshacer y rehacer.
-            for (int i = 0; i < 30; i++) w._router.Invoke(i % 3 == 2 ? "edit.redo" : "edit.undo");
+            for (int i = 0; i < 30; i++)
+            {
+                Doing = $"cierre: deshacer/rehacer {i + 1} de 30";
+                w._router.Invoke(i % 3 == 2 ? "edit.redo" : "edit.undo");
+            }
+
+            Note("30 deshacer/rehacer");
             if (_random.Next(2) == 0) Invoke("file.save");
             var children = ProcessTree.Descendants(Environment.ProcessId);
             log.Line("caos: hijos al cerrar\t" + string.Join(" ", children.Select(c => $"{c.Id}:{c.Name}")));
@@ -396,6 +414,7 @@ internal sealed partial class MainWindow
                 return;
             }
 
+            Doing = id;
             Note($"{id}: {w._router.Invoke(id)}");
         }
 
@@ -430,6 +449,7 @@ internal sealed partial class MainWindow
                 return;
             }
 
+            Doing = $"tecla {chord.ToInvariantString()} ({id})";
             Note($"{chord.ToInvariantString()} → {id ?? "(sin acción)"}: {w._keyboard?.Press(chord)}");
         }
 
@@ -447,6 +467,7 @@ internal sealed partial class MainWindow
             for (int i = 0; i < count; i++)
             {
                 bool undo = _random.Next(3) > 0;
+                Doing = $"ráfaga de deshacer/rehacer, {i + 1} de {count}";
                 if (keys) w._keyboard?.Press(KeyChord.Parse(undo ? "Ctrl+Z" : "Ctrl+Y"));
                 else w._router.Invoke(undo ? "edit.undo" : "edit.redo");
             }
@@ -726,6 +747,7 @@ internal sealed partial class MainWindow
         {
             AutomationPeer? peer = FrameworkElementAutomationPeer.CreatePeerForElement(element);
             string what = $"{element.GetType().Name} «{Short(name, 60)}»";
+            Doing = what;
             switch (element)
             {
                 case ComboBox combo:
@@ -943,9 +965,9 @@ internal sealed partial class MainWindow
                 if (memory > MaxPrivateBytes) Fail("MEMORIA", $"{memory >> 20} MB de memoria privada (tope {MaxPrivateBytes >> 20} MB)");
             }
 
-            var children = ProcessTree.Descendants(Environment.ProcessId);
+            var children = ProcessTree.Descendants(Environment.ProcessId).Where(c => !CompilerWorkers.IsMatch(c.Name)).ToList();
             _peakChildren = Math.Max(_peakChildren, children.Count);
-            Note($"memoria {_peakMemory >> 20} MB como mucho; hijos: {string.Join(" ", children.Select(c => c.Name))}");
+            Note($"memoria {_peakMemory >> 20} MB como mucho; hijos (sin los del compilador): {string.Join(" ", children.Select(c => c.Name))}");
             if (children.Count > MaxChildren) Fail("HIJOS", $"{children.Count} procesos hijos (tope {MaxChildren}): {string.Join(" ", children.Select(c => c.Name))}");
 
             if (w._document is not { Busy: false }) return;
@@ -957,6 +979,7 @@ internal sealed partial class MainWindow
                 return;
             }
 
+            Doing = "comprobación: deshacerlo todo";
             string before = Edited();
             int undone = 0;
             for (; history.CanUndo && undone < 20000; undone++) session.Undo();
@@ -972,7 +995,8 @@ internal sealed partial class MainWindow
             }
 
             int redone = 0;
-            for (; history.CanRedo && redone < undone + 10; redone++) session.Redo();
+            // Solo lo deshecho aquí: lo que ya estaba por rehacer antes (tras una ráfaga de deshacer) se queda por rehacer.
+            for (; history.CanRedo && redone < undone; redone++) session.Redo();
             string after = Edited();
             if (after != before || redone != undone)
             {
@@ -993,12 +1017,14 @@ internal sealed partial class MainWindow
         private readonly ChaosLog _log;
         private readonly string _folder;
         private readonly Func<int> _step;
+        private readonly Func<string> _doing;
         private long _lastPong = Stopwatch.GetTimestamp();
         private long _stepStarted = Stopwatch.GetTimestamp();
         private volatile bool _disposed;
 
-        public ChaosWatchdog(Microsoft.UI.Dispatching.DispatcherQueue queue, ChaosLog log, string folder, Func<int> step)
+        public ChaosWatchdog(Microsoft.UI.Dispatching.DispatcherQueue queue, ChaosLog log, string folder, Func<int> step, Func<string> doing)
         {
+            _doing = doing;
             _queue = queue;
             _log = log;
             _folder = folder;
@@ -1021,8 +1047,8 @@ internal sealed partial class MainWindow
                 if (_disposed || silent <= Limit && stuck <= StuckLimit) continue;
                 int step = _step();
                 _log.Line(silent > Limit
-                    ? string.Create(CultureInfo.InvariantCulture, $"{step}\tCUELGUE\tel hilo de la interfaz no responde desde hace {silent.TotalSeconds:0} s")
-                    : string.Create(CultureInfo.InvariantCulture, $"{step}\tATASCADO\tel paso no termina desde hace {stuck.TotalSeconds:0} s (la interfaz sí responde: ¿un diálogo modal?)"));
+                    ? string.Create(CultureInfo.InvariantCulture, $"{step}\tCUELGUE\tel hilo de la interfaz no responde desde hace {silent.TotalSeconds:0} s, en «{_doing()}»")
+                    : string.Create(CultureInfo.InvariantCulture, $"{step}\tATASCADO\tel paso no termina desde hace {stuck.TotalSeconds:0} s, en «{_doing()}» (la interfaz sí responde: ¿un diálogo modal?)"));
                 var writer = new Thread(() =>
                 {
                     using var self = Process.GetCurrentProcess();
