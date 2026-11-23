@@ -893,9 +893,22 @@ Corrección de la revisión de A3 sobre `879672c` (23-nov, sin commit). Informe 
 | 7 · Medio · Avisos variables según el análisis | Espera cancelable del análisis y copia fija de sus iconos estáticos; se añaden los avisos de cada cuadro grabado | Análisis retenido mediante una barrera, ausencia de consultas al análisis vivo e imágenes diferentes con/sin aviso grabado, repetibles en el mismo cuadro |
 | 8 · Medio · Historial e instantáneas sin retirada | Botón para retirar trabajos terminales y sus instantáneas; limpieza de instantáneas huérfanas al abrir | 1.000 trabajos completados, retirada, reapertura y admisión del siguiente trabajo |
 
-Los fallidos con un diario de publicación pendiente se conservan para poder reconciliarlo al reanudar. Retirar el historial no borra los resultados exportados. El cierre devuelve el control sin esperar una llamada nativa no cancelable; el bloqueo de la cola se mantiene hasta que terminan el trabajador y los callbacks.
+Los fallidos con un diario de publicación pendiente se conservan para poder reconciliarlo al reanudar o descartarlo explícitamente. Retirar el historial no borra los resultados exportados. El cierre devuelve el control sin esperar una llamada nativa no cancelable; el bloqueo de la cola se mantiene hasta que terminan el trabajador, los callbacks y la persistencia en curso.
 
 Validación final de la corrección: build con analizadores y `-warnaserror`, **0 advertencias y 0 errores**; **71 pruebas filtradas aprobadas** (44 App y 27 Core), sin fallos ni omisiones. Evidencias y límites en `docs/informe-revision-a3.md`.
+
+Corrección posterior de los cuatro hallazgos medios de `codex-ucreva3b`, sobre `4c40906`: informe completo en `docs/informe-ciclo-vida-a3.md`. Cierra también los originales 2, 5 y 8 que aquella revisión dejaba parciales.
+
+| Hallazgo pendiente | Resultado de esta ronda |
+|---|---|
+| PNG incompleto aceptado por un diario vacío | La recuperación vuelve a validar la identidad, el registro y los cuadros mediante el exportador; solo rehace los perdidos o dañados. |
+| Vídeos huérfanos antes de preparar el diario | Un recibo de propiedad se guarda antes de crear la carpeta y codificar. El arranque limpia los temporales acreditados que no tienen publicación pendiente. |
+| Pausa/cierre bloqueados por el cerrojo de E/S | Cancelación y cierre usan un cerrojo separado; la interfaz lee una copia del último estado persistido. El cierre conserva la propiedad hasta terminar toda operación en curso. |
+| Fallido con diario irrecuperable ocupa un puesto para siempre | «Descartar» por trabajo borra instantánea, diario y temporales propios; `Discarding` se persiste antes de borrar y el arranque termina una retirada interrumpida. Los metadatos inválidos pueden descartarse sin borrar carpetas no acreditadas. |
+
+El ciclo durable es pendiente → en curso → publicando → hecho, con una salida explícita de descarte. Se conservan los estados existentes de cola: `Rendering` se guarda antes de exportar, el recibo precede a la carpeta temporal, el diario de publicación precede a los movimientos y `Completed` precede a la eliminación del diario. «Publicando» sigue representado por ese diario, evitando dos autoridades para la misma fase. El único valor nuevo de cola es `Discarding`, añadido al final para mantener compatibilidad. Se preservan los resultados publicados y los archivos ajenos; sin un registro válido de propiedad no se borran carpetas solo por su prefijo.
+
+Validación final de esta ronda: **90 pruebas filtradas aprobadas** (63 App, incluidas 19 nuevas, y 27 Core), **0 fallidas y 0 omitidas**; build completo de la solución con analizadores y `-warnaserror`, **0 advertencias y 0 errores**. Cada hallazgo tuvo una regresión vista fallar antes de la corrección. Los fallos intermedios, la carrera de finalización corregida y los límites están documentados en `docs/informe-ciclo-vida-a3.md`.
 
 ## 11. Preguntas para Daniel
 

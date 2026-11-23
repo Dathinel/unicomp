@@ -132,8 +132,12 @@ internal sealed partial class MainWindow
                 jobs.Children.Clear();
                 foreach (var job in queue.Jobs)
                 {
-                    string state = job.State switch { AnimationRenderState.Pending => "Pendiente", AnimationRenderState.Rendering => "Renderizando", AnimationRenderState.Paused => "Pausado", AnimationRenderState.Failed => "Falló", _ => "Terminado" };
+                    string state = job.State switch { AnimationRenderState.Pending => "Pendiente", AnimationRenderState.Rendering => "Renderizando", AnimationRenderState.Paused => "Pausado", AnimationRenderState.Failed => "Falló", AnimationRenderState.Discarding => "Retirada pendiente", _ => "Terminado" };
                     jobs.Children.Add(new TextBlock { Text = $"{Path.GetFileName(job.Request.Output)} · {state}\n{job.Error}", TextWrapping = TextWrapping.Wrap });
+                    var discard = new Button { Content = "Descartar", IsEnabled = job.State != AnimationRenderState.Rendering };
+                    ToolTipService.SetToolTip(discard, "Retira el trabajo y sus temporales. Conserva los resultados exportados.");
+                    discard.Click += (_, _) => UiTask.Run(Task.Run(() => queue.Discard(job.Id)));
+                    jobs.Children.Add(discard);
                     if (job.State == AnimationRenderState.Completed)
                     {
                         var open = new Button { Content = job.Request.Format == AnimationExportFormat.Rodaje ? "Abrir en Rodaje" : "Abrir carpeta" };

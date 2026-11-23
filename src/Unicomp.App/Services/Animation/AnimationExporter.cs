@@ -42,20 +42,17 @@ internal static class AnimationExporter
         Directory.CreateDirectory(parent);
         string journal = request.PublicationJournal ?? output + ".unicomp-publication.json";
         using var ownership = LockOutput(request);
+        if (!File.Exists(journal)) AnimationPublication.CleanupStaging(journal, request);
         if (!AnimationPublication.Recover(journal, request))
         {
             if (request.Format == AnimationExportFormat.Png)
             {
                 ExportCore(request, progress, cancellationToken);
                 AnimationPublication.Prepare(journal, null);
-                AnimationPublication.Recover(journal, request);
             }
             else
             {
-                string staging = Path.Combine(parent, ".unicomp-render-" + Guid.NewGuid().ToString("N", CultureInfo.InvariantCulture));
-                using var reservation = new FileStream(staging + ".lock", FileMode.CreateNew, FileAccess.Write, FileShare.None, 1, FileOptions.DeleteOnClose);
-                if (Directory.Exists(staging)) throw new IOException("La carpeta temporal ya existe.");
-                Directory.CreateDirectory(staging);
+                string staging = AnimationPublication.CreateStaging(journal, request);
                 try
                 {
                     string stagedOutput = Path.Combine(staging, Path.GetFileName(output));
@@ -78,7 +75,7 @@ internal static class AnimationExporter
                 finally
                 {
                     // Desde la intención durable la recuperación es dueña de los archivos preparados.
-                    if (!File.Exists(journal) && Directory.Exists(staging)) Directory.Delete(staging, recursive: true);
+                    if (!File.Exists(journal)) AnimationPublication.CleanupStaging(journal, request);
                 }
             }
         }

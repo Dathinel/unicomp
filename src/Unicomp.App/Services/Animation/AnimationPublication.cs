@@ -26,10 +26,10 @@ internal static class AnimationPublication
     public static bool Recover(string journal, AnimationExportRequest? request = null)
     {
         if (!File.Exists(journal)) return false;
-        if (new FileInfo(journal).Length > 1024 * 1024) throw new InvalidDataException("El diario de publicación es demasiado grande.");
-        var state = JsonSerializer.Deserialize(File.ReadAllText(journal), AnimationPublicationJson.Default.AnimationPublicationJournal)
-            ?? throw new InvalidDataException("El diario de publicación está dañado.");
+        var state = Read(journal);
         Validate(state, request);
+        // Un diario sin movimientos no acredita los cuadros: ExportCore valida identidad y hashes y repara los que faltan.
+        if (state.Moves.Count == 0) return false;
         foreach (var move in state.Moves)
         {
             bool exists = move.Directory ? Directory.Exists(move.Source) : File.Exists(move.Source);
@@ -44,8 +44,77 @@ internal static class AnimationPublication
         }
         state.Confirmed = true;
         Save(journal, state);
-        if (state.Staging is { } staging && Directory.Exists(staging)) Directory.Delete(staging, recursive: true);
+        if (state.Staging is { } staging) DeleteStaging(staging);
+        if (request is not null) CleanupStaging(journal, request);
         return true;
+    }
+
+    public static string CreateStaging(string journal, AnimationExportRequest request)
+    {
+        string staging = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(request.Output))!, ".unicomp-render-" + Guid.NewGuid().ToString("N"));
+        using var reservation = new FileStream(staging + ".lock", FileMode.CreateNew, FileAccess.Write, FileShare.None, 1, FileOptions.DeleteOnClose);
+        if (Directory.Exists(staging) || File.Exists(staging)) throw new IOException("La carpeta temporal ya existe.");
+        // Este recibo sobrevive incluso a un diario de publicación ilegible.
+        AnimationPngSequence.AtomicWrite(journal + ".staging", Encoding.UTF8.GetBytes(staging));
+        Directory.CreateDirectory(staging);
+        return staging;
+    }
+
+    public static void CleanupStaging(string journal, AnimationExportRequest request)
+    {
+        string receipt = journal + ".staging";
+        if (!File.Exists(receipt)) return;
+        if (new FileInfo(receipt).Length > 32768) throw new InvalidDataException("El recibo temporal es demasiado grande.");
+        string staging = File.ReadAllText(receipt);
+        if (!IsStagingPath(staging) || !SamePath(Path.GetDirectoryName(staging), Path.GetDirectoryName(Path.GetFullPath(request.Output))))
+            throw new InvalidDataException("El recibo no es dueño de esta carpeta temporal.");
+        DeleteStaging(staging);
+        File.Delete(receipt);
+    }
+
+    public static void Discard(string journal, AnimationExportRequest request)
+    {
+        try { CleanupStaging(journal, request); }
+        catch (Exception ex) when (ex is InvalidDataException or ArgumentException)
+        {
+            // Descartar metadatos inválidos no autoriza borrar la carpeta que señalan.
+            File.Delete(journal + ".staging");
+        }
+        // Compatibilidad con trabajos anteriores al recibo: solo se usa un diario válido, nunca sus rutas sin validar.
+        AnimationPublicationJournal? state = null;
+        if (File.Exists(journal))
+        {
+            try { state = Read(journal); Validate(state, request); }
+            catch (Exception ex) when (ex is JsonException or InvalidDataException or ArgumentException) { state = null; }
+        }
+        if (state?.Staging is { } staging)
+        {
+            try { DeleteStaging(staging); }
+            catch (InvalidDataException) { /* Un enlace ya no acredita la carpeta temporal original. */ }
+        }
+        File.Delete(journal);
+    }
+
+    private static AnimationPublicationJournal Read(string journal)
+    {
+        if (new FileInfo(journal).Length > 1024 * 1024) throw new InvalidDataException("El diario de publicación es demasiado grande.");
+        return JsonSerializer.Deserialize(File.ReadAllText(journal), AnimationPublicationJson.Default.AnimationPublicationJournal)
+            ?? throw new InvalidDataException("El diario de publicación está dañado.");
+    }
+
+    private static bool IsStagingPath(string staging)
+    {
+        string name = Path.GetFileName(staging);
+        return Path.IsPathFullyQualified(staging) && name.StartsWith(".unicomp-render-", StringComparison.Ordinal) &&
+            Guid.TryParseExact(name[16..], "N", out _);
+    }
+
+    private static void DeleteStaging(string staging)
+    {
+        if (!Directory.Exists(staging)) return;
+        if ((File.GetAttributes(staging) & FileAttributes.ReparsePoint) != 0)
+            throw new InvalidDataException("La carpeta temporal ha sido sustituida por un enlace.");
+        Directory.Delete(staging, recursive: true);
     }
 
     private static void Validate(AnimationPublicationJournal state, AnimationExportRequest? request)
@@ -56,9 +125,7 @@ internal static class AnimationPublication
             throw new InvalidDataException("El diario contiene movimientos inválidos.");
         if (state.Staging is { } staging)
         {
-            string name = Path.GetFileName(staging);
-            if (!Path.IsPathFullyQualified(staging) || !name.StartsWith(".unicomp-render-", StringComparison.Ordinal) ||
-                !Guid.TryParseExact(name[16..], "N", out _) || state.Moves.Count == 0 ||
+            if (!IsStagingPath(staging) || state.Moves.Count == 0 ||
                 state.Moves.Any(m => !SamePath(Path.GetDirectoryName(m.Source), staging) ||
                     !SamePath(Path.GetDirectoryName(m.Target), Path.GetDirectoryName(staging)) ||
                     !string.Equals(Path.GetFileName(m.Source), Path.GetFileName(m.Target), StringComparison.OrdinalIgnoreCase)))
