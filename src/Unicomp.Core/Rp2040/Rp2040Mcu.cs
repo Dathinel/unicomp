@@ -81,8 +81,12 @@ public sealed class Rp2040Mcu : IMcuEngine, IRp2040Host
     private void At(ulong ns, Action action)
     {
         ulong ps = ns * 1000;
-        if (ps <= _chip.NowPs) action();
-        else _chip.Schedule(ps, _ => action());
+        // El gdbstub escribe en la E/S desde su hilo: lo del mundo entra con el cerrojo del chip.
+        lock (_chip.Sync)
+        {
+            if (ps <= _chip.NowPs) action();
+            else _chip.Schedule(ps, _ => action());
+        }
     }
 
     public bool PostPinLevel(ulong t, int gpio, bool level)
@@ -132,6 +136,11 @@ public sealed class Rp2040Mcu : IMcuEngine, IRp2040Host
     public bool PostBusPins(ulong t, uint kind, ulong mask) => PostBusPinsWide(t, kind, mask);
 
     public bool PostBusPinsWide(ulong t, uint kind, UInt128 mask)
+    {
+        lock (_chip.Sync) return PostBusPinsLocked(kind, mask);
+    }
+
+    private bool PostBusPinsLocked(uint kind, UInt128 mask)
     {
         if (kind == CosimRecords.BusSpiCs) _spiCs = mask;
         else if (kind == CosimRecords.BusOneWire)
@@ -184,7 +193,13 @@ public sealed class Rp2040Mcu : IMcuEngine, IRp2040Host
     {
         ArgumentNullException.ThrowIfNull(sink);
         Span<byte> one = stackalloc byte[1];
-        foreach (var o in _outs)
+        Out[] outs;
+        lock (_chip.Sync)
+        {
+            outs = [.. _outs];
+            _outs.Clear();
+        }
+        foreach (var o in outs)
         {
             switch (o.Kind)
             {
@@ -197,7 +212,6 @@ public sealed class Rp2040Mcu : IMcuEngine, IRp2040Host
                 case OutKind.Notice: sink.OnNotice(o.Ns, 0, o.Text!); break;
             }
         }
-        _outs.Clear();
         return true;
     }
 

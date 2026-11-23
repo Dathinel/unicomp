@@ -118,6 +118,9 @@ public sealed partial class Rp2040Chip : IArmBus
 
     public IRp2040Host Host { get; }
 
+    /// <summary>El cerrojo del chip: el hilo del gdbstub y el de la simulación no lo tocan a la vez.</summary>
+    public object Sync { get; } = new();
+
     public byte[] Rom { get; }
 
     public byte[] Flash { get; }
@@ -351,7 +354,8 @@ public sealed partial class Rp2040Chip : IArmBus
             ArmSysTick(c);
         });
         c.SysTick.CyclesPerTick = c.SysTick.CoreClock ? 1 : Math.Max(1, Clocks.SysHz / 1_000_000);
-        ulong cycle = c.SysTick.NextZero(c.Cycle);
+        // Con el núcleo dormido, apagado o bloqueado su ciclo está parado: se cuenta desde el reloj de ahora.
+        ulong cycle = c.SysTick.NextZero(Math.Max(c.Cycle, NowCycle));
         if (cycle == ulong.MaxValue) e.Cancel();
         else e.Arm(Clocks.PsAt(cycle));
     }
@@ -381,7 +385,8 @@ public sealed partial class Rp2040Chip : IArmBus
     public void Reset(bool warm = false)
     {
         (uint magic, uint check, uint pc, uint sp) = (Watchdog.Scratch[4], Watchdog.Scratch[5], Watchdog.Scratch[6], Watchdog.Scratch[7]);
-        _queue.Clear();
+        // Los eventos de los periféricos los cancela su Reset; los del mundo (entradas, 1-Wire, depurador) siguen en la cola.
+        foreach (var e in _sysTick) e?.Cancel();
         foreach (var p in _apb) p?.Reset();
         foreach (var p in new RpPeripheral[] { Sio, Usb, Pios[0], Pios[1], Dma, Ssi }) p.Reset();
         Watchdog.ScratchKeep(warm);
@@ -389,6 +394,7 @@ public sealed partial class Rp2040Chip : IArmBus
         if (!warm) Array.Clear(Sram);
         _irqShared = 0;
         _irqCore[0] = _irqCore[1] = 0;
+        foreach (var c in _cores) c.IrqLevels = 0;
         Array.Clear(_lockNoticed);
         foreach (var c in _cores)
         {
@@ -663,6 +669,7 @@ public sealed partial class Rp2040Chip : IArmBus
     {
         if (Faults(a)) return 0;
         if (a >= 0xE0000000) return (byte)(_cores[0].DebugRead32(a & ~3u) >> (int)(8 * (a & 3)));
+        if (a >> 24 == 0x18) return (byte)(Ssi.Peek(a & 0xFFF) >> (int)(8 * (a & 3)));
         if (a >> 24 is 0x40 or 0x50 or 0xD0 && (a & 0xFFFFF000) != 0x50100000)
         {
             uint w = a >> 24 == 0xD0 ? Sio.Peek(a & 0xFFF) : (a >> 24 == 0x40 ? _apb[(a >> 14) & 0x1F] : Ahb(a, out _))?.Peek(a & 0xFFF) ?? 0;

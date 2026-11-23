@@ -112,12 +112,8 @@ public sealed class RpUart : RpPeripheral
         switch (offset)
         {
             case 0x000:
-                if (_tx.Count >= Depth)
-                {
-                    _ris |= 1u << 10;
-                    Irq();
-                    return;
-                }
+                // Con la FIFO TX llena el dato se pierde sin bandera (OERIS es solo de recepción).
+                if (_tx.Count >= Depth) return;
                 _tx.Enqueue((byte)value);
                 TxLevel();
                 Kick();
@@ -172,7 +168,7 @@ public sealed class RpUart : RpPeripheral
         Chip.Host.UartByte(Chip.NowNs, MonitorIndex, Baud, (uint)Math.Min(frame / 1000, uint.MaxValue), b);
         int threshold = Fifo ? Threshold(_ifls & 7, 32) : 0;
         if (_tx.Count <= threshold) _ris |= 1u << 5;
-        Irq();
+        TxLevel();
         _txDone.Arm(Chip.NowPs + frame);
     }
 

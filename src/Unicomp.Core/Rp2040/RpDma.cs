@@ -105,7 +105,13 @@ public sealed class RpDma : RpPeripheral
             case 0x414: _inte[1] = Merge(_inte[1], value, mask) & 0xFFF; Irqs(); break;
             case 0x418: _intf[1] = Merge(_intf[1], value, mask) & 0xFFF; Irqs(); break;
             case 0x41C: _intr = ClearOnOne(_intr, value, mask) & 0xFFF; Irqs(); break;
-            case >= 0x420 and <= 0x42C: _timer[(offset - 0x420) / 4] = Merge(_timer[(offset - 0x420) / 4], value, mask); break;
+            case >= 0x420 and <= 0x42C:
+            {
+                int k = (int)(offset - 0x420) / 4;
+                _timer[k] = Merge(_timer[k], value, mask);
+                (_timerFrom[k], _timerUsed[k]) = (Chip.NowPs, 0);
+                break;
+            }
             case 0x430:
             {
                 uint v = Merge(0, value, mask);
@@ -157,7 +163,13 @@ public sealed class RpDma : RpPeripheral
                 {
                     var c = _ch[n];
                     if (!c.Busy || (c.Ctrl & 1) == 0) continue;
-                    if (!Dreq((int)(c.Ctrl >> 15 & 0x3F))) continue;
+                    int sel = (int)(c.Ctrl >> 15 & 0x3F);
+                    if (!Dreq(sel))
+                    {
+                        Wait(sel);
+                        continue;
+                    }
+                    Consume(sel);
                     Transfer(n);
                     any = true;
                 }
@@ -187,11 +199,47 @@ public sealed class RpDma : RpPeripheral
         33 => Chip.I2cs[0].RxReady,
         34 => Chip.I2cs[1].TxReady,
         35 => Chip.I2cs[1].RxReady,
+        >= 24 and <= 31 => Chip.Pwm.WrapReady(sel - 24),
         36 => Chip.Adc.FifoReady,
         0x3F => true,
-        >= 0x3B and <= 0x3E => true,
+        >= 0x3B and <= 0x3E => TimerAvailable(sel - 0x3B) > 0,
         _ => false,
     };
+
+    private void Consume(int sel)
+    {
+        if (sel is >= 24 and <= 31) Chip.Pwm.ConsumeWrap(sel - 24);
+        else if (sel is >= 0x3B and <= 0x3E) _timerUsed[sel - 0x3B]++;
+    }
+
+    /// <summary>Un canal espera a su DREQ: los que dependen del tiempo (PWM, temporizadores) se despiertan solos.</summary>
+    private void Wait(int sel)
+    {
+        if (sel is >= 24 and <= 31) Chip.Pwm.WakeDmaAtWrap(sel - 24);
+        else if (sel is >= 0x3B and <= 0x3E)
+        {
+            int k = sel - 0x3B;
+            uint x = _timer[k] >> 16, y = _timer[k] & 0xFFFF;
+            if (x == 0 || y == 0) return;
+            // El instante del DREQ siguiente: (usados + 1)·Y/X ciclos de clk_sys desde que se puso el temporizador.
+            ulong cycles = (ulong)Math.Ceiling((_timerUsed[k] + 1) * (double)y / x);
+            _timerEvents[k] ??= new RpEvent(Chip, _ => Poll());
+            // Un ns de margen: el paso de ciclos a ps redondea hacia abajo y el DREQ aún no estaría (y se rearmaría en el mismo instante).
+            _timerEvents[k]!.Arm(Math.Max(Chip.NowPs + 1000, _timerFrom[k] + RpClocks.Ps(cycles, Chip.Clocks.SysHz) + 1000));
+        }
+    }
+
+    private readonly ulong[] _timerFrom = new ulong[4], _timerUsed = new ulong[4];
+    private readonly RpEvent?[] _timerEvents = new RpEvent?[4];
+
+    /// <summary>DREQ disponibles del temporizador k: X/Y por ciclo de clk_sys desde que se escribió (§2.5.5.2).</summary>
+    private long TimerAvailable(int k)
+    {
+        uint x = _timer[k] >> 16, y = _timer[k] & 0xFFFF;
+        if (x == 0 || y == 0) return 0;
+        ulong cycles = (ulong)((UInt128)(Chip.NowPs - _timerFrom[k]) * Chip.Clocks.SysHz / 1_000_000_000_000);
+        return (long)((UInt128)cycles * x / y) - (long)_timerUsed[k];
+    }
 
     private void Transfer(int n)
     {

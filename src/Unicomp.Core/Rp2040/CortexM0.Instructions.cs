@@ -65,7 +65,8 @@ public sealed partial class CortexM0
         // La búsqueda de instrucciones va directa a la SRAM y a la flash (lo de cada ciclo); el resto, por el bus.
         ushort op = pc - 0x20000000u < (uint)Sram.Length ? System.Buffers.Binary.BinaryPrimitives.ReadUInt16LittleEndian(Sram.AsSpan((int)(pc - 0x20000000u)))
             : pc - 0x10000000u < 0x01000000u && (int)(pc & 0xFFFFFF) < Flash.Length - 1 ? System.Buffers.Binary.BinaryPrimitives.ReadUInt16LittleEndian(Flash.AsSpan((int)(pc & 0xFFFFFF)))
-            : _bus.Read16(this, pc);
+            : pc >= 0x40000000u ? (ushort)0xDEFE : _bus.Read16(this, pc);
+        // Las zonas de periféricos, SIO y PPB son XN (B3.1): buscar ahí una instrucción es un UDF, un HardFault.
         Tracer?.Invoke(this, pc, op);
         uint next = pc + 2;
         _r[15] = next;
@@ -239,6 +240,12 @@ public sealed partial class CortexM0
                 }
                 if (cond == 0xF)
                 {
+                    // Un SVC que no puede tomarse ya (PRIMASK o una prioridad que no es mayor) sube a HardFault (B1.5.12).
+                    if (Priority(ExcSvc) >= ExecutionPriority())
+                    {
+                        Fault("SVC sin poder tomarse (PRIMASK o prioridad)");
+                        break;
+                    }
                     _pending |= 1ul << ExcSvc;
                     _attention = true;
                     break;

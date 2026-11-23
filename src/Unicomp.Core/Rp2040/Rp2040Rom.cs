@@ -219,6 +219,7 @@ internal sealed class Rp2040Rom(Rp2040Chip chip)
 
     public void Core1Off()
     {
+        chip.Core1.ClearState();
         chip.Core1.Off = true;
         _waiting = false;
     }
@@ -226,6 +227,7 @@ internal sealed class Rp2040Rom(Rp2040Chip chip)
     /// <summary>Al soltar el núcleo 1: vacía su buzón, manda un 0 al núcleo 0 y espera la secuencia de lanzamiento.</summary>
     public void Core1Restart()
     {
+        chip.Core1.ClearState();
         chip.Core1.Off = true;
         chip.Sio.Drain(1);
         (_waiting, _step) = (true, 0);

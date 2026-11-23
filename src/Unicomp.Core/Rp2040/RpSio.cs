@@ -224,10 +224,15 @@ public sealed class RpSio(Rp2040Chip chip) : RpPeripheral(chip)
             Array.Clear(_ctrl);
         }
 
+        /// <summary>
+        /// Los resultados de los dos carriles y FULL. Cada carril: su entrada (la suya o la del otro con CROSS_INPUT), desplazada,
+        /// enmascarada y con signo, más su BASE (ADD_RAW suma la entrada sin enmascarar), con FORCE_MSB. BLEND (interpolador 0): el
+        /// carril 1 mezcla BASE0 y BASE1 con los 8 bits bajos de su valor enmascarado y el carril 0 no suma BASE0; FULL no lleva el
+        /// carril 1. CLAMP (interpolador 1): el carril 0 queda entre BASE0 y BASE1, sin sumar.
+        /// </summary>
         private (uint Lane0, uint Lane1, uint Full) Compute()
         {
-            var raw = new uint[2];
-            var result = new uint[2];
+            Span<uint> masked = stackalloc uint[2], result = stackalloc uint[2];
             for (int lane = 0; lane < 2; lane++)
             {
                 uint c = _ctrl[lane];
@@ -235,31 +240,39 @@ public sealed class RpSio(Rp2040Chip chip) : RpPeripheral(chip)
                 uint input = _accum[(c >> 16 & 1) != 0 ? 1 - lane : lane];
                 uint shifted = shift == 0 ? input : input >> shift;
                 uint mask = msb >= lsb ? (uint)(((1ul << (msb - lsb + 1)) - 1) << lsb) : 0;
-                uint masked = shifted & mask;
-                if ((c >> 15 & 1) != 0 && msb < 31 && (masked >> msb & 1) != 0) masked |= ~0u << (msb + 1);
-                raw[lane] = masked;
-                // ADD_RAW: el resultado del carril lleva la entrada sin desplazar ni enmascarar (no cambia FULL).
-                result[lane] = ((c >> 18 & 1) != 0 ? input : masked) | (c >> 19 & 3) << 28;
+                uint m = shifted & mask;
+                if ((c >> 15 & 1) != 0 && msb < 31 && (m >> msb & 1) != 0) m |= ~0u << (msb + 1);
+                masked[lane] = m;
+                result[lane] = ((c >> 18 & 1) != 0 ? input : m) + _base[lane];
             }
-            uint l0 = result[0] + _base[0], l1 = result[1] + _base[1];
-            if ((_ctrl[0] >> 21 & 1) != 0 && number == 0)
+            bool blend = number == 0 && (_ctrl[0] >> 21 & 1) != 0, clamp = number == 1 && (_ctrl[0] >> 22 & 1) != 0;
+            uint full = _base[2] + masked[0] + masked[1];
+            if (blend)
             {
-                // Mezcla: carril 1 = BASE0 + (BASE1 − BASE0)·alfa/256, con alfa los 8 bits bajos del carril 1.
-                uint alpha = raw[1] & 0xFF;
-                bool signed = (_ctrl[1] >> 15 & 1) != 0;
-                l1 = signed
+                uint alpha = masked[1] & 0xFF;
+                result[1] = (_ctrl[1] >> 15 & 1) != 0
                     ? (uint)((int)_base[0] + (int)(((long)(int)_base[1] - (int)_base[0]) * alpha >> 8))
-                    : (uint)(_base[0] + (uint)(((ulong)(_base[1] - _base[0]) * alpha) >> 8));
-                l0 = _base[0] + raw[0];
+                    : _base[0] + (uint)(((long)_base[1] - _base[0]) * alpha >> 8);
+                result[0] = (_ctrl[0] >> 18 & 1) != 0 ? result[0] - _base[0] : masked[0];
+                full = _base[2] + masked[0];
             }
-            if ((_ctrl[0] >> 22 & 1) != 0 && number == 1)
+            if (clamp)
             {
                 bool signed = (_ctrl[0] >> 15 & 1) != 0;
-                l0 = signed ? (uint)Math.Clamp((int)raw[0], (int)_base[0], (int)_base[1]) : Math.Clamp(raw[0], _base[0], _base[1]);
+                uint v = masked[0];
+                result[0] = signed
+                    ? (uint)Math.Max((int)_base[0], Math.Min((int)_base[1], (int)v))
+                    : Math.Max(_base[0], Math.Min(_base[1], v));
             }
-            if ((_ctrl[0] >> 17 & 1) != 0) (l0, l1) = (l1, l0);
-            uint full = _base[2] + raw[0] + raw[1];
-            return (l0, l1, full);
+            for (int lane = 0; lane < 2; lane++) result[lane] |= (_ctrl[lane] >> 19 & 3) << 28;
+            return (result[0], result[1], full);
+        }
+
+        /// <summary>POP: cada acumulador toma el resultado de su carril, o el del otro con CROSS_RESULT.</summary>
+        private void Pop(uint l0, uint l1)
+        {
+            _accum[0] = (_ctrl[0] >> 17 & 1) != 0 ? l1 : l0;
+            _accum[1] = (_ctrl[1] >> 17 & 1) != 0 ? l0 : l1;
         }
 
         public uint Read(uint offset)
@@ -272,9 +285,9 @@ public sealed class RpSio(Rp2040Chip chip) : RpPeripheral(chip)
                 case 0x08: return _base[0];
                 case 0x0C: return _base[1];
                 case 0x10: return _base[2];
-                case 0x14: Write(0x00, l0); Write(0x04, l1); return l0;
-                case 0x18: Write(0x00, l0); Write(0x04, l1); return l1;
-                case 0x1C: Write(0x00, l0); Write(0x04, l1); return full;
+                case 0x14: Pop(l0, l1); return l0;
+                case 0x18: Pop(l0, l1); return l1;
+                case 0x1C: Pop(l0, l1); return full;
                 case 0x20: return l0;
                 case 0x24: return l1;
                 case 0x28: return full;

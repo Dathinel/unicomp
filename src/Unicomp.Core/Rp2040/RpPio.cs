@@ -546,6 +546,9 @@ public sealed class RpPio : RpPeripheral
         /// <summary>Stall: la instrucción se repite en el próximo despertar (side-set ya aplicado; el retardo no corre).</summary>
         private int Stall(int reason)
         {
+            // FDEBUG (§3.7): TXSTALL al pararse por la FIFO TX vacía, RXSTALL por la RX llena.
+            if (reason == WakeTx) _pio._fdebug |= 1u << (24 + Number);
+            else if (reason == WakeRx) _pio._fdebug |= 1u << Number;
             _waitingFor = reason;
             _stalledOp = _currentOp;
             return -1;

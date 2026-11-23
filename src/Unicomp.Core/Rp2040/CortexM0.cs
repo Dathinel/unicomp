@@ -178,6 +178,19 @@ public sealed partial class CortexM0
     /// <summary>El reinicio: SP y PC del vector de <paramref name="vtor"/>, modo hilo privilegiado con el MSP.</summary>
     public void Reset(uint vtor)
     {
+        ClearState();
+        Vtor = vtor;
+        _r[13] = _bus.Read32(this, vtor) & ~3u;
+        _r[14] = 0xFFFFFFFF;
+        uint pc = _bus.Read32(this, vtor + 4);
+        _r[15] = pc & ~1u;
+        Off = false;
+        _attention = true;
+    }
+
+    /// <summary>Todo el estado del procesador a su reinicio, sin leer la tabla de vectores (la PSM reiniciando el núcleo 1, §2.13).</summary>
+    public void ClearState()
+    {
         Array.Clear(_r);
         (_n, _z, _c, _v, _primask, _spsel, _npriv, _ipsr) = (false, false, false, false, false, false, false, 0);
         (_active, _pending, _enabled, _event, _sleeping, _wfi, _sevOnPend, _sleepDeep) = (0, 0, 0, false, false, false, false, false);
@@ -185,15 +198,11 @@ public sealed partial class CortexM0
         (_priSvc, _priPendSv, _priSysTick) = (0, 0, 0);
         Locked = false;
         FaultReason = null;
-        Vtor = vtor;
+        _faulting = false;
+        _irqLevels = 0;
+        Vtor = 0;
         SysTick.Reset();
         _msp = _psp = 0;
-        _r[13] = _bus.Read32(this, vtor) & ~3u;
-        _r[14] = 0xFFFFFFFF;
-        uint pc = _bus.Read32(this, vtor + 4);
-        _r[15] = pc & ~1u;
-        Off = false;
-        _attention = true;
     }
 
     /// <summary>Arranca en <paramref name="pc"/> con <paramref name="sp"/> (la bootrom lanzando el núcleo 1 o el boot2).</summary>
@@ -313,11 +322,13 @@ public sealed partial class CortexM0
         if (FaultLog.Count < 16) FaultLog.Add($"0x{_instructionPc:X8}: {reason}");
         // El retorno del HardFault es la instrucción que falló.
         _r[15] = _instructionPc;
-        if (_ipsr == ExcHardFault || _ipsr == ExcNmi || _faulting)
+        // Solo un fallo dentro del HardFault o del NMI bloquea (B1.5.15); otro en la misma instrucción, con el HardFault ya pendiente, no.
+        if (_ipsr == ExcHardFault || _ipsr == ExcNmi)
         {
             Locked = true;
             return;
         }
+        if (_faulting) return;
         _faulting = true;
         _pending |= 1ul << ExcHardFault;
         _attention = true;
@@ -475,7 +486,12 @@ public sealed partial class CortexM0
         else if (!Off && !Locked && !_sleeping)
         {
             ushort op = _bus.Read16(this, _r[15]);
-            if ((op & 0xFF00) == 0xBE00) Fault("BKPT");
+            if ((op & 0xFF00) == 0xBE00)
+            {
+                // Con el depurador, BKPT para (no da HardFault): el paso se queda en él.
+                if (DebuggerAttached) AtBreak = true;
+                else Fault("BKPT");
+            }
             else Step();
         }
         _attention = true;
@@ -561,15 +577,15 @@ public sealed partial class CortexM0
     }
 
     /// <summary>Lo que ve el depurador: memoria sin fallos (el PPB incluido).</summary>
-    public uint DebugRead32(uint a) => a >= 0xE0000000 ? Ppb.Read(this, a & ~3u) : _bus.Faults(a) ? 0 : _bus.Read32(this, a & ~3u);
+    public uint DebugRead32(uint a) => a >= 0xE0000000 ? Ppb.Read(this, a & ~3u, peek: true) : _bus.Faults(a) ? 0 : _bus.Read32(this, a & ~3u);
 
     // ── PPB: SysTick, NVIC y SCB ──────────────────────────────────────────────────────────────────────────────────────
 
     private static class Ppb
     {
-        public static uint Read(CortexM0 c, uint a) => a switch
+        public static uint Read(CortexM0 c, uint a, bool peek = false) => a switch
         {
-            0xE000E010 => c.SysTick.ReadCsr(),
+            0xE000E010 => peek ? c.SysTick.PeekCsr() : c.SysTick.ReadCsr(),
             0xE000E014 => c.SysTick.Reload,
             0xE000E018 => c.SysTick.Current(c.Cycle),
             0xE000E01C => 0x00000000,
@@ -594,7 +610,7 @@ public sealed partial class CortexM0
             switch (a)
             {
                 case 0xE000E010: c.SysTick.WriteCsr(v, c.Cycle); c.SysTickChanged?.Invoke(c); break;
-                case 0xE000E014: c.SysTick.Reload = v & 0xFFFFFF; break;
+                case 0xE000E014: c.SysTick.Reload = v & 0xFFFFFF; c.SysTickChanged?.Invoke(c); break;
                 case 0xE000E018: c.SysTick.ClearCurrent(c.Cycle); c.SysTickChanged?.Invoke(c); break;
                 case 0xE000E100: c._enabled |= v; c._attention = true; break;
                 case 0xE000E180: c._enabled &= ~v; break;
@@ -699,6 +715,8 @@ public sealed class SysTick
 
     public void Reset() => (_csr, _loadedAt, _loadedValue, _countFlag, Reload) = (0, 0, 0, false, 0);
 
+    public uint PeekCsr() => _csr | (_countFlag ? 1u << 16 : 0);
+
     public uint ReadCsr()
     {
         uint v = _csr | (_countFlag ? 1u << 16 : 0);
@@ -734,8 +752,10 @@ public sealed class SysTick
     /// <summary>El próximo ciclo en que llega a 0 (o <see cref="ulong.MaxValue"/>).</summary>
     public ulong NextZero(ulong cycle)
     {
-        if (!Enabled || Reload == 0 && _loadedValue == 0) return ulong.MaxValue;
+        if (!Enabled) return ulong.MaxValue;
         uint current = Current(cycle);
+        // RVR = 0 lo para en la siguiente vuelta (B3.3.1).
+        if (Reload == 0 && current == 0) return ulong.MaxValue;
         ulong per = Math.Max(1, CyclesPerTick);
         ulong ticks = current == 0 ? (ulong)Reload + 1 : current;
         return cycle + ticks * per;

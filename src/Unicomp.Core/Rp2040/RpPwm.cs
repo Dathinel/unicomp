@@ -16,6 +16,8 @@ public sealed class RpPwm : RpPeripheral
         public ulong StartPs;
         public uint StartCtr;
         public ulong Counted;
+        // Vueltas contadas hasta StartPs, la marca de INTR (vueltas ya vistas) y la del DREQ del DMA.
+        public ulong Wraps, IntrMark, DmaMark;
     }
 
     private readonly Slice[] _s = new Slice[8];
@@ -74,8 +76,12 @@ public sealed class RpPwm : RpPeripheral
         return pos <= s.Top ? (uint)pos : (uint)(Period(s) - pos);
     }
 
+    /// <summary>Vueltas del contador desde que se encendió el chip (las de antes de cada cambio, más las de ahora).</summary>
+    private ulong WrapCount(Slice s) => s.Wraps + (s.StartCtr + (Running(s) ? TicksSince(s, Chip.NowPs) : 0) + s.Counted) / Period(s);
+
     private void Rebase(Slice s)
     {
+        s.Wraps = WrapCount(s);
         s.StartCtr = (uint)Position(s);
         s.Counted = 0;
         s.StartPs = Chip.NowPs;
@@ -144,13 +150,36 @@ public sealed class RpPwm : RpPeripheral
         return offset switch
         {
             0xA0 => Enables(),
-            0xA4 => _intr,
+            0xA4 => Intr(),
             0xA8 => _inte,
             0xAC => _intf,
-            0xB0 => (_intr | _intf) & _inte,
+            0xB0 => (Intr() | _intf) & _inte,
             _ => 0,
         };
     }
+
+    /// <summary>INTR (§4.5) es el estado crudo: la porción dio la vuelta desde que se borró, haya o no IRQ.</summary>
+    private uint Intr()
+    {
+        uint v = _intr;
+        for (int i = 0; i < 8; i++)
+            if (WrapCount(_s[i]) > _s[i].IntrMark) v |= 1u << i;
+        return v;
+    }
+
+    /// <summary>DREQ_PWM_WRAPn: una transferencia por vuelta de la porción.</summary>
+    public bool WrapReady(int n) => WrapCount(_s[n]) > _s[n].DmaMark;
+
+    public void ConsumeWrap(int n) => _s[n].DmaMark = Math.Max(_s[n].DmaMark + 1, WrapCount(_s[n]) - 1);
+
+    /// <summary>El DMA espera la próxima vuelta de la porción: el evento de vuelta lo despierta.</summary>
+    public void WakeDmaAtWrap(int n)
+    {
+        _dmaWaiting |= 1u << n;
+        ArmWrap(n);
+    }
+
+    private uint _dmaWaiting;
 
     private uint Enables()
     {
@@ -197,7 +226,15 @@ public sealed class RpPwm : RpPeripheral
                 }
                 break;
             }
-            case 0xA4: _intr = ClearOnOne(_intr, value, mask) & 0xFF; Irq(); break;
+            case 0xA4:
+            {
+                uint clear = mask == 0xFFFFFFFF ? value : mask;
+                for (int i = 0; i < 8; i++)
+                    if ((clear >> i & 1) != 0) _s[i].IntrMark = WrapCount(_s[i]);
+                _intr = ClearOnOne(_intr, value, mask) & 0xFF;
+                Irq();
+                break;
+            }
             case 0xA8:
                 _inte = Merge(_inte, value, mask) & 0xFF;
                 for (int i = 0; i < 8; i++) ArmWrap(i);
@@ -217,19 +254,24 @@ public sealed class RpPwm : RpPeripheral
     private void ArmWrap(int n)
     {
         var s = _s[n];
-        if ((_inte >> n & 1) == 0 || !Running(s))
+        if (((_inte | _dmaWaiting) >> n & 1) == 0 || !Running(s))
         {
             _wrap[n].Cancel();
             return;
         }
         ulong left = Period(s) - Position(s);
-        _wrap[n].Arm(Chip.NowPs + Math.Max(1, PsOfTicks(s, left)));
+        // Un ps tras la vuelta: el redondeo del paso de tics a ps no la deja un tic antes.
+        _wrap[n].Arm(Chip.NowPs + Math.Max(1, PsOfTicks(s, left)) + 1);
     }
 
     private void Wrapped(int n)
     {
-        _intr |= 1u << n;
         Irq();
+        if ((_dmaWaiting >> n & 1) != 0)
+        {
+            _dmaWaiting &= ~(1u << n);
+            Chip.Dma.Poll();
+        }
         ArmWrap(n);
     }
 
@@ -256,5 +298,5 @@ public sealed class RpPwm : RpPeripheral
         }
     }
 
-    private void Irq() => Chip.SetIrq(Rp2040Chip.IrqPwmWrap, ((_intr | _intf) & _inte) != 0);
+    private void Irq() => Chip.SetIrq(Rp2040Chip.IrqPwmWrap, ((Intr() | _intf) & _inte) != 0);
 }

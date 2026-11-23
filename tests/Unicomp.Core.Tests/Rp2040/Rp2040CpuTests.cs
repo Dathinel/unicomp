@@ -14,7 +14,7 @@ public sealed class Rp2040CpuTests
     private const ulong Us = 1_000_000;
 
     /// <summary>Un chip con un programa en la SRAM: tabla de vectores en 0x20000000 (SP 0x20040000) y el código en 0x20000100.</summary>
-    private static (Rp2040Chip Chip, RpTraceHost Host) Program(ushort[] code, params (int Vector, int Offset)[] handlers)
+    internal static (Rp2040Chip Chip, RpTraceHost Host) Program(ushort[] code, params (int Vector, int Offset)[] handlers)
     {
         var image = new byte[0x100 + code.Length * 2];
         BinaryPrimitives.WriteUInt32LittleEndian(image, 0x20040000);

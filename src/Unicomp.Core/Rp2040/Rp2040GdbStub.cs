@@ -27,7 +27,7 @@ public sealed class Rp2040GdbStub : IDisposable
     private readonly Rp2040Chip _chip;
     private readonly TcpListener _listener;
     private readonly Thread _thread;
-    private readonly object _gate = new();
+    private readonly object _gate;
     private readonly HashSet<uint> _breaks = [];
     private NetworkStream? _stream;
     private volatile bool _halted, _step, _closed, _resume, _attaching;
@@ -36,6 +36,7 @@ public sealed class Rp2040GdbStub : IDisposable
     public Rp2040GdbStub(Rp2040Chip chip, string reference)
     {
         _chip = chip;
+        _gate = chip.Sync;
         foreach (var c in chip.Cores) c.DebuggerAttached = true;
         _listener = new TcpListener(IPAddress.Loopback, 0);
         _listener.Start();

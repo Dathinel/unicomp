@@ -2394,3 +2394,27 @@ Las decisiones del diseño se tomaron sin preguntar; las desviaciones van abajo 
 - **Pico W:** el CYW43439 (Wi-Fi, Bluetooth y su LED) no se emula; el resto corre.
 - **No emulado** (un bloque sin emular avisa al tocarlo): DORMANT, el sniffer del DMA, SPI e I²C esclavos, los formatos TI y Microwire del SPI, CTS/RTS de la UART, la caché de XIP (se lee siempre sin esperas) y las alarmas del RTC. Los periféricos cuestan lo mismo que la SRAM (sin esperas del bus).
 - **Los stubs de Jedi** son los del ESP32 (`micropython-esp32-stubs`): `rp2.PIO` no se completa (los del rp2 no se descargaron: no estaba autorizado).
+
+### Revisión de F10 (23-nov, revisión de lectura independiente, 17 hallazgos)
+
+La hizo un agente de Claude aparte (la Cuadrilla no se usó en esta ronda), sin ver estas notas, contra ARMv6-M, la hoja del RP2040 y el pico-sdk. Los 17 son reales; cada uno tiene su prueba en `Rp2040RevisionTests` (escritas con el arreglo ya hecho: no se vieron fallar antes).
+
+| # | Hallazgo | Gravedad | Qué se hizo |
+|---|---|---|---|
+| 1 | El SysTick de un núcleo dormido, apagado o bloqueado se rearmaba en el mismo instante: el reloj quedaba dando vueltas | alta | se cuenta desde el reloj de ahora |
+| 2 | FDEBUG no ponía TXSTALL ni RXSTALL (SdFat por PIO y los Wiznet esperan por ellos) | alta | se ponen al pararse por la FIFO |
+| 3 | Dos fallos en la misma instrucción (LDM, POP {pc}) bloqueaban en vez de dar HardFault | media | solo bloquea un fallo dentro del HardFault o del NMI (B1.5.15) |
+| 4 | Reiniciar el núcleo 1 por la PSM no lo reiniciaba (bloqueado, IPSR, NVIC) | media | `ClearState` al apagarlo y al soltarlo |
+| 5 | Tras un reinicio las líneas de IRQ quedaban altas y la interrupción no volvía a saltar | media | `IrqLevels = 0` en cada núcleo |
+| 6 | Un reinicio tiraba los eventos que había puesto el mundo (entradas, 1-Wire, depurador) | media | ya no se vacía la cola: cada periférico cancela los suyos |
+| 7 | La UART por DMA se paraba al llenarse su FIFO | media | al sacar un byte se mira otra vez el DREQ |
+| 8 | Sin DREQ del PWM y los temporizadores del DMA daban todas las transferencias de golpe | media | DREQ de vuelta del PWM y ritmo X/Y·clk_sys con su evento |
+| 9 | Escribir memoria desde gdb tocaba la cola de eventos y las salidas desde otro hilo | media | el cerrojo del chip (`Sync`) en el gdbstub y en lo que entra del mundo |
+| 10 | El interpolador: CROSS_RESULT y BLEND fuera de la hoja y `Math.Clamp` que lanzaba con BASE0 > BASE1 | media | por carril en POP, BLEND y CLAMP de §2.3.1.6, sin lanzar |
+| 11 | El SysTick con RVR = 0 saltaba en cada ciclo; escribir RVR no lo rearmaba | baja-media | RVR = 0 lo para (B3.3.1) y escribirlo rearma |
+| 12 | INTR del PWM solo marcaba la vuelta con la IRQ encendida | baja-media | INTR es el crudo: las vueltas se cuentan al leer |
+| 13 | Buscar instrucciones en la E/S, el SIO o el PPB las leía (con efectos) y las ejecutaba | baja-media | zonas XN: UDF y HardFault |
+| 14 | Un SVC que no podía tomarse quedaba pendiente | baja | sube a HardFault (B1.5.12) |
+| 15 | Un paso del depurador sobre un BKPT daba HardFault | baja | para sin ejecutarlo |
+| 16 | Leer el SSI o el CSR del SysTick desde gdb tenía efectos | baja | lectura sin efectos (`Peek`, `PeekCsr`) |
+| 17 | Escribir con la FIFO TX llena de la UART ponía OERIS | baja | el dato se pierde sin bandera |
