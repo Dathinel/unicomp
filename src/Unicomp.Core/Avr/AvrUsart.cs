@@ -28,7 +28,7 @@ public sealed class AvrUsart : AvrPeripheral
     public AvrUsart(AvrCore core, Spec spec, AvrPorts pins, Action<ulong, uint, uint, byte> tx, Action<string>? notice = null) : base(core)
     {
         (_s, _pins, _tx) = (spec, pins, tx);
-        core.MapIo(spec.Udr, _ => ReadData(), (_, v) => WhenRunning(() => WriteData(v)));
+        core.MapIo(spec.Udr, _ => ReadData(), (_, v) => WriteData(v));
         core.MapPeek(spec.Udr, () => _fifo.TryPeek(out byte head) ? head : (byte)0);
         core.MapIo(spec.Ucsra, _ => _a, (_, v) => { _a = (byte)((_a & ~0x03 & ~(v & 0x40)) | (v & 0x03)); Irqs(); });
         core.MapIo(spec.Ucsrb, _ => _b, (_, v) => WriteControl(v));
@@ -110,7 +110,8 @@ public sealed class AvrUsart : AvrPeripheral
     private void WriteData(byte v)
     {
         if ((_b & 0x08) == 0) return;
-        if (_txEnd == ulong.MaxValue) StartFrame(Now, v);
+        // Parada (gdb con el micro dormido), el byte se queda en el búfer (UDRE a 0) y la trama sale al volver el reloj.
+        if (_txEnd == ulong.MaxValue && !Frozen) StartFrame(Now, v);
         else if (_buffer is null)
         {
             _buffer = v;
@@ -152,6 +153,15 @@ public sealed class AvrUsart : AvrPeripheral
         int signal = _s.Index switch { 0 => Signal, 1 => 17, 2 => 198, _ => 255 };
         _pins.SetOverride(_s.TxGpio, (_b & 0x08) != 0 ? new PinOverride(true, true, Signal: signal) : null);
         _pins.SetOverride(_s.RxGpio, (_b & 0x10) != 0 ? new PinOverride(false, null, Signal: signal) : null);
+    }
+
+    protected override void Resumed()
+    {
+        if (_txEnd != ulong.MaxValue || _buffer is not int next) return;
+        _buffer = null;
+        _a |= 0x20;
+        StartFrame(Core.Cycle, (byte)next);
+        Irqs();
     }
 
     protected override void Shift(ulong by)
