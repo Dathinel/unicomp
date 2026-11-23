@@ -22,6 +22,8 @@ public static partial class UnicompFolder
     // alguna no cuadra, es que lo está escribiendo otro (o llegó a medias por OneDrive): vuelve a leer. Sin marcas, sin tiempos y
     // sin crear nada al leer.
     private const string HashesKey = "huellas";
+    // Inventario de propiedad, no señal para lectores ni plazo: sobrevive a un intento fallido, incluso al reiniciar.
+    private const string PendingFiles = ".unicomp-pendientes.json";
     // Lo que dejó la sexta pasada (marca y sello), que ya no se usa: guardar lo borra.
     private static readonly string[] Leftovers = [".unicomp-guardando", ".unicomp-sello"];
     private const int ReadAttempts = 40;
@@ -39,7 +41,7 @@ public static partial class UnicompFolder
 
     // El historial de E2 son .unicomp enteros: no van al repositorio (con Git, las versiones serán commits, E3).
     // El candado y sus cerrojos son de cada equipo; los comentarios (equipo/comentarios.json) sí viajan: son del grupo (§8.5).
-    private const string GitIgnore = ".unicomp-cache/\n.unicomp-historial/\nequipo/abierto-por.json\nequipo/*.lock\n.unicomp-guardar.lock\n*.unicomp-tmp\n";
+    private const string GitIgnore = ".unicomp-cache/\n.unicomp-historial/\nequipo/abierto-por.json\nequipo/*.lock\n.unicomp-guardar.lock\n*.unicomp-tmp\n.unicomp-pendientes.json\n";
     // E3 añadirá aquí merge=unicomp y diff=unicomp.
     private const string GitAttributes = "*.json text eol=lf\n*.ino text eol=lf\n*.py text eol=lf\n*.h text eol=lf\n*.cpp text eol=lf\n*.stl binary\n*.png binary\n*.brep binary\n";
 
@@ -97,9 +99,6 @@ public static partial class UnicompFolder
 
     private static void WriteLocked(string root, List<KeyValuePair<string, byte[]>> files)
     {
-        // Guardar borra lo que sobra: en una carpeta con archivos que no es un proyecto eso borraría lo de otro.
-        if (Directory.Exists(root) && !File.Exists(Path.Combine(root, IndexFile)) && ProjectFiles(root).Count > 0)
-            throw new IOException($"«{root}» ya tiene archivos y no es un proyecto de Unicomp: elige una carpeta nueva o vacía.");
         Directory.CreateDirectory(root);
         // Cada archivo por temporal y renombrado; unicomp.json, con las huellas, el último (Split lo deja al final).
         WriteFiles(root, files);
@@ -138,9 +137,47 @@ public static partial class UnicompFolder
 
     private static string HashOf(byte[] data) => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(data)).ToLowerInvariant();
 
+    private static HashSet<string> PendingWritten(string root)
+    {
+        string path = Path.Combine(root, PendingFiles);
+        var result = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (!File.Exists(path)) return result;
+        try
+        {
+            if (JsonNode.Parse(File.ReadAllBytes(path)) is not JsonArray array)
+                throw new InvalidDataException($"{PendingFiles}: el inventario pendiente no es válido.");
+            foreach (var item in array)
+            {
+                if (item is not JsonValue value || !value.TryGetValue<string>(out var name) || !Owned(name))
+                    throw new InvalidDataException($"{PendingFiles}: contiene una ruta no válida.");
+                CheckEntryName(name.StartsWith(CacheFolder, StringComparison.Ordinal) ? name[CacheFolder.Length..] : name);
+                result.Add(name);
+            }
+            return result;
+        }
+        catch (JsonException error)
+        {
+            throw new InvalidDataException($"{PendingFiles}: no se puede leer; repara el inventario o guarda en otra carpeta.", error);
+        }
+    }
+
     private static void WriteFiles(string root, List<KeyValuePair<string, byte[]>> files)
     {
         var written = PreviouslyWritten(root);
+        var pending = PendingWritten(root);
+        if (!File.Exists(Path.Combine(root, IndexFile)))
+        {
+            // Permite reintentar también el primer guardado fallido, sin adoptar archivos ajenos.
+            if (ProjectFiles(root).Any(name => !pending.Contains(name)))
+                throw new IOException($"«{root}» ya tiene archivos y no es un proyecto de Unicomp: elige una carpeta nueva o vacía.");
+            written = new HashSet<string>(pending, StringComparer.OrdinalIgnoreCase);
+        }
+        written?.UnionWith(pending);
+        // Se publica la propiedad ANTES de escribir: un fallo de escritura, borrado o publicación del índice no la pierde.
+        pending.UnionWith(files.Select(f => f.Key).Where(Owned));
+        var inventory = new JsonArray();
+        foreach (string name in pending.Order(StringComparer.Ordinal)) inventory.Add((JsonNode?)JsonValue.Create(name));
+        Collab.AtomicFile.Write(Path.Combine(root, PendingFiles), Encoding.UTF8.GetBytes(inventory.ToJsonString()));
         foreach (var (name, data) in files)
         {
             if (name != IndexFile) WriteChanged(name, data);
@@ -155,6 +192,7 @@ public static partial class UnicompFolder
         // Publicar después de los borrados: si uno falla, el índice anterior sigue diciendo qué debe borrar el reintento.
         var index = files.Single(f => f.Key == IndexFile);
         WriteChanged(index.Key, index.Value);
+        File.Delete(Path.Combine(root, PendingFiles));
         foreach (var (name, text) in new[] { (".gitignore", GitIgnore), (".gitattributes", GitAttributes) })
         {
             string path = Path.Combine(root, name);

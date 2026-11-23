@@ -139,7 +139,8 @@ public sealed class DocumentSession(EditorSession editor, AutosaveStore autosave
     /// no escribe. La ruta se fija al encolar: un Guardar que llegue detrás de un «Guardar como» aún en marcha va a la ruta nueva.
     /// <paramref name="allowed"/>, si se da, se mira justo antes de escribir (el candado de otra instancia pudo llegar mientras tanto).
     /// </summary>
-    public Task<SaveOutcome> SaveAsync(string path, CircuitViews views, Func<Task<byte[]?>> thumbnail, Func<bool>? allowed = null)
+    public Task<SaveOutcome> SaveAsync(string path, CircuitViews views, Func<Task<byte[]?>> thumbnail, Func<bool>? allowed = null,
+        Func<Task<bool>>? allowedAsync = null, Func<Task>? prepare = null)
     {
         ArgumentNullException.ThrowIfNull(thumbnail);
         string? before = Path;
@@ -163,9 +164,14 @@ public sealed class DocumentSession(EditorSession editor, AutosaveStore autosave
         return _queue.Enqueue(async () =>
         {
             if (!ReferenceEquals(views, editor.Views)) return Undo(SaveOutcome.Superseded);
+            // El destino ya quedó reservado al encolar; guardar código no retrasa esa reserva ni bloquea la interfaz.
+            if (prepare is not null) await prepare();
+            if (!ReferenceEquals(views, editor.Views)) return Undo(SaveOutcome.Superseded);
             byte[]? png = await thumbnail();
             if (!ReferenceEquals(views, editor.Views)) return Undo(SaveOutcome.Superseded);
             if (allowed is not null && !allowed()) return Undo(SaveOutcome.Blocked);
+            if (allowedAsync is not null && !await allowedAsync()) return Undo(SaveOutcome.Blocked);
+            if (!ReferenceEquals(views, editor.Views)) return Undo(SaveOutcome.Superseded);
             // El montaje se toma aquí; se comprime y se escribe en otro hilo: en una carpeta compartida guardar puede esperar a que
             // otra instancia termine el suyo (cerrojo de la carpeta), y esa espera no puede congelar la ventana.
             var write = editor.PrepareSave(png);

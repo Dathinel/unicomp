@@ -12,12 +12,18 @@ public sealed class CodeFile
     private readonly Dictionary<string, List<CodeDiagnostic>> _diagnostics = new(StringComparer.Ordinal);
     private List<CodeDiagnostic> _merged = [];
 
-    public CodeFile(string path, CodeDocument document, int tabSize = 2)
+    private readonly Action<string, byte[]> _write;
+    private readonly object _writeGate = new();
+    private long _saveRequest;
+    private long _writtenRequest;
+
+    public CodeFile(string path, CodeDocument document, int tabSize = 2, Action<string, byte[]>? write = null)
     {
         ArgumentException.ThrowIfNullOrEmpty(path);
         ArgumentNullException.ThrowIfNull(document);
         Path = System.IO.Path.GetFullPath(path);
         Document = document;
+        _write = write ?? WriteBytes;
         Editing = new CodeEditing(document, tabSize);
         Highlighter = new CodeHighlighter(document, string.Equals(System.IO.Path.GetExtension(path), ".py", StringComparison.OrdinalIgnoreCase));
         Folding = new CodeFolding(document);
@@ -61,10 +67,40 @@ public sealed class CodeFile
     /// <summary>Escribe el archivo (con su final de línea y codificación) y lo marca como guardado; primero a un temporal.</summary>
     public void Save()
     {
-        string temp = Path + ".unicomp-tmp";
-        File.WriteAllBytes(temp, Document.ToBytes());
-        File.Move(temp, Path, overwrite: true);
+        WriteSnapshot(Document.ToBytes(), ++_saveRequest);
         Document.MarkSaved();
+    }
+
+    /// <summary>Toma el texto en la interfaz; escribe fuera de ella y no marca como guardadas las ediciones posteriores.</summary>
+    public async Task SaveAsync()
+    {
+        byte[] bytes = Document.ToBytes();
+        int version = Document.Version;
+        long request = ++_saveRequest;
+        await Task.Run(() => WriteSnapshot(bytes, request));
+        if (Document.Version == version && request == _saveRequest) Document.MarkSaved();
+    }
+
+    private void WriteSnapshot(byte[] bytes, long request)
+    {
+        lock (_writeGate)
+        {
+            // Un guardado síncrono más reciente pudo adelantarse al trabajo que aún esperaba un hilo.
+            if (request < _writtenRequest) return;
+            _write(Path, bytes);
+            _writtenRequest = request;
+        }
+    }
+
+    private static void WriteBytes(string path, byte[] bytes)
+    {
+        string temp = $"{path}.{Guid.NewGuid():N}.unicomp-tmp";
+        try
+        {
+            File.WriteAllBytes(temp, bytes);
+            File.Move(temp, path, overwrite: true);
+        }
+        finally { if (File.Exists(temp)) File.Delete(temp); }
     }
 
     /// <summary>Sustituye los diagnósticos de una fuente por los que traen este archivo (los de otros archivos se ignoran).</summary>

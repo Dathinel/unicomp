@@ -40,7 +40,12 @@ internal sealed partial class MainWindow
         if (!HasChanges && Canvas.Code.HasUnsaved)
         {
             // Solo cambió código de un sketch enlazado (su carpeta, fuera del montaje): se guarda como hace el Arduino IDE.
-            Canvas.Code.SaveAll();
+            var outcome = await DocumentSavePipeline.RunAsync(async () =>
+            {
+                await Canvas.Code.SaveAllAsync();
+                return SaveOutcome.Saved;
+            }, closing, NotifyStillSaving, NotifySaveFailed);
+            if (outcome is not SaveOutcome.Saved || Canvas.Code.HasUnsaved) return false;
         }
 
         if (!HasChanges)
@@ -61,7 +66,7 @@ internal sealed partial class MainWindow
         switch (await DialogGate.ShowAsync(dialog))
         {
             case ContentDialogResult.Primary:
-                return await SaveAsync(saveAs: false, closing) && !HasChanges;
+                return await SaveAsync(saveAs: false, closing) && !HasChanges && !Canvas.Code.HasUnsaved;
             case ContentDialogResult.Secondary:
                 // Detrás de lo que haya en la cola: una copia de autoguardado en marcha no reaparece después de descartarla.
                 if (_document is { } discarded)
@@ -195,8 +200,6 @@ internal sealed partial class MainWindow
             return false;
         }
 
-        // Los archivos del sketch primero: los de dentro del montaje tienen que ir en lo que se escribe.
-        Canvas.Code.SaveAll();
         var views = document.Editor.Views;
         string? path = document.Path;
         try
@@ -213,15 +216,11 @@ internal sealed partial class MainWindow
                 _settings.Current.LastSaveFolder = Path.GetDirectoryName(path);
             }
 
-            if (BlockedByLock(path)) return false;
-            // El candado se vuelve a mirar en el turno de la cola, justo antes de escribir (otra instancia pudo tomarlo mientras tanto).
-            closing?.Start();
-            var saving = document.SaveAsync(path, views, CaptureThumbnailAsync, () => !BlockedByLock(path));
-            var outcome = await DocumentSaveWait.WaitAsync(saving, closing?.Remaining, NotifyStillSaving, error =>
-            {
-                App.WriteError(error.ToString());
-                Notify(NotificationSeverity.Error, "No se pudo guardar el montaje", error.Message);
-            });
+            // El candado se mira en el turno de la cola, fuera de la interfaz y justo antes de escribir.
+            var outcome = await DocumentSavePipeline.RunAsync(
+                () => document.SaveAsync(path, views, CaptureThumbnailAsync,
+                    allowedAsync: () => CanSaveAsync(path), prepare: Canvas.Code.SaveAllAsync),
+                closing, NotifyStillSaving, NotifySaveFailed);
             if (outcome is null) return false;
 
             switch (outcome)
@@ -245,6 +244,12 @@ internal sealed partial class MainWindow
             Notify(NotificationSeverity.Error, "No se pudo guardar el montaje", ex.Message);
             return false;
         }
+    }
+
+    private void NotifySaveFailed(Exception error)
+    {
+        App.WriteError(error.ToString());
+        Notify(NotificationSeverity.Error, "No se pudo guardar el montaje", error.Message);
     }
 
     private async Task<byte[]?> CaptureThumbnailAsync()

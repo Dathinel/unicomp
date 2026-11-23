@@ -214,19 +214,16 @@ internal sealed partial class MainWindow
         (_lockedFolder, _readOnlyFolder, _lockFailed) = (null, null, null);
     }
 
-    /// <summary>Guardar en una carpeta que otro tiene abierta no se hace: se avisa (Guardar como a otra sí).</summary>
-    private bool BlockedByLock(string path)
+    /// <summary>La lectura del candado al guardar puede esperar a la red; el aviso vuelve al hilo de la interfaz.</summary>
+    private async Task<bool> CanSaveAsync(string path)
     {
-        if (!UnicompFolder.IsFolderPath(path)) return false;
-        string folder = Path.GetFullPath(path).TrimEnd('\\', '/');
-        // La carpeta que esta ventana abrió en solo lectura, o cualquiera que otra instancia tenga abierta («Guardar como» desde otro proyecto).
-        // Solo se mira (una lectura): tomar el candado lo hace el latido, no el turno del guardado (sin escrituras en la interfaz, y
-        // sin el resultado de un TakeLock que no se miraba). Si quien la tenía ya se fue, se guarda.
-        var holder = ProjectLock.HeldByOther(folder, _instance, DateTimeOffset.Now);
-        if (holder is null) return false;
+        var holder = await Task.Run(() => UnicompFolder.IsFolderPath(path)
+            ? ProjectLock.HeldByOther(Path.GetFullPath(path).TrimEnd('\\', '/'), _instance, DateTimeOffset.Now)
+            : null);
+        if (holder is null) return true;
         Notify(NotificationSeverity.Warning, "No se guardó: el proyecto está abierto en otro equipo",
             $"{holder.Alias} lo tiene abierto. Usa Guardar como para guardar tus cambios en otra carpeta.");
-        return true;
+        return false;
     }
 
     /// <summary>Lo que «Comentar en» ofrece además de lo elegido, según la pestaña (§8.2).</summary>

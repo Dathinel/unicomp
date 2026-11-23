@@ -654,6 +654,29 @@ internal sealed partial class CodeView : UserControl, IEditorView
         return saved;
     }
 
+    private readonly Services.Documents.SerialWork _savingCode = new();
+
+    public bool SavingCode => _savingCode.Busy;
+
+    public Task<bool> DrainSavesAsync(TimeSpan maximum) => _savingCode.DrainAsync(maximum);
+
+    /// <summary>Guardado para Shell: la E/S no retiene la interfaz y sus fallos llegan a quien espera el cierre.</summary>
+    public Task SaveAllAsync()
+    {
+        // Conserva los archivos del documento que pidió guardar, aunque entretanto se abra otro montaje.
+        var files = _micros.Values.SelectMany(state => state.Files).ToArray();
+        return _savingCode.Enqueue(async () =>
+        {
+            foreach (var file in files.Where(f => f.Document.Modified))
+            {
+                await file.SaveAsync();
+                SavedInLanguage(file);
+            }
+            // El código incrustado ya está en memoria por KeepEmbedded; no se relee el disco en la interfaz.
+            RebuildTabs();
+        });
+    }
+
     /// <summary>Hay archivos de código sin guardar (en un sketch enlazado: los de dentro van ya con el montaje).</summary>
     public bool HasUnsaved => _micros.Values.Any(m => m.Files.Any(f => f.Document.Modified));
 

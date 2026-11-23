@@ -204,11 +204,12 @@ internal sealed partial class MainWindow : Window, IShellHost, IDisposable
             return;
         }
 
-        if (_document?.Busy == true || Team.Busy)
+        if (_document?.Busy == true || Team.Busy || Canvas.Code.SavingCode)
         {
             Hint("Terminando de guardar antes de cerrar…");
-            var drained = await Task.WhenAll(_document?.DrainAsync(closing.Remaining) ?? Task.FromResult(true), Team.DrainAsync(closing.Remaining));
-            if (!drained[0] || !drained[1])
+            var drained = await Task.WhenAll(_document?.DrainAsync(closing.Remaining) ?? Task.FromResult(true),
+                Team.DrainAsync(closing.Remaining), Canvas.Code.DrainSavesAsync(closing.Remaining));
+            if (drained.Any(done => !done))
             {
                 NotifyStillSaving();
                 return;
