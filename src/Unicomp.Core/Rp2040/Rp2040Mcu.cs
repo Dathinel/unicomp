@@ -41,6 +41,14 @@ public sealed class Rp2040Mcu : IMcuEngine, IRp2040Host
             _chip.Load(File.ReadAllBytes(options.Image));
             _chip.Rom2.FlashWritten += () => _flashDirty = true;
             _chip.Gpio.PadChanged += PadChanged;
+            if (options.PicoW)
+            {
+                // El LED de la placa va por WL_GPIO0 de la radio: sale al mundo como el número que lo nombra en la tarjeta.
+                _chip.AddCyw43().GpioChanged += (n, level) =>
+                {
+                    if (n == 0) ((IRp2040Host)this).PinChanged(_chip.NowNs, PinState.Create(McuFamily.Rp2040WlGpio0, PinMode.GpioOutput, level));
+                };
+            }
             if (options.Debug)
             {
                 _gdb = new Rp2040GdbStub(_chip, reference);
@@ -132,6 +140,58 @@ public sealed class Rp2040Mcu : IMcuEngine, IRp2040Host
     public void Release(ulong targetNs, CosimLayout.WorldBits flags) => _targetNs = targetNs;
 
     public bool SupportsBusCalls => true;
+
+    private II2cTarget? _i2cTarget;
+    private ISpiTarget? _spiTarget;
+
+    /// <summary>El I2C que el programa ponga en modo esclavo (el bus lo busca en cada transacción).</summary>
+    public II2cTarget? I2cTarget => _i2cTarget ??= new SlaveI2c(_chip);
+
+    /// <summary>El SPI que el programa ponga en modo esclavo.</summary>
+    public ISpiTarget? SpiTarget => _spiTarget ??= new SlaveSpi(_chip);
+
+    /// <summary>Los dos I2C del chip vistos como un esclavo: el direccionado, o el primero en modo esclavo.</summary>
+    private sealed class SlaveI2c(Rp2040Chip chip) : II2cTarget
+    {
+        private RpI2c? Current => chip.I2cs.FirstOrDefault(i => i.Addressed) ?? chip.I2cs.FirstOrDefault(i => i.SlaveOn);
+
+        public int SdaGpio => Current?.SdaGpio ?? -1;
+
+        public int SclGpio => Current?.SclGpio ?? -1;
+
+        public bool Answers(int address, bool read) => chip.I2cs.Any(i => i.Answers(address, read));
+
+        public bool Address(int address, bool read) => chip.I2cs.FirstOrDefault(i => i.Answers(address, read))?.Address(address, read) ?? false;
+
+        public bool Busy => chip.I2cs.Any(i => i.Busy);
+
+        public int Write(byte value, bool force = false) => chip.I2cs.FirstOrDefault(i => i.Addressed)?.Write(value, force) ?? 1;
+
+        public int Read(bool masterAck, bool force = false) => chip.I2cs.FirstOrDefault(i => i.Addressed)?.Read(masterAck, force) ?? 0xFF;
+
+        public void StopCondition()
+        {
+            foreach (var i in chip.I2cs) i.StopCondition();
+        }
+    }
+
+    /// <summary>Los dos SPI del chip vistos como un esclavo: el primero en modo esclavo.</summary>
+    private sealed class SlaveSpi(Rp2040Chip chip) : ISpiTarget
+    {
+        private RpSpi? Current => chip.Spis.FirstOrDefault(s => s.SlaveOn);
+
+        public int CsGpio => Current?.CsGpio ?? -1;
+
+        public int SckGpio => Current?.SckGpio ?? -1;
+
+        public int RxGpio => Current?.RxGpio ?? -1;
+
+        public int TxGpio => Current?.TxGpio ?? -1;
+
+        public IReadOnlyList<int> CsCandidates => [.. chip.Spis.SelectMany(s => s.CsCandidates)];
+
+        public byte Exchange(byte fromMaster) => Current?.Exchange(fromMaster) ?? 0xFF;
+    }
 
     public bool PostBusPins(ulong t, uint kind, ulong mask) => PostBusPinsWide(t, kind, mask);
 
@@ -258,8 +318,9 @@ public sealed class Rp2040Mcu : IMcuEngine, IRp2040Host
     double IRp2040Host.Analog(int row, ulong ns)
     {
         double v = Track(row, ns);
-        // GP29 de la Pico mide VSYS/3 por el divisor de la placa (no sale a ningún pin).
-        if (row == 3 && double.IsNaN(v) && _options.Gp29Volts is double fixedV) return fixedV;
+        // GP29 de la Pico mide VSYS/3 por el divisor de la placa (no sale a ningún pin); en la Pico W solo con GP25 (WL_CS) alto, y
+        // si no, lee el CLK de la radio, bajo: así distingue Arduino-Pico una placa de otra.
+        if (row == 3 && double.IsNaN(v) && _options.Gp29Volts is double fixedV) return _options.PicoW && !_chip.Gpio.Level(Cyw43439.PinCs) ? 0 : fixedV;
         return v;
     }
 
@@ -348,4 +409,7 @@ public sealed record Rp2040McuOptions(string Image)
     public double? Gp29Volts { get; init; } = (5.0 - 0.3) / 3;
 
     public double TemperatureC { get; init; } = 27;
+
+    /// <summary>La placa es una Pico W: lleva el CYW43439 (<see cref="Rp2040Chip.Cyw43"/>) en GP23–GP25 y GP29.</summary>
+    public bool PicoW { get; init; }
 }

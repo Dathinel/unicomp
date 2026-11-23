@@ -64,12 +64,12 @@ def pico(cn, radio):
     H["box"](f"{cn}_Flash", (0.012, 0.004, z + t + 0.0006), (0.005, 0.004, 0.0012), negro, c)
     H["box"](f"{cn}_Cristal", (0.0125, -0.005, z + t + 0.0004), (0.0032, 0.0025, 0.0008), metal, c)
     H["box"](f"{cn}_BOOTSEL", (-0.016, -0.004, z + t + 0.0009), (0.0045, 0.0035, 0.0018), blanco, c)
+    # El LED verde junto al USB: en la Pico va a GP25; en la Pico W, a WL_GPIO0 del CYW43439.
+    led = H["mat"](f"Mat_{cn}_LED", (0.2, 1.0, 0.2), emit=(0.1, 0.9, 0.1))
+    H["box"](f"{cn}_LED_{'WL_GPIO0' if radio else 'GP25'}", (-0.0215, 0.0068, z + t + 0.0004), (0.0016, 0.0008, 0.0008), led, c)
     if radio:
         H["box"](f"{cn}_Radio", (0.0185, 0, z + t + 0.0007), (0.010, 0.010, 0.0014), metal, c)
         H["box"](f"{cn}_Antena", (0.0235, 0, z + t + 0.0002), (0.003, 0.016, 0.0004), negro, c)
-    else:
-        led = H["mat"](f"Mat_{cn}_LED", (0.2, 1.0, 0.2), emit=(0.1, 0.9, 0.1))
-        H["box"](f"{cn}_LED_GP25", (-0.0215, 0.0068, z + t + 0.0004), (0.0016, 0.0008, 0.0008), led, c)
     # Los tres de depuración (SWCLK, GND, SWDIO) del extremo, como pads sin cabecera.
     for k in range(3):
         H["box"](f"{cn}_SWD_{k}", (0.0245, (k - 1) * paso, z + t + 0.0001), (0.0012, 0.0012, 0.0002), oro, c)
@@ -77,7 +77,7 @@ def pico(cn, radio):
     nombre = "Pico W" if radio else "Pico"
     return guardar(H, cn, cc,
                    f"Placa {nombre} (RP2040 de dos núcleos Cortex-M0+ a 133 MHz, 264 KiB de SRAM, 2 MiB de flash, USB micro-B, 40 pines machos para protoboard"
-                   + (", Wi-Fi y Bluetooth con el CYW43439" if radio else ", LED en GP25") + "). GPIO a 3,3 V (no admiten 5 V); 12 mA como mucho por pin.",
+                   + (", Wi-Fi y Bluetooth con el CYW43439, que también lleva el LED" if radio else ", LED en GP25") + "). GPIO a 3,3 V (no admiten 5 V); 12 mA como mucho por pin.",
                    f"plano mecánico de la hoja de la placa {nombre} (§2.1: 51 x 21 mm, paso de 0,1 in y 17,78 mm entre filas); detalle de componentes inferido",
                    {"asiento_mm": largo * 1000,
                     "numeracion": "fila 1 del pin 1 (GP0, junto al USB) al 20 (GP15), fila 2 del 21 (GP16) al 40 (VBUS); GND a GND_8 son la misma masa; GP23, GP24, GP25 y GP29 son internos de la placa"})

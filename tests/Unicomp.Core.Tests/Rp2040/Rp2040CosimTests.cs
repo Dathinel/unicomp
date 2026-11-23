@@ -27,7 +27,7 @@ internal sealed class Rp2040Host : IMcuHost
 
     public IMcuEngine Open(string reference, ComponentDefinition board)
     {
-        var engine = new Rp2040Mcu(reference, new Rp2040McuOptions(_images[reference]));
+        var engine = new Rp2040Mcu(reference, new Rp2040McuOptions(_images[reference]) { PicoW = board.Id == "Placa_Pico_W" });
         Opened.Add(engine);
         return engine;
     }

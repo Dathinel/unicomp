@@ -4,7 +4,9 @@ namespace Unicomp.Core.Rp2040;
 /// Una UART PL011 (§4.2): FIFO de 32 en cada sentido (o de 1 sin FEN), baudios = clk_peri·4 / (64·IBRD + FBRD) tomados al escribir
 /// LCR_H, trama de 1 + 5–8 + paridad + 1–2 bits; interrupciones de recepción por umbral (IFLS), de tiempo de espera (32 bits sin datos),
 /// de envío por umbral y de desbordamiento. Cada byte sale hacia el mundo al empezar su trama, como la frontera de F1 (UART 1 y 2 del
-/// monitor: la 0 es el USB). Simplificaciones declaradas: sin control de flujo (CTS/RTS), sin errores de trama ni de paridad en recepción.
+/// monitor: la 0 es el USB). Control de flujo (§4.2.4.5): con CTSEN no empieza ninguna trama con nCTS alto (en su pin de función UART;
+/// sin pin, como si estuviera bajo) y cada cambio de nCTS pone CTSRMIS; con RTSEN, nRTS baja mientras la FIFO de recepción no llega a su
+/// umbral (IFLS) y sube al llegar. Simplificación declarada: sin errores de trama ni de paridad en recepción.
 /// </summary>
 public sealed class RpUart : RpPeripheral
 {
@@ -63,7 +65,7 @@ public sealed class RpUart : RpPeripheral
     {
         0 => new RpPinDrive((_lcrh & 1) == 0, Enabled && (_cr & 0x100) != 0, Signal),
         1 => new RpPinDrive(false, false, Signal),
-        3 => new RpPinDrive((_cr & 0x800) == 0, Enabled),
+        3 => new RpPinDrive((_cr & 1u << 14) != 0 ? _rx.Count >= Threshold(_ifls >> 3 & 7, Depth) : (_cr & 0x800) == 0, Enabled),
         _ => default,
     };
 
@@ -82,7 +84,7 @@ public sealed class RpUart : RpPeripheral
             case 0x004: return _rsr;
             case 0x018:
                 return (_sending || _tx.Count > 0 ? 8u : 0) | (_rx.Count == 0 ? 0x10u : 0) | (_tx.Count >= Depth ? 0x20u : 0)
-                    | (_rx.Count >= Depth ? 0x40u : 0) | (_tx.Count == 0 ? 0x80u : 0);
+                    | (_rx.Count >= Depth ? 0x40u : 0) | (_tx.Count == 0 ? 0x80u : 0) | (CtsHigh ? 0 : 1u);
             case 0x020: return _ilpr;
             case 0x024: return _ibrd;
             case 0x028: return _fbrd;
@@ -141,8 +143,31 @@ public sealed class RpUart : RpPeripheral
 
     private static int Threshold(uint sel, int depth) => depth == 1 ? 1 : sel switch { 0 => 4, 1 => 8, 2 => 16, 3 => 24, _ => 28 };
 
+    private int CtsPin()
+    {
+        for (int pin = 0; pin < RpGpio.Pins; pin++)
+            if ((pin & 3) == 2 && ((pin + 4) >> 3 & 1) == _index && Chip.Gpio.Function(pin) == RpGpio.FuncUart) return pin;
+        return -1;
+    }
+
+    /// <summary>nCTS alto en su pin (el otro no deja mandar).</summary>
+    private bool CtsHigh => CtsPin() is var p && p >= 0 && Chip.Gpio.Level(p);
+
+    /// <summary>Cambió algún pin de entrada: si fue el de CTS, CTSRMIS y quizá vuelve a mandar.</summary>
+    public void InputsChanged(uint changed)
+    {
+        // Los pines que pueden ser su CTS (GP2, 14, 18 la UART0; GP6, 10, 22, 26 la UART1): el resto ni se mira.
+        if ((changed & (_index == 0 ? 0x00044004u : 0x04400440u)) == 0) return;
+        int p = CtsPin();
+        if (p < 0 || (changed >> p & 1) == 0) return;
+        _ris |= 2;
+        Irq();
+        Kick();
+    }
+
     private void RxLevel()
     {
+        if ((_cr & 1u << 14) != 0) Chip.Gpio.Refresh();
         if (_rx.Count >= Threshold(_ifls >> 3 & 7, Depth)) _ris |= 1u << 4;
         else _ris &= ~(1u << 4);
         if (_rx.Count == 0) _ris &= ~(1u << 6);
@@ -162,6 +187,7 @@ public sealed class RpUart : RpPeripheral
     private void Kick()
     {
         if (_sending || _tx.Count == 0 || !Enabled || (_cr & 0x100) == 0) return;
+        if ((_cr & 1u << 15) != 0 && CtsHigh) return;
         byte b = _tx.Dequeue();
         _sending = true;
         ulong frame = FramePs;
