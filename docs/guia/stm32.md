@@ -47,7 +47,7 @@ No emula: el USB de la Blue Pill ni el USB OTG del F401 (Serial va por la USART)
 
 ## Velocidad y coste
 
-Renode tarda unos segundos en arrancar (compila el puente al cargarlo) y ocupa del orden de 300 MB por micro. Un STM32 que no duerme (`delay()` de Arduino espera en un bucle) corre a unas 40 millones de instrucciones por segundo: la Blue Pill va a ×0,4–0,6 del tiempo real. Cifras en «Resultado de F11» de `docs/diseno-micros-fisica.md`.
+Renode tarda unos segundos en arrancar (compila el puente al cargarlo) y ocupa del orden de 370 MB de memoria por micro. Un STM32 que no duerme (`delay()` de Arduino espera en un bucle) corre a unas 40 millones de instrucciones por segundo: la Blue Pill va a ×0,4–0,6 del tiempo real. Cifras en «Resultado de F11» de `docs/diseno-micros-fisica.md`.
 
 ## Depurar
 
