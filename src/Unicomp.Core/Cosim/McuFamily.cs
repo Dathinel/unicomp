@@ -43,6 +43,15 @@ public sealed class McuFamily
     public static readonly McuFamily Mega = new("ATmega2560", "5V", "RESET", [.. Enumerable.Range(54, 16), Supply], 1, 0, 4.5, 2.7,
         MegaGpio, _ => false, g => g < 54 ? $"D{g}" : $"A{g - 54}", IsMega, g => PinState.Create(g, PinMode.Input, inputEnabled: true), 70);
 
+    /// <summary>
+    /// El RP2040 de la Raspberry Pi Pico (núcleo propio, F10): GP0–GP29 = 0–29 (GP23, GP24, GP25 y GP29 son internos de la placa: el
+    /// regulador, VBUS, el LED y VSYS/3), 3V3 y RUN, los cuatro canales del ADC (GP26–GP29) y ADC_VREF en la fila 4. El USB es nativo
+    /// (no hay puente en pines): el monitor serie lo ve como UART 0 y las UART0 y UART1 como 1 y 2. Al reinicio los pads tienen el
+    /// pull-down y la entrada encendidos (§2.19.6.3).
+    /// </summary>
+    public static readonly McuFamily Rp2040 = new("RP2040", "3V3", "RUN", [26, 27, 28, 29, Supply], -1, -1, 1.62, 1.5,
+        Rp2040Gpio, _ => false, g => $"GP{g}", IsRp2040, g => PinState.Create(g, PinMode.Input, pullDown: true, inputEnabled: true), 30);
+
     public string Name { get; }
 
     /// <summary>Cuántos números de pin hay (de 0 a este menos uno).</summary>
@@ -64,6 +73,9 @@ public sealed class McuFamily
 
     /// <summary>Cuántas UART tiene el chip para el monitor serie (Serial, Serial1…): tres el ESP32, una el 328P, cuatro el 2560.</summary>
     public int Uarts => this == Mega ? 4 : this == Avr ? 1 : 3;
+
+    /// <summary>La UART 0 del monitor es el USB nativo del chip, no una UART en pines con puente (el RP2040).</summary>
+    public bool NativeUsb => UsbTx < 0;
 
     /// <summary>Por debajo de esta alimentación el micro queda fuera de su hoja (aviso).</summary>
     public double MinVdd { get; }
@@ -100,7 +112,7 @@ public sealed class McuFamily
     public static McuFamily? Of(ComponentDefinition board)
     {
         ArgumentNullException.ThrowIfNull(board);
-        return Esp32._is(board) ? Esp32 : Avr._is(board) ? Avr : Mega._is(board) ? Mega : null;
+        return Esp32._is(board) ? Esp32 : Avr._is(board) ? Avr : Mega._is(board) ? Mega : Rp2040._is(board) ? Rp2040 : null;
     }
 
     /// <summary>Los pines de la placa que cruzan la frontera, con su número (uno por número).</summary>
@@ -140,6 +152,22 @@ public sealed class McuFamily
     private static bool IsAvr328(ComponentDefinition board) => IsAvr(board) && AvrChip(board) != "atmega2560";
 
     private static bool IsMega(ComponentDefinition board) => IsAvr(board) && AvrChip(board) == "atmega2560";
+
+    /// <summary>Una placa con un RP2040 (tarjeta con el motor «rp2040»: la Pico).</summary>
+    public static bool IsRp2040(ComponentDefinition board)
+    {
+        ArgumentNullException.ThrowIfNull(board);
+        return board.Electrical.Model == ElectricalModel.Microcontroller && board.Electrical.Mcu?.Engine?.Kind == "rp2040";
+    }
+
+    /// <summary>«GP0» → 0, «GP28» → 28 (los GPIO del RP2040 con el nombre de la Pico).</summary>
+    public static int? Rp2040Gpio(string pin)
+    {
+        ArgumentNullException.ThrowIfNull(pin);
+        if (pin.Length < 3 || !pin.StartsWith("GP", StringComparison.Ordinal)
+            || !int.TryParse(pin.AsSpan(2), System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out int n)) return null;
+        return n <= 29 ? n : null;
+    }
 
     /// <summary>«D53» → 53, «A0» → 54, «A15» → 69 (la placa Mega 2560).</summary>
     public static int? MegaGpio(string pin)

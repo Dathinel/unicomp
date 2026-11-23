@@ -32,9 +32,12 @@ public sealed class MicroBench(ModuleMcuHost host, Func<string?> cliPreference, 
     /// <summary>El programa del micro es de MicroPython (una carpeta con <c>.py</c> y sin <c>.ino</c>): se carga el firmware y los archivos suben por el REPL.</summary>
     public bool IsPython(ComponentInstance micro) => micro.Firmware is { } fw && Folder(fw) is { } folder && MicroPythonProject.IsProject(folder);
 
-    /// <summary>La imagen de flash con MicroPython que lleva el micro (el paquete de su placa), o null si no está instalado.</summary>
-    public string? PythonImage() =>
-        Firmware.IsInstalled(FirmwareCatalog.Esp32Generic) ? Firmware.BuildFlashImage(FirmwareCatalog.Esp32Generic, Path.Combine(dataRoot, "micropython")) : null;
+    /// <summary>La imagen de flash con MicroPython que lleva el micro (el paquete de su placa: el ESP32 o la Pico), o null si no está instalado.</summary>
+    public string? PythonImage(ComponentDefinition? board = null) =>
+        Package(board) is var p && Firmware.IsInstalled(p) ? Firmware.BuildFlashImage(p, Path.Combine(dataRoot, "micropython")) : null;
+
+    /// <summary>El paquete de MicroPython de la placa: el de la Pico para el RP2040; el ESP32 genérico para el resto.</summary>
+    public static FirmwarePackage Package(ComponentDefinition? board) => board is not null && McuFamily.IsRp2040(board) ? FirmwareCatalog.RpiPico : FirmwareCatalog.Esp32Generic;
 
     /// <summary>Carpeta de las imágenes compiladas.</summary>
     public string BuildCache => Path.Combine(dataRoot, "arduino");
@@ -87,7 +90,7 @@ public sealed class MicroBench(ModuleMcuHost host, Func<string?> cliPreference, 
             if (c.Firmware is not { } firmware || Folder(firmware) is not { } sketch || !Directory.Exists(sketch)) continue;
             if (MicroPythonProject.IsProject(sketch))
             {
-                if (PythonImage() is not { } flash || !string.Equals(flash, host.Image(c.Reference), StringComparison.OrdinalIgnoreCase)) stale.Add(c);
+                if (PythonImage(catalog.Find(c.DefinitionId)) is not { } flash || !string.Equals(flash, host.Image(c.Reference), StringComparison.OrdinalIgnoreCase)) stale.Add(c);
                 continue;
             }
 
@@ -115,17 +118,18 @@ public sealed class MicroBench(ModuleMcuHost host, Func<string?> cliPreference, 
         if (MicroPythonProject.IsProject(sketch))
         {
             // MicroPython no se compila: se carga su firmware (el del paquete instalado) y el programa sube por el REPL en crudo.
-            string? flash = PythonImage();
+            var package = Package(board);
+            string? flash = PythonImage(board);
             if (flash is null)
-                return Done(new FirmwareBuild(false, null, $"{FirmwareCatalog.Esp32Generic.Title} no está instalado: Proyecto › Gestor de placas › MicroPython", "", TimeSpan.Zero, false));
+                return Done(new FirmwareBuild(false, null, $"{package.Title} no está instalado: Proyecto › Gestor de placas › MicroPython", "", TimeSpan.Zero, false));
             progress?.Phase(CompilePlans.Load.Key);
             host.Load(micro.Reference, flash, Path.Combine(dataRoot, "micros"), null, micro.Firmware);
-            return Done(new FirmwareBuild(true, flash, $"{name} en {micro.Reference}: {FirmwareCatalog.Esp32Generic.Title} cargado; el programa sube por el REPL.", "", TimeSpan.Zero, false));
+            return Done(new FirmwareBuild(true, flash, $"{name} en {micro.Reference}: {package.Title} cargado; el programa sube por el REPL.", "", TimeSpan.Zero, false));
         }
 
         if (!ArduinoCli.Emulable(fqbn))
-            return Done(new FirmwareBuild(false, null, $"{micro.Reference} se compila para «{fqbn}», que no se emula (ESP32 clásico, Uno o Nano): elige su placa en la pestaña Código", "", TimeSpan.Zero, false));
-        if (ArduinoCli.IsAvr(fqbn) != McuFamily.IsAvr(board))
+            return Done(new FirmwareBuild(false, null, $"{micro.Reference} se compila para «{fqbn}», que no se emula (ESP32 clásico, Uno, Nano, Mega o Pico): elige su placa en la pestaña Código", "", TimeSpan.Zero, false));
+        if (ArduinoCli.FamilyOf(fqbn) != (McuFamily.IsAvr(board) ? "avr" : McuFamily.IsRp2040(board) ? "rp2040" : "esp32"))
             return Done(new FirmwareBuild(false, null, $"{micro.Reference} es {board.Name} y su programa se compila para «{fqbn}»: elige la placa de la pieza en la pestaña Código", "", TimeSpan.Zero, false));
         // Una imagen ya compilada de ese sketch tal como está vale sin arduino-cli.
         var builder = CliTool() ?? new ArduinoCli("", BuildCache);

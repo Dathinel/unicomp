@@ -53,11 +53,34 @@ public sealed partial class McuDebugSession : IDisposable
     /// Se conecta al micro que el anfitrión abrió con su gdbstub (<see cref="ModuleMcuHost.DebugReference"/>). La simulación tiene que
     /// estar corriendo (en su hilo): al conectar, QEMU para la VM en la corrida siguiente, y esa la suelta el mundo.
     /// </summary>
-    public static async Task<McuDebugSession> StartAsync(ModuleMcuHost host, LiveSimulation live, string reference, string elf, string? sketchFolder = null, Unicomp.Core.Progress.IOperationReporter? progress = null, ModuleMcu? previous = null, Core.Avr.AvrMcu? previousAvr = null, CancellationToken cancel = default)
+    public static async Task<McuDebugSession> StartAsync(ModuleMcuHost host, LiveSimulation live, string reference, string elf, string? sketchFolder = null, Unicomp.Core.Progress.IOperationReporter? progress = null, ModuleMcu? previous = null, Core.Avr.AvrMcu? previousAvr = null, Core.Rp2040.Rp2040Mcu? previousRp2040 = null, CancellationToken cancel = default)
     {
         ArgumentNullException.ThrowIfNull(host);
         ArgumentNullException.ThrowIfNull(live);
         if (!File.Exists(elf)) throw new FileNotFoundException("Falta el ELF con los símbolos del programa (vuelve a compilar).", elf);
+        // Un RP2040 (F10) también corre en el proceso con su gdbstub: arm-none-eabi-gdb de la cadena de Arduino-Pico.
+        if (host.IsRp2040(reference))
+        {
+            string armGdb = ArmGdb.Find(ArduinoToolchain.Detect()?.ConfigFile)
+                ?? throw new InvalidOperationException("Falta arm-none-eabi-gdb: viene con el núcleo rp2040:rp2040 de Arduino-Pico (Herramientas › Gestor de placas).");
+            var rp = await WaitForRp2040Async(() => host.Rp2040(reference), reference, previousRp2040, cancel).ConfigureAwait(false);
+            progress?.Phase("depurar.gdb");
+            var (rpSession, rpProcess) = AvrGdb.Start(armGdb, host.Job);
+            var rpDebugger = new McuDebugger(rpSession);
+            try
+            {
+                await rpDebugger.ConnectAsync(elf, "127.0.0.1", rp.GdbPort, progress, cancel).WaitAsync(TimeSpan.FromMinutes(2), cancel).ConfigureAwait(false);
+                if (sketchFolder is not null && ArduinoCli.ElfSource(Path.ChangeExtension(elf, ".bin")) is { } rpBuilt && !string.Equals(Path.GetFullPath(rpBuilt), Path.GetFullPath(sketchFolder), StringComparison.OrdinalIgnoreCase))
+                    await rpDebugger.SubstitutePathAsync(rpBuilt, sketchFolder, cancel).ConfigureAwait(false);
+            }
+            catch
+            {
+                try { rpProcess.Kill(); } catch (InvalidOperationException) { }
+                rpDebugger.Dispose();
+                throw;
+            }
+            return new McuDebugSession(reference, live, host, rpDebugger, rpProcess, elf, McuFamily.Rp2040);
+        }
         // Un AVR (F9) corre en el proceso con su gdbstub propio: avr-gdb en lugar del gdb de Espressif.
         if (host.IsAvr(reference))
         {
@@ -129,6 +152,24 @@ public sealed partial class McuDebugSession : IDisposable
 
     /// <summary>El AVR nuevo con su gdbstub (el de antes de rearmar no vale, como en <see cref="WaitForMicroAsync"/>).</summary>
     public static async Task<Core.Avr.AvrMcu> WaitForAvrAsync(Func<Core.Avr.AvrMcu?> current, string reference, Core.Avr.AvrMcu? previous, CancellationToken cancel = default)
+    {
+        ArgumentNullException.ThrowIfNull(current);
+        var clock = Stopwatch.StartNew();
+        while (true)
+        {
+            if (current() is { } micro && !ReferenceEquals(micro, previous))
+            {
+                if (micro.Fault is { } fault) throw new InvalidOperationException(fault.Message + (fault.Detail is { } d ? ": " + d : ""));
+                if (micro.GdbPort != 0) return micro;
+            }
+
+            if (clock.Elapsed > TimeSpan.FromSeconds(60)) throw new TimeoutException($"El micro {reference} no abrió su gdbstub.");
+            await Task.Delay(50, cancel).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>El RP2040 nuevo con su gdbstub (el de antes de rearmar no vale, como en <see cref="WaitForMicroAsync"/>).</summary>
+    public static async Task<Core.Rp2040.Rp2040Mcu> WaitForRp2040Async(Func<Core.Rp2040.Rp2040Mcu?> current, string reference, Core.Rp2040.Rp2040Mcu? previous, CancellationToken cancel = default)
     {
         ArgumentNullException.ThrowIfNull(current);
         var clock = Stopwatch.StartNew();

@@ -264,6 +264,7 @@ public sealed class RpPio : RpPeripheral
         public void Reset()
         {
             _tick.Cancel();
+            _batch = null;
             _tx.Clear();
             _rx.Clear();
             (_x, _y, _isr, _osr, _isrCount, _osrCount, _delay, _exec, _enabled, _waitingFor, _skip) = (0, 0, 0, 0, 0, 32, 0, null, false, 0, null);
@@ -341,6 +342,7 @@ public sealed class RpPio : RpPeripheral
         public void Restart()
         {
             Materialize();
+            _batch = null;
             (_isr, _isrCount, _osrCount, _delay, _waitingFor, _exec) = (0, 0, 32, 0, 0, null);
             if (_enabled) Schedule(0);
         }
@@ -363,6 +365,16 @@ public sealed class RpPio : RpPeripheral
         /// <summary>Si se estaba saltando un bucle, X o Y quedan con el valor de este instante.</summary>
         public void Materialize()
         {
+            if (_batch is { } b)
+            {
+                // Las instrucciones puras que ya tocaban hasta ahora, otra vez desde la foto (son deterministas).
+                _batch = null;
+                ulong nowTick = TickAt(_pio.Chip.NowPs);
+                (_x, _y, _isr, _osr, _isrCount, _osrCount, Pc) = b.State;
+                _tickIndex = b.FromTick + (nowTick >= b.FromTick ? RunPure(nowTick - b.FromTick) : 0);
+                if (_enabled) Schedule(0);
+                return;
+            }
             if (_skip is not { } s) return;
             ulong now = TickAt(_pio.Chip.NowPs);
             ulong done = Math.Min(s.Start, (now - Math.Min(now, s.FromTick)) / s.PerLoop + 1);
@@ -376,6 +388,7 @@ public sealed class RpPio : RpPeripheral
 
         private void Tick()
         {
+            _batch = null;
             if (_skip is { } s)
             {
                 if (s.UsesX) _x = 0;
@@ -405,7 +418,84 @@ public sealed class RpPio : RpPeripheral
                 if (forced) _exec = op;
                 return;
             }
-            Schedule((ulong)ticks);
+            // Lo que sigue sin tocar nada de fuera (saltos, MOV y SET entre registros, side-set que no cambia el pin) va de una vez:
+            // un bucle de cuenta como el del Servo de Arduino-Pico no es un evento por ciclo. Si alguien mira antes, se repite.
+            ulong total = (ulong)ticks;
+            if (_skip is null && _exec is null && _enabled && IsPure(_pio._mem[Pc]) && !SelfLoop(_pio._mem[Pc]))
+            {
+                _batch = (_tickIndex + total, (_x, _y, _isr, _osr, _isrCount, _osrCount, Pc));
+                total += RunPure(ulong.MaxValue);
+            }
+            Schedule(total);
+        }
+
+        private (ulong FromTick, (uint, uint, uint, uint, int, int, int) State)? _batch;
+
+        /// <summary>
+        /// Ejecuta instrucciones puras mientras quepan en <paramref name="limit"/> tics y devuelve los tics que gastaron. Un bucle de cuenta
+        /// (JMP X-- o Y-- hacia atrás) que vuelve igual salvo el contador baja de una vez hasta poco antes del valor en que cambiaría
+        /// alguna condición (0, o el otro registro para X!=Y).
+        /// </summary>
+        private ulong RunPure(ulong limit)
+        {
+            ulong total = 0;
+            (int Pc, uint X, uint Y, uint Isr, uint Osr, ulong Total)? mark = null;
+            for (int n = 0; n < 1_000_000 && IsPure(_pio._mem[Pc]) && !SelfLoop(_pio._mem[Pc]); n++)
+            {
+                ushort next = _pio._mem[Pc];
+                if (next >> 13 == 0 && (next >> 5 & 7) is 2 or 4 && (next & 0x1F) < Pc)
+                {
+                    bool usesY = (next >> 5 & 7) == 4;
+                    if (mark is { } m && m.Pc == Pc && m.Isr == _isr && m.Osr == _osr
+                        && (usesY ? m.X == _x && m.Y - _y == 1 : m.Y == _y && m.X - _x == 1))
+                    {
+                        uint counter = usesY ? _y : _x, other = usesY ? _x : _y;
+                        uint floor = other < counter ? other : 0;
+                        ulong per = total - m.Total, k = counter > floor + 2 ? counter - floor - 2 : 0;
+                        if (limit != ulong.MaxValue && per > 0) k = Math.Min(k, (limit - Math.Min(limit, total)) / per);
+                        if (k > 0)
+                        {
+                            if (usesY) _y -= (uint)k; else _x -= (uint)k;
+                            total += k * per;
+                        }
+                        mark = null;
+                    }
+                    else mark = (Pc, _x, _y, _isr, _osr, total);
+                }
+                if (total > limit) break;
+                total += (ulong)Execute(next, false);
+                _pio.Steps++;
+            }
+            return total;
+        }
+
+        /// <summary>JMP X-- o Y-- a sí mismo: lo salta <see cref="Execute"/> de una vez.</summary>
+        private bool SelfLoop(ushort op) => op >> 13 == 0 && (op >> 5 & 7) is 2 or 4 && (op & 0x1F) == Pc;
+
+        /// <summary>La instrucción no lee ni cambia nada de fuera de la máquina (pines, FIFO, IRQ, EXEC).</summary>
+        private bool IsPure(ushort op)
+        {
+            int count = SideCount;
+            if (count > 0)
+            {
+                int value = (op >> 8 & 0x1F) >> (5 - count);
+                bool applies = !SideOptional || (value >> (count - 1) & 1) != 0;
+                if (applies)
+                {
+                    int bits = SideOptional ? count - 1 : count;
+                    int baseline = (int)(PinCtrl >> 10 & 0x1F);
+                    uint current = (ExecCtrl & 1u << 29) != 0 ? _pio._padOe : _pio._padOut;
+                    for (int i = 0; i < bits; i++)
+                        if (((value >> i & 1) != 0) != ((current >> ((baseline + i) & 31) & 1) != 0)) return false;
+                }
+            }
+            switch (op >> 13)
+            {
+                case 0: return (op >> 5 & 7) != 6;
+                case 5: return (op >> 5 & 7) is 1 or 2 or 5 or 6 or 7 && (op & 7) is 1 or 2 or 3 or 6 or 7;
+                case 7: return (op >> 5 & 7) is 1 or 2;
+                default: return false;
+            }
         }
 
         // ── Instrucciones ──

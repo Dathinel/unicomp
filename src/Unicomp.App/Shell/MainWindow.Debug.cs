@@ -79,13 +79,14 @@ internal sealed partial class MainWindow
         progress.Phase(CompilePlans.Start.Key);
         var previous = _micros.Micro(reference);
         var previousAvr = _micros.Avr(reference);
+        var previousRp2040 = _micros.Rp2040(reference);
         session.Live.Reset();
         session.Live.Run();
         Refresh($"Conectando el depurador con {reference}: gdb lee los símbolos del programa (con el equipo cargado tarda unos minutos)…");
         try
         {
             // La carpeta de verdad (la de trabajo, si el sketch va dentro del montaje): micro.Firmware solo es el nombre lógico («codigo/U1/…»).
-            return await McuDebugSession.StartAsync(_micros, session.Live, reference, ArduinoCli.Elf(image), bench.Folder(micro.Firmware), progress, previous, previousAvr, progress.Cancellation);
+            return await McuDebugSession.StartAsync(_micros, session.Live, reference, ArduinoCli.Elf(image), bench.Folder(micro.Firmware), progress, previous, previousAvr, previousRp2040, progress.Cancellation);
         }
         catch (Exception e) when (e is InvalidOperationException or TimeoutException or IOException or Unicomp.Core.Debug.MiException or System.ComponentModel.Win32Exception)
         {

@@ -1,3 +1,5 @@
+using System.Diagnostics;
+using System.Security.Cryptography;
 using System.Text;
 using Unicomp.Core.Cosim;
 using Unicomp.Core.Rp2040;
@@ -12,6 +14,37 @@ internal static class Rp2040Bench
 {
     public const string MicroPythonFile = "RPI_PICO-20260824-v1.29.0.uf2";
 
+    /// <summary>El núcleo rp2040:rp2040 (Arduino-Pico) instalado junto al arduino-cli del Arduino IDE.</summary>
+    public static bool ArduinoPico => Avr.AvrBench.Cli is not null && Directory.Exists(Path.Combine(
+        Environment.GetEnvironmentVariable("UNICOMP_ARDUINO15") ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Arduino15"),
+        "packages", "rp2040", "hardware", "rp2040"));
+
+    /// <summary>Compila el sketch para la Pico y devuelve la ruta de su UF2 (con su ELF al lado); se compila una vez por huella.</summary>
+    public static string Uf2(string name, string source, string fqbn = "rp2040:rp2040:rpipico")
+    {
+        string print = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(fqbn + "|" + source)))[..16];
+        string root = Path.Combine(Path.GetTempPath(), "unicomp-pruebas", "rp2040", $"{name}-{print}");
+        string uf2 = Path.Combine(root, "out", name + ".ino.uf2");
+        if (File.Exists(uf2)) return uf2;
+        string sketch = Path.Combine(root, name);
+        Directory.CreateDirectory(sketch);
+        File.WriteAllText(Path.Combine(sketch, name + ".ino"), source);
+        var psi = new ProcessStartInfo(Avr.AvrBench.Cli!)
+        {
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false,
+            CreateNoWindow = true,
+        };
+        foreach (string a in new[] { "compile", "--fqbn", fqbn, "--output-dir", Path.Combine(root, "out"), sketch }) psi.ArgumentList.Add(a);
+        using var p = Process.Start(psi)!;
+        var stderr = p.StandardError.ReadToEndAsync();
+        string stdout = p.StandardOutput.ReadToEnd();
+        p.WaitForExit();
+        Assert.True(p.ExitCode == 0 && File.Exists(uf2), $"No compiló {name}: {stdout} {stderr.Result}");
+        return uf2;
+    }
+
     public static string? MicroPython => Unicomp.Core.Code.MicroPython.FirmwareStore.DevelopmentFolder() is { } dir && File.Exists(Path.Combine(dir, MicroPythonFile))
         ? Path.Combine(dir, MicroPythonFile)
         : null;
@@ -23,6 +56,15 @@ public sealed class MicroPythonPicoFactAttribute : FactAttribute
     public MicroPythonPicoFactAttribute()
     {
         if (Rp2040Bench.MicroPython is null) Skip = $"falta {Rp2040Bench.MicroPythonFile} en .entorno\\micropython";
+    }
+}
+
+/// <summary>Prueba con un sketch compilado por arduino-cli con el núcleo rp2040:rp2040: omitida si no está.</summary>
+public sealed class ArduinoPicoFactAttribute : FactAttribute
+{
+    public ArduinoPicoFactAttribute()
+    {
+        if (!Rp2040Bench.ArduinoPico) Skip = "falta arduino-cli (el del Arduino IDE) con el núcleo rp2040:rp2040";
     }
 }
 

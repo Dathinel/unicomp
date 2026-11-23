@@ -294,8 +294,12 @@ public sealed class Rp2040Mcu : IMcuEngine, IRp2040Host
         At(end, () => _chip.Gpio.Input(pin, true));
     }
 
+    private bool _disposed;
+
     public void Dispose()
     {
+        if (_disposed) return;
+        _disposed = true;
         _gdb?.Dispose();
         if (_flashDirty && _options.PersistFlash && Fault is null)
         {
