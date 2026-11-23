@@ -1,0 +1,270 @@
+using Unicomp.Core.Cosim;
+
+namespace Unicomp.Core.Rp2040;
+
+/// <summary>
+/// Un I²C DW_apb_i2c (§4.3) en modo maestro: FIFO de 16 órdenes (IC_DATA_CMD con CMD de lectura, STOP y RESTART) y de 16 datos
+/// recibidos, la dirección de 7 bits de IC_TAR y la velocidad de IC_SS/FS_SCL_HCNT y LCNT sobre clk_sys. Cada inicio, byte y parada lo
+/// atiende el mundo en el acto por la llamada de I²C (<see cref="CosimRecords.CallI2c"/>, bus 0 o 1); el resultado (dato recibido,
+/// TX_ABRT con su causa, STOP_DET, TX_EMPTY con TX_EMPTY_CTRL) aparece al acabar en el bus: 9 periodos de SCL por byte, uno más el
+/// inicio y otro la parada. Un NACK aborta: vacía la FIFO, manda la parada y la FIFO queda vacía hasta leer IC_CLR_TX_ABRT.
+/// Simplificaciones declaradas: sin modo esclavo, sin direcciones de 10 bits ni llamada general, sin estirar SCL.
+/// </summary>
+public sealed class RpI2c : RpPeripheral
+{
+    private readonly int _index;
+    private readonly Queue<ushort> _tx = new();
+    private readonly Queue<byte> _rx = new();
+    private uint _con, _tar, _sar, _ssH, _ssL, _fsH, _fsL, _mask, _rxTl, _txTl, _enable, _sdaHold, _spklen, _dmaCr, _abortSource, _raw;
+    private bool _busy, _active, _reading;
+    private readonly RpEvent _done;
+    private Action? _finish;
+
+    public RpI2c(Rp2040Chip chip, int index) : base(chip)
+    {
+        _index = index;
+        _done = new RpEvent(chip, _ => Done());
+    }
+
+    public int Starts { get; private set; }
+
+    public override void Reset()
+    {
+        _tx.Clear();
+        _rx.Clear();
+        _done.Cancel();
+        (_con, _tar, _sar, _ssH, _ssL, _fsH, _fsL, _mask, _rxTl, _txTl, _enable, _sdaHold, _spklen, _dmaCr, _abortSource, _raw) =
+            (0x65, 0x55, 0x55, 0x28, 0x2F, 0x06, 0x0D, 0x8FF, 0, 0, 0, 1, 7, 0, 0, 0);
+        (_busy, _active, _reading, _finish) = (false, false, false, null);
+        Irq();
+        Chip.Gpio.Refresh();
+    }
+
+    private bool Enabled => (_enable & 1) != 0;
+
+    public bool TxReady => _tx.Count < 16;
+
+    public bool RxReady => _rx.Count > 0;
+
+    public RpPinDrive PinDrive(int role) => new(true, false, role == 0 ? I2cBus.Signals[_index].Sda : I2cBus.Signals[_index].Scl, OpenDrain: true);
+
+    private ulong BitPs
+    {
+        get
+        {
+            bool fast = (_con >> 1 & 3) >= 2;
+            ulong cycles = fast ? _fsH + _fsL : _ssH + _ssL;
+            return RpClocks.Ps(Math.Max(cycles, 8), Chip.Clocks.SysHz);
+        }
+    }
+
+    private uint Raw()
+    {
+        uint r = _raw;
+        if (_tx.Count <= _txTl && ((_con & 0x100) == 0 || !_busy)) r |= 1u << 4;
+        if (_rx.Count > _rxTl) r |= 1u << 2;
+        return r;
+    }
+
+    public override uint Read(uint offset)
+    {
+        switch (offset)
+        {
+            case 0x00: return _con;
+            case 0x04: return _tar;
+            case 0x08: return _sar;
+            case 0x10:
+                if (_rx.Count == 0)
+                {
+                    _raw |= 1;
+                    Irq();
+                    return 0;
+                }
+                uint d = _rx.Dequeue();
+                Irq();
+                return d;
+            case 0x14: return _ssH;
+            case 0x18: return _ssL;
+            case 0x1C: return _fsH;
+            case 0x20: return _fsL;
+            case 0x2C: return Raw() & _mask;
+            case 0x30: return _mask;
+            case 0x34: return Raw();
+            case 0x38: return _rxTl;
+            case 0x3C: return _txTl;
+            case 0x40:
+                _raw &= ~(1u | 2 | 8 | 1u << 5 | 1u << 6 | 1u << 7 | 1u << 8 | 1u << 9 | 1u << 10 | 1u << 11 | 1u << 12);
+                _abortSource = 0;
+                Irq();
+                return 0;
+            case 0x44: return Clear(1);
+            case 0x48: return Clear(2);
+            case 0x4C: return Clear(8);
+            case 0x50: return Clear(1u << 5);
+            case 0x54:
+                _abortSource = 0;
+                return Clear(1u << 6);
+            case 0x58: return Clear(1u << 7);
+            case 0x5C: return Clear(1u << 8);
+            case 0x60: return Clear(1u << 9);
+            case 0x64: return Clear(1u << 10);
+            case 0x68: return Clear(1u << 11);
+            case 0x6C: return _enable;
+            case 0x70:
+                return (_busy || _active ? 1u : 0) | (_tx.Count < 16 ? 2u : 0) | (_tx.Count == 0 ? 4u : 0) | (_rx.Count > 0 ? 8u : 0)
+                    | (_rx.Count >= 16 ? 16u : 0) | (_busy || _active ? 32u : 0);
+            case 0x74: return (uint)_tx.Count;
+            case 0x78: return (uint)_rx.Count;
+            case 0x7C: return _sdaHold;
+            case 0x80: return _abortSource;
+            case 0x88: return _dmaCr;
+            case 0x9C: return _enable & 1;
+            case 0xA0: return _spklen;
+            case 0xA8: return Clear(1u << 12);
+            case 0xF4: return 0x00FFFF6E;
+            case 0xF8: return 0x3230312A;
+            case 0xFC: return 0x44570140;
+            default: return 0;
+        }
+    }
+
+    public override uint Peek(uint offset) => offset switch
+    {
+        0x10 => _rx.Count > 0 ? _rx.Peek() : 0u,
+        >= 0x40 and <= 0x68 or 0xA8 => 0,
+        _ => Read(offset),
+    };
+
+    private uint Clear(uint bit)
+    {
+        _raw &= ~bit;
+        Irq();
+        return 0;
+    }
+
+    public override void Write(uint offset, uint value, uint mask)
+    {
+        switch (offset)
+        {
+            case 0x00: _con = Merge(_con, value, mask) & 0x7FF; break;
+            case 0x04: _tar = Merge(_tar, value, mask) & 0xFFF; break;
+            case 0x08: _sar = Merge(_sar, value, mask) & 0x3FF; break;
+            case 0x10:
+                // Con TX_ABRT puesto la FIFO de envío sigue vaciada.
+                if ((_raw & 1u << 6) != 0 || !Enabled) break;
+                if (_tx.Count >= 16)
+                {
+                    _raw |= 8;
+                    Irq();
+                    break;
+                }
+                _tx.Enqueue((ushort)(Merge(0, value, mask) & 0x7FF));
+                Kick();
+                Irq();
+                break;
+            case 0x14: _ssH = Merge(_ssH, value, mask) & 0xFFFF; break;
+            case 0x18: _ssL = Merge(_ssL, value, mask) & 0xFFFF; break;
+            case 0x1C: _fsH = Merge(_fsH, value, mask) & 0xFFFF; break;
+            case 0x20: _fsL = Merge(_fsL, value, mask) & 0xFFFF; break;
+            case 0x30: _mask = Merge(_mask, value, mask) & 0x1FFF; Irq(); break;
+            case 0x38: _rxTl = Merge(_rxTl, value, mask) & 0xFF; Irq(); break;
+            case 0x3C: _txTl = Merge(_txTl, value, mask) & 0xFF; Irq(); break;
+            case 0x6C:
+            {
+                uint was = _enable;
+                _enable = Merge(_enable, value, mask) & 7;
+                if ((was & 1) != 0 && !Enabled)
+                {
+                    _tx.Clear();
+                    _rx.Clear();
+                }
+                if ((_enable & 2) != 0)
+                {
+                    // ABORT: la orden en curso acaba, se vacía la FIFO y va la parada.
+                    _tx.Clear();
+                    _enable &= ~2u;
+                    _abortSource |= 1u << 16;
+                    _raw |= 1u << 6;
+                    if (_active) Stop();
+                }
+                Kick();
+                Irq();
+                break;
+            }
+            case 0x7C: _sdaHold = Merge(_sdaHold, value, mask); break;
+            case 0x88: _dmaCr = Merge(_dmaCr, value, mask) & 3; break;
+            case 0xA0: _spklen = Merge(_spklen, value, mask) & 0xFF; break;
+        }
+        if ((_con & 1) == 0 && Enabled) Chip.Notice($"El I2C{_index} del RP2040 en modo esclavo no está emulado");
+    }
+
+    private uint Event(int ev) => (uint)_index | (_tar & 0x7F) << 8 | (uint)ev << 16;
+
+    private uint Call(int ev, uint b = 0) => Chip.Host.BusCall(Chip.NowNs, CosimRecords.CallI2c, Event(ev), b);
+
+    private void Kick()
+    {
+        if (_busy || _tx.Count == 0 || !Enabled) return;
+        ushort cmd = _tx.Dequeue();
+        bool read = (cmd & 0x100) != 0, stop = (cmd & 0x200) != 0, restart = (cmd & 0x400) != 0;
+        int bits = 9;
+        uint abort = 0;
+        byte? received = null;
+        if (!_active || restart || read != _reading)
+        {
+            bits++;
+            Starts++;
+            _raw |= 1u << 10 | 1u << 8;
+            _active = true;
+            _reading = read;
+            if (Call(read ? 0 : 1) != 0) abort = 1;
+        }
+        if (abort == 0)
+        {
+            if (read) received = (byte)Call(6);
+            else if (Call(5, (uint)(cmd & 0xFF)) != 0) abort = 1u << 3;
+        }
+        if (abort != 0 || stop)
+        {
+            bits++;
+            Call(3);
+            _active = false;
+        }
+        _busy = true;
+        if (abort != 0) _tx.Clear();
+        _finish = () =>
+        {
+            if (received is byte r)
+            {
+                if (_rx.Count < 16) _rx.Enqueue(r);
+                else _raw |= 2;
+            }
+            if (abort != 0)
+            {
+                _abortSource |= abort;
+                _raw |= 1u << 6;
+            }
+            if (abort != 0 || stop) _raw |= 1u << 9;
+        };
+        _done.Arm(Chip.NowPs + BitPs * (ulong)bits);
+    }
+
+    private void Stop()
+    {
+        Call(3);
+        _active = false;
+        _raw |= 1u << 9;
+    }
+
+    private void Done()
+    {
+        _busy = false;
+        _finish?.Invoke();
+        _finish = null;
+        Irq();
+        if ((_dmaCr & 3) != 0) Chip.Dma.Poll();
+        Kick();
+    }
+
+    private void Irq() => Chip.SetIrq(Rp2040Chip.IrqI2c0 + _index, (Raw() & _mask) != 0);
+}
