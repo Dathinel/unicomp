@@ -30,11 +30,30 @@ public sealed class AvrTwi : AvrPeripheral, II2cTarget
     private bool _read;
     private int _address;
     private byte _pendingStatus;
+    private readonly SlaveInput _input;
+    private ulong _inputAt;
+
+    public ulong TimeOriginNs { get; set; }
+
+    public void At(ulong worldNs) => _inputAt = AvrChip.NsToCycles(worldNs > TimeOriginNs ? worldNs - TimeOriginNs : 0);
+
+    // La recepción de dirección es asíncrona: su cola debe despertar la CPU aun con clkI/O parado.
+    internal sealed class SlaveInput(AvrCore core, Action present) : AvrPeripheral(core)
+    {
+        public void Schedule(ulong at) => Reschedule(at);
+        public override void OnEvent(ulong cycle)
+        {
+            Next = ulong.MaxValue;
+            present();
+        }
+    }
 
     // call: Una llamada síncrona al mundo (tipo, a, b) en el ciclo actual; devuelve el valor.
     public AvrTwi(AvrCore core, int vector, AvrPorts pins, int sda, int scl, Func<uint, uint, uint, uint> call) : base(core)
     {
         (_vector, _pins, _sda, _scl, _call) = (vector, pins, sda, scl, call);
+        _input = new SlaveInput(core, Present);
+        core.Attach(_input);
         core.MapIo(Twbr, _ => _twbr, (_, v) => _twbr = v);
         core.MapIo(Twsr, _ => _twsr, (_, v) => _twsr = (byte)((_twsr & 0xF8) | (v & 3)));
         core.MapIo(Twar, _ => _twar, (_, v) => _twar = v);
@@ -50,6 +69,9 @@ public sealed class AvrTwi : AvrPeripheral, II2cTarget
     {
         (_twbr, _twsr, _twar, _twdr, _twcr, _twamr, _phase, _slave, _deferred) = (0, 0xF8, 0, 0xFF, 0, 0, Phase.Idle, Slave.None, false);
         _slaveEvents.Clear();
+        _input.Schedule(ulong.MaxValue);
+        _waiting = false;
+        _inputAt = 0;
         Pins();
         Irq();
         Reschedule(ulong.MaxValue);
@@ -63,14 +85,18 @@ public sealed class AvrTwi : AvrPeripheral, II2cTarget
     {
         // Escribir TWDR con TWINT a 0 (el bus ocupado, como maestro o como esclava direccionada) pone TWWC y no cambia nada.
         if ((_twcr & 0x80) == 0 && (Next != ulong.MaxValue || _slave != Slave.None || _slaveEvents.Count > 0)) _twcr |= 0x08;
-        else _twdr = v;
+        else
+        {
+            _twdr = v;
+            _twcr &= unchecked((byte)~0x08);
+        }
     }
 
     private void WriteControl(byte v)
     {
         bool enabled = (_twcr & 0x04) != 0;
         bool clear = (v & 0x80) != 0;
-        // TWINT se borra escribiendo un 1; TWWC solo lo borra la acción siguiente.
+        // TWINT se borra escribiendo un 1; TWWC lo borra una escritura válida de TWDR.
         _twcr = (byte)((v & 0x7F & ~0x08) | (clear ? 0 : _twcr & 0x80) | (_twcr & 0x08));
         if (enabled != ((v & 0x04) != 0)) Pins();
         if ((v & 0x04) == 0)
@@ -78,6 +104,7 @@ public sealed class AvrTwi : AvrPeripheral, II2cTarget
             _phase = Phase.Idle;
             _slave = Slave.None;
             _slaveEvents.Clear();
+            _input.Schedule(ulong.MaxValue);
             Reschedule(ulong.MaxValue);
             Irq();
             return;
@@ -119,7 +146,6 @@ public sealed class AvrTwi : AvrPeripheral, II2cTarget
 
     private void Act()
     {
-        _twcr &= unchecked((byte)~0x08);
         bool start = (_twcr & 0x20) != 0, stop = (_twcr & 0x10) != 0;
         ulong cycles = (ulong)BitCycles;
         if (stop)
@@ -227,7 +253,7 @@ public sealed class AvrTwi : AvrPeripheral, II2cTarget
     private enum Slave { None, Receiver, General, Transmitter }
 
     private Slave _slave;
-    private readonly Queue<(byte Status, int Data)> _slaveEvents = new();
+    private readonly Queue<(ulong At, byte Status, int Data)> _slaveEvents = new();
 
     public bool Answers(int address, bool read)
     {
@@ -281,7 +307,7 @@ public sealed class AvrTwi : AvrPeripheral, II2cTarget
 
     private void Post(byte status, int data)
     {
-        _slaveEvents.Enqueue((status, data));
+        _slaveEvents.Enqueue((Math.Max(Core.Cycle, _inputAt), status, data));
         if ((_twcr & 0x80) == 0) Present();
     }
 
@@ -289,7 +315,10 @@ public sealed class AvrTwi : AvrPeripheral, II2cTarget
     // la dirección es asíncrona y despierta de Power-down.
     private void Present()
     {
-        if (!_slaveEvents.TryDequeue(out var e)) return;
+        _input.Schedule(ulong.MaxValue);
+        if ((_twcr & 0x80) != 0 || !_slaveEvents.TryPeek(out var e)) return;
+        if (e.At > Core.Cycle) { _input.Schedule(e.At); return; }
+        _slaveEvents.Dequeue();
         _twsr = (byte)(e.Status | (_twsr & 3));
         if (e.Data >= 0) _twdr = (byte)e.Data;
         _twcr |= 0x80;

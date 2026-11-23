@@ -31,10 +31,11 @@ public sealed class AvrEeprom : AvrPeripheral
 
     private int Address => (_eearh << 8 | _eearl) % Core.Eeprom.Length;
 
-    public void Reset()
+    public void Reset(bool powered = true)
     {
-        (_eecr, _eedr, _eearl, _eearh, _masterUntil) = (0, 0, 0, 0, 0);
-        Reschedule(ulong.MaxValue);
+        bool writing = powered && (_eecr & 2) != 0;
+        (_eecr, _eedr, _eearl, _eearh, _masterUntil) = (writing ? (byte)2 : (byte)0, 0, 0, 0, 0);
+        if (!writing) Reschedule(ulong.MaxValue);
         Irq();
     }
 

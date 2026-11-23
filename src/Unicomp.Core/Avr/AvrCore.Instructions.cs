@@ -166,7 +166,7 @@ public sealed partial class AvrCore
                             0x95A8 => I(Op.Wdr),
                             0x95C8 => I(Op.Lpm0),
                             0x95D8 => I(Op.Elpm0),
-                            0x95E8 => I(Op.Spm),
+                            0x95E8 or 0x95F8 => I(Op.Spm),
                             _ => I(Op.Illegal),
                         };
                     case 0x9:
@@ -524,7 +524,7 @@ public sealed partial class AvrCore
                 r[d] = FlashByte(z);
                 z++;
                 SetWord(30, z);
-                if (_pc22) Data[0x5B] = (byte)(z >> 16);
+                if (_pc22) WriteIo(0x5B, (byte)(z >> 16));
                 _cycle += 3;
                 break;
             }
@@ -651,9 +651,7 @@ public sealed partial class AvrCore
                 WatchdogReset?.Invoke();
                 break;
             case Op.Spm:
-                // shortcut: sin cargador de arranque no hay quien escriba la flash; SPM cuenta como NOP.
-                _cycle++;
-                break;
+                throw new NotSupportedException("SPM: la autoprogramación de flash y los fusibles de arranque no están emulados; carga un HEX de aplicación sin cargador de arranque");
             case Op.Ijmp:
                 _pc = Word(30);
                 _cycle += 2;

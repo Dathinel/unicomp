@@ -147,9 +147,38 @@ public sealed class AvrPorts : AvrPeripheral
 
     public PinOverride? Override(int gpio) => Exists(gpio) ? _override[gpio] : null;
 
+    private sealed record TimerPin(string Owner, PinOverride Value, PwmDescriptor? Pwm, Action<ulong, PwmDescriptor> Emit);
+    private readonly Dictionary<int, List<TimerPin>> _timerPins = [];
+
+    /// <summary>Cada temporizador suelta solo su salida. OC0A conserva PB7 aunque OC1C esté desconectado.</summary>
+    public bool SetTimerOutput(int gpio, string owner, PinOverride? value, PwmDescriptor? pwm, Action<ulong, PwmDescriptor> emit)
+    {
+        if (!Exists(gpio)) return false;
+        if (!_timerPins.TryGetValue(gpio, out var claims)) _timerPins[gpio] = claims = [];
+        var before = claims.FirstOrDefault();
+        claims.RemoveAll(p => p.Owner == owner);
+        if (value is { } pin)
+        {
+            var claim = new TimerPin(owner, pin, pwm, emit);
+            if (owner == "Timer0") claims.Insert(0, claim);
+            else claims.Add(claim);
+        }
+        var after = claims.FirstOrDefault();
+        if (before is null && after is null) return false;
+        // Al retirar PWM, el nivel estático es la última noticia (también para el LED de la placa).
+        if (after?.Pwm is null && before?.Pwm is { } previous)
+            before.Emit(Core.Cycle, previous with { Flags = 0, HighPs = 0 });
+        SetOverride(gpio, after?.Value);
+        if (before?.Pwm != after?.Pwm && after?.Pwm is { } active) after.Emit(Core.Cycle, active);
+        return claims.Count > 1;
+    }
+
     /// <summary>Al reiniciar: todo en entrada sin pull-up, sin interrupciones pedidas (los niveles del mundo se quedan).</summary>
     public void Reset()
     {
+        foreach (var claims in _timerPins.Values)
+            if (claims.FirstOrDefault() is { Pwm: { } pwm } pin) pin.Emit(Core.Cycle, pwm with { Flags = 0, HighPs = 0 });
+        _timerPins.Clear();
         Array.Clear(_ddr);
         Array.Clear(_port);
         Array.Clear(_pcmsk);

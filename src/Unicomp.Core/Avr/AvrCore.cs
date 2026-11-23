@@ -207,7 +207,7 @@ public sealed partial class AvrCore
     public void MapPeek(int address, Func<byte> peek) => _peeks[address] = peek;
 
     /// <summary>Un registro de E/S tal como está, sin los efectos de leerlo.</summary>
-    public byte PeekIo(int a) => _peeks.TryGetValue(a, out var p) ? p() : Peek(a);
+    public byte PeekIo(int a) => _peeks.TryGetValue(a, out var p) ? p() : a >= IoStart && a < IoEnd ? ReadIo(a) : Peek(a);
 
     /// <summary>Un registro de E/S (dirección del espacio de datos) con lectura o escritura propias.</summary>
     public void MapIo(int address, Func<int, byte>? read, Action<int, byte>? write, bool writeOneSemantics = false)

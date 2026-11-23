@@ -17,6 +17,7 @@ public sealed class AvrAdc : AvrPeripheral
     private readonly int _vector;
     private readonly bool _mega;
     private byte _admux, _adcsra, _adcsrb;
+    private byte _conversionMux, _conversionMux5;
     private int _result;
     private bool _first = true;
     private ulong _sampleAt;
@@ -70,6 +71,7 @@ public sealed class AvrAdc : AvrPeripheral
 
     private void Start(ulong at)
     {
+        (_conversionMux, _conversionMux5) = (_admux, (byte)(_adcsrb & 8));
         _adcsra |= 0x40;
         int clocks = _first ? 25 : 13;
         double sampleClocks = _first ? 13.5 : 1.5;
@@ -120,12 +122,12 @@ public sealed class AvrAdc : AvrPeripheral
 
     private double Measure(ulong cycle)
     {
-        int refs = _admux >> 6;
+        int refs = _conversionMux >> 6;
         double vref = refs switch { 3 => _mega ? 2.56 : 1.1, 2 when _mega => 1.1, _ => _vcc() };
         if (refs == 0) _notice("ADC: la referencia AREF no está conectada en el modelo; se toma AVcc");
         // El canal: en el 328P MUX3:0 (0–7 pines, 14 la banda prohibida de 1,1 V, 15 masa); en el 2560 MUX5:0 con MUX5 en ADCSRB
         // (0x00–0x07 y 0x20–0x27 los 16 pines, 0x1E la banda prohibida, 0x1F masa).
-        int mux = _mega ? (_admux & 0x1F) | ((_adcsrb & 0x08) << 2) : _admux & 0xF;
+        int mux = _mega ? (_conversionMux & 0x1F) | (_conversionMux5 << 2) : _conversionMux & 0xF;
         int channel = _mega ? mux switch { < 8 => mux, >= 0x20 and < 0x28 => mux - 0x18, _ => -1 } : mux < 8 ? mux : -1;
         bool bandgap = _mega ? mux == 0x1E : mux == 14, ground = _mega ? mux == 0x1F : mux == 15;
         double vin;

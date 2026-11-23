@@ -18,15 +18,19 @@ Los avisos del código conocen la placa: `analogRead(13)` dice que D13 no tiene 
 
 ## Qué emula
 
-- **CPU** completa (todas las instrucciones del ATmega328P con sus ciclos, banderas, pila e interrupciones con su prioridad y su latencia).
+- **CPU** con ciclos, banderas, pila e interrupciones con su prioridad y latencia. La autoprogramación de flash por **SPM no está emulada**: si el HEX la ejecuta, el micro se detiene con un diagnóstico. Carga el HEX de aplicación, sin cargador de arranque.
 - **Temporizadores 0, 1 y 2** en todos sus modos (normal, CTC, PWM rápido, fase correcta y fase y frecuencia correctas), con el preescalador común: `millis()`, `delay()`, `micros()`, `tone()` y `Servo.h` van con los tiempos de la placa. `analogWrite` en D3, D5, D6, D9, D10 y D11 sale como PWM con su periodo exacto (490 Hz o 976 Hz) y el MNA ve su valor medio; las salidas por comparación en CTC conmutan el pin en el ciclo justo.
-- **ADC** de 10 bits: 13 ciclos de su reloj por conversión (25 la primera), referencias AVcc (la tensión del `5V` de la placa en el MNA) y 1,1 V internos.
-- **USART0**, con su FIFO de dos bytes y la pérdida de lo que no se lee a tiempo.
+- **ADC** de 10 bits: 13 ciclos de su reloj por conversión (25 la primera), referencias AVcc (la tensión del `5V` de la placa en el MNA) y 1,1 V internos. Cambiar canal o referencia durante una conversión afecta a la siguiente.
+- **USART0**, con su FIFO de dos bytes y otro byte que puede esperar en el registro de desplazamiento; un nuevo arranque con ambos llenos causa sobrecarga. Las tramas de 5, 6 y 7 bits limitan el dato a ese ancho.
 - **TWI (I²C) maestro** con los códigos de estado de la hoja: `Wire` habla con los sensores del montaje (AHT20, BMP280…) igual que el ESP32, con la comprobación de pull-ups, alimentación y direcciones.
 - **SPI maestro** con el CS de cada dispositivo del montaje, **INT0/INT1** (`attachInterrupt`) y las **interrupciones de cambio de pin**, la **EEPROM** (3,4 ms por escritura) y el **1-Wire** por llamadas (OneWire, DallasTemperature).
-- El botón **RESET** y la caída de la alimentación por debajo de 2,7 V reinician el micro.
+- El botón **RESET** y la caída de la alimentación por debajo de 2,7 V reinician el micro. **MCUSR** conserva la causa hasta que el programa borra sus banderas escribiendo cero. Una escritura de EEPROM ya iniciada termina durante RESET si la alimentación sigue siendo suficiente.
 
 No emula (dice un aviso si el programa lo usa): el perro guardián, dividir el reloj (`CLKPR`), apagar periféricos (`PRR`), la captura de entrada, el comparador analógico, la USART síncrona y el SPI como esclavo. La TWI sí hace de esclava (`Wire.begin(8)`): otro micro del montaje unido por SDA y SCL le habla como maestro, y estira SCL mientras atiende cada byte, así que `Wire.requestFrom` de otro Uno recibe lo que el `onRequest` del esclavo escribe (con un ESP32 como maestro no espera: lee lo que el esclavo tenga ya en TWDR). Dormido en un modo que para el reloj de E/S (todos menos Idle) los temporizadores y la USART se paran, salvo el Timer2 con su cristal de 32,768 kHz (ASSR), que sigue en Power-save y despierta con su desborde; en Power-down, Power-save y Standby, además, el ADC (una escritura de EEPROM empezada sí acaba: va con su propio oscilador), y solo despierta lo que la hoja dice para ese modo. En ADC Noise Reduction la conversión arranca sola al dormir. Lo que llega por serie mientras duerme se pierde, como en la placa. En el monitor serie se elige la UART (Serial, Serial1… hasta Serial3 en la Mega). La EEPROM empieza borrada en cada arranque de la simulación.
+
+Al dormir, el PWM de los temporizadores detenidos queda en el nivel de su fase actual; el circuito deja de recibir su valor medio hasta el despertar. Las escrituras asíncronas de Timer2 pasan al contador tras dos flancos de TOSC, indicados por ASSR. En la Mega, configurar Timer1 con OC1C desconectado conserva el PWM de Timer0 en D13. La modulación simultánea de OC0A y OC1C (OCM) no está emulada: se avisa y se conserva OC0A.
+
+Entre AVR, la interrupción TWI nunca se presenta antes del sello de la petición del maestro. Puede haber espera adicional de hasta un cuanto si el esclavo aún no ha corrido. **Sigue pendiente la espera de SCL en el módulo nativo del ESP32**; no se ha recompilado ni reemplazado en esta tanda. El motivo y el trabajo nativo necesario están en «F9, décima tanda» del diseño.
 
 ## Velocidad
 
@@ -35,6 +39,8 @@ Sin circuito alrededor, Blink corre a unas **7 veces el tiempo real** (unos 85 m
 ## Depurar
 
 **Depurar** (F5) en la pestaña Código funciona con un Uno, un Nano o una Mega igual que con el ESP32: puntos de parada en el `.ino` (también con condición o contador), Continuar, Pausar, pasos, Variables y Pila, con el mundo congelado mientras el micro está parado. Usa `avr-gdb` (de la cadena avr-gcc de ZakKemble, que el núcleo `arduino:avr` no trae): Unicomp lo busca en `.entorno\avr-gcc` o en la variable `UNICOMP_AVR_GDB`; sin él, Depurar dice que falta. El panel Periféricos enseña los registros del ATmega328P o del ATmega2560 bit a bit (UDRn, SPDR y SPSR no se leen: leerlos tiene efectos); Tareas es del ESP32. Los puntos de parada por pin («Parar cuando D8 sube») valen en cualquier pin digital de la placa.
+
+Inspeccionar los registros de 16 bits de los temporizadores por GDB conserva TEMP: no altera una escritura alta/baja pendiente del programa.
 
 ## El ejemplo del servo y el botón
 

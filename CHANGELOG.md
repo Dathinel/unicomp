@@ -4,6 +4,13 @@
 
 Una entrada por tarea: qué cambia para quien usa la app y la evidencia. El detalle de clases está en el historial de git y el diseño en `docs/diseno.md`.
 
+### F9: décima revisión del emulador AVR (23-nov, `codex/ucf9j`)
+
+- TWI conserva los sellos del maestro: el esclavo no ejecuta su interrupción antes de la petición. En la Mega, configurar Timer1 ya no desconecta el PWM de Timer0 en D13; al dormir, el PWM detenido queda estático y vuelve al despertar.
+- Corregidos TEMP al leer OCR y al inspeccionar temporizadores por GDB, la selección de canal/referencia ADC durante una conversión, el tercer byte recibido por USART y los datos de tramas de 5–7 bits, EEPROM durante RESET, las causas de MCUSR, la transferencia asíncrona de Timer2, RAMPZ con ELPM y el borrado de WCOL/TWWC.
+- SPM deja de pasar silenciosamente como NOP: detiene el micro con un diagnóstico de autoprogramación no soportada. La guía declara esta exclusión y la del modulador OCM simultáneo de PB7.
+- Evidencia: 28 casos de `AvrRevision10Tests` vistos fallar antes de los arreglos, cubriendo los 15 hallazgos; 40 casos finales superados. Filtro AVR: Core 156 superadas y 1 omitida (Jolt no disponible), App 4 superadas, cero fallos; compilación con `-warnaserror`, cero advertencias y errores. Detalle en «F9, décima tanda» de `docs/diseno-micros-fisica.md`. La espera de SCL del ESP32 requiere todavía cambios nativos y un módulo nuevo; el diseño explica por qué no se ejecutó el procedimiento actual de QEMU con las restricciones de esta tarea. No se sustituyó el módulo instalado.
+
 ### E1 y E2: comentarios, historial, comparar y restaurar (22-nov, `ronda/e1`)
 
 - **Panel Equipo** (pestaña del panel derecho, Ctrl+Mayús+K): comentarios sobre lo elegido (pieza, pin, cable, pieza mecánica, operación del CAD) o, según la pestaña, sobre la línea del código, el paso de la guía, el punto que mira el 3D o la animación; anclados por su identificador: siguen a la pieza al renombrarla y, si se borra, quedan «sin ancla» con lo último que se sabía. Hilos, `@Alias` con contador, resolver y reabrir, filtro «en esta vista», «Ir» (con la pestaña y la cámara de cuando se escribió). **Chinchetas** del color del autor en el 3D y en el esquema (capa Comentarios). Firmados con el alias de Preferencias › Equipo; se guardan en `equipo/comentarios.json`, fuera del montaje.

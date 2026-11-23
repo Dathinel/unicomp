@@ -107,6 +107,9 @@ public interface IMcuEngine : IDisposable
 
     bool PostEnLevel(ulong t, bool level);
 
+    /// <summary>RESET/EN con su causa eléctrica; los motores sin registro de causas usan solo el nivel.</summary>
+    bool PostResetLevel(ulong t, bool level, bool brownout) => PostEnLevel(t, level);
+
     bool PostUartRx(ulong t, int uart, ReadOnlySpan<byte> bytes);
 
     /// <summary>La pista analógica: <paramref name="count"/> muestras por fila desde <paramref name="t0Ns"/> cada <paramref name="dtNs"/>,

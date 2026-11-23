@@ -15,6 +15,12 @@ namespace Unicomp.Core.Cosim;
 /// </summary>
 public interface II2cTarget
 {
+    /// <summary>Origen del reloj del esclavo en ns del mundo (lo fija el coordinador al unirlo).</summary>
+    ulong TimeOriginNs { get; set; }
+
+    /// <summary>Sello del siguiente suceso del bus: sus efectos no pueden aparecer antes en el esclavo.</summary>
+    void At(ulong worldNs);
+
     /// <summary>Los pines de SDA y SCL del esclavo (números de la frontera).</summary>
     int SdaGpio { get; }
 
@@ -157,7 +163,7 @@ public sealed class I2cBus
                 bool read = ev == 0;
                 _target = null;
                 // Un inicio sin parada antes es un reinicio: el esclavo que estaba direccionado lo ve (0xA0) antes de lo siguiente.
-                foreach (var s in _slaves) s.StopCondition();
+                foreach (var s in _slaves) { s.At(worldNs); s.StopCondition(); }
                 _slaves.Clear();
                 _startTime = t;
                 _failed = !Check(bus, address, read, out _target);
@@ -165,7 +171,7 @@ public sealed class I2cBus
                 {
                     _pending.Append(string.Create(CultureInfo.InvariantCulture, $"{(read ? "R" : "W")} 0x{address:X2}"));
                     if (_failed) { _slaves.Clear(); _pending.Append(" NACK"); return 1; }
-                    foreach (var s in _slaves) s.Address(address, read);
+                    foreach (var s in _slaves) { s.At(worldNs); s.Address(address, read); }
                     return 0;
                 }
                 _pending.Append(string.Create(CultureInfo.InvariantCulture, $"{(read ? "R" : "W")} 0x{address:X2}"));
@@ -183,7 +189,7 @@ public sealed class I2cBus
                     // Uno que estira SCL detiene el byte para todos (la llamada general llega a la vez).
                     if (MasterWaits && _slaves.Exists(s => s.Busy)) return StretchWrite;
                     bool mack = false;
-                    foreach (var s in _slaves) mack |= s.Write((byte)b, force: true) == 0;
+                    foreach (var s in _slaves) { s.At(worldNs); mack |= s.Write((byte)b, force: true) == 0; }
                     _pending.Append(string.Create(CultureInfo.InvariantCulture, $" {(byte)b:X2}{(mack ? "" : " NACK")}"));
                     return mack ? 0u : 1u;
                 }
@@ -194,6 +200,7 @@ public sealed class I2cBus
             case 6:
                 if (_slaves.Count > 0)
                 {
+                    _slaves[0].At(worldNs);
                     int mv = _slaves[0].Read(masterAck: b == 0, force: !MasterWaits);
                     if (mv < 0) return StretchRead;
                     _pending.Append(string.Create(CultureInfo.InvariantCulture, $" {mv:X2}"));
@@ -205,7 +212,7 @@ public sealed class I2cBus
                 _pending.Append(string.Create(CultureInfo.InvariantCulture, $" {value:X2}"));
                 return value;
             case 3:
-                foreach (var s in _slaves) s.StopCondition();
+                foreach (var s in _slaves) { s.At(worldNs); s.StopCondition(); }
                 _slaves.Clear();
                 if (_target is not null && !_failed) DeviceBank.I2c(_target.Device, new I2cTransaction(I2cEventKind.Stop, false, 0, t));
                 Flush();
