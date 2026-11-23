@@ -77,6 +77,16 @@ public static partial class UnicompFolder
         ArgumentNullException.ThrowIfNull(entries);
         var files = Split(entries);
         var root = Path.GetFullPath(folder);
+        // Dos guardados a la vez (otra instancia): el segundo espera al primero; sin esto, la carpeta quedaba con circuito.json de uno y montaje3d.json del otro.
+        Collab.AtomicFile.Exclusive(Path.Combine(root, ".unicomp-guardar"), () =>
+        {
+            WriteLocked(root, files);
+            return 0;
+        });
+    }
+
+    private static void WriteLocked(string root, List<KeyValuePair<string, byte[]>> files)
+    {
         // Guardar borra lo que sobra: en una carpeta con archivos que no es un proyecto eso borraría lo de otro.
         if (Directory.Exists(root) && !File.Exists(Path.Combine(root, IndexFile)) && ProjectFiles(root).Count > 0)
             throw new IOException($"«{root}» ya tiene archivos y no es un proyecto de Unicomp: elige una carpeta nueva o vacía.");

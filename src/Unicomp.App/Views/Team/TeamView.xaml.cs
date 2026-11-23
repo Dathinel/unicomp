@@ -80,11 +80,21 @@ internal sealed partial class TeamView : UserControl, IEditorView
     /// <summary>Abre Comentarios con todos los hilos abiertos y ese hilo arriba (clic en una chincheta del lienzo).</summary>
     public void FocusThread(string threadId)
     {
+        _focusing = true;
+        try
+        {
+            CommentsTab.IsChecked = true;
+            Filter.SelectedIndex = 1;
+        }
+        finally
+        {
+            _focusing = false;
+        }
         _focusThread = threadId;
-        CommentsTab.IsChecked = true;
-        Filter.SelectedIndex = 1;
         Refresh(force: true);
     }
+
+    private bool _focusing;
 
     /// <summary>Repinta si está a la vista y cambió algo de lo que enseña (montaje, elección, vista, archivos del equipo).</summary>
     public void Refresh(bool force = false)
@@ -92,6 +102,8 @@ internal sealed partial class TeamView : UserControl, IEditorView
         if (_services is not { } services) return;
         if (Visibility != Visibility.Visible)
         {
+            // Otra pestaña del panel derecho: la chincheta que se pulsó ya no manda al volver.
+            _focusThread = null;
             Publish(null);
             return;
         }
@@ -204,10 +216,14 @@ internal sealed partial class TeamView : UserControl, IEditorView
         {
             string text = reply.Text;
             _drafts.Remove(thread.Id);
-            if (!Act(folder, f => f.Reply(thread.Id, text, Me!, DateTimeOffset.Now))) _drafts[thread.Id] = text;
+            UiTask.Run(ReplyAsync());
+            async Task ReplyAsync()
+            {
+                if (!await ActAsync(folder, f => f.Reply(thread.Id, text, Me!, DateTimeOffset.Now))) _drafts[thread.Id] = text;
+            }
         }));
         if (!lost && (thread.Anchor.Kind != AnchorKind.Project || thread.Camera is not null)) buttons.Children.Add(Button("Ir", () => GoToThread?.Invoke(thread)));
-        buttons.Children.Add(Button(thread.Resolved ? "Reabrir" : "Resolver", () => Act(folder, f => f.SetResolved(thread.Id, !thread.Resolved, Me!, DateTimeOffset.Now))));
+        buttons.Children.Add(Button(thread.Resolved ? "Reabrir" : "Resolver", () => UiTask.Run(ActAsync(folder, f => f.SetResolved(thread.Id, !thread.Resolved, Me!, DateTimeOffset.Now)))));
         body.Children.Add(buttons);
         return new Border
         {
@@ -222,25 +238,34 @@ internal sealed partial class TeamView : UserControl, IEditorView
         var (anchor, label) = AnchorChoice.SelectedIndex > 0 && AnchorChoice.SelectedIndex < _anchors.Count ? _anchors[AnchorChoice.SelectedIndex] : Anchor();
         string view = CurrentView?.Invoke() ?? "montaje";
         var camera = CurrentCamera?.Invoke();
-        if (Act(folder, f => f.Add(anchor, label, NewComment.Text, Me!, DateTimeOffset.Now, view, camera))) NewComment.Text = "";
+        string text = NewComment.Text;
+        UiTask.Run(CommentAsync());
+        async Task CommentAsync()
+        {
+            if (await ActAsync(folder, f => f.Add(anchor, label, text, Me!, DateTimeOffset.Now, view, camera)) && NewComment.Text == text) NewComment.Text = "";
+        }
     }
 
     /// <summary>
     /// Lee, cambia y escribe comentarios.json, poniendo al día de paso lo último que se sabe de cada ancla; sin alias, lo pide
     /// (§8.1: la primera vez que se comenta, nunca antes).
     /// </summary>
-    private bool Act(string folder, Action<CommentFile> change)
+    private async Task<bool> ActAsync(string folder, Action<CommentFile> change)
     {
         if (!HasIdentity()) return false;
         _focusThread = null;
         var session = _services!.Session;
+        // El cerrojo de comentarios.json puede esperar a otra instancia unos segundos: se escribe en otro hilo, con una copia del montaje.
+        var assembly = AssemblyJson.Read(AssemblyJson.Write(session.Views.Assembly));
+        var code = new Dictionary<string, byte[]>(session.Code.Entries, StringComparer.Ordinal);
+        var catalog = session.Views.Catalog;
         try
         {
-            ProjectComments.Change(folder, f =>
+            await Task.Run(() => ProjectComments.Change(folder, f =>
             {
                 change(f);
-                return CommentAnchors.Refresh(f, session.Views.Assembly, session.Code.Entries, out _, session.Views.Catalog);
-            });
+                return CommentAnchors.Refresh(f, assembly, code, out _, catalog);
+            }));
         }
         catch (Exception ex) when (ex is ArgumentException or IOException or InvalidDataException or UnauthorizedAccessException or KeyNotFoundException)
         {
@@ -566,13 +591,13 @@ internal sealed partial class TeamView : UserControl, IEditorView
 
     private void OnSection(object sender, RoutedEventArgs e)
     {
-        _focusThread = null;
+        if (!_focusing) _focusThread = null;
         Refresh(force: true);
     }
 
     private void OnFilter(object sender, SelectionChangedEventArgs e)
     {
-        if (Filter.SelectedIndex != 1) _focusThread = null;
+        if (!_focusing && Filter.SelectedIndex != 1) _focusThread = null;
         Refresh(force: true);
     }
 

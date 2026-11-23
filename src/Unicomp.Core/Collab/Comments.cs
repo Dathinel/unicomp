@@ -380,9 +380,9 @@ internal static class AtomicFile
 
     /// <summary>
     /// Leer, cambiar y escribir sin que otro proceso se cuele en medio: un cerrojo <c>&lt;archivo&gt;.lock</c> abierto en exclusiva
-    /// (el sistema lo suelta aunque el proceso muera). Otro que llega espera su turno hasta unos 5 s.
+    /// (el sistema lo suelta aunque el proceso muera). Otro que llega espera su turno (por defecto hasta unos 5 s; <paramref name="attempts"/> × 20 ms).
     /// </summary>
-    public static T Exclusive<T>(string path, Func<T> body)
+    public static T Exclusive<T>(string path, Func<T> body, int attempts = 250)
     {
         ArgumentNullException.ThrowIfNull(body);
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
@@ -394,7 +394,7 @@ internal static class AtomicFile
             {
                 held = new FileStream(gate, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None, 1, FileOptions.DeleteOnClose);
             }
-            catch (IOException) when (attempt < 250)
+            catch (IOException) when (attempt < attempts)
             {
                 Thread.Sleep(20);
                 continue;
