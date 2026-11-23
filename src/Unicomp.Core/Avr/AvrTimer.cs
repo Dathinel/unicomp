@@ -81,7 +81,7 @@ public sealed class AvrTimer : AvrPeripheral
 
     public void Reset()
     {
-        (_tccra, _tccrb, _timsk, _tifr, _temp, _skew, _assr) = (0, 0, 0, 0, 0, 0, 0);
+        (_tccra, _tccrb, _timsk, _tifr, _temp, _skew, _assr, _prescalerHeld) = (0, 0, 0, 0, 0, 0, 0, false);
         Array.Clear(_busyUntil);
         Array.Clear(_ocr);
         Array.Clear(_ocrBuf);
@@ -148,17 +148,39 @@ public sealed class AvrTimer : AvrPeripheral
 
     // Escribir TCNT2, OCR2A/B o TCCR2A/B en modo asíncrono pone su bit de ocupado hasta que el valor pasa al dominio del cristal (dos
     // flancos de TOSC1, hoja «Asynchronous Operation of Timer/Counter2»).
+    // En el tiempo del temporizador (Now): con clkASY parada (Power-down) no caducan; Shift los corre al volver.
     private void Busy(int bit)
     {
-        if (_s.Assr != 0 && Asynchronous) _busyUntil[bit] = Core.Cycle + 2 * 15_625 / 32 + 1;
+        if (_s.Assr != 0 && Asynchronous) _busyUntil[bit] = Now + 2 * 15_625 / 32 + 1;
     }
 
     private byte AssrValue()
     {
         int busy = 0;
-        for (int b = 0; b < _busyUntil.Length; b++) if (_busyUntil[b] > Core.Cycle) busy |= 1 << b;
+        for (int b = 0; b < _busyUntil.Length; b++) if (_busyUntil[b] > Now) busy |= 1 << b;
         return (byte)(_assr | busy);
     }
+
+    // GTCCR: con TSM el preescalador queda en reinicio (los tics con N > 1 no llegan) hasta que se suelta.
+    private bool _prescalerHeld;
+
+    /// <summary>PSRSYNC/PSRASY: el preescalador vuelve a empezar desde ahora; con <paramref name="hold"/> (TSM) se queda parado.</summary>
+    public void ResetPrescaler(bool hold)
+    {
+        Sync();
+        (_base, _skew, _prescalerHeld) = (Now, Now, hold);
+        Plan();
+    }
+
+    /// <summary>TSM a 0: el preescalador parado arranca desde ahora.</summary>
+    public void ReleasePrescaler()
+    {
+        if (!_prescalerHeld) return;
+        _prescalerHeld = false;
+        ResetPrescaler(false);
+    }
+
+    private bool Counting => _prescale > 0 && !(_prescalerHeld && _prescale > 1);
 
     private (Kind Kind, TopFrom From, int Fixed) ComputeMode()
     {
@@ -256,7 +278,7 @@ public sealed class AvrTimer : AvrPeripheral
     {
         // Parado, la cuenta (y _base, el ciclo en que paró) no se mueve aunque alguien la lea.
         if (Frozen) return;
-        if (_prescale == 0 || now <= _base)
+        if (!Counting || now <= _base)
         {
             if (now > _base) _base = now;
             return;
@@ -309,12 +331,12 @@ public sealed class AvrTimer : AvrPeripheral
     {
         _base += by;
         _skew += by;
+        for (int b = 0; b < _busyUntil.Length; b++) if (_busyUntil[b] != 0) _busyUntil[b] += by;
     }
 
     private void Plan()
     {
-        int n = Prescale;
-        if (n == 0)
+        if (!Counting)
         {
             Reschedule(ulong.MaxValue);
             return;

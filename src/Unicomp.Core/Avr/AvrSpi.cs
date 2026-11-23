@@ -24,7 +24,7 @@ public sealed class AvrSpi : AvrPeripheral
         (_vector, _pins, _sck, _mosi, _miso, _call) = (vector, pins, sck, mosi, miso, call);
         core.MapIo(Spcr, _ => _spcr, (_, v) => { _spcr = v; Pins(); Irq(); });
         core.MapIo(Spsr, _ => { _spifSeen = (_spsr & 0x80) != 0; return _spsr; }, (_, v) => _spsr = (byte)((_spsr & 0xC0) | (v & 1)));
-        core.MapIo(Spdr, _ => { Touch(); return _spdr; }, (_, v) => WhenRunning(() => Transfer(v)));
+        core.MapIo(Spdr, _ => { Touch(); return _spdr; }, (_, v) => Transfer(v));
         core.MapPeek(Spsr, () => _spsr);
         core.MapPeek(Spdr, () => _spdr);
         core.OnAcknowledge(vector, _ => { _spsr &= 0x3F; Irq(); });
@@ -41,7 +41,7 @@ public sealed class AvrSpi : AvrPeripheral
 
     public void Reset()
     {
-        (_spcr, _spsr, _spdr) = (0, 0, 0);
+        (_spcr, _spsr, _spdr, _pendingTx) = (0, 0, 0, -1);
         Pins();
         Irq();
         Reschedule(ulong.MaxValue);
@@ -57,8 +57,25 @@ public sealed class AvrSpi : AvrPeripheral
 
     private int Divider => ((_spcr & 3) switch { 0 => 4, 1 => 16, 2 => 64, _ => 128 }) / ((_spsr & 1) != 0 ? 2 : 1);
 
+    private int _pendingTx = -1;
+
+    // Parado, la transferencia espera al reloj (con WCOL si ya había una); al volver sale al bus con la hora de verdad.
+    protected override void Resumed()
+    {
+        if (_pendingTx < 0) return;
+        byte v = (byte)_pendingTx;
+        _pendingTx = -1;
+        Transfer(v);
+    }
+
     private void Transfer(byte v)
     {
+        if (Frozen && (_spcr & 0x50) == 0x50)
+        {
+            if (_pendingTx >= 0 || Next != ulong.MaxValue) _spsr |= 0x40;
+            else _pendingTx = v;
+            return;
+        }
         Touch();
         if ((_spcr & 0x40) == 0) return;
         if (Next != ulong.MaxValue)

@@ -279,6 +279,8 @@ public sealed class AvrChip
         // I/O clock» (328P; en el 2560 lo mismo para INT7:4, e INT3:0 se registran de forma asíncrona).
         // Con RESET bajo la lógica está retenida: tampoco se registra ningún flanco.
         Ports.IoClock = () => !HeldInReset && (!c.Sleeping || ((c.Data[0x53] >> 1) & 7) is 0 or 4 or 5);
+        Ports.InReset = () => HeldInReset;
+        MapGtccr();
         c.SleepChanged = asleep =>
         {
             int sm = (c.Data[0x53] >> 1) & 7;
@@ -307,16 +309,36 @@ public sealed class AvrChip
     private static bool Runs(AvrPeripheral p, int sm) => sm is 0 or 4 or 5 || p is AvrPorts or AvrEeprom || (sm == 1 && p is AvrAdc)
         || (sm is 1 or 3 or 7 && p is AvrTimer { Asynchronous: true });
 
+    private byte _gtccr;
+
+    /// <summary>
+    /// GTCCR (hoja, «General Timer/Counter Control Register»): PSRSYNC reinicia el preescalador de los temporizadores síncronos (0 y 1;
+    /// en el 2560 también 3, 4 y 5) y PSRASY el del Timer2; con TSM a 1 los bits PSR se quedan y su preescalador queda parado en reinicio
+    /// hasta que TSM vuelve a 0, cuando bajan y los temporizadores empiezan a la vez.
+    /// </summary>
+    private void MapGtccr()
+    {
+        Core.MapIo(0x43, _ => _gtccr, (_, v) =>
+        {
+            bool tsm = (v & 0x80) != 0;
+            foreach (var t in _timers)
+                if ((t == Timer2 ? v & 2 : v & 1) != 0) t.ResetPrescaler(tsm);
+            if (!tsm)
+            {
+                foreach (var t in _timers) t.ReleasePrescaler();
+                _gtccr = 0;
+            }
+            else _gtccr = (byte)(0x80 | (_gtccr & 3) | (v & 3));
+        });
+    }
+
     /// <summary>El reinicio (encendido o RESET): CPU, periféricos y pines como los deja la hoja; la SRAM conserva lo que tenía.</summary>
     public void Reset()
     {
         // Un reset dormido despierta los relojes: nada queda parado a medias.
-        foreach (var p in Core.Peripherals)
-        {
-            p.DropPending();
-            p.Thaw();
-        }
+        foreach (var p in Core.Peripherals) p.Thaw();
         Core.ResetCpu();
+        _gtccr = 0;
         Array.Clear(Core.Data, AvrCore.IoStart, Core.IoEnd - AvrCore.IoStart);
         Ports.Reset();
         foreach (var t in _timers) t.Reset();
@@ -348,6 +370,8 @@ public sealed class AvrChip
     {
         if (HeldInReset)
         {
+            // Con RESET bajo el pin sigue al mundo en su ciclo (sin banderas: IoClock y InReset lo impiden), no de golpe al soltarlo.
+            Ports.ApplyInputs(until);
             Core.Hold(until);
             return;
         }

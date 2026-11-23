@@ -376,6 +376,11 @@ public sealed class CircuitMcuPort : IMcuPort
         _ => (1u, 0u),
     };
 
+    /// <summary>Las redes de alimentación y masa del micro.</summary>
+    public int VddNode => _pins.Nodes[1];
+
+    public int GndNode => _pins.Nodes[0];
+
     /// <summary>La red del pin <paramref name="gpio"/> de este micro (−1 si no está en la frontera).</summary>
     public int NodeOf(int gpio) => GpioNode(gpio);
 

@@ -234,7 +234,7 @@ public sealed class AvrPorts : AvrPeripheral
             if (_external[i].Gpio != g) continue;
             // El flanco se reconoce muestreando con clkI/O; sin él (dormido en un modo que lo para, o en reset) el detector se queda con
             // su última muestra y lo ve cuando vuelve el reloj (IoClockResumed). INT3:0 del 2560 son asíncronos: siempre.
-            if (i < AsyncEdgeInts || IoClock()) Sample(i, level);
+            if (!InReset() && (i < AsyncEdgeInts || IoClock())) Sample(i, level);
         }
         int port = _portOf[g];
         int pcbit = _ports[port].PcintBits is { } bits ? bits[_bitOf[g]] : _bitOf[g];
@@ -269,6 +269,16 @@ public sealed class AvrPorts : AvrPeripheral
 
     /// <summary>Si clkI/O corre (lo da el chip según el modo de reposo): sin él, INTn solo despierta por nivel.</summary>
     public Func<bool> IoClock { get; set; } = () => true;
+
+    /// <summary>Con RESET bajo nada se registra, tampoco los INT asíncronos del 2560.</summary>
+    public Func<bool> InReset { get; set; } = () => false;
+
+    /// <summary>Aplica en su ciclo las entradas encoladas hasta <paramref name="until"/> (con la CPU retenida en reset).</summary>
+    public void ApplyInputs(ulong until)
+    {
+        OnEvent(until);
+        Core.Reschedule();
+    }
 
     private void Irqs()
     {

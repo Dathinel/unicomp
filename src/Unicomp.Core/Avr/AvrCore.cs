@@ -53,25 +53,16 @@ public abstract class AvrPeripheral(AvrCore core)
         if (Next != ulong.MaxValue) Next += by;
         Shift(by);
         Core.Reschedule();
-        // Lo que se escribió parado (gdb con el micro dormido) pasa ahora, con el reloj: sus efectos salen con la hora de verdad.
-        if (_later is { Count: > 0 } later)
-        {
-            _later = null;
-            foreach (var a in later) a();
-        }
+        Resumed();
     }
 
-    private List<Action>? _later;
-
-    /// <summary>Una escritura con efectos hacia fuera (una trama, una transacción de bus): parado, espera a que vuelva el reloj.</summary>
-    protected void WhenRunning(Action action)
+    /// <summary>
+    /// Vuelve el reloj: lo escrito parado (gdb con el micro dormido) ya está en sus registros; aquí sale lo que va hacia fuera (la
+    /// trama, la transacción de bus), con la hora de verdad.
+    /// </summary>
+    protected virtual void Resumed()
     {
-        if (Frozen) (_later ??= []).Add(action);
-        else action();
     }
-
-    /// <summary>Un reset tira lo que esperaba al reloj.</summary>
-    public void DropPending() => _later = null;
 
     /// <summary>Lo que hay que poner al día justo antes de parar (la cuenta de un temporizador).</summary>
     protected virtual void BeforeFreeze()
