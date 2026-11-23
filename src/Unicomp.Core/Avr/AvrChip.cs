@@ -244,6 +244,7 @@ public sealed class AvrChip
         Eeprom = new AvrEeprom(c, 30);
         c.Attach(Eeprom);
         c.SleepEnabled = () => (c.Data[0x53] & 1) != 0;
+        Ports.AsyncEdgeInts = 4;
         FreezeTimersAsleep();
         // Despertar como en el 328P (tabla 11-1 del 2560): INT0–7, PCINT, WDT y TWI; Timer2 en Power-save; ADC y EEPROM en ADCNR.
         const ulong Async = 0x1FEul | 1ul << 9 | 1ul << 10 | 1ul << 11 | 1ul << 12 | 1ul << 39;
@@ -274,6 +275,9 @@ public sealed class AvrChip
     private void FreezeTimersAsleep()
     {
         var c = Core;
+        // La hoja (External Interrupts): «recognition of falling or rising edge interrupts on INT0 or INT1 requires the presence of an
+        // I/O clock» (328P; en el 2560 lo mismo para INT7:4, e INT3:0 se registran de forma asíncrona).
+        Ports.IoClock = () => !c.Sleeping || ((c.Data[0x53] >> 1) & 7) is 0 or 4 or 5;
         c.SleepChanged = asleep =>
         {
             int sm = (c.Data[0x53] >> 1) & 7;

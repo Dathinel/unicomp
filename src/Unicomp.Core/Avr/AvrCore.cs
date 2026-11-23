@@ -331,6 +331,9 @@ public sealed partial class AvrCore
             if (_stop) return;
             if (_sleeping)
             {
+                // Lo que llegó entre corridas (una entrada con su ciclo ya pasado) despierta al empezar, no al final de esta.
+                Wake();
+                if (!_sleeping) continue;
                 ulong wake = Math.Min(_nextEvent, until);
                 if (wake > _cycle) _cycle = wake;
                 if (_cycle >= _nextEvent) Events();
