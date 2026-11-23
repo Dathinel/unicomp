@@ -169,10 +169,10 @@ internal sealed partial class CodeView
     private async Task<bool> LoadPythonAsync()
     {
         if (_services is not { } s || _current is not { } c || LoadAndRun is not { } run || _busy || _replInUse) return false;
-        SaveFiles(c);
         SetBusy(true, null);
         try
         {
+            if (!await SaveFilesAsync(c)) return false;
             return await s.Progress.RunAsync($"Cargando MicroPython en {c.Reference}", PythonLoadPlan, async progress =>
             {
                 if (!await run(c.Reference, progress)) return false;
@@ -193,10 +193,10 @@ internal sealed partial class CodeView
     private async Task UploadProjectAsync(bool run)
     {
         if (_services is not { } s || _current is not { } c || !IsPython(c) || _busy || _replInUse) return;
-        SaveFiles(c);
         SetBusy(true, null);
         try
         {
+            if (!await SaveFilesAsync(c)) return;
             await s.Progress.RunAsync($"Subiendo el programa a {c.Reference}", [new ProgressPhase("py.subir", "subiendo el programa por el REPL en crudo", 4)], progress => UploadCoreAsync(c, run, progress));
         }
         catch (OperationCanceledException)

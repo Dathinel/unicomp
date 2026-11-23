@@ -311,8 +311,7 @@ internal sealed partial class MainWindow
             case "file.open": UiTask.Run(OpenAsync()); break;
             case "file.save" when Canvas.View == CanvasView.Code && !HasChanges:
                 // En Código, Ctrl+S guarda los archivos del sketch; el montaje solo si también cambió (o lleva el programa dentro).
-                int saved = Canvas.Code.SaveAll();
-                if (HasChanges) UiTask.Run(SaveAsync(saveAs: false)); else Refresh(saved == 0 ? "Nada que guardar." : $"{saved} archivos del sketch guardados.");
+                UiTask.Run(SaveCodeAsync());
                 break;
             case "file.save": UiTask.Run(SaveAsync(saveAs: false)); break;
             case "file.saveAs": UiTask.Run(SaveAsync(saveAs: true)); break;

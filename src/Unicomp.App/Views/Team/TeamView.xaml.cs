@@ -56,7 +56,7 @@ internal sealed partial class TeamView : UserControl, IEditorView
     public Func<CommentCamera?>? CurrentCamera { get; set; }
 
     /// <summary>Pasa al montaje lo escrito en la pestaña Código (antes de guardar una versión).</summary>
-    public Action? FlushCode { get; set; }
+    public Func<Task>? FlushCodeAsync { get; set; }
 
     /// <summary>La generación del documento (sube con Nuevo, Abrir, Cerrar y «Guardar como»): lo pedido con otra no se escribe.</summary>
     public Func<int>? DocumentGeneration { get; set; }
@@ -548,7 +548,8 @@ internal sealed partial class TeamView : UserControl, IEditorView
             if (!SameDocument(generation, "No se guardó la versión")) return null;
             try
             {
-                FlushCode?.Invoke();
+                if (FlushCodeAsync is not null) await FlushCodeAsync();
+                if (!SameDocument(generation, "No se guardó la versión")) return null;
                 var write = services.Session.PrepareSave(null);
                 var now = DateTimeOffset.Now;
                 int keep = services.Settings.Current.HistoryKeep;
