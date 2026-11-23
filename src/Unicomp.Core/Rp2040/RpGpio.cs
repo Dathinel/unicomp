@@ -167,6 +167,8 @@ public sealed class RpGpio : RpPeripheral
         Chip.Pios[0].InputsChanged();
         Chip.Pios[1].InputsChanged();
         Chip.Pwm.InputsChanged(changed);
+        Chip.Uarts[0].InputsChanged(changed);
+        Chip.Uarts[1].InputsChanged(changed);
         Irqs();
     }
 

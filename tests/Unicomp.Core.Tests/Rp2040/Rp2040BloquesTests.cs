@@ -41,6 +41,54 @@ public sealed class Rp2040BloquesTests
         Assert.Equal(0u, chip.Core0.IrqLevels >> Rp2040Chip.IrqRtc & 1);
     }
 
+    private static RpUart Uart0(Rp2040Chip chip)
+    {
+        W(chip.Clocks, 0x48, 1u << 11);                // CLK_PERI de clk_sys
+        foreach (int pin in new[] { 0, 1, 2, 3 }) chip.Gpio.Write((uint)pin * 8 + 4, RpGpio.FuncUart, 0xFFFFFFFF);
+        var uart = chip.Uarts[0];
+        W(uart, 0x24, 4);                              // IBRD: rápido
+        W(uart, 0x2C, 0x70);                           // 8 bits, FIFO
+        return uart;
+    }
+
+    /// <summary>CTS (CR.CTSEN, §4.2.4.5): con nCTS alto no empieza ninguna trama; al bajar sale lo que esperaba y CTSMIS lo dice.</summary>
+    [Fact]
+    public void La_UART_espera_a_CTS()
+    {
+        var (chip, host) = Idle();
+        var uart = Uart0(chip);
+        chip.Gpio.Input(2, true);
+        W(uart, 0x30, 1 | 1u << 8 | 1u << 9 | 1u << 15); // UARTEN, TXE, RXE, CTSEN
+        W(uart, 0x00, 0x41);
+        chip.RunUntil(chip.NowPs + 500 * Us);
+        Assert.DoesNotContain(host.Uart, u => u.Uart == 1);
+        Assert.Equal(0u, uart.Read(0x18) & 1);         // FR.CTS: no
+        chip.Gpio.Input(2, false);
+        chip.RunUntil(chip.NowPs + 500 * Us);
+        Assert.Contains(host.Uart, u => u.Uart == 1 && u.Value == 0x41);
+        Assert.Equal(1u, uart.Read(0x18) & 1);
+        Assert.Equal(2u, uart.Read(0x3C) & 2);         // CTSRMIS
+    }
+
+    /// <summary>RTS (CR.RTSEN): nRTS bajo mientras la FIFO de recepción no llega a su umbral; al llegar, alto (que el otro espere).</summary>
+    [Fact]
+    public void La_UART_levanta_RTS_al_llegar_al_umbral()
+    {
+        var (chip, _) = Idle();
+        var uart = Uart0(chip);
+        W(uart, 0x34, 0);                              // RXIFLSEL = 1/8: 4 bytes
+        W(uart, 0x30, 1 | 1u << 8 | 1u << 9 | 1u << 14); // UARTEN, TXE, RXE, RTSEN
+        Assert.False(uart.PinDrive(3).Out);
+        uart.Receive(chip.NowPs, [1, 2, 3]);
+        chip.RunUntil(chip.NowPs + 2 * Ms);
+        Assert.False(uart.PinDrive(3).Out);
+        uart.Receive(chip.NowPs, [4]);
+        chip.RunUntil(chip.NowPs + 2 * Ms);
+        Assert.True(uart.PinDrive(3).Out);
+        uart.Read(0x00);
+        Assert.False(uart.PinDrive(3).Out);
+    }
+
     private static uint Sniff(Rp2040Chip chip, byte[] data, uint calc, uint seed, uint extra = 0)
     {
         for (int i = 0; i < data.Length; i++) chip.Write8(chip.Core0, Ram + (uint)i, data[i]);
