@@ -33,7 +33,7 @@ internal sealed partial class PeripheralJsonContext : JsonSerializerContext;
 /// El panel «Periféricos» del depurador (diseno-micros-fisica.md §3.6): qué registros hay, cuáles se pueden leer sin efectos y
 /// cómo se parte cada valor en sus campos. Van dentro de Unicomp: <c>build\perifericos-esp32.json</c> y los del ATmega328P y el
 /// ATmega2560 (<c>build\generar-perifericos-avr.py</c>, de las cabeceras de avr-libc) y el del RP2040 (<c>build\generar-perifericos-rp2040.py</c>,
-/// del RP2040.svd del pico-sdk) y los de los STM32 (<c>build\generar-perifericos-stm32.py</c>, de los SVD del núcleo STM32 de Arduino).
+/// del RP2040.svd del pico-sdk) y los de los STM32 (<c>build\generar-perifericos-stm32.py</c>, de las cabeceras CMSIS del núcleo STM32 de Arduino).
 /// </summary>
 public static class PeripheralMap
 {

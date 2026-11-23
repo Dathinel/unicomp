@@ -82,6 +82,25 @@ public sealed class Stm32MicroTests(ITestOutputHelper output)
         Assert.InRange(changes, 3, 5);
     }
 
+    [Fact]
+    public async Task Cambiar_el_sketch_de_una_Blue_Pill_vuelve_a_enlazar_el_ELF()
+    {
+        if (QemuBench.Cli is null) return;
+        string folder = Temp("reenlazar", "cambio");
+        Directory.CreateDirectory(folder);
+        string ino = Path.Combine(folder, "cambio.ino");
+        var tool = new ArduinoCli(QemuBench.Cli!, Temp("reenlazar", "cache")).ForDebug();
+        File.WriteAllText(ino, "void setup(){pinMode(PB12,OUTPUT);}\nvoid loop(){digitalWrite(PB12,HIGH);delay(100);}\n");
+        var first = await tool.BuildAsync(folder, ArduinoCli.Stm32BluePill);
+        Assert.True(first.Ok, first.Log);
+        byte[] before = File.ReadAllBytes(ArduinoCli.Elf(first.Image!));
+        // Un cambio dentro de loop() (la vía rápida lo aceptaría): el ELF nuevo tiene que llevarlo.
+        File.WriteAllText(ino, "void setup(){pinMode(PB12,OUTPUT);}\nvoid loop(){digitalWrite(PB12,LOW);delay(250);}\n");
+        var second = await tool.BuildAsync(folder, ArduinoCli.Stm32BluePill);
+        Assert.True(second.Ok, second.Log);
+        Assert.NotEqual(before, File.ReadAllBytes(ArduinoCli.Elf(second.Image!)));
+    }
+
     public const string Sketch = """
         // Cuenta las vueltas y enciende el LED de PB12 (y PB13) en las pares.
         int vueltas = 0;
@@ -89,6 +108,7 @@ public sealed class Stm32MicroTests(ITestOutputHelper output)
         void setup() {
           pinMode(PB12, OUTPUT);
           pinMode(PB13, OUTPUT);
+          pinMode(PA0, INPUT_PULLUP);
         }
 
         void loop() {
@@ -140,6 +160,9 @@ public sealed class Stm32MicroTests(ITestOutputHelper output)
         Assert.True(build.Ok, $"{build.Message}\n{build.Log}");
         var c = new Circuit();
         c.Components.Add(new ComponentInstance("U1", "Placa_Blue_Pill"));
+        c.Components.Add(new ComponentInstance("SW1", "Pulsador_6x6"));
+        c.Connect(new PinRef("U1", "PA0"), new PinRef("SW1", "1"));
+        c.Connect(new PinRef("SW1", "2"), new PinRef("U1", "GND"));
         using var host = new ModuleMcuHost(() => null) { DebugReference = "U1" };
         host.Load("U1", build.Image!, Temp("depurar", "micros"));
         using var live = new LiveSimulation(s_catalog.Value) { Micros = host };
@@ -188,6 +211,20 @@ public sealed class Stm32MicroTests(ITestOutputHelper output)
         clock.Restart();
         while (live.Halt is null) { Assert.True(clock.Elapsed < TimeSpan.FromSeconds(10), "el pin no congeló el mundo"); await Task.Delay(10); }
         Assert.True(session.RemovePinBreakpoint(pb13));
+        // Pausar (F6) para el micro desde el mundo, y un punto de parada por pin de entrada (el pulsador baja PA0).
+        await gdb.ContinueAsync();
+        await Task.Delay(300);
+        Assert.True(session.Pause());
+        await UntilStopped(gdb, TimeSpan.FromSeconds(60));
+        await gdb.ContinueAsync();
+        await Task.Delay(300);
+        var pa0 = new PinBreakpoint(0, Fall: true, Rise: false);
+        Assert.True(session.AddPinBreakpoint(pa0));
+        await Task.Delay(300);
+        live.SetClosed("SW1", true);
+        await UntilStopped(gdb, TimeSpan.FromSeconds(60));
+        clock.Restart();
+        while (live.Halt is null) { Assert.True(clock.Elapsed < TimeSpan.FromSeconds(10), "el pin de entrada no congeló el mundo"); await Task.Delay(10); }
         await session.StopAsync();
     }
 }

@@ -54,12 +54,13 @@ public sealed class RenodeMcu : IMcuEngine
         _family = options.Family;
         _pins = new Stm32Pins(_family);
         _listener = new TcpListener(IPAddress.Loopback, 0);
-        _work = Path.Combine(options.WorkFolder, $"{Environment.ProcessId}-{reference}-{Guid.NewGuid():N}"[..40]);
+        _work = Path.Combine(options.WorkFolder, $"{Environment.ProcessId}-{reference}-{Guid.NewGuid():N}");
         try
         {
             if (options.Renode is null || !File.Exists(options.Renode)) throw new FileNotFoundException("Falta Renode (renode.exe): ver docs\\guia\\stm32.md.");
             if (!File.Exists(options.Elf)) throw new FileNotFoundException("Falta el ELF del programa (vuelve a compilar).", options.Elf);
             _listener.Start();
+            Sweep(options.WorkFolder);
             Directory.CreateDirectory(_work);
             // Renode no admite espacios en las rutas de sus órdenes: todo va a la carpeta de la corrida y se nombra relativo a ella.
             string board = _family == McuFamily.Stm32F1 ? "blue_pill.repl" : "nucleo_f401re.repl";
@@ -145,6 +146,26 @@ public sealed class RenodeMcu : IMcuEngine
         string uarts = _family == McuFamily.Stm32F1 ? "usart1,usart2,usart3" : "usart2,usart1,usart6";
         s.AppendLine(CultureInfo.InvariantCulture, $"sysbus.unicomp Conectar {port} {(_family == McuFamily.Stm32F1 ? 1 : 4)} \"{uarts}\"");
         return s.ToString();
+    }
+
+    /// <summary>Las carpetas de corrida que dejó un Unicomp que ya no corre («pid-…»).</summary>
+    private static void Sweep(string folder)
+    {
+        if (!Directory.Exists(folder)) return;
+        foreach (var dir in new DirectoryInfo(folder).EnumerateDirectories())
+        {
+            int dash = dir.Name.IndexOf('-', StringComparison.Ordinal);
+            if (dash <= 0 || !int.TryParse(dir.Name.AsSpan(0, dash), NumberStyles.None, CultureInfo.InvariantCulture, out int pid) || pid == Environment.ProcessId) continue;
+            try
+            {
+                using var p = System.Diagnostics.Process.GetProcessById(pid);
+                if (!p.HasExited) continue;
+            }
+            catch (Exception e) when (e is ArgumentException or InvalidOperationException)
+            {
+            }
+            try { dir.Delete(true); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        }
     }
 
     private static int FreePort()
@@ -375,7 +396,7 @@ public sealed class RenodeMcu : IMcuEngine
                 break;
             }
             case 'T':
-                _pins.Timer(m[8], Words(m.AsSpan(9)));
+                foreach (int g in _pins.Timer(m[8], Words(m.AsSpan(9)))) PinChanged(t, g, calls);
                 UpdatePwm(t);
                 break;
             case 'U':
@@ -486,13 +507,7 @@ public sealed class RenodeMcu : IMcuEngine
     {
         double vdda = Track(_family.AnalogGpios.Count - 1, t);
         if (double.IsNaN(vdda) || vdda < 1) vdda = 3.3;
-        double v = channel switch
-        {
-            // Sensor de temperatura a 25 °C (V25 de la hoja: 1,43 V el F103, 0,76 V el F401) y la referencia interna.
-            16 => _family == McuFamily.Stm32F1 ? 1.43 : 0.76,
-            17 => _family == McuFamily.Stm32F1 ? 1.20 : 1.21,
-            _ => Track(Row(channel), t),
-        };
+        double v = InternalVolts(_family, channel) ?? Track(Row(channel), t);
         if (double.IsNaN(v))
         {
             int g = ChannelGpio(channel);
@@ -501,6 +516,18 @@ public sealed class RenodeMcu : IMcuEngine
         }
         return (uint)Math.Clamp(Math.Round(v / vdda * 4095), 0, 4095);
     }
+
+    /// <summary>
+    /// Los canales internos: el sensor de temperatura a 25 °C (V25 de la hoja: 1,43 V en el canal 16 del F103; 0,76 V en el 18 del F401,
+    /// RM0368 §11.10, compartido con VBAT) y la referencia interna (canal 17). Null si el canal es de un pin.
+    /// </summary>
+    public static double? InternalVolts(McuFamily family, int channel) => channel switch
+    {
+        16 when family == McuFamily.Stm32F1 => 1.43,
+        18 when family == McuFamily.Stm32F4 => 0.76,
+        17 => family == McuFamily.Stm32F1 ? 1.20 : 1.21,
+        _ => null,
+    };
 
     private int Row(int channel)
     {
@@ -588,7 +615,12 @@ public sealed class RenodeMcu : IMcuEngine
         }
         try
         {
-            if (_process is { HasExited: false } p && !p.WaitForExit(_running ? 0 : 2000)) p.Kill(entireProcessTree: true);
+            if (_process is { HasExited: false } p && !p.WaitForExit(_running ? 0 : 2000))
+            {
+                p.Kill(entireProcessTree: true);
+                // Sin esperar, Renode aún tiene abierto el puente compilado y la carpeta no se borra.
+                p.WaitForExit(5000);
+            }
         }
         catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception)
         {

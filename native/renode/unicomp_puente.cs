@@ -177,16 +177,7 @@ namespace Antmicro.Renode.Peripherals.Unicomp
 
         public void OnGPIO(int number, bool value)
         {
-            if (number < 64)
-            {
-                // Puntos de parada por pin: el flanco del nivel del pin para la CPU como un punto de parada de gdb.
-                bool antes = ((_niveles >> number) & 1) != 0;
-                if (value != antes)
-                {
-                    _niveles ^= 1UL << number;
-                    if ((((value ? _paradaSube : _paradaBaja) >> number) & 1) != 0) Parar();
-                }
-            }
+            Flanco(number, value);
             int puerto = number / 16;
             if (puerto < _puertos.Length) FotoPuerto(puerto, false);
         }
@@ -196,7 +187,8 @@ namespace Antmicro.Renode.Peripherals.Unicomp
             ulong b = _puertos[i];
             var s = _machine.SystemBus;
             return _serie == 1
-                ? new[] { s.ReadDoubleWord(b), s.ReadDoubleWord(b + 4), s.ReadDoubleWord(b + 8), s.ReadDoubleWord(b + 12) }
+                // El quinto es el MAPR del AFIO (los remapeos del I2C1, la USART1 y el SPI1).
+                ? new[] { s.ReadDoubleWord(b), s.ReadDoubleWord(b + 4), s.ReadDoubleWord(b + 8), s.ReadDoubleWord(b + 12), s.ReadDoubleWord(0x40010004) }
                 : new[] { s.ReadDoubleWord(b), s.ReadDoubleWord(b + 4), s.ReadDoubleWord(b + 0x0C), s.ReadDoubleWord(b + 0x10), s.ReadDoubleWord(b + 0x14),
                     s.ReadDoubleWord(b + 0x20), s.ReadDoubleWord(b + 0x24) };
         }
@@ -240,7 +232,12 @@ namespace Antmicro.Renode.Peripherals.Unicomp
         private void Parar()
         {
             var cpu = _cpu as TranslationCPU;
-            if (cpu != null) cpu.EnterSingleStepModeSafely(new HaltArguments(HaltReason.Pause, cpu));
+            if (cpu == null) return;
+            // EnterSingleStepModeSafely solo vale en el hilo de la CPU (una salida que cambia); desde el de control (Pausar, el flanco de
+            // una entrada) se pasa a paso a paso como hace el monitor, y la CPU para en su siguiente instrucción.
+            ICPU actual;
+            if (_machine.SystemBus.TryGetCurrentCPU(out actual) && actual == _cpu) cpu.EnterSingleStepModeSafely(new HaltArguments(HaltReason.Pause, cpu));
+            else cpu.ExecutionMode = ExecutionMode.SingleStep;
         }
 
         private readonly List<Tuple<ulong, Action>> _pendientes = new List<Tuple<ulong, Action>>();
@@ -333,8 +330,20 @@ namespace Antmicro.Renode.Peripherals.Unicomp
             Environment.Exit(0);
         }
 
+        /// <summary>Puntos de parada por pin: el flanco del nivel del pin (de salida o de entrada) para la CPU como uno de gdb.</summary>
+        private void Flanco(int numero, bool nivel)
+        {
+            if (numero >= 64) return;
+            bool antes = ((_niveles >> numero) & 1) != 0;
+            if (nivel == antes) return;
+            _niveles ^= 1UL << numero;
+            if ((((nivel ? _paradaSube : _paradaBaja) >> numero) & 1) != 0) Parar();
+        }
+
         private void Entrada(int numero, bool nivel)
         {
+            // El puerto de Renode no avisa a sus conexiones de lo que entra: el flanco de una entrada se mira aquí.
+            Flanco(numero, nivel);
             int puerto = numero / 16;
             if (puerto < _entradas.Count && _entradas[puerto] != null) _entradas[puerto].OnGPIO(numero % 16, nivel);
         }
@@ -361,8 +370,8 @@ namespace Antmicro.Renode.Peripherals.Unicomp
             else if (nivel && _enReinicio)
             {
                 _enReinicio = false;
-                _machine.RequestReset();
-                ReinicioDePuertos();
+                // El reinicio se hace en el siguiente punto sincronizado: los puertos del F1 se arreglan después.
+                _machine.RequestResetInSafeState(ReinicioDePuertos, null);
                 _cpu.IsHalted = false;
             }
         }
@@ -446,6 +455,8 @@ namespace Antmicro.Renode.Peripherals.Unicomp
     /// analógica del instante (llamada 0x100, canal en a; devuelve la cuenta de 12 bits). La conversión acaba en el acto.
     /// shortcut: sin el tiempo de muestreo ni la secuencia de varios canales, el DMA ni los inyectados; si un programa los usa, ampliarlo.
     /// </summary>
+    // El código del núcleo lee y escribe algunos registros de 8 y 16 bits (los DR del SPI con LL_SPI_TransmitData8): Renode los traduce.
+    [AllowedTranslations(AllowedTranslation.ByteToDoubleWord | AllowedTranslation.WordToDoubleWord)]
     public sealed class Stm32Adc : IDoubleWordPeripheral, IKnownSize
     {
         private readonly int _serie;
@@ -526,7 +537,9 @@ namespace Antmicro.Renode.Peripherals.Unicomp
                 cuenta >>= 12 - bits;
             }
             bool izquierda = (_r[2] & (1u << 11)) != 0;
-            _r[0x13] = izquierda ? (_serie == 4 && ((_r[1] >> 24) & 3) == 3 ? cuenta << 8 : cuenta << 4) : cuenta;
+            // A la izquierda (RM0368 §11.9): 12, 10 y 8 bits hasta el bit 15; los de 6, hasta el 7 del byte bajo.
+            int ancho = _serie == 4 ? 12 - 2 * (int)((_r[1] >> 24) & 3) : 12;
+            _r[0x13] = izquierda ? cuenta << (ancho == 6 ? 2 : 16 - ancho) : cuenta;
             _r[0] |= 2 | (1u << 4);
             Irq();
         }
@@ -540,6 +553,7 @@ namespace Antmicro.Renode.Peripherals.Unicomp
     /// error. Cada evento del bus es la llamada de I²C de Unicomp (1: bus | dirección·256 | evento·65536, con el byte en b), igual que el
     /// I²C de la frontera: 0 inicio de lectura, 1 de escritura, 5 byte escrito, 6 byte leído, 3 parada. La transacción dura 0 ns.
     /// </summary>
+    [AllowedTranslations(AllowedTranslation.ByteToDoubleWord | AllowedTranslation.WordToDoubleWord)]
     public sealed class Stm32I2c : IDoubleWordPeripheral, IKnownSize
     {
         private readonly int _bus;
@@ -690,8 +704,9 @@ namespace Antmicro.Renode.Peripherals.Unicomp
                     }
                     else if ((_sr2 & 4) != 0)
                     {
+                        // Con NACK ni TxE ni BTF se ponen (RM0008 §26.6.6).
                         if (Llamar(5, _dr) != 0) _sr1 |= 1u << 10;
-                        _sr1 |= (1u << 7) | (1u << 2);
+                        else _sr1 |= (1u << 7) | (1u << 2);
                     }
                     Irq();
                     return;
@@ -711,7 +726,8 @@ namespace Antmicro.Renode.Peripherals.Unicomp
             _cr1 &= ~(1u << 9);
             if ((_sr2 & 2) != 0) Llamar(3);
             _sr2 &= ~7u;
-            _sr1 &= (1u << 6) | (1u << 2);
+            // BTF se borra con la parada al transmitir; al recibir, lo que queda por leer sigue (RxNE y BTF).
+            _sr1 &= _lectura ? (1u << 6) | (1u << 2) : 0;
             _sigueAck = false;
             _lectura = _lectura && (_sr1 & (1u << 6)) != 0;
         }
@@ -729,10 +745,12 @@ namespace Antmicro.Renode.Peripherals.Unicomp
     /// El SPI v1 de los STM32 F1 y F4 en maestro: cada byte escrito en DR es la llamada de SPI de Unicomp (2: a = bus, b = el byte) y la
     /// respuesta del dispositivo con el CS bajo entra en DR con RXNE. Las de 16 bits van en dos llamadas (el byte alto primero).
     /// </summary>
+    [AllowedTranslations(AllowedTranslation.ByteToDoubleWord | AllowedTranslation.WordToDoubleWord)]
     public sealed class Stm32Spi : IDoubleWordPeripheral, IKnownSize
     {
         private readonly int _bus;
         private uint _cr1, _cr2, _sr = 2, _dr;
+        private bool _drLeido;
 
         public Stm32Spi(int bus)
         {
@@ -757,8 +775,16 @@ namespace Antmicro.Renode.Peripherals.Unicomp
             {
                 case 0x00: return _cr1;
                 case 0x04: return _cr2;
-                case 0x08: return _sr;
+                case 0x08:
+                {
+                    // OVR se borra leyendo DR y luego SR.
+                    uint v = _sr;
+                    if (_drLeido) _sr &= ~(1u << 6);
+                    _drLeido = false;
+                    return v;
+                }
                 case 0x0C:
+                    _drLeido = true;
                     _sr &= ~1u;
                     Irq();
                     return _dr;

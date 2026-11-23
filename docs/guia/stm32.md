@@ -43,7 +43,7 @@ En `guias\firmware`:
 - **GPIO** con sus modos, pull-ups y pull-downs, drenador abierto y funciones alternativas; **EXTI** con el AFIO (F1) o el SYSCFG (F4); **USART** (las tres del monitor); **temporizadores** con su PWM; **DMA**.
 - **I²C v1** (los dos del F103, los tres del F401) y **SPI v1** en maestro, y el **ADC** con conversiones por software: estos los escribe Unicomp (en el puente de Renode, `native\renode\unicomp_puente.cs`) para que hablen con los dispositivos y las tensiones del montaje. También el RCC del F103 (Renode no lo trae para esa familia).
 
-No emula: el USB de la Blue Pill ni el USB OTG del F401 (Serial va por la USART), el CAN, el RTC, el perro guardián, el DMA del ADC ni varios canales del ADC en secuencia, SPI e I²C como esclavos, el I2C3 de la Nucleo contra el montaje (la frontera conoce dos buses I²C) ni el 1-Wire por software (OneWire y DallasTemperature necesitan tiempos de microsegundos que el paso cerrado con Renode no da). El sensor de temperatura del chip marca 25 °C.
+No emula: el USB de la Blue Pill ni el USB OTG del F401 (Serial va por la USART), el CAN, el RTC, el perro guardián, el DMA del ADC ni varios canales del ADC en secuencia, SPI e I²C como esclavos, el I2C3 de la Nucleo contra el montaje (la frontera conoce dos buses I²C) ni el 1-Wire por software (OneWire y DallasTemperature necesitan tiempos de microsegundos que el paso cerrado con Renode no da). El sensor de temperatura del chip marca 25 °C y la referencia interna 1,2 V (con `analogRead(ATEMP)` en la Nucleo el núcleo no llega a convertir en la simulación: da 0).
 
 ## Velocidad y coste
 

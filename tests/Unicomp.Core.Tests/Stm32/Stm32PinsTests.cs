@@ -101,6 +101,29 @@ public sealed class Stm32PinsTests
     }
 
     [Fact]
+    public void F1_PA9_es_TX_de_la_USART1_salvo_con_el_canal_2_del_TIM1_encendido()
+    {
+        var pins = new Stm32Pins(McuFamily.Stm32F1);
+        pins.Port(0, [Floating, 0x4444_44B4, 0, 0, 0]);
+        Assert.Equal(Stm32Pins.Role.UartTx, pins.FunctionOf(9).Role);
+        // analogWrite(PA9): CC2E y PWM 1 en el canal 2 (CCMR1 bits 14:12).
+        Assert.Equal([9], pins.Timer(0, [1, 0x6000, 0, 0x10, 71, 999, 0, 250, 0, 0, 0x8000]));
+        Assert.Equal(new Stm32Pins.PinFunction(Stm32Pins.Role.Timer, 1, 1), pins.FunctionOf(9));
+        Assert.Equal(0.25, pins.Pwm(9)!.Value.Duty, 6);
+        Assert.Equal(PinState.SimpleGpio, pins.State(9).Signal);
+    }
+
+    [Fact]
+    public void El_I2C3_de_la_Nucleo_no_lleva_las_senales_del_I2C2()
+    {
+        var pins = new Stm32Pins(McuFamily.Stm32F4);
+        // PA8 en AF4 (I2C3_SCL) de drenador abierto.
+        pins.Port(0, [2u << 16, 1u << 8, 0, 0, 0, 0, 4]);
+        Assert.Equal(Stm32Pins.Role.I2cScl, pins.FunctionOf(8).Role);
+        Assert.Equal(PinState.SimpleGpio, pins.State(8).Signal);
+    }
+
+    [Fact]
     public void F4_USART2_por_AF7_SPI1_por_AF5_y_salida_con_pull_down()
     {
         var pins = new Stm32Pins(McuFamily.Stm32F4);
@@ -131,5 +154,10 @@ public sealed class Stm32PinsTests
         Assert.Equal(32, RenodeMcu.ChannelGpio(10));
         Assert.Equal(37, RenodeMcu.ChannelGpio(15));
         Assert.Equal(-1, RenodeMcu.ChannelGpio(16));
+        // El sensor de temperatura: canal 16 en el F103, 18 en el F401 (el 16 del F401 no va a nada).
+        Assert.Equal(1.43, RenodeMcu.InternalVolts(McuFamily.Stm32F1, 16));
+        Assert.Equal(0.76, RenodeMcu.InternalVolts(McuFamily.Stm32F4, 18));
+        Assert.Null(RenodeMcu.InternalVolts(McuFamily.Stm32F4, 16));
+        Assert.Null(RenodeMcu.InternalVolts(McuFamily.Stm32F1, 3));
     }
 }

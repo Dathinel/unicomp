@@ -84,7 +84,7 @@ public sealed partial class ModuleMcuHost(Func<string?> locateModule) : IMcuHost
         {
             using var f = new FileStream(image, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
             Span<byte> head = stackalloc byte[4];
-            return f.Read(head) == 4 && head.SequenceEqual("ELF"u8);
+            return f.Read(head) == 4 && head[0] == 0x7F && head[1..].SequenceEqual("ELF"u8);
         }
         catch (IOException)
         {

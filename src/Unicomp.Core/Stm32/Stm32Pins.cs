@@ -79,13 +79,41 @@ public sealed class Stm32Pins
         return changed;
     }
 
-    /// <summary>Un temporizador nuevo: CR1, CCMR1, CCMR2, CCER, PSC, ARR, CCR1–CCR4 y BDTR.</summary>
-    public void Timer(int index, ReadOnlySpan<uint> regs)
+    /// <summary>
+    /// Un temporizador nuevo: CR1, CCMR1, CCMR2, CCER, PSC, ARR, CCR1–CCR4 y BDTR. En el F1 un canal encendido (CCxE) se queda el pin que
+    /// comparte con una UART o un SPI (PA9 es TX de la USART1 y TIM1_CH2): devuelve los pines que cambiaron de función.
+    /// </summary>
+    public IReadOnlyList<int> Timer(int index, ReadOnlySpan<uint> regs)
     {
-        if (index < 0 || index >= _timers.Length) return;
+        if (index < 0 || index >= _timers.Length) return [];
         if (regs.Length < 11) throw new CosimProtocolException($"foto del temporizador {index} con {regs.Length} registros");
         _timers[index] = regs.ToArray();
+        var changed = new List<int>();
+        if (!_f1) return changed;
+        for (int g = 0; g < 64; g++)
+        {
+            if (_ports[g / 16] is null || F1Timer(g).Unit != index + 1) continue;
+            var (state, function) = Decode(g);
+            if (state == _states[g] && function == _functions[g]) continue;
+            (_states[g], _functions[g]) = (state, function);
+            changed.Add(g);
+        }
+        return changed;
     }
+
+    /// <summary>El canal de temporizador del pin en el F1 sin remapear (tabla 5 de la hoja del F103); Role.None si no lleva ninguno.</summary>
+    private static PinFunction F1Timer(int g) => g switch
+    {
+        >= 8 and <= 11 => new(Role.Timer, 1, g - 8),
+        >= 0 and <= 3 => new(Role.Timer, 2, g),
+        6 or 7 => new(Role.Timer, 3, g - 6),
+        16 or 17 => new(Role.Timer, 3, g - 14),
+        >= 22 and <= 25 => new(Role.Timer, 4, g - 22),
+        _ => default,
+    };
+
+    private bool ChannelEnabled(PinFunction t) =>
+        t.Unit >= 1 && t.Unit <= _timers.Length && _timers[t.Unit - 1] is { } r && ((r[3] >> (4 * t.Channel)) & 1) != 0;
 
     /// <summary>El PWM del pin si lo lleva un canal de temporizador (null si no es de ninguno).</summary>
     public PwmDescriptor? Pwm(int gpio)
@@ -168,6 +196,10 @@ public sealed class Stm32Pins
         bool openDrain = (cnf & 1) != 0;
         if ((cnf & 2) == 0) return (PinState.Create(g, PinMode.GpioOutput, level: odr, openDrain: openDrain, drive: 2), default);
         var f = F1Alternate(g, openDrain, mapr);
+        // El núcleo STM32 pone el MISO también en función alternativa push-pull: con el SCK de su SPI activo, es el MISO.
+        var (sck, spi) = g switch { 6 when (mapr & 1) == 0 => (5, 0), 20 when (mapr & 1) != 0 => (19, 0), 30 => (29, 1), _ => (-1, 0) };
+        if (!openDrain && sck >= 0 && SpiActive(sck) && !(f.Role == Role.Timer && ChannelEnabled(f))) f = new(Role.SpiMiso, spi);
+        if (!openDrain && f.Role != Role.Timer && F1Timer(g) is { Role: Role.Timer } timer && ChannelEnabled(timer)) f = timer;
         return (Peripheral(g, f, openDrain), f);
     }
 
@@ -194,8 +226,9 @@ public sealed class Stm32Pins
     private static int Signal(PinFunction f) => f.Role switch
     {
         Role.UartTx or Role.UartRx => UartSignals[f.Unit],
-        Role.I2cScl => I2cBus.Signals[Math.Min(f.Unit, 1)].Scl,
-        Role.I2cSda => I2cBus.Signals[Math.Min(f.Unit, 1)].Sda,
+        // La frontera conoce dos buses I²C: el I2C3 de la Nucleo va sin señal (no llega al montaje).
+        Role.I2cScl when f.Unit < 2 => I2cBus.Signals[f.Unit].Scl,
+        Role.I2cSda when f.Unit < 2 => I2cBus.Signals[f.Unit].Sda,
         _ => PinState.SimpleGpio,
     };
 

@@ -36,7 +36,7 @@
     <EmbeddedResource Include="..\..\build\perifericos-avr2560.json" LogicalName="perifericos-avr2560.json" />
     <!-- El del RP2040 (F10): lo genera build\generar-perifericos-rp2040.py del RP2040.svd del pico-sdk. -->
     <EmbeddedResource Include="..\..\build\perifericos-rp2040.json" LogicalName="perifericos-rp2040.json" />
-    <!-- Los de la Blue Pill y la Nucleo F401RE (F11): los genera build\generar-perifericos-stm32.py de los SVD del núcleo STM32 de Arduino. -->
+    <!-- Los de la Blue Pill y la Nucleo F401RE (F11): los genera build\generar-perifericos-stm32.py de las cabeceras CMSIS del núcleo STM32 de Arduino. -->
     <EmbeddedResource Include="..\..\build\perifericos-stm32f103.json" LogicalName="perifericos-stm32f103.json" />
     <EmbeddedResource Include="..\..\build\perifericos-stm32f401.json" LogicalName="perifericos-stm32f401.json" />
   </ItemGroup>

@@ -190,7 +190,14 @@ public sealed class Stm32CosimTests(ITestOutputHelper output)
 
         public void OnPwm(ulong t, in PwmDescriptor pwm) { }
 
-        public void OnUartTx(ulong t, int uart, uint baud, uint frameNs, ReadOnlySpan<byte> bytes) { }
+        public System.Text.StringBuilder Serial { get; } = new();
+
+        public List<(uint Kind, uint A, uint B)> Calls { get; } = [];
+
+        public void OnUartTx(ulong t, int uart, uint baud, uint frameNs, ReadOnlySpan<byte> bytes)
+        {
+            if (uart == 0) Serial.Append(System.Text.Encoding.ASCII.GetString(bytes));
+        }
 
         public void OnAdcConversion(ulong t, int row, int atten, int count, int microvolts) { }
 
@@ -200,7 +207,50 @@ public sealed class Stm32CosimTests(ITestOutputHelper output)
 
         public void OnUnknown(ulong t, ushort kind) { }
 
-        public (uint Status, uint Value) OnCall(ulong t, uint kind, uint a, uint b) => (0, kind == CosimRecords.CallI2c ? 1u : 0u);
+        public (uint Status, uint Value) OnCall(ulong t, uint kind, uint a, uint b)
+        {
+            Calls.Add((kind, a, b));
+            // Un dispositivo SPI que contesta 0x5A a cada byte; en I²C nadie contesta.
+            return (0, kind == CosimRecords.CallI2c ? 1u : kind == CosimRecords.CallSpi ? 0x5Au : 0u);
+        }
+
+        public void Run(RenodeMcu engine, double seconds, ulong stepNs = 1_000_000)
+        {
+            for (ulong t = engine.ReachedNs + stepNs; t <= (ulong)(seconds * 1e9); t += stepNs)
+            {
+                engine.Release(t, CosimLayout.WorldBits.None);
+                Assert.NotNull(engine.Await(this));
+                engine.ReadOutputs(this);
+            }
+        }
+    }
+
+    [Stm32Fact]
+    public void SPI_transfer_manda_el_byte_con_sus_pines_y_lee_la_respuesta_del_dispositivo()
+    {
+        const string sketch = """
+            #include <SPI.h>
+            void setup() { Serial.begin(115200); pinMode(PA4, OUTPUT); digitalWrite(PA4, HIGH); SPI.begin(); }
+            void loop() {
+              digitalWrite(PA4, LOW);
+              uint8_t r = SPI.transfer(0xA5);
+              digitalWrite(PA4, HIGH);
+              Serial.println(r);
+              delay(50);
+            }
+            """;
+        using var engine = new RenodeMcu("U1", new RenodeMcuOptions(Stm32Bench.Elf("Spi", sketch), McuFamily.Stm32F1));
+        Assert.True(engine.WaitReady(), engine.Fault?.Detail);
+        Assert.True(engine.PostBusPins(0, CosimRecords.BusSpiCs, 1ul << 4));
+        var sink = new Sink();
+        sink.Run(engine, 0.3);
+        output.WriteLine(sink.Serial.ToString());
+        Assert.Null(engine.Fault);
+        Assert.Contains("90\r\n", sink.Serial.ToString(), StringComparison.Ordinal);
+        // El byte con SCK, MOSI y MISO (PA5, PA7, PA6, más uno) y el CS de PA4 bajando antes.
+        var bytes = sink.Calls.Where(c => c.Kind == CosimRecords.CallSpi && ((c.A >> 8) & 0xFF) == 0).ToList();
+        Assert.Contains((CosimRecords.CallSpi, 0u, 0xA5u | 6u << 8 | 8u << 16 | 7u << 24), bytes);
+        Assert.Contains(sink.Calls, c => c.Kind == CosimRecords.CallSpi && c.A == (1u << 8 | 4u << 16 | 1u << 24));
     }
 
     [Stm32Fact]
