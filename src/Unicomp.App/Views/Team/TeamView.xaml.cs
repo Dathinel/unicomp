@@ -81,6 +81,7 @@ internal sealed partial class TeamView : UserControl, IEditorView
     public void FocusThread(string threadId)
     {
         _focusing = true;
+        _focusThread = threadId;
         try
         {
             CommentsTab.IsChecked = true;
@@ -90,7 +91,6 @@ internal sealed partial class TeamView : UserControl, IEditorView
         {
             _focusing = false;
         }
-        _focusThread = threadId;
         Refresh(force: true);
     }
 
@@ -219,11 +219,12 @@ internal sealed partial class TeamView : UserControl, IEditorView
             UiTask.Run(ReplyAsync());
             async Task ReplyAsync()
             {
-                if (!await ActAsync(folder, f => f.Reply(thread.Id, text, Me!, DateTimeOffset.Now))) _drafts[thread.Id] = text;
+                // Si falla, vuelve el borrador, salvo que entre tanto se haya escrito otro (ese manda).
+                if (!await ActAsync(folder, (f, me) => f.Reply(thread.Id, text, me, DateTimeOffset.Now))) _drafts.TryAdd(thread.Id, text);
             }
         }));
         if (!lost && (thread.Anchor.Kind != AnchorKind.Project || thread.Camera is not null)) buttons.Children.Add(Button("Ir", () => GoToThread?.Invoke(thread)));
-        buttons.Children.Add(Button(thread.Resolved ? "Reabrir" : "Resolver", () => UiTask.Run(ActAsync(folder, f => f.SetResolved(thread.Id, !thread.Resolved, Me!, DateTimeOffset.Now)))));
+        buttons.Children.Add(Button(thread.Resolved ? "Reabrir" : "Resolver", () => UiTask.Run(ActAsync(folder, (f, me) => f.SetResolved(thread.Id, !thread.Resolved, me, DateTimeOffset.Now)))));
         body.Children.Add(buttons);
         return new Border
         {
@@ -242,7 +243,7 @@ internal sealed partial class TeamView : UserControl, IEditorView
         UiTask.Run(CommentAsync());
         async Task CommentAsync()
         {
-            if (await ActAsync(folder, f => f.Add(anchor, label, text, Me!, DateTimeOffset.Now, view, camera)) && NewComment.Text == text) NewComment.Text = "";
+            if (await ActAsync(folder, (f, me) => f.Add(anchor, label, text, me, DateTimeOffset.Now, view, camera)) && NewComment.Text == text) NewComment.Text = "";
         }
     }
 
@@ -250,45 +251,82 @@ internal sealed partial class TeamView : UserControl, IEditorView
     /// Lee, cambia y escribe comentarios.json, poniendo al día de paso lo último que se sabe de cada ancla; sin alias, lo pide
     /// (§8.1: la primera vez que se comenta, nunca antes).
     /// </summary>
-    private async Task<bool> ActAsync(string folder, Action<CommentFile> change)
+    private async Task<bool> ActAsync(string folder, Action<CommentFile, TeamIdentity> change)
     {
-        if (!HasIdentity()) return false;
-        _focusThread = null;
-        var session = _services!.Session;
-        // El cerrojo de comentarios.json puede esperar a otra instancia unos segundos: se escribe en otro hilo, con una copia del montaje.
-        var assembly = AssemblyJson.Read(AssemblyJson.Write(session.Views.Assembly));
-        var code = new Dictionary<string, byte[]>(session.Code.Entries, StringComparer.Ordinal);
-        var catalog = session.Views.Catalog;
-        try
+        if (Me is not { } me)
         {
-            await Task.Run(() => ProjectComments.Change(folder, f =>
-            {
-                change(f);
-                return CommentAnchors.Refresh(f, assembly, code, out _, catalog);
-            }));
-        }
-        catch (Exception ex) when (ex is ArgumentException or IOException or InvalidDataException or UnauthorizedAccessException or KeyNotFoundException)
-        {
-            _services.Shell.Notify(NotificationSeverity.Warning, "No se guardó el comentario", ex.Message);
+            HasIdentity();
             return false;
         }
+        // Un clic más mientras se escribe (doble clic en Comentar o Responder) no repite el comentario.
+        if (_writing is { IsCompleted: false }) return false;
+        _focusThread = null;
+        var session = _services!.Session;
+        // El cerrojo de comentarios.json puede esperar a otra instancia unos segundos: se escribe en otro hilo. Del montaje se toma aquí
+        // su instantánea en texto (la que ya guarda el historial de deshacer), y se lee en el otro hilo.
+        string json = session.Views.Snapshot;
+        var code = new Dictionary<string, byte[]>(session.Code.Entries, StringComparer.Ordinal);
+        var catalog = session.Views.Catalog;
+        var writing = Task.Run(() => ProjectComments.Change(folder, f =>
+        {
+            change(f, me);
+            return CommentAnchors.Refresh(f, AssemblyJson.Read(json), code, out _, catalog);
+        }));
+        _writing = writing;
+        try
+        {
+            await writing;
+        }
+        catch (Exception ex) when (ex is ArgumentException or IOException or InvalidDataException or UnauthorizedAccessException or KeyNotFoundException
+            or System.Text.Json.JsonException or FormatException or InvalidOperationException)
+        {
+            if (!_closed) _services.Shell.Notify(NotificationSeverity.Warning, "No se guardó el comentario", ex.Message);
+            return false;
+        }
+        // La ventana se cerró mientras se escribía: lo escrito queda en el archivo y no hay nada que repintar.
+        if (_closed) return true;
         _services.Shell.Refresh();
         Refresh(force: true);
         return true;
+    }
+
+    private Task? _writing;
+    private bool _closed;
+
+    /// <summary>Al cerrar la ventana: espera (poco) al comentario que se está escribiendo para que no se pierda, y deja de repintar.</summary>
+    public void Shutdown()
+    {
+        _closed = true;
+        try
+        {
+            _writing?.Wait(TimeSpan.FromSeconds(6));
+        }
+        catch (AggregateException)
+        {
+            // Ya se avisó (o la ventana se cierra): lo que no se escribió no se puede recuperar aquí.
+        }
     }
 
     /// <summary>
     /// Tras guardar el proyecto: guarda lo último que se sabe de cada ancla viva (lo que dirá el hilo si su objeto se borra). Solo
     /// escribe si algo cambió y releyendo, para no pisar lo que otro escribió.
     /// </summary>
-    public void SyncLabels()
+    public async Task SyncLabelsAsync()
     {
         if (_services is not { } services || Folder is not { } folder) return;
         var session = services.Session;
+        string json = session.Views.Snapshot;
+        var code = new Dictionary<string, byte[]>(session.Code.Entries, StringComparer.Ordinal);
+        var catalog = session.Views.Catalog;
         try
         {
-            CommentAnchors.Refresh(ProjectComments.Load(folder), session.Views.Assembly, session.Code.Entries, out bool changed, session.Views.Catalog);
-            if (changed) ProjectComments.Change(folder, f => CommentAnchors.Refresh(f, session.Views.Assembly, session.Code.Entries, out _, session.Views.Catalog));
+            // En otro hilo: el cerrojo de comentarios.json puede esperar a otra instancia.
+            await Task.Run(() =>
+            {
+                var assembly = AssemblyJson.Read(json);
+                CommentAnchors.Refresh(ProjectComments.Load(folder), assembly, code, out bool changed, catalog);
+                if (changed) ProjectComments.Change(folder, f => CommentAnchors.Refresh(f, assembly, code, out _, catalog));
+            });
         }
         catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException)
         {

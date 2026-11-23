@@ -403,8 +403,10 @@ internal static class AtomicFile
         }
     }
 
-    public static byte[] Read(string path)
+    /// <summary>Lee el archivo; <paramref name="patient"/> false (desde la interfaz): sin reintentos.</summary>
+    public static byte[] Read(string path, bool patient = true)
     {
+        if (!patient) return File.ReadAllBytes(path);
         byte[] data = [];
         Retry(() => data = File.ReadAllBytes(path));
         return data;

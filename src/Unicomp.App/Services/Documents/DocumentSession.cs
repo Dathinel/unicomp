@@ -71,10 +71,15 @@ public sealed class DocumentSession(EditorSession editor, AutosaveStore autosave
             if (!ReferenceEquals(views, editor.Views)) return SaveOutcome.Superseded;
             byte[]? png = await thumbnail();
             if (!ReferenceEquals(views, editor.Views)) return SaveOutcome.Superseded;
-            // Primero a memoria: si guardar falla, el archivo que ya había no queda truncado.
-            using (var memory = new MemoryStream())
+            // El montaje se toma aquí; se comprime y se escribe en otro hilo: en una carpeta compartida guardar puede esperar a que
+            // otra instancia termine el suyo (cerrojo de la carpeta), y esa espera no puede congelar la ventana.
+            var write = editor.PrepareSave(png);
+            var version = Version;
+            await Task.Run(() =>
             {
-                editor.Save(memory, png);
+                // Primero a memoria: si guardar falla, el archivo que ya había no queda truncado.
+                using var memory = new MemoryStream();
+                write(memory);
                 if (UnicompFolder.IsFolderPath(path))
                 {
                     // Proyecto en carpeta (E0): el mismo zip repartido en archivos; solo se reescribe lo que cambió.
@@ -85,10 +90,12 @@ public sealed class DocumentSession(EditorSession editor, AutosaveStore autosave
                 {
                     File.WriteAllBytes(path, memory.ToArray());
                 }
-            }
+            });
+            // Mientras se escribía terminó Nuevo o Abrir: lo escrito es el montaje de antes; el de ahora no queda marcado como guardado.
+            if (!ReferenceEquals(views, editor.Views)) return SaveOutcome.Superseded;
             // Lo guardado ya no necesita copia (tampoco la de la ruta anterior tras «Guardar como»).
             autosave.Discard(Path);
-            MarkSaved(path);
+            MarkSaved(path, version);
             _autosavedVersion = _savedVersion;
             return SaveOutcome.Saved;
         }
@@ -147,10 +154,11 @@ public sealed class DocumentSession(EditorSession editor, AutosaveStore autosave
     /// <summary>«No guardar»: la persona ya decidió, la copia también se va.</summary>
     public void DiscardChanges() => autosave.Discard(Path);
 
-    private void MarkSaved(string? path)
+    private void MarkSaved(string? path, (int Electrical, int Visual)? version = null)
     {
         Path = path;
-        _savedVersion = Version;
+        // Con la versión que se escribió: lo editado durante la escritura sigue contando como cambio sin guardar.
+        _savedVersion = version ?? Version;
         _autosavedVersion = default;
     }
 }

@@ -39,6 +39,12 @@ public static class ProjectLock
         return true;
     });
 
+    /// <summary>
+    /// Quién tiene viva la carpeta si no es esta instancia (para no guardar encima con «Guardar como» desde otro proyecto), o null.
+    /// </summary>
+    public static ProjectLockInfo? HeldByOther(string projectFolder, string instance, DateTimeOffset now) =>
+        Read(projectFolder) is { } holder && holder.Instance != instance && now - holder.Heartbeat < Stale ? holder : null;
+
     /// <summary>Lo suelta al cerrar el proyecto, si es suyo.</summary>
     public static void Release(string projectFolder, string instance) => Gate(projectFolder, () =>
     {
@@ -56,7 +62,8 @@ public static class ProjectLock
         if (!File.Exists(path)) return null;
         try
         {
-            var info = JsonSerializer.Deserialize(AtomicFile.Read(path), CollabJsonContext.Default.ProjectLockInfo);
+            // Sin reintentos: se mira desde la interfaz, y un archivo sin permiso no deja de serlo esperando.
+            var info = JsonSerializer.Deserialize(AtomicFile.Read(path, patient: false), CollabJsonContext.Default.ProjectLockInfo);
             return info?.Instance is null || info.Alias is null || info.Color is null ? null : info;
         }
         catch (Exception e) when (e is JsonException or IOException or UnauthorizedAccessException)

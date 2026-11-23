@@ -142,4 +142,26 @@ public sealed class DocumentSessionTests
         File.SetLastWriteTime(other.Autosave.PathFor(other.Path), DateTime.Now.AddDays(-5));
         Assert.Null(other.Autosave.NewerCopy(other.Path));
     }
+
+    /// <summary>Revisión ucreve1d de E1: guardar en una carpeta que otra instancia está guardando espera fuera del hilo que llama (la interfaz).</summary>
+    [Fact]
+    public async Task Saving_to_a_folder_that_another_instance_is_saving_waits_off_the_calling_thread()
+    {
+        using var dir = new TempDirectory();
+        var doc = Create(dir);
+        string folder = dir.File("p" + UnicompFolder.Extension);
+        doc.Editor.Views.AddComponent("r330", new Point2(10, 10));
+        Assert.Equal(SaveOutcome.Saved, await doc.SaveAsync(folder, doc.Editor.Views, NoThumbnail));
+        doc.Editor.Views.AddComponent("r330", new Point2(20, 10));
+        Task<SaveOutcome> saving;
+        using (new FileStream(Path.Combine(folder, ".unicomp-guardar.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None))
+        {
+            saving = doc.SaveAsync(folder, doc.Editor.Views, NoThumbnail);
+            Assert.False(saving.IsCompleted);
+            await Task.Delay(300);
+            Assert.False(saving.IsCompleted);
+        }
+        Assert.Equal(SaveOutcome.Saved, await saving);
+        Assert.Equal(2, UnicompFolder.Load(folder).Circuit.Components.Count);
+    }
 }
