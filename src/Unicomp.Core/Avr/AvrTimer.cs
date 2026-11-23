@@ -16,7 +16,7 @@ public sealed class AvrTimer : AvrPeripheral
     public sealed record Spec(
         string Name, bool Wide, int[] Prescalers, int Tccra, int Tccrb, int Tcnt, int Ocra, int Ocrb, int Timsk, int Tifr,
         int VectorCompA, int VectorCompB, int VectorOvf, int OcA, int OcB, int Icr = 0, int Tccrc = 0, int VectorCapt = -1,
-        int Ocrc = 0, int VectorCompC = -1, int OcC = -1);
+        int Ocrc = 0, int VectorCompC = -1, int OcC = -1, int Assr = 0);
 
     private enum Kind { Normal, Ctc, Fast, PhaseCorrect, PhaseFrequency }
 
@@ -42,8 +42,9 @@ public sealed class AvrTimer : AvrPeripheral
     public AvrTimer(AvrCore core, Spec spec, AvrPorts pins, Action<ulong, PwmDescriptor> pwm, Action<string> notice) : base(core)
     {
         (_s, _pins, _pwm, _notice) = (spec, pins, pwm, notice);
-        core.MapIo(spec.Tccra, _ => _tccra, (_, v) => Configure(() => _tccra = v));
-        core.MapIo(spec.Tccrb, _ => _tccrb, (_, v) => Configure(() => _tccrb = (byte)(v & (spec.Wide ? 0xDF : 0x0F))));
+        core.MapIo(spec.Tccra, _ => _tccra, (_, v) => { Busy(1); Configure(() => _tccra = v); });
+        core.MapIo(spec.Tccrb, _ => _tccrb, (_, v) => { Busy(0); Configure(() => _tccrb = (byte)(v & (spec.Wide ? 0xDF : 0x0F))); });
+        if (spec.Assr != 0) core.MapIo(spec.Assr, _ => AssrValue(), (_, v) => Configure(() => SetAssr(v)));
         if (spec.Tccrc != 0) core.MapIo(spec.Tccrc, _ => 0, null);
         core.MapIo(spec.Timsk, _ => _timsk, (_, v) => { _timsk = v; Irqs(); });
         core.MapIo(spec.Tifr, _ => { Sync(); return _tifr; }, (_, v) => { Sync(); _tifr &= (byte)~v; Irqs(); }, writeOneSemantics: true);
@@ -57,9 +58,9 @@ public sealed class AvrTimer : AvrPeripheral
         }
         else
         {
-            core.MapIo(spec.Tcnt, _ => { Sync(); return (byte)_count; }, (_, v) => Configure(() => SetCount(v)));
-            core.MapIo(spec.Ocra, _ => (byte)_ocrBuf[0], (_, v) => Configure(() => SetOcr(0, v)));
-            core.MapIo(spec.Ocrb, _ => (byte)_ocrBuf[1], (_, v) => Configure(() => SetOcr(1, v)));
+            core.MapIo(spec.Tcnt, _ => { Sync(); return (byte)_count; }, (_, v) => { Busy(4); Configure(() => SetCount(v)); });
+            core.MapIo(spec.Ocra, _ => (byte)_ocrBuf[0], (_, v) => { Busy(3); Configure(() => SetOcr(0, v)); });
+            core.MapIo(spec.Ocrb, _ => (byte)_ocrBuf[1], (_, v) => { Busy(2); Configure(() => SetOcr(1, v)); });
         }
         core.OnAcknowledge(spec.VectorCompA, _ => { _tifr &= unchecked((byte)~2); Irqs(); });
         core.OnAcknowledge(spec.VectorCompB, _ => { _tifr &= unchecked((byte)~4); Irqs(); });
@@ -80,7 +81,8 @@ public sealed class AvrTimer : AvrPeripheral
 
     public void Reset()
     {
-        (_tccra, _tccrb, _timsk, _tifr, _temp, _skew) = (0, 0, 0, 0, 0, 0);
+        (_tccra, _tccrb, _timsk, _tifr, _temp, _skew, _assr) = (0, 0, 0, 0, 0, 0, 0);
+        Array.Clear(_busyUntil);
         Array.Clear(_ocr);
         Array.Clear(_ocrBuf);
         (_icr, _count, _down) = (0, 0, false);
@@ -116,11 +118,47 @@ public sealed class AvrTimer : AvrPeripheral
         _mode = ComputeMode();
         int cs = _tccrb & 7;
         _prescale = cs < _s.Prescalers.Length ? _s.Prescalers[cs] : 0;
-        // Todos los preescaladores del AVR son potencias de 2: los tics se cuentan con desplazamientos.
-        _shift = _prescale > 0 ? System.Numerics.BitOperations.Log2((uint)_prescale) : 0;
+        // Ciclos de CPU por tic, como fracción: N con clkI/O; con el cristal de 32,768 kHz (AS2), N · 16 MHz / 32 768 = N · 15 625 / 32.
+        (_num, _den) = Asynchronous ? ((ulong)_prescale * 15_625, 32ul) : ((ulong)_prescale, 1ul);
     }
 
-    private int _shift;
+    private ulong _num = 1, _den = 1;
+
+    // Los tics hechos hasta el ciclo c (en el tiempo del preescalador, sin lo que estuvo parado) y el ciclo del tic k.
+    private ulong TickOf(ulong c) => (c - _skew) * _den / _num;
+
+    private ulong CycleOfTick(ulong k) => (k * _num + _den - 1) / _den + _skew;
+
+    // ── Timer2 asíncrono (ASSR): AS2 lo pasa al cristal de 32,768 kHz de TOSC1/TOSC2, que sigue en Power-save y Extended Standby ──
+    private byte _assr;
+    private readonly ulong[] _busyUntil = new ulong[5];
+
+    /// <summary>Cuenta con el cristal de TOSC (AS2): su reloj (clkASY) no es clkI/O y sigue en Power-save.</summary>
+    public bool Asynchronous => (_assr & 0x20) != 0;
+
+    private void SetAssr(byte v)
+    {
+        bool was = Asynchronous;
+        _assr = (byte)(v & 0x60);
+        if (Asynchronous && !was)
+            _notice($"{_s.Name}: asíncrono (AS2) con un cristal de 32,768 kHz supuesto en TOSC1/TOSC2 (en las placas Uno, Nano y Mega esos pines no lo llevan)");
+        if ((_assr & 0x40) != 0) _notice($"{_s.Name}: EXCLK (reloj externo en TOSC1) se trata como el cristal de 32,768 kHz");
+        _base = Now;
+    }
+
+    // Escribir TCNT2, OCR2A/B o TCCR2A/B en modo asíncrono pone su bit de ocupado hasta que el valor pasa al dominio del cristal (dos
+    // flancos de TOSC1, hoja «Asynchronous Operation of Timer/Counter2»).
+    private void Busy(int bit)
+    {
+        if (_s.Assr != 0 && Asynchronous) _busyUntil[bit] = Core.Cycle + 2 * 15_625 / 32 + 1;
+    }
+
+    private byte AssrValue()
+    {
+        int busy = 0;
+        for (int b = 0; b < _busyUntil.Length; b++) if (_busyUntil[b] > Core.Cycle) busy |= 1 << b;
+        return (byte)(_assr | busy);
+    }
 
     private (Kind Kind, TopFrom From, int Fixed) ComputeMode()
     {
@@ -223,7 +261,7 @@ public sealed class AvrTimer : AvrPeripheral
             if (now > _base) _base = now;
             return;
         }
-        long ticks = (long)((now - _skew) >> _shift) - (long)((_base - _skew) >> _shift);
+        long ticks = (long)TickOf(now) - (long)TickOf(_base);
         _base = now;
         if (ticks != 0) Move(ticks);
     }
@@ -285,7 +323,7 @@ public sealed class AvrTimer : AvrPeripheral
         long best = long.MaxValue;
         foreach (int t in Targets(top, period)) best = Math.Min(best, Until(phase, t, period));
         // La fase está al día en _base: el próximo evento cuenta los tics desde ahí.
-        Reschedule(((_base - _skew) / (ulong)n + (ulong)best) * (ulong)n + _skew);
+        Reschedule(CycleOfTick(TickOf(_base) + (ulong)best));
     }
 
     /// <summary>Las fases donde pasa algo: el paso por BOTTOM y por TOP, y las comparaciones (al dejar OCR subiendo; al llegar en doble pendiente).</summary>
@@ -316,7 +354,7 @@ public sealed class AvrTimer : AvrPeripheral
         int period = Period(out int top);
         long before = Phase(top);
         // La fase justo antes del tic del evento y, tras moverla, la nueva.
-        long ticks = (long)((cycle - _skew) / (ulong)n) - (long)((_base - _skew) / (ulong)n);
+        long ticks = (long)TickOf(cycle) - (long)TickOf(_base);
         _base = cycle;
         long phase = (before + ticks) % period;
         SetPhase(phase, top);
@@ -420,7 +458,7 @@ public sealed class AvrTimer : AvrPeripheral
             if (pwm || toggle)
             {
                 int top = Top, n = Prescale;
-                ulong tickPs = (ulong)n * AvrChip.CyclePs;
+                ulong tickPs = _num * AvrChip.CyclePs / _den;
                 ulong periodTicks, highTicks;
                 int ocr = _ocr[which];
                 if (toggle) (periodTicks, highTicks) = (Dual ? 4ul * (ulong)top : 2ul * ((ulong)top + 1), Dual ? 2ul * (ulong)top : (ulong)top + 1);
