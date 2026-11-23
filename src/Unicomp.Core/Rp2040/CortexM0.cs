@@ -249,7 +249,7 @@ public sealed partial class CortexM0
     {
         _attention = true;
         if (_sevOnPend) _event = true;
-        if (_sleeping && (_sevOnPend && !_wfi || (_wfi ? WouldTake() : PendingToTake() >= 0))) Wake();
+        if (_sleeping && (_sevOnPend && !_wfi || WouldTake())) Wake();
     }
 
     /// <summary>Un evento de SEV del otro núcleo (o de la E/S): despierta un WFE.</summary>
@@ -512,7 +512,7 @@ public sealed partial class CortexM0
             _event = false;
             return;
         }
-        if (wfi && WouldTake()) return;
+        if (WouldTake()) return;
         _wfi = wfi;
         _sleeping = true;
     }
@@ -564,16 +564,28 @@ public sealed partial class CortexM0
     private void Store16(uint a, uint v)
     {
         if ((a & 1) != 0) { Fault($"STRH desalineado en 0x{a:X8}"); return; }
-        if (a >= 0xE0000000) { Ppb.Write(this, a & ~3u, v & 0xFFFF); return; }
+        if (a >= 0xE0000000) { PpbNarrow(a, v, 0xFFFF); return; }
         if (_bus.Faults(a)) { Fault($"escritura en 0x{a:X8}, que no es de nada"); return; }
         _bus.Write16(this, a, (ushort)v);
     }
 
     private void Store8(uint a, uint v)
     {
-        if (a >= 0xE0000000) { Ppb.Write(this, a & ~3u, v & 0xFF); return; }
+        if (a >= 0xE0000000) { PpbNarrow(a, v, 0xFF); return; }
         if (_bus.Faults(a)) { Fault($"escritura en 0x{a:X8}, que no es de nada"); return; }
         _bus.Write8(this, a, (byte)v);
+    }
+
+    /// <summary>
+    /// Un STRB o STRH al PPB escribe solo su carril: en los registros de poner y quitar (ISER, ICER, ISPR, ICPR) los demás carriles
+    /// van a 0, que no cambia nada; en los demás (las prioridades de NVIC_IPR, el SCB) se conserva lo que había.
+    /// </summary>
+    private void PpbNarrow(uint a, uint v, uint width)
+    {
+        int lane = (int)(a & 3) * 8;
+        uint word = a & ~3u, mask = width << lane, value = (v & width) << lane;
+        if (word is >= 0xE000E100 and < 0xE000E300) Ppb.Write(this, word, value);
+        else Ppb.Write(this, word, (Ppb.Read(this, word, peek: true) & ~mask) | value);
     }
 
     /// <summary>Lo que ve el depurador: memoria sin fallos (el PPB incluido).</summary>
@@ -686,7 +698,7 @@ public sealed partial class CortexM0
     public void SetFlags(bool n, bool z, bool c, bool v) => (_n, _z, _c, _v) = (n, z, c, v);
 
     /// <summary>Tiempo de espera hasta poder tomar algo: para el chip, si el núcleo duerme y nada lo despertará salvo un evento.</summary>
-    public bool CanWake => _wfi ? WouldTake() : _event || PendingToTake() >= 0;
+    public bool CanWake => WouldTake() || (!_wfi && _event);
 }
 
 /// <summary>
@@ -729,7 +741,8 @@ public sealed class SysTick
         bool was = Enabled;
         uint current = Current(cycle);
         _csr = v & 7;
-        if (Enabled && !was) (_loadedAt, _loadedValue) = (cycle, current == 0 ? Reload : current);
+        // Al poner ENABLE la cuenta se carga de RVR (B3.3.3), quede el resto que quede.
+        if (Enabled && !was) (_loadedAt, _loadedValue) = (cycle, Reload);
         else if (!Enabled) (_loadedAt, _loadedValue) = (cycle, current);
     }
 

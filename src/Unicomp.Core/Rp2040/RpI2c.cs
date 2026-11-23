@@ -177,6 +177,8 @@ public sealed class RpI2c : RpPeripheral
                 {
                     _tx.Clear();
                     _rx.Clear();
+                    // Con el bus tomado (sin STOP), el maestro lo suelta con su parada; lo siguiente empieza con START.
+                    if (_active) Stop();
                 }
                 if ((_enable & 2) != 0)
                 {

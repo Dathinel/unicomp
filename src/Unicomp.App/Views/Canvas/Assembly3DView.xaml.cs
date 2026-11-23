@@ -494,6 +494,33 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
     }
 
     private readonly Dictionary<string, (GpuMesh Body, GpuMesh Moving, Vec3 Pivot)?> _moving = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, (GpuMesh Led, Vec3 Center)?> _boardLeds = new(StringComparer.Ordinal);
+
+    /// <summary>El LED de la placa como malla aparte (con su centro), para pintarlo encendido encima del modelo; null si el modelo no lo tiene.</summary>
+    private (GpuMesh Led, Vec3 Center)? BoardLedFor(string id)
+    {
+        if (_boardLeds.TryGetValue(id, out var cached))
+        {
+            return cached;
+        }
+
+        (GpuMesh, Vec3)? led = null;
+        var definition = Session!.Views.Catalog.Get(id);
+        if (definition.Electrical.Mcu?.BuiltinLed is not null && definition.File is { } file && File.Exists(Path.Combine(EditorServices.LibraryDirectory, file)))
+        {
+            var glb = GlbReader.Read(Path.Combine(EditorServices.LibraryDirectory, file));
+            if (DeviceScene.BoardLedNode(glb) is { } node && TriangleMesh.FromGlb(glb, n => n == node) is { Positions.Count: > 0 } mesh)
+            {
+                led = (_renderer!.Upload(mesh), (mesh.Min + mesh.Max) / 2);
+            }
+        }
+
+        _boardLeds[id] = led;
+        return led;
+    }
+
+    /// <summary>LED de placa pintados encendidos en el último cuadro (D13, GP25, G2).</summary>
+    public int BoardLedsPainted { get; private set; }
     private readonly Dictionary<string, (Vec3 TopLeft, Vec3 TopRight, Vec3 BottomRight, Vec3 BottomLeft)?> _screens = new(StringComparer.Ordinal);
 
     /// <summary>El modelo partido en lo fijo y lo que gira (el cuerno, el eje) con el punto del eje; null si la pieza no tiene parte móvil.</summary>
@@ -660,6 +687,7 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
         var snapshot = session.Live.Snapshot;
         var banded = new HashSet<string>(StringComparer.Ordinal);
         HeatTinted = 0;
+        BoardLedsPainted = 0;
         // F4: los modelos de dispositivo giran partes del GLB (cuerno del servo, eje del motor) y pintan pantallas.
         var visuals = session.Live.DeviceVisuals();
         var angles = visuals.Count == 0 ? [] : DeviceScene.Angles(visuals, snapshot?.Nodes, session.Views.Circuit,
@@ -731,6 +759,13 @@ internal sealed partial class Assembly3DView : UserControl, IEditorView
             else
             {
                 _renderer.Draw(bands is not null ? parts!.Value.Body : MeshFor(instance.DefinitionId), world, tint);
+            }
+
+            // El LED de la placa encendido por su pin: su malla, un poco mayor y emisiva, encima del modelo.
+            if (!instance.Ghost && snapshot is not null && snapshot.BoardLeds.Contains(instance.Reference) && BoardLedFor(instance.DefinitionId) is { } boardLed)
+            {
+                _renderer.Draw(boardLed.Led, Matrix4x4.CreateScale(1.25f, boardLed.Center) * world, tint + new Vector4(1.6f, 1.6f, 1.6f, 0));
+                BoardLedsPainted++;
             }
 
             if (parts is { } p && bands is not null)

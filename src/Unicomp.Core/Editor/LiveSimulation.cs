@@ -50,6 +50,9 @@ public sealed record SimulationSnapshot(double Time, bool Converged, CircuitNode
     /// <summary>Corriente (A) que entra al componente por el pin; null si no se conoce.</summary>
     public double? PinCurrent(PinRef pin) => PinCurrents.TryGetValue(pin, out double amps) ? amps : null;
 
+    /// <summary>Las placas emuladas con su LED de la placa encendido (el 3D lo pinta en su sitio del modelo).</summary>
+    public IReadOnlySet<string> BoardLeds { get; init; } = new HashSet<string>();
+
     /// <summary>Un micro parado por el depurador (F3): el mundo está congelado en ese instante; null si ninguno.</summary>
     public DebugHalt? Halt { get; init; }
 }
@@ -689,7 +692,7 @@ public sealed class LiveSimulation(ComponentCatalog catalog) : IDisposable
                     foreach (string pin in opAmp.LimitedOutputs()) _limited.Add((reference, pin));
             var pins = BranchCurrents.Pins(_circuit, catalog, sim);
             foreach (var w in PartFailures.Check(_circuit, catalog, sim, pins)) _failures.TryAdd((w.Code, w.ComponentId, w.PinId), w);
-            var snapshot = Capture(sim, converged) with { PinCurrents = pins, Warnings = [.. _watches.Where(w => w.Peak is not null).Select(w =>
+            var snapshot = Capture(sim, converged) with { PinCurrents = pins, BoardLeds = _ports.Where(p => p.BoardLedOn).Select(p => p.Reference).ToHashSet(), Warnings = [.. _watches.Where(w => w.Peak is not null).Select(w =>
                 new CircuitWarning("SOBRETENSION_PIN", w.Pin.Component, $"El pin {w.Pin.Pin} de {w.Pin.Component} admite {w.Max:0.#} V y en marcha recibe {w.Peak:0.#} V: el diodo de protección del pin conduce y lo quema. Baja la tensión con un divisor (por ejemplo 10 kΩ y 20 kΩ) o un conversor de nivel", Severity.Error, w.Pin.Pin)),
                 .. _failures.Values,
                 .. _limited.Select(l => new CircuitWarning("SOBRECORRIENTE_SALIDA", l.Reference, $"La salida {l.Pin} de {l.Reference} llegó en marcha a su corriente de cortocircuito: el circuito le pide más de lo que da", Severity.Error, l.Pin)),
@@ -904,7 +907,8 @@ public sealed class LiveSimulation(ComponentCatalog catalog) : IDisposable
             {
                 var board = catalog.Get(c.DefinitionId);
                 engine = Micros!.Open(c.Reference, board);
-                var port = new CircuitMcuPort(sim, c.Reference, new I2cBus(sim, _circuit, catalog, c.Reference), mac: engine.Mac, family: McuFamily.Of(board));
+                var port = new CircuitMcuPort(sim, c.Reference, new I2cBus(sim, _circuit, catalog, c.Reference), mac: engine.Mac, family: McuFamily.Of(board),
+                    boardLed: board.Electrical.Mcu?.BuiltinLed);
                 _cosim.Attach(engine, port);
                 _ports.Add(port);
             }

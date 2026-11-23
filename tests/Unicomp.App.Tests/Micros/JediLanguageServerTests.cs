@@ -90,4 +90,30 @@ public sealed class JediLanguageServerTests : IDisposable
         while (clock.Elapsed < TimeSpan.FromSeconds(30) && (published == before || last!.Count > 0)) await Task.Delay(200);
         Assert.Empty(last!);
     }
+
+    /// <summary>F10: los stubs escritos a mano del puerto rp2 (rp2.PIO, StateMachine, asm_pio) para la Pico.</summary>
+    [JediFact]
+    public async Task Completa_rp2_PIO_y_StateMachine_con_los_stubs_del_puerto_rp2()
+    {
+        Assert.True(File.Exists(Path.Combine(JediLanguageServer.Rp2StubsFolder, "rp2.pyi")));
+        Directory.CreateDirectory(_root);
+        string main = Path.Combine(_root, "main.py");
+        File.WriteAllText(main, "import rp2\nfrom machine import Pin\n\nsm = rp2.StateMachine(0)\n");
+        var doc = CodeDocument.FromBytes(File.ReadAllBytes(main));
+        await using var server = await JediLanguageServer.StartAsync(JediFactAttribute.Toolchain!, _root);
+        server.Client.Open(main, doc);
+        doc.Insert(doc.LineEnd(3), "\nrp2.");
+        var items = await Complete(server.Client, doc, main, new TextPosition(4, "rp2.".Length), l => l.Any(i => i.Label == "PIO"));
+        Assert.Contains(items, i => i.Label == "PIO");
+        Assert.Contains(items, i => i.Label == "StateMachine");
+        Assert.Contains(items, i => i.Label == "asm_pio");
+        doc.Replace(doc.LineStart(4), doc.LineLength(4), "rp2.PIO.");
+        items = await Complete(server.Client, doc, main, new TextPosition(4, "rp2.PIO.".Length), l => l.Any(i => i.Label == "OUT_LOW"));
+        Assert.Contains(items, i => i.Label == "OUT_LOW");
+        Assert.Contains(items, i => i.Label == "SHIFT_LEFT");
+        doc.Replace(doc.LineStart(4), doc.LineLength(4), "sm.");
+        items = await Complete(server.Client, doc, main, new TextPosition(4, "sm.".Length), l => l.Any(i => i.Label == "put"));
+        Assert.Contains(items, i => i.Label == "active");
+        Assert.Contains(items, i => i.Label == "put");
+    }
 }
