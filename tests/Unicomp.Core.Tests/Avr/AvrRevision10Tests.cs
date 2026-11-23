@@ -60,10 +60,12 @@ public sealed class AvrRevision10Tests
         c.WriteIo(AvrTwi.Twcr, 0x45);
         c.Sreg = AvrCore.FlagI;
         ulong at = c.Cycle + 12_800;
-        Assert.Equal(0u, live.Bus(master)!.Event(chip.Twi.TimeOriginNs + AvrChip.CyclesToNs(at), 8u << 8 | 1u << 16, 0));
+        Assert.Equal(I2cBus.StretchWrite, live.Bus(master)!.Event(chip.Twi.TimeOriginNs + AvrChip.CyclesToNs(at), 8u << 8 | 1u << 16, 0));
         Assert.False(c.IrqPending(AvrChip.VTwi));
         chip.Run(at - 10);
         Assert.False(chip.Ports.Level(13));
+        chip.Run(at + 2);
+        Assert.Equal(0u, live.Bus(master)!.Event(chip.Twi.TimeOriginNs + AvrChip.CyclesToNs(at + 2), 8u << 8 | 1u << 16, 0));
         chip.Run(at + 20);
         Assert.True(chip.Ports.Level(13));
     }

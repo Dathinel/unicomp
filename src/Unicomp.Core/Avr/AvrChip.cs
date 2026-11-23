@@ -367,10 +367,15 @@ public sealed class AvrChip
     /// <summary>El nivel del pin RESET de la placa: bajo para la CPU; al subir, el chip arranca de cero.</summary>
     public void SetResetPin(bool level, bool? brownout = null)
     {
+        if (!level)
+        {
+            bool powerLost = brownout ?? _host.Vcc < 2.7;
+            _resetFlags |= powerLost ? (byte)4 : (byte)2;
+            if (powerLost) Eeprom.Reset(powered: false);
+        }
         if (!level && !HeldInReset)
         {
             HeldInReset = true;
-            _resetFlags |= (brownout ?? _host.Vcc < 2.7) ? (byte)4 : (byte)2;
             Reset();
         }
         else if (level && HeldInReset)
@@ -385,6 +390,7 @@ public sealed class AvrChip
     {
         if (HeldInReset)
         {
+            if (_host.Vcc < 2.7) Eeprom.Reset(powered: false);
             // Con RESET bajo el pin sigue al mundo en su ciclo (sin banderas: IoClock y InReset lo impiden), no de golpe al soltarlo.
             Ports.ApplyInputs(until);
             if (Eeprom.Next <= until)

@@ -2519,6 +2519,39 @@ Verificación final: **76 pruebas Core y 16 App superadas, cero fallos y cero om
 
 Las corridas .NET usan `DOTNET_PROCESSOR_COUNT=2`, `-m:2`, `--no-restore`, sin compilador persistente, con TEMP/TMP en `D:/tmp-integracion/codex-f9`. Las iteraciones de pruebas pueden desactivar analizadores; el build final de la solución los mantiene y usa `-warnaserror`. Evidencias finales en `TestResults/F9/build-final.log`, `f9-final.trx` y `qemu-scl-final.trx`; las nativas, en `qemu-scl-antes.log` y `qemu-scl-despues.log`. `native/qemu-esp32/evidencia-f9/resultado-scl.json` registra la restauración de QEMU y las huellas del módulo. No se ejecutó la suite completa ni la autoprueba gráfica. No quedan procesos de estas pruebas. La revisión y activación del módulo quedan para Claude, por instrucción del encargo.
 
+### F9, undécima tanda (23-nov): revisión `codex-ucrevf9k`
+
+Corrección de H1–H6 sobre `codex/ucf9j`. Antes de cambiar la implementación, `AvrRevision11Tests` reprodujo **17 fallos de 17 casos**, cubriendo los seis hallazgos. La prueba adicional del puerto eléctrico reprodujo otro fallo antes de modificar `CircuitMcuPort`: RESET ya bajo impedía emitir el brownout. Evidencias en `TestResults/F9/f9-revision11-antes.trx` y `f9-revision11-puerto-antes.trx`.
+
+| Hallazgo | Corrección | Prueba y resultado |
+|---|---|---|
+| H1, alto: reconfigurar TWI borraba una dirección futura | Las entradas futuras del bus sobreviven a TWEN=0 y el estado de esclavo se establece al presentar la dirección. `PollAddress` captura el reconocimiento en el sello solicitado; el bus considera también los micros todavía deshabilitados, conserva ese sello entre reintentos y devuelve espera hasta conocer ACK/NACK. El maestro AVR admite espera también en SLA+R/W. | Fallaban la rehabilitación a 500 µs antes de SLA a 800 µs y las cuatro variantes iniciales del bus. Pasan además el esclavo inicialmente apagado, el NACK si sigue apagado al sello, los reintentos y un cambio de TWAR posterior al sello. Se conservan las comprobaciones de ISR y reposo de la décima tanda. |
+| H2: COM0A=01 con TOP fijo forzaba la salida a cero | La conexión del canal se decide por COM/WGM, independientemente de que su reloj o descriptor PWM estén detenidos. Una combinación desconectada deja el pin al GPIO. | Antes fallaban Uno D6 y Mega D13; ahora ambos siguen las escrituras altas/bajas de PORT, también tras avanzar el contador. Las pruebas existentes de OCM y PWM congelado siguen pasando. |
+| H3: USART truncaba el dato al encolarlo | La cola conserva el byte completo; START captura la máscara y el final de esa trama la aplica a la FIFO o al desplazador. | Cuatro variantes 5→8, 8→5, 5→7 y 8→6 fallaban. Pasan, incluso cambiando de nuevo el ancho después de START. |
+| H4: MCUSR perdía causas con RESET activo | El puerto emite los cambios de causa aunque no cambie el nivel combinado. El AVR acumula EXTRF/BORF también durante la retención, sin reiniciar otra vez el chip por esa notificación. | Fallaban las variantes 328P/2560 y la prueba del circuito. Pasan la acumulación EXTRF+BORF, la recuperación de alimentación con RESET bajo y la ausencia de notificaciones repetidas con causa estable. |
+| H5: EEPROM terminaba sin alimentación durante RESET | Un brownout cancela la escritura conservada. `Run` también cancela si observa Vcc insuficiente durante RESET. No se incrementa `Writes`, no se reanuda al recuperar energía y se conserva el contenido anterior del modelo. | Fallaban las dos variantes de caída a 0 V, con y sin recuperación antes del vencimiento. Pasan; también siguen pasando las escrituras con RESET sostenido y alimentación suficiente y las pruebas de plazo original. No se afirma qué contenido tendría una EEPROM física tras cortar energía. |
+| H6: ASSR y TCNT2 usaban fases distintas | Transferencia y conteo parten de los mismos flancos racionales de TOSC. PSRASY reinicia la división de esos flancos, sin desplazar el cristal; la congelación desplaza conjuntamente ambos dominios. | Fallaban las activaciones en ciclos 100 y 200. Pasan, junto con /1 y /8 después de PSRASY y la congelación con una transferencia pendiente. Con origen 100, la transferencia ocurre en 1077 y el primer incremento /1 en 1565. |
+
+**Validación filtrada:** 110 casos Core superados, cero fallos y cero omitidos, en `TestResults/F9/f9-revision11-final.trx`. Incluye los 23 casos de `AvrRevision11Tests`, `AvrRevision10Tests`, `AvrF9PendingTests`, `AvrPeripheralTests` y los casos cuyos nombres contienen TWI, ASSR o preescalador. La primera comprobación intermedia pasó 85 casos (`f9-revision11-despues.trx`). No se ejecutó la suite completa.
+
+**Build final:** `Unicomp.slnx` compila con analizadores y `-warnaserror`: **0 advertencias, 0 errores**, en 6 min 21,15 s. Registro en `TestResults/F9/build-revision11.log`. `git diff --check` no encuentra errores de formato. El build usa `UseSharedCompilation=false` y `-nr:false`, sin compiladores ni nodos persistentes.
+
+Comandos reproducibles, desde este worktree, con el SDK .NET 10.0.401 ya instalado, sin restaurar ni descargar paquetes:
+
+```powershell
+$env:DOTNET_PROCESSOR_COUNT = '2'
+$env:TEMP = 'D:\tmp-integracion\codex-f9'
+$env:TMP = $env:TEMP
+$env:DOTNET_CLI_HOME = "$PWD\.entorno\dotnet-cli"
+$env:DOTNET_CLI_TELEMETRY_OPTOUT = '1'
+$env:MSBUILDDISABLENODEREUSE = '1'
+$sdk = 'D:\Proyectos\Programas de uso libre\Unicomp\.entorno\dotnet\dotnet.exe'
+& $sdk test tests/Unicomp.Core.Tests/Unicomp.Core.Tests.csproj --no-restore -m:2 -p:UseSharedCompilation=false -p:RunAnalyzers=false -nr:false --filter 'FullyQualifiedName~AvrRevision11Tests|FullyQualifiedName~AvrRevision10Tests|FullyQualifiedName~AvrF9PendingTests|FullyQualifiedName~AvrPeripheralTests|FullyQualifiedName~TWI|FullyQualifiedName~ASSR|FullyQualifiedName~preescalador|FullyQualifiedName~I2cBusTests|FullyQualifiedName~I2cElectricalTests' --logger 'trx;LogFileName=f9-revision11-final.trx' --results-directory TestResults/F9
+& $sdk build Unicomp.slnx --no-restore -m:2 -warnaserror -p:UseSharedCompilation=false -nr:false
+```
+
+**Límites y trabajo anterior:** la espera de dirección exige `MasterWaits` (AVR o módulo QEMU que anuncie la capacidad). Se mantiene la compatibilidad anterior para maestros que no saben esperar; no se añade arbitraje multimáster ni se elimina la latencia de hasta un cuanto ya documentada. SPM, OCM y el parche 0014 no se reimplementaron ni modificaron. Sus pruebas Core existentes pasan; no se repitió la compilación nativa ni la integración con el módulo QEMU. La evidencia anterior `native/qemu-esp32/evidencia-f9/resultado-scl.json` sitúa el módulo en el `.entorno` de la raíz principal, fuera de este worktree: su revisión y activación siguen a cargo de Claude. No se ejecutaron publicación AOT ni aplicaciones gráficas. Sin commits, push, merge, rebase ni cambio de rama.
+
 ## Resultado de F10 (RP2040): hecha el 23-nov en `ronda/f10`
 
 Las decisiones del diseño se tomaron sin preguntar; las desviaciones van abajo con su motivo. **Sin rp2040js** (no estaba autorizado descargarlo): el oráculo es la hoja de datos del RP2040 (citada por sección en cada clase de `Unicomp.Core.Rp2040`) y lo que el programa dice que tiene que salir, como hizo F9 con simavr.

@@ -24,6 +24,7 @@ public sealed class AvrUsart : AvrPeripheral
     private readonly Queue<byte> _fifo = new();
     private readonly Queue<(ulong At, byte Value, bool Start)> _incoming = new();
     private int _rxShift = -1;
+    private byte _rxMask;
 
     // tx: (ciclo, baudio, ns de la trama, byte) al empezar cada trama.
     public AvrUsart(AvrCore core, Spec spec, AvrPorts pins, Action<ulong, uint, uint, byte> tx, Action<string>? notice = null) : base(core)
@@ -89,10 +90,9 @@ public sealed class AvrUsart : AvrPeripheral
         ulong at = Math.Max(cycle, _incoming.Count > 0 ? _lastIncoming : 0);
         foreach (byte b in bytes)
         {
-            byte data = (byte)(b & DataMask);
-            _incoming.Enqueue((at, data, true));
+            _incoming.Enqueue((at, b, true));
             at += FrameCycles;
-            _incoming.Enqueue((at, data, false));
+            _incoming.Enqueue((at, b, false));
         }
         _lastIncoming = at;
         Plan();
@@ -215,6 +215,7 @@ public sealed class AvrUsart : AvrPeripheral
             _incoming.Dequeue();
             if (r.Start)
             {
+                _rxMask = DataMask;
                 // Dos bytes en FIFO y otro esperando en el desplazador: solo un START nuevo destruye ese tercero.
                 if ((_b & 0x10) != 0 && _rxShift >= 0)
                 {
@@ -224,10 +225,10 @@ public sealed class AvrUsart : AvrPeripheral
                 }
             }
             else if ((_b & 0x10) == 0) Dropped++;
-            else if (_fifo.Count >= 2) _rxShift = r.Value;
+            else if (_fifo.Count >= 2) _rxShift = r.Value & _rxMask;
             else
             {
-                _fifo.Enqueue(r.Value);
+                _fifo.Enqueue((byte)(r.Value & _rxMask));
                 _a |= 0x80;
             }
         }

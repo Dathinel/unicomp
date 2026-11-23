@@ -32,6 +32,9 @@ public interface II2cTarget
     /// <summary>Si contestaría a esa dirección, sin cambiar nada (para las comprobaciones del bus).</summary>
     bool Answers(int address, bool read);
 
+    /// <summary>Captura el reconocimiento en el sello de At: 0 ACK, 1 NACK, -1 mientras el esclavo no haya llegado.</summary>
+    int PollAddress(int address, bool read) => Answers(address, read) ? 0 : 1;
+
     /// <summary>Estira SCL: su programa aún no ha atendido el suceso anterior.</summary>
     bool Busy { get; }
 
@@ -92,6 +95,7 @@ public sealed class I2cBus
     private readonly StringBuilder _pending = new();
     private Attached? _target;
     private bool _failed;
+    private (ulong At, uint Command)? _addressWait;
     private double _startTime;
 
     private sealed record Attached(DeviceEntry Device, int Vdd, int Gnd, int Sda, int Scl)
@@ -159,6 +163,25 @@ public sealed class I2cBus
         switch (ev)
         {
             case 0 or 1:
+                HashSet<II2cTarget>? matches = null;
+                if (MasterWaits && BusNodes(bus) is { } lines)
+                {
+                    ulong at = _addressWait is { } wait && wait.Command == a ? wait.At : worldNs;
+                    matches = [];
+                    bool pending = false;
+                    foreach (var m in Micros?.Invoke() ?? [])
+                    {
+                        if (m.Sda <= 0 || m.Scl <= 0 || !Same(m.Sda, lines.Sda) || !Same(m.Scl, lines.Scl)) continue;
+                        m.Target.At(at);
+                        int result = m.Target.PollAddress(address, ev == 0);
+                        pending |= result < 0;
+                        if (result == 0) matches.Add(m.Target);
+                    }
+                    if (pending) { _addressWait = (at, a); return StretchWrite; }
+                    worldNs = at;
+                    t = at * 1e-9;
+                }
+                _addressWait = null;
                 Flush();
                 bool read = ev == 0;
                 _target = null;
@@ -166,7 +189,7 @@ public sealed class I2cBus
                 foreach (var s in _slaves) { s.At(worldNs); s.StopCondition(); }
                 _slaves.Clear();
                 _startTime = t;
-                _failed = !Check(bus, address, read, out _target);
+                _failed = !Check(bus, address, read, out _target, matches);
                 if (_slaves.Count > 0)
                 {
                     _pending.Append(string.Create(CultureInfo.InvariantCulture, $"{(read ? "R" : "W")} 0x{address:X2}"));
@@ -212,6 +235,7 @@ public sealed class I2cBus
                 _pending.Append(string.Create(CultureInfo.InvariantCulture, $" {value:X2}"));
                 return value;
             case 3:
+                _addressWait = null;
                 foreach (var s in _slaves) { s.At(worldNs); s.StopCondition(); }
                 _slaves.Clear();
                 if (_target is not null && !_failed) DeviceBank.I2c(_target.Device, new I2cTransaction(I2cEventKind.Stop, false, 0, t));
@@ -278,7 +302,7 @@ public sealed class I2cBus
         return (_pins.Nodes[3 + sda], _pins.Nodes[3 + scl], _pins.Gpios[sda], _pins.Gpios[scl]);
     }
 
-    private bool Check(int bus, int address, bool read, out Attached? device)
+    private bool Check(int bus, int address, bool read, out Attached? device, HashSet<II2cTarget>? matches = null)
     {
         device = null;
         if (BusNodes(bus) is not { } lines)
@@ -289,7 +313,8 @@ public sealed class I2cBus
         var onBus = _devices.Where(d => Same(d.Sda, sda) && Same(d.Scl, scl)).ToList();
         var same = onBus.Where(d => d.Address == address).ToList();
         // Los micros que contestan a esa dirección (su TWAR) cuentan como uno más: la dirección repetida, su alimentación y las líneas.
-        var micros = (Micros?.Invoke() ?? []).Where(m => m.Sda > 0 && m.Scl > 0 && Same(m.Sda, sda) && Same(m.Scl, scl) && m.Target.Answers(address, read)).ToList();
+        var micros = (Micros?.Invoke() ?? []).Where(m => m.Sda > 0 && m.Scl > 0 && Same(m.Sda, sda) && Same(m.Scl, scl)
+            && (matches?.Contains(m.Target) ?? m.Target.Answers(address, read))).ToList();
         if (micros.Count > 0)
         {
             // La llamada general (dirección 0) la reciben todos a la vez; otra dirección, uno solo.

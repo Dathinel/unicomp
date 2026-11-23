@@ -128,9 +128,15 @@ public sealed class AvrTimer : AvrPeripheral
     private ulong _num = 1, _den = 1;
 
     // Los tics hechos hasta el ciclo c (en el tiempo del preescalador, sin lo que estuvo parado) y el ciclo del tic k.
-    private ulong TickOf(ulong c) => (c - _skew) * _den / _num;
+    private ulong AsyncTicks(ulong c) => (c - _asyncSkew) * 32 / 15_625;
 
-    private ulong CycleOfTick(ulong k) => (k * _num + _den - 1) / _den + _skew;
+    private ulong TickOf(ulong c) => Asynchronous
+        ? (AsyncTicks(c) - AsyncTicks(_skew)) / (ulong)Prescale
+        : (c - _skew) * _den / _num;
+
+    private ulong CycleOfTick(ulong k) => Asynchronous
+        ? ((AsyncTicks(_skew) + k * (ulong)Prescale) * 15_625 + 31) / 32 + _asyncSkew
+        : (k * _num + _den - 1) / _den + _skew;
 
     // ── Timer2 asíncrono (ASSR): AS2 lo pasa al cristal de 32,768 kHz de TOSC1/TOSC2, que sigue en Power-save y Extended Standby ──
     private byte _assr;
@@ -150,7 +156,7 @@ public sealed class AvrTimer : AvrPeripheral
         {
             Array.Clear(_pendingWrites);
             Array.Clear(_busyUntil);
-            _asyncSkew = Now;
+            _asyncSkew = _skew = Now;
         }
         if (Asynchronous && !was)
             _notice($"{_s.Name}: asíncrono (AS2) con un cristal de 32,768 kHz supuesto en TOSC1/TOSC2 (en las placas Uno, Nano y Mega esos pines no lo llevan)");
@@ -541,6 +547,7 @@ public sealed class AvrTimer : AvrPeripheral
             int com = Com(which);
             var (kind, from, _) = Mode();
             bool halted = stopped || Frozen;
+            bool connected = com != 0 && (!Pwm || com >= 2 || (which == 0 && from == TopFrom.Ocra));
             bool pwm = Pwm && com >= 2 && Prescale > 0 && !halted;
             // En PWM con TOP = OCRnA, COM = 01 conmuta OCnA en cada comparación: una onda cuadrada de periodo 2·(TOP+1).
             bool toggle = Pwm && com == 1 && which == 0 && from == TopFrom.Ocra && Prescale > 0 && !halted;
@@ -559,7 +566,7 @@ public sealed class AvrTimer : AvrPeripheral
                 Output(gpio, new PinOverride(null, highTicks * 2 >= periodTicks), d);
                 continue;
             }
-            Output(gpio, com != 0 ? new PinOverride(null, Pwm ? PwmLevel(which) : _oc[which], Peripheral: false) : null);
+            Output(gpio, connected ? new PinOverride(null, Pwm ? PwmLevel(which) : _oc[which], Peripheral: false) : null);
         }
     }
 
