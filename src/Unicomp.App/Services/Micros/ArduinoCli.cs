@@ -539,8 +539,15 @@ public sealed partial class ArduinoCli(string executable, string cacheFolder)
     private Task<(string Stdout, string Stderr, int? Exit)> RunAsync(string[] arguments, CancellationToken cancellationToken) =>
         RunProcessAsync(Executable, ConfigFile is null ? arguments : ["--config-file", ConfigFile, .. arguments], null, cancellationToken);
 
+    /// <summary>
+    /// Donde van las órdenes de arduino-cli (compilar, placas, bibliotecas, subir): mueren con Unicomp. Sin él, una compilación en
+    /// marcha al cerrar seguía sola, huérfana (modo caos, semilla 103).
+    /// </summary>
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
+    internal static McuJobObject Job { get; } = new();
+
     /// <summary>Lanza un programa sin ventana y espera; <c>Exit</c> null si pasó <see cref="Timeout"/> (lo mata con sus hijos).</summary>
-    private static async Task<(string Stdout, string Stderr, int? Exit)> RunProcessAsync(string file, IEnumerable<string> arguments, string? workingDirectory, CancellationToken cancellationToken)
+    internal static async Task<(string Stdout, string Stderr, int? Exit)> RunProcessAsync(string file, IEnumerable<string> arguments, string? workingDirectory, CancellationToken cancellationToken)
     {
         var start = new ProcessStartInfo(file)
         {
@@ -554,6 +561,7 @@ public sealed partial class ArduinoCli(string executable, string cacheFolder)
         };
         foreach (string a in arguments) start.ArgumentList.Add(a);
         using var process = Process.Start(start) ?? throw new InvalidOperationException($"No se pudo lanzar {Path.GetFileName(file)}.");
+        if (OperatingSystem.IsWindows()) Job.TryAssign(process);
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(Timeout);
         var stdout = process.StandardOutput.ReadToEndAsync(timeout.Token);

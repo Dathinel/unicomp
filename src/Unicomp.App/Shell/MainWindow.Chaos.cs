@@ -183,7 +183,6 @@ internal sealed partial class MainWindow
         public async Task RunAsync()
         {
             log.Line(string.Create(CultureInfo.InvariantCulture, $"caos: semilla {options.Seed}, {options.Minutes} min, proyecto {options.Project ?? "(vacío)"}, proceso {Environment.ProcessId}"));
-            _watchdog = new ChaosWatchdog(w.DispatcherQueue, log, Path.Combine(root, "fallos"), () => Step, () => Doing);
             try
             {
                 await PrepareAsync();
@@ -194,6 +193,9 @@ internal sealed partial class MainWindow
             {
                 Fail("PREPARAR", $"{ex.GetType().Name}: {ex.Message}");
             }
+
+            // El vigilante, después de preparar: armar la estación de su guía (con una compilación en frío) no es un paso del caos.
+            _watchdog = new ChaosWatchdog(w.DispatcherQueue, log, Path.Combine(root, "fallos"), () => Step, () => Doing);
 
             var clock = Stopwatch.StartNew();
             Build();
@@ -339,7 +341,7 @@ internal sealed partial class MainWindow
             var session = Session;
             session.Clear();
             GuideReplay.Run(session, GuideJson.ReadFile(Path.Combine(EditorServices.GuidesDirectory, "estacion-meteorologica.json")));
-            session.Analysis.Wait();
+            await session.Analysis;
             w.EnsureMicros(session);
             if (McuModuleLocator.StationSketch() is { } sketch && Directory.Exists(sketch)
                 && MicroBench.Target(session.Views.Circuit, session.Views.Catalog, null, null) is { } micro)
@@ -347,7 +349,7 @@ internal sealed partial class MainWindow
                 string copy = Path.Combine(folder, Path.GetFileName(sketch.TrimEnd('\\', '/')));
                 CopyFolder(sketch, copy);
                 session.SetFirmware(micro, copy);
-                session.Analysis.Wait();
+                await session.Analysis;
             }
             else
             {
