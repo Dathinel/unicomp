@@ -72,6 +72,29 @@ public sealed partial class ModuleMcuHost(Func<string?> locateModule) : IMcuHost
         }
     }
 
+    private readonly ConcurrentDictionary<string, Core.Stm32.RenodeMcu> _stm32 = new(StringComparer.Ordinal);
+
+    /// <summary>El micro es un STM32 (lo fue al abrirse, o su imagen es un ELF): corre en Renode y se depura con su gdbstub.</summary>
+    public bool IsStm32(string reference)
+    {
+        if (_families.TryGetValue(reference, out var family)) return family.IsStm32Family;
+        string? image = _images.GetValueOrDefault(reference) ?? _firmware.GetValueOrDefault(reference)?.Flash;
+        if (image is null || !File.Exists(image)) return false;
+        try
+        {
+            using var f = new FileStream(image, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            Span<byte> head = stackalloc byte[4];
+            return f.Read(head) == 4 && head.SequenceEqual("ELF"u8);
+        }
+        catch (IOException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>El último STM32 abierto para ese micro (su Renode y su gdbstub); null si no hay.</summary>
+    public Core.Stm32.RenodeMcu? Stm32(string reference) => _stm32.GetValueOrDefault(reference);
+
     /// <summary>El último RP2040 abierto para ese micro (su gdbstub, su chip); null si no hay.</summary>
     public Core.Rp2040.Rp2040Mcu? Rp2040(string reference) => _rp2040.GetValueOrDefault(reference);
 
@@ -175,6 +198,18 @@ public sealed partial class ModuleMcuHost(Func<string?> locateModule) : IMcuHost
             _rp2040[reference] = rp;
             return rp;
         }
+        // El STM32 (F11) corre en Renode, un proceso por micro dentro del Job Object; su imagen es el ELF compilado.
+        if (McuFamily.IsStm32(board))
+        {
+            if (_stm32.TryGetValue(reference, out var before)) before.Dispose();
+            var stm = new Core.Stm32.RenodeMcu(reference, new Core.Stm32.RenodeMcuOptions(options.Flash, McuFamily.Of(board)!)
+            {
+                Debug = reference == DebugReference,
+                Started = p => _job.TryAssign(p),
+            });
+            _stm32[reference] = stm;
+            return stm;
+        }
         // El AVR (F9) es un núcleo propio en este proceso: lee el HEX y corre en el hilo de la simulación, sin módulo ni Job Object.
         if (McuFamily.IsAvr(board))
         {
@@ -208,6 +243,7 @@ public sealed partial class ModuleMcuHost(Func<string?> locateModule) : IMcuHost
         var clock = System.Diagnostics.Stopwatch.StartNew();
         foreach (var avr in _avr.Values) avr.Dispose();
         foreach (var rp in _rp2040.Values) rp.Dispose();
+        foreach (var stm in _stm32.Values) stm.Dispose();
         foreach (var micro in _open.Values) micro.Dispose();
         foreach (var micro in _open.Values)
         {

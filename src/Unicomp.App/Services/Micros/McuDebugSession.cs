@@ -53,11 +53,34 @@ public sealed partial class McuDebugSession : IDisposable
     /// Se conecta al micro que el anfitrión abrió con su gdbstub (<see cref="ModuleMcuHost.DebugReference"/>). La simulación tiene que
     /// estar corriendo (en su hilo): al conectar, QEMU para la VM en la corrida siguiente, y esa la suelta el mundo.
     /// </summary>
-    public static async Task<McuDebugSession> StartAsync(ModuleMcuHost host, LiveSimulation live, string reference, string elf, string? sketchFolder = null, Unicomp.Core.Progress.IOperationReporter? progress = null, ModuleMcu? previous = null, Core.Avr.AvrMcu? previousAvr = null, Core.Rp2040.Rp2040Mcu? previousRp2040 = null, CancellationToken cancel = default)
+    public static async Task<McuDebugSession> StartAsync(ModuleMcuHost host, LiveSimulation live, string reference, string elf, string? sketchFolder = null, Unicomp.Core.Progress.IOperationReporter? progress = null, ModuleMcu? previous = null, Core.Avr.AvrMcu? previousAvr = null, Core.Rp2040.Rp2040Mcu? previousRp2040 = null, Core.Stm32.RenodeMcu? previousStm32 = null, CancellationToken cancel = default)
     {
         ArgumentNullException.ThrowIfNull(host);
         ArgumentNullException.ThrowIfNull(live);
         if (!File.Exists(elf)) throw new FileNotFoundException("Falta el ELF con los símbolos del programa (vuelve a compilar).", elf);
+        // Un STM32 (F11) corre en Renode: arm-none-eabi-gdb contra el gdbstub de Renode (para la CPU al conectar, y el mundo con ella).
+        if (host.IsStm32(reference))
+        {
+            string armGdb = ArmGdb.Find(ArduinoToolchain.Detect()?.ConfigFile)
+                ?? throw new InvalidOperationException("Falta arm-none-eabi-gdb: viene con el núcleo STMicroelectronics:stm32 (Herramientas › Gestor de placas).");
+            var stm = await WaitForStm32Async(() => host.Stm32(reference), reference, previousStm32, cancel).ConfigureAwait(false);
+            progress?.Phase("depurar.gdb");
+            var (stmSession, stmProcess) = AvrGdb.Start(armGdb, host.Job);
+            var stmDebugger = new McuDebugger(stmSession);
+            try
+            {
+                await stmDebugger.ConnectAsync(elf, "127.0.0.1", stm.GdbPort, progress, cancel).WaitAsync(TimeSpan.FromMinutes(2), cancel).ConfigureAwait(false);
+                if (sketchFolder is not null && ArduinoCli.ElfSource(Path.ChangeExtension(elf, ".bin")) is { } stmBuilt && !string.Equals(Path.GetFullPath(stmBuilt), Path.GetFullPath(sketchFolder), StringComparison.OrdinalIgnoreCase))
+                    await stmDebugger.SubstitutePathAsync(stmBuilt, sketchFolder, cancel).ConfigureAwait(false);
+            }
+            catch
+            {
+                try { stmProcess.Kill(); } catch (InvalidOperationException) { }
+                stmDebugger.Dispose();
+                throw;
+            }
+            return new McuDebugSession(reference, live, host, stmDebugger, stmProcess, elf, stm.Family);
+        }
         // Un RP2040 (F10) también corre en el proceso con su gdbstub: arm-none-eabi-gdb de la cadena de Arduino-Pico.
         if (host.IsRp2040(reference))
         {
@@ -164,6 +187,25 @@ public sealed partial class McuDebugSession : IDisposable
             }
 
             if (clock.Elapsed > TimeSpan.FromSeconds(60)) throw new TimeoutException($"El micro {reference} no abrió su gdbstub.");
+            await Task.Delay(50, cancel).ConfigureAwait(false);
+        }
+    }
+
+    /// <summary>El STM32 nuevo con Renode ya conectado y su gdbstub abierto (el de antes de rearmar no vale).</summary>
+    public static async Task<Core.Stm32.RenodeMcu> WaitForStm32Async(Func<Core.Stm32.RenodeMcu?> current, string reference, Core.Stm32.RenodeMcu? previous, CancellationToken cancel = default)
+    {
+        ArgumentNullException.ThrowIfNull(current);
+        var clock = Stopwatch.StartNew();
+        while (true)
+        {
+            if (current() is { } micro && !ReferenceEquals(micro, previous))
+            {
+                if (micro.Fault is { } fault) throw new InvalidOperationException(fault.Message + (fault.Detail is { } d ? ": " + d : ""));
+                if (micro.GdbPort != 0 && micro.Ready) return micro;
+            }
+
+            // Renode tarda en arrancar (compila el puente): con el equipo cargado, más de un minuto.
+            if (clock.Elapsed > TimeSpan.FromSeconds(150)) throw new TimeoutException($"El micro {reference} no abrió su gdbstub.");
             await Task.Delay(50, cancel).ConfigureAwait(false);
         }
     }

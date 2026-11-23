@@ -141,7 +141,9 @@ def valor_del_id(id_comp):
 def huella(pines, nombre):
     """Hueco de cada pin respecto al primero, para patas y machos: columnas a paso 2,54 (o 1,27 si asi se separan sin
     chocar: patas que se abren, como el TO-92) y filas buscando un ancla en la que todos los pines caigan sobre filas
-    reales de Breadboard (el canal mide 3 pasos); None si no cabe."""
+    reales de Breadboard (el canal mide 3 pasos); None si no cabe. Los pines que miran hacia arriba (la cabecera SWD de la
+    Blue Pill) no entran en la protoboard y no cuentan."""
+    pines = [p for p in pines if p.get("direction", {}).get("y", -1) < 0.5]
     if len(pines) < 2 or any(p["kind"] not in TOLERANCIA_MM for p in pines): return None
     tol = [TOLERANCIA_MM[p["kind"]] for p in pines]
     xs = [p["position"]["x"] * 1000 - pines[0]["position"]["x"] * 1000 for p in pines]

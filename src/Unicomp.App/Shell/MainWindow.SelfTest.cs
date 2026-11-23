@@ -244,7 +244,8 @@ internal sealed partial class MainWindow
             string micropython = await SelfTestMicroPythonAsync(dist);
             string avr = await SelfTestAvrAsync(dist);
             string rp2040 = await SelfTestRp2040Async(dist);
-            string report = $"gpu: {Canvas.Assembly.AdapterName}\ncuadros: {Canvas.Assembly.FramesPainted}\ntriangulos: {Canvas.Assembly.Triangles}\nms: {_selfTest!.ElapsedMilliseconds}\npng: {width}x{height}\n{alpha}{notices}{views}{cad}{arrange}catalogo: {Catalog.ItemCount} celdas en {Catalog.SectionCount} secciones; soltar sobre c30 colocó y se deshizo\n{sheet}{thumbnails}{catalog}{autosave}{fc51}{theme}{inspector}{wires}{legs}{bench}{probe}{unplaced}{boards}{warnings}{live}{shortCircuit}{mechanics}{part}{advanced}{sheetMetal}{assembly}{physics}{coins}{fem}{printing}{exchange}{drawings}{instruments}{micro}{progress}{cameraAudio}{code}{guides}{informe}{kernel}{team}{micropython}{avr}{rp2040}{animation}{_selfTestReport}";
+            string stm32 = await SelfTestStm32Async(dist);
+            string report = $"gpu: {Canvas.Assembly.AdapterName}\ncuadros: {Canvas.Assembly.FramesPainted}\ntriangulos: {Canvas.Assembly.Triangles}\nms: {_selfTest!.ElapsedMilliseconds}\npng: {width}x{height}\n{alpha}{notices}{views}{cad}{arrange}catalogo: {Catalog.ItemCount} celdas en {Catalog.SectionCount} secciones; soltar sobre c30 colocó y se deshizo\n{sheet}{thumbnails}{catalog}{autosave}{fc51}{theme}{inspector}{wires}{legs}{bench}{probe}{unplaced}{boards}{warnings}{live}{shortCircuit}{mechanics}{part}{advanced}{sheetMetal}{assembly}{physics}{coins}{fem}{printing}{exchange}{drawings}{instruments}{micro}{progress}{cameraAudio}{code}{guides}{informe}{kernel}{team}{micropython}{avr}{rp2040}{stm32}{animation}{_selfTestReport}";
             File.WriteAllText(Path.Combine(dist, "autoprueba.txt"), report);
             Environment.Exit(0);
         }

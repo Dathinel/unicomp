@@ -18,11 +18,13 @@ public static class ArmGdb
         if (Environment.GetEnvironmentVariable("UNICOMP_ARM_GDB") is { Length: > 0 } set && File.Exists(set)) return set;
         foreach (string data in XtensaGdb.DataFolders(arduinoConfig, localAppData))
         {
-            string tools = Path.Combine(data, "packages", "rp2040", "tools", "pqt-gcc");
-            if (!Directory.Exists(tools)) continue;
-            string? best = Directory.EnumerateDirectories(tools).Select(d => Path.Combine(d, "bin", Exe)).Where(File.Exists)
-                .OrderByDescending(p => Path.GetFileName(Path.GetDirectoryName(Path.GetDirectoryName(p))), Comparer<string?>.Create(XtensaGdb.CompareVersions)).FirstOrDefault();
-            if (best is not null) return best;
+            foreach (string tools in new[] { Path.Combine(data, "packages", "rp2040", "tools", "pqt-gcc"), Path.Combine(data, "packages", "STMicroelectronics", "tools", "xpack-arm-none-eabi-gcc") })
+            {
+                if (!Directory.Exists(tools)) continue;
+                string? best = Directory.EnumerateDirectories(tools).Select(d => Path.Combine(d, "bin", Exe)).Where(File.Exists)
+                    .OrderByDescending(p => Path.GetFileName(Path.GetDirectoryName(Path.GetDirectoryName(p))), Comparer<string?>.Create(XtensaGdb.CompareVersions)).FirstOrDefault();
+                if (best is not null) return best;
+            }
         }
         return null;
     }

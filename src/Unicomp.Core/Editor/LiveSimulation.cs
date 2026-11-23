@@ -908,7 +908,7 @@ public sealed class LiveSimulation(ComponentCatalog catalog) : IDisposable
                 var board = catalog.Get(c.DefinitionId);
                 engine = Micros!.Open(c.Reference, board);
                 var port = new CircuitMcuPort(sim, c.Reference, new I2cBus(sim, _circuit, catalog, c.Reference), mac: engine.Mac, family: McuFamily.Of(board),
-                    boardLed: board.Electrical.Mcu?.BuiltinLed);
+                    boardLed: board.Electrical.Mcu?.BuiltinLed, boardLedActiveLow: board.Electrical.Mcu?.BuiltinLedActiveLow ?? false);
                 _cosim.Attach(engine, port);
                 _ports.Add(port);
             }

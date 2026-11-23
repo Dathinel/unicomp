@@ -15,6 +15,8 @@ public static class CodeProject
         ("ESP32 Dev Module", "esp32:esp32:esp32"),
         ("NodeMCU-32S", "esp32:esp32:nodemcu-32s"),
         ("Pico (RP2040)", "rp2040:rp2040:rpipico"),
+        ("Blue Pill (STM32F103C8)", Services.Micros.ArduinoCli.Stm32BluePill),
+        ("Nucleo F401RE", Services.Micros.ArduinoCli.Stm32Nucleo),
     ];
 
     /// <summary>

@@ -170,7 +170,8 @@ if ($Autoprueba) {
     # la línea fisica (F5) arma Jolt con la estación y la corre un segundo.
     # la línea depurador (F3) rearma la estación con su gdbstub y la corre hasta el cuarto pulso del viento (≈ 1,6 s simulados a ~0,15×).
     # 900 s: con cuatro rondas compilando y probando a la vez la autoprueba pasó de 10 min (17-nov, E0+A0).
-    if (-not $p.WaitForExit(900000)) { $p.Kill(); Mal 'Unicomp no terminó la autoprueba en 900 s.'; exit 1 }
+    # 1500 s: la línea stm32 (F11) compila dos sketches con el núcleo STM32 (de 1 a 2 min en frío) y arranca Renode tres veces.
+    if (-not $p.WaitForExit(1500000)) { $p.Kill(); Mal 'Unicomp no terminó la autoprueba en 1500 s.'; exit 1 }
     $p.Refresh()
     if ($p.ExitCode -ne 0 -or (Informe)) {
         Mal "Unicomp terminó con código $($p.ExitCode)."

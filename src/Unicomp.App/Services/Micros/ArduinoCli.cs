@@ -53,6 +53,8 @@ public sealed partial class ArduinoCli(string executable, string cacheFolder)
             return McuFamily.AvrChip(board) == "atmega2560" ? "arduino:avr:mega:cpu=atmega2560" : board.Id == "Placa_Nano" ? "arduino:avr:nano:cpu=atmega328" : "arduino:avr:uno";
         // La Pico (F10): el núcleo rp2040:rp2040 de Arduino-Pico (Earle Philhower).
         if (McuFamily.IsRp2040(board)) return board.Id == "Placa_Pico_W" ? "rp2040:rp2040:rpipicow" : "rp2040:rp2040:rpipico";
+        // Los STM32 (F11): el núcleo STMicroelectronics:stm32, siempre con los símbolos (-g) para poder depurar sin recompilar.
+        if (McuFamily.IsStm32(board)) return McuFamily.Stm32Chip(board) == "stm32f401" ? Stm32Nucleo : Stm32BluePill;
         return board.Id == "NodeMCU_32S" ? "esp32:esp32:nodemcu-32s" : "esp32:esp32:esp32";
     }
 
@@ -64,17 +66,27 @@ public sealed partial class ArduinoCli(string executable, string cacheFolder)
     /// <summary>Lo compilado para esa placa corre en el RP2040 emulado (F10): la Pico y la Pico W de Arduino-Pico.</summary>
     public static bool IsRp2040(string fqbn) => fqbn.StartsWith("rp2040:rp2040:rpipico", StringComparison.Ordinal);
 
-    /// <summary>La familia emulada de lo compilado para esa placa («avr», «rp2040», «esp32»), para ver si casa con la pieza.</summary>
-    public static string FamilyOf(string fqbn) => IsAvr(fqbn) ? "avr" : IsRp2040(fqbn) ? "rp2040" : "esp32";
+    /// <summary>La Blue Pill (STM32F103C8) del núcleo STM32 de Arduino, con los símbolos.</summary>
+    public const string Stm32BluePill = "STMicroelectronics:stm32:GenF1:pnum=BLUEPILL_F103C8,dbg=enable_sym";
 
-    /// <summary>La imagen de la compilación sirve al micro emulado: el HEX del AVR y el UF2 del RP2040 siempre; la del ESP32, si es de 4 MiB.</summary>
-    private static bool ImageFits(string fqbn, string image) => IsAvr(fqbn) || IsRp2040(fqbn) || new FileInfo(image).Length == McuOpenOptions.FlashBytes;
+    /// <summary>La Nucleo F401RE del núcleo STM32 de Arduino, con los símbolos.</summary>
+    public const string Stm32Nucleo = "STMicroelectronics:stm32:Nucleo_64:pnum=NUCLEO_F401RE,dbg=enable_sym";
+
+    /// <summary>Lo compilado para esa placa corre en un STM32 de Renode (F11): la Blue Pill y la Nucleo F401RE, con cualquier otra opción.</summary>
+    public static bool IsStm32(string fqbn) => fqbn.StartsWith("STMicroelectronics:stm32:", StringComparison.Ordinal)
+        && (fqbn.Contains("pnum=BLUEPILL_F103C8", StringComparison.Ordinal) || fqbn.Contains("pnum=NUCLEO_F401RE", StringComparison.Ordinal));
+
+    /// <summary>La familia emulada de lo compilado para esa placa («avr», «rp2040», «stm32», «esp32»), para ver si casa con la pieza.</summary>
+    public static string FamilyOf(string fqbn) => IsAvr(fqbn) ? "avr" : IsRp2040(fqbn) ? "rp2040" : IsStm32(fqbn) ? "stm32" : "esp32";
+
+    /// <summary>La imagen de la compilación sirve al micro emulado: el HEX del AVR, el UF2 del RP2040 y el ELF del STM32 siempre; la del ESP32, si es de 4 MiB.</summary>
+    private static bool ImageFits(string fqbn, string image) => IsAvr(fqbn) || IsRp2040(fqbn) || IsStm32(fqbn) || new FileInfo(image).Length == McuOpenOptions.FlashBytes;
 
     /// <summary>El chip emulado de ese FQBN («atmega2560» para la Mega, «atmega328p» para el resto de los AVR).</summary>
     public static string AvrChip(string fqbn) => fqbn.StartsWith("arduino:avr:mega", StringComparison.Ordinal) ? "atmega2560" : "atmega328p";
 
     /// <summary>Si un micro emulado (QEMU del ESP32 clásico o el ATmega328P propio) puede correr lo compilado para esa placa: el resto solo se verifica.</summary>
-    public static bool Emulable(string fqbn) => IsAvr(fqbn) || IsRp2040(fqbn) ||
+    public static bool Emulable(string fqbn) => IsAvr(fqbn) || IsRp2040(fqbn) || IsStm32(fqbn) ||
         fqbn.StartsWith("esp32:esp32:", StringComparison.Ordinal) && fqbn.Split(':')[2] is var b
         && !b.Contains("s2", StringComparison.OrdinalIgnoreCase) && !b.Contains("s3", StringComparison.OrdinalIgnoreCase)
         && !b.Contains("c3", StringComparison.OrdinalIgnoreCase) && !b.Contains("c6", StringComparison.OrdinalIgnoreCase)
@@ -256,7 +268,7 @@ public sealed partial class ArduinoCli(string executable, string cacheFolder)
     }
 
     /// <summary>Lo que carga el micro emulado: la imagen unida de 4 MiB del ESP32, el Intel HEX del AVR (sin cargador de arranque) o el UF2 del RP2040.</summary>
-    public static string ImageSuffix(string fqbn) => IsAvr(fqbn) ? ".ino.hex" : IsRp2040(fqbn) ? ".ino.uf2" : ".ino.merged.bin";
+    public static string ImageSuffix(string fqbn) => IsAvr(fqbn) ? ".ino.hex" : IsRp2040(fqbn) ? ".ino.uf2" : IsStm32(fqbn) ? ".ino.elf" : ".ino.merged.bin";
 
     private string ImagePath(string folder, string fqbn, string? print = null) => Path.Combine(cacheFolder, $"{Path.GetFileName(folder)}-{print ?? Fingerprint(folder, fqbn)}{(OptimizeForDebug ? DebugSuffix : "")}.bin");
 

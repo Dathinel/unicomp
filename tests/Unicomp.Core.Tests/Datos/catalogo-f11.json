@@ -1,0 +1,2984 @@
+{
+ "version": 3,
+ "generated": "2026-11-23 08:37",
+ "origin": "Blender 5.1.2",
+ "components": [
+  {
+   "id": "Placa_Blue_Pill",
+   "name": "Placa Blue Pill",
+   "category": "micros",
+   "referencePrefix": "U",
+   "pins": [
+    {
+     "name": "3V3",
+     "kind": "Male",
+     "position": {
+      "x": 0.02413,
+      "y": 0.0,
+      "z": -0.00762
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "PowerOut",
+     "nominalVoltage": 3.3,
+     "maxCurrent": 0.1
+    },
+    {
+     "name": "3V3_2",
+     "kind": "Male",
+     "position": {
+      "x": -0.01905,
+      "y": 0.0,
+      "z": 0.00762
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "PowerOut",
+     "nominalVoltage": 3.3,
+     "maxCurrent": 0.1
+    },
+    {
+     "name": "3V3_3",
+     "kind": "Male",
+     "position": {
+      "x": 0.0248,
+      "y": 0.0186,
+      "z": -0.00381
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     },
+     "role": "PowerOut",
+     "nominalVoltage": 3.3,
+     "maxCurrent": 0.1
+    },
+    {
+     "name": "5V",
+     "kind": "Male",
+     "position": {
+      "x": 0.01905,
+      "y": 0.0,
+      "z": -0.00762
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "PowerOut",
+     "maxVoltage": 5.5,
+     "nominalVoltage": 5,
+     "maxCurrent": 0.5
+    },
+    {
+     "name": "GND",
+     "kind": "Male",
+     "position": {
+      "x": 0.02159,
+      "y": 0.0,
+      "z": -0.00762
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Ground"
+    },
+    {
+     "name": "GND_2",
+     "kind": "Male",
+     "position": {
+      "x": -0.02159,
+      "y": 0.0,
+      "z": 0.00762
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Ground"
+    },
+    {
+     "name": "GND_3",
+     "kind": "Male",
+     "position": {
+      "x": -0.02413,
+      "y": 0.0,
+      "z": 0.00762
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Ground"
+    },
+    {
+     "name": "GND_4",
+     "kind": "Male",
+     "position": {
+      "x": 0.0248,
+      "y": 0.0186,
+      "z": 0.00381
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     },
+     "role": "Ground"
+    },
+    {
+     "name": "PA0",
+     "kind": "Male",
+     "position": {
+      "x": 0.01397,
+      "y": 0.0,
+      "z": 0.00762
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 3.6,
+     "adc": true
+    },
+    {
+     "name": "PA1",
+     "kind": "Male",
+     "position": {
+      "x": 0.01143,
+      "y": 0.0,
+      "z": 0.00762
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 3.6,
+     "adc": true
+    },
+    {
+     "name": "PA10",
+     "kind": "Male",
+     "position": {
+      "x": -0.00889,
+      "y": 0.0,
+      "z": -0.00762
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 5.5
+    },
+    {
+     "name": "PA11",
+     "kind": "Male",
+     "position": {
+      "x": -0.00635,
+      "y": 0.0,
+      "z": -0.00762
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 5.5
+    },
+    {
+     "name": "PA12",
+     "kind": "Male",
+     "position": {
+      "x": -0.00381,
+      "y": 0.0,
+      "z": -0.00762
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 5.5
+    },
+    {
+     "name": "PA13",
+     "kind": "Male",
+     "position": {
+      "x": 0.0248,
+      "y": 0.0186,
+      "z": -0.00127
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 5.5
+    },
+    {
+     "name": "PA14",
+     "kind": "Male",
+     "position": {
+      "x": 0.0248,
+      "y": 0.0186,
+      "z": 0.00127
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 5.5
+    },
+    {
+     "name": "PA15",
+     "kind": "Male",
+     "position": {
+      "x": -0.00127,
+      "y": 0.0,
+      "z": -0.00762
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 5.5
+    },
+    {
+     "name": "PA2",
+     "kind": "Male",
+     "position": {
+      "x": 0.00889,
+      "y": 0.0,
+      "z": 0.00762
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 3.6,
+     "adc": true
+    },
+    {
+     "name": "PA3",
+     "kind": "Male",
+     "position": {
+      "x": 0.00635,
+      "y": 0.0,
+      "z": 0.00762
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 3.6,
+     "adc": true
+    },
+    {
+     "name": "PA4",
+     "kind": "Male",
+     "position": {
+      "x": 0.00381,
+      "y": 0.0,
+      "z": 0.00762
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 3.6,
+     "adc": true
+    },
+    {
+     "name": "PA5",
+     "kind": "Male",
+     "position": {
+      "x": 0.00127,
+      "y": 0.0,
+      "z": 0.00762
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 3.6,
+     "adc": true
+    },
+    {
+     "name": "PA6",
+     "kind": "Male",
+     "position": {
+      "x": -0.00127,
+      "y": 0.0,
+      "z": 0.00762
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 3.6,
+     "adc": true
+    },
+    {
+     "name": "PA7",
+     "kind": "Male",
+     "position": {
+      "x": -0.00381,
+      "y": 0.0,
+      "z": 0.00762
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 3.6,
+     "adc": true
+    },
+    {
+     "name": "PA8",
+     "kind": "Male",
+     "position": {
+      "x": -0.01397,
+      "y": 0.0,
+      "z": -0.00762
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 5.5
+    },
+    {
+     "name": "PA9",
+     "kind": "Male",
+     "position": {
+      "x": -0.01143,
+      "y": 0.0,
+      "z": -0.00762
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 5.5
+    },
+    {
+     "name": "PB0",
+     "kind": "Male",
+     "position": {
+      "x": -0.00635,
+      "y": 0.0,
+      "z": 0.00762
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 3.6,
+     "adc": true
+    },
+    {
+     "name": "PB1",
+     "kind": "Male",
+     "position": {
+      "x": -0.00889,
+      "y": 0.0,
+      "z": 0.00762
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 3.6,
+     "adc": true
+    },
+    {
+     "name": "PB10",
+     "kind": "Male",
+     "position": {
+      "x": -0.01143,
+      "y": 0.0,
+      "z": 0.00762
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 5.5
+    },
+    {
+     "name": "PB11",
+     "kind": "Male",
+     "position": {
+      "x": -0.01397,
+      "y": 0.0,
+      "z": 0.00762
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 5.5
+    },
+    {
+     "name": "PB12",
+     "kind": "Male",
+     "position": {
+      "x": -0.02413,
+      "y": 0.0,
+      "z": -0.00762
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 5.5
+    },
+    {
+     "name": "PB13",
+     "kind": "Male",
+     "position": {
+      "x": -0.02159,
+      "y": 0.0,
+      "z": -0.00762
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 5.5
+    },
+    {
+     "name": "PB14",
+     "kind": "Male",
+     "position": {
+      "x": -0.01905,
+      "y": 0.0,
+      "z": -0.00762
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 5.5
+    },
+    {
+     "name": "PB15",
+     "kind": "Male",
+     "position": {
+      "x": -0.01651,
+      "y": 0.0,
+      "z": -0.00762
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 5.5
+    },
+    {
+     "name": "PB3",
+     "kind": "Male",
+     "position": {
+      "x": 0.00127,
+      "y": 0.0,
+      "z": -0.00762
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 5.5
+    },
+    {
+     "name": "PB4",
+     "kind": "Male",
+     "position": {
+      "x": 0.00381,
+      "y": 0.0,
+      "z": -0.00762
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 5.5
+    },
+    {
+     "name": "PB5",
+     "kind": "Male",
+     "position": {
+      "x": 0.00635,
+      "y": 0.0,
+      "z": -0.00762
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 3.6
+    },
+    {
+     "name": "PB6",
+     "kind": "Male",
+     "position": {
+      "x": 0.00889,
+      "y": 0.0,
+      "z": -0.00762
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 5.5
+    },
+    {
+     "name": "PB7",
+     "kind": "Male",
+     "position": {
+      "x": 0.01143,
+      "y": 0.0,
+      "z": -0.00762
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 5.5
+    },
+    {
+     "name": "PB8",
+     "kind": "Male",
+     "position": {
+      "x": 0.01397,
+      "y": 0.0,
+      "z": -0.00762
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 5.5
+    },
+    {
+     "name": "PB9",
+     "kind": "Male",
+     "position": {
+      "x": 0.01651,
+      "y": 0.0,
+      "z": -0.00762
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 5.5
+    },
+    {
+     "name": "PC13",
+     "kind": "Male",
+     "position": {
+      "x": 0.02159,
+      "y": 0.0,
+      "z": 0.00762
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 3.6
+    },
+    {
+     "name": "PC14",
+     "kind": "Male",
+     "position": {
+      "x": 0.01905,
+      "y": 0.0,
+      "z": 0.00762
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 3.6
+    },
+    {
+     "name": "PC15",
+     "kind": "Male",
+     "position": {
+      "x": 0.01651,
+      "y": 0.0,
+      "z": 0.00762
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 3.6
+    },
+    {
+     "name": "RESET",
+     "kind": "Male",
+     "position": {
+      "x": -0.01651,
+      "y": 0.0,
+      "z": 0.00762
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Input",
+     "maxVoltage": 3.6
+    },
+    {
+     "name": "VBAT",
+     "kind": "Male",
+     "position": {
+      "x": 0.02413,
+      "y": 0.0,
+      "z": 0.00762
+     },
+     "direction": {
+      "x": 0.0,
+      "y": -1.0,
+      "z": 0.0
+     },
+     "role": "Input",
+     "maxVoltage": 3.6
+    }
+   ],
+   "electrical": {
+    "model": "Microcontroller",
+    "value": 3.3,
+    "maxVoltage": 3.6,
+    "maxCurrent": 0.025,
+    "polarized": false,
+    "pnp": false,
+    "zener": false,
+    "params": {
+     "inputOhms": 100000000.0,
+     "adcFullScale": 3.3,
+     "adcBits": 12
+    },
+    "mcu": {
+     "board": "Blue Pill (STM32F103C8)",
+     "chip": "STM32F103C8",
+     "cores": 1,
+     "clockMHz": 72,
+     "flashMB": 0.0625,
+     "sramKB": 20,
+     "psramMB": 0,
+     "engine": {
+      "kind": "stm32",
+      "machine": "stm32f103"
+     },
+     "logic": {
+      "vdd": 3.3,
+      "vih": 0.7,
+      "vil": 0.3,
+      "pinMaxMa": 25,
+      "pinTotalMa": 150,
+      "pullOhms": 40000
+     },
+     "adc": {
+      "bits": 12,
+      "units": [
+       {
+        "id": "ADC1",
+        "pins": [
+         "PA0",
+         "PA1",
+         "PA2",
+         "PA3",
+         "PA4",
+         "PA5",
+         "PA6",
+         "PA7",
+         "PB0",
+         "PB1"
+        ]
+       }
+      ],
+      "atten": [],
+      "noiseCounts": 0
+     },
+     "pwm": {
+      "kind": "timers",
+      "channels": 16,
+      "maxBits": 16,
+      "clockHz": 72000000
+     },
+     "buses": {
+      "i2c": 2,
+      "spi": 2,
+      "uart": 3,
+      "i2s": 0,
+      "can": 1,
+      "oneWire": "bitbang"
+     },
+     "radio": {
+      "wifi": false,
+      "espNow": false,
+      "ble": false
+     },
+     "builtinLed": "PC13",
+     "builtinLedActiveLow": true,
+     "pins": {
+      "PA0": {
+       "arduino": [
+        "A0",
+        "PA0"
+       ],
+       "adc": "ADC1_IN0"
+      },
+      "PA1": {
+       "arduino": [
+        "A1",
+        "PA1"
+       ],
+       "adc": "ADC1_IN1"
+      },
+      "PA2": {
+       "arduino": [
+        "A2",
+        "PA2"
+       ],
+       "adc": "ADC1_IN2"
+      },
+      "PA3": {
+       "arduino": [
+        "A3",
+        "PA3"
+       ],
+       "adc": "ADC1_IN3"
+      },
+      "PA4": {
+       "arduino": [
+        "A4",
+        "PA4",
+        "SS"
+       ],
+       "adc": "ADC1_IN4"
+      },
+      "PA5": {
+       "arduino": [
+        "A5",
+        "PA5",
+        "SCK"
+       ],
+       "adc": "ADC1_IN5"
+      },
+      "PA6": {
+       "arduino": [
+        "A6",
+        "PA6",
+        "MISO"
+       ],
+       "adc": "ADC1_IN6"
+      },
+      "PA7": {
+       "arduino": [
+        "A7",
+        "PA7",
+        "MOSI"
+       ],
+       "adc": "ADC1_IN7"
+      },
+      "PA8": {
+       "arduino": [
+        "PA8"
+       ]
+      },
+      "PA9": {
+       "arduino": [
+        "PA9",
+        "TX"
+       ]
+      },
+      "PA10": {
+       "arduino": [
+        "PA10",
+        "RX"
+       ]
+      },
+      "PA11": {
+       "arduino": [
+        "PA11"
+       ]
+      },
+      "PA12": {
+       "arduino": [
+        "PA12"
+       ]
+      },
+      "PA13": {
+       "arduino": [
+        "PA13"
+       ]
+      },
+      "PA14": {
+       "arduino": [
+        "PA14"
+       ]
+      },
+      "PA15": {
+       "arduino": [
+        "PA15"
+       ]
+      },
+      "PB0": {
+       "arduino": [
+        "A8",
+        "PB0"
+       ],
+       "adc": "ADC1_IN8"
+      },
+      "PB1": {
+       "arduino": [
+        "A9",
+        "PB1"
+       ],
+       "adc": "ADC1_IN9"
+      },
+      "PB3": {
+       "arduino": [
+        "PB3"
+       ]
+      },
+      "PB4": {
+       "arduino": [
+        "PB4"
+       ]
+      },
+      "PB5": {
+       "arduino": [
+        "PB5"
+       ]
+      },
+      "PB6": {
+       "arduino": [
+        "PB6",
+        "SCL"
+       ]
+      },
+      "PB7": {
+       "arduino": [
+        "PB7",
+        "SDA"
+       ]
+      },
+      "PB8": {
+       "arduino": [
+        "PB8"
+       ]
+      },
+      "PB9": {
+       "arduino": [
+        "PB9"
+       ]
+      },
+      "PB10": {
+       "arduino": [
+        "PB10"
+       ]
+      },
+      "PB11": {
+       "arduino": [
+        "PB11"
+       ]
+      },
+      "PB12": {
+       "arduino": [
+        "PB12"
+       ]
+      },
+      "PB13": {
+       "arduino": [
+        "PB13"
+       ]
+      },
+      "PB14": {
+       "arduino": [
+        "PB14"
+       ]
+      },
+      "PB15": {
+       "arduino": [
+        "PB15"
+       ]
+      },
+      "PC13": {
+       "arduino": [
+        "PC13",
+        "LED_BUILTIN"
+       ]
+      },
+      "PC14": {
+       "arduino": [
+        "PC14"
+       ]
+      },
+      "PC15": {
+       "arduino": [
+        "PC15"
+       ]
+      }
+     },
+     "notEmulated": [
+      "usb",
+      "can",
+      "rtc",
+      "dma-adc",
+      "1-wire",
+      "i2c-esclavo",
+      "spi-esclavo",
+      "watchdog"
+     ]
+    }
+   },
+   "symbol": {
+    "kind": "Module"
+   },
+   "footprint": {
+    "pitchMeters": 0.00254,
+    "pins": [
+     {
+      "pin": "3V3",
+      "columnOffset": 0,
+      "rowOffset": 0
+     },
+     {
+      "pin": "3V3_2",
+      "columnOffset": -17,
+      "rowOffset": -4
+     },
+     {
+      "pin": "5V",
+      "columnOffset": -2,
+      "rowOffset": 0
+     },
+     {
+      "pin": "GND",
+      "columnOffset": -1,
+      "rowOffset": 0
+     },
+     {
+      "pin": "GND_2",
+      "columnOffset": -18,
+      "rowOffset": -4
+     },
+     {
+      "pin": "GND_3",
+      "columnOffset": -19,
+      "rowOffset": -4
+     },
+     {
+      "pin": "PA0",
+      "columnOffset": -4,
+      "rowOffset": -4
+     },
+     {
+      "pin": "PA1",
+      "columnOffset": -5,
+      "rowOffset": -4
+     },
+     {
+      "pin": "PA10",
+      "columnOffset": -13,
+      "rowOffset": 0
+     },
+     {
+      "pin": "PA11",
+      "columnOffset": -12,
+      "rowOffset": 0
+     },
+     {
+      "pin": "PA12",
+      "columnOffset": -11,
+      "rowOffset": 0
+     },
+     {
+      "pin": "PA15",
+      "columnOffset": -10,
+      "rowOffset": 0
+     },
+     {
+      "pin": "PA2",
+      "columnOffset": -6,
+      "rowOffset": -4
+     },
+     {
+      "pin": "PA3",
+      "columnOffset": -7,
+      "rowOffset": -4
+     },
+     {
+      "pin": "PA4",
+      "columnOffset": -8,
+      "rowOffset": -4
+     },
+     {
+      "pin": "PA5",
+      "columnOffset": -9,
+      "rowOffset": -4
+     },
+     {
+      "pin": "PA6",
+      "columnOffset": -10,
+      "rowOffset": -4
+     },
+     {
+      "pin": "PA7",
+      "columnOffset": -11,
+      "rowOffset": -4
+     },
+     {
+      "pin": "PA8",
+      "columnOffset": -15,
+      "rowOffset": 0
+     },
+     {
+      "pin": "PA9",
+      "columnOffset": -14,
+      "rowOffset": 0
+     },
+     {
+      "pin": "PB0",
+      "columnOffset": -12,
+      "rowOffset": -4
+     },
+     {
+      "pin": "PB1",
+      "columnOffset": -13,
+      "rowOffset": -4
+     },
+     {
+      "pin": "PB10",
+      "columnOffset": -14,
+      "rowOffset": -4
+     },
+     {
+      "pin": "PB11",
+      "columnOffset": -15,
+      "rowOffset": -4
+     },
+     {
+      "pin": "PB12",
+      "columnOffset": -19,
+      "rowOffset": 0
+     },
+     {
+      "pin": "PB13",
+      "columnOffset": -18,
+      "rowOffset": 0
+     },
+     {
+      "pin": "PB14",
+      "columnOffset": -17,
+      "rowOffset": 0
+     },
+     {
+      "pin": "PB15",
+      "columnOffset": -16,
+      "rowOffset": 0
+     },
+     {
+      "pin": "PB3",
+      "columnOffset": -9,
+      "rowOffset": 0
+     },
+     {
+      "pin": "PB4",
+      "columnOffset": -8,
+      "rowOffset": 0
+     },
+     {
+      "pin": "PB5",
+      "columnOffset": -7,
+      "rowOffset": 0
+     },
+     {
+      "pin": "PB6",
+      "columnOffset": -6,
+      "rowOffset": 0
+     },
+     {
+      "pin": "PB7",
+      "columnOffset": -5,
+      "rowOffset": 0
+     },
+     {
+      "pin": "PB8",
+      "columnOffset": -4,
+      "rowOffset": 0
+     },
+     {
+      "pin": "PB9",
+      "columnOffset": -3,
+      "rowOffset": 0
+     },
+     {
+      "pin": "PC13",
+      "columnOffset": -1,
+      "rowOffset": -4
+     },
+     {
+      "pin": "PC14",
+      "columnOffset": -2,
+      "rowOffset": -4
+     },
+     {
+      "pin": "PC15",
+      "columnOffset": -3,
+      "rowOffset": -4
+     },
+     {
+      "pin": "RESET",
+      "columnOffset": -16,
+      "rowOffset": -4
+     },
+     {
+      "pin": "VBAT",
+      "columnOffset": 0,
+      "rowOffset": -4
+     }
+    ]
+   },
+   "file": "micros/Placa_Blue_Pill.glb",
+   "description": "Placa Blue Pill (STM32F103C8, Cortex-M3 a 72 MHz, 20 KiB de SRAM y 64 KiB de flash, cristales de 8 MHz y 32,768 kHz, USB micro-B, 40 pines machos para protoboard y cabecera SWD de 4 pines, LED en PC13 que se enciende con nivel bajo). GPIO a 3,3 V (los marcados FT en la hoja del chip toleran 5 V; PA0–PA7, PB0, PB1 y PC13–PC15 no); 25 mA como mucho por pin y PC13–PC15 solo 3 mA. El LED de la placa (PC13) está entre 3V3 y el pin: se enciende con LOW. Serial es la USART1 (PA9 TX, PA10 RX): el monitor serie la ve como si hubiera un adaptador USB-serie en esos pines.",
+   "inferred": false,
+   "sizeMm": [
+    53.9,
+    22.6,
+    19.6
+   ],
+   "minMm": [
+    -27.4,
+    -11.3,
+    -1.0
+   ],
+   "anchors": [],
+   "pivots": [],
+   "properties": {
+    "asiento_mm": 6.0,
+    "numeracion": "fila 1 desde el USB: PB12 … PB9, 5V, GND, 3V3; fila 2 desde el USB: GND_3, GND_2, 3V3_2, RESET, PB11 … PC13, VBAT (VBAT junto a la cabecera SWD); SWD en el otro extremo: 3V3_3, PA13 (SWDIO), PA14 (SWCLK), GND_4. GND a GND_4 son la misma masa y 3V3 a 3V3_3 la misma alimentación"
+   },
+   "bonds": [
+    [
+     "GND",
+     "GND_2",
+     "GND_3",
+     "GND_4"
+    ],
+    [
+     "3V3",
+     "3V3_2",
+     "3V3_3"
+    ]
+   ],
+   "package": "Other",
+   "bytes": 91368,
+   "aliases": [
+    "microcontrolador",
+    "micro",
+    "Blue Pill",
+    "STM32F103C8",
+    "STM32"
+   ],
+   "mechanical": {
+    "kind": "Body",
+    "massGrams": 5,
+    "massSource": "[inferido: placa de 53 × 22,6 × 1,6 mm con sus cabeceras]"
+   }
+  },
+  {
+   "id": "Placa_Nucleo_F401RE",
+   "name": "Placa Nucleo F401RE",
+   "category": "micros",
+   "referencePrefix": "U",
+   "pins": [
+    {
+     "name": "3V3",
+     "kind": "Female",
+     "position": {
+      "x": -0.02413,
+      "y": 0.0101,
+      "z": 0.00823
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     },
+     "role": "PowerOut",
+     "nominalVoltage": 3.3,
+     "maxCurrent": 0.1
+    },
+    {
+     "name": "3V3_2",
+     "kind": "Male",
+     "position": {
+      "x": -0.02794,
+      "y": 0.0101,
+      "z": 0.00823
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     },
+     "role": "PowerOut",
+     "nominalVoltage": 3.3,
+     "maxCurrent": 0.1
+    },
+    {
+     "name": "5V",
+     "kind": "Female",
+     "position": {
+      "x": -0.02413,
+      "y": 0.0101,
+      "z": 0.01077
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     },
+     "role": "PowerOut",
+     "maxVoltage": 5.5,
+     "nominalVoltage": 5,
+     "maxCurrent": 0.3
+    },
+    {
+     "name": "5V_2",
+     "kind": "Male",
+     "position": {
+      "x": -0.02794,
+      "y": 0.0101,
+      "z": 0.01077
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     },
+     "role": "PowerOut",
+     "nominalVoltage": 5,
+     "maxCurrent": 0.3
+    },
+    {
+     "name": "AGND",
+     "kind": "Male",
+     "position": {
+      "x": 0.03048,
+      "y": 0.0101,
+      "z": 0.02855
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     },
+     "role": "Ground"
+    },
+    {
+     "name": "AVDD",
+     "kind": "Female",
+     "position": {
+      "x": 0.02413,
+      "y": 0.0101,
+      "z": -0.00091
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     },
+     "role": "PowerOut",
+     "nominalVoltage": 3.3,
+     "maxCurrent": 0.01
+    },
+    {
+     "name": "AVDD_2",
+     "kind": "Male",
+     "position": {
+      "x": 0.02794,
+      "y": 0.0101,
+      "z": -0.00193
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     },
+     "role": "PowerOut",
+     "nominalVoltage": 3.3,
+     "maxCurrent": 0.01
+    },
+    {
+     "name": "BOOT0",
+     "kind": "Male",
+     "position": {
+      "x": -0.03048,
+      "y": 0.0101,
+      "z": -0.00193
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     },
+     "role": "Input",
+     "maxVoltage": 3.6
+    },
+    {
+     "name": "E5V",
+     "kind": "Male",
+     "position": {
+      "x": -0.02794,
+      "y": 0.0101,
+      "z": -0.00447
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     },
+     "role": "Input",
+     "maxVoltage": 5.5
+    },
+    {
+     "name": "GND",
+     "kind": "Female",
+     "position": {
+      "x": -0.02413,
+      "y": 0.0101,
+      "z": 0.01331
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     },
+     "role": "Ground"
+    },
+    {
+     "name": "GND_2",
+     "kind": "Female",
+     "position": {
+      "x": -0.02413,
+      "y": 0.0101,
+      "z": 0.01585
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     },
+     "role": "Ground"
+    },
+    {
+     "name": "GND_3",
+     "kind": "Male",
+     "position": {
+      "x": -0.02794,
+      "y": 0.0101,
+      "z": -0.00193
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     },
+     "role": "Ground"
+    },
+    {
+     "name": "GND_4",
+     "kind": "Male",
+     "position": {
+      "x": -0.03048,
+      "y": 0.0101,
+      "z": 0.01331
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     },
+     "role": "Ground"
+    },
+    {
+     "name": "GND_5",
+     "kind": "Female",
+     "position": {
+      "x": 0.02413,
+      "y": 0.0101,
+      "z": 0.00163
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     },
+     "role": "Ground"
+    },
+    {
+     "name": "GND_6",
+     "kind": "Male",
+     "position": {
+      "x": -0.02794,
+      "y": 0.0101,
+      "z": 0.01331
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     },
+     "role": "Ground"
+    },
+    {
+     "name": "GND_7",
+     "kind": "Male",
+     "position": {
+      "x": -0.02794,
+      "y": 0.0101,
+      "z": 0.01585
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     },
+     "role": "Ground"
+    },
+    {
+     "name": "GND_8",
+     "kind": "Male",
+     "position": {
+      "x": 0.02794,
+      "y": 0.0101,
+      "z": 0.00061
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     },
+     "role": "Ground"
+    },
+    {
+     "name": "GND_9",
+     "kind": "Male",
+     "position": {
+      "x": 0.03048,
+      "y": 0.0101,
+      "z": 0.01331
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     },
+     "role": "Ground"
+    },
+    {
+     "name": "IOREF",
+     "kind": "Female",
+     "position": {
+      "x": -0.02413,
+      "y": 0.0101,
+      "z": 0.00315
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     },
+     "role": "PowerOut",
+     "nominalVoltage": 3.3,
+     "maxCurrent": 0.05
+    },
+    {
+     "name": "IOREF_2",
+     "kind": "Male",
+     "position": {
+      "x": -0.02794,
+      "y": 0.0101,
+      "z": 0.00315
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     },
+     "role": "PowerOut",
+     "nominalVoltage": 3.3,
+     "maxCurrent": 0.05
+    },
+    {
+     "name": "PA0",
+     "kind": "Female",
+     "position": {
+      "x": -0.02413,
+      "y": 0.0101,
+      "z": 0.02347
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 3.6,
+     "adc": true
+    },
+    {
+     "name": "PA1",
+     "kind": "Female",
+     "position": {
+      "x": -0.02413,
+      "y": 0.0101,
+      "z": 0.02601
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 3.6,
+     "adc": true
+    },
+    {
+     "name": "PA10",
+     "kind": "Female",
+     "position": {
+      "x": 0.02413,
+      "y": 0.0101,
+      "z": 0.03363
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 5.5
+    },
+    {
+     "name": "PA11",
+     "kind": "Male",
+     "position": {
+      "x": 0.03048,
+      "y": 0.0101,
+      "z": 0.00569
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 5.5
+    },
+    {
+     "name": "PA12",
+     "kind": "Male",
+     "position": {
+      "x": 0.03048,
+      "y": 0.0101,
+      "z": 0.00315
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 5.5
+    },
+    {
+     "name": "PA13",
+     "kind": "Male",
+     "position": {
+      "x": -0.03048,
+      "y": 0.0101,
+      "z": 0.00569
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 5.5
+    },
+    {
+     "name": "PA14",
+     "kind": "Male",
+     "position": {
+      "x": -0.03048,
+      "y": 0.0101,
+      "z": 0.00823
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 5.5
+    },
+    {
+     "name": "PA15",
+     "kind": "Male",
+     "position": {
+      "x": -0.03048,
+      "y": 0.0101,
+      "z": 0.01077
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 5.5
+    },
+    {
+     "name": "PA2",
+     "kind": "Female",
+     "position": {
+      "x": 0.02413,
+      "y": 0.0101,
+      "z": 0.03617
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 3.6,
+     "adc": true
+    },
+    {
+     "name": "PA3",
+     "kind": "Female",
+     "position": {
+      "x": 0.02413,
+      "y": 0.0101,
+      "z": 0.03871
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 3.6,
+     "adc": true
+    },
+    {
+     "name": "PA4",
+     "kind": "Female",
+     "position": {
+      "x": -0.02413,
+      "y": 0.0101,
+      "z": 0.02855
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 3.6,
+     "adc": true
+    },
+    {
+     "name": "PA5",
+     "kind": "Female",
+     "position": {
+      "x": 0.02413,
+      "y": 0.0101,
+      "z": 0.00417
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 3.6,
+     "adc": true
+    },
+    {
+     "name": "PA6",
+     "kind": "Female",
+     "position": {
+      "x": 0.02413,
+      "y": 0.0101,
+      "z": 0.00671
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 3.6,
+     "adc": true
+    },
+    {
+     "name": "PA7",
+     "kind": "Female",
+     "position": {
+      "x": 0.02413,
+      "y": 0.0101,
+      "z": 0.00925
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 3.6,
+     "adc": true
+    },
+    {
+     "name": "PA8",
+     "kind": "Female",
+     "position": {
+      "x": 0.02413,
+      "y": 0.0101,
+      "z": 0.02093
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 5.5
+    },
+    {
+     "name": "PA9",
+     "kind": "Female",
+     "position": {
+      "x": 0.02413,
+      "y": 0.0101,
+      "z": 0.01687
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 5.5
+    },
+    {
+     "name": "PB0",
+     "kind": "Female",
+     "position": {
+      "x": -0.02413,
+      "y": 0.0101,
+      "z": 0.03109
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 3.6,
+     "adc": true
+    },
+    {
+     "name": "PB1",
+     "kind": "Male",
+     "position": {
+      "x": 0.03048,
+      "y": 0.0101,
+      "z": 0.01839
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 3.6,
+     "adc": true
+    },
+    {
+     "name": "PB10",
+     "kind": "Female",
+     "position": {
+      "x": 0.02413,
+      "y": 0.0101,
+      "z": 0.02347
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 5.5
+    },
+    {
+     "name": "PB12",
+     "kind": "Male",
+     "position": {
+      "x": 0.03048,
+      "y": 0.0101,
+      "z": 0.00823
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 5.5
+    },
+    {
+     "name": "PB13",
+     "kind": "Male",
+     "position": {
+      "x": 0.03048,
+      "y": 0.0101,
+      "z": 0.02601
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 5.5
+    },
+    {
+     "name": "PB14",
+     "kind": "Male",
+     "position": {
+      "x": 0.03048,
+      "y": 0.0101,
+      "z": 0.02347
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 5.5
+    },
+    {
+     "name": "PB15",
+     "kind": "Male",
+     "position": {
+      "x": 0.03048,
+      "y": 0.0101,
+      "z": 0.02093
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 5.5
+    },
+    {
+     "name": "PB2",
+     "kind": "Male",
+     "position": {
+      "x": 0.03048,
+      "y": 0.0101,
+      "z": 0.01585
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 5.5
+    },
+    {
+     "name": "PB3",
+     "kind": "Female",
+     "position": {
+      "x": 0.02413,
+      "y": 0.0101,
+      "z": 0.03109
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 5.5
+    },
+    {
+     "name": "PB4",
+     "kind": "Female",
+     "position": {
+      "x": 0.02413,
+      "y": 0.0101,
+      "z": 0.02601
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 5.5
+    },
+    {
+     "name": "PB5",
+     "kind": "Female",
+     "position": {
+      "x": 0.02413,
+      "y": 0.0101,
+      "z": 0.02855
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 5.5
+    },
+    {
+     "name": "PB6",
+     "kind": "Female",
+     "position": {
+      "x": 0.02413,
+      "y": 0.0101,
+      "z": 0.01179
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 5.5
+    },
+    {
+     "name": "PB7",
+     "kind": "Male",
+     "position": {
+      "x": -0.03048,
+      "y": 0.0101,
+      "z": 0.01585
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 5.5
+    },
+    {
+     "name": "PB8",
+     "kind": "Female",
+     "position": {
+      "x": 0.02413,
+      "y": 0.0101,
+      "z": -0.00599
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 5.5
+    },
+    {
+     "name": "PB9",
+     "kind": "Female",
+     "position": {
+      "x": 0.02413,
+      "y": 0.0101,
+      "z": -0.00345
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 5.5
+    },
+    {
+     "name": "PC0",
+     "kind": "Female",
+     "position": {
+      "x": -0.02413,
+      "y": 0.0101,
+      "z": 0.03617
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 3.6,
+     "adc": true
+    },
+    {
+     "name": "PC1",
+     "kind": "Female",
+     "position": {
+      "x": -0.02413,
+      "y": 0.0101,
+      "z": 0.03363
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 3.6,
+     "adc": true
+    },
+    {
+     "name": "PC10",
+     "kind": "Male",
+     "position": {
+      "x": -0.03048,
+      "y": 0.0101,
+      "z": -0.00955
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 5.5
+    },
+    {
+     "name": "PC11",
+     "kind": "Male",
+     "position": {
+      "x": -0.02794,
+      "y": 0.0101,
+      "z": -0.00955
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 5.5
+    },
+    {
+     "name": "PC12",
+     "kind": "Male",
+     "position": {
+      "x": -0.03048,
+      "y": 0.0101,
+      "z": -0.00701
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 5.5
+    },
+    {
+     "name": "PC13",
+     "kind": "Male",
+     "position": {
+      "x": -0.03048,
+      "y": 0.0101,
+      "z": 0.01839
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 3.6
+    },
+    {
+     "name": "PC14",
+     "kind": "Male",
+     "position": {
+      "x": -0.03048,
+      "y": 0.0101,
+      "z": 0.02093
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 3.6
+    },
+    {
+     "name": "PC15",
+     "kind": "Male",
+     "position": {
+      "x": -0.03048,
+      "y": 0.0101,
+      "z": 0.02347
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 3.6
+    },
+    {
+     "name": "PC2",
+     "kind": "Male",
+     "position": {
+      "x": -0.03048,
+      "y": 0.0101,
+      "z": 0.03363
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 3.6,
+     "adc": true
+    },
+    {
+     "name": "PC3",
+     "kind": "Male",
+     "position": {
+      "x": -0.03048,
+      "y": 0.0101,
+      "z": 0.03617
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 3.6,
+     "adc": true
+    },
+    {
+     "name": "PC4",
+     "kind": "Male",
+     "position": {
+      "x": 0.03048,
+      "y": 0.0101,
+      "z": 0.03109
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 3.6,
+     "adc": true
+    },
+    {
+     "name": "PC5",
+     "kind": "Male",
+     "position": {
+      "x": 0.03048,
+      "y": 0.0101,
+      "z": -0.00447
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 3.6,
+     "adc": true
+    },
+    {
+     "name": "PC6",
+     "kind": "Male",
+     "position": {
+      "x": 0.03048,
+      "y": 0.0101,
+      "z": -0.00701
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 5.5
+    },
+    {
+     "name": "PC7",
+     "kind": "Female",
+     "position": {
+      "x": 0.02413,
+      "y": 0.0101,
+      "z": 0.01433
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 5.5
+    },
+    {
+     "name": "PC8",
+     "kind": "Male",
+     "position": {
+      "x": 0.03048,
+      "y": 0.0101,
+      "z": -0.00955
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 5.5
+    },
+    {
+     "name": "PC9",
+     "kind": "Male",
+     "position": {
+      "x": 0.02794,
+      "y": 0.0101,
+      "z": -0.00955
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 5.5
+    },
+    {
+     "name": "PD2",
+     "kind": "Male",
+     "position": {
+      "x": -0.02794,
+      "y": 0.0101,
+      "z": -0.00701
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     },
+     "role": "Bidirectional",
+     "maxVoltage": 5.5
+    },
+    {
+     "name": "PH0",
+     "kind": "Male",
+     "position": {
+      "x": -0.03048,
+      "y": 0.0101,
+      "z": 0.02601
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     },
+     "role": "Passive"
+    },
+    {
+     "name": "PH1",
+     "kind": "Male",
+     "position": {
+      "x": -0.03048,
+      "y": 0.0101,
+      "z": 0.02855
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     },
+     "role": "Passive"
+    },
+    {
+     "name": "RESET",
+     "kind": "Female",
+     "position": {
+      "x": -0.02413,
+      "y": 0.0101,
+      "z": 0.00569
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     },
+     "role": "Input",
+     "maxVoltage": 3.6
+    },
+    {
+     "name": "RESET_2",
+     "kind": "Male",
+     "position": {
+      "x": -0.02794,
+      "y": 0.0101,
+      "z": 0.00569
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     },
+     "role": "Input",
+     "maxVoltage": 3.6
+    },
+    {
+     "name": "U5V",
+     "kind": "Male",
+     "position": {
+      "x": 0.03048,
+      "y": 0.0101,
+      "z": -0.00193
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     },
+     "role": "PowerOut",
+     "nominalVoltage": 5,
+     "maxCurrent": 0.3
+    },
+    {
+     "name": "VBAT",
+     "kind": "Male",
+     "position": {
+      "x": -0.03048,
+      "y": 0.0101,
+      "z": 0.03109
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     },
+     "role": "Input",
+     "maxVoltage": 3.6
+    },
+    {
+     "name": "VDD",
+     "kind": "Male",
+     "position": {
+      "x": -0.03048,
+      "y": 0.0101,
+      "z": -0.00447
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     },
+     "role": "PowerOut",
+     "nominalVoltage": 3.3,
+     "maxCurrent": 0.05
+    },
+    {
+     "name": "VIN",
+     "kind": "Female",
+     "position": {
+      "x": -0.02413,
+      "y": 0.0101,
+      "z": 0.01839
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     },
+     "role": "Input",
+     "maxVoltage": 12
+    },
+    {
+     "name": "VIN_2",
+     "kind": "Male",
+     "position": {
+      "x": -0.02794,
+      "y": 0.0101,
+      "z": 0.01839
+     },
+     "direction": {
+      "x": 0.0,
+      "y": 1.0,
+      "z": 0.0
+     },
+     "role": "Input",
+     "maxVoltage": 12
+    }
+   ],
+   "electrical": {
+    "model": "Microcontroller",
+    "value": 3.3,
+    "maxVoltage": 3.6,
+    "maxCurrent": 0.025,
+    "polarized": false,
+    "pnp": false,
+    "zener": false,
+    "params": {
+     "inputOhms": 100000000.0,
+     "adcFullScale": 3.3,
+     "adcBits": 12
+    },
+    "mcu": {
+     "board": "Nucleo-64 (STM32F401RE)",
+     "chip": "STM32F401RE",
+     "cores": 1,
+     "clockMHz": 84,
+     "flashMB": 0.5,
+     "sramKB": 96,
+     "psramMB": 0,
+     "engine": {
+      "kind": "stm32",
+      "machine": "stm32f401"
+     },
+     "logic": {
+      "vdd": 3.3,
+      "vih": 0.7,
+      "vil": 0.3,
+      "pinMaxMa": 25,
+      "pinTotalMa": 120,
+      "pullOhms": 40000
+     },
+     "adc": {
+      "bits": 12,
+      "units": [
+       {
+        "id": "ADC1",
+        "pins": [
+         "PA0",
+         "PA1",
+         "PA2",
+         "PA3",
+         "PA4",
+         "PA5",
+         "PA6",
+         "PA7",
+         "PB0",
+         "PB1",
+         "PC0",
+         "PC1",
+         "PC2",
+         "PC3",
+         "PC4",
+         "PC5"
+        ]
+       }
+      ],
+      "atten": [],
+      "noiseCounts": 0
+     },
+     "pwm": {
+      "kind": "timers",
+      "channels": 24,
+      "maxBits": 32,
+      "clockHz": 84000000
+     },
+     "buses": {
+      "i2c": 3,
+      "spi": 3,
+      "uart": 3,
+      "i2s": 0,
+      "can": 0,
+      "oneWire": "bitbang"
+     },
+     "radio": {
+      "wifi": false,
+      "espNow": false,
+      "ble": false
+     },
+     "builtinLed": "PA5",
+     "pins": {
+      "PA0": {
+       "arduino": [
+        "A0",
+        "PA0"
+       ],
+       "adc": "ADC1_IN0"
+      },
+      "PA1": {
+       "arduino": [
+        "A1",
+        "PA1"
+       ],
+       "adc": "ADC1_IN1"
+      },
+      "PA2": {
+       "arduino": [
+        "D1",
+        "PA2",
+        "TX"
+       ],
+       "adc": "ADC1_IN2"
+      },
+      "PA3": {
+       "arduino": [
+        "D0",
+        "PA3",
+        "RX"
+       ],
+       "adc": "ADC1_IN3"
+      },
+      "PA4": {
+       "arduino": [
+        "A2",
+        "PA4"
+       ],
+       "adc": "ADC1_IN4"
+      },
+      "PA5": {
+       "arduino": [
+        "D13",
+        "PA5",
+        "SCK",
+        "LED_BUILTIN"
+       ],
+       "adc": "ADC1_IN5"
+      },
+      "PA6": {
+       "arduino": [
+        "D12",
+        "PA6",
+        "MISO"
+       ],
+       "adc": "ADC1_IN6"
+      },
+      "PA7": {
+       "arduino": [
+        "D11",
+        "PA7",
+        "MOSI"
+       ],
+       "adc": "ADC1_IN7"
+      },
+      "PA8": {
+       "arduino": [
+        "D7",
+        "PA8"
+       ]
+      },
+      "PA9": {
+       "arduino": [
+        "D8",
+        "PA9"
+       ]
+      },
+      "PA10": {
+       "arduino": [
+        "D2",
+        "PA10"
+       ]
+      },
+      "PA11": {
+       "arduino": [
+        "PA11"
+       ]
+      },
+      "PA12": {
+       "arduino": [
+        "PA12"
+       ]
+      },
+      "PA13": {
+       "arduino": [
+        "PA13"
+       ]
+      },
+      "PA14": {
+       "arduino": [
+        "PA14"
+       ]
+      },
+      "PA15": {
+       "arduino": [
+        "PA15"
+       ]
+      },
+      "PB0": {
+       "arduino": [
+        "A3",
+        "PB0"
+       ],
+       "adc": "ADC1_IN8"
+      },
+      "PB1": {
+       "arduino": [
+        "PB1"
+       ],
+       "adc": "ADC1_IN9"
+      },
+      "PB2": {
+       "arduino": [
+        "PB2"
+       ]
+      },
+      "PB3": {
+       "arduino": [
+        "D3",
+        "PB3"
+       ]
+      },
+      "PB4": {
+       "arduino": [
+        "D5",
+        "PB4"
+       ]
+      },
+      "PB5": {
+       "arduino": [
+        "D4",
+        "PB5"
+       ]
+      },
+      "PB6": {
+       "arduino": [
+        "D10",
+        "PB6",
+        "SS"
+       ]
+      },
+      "PB7": {
+       "arduino": [
+        "PB7"
+       ]
+      },
+      "PB8": {
+       "arduino": [
+        "D15",
+        "PB8",
+        "SCL"
+       ]
+      },
+      "PB9": {
+       "arduino": [
+        "D14",
+        "PB9",
+        "SDA"
+       ]
+      },
+      "PB10": {
+       "arduino": [
+        "D6",
+        "PB10"
+       ]
+      },
+      "PB12": {
+       "arduino": [
+        "PB12"
+       ]
+      },
+      "PB13": {
+       "arduino": [
+        "PB13"
+       ]
+      },
+      "PB14": {
+       "arduino": [
+        "PB14"
+       ]
+      },
+      "PB15": {
+       "arduino": [
+        "PB15"
+       ]
+      },
+      "PC0": {
+       "arduino": [
+        "A5",
+        "PC0"
+       ],
+       "adc": "ADC1_IN10"
+      },
+      "PC1": {
+       "arduino": [
+        "A4",
+        "PC1"
+       ],
+       "adc": "ADC1_IN11"
+      },
+      "PC2": {
+       "arduino": [
+        "PC2"
+       ],
+       "adc": "ADC1_IN12"
+      },
+      "PC3": {
+       "arduino": [
+        "PC3"
+       ],
+       "adc": "ADC1_IN13"
+      },
+      "PC4": {
+       "arduino": [
+        "PC4"
+       ],
+       "adc": "ADC1_IN14"
+      },
+      "PC5": {
+       "arduino": [
+        "PC5"
+       ],
+       "adc": "ADC1_IN15"
+      },
+      "PC6": {
+       "arduino": [
+        "PC6"
+       ]
+      },
+      "PC7": {
+       "arduino": [
+        "D9",
+        "PC7"
+       ]
+      },
+      "PC8": {
+       "arduino": [
+        "PC8"
+       ]
+      },
+      "PC9": {
+       "arduino": [
+        "PC9"
+       ]
+      },
+      "PC10": {
+       "arduino": [
+        "PC10"
+       ]
+      },
+      "PC11": {
+       "arduino": [
+        "PC11"
+       ]
+      },
+      "PC12": {
+       "arduino": [
+        "PC12"
+       ]
+      },
+      "PC13": {
+       "arduino": [
+        "PC13"
+       ]
+      },
+      "PC14": {
+       "arduino": [
+        "PC14"
+       ]
+      },
+      "PC15": {
+       "arduino": [
+        "PC15"
+       ]
+      },
+      "PD2": {
+       "arduino": [
+        "PD2"
+       ]
+      }
+     },
+     "notEmulated": [
+      "usb-otg",
+      "rtc",
+      "dma-adc",
+      "1-wire",
+      "i2c3-en-el-montaje",
+      "i2c-esclavo",
+      "spi-esclavo",
+      "watchdog"
+     ]
+    }
+   },
+   "symbol": {
+    "kind": "Module"
+   },
+   "footprint": null,
+   "file": "micros/Placa_Nucleo_F401RE.glb",
+   "description": "Placa de desarrollo de 64 pines con el STM32F401RE (Cortex-M4 con FPU a 84 MHz, 96 KiB de SRAM, 512 KiB de flash), programador y depurador integrado por USB mini-B, cabeceras hembra con la disposición del Uno R3 y los dos conectores morpho de 2 x 19 con todos los pines del micro, pulsadores B1 (usuario, PC13) y B2 (reset), LED de usuario LD2 en PA5. GPIO a 3,3 V (casi todos toleran 5 V; PA0, PA4 y los analógicos en modo analógico no); 25 mA como mucho por pin. Serial es la USART2 (PA2 TX, PA3 RX), que va al USB del ST-LINK de la placa (el monitor serie). El LED LD2 está en PA5 (D13) y se enciende con HIGH.",
+   "inferred": false,
+   "sizeMm": [
+    70.0,
+    83.5,
+    10.2
+   ],
+   "minMm": [
+    -35.0,
+    -41.3,
+    -0.1
+   ],
+   "anchors": [],
+   "pivots": [],
+   "properties": {
+    "numeracion": "hembras con el nombre del pin del micro: CN8 A0–A5 (PA0, PA1, PA4, PB0, PC1, PC0), CN9 D0–D7, CN5 D8–D15 con GND_5 y AVDD (AREF), CN6 de alimentación (su pin 1 no está conectado); morpho CN7 y CN10 de 2 x 19 con el pin 1 arriba a la izquierda (impares a la izquierda): sus pines que ya salen en una hembra y los no conectados no son pines aparte. GND a GND_9 y AGND son la misma masa; PC14/PC15 y PH0/PH1 van por defecto a los cristales"
+   },
+   "bonds": [
+    [
+     "GND",
+     "GND_2",
+     "GND_3",
+     "GND_4",
+     "GND_5",
+     "GND_6",
+     "GND_7",
+     "GND_8",
+     "GND_9",
+     "AGND"
+    ],
+    [
+     "3V3",
+     "3V3_2",
+     "VDD",
+     "IOREF",
+     "IOREF_2"
+    ],
+    [
+     "5V",
+     "5V_2",
+     "U5V"
+    ],
+    [
+     "VIN",
+     "VIN_2"
+    ],
+    [
+     "RESET",
+     "RESET_2"
+    ],
+    [
+     "AVDD",
+     "AVDD_2"
+    ]
+   ],
+   "package": "Other",
+   "bytes": 144280,
+   "aliases": [
+    "microcontrolador",
+    "micro",
+    "Nucleo",
+    "STM32F401RE",
+    "STM32"
+   ],
+   "mechanical": {
+    "kind": "Body",
+    "massGrams": 30,
+    "massSource": "[inferido: placa Nucleo-64 de 82,5 × 70 mm con sus conectores]"
+   }
+  }
+ ]
+}

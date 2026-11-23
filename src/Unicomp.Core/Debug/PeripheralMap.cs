@@ -33,7 +33,7 @@ internal sealed partial class PeripheralJsonContext : JsonSerializerContext;
 /// El panel «Periféricos» del depurador (diseno-micros-fisica.md §3.6): qué registros hay, cuáles se pueden leer sin efectos y
 /// cómo se parte cada valor en sus campos. Van dentro de Unicomp: <c>build\perifericos-esp32.json</c> y los del ATmega328P y el
 /// ATmega2560 (<c>build\generar-perifericos-avr.py</c>, de las cabeceras de avr-libc) y el del RP2040 (<c>build\generar-perifericos-rp2040.py</c>,
-/// del RP2040.svd del pico-sdk).
+/// del RP2040.svd del pico-sdk) y los de los STM32 (<c>build\generar-perifericos-stm32.py</c>, de los SVD del núcleo STM32 de Arduino).
 /// </summary>
 public static class PeripheralMap
 {
@@ -41,6 +41,8 @@ public static class PeripheralMap
     private static readonly Lazy<PeripheralMapFile> s_avr328p = new(() => Load("perifericos-avr328p.json"));
     private static readonly Lazy<PeripheralMapFile> s_avr2560 = new(() => Load("perifericos-avr2560.json"));
     private static readonly Lazy<PeripheralMapFile> s_rp2040 = new(() => Load("perifericos-rp2040.json"));
+    private static readonly Lazy<PeripheralMapFile> s_stm32f103 = new(() => Load("perifericos-stm32f103.json"));
+    private static readonly Lazy<PeripheralMapFile> s_stm32f401 = new(() => Load("perifericos-stm32f401.json"));
 
     private static PeripheralMapFile Load(string name)
     {
@@ -53,7 +55,8 @@ public static class PeripheralMap
     /// <summary>El mapa de la familia del micro depurado.</summary>
     public static PeripheralMapFile For(Cosim.McuFamily family) =>
         family == Cosim.McuFamily.Mega ? s_avr2560.Value : family == Cosim.McuFamily.Avr ? s_avr328p.Value
-        : family == Cosim.McuFamily.Rp2040 ? s_rp2040.Value : s_esp32.Value;
+        : family == Cosim.McuFamily.Rp2040 ? s_rp2040.Value : family == Cosim.McuFamily.Stm32F1 ? s_stm32f103.Value
+        : family == Cosim.McuFamily.Stm32F4 ? s_stm32f401.Value : s_esp32.Value;
 
     /// <summary>
     /// Los tramos de memoria que hay que leer para un periférico: registros legibles contiguos juntos (un tramo por cada hueco o

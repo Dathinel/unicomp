@@ -1,0 +1,222 @@
+// Derivada de las plataformas de Renode 1.17.0 (MIT, Copyright (c) Antmicro): ver LICENCIAS.md.
+// La Nucleo F401RE (STM32F401RE) para Unicomp (ronda F11): sale de platforms/cpus/stm32f4.repl de Renode 1.17 con la memoria del
+// F401RE (512 KiB de flash, 96 KiB de SRAM), los relojes del núcleo STM32 de Arduino (84 MHz; APB1 a 42 MHz, sus temporizadores a
+// 84), la USART6, el SYSCFG que elige el puerto de cada línea EXTI, sin el SVD que Renode bajaría de la red y con el ADC, el I²C y
+// el SPI del puente de Unicomp (unicomp_puente.cs).
+
+flash: Memory.MappedMemory @ sysbus 0x08000000
+    size: 0x80000
+
+sram: Memory.MappedMemory @ sysbus 0x20000000
+    size: 0x18000
+
+flash_controller: MTD.STM32F4_FlashController @ {
+        sysbus 0x40023C00;
+        sysbus new Bus.BusMultiRegistration { address: 0x1FFFC000; size: 0x100; region: "optionBytes" }
+    }
+    flash: flash
+
+nvic: IRQControllers.NVIC @ sysbus 0xE000E000
+    priorityMask: 0xF0
+    systickFrequency: 84000000
+    IRQ -> cpu@0
+
+cpu: CPU.CortexM @ sysbus
+    cpuType: "cortex-m4f"
+    nvic: nvic
+    PerformanceInMips: 84
+
+dwt: Miscellaneous.DWT @ sysbus 0xE0001000
+    frequency: 84000000
+
+unicomp: Unicomp.Puente @ sysbus 0x5FFFFFF0
+
+pwr: Miscellaneous.STM32_PWR @ sysbus 0x40007000
+
+rtc: Timers.STM32F4_RTC @ sysbus 0x40002800
+    AlarmIRQ -> nvic@41
+
+rcc: Miscellaneous.STM32F4_RCC @ sysbus 0x40023800
+    rtcPeripheral: rtc
+
+usart1: UART.STM32_UART @ sysbus <0x40011000, +0x100>
+    frequency: 84000000
+    -> nvic@37
+
+usart2: UART.STM32_UART @ sysbus <0x40004400, +0x100>
+    frequency: 42000000
+    -> nvic@38
+
+usart6: UART.STM32_UART @ sysbus <0x40011400, +0x100>
+    frequency: 84000000
+    -> nvic@71
+
+i2c1: Unicomp.Stm32I2c @ sysbus 0x40005400
+    bus: 0
+    EventInterrupt -> nvic@31
+    ErrorInterrupt -> nvic@32
+
+i2c2: Unicomp.Stm32I2c @ sysbus 0x40005800
+    bus: 1
+    EventInterrupt -> nvic@33
+    ErrorInterrupt -> nvic@34
+
+i2c3: Unicomp.Stm32I2c @ sysbus 0x40005C00
+    bus: 2
+    EventInterrupt -> nvic@72
+    ErrorInterrupt -> nvic@73
+
+spi1: Unicomp.Stm32Spi @ sysbus 0x40013000
+    bus: 0
+    IRQ -> nvic@35
+
+spi2: Unicomp.Stm32Spi @ sysbus 0x40003800
+    bus: 1
+    IRQ -> nvic@36
+
+spi3: Unicomp.Stm32Spi @ sysbus 0x40003C00
+    bus: 2
+    IRQ -> nvic@51
+
+adc1: Unicomp.Stm32Adc @ sysbus 0x40012000
+    serie: 4
+    IRQ -> nvic@18
+
+exti: IRQControllers.STM32F4_EXTI @ sysbus 0x40013C00
+    numberOfOutputLines: 24
+    [0-4] -> nvic@[6-10]
+    [5-9] -> nvicInput23@[0-4]
+    [10-15] -> nvicInput40@[0-5]
+    [16, 17, 18, 22] -> nvic@[1, 41, 42, 3]
+
+nvicInput23: Miscellaneous.CombinedInput @ none
+    numberOfInputs: 5
+    -> nvic@23
+
+nvicInput40: Miscellaneous.CombinedInput @ none
+    numberOfInputs: 6
+    -> nvic@40
+
+syscfg: Miscellaneous.STM32_SYSCFG @ sysbus 0x40013800
+    [0-15] -> exti@[0-15]
+
+gpioPortA: GPIOPort.STM32_GPIOPort @ sysbus <0x40020000, +0x400>
+    modeResetValue: 0xA8000000
+    outputSpeedResetValue: 0x0C000000
+    pullUpPullDownResetValue: 0x64000000
+    numberOfAFs: 16
+    [0-15] -> syscfg#0@[0-15] | unicomp@[0-15]
+
+gpioPortB: GPIOPort.STM32_GPIOPort @ sysbus <0x40020400, +0x400>
+    modeResetValue: 0x00000280
+    outputSpeedResetValue: 0x000000C0
+    pullUpPullDownResetValue: 0x00000100
+    numberOfAFs: 16
+    [0-15] -> syscfg#1@[0-15] | unicomp@[16-31]
+
+gpioPortC: GPIOPort.STM32_GPIOPort @ sysbus <0x40020800, +0x400>
+    numberOfAFs: 16
+    [0-15] -> syscfg#2@[0-15] | unicomp@[32-47]
+
+gpioPortD: GPIOPort.STM32_GPIOPort @ sysbus <0x40020C00, +0x400>
+    numberOfAFs: 16
+    [0-15] -> syscfg#3@[0-15] | unicomp@[48-63]
+
+gpioPortH: GPIOPort.STM32_GPIOPort @ sysbus <0x40021c00, +0x400>
+    numberOfAFs: 16
+
+dma1: DMA.STM32DMA @ sysbus 0x40026000
+    [0-7] -> nvic@[11-17,47]
+
+dma2: DMA.STM32DMA @ sysbus 0x40026400
+    [0-7] -> nvic@[56-60,68-70]
+
+timer1: Timers.STM32_Timer @ sysbus 0x40010000
+    BreakInterrupt -> nvic@24
+    UpdateInterrupt -> nvic@25
+    [TriggerInterrupt, CommutationInterrupt] -> nvic@[26, 26]
+    CaptureCompareInterrupt -> nvic@27
+    frequency: 84000000
+    initialLimit: 0xFFFF
+
+timer2: Timers.STM32_Timer @ sysbus 0x40000000
+    -> nvic@28
+    frequency: 84000000
+    initialLimit: 0xFFFFFFFF
+
+timer3: Timers.STM32_Timer @ sysbus 0x40000400
+    -> nvic@29
+    frequency: 84000000
+    initialLimit: 0xFFFF
+
+timer4: Timers.STM32_Timer @ sysbus 0x40000800
+    -> nvic@30
+    frequency: 84000000
+    initialLimit: 0xFFFF
+
+timer5: Timers.STM32_Timer @ sysbus 0x40000C00
+    -> nvic@50
+    frequency: 84000000
+    initialLimit: 0xFFFFFFFF
+
+timer9: Timers.STM32_Timer @ sysbus 0x40014000
+    -> nvic@24
+    frequency: 84000000
+    initialLimit: 0xFFFF
+
+timer10: Timers.STM32_Timer @ sysbus 0x40014400
+    -> nvic@25
+    frequency: 84000000
+    initialLimit: 0xFFFF
+
+timer11: Timers.STM32_Timer @ sysbus 0x40014800
+    -> nvic@26
+    frequency: 84000000
+    initialLimit: 0xFFFF
+
+// Las salidas de los temporizadores a sus pines por la función alternativa (AF1 TIM1/2, AF2 TIM3–5, AF3 TIM9–11).
+timer1:
+    0 -> gpioPortA#08@01
+    1 -> gpioPortA#09@01
+    2 -> gpioPortA#10@01
+    3 -> gpioPortA#11@01
+
+timer2:
+    0 -> gpioPortA#00@01 | gpioPortA#05@01 | gpioPortA#15@01
+    1 -> gpioPortA#01@01 | gpioPortB#03@01
+    2 -> gpioPortA#02@01 | gpioPortB#10@01
+    3 -> gpioPortA#03@01
+
+timer3:
+    0 -> gpioPortA#06@02 | gpioPortB#04@02 | gpioPortC#06@02
+    1 -> gpioPortA#07@02 | gpioPortB#05@02 | gpioPortC#07@02
+    2 -> gpioPortB#00@02 | gpioPortC#08@02
+    3 -> gpioPortB#01@02 | gpioPortC#09@02
+
+timer4:
+    0 -> gpioPortB#06@02
+    1 -> gpioPortB#07@02
+    2 -> gpioPortB#08@02
+    3 -> gpioPortB#09@02
+
+timer5:
+    0 -> gpioPortA#00@02
+    1 -> gpioPortA#01@02
+    2 -> gpioPortA#02@02
+    3 -> gpioPortA#03@02
+
+timer9:
+    0 -> gpioPortA#02@03
+    1 -> gpioPortA#03@03
+
+timer10:
+    0 -> gpioPortB#08@03
+
+timer11:
+    0 -> gpioPortB#09@03
+
+bitbandPeripherals: Miscellaneous.BitBanding @ sysbus <0x42000000, +0x2000000>
+    peripheralBase: 0x40000000
+
+bitbandSram: Miscellaneous.BitBanding @ sysbus <0x22000000, +0x200000>
+    peripheralBase: 0x20000000

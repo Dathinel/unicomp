@@ -41,6 +41,9 @@ public sealed record McuCard
     /// <summary>El pin del LED de la placa («G2»), o null si la variante no lo define.</summary>
     public string? BuiltinLed { get; init; }
 
+    /// <summary>El LED de la placa se enciende con el pin a 0 (el de PC13 de la Blue Pill, entre 3V3 y el pin).</summary>
+    public bool BuiltinLedActiveLow { get; init; }
+
     /// <summary>Cada pin de la placa (nombre del catálogo: «G34», «TX», «CLK») con lo que tiene de especial.</summary>
     public IReadOnlyDictionary<string, McuPin> Pins { get; init; } = new Dictionary<string, McuPin>();
 
@@ -51,13 +54,16 @@ public sealed record McuCard
     public static int? Gpio(string pin) => Esp32Pins.Gpio(pin) ?? McuFamily.AvrGpio(pin);
 
     /// <summary>El número de un pin en esta placa: en la Mega 2560, D0–D53 y A0–A15 = 54–69; en las demás, como <see cref="Gpio"/>.</summary>
-    public int? Number(string pin) => Engine?.Machine == "atmega2560" ? McuFamily.MegaGpio(pin) : IsRp2040 ? McuFamily.Rp2040Gpio(pin) : Gpio(pin);
+    public int? Number(string pin) => Engine?.Machine == "atmega2560" ? McuFamily.MegaGpio(pin) : IsRp2040 ? McuFamily.Rp2040Gpio(pin) : IsStm32 ? McuFamily.Stm32Gpio(pin) : Gpio(pin);
+
+    /// <summary>La placa lleva un STM32 (los pines por su puerto: PA0–PD15).</summary>
+    public bool IsStm32 => Engine?.Kind == "stm32";
 
     /// <summary>La placa lleva un RP2040 (los pines GP0–GP28).</summary>
     public bool IsRp2040 => Engine?.Kind == "rp2040";
 
     /// <summary>Cómo se llama un GPIO en los avisos de esta placa: «G34» en el ESP32, «GP26» en la Pico.</summary>
-    public string Label(int gpio) => IsRp2040 ? $"GP{gpio}" : $"G{gpio}";
+    public string Label(int gpio) => IsRp2040 ? $"GP{gpio}" : IsStm32 ? McuFamily.Stm32Label(gpio) : $"G{gpio}";
 
     /// <summary>La placa lleva un AVR (los pines por su número de Arduino).</summary>
     public bool IsAvr => Engine?.Kind == "avr";
